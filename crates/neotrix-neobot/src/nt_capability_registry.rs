@@ -317,11 +317,27 @@ pub fn dispatchable_ids() -> Result<Vec<String>, String> {
         let (_ok, rejected) = nt_core_capability_tree::dispatch::sync_node_into_spine(reg);
         record_spine_sync_rejections(rejected);
     });
+    // ── S2 迁移：`dispatch::is_registered`（问 Table）→ `spine.executability` ──
+    //
+    // ## 为什么换口径（不只是换调用点）
+    //
+    // `is_registered` 只问「Table 里有没有 fn 指针」⇒ **不问健康**。
+    // `spine.executability` 是**派生**的：未登记 / `health()` 异常 / 清单
+    // 声称 Scaffold 都会降级 ⇒ 一个**已挂掉**的能力不再被算作「调得动」。
+    // 这正是 spine 文档头第 4 条承诺的「executability 派生，不再是手写声明」。
+    //
+    // ## 判据：S2.0 差分测试实测两套口径**完全同集**
+    // ⇒ 本次迁移在当前状态下**行为等价**，落地的是"口径统一"而非"行为变更"。
+    // 差异会在能力**不健康**时显现（那时新口径更保守，这是想要的）。
+    let spine = nt_core_capability_tree::spine::global_spine();
+    let guard = spine.lock().map_err(|_| "脊柱锁投毒".to_owned())?;
     with_registry(|reg| {
         crate::nt_capability_market::listable(reg)
             .into_iter()
             .map(|e| e.id)
-            .filter(|id| nt_core_capability_tree::dispatch::is_registered(&id))
+            .filter(|id| {
+                guard.executability(id) == nt_core_capability_tree::market::Executability::Executable
+            })
             .collect()
     })
 }
@@ -358,11 +374,20 @@ fn record_spine_sync_rejections(rejected: Vec<String>) {
 /// 上架面用它**显式报出缺口**，而不是把能力藏起来。
 pub fn listed_but_not_dispatchable() -> Result<Vec<String>, String> {
     let _ = seed_from_market_manifest();
+    // S2 迁移：与 `dispatchable_ids()` **必须用同一套判据**，否则两者会
+    // 互为补集却口径不同（一个问 Table 有没有 fn，一个问脊柱派生的
+    // executability）⇒ 「调不动」的清单里会混进「其实调得动」的项。
+    // ⛔ 故这里判 `!= Executable`（而非 `== DeclaredOnly`）：
+    //    不健康 / 清单声称 Scaffold 的项**也**属于「此处调不动」。
+    let spine = nt_core_capability_tree::spine::global_spine();
+    let guard = spine.lock().map_err(|_| "脊柱锁投毒".to_owned())?;
     with_registry(|reg| {
         crate::nt_capability_market::listable(reg)
             .into_iter()
             .map(|e| e.id)
-            .filter(|id| !nt_core_capability_tree::dispatch::is_registered(&id))
+            .filter(|id| {
+                guard.executability(id) != nt_core_capability_tree::market::Executability::Executable
+            })
             .collect()
     })
 }
@@ -799,6 +824,54 @@ mod spine_sync_tests {
                 !d.version.trim().is_empty(),
                 "⭐⭐⭐ version 为空 ⇒ 同上"
             );
+        });
+    }
+
+    /// **S2.0 差分测试**：两套口径在当前实现下是否同集。
+    ///
+    /// ## 这条测试的真实作用（比 TODO 写的弱）
+    ///
+    /// TODO 写「该测试在 S1 完成前**必然失败**」—— 实测**不必然**：
+    /// `spine::executability()` 的派生条件是「未登记 / health 异常 / 清单
+    /// 声称 Scaffold」，⛔ **并不检查 license/version**
+    /// ⇒ 即便 S1 未做（描述符里没有契约字段），两边也可能已经同集。
+    ///
+    /// ⇒ 本测试的定位应是**迁移期的回归锁**（保证替换口径后行为不变），
+    /// 而不是「证明 S1 修了某个 bug」。ADR §2.3 对该风险的描述有误，
+    /// 已在 ADR 中纠正。
+    #[test]
+    fn 两套口径差分() {
+        serial(|| {
+            // ⛔ fixture **自己造**（LESSONS L6：别依赖环境里恰好存在的东西）。
+            //    首版没造 ⇒ 单跑时 Table/spine 双空 ⇒ 两边都是空集 ⇒ 差分无意义
+            //    （实测 `旧口径 {} / 新口径 {}`，断言「新口径不应为空」直接红）。
+            for id in [
+                "NT-ACT::nt_file_ability::genoffice",
+                "NT-MIND::trade::trade_quote_negotiation",
+            ] {
+                nt_core_capability_tree::dispatch::register_dispatcher(
+                    id,
+                    |_i, _in, _s| Box::pin(async { Ok(serde_json::json!({})) }),
+                )
+                .expect("注册派发器");
+            }
+            let old: std::collections::BTreeSet<String> =
+                dispatchable_ids().expect("旧口径").into_iter().collect();
+            let sp = nt_core_capability_tree::spine::global_spine();
+            let new: std::collections::BTreeSet<String> =
+                sp.lock().expect("脊柱锁").dispatchable_ids().into_iter().collect();
+            // 实测（2026-10-09）：两套口径**完全同集**，迁移在当前状态下行为等价。
+            // ⛔ 故下面是**真断言**而非"先记录现状"：若将来某次改动让两者分叉，
+            //    这条会立刻指出差异，而那正是迁移期的回归信号。
+            let only_old: Vec<_> = old.difference(&new).collect();
+            let only_new: Vec<_> = new.difference(&old).collect();
+            assert!(
+                only_old.is_empty() && only_new.is_empty(),
+                "⭐⭐ 两套口径分叉了 ⇒ S2 迁移不是行为等价的：\n\
+                 仅旧口径有（脊柱漏报）: {only_old:?}\n\
+                 仅新口径有（脊柱多报）: {only_new:?}"
+            );
+            assert!(!new.is_empty(), "新口径不应为空集（fixture 未生效？）");
         });
     }
 

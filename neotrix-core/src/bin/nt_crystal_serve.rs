@@ -793,10 +793,17 @@ async fn handle_capabilities(
     //    恒为空（注册只在 invoke 路径里发生）⇒ 上报与事实不符，正是本轮在治的病。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     let capability_ids = nt_core_capability_tree::market::manifest_ids();
+    // S2 迁移：与 neobot 侧 `dispatchable_ids()` 统一到 `spine.executability`
+    // （派生的可执行性：未登记/不健康/清单 Scaffold 均降级），不再问 Table
+    // 「有没有 fn 指针」——后者不问健康，会把**已挂掉**的能力报成可调。
+    let spine = nt_core_capability_tree::spine::global_spine();
+    let spine_guard = spine.lock().expect("脊柱锁");
     let dispatchable: Vec<&str> = capability_ids
         .iter()
         .copied()
-        .filter(|id| nt_core_capability_tree::dispatch::is_registered(id))
+        .filter(|id| {
+            spine_guard.executability(id) == nt_core_capability_tree::market::Executability::Executable
+        })
         .collect();
     axum::Json(serde_json::json!({
         "model": CRYSTAL_MODEL,
