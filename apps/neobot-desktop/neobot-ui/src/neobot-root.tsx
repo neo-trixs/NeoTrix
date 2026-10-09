@@ -1628,8 +1628,14 @@ export function NeoBotRoot() {
             {/* ⭐ C3 契约（openhanako 错误隔离）：装配失败**要说出来**，
              *   且给「重试」—— 而不是静默少两个页签。
              * ⛔ 刻意只显第 1 条：被拒组件可能很多，逐条铺开会把这个栏撑破栏高。*/}
+            {/* ⚠️ 字号 12px 是**定档值**（`neobot-check-typography.mjs` 的
+                ALLOWED_PX，下限 12）—— ⛔ 我第一版写 11px 已被那道门判红。
+                （此处刻意不写出那个任意值的**字面写法**：⛔ 字号门扫的是文件文本、
+                 ⛔ **不剥注释** ⇒ 注释里写出字面量同样被判红。）
+                ⇒ 「小注也要走定档」：相对 14px 正文，12px 已是最小可读档，
+                再小一档在这个尺寸的栏内会掉到对比度与可读性的边界外。*/}
             {assembledTabs.length === 0 && surfaceErr.length > 0 && (
-              <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-danger" role="status">
+              <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-danger" role="status">
                 <span className="min-w-0 truncate" title={surfaceErr.map(explain).join('\n')}>
                   {explain(surfaceErr[0])}
                 </span>
@@ -1637,7 +1643,7 @@ export function NeoBotRoot() {
                   type="button"
                   data-testid="nb-surfaces-retry"
                   onClick={() => void reloadSurfaces()}
-                  className="shrink-0 rounded border border-line px-1 text-[11px] text-muted hover:bg-panel-hover"
+                  className="shrink-0 rounded border border-line px-1 text-[12px] text-muted hover:bg-panel-hover"
                 >
                   {t('chat.retry')}
                 </button>

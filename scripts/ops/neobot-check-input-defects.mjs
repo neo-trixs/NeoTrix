@@ -34,8 +34,20 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { neobotDistFresh } from './nt_dist_freshness.mjs'
 
+// ⭐⭐⭐ 2026-10-09：解析基准由**已删除的** `apps/neobot-desktop/frontend/package.json`
+//   改为 `neobot-ui/package.json`。
+//
+// ⛔ **这是删 vendored 树（提交 `3f4b1d25`）的直接后果**：本门是 17 道里
+//   **唯一**还锚在 `frontend/` 的那一道 ⇒ `createRequire` 指向一个不存在的
+//   package.json ⇒ `require('playwright')` 抛 `MODULE_NOT_FOUND`
+//   ⇒ **门自己崩在启动处**，一条断言都没跑，却报 rc=1（看起来像「有发现」）。
+//
+//   ⭐ 与 `neobot-ui-smoke.mjs` 那个 `let fail = 0` TDZ 是**同一族**：
+//   **门崩 ≠ 门红**。两处都让「门坏」被误读成「门发现了问题」。
+//
+// ✅ 正确基准：与其余 16 道一致 —— `neobot-ui/`（交付树，playwright 装在它下面）。
 const require = createRequire(
-  new URL('../../apps/neobot-desktop/frontend/package.json', import.meta.url))
+  new URL('../../apps/neobot-desktop/neobot-ui/package.json', import.meta.url))
 const { chromium } = require('playwright')
 
 const DIST = fileURLToPath(new URL('../../apps/neobot-desktop/neobot-ui/dist/', import.meta.url))
