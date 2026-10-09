@@ -73,7 +73,8 @@ pub mod nt_approval;
 pub mod nt_permission_profiles;
 
 // migrated from cli/cost_tracker.rs
-// 模块体现已上浮到 l4_emotion::nt_cost_tracker（L1 可合法引用）；
+// 模块体现已上浮到 **L0**（`l0_substrate::nt_cost_tracker`，文件物理上也在那里）
+// —— L1/L4 经 L0 访问即满足层依赖门。
 // 这里保留旧路径的 re-export，避免 main 等既有调用点漂移。
 pub use crate::l0_substrate::nt_cost_tracker;
 pub use crate::l0_substrate::nt_cost_tracker::{

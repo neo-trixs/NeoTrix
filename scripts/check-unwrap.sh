@@ -89,6 +89,9 @@ def test_ranges(code):
     ⇒ 用**缩进配对**：测试块结尾 = 首个与 `mod` 行**同缩进**的裸 `}`。
       A. `#[cfg(test)] mod t {`（**同行**）⇒ 延伸到 EOF
       B. 属性**独占行** ⇒ 下一非空行是 `mod ... {`，按同缩进的裸 `}` 闭合
+      C. 属性**独占行** + 下一非空行是 **`fn ... {`** ⇒ 同样按同缩进裸 `}` 闭合
+         （2026-10-09 补：只认 `mod` 会把 `#[cfg(test)] pub(crate) fn` 的 expect
+          误报成生产违规，而它在生产构建里根本不编译）
     """
     prod = set()
     i, n = 0, len(code)
@@ -104,6 +107,32 @@ def test_ranges(code):
                 j += 1
             t2 = code[j].strip() if j < n else ""
             if re.match(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+.*\{\s*$", t2):
+                ind = len(code[j]) - len(code[j].lstrip())
+                k = j + 1
+                while k < n:
+                    raw = code[k]
+                    if raw.strip() == "}" and len(raw) - len(raw.lstrip()) == ind:
+                        k += 1
+                        break
+                    k += 1
+                i = k
+                continue
+            # ⭐ 2026-10-09：补 `#[cfg(test)]` 标在**裸 `fn`** 上的形态。
+            # 病根：本函数此前只认 `#[cfg(test)] mod`，
+            #   而 `#[cfg(test)] pub(crate) fn helper()` 是完全合法的 Rust，
+            #   且**生产构建根本不编它** ⇒ 门把它的 expect 报成「生产违规」。
+            #   实测受害（本轮自己的代码）：`nt_channel_wecom/wecom_crypto.rs`
+            #   的 `encrypt_for_test` 3 处被报 NEW。
+            # 修法与上面同款：**缩进配对**找同缩进的裸 `}`，不数括号
+            #   （该文件头已说明为何不信任括号计数：字符串/宏体会骗过它）。
+            if re.match(
+                r"(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+\w+",
+                t2,
+            ):
+                if not t2.rstrip().endswith("{"):
+                    # 单行体（`#[cfg(test)] fn x() { ... }`）—— 跳过属性与声明行即可。
+                    i = j + 1
+                    continue
                 ind = len(code[j]) - len(code[j].lstrip())
                 k = j + 1
                 while k < n:

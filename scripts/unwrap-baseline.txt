@@ -18,14 +18,15 @@ crates/neotrix-types/src/core/skill_tree.rsinsert_skillnode=node.children.last
 crates/nt-core-capability-tree/src/evolution.rsauto_scan.expect("");	expect
 crates/nt-core-capability-tree/src/fusion.rsdedup_duplicate_edgesletnode=self.nodes.get_mut(id).expect("");	expect
 crates/nt-core-capability-tree/src/fusion.rsfix_domain_mismatchesletnode=self.nodes.get_mut(id).expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_value).expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_value.expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_valuechrono::DateTime::from_timestamp(0,0).expect("")	expect
+neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_valuelettx=conn.unchecked_transaction().expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_valuetx.commit().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_absorbletcmeta=cmeta.as_object_mut().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_absorbletcycles=hub[""][""].as_object_mut().expect("");	expect
-neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_node).expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_node.expect("");	expect
-neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_nodechrono::DateTime::from_timestamp(0,0).expect("")	expect
-neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_nodelettx=conn.unchecked_transaction().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_nodeletv:Value=serde_json::from_str(&raw).expect("");	expect
-neotrix-core/src/bin/experience/exp_absorb.rscmd_absorb_nodetx.commit().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_feedbackletobj=v.as_object_mut().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_update_node_metadata.expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rscmd_update_node_metadataletv:Value=serde_json::from_str(&raw).expect("");	expect
@@ -177,7 +178,6 @@ neotrix-core/src/l1_action/nt_file_ability/visual/grounding.rscritical_numeric_
 neotrix-core/src/l1_action/nt_file_ability/visual/grounding.rscritical_numeric_tokensletversion_re=regex::Regex::new(VERSION_TOKEN_RE).expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_avatar_channel.rspushself.entries.last().expect("")	expect
 neotrix-core/src/l1_action/nt_io/nt_io_browser_engine/mod.rs<toplevel>.expect("")	expect
-neotrix-core/src/l1_action/nt_io/nt_io_inference/quantization_engine.rsdynamic_selectifselected.is_none()||level.quality_score>selected.as_ref().expect("").quality_score{	expect
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/context.rscompact_if_neededletfront=self.turns.pop_front().expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batch*old_cell_fwd.lock().expect("")=stale;	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchifletSome(old_p)=old_cell.lock().expect("").take(){	expect
@@ -206,7 +206,6 @@ neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sentry.rs_cleanse_untaggedl
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sentry.rs_fence_untrustedletch=content[i..].chars().next().expect("");	expect
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ip_geo.rsnewcache:Arc::new(Mutex::new(LruCache::new(NonZeroUsize::new(1024).expect("")))),	expect
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_ztnet/crypto/aead.rsnew.expect("");	expect
-neotrix-core/src/l3_embodiment/nt_shield/osint/mod.rsnew.expect("");	expect
 neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/account_cluster.rscompute_creation_scoreletmax_time=*times.iter().max().expect("");	expect
 neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/account_cluster.rscompute_creation_scoreletmin_time=*times.iter().min().expect("");	expect
 neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/account_cluster.rscompute_window_durationletmax_time=*times.iter().max().expect("");	expect
@@ -298,6 +297,7 @@ neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rsdrainletmutinner
 neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rsnext_idletmutinner=self.inner.lock().expect("");	expect
 neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rsrecordletmutinner=self.inner.lock().expect("");	expect
 neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rssnapshotsletinner=self.inner.lock().expect("");	expect
+neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs<toplevel>panic!(	panic
 neotrix-core/src/l6_meta/nt_meta/auto_inspector/mod.rsrun_cargo.unwrap_or_else(|e|panic!("",args.join(""),e));	panic
 crates/neotrix-gateway/src/hive.rsdelegate_to_best.unwrap()	unwrap
 crates/neotrix-multi-agent/src/hive.rsdelegate_to_best.unwrap()	unwrap
@@ -409,7 +409,6 @@ neotrix-core/src/l4_emotion/nt_memory/cascade/working.rsevict_lowest.min_by(|a
 neotrix-core/src/l4_emotion/nt_memory/cascade/working.rsrecall_allitems.sort_by(|a,b|b.attention_weight.partial_cmp(&a.attention_weight).unwrap());	unwrap
 neotrix-core/src/l4_emotion/nt_memory/entity_linking/extractor.rs<toplevel>.unwrap()	unwrap
 neotrix-core/src/l4_emotion/nt_memory/entity_linking/extractor.rsextract_entitiesletoffset=cap.get(1).or_else(||cap.get(2)).unwrap().start();	unwrap
-neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_search/nt_engine.rshealth_check.unwrap()	unwrap
 neotrix-core/src/l4_emotion/nt_memory/tiered_memory/tier_core.rsnewNonZeroUsize::new(config.cache_capacity).unwrap_or(NonZeroUsize::new(1).unwrap()),	unwrap
 neotrix-core/src/l4_emotion/nt_memory/vector_index.rsdeleteletmutcache=self.cache.lock().unwrap();	unwrap
 neotrix-core/src/l4_emotion/nt_memory/vector_index.rsdeleteletmutdeleted=self.deleted_ids.lock().unwrap();	unwrap

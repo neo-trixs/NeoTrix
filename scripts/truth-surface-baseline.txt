@@ -42,10 +42,6 @@
 #   UNCOMMITTED_DEP crates/neotrix-neobot/src/nt_qwen_mm.rs
 #   —— 那是**另一窗口的在制品**（`??` 未跟踪）。它不是 HEAD 的债，吸收进来等于
 #      把他人的中间态固化成「已知存量」。他自己提交时会被本门正常拦下。
-UNCOMMITTED_DEP crates/neotrix-neobot/src/nt_routing.rs
-UNCOMMITTED_DEP crates/neotrix-neobot/src/nt_store/nt_store_quota.rs
-UNCOMMITTED_DEP crates/neotrix-neobot/src/nt_store/nt_store_routes.rs
-UNCOMMITTED_DEP crates/neotrix-types/src/nt_cost_policy.rs
 UNDECLARED crates/neotrix-types/src/core/nt_core_knowledge/provider.rs
 UNDECLARED neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/context_budget.rs
 UNDECLARED neotrix-core/src/l5_cognition/l1_facade_meta.rs
