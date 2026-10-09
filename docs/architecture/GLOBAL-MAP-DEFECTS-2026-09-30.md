@@ -352,6 +352,7 @@ A∧B∧C 命中 10 条，逐条读源码后**结论是：不删**，理由分�
 file:scripts/ops/nt_fn_drift.py             # 副本漂移审计器
 file:scripts/ops/nt_dup_dead.py             # 「纯重复 × 零接线」交叉判定（结论：0 条可删）
 cmd:python3 scripts/ops/nt_dup_dead.py selftest   # 自证 4 例（含 3 例证伪）
+needs:.project-map/edges-all.jsonl   # gitignored 生成物（.gitignore:341），干净检出没有
 cmd:python3 scripts/ops/nt_fn_drift.py --units estimate_tokens   # 单位一致性分诊可复跑
 test:estimate_tokens_is_cjk_aware@neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/model_router.rs  # 字节估 token 回归测试仍在
 test:test_resolve_rpc_url_uses_default@neotrix-core/src/l1_action/nt_act/nt_act_crypto/evm.rs  # env 竞态测试仍在

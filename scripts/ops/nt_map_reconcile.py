@@ -33,6 +33,11 @@
   nlit:<文本>@<path>   字面量**不**出现在该文件
   test:<名字>@<path>   该测试名出现在该文件（防「测试被删但文档说通过」）
   cmd:<命令>           命令 rc=0（仅限亚秒级只读命令）
+  needs:<路径>         前置产物声明（**本身不产生结论**）：该行所在的 ```assert
+                       围栏里，此行**之后**的 test:/cmd: 断言若因缺该文件而无法
+                       判定，记 SKIPPED 而非 VIOLATED。
+                       ⛔ SKIPPED 不等于 HOLDS —— 它是「本轮没验」，
+                       故汇总行与退出码都会把它显式报出来（见 L8）。
 
 用法：
   python3 scripts/ops/nt_map_reconcile.py                    # 全仓扫描所有带断言的文档
@@ -52,7 +57,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 FENCE_OPEN = '```assert'
 FENCE_CLOSE = '```'
 
-PRED_RE = re.compile(r'^(file|nfile|lit|nlit|test|cmd):(\S.*)$')
+PRED_RE = re.compile(r'^(file|nfile|lit|nlit|test|cmd|needs):(\S.*)$')
 
 
 def git_tracked(path):
@@ -80,7 +85,7 @@ def read_text(path):
         return None
 
 
-def check_one(pred, doc_path):
+def check_one(pred, doc_path, missing_prereqs=()):
     """返回 (status, evidence)。status ∈ HOLDS / VIOLATED / UNKNOWN。"""
     kind, arg = pred
     if kind == 'file':
@@ -124,6 +129,9 @@ def check_one(pred, doc_path):
                 return 'HOLDS', 'found in a #[test] block'
         return 'HOLDS', 'found (not in a #[test] block — 弱证据)'
     if kind == 'cmd':
+        if missing_prereqs:
+            return ('SKIPPED', 'missing prerequisite: %s'
+                    % ', '.join(missing_prereqs))
         try:
             p = subprocess.run(arg, shell=True, cwd=REPO, capture_output=True,
                                text=True, timeout=120)
@@ -142,6 +150,8 @@ def scan_doc(doc_path):
         return None, []
     rows = []
     in_fence = False
+    # 围栏内累计的 needs: 前置（缺失的那些）；随行记进 row，见下方。
+    missing = []
     for lineno, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if not in_fence:
@@ -159,14 +169,26 @@ def scan_doc(doc_path):
         if not m:
             rows.append({
                 'doc': doc_path, 'line': lineno, 'pred': pred,
-                'kind': '?unparsed', 'arg': pred,
+                'kind': '?unparsed', 'arg': pred, 'missing': list(missing),
                 'context': note.strip() or '(unparsable predicate)',
             })
             continue
+        kind, arg = m.group(1), m.group(2).strip()
+        if kind == 'needs':
+            # 前置声明行本身**不计入**断言总数（它不是一条 claim）。
+            path = os.path.join(REPO, arg)
+            gone = [] if os.path.exists(path) else missing + [arg]
+            rows.append({
+                'doc': doc_path, 'line': lineno, 'pred': 'needs:%s' % arg,
+                'kind': 'needs', 'arg': arg, 'missing': gone,
+                'context': note.strip(),
+            })
+            missing = gone
+            continue
         rows.append({
             'doc': doc_path, 'line': lineno,
-            'pred': '%s:%s' % (m.group(1), m.group(2).strip()),
-            'kind': m.group(1), 'arg': m.group(2).strip(),
+            'pred': '%s:%s' % (kind, arg),
+            'kind': kind, 'arg': arg, 'missing': list(missing),
             'context': note.strip(),
         })
     return text, rows
@@ -178,6 +200,8 @@ def main(argv):
     ap.add_argument('--strict', action='store_true',
                     help='exit 1 if any assertion is VIOLATED')
     ap.add_argument('--list-predicates', action='store_true')
+    ap.add_argument('--allow-skip', action='store_true',
+                    help='有 skipped 时仍返回 0（默认返回 3）')
     ap.add_argument('--quiet-holds', action='store_true',
                     help='only print VIOLATED/UNKNOWN')
     args = ap.parse_args(argv[1:])
@@ -198,7 +222,7 @@ def main(argv):
                            capture_output=True, text=True, timeout=120)
         docs = [d for d in r.stdout.splitlines() if d.strip()]
 
-    total = holds = violated = unknown = 0
+    total = holds = violated = unknown = skipped = 0
     bad = []
     for doc in docs:
         text, rows = scan_doc(doc)
@@ -206,10 +230,17 @@ def main(argv):
             sys.stderr.write('cannot read %s\n' % doc)
             continue
         for row in rows:
+            if row['kind'] == 'needs':
+                # 前置声明不是断言：只提示它满足/缺失，不进总数。
+                print('  .pre %s:%d  %s%s'
+                      % (doc, row['line'], row['pred'],
+                         '   ⛔ NOT PRESENT' if row['missing'] else ''))
+                continue
             if row['kind'] == '?unparsed':
                 status, evidence = 'UNKNOWN', 'unparsable predicate'
             else:
-                status, evidence = check_one((row['kind'], row['arg']), doc)
+                status, evidence = check_one(
+                    (row['kind'], row['arg']), doc, row.get('missing') or ())
             total += 1
             if status == 'HOLDS':
                 holds += 1
@@ -222,6 +253,11 @@ def main(argv):
                 print('  FAIL %s:%d  %s  (%s)'
                       % (doc, row['line'], row['pred'], evidence))
                 print('       ↳ %s' % row['context'])
+            elif status == 'SKIPPED':
+                skipped += 1
+                print('  skip %s:%d  %s  (%s)'
+                      % (doc, row['line'], row['pred'], evidence))
+                print('       ↳ %s' % row['context'])
             else:
                 unknown += 1
                 print('  ??   %s:%d  %s  (%s)'
@@ -229,8 +265,12 @@ def main(argv):
                 print('       ↳ %s' % row['context'])
 
     print()
-    print('[map-reconcile] assertions=%d holds=%d violated=%d unknown=%d'
-          % (total, holds, violated, unknown))
+    print('[map-reconcile] assertions=%d holds=%d violated=%d unknown=%d '
+          'skipped=%d' % (total, holds, violated, unknown, skipped))
+    if skipped:
+        # L8「绿色≠有效」：未验 ≠ 已验。⛔ 绝不让 skip 混进 holds 看起来是绿的。
+        print('[map-reconcile] ⛔ %d 条断言本轮**未验证**（缺 gitignored 生成物），'
+              '不是 HOLDS：补齐前置后复跑。' % skipped)
     if total == 0:
         sys.stderr.write(
             'no machine-checkable assertions found — a report with 0 '
@@ -242,6 +282,10 @@ def main(argv):
               'is stale, which is worse than absent.' % violated)
     if args.strict and violated:
         return 1
+    if skipped and not args.allow_skip:
+        # 默认**非零**：把「没验」逼成需要显式承认的事，而不是沉默的绿。
+        print('[map-reconcile] （加 --allow-skip 可放行 skipped）')
+        return 3
     return 0
 
 
