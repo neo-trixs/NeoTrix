@@ -18,6 +18,10 @@
 > （34 源批次入库 `ABSORPTION-BATCH-2026-10-08-NEOBOT-34.md`；A1–A8/B1–B3/C1–C3 均可直接实施，
 > 每条带目标文件、改动点、验收命令）。
 >
+> **当前权威能力真源入口** → `docs/architecture/CAPABILITY-SOURCE-OF-TRUTH-TODO-2026-10-09.md`
+> （裁决见 `ADR-CAPABILITY-SOURCE-OF-TRUTH-2026-10-09.md`；S1–S4 带 file:line 与验收命令。
+> ⛔ **S1 契约字段贯通是全部前置**，未完成前接 S3 会得到「接上了但没变好」的假信号）。
+>
 > ---
 >
 > 智能同步生成，最后更新：**2026-09-30（单点真身收敛：tokenize/rrf_fuse 两份→一份）**
