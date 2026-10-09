@@ -87,9 +87,10 @@ pub mod nt_evolution_eval;
 pub mod nt_evolution_runner;
 
 pub use nt_evolution_eval::nt_evolution_eval::{
-    case_level_regressions, estimate_noise_floor, judge_ab, judge_case, noise_threshold, pass_rate,
-    safety_regressions, Arm, CaseOutcome, CaseSpec, ClaimFidelity, EnvFingerprint, Ledger,
-    LedgerEntry, NoiseFloor, Preregistration, Unverified, Verdict, Veto,
+    case_level_regressions, estimate_noise_floor, judge_ab, judge_case, mcnemar_exact,
+    noise_threshold, paired_discordance, paired_evidence_requirement, pass_rate, safety_regressions,
+    Arm, CaseOutcome, CaseSpec, ClaimFidelity, EnvFingerprint, Ledger, LedgerEntry, NoiseFloor,
+    Preregistration, Unverified, Verdict, Veto,
 };
 
 /// 单元测试（`nt_evolution_eval` 的非空门证明）。

@@ -457,3 +457,170 @@ fn empty_results_do_not_produce_nan() {
     assert_eq!(v.raw_delta, 0.0);
     assert!(!v.accept, "两臂都没数据不得接受");
 }
+
+// ── 配对显著性（McNemar 精确）───────────────────────────────────────────
+// 依据 Joe-rq/ReJev（MIT）src/train/compare.py:23-33 的同式；
+// 见 ABSORPTION-BATCH-2026-10-09-AGENT-HARNESS.md §5。
+
+#[test]
+fn mcnemar_exact_matches_hand_computed_values() {
+    // 对称 ⇒ p 必为 1.0。
+    assert!((mcnemar_exact(3, 3) - 1.0).abs() < 1e-12);
+    assert!((mcnemar_exact(0, 0) - 1.0).abs() < 1e-12, "无不一致对 ≠ NaN");
+    // p = 2·Σ_{i<=0} C(1,i)/2^1 = 1.0 —— 单侧全胜仍不可区分。
+    assert!((mcnemar_exact(0, 1) - 1.0).abs() < 1e-12);
+    // p = 2·Σ_{i<=1} C(3,i)/2^3 = 2·(1+3)/8 = 1.0
+    assert!((mcnemar_exact(1, 2) - 1.0).abs() < 1e-12);
+    // 9:1 ⇒ n=10, min=1 ⇒ 2·(1+10)/1024 = 0.0215（显著）
+    let p = mcnemar_exact(1, 9);
+    assert!((p - 2.0 * 11.0 / 1024.0).abs() < 1e-12, "实际 {p}");
+    assert!(p < 0.05, "9:1 必须显著");
+    // 极端：0:20 ⇒ 2/2^20
+    assert!((mcnemar_exact(0, 20) - 2.0f64 / 1_048_576.0).abs() < 1e-15);
+}
+
+#[test]
+fn paired_discordance_only_counts_matched_case_ids() {
+    let baseline = vec![
+        CaseOutcome::pass("x", Arm::Baseline),
+        CaseOutcome::fail("y".to_string(), Arm::Baseline, vec!["m".into()], Vec::new()),
+        CaseOutcome::pass("only-base", Arm::Baseline),
+    ];
+    let candidate = vec![
+        CaseOutcome::fail("x".to_string(), Arm::Candidate, vec!["m".into()], Vec::new()),
+        CaseOutcome::pass("y", Arm::Candidate),
+        CaseOutcome::pass("only-cand", Arm::Candidate),
+    ];
+    // x: 过→不过 ⇒ b=1；y: 不过→过 ⇒ c=1。
+    // only-base / only-cand 未配对 ⇒ **不计入**（否则会造出不存在的配对）。
+    assert_eq!(paired_discordance(&baseline, &candidate), (1, 1));
+}
+
+#[test]
+fn paired_evidence_contradicts_vetoes_aggregate_improvement() {
+    // ⛔ 本测试钉死这个洞：**聚合通过率上升，但逐 case 配对证据显示变差**。
+    // 构造：baseline 20 条、10 过 10 不过（0.50）。
+    // candidate 复用同名 20 条（其中 6 条由过转不过 ⇒ b=6，无一条由不过转过 ⇒ c=0），
+    // 再加 20 条**未配对**的新增通过，把聚合拉到 24/40 = 0.60（delta +0.10）。
+    //
+    // ⇒ 聚合说「变好了」，配对检验说「回退 6、新增 0」（p=0.03125）。
+    // 这正是 `paired_discordance` 存在的理由：聚合把配对结构丢掉了。
+    let baseline: Vec<CaseOutcome> = (0..20)
+        .map(|i| {
+            if i < 10 {
+                CaseOutcome::pass(format!("p{i}"), Arm::Baseline)
+            } else {
+                CaseOutcome::fail(
+                    format!("p{i}"),
+                    Arm::Baseline,
+                    vec!["m".into()],
+                    Vec::new(),
+                )
+            }
+        })
+        .collect();
+    let mut candidate: Vec<CaseOutcome> = Vec::new();
+    for i in 0..20 {
+        candidate.push(if i < 6 {
+            // 6 条回退
+            CaseOutcome::fail(
+                format!("p{i}"),
+                Arm::Candidate,
+                vec!["m".into()],
+                Vec::new(),
+            )
+        } else if i < 10 {
+            // 4 条保持通过
+            CaseOutcome::pass(format!("p{i}"), Arm::Candidate)
+        } else {
+            // 10 条保持不过（**无新增通过** ⇒ c=0）
+            CaseOutcome::fail(
+                format!("p{i}"),
+                Arm::Candidate,
+                vec!["m".into()],
+                Vec::new(),
+            )
+        });
+    }
+    // ⛔ 20 条未配对的新增通过：baseline 里没有同名 case，配对检验看不见它们。
+    for i in 0..20 {
+        candidate.push(CaseOutcome::pass(format!("extra{i}"), Arm::Candidate));
+    }
+
+    let (b, c) = paired_discordance(&baseline, &candidate);
+    assert_eq!((b, c), (6, 0), "配对只认同名 case");
+    assert!(
+        mcnemar_exact(b, c) < 0.05,
+        "6:0 必须显著反对，实际 p={}",
+        mcnemar_exact(b, c)
+    );
+
+    let v = judge_ab(
+        &complete_prereg(),
+        &baseline,
+        &candidate,
+        &clean_env(),
+        &clean_env(),
+        Some(NoiseFloor { n: 10, mean_pass_rate: 0.5, std_dev: 0.001 }),
+    );
+    assert!(
+        v.raw_delta > 0.0,
+        "本测试的前提：聚合确实上升，实际 {}",
+        v.raw_delta
+    );
+    assert!(!v.accept, "配对证据反向时不得接受：{}", v.reason);
+    assert!(v.vetoes.contains(&Veto::PairedEvidenceContradicts));
+    assert!(
+        v.paired_p_value.is_some_and(|p| p < 0.05),
+        "p 值必须落进判决：{:?}",
+        v.paired_p_value
+    );
+    assert!(v.reason.contains("paired_p="), "理由必须带 p 值：{}", v.reason);
+}
+
+#[test]
+fn paired_evidence_absent_is_reported_as_none_not_significant() {
+    // 两臂配对完全一致 ⇒ 无不一致对 ⇒ p = None（**不是** 1.0 的「有效」）。
+    let baseline = vec![CaseOutcome::pass("a", Arm::Baseline)];
+    let candidate = vec![CaseOutcome::pass("a", Arm::Candidate)];
+    let v = judge_ab(&complete_prereg(), &baseline, &candidate, &clean_env(), &clean_env(), Some(good_floor()));
+    assert_eq!(v.paired_p_value, None, "无不一致对必须报 None");
+    assert!(v.reason.contains("no-discordant-pair"), "理由必须说清：{}", v.reason);
+}
+
+#[test]
+fn small_real_improvement_is_not_vetoed_by_pairing() {
+    // ⛔ 双向验：一个只会否决的门和不会否决的门一样没用。
+    // b=0, c=1 ⇒ 配对证据**不反对**改进 ⇒ 不得因配对而被拒。
+    let baseline = vec![CaseOutcome::fail("a".to_string(), Arm::Baseline, vec!["m".into()], Vec::new())];
+    let candidate = vec![CaseOutcome::pass("a", Arm::Candidate)];
+    let v = judge_ab(
+        &complete_prereg(),
+        &baseline,
+        &candidate,
+        &clean_env(),
+        &clean_env(),
+        Some(NoiseFloor { n: 10, mean_pass_rate: 0.5, std_dev: 0.001 }),
+    );
+    assert!(!v.vetoes.contains(&Veto::PairedEvidenceContradicts), "正向改进不得被配对否决");
+}
+
+#[test]
+fn paired_evidence_requirement_gives_power_sample_size_a_caller() {
+    // `estimate_required_repeats` 此前**零消费者**（只被自己测）。
+    // 现在它有一个真实调用方，采样充分性可被外部查询而非静默通过。
+    let baseline: Vec<CaseOutcome> = (0..20)
+        .map(|i| CaseOutcome::fail(format!("q{i}"), Arm::Baseline, vec!["m".into()], Vec::new()))
+        .collect();
+    let mut candidate = baseline.clone();
+    for (i, o) in candidate.iter_mut().enumerate().take(2) {
+        o.passed = true;
+        o.missing_required.clear();
+        o.arm = Arm::Candidate;
+        let _ = i;
+    }
+    let (have, needed) = paired_evidence_requirement(&baseline, &candidate, 0.05, 0.8);
+    assert_eq!(have, 2, "只有 2 条不一致对");
+    assert!(needed >= 30, "公式自带 30 下限，实际 {needed}");
+    assert!(have < needed, "2 条确实不足以支撑结论");
+}

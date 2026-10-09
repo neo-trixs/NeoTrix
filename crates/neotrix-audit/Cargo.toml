@@ -16,6 +16,9 @@ serde_json = { workspace = true }
 clap = { version = "4", features = ["derive"] }
 sha2 = "0.10"
 glob = "0.3"
+# 泄漏检测的内容归一需要 NFKC（全角/兼容字形折叠）。已在 Cargo.lock 中
+# （作为传递依赖存在），故本 crate 改为直接依赖不引入新的下载面。
+unicode-normalization = "0.1"
 
 [lints]
 workspace = true

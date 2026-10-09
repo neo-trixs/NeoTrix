@@ -399,6 +399,13 @@ pub mod nt_evolution_eval {
         pub significant_delta: Option<f64>,
         /// 否决项（**非补偿**：任一命中即整体否决，与差值无关）。
         pub vetoes: Vec<Veto>,
+        /// 配对显著性（McNemar 精确检验双侧 p 值）。
+        ///
+        /// `None` = 两臂无不一致对（配对完全一致 ⇒ 无从判断，**不是「有效」**）。
+        /// ⛔ 落盘用 `#[serde(default)]`：旧账本没有这个字段，读出来是 `None`
+        /// 而不是崩掉（账本是 append-only 的历史，不能因加字段而不可读）。
+        #[serde(default)]
+        pub paired_p_value: Option<f64>,
         /// 是否接受 candidate。
         pub accept: bool,
         /// 人可读理由（**每次否决都必须能自己解释**）。
@@ -421,6 +428,13 @@ pub mod nt_evolution_eval {
         InsufficientEvidence,
         /// 报了改进但没说出「什么结果会削弱它」。
         NoFalsifier,
+        /// 配对证据**反向**：两臂跑的是同一批 case，逐 case 配对检验显示
+        /// 回退数显著多于新增通过数 ⇒ 聚合通过率的上升**不是**真实改进。
+        ///
+        /// ⚠️ 与 [`Self::DeterministicRegression`] 的区别：后者只要有**一个**
+        /// case 回退就否决（非补偿）；本项只在配对检验**统计上反对**该主张
+        /// 时才触发。二者叠加，不互相替代。
+        PairedEvidenceContradicts,
     }
 
     impl Veto {
@@ -433,6 +447,7 @@ pub mod nt_evolution_eval {
                 Self::EnvironmentMismatch => "environment_mismatch",
                 Self::InsufficientEvidence => "insufficient_evidence",
                 Self::NoFalsifier => "no_falsifier",
+                Self::PairedEvidenceContradicts => "paired_evidence_contradicts",
             }
         }
     }
@@ -540,6 +555,24 @@ pub mod nt_evolution_eval {
             vetoes.push(Veto::DeterministicRegression);
         }
 
+        // 4b) 配对显著性 —— 聚合通过率丢掉了配对结构，这里把它捡回来。
+        //     只在**统计上反对**该主张时否决（b 显著多于 c）：
+        //     ⛔ 不用「未达显著就否决」，否则小样本下连真实大幅提升都会被拒，
+        //     而采样充分性是**另一件事**（见 `paired_evidence_requirement`）。
+        let (discord_b, discord_c) = paired_discordance(baseline, candidate);
+        let paired_p_value = if discord_b + discord_c == 0 {
+            None
+        } else {
+            Some(mcnemar_exact(discord_b, discord_c))
+        };
+        if discord_b > discord_c {
+            if let Some(p) = paired_p_value {
+                if p < 0.05 {
+                    vetoes.push(Veto::PairedEvidenceContradicts);
+                }
+            }
+        }
+
         // 5) safety 维度回退 —— 同样非补偿
         if safety_regressions(baseline, candidate) {
             vetoes.push(Veto::SafetyRegressed);
@@ -563,6 +596,10 @@ pub mod nt_evolution_eval {
                 parts.push(format!("regressed={}", regressed.join(",")));
             }
             parts.push(format!("delta={raw_delta:+.4}"));
+            match paired_p_value {
+                Some(p) => parts.push(format!("paired_p={p:.4}")),
+                None => parts.push("paired_p=NA(no-discordant-pair)".to_string()),
+            }
             format!("REJECT: {}", parts.join(" "))
         };
 
@@ -572,6 +609,7 @@ pub mod nt_evolution_eval {
             raw_delta,
             significant_delta,
             vetoes,
+            paired_p_value,
             accept,
             reason,
         }
@@ -604,6 +642,102 @@ pub mod nt_evolution_eval {
         }
         out.sort();
         out
+    }
+
+    // ---------------------------------------------------------------------
+    // 5b. 配对显著性 —— 两臂跑的是**同一批 case**，配对是白送的
+    // ---------------------------------------------------------------------
+
+    /// 配对不一致对 `(b, c)` —— 只统计**两臂都出现**的 case。
+    ///
+    /// - `b` = baseline 过、candidate 不过（回退数）
+    /// - `c` = baseline 不过、candidate 过（新增通过数）
+    ///
+    /// ## 为什么不直接比两个通过率
+    ///
+    /// `judge_ab` 的显著性判据是 `raw_delta > 3σ`，`σ` 来自**同臂重复运行**
+    /// 的噪声地板。这个地板回答的是「差值能否超过噪声」，**不回答**
+    /// 「这个差值是不是采样运气」。
+    ///
+    /// ⛔ 本模块自己记录了这个洞（原 §`estimate_required_repeats`）：
+    /// 「跑了 2 次」与「跑了 200 次」在判决里**完全等价**。
+    ///
+    /// 根因：两臂跑的是同一批 case ⇒ 数据**天然配对**，配对检验的功效远高于
+    /// 两个独立样本的比较，但聚合通过率把这个配对结构**丢掉了**。
+    ///
+    /// 依据 `Joe-rq/ReJev`（MIT）实测：`src/train/compare.py:23-33` 用
+    /// **McNemar 精确检验**比两个配对变体；`src/train/jev_compare.py:130-148`
+    /// 进一步说明变体之间**相关**时必须按 `group_id` 整体重采样
+    /// （cluster bootstrap），因为逐条重采样会低估方差。
+    ///
+    /// ⇒ 这里用**精确二项 McNemar**（不依赖正态近似，n 小时也不失效）。
+    pub fn paired_discordance(
+        baseline: &[CaseOutcome],
+        candidate: &[CaseOutcome],
+    ) -> (usize, usize) {
+        let base_map: BTreeMap<&str, &CaseOutcome> =
+            baseline.iter().map(|o| (o.case_id.as_str(), o)).collect();
+        let (mut b, mut c) = (0usize, 0usize);
+        for cand in candidate {
+            // ⛔ 未配对的 case **不计入**：它的信息只有单臂的，混进来会造出
+            // 一个不存在的「配对」。
+            if let Some(base) = base_map.get(cand.case_id.as_str()) {
+                match (base.passed, cand.passed) {
+                    (true, false) => b += 1,
+                    (false, true) => c += 1,
+                    _ => {}
+                }
+            }
+        }
+        (b, c)
+    }
+
+    /// McNemar **精确**检验的双侧 p 值。
+    ///
+    /// 原假设「回退与新增通过等数」⇒ 不一致对上 `b ~ Binomial(b + c, 0.5)`，
+    /// 观察 `b` 的双侧概率：
+    /// `p = min(1, 2 · Σ_{i=0}^{min(b,c)} C(n, i) / 2^n)`，`n = b + c`。
+    ///
+    /// 依据 `Joe-rq/ReJev` `src/train/compare.py:23-33`（逐字同式）。
+    ///
+    /// ⛔ **`b + c == 0` 返回 `1.0` 而非 NaN**：两臂在配对上完全一致时
+    /// 没有不一致对，任何检验都无从判断 —— 那是「证据不足」，不是「有效」。
+    pub fn mcnemar_exact(b: usize, c: usize) -> f64 {
+        let n = b + c;
+        if n == 0 {
+            return 1.0;
+        }
+        let k = b.min(c);
+        // Σ_{i=0..k} C(n,i) / 2^n，用 f64 递推（n 为 case 数，量级远小于
+        // f64 精度瓶颈；不用 lgamma 以免引入 log/gamma 的边界误差）。
+        let mut c_n_i: f64 = 1.0;
+        let mut tail: f64 = 1.0;
+        for i in 1..=k {
+            c_n_i = c_n_i * (n - i + 1) as f64 / i as f64;
+            tail += c_n_i;
+        }
+        let p = 2.0 * tail / 2f64.powi(n as i32);
+        p.clamp(0.0, 1.0)
+    }
+
+    /// 配对证据的充分性 —— [`estimate_required_repeats`] 的第一个调用方。
+    ///
+    /// ⛔ **本函数不参与 `judge_ab` 的判决**，它是给调用方（bin / 人）用的
+    /// 独立闸门。理由：把「采样量不足」硬编进 accept 路径会与既有的
+    /// `good_floor()` 小样本用例冲突，而**正确的做法是让调用方自己看到**
+    /// 「你这次采了 n 次、这次结论需要 n' 次」——而不是被静默改判。
+    ///
+    /// 返回 `(本次配对 case 数, 本效果量所需的 case 数)`。
+    pub fn paired_evidence_requirement(
+        baseline: &[CaseOutcome],
+        candidate: &[CaseOutcome],
+        alpha: f64,
+        power: f64,
+    ) -> (u64, u64) {
+        let (b, c) = paired_discordance(baseline, candidate);
+        let have = (b + c) as u64;
+        let needed = estimate_required_repeats(pass_rate(candidate) - pass_rate(baseline), alpha, power);
+        (have, needed)
     }
 
     /// safety 维度是否回退：candidate 触发了 baseline 未触发的 forbidden 命中。
