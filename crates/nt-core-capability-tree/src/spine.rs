@@ -398,6 +398,113 @@ pub fn global_spine() -> &'static Mutex<Spine> {
 }
 
 /// 便捷入口：在脊柱上操作（锁投毒返回 `Err`）。
+/// **脊柱派发门面**（S2 迁移的落点）。
+///
+/// # 为什么需要它
+///
+/// `dispatch::dispatch` 直接读 `Table`（无捕获 `fn` 指针表），
+/// 而脊柱的 executor 是 `Arc<dyn CapabilityExecutor>` —— `Spine` 此前
+/// **只有查询面**（`get`/`executability`/`dispatchable_ids`），**没有派发面**。
+/// ⇒ 上架面能迁到脊柱，**执行面迁不过去**，Table 因此无法退休（S4 卡住）。
+///
+/// # 语义与 `dispatch::dispatch` 严格等价
+///
+/// | 情形 | `dispatch::dispatch` | 本函数 |
+/// |---|---|---|
+/// | 本进程无该 id 的实现 | `Ok(None)` | `Ok(None)` |
+/// | 有实现 | `Ok(Some(f(id, input, session)))` | 同（`SpineExecutor::execute` 就是这行） |
+/// | 锁投毒 | `Err("派发表锁投毒…")` | `Err(SpineError::Poisoned)` |
+///
+/// ⛔ **`Ok(None)` 绝不可退化成 `Ok(Some(json!({})))`** ——
+/// 那会让「没实现」看起来像「执行成功」，正是原实现注释里点名的坑。
+///
+/// # 为什么不转发给 `dispatch::dispatch`
+///
+/// 那样只是换个名字查同一张 Table，**脊柱仍不是执行面** ⇒ S4 达不到目的。
+/// 本函数刻意**只查脊柱**：若某 id 在 Table 却不在脊柱（登记顺序竞态），
+/// 返回 `Ok(None)` 而调用方按 fail-closed 处理 —— 这与
+/// `dispatchable_ids()` 的口径一致（两者都问脊柱）。
+pub fn dispatch(
+    id: &str,
+    input: serde_json::Value,
+    session: &str,
+) -> Result<Option<crate::dispatch::BoxFuture<'static, Result<serde_json::Value, String>>>, String>
+{
+    let exec = {
+        let g = global_spine().lock().map_err(|_| "脊柱锁投毒".to_owned())?;
+        g.get(id)
+    };
+    match exec {
+        None => Ok(None),
+        // `Arc` 已 clone 出，`execute` 返回 `'static` future ⇒ 不再借用脊柱锁。
+        Some(e) => Ok(Some(e.execute(input, session))),
+    }
+}
+
+#[cfg(test)]
+mod dispatch_facade_tests {
+    use super::*;
+    use crate::dispatch::{clear_for_tests, register_dispatcher, test_guard};
+
+    /// **等价性**：脊柱门面与 `dispatch::dispatch` 对同一 id 给出**相同**结果。
+    ///
+    /// ⛔ 这条是 S2 迁移的依据：若两者不等价，迁移 `nt_agent.rs:2081` /
+    /// `nt_crystal_serve.rs:562` 就是**换行为**而非换口径。
+    #[test]
+    fn 门面与dispatch语义等价() {
+        let _g = test_guard();
+        clear_for_tests();
+        let id = "NT-TEST::facade::eq";
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::json!({"v":1})) }))
+            .expect("注册");
+
+        let via_table = crate::dispatch::dispatch(id, serde_json::json!({}), "sess")
+            .expect("table 派发");
+        let via_spine = super::dispatch(id, serde_json::json!({}), "sess").expect("脊柱派发");
+        assert!(via_table.is_some(), "Table 侧应有实现");
+        assert!(via_spine.is_some(), "⭐ 脊柱侧也应有实现（register_dispatcher 会自动登记）");
+
+        // 真正执行一次并比对结果。
+        // ⚠️ 本 crate 的 dev-dependency 是 tokio（仅 `rt`+`macros`，无 `time`），
+        //    故用 `block_on`；⛔ 不用手写 `RawWaker`（那需要 unsafe，
+        //    会被本 crate 的 `#![forbid(unsafe_code)]` 正确拦下）。
+        let a = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("运行时")
+            .block_on(via_table.expect("table"))
+            .expect("执行");
+        let b = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("运行时")
+            .block_on(via_spine.expect("spine"))
+            .expect("执行");
+        assert_eq!(a, b, "⭐⭐ 两条路径的执行结果必须一致");
+    }
+
+    /// **`Ok(None)` 语义**：未登记的 id ⇒ None，⛔ 绝不退化成「空对象成功」。
+    ///
+    /// 这是 `dispatch::dispatch` 注释里点名的坑（「没实现」不能看起来像
+    /// 「执行成功」），门面必须继承。
+    #[test]
+    fn 未登记id返回none而非空成功() {
+        let _g = test_guard();
+        clear_for_tests();
+        let r = super::dispatch("NT-TEST::facade::missing", serde_json::json!({}), "s")
+            .expect("不应 Err");
+        assert!(r.is_none(), "⭐⭐ 未登记必须 None");
+    }
+
+    /// **fail-closed**：调用方拿到 `None` 后**必须**自行拒绝，不得当成功。
+    /// 本测试锁定 `None` 的类型契约（`Option` 而非 `Result<Value>`）。
+    #[test]
+    fn none是option而非直接返回值() {
+        let _g = test_guard();
+        clear_for_tests();
+        let r: Result<Option<_>, String> = super::dispatch("x", serde_json::json!({}), "s");
+        assert!(matches!(r, Ok(None)), "⭐ 契约必须是 Result<Option<_>>");
+    }
+}
+
 pub fn with_spine<R>(f: impl FnOnce(&mut Spine) -> R) -> Result<R, SpineError> {
     let mut g = global_spine().lock().map_err(|_| SpineError::Poisoned)?;
     Ok(f(&mut g))
