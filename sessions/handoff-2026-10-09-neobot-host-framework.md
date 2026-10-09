@@ -47,7 +47,8 @@
 | 1 | 补 4 条契约条目（`neobot_computer_lease_grant`/`_status`/`_receipts`/`neobot_stop_all`） | `nt_api_contract.py` 转绿。**他窗 `openhands` 在途**，先确认归属 |
 | 2 | 修 `neobot-ui-smoke.mjs` 的 `nb-settings-open` 超时 | **前置已红**（回退到 HEAD 同样超时），与本窗无关 |
 | 3 | **S3：内置四组件改注册挂载**（brief `NEOBOT-UI-REFACTOR-BRIEF-2026-10-08` S1 原文） | 截图无回归 |
-| 4 | 给 `nt_surface` 建门：断言 `assemble_with_plugins` 必须被 `neobot_surfaces` 调用 | 否则重蹈 D1/D2「只有测试调用方」的覆辙 |
+| 4 | 给 `nt_surface` 建门：断言 `assemble_with_plugins` 必须被 `neobot_surfaces` 调用 | 否则重蹈 D1/D2「只有测试调用方」的覆辙。**已复核：`nt_unwired_check.py` 报单里 `nt_surface` 不出现 = 已接线** ✅ |
+| 5 | **裁决 vendored `frontend/` 树去留**（1225 文件里 1149 = **93.7%**，no-commercial） | 商用分发的**唯一硬阻断**。台账见 `NEOBOT-GAP-TODO-2026-10-09.md` §2 |
 
 ## 6. 阻塞点
 
@@ -93,15 +94,17 @@
 
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
-| `crates/neotrix-neobot/src/lib.rs` | `pub mod nt_surface;` + `pub use nt_surface::{…}` | ⛔ **已被他窗卷走** —— `a60bfa2d`（author `openhands`，标题「feat(neobot): 流式工具参数截断回收（nt_partial_json）接入 decode_tool_call」）。已用 `git log -S "pub mod nt_surface"` 核实归属（LESSONS L9） |
-| `crates/neotrix-neobot/src/nt_surface.rs` | 新增 708 行 | ☐ **未提交** —— 留在工作树，等统一提交 |
-| `apps/neobot-desktop/neobot-ui/src/surfaces.ts` | 新增 184 行 | ☐ **未提交** |
-| `apps/neobot-desktop/src/{commands,lib,api}.rs` | +32 行 | ☐ **未提交** |
-| `apps/neobot-desktop/neobot-ui/src/neobot-root.tsx` | +58/−1 | ☐ **未提交** |
-| `docs/architecture/{NEOBOT-HOST-FRAMEWORK,ABSORPTION-HOST-FRAMEWORK}-2026-10-09.md` | 新增 329 行 | ☐ **未提交** |
+| `crates/neotrix-neobot/src/lib.rs` | `pub mod nt_surface;` + `pub use nt_surface::{…}` | ⛔ **已被他窗卷走** —— `a60bfa2d`（author `openhands`）。已用 `git log -S "pub mod nt_surface"` 核实归属（LESSONS L9） |
+| `crates/neotrix-neobot/src/nt_surface.rs` | 新增 708 行 | ☑ **`33130651`** |
+| `apps/neobot-desktop/neobot-ui/src/surfaces.ts` | 新增 185 行 | ☑ **`33130651`** |
+| `apps/neobot-desktop/src/{commands,lib,api}.rs` | +32 行 | ☑ **`33130651`** |
+| `apps/neobot-desktop/neobot-ui/src/neobot-root.tsx` | +58/−1 | ☑ **`33130651`** |
+| `docs/architecture/{NEOBOT-HOST-FRAMEWORK,ABSORPTION-HOST-FRAMEWORK}-2026-10-09.md` | 新增 330 行 | ☑ **`33130651`** |
+| `sessions/handoff-2026-10-09-neobot-host-framework.md` | 本文件 | ☑ **`33130651`** |
 
-⚠️ **提交时必须用 `git commit --only <显式路径>`** —— 共享 index 下 `-A` 会把他窗 850 处
-在途改动一起扫进去（本窗已实测发生一次，见上表第 1 行）。
+⚠️ **提交时必须用 `git commit --only <显式路径>`** —— 共享 index 下 `-A` 会把他窗在途改动一起扫进去。
+⇒ **本窗已实测发生一次**（我的 `lib.rs` 两行被 `a60bfa2d` 卷走）。
+⇒ 本窗自己的提交也一律用 `--only` + 提交前 `--dry-run` 核对 + 提交后 `git show --stat` 复核。
 
 ### 8.3 门状态
 
