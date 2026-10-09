@@ -73,11 +73,29 @@ const CHROME = [
 ].filter(Boolean).find((p) => existsSync(p));
 if (!CHROME) { console.error("找不到 Chrome"); server.close(); process.exit(2); }
 
+/**
+ * ⛔ 动态分配 CDP 端口（2026-10-09）—— 理由见 nt_check_layout.mjs 同名函数：
+ * 硬编码端口会让 A 脚本连上 B 脚本的 Chrome，量出**结构上不可能出错**的结果。
+ * 本仓常态是多窗口并发跑门，另有 CI matrix 并行 ⇒ 碰撞不是理论风险。
+ */
+async function allocCdpPort() {
+  const net = await import('node:net');
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const CDP_PORT = await allocCdpPort();
 const profile = mkdtempSync(join(tmpdir(), "nb-shotstate-"));
 const child = spawn(CHROME, [
   "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run",
   "--hide-scrollbars", "--force-device-scale-factor=1",
-  `--remote-debugging-port=9333`, `--user-data-dir=${profile}`,
+  `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`,
   `--window-size=${W},${H}`, "about:blank",
 ], { stdio: ["ignore", "ignore", "pipe"] });
 
@@ -87,7 +105,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function findTarget() {
   for (let i = 0; i < 60; i++) {
     try {
-      const r = await fetch("http://127.0.0.1:9333/json/list");
+      const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`);
       const list = await r.json();
       const page = list.find((t) => t.type === "page");
       if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;

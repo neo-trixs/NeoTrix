@@ -318,6 +318,34 @@ const server = createServer((req, res) => {
  * ✅ 这里改成「连不上就重试，直到超时」，并把**超时**做成硬失败
  *   （⛔ 不把「跑不出结果」当「没问题」）。
  */
+/**
+ * ⛔ 动态分配 CDP 端口（2026-10-09）。
+ *
+ * 此前本脚本把 `--remote-debugging-port` **硬编码**成 9333。
+ * 危害不是「端口不够」而是**测错对象**：
+ *   - 两个脚本（`nt_check_layout.mjs` / `nt_shot_state.mjs`）都用 9333；
+ *   - 上一次被杀掉的 Chrome **不会自己退出**，端口仍被占；
+ *   - 本仓常态是**多个 agent 窗口并发**跑门（另有 CI matrix 并行）。
+ * ⇒ A 脚本可能连上 **B 脚本的 Chrome**，于是 B 的界面被当成自己的测，
+ *   量出一份**结构上不可能出错**的结果 —— 又一次「绿色≠有效」。
+ *   作者原话：任何「批量跑门」的脚本/报告都不可信，这是**元问题**。
+ *
+ * 做法：向内核要一个**当前空闲**端口（bind 0），读出实际端口后释放。
+ * ⚠️ 释放与 Chrome 启动之间存在 TOCTOU 窗口（极小）；
+ *    ⛔ 但它把「几乎必然撞车」降为「几乎不可能」，且不引入全局状态。
+ */
+async function allocCdpPort() {
+  const net = await import('node:net');
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 async function waitForCdp(port, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
   let lastErr = null;
@@ -377,17 +405,20 @@ let failed = 2;
 
 try {
   await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
+  // ⛔ CDP 端口**必须**与 PORT(=9341, stub HTTP) 区分：曾一度误用同一个
+  //    变量名 ⇒ Chrome 的调试口会去撞那个 stub HTTP server。
+  const CDP_PORT = await allocCdpPort();
   child = spawn(chrome, [
     "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run",
     "--disable-extensions", "--disable-background-networking",
     `--user-data-dir=${profile}`,
     `--window-size=${W},${H}`,
-    "--remote-debugging-port=9333",
+    `--remote-debugging-port=${CDP_PORT}`,
     "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
   child.on("error", () => {});
   // ⭐ 2026-10-07：固定 1500ms sleep 改为**轮询就绪**（见 waitForCdp 的理由）。
-  const targets = await waitForCdp(9333);
+  const targets = await waitForCdp(CDP_PORT);
   const page = targets.find((t) => t.type === "page") || targets[0];
   const { ws, send } = await connect(page.webSocketDebuggerUrl);
   try {
