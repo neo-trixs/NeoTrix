@@ -110,7 +110,42 @@ pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
     //    登记失败**不**影响 `register_dispatcher` 的成功语义（派发表已就位），
     //    但脊柱里会缺项 ⇒ `dispatchable_ids()` 漏报，故用 `sync_one_into_spine`
     //    的返回值在测试里断言，生产不阻断（派发表才是权威执行面）。
-    let _ = sync_one_into_spine(id, f, "", "经 dispatch::register_dispatcher 登记的执行器");
+    // ⇒ 自动登记到脊柱（存量通路不许在脊柱口径里"消失"）。
+    //    登记失败**不**影响 `register_dispatcher` 的成功语义（派发表已就位）。
+    //
+    // ⛔ **不再传硬编码描述**（S1.3）。修复前恒传
+    //    `("", "经 dispatch::register_dispatcher 登记的执行器")`，其危害有二：
+    //    ① `category` 空 ⇒ `score_descriptor` 的分组权重（2.0）整档失效；
+    //    ② 那句常量描述对**每个**能力都一样 ⇒ 相关性打分只能靠 id 区分，
+    //       且它是纯噪音，不是真实描述。
+    //    ⇒ 改为从市场清单取真元数据；不在清单里的**如实说未声明**，
+    //       不编造描述（S1.4 会用 registry 的 license/version 再补一轮）。
+    // ⛔ 不复用 `descriptor_from`：那条要求 license/version 非空（fail-closed 的门），
+    //    而此处是**播种前**的登记，此刻 registry 可能尚未填上这两个字段。
+    //    ⇒ 此处只取「清单能给」的字段，契约门留给 `sync_node_into_spine`（S1.4）。
+    let desc = match crate::market::manifest_entry(id) {
+        Some(m) => {
+            let mut d = CapabilityDescriptor::new(id, m.description).with_category(m.category);
+            if !m.tags.is_empty() {
+                d = d.with_tags(&m.tags);
+            }
+            if let Some(sc) = m.input_schema() {
+                d = d.with_input_schema(sc);
+            }
+            d
+        }
+        None => CapabilityDescriptor::new(id, "未在市场清单中声明（元数据缺失）"),
+    };
+    let _ = crate::spine::with_spine(|sp| {
+        let exec: std::sync::Arc<dyn crate::spine::CapabilityExecutor> =
+            std::sync::Arc::new(SpineExecutor::new(desc.clone(), f));
+        if sp.contains(id) {
+            sp.replace(exec).map(|_| ())
+        } else {
+            sp.register(exec)
+        }
+    })
+    .and_then(|inner| inner);
     Ok(())
 }
 
@@ -591,6 +626,39 @@ mod sync_node_tests {
         let reg = reg_of(vec![node("NT-TEST::sync::nodispatch", Some("MIT"), Some("1.0"))]);
         let (ok, _rejected) = sync_node_into_spine(&reg);
         assert_eq!(ok, 0, "没有 fn 指针就不该登记（那是 register_dispatcher 的职责）");
+    }
+
+    /// **S1.3 正向**：登记即进脊柱，且带的是**清单里的真元数据**。
+    ///
+    /// ⛔ 这条是 S1.3 的全部意义：修复前脊柱里每个能力的 description 都是
+    ///    同一句 `"经 dispatch::register_dispatcher 登记的执行器"`、`category` 为空
+    ///    ⇒ `score_descriptor` 的描述权重(1.0)喂的是常量噪音、分组权重(2.0)整档失效。
+    #[test]
+    fn 登记时带的是清单真元数据而非硬编码常量() {
+        let _g = guard();
+        super::clear_for_tests();
+        // 用清单里真实存在的 id（genoffice），才能验证「取自清单」而非自造
+        let id = crate::market::manifest_ids()
+            .into_iter()
+            .find(|i| crate::market::manifest_entry(i).is_some_and(|m| !m.tags.is_empty()))
+            .expect("清单里应有带 tags 的条目");
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::Value::Null) }))
+            .expect("注册派发器");
+
+        let sp = crate::spine::global_spine();
+        let d = sp.lock().expect("锁").descriptor(id).expect("脊柱里应有");
+        let m = crate::market::manifest_entry(id).expect("清单条目");
+
+        assert_eq!(d.description, m.description, "⭐ description 必须取自清单");
+        assert_ne!(
+            d.description, "经 dispatch::register_dispatcher 登记的执行器",
+            "⭐⭐ 硬编码常量描述必须消失"
+        );
+        assert_eq!(d.category, m.category, "⭐⭐ category 不得为空（分组权重 2.0 整档）");
+        assert_eq!(&d.tags[..], &m.tags[..], "⭐⭐ tags 必须来自清单");
+        if m.input_schema().is_some() {
+            assert!(d.input_schema.is_some(), "⭐⭐ input_schema 必须带过来");
+        }
     }
 
     /// **幂等**：重复同步不报错（replace 语义，非 register 的 AlreadyExists）。
