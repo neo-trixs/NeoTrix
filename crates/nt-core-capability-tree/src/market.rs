@@ -96,6 +96,28 @@ pub struct ManifestEntry {
     pub description: &'static str,
     /// ⭐ 可执行性记账（见 [`Executability`]）
     pub executability: Executability,
+    /// 检索标签 —— 投影成 `CapabilityDescriptor::tags`，
+    /// 是 `planner::score_descriptor` 里**权重最高的一档（3.0）**。
+    /// ⛔ 不填则该维度整档失效，相关性退化为「只靠 id 与描述」。
+    pub tags: &'static [&'static str],
+    /// 入参 schema（**JSON 文本**）—— 见 [`Self::input_schema`]。
+    ///
+    /// ⛔ **刻意用 `&'static str` 而非 `serde_json::Value`**：
+    /// 本结构是 `Copy` 且以 `const` 数组承载，而 `Value` 既非 `Copy`
+    /// 也不可在 `const` 上下文构造 ⇒ 存文本、运行时解析。
+    /// （改成 `Value` 会连带毁掉 `Copy` 与两个 `const` 清单，属过度改动。）
+    pub input_schema_json: Option<&'static str>,
+}
+
+impl ManifestEntry {
+    /// 解析入参 schema。`None` = 未声明。
+    ///
+    /// ⛔ 解析失败**返回 `None` 而非 panic**：清单是 `const`，
+    /// 里面写坏 JSON 属编译期就该发现的事，但 `const` 无法校验 ⇒
+    /// 这里静默降级为「未声明」，交由调用方的 fail-closed 门拒掉。
+    pub fn input_schema(&self) -> Option<serde_json::Value> {
+        self.input_schema_json.and_then(|s| serde_json::from_str(s).ok())
+    }
 }
 
 /// 贸易能力的市场清单（**5 条**）。
@@ -128,6 +150,10 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         description: "贸易产品规格生成（L4 memory 侧）",
         // 实测：只有 `get_product_knowledge_pack`（知识包工厂），**无执行器**
         executability: Executability::DeclaredOnly,
+        // ⛔ 无执行器 ⇒ 无适配器 ⇒ 入参形状**无从取证** ⇒ 保持未声明。
+        //    填一个"看起来合理"的 schema 就是臆造（正是 planner 判据要治的病）。
+        tags: &["trade", "product", "spec"],
+        input_schema_json: None,
     },
     ManifestEntry {
         id: "NT-MIND::trade::trade_quote_negotiation",
@@ -136,6 +162,15 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         description: "报价谈判",
         // 实测：顶层 `execute_quote_negotiation` + serde 三元组 ⇒ 可派发
         executability: Executability::Executable,
+        tags: &["trade", "quote", "negotiation"],
+        // 取证自 `tree_dispatch.rs:62-67` 的 `Args` 结构：
+        //   requirement / product_spec / market_env —— serde **无 Option 无 default**
+        //   ⇒ 三者**均为必填**，缺失会在反序列化处 fail-closed。
+        // ⛔ 内层结构未展开：RequirementConfirmation/ProductSpec/MarketEnvironment
+        //    字段众多，未逐字段取证前**不臆造**，故留空 object（= any）。
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"requirement":{"type":"object"},"product_spec":{"type":"object"},"market_env":{"type":"object"}},"required":["requirement","product_spec","market_env"]}"#,
+        ),
     },
     ManifestEntry {
         id: "NT-MIND::trade::trade_production_logistics",
@@ -144,6 +179,8 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         description: "生产物流",
         // 实测：顶层执行器数为 **0**（只有 engine 方法）⇒ 无单一入口
         executability: Executability::DeclaredOnly,
+        tags: &["trade", "logistics", "production"],
+        input_schema_json: None, // 同上：无执行器 ⇒ 无从取证
     },
     ManifestEntry {
         id: "NT-MIND::trade::trade_finance_compliance",
@@ -152,6 +189,8 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         description: "金融合规",
         // 实测：顶层执行器数为 **0**（只有 FinanceEngine 方法）
         executability: Executability::DeclaredOnly,
+        tags: &["trade", "finance", "compliance"],
+        input_schema_json: None, // 同上：无执行器 ⇒ 无从取证
     },
     ManifestEntry {
         id: "NT-MIND::trade::foreign_trade_full_cycle",
@@ -163,6 +202,11 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         description: "外贸全链（⚠️ 当前为阶段脚手架，未含各阶段业务逻辑）",
         // ⚠️ 能跑通、有产出、却**没做实事** ⇒ 最危险的一档
         executability: Executability::Scaffold,
+        tags: &["trade", "full-cycle"],
+        // 取证自 `tree_dispatch.rs:45`：`input` 整体反序列化为 `TradeContext`。
+        // ⛔ `TradeContext` 字段未逐项取证 ⇒ 只声明"顶层是个 object"，
+        //    不编造字段名。⚠️ 该能力是 Scaffold：schema 能过不代表它能干活。
+        input_schema_json: Some(r#"{"type":"object"}"#),
     },
 ];
 
@@ -180,6 +224,10 @@ pub const GENOFFICE_MANIFEST: &[ManifestEntry] = &[ManifestEntry {
     category: "office/document-engine",
     description: "genoffice 文档引擎（docx/xlsx/pptx/pdf/markdown/html 读写转渲染），外部二进制适配，AI 已移除、由 NeoTrix 核心编排",
     executability: Executability::Executable,
+    tags: &["office", "docx", "xlsx", "pptx", "pdf", "markdown"],
+    // 取证自 `tree_dispatch.rs:93`：input 反序列化为 `HashMap<String, String>`
+    // ⇒ 任意 key，**value 必须是字符串**。这是本清单里唯一能精确声明的一条。
+    input_schema_json: Some(r#"{"type":"object","additionalProperties":{"type":"string"}}"#),
 }];
 
 /// 按 id 查清单条目（**覆盖两个清单**）。
@@ -285,5 +333,64 @@ mod two_manifest_tests {
             TRADE_MANIFEST.len() + GENOFFICE_MANIFEST.len(),
             "必须同时覆盖两个清单"
         );
+    }
+    /// **S1.1 不变量**：声明了 schema 的条目，其 schema 必须**真能解析**。
+    ///
+    /// ## 为什么锁这条
+    /// `input_schema_json` 是 `&'static str`，`const` 上下文**无法校验 JSON** ⇒
+    /// 写错一个逗号要到运行时才炸，而运行时路径是「能力上架后模型调用时才炸」。
+    /// ⇒ 必须在单测里把每条都 parse 一遍。
+    #[test]
+    fn 声明的schema必须能解析() {
+        for e in all_manifest_entries() {
+            if e.input_schema_json.is_none() {
+                continue;
+            }
+            let v = e
+                .input_schema()
+                .unwrap_or_else(|| panic!("⭐⭐ {} 的 schema 解析失败：{:?}", e.id, e.input_schema_json));
+            assert_eq!(
+                v["type"], "object",
+                "⭐ {} 的 schema 顶层必须是 object（适配器都整体反序列化）",
+                e.id
+            );
+        }
+    }
+
+    /// **S1.1 不变量**：`tags` 不得为空 —— 它是 `score_descriptor` 权重最高的一档（3.0），
+    /// 空 tags 会让该维度整档失效。
+    #[test]
+    fn 每条都必须有检索标签() {
+        for e in all_manifest_entries() {
+            assert!(
+                !e.tags.is_empty(),
+                "⭐⭐ {} 的 tags 为空 ⇒ planner 相关性打分丢掉权重最高的一档",
+                e.id
+            );
+            assert!(
+                e.tags.contains(&"trade") || e.id.contains("file_ability") || e.category.starts_with("office"),
+                "⭐ {} 的 tags 应含领域词（现 {:?}）",
+                e.id,
+                e.tags
+            );
+        }
+    }
+
+    /// **取证纪律锁**：无执行器的能力**不得**声明 schema。
+    ///
+    /// 3 个 `DeclaredOnly` 能力没有适配器 ⇒ 入参形状无从取证。
+    /// 一旦有人给它们填了 schema，那就是**臆造**（planner 判据明令禁止），
+    /// 且模型会照着臆造的 schema 拼参数 ⇒ 必然反序列化失败。
+    #[test]
+    fn 无执行者的能力不得声明schema() {
+        for e in all_manifest_entries() {
+            if e.executability == Executability::DeclaredOnly {
+                assert!(
+                    e.input_schema_json.is_none(),
+                    "⭐⭐⭐ {} 是 DeclaredOnly（无适配器⇒无从取证），                     声明 schema 即臆造，模型会照它拼参数然后必然失败",
+                    e.id
+                );
+            }
+        }
     }
 }
