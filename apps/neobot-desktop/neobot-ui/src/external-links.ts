@@ -12,7 +12,7 @@
  *   ⇒ **教训：重写时若保留了旧模块的某个引用，就等于保留了整个旧样式表。**
  *
  * ⛔ 注册时机不变：必须在**任何内容挂载前**注册，且用**捕获阶段** ——
- *   否则已被 React 处理��点击不会冒泡到 document。
+ *   否则已被 React 处理过，点击不会冒泡到 document。
  */
 import { useEffect } from 'react'
 import { invokeCmd as invoke } from './ipc'

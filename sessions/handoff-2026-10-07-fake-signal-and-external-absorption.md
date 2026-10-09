@@ -148,7 +148,7 @@
 
 ### § 3.5 P2.2 兑现：evaluation_history 落盘（2026-10-08）
 
-**先纠正 todo 本身的措辞**：P2.2 写的是「nt_reward 账本**接** evaluation_history」，但接���早已完成（`goal_contract.rs` 读 history → 构造 RewardLedger → 回写 autonomy，2026-10-06 e2e 测过）。真正的缺口是 **evaluation_history 从不持久化** —— `persist_impl.rs` 只存 capability/BrainMetadata，重启后账本归零。
+**先纠正 todo 本身的措辞**：P2.2 写的是「nt_reward 账本**接** evaluation_history」，但接线早已完成（`goal_contract.rs` 读 history → 构造 RewardLedger → 回写 autonomy，2026-10-06 e2e 测过）。真正的缺口是 **evaluation_history 从不持久化** —— `persist_impl.rs` 只存 capability/BrainMetadata，重启后账本归零。
 
 - `44d9ea70` 把 `evaluation_history` 从 `SelfIteratingBrain` 搬到 `ReasoningBrain`（既有 save/load 通道的宿主），`BrainMetadata` 增同名字段 + `#[serde(default)]`。
 - `9eedacd9` 补两条证伪测试：往返存活 + 旧档兼容。
@@ -185,7 +185,7 @@
 | 任务 | 任务书说 | 实测真相 | 处置 |
 |---|---|---|---|
 | T1-2 | 8 个逐字副本违反 SSOT | 副本**早已 `pub use` 化完**（`nt_dup_types.py` 复测 13 个名字 0 真重复组）；真问题 = `data_model.rs:1-4` 与 `unified_types.rs:1-4` **逐字重复同一 SSOT 承诺**，且「子模块用 `use data_model::*`」**零个生产子模块**用它 | 撤下承诺改为陈述事实 + 钉住「⛔ 不要按名字删这 8 个 struct」（`nt_dup_types.py:225-230` 有上一轮 E0119+E0560 回滚史） |
-| T1-4 | `l6_meta/lib.rs` 死影子 | 文件**已由 `43e2380c` 删除**；门其实**抓到了**（UNDECLARED+UNREACHABLE 两���都在 baseline）**被 baseline 吞**；真病灶 = **265 条基线里 237 条已 RESOLVED 而门一直 DONE(advisory)** | `--update-baseline` 265→32，并加**陈旧度上界**判据 |
+| T1-4 | `l6_meta/lib.rs` 死影子 | 文件**已由 `43e2380c` 删除**；门其实**抓到了**（UNDECLARED+UNREACHABLE 两类都在 baseline）**被 baseline 吞**；真病灶 = **265 条基线里 237 条已 RESOLVED 而门一直 DONE(advisory)** | `--update-baseline` 265→32，并加**陈旧度上界**判据 |
 | T1-6 | L3 重复 669 行待裁 | **已由 `2b539d63` 删除**，实际 **699 行**（文档少 30）；无 uniffi/无绑定层风险 | ROADMAP + `nt_shield/mod.rs` 注记订正数字 |
 | T1-8 | 375 行外部不可达 | 实为 **398 行**；「不可达」**是措辞错误** —— 在 `lib.rs:65→nt_world/mod.rs:24→source/mod.rs:235/246/248` 上**按名可达**，正确表述是**零调用点**；真缺陷 = `test_lru_eviction` **结构上不可能失败** | 补强断言（先 `get(a)` 提升 recency）+ 订正措辞 |
 
