@@ -43,9 +43,64 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 SKIP_DIRS = {".git", "target", "node_modules", ".worktrees", "coverage", "dist"}
 
-TEST_MARK_RE = re.compile(r"#\[cfg\(test\)\]")
 PUB_FN_RE = re.compile(r"^\s*pub(?:\([^)]*\))?\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)")
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
+
+
+def _brace_delta(line: str) -> int:
+    """行内花括号净增减。粗算（不解析字符串/字符字面量）—— 只用于模块配平。"""
+    return line.count("{") - line.count("}")
+
+
+def test_regions(lines: list[str]) -> list[bool]:
+    """标出**模块级** `#[cfg(test)] mod …{…}` 覆盖的行。
+
+    # ⛔ 函数级 `#[cfg(test)] pub fn` **不**开启测试区
+
+    这是本脚本判据返工过一次的地方（两版都错，且都表现为「报绿但抓不到」）：
+
+    - **v1**：见到行首 `#[cfg(test)]` 即认为「从此到文件末尾皆测试区」。
+      实测误伤 `nt_http_engine.rs:171` 的函数级 cfg ⇒ 632 行真实生产调用被吞。
+    - **v2**：只认行首 `#[cfg(test)]`（想滤掉函数级），
+      实测仍误伤 `dispatch.rs` —— 该文件 179/187 行是**函数级**
+      `#[cfg(test)] pub fn clear_for_tests()` / `test_guard()`，
+      而真正的模块级在 **195**，闭合在 **288**；
+      于是 315 行的生产函数 `sync_one_into_spine` 被当成测试代码。
+
+    ⇒ 正确判据 = **配对 + 括号平衡**：仅当 `#[cfg(test)]` 之后（跳过空行/注释）
+    紧跟 `mod …` 时开启，直到该模块的大括号闭合为止。
+    """
+    flags = [False] * len(lines)
+    depth = 0
+    i = 0
+    n = len(lines)
+    while i < n:
+        if lines[i].startswith("#[cfg(test)]"):
+            j = i + 1
+            while j < n and (
+                not lines[j].strip() or lines[j].lstrip().startswith("//")
+            ):
+                j += 1
+            if j < n and lines[j].lstrip().startswith("mod "):
+                start_depth = depth
+                d = depth
+                k = j
+                while k < n:
+                    flags[k] = True
+                    d += _brace_delta(lines[k])
+                    if k > j and d == start_depth:
+                        break
+                    k += 1
+                depth = d
+                i = k + 1
+                continue
+            # 函数级 cfg：只影响该函数自身，**不**改变后续行的归属
+            depth += _brace_delta(lines[i])
+            i += 1
+            continue
+        depth += _brace_delta(lines[i])
+        i += 1
+    return flags
 
 
 def load_repo() -> list[tuple[str, list[str], list[bool]]]:
@@ -62,19 +117,7 @@ def load_repo() -> list[tuple[str, list[str], list[bool]]]:
                 lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
             except OSError:
                 continue
-            flags = [False] * len(lines)
-            seen_test = False
-            for i, line in enumerate(lines):
-                # ⛔ 只认**顶层**（无缩进）的 `#[cfg(test)]`。
-                #    本轮实测踩到：`nt_http_engine.rs:171` 有一个**函数内部**的
-                #    `#[cfg(test)]` 属性，粗判「见到即从此全文件皆测试区」
-                #    ⇒ 632 行的真实生产调用被当成测试引用
-                #    ⇒ `salvage_tool_args` 被误报成零消费者。
-                #    这就是「门的判据自己带病」，与 L8 同源。
-                if line.startswith("#[cfg(test)]"):
-                    seen_test = True
-                flags[i] = seen_test
-            out.append((rel, lines, flags))
+            out.append((rel, lines, test_regions(lines)))
     return out
 
 
