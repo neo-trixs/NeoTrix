@@ -1,5 +1,9 @@
+pub mod nt_source_score;
 pub mod spec_driven;
 
+pub use nt_source_score::{
+    rank, score, Automation, ScoreBreakdown, ScorePolicy, SourceScore, SourceSignals,
+};
 pub use spec_driven::{
     EvolutionSpec, SpecDiff, SpecDrivenPipeline, SpecPipelineConfig, SpecPipelineStats, SpecStatus,
     SpecVerification, SpecVerifier,

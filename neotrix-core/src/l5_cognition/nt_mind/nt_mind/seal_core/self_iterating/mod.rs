@@ -15,6 +15,11 @@ pub mod aging_monitor;
 pub mod anti_distillation_stage;
 pub mod secret_scanner;
 pub mod recursive_depth_reward;
+pub mod nt_quantum_register;
+
+pub use nt_quantum_register::{
+    PublishedSignal, QuantumFusionView, QuantumRegister, RegisterConfig,
+};
 
 pub use brain_impl::{ReasoningBrain, AbsorbValidator, DefaultAbsorbValidator, SelfIteration, EvaluationRecord};
 pub use loop_impl::SelfIteratingBrain;

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use super::nt_commit_gate::CommitGate;
 use super::types::{GoalConfig, GoalIterationRecord, GoalPriority, GoalState};
 
 const CONTINUATION_PROMPT: &str = r#"
@@ -41,6 +42,12 @@ pub struct GoalTracker {
     pub stalled_count: u64,
     pub priority: GoalPriority,
     pub history: Vec<GoalIterationRecord>,
+    /// 提交门：目标循环的「提交」步（决策 + 回滚依据 + 证据归属账本）。
+    ///
+    /// 随 tracker 落盘（`GoalLoop::save/load` 走 `active_goal`）——
+    /// 证据账本必须跨重启存活，否则重启后同一份吸收会被重复计一次功劳。
+    #[serde(default)]
+    pub commit: CommitGate,
 }
 
 impl GoalTracker {
@@ -62,6 +69,7 @@ impl GoalTracker {
             stalled_count: 0,
             priority: GoalPriority::Medium,
             history: Vec::new(),
+            commit: CommitGate::new(super::nt_commit_gate::CommitPolicy::default()),
         }
     }
 

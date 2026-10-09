@@ -1,0 +1,1072 @@
+//! # ⛔ 本文件被禁用 —— 且**原因在此记录**（2026-10-09 补记）
+//!
+//! 此前它以 `.disabled` 后缀存在，但**没有任何地方记录为什么禁用**。
+//! 「一个没写理由的禁用」等于一桩无主的债：下一个人会以为它随时可以打开，
+//! 或者干脆删掉。⇒ 本段把理由、证据、复现命令写死。
+//!
+//! ## 禁用理由：**它测的是 2026-09-28 目录改造之前的老架构**
+//!
+//! 实测（把后缀改回 `.rs` 后 `cargo test -p neotrix --test nt_meta_integration`）
+//! 得到 **5 个 E0432 unresolved import**，例如：
+//!
+//! - `neotrix::l6_meta::nt_meta::session_replay::context_router::AgentCapability` —— 无此类型
+//! - `neotrix::l5_cognition::multi_agent::coordinator` —— `multi_agent` 下**没有** `coordinator`
+//! - `neotrix::l5_cognition::multi_agent::graph_orch` —— 同上
+//!
+//! 即 `DIR-REMEDY-2026-09-28` 的目录改造把 `multi_agent` 拆散重排后，
+//! 本文件的 47 个测试所依赖的模块路径**整体失效**。
+//!
+//! ## ⛔ 复现命令（别删这段，它是唯一的证据）
+//!
+//! ```sh
+//! cp neotrix-core/tests/nt_meta_integration.rs.disabled \
+//!    neotrix-core/tests/nt_meta_integration.rs
+//! cargo test -p neotrix --test nt_meta_integration   # ⇒ 5 errors[E0432]
+//! rm neotrix-core/tests/nt_meta_integration.rs
+//! ```
+//!
+//! ## 重新启用的前置条件
+//!
+//! 1. 把全部 import 改到**现行**模块路径（`multi_agent` 改造后的真实位置）；
+//! 2. 逐个核对被测 API 的签名是否仍存在（改名比搬家多，改名不会报错，
+//!    但断言会挂在旧语义上 —— 见 LESSONS-20260929 的 L1）；
+//! 3. 全绿后再去掉 `.disabled` 后缀。
+//!
+//! ⛔ 改造时请**保留本文件**，不要删：47 个跨模块集成测试的**意图**
+//! （prompt_manager × context_router × coordinator × graph_orch ×
+//! decision_engine × skill_chain 的交互）仍然有效，删掉即销毁规格。
+//! Cross-module integration tests for nt_meta and nt_core modules.
+//!
+//! Tests the interaction between:
+//! - prompt_manager (version CRUD, template rendering, evaluation)
+//! - context_router (routing, analysis, replay logging)
+//! - coordinator (agent registration, task routing, load balancing)
+//! - graph_orch (DAG operations, scheduling, optimization)
+//! - decision_engine (weighted scoring, analysis, recommendation)
+//! - skill_chain (chain execution, pause/resume, config)
+
+mod tests {
+    use neotrix::l6_meta::nt_meta::otel_bridge::prompt_manager::{
+        EvalResult, PromptEval, PromptRegistry, PromptVersion, RenderError, TestCase,
+    };
+    use neotrix::l6_meta::nt_meta::session_replay::context_router::{
+        AgentCapability, ContextAnalyzer, ContextRouter, ContextSnapshot, ContextState,
+        RouteDecision, SessionReplayLogger,
+    };
+    use neotrix::l5_cognition::multi_agent::coordinator::{
+        AgentEntry, AgentStats, Assignment, CoordinationMetrics, CoordinatorMonitor,
+        LoadBalancer, MultiAgentCoordinator, TaskDescription, TaskPriority, TaskRouter,
+    };
+    use neotrix::l5_cognition::multi_agent::graph_orch::{
+        CriticalPath, Dag, DagEdge, DagMonitor, DagNode, DagOptimizer, DagScheduler,
+        DagStatus, EdgeType, NodeType, NodeStatus, ParallelizationSuggestion, ScheduleEntry,
+        StatusTransition,
+    };
+    use neotrix::l5_cognition::nt_mind::nt_mind::decision_engine::{
+        Analysis, Criteria, Decision, DecisionAnalyzer, DecisionOption, DecisionRecommender,
+        Recommendation, ScoredOption, WeightedScorer,
+    };
+    use neotrix::l5_cognition::nt_mind::nt_mind::skill_chain::{
+        ChainConfig, ChainContext, ChainExecutor, ChainResult, ChainStatus, MockStepExecutor,
+        SkillChain, SkillStep, StepExecution, StepExecutor,
+    };
+
+    use std::collections::HashMap;
+
+    // =========================================================================
+    // 1. Prompt Manager Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn prompt_lifecycle_register_render_eval() {
+        let mut registry = PromptRegistry::new();
+
+        // Register version 1
+        registry.register(PromptVersion::new(
+            "p1".into(),
+            "summarize".into(),
+            1,
+            "Summarize the following: {text}".into(),
+            vec!["text".into()],
+            1000,
+        ));
+
+        // Register version 2 with improved template
+        registry.register(PromptVersion::new(
+            "p2".into(),
+            "summarize".into(),
+            2,
+            "Provide a concise summary of: {text}".into(),
+            vec!["text".into()],
+            2000,
+        ));
+
+        // Latest should be v2
+        let latest = registry.get_latest("summarize").unwrap();
+        assert_eq!(latest.version, 2);
+
+        // Render v2
+        let mut args = HashMap::new();
+        args.insert("text".into(), "Rust is great".into());
+        let rendered = latest.render(&args).unwrap();
+        assert_eq!(rendered, "Provide a concise summary of: Rust is great");
+
+        // Rollback to v1
+        assert!(registry.rollback("summarize", 1));
+        let rolled_back = registry.get_latest("summarize").unwrap();
+        assert_eq!(rolled_back.version, 1);
+    }
+
+    #[test]
+    fn prompt_eval_with_rendered_template() {
+        let mut registry = PromptRegistry::new();
+        registry.register(PromptVersion::new(
+            "p1".into(),
+            "classifier".into(),
+            1,
+            "You are a helpful assistant that handles {task} tasks".into(),
+            vec!["task".into()],
+            1000,
+        ));
+
+        let eval = PromptEval::new();
+        let cases = vec![
+            TestCase {
+                input: "classify".into(),
+                expected_keywords: vec!["helpful".into()],
+            },
+            TestCase {
+                input: "summarize".into(),
+                expected_keywords: vec!["assistant".into()],
+            },
+        ];
+        let result = eval.evaluate(&registry, "classifier", cases);
+        assert_eq!(result.pass_rate, 1.0);
+    }
+
+    #[test]
+    fn prompt_registry_multi_name_independent() {
+        let mut registry = PromptRegistry::new();
+        registry.register(PromptVersion::new(
+            "id1".into(),
+            "summarize".into(),
+            1,
+            "template_a".into(),
+            vec![],
+            1000,
+        ));
+        registry.register(PromptVersion::new(
+            "id2".into(),
+            "classify".into(),
+            1,
+            "template_b".into(),
+            vec![],
+            2000,
+        ));
+
+        assert!(registry.get_latest("summarize").is_some());
+        assert!(registry.get_latest("classify").is_some());
+        assert!(registry.get_latest("nonexistent").is_none());
+    }
+
+    #[test]
+    fn prompt_render_multiple_occurrences() {
+        let prompt = PromptVersion::new(
+            "p1".into(),
+            "multi".into(),
+            1,
+            "{x} and {x} and {x}".into(),
+            vec!["x".into()],
+            1000,
+        );
+        let mut args = HashMap::new();
+        args.insert("x".into(), "Y".into());
+        assert_eq!(prompt.render(&args).unwrap(), "Y and Y and Y");
+    }
+
+    // =========================================================================
+    // 2. Context Router Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn router_analyzer_replay_pipeline() {
+        // Set up router with agents
+        let mut router = ContextRouter::new();
+        router.register_agent(AgentCapability::new(
+            "coder",
+            vec!["code".into(), "implement".into()],
+        ));
+        router.register_agent(AgentCapability::new(
+            "reviewer",
+            vec!["review".into(), "audit".into()],
+        ));
+
+        // Set up logger
+        let logger = SessionReplayLogger::new();
+
+        // Simulate a session: route tasks and log context
+        let tasks = vec![
+            "implement feature X",
+            "review the PR",
+            "implement feature Y",
+        ];
+
+        let mut analyzer = ContextAnalyzer::new();
+        let mut snapshots = Vec::new();
+
+        for (i, task) in tasks.iter().enumerate() {
+            let ctx = ContextState::new()
+                .with_task(*task)
+                .with_turn(i as u64);
+            let decision = router.route(task, &ctx);
+            assert!(decision.confidence >= 0.0);
+
+            let snap = ContextSnapshot::capture(&ctx);
+            logger.log_turn(snap.clone());
+            snapshots.push(snap);
+        }
+
+        // Verify replay
+        assert_eq!(logger.turn_count(), 3);
+        let replay = logger.get_replay();
+        assert_eq!(replay.len(), 3);
+
+        // Analyze the session
+        let analysis = analyzer.analyze(&snapshots);
+        assert!(!analysis.task_distribution.is_empty());
+    }
+
+    #[test]
+    fn context_state_full_builder() {
+        let ctx = ContextState::new()
+            .with_task("build feature")
+            .with_turn(5)
+            .with_env("os", "macos")
+            .with_env("debug", "true")
+            .with_preference("style", "concise")
+            .with_agent("coder")
+            .with_agent("reviewer");
+
+        assert_eq!(ctx.current_task.as_deref(), Some("build feature"));
+        assert_eq!(ctx.turn_number, 5);
+        assert_eq!(ctx.environment.len(), 2);
+        assert_eq!(ctx.user_preferences.len(), 1);
+        assert_eq!(ctx.active_agents.len(), 2);
+    }
+
+    #[test]
+    fn replay_export_and_reimport() {
+        let logger = SessionReplayLogger::new();
+        for i in 0..3 {
+            let ctx = ContextState::new().with_task(&format!("task_{}", i)).with_turn(i);
+            logger.log_state(&ctx);
+        }
+
+        let json = logger.export_replay();
+        let parsed: Vec<ContextSnapshot> = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.len(), 3);
+
+        // Verify each snapshot has correct turn
+        for (i, snap) in parsed.iter().enumerate() {
+            assert_eq!(snap.turn, i as u64);
+        }
+    }
+
+    // =========================================================================
+    // 3. Coordinator Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn coordinator_full_task_lifecycle() {
+        let mut coord = MultiAgentCoordinator::new();
+        coord.register_agent("coder", vec!["code".into(), "review".into()]);
+        coord.register_agent("researcher", vec!["research".into()]);
+
+        // Assign tasks
+        let t1 = TaskDescription::new("t1", vec!["code".into()])
+            .with_priority(TaskPriority::High);
+        let t2 = TaskDescription::new("t2", vec!["research".into()])
+            .with_priority(TaskPriority::Medium);
+
+        let a1 = coord.assign_task(t1).unwrap();
+        let a2 = coord.assign_task(t2).unwrap();
+
+        assert_eq!(a1.agent_id, "coder");
+        assert_eq!(a2.agent_id, "researcher");
+
+        // Complete tasks
+        coord.complete_task("coder", 5.0);
+        coord.complete_task("researcher", 10.0);
+
+        // Check stats
+        let stats = coord.get_agent_stats();
+        let coder_stats = stats.iter().find(|s| s.agent_id == "coder").unwrap();
+        assert_eq!(coder_stats.completed_tasks, 1);
+        assert!((coder_stats.avg_duration - 5.0).abs() < 0.01);
+
+        let researcher_stats = stats.iter().find(|s| s.agent_id == "researcher").unwrap();
+        assert_eq!(researcher_stats.completed_tasks, 1);
+
+        // Check metrics
+        let metrics = coord.get_metrics();
+        assert_eq!(metrics.total_tasks, 2);
+    }
+
+    #[test]
+    fn load_balancer_rebalance_after_heavy_load() {
+        let mut lb = LoadBalancer::new();
+        lb.register_agent("a1");
+        lb.register_agent("a2");
+
+        // Heavy load on a1
+        for _ in 0..5 {
+            lb.task_started("a1");
+        }
+        lb.task_started("a2");
+
+        let order = lb.rebalance();
+        assert_eq!(order[0], "a2"); // lighter agent first
+        assert_eq!(order[1], "a1");
+    }
+
+    #[test]
+    fn coordinator_register_unregister_reregister() {
+        let mut coord = MultiAgentCoordinator::new();
+        coord.register_agent("a1", vec!["code".into()]);
+        coord.unregister_agent("a1");
+        assert_eq!(coord.agent_count(), 0);
+
+        // Re-register
+        coord.register_agent("a1", vec!["code".into(), "review".into()]);
+        assert_eq!(coord.agent_count(), 1);
+
+        let agents = coord.get_agents();
+        assert_eq!(agents[0].capabilities.len(), 2);
+    }
+
+    #[test]
+    fn task_router_priority_ordering() {
+        let mut coord = MultiAgentCoordinator::new();
+        coord.register_agent("a1", vec!["code".into()]);
+        let agents = coord.get_agents();
+
+        let tasks = vec![
+            TaskDescription::new("low", vec!["code".into()]).with_priority(TaskPriority::Low),
+            TaskDescription::new("critical", vec!["code".into()])
+                .with_priority(TaskPriority::Critical),
+            TaskDescription::new("medium", vec!["code".into()])
+                .with_priority(TaskPriority::Medium),
+            TaskDescription::new("high", vec!["code".into()])
+                .with_priority(TaskPriority::High),
+        ];
+
+        let assignments = TaskRouter::route(&tasks, agents);
+        assert_eq!(assignments.len(), 4);
+        // Critical first, then high, medium, low
+        assert_eq!(assignments[0].task.id, "critical");
+        assert_eq!(assignments[1].task.id, "high");
+    }
+
+    // =========================================================================
+    // 4. Graph Orchestration Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn dag_schedule_monitor_pipeline() {
+        // Build a DAG: a -> b -> c
+        let mut dag = Dag::new("pipeline");
+        dag.add_node(DagNode::new("a", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("b", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("c", NodeType::Task)).unwrap();
+        dag.add_edge(DagEdge::new("a", "b", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("b", "c", EdgeType::Sequential))
+            .unwrap();
+
+        // Schedule
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert_eq!(entries.len(), 3);
+
+        // Monitor execution
+        let mut monitor = DagMonitor::new("pipeline", &["a".into(), "b".into(), "c".into()]);
+
+        for entry in &entries {
+            monitor
+                .track_execution(&entry.node_id, NodeStatus::Running)
+                .unwrap();
+            monitor
+                .track_execution(&entry.node_id, NodeStatus::Complete)
+                .unwrap();
+        }
+
+        let status = monitor.get_dag_status();
+        assert!(status.is_complete());
+        assert_eq!(status.completion_pct(), 100.0);
+    }
+
+    #[test]
+    fn dag_optimize_and_schedule() {
+        // Build a linear chain of tasks
+        let mut dag = Dag::new("optimize-test");
+        dag.add_node(DagNode::new("a", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("b", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("c", NodeType::Task)).unwrap();
+        dag.add_edge(DagEdge::new("a", "b", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("b", "c", EdgeType::Sequential))
+            .unwrap();
+
+        // Optimize (should merge)
+        let (cp, suggestions) = DagOptimizer::optimize(&mut dag).unwrap();
+        assert_eq!(cp.path.len(), 1); // All merged into one
+        assert!(suggestions.is_empty());
+
+        // Schedule the optimized DAG
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert_eq!(entries.len(), 1);
+    }
+
+    #[test]
+    fn dag_diamond_with_monitoring() {
+        let mut dag = Dag::new("diamond");
+        dag.add_node(DagNode::new("start", NodeType::Split))
+            .unwrap();
+        dag.add_node(DagNode::new("branch_a", NodeType::Task))
+            .unwrap();
+        dag.add_node(DagNode::new("branch_b", NodeType::Task))
+            .unwrap();
+        dag.add_node(DagNode::new("end", NodeType::Join))
+            .unwrap();
+        dag.add_edge(DagEdge::new("start", "branch_a", EdgeType::Parallel))
+            .unwrap();
+        dag.add_edge(DagEdge::new("start", "branch_b", EdgeType::Parallel))
+            .unwrap();
+        dag.add_edge(DagEdge::new("branch_a", "end", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("branch_b", "end", EdgeType::Sequential))
+            .unwrap();
+
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert_eq!(entries.len(), 4);
+
+        // start at turn 0, branches at turn 1, end at turn 2
+        let start = entries.iter().find(|e| e.node_id == "start").unwrap();
+        assert_eq!(start.start_turn, 0);
+
+        let end = entries.iter().find(|e| e.node_id == "end").unwrap();
+        assert_eq!(end.start_turn, 2);
+
+        // Critical path should include start and end
+        let cp = DagOptimizer::identify_critical_path(&dag);
+        assert!(cp.path.contains(&"start".to_string()));
+        assert!(cp.path.contains(&"end".to_string()));
+    }
+
+    #[test]
+    fn dag_serialization_roundtrip() {
+        let mut dag = Dag::new("ser_test");
+        dag.add_node(DagNode::new("n1", NodeType::Task).with_metadata("k", "v"))
+            .unwrap();
+        dag.add_node(DagNode::new("n2", NodeType::Decision))
+            .unwrap();
+        dag.add_edge(DagEdge::new("n1", "n2", EdgeType::Sequential))
+            .unwrap();
+
+        let json = serde_json::to_string(&dag).unwrap();
+        let back: Dag = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.name, "ser_test");
+        assert_eq!(back.node_count(), 2);
+        assert_eq!(back.edge_count(), 1);
+    }
+
+    // =========================================================================
+    // 5. Decision Engine Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn decision_full_pipeline() {
+        // Create a decision with options and criteria
+        let decision = Decision::new("tech-stack")
+            .with_context("project", "web-app")
+            .with_criteria(Criteria::new("cost", 0.4, "Total cost"))
+            .with_criteria(Criteria::new("performance", 0.3, "Runtime performance"))
+            .with_criteria(Criteria::new("maintainability", 0.3, "Long-term maintenance"))
+            .with_option(
+                DecisionOption::new("react", "React")
+                    .with_score("cost", 0.7)
+                    .with_score("performance", 0.8)
+                    .with_score("maintainability", 0.6),
+            )
+            .with_option(
+                DecisionOption::new("svelte", "Svelte")
+                    .with_score("cost", 0.9)
+                    .with_score("performance", 0.9)
+                    .with_score("maintainability", 0.8),
+            )
+            .with_option(
+                DecisionOption::new("vue", "Vue")
+                    .with_score("cost", 0.8)
+                    .with_score("performance", 0.7)
+                    .with_score("maintainability", 0.7),
+            );
+
+        // Score
+        let scorer = WeightedScorer::new();
+        let scored = scorer.score(&decision);
+        assert_eq!(scored.len(), 3);
+
+        // Analyze
+        let analyzer = DecisionAnalyzer::new();
+        let analysis = analyzer.analyze(&scored);
+        assert!(!analysis.recommendation.is_empty());
+        assert!(analysis.confidence > 0.0);
+
+        // Recommend
+        let recommender = DecisionRecommender::with_defaults();
+        let rec = recommender.recommend(&decision);
+        assert!(!rec.top_option.is_empty());
+        assert_eq!(rec.alternatives.len(), 2);
+    }
+
+    #[test]
+    fn decision_serde_roundtrip() {
+        let decision = Decision::new("test")
+            .with_criteria(Criteria::new("a", 0.5, "A"))
+            .with_option(DecisionOption::new("o1", "O1").with_score("a", 0.8));
+
+        let json = serde_json::to_string(&decision).unwrap();
+        let back: Decision = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.id, "test");
+        assert_eq!(back.criteria.len(), 1);
+        assert_eq!(back.options.len(), 1);
+
+        let scorer = WeightedScorer::new();
+        let scored = scorer.score(&back);
+        assert_eq!(scored.len(), 1);
+    }
+
+    #[test]
+    fn decision_weight_normalization() {
+        let d = Decision::new("norm")
+            .with_criteria(Criteria::new("a", 3.0, "A"))
+            .with_criteria(Criteria::new("b", 1.0, "B"));
+        let weights = d.normalized_weights();
+        assert!((weights[0] - 0.75).abs() < 1e-10);
+        assert!((weights[1] - 0.25).abs() < 1e-10);
+    }
+
+    #[test]
+    fn analyzer_risk_assessment_levels() {
+        let analyzer = DecisionAnalyzer::new();
+
+        // High risk: clustered scores
+        let clustered = vec![
+            ScoredOption { option_id: "a".into(), weighted_score: 0.50, rank: 1 },
+            ScoredOption { option_id: "b".into(), weighted_score: 0.48, rank: 2 },
+            ScoredOption { option_id: "c".into(), weighted_score: 0.46, rank: 3 },
+        ];
+        let analysis = analyzer.analyze(&clustered);
+        assert!(analysis.risk_assessment.contains("High risk"));
+
+        // Low risk: clear winner
+        let clear = vec![
+            ScoredOption { option_id: "a".into(), weighted_score: 0.90, rank: 1 },
+            ScoredOption { option_id: "b".into(), weighted_score: 0.30, rank: 2 },
+        ];
+        let analysis = analyzer.analyze(&clear);
+        assert!(analysis.risk_assessment.contains("Low risk"));
+    }
+
+    // =========================================================================
+    // 6. Skill Chain Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn skill_chain_full_execution() {
+        let chain = SkillChain::standard_development("auth module");
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+        let context = ChainContext::default();
+
+        let result = executor.execute_chain(&context);
+        assert_eq!(result.status, ChainStatus::Complete);
+        assert_eq!(result.step_results.len(), 4);
+        assert!(result.step_results.iter().all(|s| s.success));
+        assert!(result.final_output.is_some());
+
+        // Verify step chaining
+        let last_step = result.step_results.last().unwrap();
+        assert_eq!(last_step.output.as_deref(), Some("Review:done"));
+    }
+
+    #[test]
+    fn skill_chain_pause_resume_execution() {
+        let chain = SkillChain::standard_development("feature");
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+
+        // Pause before execution
+        executor.pause();
+        let context = ChainContext::default();
+        let result = executor.execute_chain(&context);
+        assert_eq!(result.status, ChainStatus::Paused);
+        assert_eq!(result.step_results.len(), 0);
+
+        // Resume and execute
+        executor.resume();
+        let result = executor.execute_chain(&context);
+        assert_eq!(result.status, ChainStatus::Complete);
+    }
+
+    #[test]
+    fn skill_chain_with_custom_config() {
+        let mut cfg = ChainConfig::default();
+        cfg.max_retries_per_step = 5;
+        cfg.auto_advance = false;
+        cfg.chain_timeout = Some(300);
+
+        let chain = SkillChain::with_config(
+            "custom_chain",
+            vec![
+                SkillStep::Brainstorm { topic: "t".into() },
+                SkillStep::Plan { goal: "g".into() },
+            ],
+            cfg,
+        );
+
+        assert_eq!(chain.config.max_retries_per_step, 5);
+        assert!(!chain.config.auto_advance);
+        assert_eq!(chain.config.chain_timeout, Some(300));
+    }
+
+    #[test]
+    fn skill_chain_quick_plan() {
+        let chain = SkillChain::quick_plan("deploy");
+        assert_eq!(chain.total_steps(), 2);
+        assert_eq!(chain.name, "quick_plan");
+
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+        let result = executor.execute_chain(&ChainContext::default());
+        assert_eq!(result.status, ChainStatus::Complete);
+        assert_eq!(result.step_results.len(), 2);
+    }
+
+    #[test]
+    fn skill_chain_review_only() {
+        let chain = SkillChain::review_only("fn main() {}");
+        assert_eq!(chain.total_steps(), 1);
+
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+        let result = executor.execute_chain(&ChainContext::default());
+        assert_eq!(result.status, ChainStatus::Complete);
+        assert_eq!(result.step_results[0].step_name, "Review");
+    }
+
+    #[test]
+    fn skill_chain_retry_on_failure() {
+        struct FailTwiceExecutor {
+            call_count: std::sync::atomic::AtomicU32,
+        }
+
+        impl StepExecutor for FailTwiceExecutor {
+            fn execute_step(
+                &self,
+                _step: &SkillStep,
+                _input: Option<&str>,
+                _context: &ChainContext,
+            ) -> Result<String, String> {
+                let count = self
+                    .call_count
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if count < 2 {
+                    Err(format!("failure #{}", count))
+                } else {
+                    Ok("recovered".into())
+                }
+            }
+        }
+
+        let mut cfg = ChainConfig::default();
+        cfg.max_retries_per_step = 3;
+
+        let chain = SkillChain::with_config(
+            "retry_test",
+            vec![SkillStep::Brainstorm { topic: "t".into() }],
+            cfg,
+        );
+
+        let mut executor = ChainExecutor::new(
+            chain,
+            Box::new(FailTwiceExecutor {
+                call_count: std::sync::atomic::AtomicU32::new(0),
+            }),
+        );
+
+        let result = executor.execute_chain(&ChainContext::default());
+        assert_eq!(result.status, ChainStatus::Complete);
+        assert_eq!(result.step_results[0].retries, 2);
+    }
+
+    // =========================================================================
+    // 7. Cross-Module Integration Tests
+    // =========================================================================
+
+    #[test]
+    fn prompt_version_with_context_router() {
+        // Use prompt manager to generate context for routing
+        let mut registry = PromptRegistry::new();
+        registry.register(PromptVersion::new(
+            "p1".into(),
+            "task_classifier".into(),
+            1,
+            "Classify this task: {task_description}".into(),
+            vec!["task_description".into()],
+            1000,
+        ));
+
+        let prompt = registry.get_latest("task_classifier").unwrap();
+        let mut args = HashMap::new();
+        args.insert("task_description".into(), "implement the login API".into());
+        let rendered = prompt.render(&args).unwrap();
+
+        // Use the rendered prompt to route
+        let mut router = ContextRouter::new();
+        router.register_agent(AgentCapability::new(
+            "coder",
+            vec!["implement".into(), "api".into()],
+        ));
+        let ctx = ContextState::new().with_task(&rendered);
+        let decision = router.route(&rendered, &ctx);
+        assert_eq!(decision.target_agent, "coder");
+    }
+
+    #[test]
+    fn coordinator_with_dag_orchestration() {
+        // Build a DAG of tasks
+        let mut dag = Dag::new("workflow");
+        dag.add_node(DagNode::new("code", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("review", NodeType::Task))
+            .unwrap();
+        dag.add_node(DagNode::new("deploy", NodeType::Task))
+            .unwrap();
+        dag.add_edge(DagEdge::new("code", "review", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("review", "deploy", EdgeType::Sequential))
+            .unwrap();
+
+        // Schedule the DAG
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert_eq!(entries.len(), 3);
+
+        // Set up coordinator and assign
+        let mut coord = MultiAgentCoordinator::new();
+        coord.register_agent("coder", vec!["code".into()]);
+        coord.register_agent("reviewer", vec!["review".into()]);
+        coord.register_agent("deployer", vec!["deploy".into()]);
+
+        // Assign based on DAG order
+        for entry in &entries {
+            let task = TaskDescription::new(&entry.node_id, vec![entry.node_id.clone()]);
+            let assignment = coord.assign_task(task);
+            assert!(assignment.is_some());
+        }
+
+        assert_eq!(coord.agent_count(), 3);
+    }
+
+    #[test]
+    fn decision_with_skill_chain() {
+        // Use decision engine to choose between skill chain configurations
+        let decision = Decision::new("chain-config")
+            .with_criteria(Criteria::new("speed", 0.6, "Execution speed"))
+            .with_criteria(Criteria::new("thoroughness", 0.4, "Coverage"))
+            .with_option(
+                DecisionOption::new("quick", "Quick Plan")
+                    .with_score("speed", 0.9)
+                    .with_score("thoroughness", 0.3),
+            )
+            .with_option(
+                DecisionOption::new("standard", "Standard Development")
+                    .with_score("speed", 0.5)
+                    .with_score("thoroughness", 0.9),
+            );
+
+        let recommender = DecisionRecommender::with_defaults();
+        let rec = recommender.recommend(&decision);
+
+        // Build the chain based on recommendation
+        let chain = match rec.top_option.as_str() {
+            "quick" => SkillChain::quick_plan("feature"),
+            "standard" => SkillChain::standard_development("feature"),
+            _ => SkillChain::quick_plan("feature"),
+        };
+
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+        let result = executor.execute_chain(&ChainContext::default());
+        assert_eq!(result.status, ChainStatus::Complete);
+    }
+
+    #[test]
+    fn full_agent_session_with_replay() {
+        // Complete session: register agents, route tasks, log everything
+        let mut coord = MultiAgentCoordinator::new();
+        coord.register_agent("coder", vec!["code".into()]);
+        coord.register_agent("researcher", vec!["research".into()]);
+
+        let logger = SessionReplayLogger::new();
+        let mut router = ContextRouter::new();
+        router.register_agent(AgentCapability::new(
+            "coder",
+            vec!["code".into(), "implement".into()],
+        ));
+        router.register_agent(AgentCapability::new(
+            "researcher",
+            vec!["research".into(), "search".into()],
+        ));
+
+        let tasks = vec!["implement auth", "research best practices", "implement tests"];
+
+        for (i, task) in tasks.iter().enumerate() {
+            let ctx = ContextState::new()
+                .with_task(*task)
+                .with_turn(i as u64);
+
+            // Route
+            let decision = router.route(task, &ctx);
+
+            // Log
+            logger.log_state(&ctx);
+
+            // Assign via coordinator
+            let task_desc =
+                TaskDescription::new(task, vec![decision.target_agent.clone()]);
+            let assignment = coord.assign_task(task_desc);
+            assert!(assignment.is_some());
+        }
+
+        // Verify
+        assert_eq!(logger.turn_count(), 3);
+        assert_eq!(coord.agent_count(), 2);
+    }
+
+    #[test]
+    fn dag_optimizer_with_monitor_tracking() {
+        // Build, optimize, schedule, and monitor a DAG
+        let mut dag = Dag::new("full-pipeline");
+        dag.add_node(DagNode::new("a", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("b", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("c", NodeType::Task)).unwrap();
+        dag.add_edge(DagEdge::new("a", "b", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("b", "c", EdgeType::Sequential))
+            .unwrap();
+
+        // Optimize
+        let (cp, _) = DagOptimizer::optimize(&mut dag).unwrap();
+        assert!(cp.path.len() >= 1);
+
+        // Schedule
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert!(!entries.is_empty());
+
+        // Monitor
+        let node_ids: Vec<String> = entries.iter().map(|e| e.node_id.clone()).collect();
+        let mut monitor = DagMonitor::new("pipeline", &node_ids);
+
+        for entry in &entries {
+            monitor
+                .track_execution(&entry.node_id, NodeStatus::Running)
+                .unwrap();
+            monitor
+                .track_execution(&entry.node_id, NodeStatus::Complete)
+                .unwrap();
+        }
+
+        let status = monitor.get_dag_status();
+        assert!(status.is_complete());
+    }
+
+    // =========================================================================
+    // 8. Serialization Roundtrip Tests
+    // =========================================================================
+
+    #[test]
+    fn route_decision_serde() {
+        let decision = RouteDecision {
+            target_agent: "coder".into(),
+            reasoning: "matched keywords".into(),
+            confidence: 0.85,
+        };
+        let json = serde_json::to_string(&decision).unwrap();
+        let back: RouteDecision = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.target_agent, "coder");
+        assert!((back.confidence - 0.85).abs() < 0.01);
+    }
+
+    #[test]
+    fn assignment_serde() {
+        let a = Assignment {
+            agent_id: "a1".into(),
+            task: TaskDescription::new("t1", vec!["code".into()]),
+            estimated_duration: 3.5,
+        };
+        let json = serde_json::to_string(&a).unwrap();
+        let back: Assignment = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.agent_id, "a1");
+        assert!((back.estimated_duration - 3.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn dag_status_serde() {
+        let status = DagStatus {
+            total_nodes: 10,
+            completed: 8,
+            failed: 1,
+            in_progress: 1,
+            pending: 0,
+        };
+        let json = serde_json::to_string(&status).unwrap();
+        let back: DagStatus = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.total_nodes, 10);
+        assert!(!back.is_complete());
+        assert!(back.has_failure());
+    }
+
+    #[test]
+    fn schedule_entry_serde() {
+        let entry = ScheduleEntry::new("node-1", 0, 3).with_agent("worker-1");
+        let json = serde_json::to_string(&entry).unwrap();
+        let back: ScheduleEntry = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.node_id, "node-1");
+        assert_eq!(back.duration(), 4);
+    }
+
+    #[test]
+    fn analysis_serde() {
+        let a = Analysis {
+            recommendation: "opt_a".into(),
+            confidence: 0.9,
+            rationale: "Best option".into(),
+            risk_assessment: "Low risk".into(),
+        };
+        let json = serde_json::to_string(&a).unwrap();
+        let back: Analysis = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.recommendation, "opt_a");
+    }
+
+    #[test]
+    fn recommendation_serde() {
+        let r = Recommendation {
+            top_option: "best".into(),
+            alternatives: vec!["second".into(), "third".into()],
+            confidence: 0.8,
+            reasoning: "Because.".into(),
+        };
+        let json = serde_json::to_string(&r).unwrap();
+        let back: Recommendation = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.top_option, "best");
+        assert_eq!(back.alternatives.len(), 2);
+    }
+
+    #[test]
+    fn chain_result_serde() {
+        let result = ChainResult {
+            chain_name: "test".into(),
+            status: ChainStatus::Complete,
+            step_results: vec![StepExecution {
+                step_name: "Brainstorm".into(),
+                payload: "topic".into(),
+                output: Some("result".into()),
+                success: true,
+                duration_ms: 100,
+                retries: 0,
+            }],
+            final_output: Some("result".into()),
+            error: None,
+            duration_ms: 150,
+        };
+        let json = serde_json::to_string(&result).unwrap();
+        let back: ChainResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.status, ChainStatus::Complete);
+        assert_eq!(back.step_results.len(), 1);
+    }
+
+    // =========================================================================
+    // 9. Edge Case Tests
+    // =========================================================================
+
+    #[test]
+    fn empty_dag_schedule() {
+        let dag = Dag::new("empty");
+        let entries = DagScheduler::schedule(&dag).unwrap();
+        assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn empty_decision_score() {
+        let d = Decision::new("empty");
+        let scorer = WeightedScorer::new();
+        assert!(scorer.score(&d).is_empty());
+    }
+
+    #[test]
+    fn empty_skill_chain_execute() {
+        let chain = SkillChain::new("empty", vec![]);
+        let mut executor = ChainExecutor::new(chain, Box::new(MockStepExecutor));
+        let result = executor.execute_chain(&ChainContext::default());
+        assert_eq!(result.status, ChainStatus::Complete);
+        assert!(result.step_results.is_empty());
+    }
+
+    #[test]
+    fn coordinator_assign_no_agents() {
+        let mut coord = MultiAgentCoordinator::new();
+        assert!(coord
+            .assign_task(TaskDescription::new("t", vec!["code".into()]))
+            .is_none());
+    }
+
+    #[test]
+    fn context_router_empty() {
+        let mut router = ContextRouter::new();
+        let ctx = ContextState::new();
+        let decision = router.route("anything", &ctx);
+        assert_eq!(decision.target_agent, "default");
+    }
+
+    #[test]
+    fn replay_empty_export() {
+        let logger = SessionReplayLogger::new();
+        assert_eq!(logger.export_replay(), "[]");
+    }
+
+    #[test]
+    fn prompt_registry_empty_rollback() {
+        let mut registry = PromptRegistry::new();
+        assert!(!registry.rollback("nonexistent", 1));
+    }
+
+    #[test]
+    fn load_balancer_unknown_agent_load() {
+        let lb = LoadBalancer::new();
+        assert_eq!(lb.get_load("ghost"), 0.0);
+    }
+
+    #[test]
+    fn dag_cycle_detection() {
+        let mut dag = Dag::new("cycle");
+        dag.add_node(DagNode::new("a", NodeType::Task)).unwrap();
+        dag.add_node(DagNode::new("b", NodeType::Task)).unwrap();
+        dag.add_edge(DagEdge::new("a", "b", EdgeType::Sequential))
+            .unwrap();
+        dag.add_edge(DagEdge::new("b", "a", EdgeType::Sequential))
+            .unwrap();
+        assert!(dag.topological_sort().is_err());
+    }
+
+    #[test]
+    fn analyzer_empty_snapshots() {
+        let analyzer = ContextAnalyzer::new();
+        let result = analyzer.analyze(&[]);
+        assert!(result.common_patterns.is_empty());
+        assert!(result.bottlenecks.is_empty());
+    }
+}

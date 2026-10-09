@@ -44,6 +44,7 @@ pub mod nt_core_plan;
 pub mod nt_core_policy;
 pub mod nt_core_credit;
 pub mod nt_core_rule_memory;
+pub mod nt_core_search_miss;
 /// Context Engine
 pub mod nt_core_context_engine;
 /// AGENTS.md Discovery System

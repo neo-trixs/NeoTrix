@@ -1,9 +1,14 @@
+pub mod nt_commit_gate;
 pub mod fast_goal;
 pub mod loop_impl;
 pub mod priority;
 pub mod tracker;
 pub mod types;
 
+pub use nt_commit_gate::{
+    CommitDecision, CommitError, CommitGate, CommitOutcome, CommitPolicy, EvidenceLedger,
+    EvidenceToken, IterationReceipt,
+};
 pub use fast_goal::FastGoal;
 pub use loop_impl::GoalLoop;
 pub use priority::{

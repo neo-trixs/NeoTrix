@@ -1,11 +1,12 @@
 use super::super::super::memory::ReasoningMemory;
-use super::super::super::self_iterating::SelfIteratingBrain;
+use super::super::super::self_iterating::{BrainSnapshot, SelfIteratingBrain};
+use super::super::nt_commit_gate::EvidenceToken;
 use super::super::tracker::GoalTracker;
 use super::super::types::{GoalIterationRecord, GoalState};
 // use crate::l5_cognition::nt_mind::KnowledgeSource;
 use super::core::truncate;
 use super::core::GoalLoop;
-use crate::l2_perception::nt_core_knowledge::TaskType;
+use crate::l2_perception::nt_core_knowledge::{KnowledgeProvider, TaskType};
 use crate::l2_perception::nt_world::nt_world_model::TaskType as WorldTaskType;
 
 /// 单次迭代的估算成本 (USD)。模拟环境无真实 LLM token 计量,
@@ -87,6 +88,17 @@ impl GoalLoop {
             }
         }
 
+        // ── 提交门 · 前置：快照 + 证据水位 ──────────────────────────────
+        // 机制来源 reef（Serve→Observe→Grow→**Commit**）。此前本函数**从不回滚**：
+        // `brain.iterate(..)` 就地改写大脑，评分倒退时只把 `stalled_count` 加一，
+        // 倒退的状态照样留在系统里。SEAL 路径已有 champion/challenger + `delivery_promise`
+        // 反「表面提升」门，目标循环这条路此前没有对应物。
+        // 快照取 `BrainSnapshot`（capability + learning_rate）—— `evaluate_capability`
+        // 只读这两个字段，因此回滚后评分可复现（见 brain_absorb.rs:269-277）。
+        let snapshot = BrainSnapshot::new(&brain.brain, &WorldTaskType::General);
+        let capability_before: f64 = brain.brain.capability.arr().iter().sum();
+        let absorption_mark = brain.brain.absorption_history.len();
+
         let score_before = brain.brain.evaluate_capability(WorldTaskType::General);
 
         let result = if is_complex {
@@ -95,9 +107,24 @@ impl GoalLoop {
             brain.iterate(WorldTaskType::General)
         };
 
+        let capability_after: f64 = brain.brain.capability.arr().iter().sum();
         let score_after = brain.brain.evaluate_capability(WorldTaskType::General);
         let improved = result.improved;
         let reward = score_after - score_before;
+
+        // 本轮产出的证据 = 吸收历史的新增尾巴（内容寻址 ⇒ 同一份吸收只能被计入一轮）。
+        let evidence: Vec<EvidenceToken> = brain
+            .brain
+            .absorption_history
+            .get(absorption_mark..)
+            .map(|tail| {
+                tail.iter()
+                    .map(|rec| EvidenceToken::Absorb {
+                        source: KnowledgeProvider::name(&rec.source).to_string(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
 
         let tracker = match self.active_goal.as_mut() {
             Some(t) => t,
@@ -105,10 +132,44 @@ impl GoalLoop {
         };
 
         tracker.iterations_completed += 1;
+
+        // ── 提交门 · 判定 ───────────────────────────────────────────────
+        // 指纹 = 本轮读到的起点（评分+能力）+ 轮次：同 id 不同指纹即调用方 bug，响亮拒绝。
+        let receipt_id = format!("{}#{}", tracker.id, tracker.iterations_completed);
+        let fingerprint = score_before.to_bits() ^ capability_before.to_bits() ^ tracker.iterations_completed;
+        let outcome = tracker.commit.commit(
+            &receipt_id,
+            &tracker.id,
+            tracker.iterations_completed,
+            score_before,
+            score_after,
+            capability_before,
+            capability_after,
+            &evidence,
+            tracker.stalled_count,
+            fingerprint,
+            chrono::Utc::now().to_rfc3339(),
+        );
+
+        let committed = match &outcome {
+            Ok(o) => o.commits(),
+            Err(e) => {
+                // 提交门自身出错（CAS 头被并发推进 / 指纹不符）：不吞掉，记账并保守回滚。
+                log::warn!("[goal-loop] commit gate refused iteration: {}", e.message());
+                false
+            }
+        };
+
+        if !committed {
+            // 判退/存疑/门出错 ⇒ 状态回滚：未经验证的改动不得留在系统里（D-16）。
+            snapshot.restore(&mut brain.brain);
+        }
+
         // 成本估算: 固定迭代成本 + 实际吸收工作量加权 (模拟环境无真实 token 计量)
         tracker.total_cost_estimate += COST_PER_ITERATION_USD;
         tracker.tokens_consumed += TOKENS_PER_ITERATION + result.absorbed_count * TOKENS_PER_ABSORB;
-        tracker.score_current = score_after;
+        // 回滚后当前评分回到迭代前 —— 写回实测值而非 `score_after`，否则头与状态会说两套话。
+        tracker.score_current = if committed { score_after } else { score_before };
         tracker.last_reward = reward;
         tracker.updated_at = chrono::Utc::now().to_rfc3339();
 
@@ -125,6 +186,9 @@ impl GoalLoop {
             score_before,
             score_after,
             reward,
+            // ⛔ `improved` 保持「大脑自己认为的进步」，与「提交门是否承认」是两件事：
+            //   一次被门判退的迭代 `improved` 可以是 true（SEAL 内部口径），
+            //   但它没进系统。把两者混成一个字段正是本门之前缺的那层区分。
             improved,
             cost_estimate: tracker.total_cost_estimate,
             tokens_used: tracker.tokens_consumed,
