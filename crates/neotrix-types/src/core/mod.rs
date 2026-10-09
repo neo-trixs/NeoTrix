@@ -21,6 +21,7 @@ pub mod nt_core_e8;
 pub mod nt_core_hex;
 pub mod nt_core_observer;
 pub mod nt_core_walsh;
+pub mod nt_core_embedder;
 pub mod nt_core_crt;
 pub mod skill_tree;
 pub mod nt_core_self_org;
@@ -100,6 +101,8 @@ pub use nt_core_observer::{OneObserver, ObserverReport, TrajectoryPattern, StepQ
 
 // Re-export Walsh memory index
 pub use nt_core_walsh::WalshMemoryIndex;
+// Re-export 确定性本地嵌入核（neotrix-core 与 neobot 共用同一事实源）
+pub use nt_core_embedder::{embed_text, embed_texts};
 
 // 2026-09-30: nt_core_self 冻结镜像已删（真身在 neotrix-core l6_meta/nt_core_self）。
 // Re-export skills & tools types

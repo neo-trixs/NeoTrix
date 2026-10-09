@@ -32,6 +32,10 @@ pub mod nt_core_kb_primitives;
 /// 内部状态统一落 KB 构造 (save/load/delete) — 从 l5_cognition 下沉, 消除 L3→L5 违规
 pub mod nt_core_state;
 
+/// 成本计量 — 从 L6 提到 L0，消除 L1/L4 对 L6 的直接引用。
+#[path = "../l6_meta/nt_cost_tracker.rs"]
+pub mod nt_cost_tracker;
+
 /// NT-MEMORY 四态记忆资产模型 — 消除低层→L6 反向依赖 (re-export from l6_meta)
 pub mod nt_core_memory_asset;
 

@@ -120,58 +120,12 @@ pub fn embed_text(config: &EmbeddingConfig, text: &str) -> Result<Vec<f32>, Stri
 
 /// 内嵌 hash-kernel 文本嵌入 (Cycle 207): 确定性、零依赖、任意维度。
 ///
-/// 特性分解 (对应 scripts/kb-embed-server.py 的 MiniLM 输出能力):
-///   - 字符 n-gram (2/3/4) 特征哈希 → 累加到 `dim` 桶
-///   - 双哈希 → (bucket, sign) 以消偏
-///   - 长度归一化 → 与 MiniLM 向量同一 embeddings 表可比 (cosine)
-///
-/// 语义质量低于真 MiniLM, 但保证无外部 server 时 embedding 链路完整可用,
-/// 供 `ensure_embeddings` / `/kb embed` 兜底 (R-P79 接线而非死代码)。
+/// ⛔ **核已下沉到 `neotrix_types::core::nt_core_embedder`**（2026-10-08）。
+/// 本函数保留原名做**薄委托**，让 neotrix-core / neobot 共享同一向量口径；
+/// ⛔ 不要在此处再写一份 hash kernel —— 那正是「同一段文本在不同地方
+///    向量不同」的根因（下游 cosine 会静默劣化）。
 pub fn local_embed_texts(texts: &[&str], dim: usize) -> Vec<Vec<f32>> {
-    let dim = dim.max(16);
-    texts.iter().map(|&t| hash_kernel_embed(t, dim)).collect()
-}
-
-fn hash_kernel_embed(text: &str, dim: usize) -> Vec<f32> {
-    let lower = text.to_lowercase();
-    let chars: Vec<char> = lower.chars().collect();
-    let mut acc = vec![0.0f32; dim];
-
-    let mut add_ngram = |lo: usize, hi: usize, salt: u64| {
-        for start in 0..=chars.len().saturating_sub(hi - lo) {
-            let gram: String = chars[start..start + (hi - lo)].iter().collect();
-            let h1 = fnv1a(&gram, salt);
-            let h2 = fnv1a(&gram, salt ^ 0x9E37_79B9_7F4A_7C15);
-            let bucket = ((h1 % dim as u64) as usize) % dim;
-            let sign = if (h2 & 1) == 0 { 1.0f32 } else { -1.0f32 };
-            // 简单 IDF 近似: 频次饱和 (sqrt 计数) 降噪
-            let weight = 1.0 + (h2 % 4) as f32 * 0.25;
-            acc[bucket] += sign * weight;
-        }
-    };
-    add_ngram(2, 3, 0x8D5B); // bigram
-    add_ngram(3, 4, 0x5A9E); // trigram
-    if chars.len() >= 4 {
-        add_ngram(4, 5, 0xC3A1);
-    } // 4-gram (仅长文本)
-
-    // L2 归一化
-    let norm: f32 = acc.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if norm > 1e-8 {
-        for x in acc.iter_mut() {
-            *x /= norm;
-        }
-    }
-    acc
-}
-
-fn fnv1a(s: &str, salt: u64) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ salt;
-    for b in s.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x1000_0000_01b3);
-    }
-    h
+    neotrix_types::core::nt_core_embedder::embed_texts(texts, dim)
 }
 
 fn embedding_client() -> Result<&'static reqwest::blocking::Client, String> {

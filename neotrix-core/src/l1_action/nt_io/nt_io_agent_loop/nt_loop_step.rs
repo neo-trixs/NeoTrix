@@ -554,7 +554,7 @@ impl AgentLoop {
         // 记进 COST_TRACKER —— 不记就等于「压缩白跑一次还花了钱」隐形。
         let summary_input_tokens = estimate_tokens(&block.join("\n---\n"));
         if summary_input_tokens > COMPACTION_SUMMARY_INPUT_MAX_TOKENS {
-            let mut ct = match crate::l6_meta::nt_cost_tracker::COST_TRACKER.lock() {
+            let mut ct = match crate::l0_substrate::nt_cost_tracker::COST_TRACKER.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
@@ -607,7 +607,7 @@ impl AgentLoop {
                 // 账本纪律：摘要调用同样消耗 token ⇒ 记入 COST_TRACKER，
                 // 否则整轮成本被低报（开销“悄悄加钱”）。cost 未知记 0，
                 // 价格口径留给外层 CostPolicy（核心 crate 不持价目表）。
-                let mut ct = match crate::l6_meta::nt_cost_tracker::COST_TRACKER.lock() {
+                let mut ct = match crate::l0_substrate::nt_cost_tracker::COST_TRACKER.lock() {
                     Ok(guard) => guard,
                     Err(poisoned) => poisoned.into_inner(),
                 };

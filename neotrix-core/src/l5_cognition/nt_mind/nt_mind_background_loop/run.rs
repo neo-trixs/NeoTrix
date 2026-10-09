@@ -284,15 +284,17 @@ pub struct _LoopReadyScore {
     pub handlers_ok: bool,
     /// ✅ 真实信号：`self.kb.is_some()`
     pub kb_ok: bool,
-    /// ⛔ **未测量** —— 本仓无「是否停滞」的任何测量（无 `last_tick` 等字段）
-    /// ⇒ 目前恒 `true`。⛔ 不可当作已验证的健康信号。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：该信号至今无测量实现。
-    /// 降过制：此后只作为延后字段，不再对总分贡献分值。
+    /// ✅ **真实信号**（2026-10-08 接线，此前恒 `true`）：
+    ///    代理心跳引擎自启动以来**成功**回报过心跳 ⇒ 无停滞。
+    ///    数据源：`ProxyHeartbeatEngine::last_heartbeat()`
+    ///    （`proxy_heartbeat.rs:163`，返回 `Option<HeartbeatRecord>`）。
+    ///    ⛔ 心跳引擎缺失（`--no-default-features` 或未挂）时**保守判为停滞** ——
+    ///    「测不到」不等于「没停」。
     pub no_stall: bool,
-    /// ⛔ **未测量** —— 本仓无 tick 间隔记录 ⇒ 目前恒 `true`。
-    /// ⛔ 不可当作已验证的健康信号。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：该信号至今无测量实现。
-    /// 降过制：此后只作为延后字段，不再对总分贡献分值。
+    /// ✅ **真实信号**（2026-10-08 接线，此前恒 `true`）：
+    ///    上次 tick 距今未超过 `LOOP_READINESS_INTERVAL_SECS` 的 3 倍容差。
+    ///    数据源：`BackgroundLoopHandle::last_readiness_tick: Option<Instant>`。
+    ///    ⛔ 首 tick 无历史（`None`）时判为 `true` —— 首见不是「迟到」。
     pub cadence_ok: bool,
 }
 
@@ -303,7 +305,17 @@ impl Default for _LoopReadyScore {
 }
 
 impl _LoopReadyScore {
-    /// 权重: handlers 40 / kb 25（no_stall/cadence 已降过制，只作延后字段，不再贡献分值）
+    /// 权重: handlers 40 / kb 25 / no_stall 20 / cadence 15（满分 100）
+    ///
+    /// ⭐ 2026-10-08：**两个信号已从「恒 true 装饰」变为真实测量**
+    /// （`no_stall` ← 心跳引擎 `last_heartbeat()`；`cadence_ok` ← tick 间隔）。
+    /// 它们重新计入总分 ⇒ 满分回到 100。
+    ///
+    /// ⚠️ **阈值联动是强制的**：`autonomy_tier` 的门槛若留在降权期的 65/40，
+    ///    「handlers+kb 双真但心跳停摆」会与「一切正常」拿同一个 L3。
+    ///    现按满分 100 重标定为 **90 / 55**：
+    ///      · L3 = 90 ⇒ 四信号全真（缺一即降级，这是「自治」的含义）；
+    ///      · L2 = 55 ⇒ handlers 真（+kb）但有信号缺失。
     pub fn compute(handlers_ok: bool, kb_ok: bool, no_stall: bool, cadence_ok: bool) -> Self {
         let mut score = 0u8;
         if handlers_ok {
@@ -312,10 +324,12 @@ impl _LoopReadyScore {
         if kb_ok {
             score += 25;
         }
-        // ⛔ no_stall / cadence_ok 此前恒 true 且贡献 20/15 分 ⇒ 假读点，已降过制，
-        //    保留字段与签名（消费方兼容），但不再计入总分。
-        let _ = no_stall;
-        let _ = cadence_ok;
+        if no_stall {
+            score += 20;
+        }
+        if cadence_ok {
+            score += 15;
+        }
         Self {
             score,
             handlers_ok,
@@ -325,12 +339,16 @@ impl _LoopReadyScore {
         }
     }
 
-    /// 派生自治梯度: >=65 → L3（= handlers+kb 双真，降权后满分）, >=40 → L2（仅 handlers 真），else L1。
-    /// ⛔ 阈值 80/50 是降权前（满分 100）时代遗留 —— 不重标定则 L3 **结构上不可达**。
+    /// 派生自治梯度（满分 100 口径）：
+    ///   `>=90` → L3（四信号全真）；`>=55` → L2（handlers 真但有信号缺失）；else L1。
+    ///
+    /// ⚠️ **阈值必须与 `compute` 的权重同步**。
+    /// 历史轨迹（保留作证）：降权期满分只有 65，阈值被改成 `65/40`；
+    /// 那两个数字在信号重新计分后**会把「心跳停摆」判成 L3** ⇒ 自治升级。
     pub(crate) fn _autonomy_tier(&self) -> _AutonomyTier {
-        if self.score >= 65 {
+        if self.score >= 90 {
             _AutonomyTier::L3
-        } else if self.score >= 40 {
+        } else if self.score >= 55 {
             _AutonomyTier::L2
         } else {
             _AutonomyTier::L1
@@ -662,6 +680,7 @@ impl BackgroundLoop {
             heartbeat_engine: self.heartbeat_engine.take(),
             #[cfg(feature = "stealth-net")]
             proxy_client: self.proxy_client.take(),
+            last_readiness_tick: None,
             consciousness_runtime: {
                 let mut cr = std::mem::take(&mut self.consciousness_runtime);
                 if let Some(ref kb_ref) = self.kb {
@@ -1154,6 +1173,9 @@ pub struct BackgroundLoopHandle {
     heartbeat_engine: Option<crate::l3_embodiment::nt_shield::nt_shield_stealth_net::ProxyHeartbeatEngine>,
     #[cfg(feature = "stealth-net")]
     proxy_client: Option<crate::l3_embodiment::nt_shield::nt_shield_stealth_net::proxy_control::ProxyClient>,
+    /// ⭐ 2026-10-08：`cadence_ok` 的数据源 —— 上次 readiness 重算的时刻。
+    /// 首 tick 为 `None`（`_recompute_readiness` 里判为「未迟到」）。
+    last_readiness_tick: Option<std::time::Instant>,
     consciousness_runtime: Option<crate::l5_cognition::nt_core_consciousness::consciousness_runtime::ConsciousnessRuntime>,
     consciousness_tree: Option<crate::l5_cognition::nt_core_consciousness_tree::ConsciousnessTree>,
     fep_iit_bridge: Option<crate::l4_emotion::nt_feel::fep_iit_bridge::FepIitBridge>,
@@ -1241,13 +1263,17 @@ impl BackgroundLoopHandle {
     ///    （`BackgroundLoop::start()` L389 置 true；`shutdown()` L24
     ///    已在用它做守卫 ⇒ 该信号**确已存在**，⛔ 不是新造）。
     ///
-    /// ⛔ `no_stall` / `cadence_ok` **保持硬编码 `true`**：本仓当前
-    ///    **没有**「是否停滞」「tick 间隔是否达标」的任何测量
-    ///    （无 `last_tick`、无 tick 间隔记录 ⇒ grep 零命中）。
-    ///    ⛔ 我**不**把它们伪造成「已接线」——
-    ///       那会让 40/20/15 分变成**恒定的假数据**，
-    ///       比明确标注「未测量」更危险（见下方字段文档）。
-    pub(crate) fn _recompute_readiness(&mut self) -> _LoopReadyScore {
+    /// ⭐ 2026-10-08：`no_stall` / `cadence_ok` 也改用**真实测量**
+    ///   （此前恒 `true` ⇒ 恒定 35 分 ⇒ 自治梯度被两个假信号托着）。
+    ///
+    ///   * `no_stall` ← 心跳引擎 `last_heartbeat()` 是否 `Some`。
+    ///     ⛔ 引擎整体缺失 ⇒ 判 `false`（「测不到」≠「没停」，宁可保守）。
+    ///   * `cadence_ok` ← 距上次 tick 的间隔是否在 `3 × LOOP_READINESS_INTERVAL_SECS` 内。
+    ///     首 tick（无历史）判 `true`。
+    /// ⭐ **2026-10-08 起是 `async`**：`no_stall` 的数据源
+    ///    `ProxyHeartbeatEngine::last_heartbeat()` 读内部 `RwLock`，是 async。
+    ///    唯一调用方 `handle_loop_readiness` 本就是 async ⇒ 无连带改动。
+    pub(crate) async fn _recompute_readiness(&mut self) -> _LoopReadyScore {
         let kb_ok = self.kb.is_some();
         // ⭐ 真实信号：handler 循环是否真的启动过（⛔ 原为字面量 `true`）
         // ⚠️ 踩坑留痕（**两次**编译错误）：
@@ -1259,9 +1285,25 @@ impl BackgroundLoopHandle {
         //    `heartbeat_engine: Option<ProxyHeartbeat>`（L1045）
         //    ⇒ `is_some()` 精确表达「心跳引擎在跑」＝ handlers 存活。
         let handlers_ok = self.heartbeat_engine.is_some();
-        // no_stall/cadence_ok: 本仓**无**停滞/tick 间隔测量 ⇒ 仍为 `true`，
-        // ⛔ 但已在 `_LoopReadyScore` 字段文档中标注「未测量」。
-        let score = _LoopReadyScore::compute(handlers_ok, kb_ok, true, true);
+        // no_stall: 心跳引擎**最近一次成功**回报过 ⇒ 未停滞。
+        //   ⛔ 只看「有记录」不够：历史里可能全是失败记录 ⇒ 那恰恰是停滞。
+        //     故取最后一条的 `success`，而非 `is_some()`。
+        //   ⛔ 引擎缺失 = 测不到 ⇒ 判停滞（保守）。
+        let no_stall = match self.heartbeat_engine.as_ref() {
+            None => false,
+            Some(hb) => hb.last_heartbeat().await.is_some_and(|r| r.success),
+        };
+        // cadence_ok: 距上次 readiness tick 是否超过 3 倍间隔容差。
+        let now = std::time::Instant::now();
+        let cadence_ok = match self.last_readiness_tick {
+            None => true, // 首 tick：没有「迟到」可言
+            Some(prev) => {
+                now.duration_since(prev).as_secs()
+                    <= LOOP_READINESS_INTERVAL_SECS.saturating_mul(3)
+            }
+        };
+        self.last_readiness_tick = Some(now);
+        let score = _LoopReadyScore::compute(handlers_ok, kb_ok, no_stall, cadence_ok);
         self.readiness = score;
         self._autonomy_tier = score._autonomy_tier();
         score
@@ -1275,7 +1317,7 @@ impl BackgroundLoopHandle {
     /// G9 巡检 handler — 每 tick 重算 readiness 并报告当前自治梯度;
     /// 同时自检一次 denylist 命中率 (gate 日志)。
     pub async fn handle_loop_readiness(&mut self) {
-        let score = self._recompute_readiness();
+        let score = self._recompute_readiness().await;
         log::info!(
             "[bg-loop] LoopReady score={} tier=L{} ({}) kb_ok={} handlers_ok={}",
             score.score,
@@ -1645,15 +1687,46 @@ mod tests {
     #[test]
     fn test_loop_ready_score_full_kit() {
         let s = _LoopReadyScore::compute(true, true, true, true);
-        assert_eq!(s.score, 65, "降权后满分 = 40+25（no_stall/cadence 不贡献）");
+        assert_eq!(s.score, 100, "四信号全真 = 40+25+20+15");
         assert_eq!(s._autonomy_tier(), _AutonomyTier::L3);
+    }
+
+    /// ⭐ 2026-10-08 接线后的核心断言：`no_stall`/`cadence_ok` **真的影响分数**。
+    /// 降权期这两条只断言「不影响分数」——那正是它们是装饰的证据。
+    #[test]
+    fn no_stall与cadence_现在真的影响分数() {
+        let base = _LoopReadyScore::compute(true, true, true, true).score;
+        assert_eq!(
+            _LoopReadyScore::compute(true, true, false, true).score,
+            base - 20,
+            "no_stall 掉线必须扣 20 分（否则它仍是装饰）"
+        );
+        assert_eq!(
+            _LoopReadyScore::compute(true, true, true, false).score,
+            base - 15,
+            "cadence 迟到必须扣 15 分"
+        );
+    }
+
+    /// ⛔ 阈值联动的回归钉子：**信号缺失不得拿 L3**。
+    /// 若 `_autonomy_tier` 仍留在降权期的 65 门槛，这条会红。
+    #[test]
+    fn 心跳停摆不得拿自治L3() {
+        // handlers+kb 真，但心跳停了（no_stall=false）⇒ 80 分 ⇒ 只到 L2。
+        let stalled = _LoopReadyScore::compute(true, true, false, true);
+        assert_eq!(stalled.score, 80);
+        assert_eq!(
+            stalled._autonomy_tier(),
+            _AutonomyTier::L2,
+            "缺一个真实信号就不该是 L3 自治"
+        );
     }
 
     #[test]
     fn test_loop_ready_score_no_kb_downgrades_tier() {
-        // KB 缺失 → 40 分（仅 handlers）→ L2 (自动修复), 不能 L3 自主进化
+        // KB 缺失 → 40+20+15=75 分 → L2 (自动修复), 不能 L3 自主进化
         let s = _LoopReadyScore::compute(true, false, true, true);
-        assert_eq!(s.score, 40);
+        assert_eq!(s.score, 75);
         assert_eq!(s._autonomy_tier(), _AutonomyTier::L2);
     }
 
@@ -1739,49 +1812,62 @@ mod readiness_wiring_tests {
 
     /// ⭐ **变异证据**：`compute()` 的 4 个信号**必须各自独立影响分数**。
     ///
-    /// 修复前 `_recompute_readiness` 传 `compute(true, kb_ok, true, true)`
-    /// ⇒ 其中 3 个是**字面量** ⇒ 权重表宣称
-    /// 「handlers 40 / kb 25 / no_stall 20 / cadence 15」，
-    /// 而 **75 分恒定到手**，与真实健康状态**无关**。
+    /// 历史轨迹（保留作证，三次修复）：
+    ///   ① `_recompute_readiness` 传 `compute(true, kb_ok, true, true)`
+    ///      ⇒ 3 个字面量 ⇒ **75 分恒定到手**；
+    ///   ② 修复后把 `no_stall`/`cadence_ok` **降权**（`let _ =` 丢弃）——
+    ///      分是「不假」了，但两个字段**变成纯装饰**，
+    ///      而本测试当时把它们钉成「翻转**不得**改变分数」。
+    ///   ③ 2026-10-08 真正接线（心跳 `last_heartbeat().success` + tick 间隔）
+    ///      ⇒ 四个信号**全部**有读点，权重全部生效，本测试改为钉「必须改变分数」。
+    ///
+    /// ⛔ 变异证据（2026-10-08 实测，非推理）：把 `compute()` 里的
+    ///    `if no_stall { score += 20 }` 改回 `let _ = no_stall;` 后，
+    ///    本测试 + `no_stall与cadence_现在真的影响分数` + `心跳停摆不得拿自治L3`
+    ///    **三条同时 FAILED**（rc=101）。⇒ 这些断言能真的抓住「装饰字段复活」。
     #[test]
     fn 四个信号各自独立影响分数() {
         let all_on = _LoopReadyScore::compute(true, true, true, true);
-        assert_eq!(all_on.score, 65, "降权后满分 = 40+25");
+        assert_eq!(all_on.score, 100, "满分 = 40+25+20+15");
 
         // ⭐ 逐个关闭 ⇒ 分数必须**精确**减少对应权重
         let no_handlers = _LoopReadyScore::compute(false, true, true, true);
-        assert_eq!(no_handlers.score, 25, "关 handlers ⇒ 65-40=25");
+        assert_eq!(no_handlers.score, 60, "关 handlers ⇒ 100-40=60");
         assert!(!no_handlers.handlers_ok, "字段必须反映传入值");
 
         let no_kb = _LoopReadyScore::compute(true, false, true, true);
-        assert_eq!(no_kb.score, 40, "关 kb ⇒ 65-25=40");
+        assert_eq!(no_kb.score, 75, "关 kb ⇒ 100-25=75");
 
-        // ⭐ 已降权字段：翻转**不得**改变分数（假读点回归哨兵）
         let no_stall = _LoopReadyScore::compute(true, true, false, true);
-        assert_eq!(no_stall.score, 65, "no_stall 已降权 ⇒ 不影响分数");
+        assert_eq!(no_stall.score, 80, "关 no_stall ⇒ 100-20=80");
+        assert!(!no_stall.no_stall, "字段必须反映传入值");
 
         let no_cadence = _LoopReadyScore::compute(true, true, true, false);
-        assert_eq!(no_cadence.score, 65, "cadence_ok 已降权 ⇒ 不影响分数");
+        assert_eq!(no_cadence.score, 85, "关 cadence ⇒ 100-15=85");
+        assert!(!no_cadence.cadence_ok, "字段必须反映传入值");
 
         let all_off = _LoopReadyScore::compute(false, false, false, false);
         assert_eq!(all_off.score, 0, "全关 = 0");
     }
 
     /// ⭐ 自治梯度必须**真的**随分数变化 ——
-    /// 这是本次接线的**承重后果**：若 `handlers_ok` 恒 true，
-    /// 则分数**永远 ≥ 75** ⇒ 梯度**永远 ≥ L2** ⇒ L3 永不因 handlers 故障而降级。
+    /// 若任何信号恒真，则分数永远够高 ⇒ 梯度永不降级。
     #[test]
     fn 自治梯度随handlers_ok下降() {
         let healthy = _LoopReadyScore::compute(true, true, true, true);
-        assert_eq!(healthy._autonomy_tier(), super::_AutonomyTier::L3, "65 分（降权后满分）⇒ L3");
+        assert_eq!(healthy._autonomy_tier(), super::_AutonomyTier::L3, "100 分 ⇒ L3");
 
-        // ⭐ 修复前不可能出现的情形：handlers 挂掉但仍判 L3
+        // ⭐ handlers 挂掉但仍判 L3 = 最严重的假信号形态
         let degraded = _LoopReadyScore::compute(false, true, true, true);
         assert_eq!(
             degraded._autonomy_tier(),
-            super::_AutonomyTier::L1,
-            "25 分（仅 kb）⇒ 降级到 L1：无 handlers 无从自动修复（L2 阈值 40 = 仅 handlers 真）"
+            super::_AutonomyTier::L2,
+            "60 分（kb+心跳+cadence）⇒ L2：无 handlers 无从自动修复"
         );
+        // 且只有 kb 一项真时必须掉到 L1
+        let only_kb = _LoopReadyScore::compute(false, true, false, false);
+        assert_eq!(only_kb.score, 25);
+        assert_eq!(only_kb._autonomy_tier(), super::_AutonomyTier::L1);
     }
 }
 

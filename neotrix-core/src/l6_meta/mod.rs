@@ -73,8 +73,10 @@ pub mod nt_approval;
 pub mod nt_permission_profiles;
 
 // migrated from cli/cost_tracker.rs
-pub mod nt_cost_tracker;
-pub use nt_cost_tracker::{
+// 模块体现已上浮到 l4_emotion::nt_cost_tracker（L1 可合法引用）；
+// 这里保留旧路径的 re-export，避免 main 等既有调用点漂移。
+pub use crate::l0_substrate::nt_cost_tracker;
+pub use crate::l0_substrate::nt_cost_tracker::{
     BudgetAction, BudgetPeriod, CostTracker, COST_TRACKER,
 };
 

@@ -558,7 +558,7 @@ async fn test_compaction_replaces_old_turns_at_high_water() {
 /// 并把这次降级记进 COST_TRACKER（`degraded_count`），cost 不许变。
 #[tokio::test]
 async fn test_compaction_degrades_when_summary_input_exceeds_budget() {
-    use crate::l6_meta::nt_cost_tracker::COST_TRACKER;
+    use crate::l0_substrate::nt_cost_tracker::COST_TRACKER;
     // 摘要脚本留空：真发出去会因无响应而 panic/失败 ⇒ 被调用即测试失败。
     let (backend, _seen) = backend_with(vec![]);
     let mut loop_ = AgentLoop::new(backend, "mock", "sys");
