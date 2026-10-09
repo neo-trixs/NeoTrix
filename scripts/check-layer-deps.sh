@@ -66,9 +66,27 @@ check_layer() {
     # SIM-27: drop full-line comments (//, ///, //!, /*) — migration notes like
     # "migrated from cli::" are not dependencies. Trailing inline comments and
     # string literals still count (conservative: may over-report, never under-).
+    #
+    # 2026-10-09 已裁决豁免（ADJUDICATED-EXEMPT）：末位 `rg -v 'ALLOW'`。
+    #   动机：带 `ALLOW` 标注的跨层引用是**已人工论证的合法通道**
+    #   （例：`l1_facade_meta.rs` 62 处行尾 `ALLOW: …字段直访（trait-object 不可行）`）。
+    #   这些引用因 facade glob 本就不进门，但一旦有人把它们从 facade「顺手搬」
+    #   进消费方，门会突然变红 —— 而它们已被论证过，后人会把「门红」误读成
+    #   「新引入的缺陷」而删掉**正确**代码（R-SCAN-1 的同型：门红 ≠ 缺陷）。
+    #
+    #   ⛔ **只认行尾写法**（引用与 `ALLOW` 同行）。本仓实测 62/68 处是行尾，
+    #     另 6 处跨行（`// ALLOW:` 另起一行）**不被本规则豁免** —— 宁可误报
+    #     让人来看一眼，也不要一个「看起来在豁免、实际对某些写法无效」的规则。
+    #     本轮曾用 `rg -B1` 试图覆盖跨行写法，结果**连干净树都报 60 new**
+    #     （`-B1` 的上下文行污染输出、`file-318-` 格式击穿行首判断）。
+    #     ⇒ 复杂实现比不实现更危险；如需覆盖跨行，先补 `-B1` 的回归用例再上。
+    #
+    #   ⚠️ 门只判「是否含 ALLOW 标记」，**不解析理由真伪**。滥用 ALLOW 绕过门
+    #     的代价由 code review 承担，不由本脚本承担。
     hits=$(rg --no-heading -n "$pattern" "$SRC/$layer_dir" \
       -g '!*facade*' -g '!*l1_facade*' -g '!traits.rs' 2>/dev/null \
-      | rg -v ':[0-9]+:\s*//' | rg -v ':[0-9]+:\s*/\*' || true)
+      | rg -v ':[0-9]+:\s*//' | rg -v ':[0-9]+:\s*/\*' \
+      | rg -v 'ALLOW' || true)
     [ -n "$hits" ] || continue
     n=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
     echo "VIOLATION: $layer_label must not reference $pattern  (${n} site(s))"
@@ -242,4 +260,7 @@ fi
 echo "PASS: $N_NEW new violation(s); $TOTAL known/recorded."
 echo "  The standing debt is real and unresolved — see TODO.md. This gate now"
 echo "  protects against regression; it does not certify the architecture."
+echo "  NOTE: references carrying an 'ALLOW' marker are treated as adjudicated"
+echo "        exemptions and are NOT counted (line-trailing form only — see"
+echo "        check_layer() for why cross-line form is deliberately unsupported)."
 exit 0
