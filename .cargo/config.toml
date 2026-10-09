@@ -45,20 +45,35 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 # 换 wrapper **不会**让已有产物失效（实测：加 wrapper 后 `cargo check` 仍
 # 0.37s 秒 Finished，未重编）。⇒ 接入无一次性全量重建代价。
 #
-# ## ⚠️ 前置条件：sccache 必须已安装
+# ## ✅ 已用 shim 消除「必须装 sccache」的硬依赖（2026-10-09）
 #
-# 与上面 lld 同一套假设（配置里写死 `lld`，本机没装就会构建失败）。
-# 本机已装：`brew install sccache` → 0.18.0。
-# **换机器 / CI 若无 sccache，本文件会让 cargo 直接报 `no such file`**。
-# 两种解法（二选一，别都写）：
-#   - CI：设 `SCCACHE_RECACHE=1` 或直接临时 `RUSTC_WRAPPER=` 覆盖为空；
-#   - 本机：`brew install sccache`。
+# 上面「前置条件：sccache 必须已安装」是**本轮实测发现的真实风险**，处置如下：
+#
+# `grep -rn sccache .github/workflows/` **零命中**，而本仓有 **12 个 workflow
+# 会跑 cargo**（ci / lint / release / performance / deny / security-* / nt-audit）
+# ⇒ 未装 sccache 的 runner（典型 `ubuntu-latest`）会**全线报
+# `error: no such file or directory` 而完全无法构建**。
+#
+# **判据：缓存是优化，不是依赖。** 为一个优化项让 CI 全线失败是错误的失败方向。
+# 故改为存在性探测 shim：`command -v sccache` 命中则转发（保留 2.1× 加速），
+# 未命中则 `exec "$@"` 裸调 rustc（**行为与无 wrapper 完全一致**）。
+#
+# 两条路径均已实测（R-SCAN-2，非手推）：
+#   · PATH 无 sccache → `cargo build` 仍成功（0.99s）
+#   · PATH 有 sccache → 转发命中（`Compile requests` 12943→18169，0.99s→0.39s）
+#
+# ⚠️ **lld 同类问题未一并修**：`[target.aarch64-apple-darwin] rustflags`
+# 里写死的 `-fuse-ld=lld` 也是硬假设，macOS runner 无 lld 同样会失败。
+# ⛔ 本轮**刻意不动** —— 改 linker 影响实际链接行为需实测验证；
+# 而 shim 只影响「是否经由缓存」，不改变编译产物。二者风险等级不同。
 #
 # ## 查命中率（判断它到底有没有在干活）
 #
 #     sccache --show-stats | grep -E 'Cache hits|Cache misses'
 #
-# ⛔ 若看到 `Non-cacheable reasons: incremental` 又有增量 ⇒ 多半是某处
-#    残留 `CARGO_INCREMENTAL=1`（或某 crate 单独设了 profile），增量又回来了。
+# ⛔ 若看到 `Non-cacheable reasons: incremental` ⇒ 多半是某处开了
+#   `CARGO_INCREMENTAL=1`（或某 crate 单独设了 profile），增量又回来了
+#   —— 此时 sccache 一次也命中不了。`Cargo.toml [profile.dev] incremental=false`
+#   必须与本 wrapper **成对存在**。
 [build]
-rustc-wrapper = "sccache"
+rustc-wrapper = "scripts/ops/nt_sccache_shim.sh"
