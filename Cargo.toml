@@ -63,6 +63,45 @@ panic = "abort"
 
 [profile.dev]
 overflow-checks = true
+# 2026-10-09 关增量编译：`target/debug/incremental` 曾膨胀到 **133G**
+# （1118 个 session 目录 / 全盘 217G 的 61%），而本仓的实际工作负载几乎
+# 吃不到增量的红利：
+#
+# ## 为什么关（两条都是实测，不是推理）
+#
+# ① **增量目录无上限、不回收。** cargo 只在「同一 unit 重编」时清掉它自己
+#    那一个 session 目录；本仓 6 个非默认 feature × `--all-targets`（lib/
+#    test/bench/example）× 多 worktree ⇒ 6,967 个 fingerprint unit，
+#    绝大多数永远不会被再次触及 ⇒ 目录只增不减。实测 1118 个 session 目录
+#    占 133G（均值 ~119M/个）。
+#
+# ② **增量会彻底废掉 sccache。** 实测（sccache 0.18.0，`--show-stats`）：
+#        Non-cacheable calls: 6
+#        Non-cacheable reasons:  incremental → 3,  missing input → 2
+#    设 `CARGO_INCREMENTAL=0` 后同一 crate 立刻 `misses 1` → 再编 `hits 1`。
+#    ⇒ **增量和编译缓存二选一**，而本仓更需要后者（见 .cargo/config.toml）。
+#
+# ## 代价（实测，未回避）
+#
+# 改一个文件后重编 `neotrix-types --lib`，各 3 次取分布（sccache 关闭以隔离变量）：
+#     incremental = true  → 1.05s / 1.03s   （首轮 3.42s 含冷启动）
+#     incremental = false → 2.66s / 2.58s / 2.62s
+# ⇒ **紧循环编辑约慢 1.6s（该小 crate）**。这是本项唯一真实代价。
+#
+# ## 为什么仍然划算：本仓的日常驱动不吃增量
+#
+# AGENTS.md 规定的日常命令是 `cargo xl` = `cargo test -p neotrix --lib`
+# （12,209 测试）—— 它每次都要重链整个 lib 测试二进制，**增量无从插手**；
+# 真正贵的是依赖图与链接，而那正是 sccache 的命中区。
+# 且多窗口共用一个 `target/` 时，两个窗口编同一 crate：
+#     增量 = 两边抢同一个目录（已是已知隐患）
+#     sccache = 后启动那个直接命中缓存
+# ⇒ 对「共享工作树并发」这一本仓头号场景，**关增量 + 开 sccache 是更优解**。
+#
+# ⚠️ 若要临时取回紧循环速度（单 crate 小改动、暂不需要跨窗口复用）：
+#     CARGO_INCREMENTAL=1 cargo xl
+#    该开关只影响当次调用，不改磁盘上的 profile。
+incremental = false
 # 2026-10-06 治 target 体积：把 dev 的调试信息砍到「够用」而非「 fullest」。
 #
 # ## 实测（`-p neotrix`，每个变体都从 `cargo clean` 起，同一台机器）

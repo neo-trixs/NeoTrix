@@ -19,8 +19,46 @@ xf = "fmt -- --check"
 #     ⇒ **假成功**。判别法：改 rustflags 后构建必须真的重编；秒 Finished 即没生效。
 #   - 改 rustflags 会让**全部**指纹失效 ⇒ 首次必全量重建一次（一次性代价）。
 #
-#   ⛔ 未实测项：`-p neotrix`（仓内最大 crate）当前**编译不过**（他人提交
-#      `0c5b1bc9` 引入 `unused variable: interp`，与本配置无关 ——
-#      `cargo check` 不调链接器也失败）。故 lld 目前只在较小 crate 上实测过。
+#   ⛔ 2026-10-09 更正上一条「未实测项」——它已过期，且按 AGENTS.md R-SCAN-3
+#      「门记录必须带核实时间戳」，过期的红记录会让下一个 agent 去「修」
+#      早已正常的代码。**实测（2026-10-09）`-p neotrix --lib` 编译通过**：
+#      `Finished dev profile in 1m 29s`，0 error / 5 warning
+#      （`unused_mut` × 4 + 1，多在 nt_field_ledger.rs / nt_core_self_test_integration.rs）。
+#      那条 `unused variable: interp`（提交 `0c5b1bc9`）早已不在树上。
+#      ⇒ lld 现已在**最大 crate** 上实测通过。
 [target.aarch64-apple-darwin]
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+# 2026-10-09 接 sccache（编译缓存）——治「重复编译同一 crate」。
+#
+# ## 为什么必须配 `incremental = false`（Cargo.toml `[profile.dev]`）
+#
+# sccache **拒绝缓存增量编译**。实测（sccache 0.18.0）：
+#     $ RUSTC_WRAPPER=sccache cargo build -p neotrix-sysctl --lib
+#     Non-cacheable calls: 6
+#     Non-cacheable reasons:  incremental → 3,  missing input → 2
+# 设 `CARGO_INCREMENTAL=0` 后同一 crate：首次 `Cache misses 1` → 再次 `Cache hits 1`。
+# ⇒ 两者**同时开等于两个都失效**：增量把 133G 堆在磁盘上，sccache 一次也命中不了。
+#
+# ## 指纹代价：实测为 0
+#
+# 换 wrapper **不会**让已有产物失效（实测：加 wrapper 后 `cargo check` 仍
+# 0.37s 秒 Finished，未重编）。⇒ 接入无一次性全量重建代价。
+#
+# ## ⚠️ 前置条件：sccache 必须已安装
+#
+# 与上面 lld 同一套假设（配置里写死 `lld`，本机没装就会构建失败）。
+# 本机已装：`brew install sccache` → 0.18.0。
+# **换机器 / CI 若无 sccache，本文件会让 cargo 直接报 `no such file`**。
+# 两种解法（二选一，别都写）：
+#   - CI：设 `SCCACHE_RECACHE=1` 或直接临时 `RUSTC_WRAPPER=` 覆盖为空；
+#   - 本机：`brew install sccache`。
+#
+# ## 查命中率（判断它到底有没有在干活）
+#
+#     sccache --show-stats | grep -E 'Cache hits|Cache misses'
+#
+# ⛔ 若看到 `Non-cacheable reasons: incremental` 又有增量 ⇒ 多半是某处
+#    残留 `CARGO_INCREMENTAL=1`（或某 crate 单独设了 profile），增量又回来了。
+[build]
+rustc-wrapper = "sccache"

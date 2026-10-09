@@ -47,7 +47,7 @@
 | 内存 | `sh scripts/ops/nt_mem_gate.sh; echo $?` | 非 0 禁起构建 |
 | 死锁 | `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` | **2026-09-29 实测 0 条**（RC=0） |
 | sidecar | `sh scripts/ops/nt_sidecar.sh {start\|stop\|status}` | 用完即停 |
-| **feature 门控** | `bash scripts/check-feature-gates.sh [--list\|--quick]` | **2026-09-30 核实 rc=0（6 个非默认 feature）**。改了 feature 门控的 `mod` / `Cargo.toml` features / 提交前跑（6 次 cargo check）。`--quick` = `--lib --tests`；`--all-targets` 另覆盖 examples/benches |
+| **feature 门控** | `bash scripts/check-feature-gates.sh [--list\|--quick]` | **2026-10-09 核实 rc=0 `PASS`（8 个非默认 feature，不是 6）** —— `--list` 实测输出 `desktop gateway-http ios-bridge onnx sandbox simd-vsa telemetry wecom-channel`。改了 feature 门控的 `mod` / `Cargo.toml` features / 提交前跑（8 次 cargo check）。`--quick` = `--lib --tests`；`--all-targets` 另覆盖 examples/benches |
 
 - **门记录纪律（R-SCAN-3）**：改 `.rs` 必须重跑；只改非 `.rs` 可沿用。历史：22:52 之前本文长期写「0 命中」而实际 12 条 —— **陈旧门记录会让下一个 agent 去「修」正确代码，比没有门更危险**。唯一一次非 0：2026-09-27 22:52 实测 3 条（1 真死锁 `kb_search.rs:549` + 2 误报），23:4x 修真死锁后归 0，此后每次复测均 0。
 
@@ -59,12 +59,17 @@
 | `check-naming.sh` | advisory，clean-HEAD **1,646** 无前缀文件 | **规约 vs 现实差 1,646 ⇒ 该规约无约束力，advisory PASS ≠ 合规** |
 | `check-truth-surface.sh` | — | ⛔ **本地红 ≠ CI 红**（他窗 WIP 造成 UNCOMMITTED_DEP）；干净检出 exit=0 |
 
-- 层归属真源 `.neotrix/layer-map.json`；裁决表 `docs/architecture/OWNERSHIP.md`。改 feature 门控的 `mod` 宿主（含 `neotrix/` 树的 `ios-bridge` 门控）后跑 `check-feature-gates.sh`，它按 `--all-targets` 覆盖 6 个非默认 feature。删 `pub use` 前用能匹配花括号的形式查消费方 —— `neotrix::{A,B}` 不匹配 `mod::Name` 搜索式（2026-09-30 据此删掉活代码，而默认 `--lib`/`--all-targets`/12,209 测试/全部门均绿）。⛔ **`rg -E` 在本机静默返回 0**（`error parsing flag -E: … unknown encoding`），`rg` 不带 `-E` 正常（蓝图 `D-[0-9]{2}` 实测 87 vs 0）⇒ 命令一律用 `rg -n '…'`，且**不得用 `2>/dev/null` 吞 stderr**，零命中先确认退出码 1 而非 2。缺口诊断见 `docs/architecture/CAPABILITY-GAP-2026-09-30.md`。
+- 层归属真源 `.neotrix/layer-map.json`；裁决表 `docs/architecture/OWNERSHIP.md`。改 feature 门控的 `mod` 宿主（含 `neotrix/` 树的 `ios-bridge` 门控）后跑 `check-feature-gates.sh`，它按 `--all-targets` 覆盖 **8** 个非默认 feature（2026-10-09 `--list` 实测，原写「6」已过期）。删 `pub use` 前用能匹配花括号的形式查消费方 —— `neotrix::{A,B}` 不匹配 `mod::Name` 搜索式（2026-09-30 据此删掉活代码，而默认 `--lib`/`--all-targets`/12,209 测试/全部门均绿）。⛔ **`rg -E` 在本机静默返回 0**（`error parsing flag -E: … unknown encoding`），`rg` 不带 `-E` 正常（蓝图 `D-[0-9]{2}` 实测 87 vs 0）⇒ 命令一律用 `rg -n '…'`，且**不得用 `2>/dev/null` 吞 stderr**，零命中先确认退出码 1 而非 2。缺口诊断见 `docs/architecture/CAPABILITY-GAP-2026-09-30.md`。
 - ⚠️ **同名 ≠ 同一符号**（换错了 `cargo check` 不报错，L15）；门**分不清字符串字面量**（L14）；批量改道须自查有无改到注释行（L13/L16）。改跨层引用**唯一合法通道是「消费方自己那层」的 facade**；走目标层 facade 无效。
 
 ### 4.3 磁盘 / worktree
 
 - **只删生成物，不删带脏文件的 worktree**。`.worktrees/*/target` 常占 90%+ 体积。删 `target/` 零风险；删 worktree 本体须过双闸：`status --porcelain` 为空 **且** `branch -a --contains HEAD` 非空。**有 cargo 在跑时不碰主 `target/`**。细则 R-DISK-1~7 → `RUST-STANDARDS.md` §17.7；worktree 门 → `scripts/ops/WORKTREE-GATE.md`。
+- ⭐ **构建体积配置是一对，不能只动一边**（2026-10-09 立）。`Cargo.toml [profile.dev] incremental = false` 与 `.cargo/config.toml [build] rustc-wrapper = "sccache"` **必须成对存在**：
+  - sccache **拒绝缓存增量编译**（实测 `--show-stats` 报 `Non-cacheable reasons: incremental`）⇒ 只开增量则 sccache 一次不命中。
+  - 只关增量不开 sccache 则失去跨窗口/跨分支复用（实测增量目录曾膨胀到 **133G / 1118 个 session**，且只增不减 —— cargo 只清「同一 unit 重编」的那一个）。
+  - **判活命令**：`sccache --show-stats | grep -E 'Cache hits|Cache misses'`。若出现 `Non-cacheable reasons: incremental` ⇒ 有一处开了增量（或某 crate 单独设了 profile）。临时取回紧循环速度用 `CARGO_INCREMENTAL=1 cargo xl`，**只影响当次调用**。
+  - **换机器/CI 若未装 sccache，该 config 会让 cargo 直接报 `no such file`**（与已有的 `lld` 同一套假设）⇒ `brew install sccache`。
 
 ### 4.4 任务 → 工具索引
 
