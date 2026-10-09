@@ -266,7 +266,26 @@ def frontend_invocations(base=None):
                 print(f'\u26d4 无法导入 nt_topology._strip_noncode（{p}）'
                       ' ⇒ ⭐⭐ 拒绝在未剥注释的文本上判定（⭐⭐ 否则必假阳性）')
                 continue
-            for m in re.finditer(r'invoke(?:<[^>]*>)?\s*\(\s*[\'"]([A-Za-z0-9_]+)[\'"]', txt):
+            # ⭐⭐⭐ 2026-10-09：调用名从 `invoke` 放宽到 `invoke[A-Za-z]*`
+            #   ⇒ 覆盖 `invokeCmd` / `invokeCode` 等包装。
+            #
+            # ⭐⭐⭐ **为什么必须放宽**（本轮敏感度测试逼出来的，第 5 例同型缺陷）：
+            #   自持交付树把**每一次** IPC 都收口到单一出口 `src/ipc.ts` 的
+            #   `invokeCmd()`（见 `ipc.ts` 段头「为什么必须走单一出口」）。
+            #   ⛔ 而改前的 `invoke(?:<...>)?\(` **匹配不到 `invokeCmd(`**
+            #   ⇒ 实测：交付树里 `invokeCmd(` 共 7 处，⛔ 扫描器**一个都没看见**；
+            #   ⛔ 而 C 项「前端 invoke 了既未注册、契约表也无记录的命令」报 0，
+            #      **正是因为它对交付树的单一出口路径结构性失明**。
+            #   ⛔ 后果不是「漏报一个命令」，是 **C 项与 `--dump-frontend-cmds`
+            #      共同把交付树当成没有 IPC 调用** ⇒ 门在这一半上是恒绿的。
+            #
+            # ⚠️ 本条**不影响** A/B 两项（那两项读契约表与注册表，不读前端），
+            #   但 C 项与 map-check 的前端侧**完全依赖**它。
+            #   ⇒ 双向敏感度已在 `scripts/map-check.sh` 侧实测：
+            #     注入 `neobot_surfaces_SENSITIVITY_TEST` ⇒ 必须报 BROKEN_IPC。
+            for m in re.finditer(
+                r'invoke[A-Za-z]*(?:<[^>]*>)?\s*\(\s*[\'"]([A-Za-z0-9_]+)[\'"]', txt
+            ):
                 hits.setdefault(m.group(1), []).append(
                     os.path.relpath(p, REPO))
     return hits
@@ -275,6 +294,38 @@ def frontend_invocations(base=None):
 def main(argv):
     advisory = '--advisory' in argv
     as_json = '--json' in argv
+    # ⭐⭐⭐ 2026-10-09：`--dump-frontend-cmds` —— 把**注释感知**的调用点清单
+    # 以每行一个命令名吐到 stdout，供 `map-check.sh` 复用。
+    #
+    # ⭐⭐ **为什么要复用而不是各扫各的**（本轮实测逼出来的）：
+    #   `map-check.sh` 原用 `grep -rhoE 'invoke(...)?"neobot_..."'`，⛔ 两个缺陷叠加：
+    #     ① 只认**双引号** ⇒ 自持树实测单引号 16 处 / 双引号 1 处 ⇒ **只看见 1/17**；
+    #     ② FE 根指着**已不在交付路径上**的 `frontend/src`（实测报 2，真实是 20）。
+    #   改宽引号后确实看见 18 个，⛔ 但立刻撞上**第三个**缺陷：
+    #   `BROKEN_IPC neobot_convo_messages` —— 读现场发现那**两处命中都在注释里**
+    #   （`neobot-root.tsx:102` 类型注释 + `:411` 「旧形态」注释）。
+    #   ⛔ grep 分不清注释 ⇒ 那是本门自己造出来的假阳性（AGENTS.md §4.2 L14 同型）。
+    # ⇒ **正解是复用本文件已注释感知的 `frontend_invocations()`**，
+    #   而不是给 bash 侧再叠一层正则：**两份实现 ⇒ 两套判据 ⇒ 必然漂。**
+    if '--dump-frontend-cmds' in argv:
+        for name in sorted(frontend_invocations()):
+            print(name)
+        return 0
+    # ⭐⭐⭐ 2026-10-09：`--dump-registered-cmds` —— 吐**注册表真源**
+    # （`neobot_commands!` 宏的裸路径清单），供 `map-check.sh` 复用。
+    #
+    # ⭐⭐ **为什么 Rust 侧也必须委托**：本文件原先用
+    #   `grep -B1 -E "pub (async )?fn neobot_"` —— ⛔ **只认 `neobot_` 前缀**。
+    #   而契约表里**本就有一批无前缀命令**（`quit_app` / `open_external_url` /
+    #   `read_run_logs` / `log_frontend` / `write_clipboard_text` …）
+    #   ⇒ 那些命令在 map-check 的 Rust 侧**根本不存在** ⇒ 一旦前端侧修好，
+    #   它们立刻变成 5 个假 `BROKEN_IPC`。
+    #   ⇒ 正解与前端侧同一条：**复用已做对的 `load_registered()`**
+    #   （它读的是注册表宏本身，不是函数名模式）。
+    if '--dump-registered-cmds' in argv:
+        for name in sorted(load_registered()):
+            print(name)
+        return 0
     specs = load_specs()
     registered = load_registered()
     invoked = frontend_invocations()          # ⭐⭐ 自持交付树（真源）
@@ -358,34 +409,58 @@ def main(argv):
     # ⚠️ 这条链上任一环断了，我方 UI 就**静默变成死代码**，界面上无任何异常。
     # ⇒ 做成门，不写进文档。（这也是我上一轮说法的修正：文件级 import 零上游依赖
     #   属实，但**渲染路径**穿过上游 webview.tsx + harness/store.ts。）
+    # ⭐⭐⭐ 2026-10-09：D 项判据**整体换源** —— 从「上游树是否 import 我方 UI」
+    #   改成「**交付链**是否真的指向我方 UI」。
+    #
+    # ⛔ **为什么必须换**（实测，不是推测）：改前 D 项断言
+    #   「`frontend/src/**` 里有文件 `import` 了 `neobot-root`」，断链才报红。
+    #   ⇒ 但 `tauri.conf.json` 自 **a56b82b0（2026-10-01）** 起
+    #     `frontendDist = "neobot-ui/dist"` ⇒ **上游树早已不在渲染路径上**。
+    #   ⇒ D 项保护的是**一条已经不存在的接线**：删掉上游树它就假红，
+    #     上游树留着它又什么也保护不到。
+    #
+    # ✅ 现在的判据（三跳，每跳都可单独断）：
+    #   ① `tauri.conf.json` 的 `build.frontendDist` 指向 `neobot-ui/dist`
+    #      —— 否则壳会去加载别处（**静默换脸**，界面上看不出异常）
+    #   ② `neobot-ui/dist/index.html` 存在（产物在）
+    #   ③ `neobot-ui/src/main.tsx` 真的 import 并渲染了 `NeoBotRoot`
+    #      —— 否则我方 UI 静默变成死代码（这正是 §1.3 记的那个坑）
     d_fail = []
-    ui = os.path.join(VENDORED, 'src/neobot-root.tsx')
-    if not os.path.isfile(ui):
-        d_fail.append(('neobot-root.tsx 不存在', '自持 UI 无从渲染'))
+    import json as _json
+    conf_path = os.path.join(REPO, 'apps/neobot-desktop/tauri.conf.json')
+    try:
+        with open(conf_path, encoding='utf-8') as fh:
+            conf = _json.load(fh)
+        dist = (conf.get('build') or {}).get('frontendDist')
+    except (OSError, ValueError) as e:
+        dist = None
+        d_fail.append(('tauri.conf.json 读不到', f'无法判定壳加载哪棵树：{e}'))
+    if dist is None:
+        d_fail.append(('tauri.conf.json 无 build.frontendDist', '壳加载哪棵树无从判定'))
+    elif 'neobot-ui' not in dist:
+        d_fail.append((f'frontendDist = {dist}', '壳未加载自持 UI 树（我方 UI 会静默变死代码）'))
     else:
-        refs = []
-        for root, dirs, files in os.walk(os.path.join(VENDORED, 'src')):
-            dirs[:] = [x for x in dirs if x not in ('node_modules', 'dist', 'vendor')]
-            for fn in files:
-                if not fn.endswith(('.ts', '.tsx')) or fn == 'neobot-root.tsx':
-                    continue
-                p = os.path.join(root, fn)
-                t = open(p, encoding='utf-8', errors='ignore').read()
-                if re.search(r'from\s+[\'"]@/neobot-root[\'"]', t) or \
-                   re.search(r'from\s+[\'"][^\'"]*neobot-root[\'"]', t):
-                    refs.append(os.path.relpath(p, REPO))
-        if not refs:
-            d_fail.append(('neobot-root.tsx 零 import', '自持 UI 永不被渲染（死代码）'))
+        print(f"ℹ️  D 壳加载 {dist} ⇒ 自持 UI 在渲染路径上")
+    idx = os.path.join(REPO, 'apps/neobot-desktop/neobot-ui/dist/index.html')
+    if not os.path.isfile(idx):
+        print('ℹ️  D 产物缺席（dist/ 已 gitignore ⇒ 干净克隆下未构建）—— 不判红')
+    entry = os.path.join(REPO, 'apps/neobot-desktop/neobot-ui/src/main.tsx')
+    if not os.path.isfile(entry):
+        d_fail.append(('neobot-ui/src/main.tsx 不存在', '自持 UI 无入口'))
+    else:
+        t = open(entry, encoding='utf-8', errors='ignore').read()
+        if not re.search(r'import[^;]*NeoBotRoot[^;]*from', t) or \
+           not re.search(r'<NeoBotRoot\s*/?>', t):
+            d_fail.append(('main.tsx 未渲染 NeoBotRoot', '自持 UI 永不被渲染（死代码）'))
         else:
-            print(f"ℹ️  D 自持 UI 引用点：{len(refs)} 处 → {', '.join(refs[:3])}")
-        rt = os.path.join(REPO, 'apps/neobot-desktop/src/desktop.rs')
-        if os.path.isfile(rt):
-            t = open(rt, encoding='utf-8', errors='ignore').read()
-            if re.search(r'has_service:\s*true', t):
-                d_fail.append(('get_runtime_info 返回 has_service: true',
-                               '前端 selfHosted 恒为 false ⇒ 我方 UI 永不渲染'))
-            else:
-                print("ℹ️  D 后端 has_service 为 false ⇒ selfHosted 可为真（我方分支可达）")
+            print('ℹ️  D 自持入口 main.tsx 确实渲染 NeoBotRoot')
+    rt = os.path.join(REPO, 'apps/neobot-desktop/src/desktop.rs')
+    if os.path.isfile(rt):
+        t = open(rt, encoding='utf-8', errors='ignore').read()
+        if re.search(r'has_service:\s*true', t):
+            print('ℹ️  D 后端 has_service=true（仅影响上游 iframe 分支，自持路径不经它）')
+        else:
+            print("ℹ️  D 后端 has_service 为 false ⇒ 上游 iframe 分支亦不可达")
     if d_fail:
         print(f"⛔ D 自持 UI 接线断裂：{len(d_fail)}")
         for why, cons in d_fail:
