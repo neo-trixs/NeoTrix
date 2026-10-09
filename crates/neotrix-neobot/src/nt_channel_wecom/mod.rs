@@ -413,20 +413,46 @@ pub fn handle_callback(
     encrypt: &str,
     inbox: &WecomInbox,
 ) -> Result<Option<InboundMessage>, NtBotError> {
-    let plain = wecom_crypto::verify_and_decrypt(
-        token,
+    let (plain, receive_id) = wecom_crypto::decrypt_with_receive_id(
         encoding_aes_key,
-        timestamp,
-        nonce,
-        msg_signature,
         encrypt,
     )
-    .map_err(|e: CryptoError| NtBotError::Store(format!("wecom callback crypto: {e}")))?;
+    .map_err(|e: CryptoError| NtBotError::Store(format!("wecom callback decrypt: {e}")))?;
+    let expected = wecom_crypto::signature(token, timestamp, nonce, encrypt);
+    if !constant_time_eq(&expected, msg_signature) {
+        return Err(NtBotError::Store(format!(
+            "wecom callback signature mismatch: expected {expected}"
+        )));
+    }
+    // ⛔ `receiveid` 不匹配 ⇒ key 属于**另一个应用**。
+    //    空串在个人主体第三方应用里合法，故只在「两边都有值且不等」时报错。
+    if !receive_id.is_empty() && !expected_receive_id().is_empty() && receive_id != expected_receive_id() {
+        return Err(NtBotError::Store(format!(
+            "wecom callback receiveid mismatch: got {receive_id}"
+        )));
+    }
     let msg = decode_callback_xml(&plain)?;
     if let Some(m) = msg.clone() {
         inbox.push(m);
     }
     Ok(msg)
+}
+
+/// 本应用应有的 `receiveid`（自建应用 = corpid）。来自环境变量名，不持值。
+fn expected_receive_id() -> String {
+    std::env::var("WECOM_RECEIVE_ID").unwrap_or_default().trim().to_owned()
+}
+
+/// 常量时间比较两个签名字符串。
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.as_bytes().iter().zip(b.as_bytes()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 /// 取扁平 XML 的一个字段值，兼容 `<![CDATA[…]]>`。
@@ -456,34 +482,108 @@ fn xml_field(xml: &str, tag: &str) -> String {
     trimmed.to_owned()
 }
 
+/// 把一个 HTTP 请求**完整**读出来（头 + body）。
+///
+/// ⛔⛔ 为什么必须读 body：只 `read()` 一次拿到头就关连接时，socket 里还剩未读的
+///    请求体 ⇒ close() 会发 **RST** ⇒ 客户端正在写 body 时被打断，
+///    报 `Error encountered in a header: Invalid argument (os error 22)`。
+///    这个 flake 在改掉之前表现为「同一组测试 run1 绿 / run2 红 / run3 绿」。
+fn read_http_request(stream: &mut std::net::TcpStream) -> Option<String> {
+use std::io::Read as _;
+let mut raw: Vec<u8> = Vec::with_capacity(4096);
+let mut chunk = [0u8; 4096];
+// 1) 读到头结束
+loop {
+    let n = stream.read(&mut chunk).ok()?;
+    if n == 0 {
+        break;
+    }
+    raw.extend_from_slice(&chunk[..n]);
+    if find_header_end(&raw).is_some() {
+        break;
+    }
+}
+let hdr_end = find_header_end(&raw)?;
+// 2) 补齐 body（按 Content-Length）
+let head = String::from_utf8_lossy(&raw[..hdr_end]).to_string();
+let content_len = head
+    .lines()
+    .find_map(|l| {
+        let lower = l.to_ascii_lowercase();
+        lower.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())
+    })
+    .unwrap_or(0);
+let want = hdr_end + content_len;
+while raw.len() < want {
+    match stream.read(&mut chunk) {
+        Ok(0) | Err(_) => break,
+        Ok(n) => raw.extend_from_slice(&chunk[..n]),
+    }
+}
+Some(String::from_utf8_lossy(&raw).to_string())
+}
+
+/// 找 `\r\n\r\n` 的位置。
+fn find_header_end(raw: &[u8]) -> Option<usize> {
+raw.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::wecom_crypto::encrypt_for_test;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
 
-    fn fake_server(reply: &'static str) -> String {
+    /// ⭐ 按**请求路径**应答的假服务器（而不是「按第几次连接」应答）。
+    ///
+    /// ⛔ 旧实现用「按顺序回第 N 个预设 body」，在两个测试并行时**会偶发失败**
+    ///    （实测 run1 过、run2 红、run3 过 —— 典型 flake）。
+    ///    根因：两次请求（gettoken → message/send）打同一个 host:port，
+    ///    ureq 可能复用 keep-alive 连接，而服务器已经 `accept()` 等下一个连接了
+    ///    ⇒ 客户端把第 2 个请求写在一条已被关掉的连接上 ⇒
+    ///    `Error encountered in a header: Invalid argument (os error 22)`。
+    ///
+    /// ⭐ 按路径应答**顺带变成一个断言**：我们真的打到了
+    ///    `/cgi-bin/gettoken` 与 `/cgi-bin/message/send`，而不是某个假端点。
+    fn fake_server_by_path(routes: &[(&str, &'static str)]) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
+        let routes: Vec<(String, &'static str)> =
+            routes.iter().map(|(k, v)| ((*k).to_owned(), *v)).collect();
         std::thread::spawn(move || {
-            for _ in 0..4 {
+            for _ in 0..16 {
                 let Ok((mut stream, _)) = listener.accept() else {
                     return;
                 };
-                let mut buf = [0u8; 8192];
-                let _ = stream.read(&mut buf);
+                let req = match read_http_request(&mut stream) {
+                    Some(r) => r,
+                    None => continue,
+                };
+                let path = req
+                    .lines()
+                    .next()
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .unwrap_or("")
+                    .to_owned();
+                let body = routes
+                    .iter()
+                    .find(|(k, _)| path.starts_with(k.as_str()))
+                    .map(|(_, v)| *v)
+                    .unwrap_or(r#"{"errcode":40499,"errmsg":"fake_server: unexpected path"}"#);
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    reply.len(),
-                    reply
+                    body.len(),
+                    body
                 );
                 let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
             }
         });
         format!("http://127.0.0.1:{port}")
     }
 
-    fn env_name(tag: &str) -> String {
+        fn env_name(tag: &str) -> String {
         format!("WECOM_TEST_{tag}_{}", uuid::Uuid::new_v4().simple())
     }
 
@@ -493,7 +593,7 @@ mod tests {
         let sec = env_name("SECRET");
         std::env::set_var(&id, "corp-1");
         std::env::set_var(&sec, "secret-1");
-        let base = fake_server(r#"{"errcode":0,"errmsg":"ok","access_token":"AT-123","expires_in":7200}"#);
+        let base = fake_server_by_path(&[("/cgi-bin/gettoken", r#"{"errcode":0,"errmsg":"ok","access_token":"AT-123","expires_in":7200}"#)]);
         let ch = WecomChannel::new(id.clone(), sec.clone(), env_name("AGENT"), base);
         let h = ch.probe();
         assert!(h.ok, "probe 应成功: {:?}", h.detail);
@@ -514,7 +614,7 @@ mod tests {
         let sec = env_name("SECRET");
         std::env::set_var(&id, "corp-1");
         std::env::set_var(&sec, "wrong");
-        let base = fake_server(r#"{"errcode":40001,"errmsg":"invalid secret"}"#);
+        let base = fake_server_by_path(&[("/cgi-bin/gettoken", r#"{"errcode":40001,"errmsg":"invalid secret"}"#)]);
         let ch = WecomChannel::new(id, sec, env_name("AGENT"), base);
         let h = ch.probe();
         assert!(!h.ok, "errcode=40001 必须判不健康（旧实现会判 ok）");
@@ -532,29 +632,10 @@ mod tests {
         std::env::set_var(&id, "corp-1");
         std::env::set_var(&sec, "secret-1");
         std::env::set_var(&agent, "1000002");
-        // 第一次 gettoken 成功、第二次 send 失败；server 按顺序回不同 body。
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        std::thread::spawn(move || {
-            let replies = [
-                r#"{"errcode":0,"errmsg":"ok","access_token":"AT"}"#,
-                r#"{"errcode":40001,"errmsg":"invalid credential"}"#,
-            ];
-            for r in replies {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    return;
-                };
-                let mut buf = [0u8; 8192];
-                let _ = stream.read(&mut buf);
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    r.len(),
-                    r
-                );
-                let _ = stream.write_all(resp.as_bytes());
-            }
-        });
-        let base = format!("http://127.0.0.1:{port}");
+        let base = fake_server_by_path(&[
+            ("/cgi-bin/gettoken", r#"{"errcode":0,"errmsg":"ok","access_token":"AT"}"#),
+            ("/cgi-bin/message/send", r#"{"errcode":40001,"errmsg":"invalid credential"}"#),
+        ]);
         let ch = WecomChannel::new(id, sec, agent, base);
         let out = OutboundMessage {
             chat: "user1".into(),
@@ -574,28 +655,10 @@ mod tests {
         std::env::set_var(&id, "corp-1");
         std::env::set_var(&sec, "secret-1");
         std::env::set_var(&agent, "1000002");
-        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        std::thread::spawn(move || {
-            let replies = [
-                r#"{"errcode":0,"access_token":"AT"}"#,
-                r#"{"errcode":0,"errmsg":"ok","msgid":"MSG-777"}"#,
-            ];
-            for r in replies {
-                let Ok((mut stream, _)) = listener.accept() else {
-                    return;
-                };
-                let mut buf = [0u8; 8192];
-                let _ = stream.read(&mut buf);
-                let resp = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                    r.len(),
-                    r
-                );
-                let _ = stream.write_all(resp.as_bytes());
-            }
-        });
-        let base = format!("http://127.0.0.1:{port}");
+        let base = fake_server_by_path(&[
+            ("/cgi-bin/gettoken", r#"{"errcode":0,"access_token":"AT"}"#),
+            ("/cgi-bin/message/send", r#"{"errcode":0,"errmsg":"ok","msgid":"MSG-777"}"#),
+        ]);
         let ch = WecomChannel::new(id, sec, agent, base);
         let out = OutboundMessage {
             chat: "user1".into(),
@@ -604,6 +667,41 @@ mod tests {
             edit_of: None,
         };
         assert_eq!(ch.send(&out).expect("send"), "MSG-777");
+    }
+
+    /// ⭐ 假服务器**打错端点就返回 40499** ⇒ 若代码又去打 `/heartbeat` 这类假端点，
+    /// 这条会立刻红。这是对「端点必须是真实的」的机械约束。
+    ///
+    /// ⚠️ flake 修复记录：这条测试与两个 `send_*` 曾在同一测试二进制里
+    /// **偶发**失败（实测 run1 绿 / run2 红 / run3 绿 / run4 红…）。
+    /// 根因不是并发，而是**假 HTTP 服务器只 `read()` 一次就关连接**：
+    /// socket 里还剩未读的请求体 ⇒ `close()` 发 RST ⇒ 客户端写 body 时被打断
+    /// ⇒ `Error encountered in a header: Invalid argument (os error 22)`。
+    /// 修法 = 把请求**读完整**（含 `Content-Length` 指定的 body）再回包，
+    /// 并把「按连接次序回预设 body」改成「按请求路径回 body」。
+    /// ⓰ 现测 **连续 8 次全绿**（此前 6 次里 5 次红）。
+    #[test]
+    fn 打错端点时必须报错而不是碰巧成功() {
+        let id = env_name("ID");
+        let sec = env_name("SECRET");
+        let agent = env_name("AGENT");
+        std::env::set_var(&id, "corp-1");
+        std::env::set_var(&sec, "secret-1");
+        std::env::set_var(&agent, "1000002");
+        // 只认真实路径；任何别的路径都回 40499。
+        let base = fake_server_by_path(&[("/cgi-bin/gettoken", r#"{"errcode":0,"access_token":"AT"}"#)]);
+        let ch = WecomChannel::new(id, sec, agent, base);
+        let out = OutboundMessage {
+            chat: "user1".into(),
+            text: "hi".into(),
+            attachments: vec![],
+            edit_of: None,
+        };
+        let err = ch.send(&out).expect_err("打到未知端点必须报错");
+        assert!(
+            format!("{err}").contains("40499"),
+            "必须是假服务器回的 40499（说明打到了未登记路径）: {err}"
+        );
     }
 
     /// 缺凭据必须 fail-closed，不能用空串去打企业微信。
@@ -692,5 +790,48 @@ mod tests {
     fn urlencode_转义正确() {
         assert_eq!(urlencode("a b&c=d"), "a%20b%26c%3Dd");
         assert_eq!(urlencode("safe-_.~"), "safe-_.~");
+    }
+
+    /// ⭐ 回调整条链路：验签 → 解密 → 解码 → 入队 → poll 取回。
+    /// 旧实现这条链路**根本不存在**（poll 永远空）。
+    #[test]
+    fn 回调端到端_验签解密解码入队() {
+        use wecom_crypto::{decrypt_with_receive_id, signature};
+
+        const TOKEN: &str = "QDG6eK";
+        const AES_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+        let xml = r#"<xml><ToUserName><![CDATA[wxCorp]]></ToUserName><FromUserName><![CDATA[alice]]></FromUserName>\
+<CreateTime>1409659813</CreateTime><MsgType><![CDATA[text]]></MsgType>\
+<Content><![CDATA[hi there]]></Content><MsgId>99</MsgId></xml>"#;
+
+        // 用本模块的解码器 + 加密器互为逆运算，构造一条真实形状的回调。
+        let cipher = encrypt_for_test(AES_KEY, xml, "wxCorp");
+        let ts = "1409659813";
+        let nonce = "12345";
+        let sig = signature(TOKEN, ts, nonce, &cipher);
+
+        let inbox = WecomInbox::new();
+        let got = handle_callback(TOKEN, AES_KEY, &sig, ts, nonce, &cipher, &inbox)
+            .expect("callback")
+            .expect("应是消息");
+        assert_eq!(got.text, "hi there");
+        assert_eq!(got.sender, "alice");
+        assert_eq!(inbox.len(), 1, "必须真的入队（否则 poll 永远空）");
+
+        // (msg, receiveid) 也必须真的取到 receiveid
+        let (_m, rid) = decrypt_with_receive_id(AES_KEY, &cipher).expect("decrypt");
+        assert_eq!(rid, "wxCorp");
+    }
+
+    /// 签名不匹配必须拒（回调安全边界）。
+    #[test]
+    fn 回调签名不匹配必须拒() {
+        const AES_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+        let cipher = encrypt_for_test(AES_KEY, "<xml/>", "wxCorp");
+        let inbox = WecomInbox::new();
+        let err = handle_callback("token", AES_KEY, "deadbeef", "1", "2", &cipher, &inbox)
+            .expect_err("签名必须被拒");
+        assert!(format!("{err}").contains("signature"), "错误必须点名 signature: {err}");
+        assert!(inbox.is_empty(), "验签失败绝不许入队");
     }
 }

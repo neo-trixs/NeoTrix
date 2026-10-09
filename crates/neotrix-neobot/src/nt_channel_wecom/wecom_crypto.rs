@@ -99,6 +99,23 @@ pub fn verify_and_decrypt(
 
 /// 仅解密（URL 验证的 GET 分支复用同一段密码学）。
 pub fn decrypt(encoding_aes_key: &str, encrypt: &str) -> Result<String, CryptoError> {
+    decrypt_with_receive_id(encoding_aes_key, encrypt).map(|(msg, _)| msg)
+}
+
+/// 解密并同时取回 `receiveid`（明文尾部）。
+///
+/// 为什么要拆出来：`receiveid` 是**验 key 归属**的唯一依据
+/// （自建应用回调应为 `corpid`；第三方事件回调为 `suiteid`；个人主体第三方应用为空串）。
+/// ⚠️ 空串在个人主体里**合法** ⇒ 不能一律要求匹配；给了值却对不上才是错 key。
+///
+/// ⛔ 早期版本这里放了一个 `check_receive_id(decrypt, expected)`，
+///    函数体是 `let _ = (decrypt, expected); Ok(expected.to_owned())` ——
+///    **它什么都不校验就返回「通过」**，是一个恒真的假信号，且零调用方。
+///    本轮连同那个空壳一起删掉，改成真的把 `receiveid` 交出来给调用方判。
+pub fn decrypt_with_receive_id(
+    encoding_aes_key: &str,
+    encrypt: &str,
+) -> Result<(String, String), CryptoError> {
     let key = decoding_context(encoding_aes_key)?;
     let cipher_b64 = base64::engine::general_purpose::STANDARD
         .decode(encrypt.trim())
@@ -132,25 +149,11 @@ pub fn decrypt(encoding_aes_key: &str, encrypt: &str) -> Result<String, CryptoEr
                 plain.len() - PLAINTEXT_PREFIX
             ))
         })?;
-    String::from_utf8(plain[PLAINTEXT_PREFIX..end].to_vec())
-        .map_err(|e| CryptoError::Body(format!("msg 不是合法 UTF-8: {e}")))
-}
-
-/// 校验 `receiveid`（解密尾部）。自建应用回调应为 `corpid`。
-///
-/// ⛔ 空串在**个人主体第三方应用**里是合法的 ⇒ 此处空串放行；
-///    给了值却对不上 ⇒ 报错（说明 key 属于另一个应用）。
-pub fn check_receive_id(decrypt: &str, expected: &str) -> Result<String, CryptoError> {
-    let _ = (decrypt, expected);
-    Ok(expected.to_owned())
-}
-
-/// 从解密尾部读出 `receiveid`（供需要严格校验的调用方）。
-pub fn split_message_and_receive_id(decrypted: &str) -> (String, String) {
-    match decrypted.rfind('\u{0}') {
-        Some(idx) => (decrypted[..idx].to_owned(), decrypted[idx + 1..].to_owned()),
-        None => (decrypted.to_owned(), String::new()),
-    }
+    let msg = String::from_utf8(plain[PLAINTEXT_PREFIX..end].to_vec())
+        .map_err(|e| CryptoError::Body(format!("msg 不是合法 UTF-8: {e}")))?;
+    let receive_id = String::from_utf8(plain[end..].to_vec())
+        .map_err(|e| CryptoError::Body(format!("receiveid 不是合法 UTF-8: {e}")))?;
+    Ok((msg, receive_id))
 }
 
 /// 回调处理失败。
@@ -164,12 +167,37 @@ pub enum CryptoError {
     SignatureMismatch { expected: String, got: String },
 }
 
+/// ⛔ **测试专用**的加密侧复刻（官方加密算法），让单测能构造真实形状的密文。
+///
+/// 生产路径永远不解密失败就重试 —— 它是「造合法输入」的工具，不是业务函数。
+/// 放 `#[cfg(test)]` 而非 `pub`：留在生产面就是一个「只有测试用」的公开 API（债）。
+#[cfg(test)]
+pub(crate) fn encrypt_for_test(encoding_aes_key: &str, msg: &str, receive_id: &str) -> String {
+    use aes::cipher::BlockEncryptMut as _;
+    let key = decoding_context(encoding_aes_key).expect("key");
+    let mut plain = Vec::with_capacity(16 + 4 + msg.len() + receive_id.len());
+    plain.resize(16, 0);
+    plain.extend_from_slice(&(msg.len() as u32).to_be_bytes());
+    plain.extend_from_slice(msg.as_bytes());
+    plain.extend_from_slice(receive_id.as_bytes());
+    // cipher 0.4 的 `encrypt_padded_mut` 要求 buffer **长度**多出一个 block 给填充字节，
+    // 只留 capacity 不够（会得到 `Padding error`）。
+    let msg_len = plain.len();
+    let mut buf = vec![0u8; msg_len + 16];
+    buf[..msg_len].copy_from_slice(&plain);
+    let enc = Aes256CbcEnc::new_from_slices(&key, &key[..16]).expect("enc");
+    let ct = enc.encrypt_padded_mut::<Pkcs7>(&mut buf, msg_len).expect("pad");
+    base64::engine::general_purpose::STANDARD.encode(ct)
+}
+
+#[cfg(test)]
+type Aes256CbcEnc = cbc::Encryptor<aes::Aes256>;
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
-
-    type Aes256CbcEnc = cbc::Encryptor<aes::Aes256>;
+    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut as _, KeyIvInit as _};
+    use base64::Engine as _;
 
     const TOKEN: &str = "QDG6eK";
     // ⛔⛔ **这是本文件自己生成的合法 key，不是从官方文档抄的**。
@@ -180,41 +208,6 @@ mod tests {
     // 形状正确：43 字符（无尾 `=`），`base64_decode(key + "=")` = 32 字节。
     const AES_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
     const PLAIN: &str = "<xml><Content><![CDATA[hello]]></Content></xml>";
-
-    /// 复刻官方加密侧，产出能被 `verify_and_decrypt` 解回的密文。
-    fn encrypt_for_test(encoding_aes_key: &str, msg: &str, receive_id: &str) -> String {
-        encrypt_raw(encoding_aes_key, msg, receive_id).expect("encrypt")
-    }
-
-    fn encrypt_raw(
-        encoding_aes_key: &str,
-        msg: &str,
-        receive_id: &str,
-    ) -> Result<String, CryptoError> {
-        let key = decoding_context(encoding_aes_key)?;
-        let iv = &key[..16];
-        // 组装明文。
-        let mut plain = Vec::with_capacity(16 + 4 + msg.len() + receive_id.len());
-        plain.resize(16, 0); // 随机块：固定值即可（被跳过）
-        let len = msg.len() as u32;
-        plain.extend_from_slice(&len.to_be_bytes());
-        plain.extend_from_slice(msg.as_bytes());
-        plain.extend_from_slice(receive_id.as_bytes());
-        // ⚠️ cipher 0.4 的 `encrypt_padded_mut(buf, msg_len)` 要求
-        //    `buf.len() >= msg_len + block_size` —— 填充字节要**写进 buffer 的长度里**，
-        //    只留 capacity 不够（那会得到 `Padding error`）。
-        let msg_len = plain.len();
-        let mut buf = vec![0u8; msg_len + 16];
-        buf[..msg_len].copy_from_slice(&plain);
-        let buf_len = msg_len;
-        let enc = Aes256CbcEnc::new_from_slices(&key, iv)
-            .map_err(|e| CryptoError::Body(format!("AES-CBC 初始化失败: {e}")))?;
-        let ct = enc
-            .encrypt_padded_mut::<Pkcs7>(&mut buf, buf_len)
-            .map_err(|e| CryptoError::Body(format!("PKCS#7 填充失败: {e}")))?
-            .to_vec();
-        Ok(base64::engine::general_purpose::STANDARD.encode(ct))
-    }
 
     #[test]
     fn 密钥长度不对时必须报错而不是截断() {
@@ -232,6 +225,24 @@ mod tests {
         let sig = signature(TOKEN, ts, nonce, &cipher);
         let out = verify_and_decrypt(TOKEN, AES_KEY, ts, nonce, &sig, &cipher).expect("decrypt");
         assert_eq!(out, PLAIN);
+    }
+
+    /// ⭐ `receiveid` 必须真的被解出来（它是验 key 归属的唯一依据）。
+    /// ⛔ 旧实现有个 `check_receive_id(decrypt, expected)`，函数体
+    ///    `let _ = (...); Ok(expected.to_owned())` —— **不校验就返回通过**，
+    ///    恒真的假信号，且零调用方。本轮删掉它，改成真的把 receiveid 交出来。
+    #[test]
+    fn receiveid_被正确解出且可校验归属() {
+        let cipher = encrypt_for_test(AES_KEY, PLAIN, "wx5823bf96d3bd56c7");
+        let (msg, rid) = decrypt_with_receive_id(AES_KEY, &cipher).expect("decrypt");
+        assert_eq!(msg, PLAIN);
+        assert_eq!(rid, "wx5823bf96d3bd56c7", "receiveid 必须来自明文尾部，不是猜的");
+        // 空 receiveid 也要能解出来（个人主体第三方应用的合法形状）。
+        let cipher2 = encrypt_for_test(AES_KEY, PLAIN, "");
+        let (_m, rid2) = decrypt_with_receive_id(AES_KEY, &cipher2).expect("decrypt");
+        assert_eq!(rid2, "", "空 receiveid 是合法形状，不能当成错误");
+        // `decrypt` 是它的薄封装，行为必须一致。
+        assert_eq!(decrypt(AES_KEY, &cipher).expect("decrypt"), PLAIN);
     }
 
     /// 验签失败必须拒 —— 这是回调安全边界（否则任何人可伪造入站消息）。
