@@ -47,9 +47,29 @@ nt_core_capability_tree = { path = "../nt-core-capability-tree" }
 #   cargo build -p neotrix-neobot --features gateway-http
 # axum 选 0.8（与 neotrix-core 同版本），引入前已跑 check-feature-gates.sh。
 axum = { version = "0.8", optional = true }
+neotrix-gateway = { workspace = true, optional = true }
+# SSE 端点需要一个 `Stream` 实现。⚠️ axum 的 `Sse` 约束的是
+# `futures_util::stream::Stream`，而 futures-util **不是** axum 的对外 re-export
+# （`rg 'Stream' axum-0.8.9/src/lib.rs` 零命中），tokio 的 `stream` 模块是空壳
+# ⇒ 不加这一条，`axum::response::Sse` **根本无法构造**。
+# Cargo.lock 已固定 tokio-stream 0.1.19 ⇒ 只加图边，不新增下载。
+tokio-stream = { version = "0.1", optional = true }
+# ⛔ 企业微信回调加解密的密码学依赖（仅 wecom-channel 启用）。
+# 版本必须与 Cargo.lock 里已有的那一份对齐 —— 只加图边，不新增下载：
+#   aes 0.8.4 / cbc 0.1.2 共用 cipher 0.4.4；sha1 0.10.7 用 digest 0.10.7。
+# ⚠️ lock 里另有一组 aes 0.9.3 + cbc 0.2.1（cipher 0.5.2），**不要混用**——
+#    两组 cipher 主版本不同，混用会得到一个「能编译但签名恒不匹配」的组合。
+aes = { version = "0.8", optional = true }
+cbc = { version = "0.1", optional = true }
+sha1 = { version = "0.10", optional = true }
 
 [features]
-gateway-http = ["dep:axum"]
+gateway-http = ["dep:axum", "dep:neotrix-gateway", "dep:tokio-stream"]
+# 企业微信渠道（nt_channel_wecom）。默认 off：需要企业微信回调加解密（AES-CBC + SHA1），
+# 而这两条依赖对只做 telegram 的部署是纯负担；默认编译还会让
+# 「未接线的渠道」看起来已就绪。
+#   cargo build -p neotrix-neobot --features wecom-channel
+wecom-channel = ["dep:aes", "dep:cbc", "dep:sha1"]
 
 [lints]
 workspace = true

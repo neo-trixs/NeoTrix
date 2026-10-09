@@ -1217,19 +1217,45 @@ fn cmd_audit_prune(days: i64) -> Result<(), NtBotError> {
 
 /// `neobot gateway --addr 127.0.0.1:8080`：启动本地 HTTP 协议翻译壳。
 ///
-/// 未启用 feature 时**如实回报**而不是静默不工作——解构 teuer(与 P1-2 ledger
-/// 审计的「拒绝静默」同源纪律）。
+/// 成本门口径（N6.3）：月预算 `NEOBOT_GATEWAY_MONTHLY_BUDGET_USD`，
+/// 缺省 `$100`（`neotrix-gateway::CostGate::default`）。
+/// ⛔ 传 `0` 会变成「无限」——那是**关掉门**而不是调价，故显式拒绝。
 #[cfg(feature = "gateway-http")]
 fn cmd_gateway(addr: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
-    eprintln!("[neobot] nt_gateway_http binding {addr}...");
+    let monthly_budget = match std::env::var("NEOBOT_GATEWAY_MONTHLY_BUDGET_USD") {
+        Ok(raw) => {
+            let v: f64 = raw.trim().parse().map_err(|_| {
+                NtBotError::Invalid(format!(
+                    "NEOBOT_GATEWAY_MONTHLY_BUDGET_USD 不是数字: {raw}"
+                ))
+            })?;
+            if v <= 0.0 {
+                return Err(NtBotError::Invalid(
+                    "NEOBOT_GATEWAY_MONTHLY_BUDGET_USD 必须 > 0（0 = 关掉成本门，不接受）"
+                        .to_owned(),
+                ));
+            }
+            Some(v)
+        }
+        Err(_) => None,
+    };
+    let mut gate = neotrix_neobot::nt_gateway::default_cost_gate();
+    if let Some(m) = monthly_budget {
+        gate.monthly_budget = Some(m);
+    }
+    eprintln!(
+        "[neobot] nt_gateway_http binding {addr} (monthly_budget={:?})...",
+        gate.monthly_budget
+    );
     let rt = tokio::runtime::Runtime::new().map_err(|e| NtBotError::Io(format!("rt: {e}")))?;
     rt.block_on(neotrix_neobot::nt_gateway::run_server(
         neotrix_neobot::nt_gateway::GatewayConfig {
             addr: addr.to_owned(),
             cfg,
             store,
+            cost_gate: Some(gate),
         },
     ))?;
     Ok(())

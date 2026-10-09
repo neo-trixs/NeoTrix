@@ -5914,6 +5914,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -5974,22 +5975,27 @@ dependencies = [
 name = "neotrix-neobot"
 version = "0.23.0"
 dependencies = [
+ "aes 0.8.4",
  "axum 0.8.9",
  "base64 0.21.7",
+ "cbc 0.1.2",
  "chrono",
  "clap",
  "clap_complete",
  "log",
  "lopdf 0.42.0",
+ "neotrix-gateway",
  "neotrix-types",
  "nt_core_capability_tree",
  "regex",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2 0.10.9",
  "thiserror 1.0.69",
  "tokio",
+ "tokio-stream",
  "ureq 2.12.1",
  "uuid",
  "zip 1.1.4",

@@ -145,9 +145,16 @@ pub struct ChannelHealth {
 
 /// 一个 IM 渠道。
 ///
-/// **同步 trait**（与 `EngineAdapter` 同律）：本 crate 刻意无 async 运行时
-/// （`Cargo.toml` 里 tokio 声明了但没用），长轮询靠
-/// `nt_channel::poll_once` 的阻塞 + 上层节拍驱动。
+/// **同步 trait**（与 `EngineAdapter` 同律）：本 crate 刻意无 async 运行时，
+/// 长轮询靠**适配器自己的阻塞轮询**（如 telegram 的 `getUpdates` long-poll）
+/// + 上层节拍驱动。
+///
+/// ⛔ **不是所有平台都能这样轮询。** 企业微信没有服务端拉取 API
+///    （只有回调推送），它的适配器是「回调服务 → 进程内队列 → `poll()` 取走」
+///    （`nt_channel_wecom::WecomInbox`）。⇒ 加新渠道前**先确认平台有拉取 API**，
+///    否则 trait 的 `poll(&mut self)` 形状会逼你写一个「永远返回空」的假实现。
+///    （本行曾指向一个从未存在的 `nt_channel::poll_once` —— 已实证 `rg` 零命中，
+///      现按实际形状改写。）
 pub trait ChannelAdapter {
     /// 稳定渠道 id（与 `channels.id` 对应）。
     fn channel_id(&self) -> &str;

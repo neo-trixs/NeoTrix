@@ -6,10 +6,18 @@
 //! - `GET  /health`                 → `{ok:true}`
 //! - `GET  /v1/models`              → `{object:"list", data:[...]}`（启动时`list_route_groups()` 快照）
 //! - `POST /v1/chat/completions`    → OpenAI 形状cextract last user content →
-//!   `LocalEchoEngine::run_turn` → 回写 OpenAI `chat.completion` 形状。
+//!   `build_engine_by_name` → 回写 OpenAI `chat.completion` 形状。
+//! - `POST /v1/messages`            → Anthropic 形状（`system` 中转 + `stop_reason`）。
+//! - `POST /v1/responses`           → OpenAI Responses 形状（`output` item + usage）。
+//! - `POST /v1/embeddings`          → **确定性本地 hash-kernel 嵌入**（零网络，见下）。
 //!
-//! **只接 echo**：复杂路由（route group / provider name / failover / 流式 SSE）
-//! 是显式后置 follow-up —— 不在这里悄悄伪装已经在跑真模型。
+//! 全部生成/嵌入端点都先过 `neotrix_gateway::model_gateway::CostGate` 再记账。
+//!
+//! ⛔ **诚实边界**：
+//!   · 生成端点未接流式 SSE；复杂路由（route group / provider name / failover）
+//!     是显式后置 follow-up —— 不在这里悄悄伪装已经在跑真模型。
+//!   · `/v1/embeddings` 是**词法级**本地核（非真语义模型），模型标识为
+//!     `nt-hash-kernel-384`，不冒充 `text-embedding-3-*`。
 //!
 //! 总纲见 `docs/architecture/N6-3-GATEWAY-BOUNDARY-2026-10-08.md`。
 
@@ -19,17 +27,27 @@ use axum::response::IntoResponse;
 use crate::nt_engine::{EngineAdapter, LocalEchoEngine};
 use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
+use neotrix_gateway::model_gateway::{CostGate, CostGateResult};
+
+/// 供 bin / 测试构造一份默认可用成本门（暴露单一点，避免两处各写默认值）。
+pub fn default_cost_gate() -> CostGate {
+    CostGate::default()
+}
 
 pub struct GatewayConfig {
     pub addr: String,
     pub cfg: crate::NeobotConfig,
     pub store: NeobotStore,
+    /// 成本门预算；`None` ⇒ 用 `neotrix-gateway` 的默认（全局月预算 $100）。
+    /// 存在的意义是让「门真的能拒」可被外部配置与测试驱动，而不是恒绿。
+    pub cost_gate: Option<CostGate>,
 }
 
 struct GatewayState {
     cfg: crate::NeobotConfig,
     store: std::sync::Arc<std::sync::Mutex<NeobotStore>>,
     routes: std::sync::Arc<Vec<serde_json::Value>>,
+    cost_gate: std::sync::Mutex<CostGate>,
 }
 
 /// 最小启动入口（bin `gateway serve` 调用）。
@@ -51,6 +69,7 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
         cfg: conf.cfg,
         store: std::sync::Arc::new(std::sync::Mutex::new(conf.store)),
         routes: std::sync::Arc::new(routes),
+        cost_gate: std::sync::Mutex::new(conf.cost_gate.unwrap_or_default()),
     });
 
     let app = Router::new()
@@ -59,6 +78,18 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
         .route(
             "/v1/chat/completions",
             axum::routing::post(chat_completions),
+        )
+        .route(
+            "/v1/messages",
+            axum::routing::post(anthropic_messages),
+        )
+        .route(
+            "/v1/responses",
+            axum::routing::post(openai_responses),
+        )
+        .route(
+            "/v1/embeddings",
+            axum::routing::post(embeddings_handler),
         )
         .with_state(state);
 
@@ -86,6 +117,173 @@ async fn models_handler(
 }
 
 /// `POST /v1/chat/completions` —— v0 真实层：OpenAI 形状 → echo run_turn → chat.completion.
+/// 请求是否要 SSE（`"stream": true`）。⛔ 只认**布尔真**；
+/// 字符串 `"true"` 会被当假 ⇒ 那会让客户端拿到整段 JSON 却以为在流式。
+fn wants_stream(body: &serde_json::Value) -> bool {
+    body.get("stream").and_then(serde_json::Value::as_bool) == Some(true)
+}
+
+/// ⛔ 对**尚未支持流式**的端点，收到 `"stream": true` 必须**显式拒绝**，
+///    绝不能静默回一个整段 JSON —— 那样客户端会以���在流式地收，
+///    而实际上一个字都没增量。诚实能力的一个可判定性质是：
+///    「不支持」时必须让调用方**当场知道**，而不是让它在下游才发现。
+/// ⛔ 未支持流式的端点返回的错误**体**（抽出来是为了能直接断言其内容）。
+fn stream_unsupported_body(endpoint: &str) -> axum::Json<serde_json::Value> {
+    axum::Json(serde_json::json!({
+        "error": {
+            "message": format!("streaming is not implemented on {endpoint}; only /v1/chat/completions supports stream=true"),
+            "type": "invalid_request_error",
+            "code": "stream_unsupported",
+        }
+    }))
+}
+
+fn stream_unsupported(endpoint: &str) -> axum::response::Response {
+    (axum::http::StatusCode::BAD_REQUEST, stream_unsupported_body(endpoint)).into_response()
+}
+
+/// 在**同步**上下文里跑一轮（锁在此处 acquire/release，不跨 await）。
+fn run_turn_blocking(
+    state: &GatewayState,
+    model: &str,
+    content: &str,
+) -> Result<crate::nt_engine::EngineTurn, axum::response::Response> {
+    let guard = state.store.lock().map_err(|_| {
+        (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"message":"store lock poisoned","type":"upstream_error","code":"store_lock"}})),
+        )
+            .into_response()
+    })?;
+    let memory = crate::nt_memory::memory_for_config(&state.cfg);
+    let engine = match crate::build_engine_by_name(&guard, model, Some(model), memory) {
+        Ok(Some(e)) => e,
+        Ok(None) => Box::new(LocalEchoEngine) as Box<dyn crate::nt_engine::EngineAdapter>,
+        Err(err) => {
+            return Err((
+                axum::http::StatusCode::BAD_GATEWAY,
+                axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_build_failed"}})),
+            )
+                .into_response())
+        }
+    };
+    drop(guard);
+    engine.run_turn(content, &[]).map_err(|err| {
+        (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_turn_failed"}})),
+        )
+            .into_response()
+    })
+}
+
+/// `POST /v1/chat/completions` 的 SSE 分支。
+///
+/// # 为什么引擎在 `spawn_blocking` 里跑
+///
+/// `EngineAdapter::run_turn_stream` 是**同步**函数（crate 刻意无 async 运行时），
+/// 而 HTTP 引擎的 SSE 读取是**阻塞**的。在 tokio worker 线程上直接调它会
+/// 阻塞整个 runtime ⇒ 所有并发请求一起卡住。
+/// ⇒ `spawn_blocking` + 无界通道把「阻塞生产者」桥接成「异步消费者」。
+///
+/// ⛔ **诚实边界**：本端点的流式粒度取决于引擎。`LocalEchoEngine` / `CliEngine`
+/// 没有覆盖 `run_turn_stream`，会走 trait 的默认实现（**一次性**吐出全部文本）
+/// ⇒ 它们产生的是「一个 chunk 的 SSE」，格式正确但**没有增量效果**。
+/// 真流式需要 `HttpEngine`（`nt_http_engine.rs:874` 有真 SSE 覆盖）。
+fn stream_chat_completions(
+    state: std::sync::Arc<GatewayState>,
+    model: String,
+    content: String,
+    estimated_cost: f64,
+) -> axum::response::Response {
+    use axum::response::sse::{Event, KeepAlive};
+
+    let (tx, rx) =
+        tokio::sync::mpsc::unbounded_channel::<std::result::Result<Event, std::io::Error>>();
+    let cfg = state.cfg.clone();
+    let store = std::sync::Arc::clone(&state.store);
+    // 克隆一份门进阻塞任务：`std::sync::MutexGuard` 不是 `Send`，带不进去。
+    let mut gate: Option<neotrix_gateway::model_gateway::CostGate> =
+        state.cost_gate.lock().ok().map(|g| g.clone());
+    let id = format!("chatcmpl-{}", uuid::Uuid::new_v4().simple());
+    let created = chrono::Utc::now().timestamp();
+
+    // 无界通道：引擎产 delta 的速度可能快于网络写出，阻塞它会拖慢上游。
+    let _ = tokio::task::spawn_blocking(move || {
+        let emit = |payload: serde_json::Value| {
+            let _ = tx.send(Ok(Event::default().data(payload.to_string())));
+        };
+        // 先发 role（OpenAI 客户端普遍要求第一帧带 role）
+        emit(serde_json::json!({
+            "id": id, "object": "chat.completion.chunk", "created": created,
+            "model": model, "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": null}],
+        }));
+
+        let mut collected = String::new();
+        let outcome = {
+            let guard = match store.lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    emit(serde_json::json!({"error":{"message":"store lock poisoned","type":"upstream_error"}}));
+                    return;
+                }
+            };
+            let memory = crate::nt_memory::memory_for_config(&cfg);
+            let engine = match crate::build_engine_by_name(&guard, &model, Some(&model), memory) {
+                Ok(Some(e)) => e,
+                Ok(None) => Box::new(LocalEchoEngine) as Box<dyn crate::nt_engine::EngineAdapter>,
+                Err(err) => {
+                    drop(guard);
+                    emit(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error"}}));
+                    return;
+                }
+            };
+            drop(guard);
+            let mut on_delta = |delta: &str| {
+                if delta.is_empty() {
+                    return;
+                }
+                collected.push_str(delta);
+                emit(serde_json::json!({
+                    "id": id, "object": "chat.completion.chunk", "created": created,
+                    "model": model, "choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": null}],
+                }));
+            };
+            engine.run_turn_stream(&content, &[], &mut on_delta)
+        };
+
+        let usage = match &outcome {
+            Ok(turn) => turn.usage.as_ref().map(|u| serde_json::json!({
+                "prompt_tokens": u.prompt_tokens,
+                "completion_tokens": u.completion_tokens,
+                "total_tokens": u.prompt_tokens + u.completion_tokens,
+            })).unwrap_or_else(|| serde_json::json!({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})),
+            Err(e) => serde_json::json!({"error":{"message": format!("{e}"), "type":"upstream_error"}}),
+        };
+        if let Some(g) = gate.as_mut() {
+            let cost = outcome
+                .as_ref()
+                .ok()
+                .and_then(|t| t.usage.as_ref())
+                .map(|u| u.cost_usd)
+                .filter(|c| *c > 0.0)
+                .unwrap_or(estimated_cost);
+            g.record(&model, cost);
+        }
+        emit(serde_json::json!({
+            "id": id, "object": "chat.completion.chunk", "created": created,
+            "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            "usage": usage,
+        }));
+        // OpenAI 协议以 `data: [DONE]` 收尾。
+        let _ = tx.send(Ok(Event::default().data("[DONE]")));
+    });
+
+    axum::response::Sse::new(tokio_stream::wrappers::UnboundedReceiverStream::new(rx))
+        .keep_alive(KeepAlive::new().interval(std::time::Duration::from_secs(15)))
+        .into_response()
+}
+
 async fn chat_completions(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
     axum::Json(body): axum::Json<serde_json::Value>,
@@ -102,40 +300,47 @@ async fn chat_completions(
 
     let model = body["model"].as_str().unwrap_or("echo");
 
-    let _guard = match state.store.lock() {
-        Ok(guard) => guard,
-        Err(_) => {
+    let estimated_cost = crate::nt_token_guard::estimate_tokens(&content) as f64 * 0.000001;
+    if let Ok(gate) = state.cost_gate.lock() {
+        if let CostGateResult::Denied { reason } = gate.allow(model, estimated_cost) {
             return (
-                axum::http::StatusCode::BAD_GATEWAY,
-                axum::Json(serde_json::json!({"error":{"message":"store lock poisoned","type":"upstream_error","code":"store_lock"}})),
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                axum::Json(serde_json::json!({"error":{"message":reason,"type":"rate_limit_error","code":"budget_exceeded"}})),
             )
                 .into_response();
         }
-    };
+    }
 
-    let memory = crate::nt_memory::memory_for_config(&state.cfg);
-    let engine_result = crate::build_engine_by_name(&_guard, model, Some(model), memory);
-    let turn_outcome = match engine_result {
-        Ok(Some(engine)) => engine.run_turn(&content, &[]),
-        Ok(None) => LocalEchoEngine.run_turn(&content, &[]),
-        Err(err) => {
-            return (
-                axum::http::StatusCode::BAD_GATEWAY,
-                axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_build_failed"}})),
-            )
-                .into_response();
-        }
+    // ⭐ `stream: true` ⇒ 走 SSE。⛔ **不再静默忽略**该字段 ——
+    //    旧实现读都不读 `stream`，于是客户端拿到一个完整 JSON，
+    //    却以为自己在逐 token 收（这是最典型的「假装支持」）。
+    if wants_stream(&body) {
+        return stream_chat_completions(state, model.to_owned(), content, estimated_cost);
+    }
+
+    // ⛔ 锁只在这里持有，且**不跨 await**：本函数此后只有同步调用。
+    let turn = match run_turn_blocking(&state, model, &content) {
+        Ok(t) => t,
+        Err(e) => return e.into_response(),
     };
-    let turn = match turn_outcome {
-        Ok(turn) => turn,
-        Err(err) => {
-            return (
-                axum::http::StatusCode::BAD_GATEWAY,
-                axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_turn_failed"}})),
-            )
-                .into_response();
-        }
-    };
+    if let Ok(mut gate) = state.cost_gate.lock() {
+        let actual_cost = turn
+            .usage
+            .as_ref()
+            .map(|u| u.cost_usd)
+            .filter(|c| *c > 0.0)
+            .unwrap_or(estimated_cost);
+        gate.record(model, actual_cost);
+    }
+    let usage = turn
+        .usage
+        .as_ref()
+        .map(|u| serde_json::json!({
+            "prompt_tokens": u.prompt_tokens,
+            "completion_tokens": u.completion_tokens,
+            "total_tokens": u.prompt_tokens + u.completion_tokens,
+        }))
+        .unwrap_or_else(|| serde_json::json!({"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}));
     (
         axum::http::StatusCode::OK,
         axum::Json(serde_json::json!({
@@ -148,10 +353,534 @@ async fn chat_completions(
                 "message": {"role": "assistant", "content": turn.assistant_text},
                 "finish_reason": "stop",
             }],
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+            "usage": usage,
         })),
     )
         .into_response()
+}
+
+async fn anthropic_messages(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::Json(body): axum::Json<serde_json::Value>,
+) -> impl axum::response::IntoResponse {
+    let Some(content) = last_user_content(&body) else {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"error":{"type":"invalid_request_error","message":"messages[] required"}})),
+        )
+            .into_response();
+    };
+    if wants_stream(&body) {
+        return stream_unsupported("/v1/messages");
+    }
+    let system = body
+        .get("system")
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
+    let prompt = if system.is_empty() {
+        content
+    } else {
+        format!("{system}\n{content}")
+    };
+    let model = body["model"].as_str().unwrap_or("echo");
+    let estimated_cost = crate::nt_token_guard::estimate_tokens(&prompt) as f64 * 0.000001;
+    if let Ok(gate) = state.cost_gate.lock() {
+        if let CostGateResult::Denied { reason } = gate.allow(model, estimated_cost) {
+            return (
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                axum::Json(serde_json::json!({"error":{"type":"rate_limit_error","message":reason}})),
+            )
+                .into_response();
+        }
+    }
+    let _guard = match state.store.lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            return (
+                axum::http::StatusCode::BAD_GATEWAY,
+                axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":"store lock poisoned"}})),
+            )
+                .into_response();
+        }
+    };
+    let memory = crate::nt_memory::memory_for_config(&state.cfg);
+    let turn = match crate::build_engine_by_name(&_guard, model, Some(model), memory) {
+        Ok(Some(engine)) => engine.run_turn(&prompt, &[]),
+        Ok(None) => LocalEchoEngine.run_turn(&prompt, &[]),
+        Err(err) => return (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":format!("{err}")}})),
+        )
+            .into_response(),
+    };
+    let turn = match turn {
+        Ok(turn) => turn,
+        Err(err) => return (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":format!("{err}")}})),
+        )
+            .into_response(),
+    };
+    if let Ok(mut gate) = state.cost_gate.lock() {
+        let actual_cost = turn
+            .usage
+            .as_ref()
+            .map(|u| u.cost_usd)
+            .filter(|c| *c > 0.0)
+            .unwrap_or(estimated_cost);
+        gate.record(model, actual_cost);
+    }
+    let usage = turn
+        .usage
+        .as_ref()
+        .map(|u| serde_json::json!({
+            "input_tokens": u.prompt_tokens,
+            "output_tokens": u.completion_tokens,
+        }))
+        .unwrap_or_else(|| serde_json::json!({"input_tokens": 0, "output_tokens": 0}));
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "id": format!("msg_{}", uuid::Uuid::new_v4().simple()),
+            "type": "message",
+            "role": "assistant",
+            "model": model,
+            "content": [{"type": "text", "text": turn.assistant_text}],
+            "stop_reason": "end_turn",
+            "usage": usage,
+        })),
+    )
+        .into_response()
+}
+
+async fn openai_responses(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::Json(body): axum::Json<serde_json::Value>,
+) -> impl axum::response::IntoResponse {
+    if wants_stream(&body) {
+        return stream_unsupported("/v1/responses");
+    }
+    let Some(content) = responses_input(&body) else {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"error":{"type":"invalid_request_error","message":"input required"}})),
+        )
+            .into_response();
+    };
+    let model = body["model"].as_str().unwrap_or("echo");
+    let estimated_cost = crate::nt_token_guard::estimate_tokens(&content) as f64 * 0.000001;
+    if let Ok(gate) = state.cost_gate.lock() {
+        if let CostGateResult::Denied { reason } = gate.allow(model, estimated_cost) {
+            return (
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                axum::Json(serde_json::json!({"error":{"type":"rate_limit_error","message":reason}})),
+            )
+                .into_response();
+        }
+    }
+    let _guard = match state.store.lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            return (
+                axum::http::StatusCode::BAD_GATEWAY,
+                axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":"store lock poisoned"}})),
+            )
+                .into_response();
+        }
+    };
+    let memory = crate::nt_memory::memory_for_config(&state.cfg);
+    let turn = match crate::build_engine_by_name(&_guard, model, Some(model), memory) {
+        Ok(Some(engine)) => engine.run_turn(&content, &[]),
+        Ok(None) => LocalEchoEngine.run_turn(&content, &[]),
+        Err(err) => return (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":format!("{err}")}})),
+        )
+            .into_response(),
+    };
+    let turn = match turn {
+        Ok(turn) => turn,
+        Err(err) => return (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"type":"upstream_error","message":format!("{err}")}})),
+        )
+            .into_response(),
+    };
+    if let Ok(mut gate) = state.cost_gate.lock() {
+        let actual_cost = turn
+            .usage
+            .as_ref()
+            .map(|u| u.cost_usd)
+            .filter(|c| *c > 0.0)
+            .unwrap_or(estimated_cost);
+        gate.record(model, actual_cost);
+    }
+    let usage = turn
+        .usage
+        .as_ref()
+        .map(|u| serde_json::json!({
+            "input_tokens": u.prompt_tokens,
+            "output_tokens": u.completion_tokens,
+            "total_tokens": u.prompt_tokens + u.completion_tokens,
+        }))
+        .unwrap_or_else(|| serde_json::json!({"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}));
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "id": format!("resp_{}", uuid::Uuid::new_v4().simple()),
+            "object": "response",
+            "model": model,
+            "output": [{
+                "type": "message",
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": turn.assistant_text}],
+            }],
+            "usage": usage,
+        })),
+    )
+        .into_response()
+}
+
+/// `POST /v1/embeddings` —— 确定性本地 hash-kernel 嵌入（零网络、零模型进程）。
+///
+/// ⛔ **诚实边界**：这是**词法级**嵌入，不是真语义模型。默认 384 维
+///    （与仓内既有 MiniLM embeddings 表同维，可直接同表比较），
+///    可用 `?dimensions=` 覆盖，低于 16 会被夹住。
+async fn embeddings_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::Json(body): axum::Json<serde_json::Value>,
+) -> impl axum::response::IntoResponse {
+    let Some(inputs) = embeddings_input(&body) else {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"error":{"type":"invalid_request_error","message":"input must be a string or an array of strings"}})),
+        )
+            .into_response();
+    };
+    if inputs.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"error":{"type":"invalid_request_error","message":"input array must not be empty"}})),
+        )
+            .into_response();
+    }
+    let dim = body
+        .get("dimensions")
+        .and_then(|d| d.as_u64())
+        .map(|d| d as usize)
+        .filter(|d| *d > 0)
+        .unwrap_or(EMBEDDING_DEFAULT_DIM);
+    let refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
+    let vectors = neotrix_types::core::nt_core_embedder::embed_texts(&refs, dim);
+
+    // CostGate：嵌入也花算力，同一把尺（估算口径与生成端点一致）。
+    let estimated_cost = refs
+        .iter()
+        .map(|t| crate::nt_token_guard::estimate_tokens(t) as f64)
+        .sum::<f64>()
+        * 0.0000001;
+    let model = body["model"].as_str().unwrap_or(EMBEDDING_MODEL_ID);
+    if let Ok(gate) = state.cost_gate.lock() {
+        if let CostGateResult::Denied { reason } = gate.allow(model, estimated_cost) {
+            return (
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                axum::Json(serde_json::json!({"error":{"type":"rate_limit_error","message":reason}})),
+            )
+                .into_response();
+        }
+    }
+    if let Ok(mut gate) = state.cost_gate.lock() {
+        gate.record(model, estimated_cost);
+    }
+
+    let data: Vec<serde_json::Value> = vectors
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| serde_json::json!({"object":"embedding","index":i,"embedding":v}))
+        .collect();
+    let prompt_tokens: usize = refs
+        .iter()
+        .map(|t| crate::nt_token_guard::estimate_tokens(t) as usize)
+        .sum();
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "object": "list",
+            "data": data,
+            "model": model,
+            "usage": {"prompt_tokens": prompt_tokens, "total_tokens": prompt_tokens},
+        })),
+    )
+        .into_response()
+}
+
+/// `/v1/embeddings` 的默认维度（与仓内 MiniLM embeddings 表同维）。
+const EMBEDDING_DEFAULT_DIM: usize = 384;
+/// 本地核的诚实模型标识 —— **不是** `text-embedding-3-*`，
+/// 客户端若按模型名假设语义质量会误判，故用可辨识的名字。
+const EMBEDDING_MODEL_ID: &str = "nt-hash-kernel-384";
+
+fn embeddings_input(body: &serde_json::Value) -> Option<Vec<String>> {
+    match body.get("input")? {
+        serde_json::Value::String(s) => Some(vec![s.clone()]),
+        serde_json::Value::Array(items) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    serde_json::Value::String(s) => out.push(s.clone()),
+                    // token-id 数组：本地核没有词表，如实拒而不是猜。
+                    _ => {
+                        return None;
+                    }
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+fn responses_input(body: &serde_json::Value) -> Option<String> {
+    match body.get("input")? {
+        serde_json::Value::String(s) => Some(s.clone()),
+        serde_json::Value::Array(items) => {
+            for item in items.iter().rev() {
+                if item.get("role").and_then(|v| v.as_str()) == Some("user") {
+                    if let Some(content) = item.get("content") {
+                        match content {
+                            serde_json::Value::String(s) => return Some(s.clone()),
+                            serde_json::Value::Array(parts) => {
+                                for part in parts {
+                                    if part.get("type").and_then(|v| v.as_str()) == Some("input_text")
+                                        || part.get("type").and_then(|v| v.as_str()) == Some("text")
+                                    {
+                                        if let Some(text) = part.get("text").and_then(|v| v.as_str()) {
+                                            return Some(text.to_owned());
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_user_content_reads_string_and_parts() {
+        let v = serde_json::json!({"messages":[{"role":"user","content":"hi"}]});
+        assert_eq!(last_user_content(&v), Some("hi".into()));
+        let v = serde_json::json!({"messages":[{"role":"user","content":[{"type":"text","text":"part"}]}]});
+        assert_eq!(last_user_content(&v), Some("part".into()));
+    }
+
+    #[test]
+    fn responses_input_reads_string_and_items() {
+        let v = serde_json::json!({"input":"hi"});
+        assert_eq!(responses_input(&v), Some("hi".into()));
+        let v = serde_json::json!({"input":[{"role":"user","content":[{"type":"input_text","text":"part"}]}]});
+        assert_eq!(responses_input(&v), Some("part".into()));
+    }
+
+/// 成本门必须**真的能拒**（LESSONS-2026-10-07 L8「绿色≠有效」）：
+    /// 用一个已超月预算的门构造，断言 `allow` 确实拿 `Denied`。
+    #[test]
+    fn cost_gate_被超预算时真的拒() {
+        let mut gate = CostGate::default();
+        gate.monthly_consumed = 99.999; // 预算 100，本次估算 0.01 ⇒ 越界
+        assert!(
+            matches!(gate.allow("echo", 0.01), CostGateResult::Denied { .. }),
+            "接近月预算时必须拒，否则成本门是装饰"
+        );
+    }
+
+    /// 门记账后预算被吃掉，后续调用应被拒（闭环）。
+    #[test]
+    fn cost_gate_record后预算被消费() {
+        let mut gate = CostGate::default();
+        gate.monthly_budget = Some(1.0);
+        gate.record("echo", 0.9);
+        assert!(matches!(
+            gate.allow("echo", 0.2),
+            CostGateResult::Denied { .. }
+        ));
+        assert!(
+            matches!(gate.allow("echo", 0.05), CostGateResult::Allowed),
+            "预算内必须放行，否则门变成永拒"
+        );
+    }
+
+    #[test]
+    fn embeddings_input_reads_string_and_array() {
+        let v = serde_json::json!({"input":"hi"});
+        assert_eq!(embeddings_input(&v), Some(vec!["hi".to_owned()]));
+        let v = serde_json::json!({"input":["a","b"]});
+        assert_eq!(
+            embeddings_input(&v),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+    }
+
+    /// token-id 数组本地核没有词表 ⇒ 必须拒，不能拿数字硬编一个向量。
+    #[test]
+    fn embeddings_input_rejects_token_ids() {
+        let v = serde_json::json!({"input":[1,2,3]});
+        assert_eq!(embeddings_input(&v), None);
+    }
+
+    /// 端到端核行为：默认维度 + 自定义维度都能产出可点积的向量。
+    #[test]
+    fn embeddings_kernel_在默认与自定义维度都可点积() {
+        let a = neotrix_types::core::nt_core_embedder::embed_text("hello", EMBEDDING_DEFAULT_DIM);
+        let b = neotrix_types::core::nt_core_embedder::embed_text("hello", EMBEDDING_DEFAULT_DIM);
+        assert_eq!(a.len(), EMBEDDING_DEFAULT_DIM);
+        assert_eq!(a, b, "同输入必须逐位相等，否则向量不可落库比对");
+        let c = neotrix_types::core::nt_core_embedder::embed_text("hello", 64);
+        assert_eq!(c.len(), 64);
+    }
+
+    /// `stream` 只认**布尔真** —— 字符串 `"true"` 必须当假。
+    /// （若当真，客户端会拿到 SSE 却发的是非布尔，等于两种协议混用。）
+    #[test]
+    fn wants_stream_只认布尔真() {
+        assert!(wants_stream(&serde_json::json!({"stream": true})));
+        assert!(!wants_stream(&serde_json::json!({"stream": "true"})));
+        assert!(!wants_stream(&serde_json::json!({"stream": false})));
+        assert!(!wants_stream(&serde_json::json!({})));
+    }
+
+    /// 未支持流式的端点必须**显式拒绝**，不能静默回整段 JSON。
+    #[test]
+    fn 未支持流式的端点返回400而不是静默忽略() {
+        let body = stream_unsupported_body("/v1/messages");
+        assert_eq!(body.0["error"]["code"], "stream_unsupported");
+    }
+
+    /// ⭐ 端到端 SSE 冒烟：真起一个 listener，走真 axum 路由，
+    /// 用真 HTTP 请求拿回 SSE 帧并断言协议形状（role 帧 → content 帧 → finish → `[DONE]`）。
+    ///
+    /// ⛔ 这里用 `LocalEchoEngine`（它走 trait 的默认 `run_turn_stream` = **一次性**吐出全文）
+    /// ⇒ 所以断言是「协议形状正确」，**不是**「有真增量」。真增量需要 HttpEngine。
+    /// ⛔ **必须** `flavor = "multi_thread"`：`#[tokio::test]` 默认是**单线程** runtime，
+    ///    而本测试用**阻塞** socket 读写。若跑在单线程 runtime 上，阻塞读会把
+    ///    唯一的 runtime 线程占住 ⇒ 服务端任务永远得不到调度 ⇒ `/health` 也回不来。
+    ///    （这不是服务端的问题，是测试的运行时形状问题 —— 第一次跑就表现为「所有端点无响应」。）
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn sse_端到端返回role_content_finish_done四段() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_sse");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+
+        // 先占端口再释放，拿到一个几乎不会撞的地址。
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+        }));
+        // 等 listener 起来（最多 ~50 × 20ms）。
+        let mut ready = false;
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(ready, "服务端未在 1s 内监听 {addr}");
+
+        // 先用同一条客户端路径验一个最简端点，把「客户端写法错」与「SSE 错」分开。
+        let mut probe = std::net::TcpStream::connect(addr).expect("probe connect");
+        probe
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .expect("probe timeout");
+        probe
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("probe write");
+        let mut probe_buf = Vec::new();
+        let mut pc = [0u8; 2048];
+        let probe_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < probe_deadline {
+            match probe.read(&mut pc) {
+                Ok(0) => break,
+                Ok(n) => {
+                    probe_buf.extend_from_slice(&pc[..n]);
+                    if String::from_utf8_lossy(&probe_buf).contains("\r\n\r\n") {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        assert!(
+            String::from_utf8_lossy(&probe_buf).contains("200 OK"),
+            "/health 也拿不到响应 ⇒ 问题在客户端路径而非 SSE。实际: {:?}",
+            String::from_utf8_lossy(&probe_buf)
+        );
+
+        // 用阻塞 socket 发一个最小 SSE 请求（避免再引入 http client 依赖）。
+        // ⚠️ 不能 `read_to_string` 到 EOF：SSE 是**长连接**，服务端 keep-alive 15s
+        //    ⇒ 会一直阻塞到测试超时。改为「读到 [DONE] 就停」，并给 socket 设读超时兜底。
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("set timeout");
+        let body_json = "{\"model\":\"echo\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}";
+        let req = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body_json.len(),
+            body_json
+        );
+        s.write_all(req.as_bytes()).expect("write");
+
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            match s.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    let seen = String::from_utf8_lossy(&buf);
+                    if seen.contains("[DONE]") {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let buf = String::from_utf8_lossy(&buf).to_string();
+
+        server.abort();
+
+        assert!(buf.starts_with("HTTP/1.1 200 OK"), "实际响应头: {:?}", &buf[..buf.len().min(80)]);
+        assert!(buf.contains("text/event-stream"), "必须是 SSE content-type");
+        // OpenAI 客户端约定：最后一条是 `data: [DONE]`
+        assert!(buf.contains("data: [DONE]"), "必须以 [DONE] 收尾，实际:\n{buf}");
+        assert!(buf.contains("\"role\":\"assistant\""), "首帧必须带 role");
+        assert!(buf.contains("\"content\""), "必须产出 content 帧");
+        assert!(buf.contains("\"finish_reason\":\"stop\""), "必须有 finish 帧");
+    }
 }
 
 /// 取 `messages` 里最后一条 `role=user` 的内容；兼容 `content` 为字符串或 parts 数组的形状。

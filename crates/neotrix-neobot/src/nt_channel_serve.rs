@@ -46,6 +46,17 @@ pub fn registry() -> ChannelRegistry {
     // 失败只可能是重复 id —— 编程错误，不是用户错误；静默即可
     // （少一个渠道会在探活时立刻显形，而让启动 panic 会让 CLI 直接不可用）。
     drop(reg.register(Box::new(TelegramChannel::new(""))));
+    // 企业微信：仅在 `--features wecom-channel` 下注册（R-P79 接线的前提是
+    // 「真被 registry 消费」，否则它只是单测在编译的死适配器）。
+    // ⛔ 三个凭据都是**环境变量名**（存名不存值）：corpid / corpsecret / agentid
+    //    —— 企业微信**没有**「只给一个 token」的形态，少报一个会让 probe 永远不健康。
+    #[cfg(feature = "wecom-channel")]
+    drop(reg.register(Box::new(crate::nt_channel_wecom::WecomChannel::new(
+        "WECOM_CORP_ID".into(),
+        "WECOM_CORP_SECRET".into(),
+        "WECOM_AGENT_ID".into(),
+        "https://qyapi.weixin.qq.com".into(),
+    ))));
     reg
 }
 
