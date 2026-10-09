@@ -3,7 +3,11 @@
 - **对应裁决**：`ADR-CAPABILITY-SOURCE-OF-TRUTH-2026-10-09.md`
 - **建立日期**：2026-10-09
 - **格式**：每条带 `目标文件:行` / `改动点` / `验收命令`（可复跑）
-- **当前进度**：**步骤 0**（S1 尚未开工；S2–S4 全部 `blocked_by` S1）
+- **当前进度**（2026-10-09 更新）：
+  - **S1 ✅ 完成**（4 子步全落地：`46db8ec9` / `0cdc6933` / `46458552` / `b69afe01`）
+  - **S2 ◐ 3/6**（`dd1f7f14`）：上架面 3 处已迁；**派发面 2 处未迁**（缺门面，已补）
+  - **S2.5 ✅**（`d70a64bb`）`spine::dispatch` 门面 —— **零生产消费，未接线**
+  - S3 / S4 未开工
 
 > ⛔ **跳序即制造假信号**。S1 未完成前接 S3，会得到「接上了但没变好」的
 > `tool_schema`（全是「该能力未声明入参 schema」宽松分支）。
@@ -179,3 +183,61 @@ cargo test -p neotrix-neobot --lib capability 2>&1 | grep -i 'spine.*license'
    **动本 TODO 前先复位该配置。**
 2. **`nt_surface.rs` 曾一度编译不过**（他窗在制品，行号在两次 check 间漂移）
    ⇒ 开工前先确认 `cargo check -p neotrix-neobot --all-targets` 为 0 error。
+
+
+---
+
+## 追加：S2 收尾与 S3 入口（2026-10-09 实测后）
+
+### S2.5 ✅ `spine::dispatch` 门面（`d70a64bb`，**零生产消费**）
+
+`Spine` 此前只有查询面、没有派发面 ⇒ 上架面能迁、**执行面迁不过去**，Table 无法退休。
+已补门面并锁 3 条等价性测试（`Ok(None)` 语义 / 与 `dispatch::dispatch` 同结果 /
+`Result<Option<_>>` 契约）。
+
+⛔ **该 commit 未验证 neobot 下游回归**（跑测试时被并发 cargo 锁阻塞而中断）。
+⇒ **接手第一件事：跑 `cargo test -p neotrix-neobot --lib` 确认**。
+
+### S2 剩余：派发面 2 处迁移
+
+| # | 文件:行 | 改为 |
+|---|---|---|
+| 1 | `crates/neotrix-neobot/src/nt_agent.rs:2081` | `dispatch::dispatch(...)` → `spine::dispatch(...)` |
+| 2 | `neotrix-core/src/bin/nt_crystal_serve.rs:562` | 同上 |
+
+⚠️ **口径差异要注意**（S2.0 差分测试实测：两套口径当前**完全同集**，2/2）：
+- `dispatch::dispatch` 查 **Table**；
+- `spine::dispatch` 只查**脊柱**。
+⇒ 若某 id 在 Table 却不在脊柱（登记顺序竞态），迁移后会从「能找到实现」
+变成 `Ok(None)` ⇒ 调用方 **fail-closed 报错**（不是静默成功）。
+迁移前须确认这条路径的调用方**已按 `None` 处理**（`execute_capability_invoke`
+已是 fail-closed，两处调用点都检查了 `None`）。
+
+### S2.1 已迁的 3 处（回顾）
+
+`nt_capability_registry.rs` 的 `dispatchable_ids()` 与
+`listed_but_not_dispatchable()`、以及 `nt_crystal_serve.rs:799`。
+落地的**不是行为变更而是口径统一** —— `is_registered` 不问健康，
+`executability` 按「未登记 / health 异常 / 清单 Scaffold」降级。
+
+### ⛔ 已纠正的两处计划断言（读实现后发现原判断有误）
+
+1. **ADR §2.3 的风险描述是错的**：称「license/version 空 ⇒
+   `spine::dispatchable_ids()` 全跳过 ⇒ 能力市场消失」。实测
+   `executability()` 的派生条件**根本不含 license/version**（那个门在
+   `sync_spine_into_dispatch` 里）。⇒ **S1 的真实价值是让 planner 拿到
+   `input_schema`/`tags`**，不是「救回市场」。
+2. **本文 S2.0 曾称「差分测试在 S1 完成前必然失败」—— 不必然**，实测同集。
+   ⇒ 该测试的定位是**迁移期回归锁**，已在代码注释中改写。
+
+### S3 接线的前置条件（务必先满足）
+
+1. ✅ 契约字段已通（S1）
+2. ✅ 上架面口径已统一（S2 3/6）
+3. ⛔ **执行面未迁完**（S2 剩余 2 处）—— 先接线等于在**未收敛的执行面**上叠新投影
+4. ⛔ `Scaffold` / `DeclaredOnly` 能力**无 schema**（无适配器⇒无从取证，
+   `market.rs` 有测试锁死）⇒ planner 接线的**净收益仅限那 3 个可执行能力**
+
+⇒ **建议顺序：S2 剩余 2 处 → S4（删 Table）→ 最后 S3 接线。**
+理由：S3 是**行为变更**（模型每轮看到的工具面从 1 个 `capability_invoke`
+变成 N 个能力工具），叠在未收敛的执行面上返工成本高。
