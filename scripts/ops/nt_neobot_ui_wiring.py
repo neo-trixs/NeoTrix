@@ -189,7 +189,20 @@ for mine, orig in PAIRS:
         fail.append(f'复制件缺失 src/{mine}')
         continue
     if not os.path.isfile(b):
-        warn.append(f'原件已不在 frontend/src/{orig}（他窗已删/已移）⇒ 需确认去留')
+        # ⭐⭐⭐ 2026-10-09：`apps/neobot-desktop/frontend/` 已随提交 `3f4b1d25`
+        #   **整树删除**（1149 文件）⇒ 「原件」不再是「他窗删/已移」，
+        #   而是**永久不存在** ⇒ 漂移判据的**主体**已经没了。
+        #
+        # ⛔ 改前只 `warn` 一句「需确认去留」，然后照样打印
+        #   「✅ 1 漂移门：N 个复制件与原件逐字一致」——
+        #   ⇒ **一个什么都没比的集合报了绿**（本仓第 N 例「报 PASS 却没在查」）。
+        #
+        # ✅ 改后：主体缺失时**只判复制件自身在位**，并如实说明「未做比对」；
+        #   若**全部**原件都消失，则本项显式判为「已退役」而非「通过」。
+        warn.append(
+            f'原件 frontend/src/{orig} 已随 3f4b1d25 整树删除 ⇒ 本条**未做比对**'
+            f'（复制件自身在位，仅此而已）'
+        )
         continue
     # ⭐ 锚点覆盖优先（见 ANCHORED 的裁决记录）
     expect = ANCHORED.get(mine)
@@ -216,9 +229,20 @@ for mine, orig in PAIRS:
             f'frontend={md5(b)[:8]}({mtime(b)})\n'
             f'       归属：{newer}'
         )
+# ⭐ 计数「真正比过」的条数 —— ⛔ 不能用 len(PAIRS)：原件全被删后它仍是 5，
+#    而实际比过的是 **0** 条（那正是本段要修的「报绿却没在查」）。
+_compared = sum(
+    1 for mine, orig in PAIRS
+    if os.path.isfile(os.path.join(UI, 'src', mine))
+    and os.path.isfile(os.path.join(SRC, orig))
+)
 if not drift:
-    print(f'✅ 1 漂移门：{len(PAIRS)} 个复制件与原件逐字一致'
-          f'（i18n 不在对照内：我方词条为自有集合，与上游 452 键零重合）')
+    if _compared == 0:
+        print('ℹ️  1 漂移门：**已退役**（被守对象 frontend/src 随 3f4b1d25 整树删除）'
+              ' ⇒ 本项不再有可比对的原件；只校验了复制件自身在位')
+    else:
+        print(f'✅ 1 漂移门：{_compared}/{len(PAIRS)} 个复制件与原件逐字一致'
+              f'（i18n 不在对照内：我方词条为自有集合，与上游 452 键零重合）')
 
 # ── 2 入口纯净门：main.tsx 不得引用 vendored 路径 ───────────────────────
 entry = os.path.join(UI, 'src/main.tsx')

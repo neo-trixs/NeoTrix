@@ -111,6 +111,27 @@ const STUB = `(() => {
     neobot_core_capabilities: { crystal_version: 'gate', tool_count: 6, model: 'gate-model', model_source: 'gate-src' },
     neobot_usage_summary: { days: 1, input: 0, cached: 0, written: 0, output: 0, requests: 0, tokens: 0, rows: [] },
     neobot_memory_list: { lines: [], bytes: 0, cap: 8192, revisions: 0 },
+    // ── 2026-10-09 补 3 条：门自己在报「未登记的调用」——
+    //    ⭐ 该门**自己**把桩面脱节喊出来了（与 neobot-ui-smoke 的
+    //    assertStubCoversInvokes 同一条纪律：桩要按声明类型建模）。
+    //    ⚠️ 补齐前先查过：这 3 条**不是**凭空加的调用 ——
+    //      lease_status / receipts 是长期存在的轮询调用，
+    //      neobot_surfaces 是 2026-10-09 的装配清单。桩落后于调用面。
+    //    取值按 Rust 契约返回类型给（LeaseStatus=对象 / ReceiptRow[]=数组 /
+    //    AssembledSurfaces=含三数组的对象）。
+    //    ⛔⛔ 本段在**模板字符串**里 ⇒ 注释中⛔ 不得出现反引号（会终止字符串）。
+    neobot_computer_lease_status: { active: false, owner: '', remaining_ms: 0 },
+    neobot_computer_receipts: [],
+    neobot_surfaces: {
+      host_version: '0.0.0',
+      surfaces: [
+        { id: 'conversations', title_key: 'surface.conversations', kind: 'sidebar', order: 10, needs: ['chat'], min_host: null, trust: 'restricted' },
+        { id: 'memory', title_key: 'surface.memory', kind: 'sidebar', order: 20, needs: ['chat'], min_host: null, trust: 'restricted' },
+        { id: 'chat', title_key: 'surface.chat', kind: 'conversation', order: 10, needs: ['messages'], min_host: null, trust: 'restricted' },
+        { id: 'trace', title_key: 'surface.trace', kind: 'conversation', order: 20, needs: ['runs'], min_host: null, trust: 'restricted' },
+      ],
+      rejections: [], plugin_surfaces: 0,
+    },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { registerListener() {}, unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {

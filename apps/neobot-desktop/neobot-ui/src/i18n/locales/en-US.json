@@ -133,5 +133,7 @@
   "chat.stopAllLabel": "Stop all running turns",
   "chat.stopAllHint": "Protocol-level kill switch: flips the stop token of every live turn",
   "chat.lease": "Lease",
-  "chat.leaseHint": "One-shot control lease (1-20s); expires, never auto-renews"
+  "chat.leaseHint": "One-shot control lease (1-20s); expires, never auto-renews",
+  "chat.surfaceNotImplemented": "not implemented yet",
+  "chat.surfaceDegraded": "surface list unavailable: showing built-in order"
 }

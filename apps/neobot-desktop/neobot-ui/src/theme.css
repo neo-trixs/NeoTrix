@@ -154,6 +154,22 @@ html[data-theme="light"] {
  */
 html[data-theme='light'] {
   --nb-muted: #6b6d73;
+  /* ⭐⭐⭐ 2026-10-09 补 `--nb-danger` 的**浅色档**（此前**只有深色定义**）。
+   *
+   * ⛔ 缺陷实测：`nt_check_layout.mjs` 报「暗色未翻色：标题颜色
+   *   light=rgb(248,113,113) dark=rgb(248,113,113)」—— 两档**完全同色**。
+   *   根因：`--nb-danger: #f87171` 写在 `:root`，而 `html[data-theme='light']`
+   *   **没有覆盖它** ⇒ 任何 `text-danger` 在浅色下仍是那个为深色背景调的
+   *   亮红（对白底对比度约 2.4:1，远低于正文 4.5:1）。
+   *
+   * ⚠️ 这不是「某个组件写错颜色」，是**令牌缺一档** ⇒ 修在令牌层，
+   *   否则每个用 `text-danger` 的地方都要各自记得覆写（而没人会记得）。
+   *
+   * 取值：`#b91c1c`（red-700），与本仓既有 `--nb-color-err: #dc2626` 同族但更深一档，
+   * 对白底实测约 6.4:1，满足正文档；深色档仍用亮红（深底需要更亮的色）。
+   */
+  --nb-danger: #b91c1c;
+  --nb-danger-foreground: #ffffff;
 }
 
 :root {

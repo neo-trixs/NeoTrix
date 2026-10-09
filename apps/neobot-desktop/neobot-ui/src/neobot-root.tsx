@@ -30,8 +30,8 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { listen } from '@tauri-apps/api/event'
 
 import { t, useT } from './i18n'
-import { explain, has, readSurfaces, type SurfaceRejection, type SurfaceSpec } from './surfaces'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { byKind, explain, has, readSurfaces, type SurfaceRejection, type SurfaceSpec } from './surfaces'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './vendor/openghost/tex.js'
 import './vendor/openghost/markdown.js'
 import './vendor/openghost/highlight.js'
@@ -74,6 +74,14 @@ interface MemoryView {
   cap: number
   revisions: number
 }
+
+/** 内置侧栏段的默认出场顺序（= `nt_surface::builtin_specs()` 的 sidebar 段顺序）。
+ *
+ * ⛔ 它**不是第二真源**：真源仍是 Rust 侧 `SurfaceRegistry`。
+ *    本常量只在「清单读不到」时提供**可读降级**，且届时界面上有降级提示。
+ *    ⚠️ 改任一侧时必须同步另一侧 —— 由门 `nt_surface_order` 兜（见台账）。
+ */
+const BUILTIN_SIDEBAR_ORDER = ['conversations', 'memory'] as const
 
 /** 「真的没有记忆」的缺省值（熔炼自 pi-ai 的载荷不变式，见 §EMPTY_MEMORY 注）。
  *
@@ -1322,6 +1330,236 @@ export function NeoBotRoot() {
     )
   }
 
+  /* ⭐⭐⭐ 2026-10-09 S3（brief `NEOBOT-UI-REFACTOR-BRIEF-2026-10-08` S1 原文）：
+   * 内置四组件改按**同一注册表**挂载 —— 页签（对话/轨迹）此前已走注册表，
+   * 而侧栏两段仍是硬编码顺序 ⇒ 「注册制能不能自举」只验证了一半。
+   *
+   * ## 边界（不说清会把「注册制」说成比实际更强）
+   *
+   * ① 组件**本体 JSX 仍由宿主拥有**（下面这张 `sidebarBodies` 表）——
+   *    ⛔ 组件不自绘、不持有几何、不自行注册（row-bot 明确的禁止项）。
+   * ② 注册表决定的是「**谁在场、按什么顺序**」，而⛔ 不是「怎么渲染」。
+   * ③ 因此本步**不改视觉**：顺序仍是 conversations(10) → memory(20)。
+   *
+   * ## 为什么值得做
+   *
+   * 改前「加一个侧栏段」必须改两处：JSX 顺序 **和** 宿主认识它；
+   * 改后只改 `nt_surface::builtin_specs()` 一处 ⇒ 单一真源。
+   */
+  const sidebarBodies: Record<string, React.ReactNode> = {
+    conversations: (
+      <>
+      {/* 分组标题：⛔ 没有它，搜索框与第一条会话之间没有层级，
+          列表看起来像「搜索框下面的东西」而不是「一组会话」。 */}
+      <div className="shrink-0 px-2.5 pb-1 pt-1 text-[12px] uppercase tracking-wide text-muted">
+        {t('chat.section')}
+      </div>
+
+      <div
+        ref={listRef}
+        data-testid="nb-convo-list"
+        className="nb-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+        onKeyDown={onConvoListKeyDown}
+      >
+        {err && (
+          <div className="m-1 rounded-lg bg-btn-danger-hover p-2 text-xs text-[#c33b38]">
+            <div className="font-semibold">{t('chat.loadFailed')}</div>
+            <div className="mt-1 break-all">{err.slice(0, 160)}</div>
+            <button
+              type="button"
+              className="mt-2 rounded-full border border-[#c33b38]/30 px-2 py-0.5 text-[12px]"
+              onClick={reload}
+            >
+              {t('chat.retry')}
+            </button>
+          </div>
+        )}
+        {!err && convos?.length === 0 && (
+          <p className="p-3 text-center text-xs text-muted">
+            {t('chat.noConvos')}
+            <br />
+            {t('chat.createHint')}
+          </p>
+        )}
+        {!err && (convos?.length ?? 0) > 0 && shown.length === 0 && (
+          <p className="p-3 text-center text-xs text-muted">{t('chat.noMatch', { q })}</p>
+        )}
+        {/* 窗口化渲染。
+            ⛔ 外层**必须**撑出 `getTotalSize()`：省了它，滚动条会按
+               「可见项数」算高度 ⇒ 根本滚不动（这是窗口化最常见的错）。
+            ⛔ 每项**必须** `ref={virtualizer.measureElement}`：会话项两行、
+               标题会换行，高度不等；只靠 estimateSize 滚动条会跳。 */}
+        {shown.length > 0 && (
+          <div
+            data-testid="nb-convo-sizer"
+            style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}
+          >
+            {virtualizer.getVirtualItems().map((vi) => {
+              const row = convoRows[vi.index]
+              if (!row) return null
+              if (row.kind === 'header') {
+                return (
+                  <div
+                    key={row.key}
+                    data-index={vi.index}
+                    ref={virtualizer.measureElement}
+                    style={{
+                      position: 'absolute', top: 0, left: 0, width: '100%',
+                      transform: `translateY(${vi.start}px)`,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      data-testid={`nb-group-${row.key}`}
+                      aria-expanded={!row.collapsed}
+                      onClick={() => toggleGroup(row.key)}
+                      className="w-full px-2 py-1 text-left text-[12px] font-medium text-muted"
+                    >
+                      <span aria-hidden="true">{row.collapsed ? '▸' : '▾'}</span>{' '}
+                      {row.label}
+                      <span className="ml-1 opacity-70">({row.count})</span>
+                    </button>
+                  </div>
+                )
+              }
+              const c = row.c
+              return (
+                <div
+                  key={c.id}
+                  data-index={vi.index}
+                  ref={virtualizer.measureElement}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vi.start}px)`,
+                  }}
+                >
+                  {renderConvoRow(c)}
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+      </div>
+      </>
+    ),
+    memory: (
+      <>
+      {/* 记忆：只放自己写下的事实（库侧拒密钥行）；默认收起。
+          ⛔ 这块在滚动列表**外面** —— 放里面就会被长列表一起滚走。 */}
+      <div className="shrink-0 border-t border-line p-2 pt-1.5">
+        <button
+          type="button"
+          onClick={() => setMemOpen(o => !o)}
+          aria-expanded={memOpen}
+          className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-left text-[12px] text-muted hover:bg-panel-hover"
+        >
+          {/* ⭐⭐ 2026-10-03 遮挡根治：三段式收缩契约
+              （形态照 dsh `conversation-bar.tsx` 的 slots 思路）。
+              ⛔ 改前：`<span>标题</span>` + `<span class="ml-auto">计数</span>`
+              ⇒ 两段**都没有收缩约束**，`ml-auto` 只推右边、不防挤压
+              ⇒ ⭐⭐ 「记忆 12」这类标题一长，**右侧计数就被挤出/重叠**。 */}
+          <span className="shrink-0" aria-hidden="true">{memOpen ? '▾' : '▸'}</span>
+          {/* ⭐ `min-w-0` 是 flex 子项**能收缩的前提**（缺它则 `truncate` 无效）*/}
+          <span className="min-w-0 flex-1 truncate">{t('chat.memory')}{mem && mem.lines.length > 0 ? ` ${mem.lines.length}` : ''}</span>
+          {mem && mem.bytes > 0 && (
+            // ⭐ `shrink-0` ⇒ 计数是**最后被牺牲**的，标题先省略
+            <span className="ml-2 shrink-0 tabular-nums text-[12px]">
+              {mem.bytes}/{mem.cap}
+            </span>
+          )}
+        </button>
+        {memOpen && (
+          <div className="px-2 pb-2">
+            {memErr && <div className="mb-1 break-all text-[12px] text-[#c33b38]">{memErr}</div>}
+            {mem && mem.lines.length === 0 && !memErr && (
+              <p className="mb-1 text-[12px] text-muted">
+                {t('chat.noMemory')}
+              </p>
+            )}
+            {mem && mem.lines.length > 0 && (
+              <ul className="mb-1 max-h-32 space-y-0.5 overflow-y-auto">
+                {mem.lines.map((l, i) => (
+                  <li key={i} className="break-words text-[12px] leading-snug text-ink">
+                    {l}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex gap-1">
+              <input
+                value={memDraft}
+                onChange={e => setMemDraft(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void addMemory()
+                  }
+                }}
+                placeholder={t('chat.memoryPlaceholder')}
+                aria-label={t('chat.addMemory')}
+                className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-2 py-1 text-[12px] text-ink outline-none focus:border-[#2468f2]"
+              />
+              <button
+                type="button"
+                onClick={() => void addMemory()}
+                disabled={memBusy || !memDraft.trim()}
+                className="shrink-0 rounded-lg bg-btn-fill px-2 py-1 text-[12px] text-btn-ink disabled:opacity-40"
+              >
+                {t('chat.memorySave')}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void undoMemory()}
+              disabled={memBusy || !mem || mem.revisions === 0}
+              title={t('chat.memoryUndoTitle')}
+              className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-[12px] text-muted hover:bg-panel-hover disabled:opacity-40"
+            >
+              {t('chat.memoryUndo', { n: mem?.revisions ?? 0 })}
+            </button>
+          </div>
+        )}
+      </div>
+      </>
+    ),
+  }
+
+  /** 侧栏段的出场顺序 = 装配清单里 `kind === 'sidebar'` 的顺序。
+   *
+   * ⛔ `.filter((s) => s.id in sidebarBodies)` 这一步**不是**可有可无的过滤：
+   *   清单可能声明一个宿主**尚未实现**的段（插件贡献、或清单先行）⇒
+   *   不过滤就会渲染出 `undefined`（React 静默跳过，界面上「少了一段」且无解释）。
+   *
+   * ⭐⭐⭐ **但清单为空时必须回落**（2026-10-09 修本窗自己引入的回归）：
+   *   我第一版写成「顺序完全由清单决定」⇒ `neobot_surfaces` 一失败
+   *   （任何桩没列它的门都会这样），**整个侧栏连同会话列表一起消失** ——
+   *   实测被 `nt_check_layout.mjs` 抓到：「选中态…列表按钮数=0」「overflow-y=visible」。
+   *
+   *   ⛔ **为什么不照抄页签区的做法**（页签读不到就不渲染）：
+   *     页签的「存在」**确实**只由注册表决定（没有注册的页签本来就不该出现）；
+   *     而**内置组件是编译进去的**，它不可能因为一条 IPC 失败而消失 ——
+   *     那是**宿主坏了**，不是「宿主没有组件」。
+   *   ⇒ 语义分层：**清单决定「额外段与顺序」，内置段永远在场**。
+   *     清单可用时按它排序；不可用时回落内置顺序（**不是第二真源**，
+   *     是「宿主损坏时的可读降级」，且下方有提示说明处在降级态）。
+   */
+  const sidebarDeclared = useMemo(() => byKind(surfaces, 'sidebar'), [surfaces])
+  const sidebarOrder = useMemo(() => {
+    const known = sidebarDeclared.filter((sp) => sp.id in sidebarBodies).map((sp) => sp.id)
+    // 清单缺席/失败 ⇒ 回落内置顺序；清单在场但漏了某个内置段 ⇒ 也补上（不靠信任）
+    const rest = BUILTIN_SIDEBAR_ORDER.filter((id) => id in sidebarBodies && !known.includes(id))
+    return [...known, ...rest]
+  }, [sidebarDeclared, sidebarBodies])
+  /** 清单声明了、但宿主还没实现的段（应当恒为空；非空即「清单先行」缺口）。 */
+  const sidebarMissing = useMemo(
+    () => sidebarDeclared.filter((sp) => !(sp.id in sidebarBodies)).map((sp) => sp.id),
+    [sidebarDeclared, sidebarBodies],
+  )
+
   return (
     <div className="flex min-h-0 flex-1" data-testid="neobot-root">
       {/* 侧栏：筛选 + 新建在上，列表独立滚动，记忆面板钉在底部。
@@ -1408,178 +1646,31 @@ export function NeoBotRoot() {
           )}
         </div>
 
-        {/* 分组标题：⛔ 没有它，搜索框与第一条会话之间没有层级，
-            列表看起来像「搜索框下面的东西」而不是「一组会话」。 */}
-        <div className="shrink-0 px-2.5 pb-1 pt-1 text-[12px] uppercase tracking-wide text-muted">
-          {t('chat.section')}
-        </div>
-
-        <div
-          ref={listRef}
-          data-testid="nb-convo-list"
-          className="nb-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2"
-          onKeyDown={onConvoListKeyDown}
-        >
-          {err && (
-            <div className="m-1 rounded-lg bg-btn-danger-hover p-2 text-xs text-[#c33b38]">
-              <div className="font-semibold">{t('chat.loadFailed')}</div>
-              <div className="mt-1 break-all">{err.slice(0, 160)}</div>
-              <button
-                type="button"
-                className="mt-2 rounded-full border border-[#c33b38]/30 px-2 py-0.5 text-[12px]"
-                onClick={reload}
-              >
-                {t('chat.retry')}
-              </button>
-            </div>
-          )}
-          {!err && convos?.length === 0 && (
-            <p className="p-3 text-center text-xs text-muted">
-              {t('chat.noConvos')}
-              <br />
-              {t('chat.createHint')}
-            </p>
-          )}
-          {!err && (convos?.length ?? 0) > 0 && shown.length === 0 && (
-            <p className="p-3 text-center text-xs text-muted">{t('chat.noMatch', { q })}</p>
-          )}
-          {/* 窗口化渲染。
-              ⛔ 外层**必须**撑出 `getTotalSize()`：省了它，滚动条会按
-                 「可见项数」算高度 ⇒ 根本滚不动（这是窗口化最常见的错）。
-              ⛔ 每项**必须** `ref={virtualizer.measureElement}`：会话项两行、
-                 标题会换行，高度不等；只靠 estimateSize 滚动条会跳。 */}
-          {shown.length > 0 && (
-            <div
-              data-testid="nb-convo-sizer"
-              style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}
-            >
-              {virtualizer.getVirtualItems().map((vi) => {
-                const row = convoRows[vi.index]
-                if (!row) return null
-                if (row.kind === 'header') {
-                  return (
-                    <div
-                      key={row.key}
-                      data-index={vi.index}
-                      ref={virtualizer.measureElement}
-                      style={{
-                        position: 'absolute', top: 0, left: 0, width: '100%',
-                        transform: `translateY(${vi.start}px)`,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        data-testid={`nb-group-${row.key}`}
-                        aria-expanded={!row.collapsed}
-                        onClick={() => toggleGroup(row.key)}
-                        className="w-full px-2 py-1 text-left text-[12px] font-medium text-muted"
-                      >
-                        <span aria-hidden="true">{row.collapsed ? '▸' : '▾'}</span>{' '}
-                        {row.label}
-                        <span className="ml-1 opacity-70">({row.count})</span>
-                      </button>
-                    </div>
-                  )
-                }
-                const c = row.c
-                return (
-                  <div
-                    key={c.id}
-                    data-index={vi.index}
-                    ref={virtualizer.measureElement}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${vi.start}px)`,
-                    }}
-                  >
-                    {renderConvoRow(c)}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-        </div>
-
-        {/* 记忆：只放自己写下的事实（库侧拒密钥行）；默认收起。
-            ⛔ 这块在滚动列表**外面** —— 放里面就会被长列表一起滚走。 */}
-        <div className="shrink-0 border-t border-line p-2 pt-1.5">
-          <button
-            type="button"
-            onClick={() => setMemOpen(o => !o)}
-            aria-expanded={memOpen}
-            className="flex w-full items-center gap-1 rounded-lg px-2 py-1.5 text-left text-[12px] text-muted hover:bg-panel-hover"
-          >
-            {/* ⭐⭐ 2026-10-03 遮挡根治：三段式收缩契约
-                （形态照 dsh `conversation-bar.tsx` 的 slots 思路）。
-                ⛔ 改前：`<span>标题</span>` + `<span class="ml-auto">计数</span>`
-                ⇒ 两段**都没有收缩约束**，`ml-auto` 只推右边、不防挤压
-                ⇒ ⭐⭐ 「记忆 12」这类标题一长，**右侧计数就被挤出/重叠**。 */}
-            <span className="shrink-0" aria-hidden="true">{memOpen ? '▾' : '▸'}</span>
-            {/* ⭐ `min-w-0` 是 flex 子项**能收缩的前提**（缺它则 `truncate` 无效）*/}
-            <span className="min-w-0 flex-1 truncate">{t('chat.memory')}{mem && mem.lines.length > 0 ? ` ${mem.lines.length}` : ''}</span>
-            {mem && mem.bytes > 0 && (
-              // ⭐ `shrink-0` ⇒ 计数是**最后被牺牲**的，标题先省略
-              <span className="ml-2 shrink-0 tabular-nums text-[12px]">
-                {mem.bytes}/{mem.cap}
-              </span>
-            )}
-          </button>
-          {memOpen && (
-            <div className="px-2 pb-2">
-              {memErr && <div className="mb-1 break-all text-[12px] text-[#c33b38]">{memErr}</div>}
-              {mem && mem.lines.length === 0 && !memErr && (
-                <p className="mb-1 text-[12px] text-muted">
-                  {t('chat.noMemory')}
-                </p>
-              )}
-              {mem && mem.lines.length > 0 && (
-                <ul className="mb-1 max-h-32 space-y-0.5 overflow-y-auto">
-                  {mem.lines.map((l, i) => (
-                    <li key={i} className="break-words text-[12px] leading-snug text-ink">
-                      {l}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex gap-1">
-                <input
-                  value={memDraft}
-                  onChange={e => setMemDraft(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void addMemory()
-                    }
-                  }}
-                  placeholder={t('chat.memoryPlaceholder')}
-                  aria-label={t('chat.addMemory')}
-                  className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-2 py-1 text-[12px] text-ink outline-none focus:border-[#2468f2]"
-                />
-                <button
-                  type="button"
-                  onClick={() => void addMemory()}
-                  disabled={memBusy || !memDraft.trim()}
-                  className="shrink-0 rounded-lg bg-btn-fill px-2 py-1 text-[12px] text-btn-ink disabled:opacity-40"
-                >
-                  {t('chat.memorySave')}
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => void undoMemory()}
-                disabled={memBusy || !mem || mem.revisions === 0}
-                title={t('chat.memoryUndoTitle')}
-                className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-[12px] text-muted hover:bg-panel-hover disabled:opacity-40"
-              >
-                {t('chat.memoryUndo', { n: mem?.revisions ?? 0 })}
-              </button>
-            </div>
-          )}
-        </div>
+        {/* ⭐⭐⭐ 2026-10-09 S3：侧栏两段按**装配清单**在场与排序。
+          * ⛔ 清单里没有的段**不渲染**（而不是渲染一个空壳）。
+          * ⛔ 组件本体仍由宿主拥有（`sidebarBodies`）—— 见该常量处的边界说明。*/}
+        {sidebarOrder.map((sid) => (
+          <React.Fragment key={sid}>{sidebarBodies[sid]}</React.Fragment>
+        ))}
+        {/* C3：清单读不到 ⇒ 侧栏已**回落内置顺序**（仍可用），但必须说出来 ——
+            ⛔ 静默回落 = 用户改了插件顺序却「看起来没生效」，且无从排查。*/}
+        {surfaces.length === 0 && (
+          <p className="shrink-0 px-2 pb-1 text-[12px] text-muted" data-testid="nb-surface-degraded">
+            {t('chat.surfaceDegraded')}
+          </p>
+        )}
+        {/* C3：清单为空**且**无内置段可回落时的最后兜底。 */}
+        {sidebarOrder.length === 0 && (
+          <p className="p-3 text-center text-[12px] text-muted">
+            {surfaceErr.length > 0 ? explain(surfaceErr[0]) : t('chat.noConvos')}
+          </p>
+        )}
+        {/* C3 同款：清单**声明了**但宿主还没实现的段 —— 说出来，不静默少一段。*/}
+        {sidebarMissing.length > 0 && (
+          <p className="shrink-0 px-2 pb-1 text-[12px] text-muted" data-testid="nb-surface-missing">
+            {sidebarMissing.join(' · ')}：{t('chat.surfaceNotImplemented')}
+          </p>
+        )}
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
