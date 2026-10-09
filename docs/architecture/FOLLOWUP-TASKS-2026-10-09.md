@@ -21,30 +21,37 @@
 
 ---
 
-## 第一部分 · 门状态（实测）
+## 第一部分 · 门状态（**2026-10-09 19:5x 全量重测**）
+
+> ⚠️ 下面这张表**整体重写过一次**。原表写于当日早些时候，
+> 其中 R2/R4 已被本窗口修掉，R1/R3 的**成因也被重新定位过**。
+> **按旧表行动会做无用功。**
 
 ### 1.1 🔴 红门（rc≠0）
 
 | ID | 门 | rc | 实测值 | 判定 |
 |---|---|---|---|---|
-| **R1** | `check-naming.sh` | **1** | **1615** 无前缀文件 vs baseline **1612** ⇒ 新增 3 | 🔴 真红。新增 3 个都在 `l4_emotion/nt_memory/{add_only_writes,consolidation,typed_memory,dmn_consolidation}/` |
-| **R2** | `check-unwrap.sh --strict` | **1** | 515 生产站点 / 513 基线 / **0 stale** / **2 NEW** | 🔴 真红，但 2 条 NEW **都不是本窗口的** |
-| **R3** | `check-truth-surface.sh --strict` | **1** | 28 基线 / 0 stale / **UNDECLARED 0** / **4 UNCOMMITTED_DEP** | ⚠️ 4 条全是**他人未跟踪 WIP** ⇒ 共享树口径下不可解读 |
-| **R4** | `check-gate-satisfiable.sh` | **124（超时）** | **零输出** | ⛔ **给不出任何信号** |
+| **R1** | `check-naming.sh` | **1** | **1620** 无前缀 vs baseline 1612 ⇒ **新增 8** | ⚠️ **归属他窗，勿动**。实测 8 个新增**全部**是另一窗口的 `trade_kb` 功能（6 个 `nt_trade_kb/*.rs` + 2 个 `bin/trade_kb_*.rs`）。且该计数在本窗口工作期间**从 1619 漂到 1620** ⇒ 该窗仍在写 |
+| **R3** | `check-truth-surface.sh --strict` | **1** | 28 基线 / **7 UNCOMMITTED_DEP** | ⚠️ 7 条**全是** `nt_act_trade/nt_trade_kb/*.rs`，与 R1 **同一窗口同一功能**。⛔ 共享树口径下不可解读 |
+| **R6** | `check-ci-refs.sh --strict` | **1** | 3 offender → **1** | ✅ 本窗口已修 2 个（见 §3.7 T21）。剩 1 个的引用方是**他窗未提交改动** |
+| **R7** | `nt_check_bytes.mjs` | **1** | 7 站点 → **1** | ✅ 本窗口已修 6 个（见 §3.7 T22）。剩 1 个 `App.tsx:163`，mtime 秒级 ⇒ **他窗正在写** |
+| **R8** | `neobot-check-emergence.mjs` | **1** | **1 项红** | `nt_agent_home` claimed=`c2integrationtest` supported=`c1unittest`。⚠️ 交接说 4 项 ⇒ **已自然收敛到 1 项** |
 
-**R2 的 2 条 NEW（均他人文件，⛔ 不要顺手改）**：
-- `neotrix-core/src/bin/nt_crystal_serve.rs:800` — `spine.lock().expect("脊柱锁")`
-- `neotrix-core/src/l1_action/nt_io/nt_io_inference/quantization_engine.rs:454`
-  — `selected.as_ref().expect(...)`，被 `selected.is_none() ||` 短路保护，属**防御性**；
-  建议改 `if let Some(s)` 消掉 expect（不改语义）。
+### 1.1b ⛔ **「新增 8 个命名违规」不等于「本窗口的债」** —— 一条重要的归属判据
 
-**R4 为什么无信号**（本轮读码得出）：
-- 它是**元门**（证明其它门非空壳），却被自己的探测卡死：
-  `check-test-baseline` 单项约 174s，而探测用 `eval` **无超时** ⇒ 任一门挂住即整个挂住。
-- 它**故意把自己排除在登记表外**（防递归）⇒ **无法自证**。
-- ⚠️ 它是本清单**唯一会写仓库**的门：`sed -i` 注入 `security-scan.yml`、
-  append `arch-rules.tsv`、写 `ZZZ-probe.md`、Python 注入 `nt_review_runner.rs`。
-  **本轮未运行它**（按 R-SCAN-4：先读码确认副作用，再决定跑不跑）。
+原表把 R1 记作「新增 3 个」并列为 P1 待修。实测归属后**完全不同**：
+
+```
+comm -23 <当前无前缀文件集> <HEAD 里的文件集>
+⇒ 8 条，全部落在 nt_act_trade/nt_trade_kb/ 与 bin/trade_kb_*
+```
+
+⇒ 判据不是「谁在门报告里出现」，而是「**这些文件在不在 HEAD 里**」。
+用 `git ls-tree -r HEAD` 做集合差，才能区分
+「新增违规」与「**他窗尚未提交的 WIP**」。
+
+⛔ 若按原表去「修」这 8 个，会把别人的在制品改名/搬走，
+正是 AGENTS §3 禁止的「无定点不改」。
 
 ### 1.2 🟢 绿门（**附实测值**，别只记「绿」）
 
@@ -201,6 +208,74 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 | **H6** | 仓内**无门运行记录** ⇒「某门 N 天没跑」不可测（见 §1.4） | |
 
 ---
+
+## 3.7 🧭 **统一待办总账**（2026-10-09 20:0x 重建）
+
+> 口径：全部 `sessions/handoff*.md`（**100 份**）+ `docs/architecture/*TODO*` +
+> `sessions/OPEN-DEFECTS.md` + 本窗口自己的发现，去重后 **27 项仍开放**
+> （18 技术可做 / 9 需 owner 裁决）。
+> ⛔ 另有 **44 份 handoff 已废止**，清单在 `DEPRECATED-DOC-INDEX-2026-10-09.md` §C，**勿据其行动**。
+
+### ✅ 本窗口已完成（原表 T1–T18 全部结清）
+
+| 原 ID | 结论 |
+|---|---|
+| T1 | 10 份未跟踪文档已提交（含 3 个从未提交的门） |
+| T2 | 26.4G worktree 已回收 |
+| T3 | unwrap 2 条 NEW 已修 ⇒ 现 **513 = 基线，0 NEW** |
+| T4 | layer 基线 **13 → 12** |
+| T5 | 3 个从未提交的门已入库 |
+| T6 | `check-gate-satisfiable` **rc=124 已修** ⇒ 现 3m22s 跑完 rc=0 |
+| T7 | naming 两处改名（`nt_source_score` / `nt_commit_gate`）⇒ 净 1612 = 基线 |
+| T8 | truth-surface 已在干净检出量 |
+| T9–T13 | 文档数值统一为 **1612**；`FINAL-ROADMAP` A6、`LAYER-DEBT-TIERS`、`OPEN-DEFECTS` 均已订正；`sessions/README.md` 索引已更新 |
+| T14 | ✅ `LICENSE-EXCEPTIONS` 矛盾：**归入下方 O1**（需 owner 签署，非技术项） |
+| T15–T16 | `FEATURE-MAP` 路径已修；废止索引已建立并挂进 `AGENTS.md` |
+| T17 | D2 Wave-3 逐项裁决完毕（**且纠正了原表的错误前提**，见下） |
+| T18 | `human_oversight` C2→C1、去虚假 `wiring_evidence` |
+
+### ✅ 本窗口**新**完成（不在原 T1–T20 内）
+
+| ID | 任务 | 提交 |
+|---|---|---|
+| **T21** | `ci.yml` 删除 2 个引用**已退役脚本**的 CI 步骤（脚本曾被有意删除，CI 却没跟着删 ⇒ **CI 每次运行都崩在这一步**）+ 提交 `check-table-oracle.sh` | `856f5caf` |
+| **T22** | 6 处 U+FFFD 字节损坏（7 → 1，剩 1 处属他窗在写文件） | `6949198c` |
+| **T23** | ⭐ **Chrome CDP 端口动态分配** —— 修「A 门测了 B 门的界面」这个**元问题** | `b70d1da8` |
+| **T24** | 6 个继承 WIP 文件（**3874 行**）连同其 4 个 `mod.rs` 声明一并入库 | `69411618` |
+
+### 🔴 仍开放 · 技术可做（按「信噪比」排序）
+
+| ID | 任务 | 证据 / 归属 |
+|---|---|---|
+| **U1** | ⭐ **给 `nt_game::evolution::tick()` 接真策略** —— 现状 `idx=(ep_seed+steps)%actions.len()` 是**对种子取模**的占位策略，注释却自称 "simulating a policy network" | `evolution.rs:188`。⛔ **但该缺陷已被 `evolution.rs:272-284` 详细记录**（含原因与后果）。仓内已有 `play/self_play_loop.rs::SelfPlayLoop`，其 `run_iteration(&dyn Fn(u64)->Box<dyn NtGameEnv>, usize)` 与 `tick()` 的 `create_game()` **同抽象**，接线可行。⛔ **本窗口不擅自改**：会让 constellation 进阶**真的开始触发**，属行为变更，需 owner 拍板 |
+| **U2** | 修 8 处 `ALLOW` 注释指向错误行号 `l1_facade.rs:125-128`（真实理由在 `:138`） | `handoff-build-cache-opt-2026-10-09.md:191-204`。**行号锚点必腐化**，指向错行会误导接手者 |
+| **U3** | `nt_ipc_keys.py`（64KB）孤儿脚本：rc=2 ABORT 且硬编码到**另一个仓库** `~/Downloads/Neo/neobot` | `NEOBOT-GAP-TODO:76,190`。不在 task-index、不在 CI ⇒ 删或改指向，二选一 |
+| **U4** | 修 `neobot-check-emergence` 剩 1 项：`nt_agent_home` claimed=c2 但 supported=c1 | 本窗口刚修过同族（`human_oversight`），路径已知 |
+| **U5** | `neobot-ui-smoke.mjs` 10 项红 | `NEOBOT-GAP-TODO:175`。⚠️ 该文件属 `neobot-ui`，**他窗正在重写** ⇒ 需协调 |
+| **U6** | 4 个疑似死 feature 取证：`anydoc`/`anyhow`/`mail`/`research` | `nt_feature_matrix.py --list` 判「零门控」。⚠️ `anyhow`/`anydoc` 很可能是**依赖转发旗标**而非债 ⇒ 先取证再动 |
+| **U7** | 建「模块可达性门」：逐项零引用扫描**答不出**「这个子系统从生产入口可达吗」 | `handoff-2026-10-05-authorization-audit:530-545`。已知孤岛：`nt_shield_ztnet`（26 文件/5077 行/19 测试/**0 外部消费者**）|
+| **U8** | 删 1466 行死 patch（`git apply --reverse --check` 已失败 ⇒ 恢复价值为 0，其中 1 个 **0 字节**） | `.neotrix/patches/`。⛔ 需明确 go-ahead |
+| **U9** | 278 处 TODO/FIXME 分诊并**定 owner** | ⚠️ **无 owner 的 TODO 等于没有 TODO** |
+| **U10** | `InteractiveAgentCli` 真调用 0 ⇒ 接线或删（**破坏性变更**） | `handoff-freebuff-cli-plugin-2026-10-08.md:74,238` |
+| **U11** | `UnifiedDefenseLayer::defend` 输出审计段是硬编码 stub，且 `OutputSentinel` 无生产调用方 ⇒ **整条输出侧安全链是惰性的** | `handoff-2026-10-06-security-wiring:152-156`。⚠️ 交接标注**本会话未复核**，动手前须先证实 |
+| **U12** | 5 个 trade 能力零调用方 ⇒ 先定「接线还是删除」 | ⚠️ `dispatch.rs`/`market.rs`/`spine.rs` 现已引用该符号 ⇒ **可能已部分接线**，先复核 |
+
+### ⛔ 仍开放 · **需 owner 裁决**（agent 不可自裁）
+
+O1 `LICENSE-EXCEPTIONS` status:void 签署 · O2 5 个 trade 能力的外部权威 schema ·
+O3 `capability_invoke` 端口 A/B/C · O4 19 条种子知识是否恢复 · O5 `neotrix-types`
+frozen fork 方向 · O6 Aegis 22 skill 是否吸收 · O7 qybaihe/mu 署名链 ·
+O8 FEATURE-MAP §4 六项 · O9 三套层词汇 + `EmotionLabel` 归属 · O10 移动端 PWA ·
+**＋新增 O11**：`nt_game` 真策略选型（见 U1）· **＋O12** `.project-map/` 354M 的
+git-attr/LFS 策略 · **＋O13** SKILL-SPEC 是否强制 `scripts/`（ARIS 是纯 markdown）。
+
+### ⛔ **不属本仓 / 不得代劳**（实测确认）
+
+| 事实 | 结论 |
+|---|---|
+| R1 的 8 个命名违规 + R3 的 7 个 truth-surface  offender | **全部**是另一窗口 `trade_kb` 在制品（`store.rs` mtime 与我动手时刻**同秒**）⇒ 按并发公约**不碰** |
+| `App.tsx:163` 的 U+FFFD | 同上，属正在重写的 `neobot-ui` |
+| `nt-audit.yml:26` 的 ci-refs offender | 引用方是**他窗未提交改动**，随那窗落库后自解 |
 
 ## 第四部分 · 执行顺序（含依赖）
 
