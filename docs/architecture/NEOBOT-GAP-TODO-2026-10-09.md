@@ -24,36 +24,72 @@
 
 ---
 
-## 2. ⭐ 商用阻断项（P0）：vendored 树仍在仓内
+## 2. ⭐ 商用阻断项（~~P0~~ **已于 2026-10-09 解除**）
 
-| 指标 | 实测值 | 判据 |
+> **状态：已执行并落账**（提交 `3f4b1d25`，前置裁判修正在 `0c48ef42`）。
+
+| 指标 | 删前 | 删后 |
 |---|---|---|
-| `apps/neobot-desktop` tracked 文件 | **1225** | `git ls-files` |
-| 其中 vendored `frontend/`（dsh-tauri，**no-commercial**） | **1149（93.7%）** | 同上 |
-| 自持 `neobot-ui/`（前端） | 35（2.9%） | 同上 |
-| 自持 Tauri 壳（Rust） | 9（0.7%） | 同上 |
-| 磁盘占用 | **654 MB**（其中 632 MB 是 `node_modules`） | `du -sh` |
-| 许可状态 | `status: void`（2026-10-01 商用认定自动失效）、`review_by: 2026-12-01` | `.neotrix/LICENSE-EXCEPTIONS.md` ACKNOWLEDGE-2 |
+| `apps/neobot-desktop` tracked 文件 | **1225** | **76（−1149 / −93.7%）** |
+| 磁盘占用 | 654 MB（632 MB 是 `node_modules`） | −642 MB |
+| `check-license.sh` | ⛔ rc=1（FAIL = 正确状态） | ✅ **rc=0** |
+| 许可面 | `status: void` + no-commercial 条款覆盖 1149 文件 | 仅剩 `neobot-ui/src/vendor/openghost`（真 MIT，门仍在管并校验一致） |
 
-**关键事实**：这棵树**已不在构建路径上**（自 `a56b82b0` 起），
-CI 也**只在 `neobot-ui/` 跑 `pnpm install`**（`ci.yml:252`）⇒
-它是**纯仓库体积 + 许可面**，不是运行时依赖。
+**执行顺序（P1→P2→P3，裁判先行）**：
 
-**⇒ 处置建议（需你裁决）**：
-
-| 方案 | 收益 | 代价 |
+| 步 | 内容 | 结果 |
 |---|---|---|
-| **A. 删 `frontend/` 整树**（M6 后半） | 仓内文件 −93.7%、许可面清零、`check-license` 简化 | 不可回滚；需先 `git ls-files` 全量确认无消费者（实测 CI/tauri.conf 均无） |
-| B. 移到仓外归档 | 仓内清零、可回滚 | 仓外产物**不受 git 保护**（AGENTS.md 明载「删了只能重下」） |
-| C. 维持现状 + 到期复核 | 零动作 | 94% 的文件在 no-commercial 条款下，商用分发**仍被挡** |
+| **P2** ⭐ | **先修两道对着死树做对账的门** | 提交 `0c48ef42`。剥出**第 4、5 例**「报 PASS 却结构上不可能失败」 |
+| **P1** | 13 个未跟踪文件逐个核实 | 全部无独有内容 ⇒ **丢弃**（归档反而会把要清的许可面请回来） |
+| **P3** | `git rm -r` + 清磁盘残留 + 逐路径 `DELETION-INTENT` 声明 | 提交 `3f4b1d25`，135,604 行删除 |
 
-⛔ **不要在没跑门之前删**：删完 `check-license.sh` 与 `nt_neobot_ui_wiring.py`
-可能因「文件不存在」而误判。⇒ 先跑一遍看基线。
+### 2.1 P2 的收获：两道门此前**四层叠加失效**
+
+| # | 缺陷 | 实测证据 |
+|---|---|---|
+| 1 | `map-check.sh` 只认**双引号** | 交付树单引号 16 / 双引号 1 ⇒ **只看见 1/17** |
+| 2 | `map-check.sh` FE 根指向已死的 `frontend/src` | 实测报 `frontend: 2`，真实 20 ⇒ 对着**冻结死树**对账 |
+| 3 | `map-check.sh` Rust 侧 `grep "pub fn neobot_"` 只认前缀 | 无前缀命令（`quit_app`/`open_external_url`…）全部消失 |
+| 4 ⭐ | `nt_api_contract.py` 正则 `invoke(?:<…>)?\(` **匹配不到 `invokeCmd(`** | 而自持树把**每次** IPC 收口到 `ipc.ts` 的 `invokeCmd()` ⇒ **C 项对交付树结构性失明、恒绿** |
+
+**修法不是继续打补丁，而是删掉第二份实现**：两门复用
+`nt_api_contract.py` 已有的注释感知扫描器（新增 `--dump-frontend-cmds` /
+`--dump-registered-cmds`）⇒ **判据只剩一份**。
+
+⇒ 前端命令数 **20 → 26**（6 个 `invokeCmd` 调用此前完全不可见），
+两门数字与契约表口径**完全一致**（26 / 81）。
+
+**双向敏感度已实测**（绿灯不能是「结构上不可能红」）：
+
+| 注入 | 期望 | 实测 |
+|---|---|---|
+| 前端调一个不存在的命令 | BROKEN_IPC + `--strict` rc≠0 | ✅ 报出且 **rc=1**；还原后 rc=0 |
+| `frontendDist` 指回死树 | D 项报断裂 | ✅ 报 `⛔ D 自持 UI 接线断裂`；还原后 ✅ 完整 |
+
+### 2.2 遗留（**非本次可做**，已登记）
+
+| # | 项 | 判据 |
+|---|---|---|
+| L1 | `src/lib.rs:11` 的 `FRONTEND_DIST = "../frontend/dist"` 现指向**不存在的路径**，且**零消费方** | `rg FRONTEND_DIST` 只命中定义处 ⇒ 孤儿常量，可安全删 |
+| L2 | `get_dsh_theme` 仍注册（`lib.rs:81` + `api.rs:316`）= DSH 概念泄漏 | 自持 UI 不消费它 |
+| L3 | `FRONTEND-REBUILD-2026-10-01.md:143`「尚未切 `tauri.conf.json`」陈旧 | §1 已给证伪证据 |
+| L4 | `nt_ipc_keys.py` **孤儿脚本**：rc=2 早已 ABORT，且硬编码指向 `~/Downloads/Neo/neobot`（**另一个仓**） | 不在 task-index、不在 CI ⇒ 本轮**刻意不修**（修一个指向别仓的死脚本是浪费） |
+
+---
+
+## 2x. 方案裁决留档（为什么是 A 不是 B/C）
+
+| 方案 | 裁决 | 硬依据 |
+|---|---|---|
+| **C 维持现状** | ❌ 不是推迟风险，是**带着已触发的违约条款商用** | `LICENSE-EXCEPTIONS.md` ACKNOWLEDGE-2 `status: void`（2026-10-01 商用认定已自动触发）；`Makefile:423` 自述「当前 FAIL 是正确状态」 |
+| **B 移到仓外** | ❌ **最差**：它已不在构建路径 ⇒ 移出**零功能收益**；却把「git 可救回的删除」变成「git 救不回」 | AGENTS.md 明载仓外产物「删了只能重下」 |
+| **A 删** | ✅ 已执行 | 1149 文件全已跟踪 ⇒ 历史可完整恢复（已实测 `git cat-file -e HEAD~1:…` 成立） |
 
 **复跑**：
 ```bash
-git ls-files apps/neobot-desktop | sed 's|/[^/]*$||' | sort | uniq -c | sort -rn | head
-python3 scripts/ops/nt_feature_viability.py   # 删前基线：必须先 PASS
+git ls-files apps/neobot-desktop | wc -l                              # 76
+git cat-file -e HEAD~1:apps/neobot-desktop/frontend/package.json    # 可逆性
+bash scripts/check-license.sh                                        # rc=0
 ```
 
 ---
@@ -132,23 +168,26 @@ rg -n "get_dsh_theme" apps/neobot-desktop/src/
 | `nt_feature_viability.py` | ✅ PASS | 本窗 |
 | `nt_neobot_ui_wiring.py` | ✅ PASS | 本窗 |
 | `neobot-check-ipc-keys.mjs` | ✅ 26 键全对齐 | 本窗 |
+| `check-license.sh` | ✅ **rc=0（删前 rc=1）** ⭐ 阻断解除 | 本窗 |
+| `map-check.sh` | ✅ rc=0（判据已重写：20→26 可见命令） | 本窗 |
 | `nt_lock_audit.py neotrix-core/src` | ✅ 0 处 | 本窗 |
-| `nt_api_contract.py` | ⛔ **FAIL 4** | **他窗 openhands** |
+| `nt_api_contract.py` | ⛔ **FAIL 4**（他窗 openhands，未变） | 前置已红 |
 | `neobot-ui-smoke.mjs` | ⛔ **超时** | **前置已红**（回退 HEAD 同样超时） |
 | `check-feature-gates.sh` | ⏸ 未跑（>15min） | 本窗未改 feature 门控 `mod`/`features` ⇒ 触发条件不适用 |
 
 ---
 
-## 7. 下一步（按「阻断商用 > 门红 > 框架完工」排序）
+## 7. 下一步（商用阻断已解除 ⇒ 排序随之改变）
 
 | # | 事项 | 类型 | 判据 |
 |---|---|---|---|
-| 1 | **裁决 §2 方案 A/B/C**（vendored 树去留） | **需你决策** | 商用分发的唯一硬阻断 |
+| 1 | L1：删孤儿常量 `FRONTEND_DIST`（现指向**已删**的路径，零消费方） | 本窗欠账 | `rg FRONTEND_DIST` 只命中定义处 |
 | 2 | 补 4 条契约条目（§3 B 类） | 他窗在途 | `nt_api_contract.py` 转绿 |
 | 3 | 修 `neobot-ui-smoke` 超时 | 前置已红 | 需先定位 `nb-settings-open` 为何不可点 |
 | 4 | F3：给 `nt_surface` 建「必须有生产调用方」的断言 | 本窗欠账 | 防框架退回 D1/D2 形态 |
-| 5 | F1+F4+F5：S3 组件注册化 / 清 `get_dsh_theme` / 处理孤儿常量 | 与 #1 合并 | 删 vendored 树时一并做 |
-| 6 | 更新 `FRONTEND-REBUILD-2026-10-01.md:143` 的陈旧断言 | 文档债 | §1 已给证据 |
+| 5 | F1 / L2：S3 组件注册化 + 清 `get_dsh_theme` | 框架完工 | brief S1 原文 |
+| 6 | L3：修 `FRONTEND-REBUILD-2026-10-01.md:143` 陈旧断言 | 文档债 | §1 已给证据 |
+| 7 | L4：`nt_ipc_keys.py` 处置（删 or 重指） | 新发现 | 它指向 `~/Downloads/Neo/neobot`，不在本仓门网内 |
 
 ---
 
