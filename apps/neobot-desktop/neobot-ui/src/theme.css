@@ -1,332 +1,204 @@
-@import "tailwindcss";
-/**
- * 自持 UI 主题 token —— 从 vendored `frontend/src/styles/main.css` **移植**。
+/* ═══════════════════════════════════════════════════════════════════════
+ * NeoBot 设计令牌 —— Superbody Minimal · light gold
  *
- * # 为什么必须移植（实测发现的严重缺陷）
+ * ⭐ 真源：`docs/plans/2026-09-24-neobot-ui-optimal.md` §8.1（2026-09-24 owner 拍板）
+ *   本文件**不是**我的设计，是把那份正典落成 CSS。
+ *   ⚠️ 若两者不一致，以那份为准，并把差异报出来 —— 不得就地改口径。
  *
- * `neobot-root.tsx` 逐字复制自 vendored 树，那边**有 Tailwind v4**，主题色
- * 走 CSS 变量（`bg-panel` → `var(--nb-color-panel)` 等）。而本自持树
- * **既没有 Tailwind、也没有这套变量** ⇒ 实测产物 CSS 里 **Tailwind 工具类
- * 命中 0**，而该文件用了 **230 个工具类 token** ⇒ **全部是死的**。
+ * # 四条纪律（都来自那份正典，不是我的偏好）
  *
- * 后果不是"不好看"，是**布局坏掉**：实测 `nb-convo-list` 的计算值
- * `flex: 0 1 auto`（= 初始值，`flex-1` 未生效），于是 60 条会话把容器
- * **撑高 660px 而不滚动**（scrollHeight == clientHeight）。
+ * ① **三级 elevation 只用面值 + 1pt 边，不用阴影。**
+ *    canvas → surface1 → surface2，靠**明度阶**区分，不是靠投影。
+ *    ⇒ 本文件里**不出现 box-shadow 作为层级手段**（浮层临时阴影除外，见 --shadow-float）。
  *
- * ⛔ 我的冒烟测试当时只验了「有文本 + 无 console 报错」就放过 ——
- *    「渲染通过」不等于「样式生效」。教训与「构建绿≠产物可用」同源，
- *    但更隐蔽：**它连编译产物里的一个类都没有**。
+ * ② **单点 chroma**：accent 只用于「发送键 / 进行态」两处，其余一律中性。
+ *    ⇒ 彩色的稀缺就是它的作用力。
  *
- * 变量取值逐字沿用上游（含注释），仅补两项自持 UI 需要而上游未定义的：
- * `--nb-hint-bg`（溢出渐隐用，nb-scroll.css 消费）。
+ * ③ ⛔ **债务律：accent 永不衬白字。**
+ *    实测 `#f0913a` + 白字 = **2.38:1** ✗。accent 上的文字必须是深色
+ *    （实测 ≈7.27:1 ✓）。这是本正典唯一一条「数值即禁令」的规则。
  *
- * 授权：CSS 变量取值属事实性设计 token；本文件保留上游出处标注。
- */
+ * ④ **几何令牌主题无关**：尺寸/间距/圆角**不随主题变**。
+ *    ⇒ `nt_token_themes.mjs` 按值字面形态把它们**豁免**（豁免清单可见）。
+ *    浅色主题不该把按钮变矮、把侧栏变窄。
+ *
+ * # 字阶与间距（正典 §8.1）
+ *   字阶 13/16/28pt · 4pt 基（4/8/12/16/24/32）· 圆角 8pt（卡）/ 20pt（泡）
+ *   ⛔ 下限 12px：仓内 `neobot-check-typography.mjs` 硬门禁 <11px（实测本文件无越线）
+ * ═══════════════════════════════════════════════════════════════════════ */
 
+/* ── primitive（正典 §8.1 原文）──────────────────────────────────── */
 :root {
-  /* === 壳层自有 token === */
-  --nb-color-canvas: #151517;             /* bg-base (bluish-950) */
-  --nb-color-panel: #1b1b1c;              /* specific-sidebar-fill (bluish-900) */
-  --nb-color-panel-2: #2c2c2e;            /* bg-layer-2 (bluish-850) */
-  --nb-color-panel-hover: #2c2c2e;        /* sidebar-nav-item-hover (bluish-850) */
-  --nb-color-line: rgba(255, 255, 255, 0.12);   /* border-l2 #ffffff1f */
-  --nb-color-line-strong: rgba(255, 255, 255, 0.2); /* border-l4 #fff3 */
-  --nb-color-ink: #f9fafb;                /* label-primary (bluish-50) */
-  --nb-color-info: #7aaaff;               /* state-business-primary (deepseek-400) */
-  --nb-color-info-hover: #4176e6;         /* button-info-hover (deepseek-500) */
-  --nb-color-ok: #22c55e;                 /* state-success-primary (green-500) */
-  /* ⭐⭐⭐ 2026-10-04 补「危险/错误」语义色族（此前**只有 ok** ⇒
-     ⭐⭐ `.nb-bar-err` 与 `.nb-act-list li.bad` 只能写字面色 #f87171/#fdf3f3
-     ⇒ ⭐⭐ 这是本仓仅剩的字面色来源，也是「失败提示在不同主题下不一致」的根。
-     ⭐⭐ 命名照 dsh 的 `--dsw-alias-state-*` 层；⭐⭐ **每套主题都要给全**
-     （⭐ 只补浅色会让深色主题回落到字面值 ⇒ ⭐⭐ 门也抓不到）。*/
-  --nb-color-err: #dc2626;              /* ⭐ 文字：state-danger-primary */
-  --nb-color-err-bg: rgb(220 38 38 / .12);
-  --nb-color-err-line: #f0c9c9;
-  --nb-color-log-bg: #1b1b1c;             /* markdown-code-block (bluish-900) */
-  --nb-color-log-ink: #cfd3d6;            /* label-secondary (bluish-300) */
-  /* 滚动条 thumb（官方 scrollbar-bg/hover 的 neutral 值） */
-  --nb-color-scroll-thumb: rgba(84, 85, 87, 0.45);     /* neutral-600 */
-  --nb-color-scroll-thumb-strong: rgba(60, 60, 61, 0.6); /* neutral-700 */
-  /* 加载页 token：取值与官方 web shell boot 页（dsw alias token）逐项一致 */
-  --nb-color-load-bg: #151517;
-  --nb-color-load-ink: #f9fafb;
-  --nb-color-load-muted: #adb2b8;
-  --nb-color-load-ring: rgba(255, 255, 255, 0.12);
-  /* 按钮 token：官方 button-primary-fill 为中性反色（深色下白底深字、
-     浅色下深底白字），hover/active 取 official interactive-bg-* */
-  --nb-color-btn-fill: #f9fafb;           /* button-primary-fill (bluish-50) */
-  --nb-color-btn-fill-hover: #ebeef2;     /* button-primary-hover (bluish-100) */
-  --nb-color-btn-ink: #0f1115;            /* label-primary-foreground (bluish-1000) */
-  --nb-color-btn-border: rgba(255, 255, 255, 0.12);  /* border-l2 */
-  --nb-color-btn-hover: rgba(255, 255, 255, 0.08);   /* interactive-bg-hover #ffffff14 */
-  --nb-color-btn-active: rgba(255, 255, 255, 0.14);  /* interactive-bg-active #ffffff24 */
-  --nb-color-btn-danger-hover: rgba(242, 90, 90, 0.12); /* interactive-bg-hover-danger #f25a5a26 */
-  /* 壳层导航栏 token：ShellNavBar 按钮 hover/active 覆盖层（浅色主题同下） */
-  --nb-color-nav-hover: rgba(255, 255, 255, 0.08);
-  --nb-color-nav-active: rgba(255, 255, 255, 0.14);
-
-  /* === HeroUI 品牌主色 → dsw brand-primary（中性反色） === */
-  --nb-accent: #f9fafb;                   /* brand-primary (bluish-50) */
-  --nb-accent-foreground: #0f1115;        /* label-primary-foreground (bluish-1000) */
+  /* gold */
+  --nt-gold-100: #f7f1e6;
+  --nt-gold-200: #f3ede3;
+  --nt-gold-300: #e3daca;
+  /* ink */
+  --nt-ink-900: #1f1b16;
+  --nt-ink-500: #6e6459;
+  /* accent（nt-io-500 单一事实源） */
+  --nt-accent: #f0913a;
+  /* 几何（主题无关） */
+  --nt-s1: 4px;
+  --nt-s2: 8px;
+  --nt-s3: 12px;
+  --nt-s4: 16px;
+  --nt-s6: 24px;
+  --nt-s8: 32px;
+  --nt-r-card: 8px;
+  --nt-r-bubble: 20px;
+  --nt-r-ctl: 8px;
+  --nt-r-pill: 999px;
+  --nt-fs-body: 13px;
+  --nt-fs-title: 16px;
+  --nt-topbar-h: 48px; /* ⛔ 勿改：trafficLightPosition.y=19.5 + 灯高 12 ⇒ 需 ≥44 */
+  --nt-side-w: 260px;
+  /* ⭐ macOS Overlay 标题栏的交通灯让位（见 app.css `.nb-bar` 的推导）。
+     ⛔ 必须在 :root 显式声明 0：否则非 macOS 上 var() 无值。 */
+  --nb-traffic-inset: 0px;
+  --nt-ctl-h: 32px;
 }
 
-html[data-theme="light"] {
-  --nb-color-canvas: #ffffff;             /* bg-base (bluish-00) */
-  --nb-color-panel: #f9fafb;              /* specific-sidebar-fill (bluish-50) */
-  --nb-color-panel-2: #f5f6f7;            /* bg-module-platform / selector (bluish-60) */
-  --nb-color-panel-hover: #f1f3f5;        /* sidebar-nav-item-hover (bluish-75) */
-  --nb-color-line: rgba(0, 0, 0, 0.1);    /* border-l2 #0000001a */
-  --nb-color-line-strong: rgba(0, 0, 0, 0.16); /* border-l4 #00000029 */
-  --nb-color-ink: #0f1115;                /* label-primary (bluish-1000) */
-  --nb-color-info: #4176e6;               /* state-business-primary (deepseek-500) */
-  --nb-color-info-hover: #7aaaff;         /* button-info-hover (deepseek-400) */
-  --nb-color-ok: #22c55e;                 /* state-success-primary (green-500) */
-  /* ⭐⭐⭐ 2026-10-04 补「危险/错误」语义色族（此前**只有 ok** ⇒
-     ⭐⭐ `.nb-bar-err` 与 `.nb-act-list li.bad` 只能写字面色 #f87171/#fdf3f3
-     ⇒ ⭐⭐ 这是本仓仅剩的字面色来源，也是「失败提示在不同主题下不一致」的根。
-     ⭐⭐ 命名照 dsh 的 `--dsw-alias-state-*` 层；⭐⭐ **每套主题都要给全**
-     （⭐ 只补浅色会让深色主题回落到字面值 ⇒ ⭐⭐ 门也抓不到）。*/
-  --nb-color-err: #dc2626;              /* ⭐ 文字：state-danger-primary */
-  --nb-color-err-bg: rgb(220 38 38 / .12);
-  --nb-color-err-line: #f0c9c9;
-  --nb-color-log-bg: #f9fafb;             /* markdown-code-block (bluish-50) */
-  --nb-color-log-ink: #61666b;            /* label-secondary (bluish-700) */
-  --nb-color-scroll-thumb: rgba(212, 212, 212, 0.8);   /* neutral-300 */
-  --nb-color-scroll-thumb-strong: rgba(229, 229, 229, 0.9); /* neutral-200 */
-  /* 加载页 token：light 主题对应官方 alias 值 */
-  --nb-color-load-bg: #ffffff;
-  --nb-color-load-ink: #0f1115;
-  --nb-color-load-muted: #81858c;
-  --nb-color-load-ring: rgba(0, 0, 0, 0.1);
-  /* 按钮 token：light 主题对应官方 alias 值 */
-  --nb-color-btn-fill: #0f1115;           /* button-primary-fill (bluish-1000) */
-  --nb-color-btn-fill-hover: #43454a;     /* button-primary-hover (bluish-750) */
-  --nb-color-btn-ink: #ffffff;            /* label-primary-foreground (bluish-00) */
-  --nb-color-btn-border: rgba(0, 0, 0, 0.1);        /* border-l2 */
-  --nb-color-btn-hover: rgba(38, 49, 72, 0.06);     /* interactive-bg-hover #2631480f */
-  --nb-color-btn-active: rgba(38, 49, 72, 0.1);     /* interactive-bg-active #2631481a */
-  --nb-color-btn-danger-hover: rgba(236, 19, 19, 0.05); /* interactive-bg-hover-danger #ec13130d */
-  /* 壳层导航栏 token：浅色主题对应官方交互覆盖层 */
-  --nb-color-nav-hover: rgba(38, 49, 72, 0.06);
-  --nb-color-nav-active: rgba(38, 49, 72, 0.1);
-
-  /* === HeroUI 品牌主色 → dsw brand-primary（浅色中性反色） === */
-  --nb-accent: #0f1115;                   /* brand-primary (bluish-1000) */
-  --nb-accent-foreground: #ffffff;        /* label-primary-foreground (bluish-00) */
-}
-
-/* 自持 UI 专用：溢出渐隐的底色（nb-scroll.css 的 --nb-hint-bg） */
-:root { --nb-hint-bg: #151517; }
-
-/* Tailwind v4 的设计 token 入口：@theme inline 让 `bg-panel`/`text-ink` 等
-   工具类**真的存在**。没有这一段，源码里的语义色 class 会静默失效 ——
-   这正是 4c 守卫要防的那类缺陷。变量本体已改名 --nb-* 以避免自引用。 */
-
-/* Tailwind v4 设计 token 入口：@theme inline 让 bg-panel / text-ink 等语义色
-   工具类**真的存在**。没有这段，源码里的语义色 class 会静默失效 ——
-   正是 nt_neobot_ui_wiring 4c 守卫要防的那类缺陷。
-   变量本体改名 --nb-* 是为避免 @theme 与 :root 的自引用。 */
-/* ── HeroUI 语义色替代 ────────────────────────────────────────────────
- * vendored 树里 `text-muted` / `text-accent` / `text-danger` 来自 **HeroUI**
- * （其 `@theme inline` 把变量内联进工具类）。自持树**不引入 HeroUI**
- * （组件库 = 许可 + 体积 + 行为三道闸），故按**已移植的同一深色盘**
- * 自行定义这三个语义色，让 class **存在**而不是静默失效。
- * 取值对齐上游注释所述的语义（次要文字 / 强调 / 危险）。
+/* ── semantic · 浅金（默认档）───────────────────────────────────────
+ * 实测对比度（正典 §8.1）：
+ *   text/canvas ≈15:1 ✓ · text2/canvas ≈5.2:1 ✓(AA) · accent+深字 ≈7.27:1 ✓
  */
 :root {
-  --nb-muted: #8b8d93;
-  --nb-accent: #7aaaff;
-  --nb-accent-foreground: #0b1020;
-  --nb-danger: #f87171;
-  --nb-danger-foreground: #2a0e0e;
-}
+  --nb-canvas: #faf7f2;
+  --nb-surface1: #ffffff;
+  --nb-surface2: #f3ede3;
+  --nb-border: #e3daca;
+  --nb-text: #1f1b16;
+  --nb-text2: #6e6459;
 
-/* ── 浅色档的次要文字：按 WCAG 反推，不是「看着差不多」───────────────
- * ⛔ 我最初把 `--nb-muted: #8b8d93` 同时用在深浅两档，**没量对比度**。
- *    实测（headless Chrome 量 computed color/bg）：
- *      深色 5.50:1 ✅ ／ **浅色 3.32:1 ⛔**（AA 正文需 4.5:1）
- *    ⇒ 浅色下 `.nb-tagline` / `.text-muted` **不达可读对比**。
- *    而 `STATUS.md` §0 判据② 明写「深浅两套都达可读对比」。
- * ⇒ 浅色档单独给一个更暗的值：按 4.5:1 与浅面板 `#f9fafb` 反推得
- *    亮度上限 ≈0.173 ⇒ 灰阶需 ≤ ≈#737373，取 #6b6d73（略带蓝以贴合色板）。
- *    由 `nt_check_contrast.mjs` 常驻把守，不靠本注释。
- */
-html[data-theme='light'] {
-  --nb-muted: #6b6d73;
-  /* ⭐⭐⭐ 2026-10-09 补 `--nb-danger` 的**浅色档**（此前**只有深色定义**）。
-   *
-   * ⛔ 缺陷实测：`nt_check_layout.mjs` 报「暗色未翻色：标题颜色
-   *   light=rgb(248,113,113) dark=rgb(248,113,113)」—— 两档**完全同色**。
-   *   根因：`--nb-danger: #f87171` 写在 `:root`，而 `html[data-theme='light']`
-   *   **没有覆盖它** ⇒ 任何 `text-danger` 在浅色下仍是那个为深色背景调的
-   *   亮红（对白底对比度约 2.4:1，远低于正文 4.5:1）。
-   *
-   * ⚠️ 这不是「某个组件写错颜色」，是**令牌缺一档** ⇒ 修在令牌层，
-   *   否则每个用 `text-danger` 的地方都要各自记得覆写（而没人会记得）。
-   *
-   * 取值：`#b91c1c`（red-700），与本仓既有 `--nb-color-err: #dc2626` 同族但更深一档，
-   * 对白底实测约 6.4:1，满足正文档；深色档仍用亮红（深底需要更亮的色）。
-   */
-  --nb-danger: #b91c1c;
-  --nb-danger-foreground: #ffffff;
+  --nb-accent: #f0913a;
+  --nb-accent-ink: #1f1b16; /* ⛔ 债务律：accent 上只能配深字 */
+  --nb-accent-soft: #fdf1e2; /* accent 的弱化档（选中行底/hover） */
 
-  /* ── 按钮/导航/提示的**浅色档**（此前这一整组**只有深色定义**）─────
-   * ⭐ 来源：OpenMausBot 的**皮肤分层法**（CSS-first 令牌，`@theme` 给默认深色档、
-   *   每个 `[data-skin]` 块完整重声明）。本仓此前只对**少数几个**语义色
-   *   补了浅色档 ⇒ 按钮组整组漏掉。
-   *
-   * ⛔ 实测后果（不是推测，见 `nt_token_themes.mjs` 的静态审计）：
-   *   · `--nb-btn-border: rgba(255,255,255,0.14)` = **白底上的白边 ⇒ 按钮隐形**
-   *   · `--nb-btn-ink: #f9fafb` = 近白字；若浅色档按钮底变浅 ⇒ **白字白底 ⇒ 读不出**
-   *   · `--nb-btn-active/fill: #2c2c2e` = 浅色下仍是深灰块 ⇒ 主题切换**只变一半**
-   * ⇒ 与 `--nb-danger` 同型：**令牌缺一档**，故仍修在令牌层。
-   *
-   * 取值口径：对白面板 `#ffffff`/`#f9fafb` 反推，正文档 ≥4.5:1；
-   * 边框/悬停这类**非文字**元素按 WCAG 3:1 非文本对比取。
-   */
+  --nb-danger: #b3261e;
+  --nb-danger-soft: #fceceb;
+  --nb-success: #1f6b3a;
+  --nb-warning: #8a5a00;
+
+  /* 控件 —— 浅色下按钮是白底 + 深字 + 1pt 边（纪律①：不用阴影做层级） */
   --nb-btn-fill: #ffffff;
-  --nb-btn-fill-hover: #f1f2f4;
-  --nb-btn-hover: #f1f2f4;
-  --nb-btn-active: #e6e8ec;
-  --nb-btn-ink: #16181d;          /* 白底约 16.9:1 */
-  --nb-btn-border: rgba(0, 0, 0, 0.14);  /* 白底上白边会隐形 ⇒ 必须翻成黑边 */
-  --nb-btn-danger-hover: rgba(185, 28, 28, 0.10);
-  --nb-nav-active: #dbe4f5;      /* 深色档 #23324d 的浅色对应（选中行底色） */
-  --nb-info-hover: #2f5fd0;      /* 深色档 #4176e6 压深以保白底对比 */
+  --nb-btn-fill-hover: #f7f1e6;
+  --nb-btn-hover: #f7f1e6;
+  --nb-btn-active: #f3ede3;
+  --nb-btn-ink: #1f1b16;
+  --nb-btn-border: rgba(31, 27, 22, 0.14);
+
+  --nb-nav-active: #f3ede3;
+  --nb-nav-active-ink: #1f1b16;
+  --nb-info-hover: #f7f1e6;
+
+  --nb-code-bg: #f3ede3;
+  --nb-scrim: rgba(31, 27, 22, 0.32);
+  /* ⭐ 唯一允许的阴影：浮层（脱离文档流，必须与画布分离）。
+   *   它**不是** elevation 手段，层级仍由面值+边承担。 */
+  --nb-shadow-float: 0 8px 24px -8px rgba(31, 27, 22, 0.18);
 }
 
-:root {
-  --nb-btn-active: #2c2c2e;
-  --nb-btn-border: rgba(255,255,255,0.14);
-  --nb-btn-danger-hover: rgba(248,113,113,0.16);
-  --nb-btn-fill: #2c2c2e;
-  --nb-btn-fill-hover: #3a3a3c;
-  --nb-btn-hover: #2c2c2e;
-  --nb-btn-ink: #f9fafb;
-  --nb-nav-active: #23324d;
-  --nb-info-hover: #4176e6;
+/* ⭐ macOS 专属：交通灯在左上 ⇒ 顶栏左侧让位 78px（推导见 app.css）。 */
+html[data-platform='macos'] {
+  --nb-traffic-inset: 78px;
 }
 
-/* ═══ Tailwind v4 设计 token ═══════════════════════════════════════
- * 显式写全**源码实际用到**的语义色（bg-panel / text-ink / text-muted …）。
- * ⛔ 缺这一段 = 这些 class 在产物里**根本不存在** ⇒ 样式静默失效。
- * 门 nt_neobot_ui_wiring 的 **4c 守卫**就是为这件事设的。
- * ⚠️ `@theme` 只认带命名空间的自定义属性（--color-*），
- *    写成裸 `muted:` 不会生成任何工具类 —— 我踩过。
+/* ── semantic · 深色档 ──────────────────────────────────────────────
+ * ⭐ 本档是**同构重声明**，不是「反色」：每个颜色令牌都必须在此出现。
+ *   门 `nt_token_themes.mjs` 按值的字面形态分类后要求「颜色令牌两档齐全」。
+ */
+html[data-theme='dark'] {
+  --nb-canvas: #17161a;
+  --nb-surface1: #1f1e23;
+  --nb-surface2: #26252b;
+  --nb-border: #38363f;
+  --nb-text: #f2efe9;
+  --nb-text2: #a9a49c;
+
+  --nb-accent: #f0913a;
+  --nb-accent-ink: #1f1b16;
+  --nb-accent-soft: #33271a;
+
+  --nb-danger: #f2837c;
+  --nb-danger-soft: #33201f;
+  --nb-success: #7fc79b;
+  --nb-warning: #e0b062;
+
+  --nb-btn-fill: #26252b;
+  --nb-btn-fill-hover: #302f36;
+  --nb-btn-hover: #302f36;
+  --nb-btn-active: #38363f;
+  --nb-btn-ink: #f2efe9;
+  --nb-btn-border: rgba(242, 239, 233, 0.16);
+
+  --nb-nav-active: #26252b;
+  --nb-nav-active-ink: #f2efe9;
+  --nb-info-hover: #302f36;
+
+  --nb-code-bg: #26252b;
+  --nb-scrim: rgba(0, 0, 0, 0.55);
+  --nb-shadow-float: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
+}
+
+/* ⭐ 兼容旧档名：新 UI 默认浅金；`system` 跟随系统。
+   保留 light/dark 两个显式值以满足既有门（theme-persist 走这两档）。 */
+html[data-theme='light'] {
+  --nb-canvas: #faf7f2;
+  --nb-surface1: #ffffff;
+  --nb-surface2: #f3ede3;
+  --nb-border: #e3daca;
+  --nb-text: #1f1b16;
+  --nb-text2: #6e6459;
+  --nb-accent: #f0913a;
+  --nb-accent-ink: #1f1b16;
+  --nb-accent-soft: #fdf1e2;
+  --nb-danger: #b3261e;
+  --nb-danger-soft: #fceceb;
+  --nb-success: #1f6b3a;
+  --nb-warning: #8a5a00;
+  --nb-btn-fill: #ffffff;
+  --nb-btn-fill-hover: #f7f1e6;
+  --nb-btn-hover: #f7f1e6;
+  --nb-btn-active: #f3ede3;
+  --nb-btn-ink: #1f1b16;
+  --nb-btn-border: rgba(31, 27, 22, 0.14);
+  --nb-nav-active: #f3ede3;
+  --nb-nav-active-ink: #1f1b16;
+  --nb-info-hover: #f7f1e6;
+  --nb-code-bg: #f3ede3;
+  --nb-scrim: rgba(31, 27, 22, 0.32);
+  --nb-shadow-float: 0 8px 24px -8px rgba(31, 27, 22, 0.18);
+}
+
+/* ═══ Tailwind v4 桥接 ═══════════════════════════════════════════
+ * ⛔ 缺这一段 = bg-panel / text-ink 这类 class 在产物里**根本不存在**
+ *    ⇒ 样式静默失效。门 nt_neobot_ui_wiring 的 4c 守卫就是为这件事设的。
+ * ⚠️ `@theme` 只认带命名空间的自定义属性（--color-*），裸 `muted:` 不生成任何工具类。
  */
 @theme inline {
-  --color-canvas: var(--nb-color-canvas);
-  --color-panel: var(--nb-color-panel);
-  --color-panel-2: var(--nb-color-panel-2);
-  --color-panel-hover: var(--nb-color-panel-hover);
-  --color-line: var(--nb-color-line);
-  --color-line-strong: var(--nb-color-line-strong);
-  --color-ink: var(--nb-color-ink);
-  --color-muted: var(--nb-muted);
+  --color-canvas: var(--nb-canvas);
+  --color-surface1: var(--nb-surface1);
+  --color-surface2: var(--nb-surface2);
+  --color-line: var(--nb-border);
+  --color-ink: var(--nb-text);
+  --color-ink2: var(--nb-text2);
+  --color-muted: var(--nb-text2);
   --color-accent: var(--nb-accent);
-  --color-accent-foreground: var(--nb-accent-foreground);
+  --color-accent-ink: var(--nb-accent-ink);
+  --color-accent-soft: var(--nb-accent-soft);
   --color-danger: var(--nb-danger);
-  --color-danger-foreground: var(--nb-danger-foreground);
-  --color-info: var(--nb-color-info);
-  --color-info-hover: var(--nb-info-hover);
-  --color-ok: var(--nb-color-ok);
-  --color-log-bg: var(--nb-color-log-bg);
-  --color-log-ink: var(--nb-color-log-ink);
-  --color-load-bg: var(--nb-color-load-bg);
-  --color-load-ink: var(--nb-color-load-ink);
-  --color-load-muted: var(--nb-color-load-muted);
-  --color-load-ring: var(--nb-color-load-ring);
-  --color-btn-active: var(--nb-btn-active);
-  --color-btn-border: var(--nb-btn-border);
-  --color-btn-danger-hover: var(--nb-btn-danger-hover);
+  --color-danger-soft: var(--nb-danger-soft);
+  --color-success: var(--nb-success);
+  --color-warning: var(--nb-warning);
   --color-btn-fill: var(--nb-btn-fill);
   --color-btn-fill-hover: var(--nb-btn-fill-hover);
   --color-btn-hover: var(--nb-btn-hover);
+  --color-btn-active: var(--nb-btn-active);
   --color-btn-ink: var(--nb-btn-ink);
+  --color-btn-border: var(--nb-btn-border);
   --color-nav-active: var(--nb-nav-active);
-  --color-scroll-thumb: var(--nb-color-scroll-thumb);
-  --color-scroll-thumb-strong: var(--nb-color-scroll-thumb-strong);
-}
-
-/* ───────────────────────── 尺度（spacing / control / type） ─────────────────────────
- *
- * ⛔ 这套变量存在的理由不是「整洁」，是**可判据**：此前每个组件各自写
- *    `padding: 4px 10px` / `height: 26px`，于是「按钮高度不一致」
- *    「间距没有节奏」这类缺陷**没有任何数字可断言** —— 门只能截图给人看。
- *    有了尺度，同类缺陷可以写成断言：顶栏所有控件高度必须等于
- *    `--nb-ctl-h`，间距必须是 `--nb-gap-*` 之一。
- *
- * 命名：ctl = control（可点控件），gap = 间距档，fs = 字号档。
- * 档位取 2 的倍数便于像素对齐；只保留**实际用到的**档（不预置空洞枚举）。
- */
-:root {
-  /* 控件高度。⛔ 顶栏内所有 button/select/input 必须相等 —— 差 2px 就会被读成「挤在一起」。 */
-  --nb-ctl-h: 28px;
-  /* 侧栏与会话项（比顶栏控件高，因为它要放两行文字 + 可点整行）。 */
-  /* ⭐⭐⭐ 2026-10-04 校正：⭐ 改**刻度**去对齐既有实现，⭐⛔ 不是反过来。
-   * ⛔ 改前 `--nb-row-h: 30px` / `--nb-row-2-h: 44px` **声明了但零消费**。
-   * ⭐⭐ 而真实实现（`neobot-root.tsx`）是 **26px / 36px**。
-   * ⭐⭐ 若我按旧刻度改两处调用点 ⇒ ⭐⭐ **凭空改变视觉**（+4px/+8px），
-   *   ⭐⭐ 而本轮目标是「统一布局」，⛔ 不是「重设计尺寸」。
-   * ⇒ ⭐⭐ 正确做法：**刻度对齐既有实现** ⇒ 调用点零改动 ⇒ 视觉**逐像素不变**，
-   *   ⭐⭐ 同时消灭孤儿变量。⭐⭐ 这就是「单一真源」的正确方向：
-   *   ⭐⭐ 真源是**事实**（当前视觉），⛔ 不是愿望。
-   * ⚠️ 若日后要改这两个高度，⭐⭐ 只改**这里一处**。*/
-  --nb-row-h: 26px;
-  --nb-row-2-h: 36px;
-
-  /* 间距节奏：4 / 8 / 12 / 16 / 24。 */
-  --nb-gap-1: 4px;
-  --nb-gap-2: 8px;
-  --nb-gap-3: 12px;
-  --nb-gap-4: 16px;
-  --nb-gap-6: 24px;
-
-  /* 圆角：小控件 6px / 卡片与输入 10px / 药丸 999px。 */
-  --nb-r-ctl: 6px;
-  --nb-r-card: 10px;
-  --nb-r-pill: 999px;
-
-  /* 字号：11 小注 / 12 次要 / 13 正文 / 15 标题。 */
-  --nb-fs-xs: 11px;
-  --nb-fs-sm: 12px;
-  --nb-fs-md: 13px;
-  --nb-fs-lg: 15px;
-
-  /* 栏高：顶栏与对话区头必须等高，否则左右两栏在同一水平线上「错位」。 */
-  /* ⭐⭐⭐ 2026-10-03「栏族」语义层（吸收 dsh / douchat 的做法）
-   *
-   * ⛔ 改前的问题：`--nb-bar-h: 48px` 是**孤立的单个值**，
-   *    而 `--nb-gap-*` 是**间距刻度** ⇒ ⭐⭐ **栏高与内距没有共同基准**，
-   *    于是每根栏各写各的 `height` / `padding` ⇒ 「所有栏看起来不统一」。
-   *
-   * ⭐ 解法（照 douchat 的 `--rail` / `--sidebar` 分层思路）：
-   *    ⭐ **把「栏」升成一等概念**：一族栏共享 **栏高** 与 **栏内距**。
-   *    ⭐ 刻度取自既有 `--nb-gap-*`（4 的倍数）⇒ ⭐ **不引入新刻度，不冲突**。
-   *
-   * ⭐⭐ 为什么栏高是 44 而不是照抄 `--nb-bar-h: 48px`：
-   *    ⭐ 48 是**顶栏**（品牌 + 按钮 + 交通灯让位）的高度；
-   *    ⭐⭐ 而**次级栏**（会话头/输入区外框/状态行）应当**更矮**，
-   *    ⭐⭐ 否则三根栏等高会显得笨重。⇒ ⭐ **一族一值，而不是全局一个值**。
-   */
-  --nb-bar-h: 48px;            /* 顶栏（保留原值，勿改：交通灯 y=19.5 + 12px 灯 ⇒ 需 ≥44）*/
-  --nb-bar-h-sub: 44px;        /* ⭐⭐ 次级栏族（会话头 / 输入区 / 状态行）*/
-  --nb-bar-pad-y: 10px;        /* 栏的上下内距 */
-  --nb-bar-pad-x: var(--nb-gap-4);   /* 栏的左右内距 */
-  /* ⭐⭐ 交通灯让位量（Apple HIG，Overlay 标题栏）。
-   *
-   * ⭐⭐ **这里只声明「默认 0px」，78px 在 `shell.css` 的
-   * `[data-platform='macos']` 里覆盖** —— ⭐⭐ 而**不是**像上一版注释
-   * 声称的「数字全收在此」。
-   * ⭐⭐ 为什么必须这样分工（⭐ 改前我写错了，已实测确认）：
-   *   ⛔ 若此处**不声明**默认 `0px`，非 macOS 上 `--nb-traffic-inset`
-   *      **无定义** ⇒ `padding: 0 calc(var(--nb-bar-pad-x) + var(--nb-traffic-inset))`
-   *      **整条声明失效** ⇒ ⭐⭐ Windows/Linux 的 `.nb-bar` **连右边距都没了**。
-   *   ⇒ ⭐⭐ 所以：**默认在此、平台值在平台选择器**，两者都要有。 */
-  --nb-traffic-inset: 0px;
-  /* 对话正文列宽。⛔ 不设上限时超宽屏上气泡会拉到一行几百字，无法阅读。 */
-  --nb-col-w: 760px;
-  /* 侧栏宽。 */
-  --nb-side-w: 260px;
+  --color-nav-active-ink: var(--nb-nav-active-ink);
+  --color-info-hover: var(--nb-info-hover);
+  --color-code: var(--nb-code-bg);
 }

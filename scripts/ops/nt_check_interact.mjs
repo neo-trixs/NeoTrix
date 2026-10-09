@@ -88,6 +88,13 @@ const MAIN_STUB = `(() => {
       read_run_logs: 'gate logs',
       get_dsh_plugins: [],
       check_desktop_update: null,
+          // ── 2026-10-09 UI 重写后补桩：新界面调用面已变（转录体直接取
+    //    neobot_convo_messages；轨迹取 neobot_run_list；停止取 neobot_stop_all）。
+    //    ⭐ 取值按 Rust 契约返回类型给，不凭印象。
+      neobot_convo_messages: convos.map((c, i) => ({ seq: i + 1, id: 'm' + (i + 1), convo_id: c.id, role: i % 2 ? 'user' : 'assistant', text: '门样本消息 ' + (i + 1) })),
+          neobot_run_list: [{ id: 'r1', title: 'run 1', status: 'done', output: 'ok' }],
+          neobot_send: { ok: true },
+          neobot_stop_all: null,
       neobot_convo_list: convos,
       neobot_core_capabilities: { crystal_version: 'gate', tool_count: 6, model: 'gate-model', model_source: 'gate-src' },
       neobot_usage_summary: { days: 1, input: 0, cached: 0, written: 0, output: 0, requests: 0, tokens: 0, rows: [] },

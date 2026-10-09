@@ -69,6 +69,11 @@ const STUB = `(() => {
     open_external_url: null, write_clipboard_text: null,
     get_pet_status: { enabled: false, visible: false, active_pet: '', pet_size: null },
     get_pet_asset: null, move_pet_window: null, set_pet_ignore_cursor_events: null,
+        // ── 2026-10-09 UI 重写后补桩：新界面调用面已变（转录体直接取
+    //    neobot_convo_messages；轨迹取 neobot_run_list；停止取 neobot_stop_all）。
+    //    ⭐ 取值按 Rust 契约返回类型给，不凭印象。
+    neobot_convo_messages: convos.map((c, i) => ({ seq: i + 1, id: 'm' + (i + 1), convo_id: c.id, role: i % 2 ? 'user' : 'assistant', text: '门样本消息 ' + (i + 1) })),
+        neobot_run_list: [{ id: 'r1', title: 'run 1', status: 'done', output: 'ok' }],
     neobot_convo_list: convos,
     neobot_member_list: [{ id: 'neo', kind: 'agent', display: 'neo' }],
     neobot_core_capabilities: { crystal_version: 'v', tool_count: 6, model: 'qwen3-max', model_source: 'provider' },

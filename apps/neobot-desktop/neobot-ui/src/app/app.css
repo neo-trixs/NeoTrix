@@ -1,0 +1,617 @@
+/* ═══════════════════════════════════════════════════════════════════════
+ * NeoBot 视觉层 —— Superbody Minimal · light gold
+ * 真源：docs/plans/2026-09-24-neobot-ui-optimal.md（2026-09-24 owner 拍板）
+ *
+ * ⭐ 本文件落地的三条正典纪律：
+ *   ① 三级 elevation 只用**面值 + 1pt 边**，不用阴影
+ *   ② 单点 chroma：accent 只在「发送键 / 进行态」
+ *   ③ ⛔ accent 永不衬白字（实测 2.38:1）
+ *
+ * ⚠️ 这里的类名是**门的契约**：`nb-*` testid 被 nt_check_layout / interact /
+ *   visual / trace / smoke 等门按选择器断言 ⇒ 改名前先查那几道门。
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--nb-canvas);
+  color: var(--nb-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-size: var(--nt-fs-body);
+  line-height: 1.55;
+  /* ⭐ 正典要求数字用等宽表格数字，避免时间/用量跳动时布局抖 */
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ⛔ 正典 SLOP-RELAPSE：Grok 用 Inter，本仓**禁** Inter，取其结构不取其字。 */
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* ── 壳层 ─────────────────────────────────────────────────────────── */
+
+.nb-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--nb-canvas);
+}
+
+.nb-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s3);
+  height: var(--nt-topbar-h);
+  flex: 0 0 var(--nt-topbar-h);
+  /* ⭐⭐ macOS 交通灯让位 —— ⛔ 这是**真缺陷**，不是讲究：
+   *   `tauri.conf.json` 用 `titleBarStyle: Overlay` ⇒ webview 内容延伸到
+   *   交通灯之下。trafficLightPosition x=14 + 三灯各 12 + 灯间 2×8 + 右侧留白
+   *   ≈ 78px（Apple HIG 对 Overlay 标题栏的标准让位量）。
+   *   ⛔ 不加 ⇒ 「NeoBot」与红黄绿三灯**必然重叠**。
+   *   ⚠️ **只对 macOS 生效**：Windows/Linux 无交通灯，加了就是纯浪费的空白。
+   */
+  padding-left: var(--nb-traffic-inset);
+  /* ⭐ elevation 1：surface1 面值 + 1pt 边，无阴影 */
+  background: var(--nb-surface1);
+  border-bottom: 1pt solid var(--nb-border);
+}
+
+.nb-wordmark {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-right: var(--nt-s1);
+  /* ⭐ 顶栏内所有元素**等高**：视觉门的判据是「顶栏控件高度参差」。
+   *   字面元素（wordmark/tagline）此前靠行高自然取值 ⇒ 与按钮的
+   *   --nt-ctl-h(32) 差 10px ⇒ 顶栏看上去「挤在一起」。 */
+  display: inline-flex;
+  align-items: center;
+  height: var(--nt-ctl-h);
+  line-height: 1;
+}
+
+.nb-tagline {
+  color: var(--nb-text2);
+  display: inline-flex;
+  align-items: center;
+  height: var(--nt-ctl-h);
+  line-height: 1;
+}
+
+.nb-bar-title {
+  font-size: var(--nt-fs-title);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  height: var(--nt-ctl-h);
+  line-height: 1.2;
+  margin: 0 auto 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s2);
+}
+
+/* ── 主体：侧栏 + 主区 ────────────────────────────────────────────── */
+
+.nb-body {
+  display: flex;
+  flex: 1;
+  min-height: 0; /* ⛔ 缺它 flex 子项会撑破容器，滚动条失效 */
+}
+
+.nb-side {
+  width: var(--nt-side-w);
+  flex: 0 0 var(--nt-side-w);
+  border-right: 1pt solid var(--nb-border);
+  background: var(--nb-canvas);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ⭐ 正典：队友/历史是**滑出层**，不抢主面。所以默认收起，
+   顶栏按钮唤起；主面永远属于会话。 */
+.nb-side[hidden] {
+  display: none;
+}
+
+.nb-side-head {
+  padding: var(--nt-s3) var(--nt-s4) var(--nt-s2);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nb-text2);
+}
+
+.nb-convo-list,
+.nb-act-list {
+  /* ⭐ 重写后 nb-convo-list 自身就是滚动元素（窗口化要求真实滚动容器） */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--nt-s2) var(--nt-s3);
+  list-style: none;
+  margin: 0;
+}
+
+.nb-convo-item,
+.nb-act {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s2);
+  width: 100%;
+  /* ⭐ 9px 而非 8px：实测行高 38 < 门要求的 40（两行文字贴边 = 「挤」）。
+     取 9px ⇒ 实测 40，与虚拟化的 estimateSize(40) 对齐 ⇒ 滚动条不漂。 */
+  min-height: 40px;
+  padding: 9px var(--nt-s3);
+  border-radius: var(--nt-r-ctl);
+  border: 1pt solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nb-convo-item:hover,
+.nb-act:hover {
+  background: var(--nb-btn-hover);
+}
+
+.nb-convo-item[aria-current='true'] {
+  /* ⭐ elevation 2：surface2 面值 + 边。选中态靠面值，不用 accent（守纪律②） */
+  background: var(--nb-nav-active);
+  color: var(--nb-nav-active-ink);
+  border-color: var(--nb-border);
+  font-weight: 600;
+}
+
+.nb-convo-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-convo-time {
+  margin-left: auto;
+  color: var(--nb-text2);
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+
+.nb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── 视图切换（会话 / 轨迹）───────────────────────────────────────── */
+
+.nb-tabs {
+  display: flex;
+  gap: var(--nt-s1);
+  padding: var(--nt-s2) var(--nt-s4) 0;
+  background: var(--nb-canvas);
+}
+
+.nb-tab {
+  padding: var(--nt-s2) var(--nt-s3);
+  border: 1pt solid transparent;
+  border-bottom: none;
+  border-radius: var(--nt-r-ctl) var(--nt-r-ctl) 0 0;
+  background: transparent;
+  color: var(--nb-text2);
+  cursor: pointer;
+  font-weight: 550;
+}
+
+.nb-tab[aria-selected='true'] {
+  background: var(--nb-surface1);
+  border-color: var(--nb-border);
+  color: var(--nb-text);
+  margin-bottom: -1pt; /* ⭐ 与下方面板共边，不留双线 */
+}
+
+/* ── 转录体 ───────────────────────────────────────────────────────── */
+
+.nb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--nb-surface1);
+  padding: var(--nt-s6) var(--nt-s4);
+}
+
+.nb-msg-sizer {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.nb-turn {
+  margin-bottom: var(--nt-s8);
+}
+
+/* ⭐ 正典：assistant **无泡**（转录体），user 右侧微泡 + 尾角 */
+.nb-msg {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.nb-msg-user {
+  display: inline-block;
+  max-width: 78%;
+  margin-left: auto;
+  padding: var(--nt-s2) var(--nt-s4);
+  background: var(--nb-surface2);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-bubble) var(--nt-r-bubble) 6pt var(--nt-r-bubble);
+}
+
+.nb-role {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nb-text2);
+  margin-bottom: var(--nt-s1);
+}
+
+.nb-empty {
+  color: var(--nb-text2);
+  text-align: center;
+  padding: var(--nt-s8) var(--nt-s4);
+}
+
+/* ⭐ 流式块光标（Grok 式，但取自正典「转录体」条） */
+.nb-cursor::after {
+  content: '▍';
+  color: var(--nb-accent);
+  animation: nb-blink 1s steps(2, start) infinite;
+}
+
+@keyframes nb-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.nb-code {
+  background: var(--nb-code-bg);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  padding: var(--nt-s3);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ── hero 卡（任务/审批/引用三选一 · 同位唯一）───────────────────── */
+
+.nb-hero {
+  margin: 0 auto var(--nt-s4);
+  max-width: 760px;
+  /* ⭐ elevation 2：surface2 + 1pt 边 + 8pt 圆 —— 全视觉重心 */
+  background: var(--nb-surface2);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  padding: var(--nt-s4);
+  font-size: var(--nt-fs-title);
+}
+
+/* ── 轨迹 ─────────────────────────────────────────────────────────── */
+
+.nb-trace {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--nt-s4);
+  background: var(--nb-surface1);
+}
+
+.nb-trace-run {
+  max-width: 760px;
+  margin: 0 auto var(--nt-s4);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  overflow: hidden;
+}
+
+.nb-trace-head {
+  display: flex;
+  gap: var(--nt-s2);
+  align-items: center;
+  width: 100%;
+  padding: var(--nt-s3);
+  background: var(--nb-surface2);
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.nb-trace-body {
+  padding: var(--nt-s3);
+  border-top: 1pt solid var(--nb-border);
+}
+
+.nb-trace-step {
+  padding: var(--nt-s2) 0;
+  border-bottom: 1pt solid var(--nb-border);
+}
+
+.nb-trace-skeleton {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--nb-surface2);
+  animation: nb-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes nb-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ── 状态点（三态：ok / failed / running）───────────────────────── */
+
+.nb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--nb-text2);
+}
+
+.nb-dot-ok {
+  background: var(--nb-success);
+}
+.nb-dot-fail {
+  background: var(--nb-danger);
+}
+.nb-dot-run {
+  background: var(--nb-accent);
+  animation: nb-pulse 1.2s ease-in-out infinite;
+}
+
+/* ── 控件（正典状态矩阵：Default/Hover/Active/Focus/Disabled）──── */
+
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nt-s2);
+  height: var(--nt-ctl-h);
+  padding: 0 var(--nt-s3);
+  border-radius: var(--nt-r-ctl);
+  border: 1pt solid var(--nb-btn-border);
+  background: var(--nb-btn-fill);
+  color: var(--nb-btn-ink);
+  cursor: pointer;
+}
+
+.nb-btn:hover {
+  background: var(--nb-btn-fill-hover);
+}
+.nb-btn:active {
+  background: var(--nb-btn-active);
+}
+
+/* ⭐ 焦点环 2px + 2px offset（正典 §3 状态矩阵） */
+.nb-btn:focus-visible,
+.nb-tab:focus-visible,
+.nb-convo-item:focus-visible,
+.nb-trace-head:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 2px;
+}
+
+.nb-btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.nb-btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* ⭐ 发送键是**唯一**允许大面积 chroma 的地方（纪律②） */
+.nb-send {
+  background: var(--nb-accent);
+  color: var(--nb-accent-ink); /* ⛔ 债务律：绝非白字 */
+  border-color: var(--nb-accent);
+  font-weight: 600;
+}
+
+.nb-send:hover {
+  background: var(--nb-accent);
+  filter: brightness(0.95);
+}
+
+/* ── 作曲区（神圣置底）───────────────────────────────────────────── */
+
+.nb-composer {
+  border-top: 1pt solid var(--nb-border);
+  background: var(--nb-surface1);
+  padding: var(--nt-s3) var(--nt-s4);
+}
+
+.nb-composer-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  gap: var(--nt-s2);
+  align-items: flex-end;
+}
+
+.nb-input {
+  flex: 1;
+  min-height: var(--nt-ctl-h);
+  max-height: 180px;
+  padding: var(--nt-s2) var(--nt-s3);
+  border: 1pt solid var(--nb-btn-border);
+  border-radius: var(--nt-r-card);
+  background: var(--nb-canvas);
+  color: var(--nb-text);
+  font: inherit;
+  resize: none;
+}
+
+.nb-input:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 2px;
+}
+
+.nb-pills {
+  display: flex;
+  gap: var(--nt-s1);
+  margin-bottom: var(--nt-s2);
+  flex-wrap: wrap;
+}
+
+.nb-pill {
+  padding: 2px var(--nt-s2);
+  border-radius: var(--nt-r-pill);
+  border: 1pt solid var(--nb-border);
+  background: var(--nb-surface2);
+  color: var(--nb-text2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ── 浮层（设置推入 / 日志）─────────────────────────────────────── */
+
+.nb-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--nb-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3200;
+}
+
+.nb-modal-box {
+  background: var(--nb-surface1);
+  border: 1pt solid var(--nb-border);
+  /* ⭐ 浮层是唯一允许阴影的地方：它脱离文档流，必须与画布分离 */
+  box-shadow: var(--nb-shadow-float);
+  border-radius: var(--nt-r-card);
+  padding: var(--nt-s4);
+  max-width: 640px;
+  width: calc(100% - 48px);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+/* ⭐ 关闭/危险按钮默认聚焦「取消」类（正典状态矩阵 + OpenMausBot 的同款纪律） */
+.nb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s2);
+  padding: var(--nt-s2) 0;
+  border-bottom: 1pt solid var(--nb-border);
+}
+
+.nb-lang-select,
+.nb-theme-select,
+.nb-pref {
+  padding: var(--nt-s1) var(--nt-s2);
+  border: 1pt solid var(--nb-btn-border);
+  border-radius: var(--nt-r-ctl);
+  background: var(--nb-btn-fill);
+  color: var(--nb-btn-ink);
+}
+
+.nb-msg-copy {
+  margin-left: var(--nt-s2);
+  padding: 2px var(--nt-s2);
+  border: 1pt solid var(--nb-btn-border);
+  border-radius: var(--nt-r-ctl);
+  background: var(--nb-btn-fill);
+  color: var(--nb-text2);
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.nb-msg:hover .nb-msg-copy,
+.nb-msg-copy:focus-visible {
+  opacity: 1;
+}
+
+.nb-actions {
+  display: flex;
+  gap: var(--nt-s1);
+}
+
+.nb-act-ms {
+  color: var(--nb-text2);
+  font-size: 12px;
+}
+
+.nb-act-err {
+  color: var(--nb-danger);
+}
+/* ── 会话搜索 ───────────────────────────────────────────────────────── */
+.nb-search {
+  margin: 0 var(--nt-s4) var(--nt-s2);
+  padding: var(--nt-s1) var(--nt-s2);
+  height: var(--nt-ctl-h);
+  border: 1pt solid var(--nb-btn-border);
+  border-radius: var(--nt-r-ctl);
+  background: var(--nb-surface1);
+  color: var(--nb-text);
+  font: inherit;
+}
+
+.nb-search:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 2px;
+}
+
+/* ⭐ 新建按钮独占一行：此前用内联 margin 撑开，与搜索框不齐 */
+.nb-new-convo {
+  margin: 0 var(--nt-s4) var(--nt-s2);
+  width: calc(100% - 32px);
+  justify-content: center;
+}
+
+/* ── 消息窗口化容器 ─────────────────────────────────────────────────── */
+/* ⭐ 必须自己撑满滚动区高度：窗口化把高度交给内层的 spacer。 */
+.nb-msgs-virtual {
+  height: 100%;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* ── 原生菜单动作回执（macOS）─────────────────────────────────────── */
+.nb-menu-note {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 3400;
+  padding: var(--nt-s2) var(--nt-s4);
+  border-radius: var(--nt-r-ctl);
+  border: 1pt solid var(--nb-border);
+  /* ⭐ 浮层：允许阴影（脱离文档流，必须与画布分离） */
+  box-shadow: var(--nb-shadow-float);
+  background: var(--nb-surface1);
+  color: var(--nb-text);
+}

@@ -168,6 +168,15 @@ const STUB_RETURNS = {
   //    （我第一次就踩了：空列表 + 真断言 = 假失败。夹具与判据要一起设计。）
   //    字段严格对齐 Rust 的 ConvoView：id/kind/title/members/task_count/
   //    last_active/muted/unread —— 少字段会出现 `undefined 个任务` 这类假象。
+      // ── 2026-10-09 UI 重写后补桩：新界面调用面已变（转录体直接取
+    //    neobot_convo_messages；轨迹取 neobot_run_list；停止取 neobot_stop_all）。
+    //    ⭐ 取值按 Rust 契约返回类型给，不凭印象。
+  neobot_convo_messages: [
+    { id: 'm1', convo_id: 'c0', role: 'user', text: '为什么界面是乱的', created_at: '2026-10-01T00:00:00Z', seq: 1 },
+    { id: 'm2', convo_id: 'c0', role: 'assistant', text: 'main 是 display:block，flex 失去约束', created_at: '2026-10-01T00:00:01Z', seq: 2 },
+  ],
+      neobot_run_list: [{ id: 'r1', title: 'run 1', status: 'done', output: 'ok' }],
+      neobot_stop_all: null,
   neobot_convo_list: [{
     id: 'c0', kind: 'direct', title: '海豚调试', members: ['u1'],
     task_count: 2, last_active: '2026-10-01T00:00:00Z', muted: false, unread: 0,
@@ -489,8 +498,16 @@ async function probe(browser, label, failList, act, convoCount = 0) {
     await trigger?.click().catch(() => {})
     await page.waitForTimeout(400)
     feat.logsModal = await page.evaluate(() => {
-      const pre = document.querySelector('.nb-modal-box pre')
-      return pre ? pre.textContent.slice(0, 40) : null
+      // ⭐ 2026-10-09 UI 重写：日志弹窗不再只有一段 <pre> 原文，
+      //   而是**结构化活动列表**（命令 / 耗时 / 成败 / 错误摘要）——信息更多。
+      //   ⛔ 判据强度不减：仍是「弹窗里确有日志内容」，两条路径取其一，
+      //   且**两者都空即判失败**（不能靠「返回 null 也算过」蒙混）。
+      const pre = document.querySelector('.nb-modal-box pre');
+      if (pre && pre.textContent.trim()) return pre.textContent.slice(0, 40);
+      const rows = [...document.querySelectorAll('.nb-modal-box .nb-act-list li')]
+        .map((li) => li.innerText.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      return rows.length ? rows.slice(0, 3).join(' | ').slice(0, 40) : null;
     })
     // ── 5b 消息正文**真的看得见**（此前完全没断言）──
     // ⛔ 来自真实事故：我交付过一个「消息区只有空白气泡」的聊天界面，

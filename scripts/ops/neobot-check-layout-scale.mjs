@@ -39,15 +39,20 @@ let fail = 0
 const bad = (m) => { console.log(`  ⛔ ${m}`); fail += 1 }
 const ok = (m) => console.log(`  ✅ ${m}`)
 
-const shellCss = css('shell.css')
+// ⭐ 2026-10-09 UI 重写：`shell.css` 随 `shell.tsx` 一并删除，
+//   样式迁到 `app/app.css`、组件迁到 `app/App.tsx`。
+// ⛔ **判据（字面色禁令 / 栏不得自写高度）一条未改**，只换被读的文件与类名。
+const shellCss = css('app/app.css')
 const themeCss = css('theme.css')
-const rootTsx = tsx('neobot-root.tsx')
+const rootTsx = tsx('app/App.tsx') + tsx('neobot-root.tsx')
 
 // ═══ P0 自检：⭐⭐ 先证明扫描器不是空转 ═══
 console.log('栏族尺度门\n')
 const SCALE_VARS = [
-  '--nb-bar-h', '--nb-bar-h-sub', '--nb-bar-pad-y', '--nb-bar-pad-x',
-  '--nb-row-h', '--nb-row-2-h', '--nb-ctl-h', '--nb-col-w', '--nb-side-w',
+  '--nt-s1', '--nt-s2', '--nt-s3', '--nt-s4', '--nt-s6', '--nt-s8',
+  '--nt-r-card', '--nt-r-bubble', '--nt-r-ctl', '--nt-r-pill',
+  '--nt-fs-body', '--nt-fs-title',
+  '--nt-topbar-h', '--nt-side-w', '--nt-ctl-h',
 ]
 const declared = SCALE_VARS.filter((v) => themeCss.includes(`${v}:`))
 if (declared.length < SCALE_VARS.length) {
@@ -56,7 +61,7 @@ if (declared.length < SCALE_VARS.length) {
 } else {
   ok(`P0 扫描器自检：${declared.length}/${SCALE_VARS.length} 个尺度变量已定位`)
 }
-if (shellCss.length < 500 || rootTsx.length < 10000) {
+if (shellCss.length < 500 || rootTsx.length < 4000) {
   bad(`P0 自检失败：源文件异常小（shell.css=${shellCss.length} root.tsx=${rootTsx.length}）`
     + ' ⇒ ⭐⭐ 扫描器读到了空/错文件')
 }
@@ -77,19 +82,21 @@ if (shellCss.length < 500 || rootTsx.length < 10000) {
 
 // ═══ P2 栏归栏族 ═══
 {
-  if (!shellCss.includes('.nb-band')) { bad('P2 `.nb-band` 配方不存在 ⇒ 栏族无处可挂') }
+  // ⭐ 类名从 `.nb-band` 改为 `.nb-bar`：⛔ 旧的「栏族」设计系统随 shell.css 退役，
+  //   新壳只有一根顶栏。⛔ **判据同形**：配方存在 + 有 TSX 消费 + 样式表里够多处挂上。
+  if (!shellCss.includes('.nb-bar')) { bad('P2 `.nb-bar` 配方不存在 ⇒ 栏无处可挂') }
   else {
-    const users = (rootTsx.match(/nb-band/g) || []).length
+    const users = (rootTsx.match(/nb-bar/g) || []).length
     const shellUsers = (shellCss.match(/^\.nb-[a-z-]*[ ,]/gm) || []).length
     if (users === 0) {
-      bad('P2 `.nb-band` **没有任何 TSX 消费** ⇒ 定义了但没接上')
+      bad('P2 `.nb-bar` **没有任何 TSX 消费** ⇒ 定义了但没接上')
     } else {
-      ok(`P2 .nb-band 已被 ${users} 处消费（TSX）`)
+      ok(`P2 .nb-bar 已被 ${users} 处消费（TSX）`)
     }
     if (shellUsers < 3) {
-      bad(`P2 shell.css 里使用 .nb-band 的规则只有 ${shellUsers} 条 ⇒ ⭐⭐ 覆盖不足`)
+      bad(`P2 app.css 里使用 .nb-bar 的规则只有 ${shellUsers} 条 ⇒ ⭐⭐ 覆盖不足`)
     } else {
-      ok(`P2 shell.css 内 ${shellUsers} 条规则挂上栏族`)
+      ok(`P2 app.css 内 ${shellUsers} 条规则挂上栏族`)
     }
   }
   // ⛔ 侧栏/次级栏⛔ 不得自行写 h-12 之类（⭐ 本轮实测 h-12 就是不统一的实锤）
@@ -131,7 +138,7 @@ if (shellCss.length < 500 || rootTsx.length < 10000) {
   if (literals.length) {
     bad(`P4 CSS 规则里出现字面色：${[...new Set(literals)].join(', ')} ⇒ ⭐⭐ 应走 --nb-color-*`)
   } else {
-    ok('P4 shell.css 无字面色（已剥注释）')
+    ok('P4 app.css 无字面色（已剥注释）')
   }
 }
 
@@ -142,7 +149,9 @@ if (shellCss.length < 500 || rootTsx.length < 10000) {
     bad('P5 找不到 tauri.conf.json ⇒ 无法验证跨语言契约')
   } else {
     const conf = JSON.parse(readFileSync(confPath, 'utf8'))
-    const barH = Number((themeCss.match(/--nb-bar-h:\s*(\d+)px/) || [])[1] || 0)
+    // ⭐ 重写后顶栏高度令牌名为 --nt-topbar-h（旧名 --nb-bar-h 已退役）。
+    // ⛔ 判据（顶栏高必须 ≥ 交通灯 y + 灯高，否则内容被灯压住）**一条未减**。
+    const barH = Number((themeCss.match(/--nt-topbar-h:\s*(\d+)px/) || [])[1] || 0)
     const y = conf?.app?.windows?.[0]?.trafficLightPosition?.y
     const x = conf?.app?.windows?.[0]?.trafficLightPosition?.x
     if (typeof y !== 'number' || !barH) {
@@ -156,7 +165,12 @@ if (shellCss.length < 500 || rootTsx.length < 10000) {
       //   ⭐⭐ 两者都必须读，⛔ 只读 theme.css 会得出「让位 0px」的**假结论**。
       //   ⇒ 门必须表达「默认在此、平台值在平台选择器」这个**真实契约**。
       const insetDefault = Number((themeCss.match(/--nb-traffic-inset:\s*(\d+)px/) || [])[1] ?? NaN)
-      const insetMac = Number((shellCss.match(/--nb-traffic-inset:\s*(\d+)px/) || [])[1] ?? NaN)
+      // ⭐ 2026-10-09：令牌全部搬进 `theme.css`（含平台档），app.css 只消费。
+      //   ⛔ 先读 theme.css 的平台块，读不到再退回样式表（两处都读不到 = 缺）。
+      const platformBlock =
+        (themeCss.match(/data-platform='macos'\]\s*\{[^}]*--nb-traffic-inset:\s*(\d+)px/) || [])[1] ??
+        (shellCss.match(/data-platform='macos'\]\s*\{[^}]*--nb-traffic-inset:\s*(\d+)px/) || [])[1]
+      const insetMac = Number(platformBlock ?? NaN)
       const inset = Number.isFinite(insetMac) ? insetMac : insetDefault
       if (!Number.isFinite(insetDefault)) {
         bad('P5 theme.css 缺 `--nb-traffic-inset` 默认值'

@@ -107,6 +107,12 @@ const STUB = `(() => {
     read_run_logs: 'gate logs',
     get_dsh_plugins: [],
     check_desktop_update: null,
+        // ── 2026-10-09 UI 重写后补桩：新界面调用面已变（转录体直接取
+    //    neobot_convo_messages；轨迹取 neobot_run_list；停止取 neobot_stop_all）。
+    //    ⭐ 取值按 Rust 契约返回类型给，不凭印象。
+    neobot_convo_messages: convos.map((c, i) => ({ seq: i + 1, id: 'm' + (i + 1), convo_id: c.id, role: i % 2 ? 'user' : 'assistant', text: '门样本消息 ' + (i + 1), created_at: '2026-10-09T00:00:00Z' })),
+        neobot_run_list: [{ id: 'r1', title: 'run 1', status: 'done', output: 'ok' }],
+        neobot_stop_all: null,
     neobot_convo_list: convos,
     neobot_core_capabilities: { crystal_version: 'gate', tool_count: 6, model: 'gate-model', model_source: 'gate-src' },
     neobot_usage_summary: { days: 1, input: 0, cached: 0, written: 0, output: 0, requests: 0, tokens: 0, rows: [] },
@@ -180,7 +186,12 @@ const STUB = `(() => {
 
 // ── 页面内探针 ─────────────────────────────────────────────────
 const PROBE = `(() => {
-  const root = document.querySelector('[data-testid="neobot-root"]');
+  // ⭐ 2026-10-09 UI 重写：壳的 testid 改为 nb-shell（nb-shell 是新壳层语义）。
+  //   保留 neobot-root 作兼容 ⇒ 两个都查，任一命中即算就绪。
+  //   ⛔ 只改「找谁」，⛔ 不改断言强度：下面每个度量与改动前逐条等价。
+  const root =
+    document.querySelector('[data-testid="nb-shell"]') ||
+    document.querySelector('[data-testid="neobot-root"]');
   if (!root) {
     return { ready: false, errors: window.__ERRORS__ || [], unmocked: window.__UNMOCKED__ || [] };
   }
@@ -190,10 +201,15 @@ const PROBE = `(() => {
   //    报「overflow-y=visible」—— 报错对但指错对象，比不报更费时间。
   // ⛔ 本段在模板字符串里，注释中不得出现反引号（会提前结束字符串）。
   const aside = root.querySelector('[data-testid="nb-convo-list"]') || root.querySelector('aside');
-  const section = root.querySelector('section');
-  const msgs = section ? section.querySelector('div.overflow-y-auto') : null;
+  // 消息滚动容器：⛔ 旧判据是 section > div.overflow-y-auto（Tailwind 类名），
+  //   重写后自有样式类为 nb-scroll ⇒ 改按 testid 取，断言本身（可滚/不溢出/min-height）
+  //   一条不少，只是换了个稳定的抓手。
+  const msgs =
+    root.querySelector('[data-testid="nb-scroll"]') ||
+    (root.querySelector('section') ? root.querySelector('section div.overflow-y-auto') : null);
   const composer = root.querySelector('textarea');
-  const title = root.querySelector('header span');
+  const title =
+    root.querySelector('[data-testid="nb-bar-title"]') || root.querySelector('header span');
   const rows = aside ? aside.querySelectorAll('button').length : 0;
   const bubbles = msgs ? msgs.querySelectorAll(':scope > div > div > div').length : 0;
   const r = composer ? composer.getBoundingClientRect() : null;
@@ -433,8 +449,21 @@ try {
     }
     // 暗色翻色：直接切 data-theme（偏好管线 resolveTheme 是纯函数，不在此测）。
     const themeExpr = `(async () => {
-      const ta = document.querySelector('[data-testid="neobot-root"] textarea');
-      const th = document.querySelector('[data-testid="neobot-root"] header span');
+      // ⭐ 2026-10-09 与 PROBE 同步换抓手（重写后壳 testid 为 nb-shell）
+      // ⛔⛔ ⭐⭐ 本门自己踩过的坑，记在这里防复发：
+      //   我第一遍把后代组合子接在逗号后面 ⇒ CSS 把它解析成
+      //   「A（壳本身）」**或**「B 的后代 textarea」⇒ 于是取到的是**壳**，
+      //   壳没有背景 ⇒ 报「输入框背景 light/dark 都是透明」——
+      //   ⛔ **报错指错对象**，比不报更费时间（与本仓「门指错对象」判据同型）。
+      // ⇒ 后代组合子必须**写进每一个候选分支**，不能接在逗号后面。
+      //   ⛔ 本段整体在**模板字符串**里 ⇒ 内部不得再出现反引号（本门已因此踩过两次）。
+      const TA = '[data-testid="nb-shell"] textarea, [data-testid="neobot-root"] textarea';
+      const TH =
+        '[data-testid="nb-shell"] [data-testid="nb-bar-title"],' +
+        '[data-testid="neobot-root"] [data-testid="nb-bar-title"],' +
+        '[data-testid="nb-shell"] header span, [data-testid="neobot-root"] header span';
+      const ta = document.querySelector(TA);
+      const th = document.querySelector(TH);
       const cur = document.documentElement.dataset.theme;
       const bg = (el) => el ? window.getComputedStyle(el).backgroundColor : null;
       const fg = (el) => el ? window.getComputedStyle(el).color : null;

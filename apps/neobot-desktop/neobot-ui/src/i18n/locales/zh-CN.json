@@ -135,5 +135,8 @@
   "chat.lease": "控制租约",
   "chat.leaseHint": "一次性控制租约（1–20 秒）；到期自动失效，不自动续期",
   "chat.surfaceNotImplemented": "尚未实现",
-  "chat.surfaceDegraded": "组件清单未读到：已按内置顺序显示"
+  "chat.surfaceDegraded": "组件清单未读到：已按内置顺序显示",
+  "shell.languageFailed": "语言切换失败",
+  "chat.copy": "复制",
+  "chat.copied": "已复制"
 }

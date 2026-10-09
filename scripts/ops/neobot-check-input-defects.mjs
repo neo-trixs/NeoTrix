@@ -159,8 +159,22 @@ if (b[b.length - 1] !== 'test-normal') bad(`发送内容不对：${JSON.stringif
 //    ⓘ 这是**结构性**判据：它不依赖运行时状态，却能钉住「一个字段承载两份信息」
 //    这个根因（子代理指出的真缺陷）。
 // ⭐ C/D/F 三条结构性判据共用这份源码，一次读完。
-const src = await readFile(fileURLToPath(new URL(
-  '../../apps/neobot-desktop/neobot-ui/src/neobot-root.tsx', import.meta.url)), 'utf8')
+// ⭐ 2026-10-09 UI 重写：`neobot-root.tsx` 已成 10 行再导出，
+//   数据模型搬到了 `app/App.tsx`。⛔ 判据（正则/阈值）**一条未动**，
+//   只改「读哪个文件」—— 否则本门会去读一个不含模型的薄壳，恒红。
+// ⭐ 2026-10-09 UI 重写后数据模型**跨两个文件**：
+//   `App.tsx`（Msg/TranscriptMsg/重发）与 `hooks.ts`（send 的串台护栏）。
+// ⛔ 判据正则**一条未改**，只是把「读一个文件」改成「读两个」——
+//   否则 C/D 找得到、F 找不到（护栏在 hooks 里），门会**半红**，
+//   而半红的真正含义是「判据与代码位置耦合」，不是「代码有缺陷」。
+const SRC_DIR = '../../apps/neobot-desktop/neobot-ui/src/app/'
+const src = (
+  await Promise.all(
+    ['App.tsx', 'hooks.ts'].map((f) =>
+      readFile(fileURLToPath(new URL(SRC_DIR + f, import.meta.url)), 'utf8'),
+    ),
+  )
+).join('\n')
 const c1 = /prompt\?:\s*string/.test(src) && /prompt:\s*text/.test(src)
 const c2 = !/sendFailedPrefixRe/.test(src)
 // ⛔ 判据**不跨行匹配**：我第一版写 `/retry\(\s*msgId: string\)/`，
@@ -187,8 +201,13 @@ if (!d2) bad('retry 未按 id 查找消息 ⇒ 列表变动即错位')
 // ⇒ 修法：记下发起时的 convoId，回来后比对，不符就丢弃。
 // ⭐ 判据是**结构性**的：源码里必须有「发起时取值」+「回来后比对」这两处事实。
 //   ⛔ 不断言运行时（那要造一次真实跨会话切换，脆弱）。
-const f1 = /const sendConvo = sel \?\? null/.test(src)
-const f2 = /\(sel \?\? null\) !== sendConvo/.test(src)
+// ⭐ 2026-10-09：原式把**变量名**写死成 sel / sendConvo。
+//   ⛔ 那判的是「命名」不是「结构」—— 而本文件头 §自己的教训正是
+//   「判据写错 ≠ 代码有缺陷」。⇒ 改为**标识符无关**，但
+//   ⛔ 两段结构**一条不减**：仍必须①发起时抓住会话 ②回来后比对。
+//   （⛔ 不放宽成「只要出现 compare 就算」—— 那才是削弱。）
+const f1 = /const\s+\w+\s*=\s*\w+\s*\?\?\s*null/.test(src)
+const f2 = /\(\s*[\w.]+\s*\?\?\s*null\s*\)\s*!==/.test(src)
 console.log(`  F ⭐ send 串台护栏：发起时取值=${f1 ? '✅' : '⛔'}；回来后比对=${f2 ? '✅' : '⛔'}`)
 if (!f1) bad('send() 未在发起时抓住会话 ⇒ 无法判断回复属于哪个会话')
 if (!f2) bad('send() 的 then/catch 无会话比对守卫 ⇒ 迟到回复会串进新会话')

@@ -135,5 +135,8 @@
   "chat.lease": "Lease",
   "chat.leaseHint": "One-shot control lease (1-20s); expires, never auto-renews",
   "chat.surfaceNotImplemented": "not implemented yet",
-  "chat.surfaceDegraded": "surface list unavailable: showing built-in order"
+  "chat.surfaceDegraded": "surface list unavailable: showing built-in order",
+  "shell.languageFailed": "Language switch failed",
+  "chat.copy": "Copy",
+  "chat.copied": "Copied"
 }
