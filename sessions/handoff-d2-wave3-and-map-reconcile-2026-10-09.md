@@ -149,3 +149,99 @@ numeric SPEC 组。**零行动。**
   ⛔ 剩下 5 个 worktree 是**别的窗口的脏树**，按 R-DISK-5 不得手删。
 - 本窗口 4 个提交全部落盘且是 HEAD 祖先；无遗留未提交改动。
 - `sessions/README.md` 索引：本文档尚未登记（下一窗口补，或你顺手加）。
+
+---
+
+# 第二段（同一窗口续做）：三项遗留收口
+
+## §8 `check-gate-satisfiable.sh` rc=124 —— **已修**
+
+先证伪「零输出 = 环境坏」：`--list`（不碰文件）正常 ⇒ 是中途被 SIGTERM。
+
+三个独立缺陷：
+
+1. **⛔ 最贵的一侧根本没有超时**（主因）。Q2 有 `timeout 120`，
+   Q1 的探针是**裸 `eval`**，无上限。19 道 injectable 里含 cargo 探针
+   （注释自记「check-test-baseline 单独跑 174s」）⇒ 累加必然超时。
+2. **零输出是结构决定的**：所有 print 攒到循环**之后**才输出。
+   ⇒ 加逐门**流式进度行**（被杀时唯一还在的证据）。
+3. **⛔ 超时被当成「门坏了」的证据**：`timeout` 退出码 124 ≠ 门返回 1，
+   但第一版都进 `ALWAYS_RED` ⇒ 跑得慢被当成门坏了，指控错对象。
+   现在 `TIMED_OUT` 独立统计。
+
+### ⛔ 副作用审计（先审再跑，R-SCAN-4）
+
+逐个读 `scripts/probes/*.sh`：19 个 injectable 里 **12 个写 tracked 仓库文件**
+（`ci.yml`/`AGENTS.md`/`docs/**`/`market.rs`/`nt_arch_rules.rs`…），
+靠 `trap cleanup EXIT` 还原。
+
+**实测信号边界**（喂真实信号，不推演）：
+
+| 信号 | EXIT trap | 注入文件 |
+|---|---|---|
+| SIGTERM（`timeout` 默认） | **会跑** ✅ | 已还原 |
+| SIGKILL | **不跑** ⛔ | **原地残留** |
+
+⇒ 强制**干净树前置**（脏则 rc=4 拒绝）：脏树上中途被杀，
+「他窗未提交改动」与「探针注入的假工件」事后无法区分。
+
+### 全量实测（干净检出，外层 900s）
+
+**3:22 跑完 rc=0**（修复前：无界 + 零输出 + rc=124）。
+25 门 / 已登记 25 / 未登记 0 / opaque 8 / ⛔恒红 6 / ⏱超时 1 / 未获证 3。
+⭐ 跑完 `git status --porcelain` = **0 行** ⇒ 17 个注入探针全部正确还原。
+
+### 本次修的两个**自己的** bug
+
+1. `for arg in "$@"` + `shift` 无效 —— `for` 进循环前已展开成固定列表，
+   `--only X` 的 `X` 被当独立参数（实测 `unknown arg: X`, RC=2）⇒ 改 `while`。
+2. 超时项同时进 `RED_LIST` 与 `TIMED_OUT` ⇒ 被打印在**「⛔ 恒红的门」标题下**，
+   而那正是我要消除的错误指控；副作用是**计数 6 / 列表 7 行**自相矛盾。
+   **是跑完全量核对「计数 vs 列表」才发现的，grep 抓不到。**
+
+## §9 6 个继承 WIP 文件 —— **已收口进提交**
+
+`69411618`，12 files / **3874 insertions**。它们**从未进过任何提交**，
+且 **4 个 `mod.rs` 全是「已修改未提交」** ⇒ 新文件 + 声明是一体的，
+一次 `git checkout -- <mod.rs>` 就让 3,000+ 行悬空（2026-09-28 事故同型）。
+
+接手前核查：mtime 3–7h 前无人写 · 0 unwrap/panic · 0 unsafe ·
+`cargo check` 0 error · **67 tests passed** · bin 真消费该模块（R-P79）。
+
+两处改名（均因**从未提交过**，无前缀 = 新增违规）：
+- `source_score.rs` → `nt_source_score.rs`
+- `commit_gate.rs` → `nt_commit_gate.rs` ⛔ **这条是 pre-commit hook 抓到的** ——
+  我那轮前缀自查脚本**只打印了 5 个文件里的 1 行**，其余 4 行没进视野。
+  **一次失败的循环 = 没跑过的循环。** 牵出 3 个消费者一并更新。
+
+`.disabled` 测试：补记禁用理由（实测 5 个 E0432，测的是 2026-09-28 改造前的老架构）。
+
+## §10 干净检出全量终验（HEAD）
+
+| 项 | 结果 |
+|---|---|
+| naming | 1612 = baseline（两改名抵消两新增） |
+| layer-deps | 12 known / **0 new** |
+| unwrap | 513 = baseline / **0 NEW** |
+| truth-surface | 28 baseline，offender 全 0 |
+| fake-signal | 17 = baseline / 0 new |
+| feature-gates | PASS |
+| lock-audit ×3 | 各 **0** |
+| registry-determinism | 326 节点 / 43 边零丢失 |
+| map-reconcile | 35 / 33 holds / **0 violated** / 2 skipped (rc=3) |
+| **测试** | neotrix **13765**（较上轮 +67，正是新收编的测试）· neobot 718 |
+
+## §11 本窗口犯的错（记账）
+
+1. **zsh ≠ bash**：`bash scripts/$g`（`$g` 含 `--strict`）在 zsh 下
+   **不做词分割** ⇒ 整串成一个不存在的路径 ⇒ rc=127。
+   ⇒ 我差点把「3 道门 127」当成「门坏了」。与 §8 的 `shift` bug 同型：
+   **shell 语义差异是我这轮的主要错误来源，两次都是「以为跑了其实没跑」。**
+2. **裁决器结论不查来源**：§4 整节结论建立在误解 `spec` 语义之上，已在
+   `e683d3aa` 推翻。**接工具结论前先读工具怎么得出结论的。**
+
+## §12 收工自查
+
+- 本窗口 worktree（`wire`/`final`/`vtest`/`gate`/`fin`）**全部 remove + prune**。
+  ⛔ 剩下 3 个是别的窗口的树，按 R-DISK-5 不手删。
+- 5 个提交全部是 HEAD 祖先（`merge-base --is-ancestor` 逐条核实）。
