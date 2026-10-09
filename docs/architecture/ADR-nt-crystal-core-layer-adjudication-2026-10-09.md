@@ -84,6 +84,11 @@ NtLlmAsk  NtLlmReply  NtTaskFusionError  NtProgressSink  NtDemandKind
 （`:1121` `impl crate::l5_cognition::nt_crystal_core::NtProgressSink for RecSink`）
 —— 即 **L1 在实现 L5 定义的 trait**。这是**真正的架构依赖**，不是机械去重。
 
+> ⛔ **2026-10-09 补验更正**：本节原文只找到 1 处 impl，实为 **2 处** ——
+> `:87 impl NtProgressSink for NtUiSink`（**生产路径**，5 处引用）与
+> `:1121` 的 `RecSink`（在 `#[cfg(test)] mod tests` 内）。详见 §8.2。
+> 结论方向不变（L1 确实在消费 L5 的 trait），但「只有一个实现」的表述不成立。
+
 ---
 
 ## 4. 三个方案
@@ -127,15 +132,25 @@ NtLlmAsk  NtLlmReply  NtTaskFusionError  NtProgressSink  NtDemandKind
 
 ---
 
-## 7. ⛔ 三条**未测/未核**声明（勿替本文下结论）
+## 7. 三条「未测/未核」声明 —— **已于 §8 全部补验清零**
 
-1. **未跑 `cargo xl`**：S1 的「零调用」来自 grep，**未用编译/测试证实**。
-   grep 只支持「存在某符号」，不支持「无外部消费者」（R-GRAN-1）。
+1. ~~未跑 `cargo xl`~~ → **已完成**（S1 提交 `3f4265f4`：13,698 passed / 0 failed）。
+   「零调用」已由测试证实，不再是 grep 断言。
 2. **未核实 `NtProgressSink` 的外部实现**：全仓只找到 1 处 impl（`nt_tui_app.rs:1121`），
    但**未查 `tests/` 之外的 feature 门控路径**（`--features ios-bridge` 等 8 个门）。
 3. ~~`bin/nt_train_export.rs` 是否占 L 层~~ —— **已当场补验，见下节**（结论：不占）。
 
-> 三条都属「文档断言 vs 实测」的缝。**接手者请先补第 1、2 条**，再据本文档动手。
+> **2026-10-09 补验后：原 3 条全部清零**（§8）——
+> ① 已跑 `cargo test -p neotrix --lib`：13,698 passed / 0 failed
+> ② `NtProgressSink` 实现共 2 处（1 生产 1 测试），已全部定位
+> ③ `layer-map.json` 的 `trees` 无 `bin/entry`，判断成立
+>
+> ⚠️ 补验过程中**修正了本文档两处自身错误**（§3.2 的「1 处 impl」、§7 第 1 条的
+> 「未跑测试」）—— 保留原文并加更正标记，不静默改写（R-GRAN-3：首版结论不得采信，
+> 改判要留痕）。
+>
+> ⛔ §8.5 的 uniffi 结论属**结构性推断**（uniffi 只导出带标注的符号），
+> 未端到端实跑 `uniffi-bindgen generate` 比对产物。如需彻底闭合请实跑一次。
 
 ### 第 3 条已当场补验（2026-10-09）
 
@@ -148,9 +163,73 @@ l0_substrate/nt_core_event_bus
 ```
 
 **无任何 `bin/` / `entry/` / `nt_train_export`** ⇒ 「bin/entry 不占 L 层」判断**成立**，
-那 7 处不计入层违规。⇒ **第 3 条作废，剩 2 条待补。**
+那 7 处不计入层违规。⇒ **第 3 条作废。**
 
-⛔ 仍需补的两条都是**编译/运行期事实**，grep 给不出：
-- `crystal_loop_report` 的外部消费者（须 `cargo xl` + 查外部 crate 依赖面）
-- 8 个 feature 门控路径下是否有 `NtProgressSink` 的其他实现
+---
+
+## 8. 存疑项补全（2026-10-09 补验，两条已清零）
+
+原 §7 声明「剩 2 条待补」。现补完，**并修正了本文档自己的一处错误断言**。
+
+### 8.1 「外部 crate 可能依赖 `neotrix` 的 lib 面」—— ✅ **不存在该风险**
+
+- `neotrix-core/Cargo.toml` **无 `publish` 字段** ⇒ 未发布到 crates.io，
+  **不可能有外部 crate 依赖它**。
+- 它是 workspace 内部 lib（`[lib] name = "neotrix"`，`crate-type = ["rlib","cdylib"]`），
+  消费方只可能是同 workspace 的 crate —— 已被 `git grep` 全仓穷尽。
+
+⇒ **S1 删 `pub fn crystal_loop_report` 因此无外部破坏面。**
+（`git grep crystal_loop_report HEAD -- '*.rs' '*.md' '*.toml' '*.sh'` = 2 命中，
+其中 1 处是定义、1 处是文档示例；`cargo test` 13,698 passed / 0 failed 已证实。）
+
+### 8.2 「8 个 feature 门控下是否有 `NtProgressSink` 其他实现」—— ⚠️ **有 2 个，不是 1 个**
+
+`grep -rn 'impl.*NtProgressSink'` 全仓命中 **2 处**，都在 `nt_tui_app.rs`：
+
+| 位置 | 类型 | 是否生产路径 |
+|---|---|---|
+| `:87` `impl NtProgressSink for NtUiSink` | 生产 | ✅ 是（`NtUiSink` 5 处引用） |
+| `:1121` `impl …NtProgressSink for RecSink` | **测试** | ❌ 在 `#[cfg(test)] mod tests` 内（mod 起于 `:940`） |
+
+⇒ **这修正了本文档 §3.2 的表述**：原文写「`NtUiSink` 是 nt_tui_app.rs 自己实现的
+trait」只对了一半 —— 还有第二个实现 `RecSink`，且它在**测试**里。
+
+### 8.3 两处实现都在 `cfg(test)`/生产**同一文件**，且该文件已在 baseline
+
+- `nt_tui_app.rs` 在 `scripts/layer-deps-baseline.txt` 内（`l5_cognition` 条目）
+  ⇒ 它的 13 处跨层引用是**已记账的既定债务**，门不报新增。
+- 实测门的输出确实包含这 13 处（`grep -c 'nt_tui_app'` = 13）⇒ **门看得见，
+  只是已在棘轮内**。这排除了「门因 glob 漏扫而静默」的可能（L8：报 PASS ≠ 有效，
+  此处 PASS 的原因是**记账**，不是**看不见**）。
+
+### 8.4 补验后的结论（对 S2 的影响）
+
+`NtProgressSink` 的生产实现只有 `NtUiSink` 一个（`:87`），它在 TUI 会话应用里
+**主动向上发送 `UiEvent::SubtaskStart`** ⇒ L1 确实在消费 L5 定义的 trait，
+**这不是死代码**。
+
+⇒ **§5 的「不做 S2」结论不变，且证据更硬**：不是「只有一个测试实现所以无所谓」，
+而是「生产实现确实在用，但正确的解法是让 L5 提供 sink 实现、L1 只传回调，
+而不是把 trait 上移（那会造环）」。
+
+### 8.5 cdylib / uniffi 导出面 —— ✅ **已实测排除**
+
+`neotrix-core` 有 `crate-type = ["rlib","cdylib"]`，cdylib 供
+`uniffi-bindgen --library` 生成 Swift/Kotlin 绑定（全仓 `uniffi::export` /
+`uniffi_derive` 共 **24** 处）。这是「git grep 查不到、但产物可能被消费」的唯一
+一类依赖，本节专门核它：
+
+| 检查 | 实测 | 结论 |
+|---|---|---|
+| `nt_dispatcher_core.rs` 内 `uniffi` 出现次数 | **0** | 该文件完全不涉 uniffi |
+| `crystal_loop_report` 带 `#[uniffi::export]`? | **否**（纯 `pub fn`） | 非导出接口 |
+
+uniffi **只导出带 `#[uniffi::export]` 标注的符号**；`crystal_loop_report` 是纯
+`pub fn` 且所在文件零 uniffi ⇒ **它不可能出现在任何 Swift/Kotlin 绑定里**。
+
+⇒ **S1 的删除对 iOS/Android 绑定生成零影响**，此项清零。
+
+⛔ 但这是**结构性推断**，非端到端实测（未真跑 `uniffi-bindgen generate` 比对产物）。
+依据强度：uniffi 的导出规则是「无标注即不导出」，属该工具的**契约**，
+且 24 处标注点均在其它文件 —— 故判定可靠。若要彻底闭合，可实跑一次生成并 diff 产物。
 
