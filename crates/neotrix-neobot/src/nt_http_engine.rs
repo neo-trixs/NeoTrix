@@ -615,8 +615,31 @@ fn parse_chat_turn(model: &str, value: serde_json::Value) -> Result<EngineTurn, 
     ))
 }
 
+/// 把流式拼出的 `arguments` 变成参数值。
+///
+/// ## 为什么不能直接 `from_str().unwrap_or(Null)`
+///
+/// `arguments` 由 `accumulate_tool_calls` 逐片 `push_str` 拼成 ⇒
+/// `finish_reason == "length"`（`max_tokens` 截断）时它**必然**残缺。
+/// 原实现塌成 `Null` ⇒ 执行器报 `file tool requires {path}`，
+/// **哪怕 `path` 已完整抵达** ⇒ 报错点名错的字段，模型往错的方向补，
+/// 白费一整轮。
+///
+/// 故走 [`crate::nt_partial_json::salvage_tool_args`]：救回**已完整抵达**
+/// 的成员，只丢真正残缺的那个（不变量见该模块文档）。
+/// 救不回时**保持原行为**（`Null`）—— 不猜。
 fn decode_tool_call(id: &str, name: &str, arguments: &str) -> ToolCall {
-    let args = serde_json::from_str(arguments).unwrap_or(serde_json::Value::Null);
+    let (args, truncated) = match crate::nt_partial_json::salvage_tool_args(arguments) {
+        Some(salvaged) => (salvaged.value, salvaged.truncated),
+        None => (serde_json::Value::Null, false),
+    };
+    if truncated {
+        // 显式告知「这次参数不完整」，避免模型把缺失字段误判成自己拼错了名字。
+        eprintln!(
+            "[nt_http_engine] tool_call `{name}` arguments truncated by max_tokens; \
+             salvaged complete fields only"
+        );
+    }
     ToolCall {
         id: if id.is_empty() {
             format!("call-{name}")
@@ -1014,8 +1037,50 @@ fn accumulate_tool_calls(
 
 #[cfg(test)]
 mod tests {
-    use super::{capability_market_ids, tool_schemas, HttpEngine, HttpEngineConfig};
+    use super::{capability_market_ids, decode_tool_call, tool_schemas, HttpEngine, HttpEngineConfig};
     use crate::nt_engine::EngineAdapter;
+
+    /// **端到端锁：`max_tokens` 截断的工具参数不得整份塌成 `Null`。**
+    ///
+    /// ## 为什么这条住在 `nt_http_engine` 而不是 `nt_partial_json`
+    ///
+    /// `nt_partial_json` 的单测证明「回收算法对」；
+    /// 这条证明「**生产路径真的走了它**」—— 两者是不同的断言，
+    /// 少一条就可能出现「模块写得对但没人调」（导出 ≠ 接入）。
+    ///
+    /// ## 缺陷原貌
+    ///
+    /// 修复前：`from_str().unwrap_or(Null)` ⇒ `write_file` 收到 `Null`，
+    /// 报 `write_file requires {content}`——**而 `path` 其实完整抵达了**。
+    /// 报错点名错的字段 ⇒ 模型去补 `content`（已存在）或改 `path` 名字 ⇒
+    /// 一轮白费。
+    #[test]
+    fn 截断参数救回完整字段而非塌成null() {
+        let call = decode_tool_call("c1", "write_file", r#"{"path":"a.txt","content":"half writ"#);
+        assert_eq!(
+            call.args["path"], "a.txt",
+            "⭐⭐⭐ 完整抵达的 path 必须救回（修复前整个 args 是 Null）"
+        );
+        assert!(
+            call.args.get("content").is_none(),
+            "⭐⭐ 半个字符串不得作为值交付"
+        );
+    }
+
+    /// **负向锁**：原文非法（非截断）时**保持 `Null`**，不猜。
+    #[test]
+    fn 非法参数不被猜补() {
+        let call = decode_tool_call("c2", "read_file", "not json at all");
+        assert!(call.args.is_null(), "⭐⭐⭐ 非法输入必须仍为 Null（不得编造）");
+    }
+
+    /// **不变量：完整参数零改写** —— 回收逻辑不得影响正常路径。
+    #[test]
+    fn 完整参数不受回收逻辑影响() {
+        let call = decode_tool_call("c3", "edit_file", r#"{"path":"a","old":"x","new":"y"}"#);
+        assert_eq!(call.args["old"], "x");
+        assert_eq!(call.args["new"], "y");
+    }
 
     ///  **市场非空时 `capability_invoke` 必须摆上桌。**
     ///

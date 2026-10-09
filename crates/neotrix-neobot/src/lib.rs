@@ -33,6 +33,18 @@ pub mod nt_channel_cmd;
 pub mod nt_channel_dispatch;
 pub mod nt_channel_serve;
 pub mod nt_channel_telegram;
+/// 企业微信渠道 —— 非默认 feature（`wecom-channel`）。
+///
+/// ⛔ 为什么门控：它需要回调加解密依赖（`aes`/`cbc`/`sha1`），
+/// 对只做 telegram 的部署是纯负担；且企业微信的入站**没有拉取 API**，
+/// 必须挂回调服务才收得到消息 ⇒ 默认构建它等于「多一份依赖、零可用性」。
+///
+/// ⭐ 2026-10-08 起**不再打不存在的端点**（旧实现请求 `/heartbeat`、`/send`），
+/// 改为真实的 `/cgi-bin/gettoken` 与 `/cgi-bin/message/send`，并实现
+/// 回调验签/解密（`nt_channel_wecom::wecom_crypto`）与进程内收件箱
+/// （`WecomInbox`）。`poll()` 从收件箱取消息 —— **没有回调服务时它返回空，
+/// 且那是真话**（「还没收到推送」），不再是「永远空且看不出区别」。
+#[cfg(feature = "wecom-channel")]
 pub mod nt_channel_wecom;
 pub mod nt_cli;
 pub mod nt_computer;
@@ -55,6 +67,7 @@ pub mod nt_llama;
 pub mod nt_memory;
 pub mod nt_mcp_bridge;
 pub mod nt_output_distill;
+pub mod nt_partial_json;
 pub mod nt_panel;
 pub mod nt_pdf_ground;
 pub mod nt_pet;
@@ -74,6 +87,8 @@ pub mod nt_sidebar;
 pub mod nt_skills;
 pub mod nt_stale_guard;
 pub mod nt_store;
+/// 宿主装配点 —— 组件声明的**唯一注册处**（见模块段头的三处「有能力没接线」实测）。
+pub mod nt_surface;
 /// 仅测试目标编译：测试期临时目录唯一化工具（见模块头「为什么需要它」）。
 #[cfg(test)]
 mod nt_testutil;
@@ -162,6 +177,10 @@ pub use nt_side_chat::{first_prompt, inherit_context};
 pub use nt_sidebar::{
     builtin_tabs, builtin_viewers, resolve_open, viewer_for, OpenTarget, SidebarTab, TabRegistry,
     ViewerSpec,
+};
+pub use nt_surface::{
+    assemble_with_plugins, builtin_specs, host_bound_needs, AssembledSurfaces, RejectReason, Stage,
+    SurfaceKind, SurfaceRejection, SurfaceRegistry, SurfaceSpec, Trust, HOST_VERSION,
 };
 pub use nt_store::{
     classify_attachment, Attachment, BotRow, ChannelRow, Conversation, CorePair, FileChange,
