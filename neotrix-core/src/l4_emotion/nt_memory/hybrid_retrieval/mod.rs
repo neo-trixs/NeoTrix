@@ -9,6 +9,35 @@
 //! - **Temporal scoring**: exponential decay boost for recency (R-P121)
 //! - **Fusion engine**: Reciprocal Rank Fusion with configurable signal weights
 
+// ⚠️ 2026-10-09 实测：**零生产消费者**（详见下方「为何保留」与「接线前置条件」）
+//
+// 「22 处外部命中」里 12 处是 capability tag 的**字符串字面量**
+// （`nt_capability_bridge.rs:72-74`、`nt_dispatch_routes.rs:35-37` 等），
+// 真实 `use` 语句 **0 条**；`FusionEngine`/`EntityIndex` 的簇外同名命中经
+// 核实是 `meta_panel::fusion::FusionEngine` 与 `entity_linking::EntityIndex`
+// 两个**不同类型**（与 `nt_memory/mod.rs:69-71` 的旧记述一致）。
+//
+// ## 为何保留（不删）
+//
+// 1. **32 个测试**证明内部自洽（bm25 5 / entity 5 / fusion 5 / semantic 7 /
+//    temporal 9 / mod 1）。删除是一次性销毁 32 条验证。
+// 2. 与活路径**信号重叠**（两者都有 BM25 + 向量 + RRF）⇒ 不是重复实现，
+//    是**尚未接线的多信号能力**。删掉会丢失 RRF 可配置权重与时间衰减。
+//
+// ## 接线前置条件（⛔ 非重构问题，是需求问题）
+//
+// 活检索路径在 **`l1_action/nt_core_bank/bank/search.rs:58-86`**
+// （`retrieve_relevant`，已是 3 信号 RRF：bm25 + embedding + Walsh 超图），
+// **不在** `bank/rag_engine.rs`（后者同样零外部消费，见该文件「实测订正」段）。
+//
+// 1. 先回答**「为何 3 信号不够」** —— 接线会改变线上检索行为（排序变化），
+//    属产品决策，不是重构。
+// 2. 本模块在 **L4**，活路径在 **L1** ⇒ L4→L1 是**反向层依赖**，
+//    须走「消费方自己那层」的 facade（AGENTS.md §4.2）。
+//
+// 取证与裁决全文：`docs/architecture/DEADCODE-ADJUDICATION-2026-10-09.md` §3。
+// 下个窗口**不必**重新取证这 1,069 行。
+
 pub mod bm25_search;
 pub mod entity_search;
 pub mod fusion_engine;

@@ -11,8 +11,10 @@
 //! `DocumentRagEngine`）**同名但非重复**：22 个公开符号仅 `RagEngine`/`new`/
 //! `ingest` 三名相同，`find_duplicates`/`should_promote`/`tier_counts`/
 //! `MemoryConsolidation`/`TierPromotion` 仅本侧有，文档切分/索引/落盘仅那侧有。
-//! 两侧均为重负载活代码（本侧 16 处引用含 `l6_meta/coordination/
-//! self_improvement.rs`；那侧 35 处调用）⇒ 合并会丢能力并动 60+ 调用点。
+//! ⇒ 符号层面的**非重复**判定成立（该结论有效）。
+//! ⛔ 但下一行的「两侧均活」**已于 2026-10-09 被实测推翻**，见本文件下方
+//! 「实测订正」段 —— **那行「16 处引用 / 35 处调用 / 60+ 调用点」全是错的**，
+//! 勿再引用它们。
 //!
 //! 本文件亦**不应换成** `l4_emotion/nt_memory/nt_memory_kb/nt_memory_search/
 //! nt_scoring.rs` 的打分（2026-09-28 同批评估，结论：不换）。理由：
@@ -23,10 +25,42 @@
 //!   比现有加权线性更差。
 //! - **现状无缺陷**：本侧 `score_memory` = bm25×w + embedding×w + 关键词重叠率×剩余，
 //!   是能工作的 3 信号线性融合；升级属产品调优而非修 bug。
-//! - **风险不对称**：改本侧打分会影响 16 处调用的检索排序，并波及
-//!   `self_improvement` 的自我改进闭环。
 //! 若日后确需 temporal/confidence 维度，**正确顺序是先给 `ReasoningMemory`
 //! 补上这两类数据源，再调 `fuse_signals`** —— 先补数据、再换算法，不是反过来。
+//!
+//! ── ⚠️ 2026-10-09 实测订正：本文件**零生产消费**（下列原注释的数字全部无实测支撑）──
+//!
+//! 原注释（2026-09-28 消歧时写）称「本侧 16 处引用含
+//! `l6_meta/coordination/self_improvement.rs`」「那侧 35 处调用」
+//! 「两侧均为重负载活代码」「合并会丢能力并动 60+ 调用点」。
+//! 2026-10-09 逐条复核，**四个数字全部不成立**：
+//!
+//! | 原注释声明 | 实测（`grep -rn` 全仓，排除本文件） |
+//! |---|---|
+//! | 本侧 16 处引用 | **0**（`RagEngine`/`HybridRetriever` 外部消费 0） |
+//! | 点名的 `self_improvement.rs` 引用 | 该文件**存在**，但对 `RagEngine` 引用数 **0** |
+//! | 那侧 35 处调用 | `DocumentRagEngine` 外部消费 **0**（17 处全在自己目录内） |
+//! | 两侧均活、合并动 60+ 调用点 | **两侧都是死的**，调用点 **0 个** |
+//!
+//! ⇒ 「别合并」的技术障碍（60+ 调用点）**不存在**。真正未决的不是技术障碍，
+//! 而是**能力归属**：本文件的 `TierPromotion` / `MemoryConsolidation` /
+//! `MergeStrategy`（记忆分层晋升、去重、合并）是 `bank/search.rs` **没有**的，
+//! 而 `ReasoningBank` 是活代码（`entry/consciousness.rs:9`、`entry/brain.rs:7`、
+//! `entry/daemon_common.rs:63`、`nt_io_web/server.rs:261` 等 8+ 消费方）。
+//! ⇒ 处置方向是**把上面三块接到活代码上**，而非删掉整个文件。裁决见
+//! `docs/architecture/DEADCODE-ADJUDICATION-2026-10-09.md` §3。
+//!
+//! ⛔ 动本文件时必读：`MemoryConsolidation` 这个名字在**全仓有 5 个同名不同物**
+//! （L2 `rag_pipeline`、L4 `nt_memory_brain.rs`、L5 `nt_core/memory/consolidation.rs`、
+//! L5 `nt_mind/reason/sleep/consolidation.rs`、本文件）。`self_improvement.rs:45`
+//! 那处命中连类型都不是（`ImprovementDimension` 枚举变体）。
+//! ⇒ 任何「删/移 `MemoryConsolidation`」必须精确到文件，否则误伤活代码
+//! （历史上「导出 ≠ 调用」已错过 4 次）。
+//!
+//! ⛔ 另注：**活检索路径不是本文件**。实测在 `bank/search.rs:58-86`
+//! （`retrieve_relevant`，已是 3 信号 RRF：bm25 + embedding + Walsh 超图）。
+//! 上一轮 agent 误据上面的假注释把本文件当活路径，并据此提出「2 信号升 5 信号」
+//! 的接线方案 —— 该前提不成立。
 
 use std::collections::VecDeque;
 
