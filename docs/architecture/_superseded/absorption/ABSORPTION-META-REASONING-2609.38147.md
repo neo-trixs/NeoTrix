@@ -57,7 +57,7 @@
 论文说：**预算感知的控制**是长程 agent 的关键。
 而我本会话刚修过一个 bug ——`decay_forgetting` 之外的
 `nt_core_gwt/resonance.rs` 的 **`ThinkingBudgetGate` 饱和缺陷**
-（`effective_salience` 未按邻居数归一 ⇒ 增益把全��模块顶到 1.0
+（`effective_salience` 未按邻居数归一 ⇒ 增益把全部模块顶到 1.0
 ⇒ **winner 恒为最后一个**）。
 
 ⇒ 合起来意味着：**那个饱和缺陷比它看起来更重要**——
