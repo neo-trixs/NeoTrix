@@ -313,7 +313,31 @@ pub const SPECS: &[ApiSpec] = &[
     ApiSpec::new("get_app_config", "配置", &[], "AppConfig", Status::Implemented,
         "update 的读侧；缺文件回 {}，坏文件报错不回空对象"),
     ApiSpec::new("set_language", "其它", &["lang"], "void", Status::Implemented, "持久化界面语言"),
-    ApiSpec::new("get_dsh_theme", "桌面", &[], "'dark' | 'light' | 'system'", Status::Implemented, ""),
+    // ── 2026-10-09 补登 4 条（`nt_api_contract.py` B 类，长期缺失）──────────
+    //
+    // ⛔ 为什么现在补：这几条**早已注册且前端在用**，却一直没进契约表 ⇒
+    //   `nt_api_contract.py` 的 B 项（「已注册但契约表无条目」）因此长期报红。
+    //   ⛔ 而 B 类的后果不是「多了一条记录」：契约表是**界面据此渲染的唯一依据**
+    //   （`neobot_api_specs` 直接喂设置面板），缺条目 = **UI 无从得知这条能力存在**。
+    //   ⇒ 门红了很久没人动，根因是「它不新增任何功能，看起来不紧急」——
+    //   这正是 B 类最难被发现的形态：**能力在、界面不显示、门一直红**。
+    //
+    // ⚠️ 以下取值**逐条读实现抄写**，不按函数名推断（记录不撒谎，NTS-B10.4）。
+    ApiSpec::new("neobot_computer_lease_status", "电脑", &[], "LeaseStatus", Status::Implemented,
+        "当前控制租约（含倒计时）。自持 UI 会话区实时轮询它渲染「接管中」"),
+    ApiSpec::new("neobot_computer_lease_grant", "电脑", &["owner", "secs"], "LeaseStatus", Status::Implemented,
+        "⛔ 一次性控制租约，**1–20 秒**；到期自动失效、**不自动续期**"),
+    ApiSpec::new("neobot_computer_receipts", "电脑", &["limit"], "ComputerReceiptRow[]", Status::Implemented,
+        "最近 computer 动作回执（**倒序**）；`limit` 缺省 10。含 verify-after 三态"),
+    ApiSpec::new("neobot_stop_all", "电脑", &[], "number", Status::Implemented,
+        "**全局急停**（kill switch）；返回翻掉的轮次数，⛔ **0 = 此刻无可停**（如实报 0，不假装成功）。\
+         协议层另一半在 `nt_channel_dispatch::signal_stop_all`，本条是 UI 层那一半"),
+    // ⛔ 2026-10-09 删除 `get_dsh_theme` 契约条目（与 `lib.rs` 的注册**同时**删）。
+    //    理由见 `desktop.rs` 同名删除说明：DSH 概念泄漏 + 前端已不消费 +
+    //    实现恒返回 `Theme::System`（标 `Implemented` 属实情不符）。
+    //    ⚠️ 若日后要恢复主题能力，正确形态是**新增一条自持命名的命令**
+    //    （如 `get_theme_preference`，真去读持久化偏好），
+    //    ⛔ 而不是把这条恒返回 System 的桩重新挂上。
     ApiSpec::new("get_cli_link_status", "其它", &[], "CliLinkStatus", Status::Refused,
         "真功能 = shim 生成 + PATH 注册（改 shell rc / 注册表，跨平台且有不可逆风险），
         且本仓无 bundle CLI 二进制可指。应用面板会调它 ⇒ 注册为显式拒绝（Refused）"),

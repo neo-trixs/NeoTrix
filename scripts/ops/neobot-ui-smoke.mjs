@@ -243,7 +243,34 @@ const STUB_RETURNS = {
     crystal_version: '0.0.0', tool_count: 0, model: '', model_source: '',
   },
   neobot_send: {},
-  // 主题：契约表只有 get_dsh_theme（能报不能改），返回 'system' 让前端跟随系统
+  // ── 2026-10-09 补 3 条（`assertStubCoversInvokes` 报「桩面与真实调用面脱节」）──
+  //
+  // ⭐⭐⭐ **这道门自己把缺口喊出来了**，而且喊得对：它比对「桩表」与
+  //   「运行期真实 invoke 过的命令」，前者少 3 条 ⇒ 前端拿到 undefined。
+  //   ⇒ 这正是 `FRONTEND-REBUILD-2026-10-01.md` §1.5 那条纪律的机械化：
+  //   **「桩必须按声明类型建模，否则测的是桩的 bug」** ——
+  //   而这回的代价不是假失败，是**整页白屏**（载荷 null → 渲染期抛错）。
+  //
+  // ⚠️ 取值**逐条按 Rust 的契约返回类型**给，不按函数名猜（NTS-B10.4 同律）：
+  //   neobot_surfaces            → AssembledSurfaces（必含三数组 + host_version）
+  //   neobot_computer_lease_status → LeaseStatus（**对象，非数组**）
+  //   neobot_computer_receipts    → ComputerReceiptRow[]（**数组**）
+  neobot_surfaces: {
+    host_version: '0.0.0',
+    surfaces: [
+      { id: 'conversations', title_key: 'surface.conversations', kind: 'sidebar', order: 10, needs: ['chat'], min_host: null, trust: 'restricted' },
+      { id: 'memory', title_key: 'surface.memory', kind: 'sidebar', order: 20, needs: ['chat'], min_host: null, trust: 'restricted' },
+      { id: 'chat', title_key: 'surface.chat', kind: 'conversation', order: 10, needs: ['messages'], min_host: null, trust: 'restricted' },
+      { id: 'trace', title_key: 'surface.trace', kind: 'conversation', order: 20, needs: ['runs'], min_host: null, trust: 'restricted' },
+    ],
+    rejections: [],
+    plugin_surfaces: 0,
+  },
+  neobot_computer_lease_status: { active: false, owner: '', remaining_ms: 0 },
+  neobot_computer_receipts: [],
+  // 主题：⚠️ 2026-10-09 起**前端已不再调** `get_dsh_theme`（该命令已删，
+  //   见 `desktop.rs` 的删除说明）。此处保留仅为兼容仍引用它的旧门脚本；
+  //   `neobot-check-theme-persist.mjs` 的 D 项正在守「前端不再调它」。
   get_dsh_theme: 'system',
   // R2 外壳用到的已实现命令
   set_language: null,
@@ -627,6 +654,14 @@ const KNOWN_NON_STUB = new Map([
   ['neobot_api_specs', 'handled'],
 ])
 
+// ⭐⭐⭐ 2026-10-09：`fail` 原声明在**文件末尾**（`let fail = 0`，第 749 行），
+//   而本函数在第 476 行就被 `probe()` 调用 ⇒ 触发 TDZ `ReferenceError`，
+//   ⛔ **门自己崩在判据之前** ⇒ 它报的不是「桩有问题」，是「门自己坏了」。
+//   教训与本仓多处同型：**门的可执行性本身也要能被验证**，否则一次崩溃
+//   会被误读成「有发现」。
+// ⇒ 提到模块顶部；末尾那处 `let fail = 0` 删掉（避免二次声明）。
+let fail = 0
+
 async function assertStubCoversInvokes(page, label) {
   const used = await page.evaluate(() => {
     const out = new Set()
@@ -746,7 +781,6 @@ try {
   server.close()
 }
 
-let fail = 0
 console.log('neobot-ui 运行时冒烟测试（HTTP 子路径 /app/ 加载）\n')
 for (const r of rows) {
   const rendered = r.children > 0

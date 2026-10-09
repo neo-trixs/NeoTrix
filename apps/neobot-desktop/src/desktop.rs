@@ -14,26 +14,30 @@
 
 use serde::Serialize;
 
-/// 主题偏好。字面量与上游 `invoke<'dark' | 'light' | 'system'>` 一致。
-///
-/// ⛔ 刻意用字符串枚举而不是 `#[serde(rename_all)]` 的 `enum`：
-///    前端那个联合类型是**字面量类型**，Rust 侧序列化出的必须是同样三个词。
-///    写成 enum 又漏 `rename_all`，前端会拿到 `"Dark"`，而 `'Dark'`
-///    不在联合类型里 —— tsc 抓不到（跨语言），界面会静默走进 default 分支。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Theme {
-    Dark,
-    Light,
-    System,
-}
-
-/// `get_dsh_theme() -> 'dark' | 'light' | 'system'`
-#[tauri::command]
-pub fn get_dsh_theme() -> Theme {
-    // 缺省 System：让系统决定。写死 Dark/Light 会在另一种系统上直接错色。
-    Theme::System
-}
+// ⛔⛔ 2026-10-09 删除 `pub enum Theme` 与 `get_dsh_theme()` 命令。
+//
+// 删它的三条理由（逐条实测）：
+//
+// ① **它是 DSH 概念泄漏，且前端已不再消费**
+//    `FRONTEND-REBUILD-2026-10-01.md` §1.6 点名要清的就是它：
+//    我方上游入口去问「DSH 的主题」，那是**别人家的概念**。
+//    `neobot-ui/src/theme-mode.ts:78` 已明写「刻意**不再读** `get_dsh_theme`」
+//    （自持树的主题走 `theme-mode.ts` 自己的 localStorage + `data-theme`）。
+//    门 `neobot-check-theme-persist.mjs` 的 D 项正是在守这条「不再调用」。
+//
+// ② **它恒返回 `Theme::System`（写死的常量）**
+//    ⇒ 一个「实现完整、注册完整、但结果没有任何信息量」的命令。
+//    留着它 = 契约表里挂着一条 `Status::Implemented` 却实际是 `Stub` 的能力，
+//    而本仓对这类「谎报已实现」零容忍（`Status` 枚举存在的意义就是区分它们）。
+//
+// ③ **`Theme` 只被它自己用**
+//    实测 `rg '\bTheme\b' apps/neobot-desktop/src/` 的命中只有：本枚举定义、
+//    `Theme::System` 一处返回、以及本枚举自己的序列化单测。
+//    ⇒ 删命令必须**连枚举一起删**，否则留下一个零引用类型（第二个孤儿）。
+//
+// ⚠️ 14 个前端门脚本的 IPC 桩表里**仍列着** `get_dsh_theme: 'system'`：
+//    桩里多给一个没人调的命令**无害**（桩是被动的表，不是注册表），
+//    ⛔ 故刻意不动它们 —— 那 14 处是无害冗余，不是缺陷。
 
 /// `is_dev_build() -> boolean`
 #[tauri::command]
@@ -118,15 +122,6 @@ pub fn get_desktop_about() -> DesktopAboutInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn 主题序列化后是前端要的小写字面量() {
-        // ⛔ 这条是跨语言契约：前端类型是 'dark' | 'light' | 'system'。
-        //    写成 "Dark" 时 tsc 抓不到（跨语言），界面会静默走 default。
-        assert_eq!(serde_json::to_string(&Theme::Dark).unwrap(), "\"dark\"");
-        assert_eq!(serde_json::to_string(&Theme::Light).unwrap(), "\"light\"");
-        assert_eq!(serde_json::to_string(&Theme::System).unwrap(), "\"system\"");
-    }
 
     #[test]
     fn 发布时刻在编译期就已确定() {

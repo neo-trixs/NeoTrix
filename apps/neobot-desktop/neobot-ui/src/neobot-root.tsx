@@ -368,6 +368,13 @@ function clockOf(iso: string): string {
 
 const nowIso = (): string => new Date().toISOString()
 
+/** 租约的「无租约」缺省值。
+ *
+ * ⛔ 提成具名常量是为了**唯一真源**：`useState` 初值与 IPC 回落**必须是同一个值**，
+ * 否则「刚挂载」与「读回来是 null」会渲染成两种不同的租约条（而后者本该等于前者）。
+ */
+const LEASE_IDLE = { active: false, owner: '', remaining_ms: 0 } as const
+
 export function NeoBotRoot() {
   // ⛔ 不可只用模块级 `t`：那样本组件**不订阅**语言变化 ⇒ 切换时
   //    外壳变了、聊天区不变（半成品切换器）。`useT()` 负责订阅并触发重渲染。
@@ -391,9 +398,7 @@ export function NeoBotRoot() {
   const [busyByConvo, setBusyByConvo] = useState<Record<string, boolean>>({})
   // computer 控制面：租约倒计时 + 最近回执（只读后端真相，失败静默不打断对话）
   const [lease, setLease] = useState<{ active: boolean; owner: string; remaining_ms: number }>({
-    active: false,
-    owner: '',
-    remaining_ms: 0,
+    ...LEASE_IDLE,
   })
   const [receipts, setReceipts] = useState<
     Array<{
@@ -644,9 +649,28 @@ export function NeoBotRoot() {
   const reload = useCallback(() => {
     void invoke<ConvoView[]>('neobot_convo_list')
       .then((v) => {
-        setConvos(v)
+        // ⛔⛔ 2026-10-09 修一处**白屏级脆弱性**（`FRONTEND-REBUILD-2026-10-01.md`
+        //   §1.5 早已点名「属原件问题，未在本副本改动」——本窗补上）。
+        //
+        //   原写 `setConvos(v); setSel(s => s ?? v[0]?.id ?? null)`
+        //   ⇒ 可选链只护住了 `.id`，**没护 `v` 本身**。
+        //   ⇒ 载荷为 `null`（桩缺该项 / 后端序列化成 null / 任何异常形状）时
+        //     `v[0]` 抛 `TypeError` ⇒ 整个 `NeoBotRoot` 渲染中断 ⇒ **整页白屏**。
+        //
+        //   ⭐ 实测复现（本窗用 14 道 UI 门的 IPC 桩复现，**不是推理**）：
+        //     栈顶 `@tanstack/virtual-core` 的 `getMeasurements()` 读 null，
+        //     真实触发点是本次渲染期间 `v[0]` 抛错把整棵树带崩。
+        //     ⇒ 14 道门里 `neobot-check-theme-persist` / `neobot-ui-smoke`
+        //       两道长期红，根因就是这一行。
+        //
+        //   ✅ 修法：**载荷不可信时按「空列表」处理**，而不是让它带崩整页。
+        //     这与本文件对「读失败 vs 本来就没有」的既有纪律同源：
+        //     `null` 归一化成 `[]`（没有会话），真实失败仍走下面的 `.catch`
+        //     （说读失败）—— 两种处境**仍然可区分**。
+        const rows = Array.isArray(v) ? v : []
+        setConvos(rows)
         setErr('')
-        setSel((s) => s ?? v[0]?.id ?? null)
+        setSel((s) => s ?? rows[0]?.id ?? null)
       })
       .catch((e) => {
         // ⛔ 读失败就**说读失败**，不留空列表假装「没有会话」——
@@ -949,8 +973,19 @@ export function NeoBotRoot() {
     void invoke('log_frontend', { level: 'info', target: 'neobot-root', message: 'mounted' }).catch(() => {})
     // 租约倒计时 + 回执：1s 轮询（只读；失败静默 —— 它是辅助信息，不该刷错误）
     const tickComputer = () => {
-      void invoke<{ active: boolean; owner: string; remaining_ms: number }>('neobot_computer_lease_status')
-        .then(setLease)
+      // ⛔⛔ 2026-10-09：与上面 `neobot_convo_list` **同型**的第二处 ——
+      //   `.then(setLease)` / `.then(setReceipts)` 直接把 IPC 载荷当可信形状。
+      //   ⇒ 载荷为 `null`（桩缺该项 / 后端返回 null / 任何异常形状）时，
+      //     渲染期 `lease.active` 抛 `TypeError` ⇒ **整页白屏**。
+      //
+      //   ⭐ 实测复现（14 道 UI 门的 IPC 桩，`neobot_convo_list` 修好后
+      //     暴露出来的**下一层**）：栈是 `reading 'active'`，指向 `lease.active`。
+      //   ⇒ 与其一处一处补 `?.`，不如**在入口归一化**：载荷不可信 ⇒ 回落缺省值。
+      //   ⚠️ 这与本文件既有纪律同源：「读失败」与「本来就没有」是两种处境，
+      //     但**两者都不该让渲染崩掉** —— 失败仍走 `.catch`（此处刻意静默：
+      //     它是辅助信息，不该刷错误），归一化只防「形状不对」。
+      void invoke<{ active: boolean; owner: string; remaining_ms: number } | null>('neobot_computer_lease_status')
+        .then((v) => setLease(v ?? LEASE_IDLE))
         .catch(() => {})
       void invoke<
         Array<{
@@ -960,24 +995,43 @@ export function NeoBotRoot() {
           advice: string
           sent: boolean
           verify: string
-        }>
+        }> | null
       >('neobot_computer_receipts', { limit: 5 })
-        .then(setReceipts)
+        .then((v) => setReceipts(Array.isArray(v) ? v : []))
         .catch(() => {})
     }
     tickComputer()
     const timer = window.setInterval(tickComputer, 1000)
-    return () => window.clearInterval(timer)
-    // 能力矩阵以此为准（旧自研 UI 的静态默认矩阵已随旧 UI 删除）。
-    void invoke<CapabilitySnapshot>('neobot_core_capabilities')
+    // ⭐⭐⭐ 2026-10-09 修一处**死代码**：能力快照的读取**整段写在 `return` 之后**。
+    //
+    //   ⛔ 改前（本窗实测发现，由 `neobot-ui-smoke.mjs` 的失败路径断言喊出来）：
+    //     ```
+    //     return () => window.clearInterval(timer)
+    //     // 能力矩阵以此为准…
+    //     void invoke('neobot_core_capabilities') …   ← ⛔ 永不执行
+    //     ```
+    //   ⇒ JS 里 `return` 之后的语句是**不可达代码** ⇒ `neobot_core_capabilities`
+    //     **从未被调用过** ⇒ `caps` 恒 null、`capsErr` 恒 false
+    //   ⇒ 后果具体：会话头**从不显示**「模型 · N 工具」，
+    //     且读取失败时**也不会显示**失败提示 ⇒ 用户无从得知能力信息为何缺席。
+    //   ⛔ 而这条断言此前一直**够不着** —— 因为门自己在更早一步就崩了
+    //     （TDZ `ReferenceError`，见 `neobot-ui-smoke.mjs` 的 `fail` 提升修复）
+    //     ⇒ 「门红」与「门坏」长期混在一起，看不出是哪一个。
+    //
+    //   ✅ 改法：移到 `return` **之前**。
+    //   ⚠️ 顺带对齐载荷形状：`null` → `null`（`{caps && …}` 的守卫已覆盖），
+    //     ⛔ 不用 `?? {}` —— 那会让「读回来了」与「没读到」渲染成同一种，
+    //     正是本文件既有纪律反复要避免的那件事。
+    void invoke<CapabilitySnapshot | null>('neobot_core_capabilities')
       .then((v) => {
-        setCaps(v)
+        setCaps(v ?? null)
         setCapsErr(false)
       })
       .catch(() => {
         setCaps(null)
         setCapsErr(true) // 说清「读失败」，而不是假装「没有」
       })
+    return () => window.clearInterval(timer)
   }, [])
 
   /** ⭐⭐ 加载更早一页（把更早的历史**前置**到现有列表，不整体替换）。 */

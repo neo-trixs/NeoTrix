@@ -7,8 +7,25 @@
 //! 依据：d5413335 删除内嵌 app 的理由之一是「桌面端曾是两份同源物」。
 //! 这次重建若把库的代码复制进 app，那个问题就原样回来了。
 
-/// 前端资源目录（由 vite build 产出）。
-pub const FRONTEND_DIST: &str = "../frontend/dist";
+// ⛔⛔ 2026-10-09 删除 `pub const FRONTEND_DIST: &str = "../frontend/dist";`
+//
+// 删它的三条理由（逐条实测，不是推断）：
+//
+// ① **零消费方**：`rg FRONTEND_DIST` 全仓**只命中定义处一处**，没有任何读取方。
+//    ⇒ 它是「声明了没人用」的常量 —— 而那正是本文件段头 `lib.rs` 反复自我批评的
+//    那一类（「导出 ≠ 接入」）。
+//
+// ② **指向已不存在的路径**：`../frontend/dist` 属 `apps/neobot-desktop/frontend/`，
+//    该树已于提交 `3f4b1d25` 整树删除（1149 文件 / 135,604 行）。
+//    ⇒ 常量自那时起就是一个**指向虚空的指针**。
+//
+// ③ **它与真源说法矛盾**：壳真正加载哪棵树由 `tauri.conf.json` 的
+//    `build.frontendDist` 决定（现为 `"neobot-ui/dist"`，自 `a56b82b0` 起）。
+//    在 Rust 侧另存一份副本，只会在有人改 `tauri.conf.json` 时悄悄漂掉 ——
+//    而**改错了界面上没有任何异常**（只是换了一棵树渲染）。
+//
+// ⇒ **真源只有一处**：`tauri.conf.json`。
+//    `nt_api_contract.py` 的 D 项已按此改写（验交付链三跳），不再依赖本常量。
 
 /// Tauri 命令层。`pub` 是为了**让集成测试够得着** ——
 /// 命令函数留在 `main.rs` 里的话，`tests/` 访问不到，
@@ -78,7 +95,13 @@ macro_rules! neobot_commands {
             neobot_desktop::desktop::runtime_ready,
             neobot_desktop::desktop::install_dependencies,
             neobot_desktop::desktop::set_language,
-            neobot_desktop::desktop::get_dsh_theme,
+            // ⛔ 2026-10-09 删除 `get_dsh_theme` 注册（DSH 概念泄漏）。
+            //    理由与 `desktop.rs` 处的删除说明同源：前端已不消费、
+            //    实现恒返回 `Theme::System`（零信息量）、
+            //    且「DSH 的主题」是别人家的概念（`FRONTEND-REBUILD` §1.6 点名要清）。
+            //    ⛔ 注册与 `api.rs` 的契约条目**必须同时删** ——
+            //    只删一边会让 `nt_api_contract.py` 的 A 项或 B 项立刻变红
+            //    （那两项正是为「注册 ↔ 契约表双向一致」设的）。
             neobot_desktop::desktop::is_dev_build,
             neobot_desktop::desktop::log_frontend,
             neobot_desktop::desktop::read_run_logs,

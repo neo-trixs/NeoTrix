@@ -140,8 +140,22 @@ vite build     35 modules → 249.17 kB (gzip 81.93 kB) + 2.48 kB CSS
 **R1（换入口）部分完成**：自持入口 `src/main.tsx` 已建（刻意不挂上游
 `QueryClientProvider` / `ToastProvider` / `OverlaysProvider` —— 我方 UI 不依赖其中任一，
 挂了等于把 vendored 依赖重新引进自持树）。
-**尚未切 `tauri.conf.json`**：两套 UI 并存、切换可回滚；待 §1.3 列的三处上游
-（入口 / `webview.tsx` 容器 / `harness/store.ts` 开关）一并自持后才切（M6）。
+
+> ⛔⛔ **2026-10-09 更正：本节下一段的「尚未切 `tauri.conf.json`」已被证伪。**
+>
+> **实测证据**：`git log -S "neobot-ui/dist" -- apps/neobot-desktop/tauri.conf.json`
+> ⇒ 提交 **`a56b82b0`（2026-10-01）** 起，
+> `build.frontendDist = "neobot-ui/dist"`、`beforeBuildCommand` 亦只跑 `neobot-ui`。
+> ⇒ **M6（切入口）早已完成**，不是「待 §1.3 三处上游一并自持后才切」。
+>
+> **且 §1.3 那条推理链本身已被现实绕过**：`webview.tsx` 容器与
+> `harness/store.ts` 开关都在 **vendored 树**里，而那棵树已于
+> **`3f4b1d25`（2026-10-09）整树删除**（1149 文件 / 135,604 行）
+> ⇒ 「等三处上游自持」不再是前置，因为**上游已经不存在了**。
+>
+> ⇒ 进展台账以 `NEOBOT-GAP-TODO-2026-10-09.md` 为准（§1 记本条证伪、
+> §2 记删除执行）。本段保留原文是为了**让「当时的判断」可追溯**，
+> ⛔ 但⛔ **不要再按它排工期** —— 陈旧断言比没有断言更危险。
 
 ### 1.5 ✅ 运行时实证：自持 UI **真的渲染**（构建绿 ≠ 产物可用）
 

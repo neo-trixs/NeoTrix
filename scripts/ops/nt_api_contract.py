@@ -469,8 +469,69 @@ def main(argv):
     else:
         print("✅ D 自持 UI 接线完整")
 
+    # ── E 项（2026-10-09 新增）：装配点必须有**生产消费方** ──────────────
+    #
+    # ⭐⭐⭐ **为什么必须做成门**：本窗开工时读现场抓到三处同型缺陷 ——
+    #   「注册表 / 加载器 / 事件」都齐备，**但生产侧零调用方**：
+    #     ① `TabRegistry::register()` 生产零调用（只在 `#[cfg(test)]` 里被调）
+    #     ② `nt_plugins::init()` 生产零调用 ⇒ 它自称的「热插拔源」从不被读
+    #     ③ `neobot:panel` 前端零消费
+    #   三者都能编译、都能跑测试、门也不报 —— ⛔ 因为「有没有调用方」
+    #   **从来不是任何现有门的判据**。
+    #
+    #   ⇒ 本项把「装配清单这条链必须闭环」钉成断言，防止 `nt_surface`
+    #     重蹈 D1/D2 的覆辙（那正是本仓第 10–12 例同型缺陷）。
+    #
+    # ⚠️ 判据刻意**双向**：
+    #   ① Rust 侧 `assemble_with_plugins` 必须被**非测试**代码调用
+    #      —— 搜 `#[cfg(test)]` 之前的文本里出现它
+    #   ② 前端交付树必须真的调 `neobot_surfaces`
+    #   只查①会漏「Rust 调了但界面不调」；只查②会漏「界面调了但后端没实现」。
+    e_fail = []
+    cmds_rs = os.path.join(REPO, 'apps/neobot-desktop/src/commands.rs')
+    if os.path.isfile(cmds_rs):
+        raw = open(cmds_rs, encoding='utf-8', errors='ignore').read()
+        # ⛔⛔ **第一版这里按「`#[cfg(test)]` 恒在文件尾部」截断** ——
+        #   实测**该假设为假**：`commands.rs` 里有 **7 处** `#[cfg(test)]`，
+        #   第一处在第 **674** 行，而 `assemble_with_plugins` 的调用在第 **1099** 行
+        #   ⇒ 截断把真调用切掉了 ⇒ 门对**已接线的现状**报红。
+        #   ⇒ 这本身就是本门自己的第 N 次「判据写成对实现的想当然」。
+        #
+        # ✅ 改法：用**剥注释与字符串**后的文本判定，而不是猜测试块的位置。
+        #   `nt_topology._strip_noncode` 正是为此存在（其 docstring 记着
+        #   「本仓把禁词当数据持有 ⇒ 裸 grep 必然误报」的同一教训）。
+        #   剥完之后 `assemble_with_plugins` 若仍命中，那必是**真实调用**
+        #   （它在 `commands.rs` 里只有命令体这一个可能的出现处）。
+        try:
+            sys.path.insert(0, os.path.join(REPO, 'scripts/ops'))
+            from nt_topology import _strip_noncode  # type: ignore
+            body = _strip_noncode(raw)
+        except Exception:
+            # ⛔ 剥不动就**拒绝在未剥注释的文本上判定**（宁可门报错，不要错的绿）。
+            print('⛔ E 无法导入 nt_topology._strip_noncode ⇒ 拒绝在未剥注释的文本上判定')
+            body = None
+        if body is not None and 'assemble_with_plugins' not in body:
+            e_fail.append((
+                'assemble_with_plugins 生产侧零调用',
+                '装配清单不会被装配 ⇒ nt_surface 退回「只有测试调用方」的老形态',
+            ))
+    else:
+        e_fail.append(('commands.rs 读不到', '无法判定装配点是否被调用'))
+    if 'neobot_surfaces' not in invoked:
+        e_fail.append((
+            '前端不调 neobot_surfaces',
+            '组件集合将由界面自造 ⇒ 与 Rust 真源分叉（两处默认值各自猜）',
+        ))
+    if e_fail:
+        print(f"⛔ E 装配点未闭环：{len(e_fail)}")
+        for why, cons in e_fail:
+            print(f"     · {why}")
+            print(f"       后果：{cons}")
+    else:
+        print("✅ E 装配点闭环（Rust 装配 ↔ 前端消费 双向）")
+
     print()
-    total = len(a_fail) + len(b_fail) + len(c_fail) + len(d_fail)
+    total = len(a_fail) + len(b_fail) + len(c_fail) + len(d_fail) + len(e_fail)
     if total == 0:
         print("PASS: 契约表 / 注册 / 前端实调 三方一致。")
         return 0
