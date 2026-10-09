@@ -170,7 +170,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 | ID | 任务 | 证据 |
 |---|---|---|
 | **T17** | D2 Wave-3 剩 10 项逐项裁决：`spec 7`（interval 规格）+ `review 1`（`whale_interval_secs`）+ `delete 2`（`tor_crawler_interval_secs:76`、`tor_crawler_search_queries:77`） | `python3 scripts/ops/nt_d2_adjudicate.py --list`。⛔ **2 条 delete 必须逐条读码后再动** —— 该工具自证误判过 3 次（§5.3） |
-| **T18** | `nt_governance::human_oversight` 的 `wiring_evidence` 指向已删函数 | `.neotrix/capability_registry.json:16550` 节点仍在 |
+| **T18** | ~~`nt_governance::human_oversight` 的 `wiring_evidence` 指向已删函数~~ ✅ **已完成 2026-10-09** | `constellation` c2→c1；虚假 `wiring_evidence` 移除、改记 `wiring_note`；依据 `nt_governance/mod.rs:7-18`。复核：`nt-registry-determinism.sh` PASS（326 节点/43 边零丢失） |
 | **T19** | 4 个死 feature 取证：`anydoc` / `anyhow` / `mail` / `research` | `nt_feature_matrix.py --list` 判「零门控」。⚠️ `anyhow`/`anydoc` 很可能是**依赖转发旗标**，不是债 —— 别照删 |
 | **T20** | 278 处 TODO/FIXME（85 文件）分诊并**定 owner** | `rg -c 'TODO\|FIXME' --stats -g '*.rs'`。⚠️ 无 owner 的 TODO 等于没有 TODO |
 

@@ -16550,7 +16550,7 @@
       "id": "nt_governance::human_oversight",
       "domain": "governance",
       "layer": "l5conscious",
-      "constellation": "c2integrationtest",
+      "constellation": "c1unittest",
       "provides": [
         "human_oversight",
         "skill_atrophy_counteract"
@@ -16576,7 +16576,7 @@
         }
       ],
       "metadata": {
-        "wiring_evidence": "nt_governance self-test downgraded:HumanOversightSelfTest removed 2026-10-07 (commit 6788d003)"
+        "wiring_note": "设计级 affordance（arXiv:2608.23642 吸收）：无监督规则结构、无 enforcement hook。原 HumanOversightSelfTest 无条件返回 'not wired' 且被 arch-fitness-exempt 压制，2026-10-07 删除（commit 6788d003）——它是永久红占位壳，不是可烧焦检验：接线真实规则不会让它转绿，只能重写。故本节点**没有** wiring_evidence（⛔ 假的 file:line 比没有更糟），constellation 由 c2integrationtest 降为 c1unittest。若未来真实落地 oversight 规则与执行钩子，在此新注册一个引用真实规则列表的自检，并补 file:line wiring evidence 重新升标。依据：neotrix-core/src/l6_meta/coordination/nt_governance/mod.rs:7-18"
       },
       "created_at": "1970-01-01T00:00:00Z",
       "updated_at": "2026-08-28T05:57:24.222320Z",
