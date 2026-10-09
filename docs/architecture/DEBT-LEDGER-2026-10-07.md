@@ -13,7 +13,7 @@
 | 死配置待判定 | **184**（bool 133 + numeric 51） | `python3 scripts/ops/nt_dead_flag.py --root . --types {bool,numeric}` |
 | 死配置「未接线规格」 | ⭐ **0**（bool 与 numeric **均归零**） | 同上 |
 | 名字债 | 133 条已定性、**全部留痕**（含 3 处「门报告错误」的撤标与 1 处「门是对的」裁定） | 同上 |
-| `check-naming` | **1615** offender（advisory） | `check-naming.sh --strict` |
+| `check-naming` | **1612** offender（advisory） | `check-naming.sh --strict` |
 | 能力未接线 | **3 / 5** DeclaredOnly + **1 / 5** Scaffold | `market.rs` 的 `executability` |
 | `check-executor-registry` | **RC=0** | 本会话新建 |
 | 元门 | 未登记 **0** · ⛔ **恒红 1** · 探针失败 **0** · 门总数 **23** | `check-gate-satisfiable.sh --strict` |
@@ -362,10 +362,10 @@ core 侧 8 个闭包都写成 `|text, _style|`（`_` 前缀 ⇒ **从未被使�
 
 ⚠️ **依赖方向天然合适**：`neotrix-core` 已依赖 `neobot` ⇒ **零新 crate**。
 
-## D4 —— 命名（1615，advisory）
+## D4 —— 命名（1612，advisory）
 
-`check-naming.sh` 是 advisory：clean-HEAD 实测 1615 无前缀文件。
-⇒ **规约 vs 现实差 1615 ⇒ 该规约当前无约束力**。
+`check-naming.sh` 是 advisory：clean-HEAD 实测 1612 无前缀文件。
+⇒ **规约 vs 现实差 1612 ⇒ 该规约当前无约束力**。
 ⇒ **不要**直接设为门。**先抽 1 层**（如 `l0_substrate`）验证可行性再谈门禁。
 
 ## D5 —— 能力未接线（3 DeclaredOnly + 1 Scaffold）
@@ -415,7 +415,9 @@ core 侧 8 个闭包都写成 `|text, _style|`（`_` 前缀 ⇒ **从未被使�
 ⚠️ 一次测试曾出现 `13588 passed; 1 failed`，连跑 3 次均 `13,589 passed`
 ⇒ 判定为 **flaky**（时序相关），**如实记录，不当绿灯**。
 
-## D6 —— 需外部裁决（非代码可解）
+## D6 —— ~~需外部裁决（非代码可解）~~ → **已判定为代码缺陷并修复**（`9ef71c5d`）
+> ⚠️ 2026-10-09 订正：本节原判「需外部裁决」，与本文件 §D6 后段「真缺陷已修」自相矛盾。
+> 实情：`LICENSE-EXCEPTIONS.md` 并不存在，真正的红是 `neobot-desktop` 缺 `license`，已由 `9ef71c5d` 修复，`cargo deny check licenses` rc=0。
 
 - `.neotrix/LICENSE-EXCEPTIONS.md` `status: void` ⇒ 需**所有者签署**
 - `.project-map/` 354M ⇒ 需**体积策略**（改 `.gitignore` 属另一窗口的未提交改动）
@@ -429,7 +431,7 @@ core 侧 8 个闭包都写成 `|text, _style|`（`_` 前缀 ⇒ **从未被使�
 | 2 | **D3** 冗余 | ✅ **主体完成**（-347 行） | 余 `OutputStyleId` 容器（D3-Phase-2） |
 | 3 | **门本身** | ✅ **本轮新增** | `check-unwrap` 隐形债通道已封（`690903a7`） |
 | 4 | **D2** 死配置 | ⏳ **剩 184 待判定** | ⛔ 禁止批量 grep 判定；实测比率约 **1/4 会翻车** |
-| 5 | **D4** 命名 | ⏳ 1615（advisory） | 先切片验证；⛔ 规约与现实差 1616 ⇒ 不宜直接门禁 |
+| 5 | **D4** 命名 | ⏳ 1612（advisory） | 先切片验证；⛔ 规约与现实差 1612 ⇒ 不宜直接门禁 |
 | 6 | **D5** 能力 | ⛔ 缺权威 schema | 3 DeclaredOnly + 1 Scaffold |
 | 7 | **D6** 外部裁决 | ⛔ 非代码可解 | `LICENSE-EXCEPTIONS` 仍 `void` |
 
@@ -468,7 +470,7 @@ core 侧 8 个闭包都写成 `|text, _style|`（`_` 前缀 ⇒ **从未被使�
 🟢 **13 绿**：`unwrap` ⭐·`fake-signal`·`executor-registry` · `silent-failure` · `doc-drift`
 · `dead-config-flag` · `orphan-dirs` · `doc-claims` · `claims-numbers`
 · `agent-config` · `layer-deps` · `map-check` · `test-baseline`
-🔴 **1 红**：`naming` 1615（**advisory**，规约 vs 现实差 1616 ⇒ 该规约无约束力，
+🔴 **1 红**：`naming` 1612（**advisory**，规约 vs 现实差 1612 ⇒ 该规约无约束力，
 advisory PASS ≠ 合规；⛔ 不宜直接升级为门禁）
 ⛔ 元门：**未登记 0 · 探针失败 0 · 门总数 23**
 ⭐ **恒红 3 → 1**（2026-10-07 复核）：仅剩 `check-layout`
@@ -522,7 +524,7 @@ D1 的 **7 类错误判据** + 全局 8 条：
 | D1 剩 3 处 | **正解在函数签名上**（需 API 变更，见清单逐一说明） |
 | D2 188 死配置 | 需**逐个读现场**（⛔ 禁止批量 grep 判定） |
 | D3 冗余 22 项 | 3 个具体阻塞已记录 + 两阶段路径 |
-| D4 命名 1615 | **规约 vs 现实差 1615** ⇒ 当前无约束力，先切片 |
+| D4 命名 1612 | **规约 vs 现实差 1612** ⇒ 当前无约束力，先切片 |
 | D5 能力 4/5 未接线 | **缺权威输入 schema** ⇒ 发明即造假 |
 | 外部技术吸收 | 许可证边界 + 上述 schema 缺口 |
 
@@ -552,7 +554,7 @@ D1 的 **7 类错误判据** + 全局 8 条：
 | `check-layer-deps` | 🟢 13 known | 🟢 **rc=0 · 13 known** | 一致 |
 | `map-check` | 🟢 | 🟢 **rc=0** | 一致 |
 | `check-test-baseline` | 🟢 | 🟢 **rc=0 · core 13,603 绿** | ⭐ 数字 13,599 → **13,603**（非本窗改动，见 §C-5） |
-| `check-naming` | 🔴 1615 advisory | 🔴 **1612** advisory | 因本轮新增文件而变；**仍 advisory**（规约 vs 现实差 1612 ⇒ 无约束力，⛔ 不宜升级门禁） |
+| `check-naming` | 🔴 1612 advisory | 🔴 **1612** advisory | 因本轮新增文件而变；**仍 advisory**（规约 vs 现实差 1612 ⇒ 无约束力，⛔ 不宜升级门禁） |
 | 元门 | 未登记 0 · 恒红 1 | ⛔ **恒红 3** | ⛔ 前两处记录（1 与 0）**均不实**，2026-10-07 复核修正 |
 
 ⇒ **13 绿 · 1 红（naming，advisory）· ⛔ 恒红 1**。

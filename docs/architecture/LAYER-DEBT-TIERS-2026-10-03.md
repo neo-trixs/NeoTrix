@@ -8,7 +8,10 @@
 
 ```
 $ bash scripts/check-layer-deps.sh --strict
-PASS: 0 new violation(s); 14 known/recorded
+PASS: 0 new violation(s); 12 known/recorded
+  > ⚠️ 2026-10-09 订正：本行原写 **14**，实测基线曾为 13、现已棘轮下降到 **12**
+  > （`3b7de783`，掉的那条是 `nt_dispatcher_core.rs` 的 L1→L5 引用，已改走 L1 facade）。
+  > 以 `bash scripts/check-layer-deps.sh --strict` 的实测值为准。
 ```
 
 ⓰ 注意口径变化：`AGENTS.md` §4.2 记录的是「**8 known**」，实测已长到 **14**。

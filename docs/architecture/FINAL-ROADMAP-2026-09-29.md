@@ -169,7 +169,7 @@
 | ⬜ **A3** | ~~`check-test-baseline.sh` 账本填充（当前 0 字节）~~ | ⛔ **不要填** —— 填出来的只会是虚构的债（同清单 :77） |
 | ⬜ **A4 = N-5** | ~~`nt_manifest.py` 查数字~~ → **已由 `nt_claims_numbers.py` 落地** | ✅ 本轮完成：`scripts/ops/nt_claims_numbers.py` + 探针 + `claims-numbers.tsv` |
 | ⬜ **A5 = N-4** | `skill_loader` policy 接线 | ⚠️ **名义已接线**：`visible_to_model` 经 `SkillAudience::admits` 在 `search_skills` 生产生效；但 **`visible_to_user` 生产零路径**（无任何生产代码构造 `SkillAudience::User`，只有 `skill_loader.rs:1410` 测试）⇒ `:123` 注释宣称的「用户 `/` 菜单」面**尚不存在** |
-| ⬜ **A6⬛新增** | **改判 `handoff-evo-20260926.md:68`**：admission 从 P0 降为观察项（依据 §2） | 未动（需另开裁决） |
+| ✅ **A6** | **改判 `handoff-evo-20260926.md:68`**：admission 从 P0 降为观察项（依据 §2） | **已执行**（`ad3309ea`，2026-10-06，commit 标题即「执行批次 A 的 A3 + A6」）——本行原写「未动」与仓库事实冲突，2026-10-09 订正 |
 | ⬜ **A7⬛新增** | **`Aegis` 臂中立 veto 契约**（M-1） | 未动 |
 | ⬜ **A8⬛新增** | **限制四段式**（M-12）套用到本仓 15 条 ⛔ 需裁决项 | 未动 |
 

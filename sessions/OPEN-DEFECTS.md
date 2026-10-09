@@ -29,7 +29,7 @@
 | P1-3 `capability_invoke` 不执行本体 | 排期未列 ⇒ 建议新增 **批次 A/B 之间**（执行端口 A/B/C 方案裁决） | ⛔ 需先裁决方案（涉及 crate 依赖方向） |
 | P1-4 `dispatch_by_capability` 只解析就计数 | ≈ **B5**（M-4 记 `judged`） | ✅ 可（小改，同族） |
 | P1-5 金丝雀窗口进程全局 | 排期未列 ⇒ 建议新增 | ✅ 可 |
-| P1-6 `maybe_compact_context` 未接生产 | ≈ **D6**（context 装配） | ⛔ 需先接`nt_cost` 预算，否则等于悄悄加钱 |
+| P1-6 `maybe_compact_context` 未接生产 | ≈ **D6**（context 装配） | ✅ **已修**（2026-10-08，见下方明细第 6 行：`nt_loop_core.rs:25,75,206` 接生产，摘要消耗经 `record_agent_cost("agent-loop-compaction", …)` 记账）——2026-10-09 订正：本汇总行原写「⛔ 需先接 nt_cost 预算」，而明细行已标已修 |
 | P2-8 2 处 U+FFFD | 排期未列（纯文本 1 行内） | ✅ 可（但文件在他窗在途） |
 | P2-10 license `status: void` | 排期未列 | ⛔ **需项目所有者裁决**，不可自裁 |
 | P2-11 市场无 API/UI；KB→`ring_inner` | ≈ **E组** | 🟡 部分可 |
