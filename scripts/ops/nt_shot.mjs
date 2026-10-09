@@ -28,7 +28,7 @@ const H = Number(process.argv[4] || 840);
 const PORT = 9345;
 
 if (!existsSync(join(DIST, "index.html"))) {
-  console.error("dist 不存在 —— 先 npm --prefix apps/neobot-desktop/frontend run build");
+  console.error("dist 不存在 —— 先 npm --prefix apps/neobot-desktop/neobot-ui && ./node_modules/.bin/vite build");
   process.exit(1);
 }
 

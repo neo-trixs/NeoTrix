@@ -93,6 +93,28 @@ const STUB = `(() => {
     neobot_core_capabilities: { crystal_version: 'gate', tool_count: 6, model: 'gate-model', model_source: 'gate-src' },
     neobot_usage_summary: { days: 1, input: 0, cached: 0, written: 0, output: 0, requests: 0, tokens: 4242, rows: [] },
     neobot_memory_list: { lines: [], bytes: 0, cap: 8192, revisions: 0 },
+    // ── 2026-10-09 补桩。⭐ 这不是「顺手补全」，是**修一个假失败**：
+    //   门报的是「FAIL: 环境问题（不是轨迹页问题）—— 进轨迹页签：NO_TAB」，
+    //   ⛔ 而那句归因**是错的**：不是环境问题，是**本门自己的桩落后于调用面**。
+    //   证据：nb-tab-trace 的渲染取决于 neobot_surfaces 返回的清单，
+    //   而本门桩里**没有这一条** ⇒ surfaces 整体失败 ⇒ 页签一个都不渲染
+    //   ⇒ 找不到 nb-tab-trace ⇒ 报「环境问题」。
+    //   ⇒ 本仓第 N 例「归因需要取证」：门把**自己的缺陷**说成外部环境。
+    //     真实影响：该门自 2026-10-09 装配清单上线起就**一条都没测**，
+    //     却在 CI 里占位显示为「有门在跑」。
+    // ⛔ 本段在模板字符串里 ⇒ 注释中不得出现反引号。
+    neobot_surfaces: {
+      host_version: '0.0.0',
+      surfaces: [
+        { id: 'conversations', title_key: 'surface.conversations', kind: 'sidebar', order: 10, needs: ['chat'], min_host: null, trust: 'restricted' },
+        { id: 'memory', title_key: 'surface.memory', kind: 'sidebar', order: 20, needs: ['chat'], min_host: null, trust: 'restricted' },
+        { id: 'chat', title_key: 'surface.chat', kind: 'conversation', order: 10, needs: ['messages'], min_host: null, trust: 'restricted' },
+        { id: 'trace', title_key: 'surface.trace', kind: 'conversation', order: 20, needs: ['runs'], min_host: null, trust: 'restricted' },
+      ],
+      rejections: [], plugin_surfaces: 0,
+    },
+    neobot_computer_lease_status: { active: false, owner: '', remaining_ms: 0 },
+    neobot_computer_receipts: [],
   };
   // 2026-10-07：桩要能**真的派发**事件，否则「跑轮信号换了文案」这条断言
   //   根本验不到（无 Rust 时没有任何东西会调那个 callback）。

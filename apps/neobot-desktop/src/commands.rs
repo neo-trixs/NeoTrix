@@ -1628,6 +1628,14 @@ mod data_dir_tests {
             role: "assistant".into(),
             text: format!("body {seq}"),
             created_at: "2026-10-03T00:00:00Z".into(),
+            // ⭐ 2026-10-09 补：字段由他窗提交 `93f779d2`（P6 messages.compaction_head_seq）
+            //   加入 `ChatMessage`，而**本处未跟** ⇒ `neobot-desktop` **整个 crate 编译不过**
+            //   （E0063 missing field）。该提交更新了 nt_store 内的构造点，
+            //   ⛔ 漏了这个在 `apps/neobot-desktop` 里的**测试辅助函数**。
+            //   取 `None`：本函数造的是**合成分页样本**，与压缩链无任何关联。
+            //   ⚠️ 不是我的提交造成的，但**已提交状态**下它让整仓编译失败 ⇒ 谁先撞上谁修。
+            //   核实过全仓 `nt_store::ChatMessage` 字面量，**仅此一处**漏。
+            compaction_head_seq: None,
         }
     }
 

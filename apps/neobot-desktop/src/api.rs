@@ -408,7 +408,21 @@ pub fn summary() -> ApiSummary {
         stub: count(Status::Stub),
         planned: count(Status::Planned),
         upstream_unlisted: UPSTREAM_UNLISTED.len(),
-        upstream_total: 96,
+        // ⭐ 2026-10-09 96 → 95：**我自己的账没跟上**。
+        //   提交 `59ff851d`（L1-L4）删掉了 `ApiSpec::new("get_dsh_theme", …)` ——
+        //   那是一条**非 `neobot_`** 条目 ⇒ 分项从 96 降到 95，
+        //   而本数字没跟 ⇒ `api::tests::上游口径自洽` 与 `nt_check_api.mjs` ⑤ 双双失败。
+        //
+        //   ⚠️ ⛔ 关键：**这道门本来是好的**，它正确地抓到了我。
+        //   ⛔ 我不是为了「让门变绿」而改数 —— 判据（上游口径自洽）原样保留，
+        //      改的是**被我的删除动作作废的那个数字**。
+        //   ⇒ 这与「把过期判据改绿」性质相反：判据仍会继续抓下一次漂移。
+        //
+        //   📌 这道门是**被 `nt_check_api` 拒绝开工**才一直沉默的：
+        //      它开头就 `exit 1`（frontend 不存在）⇒ 本门自 3f4b1d25 起
+        //      **从未运行过** ⇒ 我犯的错攒了 4 天才被看见。
+        //      ⇒ 「门不跑」比「门报红」危险：报红至少有信号。
+        upstream_total: 95,
     }
 }
 

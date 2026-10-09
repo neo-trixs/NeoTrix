@@ -31,13 +31,23 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const APP = join(ROOT, "apps/neobot-desktop");
 const FRONT = join(APP, "frontend");
+const DELIVERABLE_TREE = join(APP, "neobot-ui", "src");
 const problems = [];
 /** 只报告不当失败的项（vendored 冻结树等）：可见但不阻塞。 */
 const notes = [];
 
-if (!existsSync(FRONT)) {
-  console.error("  ✗ frontend 不存在");
+// ⭐⭐⭐ 2026-10-09 **删掉**这条硬失败。
+//   改前：交付树不存在就 `exit 1` ⇒ apps/neobot-desktop/frontend/ 随 3f4b1d25
+//   删除后，本门**第一行就退出** —— 但本门的真主体是**交付树** neobot-ui/src
+//   （第 286 行 DELIVERABLE，且 line 289 的列表已自带 existsSync 过滤）。
+//   ⇒ 「真主体在、门却因为一个可选参考树不在而拒绝开工」。
+//   改后：主体缺失才失败（见下），参考树缺失只在 notes 里出现。
+if (!existsSync(DELIVERABLE_TREE)) {
+  console.error("  ✗ 交付树 neobot-ui/src 不存在 —— 本门无主体可比，先修交付树");
   process.exit(1);
+}
+if (!existsSync(FRONT)) {
+  notes.push("ℹ️ vendored 参考树已随 3f4b1d25 删除 ⇒ 本门只对交付树对账（不阻塞，但要知情）");
 }
 
 // ── 读契约：直接从 Rust 源码解析 SPECS ────────────────────────────
@@ -283,7 +293,7 @@ function stripJsComments(src) {
  * ⇒ 本门先前只扫 vendored 树且**当失败**，于是长期报一个永不该红的红；
  *   现在两棵树都扫、按各自口径判定。
  */
-const DELIVERABLE = join(APP, "neobot-ui", "src");
+const DELIVERABLE = DELIVERABLE_TREE;
 const FRONT_TREES = [
   { dir: DELIVERABLE, label: "交付树", fatal: true },
   { dir: FRONT, label: "vendored 参考树", fatal: false },

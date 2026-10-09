@@ -17,7 +17,6 @@
 | 树 | 定位 | 门 |
 |---|---|---|
 | `apps/neobot-desktop/neobot-ui/` | **唯一交付物**。顶栏/侧栏/对话/桌宠/设置都在这里 | `nt_check_ship_ui` + `nt_check_visual` + `neobot-ui-smoke` |
-| `apps/neobot-desktop/frontend/` | **参考树，不可交付**。商用已确认 ⇒ 上游「No Commercial Secondary Development」生效 | `nt_check_upstream_1to1`（只守「别漂移」） |
 
 **vendored 树的一切数字都不是交付质量的证据。** `frontend/` 有 140 个文件
 1:1、有 4 道门守着它 —— 而交付物当时连桌宠页都没有、macOS 菜单点了没反应。
@@ -123,9 +122,11 @@ Rust 侧共注册 74 个（22 neobot_ + 41 上游同名 + 11 显式拒绝）；
 **⛔ 存在但不在 CI（6 道，只能本地跑；CI 一次都不会执行）**
 
 - `nt_check_api`（契约三方对账）
-- `nt_check_status`（本文件与实测一致）
-- `nt_check_upstream_1to1`（**vendored 前端与上游的差集 = 白名单**，含 macOS 菜单/窗口 chrome 断言）
-- `nt_check_ui_calls`（**界面可达模块里的每个 invoke 都有已注册命令**，守 `frontend/`）
+- ⛔~~`nt_check_status`~~ / ⛔~~`nt_check_upstream_1to1`~~ —— **已于 2026-10-09 退役**：
+  两者的守对象都是已随 `3f4b1d25` 删除的 `frontend/` 树 ⇒ 门无从判断，只剩崩在启动处。
+  退役理由与「谁覆盖了它们留下的缺口」见 `scripts/ops/RETIRED-2026-10-09.md`。
+  ⚠️ 本文件此前**仍在宣传这两道门** —— 与本仓教训 38「以为门在跑，实际不在」同型。
+- `nt_check_ui_calls`（**界面可达模块里的每个 invoke 都有已注册命令**，守 `neobot-ui/` 交付树）
 - `nt_check_ship_ui`（**交付路径门**：tauri 指向 neobot-ui + pet.html 在产物里 + 原生菜单已接线）
 - `nt_check_visual`（**视觉门**：高度链/控件等高/行高下限/列宽上限/无溢出 —— 治「全绿但界面不能用」）
 
