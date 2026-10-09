@@ -117,6 +117,10 @@ macro_rules! neobot_commands {
             neobot_desktop::commands::neobot_convo_group,
             neobot_desktop::commands::neobot_convo_dm,
             neobot_desktop::commands::neobot_core_capabilities,
+            // 宿主装配清单（2026-10-09）：前端组件的唯一来源。
+            // ⛔ 必须与 `api.rs` 的契约条目**逐字同名**——`nt_api_contract.py`
+            //    的 A/B/C 三向一致性检查靠的就是这两个文件对齐。
+            neobot_desktop::commands::neobot_surfaces,
             neobot_desktop::commands::neobot_evidence_summary,
             neobot_desktop::commands::neobot_panel_answer,
             neobot_desktop::core::neobot_skill_list,

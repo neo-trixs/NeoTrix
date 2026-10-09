@@ -171,6 +171,10 @@ pub const SPECS: &[ApiSpec] = &[
     ApiSpec::new("neobot_evidence_summary", "其它", &["text"], "EvidenceReport", Status::Implemented, ""),
     ApiSpec::new("neobot_core_capabilities", "其它", &[], "string", Status::Implemented,
         "对话区顶栏消费（模型 · 工具数）；调不到就不渲染，不设静态默认"),
+    ApiSpec::new("neobot_surfaces", "其它", &[], "AssembledSurfaces", Status::Implemented,
+        "宿主装配清单：可用组件 + 被拒组件及原因 + 宿主版本。前端组件的**唯一**来源；\
+         ⛔ 不含任何路径字段（展示 DTO 是脱权投影）· ⛔ 刻意不缓存（避免与真源漂移）· \
+         本命令同时是 `nt_plugins::init` 的首次生产调用方"),
     // ── API 平台自身 ──
     ApiSpec::new("neobot_api_specs", "API", &[], "ApiSpec[]", Status::Implemented,
         "契约全量清单，界面据此渲染"),

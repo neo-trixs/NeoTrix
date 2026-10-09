@@ -30,6 +30,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { listen } from '@tauri-apps/api/event'
 
 import { t, useT } from './i18n'
+import { explain, has, readSurfaces, type SurfaceRejection, type SurfaceSpec } from './surfaces'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './vendor/openghost/tex.js'
 import './vendor/openghost/markdown.js'
@@ -423,6 +424,28 @@ export function NeoBotRoot() {
   //    `neobot_core_capabilities` 失败时 `setCaps(null)`，于是模型/工具数
   //    凭空消失、无任何解释，用户以为「就是没有」。失败路径实测抓到。
   const [capsErr, setCapsErr] = useState(false)
+  // ── 宿主装配清单（2026-10-09）：组件集合的**唯一**来源 ──
+  // ⛔ 不设静态默认清单：两处各自猜正是本仓反复栽的病（「能力快照」同型）。
+  //    读不到 ⇒ `surfaces` 为空 ⇒ 页签区不渲染任何页签 + 显示「不可用 + 原因」。
+  const [surfaces, setSurfaces] = useState<SurfaceSpec[]>([])
+  const [surfaceErr, setSurfaceErr] = useState<SurfaceRejection[]>([])
+  const reloadSurfaces = useCallback(async () => {
+    const got = await readSurfaces()
+    if (got.state === 'error') {
+      setSurfaces([])
+      setSurfaceErr([{ id: '<surfaces>', reason: { kind: 'plugin_dir', detail: got.message }, stage: 'load' }])
+      return
+    }
+    setSurfaces(got.data.surfaces)
+    setSurfaceErr(got.data.rejections)
+  }, [])
+  useEffect(() => { void reloadSurfaces() }, [reloadSurfaces])
+  // 装配清单决定**哪些页签存在**。⛔ 页签 id 与装配清单**必须**对上，
+  // 否则会渲染出一个后端不认的页签（点了没反应 = 最坏的一种）。
+  const assembledTabs = useMemo(
+    () => (['chat', 'trace'] as const).filter((id) => has(surfaces, id)),
+    [surfaces],
+  )
   // 今日用量：同上，缺席不渲染。发送完成后重拉（send 落库在后）。
   const [usageToday, setUsageToday] = useState<number | null>(null)
   const reloadUsage = useCallback(() => {
@@ -440,6 +463,14 @@ export function NeoBotRoot() {
   //    两页共用**同一个选中会话**（不是各自选一个：那会造出「对话看 A、
   //    轨迹看 B」这种无法解释的错位）。
   const [view, setView] = useState<'chat' | 'trace'>('chat')
+  // ⛔ **选中态不许指向未装配的页签**：`view` 初值恒为 `'chat'`，
+  //   而清单可能不含 `chat`（或读取失败）⇒ 那样会渲染出一个
+  //   「没有任何页签被选中、但正文却显示 trace」的面。
+  //   ⇒ 回落到清单里的第一个；清单为空则什么都不显示（由页签区的 C3 提示负责）。
+  useEffect(() => {
+    if (assembledTabs.length === 0) return
+    if (!assembledTabs.includes(view)) setView(assembledTabs[0])
+  }, [assembledTabs, view])
 
   // 轨迹列表：⛔ 与会话列表同纪律 —— `null` = 还没读；`[]` = **真的没有**；
   // `runsErr` 非空 = **读不到**。三者渲染成三种不同的话。
@@ -1492,7 +1523,14 @@ export function NeoBotRoot() {
            *    读屏用户需要知道「这两个是同一个东西的两半」，
            *    而两个独立按钮读起来就是两个独立功能。*/}
           <div role="tablist" aria-label={t('chat.tabHint')} className="flex shrink-0 items-center gap-0.5">
-            {(['chat', 'trace'] as const).map((v) => (
+            {/* ⭐⭐⭐ 2026-10-09：页签**不再硬编码**，改由后端装配清单决定
+             *（本组件内的 `assembledTabs`）。
+             * ⛔ 为什么必须接线：只读不渲染 = 「导出 ≠ 接入」，本仓已错过 3 次；
+             *   而 Rust 侧 `SurfaceRegistry` 若没有前端消费方，就退回 D1 的老形态
+             *   （注册表只有测试调用方）。
+             * ⛔ 清单读不到时**不渲染任何页签**（`assembledTabs` 为空），
+             *   而不是渲染两个点不动的页签 —— 那比空更坏。*/}
+            {assembledTabs.map((v) => (
               <button
                 key={v}
                 type="button"
@@ -1509,6 +1547,24 @@ export function NeoBotRoot() {
                 {v === 'chat' ? t('chat.tabChat') : t('chat.tabTrace')}
               </button>
             ))}
+            {/* ⭐ C3 契约（openhanako 错误隔离）：装配失败**要说出来**，
+             *   且给「重试」—— 而不是静默少两个页签。
+             * ⛔ 刻意只显第 1 条：被拒组件可能很多，逐条铺开会把这个栏撑破栏高。*/}
+            {assembledTabs.length === 0 && surfaceErr.length > 0 && (
+              <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-danger" role="status">
+                <span className="min-w-0 truncate" title={surfaceErr.map(explain).join('\n')}>
+                  {explain(surfaceErr[0])}
+                </span>
+                <button
+                  type="button"
+                  data-testid="nb-surfaces-retry"
+                  onClick={() => void reloadSurfaces()}
+                  className="shrink-0 rounded border border-line px-1 text-[11px] text-muted hover:bg-panel-hover"
+                >
+                  {t('chat.retry')}
+                </button>
+              </span>
+            )}
           </div>
           {/* ⭐⭐ 同型缺陷**第 5 处**：⭐ 会话标题可很长（⭐ 用户可自命名）
            *    ⇒ 无 `min-width:0` ⇒ ⭐⭐ **撑破栏、把右侧操作挤出**。

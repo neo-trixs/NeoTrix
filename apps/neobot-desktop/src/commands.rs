@@ -1075,6 +1075,30 @@ pub fn neobot_panel_clear(state: tauri::State<'_, AppState>) -> Result<usize, St
     state.clear()
 }
 
+/// `neobot_surfaces() -> AssembledSurfaces` —— **宿主装配清单**（前端组件的唯一来源）。
+///
+/// # 这条命令解决的三处「有能力没接线」（2026-10-09 实测）
+///
+/// 1. `nt_sidebar::TabRegistry::register()` 生产零调用方 ⇒ 插件加不了页签。
+/// 2. `nt_plugins::init()` 生产零调用方 ⇒ `data_dir/plugins/*.json` 从不被读。
+/// 3. `neobot:panel` 前端零消费方 ⇒ `nt_panel.rs` 的不变量界面上看不见。
+///
+/// ⇒ 本命令在**一处**同时给出：可用组件清单 + 被拒组件及原因 + 宿主版本。
+/// 界面上「为什么少了某个功能」从此有**单一答案**（与 `neobot_core_capabilities`
+/// 同一哲学：真源在库侧，界面不再自己猜）。
+///
+/// # 为什么不缓存
+///
+/// 每次现装配。缓存一份清单必然引入「缓存与真源漂移」，而本仓目前没有让这个
+/// 缺陷可判的机制（Captain_Who §4「内存 store 只用于降延迟或失效通知」的同律）。
+/// 成本是 4 条声明 + 一次目录扫描，可忽略。
+#[tauri::command]
+pub fn neobot_surfaces() -> Result<neotrix_neobot::nt_surface::AssembledSurfaces, String> {
+    let dir = data_dir()?;
+    let bound = neotrix_neobot::nt_surface::host_bound_needs();
+    Ok(neotrix_neobot::nt_surface::assemble_with_plugins(&dir, bound))
+}
+
 /// 能力快照 —— 前端能力矩阵的**真源**。
 ///
 /// 前端 `CapabilityRegistry` 目前先跑一份默认矩阵（`defaultCapabilities`）。
