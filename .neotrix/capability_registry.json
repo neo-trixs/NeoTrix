@@ -17272,7 +17272,7 @@
       "updated_at": "1970-01-01T00:00:00Z"
     },
     {
-      "constellation": "c2integrationtest",
+      "constellation": "c1unittest",
       "created_at": "1970-01-01T00:00:00Z",
       "dependents": [],
       "deprecated": false,
@@ -17300,7 +17300,7 @@
       "kind": "skill",
       "layer": "l5conscious",
       "metadata": {
-        "wiring_evidence": "neotrix-core/src/core/nt_core_self_test_integration.rs:165 (register_human_oversight_self_tests) -> global SelfTestRegistry"
+        "wiring_note": "设计级 affordance（arXiv:2608.23642 吸收）：无监督规则结构、无 enforcement hook。原 HumanOversightSelfTest 无条件返回 'not wired' 且被 arch-fitness-exempt 压制，2026-10-07 删除（commit 6788d003）—— 它是永久红占位壳，不是可烧焦检验：接线真实规则不会让它转绿，只能重写。故本节点没有 wiring_evidence（⛔ 假的 file:line 比没有更糟）。依据：neotrix-core/src/l6_meta/coordination/nt_governance/mod.rs 的 2026-10-07 小节。"
       },
       "provides": [
         "human_oversight",
@@ -20075,7 +20075,7 @@
       "kind": "skill",
       "layer": "l0primitive",
       "metadata": {
-        "wiring_note": "宣称 c2integrationtest，但**证据只到 c1**：实测 crates/neotrix-neobot/ 下**无 tests/ 目录、Cargo.toml 无 [[test]] 条目**⇒ 该 crate 的集成测试数为 0，C2 在此**结构上不可能为真**。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 按「宣称 vs 证据冲突时取证据」降为 c1unittest（同 nt_governance::human_oversight 的处置）。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
+        "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
       "provides": [
         "quota_aware_routing"
@@ -20111,7 +20111,7 @@
       "kind": "skill",
       "layer": "l0primitive",
       "metadata": {
-        "wiring_note": "宣称 c2integrationtest，但**证据只到 c1**：实测 crates/neotrix-neobot/ 下**无 tests/ 目录、Cargo.toml 无 [[test]] 条目**⇒ 该 crate 的集成测试数为 0，C2 在此**结构上不可能为真**。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 按「宣称 vs 证据冲突时取证据」降为 c1unittest（同 nt_governance::human_oversight 的处置）。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
+        "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
       "provides": [
         "wecom_channel"
@@ -20181,7 +20181,7 @@
       "kind": "skill",
       "layer": "l0primitive",
       "metadata": {
-        "wiring_note": "宣称 c2integrationtest，但**证据只到 c1**：实测 crates/neotrix-neobot/ 下**无 tests/ 目录、Cargo.toml 无 [[test]] 条目**⇒ 该 crate 的集成测试数为 0，C2 在此**结构上不可能为真**。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 按「宣称 vs 证据冲突时取证据」降为 c1unittest（同 nt_governance::human_oversight 的处置）。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
+        "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
       "provides": [
         "ssd_offload_mode"
@@ -20217,7 +20217,7 @@
       "kind": "skill",
       "layer": "l0primitive",
       "metadata": {
-        "wiring_note": "宣称 c2integrationtest，但**证据只到 c1**：实测 crates/neotrix-neobot/ 下**无 tests/ 目录、Cargo.toml 无 [[test]] 条目**⇒ 该 crate 的集成测试数为 0，C2 在此**结构上不可能为真**。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 按「宣称 vs 证据冲突时取证据」降为 c1unittest（同 nt_governance::human_oversight 的处置）。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
+        "wiring_note": "宣称 c2integrationtest，但证据只到 c1：实测 crates/neotrix-neobot/ 下无 tests/ 目录、Cargo.toml 无 [[test]] 条目 ⇒ 该 crate 集成测试数为 0，C2 在此结构上不可能为真。现有覆盖全部是 #[cfg(test)] mod tests（单元级）。⇒ 降为 c1unittest。升级路径：补 tests/<模块>.rs 真集成测试后再升回 c2。"
       },
       "provides": [
         "agent_home_export_import"
