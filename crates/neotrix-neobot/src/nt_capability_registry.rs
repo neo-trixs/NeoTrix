@@ -291,6 +291,32 @@ pub fn with_registry<R>(f: impl FnOnce(&mut CapabilityTreeRegistry) -> R) -> Res
 /// 本函数只用于**要真调**的上架面（tool 清单）。
 pub fn dispatchable_ids() -> Result<Vec<String>, String> {
     let _ = seed_from_market_manifest();
+    // ── S1.4：播种后把 registry 的契约字段同步进脊柱 ──────────────────
+    //
+    // ## 为什么同步点选在这里（而不是 seed 末尾）
+    //
+    // 播种与注册**先后顺序不确定**：
+    // - `register_dispatcher` 在 Table 有 fn 时才能构造 executor；
+    // - `seed_from_market_manifest` 只写 registry，不碰 Table。
+    // 若只在 seed 末尾同步，而 register 更晚发生 ⇒ Table 当时为空 ⇒
+    // 同步全部跳过 ⇒ 脊柱永远缺 license/version。
+    //
+    // ⇒ 放在**每次都会问**的 `dispatchable_ids` 里，两个顺序都能自愈：
+    // register 先于 seed → 本次同步成功；
+    // seed 先于 register → 下次调用时 Table 已就位，同样成功。
+    //
+    // ## 为什么代价可接受
+    //
+    // 每次多一次 registry 遍历 + 至多 6 次 `Spine::replace`（Arc 替换），
+    // 与本函数原有的 `listable()` + `is_registered()` 同量级。
+    // `replace` 不等待在途调用（drain=0），且在途者各自持有 Arc 不受影响。
+    //
+    // ⛔ 被拒项**不静默吞**：由 `spine_sync_rejections()` 显式暴露
+    //（S1.4 的「不静默」纪律）。
+    let _ = with_registry(|reg| {
+        let (_ok, rejected) = nt_core_capability_tree::dispatch::sync_node_into_spine(reg);
+        record_spine_sync_rejections(rejected);
+    });
     with_registry(|reg| {
         crate::nt_capability_market::listable(reg)
             .into_iter()
@@ -298,6 +324,33 @@ pub fn dispatchable_ids() -> Result<Vec<String>, String> {
             .filter(|id| nt_core_capability_tree::dispatch::is_registered(&id))
             .collect()
     })
+}
+
+/// **S1.4：最近一次 `sync_node_into_spine` 的被拒清单**（`id: 原因`）。
+///
+/// ## 为什么要暴露它
+///
+/// `sync_node_into_spine` 是 fail-closed 的：缺 `license`/`version` 一律拒登。
+/// 若这份被拒清单无处可查，就等于「能力静默消失」——
+/// 正是 `nt_capability_market.rs` 文档反对的那件事
+/// （「若市场只显示可上架，不可见又回来了」）。
+/// ⇒ 与 `listed_but_not_dispatchable()` 同款纪律：**成对暴露**。
+pub fn spine_sync_rejections() -> Vec<String> {
+    SPINE_SYNC_REJECTIONS
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+/// 被拒清单的进程级存储（与派发表同为进程级全局，故用 Mutex）。
+static SPINE_SYNC_REJECTIONS: std::sync::Mutex<Vec<String>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// 记录最近一次同步的被拒项（由 `dispatchable_ids` 调用）。
+fn record_spine_sync_rejections(rejected: Vec<String>) {
+    if let Ok(mut g) = SPINE_SYNC_REJECTIONS.lock() {
+        *g = rejected;
+    }
 }
 
 /// **可上架 ∧ 本进程无派发器** —— 「登记了但此处调不动」的诚实清单。
@@ -686,5 +739,85 @@ mod market_seed_tests {
         assert!(!ver.is_empty(), "market.version 缺失 ⇒ 不可上架");
         assert!(!lic.is_empty(), "market.license 缺失 ⇒ 不可上架");
         assert_eq!(cat, "office/document-engine");
+    }
+}
+
+#[cfg(test)]
+mod spine_sync_tests {
+    use super::*;
+
+    /// 与 `mod tests` 的 `SERIAL` **不同的锁**，但保护**同一个**进程级注册表。
+    ///
+    /// ⚠️ 两把锁互不排斥 ⇒ 两个 mod 的测试仍可能并发。
+    /// 本仓既有事实：`tests` mod 的注释已记录过「测试并行打破节点数断言」
+    /// （实测 `left: 2, right: 1`）。为不扩大问题面，本 mod 的断言
+    /// **只针对单 id 的脊柱描述符**，不做节点数比较 ⇒ 无需与他 mod 串行。
+    fn serial<T>(f: impl FnOnce() -> T) -> T {
+        static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        f()
+    }
+
+    /// **S1.4 端到端**：播种 + 登记 ⇒ 脊柱里该 id 的**契约字段非空**。
+    ///
+    /// ## 这条测试锁的是整条链，而不是某一环
+    ///
+    /// S1.1（清单扩字段）/ S1.2（sync 函数）/ S1.3（登记带真元数据）
+    /// 各自的单测都在 `nt-core-capability-tree` 内。**跨 crate 的接线只有
+    /// 这一条能验** —— 它证明「播种 → 同步 → 脊柱拿到 license/version」
+    /// 真的串起来了。
+    ///
+    /// ## 为什么这是 S1 的兑现点
+    ///
+    /// ADR §2.3 的风险是：`license`/`version` 空 ⇒ `spine::dispatchable_ids()`
+    /// 把每条都跳过 ⇒ **能力市场整体消失**。本测试正面证伪该风险。
+    #[test]
+    fn 播种登记后脊柱拿到契约字段() {
+        serial(|| {
+            // 取清单里真实存在且可执行的 id（genoffice）
+            let id = "NT-ACT::nt_file_ability::genoffice";
+            // 登记派发器（写 Table；S1.3 已让它带清单元数据）
+            nt_core_capability_tree::dispatch::register_dispatcher(
+                id,
+                |_i, _in, _s| Box::pin(async { Ok(serde_json::json!({"stdout": ""})) }),
+            )
+            .expect("注册派发器");
+
+            // 走真实入口（内含 seed + sync）
+            let ids = dispatchable_ids().expect("取可调度 id");
+            assert!(ids.iter().any(|x| x == id), "⭐ genoffice 应在可调度清单里：{ids:?}");
+
+            // ⭐⭐ 核心断言：脊柱描述符拿到了契约字段
+            let sp = nt_core_capability_tree::spine::global_spine();
+            let g = sp.lock().expect("脊柱锁");
+            let d = g.descriptor(id).expect("脊柱里应有 genoffice");
+            assert!(
+                !d.license.trim().is_empty(),
+                "⭐⭐⭐ license 为空 ⇒ spine::dispatchable_ids 会跳过它 ⇒ 能力市场消失"
+            );
+            assert!(
+                !d.version.trim().is_empty(),
+                "⭐⭐⭐ version 为空 ⇒ 同上"
+            );
+        });
+    }
+
+    /// **S1.4「不静默」纪律**：被拒清单必须**可查**。
+    ///
+    /// ⛔ 若 fail-closed 的被拒项无处可查，就等于「能力静默消失」。
+    #[test]
+    fn 被拒清单可查而非静默() {
+        serial(|| {
+            let _ = dispatchable_ids();
+            // 本函数可调用且返回 Vec（不 panic、不锁死）——
+            // 有具体被拒项时内容非空，无被拒项时为空数组，二者都是合法状态。
+            let r = spine_sync_rejections();
+            for item in &r {
+                assert!(
+                    item.contains(':'),
+                    "⭐ 被拒项必须带原因（`id: 原因`），否则无法行动：{item}"
+                );
+            }
+        });
     }
 }
