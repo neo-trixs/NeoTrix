@@ -24,7 +24,7 @@
 
 ⭐⭐ **本批暴露两件与旧台账相反的事**：
 
-1. **`OpenViking` 是 AGPL-3.0。** 而 `neotrix-core/.../context_fs.rs` 的文件头**自述
+1. **`OpenViking` 是 AGPL-3.0。** 而 `neotrix-core/src/l4_emotion/nt_memory/context_fs.rs` 的文件头**自述
    「基于 OpenViking 模式」。⇒ **一个 AGPL 源的名字，已经写进了我方生产代码的注释。**
    这是记录一致性问题（`scripts/check-license.sh` 管的就是这个），
    **不是**「我方抄了它」—— 抄的是模式（虚拟 FS），模式不受版权保护。
@@ -140,7 +140,7 @@ add_only_writes/ decay_forgetting/ evidence_ledger/ coverage_ledger/`）比这�
 |---|---|
 | `docs/standards/NEOTRIX-STD-1.0.md` | **NTS-B10** 增 B10.1 URL-only / B10.2 熔炼化为已有 / B10.3 前置门降级为分流 / B10.4 记录真伪唯一硬停 |
 | `skills/external-absorption/SKILL.md` | 增「默认路径：URL-only 熔炼模式」+ 裸 URL /「熔炼」触发词 |
-| `docs/architecture/ABSORPTION-PRECONDITION-GATE-2026-10-03.md` | 增「已被 NTS-B10.3 改判」指针（原文保留） |
+| `docs/architecture/_superseded/absorption/ABSORPTION-PRECONDITION-GATE-2026-10-03.md` | 增「已被 NTS-B10.3 改判」指针（原文保留）。2026-10-09 归档，本行路径同步更新 |
 | `docs/architecture/ABSORPTION-GITHUB-SKILL-FORGE-2026-10-07.md` | forge 本体吸收记录（5 条全强化） |
 | **本篇** | 18 仓批次入库 |
 
