@@ -20,23 +20,26 @@
 
 | 文件 | 行数 | 角色 |
 |---|---|---|
-| `src/neobot-root.tsx` | 2395 | ⭐ **单文件承载整个主界面**（顶栏/侧栏/会话/消息/轨迹/设置/桌宠挂载） |
-| `src/shell.css` | 412 | 壳层与活动面板样式 |
-| `src/theme.css` | 308 | 设计令牌（`:root` 深色档 + `html[data-theme='light']` 浅色档） |
-| `src/nb-scroll.css` | 155 | 滚动条 |
-| `src/nb-reduced-motion.css` | 47 | 降低动效 |
-| `src/shell.tsx` | 423 | 壳层 |
-| `src/surfaces.ts` | — | 组件清单读取（见宿主框架文档） |
-| `src/theme-mode.ts` | — | 主题读写与订阅 |
-| `src/ui/nb-markdown.css` | — | Markdown 渲染样式 |
-| `src/pet/` | — | 桌宠子界面 |
-| `src/vendor/openghost/` | — | 保留的 MIT 三件套（markdown/highlight/tex） |
+| `src/app/App.tsx` | 1645 | ⭐ 组件树（15 个组件，见下） |
+| `src/app/app.css` | 834 | 视觉层全部样式（浅金令牌消费方） |
+| `src/app/hooks.ts` | 382 | 数据层：IPC 包成 hooks + 三态 `Loadable` |
+| `src/app/markdown.ts` | 127 | vendored 渲染器的**预热 + 缓存**（按语言分键） |
+| `src/app/focus-return.ts` | 25 | 浮层焦点归还（抓取与归还**分离**） |
+| `src/main.tsx` | 87 | 入口：外链拦截 → 主题引导 → 渲染器预热 → 错误边界 |
+| `src/theme.css` | 203 | 设计令牌（primitive + semantic，深浅两档） |
+| `src/nb-scroll.css` | 177 | 滚动条 + **溢出渐隐**（4 层 scroll-shadow） |
+| `src/ipc.ts` / `dom.ts` | — | 单一 invoke 出口（**活动记录只走这里**） |
+| `src/external-links.ts` / `macos-menu.ts` | — | 两个从旧 `shell.tsx` 拆出的副作用模块 |
+| `src/vendor/openghost/` | — | 保留的 MIT 三件套（markdown / highlight / tex） |
 
-**⚠️ 诚实记录一条结构债**：`neobot-root.tsx` 单文件 2395 行，
-是本仓**最大的前端文件**。这**不是一个要照抄的形状**，也不是本轮要拆的对象
-（拆它属独立一轮工作）。此处记录是因为：**架构文档不写它，将来的人会以为 UI 层天然是单文件。**
+**组件清单**：`Dot` `Msg` `Sidebar` `ConvoList` `MemoryPanel` `NewConvoForm`
+`TopBar` `Transcript` `RunRow` `TraceBody` `Trace` `Composer` `Settings` `Logs` `Markdown`
 
----
+**⚠️ 诚实记录一条结构债**：`app/App.tsx` 单文件 1645 行。
+它比旧版（2395 行命令式 DOM）小了，但**仍是单文件**。
+⚠️ 不把这件事说成「已拆分」：现在的「拆分」是**按职责分了模块**
+（视觉/数据/渲染器/焦点），组件之间仍在**一个文件**里。
+继续拆的前提是**先有门守住每个组件的行为** —— 这正是 §5 的意义。
 
 ## 1. 令牌层（设计系统地基）
 
@@ -163,7 +166,28 @@ NeoBotRoot
 | `neobot-check-typography.mjs` | 字号下限（11px 违规） | 静态 |
 | `neobot-check-theme-persist.mjs` | 跨刷新持久 | 双向实测 |
 | `neobot-check-input-defects.mjs` | 界面是否在告知真实缺陷 | 语义 |
-| **`nt_token_themes.mjs`**（新） | **每个颜色令牌都有浅色档**；几何豁免可见 | **静态全量令牌审计** |
+| **`nt_token_themes.mjs`** | **每个颜色令牌都有浅色档**；几何豁免可见 | **静态全量令牌审计** |
+| `neobot-check-markdown.mjs` | markdown **真渲染**（无残留标记）+ 语法覆盖 + 代码块可横滚 + 复制按钮有名且跟随语言 | 渲染后测量 |
+| `neobot-check-shortcuts.mjs` | `Cmd+K` 聚焦并全选 / `Esc` 清空 / 弹窗打开时不抢焦点 | 真键击 |
+| `neobot-check-convo-keys.mjs` | ↑↓/`Home`/`End` 焦点移动（落在**会话项**而非组头） | 真键击 |
+| `neobot-check-convo-groups.mjs` | 分组生效 + 折叠**局部** + 组头键盘可达 | 渲染 + 真点击 |
+| `neobot-msg-virtual.mjs` | 窗口化生效 **且内容仍可达**（滚回顶能看到首条） | 真滚动 |
+| `neobot-check-msg-copy.mjs` | 复制按钮悬停/键盘均可复制、**剪贴板真写入** | 真点击 |
+| `neobot-check-layout-scale.mjs` | 尺度令牌「声明了必须被消费」+ 顶栏**跨语言契约**（交通灯让位） | 静态 + 配置 |
+| `neobot-check-selfcontained.mjs` | 相对 import 均已入库（干净克隆能构建） | 静态 |
+| `neobot-check-ipc-keys.mjs` | 载荷键名逐一对照 Rust 形参的 camelCase | 静态对账 |
+| `neobot-check-a1-recovery.mjs` | 失败后的恢复路径 | 真交互 |
+
+> ⭐ 本表是**当前 21 道 UI 门**。⚠️ 「旧门停了就腐化」在本仓已实证过多次
+> （路径 / 命令名 / 类名各踩一次），所以每次改 DOM 契约都要**同步改这张表对应的探针**。
+
+⚠️ ⭐⭐ 门自身也会腐化。本轮实测到两处**报 PASS 却没在查**：
+· `ipc-keys` 的标识符正则只含小写 ⇒ camelCase 简写键被静默丢弃
+  （实测：把键改成 `convoIdXX` 门仍全绿）；
+· 解析 `#[tauri::command]` 时要求函数名后紧跟 `(` ⇒
+  带泛型的命令**整条从门里消失**。
+⇒ 判据：**任何新门都要做一次「故意弄坏」验证它会红**，
+   并把结果写进提交信息。
 
 ### 5.1 ⭐ 三条关于「门」的纪律（都是本轮付过学费的）
 
@@ -177,6 +201,20 @@ NeoBotRoot
 
 ---
 
+## 5.2 ⭐ 与正典的两处**已知偏离**（记录，而不是悄悄改掉）
+
+正典 `docs/plans/2026-09-24-neobot-ui-optimal.md` 写于 2026-09-24，
+**早于**当前的门网与重写。以下两处实现与它不一致，理由记录在此。
+
+| # | 正典说 | 现在是 | 为什么偏离 |
+|---|---|---|---|
+| 1 | 「队友/历史**滑出**层，不抢主面；首屏可交互焦点 ≤3」 | 侧栏**常驻**（260px），默认展开，可折叠 | ⛔ 正典要治的是「**聚焦冗余**」：chat / 看板 / 通知抢焦点。而当前界面只有**会话 + 轨迹**两块，轨迹是诊断面（不是日常主面），⛔ 没有「多面竞争」这个问题。侧栏是**导航**，不是竞争面。<br>⚠️ 保留可折叠（☰）⇒ 正典要的「能收起来」这条能力在。 |
+| 2 | 「hero 卡（任务/审批/引用三选一）独占视觉重心」 | ⛔ **未实现** | hero 卡需要 `NtTask` 跨域同 ID（正典 §4 L1 的任务中心）。⛔ 后端那条链还没就位 ⇒ 现在做 hero 卡会是**一个没有数据来源的空壳**。<br>⇒ 已登记为前置依赖，⛔ 不是「忘了做」。 |
+
+⚠️ 记这一节的原因：本仓吃过「文档与实现悄悄分家」的亏 ——
+`3f4b1d25` 删 vendored 树后，本文件曾整段过期却没人发现。
+⇒ **偏离要写下来**，否则下一个 agent 会照正典去「修」一个已经有意为之的实现。
+
 ## 6. 明确不在本文件范围内
 
 - ⛔ **组件如何被注册/装配** → `NEOBOT-HOST-FRAMEWORK-2026-10-09.md`
@@ -188,6 +226,19 @@ NeoBotRoot
 
 | 债 | 事实 | 为何不在本轮 |
 |---|---|---|
-| `neobot-root.tsx` 单文件 2395 行 | UI 层最大文件 | 拆分属独立一轮；且**在有门守住行为的前提下**才安全拆 —— 这正是本文件 §5 的意义 |
-| 无组件级预览夹具 | 只能在生产包层面验证 | 本仓 20+ 道 headless 门已覆盖且更强；新造是重复建设 |
+| `app/App.tsx` 单文件 1645 行 | 15 个组件仍在一个文件 | 组件级拆分属独立一轮；且**必须在门守住行为之后**才安全做 |
+| 无组件级预览夹具 | 只能在生产包层面验证 | 本仓 20+ 道 headless 门已覆盖且更强（跑的是真 `dist`）；新造是重复建设 |
 | 无触屏/窄窗判据 | 当前无该交付面 | 无消费方时建门 = 永远 PASS 且永不被消费 |
+| ⛔ **无 CI 打包流水线** | `release.yml` 只发 `neotrix-core` 的 Rust 二进制，⛔ **不含 NeoBot.app** | 打包本机可成（实测 `cargo tauri build --bundles app` 出 `NeoBot.app`），⛔ 但没有门守「产物一定打得出来」 |
+
+## 8. 本文件对应的提交（便于回溯）
+
+| 提交 | 内容 |
+|---|---|
+| `6d561a97` | React 重写 + Superbody Minimal light gold 令牌 |
+| （本轮） | 门与旧 DOM 解耦：8 个真缺陷 + 2 处门自身的假绿 |
+| `816f63fb1` | 会话分组 + 可折叠组头 |
+
+⚠️ **本文件必须与代码同版本**：`3f4b1d25` 删 vendored 树后它曾整段过期
+（写着 2395 行命令式 DOM、引用已删的 `shell.css`）。
+⇒ 改 UI 结构时**连带改本文件**，否则下一个 agent 会照着过期描述改代码。
