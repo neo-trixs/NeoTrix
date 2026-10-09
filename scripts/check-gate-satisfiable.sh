@@ -50,11 +50,23 @@ set -uo pipefail
 
 STRICT=0
 LIST=0
-for arg in "$@"; do
-  case "$arg" in
-    --strict) STRICT=1 ;;
-    --list) LIST=1 ;;
-    *) echo "unknown arg: $arg" >&2; exit 2 ;;
+GATE_TIMEOUT=120     # Q2「当前是否恒红」的单门上限
+PROBE_TIMEOUT=900    # Q1「注入后是否变红」的单探针上限（⛔ 2026-10-09 补，原为无上限）
+ALLOW_DIRTY=0
+ONLY=""
+# ⚠️ 2026-10-09 修正一个真 bug：原来用 `for arg in "$@"; do ... shift ... done`。
+#   `for` 在**进入循环前**就把 "$@" 展开成了固定列表 ⇒ 循环体内的 `shift`
+#   改不动那个列表 ⇒ `--only X` 里的 `X` 下一轮仍被当作独立参数，
+#   实测报 "unknown arg: X"（RC=2）。正确写法是 while + shift。
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --strict) STRICT=1; shift ;;
+    --list) LIST=1; shift ;;
+    --gate-timeout) GATE_TIMEOUT="$2"; shift 2 ;;
+    --probe-timeout) PROBE_TIMEOUT="$2"; shift 2 ;;
+    --allow-dirty) ALLOW_DIRTY=1; shift ;;
+    --only) ONLY="$2"; shift 2 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
 
@@ -77,6 +89,38 @@ fi
 
 echo "=== 门可满足性元门 ==="
 
+# ─────────────────────────────────────────────────────────────────
+# ⛔ 前置：工作树必须干净。
+#
+# 2026-10-09 实测（不是推演）：本门的 19 个 injectable 探针里有 12 个
+# 会**写 tracked 仓库文件** —— `.github/workflows/ci.yml`、`AGENTS.md`、
+# `docs/**`、`crates/nt-core-capability-tree/src/market.rs`、
+# `neotrix-core/src/**/nt_arch_rules.rs` 等（逐个读 scripts/probes/*.sh 确认）。
+#
+# 各探针用 `trap cleanup EXIT` 还原。**实测边界**（喂真实信号跑，见下）：
+#   - `timeout` 默认发 **SIGTERM** ⇒ bash **会**跑 EXIT trap ⇒ 能还原 ✅
+#   - **SIGKILL** ⇒ trap **不跑** ⇒ 注入文件**原地残留** ⛔
+# ⇒ 干净树是硬要求：脏树上跑本门，若中途被 SIGKILL，
+#   我们会把「别的窗口的未提交改动」和一个**注入出来的假工件**混在一起，
+#   事后无法区分谁是谁。宁可拒绝跑。
+#
+DIRTY=$(git status --porcelain 2>/dev/null | grep -v '^?? \.worktrees/' | head -20)
+if [ -n "$DIRTY" ] && [ "$ALLOW_DIRTY" -eq 0 ]; then
+  echo
+  echo "⛔ 拒绝执行：工作树不干净。"
+  echo "   本门会写 tracked 文件再还原；脏树上跑，事后无法把"
+  echo "   「他窗未提交改动」与「探针注入的假工件」区分开。"
+  echo "   → 要么先 commit/stash，要么在干净检出上跑，"
+  echo "     要么显式 --allow-dirty（自担风险）。"
+  echo
+  printf '%s\n' "$DIRTY" | sed 's/^/     /'
+  echo
+  exit 4
+fi
+[ -n "$DIRTY" ] && echo "  ⚠️ --allow-dirty：工作树有 $(printf '%s\n' "$DIRTY" | wc -l | tr -d ' ') 项未提交改动，仍继续。"
+echo "  ✓ 前置：工作树干净（探针可安全注入/还原）"
+echo "  超时：Q2 单门 ${GATE_TIMEOUT}s · Q1 单探针 ${PROBE_TIMEOUT}s"
+
 # ---------- 读登记表 ----------
 # 列：gate<TAB>class<TAB>probe_cmd<TAB>expect_violation_rc<TAB>note
 # class: injectable（可注入违规）/ opaque（无法在无副作用下注入）
@@ -94,9 +138,18 @@ reg_field() {  # reg_field <gate> <列号 1..4>
 TOTAL=0; REGISTERED=0; UNREGISTERED=0
 OPAQUE=0; SELF_SKIP=0
 ALWAYS_RED=0; ALWAYS_GREEN_PROVEN=0; PROBE_FAILED=0
+TIMED_OUT=0
 RED_LIST=""; UNREG_LIST=""; FAIL_LIST=""
 
 for gate in $GATES; do
+  # `--only <path>` 过滤：⛔ 不是给 CI 用的逃生口，是给**人**缩小爆炸半径用的
+  #   （本门会写仓库文件，单门试跑比全量安全）。
+  if [ -n "$ONLY" ]; then
+    case "$gate" in
+      *"$ONLY"*) ;;
+      *) continue ;;
+    esac
+  fi
   TOTAL=$((TOTAL+1))
   name=$(basename "$gate")
 
@@ -124,12 +177,20 @@ for gate in $GATES; do
   fi
 
   # ── Q2：当前状态下该门是绿的吗？（恒红检测） ──
-  timeout 120 bash "$gate" --strict >/dev/null 2>&1
+  # ⚠️ ⛔ 超时**不等于**恒红。timeout 的退出码是 124，与「门返回 1」
+  #   是完全不同的两件事。第一版把两者混为一谈（都进 ALWAYS_RED），
+  #   等于「门跑太慢」被当成「门坏了」的证据 —— 指控错了对象。
+  #   实测依据：`timeout` 的退出码 124 在 POSIX 与 coreutils 里是
+  #   **保留码**，与门自己的 1/2/3 不冲突，故可安全区分。
+  timeout "$GATE_TIMEOUT" bash "$gate" --strict >/dev/null 2>&1
   cur_rc=$?
-  if [ "$cur_rc" -ne 0 ]; then
-    ALWAYS_RED=$((ALWAYS_RED+1))
-    RED_LIST="$RED_LIST  $name (exit=$cur_rc)\n"
-  fi
+  case "$cur_rc" in
+    0) ;;                                   # 绿 = 正常
+    124) TIMED_OUT=$((TIMED_OUT+1))
+         RED_LIST="$RED_LIST  $name (⏱ 超时 ${GATE_TIMEOUT}s，非恒红证据)\n" ;;
+    *)   ALWAYS_RED=$((ALWAYS_RED+1))
+         RED_LIST="$RED_LIST  $name (exit=$cur_rc)\n" ;;
+  esac
 
   # ── Q1：注入违规后必须红（非空门证明） ──
   #
@@ -144,17 +205,31 @@ for gate in $GATES; do
   probe_cmd=${probe//\{GATE\}/$gate}
   [ -n "$want_rc" ] && [ "$want_rc" != "—" ] || want_rc=1
 
-  # 超时：cargo 型门需 >3min（实测 check-test-baseline 单独跑 174s）
-  eval "$probe_cmd" >/dev/null 2>&1
+  # ⛔ 2026-10-09：**原实现在这里没有超时**。19 道 injectable 门里含
+  #   需 cargo 的探针（实测 check-test-baseline 单独跑 174s），累加远超
+  #   任何外层 wrapper 的耐心 ⇒ 外层 SIGTERM ⇒ **rc=124 且零输出**。
+  #   零输出不是「门没说话」，而是**结构决定的**：本门把所有 print
+  #   都攒到最后一行汇总才输出，中途被杀必然一个字都没有。
+  #   ⇒ 加单探针上限 + 逐门流式输出（见下）。
+  #   ⚠️ 用 `bash -c` 而非直接 eval：让 timeout 能对整棵进程树计时。
+  #   ⚠️ timeout 默认发 SIGTERM ⇒ 探针的 `trap cleanup EXIT` **会**跑（实测），
+  #     故超时不会留下注入残留；只有 SIGKILL 才会，故前置强制干净树。
+  timeout "$PROBE_TIMEOUT" bash -c "$probe_cmd" >/dev/null 2>&1
   got_rc=$?
-  if [ "$got_rc" -ne "$want_rc" ]; then
-    # 返回 0 = 门没抓住注入的违规 ⇒ 假门
-    # 返回 124 = 超时 ⇒ 探针无法在合理时间内判定
-    PROBE_FAILED=$((PROBE_FAILED+1))
-    FAIL_LIST="$FAIL_LIST  $name (want rc=$want_rc, got $got_rc ← 0=假门 124=超时)\n"
-  else
-    ALWAYS_GREEN_PROVEN=$((ALWAYS_GREEN_PROVEN+1))
-  fi
+  case "$got_rc" in
+    "$want_rc") ALWAYS_GREEN_PROVEN=$((ALWAYS_GREEN_PROVEN+1)) ;;
+    124) PROBE_FAILED=$((PROBE_FAILED+1))
+         FAIL_LIST="$FAIL_LIST  $name (⏱ 超时 ${PROBE_TIMEOUT}s —— **未获证**，非假门)\n" ;;
+    137) PROBE_FAILED=$((PROBE_FAILED+1))
+         FAIL_LIST="$FAIL_LIST  $name (被 SIGKILL 137 —— 探针可能残留注入文件，请查工作树)\n" ;;
+    *)   PROBE_FAILED=$((PROBE_FAILED+1))
+         FAIL_LIST="$FAIL_LIST  $name (want rc=$want_rc, got $got_rc ← 0=假门)\n" ;;
+  esac
+
+  # 流式：每道门跑完立刻打一行。
+  # ⛔ 为什么必须有：汇总行在循环**之后**才打印 ⇒ 外层一 kill 就全丢。
+  #   进度行是「被杀时唯一还在的证据」，它让部分结果仍然可用。
+  printf '  … %-42s Q2=%-4s Q1=%s\n' "$name" "$cur_rc" "$got_rc"
 done
 
 echo "  --strict 门总数:        $TOTAL"
@@ -163,6 +238,7 @@ echo "  未登记（缺证据）:      $UNREGISTERED"
 echo "  opaque（声明不可注入）:$OPAQUE"
 echo "  本门自身（自检，不探测）:$SELF_SKIP"
 echo "  ⛔ 当前恒红:            $ALWAYS_RED"
+echo "  ⏱ 超时（**非**恒红证据）:$TIMED_OUT"
 echo "  探针执行失败:          $PROBE_FAILED"
 
 if [ -n "$UNREG_LIST" ]; then
