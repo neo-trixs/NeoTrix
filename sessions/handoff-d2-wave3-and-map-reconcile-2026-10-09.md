@@ -78,27 +78,42 @@ rc=2 的真实含义是缺 `.project-map/edges-all.jsonl`，而 `.gitignore:341`
 前置**存在**时也误报 `NOT PRESENT`。已按空/非空改。
 **教训：谓词类新代码，「存在/不存在」两态都要各跑一次。**
 
-## 4. D2 Wave-3 剩余 5 项：**未动，等你定策略**
+## 4. D2 Wave-3 剩余 5 项：⛔ **本节已被推翻，无需行动**
 
-裁决器现状 `wire 30 / spec 6 / delete 2 / review 1`：
+⚠️ **下面这段是错的，别照做。** 我原先写「接线哪一侧取决于哪个才是正确周期，
+需逐个读 handler 签名」—— **根本不存在 handler 签名可读。**
 
-| 字段 | 裁决 | 我的实测 |
-|---|---|---|
-| `mine_interval_secs` | spec | 需读码确认是「缺 handler」还是「handler 没读它」 |
-| `thinking_interval_secs` | spec | 同上 |
-| `geo_update_interval_hours` | spec | 单位是 **hours** 而非 secs，勿按秒接线 |
-| `nt_world_crawl_interval_secs` | spec | 名字带 `nt_` 前缀做修饰，与 handler 名不符 ⇒ 接线需显式豁免 |
-| `panorama_interval_secs` | spec | 需读码确认 |
+### 实测（逐条 rg，不是推演）
 
-⚠️ 这 5 项我**故意没碰**：它们都是「有 handler、字段没被读」，
-和 §2.1 同型，但**接线哪一侧取决于哪个才是正确周期**（字段 vs handler 参数），
-需要逐个读 handler 签名才能定。**不要照抄 `always_on` 的改法**——
-那次能直接接线，是因为字段语义（间隔）恰好等于硬编码常量。
+| 字段 | `handle_<x>` 定义 | 读点 | config.rs 已有标注 | DEBT-LEDGER |
+|---|---|---|---|---|
+| `mine_interval_secs` | **不存在** | 无 | ✅ | ✅:256 |
+| `thinking_interval_secs` | **不存在** | 无 | ✅ | ✅:256 |
+| `geo_update_interval_hours` | **不存在** | 无 | ✅ | ✅:256 |
+| `nt_world_crawl_interval_secs` | **不存在** | 无 | ✅ | ✅:256 |
+| `panorama_interval_secs` | **不存在** | 无 | ✅ | ✅:256 |
 
-`tor_crawler_interval_secs` / `tor_crawler_search_queries`（裁决器判 `delete`）
-**保持不删**：背景是 `BackgroundLoop` 上确有 `#[cfg(feature="stealth-net")] tor_crawler`
-字段，但**没有任何 tick 驱动它** ⇒ 「有爬虫对象、没爬虫循环」。
-删字段会连这条意图一起抹掉，而那正是 `config.rs:12` 顶部警告过的事。
+### 我错在哪：误解了裁决器 `spec` 的语义
+
+`nt_d2_adjudicate.py:176-178`：
+
+```python
+elif is_spec and is_interval:
+    verdict = "spec"
+    why = "interval 类 + 源码自带「不要删」维护指令 ⇒ 规格声明，删掉会抹掉意图"
+```
+
+`spec` 的意思是「**这是已登记的待实现规格，别删**」，
+**不是**「handler 存在但没读这个字段」。我默认了后者，
+于是给下一窗口留了一条**指向不存在代码的死路**。
+
+⇒ 这 5 项的**正确状态就是现在这样**：config.rs 已带
+「功能已**声明**但读者未实现。⛔ 不要删」标注，DEBT-LEDGER:256 已登记
+numeric SPEC 组。**零行动。**
+
+⭐ 元教训：`i-have-adhd` 那条规则问的是绝对条件，
+而我连「绝对条件」是哪个都没查就动手了。
+**接裁决器结论前，先读裁决器是怎么得出那个结论的。**
 
 ## 5. 干净检出全量门（HEAD，本窗口实测）
 
