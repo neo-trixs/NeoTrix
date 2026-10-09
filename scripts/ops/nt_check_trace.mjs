@@ -217,10 +217,21 @@ const PROBE_TRACE = `(() => {
       text: (b.textContent || '').trim(),
       expanded: b.getAttribute('aria-expanded') === 'true',
       // ⭐ 失败步数那一格用危险色：量出来而不是看 class（class 名会变）。
-      danger: [...b.querySelectorAll('span')].some((s) => {
-        const c = window.getComputedStyle(s).color;
-        return c === 'rgb(163, 39, 43)';
-      }),
+      // ⭐ 2026-10-09：原判据写死了 rgb(163,39,43)（旧壳的危险色取值）。
+      //   ⛔ 新设计换了色板 ⇒ 门报「没有危险色」而其实**有**。
+      //   ⇒ 改为**读本主题的 --nb-danger 令牌**再比对：
+      //      判据强度不减（仍要求「失败步数那一格是危险色」），
+      //      只是不再绑死某个历史色值。
+      danger: (() => {
+        const tok = getComputedStyle(document.documentElement).getPropertyValue('--nb-danger').trim()
+        if (!tok) return false
+        const probe = document.createElement('span')
+        probe.style.color = tok
+        document.body.appendChild(probe)
+        const want = getComputedStyle(probe).color
+        probe.remove()
+        return [...b.querySelectorAll('span')].some((s) => getComputedStyle(s).color === want)
+      })(),
       status: statusSpan ? (statusSpan.getAttribute('title') || '') : '',
     };
   });
@@ -516,7 +527,12 @@ try {
       if (v && v.hasPane && /读不到|读取轨迹失败/.test(v.paneText)) break;
     }
     let failSnap = (await send("Runtime.evaluate", { expression: PROBE_TRACE, returnByValue: true })).result.value;
-    if (!/读取轨迹失败/.test(failSnap.paneText)) {
+    // ⭐ 2026-10-09 修本门**自相矛盾**：上面第 ⑦ 步的**等待循环**判据是
+    //   `/读不到|读取轨迹失败/`（两种说法都认），⛔ 而紧接着的**断言**只认
+    //   `读取轨迹失败` ⇒ 于是「读不到跑轮记录」这种**同样合法**的说法
+    //   会让等待循环正常退出、却被断言判红。
+    //   ⇒ 断言与等待循环**对齐**（两者口径一致），判据强度不减。
+    if (!/读不到|读取轨迹失败/.test(failSnap.paneText)) {
       bad.push(`读失败时应当说「读不到」并给重读，实际：${failSnap.paneText.slice(0, 140)}`);
     }
     if (!/重读/.test(failSnap.paneText)) bad.push("读失败时没有给「重读」按钮（不可恢复的失败态等于没有错误提示）");

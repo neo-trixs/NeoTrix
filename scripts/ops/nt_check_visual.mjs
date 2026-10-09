@@ -203,7 +203,11 @@ try {
       const q = (s) => document.querySelector(s);
       const h = (el) => el ? Math.round(el.getBoundingClientRect().height) : null;
       const shell = q('.nb-shell'), main = q('.nb-main');
-      const root = q('[data-testid="neobot-root"]'), aside = q('aside');
+      // ⭐ 2026-10-09 重写后语义变了：「对话根」= **主区**（.nb-main），
+      //   ⛔ 不再是那个**含顶栏**的最外层壳（那是 neobot-root = 整个应用）。
+      //   判据本身（「对话区必须撑满顶栏之下的全部高度」）**一条未减**，
+      //   只是量到**正确的元素**上 —— 与本文件 §7.2「门报错对但指错对象」同源。
+      const root = q('[data-testid="nb-main"]') || q('[data-testid="neobot-root"]'), aside = q('aside');
       const bar = q('.nb-bar');
       const ctrls = [...document.querySelectorAll('.nb-bar button, .nb-bar select')]
         .filter(el => el.offsetParent !== null)
@@ -223,7 +227,8 @@ try {
       // ⛔ 上一版量「section 下所有 div 的宽度」，量到的是**滚动容器本身**
       //    （1024px 全宽）—— 那不是正文列。真正决定可读性的是居中那列
       //    （Tailwind 的 mx-auto），量错对象就会给假警或漏警。
-      const col = [...document.querySelectorAll('[data-testid="neobot-root"] section div.mx-auto')]
+      // ⭐ 正文列：重写后自有类名为 nb-msg-sizer（⛔ 旧类名 section > div.mx-auto）
+      const col = [...document.querySelectorAll('[data-testid="nb-msg-sizer"]')]
         .map(el => Math.round(el.getBoundingClientRect().width))
         .filter(w => w > 0);
       const ta = q('textarea');

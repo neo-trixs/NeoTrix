@@ -49,14 +49,36 @@
  *   语义：顶部/底部各两层。`local` 层用面板色盖住 `scroll` 层的阴影 ——
  *   滚到顶时顶部阴影被盖掉、滚到底时底部阴影被盖掉 ⇒ 阴影**只在
  *   「那个方向还有内容」时出现**。这正是我们要的 affordance。 */
-.nb-scroll {
-  background:
+/* ⭐⭐ 渐隐必须挂在**每一个**滚动容器上，⛔ 不只是消息区。
+ *
+ *   重写后发现：会话列表（.nb-convo-list）自己就是滚动容器（虚拟化的 parent），
+ *   ⛔ 而渐隐只给了 .nb-scroll ⇒ 「有 50 个会话但只显示 6 个」在
+ *   覆盖式滚动条下**零提示** —— 用户以为只有 6 个。
+ *   ⇒ 下面这条把同一套 4 层渐隐挂到所有滚动容器上。
+ */
+.nb-scroll,
+.nb-convo-list,
+.nb-memory-list,
+.nb-trace,
+.nb-trace-code,
+.nb-msgs-virtual,
+.nb-act-list {
+  background-image:
     /* 上：local 盖罩（滚到顶则显现） + scroll 阴影 */
-    linear-gradient(var(--nb-color-panel, #1b1b1c) 30%, transparent) top / 100% 18px local no-repeat,
-    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / .28), transparent) top / 100% 7px scroll no-repeat,
+    linear-gradient(var(--nb-surface1) 30%, transparent),
+    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / .28), transparent),
     /* 下：local 盖罩 + scroll 阴影 */
-    linear-gradient(transparent, var(--nb-color-panel, #1b1b1c) 70%) bottom / 100% 18px local no-repeat,
-    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / .28), transparent) bottom / 100% 7px scroll no-repeat;
+    linear-gradient(transparent, var(--nb-surface1) 70%),
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / .28), transparent);
+  background-repeat: no-repeat;
+  background-size:
+    100% 18px,
+    100% 7px,
+    100% 18px,
+    100% 7px;
+  background-position: top, top, bottom, bottom;
+  /* ⭐ local 层随内容滚动、scroll 层钉在容器边 ⇒ 阴影**只在该方向有内容**时出现 */
+  background-attachment: local, scroll, local, scroll;
 }
 
 /* 旧方案（JS + 定位上下文）保留但不再挂 class：留档以免后人重蹈

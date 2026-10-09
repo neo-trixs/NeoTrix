@@ -99,10 +99,61 @@ export function useMessages(convoId: string | null, nonce = 0) {
   }, [convoId, nonce])
 }
 
+/**
+ * ⭐ 跑轮列表 —— ⛔ 返回形状是 **`{ runs: [...] }`**（包一层），⛔ 不是裸数组。
+ *
+ * ⛔⛔ 我第一版只认裸数组 ⇒ 不匹配就静默返回 `[]`
+ *   ⇒ 轨迹页永远显示「（无输出）」而**零异常**。
+ *   ⛔ 这是本轮第三次同型病（废弃命令名 / IPC 载荷键名 / 返回形状）：
+ *   **「解析不出来就当没有」会把读取失败伪装成「数据为空」**。
+ *   ⇒ 现在形状不符**抛错**，由界面显示失败态。
+ */
+export interface RunSummary {
+  id: string
+  title?: string
+  status?: string
+  error?: string | null
+  steps?: number
+  failed_steps?: number
+  created_at?: string
+}
+
+/** ⭐ 一轮跑轮的**详情**（按需拉取，⛔ 不随列表一次全拉）。 */
+export interface RunTrace {
+  run: RunSummary
+  steps: {
+    id: number
+    n: number
+    tool: string
+    ok: boolean
+    output?: string
+    tool_call_id?: string | null
+  }[]
+  changes: { id: string; path: string; kind: string; bytes: number; content_omitted: boolean }[]
+}
+
+/** ⭐ 展开某轮时才拉详情。⛔ 列表页一次全拉详情 = 长会话下会拉爆。 */
+export function useRunTrace(taskId: string | null) {
+  return useLoadable<RunTrace>(async () => {
+    if (!taskId) throw new Error('taskId 为空')
+    const r = await invoke<RunTrace>('neobot_run_trace', { taskId })
+    // ⛔ 形状不符必须能看出来（同「解析不出来就当没有」是反向的同一个病）
+    if (!r || !Array.isArray(r.steps) || !Array.isArray(r.changes)) {
+      throw new Error(`neobot_run_trace 返回形状不符：${JSON.stringify(r)?.slice(0, 80)}`)
+    }
+    return r
+  }, [taskId])
+}
+
 export function useTrace() {
-  return useLoadable<unknown[]>(async () => {
+  return useLoadable<RunSummary[]>(async () => {
     const r = await invoke<unknown>('neobot_run_list', {})
-    return Array.isArray(r) ? r : []
+    if (Array.isArray(r)) return r as RunSummary[]
+    const runs = (r as { runs?: unknown } | null)?.runs
+    if (!Array.isArray(runs)) {
+      throw new Error(`neobot_run_list 返回形状不符：${JSON.stringify(r)?.slice(0, 80)}`)
+    }
+    return runs as RunSummary[]
   }, [])
 }
 
@@ -126,10 +177,53 @@ export function useUsage() {
  * - 空闲时按 = 发送；运行中按 = 停止
  * - ⭐ **停止后草稿保留**（OpenMuse 级已验证行为）
  */
+/**
+ * ⭐⭐ 运行日志 —— 读 **Rust 侧**的日志（`read_run_logs`），⛔ 不是 IPC 活动。
+ *
+ * ⛔⛔ 两者是**不同的东西**，混为一谈就是「日志面板其实只显示我自己的调用」：
+ *   · IPC 活动 = 「前端调了哪些后端命令、成没成」⇒ 诊断**接线**
+ *   · 运行日志 = 后端自己的输出（panic / 启动 / 子进程）⇒ 诊断**后端**
+ *   ⇒ 两个都要，且**分开呈现**；⛔ 不能用前者冒充后者。
+ */
+export function useRunLogs() {
+  return useLoadable<string>(async () => {
+    const r = await invoke<unknown>('read_run_logs', {})
+    if (typeof r === 'string') return r
+    if (r && typeof r === 'object' && typeof (r as { logs?: unknown }).logs === 'string') {
+      return (r as { logs: string }).logs
+    }
+    throw new Error(`read_run_logs 返回形状不符：${JSON.stringify(r)?.slice(0, 80)}`)
+  }, [])
+}
+
+/** ⭐ 记忆库（`neobot_memory_*`）。⛔ 只读/增/撤，⛔ 不做编辑。 */
+export function useMemory() {
+  return useLoadable<{ lines: string[]; bytes: number; cap: number; revisions: number }>(async () => {
+    const r = await invoke<{ lines?: string[]; bytes?: number; cap?: number; revisions?: number }>(
+      'neobot_memory_list',
+      {},
+    )
+    if (!r || !Array.isArray(r.lines)) {
+      throw new Error(`neobot_memory_list 返回形状不符：${JSON.stringify(r)?.slice(0, 80)}`)
+    }
+    return { lines: r.lines, bytes: r.bytes ?? 0, cap: r.cap ?? 0, revisions: r.revisions ?? 0 }
+  }, [])
+}
+
+/** ⭐ `neobot_send` 的返回：`AgentRunResult`。 */
+export interface SendResult {
+  status?: string
+  output?: string
+  trace?: unknown[]
+  error?: string | null
+  model_used?: string
+}
 export function useComposer(convoId: string | null) {
   /** ⭐ 供串台护栏读取**最新**会话（闭包里的 convoId 会被旧值冻结）。 */
   const convoIdRef = useRef(convoId)
   convoIdRef.current = convoId
+  /** ⭐ 本轮应答（output/trace）—— ⛔ 不可丢：它是**唯一**即时的答复来源。 */
+  const lastResult = useRef<SendResult | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -154,9 +248,13 @@ export function useComposer(convoId: string | null) {
       setSending(true)
       setError(null)
       try {
-        await invoke('neobot_send', { id: sendConvo ?? '', text })
+        // ⭐⭐ 返回值**必须带出来**：`neobot_send` 的应答里就带着本轮答复
+        //   （output + trace）。⛔ 丢弃它 = 丢掉用户刚问的那轮结果，
+        //   界面只能靠「重拉历史」等后端落库 ⇒ 用户面对空白。
+        const r = await invoke<SendResult>('neobot_send', { convoId: sendConvo ?? '', text })
         // ⛔ 会话已变 ⇒ 这条结果属于旧会话，丢弃
         if ((convoIdRef.current ?? null) !== sendConvo) return false
+        lastResult.current = r
         return true
       } catch (e: unknown) {
         if ((convoIdRef.current ?? null) !== sendConvo) return false
@@ -174,7 +272,7 @@ export function useComposer(convoId: string | null) {
     setSending(false)
   }, [])
 
-  return { draft, setDraft, sending, error, send, stop }
+  return { draft, setDraft, sending, error, send, stop, lastResult }
 }
 
 /** ⭐ 正典：草稿**活过卸载**。切会话不该丢用户已输入的内容。 */
@@ -231,9 +329,54 @@ export function relTime(iso: string | undefined, t: (k: string, v?: Record<strin
 export async function resend(convoId: string | null, text: string): Promise<boolean> {
   if (!text.trim()) return false
   try {
-    await invoke('neobot_send', { id: convoId ?? '', text })
+    await invoke('neobot_send', { convoId: convoId ?? '', text })
     return true
   } catch {
     return false
+  }
+}
+
+/**
+ * ⭐⭐ 跑轮信号（`neobot:run`）。
+ *
+ * ⛔⛔ 为什么必须 listen：发送后到后端开始执行之间有**真实等待**，
+ *   界面若不给运行态，用户面对的是「点了发送，什么也没发生」。
+ *   ⛔ 而且这是**唯一**能告诉用户「已经开始了」的信号 ——
+ *   后端一旦开始跑，`await neobot_send` 可能早就返回了。
+ *
+ * ⭐ 三态文案由**信号**决定（`pending → started → 失败`），⛔ 不用 spinner 猜。
+ */
+export interface RunSignal {
+  phase: 'started' | 'failed' | 'done'
+  convo_id?: string
+  elapsed_ms?: number
+  error?: string | null
+}
+
+/**
+ * 订阅跑轮信号。返回退订函数。
+ * ⛔ 监听**失败必须出声**：否则信号静默不生效，而界面照旧显示「正在想…」
+ *   ⇒ 用户永远看不到「开始跑」，⛔ 且没有任何报错。
+ */
+export async function listenRunSignal(
+  fn: (s: RunSignal) => void,
+  onError: (msg: string) => void,
+): Promise<() => void> {
+  try {
+    const { listen } = await import('@tauri-apps/api/event')
+    const un = await listen<RunSignal>('neobot:run', (e) => fn(e.payload))
+    return () => {
+      try {
+        un()
+      } catch {
+        /* 已退订 */
+      }
+    }
+  } catch (e: unknown) {
+    onNote(`跑轮信号订阅失败：${String(e).slice(0, 80)}`)
+    return () => undefined
+  }
+  function onNote(msg: string): void {
+    onError(msg)
   }
 }

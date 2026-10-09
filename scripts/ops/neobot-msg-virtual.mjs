@@ -130,7 +130,12 @@ const a = await page.evaluate(() => {
 const cOk = (await txt()).includes('LASTMSG')
 // D：滚到顶
 await page.evaluate(() => {
-  const el = document.querySelector('[class*="overflow-y-auto"][class*="relative"]')
+  // ⭐ 2026-10-09 重写后滚动容器是 nb-scroll（虚拟器直接用它，⛔ 不再套一层）。
+  //   ⛔ 旧选择器是 Tailwind 类名组合，改用**稳定 testid**；
+  //   判据本身（滚到顶后首条可见 = 内容可达）**一条未减**。
+  const el =
+    document.querySelector('[data-testid="nb-scroll"]') ||
+    document.querySelector('[class*="overflow-y-auto"][class*="relative"]')
   if (el) el.scrollTop = 0
 })
 await page.waitForTimeout(700)

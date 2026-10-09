@@ -23,7 +23,7 @@ body,
 }
 
 body {
-  background: var(--nb-canvas);
+  background-color: var(--nb-canvas);
   color: var(--nb-text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
@@ -47,7 +47,7 @@ button {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--nb-canvas);
+  background-color: var(--nb-canvas);
 }
 
 .nb-bar {
@@ -65,7 +65,7 @@ button {
    */
   padding-left: var(--nb-traffic-inset);
   /* ⭐ elevation 1：surface1 面值 + 1pt 边，无阴影 */
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   border-bottom: 1pt solid var(--nb-border);
 }
 
@@ -121,7 +121,7 @@ button {
   width: var(--nt-side-w);
   flex: 0 0 var(--nt-side-w);
   border-right: 1pt solid var(--nb-border);
-  background: var(--nb-canvas);
+  background-color: var(--nb-canvas);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -165,19 +165,19 @@ button {
   padding: 9px var(--nt-s3);
   border-radius: var(--nt-r-ctl);
   border: 1pt solid transparent;
-  background: transparent;
+  background-color: transparent;
   text-align: left;
   cursor: pointer;
 }
 
 .nb-convo-item:hover,
 .nb-act:hover {
-  background: var(--nb-btn-hover);
+  background-color: var(--nb-btn-hover);
 }
 
 .nb-convo-item[aria-current='true'] {
   /* ⭐ elevation 2：surface2 面值 + 边。选中态靠面值，不用 accent（守纪律②） */
-  background: var(--nb-nav-active);
+  background-color: var(--nb-nav-active);
   color: var(--nb-nav-active-ink);
   border-color: var(--nb-border);
   font-weight: 600;
@@ -210,7 +210,7 @@ button {
   display: flex;
   gap: var(--nt-s1);
   padding: var(--nt-s2) var(--nt-s4) 0;
-  background: var(--nb-canvas);
+  background-color: var(--nb-canvas);
 }
 
 .nb-tab {
@@ -218,14 +218,14 @@ button {
   border: 1pt solid transparent;
   border-bottom: none;
   border-radius: var(--nt-r-ctl) var(--nt-r-ctl) 0 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--nb-text2);
   cursor: pointer;
   font-weight: 550;
 }
 
 .nb-tab[aria-selected='true'] {
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   border-color: var(--nb-border);
   color: var(--nb-text);
   margin-bottom: -1pt; /* ⭐ 与下方面板共边，不留双线 */
@@ -237,7 +237,7 @@ button {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   padding: var(--nt-s6) var(--nt-s4);
 }
 
@@ -261,7 +261,7 @@ button {
   max-width: 78%;
   margin-left: auto;
   padding: var(--nt-s2) var(--nt-s4);
-  background: var(--nb-surface2);
+  background-color: var(--nb-surface2);
   border: 1pt solid var(--nb-border);
   border-radius: var(--nt-r-bubble) var(--nt-r-bubble) 6pt var(--nt-r-bubble);
 }
@@ -295,7 +295,7 @@ button {
 }
 
 .nb-code {
-  background: var(--nb-code-bg);
+  background-color: var(--nb-code-bg);
   border: 1pt solid var(--nb-border);
   border-radius: var(--nt-r-card);
   padding: var(--nt-s3);
@@ -309,7 +309,7 @@ button {
   margin: 0 auto var(--nt-s4);
   max-width: 760px;
   /* ⭐ elevation 2：surface2 + 1pt 边 + 8pt 圆 —— 全视觉重心 */
-  background: var(--nb-surface2);
+  background-color: var(--nb-surface2);
   border: 1pt solid var(--nb-border);
   border-radius: var(--nt-r-card);
   padding: var(--nt-s4);
@@ -323,7 +323,7 @@ button {
   min-height: 0;
   overflow-y: auto;
   padding: var(--nt-s4);
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
 }
 
 .nb-trace-run {
@@ -340,7 +340,7 @@ button {
   align-items: center;
   width: 100%;
   padding: var(--nt-s3);
-  background: var(--nb-surface2);
+  background-color: var(--nb-surface2);
   border: none;
   cursor: pointer;
   text-align: left;
@@ -359,7 +359,7 @@ button {
 .nb-trace-skeleton {
   height: 12px;
   border-radius: 4px;
-  background: var(--nb-surface2);
+  background-color: var(--nb-surface2);
   animation: nb-pulse 1.2s ease-in-out infinite;
 }
 
@@ -376,17 +376,17 @@ button {
   height: 8px;
   border-radius: 50%;
   flex: 0 0 auto;
-  background: var(--nb-text2);
+  background-color: var(--nb-text2);
 }
 
 .nb-dot-ok {
-  background: var(--nb-success);
+  background-color: var(--nb-success);
 }
 .nb-dot-fail {
-  background: var(--nb-danger);
+  background-color: var(--nb-danger);
 }
 .nb-dot-run {
-  background: var(--nb-accent);
+  background-color: var(--nb-accent);
   animation: nb-pulse 1.2s ease-in-out infinite;
 }
 
@@ -400,16 +400,16 @@ button {
   padding: 0 var(--nt-s3);
   border-radius: var(--nt-r-ctl);
   border: 1pt solid var(--nb-btn-border);
-  background: var(--nb-btn-fill);
+  background-color: var(--nb-btn-fill);
   color: var(--nb-btn-ink);
   cursor: pointer;
 }
 
 .nb-btn:hover {
-  background: var(--nb-btn-fill-hover);
+  background-color: var(--nb-btn-fill-hover);
 }
 .nb-btn:active {
-  background: var(--nb-btn-active);
+  background-color: var(--nb-btn-active);
 }
 
 /* ⭐ 焦点环 2px + 2px offset（正典 §3 状态矩阵） */
@@ -432,14 +432,14 @@ button {
 
 /* ⭐ 发送键是**唯一**允许大面积 chroma 的地方（纪律②） */
 .nb-send {
-  background: var(--nb-accent);
+  background-color: var(--nb-accent);
   color: var(--nb-accent-ink); /* ⛔ 债务律：绝非白字 */
   border-color: var(--nb-accent);
   font-weight: 600;
 }
 
 .nb-send:hover {
-  background: var(--nb-accent);
+  background-color: var(--nb-accent);
   filter: brightness(0.95);
 }
 
@@ -447,7 +447,7 @@ button {
 
 .nb-composer {
   border-top: 1pt solid var(--nb-border);
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   padding: var(--nt-s3) var(--nt-s4);
 }
 
@@ -466,7 +466,7 @@ button {
   padding: var(--nt-s2) var(--nt-s3);
   border: 1pt solid var(--nb-btn-border);
   border-radius: var(--nt-r-card);
-  background: var(--nb-canvas);
+  background-color: var(--nb-canvas);
   color: var(--nb-text);
   font: inherit;
   resize: none;
@@ -488,7 +488,7 @@ button {
   padding: 2px var(--nt-s2);
   border-radius: var(--nt-r-pill);
   border: 1pt solid var(--nb-border);
-  background: var(--nb-surface2);
+  background-color: var(--nb-surface2);
   color: var(--nb-text2);
   font-size: 12px;
   cursor: pointer;
@@ -499,7 +499,7 @@ button {
 .nb-scrim {
   position: fixed;
   inset: 0;
-  background: var(--nb-scrim);
+  background-color: var(--nb-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -507,7 +507,7 @@ button {
 }
 
 .nb-modal-box {
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   border: 1pt solid var(--nb-border);
   /* ⭐ 浮层是唯一允许阴影的地方：它脱离文档流，必须与画布分离 */
   box-shadow: var(--nb-shadow-float);
@@ -534,7 +534,7 @@ button {
   padding: var(--nt-s1) var(--nt-s2);
   border: 1pt solid var(--nb-btn-border);
   border-radius: var(--nt-r-ctl);
-  background: var(--nb-btn-fill);
+  background-color: var(--nb-btn-fill);
   color: var(--nb-btn-ink);
 }
 
@@ -543,7 +543,7 @@ button {
   padding: 2px var(--nt-s2);
   border: 1pt solid var(--nb-btn-border);
   border-radius: var(--nt-r-ctl);
-  background: var(--nb-btn-fill);
+  background-color: var(--nb-btn-fill);
   color: var(--nb-text2);
   font-size: 12px;
   cursor: pointer;
@@ -575,7 +575,7 @@ button {
   height: var(--nt-ctl-h);
   border: 1pt solid var(--nb-btn-border);
   border-radius: var(--nt-r-ctl);
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   color: var(--nb-text);
   font: inherit;
 }
@@ -592,13 +592,11 @@ button {
   justify-content: center;
 }
 
-/* ── 消息窗口化容器 ─────────────────────────────────────────────────── */
-/* ⭐ 必须自己撑满滚动区高度：窗口化把高度交给内层的 spacer。 */
-.nb-msgs-virtual {
-  height: 100%;
-  overflow-y: auto;
-  min-height: 0;
-}
+/* ── 消息窗口化内层 ─────────────────────────────────────────────────
+ * ⭐ 只放高度（虚拟器的总高），⛔ **自己不滚动**：
+ *   滚动由外层 `.nb-scroll` 独占 —— 两个容器都滚会让虚拟器的
+ *   「视口」取错值 ⇒ 等于没窗口化（实测 1000 条全渲染）。
+ */
 
 /* ── 原生菜单动作回执（macOS）─────────────────────────────────────── */
 .nb-menu-note {
@@ -612,6 +610,198 @@ button {
   border: 1pt solid var(--nb-border);
   /* ⭐ 浮层：允许阴影（脱离文档流，必须与画布分离） */
   box-shadow: var(--nb-shadow-float);
-  background: var(--nb-surface1);
+  background-color: var(--nb-surface1);
   color: var(--nb-text);
+}
+
+/* ── Markdown 输出样式（正典：代码块用令牌，⛔ 不用字面色）───────── */
+.nb-md {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* ⭐ 长行必须**可横向滚动**：实测 overflow-x:visible + scrollW 1280 > clientW 760
+   ⇒ ⛔ 内容被**裁掉**而不是能滑 —— 用户根本看不到后半段。
+   ⇒ code 自己是滚动容器（⛔ 不是整个 .nb-md，否则表格也会跟着横滑）。 */
+.nb-md pre,
+.nb-md code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.nb-md pre {
+  background-color: var(--nb-code-bg);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  padding: var(--nt-s3);
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.nb-md :not(pre) > code {
+  background-color: var(--nb-code-bg);
+  border: 1pt solid var(--nb-border);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.nb-md table {
+  border-collapse: collapse;
+  width: 100%;
+  display: block;
+  overflow-x: auto;
+}
+
+.nb-md th,
+.nb-md td {
+  border: 1pt solid var(--nb-border);
+  padding: var(--nt-s1) var(--nt-s2);
+  text-align: left;
+}
+
+.nb-md blockquote {
+  margin: 0 0 var(--nt-s3);
+  padding-left: var(--nt-s3);
+  border-left: 2pt solid var(--nb-border);
+  color: var(--nb-text2);
+}
+
+.nb-md a {
+  color: var(--nb-accent);
+  text-underline-offset: 2px;
+}
+
+.nb-md h1,
+.nb-md h2,
+.nb-md h3,
+.nb-md h4 {
+  margin: var(--nt-s4) 0 var(--nt-s2);
+  font-weight: 650;
+  line-height: 1.3;
+}
+.nb-md h1 {
+  font-size: var(--nt-fs-title);
+}
+.nb-md h2,
+.nb-md h3 {
+  font-size: 13px;
+}
+
+/* ⭐ 代码块内的文字必须**自带对比度**：⛔ 只靠继承会在浅金面上偏到 1.2:1 */
+.nb-md pre,
+.nb-md pre * {
+  color: var(--nb-text);
+}
+
+/* 代码块复制按钮：⛔ 行为由我们的委托监听提供（见 App.tsx 的说明），
+   渲染器自带的 onclick **不会**被保留 —— 那会是脚本注入面。 */
+.nb-md .md-copy {
+  float: right;
+  margin-left: var(--nt-s2);
+  padding: 2px var(--nt-s2);
+  border: 1pt solid var(--nb-btn-border);
+  border-radius: var(--nt-r-ctl);
+  background-color: var(--nb-btn-fill);
+  color: var(--nb-btn-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ── 轨迹长输出折叠 ───────────────────────────────────────────────── */
+.nb-trace-code {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.nb-trace-more,
+.nb-trace-collapse {
+  margin-top: var(--nt-s2);
+  width: 100%;
+  justify-content: center;
+}
+
+.nb-trace-failed { color: var(--nb-danger); font-weight: 650; }
+.nb-trace-step { padding: var(--nt-s2) 0; border-bottom: 1pt solid var(--nb-border); }
+.nb-trace-step-head { display: flex; align-items: center; gap: var(--nt-s2); }
+.nb-trace-tool { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.nb-trace-changes { margin-bottom: var(--nt-s3); }
+.nb-trace-change { display: flex; align-items: center; gap: var(--nt-s2); padding: 2px 0; }
+.nb-trace-path { overflow-wrap: anywhere; }
+.nb-trace-kind {
+  padding: 0 var(--nt-s1);
+  border-radius: var(--nt-r-pill);
+  border: 1pt solid var(--nb-border);
+  background-color: var(--nb-surface2);
+  font-size: 12px;
+}
+
+/* ── 跑轮运行态（文案由信号决定，⛔ 不用 spinner 猜）──────────── */
+.nb-runstate {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--nt-s2) var(--nt-s3);
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s2);
+  color: var(--nb-text2);
+}
+
+/* ⭐ 需要解释的缺席：没有每轮费用，必须说清为什么 */
+.nb-trace-nocost {
+  margin: 0 0 var(--nt-s3);
+  padding: var(--nt-s2) var(--nt-s3);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  background-color: var(--nb-surface2);
+  color: var(--nb-text2);
+  font-size: 12px;
+}
+
+/* ── 记忆库 ───────────────────────────────────────────────────────── */
+.nb-mem-toggle { margin: 0 var(--nt-s4) var(--nt-s2); width: calc(100% - 32px); justify-content: center; }
+.nb-memory { display: flex; flex-direction: column; gap: var(--nt-s2); min-height: 0; }
+.nb-memory-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 var(--nt-s4);
+  padding: 0 0 0 var(--nt-s3);
+  list-style: disc;
+  color: var(--nb-text2);
+}
+.nb-memory-add { display: flex; gap: var(--nt-s1); margin: 0 var(--nt-s4); }
+.nb-memory-add .nb-input { flex: 1; }
+.nb-memory > .nb-btn { margin: 0 var(--nt-s4); }
+
+/* ── 新建会话表单 ─────────────────────────────────────────────────── */
+.nb-newconvo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nt-s1);
+  margin: 0 var(--nt-s4) var(--nt-s3);
+  padding: var(--nt-s2);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  background-color: var(--nb-surface1);
+}
+.nb-newconvo .nb-input { min-height: 28px; }
+
+/* ── 降级指示：⛔ 符号 + 一句话（⛔ 不要只给符号）──────────────── */
+.nb-degraded {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nt-s1);
+  padding: 0 var(--nt-s2);
+  border-radius: var(--nt-r-pill);
+  border: 1pt solid var(--nb-danger);
+  background: var(--nb-danger-soft);
+  color: var(--nb-danger);
+  font-size: 12px;
+}
+
+.nb-logs-body { margin-bottom: var(--nt-s3); }
+.nb-logs-raw {
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
 }

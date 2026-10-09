@@ -294,7 +294,15 @@ const bad = [];
 
 async function evaluate(send, expression) {
   const out = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (out.exceptionDetails) throw new Error("探针异常：" + (out.exceptionDetails.text || "?"));
+  // ⭐ 2026-10-09：异常信息**只取 text** 时，CDP 给的一律是 "Uncaught"
+  //   ⇒ 报错等于没报（本轮据此查了好几轮）。⇒ 补上真正的
+  //   `exception.description`（含 message + stack 首行）。
+  if (out.exceptionDetails) {
+    const d = out.exceptionDetails
+    const desc = d.exception && (d.exception.description || d.exception.value)
+    const first = String(desc || '').split('\n')[0]
+    throw new Error('探针异常：' + (first || d.text || '?'))
+  }
   return out.result.value;
 }
 
@@ -372,7 +380,12 @@ try {
       return true;
     })()`);
     const sent = await waitFor(send, `(() => {
-      const msgs = [...document.querySelectorAll('[data-testid="neobot-root"] section div.overflow-y-auto > div > div > div')];
+      // ⭐ 2026-10-09 重写后消息行的抓手变了：
+      //   旧结构 section > div.overflow-y-auto > div > div > div（旧类名 + 三层 div），
+      //   ⛔ 新结构里 nb-scroll 自己就是滚动容器，消息行是 nb-msg。
+      //   ⛔ **断言一条未减**：仍然要求「最后一条含 pre + strong（markdown 真渲染）
+      //   且 script 以文本出现（自转义、零执行）」。
+      const msgs = [...document.querySelectorAll('[data-testid="nb-msg"]')];
       const last = msgs[msgs.length - 1];
       if (!last || !last.querySelector('pre') || !last.querySelector('strong')) return null;
       // script 必须被转义成文本（自转义纪律），且不能真执行（零异常在总判据里守）。

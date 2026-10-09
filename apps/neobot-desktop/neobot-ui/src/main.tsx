@@ -23,6 +23,7 @@ import './i18n'
 import './theme.css'
 import './nb-scroll.css'
 import './nb-reduced-motion.css'
+import { warmMarkdown } from './app/markdown'
 
 /** ⭐ 白屏的最后一道防线：⛔ 没有它，一次异常 = 整页空白且零解释。 */
 class Boundary extends React.Component<{ children: React.ReactNode }, { err: Error | null }> {
@@ -50,6 +51,8 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { err: Err
 }
 
 function Root() {
+  // ⭐ 与首屏并行预热渲染器：⛔ 不 await（会堵首屏），但也别等消息挂载才触发
+  warmMarkdown()
   useExternalLinks()
   // ⭐ 主题必须在**首次绘制前**落到 html[data-theme]，否则会闪一帧默认档
   useThemeBootstrap()

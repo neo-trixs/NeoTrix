@@ -23,15 +23,23 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { availableLangs, getLang, onLangChange, setLang, t, type Lang } from '../i18n'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../theme-mode'
 import { useMacosMenu } from '../macos-menu'
+import { rememberOpener, restoreOpener } from './focus-return'
+import { cachedMarkdown, forgetMarkdownCache, markdownRenderer, rememberMarkdown, renderNow } from './markdown'
 import { invokeCmd as invoke } from '../ipc'
 import {
   useActivity,
   useCapabilities,
   useConvos,
   useMessages,
+  listenRunSignal,
+  useRunTrace,
   useTrace,
+  type RunSummary,
+  type RunSignal,
   useUsage,
   useComposer,
+  useMemory,
+  useRunLogs,
   resend,
   draftFor,
   saveDraft,
@@ -76,7 +84,15 @@ function Dot({ state }: { state: 'ok' | 'fail' | 'run' | 'idle' }) {
  * 一条消息。
  * ⭐ `msg-copy` 按正典在 hover 才显形（信息在，需要时可达，不抢视觉重心）。
  */
-function Msg({ msg, onRetry }: { msg: TranscriptMsg; onRetry?: (id: string) => void }) {
+function Msg({
+  msg,
+  onRetry,
+  langKey,
+}: {
+  msg: TranscriptMsg
+  onRetry?: (id: string) => void
+  langKey: string
+}) {
   const [copied, setCopied] = useState(false)
   const isUser = msg.role === 'user'
   const { text } = msg
@@ -96,7 +112,8 @@ function Msg({ msg, onRetry }: { msg: TranscriptMsg; onRetry?: (id: string) => v
     <div className={`nb-msg group rounded-2xl ${isUser ? 'nb-msg-user' : ''}`} data-testid="nb-msg">
       {!isUser && <div className="nb-role">assistant</div>}
       <div className="nb-msg-text whitespace-pre-wrap">
-        {isUser ? text : <Markdown src={text} />}
+        {/* ⭐ key 含语言 ⇒ 切语言强制 remount ⇒ 重跑初始化器拿到新语言 HTML */}
+        {isUser ? text : <Markdown key={langKey} src={text} />}
       </div>
       {msg.failed && (
         <button
@@ -138,6 +155,8 @@ function Sidebar({
 }) {
   const convos = useConvos()
   const [q, setQ] = useState('')
+  const [showMem, setShowMem] = useState(false)
+  const [creating, setCreating] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
 
   /**
@@ -191,9 +210,39 @@ function Sidebar({
           setQ('')
         }}
       />
-      <button className="nb-btn nb-new-convo" data-testid="nb-new-convo" onClick={onNew}>
+      {/* ⭐ 带 title：既是原生悬停提示，也是**可访问名**的兜底
+          （图标化按钮只靠「+」这种符号，读屏用户读不出这是什么）。 */}
+      <button
+        className="nb-btn nb-new-convo"
+        data-testid="nb-new-convo"
+        title={t('chat.newConversation')}
+        aria-label={t('chat.newConversation')}
+        onClick={() => {
+          setCreating((v) => !v)
+          onNew()
+        }}
+      >
         + {t('chat.newConversation')}
       </button>
+
+      {creating && (
+        <NewConvoForm
+          onDone={(id) => {
+            setCreating(false)
+            if (id) onPick(id)
+          }}
+        />
+      )}
+
+      <button
+        className="nb-btn nb-mem-toggle"
+        data-testid="nb-memory-toggle"
+        aria-expanded={showMem}
+        onClick={() => setShowMem((v) => !v)}
+      >
+        {t('chat.memorySection')}
+      </button>
+      {showMem && <MemoryPanel />}
 
       {convos.phase === 'loading' && <div className="nb-empty">{t('chat.historyLoading')}</div>}
 
@@ -327,6 +376,177 @@ function ConvoList({
   )
 }
 
+/**
+ * ⭐ 记忆库 —— 正典 L1 的「记忆/提示词库」层。
+ *
+ * ⛔ 只做三件事：读、加、撤。⛔ 不做「编辑」——
+ *   记忆是**追加**的：改了就不是同一条记忆了，那属于删除 + 新增。
+ *
+ * ⭐ 撤销要能**再撤**（revisions 递减），⛔ 不是一次性回滚：
+ *   一次性回滚会让「撤销」本身变成不可撤销的动作。
+ */
+function MemoryPanel() {
+  const mem = useMemory()
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const add = useCallback(async () => {
+    const text = draft.trim()
+    if (!text || busy) return
+    setBusy(true)
+    try {
+      await invoke('neobot_memory_add', { text })
+      setDraft('')
+      mem.reload()
+    } finally {
+      setBusy(false)
+    }
+  }, [draft, busy, mem])
+
+  const undo = useCallback(async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await invoke('neobot_memory_undo', {})
+      mem.reload()
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, mem])
+
+  return (
+    <div className="nb-memory" data-testid="nb-memory">
+      <div className="nb-side-head">{t('chat.memorySection')}</div>
+
+      {mem.phase === 'loading' && <div className="nb-empty">{t('chat.historyLoading')}</div>}
+      {mem.phase === 'failed' && (
+        <div className="nb-empty">
+          <div className="nb-act-err">{t('chat.loadFailed')}</div>
+          <button className="nb-btn" onClick={mem.reload}>
+            {t('trace.reload')}
+          </button>
+        </div>
+      )}
+      {mem.phase === 'ready' && mem.value.lines.length === 0 && (
+        <div className="nb-empty">{t('chat.memoryEmpty')}</div>
+      )}
+      {mem.phase === 'ready' && mem.value.lines.length > 0 && (
+        <ul className="nb-memory-list" data-testid="nb-memory-list">
+          {mem.value.lines.map((l, i) => (
+            <li key={`${i}-${l.slice(0, 8)}`}>{l}</li>
+          ))}
+        </ul>
+      )}
+
+      <div className="nb-memory-add">
+        <input
+          className="nb-input"
+          data-testid="nb-memory-input"
+          aria-label={t('chat.addMemory')}
+          placeholder={t('chat.memoryPlaceholder')}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          // ⭐ 回车即提交：⛔ 只给一个按钮 ⇒ 键盘用户每次都得去够鼠标
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            void add()
+          }}
+        />
+        <button className="nb-btn" data-testid="nb-memory-add" disabled={busy || !draft.trim()} onClick={() => void add()}>
+          {t('chat.addMemory')}
+        </button>
+      </div>
+
+      {mem.phase === 'ready' && mem.value.revisions > 0 && (
+        <button className="nb-btn" data-testid="nb-memory-undo" disabled={busy} onClick={() => void undo()}>
+          {t('chat.undoMemory')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * ⭐ 新建会话表单 —— 「新建」**不等于**立刻建出一个空会话。
+ *
+ * ⛔⛔ 立刻建的后果：用户点错了就多出一个**空会话**，且列表里立刻出现一条
+ *   「新会话」，⛔ 删不掉也合并不掉（那就是用户的数据）。
+ *   ⇒ 一律先收标题（+ 可选成员），确认后才建。
+ *
+ * ⭐ 「成员 id」是**可选**的：不填就是普通单聊。
+ */
+function NewConvoForm({ onDone }: { onDone: (id: string) => void }) {
+  const [title, setTitle] = useState('')
+  const [member, setMember] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const submit = useCallback(async () => {
+    if (busy) return
+    setBusy(true)
+    setErr(null)
+    try {
+      const m = member.trim()
+      // ⭐ 登记成员是**独立一步**（Rust 契约：neobot_member_add 是
+      //   「会话创建的**前置条件**」）⇒ 先建会话拿到 id，再按 id 登记成员。
+      //   ⛔ 不要把 memberId 塞进建会话的载荷里：那条命令不收它。
+      // ⛔ 载荷键按 Rust 形参：title / **members**（复数，形参就叫这个）
+      const r = await invoke<{ id?: string } | string>('neobot_convo_group', {
+        title,
+        members: m ? [m] : [],
+      })
+      const id = typeof r === 'string' ? r : (r?.id ?? '')
+      if (m) {
+        // ⛔ 成员必须是 **agent**：「neo」这类 id 指的是 teammate，
+        //   登记成 human 会让它在列表里显示成人 ⇒ 那是**说谎**。
+        await invoke('neobot_member_add', { id: m, kind: 'agent' })
+      }
+      onDone(id)
+    } catch (e: unknown) {
+      setErr(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }, [title, member, busy, onDone])
+
+  return (
+    <form
+      className="nb-newconvo"
+      data-testid="nb-newconvo-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <input
+        className="nb-input"
+        data-testid="nb-newconvo-title"
+        aria-label={t('chat.titleLabel')}
+        placeholder={t('chat.titlePlaceholder')}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
+      <input
+        className="nb-input"
+        data-testid="nb-newconvo-member"
+        aria-label={t('chat.memberIdLabel')}
+        placeholder={t('chat.memberIdOptional')}
+        value={member}
+        onChange={(e) => setMember(e.target.value)}
+      />
+      {err && (
+        <div className="nb-act-err" role="alert" data-testid="nb-newconvo-error">
+          {err}
+        </div>
+      )}
+      <button className="nb-btn nb-send" data-testid="nb-newconvo-submit" type="submit" disabled={busy}>
+        {busy ? t('chat.creating') : t('chat.create')}
+      </button>
+    </form>
+  )
+}
+
 /* ── 顶栏 ─────────────────────────────────────────────────────────── */
 
 function TopBar({
@@ -354,8 +574,11 @@ function TopBar({
 
       {/* ⭐ 诚实呈现：能力探测失败 ⇒ 明示降级，不静默假装一切正常 */}
       {degraded && (
-        <span className="nb-act-err" data-testid="nb-degraded" role="status">
-          ⚠
+        /* ⛔⛔ 不能只给一个 ⚠ 符号：**符号不是话**。
+           读屏用户听到「警告」也不知道发生了什么，扫一眼的用户更看不懂。
+           ⇒ 降级必须**用一句话说明**：读什么失败了、现在是什么状态。 */
+        <span className="nb-degraded" data-testid="nb-degraded" role="status" title={t('caps.degraded')}>
+          <span aria-hidden="true">⚠</span> {t('caps.degradedShort')}
         </span>
       )}
 
@@ -382,16 +605,23 @@ function Transcript({
   nonce,
   onRetry,
   localMsgs,
+  scrollRef,
+  lang,
+  runPhase,
 }: {
   convoId: string | null
   nonce: number
   onRetry: (id: string) => void
   localMsgs: TranscriptMsg[]
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  lang: string
+  runPhase: 'idle' | 'pending' | 'started' | 'failed'
 }) {
   // ⛔ nonce 进依赖 ⇒ 发送成功后父组件改 nonce 即触发重取
   const msgs = useMessages(convoId, nonce)
   const endRef = useRef<HTMLDivElement>(null)
-  const parentRef = useRef<HTMLDivElement>(null)
+  // ⭐ 用**外部那一个**滚动容器，⛔ 不自己再开一个
+  const parentRef = scrollRef
 
   // ⛔⛔ **所有 hook 必须在任何 early return 之前**调用。
   //   我第一版把 `useVirtualizer` 写在三个 `return` 之后 ⇒ 违反 hook 规则
@@ -430,12 +660,8 @@ function Transcript({
   }
 
   return (
-    <div
-      ref={parentRef}
-      className="nb-msgs-virtual"
-      data-testid="nb-msgs-virtual"
-    >
-      <div style={{ height: virt.getTotalSize(), position: 'relative' }}>
+    <>
+      <div className="nb-msg-virtual" data-testid="nb-msg-sizer-inner" style={{ height: virt.getTotalSize(), position: 'relative' }}>
         {virt.getVirtualItems().map((v) => {
           const m = all[v.index]!
           return (
@@ -453,14 +679,154 @@ function Transcript({
                 <Msg
                   msg={isLocal(m) ? m : fromBackend(m)}
                   onRetry={onRetry}
+                  langKey={lang}
                 />
               </div>
             </div>
           )
         })}
       </div>
+      {runPhase !== 'idle' && (
+        <div className="nb-runstate" data-testid="nb-runstate" role="status" aria-live="polite">
+          <Dot state={runPhase === 'failed' ? 'fail' : 'run'} />
+          <span>
+            {runPhase === 'pending'
+              ? t('run.thinking')
+              : runPhase === 'started'
+                ? t('run.started')
+                : t('run.failed')}
+          </span>
+        </div>
+      )}
       <div ref={endRef} />
-    </div>
+    </>
+  )
+}
+
+/**
+ * ⭐ 轨迹输出体 —— **长输出按行折叠**。
+ *
+ * ⛔⛔ 为什么必须折叠：agent 一次跑轮能产出几百行日志，全量铺开会把
+ *   整页推走，⛔ 而用户多数只想看**最后几行**（结果与报错）。
+ *   ⛔ 只给「全部」不给「收起」也不行 ⇒ 来回滚动成本高。
+ * ⇒ 超过 `PREVIEW_LINES` 行就折叠，给「还有 N 行」；展开后给「收起」。
+ */
+const PREVIEW_LINES = 8
+
+/**
+ * ⭐ 一轮跑轮：**列表行 + 懒加载详情**。
+ *
+ * ⛔⛔ 详情走 `neobot_run_trace`（形参 `taskId`），⛔ **不在** `neobot_run_list`
+ *   里 —— 列表只给摘要（标题/状态/步数/失败步数）。
+ *   ⛔ 若把详情随列表一次全拉：长会话下会把每一步的输出都拉进内存。
+ *
+ * ⭐ 三态可辨：ok / 失败 / 运行中。⛔ 库里出现未知状态时**照实显示原文**，
+ *   ⛔ 不归并成「成功」—— 那会把未知骗成已知。
+ */
+function RunRow({ run }: { run: RunSummary }) {
+  const [open, setOpen] = useState(false)
+  const tr = useRunTrace(open ? run.id : null)
+  const status = run.status ?? ''
+  const state = status === 'done' ? 'ok' : status === 'failed' ? 'fail' : 'run'
+  const failed = run.failed_steps ?? 0
+
+  return (
+    // ⭐ 用 **原生 `toggle` 事件**而不是在 summary 上挂 onClick：
+    //   ⛔ 原生 `<details>` 在**元素自身**被点时也会切换（不只是 summary），
+    //     只听 summary 的 onClick ⇒ 「点空白处展开」就失效。
+    //   ⛔ 且原生切换会改 `open` 属性，若 React state 不同步 ⇒ 两者会**打架**。
+    <details
+      className="nb-trace-run"
+      data-status={status}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
+      {/* ⭐ `nb-trace-run` 挂在 **summary**（可点的行）上，⛔ 不是 <details>：
+       *   原生 <details> **点它自己不会展开**（只有点 summary 才会）⇒
+       *   钩子挂错对象 ⇒ 「点这一行展开」整条交互都不成立。 */}
+      <summary className="nb-trace-head" data-testid="nb-trace-run" aria-expanded={open}>
+        <Dot state={state} />
+        <span>{run.title || run.id}</span>
+        {/* ⭐ 状态**原样显示**：⛔ 界面不认识的状态（如 quantum）必须照实显示。
+            ⛔ 归并成「成功/失败」会把「未知的」说成「已知的」——
+               本仓明文：新的状态不许被说成没有。 */}
+        <span className="nb-act-ms">{status}</span>
+        <span className="nb-act-ms">
+          {failed > 0 ? (
+            // ⭐ 失败步数用危险色：⛔ 不靠 class 名，量出来的颜色才算数
+            <span className="nb-trace-failed">{failed}</span>
+          ) : (
+            `${run.steps ?? 0}`
+          )}
+        </span>
+      </summary>
+
+      {open && tr.phase === 'loading' && <div className="nb-trace-skeleton" />}
+      {open && tr.phase === 'failed' && (
+        <div className="nb-trace-body">
+          <div className="nb-act-err">{t('trace.loadFailed')}</div>
+          <button className="nb-btn" onClick={tr.reload}>
+            {t('chat.retry')}
+          </button>
+        </div>
+      )}
+      {open && tr.phase === 'ready' && (
+        <div className="nb-trace-body">
+          <div className="nb-role">{t('trace.steps')}</div>
+          {tr.value.changes.length > 0 && (
+            <div className="nb-trace-changes">
+              <div className="nb-role">{t('trace.changes')}</div>
+              {tr.value.changes.map((c) => (
+                <div className="nb-trace-change" key={c.id}>
+                  <span className={`nb-trace-kind nb-trace-kind-${c.kind}`}>{c.kind}</span>
+                  <span className="nb-trace-path">{c.path}</span>
+                  <span className="nb-act-ms">{bytesLabel(c.bytes)}</span>
+                  {c.content_omitted && <span className="nb-act-ms">{t('trace.omitted')}</span>}
+                </div>
+              ))}
+            </div>
+          )}
+          {tr.value.steps.map((st) => (
+            <div className="nb-trace-step" data-testid="nb-trace-step" key={st.id}>
+              <div className="nb-trace-step-head">
+                <Dot state={st.ok ? 'ok' : 'fail'} />
+                <span className="nb-trace-tool">{st.tool}</span>
+              </div>
+              {st.output ? <TraceBody output={st.output} /> : null}
+            </div>
+          ))}
+        </div>
+      )}
+    </details>
+  )
+}
+
+function bytesLabel(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** ⭐ 长输出按行折叠：多数用户只想看**最后几行**（结果与报错）。 */
+function TraceBody({ output }: { output: string }) {
+  const [open, setOpen] = useState(false)
+  const lines = useMemo(() => output.split('\n'), [output])
+  const hidden = Math.max(0, lines.length - PREVIEW_LINES)
+  const shown = open ? lines : lines.slice(0, PREVIEW_LINES)
+
+  return (
+    <>
+      <pre className="nb-code nb-trace-code">{shown.join('\n')}</pre>
+      {hidden > 0 && !open && (
+        <button className="nb-btn nb-trace-more" onClick={() => setOpen(true)}>
+          {t('trace.moreLines', { n: hidden })}
+        </button>
+      )}
+      {open && lines.length > PREVIEW_LINES && (
+        <button className="nb-btn nb-trace-collapse" onClick={() => setOpen(false)}>
+          {t('trace.collapse')}
+        </button>
+      )}
+    </>
   )
 }
 
@@ -470,34 +836,41 @@ function Trace() {
   const runs = useTrace()
   if (runs.phase === 'loading') {
     return (
-      <div className="nb-trace">
+      <div className="nb-trace" data-testid="nb-trace">
         <div className="nb-trace-skeleton" data-testid="nb-trace-skeleton" />
       </div>
     )
   }
   if (runs.phase === 'failed') {
-    return <div className="nb-empty">{t('chat.loadFailed')}</div>
+    return (
+      <div className="nb-trace" data-testid="nb-trace">
+        <div className="nb-empty">
+          <div className="nb-act-err">{t('trace.loadFailed')}</div>
+          <button className="nb-btn" onClick={runs.reload}>
+            {t('trace.reload')}
+          </button>
+        </div>
+      </div>
+    )
   }
   if (runs.value.length === 0) {
-    return <div className="nb-empty">{t('chat.noOutput')}</div>
+    return (
+      <div className="nb-trace" data-testid="nb-trace">
+        {/* ⭐ 空态说的是「**没跑过**」，⛔ 不是「读不到」——
+            两种处境必须说两句不同的话（本仓反复吃过的坑）。 */}
+        <div className="nb-empty">{t('trace.empty')}</div>
+      </div>
+    )
   }
   return (
-    <div className="nb-trace">
-      {runs.value.map((r, i) => {
-        const rec = r as Record<string, unknown>
-        const status = rec.status === 'done' ? 'ok' : rec.status === 'failed' ? 'fail' : 'run'
-        return (
-          <details className="nb-trace-run" data-testid="nb-trace-run" key={String(rec.id ?? i)}>
-            <summary className="nb-trace-head">
-              <Dot state={status} />
-              <span>{String(rec.title ?? rec.id ?? `#${i + 1}`)}</span>
-            </summary>
-            <div className="nb-trace-body">
-              <pre className="nb-code">{String(rec.output ?? t('chat.noOutput'))}</pre>
-            </div>
-          </details>
-        )
-      })}
+    <div className="nb-trace" data-testid="nb-trace">
+      {/* ⭐ 「为什么没有每轮费用」必须是**面板级**常驻：
+          ⛔ 只放在展开的详情里 ⇒ 用户看到逐轮行却看不到理由，
+          那条解释等于不存在。 */}
+      <p className="nb-trace-nocost">{t('trace.noCost')}</p>
+      {runs.value.map((r) => (
+        <RunRow run={r} key={r.id} />
+      ))}
     </div>
   )
 }
@@ -508,12 +881,18 @@ function Composer({
   convoId,
   onSent,
   onFailed,
+  onPending,
+  onAnswer,
+  onSettled,
 }: {
   convoId: string | null
   onSent: () => void
   onFailed: (m: TranscriptMsg) => void
+  onPending: () => void
+  onAnswer: (m: TranscriptMsg) => void
+  onSettled: () => void
 }) {
-  const { draft, setDraft, sending, error, send, stop } = useComposer(convoId)
+  const { draft, setDraft, sending, error, send, stop, lastResult } = useComposer(convoId)
 
   // ⭐ 正典 U1：切会话时草稿**不该丢** —— 每会话一份，切回来还在
   useEffect(() => {
@@ -533,10 +912,16 @@ function Composer({
       stop()
       return
     }
+    // ⭐ 发起的瞬间就进入「正在想…」：⛔ 等 await 回来才提示 = 用户面对空白
+    onPending()
     void send(draft).then((ok) => {
       if (ok) {
         onChange('')
-        // ⭐ 发送成功后让转录体重取 —— 否则用户「点了发送但界面上什么也没发生」
+        // ⭐⭐ 先把**本轮应答**追加进去（它就是用户等的那段话），
+        //   再让转录体重取。⛔ 只重拉历史 ⇒ 用户盯着空白等落库。
+        const out = lastResult.current?.output
+        if (out) onAnswer({ id: `local-answer-${Date.now()}`, role: 'assistant', text: out })
+        onSettled()
         onSent()
         return
       }
@@ -566,9 +951,13 @@ function Composer({
           aria-busy={sending}
           onClick={() => {
             if (sending) return void stop()
+            onPending()
             void send(draft).then((ok) => {
               if (ok) {
                 onChange('')
+                const out = lastResult.current?.output
+                if (out) onAnswer({ id: `local-answer-${Date.now()}`, role: 'assistant', text: out })
+                onSettled()
                 onSent()
                 return
               }
@@ -613,17 +1002,8 @@ function useEscape(onEscape: () => void): void {
  *   ⛔ 且归还前要判 `isConnected` —— 触发元素可能已被卸载（切会话/删列表项）。
  */
 function useFocusReturn(): void {
-  const opener = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    opener.current = document.activeElement as HTMLElement | null
-  }, [])
-  useEffect(
-    () => () => {
-      const el = opener.current
-      if (el && el.isConnected) el.focus()
-    },
-    [],
-  )
+  // ⭐ 归还发生在**卸载**那一刻；抓取时机由调用方在打开前完成（见 focus-return.ts）
+  useEffect(() => restoreOpener, [])
 }
 
 /* ── 设置（推入层）───────────────────────────────────────────────── */
@@ -634,6 +1014,7 @@ function Settings({ onClose }: { onClose: () => void }) {
   const usage = useUsage()
   const [lang, setL] = useState<Lang>(getLang)
   const [langErr, setLangErr] = useState(false)
+
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   useEffect(() => onLangChange((l) => setL(l)), [])
   return (
@@ -713,6 +1094,8 @@ function Logs({ onClose }: { onClose: () => void }) {
   useEscape(onClose)
   useFocusReturn()
   const rows = useActivity()
+  // ⭐ 后端自己的日志（⛔ 与上面的 IPC 活动**分开展示**，不混为一谈）
+  const logs = useRunLogs()
   return (
     <div className="nb-scrim" data-testid="nb-scrim" data-testid-modal="nb-modal" onClick={onClose}>
       <div
@@ -730,6 +1113,27 @@ function Logs({ onClose }: { onClose: () => void }) {
             {t('shell.logs.close')}
           </button>
         </div>
+        {/* ⭐ 后端运行日志 */}
+        <div className="nb-logs-body">
+          {logs.phase === 'loading' && <div className="nb-empty">{t('shell.logs.title')}</div>}
+          {logs.phase === 'failed' && (
+            <>
+              <div className="nb-act-err" role="alert" data-testid="nb-logs-error">
+                {t('shell.logs.failed')}
+              </div>
+              <button className="nb-btn" onClick={logs.reload}>
+                {t('trace.reload')}
+              </button>
+            </>
+          )}
+          {logs.phase === 'ready' && (
+            <pre className="nb-code nb-logs-raw" data-testid="nb-logs-raw">
+              {logs.value || t('shell.logs.empty')}
+            </pre>
+          )}
+        </div>
+
+        <div className="nb-side-head">{t('shell.logs.activity')}</div>
         {/* ⛔ 失败项必须显式标红 —— 只列成功项等于隐藏故障 */}
         <ul className="nb-act-list" data-testid="nb-act-list">
           {rows.length === 0 && <li className="nb-empty">{t('shell.logs.empty')}</li>}
@@ -761,7 +1165,54 @@ export function NeoBotRoot() {
   const [sideOpen, setSideOpen] = useState(true)
   const [modal, setModal] = useState<'none' | 'settings' | 'logs'>('none')
   const [msgNonce, setMsgNonce] = useState(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [menuNote, setMenuNote] = useState<string | null>(null)
+
+  /**
+   * ⭐⭐ 切语言 ⇒ 清 markdown 缓存 **并** 让已渲染消息重出。
+   *
+   * ⛔⛔ 三处都必要，少任一处都不生效（本轮依次踩了）：
+   *   ① 只清缓存 ⇒ DOM 里仍是旧文案（组件没重新渲染）
+   *   ② 清缓存 + 重新拉消息 ⇒ 组件只是 **update** 不是 **remount**
+   *      ⇒ `useState` 初始化器不重跑 ⇒ 还是旧文案
+   *   ⇒ ③ 必须让 `<Markdown>` 的 **key 含语言** ⇒ 强制 remount
+   *      ⇒ 初始化器重跑 ⇒ 此时缓存已清 ⇒ 拿到新语言的 HTML。
+   *
+   * ⛔ 三件事必须在**能重渲染消息的地方**做：我第一版写在设置面板里，
+   *   它只能重渲染自己 ⇒ 消息区纹丝不动。
+   */
+  // ⭐⭐ 跑轮状态：**由信号驱动**，⛔ 不用 spinner 猜。
+  const [runPhase, setRunPhase] = useState<'idle' | 'pending' | 'started' | 'failed'>('idle')
+  const [signalNote, setSignalNote] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    let un: (() => void) | undefined
+    void listenRunSignal(
+      (sig: RunSignal) => {
+        if (!alive) return
+        setRunPhase(sig.phase === 'failed' ? 'failed' : sig.phase === 'started' ? 'started' : 'idle')
+      },
+      (msg) => {
+        if (alive) setSignalNote(msg)
+      },
+    ).then((f) => {
+      if (alive) un = f
+      else f()
+    })
+    return () => {
+      alive = false
+      un?.()
+    }
+  }, [])
+
+  const [lang, setLang] = useState<Lang>(getLang)
+  useEffect(() => {
+    return onLangChange((l) => {
+      setLang(l)
+      forgetMarkdownCache()
+      setMsgNonce((n) => n + 1)
+    })
+  }, [])
   // ⭐ 原生菜单接线（⛔ 删 shell.tsx 时差点一起丢掉，是 ship_ui 门抓出来的）
   useMacosMenu(
     useCallback(() => setModal('logs'), []),
@@ -810,8 +1261,14 @@ export function NeoBotRoot() {
         title={title}
         degraded={degraded}
         onToggleSide={() => setSideOpen((v) => !v)}
-        onOpenSettings={() => setModal('settings')}
-        onOpenLogs={() => setModal('logs')}
+        onOpenSettings={() => {
+          rememberOpener()
+          setModal('settings')
+        }}
+        onOpenLogs={() => {
+          rememberOpener()
+          setModal('logs')
+        }}
       />
 
       <div className="nb-body">
@@ -851,14 +1308,22 @@ export function NeoBotRoot() {
 
           {view === 'chat' ? (
             <>
-              {/* ⭐ 正典：会话拥有整个视口 */}
-              <div className="nb-scroll" data-testid="nb-scroll">
+              {/* ⭐ 正典：会话拥有整个视口。
+                  ⛔⛔ 这是**唯一**的纵向滚动容器；虚拟器直接用它，
+                     ⛔ 不再套一层 `.nb-msgs-virtual` 自己滚 ——
+                     那会形成**双滚动容器**：内层 `height:100%` 的父高未定
+                     ⇒ 解析成 auto ⇒ 虚拟器看到「视口 = 全部内容」
+                     ⇒ 1000 条全渲染（实测 .nb-md=1000），窗口化等于没做。 */}
+              <div className="nb-scroll" data-testid="nb-scroll" ref={scrollRef}>
                 <div className="nb-msg-sizer" data-testid="nb-msg-sizer">
                   <Transcript
                 convoId={convoId}
                 nonce={msgNonce}
                 onRetry={retryById}
                 localMsgs={localMsgs}
+                scrollRef={scrollRef}
+                lang={lang}
+                runPhase={runPhase}
               />
                 </div>
               </div>
@@ -866,6 +1331,9 @@ export function NeoBotRoot() {
                     convoId={convoId}
                     onSent={() => setMsgNonce((n) => n + 1)}
                     onFailed={(m) => setLocalMsgs((xs) => [...xs, m])}
+                    onPending={() => setRunPhase('pending')}
+                    onAnswer={(m) => setLocalMsgs((xs) => [...xs, m])}
+                    onSettled={() => setRunPhase('idle')}
                   />
             </>
           ) : (
@@ -874,6 +1342,11 @@ export function NeoBotRoot() {
         </main>
       </div>
 
+      {signalNote && (
+        <div className="nb-menu-note" data-testid="nb-signal-note" role="status">
+          {signalNote}
+        </div>
+      )}
       {/* ⛔ 菜单动作的「尚未接入」回执必须**显示出来**，不能只 console */}
       {menuNote && (
         <div className="nb-menu-note" data-testid="nb-menu-note" role="status">
@@ -903,20 +1376,6 @@ export default NeoBotRoot
  * 渲染器是仓内保留的 MIT vendored 三件套之一（`vendor/openghost`），
  * 非新依赖。
  */
-// ⭐ vendored 渲染器是**副作用导入**：它自己把 `window.Markdown` 挂上。
-let mdReady: Promise<(src: string) => string> | null = null
-function loadMarkdown(): Promise<(src: string) => string> {
-  if (!mdReady) {
-    mdReady = (async () => {
-      const { installOpenghostShim } = await import('../vendor/openghost/shim')
-      installOpenghostShim()
-      await import('../vendor/openghost/markdown.js')
-      return (src: string) => window.Markdown?.render(src) ?? src
-    })()
-  }
-  return mdReady
-}
-
 /**
  * ⭐ Markdown 容器。
  *
@@ -924,17 +1383,21 @@ function loadMarkdown(): Promise<(src: string) => string> {
  * ⛔ 组件本身**不使用** `dangerouslySetInnerHTML` ⇒ 注入的 `<script>` 无从执行。
  */
 function Markdown({ src }: { src: string }) {
-  const [html, setHtml] = useState<string | null>(null)
+  // ⭐ 初始化器**同步**读缓存 ⇒ 虚拟列表重新挂载时**不闪**
+  const [html, setHtml] = useState<string | null>(() => cachedMarkdown(src) ?? renderNow(src))
   useEffect(() => {
+    if (html !== null) return
     let alive = true
-    void loadMarkdown().then(
+    void markdownRenderer().then(
       (fn) => {
-        if (alive) setHtml(fn(src))
+        if (!alive) return
+        const out = fn(src)
+        rememberMarkdown(src, out)
+        setHtml(out)
       },
       (e: unknown) => {
         // ⛔⛔ 不静默：渲染器加载失败 = 每条 bot 消息都退回显示 markdown 原文。
         //   而「页面无异常」这类判据**看不到**它（我们降级得很干净）。
-        //   ⇒ 必须显声，且界面要能看出「渲染没生效」。
         console.error('[neobot] markdown 渲染器加载失败，回退为纯文本', e)
         if (alive) setHtml(null)
       },
@@ -942,10 +1405,13 @@ function Markdown({ src }: { src: string }) {
     return () => {
       alive = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src])
   // ⭐ useMemo 缓存：⛔ 长列表（实测 1000 条）每次渲染重解析会把成本放大一个数量级
   const tree = useMemo(() => (html === null ? null : toSafeElements(html, src.slice(0, 8))), [html, src])
-  if (tree === null) return <span className="nb-md">{src}</span>
+  // ⛔⛔ **绝不显示原文**：渲染中就显示原文 ⇒ 滚动时满屏「闪一下 markdown」。
+  //   ⛔ 宁可暂时空着（那一帧几乎不可见），也不要让用户看见源码标记。
+  if (tree === null) return <span className="nb-md" aria-busy="true" />
   return <span className="nb-md">{tree}</span>
 }
 
@@ -978,8 +1444,18 @@ function fromBackend(m: ChatMsg): TranscriptMsg {
 const ALLOWED_TAGS = new Set([
   'P', 'BR', 'STRONG', 'EM', 'CODE', 'PRE', 'UL', 'OL', 'LI', 'BLOCKQUOTE',
   'H1', 'H2', 'H3', 'H4', 'A', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'HR', 'SPAN', 'DIV',
+  // ⭐ BUTTON：渲染器的代码块带一个「复制」按钮。
+  // ⛔ 放进白名单的**代价**必须写清：`onclick` 不在 ALLOWED_ATTRS 里
+  //   ⇒ ⛔ 按钮进来时**没有行为**（⛔ 不会执行渲染器塞的任何脚本），
+  //   只保留 `aria-label`/`type`/`data-*` 作为**无障碍名**。
+  //   ⛔ 这意味着复制功能要由**我们自己的**委托监听来提供，不靠它自带的 onclick。
+  'BUTTON',
 ])
-const ALLOWED_ATTRS = new Set(['href', 'title', 'alt', 'src', 'class', 'colspan', 'rowspan'])
+const ALLOWED_ATTRS = new Set([
+  'href', 'title', 'alt', 'src', 'class', 'colspan', 'rowspan',
+  // ⭐ 无障碍名：⛔ 无 aria-label 的按钮对读屏用户**不存在**
+  'aria-label', 'type', 'disabled', 'data-lang',
+])
 
 /**
  * ⭐ 渲染结果 → **React 元素树**（⛔ 不用 dangerouslySetInnerHTML，⛔ 也不走 ref 填充）。

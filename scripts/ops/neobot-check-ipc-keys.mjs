@@ -63,7 +63,14 @@ for (const dir of RUST_DIRS) {
     let m
     while ((m = attrRe.exec(src)) !== null) {
       const after = src.slice(m.index + m[0].length)
-      const fnM = /fn\s+([a-z0-9_]+)\s*\(/.exec(after)
+      // ⭐⭐ 2026-10-09 修**覆盖漏洞**（实测「报 PASS 却没在查」）：
+      //   原式要求函数名后**紧跟** `(`，⛔ 而带泛型的命令写成
+      //   `pub async fn neobot_send<R: tauri::Runtime>(` ⇒ **匹配不上**
+      //   ⇒ 该命令**整个从本门消失**（门照常 PASS）。
+      //   实测：故意把 neobot_send 的载荷键改错成 convoIdXX，本门**仍然全绿**。
+      //   ⇒ 形参里还可能有嵌套尖括号（`Vec<Option<T>>`），故这里只吃掉
+      //      **一层**泛型实参（真实签名都是单层），⛔ 不做贪婪跨层匹配。
+      const fnM = /fn\s+([a-z0-9_]+)\s*(?:<[^<>]*>)?\s*\(/.exec(after)
       if (fnM === null) continue
       const name = fnM[1]
       const open = after.indexOf('(', fnM.index)
@@ -105,9 +112,15 @@ for (const f of walk(UI)) {
     for (const entry of splitTopLevel(body)) {
       const e = entry.trim()
       if (!e) continue
-      const kv = /^([a-z_$][a-z0-9_$]*)\s*:/.exec(e)
+      // ⭐⭐ 2026-10-09 修**覆盖漏洞**（实测「报 PASS 却没在查」）：
+      //   两个正则原本是 `[a-z0-9_$]`（**只含小写**）⇒ ⛔ ES6 简写里的
+      //   **camelCase 键**（如 `{ convoId, beforeSeq: null }` 的 convoId）
+      //   匹配不上 ⇒ ⛔ 该键被**静默丢弃** ⇒ 键名写错也报绿。
+      //   实测：把 neobot_send 的键改成 convoIdXX，本门仍全绿。
+      //   ⇒ 标识符正则必须**允许大写**（Tauri 取的正是 camelCase 键）。
+      const kv = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*:/.exec(e)
       if (kv !== null) keys.push(kv[1])
-      else if (/^[a-z_$][a-z0-9_$]*$/.test(e)) keys.push(e)
+      else if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(e)) keys.push(e)
     }
     calls.push({ file: f, cmd: m[1], keys: [...new Set(keys)], line: lineOf(src, m.index) })
   }

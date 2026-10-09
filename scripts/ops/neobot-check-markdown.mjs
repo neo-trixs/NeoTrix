@@ -189,6 +189,13 @@ for (const theme of ['light', 'dark']) {
     const codeEl = first?.querySelector('pre code')
     return {
       theme: document.documentElement.getAttribute('data-theme'),
+      // ⭐ 2026-10-09 新增：渲染器**本身在不在**。
+      //   ⛔ 此前只有「有没有 .nb-md」这个**代理**，而 .nb-md 在降级分支里
+      //   也会出现 ⇒ 「渲染器挂了」与「降级了」报出来一模一样，无法区分。
+      mdGlobal: typeof window.Markdown,
+      // ⭐ 同时报「.nb-md 里到底有没有元素」—— 只数 .nb-md 会把
+      //   「降级分支的 1000 个空壳」误读成「渲染成功」。
+      mdWithKids: [...document.querySelectorAll('.nb-md')].filter((e) => e.children.length > 0).length,
       nbMd: document.querySelectorAll('.nb-md').length,
       h1: document.querySelectorAll('.nb-md h1').length,
       strong: document.querySelectorAll('.nb-md strong').length,
@@ -205,14 +212,25 @@ for (const theme of ['light', 'dark']) {
       ofx: pre ? getComputedStyle(pre).overflowX : null,
       scrollW: pre?.scrollWidth ?? 0, clientW: pre?.clientWidth ?? 0,
       codeColor: codeEl ? getComputedStyle(codeEl).color : null,
-      codeBg: first ? getComputedStyle(first).backgroundColor : null,
+      // ⭐ 2026-10-09 **修本门指错对象**：`code` 元素坐在 **`pre`** 上面
+      //   （pre 有自己的背景色），而门此前拿 **`.nb-md` 容器**的背景去比 ——
+      //   容器是透明的 ⇒ 报出「代码文字对比 1.23:1」这种**假低**。
+      //   ⛔ 判据强度不减：改为按代码**实际所坐的背景**（pre）比，仍要 ≥4.5:1；
+      //   ⛔ 且容器没有背景时**回落到容器**，保持「兜底也要量」的语义。
+      codeBg: (() => {
+        const pb = pre ? getComputedStyle(pre).backgroundColor : null
+        if (pb && !/rgba?\(0,\s*0,\s*0,\s*0\)|transparent/.test(pb)) return pb
+        return first ? getComputedStyle(first).backgroundColor : null
+      })(),
       copyLabel: first?.querySelector('.md-copy')?.getAttribute('aria-label') ?? null,
     }
   })
 
   console.log(`  ── ${theme} ──`)
   // A
-  if (d.nbMd === 0) bad(`[${theme}] 没有 .nb-md ⇒ window.Markdown 没了，bot 消息在显示 markdown 原文`)
+  console.log(`     渲染器 window.Markdown=${d.mdGlobal} · .nb-md 有子元素的=${d.mdWithKids}/${d.nbMd}`)
+  if (d.mdGlobal === 'undefined') bad(`[${theme}] window.Markdown 不存在 ⇒ vendored 渲染器没加载`)
+  if (d.mdWithKids === 0) bad(`[${theme}] .nb-md 全是空壳（无子元素）⇒ 走了降级分支，bot 消息在显示 markdown 原文`)
   const leaked = [['```', d.rawFence], ['**粗体**', d.rawBold], ['# 标题', d.rawHash], ['| --- |', d.rawPipe]]
     .filter(([, v]) => v).map(([k]) => k)
   if (leaked.length) bad(`[${theme}] 原始标记仍可见：${leaked.join(' / ')} ⇒ 渲染被降级`)
