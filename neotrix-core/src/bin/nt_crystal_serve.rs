@@ -559,7 +559,10 @@ async fn handle_capability_invoke(
     };
 
     ensure_trade_dispatchers();
-    let dispatched = nt_core_capability_tree::dispatch::dispatch(
+    // S2 迁移（2026-10-09）：`dispatch::dispatch` → `spine::dispatch`（口径统一，非行为变更）。
+    // ⛔ 迁移后若 id 只在派发表不在脊柱 ⇒ `Ok(None)`，而下方 `Ok(None)` 臂
+    //    **已 fail-closed**（404 + `executed:false`），不会静默成功。
+    let dispatched = nt_core_capability_tree::spine::dispatch(
         &id,
         input,
         neotrix_neobot::nt_capability_canary::DEFAULT_SESSION,
@@ -797,14 +800,22 @@ async fn handle_capabilities(
     // （派生的可执行性：未登记/不健康/清单 Scaffold 均降级），不再问 Table
     // 「有没有 fn 指针」——后者不问健康，会把**已挂掉**的能力报成可调。
     let spine = nt_core_capability_tree::spine::global_spine();
-    let spine_guard = spine.lock().expect("脊柱锁");
-    let dispatchable: Vec<&str> = capability_ids
-        .iter()
-        .copied()
-        .filter(|id| {
-            spine_guard.executability(id) == nt_core_capability_tree::market::Executability::Executable
-        })
-        .collect();
+    let dispatchable: Vec<&str> = match spine.lock() {
+        // ⛔ 不用 `expect`：本函数是 HTTP 处理器，锁中毒时 `panic` 会**打挂整个 serve 进程**，
+        //    而这条端点的全部价值只是「列一遍可派发能力」。取不到就报空列表 + 记日志，
+        //    让调用方看到「暂时查不到」，而不是让整个服务消失。
+        Err(_) => {
+            eprintln!("[crystal] 脊柱锁已中毒，本次 /capabilities 上报为空列表");
+            Vec::new()
+        }
+        Ok(spine_guard) => capability_ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                spine_guard.executability(id) == nt_core_capability_tree::market::Executability::Executable
+            })
+            .collect(),
+    };
     axum::Json(serde_json::json!({
         "model": CRYSTAL_MODEL,
         "crystal_version": CRYSTAL_VERSION,
