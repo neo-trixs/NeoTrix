@@ -139,7 +139,7 @@ TOTAL=0; REGISTERED=0; UNREGISTERED=0
 OPAQUE=0; SELF_SKIP=0
 ALWAYS_RED=0; ALWAYS_GREEN_PROVEN=0; PROBE_FAILED=0
 TIMED_OUT=0
-RED_LIST=""; UNREG_LIST=""; FAIL_LIST=""
+RED_LIST=""; UNREG_LIST=""; FAIL_LIST=""; TIMEOUT_LIST=""
 
 for gate in $GATES; do
   # `--only <path>` 过滤：⛔ 不是给 CI 用的逃生口，是给**人**缩小爆炸半径用的
@@ -187,7 +187,11 @@ for gate in $GATES; do
   case "$cur_rc" in
     0) ;;                                   # 绿 = 正常
     124) TIMED_OUT=$((TIMED_OUT+1))
-         RED_LIST="$RED_LIST  $name (⏱ 超时 ${GATE_TIMEOUT}s，非恒红证据)\n" ;;
+         # ⛔ 2026-10-09 修正本补丁自身的缺陷：曾把超时项也塞进 RED_LIST，
+         #   于是它被打印在「⛔ 恒红的门」标题下 —— 而那正是我要消除的**错误指控**。
+         #   副作用还更难看：计数是 ALWAYS_RED=6，列表却有 7 行（自相矛盾）。
+         #   ⇒ 超时走自己的表、自己的标题。
+         TIMEOUT_LIST="$TIMEOUT_LIST  $name (⏱ 超时 ${GATE_TIMEOUT}s)\n" ;;
     *)   ALWAYS_RED=$((ALWAYS_RED+1))
          RED_LIST="$RED_LIST  $name (exit=$cur_rc)\n" ;;
   esac
@@ -258,6 +262,14 @@ if [ -n "$RED_LIST" ]; then
   echo "    ② 存量债已记账      → 把存量搬进 baseline 账本，--strict 只挡新增"
   echo "  ⛔ 绝不要为了让门变绿而**调大 baseline**或**删掉 --strict**。"
   echo "     那是把症状变成谎言 —— 见 N-1（2026-09-29 拆掉的 5 个幻影门）。"
+fi
+
+if [ -n "$TIMEOUT_LIST" ]; then
+  echo
+  echo "--- ⏱ 超时的门（**不是**恒红证据：门可能只是慢/卡住，尚未判定）---"
+  printf "%b" "$TIMEOUT_LIST"
+  echo "  ⇒ 加大 --gate-timeout / --probe-timeout 复跑；"
+  echo "    在拿到结论之前，⛔ 不要把这些门记成「坏了」。"
 fi
 
 if [ -n "$FAIL_LIST" ]; then
