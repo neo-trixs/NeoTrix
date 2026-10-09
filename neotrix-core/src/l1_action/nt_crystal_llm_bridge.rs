@@ -1,12 +1,13 @@
 //! # nt_crystal_llm_bridge — L1 异步 Provider → 晶体同步问答
 //!
 //! 把 `TaskDecomposerDispatcher` 持有的异步 `LlmProvider` 桥成晶体闭环要的
-//! 同步 `NtLlmAsk`，让 dispatcher 能一行直调晶体任务闭环：
+//! 同步 `NtLlmAsk`，让调用方能一行直调晶体任务闭环。
 //!
-//! ```ignore
-//! dispatcher.crystal_loop_report(goal, &core, "gpt-4o")
-//! // goal → 晶体智能拆解 → 本 provider 问答 → JEV 融合 → 后续任务
-//! ```
+//! 2026-10-09（S1）：此处的 `dispatcher.crystal_loop_report(goal, &core, …)`
+//! 示例已随该方法一并删除 —— 它是全仓**零调用点**的死方法，而它的存在把
+//! L1 钉死在 `CrystalCore` 这个 L5 具体类型上（`&CrystalCore` 作参数）。
+//! 本 bridge 自身仍是活的：`NtLlmAsk` 实现被 `nt_tui_app.rs` 等消费方使用。
+//! 详见 `docs/architecture/ADR-nt-crystal-core-layer-adjudication-2026-10-09.md`。
 //!
 //! ## 依赖方向（DIP）
 //! L1 只依赖晶体定义的 **trait 抽象**（`NtLlmAsk`），不依赖晶体引擎具体类型；
