@@ -30,7 +30,10 @@ const AGENT_DISCOVERY_INTERVAL_SECS: u64 = 60;
 const NEXUS_WEAVER_INTERVAL_SECS: u64 = 1800; // 30min 跨会话模式挖掘
 const PENDING_ABSORPTION_INTERVAL_SECS: u64 = 60; // pending-absorb.json 检查 (cycle 1053)
 const DAILY_INTEL_INTERVAL_SECS: u64 = 86_400; // 每日例行感知检查 (cycle 1107)
-const ALWAYS_ON_INTERVAL_SECS: u64 = 120;
+// ⛔ `ALWAYS_ON_INTERVAL_SECS` 已于 2026-10-09 删除：它硬编码了 always_on 的间隔，
+//    使 `BackgroundConfig::always_on_interval_secs` 成了「改了完全没影响」的死配置。
+//    现由该字段驱动（`spawn_handler!(cfg, always_on_interval_secs, …)`），
+//    默认值 120 仍写在 `BackgroundConfig::default()` 里，语义不变。
 const SKILL_SCAN_INTERVAL_SECS: u64 = 3600;
 const HEALER_SCAN_INTERVAL_SECS: u64 = 3600;
 const AVATAR_AUTO_DISTILL_INTERVAL_SECS: u64 = 600;
@@ -986,7 +989,16 @@ impl BackgroundLoop {
         // ── 每日信息例行感知检查 (cycle 1107): 每日 1 次检查今日信息是否落盘,
         //    缺失则记录感知盲区到 KB (NT-WORLD 感知缺失信号)。
         spawn_handler!(DAILY_INTEL_INTERVAL_SECS, "daily_intel", |h| h.handle_daily_intel_check().await);
-        spawn_handler!(ALWAYS_ON_INTERVAL_SECS, "always_on", |h| h.handle_always_on().await);
+        // ⭐ 2026-10-09 接线：此前是 `spawn_handler!(ALWAYS_ON_INTERVAL_SECS, "always_on", …)`，
+        //    即**硬编码常量** ⇒ `BackgroundConfig::always_on_interval_secs` 是一个
+        //    「改了完全没影响」的死配置字段（用户设成 600 也还是 120 秒跑）。
+        //    这正是本宏 panic 文案警告的「改配置无效」，只是常量形式的那一支
+        //    **编译期检测不到**（arm 1/2 都要求字段路径，字面量分支不校验）。
+        //    现改为读 `cfg` ⇒ 字段真正成为读点。
+        //    ⚠️ arm 1 会校验「字段名去后缀 == handler 名」：去后缀是 `always_on`，
+        //    handler 名是 `always_on` ⇒ 一致。⚠️ 且它**不在**豁免表里
+        //    （豁免表登记的是 `metacog_interval_secs` 那一类命名例外）。
+        spawn_handler!(cfg, always_on_interval_secs, "always_on", |h| h.handle_always_on().await);
         spawn_handler!(cfg, scheduler_interval_secs, "scheduler", |h| h.handle_scheduler_tick().await);
         // ⭐ 2026-10-07 接线：此前错读 `evolution_interval_secs`（**另一个字段**，
         //   Default 3600），而 `handle_evolve` 的**正确驱动项**是
