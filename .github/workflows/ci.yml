@@ -663,6 +663,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false          # 一个 feature 坏掉不影响其余报告
+      # 2026-10-08：矩阵条目改为 `<feature>:<crate>`。
+      # 原因：此前 `-p neotrix` 硬编码，于是**别的 crate** 的 feature
+      # （neobot 的 `gateway-http` / `wecom-channel`）根本没法进这张表 ——
+      # 硬塞进去会「编过」但编的是 neotrix 的同名 feature（LESSONS L8）。
+      # 缺省 crate 为 neotrix，`:` 后是所属 crate 的**包名**。
       matrix:
         feature:
           - audio-decode
@@ -681,6 +686,8 @@ jobs:
           - stealth-net
           - telemetry
           - video-decode
+          - gateway-http:neotrix-neobot
+          - wecom-channel:neotrix-neobot
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -703,9 +710,17 @@ jobs:
       # A feature matrix whose job is "does this feature build" must therefore
       # cover every target, not just the lib. Local mirror of this exact
       # coverage: scripts/check-feature-gates.sh
+      # feature 与 crate 必须成对解出来：`${entry%:*}` 是 feature，
+      # `${entry#*:}` 是 crate；没有 `:` 时整个串就是 feature、crate 取默认。
       - run: |
           set -o pipefail
-          cargo check --features ${{ matrix.feature }} --all-targets -p neotrix 2>&1 | tail -40
+          entry='${{ matrix.feature }}'
+          case "$entry" in
+            *:*) feat="${entry%:*}"; pkg="${entry#*:}" ;;
+            *)   feat="$entry"; pkg=neotrix ;;
+          esac
+          echo "feature=$feat crate=$pkg"
+          cargo check --features "$feat" --all-targets -p "$pkg" 2>&1 | tail -40
       # 门禁自检：矩阵清单与 Cargo.toml 实际 feature 漂移时报警。
       # 新增 feature 而忘了进矩阵 = 又造一个永无人编的盲区（R-FEAT-1 的根因）。
       - name: check matrix covers all gated features
