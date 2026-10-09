@@ -176,9 +176,12 @@ let fused_ids = if sources.len() >= 2 { rrf_fuse(&sources)... }
 ⇒「别合并」的**技术障碍不存在**；真正未决的是**能力归属**。
 并写明活路径是 `bank/search.rs:58-86`（3 信号 RRF），**不是本文件**。
 
-⚠️ 同时加了一条**删除安全警示**：`MemoryConsolidation` 全仓有
-**5 个同名不同物**（L2 / L4 / L5×2 / 本文件），`self_improvement.rs:45`
-那处命中连类型都不是（`ImprovementDimension` 枚举变体）。
+⚠️ 同时加了一条**删除安全警示**：`MemoryConsolidation` 有 **5 个同名不同物**
+（`bank/rag_engine.rs:199`、`nt_mind/reason/sleep/consolidation.rs:38`、
+`nt_mind/mind_modules/knowledge/memory_consolidation.rs:13`、
+`nt_core/memory/consolidation.rs:13`、`nt_memory_brain.rs:524`），
+`self_improvement.rs:45` 那处命中连类型都不是（`ImprovementDimension` 枚举变体）。
+（`rag_pipeline/rag_engine.rs:7` 亦提及该名字，但只在注释里，**不是**第 6 个定义。）
 
 ### `hybrid_retrieval/mod.rs`
 补「零生产消费者」显式标注 + 保留理由 + 接线前置条件，

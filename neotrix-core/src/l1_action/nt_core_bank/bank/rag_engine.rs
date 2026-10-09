@@ -50,10 +50,14 @@
 //! ⇒ 处置方向是**把上面三块接到活代码上**，而非删掉整个文件。裁决见
 //! `docs/architecture/DEADCODE-ADJUDICATION-2026-10-09.md` §3。
 //!
-//! ⛔ 动本文件时必读：`MemoryConsolidation` 这个名字在**全仓有 5 个同名不同物**
-//! （L2 `rag_pipeline`、L4 `nt_memory_brain.rs`、L5 `nt_core/memory/consolidation.rs`、
-//! L5 `nt_mind/reason/sleep/consolidation.rs`、本文件）。`self_improvement.rs:45`
-//! 那处命中连类型都不是（`ImprovementDimension` 枚举变体）。
+//! ⛔ 动本文件时必读：`MemoryConsolidation` 这个名字**全仓有 5 个定义**：
+//! 本文件 `:203`、`l5_cognition/nt_mind/nt_mind/reason/sleep/consolidation.rs:38`、
+//! `l5_cognition/nt_mind/mind_modules/knowledge/memory_consolidation.rs:13`、
+//! `l5_cognition/nt_core/memory/consolidation.rs:13`、
+//! `l4_emotion/nt_memory/nt_memory_kb/nt_memory_brain.rs:524`。
+//! 另：`l2_perception/.../rag_pipeline/rag_engine.rs:7` 也在注释里提到该名字，
+//! 但**不是**第 6 个定义；`self_improvement.rs:45` 那处命中**连类型都不是**
+//! （`ImprovementDimension` 枚举变体）。
 //! ⇒ 任何「删/移 `MemoryConsolidation`」必须精确到文件，否则误伤活代码
 //! （历史上「导出 ≠ 调用」已错过 4 次）。
 //!
