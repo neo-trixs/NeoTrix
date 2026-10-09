@@ -170,6 +170,30 @@ html[data-theme='light'] {
    */
   --nb-danger: #b91c1c;
   --nb-danger-foreground: #ffffff;
+
+  /* ── 按钮/导航/提示的**浅色档**（此前这一整组**只有深色定义**）─────
+   * ⭐ 来源：OpenMausBot 的**皮肤分层法**（CSS-first 令牌，`@theme` 给默认深色档、
+   *   每个 `[data-skin]` 块完整重声明）。本仓此前只对**少数几个**语义色
+   *   补了浅色档 ⇒ 按钮组整组漏掉。
+   *
+   * ⛔ 实测后果（不是推测，见 `nt_token_themes.mjs` 的静态审计）：
+   *   · `--nb-btn-border: rgba(255,255,255,0.14)` = **白底上的白边 ⇒ 按钮隐形**
+   *   · `--nb-btn-ink: #f9fafb` = 近白字；若浅色档按钮底变浅 ⇒ **白字白底 ⇒ 读不出**
+   *   · `--nb-btn-active/fill: #2c2c2e` = 浅色下仍是深灰块 ⇒ 主题切换**只变一半**
+   * ⇒ 与 `--nb-danger` 同型：**令牌缺一档**，故仍修在令牌层。
+   *
+   * 取值口径：对白面板 `#ffffff`/`#f9fafb` 反推，正文档 ≥4.5:1；
+   * 边框/悬停这类**非文字**元素按 WCAG 3:1 非文本对比取。
+   */
+  --nb-btn-fill: #ffffff;
+  --nb-btn-fill-hover: #f1f2f4;
+  --nb-btn-hover: #f1f2f4;
+  --nb-btn-active: #e6e8ec;
+  --nb-btn-ink: #16181d;          /* 白底约 16.9:1 */
+  --nb-btn-border: rgba(0, 0, 0, 0.14);  /* 白底上白边会隐形 ⇒ 必须翻成黑边 */
+  --nb-btn-danger-hover: rgba(185, 28, 28, 0.10);
+  --nb-nav-active: #dbe4f5;      /* 深色档 #23324d 的浅色对应（选中行底色） */
+  --nb-info-hover: #2f5fd0;      /* 深色档 #4176e6 压深以保白底对比 */
 }
 
 :root {

@@ -416,6 +416,16 @@ jobs:
       #   验证：冷态连跑 3 轮全绿；坏端口下等满 30s 才失败（确认真在等）。
       - name: UI gate — nt_check_layout (stub-boot 真渲染：几何/暗色/a11y/零未登记)
         run: node scripts/ops/nt_check_layout.mjs
+      # ⭐ 2026-10-09 新接。**不接它的话本门此前一直缺席**：
+      #   `nt_check_layout` 只在**恰好渲染到**那个组件时才报「暗色未翻色」，
+      #   而 `--nb-btn-border: rgba(255,255,255,0.14)` 这类**浅色下直接隐形**的
+      #   缺陷，它一次都碰不到（实测：按钮整组 9 个颜色令牌都只有深色档）。
+      # ⇒ 本门是**静态全量令牌审计**，覆盖所有令牌，不管有没有被用到。
+      #   ⛔ 代价守恒：判据必须区分「颜色令牌」与「几何令牌」——
+      #     尺寸/间距/字号/圆角**本就主题无关**，一刀切要求双档会产生 23 条假阳性。
+      #   本门已带变异自检（真删一个浅色覆盖看门是否转红），实测 rc=1 ⇒ 门能红。
+      - name: UI gate — nt_token_themes (每个颜色令牌都有浅色档；几何豁免可见)
+        run: node scripts/ops/nt_token_themes.mjs
       - name: UI gate — nt_check_interact (真点：发送链/切会话/宠物/两页)
         run: node scripts/ops/nt_check_interact.mjs
       - name: UI gate — nt_check_trace (轨迹三态/状态透传/无每轮费用)
