@@ -70,7 +70,15 @@ pub struct ManifestEntry {
 
 ## 2. 裁决
 
-### 2.1 planner 读 spine —— **采纳**
+### 2.1 planner 读 spine —— **裁决确认（它本就如此），但接线前提未满足**
+
+⚠️ **纠正本文档初稿的一处误判**：初稿写「planner 读错了容器，应改读 spine」。
+实测签名是 `rank(spine: &Spine, …)` / `project_tools(spine: &Spine, …)` /
+`compose_chain(spine: &Spine, …)` ⇒ **planner 一直读 spine，容器选择从来是对的**。
+
+真正的缺口是另两条，且都必须先于接线解决：
+① spine 生产内容**无契约字段**（§1.3）；② `project_tools` **无人调用**（§1.2）。
+⇒ 「planner 读 spine」这条裁决的实质是**确认现状正确**，而非指示改道。
 
 1. planner 的产物是 tool **schema**，schema 天然属执行面；
 2. 「本进程调得动」只有 spine 能答；读 registry 会把 3 个调不动的工具摆给模型，
