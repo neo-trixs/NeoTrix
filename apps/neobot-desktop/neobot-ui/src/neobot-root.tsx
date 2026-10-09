@@ -75,6 +75,15 @@ interface MemoryView {
   revisions: number
 }
 
+/** 「真的没有记忆」的缺省值（熔炼自 pi-ai 的载荷不变式，见 §EMPTY_MEMORY 注）。
+ *
+ * ⛔ 提成具名常量是为了**唯一真源**：`useState` 初值之外的「形状不对」回落
+ *    必须与「读回来是空」**渲染成同一个东西**，否则用户会看到两种都叫
+ *    「没有记忆」的界面，而它们背后的处境不同 —— 那正是本文件反复
+ *    要避免的「两种处境渲染成同一种」。
+ */
+const EMPTY_MEMORY: MemoryView = { lines: [], bytes: 0, cap: 0, revisions: 0 }
+
 /** 库侧汇总（`neobot_usage_summary` 返回值，蛇形同名；行明细暂不展示）。 */
 interface UsageSummary {
   days: number
@@ -486,9 +495,11 @@ export function NeoBotRoot() {
     setRunsLoading(true)
     // ⛔ 缺席 convoId = 全部会话（库侧 `run_list` 允许）；给了就只看那个会话。
     //    「全量」是有界的：库侧钳在 200 条，且 `null` 是「还没读」不是「没有」。
-    void invoke<{ runs: RunRow[] }>('neobot_run_list', { convoId: sel ?? undefined, limit: 100 })
+    void invoke<{ runs: RunRow[] } | null>('neobot_run_list', { convoId: sel ?? undefined, limit: 100 })
       .then((v) => {
-        setRuns(v.runs)
+        // ⛔ `v?.runs` 的可选链**在 `v` 上**，不是只护 `.runs` ——
+        //   载荷为 null 时 `v.runs` 抛 TypeError ⇒ 整页白屏。
+        setRuns(Array.isArray(v?.runs) ? v.runs : [])
         setRunsErr('')
       })
       .catch((e) => {
@@ -604,9 +615,14 @@ export function NeoBotRoot() {
   const [memDraft, setMemDraft] = useState('')
   const [memBusy, setMemBusy] = useState(false)
   const reloadMem = useCallback(() => {
-    void invoke<MemoryView>('neobot_memory_list')
+    void invoke<MemoryView | null>('neobot_memory_list')
       .then((v) => {
-        setMem(v)
+        // ⛔ 同型：`v` 为 null 时下游读 `mem.lines` 会抛 ⇒ 白屏。
+        //   ⚠️ 用**空 `MemoryView`** 而不是 `null`：本仓的 `mem` 三态是
+        //   「null=还没读 / 空对象=真没有 / err=读不到」，而
+        //   `neobot-ui-smoke` 的失败路径断言依赖「读失败时仍渲染」⇒ 这里
+        //   只把「形状不对」归一化成「真的没有」，真实失败仍走下面的 `.catch`。
+        setMem(v ?? EMPTY_MEMORY)
         setMemErr('')
       })
       .catch((e) => {
@@ -898,8 +914,10 @@ export function NeoBotRoot() {
   const [newErr, setNewErr] = useState('')
   const [creating, setCreating] = useState(false)
   const reloadMembers = useCallback(() => {
-    void invoke<MemberView[]>('neobot_member_list')
-      .then(setMembers)
+    void invoke<MemberView[] | null>('neobot_member_list')
+      // ⛔ 同型：⛔ 不写 `.then(setMembers)` —— 裸 set 把载荷原样塞进 state，
+      //   下一个读 `members.map(...)` 的地方就会抛 ⇒ 白屏。
+      .then((v) => setMembers(Array.isArray(v) ? v : []))
       .catch(() => setMembers([]))
   }, [])
   const createConvo = useCallback(async () => {
@@ -947,9 +965,15 @@ export function NeoBotRoot() {
     )
       .then((page) => {
         if (!alive) return
-        setHasMore(page.hasMore)
-        setOldestSeq(page.nextSeq)
-        setMsgs(page.messages.map((r): Msg => ({
+        // ⛔ 门 `neobot-check-payload-shape.mjs` 判出：`page.hasMore` / `page.messages.map`
+        //   在 `page` 为 null 时抛 ⇒ 白屏。
+        //   ⚠️ `if (!alive) return` 是**存活**守卫，守的不是载荷形状 ⇒ 门**不认**
+        //   它为归一（第三版的门把它当守卫，注入 `setAsset(a)` 竟然判绿）。
+        //   ⚠️ `messages` 也要独立兜：载荷可能给了 `hasMore` 却缺 `messages`，
+        //   那时 `.map` 同样抛 ⇒ 两处各自归一。
+        setHasMore(page?.hasMore === true)
+        setOldestSeq(page?.nextSeq ?? null)
+        setMsgs((Array.isArray(page?.messages) ? page.messages : []).map((r): Msg => ({
           who: r.role === 'user' ? 'me' : 'bot',
           text: r.text,
           ts: r.created_at,

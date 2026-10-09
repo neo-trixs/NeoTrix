@@ -84,10 +84,25 @@ export function Pet() {
       return
     }
     let alive = true
-    void invokeCmd<PetAsset>('get_pet_asset', { id })
+    void invokeCmd<PetAsset | null>('get_pet_asset', { id })
       .then((a) => {
         if (!alive) return
-        setAsset(a)
+        // ⛔⛔ 2026-10-09：载荷形状归一（门 `neobot-check-payload-shape.mjs` 判出）。
+        //
+        //   原写 `setAsset(a)` 把 IPC 载荷**原样**塞进 state
+        //   ⇒ 载荷为 `null`（桩缺该项 / 后端返 null）时，下游读 `asset.某字段`
+        //     抛 `TypeError` ⇒ **桌宠窗整页白屏**。
+        //
+        //   熔炼自 `earendil-works/pi`（MIT）`packages/ai` 的载荷不变式：
+        //   「At minimum, `arguments` will be an empty object, **never undefined**」
+        //   —— 那个保证来自 SDK；⛔ 本仓的 `invokeCmd` 只是仪表化包装，
+        //   **不提供该保证** ⇒ 消费点必须自己兜。
+        //
+        //   ⚠️ 归一化成 `null`（= 没有资产）而不是空对象：`asset` 的三态是
+        //   「null = 无 / 有值 / err = 读不到」，而「形状不对」应归到**无**
+        //   —— 与 `!enabled` 分支的 `setAsset(null)` 保持一致（唯一真源）。
+        //   真实读取失败仍走下面的 `.catch`（说读不到），两种处境不混淆。
+        setAsset(a ?? null)
         setErr('')
       })
       .catch((e) => {
