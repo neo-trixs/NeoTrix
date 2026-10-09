@@ -80,24 +80,54 @@ def read_features(toml: Path) -> dict[str, list[str]]:
     return out
 
 
-def gate_counts(src: Path) -> dict[str, int]:
-    """统计每个 feature 门控了多少 .rs 文件（死 feature 检测依据）。"""
+def gate_counts(roots: list[Path]) -> dict[str, int]:
+    """统计每个 feature 门控了多少 .rs 文件（死 feature 检测依据）。
+
+    ⛔ 2026-10-09 修正一个**假阳性盲区**：原先只扫 `neotrix-core/src`，
+    于是 `mail` 被判「零门控的死 feature」——
+    但 `neotrix-core/tests/mail_integration_test.rs` 有
+    `#![cfg(feature = "mail")]`，且该文件**1358 行**、是真集成测试。
+    ⇒ 一个 gate 出真实存在的特性 ⇒ 门开始学狼叫 ⇒ 没人再看它。
+    故必须同时扫 `tests/`（以及将来任何 crate 级 .rs 根）。
+    """
     import collections
 
     c: collections.Counter = collections.Counter()
-    for f in src.rglob("*.rs"):
-        t = f.read_text(encoding="utf-8", errors="replace")
-        for m in re.finditer(r'#\[cfg(?:_attr)?[^\]]*?feature\s*=\s*"([^"]+)"', t):
-            c[m.group(1)] += 1
+    seen: set = set()
+    for root in roots:
+        if not root.exists():
+            continue
+        for f in root.rglob("*.rs"):
+            if f in seen:
+                continue
+            seen.add(f)
+            t = f.read_text(encoding="utf-8", errors="replace")
+            for m in re.finditer(r'#!?\[cfg(?:_attr)?[^\]]*?feature\s*=\s*"([^"]+)"', t):
+                c[m.group(1)] += 1
     return dict(c)
 
 
-def classify(declared: list[str], gates: dict[str, int]) -> list[dict]:
+def classify(declared: list[str], gates: dict[str, int],
+             features: dict[str, list[str]] | None = None) -> list[dict]:
+    """⛔ 2026-10-09：新增「依赖转发旗标」这一类。
+
+    `X = ["dep:X"]` 是 cargo 的**可选依赖转发旗标**：它开/关一个 optional 依赖，
+    按设计就**不会**有 `#[cfg(feature = "X")]` ⇒ 拿「零门控」判它死是**误判**。
+    实测误判两例：
+      - `anydoc`：`anydoc::Format` 在 3 个源文件里**真的被用着**，且在 default 集里；
+      - `anyhow`：这才是真死依赖（`anyhow::` 全仓 0 引用）。
+    二者在旧输出里长得一模一样（都是「❌ 死 feature(零门控)」）⇒ 无法分辨。
+    """
+    features = features or {}
     rows = []
     for f in sorted(declared):
         n = gates.get(f, 0)
+        members = features.get(f, [])
+        dep_flag = [m for m in members if m.startswith("dep:")]
         if f in AGGREGATE:
             kind = "aggregate"
+        elif dep_flag:
+            kind = "dep-forward-flag"
         elif f == "default":
             # `default` 是 cargo 的默认集语义，永远不会有 #[cfg(feature="default")]
             # ⇒ 拿「零门控」判它死是**误判**（2026-09-29 自测时发现）。
@@ -147,8 +177,9 @@ def main() -> int:
         return 2
 
     declared = read_features(toml)
-    gates = gate_counts(src)
-    rows = classify(list(declared), gates)
+    # ⛔ 必须含 tests/，否则会把「门控了集成测试的特性」误判成死 feature。
+    gates = gate_counts([src, root / "neotrix-core" / "tests"])
+    rows = classify(list(declared), gates, declared)
 
     # ---- --list：零编译 ----
     if args.list:
@@ -161,6 +192,7 @@ def main() -> int:
                 mark = {
                     "aggregate": "聚合(单独编无意义)",
                     "dead": "❌ 死 feature(零门控)",
+                    "dep-forward-flag": "⚙️ 依赖转发旗标（开/关 optional 依赖，按设计无 cfg 门控；须另查该依赖是否真被用）",
                     "placeholder": "占位开关(非能力)",
                     "default-set": "默认集(cargo 语义)",
                 }.get(r["kind"], "真门控")
