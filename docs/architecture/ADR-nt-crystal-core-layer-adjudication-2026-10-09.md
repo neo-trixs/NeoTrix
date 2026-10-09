@@ -233,3 +233,61 @@ uniffi **只导出带 `#[uniffi::export]` 标注的符号**；`crystal_loop_repo
 依据强度：uniffi 的导出规则是「无标注即不导出」，属该工具的**契约**，
 且 24 处标注点均在其它文件 —— 故判定可靠。若要彻底闭合，可实跑一次生成并 diff 产物。
 
+
+
+---
+
+## 9. S2 落地（2026-10-09，提交 `871c7de3`）
+
+§8.4 曾把 S2 标为「⛔ 暂不做」并推测需设计讨论。**实际执行后证明：不需要设计讨论，
+一个已存在的机制就够了。** 这是本轮最重要的发现。
+
+### 9.1 关键实测：`sink` 本来就是参数注入
+
+```rust
+// L5 nt_crystal_dialogue.rs
+pub fn drive_with_sink(&self, goal, core: &mut CrystalCore,
+                       llm: &dyn NtLlmAsk, human: &dyn NtHumanChannel,
+                       sink: Option<&dyn NtProgressSink>) -> NtInnerLoopOutcome
+```
+
+L5 侧**全程只用 `&dyn`**，从不持有具体 sink ⇒ **DIP 已经做对了**。
+`nt_action_facade.rs` 里那条「⛔ 刻意不转出 `NtProgressSink`（含在引擎簇内）」的
+注释，其理由「转出等于宣告 L1 驱动认知引擎」**对一个注入点不成立**。
+
+⇒ 原判断被推翻。`NtProgressSink` 与已转出的 `NtLlmAsk`（问模型）、
+`NtHumanChannel`（问人）是**同向的契约 trait**：L1 实现、L5 消费。
+
+### 9.2 做法：只转出，**不移动定义**
+
+```rust
+// nt_action_facade.rs 新增
+pub use crate::l5_cognition::nt_crystal_core::{NtProgressSink};
+```
+
+⛔ **trait 定义仍留 L5**。若把定义上移到 L1，L5 就得反向 `use` L1
+⇒ **制造新的向上引用** —— 用解环手段造环，方向性错误（与 §5 判断一致）。
+
+### 9.3 效果
+
+| 指标 | S2 前 | S2 后 |
+|---|---|---|
+| `nt_tui_app.rs` 跨层引用 | 13 处 | **3 处** |
+| 门 L1→L5 合计 | 19 处 | **6 处**（本文件 3 + 另两文件 3，与 nt_crystal_core 无关） |
+| `check-layer-deps --strict` | 12/13 PASS | **12/13 PASS**（未增） |
+| `cargo test -p neotrix --lib` | 13,698 passed | **13,698 passed / 0 failed** |
+
+残留 3 处是**引擎簇**（`CrystalCore`/`NtInnerLoop`/`NtInnerLoopOutcome`/
+`NtTaskLoopConfig`/`NtCrystalTaskLoop`）—— 它们是「L1 驱动认知引擎」的**真实立场**，
+需**另一场裁决**（是否让 L1 改用 L5 提供的 facade 驱动，而非自己握引擎）。
+
+⚠️ 测试段内 10 行也同步改走 facade。否则**生产段解环、测试段仍直连 = 假解环**。
+
+### 9.4 元教训
+
+§5/§8.4 我两次写「需设计讨论 / 不做」，理由是「把 trait 上移会造环」——
+**方向判断是对的，但我把「上移定义」当成了「转出」的唯一实现方式**。
+实际上 facade 转出**不需要移动定义**，于是整件事从「架构讨论」降级为「一行 use」。
+⇒ 遇到「方案受阻」时，先分清**目标**（解环）是否真被**手段**（上移定义）绑定；
+AGENTS.md 早写过「改跨层引用唯一合法通道是消费方自己那层的 facade」——
+**我没把这条已有纪律与 S2 联系起来**。
