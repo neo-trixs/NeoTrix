@@ -272,7 +272,10 @@ impl TradeCapabilityRegistry {
     }
 
     /// 获取能力 (TradeCapability 视图)
-    pub fn get(&self, capability_id: &str) -> Option<Arc<dyn TradeCapability>> {
+    ///
+    /// `session` = 本次执行所属会话键 ⇒ 金丝雀打点只进该会话窗口
+    ///（2026-10-07 会话键化，修 `OPEN-DEFECTS` P1-5）。
+    pub fn get(&self, capability_id: &str, session: &str) -> Option<Arc<dyn TradeCapability>> {
         // **金丝雀打点**（2026-10-04，吸收自 `plur` 的 `CapabilityCanary`）。
         //
         // **为什么打在这里**：`get()` 是 trade 能力
@@ -284,7 +287,7 @@ impl TradeCapabilityRegistry {
         //
         // 打点一个**未被 expect 登记**的 id 是**静默无害**的：
         // 金丝雀只报告**登记过却没打点**的（真正的问题方向）。
-        neotrix_neobot::nt_capability_canary::signal(capability_id);
+        neotrix_neobot::nt_capability_canary::signal(session, capability_id);
         self.local.get(capability_id).cloned()
     }
 
@@ -884,7 +887,9 @@ mod tests {
         assert!(registry.has("trade.price_calculator"));
         assert_eq!(registry.len(), 1);
 
-        let retrieved = registry.get("trade.price_calculator").unwrap();
+        let retrieved = registry
+            .get("trade.price_calculator", "test:trade:register_and_get")
+            .unwrap();
         assert_eq!(retrieved.meta().id, "trade.price_calculator");
         assert_eq!(retrieved.meta().name, "PriceCalculator");
     }
