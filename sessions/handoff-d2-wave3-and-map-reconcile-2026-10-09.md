@@ -245,3 +245,89 @@ numeric SPEC 组。**零行动。**
 - 本窗口 worktree（`wire`/`final`/`vtest`/`gate`/`fin`）**全部 remove + prune**。
   ⛔ 剩下 3 个是别的窗口的树，按 R-DISK-5 不手删。
 - 5 个提交全部是 HEAD 祖先（`merge-base --is-ancestor` 逐条核实）。
+
+---
+
+# 第三段（统一收口轮次之三：HEAD 修回可编译 + 收尾）
+
+## 1. 本轮新增提交（均为 HEAD 祖先，已逐条 `merge-base` 核实）
+
+| commit | 内容 |
+|---|---|
+| `856f5caf` | `ci.yml` 删 2 个引用已退役脚本的步骤 + 提交 `check-table-oracle.sh` |
+| `6949198c` | 6 处 U+FFFD（7→1，剩 `App.tsx:163` 属他窗在写文件） |
+| `b70d1da8` | Chrome CDP 端口动态分配（修「A 门测 B 门界面」元问题，端到端实跑 rc=0） |
+| `efca517e` | 统一待办总账 §3.7（100 份 handoff 去重 → 27 项开放） |
+| `16577d458` | 19 处 ALLOW 行号锚点改指稳定小节标题（交接说的「8 处、`l1_facade_meta.rs`」**全错**） |
+| `70becbb83` | 4 个 neobot 节点 C2→C1（后证实 base 注册表是生成物，见下） |
+| `0fdb47a60` | 5 处虚标改记 overlay（正确的持久层） |
+| `5beeb8c66` | 记 U13 + JSON 序列化踩坑纪律 |
+| `fe317ccf9` | feature-matrix 修两个盲区（不扫 tests/、正则不认 `#![cfg]`），4 个「死 feature」→ 真死 1 个 |
+| `26ac601fe` | 移除死依赖 `anyhow`（**但误带入 2 个 `[[bin]]`，见 §2**） |
+| `db202dc9f` | U3/U6/U10/U12 按实测更新（推翻交接两处误读） |
+| **`e18fa5e3f`** | **撤回误提交的 2 个 `[[bin]]`，HEAD 恢复可编译** |
+
+## 2. ⛔ 本轮最严重的事故：我把 HEAD 弄坏了（已修回）
+
+`26ac601fe` 用 `git commit --only neotrix-core/Cargo.toml` 移除 `anyhow` 时，
+把**另一窗口未提交的**两个 `[[bin]]` 声明一并扫了进去。
+那两个 `.rs`（`bin/trade_kb_build.rs`、`bin/trade_kb_query.rs`）**从未进过任何提交**，
+且它们 `use ...::nt_trade_kb::{…}` —— 那个库模块也未提交 ⇒
+**任何 fresh clone / CI 都会在这两个 bin 上直接失败**。
+
+实测症状：`check-feature-gates.sh --quick` 报 **6 个 feature 全红**
+（desktop / ios-bridge / onnx / sandbox / simd-vsa / telemetry），
+错误是 `can't find bin neotrix-trade-kb-build at path …/src/bin/trade_kb_build.rs`。
+
+修法（`e18fa5e3f`）：撤掉 2 个 `[[bin]]` 块（只删声明，不动别人的文件）。
+当时 `[[bin]]` 移除后 `--quick` 从 6 红回到只有 `simd-vsa` 1 红，且
+`cargo check -p neotrix --features simd-vsa --lib/--tests` 在干净检出均为 rc=0。
+
+**这是本会话第三次踩「`--only` 只挡路径不挡内容」**（前两次：陈旧注册表副本、
+两次 JSON 假 diff）。纪律已记入 commit message 与 TODO 方法论节，不再复述。
+
+## 3. 未竟事项（按优先级，下一窗口接）
+
+### P0-1（最高）：`check-feature-gates.sh --quick` 全量复跑一次
+- 现状：修复后只剩 `simd-vsa` 1 项报红，但它是**旧的单次运行结果**；
+  后续两次全量复跑尝试均被打断（命令无输出/被 abort）。
+- 已知：`--features simd-vsa --lib` 与 `--tests` 在干净检出均 rc=0，
+  所以那次报红**可能是**陈旧编译缓存或当时的中间态。
+- 下一步：**在干净检出的 HEAD 上完整跑一遍 `--quick`**（约 3–8 分钟），
+  不要在共享主树跑（`skill_loader.rs` 曾被他窗改，编译错误会污染结论）。
+- 若全绿：门状态回到全绿，TODO §1.1 可更新。若仍红：读真实 error 行再动。
+
+### P0-2：`Cargo.lock` 是否需要同步
+- `neotrix-core/Cargo.toml` 移除了 `anyhow` 可选依赖，但 `Cargo.lock`（共享树里 M 状态，
+  不确定是谁的改动）未动。cargo 对陈旧 lock 是宽容的（下次构建自动剪枝），
+  不构成破坏，但下一窗口可在干净检出跑一次 `cargo check` 确认无告警。
+
+### P1（技术可做）
+按 TODO §3.7：U3（`nt_ipc_keys.py` 放错仓）、U8（删 1466 行死 patch）、
+U10（`InteractiveAgentCli` 零生产消费方已实证）、U13（`requires` 语义归属：
+**不要改 base JSON**，它是生成物，改了会被覆盖——已实测证实两次）。
+
+### ⛔ 不碰（他窗在制品，mtime 秒/分钟级）
+- `nt_act_trade/nt_trade_kb/` 7 文件 + `bin/trade_kb_*.rs` 2 文件（另一窗口的 trade_kb 功能；
+  命名门 8 新增 + truth-surface 7 offender **全部归它**，不是债）
+- `neotrix-core/src/skill_loader.rs`（`requirements` 字段在加，编译曾因此挂 E0063）
+- `apps/neobot-desktop/neobot-ui/**`（UI 重写进行中；`App.tsx:163` 的 U+FFFD 留给它）
+- `.github/workflows/nt-audit.yml`（2 行未提交改动）
+
+### O1–O13（需 owner 裁决）
+见 TODO §3.7「需 owner 裁决」节。新增 U1（`nt_game` 接真策略：`SelfPlayLoop`
+抽象完全匹配，但会让 constellation 进阶真的触发，属行为变更）记为 O11。
+
+## 4. 本轮验证过的最终门状态（干净检出 @`e18fa5e3f` 前后）
+- naming **1612 = baseline** · layer-deps 12/**0 new** · unwrap 513/**0 NEW**
+- truth-surface 干净检出全 0 · fake-signal 17/0 new · registry-determinism PASS
+- `neobot-check-emergence` **rc=0**（5 处虚标经 overlay 持久化，重生成后仍存活）
+- 测试 neotrix **13765**（+67 系新收编）· neobot 718
+- ⛔ 唯一未闭环：`check-feature-gates --quick` 全量（见 §3 P0-1）
+
+## 5. 收工自查
+- 本窗口自建 worktree（`wire`/`final`/`vtest`/`gate`/`fin`/`anyhow`/`fx`/`verify`/`final2`/`fin2`）
+  **全部 remove + prune**。现存 `nt_p22`/`evo`/`merge-b`/`nt-v2` 均属他窗，按 R-DISK-5 未动。
+- 本段文档提交后无遗留未提交改动（共享树其余 M 项均为他窗所有）。
+- `sessions/README.md` 索引未更新（100→101，下一窗口顺手加一行即可）。
+--- 第三段（追加）---
