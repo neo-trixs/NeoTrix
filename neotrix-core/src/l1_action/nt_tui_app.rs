@@ -33,9 +33,15 @@ use crate::l1_action::nt_dialogue_tui::{
 use crate::l1_action::nt_free_pool::NtFreePoolAsk;
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
+// 2026-10-09（S2）：7 个走本层 facade（`nt_action_facade` 已转出），
+// 剩下的 `CrystalCore` / `NtInnerLoop` / `NtInnerLoopOutcome` / `NtTaskLoopConfig`
+// 属**引擎簇**，仍直连 L5 —— 它们是「L1 驱动认知引擎」的真实立场，
+// 未经裁决不转出（ADR-nt-crystal-core-layer-adjudication-2026-10-09.md §5）。
+use crate::l1_action::nt_action_facade::{
+    NtDemand, NtHumanChannel, NtHumanReply, NtLlmAsk, NtProgressSink,
+};
 use crate::l5_cognition::nt_crystal_core::{
-    CrystalCore, NtDemand, NtHumanChannel, NtHumanReply, NtInnerLoop, NtInnerLoopOutcome,
-    NtLlmAsk, NtProgressSink, NtTaskLoopConfig,
+    CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -994,7 +1000,7 @@ mod tests {
                 "目标：G",
                 &[NtDemand {
                     id: "d1".to_string(),
-                    kind: crate::l5_cognition::nt_crystal_core::NtDemandKind::ReviewFusion,
+                    kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
                     text: "复核".to_string(),
                 }],
             )
@@ -1066,18 +1072,18 @@ mod tests {
         fail: bool,
     }
 
-    impl crate::l5_cognition::nt_crystal_core::NtLlmAsk for ScriptAsk {
+    impl crate::l1_action::nt_action_facade::NtLlmAsk for ScriptAsk {
         fn ask(
             &self,
             _prompt: &str,
-        ) -> Result<crate::l5_cognition::nt_crystal_core::NtLlmReply, crate::l5_cognition::nt_crystal_core::NtTaskFusionError>
+        ) -> Result<crate::l1_action::nt_action_facade::NtLlmReply, crate::l1_action::nt_action_facade::NtTaskFusionError>
         {
             if self.fail {
-                return Err(crate::l5_cognition::nt_crystal_core::NtTaskFusionError::Llm(
+                return Err(crate::l1_action::nt_action_facade::NtTaskFusionError::Llm(
                     "boom".to_string(),
                 ));
             }
-            Ok(crate::l5_cognition::nt_crystal_core::NtLlmReply {
+            Ok(crate::l1_action::nt_action_facade::NtLlmReply {
                 text: self.chunks.concat(),
                 confidence: 0.8,
                 model: "script".to_string(),
@@ -1088,10 +1094,10 @@ mod tests {
             &self,
             prompt: &str,
             on_chunk: &dyn Fn(&str) -> bool,
-        ) -> Result<crate::l5_cognition::nt_crystal_core::NtLlmReply, crate::l5_cognition::nt_crystal_core::NtTaskFusionError>
+        ) -> Result<crate::l1_action::nt_action_facade::NtLlmReply, crate::l1_action::nt_action_facade::NtTaskFusionError>
         {
             if self.fail {
-                return Err(crate::l5_cognition::nt_crystal_core::NtTaskFusionError::Llm(
+                return Err(crate::l1_action::nt_action_facade::NtTaskFusionError::Llm(
                     "boom".to_string(),
                 ));
             }
@@ -1099,13 +1105,13 @@ mod tests {
             for c in &self.chunks {
                 full.push_str(c);
                 if !on_chunk(c) {
-                    return Err(crate::l5_cognition::nt_crystal_core::NtTaskFusionError::Llm(
+                    return Err(crate::l1_action::nt_action_facade::NtTaskFusionError::Llm(
                         "cancelled".to_string(),
                     ));
                 }
             }
             let _ = prompt;
-            Ok(crate::l5_cognition::nt_crystal_core::NtLlmReply {
+            Ok(crate::l1_action::nt_action_facade::NtLlmReply {
                 text: full,
                 confidence: 0.8,
                 model: "script".to_string(),
@@ -1118,7 +1124,7 @@ mod tests {
         events: Mutex<Vec<String>>,
     }
 
-    impl crate::l5_cognition::nt_crystal_core::NtProgressSink for RecSink {
+    impl crate::l1_action::nt_action_facade::NtProgressSink for RecSink {
         fn on_subtask_start(&self, id: &str, _title: &str) {
             self.events.lock().unwrap().push(format!("start:{id}"));
         }

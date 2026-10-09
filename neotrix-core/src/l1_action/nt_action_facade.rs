@@ -41,10 +41,21 @@ pub use crate::l5_cognition::nt_crystal_core::{NtLlmAsk, NtLlmReply, NtTaskFusio
 // ⇒ 混在一处会让「L1 何时依赖认知层」这个问题失去可读性。
 //
 // ⛔ **刻意不在此转出引擎簇**（`CrystalCore` / `NtCrystalTaskLoop` /
-// `NtTaskLoopConfig` / `NtTaskLoopReport` / `NtProgressSink`，`nt_tui_app.rs` +
-// `nt_dispatcher_core.rs` 需要）。理由：转出它们等于宣告「**L1 驱动认知引擎**」，
-// 这是一个**架构立场**，不是机械去重，须单独裁决（是否该把 `nt_crystal_core`
-// 重新分层？），⛔ 不在本批顺手决定。
+// `NtTaskLoopConfig` / `NtTaskLoopReport`，`nt_tui_app.rs` 需要）。理由：转出它们
+// 等于宣告「**L1 驱动认知引擎**」，这是一个**架构立场**，不是机械去重，
+// 须单独裁决（是否该把 `nt_crystal_core` 重新分层？），⛔ 不在本批顺手决定。
+//
+// ✅ **2026-10-09 裁决：`NtProgressSink` 从「引擎簇」移出，改为契约簇**。
+// 依据 `docs/architecture/ADR-nt-crystal-core-layer-adjudication-2026-10-09.md`：
+// · **实测 `drive_with_sink(..., sink: Option<&dyn NtProgressSink>)` 是参数注入**
+//   —— L5 侧全程只用 `&dyn`（DIP），**从不持有具体 sink**。既然是注入点，
+//   「转出 = 宣告 L1 驱动认知引擎」的原判断对它**不成立**。
+// · 它与上面两簇同类：`NtLlmAsk`（问模型）、`NtHumanChannel`（问人）都是
+//   **L1 实现 / L5 消费**的契约 trait。三个同向，不该拆开表述。
+// · **不移动 trait 的定义位置**（仍留 L5）—— 只在 L1 facade 转出。
+//   若把定义上移到 L1，会让 L5 反向依赖 L1，**制造新的向上引用**
+//   （用解环手段造环，方向性错误）。
+pub use crate::l5_cognition::nt_crystal_core::{NtProgressSink};
 pub use crate::l5_cognition::nt_crystal_core::{
     NtDemand, NtDemandKind, NtHumanChannel, NtHumanReply,
 };
