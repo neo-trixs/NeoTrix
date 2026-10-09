@@ -260,6 +260,42 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 | **U11** | `UnifiedDefenseLayer::defend` 输出审计段是硬编码 stub，且 `OutputSentinel` 无生产调用方 ⇒ **整条输出侧安全链是惰性的** | `handoff-2026-10-06-security-wiring:152-156`。⚠️ 交接标注**本会话未复核**，动手前须先证实 |
 | **U12** | 5 个 trade 能力零调用方 ⇒ 先定「接线还是删除」 | ⚠️ `dispatch.rs`/`market.rs`/`spine.rs` 现已引用该符号 ⇒ **可能已部分接线**，先复核 |
 
+### ⭐ 6b 🔴 **未解**：`requires` 语义该由谁拥有（生成物 vs overlay）
+
+本轮实测出一条**架构级事实**，它推翻了一个我先前以为已修好的状态：
+
+| 事实 | 证据 |
+|---|---|
+| `.neotrix/capability_registry.json` 是**生成物** | `nt-core-capability-tree/src/cli.rs:445-450` `fs::write(&self.registry, …)`；`neobot-check-emergence.mjs` 每次调用 `neotrix-capability` 即重生成 |
+| `66db875ab`「requires 语义收敛 326 → **67**」**并不持久** | 跑一次门重生成后，`requires` 回到 **326** 个节点 |
+| ⇒ 那个提交与我此前的 `human_oversight` C2→C1，**是同一种无效功** | 都只改了生成物，下一次生成即被覆盖 |
+
+**本轮做对的部分**：5 处虚标改记 **overlay**（`.neotrix/capability_overrides.json`），
+并**跑完重生成后再验证仍为 `c1unittest`** ⇒ 这次修正真的站住了。
+
+**仍未解**：`requires` 的语义收敛（326 → 67）应该落在哪一层？
+- 若语义属**生成器**：应改 `nt-core-capability-tree` 的 Rust 侧，重新生成即持久；
+- 若属**人工裁决**：应写进 overlay（与本轮 5 处同法）。
+
+⛔ **不要**再改 base JSON 去「修」它 —— 已实测证明会被覆盖。
+⇒ 记为 U13，需先定性再动手。
+
+### ⭐ 6c 本轮踩了三次的同一个坑（方法论固化）
+
+改结构化生成物时，因为「读工作树 + `json.dumps` 写回」而制造巨大假 diff，**连续三次**：
+
+| 次数 | 现象 | 根因 |
+|---|---|---|
+| 1 | diff **10627** 行（只想改 4 节点） | 读到工作树里**陈旧副本**，`requires` 326 ⇒ 撤销了 `66db875ab` 的收敛 |
+| 2 | diff **19530** 行（overlay） | 顶层键序被重排 + **多加了尾换行**（原件没有） |
+| 3 | diff 又是 **10143** 行（base） | 注册表被重生成，内容回到生成器口径 |
+
+⇒ 固化两条：
+1. **改 JSON 前先做逐字节往返校验**（读 HEAD → 原样序列化 → 与 HEAD 比对），
+   确认自己的序列化器与原件同构；
+2. **diff 规模与预期严重不符时（改 N 个却上万行），先查清多出来的是什么**，
+   必要时直接 `git checkout HEAD -- <file>` 重来。
+
 ### ⛔ 仍开放 · **需 owner 裁决**（agent 不可自裁）
 
 O1 `LICENSE-EXCEPTIONS` status:void 签署 · O2 5 个 trade 能力的外部权威 schema ·
