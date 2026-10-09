@@ -453,7 +453,7 @@ mod tests {
 //
 // 路径一律沿用消费方**原本就在用**的路径（原代码已能编译 ⇒ 路径可证），
 // 不重新定位定义处。ALLOW: 类型/函数直访，trait-object 不可行
-// （同 l5_cognition/l1_facade.rs:125-128 的既有说明）。
+// （同 l5_cognition/l1_facade.rs「L6 Concrete Type Re-exports」小节注释 的既有说明）。
 // ⚠️ 本段按目标层**逐批追加**（先 L3/L6，再 L2/L4/L5），每批单独编译验证。
 pub use crate::l3_embodiment::nt_shield::nt_shield_stealth_net::config::{reload, snapshot};
 pub use crate::l3_embodiment::nt_shield::nt_shield_stealth_net::proxy_pool::ProxyPool;

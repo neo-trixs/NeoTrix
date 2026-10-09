@@ -21,7 +21,7 @@ pub use crate::l4_emotion::nt_feel::emotion_engine::{
 // 路径里仍含 `l5_cognition` 字样，门照样报；必须经**本层** facade 转出。
 //
 // ALLOW: 这些都是「字段/类型直访」，trait-object 不可行
-// （同 l1_facade.rs:125-128 的既有说明）。每个符号的真实定义处已逐一核实：
+// （同 l1_facade.rs「L6 Concrete Type Re-exports」小节注释 的既有说明）。每个符号的真实定义处已逐一核实：
 //   EmotionLabel      → l6_meta/nt_core_self/emotion_state.rs:16 (enum)
 //   EvidenceChain     → l5_cognition/nt_core_consciousness_tree/nodes.rs:91 (经 `pub use nodes::*`)
 //   AntiDistilStore   → l5_cognition/nt_core/capability/nt_core_antidistil/mod.rs:45 (trait)

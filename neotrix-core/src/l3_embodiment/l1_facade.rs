@@ -33,7 +33,7 @@ pub use crate::l1_action::nt_io::nt_io_http_factory::proxy_from_env;
 //
 // 路径一律沿用消费方**原本就在用**的路径（原代码已能编译 ⇒ 路径可证），
 // 不追原始定义处；`ToolRegistry` 等在 `nt_core_gate/` 目录内，由其 mod.rs 转出。
-// ALLOW: 类型/常量直访，trait-object 不可行（同 l1_facade.rs:125-128 既有说明）。
+// ALLOW: 类型/常量直访，trait-object 不可行（同 l1_facade.rs「L6 Concrete Type Re-exports」小节注释 既有说明）。
 pub use crate::l6_meta::nt_approval::{ActionType, ApprovalEngine, ApprovalMode};
 pub use crate::l6_meta::nt_laws::{LawViolation, ProjectLaws};
 pub use crate::l5_cognition::nt_core_gate::{ToolRegistry, ToolReversibility, ToolSpec};
