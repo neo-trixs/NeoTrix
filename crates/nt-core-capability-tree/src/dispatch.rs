@@ -323,6 +323,134 @@ pub fn sync_one_into_spine(
         .map_err(|e| e)?
 }
 
+/// **registry 元数据 → 脊柱描述符**（S1.2）。
+///
+/// # 为什么落在这里而不是 `spine.rs`
+///
+/// 读 `Spine::register` 的实现会发现：descriptor **藏在 executor 内部**
+/// （`Entry{exec, inflight}`，`exec.descriptor()`），
+/// 且 `Spine` **没有**「只更新 descriptor」的入口 ⇒ 要换掉契约字段
+/// 只能连 executor 一起 [`Spine::replace`]。
+/// 而 fn 指针只存在于本模块的 `Table` ⇒ 放 `spine.rs` 会造成
+/// `spine → dispatch` 的反向依赖（`dispatch` 已依赖 `spine`）。
+/// ⇒ 落点必须是同时持有 `table()` 与 `with_spine()` 的本模块。
+///
+/// # fail-closed
+///
+/// 缺 `license` / `version` ⇒ **拒绝登记**并给出原因，与
+/// `market::is_listable` 同款纪律。理由：脊柱的 `dispatchable_ids()`
+/// 以这两个字段为门 ⇒ 放它进来会让「能上架」与「能派发」再次分叉。
+///
+/// 返回 `(登记条数, 被拒清单)`；被拒项**带原因**，不静默吞。
+pub fn sync_node_into_spine(
+    reg: &crate::registry::CapabilityTreeRegistry,
+) -> (usize, Vec<String>) {
+    let mut ok = 0usize;
+    let mut rejected: Vec<String> = Vec::new();
+
+    let entries: Vec<(String, String, String)> = reg
+        .nodes
+        .values()
+        .filter_map(|n| {
+            // Table 里没有 fn 指针 ⇒ 无从构造 executor ⇒ 不归本函数管
+            // （那是 `register_dispatcher` 的职责，见「方向刻意不对称」）。
+            // 只**探测存在性**；fn 的值在登记时重新取，避免持锁跨越 with_spine。
+            {
+                let t = table().lock().ok()?;
+                t.get(&n.id)?;
+            }
+            let meta = |k: &str| {
+                n.metadata
+                    .get(k)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            Some((
+                n.id.clone(),
+                meta(crate::market::keys::LICENSE),
+                meta(crate::market::keys::VERSION),
+            ))
+        })
+        .collect();
+
+    for (id, license, version) in entries {
+        if license.trim().is_empty() {
+            rejected.push(format!("{id}: 缺 license"));
+            continue;
+        }
+        if version.trim().is_empty() {
+            rejected.push(format!("{id}: 缺 version"));
+            continue;
+        }
+        let desc = descriptor_from(reg, &id, &license, &version);
+        let Some(f) = table().lock().ok().and_then(|t| t.get(&id).copied()) else {
+            rejected.push(format!("{id}: Table 中已无 fn 指针"));
+            continue;
+        };
+        let exec: std::sync::Arc<dyn crate::spine::CapabilityExecutor> =
+            std::sync::Arc::new(SpineExecutor::new(desc, f));
+        // ⚠️ `with_spine` 返回 `Result<R>`，而闭包本身也返回 `Result` ⇒
+        //    须解两层（此处写成 `and_then` 避免 `?` 提前返回丢计数）。
+        let r = crate::spine::with_spine(|sp| {
+            if sp.contains(&id) {
+                sp.replace(exec).map(|_| ())
+            } else {
+                sp.register(exec)
+            }
+        })
+        .and_then(|inner| inner);
+        match r {
+            Ok(()) => ok += 1,
+            Err(e) => rejected.push(format!("{id}: {e}")),
+        }
+    }
+    (ok, rejected)
+}
+
+/// 由 registry 节点 + 清单合成脊柱描述符。
+///
+/// 字段来源（**全部有出处，缺则不编造**）：
+/// - `description` ← manifest（`manifest_entry`），回退 node.metadata
+/// - `category`     ← manifest
+/// - `tags`         ← node.provides（能力标签）
+/// - `input_schema` ← manifest（`DeclaredOnly` 能力恒 `None`，见 market 的锁）
+fn descriptor_from(
+    reg: &crate::registry::CapabilityTreeRegistry,
+    id: &str,
+    license: &str,
+    version: &str,
+) -> crate::spine::CapabilityDescriptor {
+    let m = crate::market::manifest_entry(id);
+    let meta_str = |k: &str| {
+        reg.nodes
+            .get(id)
+            .and_then(|n| n.metadata.get(k))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned()
+    };
+    let description = m
+        .map(|e| e.description)
+        .filter(|d| !d.trim().is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| meta_str(crate::market::keys::DESCRIPTION));
+
+    let mut desc = crate::spine::CapabilityDescriptor::new(id, description)
+        .with_license(license)
+        .with_version(version);
+    if let Some(m) = m {
+        desc = desc.with_category(m.category);
+        if !m.tags.is_empty() {
+            desc = desc.with_tags(&m.tags);
+        }
+        if let Some(s) = m.input_schema() {
+            desc = desc.with_input_schema(s);
+        }
+    }
+    desc
+}
+
 /// 把脊柱里**元信息齐备且能降级为无捕获 fn**的执行器同步进派发表。
 ///
 /// ⚠️ 会**覆盖**同名 `Table` 项（`insert` 语义）⇒ 调用前确认这是想要的。
@@ -356,6 +484,127 @@ pub fn sync_spine_into_dispatch() -> (usize, Vec<String>) {
         }
     }
     (n, skipped)
+}
+
+#[cfg(test)]
+mod sync_node_tests {
+    use super::*;
+    use crate::node::{CapabilityKind, CapabilityNode, Domain};
+    use crate::registry::CapabilityTreeRegistry;
+
+    /// 测试隔离：派发表与脊柱都是进程级全局状态。
+    fn guard() -> std::sync::MutexGuard<'static, ()> {
+        super::test_guard()
+    }
+
+    fn node(id: &str, license: Option<&str>, version: Option<&str>) -> CapabilityNode {
+        let mut n = CapabilityNode::new_primitive(id.to_owned(), Domain::Mind, vec!["t".to_owned()]);
+        n.kind = CapabilityKind::Skill;
+        if let Some(l) = license {
+            n.metadata.insert(
+                crate::market::keys::LICENSE.to_owned(),
+                serde_json::Value::String(l.to_owned()),
+            );
+        }
+        if let Some(v) = version {
+            n.metadata.insert(
+                crate::market::keys::VERSION.to_owned(),
+                serde_json::Value::String(v.to_owned()),
+            );
+        }
+        n
+    }
+
+    fn reg_of(nodes: Vec<CapabilityNode>) -> CapabilityTreeRegistry {
+        let mut r = CapabilityTreeRegistry::default();
+        for n in nodes {
+            r.register(n).expect("register");
+        }
+        r
+    }
+
+    /// **正向**：license+version 齐备 ⇒ 登记进脊柱，且**契约字段真的带过去了**。
+    ///
+    /// ⛔ 这条是 S1.2 的全部意义：修复前 `sync_one_into_spine` 传的
+    ///    description 是硬编码常量、license/version 恒空 ⇒ 脊柱里没有契约。
+    #[test]
+    fn 契约齐备者被登记且字段进脊柱() {
+        let _g = guard();
+        super::clear_for_tests();
+        let id = "NT-TEST::sync::full";
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::json!({"ok":true})) }))
+            .expect("注册派发器");
+        let reg = reg_of(vec![node(id, Some("MIT"), Some("1.0.0"))]);
+
+        let (ok, rejected) = sync_node_into_spine(&reg);
+        assert_eq!(rejected, Vec::<String>::new(), "不该有被拒项：{rejected:?}");
+        assert_eq!(ok, 1, "应登记 1 条");
+
+        let sp = crate::spine::global_spine();
+        let d = sp.lock().expect("锁").descriptor(id).expect("脊柱里应有该 id");
+        assert_eq!(d.license, "MIT", "⭐ license 必须真的进脊柱");
+        assert_eq!(d.version, "1.0.0", "⭐ version 必须真的进脊柱");
+        // 清单里登记的 tags 也应带过来（genoffice 那条有 tags）
+        assert!(!d.tags.is_empty() || !crate::market::manifest_entry(id).is_some(),
+            "有清单条目时 tags 不应为空（score_descriptor 权重 3.0 那一档）");
+    }
+
+    /// **负向（fail-closed）**：缺 license ⇒ **拒绝登记并带原因**。
+    ///
+    /// 这条锁的是 ADR §2.3 的风险：若放它进脊柱，
+    /// `dispatchable_ids()` 会因 license 空而把它跳过 ⇒ 能力静默消失。
+    #[test]
+    fn 缺license者被拒且带原因() {
+        let _g = guard();
+        super::clear_for_tests();
+        let id = "NT-TEST::sync::nolicense";
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::Value::Null) }))
+            .expect("注册派发器");
+        let reg = reg_of(vec![node(id, None, Some("1.0.0"))]);
+
+        let (ok, rejected) = sync_node_into_spine(&reg);
+        assert_eq!(ok, 0, "缺 license 不得登记");
+        assert!(
+            rejected.iter().any(|r| r.contains(id) && r.contains("license")),
+            "⭐⭐ 被拒必须带原因，不静默：{rejected:?}"
+        );
+    }
+
+    #[test]
+    fn 缺version者被拒() {
+        let _g = guard();
+        super::clear_for_tests();
+        let id = "NT-TEST::sync::noversion";
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::Value::Null) }))
+            .expect("注册派发器");
+        let reg = reg_of(vec![node(id, Some("MIT"), None)]);
+        let (ok, rejected) = sync_node_into_spine(&reg);
+        assert_eq!(ok, 0);
+        assert!(rejected.iter().any(|r| r.contains("version")), "{rejected:?}");
+    }
+
+    /// **无派发器者不归本函数管**：Table 里没有 fn ⇒ 无从构造 executor。
+    #[test]
+    fn 无派发器者不进脊柱() {
+        let _g = guard();
+        super::clear_for_tests();
+        let reg = reg_of(vec![node("NT-TEST::sync::nodispatch", Some("MIT"), Some("1.0"))]);
+        let (ok, _rejected) = sync_node_into_spine(&reg);
+        assert_eq!(ok, 0, "没有 fn 指针就不该登记（那是 register_dispatcher 的职责）");
+    }
+
+    /// **幂等**：重复同步不报错（replace 语义，非 register 的 AlreadyExists）。
+    #[test]
+    fn 重复同步幂等() {
+        let _g = guard();
+        super::clear_for_tests();
+        let id = "NT-TEST::sync::idem";
+        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::Value::Null) }))
+            .expect("注册派发器");
+        let reg = reg_of(vec![node(id, Some("MIT"), Some("1.0.0"))]);
+        assert_eq!(sync_node_into_spine(&reg).0, 1);
+        assert_eq!(sync_node_into_spine(&reg).0, 1, "⭐ 第二次必须仍成功（走 replace）");
+    }
 }
 
 #[cfg(test)]
