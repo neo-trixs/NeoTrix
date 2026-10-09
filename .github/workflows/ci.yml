@@ -459,10 +459,15 @@ jobs:
       #    （本轮前两个提交刚修的顺序缺陷，见该步骤上的注释）。
       - name: Gate — nt_check_api (契约三方对账)
         run: node scripts/ops/nt_check_api.mjs
-      - name: Gate — nt_check_status (文档数字 vs 实测)
-        run: node scripts/ops/nt_check_status.mjs
-      - name: Gate — nt_check_upstream_1to1 (前端差集白名单 + 菜单 chrome)
-        run: node scripts/ops/nt_check_upstream_1to1.mjs
+      # ⛔ 2026-10-09 删除两个步骤（c835bf46 已退役脚本，CI 却没跟着删）：
+      #   nt_check_status         —— 其核对项以已删的 frontend/src 为扫描根
+      #   nt_check_upstream_1to1  —— 唯一判据是「与 vendored 上游的差集」，
+      #                               而被守对象已不存在 ⇒ 差集恒等于全集
+      #   退役理由见 scripts/ops/RETIRED-2026-10-09.md。
+      #   ⛔ 本仓 CI 里「引用一个不存在的脚本」会**每次运行都在这一步崩**，
+      #      而崩掉的门与从没跑过的门**无法区分**（awesome-dsh-plugin 原话）。
+      #   ⛔ 刻意**不**把 nt_check_status 改造成扫 neobot-ui —— 那等于让一份
+      #      为旧树写的过期数字清单重新变绿；正确做法是**重写**一份新的。
       - name: Gate — nt_check_ui_calls (每个 invoke 都有已注册命令)
         run: node scripts/ops/nt_check_ui_calls.mjs
       - name: Gate — nt_check_ship_ui (交付路径：tauri 指向 + 桌宠页 + 菜单)
