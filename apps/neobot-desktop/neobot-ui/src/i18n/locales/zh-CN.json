@@ -150,5 +150,8 @@
   "shell.logs.failed": "读不到后端运行日志。",
   "shell.logs.activity": "接口调用",
   "caps.degraded": "能力探测失败：拿不到后端能力清单，界面已降级运行（部分功能可能不可用）。",
-  "caps.degradedShort": "能力读取失败"
+  "caps.degradedShort": "能力读取失败",
+  "group.today": "今天",
+  "group.week": "一周内",
+  "group.older": "更早"
 }

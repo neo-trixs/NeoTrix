@@ -273,6 +273,63 @@ function Sidebar({
 }
 
 /**
+ * ⭐ 会话分组 —— 按最近活跃分三档：今天 / 一周内 / 更早。
+ *
+ * ⛔⛔ 为什么必须分组：150 条会话按时间倒序平铺时，
+ *   「上周的那条」和「今天的那条」长得一模一样 ⇒ 用户找不到。
+ *   分组把「时间」变成**结构**，而不是每行都要读一次相对时间。
+ *
+ * ⭐ 组头是**可折叠的 `<button>`**：长会话里用户常常只想看今天，
+ *   ⛔ 但**默认全部展开** —— 默认折叠等于替用户做决定。
+ */
+type GroupKey = 'today' | 'week' | 'older'
+
+interface Row {
+  kind: 'group' | 'item'
+  key?: GroupKey
+  label?: string
+  convo?: { id: string; title?: string; updated_at?: string; last_active?: string }
+}
+
+const DAY = 864e5
+
+function groupOf(iso: string | undefined): GroupKey {
+  const ms = Date.now() - new Date(iso ?? '').getTime()
+  if (!Number.isFinite(ms)) return 'older'
+  if (ms < DAY) return 'today'
+  if (ms < 7 * DAY) return 'week'
+  return 'older'
+}
+
+const GROUP_ORDER: GroupKey[] = ['today', 'week', 'older']
+
+function buildRows(
+  convos: { id: string; title?: string; updated_at?: string; last_active?: string }[],
+  collapsed: Set<GroupKey>,
+): Row[] {
+  const buckets = new Map<GroupKey, typeof convos>()
+  for (const c of convos) {
+    const g = groupOf(c.updated_at ?? c.last_active)
+    if (!buckets.has(g)) buckets.set(g, [])
+    buckets.get(g)!.push(c)
+  }
+  const rows: Row[] = []
+  for (const g of GROUP_ORDER) {
+    const list = buckets.get(g)
+    if (!list || list.length === 0) continue
+    rows.push({
+      kind: 'group',
+      key: g,
+      label: `${t(`group.${g}`)} (${list.length})`,
+    })
+    // ⛔ 折叠时**不产出条目行**，⛔ 不是产出后再藏 —— 后者仍会撑高度。
+    if (collapsed.has(g)) continue
+    for (const c of list) rows.push({ kind: 'item', convo: c })
+  }
+  return rows
+}
+
+/**
  * 会话列表 —— **窗口化**。
  *
  * ⭐ 真缺陷（门 `nt_check_layout` 抓出来的）：首版直接 map 全量
@@ -286,50 +343,92 @@ function ConvoList({
   current,
   onPick,
 }: {
-  items: { id: string; title?: string; updated_at?: string }[]
+  items: { id: string; title?: string; updated_at?: string; last_active?: string }[]
   current: string | null
   onPick: (id: string) => void
 }) {
-  /** ⭐ 键盘游标（-1 = 未聚焦）。roving tabindex：只有当前项可 Tab 进入。 */
-  const [cursor, setCursor] = useState(-1)
-  useEffect(() => {
-    // 当前会话在窗口内时把游标对齐过去（⛔ 不可让游标停在窗口外）
-    const i = items.findIndex((x) => x.id === current)
-    if (i >= 0) setCursor(i)
-  }, [current, items])
+  // ⭐ 折叠态：默认**全部展开**（默认折叠等于替用户做决定）
+  const [collapsed, setCollapsed] = useState<Set<GroupKey>>(() => new Set())
+  const rows = useMemo(() => buildRows(items, collapsed), [items, collapsed])
 
-  /**
-   * ⭐ 键位：↑/↓ 移动，Home/End 跳到**当前渲染窗口**首/尾。
-   * ⛔ End 不是「列表最后一条」而是「窗口最后一条」——
-   *    ⛔ 虚拟化下两者相差可能上千条；跳到窗口外 ⇒ 用户看不见焦点去哪了。
-   */
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const last = items.length - 1
-    if (last < 0) return
-    let next = cursor
-    if (e.key === 'ArrowDown') next = Math.min(cursor + 1, last)
-    else if (e.key === 'ArrowUp') next = Math.max(cursor - 1, 0)
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = last
-    else if (e.key === 'Enter' && cursor >= 0) {
-      e.preventDefault()
-      return onPick(items[cursor]!.id)
-    } else return
-    e.preventDefault()
-    setCursor(next)
-    const id = items[next]!.id
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-testid="nb-convo-item"][data-convo-id="${id}"]`)?.focus()
-    })
-  }
   const parentRef = useRef<HTMLDivElement>(null)
   const virt = useVirtualizer({
-    count: items.length,
+    count: rows.length,
     getScrollElement: () => parentRef.current,
     // ⭐ 与 CSS 实测行高一致（40px）⇒ 虚拟化高度与真实高度不漂
     estimateSize: () => 40,
     overscan: 6,
   })
+
+  const toggleGroup = useCallback((g: GroupKey) => {
+    setCollapsed((prev) => {
+      const nx = new Set(prev)
+      if (nx.has(g)) nx.delete(g)
+      else nx.add(g)
+      return nx
+    })
+  }, [])
+
+  /** ⭐ 键盘游标（-1 = 未聚焦）。roving tabindex：只有当前项可 Tab 进入。 */
+  const [cursor, setCursor] = useState(-1)
+  const itemIndexOf = useCallback(
+    (id: string) => rows.findIndex((r) => r.kind === 'item' && r.convo?.id === id),
+    [rows],
+  )
+  useEffect(() => {
+    // 当前会话在窗口内时把游标对齐过去（⛔ 不可让游标停在窗口外）
+    if (current) {
+      const i = itemIndexOf(current)
+      if (i >= 0) setCursor(i)
+    }
+  }, [current, itemIndexOf])
+
+  /**
+   * ⭐ 键位：↑/↓ 移动，Home/End 跳到**当前渲染窗口**首/尾。
+   * ⛔ End 不是「列表最后一条」而是「窗口最后一条」——
+   *    ⛔ 虚拟化下两者相差可能上千条；跳到窗口外 ⇒ 用户看不见焦点去哪了。
+   * ⛔ 组头也在游标序列里：Enter 既能「打开会话」也能「折叠该组」。
+   */
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const last = rows.length - 1
+    if (last < 0) return
+    let next = cursor
+    if (e.key === 'ArrowDown') next = Math.min(cursor + 1, last)
+    else if (e.key === 'ArrowUp') next = Math.max(cursor - 1, 0)
+    else if (e.key === 'Home' || e.key === 'End') {
+      // ⭐ Home/End 落在**会话项**上，⛔ 不是组头。
+      //   分组引入后首行是组头，而「Home」的心智模型是「回到第一条消息」
+      //   ⇒ 落在组头上等于白按一次。箭头键仍遍历全部行（含组头，它必须可达）。
+      const first = rows.findIndex((r) => r.kind === 'item')
+      let lastItem = -1
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i]!.kind === 'item') {
+          lastItem = i
+          break
+        }
+      }
+      next = e.key === 'Home' ? (first < 0 ? 0 : first) : lastItem < 0 ? last : lastItem
+      if (next < 0) return
+    }
+    else if (e.key === 'Enter' && cursor >= 0) {
+      const r = rows[cursor]
+      e.preventDefault()
+      if (r?.kind === 'item' && r.convo) return onPick(r.convo.id)
+      if (r?.kind === 'group' && r.key) return toggleGroup(r.key)
+      return
+    } else return
+    e.preventDefault()
+    setCursor(next)
+    const r = rows[next]
+    const sel =
+      r?.kind === 'item' && r.convo
+        ? `[data-testid="nb-convo-item"][data-convo-id="${r.convo.id}"]`
+        : r?.kind === 'group' && r.key
+          ? `[data-testid="nb-group-${r.key}"]`
+          : null
+    if (sel) requestAnimationFrame(() => document.querySelector<HTMLElement>(sel)?.focus())
+  }
+
   return (
     <div
       ref={parentRef}
@@ -337,22 +436,59 @@ function ConvoList({
       data-testid="nb-convo-list"
       onKeyDown={onKeyDown}
       role="listbox"
-      aria-activedescendant={cursor >= 0 ? items[cursor]!.id : undefined}
+      aria-activedescendant={cursor >= 0 ? rows[cursor]?.convo?.id : undefined}
     >
       {/* ⭐ sizer：高度 = 未虚拟化的总内容高度。
-          过滤后它**应变小** —— 门据此判「过滤真的缩小了结果集」，
-          ⛔ 因为只数可见项数会被 overscan 干扰（那不是结果集大小）。 */}
+          过滤/折叠后它**应变小** —— 门据此判「过滤真的缩小了结果集」。 */}
       <div
         className="nb-convo-sizer"
         data-testid="nb-convo-sizer"
         style={{ height: virt.getTotalSize(), position: 'relative' }}
       >
         {virt.getVirtualItems().map((v) => {
-          const c = items[v.index]!
+          const r = rows[v.index]
+          if (!r) return null
+
+          if (r.kind === 'group') {
+            const g = r.key!
+            const open = !collapsed.has(g)
+            return (
+              <div
+                key={`g-${g}`}
+                data-index={v.index}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  transform: `translateY(${v.start}px)`,
+                }}
+              >
+                <button
+                  className="nb-group-head"
+                  data-testid={`nb-group-${g}`}
+                  aria-expanded={open}
+                  tabIndex={v.index === cursor ? 0 : -1}
+                  onClick={() => toggleGroup(g)}
+                >
+                  <span aria-hidden="true">{open ? '▾' : '▸'}</span> {r.label}
+                </button>
+              </div>
+            )
+          }
+
+          const c = r.convo!
           return (
             <div
               key={c.id}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }}
+              data-index={v.index}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                transform: `translateY(${v.start}px)`,
+              }}
             >
               <button
                 className="nb-convo-item"
@@ -366,7 +502,7 @@ function ConvoList({
                 onClick={() => onPick(c.id)}
               >
                 <span className="nb-convo-title">{c.title || c.id}</span>
-                <span className="nb-convo-time">{relTime(c.updated_at, t)}</span>
+                <span className="nb-convo-time">{relTime(c.updated_at ?? c.last_active, t)}</span>
               </button>
             </div>
           )

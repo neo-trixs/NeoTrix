@@ -150,5 +150,8 @@
   "shell.logs.failed": "Could not read backend run logs.",
   "shell.logs.activity": "IPC activity",
   "caps.degraded": "Capability probe failed: the backend capability list is unavailable; the UI is running degraded (some features may be unavailable).",
-  "caps.degradedShort": "capability probe failed"
+  "caps.degradedShort": "capability probe failed",
+  "group.today": "Today",
+  "group.week": "Earlier this week",
+  "group.older": "Older"
 }

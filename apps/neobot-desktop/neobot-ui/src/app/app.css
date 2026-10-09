@@ -805,3 +805,30 @@ button {
   white-space: pre-wrap;
   font-size: 12px;
 }
+
+/* ── 会话分组组头 ─────────────────────────────────────────────────── */
+.nb-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s1);
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--nt-s3);
+  /* ⭐ 组头是**结构**不是会话项 ⇒ 字号更小、颜色更淡，⛔ 但仍可键盘聚焦 */
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--nb-text2);
+  background: transparent;
+  border: none;
+  border-radius: var(--nt-r-ctl);
+  cursor: pointer;
+  text-align: left;
+}
+
+.nb-group-head:hover { background: var(--nb-btn-hover); }
+
+.nb-group-head:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 2px;
+}
