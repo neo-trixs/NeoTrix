@@ -377,7 +377,132 @@ pub fn percent_encode(s: &str) -> String {
     out
 }
 
-/// 网页抓取：只允许 http/https；去标签后 4000 字截断。
+/// 私有 / 保留地址判定（吸收 showcard spec §4.3 的 transport baseline）。
+///
+/// ## 为什么这里需要它（缺陷取证，不是设想）
+///
+/// 修复前 `web_fetch` **只**门 scheme（`http`/`https`）⇒ `http://127.0.0.1:8080/`
+/// 与 `http://169.254.169.254/latest/meta-data/`（云元数据）**照抓不误**。
+/// 而 `neotrix-core` 侧 `fetch_safe_http` **早就有**这道门
+/// （`nt_memory_kb/nt_http.rs::is_private_ip`）⇒ 两侧判据不一致，
+/// 对话这条路是**绕过点**。`web_fetch` 由模型经 IM 入站文本即可驱动，
+/// 所以这不是「理论上的 SSRF」。
+///
+/// ## 与 core 那份的关系：镜像，不是分叉
+///
+/// 判据逐条对齐 `nt_http.rs::is_private_ip_with`，包括 CGNAT `100.64/10`、
+/// benchmarking `198.18/15`、fake-ip ULA 三处**非 std 覆盖**段。
+/// ⛔ 本仓依赖方向 core → neobot **不可反向**，故此处只能镜像；
+/// 改动任一侧必须同步另一侧（与 `nt_output_distill` 同款纪律）。
+fn is_private_ip(ip: std::net::IpAddr) -> bool {
+    // fake-ip 放行开关：本机 DNS 被代理 fake-ip 污染（公网域名 → 198.18.x，
+    // 见 AGENTS.md Cycle 232），默认保持拒绝、显式开关才放行。
+    let allow_fake_ip = std::env::var("NEOTRIX_ALLOW_FAKE_IP").as_deref() == Ok("1");
+    is_private_ip_with(ip, allow_fake_ip)
+}
+
+fn is_private_ip_with(ip: std::net::IpAddr, allow_fake_ip: bool) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_unspecified()
+                || v4.is_documentation()
+                // CGNAT 100.64.0.0/10 (RFC 6598) —— is_private() 不覆盖
+                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 0x40)
+                // benchmarking 198.18.0.0/15 (RFC 2544)
+                || ((v4.octets()[0] == 198 && (v4.octets()[1] & 0xfe) == 0x12) && !allow_fake_ip)
+                || v4.octets()[0] >= 240
+                || v4.octets()[0] == 0
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_private_ip_with(std::net::IpAddr::V4(v4), allow_fake_ip);
+            }
+            let is_fake_ip_ula = v6.segments()[0..4] == [0xfdfe, 0xdcba, 0x9876, 0x0000];
+            if is_fake_ip_ula && allow_fake_ip {
+                return false;
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+                || v6.is_multicast()
+        }
+    }
+}
+
+/// 取 URL 的 **host 部分**，正确处理 `[v6]` 与 `user:pass@` 前缀。
+///
+/// # ⛔ 为什么不能复用 [`host_of`]
+///
+/// `host_of` 按 `:` 切端口 ⇒ `http://[::1]/` 被切成 `"["`
+/// ⇒ 既解析不出 IP、DNS 也查不到 ⇒ 私有门**静默放行**。
+/// 这是本轮实测抓到的**真实失效**（不是理论风险）：
+/// `host_of` 服务于 `NO_PROXY` 匹配，那里的失配只影响走不走代理；
+/// 拿它做**安全门**则是把放行当默认 ⇒ 单独写一个，且不改 `host_of`
+/// （改它会连带改动 NO_PROXY 匹配语义，超出本轮范围）。
+fn ssrf_host(url: &str) -> &str {
+    let s = url.split("://").nth(1).unwrap_or(url);
+    let s = s.split(['/', '?', '#']).next().unwrap_or(s);
+    // 去掉 userinfo
+    let s = s.rsplit('@').next().unwrap_or(s);
+    if let Some(rest) = s.strip_prefix('[') {
+        // `[::1]:8080` ⇒ 取到 `]` 为止
+        return rest.split(']').next().unwrap_or(rest);
+    }
+    s.split(':').next().unwrap_or(s)
+}
+
+/// 门：解析目标 host，其**任一** A/AAAA 落在私有段即拒（fail-closed）。
+///
+/// # 为什么「任一」而不是「第一个」
+///
+/// 一个域名可以同时返回公网 A 与 `127.0.0.1` A（DNS rebinding / 恶意配置）。
+/// 只看第一个等于让攻击者靠「把私有地址排在后面」过关 ⇒ 一律按最坏判。
+fn refuse_private_target(url: &str) -> Result<(), NtBotError> {
+    let host = ssrf_host(url);
+    if host.is_empty() {
+        return Err(NtBotError::Invalid("web_fetch refused (no host)".to_owned()));
+    }
+    // 字面 IP（含 `[v6]`）：不查 DNS，直接判。
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return if is_private_ip(ip) {
+            Err(NtBotError::Invalid(format!(
+                "web_fetch refused (private target): {host}"
+            )))
+        } else {
+            Ok(())
+        };
+    }
+    if host.eq_ignore_ascii_case("localhost") || host.ends_with(".localhost") {
+        return Err(NtBotError::Invalid(format!(
+            "web_fetch refused (loopback host): {host}"
+        )));
+    }
+    use std::net::ToSocketAddrs;
+    let addrs: Vec<std::net::SocketAddr> = match (host, 80u16).to_socket_addrs() {
+        Ok(it) => it.collect(),
+        // 解析不出来交给 HTTP 层报错，此处**不**额外拒（避免重复失败信息）。
+        Err(_) => return Ok(()),
+    };
+    if addrs.is_empty() {
+        return Ok(());
+    }
+    for sa in &addrs {
+        if is_private_ip(sa.ip()) {
+            return Err(NtBotError::Invalid(format!(
+                "web_fetch refused (private target): {host} -> {}",
+                sa.ip()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// 网页抓取：只允许 http/https；**拒私有/回环目标**；去标签后 4000 字截断。
 pub fn web_fetch(url: &str) -> Result<String, NtBotError> {
     let target = url.trim();
     if !(target.starts_with("http://") || target.starts_with("https://")) {
@@ -385,6 +510,7 @@ pub fn web_fetch(url: &str) -> Result<String, NtBotError> {
             "web_fetch refused (scheme): {target}"
         )));
     }
+    refuse_private_target(target)?;
     let body = agent_for(target)
         .get(target)
         .set("User-Agent", UA)
@@ -785,5 +911,75 @@ mod tests {
     #[test]
     fn search_rejects_empty_query() {
         assert!(web_search("  ", 5).is_err());
+    }
+
+    // ── SSRF 门（吸收 showcard spec §4.3 transport baseline）──────────
+    //
+    // 这些是**纯离线**断言：字面 IP 与 `localhost` 不经 DNS ⇒ 单测不联网。
+
+    /// ⛔ **断言错误文案**，不能只断言 `is_err()`。
+    ///
+    /// ## 为什么（这条是本轮实测抓到的真实失效，不是假想）
+    ///
+    /// 第一版门用 `host_of` 取 host，而它按 `:` 切端口 ⇒ `http://[::1]/`
+    /// 被切成 `"["` ⇒ 解析不出 IP、DNS 也查不到 ⇒ **门静默放行**。
+    /// 而当时那条测试**照样是绿的**——因为本机 80 端口没东西监听，
+    /// 请求自己失败了。⇒ 「`is_err()` 绿」**证明不了门在工作**。
+    ///
+    /// 这就是 LESSONS-2026-10-07 的 L8（绿色≠有效）：一条保证必须同时满足
+    /// 「能被触发 + 被消费为门 + 抑制器不遮视野」。断言文案就是把
+    /// 「门触发了」与「网络失败了」这两件事**区分开**。
+    #[test]
+    fn 私网与回环目标被私网门拒绝() {
+        for u in [
+            "http://127.0.0.1:8080/",
+            "http://169.254.169.254/latest/meta-data/", // 云元数据
+            "http://10.0.0.1/",
+            "http://192.168.1.1/",
+            "http://[::1]/",                             // ⛔ IPv6 回环
+            "http://[fd00::1]/",                         // ⛔ IPv6 ULA
+            "http://localhost:3000/",
+            "http://100.64.0.1/",   // CGNAT (is_private 不覆盖)
+            "http://0.0.0.0/",
+        ] {
+            match web_fetch(u) {
+                Err(NtBotError::Invalid(msg)) => assert!(
+                    msg.contains("refused"),
+                    "★ 必须由**私网门**拒绝（而不是网络失败）: {u} → {msg}"
+                ),
+                other => panic!("★ 私有/回环目标必须被私网门拒: {u} → {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn ssrf_host正确切分各种host形态() {
+        assert_eq!(ssrf_host("http://[::1]/"), "::1");
+        assert_eq!(ssrf_host("http://[fd00::1]:8080/x"), "fd00::1");
+        assert_eq!(ssrf_host("http://127.0.0.1:8080/"), "127.0.0.1");
+        assert_eq!(ssrf_host("http://user:pw@example.com/p"), "example.com");
+        assert_eq!(ssrf_host("https://example.com"), "example.com");
+    }
+
+    #[test]
+    fn 公网字面ip不因ssrf门被误伤() {
+        // 门只拦私有段；公网字面 IP 应走到「联网失败」而不是「被 SSRF 门拒」。
+        // ⛔ 本断言**可能联网**（93.184.216.34 是 example.com 的旧址，通常不通）
+        //    ⇒ 只判错误**类型**：Invalid=门拒（误伤）；Engine=网络层（正确）。
+        match web_fetch("http://93.184.216.34/") {
+            Err(NtBotError::Invalid(msg)) => panic!("★ 公网 IP 被 SSRF 门误伤: {msg}"),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn 判定与core侧判据一致() {
+        // 逐条对齐 `nt_http.rs::is_private_ip_with` 的**非 std 覆盖**段。
+        assert!(is_private_ip("100.64.0.1".parse().unwrap()), "CGNAT");
+        assert!(is_private_ip("198.18.0.1".parse().unwrap()), "benchmarking 默认拒");
+        assert!(!is_private_ip_with("198.18.0.1".parse().unwrap(), true), "fake-ip 开关放行");
+        assert!(!is_private_ip_with("fdfe:dcba:9876::1".parse().unwrap(), true), "fake-ip ULA 放行");
+        assert!(is_private_ip("::1".parse().unwrap()), "v6 回环");
+        assert!(is_private_ip("::ffff:127.0.0.1".parse().unwrap()), "v4-mapped 回环");
     }
 }
