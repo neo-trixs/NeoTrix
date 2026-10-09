@@ -14,8 +14,13 @@ export interface Convo {
   id: string
   title?: string
   updated_at?: string
+  last_active?: string
   group?: boolean
   members?: number
+  /** ⭐ 未读数 / 静音位：后端 `neobot_convo_list` 真实返回（ConvoView），
+      ⛔ 不是前端算出来的 —— 未读只能由持有全部消息的后端算。 */
+  unread?: number
+  muted?: boolean
 }
 
 export interface ChatMsg {
@@ -211,12 +216,18 @@ export function useMemory() {
 }
 
 /** ⭐ `neobot_send` 的返回：`AgentRunResult`。 */
+export interface TraceRow {
+  kind: string
+  detail: string
+}
+
 export interface SendResult {
   status?: string
   output?: string
-  trace?: unknown[]
+  trace?: TraceRow[]
   error?: string | null
   model_used?: string
+  tools?: string[]
 }
 export function useComposer(convoId: string | null) {
   /** ⭐ 供串台护栏读取**最新**会话（闭包里的 convoId 会被旧值冻结）。 */

@@ -71,7 +71,7 @@
   "shell.themeSystem": "跟随系统",
   "shell.themeDark": "深色",
   "shell.themeLight": "浅色",
-  "chat.emptyTitle": "还没有对话",
+  "chat.emptyTitle": "从一句话开始",
   "chat.emptyHint": "发一句话开始，或从左侧选一个会话。",
   "chat.groupToday": "今天",
   "chat.groupEarlier": "更早",
@@ -153,5 +153,6 @@
   "caps.degradedShort": "能力读取失败",
   "group.today": "今天",
   "group.week": "一周内",
-  "group.older": "更早"
+  "group.older": "更早",
+  "rail.sections": "面板"
 }

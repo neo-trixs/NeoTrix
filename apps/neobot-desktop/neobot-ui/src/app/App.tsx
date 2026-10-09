@@ -48,7 +48,7 @@ import {
 } from './hooks'
 import './app.css'
 
-type View = 'chat' | 'trace'
+type View = 'chat'
 
 /** ⭐ 稳定引用：作为 hook 依赖的空数组，⛔ 不可每次渲染新建（会触发无谓重取）。 */
 const EMPTY_MSGS: never[] = []
@@ -70,6 +70,9 @@ export interface TranscriptMsg {
   prompt?: string
   /** 失败标记：⛔ 不得靠「文本看起来像失败」来判断。 */
   failed?: boolean
+  /** ⭐ 本轮工具调用（`neobot_send` 应答的 trace）。
+      ⛔ 只给**当轮**的，不给历史的 —— 历史的要去轨迹页看。 */
+  trace?: { kind: string; detail: string }[]
 }
 
 /* ── 小件 ─────────────────────────────────────────────────────────── */
@@ -113,7 +116,11 @@ function Msg({
       {!isUser && <div className="nb-role">assistant</div>}
       <div className="nb-msg-text whitespace-pre-wrap">
         {/* ⭐ key 含语言 ⇒ 切语言强制 remount ⇒ 重跑初始化器拿到新语言 HTML */}
-        {isUser ? text : <Markdown key={langKey} src={text} />}
+      {isUser ? text : <Markdown key={langKey} src={text} />}
+      {/* ⭐ 工具调用披露：⛔ 默认折叠。agent 干了什么要**看得见**，
+          ⛔ 但不能默认摊开 —— 那会把每条回答都推成两屏长。
+          ⛔ 只显示**当轮**的 trace；历史的去轨迹页。 */}
+      {!isUser && msg.trace && msg.trace.length > 0 && <ToolSteps steps={msg.trace} />}
       </div>
       {msg.failed && (
         <button
@@ -136,6 +143,129 @@ function Msg({
   )
 }
 
+/**
+ * ⭐ 工具调用披露（`<details>` 三态：只一句话总结，不摊开输出）。
+ *
+ * ⛔⛔ 为什么用原生 `<details>` 不用自制折叠：原生自带键盘可达、
+ *   读屏语义、无 JS 状态。⛔ 自制折叠等于重写浏览器已做对的东西。
+ * ⛔ 输出明细（output 字段）⛔ 不默认展示 —— 那是给调试看的，不是给扫读看的。
+ */
+function ToolSteps({ steps }: { steps: { kind: string; detail: string }[] }) {
+  const names = [...new Set(steps.map((s) => s.kind))].slice(0, 4)
+  return (
+    <details className="nb-tools" data-testid="nb-tools">
+      <summary className="nb-tools-head">
+        <Dot state="ok" />
+        <span>
+          {steps.length} 步 · {names.join(' · ')}
+        </span>
+      </summary>
+      <ul className="nb-tools-list">
+        {steps.map((s, i) => (
+          <li key={i}>
+            <span className="nb-trace-tool">{s.kind}</span>
+            <span className="nb-act-ms">{s.detail.slice(0, 120)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/* ── 图标轨（AppRail）───────────────────────────────────────────────
+ *
+ * ⭐ 对标 douchat 的 `AppRail`：左缘一条窄轨，只放**导航**，
+ *   ⛔ 不放标题、不放操作 —— 标题属于聊天台，操作属于各自面板。
+ *   旧顶栏把「标题 + 设置 + 日志 + 降级」全堆在一条 48px 横条里，
+ *   ⛔ 于是标题被挤成省略号、按钮参差 —— 那正是视觉门曾经抓到的「挤在一起」。
+ *
+ * 轨上四件（自上而下）：头像（开设置）→ 会话（含未读徽）→
+ * 检查器（轨迹/活动）→ 弹簧 → 设置（含更新点）。
+ * ⛔ 未读徽 99 封顶（douchat 同款口径）：三位数会把轨撑宽。
+ */
+function AppRail({
+  unread,
+  view,
+  onChats,
+  onInspector,
+  inspectorOpen,
+  degraded,
+  onSettings,
+}: {
+  unread: number
+  view: 'chat'
+  onChats: () => void
+  onInspector: () => void
+  inspectorOpen: boolean
+  degraded: boolean
+  onSettings: () => void
+}) {
+  return (
+    <nav className="nb-rail" data-testid="nb-rail" aria-label={t('rail.sections')}>
+      <button
+        className="nb-rail-btn"
+        data-testid="nb-rail-profile"
+        title={t('shell.wordmark')}
+        aria-label={t('shell.wordmark')}
+        onClick={onSettings}
+      >
+        <span className="nb-rail-avatar" aria-hidden="true">
+          N
+        </span>
+      </button>
+
+      <button
+        className="nb-rail-btn active"
+        data-testid="nb-rail-chats"
+        title={t('chat.section')}
+        aria-label={t('chat.section')}
+        aria-current={view === 'chat'}
+        onClick={onChats}
+      >
+        <span aria-hidden="true">✉</span>
+        {unread > 0 && (
+          <span className="nb-rail-badge" data-testid="nb-rail-unread">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </button>
+
+      <button
+        className={`nb-rail-btn${inspectorOpen ? ' active' : ''}`}
+        data-testid="nb-tab-trace"
+        title={t('shell.logs.title')}
+        aria-label={t('shell.logs.title')}
+        aria-expanded={inspectorOpen}
+        onClick={onInspector}
+      >
+        <span aria-hidden="true">▤</span>
+      </button>
+
+      <span className="nb-rail-spacer" aria-hidden="true" />
+
+      {degraded && (
+        /* ⛔ 降级必须**用一句话说明**，符号不是话 —— 但轨上放不下一句话，
+           故这里只放带完整 title 的徽，**详情进设置面板**。 */
+        <span className="nb-rail-btn nb-degraded-dot" data-testid="nb-degraded" role="status" title={t('caps.degraded')}>
+          <span aria-hidden="true">⚠</span>
+        </span>
+      )}
+
+      <button
+        className="nb-rail-btn"
+        data-testid="nb-settings-open"
+        title={t('shell.settings')}
+        aria-label={t('shell.settings')}
+        onClick={onSettings}
+      >
+        <span aria-hidden="true">⚙</span>
+      </button>
+    </nav>
+  )
+}
+
+/* ── 收件箱：会话列表列 ───────────────────────────────────────────── */
+
 /* ── 侧栏（滑出层）───────────────────────────────────────────────── */
 
 function Sidebar({
@@ -145,6 +275,7 @@ function Sidebar({
   onNew,
   sidebarOpen,
   onToggle,
+  memTick,
 }: {
   open: boolean
   current: string | null
@@ -152,11 +283,21 @@ function Sidebar({
   onNew: () => void
   sidebarOpen: boolean
   onToggle: () => void
+  /** ⭐ 外部想打开记忆面板时改这个值（nonce）。⛔ 本地折叠 toggle 照样保留。 */
+  memTick: number
 }) {
   const convos = useConvos()
   const [q, setQ] = useState('')
   const [showMem, setShowMem] = useState(false)
   const [creating, setCreating] = useState(false)
+  // ⭐ 外部信号一到就展开记忆（⛔ 只开不关：关由用户自己的 toggle 管）
+  const lastTick = useRef(memTick)
+  useEffect(() => {
+    if (memTick !== lastTick.current) {
+      lastTick.current = memTick
+      setShowMem(true)
+    }
+  }, [memTick])
   const searchRef = useRef<HTMLInputElement>(null)
 
   /**
@@ -683,57 +824,6 @@ function NewConvoForm({ onDone }: { onDone: (id: string) => void }) {
   )
 }
 
-/* ── 顶栏 ─────────────────────────────────────────────────────────── */
-
-function TopBar({
-  title,
-  onToggleSide,
-  onOpenSettings,
-  onOpenLogs,
-  degraded,
-}: {
-  title: string
-  onToggleSide: () => void
-  onOpenSettings: () => void
-  onOpenLogs: () => void
-  degraded: boolean
-}) {
-  return (
-    <header className="nb-bar" data-testid="nb-bar">
-      <button className="nb-btn" data-testid="nb-side-toggle" onClick={onToggleSide} aria-label={t('chat.section')}>
-        ☰
-      </button>
-      <span className="nb-wordmark" data-testid="nb-wordmark">
-        {t('shell.wordmark')}
-      </span>
-      <span className="nb-tagline">{t('shell.tagline')}</span>
-
-      {/* ⭐ 诚实呈现：能力探测失败 ⇒ 明示降级，不静默假装一切正常 */}
-      {degraded && (
-        /* ⛔⛔ 不能只给一个 ⚠ 符号：**符号不是话**。
-           读屏用户听到「警告」也不知道发生了什么，扫一眼的用户更看不懂。
-           ⇒ 降级必须**用一句话说明**：读什么失败了、现在是什么状态。 */
-        <span className="nb-degraded" data-testid="nb-degraded" role="status" title={t('caps.degraded')}>
-          <span aria-hidden="true">⚠</span> {t('caps.degradedShort')}
-        </span>
-      )}
-
-      <h1 className="nb-bar-title" data-testid="nb-bar-title">
-        {title}
-      </h1>
-
-      <div className="nb-bar-right nb-actions">
-        <button className="nb-btn" data-testid="nb-logs-open" onClick={onOpenLogs}>
-          {t('shell.openLogs')}
-        </button>
-        <button className="nb-btn" data-testid="nb-settings-open" onClick={onOpenSettings}>
-          {t('shell.settings')}
-        </button>
-      </div>
-    </header>
-  )
-}
-
 /* ── 转录体 ───────────────────────────────────────────────────────── */
 
 function Transcript({
@@ -744,6 +834,8 @@ function Transcript({
   scrollRef,
   lang,
   runPhase,
+  onOpenMemory,
+  onOpenTrace,
 }: {
   convoId: string | null
   nonce: number
@@ -752,6 +844,8 @@ function Transcript({
   scrollRef: React.RefObject<HTMLDivElement | null>
   lang: string
   runPhase: 'idle' | 'pending' | 'started' | 'failed'
+  onOpenMemory: () => void
+  onOpenTrace: () => void
 }) {
   // ⛔ nonce 进依赖 ⇒ 发送成功后父组件改 nonce 即触发重取
   const msgs = useMessages(convoId, nonce)
@@ -792,7 +886,23 @@ function Transcript({
     )
   }
   if (all.length === 0) {
-    return <div className="nb-empty">{t('chat.empty')}</div>
+    /* ⭐ 空态是**设计过的表面**，⛔ 不是一句占位文案。
+       ⛔ 但上面的每个入口都必须是**真的**：点记忆去记忆、点轨迹去轨迹。
+       ⛔ 没有后端的「建议问题」一律不放 —— 点了没反应的按钮比空白更坏。 */
+    return (
+      <div className="nb-empty" data-testid="nb-empty">
+        <div className="nb-empty-title">{t('chat.emptyTitle')}</div>
+        <div className="nb-empty-hint">{t('chat.empty')}</div>
+        <div className="nb-empty-nav">
+          <button className="nb-btn" onClick={onOpenMemory}>
+            {t('chat.memorySection')}
+          </button>
+          <button className="nb-btn" onClick={onOpenTrace}>
+            {t('shell.logs.title')}
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -812,11 +922,7 @@ function Transcript({
               }}
             >
               <div className="nb-turn">
-                <Msg
-                  msg={isLocal(m) ? m : fromBackend(m)}
-                  onRetry={onRetry}
-                  langKey={lang}
-                />
+                <Msg msg={isLocal(m) ? m : fromBackend(m)} onRetry={onRetry} langKey={lang} />
               </div>
             </div>
           )
@@ -832,6 +938,10 @@ function Transcript({
                 ? t('run.started')
                 : t('run.failed')}
           </span>
+          {/* ⭐ 运行态光标：⛔ 它标记的是「在干活」，⛔ 不是 token 在流。
+              本传输是 `await neobot_send`（无 token 流），
+              ⛔ 若把它安在消息末尾假装流式，就是说谎。 */}
+          {runPhase !== 'failed' && <span className="nb-cursor" aria-hidden="true" />}
         </div>
       )}
       <div ref={endRef} />
@@ -1056,7 +1166,13 @@ function Composer({
         // ⭐⭐ 先把**本轮应答**追加进去（它就是用户等的那段话），
         //   再让转录体重取。⛔ 只重拉历史 ⇒ 用户盯着空白等落库。
         const out = lastResult.current?.output
-        if (out) onAnswer({ id: `local-answer-${Date.now()}`, role: 'assistant', text: out })
+        if (out)
+          onAnswer({
+            id: `local-answer-${Date.now()}`,
+            role: 'assistant',
+            text: out,
+            trace: (lastResult.current?.trace as { kind: string; detail: string }[] | undefined) ?? [],
+          })
         onSettled()
         onSent()
         return
@@ -1301,6 +1417,7 @@ export function NeoBotRoot() {
   const [sideOpen, setSideOpen] = useState(true)
   const [modal, setModal] = useState<'none' | 'settings' | 'logs'>('none')
   const [msgNonce, setMsgNonce] = useState(0)
+  const [memTick, setMemTick] = useState(0)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [menuNote, setMenuNote] = useState<string | null>(null)
 
@@ -1390,21 +1507,37 @@ export function NeoBotRoot() {
 
   const degraded = caps.phase === 'failed'
   const title = convoId ?? t('shell.wordmark')
+  const convosReady = convos.phase === 'ready' ? convos.value : []
+  // ⭐ 未读徽：静音的不算（douchat 同款口径：badge 不该为静音会话亮）。
+  const unread = convosReady.reduce(
+    (n, c) => n + (!c.muted && (c.unread ?? 0) > 0 ? (c.unread ?? 0) : 0),
+    0,
+  )
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [inspectorTick, setInspectorTick] = useState(0)
+
+  const openSettings = () => {
+    rememberOpener()
+    setModal('settings')
+  }
+  const openLogs = () => {
+    rememberOpener()
+    setModal('logs')
+  }
 
   return (
     <div className="nb-shell" data-testid="neobot-root">
-      <TopBar
-        title={title}
+      <AppRail
+        unread={unread}
+        view={view}
+        onChats={() => setView('chat')}
+        onInspector={() => {
+          setInspectorOpen(true)
+          setInspectorTick((n) => n + 1)
+        }}
+        inspectorOpen={inspectorOpen}
         degraded={degraded}
-        onToggleSide={() => setSideOpen((v) => !v)}
-        onOpenSettings={() => {
-          rememberOpener()
-          setModal('settings')
-        }}
-        onOpenLogs={() => {
-          rememberOpener()
-          setModal('logs')
-        }}
+        onSettings={openSettings}
       />
 
       <div className="nb-body">
@@ -1413,6 +1546,7 @@ export function NeoBotRoot() {
           current={convoId}
           sidebarOpen={sideOpen}
           onToggle={() => setSideOpen((v) => !v)}
+          memTick={memTick}
           onPick={(id) => {
             setConvoId(id)
             setView('chat')
@@ -1420,30 +1554,37 @@ export function NeoBotRoot() {
           onNew={() => setConvoId(null)}
         />
 
+        {/* ⭐ 聊天台：标题归这里（⛔ 不再有横跨全宽的顶栏）。 */}
         <main className="nb-main" data-testid="nb-main">
-          <div className="nb-tabs" role="tablist">
+          <div className="nb-chathead" data-testid="nb-chathead">
             <button
-              className="nb-tab"
-              data-testid="nb-tab-chat"
-              role="tab"
-              aria-selected={view === 'chat'}
-              onClick={() => setView('chat')}
+              className="nb-btn nb-side-toggle"
+              data-testid="nb-side-toggle"
+              aria-label={t('chat.section')}
+              onClick={() => setSideOpen((v) => !v)}
             >
-              {t('chat.section')}
+              ☰
             </button>
-            <button
-              className="nb-tab"
-              data-testid="nb-tab-trace"
-              role="tab"
-              aria-selected={view === 'trace'}
-              onClick={() => setView('trace')}
-            >
-              {t('shell.logs.title')}
-            </button>
+            <h1 className="nb-bar-title" data-testid="nb-bar-title">
+              {title}
+            </h1>
+            {/* ⭐ 降级必须**用一句话说明**：轨上 56px 放不下字，
+                ⛔ 但「放不下」不是「可以不说」的理由 ⇒ 台头这里有地方。 */}
+            {degraded && (
+              <span className="nb-degraded" data-testid="nb-degraded-text" role="status">
+                {t('caps.degradedShort')}
+              </span>
+            )}
+            <div className="nb-bar-right nb-actions">
+              <button className="nb-btn" data-testid="nb-logs-open" onClick={openLogs}>
+                {t('shell.openLogs')}
+              </button>
+            </div>
           </div>
 
-          {view === 'chat' ? (
-            <>
+          <div className="nb-stage">
+            <div className="nb-chatcol">
+
               {/* ⭐ 正典：会话拥有整个视口。
                   ⛔⛔ 这是**唯一**的纵向滚动容器；虚拟器直接用它，
                      ⛔ 不再套一层 `.nb-msgs-virtual` 自己滚 ——
@@ -1460,21 +1601,49 @@ export function NeoBotRoot() {
                 scrollRef={scrollRef}
                 lang={lang}
                 runPhase={runPhase}
+                onOpenMemory={() => {
+                  setSideOpen(true)
+                  setMemTick((n) => n + 1)
+                }}
+                onOpenTrace={() => {
+                  setInspectorOpen(true)
+                  setInspectorTick((n) => n + 1)
+                }}
               />
                 </div>
               </div>
               <Composer
-                    convoId={convoId}
-                    onSent={() => setMsgNonce((n) => n + 1)}
-                    onFailed={(m) => setLocalMsgs((xs) => [...xs, m])}
-                    onPending={() => setRunPhase('pending')}
-                    onAnswer={(m) => setLocalMsgs((xs) => [...xs, m])}
-                    onSettled={() => setRunPhase('idle')}
-                  />
-            </>
-          ) : (
-            <Trace />
-          )}
+                convoId={convoId}
+                onSent={() => setMsgNonce((n) => n + 1)}
+                onFailed={(m) => setLocalMsgs((xs) => [...xs, m])}
+                onPending={() => setRunPhase('pending')}
+                onAnswer={(m) => setLocalMsgs((xs) => [...xs, m])}
+                onSettled={() => setRunPhase('idle')}
+              />
+            </div>
+
+            {/* ⭐ 检查器：轨迹搬到右侧栏，⛔ 不再是与会话互斥的页签。
+                对标 douchat 的 InspectorRail：按需开合，Esc 关闭。 */}
+            {inspectorOpen && (
+              <aside className="nb-inspector" data-testid="nb-inspector" aria-label={t('shell.logs.title')}>
+                <div className="nb-inspector-head">
+                  <strong>{t('shell.logs.title')}</strong>
+                  <button
+                    className="nb-btn"
+                    data-testid="nb-inspector-close"
+                    aria-label={t('shell.logs.close')}
+                    onClick={() => setInspectorOpen(false)}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {/* ⭐ key 含打开计数 ⇒ 每次打开都重新挂载 ⇒ 重新拉取。
+                    ⛔ 否则检查器常驻时，换了会话/桩变了，它显示的还是旧数据
+                    （门切桩后「仍有 3 行」报的就是这个）。 */}
+                <Trace key={`inspector-${inspectorTick}`} />
+              </aside>
+            )}
+          </div>
         </main>
       </div>
 

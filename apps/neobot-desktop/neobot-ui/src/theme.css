@@ -77,6 +77,8 @@
 
   --nb-danger: #b3261e;
   --nb-danger-soft: #fceceb;
+  /* ⭐ 徽标/危险按钮上的字：#fff 配 #b3261e ≈ 7:1 ✓ */
+  --nb-danger-foreground: #ffffff;
   --nb-success: #1f6b3a;
   --nb-warning: #8a5a00;
 
@@ -122,6 +124,7 @@ html[data-theme='dark'] {
 
   --nb-danger: #f2837c;
   --nb-danger-soft: #33201f;
+  --nb-danger-foreground: #2a0e0e;
   --nb-success: #7fc79b;
   --nb-warning: #e0b062;
 
@@ -155,6 +158,7 @@ html[data-theme='light'] {
   --nb-accent-soft: #fdf1e2;
   --nb-danger: #b3261e;
   --nb-danger-soft: #fceceb;
+  --nb-danger-foreground: #ffffff;
   --nb-success: #1f6b3a;
   --nb-warning: #8a5a00;
   --nb-btn-fill: #ffffff;
@@ -188,6 +192,7 @@ html[data-theme='light'] {
   --color-accent-ink: var(--nb-accent-ink);
   --color-accent-soft: var(--nb-accent-soft);
   --color-danger: var(--nb-danger);
+  --color-danger-foreground: var(--nb-danger-foreground);
   --color-danger-soft: var(--nb-danger-soft);
   --color-success: var(--nb-success);
   --color-warning: var(--nb-warning);

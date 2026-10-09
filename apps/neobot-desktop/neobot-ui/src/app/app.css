@@ -477,22 +477,6 @@ button {
   outline-offset: 2px;
 }
 
-.nb-pills {
-  display: flex;
-  gap: var(--nt-s1);
-  margin-bottom: var(--nt-s2);
-  flex-wrap: wrap;
-}
-
-.nb-pill {
-  padding: 2px var(--nt-s2);
-  border-radius: var(--nt-r-pill);
-  border: 1pt solid var(--nb-border);
-  background-color: var(--nb-surface2);
-  color: var(--nb-text2);
-  font-size: 12px;
-  cursor: pointer;
-}
 
 /* ── 浮层（设置推入 / 日志）─────────────────────────────────────── */
 
@@ -831,4 +815,225 @@ button {
 .nb-group-head:focus-visible {
   outline: 2px solid var(--nb-accent);
   outline-offset: 2px;
+}
+
+/* ── 运行态光标（标记「在干活」，⛔ 不是 token 流）───────────────── */
+
+/* ── 工具调用披露（⛔ 安静的披露，不是第二检查器）──────────────── */
+.nb-tools {
+  margin-top: var(--nt-s2);
+  border: 1pt solid var(--nb-border);
+  border-radius: var(--nt-r-card);
+  background: var(--nb-surface2);
+  font-size: 12px;
+}
+
+.nb-tools-head {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s1);
+  padding: var(--nt-s1) var(--nt-s2);
+  cursor: pointer;
+  list-style: none;
+  color: var(--nb-text2);
+}
+
+.nb-tools-head::-webkit-details-marker { display: none; }
+
+.nb-tools-list {
+  margin: 0;
+  padding: var(--nt-s1) var(--nt-s2) var(--nt-s2);
+  border-top: 1pt solid var(--nb-border);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nb-tools-list li {
+  display: flex;
+  gap: var(--nt-s1);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.nb-tools-list .nb-act-ms {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 空态（设计过的表面，⛔ 入口必须全是真的）────────────────── */
+.nb-empty-title {
+  font-size: var(--nt-fs-title);
+  font-weight: 650;
+  margin-bottom: var(--nt-s2);
+}
+
+.nb-empty-hint {
+  margin-bottom: var(--nt-s4);
+}
+
+.nb-empty-nav {
+  display: flex;
+  gap: var(--nt-s2);
+  justify-content: center;
+}
+
+/* ═══ 壳层：轨 + 体（douchat 式三段）══════════════════════════════
+ * .nb-shell 是横向 flex：[图标轨 56px][收件箱 260px][聊天台 flex]
+ * ⛔ 旧的「顶栏 + 主体」纵向结构已退役 —— 顶栏把 48px 全宽让给
+ *   标题+按钮，标题被挤成省略号、按钮参差（视觉门曾经的「挤在一起」）。
+ *
+ * ⛔⛔ 高度链：.nb-main → .nb-stage → .nb-chatcol → .nb-scroll
+ *   每一层都必须 `min-height: 0`，⛔ 缺一层，flex 子项就拒绝收缩，
+ *   滚动容器拿不到有限高度 ⇒ overflow 失效（布局门实测抓到过）。
+ */
+.nb-shell {
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  background-color: var(--nb-canvas);
+}
+
+.nb-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ── 图标轨 ─────────────────────────────────────────────────────── */
+.nb-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 56px;
+  flex: 0 0 56px;
+  padding: var(--nt-s2) 0;
+  gap: 2px;
+  background-color: var(--nb-surface1);
+  border-right: 1pt solid var(--nb-border);
+}
+
+.nb-rail-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1pt solid transparent;
+  border-radius: var(--nt-r-ctl);
+  background-color: transparent;
+  color: var(--nb-text2);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.nb-rail-btn:hover { background-color: var(--nb-btn-hover); }
+
+.nb-rail-btn.active,
+.nb-rail-btn[aria-current='true'] {
+  background-color: var(--nb-nav-active);
+  color: var(--nb-nav-active-ink);
+  border-color: var(--nb-border);
+}
+
+.nb-rail-btn:focus-visible {
+  outline: 2px solid var(--nb-accent);
+  outline-offset: 2px;
+}
+
+.nb-rail-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: var(--nb-accent);
+  color: var(--nb-accent-ink);
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.nb-rail-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--nt-r-pill);
+  background-color: var(--nb-danger);
+  /* ⭐ 徽标字也不许小于 12px（定档下限）：⛔「小东西就可以小字」是错觉，
+     未读数恰恰是用户要一眼看到的东西。 */
+  color: var(--nb-danger-foreground);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 16px;
+  text-align: center;
+}
+
+.nb-rail-spacer { flex: 1; }
+
+.nb-degraded-dot { color: var(--nb-danger); }
+
+/* ── 聊天台：台头 + 台面 ────────────────────────────────────────── */
+.nb-chathead {
+  display: flex;
+  align-items: center;
+  gap: var(--nt-s2);
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 0 var(--nt-s3);
+  background-color: var(--nb-canvas);
+  border-bottom: 1pt solid var(--nb-border);
+}
+
+.nb-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.nb-chatcol {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── 检查器（右侧栏）────────────────────────────────────────────── */
+.nb-inspector {
+  width: 340px;
+  flex: 0 0 340px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1pt solid var(--nb-border);
+  background-color: var(--nb-canvas);
+}
+
+.nb-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--nt-s2) var(--nt-s3);
+  border-bottom: 1pt solid var(--nb-border);
+  font-size: 12px;
+}
+
+.nb-inspector .nb-trace {
+  flex: 1;
+  min-height: 0;
+}
+
+/* 台头降级条：⛔ 一句话，不只是一个符号 */
+.nb-chathead .nb-degraded {
+  font-size: 12px;
+  padding: 0 var(--nt-s2);
 }

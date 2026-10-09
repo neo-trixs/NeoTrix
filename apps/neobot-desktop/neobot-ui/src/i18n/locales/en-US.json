@@ -71,7 +71,7 @@
   "shell.themeSystem": "System",
   "shell.themeDark": "Dark",
   "shell.themeLight": "Light",
-  "chat.emptyTitle": "No messages yet",
+  "chat.emptyTitle": "Start with a sentence",
   "chat.emptyHint": "Send a message, or pick a conversation on the left.",
   "chat.groupToday": "Today",
   "chat.groupEarlier": "Earlier",
@@ -153,5 +153,6 @@
   "caps.degradedShort": "capability probe failed",
   "group.today": "Today",
   "group.week": "Earlier this week",
-  "group.older": "Older"
+  "group.older": "Older",
+  "rail.sections": "Panels"
 }
