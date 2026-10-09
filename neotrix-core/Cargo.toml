@@ -70,15 +70,7 @@ name = "neotrix-shanhai-link"
 path = "src/bin/shanhai_link.rs"
 
 # 外贸行业知识库构建 (素材库 → 标准数据格式 SQLite)
-[[bin]]
-name = "neotrix-trade-kb-build"
-path = "src/bin/trade_kb_build.rs"
-
 # 外贸知识库查询 (agent 取数入口: 取价/报价装配/规则/资产)
-[[bin]]
-name = "neotrix-trade-kb-query"
-path = "src/bin/trade_kb_query.rs"
-
 [[bin]]
 name = "neotrix-experience"
 path = "src/bin/experience.rs"
