@@ -38,6 +38,10 @@ pub struct ToolDef {
     pub input_schema: serde_json::Value,
 }
 
+/// 工具执行结果。`success=false` 时 `content` 仍可能携带原因文本。
+///
+/// `Debug` 供测试断言 (`unwrap_err()` 需要 `T: Debug`)。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolOutput {
     pub success: bool,
     pub content: String,

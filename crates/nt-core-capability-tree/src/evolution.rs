@@ -374,7 +374,7 @@ impl<'a> EvolutionEngine<'a> {
             if node.is_primitive() && node.constellation as u8 >= 2 {
                 plans.push(self.plan_prune(
                     node.id.clone(),
-                    format!("Orphan primitive at C{}, no dependents", node.constellation.as_str()),
+                    format!("Orphan primitive at {}, no dependents", node.constellation.as_str()),
                 ));
             }
         }

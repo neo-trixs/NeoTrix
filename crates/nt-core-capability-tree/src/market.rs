@@ -204,6 +204,24 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         //    不编造字段名。⚠️ 该能力是 Scaffold：schema 能过不代表它能干活。
         input_schema_json: Some(r#"{"type":"object"}"#),
     },
+    ManifestEntry {
+        // ⭐ 外贸知识库（2026-10-10）。与上面几个「只有知识包/没有执行器」的
+        //    trade 能力不同：这条**有真实数据后端**（SQLite KB，26 份已核对
+        //    价格表 + 2616 客户 + 778 合同 + 30842 资产）与真实派发器
+        //    （`tree_dispatch::dispatch_trade_kb`）。
+        id: "NT-ACT::nt_act_trade::trade_kb",
+        domain: crate::node::Domain::Act,
+        category: "trade/kb",
+        description: "外贸知识库确定性查询（价格/报价装配/加价规则/客户/合同/资产；精确 SQL + 溯源，算术在程序不在模型）",
+        executability: Executability::Executable,
+        tags: &["trade", "kb", "pricing", "quote", "customer", "contract"],
+        // 取证自 `nt_trade_kb/tool.rs::TradeKbTool::input_schema()` ——
+        // 该 schema 是**跑得通的实现**的一部分，不是先写 schema 再凑实现。
+        // 与 genoffice 同理：能精确声明到字段级，故全量声明。
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"action":{"type":"string","enum":["stats","price","quote","rules","assets","customers","contracts"]},"model":{"type":"string"},"dn":{"type":"string"},"pn":{"type":"string"},"kind":{"type":"string"},"supplier":{"type":"string"},"subcategory":{"type":"string"},"apply":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]},"keyword":{"type":"string"},"country":{"type":"string"},"customer":{"type":"string"},"grade":{"type":"string"},"salesman":{"type":"string"},"order_no":{"type":"string"},"contract_no":{"type":"string"},"kind_asset":{"type":"string"},"stage":{"type":"string"},"domain":{"type":"string"},"name":{"type":"string"},"include_suspect":{"type":"boolean"},"limit":{"type":"integer"}},"required":["action"]}"#,
+        ),
+    },
 ];
 
 /// genoffice 文档引擎的市场清单（**1 条**）。

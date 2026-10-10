@@ -28,34 +28,19 @@
 //!
 //! 实现方在**真正的派发路径**里调
 //! `nt_capability_canary::signal(会话键, 树 id)`
-//! （core 的 `TradeCapabilityRegistry::get()` 已如此）⇒
+//! （core 侧 `tree_dispatch` 的派发函数已如此）⇒
 //! 端口一旦被调用，金丝雀的 `fired_count` 才会动。
 //!
 //! **会话键随本端口一起传达**（2026-10-07，修 `OPEN-DEFECTS` P1-5）：
 //! 金丝雀窗口已按会话分桶，若实现方拿不到会话键，打点就无处归属
 //! ⇒ 端口签名必须携带它。
 
-use std::collections::BTreeMap;
+// ⛔ S4（2026-10-09）：`BTreeMap` 原为影子 `Table` 服务，表已删除 ⇒ import 去掉。
+//    `Mutex` / `OnceLock` 仍被 `test_guard` 所需，**故保留**（clippy 曾把它们
+//    误报为 unused —— 那是因为 `test_guard` 带 `#[cfg(test)]`，非 test 构建下才不可见）。
 use std::sync::{Mutex, OnceLock};
 
-/// 派发函数签名：`输入 id` → `输入负载` → `会话键` → `结构化结果`。
-///
-/// # ⛔⛔ **本签名目前与实际执行形态不匹配 —— 不要据此注册实现**
-///
-/// 实测（2026-10-06）：trade 能力的执行入口是
-/// `TradeCapability::execute_trade`，而它是 **`async fn`**
-/// （`nt_act_trade/capability_registry.rs:32`）。
-///
-/// 本类型是**同步** `fn` 指针 ⇒ **承载不了 async 执行**。
-///
-/// 第二个障碍：`TradeCapabilityRegistry` 只有 `new() -> Self`（实例），
-/// **没有全局单例**，而 `create_default_registry()` 的非测试引用为 0
-/// ⇒ 无捕获的 `fn` 指针**无处取得注册表**。
-///
-/// ⇒ **在签名改为 async（装箱 future）且注册表有全局落点之前，
-/// `register_dispatcher` 不应被真实实现调用。**
-/// 现在唯一正确的用法就是测试（同步、可控），
-/// 而生产里 `dispatch` 返回 `None` ⇒ 调用方 fail-closed ⇒ **与接线前行为一致**。
+/// 派发函数签名：`输入 id` → `输入负载` → `会话键` → `结构化结果`（async 装箱 future）。
 ///
 /// 详见 `docs/architecture/FOLLOWUP-TASKS-2026-10-06.md`。
 /// 装箱 future 的别名 —— **刻意用 `std`，不给本 crate 加 `futures` 依赖**
@@ -64,54 +49,40 @@ pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T
 
 /// 派发函数签名（**async**）。
 ///
-/// # ✅ 签名已与实际执行形态对齐（2026-10-06修正）
+/// # ✅ 当前形态（2026-10-06修正签名，S系列落地，2026-10-10删旧注册表）
 ///
-/// 实测：`TradeCapability::execute_trade` 是 `async fn`
-/// （`nt_act_trade/capability_registry.rs:32`），而 `execute_trade` 的
-/// 非测试调用者为 **0** ⇒ 没有既有 async 上下文约束本端口的形状，
-/// 故**直接对齐 async**，而不是逼实现方用 `block_on` 包一层
-///（后者在 async 上下文里会**嵌套运行时**，是真实的死锁风险）。
-///
-/// **执行器归属**：本端口**不选执行器** —— 谁调用谁提供
-/// （neobot 与 core 都已有 `tokio`）⇒ 端口只产出 future，不drive 它。
+/// - 签名是装箱 future（`BoxFuture`），与 `async fn` 执行入口对齐；
+///   端口只产出 future 不 drive（执行器归属调用方，防嵌套运行时死锁）。
+/// - 生产注册经 `register_dispatcher` 直写脊柱单存储；
+///   `tree_dispatch::ensure_trade_dispatchers` 注册 3 个真实 trade 实现。
+/// - core 侧旧 `TradeCapabilityRegistry` apparatus 已删除（零生产消费者）；
+///   本文件若残留"同步签名/无单例/仅测试可用"旧描述，一律以本段为准。
 ///
 /// # 第三个参数 = 金丝雀**会话键**（2026-10-07）
 ///
 /// 实现方执行成功后要调 `signal(会话键, 树 id)`；窗口按会话分桶
 /// ⇒ 会话键必须从调用方一路传到这里，否则打点无法归属
 ///（修 `OPEN-DEFECTS` P1-5「金丝雀窗口进程全局，多会话互相 reset」）。
-///
-/// # 仍存一个障碍（见 T4.5）
-///
-/// `TradeCapabilityRegistry` 只有 `new() -> Self`（实例），
-/// **无全局单例** ⇒ 无捕获的 `fn` 指针**取不到注册表**。
-/// core 侧需增设全局落点（或改用捕获式注册）。在此之前
-/// `register_dispatcher` 不应被真实实现调用；生产 `dispatch` 返回 `None`
-/// ⇒ 调用方 fail-closed ⇒ **与接线前行为一致**。
 pub type DispatchFn =
     fn(&str, serde_json::Value, &str) -> BoxFuture<'static, Result<serde_json::Value, String>>;
 
-type Table = BTreeMap<String, DispatchFn>;
-
-fn table() -> &'static Mutex<Table> {
-    static T: OnceLock<Mutex<Table>> = OnceLock::new();
-    T.get_or_init(|| Mutex::new(Table::new()))
-}
 
 /// 注册一个能力的派发实现（**覆盖同名**，便于测试重装）。
 ///
 /// 生产应由**实现所在 crate**（core）在播种/装配时调用，**不要**由消费方注册
 /// —— 否则消费方就能为别人的能力提供实现，端口就失去了隔离意义。
+///
+/// # ⛔ S4（2026-10-09）：**单存储**。影子 `Table` 已删除。
+///
+/// 此前是「派发表 + 脊柱」双写，且脊柱写失败被 `let _ =` 吞掉
+/// （S2 暴露的静默饿死形态，由 `spine_sync_failure_count()` 兜底观测）。
+/// 现在**只有脊柱一个存储** ⇒ 不存在「部分成功」⇒ **失败必须如实返 `Err`**：
+/// 先前之所以返 `Ok`（P0 修复时的判断）是因为「派发表已就位，报 Err 是过度宣称」——
+/// 那个前提随 Table 一起消失了，故此处**恢复诚实报错**。
+///
+/// ⚠️ 故 `spine_sync_failure_count()` 的语义随之收紧：它现在是
+///    「历史上失败过的登记次数」，而**当次**失败已由 `Err` 表达。
 pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
-    let mut t = table().lock().map_err(|e| format!("派发表锁投毒: {e}"))?;
-    t.insert(id.to_owned(), f);
-    drop(t);
-    // ⇒ 自动登记到脊柱（存量通路不许在脊柱口径里"消失"）。
-    //    登记失败**不**影响 `register_dispatcher` 的成功语义（派发表已就位），
-    //    但脊柱里会缺项 ⇒ `dispatchable_ids()` 漏报，故用 `sync_one_into_spine`
-    //    的返回值在测试里断言，生产不阻断（派发表才是权威执行面）。
-    // ⇒ 自动登记到脊柱（存量通路不许在脊柱口径里"消失"）。
-    //    登记失败**不**影响 `register_dispatcher` 的成功语义（派发表已就位）。
     //
     // ⛔ **不再传硬编码描述**（S1.3）。修复前恒传
     //    `("", "经 dispatch::register_dispatcher 登记的执行器")`，其危害有二：
@@ -136,7 +107,14 @@ pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
         }
         None => CapabilityDescriptor::new(id, "未在市场清单中声明（元数据缺失）"),
     };
-    let _ = crate::spine::with_spine(|sp| {
+    // ── 单存储写入（S4，2026-10-09）────────────────────────────
+    //
+    // S2 时这里是「派发表 + 脊柱」双写，且脊柱失败被静默吞掉（P0 补了计数兜底）。
+    // S4 删掉影子表 ⇒ 只有脊柱一个存储 ⇒ **失败即整体失败**，如实返 `Err`：
+    // 三个调用点（`nt_act_trade::tree_dispatch`、`nt_http_engine`、
+    // `nt_capability_registry`）全部 `.expect(...)` 或收集 `failed`，
+    // 无一丢弃 Result ⇒ 诚实报错**一定**有人接住。
+    let sync_result = crate::spine::with_spine(|sp| {
         let exec: std::sync::Arc<dyn crate::spine::CapabilityExecutor> =
             std::sync::Arc::new(SpineExecutor::new(desc.clone(), f));
         if sp.contains(id) {
@@ -146,75 +124,114 @@ pub fn register_dispatcher(id: &str, f: DispatchFn) -> Result<(), String> {
         }
     })
     .and_then(|inner| inner);
+
+    if let Err(e) = sync_result {
+        // 计数保留为**历史**指标（P0 建立的）；当次失败由下面的 `Err` 表达。
+        record_spine_sync_failure(id, &e.to_string());
+        return Err(format!("脊柱登记失败: {e}"));
+    }
     Ok(())
 }
 
-/// 派发到某个能力。
+// ── 脊柱登记失败计数 ─────────────────────────────────────────────────
+
+/// 脊柱登记失败累计次数（进程级，**历史**值）。
 ///
-/// - `Ok(Some(v))` ⇒ **真实执行过**，`v` 是实现返回的结果；
-/// - `Ok(None)` ⇒ **本进程没有该能力的实现** ⇒ 调用方**必须** fail-closed；
-/// - `Err(e)` ⇒ 实现已调用但**执行失败**（锁投毒等基础设施问题）。
+/// ⛔ **S4 后语义已变**：单存储下当次失败已由 `register_dispatcher` 的 `Err`
+///    表达，本计数不再是「当次是否静默饿死」的判据（那类形态随 `Table` 删除
+///    而整体消失），而是**累计发生过多少次登记失败**的健康指标。
+/// 判活：持续增长 ⇒ 脊柱锁反复投毒或 id 非法，值得查。
+static SPINE_SYNC_FAILURES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 失败 id 环形缓冲（上限 [`SPINE_SYNC_FAILURE_CAP`]）。
 ///
-/// `session` 原样传给实现 ⇒ 实现成功后的金丝雀打点归属该会话。
-pub fn dispatch(
-    id: &str,
-    input: serde_json::Value,
-    session: &str,
-) -> Result<Option<BoxFuture<'static, Result<serde_json::Value, String>>>, String> {
-    let f = {
-        let t = table().lock().map_err(|e| format!("派发表锁投毒: {e}"))?;
-        t.get(id).copied()
-    };
-    match f {
-        // ⛔ 找不到实现 ⇒ None。**绝不能**退化成 `Ok(Some(json!({})))`
-        //    ——那会让「没实现」看起来像「执行成功」。
-        None => Ok(None),
-        Some(f) => Ok(Some(f(id, input, session))),
+/// ⛔ **刻意不引 `log`**：本 crate 明令「共享 crate 的运行时依赖保持为零」
+///    （见 `Cargo.toml`），加 `log` 会破这条纪律。
+///    且门/健康面读的是**机器可读状态**，不是日志行 —— 失败必须能被
+///    读出来并定位到**具体能力**，否则「计数 > 0」仍然答不出「谁饿死了」。
+static SPINE_SYNC_FAILURE_IDS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// 失败 id 记录上限（防无界增长；被挤掉的是**最旧**的）。
+const SPINE_SYNC_FAILURE_CAP: usize = 32;
+
+fn record_spine_sync_failure(id: &str, _err: &str) {
+    SPINE_SYNC_FAILURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut ids) = SPINE_SYNC_FAILURE_IDS.lock() {
+        if ids.len() >= SPINE_SYNC_FAILURE_CAP {
+            ids.remove(0);
+        }
+        ids.push(id.to_owned());
     }
 }
 
-/// 已注册的实现数量（供门与诊断读取）。
-pub fn registered_count() -> usize {
-    table().lock().map(|t| t.len()).unwrap_or(0)
+/// 脊柱同步失败累计次数（**只增不减**，进程生命周期内）。
+///
+/// 供健康面、诊断 CLI 与门读取。刻意不做自动清零：
+/// 失败是**已发生的事实**，清零会让「曾经饿死过能力」不可追查。
+pub fn spine_sync_failure_count() -> u64 {
+    SPINE_SYNC_FAILURES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 某个 id 在**本进程**是否已注册派发实现（**id 级**探针，只读）。
+/// 最近发生脊柱同步失败的能力 id（**新 → 旧**，已去重，上限 [`SPINE_SYNC_FAILURE_CAP`]）。
 ///
-/// # ⭐ 为什么需要它（两个已有的读数都答不了这道题）
+/// ⛔ 锁投毒时返回空 vec —— **「读不到」不等于「没有失败」**，
+///    故调用方须结合 [`spine_sync_failure_count`] 判读，不可只看本函数。
+pub fn spine_sync_failure_ids() -> Vec<String> {
+    SPINE_SYNC_FAILURE_IDS
+        .lock()
+        .map(|ids| {
+            let mut v: Vec<String> = Vec::new();
+            for id in ids.iter().rev() {
+                if !v.contains(id) {
+                    v.push(id.clone());
+                }
+            }
+            v
+        })
+        .unwrap_or_default()
+}
+
+
+
+
+/// 某个 id 在**本进程**是否可派发（**id 级**探针，只读）。
 ///
-/// - `market::ManifestEntry::executability` 是**仓级编译期常量**：
-///   6 条清单在 `market.rs` 里写死 ⇒ 它答的是「这个能力**设计上**能不能干活」，
-///   不是「**这个进程**里能不能跑」，且**没有任何运行期读者**拿它做派发判断。
-/// - [`registered_count`] `> 0` 只答「**有没有**接上实现」，答不了
-///   「**这个 id** 可不可跑」—— 派发表是**按 id** 的进程级全局表，
-///   不同 id 落在不同装配层（trade / genoffice / 未来第三批），
-///   完全可能「接了 3 个里的 1 个」而计数依然非 0。
-///
-/// ⇒ 上架面（清单、`capability_invoke` 回执、诊断/列表命令）需要一道
-/// **id 级**探针：「它是否真的 runnable **in THIS process**」只能问表本身。
-/// 这是「**写着健康、实际不能跑**」的反面：光看静态字段会**高估**可执行性。
+/// ⛔ **S4（2026-10-09）：实现改道脊柱。**
+/// 原实现 `table().contains_key(id)` 问的是影子表；Table 已删除，
+/// 故改为问**生产派发面本身** —— `spine::dispatch` 是否能给出实现。
+/// 这比原语义**更准**：原表只答「登记过」，答不出「登记过但脊柱缺项」
+/// （那正是 S2 暴露的静默饿死形态）。
 ///
 /// # ⛔ 它**不执行**实现
 ///
-/// 只 `contains_key`，⛔ 不取值、不构造 future、不碰 `session` ⇒ 探针
-/// **零副作用**、零金丝雀打点（打点的语义是「真被执行过」，见本文件头）。
+/// 只解析执行器并丢弃 future，不 drive ⇒ 探针零副作用、零金丝雀打点
+/// （打点语义是「真被执行过」，见本文件头）。
 ///
-/// 锁投毒时返 `false`（fail-closed，与 [`registered_count`] 同款处置）；
-/// 但本表**锁内从不跑用户代码**（`dispatch` 先把 fn 指针拷出来、再在锁外调用）
-/// ⇒ 投毒实际不可达。
+/// 锁投毒时返 `false`（fail-closed）。
 pub fn is_registered(id: &str) -> bool {
-    table().lock().map(|t| t.contains_key(id)).unwrap_or(false)
+    match crate::spine::with_spine(|sp| sp.get(id).is_some()) {
+        Ok(v) => v,
+        Err(_) => false,
+    }
 }
 
-/// 清空派发表（**仅测试用**：进程内注册是全局状态，测试之间需隔离）。
+/// 清空**脊柱**（**仅测试用**：进程内注册是全局状态，测试之间需隔离）。
 ///
-/// ⚠️ 必须与 [`test_guard`] 一起用：派发表是**进程级全局**，
+/// ⛔ **S4（2026-10-09）**：原先清的是影子 `Table`；Table 已删除 ⇒ 改清脊柱。
+///
+/// ⚠️ 必须与 [`test_guard`] 一起用：脊柱是**进程级全局**，
 /// 而测试**并行**执行 ⇒ 一个测试的 `clear_for_tests()` 会清掉另一个刚注册的
-/// 实现（实测 `已注册则真实派发` 因此拿到 `None`）。
+/// 实现（这正是原注释记录的那次实测故障）。
 #[cfg(test)]
 pub fn clear_for_tests() {
-    if let Ok(mut t) = table().lock() {
-        t.clear();
+    let ids: Vec<String> = match crate::spine::global_spine().lock() {
+        Ok(sp) => sp.descriptors().into_iter().map(|d| d.id).collect(),
+        Err(_) => return,
+    };
+    if let Ok(mut sp) = crate::spine::global_spine().lock() {
+        for id in ids {
+            let _ = sp.unregister(&id, 0);
+        }
     }
 }
 
@@ -258,7 +275,7 @@ mod tests {
     fn 未注册必须返回None而非空成功() {
         let _g = test_guard();
         clear_for_tests();
-        let got = dispatch("NT-MIND::trade::nonexistent", serde_json::json!({}), "test:dispatch");
+        let got = crate::spine::dispatch("NT-MIND::trade::nonexistent", serde_json::json!({}), "test:dispatch");
         assert!(
             matches!(got, Ok(None)),
             "无实现必须是 None（让调用方 fail-closed），实得 Ok/Err 已判但有实现={}",
@@ -271,9 +288,9 @@ mod tests {
         let _g = test_guard();
         clear_for_tests();
         register_dispatcher("NT-MIND::trade::x", ok_impl).expect("注册");
-        let fut = dispatch("NT-MIND::trade::x", serde_json::json!({"a":1}), "test:dispatch").expect("派发").expect("有实现");
+        let fut = crate::spine::dispatch("NT-MIND::trade::x", serde_json::json!({"a":1}), "test:dispatch").expect("派发").expect("有实现");
         assert_eq!(block_on(fut), Ok(serde_json::json!({"executed": true})));
-        assert_eq!(registered_count(), 1);
+        assert_eq!(crate::spine::global_spine().lock().expect("锁").len(), 1);
     }
 
     #[test]
@@ -281,7 +298,7 @@ mod tests {
         let _g = test_guard();
         clear_for_tests();
         register_dispatcher("NT-MIND::trade::boom", boom_impl).expect("注册");
-        let fut = dispatch("NT-MIND::trade::boom", serde_json::json!({}), "test:dispatch").expect("派发").expect("有实现");
+        let fut = crate::spine::dispatch("NT-MIND::trade::boom", serde_json::json!({}), "test:dispatch").expect("派发").expect("有实现");
         assert!(matches!(block_on(fut), Err(ref e) if e.contains("实现内部失败")));
     }
 
@@ -291,7 +308,7 @@ mod tests {
         clear_for_tests();
         register_dispatcher("NT-MIND::trade::dup", ok_impl).expect("注册");
         register_dispatcher("NT-MIND::trade::dup", boom_impl).expect("覆盖注册");
-        let fut = dispatch("NT-MIND::trade::dup", serde_json::json!({}), "test:dispatch").expect("派发").expect("有实现");
+        let fut = crate::spine::dispatch("NT-MIND::trade::dup", serde_json::json!({}), "test:dispatch").expect("派发").expect("有实现");
         assert!(block_on(fut).is_err(), "同名应被后者覆盖");
         clear_for_tests();
     }
@@ -302,7 +319,7 @@ mod tests {
         let _g = test_guard();
         clear_for_tests();
         register_dispatcher("NT-MIND::trade::probe", ok_impl).expect("注册");
-        assert!(registered_count() >= 1, "计数非 0 却答不出 id ⇒ 探针没意义");
+        assert!(crate::spine::global_spine().lock().expect("锁").len() >= 1, "脊柱非 0 却答不出 id ⇒ 探针没意义");
         assert!(is_registered("NT-MIND::trade::probe"), "刚注册的 id 必须为真");
         // ⛔ 计数非 0 **不能**推出别的 id 可跑 ⇒ 这正是探针存在的理由。
         assert!(
@@ -385,15 +402,8 @@ pub fn sync_node_into_spine(
 
     let entries: Vec<(String, String, String)> = reg
         .nodes
-        .values()
+.values()
         .filter_map(|n| {
-            // Table 里没有 fn 指针 ⇒ 无从构造 executor ⇒ 不归本函数管
-            // （那是 `register_dispatcher` 的职责，见「方向刻意不对称」）。
-            // 只**探测存在性**；fn 的值在登记时重新取，避免持锁跨越 with_spine。
-            {
-                let t = table().lock().ok()?;
-                t.get(&n.id)?;
-            }
             let meta = |k: &str| {
                 n.metadata
                     .get(k)
@@ -401,6 +411,15 @@ pub fn sync_node_into_spine(
                     .unwrap_or("")
                     .to_owned()
             };
+            // ⛔ S4（2026-10-09）：原先此处用 `table().get(&n.id)?` 探测存在性，
+            //    而 Table 已删除 ⇒ 改为**只探测脊柱里有没有**。
+            //    这是 S4 的关键改法：登记表一旦删除，「fn 指针从哪来」就必须
+            //    改由脊柱自己回答（`SpineExecutor::as_fn_ptr`），
+            //    否则 S1.4 的 license/version 富化会**整体失去数据源**。
+            crate::spine::global_spine()
+                .lock()
+                .ok()?
+                .get(&n.id)?;
             Some((
                 n.id.clone(),
                 meta(crate::market::keys::LICENSE),
@@ -419,8 +438,16 @@ pub fn sync_node_into_spine(
             continue;
         }
         let desc = descriptor_from(reg, &id, &license, &version);
-        let Some(f) = table().lock().ok().and_then(|t| t.get(&id).copied()) else {
-            rejected.push(format!("{id}: Table 中已无 fn 指针"));
+        // ⛔ S4：fn 指针改从**脊柱现有执行器**取（`as_fn_ptr`），
+        //    不再经过影子表。带状态的执行器 `as_fn_ptr() == None`
+        //    ⇒ 与原 `sync_spine_into_dispatch` 同一处置：**跳过并报出，绝不静默降级**。
+        let Some(f) = crate::spine::global_spine()
+            .lock()
+            .ok()
+            .and_then(|sp| sp.get(&id))
+            .and_then(|exec| exec.as_fn_ptr())
+        else {
+            rejected.push(format!("{id}: 脊柱中已无 fn 指针（带状态执行器不参与本同步）"));
             continue;
         };
         let exec: std::sync::Arc<dyn crate::spine::CapabilityExecutor> =
@@ -486,40 +513,14 @@ fn descriptor_from(
     desc
 }
 
-/// 把脊柱里**元信息齐备且能降级为无捕获 fn**的执行器同步进派发表。
+/// ⛔ **`sync_spine_into_dispatch` 已随 `Table` 一并删除（S4，2026-10-09）。**
 ///
-/// ⚠️ 会**覆盖**同名 `Table` 项（`insert` 语义）⇒ 调用前确认这是想要的。
-/// ⚠️ 缺 `license`/`version` 的执行器**不上**派发表（fail-closed，
-///    否则脊柱口径说「可派发」而派发表没有，两边又分叉）。
-///
-/// 返回 `(同步条数, 被跳过 id)`。带状态的执行器一定落在「跳过」里。
-pub fn sync_spine_into_dispatch() -> (usize, Vec<String>) {
-    let Ok(sp) = crate::spine::global_spine().lock() else {
-        return (0, vec!["<锁投毒>".to_owned()]);
-    };
-    let mut n = 0usize;
-    let mut skipped = Vec::new();
-    for d in sp.descriptors() {
-        if d.license.trim().is_empty() || d.version.trim().is_empty() {
-            skipped.push(d.id.clone());
-            continue;
-        }
-        let Some(exec) = sp.get(&d.id) else { continue };
-        // ⛔ 带状态执行器（as_fn_ptr == None）**跳过并报出**，绝不静默降级
-        let Some(f) = exec.as_fn_ptr() else {
-            skipped.push(d.id.clone());
-            continue;
-        };
-        if table()
-            .lock()
-            .map(|mut t| t.insert(d.id.clone(), f).is_none())
-            .unwrap_or(false)
-        {
-            n += 1;
-        }
-    }
-    (n, skipped)
-}
+/// 它是「脊柱 ⇒ 派发表」的**反向灌入**，存在的唯一理由是维护双存储。
+/// 单存储下它**没有作用对象**，且它内置的
+/// 「`as_fn_ptr() == None` ⇒ 跳过并报出」这道门已由
+/// [`sync_node_into_spine`] 以同一处置接管。
+pub const SYNC_SPINE_INTO_DISPATCH_REMOVED: &str =
+    "S4 已删：脊柱→派发表的反向同步在单存储下无作用对象";
 
 #[cfg(test)]
 mod sync_node_tests {
@@ -721,35 +722,148 @@ mod spine_bridge_tests {
         }
         let id = "test::bridge::stateful";
         crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(Stateful))).expect("登记");
-        let (_n, skipped) = sync_spine_into_dispatch();
+
+        // ⛔ **S4（2026-10-09）**：原断言是「带状态执行器**不得**被塞进
+        //    无捕获 fn 指针表」（因为 `sync_spine_into_dispatch` 会**丢状态**）。
+        //    该函数已随 Table 删除 ⇒ 那道门连同它的存在理由一起消失。
+        //
+        // ⇒ 现在的**更强**性质：带状态执行器**原生可派发** ——
+        //    `spine::dispatch` 直接 drive `Arc<dyn CapabilityExecutor>`，
+        //    不经过任何 fn 指针降级 ⇒ 状态**不会丢**。
+        //    这正是单存储相比双存储的净收益，不是「新丢了保护」。
+        let got = crate::spine::dispatch(id, serde_json::json!({}), "sess").expect("脊柱派发");
         assert!(
-            skipped.iter().any(|s| s == id),
-            "带状态执行器必须被跳过并报出（实得 {skipped:?}）"
+            got.is_some(),
+            "带状态执行器必须能由脊柱原生派发（不经 fn 指针降级，状态不丢）"
         );
-        assert!(
-            !table().lock().map(|t| t.contains_key(id)).unwrap_or(true),
-            "带状态执行器不得被塞进无捕获 fn 指针表"
+        assert_eq!(
+            crate::spine::with_spine(|sp| sp.get(id).and_then(|e| e.as_fn_ptr())).expect("锁"),
+            None,
+            "本用例的执行器确实无 fn 指针（确认上面走的是原生路径而非降级）"
         );
         crate::spine::with_spine(|sp| {
             sp.unregister(id, 0).ok();
         });
     }
+}
 
-    /// 缺 license/version 的执行器不上派发表（fail-closed，不得两边分叉）。
+// ── 脊柱同步失败可观测性 ─────────────────────────────────────────────
+
+#[cfg(test)]
+mod spine_sync_failure_tests {
+    use super::{
+        record_spine_sync_failure, spine_sync_failure_count, spine_sync_failure_ids,
+        test_guard,
+    };
+
+    /// ⛔ **本模块的覆盖边界，先读再信**（对齐本仓「绿 ≠ 有效」纪律）：
+    ///
+    /// 真实失败路径只有 `SpineError::Poisoned`（`sp.register`/`sp.replace`
+    /// 在 `contains()` 已判定后不会返回 `AlreadyExists`/`NotFound`）。
+    /// 而制造投毒需要**污染进程级 `global_spine()`** —— `spine.rs` 12 个
+    /// `#[test]` 里只有 4 处取 `test_guard()` 串行 ⇒ 投毒会**并发地**
+    /// 打挂另外 8 个测试。
+    ///
+    /// ⇒ 本模块**不**尝试触发投毒，而是分别锁死两件可确定性验证的事：
+    ///   ① 记录机制本身（计数 + 去重 + 上限）；
+    ///   ② 成功路径**不**污染计数（否则这条计数毫无意义）。
+    /// ⛔ 端到端「投毒 ⇒ register_dispatcher 仍返 Ok 且计数 +1」**未被测试覆盖**，
+    ///    这是**已知缺口**，不是已验证。此处不得据此宣称「已验证不会饿死」。
+
+    /// 记录失败 ⇒ 计数增加且能定位到具体能力 id。
+    ///
+    /// 断言的是「**能读出来并定位到谁**」，不只是「有计数」——
+    /// 后者无法回答「哪个能力饿死了」。
     #[test]
-    fn 缺元信息者不上派发表() {
-        let id = "test::bridge::nometa";
-        crate::spine::with_spine(|sp| {
-            sp.register(std::sync::Arc::new(SpineExecutor::new(
-                CapabilityDescriptor::new(id, "缺元信息"),
-                |_id: &str, i: serde_json::Value, _s: &str| Box::pin(async move { Ok(i) }),
-            )))
+    fn 失败被计数且可定位到能力id() {
+        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
+        let _g = test_guard();
+        let before = spine_sync_failure_count();
+        let before_ids = spine_sync_failure_ids();
+
+        record_spine_sync_failure("test::sync::starved", "脊柱锁投毒");
+
+        assert_eq!(
+            spine_sync_failure_count(),
+            before + 1,
+            "失败必须计数，否则「静默饿死」无从发现"
+        );
+        let ids = spine_sync_failure_ids();
+        assert!(
+            ids.contains(&"test::sync::starved".to_owned()),
+            "必须能定位到饿死的能力 id，实际: {ids:?}"
+        );
+        assert!(ids.len() >= before_ids.len(), "id 列表只增不减");
+    }
+
+    /// 同一 id 多次失败：计数**照增**（次数有意义），但 id 列表**去重**。
+    #[test]
+    fn 重复失败计数累加但id去重() {
+        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
+        let _g = test_guard();
+        let before = spine_sync_failure_count();
+        record_spine_sync_failure("test::sync::dup", "e1");
+        record_spine_sync_failure("test::sync::dup", "e2");
+        assert_eq!(spine_sync_failure_count(), before + 2, "次数必须累加，不能被去重吞掉");
+
+        let ids = spine_sync_failure_ids();
+        assert_eq!(
+            ids.iter().filter(|x| *x == "test::sync::dup").count(),
+            1,
+            "id 列表必须去重"
+        );
+    }
+
+    /// 缓冲区有上限 ⇒ 无界增长不可能（否则计数器本身变成内存泄漏）。
+    #[test]
+    fn 失败id缓冲有上限() {
+        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
+        let _g = test_guard();
+        for i in 0..(super::SPINE_SYNC_FAILURE_CAP + 10) {
+            record_spine_sync_failure(&format!("test::cap::{i}"), "e");
+        }
+        assert!(
+            spine_sync_failure_ids().len() <= super::SPINE_SYNC_FAILURE_CAP,
+            "id 列表必须受 SPINE_SYNC_FAILURE_CAP 约束"
+        );
+        // 推入 cap::0 .. cap::{CAP+9} ⇒ 最旧的 cap::0 **应当**被挤出，
+        // 最新的 cap::{CAP+9} 必须保留。（⛔ 早先误断言 cap::0 必须在 ——
+        // 它是最旧的一条，被挤出才是正确行为。断言写错 ≠ 实现错。）
+        let oldest = "test::cap::0".to_owned();
+        let newest = format!("test::cap::{}", super::SPINE_SYNC_FAILURE_CAP + 9);
+        assert!(
+            spine_sync_failure_ids().contains(&newest),
+            "最新的失败必须保留"
+        );
+        assert!(
+            !spine_sync_failure_ids().contains(&oldest),
+            "最旧的失败应被挤出上限（环形缓冲语义）"
+        );
+    }
+
+    /// 成功登记**不得**污染失败计数 —— 否则这条计数是纯噪音，门读了反而被误导。
+    #[test]
+    fn 成功登记不污染失败计数() {
+        // ⛔ 本模块状态是**进程级全局** ⇒ 必须串行，否则并行测试互相污染
+        //    「失败计数」的读数（本仓已多次踩过共享全局 + 并行测试的坑）。
+        let _g = test_guard();
+        let id = "test::sync::clean";
+        let before = spine_sync_failure_count();
+        super::register_dispatcher(id, |_id: &str, i: serde_json::Value, _s: &str| {
+            Box::pin(async move { Ok(i) })
         })
-        .expect("登记");
-        let (_n, skipped) = sync_spine_into_dispatch();
-        assert!(skipped.iter().any(|s| s == id), "缺元信息者必须被跳过");
-        crate::spine::with_spine(|sp| {
-            sp.unregister(id, 0).ok();
-        });
+        .expect("登记应成功");
+        assert_eq!(
+            spine_sync_failure_count(),
+            before,
+            "⭐ 成功路径必须零污染 —— 否则失败计数无法作为门信号"
+        );
+        assert!(
+            !spine_sync_failure_ids().contains(&id.to_owned()),
+            "成功登记的能力不得出现在失败列表里"
+        );
     }
 }

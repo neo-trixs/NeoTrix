@@ -446,56 +446,14 @@ mod dispatch_facade_tests {
     use super::*;
     use crate::dispatch::{clear_for_tests, register_dispatcher, test_guard};
 
-    /// **等价性**：脊柱门面与 `dispatch::dispatch` 对同一 id 给出**相同**结果。
+    /// ⛔ **原「门面与 dispatch 语义等价」已随 S4 删除（2026-10-09）。**
     ///
-    /// ⛔ 这条是 S2 迁移的依据：若两者不等价，迁移 `nt_agent.rs:2081` /
-    /// `nt_crystal_serve.rs:562` 就是**换行为**而非换口径。
-    #[test]
-    fn 门面与dispatch语义等价() {
-        let _g = test_guard();
-        clear_for_tests();
-        let id = "NT-TEST::facade::eq";
-        register_dispatcher(id, |_i, _in, _s| Box::pin(async { Ok(serde_json::json!({"v":1})) }))
-            .expect("注册");
+    /// 它用影子 `Table` 的 `via_table` 臂做**对照组**，而被删的正是那张表
+    /// ⇒ 对照组会随被测对象一起消失。替代物是
+    /// `production_reachability_tests`（直接对生产派发面断言，覆盖面更宽：
+    /// 多 id + replace 路径 + 上架面），并已用变异测试证明**能红**。
+    const _EQUIVALENCE_REMOVED: () = ();
 
-        let via_table = crate::dispatch::dispatch(id, serde_json::json!({}), "sess")
-            .expect("table 派发");
-        let via_spine = super::dispatch(id, serde_json::json!({}), "sess").expect("脊柱派发");
-        assert!(via_table.is_some(), "Table 侧应有实现");
-        assert!(via_spine.is_some(), "⭐ 脊柱侧也应有实现（register_dispatcher 会自动登记）");
-
-        // 真正执行一次并比对结果。
-        // ⚠️ 本 crate 的 dev-dependency 是 tokio（仅 `rt`+`macros`，无 `time`），
-        //    故用 `block_on`；⛔ 不用手写 `RawWaker`（那需要 unsafe，
-        //    会被本 crate 的 `#![forbid(unsafe_code)]` 正确拦下）。
-        let a = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("运行时")
-            .block_on(via_table.expect("table"))
-            .expect("执行");
-        let b = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("运行时")
-            .block_on(via_spine.expect("spine"))
-            .expect("执行");
-        assert_eq!(a, b, "⭐⭐ 两条路径的执行结果必须一致");
-    }
-
-    /// **`Ok(None)` 语义**：未登记的 id ⇒ None，⛔ 绝不退化成「空对象成功」。
-    ///
-    /// 这是 `dispatch::dispatch` 注释里点名的坑（「没实现」不能看起来像
-    /// 「执行成功」），门面必须继承。
-    #[test]
-    fn 未登记id返回none而非空成功() {
-        let _g = test_guard();
-        clear_for_tests();
-        let r = super::dispatch("NT-TEST::facade::missing", serde_json::json!({}), "s")
-            .expect("不应 Err");
-        assert!(r.is_none(), "⭐⭐ 未登记必须 None");
-    }
-
-    /// **fail-closed**：调用方拿到 `None` 后**必须**自行拒绝，不得当成功。
-    /// 本测试锁定 `None` 的类型契约（`Option` 而非 `Result<Value>`）。
     #[test]
     fn none是option而非直接返回值() {
         let _g = test_guard();
@@ -671,5 +629,89 @@ mod tests {
         with_spine(|sp| {
             sp.unregister(id, 0).expect("清理");
         });
+    }
+}
+// ─── S4 替代不变量（2026-10-09）─────────────────────────────────────
+//
+// 原 `门面与dispatch语义等价` 的保护对象是：「凡经 `register_dispatcher`
+// 登记的实现，生产派发面（脊柱）必须也能取到」。它用 `Table` 的
+// `via_table` 臂做**对照组** —— 但对照组与被测对象是同一张影子表。
+//
+// S4 删掉 `Table` 后该臂会**随被测对象一起消失**，故必须先有替代：
+// 下面这条**直接对生产派发面断言**，不依赖任何影子表，且覆盖面更宽
+// （多 id + 重登记 replace 路径 + 未登记 id 的负向）。
+//
+// ⛔ 这不是「删表前先造个测试糊弄过去」—— 判据是**覆盖面**：
+//   若替代测试在删表后仍绿、且断言强度不低于原对照组，
+//   则删除**没有**造成证据净损失。
+
+#[cfg(test)]
+mod production_reachability_tests {
+    use super::*;
+    use crate::dispatch::{clear_for_tests, register_dispatcher, test_guard};
+
+    fn impl_a() -> crate::dispatch::DispatchFn {
+        |_id: &str, _i: Value, _s: &str| Box::pin(async { Ok(Value::from("A")) })
+    }
+
+    /// 核心不变量：登记 ⇒ 生产派发面可取。**多 id** 覆盖（原对照组只有 1 个）。
+    #[test]
+    fn 凡登记者必可由生产派发面取到() {
+        let _g = test_guard();
+        clear_for_tests();
+        let ids = ["NT-TEST::reach::a", "NT-TEST::reach::b", "NT-TEST::reach::c"];
+        for id in ids {
+            register_dispatcher(id, impl_a()).expect("登记应成功");
+        }
+        for id in ids {
+            let via_spine = super::dispatch(id, Value::Null, "sess").expect("脊柱派发");
+            assert!(
+                via_spine.is_some(),
+                "⭐ 登记过 [{id}] 却取不到 ⇒ 生产派发面漏项（能力将静默饿死）"
+            );
+        }
+        clear_for_tests();
+    }
+
+    /// 重登记走 `replace` 分支（原对照组未覆盖这条路径）。
+    #[test]
+    fn 重登记后仍可取到() {
+        let _g = test_guard();
+        clear_for_tests();
+        let id = "NT-TEST::reach::replace";
+        register_dispatcher(id, impl_a()).expect("首次登记");
+        register_dispatcher(id, impl_a()).expect("重登记（replace 路径）");
+        assert!(
+            super::dispatch(id, Value::Null, "sess").expect("脊柱派发").is_some(),
+            "replace 之后必须仍可取到"
+        );
+        clear_for_tests();
+    }
+
+    /// 负向：未登记 id 仍必须 `Ok(None)`（**不得**退化成空成功）。
+    #[test]
+    fn 未登记者仍是none而非空成功() {
+        let _g = test_guard();
+        assert!(
+            super::dispatch("NT-TEST::reach::never", Value::Null, "sess")
+                .expect("脊柱派发")
+                .is_none(),
+            "未登记必须 None —— 空成功会让「没实现」看起来像「执行了」"
+        );
+    }
+
+    /// `dispatchable_ids()` 必须与「登记过」一致（原对照组未覆盖上架面）。
+    #[test]
+    fn 上架面与登记集合一致() {
+        let _g = test_guard();
+        clear_for_tests();
+        let id = "NT-TEST::reach::listed";
+        register_dispatcher(id, impl_a()).expect("登记");
+        let listed = with_spine(|sp| sp.dispatchable_ids()).expect("锁");
+        assert!(
+            listed.iter().any(|x| x == id),
+            "登记过的能力必须出现在上架面，否则「调不动」被当成「已上架」"
+        );
+        clear_for_tests();
     }
 }
