@@ -723,12 +723,13 @@ html[data-dark="dark"] {
    找不到边界)。openmuse 的做法: 靠 border-bottom 给行一个基线, 选中只用
    左侧一条 2px 竖线 —— 更安静, 且长列表更容易扫。 */
 .convs-scroll { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+/* ⭐ 行高 54（SidebarChatCell 高 54：标题18 + 预览16 + 上下各 9-10）。 */
 .row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   width: 100%;
-  padding: 11px 12px;
+  padding: 9px 12px;
   border: none;
   border-bottom: 1px solid var(--line-soft);
   background: transparent;
@@ -1504,7 +1505,7 @@ html[data-platform="other"] .thread-scroll {
 }
 .search-tag:hover { background: var(--sky-100); border-color: var(--line); }
 .search-tag:active { transform: scale(0.98); }
-.search-tag-ico, .search-box-ico { display: inline-flex; color: var(--ink-300); }
+.search-tag-ico { display: inline-flex; color: var(--ink-300); }
 .search-tag-txt { white-space: nowrap; }
 .search-tag-kbd {
   margin-left: 2px;
@@ -1515,48 +1516,7 @@ html[data-platform="other"] .thread-scroll {
   border-radius: 4px;
   padding: 1px 4px;
 }
-.search-box {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--skype-a35);
-  border-radius: 999px;
-  background: var(--cloud);
-  animation: search-in var(--dur-fast) var(--ease-standard) both;
-}
-@keyframes search-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
-.search-box input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--ink-900);
-  font: inherit;
-  font-size: var(--fs-mini);
-}
-.search-box input::-webkit-search-cancel-button { display: none; }
-.search-count {
-  font-size: 10px;
-  color: var(--ink-300);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.search-x {
-  border: none;
-  background: transparent;
-  color: var(--ink-300);
-  cursor: pointer;
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 6px;
-  flex: 0 0 auto;
-  transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
-}
-.search-x:hover { color: var(--ink-900); background: var(--sky-100); }
+/* 2026-10-10 删行内盒样式（.search-box/input/count/x + search-in）：DOM 已删，僵尸规则同步退役。 */
 /* ── 会话分界标记（聊天头那条标签的「流内」形态）─────────────────────
    原先是 `.chat-head` 里的两行（会话名 + `群组对话 · neo · 2轮`）。撤掉头栏后，
    它改成流的**起点**：一条夹着名字与事实的细线。形制对齐既有 `.dayline`。 */

@@ -1076,61 +1076,57 @@ let showAllConvos = false;
 // 现在接回：标题 / 成员 / 转录正文，三路都命中才算命中。
 let convoQuery = "";
 
-function openSearch(): void {
-  const box = $("search-box");
-  const tag = $("btn-search");
-  box.classList.remove("hidden");
-  tag.classList.add("hidden");
-  tag.setAttribute("aria-expanded", "true");
-  const inp = $("search-input") as HTMLInputElement;
-  inp.focus();
-  inp.select();
-}
 
-function closeSearch(): void {
-  const box = $("search-box");
-  const tag = $("btn-search");
-  box.classList.add("hidden");
-  tag.classList.remove("hidden");
-  tag.setAttribute("aria-expanded", "false");
-  const inp = $("search-input") as HTMLInputElement;
-  if (inp.value) {
-    // 保留查询词但收起输入框：关掉搜索**不该**丢掉筛选结果
-    // （下次展开还要看到同一批）。「清空查询」是另一件事。
-    inp.blur();
-    return;
-  }
-  convoQuery = "";
-  renderPanes();
-}
 
-$("btn-search").onclick = openSearch;
-$("search-close").onclick = closeSearch;
-// ⭐ 搜索防抖 200ms（douchat 启发式）：每击都重渲染全列表，
-//   ⛔ 长列表下输入会卡顿。200ms 内新输入进来就取消上一次。
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-$("search-input").addEventListener("input", (e) => {
-  const v = (e.target as HTMLInputElement).value;
-  if (searchTimer !== undefined) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => {
-    searchTimer = undefined;
-    convoQuery = v;
-    renderPanes();
-  }, 200);
-});
-$("search-input").addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { e.stopPropagation(); closeSearch(); }
-  if (e.key === "Enter") {
-    // 回车跳到第一条命中并收起输入框 —— 搜索的终点是「打开它」，不是「看结果」
-    const first = $("convs-scroll").querySelector<HTMLButtonElement>(".row");
-    if (first) { first.click(); closeSearch(); }
-  }
-});
+// ⭐ 搜索标签 → 开面板（lorca SidebarSearchBar.onActivate：框永不吃键盘，点它开 palette）。
+//   行内过滤盒（openSearch/closeSearch + #search-box）同步退役 —— 两个搜索入口必打架。
+//   convoQuery 保留空串（renderPanes 过滤直通，⛔ 不删变量防别处引用）。
+$("btn-search").onclick = () => openPalette();
 // ⌘K / Ctrl+K：搜索是**键盘第一入口**，不该是鼠标用户才找得到的角落功能
 window.addEventListener("keydown", (e) => {
-''  // ⭐ ⌘K → 命令面板（lorca palette 范式，2026-10-10）。
-  //   ⛔ 原来 toggle 行内搜索，现改道面板。行内搜索函数（openSearch/closeSearch）
-  //   保留 —— 搜索标签（#btn-search）照用，两者并存（见 palette.ts 头注）。
+''// ─── ⌘1–9 切会话 + 按住⌘显序号（2026-10-10，lorca Sidebar 快捷范式）────────
+//   ⛔ 序号显示延迟 0.25s —— 快按 ⌘C 之类不能闪一下序号（lorca 同款等待）。
+//   ⛔ 只取可见行（.row），顺序即 DOM 顺序（= 列表显示顺序，不过滤隐藏）。
+let cmdHintTimer: ReturnType<typeof setTimeout> | undefined;
+let cmdHintsOn = false;
+function setCmdHints(on: boolean): void {
+  document.querySelectorAll<HTMLElement>("#convs-scroll .row").forEach((row, i) => {
+    const stamp = row.querySelector<HTMLElement>(".row-time");
+    if (!stamp) return;
+    if (on && i < 9) {
+      if (!stamp.dataset["real"]) stamp.dataset["real"] = stamp.textContent ?? "";
+      stamp.textContent = `⌘${i + 1}`;
+    } else if (stamp.dataset["real"] !== undefined) {
+      stamp.textContent = stamp.dataset["real"];
+      delete stamp.dataset["real"];
+    }
+  });
+}
+window.addEventListener("keydown", (e) => {
+  // 纯 ⌘ 按下（无其他键）：启动 0.25s 显序号计时
+  if (e.key === "Meta" && cmdHintTimer === undefined) {
+    cmdHintTimer = setTimeout(() => { cmdHintTimer = undefined; cmdHintsOn = true; setCmdHints(true); }, 250);
+    return;
+  }
+  // ⌘+数字：跳行（⛔ 0.25s 内按出也照跳 —— 显序号只是提示，不门控功能）
+  if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
+    const rows = document.querySelectorAll<HTMLButtonElement>("#convs-scroll .row");
+    const target = rows[Number(e.key) - 1];
+    if (target) { e.preventDefault(); target.click(); }
+    return;
+  }
+  // 别的键下来 = 不是纯按⌘：取消计时 + 藏序号（⛔ 没显示时不扫 DOM）。
+  if (cmdHintTimer !== undefined) { clearTimeout(cmdHintTimer); cmdHintTimer = undefined; }
+  if (cmdHintsOn) { cmdHintsOn = false; setCmdHints(false); }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.key === "Meta") {
+    if (cmdHintTimer !== undefined) { clearTimeout(cmdHintTimer); cmdHintTimer = undefined; }
+    if (cmdHintsOn) { cmdHintsOn = false; setCmdHints(false); }
+  }
+});
+  // ⭐ ⌘K → 命令面板（lorca palette 范式，2026-10-10）。
+  //   2026-10-10 搜索标签也改道面板（lorca：框永不吃键盘）——行内过滤已退役，无并存。
   //   ⛔ 面板开着时 Esc 关面板（面板自己吃），这里只管"没开时别误触"。
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();

@@ -59,25 +59,12 @@
                  （`main.ts:1099`）。搜索要同时命中会话标题 / 成员 / 转录正文。
             -->
             <div class="search-slot" id="search-slot" data-plugin-section="search">
-              <button class="search-tag" id="btn-search" type="button" aria-expanded="false">
+              <button class="search-tag" id="btn-search" type="button" title="搜索（⌘K）">
                 <span class="search-tag-ico" data-icon="search"></span>
                 <span class="search-tag-txt">搜索</span>
                 <kbd class="search-tag-kbd">⌘K</kbd>
               </button>
-              <div class="search-box hidden" id="search-box">
-                <span class="search-box-ico" data-icon="search"></span>
-                <input
-                  id="search-input"
-                  type="search"
-                  placeholder="搜会话与消息"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-                <span class="search-count" id="search-count"></span>
-                <button class="search-x" id="search-close" type="button" title="关闭（Esc）">
-                  <span data-icon="x"></span>
-                </button>
-              </div>
+              <!-- 2026-10-10 删行内过滤盒：搜索唯一入口是 ⌘K 面板（lorca 同款）。 -->
             </div>
             <button class="icon-btn" id="btn-read-all" data-icon="check-all" title="全部标已读" aria-label="全部标已读" hidden></button>
             <button class="icon-btn" id="btn-new" data-icon="plus" title="新对话"></button>

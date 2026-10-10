@@ -34,6 +34,8 @@ const main = readFileSync(MAIN, "utf-8");
 const html = readFileSync(HTML, "utf-8");
 const TS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/thread.ts"), "utf-8");
 const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/settings.html"), "utf-8");
+const settingsCss = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.css"), "utf-8");
+const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts"), "utf-8");
 
 let fail = 0;
 function check(name, ok, hint) {
@@ -98,5 +100,20 @@ check("⑪ 未读 pill tertiary（非蓝）",
   /\.row\s+\.unread\s*\{[^}]*background:\s*var\(--ink-300\)/.test(css),
   "未读 badge 被改回蓝色？");
 
-console.log(fail === 0 ? "\nALL PASS (11/11)" : `\n${fail} FAIL`);
+check("⑫ 设置 heading 卡（13b 标题 + 12px 卡 + 12 字行）",
+  /\.slabel\s*\{[^}]*font-size:\s*13px[^}]*font-weight:\s*700/.test(settingsCss) &&
+  /\.ocard\s*\{[^}]*border-radius:\s*12px[^}]*box-shadow:\s*none/.test(settingsCss),
+  "设置卡回退到玻璃拟态了？");
+
+check("⑬ 搜索唯一入口面板（行内盒 DOM/CSS/函数全退役）",
+  !html.includes('id="search-box"') &&
+  !TS_MAIN.includes("function openSearch(") &&
+  (TS_MAIN.includes("openPalette()") && TS_MAIN.includes("btn-search")),
+  "行内搜索残留或标签未改道面板");
+
+check("⑭ ⌘1-9（数字跳行 + 按住显序号）",
+  TS_MAIN.includes("cmdHintTimer") && TS_MAIN.includes("setCmdHints"),
+  "⌘1-9 逻辑丢了");
+
+console.log(fail === 0 ? "\nALL PASS (14/14)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);
