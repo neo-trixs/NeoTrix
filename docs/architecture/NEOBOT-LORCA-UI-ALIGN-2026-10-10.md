@@ -84,3 +84,17 @@
 - [ ] ⛔ 阻塞：`neotrix-core/benches/agent_eval.rs` 被他窗 staged 删除，
   Cargo.toml 第 235 行还声明它 → 所有 cargo 构建失败。
   用户决定等他窗收尾，本轮只做前端（vite 验证），不打包。
+
+## 模块映射（2026-10-10，Go 空壳 ↔ neobot 空壳）
+| Go desktop/ | neobot-ui | 说明 |
+|---|---|---|
+| mainwindow.go（三分栏） | index.html + main.ts（selectConvo/renderPanes/refreshAll） | 结构同；编排留 main |
+| sidebar.go（行/搜索/页脚） | main.ts（renderPanes/行/右键/⌘1-9） | ⛔ 未单拆文件（与 500 行交叉引用硬拆风险大于收益；节注释标 Go 对应） |
+| chat.go（转录/气泡/空态） | thread.ts | 同名不同姓（thread=历史名；改名 churn 无行为收益，不动） |
+| composer.go（输入单元） | **composer.ts（本轮新拆）** | autogrow/drafts/占位/发送态/附件 + initComposer 注入 |
+| palette.go（动作/会话/设置） | palette.ts | 三区+评分+searchOnly 对齐 PaletteItems |
+| settings*.go（9 页） | settings.html/settings.ts（4 页） | 通用/供应商/机器人/用量；缺五页要后端 |
+| cards.go（权限卡） | — | 无后端数据类型，不建死 UI |
+| inspector.go | index.html #inspector + main.ts | 检查器已存在（lorca 复刻注） |
+| overlay/attention/notifier | toast/ctxmenu/sheet.ts | 轻量对应，不单设模块 |
+| marketplace*.go/onboarding.go | — | 无后端/流程，不建 |

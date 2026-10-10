@@ -37,6 +37,10 @@ import {
   agentTraceHtml, pushAgentMsg, setThreadActions,
 } from "./thread";
 import { turnRanEngine, turnTaskToAttach } from "./turn_task";
+import {
+  autogrow, restoreDraft, persistDraft, updateSendState, setRunning, allDrafts,
+  renderAttChips, getPendingAtts, clearPendingAtts, initComposer,
+} from "./composer";
 import { openPalette, closePalette, paletteOpen, setPaletteActions } from "./palette";
 import "./palette.css";
 import { diffLines, type DiffResult } from "./diff";
@@ -152,7 +156,7 @@ $("btn-new").addEventListener("click", () => {
   renderPanes();
   input.focus();
 });
-let pendingAtts: AttInfo[] = [];
+/* 2026-10-10 pendingAtts 搬 composer.ts（作曲单元所有；onSend 经 get/clearPendingAtts 用）。 */
 
 // ─── 头像 / toast ───
 // avatarBg 来自 theme.ts（主题单一源，此处无本地定义）。
@@ -350,27 +354,7 @@ async function ensureSendConvo(): Promise<string> {
 }
 /** 过程系统行（任务事件入流：认领/可见/取消/重跑/重命名/删除/接管）。 */
 
-// ─── 作曲区（textarea 自增高；Enter 发送，Shift+Enter 换行） ───
-function autogrow(): void {
-  input.style.height = "auto";
-  input.style.height = Math.min(input.scrollHeight, 120) + "px";
-}
-function allDrafts(): Record<string, string> {
-  // 存量单字符串草稿（旧版）视为未落库新对话的草稿，读一次即迁走。
-  const raw = load<unknown>(K.drafts, {});
-  if (typeof raw === "string") return raw ? { "": raw } : {};
-  if (raw && typeof raw === "object") return raw as Record<string, string>;
-  return {};
-}
-function restoreDraft(): void {
-  input.value = allDrafts()[currentConvo()] ?? "";
-  autogrow();
-}
-function persistDraft(): void {
-  const all = allDrafts();
-  all[currentConvo()] = input.value;
-  save(K.drafts, all);
-}
+/* 2026-10-10 作曲输入单元搬 composer.ts（autogrow/drafts/persist；selectConvo 留 main）。 */
 /** 切会话统一入口：存旧（input 事件已实时存）、标已读、取新草稿、渲染。 */
 function selectConvo(id: string): void {
   save(K.selConvo, id);
@@ -395,85 +379,9 @@ function closeAllSheets(): void {
     });
   }
 }
-// token 估算 + 发送键状态（对齐主 App InputArea：空禁发、估算、生成中占位）。
-function updateSendState(): void {
-  const has = input.value.trim().length > 0 || pendingAtts.length > 0;
-  const est = $("tok-est");
-  est.classList.toggle("hidden", !has);
-  if (has) est.textContent = `≈${Math.max(1, Math.round(input.value.length / 4))} tok`;
-  (sendBtn as HTMLButtonElement).toggleAttribute("disabled", !has && !shell.running);
-  // ⭐ 占位动态（lorca chatPlaceholder：DM 报 bot 名；多人带 @ 提示；⛔ 中文译法，结构照搬）。
-  const ci = cache.convos.find((x) => x.id === currentConvo());
-  let idle = "输入消息…（Enter 发送，Shift+Enter 换行）";
-  if (ci) {
-    if (ci.kind === "dm") idle = `给 ${peerOf(ci, load<string>(K.me, "neo") || "neo")} 发消息…`;
-    else if (ci.members.length > 1) idle = `给 ${ci.title} 发消息…（@ 指定一人）`;
-    else idle = `给 ${ci.title} 发消息…`;
-  }
-  input.placeholder = shell.running ? "生成中仍可输入，下一条稍后发送…" : idle;
-}
-input.addEventListener("input", () => { persistDraft(); autogrow(); updateSendState(); });
-function setRunning(on: boolean): void {
-  shell.running = on;
-  // ↑ 发送 / ■ 停止（图标即状态，无需读字）。
-  sendBtn.innerHTML = icon(on ? "stop" : "arrow-up", 18);
-  sendBtn.classList.toggle("stop", on);
-  sendBtn.title = on ? "停止（草稿保留）" : "发送";
-  updateSendState();
-  renderThread();
-}
-sendBtn.onclick = onSend;
-input.addEventListener("keydown", (e) => {
-  // ⭐ IME 组字期间 Enter 是**选词确认**，不是发送。
-  //   ⛔ 缺这行：中文输入法选第二个候选词时，整句话被提前发出去了。
-  if (e.isComposing) return;
-  const cmdEnter = load<string>(PREF_ENTER, "enter") === "cmdenter";
-  const want = e.key === "Enter" && (cmdEnter ? (e.metaKey || e.ctrlKey) : !e.shiftKey);
-  if (want) { e.preventDefault(); void onSend(); }
-});
+/* 2026-10-10 发送态/监听搬 composer.ts（updateSendState/setRunning/keys；initComposer 接线）。 */
 
-// ─── 附件（作曲区待发 + 会话落库；图直显，文件/视频芯片） ───
-$("btn-attach").addEventListener("click", () => void onAttach());
-async function onAttach(): Promise<void> {
-  const convo = currentConvo();
-  let picked: string[] | null = null;
-  try {
-    const sel = await openDialog({ multiple: true, title: "添加附件" });
-    if (!sel) return;
-    picked = (Array.isArray(sel) ? sel : [sel]).filter((p): p is string => typeof p === "string");
-  } catch (e) { toast(`选择失败：${String(e).slice(0, 60)}`, "err"); return; }
-  for (const p of picked.slice(0, 5)) {
-    try {
-      const id = await ntInvoke<string>("neobot_attach_add", { convoId: convo, srcPath: p });
-      const rows = await ntInvoke<AttRow[]>("neobot_attachments", { convoId: convo });
-      const row = rows.find((r) => r.id === id);
-      if (row) pendingAtts.push({ id: row.id, kind: row.kind, name: row.name, path: row.path });
-    } catch (e) { toast(`附件失败：${String(e).slice(0, 60)}`, "err"); }
-  }
-  renderAttChips();
-  updateSendState();
-}
-function renderAttChips(): void {
-  const box = $("attchips");
-  box.classList.toggle("hidden", pendingAtts.length === 0);
-  box.innerHTML = "";
-  for (const a of pendingAtts) {
-    const chip = document.createElement("span");
-    chip.className = "attchip";
-    const thumb = a.kind === "image" ? `<img src="${convertFileSrc(a.path)}" alt="" />` : "";
-    chip.innerHTML = `${thumb}<span>${esc(a.name)}</span><button data-unatt="${esc(a.id)}" title="移除">✕</button>`;
-    box.appendChild(chip);
-  }
-  box.querySelectorAll<HTMLButtonElement>("[data-unatt]").forEach((b) => {
-    b.onclick = async () => {
-      const id = b.dataset["unatt"] ?? "";
-      try { await ntInvoke("neobot_attach_remove", { id }); } catch { /* 行没了就行 */ }
-      pendingAtts = pendingAtts.filter((a) => a.id !== id);
-      renderAttChips();
-      updateSendState();
-    };
-  });
-}
+/* 2026-10-10 附件搬 composer.ts（onAttach/renderAttChips）。 */
 
 // ─── 模型切换器（池子聚合；无回显选项——回显仅后端保底，前端不暴露） ───
 function modelSel(): ModelSel | null { return load<ModelSel | null>(K.model, null); }
@@ -650,7 +558,7 @@ async function onSend(): Promise<void> {
   // 跳过增量 —— 那一轮其实照跑照烧，见 `requestStop` 的注释）。
   if (shell.running) { void requestStop(); return; }
   const text = input.value.trim();
-  const atts = pendingAtts.slice();
+  const atts = getPendingAtts();
   if (!text && atts.length === 0) return;
   // ── runLock（精确对齐 openmuse chat.tsx:352 的 runLock 条件）────────
   // 这条不是照抄：NeoBot 有一个**真实**的双发洞。onSend 是 async，而
@@ -682,7 +590,7 @@ async function doSend(text: string, atts: AttInfo[]): Promise<void> {
     ? `${text}\n[附件：${atts.map((a) => a.name).join("、")}]`
     : text || `[附件：${atts.map((a) => a.name).join("、")}]`;
   pushMsg(convo, "user", text || `(附件 ${atts.length} 个)`, atts);
-  input.value = ""; pendingAtts = []; renderAttChips(); persistDraft();
+  input.value = ""; clearPendingAtts(); renderAttChips(); persistDraft();
   { const all = allDrafts(); delete all[""]; save(K.drafts, all); }
   autogrow();
   // 对话 URL 闭环（网页任务最优解）：帖 URL 即上板 + 后端自动解析。
@@ -2043,6 +1951,12 @@ window.addEventListener("error", (ev) => {
   showBootError("window.onerror", (ev as ErrorEvent).message || (ev as ErrorEvent).error);
 });
 paintIcons();
+// ⭐ 作曲区接线（composer.ts 单元；⛔ onSend 编排留 main，peerOf/enterkey 经注入防循环）。
+initComposer({
+  onSend: () => void onSend(),
+  isCmdEnter: () => load<string>(PREF_ENTER, "enter") === "cmdenter",
+  peerOf,
+});
 setPaletteActions({
   // ⛔ 注入点与 setThreadActions 并列 —— 面板要调的全是 main.ts 局部函数，
   //   只能注不能 import（循环依赖见 palette.ts 头注）。

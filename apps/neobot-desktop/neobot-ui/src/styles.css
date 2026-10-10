@@ -1475,13 +1475,15 @@ html[data-platform="other"] .thread-scroll {
    侧栏已经因为砍掉工作台/右栏变窄了，再叠一层浮层是往反方向走。
    标签宽度随内容收，不占满：`.search-slot` 自己是 1 1 auto，打字时才长开。 */
 .search-slot { flex: 1 1 auto; min-width: 0; display: flex; }
+/* ⭐ 搜索标签高 30（Go search field Height 30；pill/13字已有）。 */
 .search-tag {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
   max-width: 100%;
-  padding: 5px 10px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--line-soft);
   border-radius: 999px;
   background: var(--cloud);
