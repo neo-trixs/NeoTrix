@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="159 200 700 700" width="1024" height="1024" role="img" aria-label="NeoBot">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="131 122 760 760" width="1024" height="1024" role="img" aria-label="NeoBot">
   <title>NeoBot</title>
   <!-- NeoBot 彩豚：以上游 dsh 0.19.1 黑剪影为基，改侧视海豚（喙+笑线+横尾+镰状背鳍，鲨为尖吻+鳃+竖尾）。
        mac squircle 只描边不填底故透明；液态玻璃 = 体表高光 + 虹彩背线 + 气泡 + 淡辉。原创不临摹。 -->
@@ -25,76 +25,93 @@
   </defs>
 
 
-  <rect x="64" y="64" width="896" height="896" rx="212" ry="212" fill="#ffffff" fill-opacity="0.05"/>
-  <rect x="64" y="64" width="896" height="896" rx="212" ry="212" fill="none" stroke="#c9d2d8" stroke-width="10" opacity="0.55"/>
-  <rect x="80" y="80" width="864" height="864" rx="200" ry="200" fill="none" stroke="#ffffff" stroke-width="3" opacity="0.35"/>
+  <!-- ⭐ v4 删圆角框：站立角色不需要画框，框会抢主体。 -->
 
   <g>
             </g>
 
 
   <!-- ═══════════════════════════════════════════════════════════
-       v3 Q 版重画（2026-10-10）：可爱丰满圆润有神。
-       ⛔ 旧版是写实侧面剪影 —— 小尺寸下浅色身体糊成一片，只剩深色鳍。
-       新版三条：
-       ① 大脑袋（头占全身 40%，幼态比例 = 可爱）
-       ② 正面大眼 + 腮红 + 咧嘴（表情占脸 1/3）
-       ③ 粗深色 rim 全身（小尺寸靠它认轮廓）
+       v4 站立版（2026-10-10）：像个小孩子一样头上脚下。
+       ⛔ v3 是横着游的 —— 用户要的是站着的。前后完全不同构图，
+       故整体重画，不是微调。
+       结构（从后往前）：背鳍 nub → 尾鳍双脚 → 身体主干 →
+       肚皮 → 侧鳍小手 → 脸（双眼+腮红+张嘴）。
        ═══════════════════════════════════════════════════════════ -->
-  <!-- 背鳍：圆钝小三角（⛔ 不要尖 —— 尖像鲨鱼） -->
-  <path d="M500 360 C 512 300 534 262 566 250 C 562 292 558 326 560 356 C 540 362 518 362 500 360 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="14" stroke-linejoin="round"/>
-  <path d="M500 360 C 512 300 534 262 566 250 C 562 292 558 326 560 356 C 540 362 518 362 500 360 Z"
+
+  <!-- 脑后小背鳍（⛔ 只露个尖：站立正面看不见整片背鳍，硬画大会怪） -->
+  <path d="M492 210 C 498 170 510 148 524 142 C 522 170 520 192 522 212 Z"
+        fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M492 210 C 498 170 510 148 524 142 C 522 170 520 192 522 212 Z"
         fill="url(#nbFin)"/>
 
-  <!-- 身体：圆滚主干。头大（左）尾细（右），肚皮鼓。 -->
-  <path d="M148 540
-           C 150 460 210 392 300 372
-           C 390 352 470 350 550 368
-           C 630 386 700 400 756 418
-           L 846 372 C 858 366 866 376 856 386 L 786 436 L 858 474
-           C 866 480 858 490 848 486 L 748 460
-           C 700 540 620 610 510 636
-           C 400 662 270 640 196 596
-           C 160 574 144 558 148 540 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="22" stroke-linejoin="round"/>
-  <path d="M148 540
-           C 150 460 210 392 300 372
-           C 390 352 470 350 550 368
-           C 630 386 700 400 756 418
-           L 846 372 C 858 366 866 376 856 386 L 786 436 L 858 474
-           C 866 480 858 490 848 486 L 748 460
-           C 700 540 620 610 510 636
-           C 400 662 270 640 196 596
-           C 160 574 144 558 148 540 Z"
+  <!-- 尾鳍双脚：左右分开当小脚站（⛔ 中间必须留缺口 —— 连起来就是鱼尾不是脚） -->
+  <g>
+    <path d="M410 780 C 370 800 340 830 334 862 C 368 862 404 850 428 828 C 434 812 426 794 410 780 Z"
+          fill="none" stroke="url(#nbEdge)" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M410 780 C 370 800 340 830 334 862 C 368 862 404 850 428 828 C 434 812 426 794 410 780 Z"
+          fill="url(#nbFin)"/>
+    <path d="M614 780 C 654 800 684 830 690 862 C 656 862 620 850 596 828 C 590 812 598 794 614 780 Z"
+          fill="none" stroke="url(#nbEdge)" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M614 780 C 654 800 684 830 690 862 C 656 862 620 850 596 828 C 590 812 598 794 614 780 Z"
+          fill="url(#nbFin)"/>
+  </g>
+
+  <!-- 身体主干：大脑袋 + 圆肚皮一整颗（⛔ 头身不分节 —— 分节像雪人） -->
+  <path d="M512 196
+           C 640 196 724 300 724 440
+           C 724 560 680 680 600 748
+           C 560 788 464 788 424 748
+           C 344 680 300 560 300 440
+           C 300 300 384 196 512 196 Z"
+        fill="none" stroke="url(#nbEdge)" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M512 196
+           C 640 196 724 300 724 440
+           C 724 560 680 680 600 748
+           C 560 788 464 788 424 748
+           C 344 680 300 560 300 440
+           C 300 300 384 196 512 196 Z"
         fill="url(#nbSea)"/>
 
-  <!-- 肚皮：鼓起来的浅色（⛔ 只占下半，不漫到脸 —— 上版肚皮漫到下巴把脸洗了） -->
-  <path d="M200 580 C 280 622 400 640 510 622 C 600 606 668 560 710 508
-           C 660 566 570 612 470 624 C 370 636 260 616 196 586 Z"
-        fill="url(#nbBelly)" opacity="0.9"/>
+  <!-- 肚皮：正面大块浅色（⛔ 正面视角肚皮就是前胸，占身体 1/3） -->
+  <path d="M400 500 C 460 480 564 480 624 500
+           C 640 580 610 680 560 724
+           C 520 758 504 758 464 724
+           C 414 680 384 580 400 500 Z"
+        fill="url(#nbBelly)" opacity="0.92"/>
 
-  <!-- 胸鳍：小圆翅贴在肚皮上（⛔ 不挥了 —— 上版挥手鳍单独竖着，小尺寸下像翅膀） -->
-  <path d="M400 600 C 380 630 368 660 370 688 C 398 680 418 656 428 628 C 420 616 410 606 400 600 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
-  <path d="M400 600 C 380 630 368 660 370 688 C 398 680 418 656 428 628 C 420 616 410 606 400 600 Z"
-        fill="url(#nbFin)" opacity="0.95"/>
-
-  <!-- 脸：大眼 + 腮红 + 咧嘴（占脸 1/3，表情密度拉满） -->
+  <!-- 侧鳍小手：左右张开像要抱抱（⛔ 贴肚皮会藏没，小尺寸看不见） -->
   <g>
-    <!-- ⭐ 眼白描边 4px：du82 纪律 —— 小尺寸下靠线不靠面。
-         无边时白眼仁跟浅色肚皮糊成一片，32px 下眼睛直接消失。 -->
-    <ellipse cx="288" cy="492" rx="58" ry="62" fill="none" stroke="url(#nbEdge)" stroke-width="7"/>
-    <ellipse cx="288" cy="492" rx="58" ry="62" fill="#ffffff"/>
-    <circle cx="298" cy="501" r="30" fill="#1b3a4a"/>
-    <circle cx="310" cy="486" r="10" fill="#ffffff"/>
-    <circle cx="284" cy="515" r="5" fill="#ffffff" opacity="0.85"/>
-    <circle cx="306" cy="510" r="3" fill="#ffffff" opacity="0.9"/>
+    <path d="M308 560 C 268 570 238 596 228 628 C 258 634 292 624 312 600 C 314 586 312 572 308 560 Z"
+          fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M308 560 C 268 570 238 596 228 628 C 258 634 292 624 312 600 C 314 586 312 572 308 560 Z"
+          fill="url(#nbFin)"/>
+    <path d="M716 560 C 756 570 786 596 796 628 C 766 634 732 624 712 600 C 710 586 712 572 716 560 Z"
+          fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M716 560 C 756 570 786 596 796 628 C 766 634 732 624 712 600 C 710 586 712 572 716 560 Z"
+          fill="url(#nbFin)"/>
   </g>
-  <ellipse cx="238" cy="542" rx="30" ry="18" fill="#ff9fb0" opacity="0.6"/>
-  <ellipse cx="372" cy="552" rx="20" ry="12" fill="#ff9fb0" opacity="0.45"/>
-  <!-- ⭐ 张嘴笑：闭嘴微笑→开心张嘴。卡通人物范式的核心一笔。
-       深色口腔 + 粉舌，嘴角上扬。⛔ 嘴不能太大（超过脸宽 1/3 就变惊讶）。 -->
-  <path d="M192 542 C 244 552 310 560 358 554 C 350 578 310 592 262 588 C 222 584 198 564 192 542 Z" fill="#1b3a4a" stroke="url(#nbEdge)" stroke-width="5"/>
-  <ellipse cx="275" cy="572" rx="26" ry="12" fill="#ff7a95"/>
+
+  <!-- 脸：双眼 + 腮红 + 张嘴（占脸 1/3，表情密度拉满） -->
+  <g>
+    <ellipse cx="428" cy="420" rx="46" ry="50" fill="none" stroke="url(#nbEdge)" stroke-width="6"/>
+    <ellipse cx="428" cy="420" rx="46" ry="50" fill="#ffffff"/>
+    <circle cx="436" cy="428" r="23" fill="#1b3a4a"/>
+    <circle cx="446" cy="416" r="8.5" fill="#ffffff"/>
+    <circle cx="424" cy="442" r="4" fill="#ffffff" opacity="0.85"/>
+  </g>
+  <g>
+    <ellipse cx="596" cy="420" rx="46" ry="50" fill="none" stroke="url(#nbEdge)" stroke-width="6"/>
+    <ellipse cx="596" cy="420" rx="46" ry="50" fill="#ffffff"/>
+    <circle cx="588" cy="428" r="23" fill="#1b3a4a"/>
+    <circle cx="598" cy="416" r="8.5" fill="#ffffff"/>
+    <circle cx="586" cy="442" r="4" fill="#ffffff" opacity="0.85"/>
+  </g>
+  <ellipse cx="368" cy="492" rx="26" ry="16" fill="#ff9fb0" opacity="0.6"/>
+  <ellipse cx="656" cy="492" rx="26" ry="16" fill="#ff9fb0" opacity="0.6"/>
+  <path d="M452 500 C 486 508 538 508 572 500 C 566 534 534 552 512 552 C 490 552 458 534 452 500 Z"
+        fill="none" stroke="url(#nbEdge)" stroke-width="5"/>
+  <path d="M452 500 C 486 508 538 508 572 500 C 566 534 534 552 512 552 C 490 552 458 534 452 500 Z"
+        fill="#1b3a4a"/>
+  <ellipse cx="512" cy="534" rx="22" ry="10" fill="#ff7a95"/>
 </svg>
