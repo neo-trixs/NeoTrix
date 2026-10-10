@@ -1,5 +1,10 @@
 # 主树 88 处未提交改动 —— 保全清单与归属不可判定说明（2026-10-10）
 
+> ✅ **已于同日解决**：其他窗口全部关停后，经整树验证分 7 批落账，
+> 工作树现为 **0 脏文件**。本文档保留为**决策依据与教训**——
+> 特别是 §2「为什么当时不能代提」，以及落账过程中查出的真实断裂。
+> 解决结果见 §5。
+
 > **这不是一次提交，是一次保全。** 目的：把「88 处改动不在任何提交里」这个
 > 已知高风险状态，转换成「88 处改动已落盘可恢复 + 归属已查清为何不能代提」。
 > 依据：AGENTS.md §1 收工义务 + 2026-09-28 实测事故（22 worktree 占 28G、
@@ -63,3 +68,41 @@ tar -xzf .neotrix/worktree-salvage/2026-10-10/untracked-files.tar.gz
 
 ⚠️ 本清单为**取证快照**。文件集合随时变，恢复前务必重跑
 `git status --porcelain` 核对，勿凭本文档数字行事。
+## 5. ✅ 解决结果（2026-10-10 晚，他窗全部关停后）
+
+关停确认：未提交文件最后写入 17:30，取证时刻 22:16，**4.75h 无活动**；
+且整树带这 88 个文件 `cargo check` rc=0 / lib 13160 绿 ⇒ 它们**彼此一致**，
+不是破碎半成品。故按主题分 7 批落账（每批 `--only` + 自查归属）：
+
+| 批次 | 内容 |
+|---|---|
+| A | 能力插件热插拔窗 5 项交付物（按其 handoff §2 表逐项核对） |
+| B | trade-kb 库本体 + 2 bin + 接线 |
+| C | entry 三命令（doctor/plugins/capabilities）+ 接线 |
+| D | capability-tree 四件套 + nt_core_traits |
+| E | scripts/ops 门脚本 + 3 份 baseline + CI workflow + Makefile |
+| F | L0/L1/L2/L4/L5 跨层 19 文件（必须整批，拆开有编译不过的中间态） |
+| G | 层归属表 / 吸收源台账 / skill 文档 / 依赖元数据 |
+
+**落账中查出两处真实断裂**（若不落账就一直在）：
+
+1. ⛔ **fresh clone 是坏的**：已提交的 `neotrix-core/Cargo.toml` 里 `[[bin]]`
+   指向 `trade_kb_{build,query}.rs`，而这两个文件**从未进过任何提交**
+   ⇒ 任何新克隆/CI 必然失败（与 `handoff-d2-wave3` 记录的「6 feature 全红」同型）。
+   B 批入库即修复。
+2. ⛔ **7.2GB 运行期库没被 ignore**：`.neotrix/knowledge.db` 一直以 `??` 躺在
+   `git status`，任何一次 `git add -A` 都会拖它进提交。已加 `.gitignore`。
+
+**另处理**：
+- 退役 `entry/agent.rs`（17 行 STUB，`run_agent_tui` 全仓零调用、无 `mod` 声明）
+- plist 模板改 `.in` 后缀（similarity 100%）
+- 10 个 `.neotrix/patches/*.patch` **不入库**（临时兜底件，嵌绝对路径/行号，
+  内容已被正式提交覆盖），改为 `.gitignore`
+
+**最终验证**：工作树 0 脏文件 / `check rc=0` / lib **13160 passed 0 failed** /
+lock 0 / layer rc=0（PASS 0 new；12 known）/ plugins rc=0。
+
+**遗留**（非本清单范围）：`.worktrees/merge-b` 仍有 3 处未提交改动；
+3 个 stash 为各窗**有意封存**（消息里写明何时合），未 pop。
+其中 `stash@{2}` 的外部备份 `/tmp/nt-backup-20260928` 已随 /tmp 清空消失，
+但 stash 本体仍在 git 中，内容未丢。
