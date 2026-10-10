@@ -94,6 +94,11 @@ bazel-neotrix-ios
 .neotrix/knowledge.db
 .neotrix/knowledge.lock
 
+# 2026-10-10：各窗口的**临时兜底件**（WIP patch 快照）。内容早已被后续正式
+# 提交覆盖，入库只会与真实历史分叉，且 patch 里嵌的是当时的绝对路径/行号。
+# 真要追溯某次改动，去看 git log，不要依赖这里的 patch。
+.neotrix/patches/
+
 # Ad-hoc test scratch dirs
 *_test_tmp/
 
