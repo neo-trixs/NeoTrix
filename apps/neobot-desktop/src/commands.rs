@@ -298,6 +298,17 @@ pub fn neobot_convo_group(title: String, members: Vec<String>) -> Result<String,
         .map_err(|e| e.to_string())
 }
 
+/// `neobot_convo_delete(id) -> null`
+///
+/// ⛔ 薄 wrapper：级联逻辑在 store.delete_conversation（steps/tasks/members 清 + 侧聊升顶层）。
+///   前端右键"删除会话"调它（此前命令不存在，按钮是死的 —— 2026-10-10 接线）。
+///   ⛔ messages/read_marks 不随删（store 行为）—— 孤儿行不可见，无害；要清另开任务不动这里。
+#[tauri::command]
+pub fn neobot_convo_delete(id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.delete_conversation(&id).map_err(|e| e.to_string())
+}
+
 /// `neobot_convo_dm(me, peer) -> convo_id`
 ///
 /// 与 group 同一套：前端不该为「私聊/群」各写一条调用路径。
