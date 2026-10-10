@@ -383,13 +383,13 @@ export function renderThread(): void {
         // 只会让人以为有两个不同的时刻。
         const au = "";
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
-        parts.push(`<div class="msg bot" data-mi="${i}"><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho()}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+        parts.push(`<div class="msg bot" data-mi="${i}"><span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho()}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
       } else {
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
         const spl = m.node ? { body: m.text, evs: [] } : splitEvidence(m.text);
         parts.push(m.node
           ? `<div class="msg bot" data-mi="${i}">${taskNodeHtml(m.node.task)}</div>`
-          : `<div class="msg bot" data-mi="${i}">${botWho()}${replyTagsHtml(m.labels)}<div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+          : `<div class="msg bot" data-mi="${i}">${botWho()}${replyTagsHtml(m.labels)}<span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
       }
     });
     html = parts.join("");

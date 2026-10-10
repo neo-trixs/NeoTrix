@@ -382,6 +382,7 @@ function selectConvo(id: string): void {
   restoreDraft();
   renderThread();
   renderPanes();
+  updateSendState(); // ⭐ 切会话刷新占位（动态占位依赖 currentConvo，不调就不换）。
 }
 
 /** 关掉所有悬空浮层（sheet/confirm/menu）。切会话时调。 */
@@ -400,7 +401,15 @@ function updateSendState(): void {
   est.classList.toggle("hidden", !has);
   if (has) est.textContent = `≈${Math.max(1, Math.round(input.value.length / 4))} tok`;
   (sendBtn as HTMLButtonElement).toggleAttribute("disabled", !has && !shell.running);
-  input.placeholder = shell.running ? "生成中仍可输入，下一条稍后发送…" : "输入消息…（Enter 发送，Shift+Enter 换行）";
+  // ⭐ 占位动态（lorca chatPlaceholder：DM 报 bot 名；多人带 @ 提示；⛔ 中文译法，结构照搬）。
+  const ci = cache.convos.find((x) => x.id === currentConvo());
+  let idle = "输入消息…（Enter 发送，Shift+Enter 换行）";
+  if (ci) {
+    if (ci.kind === "dm") idle = `给 ${peerOf(ci, load<string>(K.me, "neo") || "neo")} 发消息…`;
+    else if (ci.members.length > 1) idle = `给 ${ci.title} 发消息…（@ 指定一人）`;
+    else idle = `给 ${ci.title} 发消息…`;
+  }
+  input.placeholder = shell.running ? "生成中仍可输入，下一条稍后发送…" : idle;
 }
 input.addEventListener("input", () => { persistDraft(); autogrow(); updateSendState(); });
 function setRunning(on: boolean): void {
@@ -1324,6 +1333,10 @@ function renderConvosPane(box: HTMLElement): void {
       + `<div class="${subCls}">${sub}</div></div>`
       + `<div class="row-end">${badge > 0 ? `<span class="unread">${badge > 99 ? "99+" : badge}</span>` : ""}</div>`;
     b.onclick = () => { selectConvo(c.id); };
+    // ⭐ 双击重命名群（lorca onDoubleClick：仅 group，DM 无操作；复用右键重命名流）。
+    b.ondblclick = () => {
+      if (c.kind !== "dm") openConvoMenuAtRename(c.id);
+    };
     b.querySelectorAll<HTMLElement>("[data-q]").forEach((q) => {
       q.onclick = (e) => { e.stopPropagation(); void onConvoAct(q.dataset["q"] ?? "", c.id); };
     });
@@ -1484,6 +1497,18 @@ async function openDm(peer: string): Promise<void> {
 }
 
 // ─── 会话右键菜单：重命名 / 成员 / 删除 ───
+/** 重命名会话（右键菜单与双击共用；⛔ 逻辑只此一处）。 */
+function renameConvo(convoId: string, title: string): void {
+  askInput("重命名会话", title, async (v) => {
+    await ntInvoke("neobot_convo_rename", { id: convoId, title: v });
+    toast("已重命名");
+    void refreshAll();
+  });
+}
+function openConvoMenuAtRename(convoId: string): void {
+  const c = cache.convos.find((c) => c.id === convoId);
+  if (c) renameConvo(convoId, c.title);
+}
 function openConvoMenu(x: number, y: number, convoId: string): void {
   const c = cache.convos.find((c) => c.id === convoId);
   if (!c) return;
@@ -1522,11 +1547,7 @@ async function onConvoAct(act: string, convoId: string): Promise<void> {
   const c = cache.convos.find((c) => c.id === convoId);
   try {
     if (act === "rename") {
-      askInput("重命名会话", c?.title ?? "", async (v) => {
-        await ntInvoke("neobot_convo_rename", { id: convoId, title: v });
-        toast("已重命名");
-        void refreshAll();
-      });
+      renameConvo(convoId, c?.title ?? "");
     } else if (act === "pin") {
       const pins = pinnedIds();
       save(K.pinned, pins.includes(convoId) ? pins.filter((p) => p !== convoId) : [convoId, ...pins]);

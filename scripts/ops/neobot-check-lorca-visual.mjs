@@ -152,5 +152,19 @@ check("㉑ 面板分区 + 评分 + searchOnly",
   TS_PALETTE.includes("SEC_ORDER") && TS_PALETTE.includes("scoreItem") && TS_PALETTE.includes("searchOnly: true"),
   "面板回退到平铺无分了？");
 
-console.log(fail === 0 ? "\nALL PASS (21/21)" : `\n${fail} FAIL`);
+check("㉒ 双击重命名群（仅 group + 共用 renameConvo）",
+  TS_MAIN.includes("ondblclick") && TS_MAIN.includes("function renameConvo("),
+  "双击/renameConvo 丢了？");
+
+check("㉓ 面板占位 + 作曲占位动态",
+  TS_PALETTE.includes("搜索动作、会话、消息和设置") &&
+  TS_MAIN.includes("指定一人") && TS_MAIN.includes("updateSendState(); //"),
+  "占位文案/动态丢了？");
+
+check("㉔ 气泡头像（单身份 NeoBot + 主题底）",
+  TS.includes("msg-avatar") && TS.includes('avatarBg("NeoBot")') &&
+  /\.msg\.bot\s+\.msg-avatar\s*\{[^}]*align-self:\s*flex-end/.test(css),
+  "气泡头像丢了？");
+
+console.log(fail === 0 ? "\nALL PASS (24/24)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

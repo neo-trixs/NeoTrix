@@ -145,7 +145,7 @@ function ensureDom(): void {
   root.innerHTML = `
     <div class="palette-backdrop"></div>
     <div class="palette-panel" role="dialog" aria-label="命令面板">
-      <input id="palette-input" placeholder="输命令或搜会话…" autocomplete="off" />
+      <input id="palette-input" placeholder="搜索动作、会话、消息和设置" autocomplete="off" />
       <div id="palette-list"></div>
       <div class="palette-hint">↑↓ 选择 · Enter 执行 · Esc 关闭</div>
     </div>`;

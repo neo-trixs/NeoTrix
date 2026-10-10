@@ -1698,3 +1698,7 @@ html[data-dark="dark"] #btn-send:not(:disabled) { background: #fff; color: #000;
 .avatar-cluster { display: flex; align-items: center; width: 38px; flex: 0 0 auto; }
 .avatar-cluster .avatar { width: 26px; height: 26px; font-size: 10px; margin-left: -10px; border: 2px solid var(--sky-50); }
 .avatar-cluster .avatar:first-child { margin-left: 0; }
+
+/* ══ 气泡头像（2026-10-10，lorca MessageCell.avatar：26，贴泡底边）══════
+   ⛔ 单身份（后端单 agent，见 thread.ts 注）—— 背景走 avatarBg("NeoBot") 行内，CSS 只定尺寸位置。 */
+.msg.bot .msg-avatar { width: 26px; height: 26px; font-size: 10px; flex: 0 0 auto; align-self: flex-end; margin: 0 8px 2px 0; color: #fff; }
