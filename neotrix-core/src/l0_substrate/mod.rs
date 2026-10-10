@@ -14,6 +14,12 @@ pub mod nt_core_capability_types;
 /// Math utilities (cosine similarity, URL normalization, Hamming distance)
 pub mod nt_core_math;
 
+/// 离线 ELF 布局解析 —— 零外部依赖的字节级 ELF 头/节/段/符号/重定位解析。
+///
+/// 纯字节原语，不依赖任何高层模块（方向律：最低共同点落 L0）。
+/// 契约细节与上游来源见 `docs/architecture/ABSORPTION-rea-elf-2026-10-10.md`。
+pub mod nt_elf_layout;
+
 /// E₈ × 64 state-space reasoning model (hexagram→reasoning mode mapping)
 pub mod nt_core_hex;
 

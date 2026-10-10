@@ -299,6 +299,15 @@ enum Commands {
         #[arg(long, help = "Machine-readable JSON output")]
         json: bool,
     },
+    #[command(
+        about = "Offline ELF layout: sections, segments, symbols/relocations and static mitigation candidates"
+    )]
+    Elf {
+        #[arg(help = "Path to an ELF object (Linux/Android binaries, .o, .so — NOT Mach-O)")]
+        path: String,
+        #[arg(long, help = "Machine-readable JSON output (full report, no row cap)")]
+        json: bool,
+    },
 
     // ── Guard & Compliance ──
     #[command(
@@ -874,6 +883,7 @@ fn main() {
             | Some(Commands::Doctor { .. })
             | Some(Commands::Plugins { .. })
             | Some(Commands::Capabilities { .. })
+        | Some(Commands::Elf { .. })
             | Some(Commands::Update { .. })
             | Some(Commands::Browse { .. })
             | Some(Commands::Login { .. })
@@ -1251,6 +1261,12 @@ fn main() {
         }
         Some(Commands::Capabilities { json }) => {
             entry::run_capabilities_list(*json);
+        }
+        Some(Commands::Elf { path, json }) => {
+            if let Err(e) = entry::run_elf(path, *json) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
         }
         Some(Commands::Guard { path, strict }) => {
             // 意图路由收敛：guard 经 AutoOrchestrator 分类（SecurityAudit）后走治理检查
