@@ -120,8 +120,41 @@ pub fn run_daemon(profile: &str) {
                     &format!("PID={}", std::process::id()),
                 );
 
-                bg.start().await;
-                tokio::signal::ctrl_c().await.unwrap_or_default();
+                // ⛔ 2026-10-10 修：原实现是 `bg.start().await; ctrl_c().await;` **串行**，
+                //    而 `BackgroundLoop::start()` 只有在被 shutdown 之后才返回 ⇒
+                //    信号等待永远到不了，SIGINT/SIGTERM **两条路都是死代码**。
+                //    supervisor 的 SIGTERM handler 只往 oneshot 发标志，主循环又在
+                //    `.await` **之后**才 try_recv()，同样轮不到。
+                //    实测后果：SIGTERM 后存活 >60s 须 SIGKILL，而 SIGKILL 跳过下面
+                //    `shutdown_save_e8()` ⇒ 丢「最多 5 轮 transition matrix learning」。
+                //
+                //    修法：信号等待必须与 `bg.start()` **并发**（select!），
+                //    任一分支落地即进入下面的 E8 持久化 + bg.shutdown() 收尾。
+                #[cfg(unix)]
+                {
+                    use tokio::signal::unix::{signal, SignalKind};
+                    match signal(SignalKind::terminate()) {
+                        Ok(mut sigterm) => {
+                            tokio::select! {
+                                _ = bg.start()                => {}
+                                _ = tokio::signal::ctrl_c()   => {}
+                                _ = sigterm.recv()            => {}
+                            }
+                        }
+                        Err(_) => {
+                            // 注册失败退回「仅 SIGINT」，不让 daemon 起不来
+                            tokio::select! {
+                                _ = bg.start()                => {}
+                                _ = tokio::signal::ctrl_c()   => {}
+                            }
+                        }
+                    }
+                }
+                #[cfg(not(unix))]
+                tokio::select! {
+                    _ = bg.start()                => {}
+                    _ = tokio::signal::ctrl_c()   => {}
+                }
                 println!("\n{}", info("[daemon-supervisor] shutting down..."));
                 // Persist E8 state on graceful shutdown
                 if let Ok(brain_guard) = bg.brain.try_read() {
