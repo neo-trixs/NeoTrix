@@ -32,3 +32,7 @@
   /* ⭐ lorca 分区味：大写 tracking（只 hint 行用，不污染别处）。 */
   letter-spacing: 0.08em;
 }
+
+/* ⭐ 分区标题（lorca PaletteSection.title：小字分区，与侧栏 sec-title 同刻度）。 */
+.palette-sec { padding: 8px 12px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--ink-300); }
+.palette-item .avatar { flex: 0 0 auto; }

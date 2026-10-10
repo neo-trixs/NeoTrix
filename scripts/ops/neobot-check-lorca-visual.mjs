@@ -132,5 +132,25 @@ check("⑰ 设置深链（hash 直达 + pane 参数 + 面板四入口）",
   RUST.includes("neobot_settings_window"),
   "深链三段缺一（hash/palette/Rust pane）");
 
-console.log(fail === 0 ? "\nALL PASS (17/17)" : `\n${fail} FAIL`);
+check("⑱ 代码底 lorca 值 + 块码 12",
+  /--code-bg:\s*rgba\(0,\s*0,\s*0,\s*0\.06\)/.test(css) &&
+  /\.say\s+pre\s+code\s*\{[^}]*font-size:\s*12px/.test(css),
+  "代码底/块码字号回退了？");
+
+check("⑲ 作曲区底/边 + inputrow 单一",
+  /--lorca-composer-field:\s*#fff/.test(css) &&
+  (css.match(/^\.inputrow\s*\{/gm) || []).length === 1,
+  "作曲区值丢了或 inputrow 又重复定义了");
+
+check("⑳ 行头像圆 + footnote 10.5 + 工作行头像",
+  /\.row\s+\.avatar\s*\{[^}]*border-radius:\s*50%/.test(css) &&
+  /\.setmain\s+\.muted\s*\{[^}]*font-size:\s*10\.5px/.test(settingsCss) &&
+  TS.includes("working-label"),
+  "行头像/footnote/工作行三处缺一");
+
+check("㉑ 面板分区 + 评分 + searchOnly",
+  TS_PALETTE.includes("SEC_ORDER") && TS_PALETTE.includes("scoreItem") && TS_PALETTE.includes("searchOnly: true"),
+  "面板回退到平铺无分了？");
+
+console.log(fail === 0 ? "\nALL PASS (21/21)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

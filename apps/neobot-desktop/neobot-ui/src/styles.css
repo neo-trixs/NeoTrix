@@ -125,7 +125,8 @@
     /* openmuse colors.canvas（同时是 chip 底） */
   --btn-secondary: #F1F2F3;
     /* openmuse s.secondary */
-  --code-bg: #E2E4E7;
+  /* ⭐ 代码底（Theme.codeBackground：浅黑 6% / 深黑 24%；⛔ 旧 #E2E4E7 偏蓝偏深）。 */
+  --code-bg: rgba(0, 0, 0, 0.06);
     /* openmuse codeBlock/codeInline 同色 */
   --sheet-shade: rgb(35 48 44 / 0.25);
     /* openmuse s.error */
@@ -269,7 +270,7 @@ button { font-family: inherit; }
 
 /* —— 作曲区（单框白胶囊） —— */
 .composer { padding: 10px 20px 14px; }
-.inputrow { display: flex; flex-direction: column; background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: 28px; padding: 12px 12px 8px 18px; box-shadow: var(--shadow-glass); }
+/* 2026-10-10 删旧 .inputrow（273 行玻璃版）：1014 版全覆盖同名属性，留着靠顺序决胜负是定时炸弹（btn-send 同型已爆过一次）。 */
 .inputrow:focus-within { border-color: var(--sky-100); }
 .actionbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
 .actionbar .aright { display: flex; align-items: center; gap: 8px; }
@@ -655,11 +656,16 @@ html[data-msgwidth="wide"] .msg.bot { max-width: 100%; }
 }
 .msg.user .say a { color: #fff; }
 :root {
+  --lorca-composer-field: #fff;
+  --lorca-composer-border: rgba(0, 0, 0, 0.12);
   --lorca-chip: rgba(0, 0, 0, 0.05);
   --lorca-bot-bubble: rgb(241, 241, 241);
   --lorca-bot-bubble-border: rgba(0, 0, 0, 0.04);
 }
 html[data-dark="dark"] {
+  --lorca-composer-field: rgba(255, 255, 255, 0.07);
+  --lorca-composer-border: rgba(255, 255, 255, 0.14);
+  --code-bg: rgba(0, 0, 0, 0.24);
   --lorca-chip: rgba(255, 255, 255, 0.08);
   --lorca-bot-bubble: rgba(255, 255, 255, 0.10);
   --lorca-bot-bubble-border: rgba(255, 255, 255, 0.06);
@@ -706,7 +712,8 @@ html[data-dark="dark"] {
   overflow-x: auto;
   margin: 0 0 6px;
 }
-.say pre code { background: none; border: none; padding: 0; font-size: 12.5px; line-height: 1.55; }
+/* ⭐ 块码 12（Theme.Font.code；⛔ 行内 12.5 另管，不动）。 */
+.say pre code { background: none; border: none; padding: 0; font-size: 12px; line-height: 1.55; }
 .say blockquote {
   margin: 0 0 6px; padding: 2px 0 2px 10px;
   border-left: 2px solid var(--skype-a35);
@@ -1012,8 +1019,9 @@ html[data-platform="other"] .thread-scroll {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: var(--sky-50);
-  border: 1px solid var(--line-soft);
+  /* ⭐ 作曲区底/边（Theme.composerField/composerBorder：白/深7% + 黑12%/白14%）。 */
+  background: var(--lorca-composer-field);
+  border: 1px solid var(--lorca-composer-border);
   border-radius: 26px;
   padding: 6px 6px 6px 8px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
@@ -1133,12 +1141,12 @@ html[data-platform="other"] .thread-scroll {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 头像：方形圆角（openmuse 用圆形，但列表里方形圆角更能和消息气泡区分） */
+/* ⭐ 行头像全圆（lorca AvatarView；⛔ 旧方形 openmuse 论作废，1:1 以真机为准）。 */
 .row .avatar {
   flex: 0 0 auto;
   width: var(--mark-size, 34px);
   height: var(--mark-size, 34px);
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--sky-100);
   overflow: visible;
 }

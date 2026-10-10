@@ -399,7 +399,7 @@ export function renderThread(): void {
   if (shell.running && !thread.querySelector(".streaming-live")) {
     const info = cache.convos.find((x) => x.id === currentConvo());
     const who = info?.members?.[0] ?? "NeoBot";
-    html += `<div class="msg bot typing"><div class="working-label">${esc(who)} 正在工作…</div><div class="dots"><span></span><span></span><span></span></div></div>`;
+    html += `<div class="msg bot typing"><span class="avatar" style="width:26px;height:26px;font-size:10px;background:${avatarBg(who)}">${esc(who.slice(0, 1).toUpperCase())}</span><div class="working-label">${esc(who)} 正在工作…</div><div class="dots"><span></span><span></span><span></span></div></div>`;
   }
   thread.innerHTML = html;
   // 证据硬约束的**权威**判定：向 Rust 要（`nt_evidence::audit`）。上面那些

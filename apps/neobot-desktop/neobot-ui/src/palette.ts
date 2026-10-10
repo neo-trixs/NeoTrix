@@ -10,6 +10,7 @@
 
 import { cache } from "./core";
 import { esc } from "./core";
+import { avatarBg } from "./theme";
 
 export interface PaletteActions {
   newGroup(): void;
@@ -24,9 +25,13 @@ let actions: PaletteActions | null = null;
 export function setPaletteActions(a: PaletteActions): void { actions = a; }
 
 interface Item {
-  kind: "action" | "convo";
+  kind: "action" | "convo" | "setting";
   label: string;
   sub?: string;
+  avatar?: string;
+  keywords?: string;
+  /** ⭐ search-only：无 query 时不出列表（lorca PaletteItem.isSearchOnly；设置细项同款）。 */
+  searchOnly?: boolean;
   run(): void;
 }
 
@@ -41,16 +46,16 @@ function buildItems(): Item[] {
   const a = actions;
   if (a) {
     out.push(
-      { kind: "action", label: "新群组对话", sub: "动作", run: () => a.newGroup() },
-      { kind: "action", label: "打开设置", sub: "动作", run: () => a.openSettings() },
-      // ⭐ 设置四页直达（lorca SettingsSearch reveal：搜到设置即开其页）。
+      { kind: "action", label: "新群组对话", run: () => a.newGroup() },
+      { kind: "action", label: "打开设置", run: () => a.openSettings() },
+      // ⭐ 设置四页直达（lorca settings()：panes 常驻 + entries search-only）。
       //   ⛔ 用中文名（与设置导航同拼写，共用拼写原则）。
-      { kind: "action", label: "设置 · 通用", sub: "设置", run: () => a.openSettingsPane("general") },
-      { kind: "action", label: "设置 · 机器人", sub: "设置", run: () => a.openSettingsPane("bots") },
-      { kind: "action", label: "设置 · 供应商", sub: "设置", run: () => a.openSettingsPane("providers") },
-      { kind: "action", label: "设置 · 用量", sub: "设置", run: () => a.openSettingsPane("usage") },
-      { kind: "action", label: "全部标已读", sub: "动作", run: () => { void a.markAllRead(); } },
-      { kind: "action", label: "聚焦输入框", sub: "动作", run: () => a.focusInput() },
+      { kind: "setting", label: "设置 · 通用", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("general") },
+      { kind: "setting", label: "设置 · 机器人", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("bots") },
+      { kind: "setting", label: "设置 · 供应商", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("providers") },
+      { kind: "setting", label: "设置 · 用量", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("usage") },
+      { kind: "action", label: "全部标已读", run: () => { void a.markAllRead(); } },
+      { kind: "action", label: "聚焦输入框", run: () => a.focusInput() },
     );
   }
   for (const c of cache.convos) {
@@ -58,31 +63,55 @@ function buildItems(): Item[] {
     out.push({
       kind: "convo",
       label: c.title || id,
-      sub: c.unread > 0 ? `${c.unread} 条未读` : "会话",
+      // ⭐ 副=未读/事实；关键词=成员名（lorca chats keywords = bot names + preview）。
+      sub: c.unread > 0 ? `${c.unread} 条未读` : `${c.members.length}人 · ${c.task_count}轮`,
+      avatar: c.title || id,
+      keywords: c.members.join(" "),
       run: () => actions?.selectConvo(id),
     });
   }
   return out;
 }
 
+// ⭐ 评分（lorca PaletteIndex.score：前缀100 > 词首80 > 包含60 > 副/关键词40）。
+function scoreItem(it: Item, needle: string): number | null {
+  const t = it.label.toLowerCase();
+  if (t.startsWith(needle)) return 100;
+  if (t.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(needle))) return 80;
+  if (t.includes(needle)) return 60;
+  if (((it.sub ?? "") + " " + (it.keywords ?? "")).toLowerCase().includes(needle)) return 40;
+  return null;
+}
+
 function render(filter: string): void {
   if (!list) return;
   const needle = filter.trim().toLowerCase();
-  items = buildItems().filter((i) =>
-    !needle || i.label.toLowerCase().includes(needle) || (i.sub ?? "").toLowerCase().includes(needle),
-  );
-  // ⛔ 动作永远排在会话前面 —— 输一个字就想切会话的人，不会被四个动作挡路；
-  //   动作排后面则每次都要滚过几十个会话。顺序即优先级。
-  items.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "action" ? -1 : 1));
+  // ⭐ 分区结构保持（lorca filter：区内按分排序，分区顺序固定动作→会话→设置；不跨区混排）。
+  const SEC_ORDER = ["action", "convo", "setting"] as const;
+  const SEC_NAME: Record<string, string> = { action: "动作", convo: "会话", setting: "设置" };
+  items = [];
+  for (const kind of SEC_ORDER) {
+    const group = buildItems()
+      .filter((i) => i.kind === kind)
+      .filter((i) => needle || !i.searchOnly)
+      .map((i) => ({ i, s: needle ? scoreItem(i, needle) : 50 }))
+      .filter((x) => x.s !== null)
+      .sort((a, b) => (b.s as number) - (a.s as number));
+    for (const x of group) items.push(x.i);
+  }
   if (cursor >= items.length) cursor = Math.max(0, items.length - 1);
+  let lastSec = "";
   list.innerHTML = items.length === 0
     ? `<div class="palette-empty">没有匹配</div>`
-    : items.map((i, idx) =>
-      `<button class="palette-item${idx === cursor ? " on" : ""}" data-idx="${idx}">
-        <span class="palette-label">${esc(i.label)}</span>
-        ${i.sub ? `<span class="palette-sub">${esc(i.sub)}</span>` : ""}
-      </button>`,
-    ).join("");
+    : items.map((i, idx) => {
+      const head = i.kind !== lastSec ? `<div class="palette-sec">${SEC_NAME[i.kind]}</div>` : "";
+      lastSec = i.kind;
+      return `${head}<button class="palette-item${idx === cursor ? " on" : ""}" data-idx="${idx}">`
+        + (i.avatar ? `<span class="avatar" style="width:22px;height:22px;font-size:9px;background:${avatarBg(i.avatar)}">${esc(i.avatar.slice(0, 1).toUpperCase())}</span>` : "")
+        + `<span class="palette-label">${esc(i.label)}</span>`
+        + (i.sub ? `<span class="palette-sub">${esc(i.sub)}</span>` : "")
+        + `</button>`;
+    }).join("");
   list.querySelectorAll<HTMLButtonElement>(".palette-item").forEach((b) => {
     b.addEventListener("click", () => {
       cursor = Number(b.dataset["idx"]);
