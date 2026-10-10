@@ -122,6 +122,10 @@ $("btn-new").addEventListener("click", () => {
   save(K.selConvo, "");
   input.value = "";
   persistDraft(); autogrow(); updateSendState();
+  // ⭐ 2026-10-09 补 `renderThread()`：只调 renderPanes 的话，
+  //   thread 里还留着**旧会话**的内容 —— 用户点了 +，屏幕上纹丝不动，
+  //   看着就是「按钮坏了」。⛔ 清选中必须连带清 thread。
+  renderThread();
   renderPanes();
   input.focus();
 });
@@ -1271,10 +1275,9 @@ function newGroupConvo(): void {
   const me = load<string>(K.me, "neo");
   const names = [...new Set([...cache.members.map((m) => m.id), ...cache.presence.map((p) => p.id)])]
     .filter((n) => n !== me);
-  if (names.length === 0) {
-    toast("还没有其他成员，先加一个再建群", "err");
-    return;
-  }
+  // ⭐ 2026-10-09 撤掉「没成员就不开窗」的守卫：
+  //   ⛔ 它跟副标题「成员之后还能加」**自相矛盾** —— 用户看到的是「点了没反应」，
+  //   只剩一个一闪而过的 toast。空成员建空群完全合法（之后加人就行）。
   void openSheet({
     title: "新建群组",
     subtitle: "多人共用一个会话上下文。成员之后还能加。",

@@ -69,20 +69,33 @@
   </g>
 
   <path d="M382 582 C 352 622 332 662 332 702 C 372 692 402 662 417 622 C 405 608 394 594 382 582 Z" fill="url(#nbFin)" opacity="0.95"/>
+  <!-- ⭐ 2026-10-09 新增：挥手鳍。胸鳍抬到脸侧打招呼 ——
+       这是「拟人化」最便宜的一笔：不动身体结构，只加一个动作，
+       用户立刻读出「它在跟我打招呼」。鳍尖朝上，带一道白高光。 -->
+  <g>
+    <path d="M430 600 C 452 560 478 528 512 514 C 518 540 508 576 486 604 C 468 624 446 626 430 600 Z" fill="url(#nbFin)"/>
+    <path d="M452 580 C 464 558 480 540 498 530" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.4"/>
+  </g>
   <path d="M360 620 C 348 644 342 664 342 682" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity="0.35"/>
 
   <g>
-    <ellipse cx="312" cy="494" rx="46" ry="50" fill="#ffffff"/>
-    <circle cx="320" cy="500" r="24" fill="#1b3a4a"/>
-    <circle cx="331" cy="486" r="9" fill="#ffffff"/>
-    <circle cx="307" cy="514" r="4.5" fill="#ffffff" opacity="0.75"/>
+    <!-- ⭐ 2026-10-09 拟人化加码：眼白放大一圈，瞳孔跟大，双高光 + 瞳下小光点。
+         ⛔ 眼睛是表情的 80%：小了就是「鱼」，大了才是「伙伴」。 -->
+    <ellipse cx="312" cy="494" rx="54" ry="58" fill="#ffffff"/>
+    <circle cx="320" cy="502" r="28" fill="#1b3a4a"/>
+    <circle cx="332" cy="488" r="10.5" fill="#ffffff"/>
+    <circle cx="306" cy="517" r="5" fill="#ffffff" opacity="0.8"/>
+    <circle cx="328" cy="512" r="3" fill="#ffffff" opacity="0.9"/>
   </g>
 
-  <ellipse cx="276" cy="540" rx="30" ry="19" fill="#ff9fb0" opacity="0.4"/>
+  <!-- ⭐ 腮红 0.4→0.55，且补右侧对称一坨（原来只有左边，看着像淤青不对称） -->
+  <ellipse cx="276" cy="540" rx="32" ry="20" fill="#ff9fb0" opacity="0.55"/>
+  <ellipse cx="398" cy="548" rx="22" ry="14" fill="#ff9fb0" opacity="0.4"/>
 
   <ellipse cx="222" cy="532" rx="6" ry="8" fill="#1b3a4a" opacity="0.5" transform="rotate(-14 222 532)"/>
 
-  <path d="M198 540 C 240 560 300 572 352 566" fill="none" stroke="#1b3a4a" stroke-width="11" stroke-linecap="round"/>
+  <!-- ⭐ 嘴角再咧 12px：微笑变露齿笑的距离 -->
+  <path d="M192 538 C 240 562 310 576 364 568" fill="none" stroke="#1b3a4a" stroke-width="12" stroke-linecap="round"/>
   <path d="M202 534 C 232 548 280 558 318 556 C 296 570 236 562 202 542 Z" fill="#1b3a4a"/>
   <path d="M214 542 C 236 551 264 556 286 555 C 268 562 230 556 214 544 Z" fill="#ff7a95"/>
 </svg>

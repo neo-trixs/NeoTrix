@@ -266,6 +266,29 @@ pub fn neobot_member_add(id: String, kind: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// `neobot_settings_window() -> null`
+///
+/// ⭐ 开独立设置窗（`settings.html`），已有则只聚焦。
+///   ⛔ 已存在只聚焦不重导航 —— 重导航会打断那个窗口正在做的事。
+///   （与 `remote_open_window` 同一条纪律。）
+///   ⚠️ 注：此命令只开窗，不碰 store/schema，与后端重构零冲突。
+#[tauri::command]
+pub async fn neobot_settings_window(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager as _;
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        w.set_focus().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+        .title("设置 · NeoBot")
+        .inner_size(720.0, 540.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// `neobot_convo_group(title, members) -> convo_id`
 #[tauri::command]
 pub fn neobot_convo_group(title: String, members: Vec<String>) -> Result<String, String> {
