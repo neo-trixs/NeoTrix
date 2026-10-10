@@ -795,6 +795,18 @@ async function runStreamTurn(convo: string, title: string, engineText: string, m
       return;
     }
     if (ev.kind === "delta") {
+      // ⭐ 首 token 计时落点（起点在 runStreamTurn 头的 t0）。
+      //   ⛔ 只记**第一次**（firstTokenAt 为空才写）—— 后续 delta 是流速不是延迟。
+      if ((run as { firstTokenAt?: number }).firstTokenAt === undefined) {
+        (run as { firstTokenAt?: number }).firstTokenAt = performance.now();
+        const ms = Math.round(performance.now() - t0run);
+        try {
+          if (!sessionStorage.getItem("nb_lat_warned") && ms > 10000) {
+            sessionStorage.setItem("nb_lat_warned", "1");
+            toast(`首轮响应 ${Math.round(ms / 1000)}s（本地模型预热中，之后会快）`);
+          }
+        } catch { /* sessionStorage 被禁不影响主流程 */ }
+      }
       streamRaw += ev.text;
       paintStream();
     } else if (ev.kind === "step") {
@@ -852,6 +864,12 @@ async function runStreamTurn(convo: string, title: string, engineText: string, m
   // 起点快照：必须在跑轮**之前**取（跑轮会新建本轮任务）。收尾靠它认本轮任务。
   // （有了后端给的 `task_id` 之后它降级成**回落**判据，但快照仍要留着：后端
   //  认不出时（并发的别的跑轮让「恰好一个」不成立）只有它能救。）
+  // ⭐ 首轮延迟探针（heretic「启动 benchmark 定档」启发式的最小子集）。
+  //   ⛔ 只量**首 token 时间**（用户感知的延迟），⛔ 不量全程（取决于回答长度）。
+  //   ⛔ 只记 sessionStorage（硬件会变：换机器/插电状态，落盘旧结论会误导）。
+  //   ⛔ >10s 只 toast 一次（每轮都提示等于刷屏）。
+  //   ⛔ 变量叫 t0run（paintMeta 里已有 t0，重名会影子覆盖）。
+  const t0run = performance.now();
   const taskIdsBefore = await snapshotTaskIds();
   const run: ActiveRun = { convo, stop: "none", stopPromise: null, inFlight: true, resume: null };
   activeRun = run;
