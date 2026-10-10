@@ -218,7 +218,8 @@ button { font-family: inherit; }
 
 /* —— 会话栏（玻璃） —— */
 .convs { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; min-height: 0; }
-.sec-title { padding: 12px 12px 4px; font-size: var(--fs-micro); font-weight: 700; color: var(--ink-300); letter-spacing: 0.12em; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+/* ⭐ tracking 0.18em（lorca.app 精确值 tracking-[0.18em]）。 */
+.sec-title { padding: 12px 12px 4px; font-size: var(--fs-micro); font-weight: 700; color: var(--ink-300); letter-spacing: 0.18em; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
 .sec-title .count { color: var(--ink-200); font-weight: 400; letter-spacing: normal; }
 /* 选中行左 accent 条（Telegram 式 pill＋品牌光，纯展示）。 */
 /* 行悬停快捷（置顶/免打扰；Telegram 式免进菜单） */
@@ -288,7 +289,9 @@ button { font-family: inherit; }
 /* —— 空态（极简，2026-09-27：建议按钮下线，只留一行问候） —— */
 .empty-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 34px 20px; text-align: center; }
 .empty-hero.minimal { gap: 0; }
-.empty-hero.minimal .empty-title { font-size: 20px; letter-spacing: 0; font-weight: 600; color: var(--ink-500); }
+/* ⭐ 空态标题用主墨色（lorca display 风格：标题永远是最黑的字）。
+   ⛔ 原 ink-500 在深色默认下淡得像 disabled，用户会以为没加载完。 */
+.empty-hero.minimal .empty-title { font-size: 20px; letter-spacing: 0; font-weight: 600; color: var(--ink-900); }
 .empty-title { font-size: 26px; letter-spacing: -0.5px; font-weight: 800; }
 
 /* —— 右键菜单 / toast / 确认框（玻璃） —— */
@@ -984,8 +987,10 @@ html[data-platform="other"] .thread-scroll {
   width: 100%;
 }
 .inputrow:focus-within {
-  border-color: var(--skype-a35);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 0 0 3px var(--skype-a08);
+  /* ⭐ 聚焦环改紫（lorca violet）。⛔ 常态边框还是中性色 ——
+     紫只在"你正在输入"这一刻出现，不常驻抢戏。 */
+  border-color: var(--violet);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 0 0 3px var(--violet-soft);
 }
 .input-main {
   display: flex;
