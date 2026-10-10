@@ -25,9 +25,7 @@ pub mod nt_act_crypto;
 
 // Types module
 pub mod nt_act_types;
-pub mod async_tool_executor;
 pub mod tool_contract;
-pub use async_tool_executor::AsyncToolExecutor;
 pub mod acp_protocol;
 
 // Provider abstraction for model-agnostic LLM routing

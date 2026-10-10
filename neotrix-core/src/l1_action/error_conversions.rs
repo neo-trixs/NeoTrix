@@ -59,12 +59,6 @@ impl From<crate::l1_action::nt_act::acp_protocol::ProtocolError> for NeoTrixErro
     }
 }
 
-impl From<crate::l1_action::nt_action_facade::FacadeError> for NeoTrixError {
-    fn from(e: crate::l1_action::nt_action_facade::FacadeError) -> Self {
-        NeoTrixError::OperationFailed(e.to_string())
-    }
-}
-
 impl From<crate::l1_action::traits::CapabilityError> for NeoTrixError {
     fn from(e: crate::l1_action::traits::CapabilityError) -> Self {
         NeoTrixError::OperationFailed(e.to_string())
