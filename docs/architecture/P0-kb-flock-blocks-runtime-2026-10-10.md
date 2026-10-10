@@ -61,19 +61,39 @@ KB open 路径对拿不到锁是**优雅降级**的（「continue without exclus
 但**写路径是无条件阻塞**。⇒ 只有在「锁真被别的进程占着」时才暴露；
 单机单进程跑测试永远碰不到。
 
-## 5. 建议修法（交 owner，本记录未实施）
+## 5. 修法与实施状态
 
-按代价/收益排序：
+**已实施**（`a018724f6`，取建议 1「最小改动」）：
 
-1. **最小改动**：把 `lock_exclusive()` 换成 `try_lock_exclusive()` + 有界退避重试
-   （如 3 次 × 200ms），失败则**沿用 open 路径同款降级**（跳过本次写 + `log::warn!`）。
-   与既有降级语义一致，且不再阻塞 worker。
-2. **正解**：写路径整体移出 async 上下文（`spawn_blocking`）或 KB 改为单写者 +
-   内部队列，由一个专用线程持锁 —— 顺便消除「N 个 daemon 抢同一把锁」的结构问题。
-3. **配套**：本机 KB 是**全局共享**且 `--profile` **不隔离**它；
-   多窗并行时必然互抢。建议 profile 隔离 KB 路径，否则 1/2 做完仍会周期性卡顿。
+`lock_before_write()` 由阻塞式 `f.lock_exclusive()` 改为
+**`try_lock_exclusive()` + 5 次 × 50ms 有界退避**；仍抢不到则返回 `Err(WouldBlock)`，
+由既有 9 处 `kb_nodes` 写路径（全部 `?` 传播，**无 `unwrap`/`expect`/静默忽略**）各自降级告警。
+与 KB open 路径「拿不到锁即 continue without exclusive lock」的既有语义一致。
 
-## 6. 复核命令
+**行为变化仅限争用场景**：单进程无争用时 `try_lock` 立即成功，零行为变化。
+
+### 验证（据实，含未覆盖项）
+
+- ✅ 全量 `cargo test -p neotrix --lib`：**13158 passed / 0 failed**；`neotrix-types` 436 绿
+- ✅ `cargo check -p neotrix --lib --bins` rc=0；lock 0 / layer rc=0 / plugins rc=0
+- ✅ **锁被外部进程占用时实跑 daemon**：`[bg] 49 handlers spawned` 出现，**启动不再挂死**
+- ⛔ **未覆盖**：该次争用复现走的是「KB open 失败 ⇒ `db_file = None`」分支，
+  **新的 `try_lock` 重试路径并未被触发**（降级告警计数 0）。
+  「`db_file = Some` 且 `try_lock` 被争用」这一精确场景**未构造出确定性用例**，
+  该路径目前靠代码审查 + 调用方契约保证，**非实测**。
+  ⛔ 小 KB 上复现不出 ≠ 已修（见 §4）。
+
+## 6. 建议修法（备选，未实施）
+
+1. ~~最小改动：非阻塞有界重试~~ ← **已实施**
+2. **正解**：写路径整体移出 async 上下文（`spawn_blocking`）或 KB 改单写者 + 内部队列，
+   由专用线程持锁 —— 顺便消除「N 个 daemon 抢同一把锁」的结构问题。
+   ⚠️ 即便 1 已修，**同步 `thread::sleep` 仍占用 worker**，争用高时仍有 250ms 抖动。
+3. **配套（仍未做）**：`--profile` **不隔离** KB，始终指向全局 `~/.neotrix/knowledge.db`。
+   多窗并行必然互抢（本次实测即复现）。建议 profile 隔离 KB 路径，
+   否则 1/2 做完仍会周期性降级。
+
+## 7. 复核命令
 
 ```bash
 ./target/debug/neotrix daemon --standalone --profile probe   # 另开终端
