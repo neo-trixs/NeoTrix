@@ -174,7 +174,20 @@ impl KnowledgeBase {
             .ok();
         let mut locked = false;
         if let Some(ref f) = db_file {
-            match f.try_lock_exclusive() {
+            // 2026-10-10：open 期抢锁也走**进程级共享注册表**（kb_locks::registry_acquire）。
+            //
+            // 原实现此处直接 `f.try_lock_exclusive()`，而 daemon **一个进程内 open 3 次 KB**
+            // ⇒ 只有 1 个抢到，**另 2 个在 open 期就退化成「无锁继续」**
+            // （实测日志：1 行 `acquired exclusive file lock` + 2 行 `file lock busy/failed`），
+            // 随后它们写前再抢又抢不到 ⇒ `insert_or_get_node` 报
+            // `File lock: KB exclusive lock unavailable`。即 daemon 在跟自己抢锁。
+            //
+            // 走注册表后：首个实例真正 flock，其余实例**加入同一把锁**（refs+1），
+            // 跨进程互斥语义不变，进程内自相争抢归零。
+            match crate::l4_emotion::nt_memory::nt_memory_kb::kb_locks::registry_acquire(
+                &db_path,
+                f,
+            ) {
                 Ok(()) => {
                     log::info!("[KB] acquired exclusive file lock on knowledge.db");
                     locked = true;
