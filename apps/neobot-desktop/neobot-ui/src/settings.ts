@@ -333,31 +333,29 @@ void emit("neobot:prefs-query", {});
 // ─── 聊天三件套（2026-10-10，lorca General>Chats）─────────────────────
 // ⛔ 值需翻译，不走 CARD_KEY 直映射（enterkey 的值是 enter/cmdenter，不是 on/off）。
 function paintChatTrio(): void {
-  const seg = (id: string, cur: string) => {
-    document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach((b) => {
-      b.classList.toggle("on", b.dataset["v"] === cur);
-    });
+  const sw = (id: string, on: boolean) => {
+    const box = document.querySelector<HTMLInputElement>(`#${id}`);
+    if (box) box.checked = on;
   };
-  seg("s-enter-send", prefs.enterkey === "cmdenter" ? "off" : "on");
+  sw("s-enter-send", prefs.enterkey !== "cmdenter");
   let stamps = "on";
   try { stamps = localStorage.getItem("ntos_pref_stamps") ?? "on"; } catch { /* 读不到默认开 */ }
-  seg("s-stamps", stamps === "off" ? "off" : "on");
-  seg("s-appearance", prefs.dark);
+  sw("s-stamps", stamps !== "off");
+  document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b) => {
+    b.classList.toggle("on", b.dataset["v"] === prefs.dark);
+  });
 }
-document.querySelectorAll<HTMLButtonElement>("#s-enter-send button").forEach((b) => {
-  b.onclick = () => {
-    // 开=回车直发（enter），关=Cmd+Enter 发（cmdenter，与 main.ts:420 语义一致）。
-    void emit("neobot:prefs", { ...prefs, enterkey: b.dataset["v"] === "on" ? "enter" : "cmdenter" });
-  };
+document.querySelector<HTMLInputElement>("#s-enter-send")?.addEventListener("change", (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  // 开=回车直发（enter），关=Cmd+Enter 发（cmdenter，与 main.ts 语义一致）。
+  void emit("neobot:prefs", { ...prefs, enterkey: on ? "enter" : "cmdenter" });
 });
-document.querySelectorAll<HTMLButtonElement>("#s-stamps button").forEach((b) => {
-  b.onclick = () => {
-    // 时间戳 pref 主窗读（thread.ts showStamps）；改完要主窗重渲才即时生效，
-    // 故走 prefs 事件带 stamps 键（main.ts 监听到才 renderThread，⛔ 别全量重渲）。
-    try { localStorage.setItem("ntos_pref_stamps", b.dataset["v"] === "on" ? "on" : "off"); } catch { /* 写失败不管 */ }
-    paintChatTrio();
-    void emit("neobot:prefs", { stamps: b.dataset["v"] });
-  };
+document.querySelector<HTMLInputElement>("#s-stamps")?.addEventListener("change", (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  // 时间戳 pref 主窗读（thread.ts showStamps）；改完要主窗重渲才即时生效，
+  // 故走 prefs 事件带 stamps 键（main.ts 监听到才 renderThread，⛔ 别全量重渲）。
+  try { localStorage.setItem("ntos_pref_stamps", on ? "on" : "off"); } catch { /* 写失败不管 */ }
+  void emit("neobot:prefs", { stamps: on ? "on" : "off" });
 });
 document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b) => {
   b.onclick = () => {

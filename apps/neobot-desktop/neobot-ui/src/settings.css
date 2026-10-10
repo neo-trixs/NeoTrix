@@ -252,3 +252,13 @@
 .ep-row .ep-sub { font-size: 10.5px; }
 .ep-state { font-size: 11px; font-weight: 500; color: var(--avail); flex: 0 0 auto; }
 .ep-state-off { color: var(--gold-deep, #B8892B); font-size: 12px; }
+
+/* ══ 开关（2026-10-10，Go settingsSwitch / NSSwitch mini：二值行右开关）════
+   ⛔ 只用于开/关；三选（外观）仍用 seg —— 开关表意"启用"，三选表意"选择"，混用错。 */
+.sw { position: relative; display: inline-block; width: 34px; height: 20px; flex: 0 0 auto; }
+.sw input { opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; position: absolute; }
+.sw .tr { position: absolute; inset: 0; border-radius: 999px; background: rgba(0,0,0,.18); transition: background .15s; pointer-events: none; }
+.sw .th { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; pointer-events: none; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw input:checked + .tr { background: var(--skype); }
+.sw input:checked + .tr + .th { left: 16px; }
+html[data-dark="dark"] .sw .tr { background: rgba(255,255,255,.25); }

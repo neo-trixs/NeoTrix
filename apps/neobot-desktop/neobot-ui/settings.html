@@ -59,8 +59,8 @@
                开关走 seg（本窗无 switch 组件，⛔ 不为三个开关引入新组件）。 -->
           <div class="slabel">聊天</div>
           <div class="ocard">
-            <div class="sline"><span class="k">回车发送消息</span><div class="seg" id="s-enter-send"><button data-v="on">开</button><button data-v="off">关</button></div></div>
-            <div class="sline"><span class="k">转录显示时间</span><div class="seg" id="s-stamps"><button data-v="on">开</button><button data-v="off">关</button></div></div>
+            <div class="sline"><span class="k">回车发送消息</span><label class="sw"><input type="checkbox" id="s-enter-send"><span class="tr"></span><span class="th"></span></label></div>
+            <div class="sline"><span class="k">转录显示时间</span><label class="sw"><input type="checkbox" id="s-stamps"><span class="tr"></span><span class="th"></span></label></div>
             <div class="sline"><span class="k">外观</span><div class="seg" id="s-appearance"><button data-v="system">跟随系统</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div></div>
           </div>
           <div class="slabel">外观</div>
@@ -141,7 +141,7 @@
             </div>
             <ul id="s-prov-list" class="mini-list"></ul>
           </div>
-          <p class="muted">key 只读你填的环境变量，永不落库；空即免 key（本地口）。</p>
+          <p class="muted">key 只读你填的环境变量，永不落库；空即免 key（本地口）。供应商配置只存本机，不上传、不漫游。</p>
           <div class="slabel">本地推理</div>
           <!--
             能力门控的第一处落地（neobot/plugin/contract.ts）。
