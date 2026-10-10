@@ -12,7 +12,6 @@ members = [
     "crates/neotrix-neobot",
     "crates/nt-computer-cdp",
     "crates/neotrix-audit",
-    "apps/neobot-desktop",
 ]
 
 resolver = "2"
