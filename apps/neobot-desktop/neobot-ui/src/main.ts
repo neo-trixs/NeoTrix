@@ -1205,9 +1205,15 @@ function renderConvosPane(box: HTMLElement): void {
     // 果球交互态：未读泛珊瑚光、跑任务轻跳、免打扰降饱和、选中品牌光（CSS 消费）。
     // stale running 不计忙（展示层复位，后端见 `nt_stale_guard`）。
     const busy = cache.tasks.some((t) => t.conversation_id === c.id && (t.status === "pending" || t.status === "running") && !staleSet().has(t.id));
+    // ⭐ 工作点（lorca: 头像上的 breathing green dot）。
+    //   ⛔ 判据是 `activeRun`（本轮在飞），⛔ 不是 tasks 表 ——
+    //   tasks 是"有待办"，activeRun 是"正在跑"，后者才值得一个呼吸点。
+    //   ⛔ 跑完必须摘掉（activeRun 置空时重渲染）—— 摘不掉等于永远"在忙"。
+    const working = activeRun !== null && activeRun.convo === c.id && activeRun.inFlight;
     const state = [
       badge > 0 ? "unread" : "",
       busy ? "busy" : "",
+      working ? "working" : "",
       c.muted ? "muted" : "",
       sel === c.id ? "sel" : "",
     ].filter(Boolean).join(" ");
@@ -1567,6 +1573,22 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCtxMe
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try { return await fn(); } catch { return fallback; }
 }
+
+/**
+ * ⭐ 带计数的 safe（仅 refreshAll 的 9 路用）。
+ * ⛔ 不改 `safe` 本体 —— 30+ 调用点都依赖"失败吞掉"语义，
+ *   改它等于改 30 处行为。用包装函数显式表达"这里要计数"。
+ */
+async function safeCounted<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    const v = await fn();
+    lastBackendHealth = { ok: lastBackendHealth.ok + 1, total: lastBackendHealth.total + 1 };
+    return v;
+  } catch {
+    lastBackendHealth = { ok: lastBackendHealth.ok, total: lastBackendHealth.total + 1 };
+    return fallback;
+  }
+}
 async function refreshAll(): Promise<void> {
   // 正看着的会话先标已读（IM 习惯：眼前的不算未读），再拉列表。
   const cur = currentConvo();
@@ -1576,15 +1598,17 @@ async function refreshAll(): Promise<void> {
   //   ⛔ 这 9 路互相独立：串行时总耗时 = 9 次 RTT 之和，并行后 ≈ 1 次最慢的。
   //   这是「快速加载」最直接的一刀 —— 后端重构完 crystal 核心就位后，
   //   这里不用再动（并行结构不变，只换命令名）。
+  // 每轮先清零（⛔ 不清零就是累计值，越跑越大，永远绿）。
+  lastBackendHealth = { ok: 0, total: 0 };
   // ⭐ 命令映射（2026-10-09）：底版前端调的 9 个列表里，
   //   4 个在当前后端有**同形或近形**对应，5 个没有（任务/审计/账本/例行/在线）。
   //   ⛔ 没有的不硬造假数据 —— 空数组 + 界面空态（等后端重构完 crystal 落地再接）。
   //   ⛔ 映射关系写死在这里，⛔ 不散到各调用点（改一处即全改）。
   const [tasks, audits, costs, models, routines, skills, presence, members, convos] =
     await Promise.all([
-      safe(() => ntInvoke<TaskItem[]>("neobot_tasks"), []),
-      safe(() => ntInvoke<AuditItem[]>("neobot_audit"), []),
-      safe(() => ntInvoke<CostActorRow[]>("neobot_cost_ledger_by_actor"), []),
+      safeCounted(() => ntInvoke<TaskItem[]>("neobot_tasks"), []),
+      safeCounted(() => ntInvoke<AuditItem[]>("neobot_audit"), []),
+      safeCounted(() => ntInvoke<CostActorRow[]>("neobot_cost_ledger_by_actor"), []),
       // ⭐ neobot_models → get_cores：形不同（HarnessCore vs ModelItem），
       //   只取三字段映射。⛔ owner 未知填 ""，⛔ 不编一个。
       safe(async () => {
@@ -1593,14 +1617,14 @@ async function refreshAll(): Promise<void> {
           id: r.id, owner: "", source: r.source,
         })) as ModelItem[];
       }, []),
-      safe(() => ntInvoke<RoutineItem[]>("neobot_routine_list"), []),
+      safeCounted(() => ntInvoke<RoutineItem[]>("neobot_routine_list"), []),
       // ⭐ neobot_skills → neobot_skill_list：包一层 {skills, skipped}，取 .skills。
       safe(async () => {
         const r = await ntInvoke<{ skills?: SkillItem[] }>("neobot_skill_list");
         const list = r && Array.isArray(r.skills) ? r.skills : [];
         return list;
       }, []),
-      safe(() => ntInvoke<PresenceItem[]>("neobot_roster_list"), []),
+      safeCounted(() => ntInvoke<PresenceItem[]>("neobot_roster_list"), []),
       // ⭐ neobot_members → neobot_member_list：多一个 display，少一个 owner。
       //   ⛔ owner 未知填 false（默认非 owner），⛔ 不猜。
       safe(async () => {
@@ -1610,7 +1634,7 @@ async function refreshAll(): Promise<void> {
         })) as MemberItem[];
       }, []),
       // ⭐ neobot_convos → neobot_convo_list：**逐字段同形**，直接透传。
-      safe(() => ntInvoke<ConvoItem[]>("neobot_convo_list"), []),
+      safeCounted(() => ntInvoke<ConvoItem[]>("neobot_convo_list"), []),
     ]);
   cache.tasks = tasks;
   cache.audits = audits;
@@ -1624,6 +1648,24 @@ async function refreshAll(): Promise<void> {
   migrateThreads();
   updateModelBtn();
   renderPanes();
+  // ⭐ 设备点：9 路并行里失败数（⛔ 不是单点 ping —— 单点通不代表能干活）。
+  paintBackendDot();
+}
+
+/**
+ * ⭐ 后端健康点（lorca footer 设备图标范式）。
+ * 判据：refreshAll 9 路里失败几路。全败=红，部分=橙，全通=绿。
+ * ⛔ 状态存在内存里（`lastBackendHealth`），⛔ 不另发一次探测 IPC ——
+ *   为个小点多一次往返是浪费，且探测本身也可能失败（无穷回归）。
+ */
+let lastBackendHealth: { ok: number; total: number } = { ok: 9, total: 9 };
+function paintBackendDot(): void {
+  const el = document.querySelector<HTMLElement>("#backend-dot");
+  if (!el) return;
+  const { ok, total } = lastBackendHealth;
+  const cls = ok === 0 ? "bad" : ok < total ? "warn" : "ok";
+  el.dataset["state"] = cls;
+  el.title = ok === total ? "后端连接正常" : ok === 0 ? "后端无响应" : `后端部分可用（${ok}/${total}）`;
 }
 async function heartbeat(): Promise<void> {
   const me = load<string>(K.me, "neo");

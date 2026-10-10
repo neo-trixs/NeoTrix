@@ -1563,3 +1563,39 @@ html[data-platform="other"] .thread-scroll {
   flex: 1;
   border-top: 1px solid var(--line-soft);
 }
+
+/* ⭐ 工作点（lorca: 头像上的 breathing green dot）。
+ * ⛔ 只在 activeRun 在飞时出现 —— tasks 表的 pending 不算（那是"有待办"不是"在跑"）。
+ * 呼吸动画 2s 一轮（⛔ 太快像告警，太慢看不出在动）。 */
+.avatar.working::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  bottom: -1px;
+  right: -1px;
+  background: var(--avail);
+  box-shadow: 0 0 0 2.5px var(--sky-wash);
+  animation: working-breathe 2s ease-in-out infinite;
+}
+@keyframes working-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.82); }
+}
+/* ⭐ 工作时压住在线点：同一位置只能有一个点（⛔ 两个叠在一起看不清），
+   在跑优先于在线（更紧急）。跑完摘掉，在线点自然回来。 */
+.avatar.working .dot { display: none; }
+
+/* ⭐ 设备状态点（lorca footer 设备图标范式：红/橙/绿表连接） */
+.side-foot-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  margin-left: 2px;
+  background: var(--ink-300);
+}
+.side-foot-dot[data-state="ok"] { background: var(--avail); }
+.side-foot-dot[data-state="warn"] { background: var(--gold); }
+.side-foot-dot[data-state="bad"] { background: var(--coral); }

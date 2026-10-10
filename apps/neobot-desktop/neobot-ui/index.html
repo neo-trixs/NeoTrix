@@ -87,6 +87,9 @@
           </div>
           <div class="convs-scroll" id="convs-scroll" data-plugin-section="convos"></div>
           <footer class="side-foot" data-plugin-section="footer">
+            <!-- ⭐ 设备状态点（lorca 范式：红=后端不答，绿=通）。
+                 ⛔ 只反映 IPC 健康，⛔ 不冒充"同步状态"/"在线状态"。 -->
+            <span class="side-foot-dot" id="backend-dot" title="后端连接" role="status"></span>
             <button class="side-foot-btn" id="btn-settings" title="设置">
               <span class="side-foot-ico" data-icon="gear"></span>
               <span>设置</span>
