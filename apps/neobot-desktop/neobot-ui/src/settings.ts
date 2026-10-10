@@ -8,6 +8,7 @@ import { icon } from "./icons";
 import { ntInvoke } from "./invoke";
 import { mountLlamaPanel } from "./llamacpp";
 import { CapabilityRegistry, type HostKind } from "@neobot/src/plugin/contract.ts";
+import { SETTINGS_PLUGINS } from "./plugins.ts";
 import { defaultCapabilities } from "@neobot/src/host/host.ts";
 import { avatarBg, BUILTIN_THEMES, FONT_FACES, type ThemeTokens } from "./theme";
 
@@ -367,6 +368,46 @@ interface ProviderItem { name: string; base_url: string; key_env: string; model:
  */
 const caps = new CapabilityRegistry();
 caps.provideAll(defaultCapabilities(tauriHostKind()));
+
+/**
+ * ⭐⭐ 设置导航**从注册表渲染** —— 「万物皆插件」的第一个实例。
+ *
+ * ⛔ 以前导航是写死在 settings.html 里的 5 个 button：
+ *   加一个面板要改 HTML，禁一个面板要注释 HTML，换宿主要求改两处。
+ *   ⇒ 现在导航 = `registry.pluginsFor(宿主)` 按 `order` 排序渲染。
+ *   加面板 = `plugins.ts` 加一条；禁面板 = `enabled: false`。
+ *
+ * ⛔ HTML 里仍保留 5 个 button 作**首屏占位**（JS 跑起来之前不白屏），
+ *   JS 一跑就按注册表重建 —— 两者不一致时以注册表为准（并 console 告警）。
+ */
+{
+  const kind = tauriHostKind();
+  for (const p of SETTINGS_PLUGINS) caps.register(p);
+  const nav = document.querySelector<HTMLElement>("#setnav");
+  if (nav) {
+    const panels = caps.pluginsFor(kind);
+    const htmlCount = nav.querySelectorAll("button[data-tab]").length;
+    if (htmlCount !== panels.length) {
+      console.warn(`[plugins] 设置导航 HTML 有 ${htmlCount} 个，注册表有 ${panels.length} 个 —— 以注册表为准重建`);
+    }
+    nav.innerHTML = "";
+    for (const p of panels) {
+      const b = document.createElement("button");
+      // ⛔ data-tab 必须等于 pane 的 id 后缀（`settings-` 前缀是命名空间）：
+      //   切换逻辑按 `p.dataset["pane"] !== b.dataset["tab"]` 配对，错一位就全乱。
+      const tab = p.id.replace(/^settings-/, "");
+      b.dataset["tab"] = tab;
+      b.textContent = p.name;
+      b.title = p.summary;
+      // ⭐ 图标走同一套 data-icon 注入（与 main.ts 的极简图标系统同源）。
+      //   ⛔ settings 窗是独立 HTML，没有 main.ts 的注入 ⇒ 这里自己跑一遍。
+      if (p.icon) b.dataset["icon"] = p.icon;
+      nav.appendChild(b);
+    }
+    // 首个默认选中（与原来 HTML 里 class="on" 的第一个一致）。
+    nav.querySelector<HTMLButtonElement>("button")?.classList.add("on");
+  }
+}
 
 function tauriHostKind(): HostKind {
   // 只认「有没有 Tauri 运行时」，不认平台。
@@ -759,3 +800,46 @@ void refreshChannels();
 // 卸载函数留着（热重载时清定时器）；设置窗口是长驻的，正常生命周期里不会被调。
 const unmountLlama = mountLlamaPanel();
 window.addEventListener("beforeunload", () => unmountLlama());
+
+/**
+ * ⭐ 用量区 —— 读 `neobot_usage_summary`，⛔ 不猜价格。
+ *
+ * ⛔⛔ 后端只给 token 数，不给金额 ⇒ 界面**只显示 token**，不换算成钱。
+ *   换算需要单价表，而单价随模型/时间变 —— 写死一个单价就是**编数字**。
+ *   （openmuse 的 finance 面板有单价表才敢显示金额；我们没有，就不显示。）
+ *
+ * ⛔ 空账本（requests=0）显示「还没有用量」，⛔ 不显示一排 0 ——
+ *   0 请求和「读失败」在视觉上一样，都会让用户以为坏了。
+ */
+async function refreshUsage(): Promise<void> {
+  const body = document.querySelector<HTMLElement>("#usage-body");
+  const note = document.querySelector<HTMLElement>("#usage-note");
+  if (!body) return;
+  try {
+    const { invoke } = await import("@tauri-apps/api/core");
+    const r = await invoke<{
+      days: number; input: number; cached: number; written: number;
+      output: number; requests: number; tokens: number;
+    }>("neobot_usage_summary", { days: 30 });
+    if (!r || r.requests === 0) {
+      body.innerHTML = `<div class="sline"><span class="k">状态</span><span class="v">还没有用量</span></div>`;
+      if (note) note.textContent = "跑过一轮对话后，这里会显示 token 消耗。";
+      return;
+    }
+    const fmt = (n: number): string => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`;
+    body.innerHTML =
+      `<div class="sline"><span class="k">近 ${r.days} 天请求</span><span class="v mono">${r.requests}</span></div>` +
+      `<div class="sline"><span class="k">输入 token</span><span class="v mono" role="meter" aria-valuenow="${r.input}" aria-valuemin="0" aria-valuemax="${r.tokens || 1}" aria-label="输入 token">${fmt(r.input)}</span></div>` +
+      `<div class="sline"><span class="k">输出 token</span><span class="v mono" role="meter" aria-valuenow="${r.output}" aria-valuemin="0" aria-valuemax="${r.tokens || 1}" aria-label="输出 token">${fmt(r.output)}</span></div>` +
+      `<div class="sline"><span class="k">合计</span><span class="v mono">${fmt(r.tokens)}</span></div>`;
+    if (note) note.textContent = "";
+  } catch (e) {
+    // ⛔ 读失败必须说出来：静默留「读取中…」等于撒谎（其实已经失败了）。
+    body.innerHTML = `<div class="sline"><span class="k">状态</span><span class="v" style="color:var(--coral)">读不到用量数据</span></div>`;
+    if (note) note.textContent = `原因：${String(e).slice(0, 80)}`;
+  }
+}
+// 切到用量页时才拉（⛔ 不在启动时拉 —— 设置窗可能一次都不开，白白多一次 IPC）。
+document.querySelector<HTMLButtonElement>('#setnav button[data-tab="usage"]')?.addEventListener("click", () => {
+  void refreshUsage();
+});

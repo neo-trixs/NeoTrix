@@ -18,6 +18,7 @@
         <button data-tab="general" data-icon="sliders">通用</button>
         <button data-tab="models" data-icon="chart">模型管理</button>
         <button data-tab="about" data-icon="info">关于</button>
+        <button data-tab="usage" data-icon="chart">用量</button>
       </nav>
       <main class="setmain">
         <section data-pane="profile">
@@ -153,6 +154,15 @@
             </div>
             <ul id="s-model-list" class="mini-list"></ul>
           </div>
+        </section>
+        <section data-pane="usage" class="hidden">
+          <div class="page-title">用量</div>
+          <!-- ⭐ 为空时说什么：⛔ 不要显示一排 0 —— 0 个请求和「没连上」看起来一样。
+               没数据就是没数据，直说。 -->
+          <div class="ocard" id="usage-body">
+            <div class="sline"><span class="k">状态</span><span class="v" id="usage-state">读取中…</span></div>
+          </div>
+          <p class="muted" id="usage-note"></p>
         </section>
         <section data-pane="about" class="hidden">
           <div class="page-title">关于</div>

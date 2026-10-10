@@ -782,6 +782,18 @@ html[data-platform="macos"] .side-head input {
   -webkit-app-region: no-drag;
 }
 
+/* ⭐⭐ Windows 右上标题按钮让位（与 macOS 左上交通灯同型问题，方向相反）。
+ * ⛔ Windows 的标题按钮在**右上**（最小化/最大化/关闭 ≈ 140px 宽 × 32px 高），
+ *   而 Overlay 下 webview 是 edge-to-edge ⇒ thread 列顶部会被盖住。
+ * ⛔ 保守处理：只给顶部 32px（按钮高度），⛔ 不给右侧 140px ——
+ *   右侧整条让位会把 thread 压窄，在小窗下得不偿失；顶部 32px 足够让开按钮。
+ * ⚠️ 本机是 macOS，**未在 Windows 真机验证** —— 以 `data-platform` 隔离，
+ *   即使数值偏了也不影响 macOS（零耦合）。
+ */
+html[data-platform="other"] .thread-scroll {
+  padding-top: 32px;
+}
+
 .side-head .icon-btn { flex: 0 0 auto; }
 
 /* 进行中任务计数：原先是图标轨按钮角标（rail-badge），轨删后改成一行显式标签。
