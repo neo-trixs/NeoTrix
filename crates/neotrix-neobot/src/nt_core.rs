@@ -81,6 +81,13 @@ pub struct CapabilitiesInfo {
     pub crystal_version: String,
     pub tool_count: usize,
     pub model: String,
+    /// 晶体进程**当下真能派发**的能力 id（服务端 `/capabilities` 的
+    /// `dispatchable_now`）。空 = 未上报 / 不可解析。
+    ///
+    /// ⚠️ 与 `tool_count` 不是一回事：后者是「挂了哪些工具」，
+    ///    本字段是「**哪些能力本体在晶体侧真有实现**」——
+    ///    薄进程靠它决定要不要把 `capability_invoke` 摆上桌。
+    pub dispatchable_now: Vec<String>,
 }
 
 impl Default for CapabilitiesInfo {
@@ -89,6 +96,7 @@ impl Default for CapabilitiesInfo {
             crystal_version: String::new(),
             tool_count: 0,
             model: String::new(),
+            dispatchable_now: Vec::new(),
         }
     }
 }
@@ -112,7 +120,23 @@ pub fn parse_capabilities(value: &serde_json::Value) -> CapabilitiesInfo {
         .and_then(|v| v.as_array())
         .map(|arr| arr.len())
         .unwrap_or(0);
-    CapabilitiesInfo { crystal_version, tool_count, model }
+    // `dispatchable_now`: 晶体当下真能派发的 id。字段缺失/非数组 ⇒ 空
+    // （fail-closed：宁可不列，也不臆造一个调不动的 id）。
+    let dispatchable_now = value
+        .get("dispatchable_now")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    CapabilitiesInfo {
+        crystal_version,
+        tool_count,
+        model,
+        dispatchable_now,
+    }
 }
 
 /// 契约 `POST /v1/agents/run` 响应纯解析：
@@ -183,6 +207,11 @@ fn reload_url(base_url: &str) -> String {
 
 fn agents_run_url(base_url: &str) -> String {
     format!("{}/agents/run", base_trimmed(base_url))
+}
+
+/// 线 A（2026-10-08 裁决，2026-10-10 补完客户端）：能力宿主在晶体侧。
+fn invoke_url(base_url: &str) -> String {
+    format!("{}/capabilities/invoke", base_trimmed(base_url))
 }
 
 /// token 现读（绝不存值）：空名/空值回空串（legacy 开放直连，不带头）。
@@ -315,6 +344,114 @@ pub fn agent_run_with_steps(
     }
     let value = post_with_auth(&agents_run_url(&pair.base_url), &token, &body, 120)?;
     parse_agent_run_result(value)
+}
+
+/// `/capabilities/invoke` 的结构化判词。
+///
+/// ⛔ fail-closed：`ok` / `executed` 缺失时**一律按 `false`**，
+///    绝不因「JSON 里没写」而误判成功（上游账本读 `ok`，不读文字说明）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CapabilityInvokeResult {
+    /// 晶体侧是否报成功。
+    pub ok: bool,
+    /// 能力本体是否真的被执行。
+    pub executed: bool,
+    /// 执行输出（仅 `executed == true` 时才有意义）。
+    pub output: Option<serde_json::Value>,
+    /// 失败时的分类原因（服务端 fail-closed 判词原样带回）。
+    pub error: Option<String>,
+}
+
+/// 解析 `/capabilities/invoke` 响应（纯函数，便于脱离网络测）。
+pub fn parse_capability_invoke(value: &serde_json::Value) -> CapabilityInvokeResult {
+    CapabilityInvokeResult {
+        ok: value.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
+        executed: value
+            .get("executed")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        output: value.get("output").cloned().filter(|_| {
+            // 只在声明已执行时才认领 output，避免空对象冒充结果。
+            value.get("executed").and_then(|v| v.as_bool()).unwrap_or(false)
+        }),
+        error: value
+            .get("error")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned),
+    }
+}
+
+/// **线 A 客户端**：把能力调用**代理**给晶体能力宿主
+/// （`POST /v1/capabilities/invoke`，token_env 现读）。
+///
+/// # 为什么是代理而不是本地执行
+/// 能力执行体住在 `neotrix-core`，而本 crate **不得反向依赖 core**
+/// （`core → neobot` 固定方向）⇒ 本进程派发表恒空。
+/// 晶体服务端是**唯一同时持有 core + neobot 的进程** ⇒ 由它执行。
+/// 见 `neotrix-core/src/bin/nt_crystal_serve.rs` `/capabilities/invoke` 头注。
+///
+/// # 错误语义
+/// - **未配对 / `via == "cli"`** ⇒ `Err`（本就没有服务器可代理，非网络故障）。
+/// - **网络失败** ⇒ `Err`（调用方据此保持 fail-closed，不吞错）。
+/// - **服务端 4xx/5xx 但 body 可读** ⇒ `Ok` 且 `ok == false` —— 服务端的
+///   结构化判词（`known` 可调用 id 列表 / `declared_executability`）**原样带回**，
+///   否则模型只会盲试同一个 id。
+pub fn invoke_capability(
+    store: &NeobotStore,
+    id: &str,
+    input: serde_json::Value,
+) -> Result<CapabilityInvokeResult, NtBotError> {
+    let pair = store
+        .get_core_pair()?
+        .ok_or_else(|| NtBotError::Invalid("core unpaired (pair first)".to_owned()))?;
+    if pair.via == "cli" {
+        return Err(NtBotError::Invalid(
+            "capability invoke needs http pair (cli has no server)".to_owned(),
+        ));
+    }
+    let token = bearer_for(&pair.token_env);
+    let body = serde_json::json!({ "id": id, "input": input });
+    // 服务端执行超时 120s ⇒ 客户端同额（客户端计时更早 ⇒ 先断的一侧是客户端，
+    // 对「卡死能力」而言先断是**安全**的：调用方 fail-closed，不留假成功）。
+    let value = post_with_auth_json_body_on_error(
+        &invoke_url(&pair.base_url),
+        &token,
+        &body,
+        120,
+    )?;
+    Ok(parse_capability_invoke(&value))
+}
+
+/// 与 [`post_with_auth`] 同构，但**非 2xx 也读 body**。
+///
+/// ⚠️ `ureq` 对非 2xx 返回 `Error::Status(code, resp)`，body 里正是
+///    服务端 fail-closed 的结构化判词。若只把状态码转成字符串，
+///    `known`（可调用 id 列表）就丢了 ⇒ 模型拿不到线索、只会盲试。
+fn post_with_auth_json_body_on_error(
+    url: &str,
+    token: &str,
+    body: &serde_json::Value,
+    timeout_secs: u64,
+) -> Result<serde_json::Value, NtBotError> {
+    let timeout = std::time::Duration::from_secs(timeout_secs.clamp(1, 120));
+    let mut request = ureq::post(url).timeout(timeout);
+    if !token.trim().is_empty() {
+        request = request.set("Authorization", &format!("Bearer {}", token.trim()));
+    }
+    let bad_json = |err: &dyn std::fmt::Display| NtBotError::Engine {
+        engine: "crystal".to_owned(),
+        reason: format!("bad json: {err}"),
+    };
+    match request.send_json(body) {
+        Ok(resp) => resp.into_json::<serde_json::Value>().map_err(|e| bad_json(&e)),
+        Err(ureq::Error::Status(_code, resp)) => {
+            resp.into_json::<serde_json::Value>().map_err(|e| bad_json(&e))
+        }
+        Err(err) => Err(NtBotError::Engine {
+            engine: "crystal".to_owned(),
+            reason: format!("{err}"),
+        }),
+    }
 }
 
 /// 免费条目（neotrix 免费目录机制移植：OpenRouter 在线过滤 + Groq 表 + Zen CLI；
@@ -625,10 +762,135 @@ pub fn core_engine_with_model(
 #[cfg(test)]
 mod tests {
     use super::{
-        CORE_MODEL, normalize_token_env, pair_core, parse_agent_run_result, parse_capabilities,
-        summarize_reload, unpair_core, DEFAULT_TOKEN_ENV,
+        CapabilitiesInfo, CORE_MODEL, invoke_capability, normalize_token_env, pair_core,
+        parse_agent_run_result, parse_capabilities, parse_capability_invoke, summarize_reload,
+        unpair_core, DEFAULT_TOKEN_ENV,
     };
     use crate::nt_store::NeobotStore;
+
+    /// 线 A 判词解析必须 **fail-closed**：缺 `ok` ⇒ `false`，
+    /// 绝不因「JSON 里没写」而误判成功（上游账本读 `ok`，不读文字）。
+    #[test]
+    fn capability_invoke_parse_fails_closed_on_missing_fields() {
+        let empty = parse_capability_invoke(&serde_json::json!({}));
+        assert!(!empty.ok, "缺 ok 字段必须 fail-closed");
+        assert!(!empty.executed, "缺 executed 字段必须 fail-closed");
+        assert!(empty.output.is_none());
+        // 空对象也不得被当成「有 output」—— 那是空结果冒充成功。
+        let bare_ok = parse_capability_invoke(&serde_json::json!({ "ok": true }));
+        assert!(bare_ok.ok);
+        assert!(!bare_ok.executed, "ok 但未声明 executed ⇒ 不得算已执行");
+        assert!(bare_ok.output.is_none(), "未 executed 时 output 必须为 None");
+    }
+
+    #[test]
+    fn capability_invoke_parse_success_and_error_paths() {
+        let good = parse_capability_invoke(
+            &serde_json::json!({ "ok": true, "id": "x", "executed": true, "output": {"a": 1} }),
+        );
+        assert!(good.ok && good.executed);
+        assert_eq!(good.output, Some(serde_json::json!({"a": 1})));
+        assert!(good.error.is_none());
+
+        // 服务端 404 的结构化 body（`known` 是模型自救线索）——必须保留 error。
+        let missing = parse_capability_invoke(&serde_json::json!({
+            "ok": false, "id": "x", "executed": false,
+            "error": "能力未上架: x", "known": ["a", "b"],
+        }));
+        assert!(!missing.ok && !missing.executed);
+        assert_eq!(missing.error.as_deref(), Some("能力未上架: x"));
+    }
+
+    /// 未配对 ⇒ `Err`（⛔ 不得静默变成「成功」或空结果）。
+    #[test]
+    fn invoke_capability_requires_pairing() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        let err = invoke_capability(&store, "NT-ACT::nt_act_trade::trade_kb", serde_json::json!({}))
+            .expect_err("未配对必须 Err");
+        assert!(err.to_string().contains("unpaired"), "{err}");
+    }
+
+    /// `via == "cli"`（无服务器）⇒ 同样 `Err`，不发网络。
+    #[test]
+    fn invoke_capability_refuses_cli_pair() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        store
+            .set_core_pair("http://127.0.0.1:1/v1", "m", 1, "cli", "")
+            .expect("seed cli pair");
+        let err =
+            invoke_capability(&store, "x", serde_json::json!({})).expect_err("cli 通道必须 Err");
+        assert!(err.to_string().contains("cli"), "{err}");
+    }
+
+    /// **真走一遍 HTTP**（R-P79：「注册成功」≠「能用」）。
+    ///
+    /// 起一个真 socket 的 mock 晶体服务端，逐条断言客户端做对了：
+    /// ① URL 拼成 `/v1/capabilities/invoke`；② 带 `Authorization` 头；
+    /// ③ 请求体是 `{id, input}`；④ **非 2xx 也读 body**（`known` 自救线索不丢）。
+    #[test]
+    fn invoke_capability_over_real_socket_roundtrip() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        // 服务端只跑一轮：成功(200) + 未上架(404) 各答一次。
+        let server = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                let (mut sock, _) = listener.accept().expect("accept");
+                let mut buf = vec![0u8; 8192];
+                let n = sock.read(&mut buf).expect("read");
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                seen.push(req.clone());
+                // 第一轮 200；第二轮 404（非 2xx，body 里带 `known`）。
+                let (status, body) = if seen.len() == 1 {
+                    (
+                        "200 OK",
+                        r#"{"ok":true,"id":"X","executed":true,"output":{"v":7}}"#,
+                    )
+                } else {
+                    (
+                        "404 Not Found",
+                        r#"{"ok":false,"id":"X","executed":false,"error":"能力未上架: X","known":["A","B"]}"#,
+                    )
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                sock.write_all(resp.as_bytes()).expect("write");
+            }
+            seen
+        });
+
+        let base = format!("http://{addr}/v1");
+        let store = NeobotStore::open(":memory:").expect("open");
+        store
+            .set_core_pair(&base, "m", 1, "http", "NT_TEST_CRYSTAL_TOKEN")
+            .expect("seed pair");
+        std::env::set_var("NT_TEST_CRYSTAL_TOKEN", "sekret");
+
+        // ① 200 成功路径
+        let good = invoke_capability(&store, "X", serde_json::json!({"k": 1})).expect("200");
+        assert!(good.ok && good.executed);
+        assert_eq!(good.output, Some(serde_json::json!({"v": 7})));
+
+        // ② 404 但 body 可读 ⇒ `known` 线索保留（⛔ 不得只报状态码）
+        let missing = invoke_capability(&store, "X", serde_json::json!({})).expect("404 body");
+        assert!(!missing.ok && !missing.executed);
+        assert_eq!(missing.error.as_deref(), Some("能力未上架: X"));
+
+        let seen = server.join().expect("server thread");
+        // ③ URL 与方法
+        assert!(seen[0].starts_with("POST /v1/capabilities/invoke HTTP/1.1"), "{}", seen[0]);
+        // ④ 鉴权头 + 请求体契约
+        assert!(seen[0].contains("Authorization: Bearer sekret"), "{}", seen[0]);
+        assert!(
+            seen[0].contains(r#""id":"X""#) && seen[0].contains(r#""k":1"#),
+            "请求体必须是 {{id, input}}: {}",
+            seen[0]
+        );
+    }
 
     #[test]
     fn pair_refuses_dead_endpoint() {
@@ -735,6 +997,19 @@ mod tests {
         assert_eq!(empty.tool_count, 0);
         let weird = parse_capabilities(&serde_json::json!({"tools": "nope"}));
         assert_eq!(weird.tool_count, 0);
+        // `dispatchable_now`：薄进程靠它决定要不要摆 `capability_invoke`。
+        // 字段缺失 / 非数组 / 混入非字符串 ⇒ 一律降级为「能解析多少算多少」，
+        // ⛔ 绝不臆造 id（列了调不动的 = 花模型一整轮去撞墙）。
+        let disp = parse_capabilities(
+            &serde_json::json!({"dispatchable_now": ["A", "B", 7, null]}),
+        );
+        assert_eq!(disp.dispatchable_now, vec!["A".to_string(), "B".to_string()]);
+        assert!(
+            parse_capabilities(&serde_json::json!({"dispatchable_now": "nope"}))
+                .dispatchable_now
+                .is_empty()
+        );
+        assert!(CapabilitiesInfo::default().dispatchable_now.is_empty());
         // reload 摘要纯函数：pool 数字 + degraded 列表。
         let summary = summarize_reload(&serde_json::json!({"ok": true, "pool": 3, "degraded": ["x"]}));
         assert!(summary.contains("pool=3"), "{summary}");

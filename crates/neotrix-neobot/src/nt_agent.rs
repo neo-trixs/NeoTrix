@@ -1596,14 +1596,16 @@ fn pdf_ground_text_fn(
 }
 
 fn capability_invoke_fn(
-    _: &NeobotConfig,
+    config: &NeobotConfig,
     _: &dyn EngineAdapter,
     call: &crate::nt_types::ToolCall,
     _: &mut usize,
     _: &crate::nt_changes::ChangeSink<'_>,
     _: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
-    Ok(execute_capability_invoke(call)?.into())
+    // config 需要透传：本进程无派发实现时要走**线 A** 代理到晶体，
+    // 而配对信息（base_url/token_env）从 `open_store(config)` 拿。
+    Ok(execute_capability_invoke(config, call)?.into())
 }
 
 fn build_builtin_routes() -> std::collections::HashMap<&'static str, ToolExecFn> {
@@ -2004,7 +2006,52 @@ fn execute_web_fetch(call: &crate::nt_types::ToolCall) -> Result<ToolResult, NtB
 ///    （由 ① 蕴含，显式写出来是为了让门**可读**，不依赖读者去查市场实现）。
 /// ③ **调用计数必须真的增加**：本函数末尾按 id 记一次派发，
 ///    否则 `never_invoked` 清单与金丝雀永远看不到它。
-fn execute_capability_invoke(call: &crate::nt_types::ToolCall) -> Result<ToolResult, NtBotError> {
+/// 线 A 代理结果（`Some` = 晶体可达并给出了判词；`None` = 无法代理）。
+struct CrystalProxyOutcome {
+    /// 晶体侧判词（`ok` 与之一致）。
+    ok: bool,
+    /// 分类原因（成功 = `EXECUTED_VIA_CRYSTAL_HOST`；失败 = 服务端原样判词）。
+    reason: String,
+    /// 执行输出（仅成功时非空）。
+    exec_out: Option<serde_json::Value>,
+}
+
+/// **线 A**：本进程无派发实现时，把调用代理给晶体能力宿主。
+///
+/// 返回 `None` 表示**无法代理**（打不开 store / 未配对 / `via=="cli"` /
+/// 网络失败）—— 调用方据此保持原 fail-closed 判词，
+/// ⛔ 绝不把「代理不通」包装成「能力不可用」或反之。
+fn proxy_to_crystal(
+    config: &NeobotConfig,
+    id: &str,
+    input: serde_json::Value,
+) -> Option<CrystalProxyOutcome> {
+    let store = crate::open_store(config).ok()?;
+    match crate::nt_core::invoke_capability(&store, id, input) {
+        Ok(r) if r.ok && r.executed => Some(CrystalProxyOutcome {
+            ok: true,
+            reason: "EXECUTED_VIA_CRYSTAL_HOST".to_owned(),
+            exec_out: r.output,
+        }),
+        // 晶体可达但未执行 ⇒ 带回它的分类判词（如「本进程未注册该能力的派发实现」、
+        // 「能力未上架」），比笼统的 NOT_EXECUTED 更可行动。
+        Ok(r) => Some(CrystalProxyOutcome {
+            ok: false,
+            reason: format!(
+                "PROXY_CRYSTAL_NOT_EXECUTED: {}",
+                r.error.unwrap_or_else(|| "晶体侧未执行且未给出原因".to_owned())
+            ),
+            exec_out: None,
+        }),
+        // 未配对 / CLI 通道 / 网络失败 ⇒ 交给调用方保持原 fail-closed
+        Err(_) => None,
+    }
+}
+
+fn execute_capability_invoke(
+    config: &NeobotConfig,
+    call: &crate::nt_types::ToolCall,
+) -> Result<ToolResult, NtBotError> {
     let id = call
         .args
         .get("capability_id")
@@ -2059,26 +2106,37 @@ fn execute_capability_invoke(call: &crate::nt_types::ToolCall) -> Result<ToolRes
         });
     };
 
-    // ③ 调用计数：**能力本体尚未执行，故此处不计数。**
+    // ③ 调用计数：**此处只取 before 快照，不在这里计数。**
     //
     // ⚠️ 原实现在此调用 `record_dispatch`，即**先计数、后（永不）执行**，
     // 而返回 `ok: true`（见下）⇒ 上游账本读到的是「调用成功」，
     // `never_invoked` 也被污染成「有调用」。这违反生产闭环
     // 「… → fail-closed → 真实执行 → **成功后**计数」。
     //
-    // 现改为：诚实报告 `counted: false`，计数待「执行端口」落地后
-    // 在**执行成功之后**补上（唯一落点见下方注释）。
+    // ⭐ 现状（2026-10-10）：计数已在**两条执行路各自成功之后**做
+    // （本地派发臂 + 线 A 代理臂各一处 `record_dispatch`）。
+    // ⇒ 早先「计数待执行端口落地后补上」的表述**已过期**，端口已落地。
     let before = crate::nt_capability_registry::invoke_count(id);
     let payload = call.args.get("input").cloned();
 
     // ── 执行端口（2026-10-06）：真实派发尝试 ──
     //
     // 端口在 `nt-core-capability-tree`（两侧共读）⇒ core 注册实现、
-    // 本 crate 消费。`Ok(None)` = **本进程没有该能力的实现**
-    // ⇒ 保持 fail-closed；`Ok(Some(_))` = **真的执行了** ⇒ 此时才计数。
+    // 本 crate 消费。`Ok(Some(_))` = **本进程真的执行了** ⇒ 此时才计数。
+    // `Ok(None)` = 本进程没有实现 ⇒ 转**线 A 代理**（见下方臂），
+    // 代理也拿不到实现才 fail-closed。
     let input = payload.clone().unwrap_or_else(|| serde_json::json!({}));
     // 本执行端口没有会话上下文 ⇒ 用默认会话键（与 CLI 冷启动视图同源）。
-    let dispatched = nt_core_capability_tree::dispatch::dispatch(
+    //
+    // S2 迁移（2026-10-09）：`dispatch::dispatch` → `spine::dispatch`。
+    // ⛔ 这**不是**行为变更而是口径统一 —— `register_dispatcher` 在写入
+    //    派发表的**同一次调用内**自动登记脊柱（`dispatch.rs:106-148`），
+    //    故两套口径当前同集（差分测试实测 2/2 同集，见
+    //    `CAPABILITY-SOURCE-OF-TRUTH-TODO-2026-10-09.md` §S2.0）。
+    // ⛔ 若某 id 在派发表却不在脊柱，迁移后会从「找到实现」变成 `Ok(None)`
+    //    ⇒ 本函数**已按 `None` fail-closed**（见下方 `Ok(None)` 臂：
+    //    `ok:false` + `CAPABILITY_BODY_NOT_EXECUTED`），不会静默成功。
+    let dispatched = nt_core_capability_tree::spine::dispatch(
         id,
         input.clone(),
         crate::nt_capability_canary::DEFAULT_SESSION,
@@ -2088,13 +2146,17 @@ fn execute_capability_invoke(call: &crate::nt_types::ToolCall) -> Result<ToolRes
     // 能力**本体**（trade 域的 `execute_trade` 等）的执行入口在
     // `neotrix-core` 的 L1（`nt_act_trade`），而 `neotrix-neobot` **不依赖
     // neotrix-core**（core → neobot 是既有方向，反过来会循环依赖）。
-    // ⇒ 因此本函数**能诚实做到**的是：校验 + 解析 + 计数 + 回报市场元数据，
-    //   并**如实说明能力本体未被执行**。
+    //
+    // ⭐ 2026-10-10 更新：真执行现在有**两条**路 ——
+    //   ① 本进程派发端口（下方 `Ok(Some(_))` 臂）；
+    //   ② **线 A 代理**：本进程无实现时转发给晶体能力宿主
+    //      （`Ok(None)` 臂 → `proxy_to_crystal`）。晶体是唯一同时持有
+    //      core+neobot 的进程 ⇒ 不必反转依赖也能真执行。
+    //   ⇒ 早先「本函数只能说明未执行」的表述**已过期**，勿再照抄。
     //
     // ⛔ 刻意**不**在这里编造一个「看起来执行了」的假结果 —— 那会让调用数
     //   变成绿灯而能力依然不可用，正是本仓一路在治的「建成未用却看着健康」。
-    //   执行通路的接法见 handoff `2026-10-06-capability-invoke.md` 的 §3。
-    // ⛔ **fail-closed**：能力本体未执行 ⇒ 判词必须是 `ok: false`。
+    // ⛔ **fail-closed**：两条路都没执行 ⇒ 判词必须是 `ok: false`（不变）。
     //
     // 首版返回 `ok: true` 而 payload 里写 `"execution": "dispatched_to_..."`，
     // 同时 `note` 自认未执行 —— **机器可读判词与文字说明互相矛盾**。
@@ -2133,13 +2195,30 @@ fn execute_capability_invoke(call: &crate::nt_types::ToolCall) -> Result<ToolRes
             // 连驱动都失败（如已在 async runtime 内）
             Err(e) => (false, false, false, format!("DISPATCH_DRIVE_FAILED: {e}"), None),
         },
-        Ok(None) => (
-            false,
-            false,
-            false,
-            "CAPABILITY_BODY_NOT_EXECUTED".to_owned(),
-            None,
-        ),
+        Ok(None) => {
+            // 本进程无实现 ⇒ **线 A（2026-10-08 裁决 / 2026-10-10 补完客户端）**：
+            // 代理到晶体能力宿主。晶体是唯一同时持有 core+neobot 的进程；
+            // `core → neobot` 方向固定 ⇒ 本 crate 不能靠依赖拿到执行体。
+            match proxy_to_crystal(config, id, input.clone()) {
+                // 晶体真执行了 ⇒ 与本地派发**同判词**（成功后计数，闭环一致）
+                Some(p) if p.ok => {
+                    crate::nt_capability_registry::record_dispatch(id)
+                        .map_err(NtBotError::Store)?;
+                    (true, true, true, p.reason, p.exec_out)
+                }
+                // 晶体可达但侧边未执行 ⇒ 带回**它的**分类判词（比笼统
+                //  `CAPABILITY_BODY_NOT_EXECUTED` 更可行动），仍 fail-closed
+                Some(p) => (false, false, false, p.reason, None),
+                // 无法代理（未配对 / `via=="cli"` / 网络失败）⇒ 保持原判词
+                None => (
+                    false,
+                    false,
+                    false,
+                    "CAPABILITY_BODY_NOT_EXECUTED".to_owned(),
+                    None,
+                ),
+            }
+        }
         Err(e) => (false, false, false, format!("DISPATCH_FAILED: {e}"), None),
     };
     let invoked_after = crate::nt_capability_registry::invoke_count(id);
@@ -2163,8 +2242,19 @@ fn execute_capability_invoke(call: &crate::nt_types::ToolCall) -> Result<ToolRes
             "reason": reason,
             "execution": if executed { "dispatched" } else { "not_executed" },
             "execution_result": exec_out,
-            "note": "能力本体执行入口在 neotrix-core L1（nt_act_trade），本 crate 不反向依赖它（core → neobot 是既有方向）。本次仅完成市场校验与元数据回报，未执行、未计数。",
-            "next_work": "执行端口落地后：在此处调用真执行，成功后再 record_dispatch(id) 并把 ok 置 true。",
+            "note": if executed {
+                "能力本体已真实执行（本进程派发端口或线 A 晶体代理），并已计数。"
+                    .to_owned()
+            } else {
+                "能力本体未执行。本进程无派发实现，且线 A 晶体代理不可用（未配对/CLI 通道/网络失败，或晶体侧亦无实现）。执行体在 neotrix-core L1，本 crate 不反向依赖它（core → neobot 是既有方向）。"
+                    .to_owned()
+            },
+            "next_work": if executed {
+                "无需后续：执行闭环已完成。".to_owned()
+            } else {
+                "先 `neobot core pair` 配对晶体，再重试；配对后线 A 代理会自动生效。"
+                    .to_owned()
+            },
         })
         .to_string(),
         truncated: false,

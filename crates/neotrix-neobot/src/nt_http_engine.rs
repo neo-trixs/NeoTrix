@@ -412,7 +412,60 @@ fn capability_market_ids() -> Vec<String> {
     //    `CAPABILITY_BODY_NOT_EXECUTED`。缺口由
     //    `nt_capability_registry::listed_but_not_dispatchable()` 显式暴露，
     //    **不在这里藏**（藏了缺口就又不可见了）。
-    crate::nt_capability_registry::dispatchable_ids().unwrap_or_default()
+    let mut ids = crate::nt_capability_registry::dispatchable_ids().unwrap_or_default();
+    // ── 线 A 之后的新情形（2026-10-10）：本进程派发表恒空 ≠ 调不动 ──
+    //
+    // 薄进程（CLI / 桌面 / 渠道）里 core 执行体不可依赖 ⇒ 本进程派发表为空，
+    // 但**线 A 代理**让它们照样能经晶体宿主执行。若仍只列本进程的，
+    // 模型就永远看不到 `capability_invoke` ⇒ 新打通的代理等于没通
+    // （正是「导出 ≠ 接入」的同型陷阱）。
+    //
+    // ⇒ 再并上**配对晶体当下真能派发**的那部分。
+    for id in paired_crystal_dispatchable() {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// 已配对晶体的派发面（`/capabilities` 的 `dispatchable_now`）。
+///
+/// # 为什么可以探这一次
+/// `capability_market_ids` 每轮建体只调一次；且**只在已配对时**才发网络
+/// —— `pair` 动作本身就先探活过死端点（`pair_refuses_dead_endpoint`），
+/// 故「已配对」是「晶体在线」的强信号。
+///
+/// # 缓存纪律（⚠️ 只缓存成功）
+/// 空结果**不写缓存** ⇒ 晶体崩溃后重启、或派发集变化，都能在下一轮自愈。
+/// 代价：晶体持续不可达时每轮多一次短探测 —— 与「摆上桌却调不动」相比
+/// 值得（后者要花模型**一整轮**去发现，且它拿不到任何可行动线索）。
+fn paired_crystal_dispatchable() -> Vec<String> {
+    static CACHE: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    if let Some(cached) = CACHE.get() {
+        return cached.clone();
+    }
+    let Ok(cfg) = crate::load_config() else {
+        return Vec::new();
+    };
+    let Ok(store) = crate::open_store(&cfg) else {
+        return Vec::new();
+    };
+    // 未配对 / cli 通道 ⇒ 零网络，直接空。
+    let Ok(Some(pair)) = store.get_core_pair() else {
+        return Vec::new();
+    };
+    if pair.via == "cli" {
+        return Vec::new();
+    }
+    let ids = crate::nt_core::fetch_capabilities(&pair.base_url, &pair.token_env)
+        .map(|info| info.dispatchable_now)
+        .unwrap_or_default();
+    if !ids.is_empty() {
+        // 只有非空（= 真连上并拿到了判词）才落缓存，见上方纪律。
+        let _ = CACHE.set(ids.clone());
+    }
+    ids
 }
 
 fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Value> {
