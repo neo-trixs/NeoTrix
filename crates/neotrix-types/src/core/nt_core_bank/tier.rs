@@ -2,6 +2,22 @@ use std::collections::HashMap;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+/// L1 推理银行的分层阶梯：Working → Episodic → Semantic → **Procedural（顶）**。
+///
+/// 2026-10-10：`neotrix-core/src/l1_action/nt_core_bank/tier.rs` 曾与本文件**逐字重复**
+/// （`diff` 为空），现已统一到本文件（共享核心位于消费者依赖闭包的最低点 = types）。
+/// `neotrix-core` 侧保留 `pub use` 重导出，**其消费者一行未改**。
+///
+/// ⛔ 但**不可**与 L5 的同名梯合并：
+/// `l5_cognition::nt_mind::foundation::memory_bank::MemoryTier` 以 **Semantic 为顶**
+/// （`priority` 3、`ttl_secs` 0 永生），本梯以 Procedural 为顶 —— **末两级顺序整体颠倒**：
+/// ```text
+/// 本梯 (L1/types): Working → Episodic → Semantic   → Procedural(顶)
+/// L5  梯        : Working → Episodic → Procedural → Semantic  (顶, 永生)
+/// ```
+/// 且 L5 侧消费者按 `[Working, Episodic, Procedural]` 顺序枚举
+/// （`seal_core/self_iterating/loop_impl/core.rs`、`pipeline/nt_core_stages.rs`），
+/// 该顺序**只在 L5 阶梯下成立**。合并即行为变更，不是重构。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MemoryTier {
     Working,
@@ -246,5 +262,78 @@ mod tests {
         let config = LifecycleConfig::default();
         let action = config.evaluate(MemoryTier::Semantic, 0, 3000000, 5);
         assert_eq!(action, LifecycleAction::Archive);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // 以下 11 个测试自 `neotrix-core/src/l1_action/nt_core_bank/tier.rs` 迁入
+    // （2026-10-10 统一时随定义一同上收）。原先只覆盖 MemoryTier/MemoryLifecycle，
+    // 与上方 LifecycleConfig 组的 9 个测试互补而非重复。
+    // ─────────────────────────────────────────────────────────────────────
+
+    #[test]
+    fn test_memory_tier_promote_working() {
+        assert_eq!(MemoryTier::Working.promote(), Some(MemoryTier::Episodic));
+    }
+
+    #[test]
+    fn test_memory_tier_promote_episodic() {
+        assert_eq!(MemoryTier::Episodic.promote(), Some(MemoryTier::Semantic));
+    }
+
+    #[test]
+    fn test_memory_tier_promote_semantic() {
+        assert_eq!(MemoryTier::Semantic.promote(), Some(MemoryTier::Procedural));
+    }
+
+    #[test]
+    fn test_memory_tier_promote_procedural() {
+        assert_eq!(MemoryTier::Procedural.promote(), None);
+    }
+
+    #[test]
+    fn test_memory_tier_as_str() {
+        assert_eq!(MemoryTier::Working.as_str(), "working");
+        assert_eq!(MemoryTier::Episodic.as_str(), "episodic");
+        assert_eq!(MemoryTier::Semantic.as_str(), "semantic");
+        assert_eq!(MemoryTier::Procedural.as_str(), "procedural");
+    }
+
+    #[test]
+    fn test_memory_lifecycle_new() {
+        let m = MemoryLifecycle::new(0.5);
+        assert!((m.importance - 0.5).abs() < 0.001);
+        assert!((m.confidence - 0.5).abs() < 0.001);
+        assert_eq!(m.access_count, 0);
+    }
+
+    #[test]
+    fn test_memory_lifecycle_with_ttl() {
+        let m = MemoryLifecycle::with_ttl(0.5, 3600);
+        assert_eq!(m.ttl_seconds, Some(3600));
+    }
+
+    #[test]
+    fn test_memory_lifecycle_with_confidence() {
+        let m = MemoryLifecycle::new(0.5).with_confidence(0.9);
+        assert!((m.confidence - 0.9).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_memory_lifecycle_touch() {
+        let mut m = MemoryLifecycle::new(0.5);
+        m.touch();
+        assert_eq!(m.access_count, 1);
+    }
+
+    #[test]
+    fn test_memory_lifecycle_not_expired_without_ttl() {
+        let m = MemoryLifecycle::new(0.5);
+        assert!(!m.is_expired());
+    }
+
+    #[test]
+    fn test_memory_tier_partial_eq() {
+        assert_eq!(MemoryTier::Working, MemoryTier::Working);
+        assert_ne!(MemoryTier::Working, MemoryTier::Semantic);
     }
 }

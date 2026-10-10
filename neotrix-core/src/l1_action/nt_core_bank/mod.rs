@@ -17,7 +17,7 @@ mod mem;
 mod offload;
 mod pipeline;
 mod stats;
-mod tier;
+// 2026-10-10：原 `mod tier;` 已移除——定义上收到 `neotrix-types`，本模块改重导出。
 
 pub use bank::ReasoningBank;
 pub use iteration::MemoryIterationResult;
@@ -28,7 +28,11 @@ pub use mem::{ReasoningMemory, T3ViewType, T3Views, TemporalContext};
 pub use offload::OffloadManager;
 pub use pipeline::{PipelineConfig, PipelineState};
 pub use stats::{MemoryDetailedStats, ReasoningBankStats};
-pub use tier::{MemoryLifecycle, MemoryTier};
+// 2026-10-10：定义已上收到 `neotrix-types`（与本文件原 `tier.rs` 逐字相同，
+// `diff` 为空）。此处保留 `pub use` 重导出 ⇒ **所有既有消费者一行未改**
+// （mem.rs / bank/{store,maintenance,rag_engine}.rs / l2 l1_facade 均走本 facade）。
+// ⛔ 切勿改为「就地定义」或与 L5 同名梯合并，理由见 types 侧 `tier.rs` 顶注记。
+pub use neotrix_types::core::nt_core_bank::{MemoryLifecycle, MemoryTier};
 
 #[cfg(test)]
 mod tests {
