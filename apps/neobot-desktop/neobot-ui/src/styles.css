@@ -1683,3 +1683,10 @@ html[data-dark="dark"] #btn-send:not(:disabled) { background: #fff; color: #000;
 /* ⭐ 工作行文案（WorkingCell：12.5 label 色；shimmer 靠 dots 动画已有，不另加 mask）。 */
 .working-label { font-size: 12.5px; color: var(--ink-900); margin-right: 4px; }
 .msg.bot.typing { align-items: center; }
+
+/* ══ 头像簇（2026-10-10，lorca AvatarClusterView：slot 38，交叠）═════════
+   ⛔ 簇内头像 26px（转录气泡头像同刻度）；单头像 38（slot 宽）。
+   ⛔ 交叠 -10 + 边框色描边 —— 无描边叠出来是脏色块。 */
+.avatar-cluster { display: flex; align-items: center; width: 38px; flex: 0 0 auto; }
+.avatar-cluster .avatar { width: 26px; height: 26px; font-size: 10px; margin-left: -10px; border: 2px solid var(--sky-50); }
+.avatar-cluster .avatar:first-child { margin-left: 0; }

@@ -234,3 +234,17 @@
    字闪等于阅读干扰。 */
 @keyframes hitflash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--violet-soft, rgba(139,92,246,.25)); } }
 .hit.flash { animation: hitflash 0.9s ease; }
+
+/* ══ BotRow / StatusRow 式列表行（2026-10-10，lorca DetailViews 实测）═════
+   BotRow：28 头像 + 13m 名 + caption 详情，min 46。StatusRow：12.5m + caption + 状态。 */
+.member-row.botrow { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+.member-row.botrow:last-child { border-bottom: none; }
+.member-row.botrow .avatar { width: 28px; height: 28px; font-size: 12px; flex: 0 0 auto; }
+.botrow-text { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.member-row.botrow .member-name { font-size: 13px; font-weight: 500; color: var(--ink-900); }
+.botrow-detail { font-size: 10.5px; color: var(--ink-500); }
+.ep-row { align-items: center; }
+.ep-row .ep-name { font-size: 12.5px; font-weight: 500; color: var(--ink-900); }
+.ep-row .ep-sub { font-size: 10.5px; }
+.ep-state { font-size: 11px; font-weight: 500; color: var(--avail); flex: 0 0 auto; }
+.ep-state-off { color: var(--gold-deep, #B8892B); font-size: 12px; }

@@ -14,6 +14,7 @@ import { esc } from "./core";
 export interface PaletteActions {
   newGroup(): void;
   openSettings(): void;
+  openSettingsPane(tab: string): void;
   markAllRead(): void;
   focusInput(): void;
   selectConvo(id: string): void;
@@ -42,6 +43,12 @@ function buildItems(): Item[] {
     out.push(
       { kind: "action", label: "新群组对话", sub: "动作", run: () => a.newGroup() },
       { kind: "action", label: "打开设置", sub: "动作", run: () => a.openSettings() },
+      // ⭐ 设置四页直达（lorca SettingsSearch reveal：搜到设置即开其页）。
+      //   ⛔ 用中文名（与设置导航同拼写，共用拼写原则）。
+      { kind: "action", label: "设置 · 通用", sub: "设置", run: () => a.openSettingsPane("general") },
+      { kind: "action", label: "设置 · 机器人", sub: "设置", run: () => a.openSettingsPane("bots") },
+      { kind: "action", label: "设置 · 供应商", sub: "设置", run: () => a.openSettingsPane("providers") },
+      { kind: "action", label: "设置 · 用量", sub: "设置", run: () => a.openSettingsPane("usage") },
       { kind: "action", label: "全部标已读", sub: "动作", run: () => { void a.markAllRead(); } },
       { kind: "action", label: "聚焦输入框", sub: "动作", run: () => a.focusInput() },
     );

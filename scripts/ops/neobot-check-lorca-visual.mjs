@@ -36,6 +36,9 @@ const TS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/thread.ts"
 const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/settings.html"), "utf-8");
 const settingsCss = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.css"), "utf-8");
 const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts"), "utf-8");
+const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.ts"), "utf-8");
+const TS_PALETTE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/palette.ts"), "utf-8");
+const RUST = readFileSync(join(ROOT, "apps/neobot-desktop/src/commands.rs"), "utf-8");
 
 let fail = 0;
 function check(name, ok, hint) {
@@ -115,5 +118,19 @@ check("⑭ ⌘1-9（数字跳行 + 按住显序号）",
   TS_MAIN.includes("cmdHintTimer") && TS_MAIN.includes("setCmdHints"),
   "⌘1-9 逻辑丢了");
 
-console.log(fail === 0 ? "\nALL PASS (14/14)" : `\n${fail} FAIL`);
+check("⑮ 头像簇（群聊成员 ≤4 交叠）",
+  TS_MAIN.includes("avatar-cluster") && /\.avatar-cluster\s*\{/.test(css),
+  "头像簇丢了（群聊行回退到单头像）");
+
+check("⑯ BotRow/StatusRow 行（成员 28 头像 + 供应商状态）",
+  TS_SETTINGS.includes("botrow-text") && TS_SETTINGS.includes("ep-state"),
+  "成员/供应商行回退到旧版式了？");
+
+check("⑰ 设置深链（hash 直达 + pane 参数 + 面板四入口）",
+  TS_SETTINGS.includes("location.hash") &&
+  TS_PALETTE.includes("openSettingsPane") &&
+  RUST.includes("neobot_settings_window"),
+  "深链三段缺一（hash/palette/Rust pane）");
+
+console.log(fail === 0 ? "\nALL PASS (17/17)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

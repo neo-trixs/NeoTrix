@@ -23,6 +23,20 @@ function toast(text: string, kind: "ok" | "err" = "ok"): void {
 }
 
 // ─── 标签页 ───
+// ⭐ 深链：settings.html#<tab> 直达面板（命令面板可跳设置某页；lorca reveal 同款"直达行"）。
+//   ⛔ hash 非法值忽略（不报错不跳，停在默认首面板）。
+(function deepLink() {
+  const tab = (location.hash || "").replace(/^#/, "");
+  if (!tab) return;
+  const btn = document.querySelector<HTMLButtonElement>(`#setnav button[data-tab="${tab}"]`);
+  // nav 可能是注册表重建的 —— 晚一拍等它建完（⛔ 不轮询：重建是同步的，rAF 一帧足够）。
+  const go = () => {
+    const b = document.querySelector<HTMLButtonElement>(`#setnav button[data-tab="${tab}"]`);
+    if (b) b.click();
+  };
+  if (btn) btn.click();
+  else requestAnimationFrame(go);
+})();
 document.querySelectorAll<HTMLButtonElement>("#setnav button").forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll("#setnav button").forEach((x) => x.classList.remove("on"));
@@ -71,11 +85,15 @@ async function refreshMembers(): Promise<void> {
       const dot = pres.get(m.id);
       const dotHtml = dot ? `<span class="status-dot st-${dot === "active" ? "done" : dot === "idle" ? "running" : "cancelled"}"></span>` : "";
       // 原来一行挤「名字 + 职位 + ·主 + 在线态 + 移除按钮」, 全是裸文本, 没有分隔也没有角色层次。拆成 member-* 结构, 角色/在线各自成块。
-      li.className = "member-row";
+      // ⭐ BotRow 式（lorca：28 头像 + 13 medium 名 + caption 详情 + 右侧动作，46h）。
+      //   ⛔ 角色 chip 保留（我方 owner/kind 概念 lorca 无对应，不丢信息）。
+      li.className = "member-row botrow";
       li.innerHTML =
-        `<span class="member-name">${esc(m.id)}</span>` +
+        `<span class="avatar" style="background:${avatarBg(m.id)}">${esc(m.id.slice(0, 1).toUpperCase())}</span>` +
+        `<span class="botrow-text"><span class="member-name">${esc(m.id)}</span>` +
+        `<span class="botrow-detail">${m.owner ? "主人" : esc(m.kind)} · ${dot ? esc(dot) : "离线"}</span></span>` +
         `<span class="role-chip${m.owner ? " owner" : ""}">${m.owner ? "主人" : esc(m.kind)}</span>` +
-        (dot ? `<span class="muted">${esc(dot)}</span>${dotHtml}` : `<span class="muted">离线</span>`) +
+        `${dotHtml}` +
         `<button class="chip-btn" data-rm="${esc(m.id)}">移除</button>`;
       box.appendChild(li);
     }
@@ -582,15 +600,18 @@ async function refreshProviders(): Promise<void> {
         // 改版前是「名字 + 一长串 muted 文本 + 两个按钮」挤在一行，地址/模型/key
         // 全糊成一句。拆成两行：名字压住，次要信息降到 11px 并单行省略 ——
         // 长 URL 以前会把后面的按钮顶出可视区。
+        // ⭐ StatusRow 式（lorca：12.5 medium 标题 + caption 副 + 状态色 + 右侧动作）。
+        //   ⛔ 停用橙色（lorca problem 橙：需用户行动的状态）—— 一眼可扫。
         li.innerHTML =
           `<span class="ep-main">` +
           `<span class="ep-name">${esc(p.name)}` +
-          (p.enabled ? "" : ` <span class="muted">（已停用）</span>`) +
+          (p.enabled ? "" : ` <span class="ep-state-off">（已停用）</span>`) +
           `</span>` +
           `<span class="ep-sub">${esc(p.base_url)}` +
           (p.model ? ` · ${esc(p.model)}` : "") +
           (p.key_env ? ` · key:$${esc(p.key_env)}` : "") +
           `</span></span>` +
+          `<span class="ep-state">${p.enabled ? "就绪" : "停用"}</span>` +
           `<span class="ep-actions">` +
           `<button class="chip-btn" data-tg="${esc(p.name)}">${p.enabled ? "停用" : "启用"}</button>` +
           `<button class="chip-btn" data-rmprov="${esc(p.name)}">移除</button>` +

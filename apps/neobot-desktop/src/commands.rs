@@ -266,22 +266,33 @@ pub fn neobot_member_add(id: String, kind: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// `neobot_settings_window() -> null`
+/// `neobot_settings_window(pane?) -> null`
 ///
 /// ⭐ 开独立设置窗（`settings.html`），已有则只聚焦。
-///   ⛔ 已存在只聚焦不重导航 —— 重导航会打断那个窗口正在做的事。
-///   （与 `remote_open_window` 同一条纪律。）
+///   pane 直达某页（"bots"/"general"/"providers"/"usage"；非法值忽略停默认页）。
+///   ⛔ 已开的窗不重建 —— eval 点对应 tab（重建会打断正在做的事；与 remote_open_window 同纪律）。
+///   ⛔ pane 只做白名单匹配后拼进 JS，单引号/反斜杠不过 —— 白名单外一律按 None 处理。
 ///   ⚠️ 注：此命令只开窗，不碰 store/schema，与后端重构零冲突。
 #[tauri::command]
-pub async fn neobot_settings_window(app: tauri::AppHandle) -> Result<(), String> {
+pub async fn neobot_settings_window(app: tauri::AppHandle, pane: Option<String>) -> Result<(), String> {
     use tauri::Manager as _;
+    const TABS: [&str; 4] = ["bots", "general", "providers", "usage"];
+    let tab: Option<&str> = pane.as_deref().filter(|p| TABS.contains(p));
     if let Some(w) = app.get_webview_window("settings") {
+        if let Some(t) = tab {
+            let js = ["document.querySelector('#setnav button[data-tab=\"", t, "\"]')?.click()"].concat();
+            w.eval(js.as_str()).map_err(|e| e.to_string())?;
+        }
         let _ = w.unminimize();
         let _ = w.show();
         w.set_focus().map_err(|e| e.to_string())?;
         return Ok(());
     }
-    tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App("settings.html".into()))
+    let url = match tab {
+        Some(t) => format!("settings.html#{t}"),
+        None => "settings.html".to_string(),
+    };
+    tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App(url.into()))
         .title("设置 · NeoBot")
         .inner_size(720.0, 540.0)
         .build()

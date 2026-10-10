@@ -1275,9 +1275,13 @@ function renderConvosPane(box: HTMLElement): void {
     const peerPresence = c.kind === "dm"
       ? cache.presence.find((p) => p.id === peerOf(c, me))?.presence
       : undefined;
+    // ⭐ 头像簇（lorca AvatarClusterView：slot 38，≤4 交叠；DM 保持单头像）。
+    //   ⛔ 用 c.members 真数据（会话级已知）—— 转录内 per-msg 头像仍无 sender，做不到。
     const av = c.kind === "dm"
       ? ballAvatar(peerOf(c, me), peerPresence, state)
-      : avatarHtml(c.title, 44);
+      : (c.members.length > 1
+        ? `<div class="avatar-cluster">${c.members.slice(0, 4).map((m) => avatarHtml(m, 26)).join("")}</div>`
+        : avatarHtml(c.title, 38));
     // snippet 优先：草稿 ＞ 正在输入 ＞ 最近一条本地消息 ＞ 回落（IM 习惯）。
     // 草稿读本地 `ntos_drafts_v1`（只读不写）；typing 仅当 presence 真有该值才用，无则不动。
     const lastLocal = threadOf(c.id).filter((m) => m.role !== "sys").slice(-1)[0];
@@ -1745,7 +1749,7 @@ function askInput(text: string, initial: string, fn: (v: string) => void): void 
 
 // ─── 设置独立窗口 ───
 $("btn-settings").addEventListener("click", () => {
-  void ntInvoke("neobot_settings_window").catch((e) => toast(String(e).slice(0, 80), "err"));
+  void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err"));
 });
 
 // ─── 确认框（破坏性操作二次确认，对齐主 App ConfirmModal） ───
@@ -2018,7 +2022,8 @@ setPaletteActions({
   // ⛔ 注入点与 setThreadActions 并列 —— 面板要调的全是 main.ts 局部函数，
   //   只能注不能 import（循环依赖见 palette.ts 头注）。
   newGroup: () => newGroupConvo(),
-  openSettings: () => { void ntInvoke("neobot_settings_window").catch((e) => toast(String(e).slice(0, 80), "err")); },
+  openSettings: () => { void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err")); },
+  openSettingsPane: (tab) => { void ntInvoke("neobot_settings_window", { pane: tab }).catch((e) => toast(String(e).slice(0, 80), "err")); },
   markAllRead: () => markAllRead(),
   focusInput: () => { input.focus(); },
   selectConvo: (id) => selectConvo(id),
