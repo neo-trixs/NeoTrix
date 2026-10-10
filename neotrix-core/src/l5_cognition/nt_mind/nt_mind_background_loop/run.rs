@@ -463,19 +463,37 @@ impl BackgroundLoop {
         let kb = self.kb.clone();
 
         // Session start event (obsidian-mind SessionStart pattern)
-        if let Some(ref kb_ref) = kb {
-            let _result: Result<usize, String> = kb_ref.rebuild_skills_library();
-            if let Err(e) = kb_ref.rebuild_graph_cache() {
-                log::warn!("[session-start] failed to rebuild graph cache: {}", e);
-            }
-            let summary = format!("session_start: cycle_{}", chrono::Utc::now().timestamp());
-            let title = format!("session-start-{}", chrono::Utc::now().timestamp());
-            if let Err(e) = kb_ref.insert_or_get_node(&title, crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_types::NodeType::Session, Some(&summary), None, Some("neotrix")) {
-                log::warn!("[session-start] failed to insert session node: {}", e);
-            }
-            let issues = kb_ref.integrity_check();
-            if !issues.is_empty() {
-                log::warn!("[session-start] KB integrity issues: {:?}", issues);
+        //
+        // 2026-10-10：整块移入 `spawn_blocking`。这四个 KB 调用全是**同步阻塞**的，
+        // 其中 `insert_or_get_node` → `lock_before_write` 会做 flock（见 kb_locks.rs），
+        // `integrity_check` 对 1.26M edges 的 KB 是全表扫描。
+        // 原先它们直接跑在 `start()` 这个 async fn 里 ⇒ 占用 **tokio worker 线程**：
+        // 抢不到锁时 park 在 flock，占住 worker ⇒ 整个 runtime 饿死、start() 不返回
+        // （P0，见 docs/architecture/P0-kb-flock-blocks-runtime-2026-10-10.md）。
+        //
+        // 放进 blocking 池后，worker 不再被占；`start()` 仍 await 其完成，
+        // 保持「会话开始事件先于 handler 启动」的原有次序（行为不变，仅换线程池）。
+        if let Some(kb_for_blocking) = kb.clone() {
+            let task = tokio::task::spawn_blocking(move || {
+                let kb_ref = kb_for_blocking;
+                let _result: Result<usize, String> = kb_ref.rebuild_skills_library();
+                if let Err(e) = kb_ref.rebuild_graph_cache() {
+                    log::warn!("[session-start] failed to rebuild graph cache: {}", e);
+                }
+                let summary = format!("session_start: cycle_{}", chrono::Utc::now().timestamp());
+                let title = format!("session-start-{}", chrono::Utc::now().timestamp());
+                if let Err(e) = kb_ref.insert_or_get_node(&title, crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_types::NodeType::Session, Some(&summary), None, Some("neotrix")) {
+                    log::warn!("[session-start] failed to insert session node: {}", e);
+                }
+                let issues = kb_ref.integrity_check();
+                if !issues.is_empty() {
+                    log::warn!("[session-start] KB integrity issues: {:?}", issues);
+                }
+            });
+            // 保持原有次序：会话开始事件完成后再继续后续声明与 handler 启动。
+            // blocking 任务 panic 不得带走整个 daemon 启动，故只记录不传播。
+            if let Err(join_err) = task.await {
+                log::warn!("[session-start] blocking KB init task failed: {}", join_err);
             }
         }
 
@@ -483,144 +501,157 @@ impl BackgroundLoop {
         // 类型化依赖表持久化到 kv_store namespace `coeffect_deps` (同 knowledge.db)。
         // 语义: set 走 effect 可回滚 (coeffect operations are effects), 前置条件
         // k∉dom(σ) 防重复提供; 消费方 NT-MEMORY/CLI 插件注入时读取该表。
-        if let Some(ref kb_ref) = kb {
-            use crate::l5_cognition::l1_facade::{
-                persist_bindings, CoeffectBinding, CoeffectRegistry, CoeffectTx,
-            };
-            if let Ok(conn) = kb_ref.raw_conn() {
-                let mut reg = CoeffectRegistry::new();
-                {
-                    let mut tx = CoeffectTx::begin(&mut reg);
-                    // 核心域默认依赖声明: 每 key 唯一 provider (单源纪律)。
-                    let _ = tx.set(CoeffectBinding::new("kb", "nt-memory", "{\"path\":\"knowledge.db\"}"));
-                    let _ = tx.set(CoeffectBinding::new("constitution", "nt-core", "{\"source\":\"AGENTS.md\"}"));
-                    let _ = tx.set(CoeffectBinding::new("event_bus", "nt-mind", "{\"capacity\":1024}"));
-                    let bindings = tx.commit();
-                    match persist_bindings(&conn, &bindings) {
-                        Ok(n) => log::info!("[coeffect] declared {} default dependency bindings", n),
-                        Err(e) => log::warn!("[coeffect] persist failed: {}", e),
-                    }
-                }
-            }
-        }
-
-        // ── Import knowledge assets at startup ──
+        // 2026-10-10：以下 coeffect 声明 + 资产/脑状态/吸收报告等导入全是**同步 DB 写**，
+        // 与上方 session-start 同理移入 blocking 池，避免占用 tokio worker。
         //
-        // 2026-09-28 bug fix: 原写死 `"assets/knowledge_data.json"`，而仓库根**没有**
-        // `assets/` 目录（该文件在 `skills/assets/`）⇒ `exists()` 恒假 ⇒ 166KB 的
-        // 知识资产**从未被导入过一次**，只会打一条 warn。同文件下一段的
-        // `skills/design/review-findings.json` 路径是对的，同理是漏改。
-        //
-        // 修法：按候选顺序探测，命中第一个存在的即可。根目录 `assets/` 仍作候选
-        // 以兼容「从 skills/ 内运行」等非仓库根 cwd 场景。
-        if let Some(ref kb_ref) = kb {
-            const ASSET_CANDIDATES: [&str; 2] =
-                ["skills/assets/knowledge_data.json", "assets/knowledge_data.json"];
-            if let Some(assets_path) = ASSET_CANDIDATES
-                .iter()
-                .map(std::path::Path::new)
-                .find(|p| p.exists())
-            {
-                match kb_ref.import_knowledge_assets(assets_path) {
-                    Ok(report) => {
-                        if report.imported > 0 || report.edges_created > 0 {
-                            log::info!("[knowledge-assets] Imported {} nodes, {} edges ({} errors)",
-                                report.imported, report.edges_created, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[knowledge-assets] Import failed: {}", e),
-                }
-            } else {
-                log::warn!(
-                    "[knowledge-assets] knowledge_data.json not found in any of {:?}, skipping",
-                    ASSET_CANDIDATES
-                );
-            }
-        }
-
-        // ── Import review findings at startup ──
-        if let Some(ref kb_ref) = kb {
-            let review_path = std::path::Path::new("skills/design/review-findings.json");
-            if review_path.exists() {
-                match kb_ref.import_review_findings(review_path) {
-                    Ok(report) => {
-                        if report.imported > 0 {
-                            log::info!("[review-findings] Imported {} defects ({} errors)",
-                                report.imported, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[review-findings] Import failed: {}", e),
-                }
-            }
-        }
-
-        // ── Sync brain state to KB at startup ──
-        if let Some(ref kb_ref) = kb {
-            let brain_dir = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix");
-            if brain_dir.join("brain.json").exists() {
-                match kb_ref.import_brain_state(&brain_dir) {
-                    Ok(report) => {
-                        if report.imported > 0 {
-                            log::info!("[brain-state] Synced {} nodes, {} edges ({} errors)",
-                                report.imported, report.edges_created, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[brain-state] Sync failed: {}", e),
-                }
-            }
-        }
-
-        // ── Import absorption report at startup ──
-        if let Some(ref kb_ref) = kb {
-            let abs_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/absorption_report.json");
-            if abs_path.exists() {
-                match kb_ref.import_absorption_report(&abs_path) {
-                    Ok(report) => {
-                        if report.imported > 0 {
-                            log::info!("[absorption-report] Imported {} nodes, {} edges ({} errors)",
-                                report.imported, report.edges_created, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[absorption-report] Import failed: {}", e),
-                }
-            }
-        }
-
-        // ── Import knowledge engine data at startup ──
-        if let Some(ref kb_ref) = kb {
-            let ke_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/knowledge_engine.json");
-            if ke_path.exists() {
-                match kb_ref.import_knowledge_engine(&ke_path) {
-                    Ok(report) => {
-                        if report.imported > 0 {
-                            log::info!("[knowledge-engine] Imported {} entries ({} errors)",
-                                report.imported, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[knowledge-engine] Import failed: {}", e),
-                }
-            }
-        }
-
-        // ── Import reasoning memories at startup ──
-        if let Some(ref kb_ref) = kb {
-            let rb_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/reasoning_bank.json");
-            if rb_path.exists() {
-                match kb_ref.import_reasoning_memories(&rb_path) {
-                    Ok(report) => {
-                        if report.imported > 0 {
-                            log::info!("[reasoning-memories] Imported {} traces ({} errors)",
-                                report.imported, report.errors.len());
-                        }
-                    }
-                    Err(e) => log::warn!("[reasoning-memories] Import failed: {}", e),
-                }
-            }
-        }
-
-         let mut kb_pipeline = KnowledgeAbsorptionPipeline::new();
+        // ⚠️ `kb_pipeline` 必须在闭包**外**声明：它不参与这些导入，而是被后面的
+        // handler 构造消费（原先声明在 coeffect 块内，搬进闭包会变成局部变量）。
+        let mut kb_pipeline = KnowledgeAbsorptionPipeline::new();
         if let Some(ref kb_ref) = kb {
             kb_pipeline.attach_kb(kb_ref.clone());
+        }
+        let kb_import_block = kb.clone();
+        let kb_import_task = tokio::task::spawn_blocking(move || {
+            let kb = kb_import_block;
+            if let Some(ref kb_ref) = kb {
+                use crate::l5_cognition::l1_facade::{
+                    persist_bindings, CoeffectBinding, CoeffectRegistry, CoeffectTx,
+                };
+                if let Ok(conn) = kb_ref.raw_conn() {
+                    let mut reg = CoeffectRegistry::new();
+                    {
+                        let mut tx = CoeffectTx::begin(&mut reg);
+                        // 核心域默认依赖声明: 每 key 唯一 provider (单源纪律)。
+                        let _ = tx.set(CoeffectBinding::new("kb", "nt-memory", "{\"path\":\"knowledge.db\"}"));
+                        let _ = tx.set(CoeffectBinding::new("constitution", "nt-core", "{\"source\":\"AGENTS.md\"}"));
+                        let _ = tx.set(CoeffectBinding::new("event_bus", "nt-mind", "{\"capacity\":1024}"));
+                        let bindings = tx.commit();
+                        match persist_bindings(&conn, &bindings) {
+                            Ok(n) => log::info!("[coeffect] declared {} default dependency bindings", n),
+                            Err(e) => log::warn!("[coeffect] persist failed: {}", e),
+                        }
+                    }
+                }
+            }
+
+            // ── Import knowledge assets at startup ──
+            //
+            // 2026-09-28 bug fix: 原写死 `"assets/knowledge_data.json"`，而仓库根**没有**
+            // `assets/` 目录（该文件在 `skills/assets/`）⇒ `exists()` 恒假 ⇒ 166KB 的
+            // 知识资产**从未被导入过一次**，只会打一条 warn。同文件下一段的
+            // `skills/design/review-findings.json` 路径是对的，同理是漏改。
+            //
+            // 修法：按候选顺序探测，命中第一个存在的即可。根目录 `assets/` 仍作候选
+            // 以兼容「从 skills/ 内运行」等非仓库根 cwd 场景。
+            if let Some(ref kb_ref) = kb {
+                const ASSET_CANDIDATES: [&str; 2] =
+                    ["skills/assets/knowledge_data.json", "assets/knowledge_data.json"];
+                if let Some(assets_path) = ASSET_CANDIDATES
+                    .iter()
+                    .map(std::path::Path::new)
+                    .find(|p| p.exists())
+                {
+                    match kb_ref.import_knowledge_assets(assets_path) {
+                        Ok(report) => {
+                            if report.imported > 0 || report.edges_created > 0 {
+                                log::info!("[knowledge-assets] Imported {} nodes, {} edges ({} errors)",
+                                    report.imported, report.edges_created, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[knowledge-assets] Import failed: {}", e),
+                    }
+                } else {
+                    log::warn!(
+                        "[knowledge-assets] knowledge_data.json not found in any of {:?}, skipping",
+                        ASSET_CANDIDATES
+                    );
+                }
+            }
+
+            // ── Import review findings at startup ──
+            if let Some(ref kb_ref) = kb {
+                let review_path = std::path::Path::new("skills/design/review-findings.json");
+                if review_path.exists() {
+                    match kb_ref.import_review_findings(review_path) {
+                        Ok(report) => {
+                            if report.imported > 0 {
+                                log::info!("[review-findings] Imported {} defects ({} errors)",
+                                    report.imported, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[review-findings] Import failed: {}", e),
+                    }
+                }
+            }
+
+            // ── Sync brain state to KB at startup ──
+            if let Some(ref kb_ref) = kb {
+                let brain_dir = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix");
+                if brain_dir.join("brain.json").exists() {
+                    match kb_ref.import_brain_state(&brain_dir) {
+                        Ok(report) => {
+                            if report.imported > 0 {
+                                log::info!("[brain-state] Synced {} nodes, {} edges ({} errors)",
+                                    report.imported, report.edges_created, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[brain-state] Sync failed: {}", e),
+                    }
+                }
+            }
+
+            // ── Import absorption report at startup ──
+            if let Some(ref kb_ref) = kb {
+                let abs_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/absorption_report.json");
+                if abs_path.exists() {
+                    match kb_ref.import_absorption_report(&abs_path) {
+                        Ok(report) => {
+                            if report.imported > 0 {
+                                log::info!("[absorption-report] Imported {} nodes, {} edges ({} errors)",
+                                    report.imported, report.edges_created, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[absorption-report] Import failed: {}", e),
+                    }
+                }
+            }
+
+            // ── Import knowledge engine data at startup ──
+            if let Some(ref kb_ref) = kb {
+                let ke_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/knowledge_engine.json");
+                if ke_path.exists() {
+                    match kb_ref.import_knowledge_engine(&ke_path) {
+                        Ok(report) => {
+                            if report.imported > 0 {
+                                log::info!("[knowledge-engine] Imported {} entries ({} errors)",
+                                    report.imported, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[knowledge-engine] Import failed: {}", e),
+                    }
+                }
+            }
+
+            // ── Import reasoning memories at startup ──
+            if let Some(ref kb_ref) = kb {
+                let rb_path = std::path::Path::new(&dirs::home_dir().unwrap_or_default()).join(".neotrix/reasoning_bank.json");
+                if rb_path.exists() {
+                    match kb_ref.import_reasoning_memories(&rb_path) {
+                        Ok(report) => {
+                            if report.imported > 0 {
+                                log::info!("[reasoning-memories] Imported {} traces ({} errors)",
+                                    report.imported, report.errors.len());
+                            }
+                        }
+                        Err(e) => log::warn!("[reasoning-memories] Import failed: {}", e),
+                    }
+                }
+            }
+
+        });
+        // 保持原次序：导入完成后再继续 handler 启动；panic 不带走 daemon 启动。
+        if let Err(join_err) = kb_import_task.await {
+            log::warn!("[startup] blocking KB import task failed: {}", join_err);
         }
         let kb_for_nexus = self.kb.clone();
         let healer_registry = crate::l5_cognition::nt_mind::evolution::autofixer::HealerRegistry::new();
