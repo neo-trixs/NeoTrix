@@ -1,0 +1,75 @@
+# Handoff：统一实施（第一性原理）+ 三批提交 + 他窗事件（2026-10-10）
+
+## 1. 会话标识
+
+- 窗口：主工作树（`/Users/neo/Downloads/neotrix`，单窗 claims 下仍有他窗活跃）
+- 分支：`feat/multi-agent-absorb-2026-10-08`
+- 交接时间：2026-10-10 晚（UTC+8）
+
+## 2. 目标（一句话）
+
+用第一性原理统一方法解决 skill 双注册表/预测器活路/三执行器/窄表/MemoryTier×4，提交后执行 P0 烟雾+P1 销项并收工。
+
+## 3. 已完成
+
+- [x] 方法设计 `docs/architecture/UNIFICATION-METHOD-2026-10-10.md`（同一性三条件+四处置+三律+六步法+反模式7条）；应用账本 `docs/architecture/ADR-unification-method-2026-10-10.md`
+- [x] 三提交：`26caebfa8`（types 三核心 379+）、`4c98b9e6f`（委托 40+/190-）、`41a393b60`（迁移+注记+文档 393+/34-，含 P1 销项 amend）
+- [x] 真统一 5 组：frontmatter→`nt_skill_frontmatter`；分词截断→`nt_text_util`；PairRegistry→`nt_registry`（Platform/Provider 迁入）；cortex→factored（+2 表征测试）；WorldModel confidence 接通
+- [x] P0 烟雾：`neotrix capabilities` RC=0（活报+晶体插件）；`neotrix status` RC=0（KB/脑无 panic）
+- [x] P1 销项：sense MLP（`sense/predictor.rs`）确认为真实现，永久移出候选
+- [x] 门（2026-10-10 晚）：lock 0 / layer 0 / plugins 0；lib 13169 绿；bins 49+21 绿
+
+## 4. 他窗事件（关键，后人先读）
+
+| 时间 | 事件 | 处置 |
+|---|---|---|
+| ~18:15–18:50 | 他窗整组回退 text-util（删 `nt_text_util.rs`、恢复 serve/fusion 原实现、去 lib.rs 行；jepa/registry/gateway 未动） | 经所有者裁决**重建**（逐字+注记），重验全绿后提交 |
+| 同期 | 他窗暂存 `entry/agent.rs` 17 行 STUB 删除（零消费者，未声明） | 裁决为合法清理；三提交信息各带机器行+人话免责；**未动其暂存、未代提** |
+
+## 5. 未提交改动去向（本窗经手的逐个交代）
+
+| 文件 | 改动 | 去向 |
+|---|---|---|
+| `skill_loader.rs`（我的委托 hunk） | 裹在他窗 requirements 码中 | ☐ 留待：等该窗提交后 rebase 4 行委托 |
+| `neotrix-neobot/src/nt_core.rs`（我的 `&dyn` 一行） | 裹在 278 行他窗改动中 | ☐ 留待：等该窗提交，以 `cargo check -p neotrix-neobot` 为准 |
+| `entry/capabilities.rs`（untracked，我的注册块） | 建文件窗未提交 | ☐ 留待：等建文件窗提交或交 patch |
+| 本轮早先文件（doctor/plugins/trade_kb 等 untracked） | 本会话早先轮次产物 | ☐ 留待：另立提交，不属本轮三批 |
+| `/tmp/unification-batches-2-3.patch`（1172 行保险） | 已落账 | ☐ 已删除（提交后执行时） |
+
+## 6. 下一步（优先级排序）
+
+1. P2 提级：L1/L5 阶梯顶层矛盾（Procedural 顶 vs Semantic 顶）写 owner 议题单（附测试位置+保留语义对照），勿在重构会话裁决
+2. daemon 限时常驻验证（`timeout 300 neotrix daemon`，看 factored 下 forecast_quality 收敛性）
+3. L6-Mind 深核审计（先过 UNIFICATION-METHOD §2 判关系）
+4. 上表三处遗留：分别等窗提交后 rebase/验证/交接
+
+## 7. 给接手者的话
+
+- 恢复：先读本文件 + `UNIFICATION-METHOD-2026-10-10.md` §6（七条反模式），再 `git status --short` 核对
+- 禁止：`--all-targets` 全量构建（并行必爆）；`--no-verify`；动他人暂存（`agent.rs` 的 D 项）；合 MemoryTier/同名注册表/exp_concept token（注记在代码里）
+- 高频文件（`types/src/lib.rs`、serve、skill 系）动手前看 mtime，数分钟内变过即换文件或通报
+- 做完一单元就 `--only` 提，别攒大 commit（本轮回退教训）
+
+## 8. 收工自查（必填）
+
+### 8.1 worktree 去向
+
+```
+[worktree-gate] worktree=4 个 | 合计 2053M | target 占 1753M
+带未提交改动: 1 个（merge-b，3 处，他人） | 近3h有改动: 0 个
+主树：88 处未提交（他人 WIP + 上表遗留，本窗经手的三批已落）
+```
+
+- 本会话**新建** worktree：无（0 个），无需 prune。
+
+### 8.2 未提交改动的去向
+
+见 §5（逐个已交代，无"留给下一个 agent"项）。
+
+### 8.3 门状态（2026-10-10 晚，提交后复验）
+
+- `nt_lock_audit.py neotrix-core/src`：可疑 0 处
+- `check-layer-deps.sh --strict`：exit 0
+- `check-crystal-plugins.sh --strict`：exit 0
+- `cargo test -p neotrix --lib`：13169 passed / 0 failed（早先全量；本窗末次改动为 ADR 文档一行，代码未动，沿用+备注）
+- `cargo check -p neotrix --lib --bins`：0 error（重建后复验）
