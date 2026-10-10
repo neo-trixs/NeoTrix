@@ -227,17 +227,13 @@ harness = false
 name = "act_c3"
 harness = false
 
-[[bench]]
-name = "memory_bench"
-harness = false
+ [[bench]]
+ name = "memory_bench"
+ harness = false
 
-[[bench]]
-name = "agent_eval"
-harness = false
-
-[[bench]]
-name = "security_bench"
-harness = false
+ [[bench]]
+ name = "security_bench"
+ harness = false
 
 [features]
 # keyring 纳入 default：API key 加密默认走 OS keychain（macOS Keychain/Linux Secret Service），
