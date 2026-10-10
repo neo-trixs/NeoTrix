@@ -32,7 +32,7 @@ hr() { say "------------------------------------------------------------"; }
 #   `REPO=$(git rev-parse --show-toplevel)` + `grep -v "^$REPO$"`。
 #   旧写法有个**潜伏危险**：`--show-toplevel` **依赖 cwd** ——
 #   在某个 worktree 里调用本脚本时，REPO 变成**那个 worktree**，
-#   被排除的也是它 ⇒ **真正的��树会进入 `clean`（rm -rf target）和
+#   被排除的也是它 ⇒ **真正的主树会进入 `clean`（rm -rf target）和
 #   `prune`（git worktree remove）的循环**。
 #   ⓘ `git worktree list` 的**首条恒为主树**，这是规范位置，与 cwd 无关。
 MAIN_WT=$(git worktree list --porcelain 2>/dev/null | awk '/^worktree /{print substr($0,10); exit}')

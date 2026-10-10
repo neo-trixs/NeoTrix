@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 """nt_topology — 多维代码拓扑图生成器 (v2 索引之上).
 
-从 `.project-map/codemap.json` 生成**四维**拓扑，输出到
+从 `.project-map/codemap.json` 生成多维拓扑，输出到
 `docs/architecture/CODE-TOPOLOGY.md`:
 
   维度 1 物理目录树   磁盘上真实怎么摆
   维度 2 代码树分叉   L0–L6 分层树 / **第二棵树** / crate / 层外 (R-EXIST: 不可推断)
   维度 3 符号密度     每个目录的符号构成, 定位入口
   维度 4 孤儿与异常   无 modpath / 零符号 / 逃过层门 / 断链模块
+  维度 5 全域审计     实测审计（unsafe/unwrap/重复类型…）
+  维度 6 运行时语义   手写段（非生成，见文件尾标记）
+  + 精准定位节（用法）
 
 ## 为什么「第二棵树」必须显式分叉
 
-`neotrix-core/src/neotrix/` 是 130 文件 / 44,908 行的**第二棵树**，
+`neotrix-core/src/neotrix/` 曾是 130 文件 / 44,908 行的**第二棵树**，
 它**不参与 L0–L6**，且**完全逃过 `check-layer-deps.sh`**（见
 `docs/architecture/DIR-REMEDY-2026-09-28.md` §2.5）。
+2026-09-30 B 方案回流后仅剩 1 个 `.rs`（40 行纯 re-export 面）——
+分叉保留，数字以实测为准，勿照抄此处。
 
 ⇒ 任何「从目录名推分层」的拓扑都会画出一棵**看起来合规、实际漏掉
 44,908 行**的树。本工具从 `tree` 字段显式分叉，绝不从目录名推断。
@@ -420,7 +425,10 @@ def _ghost_consumers(layer_map):
             for v in node:
                 walk(v)
         elif isinstance(node, str):
-            m = re.match(r"^(.*\.rs):\d+$", node)
+            # 两种形态都认：`path/to/x.rs:123` 与裸 `path/to/x.rs`
+            # （2026-10-10 修：旧正则 `:\d+` 必需，漏掉裸路径的幽灵 ——
+            # 实测漏报 `nt_crystal_llm_bridge.rs` 一条）。
+            m = re.match(r"^(.*\.rs)(:\d+)?$", node)
             #⚠️ base 必须是 `neotrix-core/src/`：layer-map 的 consumer 路径
             #   相对该目录，而非仓库根。用仓库根会造出**假幽灵**——
             #   实测这样会把 1 条真幽灵报成 12 条（我自己犯过，见提交 99614a09）。

@@ -208,8 +208,24 @@ try {
       //   判据本身（「对话区必须撑满顶栏之下的全部高度」）**一条未减**，
       //   只是量到**正确的元素**上 —— 与本文件 §7.2「门报错对但指错对象」同源。
       const root = q('[data-testid="nb-main"]') || q('[data-testid="neobot-root"]'), aside = q('aside');
-      const bar = q('.nb-bar');
-      const ctrls = [...document.querySelectorAll('.nb-bar button, .nb-bar select')]
+      // ⭐ 2026-10-09：顶栏（.nb-bar）已随重写退役，导航搬进**图标轨**（.nb-rail）。
+      //   ⛔ 判据同形（「导航控件等高对齐」），只是从横条改成竖轨：
+      //   量轨宽 + 轨内按钮的**宽度**一致性（竖轨里「参差」体现在宽度上）。
+      const hbar = q('.nb-bar');
+      const vrail = q('.nb-rail');
+      // ⭐ 横栏（旧）与竖轨（新）**二选一**：⛔ 两者语义正交，不可混成一个 bar。
+      const bar = hbar;
+      const railW = vrail ? Math.round(vrail.getBoundingClientRect().width) : null;
+      const railBtns = vrail
+        ? [...vrail.querySelectorAll('button')].map((el) => {
+            const r = el.getBoundingClientRect();
+            return { w: Math.round(r.width), cx: Math.round(r.left + r.width / 2) };
+          })
+        : [];
+      const ctrls = [
+        ...document.querySelectorAll('.nb-rail button, .nb-rail select'),
+        ...document.querySelectorAll('.nb-bar button, .nb-bar select'),
+      ]
         .filter(el => el.offsetParent !== null)
         .map(el => { const r = el.getBoundingClientRect(); return { h: Math.round(r.height), cy: Math.round(r.top + r.height / 2) }; });
       // ⛔⛔ 原来量「nb-convo-list 下所有 button」。侧栏新增「按最近活跃分组」的
@@ -236,6 +252,7 @@ try {
       return JSON.stringify({
         viewport: window.innerHeight,
         shell: h(shell), main: h(main), root: h(root), aside: h(aside), bar: h(bar),
+        railW, railBtns,
         mainGrow: main ? getComputedStyle(main).flexGrow : null,
         ctrls, rows,
         maxCol: col.length ? Math.round(Math.max(...col)) : null,
@@ -267,26 +284,44 @@ try {
   }, sessionId);
   const d = JSON.parse(probe.result.value);
 
-  // ① 高度链：差 ≤ 2px（.nb-main 要减掉顶栏高度，故与 shell 比用「接近视口」判）
-  // ⛔ 根与侧栏在**顶栏之下**，所以判据是「≈ 视口 − 顶栏」，不是「≈ 视口」。
-  //    我第一版写成后者，于是门把自己刚修好的布局判成 FAIL —— 门的第一版
-  //    断言和它要抓的 bug 一样，都属于「没看清事实就下结论」。
+  // ① 高度链
+  // ⭐ 2026-10-09：横栏退役后，「视口 − 顶栏」这个**分母本身**不存在了。
+  //   ⛔ 上一版把竖轨（840 高）塞进 `bar` ⇒ 分母变 0 ⇒ 全员 FAIL。
+  //   ⇒ 有横栏时分母 = 视口 − 横栏；⛔ 只有竖轨时分母 = 视口（轨不占纵向空间）。
   const body = d.viewport - (d.bar ?? 0);
   const near = (v) => v != null && Math.abs(v - body) <= 2;
   if (!near(d.root)) bad.push(`对话根高度 ${d.root} ≠ 视口−顶栏 ${body}（高度链断了）`);
   if (!near(d.aside)) bad.push(`侧栏高度 ${d.aside} ≠ 视口−顶栏 ${body}（侧栏没被拉伸）`);
   if (d.mainGrow === "0") bad.push(".nb-main 的 flex-grow=0 ⇒ 主区停在内容高度（本门就是为这条而写）");
 
-  // ② 控件等高
-  if (d.ctrls.length >= 2) {
-    const hs = d.ctrls.map((c) => c.h);
-    const spread = Math.max(...hs) - Math.min(...hs);
-    if (spread !== 0) bad.push(`顶栏控件高度参差 ${spread}px：${hs.join("/")}（这就是「挤在一起」）`);
-    const cys = d.ctrls.map((c) => c.cy);
-    const cspread = Math.max(...cys) - Math.min(...cys);
-    if (cspread > 1) bad.push(`顶栏控件中心线错位 ${cspread}px`);
+  // ② 控件对齐：横栏量「等高」，竖轨量「等宽 + 水平居中」
+  if (d.bar != null) {
+    if (d.ctrls.length >= 2) {
+      const hs = d.ctrls.map((c) => c.h);
+      const spread = Math.max(...hs) - Math.min(...hs);
+      if (spread !== 0) bad.push(`顶栏控件高度参差 ${spread}px：${hs.join("/")}（这就是「挤在一起」）`);
+      const cys = d.ctrls.map((c) => c.cy);
+      const cspread = Math.max(...cys) - Math.min(...cys);
+      if (cspread > 1) bad.push(`顶栏控件中心线错位 ${cspread}px`);
+    } else {
+      bad.push(`顶栏只找到 ${d.ctrls.length} 个控件 —— 探针失效或界面真的空了`);
+    }
   } else {
-    bad.push(`顶栏只找到 ${d.ctrls.length} 个控件 —— 探针失效或界面真的空了`);
+    // ⭐ 只有竖轨：判「轨宽固定 56 + 按钮等宽 + 水平居中」。
+    //   ⛔ 判据同形（「导航控件参差」），只是方向从横改成竖。
+    if (d.railW == null) {
+      bad.push('既无横栏也无竖轨 —— 探针失效或界面真的空了');
+    } else {
+      if (d.railW !== 56) bad.push(`竖轨宽 ${d.railW} ≠ 56（图标轨被内容撑宽 ⇒ 导航不稳）`);
+      const ws = (d.railBtns || []).map((b) => b.w);
+      if (ws.length >= 2) {
+        const spread = Math.max(...ws) - Math.min(...ws);
+        if (spread !== 0) bad.push(`轨按钮宽度参差 ${spread}px：${ws.join("/")}（这就是竖向的「挤在一起」）`);
+        const cxs = (d.railBtns || []).map((b) => b.cx);
+        const cspread = Math.max(...cxs) - Math.min(...cxs);
+        if (cspread > 1) bad.push(`轨按钮水平中心错位 ${cspread}px`);
+      }
+    }
   }
 
   // ③ 会话行高

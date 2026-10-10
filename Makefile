@@ -35,9 +35,10 @@ install-hook:
 	@echo "[MAKEFILE] Hook 安装完成"
 
 # 安装 launchd 服务（macOS）
+# 模板中的 @NEOTRIX_HOME@ / @NEOTRIX_ROOT@ 在安装时替换（launchd 不展开 $HOME）。
 install-launchd:
 	@echo "[MAKEFILE] 安装 launchd 服务..."
-	@cp skills/dev-tools/launchd-service/com.neotrix.todo-sync.plist ~/Library/LaunchAgents/
+	@sed -e "s|@NEOTRIX_HOME@|$$HOME|g" -e "s|@NEOTRIX_ROOT@|$$(pwd)|g" skills/dev-tools/launchd-service/com.neotrix.todo-sync.plist.in > ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
 	@launchctl load ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
 	@echo "[MAKEFILE] 服务已启动（间隔300秒）"
 	@echo "[MAKEFILE] 查看日志: tail -f /tmp/neotrix-todo-sync.log"

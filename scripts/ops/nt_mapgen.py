@@ -2,14 +2,14 @@
 """nt_mapgen — 全域精细 code map 生成器.
 
 扫描全部源码根, 输出 `.project-map/codemap.json`:
-  files[]: {path, lang, loc, area, layer, modpath, items[], bins}
+  files[]: {path, lang, loc, area, tree, tags, modpath, items[]}
   roots[]: 每个根的统计 {root, files, loc}
-  meta: {generated_at, tool, coverage: {rs_total, rs_indexed}}
+  meta: {generated_at, tool, schema, files, coverage: {...}}
+  （2026-10-10 订正：旧文档写 files[] 含 layer/bins、area 含 tauri/frontend
+  等——实现从未写过这些字段，以本 docstring 为准。）
 
-area 划分: neotrix-core / crates/<name> / tauri / frontend / game /
-          ntos / scripts / skills / workflows / docs / other
-layer: l0_substrate..l6_meta (core 内) / crate 名 / app(frontend,tauri-cmd...) /
-       bin / test 由路径判定, 存多值 tags[].
+area 划分（实现为准）: 以 `tree` 字段分叉（layered/second-tree/crate/…），
+  层归属另存多值 `tags[]`；`area` 为粗分根名。
 modpath: Rust crate:: 路径推导 (Cargo.toml package 名 + 相对路径)。
 items: pub struct/enum/trait/fn/mod/type (+ TS: export function/class/const/
        interface/type/enum)。只读不写，零依赖。
@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 RS_ITEM = re.compile(
     r"^\s*pub\s+(?:unsafe\s+)?(struct|enum|trait|fn|mod|type|const|static)\s+([A-Za-z_][A-Za-z0-9_]*)"
@@ -340,6 +341,7 @@ def main():
     rs_sym = sum(1 for f in files if f["lang"] == "rs" and f["items"])
     doc = {
         "meta": {
+            "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "tool": "nt_mapgen.py v2",
             "schema": "items=[{name,kind,line,vis,sig}] (v2: 行号 + vis + impl/use)",
             "files": len(files),

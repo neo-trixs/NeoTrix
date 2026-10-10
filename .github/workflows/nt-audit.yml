@@ -22,6 +22,8 @@ jobs:
         run: bash scripts/check-forbid-coverage.sh
       - name: Layer dependency check
         run: bash scripts/check-layer-deps.sh
+      - name: Table-oracle check (生产代码不得读能力派发表)
+        run: bash scripts/check-table-oracle.sh
       - name: nt-audit unit tests
         run: cargo test -p neotrix-audit
       - name: nt-audit CLI smoke

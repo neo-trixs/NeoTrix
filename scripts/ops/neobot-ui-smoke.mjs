@@ -479,7 +479,13 @@ async function probe(browser, label, failList, act, convoCount = 0) {
     // ⇒ ① Node 侧开弹窗 → ② 浏览器侧只做**纯查询** → ③ 关弹窗（⛔ 不留遮罩）
     if (!(await page.$('[data-testid="nb-lang-select"]'))) await ensurePrefs(page)
     feat.shell = await page.evaluate(() => ({
-      wordmark: document.querySelector('.nb-wordmark')?.textContent ?? null,
+      // ⭐ 2026-10-09 重写后品牌在**图标轨的头像按钮**上（aria-label），
+      //   ⛔ 不再是顶栏里的 `.nb-wordmark` 文本。
+      //   判据仍是「外壳带着品牌渲染出来了」，只是换了个稳定的抓手。
+      wordmark:
+        document.querySelector('.nb-wordmark')?.textContent ??
+        document.querySelector('[data-testid="nb-rail-profile"]')?.getAttribute('aria-label') ??
+        null,
       hasLangSelect: !!document.querySelector('[data-testid="nb-lang-select"]'),
       buttons: [...document.querySelectorAll('.nb-actions button')].map((b) => b.textContent),
     })).catch(() => null)

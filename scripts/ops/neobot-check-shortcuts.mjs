@@ -226,10 +226,20 @@ console.log('键盘快捷键门\n')
   const pre = await state(page)
 
   // 打开日志弹窗
+  // ⭐ 2026-10-09：按 testid 精确定位。⛔ 原来按文本 /日志/ 找，
+  //   而空态里有个「运行日志」按钮（开的是**检查器**不是弹窗）⇒
+  //   门点了它，然后抱怨「没有弹窗」—— ⛔ 点错了对象。
+  //   判据仍是「能打开日志弹窗」，只是不再靠文本猜是哪个按钮。
   const opened = await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button')]
-      .find((x) => /日志|log/i.test(x.getAttribute('aria-label') || x.textContent || ''))
-    if (b) { b.click(); return true }
+    const b =
+      document.querySelector('[data-testid="nb-logs-open"]') ||
+      [...document.querySelectorAll('button')].find((x) =>
+        /日志|log/i.test(x.getAttribute('aria-label') || x.textContent || ''),
+      )
+    if (b) {
+      b.click()
+      return true
+    }
     return false
   })
   await page.waitForTimeout(500)

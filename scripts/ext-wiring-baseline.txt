@@ -55,3 +55,6 @@ neotrix-core/src/l1_action/nt_act/actions/orchestration/publish_gateway.rs::regi
 neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/nt_account_pool.rs::register_all_into
 # 2026-10-10 定性：test-only builder API（仅 #[cfg(test)] 调用），无生产路径是设计使然。
 neotrix-core/src/l1_action/nt_act/semantic_routing/router.rs::register_pattern
+# 2026-10-10 定性：neobot-desktop 租约特性写端（读端 P2 已上：倒计时 chip；写端调用方待接）。
+#   非 test-only，占位理由是"在途特性"，若两周无调用方改为接线或删除（勿长期挂账）。
+crates/neotrix-neobot/src/nt_computer.rs::register_lease
