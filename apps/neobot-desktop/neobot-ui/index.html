@@ -111,12 +111,9 @@
               </div>
               <div class="actionbar">
                 <button id="btn-model" class="modelbtn" title="切换模型">回显</button>
-                <!--
-                  两个补齐的能力入口（2026-09-30）。原先后端有、注册了、类型表里有，
-                  界面却点不到 —— 见 docs/CAPABILITY-MAP-2026-09-30.md。
-                -->
-                <button id="btn-agent-run" class="modelbtn" title="手动跑一轮 agent">跑一轮</button>
-                <button id="btn-evidence" class="modelbtn" title="证据汇总">证据</button>
+                <!-- ⭐ 2026-10-09 撤掉「跑一轮」「证据」两枚按钮：
+                     调的都是真实后端命令，但用户判定「没啥实际用处」。
+                     ⛔ 留着 = 占着作曲区最显眼的位置，放两个没人点的东西。 -->
               </div>
               <div id="modelpanel" class="modelpanel hidden"></div>
             </div>

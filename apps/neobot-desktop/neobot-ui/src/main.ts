@@ -118,8 +118,6 @@ function diffHtml(d: DiffResult): string {
 
 // ─── 新建：+ 空对话直发（发送时建归属）；群聊键进群组弹窗 ───
 $("btn-new-group").addEventListener("click", () => newGroupConvo());
-$("btn-agent-run").addEventListener("click", () => runAgentOnce());
-$("btn-evidence").addEventListener("click", () => showEvidenceSummary());
 $("btn-new").addEventListener("click", () => {
   save(K.selConvo, "");
   input.value = "";
@@ -1265,59 +1263,6 @@ function shortTime(rfc: string): string {
   return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
 }
 
-// ═══ 能力入口：agent_run（2026-09-30 接）
-// 后端 nt_cmd_core.rs:112 `neobot_agent_run(goal, context) -> AgentRunResult`，
-// 注册了、类型表里有，界面没有手动触发口 —— 只能等自动跑轮。补一个。
-function runAgentOnce(): void {
-  void openSheet({
-    title: "手动跑一轮",
-    subtitle: "不依赖会话轮次，直接给 agent 一个目标。用于试提示词、试工具、试模型。",
-    submit: "跑",
-    fields: [
-      { kind: "text", id: "goal", label: "目标", required: true, multiline: true, placeholder: "例如：把这个目录里的 TODO 汇总成清单" },
-      { kind: "text", id: "context", label: "上下文", multiline: true, hint: "可空。留空则不带上下文。" },
-    ],
-    onSubmit: async (v) => {
-      const goal = String(v["goal"] ?? "").trim();
-      if (!goal) return "「目标」不能为空";
-      const ctx = String(v["context"] ?? "").trim();
-      // 类型表里 neobot_agent_run 只登记入参、没登记返回（invoke.ts:115），
-      // 这里显式声明返回形状。这是**类型表的缺口**，已记进 CAPABILITY-MAP 待补项。
-      const res = await ntInvoke<{
-        status: string; output: string; trace: AgentTraceItem[];
-        model_used?: string; mode?: string; tools?: string[];
-      }>("neobot_agent_run", ctx ? { goal, context: ctx } : { goal });
-      const convoId = load<string>(K.selConvo, "");
-      // 走既有的 pushAgentMsg —— 落进会话存储、与普通回复同一条时间线。
-      // ⛔ 不要另起一套 appendChild：thread.ts 已有渲染与持久化，平行实现会让
-      //    「刷新后消失」「滚动位置错乱」这类 bug 出现两次。
-      pushAgentMsg(convoId, res.output || `（${res.status}，无输出）`, res.trace ?? [], res.model_used);
-      scrollTail();
-      void refreshAll();
-    },
-  });
-}
-
-// ═══ 能力入口：evidence_summary（2026-09-30 接）
-// 后端 nt_cmd_evidence.rs:41 `neobot_evidence_summary(text) -> String`（一句话结论）。
-// 证据原本只逐条渲染，缺一个「整体够不够」的落点。
-function showEvidenceSummary(): void {
-  const text = thread.textContent ?? "";
-  if (!text.trim()) { toast("这一轮还没有内容可审", "err"); return; }
-  void ntInvoke<string>("neobot_evidence_summary", { text })
-    .then((s) => {
-      const box = document.createElement("div");
-      box.className = s.includes("齐备") ? "nb-item" : "nb-error";
-      box.setAttribute("role", "status");
-      const t = document.createElement("div");
-      t.className = "nb-item-title";
-      t.textContent = `证据：${s}`;
-      box.appendChild(t);
-      thread.appendChild(box);
-      box.scrollIntoView({ block: "nearest" });
-    })
-    .catch((e) => toast(String(e).slice(0, 90), "err"));
-}
 
 // ═══ 能力入口：convo_group（2026-09-30 接）
 // 后端 nt_cmd_convo.rs:20 有 `neobot_convo_group(title, members)`，注册了、
