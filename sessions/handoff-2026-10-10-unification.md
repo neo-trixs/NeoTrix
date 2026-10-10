@@ -54,10 +54,30 @@
 
 ## 6. 下一步（优先级排序）
 
-1. P2 提级：L1/L5 阶梯顶层矛盾（Procedural 顶 vs Semantic 顶）写 owner 议题单（附测试位置+保留语义对照），勿在重构会话裁决
-2. daemon 限时常驻验证（`timeout 300 neotrix daemon`，看 factored 下 forecast_quality 收敛性）
-3. L6-Mind 深核审计（先过 UNIFICATION-METHOD §2 判关系）
-4. 上表三处遗留：分别等窗提交后 rebase/验证/交接
+> **2026-10-10 收工后执行结果**：1/2/3 已完成并各自落账；4 仍阻塞于他窗提交。
+
+1. ✅ **已完成** P2 提级 → `docs/architecture/ISSUE-memory-tier-tops-2026-10-10.md`
+   （实测为 **6 处** `MemoryTier` 同名，非 2 处；分 A/B/C 三类，仅 A 类可合，**未裁决**）
+2. ✅ **已完成（结论：指标不可观测）** daemon 限时常驻验证 —— 原计划 `timeout 300` 看
+   `forecast_quality` 收敛性，**该目标结构上无法达成**，详见 §6.1
+3. ✅ **已完成** L6-Mind 深核审计 → `docs/architecture/AUDIT-l6-mind-dup-2026-10-10.md`
+   （106 处跨层同名，仅 1 处够 A 类门槛；另发现 15 模块疑似死代码簇）
+4. ⛔ **仍阻塞** 上表三处遗留：等对应窗提交后 rebase / 验证 / 交接（本窗无权代提）
+
+### 6.1 daemon 验证的实测结论（勿照原计划重跑）
+
+- ⛔ **原命令 `timeout 300 neotrix daemon` 有三个问题**：
+  1. **`forecast_quality` 无任何观测通道** —— 实测零外部读者、不落盘、无 CLI 暴露；
+     仅在**退化时**才经 `log::` 打日志。45 秒真实运行中该词**零出现**。
+  2. **`timeout` 约束不住它** —— SIGTERM 后进程存活 >60s，须 `SIGKILL`（⚠️ 会丢 E8 持久化）。
+  3. **勿用 `--profile` 做隔离**：KB 仍开全局 `~/.neotrix/knowledge.db`（会撞他窗文件锁）。
+- ✅ **可验证的部分**：daemon 在 factored cortex 下**启动稳定、无 panic**（21 行 INFO/WARN，
+  含 `graph_cache rebuilt: 1264492 edges`）。⚠️ 仅此而已，**不构成收敛性证据**。
+- 📌 **路径订正**：`neotrix daemon` → `entry/daemon.rs`（supervisor，**有**日志初始化）；
+  `entry/daemon_common.rs` 的 `run_background_daemon` 是 **`serve`** 子命令的另一条路径。
+  ⛔ 只读 `daemon_common.rs` 会得出「daemon 无 logger」的错误结论（本轮已踩，见下）。
+- **建议下一步**（需 owner 决策）：若要观测收敛，须先给 `forecast_quality` 开一条通道
+  （周期日志 / 落盘 / `consciousness status` 暴露），**否则该指标永远不可证伪**。
 
 ## 7. 给接手者的话
 
