@@ -34,8 +34,7 @@ import {
 import {
   sayText, mdLite, dayLabel, renderAtts, renderThread, taskNodeHtml, pushTaskNode,
   attachTaskToLast, allThreads, saveThreads, currentConvo, migrateThreads, threadOf, pushMsg, pushSys,
-  agentTraceHtml, pushAgentMsg, setThreadActions,
-} from "./thread";
+  agentTraceHtml, pushAgentMsg, setThreadActions, setStamps,} from "./thread";
 import { turnRanEngine, turnTaskToAttach } from "./turn_task";
 import {
   autogrow, restoreDraft, persistDraft, updateSendState, setRunning, allDrafts,
@@ -1730,50 +1729,9 @@ function askInput(text: string, initial: string, fn: (v: string) => void): void 
   if (e.key === "Enter") ($("confirm-yes") as HTMLButtonElement).click();
 });
 
-// ─── 设置主窗内页（2026-10-10，lorca settingsPage：侧栏换导航 + 内容换页；独立窗已删）───
-function isSettingsMode(): boolean {
-  return !$("settings-view").classList.contains("hidden");
-}
-function paintSettingsFoot(): void {
-  const btn = $("btn-settings");
-  const label = btn.querySelector("span:last-child");
-  const on = isSettingsMode();
-  if (label) label.textContent = on ? "返回" : "设置";
-  btn.title = on ? "返回对话（Esc）" : "设置";
-}
-export function enterSettings(tab?: string): void {
-  $("convs-scroll").classList.add("hidden");
-  $("search-slot").classList.add("hidden");
-  $("setnav").classList.remove("hidden");
-  $("thread-scroll").classList.add("hidden");
-  ($("hero") as HTMLElement).classList.add("hidden");
-  document.querySelector(".composer")?.classList.add("hidden");
-  $("settings-view").classList.remove("hidden");
-  paintSettingsFoot();
-  if (tab) {
-    document.querySelector<HTMLButtonElement>(`#setnav button[data-tab="${tab}"]`)?.click();
-  }
-}
-export function exitSettings(): void {
-  $("settings-view").classList.add("hidden");
-  $("convs-scroll").classList.remove("hidden");
-  $("search-slot").classList.remove("hidden");
-  $("setnav").classList.add("hidden");
-  $("thread-scroll").classList.remove("hidden");
-  document.querySelector(".composer")?.classList.remove("hidden");
-  paintSettingsFoot();
-  renderThread();
-}
+// ─── 设置独立窗（2026-10-10 改回独立窗，用户指令；内页模式退役）───
 $("btn-settings").addEventListener("click", () => {
-  if (isSettingsMode()) exitSettings(); else enterSettings();
-});
-// 设置页内 Esc 返回（lorca SettingsSidebar Back 同款键盘位；⛔ 输入框内 Esc 不抢——那是清除输入）。
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && isSettingsMode()
-    && !((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "TEXTAREA")) {
-    e.stopPropagation();
-    exitSettings();
-  }
+  void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err"));
 });
 
 // ─── 确认框（破坏性操作二次确认，对齐主 App ConfirmModal） ───
@@ -1959,7 +1917,12 @@ void listen<{ density?: string; fontsize?: string; motion?: string; msgwidth?: s
   applyPrefs();
   // ⭐ 时间戳开关要即时重渲转录（stampHtml 在渲染时求值）。⛔ 只有 stamps 键才重渲 ——
   //   别处 pref（字号/密度）走 applyPrefs 的 dataset 切换，重渲整流是杀鸡用牛刀。
-  if (e.payload.stamps !== undefined) renderThread();
+  //   ⛔ 同步内存态（跨窗隔离，读 localStorage 必错窗；见 thread.ts 注）。
+  if (e.payload.stamps !== undefined) {
+    setStamps(e.payload.stamps !== "off");
+    try { save("ntos_pref_stamps", e.payload.stamps); } catch { /* 主窗落盘，下次启动初值 */ }
+    renderThread();
+  }
 });
 void listen("neobot:prefs-query", () => {
   void emit("neobot:prefs-state", {
@@ -2054,8 +2017,8 @@ setPaletteActions({
   //   只能注不能 import（循环依赖见 palette.ts 头注）。
   newGroup: () => newGroupConvo(),
   newCompose: () => newCompose(),
-  openSettings: () => enterSettings(),
-  openSettingsPane: (tab) => enterSettings(tab),
+  openSettings: () => { void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err")); },
+  openSettingsPane: (tab) => { void ntInvoke("neobot_settings_window", { pane: tab }).catch((e) => toast(String(e).slice(0, 80), "err")); },
   markAllRead: () => markAllRead(),
   focusInput: () => { input.focus(); },
   selectConvo: (id) => selectConvo(id),

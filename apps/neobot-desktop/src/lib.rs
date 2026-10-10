@@ -140,6 +140,7 @@ macro_rules! neobot_commands {
             neobot_desktop::commands::neobot_convo_group,
             neobot_desktop::commands::neobot_convo_dm,
             neobot_desktop::commands::neobot_convo_delete,
+            neobot_desktop::commands::neobot_settings_window,
             neobot_desktop::commands::neobot_convo_rename,
             neobot_desktop::commands::neobot_convo_mute,
             neobot_desktop::commands::neobot_convo_add_member,

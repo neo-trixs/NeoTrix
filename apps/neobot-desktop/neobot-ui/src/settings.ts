@@ -340,9 +340,8 @@ function paintChatTrio(): void {
     if (box) box.checked = on;
   };
   sw("s-enter-send", prefs.enterkey !== "cmdenter");
-  let stamps = "on";
-  try { stamps = localStorage.getItem("ntos_pref_stamps") ?? "on"; } catch { /* 读不到默认开 */ }
-  sw("s-stamps", stamps !== "off");
+  // ⭐ 独立窗读不到主窗 localStorage（隔离）——初值默认开，切后以本变量为准，主窗经事件同步。
+  sw("s-stamps", stampsOn);
   document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b) => {
     b.classList.toggle("on", b.dataset["v"] === prefs.dark);
   });
@@ -352,11 +351,13 @@ document.querySelector<HTMLInputElement>("#s-enter-send")?.addEventListener("cha
   // 开=回车直发（enter），关=Cmd+Enter 发（cmdenter，与 main.ts 语义一致）。
   void emit("neobot:prefs", { ...prefs, enterkey: on ? "enter" : "cmdenter" });
 });
+let stampsOn = true;
 document.querySelector<HTMLInputElement>("#s-stamps")?.addEventListener("change", (e) => {
   const on = (e.target as HTMLInputElement).checked;
+  stampsOn = on;
   // 时间戳 pref 主窗读（thread.ts showStamps）；改完要主窗重渲才即时生效，
   // 故走 prefs 事件带 stamps 键（main.ts 监听到才 renderThread，⛔ 别全量重渲）。
-  try { localStorage.setItem("ntos_pref_stamps", on ? "on" : "off"); } catch { /* 写失败不管 */ }
+  // ⛔ 不写 localStorage（错窗）；主窗经事件同步内存态+落盘（main.ts prefs 监听）。
   void emit("neobot:prefs", { stamps: on ? "on" : "off" });
 });
 document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b) => {

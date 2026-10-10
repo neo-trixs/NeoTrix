@@ -272,7 +272,37 @@ pub fn neobot_member_add(id: String, kind: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/* 2026-10-10 删 neobot_settings_window：设置已搬主窗内页，独立窗退役。 */
+/// `neobot_settings_window(pane?) -> null`（2026-10-10 改回独立窗，用户指令）。
+///
+/// pane 直达某页（"bots"/"general"/"providers"/"usage"/"sched"；非法值忽略停默认页）。
+/// ⛔ 已开的窗不重建 —— eval 点对应 tab（重建会打断正在做的事）。
+/// ⛔ pane 只做白名单匹配后拼进 JS，白名单外一律按 None 处理。
+#[tauri::command]
+pub async fn neobot_settings_window(app: tauri::AppHandle, pane: Option<String>) -> Result<(), String> {
+    use tauri::Manager as _;
+    const TABS: [&str; 5] = ["bots", "general", "providers", "usage", "sched"];
+    let tab: Option<&str> = pane.as_deref().filter(|p| TABS.contains(p));
+    if let Some(w) = app.get_webview_window("settings") {
+        if let Some(t) = tab {
+            let js = ["document.querySelector('#setnav button[data-tab=\"", t, "\"]')?.click()"].concat();
+            w.eval(js.as_str()).map_err(|e| e.to_string())?;
+        }
+        let _ = w.unminimize();
+        let _ = w.show();
+        w.set_focus().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    let url = match tab {
+        Some(t) => format!("settings.html#{t}"),
+        None => "settings.html".to_string(),
+    };
+    tauri::WebviewWindowBuilder::new(&app, "settings", tauri::WebviewUrl::App(url.into()))
+        .title("设置 · NeoBot")
+        .inner_size(720.0, 540.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
 
 /// `neobot_convo_group(title, members) -> convo_id`
 #[tauri::command]

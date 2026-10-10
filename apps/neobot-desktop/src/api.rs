@@ -107,6 +107,7 @@ pub const SPECS: &[ApiSpec] = &[
     ApiSpec::new("neobot_convo_group", "会话", &["title", "members"], "string", Status::Implemented, ""),
     ApiSpec::new("neobot_convo_dm", "会话", &["me", "peer"], "string", Status::Implemented, ""),
     ApiSpec::new("neobot_convo_delete", "会话", &["id"], "null", Status::Implemented, ""),
+    ApiSpec::new("neobot_settings_window", "桌面", &["pane?"], "null", Status::Implemented, ""),
     ApiSpec::new("neobot_convo_rename", "会话", &["id", "title"], "null", Status::Implemented, ""),
     ApiSpec::new("neobot_convo_mute", "会话", &["id", "muted"], "null", Status::Implemented, ""),
     ApiSpec::new("neobot_convo_add_member", "会话", &["id", "member"], "null", Status::Implemented, ""),

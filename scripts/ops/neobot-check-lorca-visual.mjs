@@ -35,6 +35,7 @@ const html = readFileSync(HTML, "utf-8");
 const TS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/thread.ts"), "utf-8");
 /* 2026-10-10 设置 DOM 搬入 index.html（独立 settings.html 退役），改读 index。 */
 const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/index.html"), "utf-8");
+const SETTINGS_HTML = (() => { try { return readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/settings.html"), "utf-8"); } catch { return ""; } })();
 const settingsCss = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.css"), "utf-8");
 const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts"), "utf-8");
 const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.ts"), "utf-8");
@@ -99,11 +100,11 @@ check("⑨ 空态 lorca 式（标题19 + chips + 头像叠）",
   "空态回退到极简问候了？");
 
 check("⑩ 设置 panes 对齐（机器人/供应商，无 about）",
-  settingsHtml.includes('data-tab="bots"') &&
-  settingsHtml.includes('data-tab="providers"') &&
-  !settingsHtml.includes('data-tab="about"') &&
-  settingsHtml.includes('id="s-enter-send"') &&
-  settingsHtml.includes('id="s-appearance"'),
+  SETTINGS_HTML.includes('data-tab="bots"') &&
+  SETTINGS_HTML.includes('data-tab="providers"') &&
+  !SETTINGS_HTML.includes('data-tab="about"') &&
+  SETTINGS_HTML.includes('id="s-enter-send"') &&
+  SETTINGS_HTML.includes('id="s-appearance"'),
   "设置 panes 改名/聊天三件套丢了");
 
 check("⑪ 未读 pill tertiary（非蓝）",
@@ -189,16 +190,17 @@ check("㉖ Go 数值（侧栏 260/作曲 22/发送 28/导航顺序/选中无条�
   !/\.row\s*\{[^}]*border-bottom/.test(css),
   "Go 数值六处缺一");
 check("㉗ 设置导航顺序（通用/供应商/机器人/用量）",
-  settingsHtml.indexOf("data-tab=\"general\"") < settingsHtml.indexOf("data-tab=\"providers\"") &&
-  settingsHtml.indexOf("data-tab=\"providers\"") < settingsHtml.indexOf("data-tab=\"bots\""),
+  SETTINGS_HTML.indexOf("data-tab=\"general\"") < SETTINGS_HTML.indexOf("data-tab=\"providers\"") &&
+  SETTINGS_HTML.indexOf("data-tab=\"providers\"") < SETTINGS_HTML.indexOf("data-tab=\"bots\""),
   "导航顺序不对");
 
-check("㉘ 设置主窗内页（settings-view/setnav 在 index；独立窗全退役）",
-  settingsHtml.includes('id="settings-view"') &&
-  settingsHtml.includes('id="setnav"') &&
-  !TS_MAIN.includes("neobot_settings_window") &&
-  RUST.includes("删 neobot_settings_window"),
-  "设置内页化缺件或独立窗残留");
+check("㉘ 设置独立窗（settings.html 存在 + vite 入口 + Rust 命令 + 无内页残留）",
+  SETTINGS_HTML.includes('id="setnav"') &&
+  VITE.includes('settings.html') &&
+  RUST.includes("neobot_settings_window") &&
+  !TS_MAIN.includes("settings-view") &&
+  !TS_MAIN.includes("enterSettings"),
+  "独立窗缺件或内页残留");
 
 check("㉙ 检查器记忆/机器人两节（refreshInspectorMemory + 管理入口）",
   TS_MAIN.includes("refreshInspectorMemory") &&
@@ -220,7 +222,7 @@ check("㉜ IPC 键转换层（ntInvoke camel→snake；多词参数生死线）"
 
 check("㉝ 定时任务面板（注册表/order/nav/section/逻辑）",
   TS_SETTINGS.includes("refreshRoutines") &&
-  settingsHtml.includes('data-pane="sched"') &&
+  SETTINGS_HTML.includes('data-pane="sched"') &&
   RUST.includes("neobot_routine_register"),
   "定时面板缺件");
 check("㉞ 通知+备份+槽位恢复",

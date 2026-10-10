@@ -67,6 +67,19 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
     },
     provides: [],
   },
+  {
+    self: {
+      id: "settings-sched",
+      icon: "clock",
+      name: "定时任务",
+      summary: "到点跑轮的定时任务（DSH scheduler 对标）",
+      requires: { tauri: ["tauri-ipc"], browser: [], node: [] },
+      hosts: ["tauri"],
+      version: "builtin",
+      order: 50,
+    },
+    provides: [],
+  },
 ];
 
 /** 主界面的面板。⛔ 目前主界面仍是硬编码容器渲染 ——

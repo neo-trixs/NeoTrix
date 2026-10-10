@@ -179,7 +179,8 @@ export type NTCommandArgs = {
   neobot_control_take: { holder: string };
   /** `neobot_control_release(holder: String)` */
   neobot_control_release: { holder: string };
-  /* 2026-10-10 删 neobot_settings_window：设置主窗内页化，独立窗退役。 */
+  /** `neobot_settings_window(app, pane?)` —— 独立设置窗（2026-10-10 改回独立窗）。 */
+  neobot_settings_window: { pane?: string };
   // ─── 桌宠（DSH pet.html 对标：窗渲染只调 status/asset/move；管理调 list/active/size/enable）───
   /** `get_pet_status()` */
   get_pet_status: undefined;

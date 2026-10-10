@@ -32,7 +32,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(root, "index.html"),
-        /* 2026-10-10 删 settings 入口：设置页已进主窗（index.html 内），独立 settings.html 退役。 */
+        /* 2026-10-10 恢复 settings 入口：改回独立窗。 */
+        settings: resolve(root, "settings.html"),
         pet: resolve(root, "pet.html"),
       },
     },

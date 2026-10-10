@@ -172,8 +172,13 @@ export function verdictHtml(v: EvidenceVerdict | null): string {
    时间戳进气泡内右下（.stamp，10.5 tertiary）。whoLine 拆成两段返回：
    head 放气泡上，stamp 由调用方拼进 .say 末尾。
    ⛔ Preferences.showTimestamps 关时 stamp 为空串（lorca 同款开关，默认开）。 */
+// ⭐ 时间戳开关内存态（2026-10-10 独立窗回归：localStorage 按 webview 隔离，
+//   设置窗写的值主窗读不到。唯一真源 = 本变量，main.ts 经 prefs 事件同步。） */
+let stampsOn = true;
+try { stampsOn = load<string>("ntos_pref_stamps", "on") !== "off"; } catch { /* 默认开 */ }
+export function setStamps(on: boolean): void { stampsOn = on; }
 function showStamps(): boolean {
-  try { return load<string>("ntos_pref_stamps", "on") !== "off"; } catch { return true; }
+  return stampsOn;
 }
 function whoHead(who: string, extra = ""): string {
   return `<div class="msg-head"><span class="who">${esc(who)}</span>`
