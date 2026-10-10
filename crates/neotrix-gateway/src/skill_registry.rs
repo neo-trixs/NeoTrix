@@ -30,6 +30,9 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+// 2026-10-10: frontmatter 解析唯一实现收至 neotrix-types（与 core skill_loader 共用）。
+// 本地查询/激活语义保留（机制不同，不合）。
+pub use neotrix_types::nt_skill_frontmatter::{SkillFrontmatter, parse_skill_md};
 use tokio::sync::RwLock;
 
 // ============================================================================
@@ -89,25 +92,6 @@ pub struct Skill {
     pub last_modified: String,
     /// Whether the skill is currently active
     pub active: bool,
-}
-
-/// Parsed frontmatter from SKILL.md
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-pub struct SkillFrontmatter {
-    /// Skill name
-    pub name: Option<String>,
-    /// Skill version
-    pub version: Option<String>,
-    /// Skill description
-    pub description: Option<String>,
-    /// Skill author
-    pub author: Option<String>,
-    /// Skill tags
-    pub tags: Vec<String>,
-    /// Skill dependencies (other skills)
-    pub depends: Vec<String>,
-    /// Custom metadata
-    pub metadata: HashMap<String, String>,
 }
 
 /// Skill activation result
@@ -480,67 +464,6 @@ impl SkillRegistry {
 }
 
 // ============================================================================
-// SKILL.md Parser
-// ============================================================================
-
-/// Parse a SKILL.md file into frontmatter and body
-fn parse_skill_md(content: &str) -> (SkillFrontmatter, String) {
-    let mut frontmatter = SkillFrontmatter::default();
-    let mut body = content.to_string();
-
-    // Check for YAML frontmatter
-    if content.starts_with("---") {
-        if let Some(end_idx) = content[3..].find("---") {
-            let frontmatter_str = &content[3..3 + end_idx];
-            body = content[3 + end_idx + 3..].trim().to_string();
-
-            // Simple YAML parsing (avoid dependency on yaml crate)
-            for line in frontmatter_str.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-
-                if let Some((key, value)) = line.split_once(':') {
-                    let key = key.trim();
-                    let value = value.trim().trim_matches('"').trim_matches('\'');
-
-                    match key {
-                        "name" => frontmatter.name = Some(value.to_string()),
-                        "version" => frontmatter.version = Some(value.to_string()),
-                        "description" => {
-                            frontmatter.description = Some(value.to_string())
-                        }
-                        "author" => frontmatter.author = Some(value.to_string()),
-                        "tags" => {
-                            frontmatter.tags = value
-                                .split(',')
-                                .map(|t| t.trim().to_string())
-                                .filter(|t| !t.is_empty())
-                                .collect();
-                        }
-                        "depends" => {
-                            frontmatter.depends = value
-                                .split(',')
-                                .map(|d| d.trim().to_string())
-                                .filter(|d| !d.is_empty())
-                                .collect();
-                        }
-                        _ => {
-                            frontmatter
-                                .metadata
-                                .insert(key.to_string(), value.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    (frontmatter, body)
-}
-
-// ============================================================================
 // Errors
 // ============================================================================
 
@@ -568,45 +491,7 @@ pub enum SkillError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_parse_skill_md_with_frontmatter() {
-        let content = r#"---
-name: test-skill
-version: 1.0.0
-description: A test skill
-author: Test Author
-tags: test, example
----
-
-# Test Skill
-
-This is a test skill content.
-"#;
-
-        let (frontmatter, body) = parse_skill_md(content);
-        assert_eq!(frontmatter.name, Some("test-skill".to_string()));
-        assert_eq!(frontmatter.version, Some("1.0.0".to_string()));
-        assert_eq!(
-            frontmatter.description,
-            Some("A test skill".to_string())
-        );
-        assert_eq!(frontmatter.author, Some("Test Author".to_string()));
-        assert_eq!(frontmatter.tags, vec!["test", "example"]);
-        assert!(body.contains("This is a test skill content."));
-    }
-
-    #[test]
-    fn test_parse_skill_md_without_frontmatter() {
-        let content = r#"# Test Skill
-
-This is a test skill without frontmatter.
-"#;
-
-        let (frontmatter, body) = parse_skill_md(content);
-        assert!(frontmatter.name.is_none());
-        assert!(body.contains("This is a test skill without frontmatter."));
-    }
-
+    // 解析测试已随实现迁至 neotrix-types::nt_skill_frontmatter（唯一实现处）。
     #[test]
     fn test_skill_scope_determination() {
         let project_path = PathBuf::from("/project/.neotrix/skills/my-skill");

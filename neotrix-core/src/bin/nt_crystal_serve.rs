@@ -643,46 +643,11 @@ fn neotrix_memory_available() -> bool {
 }
 
 /// 查询分词：ASCII 词（≥2）+ CJK bigram（中英混排整词子串命中率太低）。
+/// 2026-10-10: 分词唯一实现收至 `neotrix_types::nt_text_util::recall_tokens`
+/// （与晶体任务环共用）；大小写敏感的有序 Vec 形状保留（serve 查询语义）。
+/// 重建注：本委托曾被他窗回退，经裁决重建（见 nt_text_util 模块头注记）。
 fn recall_keywords(query: &str) -> Vec<String> {
-    /// 2026-09-29：本地副本已删，改用唯一事实源。
-    /// 本处喂给 **bigram** ⇒ 必须用窄口径 `is_cjk_han`（宽口径会把标点
-    /// 塞进 bigram 产垃圾词元）。⚠️ 原口径含 ExtA，统一后 ExtA 走 ASCII 分支
-    /// —— 该区是罕用生僻字，对召回影响可忽略。
-    fn is_cjk(c: char) -> bool {
-        neotrix_types::core::nt_cjk::is_cjk_han(c)
-    }
-    fn flush_ascii(buf: &mut String, out: &mut Vec<String>) {
-        if buf.chars().count() >= 2 {
-            out.push(buf.clone());
-        }
-        buf.clear();
-    }
-    fn flush_cjk(buf: &mut Vec<char>, out: &mut Vec<String>) {
-        for w in buf.windows(2) {
-            out.push(w.iter().collect());
-        }
-        buf.clear();
-    }
-    let mut out = Vec::new();
-    let mut ascii = String::new();
-    let mut cjk: Vec<char> = Vec::new();
-    for c in query.chars() {
-        if c.is_ascii_alphanumeric() {
-            if !cjk.is_empty() {
-                flush_cjk(&mut cjk, &mut out);
-            }
-            ascii.push(c);
-        } else if is_cjk(c) {
-            flush_ascii(&mut ascii, &mut out);
-            cjk.push(c);
-        } else {
-            flush_ascii(&mut ascii, &mut out);
-            flush_cjk(&mut cjk, &mut out);
-        }
-    }
-    flush_ascii(&mut ascii, &mut out);
-    flush_cjk(&mut cjk, &mut out);
-    out
+    neotrix_types::nt_text_util::recall_tokens(query, false)
 }
 fn try_neotrix_memory_recall(query: &str) -> Option<String> {
     let (ok, files, kb) = memory_sources_full();
@@ -901,13 +866,10 @@ fn trace_push(trace: &mut Vec<serde_json::Value>, kind: &str, detail: String) {
 }
 
 /// 按字符截断（防超长输出撑爆响应；中文安全）。
+/// 2026-10-10: 唯一实现收至 `neotrix_types::nt_text_util::truncate_chars`。
+/// 重建注：本委托曾被他窗回退，经裁决重建。
 fn snip(s: &str, n: usize) -> String {
-    let out: String = s.chars().take(n).collect();
-    if s.chars().count() > n {
-        format!("{out}…")
-    } else {
-        out
-    }
+    neotrix_types::nt_text_util::truncate_chars(s, n)
 }
 
 #[derive(Debug, Clone)]
@@ -1467,6 +1429,17 @@ fn write_back_experience(goal: &str, output: &str, model_used: &str, steps: usiz
 /// skills（skill_registry search）→ memory（客户端 memory + neotrix recall 尝试）
 /// → coordinator 只读规划 → web_search/web_fetch → workspace 读写/bash
 /// （越狱拒绝进 trace）。单步失败只进 trace 不中断；`max_steps` 耗尽即停。
+///
+/// ⛔ 本循环**故意不**复用 `NtCrystalTaskLoop`（2026-10-10 定）：
+/// 三条任务循环分属三个信任级，不可合并（合并即制造越权执行）：
+///
+/// - `ntcode` / TUI → `NtCrystalTaskLoop`：用户在键盘前，FullAuto 可行，
+///   JEV 融合执行＋人机回灌是其本职。
+/// - 本 serve（HTTP，对端只持 token）→ 本手序列：只读规划 + 显式 ops，
+///   自主执行面默认关闭（远程调用方不可替本机决定跑什么）。
+/// - `dialog say` → neobot 本地轮次：会话归属 owner，工具循环走配对晶体。
+/// 三者共享同一执行底座（spine 派发＋trade 注册器＋金丝雀），分歧只在
+/// **谁有权决定执行**。改任一条的自主级别前，先重读本注释。
 async fn run_agent_loop(
     goal: &str,
     context: &str,

@@ -2,6 +2,11 @@
 //!
 //! 委托 `skill_loader::SkillLoader`；路由场景不抛错（空 Vec 代替）。
 //! 纯发现层：评分/进化归 `SkillCandidate`（见 skill_evolution），本模块不碰。
+//!
+//! 与 `neotrix-gateway::skill_registry` 的分工（2026-10-10 定，勿合并）：
+//! 本门面管**代码 skill**（仓库内 skill/ 目录，触发匹配供 consciousness tick 消费）；
+//! gateway 管 **markdown agent skill**（SKILL.md 指令包，供 serve 扫描、agent 按需取用）。
+//! 两者机制（触发匹配 vs 发现激活）与消费者都不同，合并即制造错层调用。
 
 use std::path::PathBuf;
 

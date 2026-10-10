@@ -46,29 +46,19 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 // ============================================================================
-// 文本相似度（模块内自包含：中英混合关键词 Jaccard）
+// 文本相似度（分词/截断核心见 `neotrix_types::nt_text_util`；此处仅留 Jaccard）
 // ============================================================================
 
-/// 2026-09-29：本地副本已删，改用唯一事实源（同 `nt_shared_mind.rs`）。
-/// ⛔ 分词用**窄**口径；宽口径会把标点塞进 bigram。
-fn is_cjk(c: char) -> bool {
-    neotrix_types::core::nt_cjk::is_cjk_han(c)
-}
-
-/// 关键词集：空白/标点切词（≥2字保留）+ 中文二元字（解决无空格中文的部分重叠）。
+/// 关键词集（Jaccard 集合形状；小写）。
+/// 2026-10-10: 分词核心收至 `neotrix_types::nt_text_util::recall_tokens`
+/// （与 serve agent 环共用）；此处仅保留小写 + HashSet 适配。
+/// ⚠️ 行为修正：旧实现先过滤全部 CJK 字再 windows(2)，产跨标点伪 bigram
+/// （如"好,世界"→"好世"）；现连续段内组词，与 serve 同口径。
+/// 重建注：本委托曾被他窗回退，经裁决重建（见 nt_text_util 模块头注记）。
 fn keywords(text: &str) -> HashSet<String> {
-    let lower = text.to_lowercase();
-    let mut set = HashSet::new();
-    for tok in lower.split(|c: char| !(c.is_alphanumeric() || is_cjk(c))) {
-        if tok.chars().count() >= 2 {
-            set.insert(tok.to_string());
-        }
-    }
-    let cjk: Vec<char> = lower.chars().filter(|c| is_cjk(*c)).collect();
-    for w in cjk.windows(2) {
-        set.insert(w.iter().collect());
-    }
-    set
+    neotrix_types::nt_text_util::recall_tokens(text, true)
+        .into_iter()
+        .collect()
 }
 
 fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
@@ -84,13 +74,10 @@ fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f64 {
     }
 }
 
+/// 2026-10-10: 唯一实现收至 `neotrix_types::nt_text_util::truncate_chars`
+/// （与 serve agent 环共用）。重建注：同上。
 fn truncate_chars(s: &str, n: usize) -> String {
-    let t: String = s.chars().take(n).collect();
-    if s.chars().count() > n {
-        format!("{}…", t)
-    } else {
-        t
-    }
+    neotrix_types::nt_text_util::truncate_chars(s, n)
 }
 
 // ============================================================================
