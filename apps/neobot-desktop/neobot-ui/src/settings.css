@@ -217,3 +217,10 @@
   border-radius: 3px;
   padding: 0 1px;
 }
+
+/* ══ 搜索命中高亮（2026-10-10，lorca SettingsSearch 范式收尾）═════════
+   ⛔ 只高亮**可见面板内**的行标签（.slabel/.sline .k），不高亮输入框内容 ——
+   输入框是用户要改的值，高亮它等于干扰编辑。 */
+.hit { background: var(--violet-soft, rgba(139, 92, 246, 0.14)); border-radius: 6px; }
+.slabel.hit { padding: 2px 6px; margin-left: -6px; }
+.sline.hit .k { color: var(--ink-900); font-weight: 700; }

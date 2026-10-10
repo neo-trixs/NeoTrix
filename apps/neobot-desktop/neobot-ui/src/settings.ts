@@ -464,6 +464,15 @@ caps.provideAll([
       const hit = !needle || (b.textContent ?? "").toLowerCase().includes(needle);
       b.classList.toggle("hidden", !hit);
     });
+    // ⭐ 面板内命中高亮（2026-10-10）：只扫**可见**面板的行标签。
+    //   ⛔ 隐藏面板的不扫 —— 高亮了用户也看不见，还污染切页后的状态。
+    //   ⛔ 输入框/按钮文本不参与 —— 它们是可操作项，高亮等于催促误点。
+    document.querySelectorAll<HTMLElement>("[data-pane]:not(.hidden)").forEach((pane) => {
+      pane.querySelectorAll<HTMLElement>(".slabel, .sline, .page-title").forEach((el) => {
+        const hit = !!needle && (el.textContent ?? "").toLowerCase().includes(needle);
+        el.classList.toggle("hit", hit);
+      });
+    });
   });
   q?.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
