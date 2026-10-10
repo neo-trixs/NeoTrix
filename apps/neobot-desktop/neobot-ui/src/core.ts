@@ -4,7 +4,11 @@
  */
 
 
-export interface TaskItem { id: string; title: string; status: string; claimed_by?: string | null; visibility: string; attempts?: number; conversation_id?: string | null; }
+export interface TaskItem { id: string; title: string; status: string; claimed_by?: string | null; visibility: string; attempts?: number; conversation_id?: string | null;
+  /** ⭐ P1-2 预留（P2 后端落地后才有值）：失败/取消的原因、完成的结果摘要。
+      ⛔ 可选字段 —— 后端没给时 UI 不渲染该行（⛔ 不显示"暂无原因"之类的空行，
+      空行等于撒谎说"有但没显示"）。 */
+  reason?: string | null; result?: string | null; }
 export interface AuditItem { at: string; actor: string; tool: string; decision: string; rule?: string | null; }
 export interface ModelItem { id: string; owner: string; source: string; }
 export interface CostActorRow { engine: string; model: string; actor: string; in_tokens: number; out_tokens: number; cost_usd: number; }

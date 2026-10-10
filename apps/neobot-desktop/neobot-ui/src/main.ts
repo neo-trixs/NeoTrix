@@ -726,6 +726,10 @@ async function requestStop(): Promise<void> {
       await invokeRunCancel(convo);
       run.stop = "accepted";
       setState("idle");
+      // ⭐ P1-1：停止回执必须写「可能还在跑」。
+      //   ⛔ 后端 `signal_run_cancel` 只是**递了取消令牌**，不是"停住了" ——
+      //   写"已停止"就是撒谎。用户要的是诚实，不是安心。
+      pushSys("停止信号已发出，这一轮可能已部分执行且可能还在跑。", run.convo);
     } catch (e) {
       run.stop = "failed";
       const why = String(e).replace(/^Error:\s*/, "").trim().slice(0, 160) || "后端没有给出原因";
@@ -1570,6 +1574,23 @@ function askInput(text: string, initial: string, fn: (v: string) => void): void 
 });
 
 // ─── 设置独立窗口 ───
+/**
+ * ⭐ P1-3 空态入口：任务/例行/预算都没有后端，点开展示诚实空态。
+ * ⛔ 三个共用一套话术：“还没有 X。后端重构落地后在这里管理。”
+ * ⛔ 不写“即将上线”（那是承诺）；不画示例数据（那是撒谎）。
+ */
+function openEmptySheet(kind: "任务" | "例行" | "预算"): void {
+  void openSheet({
+    title: kind,
+    subtitle: `还没有${kind}。后端重构落地后在这里管理。`,
+    submit: "知道了",
+    fields: [],
+    onSubmit: async () => undefined,
+  });
+}
+$("btn-more-tasks").addEventListener("click", () => openEmptySheet("任务"));
+$("btn-more-routines").addEventListener("click", () => openEmptySheet("例行"));
+$("btn-more-budgets").addEventListener("click", () => openEmptySheet("预算"));
 $("btn-settings").addEventListener("click", () => {
   void ntInvoke("neobot_settings_window").catch((e) => toast(String(e).slice(0, 80), "err"));
 });

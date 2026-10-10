@@ -413,7 +413,12 @@ export function taskNodeHtml(taskId: string): string {
   const t = cache.tasks.find((t) => t.id === taskId);
   if (!t) return `<div class="say">（任务已删除）</div>`;
   const st = STATUS_CN[t.status] ?? t.status;
-  return `<div class="say tasknode"><div class="tn-head"><span class="status-dot st-${esc(t.status)}"></span><b>${esc(t.title)}</b></div><div class="tn-meta">${esc(st)} · ${esc(t.claimed_by ? `${t.claimed_by}认领中` : "未认领")}</div><div class="tn-acts"><button class="chip-btn" data-tact="claim" data-tid="${esc(t.id)}">${t.claimed_by ? "释放" : "认领"}</button><button class="chip-btn" data-tact="cancel" data-tid="${esc(t.id)}" ${t.status !== "pending" && t.status !== "running" ? "disabled" : ""}>取消</button><button class="chip-btn" data-tact="retry" data-tid="${esc(t.id)}" ${t.status !== "failed" && t.status !== "cancelled" ? "disabled" : ""}>重跑</button></div></div>`;
+  // ⭐ P1-2：reason/result 有才渲染（⛔ 空值不占行）。
+  //   awaiting_review 状态后端还没给 —— ⛔ 不在前端硬编，STATUS_CN 里没有就不显示徽。
+  const reasonRow = (t.reason && t.reason.trim()) ? `<div class="tn-reason">${esc(t.reason)}</div>` : "";
+  const resultRow = (t.result && t.result.trim()) ? `<div class="tn-result">${esc(t.result.slice(0, 120))}</div>` : "";
+  const reviewBadge = t.status === "awaiting_review" ? `<span class="tn-badge">待验收</span>` : "";
+  return `<div class="say tasknode"><div class="tn-head"><span class="status-dot st-${esc(t.status)}"></span><b>${esc(t.title)}</b>${reviewBadge}</div><div class="tn-meta">${esc(st)} · ${esc(t.claimed_by ? `${t.claimed_by}认领中` : "未认领")}</div>${reasonRow}${resultRow}<div class="tn-acts"><button class="chip-btn" data-tact="claim" data-tid="${esc(t.id)}">${t.claimed_by ? "释放" : "认领"}</button><button class="chip-btn" data-tact="cancel" data-tid="${esc(t.id)}" ${t.status !== "pending" && t.status !== "running" ? "disabled" : ""}>取消</button><button class="chip-btn" data-tact="retry" data-tid="${esc(t.id)}" ${t.status !== "failed" && t.status !== "cancelled" ? "disabled" : ""}>重跑</button></div></div>`;
 }
 
 export function pushTaskNode(convo: string, taskId: string): void {

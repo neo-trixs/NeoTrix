@@ -1538,3 +1538,20 @@ html[data-platform="other"] .thread-scroll {
 @media (max-width: 420px) {
   .session-mark-sub { display: none; }   /* 窄屏优先保住名字 */
 }
+
+/* ⭐ P1-2 任务卡 reason/result 行（有才渲染，无不占位） */
+.tn-reason { font-size: var(--fs-mini); color: var(--coral); margin-top: 4px; }
+.tn-result { font-size: var(--fs-mini); color: var(--ink-500); margin-top: 4px; }
+.tn-badge {
+  font-size: var(--fs-mini); font-weight: 700; color: var(--gold-deep);
+  border: 1px solid var(--gold-a55); border-radius: var(--r-pill);
+  padding: 1px 8px; margin-left: 6px;
+}
+
+/* ⭐ P1-3 更多入口：跟设置按钮同级，一排三个 */
+.side-more {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px 8px;
+}
+.side-more .side-foot-btn { flex: 1; justify-content: center; }
