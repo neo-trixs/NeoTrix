@@ -1375,9 +1375,8 @@ function renderConvosPane(box: HTMLElement): void {
       : "还没有对话";
     box.insertAdjacentHTML("beforeend", `<div class="empty-note">${msg}</div>`);
   }
-  // 搜索计数：只报**本次实际列出**的条数，不是过滤前的总数 ——
-  // 报 40 而屏幕上只有 3 行，是最让人不信任的一种计数。
-  $("search-count").textContent = q ? String(list.length) : "";
+  /* 2026-10-10 删行内计数：#search-count 随行内盒退役（DOM 已删，此行再跑必抛 null，
+     正是本次启动卡死的真因）。计数能力由命令面板承担，不另建。 */
   // 置顶分组线（纯展示分隔：排序/过滤逻辑不动，60 条上限内按原序切两段）。
   const visible = list.slice(0, 60);
   const pinnedVis = visible.filter((c) => pinned.has(c.id));
