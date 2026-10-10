@@ -319,9 +319,24 @@ function persistDraft(): void {
 function selectConvo(id: string): void {
   save(K.selConvo, id);
   if (id) void ntInvoke("neobot_convo_mark_read", { id }).catch(() => {});
+  // ⭐ 切会话重置暂态（douchat InspectorRail 启发式）：
+  //   ⛔ 悬空的 sheet/confirm 绑定的是**旧会话**的上下文 ——
+  //   留着它，用户在 B 会话点确认，改的是 A 会话。必须关。
+  //   ⛔ 但搜索词**保留**（它是全局过滤器，不是会话暂态）。
+  closeAllSheets();
   restoreDraft();
   renderThread();
   renderPanes();
+}
+
+/** 关掉所有悬空浮层（sheet/confirm/menu）。切会话时调。 */
+function closeAllSheets(): void {
+  for (const sel of [".sheet.open", ".confirm:not(.hidden)", ".ctxmenu:not(.hidden)"]) {
+    document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+      el.classList.add("hidden");
+      el.classList.remove("open");
+    });
+  }
 }
 // token 估算 + 发送键状态（对齐主 App InputArea：空禁发、估算、生成中占位）。
 function updateSendState(): void {
@@ -1014,9 +1029,17 @@ function closeSearch(): void {
 
 $("btn-search").onclick = openSearch;
 $("search-close").onclick = closeSearch;
+// ⭐ 搜索防抖 200ms（douchat 启发式）：每击都重渲染全列表，
+//   ⛔ 长列表下输入会卡顿。200ms 内新输入进来就取消上一次。
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
 $("search-input").addEventListener("input", (e) => {
-  convoQuery = (e.target as HTMLInputElement).value;
-  renderPanes();
+  const v = (e.target as HTMLInputElement).value;
+  if (searchTimer !== undefined) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined;
+    convoQuery = v;
+    renderPanes();
+  }, 200);
 });
 $("search-input").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.stopPropagation(); closeSearch(); }
@@ -1618,25 +1641,78 @@ const W_CONVS = "ntos_w_convs";
 const WIDTH_VAR: Record<string, string> = {
   "grip-convs": "--w-convs",
 };
+/**
+ * ⭐ 拖拽把手（DSH-better-sidebar 启发式）。
+ *
+ * ⛔⛔ 三条缺一不可（旧版三条全犯）：
+ *   ① 写 DOM 不写 store：每 move 一次就 `save()` 写 localStorage +
+ *      触发重渲染 ⇒ 拖起来一卡一卡。⛔ 改为 move 只写 DOM，
+ *      store **只在松手时提交一次**。
+ *   ② rAF 节流：pointermove 比屏幕刷新快几倍，每次都写就是白白 reflow。
+ *      ⛔ 一帧最多写一次。
+ *   ③ 中断必须收尾：pointercancel / 丢捕获后若无处理，`drag` 类摘不掉、
+ *      监听器也泄漏 —— 下次拖行为异常。⛔ 采用「最后已知值」提交，
+ *      **永不回滚**到拖前值（回滚会让一次成功的拖拽视觉跳变）。
+ */
 function initGrip(id: string, key: string, min: number, max: number): void {
   const grip = $(id);
+  const clamp = (v: number): number => Math.round(Math.min(max, Math.max(min, v)));
+  const measure = (clientX: number): number => {
+    const r = $("body").getBoundingClientRect();
+    const v = id === "grip-convs" ? clientX - r.left : r.right - clientX;
+    return clamp(v);
+  };
+  const apply = (w: number): void => {
+    $("body").style.setProperty(WIDTH_VAR[id] ?? "--w-convs", w + "px");
+  };
   grip.addEventListener("mousedown", (e) => {
     e.preventDefault();
     grip.classList.add("drag");
-    const move = (ev: MouseEvent) => {
-      const r = $("body").getBoundingClientRect();
-      const v = id === "grip-convs" ? ev.clientX - r.left : r.right - ev.clientX;
-      const w = Math.round(Math.min(max, Math.max(min, v)));
-      save(key, w);
-      $("body").style.setProperty(WIDTH_VAR[id] ?? "--w-convs", w + "px");
-    };
-    const up = () => {
+    // ⭐ pointerId 只在 PointerEvent 上有 —— mousedown 的 TS 类型是 MouseEvent，
+    //   ⛔ 直接写 e.pointerId 会 tsc 红（上一版就是这么把构建卡死的）。
+    //   用 as 转一下；拿不到也照拖（捕获只是优化，不是必需）。
+    try { grip.setPointerCapture((e as PointerEvent).pointerId ?? 0); } catch { /* 旧 WebView 无捕获也照拖 */ }
+    let frame: number | null = null;
+    let pending: number | null = null;
+    let done = false;
+    const finish = (w: number | null): void => {
+      if (done) return;
+      done = true;
+      if (frame !== null) cancelAnimationFrame(frame);
       grip.classList.remove("drag");
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
+      // ⭐ 松手才提交 store —— 这是唯一一次写。
+      if (w !== null) save(key, w);
     };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
+    const onMove = (ev: MouseEvent): void => {
+      pending = measure(ev.clientX);
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        if (pending !== null) {
+          const w = pending;
+          pending = null;
+          apply(w);
+        }
+      });
+    };
+    const onUp = (ev: MouseEvent): void => {
+      const w = pending ?? measure(ev.clientX);
+      cleanup();
+      finish(w);
+    };
+    const onCancel = (): void => {
+      cleanup();
+      // ⭐ 中断用「最后已知值」，⛔ 永不回滚（见上）。
+      finish(pending);
+    };
+    const cleanup = (): void => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("pointercancel", onCancel);
   });
 }
 // ─── 主题（品牌色模板；设置窗口导入/选择后经事件同步，持久化） ───

@@ -156,12 +156,42 @@ function paintTemplates(): void {
       curTokens = { ...t.tokens };
       paintTemplates();
       paintColors();
+      paintMini();
       emitTheme();
       toast(`主题：${t.label}`);
     };
     box.append(b);
   }
 }
+/**
+ * ⭐ 主题实时预览（OpenMausBot SkinPicker 范式）。
+ *
+ * ⛔ 选主题是**视觉决定**：只给色块让人猜，等于闭眼点菜。
+ *   缩略模型 = 真实的迷你界面（侧栏条 + 会话行 + 发送键），
+ *   ⛔ 不是一排色点 —— 色点看不出「字能不能读」。
+ * 用当前 tokens 直绘，换主题/调色即时重绘。
+ */
+function paintMini(): void {
+  const box = document.querySelector<HTMLElement>("#theme-mini");
+  if (!box) return;
+  const t = curTokens as Record<string, string>;
+  const skype = t["skype"] ?? "#1473C8";
+  const ink = t["ink"] ?? "#11191C";
+  box.innerHTML =
+    `<div style="display:flex;gap:6px;align-items:stretch">` +
+    `<div style="width:34px;border-radius:8px;background:${skype}22;border:1px solid ${skype}44;padding:5px 0;display:flex;flex-direction:column;gap:4px;align-items:center">` +
+    `<div style="width:14px;height:14px;border-radius:50%;background:${skype}"></div>` +
+    `<div style="width:14px;height:14px;border-radius:4px;background:${ink}22"></div>` +
+    `<div style="width:14px;height:14px;border-radius:4px;background:${ink}22"></div></div>` +
+    `<div style="flex:1;border-radius:8px;border:1px solid ${ink}22;padding:6px;display:flex;flex-direction:column;gap:4px">` +
+    `<div style="font-size:11px;color:${ink};font-weight:700">你好，海豚</div>` +
+    `<div style="font-size:11px;color:${ink}99">这是一条预览消息，看字能不能读。</div>` +
+    `<div style="display:flex;gap:4px;justify-content:flex-end;align-items:center">` +
+    `<div style="flex:1;height:22px;border-radius:11px;border:1px solid ${ink}33"></div>` +
+    `<div style="width:22px;height:22px;border-radius:50%;background:${skype}"></div>` +
+    `</div></div></div>`;
+}
+
 function paintColors(): void {
   const box = $("s-colors");
   box.innerHTML = "";
@@ -208,6 +238,7 @@ void listen<{ name: string; tokens: Partial<ThemeTokens> }>("neobot:theme-state"
   }
   paintTemplates();
   paintColors();
+  paintMini();
 });
 void emit("neobot:theme-query", {});
 $("s-theme-import").addEventListener("click", () => ($("s-theme-file") as HTMLInputElement).click());
@@ -368,6 +399,22 @@ interface ProviderItem { name: string; base_url: string; key_env: string; model:
  */
 const caps = new CapabilityRegistry();
 caps.provideAll(defaultCapabilities(tauriHostKind()));
+
+/**
+ * ⭐ 后端命令级能力（2026-10-10）：宿主级能力（托盘/本地模型）之外，
+ *   还有一类「后端有没有这个命令」。⛔ 调不存在的命令永远失败，
+ *   与其让用户点一下吃一个报错 toast，不如**直接不显示那块**并说明原因。
+ * ⛔ 清单与 `docs/architecture/NEOBOT-UI-CODEMAP-2026-10-10.md` 同源 ——
+ *   后端重构落地加命令时，同步把这里的 supported 翻成 true。
+ *   （⛔ 不要靠 try/catch 运行时探测：那等于拿用户点击做探针。）
+ */
+caps.provideAll([
+  { id: "control-handover", label: "控制权交接", supported: false, reason: "后端重构中，控制命令暂未恢复" },
+  { id: "provider-mgmt", label: "模型供应管理", supported: false, reason: "后端重构中，供应命令暂未恢复" },
+  { id: "channel-mgmt", label: "频道管理", supported: false, reason: "后端重构中，频道命令暂未恢复" },
+  { id: "task-queue", label: "任务队列", supported: false, reason: "后端重构中，任务命令暂未恢复" },
+  { id: "doctor", label: "自检", supported: false, reason: "后端重构中，自检命令暂未恢复" },
+]);
 
 /**
  * ⭐⭐ 设置导航**从注册表渲染** —— 「万物皆插件」的第一个实例。

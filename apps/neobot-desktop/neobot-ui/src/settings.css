@@ -186,3 +186,10 @@
   background: var(--sky-100); color: var(--ink-500);
 }
 .role-chip.owner { background: var(--skype); color: #fff; }
+
+/* ⭐ 主题实时预览容器：缩略模型自己带内联样式（用当前 tokens 直绘），
+   这里只定外框。⛔ 不要在这里写死颜色 —— 那会跟预览的主题脱钩。 */
+.theme-mini {
+  border-radius: 10px;
+  overflow: hidden;
+}

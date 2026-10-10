@@ -4,6 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NeoBot</title>
+    <!-- ⭐ 首绘前落主题（OpenGhost theme.js 范式）。
+         ⛔ 否则 JS 加载完才上主题，首屏闪一下默认浅色 ——
+         在深色用户眼里就是「白闪一下」。读的键必须跟 main.ts 的
+         PREF_DARK（ntos_pref_dark）**逐字一致**，否则两边各说各话。
+         ⛔ try/catch 包住：localStorage 被禁时不能把启动卡死。 -->
+    <script>
+      try {
+        var __m = localStorage.getItem("ntos_pref_dark") || "light";
+        var __d = __m === "dark" || (__m === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset["dark"] = __d ? "dark" : "light";
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="/src/styles.css" />
     <!-- neobot/ 新架构：两层 token + 基础组件。顺序不能颠倒 ——
          base.css 只引用 semantic token，tokens.css 必须先加载。 -->

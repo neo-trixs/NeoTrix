@@ -40,7 +40,10 @@
             <ul id="s-members" class="mini-list"></ul>
           </div>
           <div class="slabel">接管</div>
-          <div class="ocard">
+          <!-- ⭐ 后端无控制命令时整块隐藏（见 settings.ts 能力声明），
+               ⛔ 不留两个一点就报错的按钮。 -->
+          <div class="ocard" data-cap="control-handover">
+            <div class="nb-gate-hint" data-cap-when="off" hidden></div>
             <div class="sline"><span class="k">状态</span><span class="v" id="s-control">…</span></div>
             <div class="btnrow"><button class="btn primary" id="s-take">接管</button><button class="btn" id="s-release">交棒</button></div>
           </div>
@@ -59,10 +62,13 @@
           <div class="ocard">
             <div class="sline"><span class="k">模板</span><span id="s-themes"></span></div>
             <div class="sline"><span class="k">主色</span><span class="cinputs" id="s-colors"></span></div>
-            <div class="sline"><span class="k">字体</span><div class="seg" id="s-face"></div></div>
             <div class="sline"><span class="k">自定</span><span><button class="btn" id="s-theme-import">导入</button> <button class="btn" id="s-theme-export">导出当前</button><input type="file" id="s-theme-file" accept="application/json" hidden /></span></div>
           </div>
           <p class="muted">模板七选一，七色可逐项微调，改完即时生效并保存；字体跟字号在外观区。</p>
+          <!-- ⭐ 实时预览：选主题是视觉决定，看色块猜效果等于闭眼点菜。
+               缩略模型 = 真实的迷你界面（侧栏+会话+发送键），不是一排色点。 -->
+          <div class="slabel">实时预览</div>
+          <div class="ocard"><div class="theme-mini" id="theme-mini" aria-hidden="true"></div></div>
           <p class="radio-note">减弱动效移除无限循环动画；紧凑模式单屏承载更多信息。</p>
           <div class="slabel">数据</div>
           <div class="ocard">
