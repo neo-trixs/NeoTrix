@@ -313,7 +313,8 @@ async function onMsgAct(convo: string, act: string, idx: number): Promise<void> 
     if (shell.running) { toast("本轮还没跑完", "err"); return; }
     const me = load<string>(K.me, "neo");
     await runStreamTurn(convo, q.trim().slice(0, 24) || "重跑", q, me, modelSel());
-  } else if (act === "edit" && m.role === "user") {    const row = thread.querySelector(`[data-mi="${idx}"] .bubble`);
+  } else if (act === "edit" && m.role === "user") {    // ⭐ 2026-10-10 .bubble→.say（09-29 删泡后旧选择器永空，编辑是死的；修好顺带随菜单复活）。
+    const row = thread.querySelector(`[data-mi="${idx}"] .say`);
     if (!row || row.querySelector("textarea")) return;
     const orig = m.text;
     row.innerHTML = `<textarea rows="3">${esc(orig)}</textarea><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px"><button class="chip-btn" data-e="save">保存</button><button class="chip-btn" data-e="cancel">取消</button></div>`;
@@ -1083,7 +1084,8 @@ let showAllConvos = false;
 // 搜索在清理工作台时被整段删过，删除只留下 `const searched = cache.convos`
 // 这个去掉 .filter 的死别名 —— 类型照过、门照过、行为已经没了。
 // 现在接回：标题 / 成员 / 转录正文，三路都命中才算命中。
-let convoQuery = "";
+/* 2026-10-10 删 convoQuery：写者（行内搜索框）已退役，q 永空 ——
+   filter 全直通 + "没有匹配"分支永不可达。搜索唯一入口是 ⌘K 面板。 */
 
 
 
@@ -1353,21 +1355,8 @@ function renderConvosPane(box: HTMLElement): void {
   };
   const dispName = (c: ConvoItem): string =>
     (c.kind === "dm" ? peerOf(c, me) : c.title).trim().toLowerCase();
-  // 全域搜索：标题 / 成员 / 转录正文 三路都命中才算命中。
-  // 这一段以前被删过 —— 删完只剩 `const searched = cache.convos` 这个
-  // 去掉 .filter 的**死别名**，类型照过、门照过、行为已经没了。
-  // ⚠️ 匹配转录用 `includes` 就够，**不要**在这里塞正则或高亮：会话有上千条时
-  // 每次按键全量扫转录，量过 —— 命中判定本身是瓶颈，不是渲染。
-  const q = convoQuery.trim().toLowerCase();
-  const searched = q
-    ? cache.convos.filter((c) => {
-        const name = (c.kind === "dm" ? peerOf(c, me) : c.title).toLowerCase();
-        if (name.includes(q)) return true;
-        if (c.members.some((m) => m.toLowerCase().includes(q))) return true;
-        return threadOf(c.id).some((m) => m.role !== "sys" && m.text.toLowerCase().includes(q));
-      })
-    : cache.convos;
-  const sorted = searched
+  // 2026-10-10 删全域过滤：写者已死（见 convoQuery 注）。排序保留。
+  const sorted = cache.convos
     .sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || effTs(b) - effTs(a));
   const seenNames = new Set<string>();
   let hiddenConvos = 0;
@@ -1379,14 +1368,8 @@ function renderConvosPane(box: HTMLElement): void {
     if (c.task_count === 0 && !hasLocal) { hiddenConvos++; return false; }
     return true;
   });
-  // 空态分两种。搜索框被删过一次，这条跟着一起被改成「无条件显示还没有对话」——
-  // 于是搜一个不存在的词，用户看到的是「你还没有对话」，会把**数据**当成没了。
-  // 搜索回来后必须按 `q` 分开：没搜到东西 ≠ 没有对话。
   if (list.length === 0) {
-    const msg = q
-      ? `没有匹配「${esc(convoQuery.trim())}」的会话或消息`
-      : "还没有对话";
-    box.insertAdjacentHTML("beforeend", `<div class="empty-note">${msg}</div>`);
+    box.insertAdjacentHTML("beforeend", `<div class="empty-note">还没有对话</div>`);
   }
   /* 2026-10-10 删行内计数：#search-count 随行内盒退役（DOM 已删，此行再跑必抛 null，
      正是本次启动卡死的真因）。计数能力由命令面板承担，不另建。 */
@@ -1508,6 +1491,27 @@ function renameConvo(convoId: string, title: string): void {
 function openConvoMenuAtRename(convoId: string): void {
   const c = cache.convos.find((c) => c.id === convoId);
   if (c) renameConvo(convoId, c.title);
+}
+/** 消息右键菜单（lorca MessageCell.menu：气泡右键出菜单；⛔ 行内按钮已删，此菜单是唯一入口）。
+ *  user：复制/重跑/引用/编辑/删除；bot：复制/引用/重跑/删除。全部调 onMsgAct（零逻辑复制）。 */
+function openMsgMenu(x: number, y: number, convo: string, idx: number): void {
+  const m = threadOf(convo)[idx];
+  if (!m || m.role === "sys") return;
+  const user = m.role === "user";
+  const items: Array<[string, string]> = user
+    ? [["copy", "复制"], ["rerun", "重跑"], ["quote", "引用"], ["edit", "编辑"], ["delete", "删除"]]
+    : [["copy", "复制"], ["quote", "引用"], ["rerun", "重跑"], ["delete", "删除"]];
+  const menu = $("ctxmenu");
+  menu.innerHTML = items.map(([act, label]) =>
+    `<button data-mctx="${act}" class="${act === "delete" ? "danger" : ""}">${esc(label)}</button>`,
+  ).join("");
+  menu.classList.remove("hidden");
+  const mw = 196, mh = items.length * 33 + 12;
+  menu.style.left = Math.min(x, window.innerWidth - mw - 8) + "px";
+  menu.style.top = Math.min(y, window.innerHeight - mh - 8) + "px";
+  menu.querySelectorAll<HTMLButtonElement>("[data-mctx]").forEach((b) => {
+    b.onclick = () => { menu.classList.add("hidden"); void onMsgAct(convo, b.dataset["mctx"] ?? "", idx); };
+  });
 }
 function openConvoMenu(x: number, y: number, convoId: string): void {
   const c = cache.convos.find((c) => c.id === convoId);
@@ -2119,6 +2123,12 @@ function syncLatestFloat(): void {
 
 // 用户自己滚了就交还控制权；回到底部则浮层消失。
 threadScroll.addEventListener("scroll", syncLatestFloat, { passive: true });
+threadScroll.addEventListener("contextmenu", (e) => {
+  const row = (e.target as HTMLElement).closest?.("[data-mi]");
+  if (!row) return; // 非消息区：保留系统文本菜单
+  e.preventDefault();
+  openMsgMenu(e.clientX, e.clientY, currentConvo(), Number(row.getAttribute("data-mi")));
+});
 latestFloat = mountLatestFloat(
   threadScroll,
   FOLLOW_THRESHOLD,

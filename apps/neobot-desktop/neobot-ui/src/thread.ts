@@ -374,7 +374,7 @@ export function renderThread(): void {
       if (m.role === "sys") {
         parts.push(`<div class="sysline"><span>${esc(m.text)}</span></div>`);
       } else if (m.role === "user") {
-        parts.push(`<div class="msg user" data-mi="${i}"><div class="say">${renderAtts(m.atts)}${esc(m.text)}<span class="ticks" title="已保存到本地">${icon("check", 11)}${icon("check", 11)}</span>${stampHtml(m.ts)}</div>${userWho()}<div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="rerun">重跑</button><button data-mact="quote">引用</button><button data-mact="edit">编辑</button><button data-mact="del">删除</button></div></div>`);
+        parts.push(`<div class="msg user" data-mi="${i}"><div class="say">${renderAtts(m.atts)}${esc(m.text)}<span class="ticks" title="已保存到本地">${icon("check", 11)}${icon("check", 11)}</span>${stampHtml(m.ts)}</div>${userWho()}</div>`);
       } else if (m.agent) {
         // 标准化输出块：标签 chips（气泡顶部）→ 正文（证据行已抽为引用卡，无裸 URL）→ 执行轨迹 → 任务卡 → 时间行。
         // 精简：模型名只在顶部 chips 出现一次，meta 行只留时间（`agent.model_used` 内联前缀已删）。
@@ -383,13 +383,13 @@ export function renderThread(): void {
         // 只会让人以为有两个不同的时刻。
         const au = "";
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
-        parts.push(`<div class="msg bot" data-mi="${i}"><span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho()}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+        parts.push(`<div class="msg bot" data-mi="${i}"><span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho()}</div></div>`);
       } else {
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
         const spl = m.node ? { body: m.text, evs: [] } : splitEvidence(m.text);
         parts.push(m.node
           ? `<div class="msg bot" data-mi="${i}">${taskNodeHtml(m.node.task)}</div>`
-          : `<div class="msg bot" data-mi="${i}">${botWho()}${replyTagsHtml(m.labels)}<span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+          : `<div class="msg bot" data-mi="${i}">${botWho()}${replyTagsHtml(m.labels)}<span class="avatar msg-avatar" style="background:${avatarBg("NeoBot")}">N</span><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div></div>`);
       }
     });
     html = parts.join("");
@@ -419,14 +419,7 @@ export function renderThread(): void {
       needActions()?.onSuggest(Number(b.dataset["suggest"]));
     };
   });
-  thread.querySelectorAll<HTMLButtonElement>("[data-mact]").forEach((b) => {
-    b.onclick = (e) => {
-      e.stopPropagation();
-      const row = b.closest("[data-mi]");
-      const idx = Number(row?.getAttribute("data-mi"));
-      needActions()?.onMsg(currentConvo(), b.dataset["mact"] ?? "", idx);
-    };
-  });
+  /* 2026-10-10 删 data-mact 绑定：行内按钮已删；消息操作走右键菜单（main.ts openMsgMenu → onMsgAct 同一入口）。 */
   thread.querySelectorAll<HTMLButtonElement>("[data-tact]").forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();

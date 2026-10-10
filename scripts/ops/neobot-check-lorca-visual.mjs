@@ -50,19 +50,20 @@ check("① 字体栈首位 system（真机 App 不用 Inter）",
   /--font-body:\s*system-ui/.test(css),
   "--font-body 首位不是 system-ui（Inter 外链已删，不许加回来）");
 
-check("② 主按钮药丸",
-  /\.btn\.primary\s*\{[^}]*border-radius:\s*999px/.test(css),
-  ".btn.primary 丢了 border-radius:999px");
+check("② 主按钮标准圆角（AppKit 钮；pill 营销残留已删）",
+  /\.btn\.primary\s*\{[^}]*border-radius:\s*8px/.test(css) &&
+  !/\.btn\.primary\s*\{[^}]*border-radius:\s*999px/.test(css),
+  ".btn.primary 不是 8px 或 pill 回潮了");
 
-check("③ 分区 tracking 0.18em",
-  /\.sec-title\s*\{[^}]*letter-spacing:\s*0\.18em/.test(css),
-  ".sec-title tracking 被改（lorca 精确值 0.18em）");
+check("③ 分区无 tracking（0.18em 营销残留已删；真机 11 bold 无 tracking）",
+  /\.sec-title\s*\{[^}]*letter-spacing:\s*0/.test(css),
+  ".sec-title tracking 回潮了");
 
-check("④ violet 定义+被引用",
-  /--violet:\s*#8b5cf6/.test(css) &&
-  /var\(--violet\)/.test(css) &&
-  (css.match(/var\(--violet\)/g) || []).length >= 2,
-  "--violet 未定义或只定义不用（聚焦环/工作点至少引用 2 处）");
+check("④ 无 violet 残留（营销紫已 purge；工作点 accent/聚焦 skype/命中 accent22%）",
+  !/--violet/.test(css.replace(/删 --violet[\s\S]*?残留[^。]*。/g, "")) &&
+  !/var\(--violet/.test(css) &&
+  !/violet-soft/.test(settingsCss),
+  "violet 回潮了");
 
 check("⑤ 浅色默认",
   /load<string>\(PREF_DARK,\s*"light"\)/.test(main) &&
@@ -166,5 +167,13 @@ check("㉔ 气泡头像（单身份 NeoBot + 主题底）",
   /\.msg\.bot\s+\.msg-avatar\s*\{[^}]*align-self:\s*flex-end/.test(css),
   "气泡头像丢了？");
 
-console.log(fail === 0 ? "\nALL PASS (24/24)" : `\n${fail} FAIL`);
+check("㉕ 行内按钮已删，右键接管（convoQuery/edit-bubble 同批）",
+  !TS.includes("msg-actions") &&
+  !/\.msg-actions\s*\{/.test(css) &&
+  TS_MAIN.includes("function openMsgMenu(") &&
+  !/convoQuery\s*=|convoQuery\.trim|convoQuery\(/.test(TS_MAIN) &&
+  TS_MAIN.includes('[data-mi="${idx}"] .say'),
+  "行内按钮/convoQuery/edit-bubble 三处缺一没删净");
+
+console.log(fail === 0 ? "\nALL PASS (25/25)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

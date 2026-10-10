@@ -228,14 +228,16 @@
 /* ══ 搜索命中高亮（2026-10-10，lorca SettingsSearch 范式收尾）═════════
    ⛔ 只高亮**可见面板内**的行标签（.slabel/.sline .k），不高亮输入框内容 ——
    输入框是用户要改的值，高亮它等于干扰编辑。 */
-.hit { background: var(--violet-soft, rgba(139, 92, 246, 0.14)); border-radius: 6px; }
+/* ⭐ 命中底改 accent 22%（FlashView 实测：controlAccent 0.22 wash）。 */
+.hit { background: rgba(20, 115, 200, 0.22); border-radius: 6px; }
 .slabel.hit { padding: 2px 6px; margin-left: -6px; }
 .sline.hit .k { color: var(--ink-900); font-weight: 700; }
 
 /* ⭐ reveal 闪（lorca FlashView.flash：目标行 пульс 一下）。⛔ 只闪背景，不闪字 ——
    字闪等于阅读干扰。 */
-@keyframes hitflash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--violet-soft, rgba(139,92,246,.25)); } }
-.hit.flash { animation: hitflash 0.9s ease; }
+@keyframes hitflash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px rgba(20, 115, 200, 0.22); } }
+/* ⭐ 1.2s（FlashView：hold 0.5 + fade 0.7）。 */
+.hit.flash { animation: hitflash 1.2s ease; }
 
 /* ══ BotRow / StatusRow 式列表行（2026-10-10，lorca DetailViews 实测）═════
    BotRow：28 头像 + 13m 名 + caption 详情，min 46。StatusRow：12.5m + caption + 状态。 */
