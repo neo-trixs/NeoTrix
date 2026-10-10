@@ -1,6 +1,14 @@
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
+/// L1 推理银行的分层阶梯：Working → Episodic → Semantic → **Procedural（顶）**.
+///
+/// ⛔ 与 `l5_cognition::nt_mind::foundation::memory_bank::MemoryTier` 同名**不同构**：
+/// 本梯以 Procedural 为顶（`promote` 链终点，`maintenance.rs` 按 1h/24h/168h
+/// 逐级晋升），彼梯以 Semantic 为顶（`priority` 3，`ttl_secs` 0 永生）。
+/// 两梯晋升序与保留语义互相矛盾，合则必改一侧活路行为 —— 不可合。
+/// 跨系统边界（`MemoryOrchestrator::persist_entry`）走不透明 tier 字符串，
+/// 无枚举转换需求（2026-10-10 取证：全仓零转换点）。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MemoryTier {
     Working,

@@ -1,9 +1,8 @@
-use std::collections::HashMap;
 use super::{LlmProvider, config::ProviderConfig};
+use neotrix_types::nt_registry::PairRegistry;
 
 pub struct ProviderRegistry {
-    providers: HashMap<String, Box<dyn LlmProvider>>,
-    configs: HashMap<String, ProviderConfig>,
+    inner: PairRegistry<Box<dyn LlmProvider>, ProviderConfig>,
 }
 
 impl Default for ProviderRegistry {
@@ -14,32 +13,28 @@ impl Default for ProviderRegistry {
 
 impl ProviderRegistry {
     pub fn new() -> Self {
-        Self {
-            providers: HashMap::new(),
-            configs: HashMap::new(),
-        }
+        Self { inner: PairRegistry::new() }
     }
 
     pub fn register(&mut self, name: String, provider: Box<dyn LlmProvider>, config: ProviderConfig) {
-        self.configs.insert(name.clone(), config);
-        self.providers.insert(name, provider);
+        self.inner.register(name, provider, config);
     }
 
     pub fn get(&self, name: &str) -> Option<&dyn LlmProvider> {
-        self.providers.get(name).map(|p| p.as_ref())
+        self.inner.get(name).map(|p| p.as_ref())
     }
 
     pub fn get_config(&self, name: &str) -> Option<&ProviderConfig> {
-        self.configs.get(name)
+        self.inner.get_config(name)
     }
 
     pub fn list_providers(&self) -> Vec<String> {
-        self.providers.keys().cloned().collect()
+        self.inner.names()
     }
 
     pub fn cheapest_for_task(&self, _task_type: &str) -> Option<(&str, f64)> {
-        self.configs
-            .iter()
+        self.inner
+            .configs()
             .min_by(|a, b| a.1.cost_per_1k_tokens.partial_cmp(&b.1.cost_per_1k_tokens).unwrap_or(std::cmp::Ordering::Equal))
             .map(|(name, cfg)| (name.as_str(), cfg.cost_per_1k_tokens))
     }

@@ -1,5 +1,13 @@
 /// JEPA World Model — JepaWorldModel
 ///
+/// 本文件两种预测器分工（2026-10-10 定，勿合并）：
+/// - `JepaPredictor`（echo 基线，f32）：horizon rollout / 不确定性路径
+///   （panorama_pipeline encode、全脑 cortex uncertainty、prepare_call confidence），
+///   三处活路依赖其 f32 回放语义，改动即改行为。
+/// - `FactoredPredictor`（OPF 因子基线，f64）：daemon 能量路径
+///   （`WorldModelV2`），因子级能量可定位。
+/// 数值类型与不确定性模型不同，统一实现即引入静默精度/行为漂移；
+/// 真统一发生在训练权重到位时（两者同换），不在基线期。
 /// 方法来源：JEPA-Anything（Gen-Verse，Apache-2.0 —— **只取其 README 与
 /// 所引论文已发表的方法思想（OPF：latent 状态 → 正交互补因子 → 各自预测
 /// 通路 → 重组），不复制其任何代码**）。
@@ -15,7 +23,7 @@ const JEPA_NOT_WIRED: &str =
     "JEPA world model not wired: requires Joint Embedding Predictive Architecture model integration";
 
 /// OPF 因子描述：半开坐标区间 + 本因子通路的仿射参数。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct FactorSpec {
     /// 因子覆盖的起始坐标（含）。
     pub start: usize,
@@ -37,7 +45,7 @@ pub struct FactorSpec {
 ///
 /// 与单体 echo 基线（`JepaPredictor`）的区别：因子级能量使异常可定位到因子，
 /// 且每因子是独立参数块（未来训练可逐因子替换而不改结构）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct FactoredPredictor {
     /// 隐空间总维数。
     pub latent_dim: usize,
@@ -135,6 +143,38 @@ impl FactoredPredictor {
         let s: f64 = pred.iter().take(self.latent_dim).map(|v| v * v).sum();
         s / self.latent_dim as f64
     }
+
+    /// 不确定性估计（与 echo 版 `predict_with_uncertainty` 同形，便于未来互换）。
+    ///
+    /// 区别是诚实的：echo 版返回**固定**方差 0.01（占位常量）；
+    /// 本版返回**实测**因子能量（每坐标取其所属因子的能量）。
+    /// 均值与 `predict` 一致。
+    pub fn predict_with_uncertainty(&self, input: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        let mean = self.predict(input);
+        let energies = self.factor_energies(&mean);
+        let mut var = vec![0.0; self.latent_dim];
+        for (fi, f) in self.factors.iter().enumerate() {
+            let e = energies.get(fi).copied().unwrap_or(0.0);
+            for ci in f.start..f.end {
+                if let Some(slot) = var.get_mut(ci) {
+                    *slot = e;
+                }
+            }
+        }
+        (mean, var)
+    }
+
+    /// 带校准置信的预测（与 echo 版 `predict_with_confidence` 同形）。
+    ///
+    /// `confidence = 1/(1+energy)`（单调有界；**未校准基线**，真校准需数据）、
+    /// `uncertainty = total_energy`。调用方拿到三元组即可替换 echo 版调用
+    /// （类型均为 `Vec<f64>/f64/f64`），但**活路迁移需另行评审**
+    /// （会改变 cortex 循环的实际 dynamics，行为不可知测试覆盖不到）。
+    pub fn predict_with_confidence(&self, input: &[f64]) -> (Vec<f64>, f64, f64) {
+        let mean = self.predict(input);
+        let energy = self.total_energy(&mean);
+        (mean, 1.0 / (1.0 + energy), energy)
+    }
 }
 
 #[derive(Clone)]
@@ -197,9 +237,15 @@ impl JepaWorldModel {
 
     /// Predict with calibrated confidence estimation.
     ///
-    /// Returns `Err` because confidence estimation is not wired.
-    pub fn predict_with_confidence(&self, _features: &[f64]) -> Result<(Vec<f64>, f64, f64), String> {
-        Err(JEPA_NOT_WIRED.into())
+    /// 未配置（dim 0）→ `Err`（历史行为）；已配置 → OPF 基线三元组
+    /// （`confidence = 1/(1+energy)` 未校准基线，真校准需数据）。
+    /// 2026-10-10：此前恒返 `Err`，致 `nt_prepare_call` 的 jepa_prior 永空；
+    /// 现按 dim 门控接通（`encode` 同门，语义一致）。
+    pub fn predict_with_confidence(&self, features: &[f64]) -> Result<(Vec<f64>, f64, f64), String> {
+        if self.predictor.latent_dim == 0 {
+            return Err(JEPA_NOT_WIRED.into());
+        }
+        Ok(self.predictor.predict_with_confidence(features))
     }
 }
 
@@ -207,6 +253,12 @@ impl JepaWorldModel {
 pub struct JepaPredictor {
     pub latent_dim: usize,
     pub hidden_dim: usize,
+    /// 实预测器槽位：`None` = 历史 echo 基线（均值回放 + 固定方差 0.01）；
+    /// `Some` = OPF `FactoredPredictor` 接管（输入相关均值 + 实测因子能量）。
+    /// 2026-10-10 活路迁移：`PredictiveCortex::new` 经 `with_factored` 构造，
+    /// 其余构造点（sense/测试）保持 echo。
+    #[serde(default)]
+    pub factored: Option<FactoredPredictor>,
 }
 
 impl JepaPredictor {
@@ -215,7 +267,22 @@ impl JepaPredictor {
     /// Mean echoes input (truncated/padded to `latent_dim`); variance is a
     /// fixed small constant until a real JEPA predictor is integrated.
     pub fn new(latent_dim: usize, hidden_dim: usize) -> Self {
-        Self { latent_dim, hidden_dim }
+        Self { latent_dim, hidden_dim, factored: None }
+    }
+
+    /// Factored-backed 构造：`factored.latent_dim` 应等于 `latent_dim`
+    /// （不等时 `predict` 按本结构体 `latent_dim` 截断/补齐，与 echo 同形）。
+    pub fn with_factored(
+        latent_dim: usize,
+        hidden_dim: usize,
+        factored: FactoredPredictor,
+    ) -> Self {
+        Self { latent_dim, hidden_dim, factored: Some(factored) }
+    }
+
+    /// 是否已接管（cortex 循环健康检查用）。
+    pub fn is_factored(&self) -> bool {
+        self.factored.is_some()
     }
 
     /// Predict latent state from input features.
@@ -226,6 +293,15 @@ impl JepaPredictor {
     pub fn predict(&self, input: &[f32]) -> Result<Vec<f32>, String> {
         if self.latent_dim == 0 {
             return Ok(Vec::new());
+        }
+        if let Some(ref f) = self.factored {
+            let input64: Vec<f64> = input.iter().map(|&x| x as f64).collect();
+            let mean = f.predict(&input64);
+            let mut out = Vec::with_capacity(self.latent_dim);
+            for i in 0..self.latent_dim {
+                out.push(mean.get(i).copied().unwrap_or(0.0) as f32);
+            }
+            return Ok(out);
         }
         let mut out = Vec::with_capacity(self.latent_dim);
         for i in 0..self.latent_dim {
@@ -247,6 +323,14 @@ impl JepaPredictor {
     pub fn predict_with_uncertainty(&self, input: &[f64], _n_samples: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
         if self.latent_dim == 0 {
             return Ok((Vec::new(), Vec::new()));
+        }
+        if let Some(ref f) = self.factored {
+            let (mut mean, mut var) = f.predict_with_uncertainty(input);
+            mean.resize(self.latent_dim, 0.0);
+            var.resize(self.latent_dim, 0.0);
+            mean.truncate(self.latent_dim);
+            var.truncate(self.latent_dim);
+            return Ok((mean, var));
         }
         let mut mean = Vec::with_capacity(self.latent_dim);
         for i in 0..self.latent_dim {
@@ -327,5 +411,72 @@ mod factored_tests {
         assert!(energy.is_finite() && energy >= 0.0);
         let enc = m.encode(&x).expect("encode must compute");
         assert_eq!(enc.len(), 16);
+    }
+
+    /// 不确定性：均值与 predict 一致；方差分量 = 所属因子能量（非常量）。
+    #[test]
+    fn uncertainty_is_measured_not_constant() {
+        let p = FactoredPredictor::new(16, 4);
+        let x: Vec<f64> = (0..16).map(|i| (i as f64) * 0.1).collect();
+        let (mean, var) = p.predict_with_uncertainty(&x);
+        assert_eq!(mean, p.predict(&x));
+        assert_eq!(var.len(), 16);
+        // 同一因子内方差相等（结构不断言具体值，只断言形状）。
+        assert_eq!(var[0], var[3]);
+        assert!(var.iter().all(|v| v.is_finite() && *v >= 0.0));
+    }
+
+    /// 置信度：单调有界，零输入高置信（能量≈偏置量级小）。
+    #[test]
+    fn confidence_bounded_monotone() {
+        let p = FactoredPredictor::new(16, 4);
+        let (_, c0, u0) = p.predict_with_confidence(&vec![0.0; 16]);
+        let (_, c1, u1) = p.predict_with_confidence(&vec![10.0; 16]);
+        assert!((0.0..=1.0).contains(&c0) && (0.0..=1.0).contains(&c1));
+        assert!(u0 >= 0.0 && u1 >= 0.0);
+        // 大输入 → 大能量 → 低置信（单调性不断言具体数值）。
+        assert!(c1 <= c0);
+    }
+
+    /// 活路迁移表征（2026-10-10，供人审 before/after）：
+    /// echo（`new`）均值回放输入、方差恒 0.01；
+    /// factored（`with_factored`）均值输入相关、方差随输入变化。
+    #[test]
+    fn with_factored_differs_from_echo() {
+        let x: Vec<f64> = (0..32).map(|i| (i as f64) * 0.1 - 1.0).collect();
+        let echo = JepaPredictor::new(32, 64);
+        let wired =
+            JepaPredictor::with_factored(32, 64, FactoredPredictor::new(32, 4));
+        assert!(wired.is_factored());
+        assert!(!echo.is_factored());
+        let (echo_mean, echo_var) = echo.predict_with_uncertainty(&x, 5).expect("echo");
+        let (w_mean, w_var) = wired.predict_with_uncertainty(&x, 5).expect("wired");
+        // echo 形状：均值==输入回放，方差恒 0.01。
+        assert_eq!(echo_mean, x);
+        assert!(echo_var.iter().all(|&v| v == 0.01));
+        // wired 形状：有限、满维、方差非常量（输入相关）。
+        assert_eq!(w_mean.len(), 32);
+        assert!(w_mean.iter().all(|v| v.is_finite()));
+        assert!(w_var.iter().all(|v| v.is_finite() && *v >= 0.0));
+        let first = w_var[0];
+        assert!(w_var.iter().any(|&v| v != first), "方差应随因子变化");
+        // dim 0 两种构造都保持历史行为。
+        let (e0, v0) = JepaPredictor::new(0, 0)
+            .predict_with_uncertainty(&[], 5)
+            .expect("dim0");
+        assert!(e0.is_empty() && v0.is_empty());
+    }
+
+    /// `JepaWorldModel::predict_with_confidence` dim 门控：
+    /// 未配置 Err（历史），已配置 Ok（此前恒 Err 致 prepare_call 先验永空）。
+    #[test]
+    fn world_model_confidence_gated_by_dim() {
+        assert!(JepaWorldModel::new().predict_with_confidence(&[1.0]).is_err());
+        let (pred, conf, unc) = JepaWorldModel::with_factored(8, 2)
+            .predict_with_confidence(&[0.5; 8])
+            .expect("configured must compute");
+        assert_eq!(pred.len(), 8);
+        assert!((0.0..=1.0).contains(&conf));
+        assert!(unc.is_finite() && unc >= 0.0);
     }
 }

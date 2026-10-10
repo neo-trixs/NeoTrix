@@ -4,8 +4,22 @@ pub use crate::l5_cognition::nt_mind::nt_mind::cortex_types::*;
 
 impl PredictiveCortex {
     pub fn new(latent_dim: usize, hidden_dim: usize) -> Self {
+        // 2026-10-10 活路迁移：cortex 异常环路走 factored 实预测
+        // （输入相关均值 + 实测因子能量），替代固定方差 0.01 的 echo。
+        // 因子拓扑为未训练占位（`latent_dim/8` 因子，训练值一到即替换整块）；
+        // `JepaPredictor::new` 保持 echo（sense/测试构造点不动）。
+        let n_factors = (latent_dim / 8).max(1);
+        let factored =
+            crate::l2_perception::nt_world::nt_world_jepa::FactoredPredictor::new(
+                latent_dim,
+                n_factors,
+            );
         Self {
-            jepa: crate::l2_perception::nt_world::nt_world_jepa::JepaPredictor::new(latent_dim, hidden_dim),
+            jepa: crate::l2_perception::nt_world::nt_world_jepa::JepaPredictor::with_factored(
+                latent_dim,
+                hidden_dim,
+                factored,
+            ),
             e8: crate::l2_perception::nt_world::nt_world_e8::E8WorldModel::new(),
             ai: crate::l2_perception::nt_world::nt_world_infer::ActiveInferenceEngine::new(),
             horizon: crate::l5_cognition::nt_mind::nt_mind::cortex_types::DEFAULT_HORIZON,

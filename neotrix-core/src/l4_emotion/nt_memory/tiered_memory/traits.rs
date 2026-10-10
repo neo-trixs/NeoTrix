@@ -11,6 +11,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 ///   similarity. Long-term knowledge, documents, past analysis.
 /// - **Tier3Recall**: Chronological conversation history. Keyword-indexed,
 ///   time-ordered. Retrieved via recency or keyword match.
+///
+/// ⛔ 与 L1/L5 的四层 `MemoryTier` 同名**不同构**：本梯是 3 级存储选址
+/// （core 常驻上下文 / archival 向量 / recall 时序），无晋升链、无 TTL，
+/// 消费者只在本模块内（`tier_core/archival/recall.rs` + `router.rs`）。
+/// 不可合（2026-10-10 取证）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MemoryTier {
     Tier1Core,

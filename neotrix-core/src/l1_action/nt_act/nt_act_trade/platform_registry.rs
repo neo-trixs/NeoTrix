@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-use std::collections::HashMap;
 use std::sync::Arc;
+use neotrix_types::nt_registry::PairRegistry;
 
 /// Supported authentication methods for platform adapters.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,9 +43,13 @@ pub trait PlatformAdapter: Send + Sync {
 }
 
 /// Registry of platform adapters with associated configurations.
+///
+/// 2026-10-10: 双表机制收至 `neotrix_types::nt_registry::PairRegistry`
+/// （与 `ProviderRegistry` 共用）；领域方法（`supports_feature` /
+/// `list_platforms` 命名）保留。
+/// ⛔ 与 `data_pipeline::PlatformRegistry` 同名不同构（彼管 extractor），不可合。
 pub struct PlatformRegistry {
-    platforms: HashMap<String, Arc<dyn PlatformAdapter>>,
-    configs: HashMap<String, PlatformConfig>,
+    inner: PairRegistry<Arc<dyn PlatformAdapter>, PlatformConfig>,
 }
 
 impl Default for PlatformRegistry {
@@ -57,38 +61,34 @@ impl Default for PlatformRegistry {
 impl PlatformRegistry {
     /// Create an empty registry.
     pub fn new() -> Self {
-        Self {
-            platforms: HashMap::new(),
-            configs: HashMap::new(),
-        }
+        Self { inner: PairRegistry::new() }
     }
 
     /// Register a platform adapter with its configuration.
     /// Overwrites any previous adapter for the same platform id.
     pub fn register(&mut self, adapter: Arc<dyn PlatformAdapter>, config: PlatformConfig) {
         let id = adapter.platform_id().to_string();
-        self.platforms.insert(id.clone(), adapter);
-        self.configs.insert(id, config);
+        self.inner.register(id, adapter, config);
     }
 
     /// Get a platform adapter by id.
     pub fn get(&self, platform: &str) -> Option<Arc<dyn PlatformAdapter>> {
-        self.platforms.get(platform).cloned()
+        self.inner.get(platform).cloned()
     }
 
     /// Get platform config by id.
     pub fn get_config(&self, platform: &str) -> Option<&PlatformConfig> {
-        self.configs.get(platform)
+        self.inner.get_config(platform)
     }
 
     /// List all registered platform ids.
     pub fn list_platforms(&self) -> Vec<String> {
-        self.platforms.keys().cloned().collect()
+        self.inner.names()
     }
 
     /// Check if a platform supports a given feature.
     pub fn supports_feature(&self, platform: &str, feature: PlatformFeature) -> bool {
-        self.platforms
+        self.inner
             .get(platform)
             .map(|a| a.supported_features().contains(&feature))
             .unwrap_or(false)

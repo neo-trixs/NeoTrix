@@ -2,6 +2,12 @@ use serde::{Deserialize, Serialize};
 use crate::l0_substrate::nt_core_self_test;
 
 /// Memory tier — 4 levels from ephemeral to permanent
+///
+/// L5 双轨编排的分层阶梯：Working(0) → Episodic(1) → Procedural(2) →
+/// **Semantic（顶，`priority` 3，`ttl_secs`/`half_life` 0 永生）**。
+/// ⛔ 与 `l1_action::nt_core_bank::tier::MemoryTier` 同名**不同构**：
+/// 彼梯以 Procedural 为顶（`promote` 链终点）。两梯顶层矛盾，不可合
+/// （2026-10-10 取证：两侧皆有生产构造、两侧阶梯各有测试 pin 住）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MemoryTier {
     /// Working memory — immediate task context, high volatility

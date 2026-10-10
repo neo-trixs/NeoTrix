@@ -7,6 +7,10 @@ fn instant_now() -> Instant {
     Instant::now()
 }
 
+/// 本文件内 agent 记忆库的三档权重梯：Core(1.5) / Working(1.0) / Archival(0.5)。
+/// ⛔ 与其余三处 `MemoryTier` 同名**不同构**：本梯只决定本文件内
+/// `AgentMemory` 三个 `Vec` 的分桶与 `weight()`，消费者不出本文件。
+/// 不可合（2026-10-10 取证）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MemoryTier {
     Core,

@@ -217,6 +217,9 @@ impl DataNormalizer {
 /// 平台注册表
 ///
 /// 管理所有已注册的 platform extractors，支持按 ID 查找。
+/// ⛔ 与 `platform_registry::PlatformRegistry` 同名不同构：本处管 extractor
+/// 单表，彼处管 adapter+config 双表（已收至 `nt_registry::PairRegistry`）。
+/// 同名陷阱，两者不可合、不可互换。
 pub struct PlatformRegistry {
     extractors: HashMap<String, Arc<dyn ExternalPlatformExtractor>>,
 }
