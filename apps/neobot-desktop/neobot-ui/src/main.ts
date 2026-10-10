@@ -37,6 +37,8 @@ import {
   agentTraceHtml, pushAgentMsg, setThreadActions,
 } from "./thread";
 import { turnRanEngine, turnTaskToAttach } from "./turn_task";
+import { openPalette, closePalette, paletteOpen, setPaletteActions } from "./palette";
+import "./palette.css";
 import { diffLines, type DiffResult } from "./diff";
 
 // ─── 类型 ───
@@ -1126,9 +1128,13 @@ $("search-input").addEventListener("keydown", (e) => {
 });
 // ⌘K / Ctrl+K：搜索是**键盘第一入口**，不该是鼠标用户才找得到的角落功能
 window.addEventListener("keydown", (e) => {
+''  // ⭐ ⌘K → 命令面板（lorca palette 范式，2026-10-10）。
+  //   ⛔ 原来 toggle 行内搜索，现改道面板。行内搜索函数（openSearch/closeSearch）
+  //   保留 —— 搜索标签（#btn-search）照用，两者并存（见 palette.ts 头注）。
+  //   ⛔ 面板开着时 Esc 关面板（面板自己吃），这里只管"没开时别误触"。
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    if ($("search-box").classList.contains("hidden")) openSearch(); else closeSearch();
+    if (paletteOpen()) closePalette(); else openPalette();
   }
 });
   /**
@@ -1796,9 +1802,9 @@ function applyPrefs(): void {
 }
 function applyDark(): void {
   const root = document.documentElement;
-  /* ⭐ 默认深色（lorca.app: dark-first，theme-color #0f0f12 同系）。
+  /* 浅色默认（用户 2026-10-10 明确指令；深色仍在设置里可切）。
      ⛔ 只改 fallback —— 已存偏好的用户不受影响。 */
-  const mode = load<string>(PREF_DARK, "dark");
+  const mode = load<string>(PREF_DARK, "light");
   const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   root.dataset["dark"] = dark ? "dark" : "light";
 }
@@ -2009,6 +2015,15 @@ window.addEventListener("error", (ev) => {
   showBootError("window.onerror", (ev as ErrorEvent).message || (ev as ErrorEvent).error);
 });
 paintIcons();
+setPaletteActions({
+  // ⛔ 注入点与 setThreadActions 并列 —— 面板要调的全是 main.ts 局部函数，
+  //   只能注不能 import（循环依赖见 palette.ts 头注）。
+  newGroup: () => newGroupConvo(),
+  openSettings: () => { void ntInvoke("neobot_settings_window").catch((e) => toast(String(e).slice(0, 80), "err")); },
+  markAllRead: () => markAllRead(),
+  focusInput: () => { input.focus(); },
+  selectConvo: (id) => selectConvo(id),
+});
 setThreadActions({
   onSuggest: (idx) => {
     const s = load(K.starters, DEFAULT_STARTERS)[idx];
