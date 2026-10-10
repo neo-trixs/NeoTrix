@@ -291,10 +291,12 @@ name = "nt-source-score"
 path = "src/bin/nt_source_score.rs"
 
 # 外贸知识库构建/查询（文件名下划线，bin 名连字符与文档用法一致）
+# 2026-10-10：源文件按 nt_ 命名硬规约改名，**bin 名不变**（此处 name 是显式声明，
+# 与文件名解耦）⇒ CLI 仍是 `neotrix-trade-kb-build` / `-query`，文档用法不受影响。
 [[bin]]
 name = "neotrix-trade-kb-build"
-path = "src/bin/trade_kb_build.rs"
+path = "src/bin/nt_trade_kb_build.rs"
 
 [[bin]]
 name = "neotrix-trade-kb-query"
-path = "src/bin/trade_kb_query.rs"
+path = "src/bin/nt_trade_kb_query.rs"

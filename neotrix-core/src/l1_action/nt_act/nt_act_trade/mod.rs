@@ -154,13 +154,9 @@ pub use process_engine::{
     StepStatus,
 };
 
-// ── capability_registry: 统一能力注册表 ──────────────────
+// ── capability_registry: 市场元数据（注册表 apparatus 已删，见该文件头） ──
 pub use capability_registry::{
-    CapabilityInfo, PriceCalculatorCapability, ProductMatcherCapability,
-    RiskAssessorCapability, StepHandlerCapability, SupplierMatcherCapability,
-    TradeCapability, TradeCapabilityError, TradeCapabilityInput, TradeCapabilityOutput,
-    TradeCapabilityRegistry, TradeCapabilityType,
-    create_default_registry, create_empty_registry,
+    TradeCategory, TRADE_ABILITY_VERSION, apply_market_meta, assert_market_ready,
 };
 
 // ── path_metadata: 路径元数据提取 ────────────────────────
@@ -249,5 +245,8 @@ pub use message::{
     ExtractCustomers, GenerateReport, MessageHeader, MessagePriority, ReportFormat, SyncCompleted,
     SyncStarted, TaskError, TaskProgress, TaskRequest, TaskResponse, TaskStatus, TradeMessage,
 };
+
+// ── nt_trade_kb: 外贸行业知识库 (素材库 → 标准数据格式 → 可溯源检索) ──
+pub mod nt_trade_kb;
 
 

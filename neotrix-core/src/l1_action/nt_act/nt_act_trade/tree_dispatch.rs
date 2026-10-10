@@ -30,6 +30,7 @@ use super::quote_negotiation::RequirementConfirmation;
 const _TREE_ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 const _TREE_ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
 const _TREE_ID_GENOFFICE: &str = "NT-ACT::nt_file_ability::genoffice";
+const _TREE_ID_TRADE_KB: &str = "NT-ACT::nt_act_trade::trade_kb";
 
 /// 派发 `foreign_trade_full_cycle`：输入 = `TradeContext`。
 ///
@@ -105,6 +106,43 @@ fn dispatch_genoffice(
     })
 }
 
+/// 派发 `trade_kb`：输入 = `TradeKbTool::input_schema()` 的同形对象。
+///
+/// 与上面几条**本质不同**：这条有真实数据后端（SQLite KB）。故它**不反序列化
+/// 成自造结构**，而是把 `input` 原样交给已验证的 `TradeKbTool::execute`
+/// —— 参数名/默认值/错误语义与 CLI、`NativeTool` 面**同源**，
+/// 不会在这里漂移出第三套口径。
+///
+/// `session` 为调用方（agent 轮次）的会话键 ⇒ 金丝雀打点只进该会话窗口。
+/// ⛔ **只在真实执行成功后**打点（金丝雀要度量「真被执行」，不是「被查过」）。
+fn dispatch_trade_kb(
+    _id: &str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    use crate::l0_substrate::nt_core_traits::NativeTool as _;
+    let session = session.to_owned();
+    Box::pin(async move {
+        let tool =
+            crate::l1_action::nt_act::nt_act_trade::nt_trade_kb::TradeKbTool::with_default_path();
+        // fail-closed：库不在就明说，**不**退化成「空成功」。
+        if !tool.is_available() {
+            return Err(format!(
+                "知识库文件不存在: {}（重建：neotrix-trade-kb-build）",
+                tool.db_path().display()
+            ));
+        }
+        let out = tool
+            .execute(&input)
+            .map_err(|e| format!("trade_kb 执行失败: {e}"))?;
+        let v: Value = serde_json::from_str(&out.content)
+            .map_err(|e| format!("trade_kb 响应解析失败: {e}"))?;
+        // ✅ 真实执行成功 ⇒ 此时才打点。
+        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_TRADE_KB);
+        Ok(v)
+    })
+}
+
 /// 注册全部**已具备权威 schema** 的贸易能力派发器。
 ///
 ///幂等：同名覆盖（`dispatch` 表以 `insert` 语义登记）。
@@ -146,10 +184,11 @@ pub fn ensure_trade_dispatchers() {
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
     // 显式标注为 DispatchFn 指针类型：否则数组被推断为首元素的**具体 fn item 类型**
-    let pairs: [(&str, dispatch::DispatchFn); 3] = [
+    let pairs: [(&str, dispatch::DispatchFn); 4] = [
         (_TREE_ID_FULL_CYCLE, dispatch_full_cycle),
         (_TREE_ID_QUOTE, dispatch_quote_negotiation),
         (_TREE_ID_GENOFFICE, dispatch_genoffice),
+        (_TREE_ID_TRADE_KB, dispatch_trade_kb),
     ];
     for (id, f) in pairs {
         if let Err(e) = dispatch::register_dispatcher(id, f) {
@@ -166,14 +205,17 @@ mod tests {
     /// ⚠️ 金丝雀窗口自 2026-10-07 **按会话键化**（`OPEN-DEFECTS` P1-5）
     /// ⇒ 每个测试用自己的会话键即可互不干扰，⛔ 不再需要
     /// `CANARY_LOCK` 串行化（旧实现是进程全局窗口，并行必红）。
-    use nt_core_capability_tree::dispatch::{dispatch, registered_count};
+    // ⛔ **S4（2026-10-09）**：影子 `Table` 已删除 ⇒ `dispatch::dispatch` /
+    //    `registered_count` 一并消失。此测试改问**生产派发面本身**（脊柱），
+    //    与 S2 的迁移方向一致：口径 = 脊柱，不再问影子表。
+    use nt_core_capability_tree::spine::{dispatch, global_spine};
 
     /// 注册后，这两个 id 必须**从 `None` 变成`Some`** —— 这是接线生效的判据。
     #[test]
     fn 注册后两个能力可被派发() {
         let failed = register_tree_dispatchers();
         assert!(failed.is_empty(), "注册不应失败: {failed:?}");
-        assert!(registered_count() >= 2);
+        assert!(global_spine().lock().expect("脊柱锁").len() >= 2);
         for id in [
             "NT-MIND::trade::foreign_trade_full_cycle",
             "NT-MIND::trade::trade_quote_negotiation",
@@ -182,6 +224,48 @@ mod tests {
                 dispatch(id, Value::Null, "test:tree:注册").is_ok_and(|o| o.is_some()),
                 "id {id} 注册后应可派发"
             );
+        }
+    }
+
+    /// ⭐ 知识库接线生效判据（2026-10-10）。
+    ///
+    /// 这条测试存在的理由：知识库工具曾被注册进 `ToolOrchestrator`，而那个
+    /// orchestrator **从未被调用** ⇒ 「注册成功」完全不能证明「能用」。
+    /// 故这里断言的是**生产派发面本身**（脊柱）返回 `Some(...)`。
+    ///
+    /// 两种合法结局，都不是失败：
+    /// - 真库在位 ⇒ 执行成功、返回 `count` 字段（结构证明）；
+    /// - 真库缺席 ⇒ `Err(...)`（fail-closed，且必须带上重建提示）。
+    /// ⛔ **绝不接受** `Ok(None)`（= 没接上）。
+    #[test]
+    fn 知识库派发器接线生效() {
+        let failed = register_tree_dispatchers();
+        assert!(failed.is_empty(), "{failed:?}");
+
+        let fut = dispatch(
+            _TREE_ID_TRADE_KB,
+            serde_json::json!({ "action": "stats" }),
+            "test:tree:trade_kb",
+        )
+        .expect("派发表可用")
+        .expect("trade_kb 注册后必须可派发 —— 这是接线生效的唯一判据");
+
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime");
+        match rt.block_on(fut) {
+            // 真库在位：必须真的执行了，且响应里有 count（与 tool.rs 的统一形状一致）
+            Ok(v) => {
+                assert!(v.get("stats").is_some(), "stats 动作应返回 stats 字段: {v}");
+                assert!(v.get("schema_version").is_some(), "应带 schema_version: {v}");
+            }
+            // 真库缺席：fail-closed 且错误必须可行动（带重建命令）
+            Err(e) => {
+                assert!(
+                    e.contains("知识库文件不存在") && e.contains("trade-kb-build"),
+                    "缺席时应给出可行动的重建提示，实得: {e}"
+                );
+            }
         }
     }
 
