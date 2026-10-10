@@ -71,5 +71,6 @@
 - `nt_lock_audit.py neotrix-core/src`：可疑 0 处
 - `check-layer-deps.sh --strict`：exit 0
 - `check-crystal-plugins.sh --strict`：exit 0
-- `cargo test -p neotrix --lib`：13169 passed / 0 failed（早先全量；本窗末次改动为 ADR 文档一行，代码未动，沿用+备注）
+- `cargo test -p neotrix --lib`：13169 passed / 0 failed / 38 ignored（**2026-10-10 收工时在 ad88a8a6c 之后的当前树上实测**，非沿用值；40.05s）
 - `cargo check -p neotrix --lib --bins`：0 error（重建后复验）
+- 归零交叉核对：`git show --name-only 26caebfa8 4c98b9e6f 41a393b60` 触及的 19 个文件与当前 88 个脏文件**交集为空** ⇒ 88 处确为他窗 WIP，本窗经手文件已全部落账
