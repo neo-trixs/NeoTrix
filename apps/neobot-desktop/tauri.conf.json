@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "neobot-ui/dist",
     "devUrl": null,
-    "beforeDevCommand": "npm --prefix ../neobot-ui run dev",
-    "beforeBuildCommand": "npm --prefix neobot-ui run build"
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
   },
   "app": {
     "macOSPrivateApi": true,
