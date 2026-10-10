@@ -1839,7 +1839,8 @@ function applyDark(): void {
 const W_CONVS = "ntos_w_convs";
   function applyWidths(): void {
     const body = $("body");
-    body.style.setProperty("--w-convs", load<number>(W_CONVS, 320) + "px");
+    // ⭐ 默认 260（Go mainwindow.sidebarWidth；clamp 232-340 见拖拽 handler；⛔ 已存值不动）。
+    body.style.setProperty("--w-convs", load<number>(W_CONVS, 260) + "px");
   }
 /** 把手 id → CSS 变量（新增把手时只改这张表）。 */
 const WIDTH_VAR: Record<string, string> = {

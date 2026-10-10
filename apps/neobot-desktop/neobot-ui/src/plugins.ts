@@ -11,7 +11,7 @@
  */
 import type { PluginRegistration } from "@neobot/src/plugin/contract.ts";
 
-/** 设置窗的 4 个面板（2026-10-10 lorca 对齐：General/Bots/Providers + 用量自留）。
+/** 设置窗的 4 个面板（顺序对齐 Go SettingsPanes：General/Providers/…/Bots；用量自留殿后）。
  * ⛔ 关于并入通用（lorca 版本在 General>Updates）；用量无 lorca 对应物，自留并注明。
  * ⛔ 顺序即展示顺序（`order` 小的在前）。 */
 export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
@@ -24,7 +24,7 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
       requires: { tauri: [], browser: [], node: [] },
       hosts: ["tauri", "browser"],
       version: "builtin",
-      order: 10,
+      order: 30,
     },
     provides: [],
   },
@@ -37,7 +37,7 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
       requires: { tauri: [], browser: [], node: [] },
       hosts: ["tauri", "browser"],
       version: "builtin",
-      order: 20,
+      order: 10,
     },
     provides: [],
   },
@@ -50,7 +50,7 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
       requires: { tauri: ["tauri-ipc"], browser: [], node: [] },
       hosts: ["tauri"],
       version: "builtin",
-      order: 30,
+      order: 20,
     },
     provides: [],
   },

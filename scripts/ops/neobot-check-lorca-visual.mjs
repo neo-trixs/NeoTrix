@@ -175,5 +175,17 @@ check("㉕ 行内按钮已删，右键接管（convoQuery/edit-bubble 同批）"
   TS_MAIN.includes('[data-mi="${idx}"] .say'),
   "行内按钮/convoQuery/edit-bubble 三处缺一没删净");
 
-console.log(fail === 0 ? "\nALL PASS (25/25)" : `\n${fail} FAIL`);
+check("㉖ Go 数值（侧栏 260/作曲 22/发送 28/导航顺序/选中无条）",
+  TS_MAIN.includes("W_CONVS, 260") &&
+  /border-radius:\s*22px;/.test(css) &&
+  /#btn-send\s*\{[^}]*width:\s*28px/.test(css) &&
+  !/\.row\.selected::before/.test(css) &&
+  !/\.row\s*\{[^}]*border-bottom/.test(css),
+  "Go 数值六处缺一");
+check("㉗ 设置导航顺序（通用/供应商/机器人/用量）",
+  settingsHtml.indexOf("data-tab=\"general\"") < settingsHtml.indexOf("data-tab=\"providers\"") &&
+  settingsHtml.indexOf("data-tab=\"providers\"") < settingsHtml.indexOf("data-tab=\"bots\""),
+  "导航顺序不对");
+
+console.log(fail === 0 ? "\nALL PASS (27/27)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

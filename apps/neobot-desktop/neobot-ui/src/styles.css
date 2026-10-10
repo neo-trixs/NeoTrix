@@ -725,7 +725,7 @@ html[data-dark="dark"] {
   width: 100%;
   padding: 9px 12px;
   border: none;
-  border-bottom: 1px solid var(--line-soft);
+  /* ⭐ 行间无分隔线（Go 行列干净无 hairline）。 */
   background: transparent;
   color: inherit;
   font: inherit;
@@ -733,15 +733,9 @@ html[data-dark="dark"] {
   cursor: pointer;
   position: relative;
 }
-.row:hover { background: var(--sky-100); }
-.row.selected { background: var(--sky-100); }
-.row.selected::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 2px;
-  background: var(--skype);
-}
+/* ⭐ 选中行 8px 圆角填充（Go chatRow：Radius 8 + Selection；⛔ 左 accent 条删，真机无此物）。 */
+.row:hover { background: var(--sky-100); border-radius: 8px; }
+.row.selected { background: var(--sky-100); border-radius: 8px; }
 .row .nm {
   color: var(--ink-900);
   font-size: var(--fs-body);
@@ -1009,7 +1003,7 @@ html[data-platform="other"] .thread-scroll {
   /* ⭐ 作曲区底/边（Theme.composerField/composerBorder：白/深7% + 黑12%/白14%）。 */
   background: var(--lorca-composer-field);
   border: 1px solid var(--lorca-composer-border);
-  border-radius: 26px;
+  border-radius: 22px; /* ⭐ Go composer Radius 22 */
   padding: 6px 6px 6px 8px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   transition: border-color var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard);
@@ -1045,8 +1039,9 @@ html[data-platform="other"] .thread-scroll {
 .aright { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 /* ⭐ 发送键=黑/白实心盘（Theme.composerPrimary：浅黑盘白字 / 深白盘黑字）。
    ⛔ 不再是 skype 蓝 —— lorca 主操作盘是中性色，彩色只给 user 气泡。 */
+/* ⭐ 发送盘 28（Go composer send/stop 28×28；⛔ 旧 32 目测值）。 */
 #btn-send {
-  width: 32px; height: 32px;
+  width: 28px; height: 28px;
   border-radius: 50%;
   background: #000;
   color: #fff;
