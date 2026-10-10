@@ -10,7 +10,7 @@
 //! 无 unwrap / expect / panic；无 `[]` 索引。
 
 use super::super::CrystalCore;
-use crate::l5_cognition::nt_jev::eval::{evaluate, EvalCase, EvalPrediction, EvalReport};
+use crate::l5_cognition::nt_jev::eval::{evaluate, refusal_rate, EvalCase, EvalPrediction, EvalReport};
 
 /// ECE 失准线（高于此值认为校准坏了）
 pub const ECE_BAD_FLOOR: f64 = 0.15;
@@ -21,6 +21,10 @@ pub const COVERAGE_TIMID_FLOOR: f64 = 0.5;
 pub const ACC_BOLD_FLOOR: f64 = 0.8;
 /// Brier 概率质量差线
 pub const BRIER_BAD_FLOOR: f64 = 0.25;
+/// 拒答率高线（heretic 方法吸收：refusal 是与质量正交的第二轴；
+/// heretic 的 gemma 表里审查模型拒答 97/100 而消融后 3/100 ——
+/// 拒答是强信号，0.25 已值得行动）。
+pub const REFUSAL_HIGH_FLOOR: f64 = 0.25;
 /// 门限步长与钳位
 pub const THRESHOLD_STEP: f64 = 0.05;
 pub const THRESHOLD_MIN: f64 = 0.5;
@@ -42,6 +46,8 @@ pub struct EvalLoopReport {
     pub accuracy: f64,
     pub ece: f64,
     pub brier: f64,
+    /// 拒答率（`None` = 未测量；`run` 恒为 `Some`，n==0 时为 None）。
+    pub refusal_rate: Option<f64>,
     pub actions: Vec<EvalAction>,
     pub new_threshold: f64,
 }
@@ -49,11 +55,16 @@ pub struct EvalLoopReport {
 pub struct NtEvalLoop;
 
 impl NtEvalLoop {
-    /// 纯决策：报告 + 当前门限 → 动作（门限只算不落，由 run 应用）
+    /// 纯决策：报告 + 拒答率 + 当前门限 → 动作（门限只算不落，由 run 应用）。
+    ///
+    /// `refusal_rate`（`None` = 未测量）：heretic 双目标哲学的落点 ——
+    /// 拒答率与质量是**正交轴**（高拒答 + 高准确 = 能但不敢 ⇒ 放宽；
+    /// 高拒答 + 低准确 = 能力缺口 ⇒ 重训，收紧门限修不好）。
     pub fn triage(
         report: &EvalReport,
         capability: &str,
         current_threshold: f64,
+        refusal_rate: Option<f64>,
     ) -> (Vec<EvalAction>, f64) {
         let mut actions = Vec::new();
         if report.n == 0 {
@@ -75,22 +86,40 @@ impl NtEvalLoop {
             });
         }
         if report.accuracy < ACC_RETRAIN_FLOOR {
+            let mut reason = format!(
+                "accuracy {:.3} < {:.2}, needs data/capability",
+                report.accuracy, ACC_RETRAIN_FLOOR
+            );
+            if let Some(r) = refusal_rate {
+                if r > REFUSAL_HIGH_FLOOR {
+                    reason.push_str(&format!(
+                        " + abstention {r:.3} (strictness won't fix a gap)"
+                    ));
+                }
+            }
             actions.push(EvalAction::RequestRetrain {
                 capability: capability.to_string(),
-                reason: format!(
-                    "accuracy {:.3} < {:.2}, needs data/capability",
-                    report.accuracy, ACC_RETRAIN_FLOOR
-                ),
+                reason,
             });
         }
-        if report.coverage_at_p90 < COVERAGE_TIMID_FLOOR && report.accuracy >= ACC_BOLD_FLOOR {
+        let mut timid_reasons: Vec<String> = Vec::new();
+        if report.coverage_at_p90 < COVERAGE_TIMID_FLOOR {
+            timid_reasons.push(format!("coverage {:.3}", report.coverage_at_p90));
+        }
+        if let Some(r) = refusal_rate {
+            if r > REFUSAL_HIGH_FLOOR {
+                timid_reasons.push(format!("refusal {r:.3}"));
+            }
+        }
+        if !timid_reasons.is_empty() && report.accuracy >= ACC_BOLD_FLOOR {
             let to = (threshold - THRESHOLD_STEP).max(THRESHOLD_MIN);
             actions.push(EvalAction::LowerThreshold {
                 from: threshold,
                 to,
                 reason: format!(
-                    "accurate ({:.3}) but abstinent (coverage {:.3}), be bolder",
-                    report.accuracy, report.coverage_at_p90
+                    "accurate ({:.3}) but abstinent ({}), be bolder",
+                    report.accuracy,
+                    timid_reasons.join(" + ")
                 ),
             });
             threshold = to;
@@ -128,7 +157,12 @@ impl NtEvalLoop {
         if report.n == 0 {
             return out;
         }
-        let (actions, new_threshold) = Self::triage(&report, capability, current_threshold);
+        // heretic 双目标落点：拒答率与质量分开度量、联合决策。
+        // preds 即本轮评估全集（口径见 `refusal_rate` 文档）。
+        let refusal = refusal_rate(preds);
+        out.refusal_rate = Some(refusal);
+        let (actions, new_threshold) =
+            Self::triage(&report, capability, current_threshold, Some(refusal));
         out.new_threshold = new_threshold;
         for a in &actions {
             let (trigger, change, delta) = match a {
@@ -203,6 +237,78 @@ mod tests {
         assert!(rep.actions.is_empty());
         assert!((rep.new_threshold - 0.7).abs() < 1e-9);
         assert!(core.evolution.adaptations.is_empty());
+    }
+
+    /// 构造带 abstention 标记的预测（needs_review=true；正确性照给）。
+    fn review_case(id: &str, gold: bool, p: f64) -> (EvalCase, EvalPrediction) {
+        (
+            EvalCase { id: id.to_string(), gold: GoldAnswer::Noul(gold) },
+            EvalPrediction {
+                case_id: id.to_string(),
+                decision: JevDecision::Noul(NoulAnswer {
+                    noul: p.clamp(0.0, 1.0),
+                    needs_review: true,
+                    reason: None,
+                    status: DecisionStatus::Selected,
+                }),
+                latency_ms: 1,
+            },
+        )
+    }
+
+    /// heretic 双目标：高拒答 + 高准确 ⇒ 放宽（恰好一步），理由点名 refusal。
+    #[test]
+    fn test_high_refusal_high_accuracy_lowers_once() {
+        let pairs: Vec<(EvalCase, EvalPrediction)> = (0..10)
+            .map(|i| review_case(&format!("c{i}"), true, 0.95))
+            .collect();
+        let (cs, ps) = split(pairs);
+        let mut core = CrystalCore::new("t");
+        let rep = NtEvalLoop::run(&cs, &ps, "reasoning", 0.7, &mut core);
+        assert_eq!(rep.refusal_rate, Some(1.0));
+        let lowers: Vec<&EvalAction> = rep
+            .actions
+            .iter()
+            .filter(|a| matches!(a, EvalAction::LowerThreshold { .. }))
+            .collect();
+        assert_eq!(lowers.len(), 1, "恰好放宽一步：{lowers:?}");
+        match lowers[0] {
+            EvalAction::LowerThreshold { from, to, reason } => {
+                assert!((from - 0.7).abs() < 1e-9 && (to - 0.65).abs() < 1e-9);
+                assert!(reason.contains("refusal"), "理由须点名拒答：{reason}");
+            }
+            _ => unreachable!(),
+        }
+        assert!((rep.new_threshold - 0.65).abs() < 1e-9);
+    }
+
+    /// heretic 双目标：高拒答 + 低准确 ⇒ 重训理由注明 abstention（收紧修不好缺口）。
+    #[test]
+    fn test_high_refusal_low_accuracy_marks_abstention() {
+        let pairs: Vec<(EvalCase, EvalPrediction)> = (0..10)
+            .map(|i| review_case(&format!("c{i}"), false, 0.95))
+            .collect();
+        let (cs, ps) = split(pairs);
+        let mut core = CrystalCore::new("t");
+        let rep = NtEvalLoop::run(&cs, &ps, "reasoning", 0.7, &mut core);
+        assert_eq!(rep.refusal_rate, Some(1.0));
+        let retrain = rep
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                EvalAction::RequestRetrain { reason, .. } => Some(reason.clone()),
+                _ => None,
+            })
+            .expect("低准确必须重训");
+        assert!(retrain.contains("abstention"), "理由须注明弃权：{retrain}");
+    }
+
+    /// 空评估 → 拒答率 None（不断言）。
+    #[test]
+    fn test_empty_eval_refusal_none() {
+        let mut core = CrystalCore::new("t");
+        let rep = NtEvalLoop::run(&[], &[], "reasoning", 0.7, &mut core);
+        assert_eq!(rep.refusal_rate, None);
     }
 
     #[test]

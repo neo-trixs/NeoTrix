@@ -76,7 +76,7 @@
     "l5_cognition/nt_crystal_core": {
       "layer": "l5_cognition",
       "role": "primary",
-      "lines": 22086,
+      "lines": 22192,
       "files": 54,
       "live_consumers": [
         "neotrix-core/src/l1_action/nt_tui_app.rs",
@@ -176,6 +176,7 @@
     "_deleted_this_round": "5 个零调用 bin 已删（git 可恢复）：neotrix-kb-crawl, neotrix-douyin, neotrix-geoint, model-download, neotrix-hf-catalog（主树+worktree 全覆盖零执行引用，仅文档注释提及）。",
     "_deleted_batch3_2026-10-09": "36 文件已删（git 可恢复）：nt_mind/mid_turn_steering(167)/nt_mind_automation(411)/rise_reflector(159)；nt_core/context_assembly(346)/cost_ladder(325)/awareness_core(166)/context_mgmt(623)/trade_intelligence(1053)；nt_act/scheduler(747)/agent_protocol(547)/isolator(713)/parallel_task(641)/pipeline_checkpointing(225)/reference_view(113)/resource_budget(592)/temporal_continuity(459)/video_audit_trail(258)/video_quality_scorer(372)；nt_io/acp(96)/cache_compaction(149)/context_sandbox(272)/hooks(130)/mcp_server(165)/model_adapter(313)/model_routing(969)/browser_capture(183)/contract(93)/hive_agent_loop(340)/mcp_bridge(521)/notify(93)/protocol_bridge(479)/telemetry(65)/platform_gateway(353)/quick_start_guide(236)/reference_generation(487)。另修 3 处真引用：nt_io_messaging 实为 trade orchestrator 生产依赖（已恢复）；context_assembly/nt_io_contract 的转出口及 agent_protocol 的 From 实现随删清理（零构造，编译器验证）。",
     "_deferred_2026-10-09": "未删（证据不足或他因）：nt_code_graph(+160 WIP 存 patch)/nt_core_model_gateway(+114 WIP 存 patch)/nt_core_model_router（gateway 依赖）/nt_crystal_llm_bridge（merge-b 构造）/nt_core_consciousness_types（ios-bridge 门控活路径）/runtime_monitor 已删（复核为真无根）/acp_protocol/deferred_loader/async_tool_executor（UNVERIFIED 分裂项）/trade_kb_* bins（未提交 WIP，已补 [[bin]] 声明）。",
-    "_deleted_total_lines": "三批共约34000行（含5死bin 1110行）"
+    "_deleted_total_lines": "三批共约34000行（含5死bin 1110行）",
+    "_deleted_batch4_2026-10-10": "25 文件已删（git 可恢复）：nt_mind/foundation/repair(611)/recovery_verify(122)/cleanup_engine/nt_tests(432,纯测试)；evolution/rst_flywheel(260)/train_pipeline(169)；seal/ 整棵9文件（harness_evolution/aegis/distillation/procedural_graph(980)/crystallization/harness_optimizer/source_adapter/domain_mapper）；cross_domain/ 整棵5文件；self_improvement/ 整棵4文件（sleep_compute 1331）；jit_harness/dual_track/ 单文件目录；另 facade ActionFacade 死结构体簇（Config/本体/Default/Debug/测试/SearchResult/LayerHealth/FacadeError，连带 error_conversions 的 From 实现）+ async_tool_executor.rs(587)；genoffice 旧工厂双函数；benches/agent_eval.rs（随 nt_agent_eval 级联）。修正记录：nt_io_messaging 系 trade orchestrator 生产依赖，已恢复；context_assembly/nt_io_contract 转出口与 AgentProtocolError From 实现随删清理。"
   }
 }

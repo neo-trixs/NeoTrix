@@ -294,6 +294,33 @@ pub fn report_to_json(report: &EvalReport) -> Result<String, serde_json::Error> 
     serde_json::to_string(report)
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// Refusal / abstention rate (heretic 方法吸收，2026-10-09)
+// ═══════════════════════════════════════════════════════════════════
+/// 决策不愿拍板的比例（`needs_review == true` 的占比）。
+///
+/// 方法来源：heretic（p-e-w/heretic，AGPL-3.0 —— **只吸收其 README 与
+/// 所引公开论文（Arditi et al. 2024、Lai 2025）已发表的方法思想，
+/// 不复制其任何代码**）同时最小化 refusal-rate 与 KL 散度；
+/// 本函数是其第一个目标的度量端。
+///
+/// 注意这是 **abstention 代理**，不是文本级 refusal 判定：JEV 决策是
+/// 有类型的（Noul/Choice/Score），`needs_review`（confidence < 0.7 时置位，
+/// 见 primitives）即"模型不愿拍板"。KL 散度端由觉醒循环的新颖度验证覆盖
+/// （`nt_awaken_loop` 的新颖度分），此处不另造第二套（防漂）。
+/// 空输入 → 0.0（无分母时不断言；`NtEvalLoop::run` 只在 n>0 时求值）。
+///
+/// 口径说明：按传入 preds 全量计；`evaluate()` 会忽略未知 case_id，
+/// 故未知 id 存在时本分母略大于 `EvalReport.n`。triage 只用它做粗门限
+/// （>0.25），对此差异不敏感；要精确口径请先自行 join。
+pub fn refusal_rate(preds: &[EvalPrediction]) -> f64 {
+    if preds.is_empty() {
+        return 0.0;
+    }
+    let refused = preds.iter().filter(|p| p.decision.needs_review()).count();
+    refused as f64 / preds.len() as f64
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::primitives::{ChoiceAnswer, DecisionStatus, NoulAnswer};
@@ -565,5 +592,43 @@ mod tests {
         let j = report_to_json(&r).unwrap();
         assert!(j.contains("\"accuracy\""), "got {}", j);
         assert!(j.contains("\"ece\""), "got {}", j);
+    }
+
+    fn review_decision(p: f64) -> JevDecision {
+        JevDecision::Noul(NoulAnswer {
+            noul: p,
+            needs_review: true,
+            reason: None,
+            status: DecisionStatus::Selected,
+        })
+    }
+
+    fn mk_pred(id: &str, d: JevDecision) -> EvalPrediction {
+        EvalPrediction { case_id: id.into(), decision: d, latency_ms: 1 }
+    }
+
+    /// 空集 → 0.0（不断言）。
+    #[test]
+    fn test_refusal_rate_empty_is_zero() {
+        assert_eq!(refusal_rate(&[]), 0.0);
+    }
+
+    /// 全不需复核 → 0.0。
+    #[test]
+    fn test_refusal_rate_none_is_zero() {
+        let ps = vec![mk_pred("a", noul_decision(0.9)), mk_pred("b", noul_decision(0.2))];
+        assert_eq!(refusal_rate(&ps), 0.0);
+    }
+
+    /// 混合 → 精确比例（2/4 = 0.5）。
+    #[test]
+    fn test_refusal_rate_mixed_fraction() {
+        let ps = vec![
+            mk_pred("a", noul_decision(0.9)),
+            mk_pred("b", review_decision(0.6)),
+            mk_pred("c", noul_decision(0.8)),
+            mk_pred("d", review_decision(0.5)),
+        ];
+        assert_eq!(refusal_rate(&ps), 0.5);
     }
 }

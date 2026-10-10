@@ -34,6 +34,3 @@ pub use nt_cleaner::{
 };
 pub use nt_dirs::_CleanupDirs;
 pub use nt_types::{CleanupKind, CleanupPattern, CleanupRiskLevel, Platform, _CleanupLog, _CleanupLogEntry};
-
-#[cfg(test)]
-mod nt_tests;

@@ -37,8 +37,6 @@ neotrix-core/src/l5_cognition/nt_core/capability/wisdom_bridge.rs::register_wisd
 neotrix-core/src/l5_cognition/nt_core_consciousness_tree.rs::register_consciousness_tree_self_tests
 neotrix-core/src/l5_cognition/nt_core_context/nt_core_smart_context.rs::register_pack
 neotrix-core/src/l5_cognition/nt_core_gwt/cost_router.rs::register_models
-neotrix-core/src/l5_cognition/nt_mind/cross_domain/cross_domain_transfer.rs::register_disagreement_pattern
-neotrix-core/src/l5_cognition/nt_mind/cross_domain/entity_mapping.rs::register_mapping_rule
 neotrix-core/src/l5_cognition/nt_mind/nt_game/builtin/game_2048.rs::register_game_2048
 neotrix-core/src/l5_cognition/nt_mind/nt_game/builtin/hex_tictactoe.rs::register_hex_tictactoe
 neotrix-core/src/l5_cognition/nt_mind/nt_game/hex_crucible.rs::register_hex_crucible
@@ -57,3 +55,5 @@ neotrix-core/src/l1_action/nt_act/actions/infra/gpu_scheduler.rs::register_devic
 neotrix-core/src/l1_action/nt_act/actions/orchestration/publish_gateway.rs::register_platform
 # 2026-10-09 定性：同上（test-only）。
 neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/nt_account_pool.rs::register_all_into
+# 2026-10-10 定性：test-only builder API（仅 #[cfg(test)] 调用），无生产路径是设计使然。
+neotrix-core/src/l1_action/nt_act/semantic_routing/router.rs::register_pattern

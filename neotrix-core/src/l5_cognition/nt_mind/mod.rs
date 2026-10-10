@@ -1,7 +1,3 @@
-pub mod jit_harness;
-pub mod cross_domain; // 跨域迁移框架（孤儿接线 A55）
-pub mod self_improvement; // 自我改进（孤儿接线 A54）
-pub mod dual_track;
 pub mod nt_mind;
 pub mod nt_mind_background_loop;
 pub mod nt_mind_benchmark;
@@ -31,7 +27,6 @@ pub use nt_mind::{ReasoningBrain, SelfIteratingBrain, SelfEvolver, KnowledgeEngi
 pub mod evolution;
 pub mod foundation;
 pub mod mind_modules;
-pub mod seal;
 pub mod harness;
 
 // 从 L1 nt_act_autonomy 迁移过来的模块

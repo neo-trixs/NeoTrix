@@ -944,8 +944,10 @@ mod tests {
         //    真值来自 L0 `nt_core_platform::mod_orphan` 的全仓扫描：
         //    35 个 mod-tree 孤儿（含 god-file 目录形态，故数量高于此处的
         //    「同目录 mod.rs 声明」口径）。此处断言的是**这个更严格的门
-        //    不应漏报已知的两个**（seal/source_adapter.rs、seal/domain_mapper.rs
-        //    —— 二者曾长期不在编译树，2026-10-03 才接入）。
+        //    不应漏报已知的两个**（2026-10-09 更新：原哨兵
+        //    seal/source_adapter.rs、seal/domain_mapper.rs 已随整棵 seal/
+        //    子树删除（零调用实证），哨兵换为仍在编译树的文件 ——
+        //    哨兵跟踪"在树"这个性质，不跟踪某两个具体文件）。
         let src = Path::new("src");
         assert!(
             src.is_dir(),
@@ -967,22 +969,25 @@ mod tests {
             })
             .collect();
 
-        // 已接管的两个文件不得再出现（回归防护：它们曾 1125 行整体未编译）
+        // 已接管的文件不得再出现（回归防护：它们曾整体未编译）
         //
         // ✅ 这类断言方向是安全的：**要求文件「不再」是孤儿**。
         //    ⛔ 与之相反的方向（「要求它继续是孤儿」）会变成反向谎言 ——
-        //    代码修好后测试反而红。踩坑记录：我曾断言「findings 里应有
-        //    seal/source_adapter.rs」，而它已在 72078c8e 接入编译树 ⇒ 该断言
-        //    在断言一个**已失效的事实**。已改为断言一个仍然存在的孤儿。
+        //    代码修好后测试反而红。踩坑记录：曾断言「findings 里应有
+        //    seal/source_adapter.rs」，而它已接入编译树 ⇒ 该断言
+        //    在断言一个**已失效的事实**。已改为断言仍然在树的文件
+        //    （2026-10-09：seal 整棵子树删除后，哨兵换为 nt_plugin、
+        //    nt_jev/eval —— 同样"在树"，性质不变）。
         //
         // ⚠️ 路径写错了两次，第二次靠「必须真实存在」这条防护抓住：
         //    第一版写成 `seal/source_adapter.rs`（漏了 `nt_mind/`），
         //    而真实路径是 `nt_mind/seal/source_adapter.rs`
         //    ⇒ `!orphans.contains(...)` 因路径不匹配而**恒真 = 假绿**。
         //    ⇒ 「否定式断言」必须配一条「该路径确实存在」的同向断言。
+        //    （2026-10-09：哨兵文件已换，防护本身不变。）
         const JOINED: [&str; 2] = [
-            "l5_cognition/nt_mind/seal/source_adapter.rs",
-            "l5_cognition/nt_mind/seal/domain_mapper.rs",
+            "l5_cognition/nt_crystal_core/plugins/nt_plugin.rs",
+            "l5_cognition/nt_jev/eval.rs",
         ];
         for joined in JOINED {
             assert!(

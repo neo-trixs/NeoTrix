@@ -468,7 +468,6 @@ neotrix-core/src/l5_cognition/nt_jev/primitives.rsnewsorted.sort_by(|a,b|b.par
 neotrix-core/src/l5_cognition/nt_mind/nt_game/ecs/component.rsinsertletmap=store.downcast_mut::<HashMap<EntityId,T>>().unwrap();	unwrap
 neotrix-core/src/l5_cognition/nt_mind/nt_game/events/mod.rsemitletevent_ref=self.event_log.last().unwrap().as_ref();	unwrap
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rsupdate.unwrap();	unwrap
-neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/rise_reflector.rsreflectself.reflections.last().unwrap()	unwrap
 neotrix-core/src/l5_cognition/nt_mind/seal/domain_mapper.rskw_rulepattern:Regex::new(pattern).unwrap(),	unwrap
 neotrix-core/src/l6_meta/coordination/governance/enforcement/audit.rslogself.entries.last().unwrap()	unwrap
 neotrix-core/src/l6_meta/coordination/quality_control/evolving_evaluator.rstrendself.history.last().unwrap()[idx]-self.history[self.history.len()-2][idx]	unwrap

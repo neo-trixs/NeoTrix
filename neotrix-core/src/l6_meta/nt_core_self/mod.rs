@@ -88,6 +88,3 @@ pub use wiki_skill::{
     AccumulatedKnowledge, CoEvolutionEvent, CoEvolutionRecord, ExecutableSkill, KnowledgeSkillLink,
     LinkType, RawExperience, SkillOutput, SkillParameter, WikiSkillConfig, WikiSkillKB,
 };
-
-// Re-exports for io_contract (moved to l1_action/nt_io)
-pub use crate::l1_action::nt_io::nt_io_contract::{ContractRegistry, ToolIoContract, ParamDef, ParamType};
