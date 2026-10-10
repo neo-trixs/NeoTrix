@@ -78,13 +78,7 @@
        科幻感来源：精确的几何日轮 + 等距地平线 + 细星点。
        ═══════════════════════════════════════════════════════════ -->
 
-  <!-- 落地投影（⛔ 线条版也要站得住 —— 一道淡影，不抢线） -->
-  <ellipse cx="512" cy="830" rx="220" ry="26" fill="#7c3aed" opacity="0.12"/>
 
-  <!-- 日轮：细圆环，右上（⛔ 不填 —— 填了就是太阳图标；环才是科幻） -->
-  <circle cx="688" cy="304" r="104" fill="none" stroke="url(#nbLine)" stroke-width="22"/>
-  <!-- 日轮内环（⛔ 同心双环 = 仪器感，单环 = 太阳） -->
-  <circle cx="688" cy="304" r="76" fill="none" stroke="url(#nbLine)" stroke-width="9" opacity="0.55"/>
 
   <!-- 云带三笔（从上到下：短 → 长 → 短，⛔ 等长三条是百叶窗不是云） -->
   <!-- 上笔：短，起伏小 -->
@@ -97,12 +91,5 @@
   <path d="M316 648 C 400 622 520 620 604 640 C 656 651 700 650 730 638"
         fill="none" stroke="url(#nbLine)" stroke-width="26" stroke-linecap="round"/>
 
-  <!-- 地平线两道（⛔ 等距 + 比云带细一半 —— 层级靠线宽区分，不靠颜色） -->
-  <path d="M240 740 L 560 740" fill="none" stroke="url(#nbLine)" stroke-width="12" stroke-linecap="round" opacity="0.7"/>
-  <path d="M380 786 L 660 786" fill="none" stroke="url(#nbLine)" stroke-width="12" stroke-linecap="round" opacity="0.45"/>
 
-  <!-- 星点三枚（⛔ 位置散开不成线 —— 成线像省略号） -->
-  <circle cx="268" cy="300" r="15" fill="#c084fc"/>
-  <circle cx="800" cy="620" r="12" fill="#fb923c"/>
-  <circle cx="238" cy="690" r="10" fill="#ec4899"/>
 </svg>
