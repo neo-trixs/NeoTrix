@@ -111,10 +111,35 @@ impl KnowledgeBase {
     }
 
     pub fn open(path: Option<PathBuf>) -> Result<Self, String> {
+        // 2026-10-10：`--profile` 隔离 KB（多窗互抢的**根因**修复）。
+        //
+        // 此前 `open(None)` 硬编码 `$HOME/.neotrix/knowledge.db`，而 brain 侧
+        // `entry::brain::init_brain` **早已**按 profile 把 `NEOTRIX_HOME` 指向
+        // `~/.neotrix/profiles/<profile>`（见 brain.rs 的 `brain_dir`）——
+        // 即「脑隔离、知识库不隔离」。同一台机器跑多个 profile/多个 daemon 时，
+        // 全部争抢同一把 KB flock 锁 ⇒ 写路径降级、`BackgroundLoop::start()` 启动挂死
+        // （见 P0-kb-flock-blocks-runtime-2026-10-10.md）。
+        //
+        // 修法取**单点**而非逐调用点改造：20 处 `open(None)` 一次性全部生效。
+        // 约定与 brain 侧完全一致：
+        //   profile 为空或 "default" ⇒ NEOTRIX_HOME=~/.neotrix ⇒ **路径与旧版完全一致**（零行为变化）
+        //   其他 profile              ⇒ ~/.neotrix/profiles/<p>/knowledge.db ⇒ 彼此隔离
         let db_path = path.unwrap_or_else(|| {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-            PathBuf::from(home).join(".neotrix").join("knowledge.db")
+            let base = std::env::var("NEOTRIX_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|_| {
+                    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+                    PathBuf::from(home).join(".neotrix")
+                });
+            base.join("knowledge.db")
         });
+        // profile 目录未必已建（init_brain 只 set_var 不 mkdir），
+        // 而 `Connection::open` 不会创建父目录 ⇒ 先补建，否则 open 直接失败。
+        if db_path.to_string_lossy() != ":memory:" {
+            if let Some(parent) = db_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+        }
         // 2026-09-27 根因修复：拦截 SQLite 惯用哨兵 ":memory:"。
         // 此前 `Connection::open(PathBuf::from(":memory:"))` 会在磁盘上**真的**创建
         // 名为 `:memory:` 的库文件，随后下面 `with_extension("lock")` 的 flock 侧车
