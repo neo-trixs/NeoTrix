@@ -14,6 +14,12 @@
   <body>
     <div class="setwin">
       <nav class="setnav" id="setnav">
+        <!-- ⭐ 设置内搜索（lorca SettingsSearch 范式）：
+             结果与页面**共用同一拼写** —— 输入框的 placeholder、节标题、
+             行标签三处必须一字不差，否则搜得到点不到。 -->
+        <div class="setnav-search">
+          <input id="setnav-q" type="search" placeholder="搜索设置" aria-label="搜索设置" />
+        </div>
         <button data-tab="profile" data-icon="user" class="on">个人信息</button>
         <button data-tab="general" data-icon="sliders">通用</button>
         <button data-tab="models" data-icon="chart">模型管理</button>

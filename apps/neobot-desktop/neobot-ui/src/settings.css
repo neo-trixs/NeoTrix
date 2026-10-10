@@ -193,3 +193,27 @@
   border-radius: 10px;
   overflow: hidden;
 }
+
+/* ⭐ 设置搜索框：跟导航按钮同宽，⛔ 不挤占面板空间 */
+.setnav-search { padding: 0 0 8px; }
+.setnav-search input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1pt solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--glass);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.setnav-search input:focus-visible {
+  outline: 2px solid var(--skype);
+  outline-offset: 1px;
+}
+/* ⭐ 命中高亮：跟页面共用同一样式（⛔ 两处各写一套必漂） */
+.setnav mark, [data-pane] mark {
+  background: var(--gold-a55);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}

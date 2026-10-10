@@ -1555,3 +1555,18 @@ html[data-platform="other"] .thread-scroll {
   padding: 0 12px 8px;
 }
 .side-more .side-foot-btn { flex: 1; justify-content: center; }
+
+/* ⭐ 日内静默分隔线（15 分钟以上）：细线 + 时间，比 dayline 轻两档 */
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  color: var(--ink-300);
+  font-size: var(--fs-mini);
+}
+.timeline::before, .timeline::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line-soft);
+}

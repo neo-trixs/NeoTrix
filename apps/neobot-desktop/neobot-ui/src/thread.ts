@@ -329,9 +329,20 @@ export function renderThread(): void {
   } else {
     const parts: string[] = [mark];
     let lastDay = "";
+    let lastTs = 0;
     msgs.forEach((m, i) => {
       const day = dayLabel(m.ts);
       if (day !== lastDay) { lastDay = day; parts.push(`<div class="dayline"><span>${day}</span></div>`); }
+      // ⭐ 15 分钟静默分隔线（lorca 范式："Today 4:13 AM"）。
+      //   ⛔ 只在**同一天内**超 15 分钟才插 —— 跨天的由上面的 dayline 负责，
+      //   两处都插会叠出两条线。⛔ sys 行不参与计时（系统行不是对话节奏）。
+      else if (m.role !== "sys" && lastTs > 0 && m.ts - lastTs > 15 * 60 * 1000) {
+        const t = new Date(m.ts);
+        const hh = String(t.getHours()).padStart(2, "0");
+        const mm = String(t.getMinutes()).padStart(2, "0");
+        parts.push(`<div class="timeline"><span>${hh}:${mm}</span></div>`);
+      }
+      if (m.role !== "sys") lastTs = m.ts;
       if (m.role === "sys") {
         parts.push(`<div class="sysline"><span>${esc(m.text)}</span></div>`);
       } else if (m.role === "user") {

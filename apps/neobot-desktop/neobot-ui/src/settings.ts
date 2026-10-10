@@ -453,6 +453,24 @@ caps.provideAll([
     }
     // 首个默认选中（与原来 HTML 里 class="on" 的第一个一致）。
     nav.querySelector<HTMLButtonElement>("button")?.classList.add("on");
+
+  // ⭐ 设置内搜索：输入即过滤面板按钮；回车跳第一个命中并滚动+闪一下。
+  //   ⛔ 结果与页面共用拼写 —— 按钮文本就是行标题，不另起一套关键词表
+  //   （另起一套必漂：改了页面忘了改表，搜得到点不到）。
+  const q = document.querySelector<HTMLInputElement>("#setnav-q");
+  q?.addEventListener("input", () => {
+    const needle = q.value.trim().toLowerCase();
+    nav.querySelectorAll<HTMLButtonElement>("button[data-tab]").forEach((b) => {
+      const hit = !needle || (b.textContent ?? "").toLowerCase().includes(needle);
+      b.classList.toggle("hidden", !hit);
+    });
+  });
+  q?.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const first = nav.querySelector<HTMLButtonElement>("button[data-tab]:not(.hidden)");
+    first?.click();
+  });
   }
 }
 

@@ -1,0 +1,79 @@
+# Lorca ↔ Neobot UI 一致性决策
+
+> 定于 2026-10-10。问题：lorca 的界面是否要和 neobot 重合？组件标签是否保持一致？
+> 依据：lorca `docs/architecture/macos-app.md` + `macos-chat.md` 全文，
+> 对照 neobot 现状逐项判定。⛔ 结论先行，理由在后。
+
+---
+
+## 结论（一句话）
+
+**标签 convergence（YES），结构 merge（NO）。**
+概念相同的东西叫同一个名；栈不同、后端不同，代码不合并。
+
+⛔ 反例警告：为了"一致"把行为不同的东西叫同名，比不一致更坏
+（用户按 lorca 的心智操作 neobot，结果不一样 ⇒ 信任崩）。
+**同名必须同行为**，这是底线。
+
+---
+
+## 标签对照表（定稿，实施时照此改）
+
+| 概念 | lorca 叫法 | neobot 现状 | 判定 |
+|---|---|---|---|
+| 会话列表 | Sidebar chats | 会话栏/会话列表 | ✅ 已一致，无需改 |
+| 对话区 | Transcript | 转录流/thread | ✅ 已一致 |
+| 输入区 | Composer | 作曲区/输入框 | ✅ 已一致 |
+| 右侧详情 | Inspector | 轨迹页/日志弹窗 | ⚠️ **改**：统一叫"检查器"，轨迹/任务/输出是它的 section |
+| 设置 | Settings (+General/Providers/…) | 设置（个人信息/通用/模型管理/用量/关于） | ✅ 已一致；**加**设置内搜索（见下） |
+| 任务 | Tasks section | 任务卡/进行中的任务 | ✅ 已一致 |
+| 输出物 | Outputs section | ⛔ 无 | **新建**（需后端 `outputs.list`，先规格） |
+| 技能 | Skills section | ⛔ 设置里无入口 | **新建入口**（后端 `neobot_skill_list` 已有） |
+| 限额 | Limits sheet | ⛔ 无 | **规格先行**（需后端 budgets） |
+| 例行 | Routines section | ⛔ 无 | **规格先行**（表有、无调度） |
+| 注意 | Attention popover | ⛔ 无 | **规格先行** |
+| 命令面板 | Command palette ⌘K | Cmd+K 聚焦搜索框 | ⚠️ **升级**：搜索框变 palette 的门（见下） |
+| 运行态 | Working row（is working/Thinking…/工具活动/Stop） | 运行态药丸（think/done） | ⚠️ **升级文案与状态**（见下） |
+| 未读 | Unread pill + 跨设备清零 | Unread 角标（99+封顶 ✅） | ✅ 角标已对；清零规则保留本地版（读即清） |
+| 时间戳 | time/Yesterday/weekday/date；15min 静默分隔线 | dayline（按天） | ⚠️ **加 15 分钟分隔线**（天级已有） |
+| 气泡上限 | 580pt 封顶 | 85%/680px 上限 | ✅ 同形，无需改 |
+| 附件 | 芯片+缩略+Quick Look | 芯片+缩略 | ✅ 已一致 |
+| 停止 | Stop button + 停止语义文档 | 停止键 + 回执 | ✅ 已一致（P1 已做诚实回执） |
+
+---
+
+## 本轮实施（P1，不碰后端）
+
+### 1. 工作行升级（转录体内）
+现状：状态药丸在顶栏（think/done），转录体内无"谁在干活"。
+改成（抄 lorca `working-state` 的判断，不抄 AppKit 代码）：
+- 有轮次在飞 ⇒ 转录体末尾一行：头像 + "正在思考…" / "正在运行：<工具描述>" + Stop 键
+- 停了没回 ⇒ "已停止，未回复"（⛔ 不写"已停止"三个字就完 —— 要说明"没回"）
+- 文件：`src/main.ts`（跑轮区）、`src/styles.css`。
+
+### 2. 命令面板升级（Cmd+K）
+现状：Cmd+K 聚焦会话搜索框。
+改成（抄 lorca palette 的判断）：
+- Cmd+K 开面板：动作（发送/停止/新建/设置…）+ 会话搜索 + 设置项搜索。
+- 原搜索框**保留**，变成面板的一道门（点它也开面板，⛔ 不再自己吃键盘）。
+- ⛔ 面板内方向键导航 + Esc 关闭（lorca 的键盘契约照搬）。
+- 文件：新建 `src/palette.ts` + `src/palette.css`（⛔ 不塞 main.ts，它已够大）。
+
+### 3. 设置内搜索
+- 设置 nav 上加搜索框，输入即过滤面板 + 高亮命中行（抄 lorca SettingsSearch 的判断：
+  结果与页面**共用同一拼写**，⛔ 两处各写一套必漂）。
+- 文件：`settings.html`、`src/settings.ts`。
+
+### 4. 15 分钟分隔线
+- `dayLabel` 已有（按天），加 `timeSep`：同日内超 15 分钟静默插一条
+  "HH:MM" 细线（抄 lorca "Today 4:13 AM" 的判断）。
+- 文件：`src/thread.ts`（`renderThread` 内）。
+
+## 明确不做的（本轮）
+
+| 不做 | 为什么 |
+|---|---|
+| Outputs/Review/Attention/Limits section | 要后端（`outputs.list`/review/budgets），⛔ 先写规格（已在 RUNTIME-ARCH 里），不等后端 |
+| 结构合并（把 neobot 改成 AppKit 之类） | 栈不同，无意义 |
+| 抄 lorca 的 Swift/Go 代码 | 语言不同，抄不了；⛔ 只取判断 |
+| 改已一致的标签 | 没坏别动 |
