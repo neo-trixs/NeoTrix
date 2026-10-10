@@ -60,6 +60,20 @@ export interface PluginSelf {
   /** 图标名（对应 icons.ts 的 IconName）。 */
   readonly icon?: string;
   /**
+   * ⭐ 构建标签（2026-10-10，取自 dsh-our-free-model 的 `catalog/dsh-plugin.json`）。
+   *
+   * ⛔ 没有 version/revision 的插件市场等于没有市场 —— 用户装了一个东西，
+   *   出问题时说不清是哪个版本，有更新时不知道要不要更。
+   *   dsh 的清单带 `version` + `source.revision`（git SHA）+ integrity 记录，
+   *   三件套缺一不可（只报 version 不报 revision = 出了问题无法复现构建）。
+   */
+  /** 语义化版本（如 "2.0.0"）。⛔ 缺失 = 未知版本，界面必须标"未知"而不是猜。 */
+  readonly version?: string;
+  /** 源码 revision（git SHA）。⛔ 有 version 无 revision = 无法复现构建。 */
+  readonly revision?: string;
+  /** 来源仓库 URL（⛔ 无来源的插件不可审计，直接拒收）。 */
+  readonly repository?: string;
+  /**
    * 动态可用性谓词（可选）。给出时**取代**静态 `hosts`/`requires` 之外的
    * 最终判定，且每次询问都重新求值 —— 能反映活状态（终端满了、已连上…）。
    *

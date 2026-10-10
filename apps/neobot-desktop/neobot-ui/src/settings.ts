@@ -908,3 +908,12 @@ async function refreshUsage(): Promise<void> {
 document.querySelector<HTMLButtonElement>('#setnav button[data-tab="usage"]')?.addEventListener("click", () => {
   void refreshUsage();
 });
+
+/**
+ * ⭐ 免费模型插件安装按钮（⛔ 当前必失败 —— 后端无安装命令）。
+ * ⛔ 但按钮必须在：用户要能看到"有这么个东西，但装不上"，
+ *   而不是"根本不知道有"。点了明确告知原因 + 指向 Code Map。
+ */
+document.getElementById("plugin-freemodel-install")?.addEventListener("click", () => {
+  toast("插件安装暂不支持：后端重构中（见 NEOBOT-UI-CODEMAP 缺口清单）", "err");
+});

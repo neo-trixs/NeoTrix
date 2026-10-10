@@ -227,7 +227,39 @@ async function onTaskNodeAct(act: string, taskId: string): Promise<void> {
     }
     toast("已更新");
   } catch (e) { toast(String(e).slice(0, 90), "err"); }
-  void refreshAll();
+  /**
+ * ⭐ 侧栏节对账（万物皆插件的第一步落地）。
+ *
+ * HTML 里是首屏骨架（四个 `data-plugin-section` 区），
+ * 这里按 `SIDEBAR_SECTIONS` 清单对账：
+ * - 清单里 `enabled:false` 的节 → 整个区 hidden
+ * - HTML 里有、清单里没有的节 → console 告警（⛔ 野生的区，不许存在）
+ * - 清单里有、HTML 里没有的节 → console 告警（⛔ 声明了没地方渲染）
+ *
+ * ⛔ 禁用是**整区**隐藏，不是把里面按钮逐个藏 —— 后者会漏。
+ */
+function reconcileSidebarSections(): void {
+  import("./plugins.ts").then(({ SIDEBAR_SECTIONS }) => {
+    const seen = new Set<string>();
+    document.querySelectorAll<HTMLElement>("[data-plugin-section]").forEach((el) => {
+      const key = el.dataset["pluginSection"] ?? "";
+      seen.add(key);
+      const decl = SIDEBAR_SECTIONS.find((d) => d.section === key);
+      if (!decl) {
+        console.warn(`[plugins] 野生侧栏节 "${key}"：HTML 有，清单无 —— 请补到 plugins.ts`);
+        return;
+      }
+      el.toggleAttribute("hidden", !decl.enabled);
+    });
+    for (const d of SIDEBAR_SECTIONS) {
+      if (!seen.has(d.section)) {
+        console.warn(`[plugins] 侧栏节 "${d.section}" 清单有，HTML 无 —— 渲染无处可去`);
+      }
+    }
+  }).catch(() => {});
+}
+void reconcileSidebarSections();
+void refreshAll();
 }
 /** 消息悬停动作（仅改本地转录，不重跑任务）。 */
 async function onMsgAct(convo: string, act: string, idx: number): Promise<void> {

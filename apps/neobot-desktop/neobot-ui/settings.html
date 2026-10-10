@@ -155,6 +155,18 @@
             </div>
             <ul id="llama-models" class="mini-list"></ul>
           </div>
+          <div class="slabel">可安装插件</div>
+          <!-- ⭐ 插件市场第一块：免费模型（Ebony-Vinyl/dsh-our-free-model，MIT v2.0.0）。
+               ⛔ 状态是"可安装"不是"已安装" —— 后端无安装命令，点了安装按钮
+               必须明确告知暂不支持，⛔ 不能静默失败也不能假装装上了。
+               构建标签三件套（版本/revision/来源）照抄其 catalog，缺一件都不显示。 -->
+          <div class="ocard" id="plugin-freemodel">
+            <div class="sline"><span class="k">免费模型</span><span class="v">DeepSeek V4.1 Flash / Kimi K3，免登录免 Key</span></div>
+            <div class="sline"><span class="k">版本</span><span class="v mono" id="plugin-freemodel-ver">2.0.0</span></div>
+            <div class="sline"><span class="k">构建</span><span class="v mono" id="plugin-freemodel-rev" title="https://github.com/Ebony-Vinyl/dsh-our-free-model">33feb0b</span></div>
+            <div class="sline"><span class="k">状态</span><span class="v" id="plugin-freemodel-state">未安装（后端暂不支持插件安装）</span></div>
+            <div class="btnrow"><button class="btn" id="plugin-freemodel-install">安装</button></div>
+          </div>
           <div class="slabel">模型池</div>
           <div class="ocard">
             <div class="sline">

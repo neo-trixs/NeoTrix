@@ -56,7 +56,7 @@
                  留下 `const searched = cache.convos` 这个去掉 .filter 的**死别名**
                  （`main.ts:1099`）。搜索要同时命中会话标题 / 成员 / 转录正文。
             -->
-            <div class="search-slot" id="search-slot">
+            <div class="search-slot" id="search-slot" data-plugin-section="search">
               <button class="search-tag" id="btn-search" type="button" aria-expanded="false">
                 <span class="search-tag-ico" data-icon="search"></span>
                 <span class="search-tag-txt">搜索</span>
@@ -81,12 +81,12 @@
             <button class="icon-btn" id="btn-new" data-icon="plus" title="新对话"></button>
             <button class="icon-btn" id="btn-new-group" data-icon="users" title="新建群组"></button>
           </header>
-          <div class="side-badge-row hidden" id="side-badge-row">
+          <div class="side-badge-row hidden" id="side-badge-row" data-plugin-section="tasks-badge">
             <span class="side-badge" id="badge-convos">0</span>
             <span class="side-badge-label">进行中的任务</span>
           </div>
-          <div class="convs-scroll" id="convs-scroll"></div>
-          <footer class="side-foot">
+          <div class="convs-scroll" id="convs-scroll" data-plugin-section="convos"></div>
+          <footer class="side-foot" data-plugin-section="footer">
             <button class="side-foot-btn" id="btn-settings" title="设置">
               <span class="side-foot-ico" data-icon="gear"></span>
               <span>设置</span>
