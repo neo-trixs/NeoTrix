@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+/**
+ * lorca 视觉语言静态门（v1，2026-10-10）。
+ *
+ * # 为什么是静态门（不是 playwright）
+ * contrast 门要 playwright（本机没装，跑不动）。本门只断言**字面量存在**：
+ * 便宜、零依赖、CI 可跑。⛔ 它不管"渲染出来好不好看" —— 那是人眼的事，
+ * 本门只保"别 silently 回退"（如下一个窗口把药丸改回 10px，本门红）。
+ *
+ * # R-GRAN-3：自研判据首版不得采信
+ * 本门 v1 只敢断言 5 条**本轮亲手改的字面量**（每条都有提交可追溯）。
+ * ⛔ 不推断"设计好坏"，不扫全仓 geometry（那是 layout-scale 门的地盘）。
+ *
+ * 判据（全是"存在即过"，丢一条即 FAIL）：
+ *  ① --font-body 首位是 Inter
+ *  ② .btn.primary 是药丸（border-radius: 999px）
+ *  ③ .sec-title tracking 是 0.18em（lorca 精确值）
+ *  ④ --violet 已定义，且被聚焦环/工作点引用（⛔ 定义了不用 = 装饰性 token，FAIL）
+ *  ⑤ PREF_DARK fallback 是 "light"（用户 2026-10-10 明确指令；改回 dark 必须先问）
+ */
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CSS = join(ROOT, "apps/neobot-desktop/neobot-ui/src/styles.css");
+const MAIN = join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts");
+const HTML = join(ROOT, "apps/neobot-desktop/neobot-ui/index.html");
+
+const css = readFileSync(CSS, "utf-8");
+const main = readFileSync(MAIN, "utf-8");
+const html = readFileSync(HTML, "utf-8");
+
+let fail = 0;
+function check(name, ok, hint) {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  ← " + hint}`);
+  if (!ok) fail++;
+}
+
+check("① 字体栈首位 Inter",
+  /--font-body:\s*"Inter"/.test(css),
+  "--font-body 首位不是 Inter（被改回 Manrope 或删了 font 链接？）");
+
+check("② 主按钮药丸",
+  /\.btn\.primary\s*\{[^}]*border-radius:\s*999px/.test(css),
+  ".btn.primary 丢了 border-radius:999px");
+
+check("③ 分区 tracking 0.18em",
+  /\.sec-title\s*\{[^}]*letter-spacing:\s*0\.18em/.test(css),
+  ".sec-title tracking 被改（lorca 精确值 0.18em）");
+
+check("④ violet 定义+被引用",
+  /--violet:\s*#8b5cf6/.test(css) &&
+  /var\(--violet\)/.test(css) &&
+  (css.match(/var\(--violet\)/g) || []).length >= 2,
+  "--violet 未定义或只定义不用（聚焦环/工作点至少引用 2 处）");
+
+check("⑤ 浅色默认",
+  /load<string>\(PREF_DARK,\s*"light"\)/.test(main) &&
+  /ntos_pref_dark"\)\s*\|\|\s*"light"/.test(html),
+  "PREF_DARK fallback 不是 light（改默认主题必须先问用户）");
+
+console.log(fail === 0 ? "\nALL PASS (5/5)" : `\n${fail} FAIL`);
+process.exit(fail === 0 ? 0 : 1);

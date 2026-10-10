@@ -78,7 +78,9 @@
 ## 本轮落地（2026-10-10）
 - [x] lorca.app 营销站视觉语言（一）：Inter + 深色默认 + 药丸主按钮 + violet（5857951de）
 - [x] 视觉语言（二）：分区 tracking 0.18em + 聚焦紫环 + 空态墨色（已提交，待打包）
-- [ ] 视觉回归门 `nt_neobot_visual.mjs`
+- [x] 视觉回归门 `scripts/ops/neobot-check-lorca-visual.mjs`（v1，5/5 PASS；
+  证伪过：回退药丸/tracking 能红。⛔ 按现有命名叫 neobot-check-*，不叫 nt_neobot_visual。
+  contrast 门因缺 playwright 跑不动；typography 门 1 条 11px 预存告警（非本轮，不动）。）
 - [ ] ⛔ 阻塞：`neotrix-core/benches/agent_eval.rs` 被他窗 staged 删除，
   Cargo.toml 第 235 行还声明它 → 所有 cargo 构建失败。
   用户决定等他窗收尾，本轮只做前端（vite 验证），不打包。
