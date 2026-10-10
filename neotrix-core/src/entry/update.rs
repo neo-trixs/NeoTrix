@@ -12,8 +12,8 @@ pub fn run_update(check_only: bool) {
         if check_only {
             println!("{}", info("Checking for updates..."));
             match self_update::backends::github::Update::configure()
-                .repo_owner("neotrix")
-                .repo_name("neotrix")
+                .repo_owner("neo-trixs")
+                .repo_name("NeoTrix")
                 .bin_name("neotrix")
                 .show_download_progress(true)
                 .current_version(cargo_crate_version!())
@@ -39,8 +39,8 @@ pub fn run_update(check_only: bool) {
         } else {
             println!("{}", info("Updating NeoTrix..."));
             match self_update::backends::github::Update::configure()
-                .repo_owner("neotrix")
-                .repo_name("neotrix")
+                .repo_owner("neo-trixs")
+                .repo_name("NeoTrix")
                 .bin_name("neotrix")
                 .show_download_progress(true)
                 .current_version(cargo_crate_version!())

@@ -14,7 +14,7 @@ use super::{err, info, success, warn};
 use nt_term_viz::display_width;
 use nt_term_viz::panel::{content_line, panel_bottom, panel_top};
 
-pub fn run_browse(url: &str) {
+pub fn run_browse(url: &str, json: bool) {
 use neotrix::l1_action::nt_io::nt_io_browser_engine::{
         AuthConfig, BackendKind, BrowserAction, BrowserConfig, BrowserEngine,
     };
@@ -123,6 +123,13 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
             .await
         {
             Ok(result) if result.success => {
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&result).unwrap_or_default()
+                    );
+                    return;
+                }
                 let lines: Vec<&str> = result.output.lines().collect();
                 if let Some(title) = result.title {
                     println!("{} {}", info("Title:"), title);
@@ -165,9 +172,9 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
 /// 文件为 BrowserAction 数组（serde 外部标记），例：
 /// `[{"Navigate":{"url":"https://colab.research.google.com/"}},{"WaitForElement":{"selector":"...","timeout_ms":30000}}]`
 /// 首个失败即停（fail-closed），全程打印进度。
-pub fn run_browse_act(path: &str) {
+pub fn run_browse_act(path: &str, json: bool) {
     use neotrix::l1_action::nt_io::nt_io_browser_engine::{
-        BackendKind, BrowserAction, BrowserConfig, BrowserEngine,
+        BackendKind, BrowserAction, BrowserConfig, BrowserEngine, BrowserResult,
     };
     let backend = std::env::var("NT_BROWSE_BACKEND")
         .ok()
@@ -255,6 +262,7 @@ pub fn run_browse_act(path: &str) {
             }
         };
         let mut done = 0usize;
+        let mut collected: Vec<BrowserResult> = Vec::new();
         for (i, action) in actions.iter().enumerate() {
             let label = format!("{action:?}");
             let label = label.chars().take(120).collect::<String>();
@@ -262,15 +270,18 @@ pub fn run_browse_act(path: &str) {
                 Ok(result) if result.success => {
                     done += 1;
                     let out_len = result.output.len();
-                    println!("{} [{i}] ok {label} ({out_len} chars)", info("ACT"));
-                    // 调试可见：GetContent/GetText 成功时打印前 3000 字符（长页面截断）
-                    if out_len > 0 {
-                        let shown: String = result.output.chars().take(3000).collect();
-                        println!("{shown}");
-                        if out_len > 3000 {
-                            println!("{} ({} more chars)", info("..."), out_len - 3000);
+                    if !json {
+                        println!("{} [{i}] ok {label} ({out_len} chars)", info("ACT"));
+                        // 调试可见：GetContent/GetText 成功时打印前 3000 字符（长页面截断）
+                        if out_len > 0 {
+                            let shown: String = result.output.chars().take(3000).collect();
+                            println!("{shown}");
+                            if out_len > 3000 {
+                                println!("{} ({} more chars)", info("..."), out_len - 3000);
+                            }
                         }
                     }
+                    collected.push(result);
                 }
                 Ok(result) => {
                     eprintln!(
@@ -286,7 +297,14 @@ pub fn run_browse_act(path: &str) {
                 }
             }
         }
-        println!("{} {done}/{} actions ok", info("Done:"), actions.len());
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&collected).unwrap_or_default()
+            );
+        } else {
+            println!("{} {done}/{} actions ok", info("Done:"), actions.len());
+        }
         // 部分失败也必须非零退出，否则 CI 把"只跑完一半"当成功。
         if done != actions.len() {
             std::process::exit(1);
@@ -332,19 +350,27 @@ pub fn run_search(query: &str, count: usize, json: bool) {
     }
 }
 
-pub fn run_login(url: &str) {
+pub fn run_login(url: &str, json: bool) {
     use neotrix::l2_perception::nt_world::nt_world_crawl::BrowserCircuit;
-    println!("{}", info("╭─ NeoTrix Login ────────────────────────────╮"));
-    println!("│ {}: {}", info("URL"), url);
-    println!("│ {}", info("A Chrome window will open. Log in, then"));
-    println!("│ {}", info("close the window to save the session."));
-    println!(
-        "{}",
-        info("╰─────────────────────────────────────────────╯")
-    );
+    if !json {
+        println!("{}", info("╭─ NeoTrix Login ────────────────────────────╮"));
+        println!("│ {}: {}", info("URL"), url);
+        println!("│ {}", info("A Chrome window will open. Log in, then"));
+        println!("│ {}", info("close the window to save the session."));
+        println!(
+            "{}",
+            info("╰─────────────────────────────────────────────╯")
+        );
+    }
     let browser = BrowserCircuit::new();
     match browser.login(url) {
-        Ok(_) => println!("{}", success("✅ Login session saved.")),
+        Ok(_) => {
+            if json {
+                println!("{}", serde_json::json!({ "ok": true, "url": url }));
+            } else {
+                println!("{}", success("✅ Login session saved."));
+            }
+        }
         Err(e) => {
             eprintln!("{}", err(format!("❌ Login error: {}", e)));
             std::process::exit(1);

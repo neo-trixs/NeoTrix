@@ -130,6 +130,21 @@ pub fn run_headless_mode(_cfg: &NeoTrixConfig, profile: &str) {
 
         let mut orchestrator = neotrix::agent::tool::ToolOrchestrator::default();
         orchestrator.register_native_all(mcp_registry.as_native_tools());
+
+        // ⛔ 外贸知识库**不在此注册**（2026-10-10 实测订正）。
+        //
+        // 曾在这里 `register_native_all(vec![Box::new(TradeKbTool)])`，是**死接线**：
+        // 本文件构造的 `orchestrator` 此后**从未被读取**（`set_tool_orchestrator`
+        // 已移除，全仓 `ToolOrchestrator::call` 零生产调用点）⇒ 注册了也永远没人调。
+        // 判断「构造点是生产 ⇒ 工具通电」是错的：**构造 ≠ 调用**。
+        //
+        // 真实执行环在 `neotrix_neobot::nt_agent::execute_tool`，扩展点是能力市场：
+        //   挂载 `tool_schemas()` ← `nt_capability_registry::dispatchable_ids()`
+        //   派发 `capability_invoke` → `spine::dispatch(id)`
+        // 两侧**同源**（见 `nt_http_engine.rs` 的注释）。知识库因此接在
+        // `nt_act_trade/tree_dispatch.rs::dispatch_trade_kb` + `market::TRADE_MANIFEST`，
+        // 由 `entry/dialog.rs` 在 neobot 轮次开跑**之前**幂等注册。
+
         // set_tool_orchestrator removed with cli::commands
         println!(
             "{}: {} native MCP tools absorbed via McpToolAdapter",

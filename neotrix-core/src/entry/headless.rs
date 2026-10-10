@@ -10,8 +10,11 @@ use neotrix::agent::workflow::{Workflow, WorkflowEngine, WorkflowStep};
 use neotrix::l5_cognition::nt_mind::nt_mind::goal_loop::{GoalLoop, GoalState};
 use neotrix::l5_cognition::nt_mind::nt_mind::self_iterating::SelfIteratingBrain;
 use neotrix::l5_cognition::nt_mind::nt_mind::KnowledgeSource as V1KnowledgeSource;
+use neotrix::l5_cognition::nt_core_search_miss::{format_gap_row, SearchMissLedger};
 use neotrix::l6_meta::nt_auto_orchestrator::AutoOrchestrator;
 use neotrix_types::core::nt_core_cap::FIELD_NAMES;
+// 时钟取自 KB 基元（与 `value_gate.rs` / `deliberation.rs` 同源），避免引入第二个时间口径。
+use neotrix::l0_substrate::nt_core_kb_primitives::now as kb_now;
 
 use nt_term_viz::display_width;
 use nt_term_viz::panel::{content_line, panel_bottom, panel_top};
@@ -26,6 +29,9 @@ pub(crate) async fn run_headless(
 ) {
     let mut goal_loop = GoalLoop::new();
     goal_loop.load();
+    // 检索未命中账本（2026-10-09）—— 生命周期与 REPL 同长，故声明在此而非函数内：
+    // 声明在函数内会让每条命令都从空账本开始，`/skills gaps` 永远看不到历史需求。
+    let miss_ledger = SearchMissLedger::default();
     if goal_loop.active_goal.is_some() {
         println!("[bg] Restored active goal from ~/.neotrix/goals.json");
     }
@@ -77,6 +83,7 @@ pub(crate) async fn run_headless(
                     &mut mcp,
                     &mut goal_loop,
                     &mut orchestrator,
+                    &miss_ledger,
                 )
                 .await;
 
@@ -121,6 +128,7 @@ async fn handle_command_headless(
     mcp: &mut McpRegistry,
     goal_loop: &mut GoalLoop,
     orchestrator: &mut AutoOrchestrator,
+    miss_ledger: &SearchMissLedger,
 ) -> bool {
     // 意图路由（仅非 slash 自由文本）：高置信系统意图自动转为等价 slash 命令。
     let routed = if !input.trim().starts_with('/') && !input.trim().is_empty() {
@@ -150,6 +158,8 @@ async fn handle_command_headless(
             println!("  /absorb        - Absorb knowledge sources");
             println!("  /evolve        - Run SEAL self-evolution loop");
             println!("  /skills list   - List loaded skills");
+            println!("  /skills search <q> [scope] - Search skills (misses are recorded)");
+            println!("  /skills gaps [n] - Top unfilled capability requests");
             println!("  /skills ecc <id> - Load skill from ECC community");
             println!("  /mem           - Show memory stats");
             println!("  /cortex        - Show cortex report (7维知识链)");
@@ -284,8 +294,92 @@ async fn handle_command_headless(
         cmd if cmd.starts_with("/skills") => {
             let parts: Vec<&str> = cmd.split_whitespace().collect();
             match parts.get(1).copied() {
+                // 【2026-10-09 接通】原先打印
+                //   "Skills engine loaded. (stub — no discovery API)" —— 即**面向用户的
+                // 检索入口根本不存在**，尽管 `SkillsEngine::search()` 可用（委托
+                // `SkillLoader::search_skills`）。现在真列；未命中会进
+                // `SearchMissLedger`（见 `l5_cognition/nt_core_search_miss.rs`）。
                 Some("list") | None => {
-                    println!("Skills engine loaded. (stub — no discovery API)");
+                    let all = SkillsEngine::discover_all();
+                    if all.is_empty() {
+                        println!("No skills found (searched ~/.agents/skills and ./skills).");
+                    } else {
+                        println!("{} skill(s):", all.len());
+                        for s in all.iter().take(50) {
+                            let desc = if s.description.trim().is_empty() {
+                                String::new()
+                            } else {
+                                format!(" — {}", s.description.trim())
+                            };
+                            println!("  {}{}", s.name, desc);
+                        }
+                        if all.len() > 50 {
+                            println!("  … {} more (use /skills search <q>)", all.len() - 50);
+                        }
+                    }
+                }
+                // 真检索 + 未命中记账。scope 可选：`/skills search <q> [scope]`。
+                Some("search") => {
+                    let query = parts.get(2).copied().unwrap_or("");
+                    if query.trim().is_empty() {
+                        println!("Usage: /skills search <query> [category-scope]");
+                    } else {
+                        let scope = parts.get(3).copied();
+                        let filter = neotrix::skill_loader::SkillFilter {
+                            query: Some(query.to_string()),
+                            category: scope.map(|s| s.to_string()),
+                            ..Default::default()
+                        };
+                        let catalog = SkillsEngine::discover_all();
+                        let hits = SkillsEngine::search(&filter).unwrap_or_else(|e| {
+                            println!("⚠️  skill search failed: {e}");
+                            Vec::new()
+                        });
+                        if hits.is_empty() {
+                            println!("No skill matched '{}'.", query);
+                            let scope_s = scope.map(|s| s.to_string());
+                            let recorded = miss_ledger.record(
+                                query,
+                                scope_s.as_deref(),
+                                0,
+                                catalog.len(),
+                                kb_now(),
+                            );
+                            if recorded {
+                                println!(
+                                    "   ↳ recorded as a search miss (/skills gaps to review)"
+                                );
+                            } else {
+                                println!(
+                                    "   ↳ not recorded (empty catalog / too short a query / scoped read)"
+                                );
+                            }
+                        } else {
+                            for h in hits.iter().take(20) {
+                                println!("  ✓ {}", h.skill.name);
+                            }
+                            if hits.len() > 20 {
+                                println!("  … {} more", hits.len() - 20);
+                            }
+                        }
+                    }
+                }
+                // 账本消费面：看「检索不到什么」—— 这是「下一个该接入什么」的需求信号。
+                Some("gaps") => {
+                    let n = parts
+                        .get(2)
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .unwrap_or(10);
+                    let gaps = miss_ledger.top_gaps(n);
+                    if gaps.is_empty() {
+                        println!("No capability gaps recorded yet.");
+                    } else {
+                        println!("Top {} unfilled capability requests:", gaps.len());
+                        for (rank, (query, count)) in gaps.iter().enumerate() {
+                            println!("{}", format_gap_row(rank + 1, query, *count));
+                        }
+                        println!("  (only unscoped misses count as gaps — see /help)");
+                    }
                 }
                 Some("ecc") => {
                     if let Some(skill_id) = parts.get(2) {
@@ -329,7 +423,10 @@ async fn handle_command_headless(
                     }
                 }
                 Some(other) => {
-                    println!("Unknown skills subcommand: {}. Try: list, ecc <id>", other)
+                    println!(
+                        "Unknown skills subcommand: {}. Try: list, search <q>, gaps [n], ecc <id>",
+                        other
+                    )
                 }
             }
         }

@@ -42,29 +42,8 @@ struct Cli {
     #[arg(global = true, long, help = "Suppress non-error log output")]
     quiet: bool,
 
-    #[arg(
-        global = true,
-        long,
-        short = 's',
-        help = "Run HTTP server mode (legacy flag)"
-    )]
-    serve: bool,
-
-    #[arg(global = true, long, help = "Run headless mode (legacy flag)")]
-    headless: bool,
-
     #[arg(global = true, long, help = "Run standalone mode (no LLM)")]
     standalone: bool,
-
-    #[arg(
-        global = true,
-        long,
-        help = "Run Agent Loop mode (NeoTrix as subject, LLM as backend)"
-    )]
-    agent: bool,
-
-    #[arg(global = true, long, value_name = "ADDR", default_value_t = String::from("0.0.0.0:3000"), help = "Server address")]
-    addr: String,
 
     #[arg(
         global = true,
@@ -305,6 +284,21 @@ enum Commands {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    #[command(about = "Self-check local env: config/provider/state-dir/crystal/keyring")]
+    Doctor {
+        #[arg(long, help = "Machine-readable JSON output")]
+        json: bool,
+    },
+    #[command(about = "List external CLI plugins (ntcode --agent names)")]
+    Plugins {
+        #[arg(long, help = "Probe each plugin (spawns --version, slow)")]
+        probe: bool,
+    },
+    #[command(about = "Unified capability view: market manifest x live executability x crystal plugins")]
+    Capabilities {
+        #[arg(long, help = "Machine-readable JSON output")]
+        json: bool,
+    },
 
     // ── Guard & Compliance ──
     #[command(
@@ -322,11 +316,23 @@ enum Commands {
 
     // ── Network & Agents ──
     #[command(about = "Browse a URL")]
-    Browse { url: String },
+    Browse {
+        url: String,
+        #[arg(long, help = "Emit the raw result as JSON (machine-readable)")]
+        json: bool,
+    },
     #[command(about = "Run browser action file (JSON array of BrowserAction)")]
-    BrowseAct { file: String },
+    BrowseAct {
+        file: String,
+        #[arg(long, help = "Emit per-action results as a JSON array (machine-readable)")]
+        json: bool,
+    },
     #[command(about = "Browser login")]
-    Login { url: String },
+    Login {
+        url: String,
+        #[arg(long, help = "Machine-readable JSON output")]
+        json: bool,
+    },
     // ── 对话面（neobot 即 neotrix 对外对话的一部分；与 neobot 二进制同律） ──
     #[command(about = "对话：跑一轮/agent/模型池/端点/配对/会话/任务（neobot 同律）")]
     Dialog {
@@ -470,6 +476,11 @@ enum ConfigCommands {
     EncryptKeys,
     #[command(about = "Decrypt all encrypted API keys in the config file (use with caution)")]
     DecryptKeys,
+    #[command(about = "List config keys (secrets always redacted)")]
+    List {
+        #[arg(long, help = "Machine-readable JSON output")]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -793,6 +804,29 @@ fn run_profile_command(command: &ProfileCommands) -> Result<(), String> {
 
 
 fn main() {
+    // EPIPE 全局兜底（对标 `head` 友好的主流 CLI 行为）：
+    // stdout 被管道关闭时（如 `| head`），Rust 的 `println!` 会 panic
+    // （"failed printing to stdout: Broken pipe"）。此处把**且仅把**
+    // Broken-pipe panic 转为静默 exit(0)（Unix 约定：被截断的消费者
+    // 先走，生产者跟随退出是正常语义）；其它 panic 走默认 hook。
+    // 逐个 emitter 包 `write_all` 是等价但 N 倍 churn 的做法，此处单点收敛。
+    // （`status.rs` 的 completions 路径曾单点处理，本钩子覆盖全命令。）
+    // 非 Broken-pipe panic 原样交还默认 hook（取默认在先，替换在后）。
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let broken = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            s.contains("Broken pipe")
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.contains("Broken pipe")
+        } else {
+            false
+        };
+        if broken {
+            std::process::exit(0);
+        } else {
+            default_hook(info);
+        }
+    }));
     // clap 解析失败即打印帮助并退出（`cli::commands` 注册表回退已删除，
     // 未知子命令不再回退到交互式命令 —— 见下 `e.exit()`）。
     // 注意: try_parse 必须在 init_tracing 之前, 这样回退路径设置的
@@ -837,13 +871,14 @@ fn main() {
             | Some(Commands::Proxy { .. })
             | Some(Commands::Sandbox { .. })
             | Some(Commands::Clean { .. })
+            | Some(Commands::Doctor { .. })
+            | Some(Commands::Plugins { .. })
+            | Some(Commands::Capabilities { .. })
             | Some(Commands::Update { .. })
             | Some(Commands::Browse { .. })
             | Some(Commands::Login { .. })
             | Some(Commands::Dialog { .. })
-    ) || cli.agent
-        || cli.standalone
-        || cli.headless;
+    ) || cli.standalone;
     if !is_ops_cmd && !entry::check_provider_config() {
         // 管理类 slash 命令 (provider pool 等) 在未配置 provider 时也须可用 —
         // 它们本身就是配置 provider 的入口, 不应被 wizard 阻塞。
@@ -1024,15 +1059,15 @@ fn main() {
         }
         Some(Commands::Update { check_only }) => run_update(*check_only),
         Some(Commands::Completions { shell }) => generate_completions(shell, &mut Cli::command()),
-        Some(Commands::Browse { url }) => run_browse(url),
+        Some(Commands::Browse { url, json }) => run_browse(url, *json),
         Some(Commands::Dialog { cmd }) => {
             if let Err(e) = run_dialog(cmd.clone()) {
                 eprintln!("neotrix dialog: {e}");
                 std::process::exit(1);
             }
         }
-        Some(Commands::BrowseAct { file }) => run_browse_act(file),
-        Some(Commands::Login { url }) => run_login(url),
+        Some(Commands::BrowseAct { file, json }) => run_browse_act(file, *json),
+        Some(Commands::Login { url, json }) => run_login(url, *json),
         Some(Commands::Proxy { args }) => {
             let cmd_str = args.join(" ");
             // ⛔ 原为 `.expect("tokio")`：`Runtime::new()` 会因 OS 线程创建失败而失败，
@@ -1128,6 +1163,9 @@ fn main() {
             ConfigCommands::DecryptKeys => {
                 entry::run_config_decrypt_keys();
             }
+            ConfigCommands::List { json } => {
+                entry::run_config_list(*json);
+            }
         },
         Some(Commands::Wiki { args }) => {
             // 意图路由收敛：wiki 经 AutoOrchestrator 分类后走 KB 后端
@@ -1205,6 +1243,15 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some(Commands::Doctor { json }) => {
+            entry::run_doctor(*json);
+        }
+        Some(Commands::Plugins { probe }) => {
+            entry::run_plugins_list(*probe);
+        }
+        Some(Commands::Capabilities { json }) => {
+            entry::run_capabilities_list(*json);
+        }
         Some(Commands::Guard { path, strict }) => {
             // 意图路由收敛：guard 经 AutoOrchestrator 分类（SecurityAudit）后走治理检查
             let orchestrator = neotrix::l6_meta::nt_auto_orchestrator::AutoOrchestrator::new();
@@ -1229,16 +1276,81 @@ fn main() {
         None => {
             if cli.standalone {
                 run_standalone_mode(cli.stage);
-            } else if cli.agent {
-                entry::run_agent_tui(&cli.profile);
-            } else if cli.serve {
-                run_background_daemon(&cli.addr, &cli.profile);
-            } else if cli.headless {
-                run_headless_mode(&cfg, &cli.profile);
             } else {
                 run_interactive(&cfg, &cli.profile);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_surface_tests {
+    //! CLI 面完整性：clap 结构自检 + 新子命令可解析。
+    //!
+    //! `debug_assert` 会把重复 flag、非法 short 冲突、缺失 value_name
+    //! 之类**声明期错误**变成测试红 —— 增删子命令时第一道门。
+
+    use super::{Cli, Commands};
+    use clap::{CommandFactory, Parser};
+
+    /// clap 结构自检（增删改子命令/flag 后必过）。
+    #[test]
+    fn clap_structure_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    /// 新增面可解析：doctor / plugins / config list。
+    #[test]
+    fn new_surface_parses() {
+        let cli = Cli::try_parse_from(["neotrix", "doctor"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Doctor { json: false })));
+        let cli = Cli::try_parse_from(["neotrix", "doctor", "--json"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Doctor { json: true })));
+        let cli = Cli::try_parse_from(["neotrix", "plugins", "--probe"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Plugins { probe: true })));
+        let cli = Cli::try_parse_from(["neotrix", "capabilities"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Capabilities { json: false })));
+        let cli = Cli::try_parse_from(["neotrix", "config", "list", "--json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Some(Commands::Config { command: super::ConfigCommands::List { json: true } })
+        ));
+    }
+
+    /// 删掉的遗留全局 flag 必须拒绝（--serve/--headless/--agent/--addr）。
+    /// 若未来恢复某模式，先恢复 flag 再改本测试 —— 静默回退等于假开关。
+    #[test]
+    fn removed_legacy_flags_are_rejected() {
+        for argv in [
+            vec!["neotrix", "--serve"],
+            vec!["neotrix", "--headless"],
+            vec!["neotrix", "--agent"],
+            vec!["neotrix", "--addr", "127.0.0.1:9999"],
+        ] {
+            assert!(
+                Cli::try_parse_from(argv.clone()).is_err(),
+                "{argv:?} 应被拒绝（已删全局 flag）"
+            );
+        }
+    }
+
+    /// `--standalone` 保留（无子命令等价物，不可误删）。
+    #[test]
+    fn standalone_flag_survives() {
+        let cli = Cli::try_parse_from(["neotrix", "--standalone"]).unwrap();
+        assert!(cli.standalone);
+        assert!(cli.command.is_none());
+    }
+
+    /// browse 族 `--json` 可解析（机器可读契约）。
+    #[test]
+    fn browse_family_json_parses() {
+        let cli = Cli::try_parse_from(["neotrix", "browse", "https://example.com", "--json"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Browse { json: true, .. })));
+        let cli = Cli::try_parse_from(["neotrix", "browse-act", "acts.json"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::BrowseAct { json: false, .. })));
+        let cli = Cli::try_parse_from(["neotrix", "login", "https://example.com", "--json"]).unwrap();
+        assert!(matches!(cli.command, Some(Commands::Login { json: true, .. })));
     }
 }
 
