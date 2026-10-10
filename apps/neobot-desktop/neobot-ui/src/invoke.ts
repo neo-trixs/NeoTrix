@@ -160,10 +160,12 @@ export type NTCommandArgs = {
   neobot_provider_remove: { name: string };
   /** `neobot_provider_toggle(name: String, enabled: bool)` */
   neobot_provider_toggle: { name: string; enabled: boolean };
-  /** `neobot_memory_get()` */
-  neobot_memory_get: undefined;
-  /** `neobot_memory_set(text: String)` */
-  neobot_memory_set: { text: string };
+  /** `neobot_memory_list()` */
+  neobot_memory_list: undefined;
+  /** `neobot_memory_add(text: String)` */
+  neobot_memory_add: { text: string };
+  /** `neobot_memory_undo()` */
+  neobot_memory_undo: undefined;
   /** `neobot_routine_list()` */
   neobot_routine_list: undefined;
   /** `neobot_skills()` */

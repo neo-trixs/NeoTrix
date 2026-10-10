@@ -1108,7 +1108,58 @@ function renderInspector(): void {
       : tasks.slice(0, 10).map((t) =>
           `<div class="sline"><span class="k">${esc(t.status)}</span><span class="v">${esc(t.title.slice(0, 24))}</span></div>`
         ).join("")) +
-    `</div>`;
+    `</div>` +
+    // ⭐ 机器人（Go Bots in this chat：名册行 + 管理；⛔ 我方名册是人类成员，无 bot DM，行只展示+进管理页）
+    `<div class="nb-inspector-sec"><h3>机器人（${c.members.length}）</h3>` +
+    (c.members.length === 0
+      ? `<div class="empty-note">暂无成员</div>`
+      : c.members.slice(0, 8).map((m) =>
+          `<div class="sline"><span class="avatar" style="width:22px;height:22px;font-size:9px;background:${avatarBg(m)}">${esc(m.slice(0, 1).toUpperCase())}</span><span class="k">${esc(m)}</span><span class="v"></span></div>`
+        ).join("")) +
+    `<div class="btnrow"><button class="btn" data-inspect="members">成员管理</button></div></div>` +
+    // ⭐ 记忆（Go Memory：Notes 行 + 预算；⛔ 我方全局 MEMORY.md，无 per-bot，行标全局；异步另填）
+    `<div class="nb-inspector-sec"><h3>记忆</h3><div id="inspector-memory"><div class="empty-note">读取中…</div></div></div>`;
+  void refreshInspectorMemory();
+}
+// ⭐ 记忆异步填（renderInspector 同步骨架先出，记忆另起；⛔ 失败留字不炸骨架）。
+async function refreshInspectorMemory(): Promise<void> {
+  const box = document.querySelector<HTMLElement>("#inspector-memory");
+  if (!box) return;
+  try {
+    const v = await ntInvoke<{ lines: string[]; bytes: number; cap: number; revisions: number }>("neobot_memory_list", {});
+    const used = v.cap > 0 ? Math.min(100, Math.round((v.bytes / v.cap) * 100)) : 0;
+    box.innerHTML =
+      `<div class="sline"><span class="k">笔记</span><span class="v">${v.lines.length} 条 · ${used}%</span></div>` +
+      (v.lines.length === 0
+        ? `<div class="empty-note">暂无记忆（全局，每轮注入）</div>`
+        : v.lines.slice(-5).map((ln) => `<div class="sline"><span class="v" style="text-align:left">${esc(ln.slice(0, 60))}</span></div>`).join("")) +
+      `<div class="btnrow"><button class="btn" data-inspect="mem-add">记一条</button><button class="btn" data-inspect="mem-undo">撤销</button></div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="empty-note">记忆不可读：${esc(String(e).slice(0, 40))}</div>`;
+  }
+  box.querySelectorAll<HTMLButtonElement>("[data-inspect]").forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset["inspect"] ?? "";
+      if (k === "mem-add") {
+        askInput("记一条（进全局 MEMORY.md）", "", async (v) => {
+          if (!v.trim()) return;
+          try { await ntInvoke("neobot_memory_add", { text: v.trim() }); toast("已记住"); }
+          catch (e) { toast(String(e).slice(0, 60), "err"); }
+          void refreshInspectorMemory();
+        });
+      } else if (k === "mem-undo") {
+        askConfirm("撤销上一版记忆？", async () => {
+          try {
+            const ok = await ntInvoke<boolean>("neobot_memory_undo", {});
+            toast(ok ? "已撤销" : "无可撤销");
+          } catch (e) { toast(String(e).slice(0, 60), "err"); }
+          void refreshInspectorMemory();
+        });
+      } else if (k === "members") {
+        openConvoMembers(currentConvo());
+      }
+    };
+  });
 }
 function setInspector(open: boolean): void {
   $("inspector").classList.toggle("hidden", !open);

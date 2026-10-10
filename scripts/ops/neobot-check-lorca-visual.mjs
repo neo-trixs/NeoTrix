@@ -40,6 +40,7 @@ const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.
 const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.ts"), "utf-8");
 const TS_PALETTE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/palette.ts"), "utf-8");
 const TS_COMP = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/composer.ts"), "utf-8");
+const TS_INVOKE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/invoke.ts"), "utf-8");
 const RUST = readFileSync(join(ROOT, "apps/neobot-desktop/src/commands.rs"), "utf-8");
 
 let fail = 0;
@@ -196,5 +197,14 @@ check("㉘ 设置主窗内页（settings-view/setnav 在 index；独立窗全退
   RUST.includes("删 neobot_settings_window"),
   "设置内页化缺件或独立窗残留");
 
-console.log(fail === 0 ? "\nALL PASS (28/28)" : `\n${fail} FAIL`);
+check("㉙ 检查器记忆/机器人两节（refreshInspectorMemory + 管理入口）",
+  TS_MAIN.includes("refreshInspectorMemory") &&
+  TS_MAIN.includes("neobot_memory_add") &&
+  TS_MAIN.includes("data-inspect=\"members\""),
+  "检查器两节缺失");
+check("㉚ invoke 类型与后端同名（memory_list/add/undo，无 get/set 旧名）",
+  TS_INVOKE.includes("neobot_memory_list") && !TS_INVOKE.includes("memory_get"),
+  "invoke 记忆类型过期");
+
+console.log(fail === 0 ? "\nALL PASS (30/30)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);
