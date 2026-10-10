@@ -61,6 +61,23 @@ KB open 路径对拿不到锁是**优雅降级**的（「continue without exclus
 但**写路径是无条件阻塞**。⇒ 只有在「锁真被别的进程占着」时才暴露；
 单机单进程跑测试永远碰不到。
 
+### 4.1 ⭐ 更深一层：同进程内多实例也互斥（2026-10-10 复测发现）
+
+修完 §5 后复测暴露**结构性根因**：`file_lock_held` 是**每个 `KnowledgeBase` 实例各一份**，
+而 daemon **在一个进程内 `open` 了 3 次 KB**（日志实测 3 行 `[KB] opened at`）。
+flock 按 open-file-description 生效 ⇒ **同进程的这 3 个实例也互斥**。
+
+实测锁归属：1 个 `acquired exclusive file lock`、2 个 `file lock busy/failed`，
+并导致 `insert_or_get_node` 报 `File lock: KB exclusive lock unavailable`。
+
+⇒ 原 P0 的准确表述不是「别的进程占锁」，而是：
+**daemon 单进程内 3 个 KB 实例抢同一把 flock，只有 1 个能写，其余降级。**
+跨进程只是把概率推高（profile 未隔离时必然发生）。
+
+**正解（未做）**：进程级按路径共享的锁注册表（`static Mutex<HashMap<PathBuf, Arc<LockEntry>>>`），
+引用计数 + 末位释放，使同进程多实例复用同一把锁；或改为单写者 + 内部队列。
+⛔ 改动面涉及 KB 构造与生命周期，需 owner 决策后再动。
+
 ## 5. 修法与实施状态
 
 **已实施**（`a018724f6`，取建议 1「最小改动」）：
