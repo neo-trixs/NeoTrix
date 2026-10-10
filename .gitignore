@@ -86,6 +86,14 @@ bazel-neotrix-ios
 *.db-wal
 *.db-journal
 
+# 2026-10-10：知识库本体是**运行期状态**（本机实测已达 7.2GB 表观大小），
+# 从前只 ignore 了它的 WAL/SHM 侧车，漏了本体 ⇒ 它一直以 `??` 躺在
+# `git status` 里，任何一次 `git add -A` 都会把它拖进提交。
+# ⛔ 连带 profile 隔离后的 `~/.neotrix/profiles/*/knowledge.db`（不在仓库内，
+#    但仓库根这份必须挡住）。schema 与内容一律走 sqlite 迁移，不入库。
+.neotrix/knowledge.db
+.neotrix/knowledge.lock
+
 # Ad-hoc test scratch dirs
 *_test_tmp/
 
