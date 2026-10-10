@@ -1,0 +1,1528 @@
+/* NeoBot 桌面端 — 液态玻璃统一主题（浅色单主题）。
+ * 语言：frosted glass + hairline + 柔投影；字号五档 / 圆角五档 / 边线单 token。
+ * TS 侧单一源见 theme.ts（THEME/BUILTIN_THEMES/BALL/AVATAR_BG），两边值必须同步；
+ * 主题切换链：设置窗口选模板 → neobot:theme 事件 → 主窗口 applyTheme（CSS 变量 +
+ * 果球体色）→ 持久化 localStorage。 */
+:root {
+  /* 侧栏宽度：原 --w-convs 是工作台遗留（workbench convs），工作台已删，
+     名字误导；侧栏宽度本身仍需要，所以就地正名为 --w-side。 */
+  --w-side: 320px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+  /* —— 品牌（极简雪域：冰蓝 + 雪青 + 墨灰） —— */
+  --skype: #1473C8;
+  --skype-deep: #0F5A9E;
+  --skype-ink: #11191C;
+  --sky-50: #FCFCFC;
+  --sky-100: #F5F6F7;
+  --sky-200: #EEEEF0;
+  --coral: #AA4A45;
+  --coral-deep: #8C3A36;
+  --gold: #B8892B;
+  --gold-deep: #8F6A1F;
+  --whisper: #7b6cb0;
+  --avail: #1F8A4C;
+  --ink-900: #11191C;
+  --ink-700: #3C474D;
+  --ink-500: #697176;
+  --ink-300: #9AA1A6;
+  --ink-200: #D5D8DB;
+  /* —— 字号五档 —— */
+  --fs-micro: 10.5px;
+  --fs-mini: 11.5px;
+  --fs-sub: 12.5px;
+  --fs-body: 13.5px;
+  /* —— 圆角五档 —— */
+  --r-s: 8px;
+  --r-l: 14px;
+  --r-pill: 999px;
+  /* —— 边线单 token —— */
+  --line: rgba(17, 25, 28, 0.10);
+  --line-soft: rgba(17, 25, 28, 0.06);
+  /* —— 玻璃 —— */
+  --glass: rgba(255, 255, 255, 0.78);
+  --glass-strong: rgba(255, 255, 255, 0.92);
+  /* —— 实面（选中态底，设置 seg 共用；深色下覆盖） —— */
+  --cloud: #FFFFFF;
+  --glass-blur: blur(18px) saturate(1.5);
+  /* —— 字体（设置窗口切换，见 theme.ts FONT_FACES） —— */
+  --font-body: "Manrope", system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* —— 投影（雪域收淡一半，更透） —— */
+  --shadow-soft: 0 2px 8px -2px rgba(17, 25, 28, 0.08);
+  --shadow-pop: 0 12px 28px -8px rgba(17, 25, 28, 0.16), 0 0 0 1px rgba(17, 25, 28, 0.05);
+  --shadow-glass: 0 8px 24px -8px rgba(17, 25, 28, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+  /* ── alpha 档 (2026-09-29): 彩色 rgba 曾以字面量散在 39 处, vite 会把它们
+     压成 8 位 hex ⇒ 按 hex 扫描的"无硬编码"门完全看不见它们。统一收进
+     token 后, 换视觉语言只需改这一处。 */
+  --skype-a08: rgba(20, 115, 200, 0.08);
+  --skype-a35: rgba(20, 115, 200, 0.35);
+  --skype-a55: rgba(20, 115, 200, 0.55);
+  --coral-a40: rgba(170, 74, 69, 0.40);
+  --whisper-a30: rgba(110, 99, 168, 0.30);
+  --ink-a06: rgba(17, 25, 28, 0.06);
+  --sky-wash: rgba(252, 252, 252, 0.90);
+  --gold-a50: rgba(184, 137, 43, 0.50);
+  --gold-a55: rgba(184, 137, 43, 0.55);
+  --coral-a80: rgba(170, 74, 69, 0.80);
+  --skype-a65: rgba(20, 115, 200, 0.65);
+  --ball-66: rgba(17, 25, 28, 0.66);
+  --ball-70: rgba(17, 25, 28, 0.70);
+  --ball-86: rgba(17, 25, 28, 0.86);
+
+  /* ── 对标 openmuse ui.tsx:18 colors（2026-09-29 精读后补齐）── */
+  --mark-size: 34px;   /* 列表头像尺寸兜底。以前由 renderMark() 逐个内联覆盖,
+                        水母撤下后已无人再设它 ⇒ 值统一成兜底值本身。 */
+  --accent: #C8E7FF;
+  --accent-ink: #1473C8;
+    --tint-green: #E3F3E8;
+  --tint-green-ink: #1F6B3C;
+    --tint-lavender: #F0EEFA;
+  --tint-lavender-ink: #4A3F7A;
+    --tint-orange: #FDF0DF;
+    --tint-orange-ink: #8A5A1E;
+  --tint-danger-bg: #FBEFED;
+  --sky-blue: #EDF7FD;
+  --r-card: 23px;
+  --r-chip: 20px;
+  --r-icon: 13px;
+
+  /* ── 精确对齐 openmuse `apps/mobile/src/ui.tsx` + `chat.tsx`（2026-09-29）──
+     数值全部来自源码，不是目测；上一版组件层是目测的。
+     ⛔ 一行只准一个 token：门 css_只引用按「行首一个 --x:」解析，
+        一行挤多个会让后面的**静默被判为未定义**。同理每行必带分号。
+        （这两条都是本轮实测踩出来的，不是先验。） */
+
+  /* ── 文字层级 (openmuse ui.tsx:35-46) ── */
+  --fs-msg: 16px;
+    /* openmuse s.text 改 16/24（消息正文；我此前 15px/1.62 是目测） */
+  --lh-msg: 24px;
+    /* openmuse s.muted 行高 */
+  --fs-muted: 14px;
+    /* openmuse s.muted 字号 */
+  --lh-muted: 21px;
+    /* openmuse s.muted 行高 */
+  --fs-code: 14px;
+    /* openmuse codeInline/codeBlock */
+  --lh-code: 22px;
+    /* openmuse s.small 行高 */
+  --fs-label: 10px;
+    /* openmuse s.label */
+  --lh-label: 17px;
+    /* openmuse s.label letterSpacing */
+
+  /* ── 组件底色 (openmuse ui.tsx:18 / 47-113) ── */
+  --card-bg: #FFFFFF;
+    /* openmuse colors.card */
+  --canvas: #FCFCFC;
+    /* openmuse colors.canvas（同时是 chip 底） */
+  --btn-secondary: #F1F2F3;
+    /* openmuse s.secondary */
+  --code-bg: #E2E4E7;
+    /* openmuse codeBlock/codeInline 同色 */
+  --sheet-shade: rgb(35 48 44 / 0.25);
+    /* openmuse s.error */
+
+  /* ── 组件尺寸 (openmuse ui.tsx:47-113) ── */
+  --btn-h: 42px;
+    /* openmuse Button 最小高 */
+  --btn-px: 17px;
+    /* openmuse Button 水平内边距 */
+  --btn-py: 10px;
+    /* openmuse Button 垂直内边距 */
+  --btn-r: 24px;
+    /* openmuse Button 圆角 */
+  --btn-sm-h: 38px;
+    /* openmuse Button small 最小高 */
+  --btn-sm-px: 13px;
+    /* openmuse Button small 水平内边距 */
+  --btn-sm-py: 7px;
+    /* openmuse Button small 垂直内边距 */
+  --btn-ico: 15px;
+    /* openmuse 图标直径 */
+  --btn-press-scale: 0.98;
+    /* openmuse Sheet 宽 */
+  --sheet-w-wide: 1050px;
+    /* openmuse Sheet 宽（wide） */
+  --divider-gap: 18px;
+    /* openmuse divider marginVertical */
+
+
+  /* ── 动效刻度（规范化的唯一真源）─────────────────────────────────
+     为什么需要：改这一版之前，全站 transition 的时长是**裸数字**——0.1/0.12/
+     0.14/0.15/0.18s 混着写，缓动函数只有 5 处写了 `ease`、其余 12 处靠默认值。
+     结果是「同一种反馈在不同控件上快慢不一」，没人能判断哪个是有意的。
+
+     刻度按**反馈的物理性质**分档，不是按数值凑的：
+       fast   —— 按下/悬停。必须**立刻**响应，慢了就显得「粘」。
+       base   —— 常态过渡（hover 变色、展开），绝大多数交互用它。
+       slow   —— 大面入场（列表、面板），需要看得清过程。
+       slower —— 强调级（大窗显隐）。
+     缓动同理：进出场用减速（decel，人眼看着舒服），离场用加速（exit，别拖）。
+     新增动效**一律**用这四个 token，不要再写裸数字。 */
+  --dur-fast: 100ms;
+  --dur-base: 150ms;
+  --dur-slow: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    /* 距底小于此值才自动跟随，否则浮出「Latest messages」 */
+
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; color: var(--ink-900);
+  font-family: var(--font-body);
+  font-size: var(--fs-body); overflow: hidden;
+  background:
+    radial-gradient(ellipse 55% 38% at 8% 0%, var(--skype-a08), transparent 65%),
+    radial-gradient(ellipse 45% 36% at 95% 100%, var(--coral-a40), transparent 65%),
+    radial-gradient(ellipse 40% 30% at 85% 8%, var(--whisper-a30), transparent 65%),
+    var(--sky-100);
+}
+button { font-family: inherit; }
+.hidden { display: none !important; }
+
+
+/* —— 顶层 —— */
+/* 单列：图标轨已于 2026-09-29 删除，侧栏直接顶到左边。
+   此前是 `72px minmax(0,1fr)`（轨 + 主体），轨里只剩一个恒亮的「对话」按钮。 */
+.app { display: grid; grid-template-columns: minmax(0, 1fr); height: 100vh; }
+/* 工作台(右栏)已删除 2026-09-29: 三列 → 两列(对话列表 + 对话)。 */
+/* `min-height: 0` 不是保险，是**必需**：`.body` 是 `.app`（height:100vh）的
+   grid item，而 grid item 默认 `min-height: auto` —— 它不肯收缩到内容高度以下。
+   缺这一行时实测（headless Chrome，40 会话 + 60 消息）：
+
+       .app          h=900    ← 100vh 对
+       .body         h=2782   ← 被内容撑开
+       .convs-scroll h=2680   可滚动=false
+       .composer     bottom=2782（视口外 1882px）
+
+   即：会话列表永远不滚动、输入框被顶到屏幕外。`overflow-y: auto` 在
+   `.convs-scroll` 上写对了也没用 —— 它的父级根本没收窄。 */
+.body { display: grid; grid-template-columns: var(--w-side) minmax(0, 1fr); min-height: 0; }
+/* 分区兜底：右栏只占自己的 grid 轨道，永不遮盖中间对话区 */
+.chat { min-width: 300px; }
+/* 拖拽条绝对悬浮，不占 grid 格子（占格会把右栏挤到下一行左下角） */
+.grip { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -3px; cursor: col-resize; z-index: 5; border-radius: 4px; transition: background var(--dur-base) var(--ease-standard); }
+#grip-convs { left: var(--w-side); }
+.grip:hover, .grip.drag { background: var(--skype-a35); }
+
+.avatar { border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; position: relative; flex-shrink: 0; box-shadow: var(--shadow-soft); }
+.avatar .dot { position: absolute; width: 12px; height: 12px; border-radius: 50%; bottom: -1px; right: -1px; box-shadow: 0 0 0 2.5px var(--sky-wash); }
+
+/* —— 会话栏（玻璃） —— */
+.convs { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-right: 1px solid var(--line-soft); display: flex; flex-direction: column; min-height: 0; }
+.sec-title { padding: 12px 12px 4px; font-size: var(--fs-micro); font-weight: 700; color: var(--ink-300); letter-spacing: 0.12em; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; }
+.sec-title .count { color: var(--ink-200); font-weight: 400; letter-spacing: normal; }
+/* 选中行左 accent 条（Telegram 式 pill＋品牌光，纯展示）。 */
+/* 行悬停快捷（置顶/免打扰；Telegram 式免进菜单） */
+/* 行内 span 动作（button 壳内禁套 button，用 span 充数，行为一致） */
+/* snippet 优先态：草稿珊瑚、正在输入品牌蓝（纯展示，.pv 基样式不动）。 */
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: 1px; }
+@keyframes pulse-soft { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+/* trace 工具图标（Mac 单色线条，继承 muted 色） */
+.trace-ic { display: inline-flex; vertical-align: -1px; margin-right: 5px; color: var(--ink-300); }
+.chip-btn { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.75); border-radius: var(--r-pill); padding: 3px 10px; font-size: var(--fs-sub); color: var(--ink-700); cursor: pointer; }
+.chip-btn:hover { border-color: var(--sky-200); color: var(--skype-deep); }
+.chip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.chip-btn.danger:hover { border-color: var(--coral); color: var(--coral-deep); }
+.chip-btn.on { border-color: var(--skype); color: var(--skype-deep); background: var(--sky-50); font-weight: 700; }
+
+/* —— 中间对话 —— */
+.chat { display: flex; flex-direction: column; min-height: 0; }
+/* 对话内搜索框（搜索本会话）: 磨砂不透明。复用 --glass-strong + --glass-blur,
+   脱节。input 自身再叠一层更实的底, 否则输入区透出后面的消息文字。 */
+.msg.search-hide { display: none; }
+#view-convos .thread { flex: 1; }
+/* `.thread` 只需 `flex: 1` + `overflow-y: auto`，**不需要**自己的
+   `min-height: 0` —— 这一点是量出来的，不是推出来的：
+   删掉它重跑 `scripts/check-layout.mjs`，`.thread` 仍是 h=781 / scrollH=2651 /
+   正常滚动，`.composer` 仍在视口内。因为 `.chat` 自己已经是
+   `min-height: 0` 的 flex column，`.thread` 的 `auto` 下限不会传导上去。
+   （对照：`.body` 的那行 `min-height: 0` 是**必需**的，删掉立刻崩。） */
+/* 滚动发生在**外层** .thread-scroll（openmuse chat.tsx:560-573 要把
+   「Latest messages」浮层相对滚动容器定位）。内层只排版。
+   ⚠️ 我先前只在 HTML 套了层却没搬 overflow，结果 .thread 仍是滚动容器，
+   而 followTail() 读的是 threadScroll 的几何 → distance 恒 0 → 浮层永不出现。
+   是 check-layout.mjs 打出 ovf:auto/clientH 才看出来的，肉眼完全分不出。 */
+.thread { flex: 1; padding: 20px clamp(16px, 4vw, 40px); }
+.msg { display: flex; flex-wrap: wrap; gap: 10px; margin: 13px 0; max-width: 85%; animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; position: relative; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.msg.user { margin-left: auto; flex-direction: row-reverse; max-width: 85%; }
+.msg.bot { max-width: 100%; }
+/* 过程系统行（任务事件入流） */
+.sysline { display: flex; justify-content: center; margin: 10px 0; }
+.sysline span { font-size: var(--fs-mini); color: var(--ink-500); background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(6px); border: 1px solid var(--line-soft); border-radius: var(--r-pill); padding: 3px 12px; }
+@keyframes bounce-dot { 0%, 60%, 100% { transform: none; opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
+.hero { margin: 0 28px 12px; background: var(--glass-strong); backdrop-filter: blur(10px); border: 1px solid var(--gold-a55); border-radius: var(--r-l); padding: 12px 16px; box-shadow: var(--shadow-pop); font-size: var(--fs-body); }
+.hero b { color: var(--gold-deep); }
+
+/* —— 作曲区（单框白胶囊） —— */
+.composer { padding: 10px 20px 14px; }
+.inputrow { display: flex; flex-direction: column; background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: 28px; padding: 12px 12px 8px 18px; box-shadow: var(--shadow-glass); }
+.inputrow:focus-within { border-color: var(--sky-100); }
+.actionbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+.actionbar .aright { display: flex; align-items: center; gap: 8px; }
+#input { flex: 1; resize: none; font-family: inherit; font-size: var(--fs-body); line-height: 1.5; max-height: 120px; padding: 2px 0; border: none; outline: none; background: transparent; color: var(--ink-900); }
+/* ⭐ 2026-10-09 删：与 979 行的 #btn-send 重复定义。⛔ 重复靠源码顺序决胜负，是定时炸弹。留 979 版（32px 精炼版）。 */
+#btn-agent:disabled { opacity: 0.4; cursor: wait; }
+.tok-est { font-size: var(--fs-micro); color: var(--ink-300); font-variant-numeric: tabular-nums; padding-right: 8px; }
+
+/* —— 右智能画板（玻璃） —— */
+.pagehead .pv { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card { background: rgba(255, 255, 255, 0.82); backdrop-filter: blur(8px); border: 1px solid var(--line-soft); border-radius: var(--r-l); padding: 12px 14px; margin-bottom: 12px; box-shadow: var(--shadow-soft); font-size: var(--fs-body); }
+.card h4 { margin: 0 0 8px; font-size: var(--fs-mini); text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-300); }
+.card .kv { display: flex; justify-content: space-between; padding: 3px 0; font-size: var(--fs-body); }
+.card .k { color: var(--ink-500); }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: var(--fs-sub); }
+.muted { color: var(--ink-500); font-size: var(--fs-body); }
+.audit-line { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: var(--fs-sub); }
+.audit-line:last-child { border-bottom: none; }
+
+/* —— 空态（极简，2026-09-27：建议按钮下线，只留一行问候） —— */
+.empty-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; padding: 34px 20px; text-align: center; }
+.empty-hero.minimal { gap: 0; }
+.empty-hero.minimal .empty-title { font-size: 20px; letter-spacing: 0; font-weight: 600; color: var(--ink-500); }
+.empty-title { font-size: 26px; letter-spacing: -0.5px; font-weight: 800; }
+
+/* —— 右键菜单 / toast / 确认框（玻璃） —— */
+.ctxmenu { position: fixed; z-index: 70; min-width: 168px; background: var(--glass-strong); backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-pop); padding: 4px; }
+.ctxmenu button { display: block; width: 100%; text-align: left; border: none; background: transparent; border-radius: var(--r-s); padding: 7px 12px; font-size: var(--fs-body); cursor: pointer; color: var(--ink-900); }
+.ctxmenu button:hover:not(:disabled) { background: var(--sky-50); }
+.ctxmenu button:disabled { opacity: 0.4; cursor: not-allowed; }
+.ctxmenu button.danger { color: var(--coral-deep); }
+.ctxmenu button.danger:hover:not(:disabled) { background: var(--coral); }
+#toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; }
+.toast { background: var(--glass-strong); backdrop-filter: blur(10px); border: 1px solid var(--line-soft); border-radius: var(--r-l); padding: 10px 16px; font-size: var(--fs-body); box-shadow: var(--shadow-pop); animation: rise 0.3s backwards; max-width: 320px; }
+.toast.ok { border-left: 3px solid var(--avail); }
+.toast.err { border-left: 3px solid var(--coral); }
+.scrim { position: fixed; inset: 0; background: var(--ink-a06); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 60; }
+.confirm-box { background: var(--glass-strong); backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: 16px; padding: 20px; width: 340px; box-shadow: var(--shadow-pop); font-size: var(--fs-body); }
+#confirm-input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: var(--fs-body); margin: 10px 0 2px; outline: none; background: rgba(255, 255, 255, 0.9); }
+#confirm-input:focus { border-color: var(--sky-200); }
+.btn { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.8); border-radius: 10px; padding: 7px 14px; font-size: var(--fs-body); cursor: pointer; color: var(--ink-900); }
+.btn:hover { border-color: var(--sky-200); color: var(--skype-deep); }
+.btn.primary { background: var(--skype); border-color: var(--skype); color: #fff; font-weight: 700; }
+.btn.primary:hover { background: var(--skype-deep); }
+.btn.danger { color: var(--coral-deep); border-color: var(--coral-a40); }
+.btn.danger:hover { border-color: var(--coral); color: var(--coral-deep); }
+.btnrow { display: flex; gap: 8px; margin: 10px 0; }
+.preview { background: var(--sky-wash); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px; max-height: 280px; overflow: auto; font-size: var(--fs-sub); white-space: pre-wrap; }
+.rowline { display: flex; gap: 8px; margin-bottom: 8px; }
+.rowline input { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: var(--fs-body); background: rgba(255, 255, 255, 0.9); outline: none; }
+.rowline input:focus { border-color: var(--sky-200); }
+/* 附件 chips / 模型切换 / 新建勾选 / 小列表（主窗） */
+.attchips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.attchips:empty { display: none; }
+.attchip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: rgba(255,255,255,0.85); border-radius: var(--r-pill); padding: 3px 6px 3px 10px; font-size: var(--fs-sub); }
+.attchip img { width: 26px; height: 26px; object-fit: cover; border-radius: 6px; }
+.attchip button { border: none; background: transparent; cursor: pointer; color: var(--ink-300); border-radius: 50%; padding: 2px 6px; }
+.attchip button:hover { color: var(--coral-deep); }
+.modelbtn { border: 1px solid var(--line); background: rgba(255,255,255,0.8); border-radius: var(--r-pill); padding: 5px 12px; font-size: var(--fs-sub); color: var(--ink-700); cursor: pointer; max-width: 190px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modelbtn:hover { border-color: var(--sky-200); color: var(--skype-deep); }
+.modelpanel { position: absolute; left: 12px; bottom: calc(100% + 8px); width: max-content; min-width: 220px; max-width: min(430px, 92%); background: var(--glass-strong); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-pop); padding: 6px; max-height: 280px; overflow-y: auto; z-index: 20; }
+.composer { position: relative; }
+.modelpanel .mp-group { font-size: var(--fs-micro); font-weight: 700; color: var(--ink-300); text-transform: uppercase; letter-spacing: 0.1em; padding: 8px 10px 3px; }
+.modelpanel button.mrow { display: flex; width: 100%; align-items: baseline; gap: 8px; border: none; background: transparent; border-radius: var(--r-s); padding: 7px 10px; font-size: var(--fs-body); cursor: pointer; color: var(--ink-900); text-align: left; }
+.modelpanel button.mrow:hover { background: var(--sky-50); }
+.modelpanel button.mrow.on { color: var(--skype-deep); font-weight: 700; }
+.modelpanel button.mrow .mid { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modelpanel button.mrow .mown { font-size: var(--fs-mini); color: var(--ink-300); margin-left: auto; white-space: nowrap; }
+.mini-list { list-style: none; margin: 4px 0; padding: 0; }
+.mini-list li { display: flex; gap: 8px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-body); }
+.mini-list li:last-child { border-bottom: none; }
+/* 果球交互态（data-state 由 paintConvo 写入，与主题 token 同源） */
+.ballmount[data-state~="sel"] svg { filter: drop-shadow(0 0 5px var(--skype-a65)); }
+.ballmount[data-state~="muted"] svg { filter: saturate(0.45) brightness(1.04); }
+.ballmount[data-state~="unread"] svg { filter: drop-shadow(0 0 5px var(--coral-a80)); animation: ball-pulse 1.6s ease-in-out infinite; }
+.ballmount[data-state~="busy"] svg { animation: ball-bounce 1.2s ease-in-out infinite; }
+@keyframes ball-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes ball-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.msg .attimg { max-width: 220px; border-radius: 10px; margin: 6px 0 2px; display: block; }
+.msg video.attimg { max-height: 200px; }
+/* 媒体智能排版（16:9 视频卡＋条形音频器；旧 video.attimg 兼容保留） */
+.msg .attvid { width: 100%; max-width: 320px; aspect-ratio: 16 / 9; border-radius: 10px; margin: 6px 0 2px; display: block; background: #000; }
+.msg .attaudio { width: 100%; max-width: 280px; height: 36px; margin: 6px 0 2px; display: block; }
+.attfile { display: inline-flex; gap: 6px; align-items: center; font-size: var(--fs-sub); background: var(--ink-a06); border-radius: 8px; padding: 4px 10px; margin-top: 6px; }
+.msg.user .attfile { background: rgba(255,255,255,0.2); }
+.icon-btn { border: none; background: transparent; color: var(--ink-500); cursor: pointer; border-radius: var(--r-s); padding: 6px; display: grid; place-items: center; }
+.icon-btn:hover { background: var(--sky-50); color: var(--skype-deep); }
+.pill { background: var(--sky-50); border: 1px solid var(--sky-200); color: var(--skype-ink); border-radius: var(--r-pill); padding: 3px 12px; font-size: var(--fs-sub); }
+.pill.warn { background: var(--sky-100); border-color: var(--gold-a50); color: var(--gold-deep); }
+/* 长消息折叠 */
+.msg details { margin: 0; }
+.msg summary { cursor: pointer; color: var(--skype-deep); font-size: var(--fs-sub); margin-top: 4px; }
+.msg .preview-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 对话内任务节点卡（画板任务信息入流） */
+.tasknode { min-width: 230px; }
+.tn-head { display: flex; align-items: center; gap: 7px; font-size: var(--fs-body); margin-bottom: 5px; }
+.tn-meta { font-size: var(--fs-sub); color: var(--ink-500); margin-bottom: 8px; }
+.tn-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+/* 已读回执显隐（设置·隐私；Telegram 隐私对照） */
+html[data-reads="off"] .ticks { display: none; }
+/* 聊天壁纸（设置·外观；Telegram 壁纸对照：雪域/浅灰/深蓝/无） */
+/* 壁纸统一画在 body 层，.body/.convs/.chat/.thread 透底贯通（同 data-wall 变量控制；
+ * backdrop-filter 与 hairline 原样保留，玻璃质感不丢；snow 沿用 body 基线渐变） */
+html[data-wall="snow"] .body, html[data-wall="snow"] .convs, html[data-wall="snow"] .chat, html[data-wall="snow"] .thread { background: transparent; }
+html[data-wall="mist"] body { background: var(--sky-100); }
+html[data-wall="mist"] .body, html[data-wall="mist"] .convs, html[data-wall="mist"] .chat, html[data-wall="mist"] .thread { background: transparent; }
+html[data-wall="abyss"] body { background: linear-gradient(180deg, var(--ink-900), var(--ink-900)); }
+html[data-wall="abyss"] .body, html[data-wall="abyss"] .convs, html[data-wall="abyss"] .chat, html[data-wall="abyss"] .thread { background: transparent; }
+html[data-wall="none"] body { background: transparent; }
+html[data-wall="none"] .body, html[data-wall="none"] .convs, html[data-wall="none"] .chat, html[data-wall="none"] .thread { background: transparent; }
+/* 流式气泡：增量光标 + 工具步骤行 */
+.streaming-live .caret { color: var(--skype); animation: pulse-soft 1s ease-in-out infinite; }
+.stream-steps { margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.step-line { font-size: var(--fs-sub); color: var(--ink-700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.msg code { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; background: var(--ink-a06); border-radius: 6px; padding: 1px 5px; }
+.msg pre.codeblock { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; background: var(--ink-a06); border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.msg.user code, .msg.user pre.codeblock { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.25); }
+/* ticks + 悬停动作 + 日期线（Telegram 本地版） */
+.ticks { display: inline-flex; margin-left: 6px; vertical-align: -1px; opacity: 0.85; }
+.ticks svg + svg { margin-left: -7px; }
+/* 消息动作行（WeChat 式：泡下常驻淡色行，不再悬浮遮挡；flex-basis 另起一行） */
+.msg-actions { position: static; display: flex; flex: 0 0 100%; gap: 2px; margin-top: 5px; padding: 0 2px; background: none; border: none; box-shadow: none; backdrop-filter: none; }
+.msg.user .msg-actions { justify-content: flex-end; }
+.msg.bot .msg-actions { justify-content: flex-start; }
+.msg-actions button { border: none; background: transparent; font-size: var(--fs-micro); color: var(--ink-300); cursor: pointer; border-radius: var(--r-pill); padding: 2px 8px; }
+.msg-actions button:hover { color: var(--skype-deep); background: var(--sky-100); }
+/* 气泡主题（微信 / WhatsApp，对标主流；默认雪域走上方基线） */
+/* 深色外观（浅色单主题基线上的最小深色覆盖） */
+html[data-dark="dark"] { color-scheme: dark; --ink-900: var(--sky-100); --ink-700: var(--ink-200); --ink-500: var(--ink-300); --ink-300: var(--ink-500); --line: rgba(255,255,255,.1); --line-soft: rgba(255,255,255,.07); --glass: var(--ball-66); --glass-strong: var(--ball-86); --sky-50: var(--ink-900); --sky-100: var(--ink-900); --sky-200: var(--ink-700); --cloud: var(--ink-900); }
+html[data-dark="dark"] body { background: var(--ink-900); color: var(--ink-900); }
+html[data-dark="dark"] .sysline span { background: var(--ball-70); }
+html[data-dark="dark"] .msg-actions button:hover { background: var(--sky-100); }
+/* 深色下侧栏行态同步深（浅色基线的白卡 hover/selected 在深色下会过曝，改淡白叠加） */
+html[data-dark="dark"] .row:hover { background: rgba(255, 255, 255, 0.06); }
+html[data-dark="dark"] .row.selected { background: rgba(255, 255, 255, 0.1); }
+/* 引用下标（证据出处 chip；雪域淡蓝底） */
+.cite { font-size: var(--fs-micro); color: var(--skype-deep); background: var(--sky-100); border-radius: 4px; padding: 0 3px; margin: 0 1px; font-style: normal; }
+/* 人类对话风标题行（# 号已剥离，正文加粗微缩进） */
+.htitle { font-weight: 700; font-size: var(--fs-body); margin: 8px 0 4px; }
+/* 视频直嵌卡按钮（抖音链走系统打开） */
+.chip-btn.vplay { margin: 6px 0; }
+/* 引用卡（证据行：编号 + 标题 + 原文键 + 描述；URL 永不裸贴） */
+.evlist { margin-top: 6px; border-top: 1px solid var(--line-soft); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.ev-title { font-weight: 600; color: var(--ink-900); margin: 0 6px 0 2px; }
+.ev-open { font-size: var(--fs-micro); padding: 1px 8px; }
+.ev-desc { font-size: var(--fs-sub); margin: 1px 0 0 20px; }
+.dayline { display: flex; justify-content: center; margin: 14px 0 6px; position: sticky; top: 0; z-index: 3; }
+.dayline span { font-size: var(--fs-mini); color: var(--ink-500); background: var(--glass-strong); backdrop-filter: blur(8px); border: 1px solid var(--line-soft); border-radius: var(--r-pill); padding: 3px 14px; box-shadow: var(--shadow-soft); }
+/* 启动报错条（fail-visible：空白屏杀手；常驻顶栏，点击自救） */
+#errorbar { position: fixed; top: 0; left: 0; right: 0; z-index: 999; display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: var(--fs-sub); color: var(--ink-900); background: var(--sky-100); border-bottom: 1px solid var(--gold); }
+#errorbar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-500); }
+#errorbar button { border: 1px solid var(--line); background: #fff; border-radius: var(--r-pill); padding: 2px 10px; font-size: var(--fs-sub); cursor: pointer; }
+/* 外观偏好 */
+html[data-density="compact"] .thread { padding: 12px 20px; }
+html[data-density="compact"] .msg { margin: 8px 0; }
+html[data-density="compact"] .row { padding: 7px 8px; }
+/* 外观偏好：字号五档整体跟随主题设置（所有组件只引用变量，自动统一） */
+html[data-fontsize="sm"] { --fs-micro: 10px; --fs-mini: 11px; --fs-sub: 12px; --fs-body: 13px; --fs-say: 14px; }
+html[data-fontsize="lg"] { --fs-micro: 11px; --fs-mini: 12px; --fs-sub: 13px; --fs-body: 14.5px; --fs-say: 16px; }
+/* 字体切换（设置窗口 s-face，主窗口 dataset 应用） */
+html[data-fontface="pingfang"] { --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif; }
+html[data-fontface="song"] { --font-body: "Songti SC", "STSong", "SimSun", serif; }
+html[data-fontface="round"] { --font-body: "Hiragino Maru Gothic ProN", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+/* 减弱动效：**同时**掐掉 animation 与 transition。
+ *
+ * 改这一行之前它只写 `animation: none`，于是全站 17 处 `transition` 一个都不
+ * 受「减弱」管——用户选了这个选项，界面该滑的照滑。等于设置项半失效。
+ *
+ * 用 `transition-duration: 0s` 而不是 `transition: none`：后者在部分浏览器里
+ * 会让元素的 `transition` 属性值变成 none，动画正常，只是少了延迟，达不到
+ * 「不要动效」的效果。0s 是真正把时长归零。
+ *
+ * 同时兜住系统级无障碍开关：用户没在应用里选，但 macOS 开了「减弱动态效果」，
+ * 我们也该照做——这是操作系统层面的可访问性，不该要求用户知道去哪关。 */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation: none !important;
+  transition-duration: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
+  }
+}
+html[data-msgwidth="narrow"] .msg.user { max-width: 70%; }
+html[data-msgwidth="narrow"] .msg.bot { max-width: 80%; }
+html[data-msgwidth="wide"] .msg.user { max-width: 94%; }
+html[data-msgwidth="wide"] .msg.bot { max-width: 100%; }
+/* —— 回复标签 chips（气泡顶部一行：model・mode・tools・tokens/cost；只用雪域变量，无新依赖） —— */
+.reply-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.reply-tag { display: inline-flex; align-items: center; font-size: var(--fs-micro); font-variant-numeric: tabular-nums; color: var(--ink-500); background: rgba(255, 255, 255, 0.75); border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 9px; line-height: 1.7; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.reply-tag.model { color: var(--skype-deep); border-color: var(--sky-200); background: var(--sky-100); font-weight: 700; }
+.reply-tag.mode-direct { color: var(--skype-deep); border-color: var(--sky-200); }
+.reply-tag.mode-passthrough { color: var(--whisper); border-color: var(--whisper); }
+.reply-tag.mode-fallback { color: var(--gold-deep); border-color: var(--gold); }
+.reply-tag.tools { color: var(--ink-700); }
+.reply-tag.usage { color: var(--ink-500); }
+.reply-tag.usage.unmeasured { border-style: dashed; color: var(--ink-300); }
+
+/* --- 页签条 --- */
+
+/* --- 主体 --- */
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+/* --- 行（文件树 / 搜索结果 / Git 行 / 侧聊行通用） --- */
+
+/* --- 小按钮 --- */
+
+/* --- 搜索行 / 面包屑 --- */
+
+/* --- 编辑器头 --- */
+
+/* 编辑区：textarea 在上（可编辑），高亮 pre 在下（只读镜像）。
+   两者同字体同行高，滚动同步；不用 contenteditable（光标与撤销行为不可控）。 */
+
+/* --- diff --- */
+
+/* --- 语法高亮（配合 highlight.ts 的 hl-* class） --- */
+.hl-kw { color: var(--whisper); font-weight: 600; }
+.hl-str { color: var(--avail); }
+.hl-com { color: var(--ink-300); font-style: italic; }
+.hl-num { color: var(--gold-deep); }
+
+/* --- 任务页 --- */
+
+/* --- 侧聊 --- */
+
+/* --- 提交框 --- */
+
+/* 深色外观下高亮层与代码底色需要翻过来，否则 code 块会亮得刺眼。 */
+[data-dark="dark"] .hl-com { color: var(--ink-500); }
+
+/* --- 树：缩进 + 展开箭头（补在侧边栏那一段之后） --- */
+/* 叶子留一个空位，让所有行的文件名对齐（不然缩进层级不同的行看着歪）。 */
+
+/* 侧聊：助手气泡（与用户气泡区分开，不然一屏全是自己的话） */
+
+/* 打不开的目录：不是「坏了」，是「读不了」—— 语气要中性，别吓人 */
+
+
+/* 顶栏检索结果容器：空时不占位（不用检索就完全不出现），有内容时是一层
+   磨砂卡片浮在框下方。max-height + 滚动：结果多时不把下面的内容顶出屏幕。 */
+
+/* 图标方向: 收起用左向 chevron（回到左边/上一级）。 */
+
+/* 分段标签（新建会话弹窗内的 新对话 / 发起群聊）。两态按钮, 复用既有圆角/线色,
+   不引新控件类型。 */
+.seg { display: flex; gap: 4px; margin-bottom: 10px; }
+.seg button {
+  flex: 1 1 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-s, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.seg button.on { background: var(--sky-200); border-color: var(--ink-500); }
+
+/* ── 工具步骤回执（2026-09-29）────────────────────────────────────────
+   形态取自 openmuse apps/mobile/src/computer-workspace.tsx:276 的
+   `CommandReceipt`：状态色语义化 + 工具名自包含 + 输出可折叠。
+   那边还有 startedAt/exitCode/truncated 三样，本仓这一步事件只有
+   {tool, ok, output}，故不显示没有的数据（不伪造）。 */
+.step-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-sub);
+  color: var(--ink-700);
+}
+.step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  /* 位置基线对齐圆点：状态点不是文字，别让它把行高撑起来 */
+  transform: translateY(-1px);
+}
+.step-dot.ok { background: var(--avail); }
+.step-dot.bad { background: var(--coral); }
+.step-tool { font-weight: 600; color: var(--ink-900); }
+.step-note { color: var(--ink-500); }
+.step-toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-500);
+  font: inherit;
+  font-size: var(--fs-sub);
+  padding: 0 8px;
+  cursor: pointer;
+}
+.step-toggle:hover { border-color: var(--ink-500); color: var(--ink-900); }
+.step-out {
+  flex: 1 0 100%;
+  margin: 4px 0 2px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--line);
+  background: var(--glass, rgba(127, 127, 127, 0.06));
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+/* ── 证据卡（2026-09-29）──────────────────────────────────────────────
+   形态取自 openmuse apps/mobile/src/agent-ui.tsx 的 `ArtifactCard`
+   (标题 + kind 徽标 + 摘要, 键值行分隔线)。原来是扁平 evrow 一行, 十几条
+   证据会把对话流拉得很长且看不出层级。 */
+.ev-card + .ev-card { margin-top: 5px; }
+.ev-head { display: flex; align-items: baseline; gap: 6px; }
+.ev-head .ev-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-900);
+}
+.ev-desc {
+  padding-left: 2px;
+}
+.ev-more {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-500);
+  font: inherit;
+  font-size: var(--fs-sub);
+  padding: 1px 9px;
+  cursor: pointer;
+}
+.ev-more:hover { border-color: var(--ink-500); color: var(--ink-900); }
+
+/* ══ 消息排版（2026-09-29 重建，删旧气泡体系）══════════════════════════
+   取自 openmuse apps/mobile/src/chat.tsx + assistant-response.tsx:
+   **助手回复是纯文本, 没有气泡底**。原实现给 bot/user 都套圆角气泡
+   (.bubble, 17 条规则已删), 十几屏下来全是色块 —— 内容被框住反而更难读。
+   openmuse 靠**排版层级**分主次: 16/24 正文行高、段落 6px、标题 21/19/17 递减。
+   本仓给 user 侧留一层极淡底(.say), 因为对话里要一眼分清谁说的;
+   bot 侧完全无底, 层级靠 .say 的字号行距 + meta 行。 */
+.say {
+  /* 精确: openmuse s.text = 16px / 24px (ui.tsx:35)。此前是 15px/1.62(=24.3), 目测值。 */
+  font-size: var(--fs-msg);
+  line-height: var(--lh-msg);
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+.msg.user { align-items: flex-end; }
+.msg .msg-meta { font-size: var(--fs-micro); margin-top: 3px; }
+.dots { display: inline-flex; gap: 4px; padding: 4px 0; }
+.dots span {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ink-300);
+  animation: dotpulse 1.15s ease-in-out infinite;
+}
+.dots span:nth-child(2) { animation-delay: 0.16s; }
+.dots span:nth-child(3) { animation-delay: 0.32s; }
+@keyframes dotpulse {
+  0%, 60%, 100% { opacity: 0.28; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+/* openmuse 的 markdown 层级（assistant-response.tsx:8-19） */
+.say p { margin: 0 0 6px; }
+.say p:last-child { margin-bottom: 0; }
+.say h1 { font-size: 21px; line-height: 27px; margin: 8px 0 4px; font-weight: 650; }
+.say h2 { font-size: 19px; line-height: 25px; margin: 8px 0 4px; font-weight: 640; }
+.say h3 { font-size: 17px; line-height: 23px; margin: 6px 0 3px; font-weight: 620; }
+.say ul, .say ol { margin: 0 0 6px; padding-left: 20px; }
+.say li { margin: 1px 0; }
+.say a { color: var(--skype); text-decoration: underline; text-underline-offset: 2px; }
+.say code {
+  /* 精确: 底色 = codeBg, **无边框**; 与 <pre> 同色 (assistant-response.tsx:88-97)。
+     我此前是 sky-100 + 1px 边框 —— 边框是凭空加的, openmuse 没有。 */
+  background: var(--code-bg);
+  border: none;
+  border-radius: 4px;
+  padding: 0 4px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--fs-code);
+  line-height: var(--lh-code);
+}
+.say pre {
+  background: var(--code-bg);
+  border: none;
+  border-radius: var(--r-s);
+  padding: 9px 11px;
+  overflow-x: auto;
+  margin: 0 0 6px;
+}
+.say pre code { background: none; border: none; padding: 0; font-size: 12.5px; line-height: 1.55; }
+.say blockquote {
+  margin: 0 0 6px; padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--skype-a35);
+  color: var(--ink-700);
+}
+.say table { border-collapse: collapse; margin: 0 0 6px; font-size: 13.5px; }
+.say th, .say td { border: 1px solid var(--line-soft); padding: 4px 8px; text-align: left; }
+.say th { background: var(--sky-100); font-weight: 620; }
+
+/* ══ 侧栏会话列表（2026-09-29 重建）══════════════════════════════════
+   取自 openmuse apps/mobile/src/threads.tsx:204-227: 会话行是
+   **整行可点 + 下边线分隔**, 不是圆角卡片。旧实现给选中行加了圆角+色块,
+   视觉上"选中"很跳, 但列表本身没有节奏感(所有行等距、无分隔, 扫视时
+   找不到边界)。openmuse 的做法: 靠 border-bottom 给行一个基线, 选中只用
+   左侧一条 2px 竖线 —— 更安静, 且长列表更容易扫。 */
+.convs-scroll { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+}
+.row:hover { background: var(--sky-100); }
+.row.selected { background: var(--sky-100); }
+.row.selected::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: var(--skype);
+}
+.row .nm {
+  color: var(--ink-900);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .avatar { flex: 0 0 auto; }
+
+/* ══ 证据硬约束徽标（2026-09-29）══════════════════════════════════
+   判定在 Rust（`nt_evidence`），这里只负责呈现。三档：
+   ok（齐备，不占视觉重量）/ warn（格式待补）/ bad（可信度问题）。 */
+.ev-verdict {
+  margin: 4px 0 2px;
+  font-size: var(--fs-mini);
+  line-height: 1.5;
+  border-radius: var(--r-s);
+  padding: 3px 8px;
+  border: 1px solid transparent;
+}
+.ev-verdict.ok { color: var(--ink-500); background: var(--sky-100); }
+.ev-verdict.warn { color: var(--ink-700); border-color: var(--line-soft); }
+.ev-verdict.bad {
+  /* 语义色板里没有独立的 red/amber token（只有 --skype 系列），
+     所以「坏」用加重字重 + 双线边框表达，不靠颜色 —— 颜色不是唯一信号。 */
+  color: var(--ink-900);
+  font-weight: 600;
+  border-color: var(--ink-500);
+  border-left-width: 3px;
+  background: var(--sky-100);
+}
+.ev-verdict summary { cursor: pointer; }
+.ev-verdict ul { margin: 4px 0 0; padding-left: 18px; }
+.ev-verdict li { margin: 1px 0; }
+/* 证据种类徽标：联网/文件/用户 */
+.ev-kind {
+  font-size: var(--fs-micro);
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--line-soft);
+  color: var(--ink-500);
+  flex: 0 0 auto;
+}
+.ev-kind.k-web { color: var(--skype); border-color: var(--skype-a35); }
+.ev-kind.k-file { color: var(--ink-700); }
+.ev-kind.k-user { color: var(--ink-500); }
+.ev-kind-note { font-size: var(--fs-micro); color: var(--ink-500); }
+
+/* ══ 单侧栏（2026-09-29 重建，替代 .rail 图标轨 + .convs 两层）════════
+   形态取自 openmuse：一块侧栏，头 = 身份 + 新建，尾 = 设置，中间全是会话行。
+   此前是两层：72px 图标轨（头像 / 恒亮的「对话」标签 / 设置）+ 会话栏。
+   工作台删除后视图只剩 convos 一个，那条轨的唯一作用就是「点亮已经在亮着的
+   按钮」，还给会话列表多加了一道竖向分隔。现在轨没了，侧栏顶到左边。 */
+.convs { display: flex; flex-direction: column; min-height: 0; }
+
+/* 侧栏头：头像 + 身份 + 新建。openmuse 侧栏顶部的「标题 + 新建」一体式。 */
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 10px;
+}
+
+/* ⭐⭐ macOS 交通灯让位（2026-10-09 用户实测：搜索行压住红黄绿三灯）。
+ * ⛔ 算法：trafficLightPosition.y=19.5 + 灯高 12px = 底边 31.5px
+ *   ⇒ 顶部内边距给到 34px（+2px 呼吸）。
+ * ⛔ **只对 macOS 生效**（`data-platform="macos"`）：Windows/Linux 的
+ *   标题栏是系统画的，加了就是纯浪费的空白。
+ * ⛔ 顺带把这块变成**拖拽区**：Overlay 标题栏下，顶部空白不拿来拖窗口
+ *   就是纯浪费 —— 用户想挪窗口只能去抠那 7px 的 grip 条。
+ */
+html[data-platform="macos"] .side-head {
+  padding-top: 34px;
+  -webkit-app-region: drag;
+}
+html[data-platform="macos"] .side-head button,
+html[data-platform="macos"] .side-head input {
+  -webkit-app-region: no-drag;
+}
+
+.side-head .icon-btn { flex: 0 0 auto; }
+
+/* 进行中任务计数：原先是图标轨按钮角标（rail-badge），轨删后改成一行显式标签。
+   角标在小方块里靠位置传达「有东西」，进了侧栏就必须给文字，否则读者不知道
+   那个数字是什么。 */
+.side-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 4px 8px;
+  border-radius: var(--r-s);
+  background: var(--sky-100);
+  border: 1px solid var(--line-soft);
+}
+.side-badge {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--skype);
+  color: #fff;
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+}
+.side-badge-label { font-size: var(--fs-mini); color: var(--ink-700); }
+
+/* 侧栏尾：设置。openmuse 把账户/设置固定在侧栏底部。 */
+.side-foot {
+  border-top: 1px solid var(--line-soft);
+  padding: 6px 8px;
+}
+.side-foot-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: var(--r-s);
+  background: transparent;
+  color: var(--ink-700);
+  font: inherit;
+  font-size: var(--fs-body);
+  text-align: left;
+  cursor: pointer;
+}
+.side-foot-btn:hover { background: var(--sky-100); color: var(--ink-900); }
+.side-foot-ico { display: grid; place-items: center; flex: 0 0 auto; }
+
+/* ══════════════════════════════════════════════════════════════════
+   精细化重建（2026-09-29 第二轮）—— 逐项对照 openmuse 真实产品截图
+   `assets/demos/2026-09-16/web.png` + `mobile.png`。
+
+   ## 上一轮的一个判断错误（必须记下来）
+
+   我读了 openmuse 源码 `assistant-response.tsx`，看到正文无底色，判定
+   「助手回复无气泡」，于是把本仓原有的对话块全删了。**那是误读** ——
+   那份源码描述的是**气泡内部的排版层级**（字号/行高/段距），而真实产品
+   UI 里助手消息**一直有柔和的浅灰气泡**（web.png 里两段 "I'll check your
+   inbox..." / "I found the school's reminder..." 都是圆角灰块）。
+
+   教训：**源码的一个片段不能推翻产品截图**。我当时是拿源码推结论、
+   没去看 assets —— 而答案就明摆在仓库里。
+
+   现在按截图恢复，并把气泡做得比原来更柔（更浅、更圆、无边框）。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 圆角与留白基调（截图：近乎无彩、极浅底、到处大圆角） ── */
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 24px 18px;
+  /* 消息列居中 + 限宽。截图里正文列约 680px，两侧留白很大 ——
+     通栏的长行在 1440px 屏上每行七八十个字符，读起来很累。 */
+  align-items: stretch;
+}
+.thread > * { width: 100%; max-width: 680px; margin-inline: auto; }
+
+/* ── 助手消息：柔和浅灰气泡（截图形态） ── */
+.msg.bot { max-width: 100%; }
+/* 左对齐用 `margin-right: auto`，**不是** `align-self`、也不是
+   `width: fit-content`。这条纠正了两轮：
+   ① 第一版 `width: fit-content` + 父级 `max-width:680px` ⇒ 两条长度不同的
+      助手气泡左边缘差 ~20px（预览实测）。
+   ② 改 `align-self: flex-start` 后**依然错位** —— 因为 `.msg` 是
+      `display:flex; flex-wrap:wrap` 的 **row** 容器，交叉轴是**垂直**的，
+      `align-self` 根本不参与水平布局。我当时写完门就以为修好了 ——
+      门只查「没有 fit-content 且有 align-self」，量的是文本不是渲染，
+      于是给了假通过。
+   ③ row flex 里让子项水平靠边，机制是**外边距 auto**：`margin-right:auto`
+      把剩余空间推给右侧。`justify-content` 会连 `.msg-head` 一起推走，不能用。 */
+.msg.bot .say {
+  background: var(--sky-100);
+  border-radius: 18px;
+  padding: 13px 17px;
+  line-height: 1.6;
+  max-width: 100%;
+  margin-right: auto;   /* 水平左对齐: 见上方三行说明 */
+}
+/* 气泡里的 markdown 元素不再自带底色 —— 气泡已经是"容器"了，
+   再套一层 code/pre 底色会变成气泡里的气泡。 */
+.msg.bot .say code,
+.msg.bot .say pre {
+  border: none;
+}
+.msg.bot .say pre {
+  background: var(--sky-200);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 6px 0;
+  overflow-x: auto;
+}
+.msg.bot .say pre code { font-size: 12.5px; line-height: 1.55; }
+.msg.bot .say code {
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--sky-200);
+}
+.msg.bot .say th { background: var(--sky-200); }
+.msg.bot .msg-meta { color: var(--ink-300); font-size: var(--fs-micro); margin-top: 4px; }
+
+/* ── 用户消息：右对齐的淡蓝块（截图里用户侧同色系但更冷） ── */
+.msg.user { max-width: 100%; align-items: flex-end; }
+.msg.user .say {
+  background: var(--skype-a08);
+  border: none;
+  border-radius: 18px;
+  padding: 12px 16px;
+  line-height: 1.58;
+  max-width: 86%;
+  margin-left: auto;    /* 水平右对齐, 同上 */
+}
+.msg.user .msg-meta { text-align: right; color: var(--ink-300); font-size: var(--fs-micro); margin-top: 4px; }
+/* 状态药丸：截图里是名字下方的一枚圆角小药丸（`Computer · take control ●`）。
+   刻意**不加常驻动画** —— 默认状态要安静。 */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--sky-100);
+  border: 1px solid var(--line-soft);
+  font-size: var(--fs-micro);
+  color: var(--ink-500);
+  line-height: 1.6;
+}
+.status-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--ink-300);
+  flex: 0 0 auto;
+}
+.status-pill.st-think .status-dot { background: var(--skype); }
+.status-pill.st-done  .status-dot { background: var(--avail); }
+.status-pill.st-error .status-dot { background: var(--coral); }
+.status-pill.st-wait  .status-dot { background: var(--skype-a55); }
+.status-pill.st-offline .status-dot { background: var(--ink-300); }
+
+
+/* ── 作曲区：药丸（截图：整条大圆角白底，+ 左，圆形发送键右） ── */
+.composer { padding: 4px 24px 20px; position: relative; }
+.inputrow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--sky-50);
+  border: 1px solid var(--line-soft);
+  border-radius: 26px;
+  padding: 6px 6px 6px 8px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+  transition: border-color var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-standard);
+  max-width: 680px;
+  margin-inline: auto;
+  width: 100%;
+}
+.inputrow:focus-within {
+  border-color: var(--skype-a35);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 0 0 3px var(--skype-a08);
+}
+.input-main {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.input-main textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  resize: none;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-900);
+  padding: 8px 2px;
+  max-height: 168px;
+  outline: none;
+}
+.input-main textarea::placeholder { color: var(--ink-300); }
+.input-main .icon-btn.bare { padding: 7px; border-radius: 50%; }
+.aright { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+#btn-send {
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  background: var(--sky-200);
+  color: var(--ink-500);
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard);
+}
+#btn-send:hover:not(:disabled) { background: var(--skype-a35); }
+#btn-send:disabled { opacity: 1; cursor: not-allowed; background: transparent; border: 1px solid var(--line); color: var(--ink-300); }
+#btn-send.stop { background: var(--coral); color: #fff; }
+/* 模型切换：截图里它不在药丸内部，而是药丸**下方**的一排能力入口。
+   这里保留一枚低调药丸，不抢主输入的视觉重量。 */
+.actionbar { display: flex; align-items: center; gap: 6px; padding: 0 4px 2px; }
+.modelbtn {
+  border: 1px solid var(--line-soft);
+  background: transparent;
+  border-radius: var(--r-pill);
+  padding: 3px 10px;
+  font-size: var(--fs-micro);
+  color: var(--ink-500);
+}
+.modelbtn:hover { border-color: var(--skype-a35); color: var(--skype-deep); }
+
+/* ══════════════════════════════════════════════════════════════════
+   侧栏 + 消息列精细化（2026-09-29 第三轮）
+   形态参照 openmuse `assets/demos/2026-09-16/web.png` 的会话列表密度，
+   以及「每条消息要说清是谁说的、什么时候说的」这条基本要求。
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── 侧栏会话行 ─────────────────────────────────────────────────
+   修掉三个实测出来的毛病：
+   ① 中间列没有 `min-width: 0` ⇒ 长标题不截断，把整行撑破（省略号形同虚设）。
+      这是 flex/grid 里的经典陷阱：子项默认 `min-width: auto`，不肯窄于内容。
+   ② 时间戳没有独立列，和标题挤在一行 ⇒ 标题长一点就没地方放时间了。
+   ③ 头像 44px 在 320px 侧栏里太重，整列表显得拥挤（已改 34px）。 */
+.row { align-items: center; gap: 10px; padding: 9px 12px; }
+.row-txt {
+  min-width: 0;          /* ① 关键：没有这行, 省略号不生效 */
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.row-top .nm {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--fs-body);
+  line-height: 1.35;
+  color: var(--ink-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* ② 时间独立成列：固定宽度 + 右对齐, 标题再长也不会把它挤走 */
+.row-time {
+  flex: 0 0 auto;
+  font-size: var(--fs-micro);
+  color: var(--ink-300);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.row .sb {
+  color: var(--ink-500);
+  font-size: var(--fs-mini);
+  line-height: 1.35;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 头像：方形圆角（openmuse 用圆形，但列表里方形圆角更能和消息气泡区分） */
+.row .avatar {
+  flex: 0 0 auto;
+  width: var(--mark-size, 34px);
+  height: var(--mark-size, 34px);
+  border-radius: 10px;
+  background: var(--sky-100);
+  overflow: visible;
+}
+.avatar .dot {
+  width: 9px; height: 9px;
+  box-shadow: 0 0 0 2px var(--sky-50);
+}
+
+/* 分区标题：openmuse 那种低调的小写标签 */
+.sec-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 12px 5px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--ink-300);
+  letter-spacing: 0.06em;
+}
+.sec-title .count { color: var(--ink-300); font-weight: 400; }
+
+/* ── 消息列：把「谁说的 / 什么时候说的」说清楚 ────────────────────
+   openmuse 的气泡本身不带署名（它假定你只跟一个 agent 说话）。但本仓是
+   多方会话（DM + 群组 + 队友），不署名就分不清哪句是 agent 说的、哪句是人说的。 */
+.msg { position: relative; }
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  /* 署名行 2026-09-29 从气泡**上方**挪到**下方**（用户：元信息「下面显示」）。
+     margin 也随之翻转：原来 margin-bottom 是把它和正文分开；现在它在正文之后，
+     需要 margin-top，不改的话署名会紧贴正文、而气泡上方多出一段空隙。 */
+  margin: 6px 0 0;
+  /* ⛔ 光把 margin 翻转过来**不够**：`.msg` 是 `display:flex; flex-wrap:wrap`，
+     而 `.say` 按内容收缩（气泡要贴着文字，不该被拉满）。于是「文字 + 署名」
+     挤在同一行 —— 渲染实测：署名跑到了气泡**右边**，不是下面。
+     `flex: 0 0 100%` 让署名行自己占满一条主轴，从而换行到气泡下方。
+     气泡本身的收缩行为不受影响（动的是署名，不是 .say）。 */
+  flex: 0 0 100%;
+  font-size: var(--fs-micro);
+  color: var(--ink-300);
+  line-height: 1.4;
+}
+.msg-head .who {
+  font-size: var(--fs-mini);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+.msg.user .msg-head { justify-content: flex-end; }
+.msg.user .msg-head .who { color: var(--ink-500); }
+/* 助手消息：署名 + 气泡 */
+.msg.bot > .say {
+  box-shadow: 0 1px 1px rgb(0 0 0 / 3%);
+}
+/* 群组发言：按发言人给一个稳定的色标（不用彩色气泡，靠左侧小条区分） */
+.msg .speaker-bar {
+  position: absolute;
+  left: -10px;
+  top: 22px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+.msg[data-speaker-hue="1"] .speaker-bar { background: var(--skype-a35); }
+.msg[data-speaker-hue="2"] .speaker-bar { background: var(--coral); opacity: .5; }
+.msg[data-speaker-hue="3"] .speaker-bar { background: var(--avail); opacity: .5; }
+.msg[data-speaker-hue="4"] .speaker-bar { background: var(--ink-300); }
+
+/* 证据 / 任务卡：与气泡同宽，内部留白收紧一点 */
+.evlist { margin-top: 8px; }
+.ev-card {
+  background: var(--sky-50);
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.ev-title { font-size: var(--fs-mini); font-weight: 600; color: var(--ink-900); }
+.ev-desc { font-size: var(--fs-micro); margin-top: 3px; line-height: 1.5; }
+
+/* 空态：openmuse 是一句大字 + 副文 + 几个建议按钮 */
+.empty-note {
+  color: var(--ink-300);
+  font-size: var(--fs-mini);
+  text-align: center;
+  padding: 18px 12px;
+  line-height: 1.6;
+}
+
+/* 署名行内的三段: 谁 / 什么模型 / 什么时候。层级要一眼可分:
+   名字最重, 时间最轻, 模型名夹在中间且更淡。 */
+.msg-head .who { font-weight: 600; color: var(--ink-500); }
+.msg-head .model-tag {
+  font-size: var(--fs-micro);
+  color: var(--ink-300);
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid var(--line-soft);
+  line-height: 1.5;
+}
+.msg-head .when {
+  color: var(--ink-300);
+  font-variant-numeric: tabular-nums;
+}
+.msg.bot .msg-head { justify-content: flex-start; }
+
+/* ══════════════════════════════════════════════════════════════════
+   组件层 —— **精确对齐** openmuse `apps/mobile/src/ui.tsx`
+   2026-09-29。每个数值后标源码行号; 上一版是目测的, 这版不是。
+
+   行为比样式更容易漏 —— 上一版四项全缺:
+     ① pressed: scale(0.98)   整个按钮系统唯一的按压反馈
+     ② disabled|busy: opacity 0.5（不是变灰）
+     ③ busy: 转圈**替换**图标位（不是叠加）
+     ④ small: 38/7/13（不是缩放）
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Button (ui.tsx:67-79 样式 / 115-159 行为) ─────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--btn-ico);
+  min-height: var(--btn-h);
+  padding: var(--btn-py) var(--btn-px);
+  border: none;
+  border-radius: var(--btn-r);
+  font: inherit;
+  font-size: var(--fs-muted);
+  font-weight: 600;
+  line-height: var(--lh-muted);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-standard), opacity var(--dur-fast) var(--ease-standard),
+              background var(--dur-base) var(--ease-standard), filter var(--dur-base) var(--ease-standard);
+}
+.btn:active { transform: scale(var(--btn-press-scale)); }
+.btn:disabled, .btn[data-busy="1"] { opacity: 0.5; cursor: not-allowed; }
+.btn:disabled:active { transform: none; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover:not(:disabled) { filter: brightness(0.97); }
+.btn.secondary { background: var(--btn-secondary); color: var(--ink-900); }
+.btn.secondary:hover:not(:disabled) { background: var(--sky-200); }
+.btn.danger { color: var(--coral); }
+.btn.small { min-height: var(--btn-sm-h); padding: var(--btn-sm-py) var(--btn-sm-px); }
+.btn .ico { flex: 0 0 auto; }
+/* busy: 转圈占图标位, 直径对齐 --btn-ico */
+.btn .spin {
+  width: var(--btn-ico); height: var(--btn-ico);
+  border: 2px solid currentColor; border-top-color: transparent;
+  border-radius: 50%;
+  animation: btnspin 0.7s linear infinite;
+}
+@keyframes btnspin { to { transform: rotate(360deg); } }
+
+/* ── Card (ui.tsx:47-53) ─────────────────────────────────────────
+   openmuse 声明了 borderColor 却把 borderWidth 设 0, 卡片其实**没有边框**。 */
+.card {
+  background: var(--card-bg);
+  border: none;
+  border-radius: var(--r-card);
+  padding: 20px;
+}
+.divider { height: 1px; background: var(--sky-200); margin: var(--divider-gap) 0; }
+
+/* ── Chip (ui.tsx:80-87) ─────────────────────────────────────────
+   底是 canvas 不是 sky-100 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--r-chip);
+  background: var(--canvas);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: var(--lh-label);
+  color: var(--ink-500);
+}
+.chip.tint-green { background: var(--tint-green); color: var(--tint-green-ink); }
+.chip.tint-lavender { background: var(--tint-lavender); color: var(--tint-lavender-ink); }
+.chip.tint-orange { background: var(--tint-orange); color: var(--tint-orange-ink); }
+.chip.tint-blue { background: var(--accent); color: var(--accent-ink); }
+
+/* ── Sheet (ui.tsx:97-113 / 246-312) ──────────────────────────── */
+.sheet-shade {
+  position: fixed; inset: 0;
+  background: var(--sheet-shade);
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+.sheet.wide { max-width: var(--sheet-w-wide); }
+/* ── 状态药丸沿用新 token ── */
+.status-pill { background: var(--sky-blue); }
+
+/* 置顶标记: 纯图形, 不占文字位(原来内联 `◆` + 行内按钮「已顶」, 同一行两个「顶」) */
+.row .row-pin {
+  flex: 0 0 auto;
+  margin-left: 5px;
+  color: var(--gold);
+  font-size: 10px;
+  vertical-align: 1px;
+  opacity: .85;
+}
+/* 行尾: 只放未读角标。时间已在 .row-time, 不再重复 */
+.row .row-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  align-self: center;
+}
+.row .unread {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--skype);
+  color: #fff;
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+}
+/* 免打扰: 只用行样式表达(降饱和 + 左侧细条), 不再占文字位 */
+.row.muted .nm,
+.row.muted .sb { opacity: .55; }
+
+/* 右键菜单分隔线 */
+.ctx-sep {
+  height: 1px;
+  margin: 5px 10px;
+  background: var(--line-soft);
+}
+
+/* ══ diff 渲染（2026-09-29 接通 diff.ts）══════════════════════════════
+   配色沿用 openmuse 那一套「删红 / 增绿」的语义直觉, 但底色用 token
+   化的浅色, 不引红绿高饱和 —— 长时间盯着不刺眼。 */
+.diffbox {
+  margin-top: 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-icon);
+  overflow: hidden;
+  background: var(--sky-50);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.d-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--sky-100);
+  border-bottom: 1px solid var(--line-soft);
+}
+.d-stat { font-weight: 650; color: var(--ink-700); font-variant-numeric: tabular-nums; }
+.d-note { color: var(--coral); font-size: var(--fs-micro); }
+.dl { display: flex; align-items: flex-start; gap: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dl-no {
+  flex: 0 0 38px;
+  text-align: right;
+  padding: 0 6px;
+  color: var(--ink-300);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.dl-sig { flex: 0 0 14px; text-align: center; color: var(--ink-300); user-select: none; }
+.dl-tx { flex: 1 1 auto; padding-right: 10px; }
+.dl.d-add { background: var(--tint-green); }
+.dl.d-add .dl-sig { color: var(--tint-green-ink); }
+.dl.d-del { background: var(--tint-danger-bg); }
+.dl.d-del .dl-sig { color: var(--coral); }
+
+/* ══ 交互行为对齐（chat.tsx）══════════════════════════════════════
+   这四项是「数值对齐」之外的另一半 —— 上一版全缺, 而它们比尺寸更影响手感。 */
+
+/* ── ① 滚动跟随 + 「Latest messages」浮层 (chat.tsx:344-358, 560-573) ──
+   openmuse 的判据是「距底 < 100px 才自动跟随」, 否则浮出「Latest messages」
+   浮层让用户一键回底。我此前是**永远** scrollTop = scrollHeight —— 往上翻
+   看历史时会被强行拽回底部, 这是聊天界面的经典烦人 bug。 */
+/* 滚动容器: 浮层要相对它定位 ⇒ 滚动在外层, 消息流在内层 */
+.thread-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.thread-scroll > .thread { flex: 1 0 auto; min-height: 0; }
+/* 滚动条隐藏: openmuse ScrollView 的 showsVerticalScrollIndicator={false} */
+.thread-scroll { scrollbar-width: none; }
+.thread-scroll::-webkit-scrollbar { width: 0; height: 0; }
+.latest-float {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: var(--card-bg);
+  color: var(--ink-700);
+  font: inherit;
+  font-size: var(--fs-mini);
+  font-weight: 600;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+  cursor: pointer;
+  animation: latest-in 0.16s ease;
+}
+.latest-float:hover { background: var(--sky-100); }
+.latest-float:active { transform: translateX(-50%) scale(0.98); }
+@keyframes latest-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ── ② ScrollView contentContainer (chat.tsx:347) ────────────────
+   gap 13 / paddingTop 15 / paddingBottom 20 —— 我上轮写的 gap 10 + 22/24/18。 */
+.thread > .msg { margin: 0; }
+.thread > .msg + .msg { margin-top: 13px; }
+
+/* ── ③ 三点指示: openmuse 是 8px 圆点 ×3, 装在 radius 28 的浅灰胶囊里 (chat.tsx:513-541) ──
+   我此前是裸的三个 6px 点, 没有胶囊。 */
+.msg.bot.typing .dots,
+.msg.typing .dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 19px;
+  border-radius: 28px;
+  background: var(--sky-200);
+}
+.msg.typing .dots span { width: 8px; height: 8px; }
+
+/* ── 极简搜索标签（取代侧栏头部的「我 / neo / local-first」）─────────
+   形制：一枚药丸，点开**就地**展开成输入框。不弹窗、不建新视图 ——
+   侧栏已经因为砍掉工作台/右栏变窄了，再叠一层浮层是往反方向走。
+   标签宽度随内容收，不占满：`.search-slot` 自己是 1 1 auto，打字时才长开。 */
+.search-slot { flex: 1 1 auto; min-width: 0; display: flex; }
+.search-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
+  background: var(--cloud);
+  color: var(--ink-500);
+  font: inherit;
+  font-size: var(--fs-mini);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+.search-tag:hover { background: var(--sky-100); border-color: var(--line); }
+.search-tag:active { transform: scale(0.98); }
+.search-tag-ico, .search-box-ico { display: inline-flex; color: var(--ink-300); }
+.search-tag-txt { white-space: nowrap; }
+.search-tag-kbd {
+  margin-left: 2px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: var(--ink-300);
+  background: var(--line-soft);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.search-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--skype-a35);
+  border-radius: 999px;
+  background: var(--cloud);
+  animation: search-in var(--dur-fast) var(--ease-standard) both;
+}
+@keyframes search-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+.search-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink-900);
+  font: inherit;
+  font-size: var(--fs-mini);
+}
+.search-box input::-webkit-search-cancel-button { display: none; }
+.search-count {
+  font-size: 10px;
+  color: var(--ink-300);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.search-x {
+  border: none;
+  background: transparent;
+  color: var(--ink-300);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 6px;
+  flex: 0 0 auto;
+  transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard);
+}
+.search-x:hover { color: var(--ink-900); background: var(--sky-100); }
+/* ── 会话分界标记（聊天头那条标签的「流内」形态）─────────────────────
+   原先是 `.chat-head` 里的两行（会话名 + `群组对话 · neo · 2轮`）。撤掉头栏后，
+   它改成流的**起点**：一条夹着名字与事实的细线。形制对齐既有 `.dayline`。 */
+.session-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px auto 14px;
+  padding: 6px 14px;
+  max-width: min(560px, 100%);
+  font-size: var(--fs-micro);
+  color: var(--ink-300);
+}
+.session-mark::before,
+.session-mark::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--line-soft);
+}
+.session-mark-name {
+  font-weight: 650;
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-mark-sub {
+  white-space: nowrap;
+  color: var(--ink-300);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 420px) {
+  .session-mark-sub { display: none; }   /* 窄屏优先保住名字 */
+}

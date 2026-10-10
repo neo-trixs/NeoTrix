@@ -1,29 +1,21 @@
 {
-  "name": "neobot-ui",
-  "version": "0.1.0",
+  "name": "neobot-frontend",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
-  "description": "NeoBot 自持前端 UI —— 零 vendored 依赖（商用重构产物，R1/R3/R5）",
   "scripts": {
-    "dev": "vite",
-    "typecheck": "tsc --noEmit",
+    "dev": "vite --port 1422",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "typecheck": "tsc --noEmit",
+    "selftest": "node selftest.mjs"
   },
   "dependencies": {
-    "@tanstack/react-virtual": "^3.14.13",
-    "@tauri-apps/api": "2.12.0",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "@tauri-apps/api": "^2.12.2",
+    "@tauri-apps/plugin-dialog": "^2.8.1",
+    "@tauri-apps/plugin-shell": "^2.4.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "playwright": "1.63.0",
-    "tailwindcss": "^4.3.3",
-    "typescript": "5.8.3",
-    "vite": "7.3.6"
+    "typescript": "^5.4.5",
+    "vite": "^5.2.11"
   }
 }

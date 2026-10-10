@@ -1,0 +1,188 @@
+/* 设置独立窗口 — 设置语言（无边框白卡 + hairline 行 + 10px 大写 label）
+ * 落在液态玻璃上；窄窗自适应（导航上置横滚）。复用主 styles token。
+ * 字号统一主题五档：标题 15 / 行文 13 / 次要 12 / 微 10-11；方框统一 radius 10。 */
+.setwin { display: grid; grid-template-columns: 150px minmax(0, 1fr); height: 100vh; background: var(--glass-strong); }
+.setnav { background: var(--glass); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-right: 1px solid var(--line-soft); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; }
+.setnav button { border: none; background: transparent; border-radius: 10px; padding: 8px 12px; font-size: 13px; text-align: left; cursor: pointer; color: var(--ink-500); display: flex; align-items: center; gap: 9px; }
+.setnav button:hover { background: var(--glass-strong); color: var(--skype-deep); }
+.setnav button.on { background: var(--cloud); color: var(--skype-deep); font-weight: 700; box-shadow: var(--shadow-soft); }
+.setmain { padding: 20px 24px; overflow-y: auto; }
+.page-title { font-size: 15px; font-weight: 800; margin: 0 0 12px; }
+.slabel { color: var(--ink-500); font-size: 10px; font-weight: 700; letter-spacing: 1.4px; margin: 16px 0 8px; }
+/* ⛔ 原来有 text-transform: uppercase。对全中文标签是空操作, 但标签里一旦混入
+   英文产品名(llama.cpp)就会被拉成 LLAMA.CPP —— 中文界面里最刺眼的一种错。
+   标签既然保持中文, 就不该由 CSS 去改写大小写。 */
+.slabel:first-of-type { margin-top: 0; }
+/* 无边框卡（radius 14 / padding 12 16，与主窗口 card 同刻度） */
+.ocard { background: var(--glass-strong); backdrop-filter: blur(8px); border-radius: 14px; padding: 6px 16px; box-shadow: var(--shadow-soft); }
+.ocard .field-row { display: flex; gap: 8px; padding: 8px 0; }
+.ocard .field-row input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; min-height: 34px; font-size: 13px; background: var(--glass); color: var(--ink-900); outline: none; }
+.ocard .field-row input:focus { border-color: #c7e4f9; }
+.ocard .field-row .btn { border-radius: 10px; min-height: 34px; }
+/* hairline 行（左 muted / 右 12px） */
+.sline { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.sline:last-child { border-bottom: none; }
+.sline .k { color: var(--ink-500); }
+.sline .v { font-size: 12px; text-align: right; }
+/* 人物 hero */
+.hero-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.hero-name { font-size: 15px; font-weight: 700; }
+.hero-sub { color: var(--ink-500); font-size: 12px; margin-top: 2px; }
+/* seg 胶囊（卡内右置） */
+.seg { display: inline-flex; background: rgba(241, 242, 243, 0.9); border-radius: 999px; padding: 2px; }
+.seg button {
+  border: none; background: transparent; border-radius: 999px;
+  padding: 4px 12px; font-size: 12px; color: var(--ink-500); cursor: pointer;
+  /* ⛔ 缺 nowrap 时, 「消息行宽 / 标准」在窄 seg 里被压成竖排两行（标/准），
+     整行高度忽然被撑高。中文两字词最容易被折行, 必须禁止。 */
+  white-space: nowrap;
+}
+.seg button.on { background: var(--cloud); color: var(--skype-ink); box-shadow: var(--shadow-soft); font-weight: 700; }
+.radio-note { font-size: 11px; color: var(--ink-500); margin: 8px 2px 0; }
+.mini-list { list-style: none; margin: 4px 0; padding: 0; }
+.mini-list li { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.mini-list li:last-child { border-bottom: none; }
+.mini-list .empty-note { border: none; padding: 6px 0; }
+
+/* ── 标签网格（第三方端点表单）────────────────────────────────────
+   改这一版之前是 `.field-row` 里 5 个控件一字排开，语义全靠 placeholder。
+   现在 2×2 带常驻标签，窄窗降为单列。 */
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 12px 0 4px; }
+.fcell { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.flabel { font-size: 11px; font-weight: 600; color: var(--ink-500); }
+.fcell input { min-height: 34px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font-size: 13px; background: var(--glass); color: var(--ink-900); outline: none; min-width: 0; transition: border-color var(--dur-base) var(--ease-standard), background var(--dur-base) var(--ease-standard); }
+.fcell input:hover { border-color: var(--line-soft); }
+.fcell input:focus { border-color: #c7e4f9; background: var(--cloud); }
+.fgrid-end { justify-content: flex-end; padding-top: 4px; }
+.hint-line { margin: 6px 0 0; min-height: 1em; }
+
+/* ── 列表头（标题 + 计数）──────────────────────────────────────────
+   三个列表（端点 / 本地权重 / 模型池）改版前是**一模一样**的白卡 + hairline，
+   扫一眼分不出哪个是哪个。计数徽标是最小成本的分层手段：它同时回答了
+   「有多少」和「这是哪一块」。 */
+.listhead {
+  display: flex; align-items: center; gap: 8px;
+  margin: 14px 0 2px; padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.lh-title { font-size: 12px; font-weight: 700; color: var(--ink-900); }
+.lh-count {
+  margin-left: auto;
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--ink-500);
+  background: rgba(241, 242, 243, 0.9);
+  border-radius: 999px; padding: 1px 8px;
+}
+
+/* ── 端点 / 模型行 ─────────────────────────────────────────────── */
+.ep-row { gap: 10px; transition: background var(--dur-base) var(--ease-standard); border-radius: 8px; }
+.ep-row:hover { background: rgba(255, 255, 255, 0.55); }
+.ep-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.ep-name { font-weight: 700; font-size: 13px; color: var(--ink-900); }
+.ep-sub { font-size: 11px; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-actions { display: flex; gap: 6px; margin-left: auto; flex: 0 0 auto; }
+
+/* ── 状态点：运行 / 停 / 错 ──────────────────────────────────────
+   改版前 llama 状态是一句纯文本 `运行中`，颜色与「已停止」完全一样，只能读字。
+   点色是冗余通道，色盲用户仍可读文字。 */
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--ink-500); }
+.sdot.on { background: #3aa76d; box-shadow: 0 0 0 3px rgba(58, 167, 109, 0.16); }
+.sdot.busy { background: var(--skype); animation: dotpulse 1.4s ease-in-out infinite; }
+.sdot.err { background: var(--coral); box-shadow: 0 0 0 3px rgba(200, 90, 80, 0.16); }
+@keyframes dotpulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* ── 通用动效（本文件改版前是 0 条 transition）─────────────────────
+   全部走主 styles 的 --dur-* / --ease-* 刻度，不写裸数字。 */
+.setnav button { transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.ocard { transition: box-shadow var(--dur-base) var(--ease-standard); }
+.ocard:hover { box-shadow: var(--shadow-soft), var(--shadow-soft); }
+.seg { position: relative; }
+.seg button { transition: color var(--dur-fast) var(--ease-standard), background var(--dur-fast) var(--ease-standard); }
+.seg button:active { transform: scale(0.97); }
+.ocard .btn { transition: background var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-standard); }
+.ocard .btn:active { transform: scale(0.98); }
+/* 面板切换：淡入 + 轻微上移。让「换页」这件事有物理感，而不是瞬时闪一下。 */
+.setmain section { animation: pane-in var(--dur-slow) var(--ease-standard) both; }
+@keyframes pane-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* 列表项入场：逐条错开。用 nth-child 而不是 JS 加延迟，
+   这样「减弱动效」只需一句 transition-duration:0s 就能连 stagger 一起掐掉。 */
+.mini-list:not(.已入场) li:not(.empty-note) { animation: item-in var(--dur-slow) var(--ease-standard) both; }
+.mini-list:not(.已入场) li:nth-child(1) { animation-delay: 0ms; }
+.mini-list:not(.已入场) li:nth-child(2) { animation-delay: 24ms; }
+.mini-list:not(.已入场) li:nth-child(3) { animation-delay: 48ms; }
+.mini-list:not(.已入场) li:nth-child(4) { animation-delay: 72ms; }
+.mini-list:not(.已入场) li:nth-child(n + 5) { animation-delay: 96ms; }
+@keyframes item-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ⛔ 入场动画**只演一次**。
+   模型池每 12s 自动刷一次，而刷新是 `box.innerHTML = ...` 重建 DOM ——
+   新插入的元素会**重新**跑 animation，于是列表每 12 秒闪一下。
+   加了这个标记位：首绘之后 TS 打上「已入场」，CSS 就不再匹配。 */
+.mini-list.已入场 li { animation: none; }
+
+/* 刷新按钮的转圈：图标位被**替换**而不是叠加（与主窗口 .btn busy 同一约定） */
+.btn-ico-wrap { display: none; }
+.btn.is-busy .btn-ico-wrap { display: inline-flex; }
+.btn.is-busy .btn-label { display: none; }
+.spin { width: 14px; height: 14px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 560px) {
+  .fgrid { grid-template-columns: minmax(0, 1fr); }
+}
+/* 通用件（复用主 styles，统一到 13px / radius 10） */
+.setmain .btn { border-radius: 10px; min-height: 32px; padding: 5px 14px; font-size: 13px; font-weight: 600; }
+.setmain .btn.primary { background: var(--sky-100); border-color: transparent; color: var(--skype-ink); }
+.setmain .btn.primary:hover { background: var(--sky-200); color: var(--skype-ink); }
+.setmain .btn.danger { background: transparent; color: var(--coral-deep); }
+/* 主题模板行（七模板自动换行）+ 七色微调 */
+#s-themes { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 340px; }
+.cinputs { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 340px; }
+.cinput { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--ink-500); }
+.cinput i { font-style: normal; }
+.cinput input[type="color"] { width: 26px; height: 22px; border: 1px solid var(--line); border-radius: 6px; padding: 1px; background: #fff; cursor: pointer; }
+.setmain .preview { font-size: 12px; }
+.setmain .muted { font-size: 12px; }
+/* 自适应：窄窗导航上置横滚 */
+@media (max-width: 560px) {
+  .setwin { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .setnav { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line-soft); padding: 10px; }
+  .setnav button { white-space: nowrap; }
+  .setmain { padding: 16px; }
+}
+
+/* ── 导航：当前项的竖条指示 ──────────────────────────────────────────
+   原来只有背景色变化，在浅色底上「个人信息 / 通用 / 模型管理 / 关于」四行
+   灰度接近，扫一眼看不出选在哪。左侧补一道竖条：颜色是冗余通道，行文也还在。 */
+.setnav button { position: relative; }
+.setnav button::before {
+  content: "";
+  position: absolute;
+  left: 2px; top: 50%;
+  width: 3px; height: 0;
+  border-radius: 2px;
+  background: var(--skype);
+  transform: translateY(-50%);
+  transition: height var(--dur-base) var(--ease-standard);
+}
+.setnav button.on::before { height: 18px; }
+
+/* ── 输入行收口 ────────────────────────────────────────────────────
+   「名字」那行 input 拉满整宽、按钮孤零零挂在最右，读起来不像一组。
+   给 field-row 一个上限，让 input+button 收成一个可读的单位。 */
+.ocard .field-row { max-width: 520px; }
+.ocard .field-row .btn { flex: 0 0 auto; }
+
+/* ── 成员行 ────────────────────────────────────────────────────────
+   原来只是「名字 + 职位」两段裸文本，没有分隔也没有角色区分。
+   套上与模型管理一致的 ep-* 结构，一套视觉语言贯穿整个设置窗。 */
+.member-row { gap: 10px; transition: background var(--dur-base) var(--ease-standard); border-radius: 8px; }
+.member-row:hover { background: rgba(255, 255, 255, 0.55); }
+.member-name { font-weight: 700; font-size: 13px; color: var(--ink-900); min-width: 72px; }
+.role-chip {
+  font-size: 10px; font-weight: 700; line-height: 17px;
+  padding: 0 8px; border-radius: 999px;
+  background: var(--sky-100); color: var(--ink-500);
+}
+.role-chip.owner { background: var(--skype); color: #fff; }

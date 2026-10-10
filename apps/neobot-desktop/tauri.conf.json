@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "neobot-ui/dist",
     "devUrl": null,
-    "beforeDevCommand": "pnpm --prefix ../neobot-ui run dev",
-    "beforeBuildCommand": "pnpm --prefix ../neobot-ui run build"
+    "beforeDevCommand": "npm --prefix ../neobot-ui run dev",
+    "beforeBuildCommand": "npm --prefix ../neobot-ui run build"
   },
   "app": {
     "macOSPrivateApi": true,
@@ -23,7 +23,10 @@
         "label": "main",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 14, "y": 19.5 }
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 19.5
+        }
       }
     ],
     "security": {
