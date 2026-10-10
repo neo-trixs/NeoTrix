@@ -74,9 +74,27 @@ flock 按 open-file-description 生效 ⇒ **同进程的这 3 个实例也互�
 **daemon 单进程内 3 个 KB 实例抢同一把 flock，只有 1 个能写，其余降级。**
 跨进程只是把概率推高（profile 未隔离时必然发生）。
 
-**正解（未做）**：进程级按路径共享的锁注册表（`static Mutex<HashMap<PathBuf, Arc<LockEntry>>>`），
-引用计数 + 末位释放，使同进程多实例复用同一把锁；或改为单写者 + 内部队列。
-⛔ 改动面涉及 KB 构造与生命周期，需 owner 决策后再动。
+**正解（已做，`89adc9256`）**：进程级按路径共享的锁注册表
+（`OnceLock<Mutex<HashMap<PathBuf, LockSlot>>>`，`kb_locks::registry_acquire/release`）：
+同一路径**全进程只 flock 一次**，持有者计数；`acquire ⇒ refs+1`、`release ⇒ refs-1`，
+末位才 `unlock` 并摘除槽位。
+
+⚠️ **关键实施细节**：**open 期与写前两处都必须走注册表**。
+最初只改了写前 `lock_before_write`，测试仍失败 —— 因为争抢实际发生在
+**`open()` 里的 `try_lock_exclusive`**（第 2/3 个实例在那里就退化了）。
+只改写前等于没改。
+
+**实测效果**（daemon 实跑，进程内 open 4 次 KB）：
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| `acquired exclusive file lock` | 1 | **4** |
+| `file lock busy/failed` | 2 | **0** |
+| `exclusive lock unavailable`（写失败） | 1 | **0** |
+| 启动完成（`handlers spawned`） | 视争用而定 | ✅ |
+
+⚠️ **这是语义修正而非纯重构**：改动前同进程第 2/3 个实例**写不进去**（静默降级），
+改动后能写进去了。若线上曾出现「数据没进去但没报错」，根因在此。
 
 ## 5. 修法与实施状态
 
