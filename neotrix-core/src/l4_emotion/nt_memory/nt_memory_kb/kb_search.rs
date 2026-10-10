@@ -34,7 +34,7 @@ impl KnowledgeBase {
         // ① **fail-open**：`Err` ⇒ **照旧检索**（门崩了不许影响检索）。
         //    这是门 trait 文档的硬要求：「**`Err` ⇒ 调用方必须照旧检索**」。
         // ② **不改变返回值形态**：`Skip` ⇒ 返回 `Ok(vec![])`，
-        //    而**不是** `Err` ⇒ 调用方（`kb_agent` / 桥接层）� bartype 不变。
+//    而**不是** `Err` ⇒ 调用方（`kb_agent` / 桥接层）**的** bartype 不变。
         // ③ **默认 `NoGate` ⇒ 恒 admit** ⇒ 本次接线**零行为变化**（可回归验证）。
         let gate_verdict = self.retrieval_gate.decide(query);
         match gate_verdict {

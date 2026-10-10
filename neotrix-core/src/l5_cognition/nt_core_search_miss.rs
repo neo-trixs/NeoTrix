@@ -145,6 +145,51 @@ pub fn classify(
     Some(MissReason::Gap)
 }
 
+/// 判定一次**代码检索**的结果应否记账，以及记什么因。
+///
+/// # ⛔ 与 [`classify`] 的区别 —— 这是本函数存在的全部理由
+///
+/// [`classify`] 只看 `hit_count`：0 命中即判 [`MissReason::Gap`]。
+/// 但对**代码检索**而言，索引是**有界 + 按名关联 + 无语言解析器**的内存图
+/// ⇒ 一次 0 命中**在原理上不能证明符号不存在**
+/// （未收录 / 超出索引切片上限 /
+///   按名关联断链，三者都表现为「查不到」）。
+///
+/// 而 [`MissReason::Gap`] 的下游语义是「**该接入这个能力**」——
+/// 本文件头就写着「把 Scope 当 Gap 记账，会驱动系统去接入一批
+/// 其实已经存在的能力，这是错误投入的直通车」。
+/// ⇒ **不可证的缺席若记成 Gap，就是用假缺口驱动错误投入。**
+///
+/// 契约（判定顺序即契约）：
+/// 1. 有命中 ⇒ `None`；
+/// 2. 查询短于 [`MIN_QUERY_CHARS`] ⇒ [`MissReason::NotTask`]；
+/// 3. **缺席不可证 ⇒ [`MissReason::Scope`]**（读窄了/索引不全，**不代表缺失**）；
+/// 4. 带显式范围 ⇒ [`MissReason::Scope`]；
+/// 5. 否则（缺席**可证**且无范围）⇒ [`MissReason::Gap`]。
+///
+/// 纯函数、不碰 IO、无账本状态 ⇒ 可直接测。
+pub fn classify_code_search(
+    query: &str,
+    scope: Option<&str>,
+    hit_count: usize,
+    absence_is_exhaustive: bool,
+) -> Option<MissReason> {
+    if hit_count > 0 {
+        return None;
+    }
+    if normalize_query(query).chars().count() < MIN_QUERY_CHARS {
+        return Some(MissReason::NotTask);
+    }
+    // ⛔ 第 3 条：不可证的缺席**不得**记 Gap。
+    if !absence_is_exhaustive {
+        return Some(MissReason::Scope);
+    }
+    if scope.map(|s| !s.trim().is_empty()).unwrap_or(false) {
+        return Some(MissReason::Scope);
+    }
+    Some(MissReason::Gap)
+}
+
 /// 内存未命中账本（环形，线程安全）。
 #[derive(Debug)]
 pub struct SearchMissLedger {
@@ -516,5 +561,61 @@ mod tests {
         let json = serde_json::to_string(&miss).expect("serialize");
         let back: SearchMiss = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(back, miss);
+    }
+}
+#[cfg(test)]
+mod code_search_classification_tests {
+    use super::*;
+
+    /// ⭐ 本函数存在的**唯一**理由：不可证的缺席**不得**记 `Gap`。
+    /// 若此测试反转，`Gap` 就会用假缺口驱动「接入新能力」的错误投入。
+    #[test]
+    fn 不可证的缺席不记Gap() {
+        assert_eq!(
+            classify_code_search("some_function_name", None, 0, false),
+            Some(MissReason::Scope),
+            "⭐ 缺席不可证 ⇒ 必须记 Scope（读窄了），绝不能记 Gap"
+        );
+        assert_ne!(
+            classify_code_search("some_function_name", None, 0, false),
+            Some(MissReason::Gap)
+        );
+    }
+
+    /// 反向：缺席**可证**且无范围 ⇒ 才允许 `Gap`。
+    /// ⇒ 证明本函数不是「恒返 Scope」的退化门。
+    #[test]
+    fn 可证的缺席仍记Gap() {
+        assert_eq!(
+            classify_code_search("some_function_name", None, 0, true),
+            Some(MissReason::Gap)
+        );
+    }
+
+    /// 有命中 ⇒ 不记账（与旧 `classify` 一致）。
+    #[test]
+    fn 有命中不记账() {
+        assert_eq!(classify_code_search("anything_at_all", None, 3, true), None);
+        assert_eq!(classify_code_search("anything_at_all", None, 3, false), None);
+    }
+
+    /// 过短查询 ⇒ `NotTask`（噪声不该记账），**优先于**缺席可证性。
+    #[test]
+    fn 过短查询记NotTask() {
+        assert_eq!(classify_code_search("a", None, 0, true), Some(MissReason::NotTask));
+        assert_eq!(classify_code_search("a", None, 0, false), Some(MissReason::NotTask));
+    }
+
+    /// ⚠️ **口径对比**：旧 `classify` 在同样输入下会记 `Gap`
+    /// ⇒ 这正是本函数修正的行为差异，须显式钉住，避免被当成等价重构。
+    #[test]
+    fn 与旧classify的差异被钉住() {
+        let q = "some_function_name";
+        assert_eq!(classify(q, None, 0, 10), Some(MissReason::Gap), "旧口径：有范围=0，目录非空 ⇒ Gap");
+        assert_eq!(
+            classify_code_search(q, None, 0, false),
+            Some(MissReason::Scope),
+            "新口径：缺席不可证 ⇒ 不是 Gap"
+        );
     }
 }

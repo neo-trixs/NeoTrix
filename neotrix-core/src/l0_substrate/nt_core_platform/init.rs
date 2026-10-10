@@ -45,7 +45,7 @@ use super::error::PlatformResult;
 ///
 /// 注册顺序: L0 Error Recovery → L1 Action → L2 Perception → L3 Embodiment → L5 Cognition
 ///
-/// Note: L1 agents (e.g. AgentOrchestrator) are registered by their own layer's
+/// Note: L1 agents are registered by their own layer's
 /// init function, not here, to enforce the substrate invariant (L0 must not import L1).
 pub async fn init_agent_registry() -> PlatformResult<AgentRegistry> {
     let registry = AgentRegistry::new();
@@ -62,9 +62,8 @@ pub async fn init_agent_registry() -> PlatformResult<AgentRegistry> {
     }
 
     // ── L1 Action Agents (registered via deferred init) ───────
-    // AgentOrchestrator registration moved to L1 to enforce substrate invariant.
-    // Callers should invoke l1_action::nt_act::agent_protocol::register_l1_agents(&registry)
-    // after calling init_agent_registry().
+    // （2026-10-10：原 `agent_protocol::register_l1_agents` 已随零调用清理删除；
+    // L1 侧现无集中注册入口 —— 需要 L1 agent 的调用方自行注册。基座不导入 L1。）
 
     Ok(registry)
 }

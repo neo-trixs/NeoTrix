@@ -119,7 +119,6 @@ pub use neotrix_gateway::model_router;
 pub use neotrix_gateway::skill_registry;  // ← SKILL.md 正典 (2026-09-27: multi-agent 的 600 行副本零消费者已删)
 pub use neotrix_gateway::hive;
 pub use neotrix_gateway::mind_modules;
-pub use neotrix_gateway::context_mgmt;
 pub use neotrix_gateway::gate as gateway_gate;
 
 // ── neotrix-multi-agent ─────────────────────────────────────────────────────

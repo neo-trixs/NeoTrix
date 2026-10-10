@@ -64,19 +64,51 @@ impl BrainStage for _SSMUpdateStage {
         "ssm_update"
     }
     fn process(&self, brain: &mut SelfIteratingBrain) -> Result<StageDecision, NeoTrixError> {
-        let reward = brain._prm_cumulative_reward;
+        // 【2026-10-09 改造】原先直接用**未夹紧**的 `brain._prm_cumulative_reward` 当 EMA 目标：
+        //   `(mode_value * 0.9 + reward * 0.1).min(1.0)`
+        // 该值可 > 1 ⇒ 整项被 `.min(1.0)` 夹成 1.0 ⇒ 更新退化为「把 mode 顶到满」，
+        // 而看起来一切正常（这是**饱和**，不是收敛）。
+        //
+        // 现在改为读**共享量子态寄存器**（`brain.quantum`，见 `nt_quantum_register.rs`）：
+        // · 取 `view.value`（恒在 `[0,1]`，无饱和）作为 EMA 目标；
+        // · `view.conflict` 为真（源之间打架）时**衰减步长**——被争议的读数不该主导策略；
+        // · 寄存器尚无信号时（本 stage 每 tick 跑、scaffold stage 每 3 tick 跑，
+        //   前两 tick 注册表是空的）退回**夹紧后的**原始值，保持原有行为不回归。
+        let view = brain.quantum.fused(brain.quantum.clock());
+        let (target, step) = if view.is_usable() {
+            if view.conflict {
+                log::debug!(
+                    "[ssm_update] 共享视图源冲突 dispersion={:.4} → EMA 步长减半",
+                    view.dispersion
+                );
+                (view.value, 0.05)
+            } else {
+                (view.value, 0.1)
+            }
+        } else {
+            // 尚无共享读数（scaffold stage 未跑到）：退回夹紧后的原始 PRM 值。
+            (brain._prm_cumulative_reward.clamp(0.0, 1.0), 0.1)
+        };
+
+        let reward = target;
         let mode = brain._e8_policy.best_mode();
         brain
             ._transition_learner
             .record(&brain._current_task, mode, reward, brain.iteration);
-        brain._e8_policy.mode_values[mode.0 as usize] =
-            (brain._e8_policy.mode_values[mode.0 as usize] * 0.9 + reward * 0.1).min(1.0);
-        brain._e8_policy.mode_counts[mode.0 as usize] += 1;
+        // 步长可变的 EMA：`(1-step)*old + step*target`，两者都在 [0,1] ⇒ 结果也必然在 [0,1]，
+        // 不再需要 `.min(1.0)` 掩盖饱和。
+        let idx = mode.0 as usize;
+        brain._e8_policy.mode_values[idx] =
+            (brain._e8_policy.mode_values[idx] * (1.0 - step) + reward * step).clamp(0.0, 1.0);
+        brain._e8_policy.mode_counts[idx] += 1;
         brain._e8_policy.decay_epsilon();
         log::trace!(
-            "[ssm_update] iter={} reward={:.4} mode={} eps={:.4}",
+            "[ssm_update] iter={} reward={:.4} step={:.3} shared={} conflict={} mode={} eps={:.4}",
             brain.iteration,
             reward,
+            step,
+            view.is_usable(),
+            view.conflict,
             mode.0,
             brain._e8_policy.epsilon()
         );

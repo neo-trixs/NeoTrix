@@ -389,7 +389,7 @@ pub fn strip_ansi(text: &str) -> String {
     }
     out
 }
-/// 回复结构置信度（与 `nt_crystal_llm_bridge::confidence_for_text` 同规则）。
+/// 回复结构置信度（本地规则：拒答短语命中则扣分；原与已删除的 llm_bridge 同规则，现以本实现为准）。
 fn confidence_for_text(text: &str, base: f64) -> f64 {
     let t = text.trim();
     if t.is_empty() {

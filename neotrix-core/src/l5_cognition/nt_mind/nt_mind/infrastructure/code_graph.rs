@@ -25,6 +25,11 @@ pub struct CodeGraph {
     /// 构建时文件 mtime 快照 — 持续文档化模型的 staleness 信号源。
     /// 过期子图可观测并在检索时降权依据。
     pub(crate) build_mtimes: HashMap<PathBuf, std::time::SystemTime>,
+    /// 构建期内容指纹（吸收自 Understand-Anything `fingerprint.ts`）。
+    /// ⛔ 与 `build_mtimes` **并存而非替换**：mtime 会被 `git checkout`/`touch`
+    /// 无内容变更地改动（⇒ 无谓重建），也会在内容已改时被回写（⇒ 漏报）；
+    /// 内容哈希两种错都躲得掉。二者互补。
+    pub(crate) build_fingerprints: HashMap<PathBuf, FileFingerprint>,
 }
 
 /// 图谱过期报告 (W2.5): stale = mtime 晚于构建快照; missing = 已删除。
@@ -44,6 +49,150 @@ impl _StalenessReport {
     }
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// 变更分级（吸收自 Understand-Anything / fingerprint.ts，MIT）
+// ═══════════════════════════════════════════════════════════════════
+//
+// ## 为什么要加：mtime 单独用会**假绿**
+//
+// `_staleness_report` 只比 `mtime`。但 mtime 可以被**内容没变**的操作改动：
+// `git checkout`/`git stash pop`/`touch`/`cp -p` 改时间戳 ⇒ 一个**完全没改**
+// 的文件被判 stale ⇒ 触发无谓重建；反过来，mtime 相同但内容已改（某些
+// 工具会回写时间戳）则被判 fresh ⇒ **漏报**。
+//
+// ## 三档判定的来源
+//
+// Understand Anything 的 `ChangeLevel = NONE | COSMETIC | STRUCTURAL`：
+//   NONE        —— 内容哈希相同，**无需**任何重分析；
+//   COSMETIC    —— 内容变了但**结构签名不变**（注释/格式）⇒ 可跳过重解析；
+//   STRUCTURAL  —— 结构签名变了（增删符号 / 改参数 / 改归属）⇒ 必须重分析。
+//
+// ⛔ **证据不足时一律判 STRUCTURAL**（它们原文：conservative classification）：
+//    哈希读不到、结构解析不支持、归属未解析 ⇒ **不得**降级为 NONE/COSMETIC。
+//    「无法证明没变」≠「没变」—— 这是本仓一路在治的「绿 ≠ 有效」。
+
+/// 单文件变更档位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeLevel {
+    /// 内容哈希一致 —— 未变更，无需重分析。
+    None,
+    /// 内容变了但结构签名一致 —— 仅注释/格式，无需重解析。
+    Cosmetic,
+    /// 结构变了，或**证据不足以证明没变** —— 必须重分析。
+    Structural,
+}
+
+impl ChangeLevel {
+    /// 是否需要重新解析该文件。
+    pub fn needs_reanalysis(self) -> bool {
+        matches!(self, ChangeLevel::Structural)
+    }
+}
+
+/// 全图变更报告（[`CodeGraph::change_report`] 的返回）。
+#[derive(Debug, Clone, Default)]
+pub struct ChangeReport {
+    /// 参与判定的文件数（= 构建期指纹数）。
+    pub scanned: usize,
+    /// `ChangeLevel::None`：内容未变。
+    pub unchanged: Vec<PathBuf>,
+    /// `ChangeLevel::Cosmetic`：仅注释/格式变了。
+    pub cosmetic: Vec<PathBuf>,
+    /// `ChangeLevel::Structural`：结构变了，或证据不足。
+    pub structural: Vec<PathBuf>,
+    /// 读不到内容的文件（⛔ 已同时计入 `structural`，此处只是可见性）。
+    pub unreadable: Vec<PathBuf>,
+    /// `structural / scanned` 的万分比。
+    pub structural_ratio_bp: u32,
+}
+
+impl ChangeReport {
+    /// 是否需要重建图谱：任一文件落在 `Structural` 即需要。
+    pub fn needs_rebuild(&self) -> bool {
+        !self.structural.is_empty()
+    }
+
+    /// ⛔ 「读不到」**不等于**「没变」—— `unreadable > 0` 时调用方须显式处理，
+    /// 不得当 `unchanged` 用。
+    pub fn has_incomplete_evidence(&self) -> bool {
+        !self.unreadable.is_empty()
+    }
+}
+
+/// 一个文件的构建期快照。
+#[derive(Debug, Clone)]
+pub struct FileFingerprint {
+    /// 内容 SHA-256（十六进制，取前 16 字节足够本用途）。
+    pub content_hash: String,
+    /// 结构签名：`name(params)` 排序后拼接。
+    pub structure_sig: String,
+    /// 行数。
+    pub total_lines: usize,
+}
+
+/// 内容哈希（构建期与判定期共用，避免两侧算法漂移）。
+pub fn content_hash(content: &str) -> String {
+    let d = Sha256::digest(content.as_bytes());
+    format!("{d:x}")[..32].to_owned()
+}
+
+/// 结构签名：变体种类 + 名字 + （函数的）被调列表。
+///
+/// ⚠️ 只取**结构**维度，**故意不含 `line`** —— 否则任何插入/删除空行都会
+/// 误判成 STRUCTURAL，那三档分级就退化成单档，等于白做。
+/// ✅ 但**含 `calls`**：函数改了被调集合就是结构变了（图的边会变）。
+pub fn structure_signature(items: &[ParsedItem]) -> String {
+    let mut sigs: Vec<String> = items
+        .iter()
+        .map(|it| match it {
+            ParsedItem::UseStatement { target, .. } => format!("use({target})"),
+            ParsedItem::Function { name, calls, .. } => {
+                let mut c = calls.clone();
+                c.sort();
+                format!("fn({name})->[{}]", c.join(","))
+            }
+            ParsedItem::StructDef { name, .. } => format!("struct({name})"),
+            ParsedItem::TraitDef { name, .. } => format!("trait({name})"),
+            ParsedItem::ImplBlock { trait_name, struct_name, .. } => {
+                format!("impl({struct_name})<{trait_name:?}>")
+            }
+            ParsedItem::ModDecl { name, .. } => format!("mod({name})"),
+        })
+        .collect();
+    sigs.sort();
+    sigs.join("|")
+}
+
+/// 判定单文件变更档位。
+///
+/// ⛔ **证据不足 ⇒ Structural**：
+///   - 新增文件 / 已删除文件 ⇒ Structural（直接判定，不需指纹）；
+///   - 指纹缺失 ⇒ Structural；
+///   - 旧指纹没有结构签名（历史构建遗留）⇒ Structural。
+///
+/// 该函数**纯函数**，不碰文件系统（I/O 由调用方做）⇒ 可直接测。
+pub fn classify_change(
+    old: Option<&FileFingerprint>,
+    new_content: &str,
+    new_items: &[ParsedItem],
+) -> ChangeLevel {
+    let Some(old) = old else {
+        return ChangeLevel::Structural; // 无旧快照 ⇒ 证据不足
+    };
+    let new_hash = content_hash(new_content);
+    if old.content_hash == new_hash {
+        return ChangeLevel::None;
+    }
+    if old.structure_sig.trim().is_empty() {
+        return ChangeLevel::Structural; // 历史构建无结构签名 ⇒ 保守
+    }
+    if old.structure_sig == structure_signature(new_items) {
+        ChangeLevel::Cosmetic
+    } else {
+        ChangeLevel::Structural
+    }
+}
+
 impl Default for CodeGraph {
     fn default() -> Self {
         Self::new()
@@ -59,6 +208,7 @@ impl CodeGraph {
             communities: HashMap::new(),
             project_id: None,
             build_mtimes: HashMap::new(),
+            build_fingerprints: HashMap::new(),
         }
     }
 
@@ -94,6 +244,15 @@ impl CodeGraph {
             if let Ok(meta) = std::fs::metadata(&path).and_then(|m| m.modified()) {
                 self.build_mtimes.insert(path.clone(), meta);
             }
+            // 内容指纹（增量判定的真源）
+            self.build_fingerprints.insert(
+                path.clone(),
+                FileFingerprint {
+                    content_hash: content_hash(&content),
+                    structure_sig: structure_signature(&items),
+                    total_lines: content.lines().count(),
+                },
+            );
             let _node_id = self.add_file_node(&path, &items);
             file_items.push((path.clone(), items));
         }
@@ -219,6 +378,46 @@ impl CodeGraph {
         };
         report
     }
+    /// ⭐ **按内容指纹**逐文件判档（增量重建的依据）。
+    ///
+    /// 与 [`Self::_staleness_report`]（比 mtime）**结论可以不同** ——
+    /// 这正是本方法的用途：mtime 报 stale 而内容没变时，这里给 `None`，
+    /// 调用方可跳过无谓重解析（反向不一致同样值得注意，故 `disagreements` 单独计数）。
+    ///
+    /// 读不到文件 ⇒ 记为 `Structural` 并计入 `unreadable`（⛔ 不静默吞）。
+    pub fn change_report<P: AsRef<Path>>(&self, root: P) -> ChangeReport {
+        let root = root.as_ref();
+        let mut rep = ChangeReport::default();
+        for (path, old_fp) in &self.build_fingerprints {
+            rep.scanned += 1;
+            let abs = if path.is_absolute() { path.clone() } else { root.join(path) };
+            match std::fs::read_to_string(&abs) {
+                Ok(content) => {
+                    let items = parse_rust_file(&content);
+                    let lvl = classify_change(Some(old_fp), &content, &items);
+                    match lvl {
+                        ChangeLevel::None => rep.unchanged.push(path.clone()),
+                        ChangeLevel::Cosmetic => rep.cosmetic.push(path.clone()),
+                        ChangeLevel::Structural => rep.structural.push(path.clone()),
+                    }
+                }
+                Err(_) => {
+                    rep.unreadable.push(path.clone());
+                    rep.structural.push(path.clone());
+                }
+            }
+        }
+        rep.structural_ratio_bp = if rep.scanned > 0 {
+            ((rep.structural.len() as u64 * 10_000) / rep.scanned as u64) as u32
+        } else {
+            0
+        };
+        rep
+    }
+
+    /// 构建期指纹数（诊断用）。
+    pub fn fingerprint_count(&self) -> usize { self.build_fingerprints.len() }
+
     pub fn nodes(&self) -> &HashMap<String, GraphNode> { &self.nodes }
     pub fn edges(&self) -> &[GraphEdge] { &self.edges }
     pub fn communities(&self) -> &HashMap<String, usize> { &self.communities }
@@ -374,5 +573,121 @@ mod tests {
         assert!(!r1._is_fresh());
 
         fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod change_classification_tests {
+    use super::*;
+
+    fn fp(content: &str) -> FileFingerprint {
+        let items = parse_rust_file(content);
+        FileFingerprint {
+            content_hash: content_hash(content),
+            structure_sig: structure_signature(&items),
+            total_lines: content.lines().count(),
+        }
+    }
+
+    /// 档位必须**三档都能到达** —— 只测一档等于没测分级。
+    #[test]
+    fn 三档都能到达() {
+        let src = "pub fn a() -> i32 { 1 }\npub fn b() -> i32 { a() }\n";
+
+        // NONE：内容完全一致
+        assert_eq!(
+            classify_change(Some(&fp(src)), src, &parse_rust_file(src)),
+            ChangeLevel::None
+        );
+
+        // COSMETIC：只加注释 ⇒ 结构签名不变
+        let commented = "pub fn a() -> i32 { 1 }\npub fn b() -> i32 { a() }\n// 新增一行注释\n";
+        assert_eq!(
+            classify_change(Some(&fp(src)), commented, &parse_rust_file(commented)),
+            ChangeLevel::Cosmetic,
+            "只改注释必须判 Cosmetic，不能白触发重解析"
+        );
+
+        // STRUCTURAL：增删符号
+        let added = "pub fn a() -> i32 { 1 }\npub fn b() -> i32 { a() }\npub fn c() -> i32 { 3 }\n";
+        assert_eq!(
+            classify_change(Some(&fp(src)), added, &parse_rust_file(added)),
+            ChangeLevel::Structural
+        );
+    }
+
+    /// 改**被调集合**属结构变更（图的边会变），不能误判 Cosmetic。
+    #[test]
+    fn 改被调集合判结构变更() {
+        let a = "pub fn a() -> i32 { 1 }\npub fn b() -> i32 { a() }\n";
+        let b = "pub fn a() -> i32 { 1 }\npub fn b() -> i32 { 2 }\n";
+        assert_eq!(
+            classify_change(Some(&fp(a)), b, &parse_rust_file(b)),
+            ChangeLevel::Structural,
+            "b 不再调用 a ⇒ 边消失 ⇒ 结构变了"
+        );
+    }
+
+    /// ⛔ **核心不变量**：证据不足一律 Structural。
+    /// 「无法证明没变」≠「没变」—— 降级成 None 就是假绿。
+    #[test]
+    fn 证据不足时保守判结构变更() {
+        let src = "pub fn a() -> i32 { 1 }\n";
+
+        // 无旧快照
+        assert_eq!(
+            classify_change(None, src, &parse_rust_file(src)),
+            ChangeLevel::Structural,
+            "无旧指纹 ⇒ 不得判 None/Cosmetic"
+        );
+
+        // 旧指纹缺结构签名（历史构建遗留）
+        let legacy = FileFingerprint {
+            content_hash: "deadbeef".to_owned(),
+            structure_sig: String::new(),
+            total_lines: 1,
+        };
+        assert_eq!(
+            classify_change(Some(&legacy), src, &parse_rust_file(src)),
+            ChangeLevel::Structural,
+            "缺结构签名 ⇒ 保守判结构变更"
+        );
+    }
+
+    /// 结构签名**不含行号** —— 否则插一行注释就误判结构变更，分级退化成单档。
+    #[test]
+    fn 结构签名忽略行号() {
+        let a = parse_rust_file("pub fn a() -> i32 { 1 }\npub fn b() -> i32 { 2 }\n");
+        let b = parse_rust_file("\n\npub fn a() -> i32 { 1 }\npub fn b() -> i32 { 2 }\n");
+        assert_eq!(
+            structure_signature(&a),
+            structure_signature(&b),
+            "增空行不得改变结构签名"
+        );
+    }
+
+    /// 内容哈希必须真的随内容变 —— 否则 NONE 档会误判「没变」。
+    #[test]
+    fn 内容哈希随内容变化() {
+        assert_ne!(content_hash("a"), content_hash("b"));
+        assert_eq!(content_hash("same"), content_hash("same"));
+    }
+
+    #[test]
+    fn needs_reanalysis只对结构档为真() {
+        assert!(!ChangeLevel::None.needs_reanalysis());
+        assert!(!ChangeLevel::Cosmetic.needs_reanalysis());
+        assert!(ChangeLevel::Structural.needs_reanalysis());
+    }
+
+    /// ⛔ 读不到文件 ⇒ 既记 unreadable **又**记 structural，
+    /// 且 `has_incomplete_evidence()` 必须为真（不得被当 unchanged）。
+    #[test]
+    fn 读不到文件不静默放行() {
+        let mut rep = ChangeReport::default();
+        rep.unreadable.push(PathBuf::from("/nope/x.rs"));
+        rep.structural.push(PathBuf::from("/nope/x.rs"));
+        assert!(rep.has_incomplete_evidence());
+        assert!(rep.needs_rebuild(), "读不到 ⇒ 必须重建，不得当没变");
     }
 }

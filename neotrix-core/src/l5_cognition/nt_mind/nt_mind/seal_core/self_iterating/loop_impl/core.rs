@@ -15,6 +15,7 @@ use crate::l5_cognition::l1_facade::CryptoAgent;
 use super::super::super::stagnation::StagnationDetector;
 use super::super::checkpoint::CheckpointManager;
 use super::super::pipeline::{BrainPipeline, BrainSnapshot, AutonomyLevel, PermissionLevel, StageResult, seal_pipeline};
+use super::super::nt_quantum_register::QuantumRegister;
 use super::super::super::goal_loop::GoalLoop;
 use crate::l5_cognition::nt_mind::nt_mind::goal_register::GoalRegister;
 use super::super::skillopt::{LrScheduler, ValidationGate, RejectedEditBuffer};
@@ -58,6 +59,15 @@ pub struct SelfIteratingBrain {
     pub pipeline: BrainPipeline,
     pub archive: ChangeArchive,
     pub champion: Option<BrainSnapshot>,
+    /// **共享量子态寄存器**（2026-10-09 接线）—— 多检测源发布观测、任一 stage 读同一坍缩视图。
+    ///
+    /// 挂在 brain 上是因为每个 stage 本来就收到同一个 `&mut SelfIteratingBrain`：
+    /// 「共享」不需要额外的 IPC 或全局单例，只需要一处所有 stage 都够得着的存储。
+    ///
+    /// 替代的是 `_ScaffoldAwareRLStage::compute_solution_score` 里手写的
+    /// `0.4*champion + 0.3*prm + 0.2*cap_mean + penalty`（见
+    /// `nt_quantum_register.rs` 模块头「缺口取证」四条）。
+    pub quantum: QuantumRegister,
     pub autonomy: AutonomyLevel,
     pub goal_loop: GoalLoop,
     pub goal_register: GoalRegister,
@@ -214,6 +224,8 @@ impl SelfIteratingBrain {
             pipeline: seal_pipeline(),
             archive: ChangeArchive::new(),
             champion: None,
+            // 共享量子态寄存器：每个 stage 往同一处发布、各自读同一坍缩视图。
+            quantum: QuantumRegister::default(),
             autonomy: AutonomyLevel::Full,
             _current_task: String::new(),
             _current_task_type: TaskType::General,

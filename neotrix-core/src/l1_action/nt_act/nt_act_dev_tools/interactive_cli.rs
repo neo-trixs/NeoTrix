@@ -1,7 +1,7 @@
 //! Interactive CLI 外部 agent 包装 — 不进模型池
 //!
 //! 约束（为什么和 `CliFreeSource`/`NtModelCliAsk` 是两条线）：
-//! freebuff 一类是**交互式 TUI agent**：无 `models`/`run` headless 形态，
+//! 交互式 TUI agent（如曾接入的 freebuff 一类）：无 `models`/`run` headless 形态，
 //! 也不产生可解析的 completion。它**不能**当 `LlmProviderType`，也不要进
 //! `nt_free_pool`。本模块只负责两件真可落地的事：
 //! 1. `probe_available` —— 用 `<cli> --version` 判探活与版本（走 crate 唯一

@@ -160,6 +160,9 @@ impl EnhancedRouter {
     }
 
     /// Scatter-Gather: 并行查询多个 Provider
+    ///
+    /// ⚠️ 本方法是 **stub**：`_query` 未被使用，返回的是恒定占位响应。
+    /// ⛔ 不要把它的 `GatherResult` 当作真实路由证据。
     pub fn scatter_gather(&self, _query: &str, providers: Vec<String>) -> super::nt_infra_scatter_gather::GatherResult {
         let responses = providers.into_iter().map(|p| {
             super::nt_infra_scatter_gather::ProviderResponse {
@@ -171,6 +174,36 @@ impl EnhancedRouter {
             }
         }).collect();
         self.scatter.gather(responses)
+    }
+
+    /// **接线版** scatter-gather：先过并行裁决门，再聚合。
+    ///
+    /// 与 [`Self::scatter_gather`] 的区别是本方法**不再无条件 fan-out** ——
+    /// 吸收自 arXiv:2610.08647（SquidAgent）：并行引入 re-exploration 与
+    /// alignment 两项串行没有的隐藏成本，因此「总是并行」是错的默认。
+    ///
+    /// 返回 `(结果, 裁决账目)`：裁决**可被审阅**，不是裸 bool
+    /// （对齐本仓门记录纪律：报 PASS 却无法解释为何 PASS = 无效门）。
+    pub fn scatter_gather_gated(
+        &self,
+        _query: &str,
+        providers: Vec<String>,
+        overhead: super::nt_infra_scatter_gather::ParallelOverhead,
+    ) -> (
+        super::nt_infra_scatter_gather::GatherResult,
+        super::nt_infra_scatter_gather::ParallelDecision,
+    ) {
+        let responses: Vec<super::nt_infra_scatter_gather::ProviderResponse> = providers
+            .into_iter()
+            .map(|p| super::nt_infra_scatter_gather::ProviderResponse {
+                provider_id: p,
+                score: 0.5,
+                data: vec![],
+                latency_ms: 100,
+                success: true,
+            })
+            .collect();
+        self.scatter.gather_gated(responses, overhead)
     }
 }
 

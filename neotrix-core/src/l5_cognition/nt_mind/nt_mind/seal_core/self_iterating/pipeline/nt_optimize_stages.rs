@@ -67,18 +67,58 @@ impl _ScaffoldAwareRLStage {
         }
     }
 
-    /// Stage 2: Generate solution score from brain state and scaffold.
-    fn compute_solution_score(&self, brain: &SelfIteratingBrain, _scaffold: &str) -> f64 {
-        let champion_score = brain.champion.as_ref().map(|c| c.score).unwrap_or(0.0);
-        let prm_reward = brain._prm_cumulative_reward.clamp(0.0, 1.0);
+    /// Stage 2: 生成解分数 —— 由**共享量子态寄存器**坍缩得出。
+    ///
+    /// 【2026-10-09 改造】原实现是手写加权和：
+    /// `0.4 * champion_score + 0.3 * prm_reward + 0.2 * cap_mean + entropy_penalty`。
+    /// 读该函数确认四个缺陷（详见 `nt_quantum_register.rs` 模块头）：
+    /// **缺失 ≡ 零**（无 champion 与 champion 得 0 不可区分）、**看不见冲突**、
+    /// **结果未夹紧**（可 > 1 直接进 GRPO advantage）、**不共享**（算完即弃）。
+    ///
+    /// 现在四个源各自带**显式置信度**发布进 `brain.quantum`：
+    /// - champion：`None` ⇒ `confidence = 0.0`（**缺失**，被 `confidence_floor` 排除，
+    ///   而不是以 0 拉低均值）；`Some` ⇒ `confidence = 1.0`（权威基线）。
+    /// - prm / capability：固定中等置信。
+    /// - entropy：**反向**发布（`1 - entropy_crisis_level`，危机越低分越高），
+    ///   使「低危机」与「高崩溃」落在同一方向上，而不是靠一个正的 `penalty` 项硬加。
+    ///
+    /// 返回值恒在 `[0,1]`（寄存器夹紧），消除了原先未夹紧导致的 advantage 越界。
+    fn compute_solution_score(&mut self, brain: &mut SelfIteratingBrain, _scaffold: &str) -> f64 {
+        // champion：缺失与「值为 0」必须可区分 —— 置信度承担这个区分。
+        let (champion_value, champion_conf) = match brain.champion.as_ref() {
+            Some(c) => (c.score.clamp(0.0, 1.0), 1.0),
+            None => (0.0, 0.0),
+        };
+        brain.quantum.publish("champion", champion_value, champion_conf);
+
+        brain
+            .quantum
+            .publish("prm", brain._prm_cumulative_reward.clamp(0.0, 1.0), 0.8);
+
         let cap_mean = if brain.brain.capability.arr.is_empty() {
             0.0
         } else {
             brain.brain.capability.arr.iter().sum::<f64>() / brain.brain.capability.arr.len() as f64
         };
-        let entropy_penalty = (1.0 - brain.entropy_crisis_level.clamp(0.0, 1.0)) * 0.1;
+        brain.quantum.publish("capability", cap_mean, 0.8);
 
-        0.4 * champion_score + 0.3 * prm_reward + 0.2 * cap_mean + entropy_penalty
+        // 危机越低分越高：与其它源同向，避免「一个正项硬加」这种不可解释的混合。
+        brain.quantum.publish(
+            "entropy",
+            1.0 - brain.entropy_crisis_level.clamp(0.0, 1.0),
+            0.6,
+        );
+
+        let view = brain.quantum.fused(brain.quantum.clock());
+        if view.conflict {
+            log::debug!(
+                "[scaffold_quantum] 源之间冲突 dispersion={:.4} participating={} missing={:?} → 取低置信分支的保守值",
+                view.dispersion,
+                view.participating,
+                view.missing_sources
+            );
+        }
+        view.value
     }
 
     /// Staleness weight: down-weights older off-policy tokens.
@@ -583,3 +623,90 @@ impl BrainStage for _MetaGoalStage {
     }
 }
 
+
+#[cfg(test)]
+mod quantum_sharing_tests {
+    use super::*;
+    use crate::l5_cognition::nt_mind::nt_mind::self_iterating::SelfIteratingBrain;
+
+    /// 两个 stage 共享**同一处**量子态的端到端证明。
+    ///
+    /// 这条测试是「量子态共享」这句话的**唯一**可执行定义：
+    /// 生产者（`_ScaffoldAwareRLStage`）发布四源之后，
+    /// 消费者（`_SSMUpdateStage`，在 `nt_core_stages.rs`）读到的是**同一个**已坍缩视图，
+    /// 而不是各自重算。若哪天有人把寄存器改回「每 stage 各自拼叠加态」，此测试即红。
+    #[test]
+    fn two_stages_share_one_quantum_register() {
+        let mut brain = SelfIteratingBrain::new_lightweight();
+
+        // 空注册表：无人发布 ⇒ 不可用（这正是 SSM stage 的回退分支条件）。
+        assert!(
+            !brain.quantum.fused(brain.quantum.clock()).is_usable(),
+            "a fresh brain must have no shared reading yet"
+        );
+
+        // 生产者：发布四源。
+        let mut stage = _ScaffoldAwareRLStage::new();
+        let score = stage.compute_solution_score(&mut brain, "scaffold-x");
+
+        let view = brain.quantum.fused(brain.quantum.clock());
+        assert!(view.is_usable(), "producer must leave a usable shared view");
+        // champion 缺失（confidence 0.0）⇒ 只有 3 源参与，且缺失被显式报告。
+        assert_eq!(view.participating, 3, "missing champion must not vote");
+        assert!(
+            view.missing_sources.contains(&"champion".to_string()),
+            "the consumer must be able to tell 'absent' from 'scored 0'"
+        );
+        // 生产者返回值与共享视图同源 ⇒ 相等。
+        assert!(
+            (score - view.value).abs() < 1e-12,
+            "producer's return value must be the shared view's value ({} vs {})",
+            score,
+            view.value
+        );
+        // 共享视图恒在 [0,1] —— 原手写加权和可 >1 并直接进 GRPO advantage。
+        assert!((0.0..=1.0).contains(&score), "score must be clamped, got {}", score);
+
+        // 消费者：SSM stage 读同一份视图（此处直接读，等价于其 process 的分支条件）。
+        let as_ssm_sees = brain.quantum.fused(brain.quantum.clock());
+        assert_eq!(
+            as_ssm_sees, view,
+            "two readers of the same instant must see byte-identical state"
+        );
+    }
+
+    /// 「缺失 ≠ 零」在接线上真的成立：无 champion 时，均值**不被** 0 拖低。
+    #[test]
+    fn missing_champion_does_not_drag_the_mean_to_zero() {
+        let mut brain = SelfIteratingBrain::new_lightweight();
+        brain._prm_cumulative_reward = 0.8;
+        let mut stage = _ScaffoldAwareRLStage::new();
+        let score = stage.compute_solution_score(&mut brain, "s");
+
+        let view = brain.quantum.fused(brain.quantum.clock());
+        assert!(view.missing_sources.contains(&"champion".to_string()));
+        // 原实现：`0.4*0.0 + 0.3*0.8 + …` ⇒ 0.24 起步，且无从区分「无 champion」。
+        // 现在：champion 不参与，prm(0.8@0.8) + capability + entropy 同向 ⇒ 明显更高。
+        assert!(
+            score > 0.24,
+            "an absent champion must not behave like a zero champion, got {}",
+            score
+        );
+    }
+
+    /// 同源覆盖：scaffold stage 每 tick 都发布 champion，寄存器不得把票越堆越多。
+    #[test]
+    fn repeated_publishes_do_not_inflate_participation() {
+        let mut brain = SelfIteratingBrain::new_lightweight();
+        let mut stage = _ScaffoldAwareRLStage::new();
+        for _ in 0..25 {
+            stage.compute_solution_score(&mut brain, "s");
+        }
+        let view = brain.quantum.fused(brain.quantum.clock());
+        assert_eq!(
+            view.participating, 3,
+            "25 rounds of publishing must still be 3 votes, got {}",
+            view.participating
+        );
+    }
+}

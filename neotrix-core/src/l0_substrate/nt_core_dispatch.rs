@@ -32,7 +32,8 @@
 //
 // ③ **两个消费者都不在 L5**：
 //    · `l0_substrate/nt_core_event_bus.rs`（基座）
-//    · `l1_action/nt_io/nt_io_mcp_bridge.rs`（动作层，`54a2fa64` 接入）
+//    · `l1_action/nt_io/nt_io_mcp_bridge.rs`（动作层，`54a2fa64` 接入 ——
+//      该文件已于 2026-10-10 删除，消费者分布以门当前输出为准）
 //    ⇒ **消费者分布与它的实际用途一致**，只有「定义位置」不一致。
 //
 // ## 兼容性

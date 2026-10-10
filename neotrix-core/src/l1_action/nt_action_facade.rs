@@ -16,7 +16,8 @@ pub use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase;
 // 其中 **3 个文件的 import 行字节完全相同**：
 //   · `nt_model_cli.rs:26`         use …::{NtLlmAsk, NtLlmReply, NtTaskFusionError};
 //   · `nt_free_pool.rs:23`         （同上，逐字节一致）
-//   · `nt_crystal_llm_bridge.rs:32`（同上，逐字节一致）
+//   · `nt_crystal_llm_bridge.rs:32`（同上，逐字节一致 —— 该文件已于 2026-10-10
+//     随零调用清理删除，现为 2 处；违规总数见门当前输出）
 //
 // ⇒ 同时是**跨域错位**（L1 越过 L2–L4 直取 L5）与**冗余**（同一条 import 抄三遍）。
 //
@@ -65,8 +66,13 @@ pub use crate::l5_cognition::nt_crystal_core::{
 // 不重新定位定义处。ALLOW: 类型/函数直访，trait-object 不可行
 // （同 l5_cognition/l1_facade.rs「L6 Concrete Type Re-exports」小节注释 的既有说明）。
 // ⚠️ 本段按目标层**逐批追加**（先 L3/L6，再 L2/L4/L5），每批单独编译验证。
+/// stealth-net 专属转出口（`--no-default-features` 下不可用；
+// 消费方 `nt_io_hotreload::default_watcher` 与本转出口同门控）。
+#[cfg(feature = "stealth-net")]
 pub use crate::l3_embodiment::nt_shield::nt_shield_stealth_net::config::{reload, snapshot};
+#[cfg(feature = "stealth-net")]
 pub use crate::l3_embodiment::nt_shield::nt_shield_stealth_net::proxy_pool::ProxyPool;
+#[cfg(feature = "stealth-net")]
 pub use crate::l3_embodiment::nt_shield::nt_shield_stealth_net::rules::RuleEngine;
 pub use crate::l3_embodiment::nt_shield_enforcer::global_shield;
 pub use crate::l3_embodiment::nt_shield::guard::agent_guardrails::{

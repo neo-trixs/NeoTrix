@@ -428,7 +428,7 @@ impl LLMJudgeAdapter {
         let mut opinion = JudgeOpinion::new(&self.id, self.family);
         // rubric 五维+criteria 输出体积大, 512 易截断 → rubric 模式放宽到 900
         let max_tokens = if input.rubric.is_some() { 900 } else { 512 };
-        let request = LlmRequest::new(&self.model, &self.prompt(input))
+        let request = LlmRequest::new(&self.model, self.prompt(input))
             .with_temperature(Some(0.2))
             .with_max_tokens(max_tokens)
             .with_structured_output(crate::l1_action::nt_core_llm::StructuredOutputConfig::JsonObject);

@@ -41,6 +41,15 @@ pub struct SkillEntry {
     /// License identifier (T35 E轨；S7.1 install 侧已有 license，此处候选本体侧对齐）.
     #[serde(default)]
     pub license: String,
+    /// ⭐ **机器可读前置条件**（2026-10-09 吸收自 aipoch/open-science 的
+    /// `resources/skills/*/SKILL.md` frontmatter `requirements: [gpu]`）。
+    ///
+    /// ⛔ 与 `triggers` 正交：`triggers` 答「**何时**用我」，
+    ///    `requirements` 答「**能不能**用我」。二者不可互相替代。
+    /// ⛔ 缺省**空 vec** = **未声明**要求，⛔**不等于「已满足」** ——
+    ///    判断可用性必须走 [`unsatisfied_requirements`]，不可直接读本字段。
+    #[serde(default)]
+    pub requirements: Vec<String>,
 }
 
 /// Category grouping multiple skills.
@@ -187,6 +196,41 @@ pub fn gate_skill(
             missing_contract,
         }
     }
+}
+
+/// ⭐ 技能**前置条件**求值（2026-10-09 吸收自 aipoch/open-science）。
+///
+/// 纯函数、无 IO ⇒ 可直接测。返回**未满足**的要求列表：
+/// 空 vec ⇒ 可用。
+///
+/// ⛔ 调用方**不得**用 `requirements.is_empty()` 当「已满足」——
+///    空 vec 的正确读法是「**未声明任何要求**」，二者只在语义上不同、
+///    在本函数返回值上恰好都是空 vec，故本函数是唯一正确的读法入口。
+pub fn unsatisfied_requirements(required: &[String], available: &[String]) -> Vec<String> {
+    required
+        .iter()
+        .filter(|r| {
+            let want = r.trim();
+            // ⛔ **空白要求项判「未满足」**，不是「没要求」。
+            //    若模板/序列化把 `requirements: ["gpu"]` 写成 `[""]`，
+            //    静默当成「无要求」会让 GPU-only 技能在 CPU 上跑起来
+            //    —— 那正是「报告状态 ≠ 状态为真」。声明坏了就该被报出来。
+            if want.is_empty() {
+                return true;
+            }
+            !available.iter().any(|a| a.trim().eq_ignore_ascii_case(want))
+        })
+        .cloned()
+        .collect()
+}
+
+/// 技能在当前环境下**是否可用**（前置条件全满足）。
+///
+/// 与 [`gate_skill`]（准入门：内容是否合格）**正交**：
+///   `gate_skill`   答「这个技能**写得**够不够格」
+///   `meets_requirements` 答「这台机器**跑得动**吗」
+pub fn meets_requirements(required: &[String], available: &[String]) -> bool {
+    unsatisfied_requirements(required, available).is_empty()
 }
 
 /// 官方认证去重门禁占位（T35 E轨；蓝图桌面清单 P2-8＋R-P100）。
@@ -848,25 +892,10 @@ impl SkillLoader {
         }
     }
 
+    /// 2026-10-10: 解析逻辑收至 `neotrix_types::nt_skill_frontmatter`
+    /// （与 gateway registry 共用唯一实现）；此处仅保留调用形状。
     fn extract_description_legacy(content: &str) -> String {
-        // Try YAML frontmatter first
-        if content.starts_with("---") {
-            if let Some(end) = content[3..].find("---") {
-                let frontmatter = &content[3..3 + end];
-                for line in frontmatter.lines() {
-                    if let Some(val) = line.strip_prefix("description:") {
-                        return val.trim().to_string().trim_matches('"').to_string();
-                    }
-                }
-            }
-        }
-        // Fallback to line-by-line
-        for line in content.lines() {
-            if let Some(val) = line.strip_prefix("description:") {
-                return val.trim().to_string();
-            }
-        }
-        String::new()
+        neotrix_types::nt_skill_frontmatter::extract_skill_description(content)
     }
 }
 
@@ -999,6 +1028,7 @@ mod tests {
                     exclusions: vec![],
                     output_contract: None,
                     license: String::new(),
+                    requirements: Vec::new(),
                     disable_model_invocation: false,
                     user_invocable: true,
                 },
@@ -1125,6 +1155,7 @@ mod tests {
             exclusions: vec!["不用于删除".into()],
             output_contract: Some("JSON".into()),
             license: String::new(),
+            requirements: Vec::new(),
             disable_model_invocation: false,
             user_invocable: true,
         }
@@ -1287,6 +1318,7 @@ mod tests {
             exclusions: vec!["不用于删除".into()],
             output_contract: Some("JSON".into()),
             license: String::new(),
+            requirements: Vec::new(),
             disable_model_invocation: disable_model,
             user_invocable,
         };
@@ -1535,6 +1567,7 @@ mod tests {
                 exclusions: vec![],
                 output_contract: None,
                 license: String::new(),
+                requirements: Vec::new(),
                 disable_model_invocation: false,
                 user_invocable: true,
             },
@@ -1632,5 +1665,47 @@ mod tests {
         let loader = SkillLoader::with_dirs(Vec::new());
         let resolved = loader.resolve_from_index(&policy_index());
         assert_eq!(resolved.len(), 4, "空目录列表下仍应解析出全部条目");
+    }
+}
+
+#[cfg(test)]
+mod skill_requirements_tests {
+    use super::{meets_requirements, unsatisfied_requirements};
+
+    fn v(items: &[&str]) -> Vec<String> { items.iter().map(|s| (*s).to_owned()).collect() }
+
+    /// 主路径：声明的 gpu 缺失 ⇒ 报出且**不可用**。
+    #[test]
+    fn 缺前置条件判不可用() {
+        assert_eq!(unsatisfied_requirements(&v(&["gpu"]), &v(&["cpu"])), v(&["gpu"]));
+        assert!(!meets_requirements(&v(&["gpu"]), &v(&["cpu"])));
+    }
+
+    /// 全部满足 ⇒ 可用（空 vec 的**正确**读法在此）。
+    #[test]
+    fn 满足前置条件判可用() {
+        assert!(meets_requirements(&v(&["gpu", "net"]), &v(&["net", "gpu"])));
+        assert!(meets_requirements(&v(&[]), &v(&[])), "未声明要求 ⇒ 可用");
+    }
+
+    /// ⛔ 大小写/空白**不得**造成误判 —— 声明写歪不该让技能被误杀。
+    #[test]
+    fn 大小写与空白不误判() {
+        assert!(meets_requirements(&v(&[" GPU "]), &v(&["gpu"])));
+    }
+
+    /// ⛔ **空白要求项不算已满足** —— 声明写坏了要报出来，
+    ///    不能当「没要求」静默放行（本仓一路在治的静默降级）。
+    #[test]
+    fn 空白要求项被报出而非静默放行() {
+        assert_eq!(unsatisfied_requirements(&v(&["   "]), &v(&["gpu"])), v(&["   "]));
+        assert!(!meets_requirements(&v(&[""]), &v(&["gpu"])));
+    }
+
+    /// ⛔ 门必须能返 false —— 若恒真则本门结构上不可能失败。
+    #[test]
+    fn 门双向可失败() {
+        assert!(!meets_requirements(&v(&["gpu"]), &v(&[])));
+        assert!(meets_requirements(&v(&[]), &v(&[])));
     }
 }

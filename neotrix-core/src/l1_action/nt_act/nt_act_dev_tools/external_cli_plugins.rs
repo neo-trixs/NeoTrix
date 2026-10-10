@@ -28,13 +28,12 @@ pub struct ExternalCliPlugin {
     /// 工作目录（相对/绝对路径均可）。`None` = 继承调用方 cwd。
     ///
     /// 为什么必须显式存在（F0）：descriptor 驱动 spawn 出的交互 agent 会按
-    /// **自身 cwd** 划分项目/会话目录（如 freebuff 的 `projects/<目录名>/`），
+    /// **自身 cwd** 划分项目/会话目录（如某 TUI agent 的 `projects/<目录名>/`），
     /// 继承调用方 cwd 意味着同一条插件在不同目录下跑会分裂成互不可见的历史。
     /// `#[serde(default)]` 保证旧 descriptor（无 cwd 字段）照旧载入。
     ///
-    /// ⚠️ **F2 约束（项目身份 = 目录名）**：freebuff 把项目历史存在
-    /// `~/.config/manicode/projects/<cwd 的目录名>/` —— 判据是**目录名**，不是
-    /// 仓库内容。于是仓库根 `neotrix` 与 `neotrix-core` 是两段互不可见的历史。
+    /// ⚠️ **F2 约束（项目身份 = 目录名）**：交互式 agent 常把项目历史存在
+    /// 「cwd 的目录名」下 —— 判据是**目录名**，不是仓库内容。
     /// ⇒ 想用哪个项目的会话，就必须让 cwd **落在那个目录上**；descriptor 里的
     /// `cwd` 就是这个「项目身份」的声明位。
     /// ⛔ JSON 里放不了注释（加 `"//"` 键会被 descriptor 门的 C2「未知字段」
@@ -121,7 +120,7 @@ impl ExternalCliPlugin {
     }
 
     /// 同 `launch()`，但把 `extra_args` 追加到 `self.args` 之后（F1：调用方
-    /// 透传给插件的启动参数，如 freebuff 的 `--continue <会话 id>`）。
+    /// 透传给插件的启动参数，如 `--continue <会话 id>`）。
     ///
     /// ⚠️ `extra_args` **只**进这里，**绝不**进 `probe_argv()`：探活必须仍然只跑
     /// `probe_args`。否则「续接一个已归档会话」这种一次性参数会让探活失败，
@@ -651,7 +650,7 @@ mod tests {
     #[test]
     fn probe_argv_never_sees_launch_extra_args() {
         let plugin = demo_plugin(
-            "freebuff",
+            "demoagent",
             vec!["--trust-agents".to_string()],
             vec!["--version".to_string()],
         );
@@ -672,7 +671,7 @@ mod tests {
             "探活 argv 必须逐字等于 probe_args（或缺省 --version）"
         );
         // 空 probe_args 时的缺省分支同样不许被透传参数顶掉。
-        let bare = demo_plugin("freebuff", vec!["--trust-agents".to_string()], Vec::new());
+        let bare = demo_plugin("demoagent", vec!["--trust-agents".to_string()], Vec::new());
         assert_eq!(
             bare.probe_argv(),
             vec!["--version".to_string()],
@@ -700,7 +699,7 @@ mod tests {
 
         // 分支 1：给了 --agent ⇒ 放行。
         assert!(
-            ensure_agent_args_need_agent(Some("freebuff"), &one).is_ok(),
+            ensure_agent_args_need_agent(Some("demoagent"), &one).is_ok(),
             "给了 --agent 时透传参数必须放行"
         );
 
