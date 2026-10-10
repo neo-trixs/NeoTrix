@@ -4,11 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NeoBot</title>
-    <!-- ⭐ Inter（lorca.app 同款字体栈首位）。⛔ 有 system 回退 ——
-         离线/墙内打不开 Google Fonts 时不能白屏等字。 -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <!-- 2026-10-10 删 Inter 外链：真机 App 全系统字体（Theme.swift），
+         系统首位后此外链永不上场，留着等于白送一次网络请求。 -->
     <!-- ⭐ 首绘前落主题（OpenGhost theme.js 范式）。
          ⛔ 否则 JS 加载完才上主题，首屏闪一下默认浅色 ——
          在深色用户眼里就是「白闪一下」。读的键必须跟 main.ts 的

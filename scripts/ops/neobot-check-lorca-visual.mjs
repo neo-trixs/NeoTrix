@@ -12,11 +12,13 @@
  * ⛔ 不推断"设计好坏"，不扫全仓 geometry（那是 layout-scale 门的地盘）。
  *
  * 判据（全是"存在即过"，丢一条即 FAIL）：
- *  ① --font-body 首位是 Inter
+ *  ① --font-body 首位是 system（AppKit 真机全系统字体；Inter 是营销站的，已纠正）
  *  ② .btn.primary 是药丸（border-radius: 999px）
  *  ③ .sec-title tracking 是 0.18em（lorca 精确值）
  *  ④ --violet 已定义，且被聚焦环/工作点引用（⛔ 定义了不用 = 装饰性 token，FAIL）
  *  ⑤ PREF_DARK fallback 是 "light"（用户 2026-10-10 明确指令；改回 dark 必须先问）
+ *  ⑥ bot 气泡（--lorca-bot-bubble + 14px）与 user 蓝泡（.msg.user .say 背景 skype）
+ *  ⑦ 发送盘黑/白（#btn-send 背景 #000，深色下 #fff）
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -37,9 +39,9 @@ function check(name, ok, hint) {
   if (!ok) fail++;
 }
 
-check("① 字体栈首位 Inter",
-  /--font-body:\s*"Inter"/.test(css),
-  "--font-body 首位不是 Inter（被改回 Manrope 或删了 font 链接？）");
+check("① 字体栈首位 system（真机 App 不用 Inter）",
+  /--font-body:\s*system-ui/.test(css),
+  "--font-body 首位不是 system-ui（Inter 外链已删，不许加回来）");
 
 check("② 主按钮药丸",
   /\.btn\.primary\s*\{[^}]*border-radius:\s*999px/.test(css),
@@ -60,5 +62,16 @@ check("⑤ 浅色默认",
   /ntos_pref_dark"\)\s*\|\|\s*"light"/.test(html),
   "PREF_DARK fallback 不是 light（改默认主题必须先问用户）");
 
-console.log(fail === 0 ? "\nALL PASS (5/5)" : `\n${fail} FAIL`);
+check("⑥ 气泡体系（bot 灰泡 + user 蓝泡 + 14px）",
+  /--lorca-bot-bubble:\s*rgb\(241,\s*241,\s*241\)/.test(css) &&
+  /\.msg\.bot\s+\.say\s*\{[^}]*border-radius:\s*14px/.test(css) &&
+  /\.msg\.user\s+\.say\s*\{[^}]*background:\s*var\(--skype\)/.test(css),
+  "气泡丢了（bot 灰泡 / 14px / user 蓝泡缺一）");
+
+check("⑦ 发送盘黑/白实心",
+  /#btn-send\s*\{[^}]*background:\s*#000/.test(css) &&
+  /html\[data-dark="dark"\]\s*#btn-send[^}]*background:\s*#fff/.test(css),
+  "#btn-send 不是黑/白盘（被改回蓝色？）");
+
+console.log(fail === 0 ? "\nALL PASS (7/7)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

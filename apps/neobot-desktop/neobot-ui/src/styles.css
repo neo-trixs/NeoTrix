@@ -50,8 +50,10 @@
   --cloud: #FFFFFF;
   --glass-blur: blur(18px) saturate(1.5);
   /* —— 字体（设置窗口切换，见 theme.ts FONT_FACES） —— */
-  /* ⭐ Inter 首位（lorca.app 同款）。Manrope 退居第二，⛔ 不删 —— 离线时它顶上。 */
-  --font-body: "Inter", "Manrope", system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* AppKit 真机：全系统字体（Theme.Font 全 .systemFont，message 13.5/author 11sb）。
+     ⛔ Inter 是营销站的，App 不用 —— 实测源码后纠正。-apple-system 首位即 SF；
+     Inter/Manrope 留栈尾给无苹方平台兜底。fs-msg 仍 16（中文 13.5 太小，⛔ 照搬伤中文）。 */
+  --font-body: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", "Manrope", sans-serif;
   /* —— 投影（雪域收淡一半，更透） —— */
   --shadow-soft: 0 2px 8px -2px rgba(17, 25, 28, 0.08);
   --shadow-pop: 0 12px 28px -8px rgba(17, 25, 28, 0.16), 0 0 0 1px rgba(17, 25, 28, 0.05);
@@ -259,7 +261,8 @@ button { font-family: inherit; }
 .msg.bot { max-width: 100%; }
 /* 过程系统行（任务事件入流） */
 .sysline { display: flex; justify-content: center; margin: 10px 0; }
-.sysline span { font-size: var(--fs-mini); color: var(--ink-500); background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(6px); border: 1px solid var(--line-soft); border-radius: var(--r-pill); padding: 3px 12px; }
+/* ⭐ 状态行（StatusCell：居中 11.5 tertiary，无框）。 */
+.sysline span { font-size: 11.5px; color: var(--ink-300); background: transparent; border: none; border-radius: 0; padding: 2px 12px; backdrop-filter: none; }
 @keyframes bounce-dot { 0%, 60%, 100% { transform: none; opacity: 0.5; } 30% { transform: translateY(-4px); opacity: 1; } }
 .hero { margin: 0 28px 12px; background: var(--glass-strong); backdrop-filter: blur(10px); border: 1px solid var(--gold-a55); border-radius: var(--r-l); padding: 12px 16px; box-shadow: var(--shadow-pop); font-size: var(--fs-body); }
 .hero b { color: var(--gold-deep); }
@@ -419,7 +422,8 @@ html[data-dark="dark"] .row.selected { background: rgba(255, 255, 255, 0.1); }
 .ev-open { font-size: var(--fs-micro); padding: 1px 8px; }
 .ev-desc { font-size: var(--fs-sub); margin: 1px 0 0 20px; }
 .dayline { display: flex; justify-content: center; margin: 14px 0 6px; position: sticky; top: 0; z-index: 3; }
-.dayline span { font-size: var(--fs-mini); color: var(--ink-500); background: var(--glass-strong); backdrop-filter: blur(8px); border: 1px solid var(--line-soft); border-radius: var(--r-pill); padding: 3px 14px; box-shadow: var(--shadow-soft); }
+/* ⭐ 日期 pill（DayCell：chip 底、无边框无影、10.5 medium、padding 11）。sticky 保留（我方增强）。 */
+.dayline span { font-size: 10.5px; font-weight: 500; color: var(--ink-500); background: var(--lorca-chip); border: none; border-radius: 8px; padding: 1px 11px; box-shadow: none; backdrop-filter: none; }
 /* 启动报错条（fail-visible：空白屏杀手；常驻顶栏，点击自救） */
 #errorbar { position: fixed; top: 0; left: 0; right: 0; z-index: 999; display: flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: var(--fs-sub); color: var(--ink-900); background: var(--sky-100); border-bottom: 1px solid var(--gold); }
 #errorbar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-500); }
@@ -622,12 +626,43 @@ html[data-msgwidth="wide"] .msg.bot { max-width: 100%; }
    openmuse 靠**排版层级**分主次: 16/24 正文行高、段落 6px、标题 21/19/17 递减。
    本仓给 user 侧留一层极淡底(.say), 因为对话里要一眼分清谁说的;
    bot 侧完全无底, 层级靠 .say 的字号行距 + meta 行。 */
-.say {
-  /* 精确: openmuse s.text = 16px / 24px (ui.tsx:35)。此前是 15px/1.62(=24.3), 目测值。 */
+/* ══ 气泡（2026-10-10，lorca Theme.swift 实测值；替代 09-29 openmuse 无泡方向）══
+   ⛔ 方向逆转经用户明确指令（"我要看到 lorca.app 界面"）。
+   botBubble: 浅 white.945(#F1F1F1)+黑4%边 / 深 白10%+白6%边；
+   14px 圆角；12×9 内边；max 560（Metric 全抄）。user 泡=accent 蓝（userBubble）。 */
+.msg.bot .say {
   font-size: var(--fs-msg);
   line-height: var(--lh-msg);
   color: var(--ink-900);
   overflow-wrap: anywhere;
+  background: var(--lorca-bot-bubble);
+  border: 1px solid var(--lorca-bot-bubble-border);
+  border-radius: 14px;
+  padding: 9px 12px;
+  max-width: 560px;
+}
+.msg.user .say {
+  font-size: var(--fs-msg);
+  line-height: var(--lh-msg);
+  overflow-wrap: anywhere;
+  /* ⭐ user 泡=accent（Theme.userBubble=.controlAccentColor，默认蓝）+ 白字。 */
+  background: var(--skype);
+  border: 1px solid var(--skype);
+  color: #fff;
+  border-radius: 14px;
+  padding: 9px 12px;
+  max-width: 560px;
+}
+.msg.user .say a { color: #fff; }
+:root {
+  --lorca-chip: rgba(0, 0, 0, 0.05);
+  --lorca-bot-bubble: rgb(241, 241, 241);
+  --lorca-bot-bubble-border: rgba(0, 0, 0, 0.04);
+}
+html[data-dark="dark"] {
+  --lorca-chip: rgba(255, 255, 255, 0.08);
+  --lorca-bot-bubble: rgba(255, 255, 255, 0.10);
+  --lorca-bot-bubble-border: rgba(255, 255, 255, 0.06);
 }
 .msg.user { align-items: flex-end; }
 .msg .msg-meta { font-size: var(--fs-micro); margin-top: 3px; }
@@ -1014,11 +1049,13 @@ html[data-platform="other"] .thread-scroll {
 .input-main textarea::placeholder { color: var(--ink-300); }
 .input-main .icon-btn.bare { padding: 7px; border-radius: 50%; }
 .aright { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+/* ⭐ 发送键=黑/白实心盘（Theme.composerPrimary：浅黑盘白字 / 深白盘黑字）。
+   ⛔ 不再是 skype 蓝 —— lorca 主操作盘是中性色，彩色只给 user 气泡。 */
 #btn-send {
   width: 32px; height: 32px;
   border-radius: 50%;
-  background: var(--sky-200);
-  color: var(--ink-500);
+  background: #000;
+  color: #fff;
   border: none;
   display: grid;
   place-items: center;
@@ -1123,14 +1160,14 @@ html[data-platform="other"] .thread-scroll {
    openmuse 的气泡本身不带署名（它假定你只跟一个 agent 说话）。但本仓是
    多方会话（DM + 群组 + 队友），不署名就分不清哪句是 agent 说的、哪句是人说的。 */
 .msg { position: relative; }
+/* ⭐ 2026-10-10 署名行挪回气泡**上方**（lorca MessageCell：author 在 bubble 上，11 semibold）。
+   逆转 09-29"放下面"指令 —— 用户最新指令（"我要看到 lorca.app 界面"）为准。 */
 .msg-head {
   display: flex;
   align-items: center;
   gap: 7px;
-  /* 署名行 2026-09-29 从气泡**上方**挪到**下方**（用户：元信息「下面显示」）。
-     margin 也随之翻转：原来 margin-bottom 是把它和正文分开；现在它在正文之后，
-     需要 margin-top，不改的话署名会紧贴正文、而气泡上方多出一段空隙。 */
-  margin: 6px 0 0;
+  margin: 0 0 2px 4px;
+  order: -1;
   /* ⛔ 光把 margin 翻转过来**不够**：`.msg` 是 `display:flex; flex-wrap:wrap`，
      而 `.say` 按内容收缩（气泡要贴着文字，不该被拉满）。于是「文字 + 署名」
      挤在同一行 —— 渲染实测：署名跑到了气泡**右边**，不是下面。
@@ -1141,17 +1178,17 @@ html[data-platform="other"] .thread-scroll {
   color: var(--ink-300);
   line-height: 1.4;
 }
+/* ⭐ author 11 semibold（Theme.Font.author）。色用主墨（⛔ lorca 各 bot 不同色，
+   但 ChatMsg 无 sender 字段——造色标是自欺欺人，见 thread.ts:165 注）。 */
 .msg-head .who {
-  font-size: var(--fs-mini);
+  font-size: 11px;
   font-weight: 600;
-  color: var(--ink-500);
+  color: var(--ink-900);
 }
-.msg.user .msg-head { justify-content: flex-end; }
+/* ⭐ user 无署名行（lorca：user 只有泡，无作者/头像/时间行）。⛔ 时间信息由 dayline/timeline 承担。 */
+.msg.user .msg-head { display: none; }
 .msg.user .msg-head .who { color: var(--ink-500); }
-/* 助手消息：署名 + 气泡 */
-.msg.bot > .say {
-  box-shadow: 0 1px 1px rgb(0 0 0 / 3%);
-}
+/* 2026-10-10 删 bot 气泡阴影：lorca Theme 气泡扁平（只有 4%/6% 边，无影）。 */
 /* 群组发言：按发言人给一个稳定的色标（不用彩色气泡，靠左侧小条区分） */
 .msg .speaker-bar {
   position: absolute;
@@ -1651,3 +1688,5 @@ html[data-platform="other"] .thread-scroll {
   color: var(--ink-300);
   margin: 0 0 6px;
 }
+
+html[data-dark="dark"] #btn-send:not(:disabled) { background: #fff; color: #000; }
