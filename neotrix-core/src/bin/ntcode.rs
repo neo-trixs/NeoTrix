@@ -60,12 +60,13 @@ fn usage() -> &'static str {
     "用法: ntcode \"<目标>\" [--model provider/model] [--max-rounds N] [--timeout-secs N] [--workdir PATH] [--max-subtasks N] [--tui|--line]\n\
      不指定 --model 则发现 opencode 免费档进池轮转调用；NEOTRIX_DIALOGUE_MODEL 可指定默认模型。\n\
      TTY 下默认全屏 TUI；--line 强制行式；管道/CI 自动回退行式。\n\
-     交互式外部 agent 直接以 ntcode --agent freebuff [--workdir PATH] 启动（不进模型池）。\n\
+     交互式外部 agent 直接以 ntcode --agent <name> [--workdir PATH] 启动（不进模型池）。\n\
+     可用 agent 即插件目录（`$NEOTRIX_PLUGINS_DIR` 或 `~/.config/neotrix/plugins/*.json`）\n\
+     里 descriptor 声明的条目；目录为空时 --agent 无可用目标。\n\
      --agent-arg ARG 追加传给该插件的启动参数（可重复，按出现顺序累积），\
      例：--agent-arg --continue --agent-arg <会话id>。缺 --agent 时给 --agent-arg 会报错。\n\
-     注意 freebuff 只认继承来的工作目录，且按**目录名**划分项目历史\
-     （家目录/.config/manicode/projects/<目录名>）：想续接哪个项目的会话，\
-     就必须让 cwd 落在那个目录上。descriptor 里的 cwd 已钉死到仓库根，\
+     注意交互式 agent 只认继承来的工作目录：想续接哪个项目的会话，\
+     就必须让 cwd 落在那个目录上。descriptor 里的 cwd 钉死默认项目，\
      而 --workdir 优先级更高、会顶掉它 —— 用 --workdir 覆盖等于换了一个项目历史。"
 }
 
@@ -545,7 +546,7 @@ mod tests {
     fn agent_args_accumulate_in_occurrence_order() {
         let a = parse_ok(&[
             "--agent",
-            "freebuff",
+            "demoagent",
             "--agent-arg",
             "--continue",
             "--agent-arg",
@@ -560,7 +561,7 @@ mod tests {
             vec!["--continue", "conv-42", "--continue", "conv-7"],
             "透传参数必须按出现顺序累积、保留重复项"
         );
-        assert_eq!(a.agent.as_deref(), Some("freebuff"), "--agent 不该被透传参数影响");
+        assert_eq!(a.agent.as_deref(), Some("demoagent"), "--agent 不该被透传参数影响");
     }
 
     /// F1 ①：缺参数必须报错，且错误信息指名 `--agent-arg`（不是笼统的「未知参数」）。
@@ -570,7 +571,7 @@ mod tests {
     /// ⇒ 下面 `contains("--agent-arg 缺参数")` 变红。
     #[test]
     fn agent_arg_missing_value_is_an_error() {
-        let e = parse_err(&["--agent", "freebuff", "--agent-arg"]);
+        let e = parse_err(&["--agent", "demoagent", "--agent-arg"]);
         assert!(
             e.contains("--agent-arg 缺参数"),
             "缺参数必须指名 --agent-arg，实际：{e}"
@@ -594,7 +595,7 @@ mod tests {
     /// 并补上「剩下的裸词去了哪」，防止有人日后用「改成贪心」来迎合旧断言。
     #[test]
     fn agent_arg_value_is_not_reparsed_as_an_ntcode_flag() {
-        let a = parse_ok(&["--agent", "freebuff", "--agent-arg", "--model", "x/y"]);
+        let a = parse_ok(&["--agent", "demoagent", "--agent-arg", "--model", "x/y"]);
         // 单值语义：`--agent-arg` 只收下紧跟其后的那一个元素。
         assert_eq!(
             a.agent_args,
@@ -636,7 +637,7 @@ mod tests {
     fn agent_arg_takes_one_value_each_and_leaves_no_bare_word() {
         let a = parse_ok(&[
             "--agent",
-            "freebuff",
+            "demoagent",
             "--agent-arg",
             "--continue",
             "--agent-arg",

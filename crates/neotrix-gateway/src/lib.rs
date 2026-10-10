@@ -12,7 +12,6 @@ pub mod skill_registry;
 
 pub mod hive;
 pub mod mind_modules;
-pub mod context_mgmt;
 pub mod gate;
 
 // 2026-09-28: `decision-engine` feature 与 `pub use neotrix_decision_engine as

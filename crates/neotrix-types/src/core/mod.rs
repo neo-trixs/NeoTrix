@@ -13,7 +13,6 @@ pub mod nt_core_iter;
 pub mod nt_core_traits;
 pub mod nt_core_hcube;
 pub mod nt_core_graph;
-pub mod skill;
 pub mod nt_core_gwt;
 pub mod context;
 pub mod nt_core_accessor;
@@ -22,15 +21,11 @@ pub mod nt_core_hex;
 pub mod nt_core_observer;
 pub mod nt_core_walsh;
 pub mod nt_core_embedder;
-pub mod nt_core_crt;
-pub mod skill_tree;
 pub mod nt_core_self_org;
 pub mod hooks;
 pub mod task_types;
 pub mod panoramic;
 pub mod node_canvas;
-pub mod skills;
-pub mod tools;
 pub mod fs_util;
 pub mod wal;
 pub mod persist_envelope;
@@ -90,9 +85,6 @@ pub use nt_core_e8::{
     TRIGRAM_NAMES, WEN_SEQUENCE,
 };
 
-// Re-export CRT time types
-pub use nt_core_crt::{CrtTimeScale, CrtPlan, CrtTimeline, CrtGoal};
-
 // Re-export context module types
 pub use context::{ToolSandbox, SandboxError, SessionStore, SessionRecord, SessionMessage, TruncationStrategy, HookRegistry, LifecycleEvent};
 
@@ -104,12 +96,9 @@ pub use nt_core_walsh::WalshMemoryIndex;
 // Re-export 确定性本地嵌入核（neotrix-core 与 neobot 共用同一事实源）
 pub use nt_core_embedder::{embed_text, embed_texts};
 
-// 2026-09-30: nt_core_self 冻结镜像已删（真身在 neotrix-core l6_meta/nt_core_self）。
-// Re-export skills & tools types
-pub use skills::{SkillTier, SkillDefinition, SkillRegistry};
-pub use tools::{ToolRisk, ToolClassification};
-
 // Re-export self_org types
+// 2026-09-30: nt_core_self 冻结镜像已删（真身在 neotrix-core l6_meta/nt_core_self）。
+// 2026-10-10: skills/tools/skill_tree 整簇已删（全仓零构造，含测试；真身无，他处各有平行实现）。
 pub use nt_core_self_org::{AgentMetadata, AgentStatus, DeadEndRecord, DeadEndRegistry, Heartbeat, SharedState, SelfOrgProtocol};
 
 // Re-export metacognition types

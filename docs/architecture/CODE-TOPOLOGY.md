@@ -3,8 +3,8 @@
 > 生成器 `scripts/ops/nt_topology.py`，索引 `scripts/ops/nt_mapgen.py`（1 秒重建）。
 > **⛔ 本文件由代码生成，改它会被下次重建覆盖 —— 要改判据请改生成器。**
 
-- **rs 文件** 3,416 · **代码行** 1,077,579 · **符号** 96,784
-- 符号行号已全量核对：**96,784 个符号 100% 命中真实声明行**
+- **rs 文件** 3,410 · **代码行** 1,075,700 · **符号** 96,518
+- 符号行号已全量核对：**96,518 个符号 100% 命中真实声明行**
 
 ## 维度 2 · 代码树分叉（⛔ 不可从目录名推断）
 
@@ -17,11 +17,11 @@
 
 | 树 | 文件 | 行数 | 占比 | |
 |---|---:|---:|---:|---|
-| 主分层树 (L0–L6) | 2387 | 753,235 | ███████████████ | `layered` |
-| 其他 | 1297 | 297,772 | ██████ | `other` |
-| 文档/会话 | 560 | 113,050 | ██ | `doc` |
-| 独立 crate | 267 | 94,692 | ██ | `crate` |
-| core 内、层外 (entry/bin/examples) | 152 | 44,209 | █ | `core-outside-layers` |
+| 主分层树 (L0–L6) | 2388 | 752,900 | ███████████████ | `layered` |
+| 其他 | 1299 | 298,256 | ██████ | `other` |
+| 文档/会话 | 561 | 113,112 | ██ | `doc` |
+| 独立 crate | 261 | 93,091 | ██ | `crate` |
+| core 内、层外 (entry/bin/examples) | 151 | 44,242 | █ | `core-outside-layers` |
 | 第二棵树（2026-09-30 B 方案后仅剩门面 re-export 面） | 1 | 40 |  | `second-tree` |
 
 > ✅ **第二棵树已清空**：仅剩 `neotrix-core/src/neotrix/mod.rs`（40 行，纯 re-export 面，无实现）。
@@ -33,21 +33,21 @@
 | 层 | 文件 | 行数 | 符号 | 占比 |
 |---|---:|---:|---:|---|
 | `l0_substrate` | 56 | 21,079 | 2,206 | `` |
-| `l1_action` | 526 | 167,490 | 15,623 | `███` |
-| `l2_perception` | 357 | 97,143 | 10,133 | `██` |
+| `l1_action` | 527 | 166,940 | 15,532 | `███` |
+| `l2_perception` | 357 | 97,359 | 10,150 | `██` |
 | `l3_embodiment` | 240 | 67,958 | 6,850 | `█` |
 | `l4_emotion` | 255 | 88,482 | 7,094 | `██` |
-| `l5_cognition` | 709 | 233,942 | 22,508 | `█████` |
+| `l5_cognition` | 709 | 233,941 | 22,507 | `█████` |
 | `l6_meta` | 226 | 74,696 | 6,878 | `██` |
 
 ## 维度 1 · 物理目录树
 
 ```
-neotrix-core/  (2523 文件, 795,049 行)
+neotrix-core/  (2523 文件, 794,747 行)
 huggingface-candle/  (431 文件, 143,662 行)
-crates/  (251 文件, 93,860 行)
+crates/  (245 文件, 92,259 行)
 rust-ml-linfa/  (198 文件, 39,919 行)
-apps/  (12 文件, 5,049 行)
+apps/  (12 文件, 5,073 行)
 docs/  (1 文件, 40 行)
 ```
 
@@ -83,10 +83,10 @@ docs/  (1 文件, 40 行)
 | 24 | `neotrix-core/src/l6_meta/nt_approval.rs` | 1,734 | 141 | 35 | `neotrix::l6_meta::nt_approval` |
 | 25 | `rust-ml-linfa/src/dataset/mod.rs` | 1,106 | 141 | 23 | `linfa::dataset` |
 | 26 | `crates/neotrix-neobot/src/bin/neobot.rs` | 2,466 | 140 | 0 | `neotrix_neobot::bin::neobot` |
-| 27 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/capability_registry.rs` | 1,238 | 140 | 39 | `neotrix::l1_action::nt_act::nt_act_trade::capability_registry` |
-| 28 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/stage_contracts.rs` | 886 | 137 | 29 | `neotrix::l5_cognition::nt_mind::nt_mind::seal_core::self_iterating::stage_contracts` |
-| 29 | `crates/neotrix-neobot/src/nt_channel_telegram.rs` | 2,408 | 136 | 18 | `neotrix_neobot::nt_channel_telegram` |
-| 30 | `neotrix-core/src/l0_substrate/nt_core_telemetry.rs` | 1,572 | 135 | 60 | `neotrix::l0_substrate::nt_core_telemetry` |
+| 27 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/stage_contracts.rs` | 886 | 137 | 29 | `neotrix::l5_cognition::nt_mind::nt_mind::seal_core::self_iterating::stage_contracts` |
+| 28 | `crates/neotrix-neobot/src/nt_channel_telegram.rs` | 2,408 | 136 | 18 | `neotrix_neobot::nt_channel_telegram` |
+| 29 | `neotrix-core/src/l0_substrate/nt_core_telemetry.rs` | 1,572 | 135 | 60 | `neotrix::l0_substrate::nt_core_telemetry` |
+| 30 | `neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rs` | 912 | 135 | 78 | `neotrix::l5_cognition::nt_mind::nt_game::render::components` |
 
 ## 维度 4 · 孤儿与异常
 
@@ -153,9 +153,9 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 位置 | `.unwrap()` | `.expect()` | `panic!` |
 |---|---:|---:|---:|
-| 全仓 | 6667 | 4024 | 354 |
+| 全仓 | 6671 | 4014 | 355 |
 | 测试目录内 | 1219 | 512 | 61 |
-| **生产代码** | **5448** | **3512** | **293** |
+| **生产代码** | **5452** | **3502** | **294** |
 
 **⛔ `AGENTS.md` / `RUST-STANDARDS.md` 明令生产代码禁这三者，但全仓无任何门或基线在度量** ⇒ 一次性历史债，存量裸奔，随时可能新增而无报警。
 
@@ -182,10 +182,10 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 口径 | 数量 | 含义 |
 |---|---:|---|
-| 重复的**类型名** | 1040 | 同名出现 ≥2 次的**名字**数 |
-| 名义多余定义 | 2199 | 每名保留 1 份后余下的（**含异构**） |
-| **结构完全相同**的真重复组 | **218** | 字段集合逐项相同 |
-| **真正可归并的定义** | **274** | 只有这个数才叫「可归并」 |
+| 重复的**类型名** | 1030 | 同名出现 ≥2 次的**名字**数 |
+| 名义多余定义 | 2185 | 每名保留 1 份后余下的（**含异构**） |
+| **结构完全相同**的真重复组 | **214** | 字段集合逐项相同 |
+| **真正可归并的定义** | **270** | 只有这个数才叫「可归并」 |
 
 > ⚠️ **本表数字是「候选」，不是「结论」** —— 三次判据缺陷已修（2026-09-30），每次都显著抬高数字，说明历史上每次都在**漏判**：
 >
@@ -193,16 +193,16 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 > 2. 变体正则不认尾逗号 ⇒ **所有无负载 enum 被静默丢弃**（`GoalPriority` 3 份，审计看见 0）
 > 3. 签名顺序敏感 ⇒ 声明序相反的同枚举被判异构
 >
-> 三处修完：147 → **218** 组 / 174 → **274** 可归并。**下一个同类缺陷仍可能存在。**
+> 三处修完：147 → **214** 组 / 174 → **270** 可归并。**下一个同类缺陷仍可能存在。**
 >
 > ⛔ **顺序敏感那条是双刃**：排序让「声明序不同」判同构了，但 enum 的**自定义 `Ord` 实现可能刻意不同于声明序**（如 `rank()`）—— 排序会把这种差异隐藏掉。
 > ⇒ **每一组在归并前必须读 doc comment 判语义**，本表只负责缩小候选范围。
 > 已验证的误报样例：`Position`（f32/f64，已排除）、`Output`（`Add`/`Sub`/`Mul` 的**强制**关联类型 `type Output = Self;`，不可合）、`ThreatLevel` 的 2 份组（带注释「mirrors anti_distillation for module independence」= 刻意重复）。
 
-⇒ 1040 个同名里，**只有 274 个结构真同构**（占名义多余的 12%）。
+⇒ 1030 个同名里，**只有 270 个结构真同构**（占名义多余的 12%）。
 其余是**合法的同名异构**（如 `TaskStatus` 出现 12 次却是 10 个不同枚举）—— 报原始名数会是对正确代码的误报，与 `unsafe` 字面量陷阱同一层次。
 
-> ⚠️ 本表第一版把「名义多余 2199」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
+> ⚠️ 本表第一版把「名义多余 2185」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
 
 #### Top 12 真同构组（按可归并数）
 
@@ -276,6 +276,9 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 
 <!-- MANUAL-BEGIN -->
+
+
+
 
 
 

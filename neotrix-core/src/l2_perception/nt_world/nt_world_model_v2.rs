@@ -82,10 +82,15 @@ pub struct WorldModelV2 {
 }
 
 impl WorldModelV2 {
-    pub fn new(num_experts: usize, _input_dim: usize) -> Self {
+    /// `input_dim` 接入晶体 jepa 通路（2026-10-10 JEPA-Anything 吸收）：
+    /// 此前忽略（`_input_dim`）且 jepa 恒为未配置桩 ⇒ 每次预测走降级零值；
+    /// 现用确定性 OPF 基线（4 因子，`nt_world_jepa::FactoredPredictor`），
+    /// 输出为**计算出的基线值**（仍标注 baseline，非训练智能）。
+    /// 想要回降级零值语义请显式把 `jepa` 换回 `JepaWorldModel::new()`。
+    pub fn new(num_experts: usize, input_dim: usize) -> Self {
         Self {
             legacy: WorldModel::new(num_experts),
-            jepa: JepaWorldModel::new(),
+            jepa: JepaWorldModel::with_factored(input_dim.max(1), 4),
             e8: E8WorldModel::new(),
             nt_world_infer: ActiveInferenceEngine::new(),
             iit: IITPhiCalculator::new(),

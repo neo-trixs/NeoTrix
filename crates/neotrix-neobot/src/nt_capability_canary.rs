@@ -106,7 +106,7 @@ struct SessionWindow {
     /// **本会话收到过但没有任何金丝雀登记过**的 id → 次数。
     ///
     /// 这是 id 空间不一致的**直接证据**：非空即说明 `signal()` 与 `expect()`
-    /// 用的不是同一套 id（前者收`TradeCapability` meta id，
+    /// 用的不是同一套 id（前者收调用方给的 id，
     /// 后者登记能力树 id）。首版让 `signal()` 静默新建槽位，
     /// 于是这个不相交在现场完全不可见。
     unmatched: BTreeMap<String, usize>,
@@ -205,7 +205,7 @@ pub fn signal(session: &str, id: &str) {
         // ⚠️ 首版是 `c.slots.entry(id).or_default().fired += 1` —— 对**未登记**的 id
         // 静默新建槽位。于是 id 空间不一致（`expect()` 登记的是能力树 id如
         // `NT-MEMORY::trade::trade_product_spec`，而 `signal()` 收到的是
-        // `TradeCapability` 的 meta id 如 `PriceCalculatorCapability`）
+        // 调用方给的其他形态 id）
         // **既不命中、也不报错** ⇒ 5 个金丝雀恒为 fired=0，
         // 而这个「永不相交」在现场完全不可见。
         //
@@ -350,8 +350,8 @@ pub fn expected_but_unregistered() -> Result<Vec<String>, String> {
 /// **T0.2 id 空间契约**（2026-10-06）
 ///
 /// 背景：金丝雀 `expect()` 登记的是**能力树 id**（`TRADE_MANIFEST` 里的
-/// `NT-*::...`），而生产派发点 `TradeCapabilityRegistry::get()` 传进来的是
-/// 调用方给的 id。两侧若用不同 id 空间，`signal()` 会**静默落进 `unmatched`**，
+/// `NT-*::...`），而生产派发点传进来的是调用方给的 id。
+/// 两侧若用不同 id 空间，`signal()` 会**静默落进 `unmatched`**，
 /// 于是「登记了却零触发」看起来像负载问题，而真因是**命名空间不一致**。
 ///
 /// `07aabb9f` 已让 `unmatched` 可见；本组测试**把契约钉死**，
@@ -423,7 +423,7 @@ mod idspace_contract_tests {
     #[test]
     fn 清单非空且id为树形态() {
         // ✅ 这 5 个 `NT-域::模块::实例` id 是**既有契约**（`7187e0b9`），
-        // 与`TradeCapabilityRegistry` 的 `trade.*`（**另一层**能力）无关。
+        // 与旧点号 id 空间无关（那一套已随旧注册表删除）。
         assert!(!nt_core_capability_tree::market::TRADE_MANIFEST.is_empty());
         for e in nt_core_capability_tree::market::TRADE_MANIFEST {
             assert_eq!(

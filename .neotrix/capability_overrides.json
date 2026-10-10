@@ -1241,10 +1241,10 @@
       "constellation": "c5selfhealing",
       "created_at": "2026-08-11T17:40:00Z",
       "dependents": [
-        "nt_core_parallel::atomic_decomposition"
+        "nt_io_desktop"
       ],
-      "deprecated": false,
-      "deprecated_reason": null,
+      "deprecated": true,
+      "deprecated_reason": "实现不存在（2026-10-10 核实：agent_protocol.rs 在 HEAD 即无此符号，c5 系虚标；文件已随零调用清理删除，git 可恢复）",
       "domain": "core",
       "evolution_log": [
         {

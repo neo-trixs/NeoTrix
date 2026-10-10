@@ -26,10 +26,7 @@ pub use core::context;
 pub use core::nt_core_gwt as consciousness;
 pub use core::nt_core_hcube as hypercube;
 // 2026-09-30: nt_core_meta 冻结镜像已删，`metacognition` 别名随之移除（外部消费者 0）
-pub use core::skills;
-pub use core::tools;
 pub use core::fs_util;
-pub use core::skill;
 pub use core::nt_core_cap as capability;
 pub use core::nt_core_e8 as e8;
 pub use core::nt_core_hex as e8_reasoning;
@@ -43,8 +40,6 @@ pub use core::nt_core_traits as traits;
 pub use core::nt_core_self_org::{AgentMetadata, AgentStatus, DeadEndRecord, DeadEndRegistry, Heartbeat, SharedState, SelfOrgProtocol};
 
 pub use core::{
-    SkillTier, SkillDefinition,
-    ToolRisk, ToolClassification,
     AbsorbValidator, Accessor, AccessionReport, SourceType, UrlAccessor,
     CapabilityVector,
     SelfEdit, MicroEdit, ToolCall,
@@ -74,7 +69,6 @@ pub use core::{
     FERMION_GENERATIONS, FERMIONS_PER_GENERATION, TOTAL_SM_FERMIONS, REMAINING_E8_GENERATORS,
     TRIGRAM_COUNT, DAYAN_NUMBER, OBSERVABLE_DOF, OBSERVER_DOF, LO_SHU_CONSTANT, HE_TU_SUM,
     TRIGRAM_NAMES, WEN_SEQUENCE,
-    CrtTimeScale, CrtPlan, CrtTimeline, CrtGoal,
     OneObserver, ObserverReport, TrajectoryPattern, StepQuality,
     WalshMemoryIndex,
     // 2026-09-30: nt_core_self 冻结镜像的类型随镜像一并移除（真身在 neotrix-core l6_meta）

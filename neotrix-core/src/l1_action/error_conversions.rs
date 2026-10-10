@@ -17,12 +17,6 @@ impl From<crate::l1_action::nt_act::nt_act_voice::VoiceError> for NeoTrixError {
     }
 }
 
-impl From<crate::l1_action::nt_act::nt_act_trade::capability_registry::TradeCapabilityError> for NeoTrixError {
-    fn from(e: crate::l1_action::nt_act::nt_act_trade::capability_registry::TradeCapabilityError) -> Self {
-        NeoTrixError::OperationFailed(e.to_string())
-    }
-}
-
 impl From<crate::l1_action::nt_act::nt_act_trade::knowledge_base::KnowledgeBaseError> for NeoTrixError {
     fn from(e: crate::l1_action::nt_act::nt_act_trade::knowledge_base::KnowledgeBaseError) -> Self {
         NeoTrixError::OperationFailed(e.to_string())

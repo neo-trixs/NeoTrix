@@ -1,7 +1,6 @@
 # 基线：`path::fn` = 有声明但**零生产调用方**的注册式扩展 API。
 # 每条都应已定性；有正当理由的请在本行**上方**加 `#` 写明理由。
 # ⭐ 2026-10-03 重算：剥掉整行注释后 50 → 48（3 条是**文档示例**假阳性：
-#   agent.rs::register_agent_card / register_sse、l7_l1_bridge.rs::register_bridge）。
 # ⭐ 同时新增 1 条**刻意的 stub**（下方已写理由）。
 # ⭐ 刻意的 stub：签名返回 `Vec<String>` 且函数体就是 `{ vec![] }`，
 #   上游注释写明「(stub)」⇒ ⛔ 它不是「漏接线」，接线它反而是无意义包装。
@@ -24,7 +23,6 @@ neotrix-core/src/l1_action/nt_file_ability/excel/excel_capability.rs::register_n
 neotrix-core/src/l1_action/nt_file_ability/excel/selftest_excel.rs::register_excel_self_tests
 neotrix-core/src/l1_action/nt_io/nt_io_llm/registry.rs::register_with_type
 neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/registry.rs::register_from_gateway
-neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/account_pool.rs::register_all_into
 neotrix-core/src/l2_perception/nt_world/ocr/mod.rs::register_ocr_capability
 neotrix-core/src/l2_perception/nt_world/osint/mod.rs::register_api
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_coeffect.rs::on_notify

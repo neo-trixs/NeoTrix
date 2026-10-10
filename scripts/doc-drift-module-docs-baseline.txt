@@ -111,7 +111,6 @@ neotrix-core/src/l6_meta/healing/nt_mind_consciousness_gold_standard.rs
 neotrix-core/src/l6_meta/healing/nt_mind_consciousness_monitor.rs
 neotrix-core/src/l6_meta/nt_approval.rs
 neotrix-core/src/l6_meta/nt_core_observer.rs
-neotrix-core/src/l6_meta/nt_cost_tracker.rs
 neotrix-core/src/l6_meta/nt_laws.rs
 neotrix-core/src/l6_meta/nt_meta/nt_core_arch_lint.rs
 neotrix-core/src/l6_meta/nt_meta/nt_core_meta_auditor.rs

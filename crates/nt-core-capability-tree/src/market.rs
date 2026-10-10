@@ -134,14 +134,10 @@ impl ManifestEntry {
 /// | `NT-MIND::trade::trade_finance_compliance` | `…/finance_compliance.rs` |
 /// | `NT-MIND::trade::foreign_trade_full_cycle` | `…/full_cycle.rs` |
 ///
-/// # ⚠️⛔ 不要拿`TradeCapabilityRegistry` 来核对本清单
-///
-/// 那是**另一层**能力：`trade.price_calculator` / `product_matcher` /
-/// `risk_assessor` / `supplier_matcher`（点号 id，4 个）——
-/// **计价 / 产品匹配 / 风控 / 供应商匹配**，与本清单的 5 个贸易能力**不是同一批东西**。
-///
-/// 我曾据它把清单改成 `trade.*`（提交 `f67942ea`）⇒ **那是错的，已回退**。
-/// 详见 `docs/architecture/FOLLOWUP-TASKS-2026-10-06.md` 的 P0.1 修正。
+/// # 历史注记（2026-10-10）：曾有另一套点号 id 能力
+/// （`trade.price_calculator` 等 4 个，随旧 `TradeCapabilityRegistry`
+/// 一并删除）——核对清单时勿与之混淆。本段保留仅为解释那段历史，
+/// 现已无第二套注册表。
 pub const TRADE_MANIFEST: &[ManifestEntry] = &[
     ManifestEntry {
         id: "NT-MEMORY::trade::trade_product_spec",
