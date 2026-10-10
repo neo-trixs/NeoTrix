@@ -15,7 +15,9 @@
 - `IMPACT-ANALYSIS.md` — 改动影响面（动手前查 blast radius）
 - `ABSORPTION-ROUND*.md` — 外部模式出处（论证用，不是指令）
 - `ABSORPTION-AI-NATIVE-SDLC-2026-10-06.md` — 工件链 `intent/plan` + `REVIEW.md` + agent 配置门的出处。**改 `docs/plans/`、`REVIEW.md`、`.opencode/agent/review.md` 或新增门之前先读**；含「本仓已更强因而**不**照抄的 5 项」与一条 pre-existing 红门
-- `SESSION-ABSORPTION-2026-09-21.md` — 12 条血泪教训（新人必读半页）
+- `SESSION-ABSORPTION-2026-09-21.md`
+- `NEOBOT-RUNTIME-ARCH-2026-10-10.md` — lorca 吸收的 agent 运行时规格（任务状态机/停止语义/handoff/缺失 subject 排序）。**后端重构采纳用**，不是实现。
+- `NEOBOT-FEATURE-PLAN-2026-10-10.md` — 上述规格的实施计划（P0 文档 → P1 前端 → P2 后端 → P3 联调门）。**动手前先看 phase 顺序**，⛔ P2 的 Rust 活不等重构合并。 — 12 条血泪教训（新人必读半页）
 - `SDB-REGISTRY.md` 的 §Verifier、`REFACTORING-GUIDE.md` — 设计细节库
 
 ## 已过时／别读（或只读备案）
