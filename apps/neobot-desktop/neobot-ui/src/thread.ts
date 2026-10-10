@@ -5,7 +5,9 @@
 
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { invoke } from "@tauri-apps/api/core";
-import { icon } from "./icons";import {
+import { icon } from "./icons";
+import { avatarBg } from "./theme";
+import {
   K, DEFAULT_STARTERS, STATUS_CN, cache, shell, thread, esc, numOr, toast, load, save,
   type AttInfo, type ChatMsg, type ConvoItem, type TaskItem, type AgentTraceItem,
   type ReplyMode, type TurnLabels, type AgentMsg,
@@ -166,22 +168,30 @@ export function verdictHtml(v: EvidenceVerdict | null): string {
  * `nt_cmd_convo.rs` 也没有 —— 造一个永远填不上的「发言人色标」是自欺欺人。
  * 真要支持，得先让转录层记下每条消息是谁发的，那是数据模型的事，不是 UI 的事。
  */
-function whoLine(who: string, ts: number, extra = ""): string {
+/* ⭐ 2026-10-10 lorca 式：作者行只剩名字（气泡上，11 semibold），
+   时间戳进气泡内右下（.stamp，10.5 tertiary）。whoLine 拆成两段返回：
+   head 放气泡上，stamp 由调用方拼进 .say 末尾。
+   ⛔ Preferences.showTimestamps 关时 stamp 为空串（lorca 同款开关，默认开）。 */
+function showStamps(): boolean {
+  try { return load<string>("ntos_pref_stamps", "on") !== "off"; } catch { return true; }
+}
+function whoHead(who: string, extra = ""): string {
   return `<div class="msg-head"><span class="who">${esc(who)}</span>`
-    + (extra ? `<span class="model-tag">${esc(extra)}</span>` : "")
-    + `<span class="when">${esc(msgTime(ts))}</span></div>`;
+    + (extra ? `<span class="model-tag">${esc(extra)}</span>` : "") + `</div>`;
+}
+function stampHtml(ts: number): string {
+  return showStamps() ? `<span class="stamp">${esc(msgTime(ts))}</span>` : "";
 }
 
 /** 助手侧署名（模型名已由 replyTagsHtml 显示过一次, 这里不重复）。 */
-function botWho(m: { agent?: AgentMsg; ts: number }): string {
-  return whoLine("NeoBot", m.ts);
+function botWho(): string {
+  return whoHead("NeoBot");
 }
 
 /** 用户侧署名（本地存储里的自称）。 */
-function userWho(ts: number): string {
-  let me = "我";
-  try { me = load<string>(K.me, "我") || "我"; } catch { /* 读不到就用默认 */ }
-  return whoLine(me, ts);
+function userWho(): string {
+  // ⭐ user 无署名行（CSS 隐藏；lorca：user 只有泡）。函数保留防别处引用。
+  return "";
 }
 
 export function evidenceHtml(evs: EvidenceRef[]): string {
@@ -324,8 +334,26 @@ export function renderThread(): void {
   // 哪个会话 —— 而头栏的标签只说明「你现在在哪个会话」，不说明「这段是谁的」。
   const mark = sessionMark(convo);
   if (msgs.length === 0) {
-    // 空态极简：一行问候（建议按钮已下线，2026-09-27）。
-    html = `${mark}<div class="empty-hero minimal"><div class="empty-title">有什么可以帮你？</div></div>`;
+    // ⭐ 2026-10-10 lorca ChatEmptyStateView 式：标题（19sb）+ 副（12.5）+ 建议 chips。
+    //   逆转 09-27"建议下线" —— 用户最新指令一切以 Lorca 为基准。
+    //   ⛔ chips 用 DEFAULT_STARTERS（已有文案，不另起一套，防漂）。
+    //   ⛔ 成员头像用 convo.members（会话级已知；⛔ 转录内 per-msg 作者仍无 sender，做不到）。
+    const starters = load(K.starters, DEFAULT_STARTERS);
+    const info = cache.convos.find((x) => x.id === convo);
+    const members: string[] = info?.members ?? [];
+    const sub = members.length > 1
+      ? `${members.map(esc).join("、")} \n@ 某人单聊，或 @所有人一起回。`
+      : members.length === 1
+        ? `当前只有 ${esc(members[0])}。去检查器加机器人。`
+        : `这个群还没有机器人。`;
+    const chips = starters.map((st: { prompt: string }, idx: number) =>
+      `<button class="sug-chip" data-suggest="${idx}">${esc(st.prompt.slice(0, 18))}</button>`).join("");
+    const faces = members.slice(0, 4).map((m: string) =>
+      `<span class="avatar" style="background:${avatarBg(m)}">${esc(m.slice(0, 1))}</span>`).join("");
+    html = `${mark}<div class="empty-hero lorca"><div class="empty-faces">${faces}</div>`
+      + `<div class="empty-title">${esc(info?.title || "新会话")}</div>`
+      + `<div class="empty-sub">${sub}</div>`
+      + `<div class="empty-sugs">${chips}</div></div>`;
   } else {
     const parts: string[] = [mark];
     let lastDay = "";
@@ -346,7 +374,7 @@ export function renderThread(): void {
       if (m.role === "sys") {
         parts.push(`<div class="sysline"><span>${esc(m.text)}</span></div>`);
       } else if (m.role === "user") {
-        parts.push(`<div class="msg user" data-mi="${i}"><div class="say">${renderAtts(m.atts)}${esc(m.text)}<span class="ticks" title="已保存到本地">${icon("check", 11)}${icon("check", 11)}</span></div>${userWho(m.ts)}<div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="rerun">重跑</button><button data-mact="quote">引用</button><button data-mact="edit">编辑</button><button data-mact="del">删除</button></div></div>`);
+        parts.push(`<div class="msg user" data-mi="${i}"><div class="say">${renderAtts(m.atts)}${esc(m.text)}<span class="ticks" title="已保存到本地">${icon("check", 11)}${icon("check", 11)}</span>${stampHtml(m.ts)}</div>${userWho()}<div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="rerun">重跑</button><button data-mact="quote">引用</button><button data-mact="edit">编辑</button><button data-mact="del">删除</button></div></div>`);
       } else if (m.agent) {
         // 标准化输出块：标签 chips（气泡顶部）→ 正文（证据行已抽为引用卡，无裸 URL）→ 执行轨迹 → 任务卡 → 时间行。
         // 精简：模型名只在顶部 chips 出现一次，meta 行只留时间（`agent.model_used` 内联前缀已删）。
@@ -355,18 +383,24 @@ export function renderThread(): void {
         // 只会让人以为有两个不同的时刻。
         const au = "";
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
-        parts.push(`<div class="msg bot" data-mi="${i}"><div class="say">${sayText(spl.body)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho(m)}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+        parts.push(`<div class="msg bot" data-mi="${i}"><div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${agentTraceHtml(m.agent.trace)}${taskCard}${au}${replyTagsHtml(m.agent.labels, m.agent.model_used)}${botWho()}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
       } else {
         const taskCard = m.taskId ? taskNodeHtml(m.taskId) : "";
         const spl = m.node ? { body: m.text, evs: [] } : splitEvidence(m.text);
         parts.push(m.node
           ? `<div class="msg bot" data-mi="${i}">${taskNodeHtml(m.node.task)}</div>`
-          : `<div class="msg bot" data-mi="${i}">${botWho(m)}${replyTagsHtml(m.labels)}<div class="say">${sayText(spl.body)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
+          : `<div class="msg bot" data-mi="${i}">${botWho()}${replyTagsHtml(m.labels)}<div class="say">${sayText(spl.body)}${stampHtml(m.ts)}</div>${evidenceHtml(spl.evs)}<div class="ev-verdict-slot" data-audit="${i}"></div>${taskCard}</div><div class="msg-actions"><button data-mact="copy">复制</button><button data-mact="quote">引用</button><button data-mact="rerun">重跑</button><button data-mact="del">删除</button></div></div>`);
       }
     });
     html = parts.join("");
   }
-  if (shell.running && !thread.querySelector(".streaming-live")) html += `<div class="msg bot typing"><div class="dots"><span></span><span></span><span></span></div></div>`;
+  // ⭐ 工作行文案（lorca WorkingCell："Name is working…" 12.5 + shimmer 字）。
+  //   dots 动画已有（≈shimmer），补名字+字。⛔ 名字取当前会话首个成员（per-msg sender 无字段，诚实写来源）。
+  if (shell.running && !thread.querySelector(".streaming-live")) {
+    const info = cache.convos.find((x) => x.id === currentConvo());
+    const who = info?.members?.[0] ?? "NeoBot";
+    html += `<div class="msg bot typing"><div class="working-label">${esc(who)} 正在工作…</div><div class="dots"><span></span><span></span><span></span></div></div>`;
+  }
   thread.innerHTML = html;
   // 证据硬约束的**权威**判定：向 Rust 要（`nt_evidence::audit`）。上面那些
   // 证据卡是本地正则切的显示层，判定以这里回来的结论为准 —— 两者不一致时

@@ -311,6 +311,46 @@ void listen<Prefs>("neobot:prefs-state", (e) => {
   paintCards();
 });
 void emit("neobot:prefs-query", {});
+
+// ─── 聊天三件套（2026-10-10，lorca General>Chats）─────────────────────
+// ⛔ 值需翻译，不走 CARD_KEY 直映射（enterkey 的值是 enter/cmdenter，不是 on/off）。
+function paintChatTrio(): void {
+  const seg = (id: string, cur: string) => {
+    document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach((b) => {
+      b.classList.toggle("on", b.dataset["v"] === cur);
+    });
+  };
+  seg("s-enter-send", prefs.enterkey === "cmdenter" ? "off" : "on");
+  let stamps = "on";
+  try { stamps = localStorage.getItem("ntos_pref_stamps") ?? "on"; } catch { /* 读不到默认开 */ }
+  seg("s-stamps", stamps === "off" ? "off" : "on");
+  seg("s-appearance", prefs.dark);
+}
+document.querySelectorAll<HTMLButtonElement>("#s-enter-send button").forEach((b) => {
+  b.onclick = () => {
+    // 开=回车直发（enter），关=Cmd+Enter 发（cmdenter，与 main.ts:420 语义一致）。
+    void emit("neobot:prefs", { ...prefs, enterkey: b.dataset["v"] === "on" ? "enter" : "cmdenter" });
+  };
+});
+document.querySelectorAll<HTMLButtonElement>("#s-stamps button").forEach((b) => {
+  b.onclick = () => {
+    // 时间戳 pref 主窗读（thread.ts showStamps）；改完要主窗重渲才即时生效，
+    // 故走 prefs 事件带 stamps 键（main.ts 监听到才 renderThread，⛔ 别全量重渲）。
+    try { localStorage.setItem("ntos_pref_stamps", b.dataset["v"] === "on" ? "on" : "off"); } catch { /* 写失败不管 */ }
+    paintChatTrio();
+    void emit("neobot:prefs", { stamps: b.dataset["v"] });
+  };
+});
+document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b) => {
+  b.onclick = () => {
+    // system 走 applyDark 的 matchMedia 分支（main.ts:1808 已有，⛔ 不另起逻辑）。
+    void emit("neobot:prefs", { ...prefs, dark: b.dataset["v"] ?? "light" });
+  };
+});
+// prefs-state 回来后重绘三件套（paintCards 只管 CARD_KEY，不管这三组）。
+// ⛔ 另一个 prefs-state 监听（上 308 行）管 assign+paintCards，两者各管一摊，不合并 ——
+//   合并要动现有监听，风险大于一个多余监听的成本。
+void listen<Prefs>("neobot:prefs-state", () => { paintChatTrio(); });
 // 存储用量（本地估算只读展示）。
 (function paintStorage() {
   // 2026-09-29 修：settings.html 里**没有** `s-storage` 节点，`$()` 拿到 null，
@@ -457,11 +497,32 @@ caps.provideAll([
   // ⭐ 设置内搜索：输入即过滤面板按钮；回车跳第一个命中并滚动+闪一下。
   //   ⛔ 结果与页面共用拼写 —— 按钮文本就是行标题，不另起一套关键词表
   //   （另起一套必漂：改了页面忘了改表，搜得到点不到）。
+  // ⭐ 关键词表（lorca SettingsEntry.keywords：标题之外的寻路词）。
+  //   ⛔ 只给导航按钮"放行"用，不高亮行 —— 行高亮只认行标签原文（唯一真源，不漂）。
+  const KEYWORDS: Record<string, string> = {
+    bots: "成员 接管 名字 头像 member handover",
+    general: "主题 深色 浅色 字号 字体 备份 转录 晶体 回车 时间戳 外观 theme backup",
+    providers: "模型 端点 key 密钥 第三方 推理 插件 model endpoint",
+    usage: "token 消耗 额度 统计 cost",
+  };
+  // ⭐ reveal：滚动到首个命中并闪一下（lorca SettingsPaneViewController.reveal + FlashView）。
+  function revealFirstHit(): void {
+    const hit = document.querySelector<HTMLElement>("[data-pane]:not(.hidden) .hit");
+    if (!hit) return;
+    hit.scrollIntoView({ block: "center", behavior: "smooth" });
+    hit.classList.remove("flash");
+    // ⛔ 强迫回流（否则重复搜索同一词时 class 重加不触发动画）。
+    void hit.offsetWidth;
+    hit.classList.add("flash");
+  }
   const q = document.querySelector<HTMLInputElement>("#setnav-q");
   q?.addEventListener("input", () => {
     const needle = q.value.trim().toLowerCase();
     nav.querySelectorAll<HTMLButtonElement>("button[data-tab]").forEach((b) => {
-      const hit = !needle || (b.textContent ?? "").toLowerCase().includes(needle);
+      const tab = b.dataset["tab"] ?? "";
+      const hit = !needle
+        || (b.textContent ?? "").toLowerCase().includes(needle)
+        || (KEYWORDS[tab] ?? "").toLowerCase().includes(needle);
       b.classList.toggle("hidden", !hit);
     });
     // ⭐ 面板内命中高亮（2026-10-10）：只扫**可见**面板的行标签。
@@ -479,6 +540,8 @@ caps.provideAll([
     e.preventDefault();
     const first = nav.querySelector<HTMLButtonElement>("button[data-tab]:not(.hidden)");
     first?.click();
+    // click 切页是同步（display 切换），reveal 紧跟即可（⛔ 不 setTimeout 猜时机）。
+    revealFirstHit();
   });
   }
 }
@@ -600,7 +663,7 @@ $("s-models").addEventListener("click", () => void withBusy("s-models", refreshM
 // 模型池自动刷新（模型页可见时 12s 一轮；串行 guard 防重叠）。
 let modelsRefreshing = false;
 async function autoRefreshModels(): Promise<void> {
-  const pane = document.querySelector<HTMLElement>('[data-pane="models"]');
+  const pane = document.querySelector<HTMLElement>('[data-pane="providers"]');
   if (!pane || pane.classList.contains("hidden") || modelsRefreshing) return;
   modelsRefreshing = true;
   try {

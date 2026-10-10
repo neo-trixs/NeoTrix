@@ -20,15 +20,14 @@
         <div class="setnav-search">
           <input id="setnav-q" type="search" placeholder="搜索设置" aria-label="搜索设置" />
         </div>
-        <button data-tab="profile" data-icon="user" class="on">个人信息</button>
+        <button data-tab="bots" data-icon="user" class="on">机器人</button>
         <button data-tab="general" data-icon="sliders">通用</button>
-        <button data-tab="models" data-icon="chart">模型管理</button>
-        <button data-tab="about" data-icon="info">关于</button>
+        <button data-tab="providers" data-icon="key">供应商</button>
         <button data-tab="usage" data-icon="chart">用量</button>
       </nav>
       <main class="setmain">
-        <section data-pane="profile">
-          <div class="page-title">个人信息</div>
+        <section data-pane="bots">
+          <div class="page-title">机器人</div>
           <div class="ocard hero-card">
             <div class="avatar" id="s-avatar" style="width:56px;height:56px;font-size:22px">我</div>
             <div class="hero-meta">
@@ -56,6 +55,14 @@
         </section>
         <section data-pane="general" class="hidden">
           <div class="page-title">通用</div>
+          <!-- ⭐ 聊天（lorca General>Chats：sendOnReturn/timestamps/appearance 三件套）。
+               开关走 seg（本窗无 switch 组件，⛔ 不为三个开关引入新组件）。 -->
+          <div class="slabel">聊天</div>
+          <div class="ocard">
+            <div class="sline"><span class="k">回车发送消息</span><div class="seg" id="s-enter-send"><button data-v="on">开</button><button data-v="off">关</button></div></div>
+            <div class="sline"><span class="k">转录显示时间</span><div class="seg" id="s-stamps"><button data-v="on">开</button><button data-v="off">关</button></div></div>
+            <div class="sline"><span class="k">外观</span><div class="seg" id="s-appearance"><button data-v="system">跟随系统</button><button data-v="light">浅色</button><button data-v="dark">深色</button></div></div>
+          </div>
           <div class="slabel">外观</div>
           <div class="ocard">
             <div class="sline"><span class="k">界面字号</span><div class="seg" id="s-font"><button data-v="sm">小</button><button data-v="md">中</button><button data-v="lg">大</button></div></div>
@@ -86,9 +93,17 @@
           <div class="ocard" id="s-crystal-card">
             <div class="sline"><span class="k">晶体</span><span><button class="btn" id="s-reload">重载池子</button> <span class="v muted" id="s-caps"></span></span></div>
           </div>
+          <!-- ⭐ 版本（lorca General>Updates：版本行在通用里，无独立关于页）。三行原样搬入，不丢信息。 -->
+          <div class="slabel">版本</div>
+          <div class="ocard">
+            <div class="sline"><span class="k">版本</span><span class="v mono">NeoBot 0.21.0</span></div>
+            <div class="sline"><span class="k">数据</span><span class="v mono">~/.neobot（SQLite，本地）</span></div>
+            <div class="sline"><span class="k">引擎</span><span class="v" id="s-engine">—</span></div>
+          </div>
+          <p class="muted">本地优先 agent：SQLite + fail-closed 网关 + 可换引擎，零云端。</p>
         </section>
-        <section data-pane="models" class="hidden">
-          <div class="page-title">模型管理</div>
+        <section data-pane="providers" class="hidden">
+          <div class="page-title">供应商</div>
           <div class="slabel">第三方模型配置</div>
           <!-- ⭐ 后端无供应命令时整块隐藏（见 settings.ts 能力声明 provider-mgmt）。
                ⛔ 留一个填了必报错的表单 = 钓鱼。neotrix 池自动在席不受影响。 -->
@@ -191,15 +206,7 @@
           </div>
           <p class="muted" id="usage-note"></p>
         </section>
-        <section data-pane="about" class="hidden">
-          <div class="page-title">关于</div>
-          <div class="ocard">
-            <div class="sline"><span class="k">版本</span><span class="v mono">NeoBot 0.21.0</span></div>
-            <div class="sline"><span class="k">数据</span><span class="v mono">~/.neobot（SQLite，本地）</span></div>
-            <div class="sline"><span class="k">引擎</span><span class="v" id="s-engine">—</span></div>
-          </div>
-          <p class="muted">本地优先 agent：SQLite + fail-closed 网关 + 可换引擎，零云端。</p>
-        </section>
+
       </main>
     </div>
     <div id="toasts"></div>

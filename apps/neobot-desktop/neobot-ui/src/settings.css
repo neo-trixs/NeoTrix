@@ -224,3 +224,8 @@
 .hit { background: var(--violet-soft, rgba(139, 92, 246, 0.14)); border-radius: 6px; }
 .slabel.hit { padding: 2px 6px; margin-left: -6px; }
 .sline.hit .k { color: var(--ink-900); font-weight: 700; }
+
+/* ⭐ reveal 闪（lorca FlashView.flash：目标行 пульс 一下）。⛔ 只闪背景，不闪字 ——
+   字闪等于阅读干扰。 */
+@keyframes hitflash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--violet-soft, rgba(139,92,246,.25)); } }
+.hit.flash { animation: hitflash 0.9s ease; }

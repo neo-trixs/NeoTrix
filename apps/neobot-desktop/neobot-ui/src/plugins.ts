@@ -11,14 +11,16 @@
  */
 import type { PluginRegistration } from "@neobot/src/plugin/contract.ts";
 
-/** 设置窗的 5 个面板。⛔ 顺序即展示顺序（`order` 小的在前）。 */
+/** 设置窗的 4 个面板（2026-10-10 lorca 对齐：General/Bots/Providers + 用量自留）。
+ * ⛔ 关于并入通用（lorca 版本在 General>Updates）；用量无 lorca 对应物，自留并注明。
+ * ⛔ 顺序即展示顺序（`order` 小的在前）。 */
 export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
   {
     self: {
-      id: "settings-profile",
+      id: "settings-bots",
       icon: "user",
-      name: "个人信息",
-      summary: "名字、头像与偏好",
+      name: "机器人",
+      summary: "名字、成员与接管",
       requires: { tauri: [], browser: [], node: [] },
       hosts: ["tauri", "browser"],
       version: "builtin",
@@ -41,9 +43,9 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
   },
   {
     self: {
-      id: "settings-models",
-      icon: "chart",
-      name: "模型管理",
+      id: "settings-providers",
+      icon: "key",
+      name: "供应商",
       summary: "第三方模型端点配置",
       requires: { tauri: ["tauri-ipc"], browser: [], node: [] },
       hosts: ["tauri"],
@@ -57,24 +59,11 @@ export const SETTINGS_PLUGINS: readonly PluginRegistration[] = [
       id: "settings-usage",
       icon: "chart",
       name: "用量",
-      summary: "token 消耗（只显示 token，不换算金额）",
+      summary: "token 消耗（只显示 token，不换算金额；无 lorca 对应物，自留）",
       requires: { tauri: ["tauri-ipc"], browser: [], node: [] },
       hosts: ["tauri"],
       version: "builtin",
       order: 40,
-    },
-    provides: [],
-  },
-  {
-    self: {
-      id: "settings-about",
-      icon: "info",
-      name: "关于",
-      summary: "版本与数据位置",
-      requires: { tauri: [], browser: [], node: [] },
-      hosts: ["tauri", "browser"],
-      version: "builtin",
-      order: 50,
     },
     provides: [],
   },

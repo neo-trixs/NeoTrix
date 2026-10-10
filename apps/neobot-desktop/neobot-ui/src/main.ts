@@ -1917,7 +1917,7 @@ void listen("neobot:theme-query", () => {
 });
 
 // ─── 设置窗口事件委托（偏好/备份/清屏/改名，主窗口执行） ───
-void listen<{ density?: string; fontsize?: string; motion?: string; msgwidth?: string; fontface?: string; bubble?: string; dark?: string; enterkey?: string; nbanner?: string; nview?: string; nsound?: string; reads?: string; autodl?: string; wall?: string }>("neobot:prefs", (e) => {
+void listen<{ density?: string; fontsize?: string; motion?: string; msgwidth?: string; fontface?: string; bubble?: string; dark?: string; enterkey?: string; nbanner?: string; nview?: string; nsound?: string; reads?: string; autodl?: string; wall?: string; stamps?: string }>("neobot:prefs", (e) => {
   if (e.payload.density) save(PREF_DENSITY, e.payload.density);
   if (e.payload.fontsize) save(PREF_FONT, e.payload.fontsize);
   if (e.payload.motion) save(PREF_MOTION, e.payload.motion);
@@ -1932,6 +1932,9 @@ void listen<{ density?: string; fontsize?: string; motion?: string; msgwidth?: s
   if (e.payload.autodl) save(PREF_AUTODL, e.payload.autodl);
   if (e.payload.wall) save(PREF_WALL, e.payload.wall);
   applyPrefs();
+  // ⭐ 时间戳开关要即时重渲转录（stampHtml 在渲染时求值）。⛔ 只有 stamps 键才重渲 ——
+  //   别处 pref（字号/密度）走 applyPrefs 的 dataset 切换，重渲整流是杀鸡用牛刀。
+  if (e.payload.stamps !== undefined) renderThread();
 });
 void listen("neobot:prefs-query", () => {
   void emit("neobot:prefs-state", {

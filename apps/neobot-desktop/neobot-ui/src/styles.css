@@ -1102,10 +1102,13 @@ html[data-platform="other"] .thread-scroll {
   gap: 8px;
   min-width: 0;
 }
+/* ⭐ 行标题 13 medium（Theme.Font.sidebarTitle）。⛔ 不用 fs-body 13.5 ——
+   那是消息字号，行标题另取（差 0.5px，肉眼分界）。 */
 .row-top .nm {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--fs-body);
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.35;
   color: var(--ink-900);
   white-space: nowrap;
@@ -1348,15 +1351,17 @@ html[data-platform="other"] .thread-scroll {
   flex: 0 0 auto;
   align-self: center;
 }
+/* ⭐ 未读 pill（SidebarChatCell.badge：16 高、8 圆角、tertiary 底、白 10.5 semibold）。
+   ⛔ 蓝只给 user 气泡；badge 用蓝等于满屏抢戏。 */
 .row .unread {
-  min-width: 18px;
-  height: 18px;
+  min-width: 16px;
+  height: 16px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: var(--skype);
+  border-radius: 8px;
+  background: var(--ink-300);
   color: #fff;
-  font-size: var(--fs-micro);
-  font-weight: 650;
+  font-size: 10.5px;
+  font-weight: 600;
   display: grid;
   place-items: center;
 }
@@ -1690,3 +1695,31 @@ html[data-platform="other"] .thread-scroll {
 }
 
 html[data-dark="dark"] #btn-send:not(:disabled) { background: #fff; color: #000; }
+
+/* ══ 气泡内时间戳（2026-10-10，lorca MessageCell.stamp）══════════════════
+   10.5 caption，bot 侧 tertiary，user 侧白 62%。⛔ float 右下 ——
+  sofia 文本流末尾，不独占行；短消息时缩在右下，长消息跟在文末。 */
+.say .stamp { float: right; font-size: 10.5px; color: var(--ink-300); margin: 6px 0 0 8px; line-height: 1; }
+.msg.user .say .stamp { color: rgba(255, 255, 255, 0.62); }
+/* ticks（已保存双勾）与 stamp 同行右下，不打架：ticks 在前 stamp 在后 */
+.say .ticks { margin-left: 6px; }
+
+/* ══ 空态 lorca 式（2026-10-10，ChatEmptyStateView 实测）═════════════════
+   头像叠（52，-16 交叠）+ 标题 19sb 居中 + 副 12.5 secondary 2 行 + chips。
+   chip：pill，chip 底，12px secondary 字；hover 时 accent 12% 底 + accent 边框字。 */
+.empty-hero.lorca { gap: 0; }
+.empty-faces { display: flex; justify-content: center; margin-bottom: 16px; }
+.empty-faces .avatar { width: 52px; height: 52px; font-size: 22px; border: 3px solid var(--sky-50); margin-left: -16px; }
+.empty-faces .avatar:first-child { margin-left: 0; }
+.empty-hero.lorca .empty-title { font-size: 19px; font-weight: 600; letter-spacing: 0; color: var(--ink-900); margin-bottom: 12px; }
+.empty-sub { font-size: 12.5px; color: var(--ink-500); white-space: pre-line; max-width: 400px; margin-bottom: 18px; }
+.empty-sugs { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.sug-chip {
+  border: 1px solid var(--line-soft); background: var(--lorca-chip); color: var(--ink-500);
+  border-radius: 999px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.sug-chip:hover { background: rgba(20, 115, 200, 0.12); border-color: rgba(20, 115, 200, 0.4); color: var(--skype-deep); }
+
+/* ⭐ 工作行文案（WorkingCell：12.5 label 色；shimmer 靠 dots 动画已有，不另加 mask）。 */
+.working-label { font-size: 12.5px; color: var(--ink-900); margin-right: 4px; }
+.msg.bot.typing { align-items: center; }

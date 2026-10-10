@@ -32,6 +32,8 @@ const HTML = join(ROOT, "apps/neobot-desktop/neobot-ui/index.html");
 const css = readFileSync(CSS, "utf-8");
 const main = readFileSync(MAIN, "utf-8");
 const html = readFileSync(HTML, "utf-8");
+const TS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/thread.ts"), "utf-8");
+const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/settings.html"), "utf-8");
 
 let fail = 0;
 function check(name, ok, hint) {
@@ -73,5 +75,28 @@ check("⑦ 发送盘黑/白实心",
   /html\[data-dark="dark"\]\s*#btn-send[^}]*background:\s*#fff/.test(css),
   "#btn-send 不是黑/白盘（被改回蓝色？）");
 
-console.log(fail === 0 ? "\nALL PASS (7/7)" : `\n${fail} FAIL`);
+check("⑧ 气泡内时间戳（.stamp + stampHtml 调用）",
+  /\.say\s+\.stamp\s*\{[^}]*font-size:\s*10\.5px/.test(css) &&
+  (TS.match(/stampHtml\(m\.ts\)/g) || []).length >= 3,
+  "stamp 样式或三处调用丢了");
+
+check("⑨ 空态 lorca 式（标题19 + chips + 头像叠）",
+  /\.empty-hero\.lorca/.test(css) &&
+  /\.sug-chip/.test(css) &&
+  TS.includes("empty-faces"),
+  "空态回退到极简问候了？");
+
+check("⑩ 设置 panes 对齐（机器人/供应商，无 about）",
+  settingsHtml.includes('data-tab="bots"') &&
+  settingsHtml.includes('data-tab="providers"') &&
+  !settingsHtml.includes('data-tab="about"') &&
+  settingsHtml.includes('id="s-enter-send"') &&
+  settingsHtml.includes('id="s-appearance"'),
+  "设置 panes 改名/聊天三件套丢了");
+
+check("⑪ 未读 pill tertiary（非蓝）",
+  /\.row\s+\.unread\s*\{[^}]*background:\s*var\(--ink-300\)/.test(css),
+  "未读 badge 被改回蓝色？");
+
+console.log(fail === 0 ? "\nALL PASS (11/11)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);
