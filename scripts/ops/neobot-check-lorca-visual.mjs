@@ -41,6 +41,9 @@ const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/s
 const TS_PALETTE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/palette.ts"), "utf-8");
 const TS_COMP = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/composer.ts"), "utf-8");
 const TS_INVOKE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/invoke.ts"), "utf-8");
+const PET_HTML = (() => { try { return readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/pet.html"), "utf-8"); } catch { return ""; } })();
+const PET_TS = (() => { try { return readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/pet.ts"), "utf-8"); } catch { return ""; } })();
+const VITE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/vite.config.ts"), "utf-8");
 const RUST = readFileSync(join(ROOT, "apps/neobot-desktop/src/commands.rs"), "utf-8");
 
 let fail = 0;
@@ -206,5 +209,14 @@ check("㉚ invoke 类型与后端同名（memory_list/add/undo，无 get/set 旧
   TS_INVOKE.includes("neobot_memory_list") && !TS_INVOKE.includes("memory_get"),
   "invoke 记忆类型过期");
 
-console.log(fail === 0 ? "\nALL PASS (30/30)" : `\n${fail} FAIL`);
+check("㉛ 桌宠窗（pet.html 透明 + sprite 拖拽 + 状态订阅 + vite 入口）",
+  PET_HTML.includes("background: transparent") &&
+  PET_TS.includes("move_pet_window") && PET_TS.includes("pet://status") &&
+  VITE.includes("pet.html"),
+  "桌宠窗缺件");
+check("㉜ IPC 键转换层（ntInvoke camel→snake；多词参数生死线）",
+  TS_INVOKE.includes("toSnakeArgs"),
+  "转换层丢了（多词参数全灭）");
+
+console.log(fail === 0 ? "\nALL PASS (32/32)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

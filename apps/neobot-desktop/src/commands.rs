@@ -218,13 +218,19 @@ fn project_convos(store: &NeobotStore) -> Result<Vec<ConvoView>, String> {
 ///
 /// 成员也来自 store（`list_members` 返回三元组）。界面的 `MOCK_MEMBERS`
 /// 同属演示数据，一并换掉。
+/// 2026-10-10 display→owner：前端 MemberItem 要 owner 判主人，前端无处用 display。
 #[tauri::command]
 pub fn neobot_member_list() -> Result<Vec<MemberView>, String> {
     let store = open_store()?;
+    let owner = store.owner_name().map_err(|e| e.to_string())?;
     let members = store.list_members().map_err(|e| e.to_string())?;
     Ok(members
         .into_iter()
-        .map(|(id, kind, display)| MemberView { id, kind, display })
+        .map(|(id, kind, _created)| MemberView {
+            owner: owner.as_deref() == Some(id.as_str()),
+            id,
+            kind,
+        })
         .collect())
 }
 
@@ -251,7 +257,7 @@ pub struct ConvoView {
 pub struct MemberView {
     pub id: String,
     pub kind: String,
-    pub display: String,
+    pub owner: bool,
 }
 
 /// `neobot_member_add(id, kind) -> ()`（`kind` = `human` | `agent`，幂等 upsert）
@@ -277,7 +283,597 @@ pub fn neobot_convo_group(title: String, members: Vec<String>) -> Result<String,
         .map_err(|e| e.to_string())
 }
 
-/// `neobot_convo_delete(id) -> null`
+/// `neobot_convo_mark_read(id) -> null`（未读清零；前端切会话/标已读调它）。
+///
+/// ⛔ 2026-10-10 前此命令不存在，前端空调（`safe`/catch 吞错，未读数服务端永不清）。
+///   IPC 同步门（neobot-check-ipc-sync）抓获。薄 wrapper，零 schema 改动。
+#[tauri::command]
+pub fn neobot_convo_mark_read(id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.mark_conversation_read(id.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_task_claim(task_id, actor_id) / release / cancel / retry -> null`
+///
+/// ⛔ 同上：前端任务卡按钮空调。store 方法现成（claim/release/cancel/retry_task），只接线。
+#[tauri::command]
+pub fn neobot_task_claim(task_id: String, actor_id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.claim_task(task_id.trim(), actor_id.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_task_release(task_id, actor_id) -> null`
+#[tauri::command]
+pub fn neobot_task_release(task_id: String, actor_id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.release_task(task_id.trim(), actor_id.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_task_cancel(task_id) -> null`
+#[tauri::command]
+pub fn neobot_task_cancel(task_id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.cancel_task(task_id.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_task_retry(task_id) -> null`
+#[tauri::command]
+pub fn neobot_task_retry(task_id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.retry_task(task_id.trim()).map_err(|e| e.to_string())
+}
+
+/// 批量接线（2026-10-10，IPC 同步门抓获 20+ 空调命令）。
+/// 判据：store 有现成方法 → 薄 wrapper；无 → 诚实最小实现（roster/control 内存态，
+/// doctor 自检串，run 转 agent_run）。附件/llama 无后端子系统，不建（另见门）。
+// —— 会话读写 ——
+/// `neobot_convo_rename(id, title) -> null`
+#[tauri::command]
+pub fn neobot_convo_rename(id: String, title: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.rename_conversation(id.trim(), title.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_convo_mute(id, muted) -> null`
+#[tauri::command]
+pub fn neobot_convo_mute(id: String, muted: bool) -> Result<(), String> {
+    let store = open_store()?;
+    store.set_conversation_muted(id.trim(), muted).map_err(|e| e.to_string())
+}
+
+/// `neobot_convo_add_member(id, member) -> null`
+#[tauri::command]
+pub fn neobot_convo_add_member(id: String, member: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.add_conversation_member(id.trim(), member.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_convo_rm_member(id, member) -> null`
+#[tauri::command]
+pub fn neobot_convo_rm_member(id: String, member: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_conversation_member(id.trim(), member.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_member_remove(id) -> null`
+#[tauri::command]
+pub fn neobot_member_remove(id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_member(id.trim()).map_err(|e| e.to_string())
+}
+
+// —— 供应商 ——
+/// `neobot_providers() -> Provider[]`（`nt_provider::Provider` 自带 Serialize，直接返）。
+#[tauri::command]
+pub fn neobot_providers() -> Result<Vec<neotrix_neobot::nt_provider::Provider>, String> {
+    let store = open_store()?;
+    store.list_providers().map_err(|e| e.to_string())
+}
+
+/// `neobot_provider_add(name, base_url, key_env, model) -> null`
+#[tauri::command]
+pub fn neobot_provider_add(
+    name: String,
+    base_url: String,
+    key_env: String,
+    model: String,
+) -> Result<(), String> {
+    let store = open_store()?;
+    store
+        .upsert_provider(&neotrix_neobot::nt_provider::Provider {
+            name: name.trim().to_owned(),
+            base_url: base_url.trim().to_owned(),
+            key_env: key_env.trim().to_owned(),
+            model: model.trim().to_owned(),
+            enabled: true,
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// `neobot_provider_toggle(name, enabled) -> null`
+#[tauri::command]
+pub fn neobot_provider_toggle(name: String, enabled: bool) -> Result<(), String> {
+    let store = open_store()?;
+    store.set_provider_enabled(name.trim(), enabled).map_err(|e| e.to_string())
+}
+
+/// `neobot_provider_remove(name) -> null`
+#[tauri::command]
+pub fn neobot_provider_remove(name: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_provider(name.trim()).map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ModelItem {
+    id: String,
+    owner: String,
+    source: String,
+}
+
+/// `neobot_models() -> ModelItem[]`（供应商模型池；晶体默认行前端自拼，不在这里硬编码）。
+#[tauri::command]
+pub fn neobot_models() -> Result<Vec<ModelItem>, String> {
+    let store = open_store()?;
+    store.list_providers().map_err(|e| e.to_string()).map(|ps| {
+        ps.into_iter()
+            .filter(|p| p.enabled && !p.model.trim().is_empty())
+            .map(|p| ModelItem { id: p.model, owner: p.name, source: "provider".to_owned() })
+            .collect()
+    })
+}
+
+// —— 任务/例行/账本 ——
+/// `neobot_tasks() -> AgentTask[]`（`nt_types::AgentTask` 自带 Serialize，直接返；limit 500）。
+#[tauri::command]
+pub fn neobot_tasks() -> Result<Vec<neotrix_neobot::nt_types::AgentTask>, String> {
+    let store = open_store()?;
+    store.list_tasks(500).map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RoutineItem {
+    name: String,
+    interval_secs: i64,
+    owner: String,
+    failures: i64,
+    disabled: i64,
+    next_run_at: i64,
+    instruction: String,
+}
+
+/// `neobot_routine_list() -> RoutineItem[]`
+#[tauri::command]
+pub fn neobot_routine_list() -> Result<Vec<RoutineItem>, String> {
+    let store = open_store()?;
+    store.list_routines().map_err(|e| e.to_string()).map(|rs| {
+        rs.into_iter()
+            .map(|r| RoutineItem {
+                name: r.name,
+                interval_secs: r.interval_secs,
+                owner: r.owner,
+                failures: r.failures,
+                disabled: r.disabled,
+                next_run_at: r.next_run_at,
+                instruction: r.instruction,
+            })
+            .collect()
+    })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CostActorRow {
+    engine: String,
+    model: String,
+    actor: String,
+    in_tokens: i64,
+    out_tokens: i64,
+    cost_usd: f64,
+}
+
+/// `neobot_cost_ledger_by_actor() -> CostActorRow[]`
+#[tauri::command]
+pub fn neobot_cost_ledger_by_actor() -> Result<Vec<CostActorRow>, String> {
+    let store = open_store()?;
+    store.ledger_sums_by_actor().map_err(|e| e.to_string()).map(|rows| {
+        rows.into_iter()
+            .map(|(engine, model, actor, inp, out, cost)| CostActorRow {
+                engine,
+                model,
+                actor,
+                in_tokens: inp,
+                out_tokens: out,
+                cost_usd: cost,
+            })
+            .collect()
+    })
+}
+
+// —— 在线态（内存态；重构前无 roster 表，heartbeat 保活 + list 读快照）——
+static ROSTER: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (String, i64)>>> =
+    std::sync::OnceLock::new();
+
+fn roster_map() -> &'static std::sync::Mutex<std::collections::HashMap<String, (String, i64)>> {
+    ROSTER.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn now_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PresenceItem {
+    id: String,
+    kind: String,
+    presence: String,
+    last_seen_secs: i64,
+}
+
+/// `neobot_roster_heartbeat(member_id, kind) -> null`（120s 内 active，900s 内 idle，否则 offline）。
+#[tauri::command]
+pub fn neobot_roster_heartbeat(member_id: String, kind: String) -> Result<(), String> {
+    let mut m = roster_map().lock().map_err(|e| format!("roster 锁中毒：{e}"))?;
+    m.insert(member_id.trim().to_owned(), (kind.trim().to_owned(), now_epoch()));
+    Ok(())
+}
+
+/// `neobot_roster_list() -> PresenceItem[]`
+#[tauri::command]
+pub fn neobot_roster_list() -> Result<Vec<PresenceItem>, String> {
+    let m = roster_map().lock().map_err(|e| format!("roster 锁中毒：{e}"))?;
+    let now = now_epoch();
+    Ok(m.iter()
+        .map(|(id, (kind, ts))| {
+            let age = now.saturating_sub(*ts);
+            let presence = if age < 120 { "active" } else if age < 900 { "idle" } else { "offline" };
+            PresenceItem { id: id.clone(), kind: kind.clone(), presence: presence.to_owned(), last_seen_secs: age }
+        })
+        .collect())
+}
+
+// —— 控制权（control 表现成；take/release/status 三件套）——
+/// `neobot_control_take(holder) -> null`
+#[tauri::command]
+pub fn neobot_control_take(holder: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.take_control(holder.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_control_release(holder) -> null`
+#[tauri::command]
+pub fn neobot_control_release(holder: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.release_control(holder.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_control_status() -> string|null`
+#[tauri::command]
+pub fn neobot_control_status() -> Result<Option<String>, String> {
+    let store = open_store()?;
+    store.control_holder().map_err(|e| e.to_string())
+}
+
+// —— 跑轮/自检/核心 ——
+/// `neobot_run_cancel(convo_id?) -> usize`（调 registry 全停；convoId 暂不做过滤——
+/// registry 无 convo 维度，硬按 convo 过滤等于撒谎说停了指定的。返回实际停数。）
+#[tauri::command]
+pub fn neobot_run_cancel(convo_id: Option<String>) -> Result<usize, String> {
+    let _ = convo_id;
+    Ok(neotrix_neobot::nt_channel_dispatch::signal_stop_all())
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RunResultOut {
+    status: String,
+}
+
+/// `neobot_run(title, text, actor_name, convo_id, model_provider, model_name) -> {status}`
+/// 回落路径专用（池子不可达时本地再跑一次）；路由参数暂不消费——如实只跑 agent_run。
+#[tauri::command]
+pub async fn neobot_run(
+    title: String,
+    text: String,
+    actor_name: String,
+    convo_id: Option<String>,
+    model_provider: Option<String>,
+    model_name: Option<String>,
+) -> Result<RunResultOut, String> {
+    let _ = (title, actor_name, convo_id, model_provider, model_name);
+    let store = open_store()?;
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        neotrix_neobot::nt_core::agent_run(&store, &text, None).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("跑轮任务异常：{e}"))??;
+    Ok(RunResultOut { status: out.status })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct CoreStatusOut {
+    paired: bool,
+    online: bool,
+    model: String,
+    detail: String,
+}
+
+/// `neobot_core_status() -> CoreStatus`（pair 表为准；online=paired，本地直连无中间跳）。
+#[tauri::command]
+pub fn neobot_core_status() -> Result<CoreStatusOut, String> {
+    let store = open_store()?;
+    let pair = store.get_core_pair().map_err(|e| e.to_string())?;
+    Ok(match pair {
+        None => CoreStatusOut {
+            paired: false,
+            online: false,
+            model: String::new(),
+            detail: "未配对".to_owned(),
+        },
+        Some(p) => CoreStatusOut {
+            paired: true,
+            online: true,
+            model: p.model.clone(),
+            detail: p.base_url.clone(),
+        },
+    })
+}
+
+/// `neobot_doctor() -> string`（`engine=X tasks=N convos=M providers=P` 可解析格式；
+/// settings 用 /engine=(\S) tasks=/ 提取展示引擎名）。
+#[tauri::command]
+pub fn neobot_doctor() -> Result<String, String> {
+    let store = open_store()?;
+    let tasks = store.list_tasks(100000).map_err(|e| e.to_string())?.len();
+    let convos = store.list_all_conversations().map_err(|e| e.to_string())?.len();
+    let providers = store.list_providers().map_err(|e| e.to_string())?.len();
+    let engine = store
+        .get_core_pair()
+        .map_err(|e| e.to_string())?
+        .map(|p| p.model)
+        .unwrap_or_else(|| "local-echo".to_owned());
+    Ok(format!("engine={engine} tasks={tasks} convos={convos} providers={providers} db=ok"))
+}
+
+// —— 渠道（channel_bots/seen 表 + store 全套；probe 命令本就存在）——
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ChannelItem {
+    id: String,
+    title: String,
+    enabled: bool,
+    access_mode: String,
+    poll_secs: i64,
+    /// ⛔ available=enabled（无存活探针；探针是单次动作 imperatively 调，不落库）。
+    available: bool,
+}
+
+/// `neobot_channels() -> ChannelItem[]`
+#[tauri::command]
+pub fn neobot_channels() -> Result<Vec<ChannelItem>, String> {
+    let store = open_store()?;
+    store.list_channels().map_err(|e| e.to_string()).map(|rows| {
+        rows.into_iter()
+            .map(|c| ChannelItem {
+                available: c.enabled,
+                id: c.id,
+                title: c.title,
+                enabled: c.enabled,
+                access_mode: c.access_mode,
+                poll_secs: c.poll_secs,
+            })
+            .collect()
+    })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ChannelBotItem {
+    channel: String,
+    bot_id: String,
+    alias: String,
+    token_env: String,
+    conversation_id: Option<String>,
+    model: String,
+    allow_list: Vec<String>,
+    access_mode: String,
+    last_seen: Option<String>,
+}
+
+/// `neobot_channel_bots(channel) -> ChannelBotItem[]`
+/// （access_mode 取渠道缺省——per-bot 无此列，硬编等于撒谎；allow_list 逗号拆数组。）
+#[tauri::command]
+pub fn neobot_channel_bots(channel: String) -> Result<Vec<ChannelBotItem>, String> {
+    let store = open_store()?;
+    let access = store
+        .get_channel(channel.trim())
+        .map_err(|e| e.to_string())?
+        .map(|c| c.access_mode)
+        .unwrap_or_else(|| "allow".to_owned());
+    store.list_bots(channel.trim()).map_err(|e| e.to_string()).map(|rows| {
+        rows.into_iter()
+            .map(|b| ChannelBotItem {
+                channel: b.channel,
+                bot_id: b.bot_id,
+                alias: b.alias,
+                token_env: b.token_env,
+                conversation_id: b.conversation_id,
+                model: b.model,
+                allow_list: b
+                    .allow_list
+                    .split(',')
+                    .map(|x| x.trim().to_owned())
+                    .filter(|x| !x.is_empty())
+                    .collect(),
+                access_mode: access.clone(),
+                last_seen: b.last_seen,
+            })
+            .collect()
+    })
+}
+
+/// `neobot_channel_bot_upsert(channel, bot_id, token_env, model, allow_list, conversation_id?) -> null`
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn neobot_channel_bot_upsert(
+    channel: String,
+    bot_id: String,
+    token_env: String,
+    model: String,
+    allow_list: String,
+    conversation_id: Option<String>,
+) -> Result<(), String> {
+    let store = open_store()?;
+    store
+        .upsert_bot(&neotrix_neobot::nt_store::BotRow {
+            channel: channel.trim().to_owned(),
+            bot_id: bot_id.trim().to_owned(),
+            alias: String::new(),
+            token_env: token_env.trim().to_owned(),
+            conversation_id,
+            model: model.trim().to_owned(),
+            allow_list: allow_list.trim().to_owned(),
+            created_at: String::new(),
+            last_seen: None,
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// `neobot_channel_toggle(id, enabled) -> null`
+#[tauri::command]
+pub fn neobot_channel_toggle(id: String, enabled: bool) -> Result<(), String> {
+    let store = open_store()?;
+    store.set_channel_enabled(id.trim(), enabled).map_err(|e| e.to_string())
+}
+
+/// `neobot_channel_bot_alias(channel, bot_id, alias) -> null`
+/// （alias 入 BotRow.alias 列；set_bot_alias 语义一致。）
+#[tauri::command]
+pub fn neobot_channel_bot_alias(
+    channel: String,
+    bot_id: String,
+    alias: String,
+) -> Result<(), String> {
+    let store = open_store()?;
+    store.set_bot_alias(channel.trim(), bot_id.trim(), alias.trim()).map_err(|e| e.to_string())
+}
+
+/// `neobot_channel_bot_remove(channel, bot_id) -> null`
+#[tauri::command]
+pub fn neobot_channel_bot_remove(channel: String, bot_id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_bot(channel.trim(), bot_id.trim()).map_err(|e| e.to_string())
+}
+
+// —— 附件（attachments 表现成；只登记不复制——复制语义另议，登记先行）——
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct AttView {
+    id: String,
+    kind: String,
+    name: String,
+    path: String,
+}
+
+fn att_kind(name: &str) -> &'static str {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg")
+        || lower.ends_with(".gif") || lower.ends_with(".webp") || lower.ends_with(".bmp")
+    {
+        "image"
+    } else if lower.ends_with(".mp4") || lower.ends_with(".mov") || lower.ends_with(".webm") {
+        "video"
+    } else if lower.ends_with(".mp3") || lower.ends_with(".wav") || lower.ends_with(".ogg") {
+        "audio"
+    } else {
+        "file"
+    }
+}
+
+/// `neobot_attach_add(convo_id, src_path) -> id`
+/// （stat 取 size；源文件不动——复制/沙箱语义另议，登记先行；⛔ 路径不存在直接 Err。）
+#[tauri::command]
+pub fn neobot_attach_add(convo_id: String, src_path: String) -> Result<String, String> {
+    let store = open_store()?;
+    let meta = std::fs::metadata(src_path.trim()).map_err(|e| format!("读源文件失败：{e}"))?;
+    let name = std::path::Path::new(src_path.trim())
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("附件")
+        .to_owned();
+    store
+        .add_attachment(
+            convo_id.trim(),
+            att_kind(src_path.trim()),
+            &name,
+            src_path.trim(),
+            meta.len() as i64,
+        )
+        .map_err(|e| e.to_string())
+}
+
+/// `neobot_attachments(convo_id) -> AttView[]`
+#[tauri::command]
+pub fn neobot_attachments(convo_id: String) -> Result<Vec<AttView>, String> {
+    let store = open_store()?;
+    store
+        .list_attachments(convo_id.trim())
+        .map_err(|e| e.to_string())
+        .map(|rows| {
+            rows.into_iter()
+                .map(|a| AttView { id: a.id, kind: a.kind, name: a.name, path: a.path })
+                .collect()
+        })
+}
+
+/// `neobot_attach_remove(id) -> null`（只删登记行，源文件不动）。
+#[tauri::command]
+pub fn neobot_attach_remove(id: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_attachment(id.trim()).map_err(|e| e.to_string())
+}
+
+// —— 核心配对/重载 ——
+/// `neobot_core_pair_free(model_id) -> string`
+/// （配对=写 pair 表；base_url 取供应该模型的 provider，无则 crystal 本地空地址；
+///  ⛔ 不探活——set_core_pair 要求调用方先探活，这里探活子系统缺席，如实标 latency -1。）
+#[tauri::command]
+pub fn neobot_core_pair_free(model_id: String) -> Result<String, String> {
+    let store = open_store()?;
+    let mid = model_id.trim();
+    if mid.is_empty() {
+        return Err("model_id 为空".to_owned());
+    }
+    let providers = store.list_providers().map_err(|e| e.to_string())?;
+    let base = providers
+        .iter()
+        .find(|p| p.model == mid)
+        .map(|p| (p.base_url.clone(), p.key_env.clone()));
+    let (base_url, key_env) = match base {
+        Some(v) => v,
+        None if mid == neotrix_neobot::nt_provider::NEOTRIX_CORE_MODEL => (String::new(), String::new()),
+        None => return Err(format!("没有供应商提供模型 {mid}")),
+    };
+    let pair = store
+        .set_core_pair(&base_url, mid, -1, "manual", &key_env)
+        .map_err(|e| e.to_string())?;
+    Ok(format!("已配对 {} ← {}", pair.model, if pair.base_url.is_empty() { "本地" } else { pair.base_url.as_str() }))
+}
+
+/// `neobot_core_reload() -> string`（后端无状态缓存可 bust；如实返回计数，不谎称重载了什么）。
+#[tauri::command]
+pub fn neobot_core_reload() -> Result<String, String> {
+    let store = open_store()?;
+    let providers = store.list_providers().map_err(|e| e.to_string())?.len();
+    Ok(format!("池子已重载：{providers} 个供应商（后端无状态缓存）"))
+}
+
+/// `neobot_audit() -> AuditEvent[]`（近 200 条；decision 序列化 allow/deny 字符串，前端直消）。
+#[tauri::command]
+pub fn neobot_audit() -> Result<Vec<neotrix_neobot::nt_audit::AuditEvent>, String> {
+    let store = open_store()?;
+    store.list_audit(200).map_err(|e| e.to_string())
+}
+
+/// `neobot_convo_delete(id) -> null`/// `neobot_convo_delete(id) -> null`/// `neobot_convo_delete(id) -> null`
 ///
 /// ⛔ 薄 wrapper：级联逻辑在 store.delete_conversation（steps/tasks/members 清 + 侧聊升顶层）。
 ///   前端右键"删除会话"调它（此前命令不存在，按钮是死的 —— 2026-10-10 接线）。

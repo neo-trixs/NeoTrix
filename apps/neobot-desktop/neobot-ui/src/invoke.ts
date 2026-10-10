@@ -71,8 +71,6 @@ export type NTCommandArgs = {
   neobot_convo_group: { title: string; members: string[] };
   /** `neobot_convo_dm(me: String, peer: String)` */
   neobot_convo_dm: { me: string; peer: string };
-  /** `neobot_convo_ensure_default(me: String)` */
-  neobot_convo_ensure_default: { me: string };
   /** `neobot_convo_rename(id: String, title: String)` */
   neobot_convo_rename: { id: string; title: string };
   /** `neobot_convo_delete(id: String)` */
@@ -85,16 +83,13 @@ export type NTCommandArgs = {
   neobot_convo_add_member: { id: string; member: string };
   /** `neobot_convo_rm_member(id: String, member: String)` */
   neobot_convo_rm_member: { id: string; member: string };
-  /** `neobot_convos()` */
-  neobot_convos: undefined;
   /** `neobot_attach_add(convo_id: String, src_path: String)` */
   neobot_attach_add: { convoId: string; srcPath: string };
   /** `neobot_attachments(convo_id: String)` */
   neobot_attachments: { convoId: string };
   /** `neobot_attach_remove(id: String)` */
   neobot_attach_remove: { id: string };
-  /** `neobot_members()` */
-  neobot_members: undefined;
+  /* 2026-10-10 删 neobot_members：调用已改 neobot_member_list；旧名无后端。 */
   /** `neobot_member_add(id: String, kind: String)` */
   neobot_member_add: { id: string; kind: string };
   /** `neobot_member_remove(id: String)` */
@@ -168,8 +163,6 @@ export type NTCommandArgs = {
   neobot_memory_undo: undefined;
   /** `neobot_routine_list()` */
   neobot_routine_list: undefined;
-  /** `neobot_skills()` */
-  neobot_skills: undefined;
   /** `neobot_control_status()` */
   neobot_control_status: undefined;
   /** `neobot_control_take(holder: String)` */
@@ -177,6 +170,21 @@ export type NTCommandArgs = {
   /** `neobot_control_release(holder: String)` */
   neobot_control_release: { holder: string };
   /* 2026-10-10 删 neobot_settings_window：设置主窗内页化，独立窗退役。 */
+  // ─── 桌宠（DSH pet.html 对标：窗渲染只调 status/asset/move；管理调 list/active/size/enable）───
+  /** `get_pet_status()` */
+  get_pet_status: undefined;
+  /** `set_pet_enabled(app, enabled: bool)` */
+  set_pet_enabled: { enabled: boolean };
+  /** `set_active_pet(app, id: String)` */
+  set_active_pet: { id: string };
+  /** `set_pet_size(app, size: f64)` */
+  set_pet_size: { size: number };
+  /** `get_pet_asset(id: String)` */
+  get_pet_asset: { id: string };
+  /** `list_pets(source: String)` */
+  list_pets: { source: string };
+  /** `move_pet_window(app, delta_x/delta_y: i32)` —— 线上名 deltaX/deltaY（Tauri 字面匹配）。 */
+  move_pet_window: { deltaX: number; deltaY: number };
   /** `neobot_roster_heartbeat(member_id: String, kind: String, map: State<PresenceMap>)` */
   neobot_roster_heartbeat: { memberId: string; kind: string };
   /** `neobot_roster_list(map: tauri::State<PresenceMap>)` —— 托管形参 ⇒ 前端无参。 */
@@ -195,8 +203,6 @@ export type NTCommandArgs = {
   neobot_task_retry: { taskId: string };
   /** `neobot_audit()` */
   neobot_audit: undefined;
-  /** `neobot_cost_ledger()` */
-  neobot_cost_ledger: undefined;
   /** `neobot_cost_ledger_by_actor()` */
   neobot_cost_ledger_by_actor: undefined;
   /** `neobot_channels()` */
@@ -243,7 +249,7 @@ export type NTCommandArgs = {
   neobot_evidence_audit: { text: string };
   /** `neobot_evidence_summary(text: String)` — 同上，只要一句话结论。 */
   neobot_evidence_summary: { text: string };
-  /** `neobot_web_proxy_for(url: String)` */
+  /** `neobot_web_proxy_for(url: String)` —— 后端缺席；调用点带 catch 显示判定失败（诚实降级，门 HONEST 集）。 */
   neobot_web_proxy_for: { url: string };
   // ─── 当前后端（neotrix）的同形命令 ───
   // ⭐ 2026-10-09 为底版前端的列表拉取补的映射。⛔ 键名走 Tauri 默认 camelCase。
@@ -334,11 +340,22 @@ export type _StreamArgsMatchMap = Assert<
  * `K` 虽排第二且带默认值，仍**照常从 `cmd` 实参推断** —— TS 只在推断不出候选时
  * 才用默认值（partial explicit type arguments 不阻断其余参数的推断）。
  */
+// ⭐ 键名转换（2026-10-10）：TS 侧 camelCase，Rust 侧 snake_case，Tauri 按字面匹配。
+//   ⛔ 不转的话所有多词参数历史上就没通过过（单/camel 实证：send 的 convo_id 等）。
+//   只转顶层键（形参名）；嵌套对象（labels 等值）原样。幂等：已有下划线的键无大写，不变。
+function toSnakeArgs(args: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!args) return args;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(args)) {
+    out[k.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()] = v;
+  }
+  return out;
+}
 export function ntInvoke<T = unknown, K extends NTCommand = NTCommand>(
   cmd: K,
   args?: NTCommandArgs[K],
 ): Promise<T> {
-  return tauriInvoke<T>(cmd, args);
+  return tauriInvoke<T>(cmd, args && (toSnakeArgs(args as Record<string, unknown>) as NTCommandArgs[K]));
 }
 
 /**
@@ -359,5 +376,5 @@ export function ntInvokeStream<
   C extends AnyChannel = AnyChannel,
   K extends NTStreamCommand = NTStreamCommand,
 >(cmd: K, args: NTStreamArgs<C>): Promise<T> {
-  return tauriInvoke<T>(cmd, args);
+  return tauriInvoke<T>(cmd, args && (toSnakeArgs(args as unknown as Record<string, unknown>) as unknown as NTStreamArgs<C>));
 }

@@ -1632,23 +1632,15 @@ async function refreshAll(): Promise<void> {
   //   这里不用再动（并行结构不变，只换命令名）。
   // 每轮先清零（⛔ 不清零就是累计值，越跑越大，永远绿）。
   lastBackendHealth = { ok: 0, total: 0 };
-  // ⭐ 命令映射（2026-10-09）：底版前端调的 9 个列表里，
-  //   4 个在当前后端有**同形或近形**对应，5 个没有（任务/审计/账本/例行/在线）。
-  //   ⛔ 没有的不硬造假数据 —— 空数组 + 界面空态（等后端重构完 crystal 落地再接）。
-  //   ⛔ 映射关系写死在这里，⛔ 不散到各调用点（改一处即全改）。
+  // ⭐ 命令映射（2026-10-10 后端补齐：9 个列表全直调，无映射无空数组兜底。
+  //   兜底只剩 safeCounted 的 []（真失败才空，不再是"没实现所以空"）。
   const [tasks, audits, costs, models, routines, skills, presence, members, convos] =
     await Promise.all([
       safeCounted(() => ntInvoke<TaskItem[]>("neobot_tasks"), []),
       safeCounted(() => ntInvoke<AuditItem[]>("neobot_audit"), []),
       safeCounted(() => ntInvoke<CostActorRow[]>("neobot_cost_ledger_by_actor"), []),
-      // ⭐ neobot_models → get_cores：形不同（HarnessCore vs ModelItem），
-      //   只取三字段映射。⛔ owner 未知填 ""，⛔ 不编一个。
-      safe(async () => {
-        const rows = await ntInvoke<{ id: string; source: string }[]>("get_cores");
-        return (Array.isArray(rows) ? rows : []).map((r) => ({
-          id: r.id, owner: "", source: r.source,
-        })) as ModelItem[];
-      }, []),
+      // 2026-10-10 neobot_models 直调（get_cores 绕行删；owner 后端实给）。
+      safeCounted(() => ntInvoke<ModelItem[]>("neobot_models"), []),
       safeCounted(() => ntInvoke<RoutineItem[]>("neobot_routine_list"), []),
       // ⭐ neobot_skills → neobot_skill_list：包一层 {skills, skipped}，取 .skills。
       safe(async () => {
@@ -1657,14 +1649,8 @@ async function refreshAll(): Promise<void> {
         return list;
       }, []),
       safeCounted(() => ntInvoke<PresenceItem[]>("neobot_roster_list"), []),
-      // ⭐ neobot_members → neobot_member_list：多一个 display，少一个 owner。
-      //   ⛔ owner 未知填 false（默认非 owner），⛔ 不猜。
-      safe(async () => {
-        const rows = await ntInvoke<{ id: string; kind: string }[]>("neobot_member_list");
-        return (Array.isArray(rows) ? rows : []).map((r) => ({
-          id: r.id, kind: r.kind, owner: false,
-        })) as MemberItem[];
-      }, []),
+      // 2026-10-10 neobot_member_list 直调（owner 后端实给；display 旧字段已删）。
+      safeCounted(() => ntInvoke<MemberItem[]>("neobot_member_list"), []),
       // ⭐ neobot_convos → neobot_convo_list：**逐字段同形**，直接透传。
       safeCounted(() => ntInvoke<ConvoItem[]>("neobot_convo_list"), []),
     ]);

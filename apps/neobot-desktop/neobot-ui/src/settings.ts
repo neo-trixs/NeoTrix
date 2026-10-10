@@ -75,7 +75,8 @@ function paintHero(name: string, sub: string): void {
 }
 async function refreshMembers(): Promise<void> {
   try {
-    const members = await ntInvoke<Array<{ id: string; kind: string; owner: boolean }>>("neobot_members");
+    // 2026-10-10 neobot_members→neobot_member_list（旧名无后端；形同，直接换）。
+    const members = await ntInvoke<Array<{ id: string; kind: string; owner: boolean }>>("neobot_member_list");
     const presence = await ntInvoke<Array<{ id: string; presence: string }>>("neobot_roster_list").catch(() => [] as Array<{ id: string; presence: string }>);
     const pres = new Map(presence.map((p) => [p.id, p.presence]));
     const box = $("s-members");
@@ -368,6 +369,54 @@ document.querySelectorAll<HTMLButtonElement>("#s-appearance button").forEach((b)
 // ⛔ 另一个 prefs-state 监听（上 308 行）管 assign+paintCards，两者各管一摊，不合并 ——
 //   合并要动现有监听，风险大于一个多余监听的成本。
 void listen<Prefs>("neobot:prefs-state", () => { paintChatTrio(); });
+
+// ─── 桌宠区（2026-10-10，DSH pet 设置页对标）─────────────────────────
+async function refreshPetSection(): Promise<void> {
+  try {
+    const st = await ntInvoke<{ enabled: boolean; active_pet: string; pet_size?: number | null }>("get_pet_status");
+    const on = document.querySelector<HTMLInputElement>("#s-pet-on");
+    if (on) on.checked = st.enabled;
+    const size = String(Math.round(st.pet_size ?? 100));
+    document.querySelectorAll<HTMLButtonElement>("#s-pet-size button").forEach((b) => {
+      b.classList.toggle("on", b.dataset["v"] === size || (size !== "75" && size !== "150" && b.dataset["v"] === "100"));
+    });
+    const box = document.querySelector<HTMLElement>("#s-pet-list");
+    if (box) {
+      try {
+        const pets = await ntInvoke<Array<{ id: string; name: string }>>("list_pets", { source: "codex" });
+        box.innerHTML = pets.length === 0
+          ? `<span class="v muted">无可用形象</span>`
+          : pets.map((p) =>
+              `<button class="chip-btn${p.id === st.active_pet ? " on" : ""}" data-pet="${p.id}">${p.name || p.id}</button>`,
+            ).join(" ");
+        box.querySelectorAll<HTMLButtonElement>("[data-pet]").forEach((b) => {
+          b.onclick = async () => {
+            try { await ntInvoke("set_active_pet", { id: b.dataset["pet"] ?? "" }); toast("已切换形象"); }
+            catch (e) { toast(String(e).slice(0, 60), "err"); }
+            void refreshPetSection();
+          };
+        });
+      } catch { box.innerHTML = `<span class="v muted">形象不可读</span>`; }
+    }
+  } catch { /* 状态不可读就不画，保持读取中 */ }
+}
+document.querySelector<HTMLInputElement>("#s-pet-on")?.addEventListener("change", (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  void (async () => {
+    try { await ntInvoke("set_pet_enabled", { enabled: on }); }
+    catch (err) { toast(String(err).slice(0, 60), "err"); (e.target as HTMLInputElement).checked = !on; }
+  })();
+});
+document.querySelectorAll<HTMLButtonElement>("#s-pet-size button").forEach((b) => {
+  b.onclick = () => {
+    void (async () => {
+      try { await ntInvoke("set_pet_size", { size: Number(b.dataset["v"] ?? "100") }); }
+      catch (err) { toast(String(err).slice(0, 60), "err"); }
+      void refreshPetSection();
+    })();
+  };
+});
+void refreshPetSection();
 // 存储用量（本地估算只读展示）。
 (function paintStorage() {
   // 2026-09-29 修：settings.html 里**没有** `s-storage` 节点，`$()` 拿到 null，
@@ -466,11 +515,11 @@ caps.provideAll(defaultCapabilities(tauriHostKind()));
  *   （⛔ 不要靠 try/catch 运行时探测：那等于拿用户点击做探针。）
  */
 caps.provideAll([
-  { id: "control-handover", label: "控制权交接", supported: false, reason: "后端重构中，控制命令暂未恢复" },
-  { id: "provider-mgmt", label: "模型供应管理", supported: false, reason: "后端重构中，供应命令暂未恢复" },
-  { id: "channel-mgmt", label: "频道管理", supported: false, reason: "后端重构中，频道命令暂未恢复" },
-  { id: "task-queue", label: "任务队列", supported: false, reason: "后端重构中，任务命令暂未恢复" },
-  { id: "doctor", label: "自检", supported: false, reason: "后端重构中，自检命令暂未恢复" },
+  { id: "control-handover", label: "控制权交接", supported: true, reason: "2026-10-10 命令已接线" },
+  { id: "provider-mgmt", label: "模型供应管理", supported: true, reason: "2026-10-10 命令已接线" },
+  { id: "channel-mgmt", label: "频道管理", supported: true, reason: "2026-10-10 命令已接线" },
+  { id: "task-queue", label: "任务队列", supported: true, reason: "2026-10-10 命令已接线" },
+  { id: "doctor", label: "自检", supported: true, reason: "2026-10-10 命令已接线" },
 ]);
 
 /**
@@ -646,9 +695,8 @@ async function refreshProviders(): Promise<void> {
 $("s-prov-add").addEventListener("click", async () => {
   const name = (($("s-prov-name") as HTMLInputElement).value || "").trim();
   const baseUrl = (($("s-prov-base") as HTMLInputElement).value || "").trim();
-  // 输入时顺手回答「这个 URL 会不会走代理」。`neobot_web_proxy_for` 是纯函数
-  // （不出网、不读盘），所以可以放在 oninput 里同步问 —— 代理规则写错时，用户
-  // 在保存之前就能看见，而不是连不上再去翻环境变量。
+  // 输入时顺手回答「这个 URL 会不会走代理」。`neobot_web_proxy_for` 无后端，
+  // 调用点 catch 显示"判定失败"（诚实降级；门 HONEST 集有名）。
   if (!name || !baseUrl) { toast("名字和地址必填"); return; }
   try {
     await ntInvoke("neobot_provider_add", {
