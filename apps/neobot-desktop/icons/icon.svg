@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="131 114 760 760" width="1024" height="1024" role="img" aria-label="NeoBot">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="168 200 680 680" width="1024" height="1024" role="img" aria-label="NeoBot">
   <title>NeoBot</title>
   <!-- NeoBot 彩豚：以上游 dsh 0.19.1 黑剪影为基，改侧视海豚（喙+笑线+横尾+镰状背鳍，鲨为尖吻+鳃+竖尾）。
        mac squircle 只描边不填底故透明；液态玻璃 = 体表高光 + 虹彩背线 + 气泡 + 淡辉。原创不临摹。 -->
@@ -30,6 +30,23 @@
       <stop offset="1" stop-color="#0d3f6b" stop-opacity="0.35"/>
     </radialGradient>
     <!-- ⭐ 2026-10-10 v2：描边色。小尺寸下渐变会糊，轮廓线不会。 -->
+    <!-- ⭐ v6 云霞渐变：晚霞三段（紫粉 → 蜜桃 → 鎏金）。
+         ⛔ 只用暖色，不掺蓝 —— 蓝粉混一起发灰（实测混色降饱和）。 -->
+    <linearGradient id="nbDusk" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#c084fc"/>
+      <stop offset="0.45" stop-color="#f9a8d4"/>
+      <stop offset="0.78" stop-color="#fdba74"/>
+      <stop offset="1" stop-color="#fcd34d"/>
+    </linearGradient>
+    <linearGradient id="nbDuskEdge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#9a3412"/>
+    </linearGradient>
+    <radialGradient id="nbSun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fef3c7"/>
+      <stop offset="0.7" stop-color="#fcd34d"/>
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0.9"/>
+    </radialGradient>
     <linearGradient id="nbEdge" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#1e6fa8"/>
       <stop offset="1" stop-color="#175a8c"/>
@@ -44,93 +61,52 @@
 
 
   <!-- ═══════════════════════════════════════════════════════════
-       v5 类人站姿版（2026-10-10）：头身四肢分开 + 3D 体积。
-       ⛔ v4 是"一整颗蛋" —— 头身不分节、四肢贴身体，用户说不行。
-       新结构（从后往前）：投影 → 背鳍 → 腿脚 → 身体 → 肚皮 →
-       手臂 → 脑袋 → 脸。脑袋**压在**身体上（rim 画出颈部分界线）。
+       v6 云霞（2026-10-10）：用户要换掉海豚，画一朵晚霞云。
+       结构：太阳半露（右上）→ 云主体（三瓣蓬松）→ 脸（闭眼笑+腮红）。
+       ⛔ 脸只用「闭眼+微笑+腮红」三件 —— 五官一多，小尺寸全糊。
+       配色只走暖段（紫粉→蜜桃→鎏金），⛔ 不掺蓝（蓝粉混一起发灰）。
        ═══════════════════════════════════════════════════════════ -->
 
-  <!-- 落地投影（⛔ 站着的角色必须有影子，不然像飘着的） -->
-  <ellipse cx="512" cy="880" rx="200" ry="34" fill="#0d3f6b" opacity="0.18"/>
+  <!-- 落地投影 -->
+  <ellipse cx="512" cy="872" rx="210" ry="32" fill="#7c3aed" opacity="0.14"/>
 
-  <!-- 脑后小背鳍 -->
-  <path d="M492 200 C 498 162 510 142 524 136 C 522 164 520 186 522 206 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
-  <path d="M492 200 C 498 162 510 142 524 142 C 522 164 520 186 522 206 Z"
-        fill="url(#nbFin)"/>
-
-  <!-- 腿 + 尾鳍脚（⛔ 腿是腿、脚是脚：腿竖直，脚左右分开） -->
+  <!-- 太阳：右上半露（⛔ 全露就是「太阳图标」不是「云霞」；半露才有霞气） -->
   <g>
-    <path d="M452 700 L 444 800 C 444 814 454 822 466 820 L 486 816 C 496 814 500 804 498 792 L 494 700 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="13" stroke-linejoin="round"/>
-    <path d="M452 700 L 444 800 C 444 814 454 822 466 820 L 486 816 C 496 814 500 804 498 792 L 494 700 Z"
-          fill="url(#nbSea)"/>
-    <path d="M572 700 L 568 792 C 566 804 570 814 580 816 L 600 820 C 612 822 622 814 622 800 L 614 700 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="13" stroke-linejoin="round"/>
-    <path d="M572 700 L 568 792 C 568 804 570 814 580 816 L 600 820 C 612 822 622 814 622 800 L 614 700 Z"
-          fill="url(#nbSea)"/>
-    <path d="M448 796 C 410 806 378 826 368 852 C 402 856 438 846 458 828 C 462 816 458 804 448 796 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="13" stroke-linejoin="round"/>
-    <path d="M448 796 C 410 806 378 826 368 852 C 402 856 438 846 458 828 C 462 816 458 804 448 796 Z"
-          fill="url(#nbFin)"/>
-    <path d="M576 796 C 614 806 646 826 656 852 C 622 856 586 846 566 828 C 562 816 566 804 576 796 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="13" stroke-linejoin="round"/>
-    <path d="M576 796 C 614 806 646 826 656 852 C 622 856 586 846 566 828 C 562 816 566 804 576 796 Z"
-          fill="url(#nbFin)"/>
+    <circle cx="700" cy="300" r="105" fill="none" stroke="url(#nbDuskEdge)" stroke-width="14"/>
+    <circle cx="700" cy="300" r="105" fill="url(#nbSun)"/>
+    <circle cx="672" cy="272" r="34" fill="#ffffff" opacity="0.5"/>
   </g>
 
-  <!-- 躯干：圆桶形（⛔ 上窄下宽一点点 —— 完全直筒像水桶） -->
-  <path d="M400 520 C 392 600 396 680 430 730 C 470 768 554 768 594 730 C 628 680 632 600 624 520 C 560 500 464 500 400 520 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="20" stroke-linejoin="round"/>
-  <path d="M400 520 C 392 600 396 680 430 730 C 470 768 554 768 594 730 C 628 680 632 600 624 520 C 560 500 464 500 400 520 Z"
-        fill="url(#nbSea)"/>
-  <!-- 躯干体积：右侧 shade + 左上 shine -->
-  <path d="M400 520 C 392 600 396 680 430 730 C 470 768 554 768 594 730 C 628 680 632 600 624 520 C 560 500 464 500 400 520 Z"
-        fill="url(#nbShade)" opacity="0.8"/>
-  <!-- 肚皮前片 -->
-  <path d="M452 560 C 492 548 532 548 572 560 C 580 620 566 690 540 716 C 520 734 504 734 484 716 C 458 690 444 620 452 560 Z"
-        fill="url(#nbBelly)" opacity="0.92"/>
+  <!-- 云主体：三瓣蓬松（左小、中大、右中），底部连成一线坐得稳 -->
+  <path d="M212 560
+           C 200 480 250 420 330 418
+           C 350 340 430 296 520 300
+           C 610 304 676 348 694 418
+           C 764 426 812 480 806 552
+           C 800 624 730 668 640 668
+           L 384 668
+           C 294 668 222 632 212 560 Z"
+        fill="none" stroke="url(#nbDuskEdge)" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M212 560
+           C 200 480 250 420 330 418
+           C 350 340 430 296 520 300
+           C 610 304 676 348 694 418
+           C 764 426 812 480 806 552
+           C 800 624 730 668 640 668
+           L 384 668
+           C 294 668 222 632 212 560 Z"
+        fill="url(#nbDusk)"/>
+  <!-- 云体积光（左上） -->
+  <ellipse cx="420" cy="440" rx="150" ry="90" fill="#ffffff" opacity="0.28" transform="rotate(-12 420 440)"/>
 
-  <!-- 手臂（鳍）：从肩膀伸出去，尖端圆（⛔ 尖头像鱼鳍，圆头像手） -->
+  <!-- 脸：闭眼笑 + 腮红（⛔ 睁眼在云上显凶 —— 云没有眉骨，眼白会像窟窿） -->
   <g>
-    <path d="M398 548 C 350 556 310 580 288 612 C 316 630 358 624 386 598 C 394 582 396 564 398 548 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M398 548 C 350 556 310 580 288 612 C 316 630 358 624 386 598 C 394 582 396 564 398 548 Z"
-          fill="url(#nbFin)"/>
-    <path d="M626 548 C 674 556 714 580 736 612 C 708 630 666 624 638 598 C 630 582 628 564 626 548 Z"
-          fill="none" stroke="url(#nbEdge)" stroke-width="12" stroke-linejoin="round"/>
-    <path d="M626 548 C 674 556 714 580 736 612 C 708 630 666 624 638 598 C 630 582 628 564 626 548 Z"
-          fill="url(#nbFin)"/>
+    <path d="M400 520 C 420 536 448 536 466 520" fill="none" stroke="#7c3aed" stroke-width="11" stroke-linecap="round"/>
+    <path d="M558 520 C 576 536 604 536 622 520" fill="none" stroke="#7c3aed" stroke-width="11" stroke-linecap="round"/>
   </g>
-
-  <!-- 脑袋：大圆压在躯干上（⛔ 脑袋的底 rim 必须画出来 ——
-       那条线就是"头身分界"，没它又变回一颗蛋） -->
-  <ellipse cx="512" cy="330" rx="178" ry="162" fill="none" stroke="url(#nbEdge)" stroke-width="22"/>
-  <ellipse cx="512" cy="330" rx="178" ry="162" fill="url(#nbSea)"/>
-  <!-- 脑袋体积光 -->
-  <ellipse cx="512" cy="330" rx="178" ry="162" fill="url(#nbShine)"/>
-  <ellipse cx="512" cy="330" rx="178" ry="162" fill="url(#nbShade)" opacity="0.6"/>
-
-  <!-- 脸 -->
-  <g>
-    <ellipse cx="442" cy="330" rx="44" ry="48" fill="none" stroke="url(#nbEdge)" stroke-width="6"/>
-    <ellipse cx="442" cy="330" rx="44" ry="48" fill="#ffffff"/>
-    <circle cx="450" cy="338" r="22" fill="#1b3a4a"/>
-    <circle cx="460" cy="326" r="8" fill="#ffffff"/>
-    <circle cx="438" cy="352" r="3.8" fill="#ffffff" opacity="0.85"/>
-  </g>
-  <g>
-    <ellipse cx="582" cy="330" rx="44" ry="48" fill="none" stroke="url(#nbEdge)" stroke-width="6"/>
-    <ellipse cx="582" cy="330" rx="44" ry="48" fill="#ffffff"/>
-    <circle cx="574" cy="338" r="22" fill="#1b3a4a"/>
-    <circle cx="584" cy="326" r="8" fill="#ffffff"/>
-    <circle cx="572" cy="352" r="3.8" fill="#ffffff" opacity="0.85"/>
-  </g>
-  <ellipse cx="382" cy="402" rx="25" ry="15" fill="#ff9fb0" opacity="0.6"/>
-  <ellipse cx="642" cy="402" rx="25" ry="15" fill="#ff9fb0" opacity="0.6"/>
-  <path d="M462 412 C 494 420 530 420 562 412 C 556 444 534 460 512 460 C 490 460 468 444 462 412 Z"
-        fill="none" stroke="url(#nbEdge)" stroke-width="5"/>
-  <path d="M462 412 C 494 420 530 420 562 412 C 556 444 534 460 512 460 C 490 460 468 444 462 412 Z"
-        fill="#1b3a4a"/>
-  <ellipse cx="512" cy="444" rx="20" ry="9" fill="#ff7a95"/>
+  <ellipse cx="372" cy="556" rx="26" ry="15" fill="#f472b6" opacity="0.65"/>
+  <ellipse cx="652" cy="556" rx="26" ry="15" fill="#f472b6" opacity="0.65"/>
+  <path d="M472 572 C 492 586 532 586 552 572 C 544 594 532 604 512 604 C 492 604 480 594 472 572 Z"
+        fill="#7c3aed"/>
+  <ellipse cx="512" cy="588" rx="16" ry="8" fill="#f9a8d4"/>
 </svg>
