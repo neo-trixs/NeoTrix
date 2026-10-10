@@ -33,7 +33,8 @@ const css = readFileSync(CSS, "utf-8");
 const main = readFileSync(MAIN, "utf-8");
 const html = readFileSync(HTML, "utf-8");
 const TS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/thread.ts"), "utf-8");
-const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/settings.html"), "utf-8");
+/* 2026-10-10 设置 DOM 搬入 index.html（独立 settings.html 退役），改读 index。 */
+const settingsHtml = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/index.html"), "utf-8");
 const settingsCss = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.css"), "utf-8");
 const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts"), "utf-8");
 const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.ts"), "utf-8");
@@ -188,5 +189,12 @@ check("㉗ 设置导航顺序（通用/供应商/机器人/用量）",
   settingsHtml.indexOf("data-tab=\"providers\"") < settingsHtml.indexOf("data-tab=\"bots\""),
   "导航顺序不对");
 
-console.log(fail === 0 ? "\nALL PASS (27/27)" : `\n${fail} FAIL`);
+check("㉘ 设置主窗内页（settings-view/setnav 在 index；独立窗全退役）",
+  settingsHtml.includes('id="settings-view"') &&
+  settingsHtml.includes('id="setnav"') &&
+  !TS_MAIN.includes("neobot_settings_window") &&
+  RUST.includes("删 neobot_settings_window"),
+  "设置内页化缺件或独立窗残留");
+
+console.log(fail === 0 ? "\nALL PASS (28/28)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

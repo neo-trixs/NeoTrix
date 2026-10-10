@@ -141,7 +141,6 @@ macro_rules! neobot_commands {
             neobot_desktop::commands::neobot_convo_dm,
             neobot_desktop::commands::neobot_convo_delete,
             // ⭐ 设置窗（只开窗，不碰 store，重构安全）。
-            neobot_desktop::commands::neobot_settings_window,
             neobot_desktop::commands::neobot_core_capabilities,
             // 宿主装配清单（2026-10-09）：前端组件的唯一来源。
             // ⛔ 必须与 `api.rs` 的契约条目**逐字同名**——`nt_api_contract.py`

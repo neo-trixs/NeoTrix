@@ -3,6 +3,7 @@
  * 数据面直调 neobot IPC（共享 SQLite）；外观偏好与备份经事件委托主窗口
  * （localStorage 按 webview 隔离，不可直读主窗口键）。
  */
+import "./settings.css";
 import { emit, listen } from "@tauri-apps/api/event";
 import { icon } from "./icons";
 import { ntInvoke } from "./invoke";

@@ -20,7 +20,8 @@ import { fileURLToPath } from "node:url";
 const UI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "apps", "neobot-desktop", "neobot-ui");
 const defined = new Set();
 // ① HTML 里的 id
-for (const f of ["index.html", "settings.html"]) {
+/* 2026-10-10 settings.html 退役（设置进主窗），id 池只读 index.html。 */
+for (const f of ["index.html"]) {
   const html = readFileSync(join(UI, f), "utf-8");
   for (const m of html.matchAll(/id="([\w-]+)"/g)) defined.add(m[1]);
 }

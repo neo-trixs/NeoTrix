@@ -14,6 +14,7 @@ import { avatarBg } from "./theme";
 
 export interface PaletteActions {
   newGroup(): void;
+  newCompose(): void;
   openSettings(): void;
   openSettingsPane(tab: string): void;
   markAllRead(): void;
@@ -47,6 +48,7 @@ function buildItems(): Item[] {
   if (a) {
     out.push(
       { kind: "action", label: "新群组对话", run: () => a.newGroup() },
+      { kind: "action", label: "新对话", keywords: "新建 空白 compose", run: () => a.newCompose() },
       { kind: "action", label: "打开设置", run: () => a.openSettings() },
       // ⭐ 设置四页直达（lorca settings()：panes 常驻 + entries search-only）。
       //   ⛔ 用中文名（与设置导航同拼写，共用拼写原则）。

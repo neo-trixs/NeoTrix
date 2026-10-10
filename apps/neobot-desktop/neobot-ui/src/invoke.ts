@@ -174,8 +174,7 @@ export type NTCommandArgs = {
   neobot_control_take: { holder: string };
   /** `neobot_control_release(holder: String)` */
   neobot_control_release: { holder: string };
-  /** `neobot_settings_window(app, pane?: "bots"|"general"|"providers"|"usage")` —— pane 直达某页。 */
-  neobot_settings_window: { pane?: string };
+  /* 2026-10-10 删 neobot_settings_window：设置主窗内页化，独立窗退役。 */
   /** `neobot_roster_heartbeat(member_id: String, kind: String, map: State<PresenceMap>)` */
   neobot_roster_heartbeat: { memberId: string; kind: string };
   /** `neobot_roster_list(map: tauri::State<PresenceMap>)` —— 托管形参 ⇒ 前端无参。 */

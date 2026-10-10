@@ -123,7 +123,7 @@ function diffHtml(d: DiffResult): string {
 }
 
 // ─── 新建：+ 空对话直发（发送时建归属）；群聊键进群组弹窗 ───
-$("btn-new-group").addEventListener("click", () => newGroupConvo());
+/* 2026-10-10 删顶栏三按钮（lorca 侧栏头只有搜索）：新群组/标已读走面板；新对话转面板动作 newCompose。 */
 /**
  * ⭐ 全部标已读（douchat/lorca 范式）。
  * ⛔ 按钮只在**有未读时**出现 —— 没未读摆个 disabled 在那是占位，
@@ -144,18 +144,15 @@ async function markAllRead(): Promise<void> {
   if (fail > 0) toast(`${ok} 条已读，${fail} 条失败`, "err");
   await refreshAll();
 }
-$("btn-read-all").addEventListener("click", () => void markAllRead());
-$("btn-new").addEventListener("click", () => {
+/** 新对话（空作曲；顶栏 + 退役后面板动作与 ⌘N 共用；⛔ 清选中必连带清 thread）。 */
+export function newCompose(): void {
   save(K.selConvo, "");
   input.value = "";
   persistDraft(); autogrow(); updateSendState();
-  // ⭐ 2026-10-09 补 `renderThread()`：只调 renderPanes 的话，
-  //   thread 里还留着**旧会话**的内容 —— 用户点了 +，屏幕上纹丝不动，
-  //   看着就是「按钮坏了」。⛔ 清选中必须连带清 thread。
   renderThread();
   renderPanes();
   input.focus();
-});
+}
 /* 2026-10-10 pendingAtts 搬 composer.ts（作曲单元所有；onSend 经 get/clearPendingAtts 用）。 */
 
 // ─── 头像 / toast ───
@@ -1136,11 +1133,7 @@ document.addEventListener("keydown", (e) => {
 function renderPanes(): void {
   // ⭐ 检查器开着就同步刷新（⛔ 关着不刷隐藏 DOM，那是浪费）。
   if (!$("inspector").classList.contains("hidden")) renderInspector();
-  // ⭐ 有未读才显示全部已读按钮（见上）。
-  {
-    const n = cache.convos.filter((c) => !c.muted && c.unread > 0).length;
-    $("btn-read-all").toggleAttribute("hidden", n === 0);
-  }
+  /* 2026-10-10 删 read-all 显隐（按钮退役；标已读走面板/⌘，markAllRead 保留）。 */
   // 标记是静态 DOM, 整 pane 重建后统一重绘一次即可（无 rAF, 无需防泄漏）
   const box = $("convs-scroll"); box.innerHTML = "";
   renderConvosPane(box);
@@ -1679,9 +1672,50 @@ function askInput(text: string, initial: string, fn: (v: string) => void): void 
   if (e.key === "Enter") ($("confirm-yes") as HTMLButtonElement).click();
 });
 
-// ─── 设置独立窗口 ───
+// ─── 设置主窗内页（2026-10-10，lorca settingsPage：侧栏换导航 + 内容换页；独立窗已删）───
+function isSettingsMode(): boolean {
+  return !$("settings-view").classList.contains("hidden");
+}
+function paintSettingsFoot(): void {
+  const btn = $("btn-settings");
+  const label = btn.querySelector("span:last-child");
+  const on = isSettingsMode();
+  if (label) label.textContent = on ? "返回" : "设置";
+  btn.title = on ? "返回对话（Esc）" : "设置";
+}
+export function enterSettings(tab?: string): void {
+  $("convs-scroll").classList.add("hidden");
+  $("search-slot").classList.add("hidden");
+  $("setnav").classList.remove("hidden");
+  $("thread-scroll").classList.add("hidden");
+  ($("hero") as HTMLElement).classList.add("hidden");
+  document.querySelector(".composer")?.classList.add("hidden");
+  $("settings-view").classList.remove("hidden");
+  paintSettingsFoot();
+  if (tab) {
+    document.querySelector<HTMLButtonElement>(`#setnav button[data-tab="${tab}"]`)?.click();
+  }
+}
+export function exitSettings(): void {
+  $("settings-view").classList.add("hidden");
+  $("convs-scroll").classList.remove("hidden");
+  $("search-slot").classList.remove("hidden");
+  $("setnav").classList.add("hidden");
+  $("thread-scroll").classList.remove("hidden");
+  document.querySelector(".composer")?.classList.remove("hidden");
+  paintSettingsFoot();
+  renderThread();
+}
 $("btn-settings").addEventListener("click", () => {
-  void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err"));
+  if (isSettingsMode()) exitSettings(); else enterSettings();
+});
+// 设置页内 Esc 返回（lorca SettingsSidebar Back 同款键盘位；⛔ 输入框内 Esc 不抢——那是清除输入）。
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && isSettingsMode()
+    && !((e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "TEXTAREA")) {
+    e.stopPropagation();
+    exitSettings();
+  }
 });
 
 // ─── 确认框（破坏性操作二次确认，对齐主 App ConfirmModal） ───
@@ -1961,8 +1995,9 @@ setPaletteActions({
   // ⛔ 注入点与 setThreadActions 并列 —— 面板要调的全是 main.ts 局部函数，
   //   只能注不能 import（循环依赖见 palette.ts 头注）。
   newGroup: () => newGroupConvo(),
-  openSettings: () => { void ntInvoke("neobot_settings_window", {}).catch((e) => toast(String(e).slice(0, 80), "err")); },
-  openSettingsPane: (tab) => { void ntInvoke("neobot_settings_window", { pane: tab }).catch((e) => toast(String(e).slice(0, 80), "err")); },
+  newCompose: () => newCompose(),
+  openSettings: () => enterSettings(),
+  openSettingsPane: (tab) => enterSettings(tab),
   markAllRead: () => markAllRead(),
   focusInput: () => { input.focus(); },
   selectConvo: (id) => selectConvo(id),
