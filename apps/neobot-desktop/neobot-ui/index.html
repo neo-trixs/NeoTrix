@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NeoBot</title>
+    <!-- ⭐ Inter（lorca.app 同款字体栈首位）。⛔ 有 system 回退 ——
+         离线/墙内打不开 Google Fonts 时不能白屏等字。 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
     <!-- ⭐ 首绘前落主题（OpenGhost theme.js 范式）。
          ⛔ 否则 JS 加载完才上主题，首屏闪一下默认浅色 ——
          在深色用户眼里就是「白闪一下」。读的键必须跟 main.ts 的
@@ -11,7 +16,7 @@
          ⛔ try/catch 包住：localStorage 被禁时不能把启动卡死。 -->
     <script>
       try {
-        var __m = localStorage.getItem("ntos_pref_dark") || "light";
+        var __m = localStorage.getItem("ntos_pref_dark") || "dark";
         var __d = __m === "dark" || (__m === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset["dark"] = __d ? "dark" : "light";
       } catch (e) {}

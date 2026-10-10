@@ -1796,7 +1796,9 @@ function applyPrefs(): void {
 }
 function applyDark(): void {
   const root = document.documentElement;
-  const mode = load<string>(PREF_DARK, "light");
+  /* ⭐ 默认深色（lorca.app: dark-first，theme-color #0f0f12 同系）。
+     ⛔ 只改 fallback —— 已存偏好的用户不受影响。 */
+  const mode = load<string>(PREF_DARK, "dark");
   const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   root.dataset["dark"] = dark ? "dark" : "light";
 }

@@ -19,6 +19,10 @@
   --coral: #AA4A45;
   --coral-deep: #8C3A36;
   --gold: #B8892B;
+  /* ⭐ AI 点缀紫（lorca.app 的 text-violet）。⛔ 只用于 AI 相关：
+     工作点、思考态、工具图标 —— 按钮主色还是 skype 蓝，不抢。 */
+  --violet: #8b5cf6;
+  --violet-soft: rgba(139, 92, 246, 0.14);
   --gold-deep: #8F6A1F;
   --whisper: #7b6cb0;
   --avail: #1F8A4C;
@@ -46,7 +50,8 @@
   --cloud: #FFFFFF;
   --glass-blur: blur(18px) saturate(1.5);
   /* —— 字体（设置窗口切换，见 theme.ts FONT_FACES） —— */
-  --font-body: "Manrope", system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* ⭐ Inter 首位（lorca.app 同款）。Manrope 退居第二，⛔ 不删 —— 离线时它顶上。 */
+  --font-body: "Inter", "Manrope", system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   /* —— 投影（雪域收淡一半，更透） —— */
   --shadow-soft: 0 2px 8px -2px rgba(17, 25, 28, 0.08);
   --shadow-pop: 0 12px 28px -8px rgba(17, 25, 28, 0.16), 0 0 0 1px rgba(17, 25, 28, 0.05);
@@ -303,7 +308,10 @@ button { font-family: inherit; }
 #confirm-input:focus { border-color: var(--sky-200); }
 .btn { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.8); border-radius: 10px; padding: 7px 14px; font-size: var(--fs-body); cursor: pointer; color: var(--ink-900); }
 .btn:hover { border-color: var(--sky-200); color: var(--skype-deep); }
-.btn.primary { background: var(--skype); border-color: var(--skype); color: #fff; font-weight: 700; }
+.btn.primary { background: var(--skype); border-color: var(--skype); color: #fff; font-weight: 700;
+  /* ⭐ 主按钮药丸化（lorca.app: rounded-full）。⛔ 只动 primary ——
+     小 chip/行内按钮全圆了会糊。send 键本来就是圆的，不管。 */
+  border-radius: 999px; padding-left: 20px; padding-right: 20px; }
 .btn.primary:hover { background: var(--skype-deep); }
 .btn.danger { color: var(--coral-deep); border-color: var(--coral-a40); }
 .btn.danger:hover { border-color: var(--coral); color: var(--coral-deep); }
@@ -1575,7 +1583,9 @@ html[data-platform="other"] .thread-scroll {
   border-radius: 50%;
   bottom: -1px;
   right: -1px;
-  background: var(--avail);
+  /* ⭐ 紫色（lorca text-violet）：⛔ 绿留给"在线/成功"，紫给"AI在干活"。
+     两者语义不同，共用一色等于混淆。 */
+  background: var(--violet);
   box-shadow: 0 0 0 2.5px var(--sky-wash);
   animation: working-breathe 2s ease-in-out infinite;
 }
