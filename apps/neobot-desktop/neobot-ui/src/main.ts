@@ -277,13 +277,19 @@ async function onMsgAct(convo: string, act: string, idx: number): Promise<void> 
   }
 }
 // ─── 按会话线程（IM 语义：一切转录按会话存；旧全局转录迁入 general） ───
-/** 发送前确保会话：有选中即用；否则取默认个人对话（没有则建“我的私聊”）。 */
+/** 发送前确保会话：有选中即用；否则建一个新个人对话。
+ *
+ * ⭐ 2026-10-10 改：原来调 `neobot_convo_ensure_default`（取默认个人对话），
+ *   ⛔ 但当前后端**没有这个命令** ⇒ 首条消息永远发不出去（只剩一个报错 toast）。
+ *   ⇒ 改走 `neobot_convo_group`（存在 ✅）建空标题会话，发送成功后再由
+ *   `neobot_convo_rename` 改名（若后端届时有；没有也不影响发送）。
+ * ⛔ 不在前端维护「默认会话」概念 —— 那是后端的职责，前端只管「有个会话」。 */
 async function ensureSendConvo(): Promise<string> {
   const cur = currentConvo();
   if (cur) return cur;
-  const me = load<string>(K.me, "neo");
-  const id = await ntInvoke<string>("neobot_convo_ensure_default", { me });
+  const id = await ntInvoke<string>("neobot_convo_group", { title: "新对话", members: [] });
   save(K.selConvo, id);
+  await refreshAll();
   return id;
 }
 /** 过程系统行（任务事件入流：认领/可见/取消/重跑/重命名/删除/接管）。 */
