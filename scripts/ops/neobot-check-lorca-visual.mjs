@@ -38,6 +38,7 @@ const settingsCss = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/s
 const TS_MAIN = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/main.ts"), "utf-8");
 const TS_SETTINGS = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/settings.ts"), "utf-8");
 const TS_PALETTE = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/palette.ts"), "utf-8");
+const TS_COMP = readFileSync(join(ROOT, "apps/neobot-desktop/neobot-ui/src/composer.ts"), "utf-8");
 const RUST = readFileSync(join(ROOT, "apps/neobot-desktop/src/commands.rs"), "utf-8");
 
 let fail = 0;
@@ -159,7 +160,7 @@ check("㉒ 双击重命名群（仅 group + 共用 renameConvo）",
 
 check("㉓ 面板占位 + 作曲占位动态",
   TS_PALETTE.includes("搜索动作、会话、消息和设置") &&
-  TS_MAIN.includes("指定一人") && TS_MAIN.includes("updateSendState(); //"),
+  TS_COMP.includes("指定一人") && TS_MAIN.includes("updateSendState(); //"),
   "占位文案/动态丢了？");
 
 check("㉔ 气泡头像（单身份 NeoBot + 主题底）",
