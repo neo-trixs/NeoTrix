@@ -1164,7 +1164,57 @@ function rowShell(sel: boolean): HTMLButtonElement {
   b.className = "row" + (sel ? " selected" : "");
   return b;
 }
+/**
+ * ⭐ 检查器（lorca Inspector 复刻 v1）。
+ * 内容：当前会话详情（成员/任务数）+ 本会话任务列表。
+ * ⛔ 只用已有 cache 数据（convos/members/tasks），⛔ 不调新后端命令 ——
+ *   后端重构中，加命令等合并后。空态诚实显示"暂无"。
+ * Esc 关闭（⛔ 焦点在输入框时不抢 —— 输入框的 Esc 另有用途）。
+ */
+function renderInspector(): void {
+  const box = $("inspector-body");
+  const c = cache.convos.find((x) => x.id === currentConvo());
+  if (!c) {
+    box.innerHTML = `<div class="empty-note">先选一个会话</div>`;
+    return;
+  }
+  const tasks = cache.tasks.filter((t) => t.conversation_id === c.id);
+  box.innerHTML =
+    `<div class="nb-inspector-sec"><h3>会话</h3>` +
+    `<div class="sline"><span class="k">标题</span><span class="v">${esc(c.title)}</span></div>` +
+    `<div class="sline"><span class="k">成员</span><span class="v">${c.members.length} 人</span></div>` +
+    `<div class="sline"><span class="k">轮数</span><span class="v">${c.task_count}</span></div></div>` +
+    `<div class="nb-inspector-sec"><h3>任务（${tasks.length}）</h3>` +
+    (tasks.length === 0
+      ? `<div class="empty-note">暂无任务</div>`
+      : tasks.slice(0, 10).map((t) =>
+          `<div class="sline"><span class="k">${esc(t.status)}</span><span class="v">${esc(t.title.slice(0, 24))}</span></div>`
+        ).join("")) +
+    `</div>`;
+}
+function setInspector(open: boolean): void {
+  $("inspector").classList.toggle("hidden", !open);
+  if (open) renderInspector();
+}
+$("btn-inspector").addEventListener("click", () => {
+  const ins = $("inspector");
+  setInspector(ins.classList.contains("hidden"));
+});
+document.querySelector("#inspector-close")?.addEventListener("click", () => setInspector(false));
+document.addEventListener("keydown", (e) => {
+  // ⭐ Esc 关检查器（⛔ 输入框里另有用途 —— 那里 Esc 清空搜索/弃草稿，不到这里）。
+  if (e.key !== "Escape") return;
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return;
+  const ins = $("inspector");
+  if (!ins.classList.contains("hidden")) {
+    ins.classList.add("hidden");
+  }
+});
+
 function renderPanes(): void {
+  // ⭐ 检查器开着就同步刷新（⛔ 关着不刷隐藏 DOM，那是浪费）。
+  if (!$("inspector").classList.contains("hidden")) renderInspector();
   // ⭐ 有未读才显示全部已读按钮（见上）。
   {
     const n = cache.convos.filter((c) => !c.muted && c.unread > 0).length;

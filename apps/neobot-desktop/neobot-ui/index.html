@@ -127,6 +127,7 @@
               </div>
               <div class="actionbar">
                 <button id="btn-model" class="modelbtn" title="切换模型">回显</button>
+                <button id="btn-inspector" class="modelbtn" title="检查器（会话详情/任务）">详情</button>
                 <!-- ⭐ 2026-10-09 撤掉「跑一轮」「证据」两枚按钮：
                      调的都是真实后端命令，但用户判定「没啥实际用处」。
                      ⛔ 留着 = 占着作曲区最显眼的位置，放两个没人点的东西。 -->
@@ -135,6 +136,17 @@
             </div>
           </div>
         </section>
+
+        <!-- ⭐ 检查器（2026-10-10，lorca Inspector 复刻）：
+             右侧栏，默认收起，轨迹/任务/输出住这里。
+             ⛔ 不是跟会话互斥的页签 —— 会话一直在，切检查器不丢上下文。 -->
+        <aside class="nb-inspector hidden" id="inspector" data-plugin-section="inspector" aria-label="检查器">
+          <div class="nb-inspector-head">
+            <strong id="inspector-title">检查器</strong>
+            <button class="icon-btn" id="inspector-close" data-icon="x" title="关闭检查器" aria-label="关闭检查器"></button>
+          </div>
+          <div class="nb-inspector-body" id="inspector-body"></div>
+        </aside>
 
       </div>
     </div>
