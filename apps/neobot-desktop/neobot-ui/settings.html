@@ -90,7 +90,10 @@
         <section data-pane="models" class="hidden">
           <div class="page-title">模型管理</div>
           <div class="slabel">第三方模型配置</div>
-          <div class="ocard">
+          <!-- ⭐ 后端无供应命令时整块隐藏（见 settings.ts 能力声明 provider-mgmt）。
+               ⛔ 留一个填了必报错的表单 = 钓鱼。neotrix 池自动在席不受影响。 -->
+          <div class="ocard" data-cap="provider-mgmt">
+            <div class="nb-gate-hint" data-cap-when="off" hidden></div>
             <!-- 原先把 5 个控件（名字/地址/key/模型/保存）一字排在一行，只靠
                  placeholder 撑着语义 —— 在 800px 窗口里挤成一团，且「key 环境
                  变量名」「默认模型」这种关键限定词没有任何常驻位置。改成 2×2

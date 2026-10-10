@@ -118,6 +118,27 @@ function diffHtml(d: DiffResult): string {
 
 // ─── 新建：+ 空对话直发（发送时建归属）；群聊键进群组弹窗 ───
 $("btn-new-group").addEventListener("click", () => newGroupConvo());
+/**
+ * ⭐ 全部标已读（douchat/lorca 范式）。
+ * ⛔ 按钮只在**有未读时**出现 —— 没未读摆个 disabled 在那是占位，
+ *    用户会点一下发现没反应，然后认为按钮坏了。
+ * ⛔ 逐个调 mark_read（没有批量命令）—— 失败的行跳过继续，
+ *   最后 toast 报"X 条已读，Y 条失败"（⛔ 不报就是静默丢）。
+ */
+async function markAllRead(): Promise<void> {
+  const targets = cache.convos.filter((c) => !c.muted && c.unread > 0);
+  if (targets.length === 0) return;
+  let ok = 0, fail = 0;
+  for (const c of targets) {
+    try {
+      await ntInvoke("neobot_convo_mark_read", { id: c.id });
+      ok++;
+    } catch { fail++; }
+  }
+  if (fail > 0) toast(`${ok} 条已读，${fail} 条失败`, "err");
+  await refreshAll();
+}
+$("btn-read-all").addEventListener("click", () => void markAllRead());
 $("btn-new").addEventListener("click", () => {
   save(K.selConvo, "");
   input.value = "";
@@ -1112,6 +1133,11 @@ function rowShell(sel: boolean): HTMLButtonElement {
   return b;
 }
 function renderPanes(): void {
+  // ⭐ 有未读才显示全部已读按钮（见上）。
+  {
+    const n = cache.convos.filter((c) => !c.muted && c.unread > 0).length;
+    $("btn-read-all").toggleAttribute("hidden", n === 0);
+  }
   // 标记是静态 DOM, 整 pane 重建后统一重绘一次即可（无 rAF, 无需防泄漏）
   const box = $("convs-scroll"); box.innerHTML = "";
   renderConvosPane(box);
@@ -1592,23 +1618,6 @@ function askInput(text: string, initial: string, fn: (v: string) => void): void 
 });
 
 // ─── 设置独立窗口 ───
-/**
- * ⭐ P1-3 空态入口：任务/例行/预算都没有后端，点开展示诚实空态。
- * ⛔ 三个共用一套话术：“还没有 X。后端重构落地后在这里管理。”
- * ⛔ 不写“即将上线”（那是承诺）；不画示例数据（那是撒谎）。
- */
-function openEmptySheet(kind: "任务" | "例行" | "预算"): void {
-  void openSheet({
-    title: kind,
-    subtitle: `还没有${kind}。后端重构落地后在这里管理。`,
-    submit: "知道了",
-    fields: [],
-    onSubmit: async () => undefined,
-  });
-}
-$("btn-more-tasks").addEventListener("click", () => openEmptySheet("任务"));
-$("btn-more-routines").addEventListener("click", () => openEmptySheet("例行"));
-$("btn-more-budgets").addEventListener("click", () => openEmptySheet("预算"));
 $("btn-settings").addEventListener("click", () => {
   void ntInvoke("neobot_settings_window").catch((e) => toast(String(e).slice(0, 80), "err"));
 });

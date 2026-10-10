@@ -10,6 +10,9 @@ export type IconName =
   | "globe" | "edit" | "doc" | "arrow-up" | "stop"
   // 侧边栏工作台用（Rust 侧 `nt_sidebar::builtin_tabs` 按名字引这三个，两边要对齐）
   | "folder" | "branch" | "layers" | "save" | "file" | "git" | "trash" | "chevron"
+  | "check-all"
+  // 全部已读：双勾（⛔ 不是两个 check 并排 —— 并排在 16 格里糊成一团，
+  // 第二笔错开半格，用空间区分不用粗细区分）。
   // 右栏开合（第三轮新增：页签条删掉后，右栏只剩这个常驻入口）
   | "panel";
 
@@ -49,6 +52,7 @@ const PATHS: Record<IconName, string> = {
   git: `<circle cx="4" cy="4" r="1.8"/><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="7.4" r="1.8"/><path d="M4 5.8v4.4M5.8 4h2.4a1.8 1.8 0 011.8 1.8v0"/>`,
   trash: `<path d="M2.5 4h11M6 4V2.6h4V4M4 4l.6 9.2h6.8L12 4M6.6 6.4v4.4M9.4 6.4v4.4"/>`,
   chevron: `<path d="M6 3.5L10.5 8 6 12.5"/>`,
+  "check-all": `<path d="M1.5 8.6l2.4 2.4L8 6.4M7 11.4l2.4 2.4L14 8.4"/>`,
 };
 
 export function icon(name: IconName, size = 20): string {

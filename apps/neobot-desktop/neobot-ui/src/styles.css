@@ -1548,13 +1548,6 @@ html[data-platform="other"] .thread-scroll {
   padding: 1px 8px; margin-left: 6px;
 }
 
-/* ⭐ P1-3 更多入口：跟设置按钮同级，一排三个 */
-.side-more {
-  display: flex;
-  gap: 4px;
-  padding: 0 12px 8px;
-}
-.side-more .side-foot-btn { flex: 1; justify-content: center; }
 
 /* ⭐ 日内静默分隔线（15 分钟以上）：细线 + 时间，比 dayline 轻两档 */
 .timeline {
