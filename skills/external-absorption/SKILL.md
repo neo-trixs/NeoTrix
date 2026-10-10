@@ -156,6 +156,14 @@ extract → dedup → categorize → capability map → insert + 显式 FTS → 
 | **--apply 必须尊重 manual_correction 权威 (batch3 2026-08-26)** | absorb_to_capability.py 重跑会无差别重刷全部 batch_% 节点覆盖人工校正结果 — 已加防护门: evidence 以 manual_correction 开头的节点默认跳过 (--force 显式覆盖)。通用原则: 自动映射工具重跑必须尊重人工校正权威 | 实测跳过 31 校正节点零回退 |
 | **批摘要计数器不可信, SQL 对账为准 (batch3 2026-08-26)** | kb_batch_absorb.py 批汇总 inserted=94 与逐条日志 47 不符 (fetch 时计数 + flush 再累加 CLI 计数双计)。已修复为 CLI 写回计数唯一来源 + fetched/in_batch_dup 字段 + 对账不变量告警; 对账唯一可信路径 = SQL COUNT(url IN batch) + title↔URL 配对抽查 | urls=3 fetched=2 inserted=1 duplicate=1 零差额 |
 
+| **⭐ 门与测试必须先证明自己能红 (2026-10-09 trendshift 批次)** | 本会话**栽了两次**：① `check-table-oracle.sh` 首版判据写反——文件内无 `#[cfg(test)]` 时 `gate=0`，而 `ln > 0` 恒真 ⇒ **全部命中被跳过** ⇒ 门结构上不可能失败，植入真实生产违规实测仍 PASS。② 变异测试的**两次无效变异**：一次改了 `let old = old?` 致编译失败（测试根本没跑），一次改 `StructDef` 而测试只覆盖 `Function`（弱变异）。⇒ 纪律：① 判据里任何 `&&`/`||` 的**默认分支**都要问「哪种输入会让它恒真/恒假」；② **写完门/测试立刻植入违规实跑**，绿不算数，必须见红；③ 变异必须**能编译**且**命中被测分支**，否则什么也证明不了 | 4 次植入违规全部 RC=1；3 次有效变异全部 FAILED |
+| **⭐ 子代理「未接线项」的真正原因多半是没有挂载点 (2026-10-09)** | 15 仓深度分析，独立取证**四份**（H2/H3/H4b 三个子代理 + 主 agent 自做）指向同一结论：**瓶颈是「已建成但无消费者」，不是「缺机制」**。实测：`l2/nt_code_graph.rs` **全仓零消费者**；`SkillEntry.license` 字段存在但 17 个 skill **全空**；`triggers` 仅 **4/17**；cyberstrikeai 的 `tool_stats`/`skill_stats` **写而不读**。⇒ 纪律：子代理给出 New 项时，**先问「挂哪里」**；无消费者的能力**宁可记 design-only 也不要强接**——强接只会制造新的零读点 | 15 仓仅 2 条接线（ChangeLevel / requirements） |
+| **子代理的「我方缺陷」断言必须开码核实 (2026-10-09)** | G1 子代理断言「未知模型静默落默认价、无 warning」⇒ 我方 `nt_act/resource_budget.rs:330` 实为 `_ => return None`（**宁可不估也不编价**），断言**不成立**，按 R-SCAN-1 **未接线**。⇒ 凡子代理说「你缺 X」，一律标 `UNVERIFIED` 并**打开那一行读**；本会话 12 条断言命中 1 条误报（8%） | 12 条核实，1 条证伪 |
+| **GitHub API 限流 ⇒「未取到」≠「无许可」(2026-10-09)** | 44 仓 enrich 有 **7 条**被限流，首版被我记成 `NO-LICENSE` ⇒ **记录失真**（真相是「我没查到」，处置完全不同）。改为 `LICENSE-UNVERIFIED-API-RATELIMIT`。⇒ 与 AGENTS.md R-SCAN-3 同源：门记录必须区分「未测量」与「测得为否」 | 7 条改判 |
+| **macOS bash 3.2 写门脚本的两个坑 (2026-10-09)** | ① **无 `mapfile`**（bash 4+ 才有）⇒ 门脚本在 macOS 直接 `command not found`。② **`set -u` 下全角标点会被并入变量名**：写 `并登记进 $BASELINE；` 报 `BASELINE?: unbound variable` ⇒ **一律写 `${VAR}`**。③ 另：门扫描须过滤 `//`/`///`/`*` **注释行**，否则文档注释里提到某符号会被当生产读（本仓铁律 L14） | 3 坑全修，各有实测 |
+| **并发他窗在写时全树回归不可信 (2026-10-09)** | 他窗活跃写 `nt_trade_kb/`（untracked 新文件 + 签名不匹配的半重构态）⇒ 整树编译不过，**连带阻断**无关模块的验证。⛔ 陷阱：用 `for` 循环轮询 `cargo check \| grep -c '^error'` 会**连续读到 cargo 的缓存旧值**，误判「他窗一直没修好」。⇒ 纪律：① 先看报错**文件名**是否属他窗（`--message-format=short` 定位最快），属则**只报不碰**（并发公约：别人在写不接手）；② 判定落定要看**最终 `Finished` 行**，不能只看错误计数 | 隔离 3 次误判 |
+| **「不在表」这类判断要先验证读取路径 (2026-10-09)** | 我用 `DictReader.get('absorbed_capability')` 判定 14 仓「不在登记表」，实际表头只有 5 列（`repo,source,stars,language,boards`）⇒ 取不到值被我当成「不在表」，**险些做出错误判断**（那 14 行一直都在）。⇒ 纪律：打印「缺失」前，先确认**读的那一列真实存在**；空值 ≠ 缺行 | 避免 1 次误判 |
+
 #### absorbed_capability 数据层追踪 (R-P79 闭环)
 
 `absorb_to_capability.py --apply` 写节点 metadata 四元组：`{branch, capability, evidence, mapped_at}`。

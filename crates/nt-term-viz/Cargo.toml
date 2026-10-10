@@ -1,9 +1,10 @@
 [package]
 name = "nt-term-viz"
-version = "0.23.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 description = "Unicode 终端可视化原语：宽度感知对齐、方块密度条、迷你图、树连线"
 license = "MIT"
+repository = "https://github.com/neo-trixs/NeoTrix"
 
 [dependencies]
 # ⛔ 已在根 Cargo.lock（0.2.2）且本地 registry 有缓存 ⇒ 零新增下载。

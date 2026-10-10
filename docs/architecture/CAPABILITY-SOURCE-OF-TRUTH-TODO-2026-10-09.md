@@ -5,9 +5,162 @@
 - **格式**：每条带 `目标文件:行` / `改动点` / `验收命令`（可复跑）
 - **当前进度**（2026-10-09 更新）：
   - **S1 ✅ 完成**（4 子步全落地：`46db8ec9` / `0cdc6933` / `46458552` / `b69afe01`）
-  - **S2 ◐ 3/6**（`dd1f7f14`）：上架面 3 处已迁；**派发面 2 处未迁**（缺门面，已补）
-  - **S2.5 ✅**（`d70a64bb`）`spine::dispatch` 门面 —— **零生产消费，未接线**
+  - **S2 ✅ 6/6 完成**（`dd1f7f14` 上架面 3 处 + `d70a64bb` 门面 + 2026-10-09 派发面 2 处）
+  - **S2.5 ✅**（`d70a64bb`）`spine::dispatch` 门面 —— **2026-10-09 起已有 2 处生产消费**
   - S3 / S4 未开工
+
+### 追加：S2 派发面迁移暴露的 P0 洞（2026-10-09 已修）
+
+S2 把**生产派发面**从 `Table` 切到脊柱后，脊柱的性质变了：
+**它不再只是「市场口径」，而是唯一执行面**。但 `register_dispatcher`
+里那行 `let _ =` 让「脊柱登记失败」完全静默：
+
+```text
+脊柱锁投毒时注册能力
+  ⇒ 派发表：已就位
+  ⇒ 脊    柱：缺项
+  ⇒ register_dispatcher 返 Ok   ← 派发表确实写成功了，报 Err 是过度宣称
+  ⇒ 但生产 spine::dispatch 只查脊柱 ⇒ 永远 Ok(None)
+  ⇒ ⛔ 能力静默饿死，零日志、零计数、无任何探针可读
+```
+
+且 `nt_act_trade::tree_dispatch` 的 `failed.push(...)` 收集机制**看不见这件事**
+—— 它只接得住 `register_dispatcher` 的 `Err`，而这里永远返 `Ok`。
+
+**修法（刻意不改返回值语义）**：把 `let _ =` 换成显式处理，
+失败时计入 `spine_sync_failure_count()` 并把 id 存入
+`spine_sync_failure_ids()`（上限 32 的环形缓冲）。
+
+⛔ **不**改成 `?`：`Err` 会让调用方把「脊柱瞬时故障」报成「能力未注册」，
+而派发表**实际已就位** ⇒ 那是**过度宣称**，比静默更糟。
+本仓一路在治的「报告状态 ≠ 状态为真」，两种做法都犯；
+正确解是**如实记录同步失败**，不动登记本身的成功语义。
+
+**依赖纪律**：⛔ **不引 `log`**。本 crate 明令「共享 crate 的运行时依赖保持为零」
+（`Cargo.toml` 注释），加 `log` 会破这条纪律；且门/健康面读的是
+**机器可读状态**而非日志行 —— 故用 `AtomicU64` + `Mutex<Vec<String>>`。
+
+**⛔ 已知覆盖缺口（不得据此宣称「已验证不会饿死」）**：
+真实失败路径只有 `SpineError::Poisoned`。制造投毒需污染**进程级**
+`global_spine()`，而 `spine.rs` 12 个 `#[test]` 里**只有 4 处**取
+`test_guard()` 串行 ⇒ 投毒会并发打挂另外 8 个测试。
+故端到端「投毒 ⇒ 仍返 Ok 且计数 +1」**未被测试覆盖**；
+已测的是记录机制本身 + 成功路径零污染。这是有意取舍，不是遗漏。
+
+### S4 / S3 的建议顺序（2026-10-09 裁决）
+
+1. **✅ P1（已完成 2026-10-09）**：`Table` 显式降级为「仅测试的对照组」——
+   `dispatch.rs` 的 `type Table` 处加了角色冻结说明，
+   并新建真门 `scripts/check-table-oracle.sh`（已挂 `.github/workflows/nt-audit.yml`）。
+2. **✅ P2 / S4（已完成 2026-10-09）**：`Table` **已整个删除**。
+3. **S3（未开工）**：planner 接线是行为变更，且净收益仅 3 个可执行能力
+   （`Scaffold`/`DeclaredOnly` 无 schema）。
+
+#### S4 做了什么（以及为什么不是「删张表」）
+
+删表暴露了一个**此前不可见的依赖**：`sync_node_into_spine` 是
+**生产调用**（`nt_capability_registry::dispatchable_ids` → S1.4 的
+license/version 富化），而它**从 Table 取 fn 指针**。
+⇒ 直接删表会**整体切断 S1.4 的数据源**。
+
+改法：`sync_node_into_spine` 改从脊柱执行器取
+（`sp.get(&id).and_then(|e| e.as_fn_ptr())`），
+带状态执行器按原 `sync_spine_into_dispatch` 的同一处置**跳过并报出**。
+
+删表后的语义变化（**均为更诚实，非更宽松**）：
+
+| 项 | 删表前 | 删表后 |
+|---|---|---|
+| `register_dispatcher` 脊柱写失败 | 静默吞（P0 补了计数） | **返 `Err`**（单存储无「部分成功」） |
+| `is_registered` | 问影子表「登记过没」 | 问脊柱「派发面取不取得到」 |
+| `clear_for_tests` | 清 Table | 清脊柱 |
+| 带状态执行器 | 会被 `sync_spine_into_dispatch` 拒（怕丢状态） | **脊柱原生可派发，不丢状态**（单存储净收益） |
+
+#### 替代证据：先建、后证能红、再删
+
+删 `Table` 会销毁 `门面与dispatch语义等价` 的对照组
+（`via_table` 臂）。故**先**建 `production_reachability_tests`（4 条，
+直接对生产派发面断言，覆盖面**宽于**原对照组：多 id + `replace` 路径 + 上架面），
+并**用变异测试证明它能红**——把脊柱自动登记短路后 3/4 失败，
+报「⭐ 登记过 [..] 却取不到 ⇒ 生产派发面漏项（能力将静默饿死）」。
+**证据不弱于删除前，才执行删除。**
+
+#### 门的形态已反转为「复活即红」
+
+`check-table-oracle.sh` 由「冻结 Table 角色」反转为
+**「Table 不得复活，基线恒 0」**。三种植入均实测 RC=1：
+`type Table` / `fn table()` / `registered_count`。
+⛔ 基线**不得**上调 —— 上调会让本门重新变成恒绿。
+
+#### ⚠️ 验收现状（**含一处未完成，如实记账**）
+
+| 项 | 结果 |
+|---|---|
+| `nt_core_capability_tree --lib` | **113 passed** / 0 failed，clippy 净 |
+| `check-table-oracle.sh` | PASS 0，且已证明**能红**（3/3 植入） |
+| `nt_lock_audit.py` / `check-layer-deps.sh --strict` | 0 处 / PASS 12 known |
+| `nt_act_trade::tree_dispatch` 改道 | ✅ 曾实测 **632 passed**（改动后、他窗文件落地前） |
+| **全树 `cargo test -p neotrix --lib`** | ⛔ **未能复跑** |
+
+⛔ **全树未复跑的原因（不是本改动的问题）**：另一窗口正在**活跃写入**
+`neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_kb/`
+（`ingest.rs` / `stages.rs` / `store.rs` 均为 **untracked 新文件**，
+mtime 距当时仅数分钟），且处于**签名不匹配的半重构态**
+（`derive_supplier_from_filename` 调用实参与定义不符）。
+该模块树因此无法编译，**连带**阻断含 `tree_dispatch.rs` 的整树验证。
+
+⇒ **接手第一件事**：待他窗落定后复跑
+`cargo test -p neotrix --lib` 与 `cargo test -p neotrix-neobot --lib`，确认 13788 全绿。
+
+#### P1 门的自测记录（**门必须先证明自己能红**）
+
+`check-table-oracle.sh` 首版 **植入真实生产违规后仍返回 PASS**。
+逐环节定位后确认是判据写反：`gate=0`（文件内无 `#[cfg(test)]`）时
+`ln > 0` 恒真 ⇒ **全部命中被跳过** ⇒ 门结构上不可能失败。
+⇒ 这正是本仓 `…open-gate-record-truth.md` L8 的同型，且**只有靠植入夹具实跑才发现**。
+
+修正后三态判别已实测（每态都实跑，非手推）：
+
+| 夹具形态 | 期望 | 实测 |
+|---|---|---|
+| 生产代码读 `registered_count` | 红 | **RC=1** ✅ |
+| 仅注释里提到该符号 | 绿 | RC=0 ✅ |
+| 移进 `#[cfg(test)]` | 绿 | RC=0 ✅ |
+
+⚠️ 门自身已记两个洞（如实记账）：①「`#[cfg(test)]` 在前即测试代码」是行序启发式，
+文件把测试段写在末尾时该生产命中会被漏报；②基线可被人为上调而不告警
+（与 `check-naming.sh` 同款）。⇒ 基线**不得**在本 PR 上调。
+
+### 追加：S2 派发面 2 处迁移完成（2026-10-09 实测）
+
+**先跑下游回归**（原 S2.5 未验证的那一步）：`cargo test -p neotrix-neobot --lib`
+⇒ **687 passed / 0 failed**。neobot 下游无回归，S2.5 可安全承接。
+
+| # | 文件:行 | 状态 |
+|---|---|---|
+| 1 | `crates/neotrix-neobot/src/nt_agent.rs:2090` | ✅ `spine::dispatch` |
+| 2 | `neotrix-core/src/bin/nt_crystal_serve.rs:565` | ✅ `spine::dispatch` |
+
+**为何这是口径统一而非换行为**（已读码核实，非照抄原计划）：
+`register_dispatcher` 在**同一次调用内**先写派发表（`dispatch.rs:106-107`）、
+`drop(t)` 后再自动登记脊柱（`:139-148`）⇒ **不存在「在派发表却不在脊柱」的窗口**
+（原计划担心的登记顺序竞态，在这条路径上被 `drop(t)` + 顺序写消除了）。
+
+⚠️ 但**登记表仍非脊柱超集**：`sync_spine_into_dispatch`（`:496`）是**脊柱 ⇒ 派发表**的
+反向同步，仅在测试里被调（`:724`/`:749`）⇒ 生产上脊柱可能多出派发表没有的 id。
+迁移后这类 id 从 `Ok(None)` 变 `Ok(Some(_))` ⇒ **开始执行**。
+⛔ 故迁移等价性的真正前提是：**带状态执行器（`as_fn_ptr() == None`）不会被误执行**，
+该门在 `sync_spine_into_dispatch:508-512`（跳过并报出，绝不静默降级）。
+⇒ **删 Table 前必须先验这条**，否则 S4 会把「跳过并报出」降级成「执行」。
+
+**验收**（2026-10-09 实测）：
+- `cargo test -p neotrix-neobot --lib` → 687 passed / 0 failed
+- `cargo test -p neotrix --lib` → 13788 passed / 0 failed
+- `cargo check -p neotrix --bin nt-crystal-serve` → Finished（⛔ 注意 bin 名是
+  `nt-crystal-serve` 带连字符，`nt_crystal_serve` 会报「no bin target」）
+- `cargo test -p nt_core_capability_tree --lib` → 108 passed（含**门面与 dispatch 语义等价**）
+- `nt_lock_audit.py neotrix-core/src` → 可疑 0 处
+- `check-layer-deps.sh --strict` → `PASS: 0 new violation(s); 12 known/recorded`
 
 > ⛔ **跳序即制造假信号**。S1 未完成前接 S3，会得到「接上了但没变好」的
 > `tool_schema`（全是「该能力未声明入参 schema」宽松分支）。
@@ -198,12 +351,12 @@ cargo test -p neotrix-neobot --lib capability 2>&1 | grep -i 'spine.*license'
 ⛔ **该 commit 未验证 neobot 下游回归**（跑测试时被并发 cargo 锁阻塞而中断）。
 ⇒ **接手第一件事：跑 `cargo test -p neotrix-neobot --lib` 确认**。
 
-### S2 剩余：派发面 2 处迁移
+### ✅ S2 剩余：派发面 2 处迁移 —— **已于 2026-10-09 完成**（详见文首追加节）
 
-| # | 文件:行 | 改为 |
+| # | 文件:行 | 状态 |
 |---|---|---|
-| 1 | `crates/neotrix-neobot/src/nt_agent.rs:2081` | `dispatch::dispatch(...)` → `spine::dispatch(...)` |
-| 2 | `neotrix-core/src/bin/nt_crystal_serve.rs:562` | 同上 |
+| 1 | `crates/neotrix-neobot/src/nt_agent.rs:2090` | ✅ 已改 `spine::dispatch`（行号因加注释下移） |
+| 2 | `neotrix-core/src/bin/nt_crystal_serve.rs:565` | ✅ 已改 `spine::dispatch` |
 
 ⚠️ **口径差异要注意**（S2.0 差分测试实测：两套口径当前**完全同集**，2/2）：
 - `dispatch::dispatch` 查 **Table**；
@@ -234,10 +387,16 @@ cargo test -p neotrix-neobot --lib capability 2>&1 | grep -i 'spine.*license'
 
 1. ✅ 契约字段已通（S1）
 2. ✅ 上架面口径已统一（S2 3/6）
-3. ⛔ **执行面未迁完**（S2 剩余 2 处）—— 先接线等于在**未收敛的执行面**上叠新投影
+3. ✅ **执行面已迁完（S2 6/6，2026-10-09）** —— 原「先接线等于在未收敛执行面上叠投影」的阻塞**已解除**
 4. ⛔ `Scaffold` / `DeclaredOnly` 能力**无 schema**（无适配器⇒无从取证，
    `market.rs` 有测试锁死）⇒ planner 接线的**净收益仅限那 3 个可执行能力**
 
-⇒ **建议顺序：S2 剩余 2 处 → S4（删 Table）→ 最后 S3 接线。**
+⇒ **建议顺序：S4（删 Table）→ 最后 S3 接线。**
 理由：S3 是**行为变更**（模型每轮看到的工具面从 1 个 `capability_invoke`
-变成 N 个能力工具），叠在未收敛的执行面上返工成本高。
+变成 N 个能力工具）。
+
+⚠️ **S4 前置（2026-10-09 新发现，必须先验）**：删掉 `Table` 会同时删掉
+`spine::dispatch_facade_tests::门面与dispatch语义等价` 的**对照组**
+（`spine.rs:461` 的 `via_table`）⇒ **迁移的证据会随被测对象一起消失**。
+且当前 `sync_spine_into_dispatch` 已在做脊柱 ⇒ 派发表的**反向**灌入，
+删表前须确认「带状态执行器不会被误执行」这道门（`dispatch.rs:508-512`）。

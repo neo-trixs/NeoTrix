@@ -2,7 +2,9 @@
 name = "neotrix-types"
 version.workspace = true
 edition.workspace = true
+description = "NeoTrix shared wire types"
 license = "MIT"
+repository = "https://github.com/neo-trixs/NeoTrix"
 
 [lib]
 name = "neotrix_types"

@@ -79,8 +79,7 @@
       "lines": 22192,
       "files": 54,
       "live_consumers": [
-        "neotrix-core/src/l1_action/nt_tui_app.rs",
-        "neotrix-core/src/l1_action/nt_crystal_llm_bridge.rs"
+        "neotrix-core/src/l1_action/nt_tui_app.rs"
       ],
       "note": "全系统决策/意识主干。CrystalConsciousness + JEV 决策。⛔ 禁止当死代码清理 —— DIR-AUDIT §6 曾把它归入「未接线」，实测是活路径。 [2026-09-30 B 方案回流：neotrix/nt_crystal_core → l5_cognition/nt_crystal_core。⚠️ 搬迁使 22 处 L1→L5 既存违规显形（此前引用写作 crate::neotrix::… 不含层名字面量，门的正则匹配不到）。已记账，性质= L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转。] ｜ 2026-10-09 裁决落地（S1，ADR-nt-crystal-core-layer-adjudication-2026-10-09.md）：① live_consumers 由 6 更正为 2 —— 逐一回读代码后，nt_dialogue_tui 实测 0 处引用；nt_stdin_human(:32)/nt_free_pool(:23) 的各 1 处均在**注释**里（SIM-27 假阳性，与 l0_substrate/nt_sampler.rs 同型）；nt_dispatcher_core 的 3 处随 S1 删方法一并消失。② 「L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转」这条论断的**唯一依据已删除**：crystal_loop_report 全仓零调用点（git grep 含 md/toml/sh 仅 2 命中：定义 + 文档示例），删后 check-layer-deps 13→12 sites / PASS 0 new，cargo test 13698 passed / 0 failed。③ ⛔ 剩余真实跨层点只有 nt_tui_app.rs（13 处 / 5 符号），其中 NtProgressSink 是**L1 实现 L5 定义的 trait** —— 这是真正的架构依赖，需单独设计讨论。⛔ 未做「把 trait 上移到 L1」：那会使 L5 反向依赖 L1 制造新的向上引用（用解环造环）。｜ 2026-10-09 内核/插件分离（工作树实测，非干净检出）：判据=有生产构造/调用点或被内核使用者留顶层（14 模块：identity/knowledge/experience/evolution/crystal_state/consciousness/engine/cocoons/retention_policy/self_healing/nt_db_awakening/task_fusion/shared_mind/dialogue），两者皆无者 30 路径移入 plugins/ 孵化（含 ingestion：实测零代码消费者，随插件走；ctm 簇+modules/、觉醒/评估/编排链、知识图谱簇、HF/JEV/训练导出桥等，删 0 行）；符号级旧路径经顶层 `pub use plugins::` 保留，外部 8 处消费者零改动；21 个遗留非 nt_ 模块名按 pre-commit 门改真名（`ctm→nt_ctm` 等，旧模块路径不保留）；新增 `plugins/nt_plugin.rs`（CrystalPlugin trait + 进程级 PluginRegistry + 4 单测），nt_hf_bridge/nt_jev_agentjev 首批实现，nt-crystal-serve 启动登记、`/v1/capabilities` 的 `hot_reload_capabilities` 由恒 false 改为登记态驱动并增 `crystal_plugins` 字段；边界门 `scripts/check-crystal-plugins.sh --strict` 本轮绿。"
     },
@@ -110,76 +109,26 @@
     "_criterion": "机械判据：生产代码（bin/entry/层/crate）零构造/调用点，且仅自身文件+自身测试+注释/mod声明有引用。测试/文档/mod声明不算根。2026-10-09 逐类型读码核实（grep 命中只当候选）。本轮只记录不删除：4 个 worktree 有他窗 WIP（如 merge-b 构造 nt_crystal_llm_bridge），且 l6_meta/memory 先例要求零引用模块单列待定。nt_crystal_core 的 30 个已移入 plugins/ 孵化，不在此列。",
     "_total_lines": "约17900（不含 UNVERIFIED 目录内部）",
     "l0_substrate": [
-      "nt_ecs.rs(1713)",
-      "nt_core_artifact_verdict.rs(1562)",
-      "nt_core_cross_layer.rs(1036)",
-      "nt_core_consciousness_types.rs(803,默认构建无根,唯一引用ios-bridge门控ffi:290)",
-      "nt_core_speculative_decoding.rs(540)",
-      "nt_core_ws.rs(422)",
-      "nt_core_prompt_cache.rs(345)",
-      "nt_core_axiom_tree.rs(328)",
-      "nt_tick_schedule.rs(257)",
-      "nt_sampler.rs(244)",
-      "nt_data_gateway.rs(197)",
-      "nt_agent_eval.rs(106)",
-      "nt_reexplore.rs(91)"
+      "nt_core_consciousness_types.rs(803,默认构建无根,唯一引用ios-bridge门控ffi:290)"
     ],
-    "l1_action": [
-      "nt_core_graph_memory.rs(1208)",
-      "nt_infra_unified_search.rs(505)",
-      "nt_crystal_llm_bridge.rs(218,主树无根;merge-b worktree 有 WIP 消费者)",
-      "nt_harness/(dir)",
-      "nt_conversation.rs(145)",
-      "nt_task_decomposition.rs(70)"
-    ],
-    "l2_perception": [
-      "nt_code_graph.rs(430)",
-      "nt_fov.rs(283)",
-      "nt_intel_digest.rs(130)"
-    ],
-    "l3_embodiment": [
-      "nt_astar.rs(550)",
-      "nt_flow.rs(405)",
-      "nt_computer_fleet.rs(262,子nt_computer有根)",
-      "nt_near_field.rs(180)",
-      "nt_sandboxed_shell.rs(141)"
-    ],
-    "l4_emotion": [
-      "nt_emotion_reasoning_bridge.rs(360)",
-      "nt_sim_eval.rs(150)"
-    ],
-    "l5_cognition": [
-      "nt_resonator_network.rs(1037)",
-      "nt_core_byoa.rs(847)",
-      "nt_core_model_gateway.rs(717,与crates/neotrix-gateway重名不同体)",
-      "nt_decision_engine.rs(692)",
-      "nt_dspy.rs(489)",
-      "nt_core_agent_circuit_breaker.rs(476)",
-      "nt_cognition_facade.rs(379,零引入的facade)",
-      "nt_codegen.rs(235)",
-      "nt_skill_route.rs(199)",
-      "nt_core_semantic_router.rs(139,L1同名不同体)",
-      "nt_utility.rs(111)",
-      "nt_council/(110)"
-    ],
+    "l1_action": [],
+    "l2_perception": [],
+    "l3_embodiment": [],
+    "l4_emotion": [],
+    "l5_cognition": [],
     "l6_meta": [
-      "nt_emergence_detector.rs(662)",
-      "nt_safety_monitor.rs(494)",
-      "nt_net.rs(287,LoopbackBus)",
-      "runtime_monitor.rs(198,top,与coordination内不同体)",
-      "nt_evolve_loop.rs(156)",
-      "nt_law_gate.rs(149)",
-      "self_model_unified.rs(106)",
       "nt_core_guardian/(dir,自述零消费)"
     ],
     "_unverified_dirs": "l1: nt_memory_spatial/nt_conn/nt_router/nt_act/nt_io/nt_media等; l2: nt_core_e8/nt_world等; l3: nt_shield/nt_security/; l5: nt_core/nt_mind/nt_agent/nt_jev/consciousness_core等大目录; l6: coordination/memory/healing/evolution/ —— 下轮按体积/风险排。",
     "_deleted_this_round": "5 个零调用 bin 已删（git 可恢复）：neotrix-kb-crawl, neotrix-douyin, neotrix-geoint, model-download, neotrix-hf-catalog（主树+worktree 全覆盖零执行引用，仅文档注释提及）。",
     "_deleted_batch3_2026-10-09": "36 文件已删（git 可恢复）：nt_mind/mid_turn_steering(167)/nt_mind_automation(411)/rise_reflector(159)；nt_core/context_assembly(346)/cost_ladder(325)/awareness_core(166)/context_mgmt(623)/trade_intelligence(1053)；nt_act/scheduler(747)/agent_protocol(547)/isolator(713)/parallel_task(641)/pipeline_checkpointing(225)/reference_view(113)/resource_budget(592)/temporal_continuity(459)/video_audit_trail(258)/video_quality_scorer(372)；nt_io/acp(96)/cache_compaction(149)/context_sandbox(272)/hooks(130)/mcp_server(165)/model_adapter(313)/model_routing(969)/browser_capture(183)/contract(93)/hive_agent_loop(340)/mcp_bridge(521)/notify(93)/protocol_bridge(479)/telemetry(65)/platform_gateway(353)/quick_start_guide(236)/reference_generation(487)。另修 3 处真引用：nt_io_messaging 实为 trade orchestrator 生产依赖（已恢复）；context_assembly/nt_io_contract 的转出口及 agent_protocol 的 From 实现随删清理（零构造，编译器验证）。",
-    "_deferred_2026-10-09": "未删（证据不足或他因）：nt_code_graph(+160 WIP 存 patch)/nt_core_model_gateway(+114 WIP 存 patch)/nt_core_model_router（gateway 依赖）/nt_crystal_llm_bridge（merge-b 构造）/nt_core_consciousness_types（ios-bridge 门控活路径）/runtime_monitor 已删（复核为真无根）/acp_protocol/deferred_loader/async_tool_executor（UNVERIFIED 分裂项）/trade_kb_* bins（未提交 WIP，已补 [[bin]] 声明）。",
+    "_deferred_2026-10-09": "2026-10-10 解决完毕：nt_code_graph/nt_core_model_gateway（WIP 各存 patch 兜底）/nt_core_model_router（级联）/nt_crystal_llm_bridge 均已删除；nt_core_consciousness_types 保留（ios-bridge 门控活路径）；runtime_monitor 复核后删除；async_tool_executor 删除；acp_protocol/deferred_loader 保留（错误类型被 conversions 活引用）；trade_kb 已补 [[bin]] 声明。本键保留为决策记录。",
     "_deleted_total_lines": "三批共约34000行（含5死bin 1110行）",
     "_deleted_batch4_2026-10-10": "25 文件已删（git 可恢复）：nt_mind/foundation/repair(611)/recovery_verify(122)/cleanup_engine/nt_tests(432,纯测试)；evolution/rst_flywheel(260)/train_pipeline(169)；seal/ 整棵9文件（harness_evolution/aegis/distillation/procedural_graph(980)/crystallization/harness_optimizer/source_adapter/domain_mapper）；cross_domain/ 整棵5文件；self_improvement/ 整棵4文件（sleep_compute 1331）；jit_harness/dual_track/ 单文件目录；另 facade ActionFacade 死结构体簇（Config/本体/Default/Debug/测试/SearchResult/LayerHealth/FacadeError，连带 error_conversions 的 From 实现）+ async_tool_executor.rs(587)；genoffice 旧工厂双函数；benches/agent_eval.rs（随 nt_agent_eval 级联）。修正记录：nt_io_messaging 系 trade orchestrator 生产依赖，已恢复；context_assembly/nt_io_contract 转出口与 AgentProtocolError From 实现随删清理。",
     "_dedup_2026-10-10": "重复类型裁决（逐对读码）：CrtTimeScale×2→删types副本（L5为准，facade转出；types的CrtPlan/Timeline/Goal同捆删除，全仓零构造）；ContextManager×2→删gateway副本；L1Error×2/MemoryTier×4/DistillationResult（foundation+FFI wire）/KnowledgeStore等均为异体（不同变体/不同层职责），保留并记录；ModelGateway保留（neobot CostGate生产引用）。另删gateway context_mgmt后补删l5转出口（裸模块导入须用[;:]口径查，::口径漏过）。capability registry虚标降级：nt_agent_protocol::secure_discovery（c5但符号从未存在）→deprecated。",
     "_jepa_incubation_2026-10-10": "nt_world/sense/ 内 JEPA 子集（predictor MLP/V2/rgm/td/ViT/masking/loss/encoder/action_predictor 等约15模块）零外部引用，但属有意孵化（daemon 桩 JepaWorldModel 的集成目标 + 真实现非桩）⇒ 记为孵化中，禁止按无根删除。daemon 侧已由 OPF 因子化基线接通（nt_world_jepa.rs FactoredPredictor + WorldModelV2::new 改用，5 单测）。nt_world_jepa 原单体 echo 基线保留（horizon rollout 在用）。",
-    "_dedup2_2026-10-10": "重复类型第二轮：neotrix-types 内 skill.rs/skills//skill_tree.rs/tools/ 整簇删除（Skill/SkillRegistry/SkillTier/SkillDefinition/ToolRisk/ToolClassification 全仓零构造，含测试；lib/mod 转出口同步清理）；gateway context_mgmt.rs 删除；l1 TradeCapabilityRegistry apparatus 瘦身 1238→217 行（删 trait/类型/注册表/全局单例/5 能力结构体/工厂，保留 TradeCategory/apply_market_meta/assert_market_ready/VERSION，L5 consciousness_runtime + neobot registry 在用）；dispatch/canary/market 过期注释同步。保留项：L1Error×2/MemoryTier×4/DistillationResult/ModelGateway（皆有生产消费者，异体）。教训：裸模块导入须用[;:]口径查（gateway转出口漏过一次）；依赖 crate 内聚簇删除前须查簇内互引。"
+    "_dedup2_2026-10-10": "重复类型第二轮：neotrix-types 内 skill.rs/skills//skill_tree.rs/tools/ 整簇删除（Skill/SkillRegistry/SkillTier/SkillDefinition/ToolRisk/ToolClassification 全仓零构造，含测试；lib/mod 转出口同步清理）；gateway context_mgmt.rs 删除；l1 TradeCapabilityRegistry apparatus 瘦身 1238→217 行（删 trait/类型/注册表/全局单例/5 能力结构体/工厂，保留 TradeCategory/apply_market_meta/assert_market_ready/VERSION，L5 consciousness_runtime + neobot registry 在用）；dispatch/canary/market 过期注释同步。保留项：L1Error×2/MemoryTier×4/DistillationResult/ModelGateway（皆有生产消费者，异体）。教训：裸模块导入须用[;:]口径查（gateway转出口漏过一次）；依赖 crate 内聚簇删除前须查簇内互引。",
+    "_nodes_2026-10-10": "nt_file_ability/doc_parse.rs（anydoc P0-1吸收，parse_document/parse_bytes零生产调用，仅selftest+转出口）：记为孵化中（trade_kb等文件摄入管线 prospective 消费者），不删。--no-default-features 经实测为 BY DESIGN 不支持：stealth-net/keyring/anydoc 进 default 是有意产品决策（C-3/匿名抓取需浏览器/文档解析核心）；facade 三处转出口已补门控 （消费方本就同门控），universal_browser launch/chromium、social stealth、doc_parse 级联则不追（追下去等于维护第二套产品配置）。",
+    "_unify_2026-10-10": "统一（只做真统一）：agent契约复用neobot TraceRow/AgentRunResult（自研TaskTrace已删，roundtrip测试锁定线序）；三循环按信任级分离并立字（serve头）；echo/factored预测器按数值契约分工并立字；skill双注册表按机制分工并立字；CLI capabilities与serve同注册。合并即制造漏洞/漂移的，一律只立字不合（见各处2026-10-10注）。"
   }
 }

@@ -1,4 +1,31 @@
 {
+ "BAAI-Agents/Cradle": {
+  "archived": false,
+  "description": "The Cradle framework is a first attempt at General Computer Control (GCC). Cradle supports agents to ace any computer task by enabling strong reasoning abilitie",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2024-11-07T04:58:20Z",
+  "stars": 2595,
+  "topics": [
+   "ai",
+   "ai-agent",
+   "ai-agents-framework",
+   "computer-control",
+   "cradle",
+   "foundation-agent",
+   "gcc",
+   "general-computer-control"
+  ]
+ },
+ "CopilotKit/OpenMuse": {
+  "archived": false,
+  "description": "A personal agent with a browser, terminal, files, and work that keeps going built with CopilotKit and AG-UI.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-08T15:27:41Z",
+  "stars": 4382,
+  "topics": []
+ },
  "FoundationAgents/MetaGPT": {
   "archived": false,
   "description": "🌟 The Multi-Agent Framework: First AI Software Company, Towards Natural Language Programming",
@@ -12,6 +39,24 @@
    "llm",
    "metagpt",
    "multi-agent"
+  ]
+ },
+ "HKUDS/Vibe-Trading": {
+  "archived": false,
+  "description": "\"Vibe-Trading: Your Personal Trading Agent\"",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-08T19:13:21Z",
+  "stars": 35044,
+  "topics": [
+   "ai-agent",
+   "algorithmic-trading",
+   "backtesting",
+   "fintech",
+   "llm",
+   "mcp",
+   "multi-agent",
+   "python"
   ]
  },
  "HKUDS/nanobot": {
@@ -30,6 +75,114 @@
    "discord-bot",
    "llm-agents",
    "llms"
+  ]
+ },
+ "HKUSTDial/Supervisor-Skills": {
+  "archived": false,
+  "description": "将博导十年科研经验炼化为可直接调用的 AI 技能。从 Idea 构思到论文投稿，你的 AI 科研副导师。",
+  "language": "Python",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-09-05T10:53:22Z",
+  "stars": 8652,
+  "topics": [
+   "ai-research",
+   "ai-researcher",
+   "awesome",
+   "awesome-list",
+   "phd-research",
+   "research-skills",
+   "skills",
+   "vibe-research"
+  ]
+ },
+ "Imbad0202/academic-research-skills": {
+  "archived": false,
+  "description": "Academic Research Skills for Claude Code: research → write → review → revise → finalize",
+  "language": "Python",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-09T00:20:19Z",
+  "stars": 51005,
+  "topics": [
+   "academic-pipeline",
+   "academic-writing",
+   "ai-research",
+   "claude",
+   "claude-code",
+   "literature-review",
+   "peer-review",
+   "prompt-engineering"
+  ]
+ },
+ "K-Dense-AI/scientific-agent-skills": {
+  "archived": false,
+  "description": "Turn any AI agent into an AI Scientist. The #1 Agent Skills library for science, used by 250,000+ scientists worldwide. 177 ready-to-use validated skills plus 1",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-05T09:39:11Z",
+  "stars": 48099,
+  "topics": [
+   "agent-skills",
+   "ai-scientist",
+   "bioinformatics",
+   "chemoinformatics",
+   "claude",
+   "claude-skills",
+   "claudecode",
+   "clinical-research"
+  ]
+ },
+ "KKKKhazix/AIHOT": {
+  "archived": false,
+  "description": "一个自己找热点、自己写日报的网站框架。把信源和精选标准换成你的，它就是你的行业热点站。",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T07:24:07Z",
+  "stars": 6825,
+  "topics": [
+   "ai",
+   "chinese",
+   "content-curation",
+   "daily-digest",
+   "docker-compose",
+   "llm",
+   "mcp",
+   "news-aggregator"
+  ]
+ },
+ "KingSora/OverlayScrollbars": {
+  "archived": false,
+  "description": "A javascript scrollbar plugin that hides the native scrollbars, provides custom styleable overlay scrollbars, and preserves the native functionality and feel.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-05-09T09:13:21Z",
+  "stars": 5222,
+  "topics": [
+   "angular",
+   "custom",
+   "frontend",
+   "javascript",
+   "javascript-scrollbar-plugin",
+   "library",
+   "overlay",
+   "overlayscrollbars"
+  ]
+ },
+ "MervinPraison/PraisonAI": {
+  "archived": false,
+  "description": "PraisonAI 🦞 — Hire a 24/7 AI Workforce. Stop writing boilerplate and start shipping autonomous self-improving agents that research, plan, code, and execute task",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T07:00:06Z",
+  "stars": 9207,
+  "topics": [
+   "agents",
+   "ai",
+   "ai-agent-framework",
+   "ai-agent-sdk",
+   "ai-agents",
+   "ai-agents-framework",
+   "ai-agents-sdk",
+   "ai-framwork"
   ]
  },
  "NevaMind-AI/memU": {
@@ -68,6 +221,60 @@
    "codex"
   ]
  },
+ "OpenAdaptAI/OpenAdapt": {
+  "archived": false,
+  "description": "Compiles a demonstrated GUI task into a program that reports VERIFIED only if an independent check agrees. pip install openadapt; openadapt flow tutorial. Compi",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-09-26T07:45:02Z",
+  "stars": 1763,
+  "topics": [
+   "automation-from-demonstration",
+   "browser-automation",
+   "citrix",
+   "demonstration-compiler",
+   "desktop-automation",
+   "deterministic-replay",
+   "effect-verification",
+   "gui-automation"
+  ]
+ },
+ "OpenDCAI/DataFlow": {
+  "archived": false,
+  "description": "[SIGMOD'27] Easy Data Preparation with latest LLMs-based Operators and Pipelines.",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-09-28T10:36:34Z",
+  "stars": 8201,
+  "topics": [
+   "data",
+   "data-agent",
+   "data-cleaning",
+   "data-pipelines",
+   "data-processing",
+   "data-science",
+   "data-synthesis",
+   "gradio-interface"
+  ]
+ },
+ "Orchestra-Research/AI-Research-SKILLs": {
+  "archived": false,
+  "description": "Comprehensive open-source library of AI research and engineering skills for any AI model. Package the skills and your claude code/codex/gemini agent will be an ",
+  "language": "TeX",
+  "license": "MIT",
+  "pushed_at": "2026-06-16T01:36:46Z",
+  "stars": 13374,
+  "topics": [
+   "ai",
+   "ai-research",
+   "claude",
+   "claude-code",
+   "claude-skills",
+   "codex",
+   "gemini",
+   "gpt-5"
+  ]
+ },
  "PrimeIntellect-ai/prime-agent": {
   "archived": false,
   "description": "A self-improving RLM agent for coding workflows and long-running autonomous tasks.",
@@ -75,6 +282,15 @@
   "license": "NOASSERTION",
   "pushed_at": "2026-10-01T07:50:40Z",
   "stars": 21435,
+  "topics": []
+ },
+ "QwenLM/Qwen-MM-Plugins": {
+  "archived": false,
+  "description": "Make any agent harness multimodal-native.",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-07T16:14:36Z",
+  "stars": 3121,
   "topics": []
  },
  "QwenLM/qwen-code": {
@@ -113,6 +329,41 @@
    "javascript"
   ]
  },
+ "TencentCloud/Octop": {
+  "archived": false,
+  "description": "A smarter, self-hosted AI assistant — multi-user, multi-agent.",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T06:55:36Z",
+  "stars": 8103,
+  "topics": [
+   "agent",
+   "agentic-ai",
+   "ai",
+   "ai-agent",
+   "ai-agents",
+   "local-first",
+   "long-term-memory"
+  ]
+ },
+ "Untrivial-ai/agent-orchestrator": {
+  "archived": false,
+  "description": "Run and supervise teams of coding agents from planning to merge. Any harness (Claude code, codex, +25 more). Desktop, web, mobile, and cloud agents.",
+  "language": "Go",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T07:25:20Z",
+  "stars": 12970,
+  "topics": [
+   "agent-fleet",
+   "agent-ide",
+   "agent-orchestration",
+   "agent-swarm",
+   "claude-code",
+   "codex-cli",
+   "git-worktrees",
+   "multi-agent"
+  ]
+ },
  "Vincentwei1021/video-shotcraft": {
   "archived": false,
   "description": "AI video skill for Claude Code & Codex — cinematic product videos with Remotion: 152 shot recipe cards, 209 motion previews, a production-ready template",
@@ -129,6 +380,91 @@
    "claude-skills",
    "codex",
    "motion-design"
+  ]
+ },
+ "WUBING2023/PaperSpine": {
+  "archived": false,
+  "description": "PaperSpine5 — local-first, evidence-bound paper research, writing, figures, review and delivery. Download: https://wubing2023.github.io/PaperSpine/v5/",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-09-24T01:50:34Z",
+  "stars": 5837,
+  "topics": []
+ },
+ "Yuan1z0825/nature-skills": {
+  "archived": false,
+  "description": "符合nature论文学术表达和科研绘图的Skill",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-08T14:10:57Z",
+  "stars": 46758,
+  "topics": [
+   "codex-skills",
+   "nature",
+   "nature-skills"
+  ]
+ },
+ "ZJU-REAL/Easel": {
+  "archived": false,
+  "description": "An open-source AI agent for social media — discover trends, create content, publish everywhere, and learn what works across Xiaohongshu, Douyin, Zhihu, Bilibili",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T07:09:51Z",
+  "stars": 3310,
+  "topics": [
+   "agent",
+   "agent-skill",
+   "content-automation",
+   "content-creation",
+   "content-generation",
+   "mcp",
+   "openclaw",
+   "social-media"
+  ]
+ },
+ "abhigyanpatwari/GitNexus": {
+  "archived": false,
+  "description": "GitNexus: The Zero-Server Code Intelligence Engine ",
+  "language": "TypeScript",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-09T06:57:53Z",
+  "stars": 47791,
+  "topics": []
+ },
+ "aldegad/sprite-gen": {
+  "archived": false,
+  "description": "Generate clean 2D game sprites & animation atlases — component-row pipeline: state rows, alpha cleanup, frame extraction, runtime atlases. Codex/Claude skill.",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T07:22:02Z",
+  "stars": 2636,
+  "topics": [
+   "2d-game",
+   "ai-tools",
+   "claude-code",
+   "codex",
+   "game-dev",
+   "gamedev",
+   "pixel-art",
+   "sprite-generation"
+  ]
+ },
+ "alexgreensh/token-optimizer": {
+  "archived": false,
+  "description": "Find the ghost tokens. Fix them. Survive compaction. Avoid context quality decay. ",
+  "language": "Python",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-08T13:49:09Z",
+  "stars": 2520,
+  "topics": [
+   "agentskills",
+   "claude-code",
+   "claude-code-mod",
+   "claude-code-skill",
+   "claude-plugin",
+   "codex",
+   "context-engineering",
+   "context-window"
   ]
  },
  "alibaba/zvec": {
@@ -149,6 +485,15 @@
    "llm-memory"
   ]
  },
+ "allenai/olmo-core": {
+  "archived": false,
+  "description": "PyTorch building blocks for the OLMo ecosystem",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-08T23:06:01Z",
+  "stars": 1694,
+  "topics": []
+ },
  "ant-design/ant-design": {
   "archived": false,
   "description": "An enterprise-class UI design language and React UI library",
@@ -164,6 +509,24 @@
    "typescript",
    "ui-kit",
    "ui-library"
+  ]
+ },
+ "asgeirtj/system_prompts_leaks": {
+  "archived": false,
+  "description": "Documented system prompts from Anthropic - Claude Fable 5.1, Opus 5.5, Claude Design, Claude Code. OpenAI - ChatGPT GPT-6-Astra, Codex. Google - Gemini 3.8 Flas",
+  "language": "Python",
+  "license": "CC0-1.0",
+  "pushed_at": "2026-10-08T07:04:29Z",
+  "stars": 69213,
+  "topics": [
+   "ai",
+   "ai-agents",
+   "ai-prompts",
+   "anthropic",
+   "chatbot",
+   "chatgpt",
+   "claude",
+   "claude-code"
   ]
  },
  "bilawalsidhu/gods-eye-view": {
@@ -195,6 +558,24 @@
   "pushed_at": "2026-09-30T01:24:38Z",
   "stars": 21613,
   "topics": []
+ },
+ "brycewang-stanford/Auto-Empirical-Research-Skills": {
+  "archived": false,
+  "description": "🔬 A curated collection of 23,000+ agent skills for empirical research across 8 social science disciplines. | 精选 23,000+ AI Agent 技能库，覆盖8大社会科学学科的实证研究。CoPaper.AI ",
+  "language": "Stata",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-05T13:51:21Z",
+  "stars": 4542,
+  "topics": [
+   "academic-research",
+   "agent-skills",
+   "ai-agent",
+   "awesome-list",
+   "communication",
+   "copaper",
+   "economics",
+   "education"
+  ]
  },
  "bytebot-ai/bytebot": {
   "archived": true,
@@ -250,6 +631,24 @@
    "harness"
   ]
  },
+ "codewhale-hq/Codewhale": {
+  "archived": false,
+  "description": "Open-source Rust agent engine and terminal client for Codewhale, with provider choice, tools, approvals and receipts.",
+  "language": "Rust",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T07:18:45Z",
+  "stars": 41078,
+  "topics": [
+   "agent-orchestration",
+   "ai-agent",
+   "cli",
+   "codewhale",
+   "coding-agent",
+   "developer-tools",
+   "local-first",
+   "mcp"
+  ]
+ },
  "crewAIInc/crewAI": {
   "archived": false,
   "description": "Framework for orchestrating role-playing, autonomous AI agents. By fostering collaborative intelligence, CrewAI empowers agents to work together seamlessly, tac",
@@ -293,6 +692,15 @@
    "rag"
   ]
  },
+ "gnekt/My-Brain-Is-Full-Crew": {
+  "archived": false,
+  "description": "Built by a PhD whose memory was failing, whose diet was a mess, and whose anxiety had its own agenda. Most second brain tools ignore the fact that your brain do",
+  "language": "Shell",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-06-27T09:38:17Z",
+  "stars": 3856,
+  "topics": []
+ },
  "guillaumemeyer/watermarks-remover": {
   "archived": false,
   "description": "A privacy-first app that strips AI watermarks from content you own.",
@@ -309,6 +717,24 @@
    "claude",
    "gemini",
    "openai"
+  ]
+ },
+ "harry0703/MangoDisk": {
+  "archived": false,
+  "description": "Safety-first disk cleaner and space analyzer for macOS and Windows, with duplicate cleanup, app uninstall, startup management, system optimization, and maintena",
+  "language": "Rust",
+  "license": "GPL-3.0",
+  "pushed_at": "2026-10-08T10:59:17Z",
+  "stars": 3881,
+  "topics": [
+   "app-uninstaller",
+   "cache-cleaner",
+   "cross-platform",
+   "desktop-app",
+   "disk-cleaner",
+   "disk-cleanup",
+   "disk-space-analyzer",
+   "duplicate-files"
   ]
  },
  "harry0703/MoneyPrinterTurbo": {
@@ -336,6 +762,42 @@
   "license": "Apache-2.0",
   "pushed_at": "2026-09-30T05:07:25Z",
   "stars": 29614,
+  "topics": []
+ },
+ "humanlayer/advanced-context-engineering-for-coding-agents": {
+  "archived": false,
+  "description": "",
+  "language": null,
+  "license": null,
+  "pushed_at": "2026-10-08T21:50:36Z",
+  "stars": 2702,
+  "topics": []
+ },
+ "jordan-gibbs/hyperresearch": {
+  "archived": false,
+  "description": "Convert Claude Code or Codex into the most intelligent Deep Research Agent. Collect, search, and synthesize web research into a persistent, searchable wiki that",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-01T19:00:21Z",
+  "stars": 3809,
+  "topics": [
+   "agents",
+   "agentskills",
+   "citations",
+   "claude-code",
+   "codex",
+   "codex-plugin",
+   "codex-skill",
+   "deep-research"
+  ]
+ },
+ "kunchenguid/backpass": {
+  "archived": false,
+  "description": "You don't write AGENTS.md. You train it with gradient descent.",
+  "language": "JavaScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-02T04:44:39Z",
+  "stars": 1366,
   "topics": []
  },
  "langchain-ai/langgraph": {
@@ -370,6 +832,24 @@
    "llm-agent"
   ]
  },
+ "letta-ai/letta-code": {
+  "archived": false,
+  "description": "Stateful agents that are like people, with memory, identity, and the ability to learn and adapt",
+  "language": "TypeScript",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T04:14:18Z",
+  "stars": 3552,
+  "topics": [
+   "agent-memory",
+   "ai",
+   "claude",
+   "codex",
+   "continual-learning",
+   "letta",
+   "memgpt",
+   "stateful-agents"
+  ]
+ },
  "lidge-jun/opencodex": {
   "archived": false,
   "description": "Universal provider proxy for OpenAI Codex & Claude Code — use any LLM (Claude, Gemini, Grok, DeepSeek, Ollama…) with Codex CLI, App, SDK, and Claude Code",
@@ -386,6 +866,86 @@
    "claude-code",
    "codex",
    "codex-cli"
+  ]
+ },
+ "lightningpixel/modly": {
+  "archived": false,
+  "description": "Desktop app to generate 3D models from images or prompt using local AI — runs entirely on your GPU",
+  "language": "TypeScript",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-04T20:10:08Z",
+  "stars": 7979,
+  "topics": [
+   "3d",
+   "ai-local",
+   "ai-tools",
+   "desktop-app",
+   "modly",
+   "open-source",
+   "self-hosted"
+  ]
+ },
+ "lightpanda-io/browser": {
+  "archived": false,
+  "description": "Lightpanda: the headless browser designed for AI and automation",
+  "language": "Zig",
+  "license": "AGPL-3.0",
+  "pushed_at": "2026-10-09T07:08:10Z",
+  "stars": 36154,
+  "topics": [
+   "browser",
+   "browser-automation",
+   "cdp",
+   "headless",
+   "lightpanda",
+   "playwright",
+   "puppeteer",
+   "zig"
+  ]
+ },
+ "loopx-project/loopx": {
+  "archived": false,
+  "description": "A control plane with a durable state kernel for long-horizon agents and teams. Keep work moving and improving across sessions, with less human attention.",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T07:34:18Z",
+  "stars": 6213,
+  "topics": [
+   "agent-control-plane",
+   "agent-harness",
+   "ai-agents",
+   "claude-code",
+   "codex",
+   "dsh-plugin",
+   "local-first",
+   "long-horizon-agents"
+  ]
+ },
+ "lopopolo/harness-engineering": {
+  "archived": false,
+  "description": "🐎 Ryan Lopopolo’s anthology, field guide, and agent context bundle for harness engineering",
+  "language": "Python",
+  "license": "CC-BY-4.0",
+  "pushed_at": "2026-07-18T21:55:49Z",
+  "stars": 2720,
+  "topics": []
+ },
+ "martin-olivier/airgorah": {
+  "archived": false,
+  "description": "A WiFi security auditing software",
+  "language": "Rust",
+  "license": "MIT",
+  "pushed_at": "2026-10-06T22:29:26Z",
+  "stars": 3971,
+  "topics": [
+   "gui",
+   "kali",
+   "linux-app",
+   "security",
+   "security-audit",
+   "wifi",
+   "wifi-security",
+   "wireless"
   ]
  },
  "mem0ai/mem0": {
@@ -433,6 +993,33 @@
   "stars": 17505,
   "topics": []
  },
+ "microsoft/tgrep": {
+  "archived": false,
+  "description": "Trigram-indexed grep with a client/server architecture for fast regex search in large codebases locally",
+  "language": "Rust",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T05:28:54Z",
+  "stars": 3428,
+  "topics": []
+ },
+ "morluto/rea": {
+  "archived": false,
+  "description": "Reverse engineer anything with agents, from app behavior down to native binaries.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T07:15:54Z",
+  "stars": 31569,
+  "topics": [
+   "agent-skills",
+   "ai-agents",
+   "binary-analysis",
+   "claude-code",
+   "cli",
+   "codex",
+   "cordis",
+   "ctf"
+  ]
+ },
  "multica-ai/multica": {
   "archived": false,
   "description": "Make humans and AI agents work as one team — open-source and self-hostable.",
@@ -460,6 +1047,44 @@
    "browser-use"
   ]
  },
+ "neilsonnn/image-blaster": {
+  "archived": false,
+  "description": "An image-to-world skillset for Claude.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-05-15T01:36:10Z",
+  "stars": 10710,
+  "topics": []
+ },
+ "omdsh-dev/DSH-better-sidebar": {
+  "archived": false,
+  "description": "开放的侧边栏底座，支持三方拓展注册新侧边栏页面。内置文件渲染编辑/终端/侧边对话/Git/子代理页面 ｜ Open sidebar foundation, supports third-party extensions to register new sidebar pages. Built-in file rende",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T02:29:34Z",
+  "stars": 4068,
+  "topics": [
+   "deepseek",
+   "deepseek-harness",
+   "dsh",
+   "dsh-better-sidebar",
+   "dsh-plugin",
+   "sidebar"
+  ]
+ },
+ "open-slide/open-slide": {
+  "archived": false,
+  "description": "A slide framework built for agents.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T06:33:21Z",
+  "stars": 9101,
+  "topics": [
+   "agent",
+   "react",
+   "slides"
+  ]
+ },
  "openai/skills": {
   "archived": false,
   "description": "Skills Catalog for Codex",
@@ -476,6 +1101,15 @@
   "license": "MIT",
   "pushed_at": "2026-10-01T06:13:49Z",
   "stars": 95440,
+  "topics": []
+ },
+ "pingdotgg/t3code": {
+  "archived": false,
+  "description": "",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T07:37:02Z",
+  "stars": 26462,
   "topics": []
  },
  "plait-board/drawnix": {
@@ -495,6 +1129,80 @@
    "productivity",
    "whiteboard"
   ]
+ },
+ "reconurge/flowsint": {
+  "archived": false,
+  "description": "A modern platform for visual, flexible, and extensible graph-based investigations. For cybersecurity analysts and investigators.",
+  "language": "TypeScript",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-03T07:23:52Z",
+  "stars": 9563,
+  "topics": [
+   "investigation",
+   "osint",
+   "python",
+   "recon"
+  ]
+ },
+ "rehan-remade/universal-modder": {
+  "archived": false,
+  "description": "Point Claude at any game. Skills, tools and the fal MCP that let Claude Code mod almost any PC game you own: recon, reverse engineering, fal-generated art/3D/au",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T06:04:56Z",
+  "stars": 5759,
+  "topics": [
+   "age-of-empires",
+   "claude-code",
+   "claude-code-plugin",
+   "fal",
+   "game-assets",
+   "game-modding",
+   "mcp",
+   "modding"
+  ]
+ },
+ "rizinorg/cutter": {
+  "archived": false,
+  "description": "Free and Open Source Reverse Engineering Platform powered by rizin",
+  "language": "C++",
+  "license": "GPL-3.0",
+  "pushed_at": "2026-09-11T12:44:05Z",
+  "stars": 19948,
+  "topics": [
+   "cutter",
+   "debugger",
+   "gui",
+   "reverse-engineering",
+   "security"
+  ]
+ },
+ "rlaope/oh-my-hermes": {
+  "archived": false,
+  "description": "All in one plugin for Hermes Agent ⚚ the coding intelligence, a long-term memory system and model optimized workflow packages",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-08T18:59:34Z",
+  "stars": 3233,
+  "topics": [
+   "agent",
+   "ai",
+   "ai-agent",
+   "ai-tools",
+   "claude-code",
+   "codex",
+   "hermes-agent",
+   "hermes-skill"
+  ]
+ },
+ "robbietilton/Compositor": {
+  "archived": false,
+  "description": "The Photoshop alternative for Mac",
+  "language": "Swift",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T05:44:41Z",
+  "stars": 14060,
+  "topics": []
  },
  "ruvnet/ruflo": {
   "archived": false,
@@ -532,6 +1240,33 @@
    "gui-agents"
   ]
  },
+ "tinyhumansai/openhuman": {
+  "archived": false,
+  "description": "OpenHuman is the fastest, cheapest, most efficient open-source agent harness. Written in Rust",
+  "language": "Rust",
+  "license": "GPL-3.0",
+  "pushed_at": "2026-10-09T07:39:58Z",
+  "stars": 41707,
+  "topics": [
+   "agent-orchestration",
+   "ai-agents",
+   "ai-assistant",
+   "desktop",
+   "llm",
+   "local-first",
+   "mcp",
+   "personal-ai"
+  ]
+ },
+ "togg53192-cmd/jailbreaks": {
+  "archived": false,
+  "description": "LIST OF ALL MY JAILBREAKS",
+  "language": null,
+  "license": null,
+  "pushed_at": "2026-10-08T19:55:45Z",
+  "stars": 2638,
+  "topics": []
+ },
  "topoteretes/cognee": {
   "archived": false,
   "description": "Cognee is the open-source AI memory platform for agents. Give your AI agents persistent long-term memory with small models for free",
@@ -568,6 +1303,24 @@
    "desktop-automation"
   ]
  },
+ "uber/ADR": {
+  "archived": false,
+  "description": "ADR secures enterprise AI agents through observability, security benchmarking, and threat detection. Deployed at Uber.",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-08T13:19:01Z",
+  "stars": 1970,
+  "topics": [
+   "agent-security",
+   "ai-agents",
+   "ai-security",
+   "benchmark",
+   "claude",
+   "claude-code",
+   "codex",
+   "cursor"
+  ]
+ },
  "vectorize-io/hindsight": {
   "archived": false,
   "description": "Hindsight: Agent Memory That Learns",
@@ -598,6 +1351,94 @@
    "self-evolving"
   ]
  },
+ "wanshuiyin/Auto-claude-code-research-in-sleep": {
+  "archived": false,
+  "description": "ARIS ⚔️ (Auto-Research-In-Sleep) — Lightweight Markdown-only skills for autonomous ML research: cross-model review loops, idea discovery, and experiment automat",
+  "language": "Python",
+  "license": "MIT",
+  "pushed_at": "2026-10-07T07:46:15Z",
+  "stars": 17159,
+  "topics": [
+   "ai-research",
+   "ai-tools",
+   "aris",
+   "autonomous-agent",
+   "claude",
+   "claude-code",
+   "claude-code-skills",
+   "codex"
+  ]
+ },
+ "xlang-ai/OSWorld": {
+  "archived": false,
+  "description": "[NeurIPS 2024] OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments",
+  "language": "Python",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-09-14T16:08:47Z",
+  "stars": 3186,
+  "topics": [
+   "agent",
+   "artificial-intelligence",
+   "benchmark",
+   "cli",
+   "code-generation",
+   "gui",
+   "language-model",
+   "large-action-model"
+  ]
+ },
+ "xmanrui/dsh-im": {
+  "archived": false,
+  "description": "通过扫码或机器人凭据把IM机器人接入DeepSeek Harness（支持飞书、微信、钉钉、企业微信、QQ、Slack、Telegram、Discord和WhatsApp）。 Connect IM bots to DeepSeek Harness via QR code or credentials (9 channe",
+  "language": "JavaScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-08T17:30:26Z",
+  "stars": 1748,
+  "topics": [
+   "ai-agents",
+   "chatbot",
+   "cordis",
+   "deepseek",
+   "deepseek-harness",
+   "dingtalk-bot",
+   "discord-bot",
+   "dsh"
+  ]
+ },
+ "yang0/handraw-style": {
+  "archived": false,
+  "description": "手绘风格编号画廊与双语提示词 Skill",
+  "language": "HTML",
+  "license": "NOASSERTION",
+  "pushed_at": "2026-10-08T21:53:16Z",
+  "stars": 4760,
+  "topics": []
+ },
+ "yetone/cumora": {
+  "archived": false,
+  "description": "Where agent teams gather. Cross-platform team chat where AI agents are first-class teammates — with cloud or bring-your-own (Claude Code / Codex) brains.",
+  "language": "TypeScript",
+  "license": "MIT",
+  "pushed_at": "2026-10-06T07:24:52Z",
+  "stars": 3952,
+  "topics": []
+ },
+ "yetone/magpie": {
+  "archived": false,
+  "description": "Every agent's model. One place. Codex on DeepSeek, Claude Code on Kimi, from the menu bar.",
+  "language": "Go",
+  "license": "MIT",
+  "pushed_at": "2026-10-09T06:29:55Z",
+  "stars": 7048,
+  "topics": [
+   "claude-code",
+   "codex",
+   "deepseek",
+   "gemini-cli",
+   "llm",
+   "macos"
+  ]
+ },
  "zhishile/codex-auth-helper": {
   "archived": false,
   "description": "Codex登陆助手：安全地在本地导出您的已登录 ChatGPT 会话配置，生成符合 Codex 规范的 auth.json 本地备份文件。",
@@ -606,5 +1447,39 @@
   "pushed_at": "2026-06-07T07:58:54Z",
   "stars": 17260,
   "topics": []
+ },
+ "zudochkin/awesome-newsletters": {
+  "archived": false,
+  "description": "A list of amazing Newsletters",
+  "language": null,
+  "license": null,
+  "pushed_at": "2026-10-01T13:40:00Z",
+  "stars": 4498,
+  "topics": [
+   "awesome",
+   "awesome-list",
+   "email",
+   "email-newsletter",
+   "emails",
+   "newsletter"
+  ]
+ },
+ "zvec-ai/zvec-grep": {
+  "archived": false,
+  "description": "Local-first search across your workspace, built for humans and AI agents.",
+  "language": "Rust",
+  "license": "Apache-2.0",
+  "pushed_at": "2026-10-09T01:46:16Z",
+  "stars": 4000,
+  "topics": [
+   "ai-agents",
+   "bm25",
+   "cli",
+   "code-search",
+   "full-text-search",
+   "local-first",
+   "mcp",
+   "ripgrep"
+  ]
  }
 }

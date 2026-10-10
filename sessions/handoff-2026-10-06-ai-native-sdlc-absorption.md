@@ -75,7 +75,7 @@
 ## 7. 两条本轮踩到并修掉的自身 bug（留作教训）
 
 1. **`$VAR（` 吃字节**：全文角括号后 bash 把 `$REVIEW（` 当**一个**变量名 →
-   `REVIEW�: unbound variable`。门与探针各中一次。修法 `${REVIEW}`。
+`REVIEW: unbound variable`。门与探针各中一次。修法 `${REVIEW}`。
    ⇒ 这正是本仓 `scripts/probes/_lib.sh:80-83` 已记录的坑，**我照样踩了** ⇒
    写含中文标点的 bash，`rg -n '\$[A-Za-z_][A-Za-z0-9_]*[^A-Za-z0-9_ "$/{.=)\]}!\[\-]'` 应成为收尾自检。
 2. **`rg -oh` 打印帮助**：ripgrep 的 `-h` 是 `--help` 不是 `--no-filename` ⇒

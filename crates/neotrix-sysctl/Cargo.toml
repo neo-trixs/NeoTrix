@@ -2,7 +2,9 @@
 name = "neotrix-sysctl"
 version.workspace = true
 edition.workspace = true
+description = "NeoTrix sysctl bindings"
 license = "MIT"
+repository = "https://github.com/neo-trixs/NeoTrix"
 
 [lib]
 name = "neotrix_sysctl"

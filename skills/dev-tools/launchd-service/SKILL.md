@@ -3,8 +3,10 @@ name: launchd-service
 description: 安装/卸载 macOS launchd 常驻服务（todo-sync 等）
 when_to_use: 需要让某个任务在 macOS 登录后常驻运行时
 tools:
-  - dev-tools/launchd-service/com.neotrix.todo-sync.plist
-# 无 .sh 工具 —— 本技能交付的是 plist 本身，由 Makefile 的
+  - dev-tools/launchd-service/com.neotrix.todo-sync.plist.in
+# 模板文件：含 @NEOTRIX_HOME@ / @NEOTRIX_ROOT@ 占位，由 Makefile 的
+# install-launchd target 做替换后安装（launchd 不展开 $HOME，不可直接装模板）。
+# 无 .sh 工具 —— 本技能交付的是 plist 模板，由 Makefile 的
 # install-launchd / uninstall-launchd target 调用。
 ---
 

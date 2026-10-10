@@ -33,7 +33,8 @@
 
 - `src-tauri/src/stub.rs:289` → `content: "统一 API stub 待接入真实后端".to_string()`
 - 该 stub 是注册在案的 managed state：`src-tauri/src/main.rs:52` `use neotrix_tauri::stub::{UnifiedApi as _, UnifiedApiImpl}`
-- `src-tauri` **确实**依赖 `neotrix`（`src-tauri/Cargo.toml:38`），但全仓 `neotrix::` 只在 **5 个文件出现 13 次**：
+- `src-tauri`（⛔ **2026-10-07 核实：该目录已不存在**，`apps/neobot-desktop/` 下无 `src-tauri/`）
+  **确实**依赖过 `neotrix`（当时的 `src-tauri/Cargo.toml:38`），但全仓 `neotrix::` 只在 **5 个文件出现 13 次**：
   `main.rs:3`、`llamacpp.rs:1`、`chat.rs:2`、`ntcode/commands.rs:4`、`ntcode/streaming.rs:3`
 
 **含义**：13.3 万行内核、13,316 个测试，**主桌面 App 的 chat/LLM 通路没有接到内核**。所有架构文档描述的用户路径，当前返回的是一个中文字符串。**没有任何文档记录这一点。**
