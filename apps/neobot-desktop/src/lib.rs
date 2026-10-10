@@ -152,6 +152,8 @@ macro_rules! neobot_commands {
             neobot_desktop::commands::neobot_models,
             neobot_desktop::commands::neobot_tasks,
             neobot_desktop::commands::neobot_routine_list,
+            neobot_desktop::commands::neobot_routine_register,
+            neobot_desktop::commands::neobot_routine_remove,
             neobot_desktop::commands::neobot_cost_ledger_by_actor,
             neobot_desktop::commands::neobot_audit,
             neobot_desktop::commands::neobot_roster_heartbeat,

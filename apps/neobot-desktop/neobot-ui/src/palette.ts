@@ -56,6 +56,7 @@ function buildItems(): Item[] {
       { kind: "setting", label: "设置 · 机器人", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("bots") },
       { kind: "setting", label: "设置 · 供应商", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("providers") },
       { kind: "setting", label: "设置 · 用量", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("usage") },
+      { kind: "setting", label: "设置 · 定时任务", sub: "设置", searchOnly: true, run: () => a.openSettingsPane("sched") },
       { kind: "action", label: "全部标已读", run: () => { void a.markAllRead(); } },
       { kind: "action", label: "聚焦输入框", run: () => a.focusInput() },
     );

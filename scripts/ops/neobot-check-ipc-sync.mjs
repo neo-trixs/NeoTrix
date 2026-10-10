@@ -53,6 +53,8 @@ for (const f of readdirSync(UI).filter((x) => x.endsWith(".ts"))) {
   }
 }
 const snake2camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+// ⛔ 比较用归一化（去下划线+小写）：snake 直通与 camel 经转换层结果一致，
+//   两者都合法（interval_secs 直通 == intervalSecs 经转）。门只抓"归一化后对不上"的。
 // HONEST 集：无后端但调用点带 catch 诚实降级的（逐条读过调用点才放行，加条须同等取证）。
 //  llama 六件（health/state 经 catch-null，models/start/stop/swap 经 run() toast）（llamacpp.ts:137-139 catch-null 显示未连接；start/stop/swap 经 run() toast-err）
 //  web_proxy_for（settings.ts:937 catch 显示"判定失败"）。
@@ -72,15 +74,16 @@ for (const [name, argKeys] of called) {
     if (HONEST.has(name)) { honest++; continue; }
     console.log(`FAIL  调用了但后端没有：${name}`); fail++; continue;
   }
-  const want = new Set(rust.get(name).map((p) => snake2camel(p.name)));
+  const norm = (s) => s.replace(/_/g, "").toLowerCase();
+  const want = new Set(rust.get(name).map((p) => norm(p.name)));
   for (const k of argKeys) {
-    if (!want.has(k)) { console.log(`FAIL  ${name} 实参 ${k} 后端无此形参（后端要：${[...want].join(",") || "无参"}）`); fail++; }
+    if (!want.has(norm(k))) { console.log(`FAIL  ${name} 实参 ${k} 后端无此形参（后端要：${rust.get(name).map((p) => p.name).join(",") || "无参"}）`); fail++; }
   }
 }
 // 类型表 hygiene（只计数，不红）
 const invokeBody = readFileSync(join(UI, "invoke.ts"), "utf-8");
 const table = new Set([...invokeBody.matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]));
-const tableMissing = [...called.keys()].filter((n) => (n.startsWith("neobot_") || n.startsWith("get_pet") || n.startsWith("set_") || n.startsWith("list_") || n.startsWith("move_") || n.startsWith("import_")) && !table.has(n));
+const tableMissing = [...called.keys()].filter((n) => (n.startsWith("neobot_") || n.startsWith("get_pet") || n.startsWith("set_") || n.startsWith("list_") || n.startsWith("move_") || n.startsWith("import_") || n.startsWith("show_") || n.startsWith("delete_")) && !table.has(n));
 const tableExtra = [...table].filter((n) => !called.has(n) && !rust.has(n));
 const invokeSrc = readFileSync(join(UI, "invoke.ts"), "utf-8");
 const hasConverter = /toSnakeArgs/.test(invokeSrc);

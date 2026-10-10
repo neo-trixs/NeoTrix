@@ -163,6 +163,16 @@ export type NTCommandArgs = {
   neobot_memory_undo: undefined;
   /** `neobot_routine_list()` */
   neobot_routine_list: undefined;
+  /** `neobot_routine_register(name, interval_secs, instruction, owner)` */
+  neobot_routine_register: { name: string; interval_secs: number; instruction: string; owner: string };
+  /** `neobot_routine_remove(name)` */
+  neobot_routine_remove: { name: string };
+  /** `list_backups()` */
+  list_backups: undefined;
+  /** `delete_backup(path)` */
+  delete_backup: { path: string };
+  /** `show_native_notification(title, body?)` */
+  show_native_notification: { title: string; body?: string };
   /** `neobot_control_status()` */
   neobot_control_status: undefined;
   /** `neobot_control_take(holder: String)` */

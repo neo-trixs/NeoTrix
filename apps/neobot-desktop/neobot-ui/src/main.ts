@@ -827,9 +827,19 @@ async function runStreamTurn(convo: string, title: string, engineText: string, m
       }
     }
   };
+  // ⭐ 跑完原生通知（DSH notification 对标；⛔ 只在窗口隐藏时推 ——
+  //   看着屏幕的用户不需要再被 ping 一次。失败/成功都报结果，不报过程。
+  const notifyDone = (failed: boolean) => {
+    if (!document.hidden) return;
+    void ntInvoke("show_native_notification", {
+      title: failed ? "NeoBot 运行失败" : "NeoBot 回复完成",
+      body: failed ? undefined : streamRaw.trim().slice(0, 120) || undefined,
+    }).catch(() => {});
+  };
   const finishStream = (failed: boolean) => {
     live.remove();
     if (failed) renderThread();
+    notifyDone(failed);
   };
   // 起点快照：必须在跑轮**之前**取（跑轮会新建本轮任务）。收尾靠它认本轮任务。
   // （有了后端给的 `task_id` 之后它降级成**回落**判据，但快照仍要留着：后端
@@ -1186,9 +1196,20 @@ function renderPanes(): void {
   if (!$("inspector").classList.contains("hidden")) renderInspector();
   /* 2026-10-10 删 read-all 显隐（按钮退役；标已读走面板/⌘，markAllRead 保留）。 */
   // 标记是静态 DOM, 整 pane 重建后统一重绘一次即可（无 rAF, 无需防泄漏）
-  const box = $("convs-scroll"); box.innerHTML = "";
-  renderConvosPane(box);
-  renderSidebar();
+  // ⭐ 槽位恢复（DSH Recovery 对标：会话列/检查器任一渲染抛错，只崩本槽——
+  //   行内恢复注 + console，不白屏整个侧栏。⛔ catch 吞错后必须留字，不静默。
+  try {
+    const box = $("convs-scroll"); box.innerHTML = "";
+    renderConvosPane(box);
+  } catch (e) {
+    console.error("[slot-convos]", e);
+    $("convs-scroll").innerHTML = `<div class="empty-note">会话列加载失败（已记录，重进恢复）</div>`;
+  }
+  try {
+    renderSidebar();
+  } catch (e) {
+    console.error("[slot-sidebar]", e);
+  }
 }
 
 function section(box: HTMLElement, title: string, count: number): void {

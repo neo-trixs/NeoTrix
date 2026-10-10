@@ -873,6 +873,31 @@ pub fn neobot_audit() -> Result<Vec<neotrix_neobot::nt_audit::AuditEvent>, Strin
     store.list_audit(200).map_err(|e| e.to_string())
 }
 
+/// `neobot_routine_register(name, interval_secs, instruction, owner) -> null`
+#[tauri::command]
+pub fn neobot_routine_register(
+    name: String,
+    interval_secs: i64,
+    instruction: String,
+    owner: String,
+) -> Result<(), String> {
+    let store = open_store()?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    store
+        .register_routine(name.trim(), interval_secs, instruction.trim(), owner.trim(), now)
+        .map_err(|e| e.to_string())
+}
+
+/// `neobot_routine_remove(name) -> null`
+#[tauri::command]
+pub fn neobot_routine_remove(name: String) -> Result<(), String> {
+    let store = open_store()?;
+    store.remove_routine(name.trim()).map_err(|e| e.to_string())
+}
+
 /// `neobot_convo_delete(id) -> null`/// `neobot_convo_delete(id) -> null`/// `neobot_convo_delete(id) -> null`
 ///
 /// ⛔ 薄 wrapper：级联逻辑在 store.delete_conversation（steps/tasks/members 清 + 侧聊升顶层）。

@@ -394,6 +394,81 @@ async function refreshPetSection(): Promise<void> {
             try { await ntInvoke("set_active_pet", { id: b.dataset["pet"] ?? "" }); toast("已切换形象"); }
             catch (e) { toast(String(e).slice(0, 60), "err"); }
             void refreshPetSection();
+
+// ─── 服务端备份（2026-10-10，DSH profile backup 对标：列表 + 删除；⛔ 无恢复命令，不谎称）─
+async function refreshBackups(): Promise<void> {
+  const box = document.querySelector<HTMLElement>("#s-backups");
+  if (!box) return;
+  try {
+    const rows = await ntInvoke<Array<{ timestamp: string; path: string; size: number; include_credentials: boolean }>>("list_backups");
+    box.innerHTML = rows.length === 0 ? `<li class="empty-note">暂无服务端备份</li>` : "";
+    for (const r of rows) {
+      const li = document.createElement("li");
+      li.innerHTML =
+        `<span class="ep-main"><span class="ep-name">${esc(r.timestamp)}</span>` +
+        `<span class="ep-sub">${Math.max(1, Math.round(r.size / 1024))} KB${r.include_credentials ? " · 含密钥" : ""}</span></span>` +
+        `<span class="ep-actions"><button class="chip-btn" data-bk="${esc(r.path)}">删除</button></span>`;
+      box.appendChild(li);
+    }
+    box.querySelectorAll<HTMLButtonElement>("[data-bk]").forEach((b) => {
+      b.onclick = () => {
+        const path = b.dataset["bk"] ?? "";
+        askConfirm(`删除备份 ${path}？`, async () => {
+          try { await ntInvoke("delete_backup", { path }); toast("已删除"); }
+          catch (e) { toast(String(e).slice(0, 60), "err"); }
+          void refreshBackups();
+        });
+      };
+    });
+  } catch { box.innerHTML = `<li class="empty-note">备份不可读</li>`; }
+}
+void refreshBackups();
+
+// ─── 定时任务（2026-10-10，DSH scheduler 对标：列表 + 新建 + 移除）──────
+async function refreshRoutines(): Promise<void> {
+  const box = document.querySelector<HTMLElement>("#s-rt-list");
+  if (!box) return;
+  try {
+    const rows = await ntInvoke<Array<{ name: string; interval_secs: number; owner: string; failures: number; disabled: number; next_run_at: number; instruction: string }>>("neobot_routine_list");
+    box.innerHTML = rows.length === 0 ? `<li class="empty-note">暂无定时任务</li>` : "";
+    for (const r of rows) {
+      const li = document.createElement("li");
+      li.innerHTML =
+        `<span class="ep-main"><span class="ep-name">${esc(r.name)}` +
+        (r.disabled ? ` <span class="ep-state-off">（已停用）</span>` : "") +
+        `</span><span class="ep-sub">每 ${Math.round(r.interval_secs / 60)} 分钟 · ${esc(r.instruction.slice(0, 40))}` +
+        (r.failures > 0 ? ` · 失败 ${r.failures} 次` : "") + `</span></span>` +
+        `<span class="ep-actions"><button class="chip-btn" data-rt="${esc(r.name)}">移除</button></span>`;
+      box.appendChild(li);
+    }
+    box.querySelectorAll<HTMLButtonElement>("[data-rt]").forEach((b) => {
+      b.onclick = () => {
+        const name = b.dataset["rt"] ?? "";
+        askConfirm(`移除定时任务 ${name}？`, async () => {
+          try { await ntInvoke("neobot_routine_remove", { name }); toast("已移除"); }
+          catch (e) { toast(String(e).slice(0, 60), "err"); }
+          void refreshRoutines();
+        });
+      };
+    });
+  } catch { box.innerHTML = `<li class="empty-note">任务不可读</li>`; }
+}
+document.querySelector<HTMLButtonElement>("#s-rt-add")?.addEventListener("click", () => {
+  const name = (document.querySelector<HTMLInputElement>("#s-rt-name")?.value || "").trim();
+  const mins = Number((document.querySelector<HTMLInputElement>("#s-rt-interval")?.value || "").trim());
+  const instr = (document.querySelector<HTMLInputElement>("#s-rt-instr")?.value || "").trim();
+  if (!name || !instr || !(mins >= 15)) { toast("名字/话术必填，间隔≥15 分钟", "err"); return; }
+  void (async () => {
+    try {
+      await ntInvoke("neobot_routine_register", { name, interval_secs: Math.round(mins * 60), instruction: instr, owner: "owner" });
+      toast("已保存");
+      (document.querySelector<HTMLInputElement>("#s-rt-name") ?? {} as HTMLInputElement).value = "";
+      (document.querySelector<HTMLInputElement>("#s-rt-instr") ?? {} as HTMLInputElement).value = "";
+    } catch (e) { toast(String(e).slice(0, 80), "err"); }
+    void refreshRoutines();
+  })();
+});
+void refreshRoutines();
           };
         });
       } catch { box.innerHTML = `<span class="v muted">形象不可读</span>`; }

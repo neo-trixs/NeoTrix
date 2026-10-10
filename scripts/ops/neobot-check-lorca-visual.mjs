@@ -218,5 +218,16 @@ check("㉜ IPC 键转换层（ntInvoke camel→snake；多词参数生死线）"
   TS_INVOKE.includes("toSnakeArgs"),
   "转换层丢了（多词参数全灭）");
 
-console.log(fail === 0 ? "\nALL PASS (32/32)" : `\n${fail} FAIL`);
+check("㉝ 定时任务面板（注册表/order/nav/section/逻辑）",
+  TS_SETTINGS.includes("refreshRoutines") &&
+  settingsHtml.includes('data-pane="sched"') &&
+  RUST.includes("neobot_routine_register"),
+  "定时面板缺件");
+check("㉞ 通知+备份+槽位恢复",
+  TS_MAIN.includes("show_native_notification") &&
+  TS_SETTINGS.includes("refreshBackups") &&
+  TS_MAIN.includes("[slot-convos]"),
+  "通知/备份/恢复三处缺一");
+
+console.log(fail === 0 ? "\nALL PASS (34/34)" : `\n${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

@@ -119,6 +119,8 @@ pub const SPECS: &[ApiSpec] = &[
     ApiSpec::new("neobot_models", "供应", &[], "ModelItem[]", Status::Implemented, ""),
     ApiSpec::new("neobot_tasks", "任务", &[], "AgentTask[]", Status::Implemented, ""),
     ApiSpec::new("neobot_routine_list", "任务", &[], "RoutineItem[]", Status::Implemented, ""),
+    ApiSpec::new("neobot_routine_register", "任务", &["name", "interval_secs", "instruction", "owner"], "null", Status::Implemented, ""),
+    ApiSpec::new("neobot_routine_remove", "任务", &["name"], "null", Status::Implemented, ""),
     ApiSpec::new("neobot_cost_ledger_by_actor", "用量", &[], "CostActorRow[]", Status::Implemented, ""),
     ApiSpec::new("neobot_roster_heartbeat", "在线", &["member_id", "kind"], "null", Status::Implemented, ""),
     ApiSpec::new("neobot_roster_list", "在线", &[], "PresenceItem[]", Status::Implemented, ""),

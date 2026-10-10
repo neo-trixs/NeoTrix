@@ -85,6 +85,7 @@
                           <button data-tab="providers" data-icon="key">供应商</button>
                           <button data-tab="bots" data-icon="user">机器人</button>
                   <button data-tab="usage" data-icon="chart">用量</button>
+                <button data-tab="sched" data-icon="clock">定时任务</button>
                 </nav>
 
           <footer class="side-foot" data-plugin-section="footer">
@@ -201,6 +202,8 @@
                       <div class="sline"><span class="k">备份</span><span><button class="btn" id="s-export">导出</button> <button class="btn" id="s-import">导入</button><input type="file" id="s-file" accept="application/json" hidden /></span></div>
                       <div class="sline"><span class="k">会话转录</span><button class="btn danger" id="s-clear">清空</button></div>
                     </div>
+                    <div class="slabel">服务端备份</div>
+                    <div class="ocard"><ul id="s-backups" class="mini-list"><li class="empty-note">读取中…</li></ul></div>
                     <pre id="s-preview" class="preview"></pre>
                     <div class="slabel" id="s-crystal-label">晶体</div>
                     <div class="ocard" id="s-crystal-card">
@@ -316,6 +319,20 @@
                       </div>
                       <ul id="s-model-list" class="mini-list"></ul>
                     </div>
+                  </section>
+                  <!-- ⭐ 定时任务（DSH scheduler 对标：列表 + 新建 + 移除；最小间隔 15min 后端卡）。 -->
+                  <section data-pane="sched" class="hidden">
+                    <div class="page-title">定时任务</div>
+                    <div class="slabel">新建</div>
+                    <div class="ocard">
+                      <div class="field-row"><input id="s-rt-name" maxlength="32" placeholder="名字" /></div>
+                      <div class="field-row"><input id="s-rt-interval" inputmode="numeric" placeholder="间隔分钟（≥15）" /></div>
+                      <div class="field-row"><input id="s-rt-instr" maxlength="200" placeholder="到点时对机器人说的话" /></div>
+                      <div class="btnrow fgrid-end"><button class="btn primary" id="s-rt-add">保存任务</button></div>
+                    </div>
+                    <div class="slabel">已建任务</div>
+                    <div class="ocard"><ul id="s-rt-list" class="mini-list"><li class="empty-note">读取中…</li></ul></div>
+                    <p class="muted">到点由后端跑轮执行，结果进任务流；间隔下限 15 分钟。</p>
                   </section>
                   <section data-pane="usage" class="hidden">
                     <div class="page-title">用量</div>
