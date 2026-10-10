@@ -221,7 +221,6 @@ pub fn run_project_evolve(
     target: Option<&str>,
     autofix: bool,
     want_json: bool,
-    max_rounds: usize,
 ) -> Result<(), String> {
     use neotrix::l5_cognition::nt_mind::evolution::{EvolutionLoop, REPAIR_MAX_ROUNDS};
 
@@ -233,13 +232,13 @@ pub fn run_project_evolve(
     let resolved = std::path::absolute(target_path).map_err(|e| format!("解析路径失败: {}", e))?;
 
     let mut el = EvolutionLoop::for_target(resolved.clone());
-    // 断路器轮次上限从 CLI 传入 (缺省用项目常量, 防自愈空转)。
+    // 断路器轮次上限用项目常量（CLI 的 --max-rounds 已删除：它曾被接受但丢弃，
+    // 留着等于假开关；REPAIR_MAX_ROUNDS 防自愈空转）。
     let report = if autofix {
         el.autofix_cycle_in(Some(&resolved), None, None)
     } else {
         el.run_cycle_in(Some(&resolved), None, None)
     };
-    let _ = max_rounds;
     let _ = REPAIR_MAX_ROUNDS;
 
     if want_json {

@@ -24,7 +24,6 @@ EXAMPLES:
   neotrix status                               Show brain/daemon status
   neotrix completions bash > /etc/bash_completion.d/neotrix
   neotrix search \"rust async runtime\" -n 10   Web search
-  neotrix discover --json                      Scan for NeoTrix agents on LAN
   neotrix features list                        List runtime feature flags
 "
 )]
@@ -92,12 +91,6 @@ enum Commands {
         pipe: bool,
         #[arg(long, help = "JSONL streaming output (one JSON object per line)")]
         json: bool,
-        #[arg(
-            long,
-            value_name = "SCHEMA",
-            help = "Output schema for structured validation (reserved)"
-        )]
-        output_schema: Option<String>,
         #[arg(long, help = "Execution timeout in seconds", default_value_t = 60)]
         timeout: u64,
         #[arg(
@@ -219,8 +212,6 @@ enum Commands {
         autofix: bool,
         #[arg(long, help = "JSON 输出 (machine-readable)")]
         json: bool,
-        #[arg(long, help = "修复断路器最大轮次", default_value_t = 10)]
-        max_rounds: usize,
     },
 
     // ── Knowledge & Memory ──
@@ -344,20 +335,7 @@ enum Commands {
     },
     #[command(about = "Proxy daemon control (status|mode|start|stop|install)")]
     Proxy { args: Vec<String> },
-    #[command(about = "Scan network for NeoTrix agents via UDP discovery")]
-    Discover {
-        #[arg(long, short = 'p', default_value_t = 42069, help = "UDP port")]
-        port: u16,
-        #[arg(
-            long,
-            short = 'd',
-            default_value_t = 3000,
-            help = "Scan duration in ms"
-        )]
-        duration: u64,
-        #[arg(long, help = "JSON output")]
-        json: bool,
-    },
+    #[command(about = "Cloud/Docker sandbox commands")]
     #[command(about = "Cloud/Docker sandbox commands")]
     Sandbox {
         #[command(subcommand)]
@@ -815,8 +793,8 @@ fn run_profile_command(command: &ProfileCommands) -> Result<(), String> {
 
 
 fn main() {
-    // 智能命令整合: clap 解析失败时, 未知子命令回退到交互式命令注册表
-    // (60+ 命令: /kb /goal /wiki /evidence ...), 使它们可直接从命令行调用。
+    // clap 解析失败即打印帮助并退出（`cli::commands` 注册表回退已删除，
+    // 未知子命令不再回退到交互式命令 —— 见下 `e.exit()`）。
     // 注意: try_parse 必须在 init_tracing 之前, 这样回退路径设置的
     // RUST_LOG 才能在 tracing subscriber 初始化时生效 (抑制 KB 等 INFO 日志)。
     let cli = match Cli::try_parse() {
@@ -839,7 +817,7 @@ fn main() {
 
     // First-run provider config wizard (skip for pure ops commands)
     // 对标主流 CLI: 纯本地命令 (help/status/completions/features/config/wallet/
-    // evidence/wiki/todo/sysops/bench/discover/proxy/sandbox/update/browse/login)
+    // evidence/wiki/todo/sysops/bench/proxy/sandbox/update/browse/login)
     // 不依赖 LLM provider, 不应被交互式 wizard 阻塞。
     let is_ops_cmd = matches!(
         cli.command,
@@ -856,7 +834,6 @@ fn main() {
             | Some(Commands::Wiki { .. })
             | Some(Commands::Todo { .. })
             | Some(Commands::Bench { .. })
-            | Some(Commands::Discover { .. })
             | Some(Commands::Proxy { .. })
             | Some(Commands::Sandbox { .. })
             | Some(Commands::Clean { .. })
@@ -911,7 +888,6 @@ fn main() {
             file,
             pipe,
             json,
-            output_schema: _,
             timeout,
             max_budget_usd,
             stream,
@@ -1066,6 +1042,7 @@ fn main() {
                 Ok(rt) => rt.block_on(entry::run_proxy_cmd(&cmd_str)),
                 Err(e) => {
                     eprintln!("neotrix proxy: tokio runtime 创建失败: {e}");
+                    std::process::exit(1);
                 }
             }
         }
@@ -1090,13 +1067,6 @@ fn main() {
         Some(Commands::Search { query, count, json }) => {
             run_search(query, *count, *json);
         }
-        Some(Commands::Discover {
-            port,
-            duration,
-            json,
-        }) => {
-            run_discover(*port, *duration, *json);
-        }
         Some(Commands::McpServer) => entry::run_mcp_server(),
         Some(Commands::Consciousness { sub, json, cycles }) => {
             entry::run_consciousness_core(sub.as_deref(), *json, *cycles);
@@ -1105,10 +1075,8 @@ fn main() {
             target,
             autofix,
             json,
-            max_rounds,
         }) => {
-            if let Err(e) =
-                entry::run_project_evolve(target.as_deref(), *autofix, *json, *max_rounds)
+            if let Err(e) = entry::run_project_evolve(target.as_deref(), *autofix, *json)
             {
                 eprintln!("error: {}", e);
                 std::process::exit(1);

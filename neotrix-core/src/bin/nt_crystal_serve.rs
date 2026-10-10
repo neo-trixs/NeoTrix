@@ -796,6 +796,9 @@ async fn handle_capabilities(
     //    恒为空（注册只在 invoke 路径里发生）⇒ 上报与事实不符，正是本轮在治的病。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     let capability_ids = nt_core_capability_tree::market::manifest_ids();
+    // 晶体插件登记态快照（锁中毒 ⇒ 空列表，调用方看到"暂时查不到"）。
+    let crystal_plugins =
+        neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids();
     // S2 迁移：与 neobot 侧 `dispatchable_ids()` 统一到 `spine.executability`
     // （派生的可执行性：未登记/不健康/清单 Scaffold 均降级），不再问 Table
     // 「有没有 fn 指针」——后者不问健康，会把**已挂掉**的能力报成可调。
@@ -827,8 +830,11 @@ async fn handle_capabilities(
             "hot_reload_providers": true,
             // 能力调用端点（本进程持有派发器 ⇒ 可真实执行）
             "capability_invoke": true,
-            // ⛔ 能力/插件热插拔**尚未实现**，如实说 false
-            "hot_reload_capabilities": false,
+            // 晶体插件热插拔（2026-10-09 接通）：有登记即 true，
+            // 登记清单见同级 `crystal_plugins`。零登记时如实 false。
+            "hot_reload_capabilities": !crystal_plugins.is_empty(),
+            // 本进程已登记的晶体插件 id（`register_crystal_plugin` 快照）。
+            "crystal_plugins": crystal_plugins,
         },
         "capabilities": {
             "invoke_path": "/v1/capabilities/invoke",
@@ -2085,7 +2091,9 @@ fn cli_capability_call(args: Vec<String>) -> Option<Result<(), String>> {
 
 /// 真实调用一个已上架能力，并把**失败按类打印**（⛔ 绝不以空结果冒充成功）。
 fn run_capability_call(id: &str, payload: &str) -> Result<(), String> {
-    use nt_core_capability_tree::dispatch::dispatch;
+    // S4（2026-10-09）：派发实现改道脊柱单存储，`dispatch::dispatch` 已迁入
+    // `spine::dispatch`（签名不变：id/input/session → Result<Option<future>>）。
+    use nt_core_capability_tree::spine::dispatch;
     use neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers;
 
     let input: serde_json::Value = serde_json::from_str(payload)
@@ -2137,6 +2145,27 @@ fn real_main() -> Result<(), String> {
     // 用法：`nt-crystal-serve capability-call <id> [json]`
     if let Some(rest) = cli_capability_call(std::env::args().skip(1).collect()) {
         return rest;
+    }
+    // 晶体插件登记（2026-10-09 内核/插件分离）：本进程链接 core，
+    // 在此统一登记可热插拔的晶体插件；`/v1/capabilities` 如实上报登记态。
+    // 登记失败只记日志不中断启动 —— 插件缺席 ≠ 服务不可用（fail-open 启动，
+    // fail-closed 上报：没登记者不在 `crystal_plugins` 里出现）。
+    {
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::{
+            register_crystal_plugin, CrystalPlugin,
+        };
+        use neotrix::l5_cognition::nt_crystal_core::plugins::{
+            nt_hf_bridge::NtHfBridge, nt_jev_agentjev::NtJevAgentJev,
+        };
+        let plugs: [&dyn CrystalPlugin; 2] = [&NtHfBridge, &NtJevAgentJev];
+        for p in plugs {
+            if let Err(e) = register_crystal_plugin(p) {
+                eprintln!(
+                    "nt_crystal_serve: crystal plugin '{}' 登记跳过: {e}",
+                    p.plugin_id()
+                );
+            }
+        }
     }
     let file_cfg = load_file();
     let (file_port, discover_limit, file_upstreams, file_token) = match &file_cfg {

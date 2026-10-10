@@ -33,10 +33,20 @@ use crate::l1_action::nt_dialogue_tui::{
 use crate::l1_action::nt_free_pool::NtFreePoolAsk;
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
-// 2026-10-09（S2）：7 个走本层 facade（`nt_action_facade` 已转出），
-// 剩下的 `CrystalCore` / `NtInnerLoop` / `NtInnerLoopOutcome` / `NtTaskLoopConfig`
-// 属**引擎簇**，仍直连 L5 —— 它们是「L1 驱动认知引擎」的真实立场，
-// 未经裁决不转出（ADR-nt-crystal-core-layer-adjudication-2026-10-09.md §5）。
+// 2026-10-09（S2 + 2026-10-09 内核/插件分离追认）：7 个走本层 facade
+// （`nt_action_facade` 已转出），剩下的 `CrystalCore` / `NtInnerLoop` /
+// `NtInnerLoopOutcome` / `NtTaskLoopConfig` 属**引擎簇**，仍直连 L5。
+//
+// 【裁决：合法例外，不迁入 facade】理由：
+// · L1 拥有全部人类接口（`nt_stdin_human` / `nt_dialogue_tui` / `NtChannelHuman`
+//   皆本层），而 `NtInnerLoop` 正是**人机回灌对话循环的驱动器** ——
+//   由人类接口层驱动它，与 facade 的 `NtHumanChannel` 簇（L1 实现 / L5 定义）
+//   同向，不是"L1 驱动认知引擎"的漫无边际，而是"人类接口层驱动对话循环"。
+// · 反方案（把 `run_tui_session` 搬进 ntcode bin）要拖走整套 ratatui 应用 +
+//   通道约 700 行，零行为收益 = 增重；拒绝。
+// · 本例外仅覆盖对话循环 4 符号；其它引擎类型仍走 facade（`check-layer-deps`
+//   棘轮数因此不再增长：本文件引用冻结于此，新增直引即违规）。
+// 依据：ADR-nt-crystal-core-layer-adjudication-2026-10-09.md §5 + 本轮追认。
 use crate::l1_action::nt_action_facade::{
     NtDemand, NtHumanChannel, NtHumanReply, NtLlmAsk, NtProgressSink,
 };

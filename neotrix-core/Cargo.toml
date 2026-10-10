@@ -38,10 +38,6 @@ name = "nt-evolution-exp"
 path = "src/bin/nt_evolution_exp.rs"
 
 [[bin]]
-name = "neotrix-kb-crawl"
-path = "src/bin/kb_crawl_daemon.rs"
-
-[[bin]]
 name = "neotrix-shanhai-ingest"
 path = "src/bin/shanhai_ingest.rs"
 
@@ -62,10 +58,6 @@ name = "neotrix-shanhai-query"
 path = "src/bin/shanhai_query.rs"
 
 [[bin]]
-name = "neotrix-douyin"
-path = "src/bin/nt_douyin_ingest.rs"
-
-[[bin]]
 name = "neotrix-shanhai-link"
 path = "src/bin/shanhai_link.rs"
 
@@ -76,24 +68,12 @@ name = "neotrix-experience"
 path = "src/bin/experience.rs"
 
 [[bin]]
-name = "neotrix-geoint"
-path = "src/bin/geoint.rs"
-
-[[bin]]
-name = "model-download"
-path = "src/bin/model_download.rs"
-
-[[bin]]
 name = "ntcode"
 path = "src/bin/ntcode.rs"
 
 [[bin]]
 name = "nt-train-export"
 path = "src/bin/nt_train_export.rs"
-
-[[bin]]
-name = "neotrix-hf-catalog"
-path = "src/bin/nt_hf_catalog_download.rs"
 
 [dependencies]
 neotrix-types = { workspace = true }

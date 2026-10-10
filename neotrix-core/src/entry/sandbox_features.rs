@@ -24,12 +24,6 @@ pub fn run_sandbox_cancel(session_id: &str) {
     neotrix::l3_embodiment::nt_shield::nt_shield_sandbox::cli::handle_cancel(session_id);
 }
 
-pub fn run_discover(port: u16, duration_ms: u64, json: bool) {
-    // nt_agent_protocol not yet migrated — AgentDiscovery unavailable
-    let _ = (port, duration_ms, json);
-    eprintln!("Agent discovery requires nt_agent_protocol (not yet migrated)");
-}
-
 pub fn run_sandbox_upload(path: &str, session_id: &str) {
     use neotrix::l3_embodiment::nt_shield::nt_shield_sandbox::cli;
     let rt = tokio_runtime();

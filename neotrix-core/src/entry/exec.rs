@@ -47,7 +47,9 @@ pub fn run_exec(prompt: &str, json_output: bool, stream: bool, timeout_secs: u64
         } else {
             eprintln!("error: empty prompt");
         }
-        return;
+        // 用法错误 → exit(2)，与 main.rs 的空 prompt 分支同律
+        // （0=成功 / 1=运行时错误 / 2=用法错误）。
+        std::process::exit(2);
     }
     // src/cli/commands 已删除: slash 输入不再走命令注册表,
     // 与 desktop.rs 一致直接落到正常流程 (视为 LLM prompt)。
@@ -173,7 +175,8 @@ pub fn run_one_shot(prompt: &str, format: Option<&str>, profile: &str, stream: b
             "{}: usage: neotrix run <prompt> | neotrix reason <prompt>",
             err("Error")
         );
-        return;
+        // 用法错误 → exit(2)，与 main.rs 同律（此前 return 导致 exit 0）。
+        std::process::exit(2);
     }
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
     let (prompt, mentions) = resolve_mentions(prompt, &cwd);

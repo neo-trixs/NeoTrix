@@ -10,12 +10,12 @@
       "lines": 4312,
       "files": 14,
       "live_consumers": [
-        "l5_cognition/nt_crystal_core/nt_eval_loop.rs:13",
-        "l5_cognition/nt_crystal_core/nt_jev_agentjev.rs:17",
-        "l5_cognition/nt_crystal_core/nt_jev_calibration.rs:18",
+        "l5_cognition/nt_crystal_core/plugins/nt_eval_loop.rs:13",
+        "l5_cognition/nt_crystal_core/plugins/nt_jev_agentjev.rs:17",
+        "l5_cognition/nt_crystal_core/plugins/nt_jev_calibration.rs:18",
         "l5_cognition/nt_crystal_core/nt_crystal_dialogue.rs:40",
         "l5_cognition/nt_crystal_core/nt_crystal_task_fusion.rs:41",
-        "l5_cognition/nt_crystal_core/nt_self_iterate.rs:17",
+        "l5_cognition/nt_crystal_core/plugins/nt_self_iterate.rs:18",
         "l3_embodiment/nt_shield/shield_core/guard.rs:16",
         "l3_embodiment/nt_shield/shield_core/safety_kernel.rs:12",
         "l6_meta/evolving_evaluator.rs:13",
@@ -76,13 +76,13 @@
     "l5_cognition/nt_crystal_core": {
       "layer": "l5_cognition",
       "role": "primary",
-      "lines": 21247,
-      "files": 52,
+      "lines": 22084,
+      "files": 54,
       "live_consumers": [
         "neotrix-core/src/l1_action/nt_tui_app.rs",
         "neotrix-core/src/l1_action/nt_crystal_llm_bridge.rs"
       ],
-      "note": "全系统决策/意识主干。CrystalConsciousness + JEV 决策。⛔ 禁止当死代码清理 —— DIR-AUDIT §6 曾把它归入「未接线」，实测是活路径。 [2026-09-30 B 方案回流：neotrix/nt_crystal_core → l5_cognition/nt_crystal_core。⚠️ 搬迁使 22 处 L1→L5 既存违规显形（此前引用写作 crate::neotrix::… 不含层名字面量，门的正则匹配不到）。已记账，性质= L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转。] ｜ 2026-10-09 裁决落地（S1，ADR-nt-crystal-core-layer-adjudication-2026-10-09.md）：① live_consumers 由 6 更正为 2 —— 逐一回读代码后，nt_dialogue_tui 实测 0 处引用；nt_stdin_human(:32)/nt_free_pool(:23) 的各 1 处均在**注释**里（SIM-27 假阳性，与 l0_substrate/nt_sampler.rs 同型）；nt_dispatcher_core 的 3 处随 S1 删方法一并消失。② 「L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转」这条论断的**唯一依据已删除**：crystal_loop_report 全仓零调用点（git grep 含 md/toml/sh 仅 2 命中：定义 + 文档示例），删后 check-layer-deps 13→12 sites / PASS 0 new，cargo test 13698 passed / 0 failed。③ ⛔ 剩余真实跨层点只有 nt_tui_app.rs（13 处 / 5 符号），其中 NtProgressSink 是**L1 实现 L5 定义的 trait** —— 这是真正的架构依赖，需单独设计讨论。⛔ 未做「把 trait 上移到 L1」：那会使 L5 反向依赖 L1 制造新的向上引用（用解环造环）。"
+      "note": "全系统决策/意识主干。CrystalConsciousness + JEV 决策。⛔ 禁止当死代码清理 —— DIR-AUDIT §6 曾把它归入「未接线」，实测是活路径。 [2026-09-30 B 方案回流：neotrix/nt_crystal_core → l5_cognition/nt_crystal_core。⚠️ 搬迁使 22 处 L1→L5 既存违规显形（此前引用写作 crate::neotrix::… 不含层名字面量，门的正则匹配不到）。已记账，性质= L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转。] ｜ 2026-10-09 裁决落地（S1，ADR-nt-crystal-core-layer-adjudication-2026-10-09.md）：① live_consumers 由 6 更正为 2 —— 逐一回读代码后，nt_dialogue_tui 实测 0 处引用；nt_stdin_human(:32)/nt_free_pool(:23) 的各 1 处均在**注释**里（SIM-27 假阳性，与 l0_substrate/nt_sampler.rs 同型）；nt_dispatcher_core 的 3 处随 S1 删方法一并消失。② 「L1 调度器直接持有 L5 引擎 CrystalCore 作参数（nt_dispatcher_core.rs:173），非接口可反转」这条论断的**唯一依据已删除**：crystal_loop_report 全仓零调用点（git grep 含 md/toml/sh 仅 2 命中：定义 + 文档示例），删后 check-layer-deps 13→12 sites / PASS 0 new，cargo test 13698 passed / 0 failed。③ ⛔ 剩余真实跨层点只有 nt_tui_app.rs（13 处 / 5 符号），其中 NtProgressSink 是**L1 实现 L5 定义的 trait** —— 这是真正的架构依赖，需单独设计讨论。⛔ 未做「把 trait 上移到 L1」：那会使 L5 反向依赖 L1 制造新的向上引用（用解环造环）。｜ 2026-10-09 内核/插件分离（工作树实测，非干净检出）：判据=有生产构造/调用点或被内核使用者留顶层（14 模块：identity/knowledge/experience/evolution/crystal_state/consciousness/engine/cocoons/retention_policy/self_healing/nt_db_awakening/task_fusion/shared_mind/dialogue），两者皆无者 30 路径移入 plugins/ 孵化（含 ingestion：实测零代码消费者，随插件走；ctm 簇+modules/、觉醒/评估/编排链、知识图谱簇、HF/JEV/训练导出桥等，删 0 行）；符号级旧路径经顶层 `pub use plugins::` 保留，外部 8 处消费者零改动；21 个遗留非 nt_ 模块名按 pre-commit 门改真名（`ctm→nt_ctm` 等，旧模块路径不保留）；新增 `plugins/nt_plugin.rs`（CrystalPlugin trait + 进程级 PluginRegistry + 4 单测），nt_hf_bridge/nt_jev_agentjev 首批实现，nt-crystal-serve 启动登记、`/v1/capabilities` 的 `hot_reload_capabilities` 由恒 false 改为登记态驱动并增 `crystal_plugins` 字段；边界门 `scripts/check-crystal-plugins.sh --strict` 本轮绿。"
     },
     "l0_substrate/nt_core_event_bus": {
       "layer": "l0_substrate",
@@ -105,5 +105,74 @@
     }
   },
   "_comment_2026-09-30": "A 方案补齐：src/neotrix/ 下 8 个模块全部显式登记，让 check-layer-deps 看得见第二棵树。每条的 layer 按「实际引用了哪些层」定，不凭名字猜。",
-  "_comment_2026-09-30_nt_core_error": "neotrix/nt_core_error 原为 3 行转发壳（pub use crate::l0_substrate::nt_core_error::{…}），真身在 l0_substrate/nt_core_error/。2026-09-30 B 方案：48 处引用直接重定向到真身，壳已删除 ⇒ 从 trees 移除。"
+  "_comment_2026-09-30_nt_core_error": "neotrix/nt_core_error 原为 3 行转发壳（pub use crate::l0_substrate::nt_core_error::{…}），真身在 l0_substrate/nt_core_error/。2026-09-30 B 方案：48 处引用直接重定向到真身，壳已删除 ⇒ 从 trees 移除。",
+  "_unrooted_2026-10-09": {
+    "_criterion": "机械判据：生产代码（bin/entry/层/crate）零构造/调用点，且仅自身文件+自身测试+注释/mod声明有引用。测试/文档/mod声明不算根。2026-10-09 逐类型读码核实（grep 命中只当候选）。本轮只记录不删除：4 个 worktree 有他窗 WIP（如 merge-b 构造 nt_crystal_llm_bridge），且 l6_meta/memory 先例要求零引用模块单列待定。nt_crystal_core 的 30 个已移入 plugins/ 孵化，不在此列。",
+    "_total_lines": "约17900（不含 UNVERIFIED 目录内部）",
+    "l0_substrate": [
+      "nt_ecs.rs(1713)",
+      "nt_core_artifact_verdict.rs(1562)",
+      "nt_core_cross_layer.rs(1036)",
+      "nt_core_consciousness_types.rs(803,默认构建无根,唯一引用ios-bridge门控ffi:290)",
+      "nt_core_speculative_decoding.rs(540)",
+      "nt_core_ws.rs(422)",
+      "nt_core_prompt_cache.rs(345)",
+      "nt_core_axiom_tree.rs(328)",
+      "nt_tick_schedule.rs(257)",
+      "nt_sampler.rs(244)",
+      "nt_data_gateway.rs(197)",
+      "nt_agent_eval.rs(106)",
+      "nt_reexplore.rs(91)"
+    ],
+    "l1_action": [
+      "nt_core_graph_memory.rs(1208)",
+      "nt_infra_unified_search.rs(505)",
+      "nt_crystal_llm_bridge.rs(218,主树无根;merge-b worktree 有 WIP 消费者)",
+      "nt_harness/(dir)",
+      "nt_conversation.rs(145)",
+      "nt_task_decomposition.rs(70)"
+    ],
+    "l2_perception": [
+      "nt_code_graph.rs(430)",
+      "nt_fov.rs(283)",
+      "nt_intel_digest.rs(130)"
+    ],
+    "l3_embodiment": [
+      "nt_astar.rs(550)",
+      "nt_flow.rs(405)",
+      "nt_computer_fleet.rs(262,子nt_computer有根)",
+      "nt_near_field.rs(180)",
+      "nt_sandboxed_shell.rs(141)"
+    ],
+    "l4_emotion": [
+      "nt_emotion_reasoning_bridge.rs(360)",
+      "nt_sim_eval.rs(150)"
+    ],
+    "l5_cognition": [
+      "nt_resonator_network.rs(1037)",
+      "nt_core_byoa.rs(847)",
+      "nt_core_model_gateway.rs(717,与crates/neotrix-gateway重名不同体)",
+      "nt_decision_engine.rs(692)",
+      "nt_dspy.rs(489)",
+      "nt_core_agent_circuit_breaker.rs(476)",
+      "nt_cognition_facade.rs(379,零引入的facade)",
+      "nt_codegen.rs(235)",
+      "nt_skill_route.rs(199)",
+      "nt_core_semantic_router.rs(139,L1同名不同体)",
+      "nt_utility.rs(111)",
+      "nt_council/(110)"
+    ],
+    "l6_meta": [
+      "nt_emergence_detector.rs(662)",
+      "nt_safety_monitor.rs(494)",
+      "nt_net.rs(287,LoopbackBus)",
+      "runtime_monitor.rs(198,top,与coordination内不同体)",
+      "nt_evolve_loop.rs(156)",
+      "nt_law_gate.rs(149)",
+      "self_model_unified.rs(106)",
+      "nt_core_guardian/(dir,自述零消费)"
+    ],
+    "_unverified_dirs": "l1: nt_memory_spatial/nt_conn/nt_router/nt_act/nt_io/nt_media等; l2: nt_core_e8/nt_world等; l3: nt_shield/nt_security/; l5: nt_core/nt_mind/nt_agent/nt_jev/consciousness_core等大目录; l6: coordination/memory/healing/evolution/ —— 下轮按体积/风险排。",
+    "_deleted_this_round": "5 个零调用 bin 已删（git 可恢复）：neotrix-kb-crawl, neotrix-douyin, neotrix-geoint, model-download, neotrix-hf-catalog（主树+worktree 全覆盖零执行引用，仅文档注释提及）。"
+  }
 }
