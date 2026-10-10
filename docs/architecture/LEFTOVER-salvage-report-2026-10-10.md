@@ -223,6 +223,41 @@ GIT_INDEX_FILE=/tmp/_idx_salvage git apply --cached --check <patch>
 
 ---
 
+### 3.6 ⛔ 目录里已有前几次抢救的备份 —— 其中一份是**残缺的**
+
+取证时发现 `.neotrix/worktree-salvage/` 里早就有 merge-b 的备份，
+必须核对，否则容易误以为「以前已经抢救过了」：
+
+| 文件 | 时间 | 覆盖文件数 | 完整性 |
+|---|---|---:|---|
+| `merge-b-20261001.patch` | 10-01 20:43 | 3 | ✅ 完整 |
+| `merge-b.patch` | 10-09 12:54 | **2** | ⛔ **残缺** |
+| `merge-b-2026-10-10.patch` | 本次 | 3 | ✅ 完整 |
+
+⛔ **`merge-b.patch`（10-09）漏掉了「已暂存删除」那一条**（只剩 `Cargo.lock` +
+`CODE-TOPOLOGY.md`，无 `proxy_daemon_wrapper.rs`）—— 正是 §2.1 那个
+`git diff` vs `git diff HEAD` 的坑。**若当初有人拿这份 patch 当保险、
+再把 worktree prune 掉，孤儿文件的删除就会静默丢失。**
+
+另有两个 0 字节的 `*.untracked.txt`（`merge-b.untracked.txt` 等）——
+说明历史上用「patch + untracked 清单」这套时，**untracked 侧多次抓取为空**。
+
+### 3.7 merge-b 状态自 10-01 起未变（实测）
+
+10-01 的备份与本次的备份逐行对比，**全部 6 行差异都是 `index` 行的 blob 缩写位数**
+（8 位 vs 10 位，属 `--abbrev` 设置差异），**所有 hunk 内容逐字节相同**：
+
+```bash
+diff merge-b-20261001.patch merge-b-2026-10-10.patch
+# 6 行差异，全部形如：
+# < index 66f5c6d0..7477a724 100644
+# > index 66f5c6d0a..7477a7241 100644
+```
+
+⇒ 佐证 §2.4：merge-b 自 10-01 起**状态静止约 9 天**，不是活跃写入的窗口。
+
+---
+
 ## 四、备份产物清单
 
 `.neotrix/worktree-salvage/` 已确认被 gitignore（`.gitignore:329`），不会污染工作区。
@@ -261,3 +296,5 @@ merge-b patch 的验证：`git -C .worktrees/merge-b apply --reverse --check <pa
    `nt_file_ability` / `nt_crystal_core` / `nt_core_error` / `nt_core_event_bus` 4 个模块。
 4. **【低】`.neotrix/worktree-salvage/` 是 gitignored** —— 若希望这些 patch 长期留存，
    需另找受版本控制或备份盘的位置。
+5. **【中】清理该目录里的历史残件** —— `merge-b.patch`(10-09) 残缺（漏已暂存删除），
+   多个 `*.untracked.txt` 为 0 字节。留着会误导下一个 agent「已经抢救过了」。
