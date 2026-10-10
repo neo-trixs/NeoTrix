@@ -8,7 +8,6 @@ neotrix-core/src/l0_substrate/nt_core_schema_watchdog.rs
 neotrix-core/src/l0_substrate/nt_core_span.rs
 neotrix-core/src/l0_substrate/nt_core_state.rs
 neotrix-core/src/l0_substrate/nt_core_telemetry.rs
-neotrix-core/src/l0_substrate/nt_core_ws.rs
 neotrix-core/src/l1_action/nt_core_graph.rs
 neotrix-core/src/l1_action/nt_core_harness.rs
 neotrix-core/src/l1_action/nt_core_simulate_engine.rs
@@ -22,12 +21,9 @@ neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_session.rs
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_subagents.rs
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_tests.rs
 neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_types.rs
-neotrix-core/src/l1_action/nt_io/nt_io_notify.rs
 neotrix-core/src/l1_action/nt_io/nt_io_proxy_server.rs
 neotrix-core/src/l1_action/nt_io/nt_io_standalone.rs
-neotrix-core/src/l1_action/nt_io/nt_io_telemetry.rs
 neotrix-core/src/l1_action/nt_io/nt_io_user_avatar.rs
-neotrix-core/src/l1_action/nt_task_decomposition.rs
 neotrix-core/src/l2_perception/nt_world/nt_world_jepa.rs
 neotrix-core/src/l2_perception/nt_world/nt_world_scrape.rs
 neotrix-core/src/l2_perception/nt_world/nt_world_search.rs
@@ -38,7 +34,6 @@ neotrix-core/src/l2_perception/nt_world/sense/nt_world_model_rgm_jepa.rs
 neotrix-core/src/l2_perception/nt_world/sense/nt_world_model_td_jepa.rs
 neotrix-core/src/l2_perception/nt_world/sense/nt_world_model_types.rs
 neotrix-core/src/l2_perception/nt_world/sense/nt_world_sense_hub.rs
-neotrix-core/src/l3_embodiment/nt_sandboxed_shell.rs
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_agentic_scan.rs
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sandbox_entry.rs
 neotrix-core/src/l3_embodiment/nt_shield/nt_shield_sentry.rs
@@ -103,7 +98,6 @@ neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/reasoning_engine/engine_cor
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/reasoning_engine/engine_core/nt_prediction_fusion.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/reasoning_engine/engine_core/nt_prepare_call.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/reasoning_engine/engine_core/nt_reason_entry.rs
-neotrix-core/src/l5_cognition/nt_mind/nt_mind_automation.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_audit.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_awareness.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_consciousness_tick.rs

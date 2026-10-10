@@ -774,7 +774,6 @@ measured | same-concept-sibling-read
 #   behavior_safe                      neotrix-core/src/l3_embodiment/nt_shield/defense/ring_outer/mod.rs:19  serde=False
 #   bidirectional                      neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/cognitive_map.rs:9  serde=False
 #   blinking                           neotrix-core/src/l1_action/nt_io/nt_io_digital_human.rs:396  serde=False
-#   c2pa_enabled                       neotrix-core/src/l1_action/nt_act/video_audit_trail.rs:84  serde=False
 #   citation_required                  neotrix-core/src/l0_substrate/nt_core_answer_engine.rs:58  serde=False
 #   compilation_stable                 neotrix-core/src/l6_meta/nt_meta/monitor.rs:219  serde=False
 #   contained                          neotrix-core/src/l3_embodiment/nt_shield/defense/ring_boundary/mod.rs:16  serde=False
@@ -828,7 +827,6 @@ measured | same-concept-sibling-read
 #   evasion_applied                    neotrix-core/src/l3_embodiment/nt_shield/evasion/cloud_evade/mod.rs:35  写点 neotrix-core/src/l3_embodiment/nt_shield/evasion/cloud_evade/mod.rs:89
 #   has_modifier_colon                 neotrix-core/src/l5_cognition/nt_core/capability/nt_core_antidistil/watermark.rs:244  写点 neotrix-core/src/l5_cognition/nt_core/capability/nt_core_antidistil/watermark.rs:143
 #   is_entry                           neotrix-core/src/l2_perception/nt_world/cfg_builder.rs:12  写点 neotrix-core/src/l2_perception/nt_world/cfg_builder.rs:129
-#   is_keyframe                        neotrix-core/src/l1_action/nt_act/video_quality_scorer.rs:40  写点 neotrix-core/src/l1_action/nt_act/video_quality_scorer.rs:178
 #   is_sensor                          neotrix-core/src/l5_cognition/nt_mind/nt_game/render/scene.rs:27  写点 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rs:394
 #   no_stall                           neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs:287  写点 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs:319
 #   repair_triggered_this_cycle        neotrix-core/src/l5_cognition/nt_mind/nt_mind/consciousness/panorama_pipeline.rs:33  写点 neotrix-core/src/l5_cognition/nt_mind/nt_mind/consciousness/panorama_pipeline.rs:210

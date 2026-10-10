@@ -601,16 +601,6 @@ impl core_cap::UnifiedCapability for GenOfficeCapability {
     }
 }
 
-/// 创建 genoffice 能力实例 — 返回核心 trait 对象供 NT-CORE 能力工厂消费。
-pub fn create_genoffice_capability() -> std::sync::Arc<dyn core_cap::UnifiedCapability> {
-    std::sync::Arc::new(GenOfficeCapability::new())
-}
-
-/// 注册 genoffice 能力到本地注册中心（NT-CORE 能力工厂入口）。
-pub fn register_genoffice_capability(registry: &mut core_cap::CapabilityRegistry) {
-    registry.register(std::sync::Arc::new(GenOfficeCapability::new()) as std::sync::Arc<dyn core_cap::UnifiedCapability>);
-}
-
 // ─── 测试 ────────────────────────────────────────────────────────────────
 
 #[cfg(test)]

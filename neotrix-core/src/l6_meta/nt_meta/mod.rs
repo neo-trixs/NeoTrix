@@ -26,7 +26,6 @@ pub use arch_optimizer::SelfArchitectureOptimizer;
 pub use whale::{AdaptiveSwitching, OptimizationPhase, WHALEConfig, WhaleCycleDetector, WhaleCycleResult};
 
 // Re-exports from l6_meta for nt_meta namespace
-pub use crate::l6_meta::runtime_monitor::RuntimeMonitor;
 pub use crate::l6_meta::evolving_evaluator::EvolvingEvaluator;
 
 // Re-export moved modules for backward compatibility

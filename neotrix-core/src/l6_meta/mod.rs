@@ -25,16 +25,11 @@ pub use coordination as nt_governance;
 pub use healing as nt_repair;
 pub mod nt_nexus;
 
-pub mod runtime_monitor;
-pub use runtime_monitor::RuntimeMonitor;
-
 pub mod evolving_evaluator;
 pub use evolving_evaluator::EvolvingEvaluator;
 
 /// Self-model (价值函数模型)
 pub mod nt_core_self_model;
-/// 统一自我模型 facade — 合并三个 SelfModel 变体
-pub mod self_model_unified;
 
 // 从 core/ 迁移的 L6 模块
 pub mod nt_core_self;
@@ -62,10 +57,6 @@ pub mod nt_auto_orchestrator;
 // ============================================================================
 // Absorbed — 从 neotrix-sim 吸收
 // ============================================================================
-/// Safety Monitor with Anomaly Detection — absorbed from neotrix-sim
-pub mod nt_safety_monitor;
-/// Emergence Detector — absorbed from neotrix-sim
-pub mod nt_emergence_detector;
 /// Approval Engine — migrated from cli::approval
 pub mod nt_approval;
 
@@ -94,13 +85,4 @@ pub mod nt_individual;
 pub use nt_individual::{
     ActionKind, Constitution, IndividualError, IndividualRegistry, Judgment, NtIndividual,
 };
-// EVO-07 在线进化闭环（Serve收据/Observe评分/版本化artifact/热切换纯逻辑）
-pub mod nt_evolve_loop;
 // EVO-11 证明门影子＋语义网关（LAWS影子裁决/按分选路/归因账本）
-pub mod nt_law_gate;
-/// 权威房间协议（server-authoritative `validate→apply→view_for` + 序列
-/// guard，2026-09-28 自 crates/neotrix-abilities 萃取；该 crate 已归档至
-/// ~/Downloads/Neo/neotrix-archive/crates/neotrix-abilities/）。传输层可插拔：现为
-/// 内存 LoopbackBus，真 socket 未实现。与 `nt_game/mcp.rs` 同属多 agent
-/// 通信信任边界，二者尚未接线。
-pub mod nt_net;

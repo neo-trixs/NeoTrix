@@ -1,5 +1,12 @@
 //! browse — 从 `entry/mod.rs` 拆分 (行为零变更).
-//! 原文逐行搬运, 仅补可见性/导入。
+//! 原文逐行搬运, 仅补可见性/导入.
+//!
+//! 退出码（2026-10-09 与 `web fetch` 对齐）：0=成功 / 1=运行时失败 /
+//! 2=用法错误（文件缺失/解析失败/空动作）。此前全族失败只 `return`（exit 0）。
+//!
+//! ⛔ 与 `web fetch` 不合并引擎：`browse` 可带身份（NEOTRIX_AUTH_*），
+//! `web fetch` 只发匿名请求 —— 合并等于悄悄替用户带上身份，违反凭据边界
+//! （见 `web.rs` 头）。两族共享退出码约定，不共享引擎。
 
 
 use colored::Colorize;
@@ -48,7 +55,7 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
         Ok(rt) => rt,
         Err(e) => {
             eprintln!("{}: runtime: {}", err("Error"), e);
-            return;
+            std::process::exit(1);
         }
     };
     rt.block_on(async {
@@ -62,7 +69,7 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
             Ok(id) => id,
             Err(e) => {
                 eprintln!("{}: {}", err("Error"), e);
-                return;
+                std::process::exit(1);
             }
         };
         // 认证（可选）：优先级 站点名 > token 文件 > 内存 token。
@@ -83,7 +90,7 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
                 .await
             {
                 eprintln!("{}: auth: {}", err("Error"), e);
-                return;
+                std::process::exit(1);
             }
             println!("│ {} {}", info("Auth:"), info("site (auth.toml)"));
         } else if let Some(path) = token_file {
@@ -93,7 +100,7 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
                 .await
             {
                 eprintln!("{}: auth: {}", err("Error"), e);
-                return;
+                std::process::exit(1);
             }
             println!("│ {} {}", info("Auth:"), info("token file (hot-reload)"));
         } else if let Some(token) = token_literal {
@@ -102,7 +109,7 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
                 .await
             {
                 eprintln!("{}: auth: {}", err("Error"), e);
-                return;
+                std::process::exit(1);
             }
             println!("│ {} {}", info("Auth:"), info("inline token"));
         }
@@ -137,12 +144,18 @@ use neotrix::l1_action::nt_io::nt_io_browser_engine::{
                     );
                 }
             }
-            Ok(result) => eprintln!(
-                "{}: {}",
-                err("Error"),
-                result.error.unwrap_or_else(|| "unknown".to_string())
-            ),
-            Err(e) => eprintln!("{}: {}", err("Error"), e),
+            Ok(result) => {
+                eprintln!(
+                    "{}: {}",
+                    err("Error"),
+                    result.error.unwrap_or_else(|| "unknown".to_string())
+                );
+                std::process::exit(1);
+            }
+            Err(e) => {
+                eprintln!("{}: {}", err("Error"), e);
+                std::process::exit(1);
+            }
         }
     });
 }
@@ -175,19 +188,19 @@ pub fn run_browse_act(path: &str) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("{}: read {}: {}", err("Error"), path, e);
-            return;
+            std::process::exit(2);
         }
     };
     let actions: Vec<BrowserAction> = match serde_json::from_str(&data) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{}: parse {}: {}", err("Error"), path, e);
-            return;
+            std::process::exit(2);
         }
     };
     if actions.is_empty() {
         eprintln!("{}: no actions in {}", err("Error"), path);
-        return;
+        std::process::exit(2);
     }
 
     // ⚠️ 2026-10-03 面板从「读文件之前」移到「校验全部通过之后」（修 browse.rs 真缺陷）。
@@ -224,7 +237,7 @@ pub fn run_browse_act(path: &str) {
         Ok(rt) => rt,
         Err(e) => {
             eprintln!("{}: runtime: {}", err("Error"), e);
-            return;
+            std::process::exit(1);
         }
     };
     rt.block_on(async {
@@ -238,7 +251,7 @@ pub fn run_browse_act(path: &str) {
             Ok(id) => id,
             Err(e) => {
                 eprintln!("{}: {}", err("Error"), e);
-                return;
+                std::process::exit(1);
             }
         };
         let mut done = 0usize;
@@ -274,6 +287,10 @@ pub fn run_browse_act(path: &str) {
             }
         }
         println!("{} {done}/{} actions ok", info("Done:"), actions.len());
+        // 部分失败也必须非零退出，否则 CI 把"只跑完一半"当成功。
+        if done != actions.len() {
+            std::process::exit(1);
+        }
     });
 }
 
@@ -310,6 +327,7 @@ pub fn run_search(query: &str, count: usize, json: bool) {
         }
         Err(e) => {
             eprintln!("{} {}", err("❌ Search error:"), e);
+            std::process::exit(1);
         }
     }
 }
@@ -327,6 +345,9 @@ pub fn run_login(url: &str) {
     let browser = BrowserCircuit::new();
     match browser.login(url) {
         Ok(_) => println!("{}", success("✅ Login session saved.")),
-        Err(e) => eprintln!("{}", err(format!("❌ Login error: {}", e))),
+        Err(e) => {
+            eprintln!("{}", err(format!("❌ Login error: {}", e)));
+            std::process::exit(1);
+        }
     }
 }

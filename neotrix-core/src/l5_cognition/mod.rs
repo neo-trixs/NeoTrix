@@ -4,10 +4,6 @@
 pub mod traits;
 pub mod nt_core;
 pub mod nt_mind;
-/// L5 Cognition Facade — 唯一对外门面 (Qingjian 模式)
-pub mod nt_cognition_facade;
-/// Multi-perspective deliberation council (council-of-high-intelligence inspired)
-pub mod nt_council;
 /// L1 Facade — consolidated re-export facade
 pub mod l1_facade;
 /// L5 → L0 error conversions (moved from l0_substrate to respect L0 ← L5 direction)
@@ -32,8 +28,6 @@ pub mod nt_core_prm;
 // （它零 use、纯 std、且两个消费者都不在 L5 ⇒ 原位置是历史偶然）。
 // 此处保留  再导出 ⇒ ⛔ 调用方路径不变，纯位置变更。
 pub use crate::l0_substrate::nt_core_dispatch;
-/// EVO-03 DSPy 声明式自优化层 (Signature/Metric/BootstrapCompiler/CompiledPrompt 纯逻辑)
-pub mod nt_dspy;
 
 // ============================================================================
 // Strategy — 目标/计划/策略/规则
@@ -66,20 +60,8 @@ pub mod nt_core_aura;
 // ============================================================================
 // Gateway — 模型网关/路由/多Agent/技能注册
 // ============================================================================
-/// Model Gateway — 统一模型网关 (cost-aware routing + fallback chain)
-pub mod nt_core_model_gateway;
-/// Semantic Router — 语义路由 (confidence-based dispatch)
-pub mod nt_core_semantic_router;
-/// BYOA — Bring Your Own Agent (absorbed from cumora)
-pub mod nt_core_byoa;
-/// Agent Circuit Breaker — steer→constrain→stop 三级行为控制 (moved from L3 shield)
-pub mod nt_core_agent_circuit_breaker;
-/// Real-time Model Router
-pub mod nt_core_model_router;
 /// Skill Registry
 pub mod nt_core_model_skills;
-/// EVO-06 技能路由单源真理＋三件套评审（RouteTable/Manifest 纯逻辑）
-pub mod nt_skill_route;
 /// Hybrid Code Search Retriever
 
 pub mod nt_core_second_brain;
@@ -96,16 +78,6 @@ pub mod nt_core_walsh;
 pub mod nt_core_td;
 pub mod nt_core_ttc;
 pub mod nt_core_trajectory_compress;
-
-// ============================================================================
-// Absorbed — 从 guard_core / neotrix-sim / nt-world-sim 吸收
-// ============================================================================
-/// VSA Resonator Network — absorbed from guard_core (Frady et al., 2020)
-pub mod nt_resonator_network;
-/// Multi-Layer Decision Engine — absorbed from neotrix-sim (Stimulus→GOAP→BT→Utility)
-pub mod nt_decision_engine;
-/// Multi-Engine Code Generation — absorbed from nt-world-sim
-pub mod nt_codegen;
 
 // ============================================================================
 // Types — 共享类型与状态模型
@@ -163,5 +135,4 @@ pub use neotrix_multi_agent::god_agent;
 /// ~/Downloads/Neo/neotrix-archive/crates/neotrix-abilities/）。全泛型于调用方的 mode 枚举，
 /// 不含任何游戏类型；`fail-open` 语义同 nt_route_features.rs（失败落到
 /// 调用方给定的 fallback，而非放行请求）。
-pub mod nt_utility;
 pub mod nt_crystal_core;

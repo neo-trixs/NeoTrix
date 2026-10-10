@@ -5,12 +5,6 @@ pub mod nt_core_hot_data;
 /// Shared time utilities (now_secs, now_millis)
 pub mod nt_core_time;
 
-/// Speculative Decoding Engine (GPT-5.6 pattern)
-pub mod nt_core_speculative_decoding;
-
-/// Prompt Caching System (GPT-5.6 pattern)
-pub mod nt_core_prompt_cache;
-
 /// SelfTest trait — 跨模块共享的自测试接口定义 (下沉自 L6)
 pub mod nt_core_self_test;
 
@@ -43,17 +37,11 @@ pub mod nt_cost_tracker;
 /// NT-MEMORY 四态记忆资产模型 — 消除低层→L6 反向依赖 (re-export from l6_meta)
 pub mod nt_core_memory_asset;
 
-/// Cross-layer shared types — L5↔L6 abstraction via L0 re-exports.
-pub mod nt_core_cross_layer;
-
 /// Platform initialization, pipeline, agents — migrated from core/
 pub mod nt_core_platform;
 
 /// DI container — dependency injection
 pub mod nt_core_di;
-
-/// Architecture axiom tree
-pub mod nt_core_axiom_tree;
 
 /// Event system
 pub mod nt_core_event;
@@ -73,9 +61,6 @@ pub mod nt_core_telemetry;
 /// Schema watchdog
 pub mod nt_core_schema_watchdog;
 
-/// Workspace management
-pub mod nt_core_ws;
-
 /// Semantic cache
 pub mod nt_core_cache;
 
@@ -85,32 +70,11 @@ pub mod nt_core_qtest;
 /// Answer engine
 pub mod nt_core_answer_engine;
 
-// ============================================================================
-// Absorbed — 从 nt-world-sim / neotrix-sim 吸收
-// ============================================================================
-/// ECS Foundation — absorbed from nt-world-sim (archetype-based, parallel scheduler)
-pub mod nt_ecs;
-/// Multi-Timescale Tick Schedule — absorbed from neotrix-sim (Reflex/Fast/Medium/Slow/Background)
-pub mod nt_tick_schedule;
-
 /// JSON Lines structured streaming output (migrated from cli/jsonl_stream)
 pub mod nt_core_jsonl;
 
 /// Awareness monitor + consciousness types (orphan wired T45+1; 3rd CoreSnapshot adjudication pending T39)
 pub mod nt_core_consciousness_types;
-/// Judge 影子内核（EVO-02 mu 式：只记录不拦截，intercept 恒 false）
-pub mod nt_judge;
-/// System-1 式 typed 判定与极简 eval 契约（harness-evals 吸收）：
-/// Score 0-1 + threshold pass/fail。纯逻辑、零 I/O。
-pub mod nt_agent_eval;
-/// 并行多 agent 重探索成本计量（SquidAgent 吸收）：纯函数 measurement contract。
-pub mod nt_reexplore;
-/// EVO-08 统一数据面网关（DbKind/端点校验/注册表/DSN 脱敏/默认拒写）
-pub mod nt_data_gateway;
-/// 确定性采样器（温度/top-k/top-p/重复惩罚，2026-09-28 自已归档的
-/// crates/neotrix-decision-engine 萃取）。补主代码「只有采样参数、没有采样
-/// 实现」的空缺——此前 top_k/top_p/repetition_penalty 均为 config 透传。
-pub mod nt_sampler;
 pub mod proxy_daemon_wrapper;
 /// uniffi 绑定（GWT attention / types）—— 第二棵树回流，自 neotrix/ffi 迁入。
 /// 保留原 `ios-bridge` 门控：默认 feature 集不编译该目录。
@@ -128,5 +92,3 @@ pub mod nt_core_dispatch;
 // 落 L0 的依据：**零 IO、零时钟、零依赖**（只 `use` 已有依赖
 // `neotrix_neobot::nt_determinism::Digest`），输入全是自有数据
 // ⇒ 每层都能经 L0 facade 取用，不引入任何反向依赖。
-/// Artifact verdict layer — deterministic, artifact-only four-valued evaluation
-pub mod nt_core_artifact_verdict;

@@ -7,13 +7,7 @@ use crate::l0_substrate::nt_core_error::NeoTrixError;
 
 impl From<crate::l1_action::nt_act::nt_act_trade::error::TradeError> for NeoTrixError {
     fn from(e: crate::l1_action::nt_act::nt_act_trade::error::TradeError) -> Self {
-        NeoTrixError::OperationFailed(e.to_string())
-    }
-}
-
-impl From<crate::l1_action::nt_act::agent_protocol::AgentProtocolError> for NeoTrixError {
-    fn from(e: crate::l1_action::nt_act::agent_protocol::AgentProtocolError) -> Self {
-        NeoTrixError::OperationFailed(e.to_string())
+            NeoTrixError::OperationFailed(e.to_string())
     }
 }
 

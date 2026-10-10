@@ -34,22 +34,14 @@ pub mod mind_modules;
 pub mod seal;
 pub mod harness;
 
-pub mod mid_turn_steering;
-pub use mid_turn_steering::MidTurnSteering;
-
-pub mod rise_reflector;
-pub use rise_reflector::RISEReflector;
-
 // 从 L1 nt_act_autonomy 迁移过来的模块
 pub mod meta_goal_generator;
 pub mod knowledge_distiller;
 pub mod trend_analyzer;
-pub mod nt_mind_automation;
 
 pub use meta_goal_generator::MetaGoalGenerator;
 pub use knowledge_distiller::KnowledgeDistiller;
 pub use trend_analyzer::EvolutionTrendAnalyzer;
-pub use nt_mind_automation::{AutomationEngine, AutomationRule, AutomationTrigger, AutomationAction, PrAction};
 
 pub mod reason {
     pub use super::nt_mind::reason::*;

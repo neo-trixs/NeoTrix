@@ -23,7 +23,6 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/quote_negotiation.rs::register_qu
 neotrix-core/src/l1_action/nt_file_ability/excel/excel_capability.rs::register_nodes
 neotrix-core/src/l1_action/nt_file_ability/excel/selftest_excel.rs::register_excel_self_tests
 neotrix-core/src/l1_action/nt_io/nt_io_llm/registry.rs::register_with_type
-neotrix-core/src/l1_action/nt_io/nt_io_protocol_bridge.rs::register_mcp_server
 neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/registry.rs::register_from_gateway
 neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/account_pool.rs::register_all_into
 neotrix-core/src/l2_perception/nt_world/ocr/mod.rs::register_ocr_capability
@@ -35,7 +34,6 @@ neotrix-core/src/l4_emotion/nt_memory/typed_memory/conflict.rs::register_manual
 neotrix-core/src/l5_cognition/nt_core/capability/group_evolve.rs::register_peer
 neotrix-core/src/l5_cognition/nt_core/capability/protocol.rs::subscribers_for
 neotrix-core/src/l5_cognition/nt_core/capability/wisdom_bridge.rs::register_wisdom_capabilities
-neotrix-core/src/l5_cognition/nt_core_byoa.rs::register_presets
 neotrix-core/src/l5_cognition/nt_core_consciousness_tree.rs::register_consciousness_tree_self_tests
 neotrix-core/src/l5_cognition/nt_core_context/nt_core_smart_context.rs::register_pack
 neotrix-core/src/l5_cognition/nt_core_gwt/cost_router.rs::register_models
@@ -53,3 +51,9 @@ neotrix-core/src/l6_meta/nt_core_scheduler/engine.rs::register_claim_worker
 neotrix-core/src/l6_meta/nt_core_self/silicon_self.rs::register_trigger_strategy
 neotrix-core/src/l6_meta/nt_meta/planner.rs::register_existing_goals
 neotrix-core/src/nt_qwen_mm_manifests.rs::register_qwen_mm_all_global
+# 2026-10-09 定性：test-only builder API（仅 #[cfg(test)] 调用），无生产路径是设计使然，非漏接线。
+neotrix-core/src/l1_action/nt_act/actions/infra/gpu_scheduler.rs::register_device
+# 2026-10-09 定性：同上（test-only）。
+neotrix-core/src/l1_action/nt_act/actions/orchestration/publish_gateway.rs::register_platform
+# 2026-10-09 定性：同上（test-only）。
+neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/nt_account_pool.rs::register_all_into

@@ -19984,8 +19984,8 @@
       "constellation": "c1unittest",
       "created_at": "1970-01-01T00:00:00Z",
       "dependents": [],
-      "deprecated": false,
-      "deprecated_reason": null,
+      "deprecated": true,
+      "deprecated_reason": "实现已删除（2026-10-09 零调用清理，git 可恢复；c1 时即只有自测）",
       "domain": "core",
       "evolution_log": [
         {
@@ -20019,8 +20019,8 @@
       "constellation": "c1unittest",
       "created_at": "1970-01-01T00:00:00Z",
       "dependents": [],
-      "deprecated": false,
-      "deprecated_reason": null,
+      "deprecated": true,
+      "deprecated_reason": "实现已删除（2026-10-09 零调用清理，git 可恢复；吸收时即注明的未接线）",
       "domain": "core",
       "evolution_log": [
         {

@@ -7,7 +7,6 @@ pub mod io_skills; // I/O 技能（孤儿接线 A52）
 pub mod memory; // 记忆层（孤儿接线 A51）
 pub mod knowledge; // 知识图谱层（孤儿接线 A51）
 pub mod nt_crt;
-pub mod nt_core_cost_ladder; // 成本阶梯（孤儿接线 T45+2）
 // ⛔ `multi_agent` **本轮不接线**，理由是实测证据（2026-09-30）：
 // 尝试接线后立即暴露 **8 个编译错误**（3 个是真 bug：`E0382` move 后使用、
 // `E0308` 类型不匹配、`E0277` unsized `str`），分布在
@@ -33,7 +32,6 @@ pub mod other;
 pub mod nt_consciousness_core;
 
 // 保留的独立模块
-pub mod context_assembly;
 pub mod nt_core_intra_reflection;
 pub mod nt_core_parallel;
 pub mod seal;
@@ -44,14 +42,7 @@ pub mod awareness_monitor;
 
 pub use awareness_monitor::SelfAwarenessMonitor;
 
-// 从 L1 nt_io 迁移过来的模块
-pub mod nt_io_awareness_core;
-pub mod nt_io_context_mgmt;
-
 // JSON-first declarative agent configuration (crewAI pattern)
 pub mod nt_core_agent_config;
-
-/// Trade Intelligence — market analysis, strategy recommendation engine.
-pub mod trade_intelligence;
 
 pub mod multi_agent;

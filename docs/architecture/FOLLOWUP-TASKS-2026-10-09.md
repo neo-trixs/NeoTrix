@@ -187,7 +187,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 |---|---|---|---|
 | **O1** | `LICENSE-EXCEPTIONS.md` 的 `status: void` | `.neotrix/LICENSE-EXCEPTIONS.md:98`（`:100` 明写「决定由所有者作出」） | 所有者签署 |
 | **O2** | D5：5 个 trade 能力只有**外部权威 schema** 才能实现 | `DEBT-LEDGER:789-812`「不可由 agent 解」 | 业务侧给 schema |
-| **O3** | P1-3 `capability_invoke` 执行端口 A/B/C | `OPEN-DEFECTS:29` | 裁决（涉及 crate 依赖方向） |
+| **O3** | P1-3 `capability_invoke` 执行端口 A/B/C | `OPEN-DEFECTS:29` | ✅ **2026-10-09 已裁决：追认 B**（见 `ADR-capability-port-B-ratification-2026-10-09.md`；async 端口+单存储脊柱+3 真实注册方+serve 端到端已通；A 重 C 逆方向均否决） |
 | **O4** | 19 条种子知识是否恢复 | `TODO.md:86-88` | 产品判断 |
 | **O5** | `neotrix-types` frozen fork（185.8 KB）方向 | `TODO.md:104` | 方向裁决 |
 | **O6** | `Aegis` 22 个 skill 是否吸收（会造成 skill 目录冲突） | `FINAL-ROADMAP:246-250` §6 #9 | 裁决 |
@@ -249,16 +249,16 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 |---|---|---|
 | **U1** | ⭐ **给 `nt_game::evolution::tick()` 接真策略** —— 现状 `idx=(ep_seed+steps)%actions.len()` 是**对种子取模**的占位策略，注释却自称 "simulating a policy network" | `evolution.rs:188`。⛔ **但该缺陷已被 `evolution.rs:272-284` 详细记录**（含原因与后果）。仓内已有 `play/self_play_loop.rs::SelfPlayLoop`，其 `run_iteration(&dyn Fn(u64)->Box<dyn NtGameEnv>, usize)` 与 `tick()` 的 `create_game()` **同抽象**，接线可行。⛔ **本窗口不擅自改**：会让 constellation 进阶**真的开始触发**，属行为变更，需 owner 拍板 |
 | **U2** | 修 8 处 `ALLOW` 注释指向错误行号 `l1_facade.rs:125-128`（真实理由在 `:138`） | `handoff-build-cache-opt-2026-10-09.md:191-204`。**行号锚点必腐化**，指向错行会误导接手者 |
-| **U3** | `nt_ipc_keys.py`（64KB）孤儿脚本：rc=2 ABORT 且硬编码到**另一个仓库** `~/Downloads/Neo/neobot` | 本轮实测 13 处命中**全是自述与注释**，⛔ 无任何调用方引用它；不在 task-index、不在 CI。它本身**能用**，只是不属本仓 ⇒ ⛔ **不删**（工具是有价值的资产，只是放错了仓）；建议移到工具仓或加「本仓不跑」的显式入口说明 |
+| **U3** | `nt_ipc_keys.py`（64KB）孤儿脚本：rc=2 ABORT 且硬编码到**另一个仓库** `~/Downloads/Neo/neobot` | `NEOBOT-GAP-TODO:76,190`。不在 task-index、不在 CI ⇒ 删或改指向，二选一 |
 | **U4** | 修 `neobot-check-emergence` 剩 1 项：`nt_agent_home` claimed=c2 但 supported=c1 | 本窗口刚修过同族（`human_oversight`），路径已知 |
 | **U5** | `neobot-ui-smoke.mjs` 10 项红 | `NEOBOT-GAP-TODO:175`。⚠️ 该文件属 `neobot-ui`，**他窗正在重写** ⇒ 需协调 |
-| ~~U6~~ ✅ **已取证 2026-10-09** | 4 个疑似死 feature：**真死只有 1 个** | 工具报 4 个，实际 `mail` 门控**1358 行**集成测试、`anydoc` 在 3 个文件里真被用 ⇒ **3 个是误判**。已修工具两个盲区（不扫 `tests/`、正则不认 `#![cfg]`）并新增「依赖转发旗标」分类（`fe317ccf9`）。已移除死依赖 `anyhow`（全仓 0 引用，`26ac601fe`）。⛔ `research` 空特性真死，但属产品决策，**只记不改** |
+| **U6** | 4 个疑似死 feature 取证：`anydoc`/`anyhow`/`mail`/`research` | `nt_feature_matrix.py --list` 判「零门控」。⚠️ `anyhow`/`anydoc` 很可能是**依赖转发旗标**而非债 ⇒ 先取证再动 |
 | **U7** | 建「模块可达性门」：逐项零引用扫描**答不出**「这个子系统从生产入口可达吗」 | `handoff-2026-10-05-authorization-audit:530-545`。已知孤岛：`nt_shield_ztnet`（26 文件/5077 行/19 测试/**0 外部消费者**）|
 | **U8** | 删 1466 行死 patch（`git apply --reverse --check` 已失败 ⇒ 恢复价值为 0，其中 1 个 **0 字节**） | `.neotrix/patches/`。⛔ 需明确 go-ahead |
 | **U9** | 278 处 TODO/FIXME 分诊并**定 owner** | ⚠️ **无 owner 的 TODO 等于没有 TODO** |
-| **U10** | `InteractiveAgentCli` 真调用 0 ⇒ 接线或删（**破坏性变更**） | 本轮实测全仓 **5 处**引用：4 处在其自身文件（定义/impl/2 个测试）、1 处 `mod.rs` 的 `pub use` ⇒ **零生产消费方**属实。但它是 `dev_tools` 库，删除是破坏性的 ⇒ 接线为 CLI 子命令更合适 |
+| **U10** | `InteractiveAgentCli` 真调用 0 ⇒ 接线或删（**破坏性变更**） | `handoff-freebuff-cli-plugin-2026-10-08.md:74,238` |
 | **U11** | `UnifiedDefenseLayer::defend` 输出审计段是硬编码 stub，且 `OutputSentinel` 无生产调用方 ⇒ **整条输出侧安全链是惰性的** | `handoff-2026-10-06-security-wiring:152-156`。⚠️ 交接标注**本会话未复核**，动手前须先证实 |
-| **U12** | 5 个 trade 能力零调用方 ⇒ 先定「接线还是删除」 | ⚠️ **交接的「已部分接线」是误读**：`TradeCapabilityRegistry` 全仓 27 处命中，但 `dispatch.rs:31,53,88` / `market.rs:137` / `spine.rs:7` / `nt_capability_canary.rs:353` **全是注释**（在解释「为什么不能用它」），⛔ 不是代码调用 ⇒ **仍零消费方** |
+| **U12** | 5 个 trade 能力零调用方 ⇒ 先定「接线还是删除」 | ✅ **2026-10-09 部分解决**：3/5 已接线（`tree_dispatch.rs:149-153` 真执行+金丝雀；serve `capability-call` 端到端通）；剩余 `production_logistics`/`finance_compliance`/`product_spec` 未在注册表；另删 `genoffice` 旧工厂双函数（`create/register_genoffice_capability` 零调用，执行走脊柱端口） |
 
 ### ⭐ 6b 🔴 **未解**：`requires` 语义该由谁拥有（生成物 vs overlay）
 
@@ -299,7 +299,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 ### ⛔ 仍开放 · **需 owner 裁决**（agent 不可自裁）
 
 O1 `LICENSE-EXCEPTIONS` status:void 签署 · O2 5 个 trade 能力的外部权威 schema ·
-O3 `capability_invoke` 端口 A/B/C · O4 19 条种子知识是否恢复 · O5 `neotrix-types`
+~~O3 `capability_invoke` 端口 A/B/C~~（✅ 2026-10-09 追认 B，已关） · O4 19 条种子知识是否恢复 · O5 `neotrix-types`
 frozen fork 方向 · O6 Aegis 22 skill 是否吸收 · O7 qybaihe/mu 署名链 ·
 O8 FEATURE-MAP §4 六项 · O9 三套层词汇 + `EmotionLabel` 归属 · O10 移动端 PWA ·
 **＋新增 O11**：`nt_game` 真策略选型（见 U1）· **＋O12** `.project-map/` 354M 的
