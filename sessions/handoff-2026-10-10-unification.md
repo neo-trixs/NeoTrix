@@ -32,9 +32,25 @@
 |---|---|---|
 | `skill_loader.rs`（我的委托 hunk） | 裹在他窗 requirements 码中 | ☐ 留待：等该窗提交后 rebase 4 行委托 |
 | `neotrix-neobot/src/nt_core.rs`（我的 `&dyn` 一行） | 裹在 278 行他窗改动中 | ☐ 留待：等该窗提交，以 `cargo check -p neotrix-neobot` 为准 |
-| `entry/capabilities.rs`（untracked，我的注册块） | 建文件窗未提交 | ☐ 留待：等建文件窗提交或交 patch |
-| 本轮早先文件（doctor/plugins/trade_kb 等 untracked） | 本会话早先轮次产物 | ☐ 留待：另立提交，不属本轮三批 |
+| `entry/capabilities.rs`（untracked，我的注册块） | **建文件窗**未提交（该窗同时建了 doctor/plugins 并改了 `entry/mod.rs` 接线） | ⛔ **非本窗产物**：等建文件窗提交，勿代提 |
+| ⛔ **`doctor/plugins/trade_kb` 等 untracked —— 原判「本会话早先轮次产物」系误认，已订正** | 经查各自他窗 handoff，三者**均非本窗产物**（见下方归属表） | ⛔ **禁止代提**，详见 §5.1 |
 | `/tmp/unification-batches-2-3.patch`（1172 行保险） | 已落账 | ☐ 已删除（提交后执行时） |
+
+### 5.1 ⛔ 未跟踪文件归属订正（2026-10-10 收工后复核，R-SCAN-1）
+
+原 §5 把 `doctor/plugins/trade_kb` 三个 untracked 记作「本会话早先轮次产物 → 另立提交」。
+**该判断错误，照做会把他窗成果据为已有。** 逐个查 handoff 得：
+
+| 文件（均 untracked） | 真实归属 | 证据 |
+|---|---|---|
+| `bin/trade_kb_build.rs`、`bin/trade_kb_query.rs`、`l1_action/nt_act/nt_act_trade/nt_trade_kb/` | **trade-kb 窗** | `handoff-2026-10-09-trade-kb.md`（301 行，自带未提交去向章节） |
+| `entry/doctor.rs`、`entry/plugins.rs`、`entry/capabilities.rs` + `entry/mod.rs` 接线 | **建文件窗** | 三者 mtime 15:37–16:45 连成一组；`entry/mod.rs` 同批加 `mod`×3 + `pub use`×3，原子单元 |
+| `scripts/check-capability-proxy-gate.sh`、`DESIGN-crystal-capability-plugin-hotplug-*.md` | **hotplug 窗** | `handoff-2026-10-10-capability-plugin-hotplug.md` §2 交付物表逐条列出 |
+
+- 复核命令：`for f in <文件名>; do rg -l "$f" sessions/*.md; done`（⛔ 注意假阳性：`plugins.rs` 会命中
+  freebuff 窗的 `external_cli_plugins.rs` 与 `~/.config/neotrix/plugins/`，**那不是 `entry/plugins.rs`**）
+- mtime 全部早于本窗收工（15:37–16:45 vs 19:42），**无并发写入**，排除「他窗正在改」这一解释
+- ⇒ 本窗真正未落账的只有 §5 前三行那 3 处**单点 hunk**，其余 85 处脏文件皆他窗 WIP
 
 ## 6. 下一步（优先级排序）
 
