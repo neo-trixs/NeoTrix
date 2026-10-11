@@ -1118,7 +1118,21 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
      字符串比较时 `'+'(0x2B) < 'Z'(0x5A)` ⇒ cutoff 必须写 `+00:00`，
      否则**正好落在分钟起点那一行**会被判 `< cutoff` 漏掉。
      测试 `minute_window_is_rate_limit_and_needs_no_snapshot` 钉住「无快照也报真实已用」。
-     ⇒ **现在可以谈解析规则了**（下一步：x-ratelimit-* → minute 窗口的 limit_in/limit_out）。
+     ⇒ **解析规则（P2）已落地，但落地方式与原设想不同**：
+     ❌ 不是「x-ratelimit-* → limit_in/limit_out」—— 那个映射**方向就是错的**。
+     quota_limits 三列是 limit_in(输入token)/limit_out(输出token)/limit_cost_usd，
+     而 provider 报的是 rpm / **tpm（输入+输出合计）** 与请求数：
+     ① 请求数在 schema 里**无处安放**；② 合并 token 填进 limit_in = 把「合计」
+     说成「输入」—— 比填进 daily 更隐蔽，因为**数字量级看起来是对的**。
+     ✅ 正解：新表 `quota_observations` **转录不折算**（列名即头名，逐字对应），
+        `reset_raw` 保留 provider 原始写法（OpenAI 相对秒 / Anthropic RFC3339，
+        不归一 —— 归一需判断「相对谁」= 引入口径决策）。
+        出表**两行并列**：`── 速率限制（provider 报告）──` 与 `── 预算（人工声明）──`，
+        JSON 里也是 `observations` 与 `limits` 两个键。
+        ⛔ 分表不变量有测试钉着：`probe_transcribes_into_observations_but_never_touches_limits`
+        —— 转录写观察后 `quota_limits` 必须仍为空。
+     ⚠️ `quota_limits` 里的 `minute` 行**保留**（人工仍可声明自己的每分钟预算），
+        但与观察值并列展示、不合并。
 - 验收：`quota --kind daily` 在「有上限/无上限/无数据」三态下措辞各不相同且都不撒谎；2 条测。
 
 ### N6.2 · neobot 侧 `degraded` 记账对齐（N3 尾巴）

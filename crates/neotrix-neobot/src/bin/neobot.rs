@@ -1412,11 +1412,30 @@ fn cmd_quota(snapshot: bool, kind: Option<&str>, json: bool) -> Result<(), NtBot
                 "updated_at": l.updated_at,
             }));
         }
+        // provider 报告的速率限制（与 limits **分开**的键，避免机器读者把
+        // rpm/tpm 当预算额度；两者是不同类的东西，结构上就不该同处一列）。
+        let observations: Vec<serde_json::Value> = store
+            .latest_quota_observations()?
+            .iter()
+            .map(|o| {
+                serde_json::json!({
+                    "key_env": o.key_env,
+                    "provider": o.provider,
+                    "requests_per_minute": o.requests_per_minute,
+                    "tokens_per_minute": o.tokens_per_minute,
+                    "requests_remaining": o.requests_remaining,
+                    "tokens_remaining": o.tokens_remaining,
+                    "reset_raw": o.reset_raw,
+                    "observed_at": o.observed_at,
+                })
+            })
+            .collect();
         let out = serde_json::json!({
             "snapshot_rows": snapshot_rows,
             "kind": kind,
             "windows": windows,
             "limits": limit_rows,
+            "observations": observations,
         });
         println!("{}", serde_json::to_string_pretty(&out)?);
         return Ok(());
@@ -1440,8 +1459,50 @@ fn cmd_quota(snapshot: bool, kind: Option<&str>, json: bool) -> Result<(), NtBot
             money(w.cost_usd)
         );
     }
+    // ⛔ 观察（provider 报告）与预算（人工声明）**分两段打印，绝不合并**。
+    //    合并打印会让读者把 rpm/tpm 读成预算额度 —— 而它们是两类东西：
+    //    provider 报的是「这一分钟允许你发多少」，人填的是「这个月愿意花多少」。
+    let obs = store.latest_quota_observations()?;
+    if !obs.is_empty() {
+        println!("── 速率限制（provider 报告 · 原样转录，未折算成预算）──");
+        for o in &obs {
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(v) = o.requests_per_minute {
+                parts.push(format!("{v} req/min"));
+            }
+            if let Some(v) = o.tokens_per_minute {
+                parts.push(format!("{v} tok/min"));
+            }
+            if let Some(v) = o.requests_remaining {
+                parts.push(format!("余请求 {v}"));
+            }
+            if let Some(v) = o.tokens_remaining {
+                parts.push(format!("余 token {v}"));
+            }
+            // reset 原样显示：provider 给相对秒就显示相对秒，给绝对时刻就显示绝对时刻。
+            // 不在这里换成统一倒计时——那需要一个「相对谁」的口径决策，出表不代劳。
+            if let Some(r) = &o.reset_raw {
+                parts.push(format!("重置 {r}"));
+            }
+            println!(
+                "  {}/{} {} · 观察于 {}",
+                o.key_env,
+                o.provider,
+                if parts.is_empty() {
+                    "（无可转录数值）".to_owned()
+                } else {
+                    parts.join(" · ")
+                },
+                o.observed_at
+            );
+        }
+    }
     // 上限声明逐条列出，并给出「已用 / 上限 / 剩余」的三态措辞。
-    for l in store.list_quota_limits()? {
+    let declared = store.list_quota_limits()?;
+    if !declared.is_empty() {
+        println!("── 预算（人工声明 · quota set）──");
+    }
+    for l in declared {
         let (ti, to, cost, _) =
             store.quota_used_vs_limit(&l.key_env, &l.provider, &l.window_kind)?;
         let used = match (l.limit_cost_usd, l.limit_in) {

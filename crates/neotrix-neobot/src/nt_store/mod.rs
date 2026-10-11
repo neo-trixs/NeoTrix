@@ -345,6 +345,34 @@ impl NeobotStore {
                 note TEXT NOT NULL,
                 probed_at TEXT NOT NULL,
                 PRIMARY KEY (key_env, provider, probed_at));
+              -- N6.1 P2：provider **报告的速率限制**（转录，非折算）。
+              --
+              -- ⛔⛔ 为什么是新表、且**绝不并入 quota_limits**：
+              -- quota_limits 的三列是 limit_in(输入token)/limit_out(输出token)/
+              -- limit_cost_usd(费用) —— 而 provider 报的是 **rpm / tpm（合并量）**
+              -- 与请求数。**schema 里没有对应的列**：请求数无处安放；
+              -- 合并 token 若填进 limit_in 就是把「合计」说成「输入」——
+              -- 比填进 daily 更隐蔽，因为**数字量级看起来是对的**。
+              -- quota_limits 的 source='manual' 意义就是「人填的」，
+              -- 把 provider 报告塞进去，两个真相就再也分不开。
+              --
+              -- ⛔ 本表**只转录、不折算**：列名即头名，不判断「这个数属于哪个预算」。
+              -- 读到什么就存什么。要折算成预算 ⇒ 那是另一条决策，本表不代劳。
+              CREATE TABLE IF NOT EXISTS quota_observations(
+                key_env TEXT NOT NULL, provider TEXT NOT NULL,
+                -- 列名即 provider 头名，逐字对应（rpm = requests-per-minute）
+                requests_per_minute INTEGER,
+                tokens_per_minute INTEGER,
+                requests_remaining INTEGER,
+                tokens_remaining INTEGER,
+                -- ⛔ reset 保留 provider 的**原始写法**，不归一：
+                -- OpenAI 给相对秒（如 41s），Anthropic 给 RFC3339 绝对时刻。
+                -- 归一成绝对时刻需要判断「相对谁」= 引入口径决策；保留原样则
+                -- 出表如实显示 provider 说了什么。要统一倒计时是独立决策。
+                reset_raw TEXT,
+                note TEXT NOT NULL,
+                observed_at TEXT NOT NULL,
+                PRIMARY KEY (key_env, provider, observed_at));
               CREATE TABLE IF NOT EXISTS outbox(
                 id TEXT PRIMARY KEY, topic TEXT NOT NULL,
                 payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0,

@@ -518,7 +518,94 @@ pub struct QuotaProbeRun {
     pub probed_at: String,
 }
 
+/// 一行 **provider 报告的速率限制**（转录，非折算）。
+///
+/// ⛔ 列名即头名，逐字对应。**不判断**「这个数属于哪个预算」——读到什么存什么。
+/// 与 `QuotaLimit`（人工声明的预算）**刻意分表**：混进同一张表，
+/// `source='manual'` 那列想要的「人填的 vs 供应商报的」可分性就没了。
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuotaObservation {
+    pub key_env: String,
+    pub provider: String,
+    /// `x-ratelimit-limit-requests` / `anthropic-ratelimit-requests-limit`
+    pub requests_per_minute: Option<i64>,
+    /// `x-ratelimit-limit-tokens` / `anthropic-ratelimit-tokens-limit`
+    pub tokens_per_minute: Option<i64>,
+    /// `x-ratelimit-remaining-requests` / `anthropic-ratelimit-requests-remaining`
+    pub requests_remaining: Option<i64>,
+    /// `x-ratelimit-remaining-tokens` / `anthropic-ratelimit-tokens-remaining`
+    pub tokens_remaining: Option<i64>,
+    /// provider 的**原始写法**（OpenAI 相对秒 `"41s"` / Anthropic RFC3339）。
+    pub reset_raw: Option<String>,
+    pub note: String,
+    pub observed_at: String,
+}
+
 impl NeobotStore {
+    /// 存一条 provider 速率限制**转录**（追加：同一 provider 反复探会多条）。
+    ///
+    /// ⛔ 与 `insert_quota_probe_run` 分开：那份存**原始头文本**，这份存**转录后的数**。
+    /// 两者的表都与 `quota_limits` 无关 —— provider 报的东西**不写进预算列**。
+    pub fn insert_quota_observation(&self, obs: &QuotaObservation) -> Result<(), NtBotError> {
+        if obs.key_env.trim().is_empty() {
+            return Err(NtBotError::Invalid("quota observation key_env is empty".to_owned()));
+        }
+        if obs.provider.trim().is_empty() {
+            return Err(NtBotError::Invalid("quota observation provider is empty".to_owned()));
+        }
+        self.conn.execute(
+            "INSERT OR REPLACE INTO quota_observations(
+               key_env,provider,requests_per_minute,tokens_per_minute,
+               requests_remaining,tokens_remaining,reset_raw,note,observed_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![
+                obs.key_env.trim(),
+                obs.provider.trim(),
+                obs.requests_per_minute,
+                obs.tokens_per_minute,
+                obs.requests_remaining,
+                obs.tokens_remaining,
+                obs.reset_raw,
+                obs.note.trim(),
+                obs.observed_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// 出表用：每个 `(key_env, provider)` 的**最新一条**转录。
+    ///
+    /// ⛔ 只取最新一条：历史留在表里（追加语义），但出表看的是「现在报的是多少」。
+    pub fn latest_quota_observations(&self) -> Result<Vec<QuotaObservation>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT o.key_env,o.provider,o.requests_per_minute,o.tokens_per_minute,
+                    o.requests_remaining,o.tokens_remaining,o.reset_raw,o.note,o.observed_at
+             FROM quota_observations o
+             JOIN (SELECT key_env, provider, MAX(observed_at) AS m
+                   FROM quota_observations GROUP BY key_env, provider) t
+               ON o.key_env=t.key_env AND o.provider=t.provider AND o.observed_at=t.m
+             ORDER BY o.key_env ASC, o.provider ASC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(QuotaObservation {
+                key_env: r.get(0)?,
+                provider: r.get(1)?,
+                requests_per_minute: r.get(2)?,
+                tokens_per_minute: r.get(3)?,
+                requests_remaining: r.get(4)?,
+                tokens_remaining: r.get(5)?,
+                reset_raw: r.get(6)?,
+                note: r.get(7)?,
+                observed_at: r.get(8)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
     /// 追加一条探针原始回执。
     ///
     /// ⛔ 只追加，**不回填** `quota_limits`。
