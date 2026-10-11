@@ -1346,15 +1346,47 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 - [ ] **S-3** 裁决 `nt_file_ability` 层归属（声明 L1 却引 L2/L5/L6，10 处）
 - [ ] **S-4** 裁决 `ffi` 层归属（声明 L0 却引 L5：`consciousness_tree.rs:290,320,321`、`seal_pipeline.rs:131,132`）
 - [ ] **S-5** 给 `nt_core_gate/nt_tool_registry.rs` 加防误删注释（活消费者 `nt_shield_enforcer.rs:388-390`）
-- [ ] **S-6** 统一提交 neobot 那 54 个路径（`git add` **精确列出**，禁 `-A`）
+- [ ] **S-6** ~~统一提交 neobot 那 54 个路径（`git add` **精确列出**，禁 `-A`）~~
+      → ✅ **2026-10-10 已完成**：其他窗口关停后按主题分 **7 批** `--only` 落账 88 个脏文件，
+      主树归零（`0c830e15e` 及同批）。落账中额外修掉两处真实断裂：
+      fresh clone 因 `trade_kb_*` bin 从未入库而必失败；7.2GB `knowledge.db` 未被 ignore。
+      裁定记录见 `WIP-88-salvage-manifest-2026-10-10.md` §5。
 - [ ] **S-7** 拍板 `/stop` 回执措辞（**唯一需产品决策项**）
 
 ### ⏳ B 组 · 冗余清理（需编译验证；零消费者已实测）
 
 **当前实测计数**：`CapabilityRegistry` **4** · `ToolRegistry` **3** · `SkillRegistry` **4** · `error_conversions.rs` **6**
+⛔ **上列计数已于 2026-10-10 复核为陈旧**（B-4 实测只有 3 个 `From` impl），不可再当基数引用。
 
-- [ ] **B-1** 删 `neotrix/nt_file_ability/capability.rs:185` 的 `CapabilityRegistry`（0 消费者 🟢）→ **4→3**
-- [ ] **B-2** 删 `l5_cognition/nt_core/capability/registry.rs:462` 的 `CapabilityRegistry`（仅自测 🔵）→ **3→2**
+> ⛔⛔ **2026-10-10 逐条复核：B 组全组（4/4）前提均已漂移，当前不可直接执行。**
+>
+> | 项 | 原文指向 | 2026-10-10 实测 | 结论 |
+> |---|---|---|---|
+> | B-1 | `neotrix/nt_file_ability/capability.rs:185` | 该**文件已不存在**（逃逸树清理时移除） | moot |
+> | B-2 | `l5_cognition/nt_core/capability/registry.rs:462` | 该文件 968 行**根本没有 `CapabilityRegistry`**（只有 `CapabilityTier`/`Runtime`/`Stability`）；真正定义在 **`l0_substrate/nt_core_capability_types.rs:532`**，**11 处引用、MoE 路由在用** | ⛔ **是活代码，照做即删掉活的能力注册表** |
+> | B-3 | `neotrix-types` 包内两个 `SkillRegistry`（`core/skill.rs:54` / `core/skills/mod.rs:25`） | 那两路径已无 `SkillRegistry`；现存定义在 `neotrix-core/src/skill_registry.rs:19` 与 `crates/neotrix-gateway/src/skill_registry.rs:141`——**已跨 crate**，后者正是 `4c98b9e6f`「三处置委托」的受托方 | 前提消失，须按当前形态重判 |
+> | B-4 | `error_conversions.rs` 有 6 个 `From` impl | 实测 **3** 个 | 数字陈旧，须重算 E0119 影响面 |
+>
+> **教训**：⛔ 这是「同名 ≠ 同一符号」的又一次现场命中 —— 与本仓
+> `gwt_router`（L4 活 / L6 死同名）、`grep 'ELF'` 命中 `self`、
+> `grep 'har'` 命中 `harvest` 同型。**「0 消费者 / 仅自测」这类断言必须带 file:line 复核，
+> 不能照抄进 TODO 当既成事实。**
+> ⇒ **B 组须整组重新取证后再排期**，不得按原文逐条执行。
+
+- [ ] **B-1** ~~删 `neotrix/nt_file_ability/capability.rs:185` 的 `CapabilityRegistry`（0 消费者 🟢）→ 4→3~~
+      → ⛔ **2026-10-10 复核：文件已不存在，本项 moot，勿再尝试**
+- [ ] **B-2** ~~删 `l5_cognition/nt_core/capability/registry.rs:462` 的 `CapabilityRegistry`（仅自测 🔵）→ 3→2~~
+      → ⛔⛔ **2026-10-10 复核：前提错误，勿执行**。该文件无此类型；真正定义在
+      `l0_substrate/nt_core_capability_types.rs:532`，**11 处引用、MoE 路由在用（活代码）**。
+      按原文操作会**删掉活的能力注册表**。
+- [ ] **B-3** ~~`neotrix-types` 包内 `SkillRegistry` 2→1（`core/skill.rs:54` / `core/skills/mod.rs:25` 🟢）→ 4→3~~
+      → ⚠️ **2026-10-10 复核：那两个路径已无 `SkillRegistry`**；现存两处在
+      `neotrix-core/src/skill_registry.rs:19` 与 `crates/neotrix-gateway/src/skill_registry.rs:141`
+      —— **已跨 crate**，且后者正是 `4c98b9e6f`「三处置委托」的受托方。
+      「包内 2→1」的合并前提已不存在，须按当前形态重新判定。
+- [ ] **B-4** `error_conversions.rs` **6 → 1**（`l1_action` 有 26 个 `From` impl）🔴 → **解 17 个 E0119**
+      → ⚠️ **2026-10-10 复核：`l6_meta/error_conversions.rs` 实测只有 3 个 `From` impl（非 6）**，
+      数字陈旧；动手前须先重算 E0119 的真实影响面与「解 17 个」的收益。
 - [ ] **B-3** `neotrix-types` 包内 `SkillRegistry` 2→1（`core/skill.rs:54` / `core/skills/mod.rs:25` 🟢）→ **4→3**
 - [ ] **B-4** `error_conversions.rs` **6 → 1**（`l1_action` 有 26 个 `From` impl）🔴 → **解 17 个 E0119**
 - [ ] ⛔ **不要删** `nt_core_gate` / `agentic_browse` 的 `ToolRegistry` —— **与 `nt_act` 正交**（运行期统计 vs 写操作可逆性 vs crawl 局部）
