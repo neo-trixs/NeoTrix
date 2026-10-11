@@ -1343,8 +1343,22 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 
 - [x] **S-1** 合并车道 `lane/batch-fix-20260928`（11 commit，零 `.rs`）—— ✅ 本提交完成；交付 OWNERSHIP.md 等 4 份正典文档
 - [ ] **S-2** ⛔ 分层基线**只在主树、且主树干净时**测 —— 车道测 **102**、主树脏状态测 **94**，差 8 处
-- [ ] **S-3** 裁决 `nt_file_ability` 层归属（声明 L1 却引 L2/L5/L6，10 处）
-- [ ] **S-4** 裁决 `ffi` 层归属（声明 L0 却引 L5：`consciousness_tree.rs:290,320,321`、`seal_pipeline.rs:131,132`）
+- [x] **S-3** ~~裁决 `nt_file_ability` 层归属（声明 L1 却引 L2/L5/L6，10 处）~~
+      → ✅ **2026-10-11 已裁决：非架构缺陷，是门的精度问题。**
+      实测：门报的「10 处」**全部落在 `tests.rs`**，而该文件自述
+      `//! … 入口级集成测试 (#[cfg(test)] 专用)`。测试代码跨层引用是集成测试的固有形态，
+      **不是层间债**。根因：`check-layer-deps.sh` **完全不感知 `#[cfg(test)]`**，
+      把测试代码当生产代码算。
+      处置：给那 6 个站点加行尾 `ALLOW` + 理由；并修门的一个真实缺陷
+      （见下「门已修」）。修完 S-3 相关站点归零。
+- [x] **S-4** ~~裁决 `ffi` 层归属（声明 L0 却引 L5：`consciousness_tree.rs:290,320,321`、`seal_pipeline.rs:131,132`）~~
+      → ✅ **2026-10-11 已裁决：层声明是误称，跨层是固有职责。**
+      实测 6 个站点全是生产代码，但性质清楚：`l0_substrate/ffi` 是 **uniffi 绑定门面**，
+      其职责就是**触及被绑定物**（`calibrate_branch_health`→L5 metacalib 的 ECE/Brier；
+      `run_training_cycle`→L5 seal training_cycle；外加 L6 self_test 集成）。
+      ⇒ 不是「L0 往上依赖」，是「绑定层按其定义跨层」。
+      处置：6 个站点加行尾 `ALLOW` + 逐条理由。⛔ **不建议移动它** ——
+      12 文件 / 2919 行，把它搬走会把耦合面变得更大而非更小。
 - [ ] **S-5** 给 `nt_core_gate/nt_tool_registry.rs` 加防误删注释（活消费者 `nt_shield_enforcer.rs:388-390`）
 - [ ] **S-6** ~~统一提交 neobot 那 54 个路径（`git add` **精确列出**，禁 `-A`）~~
       → ✅ **2026-10-10 已完成**：其他窗口关停后按主题分 **7 批** `--only` 落账 88 个脏文件，
@@ -1352,6 +1366,28 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
       fresh clone 因 `trade_kb_*` bin 从未入库而必失败；7.2GB `knowledge.db` 未被 ignore。
       裁定记录见 `WIP-88-salvage-manifest-2026-10-10.md` §5。
 - [ ] **S-7** 拍板 `/stop` 回执措辞（**唯一需产品决策项**）
+
+> ### ⚠️ 2026-10-11 S-3/S-4 裁决时**修掉门的一个真实缺陷**（连带发现两项，仍未修）
+>
+> **① `ALLOW` 豁免机制此前对 layer-map 注册的树不生效**（已修）
+> 门有两条扫描路径：`check_layer`（目录扫，第 89 行**有** `| rg -v 'ALLOW'`）与
+> layer-map 驱动的路径（第 172 行**漏了**这个过滤）。而 `nt_file_ability`、`ffi`、
+> `nt_core_event_bus` 等**正在 layer-map 的 `trees` 里注册** ⇒ 它们走第二条路径。
+> 结果：文档里写了 11 段理由、仓里已有 62 处 `ALLOW` 用例的豁免机制，
+> **对 layer-map 注册模块完全无效** —— 且是静默失效（不报错、只表现为「豁免没生效」）。
+> 已补 `| rg -v 'ALLOW'`，两侧语义一致。
+>
+> **② `--update-baseline` 与 `--strict` 组合时被静默忽略**（仍未修）
+> 参数解析是 `case "${1:-}"`，**只读 `$1`** ⇒ `--strict --update-baseline` 只认前者。
+> 门自己第 239 行提示「re-run --update-baseline to ratchet down」，
+> 但带上 `--strict` 再跑就**静默失效**，留下一句自相矛盾的提示。
+> 本轮只能单独跑 `--update-baseline` 完成棘轮。
+>
+> **③ S-3/S-4 的清单本身不完整**（仍未裁决）
+> 门实测还有两条**TODO 完全没收录**的违例：
+> `L3(embodiment) → l5_cognition`（2 处，`nt_shield/shield_*`）与
+> `L5(cognition) → l6_meta`（3 处，`nt_core_arch_fitness.rs` / `nt_core_orchestration_*`）。
+> 原有 S-3/S-4 只覆盖了部分，残余 7 处里另有两组未列。
 
 ### ⏳ B 组 · 冗余清理（需编译验证；零消费者已实测）
 

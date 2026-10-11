@@ -205,7 +205,7 @@ fn now_ms() -> i64 {
 /// 纯只读, 不产生副作用, 成本 = 一次 SelfTest 全量运行。
 fn real_branch_health() -> (HashMap<String, f32>, u8) {
     use crate::l0_substrate::nt_core_self_test::SelfTestRegistry;
-    use crate::l6_meta::healing::nt_core_self_test_integration::register_absorbed_modules;
+    use crate::l6_meta::healing::nt_core_self_test_integration::register_absorbed_modules; // ALLOW: S-4 已裁决——uniffi 绑定门面引用 L6 self_test 集成，属绑定职责
 
     let mut registry = SelfTestRegistry::new();
     register_absorbed_modules(&mut registry);
@@ -320,8 +320,8 @@ fn apply_metacognitive_calibration(health: f32, metrics: &HashMap<String, f32>) 
 /// 施加 `apply_metacognitive_calibration`, 并产出 D 维能力画像向量 = [成功率, ECE, Brier]。
 /// 无样本 → 无证据, 健康与画像归零 (防 D15 健康虚高)。
 pub fn calibrate_branch_health(samples: &[(f32, bool)]) -> (f32, Vec<f32>) {
-    let ece = crate::l5_cognition::nt_core_consciousness_tree::metacalib::expected_calibration_error(samples, 10);
-    let brier = crate::l5_cognition::nt_core_consciousness_tree::metacalib::brier_score(samples);
+    let ece = crate::l5_cognition::nt_core_consciousness_tree::metacalib::expected_calibration_error(samples, 10); // ALLOW: S-4 已裁决——本模块是 uniffi 绑定门面，calibrate_branch_health 直接绑定 L5 校准算子（ECE/Brier）；绑定层按定义就是要触及被绑定物，移动它反而增加耦合
+    let brier = crate::l5_cognition::nt_core_consciousness_tree::metacalib::brier_score(samples); // ALLOW: S-4 已裁决——同上，uniffi 绑定门面触及 L5 校准算子属固有职责
     let success_rate = if samples.is_empty() {
         0.0f32
     } else {

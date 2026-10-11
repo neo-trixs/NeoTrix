@@ -132,9 +132,9 @@ impl SEALPipelineImpl {
         inner.training_cycle_count += 1;
         let cycle_id = inner.training_cycle_count;
 
-        let config = crate::l5_cognition::nt_core::seal::training_cycle::TrainingCycleConfig::default();
-        let ctx = crate::l5_cognition::nt_core::seal::training_cycle::KBContext::default();
-        let result = crate::l5_cognition::nt_core::seal::training_cycle::run_training_cycle(
+        let config = crate::l5_cognition::nt_core::seal::training_cycle::TrainingCycleConfig::default(); // ALLOW: S-4 已裁决——uniffi 绑定门面透传 L5 seal training_cycle 的 config；绑定层须触达被绑定类型
+        let ctx = crate::l5_cognition::nt_core::seal::training_cycle::KBContext::default(); // ALLOW: S-4 已裁决——同上，uniffi 绑定门面透传 L5 KBContext
+        let result = crate::l5_cognition::nt_core::seal::training_cycle::run_training_cycle( // ALLOW: S-4 已裁决——同上，uniffi 绑定门面调用 L5 run_training_cycle
             cycle_id,
             &config,
             &ctx,

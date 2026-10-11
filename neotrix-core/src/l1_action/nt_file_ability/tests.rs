@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use lopdf::dictionary;
 use image::GenericImageView;
 
-use crate::l2_perception::nt_core_hcube::vsa::VSAEngine;
+use crate::l2_perception::nt_core_hcube::vsa::VSAEngine; // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
 use crate::l0_substrate::nt_core_hex::ReasoningHexagram;
 use crate::l0_substrate::nt_core_self_test::SelfTest;
 use crate::l1_action::nt_file_ability::types::SpecialistType;
@@ -1121,8 +1121,8 @@ fn test_self_test_registration() {
     assert!(st.self_test().is_ok(), "SelfTest 应通过");
     // T3 接线: 名称前缀必须可被 ConsciousnessTree 路由到 Io 分支
     assert!(
-        crate::l5_cognition::nt_core_consciousness_tree::BranchKind::from_module_name(st.name())
-            == Some(crate::l5_cognition::nt_core_consciousness_tree::BranchKind::Io),
+        crate::l5_cognition::nt_core_consciousness_tree::BranchKind::from_module_name(st.name()) // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
+            == Some(crate::l5_cognition::nt_core_consciousness_tree::BranchKind::Io), // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
         "SelfTest 名应路由到 Io 分支"
     );
 }
@@ -1141,9 +1141,9 @@ fn test_vsa_embedding_similar_text() {
     let a = embed_text("NeoTrix 自我进化知识表示", &engine);
     let b = embed_text("NeoTrix 自我进化知识表示", &engine);
     let c = embed_text("完全无关的另一段内容", &engine);
-    let sim_self = crate::l2_perception::nt_core_hcube::vsa::VsaBackend::similarity(&engine, &a, &b);
-    let sim_diff = crate::l2_perception::nt_core_hcube::vsa::VsaBackend::similarity(&engine, &a, &c);
-    assert!(a.len() == crate::l2_perception::nt_core_hcube::vsa::VsaBackend::dimensions(&engine));
+    let sim_self = crate::l2_perception::nt_core_hcube::vsa::VsaBackend::similarity(&engine, &a, &b); // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
+    let sim_diff = crate::l2_perception::nt_core_hcube::vsa::VsaBackend::similarity(&engine, &a, &c); // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
+    assert!(a.len() == crate::l2_perception::nt_core_hcube::vsa::VsaBackend::dimensions(&engine)); // ALLOW: S-3 已裁决——本文件是 `#[cfg(test)]` 专用测试套件，跨层引用是集成测试的固有形态，非层间架构债
     assert!(sim_self > 0.99, "相同文本相似度应高, 实际 {sim_self}");
     assert!(sim_diff < 0.3, "无关文本相似度应低, 实际 {sim_diff}");
 }

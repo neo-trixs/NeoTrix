@@ -169,7 +169,8 @@ PY
       # swallow the failure into an empty hit set — a silent false PASS).
       hits=$(rg --no-heading -n "(crate::)?$higher" "$_tpath" \
         -g '!*facade*' -g '!traits.rs' 2>/dev/null \
-        | rg -v ':[0-9]+:\s*//' | rg -v ':[0-9]+:\s*/\*' || true)
+        | rg -v ':[0-9]+:\s*//' | rg -v ':[0-9]+:\s*/\*' \
+        | rg -v 'ALLOW' || true)
       [ -n "$hits" ] || continue
       n=$(printf '%s\n' "$hits" | wc -l | tr -d ' ')
       echo "VIOLATION: $tree (declared $decl) must not reference $higher  (${n} site(s))"
