@@ -1101,7 +1101,15 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 - [x] **P0 事实层**：`quota_limits` 表已落地（✅ `limit_*` 可空=未知 + `source` 列记来源）。
 - [x] P0 表单维护：`neobot quota set --key-env K1 --provider deepseek --limit-cost 1.0`（✅ **人工填**，`source=manual`；`quota rm` 同路径删）；入库门：窗口名只认 daily/weekly/monthly、`limit_*` 全空拒收。
 - [x] P0 出表：`neobot quota` 输出 `已用 / 上限 / 剩余 / 来源 / 更新`（✅ 无限额时写「未设上限（无声明）」、超限写「**已超** $x（上限 $y）」、`$-0.0000` 已归一为 `$0.0000`）。2 条测锁定三态与「别的 key 用量不许串进来」。
-- [ ] P1 自动探针（**需主人指定 provider + 口径**）：优先挑 OpenAI/Anthropic 的响应头（`x-ratelimit-*`）—— 先做只读探针并把原始头落 `probe_raw`，解析规则由主人确认后再上。
+- [ ] P1 解析规则（**口径已明：延后，先扩 window_kind**）：
+  只读探针 + 原始头落 `probe_raw` 已落地（`300207d1c`）。
+  ⛔ **解析规则暂不上**，卡点不是字段映射而是**窗口语义不匹配**：
+  `x-ratelimit-*` / `anthropic-ratelimit-*` 是**每分钟速率限制**，而
+  `quota_limits.window_kind` 只认 `daily|weekly|monthly`（`upsert_quota_limit` 硬校验）。
+  把 per-minute 限速填进 daily 上限 = **撒谎**：用户会以为「今天还能发 3500 次」，
+  实际那是「这一分钟」；且 `source` 会标成探针来源，比人工值更难被发现错。
+  ⇒ 前置件：把 `window_kind` 扩出 `minute`（或单列「速率限制」与「用量配额」两行输出），
+     再谈哪个头映射到哪个 `limit_*`。2026-10-11 主人裁决：**接受延后**。
 - 验收：`quota --kind daily` 在「有上限/无上限/无数据」三态下措辞各不相同且都不撒谎；2 条测。
 
 ### N6.2 · neobot 侧 `degraded` 记账对齐（N3 尾巴）
@@ -1111,7 +1119,15 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 
 ### N6.3 · 本地协议翻译网关（N5-1，独立大件，单开窗口 · 设计已就绪，待主人拍依赖口径）
 - [x] P0 **只读设计**：✅ `docs/architecture/neobot-gateway-design.md`（端点矩阵 6 行 / 形状差异表 9 维（system·用户·助手·工具结果·结束原因·用量·鉴权头）/ 错误映射表 7 行（401 不许变 500、429 带 Retry-After、502 不伪装 500）/ 与 `build_engine_by_name` 的「先组后 provider」解析口径 / P1-P3 分期与验收 / 4 条风险登记）。**未决**：P1 是否引 HTTP server 依赖（引依赖须先过 `check-feature-gates.sh`；否则手写极简 HTTP/1.1）——由主人在开工时拍板。
-- [ ] **开工前必做（未做）**：① 依赖口径由主人拍板（`axum 0.8` 已在 **neotrix-core** 用着但**不在 workspace 依赖表**、neobot 未引 ⇒ 引它 = 改 `crates/neotrix-neobot/Cargo.toml`；或手写极简 HTTP/1.1 零新依赖）。② 改 Cargo.toml 前必须跑 `bash scripts/check-feature-gates.sh`（本轮**未跑成**：用户中止）。
+- [x] **开工前必做（依赖口径）** —— ✅ 2026-10-11 复核：**早已落地，本条完结**。
+  `crates/neotrix-neobot/Cargo.toml:49` 已有 `axum = { version = "0.8", optional = true }`，
+  同文件注释载明「引入前已跑 check-feature-gates.sh」。且做全了三件事：
+  `optional=true` + `gateway-http` feature 门控（默认 off）+ **与 neotrix-core 同版本**。
+  连 SSE 那个坑都记在同一段注释里（axum 的 `Sse` 约束 `futures_util::Stream` 而
+  axum 不 re-export 它 ⇒ 必须显式引 `tokio-stream`；Cargo.lock 已固定 0.1.19
+  ⇒ 只加图边、不新增下载）。
+  实测 `check-feature-gates.sh --list` 列出 8 个非默认 feature，`gateway-http` 在列。
+  ⇒ 原「⚠️ 未跑成：用户中止」已过时；⛔ 但**改 Cargo.toml 后仍须重跑该门**（R-P16 同款：别沿用旧值）。
 - [ ] P1 骨架：`crates/neotrix-neobot/src/nt_gateway/`（`mod.rs` 端点分发 + `translate_*`），**复用现有 `HttpEngine`**（已是 OpenAI 客户端），不做第二套 HTTP 栈。
 - [ ] P1 路由接线：网关 → `build_engine_by_name`（已有路由组/failover/Quota 模式），使「网关入口 = 路由组成员」而非新机制。
 - [ ] P2 与 Magpie 对齐项：per-client gateway key + 日/周/月限额（复用 N6.1 的 `quota_limits`）、middleware（先只做 `model-map`/`param-override` 两个，别一次做五个）。
@@ -1124,7 +1140,13 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 - 验收：`OTEL_EXPORTER_OTLP_ENDPOINT` 指向本地 collector 时能看到 span；未配置时**零网络**（local-first 不破）。
 
 ### N6.5 · 移动端 PWA / LAN 前端（N5-3，**跨仓需主人授权**）
-- [ ] P0 清单：对照 HanaAgent 已验证路径（PWA 托管 + 设备访问密钥 + 会话/工作台文件），列出 Neo/neobot 侧改动清单与本仓需暴露的接口面。
+- [x] P0 清单 —— ✅ 已交付 `docs/architecture/P0-PWA-READONLY-SNAPSHOT-2026-10-11.md`。
+  三条关键实测：① 只读面**已经够**（`brain/stats` + `knowledge/search` 纯读，
+  `/api/sessions` 的 GET 可用）；② ⛔ 真正缺口是 **`nt_io_web` 全无鉴权**，
+  而 `/api/agent/start`、`/api/sessions` 写面同站暴露 —— 接 PWA 前必须先上设备访问密钥；
+  ③ 前端**不进本仓**（TODO P1 原判，`apps/neobot-desktop` 迁出是既成教训）。
+  ⚠️ 清单明确 PWA 与 N6.3 是两件事：PWA 走**已存在的只读面**，不依赖被裁决「不开」的 N6.3。
+  排期仍待主人点头。
 - [ ] P1：先定「本仓只提供只读 HTTP 快照（会话/文件），前端在跨仓做」——**不把前端塞进本仓**（本仓已迁出 `apps/neobot-desktop` 的教训）。
 - 验收：主人点头后再排期；未点头不动。
 
