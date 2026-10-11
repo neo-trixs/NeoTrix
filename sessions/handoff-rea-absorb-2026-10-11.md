@@ -56,8 +56,11 @@ KnowledgeMiner clone 产物（`langchain-ai-langchain/`、`sonos-tract/`、`hugg
 
 ## 5. 下一步（按优先级排序）
 
-1. **提交**：`git add` 本会话 3 个入库文件 → `git commit --only`（AGENTS.md：共享 index 下禁 `-A`）；
-   提交后必须 `git log -S` 自查归属（本会话未提交，等他窗 clone 产物排除后再提，避免误扫进别人文件）。
+1. **提交**：用户已在交接后明确要求提交 ⇒ 已执行（`0a3e80678`）。
+   `git add` 本会话 4 个入库文件（2 .rs + 吸收记录 + 本 handoff）→ `git commit --only` 同 4 个路径
+   （AGENTS.md：共享 index 下禁 `-A`）。提交后 `git log -S` 自查归属通过：
+   `ProofAuthority`/`build_session_end_ledger` 只落本提交；他窗文件（`nt_store_messages.rs`、
+   clone 目录）未被扫入。命名门 0 违规。
 2. 他窗 clone 产物（`*.go`/5 个 clone 目录）归属由他窗处理，**不要**代删。
 3. 可选：`Epistemic` 与 `evidence_ledger` 的 limitations 面是否要收敛成同一 abstention 类型
    ——本会话**故意降级**（避免第三个平行类型），见吸收记录 §4。
@@ -100,21 +103,24 @@ KnowledgeMiner clone 产物（`langchain-ai-langchain/`、`sonos-tract/`、`hugg
 
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
-| `neotrix-core/src/l4_emotion/nt_memory/evidence_ledger/mod.rs` | 吸收 rea 保守闭合语义（+1,027） | ☐ 待提交（见 §5.1） ☐ patch 兜底 ☐ 弃用 |
-| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs` | G3 生产接线（+147） | ☐ 待提交（见 §5.1） ☐ patch 兜底 ☐ 弃用 |
-| `docs/architecture/ABSORPTION-REA-2026-10-11.md` | 吸收记录（untracked） | ☐ 待提交（见 §5.1） |
+| `neotrix-core/src/l4_emotion/nt_memory/evidence_ledger/mod.rs` | 吸收 rea 保守闭合语义（+1,027） | ☑ 已提交（`0a3e80678`） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs` | G3 生产接线（+147） | ☑ 已提交（`0a3e80678`） |
+| `docs/architecture/ABSORPTION-REA-2026-10-11.md` | 吸收记录 | ☑ 已提交（`0a3e80678`） |
+| `sessions/handoff-rea-absorb-2026-10-11.md` | 本交接 | ☑ 已提交（`0a3e80678`），本轮更新随跟进提交走 |
 | `crates/neotrix-neobot/src/nt_store/nt_store_messages.rs` | **非本会话改动** | 他窗负责，本会话未碰 |
 | 根目录 5 个 clone 产物 + `main.go` | **非本会话改动** | 他窗 KnowledgeMiner，本会话未碰 |
 
-> 说明：用户未要求提交，故 3 个本会话文件保持「待提交」并在 §5.1 给出确切命令；
-> 未用「留给下一个 agent」这种非法去向搪塞。
+> 说明：用户在交接后明确要求提交 ⇒ 4 个文件已入 `0a3e80678`（§8.2 表格已更新为事实）；
+> 提交后 `git status --porcelain` 只剩他窗 5 个 clone 目录（本会话零残留未提交）。
 
 ### 8.3 门状态
 
 - `nt_worktree_gate.sh check` exit code：**3**（实测 `WTG_EXIT=3`，**不是 0** —— 本节首版凭印象写了 0，实测后改正）。
   归因：主树 9 处未提交改动里 **7 项是他窗 WIP**（`crates/neotrix-neobot/src/nt_store/nt_store_messages.rs`
   + 根目录 5 个 KnowledgeMiner clone 产物 + `main.go`），本会话 3 个文件**尚未提交**（§5.1）
-  ⇒ 属「他窗 WIP + 本会话待提交」混合态，**不是**本会话引入的代码缺陷。
+  ⇒ 彼时属「他窗 WIP + 本会话待提交」混合态；本会话部分随后已入 `0a3e80678`。
+  截止本轮更新：`git status --porcelain` 只剩他窗 5 个 clone 目录 + `main.go`
+  （`nt_store_messages.rs` 他窗已自提交 `79555d132`）⇒ 本会话**零残留未提交**。
 - `cargo xl`（`cargo test -p neotrix --lib`）：☑ **是**，13,250 passed / 0 failed
 - `cargo check -p neotrix --lib`：☑ **是**，RC=0
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
