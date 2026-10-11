@@ -286,10 +286,46 @@ def items_of(path, lang):
     return items
 
 
+def _gitignored_topdirs(root):
+    """返回**顶层**被 .gitignore 忽略的目录名集合。
+
+    2026-10-10：本仓有整棵 vendored 依赖 `huggingface-candle/`（.gitignore:125，
+    git 跟踪数 0），其 `candle-transformers/src/models` 是**含 .rs 的 models 目录**，
+    于是被下面的 SOFT_SKIP 规则正确地下探 —— 结果 CODE-TOPOLOGY.md 里
+    huggingface 提及从 33 条涨到 77 条。软跳过没错，错在**根本不该进这棵树**。
+
+    ⇒ 规则：`build`/`models` 只在**本仓跟踪的**源码树里谈跳过；
+    被 gitignore 的 vendored 根一律不进。逐个顶层目录问一次 git，代价可忽略，
+    且新引入的 vendored 根自动生效，不必再往 HARD_SKIP 里加名字。
+    """
+    names = set()
+    try:
+        import subprocess
+        out = subprocess.run(
+            ["git", "-C", root, "ls-files"],
+            capture_output=True, text=True, timeout=120,
+        )
+        if out.returncode != 0:
+            return names
+        tracked = {ln.split("/", 1)[0] for ln in out.stdout.splitlines() if "/" in ln}
+    except Exception:
+        return names
+    try:
+        for entry in os.listdir(root):
+            p = os.path.join(root, entry)
+            if os.path.isdir(p) and entry not in tracked:
+                # 该顶层目录没有任何被跟踪文件 ⇒ 是 vendored / 生成物
+                names.add(entry)
+    except OSError:
+        pass
+    return names
+
+
 def main():
     root = sys.argv[sys.argv.index("--root") + 1] if "--root" in sys.argv else "."
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else ".project-map/codemap.json"
     root = os.path.abspath(root)
+    ignored_top = _gitignored_topdirs(root)
     files = []
     for dirpath, dirnames, filenames in os.walk(root):
         keep = []
@@ -297,6 +333,9 @@ def main():
             if d in HARD_SKIP_DIRS:
                 continue
             if d.startswith(".") and d != ".github":
+                continue
+            if dirpath == root and d in ignored_top:
+                # 顶层 vendored 根（git 跟踪数 0），整棵不进
                 continue
             if d in SOFT_SKIP_DIRS:
                 # 软跳过：仅当该目录**不含任何源码文件**时才认定它是生成物。
