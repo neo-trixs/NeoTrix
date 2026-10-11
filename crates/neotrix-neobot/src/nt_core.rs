@@ -827,6 +827,49 @@ mod tests {
     /// 起一个真 socket 的 mock 晶体服务端，逐条断言客户端做对了：
     /// ① URL 拼成 `/v1/capabilities/invoke`；② 带 `Authorization` 头；
     /// ③ 请求体是 `{id, input}`；④ **非 2xx 也读 body**（`known` 自救线索不丢）。
+    /// 把一个 HTTP 请求**读完整**再返回文本。
+    ///
+    /// ⛔ 为什么需要它：`TcpStream::read()` 一次调用只返回「当前可读」的字节，
+    /// TCP 分片时是半个请求。测试里曾因此偶发红（25% 概率）——修测试，不是修被测码。
+    /// 判据：读到头终止 `\r\n\r\n`，再按 `Content-Length` 补齐 body。
+    fn read_full_http_request(sock: &mut std::net::TcpStream) -> String {
+        use std::io::Read;
+        let mut buf: Vec<u8> = Vec::with_capacity(4096);
+        let mut chunk = [0u8; 4096];
+        loop {
+            match sock.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    // 头已到齐 ⇒ 视 Content-Length 决定还要不要读 body。
+                    if let Some(hdr_end) = find_subslice(&buf, b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&buf[..hdr_end]).to_lowercase();
+                        let need = content_length(&head);
+                        let have = buf.len() - (hdr_end + 4);
+                        if have >= need {
+                            break;
+                        }
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(_) => break,
+            }
+        }
+        String::from_utf8_lossy(&buf).to_string()
+    }
+
+    fn find_subslice(hay: &[u8], needle: &[u8]) -> Option<usize> {
+        hay.windows(needle.len()).position(|w| w == needle)
+    }
+
+    fn content_length(head_lower: &str) -> usize {
+        head_lower
+            .lines()
+            .find_map(|l| l.strip_prefix("content-length:"))
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(0)
+    }
+
     #[test]
     fn invoke_capability_over_real_socket_roundtrip() {
         use std::io::{Read, Write};
@@ -838,9 +881,12 @@ mod tests {
             let mut seen = Vec::new();
             for _ in 0..2 {
                 let (mut sock, _) = listener.accept().expect("accept");
-                let mut buf = vec![0u8; 8192];
-                let n = sock.read(&mut buf).expect("read");
-                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                // ⛔ 2026-10-11 修 flaky：原先只 `read()` **一次**。TCP 不保证把
+                // 一个请求装进单个 segment —— 分片时只拿到半个请求行，
+                // 于是 `seen[0].starts_with("POST /v1/…")` 偶发失败
+                // （实测连跑 4 次红 1 次，失败模式「间歇」而非「稳定红」）。
+                // 这不是被测代码的错，是测试自己的读法不对。
+                let req = read_full_http_request(&mut sock);
                 seen.push(req.clone());
                 // 第一轮 200；第二轮 404（非 2xx，body 里带 `known`）。
                 let (status, body) = if seen.len() == 1 {

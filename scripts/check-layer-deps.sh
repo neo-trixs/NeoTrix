@@ -38,13 +38,21 @@ BASELINE="scripts/layer-deps-baseline.txt"
 STRICT=0
 UPDATE=0
 
-case "${1:-}" in
-  "")                STRICT=0 ;;
-  --strict)          STRICT=1 ;;
-  --update-baseline) UPDATE=1 ;;
-  -h|--help)         sed -n '2,30p' "$0"; exit 0 ;;
-  *) echo "unknown arg: $1 (use --strict | --update-baseline)" >&2; exit 2 ;;
-esac
+# 2026-10-11 修：原 `case "${1:-}"` **只读第一个参数** ⇒ `--strict --update-baseline`
+# 会让第二个被**静默忽略**，而本脚本第 239 行自己的提示恰恰让人
+# 「re-run --update-baseline to ratchet down」时带上 --strict —— 提示与行为矛盾。
+# 改为遍历全部参数；组合可用；未知参数**报错而非忽略**（忽略比报错危险：
+# 它会让人以为已经做了想做的事）。
+while [ $# -gt 0 ]; do
+  case "$1" in
+    "")                shift ;;
+    --strict)          STRICT=1 ;;
+    --update-baseline) UPDATE=1 ;;
+    -h|--help)         sed -n '2,30p' "$0"; exit 0 ;;
+    *) echo "unknown arg: $1 (use --strict | --update-baseline)" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 command -v rg >/dev/null 2>&1 || { echo "rg (ripgrep) not found in PATH" >&2; exit 2; }
 [ -d "$SRC" ] || { echo "source dir not found: $SRC (run from repo root)" >&2; exit 2; }
