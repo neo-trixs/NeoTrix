@@ -162,16 +162,6 @@ pub enum RejectReason {
     /// 但必须把该错误**显式带出来** —— 否则「插件目录坏了」在界面上等于
     /// 「插件功能不存在」，两者用户无法区分。
     PluginDir { detail: String },
-    /// 插件清单的**契约缺口**（2026-10-11 逆向重构, DSH 工具层契约）。
-    ///
-    /// ⛔ 与 [`RejectReason::PluginDir`] 是两件事, **不可合并**：
-    /// 前者 = 插件**读不出来**（部署的错），后者 = 插件**读得出来但契约不齐**
-    /// （作者的错）。后者不阻断加载 —— manifest 照样能用, 只是
-    /// 「入参靠猜 / 结果边界未知」这两件事必须被说出来。
-    ///
-    /// 熔炼自 dsh `docs/specs/plugin.host.md`：「单工具单文件，包含声明、
-    /// JSON Schema 与 execute 编排」+ rea「缺覆盖 = unknown 而非 absence」。
-    PluginContract { detail: String },
 }
 
 /// 数据源的闭合集合。
@@ -460,18 +450,16 @@ pub fn assemble_with_plugins(
     // 2026-10-11 逆向重构 (DSH 工具层契约 + rea 缺口纪律):
     // 插件清单的**契约缺口**必须在启动期成为一条可观测事实, 而不是等模型
     // 首次调用时才发现「参数只能靠猜」。缺 `input_schema` / 缺 `authority`
-    // 是 blocking 缺口 —— 但**不阻断插件加载**（那会破坏既有 manifest）,
-    // 只按「非致命但已记录」进 rejections，与本函数既有的错误隔离同律。
-    // ⛔ 空插件表 ⇒ (0, []) ⇒ 一条 rejection 都不产生: 「没装插件」不是缺陷。
-    for gap in crate::nt_plugins::audit_registered().1 {
-        rejects.push(SurfaceRejection {
-            id: format!("<plugin-contract> {gap}"),
-            reason: RejectReason::PluginContract {
-                detail: gap.clone(),
-            },
-            stage: Stage::Load,
-        });
-    }
+    // 是 blocking 缺口 —— 但**不阻断插件加载**（那会破坏既有 manifest）。
+    //
+    // ⛔ 落在 `contract_warnings` 而**不是** `rejections`：后者语义是
+    // 「该组件**没装配**」，把「已装配但契约不齐」塞进去 = 对用户撒谎
+    // （MCP server 明明能调，界面却报「被拒绝」）。两件事不可合并 —— 与本文件
+    // 对 [`RejectReason::UnknownNeeds`] / [`RejectReason::UnboundNeeds`] 的
+    // 分立纪律同律。缺口进独立字段 ⇒ 可观测、非致命、语义不串味。
+    //
+    // ⛔ 空插件表 ⇒ (0, []) ⇒ 一条 warning 都不产生: 「没装插件」不是缺陷。
+    let contract_warnings = crate::nt_plugins::audit_registered().1;
     let (mut specs, mut load_rejects) = reg.assemble_with(bound_needs);
     rejects.append(&mut load_rejects);
     // 插件带 `trust` 的清单在此登记 —— ⚠️ 本期插件 manifest **只有工具语义**
@@ -482,6 +470,7 @@ pub fn assemble_with_plugins(
         surfaces: std::mem::take(&mut specs),
         rejections: std::mem::take(&mut rejects),
         plugin_surfaces: 0,
+        contract_warnings,
     }
 }
 
@@ -511,6 +500,21 @@ pub struct AssembledSurfaces {
     pub rejections: Vec<SurfaceRejection>,
     /// 插件贡献的表面数。**当前恒为 0**（见 [`assemble_with_plugins`] 的诚实标注）。
     pub plugin_surfaces: usize,
+    /// 插件清单的**契约缺口**（2026-10-11 逆向重构, DSH 工具层契约）。
+    ///
+    /// ⛔ 与 [`AssembledSurfaces::rejections`] 是两件事, **不可合并**：
+    /// 后者 = 该组件**没装配**（部署的错），本字段 = 组件**已装配但契约不齐**
+    /// （作者的错）。塞进 `rejections` 会让界面说「插件没加载」—— 而它其实
+    /// 能调用，只是「入参靠猜 / 结果边界未知」。
+    ///
+    /// 熔炼自 dsh `docs/specs/plugin.host.md`（「单工具单文件，包含声明、
+    /// JSON Schema 与 execute 编排」）+ rea「缺覆盖 = unknown 而非 absence」。
+    /// 一条都空 ⇒ 无插件、或全部契约齐备（**不代表**「无插件」，见
+    /// [`nt_plugins::audit_registered`]）。
+    ///
+    /// `serde(default)`：旧版本序列化的装配快照（无此键）仍可反序列化。
+    #[serde(default)]
+    pub contract_warnings: Vec<String>,
 }
 
 #[cfg(test)]
@@ -729,6 +733,49 @@ mod tests {
         // 内置四组件**必须**在（缺一个就是回归，不是「按需加载」）。
         assert_eq!(got.surfaces.len(), 4, "{:?}", got.surfaces);
         assert_eq!(got.plugin_surfaces, 0, "本期插件 manifest 无表面字段");
+        // ⛔ 契约缺口**不进** rejections（另一字段, 见下一条测试）；
+        //    rejections 只保留「没装配」语义 ⇒ 断言它为 0 与全局注册表状态
+        //    **解耦**，不会因他测试往全局表注册了 manifest 而偶发红。
+        assert_eq!(
+            got.rejections.len(),
+            0,
+            "契约缺口不得混入 rejections: {:?}",
+            got.rejections
+        );
+    }
+
+    /// 契约缺口的**生产触发测试**（L8: 保证须能被触发 + 被消费为门 + 不串语义）。
+    ///
+    /// 注意走**目录真源**路径: `nt_plugins::init` 是 `*all = loaded;` **整表替换**
+    /// ⇒ 用 `register_one` 塞进全局表的条目会被 init 擦掉。生产里 manifest 的
+    /// 来源就是 `plugins/` 目录, 所以 probe 也必须以文件形式落进去。
+    #[test]
+    fn contract_gap_lands_in_warnings_not_rejections() {
+        let tmp = crate::nt_testutil::temp_dir("nt_surface_contract_gap");
+        let name = "surface_contract_gap_probe";
+        std::fs::create_dir_all(tmp.join("plugins")).expect("mkdir plugins dir");
+        // 老式 4 字段 manifest（2026-10-11 之前的样子）⇒ 契约必然不齐。
+        std::fs::write(
+            tmp.join("plugins").join(format!("{name}.json")),
+            serde_json::json!({
+                "name": name,
+                "command": "/bin/cat",
+                "args": []
+            })
+            .to_string(),
+        )
+        .expect("write probe manifest");
+        let got = assemble_with_plugins(&tmp, host_bound_needs());
+        assert!(
+            got.contract_warnings.iter().any(|w| w.contains(name)),
+            "契约缺口必须进 contract_warnings: {:?}",
+            got.contract_warnings
+        );
+        assert!(
+            got.rejections.iter().all(|r| !r.id.contains(name)),
+            "契约缺口不得出现在 rejections(那=宣称没装配): {:?}",
+            got.rejections
+        );
         assert_eq!(got.rejections.len(), 0, "{:?}", got.rejections);
     }
 }

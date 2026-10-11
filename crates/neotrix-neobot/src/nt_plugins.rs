@@ -331,6 +331,21 @@ pub fn is_registered(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// 生产启动位: 装载目录真源 + 返回契约缺口摘要（2026-10-11 R-P79 接线）。
+///
+/// `init` 是 `*all = loaded;` **整表替换** ⇒ 调用后全局表 == 刚装载的目录内容,
+/// 此时 `audit_registered()` 审计的就是**本次真正上桌**的插件, 不掺任何历史残留。
+///
+/// 生产消费方: `bin/neobot.rs` `cmd_run`（agent 工具执行链
+/// `nt_agent.rs:909 execute_tool:1420 lookup:1433` 的上游）—— 没有这一步,
+/// `data_dir/plugins/*.json` 在生产里永远加载不进来（缺陷: init 生产调用方为零）。
+///
+/// 目录读不了 ⇒ `Err` 由调用方决定是否致命（CLI 选择打日志继续, 不杀 run）。
+pub fn init_and_audit(data_dir: &Path) -> Result<Vec<String>, NtBotError> {
+    init(data_dir)?;
+    Ok(audit_registered().1)
+}
+
 /// 通过名字取回 manifest, 供 execute 路由。
 pub fn lookup(name: &str) -> Option<PluginManifest> {
     reg()
@@ -602,5 +617,28 @@ mod tests {
         assert!(gaps.iter().any(|g| g.contains("audit_incomplete_legacy")),
                 "契约不齐的插件必须出现在缺口摘要里: {gaps:?}");
         assert!(complete < 1 || gaps.len() > 0);
+    }
+
+    /// `init_and_audit` 生产位: 装载**目录真源**后审计的就是本次上桌的插件。
+    /// （`init` 是整表替换 ⇒ 审计不掺历史残留, 这是它与裸 `audit_registered` 的差别。）
+    #[test]
+    fn init_and_audit_reports_gaps_from_dir_truth() {
+        let tmp = crate::nt_testutil::temp_dir("nt_plugins_init_audit");
+        // 空/缺目录 ⇒ Ok 且零警告: 「没装插件」不是缺陷, 不得报警。
+        let empty = init_and_audit(&tmp).expect("empty dir must be ok");
+        assert!(empty.is_empty(), "空目录不得报缺口: {empty:?}");
+        // 落一个老式 manifest（4 字段, 2026-10-11 之前的样子）⇒ 装载后必须报它的缺口。
+        std::fs::create_dir_all(tmp.join("plugins")).expect("mkdir plugins");
+        std::fs::write(
+            tmp.join("plugins").join("init_audit_probe.json"),
+            serde_json::json!({"name":"init_audit_probe","command":"/bin/cat","args":[]})
+                .to_string(),
+        )
+        .expect("write probe");
+        let gaps = init_and_audit(&tmp).expect("init+audit");
+        assert!(
+            gaps.iter().any(|g| g.contains("init_audit_probe")),
+            "目录真源里的契约不齐必须被报出: {gaps:?}"
+        );
     }
 }

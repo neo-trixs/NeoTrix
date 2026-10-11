@@ -964,6 +964,18 @@ fn cmd_run(
     stream: bool,
 ) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
+    // 2026-10-11 R-P79: 插件表在 run 进程内装载（目录真源 = data_dir/plugins）。
+    // 没有这一步, `nt_agent::execute_tool` 的 `nt_plugins::lookup` 永远 miss ——
+    // `init` 生产调用方为零是本仓已记录缺陷（nt_surface.rs 段头 #2）, 此处收口。
+    // 契约缺口与装载失败都**不杀 run**: 打日志继续, 与 nt_surface 错误隔离同律。
+    match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
+        Ok(warnings) => {
+            for w in warnings {
+                eprintln!("neobot: plugin contract gap: {w}");
+            }
+        }
+        Err(err) => eprintln!("neobot: plugin dir not loaded: {err}"),
+    }
     let store = open_store(&cfg)?;
     let engine = resolve_run_engine(&mut cfg, &store, engine_name, provider_name, model_override)?;
     // CLI 发起方记名：NEOBOT_ACTOR（默认 bot；定时/自动化用 routine 名）。

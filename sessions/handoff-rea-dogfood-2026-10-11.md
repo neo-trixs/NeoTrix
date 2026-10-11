@@ -28,15 +28,28 @@
       `nt_plugins` 13 passed；变异 A/B **均见红**（4 failed / 2 failed）后还原；
       `nt_lock_audit` 0 命中；主 crate `cargo check` RC=0。
 - [x] **落账**：本文件 + `notes/rea-dogfood-neobot-recon-2026-10-11.md` §6。
+- [x] **8caf98b74 已提交**（归属自查: 4 文件最近改动均为本会话, 无人扫入）。
+- [x] **语义修正**（同日续作）：契约缺口**从 `rejections` 移出**，改独立字段
+      `AssembledSurfaces::contract_warnings` —— rejections 语义是「没装配」，
+      塞进去 = 界面谎称插件被拒绝。并消除一处**顺序依赖偶发红**
+      （全局注册表被他测试污染 ⇒ rejections 断言）。
+- [x] **R-P79 真生产接线**：`bin/neobot.rs` `cmd_run` 调
+      `nt_plugins::init_and_audit(&cfg.data_dir)`，缺口打 stderr、装载失败不杀 run。
+      此前 `init` 生产调用方为零（nt_surface.rs 段头已记录的缺陷 #2）⇒
+      生产里 lookup 永远 miss。**真实冒烟实证**：`NEOBOT_DATA_DIR=/tmp/... neobot run`
+      打出 `plugin contract gap: smoke_legacy v0 auth=undeclared(未声明) ...`，
+      run 正常 `status=done`。
+- [x] **变异 C**：`init_and_audit` 恒返回空 ⇒ 单测见红（1 failed），还原后 14/14 绿。
 
 ## 4. 本会话改动文件
 
 | 文件 | 改动 | 可独立提交 |
 |---|---|---|
-| `crates/neotrix-neobot/src/nt_plugins.rs` | 契约层 + 审计 + 9 测试 | ✅ |
-| `crates/neotrix-neobot/src/nt_surface.rs` | `RejectReason::PluginContract` + 启动期接线 | ✅ |
+| `crates/neotrix-neobot/src/nt_plugins.rs` | 契约层 + 审计 + `init_and_audit` + 10 测试 | ✅ |
+| `crates/neotrix-neobot/src/nt_surface.rs` | `contract_warnings` 字段（语义修正后）+ 触发测试 | ✅ |
 | `crates/neotrix-neobot/src/nt_mcp_bridge.rs` | MCP 权威申报 + 测试字面量 | ✅ |
 | `crates/neotrix-neobot/src/nt_self_forge.rs` | forge 权威/schema 申报 | ✅ |
+| `crates/neotrix-neobot/src/bin/neobot.rs` | `cmd_run` 接 `init_and_audit`（真生产入口） | ✅ |
 | `notes/rea-dogfood-neobot-recon-2026-10-11.md` | 取证 + 重构实录（notes/ gitignored，只在磁盘） | ➖ |
 | `sessions/handoff-rea-dogfood-2026-10-11.md` | 本文件 | ✅ |
 
@@ -47,9 +60,16 @@
    动词白名单 / genapi / RESTful 路由 —— 均因 neobot 约束不同而**判为不适用**，
    非遗漏。若要推进，建议先做「插件入参 schema 的实际校验」（当前 schema 只审计不执行）。
 
-## 6. 阻塞点
+## 6. 阻塞点与事故记录
 
-- 无（编译/测试/门全绿）。
+- 无阻塞。
+- ⚠️ **并发覆盖事故**（已收口）：本会话对 `bin/neobot.rs` 的未提交编辑被他窗
+  `300207d1c`/`5309f0d56`/`1c71ec209`（N6.1 quota 系列，含改同一文件）覆盖，
+  冒烟静默跑旧二进制 ⇒ 一次「看着绿实则没跑」。教训：**共享工作树里改 bin 后
+  立即编译+冒烟+提交**；`strings target/debug/<bin> | rg <新字符串>` 是验证
+  「二进制真含新代码」的廉价判据。
+- ℹ️ 他窗 `nt_quota_probe` 并行下端口争用曾致本会话全量跑出 1 红（非本会话引入，
+  隔离复跑 7/7 绿）；他已在 `1c71ec209` 修掉根因。
 
 ## 7. 给接手会话的话
 
@@ -68,7 +88,7 @@
 
 ### 8.2 未提交改动去向
 
-见 §4 表；提交后由 §5.1 执行，本文件与笔记随之记录。
+见 §4 表；`8caf98b74` 已提交并自查，本轮续作随下一提交落账。
 
 ### 8.3 门状态
 
