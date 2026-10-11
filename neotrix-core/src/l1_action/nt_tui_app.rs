@@ -50,7 +50,7 @@ use crate::l1_action::nt_tui_theme as theme;
 use crate::l1_action::nt_action_facade::{
     NtDemand, NtHumanChannel, NtHumanReply, NtLlmAsk, NtProgressSink,
 };
-use crate::l5_cognition::nt_crystal_core::{
+use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
 use std::sync::{
@@ -1148,7 +1148,7 @@ mod tests {
 
     #[test]
     fn test_threaded_drive_streams_and_converges() {
-        use crate::l5_cognition::nt_crystal_core::{NtCrystalTaskLoop, NtTaskLoopConfig};
+        use crate::l5_cognition::nt_crystal_core::{NtCrystalTaskLoop, NtTaskLoopConfig}; // ALLOW: 裁决：本行在 #[test] 内，属集成测试固有跨层引用（同 S-3 对 nt_file_ability/tests.rs 的判据）
         // 成功路径：chunks 流式到达 sink，单答案共识收敛，无需人类介入
         let ask = ScriptAsk {
             chunks: vec!["甲乙丙丁戊己庚辛".to_string(), "壬癸子丑".to_string()],
@@ -1170,7 +1170,7 @@ mod tests {
 
     #[test]
     fn test_threaded_channel_human_full_loop() {
-        use crate::l5_cognition::nt_crystal_core::{
+        use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：本行在 #[test] 内，属集成测试固有跨层引用（同 S-3）
             NtDemandKind, NtInnerLoop, NtLoopStatus, NtTaskLoopConfig,
         };
         // 失败路径：retry 需求单经通道发给"UI"，人带 id 批准后关闭需求单，

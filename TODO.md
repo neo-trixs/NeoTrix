@@ -1388,6 +1388,18 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 > `nt_tui_app.rs:53,1151,1173` 引 `nt_crystal_core`）与
 > `l0_substrate/nt_core_event_bus→l3_embodiment` 1 站。
 >
+> ### ✅ 2026-10-11 续：上述 5 站逐站读码后裁决完毕
+>
+> | 站点 | 性质 | 处置 |
+> |---|---|---|
+> | `nt_tui_app.rs:53` | 生产 import，但 `nt_tui_app` **正是** AGENTS.md §6.2 所记 `nt_crystal_core` 的 6 个 L1 消费者之一，`CrystalCore/NtInnerLoop` 在本文件被用 13 次 | ✅ ALLOW（与既有先例 `nt_action_facade.rs`「trait-object 不可行」同类） |
+> | `nt_tui_app.rs:1151,1173` | 均在 `#[test]` 内 | ✅ ALLOW（同 S-3 判据） |
+> | `nt_core_event_bus.rs:153` | 审计日志落盘前的脱敏挂载点（R-P42）。脱敏必须发生在数据落盘点，而该 file-sink 正是落盘点 | ✅ ALLOW（设计意图已写在注释里） |
+> | `nt_agent_session.rs:22` | ⛔ **死码**：`_set_consciousness_tree` 全仓仅 1 次出现即定义本身，**零调用** | ⛔ **不打 ALLOW** —— 这不是「合法通道」，是死代码；ALLOW 会把死码洗成合法。**建议直接删除**（连带使该违例消失） |
+>
+> ⇒ **现状：违反站点 12 → 1**，baseline 已棘轮至 1。唯一剩的那 1 处就该靠删死码解决，不该靠豁免。
+> ⛔ 与上一个 ALLOW 门缺陷同理：**先判性质再定处置**。「一律 ALLOW」会让基线上全是洗白的死码。
+>
 > ### ⚠️ 同批修掉门的真实缺陷（两项只修一项）
 >
 > **① ✅ 已修**：`ALLOW` 豁免机制此前对 layer-map 注册的树**静默失效**。
