@@ -123,14 +123,30 @@ impl NeobotStore {
     }
 
     /// 读额度窗口（按 `window_start` 倒序；`kind` 过滤可选）。
+    ///
+    /// ⛔ **分两条 SQL 而非 `WHERE (?1 IS NULL OR window_kind = ?1)`**：
+    /// 实测 EXPLAIN QUERY PLAN，那个 OR 写法即使建了
+    /// `idx_quota_windows_kind_start` 也**用不上**——plan 是
+    /// `SCAN quota_windows` + `USE TEMP B-TREE FOR ORDER BY`（OR 无法下推成索引 range）；
+    /// 换成 `WHERE window_kind = ?1` 才 `SEARCH … USING INDEX`。
+    /// ⇒ 十万行量级下这个差别就是「全表扫+排序」vs「索引定位」。
     pub fn list_quota_windows(&self, kind: Option<&str>) -> Result<Vec<QuotaWindow>, NtBotError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT key_env,engine,model,window_kind,window_start,tokens_in,tokens_out,cost_usd,updated_at
-             FROM quota_windows
-             WHERE (?1 IS NULL OR window_kind = ?1)
-             ORDER BY window_start DESC, key_env ASC, engine ASC, model ASC",
-        )?;
-        let rows = stmt.query_map(params![kind], |r| {
+        const COLS: &str =
+            "key_env,engine,model,window_kind,window_start,tokens_in,tokens_out,cost_usd,updated_at";
+        let sql = match kind {
+            // 有过滤：走索引。
+            Some(_) => format!(
+                "SELECT {COLS} FROM quota_windows WHERE window_kind = ?1 \
+                 ORDER BY window_start DESC, key_env ASC, engine ASC, model ASC"
+            ),
+            // 无过滤：全量，按主需求序（无法用 (window_kind,window_start) 索引，过滤列不存在）。
+            None => format!(
+                "SELECT {COLS} FROM quota_windows \
+                 ORDER BY window_start DESC, key_env ASC, engine ASC, model ASC"
+            ),
+        };
+        let mut stmt = self.conn.prepare(&sql)?;
+        let mapper = |r: &rusqlite::Row<'_>| -> rusqlite::Result<QuotaWindow> {
             Ok(QuotaWindow {
                 key_env: r.get(0)?,
                 engine: r.get(1)?,
@@ -142,10 +158,21 @@ impl NeobotStore {
                 cost_usd: r.get(7)?,
                 updated_at: r.get(8)?,
             })
-        })?;
+        };
         let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
+        match kind {
+            Some(k) => {
+                let rows = stmt.query_map(params![k], mapper)?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
+            None => {
+                let rows = stmt.query_map([], mapper)?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
         }
         Ok(out)
     }

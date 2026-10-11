@@ -1161,7 +1161,18 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 
 ### N6.6 · 已知技术债（登记，非本轮）
 - [ ] `deliver_result` 生产零调用（worker 池计划的未来基础，**不删**）。
-- [ ] `quota_windows` 为快照法 ⇒ 大 ledger 上每次快照是全表扫描（单机可接受；十万行后需加索引或改为物化）。
+- [x] ~~`quota_windows` 大 ledger 索引~~ —— ✅ 2026-10-11 已加，并**实测确认索引真被采用**。
+  ① 建 `idx_quota_windows_kind_start ON quota_windows(window_kind, window_start)`
+     （PK 前导列是 `key_env`，对出表查询无帮助）。
+  ② ⛔ 关键：`list_quota_windows` 原写 `WHERE (?1 IS NULL OR window_kind = ?1)`，
+     实测 EXPLAIN QUERY PLAN **用不上索引**（OR 无法下推成索引 range，plan 为
+     `SCAN` + `USE TEMP B-TREE FOR ORDER BY`）⇒ 只建索引等于没建。
+     改为**按 kind 分两条 SQL**：有过滤走 `WHERE window_kind=?1`
+     （plan：`SEARCH … USING INDEX` ✅），无过滤才全扫。
+     残留 `TEMP B-TREE FOR LAST 3 TERMS OF ORDER BY` 是 tiebreaker 列
+     （key_env/engine/model），非全表排序，代价有界。
+  ⚠️ 方法论：「建了索引」≠「索引被用」。本条靠 EXPLAIN 证伪过一次半成品修法
+     ——**绿色 ≠ 有效**（LESSONS-2026-10-07 L8）。
 - [x] `nt_channel_serve` worker 无池上限（每消息一线程）；极端并发需补有界池 + 背压。**2026-10-08 P1-1 落地**：`WorkerPool` 限 max=8，满员本批退回同步路径；吸收来源：Captain_Who `docs/architecture/multi-agent.md` → `ABSORPTION-CAPTAIN-WHO-2026-10-08.md` §3。
 - [x] `ChatMessage` 读行位置元组 —— ✅ 2026-10-11 已改为**按列名**取。
   原 `r.get(0..6)` 的位置读法有个**不报错的失败形态**：SELECT 是

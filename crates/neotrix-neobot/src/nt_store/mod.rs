@@ -317,6 +317,11 @@ impl NeobotStore {
                 cost_usd REAL NOT NULL DEFAULT 0.0,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (key_env, engine, model, window_kind, window_start));
+              -- 出表按 `window_kind` 过滤 + `ORDER BY window_start DESC`（`list_quota_windows`）。
+              -- PK 的前导列是 `key_env`，对该查询无帮助 ⇒ 补一条 (window_kind, window_start)
+              -- 覆盖索引，防十万行量级后每次出表全表扫+排序。
+              CREATE INDEX IF NOT EXISTS idx_quota_windows_kind_start
+                ON quota_windows(window_kind, window_start);
               -- N6.1 人工声明的额度上限（**不是探针读来的**）：`limit_*`
               -- 可空 = 未设；`source` 记来源（manual/探针名）⇒ 出表时
               -- 不把「人填的」说成「供应商报的」。
