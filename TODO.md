@@ -1154,7 +1154,15 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 - [ ] `deliver_result` 生产零调用（worker 池计划的未来基础，**不删**）。
 - [ ] `quota_windows` 为快照法 ⇒ 大 ledger 上每次快照是全表扫描（单机可接受；十万行后需加索引或改为物化）。
 - [x] `nt_channel_serve` worker 无池上限（每消息一线程）；极端并发需补有界池 + 背压。**2026-10-08 P1-1 落地**：`WorkerPool` 限 max=8，满员本批退回同步路径；吸收来源：Captain_Who `docs/architecture/multi-agent.md` → `ABSORPTION-CAPTAIN-WHO-2026-10-08.md` §3。
-- [ ] `ChatMessage` 读行仍按位置元组（`r.get(0..5)`）；新增两列后**不要再插中间列**。
+- [x] `ChatMessage` 读行位置元组 —— ✅ 2026-10-11 已改为**按列名**取。
+  原 `r.get(0..6)` 的位置读法有个**不报错的失败形态**：SELECT 是
+  `id,convo_id,role,text,created_at,rowid,compaction_head_seq`，一旦有人往中间
+  插一列，而新旧两列类型相同（都是 TEXT），rusqlite 按索引取**不报错**，
+  只是读错值 —— 形如「role 读到 id」。无 panic、无 error，只是内容错了。
+  ⇒ 改为 `r.get("id")` / `r.get("rowid")` 等按列名取，与 SELECT 书写顺序解耦。
+  代价是每行多 7 次列名查找（本 crate 零热点路径，可忽略）。
+  ⛔ 本条原注「新增两列后不要再插中间列」是**让代码给读法让路**；
+     现在读法不再依赖顺序，该约束随之作废。
 
 > **本轮（2026-10-08 收口）已落地且验证过的**：N1 `/stop` worker 解耦 + 真并发回归 ·
 > N2 占位→编辑 + 流式增量编辑 + Telegram e2e · N3 `CostPolicy` 上移 neotrix-types + 蒸馏死循环 +

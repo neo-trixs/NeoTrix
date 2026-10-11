@@ -179,14 +179,22 @@ impl NeobotStore {
              ORDER BY rowid ASC LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![convo_id, after_seq, limit], |r| {
+            // ⛔ 2026-10-11 订正（TODO N6.6「ChatMessage 位置元组读行」）：
+            // 原先全部按位置 `r.get(0..6)` 读。那样**只有把新列追加到 SELECT 末尾**
+            // 才安全 —— 一旦有人往中间插一列，全部字段**静默错位**：rusqlite 按
+            // 索引取不到会报错，但若两列类型相同（都是 TEXT）就**不报错、读错值**。
+            // 形如「消息 role 读到 id」—— 无 panic、无 error，只是内容错了。
+            //
+            // 改为**按列名**取：与 SELECT 的书写顺序解耦，列在任何位置都读对。
+            // 代价是每行多 7 次列名查找（本 crate 零热点路径，可忽略）。
             Ok(ChatMessage {
-                id: r.get(0)?,
-                convo_id: r.get(1)?,
-                role: r.get(2)?,
-                text: r.get(3)?,
-                created_at: r.get(4)?,
-                seq: r.get(5)?,
-                compaction_head_seq: r.get(6)?,
+                id: r.get("id")?,
+                convo_id: r.get("convo_id")?,
+                role: r.get("role")?,
+                text: r.get("text")?,
+                created_at: r.get("created_at")?,
+                seq: r.get("rowid")?,
+                compaction_head_seq: r.get("compaction_head_seq")?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
