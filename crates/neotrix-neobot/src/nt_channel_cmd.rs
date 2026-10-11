@@ -77,7 +77,7 @@ pub fn help_text(channel_name: &str) -> String {
         "我是 {name}，跑在你自己机器上的本地 agent。\n\
          指令：\n\
          - `/new [标题]` 开一段新上下文（当前这段就此封存）\n\
-         - `/stop` 停掉正在跑的那一轮（当前不可用：跑轮同步，跑完才收得到新消息）\n\
+         - `/stop` 请求停掉正在跑的那一轮，停没停成由回执如实告（真的停了 / 递到了检查点 / 没得停）\n\
          - `/help` 这段话\n\
          - `/status` 看当前绑定与状态\n\
          \n\
@@ -377,12 +377,39 @@ mod tests {
         assert!(got.reply.contains("退出"), "要给出真正能生效的替代路径：{}", got.reply);
     }
 
+    /// `/stop` 的措辞**不许**做成静态能力声明（2026-10-11 订正 S-7）。
+    ///
+    /// 早先是「（当前不可用：跑轮同步…）」，并配了断言 `contains("当前不可用")`。
+    /// 那句只对 **IM** 成立、对**桌面为假** —— 桌面的 `/stop` 是另一次 IPC 调用，
+    /// 真的能停。于是 help 在桌面上成了谎话，而断言把谎话锁死了。
+    ///
+    /// ⇒ 新不变量：**不得做出在任一端为假的断言**。改为描述**行为 + 如实回执的承诺**：
+    /// 「请求停掉正在跑的那一轮，停没停成由回执如实告」。
+    /// 停没停成的三分支（Stopped / Signalled / NothingToStop）由
+    /// `StopState::text()` 在回执处据实说，help 只承诺「会如实告」。
+    ///
+    /// ⛔ 不按渠道分叉（`help_text` 已拿得到 `channel_name`）：渠道是**字符串 id**
+    /// 且在增（telegram/desktop/cli…），把真相写进分支等于每加一个渠道就要
+    /// 回来修一次文案 —— L2「硬编码资源标识会漂移，而结构门全都管不到」。
     #[test]
-    fn help_does_not_advertise_a_working_stop() {
+    fn help_makes_no_false_blanket_claim_about_stop() {
         let text = help_text("TG");
-        // `/stop` 得留着（用户会试），但要标出不可用。
+        // `/stop` 得留着（用户会试）。
         assert!(text.contains("/stop"));
-        assert!(text.contains("当前不可用"), "help 不能把停不了的命令说成能用：{text}");
+        // ⛔ 禁止回归成任何一端的静态声明。
+        assert!(
+            !text.contains("当前不可用"),
+            "help 不得声明 /stop 不可用 —— 桌面端为假：{text}"
+        );
+        assert!(
+            !text.contains("正在跑就停下"),
+            "help 不得声明 /stop 一定能停 —— IM 端为假：{text}"
+        );
+        // 承诺本身必须在：用户得知道停没停成会有人告。
+        assert!(
+            text.contains("如实"),
+            "help 必须承诺如实回执，否则用户无从判断停没停成：{text}"
+        );
     }
 
     #[test]
@@ -500,9 +527,12 @@ mod tests {
             );
         }
         // 去掉了记号，但**结论必须还在**（IM 是纯文本，这句直接被用户看到）。
+        // 2026-10-11 S-7：结论从「当前不可用」改成「停没停成会如实告」——
+        // 见 `help_makes_no_false_blanket_claim_about_stop` 的订正理由：
+        // 旧结论只在 IM 为真，桌面端为假。
         assert!(
-            text.contains("（当前不可用：跑轮同步"),
-            "去星号时别把「当前不可用」这个结论一起去掉：{text}"
+            text.contains("如实"),
+            "去星号时别把「会如实回执」这个结论一起去掉：{text}"
         );
     }
 }
