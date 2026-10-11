@@ -1397,8 +1397,19 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 > | `nt_core_event_bus.rs:153` | 审计日志落盘前的脱敏挂载点（R-P42）。脱敏必须发生在数据落盘点，而该 file-sink 正是落盘点 | ✅ ALLOW（设计意图已写在注释里） |
 > | `nt_agent_session.rs:22` | ⛔ **死码**：`_set_consciousness_tree` 全仓仅 1 次出现即定义本身，**零调用** | ⛔ **不打 ALLOW** —— 这不是「合法通道」，是死代码；ALLOW 会把死码洗成合法。**建议直接删除**（连带使该违例消失） |
 >
-> ⇒ **现状：违反站点 12 → 1**，baseline 已棘轮至 1。唯一剩的那 1 处就该靠删死码解决，不该靠豁免。
-> ⛔ 与上一个 ALLOW 门缺陷同理：**先判性质再定处置**。「一律 ALLOW」会让基线上全是洗白的死码。
+> ⇒ **现状：违反站点 12 → 0，全部结清。** 基线已随之清空（门自述「Delete the baseline when it empties」）。
+>
+> ### ✅ 终局：删掉死码，12 → 0
+>
+> 最后一项靠**删除**而非豁免解决：`_set_consciousness_tree`（`nt_agent_session.rs:20`）。
+> 安全判据（删除前已证）：该函数全仓**零调用** ⇒ `self.consciousness`
+> **当时就永远是 `None`**，删除**不改变任何运行期行为**。字段声明在
+> `nt_agent_types.rs:105`、初始化为 `None`、**全仓无读取点**。
+> 删除后 `violation sites: 0`，门输出「PASS: no layer violations at all」。
+>
+> 📌 **顺带记录**：同文件的 `_set_event_bus`（`nt_agent_session.rs:27`）**同样是死码**
+> （全仓仅定义一次），但它 import 的是 `l0_substrate`（**向下合法方向**），不产生违例。
+> 属独立的死码清理项，本轮不动 —— 又一次印证「先判性质再动」。
 >
 > ### ⚠️ 同批修掉门的真实缺陷（两项只修一项）
 >

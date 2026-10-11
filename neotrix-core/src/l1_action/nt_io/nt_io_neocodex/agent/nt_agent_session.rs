@@ -17,13 +17,6 @@ impl NeoCodexAgent {
         self.hooks.register_pre(name, Arc::new(hook));
     }
 
-    pub(crate) fn _set_consciousness_tree(
-        &mut self,
-        tree: crate::l5_cognition::nt_core_consciousness_tree::ConsciousnessTree,
-    ) {
-        self.consciousness = Some(tree);
-    }
-
     pub(crate) fn _set_event_bus(&mut self, bus: crate::l0_substrate::nt_core_event_bus::EventBus) {
         self.event_bus = Some(bus);
     }
