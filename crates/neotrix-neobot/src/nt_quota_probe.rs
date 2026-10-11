@@ -46,7 +46,48 @@ pub struct ProbeOutcome {
 /// 不读值、不做单位换算、不决定它意味着哪个上限。真正的解析规则由主人定。
 fn looks_like_quota_header(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n.starts_with("x-ratelimit") || n.starts_with("x-quota") || n.starts_with("x-cost")
+    n.starts_with("x-ratelimit")
+        || n.starts_with("x-quota")
+        || n.starts_with("x-cost")
+        // ⛔ Anthropic 的额度头**不带 `x-` 前缀**（TODO N6.1 点名的
+        //    `anthropic-ratelimit-*`）。只认 `x-*` 会把它们整片漏掉 ⇒ 探针对
+        //    Anthropic 端点报「未发现额度信号」，**而那时这个诚实结论本身就是错的**
+        //    —— 比不探测更坏，因为它披着「如实」的外衣误导。
+        || n.starts_with("anthropic-ratelimit")
+        || n.starts_with("anthropic-quota")
+}
+
+/// `host:port` → `(host, port)`；无端口 ⇒ 80。容忍 IPv6 方括号形式。
+///
+/// ⛔ 这不是可选优化，是**让探针可用**的前提：
+/// `TcpStream::connect(&str, u16)` 的元组形式把**字符串当 host 名**解析。
+/// 若直接传 `127.0.0.1:8080` ⇒ 实际行为是「解析主机名 `127.0.0.1:8080` 于端口 80」
+/// ⇒ 必然失败。而**本机 llama.cpp 就跑在带端口的地址上**，不拆就等于探针只对
+/// 「恰好用 80 端口且不写端口」的端点有效 —— 本仓的主用例恰好不在其中。
+///
+/// ⚠️ 此前只有 `split_endpoint` 的纯字符串测试（`127.0.0.1:8080` 切分正确），
+///    **从未走到 connect** ⇒ 测试全绿而探针实际不可用（checked ≠ verified 的现场）。
+fn split_host_port(hostport: &str) -> (String, u16) {
+    // IPv6 方括号形式：`[::1]:8080`
+    if hostport.starts_with('[') {
+        if let Some(end) = hostport.find(']') {
+            let host = hostport[..=end].to_owned();
+            let port = hostport[end + 1..]
+                .strip_prefix(':')
+                .and_then(|p| p.parse::<u16>().ok());
+            return (host, port.unwrap_or(80));
+        }
+    }
+    match hostport.rsplit_once(':') {
+        Some((h, p)) if !h.is_empty() && !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) => {
+            match p.parse::<u16>() {
+                Ok(port) => (h.to_owned(), port),
+                // 5 位数端口越界 ⇒ 不猜，整串当 host、回退 80（连不上会如实报错）。
+                Err(_) => (hostport.to_owned(), 80),
+            }
+        }
+        _ => (hostport.to_owned(), 80),
+    }
 }
 
 /// 对 `endpoint` 做一次**只读** HEAD/GET，捕获原始响应头。
@@ -55,7 +96,10 @@ fn looks_like_quota_header(name: &str) -> bool {
 /// —— 那会真的烧 token，而探针的目的是诊断而非使用。
 fn fetch_head(endpoint: &str) -> Result<ProbeOutcome, NtBotError> {
     let (hostport, path) = split_endpoint(endpoint)?;
-    let mut stream = TcpStream::connect((hostport.as_str(), 80u16))
+    // ⛔ 必须拆出真实端口：`connect((hostport, 80))` 会把 `127.0.0.1:8080` 当
+    //    主机名去解析 ⇒ 必失败（详见 split_host_port 文档）。
+    let (host, port) = split_host_port(&hostport);
+    let mut stream = TcpStream::connect((host.as_str(), port))
         .map_err(|e| NtBotError::Invalid(format!("connect {hostport} failed: {e}")))?;
     stream
         .set_read_timeout(Some(Duration::from_millis(PROBE_TIMEOUT_MS)))
@@ -236,6 +280,74 @@ mod tests {
         assert!(!looks_like_quota_header("content-length"));
         assert!(!looks_like_quota_header("content-type"));
         assert!(!looks_like_quota_header("date"));
+    }
+
+    #[test]
+    fn split_host_port_extracts_port_and_defaults() {
+        // 有端口 ⇒ 拆开（否则 connect 会把 `127.0.0.1:8080` 当主机名解析）。
+        assert_eq!(split_host_port("127.0.0.1:8080"), ("127.0.0.1".into(), 8080));
+        // 无端口 ⇒ 默认 80，且**不得**把 host 改坏。
+        assert_eq!(split_host_port("example.com"), ("example.com".into(), 80));
+        // IPv6 方括号形式不得被 rsplit 切碎。
+        assert_eq!(split_host_port("[::1]:8080"), ("[::1]".into(), 8080));
+        assert_eq!(split_host_port("[::1]"), ("[::1]".into(), 80));
+        // 端口越界（65536）⇒ 不猜，整串回退 80，交由 connect 如实报错。
+        assert_eq!(split_host_port("h:99999"), ("h:99999".into(), 80));
+    }
+
+    #[test]
+    fn anthropic_ratelimit_headers_count_as_quota_signal() {
+        // ⛔ Anthropic 头不带 `x-` 前缀。漏掉它们 ⇒ 探针会对着**有额度头**的
+        //    端点报「未发现额度信号」，把一个错误结论披上「如实」的外衣。
+        assert!(looks_like_quota_header("anthropic-ratelimit-requests-limit"));
+        assert!(looks_like_quota_header("Anthropic-RateLimit-Tokens-Remaining"));
+        assert!(looks_like_quota_header("anthropic-ratelimit-requests-reset"));
+        // 与额度无关的 anthropic 头不算（误报会让「发现信号」失去意义）。
+        assert!(!looks_like_quota_header("anthropic-version"));
+        assert!(!looks_like_quota_header("anthropic-organization-id"));
+    }
+
+    /// 端到端真连一次：**非 80 端口 + 真实额度头**，一条测试同时钉住两个缺陷。
+    ///
+    /// ⛔ 这条测试存在的理由：此前只有 `split_endpoint` 的纯字符串切分测试，
+    ///    **从未走到 connect** ⇒ `TcpStream::connect(("127.0.0.1:8080", 80))`
+    ///    那个 bug 测不出来（测试全绿而探针对本机主用例完全不可用）。
+    ///    这里必须真开监听、真连、真读回执，否则仍是 checked 而非 verified。
+    #[test]
+    fn fetch_head_connects_on_non_default_port_and_sees_quota_headers() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("local_addr").port();
+
+        let server = std::thread::spawn(move || {
+            let Ok((mut sock, _)) = listener.accept() else { return };
+            let _ = sock.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf);
+            let resp = concat!(
+                "HTTP/1.1 200 OK\r\n",
+                "x-ratelimit-limit-requests: 3500\r\n",
+                "x-ratelimit-limit-tokens: 250000\r\n",
+                "content-type: application/json\r\n",
+                "content-length: 2\r\n",
+                "\r\n",
+                "{}"
+            );
+            let _ = sock.write_all(resp.as_bytes());
+        });
+
+        // ⛔ 端口是随机高位端口 —— 若 connect 仍硬编码 80，这条必失败。
+        let endpoint = format!("http://127.0.0.1:{port}/v1/models");
+        let out = fetch_head(&endpoint).expect("带端口的端点必须能连上");
+        assert_eq!(out.http_status, 200, "状态行应解析出 200: {out:?}");
+        assert!(out.saw_quota_signal, "应识别 x-ratelimit-*: {out:?}");
+        assert!(
+            out.raw_lines.iter().any(|l| l.contains("x-ratelimit-limit-tokens")),
+            "原始头应原样保留（解析规则才谈得上）: {out:?}"
+        );
+        server.join().expect("server thread");
     }
 
     #[test]
