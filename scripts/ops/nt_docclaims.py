@@ -72,12 +72,20 @@ from typing import Iterable, Iterator, Sequence
 VERSION = 1
 DEFAULT_ROOTS = ["neotrix-core/src"] + [str(p) for p in Path("crates").glob("*/src")]
 
-# 扫描时永远跳过的目录 (worktrees / 产物 / 依赖 —— 里面是**别人窗口的**代码副本,
-# 扫了会产生"同一处注释报三次"的三倍噪声)。
-SKIP_DIRS = {
-    ".git", "target", "node_modules", ".worktrees", "dist", "build",
+# 硬跳过：worktrees / 产物 / 依赖 —— 里面是**别人窗口的**代码副本,
+# 扫了会产生"同一处注释报三次"的三倍噪声。任何情况下都不进。
+HARD_SKIP_DIRS = {
+    ".git", "target", "node_modules", ".worktrees", "dist",
     "__pycache__", ".venv", "venv", ".next", ".pytest_cache",
 }
+# 软跳过: 名字像 JS/ML 生成物, 但**本仓存在同名源码目录**:
+#   neotrix-core/src/l5_cognition/nt_mind/mind_modules/build/
+#     (gasp.rs / build_runner.rs / mod.rs —— 3 个**已跟踪、未被 gitignore** 的 .rs)
+# 2026-10-10: 原先把 `build` 放在硬跳列表里, 该目录 3 个源码被**静默丢弃** ——
+# 实测同一棵树 files_scanned 21/24、doc_blocks 272/300、6 条 finding 从未进统计,
+# 而退出码仍是 0 (绿 ≠ 有效)。教训: 跳过规则不能只看目录名, 与 nt_mapgen.py 同型。
+# 改为: 仅当该目录**直接**不含任何源码文件时才认定它是生成物; 读不出来就保守收录。
+SOFT_SKIP_DIRS = {"build"}
 
 SOURCE_SUFFIXES = {".rs", ".ts", ".tsx"}
 
@@ -923,6 +931,18 @@ def bound_numbers(text: str) -> list[tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 # 文件遍历
 # ---------------------------------------------------------------------------
+def _dir_has_source(sub: Path) -> bool:
+    """软跳过判据: 该目录**直接**含源码文件 ⇒ 它不是生成物目录, 要扫。
+
+    列不出来 (OSError) 时返回 True —— 读不了就别跳, 保守收录 (宁可多扫,
+    不可静默少扫: 少扫会让人以为"扫过了, 确实没有")。
+    """
+    try:
+        return any(f.suffix in SOURCE_SUFFIXES for f in sub.iterdir() if f.is_file())
+    except OSError:
+        return True
+
+
 def iter_source_files(roots: Sequence[Path]) -> Iterator[Path]:
     seen: set[Path] = set()
     for root in roots:
@@ -937,7 +957,10 @@ def iter_source_files(roots: Sequence[Path]) -> Iterator[Path]:
         for p in sorted(root.rglob("*")):
             if p.suffix not in SOURCE_SUFFIXES:
                 continue
-            if any(part in SKIP_DIRS for part in p.parts):
+            if any(part in HARD_SKIP_DIRS for part in p.parts):
+                continue
+            # 软跳过: 同名源码目录只在**不含任何源码文件**时才被当成生成物。
+            if p.parent.name in SOFT_SKIP_DIRS and not _dir_has_source(p.parent):
                 continue
             if p in seen:
                 continue
