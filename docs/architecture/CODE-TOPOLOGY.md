@@ -3,8 +3,8 @@
 > 生成器 `scripts/ops/nt_topology.py`，索引 `scripts/ops/nt_mapgen.py`（1 秒重建）。
 > **⛔ 本文件由代码生成，改它会被下次重建覆盖 —— 要改判据请改生成器。**
 
-- **rs 文件** 3,399 · **代码行** 1,071,382 · **符号** 96,260
-- 符号行号已全量核对：**96,260 个符号 100% 命中真实声明行**
+- **rs 文件** 3,609 · **代码行** 1,159,650 · **符号** 103,785
+- 符号行号已全量核对：**103,785 个符号 100% 命中真实声明行**
 
 ## 维度 2 · 代码树分叉（⛔ 不可从目录名推断）
 
@@ -18,11 +18,11 @@
 
 | 树 | 文件 | 行数 | 占比 | |
 |---|---:|---:|---:|---|
-| 主分层树 (L0–L6) | 2388 | 753,145 | ███████████████ | `layered` |
-| 其他 | 1241 | 266,625 | █████ | `other` |
-| 文档/会话 | 562 | 113,245 | ██ | `doc` |
-| 独立 crate | 261 | 93,118 | ██ | `crate` |
-| core 内、层外 (entry/bin/examples) | 152 | 44,730 | █ | `core-outside-layers` |
+| 主分层树 (L0–L6) | 2393 | 758,294 | ██████████████ | `layered` |
+| 其他 | 1446 | 349,540 | ███████ | `other` |
+| 文档/会话 | 576 | 115,341 | ██ | `doc` |
+| 独立 crate | 264 | 93,880 | ██ | `crate` |
+| core 内、层外 (entry/bin/examples) | 154 | 45,022 | █ | `core-outside-layers` |
 | 第二棵树（2026-09-30 B 方案后仅剩门面 re-export 面） | 1 | 40 |  | `second-tree` |
 
 > ✅ **第二棵树已清空**：仅剩 `neotrix-core/src/neotrix/mod.rs`（40 行，纯 re-export 面，无实现）。
@@ -33,20 +33,20 @@
 
 | 层 | 文件 | 行数 | 符号 | 占比 |
 |---|---:|---:|---:|---|
-| `l0_substrate` | 56 | 21,079 | 2,206 | `` |
-| `l1_action` | 527 | 167,185 | 15,545 | `███` |
-| `l2_perception` | 357 | 97,359 | 10,150 | `██` |
+| `l0_substrate` | 58 | 25,014 | 2,426 | `` |
+| `l1_action` | 526 | 167,041 | 15,518 | `███` |
+| `l2_perception` | 358 | 97,887 | 10,184 | `██` |
 | `l3_embodiment` | 240 | 67,958 | 6,850 | `█` |
-| `l4_emotion` | 255 | 88,482 | 7,094 | `██` |
-| `l5_cognition` | 709 | 233,941 | 22,507 | `█████` |
-| `l6_meta` | 226 | 74,696 | 6,878 | `██` |
+| `l4_emotion` | 255 | 88,727 | 7,110 | `██` |
+| `l5_cognition` | 712 | 234,526 | 22,562 | `████` |
+| `l6_meta` | 226 | 74,696 | 6,878 | `█` |
 
 ## 维度 1 · 物理目录树
 
 ```
-neotrix-core/  (2524 文件, 795,480 行)
-huggingface-candle/  (431 文件, 143,662 行)
-crates/  (245 文件, 92,281 行)
+neotrix-core/  (2531 文件, 800,921 行)
+huggingface-candle/  (631 文件, 225,727 行)
+crates/  (248 文件, 93,043 行)
 rust-ml-linfa/  (198 文件, 39,919 行)
 docs/  (1 文件, 40 行)
 ```
@@ -59,7 +59,7 @@ docs/  (1 文件, 40 行)
 |---:|---|---:|---:|---:|---|
 | 1 | `huggingface-candle/candle-core/src/op.rs` | 1,204 | 301 | 34 | `candle_core::op` |
 | 2 | `neotrix-core/src/l5_cognition/nt_core_gate/nt_provenance.rs` | 2,821 | 238 | 117 | `neotrix::l5_cognition::nt_core_gate::nt_provenance` |
-| 3 | `crates/neotrix-neobot/src/nt_agent.rs` | 4,842 | 231 | 19 | `neotrix_neobot::nt_agent` |
+| 3 | `crates/neotrix-neobot/src/nt_agent.rs` | 4,923 | 233 | 19 | `neotrix_neobot::nt_agent` |
 | 4 | `huggingface-candle/candle-core/src/tensor.rs` | 3,152 | 221 | 144 | `candle_core::tensor` |
 | 5 | `huggingface-candle/candle-core/src/quantized/k_quants.rs` | 2,866 | 207 | 23 | `candle_core::quantized::k_quants` |
 | 6 | `crates/neotrix-neobot/src/nt_channel_dispatch.rs` | 2,926 | 199 | 21 | `neotrix_neobot::nt_channel_dispatch` |
@@ -73,7 +73,7 @@ docs/  (1 文件, 40 行)
 | 14 | `neotrix-core/tests/nt_shield_integration.rs` | 1,900 | 155 | 0 | `neotrix::..::tests::nt_shield_integration` |
 | 15 | `neotrix-core/src/l2_perception/nt_world/osint/mod.rs` | 1,509 | 153 | 78 | `neotrix::l2_perception::nt_world::osint` |
 | 16 | `neotrix-core/src/l2_perception/nt_world/source/osint_bridge.rs` | 816 | 153 | 3 | `neotrix::l2_perception::nt_world::source::osint_bridge` |
-| 17 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs` | 1,919 | 149 | 26 | `neotrix::l5_cognition::nt_mind::nt_mind_background_loop::run` |
+| 17 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs` | 1,950 | 149 | 26 | `neotrix::l5_cognition::nt_mind::nt_mind_background_loop::run` |
 | 18 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/tests/test_extractors.rs` | 1,780 | 147 | 0 | `neotrix::l1_action::nt_act::nt_act_trade::tests::test_extractors` |
 | 19 | `neotrix-core/src/l5_cognition/nt_core_ttc.rs` | 1,446 | 146 | 69 | `neotrix::l5_cognition::nt_core_ttc` |
 | 20 | `neotrix-core/src/l2_perception/nt_world/nt_world_search.rs` | 1,391 | 144 | 49 | `neotrix::l2_perception::nt_world::nt_world_search` |
@@ -131,12 +131,12 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 |---|---:|---|
 | `unsafe fn` | 247 | 真代码 |
 | `unsafe impl` | 23 | 真代码 |
-| `unsafe {}` / `unsafe(...)` 块 | 614 | 真代码 |
+| `unsafe {}` / `unsafe(...)` 块 | 619 | 真代码 |
 | `unsafe trait` | 0 | 逐个读现场判定 |
 
 原始 grep `unsafe` 得 **206** 处，但逐处读现场后：全部是 `forbid` 声明、注释、或**字符串字面量** —— 本仓自带禁词扫描器（`nt_meta/scanner.rs`）、AST 检索器（`nt_act_code/ast_searcher.rs`）与代码生成器（`code_writer.rs`），它们把禁词当**数据**持有以便 grep。
 
-⇒ **真实 unsafe = 884**，逐处证据：
+⇒ **真实 unsafe = 889**，逐处证据：
 
 | 位置 | 形态 | 判定 |
 |---|---|---|
@@ -153,9 +153,9 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 位置 | `.unwrap()` | `.expect()` | `panic!` |
 |---|---:|---:|---:|
-| 全仓 | 6660 | 3936 | 353 |
-| 测试目录内 | 1219 | 483 | 59 |
-| **生产代码** | **5441** | **3453** | **294** |
+| 全仓 | 6732 | 3985 | 381 |
+| 测试目录内 | 1219 | 486 | 81 |
+| **生产代码** | **5513** | **3499** | **300** |
 
 **⛔ `AGENTS.md` / `RUST-STANDARDS.md` 明令生产代码禁这三者，但全仓无任何门或基线在度量** ⇒ 一次性历史债，存量裸奔，随时可能新增而无报警。
 
@@ -182,10 +182,10 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 
 | 口径 | 数量 | 含义 |
 |---|---:|---|
-| 重复的**类型名** | 1029 | 同名出现 ≥2 次的**名字**数 |
-| 名义多余定义 | 2184 | 每名保留 1 份后余下的（**含异构**） |
-| **结构完全相同**的真重复组 | **214** | 字段集合逐项相同 |
-| **真正可归并的定义** | **270** | 只有这个数才叫「可归并」 |
+| 重复的**类型名** | 1183 | 同名出现 ≥2 次的**名字**数 |
+| 名义多余定义 | 2845 | 每名保留 1 份后余下的（**含异构**） |
+| **结构完全相同**的真重复组 | **355** | 字段集合逐项相同 |
+| **真正可归并的定义** | **499** | 只有这个数才叫「可归并」 |
 
 > ⚠️ **本表数字是「候选」，不是「结论」** —— 三次判据缺陷已修（2026-09-30），每次都显著抬高数字，说明历史上每次都在**漏判**：
 >
@@ -193,36 +193,64 @@ python3 scripts/ops/nt_topology.py   # → 本文件
 > 2. 变体正则不认尾逗号 ⇒ **所有无负载 enum 被静默丢弃**（`GoalPriority` 3 份，审计看见 0）
 > 3. 签名顺序敏感 ⇒ 声明序相反的同枚举被判异构
 >
-> 三处修完：147 → **214** 组 / 174 → **270** 可归并。**下一个同类缺陷仍可能存在。**
+> 三处修完：147 → **355** 组 / 174 → **499** 可归并。**下一个同类缺陷仍可能存在。**
 >
 > ⛔ **顺序敏感那条是双刃**：排序让「声明序不同」判同构了，但 enum 的**自定义 `Ord` 实现可能刻意不同于声明序**（如 `rank()`）—— 排序会把这种差异隐藏掉。
 > ⇒ **每一组在归并前必须读 doc comment 判语义**，本表只负责缩小候选范围。
 > 已验证的误报样例：`Position`（f32/f64，已排除）、`Output`（`Add`/`Sub`/`Mul` 的**强制**关联类型 `type Output = Self;`，不可合）、`ThreatLevel` 的 2 份组（带注释「mirrors anti_distillation for module independence」= 刻意重复）。
 
-⇒ 1029 个同名里，**只有 270 个结构真同构**（占名义多余的 12%）。
+⇒ 1183 个同名里，**只有 499 个结构真同构**（占名义多余的 18%）。
 其余是**合法的同名异构**（如 `TaskStatus` 出现 12 次却是 10 个不同枚举）—— 报原始名数会是对正确代码的误报，与 `unsafe` 字面量陷阱同一层次。
 
-> ⚠️ 本表第一版把「名义多余 2184」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
+> ⚠️ 本表第一版把「名义多余 2845」误写成「可归并」并算出 160% —— **那正是本节警告的那个错误，我自己犯了一遍**。三个数已分列，逐个标明含义。
 
 #### Top 12 真同构组（按可归并数）
 
 | # | 类型 | kind | 字段数 | 份数 | 跨层分布 |
 |---:|---|---|---:|---:|---|
-| 1 | `TextGeneration` | struct | 6 | 11 | 跨 crate |
-| 2 | `Args` | struct | 4 | 9 | 跨 crate |
-| 3 | `Args` | struct | 3 | 6 | 跨 crate |
-| 4 | `CircuitState` | enum | 3 | 6 | l1_action, l3_embodiment, l5_cognition, l6_meta |
-| 5 | `RiskLevel` | enum | 4 | 5 | l1_action, l3_embodiment |
-| 6 | `Severity` | enum | 5 | 5 | l1_action, l3_embodiment |
-| 7 | `StepStatus` | enum | 5 | 5 | l1_action, l5_cognition |
-| 8 | `Args` | struct | 14 | 4 | 跨 crate |
-| 9 | `Severity` | enum | 4 | 4 | l3_embodiment |
-| 10 | `ThreatLevel` | enum | 5 | 4 | l3_embodiment |
-| 11 | `Action` | enum | 3 | 3 | 跨 crate |
-| 12 | `Args` | struct | 1 | 3 | 跨 crate |
+| 1 | `RotaryEmbedding` | struct | 2 | 27 | 跨 crate |
+| 2 | `TextGeneration` | struct | 6 | 11 | 跨 crate |
+| 3 | `Args` | struct | 4 | 9 | 跨 crate |
+| 4 | `MLP` | struct | 4 | 9 | 跨 crate |
+| 5 | `RmsNorm` | struct | 2 | 8 | 跨 crate |
+| 6 | `Args` | struct | 3 | 6 | 跨 crate |
+| 7 | `CircuitState` | enum | 3 | 6 | l1_action, l3_embodiment, l5_cognition, l6_meta |
+| 8 | `DecoderLayer` | struct | 4 | 6 | 跨 crate |
+| 9 | `Attention` | struct | 11 | 5 | 跨 crate |
+| 10 | `RiskLevel` | enum | 4 | 5 | l1_action, l3_embodiment |
+| 11 | `Severity` | enum | 5 | 5 | l1_action, l3_embodiment |
+| 12 | `StepStatus` | enum | 5 | 5 | l1_action, l5_cognition |
 
 **逐处位置**（`nt_locate --component <名>` 可直查）：
 
+- `RotaryEmbedding` ×27
+  - `huggingface-candle/candle-transformers/src/models/based.rs:308`
+  - `huggingface-candle/candle-transformers/src/models/csm.rs:78`
+  - `huggingface-candle/candle-transformers/src/models/gemma.rs:77`
+  - `huggingface-candle/candle-transformers/src/models/gemma2.rs:70`
+  - `huggingface-candle/candle-transformers/src/models/gemma3.rs:65`
+  - `huggingface-candle/candle-transformers/src/models/helium.rs:61`
+  - `huggingface-candle/candle-transformers/src/models/mistral.rs:112`
+  - `huggingface-candle/candle-transformers/src/models/mixformer.rs:144`
+  - `huggingface-candle/candle-transformers/src/models/mixtral.rs:69`
+  - `huggingface-candle/candle-transformers/src/models/modernbert.rs:54`
+  - `huggingface-candle/candle-transformers/src/models/olmo.rs:38`
+  - `huggingface-candle/candle-transformers/src/models/olmo2.rs:30`
+  - `huggingface-candle/candle-transformers/src/models/quantized_gemma3.rs:67`
+  - `huggingface-candle/candle-transformers/src/models/quantized_mistral.rs:27`
+  - `huggingface-candle/candle-transformers/src/models/quantized_mixformer.rs:56`
+  - `huggingface-candle/candle-transformers/src/models/qwen2.rs:41`
+  - `huggingface-candle/candle-transformers/src/models/qwen2_moe.rs:49`
+  - `huggingface-candle/candle-transformers/src/models/recurrent_gemma.rs:94`
+  - `huggingface-candle/candle-transformers/src/models/stable_lm.rs:81`
+  - `huggingface-candle/candle-transformers/src/models/starcoder2.rs:39`
+  - `huggingface-candle/candle-transformers/src/models/stella_en_v5.rs:138`
+  - `huggingface-candle/candle-transformers/src/models/yi.rs:70`
+  - `huggingface-candle/candle-transformers/src/models/gemma4/text.rs:56`
+  - `huggingface-candle/candle-transformers/src/models/nvembed_v2/embedding.rs:12`
+  - `huggingface-candle/candle-transformers/src/models/pixtral/vision_model.rs:243`
+  - `huggingface-candle/candle-transformers/src/models/qwen3_vl/text.rs:12`
+  - `huggingface-candle/candle-transformers/src/models/z_image/text_encoder.rs:108`
 - `TextGeneration` ×11
   - `huggingface-candle/candle-examples/examples/based/main.rs:19`
   - `huggingface-candle/candle-examples/examples/gemma/main.rs:73`
@@ -245,6 +273,25 @@ python3 scripts/ops/nt_topology.py   # → 本文件
   - `huggingface-candle/candle-examples/examples/mobileone/main.rs:46`
   - `huggingface-candle/candle-examples/examples/repvgg/main.rs:61`
   - `huggingface-candle/candle-examples/examples/resnet/main.rs:27`
+- `MLP` ×9
+  - `huggingface-candle/candle-transformers/src/models/mistral.rs:155`
+  - `huggingface-candle/candle-transformers/src/models/olmo.rs:80`
+  - `huggingface-candle/candle-transformers/src/models/olmo2.rs:72`
+  - `huggingface-candle/candle-transformers/src/models/quantized_mistral.rs:70`
+  - `huggingface-candle/candle-transformers/src/models/qwen2.rs:83`
+  - `huggingface-candle/candle-transformers/src/models/qwen2_moe.rs:91`
+  - `huggingface-candle/candle-transformers/src/models/yi.rs:122`
+  - `huggingface-candle/candle-transformers/src/models/gemma4/text.rs:157`
+  - `huggingface-candle/candle-transformers/src/models/nvembed_v2/embedding.rs:55`
+- `RmsNorm` ×8
+  - `huggingface-candle/candle-transformers/src/models/gemma.rs:47`
+  - `huggingface-candle/candle-transformers/src/models/gemma2.rs:40`
+  - `huggingface-candle/candle-transformers/src/models/gemma3.rs:35`
+  - `huggingface-candle/candle-transformers/src/models/recurrent_gemma.rs:60`
+  - `huggingface-candle/candle-transformers/src/models/gemma4/audio.rs:14`
+  - `huggingface-candle/candle-transformers/src/models/gemma4/text.rs:15`
+  - `huggingface-candle/candle-transformers/src/models/gemma4/vision.rs:14`
+  - `huggingface-candle/candle-transformers/src/models/smol/quantized_smollm3.rs:134`
 - `Args` ×6
   - `huggingface-candle/candle-examples/examples/beit/main.rs:34`
   - `huggingface-candle/candle-examples/examples/convmixer/main.rs:14`
@@ -252,30 +299,13 @@ python3 scripts/ops/nt_topology.py   # → 本文件
   - `huggingface-candle/candle-examples/examples/dinov2reg4/main.rs:19`
   - `huggingface-candle/candle-examples/examples/eva2/main.rs:36`
   - `huggingface-candle/candle-examples/examples/vit/main.rs:14`
-- `CircuitState` ×6
-  - `neotrix-core/src/l1_action/nt_act/actions/core/nt_act_circuit_breaker.rs:47`
-  - `neotrix-core/src/l1_action/nt_io/nt_io_provider/gateway/resilience/nt_resilience_types.rs:8`
-  - `neotrix-core/src/l3_embodiment/nt_shield/defense/ring_boundary/mod.rs:27`
-  - `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/types.rs:55`
-  - `neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rs:9`
-  - `neotrix-core/src/l6_meta/nt_core_guardian/circuit_breaker.rs:29`
-- `RiskLevel` ×5
-  - `neotrix-core/src/agent.rs:462`
-  - `neotrix-core/src/l1_action/nt_act/nt_act_trade/production_logistics.rs:314`
-  - `neotrix-core/src/l1_action/nt_act/nt_act_trade/capabilities/risk_assessor.rs:47`
-  - `neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/mod.rs:65`
-  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:24`
-- `Severity` ×5
-  - `neotrix-core/src/l1_action/nt_infra_ai/inspection.rs:15`
-  - `neotrix-core/src/l3_embodiment/nt_shield/vulnerability_pipeline.rs:24`
-  - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/threat_modeler.rs:29`
-  - `neotrix-core/src/l3_embodiment/nt_shield/scanners/container_scan/vulnerability.rs:5`
-  - `neotrix-core/src/l3_embodiment/nt_shield/scanners/red_team/result.rs:6`
 
 ⚠️ **归并不是免费的**：`Severity` 散在 L1/L3 与两个 crate，合并会改公开 API 与跨层依赖方向 ⇒ 需逐组评估，不宜批量脚本化。
 
 
 <!-- MANUAL-BEGIN -->
+
+
 
 
 

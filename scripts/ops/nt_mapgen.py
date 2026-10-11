@@ -41,8 +41,16 @@ TS_ITEM = re.compile(
 PY_ITEM = re.compile(r"^\s*(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)")
 CARGO_NAME = re.compile(r'^\s*name\s*=\s*"([^"]+)"')
 
-SKIP_DIRS = {"target", ".git", "node_modules", "thirdparty", "__pycache__",
-             ".venv", "dist", "build", ".next", "coverage", "models"}
+# 硬跳过：确属生成物/依赖目录，任何情况下都不进。
+HARD_SKIP_DIRS = {"target", ".git", "node_modules", "thirdparty", "__pycache__",
+                  ".venv", "dist", ".next", "coverage"}
+# 软跳过：名字像 JS/ML 生成物，但**本仓存在同名 Rust 源码目录**：
+#   neotrix-core/src/l5_cognition/nt_mind/mind_modules/build/   （gasp.rs 等 3 个 .rs）
+#   neotrix-core/src/l2_perception/nt_world/asset_map/models/   （mod.rs）
+# 2026-10-10：原先二者都在硬跳列表里，导致 codemap 静默漏掉 4 个**已跟踪**源码文件，
+# 连带 CODE-TOPOLOGY.md 的层级计数偏低（l5_cognition 少 3、l2_perception 少 1）。
+# 改为：目录内若直接含任何源码文件则仍然下探，只对真正空的生成物目录跳过。
+SOFT_SKIP_DIRS = {"build", "models"}
 SKIP_FILES = {"Cargo.lock"}
 LANGS = {".rs": "rs", ".ts": "ts", ".tsx": "tsx", ".js": "js", ".jsx": "jsx",
          ".py": "py", ".sh": "sh", ".md": "md", ".toml": "toml", ".yaml": "yaml",
@@ -286,10 +294,25 @@ def main():
     for dirpath, dirnames, filenames in os.walk(root):
         keep = []
         for d in sorted(dirnames):
-            if d in SKIP_DIRS:
+            if d in HARD_SKIP_DIRS:
                 continue
             if d.startswith(".") and d != ".github":
                 continue
+            if d in SOFT_SKIP_DIRS:
+                # 软跳过：仅当该目录**不含任何源码文件**时才认定它是生成物。
+                sub = os.path.join(dirpath, d)
+                has_src = False
+                try:
+                    for fn2 in os.listdir(sub):
+                        if os.path.splitext(fn2)[1] in LANGS and os.path.isfile(
+                            os.path.join(sub, fn2)
+                        ):
+                            has_src = True
+                            break
+                except OSError:
+                    has_src = True  # 读不了就别跳，保守收录
+                if not has_src:
+                    continue
             keep.append(d)
         dirnames[:] = keep
         for fn in sorted(filenames):
