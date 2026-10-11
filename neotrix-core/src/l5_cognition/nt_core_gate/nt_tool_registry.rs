@@ -9,9 +9,9 @@
 //!
 //! | 证据 | 内容 |
 //! |---|---|
-//! | 活消费者 | `l3_embodiment/nt_shield_enforcer.rs:388-400`<br>`fn write_action_registry() -> &'static ...nt_core_gate::ToolRegistry`（`LazyLock` 静态） |
+//! | 活消费者 | `l3_embodiment/nt_shield_enforcer.rs` 的<br>`fn write_action_registry() -> &'static ToolRegistry`<br>（构造 `ToolSpec::reversible(…)` 并 register 的那个注册表） |
 //! | 它承载什么 | `ToolSpec` 驱动的**可逆性事实源**：<br>`.register(ToolSpec::reversible("write_file", "undo_file"))`<br>`.register(ToolSpec::irreversible("git_force_push"))` … |
-//! | 被谁读 | `nt_shield_enforcer.rs:411` 读 `spec.reversibility != ToolReversibility::ReadOnly` 来判定「是否写操作」 |
+//! | 被谁读 | `write_action_registry()` 的声明处判定<br>`spec.reversibility != ToolReversibility::ReadOnly` ⇒ 该动作算写 |
 //!
 //! **与 `nt_act/tool_registry.rs` 的 `ToolRegistry` 是「同名不同轴」，不是重复**：
 //! - 本文件 = **构建期可逆性事实**（reversible / irreversible，单向声明）
@@ -21,6 +21,9 @@
 //! 同类判例见 `docs/architecture/OWNERSHIP.md`（`agentic_browse::ToolRegistry`
 //! 亦为正交、保留）。
 //!
+//! ⛔ **引用纪律**（同 `AGENTS.md`）：本注释只按**符号名**引用，不写行号 ——
+//! 2026-10-11 复核发现原注释写的 `:388-400` / `:411` 已漂到 `:412-414`，
+//! 而行号漂移会让下一个人以为消费者消失。要定位请 `rg 'write_action_registry'`。
 //! 判活/判死一律查**构造点**（`Type::new(` 的调用方），不查 `pub mod` 声明 ——
 //! 「导出 ≠ 调用」已错过 4 次。
 
