@@ -23,7 +23,8 @@ pub fn run_capabilities_list(json: bool) {
         use neotrix::l5_cognition::nt_crystal_core::plugins::{
             nt_hf_bridge::NtHfBridge, nt_jev_agentjev::NtJevAgentJev,
         };
-        let plugs: [&dyn CrystalPlugin; 2] = [&NtHfBridge, &NtJevAgentJev];
+        let local = neotrix::l5_cognition::nt_crystal_core::plugins::nt_local_model::NtLocalModel;
+        let plugs: [&dyn CrystalPlugin; 3] = [&NtHfBridge, &NtJevAgentJev, &local];
         for p in plugs {
             let _ = register_crystal_plugin(p);
         }

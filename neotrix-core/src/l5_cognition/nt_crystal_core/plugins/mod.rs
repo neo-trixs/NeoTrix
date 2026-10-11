@@ -43,6 +43,9 @@ pub mod nt_graph_index;
 pub mod nt_hf_bridge;
 pub mod nt_huangji_atlas;
 pub mod nt_jev_agentjev;
+
+/// 本机 llama.cpp 模型池的能力登记（`neotrix capabilities` 可见）。
+pub mod nt_local_model;
 pub mod nt_jev_calibration;
 pub mod nt_orchestrator;
 pub mod nt_predict_loop;

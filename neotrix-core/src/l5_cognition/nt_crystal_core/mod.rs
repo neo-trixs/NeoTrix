@@ -73,7 +73,8 @@ pub use nt_crystal_dialogue::{
 pub use plugins::{
     nt_agent_orchestrator, nt_arbitrator, nt_cross_source, nt_ctm, nt_developmental_training,
     nt_failure_diagnosis, nt_ingestion, nt_knowledge_graph, nt_link_graph_active,
-    nt_memory_architecture, nt_memory_orchestrator, nt_meta_cognitive, nt_meta_metrics, modules,
+    nt_local_model, nt_memory_architecture, nt_memory_orchestrator, nt_meta_cognitive,
+    nt_meta_metrics, modules,
     nt_multi_graph_memory, nt_archive_train, nt_awaken_loop, nt_cosmo_frames, nt_eval_loop,
     nt_graph_index, nt_hf_bridge, nt_huangji_atlas, nt_jev_agentjev, nt_jev_calibration,
     nt_orchestrator, nt_predict_loop, nt_premise_selector, nt_self_iterate, nt_train_export,
