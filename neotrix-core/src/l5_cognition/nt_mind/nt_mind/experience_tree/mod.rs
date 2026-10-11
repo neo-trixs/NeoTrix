@@ -544,11 +544,52 @@ impl ExperienceEngine {
      pub kb: Option<Arc<KnowledgeBase>>,
  }
 
- impl SessionEndHook {
-     pub fn new(kb: Option<Arc<KnowledgeBase>>) -> Self {
-         Self { kb }
-     }
- }
+impl SessionEndHook {
+    pub fn new(kb: Option<Arc<KnowledgeBase>>) -> Self {
+        Self { kb }
+    }
+}
+
+/// 构造会话结束时的证据账本 (吸收 morluto/rea 保守闭合语义, fail-closed)。
+///
+/// 抽成纯函数是为了可测: 本函数**不碰任何 IO**, 钩子只负责把它写进
+/// pending-absorb.json。测试因而无需污染 `~/.neotrix/`。
+///
+/// 结论必为「未闭合」(open / complete=false): 会话钩子的自观察**不能**闭合
+/// 它自己的声明 —— rea 的铁律是「absence of source Evidence never claims
+/// closure」, 同理「自产证据不能自称闭合」。要闭合必须由独立验证器
+/// (`VerificationRecord` + enumerates 本声明 + 观察级 + 权威可比) 来完成。
+pub(crate) fn build_session_end_ledger(session_id: &str, cycle: &str) -> crate::l4_emotion::nt_memory::evidence_ledger::SessionLedger {
+    use crate::l4_emotion::nt_memory::evidence_ledger::{
+        EvidenceAuthority, EvidenceConfidence, EvidenceType,
+    };
+
+    let mut ledger = crate::l4_emotion::nt_memory::evidence_ledger::SessionLedger::new(session_id);
+    let ev_id = ledger.add_evidence_full(
+        EvidenceType::Observation,
+        &format!("Session {session_id} cycle {cycle} ended"),
+        "experience_tree_hook",
+        0.9,
+        // 同进程受控观察: 本钩子看到的是本进程自身的生命周期事件。
+        EvidenceAuthority::ControlledReplay,
+        EvidenceConfidence::Observed,
+    );
+    let claim_id = ledger.add_claim(
+        &format!("Session {session_id} cycle {cycle} ended"),
+        vec![ev_id],
+        0.9,
+    );
+    ledger.set_owner(&claim_id, "nt_mind::experience_tree::SessionEndHook");
+    // 残余未知: 本轮经验尚未蒸馏 (entries 仍为空) ⇒ 声明不得闭合。
+    ledger.add_residual_unknown(&claim_id, "session experience entries not yet distilled");
+    ledger.add_claim_limitation(
+        &claim_id,
+        "无第三方认证记录: 会话结束钩子的自观察不能闭合自身声明 (fail-closed, rea 纪律)",
+    );
+    ledger.add_limitation("本轮未运行独立验证器; 声明保持 open 直到被显式认证");
+    ledger.evaluate_closure();
+    ledger
+}
 
 impl crate::l5_cognition::nt_mind::nt_mind_hook::HookAction for SessionEndHook {
     fn name(&self) -> &str {
@@ -566,13 +607,29 @@ impl crate::l5_cognition::nt_mind::nt_mind_hook::HookAction for SessionEndHook {
             .unwrap_or("unknown");
 
         // G3: SessionLedger — 会话结束时记录证据账本，防幻觉
-        let mut ledger = crate::l4_emotion::nt_memory::evidence_ledger::SessionLedger::new(session_id);
-        ledger.add_evidence(
-            crate::l4_emotion::nt_memory::evidence_ledger::EvidenceType::Observation,
-            &format!("Session {session_id} cycle {cycle} ended"),
-            "experience_tree_hook",
-            0.9,
-        );
+        //
+        // 2026-10-11 吸收 morluto/rea (MIT) 的「保守闭合」语义 (见
+        // docs/architecture/ABSORPTION-REA-2026-10-11.md):
+        // 原注释自述「刚构造好的 SessionLedger 从未被序列化，这个文件是它唯一的
+        // 耐久载体」—— 证据账本没有落点, 只是一个写完即弃的局部变量。
+        // 现在账本由 [`build_session_end_ledger`] 构造 (纯函数, 无 IO, 可测),
+        // 并以 `evidence_ledger` 块内联进 pending-absorb.json。
+        //
+        // 账本结论必为「未闭合」: 这不是缺陷, 而是 rea 的核心纪律
+        // 「absence of source Evidence never claims closure」与
+        // 「自产证据不能自称闭合」。限制显式落账, 而不是写一个空
+        // `entries: []` 冒充「无事发生」。
+        let ledger = build_session_end_ledger(session_id, cycle);
+
+        let completion = ledger.completion();
+        if !completion.complete {
+            // fail-closed 可见性: 未闭合不是静默的 —— 每次都留痕, 便于事后核对。
+            log::warn!(
+                "[experience-tree] session {session_id} cycle {cycle} 证据账本未闭合: \
+                 {} claim(s), verified={}, open={}; digest={}",
+                completion.total, completion.verified, completion.open, ledger.ledger_digest()
+            );
+        }
 
         // 写入 pending-absorb.json 供后台循环消费
         let pending = pending_absorb_path();
@@ -582,13 +639,23 @@ impl crate::l5_cognition::nt_mind::nt_mind_hook::HookAction for SessionEndHook {
             "cycle": cycle,
             "ts": now_ts(),
             "domain": "NT-MIND",
-            "entries": []
+            "entries": [],
+            // 吸收 rea 的 inline 证据形态 (rea tool-design.md: "Return complete
+            // evidence inline ... Missing coverage is unknown, not absence.")。
+            // 消费方 `neotrix-experience absorb` (bin/experience/exp_absorb.rs:138)
+            // 以 serde_json::Value 按键取值、无 deny_unknown_fields ⇒ 本新增键安全。
+            "evidence_ledger": ledger.to_json(),
         });
             // 2026-09-30: 原为 `let _ = std::fs::write(&pending, …);` 紧接
             // `HookResult::ok("… queued for absorption")`。写失败无任何 log，
             // 而 ok() 描述了一件可证明没发生的事。上面的 entries 为空 ⇒
             // 刚构造好的 SessionLedger 从未被序列化，这个文件是它唯一的耐久载体
             // ⇒ 写失败即证据彻底消失。失败必须与成功可区分。
+            //
+            // 2026-10-11 更新 (吸收 morluto/rea): 「SessionLedger 从未被序列化」
+            // 已不成立 —— `evidence_ledger` 块现在就是它的耐久载体 (见上)。
+            // 写失败的后果从「证据彻底消失」变成「fail-closed 结论丢失」,
+            // 语义仍是失败必须与成功可区分, 故 Err 分支保持不变。
             if let Err(e) = std::fs::write(
                 &pending,
                 serde_json::to_string_pretty(&entry).unwrap_or_default(),
@@ -940,8 +1007,7 @@ mod tests {
     #[test]
     fn test_domain_display() {
         assert_eq!(Domain::Core.to_string(), "NT-CORE");
-        assert_eq!(Domain::Mind.to_string(), "NT-MIND");
-        assert_eq!(Domain::Nexus.to_string(), "NT-NEXUS");
+        assert_eq!(Domain::Mind.to_string(), "NT-MIND");        assert_eq!(Domain::Nexus.to_string(), "NT-NEXUS");
     }
 
     #[test]
@@ -1091,5 +1157,56 @@ mod provenance_tests {
         ] {
             assert!(!p.label().is_empty());
         }
+    }
+
+    // ========================================================================
+    // 吸收 morluto/rea (MIT) 2026-10-11 —— G3 会话结束证据账本接线回归
+    // 判据: rea 「absence of source Evidence never claims closure」+ 自产证据
+    // 不得自称闭合。本组测试不碰 IO (build_session_end_ledger 是纯函数)。
+    // ========================================================================
+
+    /// R-P79 接线: 账本 fail-closed —— 自观察不能闭合自身声明。
+    #[test]
+    fn g3_session_ledger_is_fail_closed() {
+        let ledger = build_session_end_ledger("sess_re_1", "1201");
+        let c = ledger.completion();
+        assert_eq!(c.total, 1, "恰好登记一条会话结束声明");
+        assert_eq!(c.verified, 0, "无独立验证器 ⇒ 零闭合");
+        assert_eq!(c.open, 1);
+        assert!(!c.complete, "fail-closed: 未闭合不得伪装成 complete");
+        assert!(
+            !ledger.limitations().is_empty(),
+            "限制必须显式落账 (rea limitations)"
+        );
+    }
+
+    /// 载荷形态: 内联 + unknown 而不是 absent (rea tool-design.md)。
+    #[test]
+    fn g3_ledger_payload_is_inline_and_unknown() {
+        let ledger = build_session_end_ledger("sess_re_2", "1202");
+        let j = ledger.to_json();
+        assert_eq!(j["status"], "unknown");
+        assert_eq!(j["completion"]["complete"], false);
+        assert_eq!(j["session_id"], "sess_re_2");
+        let claims = j["claims"].as_array().expect("claims array");
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0]["status"], "open(unknown)");
+        assert_eq!(claims[0]["owner"], "nt_mind::experience_tree::SessionEndHook");
+        assert!(
+            claims[0]["residual_unknowns"]
+                .as_array()
+                .map(|a| !a.is_empty())
+                .unwrap_or(false),
+            "残余未知必须随声明内联"
+        );
+        assert_eq!(j["ledger_digest"].as_str().map(|s| s.len()), Some(64));
+    }
+
+    /// digest 对 session_id 敏感 —— 不同会话的账本身份不同 (防串账)。
+    #[test]
+    fn g3_ledger_digest_distinguishes_sessions() {
+        let a = build_session_end_ledger("sess_A", "1");
+        let b = build_session_end_ledger("sess_B", "1");
+        assert_ne!(a.ledger_digest(), b.ledger_digest());
     }
 }
