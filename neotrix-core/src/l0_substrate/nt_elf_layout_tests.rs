@@ -1608,9 +1608,660 @@ fn sectionless_fixture() -> Vec<u8> {
     // 就会把这串字节当成节名报出来。
     bytes = pad_to(0x60, bytes);
     bytes.extend(b".decoy_not_a_name\0");
-    bytes = pad_to(shoff as usize, bytes);
+bytes = pad_to(shoff as usize, bytes);
     bytes.extend(shdr64(0, SHT_NULL, 0, 0, 0, 0, 0, 0, 0, 0));
     bytes.extend(shdr64(7, SHT_PROGBITS, 0, 0x400000, 0x60, 0x10, 0, 0, 1, 0));
     bytes = pad_to(shoff as usize + 64 * 2 + 64, bytes);
     bytes
+}
+
+// ═══════════════════════ 夹具 8：大端 32 位 + 动态段 ═══════════════════════
+//
+// 缺口 1（ELF32 **大端**且带 PT_INTERP/PT_DYNAMIC）此前只被 SPARC `ET_REL`
+// 文件覆盖过，而那个文件没有动态段 ⇒ DT_NEEDED / PT_INTERP 的大端读法从未
+// 被任何镜像触发。
+//
+// ⛔ 本夹具的结构照抄自**真实产物** Ubuntu powerpc e2fsprogs 1.42.9 的
+// `sbin/mke2fs`（ELF 32-bit MSB EXEC，PT_INTERP=/lib/ld.so.1，6 个 DT_NEEDED，
+// 另有 memsz>filesz 的 rw 段），已与 `llvm-readelf -hd` 逐项比对一致。
+// 真实产物只作**离线参照**，不入库；入库的是这段可读、可重放的生成器。
+
+fn u64to(v: u64, big: bool) -> Vec<u8> {
+    if big { v.to_be_bytes().to_vec() } else { v.to_le_bytes().to_vec() }
+}
+
+/// `Elf32_Shdr`（40 字节）。32 位下所有偏移/大小都是 4 字节。
+#[allow(clippy::too_many_arguments)]
+fn shdr32(
+    big: bool,
+    name: u32,
+    kind: u32,
+    flags: u32,
+    addr: u32,
+    offset: u32,
+    size: u32,
+    link: u32,
+    info: u32,
+    align: u32,
+    entsize: u32,
+) -> Vec<u8> {
+    let mut v = Vec::with_capacity(40);
+    v.extend(u32to(name, big));
+    v.extend(u32to(kind, big));
+    v.extend(u32to(flags, big));
+    v.extend(u32to(addr, big));
+    v.extend(u32to(offset, big));
+    v.extend(u32to(size, big));
+    v.extend(u32to(link, big));
+    v.extend(u32to(info, big));
+    v.extend(u32to(align, big));
+    v.extend(u32to(entsize, big));
+    assert_eq!(v.len(), 40, "Elf32_Shdr 必须是 40 字节");
+    v
+}
+
+/// `Elf32_Phdr`（32 字节）。
+fn phdr32(big: bool, kind: u32, offset: u32, vaddr: u32, filesz: u32, memsz: u32, flags: u32) -> Vec<u8> {
+    let mut v = Vec::with_capacity(32);
+    v.extend(u32to(kind, big));
+    v.extend(u32to(offset, big));
+    v.extend(u32to(vaddr, big));
+    v.extend(u32to(vaddr, big)); // p_paddr ≡ p_vaddr
+    v.extend(u32to(filesz, big));
+    v.extend(u32to(memsz, big));
+    v.extend(u32to(flags, big));
+    v.extend(u32to(4, big)); // p_align
+    assert_eq!(v.len(), 32, "Elf32_Phdr 必须是 32 字节");
+    v
+}
+
+/// `Elf32_Dyn`（8 字节：d_tag u32 + d_val u32）。
+fn dyn32(big: bool, tag: u64, value: u32) -> Vec<u8> {
+    let mut v = Vec::new();
+    v.extend(u32to(u32::try_from(tag).expect("ELF32 d_tag 必须装得进 4 字节"), big));
+    v.extend(u32to(value, big));
+    assert_eq!(v.len(), 8, "Elf32_Dyn 必须是 8 字节");
+    v
+}
+
+const BE32_SHSTRTAB: &[u8] = b"\0.interp\0.dynstr\0.dynamic\0.shstrtab\0";
+
+/// 由节名表**算出** `sh_name`，而不是在节头里手写常量。
+fn be32_shname(name: &[u8]) -> u32 {
+    let tail = &BE32_SHSTRTAB[1..];
+    let at = tail
+        .windows(name.len())
+        .position(|w| w == name)
+        .expect("节名必须存在于 BE32_SHSTRTAB 中");
+    u32::try_from(1 + at).expect("节名偏移装得进 u32")
+}
+
+/// ELF32 BE + PT_LOAD/PT_INTERP/PT_DYNAMIC 的镜像。
+///
+/// ```text
+/// 0x0000 ELF32 BE 头            52 B
+/// 0x0034 程序头表               32 B × 3  → 0x0094
+/// 0x0094 .interp                13 B      → 0x00a1（补齐 → 0x00a4）
+/// 0x00a4 .dynstr                21 B      → 0x00b9（补齐 → 0x00bc）
+/// 0x00bc .dynamic                40 B      → 0x00e4
+/// 0x00e4 节头表                 40 B × 6  → 0x01d4
+/// 0x01d4 .shstrtab              36 B      → 0x01f8
+/// ```
+const BE32_INTERP_OFF: u32 = 0x94;
+const BE32_DYNSTR_OFF: u32 = 0xa4;
+const BE32_DYNSTR_SZ: u32 = 21;
+const BE32_DYNAMIC_OFF: u32 = 0xbc;
+const BE32_DYNAMIC_SZ: u32 = 40;
+const BE32_LOAD_VADDR: u32 = 0x1000_0094;
+
+fn be32_dynamic_fixture() -> Vec<u8> {
+    let big = true;
+    let interp: &[u8] = b"/lib/ld.so.1\0";
+    let dynstr: &[u8] = b"\0libc.so.6\0libm.so.6\0";
+    assert_eq!(dynstr.len(), 21, "ELF32 .dynstr 长度应为 21（libc@1 / libm@11）");
+    let shstr = BE32_SHSTRTAB;
+
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend(ELF_MAGIC);
+    bytes.push(ELFCLASS32);
+    bytes.push(ELFDATA2MSB);
+    bytes.push(EV_CURRENT);
+    bytes.push(0);
+    bytes.push(0);
+    bytes.extend([0u8; 7]);
+    bytes.extend(u16to(2, big)); // e_type = ET_EXEC（对齐真实 mke2fs）
+    bytes.extend(u16to(20, big)); // e_machine = EM_PPC
+    bytes.extend(u32to(1, big)); // e_version
+    bytes.extend(u32to(0x1000_1000, big)); // e_entry
+    bytes.extend(u32to(0x34, big)); // e_phoff
+    bytes.extend(u32to(0xe4, big)); // e_shoff
+    bytes.extend(u32to(0, big)); // e_flags
+    bytes.extend(u16to(52, big));
+    bytes.extend(u16to(32, big)); // e_phentsize
+    bytes.extend(u16to(3, big)); // e_phnum
+    bytes.extend(u16to(40, big)); // e_shentsize
+    bytes.extend(u16to(6, big)); // e_shnum
+    bytes.extend(u16to(5, big)); // e_shstrndx = 5（.shstrtab）
+    assert_eq!(bytes.len(), 52, "ELF32 头必须是 52 字节");
+
+    bytes = pad_to(0x34, bytes);
+    bytes.extend(phdr32(
+        big,
+        PT_LOAD,
+        BE32_INTERP_OFF,
+        BE32_LOAD_VADDR,
+        0x50,
+        0x50,
+        PF_R | PF_X,
+    ));
+    bytes.extend(phdr32(big, PT_INTERP, BE32_INTERP_OFF, 0, 13, 13, PF_R));
+    bytes.extend(phdr32(
+        big,
+        PT_DYNAMIC,
+        BE32_DYNAMIC_OFF,
+        0,
+        BE32_DYNAMIC_SZ,
+        BE32_DYNAMIC_SZ,
+        PF_R | PF_W,
+    ));
+    assert_eq!(bytes.len(), 0x94, "3 个 Phdr 必须正好占满 0x34..0x94");
+
+    bytes = pad_to(BE32_INTERP_OFF as usize, bytes);
+    bytes.extend(interp);
+    bytes = pad_to(BE32_DYNSTR_OFF as usize, bytes);
+    bytes.extend(dynstr);
+    bytes = pad_to(BE32_DYNAMIC_OFF as usize, bytes);
+    bytes.extend(dyn32(big, DT_NEEDED, 1));
+    bytes.extend(dyn32(big, DT_NEEDED, 11));
+    bytes.extend(dyn32(big, DT_STRTAB, BE32_LOAD_VADDR + (BE32_DYNSTR_OFF - BE32_INTERP_OFF)));
+    bytes.extend(dyn32(big, DT_STRSZ, BE32_DYNSTR_SZ));
+    bytes.extend(dyn32(big, DT_NULL, 0));
+    assert_eq!(bytes.len(), 0xe4, "5 个 Dyn 必须正好占满 0xbc..0xe4");
+
+    bytes.extend(shdr32(big, 0, SHT_NULL, 0, 0, 0, 0, 0, 0, 0, 0));
+    bytes.extend(shdr32(big, be32_shname(b".interp"), SHT_PROGBITS, 0, BE32_LOAD_VADDR, BE32_INTERP_OFF, 13, 0, 0, 1, 0));
+    bytes.extend(shdr32(big, be32_shname(b".dynstr"), SHT_STRTAB, 0, 0, BE32_DYNSTR_OFF, BE32_DYNSTR_SZ, 0, 0, 1, 0));
+    bytes.extend(shdr32(big, be32_shname(b".dynamic"), SHT_DYNAMIC, PF_R | PF_W, 0, BE32_DYNAMIC_OFF, BE32_DYNAMIC_SZ, 0, 0, 4, 8));
+    bytes.extend(shdr32(big, 0, SHT_PROGBITS, PF_R | PF_X, BE32_LOAD_VADDR + 0x20, BE32_INTERP_OFF, 0x20, 0, 0, 4, 0));
+    bytes.extend(shdr32(big, be32_shname(b".shstrtab"), SHT_STRTAB, 0, 0, 0x1d4, 36, 0, 0, 1, 0));
+    assert_eq!(bytes.len(), 0x1d4, "6 个 Shdr 必须正好占满 0xe4..0x1d4");
+
+    bytes.extend(shstr);
+    assert_eq!(bytes.len(), 0x1f8, "镜像总长应为 0x1f8");
+    bytes
+}
+
+#[test]
+fn big_endian_elf32_decodes_interp_and_needed_libraries() {
+    // ⛔ 回归防线：把 EI_DATA 翻成小端后**必须**报错或读数不同 ——
+    // 否则这组断言可能只是「在小端路径上碰巧成立」。
+    let layout = parse_ok(&be32_dynamic_fixture());
+    assert_eq!(layout.class, "elf32");
+    assert_eq!(layout.byte_order, "big");
+    assert_eq!(layout.image_type, "ET_EXEC");
+    assert_eq!(layout.machine, "EM_PPC");
+
+    // PT_INTERP：大端 32 位下路径字节必须原样解出。
+    assert_eq!(layout.linkage.interpreters.len(), 1, "应有且仅有一个 PT_INTERP");
+    assert_eq!(layout.linkage.interpreters[0].display, "/lib/ld.so.1");
+    assert_eq!(layout.linkage.interpreters[0].location.offset, u64::from(BE32_INTERP_OFF));
+    assert_eq!(layout.linkage.interpreters[0].location.bytes, 13, "12 字节路径 + 1 个 NUL");
+
+    // DT_NEEDED：DT_STRTAB 是**虚拟地址**，必须经 PT_LOAD 映射回文件偏移。
+    let names: Vec<&str> = layout
+        .linkage
+        .needed_libraries
+        .iter()
+        .map(|l| l.display.as_str())
+        .collect();
+    assert_eq!(names, vec!["libc.so.6", "libm.so.6"], "DT_NEEDED 顺序即动态表出现顺序");
+    assert_eq!(
+        layout.linkage.dynamic_string_table.map(|r| r.offset),
+        Some(u64::from(BE32_DYNSTR_OFF)),
+        "DT_STRTAB 虚拟地址必须映射回 .dynstr 的文件偏移"
+    );
+
+    let mut flipped = be32_dynamic_fixture();
+    flipped[5] = ELFDATA2LSB;
+    assert!(
+        !matches!(parse(&flipped, &limits()), Ok(ref l) if l.linkage
+            .needed_libraries
+            .iter()
+            .any(|n| n.display == "libc.so.6")),
+        "按小端重解这个大端镜像不得还原出同样的 DT_NEEDED（否则断言是空洞的）"
+    );
+}
+
+#[test]
+fn big_endian_elf32_dynamic_table_is_bounded_by_its_own_filesz() {
+    // PT_DYNAMIC 的 p_filesz 截断在中途：DT_STRTAB/DT_STRSZ 会被切掉，
+    // 且末尾没有 DT_NULL ⇒ 必须报 DynamicWithoutTerminator 而非读到表外。
+    let mut bytes = be32_dynamic_fixture();
+    let ph = 0x34 + 2 * 32; // 第三个 Phdr（PT_DYNAMIC）的 p_filesz
+    bytes[ph + 16..ph + 20].copy_from_slice(&24u32.to_be_bytes()); // 只留 3 个 Dyn
+    match parse(&bytes, &limits()) {
+        Err(ElfError::DynamicWithoutTerminator { .. }) => {}
+        other => panic!("截断的动态表必须报 DynamicWithoutTerminator，实际：{other:?}"),
+    }
+}
+
+// ═══════════════════════════ 夹具 9：大端 RELR ═══════════════════════════
+//
+// 缺口 2：`SHT_RELR` 此前只有小端 64 位覆盖，而本机与可达的发行版归档里
+// **不存在**任何 RELR 产物（RELR 需要链接器显式 `-z pack-relative-relocs`，
+// Debian/Ubuntu 默认不开；本机也没有任何支持 ELF 的链接器可生成它）。
+//
+// ⛔ 端序判据：`[1, 0, 2]` 按 BE 存为 00…01 / 00…00 / 00…02；若实现误按小端
+// 读，首字变成 0x0100_0000_0000_0000，偏移直接饱和 ⇒ 断言必然失败。
+
+/// ELF64 **大端** + `SHT_RELR`（`sh_entsize = 8`）。
+fn msb_relr_fixture(words: &[u64]) -> Vec<u8> {
+    let big = true;
+    let shstr: &[u8] = b"\0.shstrtab\0.relr.dyn\0";
+    assert_eq!(shstr.len(), 21, "节名表长度应为 21（.shstrtab@1 / .relr.dyn@11）");
+    let mut word_bytes: Vec<u8> = Vec::new();
+    for w in words {
+        word_bytes.extend(u64to(*w, big));
+    }
+    let relr_off = 0x190u64;
+    let relr_bytes = word_bytes.len() as u64;
+
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend(ELF_MAGIC);
+    bytes.push(ELFCLASS64);
+    bytes.push(ELFDATA2MSB);
+    bytes.push(EV_CURRENT);
+    bytes.push(0);
+    bytes.push(0);
+    bytes.extend([0u8; 7]);
+    bytes.extend(u16to(3, big)); // ET_DYN
+    bytes.extend(u16to(21, big)); // EM_PPC64
+    bytes.extend(u32to(1, big));
+    bytes.extend(u64to(0x1000_0000, big));
+    bytes.extend(u64to(0x40, big)); // e_phoff
+    bytes.extend(u64to(0x78, big)); // e_shoff
+    bytes.extend(u32to(0, big));
+    bytes.extend(u16to(64, big));
+    bytes.extend(u16to(56, big)); // e_phentsize
+    bytes.extend(u16to(1, big));
+    bytes.extend(u16to(64, big)); // e_shentsize
+    bytes.extend(u16to(4, big));
+    bytes.extend(u16to(1, big)); // e_shstrndx
+    assert_eq!(bytes.len(), 64, "ELF64 头必须是 64 字节");
+
+    bytes = pad_to(0x40, bytes);
+    bytes.extend(phdr64to(big, PT_LOAD, PF_R | PF_X, 0, 0x1000_0000, 0x190, 0x190, 0x1000));
+    bytes = pad_to(0x78, bytes);
+
+    bytes.extend(shdr64to(big, 0, SHT_NULL, 0, 0, 0, 0, 0, 0, 0, 0));
+    bytes.extend(shdr64to(big, 1, SHT_STRTAB, 0, 0, 0x178, 21, 0, 0, 1, 0));
+    bytes.extend(shdr64to(big, 0, SHT_PROGBITS, 0x6, 0x1000_0000, 0, 0x20, 0, 0, 4, 0));
+    bytes.extend(shdr64to(big, 11, SHT_RELR, 0, 0, relr_off, relr_bytes, 0, 2, 8, 8));
+    bytes = pad_to(0x178, bytes);
+    bytes.extend(shstr);
+    bytes = pad_to(relr_off as usize, bytes);
+    bytes.extend(&word_bytes);
+    bytes = pad_to(relr_off as usize + relr_bytes as usize + 8, bytes);
+    bytes
+}
+
+/// `Elf64_Phdr`（56 字节）的端序可选版本。
+fn phdr64to(big: bool, kind: u32, flags: u32, offset: u64, vaddr: u64, filesz: u64, memsz: u64, align: u64) -> Vec<u8> {
+    let mut v = Vec::with_capacity(56);
+    v.extend(u32to(kind, big));
+    v.extend(u32to(flags, big));
+    v.extend(u64to(offset, big));
+    v.extend(u64to(vaddr, big));
+    v.extend(u64to(vaddr, big)); // p_paddr ≡ p_vaddr
+    v.extend(u64to(filesz, big));
+    v.extend(u64to(memsz, big));
+    v.extend(u64to(align, big));
+    assert_eq!(v.len(), 56, "Elf64_Phdr 必须是 56 字节");
+    v
+}
+
+/// `Elf64_Shdr`（64 字节）的端序可选版本。
+///
+/// ⛔ 既有 `shdr64` 辅助把字节序写死成小端且被 20 处夹具调用；给它们逐个加
+/// `big` 参数只会制造无谓的 diff 噪声，故大端夹具另走这个函数。
+#[allow(clippy::too_many_arguments)]
+fn shdr64to(
+    big: bool,
+    name: u32,
+    kind: u32,
+    flags: u64,
+    addr: u64,
+    offset: u64,
+    size: u64,
+    link: u32,
+    info: u32,
+    align: u64,
+    entsize: u64,
+) -> Vec<u8> {
+    let mut v = Vec::with_capacity(64);
+    v.extend(u32to(name, big));
+    v.extend(u32to(kind, big));
+    v.extend(u64to(flags, big));
+    v.extend(u64to(addr, big));
+    v.extend(u64to(offset, big));
+    v.extend(u64to(size, big));
+    v.extend(u32to(link, big));
+    v.extend(u32to(info, big));
+    v.extend(u64to(align, big));
+    v.extend(u64to(entsize, big));
+    assert_eq!(v.len(), 64, "Elf64_Shdr 必须是 64 字节");
+    v
+}
+
+#[test]
+fn msb_relr_words_are_read_big_endian_and_decoded_per_glibc() {
+    let layout = parse_ok(&msb_relr_fixture(&[1, 0, 2]));
+    assert_eq!(layout.byte_order, "big");
+    assert_eq!(layout.packed_relative_relocations.len(), 1);
+    let packed = &layout.packed_relative_relocations[0];
+    assert_eq!(packed.section_index, 3);
+    assert_eq!(packed.encoded_word_count, 3);
+    assert_eq!(
+        packed.decoded_offsets,
+        vec![64, 192, 256],
+        "BE 编码字 [1,0,2] × 64 位宽必须解出这三个偏移（误按小端读会得到饱和值）"
+    );
+    assert!(!layout.truncation.packed_relocations);
+}
+
+#[test]
+fn msb_relr_zero_word_still_advances_nothing() {
+    let layout = parse_ok(&msb_relr_fixture(&[0, 0, 1]));
+    assert_eq!(
+        layout.packed_relative_relocations[0].decoded_offsets,
+        vec![64],
+        "零字必须跳过且不推进游标（glibc elf_machine_rela_relative 语义）"
+    );
+}
+
+/// ELF32 **大端** + `SHT_RELR`（`sh_entsize = 4`，32 位下 RISC-V 风格用得更多）。
+fn be32_relr_fixture(words: &[u32]) -> Vec<u8> {
+    let big = true;
+    let shstr: &[u8] = b"\0.shstrtab\0.relr.dyn\0";
+    let mut word_bytes: Vec<u8> = Vec::new();
+    for w in words {
+        word_bytes.extend(u32to(*w, big));
+    }
+    let relr_off = 0x10cu32;
+    let relr_bytes = word_bytes.len() as u32;
+
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend(ELF_MAGIC);
+    bytes.push(ELFCLASS32);
+    bytes.push(ELFDATA2MSB);
+    bytes.push(EV_CURRENT);
+    bytes.push(0);
+    bytes.push(0);
+    bytes.extend([0u8; 7]);
+    bytes.extend(u16to(3, big));
+    bytes.extend(u16to(20, big)); // EM_PPC
+    bytes.extend(u32to(1, big));
+    bytes.extend(u32to(0x1000_0000, big));
+    bytes.extend(u32to(0x34, big));
+    bytes.extend(u32to(0x54, big)); // e_shoff
+    bytes.extend(u32to(0, big));
+    bytes.extend(u16to(52, big));
+    bytes.extend(u16to(32, big));
+    bytes.extend(u16to(1, big));
+    bytes.extend(u16to(40, big));
+    bytes.extend(u16to(4, big));
+    bytes.extend(u16to(1, big));
+    assert_eq!(bytes.len(), 52, "ELF32 头必须是 52 字节");
+
+    bytes = pad_to(0x34, bytes);
+    bytes.extend(phdr32(big, PT_LOAD, 0, 0x1000_0000, relr_off, relr_off, PF_R | PF_X));
+    bytes = pad_to(0x54, bytes);
+
+    bytes.extend(shdr32(big, 0, SHT_NULL, 0, 0, 0, 0, 0, 0, 0, 0));
+    bytes.extend(shdr32(big, 1, SHT_STRTAB, 0, 0, 0xf4, 21, 0, 0, 1, 0));
+    bytes.extend(shdr32(big, 0, SHT_PROGBITS, 0x6, 0x1000_0000, 0, 0x20, 0, 0, 4, 0));
+    bytes.extend(shdr32(big, 11, SHT_RELR, 0, 0, relr_off, relr_bytes, 0, 2, 4, 4));
+    bytes = pad_to(0xf4, bytes);
+    bytes.extend(shstr);
+    bytes = pad_to(relr_off as usize, bytes);
+    bytes.extend(&word_bytes);
+    bytes = pad_to(relr_off as usize + relr_bytes as usize + 4, bytes);
+    bytes
+}
+
+#[test]
+fn big_endian_elf32_relr_uses_four_byte_entries_and_32_bit_width() {
+    let layout = parse_ok(&be32_relr_fixture(&[1, 0, 2]));
+    assert_eq!(layout.class, "elf32");
+    assert_eq!(layout.byte_order, "big");
+    assert_eq!(layout.packed_relative_relocations.len(), 1);
+    let packed = &layout.packed_relative_relocations[0];
+    assert_eq!(packed.encoded_word_count, 3);
+    assert_eq!(
+        packed.decoded_offsets,
+        vec![32, 96, 128],
+        "32 位下步长是 32 而不是 64（误用 64 会整体差一倍）"
+    );
+}
+
+#[test]
+fn big_endian_elf32_relr_rejects_undersized_entry_size() {
+    // sh_entsize = 2 < 4 ⇒ 32 位 RELR 字读不满，必须硬失败。
+    let mut bytes = be32_relr_fixture(&[1, 0, 2]);
+    let sh = 0x54 + 3 * 40 + 36; // 第 4 号节的 sh_entsize
+    bytes[sh..sh + 4].copy_from_slice(&2u32.to_be_bytes());
+    match parse(&bytes, &limits()) {
+        Err(ElfError::EntrySizeTooSmall { what, .. }) => {
+            assert_eq!(what, "SHT_RELR");
+        }
+        other => panic!("RELR 项宽不足必须报 EntrySizeTooSmall，实际：{other:?}"),
+    }
+}
+
+#[test]
+fn relr_words_dropped_by_the_word_cap_are_still_accounted_for() {
+    // ⛔ 回归防线：**两道闸**。产出上限（max_packed_relocations）由 decode_relr
+    // 内部置位 `truncated`；而字上限（words_to_decode）此前**不置位**。
+    // 构造「前 5 个字里只有 1 个非零、后面全是零」：被丢掉的 16 个零字
+    // 展开出 0 个偏移 ⇒ decoded.truncated 恒 false ⇒ 旧实现下
+    // truncation.packed_relocations 仍为 false，报告看起来是**完整的**。
+    let mut words: Vec<u64> = vec![1];
+    words.extend(std::iter::repeat(0u64).take(20));
+    let bytes = msb_relr_fixture(&words);
+    let layout = parse_with(
+        &bytes,
+        &ElfParseLimits {
+            max_packed_relocations: 5,
+            ..limits()
+        },
+    );
+    assert_eq!(layout.packed_relative_relocations.len(), 1);
+    let packed = &layout.packed_relative_relocations[0];
+    assert_eq!(packed.encoded_word_count, 21, "声明的字数仍须原样上报");
+    assert_eq!(packed.decoded_offsets, vec![64], "5 个被解码的字里只有 1 个非零");
+    assert!(
+        layout.truncation.packed_relocations,
+        "被丢弃的 16 个编码字必须同样计入 truncation，不得静默"
+    );
+    assert!(
+        layout.limitations.iter().any(|l| l.contains("INCOMPLETE")),
+        "清单不完整必须进入 limitations"
+    );
+}
+
+// ═════════════════════════ 夹具 10：SHN_XINDEX ═════════════════════════
+//
+// 缺口 3：扩展节编号此前完全没有覆盖。
+//
+// ⛔ 三个扩展计数的**载体字段各不相同**（gABI ch.4 / elf(5) / illumos
+// elf_getshstrndx(3) 三处一致）：
+//
+// | 字段        | 扩展哨兵            | 真实值所在（节 0 的） |
+// |-------------|---------------------|-----------------------|
+// | `e_phnum`   | `PN_XNUM` (0xffff)   | `sh_info`             |
+// | `e_shnum`   | `0`                  | `sh_size`             |
+// | `e_shstrndx`| `SHN_XINDEX` (0xffff)| `sh_link`             |
+//
+// 真实产物在本机**不存在**：需要 ≥0xff00 = 65280 个节（扫描到的最大真实 ELF
+// 只有 300 节）。所以走构造夹具，但把「载体字段不可借用」做成可证的判据：
+// 夹具里另外两个载体字段一律填**垃圾值**，填错载体必然立刻炸。
+//
+// ```text
+/// 0x0000 ELF64 LE 头          64 B
+/// 0x0040 程序头表             56 B × 2  → 0x00b0
+/// 0x00b0 节头表               64 B × 5  → 0x01f0
+/// 0x01f0 .shstrtab            28 B      → 0x020c
+/// ```
+
+/// 节 0 的三个扩展载体：分别填入**可区分的垃圾值**，用错字段立刻被抓住。
+struct XIndexCarry {
+    shnum_sentinel: u16,
+    shstrndx_sentinel: u16,
+    shnum_in_sh_size: u32,
+    shstrndx_in_sh_link: u32,
+    phnum_in_sh_info: u32,
+}
+
+fn xindex_fixture(carry: XIndexCarry) -> Vec<u8> {
+    let shstr: &[u8] = b"\0.shstrtab\0.text\0.data\0.bss\0";
+    assert_eq!(shstr.len(), 28, "节名表长度应为 28（@1 / @11 / @17 / @23）");
+
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend(ELF_MAGIC);
+    bytes.push(ELFCLASS64);
+    bytes.push(ELFDATA2LSB);
+    bytes.push(EV_CURRENT);
+    bytes.push(0);
+    bytes.push(0);
+    bytes.extend([0u8; 7]);
+    bytes.extend(u16le(3)); // ET_DYN
+    bytes.extend(u16le(62));
+    bytes.extend(u32le(1));
+    bytes.extend(u64le(0x400500));
+    bytes.extend(u64le(0x40)); // e_phoff
+    bytes.extend(u64le(0xb0)); // e_shoff
+    bytes.extend(u32le(0));
+    bytes.extend(u16le(64));
+    bytes.extend(u16le(56)); // e_phentsize
+    bytes.extend(u16le(0xffff)); // e_phnum = PN_XNUM
+    bytes.extend(u16le(64)); // e_shentsize
+    bytes.extend(u16le(carry.shnum_sentinel));
+    bytes.extend(u16le(carry.shstrndx_sentinel));
+    assert_eq!(bytes.len(), 64, "ELF64 头必须是 64 字节");
+
+    bytes = pad_to(0x40, bytes);
+    bytes.extend(phdr64(PT_NULL, 0, 0, 0, 0, 0, 0));
+    bytes.extend(phdr64(PT_NULL, 0, 0, 0, 0, 0, 0));
+    bytes = pad_to(0xb0, bytes);
+
+    // ⛔ 节 0 携带三个真实值，其余节照常。
+    bytes.extend(shdr64(
+        0,
+        SHT_NULL,
+        0,
+        0,
+        0,
+        u64::from(carry.shnum_in_sh_size),
+        carry.shstrndx_in_sh_link,
+        carry.phnum_in_sh_info,
+        0,
+        0,
+    ));
+    bytes.extend(shdr64(1, SHT_STRTAB, 0, 0, 0x1f0, 28, 0, 0, 1, 0));
+    bytes.extend(shdr64(11, SHT_PROGBITS, 0x6, 0x401000, 0, 0x20, 0, 0, 4, 0));
+    bytes.extend(shdr64(17, SHT_PROGBITS, 0x3, 0x402000, 0x210, 0x10, 0, 0, 4, 0));
+    bytes.extend(shdr64(23, SHT_NOBITS, 0x3, 0x402010, 0x210, 0x10, 0, 0, 4, 0));
+    assert_eq!(bytes.len(), 0x1f0, "5 个 Shdr 必须正好占满 0xb0..0x1f0");
+
+    bytes.extend(shstr);
+    assert_eq!(bytes.len(), 0x20c, "节名表必须正好占满 0x1f0..0x20c");
+    bytes = pad_to(0x210, bytes);
+    bytes.extend([0x90u8; 0x10]); // .data 载荷（NOBITS 的 .bss 无文件字节）
+    assert_eq!(bytes.len(), 0x220, "镜像总长应为 0x220");
+    bytes
+}
+
+#[test]
+fn extended_section_count_comes_from_section_zero_sh_size() {
+    let layout = parse_ok(&xindex_fixture(XIndexCarry {
+        shnum_sentinel: 0, // e_shnum == 0 ⇒ 真实节数在节 0 的 sh_size
+        shstrndx_sentinel: 1,
+        shnum_in_sh_size: 5,
+        shstrndx_in_sh_link: 0,
+        phnum_in_sh_info: 2,
+    }));
+    assert_eq!(layout.sections.len(), 5, "e_shnum == 0 时真实节数取自节 0 的 sh_size");
+    assert_eq!(layout.segments.len(), 2, "e_phnum == PN_XNUM 时真实段数取自节 0 的 sh_info");
+    assert_eq!(layout.sections[1].name.display, ".shstrtab");
+    assert_eq!(layout.sections[4].name.display, ".bss");
+}
+
+#[test]
+fn extended_shstrndx_comes_from_section_zero_sh_link_not_sh_size() {
+    // ⛔ 本用例是 `sh_link` vs `sh_size` 的**判别式**：
+    // 节 0 的 sh_size 被填成 0xdead（远超真实节数），sh_link 才是真值 1。
+    // 误读 sh_size 的实现会拿 0xdead 当节名表下标 ⇒ IndexOutOfRange ⇒ 失败。
+    let layout = parse_ok(&xindex_fixture(XIndexCarry {
+        shnum_sentinel: 5,
+        shstrndx_sentinel: SHN_XINDEX as u16,
+        shnum_in_sh_size: 0xdead,
+        shstrndx_in_sh_link: 1,
+        phnum_in_sh_info: 2,
+    }));
+    assert_eq!(layout.sections.len(), 5);
+    assert_eq!(layout.sections[1].name.display, ".shstrtab", "节名必须来自 sh_link 指定的节");
+    assert_eq!(layout.sections[2].name.display, ".text");
+    assert_eq!(layout.sections[3].name.display, ".data");
+    assert_eq!(layout.sections[4].name.display, ".bss");
+}
+
+#[test]
+fn both_extended_section_count_and_shstrndx_resolve_together() {
+    let layout = parse_ok(&xindex_fixture(XIndexCarry {
+        shnum_sentinel: 0,
+        shstrndx_sentinel: SHN_XINDEX as u16,
+        shnum_in_sh_size: 5,
+        shstrndx_in_sh_link: 1,
+        phnum_in_sh_info: 2,
+    }));
+    assert_eq!(layout.sections.len(), 5);
+    assert_eq!(layout.segments.len(), 2);
+    assert_eq!(layout.sections[2].name.display, ".text");
+}
+
+#[test]
+fn extended_shstrndx_pointing_out_of_range_is_rejected_not_guessed() {
+    // sh_link 指向不存在的节 ⇒ 必须报错，不许「悄悄当成 0」。
+    match parse(
+        &xindex_fixture(XIndexCarry {
+            shnum_sentinel: 5,
+            shstrndx_sentinel: SHN_XINDEX as u16,
+            shnum_in_sh_size: 0,
+            shstrndx_in_sh_link: 99,
+            phnum_in_sh_info: 2,
+        }),
+        &limits(),
+    ) {
+        Err(ElfError::IndexOutOfRange { .. }) => {}
+        other => panic!("越界的扩展节名索引必须报 IndexOutOfRange，实际：{other:?}"),
+    }
+}
+
+#[test]
+fn extended_indices_require_a_section_zero() {
+    // e_shoff == 0（无节表）时声称扩展索引 ⇒ 必须硬失败。
+    let mut bytes = xindex_fixture(XIndexCarry {
+        shnum_sentinel: 0,
+        shstrndx_sentinel: SHN_XINDEX as u16,
+        shnum_in_sh_size: 5,
+        shstrndx_in_sh_link: 1,
+        phnum_in_sh_info: 2,
+    });
+    bytes[40..48].copy_from_slice(&0u64.to_le_bytes()); // e_shoff = 0
+    // e_phnum 偏移是 56（54 是 e_phentsize）—— 置 0 以便走的是节名/节数分支。
+    bytes[56..58].copy_from_slice(&0u16.to_le_bytes());
+    match parse(&bytes, &limits()) {
+        Err(ElfError::ExtendedIndexWithoutSectionZero { .. }) => {}
+        other => panic!("无节表却声称扩展索引必须报 ExtendedIndexWithoutSectionZero，实际：{other:?}"),
+    }
 }

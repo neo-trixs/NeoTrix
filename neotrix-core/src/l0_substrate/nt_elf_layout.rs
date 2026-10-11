@@ -1226,13 +1226,18 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
         });
     }
     let shstrndx = if e_shstrndx_raw == SHN_XINDEX as u16 {
-        // SHN_XINDEX 的真实值存放在第 0 号节的 sh_size。
+        // ⛔ 三个扩展计数的**载体字段互不相同**，混用会静默读出错值：
+        //   e_phnum   == PN_XNUM  (0xffff) → 第 0 号节的 **sh_info**
+        //   e_shnum  == 0                 → 第 0 号节的 **sh_size**
+        //   e_shstrndx == SHN_XINDEX     → 第 0 号节的 **sh_link**
+        // （gABI ch.4 e_shstrndx / elf(5) / illumos elf_getshstrndx(3) 三处一致。）
+        // 此前本行误读 sh_size —— 那正是扩展 e_shnum 的载体，两者不可借用。
         if section_zero.is_none() {
             return Err(ElfError::ExtendedIndexWithoutSectionZero {
                 what: "section-name index",
             });
         }
-        section_zero.map_or(0, |z| z.size) as usize
+        section_zero.map_or(0, |z| z.link) as usize
     } else {
         usize::from(e_shstrndx_raw)
     };
@@ -1548,6 +1553,14 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
             let decoded =
                 decode_relr(&encoded, if is_64 { 64 } else { 32 }, limits.max_packed_relocations);
             if decoded.truncated {
+                truncation.packed_relocations = true;
+            }
+            // ⛔ 被丢弃的**编码字**也必须记账，否则「静默截断」。
+            // 产出上限与字上限是**两道独立的闸**：一串全零字展开出 0 个偏移，
+            // 于是 `decoded.truncated` 恒为 false，而字其实已被丢掉了 N 个 ——
+            // 此时报告里的偏移清单看起来是完整的。两者取或，且各自都留证据。
+            let words_dropped = words.saturating_sub(words_to_decode);
+            if words_dropped > 0 {
                 truncation.packed_relocations = true;
             }
             packed_relative_relocations.push(ElfPackedRelocation {
