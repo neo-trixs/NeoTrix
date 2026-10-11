@@ -321,11 +321,73 @@ def _gitignored_topdirs(root):
     return names
 
 
+# ── 增量缓存（2026-10-11 吸收 fsearch `live.rs` 的 delta 设计）──────────────
+#
+# 来源：`noahdunnagan/fsearch`（MIT）的 `src/live.rs`：
+#   "the **immutable base**, a bitset of base entries that are gone,
+#    and a **small overlay** of entries added since"
+#   "**diff is idempotent**, so replaying history, duplicate events,
+#    and events that race a compaction are all harmless"
+#
+# 迁移到本脚本的三条（只迁思想，不迁代码——它是 Rust + FSEvents，我们是 Python + stat）：
+#   1) **不可变基座 + 小 overlay**：上次的分析结果按 (path, mtime_ns, size) 指纹存盘，
+#      本次只对**指纹变了**的文件重新分析，未变的原样复用 —— 不原地改缓存。
+#   2) **diff 幂等**：缓存更新是 (当前文件集, 指纹集) 的纯函数；中断、重复跑、
+#      半途 Ctrl-C 都无害，因为下次仍按指纹重判，不会把脏状态固化。
+#   3) 指纹用 (mtime_ns, size) 而非内容 hash：只一次 stat，不读文件。
+#      mtime 同秒相同+size 相同即视为未变（同仓既有判据口径，R-GRAN-1：宁可
+#      漏判为「未变」也不要为求准去读全仓 1M 行）。
+#
+# ⛔ 不做什么：不监听 FSEvents（不需要常驻 daemon）、不做 content trigram（本脚本
+#    只产 loc/符号树的静态地图，内容检索不是它的职责）。
+CACHE_VERSION = 2
+
+
+def _cache_path(out):
+    return os.path.join(os.path.dirname(os.path.abspath(out)), "mapgen-cache.json")
+
+
+def load_cache(out):
+    """读上次的 {path: {mtime_ns, size, entry}}。坏了就当没有（幂等，不panic）。"""
+    try:
+        with open(_cache_path(out), encoding="utf-8") as fh:
+            d = json.load(fh)
+        if d.get("version") != CACHE_VERSION:
+            return {}
+        return d.get("files", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def save_cache(out, entries, cache):
+    """写新缓存：不可变基座 = 本次全部条目（不是对旧缓存打补丁）。"""
+    doc = {"version": CACHE_VERSION, "files": entries}
+    try:
+        with open(_cache_path(out), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, ensure_ascii=False)
+    except OSError:
+        pass  # 缓存写失败不该让地图生成失败：下次全量就是了
+    _ = cache
+
+
+def fingerprint(full):
+    """(mtime_ns, size)；stat 失败返回 None = 当作「必须重算」。"""
+    try:
+        st = os.stat(full)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def main():
     root = sys.argv[sys.argv.index("--root") + 1] if "--root" in sys.argv else "."
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else ".project-map/codemap.json"
     root = os.path.abspath(root)
     ignored_top = _gitignored_topdirs(root)
+    cache = load_cache(out)
+    reused = 0
+    rebuilt = 0
+    new_cache = {}
     files = []
     for dirpath, dirnames, filenames in os.walk(root):
         keep = []
@@ -363,6 +425,19 @@ def main():
             if rel.startswith(".."):
                 continue
             lang = LANGS[ext]
+
+            # 增量：指纹未变 ⇒ 原样复用上次数值，**不 open、不 items_of**。
+            # 这是本脚本的主要成本（1.07M 行 + 全仓符号抽取），复用即收益所在。
+            fp = fingerprint(full)
+            cached = cache.get(rel)
+            if fp is not None and cached and cached.get("fp") == list(fp):
+                e = cached["entry"]
+                files.append(dict(e))
+                new_cache[rel] = cached
+                reused += 1
+                continue
+            rebuilt += 1
+
             try:
                 with open(full, "rb") as fh:
                     loc = sum(1 for _ in fh)
@@ -380,7 +455,7 @@ def main():
                 tags.append("escapes-layer-gate")
             if broken:
                 tags.append("symlink-broken")
-            files.append({
+            entry = {
                 "path": rel,
                 "lang": lang,
                 "loc": loc,
@@ -389,7 +464,10 @@ def main():
                 "tags": tags,
                 "modpath": modpath_of(root, rel, lang),
                 "items": items_of(full, lang) if lang in ("rs", "ts", "tsx", "js", "jsx", "py") else [],
-            })
+            }
+            files.append(entry)
+            if fp is not None:
+                new_cache[rel] = {"fp": list(fp), "entry": entry}
     roots = {}
     trees = {}
     for f in files:
@@ -420,7 +498,10 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1, sort_keys=False)
-    print(f"[mapgen] {len(files)} files -> {out}")
+    # 不可变基座：本次全部条目覆盖写（不对旧缓存打补丁）⇒ 幂等，中断无害。
+    save_cache(out, new_cache, cache)
+    print(f"[mapgen] {len(files)} files -> {out}  "
+          f"(incremental: reused {reused}, rebuilt {rebuilt})")
     for area in sorted(roots):
         print(f"  {area}: {roots[area]['files']} files, {roots[area]['loc']} loc")
     print("  --- trees ---")
