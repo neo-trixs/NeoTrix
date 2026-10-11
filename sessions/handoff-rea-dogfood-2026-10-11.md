@@ -53,6 +53,21 @@
 | `notes/rea-dogfood-neobot-recon-2026-10-11.md` | 取证 + 重构实录（notes/ gitignored，只在磁盘） | ➖ |
 | `sessions/handoff-rea-dogfood-2026-10-11.md` | 本文件 | ✅ |
 
+## 4.5 第三轮续作（input_schema 执行层, 已进 `a23618de8`）
+
+首轮把 `input_schema` **只审计不执行** ⇒ 「声明了没人验」。本轮补上执行：
+
+| 项 | 内容 |
+|---|---|
+| `check_value` | 递归校验 JSON Schema **已支持子集**（`type`/`required`/`properties`/`additionalProperties`/`items`），违规定位到字段路径（如 `paths[1]`） |
+| `KNOWN_SCHEMA_KEYWORDS` | 集外关键词（`minLength`/`pattern`/`enum`…）**不强制**，由 `audit` 报 `schema_partially_enforced`（非 blocking）—— 「声明了却没验」不得伪装成「已验证」 |
+| `check_args` 接 `invoke` | 校验在 **spawn 之前** fail-closed；未声明 schema（=没有契约，非契约为空）跳过 |
+| 不引入依赖 | 仓内 `OutputValidator` 只查「是不是合法 JSON」（`_schema_str` 被丢弃），复用会假绿 ⇒ 自建子集校验器 |
+
+⚠️ **双窗联合落地**：他窗同期做 NTH-A1 统一契约注册表（`nt_contract_registry`/`nt_dispatch_spine`），消费本窗的 `PluginContract::audit`/`contract_warnings`，并修了本窗 `collect_unrecognized` 的属性名误报 bug。两批改动交织于 `nt_plugins::init` 同一函数且互相引用 ⇒ 无法按 hunk 分离，合并态全绿（**750 passed / 0 failed**）后一并提交，归属在 commit message 注明。
+
+验证：`nt_plugins` 22 passed（+8 schema 回归）；合并态全量 750 passed；`nt_lock_audit` 0。
+
 ## 5. 下一步
 
 1. **提交**本会话文件（`git commit --only` 同批），提交后 `git log -S` 自查归属。
