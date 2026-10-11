@@ -447,7 +447,7 @@ pub fn assemble_with_plugins(
             stage: Stage::Load,
         }),
     }
-    // 2026-10-11 逆向重构 (DSH 工具层契约 + rea 缺口纪律):
+    // 2026-10-11 逆向重构 (DSH 工具层契约 + rea 缺口纪律 + NTH-A1):
     // 插件清单的**契约缺口**必须在启动期成为一条可观测事实, 而不是等模型
     // 首次调用时才发现「参数只能靠猜」。缺 `input_schema` / 缺 `authority`
     // 是 blocking 缺口 —— 但**不阻断插件加载**（那会破坏既有 manifest）。
@@ -459,7 +459,11 @@ pub fn assemble_with_plugins(
     // 分立纪律同律。缺口进独立字段 ⇒ 可观测、非致命、语义不串味。
     //
     // ⛔ 空插件表 ⇒ (0, []) ⇒ 一条 warning 都不产生: 「没装插件」不是缺陷。
-    let contract_warnings = crate::nt_plugins::audit_registered().1;
+    //
+    // NTH-A1 (2026-10-11): 数据源从 `nt_plugins::audit_registered` 切换到
+    // `nt_contract_registry::gap_summaries` — 统一契约注册表覆盖 builtin /
+    // plugin / MCP / channel-cmd 全部能力种类, 不只插件。
+    let contract_warnings = crate::nt_contract_registry::gap_summaries();
     let (mut specs, mut load_rejects) = reg.assemble_with(bound_needs);
     rejects.append(&mut load_rejects);
     // 插件带 `trust` 的清单在此登记 —— ⚠️ 本期插件 manifest **只有工具语义**

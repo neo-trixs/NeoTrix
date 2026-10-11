@@ -21,11 +21,13 @@
 
 pub mod nt_agent;
 pub mod nt_agent_home;
+pub mod nt_assembly_audit;
 pub mod nt_audit;
 pub mod nt_cancel;
 pub mod nt_capability_canary;
 pub mod nt_capability_market;
 pub mod nt_dispatch_drive;
+pub mod nt_dispatch_spine;
 pub mod nt_capability_registry;
 pub mod nt_changes;
 pub mod nt_channel;
@@ -49,6 +51,7 @@ pub mod nt_channel_wecom;
 pub mod nt_cli;
 pub mod nt_computer;
 pub mod nt_config;
+pub mod nt_contract_registry;
 pub mod nt_core;
 pub mod nt_cost;
 pub mod nt_daemon;

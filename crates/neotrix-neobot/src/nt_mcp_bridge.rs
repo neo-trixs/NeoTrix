@@ -66,12 +66,26 @@ pub fn manifest_for_server(spec: &McpServerSpec) -> PluginManifest {
 }
 
 /// 把所有 server 注册进全局插件表；同名重复的条目跳过（幂等），其余错误上抛。
+///
+/// 2026-10-11 NTH-A1: 同时上报到 `nt_contract_registry`（kind = Mcp）。
 pub fn register_mcp_servers(servers: &[McpServerSpec]) -> Result<usize, NtBotError> {
     let mut registered = 0usize;
     for spec in servers {
         let manifest = manifest_for_server(spec);
+        let contract = crate::nt_contract_registry::CapabilityContract {
+            name: manifest.name.clone(),
+            kind: crate::nt_contract_registry::CapabilityKind::Mcp,
+            input_schema: manifest.input_schema.clone(),
+            authority: manifest.authority,
+            description: manifest.description.clone(),
+            schema_version: manifest.schema_version,
+        };
         match crate::nt_plugins::register_one(manifest) {
-            Ok(()) => registered += 1,
+            Ok(()) => {
+                registered += 1;
+                // register_one 已上报 kind=Plugin; 这里覆盖为 kind=Mcp
+                crate::nt_contract_registry::register(contract);
+            }
             Err(NtBotError::Invalid(msg)) if msg.contains("already registered") => {}
             Err(e) => return Err(e),
         }

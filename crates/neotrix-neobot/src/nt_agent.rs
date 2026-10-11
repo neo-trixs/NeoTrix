@@ -1425,24 +1425,35 @@ fn execute_tool(
     sink: &crate::nt_changes::ChangeSink<'_>,
     stop: &StopToken,
 ) -> Result<ToolOutcome, NtBotError> {
+    // NTH-A2 (2026-10-11): 派遣走单一脊柱。契约检查 + 权威标注在脊柱内完成，
+    // 执行语义不变（strangler-fig: 包装不替换）。
     let routes = TOOL_ROUTES.get_or_init(build_builtin_routes);
-    if let Some(handler) = routes.get(call.name.as_str()) {
-        return handler(config, engine, call, turn_written, sink, stop);
-    }
-    // Unknown to the core routes: check plugins registered from data_dir/plugins.
-    if let Some(plugin) = crate::nt_plugins::lookup(call.name.as_str()) {
-        let output = crate::nt_plugins::invoke(&plugin, &call.args, &config.data_dir)?;
-        return Ok(ToolResult {
-            ok: true,
-            output,
-            truncated: false,
+    let outcome = crate::nt_dispatch_spine::DispatchSpine::dispatch(call, |c| {
+        if let Some(handler) = routes.get(c.name.as_str()) {
+            return handler(config, engine, c, turn_written, sink, stop);
         }
-        .into());
-    }
-    Err(NtBotError::Invalid(format!(
-        "unknown tool: {}",
-        call.name.as_str()
-    )))
+        // Unknown to the core routes: check plugins registered from data_dir/plugins.
+        if let Some(plugin) = crate::nt_plugins::lookup(c.name.as_str()) {
+            let output = crate::nt_plugins::invoke(&plugin, &c.args, &config.data_dir)?;
+            return Ok(ToolOutcome {
+                result: ToolResult {
+                    ok: true,
+                    output,
+                    truncated: false,
+                },
+                image: None,
+            });
+        }
+        Err(NtBotError::Invalid(format!(
+            "unknown tool: {}",
+            c.name.as_str()
+        )))
+    })?;
+    // 脊柱返回 DispatchOutcome<ToolOutcome>；提取 result 即可。
+    //
+    // ⚠️ 权威标注 (outcome.authority) 目前只记录在脊柱层面，
+    // Phase 4 会把它写入 evidence ledger。
+    Ok(outcome.result)
 }
 
 type ToolExecFn = fn(

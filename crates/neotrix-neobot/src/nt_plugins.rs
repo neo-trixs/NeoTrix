@@ -185,6 +185,23 @@ impl PluginContract {
                 detail: "manifest 未声明 input_schema: 入参契约缺失, 模型只能猜".to_owned(),
                 blocking: true,
             });
+        } else if let Some(schema) = &m.input_schema {
+            // 声明了 schema, 但校验器只强制关键词子集（`check_value`）——
+            // 集外关键词**不会被验**。这条缺口让「部分强制」可见, 否则
+            // `schema: {pattern: ...}` 会被读成「已验证」。
+            let mut unknown = Vec::new();
+            collect_unrecognized(schema, &mut unknown);
+            if !unknown.is_empty() {
+                unknown.sort();
+                unknown.dedup();
+                gaps.push(ContractGap {
+                    code: "schema_partially_enforced",
+                    detail: format!(
+                        "input_schema 含校验器不认识的关键词 {unknown:?}: 这些约束**不会被强制**, 不得当作已验证"
+                    ),
+                    blocking: false,
+                });
+            }
         }
         if !m.authority.is_declared() {
             gaps.push(ContractGap {
@@ -290,8 +307,11 @@ fn reg() -> &'static std::sync::RwLock<Vec<PluginManifest>> {
 }
 
 /// 以 data_dir/plugins 为源填充全局表；闭包不持有其内容一份。
+///
+/// 2026-10-11 NTH-A1: 同时上报到 `nt_contract_registry`。
 pub fn init(data_dir: &Path) -> Result<(), NtBotError> {
     let loaded = load_dir(data_dir)?;
+    let contracts: Vec<_> = loaded.iter().map(capability_contract_of).collect();
     let mut all = reg()
         .write()
         .map_err(|_| NtBotError::Store("plugin registry poisoned".to_owned()))?;
@@ -305,11 +325,19 @@ pub fn init(data_dir: &Path) -> Result<(), NtBotError> {
         let _ = crate::nt_capability_registry::register_node(node);
     }
     *all = loaded;
+    drop(all); // 释放插件表锁后再拿契约表锁
+    for c in contracts {
+        crate::nt_contract_registry::register(c);
+    }
     Ok(())
 }
 
 /// 主动登记一个清单（单测/启动后增量发现）。
+///
+/// 2026-10-11 NTH-A1: 同时上报到 `nt_contract_registry`，让契约缺口
+/// 在启动期成为一条可观测事实（而非等模型调用时才暴露）。
 pub fn register_one(m: PluginManifest) -> Result<(), NtBotError> {
+    let contract = capability_contract_of(&m);
     let mut all = reg()
         .write()
         .map_err(|_| NtBotError::Store("plugin registry poisoned".to_owned()))?;
@@ -320,7 +348,25 @@ pub fn register_one(m: PluginManifest) -> Result<(), NtBotError> {
         )));
     }
     all.push(m);
+    drop(all); // 释放插件表锁后再拿契约表锁（避免嵌套锁）
+    crate::nt_contract_registry::register(contract);
     Ok(())
+}
+
+/// 把 `PluginManifest` 转换为 `CapabilityContract` (NTH-A1)。
+///
+/// 转换规则:
+/// - `kind` 恒为 [`CapabilityKind::Plugin`]（MCP server 也走插件清单通道）
+/// - `input_schema` / `authority` / `description` / `schema_version` 直接映射
+pub fn capability_contract_of(m: &PluginManifest) -> crate::nt_contract_registry::CapabilityContract {
+    crate::nt_contract_registry::CapabilityContract {
+        name: m.name.clone(),
+        kind: crate::nt_contract_registry::CapabilityKind::Plugin,
+        input_schema: m.input_schema.clone(),
+        authority: m.authority,
+        description: m.description.clone(),
+        schema_version: m.schema_version,
+    }
 }
 
 /// 判断名字是否在运行时插件表中（给 `ToolName::parse` 用）。
@@ -344,6 +390,175 @@ pub fn is_registered(name: &str) -> bool {
 pub fn init_and_audit(data_dir: &Path) -> Result<Vec<String>, NtBotError> {
     init(data_dir)?;
     Ok(audit_registered().1)
+}
+
+// ===========================================================================
+// input_schema **强制**（2026-10-11 续作: 首轮只审计不执行 ⇒ 「声明了没人验」）
+// 判据: dsh `tools/` 层「声明 + JSON Schema + execute 编排」——声明若不进执行
+//       路径就是装饰; 但**不引入第三方 jsonschema 依赖**, 只强制我们自己会写、
+//       也真的能验的那部分, 集外关键词显式报缺口（见 [`PluginContract::audit`]）。
+// ===========================================================================
+
+/// 校验器**认识**的 JSON Schema 关键词闭合集。
+///
+/// ⛔ 认识 ≠ 强制。约束类关键词（`type`/`required`/`properties`/
+/// `additionalProperties`/`items`）在 [`check_value`] 里**真的会拦**；
+/// `description` 是纯元数据，不构成约束，忽略它不是缺口。
+/// 集外关键词（`minLength`/`pattern`/`enum`/`oneOf`…）**不强制** ——
+/// 这类 schema 会被 [`PluginContract::audit`] 报 `schema_partially_enforced`，
+/// 否则「声明了却没验」会伪装成「已验证」（LESSONS: 报 PASS 比报东西更危险）。
+const KNOWN_SCHEMA_KEYWORDS: &[&str] = &[
+    "type",
+    "required",
+    "properties",
+    "additionalProperties",
+    "items",
+    "description",
+];
+
+fn kind_of(v: &serde_json::Value) -> &'static str {
+    match v {
+        serde_json::Value::Null => "null",
+        serde_json::Value::Bool(_) => "boolean",
+        serde_json::Value::Number(n) => {
+            if n.is_i64() || n.is_u64() {
+                "integer"
+            } else {
+                "number"
+            }
+        }
+        serde_json::Value::String(_) => "string",
+        serde_json::Value::Array(_) => "array",
+        serde_json::Value::Object(_) => "object",
+    }
+}
+
+fn type_matches(declared: &str, v: &serde_json::Value) -> bool {
+    match declared {
+        "string" => v.is_string(),
+        "boolean" => v.is_boolean(),
+        "null" => v.is_null(),
+        "array" => v.is_array(),
+        "object" => v.is_object(),
+        "integer" => v.as_number().map(|n| n.is_i64() || n.is_u64()).unwrap_or(false),
+        "number" => v.is_number(),
+        // 未识别的 type 写法: 不在此处判（audit 管 schema 质量）。
+        _ => true,
+    }
+}
+
+/// 递归校验一个值是否符合 schema 的**已支持子集**。
+/// `path` 用于把违规定位到具体字段（模型可据此换路, 而不是猜）。
+fn check_value(
+    schema: &serde_json::Value,
+    value: &serde_json::Value,
+    path: &str,
+) -> Result<(), String> {
+    use serde_json::Value;
+    // `type`
+    if let Some(t) = schema.get("type") {
+        let ok = match t {
+            Value::String(s) => type_matches(s, value),
+            // type 允许数组（union）。
+            Value::Array(arr) => arr
+                .iter()
+                .filter_map(|x| x.as_str())
+                .any(|s| type_matches(s, value)),
+            _ => true,
+        };
+        if !ok {
+            return Err(format!("{path}: expected type {t}, got {}", kind_of(value)));
+        }
+    }
+    // `required`（对象约束; 与 `properties` 是否给出无关）
+    if let Some(req) = schema.get("required").and_then(|r| r.as_array()) {
+        if let Some(obj) = value.as_object() {
+            let missing: Vec<&str> = req
+                .iter()
+                .filter_map(|k| k.as_str())
+                .filter(|k| !obj.contains_key(*k))
+                .collect();
+            if !missing.is_empty() {
+                return Err(format!("{path}: missing required field(s) {missing:?}"));
+            }
+        }
+    }
+    // `properties` 递归 + `additionalProperties:false`
+    if let Some(Value::Object(props)) = schema.get("properties") {
+        if let Some(obj) = value.as_object() {
+            let allows_extra = schema
+                .get("additionalProperties")
+                .map(|ap| ap.as_bool() != Some(false))
+                .unwrap_or(true);
+            if !allows_extra {
+                let extra: Vec<&String> = obj.keys().filter(|k| !props.contains_key(*k)).collect();
+                if !extra.is_empty() {
+                    return Err(format!(
+                        "{path}: unexpected field(s) {extra:?} (additionalProperties=false)"
+                    ));
+                }
+            }
+            for (k, sub) in props {
+                if let Some(v) = obj.get(k) {
+                    check_value(sub, v, &format!("{path}.{k}"))?;
+                }
+            }
+        }
+    }
+    // `items`（数组元素递归）
+    if let Some(items) = schema.get("items") {
+        if let Some(arr) = value.as_array() {
+            for (i, el) in arr.iter().enumerate() {
+                check_value(items, el, &format!("{path}[{i}]"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 按 manifest 声明的 `input_schema` 校验一次调用的入参。
+///
+/// **未声明（`None`）⇒ 不校验**——那是「没有契约」（审计已报缺口），
+/// 不是「契约为空」。已声明 ⇒ 只强制 [`KNOWN_SCHEMA_KEYWORDS`] 里的约束子集，
+/// 违规给出**定位到字段**的原因（模型可见、可换路）。
+///
+/// 被 [`invoke`] 在**起子进程之前**调用：非法入参不配消耗一次进程创建。
+pub fn check_args(manifest: &PluginManifest, args: &serde_json::Value) -> Result<(), NtBotError> {
+    let Some(schema) = &manifest.input_schema else {
+        return Ok(());
+    };
+    check_value(schema, args, "args").map_err(|e| {
+        NtBotError::Invalid(format!(
+            "plugin '{}' rejected args: {e}; declared schema: {schema}",
+            manifest.name
+        ))
+    })
+}
+
+/// 递归收集 schema 里**校验器不认识**的关键词（用于 `schema_partially_enforced`）。
+///
+/// ⚠️ `properties` 的 key 是**属性名**，不是 schema 关键词 ⇒ 不收集。
+/// 但 `properties` 的 value 是**属性定义** ⇒ 递归进去找 `minLength`/`pattern` 等。
+fn collect_unrecognized(schema: &serde_json::Value, out: &mut Vec<String>) {
+    if let serde_json::Value::Object(map) = schema {
+        for (k, v) in map {
+            if k == "properties" {
+                // properties 的 key 是属性名，不收集；但递归进每个属性定义
+                if let serde_json::Value::Object(props) = v {
+                    for (_prop_name, prop_def) in props {
+                        collect_unrecognized(prop_def, out);
+                    }
+                }
+            } else {
+                // 非 properties 的 key：检查是否已知关键词
+                if !KNOWN_SCHEMA_KEYWORDS.contains(&k.as_str()) {
+                    out.push(k.clone());
+                }
+                // 递归进 value
+                collect_unrecognized(v, out);
+            }
+        }
+    }
 }
 
 /// 通过名字取回 manifest, 供 execute 路由。
@@ -389,6 +604,9 @@ pub fn audit_registered() -> (usize, Vec<String>) {
 ///
 /// ⛔ 不直接返回 `ToolOutcome`, 调用方转成. 执RUNTIME 不采纳。
 pub fn invoke(manifest: &PluginManifest, args: &serde_json::Value, cwd: &Path) -> Result<String, NtBotError> {
+    // 声明了入参契约 ⇒ **在起子进程之前**拦掉非法入参（fail-closed）。
+    // 未声明则跳过（「没有契约」≠「契约为空」, 缺口由 audit 报）。
+    check_args(manifest, args)?;
     let mut child = std::process::Command::new(&manifest.command)
         .args(&manifest.args)
         .current_dir(cwd)
@@ -639,6 +857,131 @@ mod tests {
         assert!(
             gaps.iter().any(|g| g.contains("init_audit_probe")),
             "目录真源里的契约不齐必须被报出: {gaps:?}"
+        );
+    }
+
+    // ========================================================================
+    // input_schema **强制**（2026-10-11 续作）回归
+    // 判据: dsh `tools/` 层「声明 + JSON Schema + execute 编排」
+    // ========================================================================
+
+    fn schema_manifest(schema: serde_json::Value) -> PluginManifest {
+        PluginManifest {
+            name: "schema_probe".into(),
+            description: Some("d".into()),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(schema),
+            ..Default::default()
+        }
+    }
+
+    /// 未声明 schema（`None`）⇒ 不校验：那是「没有契约」，不是「契约为空」。
+    #[test]
+    fn check_args_skips_when_schema_undeclared() {
+        let m = PluginManifest {
+            name: "no_schema".into(),
+            command: "/bin/cat".into(),
+            ..Default::default()
+        };
+        assert!(check_args(&m, &serde_json::json!({"anything": [1,2,3]})).is_ok());
+    }
+
+    /// 已声明 ⇒ 合法入参放行（不误伤）。
+    #[test]
+    fn check_args_accepts_valid_args() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "path": { "type": "string" }, "depth": { "type": "integer" } },
+            "required": ["path"]
+        }));
+        assert!(check_args(&m, &serde_json::json!({"path": "/tmp/x", "depth": 3})).is_ok());
+    }
+
+    /// type 违规 ⇒ 拒绝，且错误**定位到字段**（模型可换路）。
+    #[test]
+    fn check_args_rejects_wrong_type() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "depth": { "type": "integer" } }
+        }));
+        let err = check_args(&m, &serde_json::json!({"depth": "deep"})).unwrap_err();
+        let s = err.to_string();
+        assert!(s.contains("args.depth"), "须定位到字段: {s}");
+        assert!(s.contains("integer"), "须说明期望类型: {s}");
+    }
+
+    /// required 违规 ⇒ 拒绝。
+    #[test]
+    fn check_args_rejects_missing_required() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "path": { "type": "string" } },
+            "required": ["path"]
+        }));
+        let err = check_args(&m, &serde_json::json!({})).unwrap_err();
+        assert!(err.to_string().contains("path"), "{err}");
+    }
+
+    /// additionalProperties=false ⇒ 多余字段被拒（self_forge 声明的形态）。
+    #[test]
+    fn check_args_rejects_additional_properties() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+        }));
+        let err = check_args(&m, &serde_json::json!({"sneaky": 1})).unwrap_err();
+        assert!(err.to_string().contains("sneaky"), "{err}");
+        // 空对象合法（该插件确实无入参）。
+        assert!(check_args(&m, &serde_json::json!({})).is_ok());
+    }
+
+    /// 数组元素递归校验。
+    #[test]
+    fn check_args_checks_array_items() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "paths": { "type": "array", "items": { "type": "string" } } }
+        }));
+        assert!(check_args(&m, &serde_json::json!({"paths": ["a","b"]})).is_ok());
+        let err = check_args(&m, &serde_json::json!({"paths": ["a", 2]})).unwrap_err();
+        assert!(err.to_string().contains("paths[1]"), "{err}");
+    }
+
+    /// 校验器不认识的关键词 ⇒ **audit 报部分强制缺口**, 不得伪装成已验证。
+    #[test]
+    fn audit_flags_partially_enforced_schema() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "path": { "type": "string", "minLength": 1, "pattern": "^/" } },
+            "required": ["path"]
+        }));
+        let c = PluginContract::audit(&m);
+        let gap = c
+            .gaps
+            .iter()
+            .find(|g| g.code == "schema_partially_enforced")
+            .expect("未强制关键词必须被报出");
+        assert!(!gap.blocking, "部分强制不阻断调用, 但必须可见");
+        assert!(gap.detail.contains("minLength") && gap.detail.contains("pattern"), "{}", gap.detail);
+    }
+
+    /// 纯受支持关键词的 schema ⇒ **不得**误报部分强制。
+    #[test]
+    fn audit_does_not_flag_fully_supported_schema() {
+        let m = schema_manifest(serde_json::json!({
+            "type": "object",
+            "properties": { "path": { "type": "string" } },
+            "required": ["path"],
+            "additionalProperties": false
+        }));
+        let c = PluginContract::audit(&m);
+        assert!(
+            !c.gaps.iter().any(|g| g.code == "schema_partially_enforced"),
+            "受支持关键词不该报部分强制: {:?}",
+            c.gaps
         );
     }
 }
