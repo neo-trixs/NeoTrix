@@ -387,6 +387,15 @@ enum QuotaCmd {
         #[arg(long, default_value = "")] provider: String,
         #[arg(long, default_value = "daily")] kind: String,
     },
+    /// N6.1 P1 **只读**探针：抓原始响应头落 probe_raw，**不解析、不回填上限**.
+    Probe {
+        /// 探哪个 key_env（默认 LOCAL）.
+        #[arg(long, default_value = "LOCAL")] key_env: String,
+        /// 探哪个 provider（默认取 config 的 provider）.
+        #[arg(long, default_value = "")] provider: String,
+        /// 端点，形如 http://host:port/path；只认 http（不引入 TLS 依赖）.
+        #[arg(long, default_value = "")] endpoint: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -580,6 +589,11 @@ fn real_main() -> Result<(), NtBotError> {
                 provider,
                 kind,
             }) => cmd_quota_rm(&key_env, &provider, &kind),
+            Some(QuotaCmd::Probe {
+                key_env,
+                provider,
+                endpoint,
+            }) => cmd_quota_probe(&key_env, &provider, &endpoint),
             None => cmd_quota(snapshot, kind.as_deref(), json),
         },
         Cmd::Routine { cmd } => match cmd {
@@ -1513,6 +1527,50 @@ fn cmd_quota_rm(key_env: &str, provider: &str, kind: &str) -> Result<(), NtBotEr
     let store = open_store(&cfg)?;
     store.remove_quota_limit(key_env, provider, kind)?;
     println!("neobot quota: 已删除上限 {key_env}/{provider}/{kind}");
+    Ok(())
+}
+
+/// N6.1 P1 首片：**只读**探针 —— 抓原始响应头落 `probe_raw`。
+///
+/// ⛔ 明确不做的事：不解析头、不回填 `quota_limits` 的 `limit_*`。
+/// 解析口径须主人确认（TODO N6.1 P1）；在确认前回填会让「人填的」与
+/// 「供应商报的」混为一谈，而 `source` 列正是为了让二者可分。
+fn cmd_quota_probe(key_env: &str, provider: &str, endpoint: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+
+    // ⛔ 不默认 provider：`NeobotConfig` 里没有 provider 这个概念（provider 是
+    // neotrix 侧 config.toml 的字段），从别处「借」一个默认值等于猜。
+    // 猜错的代价不是报错，而是**探错服务却看起来像真结果**。
+    let provider = if provider.trim().is_empty() {
+        return Err(NtBotError::Invalid(
+            "--provider is required for quota probe (refusing to guess which provider to probe)"
+                .to_owned(),
+        ));
+    } else {
+        provider.trim().to_owned()
+    };
+
+    // 端点：优先命令行给的；否则从 providers 表找；再没有就如实拒绝，
+    // ⛔ 绝不硬编码一个猜的地址（猜地址会探错服务并让人误读结果）。
+    let endpoint = if !endpoint.trim().is_empty() {
+        endpoint.to_owned()
+    } else {
+        let found = store.find_provider_base_url(&provider);
+        match found {
+            Some(u) if !u.trim().is_empty() => u,
+            _ => {
+                return Err(NtBotError::Invalid(format!(
+                    "no endpoint for provider '{provider}': pass --endpoint http://host:port/path \
+                     (refusing to guess an address — a probe of the wrong server reads as a real result)"
+                )))
+            }
+        }
+    };
+
+    let o = neotrix_neobot::nt_quota_probe::probe_and_record(&store, key_env, &provider, &endpoint)?;
+    println!("{}", neotrix_neobot::nt_quota_probe::probe_summary(&o));
+    println!("neobot quota probe: 原始回执已落 probe_raw（未改动任何上限）");
     Ok(())
 }
 

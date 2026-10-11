@@ -407,3 +407,157 @@ mod tests {
         assert!(store.list_quota_windows(None).expect("list").is_empty());
     }
 }
+// ─── N6.1 P1：只读探针的原始回执 ────────────────────────────────────────────
+//
+// ⛔ **这不是额度上限**。它只保存一次只读探针拿到的**原始响应头**。
+// 解析规则（哪个头 ⇒ 哪个 limit_*）须经主人确认后才上，见 TODO.md N6.1 P1。
+// 与 `QuotaLimit` 分开的理由：
+//   - 一次探针是**追加**记录（同 key/provider 会反复探），截断会丢掉历史；
+//   - `limit_*` 是**当前生效**声明，被探针解析结果回填前必须保持人工来源。
+// ⇒ 探针在解析规则落地前**不得**写入 `quota_limits`，否则「人填的」会
+//   和「供应商报的」混为一谈，而 schema 里 `source` 列正是为了让二者可分。
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuotaProbeRun {
+    pub key_env: String,
+    pub provider: String,
+    pub endpoint: String,
+    pub http_status: u16,
+    /// 原始响应头，逐行原样（`Name: Value`），**不做任何大小写归一**。
+    pub headers_json: String,
+    /// 探针结论，如实写；没有额度信号就直说「未发现」。
+    pub note: String,
+    pub probed_at: String,
+}
+
+impl NeobotStore {
+    /// 追加一条探针原始回执。
+    ///
+    /// ⛔ 只追加，**不回填** `quota_limits`。
+    pub fn insert_quota_probe_run(&self, run: &QuotaProbeRun) -> Result<(), NtBotError> {
+        if run.key_env.trim().is_empty() {
+            return Err(NtBotError::Invalid("quota probe key_env is empty".to_owned()));
+        }
+        if run.provider.trim().is_empty() {
+            return Err(NtBotError::Invalid("quota probe provider is empty".to_owned()));
+        }
+        self.conn.execute(
+            "INSERT OR REPLACE INTO quota_probe_raw(
+               key_env,provider,endpoint,http_status,headers_json,note,probed_at)
+             VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                run.key_env.trim(),
+                run.provider.trim(),
+                run.endpoint,
+                run.http_status,
+                run.headers_json,
+                run.note.trim(),
+                run.probed_at,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// 最近的探针回执（`probed_at` 降序）。
+    pub fn list_quota_probe_runs(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<QuotaProbeRun>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT key_env,provider,endpoint,http_status,headers_json,note,probed_at
+             FROM quota_probe_raw ORDER BY probed_at DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            Ok(QuotaProbeRun {
+                key_env: r.get(0)?,
+                provider: r.get(1)?,
+                endpoint: r.get(2)?,
+                http_status: r.get::<_, i64>(3)? as u16,
+                headers_json: r.get(4)?,
+                note: r.get(5)?,
+                probed_at: r.get(6)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+}
+
+impl NeobotStore {
+    /// 查 `providers` 表里的 base_url。查不到返回 `None`（**不猜地址**）。
+    pub fn find_provider_base_url(&self, provider: &str) -> Option<String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT base_url FROM providers WHERE name = ?1")
+            .ok()?;
+        let mut rows = stmt.query(params![provider]).ok()?;
+        rows.next().ok()?.and_then(|r| r.get::<_, String>(0).ok())
+    }
+}
+
+// ─── N6.1 P1 探针原始回执：契约测试 ───────────────────────────────────────────
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    fn run(key_env: &str, provider: &str, at: &str) -> QuotaProbeRun {
+        QuotaProbeRun {
+            key_env: key_env.to_owned(),
+            provider: provider.to_owned(),
+            endpoint: "http://127.0.0.1:8080/v1".to_owned(),
+            http_status: 200,
+            headers_json: "[\"HTTP/1.1 200 OK\",\"content-type: application/json\"]".to_owned(),
+            note: "未发现额度信号".to_owned(),
+            probed_at: at.to_owned(),
+        }
+    }
+
+    #[test]
+    fn probe_run_roundtrips() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        store
+            .insert_quota_probe_run(&run("K1", "llamacpp", "2026-10-11T00:00:00Z"))
+            .expect("insert");
+        let rows = store.list_quota_probe_runs(10).expect("list");
+        assert_eq!(rows.len(), 1);
+        let r = &rows[0];
+        // 原样落、原样取：头**不做任何归一**，改了就等于伪造回执。
+        assert_eq!(r.headers_json, run("K1", "llamacpp", "").headers_json);
+        assert_eq!(r.http_status, 200);
+        assert_eq!(r.provider, "llamacpp");
+    }
+
+    /// ⛔ **诚实契约**：探针即使真的看到「没有额度信号」，也**不得**去动 `quota_limits`。
+    ///
+    /// 若让探针回填 limit_*，`source` 列就再也分不出「人填的」与「供应商报的」
+    /// —— 而那列的存在意义正是让二者可分。本测试锁的就是这条边界。
+    #[test]
+    fn probe_never_writes_a_limit() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        store
+            .insert_quota_probe_run(&run("K1", "llamacpp", "2026-10-11T00:00:01Z"))
+            .expect("insert probe");
+        // 探针跑完后，上限声明必须仍为空。
+        assert!(
+            store.list_quota_limits().expect("limits").is_empty(),
+            "探针不得自行产生上限声明；否则人工值与供应商值将无法区分"
+        );
+    }
+
+    #[test]
+    fn empty_key_env_rejected() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        let r = run("   ", "llamacpp", "2026-10-11T00:00:02Z");
+        assert!(store.insert_quota_probe_run(&r).is_err(), "空 key_env 必须拒收");
+    }
+
+    #[test]
+    fn find_provider_base_url_returns_none_not_a_guess() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        // 表里没有 ⇒ None。**不许**返回一个猜的地址：猜错会探错服务，
+        // 而探错服务的结果看起来跟真的一样。
+        assert!(store.find_provider_base_url("nope").is_none());
+    }
+}

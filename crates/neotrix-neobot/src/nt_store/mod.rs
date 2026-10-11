@@ -327,6 +327,19 @@ impl NeobotStore {
                 source TEXT NOT NULL DEFAULT 'manual',
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (key_env, provider, window_kind));
+              -- N6.1 P1 只读探针的**原始回执**（探针首片，2026-10-11）。
+              -- ⛔ 这里只存**原始响应头原样**，不解析、不回填 limit_*。
+              -- 解析规则须经主人确认后才上（TODO.md N6.1 P1）。
+              -- 与 quota_limits 分开存是有意的：一次探针是一条**追加**记录
+              --（同 key/provider 会反复探），而 limit_* 是当前生效的上限声明。
+              CREATE TABLE IF NOT EXISTS quota_probe_raw(
+                key_env TEXT NOT NULL, provider TEXT NOT NULL,
+                endpoint TEXT NOT NULL, http_status INTEGER NOT NULL,
+                headers_json TEXT NOT NULL,
+                -- 探针结论（自然语言，如实写「未发现额度信号」也行）
+                note TEXT NOT NULL,
+                probed_at TEXT NOT NULL,
+                PRIMARY KEY (key_env, provider, probed_at));
               CREATE TABLE IF NOT EXISTS outbox(
                 id TEXT PRIMARY KEY, topic TEXT NOT NULL,
                 payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0,
@@ -622,7 +635,8 @@ mod nt_store_ledger;
 mod nt_store_messages;
 pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};
 mod nt_store_providers;
-mod nt_store_quota;
+/// N6.1 P1 探针的原始回签字典；对外公开是为了让 `nt_quota_probe` 能构造它。
+pub mod nt_store_quota;
 pub use nt_store_quota::{QuotaLimit, QuotaWindow};
 mod nt_store_routes;
 mod nt_store_reply_tag;
