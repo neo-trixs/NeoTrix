@@ -76,6 +76,18 @@ pub fn forge_from_url(url: &str, data_dir: &Path) -> Result<PluginManifest, NtBo
             "--apply-capability".into(),
             absorb_payload.display().to_string(),
         ],
+        // 2026-10-11 逆向重构: 契约字段显式申报 (DSH 工具层「声明 + JSON Schema」)。
+        // - authority: `absorb-node` 读本地 payload、写本地 KB ⇒ 受控执行边界,
+        //   **不是**静态制品(它真的写库)也不是外部服务。
+        // - input_schema: 本插件的入参**固定**(payload 路径已固化在 args),
+        //   调用方无需提供; 声明空 object 是如实反映, 不是「未声明」。
+        schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+        authority: crate::nt_plugins::ProcessAuthority::ControlledReplay,
+        input_schema: Some(serde_json::json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false,
+        })),
     };
 
     std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?).map_err(|e| {

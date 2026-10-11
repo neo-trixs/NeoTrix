@@ -47,12 +47,21 @@ pub fn load_mcp_servers(data_dir: &Path) -> Result<Vec<McpServerSpec>, NtBotErro
 }
 
 /// 把一个 server spec 包装成单条 `PluginManifest`（name=`mcp__<server>`）。
+///
+/// 2026-10-11 逆向重构 (DSH 工具层契约): MCP server 的结果来自**真实外部边界**
+/// ⇒ 权威声明为 [`ProcessAuthority::ExternalService`]，而非留空。
+/// 入参 schema 仍留 `None`（真实 MCP 握手后由 `tools/list` 提供，
+/// 本模块只做薄封装不复制 handshake）⇒ 审计会把它报成 `no_input_schema` 缺口，
+/// **这是诚实的**: 我们此刻确实没有它的入参契约。
 pub fn manifest_for_server(spec: &McpServerSpec) -> PluginManifest {
     PluginManifest {
         name: format!("mcp__{}", spec.name),
         description: spec.description.clone(),
         command: spec.command.clone(),
         args: spec.args.clone(),
+        schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+        authority: crate::nt_plugins::ProcessAuthority::ExternalService,
+        input_schema: None,
     }
 }
 
@@ -158,7 +167,7 @@ for line in sys.stdin:
             name: "mcp__mock_cat".to_owned(),
             description: Some("mock".to_owned()),
             command: "/bin/cat".to_owned(),
-            args: vec![],
+            ..Default::default()
         };
         crate::nt_plugins::register_one(m).expect("register");
         assert!(crate::nt_plugins::is_registered("mcp__mock_cat"));

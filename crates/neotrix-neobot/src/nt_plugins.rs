@@ -9,14 +9,104 @@
 //!   模型无法凭一个不存在的名字触达本地命令。
 //!
 //! 未来 P3/P4: 一旦接入真 MCP server listing 时，同一入口也注册 `Plugin(String)`。
+//!
+//! ## 逆向重构：DSH 插件工具层契约 (2026-10-11)
+//!
+//! 参照 `dsh-tauri/deepseek-harness-desktop` 的插件宿主协议 SSOT
+//! (`docs/specs/plugin.host.md` + `plugin.host.service.md`，两文件首行均为
+//! 「该文档已固定，禁止修改」)，把「工具声明」从**自由文本**升级为**契约**。
+//! 详见 `notes/rea-dogfood-neobot-recon-2026-10-11.md`。
+//!
+//! DSH 规范对 `tools/` 层的原文约束，逐条落到本文件：
+//!
+//! | DSH 规范条款 | 本模块形态 |
+//! |---|---|
+//! | 「单工具单文件，包含**声明、JSON Schema 与 execute 编排**」 | [`PluginManifest::input_schema`]（声明即契约）+ [`invoke`]（execute 编排） |
+//! | 「Add limits only for real format, protocol, **authority**, or measured resource constraints」 | [`ProcessAuthority`] —— 调用权威显式声明，未声明即 [`ProcessAuthority::Undeclared`] |
+//! | 「Missing coverage is **unknown, not absence**」 | [`PluginContract::audit`] 把「未声明 schema / 未声明权威」报成缺口而非默认值 |
+//! | 「彻底删除与零包袱」 | 新字段全部 `#[serde(default)]`，老 manifest 零改动可用，**不引入兼容层** |
+//!
+//! ⛔ 授权边界：DSH 为 MIT 仓，本处**只取协议条款的设计形状**，未取逐字代码。
+//! 4 个无许可仓（`openbot`/`OpenGhost`/`douchat`/`dshfind`）本轮未取逐字代码。
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::nt_error::NtBotError;
 
+/// 插件清单契约版本 (DSH: 每条 manifest 都须能被识别其契约代次)。
+///
+/// **fail-closed**：缺省 `0` = 未知代次。未知代次不会被当作「最新」，
+/// 审计时单列（见 [`PluginContract::audit`]），避免旧清单悄悄享受新契约。
+pub const PLUGIN_SCHEMA_VERSION: u32 = 1;
+
+/// 插件子进程的调用权威 —— rea `Evidence.authority` 同构 (2026-10-11 吸收)。
+///
+/// 回答的是「这条结果是在哪个边界上取得的」：
+///
+/// | 变体 | 语义 | 适配的插件形态 |
+/// |---|---|---|
+/// | [`ProcessAuthority::Undeclared`] | **未声明**（fail-closed 默认） | 老 manifest；审计时算缺口 |
+/// | [`ProcessAuthority::ShippedArtifact`] | 静态制品：只读交付物本身 | 代码阅读 / 索引 / 格式解析 |
+/// | [`ProcessAuthority::ControlledReplay`] | 受控执行：在受控环境跑目标 | 构建 / 测试 / 沙箱执行 |
+/// | [`ProcessAuthority::ExternalService`] | 外部边界：触达真实外部服务 | 网络查询 / 外部 API |
+///
+/// ⛔ **未声明不等于弱**：它是「我们不知道」——与本仓
+/// `crates/nt-core-capability-tree/src/epistemic.rs` 的 `Epistemic::LowerBound`
+/// 「未解析 ≠ 精确下界」是同一条纪律，也与 DSH「推导失败直接返回 null，严禁猜测」一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessAuthority {
+    /// 未声明取得边界 —— 默认值, fail-closed。审计算缺口。
+    #[default]
+    #[serde(rename = "undeclared")]
+    Undeclared,
+    /// 静态制品：只读交付物本身，不含运行行为。
+    #[serde(rename = "shipped_artifact")]
+    ShippedArtifact,
+    /// 受控执行：在受控环境下运行目标得到的行为。
+    #[serde(rename = "controlled_replay")]
+    ControlledReplay,
+    /// 外部服务：只能在真实外部边界上观察。
+    #[serde(rename = "external_service")]
+    ExternalService,
+}
+
+impl ProcessAuthority {
+    /// 是否已声明取得边界（`Undeclared` 为否）。
+    pub fn is_declared(self) -> bool {
+        self != ProcessAuthority::Undeclared
+    }
+
+    /// 报告用短标签（不得为空）。
+    pub fn label(self) -> &'static str {
+        match self {
+            ProcessAuthority::Undeclared => "undeclared(未声明)",
+            ProcessAuthority::ShippedArtifact => "shipped-artifact",
+            ProcessAuthority::ControlledReplay => "controlled-replay",
+            ProcessAuthority::ExternalService => "external-service",
+        }
+    }
+}
+
+/// 插件清单的一处**契约缺口** —— rea 纪律「缺覆盖 = unknown 而非 absence」的落地。
+///
+/// 关键: 缺口**不阻断调用**（那会破坏既有 manifest），但**必被记录**，
+/// 且 `blocking: true` 的缺口会让 [`PluginContract::audit`] 判 fail-closed。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContractGap {
+    /// 稳定缺口码（便于门禁与统计聚合，禁自由文本当判据）。
+    pub code: &'static str,
+    /// 人可读说明。
+    pub detail: String,
+    /// 是否阻断「契约齐备」判定。
+    pub blocking: bool,
+}
 
 /// One declarative plugin manifest: a named subprocess tool.
+///
+/// 契约字段（`version` / `authority` / `input_schema`）全部 `#[serde(default)]`：
+/// 2026-10-11 之前写下的 manifest 无需改动即可继续加载（**零迁移成本**）。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PluginManifest {
     /// 工具名（也是 JSON 的 display；禁与内置撞名 —— 运行时跳过并打印 warning）。
@@ -28,6 +118,129 @@ pub struct PluginManifest {
     /// 固定前缀参数（JSON 数组字符串），调用参数从 stdin 传入。
     #[serde(default)]
     pub args: Vec<String>,
+    /// 契约代次。缺省 0 = 未知代次（fail-closed, 不当最新）。
+    #[serde(default)]
+    pub schema_version: u32,
+    /// 调用权威。缺省 = 未声明（fail-closed）。
+    #[serde(default)]
+    pub authority: ProcessAuthority,
+    /// 入参 JSON Schema (DSH `tools/` 层要求「声明 + JSON Schema」)。
+    /// `None` = **未声明**, 不是「无参数」。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_schema: Option<serde_json::Value>,
+}
+
+impl Default for PluginManifest {
+    /// 全部契约字段取 **fail-closed 默认**：`schema_version = 0`（未知代次）、
+    /// `authority = Undeclared`（未声明）、`input_schema = None`（未声明）。
+    ///
+    /// ⇒ `PluginManifest { name, command, ..Default::default() }` 得到的
+    /// 是一个**契约不齐**的 manifest，审计会把它报出来 —— 默认值不替你说谎。
+    fn default() -> Self {
+        PluginManifest {
+            name: String::new(),
+            description: None,
+            command: String::new(),
+            args: Vec::new(),
+            schema_version: 0,
+            authority: ProcessAuthority::Undeclared,
+            input_schema: None,
+        }
+    }
+}
+
+/// 插件契约审计结果 —— 不改变调用语义, 只把「我们不知道什么」显式化。
+#[derive(Debug, Clone)]
+pub struct PluginContract {
+    pub name: String,
+    pub schema_version: u32,
+    pub authority: ProcessAuthority,
+    pub gaps: Vec<ContractGap>,
+}
+
+impl PluginContract {
+    /// 审计单条 manifest 的契约完备度。
+    ///
+    /// 判据（逐条对应 DSH `tools/` 层 + rea 缺口纪律）：
+    /// - 无 `description` ⇒ `no_description`（模型无从判断何时该用它）；
+    /// - `input_schema` 未声明 ⇒ `no_input_schema`（**blocking**：
+    ///   参数契约缺失时模型只能靠猜，正是 DSH 禁止的「用描述代替契约」）；
+    /// - `authority` 未声明 ⇒ `authority_undeclared`（**blocking**：
+    ///   不知道结果在哪一级边界上取得，就不能把它当证据用）。
+    ///
+    /// `schema_version == 0` ⇒ `unknown_schema_version`（非 blocking：
+    /// 老 manifest 仍可用，但不得被当作当前契约代次）。
+    pub fn audit(m: &PluginManifest) -> Self {
+        let mut gaps = Vec::new();
+        if m.description.as_deref().map(str::trim).unwrap_or("").is_empty() {
+            gaps.push(ContractGap {
+                code: "no_description",
+                detail: "manifest 未声明 description: 模型无法判断何时调用".to_owned(),
+                blocking: false,
+            });
+        }
+        if m.input_schema.is_none() {
+            gaps.push(ContractGap {
+                code: "no_input_schema",
+                detail: "manifest 未声明 input_schema: 入参契约缺失, 模型只能猜".to_owned(),
+                blocking: true,
+            });
+        }
+        if !m.authority.is_declared() {
+            gaps.push(ContractGap {
+                code: "authority_undeclared",
+                detail: "manifest 未声明 authority: 结果的取得边界未知".to_owned(),
+                blocking: true,
+            });
+        }
+        if m.schema_version == 0 {
+            gaps.push(ContractGap {
+                code: "unknown_schema_version",
+                detail: format!("manifest 未声明 schema_version (当前契约代次 = {PLUGIN_SCHEMA_VERSION})"),
+                blocking: false,
+            });
+        }
+        PluginContract {
+            name: m.name.clone(),
+            schema_version: m.schema_version,
+            authority: m.authority,
+            gaps,
+        }
+    }
+
+    /// 契约是否齐备（无任何 blocking 缺口）。
+    ///
+    /// **fail-closed**：未声明 schema 或未声明权威 ⇒ 恒为 `false`。
+    /// 「以前能跑」不等于「契约齐备」。
+    pub fn is_complete(&self) -> bool {
+        !self.gaps.iter().any(|g| g.blocking)
+    }
+
+    /// blocking 缺口码列表（稳定码, 供统计聚合）。
+    pub fn blocking_codes(&self) -> Vec<&'static str> {
+        self.gaps.iter().filter(|g| g.blocking).map(|g| g.code).collect()
+    }
+
+    /// 契约是否**声明当前代次**（`schema_version` 匹配且 > 0）。
+    pub fn is_current_schema(&self) -> bool {
+        self.schema_version == PLUGIN_SCHEMA_VERSION
+    }
+
+    /// 单行审计摘要（门禁输出用, 不得为空）。
+    pub fn summary(&self) -> String {
+        format!(
+            "{} v{} auth={} complete={} gaps=[{}]",
+            self.name,
+            self.schema_version,
+            self.authority.label(),
+            self.is_complete(),
+            self.gaps
+                .iter()
+                .map(|g| g.code)
+                .collect::<Vec<_>>()
+                .join(",")
+        )
+    }
 }
 
 /// 从 plugin json 重新验活且只返回真实有效的。
@@ -128,6 +341,30 @@ pub fn lookup(name: &str) -> Option<PluginManifest> {
         .cloned()
 }
 
+/// 审计**全局已登记**的全部 manifest 契约完备度。
+///
+/// 供 `nt_surface` 启动期调用 (生产消费方, 非死代码): 把「插件清单里
+/// 哪些条目的契约不齐」变成一条可观测的启动期事实, 而不是等模型调用时才暴露。
+///
+/// 返回 `(完整条数, 缺口摘要)`; 无插件时 `(0, vec![])` —— 空表**不是**「全部齐备」。
+pub fn audit_registered() -> (usize, Vec<String>) {
+    let all = match reg().read() {
+        Ok(v) => v.clone(),
+        Err(_) => return (0, Vec::new()),
+    };
+    let mut complete = 0usize;
+    let mut summaries = Vec::new();
+    for m in &all {
+        let c = PluginContract::audit(m);
+        if c.is_complete() {
+            complete += 1;
+        } else {
+            summaries.push(c.summary());
+        }
+    }
+    (complete, summaries)
+}
+
 /// 调起插件子进程。
 ///
 /// 规则：
@@ -197,9 +434,8 @@ mod tests {
     fn register_parses_manifest() {
         let m = PluginManifest {
             name: "demo_echo".to_owned(),
-            description: None,
             command: "/bin/cat".to_owned(),
-            args: vec![],
+            ..Default::default()
         };
         register_one(m).expect("register");
         assert!(is_registered("demo_echo"));
@@ -210,13 +446,161 @@ mod tests {
     fn invoke_plugin_runs_echo_command() {
         let manifest = PluginManifest {
             name: "echo_command".to_owned(),
-            description: None,
             command: "/bin/cat".to_owned(),
-            args: vec![],
+            ..Default::default()
         };
         let tmp = crate::nt_testutil::temp_dir("nt_plugins_invoke");
         std::fs::create_dir_all(&tmp).unwrap();
         let out = invoke(&manifest, &serde_json::json!({"a":1}), &tmp).expect("invoke");
         assert!(out.contains("\"a\""), "子进程应原样回传 stdin: {out}");
+    }
+
+    // ========================================================================
+    // 逆向重构: DSH 插件工具层契约 (2026-10-11) 回归
+    // 判据: dsh-tauri/deepseek-harness-desktop docs/specs/plugin.host.md
+    //       「单工具单文件，包含声明、JSON Schema 与 execute 编排」
+    // 详见 notes/rea-dogfood-neobot-recon-2026-10-11.md
+    // ========================================================================
+
+    /// 老 manifest（2026-10-11 之前写下的）**零改动**仍可加载 —— 零迁移成本。
+    #[test]
+    fn legacy_manifest_loads_without_migration() {
+        let legacy = r#"{"name":"echo","description":"demo","command":"/bin/cat","args":[]}"#;
+        let m: PluginManifest = serde_json::from_str(legacy).expect("legacy manifest must parse");
+        assert_eq!(m.name, "echo");
+        assert_eq!(m.schema_version, 0, "未声明即未知代次 (fail-closed)");
+        assert_eq!(m.authority, ProcessAuthority::Undeclared);
+        assert!(m.input_schema.is_none(), "未声明 != 无参数");
+    }
+
+    /// fail-closed 默认值不替你说谎: `..Default::default()` 得到的是**契约不齐**的 manifest。
+    #[test]
+    fn default_manifest_is_contract_incomplete() {
+        let m = PluginManifest { name: "x".into(), command: "/bin/cat".into(), ..Default::default() };
+        let c = PluginContract::audit(&m);
+        assert!(!c.is_complete(), "默认值必须是契约不齐 (fail-closed)");
+        assert!(c.blocking_codes().contains(&"no_input_schema"));
+        assert!(c.blocking_codes().contains(&"authority_undeclared"));
+        assert!(!c.is_current_schema(), "schema_version=0 不得被当作当前代次");
+    }
+
+    /// 声明齐备 ⇒ 契约完整。缺任一 blocking 项都必须见红。
+    #[test]
+    fn fully_declared_manifest_is_contract_complete() {
+        let m = PluginManifest {
+            name: "indexer".into(),
+            description: Some("index the workspace".into()),
+            command: "/usr/bin/rg".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({"type":"object"})),
+            ..Default::default()
+        };
+        let c = PluginContract::audit(&m);
+        assert!(c.is_complete(), "齐备 manifest 必须 complete: {}", c.summary());
+        assert!(c.is_current_schema());
+        assert!(c.gaps.is_empty());
+        assert!(c.summary().contains("indexer"), "摘要须含插件名");
+    }
+
+    /// 「缺覆盖 = unknown 而非 absence」: 未声明 schema 报**缺口**, 不是「无参数」。
+    #[test]
+    fn undeclared_schema_reports_gap_not_absence() {
+        let m = PluginManifest {
+            name: "legacy".into(),
+            description: Some("d".into()),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            ..Default::default()
+        };
+        let c = PluginContract::audit(&m);
+        assert!(!c.is_complete());
+        assert!(c.blocking_codes().contains(&"no_input_schema"),
+                "未声明 schema 是缺口, 不能被读成「这个工具无需参数」");
+    }
+
+    /// 权威未声明 ⇒ 结果不可当证据用 (rea 纪律: 不知道在哪一级边界取得 = unknown)。
+    #[test]
+    fn undeclared_authority_is_blocking() {
+        let m = PluginManifest {
+            name: "mystery".into(),
+            description: Some("d".into()),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            input_schema: Some(serde_json::json!({})),
+            ..Default::default()
+        };
+        let c = PluginContract::audit(&m);
+        assert!(!c.is_complete());
+        assert!(c.blocking_codes().contains(&"authority_undeclared"));
+    }
+
+    /// 无 description 是**非 blocking** 缺口: 不阻断调用, 但必被记录。
+    #[test]
+    fn missing_description_is_non_blocking_but_recorded() {
+        let m = PluginManifest {
+            name: "quiet".into(),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({})),
+            ..Default::default()
+        };
+        let c = PluginContract::audit(&m);
+        assert!(c.is_complete(), "无 description 不阻断契约齐备");
+        assert!(c.gaps.iter().any(|g| g.code == "no_description"), "但必须被记录");
+    }
+
+    /// 权威枚举的标签齐全, 且未声明态明确点出「未声明」三字 (CI 输出不得出现裸值)。
+    #[test]
+    fn every_authority_has_non_empty_label() {
+        for a in [
+            ProcessAuthority::Undeclared,
+            ProcessAuthority::ShippedArtifact,
+            ProcessAuthority::ControlledReplay,
+            ProcessAuthority::ExternalService,
+        ] {
+            assert!(!a.label().trim().is_empty());
+        }
+        assert!(ProcessAuthority::Undeclared.label().contains("未声明"));
+        assert!(!ProcessAuthority::Undeclared.is_declared());
+        assert!(ProcessAuthority::ExternalService.is_declared());
+    }
+
+    /// 契约字段的 serde 往返: 声明过的必须保留, 没声明的回落 fail-closed 默认。
+    #[test]
+    fn contract_fields_round_trip() {
+        let m = PluginManifest {
+            name: "rt".into(),
+            description: Some("d".into()),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ControlledReplay,
+            input_schema: Some(serde_json::json!({"type":"object","required":["path"]})),
+            ..Default::default()
+        };
+        let s = serde_json::to_string(&m).expect("serialize");
+        let back: PluginManifest = serde_json::from_str(&s).expect("deserialize");
+        assert_eq!(back.schema_version, PLUGIN_SCHEMA_VERSION);
+        assert_eq!(back.authority, ProcessAuthority::ControlledReplay);
+        assert_eq!(back.input_schema, m.input_schema);
+        assert!(PluginContract::audit(&back).is_complete());
+    }
+
+    /// 全局审计: 有插件但契约不齐 ⇒ 返回缺口摘要, complete 计数不含它们。
+    /// 空表返回 (0, []) —— **不是**「全部齐备」。
+    #[test]
+    fn audit_registered_reports_incomplete_contracts() {
+        register_one(PluginManifest {
+            name: "audit_incomplete_legacy".into(),
+            command: "/bin/cat".into(),
+            ..Default::default()
+        })
+        .expect("register");
+        let (complete, gaps) = audit_registered();
+        assert!(gaps.iter().any(|g| g.contains("audit_incomplete_legacy")),
+                "契约不齐的插件必须出现在缺口摘要里: {gaps:?}");
+        assert!(complete < 1 || gaps.len() > 0);
     }
 }

@@ -162,6 +162,16 @@ pub enum RejectReason {
     /// 但必须把该错误**显式带出来** —— 否则「插件目录坏了」在界面上等于
     /// 「插件功能不存在」，两者用户无法区分。
     PluginDir { detail: String },
+    /// 插件清单的**契约缺口**（2026-10-11 逆向重构, DSH 工具层契约）。
+    ///
+    /// ⛔ 与 [`RejectReason::PluginDir`] 是两件事, **不可合并**：
+    /// 前者 = 插件**读不出来**（部署的错），后者 = 插件**读得出来但契约不齐**
+    /// （作者的错）。后者不阻断加载 —— manifest 照样能用, 只是
+    /// 「入参靠猜 / 结果边界未知」这两件事必须被说出来。
+    ///
+    /// 熔炼自 dsh `docs/specs/plugin.host.md`：「单工具单文件，包含声明、
+    /// JSON Schema 与 execute 编排」+ rea「缺覆盖 = unknown 而非 absence」。
+    PluginContract { detail: String },
 }
 
 /// 数据源的闭合集合。
@@ -446,6 +456,21 @@ pub fn assemble_with_plugins(
             },
             stage: Stage::Load,
         }),
+    }
+    // 2026-10-11 逆向重构 (DSH 工具层契约 + rea 缺口纪律):
+    // 插件清单的**契约缺口**必须在启动期成为一条可观测事实, 而不是等模型
+    // 首次调用时才发现「参数只能靠猜」。缺 `input_schema` / 缺 `authority`
+    // 是 blocking 缺口 —— 但**不阻断插件加载**（那会破坏既有 manifest）,
+    // 只按「非致命但已记录」进 rejections，与本函数既有的错误隔离同律。
+    // ⛔ 空插件表 ⇒ (0, []) ⇒ 一条 rejection 都不产生: 「没装插件」不是缺陷。
+    for gap in crate::nt_plugins::audit_registered().1 {
+        rejects.push(SurfaceRejection {
+            id: format!("<plugin-contract> {gap}"),
+            reason: RejectReason::PluginContract {
+                detail: gap.clone(),
+            },
+            stage: Stage::Load,
+        });
     }
     let (mut specs, mut load_rejects) = reg.assemble_with(bound_needs);
     rejects.append(&mut load_rejects);
