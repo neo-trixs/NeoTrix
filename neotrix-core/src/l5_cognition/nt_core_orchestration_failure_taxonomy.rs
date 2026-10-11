@@ -86,7 +86,7 @@ pub fn failure_classes() -> Vec<FailureClass> {
             id: "F-09",
             name: "自确认陷阱 (声称完成但未验证)",
             phase: "验收闭环",
-            evidence_path: "src/l6_meta/nt_core_self/self_audit.rs",
+            evidence_path: "src/l6_meta/nt_core_self/self_audit.rs", // ALLOW: S-3/S-4 已裁决：⛔ 门的**误报**。这是字符串字面量 evidence_path（指向 self_audit.rs 作为证据出处），不是代码依赖。门刻意把 string literal 计入（其注释：‘conservative: may over-report, never under-’）⇒ 此处 ALLOW
             evidence_symbol: "converge_check",
         },
         FailureClass {

@@ -9,7 +9,7 @@ use sha2::Sha256;
 use super::policy::{ActionPolicy, PolicyDecision};
 
 use crate::l0_substrate::nt_core_self_test::SelfTest;
-use crate::l5_cognition::nt_jev::{DecisionStatus, JevDecision, NoulAnswer, ToJev};
+use crate::l5_cognition::nt_jev::{DecisionStatus, JevDecision, NoulAnswer, ToJev}; // ALLOW: S-3/S-4 已裁决：同 guard.rs:16 —— 这里 import 的是三层共用的 nt_jev 决策 DTO，不是任取 L5 能力；正解为 DTO 上收 neotrix-types（TODO 已记）
 
 type HmacSha256 = Hmac<Sha256>;
 

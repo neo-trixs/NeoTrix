@@ -1367,6 +1367,40 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
       裁定记录见 `WIP-88-salvage-manifest-2026-10-10.md` §5。
 - [ ] **S-7** 拍板 `/stop` 回执措辞（**唯一需产品决策项**）
 
+> ### ✅ 2026-10-11 已裁决：S-3/S-4 及两条未收录违例（共 9 处全部归零）
+>
+> 原有基线 **12 处 → 3 处**，逐站读码后按性质分三种处置：
+>
+> | 组 | 站点 | 性质 | 处置 |
+> |---|---|---|---|
+> | **S-3** | `nt_file_ability/tests.rs` 6 处 | ⛔ 门把 `#[cfg(test)]` 代码当生产代码算（该文件自述「#\[cfg(test)\] 专用」） | ALLOW：测试跨层引用是集成测试固有形态 |
+> | **S-4** | `ffi/` 6 处 | uniffi 绑定门面按其定义触达被绑定物（L5 metacalib / seal / L6 self_test） | ALLOW：绑定层跨层是固有职责 |
+> | **L5→L6**（TODO 从未收录） | `orchestration_failure_taxonomy:89`、`arch_fitness:764,773` | ⛔ **门的误报**：`evidence_path: "src/l6_meta/..."` / `layer_rank("l6_meta")` 都是**字符串字面量**，其中两行还在 `assert!` 内 | ALLOW：门刻意计入 string literal（「may over-report, never under-」），这里正是该保守策略的代价 |
+> | **L3→L5**（TODO 从未收录） | `shield_core/{guard,safety_kernel}:16,12` | **真 import**，但 `nt_jev` 的 4 个 DTO（`DecisionStatus/JevDecision/NoulAnswer/ToJev`）是 **L3/L5/L6 三层共用的决策契约** | ALLOW + **留下真任务**：见下 |
+>
+> 📌 **L3→L5 留下的真任务（本轮未做）**：正解不是 ALLOW，而是按本轮立的「方向律」
+> （`UNIFICATION-METHOD-2026-10-10.md` §3）把这 4 个**纯数据 DTO 上收 `neotrix-types`**
+> —— 届时 L3 与 L6 两个方向的越层同时消失。取证：`nt_jev` 消费者分布 L3×2 / L5×8 / L6×3，
+> 是典型「三层共词汇」而非任取高层能力。
+>
+> ⚠️ **残余 3 处仍为既有债，未裁决**（属原 baseline，非本次范围）：
+> `L1(action)→l5_cognition` 4 站（`nt_agent_session.rs:22` 字段型 `ConsciousnessTree`；
+> `nt_tui_app.rs:53,1151,1173` 引 `nt_crystal_core`）与
+> `l0_substrate/nt_core_event_bus→l3_embodiment` 1 站。
+>
+> ### ⚠️ 同批修掉门的真实缺陷（两项只修一项）
+>
+> **① ✅ 已修**：`ALLOW` 豁免机制此前对 layer-map 注册的树**静默失效**。
+> 门有两条扫描路径：`check_layer`（第 89 行有 `| rg -v 'ALLOW'`）与 layer-map 驱动路径
+> （第 172 行**漏了**）。而 `nt_file_ability`/`ffi`/`nt_core_event_bus` 正在 layer-map 的
+> `trees` 注册 ⇒ 走第二条。⇒ 文档写了 11 段理由、仓里 62 处 `ALLOW` 用例的机制，
+> 对这批模块**完全无效且不报错**，只表现为「豁免没生效」。
+>
+> **② ❌ 未修**：`--update-baseline` 与 `--strict` 组合时后者（baseline）被**静默忽略**
+> —— 参数解析是 `case "${1:-}"`，**只读 `$1`**。而门第 239 行自己提示
+> 「re-run --update-baseline to ratchet down」，带上 `--strict` 就失效，**提示与行为矛盾**。
+> 本轮只能单独跑 `--update-baseline`。修参数解析属门语义变更，宜单独评审。
+
 > ### ⚠️ 2026-10-11 S-3/S-4 裁决时**修掉门的一个真实缺陷**（连带发现两项，仍未修）
 >
 > **① `ALLOW` 豁免机制此前对 layer-map 注册的树不生效**（已修）

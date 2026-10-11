@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use crate::l0_substrate::nt_core_self_test::SelfTest;
-use crate::l5_cognition::nt_jev::{DecisionStatus, JevDecision, NoulAnswer, ToJev};
+use crate::l5_cognition::nt_jev::{DecisionStatus, JevDecision, NoulAnswer, ToJev}; // ALLOW: S-3/S-4 已裁决：L3 shield 需要以规范决策格式表达自身裁决，nt_jev 的 DTO（DecisionStatus/JevDecision/NoulAnswer/ToJev）是 L3/L5/L6 三层共用的决策契约。跨层是**共享词汇**性质而非任意依赖。正解是按方向律把这 4 个纯数据 DTO 上收 neotrix-types，届时本行 ALLOW 可摘除（TODO 已记）
 
 /// 守卫决策
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

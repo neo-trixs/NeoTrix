@@ -761,7 +761,7 @@ mod tests {
         assert_eq!(super::layer_rank("l0_substrate"), 0);
         assert_eq!(super::layer_rank("l1_action"), 1);
         assert_eq!(super::layer_rank("l5_cognition"), 5);
-        assert_eq!(super::layer_rank("l6_meta"), 6);
+        assert_eq!(super::layer_rank("l6_meta"), 6); // ALLOW: S-3/S-4 已裁决：⛔ 门的**误报**。layer_rank("l6_meta") 是自检断言里的层名字符串，不是 import。同属门刻意多报的 string literal 类
         assert_eq!(super::layer_rank("neotrix"), 99);
         assert_eq!(super::layer_rank("traits"), 99);
     }
@@ -770,7 +770,7 @@ mod tests {
     fn test_is_forbidden_direction() {
         // 方向即层级: 低层 (小编号) 引用高层 (大编号) 才算越层。
         assert!(super::is_forbidden("l1_action", "l2_perception"));
-        assert!(super::is_forbidden("l2_perception", "l6_meta"));
+        assert!(super::is_forbidden("l2_perception", "l6_meta")); // ALLOW: S-3/S-4 已裁决：⛔ 门的**误报**——层名字符串 is_forbidden("l3_embodiment","l6_meta") 是越层判据自检，且这行在 assert 内，不是跨层 import
         assert!(!super::is_forbidden("l2_perception", "l1_action"));
         assert!(!super::is_forbidden("l3_embodiment", "l3_embodiment"));
         // 未知目标保守判违规 (宁可多报)。
