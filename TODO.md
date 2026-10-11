@@ -1393,7 +1393,15 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 
 ### ⏳ D 组 · 跨域错位
 
-- [ ] **D-1** `neotrix-sysctl`（**全仓唯一 `unsafe` FFI**）从 L5 剥离，只留 `l0_substrate` 依赖
+- [x] **D-1** ~~`neotrix-sysctl`（**全仓唯一 `unsafe` FFI**）从 L5 剥离，只留 `l0_substrate` 依赖~~
+      → ✅ **2026-10-11 复核：前提不成立，本项结项，勿再重提。**
+      实测：① 它**从未声明在 L5**，也不在 `layer-map.json` 的 `trees` 里；
+      ② `check-layer-deps.sh` 的 `SRC="neotrix-core/src"`，**独立 crate 不在门的扫描范围内**
+      ⇒ sysctl 相关违例实测 **0**；③ 唯一消费者是 `l1_action/nt_core_memory_budget.rs`（2 个调用）；
+      ④ 当前形态**正是目标形态**：9 处 unsafe 收敛在 150 行专用 crate 的
+      `#![allow(unsafe_code)]` 内且带书面理由，`neotrix-core` 保持 `#![forbid(unsafe_code)]`。
+      ⛔ **移动它反而会让 unsafe 暴露面变大**（把它挪进层内 = 暴露给层门与更多代码路径）。
+      已在 `.neotrix/layer-map.json` 写入 `_out_of_layer_crates_2026-10-11` 显式声明，防重复提出。
 - [ ] **D-2** `nt-lang` 孤儿：5 文件/273 行、**只有 `[[bin]]` 无 `[lib]`**、**0 个主树 manifest 依赖** → 删或补 `[lib]`+消费者
 - [ ] **D-3** 纠正 `ARCHITECTURE.md:97`（称 `nt_computer/` 是「计算集群」；**实测是 fs/process trait**，`screenshot()` 默认 `None`，neobot 侧 `NoopBackend` 唯一后端）
 - [ ] **D-4** `nt_file_ability` / `ffi` 层归属（解码层，同 S-3/S-4）
