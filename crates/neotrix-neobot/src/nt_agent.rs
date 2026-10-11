@@ -1405,14 +1405,21 @@ fn parse_status_arg(args: &serde_json::Value) -> Option<TurnStatus> {
 struct ToolOutcome {
     result: ToolResult,
     image: Option<crate::nt_types::ImagePart>,
+    /// NTH-A3 (2026-10-11): 结果的取得边界。由 `nt_dispatch_spine` 标注。
+    ///
+    /// ⚠️ 这是**权威声明**，不是装饰。`Undeclared` = 「我们不知道结果在哪取得」，
+    /// 与 `nt_core_capability_tree::epistemic::Epistemic::LowerBound` 同律。
+    authority: crate::nt_plugins::ProcessAuthority,
 }
 
 impl From<ToolResult> for ToolOutcome {
-    /// 纯文本工具的落点：图像恒 `None`。
+    /// 纯文本工具的落点：图像恒 `None`，权威恒 `Undeclared`
+    /// （未经脊柱标注 ⇒ 诚实标「不知道」）。
     fn from(result: ToolResult) -> Self {
         Self {
             result,
             image: None,
+            authority: crate::nt_plugins::ProcessAuthority::Undeclared,
         }
     }
 }
@@ -1435,25 +1442,25 @@ fn execute_tool(
         // Unknown to the core routes: check plugins registered from data_dir/plugins.
         if let Some(plugin) = crate::nt_plugins::lookup(c.name.as_str()) {
             let output = crate::nt_plugins::invoke(&plugin, &c.args, &config.data_dir)?;
-            return Ok(ToolOutcome {
-                result: ToolResult {
-                    ok: true,
-                    output,
-                    truncated: false,
-                },
-                image: None,
-            });
+            // authority 走 `.into()` 的诚实默认 Undeclared —— 闭包返回后由
+            // `DispatchSpine` 按 `manifest.authority` 统一标注（见下方覆盖语句）。
+            return Ok(ToolResult {
+                ok: true,
+                output,
+                truncated: false,
+            }
+            .into());
         }
         Err(NtBotError::Invalid(format!(
             "unknown tool: {}",
             c.name.as_str()
         )))
     })?;
-    // 脊柱返回 DispatchOutcome<ToolOutcome>；提取 result 即可。
-    //
-    // ⚠️ 权威标注 (outcome.authority) 目前只记录在脊柱层面，
-    // Phase 4 会把它写入 evidence ledger。
-    Ok(outcome.result)
+    // 脊柱返回 DispatchOutcome<ToolOutcome>；先捕获权威 (NTH-A3)，再提取 result。
+    let authority = outcome.authority;
+    let mut result = outcome.result;
+    result.authority = authority;
+    Ok(result)
 }
 
 type ToolExecFn = fn(
@@ -1780,6 +1787,9 @@ fn execute_qwen_mm_with_session(
                 },
                 // 预览图作为真正的多模态部件随下一轮抵达模型。
                 image,
+                // 诚实默认：本 handler 在脊柱闭包内被调用，返回后由
+                // `DispatchSpine` 按标注表覆盖为 `ExternalService`。
+                authority: crate::nt_plugins::ProcessAuthority::Undeclared,
             })
         }
         Err(e) => Ok(ToolResult {
@@ -1837,6 +1847,8 @@ fn execute_read_image(
             truncated: false,
         },
         image: Some(image),
+        // 诚实默认：经脊柱调用时按标注表覆盖为 `ShippedArtifact`。
+        authority: crate::nt_plugins::ProcessAuthority::Undeclared,
     })
 }
 
@@ -3123,6 +3135,90 @@ mod tests {
         )
         .expect("execute_tool 不应 panic")
         .result
+    }
+
+    ///  **入参契约在生产派遣链上真的会拦**（L8: 触发 + 被消费 + 不串语义）。
+    ///
+    /// 链条: 模型 tool_call → `execute_tool` → `nt_dispatch_spine::dispatch`
+    ///   → `nt_plugins::invoke` → `check_args`（spawn 之前）。
+    ///
+    /// ⛔ 判据不能只是「`check_args` 单测过」——那只证明函数正确，不证明
+    /// **生产路径真的走到它**。本用例注册一个声明了 schema 的插件，用违规
+    /// 入参走完整条链，要求拿到**契约拒绝**而不是 `unknown tool` 或 spawn 错。
+    #[test]
+    fn 插件入参违规在生产派遣链上被拦() {
+        let (_dir, config) = vision_fixture("plugin-schema-chain");
+        let name = "schema_chain_probe";
+        crate::nt_plugins::register_one(crate::nt_plugins::PluginManifest {
+            name: name.to_owned(),
+            description: Some("生产链契约探针".into()),
+            command: "/bin/cat".into(),
+            schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+            authority: crate::nt_plugins::ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            })),
+            ..Default::default()
+        })
+        .expect("注册探针插件");
+        // parse 必须认出它（否则链在 ToolName 就断了, 用例零区分力）。
+        assert!(
+            crate::nt_types::ToolName::parse(name)
+                .as_str()
+                .contains(name),
+            "★ 前置失败: ToolName 未认出已注册插件 ⇒ 走不到 invoke"
+        );
+
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let bad = crate::nt_types::ToolCall {
+            id: "c-schema-1".to_owned(),
+            name: crate::nt_types::ToolName::parse(name),
+            // 缺 required 的 path ⇒ 契约拒绝。
+            args: serde_json::json!({"wrong": true}),
+        };
+        let err = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &bad,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("违规入参必须被整链拒绝")
+        .to_string();
+        assert!(
+            err.contains("rejected args"),
+            "★ 必须是契约拒绝(而非 unknown tool / spawn 错): {err}"
+        );
+        assert!(err.contains("path"), "★ 错误须定位到缺失字段, 模型可换路: {err}");
+
+        // 合规入参放行到 spawn（`/bin/cat` 回显）⇒ 校验不误伤。
+        let good = crate::nt_types::ToolCall {
+            id: "c-schema-2".to_owned(),
+            name: crate::nt_types::ToolName::parse(name),
+            args: serde_json::json!({"path": "/tmp/x"}),
+        };
+        let out = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &good,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect("合规入参应放行")
+        .result;
+        assert!(out.ok && out.output.contains("path"), "合规入参应真执行: {out:?}");
     }
 
     ///  **能力市场调用必须真的让调用数从 0 变正。**

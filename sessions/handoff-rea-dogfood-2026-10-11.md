@@ -68,6 +68,35 @@
 
 验证：`nt_plugins` 22 passed（+8 schema 回归）；合并态全量 750 passed；`nt_lock_audit` 0。
 
+## 4.6 第四轮续作（schema 校验的触发面收口）
+
+**扩不扩关键词的判据（先问再做，不为不存在的需求造复杂度）**：全仓扫真实
+`input_schema` 只用到 `type`/`properties`/`required`/`additionalProperties`/
+`description` —— 集外关键词（`oneOf`/`pattern`/`minLength`…）**零使用** ⇒
+**不扩** `check_value`。未来真用到时，`schema_partially_enforced` 缺口会先喊。
+
+**补三处触发测试**（原只有 `check_args` 本体单测，未证明真会被调）：
+
+| 测试 | 钉住的判据 |
+|---|---|
+| `invoke_rejects_bad_args_before_spawn` | 校验在 **spawn 之前**：`command` 指向不存在的二进制，仍拿到 `rejected args` 而非 `spawn failed` ⇒ 顺序对、非法入参不消耗进程创建 |
+| `invoke_passes_compliant_args_through_to_spawn` | 合规 args **放行到真 spawn**（`/bin/cat` 回显）⇒ 校验不误伤 |
+| `nt_agent::插件入参违规在生产派遣链上被拦` | 整链 `tool_call → execute_tool → 脊柱 → invoke → check_args` 真会拦；判据是**契约拒绝**而非 `unknown tool`/spawn 错 |
+
+**变异 D**：`check_value` 恒放行 ⇒ **5 条测试**齐红（含 invoke 顺序测试），还原后 24/24 绿。⇒ 门能证明自己会失败，不是装饰。
+
+**架构澄清**：对方窗 NTH-A2/A3 把 `execute_tool` 改走 `nt_dispatch_spine`，脊柱报
+「没声明契约」的 gap（不阻断）；我的 `check_args` 管「声明了但入参违规」的拦截。
+两者**互补不重复**：gap 是「有没有契约」，check 是「契约内容被违反」。
+
+⚠️ **又一起并发阻塞（已收口）**：对方给 `ToolOutcome` 加 `authority` 字段
+（NTH-A3）却漏补 3 处构造点 ⇒ 整 crate 编译红 3 分钟+，卡住我验证。按纪律
+不动他窗文件，等他自补（其间 `nt_agent` mtime 三次变化，最终 07:39:48 停笔）。
+合并态全绿后联合提交。
+
+验证：合并态全量 **760 passed / 0 failed**；`nt_plugins` 24 passed；变异 D 见红；
+`nt_lock_audit` 0。
+
 ## 5. 下一步
 
 1. **提交**本会话文件（`git commit --only` 同批），提交后 `git log -S` 自查归属。

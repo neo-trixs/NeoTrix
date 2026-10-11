@@ -950,6 +950,61 @@ mod tests {
         assert!(err.to_string().contains("paths[1]"), "{err}");
     }
 
+    /// `invoke` 在 **spawn 之前**拦非法入参 —— 错误必须是契约拒绝, 而非 spawn 失败。
+    ///
+    /// 判别手法: `command` 指向一个不存在的二进制。若校验后置, 这里会拿到
+    /// "plugin spawn failed";只有**先校验后起进程**, 才会拿到 "rejected args"。
+    /// 这同时证明「非法入参不消耗一次进程创建」。
+    #[test]
+    fn invoke_rejects_bad_args_before_spawn() {
+        let m = PluginManifest {
+            name: "no_spawn_for_bad_args".into(),
+            description: Some("d".into()),
+            command: "/definitely/not/a/real/binary-for-schema-probe".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            })),
+            ..Default::default()
+        };
+        let tmp = crate::nt_testutil::temp_dir("nt_plugins_no_spawn");
+        let err = invoke(&m, &serde_json::json!({}), &tmp).unwrap_err();
+        let s = err.to_string();
+        assert!(
+            s.contains("rejected args"),
+            "必须是契约拒绝, 否则校验没在 spawn 前生效: {s}"
+        );
+        assert!(!s.contains("spawn failed"), "非法入参不配消耗进程创建: {s}");
+    }
+
+    /// `invoke` 对**合规**入参正常放行到 spawn（校验不得误伤）。
+    /// 用 `/bin/cat`：合规 args 会真的走完 spawn → 读到 stdin 回显。
+    #[test]
+    fn invoke_passes_compliant_args_through_to_spawn() {
+        let m = PluginManifest {
+            name: "spawn_on_compliant_args".into(),
+            description: Some("d".into()),
+            command: "/bin/cat".into(),
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({
+                "type": "object",
+                "properties": { "path": { "type": "string" } },
+                "required": ["path"]
+            })),
+            ..Default::default()
+        };
+        let tmp = crate::nt_testutil::temp_dir("nt_plugins_spawn_ok");
+        // ⚠️ `invoke` 会 `current_dir(cwd)` ⇒ 目录必须先建, 否则 spawn 报 ENOENT
+        //    （那是 cwd 缺失, 不是校验问题 —— 与被拒用例区分不开就白测了）。
+        std::fs::create_dir_all(&tmp).expect("mkdir cwd");
+        let out = invoke(&m, &serde_json::json!({"path": "/tmp/x"}), &tmp).expect("应放行");
+        assert!(out.contains("path"), "合规入参应真的执行并回显: {out}");
+    }
+
     /// 校验器不认识的关键词 ⇒ **audit 报部分强制缺口**, 不得伪装成已验证。
     #[test]
     fn audit_flags_partially_enforced_schema() {
