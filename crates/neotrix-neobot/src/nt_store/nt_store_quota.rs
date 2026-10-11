@@ -18,7 +18,11 @@ use rusqlite::params;
 pub struct QuotaLimit {
     pub key_env: String,
     pub provider: String,
-    /// daily | weekly | monthly。
+    /// minute | daily | weekly | monthly。
+    ///
+    /// ⛔ `minute` 的语义是**速率限制**（每分钟可用量），与 daily/weekly/monthly 的
+    /// **累计配额**不同类：provider 的 `x-ratelimit-*` 给的是前者。两者不可互换，
+    /// 把 per-minute 填进 daily 会让「今天还能发 N 次」变成谎言（N6.1 裁决依据）。
     pub window_kind: String,
     /// 窗口内 token 输入上限（`None` = 未设）。
     pub limit_in: Option<i64>,
@@ -38,6 +42,9 @@ pub struct QuotaWindow {
     pub engine: String,
     pub model: String,
     /// daily | weekly | monthly（自由串，但 `snapshot_quota_windows` 只认这三个）。
+    ///
+    /// ⛔ 本表**不含 minute**：分钟窗口是速率限制语义，按需从 ledger 现算
+    /// （见 `ledger_sum_since`），不入快照表以免每分钟一行地堆积。
     pub window_kind: String,
     /// 窗口起点（ISO 日期；weekly 为该周周一，monthly 为该月 1 号）。
     pub window_start: String,
@@ -166,9 +173,12 @@ impl NeobotStore {
         if limit.key_env.trim().is_empty() {
             return Err(NtBotError::Invalid("quota limit key_env is empty".to_owned()));
         }
-        if !matches!(limit.window_kind.trim(), "daily" | "weekly" | "monthly") {
+        if !matches!(
+            limit.window_kind.trim(),
+            "minute" | "daily" | "weekly" | "monthly"
+        ) {
             return Err(NtBotError::Invalid(format!(
-                "unknown window_kind '{}' (daily|weekly|monthly)",
+                "unknown window_kind '{}' (minute|daily|weekly|monthly)",
                 limit.window_kind
             )));
         }
@@ -242,6 +252,26 @@ impl NeobotStore {
         Ok(())
     }
 
+    /// ledger 按 `at >= cutoff` 求和（不分窗口，只给一个起点）。
+    ///
+    /// `minute` 窗口**按需**走这里（不进 `quota_windows` 表）：`snapshot_quota_windows`
+    /// 只在 CLI `--snapshot` 时跑（实测 `neobot.rs:1357`），不是周期性任务 ⇒ 若把
+    /// minute 窗口塞进那张表，没跑过 `--snapshot` 时 `list_quota_windows("minute")`
+    /// 会返回空 ⇒ `quota_used_vs_limit` 报「已用 0」= **谎报余量充足**。
+    /// 按需算则无论快照跑没跑都正确，且不在表里堆积 1440 行/天。
+    fn ledger_sum_since(&self, cutoff: &str) -> Result<(i64, i64, f64), NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT COALESCE(SUM(in_tokens),0), COALESCE(SUM(out_tokens),0),
+                    COALESCE(SUM(cost_usd),0.0)
+             FROM ledger WHERE at >= ?1",
+        )?;
+        let mut q = stmt.query(params![cutoff])?;
+        let row = q.next()?.ok_or_else(|| {
+            NtBotError::Store("ledger sum: query returned no row".to_owned())
+        })?;
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    }
+
     /// 出表用：**已用**（窗口快照求和）× 上限 ⇒ 剩余/占比。
     ///
     /// 返回 `(已用 in, 已用 out, 已用 cost, 上限行 Option)`；上限缺失 ⇒
@@ -252,23 +282,30 @@ impl NeobotStore {
         provider: &str,
         window_kind: &str,
     ) -> Result<(i64, i64, f64, Option<QuotaLimit>), NtBotError> {
-        let windows = self.list_quota_windows(Some(window_kind))?;
         let key = key_env.trim();
-        let in_tok: i64 = windows
-            .iter()
-            .filter(|w| w.key_env == key)
-            .map(|w| w.tokens_in)
-            .sum();
-        let out_tok: i64 = windows
-            .iter()
-            .filter(|w| w.key_env == key)
-            .map(|w| w.tokens_out)
-            .sum();
-        let cost: f64 = windows.iter().filter(|w| w.key_env == key).map(|w| w.cost_usd).sum();
+        let kind = window_kind.trim();
+        // `minute`（速率限制语义）按需从 ledger 求和，不查窗口表——理由见 ledger_sum_since。
+        let (in_tok, out_tok, cost) = if kind == "minute" {
+            let now = chrono::Utc::now();
+            let minute_start = now.format("%Y-%m-%dT%H:%M");
+            // ⛔ 用 `+00:00` 而非 `Z`：ledger `at` 由 `Utc::to_rfc3339()` 写入，
+            // 其 UTC 偏移就是 `+00:00`（不是 `Z`）。字符串比较时 `'+'(0x2B) < 'Z'(0x5A)`
+            // ⇒ 写成 `Z` 会让**正好落在分钟起点那一行**被判为 `< cutoff` 而漏掉。
+            let cutoff = format!("{minute_start}:00+00:00");
+            let (i, o, c) = self.ledger_sum_since(&cutoff)?;
+            (i, o, c)
+        } else {
+            let windows = self.list_quota_windows(Some(kind))?;
+            (
+                windows.iter().filter(|w| w.key_env == key).map(|w| w.tokens_in).sum(),
+                windows.iter().filter(|w| w.key_env == key).map(|w| w.tokens_out).sum(),
+                windows.iter().filter(|w| w.key_env == key).map(|w| w.cost_usd).sum(),
+            )
+        };
         let limit = self
             .list_quota_limits()?
             .into_iter()
-            .find(|l| l.key_env == key && l.provider.trim() == provider.trim() && l.window_kind == window_kind.trim());
+            .find(|l| l.key_env == key && l.provider.trim() == provider.trim() && l.window_kind == kind);
         Ok((in_tok, out_tok, cost, limit))
     }
 }
@@ -346,6 +383,31 @@ mod tests {
         assert_eq!(all[0].source, "manual");
         store.remove_quota_limit("K1", "deepseek", "daily").expect("rm");
         assert!(store.remove_quota_limit("K1", "deepseek", "daily").is_err());
+    }
+
+    /// `minute` 窗口 = **速率限制**语义，与 daily 累计配额不同类。
+    ///
+    /// ⛔ 本测试同时钉住「诚实性」那条：不跑 `snapshot_quota_windows` 也必须报出
+    /// 真实已用量——若实现改成查窗口表，这里会得到 0 = 谎报余量充足而**不报错**。
+    #[test]
+    fn minute_window_is_rate_limit_and_needs_no_snapshot() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        // 故意**不**调 snapshot_quota_windows()：minute 必须按需可算。
+        store.record_ledger(&entry("K1", 0.02)).expect("record");
+        store
+            .upsert_quota_limit(&limit("K1", "deepseek", "minute", Some(1.0)))
+            .expect("minute 额度应被接受");
+
+        let (ti, to, cost, lim) =
+            store.quota_used_vs_limit("K1", "deepseek", "minute").expect("q");
+        assert_eq!(ti, 100, "minute 无快照也必须报真实已用 in，不能是 0");
+        assert_eq!(to, 50, "minute 无快照也必须报真实已用 out");
+        assert!((cost - 0.02).abs() < 1e-9);
+        assert_eq!(lim.expect("minute 上限行").limit_cost_usd, Some(1.0));
+
+        // minute 与 daily 是**两行**、不互相串味：daily 未设上限时必须回 None。
+        let (_, _, _, daily_lim) = store.quota_used_vs_limit("K1", "deepseek", "daily").expect("q2");
+        assert!(daily_lim.is_none(), "minute 上限不得污染 daily 口径");
     }
 
     /// 三态出表：① 有上限 ⇒ 算剩余；② 无限额 ⇒ 上限为 `None`（不许当无限/当 0）；

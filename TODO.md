@@ -1108,8 +1108,17 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
   `quota_limits.window_kind` 只认 `daily|weekly|monthly`（`upsert_quota_limit` 硬校验）。
   把 per-minute 限速填进 daily 上限 = **撒谎**：用户会以为「今天还能发 3500 次」，
   实际那是「这一分钟」；且 `source` 会标成探针来源，比人工值更难被发现错。
-  ⇒ 前置件：把 `window_kind` 扩出 `minute`（或单列「速率限制」与「用量配额」两行输出），
-     再谈哪个头映射到哪个 `limit_*`。2026-10-11 主人裁决：**接受延后**。
+  ⇒ 前置件：把 `window_kind` 扩出 `minute`。**2026-10-11 已完成该前置件**：
+     `window_kind` 白名单扩为 `minute|daily|weekly|monthly`；`quota_used_vs_limit`
+     对 `minute` **按需从 ledger 现算**（`ledger_sum_since`），**不入** `quota_windows`
+     快照表——因该表只在 CLI `--snapshot` 时跑（实测 `neobot.rs:1357`），
+     若把 minute 塞进去则未跑快照时 `list_quota_windows("minute")` 返回空
+     ⇒ 报「已用 0」= **谎报余量充足且不报错**。
+     ⚠️ 连带钉住一处格式坑：ledger `at` 是 `Utc::to_rfc3339()`（偏移 `+00:00` 而非 `Z`），
+     字符串比较时 `'+'(0x2B) < 'Z'(0x5A)` ⇒ cutoff 必须写 `+00:00`，
+     否则**正好落在分钟起点那一行**会被判 `< cutoff` 漏掉。
+     测试 `minute_window_is_rate_limit_and_needs_no_snapshot` 钉住「无快照也报真实已用」。
+     ⇒ **现在可以谈解析规则了**（下一步：x-ratelimit-* → minute 窗口的 limit_in/limit_out）。
 - 验收：`quota --kind daily` 在「有上限/无上限/无数据」三态下措辞各不相同且都不撒谎；2 条测。
 
 ### N6.2 · neobot 侧 `degraded` 记账对齐（N3 尾巴）
