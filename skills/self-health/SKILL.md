@@ -43,21 +43,17 @@ cargo test -p neotrix --lib -- nt_memory_crawl nt_world_absorber nt_mind_knowled
 
 ### D3 门禁健康 (AGENTS.md 指针守恒)
 ```sh
-node -e '
-const { readFileSync } = require("fs");
-const c = readFileSync("AGENTS.md", "utf8");
-const lines = c.replace(/\n$/, "").split("\n");
-const h2 = lines.filter((l) => l.startsWith("## ")).map((l) => l.replace(/^##\s+/, "").trim());
-const allowed = ["0. 决策树：任务 → 动作（先查这里，别全文读）","1. 硬规则","2. 并行公约（2026-09-21 事故复盘）","3. 微操作公约（skill: nt-locate）","4. 三道闸（2026-09-27 事故后置入，违反即阻塞）","5. 扫描器告警 ≠ 缺陷（2026-09-27 差点把 bug 修进正确代码）","6. 正典索引","7. 本地模型"];
-const bad = [];
-if (lines.length > 130) bad.push(`total ${lines.length}>130 lines`);
-if (Buffer.byteLength(c, "utf8") > 22000) bad.push(`total ${Buffer.byteLength(c, "utf8")}>22000 bytes`);
-const unknown = h2.filter((s) => !allowed.includes(s));
-if (unknown.length) bad.push(`non-whitelisted sections: ${unknown.join(", ")}`);
-if (c.includes("## Experience Index") || c.includes("| Cycle | Domain | Summary |") || c.includes("| Cycle | Date |") || c.includes("| Cycle | Session |")) bad.push("inline Experience Index table (pointers live in KB only)");
-if (bad.length) { console.log("❌ " + bad.join("; ")); process.exit(1); } else console.log("✅ AGENTS.md pointer-conservation passed");
-'
+# 正本 = neotrix guard（实现见 l6_meta/nt_agents_guard.rs）
+./target/debug/neotrix guard --strict; echo "guard rc=$?"
+# 期望 rc=0
 ```
+> 2026-10-10 **订正**：本节原先内联一份 node 判据副本（硬编码章节白名单），
+> 是 AGENTS.md 守卫的**第四份分叉副本**，且其白名单停留在 2026-09-08 的中文
+> 编号章节 —— AGENTS.md 早已重构为英文分节（`Skill Routing` / `Architecture` /
+> `Always-On Core Rules` / `Shared Language` / `Build` / `Test` / `Key Locations`），
+> 于是这份副本**必然判红**，且与真门漂移。
+> ⛔ 副本是这类规则腐化的主要来源：判据会随正本演进而副本不会。
+> ⇒ 此处改为**直接调正本**，不再内联复制。
 
 ### D4 KB 健康
 ```sh
@@ -73,8 +69,9 @@ sqlite3 ~/.neotrix/knowledge.db "SELECT COUNT(*) FROM kv_store WHERE namespace='
 echo "Capability 构造点: $(rg -l 'Capability \{' neotrix-core/src --type rust | rg -v 'registry.rs|mod.rs' | wc -l | tr -d ' ') 文件"
 # SelfTest 生产注册点 (外部接线)
 echo "SelfTest 接线: $(rg -l 'register\(Box::new' neotrix-core/src --type rust | rg -v 'self_test.rs' | wc -l | tr -d ' ') 文件"
-# 各层模块数 (2026-09-29 订正: 旧版的 l1_body_impl…l9_transcendent_impl 九层
-# 早已不是当前分层 —— 现为 l0_substrate → l6_meta 七层, 见 AGENTS.md §1)
+# 各层模块数 (2026-10-10 订正: 引用的 AGENTS.md §1 已随分节重构消失 —— 原「硬规则」
+# 段现名 `Always-On Core Rules`。⛔ 按**分节名**引用，勿按旧编号，编号会漂移。
+# 现为 l0_substrate → l6_meta 七层, 见 AGENTS.md `Always-On Core Rules`)
 for d in l0_substrate l1_action l2_perception l3_embodiment l4_emotion l5_cognition l6_meta; do
   echo "$d: $(ls neotrix-core/src/$d/ 2>/dev/null | wc -l | tr -d ' ') 模块"
 done
