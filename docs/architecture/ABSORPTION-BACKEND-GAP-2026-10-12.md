@@ -64,9 +64,35 @@
 
 ## §5 剩余四缺口（未做，按价值序，供下一窗口）
 
+> ⚠️ **2026-10-12 更新**：第 2 项（Routines 守护循环）本轮已落地，见 §5.1。
+
 | # | 缺口 | 实测基线（2026-10-12） | 建议落点 |
 |---|---|---|---|
-| 2 | **Routines 守护循环** | fire/sweep/CLI 已有；**无常驻循环** | `nt_routine.rs` 加 `sweep_loop`（对位 DSH scheduler 的 owned-process 守卫 + 有界轮询） |
+| 2 | ~~Routines 守护循环~~ | ✅ **本轮完成**（§5.1） | — |
 | 3 | **Review queue 版本绑定** | core `nt_approval.rs` 有 staleness 判定，neobot 侧未接 | `nt_policy.rs` 审批路径引入版本戳 + 过期即拒 |
 | 4 | **Budgets 轮次/任务限额** | `nt_store_quota` 有 token/cost；**轮次/任务数无限额** | `nt_store_quota.rs` 增 turn/task 维度限额 |
 | 5 | **Attention 协调者简报** | 零 | 单人场景优先级低，最后做 |
+
+### §5.1 Routines 守护循环（本轮落地）
+
+**为何要做**：`sweep_routines` 此前**只由 CLI 手动触发** ⇒ 到期例行在没人手点时永远不跑。
+
+**熔炼来源**：DSH `src-tauri/src/service/scheduler/mod.rs`（MIT，已读原文）三条模式 ——
+自有实例守卫（`has_owned_process`）/ 有界兜底轮询 / 健康对账（丢进程即回退）。
+
+| 面 | 内容 |
+|---|---|
+| 守卫 | `DaemonGuard` pidfile（`data_dir/routine-daemon.pid`）；活 pid 拒第二实例；**死 pid 视为陈旧可抢占**（SIGTERM/SIGKILL 下 `Drop` 不执行，实测残留 pidfile） |
+| 循环 | `run_routine_daemon`（自由函数）→ `routine_daemon_tick` 单轮可测 → 超过连续失败上限退出并留 last_error |
+| 健康对账 | 空闲轮（due=0）**不清零**失败计数（首版写成 `due==0 \|\| all_ok ⇒ 0`，实测会把引擎故障永久掩盖成 Ok）；连续失败达 `DAEMON_FAIL_LIMIT=3` 即降级退出 |
+| 有界 | 轮询下限 15min（同例行地板）；失败上限 3 |
+| 生产接线 | `neobot routine daemon --engine --poll-secs`（自带插件装载点） |
+| 测试 | 9 测试；**2 处变异钉子均实测 bite**（空闲清零 ⇒ 1 red；守卫不拒重入 ⇒ 1 red） |
+
+**实测冒烟（非断言）**：`routine add` → `daemon` 跑 8s → 会话出现 `routine:daily`（`tasks=1`）、
+任务 `[done] attempts=1` ⇒ **真 fire 过**；第二个 daemon 成功抢占陈旧 pidfile。
+
+**⛔ 踩坑留档（门规约）**：`check_tool_entrypoints.py` 的调用边正则**排除接收者前缀调用**
+（`self.tick(..)` / `daemon.run_forever(..)` 不可见）⇒ 方法链上的跑轮点反向链为空 ⇒ 门必报。
+⇒ **新增跑轮面一律用自由函数**（与既有 `fire_routine`/`sweep_routines` 同规约），
+状态用显式参数（`&mut DaemonState`）传递。

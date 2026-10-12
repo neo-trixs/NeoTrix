@@ -181,7 +181,11 @@ pub use nt_reply_tag::{
 pub use nt_routing::{
     RouteGroup, RouteMode, RoutingEngine, build_engine_by_name,
 };
-pub use nt_routine::{fire_routine, frame_firing, read_firing, sweep_routines, Routine};
+pub use nt_routine::{
+    effective_poll_secs, fire_routine, frame_firing, read_firing, run_routine_daemon,
+    routine_daemon_health, routine_daemon_tick, sweep_routines, DaemonGuard, DaemonHealth,
+    DaemonState, DaemonTick, Routine,
+};
 pub use nt_handoff::{
     cancel_handoff, claim_handoff, create_handoff, fire_handoff, frame_handoff, handoff_actor,
     recover_interrupted_handoffs, Handoff, HandoffAttempt, HandoffReport, HandoffState,

@@ -312,6 +312,12 @@ enum RoutineCmd {
     Sweep {
         #[arg(long, default_value = "echo")] engine: String,
     },
+    /// 常驻守护循环（补「sweep 只��手动触发」的缺口）.
+    Daemon {
+        #[arg(long, default_value = "echo")] engine: String,
+        /// 兜底轮询间隔秒（下限 900，15min 地板）.
+        #[arg(long, default_value_t = 900)] poll_secs: i64,
+    },
     Remove {
         #[arg(long)] name: String,
     },
@@ -643,6 +649,7 @@ fn real_main() -> Result<(), NtBotError> {
             RoutineCmd::List => cmd_routine_list(),
             RoutineCmd::Fire { name, engine } => cmd_routine_fire(&name, &engine),
             RoutineCmd::Sweep { engine } => cmd_routine_sweep(&engine),
+            RoutineCmd::Daemon { engine, poll_secs } => cmd_routine_daemon(&engine, poll_secs),
             RoutineCmd::Remove { name } => cmd_routine_remove(&name),
         },
         Cmd::Handoff { cmd } => match cmd {
@@ -1047,6 +1054,22 @@ fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
             }
         }
         Err(err) => eprintln!("neobot: plugin dir not loaded: {err}"),
+    }
+    // P3 MCP Bridge（2026-10-12 接线）：`data_dir/mcp.json` 里的 server 注册成
+    // 与本地插件同表的 manifest。此前本函数**只装本地插件** ⇒ 用户配了 MCP 却
+    // 工具表里一个都没有，且 `AssemblyAudit.configured_absent` 只能报「配了没注册」。
+    //
+    // 为什么现在接：`PLUGIN-ECOSYSTEM-BLUEPRINT` P3 已把这一步写成规格
+    // （「nt_mcp_bridge 装载 data_dir/mcp.json 并注册为同名 manifest」）⇒
+    // 不接线是**违反规格**，不是产品选择题。
+    //
+    // 代价：读配置 + 注册 manifest，⛔ **不做 `tools/list` 握手**（那要 spawn 进程，
+    // 不属于启动路径）⇒ `input_schema` 仍为 `None`，审计会如实报
+    // `no_input_schema`：这是**诚实**的「还没取到入参契约」，不是「取不到」。
+    match neotrix_neobot::nt_mcp_bridge::init_mcp_bridge(data_dir) {
+        Ok(n) if n > 0 => eprintln!("neobot: mcp servers registered: {n}"),
+        Ok(_) => {}
+        Err(err) => eprintln!("neobot: mcp bridge not loaded: {err}"),
     }
 }
 
@@ -1838,6 +1861,27 @@ fn cmd_routine_remove(name: &str) -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     store.remove_routine(name)?;
     println!("neobot routine '{name}' removed");
+    Ok(())
+}
+
+/// 常驻守护循环：取得自有实例守卫后反复 sweep（2026-10-12）。
+/// ⛔ 与 `cmd_routine_sweep` 同理会跑到 `execute_tool` ⇒ 装载点不可省。
+fn cmd_routine_daemon(engine_name: &str, poll_secs: i64) -> Result<(), NtBotError> {
+    let mut cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    let engine = resolve_engine(&mut cfg, engine_name, None)?;
+    let store = open_store(&cfg)?;
+    let poll = neotrix_neobot::effective_poll_secs(poll_secs);
+    println!(
+        "neobot routine daemon: started (poll={poll}s, guard={})",
+        neotrix_neobot::nt_routine::DAEMON_PIDFILE
+    );
+    let ticks = neotrix_neobot::run_routine_daemon(&store, &cfg, engine.as_ref(), poll_secs)?;
+    // run_routine_daemon 只在降级时返回 ⇒ 这是「需要人看」的退出，不是静默成功。
+    eprintln!(
+        "neobot routine daemon: exiting after {ticks} tick(s) — health degraded \
+         (consecutive failing ticks); inspect routine last_error"
+    );
     Ok(())
 }
 
