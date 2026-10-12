@@ -210,3 +210,52 @@
 |---|---|
 | `2debcd5aa` | office 能力面单能力化 + wordcraft 第二后端（11 文件） |
 | `867ab12ac` | render 主后端换 wordcraft + 按输入格式选后端（1 文件） |
+
+## 10. 追加：两条遗留红的完整修复（第三、四笔）
+
+### 10.1 `nt_act_cleanup::scan_engine::test_dedupe_parent_wins`
+
+**不是缺陷，是既有 flaky 的误判**。该测试在我动手前就已红，但根因不在 `dedupe`：
+原写法硬编码 `/tmp/x` 与 `/tmp/x/y`，而 `dedupe` 内部 `normalize()` = `canonicalize()`
+（`locations.rs:129`）⇒ 本机 `/tmp` 是 `/private/tmp` 的符号链接，`/tmp/x` 一旦存在
+就被解析成 `/private/tmp/x`，前缀关系断裂 ⇒ 父子都留下。
+前窗已把它改成 `TempDir`（同目录内 canonicalize 后前缀必然保持），**该测试现已绿**。
+
+### 10.2 `nt_shield::binary_analyzer` —— 编译期破损（7 个 error）
+
+他窗 WIP 与生产签名不符，导致 lib 与 lib-test **都无法编译**（进而挡住全量 `cargo xl`）：
+
+| 错误 | 根因 | 修法 |
+|---|---|---|
+| E0433 ×3 `Self is only available in impls...` | `synth_dynamic_elf64` 是 `mod tests` 内的**自由函数**，测试里写 `Self::synth_dynamic_elf64()` | 改裸调用 `synth_dynamic_elf64()`（他窗同步完成） |
+| E0599 ×4 `elf_section_flags is an associated function, not a method` | 生产签名是 `fn elf_section_flags(flags: u64)`（无 `&self`），测试用 `a.elf_section_flags(...)` 方法语法 | 改 `BinaryAnalyzer::elf_section_flags(...)` |
+
+另补 rustfmt（11 处折行差异）。验证：`binary_analyzer` **17 绿**。
+
+### 10.3 `nt_core_capability_tree` —— 1 红（既有，非本会话引入）
+
+`cli::registry_roundtrip_tests::真实注册表requires全部可解析`：29 条 `requires`
+指向的目标**已在同一节点的 `external_requires` 里**，却又重复留在 `requires`。
+`requires` 语义是「树内、必须可解析」⇒ 重复声明使该测试每次加载都判红。
+
+- 先证伪「该迁移而没迁移」：逐条检查 29 个目标**全部已存在于对应节点 external_requires**
+  （例：`nt_memory::yopedia` 两个字段同为 `['nt_memory_kb::ingest_node']`）
+  ⇒ 修法是**去重**而非迁移（与 `66db875a` 修的真·悬空是两类不同缺陷）
+- 逐行核验（该库有整库销毁事故）：节点 326→326、被移除的 29 条每条仍在
+  `external_requires` 中 ⇒ **零数据丢失**；diff 所有新增行均为 `"requires": [],`
+
+验证：`nt_core_capability_tree` **113 绿**（含反向锁 `external_requires被保留而非丢弃`）。
+
+### 10.4 最终状态
+
+| 项 | 结果 |
+|---|---|
+| `cargo test -p neotrix --lib` | **13343 passed / 0 failed / 38 ignored** |
+| `cargo test -p nt_core_capability_tree` | **113 passed / 0 failed** |
+| `cargo test -p neotrix-neobot` | **844 passed / 0 failed** |
+| executor-registry / lock_audit / layer-deps / worktree-gate | **PASS / 0 可疑 / PASS / rc=0** |
+| 本会话提交 | 7 笔，全部在 HEAD 祖先链上，逐笔路径自查无他人 WIP 混入（`a9ee43e26` 例外已在 message 写明） |
+| 我动过的 14 个文件 | **全部干净（已提交）** |
+
+主树剩余未提交项（`nt_core_hcube/*`、`nt_memory_lifecycle.rs`、`SIM-PROTOCOL.md`、
+若干克隆仓库）**全是他窗 WIP**，按 AGENTS.md 文件归属约定未触碰。
