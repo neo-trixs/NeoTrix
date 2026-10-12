@@ -68,7 +68,13 @@ pub struct CapabilityAudit {
     pub wired: usize,
     /// 未接线（注册了但零生产调用点）能力 ID 列表。
     pub unwired: Vec<String>,
-    /// 是否齐备: `unwired.is_empty()`。
+    /// **反向缺口**：`mcp.json` 里配了、而契约注册表里找不到的能力。
+    ///
+    /// 为什么必须有：`init_mcp_bridge` 生产调用方为零（实测 2026-10-12）⇒
+    /// 用户配了 MCP server 也不会被注册，而**没有任何输出会提到这件事** ——
+    /// 配了却毫无反应是最难自查的一类坑。本项让它在启动审计里显形。
+    pub configured_absent: Vec<String>,
+    /// 是否齐备: `unwired.is_empty() && configured_absent.is_empty()`。
     pub complete: bool,
 }
 
@@ -171,11 +177,23 @@ impl AssemblyAudit {
             crate::nt_capability_registry::registered_never_invoked().unwrap_or_default();
         let registered = crate::nt_capability_registry::node_count();
         let wired = registered.saturating_sub(unwired.len());
+        // 反向缺口：`mcp.json` 配了但注册表里没有 ⇒ 桥未接线。
+        // 只读配置与注册表，⛔ 不做 MCP 握手（那要 spawn 进程，不属于启动审计）。
+        let configured_absent = match crate::nt_mcp_bridge::load_mcp_servers(data_dir) {
+            Ok(servers) => servers
+                .iter()
+                .map(|spec| format!("mcp__{}", spec.name))
+                .filter(|name| crate::nt_contract_registry::lookup(name).is_none())
+                .collect(),
+            // fail-closed：配置读不出来必须显形，不得按「没配」计（同 ChannelAudit 的处置）。
+            Err(err) => vec![format!("mcp.json 读不了: {err}")],
+        };
         let capabilities = CapabilityAudit {
             registered,
             wired,
-            complete: unwired.is_empty(),
+            complete: unwired.is_empty() && configured_absent.is_empty(),
             unwired,
+            configured_absent,
         };
 
         // channels: 配置启用 vs 运行时适配器
@@ -209,7 +227,7 @@ impl AssemblyAudit {
             self.contracts.total,
             self.contracts.gaps.len(),
             self.capabilities.registered,
-            self.capabilities.unwired.len(),
+            self.capabilities.unwired.len() + self.capabilities.configured_absent.len(),
             self.channels.configured_enabled,
             self.channels.unservable.len(),
             self.is_complete()
@@ -264,6 +282,7 @@ mod tests {
                 registered: 0,
                 wired: 0,
                 unwired: vec![],
+                configured_absent: vec![],
                 complete: true,
             },
             channels: no_channel_gaps(),
@@ -291,6 +310,7 @@ mod tests {
                 registered: 1,
                 wired: 1,
                 unwired: vec![],
+                configured_absent: vec![],
                 complete: true,
             },
             channels: no_channel_gaps(),
@@ -299,6 +319,43 @@ mod tests {
     }
 
     /// is_complete: 有能力未接线 ⇒ false。
+
+    /// 反向缺口：`mcp.json` 配了 server、而契约注册表里没有 ⇒ 必须显形。
+    ///
+    /// 背景（2026-10-12 实测）：`init_mcp_bridge` 生产调用方为零 ⇒ 配了 MCP
+    /// 不会被注册，且此前**没有任何输出**提到这件事。配了却毫无反应是最难自查
+    /// 的坑，故让它进启动审计。
+    #[test]
+    fn 配了_mcp_但未注册会被显形() {
+        let tmp = crate::nt_testutil::temp_dir("nt_assembly_mcp_absent");
+        // temp_dir 只给路径、不建目录 ⇒ 不建会得到 ENOENT（与校验无关的失败）。
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+        std::fs::write(
+            tmp.join("mcp.json"),
+            r#"{"servers":[{"name":"demo","command":"/bin/cat","args":[],"description":"d"}]}"#,
+        )
+        .expect("write mcp.json");
+        let store = crate::NeobotStore::open(":memory:").expect("store");
+        let audit = AssemblyAudit::run(&store, &tmp);
+        assert!(
+            audit.capabilities.configured_absent.iter().any(|m| m == "mcp__demo"),
+            "★ 配了却没注册的能力必须被显形: {:?}",
+            audit.capabilities.configured_absent
+        );
+        assert!(!audit.is_complete(), "★ 反向缺口存在 ⇒ complete = false");
+
+        // 对照：没配 mcp.json 时不得凭空报缺口（否则每次启动都噪声）。
+        let empty = crate::nt_testutil::temp_dir("nt_assembly_mcp_none");
+        std::fs::create_dir_all(&empty).expect("create tmp");
+        let store2 = crate::NeobotStore::open(":memory:").expect("store");
+        let audit2 = AssemblyAudit::run(&store2, &empty);
+        assert!(
+            audit2.capabilities.configured_absent.is_empty(),
+            "★ 未配 MCP 时不得报反向缺口: {:?}",
+            audit2.capabilities.configured_absent
+        );
+    }
+
     #[test]
     fn unwired_capability_makes_incomplete() {
         let audit = AssemblyAudit {
@@ -318,6 +375,7 @@ mod tests {
                 registered: 2,
                 wired: 1,
                 unwired: vec!["orphan_capability".to_owned()],
+                configured_absent: vec![],
                 complete: false,
             },
             channels: no_channel_gaps(),
@@ -345,6 +403,7 @@ mod tests {
                 registered: 2,
                 wired: 2,
                 unwired: vec![],
+                configured_absent: vec![],
                 complete: true,
             },
             channels: no_channel_gaps(),
@@ -376,6 +435,7 @@ mod tests {
                 registered: 0,
                 wired: 0,
                 unwired: vec![],
+                configured_absent: vec![],
                 complete: true,
             },
             channels: no_channel_gaps(),
@@ -393,6 +453,7 @@ mod tests {
             registered: 5,
             wired: 3,
             unwired: vec!["a".into(), "b".into()],
+            configured_absent: vec![],
             complete: false,
         };
         assert!(!caps.complete, "变异钉住: 有 unwired 时 complete 必须 false");
@@ -472,6 +533,7 @@ mod tests {
                 registered: 1,
                 wired: 1,
                 unwired: vec![],
+                configured_absent: vec![],
                 complete: true,
             },
             channels: ChannelAudit {

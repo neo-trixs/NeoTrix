@@ -1025,6 +1025,10 @@ fn cmd_run(
         for g in &assembly.contracts.gaps {
             eprintln!("neobot: contract gap: {g}");
         }
+        // 配了 `mcp.json` 却没注册 ⇒ 桥未接线（配了毫无反应的坑，必须显形）。
+        for m in &assembly.capabilities.configured_absent {
+            eprintln!("neobot: mcp configured but not registered: {m}");
+        }
     }
     let engine = resolve_run_engine(&mut cfg, &store, engine_name, provider_name, model_override)?;
     // CLI 发起方记名：NEOBOT_ACTOR（默认 bot；定时/自动化用 routine 名）。
