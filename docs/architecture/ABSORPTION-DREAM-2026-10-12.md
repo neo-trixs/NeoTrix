@@ -225,5 +225,5 @@ PASS 2（selfcontained / payload-shape）· 真实债 1（typography 22/40 处�
 需适配 2（layout-scale / ipc-keys 正则）· 被依赖阻塞 10（playwright 未声明）。
 ⇒ **刻意不接 CI**：把依赖未声明的门接进 CI = 干净检出必红。
 
-**⭐ 纪律**：本批清掉 ci.yml 251 个 + 迁移源文件 633 个字符的 ⭐，
+**纪律**：本批清掉 ci.yml 251 个 + 迁移源文件 633 个字符的 ⭐，
 且**不新增任何 ⭐**（`nt-no-star-noise.sh` 判据：确有必要强调用 `⛔` 或 `★` 单个标记）。
