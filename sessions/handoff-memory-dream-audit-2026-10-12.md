@@ -395,3 +395,20 @@ B 新写法(TempDir)     -> len=1  PASS   ← 且保留的正是父路径
 **遗留**：修复已写入工作树，但**未能跑 cargo test 验证**（他窗中间态挡住 test target）。
 下个窗口第一条命令：`cargo test -p neotrix --lib`，应见 `test_dedupe_parent_wins ... ok`
 且 `check-test-baseline.sh --strict` 转绿。
+
+### 18.1 ✅ 该缺口已闭合（同日稍后）
+
+他窗的 `binary_analyzer.rs` 提交完（`e20ebe34`）后重跑：
+
+```
+$ cargo test -p neotrix --lib test_dedupe_parent_wins
+test ... test_dedupe_parent_wins ... ok            ← 修复生效
+
+$ cargo test -p neotrix --lib
+test result: ok. 13338 passed; 0 failed; 38 ignored  ← 全绿
+
+$ bash scripts/check-test-baseline.sh --strict
+PASS: the whole suite is green.                   ← CI 门转绿
+```
+
+**本会话留下的所有验证缺口至此全部闭合。**
