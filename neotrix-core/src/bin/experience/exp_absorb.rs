@@ -408,6 +408,32 @@ pub(crate) fn cmd_absorb(conn: &mut Connection, input: &str) {
             println!("[absorb] 即时 promote {} 条高信号经验 → experience_targets (不等 distill)", n);
         }
     }
+    // ── REA→RSI 正循环养料收据 (2026-10-12) ──
+    // 吸收成功 ⇒ 写一条 `rea_smelt` KV 收据, 供 RsiCycle 消费 (见
+    // rsi_exam.rs C1 / handlers_maintenance.rs 3.6 节)。这是"反编译熔炼万物
+    // 为 RSI 提供养料"的生产端: 每次成功吸收即产一条养料, RSI 侧按
+    // visible/hidden 迁移门决定 keep/discard。
+    if written > 0 {
+        let avg_conf: f64 = if written_high_signal.is_empty() {
+            0.5
+        } else {
+            written_high_signal
+                .iter()
+                .map(|e| e.get("confidence").and_then(|c| c.as_f64()).unwrap_or(0.5))
+                .sum::<f64>()
+                / written_high_signal.len() as f64
+        };
+        let receipt = json!({
+            "session_id": sid,
+            "cycle": cycle,
+            "written": written,
+            "avg_confidence": avg_conf,
+            "ts": ts,
+        });
+        let key = format!("smelt_{}_{}", cycle, ts);
+        kv_set(conn, "rea_smelt", &key, &receipt.to_string());
+        println!("[absorb] REA→RSI 养料收据 written: {} (written={}, conf={:.2})", key, written, avg_conf);
+    }
     // 自动消退蒸馏: 吸收后若未蒸馏分支累积超阈值, 自动触发 distill
     // (经验无限追加 → 维度膨胀 → 自动收敛为能力模式, "始终处于最优解状态")
     auto_distill_if_over_threshold(conn, &mut hub);

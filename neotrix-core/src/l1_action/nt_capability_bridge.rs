@@ -115,6 +115,11 @@ const ROUTE_TABLE: &[(&str, &str, &str)] = &[
     ("结晶", "NT-MIND", "skill_crystallize"),
     ("测试", "NT-MIND", "tdd"),
     ("tdd", "NT-MIND", "tdd"),
+    // RSI↔REA 正循环 (2026-10-12): meta_rsi 养料 / REA 熔炼 → NT-MIND
+    ("meta_rsi", "NT-MIND", "self_improvement_eval"),
+    ("递归自改进", "NT-MIND", "self_improvement_eval"),
+    ("rea_smelt", "NT-MIND", "rea_smelt"),
+    ("熔炼", "NT-MIND", "rea_smelt"),
     // NT-META 元认知
     ("元认知", "NT-META", "meta_cognition"),
     ("复盘", "NT-META", "meta_cognition"),

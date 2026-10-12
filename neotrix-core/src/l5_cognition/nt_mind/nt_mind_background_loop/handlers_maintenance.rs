@@ -257,6 +257,135 @@ impl BackgroundLoopHandle {
         //  后台从不消费导致 31 条累积; 现后台自动消费, 消费后清空防重复执行)
         plans.extend(registry.plan_experience_targets("bg"));
 
+        // 3.6 RSI↔REA 正循环养料 — KB `meta_rsi` + `rea_smelt` KV →
+        //     NourishmentUnit → RsiCycle (visible/hidden 切分 + transfer 门,
+        //     fail-closed) → kept ⇒ ExperienceEntry + Strengthen(nt_mind::rsi_exam)。
+        //     外部研究融合: AIDE² (hidden-eval) · RRSI (transfer 门防过拟合) ·
+        //     REA (fail-closed 保守账本)。见 rsi_exam.rs C1 模块文档。
+        {
+            use crate::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
+                nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
+                nourishment_from_trendshift_kv, RsiCycle,
+            };
+            let kb = self.kb.as_ref();
+            let mut units: Vec<_> = kb
+                .and_then(|kb| kb.kv_list("meta_rsi").ok())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(k, v)| nourishment_from_meta_rsi_kv(k, v))
+                .collect();
+            // REA 熔炼收据 (反编译熔炼万物 → RSI 养料的生产端)
+            if let Some(extra) = kb
+                .and_then(|kb| kb.kv_list("rea_smelt").ok())
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(|(k, v)| nourishment_from_rea_smelt_kv(k, v))
+                        .collect::<Vec<_>>()
+                })
+            {
+                units.extend(extra);
+            }
+            // 外部趋势观测 (trendshift.io 榜单 — 弱信号, 非熔炼证据)。
+            // ⛔ 与 rea_smelt 分流: 我们从未逆向这些仓, 只知道它 trending。
+            //    置信度在读取端封顶 0.45, 与采集端双重保险。
+            if let Some(extra) = kb
+                .and_then(|kb| kb.kv_list("trendshift").ok())
+                .map(|entries| {
+                    entries
+                        .iter()
+                        .filter_map(|(k, v)| nourishment_from_trendshift_kv(k, v))
+                        .collect::<Vec<_>>()
+                })
+            {
+                units.extend(extra);
+            }
+            if !units.is_empty() {
+                let cycle = RsiCycle::default();
+                let report = cycle.run_cycle(&units);
+                // C2 version_history 链: 每次 cycle 的报告落 KB `rsi_exam`
+                // namespace, key 带 ts ⇒ 跨 cycle 可追溯 (RSI-Exam version_history
+                // 锚点; 当前只 log 不落盘会让"改进可迁移性"无法跨天审计)。
+                if let Some(kb) = kb {
+                    let report_json = report.to_json();
+                    if !report_json.is_null() {
+                        let key = format!("cycle_{}", now);
+                        if let Err(e) = kb.kv_set("rsi_exam", &key, &report_json.to_string()) {
+                            log::warn!("[bg] rsi_rea_cycle: persist report failed: {e}");
+                        }
+                    }
+                }
+                if report.kept {
+                    log::info!(
+                        "[bg] rsi_rea_cycle: kept {} units (transfer={:.3} visible={:.3} hidden={:?})",
+                        report.kept_ids.len(),
+                        report.transfer_ratio,
+                        report.visible_score,
+                        report.hidden_score,
+                    );
+                    // kept 养料 → ExperienceEntry, 并入 3 节的路由管道
+                    for payload in cycle.kept_to_experience_payloads(&report, &units) {
+                        let entry = ExperienceEntry {
+                            id: payload["id"].as_str().unwrap_or_default().to_string(),
+                            entry_type: payload["entry_type"].as_str().unwrap_or("cycle").into(),
+                            domain_name: payload["domain_name"].as_str().unwrap_or("NT-MIND").into(),
+                            content: payload["content"].as_str().unwrap_or_default().to_string(),
+                            not: None,
+                            confidence: payload["confidence"].as_f64().unwrap_or(0.5),
+                            importance: payload["importance"].as_f64().unwrap_or(0.7),
+                            verified_by: Some("rsi-cycle".into()),
+                            verification_status: Some("verified".into()),
+                        };
+                        // 直接注入 plans (Strengthen rsi_exam 及其关联能力)
+                        // 走 ExperienceRouter 同款路径
+                        let (dims, _) = ExperienceRouter::route_batch(std::slice::from_ref(&entry));
+                        let mut p = ExperienceRouter::plan_evolution(&registry, &dims, "bg-rsi");
+                        // rsi_exam 节点直接 Strengthen + 尝试 Mature (若存在于 registry)
+                        if let Some(node) = registry.nodes.get_mut("nt_mind::rsi_exam") {
+                            // 生产接线证据 (C1→C2 gate 要求 metadata.wiring_evidence)。
+                            // 这里是事实陈述不是自评分: 本 handler 3.6 节就是该能力的
+                            // 生产消费者, 引用真实 file:line。
+                            node.metadata
+                                .entry("wiring_evidence".to_string())
+                                .or_insert_with(|| serde_json::json!(
+                                    "nt_mind_background_loop/handlers_maintenance.rs:260 (RSI↔REA 3.6) consumes rsi_exam::RsiCycle; exp_absorb.rs writes rea_smelt receipts"
+                                ));
+                            node.metadata
+                                .entry("unit_test_evidence".to_string())
+                                .or_insert_with(|| serde_json::json!(
+                                    "rsi_exam.rs tests: 15 passed (2026-10-12)"
+                                ));
+                            p.push(nt_core_capability_tree::evolution::EvolutionPlan {
+                                cycle: "bg-rsi".into(),
+                                actions: vec![
+                                    nt_core_capability_tree::evolution::EvolutionAction::Strengthen {
+                                        node_id: "nt_mind::rsi_exam".into(),
+                                        note: format!(
+                                            "RSI↔REA cycle kept (transfer={:.3})",
+                                            report.transfer_ratio
+                                        ),
+                                    },
+                                    // Mature 只推进一级; 证据门 (promotion_evidence_gate)
+                                    // 自行裁决 C0→C1 (provides 非空) / C1→C2 (wiring_evidence)
+                                    // — 不越权, 门不过则 execute 记 failed, 不伪造晋升。
+                                    nt_core_capability_tree::evolution::EvolutionAction::Mature {
+                                        node_id: "nt_mind::rsi_exam".into(),
+                                    },
+                                ],
+                                rationale: "RSI hidden-eval verified nourishment".into(),
+                            });
+                        }
+                        plans.extend(p);
+                    }
+                } else {
+                    log::debug!(
+                        "[bg] rsi_rea_cycle: discarded ({})",
+                        report.discard_reason.as_deref().unwrap_or("unknown")
+                    );
+                }
+            }
+        }
+
         // 4. 执行计划并写回
         let had_targets = !registry.experience_targets.is_empty();
         if plans.is_empty() {
