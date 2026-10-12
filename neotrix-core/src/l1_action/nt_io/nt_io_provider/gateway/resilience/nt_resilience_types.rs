@@ -46,8 +46,9 @@ pub struct AutoRecoveryConfig {
     pub base_delay: Duration,
     pub max_delay: Duration,
     pub backoff_factor: f64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_retry_backoff.rs:57` 的**生产**代码在读它
+    ///    —— `if tracker.consecutive_failures >= self.config.circuit_breaker_threshold`
+    ///    决定是否进 `HealthState::CircuitOpen`。候选由 `--audit` + 归因判据给出。
     pub circuit_breaker_threshold: u32,
     pub recovery_check_interval: Duration,
 }

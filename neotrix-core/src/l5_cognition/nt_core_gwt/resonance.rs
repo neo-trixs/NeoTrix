@@ -232,6 +232,10 @@ pub struct ResonanceReport {
     pub entropy: f64,
     pub resonator_clusters: Vec<Vec<usize>>,
     /// Whether a complementary module (Hamming dist ≤ 3 of true complement) was found.
+    ///
+    /// ℹ️ 读点（2026-10-12 复核）：`workspace.rs:560` 的生产代码在读它
+    /// （`complement_activated: report.complement_activated`，与 `winner`/`entropy`
+    /// 一并复制进上层视图）。本字段原本就**没有**未接线标注 —— 复核只补记读点。
     pub complement_activated: bool,
 }
 

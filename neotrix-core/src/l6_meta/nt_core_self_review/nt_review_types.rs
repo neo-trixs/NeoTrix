@@ -256,8 +256,9 @@ impl Default for SelfReviewConfig {
 
 // ─── moved: mod.rs:211-232 SelfReviewGate struct+Default ───
 pub struct SelfReviewGate {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_review_runner.rs:97` 的**生产**代码在读它
+    ///    —— `if self.strict_mode { … }`，且该行位于 `impl SelfReviewGate`(86) 内，`self`
+    ///    即本类型。候选由 `--audit` + 归因判据给出。
     pub strict_mode: bool,
     pub findings: Vec<ReviewFinding>,
     /// Configurable threshold overrides
