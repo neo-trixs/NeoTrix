@@ -49,6 +49,7 @@ def has_bin_surface(crate_root: Path) -> bool:
     return (crate_root / "src" / "bin").is_dir() or (crate_root / "src" / "main.rs").is_file()
 
 
+USE_RE = re.compile(r"use\s+([^;]+);")
 USAGE_RE = None  # 运行时按类型名构造
 
 
@@ -84,6 +85,10 @@ def collect() -> list[dict]:
     for p, text in sources:
         rel = str(p.relative_to(REPO))
         crate_root = REPO / rel.split("/")[0]
+        # ⚠️ 必须在这里取：定义文件的 stem 是「本条目」的归因锚点。
+        #   早前一版把它写在准备循环里 ⇒ 用的永远是**最后一个文件**的 stem，
+        #   于是归因全判不中（A 档塌成 0，全部落进「存疑」）。
+        mod_name = p.stem
         lines = text.splitlines()
         cur_struct = ""
         for i, line in enumerate(lines):
@@ -102,22 +107,47 @@ def collect() -> list[dict]:
                     break
 
             refs: list[str] = []
+            unsure: list[str] = []
             if cur_struct:
                 # 类型位置：`: X` / `-> X` / `Vec<X>` / `Option<X>` / `X {`
                 usage = re.compile(
                     rf"(?::|->|<)\s*{re.escape(cur_struct)}\b|\b{re.escape(cur_struct)}\s*\{{"
                 )
+                # ⭐ 归因判据（2026-10-12 修正）：光「别处出现这个名字」**不足** ——
+                # 实测有 30 条落到这一类，其中大量是**同名不同类型**（如 nt_shield 的
+                # `Section` 被成本核算文件引用）与**再导出**（`mod.rs` 的 pub use）。
+                # Rust 里用某类型要么 `use` 进来，要么写全限定路径 ⇒ 二者之一能指向
+                # 定义模块时才算「消费方确实在消费这个类型」。
+                fully_qualified = re.compile(
+                    rf"(?:crate|super|self)::[\w:]*\b{re.escape(mod_name)}\b::"
+                    rf"{re.escape(cur_struct)}\b"
+                )
                 for q, qtext in sources:
                     qrel = str(q.relative_to(REPO))
                     if qrel == rel:
                         continue
-                    hit = any(
-                        usage.search(ql) and not STRUCT_RE.match(ql) for ql in qtext.splitlines()
-                    )
-                    if hit:
-                        refs.append(qrel)
+                    used = False
+                    attributed = False
+                    for ql in qtext.splitlines():
+                        if STRUCT_RE.match(ql) or not usage.search(ql):
+                            continue
+                        used = True
+                        if fully_qualified.search(ql):
+                            attributed = True
+                            break
+                        if any(
+                            mod_name in m.group(1)
+                            for m in USE_RE.finditer(qtext)
+                            if cur_struct in m.group(1)
+                        ):
+                            attributed = True
+                            break
+                        break  # 用到了但归因不明 ⇒ 只记这一条
+                    if not used:
+                        continue
+                    (refs if attributed else unsure).append(qrel)
             same_name = len(defs_of.get(cur_struct, set())) if cur_struct else 1
-            tier = "A" if refs else ("B" if has_bin_surface(crate_root) else "C")
+            tier = "A" if refs else ("?.0" if unsure else ("B" if has_bin_surface(crate_root) else "C"))
             if same_name > 1 and tier == "A":
                 # 同名歧义 ⇒ 「别处有引用」不能证明消费方就是这个类型。
                 tier = "A?"
@@ -127,6 +157,7 @@ def collect() -> list[dict]:
                     "struct": cur_struct,
                     "field": field,
                     "refs": refs,
+                    "unsure": unsure,
                     "same_name": same_name,
                     "tier": tier,
                 }
@@ -136,21 +167,22 @@ def collect() -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
-    ap.add_argument("--tier", choices=["A", "A?", "B", "C"], help="只看某一档")
+    ap.add_argument("--tier", choices=["A", "A?", "?.0", "B", "C"], help="只看某一档")
     ap.add_argument("--top", type=int, default=0, help="按档内顺序列出前 N 条")
     args = ap.parse_args()
 
     all_items = collect()
     # ⛔ 档位集合必须包含 "A?"：漏掉会让总数比实际少一截（本轮实测 168→141，
     # 因为 A? 项未被计入却仍被当成"已分档"）。
-    TIERS = ("A", "A?", "B", "C")
+    TIERS = ("A", "A?", "?.0", "B", "C")
     counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in TIERS}
     items = all_items
     if args.tier:
         items = [it for it in items if it["tier"] == args.tier]
     prefix = "[rank]"
     print(
-        f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']} A?={counts['A?']} "
+        f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']}(归因确凿) "
+        f"A?={counts['A?']}(同名类型) ?.0={counts['?.0']}(用到但归因不明) "
         f"B={counts['B']} C={counts['C']}"
     )
     print(f"{prefix} 判据：A=struct 在本文件外被引用｜A?=同名类型多定义（按名分析不可靠，须人工判）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
