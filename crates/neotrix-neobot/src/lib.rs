@@ -89,6 +89,8 @@ pub mod nt_handoff;
 pub mod nt_review;
 /// 会话级轮次/任务限额（补「无限额 = 失控的账单」缺口）。
 pub mod nt_budget;
+/// 协调者简报（attention brief）：跨任务的「该看谁」+ 显式 PASS 帧。
+pub mod nt_attention;
 
 /// N6.1 P1：provider 额度**只读**探针（只存原始头，不解析不回填）。
 pub mod nt_quota_probe;
@@ -200,6 +202,7 @@ pub use nt_review::{
 pub use nt_budget::{
     admit_turn, get_convo_budget, set_convo_budget, BudgetDecision, ConvoBudget,
 };
+pub use nt_attention::{brief, frame_attention, is_pass, read_subject, render_brief, AttentionItem, AttentionKind, Brief};
 pub use nt_run_trace::{
     run_list, run_trace, ChangeView, RunListView, RunRow, RunTraceView, StepView,
     RUN_CHANGES_LIMIT, RUN_LIST_DEFAULT_LIMIT, RUN_LIST_MAX_LIMIT,

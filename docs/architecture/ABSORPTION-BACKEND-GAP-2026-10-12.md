@@ -71,7 +71,7 @@
 | 2 | ~~Routines 守护循环~~ | ✅ **本轮完成**（§5.1） | — |
 | 3 | ~~Review queue 版本绑定~~ | ✅ **本轮完成**（§5.2） | — |
 | 4 | ~~Budgets 轮次/任务限额~~ | ✅ **本轮完成**（§5.3；⛔ CLI 提交暂缓，见该节） | — |
-| 5 | **Attention 协调者简报** | 零 | 取 DS Bot `groups.js` 三判据（有序发言 / 逐人有界 / 显式 PASS），见 §6 |
+| 5 | ~~Attention 协调者简报~~ | ✅ **本轮完成**（§7；⛔ CLI 同 §5.3 暂缓） | — |
 
 ### §5.1 Routines 守护循环（本轮落地）
 
@@ -148,3 +148,69 @@
 （他窗 `nt_assembly_audit.rs` 当时编译红：`E0599 contains` / `E0277 Display`）⇒ 整文件提交会
 把**引用未入库符号**的 hunk 一起带进去 = 重演 `f4bfa1444` 断链。故 CLI 暂缓入库，
 预算模块本身（`nt_budget`/`nt_store_budget`/闸接线/文档）先提交。
+
+## §6 DS Bot 取源复评（2026-10-12 补上「源码未逐文件读」的欠账）
+
+**仓**：`FeiZhuLulu/DeepSeek-Bot`（DSH 插件，把 DSH 变成多 bot）· **Apache-2.0**（906★，JS，
+2026-10-12 push）· ⛔ **有 `NOTICE`** ⇒ 真搬代码须附 NOTICE + 保留版权头。
+
+`ABSORPTION-NEOBOT-ECOSYSTEM-2026-10-08` 把它标为「代码可熔炼（**思想级，源码未逐文件读**）」。
+本轮**逐字读了** `src/host/groups.js`（444 行）与 `src/host/permissions.js`（全读）。
+
+### 6.1 三条可吸的判据（→ 缺口 5 的实现依据）
+
+| 判据 | 上游原文/常量 | 对位我方缺口 |
+|---|---|---|
+| **有序发言，一次一个** | `group_relay`：*"Deliver … to the Bots in this group chat, **one at a time**, and collect their replies"*；`ROOM_TURNS_EACH=2` / `ROOM_ADMIN_TURNS_EACH=4` / `ROOM_ADMIN_EXTRA_TURNS=4` | 缺口 5 Attention 的**发言调度 + 逐人有界次数**（与缺口 4 会话级预算互补：那是总量，这是**每参与者**） |
+| **显式沉默退出 `[PASS]`** | `isPass`：*"[PASS] to stay silent when you have nothing new to add or the message is for someone else"*；状态 `passed` | 我方**零** pass 语义 —— 协调者现在只能靠超时猜「谁没事可说」 |
+| **参与者状态即简报** | `slotLabel` 六态：`speaking`/`posted`/`passed`/`missed (no answer)`/`failed (could not answer: error)`/`left (left the group)` | 缺口 5 的**简报数据形状**：`missed` 与 `failed` 分开 —— 「没答」与「答错」不可混同 |
+
+### 6.2 对我方已有面无增量（不吸）
+
+- **seq 游标 + `seen[memberId]` 增量可见**（*"arrived since that member last looked"*）：我方
+  `read_marks` 表已同型，**机制不缺、缺的是消费语义**。
+- **环形日志 `ROOM_LOG_MAX=60` + 首见/增量/更早三档视窗**：我方 `nt_tool_evidence` 同型，**已自足**。
+
+### 6.3 三条明确否定（⛔ 不吸，理由留档）
+
+1. **主 bot / Chief 编排**（*"manages the other bots and the group chats … very high rights"*）：
+   neobot 实测**无多 bot、无 participants 概念**（单人单机产品）⇒ 现在吸 = **造零读点**。
+   本日已用同一理由拒绝过 review queue 的自动入队触发器。
+2. **`memory.js` 76KB**：看着诱人，但我方已有 MEMORY.md + experience_tree，
+   **未逐行对比 ⇒ 不下结论**，不凭体量推荐。
+3. **`permissions.js` 授权范围判据**（*"Auto review applies to one Session only and cannot be a
+   Bot's permission"*）：值得记，但我方 review 是**一次性**裁决，**当前不构成缺口**；
+   若将来批准要跨轮次复用，必须补「授权范围」这一维 —— 记为备查。
+
+### 6.4 前四项不返工
+
+DS Bot 在 **handoff / routines / review / budgets** 四项上**没有比我方已落地实现更强的东西**
+（`e0bfd132a`/`83517d280`/`cf22edb01f`/`43e129672` 已入库并有门），⛔ 不返工。
+
+## §7 Attention 协调者简报（本轮落地 · 五缺口收官）
+
+**实测基线**：neobot 有 `tasks`/`routines`/`handoffs`/`review_queue` 四张表，
+但**没有任何一处把它们汇成「现在该看谁」** —— 每张表各自为政，人得自己轮询四个地方。
+
+**熔炼**（Apache-2.0，只取设计判断，未搬代码行）：DS Bot `groups.js` 三条判据（§6.1）。
+
+| 面 | 内容 |
+|---|---|
+| 跨任务简报 | `nt_attention::brief`：汇总 review 待批 / handoff 在途 / **被中断** / 例行到期 |
+| ⭐ 状态区分 | `missed`（没答）与 `failed`（答错）不可混同 ⇒ 我方 `HandoffInterrupted` 独立成类且**优先级最高**（副作用可能已执行一半） |
+| 显式沉默 | `PASS_MARKER="[PASS]"` + `is_pass`：**整段等于**才算（文本里出现不算，防模型随口写被当真） |
+| 注意力帧 | `frame_attention` 显式声明「没轮到你时回 [PASS]」+ 每人额度（参与者 2 次 / 协调者 4 次，对齐 `ROOM_TURNS_EACH`/`ROOM_ADMIN_TURNS_EACH`） |
+| all-clear | 全空时 `render_brief` **显式写一行** all-clear ⇒ 「空」与「都好了」可分开，不靠省略表达 |
+| 有界 | 简报 ≤50 条 |
+| 生产接线 | `cmd_run` 启动期打印（有东西才打，不刷屏） |
+| 测试 | 10 测试；**2 处变异钉子实测 bite**（pass 放宽 ⇒ 1 red；去 priority 排序 ⇒ 1 red） |
+
+**⛔ 取证留档（本次最重要的一条）**：第二处变异最初**测不出来** —— 排序测试用的 review id 是
+`r1`，字母序恰好排在 `handoff-<uuid>` 之后，于是「按 subject 排」与「按 priority 排」
+**给出同样的顺序**，测试是**因为运气**绿的。改成 `a-review`（字母序在 handoff 之前）后，
+去掉 priority 排序立刻见红。
+**⇒ 「变异没 bite」的第一嫌疑永远是：测试用例的输入恰好让错误实现也能对。**
+
+**五缺口收官状态**：handoff `e0bfd132a` · routines 守护 `83517d280` · review queue
+`cf22edb01f` · budgets `43e129672` · attention（本批）。⛔ 两处 CLI 子命令
+（budget/attention 的命令面）仍暂缓，原因见 §5.3（与他窗未完成 hunk 同文件）。
