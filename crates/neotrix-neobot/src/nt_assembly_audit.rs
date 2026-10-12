@@ -235,6 +235,55 @@ impl AssemblyAudit {
     }
 }
 
+/// **单一决策面**：把分散在四处的缺口汇成「本轮该做什么」的行动项。
+///
+/// 为什么需要（2026-10-12）：契约缺口走 `init_and_audit`、能力未接线与
+/// 「配了 MCP 没注册」走 `AssemblyAudit`，而 `AssemblyAudit::run` **只在
+/// `cmd_run` 打印** ⇒ 其余入口的用户看不到后两类。四个来源、四处 stderr、
+/// 没有一条告诉人先做什么。
+///
+/// ⛔ 刻意**不含 channels 维度**（它要 `store`，而本函数供装载路径调用时
+/// 尚未开库）⇒ `cmd_run` 仍跑完整 `AssemblyAudit`，本函数是它的**超集之外
+/// 的补充**而非替代。
+///
+/// 返回的行动项按「能不能立刻动手」排序：规格违约在前，计数类在后。
+pub fn readiness(data_dir: &std::path::Path) -> Vec<String> {
+    let mut actions: Vec<String> = Vec::new();
+
+    // 1) 规格违约：配了 MCP 却没注册（P3 蓝图为规格，不是可选项）。
+    match crate::nt_mcp_bridge::load_mcp_servers(data_dir) {
+        Ok(servers) => {
+            let missing: Vec<String> = servers
+                .iter()
+                .map(|spec| format!("mcp__{}", spec.name))
+                .filter(|name| crate::nt_contract_registry::lookup(name).is_none())
+                .collect();
+            if !missing.is_empty() {
+                actions.push(format!(
+                    "接 MCP 桥：已配 {} 个 server 但未注册（{}）",
+                    missing.len(),
+                    missing.join(",")
+                ));
+            }
+        }
+        Err(err) => actions.push(format!("mcp.json 读不了：{err}")),
+    }
+
+    // 2) 契约缺口（有 name 的才是可定位的）。
+    let gaps = crate::nt_contract_registry::audit_all().gaps;
+    if !gaps.is_empty() {
+        actions.push(format!("补契约缺口 {} 条", gaps.len()));
+    }
+
+    // 3) 能力未接线。
+    if let Ok(unwired) = crate::nt_capability_registry::registered_never_invoked() {
+        if !unwired.is_empty() {
+            actions.push(format!("接线已注册但零调用的能力 {} 个", unwired.len()));
+        }
+    }
+    actions
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,6 +368,31 @@ mod tests {
     }
 
     /// is_complete: 有能力未接线 ⇒ false。
+
+    /// 单一决策面：配了 MCP 但**未注册**时必须给出行动项（规格违约优先）。
+    ///
+    /// 变异钉住：`readiness` 若漏掉 MCP 这一项，本用例须红。
+    #[test]
+    fn readiness_把配了未注册的_mcp_列为行动项() {
+        let tmp = crate::nt_testutil::temp_dir("nt_readiness_mcp");
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+        let actions = super::readiness(&tmp);
+        assert!(
+            !actions.iter().any(|a| a.contains("接 MCP 桥")),
+            "★ 未配 MCP 时不得凭空列该行动项: {actions:?}"
+        );
+
+        std::fs::write(
+            tmp.join("mcp.json"),
+            r#"{"servers":[{"name":"demo","command":"/bin/cat","args":[]}]}"#,
+        )
+        .expect("write mcp.json");
+        let actions = super::readiness(&tmp);
+        assert!(
+            actions.iter().any(|a| a.contains("接 MCP 桥") && a.contains("mcp__demo")),
+            "★ 配了未注册 ⇒ 必须列为行动项: {actions:?}"
+        );
+    }
 
     /// 反向缺口：`mcp.json` 配了 server、而契约注册表里没有 ⇒ 必须显形。
     ///
