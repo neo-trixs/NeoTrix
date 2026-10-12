@@ -97,3 +97,78 @@ check-license.sh                    → clean
    **不挂 CI 就等于没有门**（这是本次最容易被下一个人「重新发现」的坑）。
 4. **P2 — G-6**：给 `tester-army/e2e` 回放缓存找一条真实回放路径，否则它第三次进 ledger。
 5. **P2 — 修 BATCH-18 §0 的许可取法**（`head -1` → 取首个非空行）。
+---
+
+## 8. 第二轮（同日）：执行建议 0/1/3 —— 提交 `f361bf58a`
+
+### 8.1 建议 0：自我更正两处「文档说 A、代码做 B」
+
+| 位置 | 原文档承诺 | 代码实际 | 处置 |
+|---|---|---|---|
+| `check_adr_landing.py:41-44` | 「棘轮语义 + 已知违反项登记在 `ALLOW`」 | **两者都不存在**；出口是绝对判据 | 按事实重写 + 说明为何不补基线 |
+| `check_capability_liveness.py:23` | 「棘轮：只有新增的才报错 / `PASS 0 new`」 | 绝对判据（`:227`）；`ALLOW` 是豁免表 | 改文案 + 改 PASS 文案 |
+
+⚠️ 第一处是**我自己本次引入的**（上一轮写门时编的机制）。这正是 ADR-0006 立门要抓的类。
+
+### 8.2 建议 1：接线 —— 探针 + Makefile + CI
+
+- 两个探针（`scripts/probes/nt_{adr_landing,capability_liveness}.sh`）：注入 → 门必须红
+  → **指名**注入项 → cleanup 后门恢复绿。落点均为**新建未跟踪文件**，
+  ⛔ 不碰任何 tracked 文件（照 `probes/_lib.sh` 里 `inject_unwrap_rs` 的爆炸半径口径）。
+- **注入前后各跑一次门** —— 否则「恒红门也能通过 `assert_gate_red`」。
+- Makefile：`capability-liveness` / `-probe` / `adr-landing` / `-probe` / `memory-gates`；
+  ⛔ 不进 `audit-all`（`;` 串联只取最后一条 rc）。
+- ci.yml `check` job 四步，顺序＝**先探针后门**（只跑门时，「门是空的」与「仓干净」输出同样是绿）。
+
+### 8.3 ⛔ 撤回：两道门**刻意不登记** `scripts/gate-registry.tsv`（我上一条建议是错的）
+
+实测依据：
+- 元门发现口径 = `scripts/check-*.sh` 且文件含字面 `--strict`，再 `bash <gate> --strict` 探测
+  （`check-gate-satisfiable.sh:77-82, 185`）；
+- 本仓两道门是 `scripts/ops/*.py`、**无** `--strict` ⇒ **登记了也永不被探测**
+  （登记 = 假的「已审」印象，比不登记更坏）；
+- 且若扩发现范围，`bash <py> --strict` 返回 **2**（实测）⇒ 元门会判它「恒红」
+  ⇒ 正是该脚本注释里警告的**指控错了对象**。
+⇒ 非空性改由 CI 显式跑探针承担。登记留待元门支持 `.py` 门之后（需 SIM）。
+
+### 8.4 建议 2（只读核实，结论）
+
+| 项 | 核实结论 |
+|---|---|
+| **G-5a `HebbianGraph`** | **读写两侧都没有外部消费者**：`HebbianGraph`/`HebbianRetrievalResult`/`HebbianStats` 仅在 `nt_core_hcube/mod.rs:49` 被 re-export。⇒ **接线写入侧=合成写，无人读** ⇒ 维持不接线是对的 |
+| **G-4 `SleepEngine`** | owner 已定位：`entry/brain.rs:124 init_brain() -> (ReasoningBrain, ReasoningBank)`；`daemon_common.rs:22-26` 把它装进 `SelfIteratingBrain{reasoning_bank}` 并包 `Arc<RwLock<>>`（`bg_agent`）。**背景循环 `nt_mind_background_loop/run.rs` 不持有这两个对象**（只在启动时 `run.rs:637` 读 `~/.neotrix/reasoning_bank.json` 一次性导入 KB）⇒ 确认「不要接 bg loop」，落点应是持 `bg_agent` 的 daemon 侧 |
+
+### 8.5 建议 3：BATCH-18 §0 的许可取法缺陷已补注
+
+`head -1` 对 Apache-2.0 的缩进标题行无效 ⇒ 本次据此误判 `tester-army/e2e` 一次。
+已补：**取首个非空行**；「首行为空」**不构成未判定**。
+
+---
+
+## 9. ⚠️ 顺手挖到的一个**既有**缺陷（非本次引入，⛔ 未擅自修）
+
+`bash scripts/check-ci-refs.sh --strict` 当前 **FAIL 2**（本次改动前是 4，另 2 个是我的、已随提交消掉）：
+
+```
+ci.yml:273  working-directory=apps/neobot-desktop/neobot-ui
+ci.yml:387  working-directory=apps/neobot-desktop/neobot-ui
+```
+
+- `apps/neobot-desktop/` 已于 `d006aff7d`「退役 Tauri 旧码」**从仓里删除**（实测目录不存在）；
+- 而 `check-ci-refs.sh --strict` 在 ci.yml:105 是**阻断步**（无 `continue-on-error`）；
+- 更刺眼的是 ci.yml:380-383 自己的注释：「9 道 UI 门**首次在 CI 真正生效**。**陈述与事实分叉**，
+  且分叉方向正是「以为门在跑，实际不可能跑」」——而它自己就站在一个**不存在的工作目录**上。
+
+⇒ 与本次审计同族：**一个声称在生效的东西，其前提已不存在**。
+处置需产品决定（删掉两个 job？UI 已迁独立仓 `~/Downloads/Neo/neobot`？），故只报告不擅改。
+
+## 10. 验证（本轮）
+
+```
+make memory-gates                       → exit 0（探针×2 + 门×2 全绿）
+python3 -c yaml.safe_load(ci.yml)       → OK，check job 22 步，我加的 4 步在位
+bash -n 两探针                          → OK
+check-ci-refs --strict                   → 4 → 2（我的清零，余 2 个为既有，见 §9）
+git log -S 三处新符号                   → 全部归属 f361bf58a
+```
+⛔ 本轮**未改任何 `.rs`** ⇒ 未重跑 `cargo xl`（上一轮 13279 passed / 0 failed 仍有效）。
