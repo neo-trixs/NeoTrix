@@ -105,11 +105,30 @@ REA 熔炼万物（吸收管线 cmd_absorb 成功）
 
 ## 9. 下一步建议
 
-1. **KB `rsi_exam` namespace 审计工具**：报告链已落盘（`cycle_{ts}`）。可加 `rsi_cycle_report.py` 读该 namespace 做跨天 transfer_ratio 趋势审计。
-2. **Mature 门**：C0→C1 门已具备条件；下次 kept 时 engine 自动尝试晋升，门拒即 failed（不伪造）。无需干预。
-3. **trendshift 养料是弱信号**：当前 100 条全部 confidence ≤0.45，且 `smelted=false`。
-   若要让它真正进入 REA 正循环，需**实际熔炼**其中高价值仓（如 `openclaw/openclaw`、
-   `obra/superpowers`、`deepseek-ai/deepseek-harness`）并写 `rea_smelt` 真收据 ——
-   ⛔ 不可靠 trending 排名冒充熔炼证据。
-4. **并发风险未解除**：`rsi_exam.rs` 已发生一次他窗覆盖。若后续仍需并行改同一模块，
+### 9.1 ✅ 正闭环已端到端验证（2026-10-12 里程碑）
+
+```
+105 条养料 → 预测筛选后 5 条 → visible 4 + hidden 1
+transfer_ratio = 1.077 ≥ 0.8 → ✅ kept!
+报告已落盘: rsi_exam/cycle_1791795321
+```
+
+**熔炼的 3 个仓**（均 MIT，收据 confidence=0.70 Analyzed 档）：
+- `affaan-m/ECC` — instinct 系统（置信度门槛 0.7 + 数量上限 6 + SessionStart 主动注入）
+- `obra/superpowers` — 可组合 skills 方法论
+- `deepseek-ai/deepseek-harness` — Everything-is-a-Plugin 架构
+
+### 9.2 关键发现：trendshift 养料永远无法单独触发 cycle
+
+100 条 trendshift 全部 confidence ≤ 0.35（Observed 档），预测筛选（min_confidence=0.5）后只剩 0 条。
+这是**正确行为**（榜单排名不该有 0.5+ 置信度），但意味着：
+> 正闭环需要真实熔炼的 `rea_smelt` 收据驱动，trendshift 只能作候选来源。
+
+### 9.3 下一步建议
+
+1. **ECC instinct 主动注入**：ECC 的 SessionStart 自动注入 top-6 instincts 到 context；
+   我们的 kept 经验停在 KB，**不会主动回流到 harness context**。
+   这是 RSI 闭环的关键缺口——经验不回流 = 下一轮提案质量不提升。
+2. **KB `rsi_exam` 审计工具**：报告链已落盘。可加 `rsi_cycle_report.py` 做跨天趋势审计。
+3. **并发风险未解除**：`rsi_exam.rs` 已发生一次他窗覆盖。若后续仍需并行改同一模块，
    应先开独立 worktree 隔离。
