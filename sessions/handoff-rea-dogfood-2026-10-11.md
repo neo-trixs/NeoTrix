@@ -183,6 +183,45 @@
 WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后再指望 `--only`。
 
 
+## 4.9 第七轮续作（未声明权威闸门 + 活性门 + 两条硬规则）
+
+| 提交 | 内容 |
+|---|---|
+| `95185c7d5` | **未声明取得边界的插件在生产链上被拒不执行**（建议 1 落地） |
+| `4f13a9c41` | 能力模块活性门 + pre-commit 检出「`--only` 绕过 index」（建议 2/3/4/5） |
+| `9930fa9ec` | 「配了 MCP 却没注册」进启动审计（建议 2 的最优解） |
+
+**⛔ 上一条建议的前提被实测推翻（留档）**：曾写「MCP server `input_schema`
+恒 `None`、每次启动必报」。实测 `init_mcp_bridge` / `register_mcp_servers` /
+`load_mcp_servers` **生产调用方全部为零**，bin 不碰 mcp ⇒ 没有 MCP 工具被注册
+⇒ 那条缺口在生产中**根本不发生**。补 schema 在桥接线前无意义。
+真正的缺口是 R-P79 又一次：**能力完整、有单测、生产零调用**。
+
+**建议 1 落地**：`execute_tool` 插件分支加窄口径闸门，`authority == Undeclared`
+⇒ 拒绝。口径窄到只拦「没声明」：已声明三档与内置工具不受影响（MCP 属
+`ExternalService`），实测 773→775 全绿无一既有测试受影响。
+变异 E（闸门恒放行）⇒ 拒绝测试见红，诊断「拒绝必须发生在 spawn 之前…spawn failed」。
+
+**新门 `scripts/ops/check_capability_liveness.py`**：列出受盯能力模块里
+`pub fn` 零生产调用方者；棘轮语义（`PASS 0 new`）+ `ALLOW` 登记写理由 + `--selftest`。
+门自身开发中修正四处（都是实测）：方法被误报（`x.foo()` 不被裸名识别）⇒ 加
+`is_method`；`is_method` 比较方向写反；单行函数体的调用在定义行上不扫就漏
+（且必须排除函数自身名，否则人人「自调用」）。
+
+**建议 2 最优解**：不是接线 MCP（那是产品决策），而是让「配了却没注册」在
+**启动审计里显形** —— `CapabilityAudit.configured_absent`，只读配置与注册表、
+⛔ 不做 MCP 握手。变异 F 证明该测试会红。
+
+**建议 4**：`AGENTS.md` Always-On 新增三条规则，各带实测依据 ——
+① `--only` 取工作树内容无视 index（夹带 83 行实证）；② 新门必须先证明自己会失败；
+③ R-GRAN 否定断言须无截断取证（`head -N` 翻车实证）。
+
+**建议 5 的诚实边界**：pre-commit 已加「index/工作树分歧」告警（实测会响），
+但**真正的夹带（同文件他人 WIP）无法可靠自动化** —— 实测 8 个近期提交作者
+**全是 `openhands`**，git 分不出窗口 ⇒「这处改动是谁写的」不可判定。
+据此**没有**建第二个门（那必然是「静默通过」的门），改为写成 AGENTS 规则。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -230,12 +269,13 @@ WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后�
 
 ### 8.3 门状态
 
-（核实时间：2026-10-12 08:2x，第五轮收尾时重跑，非沿用旧值）
+（核实时间：2026-10-12，第七轮收尾时重跑，非沿用旧值）
 
-- `cargo test -p neotrix-neobot --lib`：☑ **是**，**773 passed / 0 failed / 1 ignored**
+- `cargo test -p neotrix-neobot --lib`：☑ **是**，**776 passed / 0 failed / 1 ignored**
 - `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
+- `check_capability_liveness.py`（新门，第七轮）：☑ **是**，PASS 0 new；`--selftest` PASS
 - `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
   `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红
 - 变异测试（门先证明能红）：☑ **是**，A/B/C/D 四轮均见红后还原；第五轮新增
