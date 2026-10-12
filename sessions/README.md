@@ -156,3 +156,4 @@
   否则缺陷会随窗口关闭而沉底（`handoff-disease-list-20260927.md` 的教训）。
 
 | `handoff-2026-10-08-neobot-n1-n6.md` | Handoff — neobot N1~N6 演进轮收口（`/stop` worker 解耦 · 占位→流式编辑 · 成本/压缩门 · 额度窗口 · 网关设计） | 20261008 | 6K |
+| `handoff-memory-dream-audit-2026-10-12.md` | Handoff — 记忆/梦境层审计（梦在跑忘没跑 · 活性门不再看不见 impl 型能力 · ADR 落地面 · 探针非空证明） | 20261012 | 11K |

@@ -96,7 +96,7 @@ def _read(s: dict) -> str:
 def _script_reads_dist(run_text: str) -> bool:
     """解析 run 文本里引用的本地门脚本，读其源码判断是否**硬依赖** `neobot-ui/dist`。
 
-    ⭐ 2026-10-07 收紧：只有显式「要求 dist 就位」才是硬依赖。
+    2026-10-07 收紧：只有显式「要求 dist 就位」才是硬依赖。
       · `requireFreshDist(` / `neobotDistFresh(` = 公用件，缺 dist 就 exit 1 ⇒ 硬依赖
       · 存在性判断 + process.exit/sys.exit ⇒ 硬依赖
     ⛔ 仅出现 "dist" 路径、`if os.path.isdir(dist)` 的**容忍性**读取
@@ -108,16 +108,24 @@ def _script_reads_dist(run_text: str) -> bool:
         return True
     for m in re.finditer(r"scripts/(?:ops/)?[\w./-]+\.(?:mjs|sh|py)", run_text):
         rel = m.group(0)
+        # 2026-10-12 自查修：**跳过本文件自身**。
+        # 原因：本门靠「被引用脚本的源码里含 `requireFreshDist(`」来判定硬依赖，
+        # 而这两个标记串**必然出现在本文件里**（:99/:117/:124 就是在写它们）
+        # ⇒ 本门把自己判成「硬依赖 dist 的门」，然后因「前面没有 build 步骤」判红。
+        # 实测触发条件：一旦把 ci.yml 里真正的 build 步骤删掉，这个自指误判就显形。
+        # 与 `check-gate-satisfiable.sh` 的 self-skip 同形：**判据的载体不能被判据自己命中**。
+        if os.path.abspath(os.path.join(ROOT, rel)) == os.path.abspath(__file__):
+            continue
         for cand in (rel, os.path.join(ROOT, rel)):
             if os.path.isfile(cand):
                 try:
                     txt = open(cand, encoding="utf-8", errors="replace").read()
                 except Exception:  # noqa: BLE001
                     break
-                # ⭐ 唯一精确信号：16 道读 dist 的门统一走
+                # 唯一精确信号：16 道读 dist 的门统一走
                 #   `scripts/ops/nt_dist_freshness.mjs` 的 `requireFreshDist(` /
                 #   `neobotDistFresh(`，缺 dist 就 exit 1 ⇒ 硬依赖。
-                #   ⛔ 刻意不匹配裸 "dist" 子串 / `isdir` / `exit 1` 的组合 ——
+                #   刻意不匹配裸 "dist" 子串 / `isdir` / `exit 1` 的组合 ——
                 #     那会把 `nt_neobot_ui_wiring`（容忍性读）、`nt_feature_viability`
                 #     （只扫不读）、以及 `nt_security_wiring`（为别的原因 exit 1）
                 #     全部误判成硬依赖（本轮这三类都误报过）。

@@ -5,12 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # ⭐ 2026-10-02 补：原来**没有**手动触发入口 ⇒ 想验证一个 CI 改动
+  # 2026-10-02 补：原来**没有**手动触发入口 ⇒ 想验证一个 CI 改动
   #   只能推空 commit 或改 workflow 文件。加 dispatch 是为了让「门能不能变绿」
   #   本身可验证，而不是只能等下次 push。
   workflow_dispatch:
 
-# ⭐ 2026-10-02 补：原来**完全没有** concurrency ⇒ 同一分支连推几次，
+# 2026-10-02 补：原来**完全没有** concurrency ⇒ 同一分支连推几次，
 #   3 OS × 多 job 全部叠加重跑且不取消旧run。加它之后新 push 会取消在跑的。
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -131,35 +131,35 @@ jobs:
       # （injectable，探针 scripts/probes/check-doc-claims.sh 实证非空）。
       - name: "Doc-claims gate (docs asserting 'zero consumers' that code refutes)"
         run: bash scripts/check-doc-claims.sh
-      # ⭐⭐⭐ 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
-      # ⭐⭐⭐ 立门理由（本仓「门写了没跑」同族的**反向**形态 ——
+      # 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
+      # 立门理由（本仓「门写了没跑」同族的**反向**形态 ——
       #   「**配置在改，配置无门**」，本仓自 2026-10-04 起已实证 7 次同类）：
-      # ⭐⭐⭐ 实测 `ci.yml` 的 on: **无 paths 过滤** ⇒ 任何 PR 都触发 5 分钟
+      # 实测 `ci.yml` 的 on: **无 paths 过滤** ⇒ 任何 PR 都触发 5 分钟
       #   cargo 套件；但改 `skills/index.json` 的 PR **不会**跑 check-skill-gate，
       #   改 `AGENTS.md` 的 PR **不会**跑任何配置校验，改 `.neotrix/task-index.json`
       #   的 PR **不会**跑 `nt_find.py --audit`（那只在 pre-commit，而 pre-commit
       #   可被 `--no-verify` 跳过，且 AGENTS.md §1 记载共享 index 下它不原子）。
-      # ⭐⭐⭐ 吸收自 Anthropic《AI-native SDLC playbook》Stage 4 Test
+      # 吸收自 Anthropic《AI-native SDLC playbook》Stage 4 Test
       #   「Continuous evals in CI」：*the configuration that steers the agent
       #   deserves the regression testing that code gets*。
-      # ⭐⭐ 非 cargo、无网络、秒级、只读（唯一写入是 --update-baseline 写基线本身）。
-      # ⭐⭐ 已登记 scripts/gate-registry.tsv（injectable）；非空性由
+      # 非 cargo、无网络、秒级、只读（唯一写入是 --update-baseline 写基线本身）。
+      # 已登记 scripts/gate-registry.tsv（injectable）；非空性由
       #   scripts/probes/check-agent-config.sh 两处注入实证（不只是看出来的）。
       - name: "Agent-config gate (config gets the regression testing code gets; artifact-chain ratchet)"
         run: bash scripts/check-agent-config.sh --strict
-      # ⭐⭐⭐⭐ 2026-10-06：路线 N-5「claims 数字追溯」—— 补 nt_manifest.py 的洞。
-      # ⭐⭐⭐⭐ `nt_manifest.py`（Context Manifest）只验 `file:line` 指向是否还在
+      # 2026-10-06：路线 N-5「claims 数字追溯」—— 补 nt_manifest.py 的洞。
+      # `nt_manifest.py`（Context Manifest）只验 `file:line` 指向是否还在
       #   ⇒ **它不查数字**。而「文档里写着 82 条」在变成 83 条后仍是「82 条」，
       #   门不会响，而数字恰是 agent 最常直接采信的东西。
-      # ⭐⭐⭐⭐ 立门实测依据：**同一场会话内踩了 4 次陈旧数字** ——
+      # 立门实测依据：**同一场会话内踩了 4 次陈旧数字** ——
       #   AGENTS.md 75→79→82 / ROADMAP「下一步仍是 A3」而 A3 已 ✅ /
       #   FEATURE-MAP N-4 ⬜ 而 visible_to_model 已接生产 /
       #   gate-registry「恒红 NEW 5」而实测 24。
-      # ⭐⭐ 纯文本提取（正则 + 整数比较），⛔ 不执行被检查的任何命令
+      # 纯文本提取（正则 + 整数比较），⛔ 不执行被检查的任何命令
       #   （R-SCAN-4：check-disk.sh 初版把反引号示例当命令跑，删掉 115.2 GiB）。
-      # ⭐⭐ 防空转双判据：注册表非空 + 每条 pattern 必须真命中
+      # 防空转双判据：注册表非空 + 每条 pattern 必须真命中
       #   （命中不到 = 断言已失去意义，**判红**；否则「文档删掉那句话」会让门静默变绿）。
-      # ⭐⭐ 已登记 scripts/gate-registry.tsv（injectable）；非空性由
+      # 已登记 scripts/gate-registry.tsv（injectable）；非空性由
       #   scripts/probes/nt_claims_numbers.sh 覆盖**两种**失败模式实证。
       - name: "Claims-numbers gate (docs asserting numbers the code refutes)"
         run: bash scripts/check-claims-numbers.sh --strict
@@ -221,7 +221,7 @@ jobs:
         run: bash scripts/check-evolution-ledger.sh
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
-  # ⭐⭐ 为什么单开一个 job 而不是塞进 `test`：
+  # 为什么单开一个 job 而不是塞进 `test`：
   #   `test` job 用 `cargo test --lib -p neotrix`，`--lib` **不编译 `tests/`**
   #   ⇒ neotrix-core/tests/ 的 445 条集成测试、neotrix-neobot 的 479 条、
   #   neobot-desktop 的 79 条，**从未在任何可绿的 CI 路径上执行过**。
@@ -229,7 +229,22 @@ jobs:
   #   而它在 **ubuntu-latest** 上按下面「系统依赖」那段必然红 ⇒ 结构性的假门。
   #   ⇒ 本 job 是把那行「恒红」换成真绿的第一块。
   desktop:
-    # ⭐ 为什么只跑 macOS：`neobot-desktop` 依赖 `tauri`（**未关默认 feature**）
+    # 2026-10-12：本 job 原含 42 步，其中 **28 步已随前端树退役而失效**，本批删除。
+    # 起因：`d006aff7d`（2026-10-10「退役 Tauri 旧码」）删掉整个
+    # `apps/neobot-desktop/`（19,935 行），而这些步骤仍指向
+    # `apps/neobot-desktop/neobot-ui/{src,dist}` ⇒ 全部 ENOENT。
+    # ⛔ 连带后果（**当时未被发现**）：`check-ci-refs.sh --strict` 是**阻断步**
+    #   （ci.yml 的 check job），它判「CI 步骤指向 git 未跟踪的路径」
+    #   ⇒ 自 `d006aff7d` 起 CI 主干在这一步恒红。
+    # 判定方法：**逐个实跑**看退出码，不用「脚本里提到该路径」来推断
+    #   —— 文本推断误判过两处（`nt_scan_surface.py` 文本像死、实跑 rc=0；
+    #   `nt_check_bytes.mjs` 文本像活、实跑 rc=1）。
+    # 被删门的新家：UI 已迁到独立仓 `/Users/neo/Downloads/Neo/neobot`
+    #   （`apps/neobot-desktop/frontend/`，该仓无 CI ⇒ 迁门另开单）。
+    # 详见 docs/architecture/ABSORPTION-DREAM-2026-10-12.md §9。
+    # ⛔ 本 job **未整删**：仍活着的通用门（孤儿目录、能力市场、能力注册表确定性、
+    #   handoff 一致性、装饰星噪声、executor 注册表、CI 接线结构、layout 等）在此。
+    # 为什么只跑 macOS：`neobot-desktop` 依赖 `tauri`（**未关默认 feature**）
     #   ⇒ 默认带 `wry` ⇒ Linux 侧要 `webkit2gtk-4.1` 等系统库
     #   （`tauri-2.12.0/Cargo.toml:135-140` → `webkit2gtk-sys-2.0.2/build.rs`
     #   的 `system_deps::probe()` 缺库即失败）。仓里**零** apt/brew 步骤
@@ -237,14 +252,14 @@ jobs:
     #   而 `CONTRIBUTING.md:10` 已写好配方却从未接进 CI。
     #   ⇒ 先在 macOS 上把覆盖做实；Linux 侧等有配方再开第二格 matrix。
     runs-on: macos-latest
-    # ⭐ 原来 ci.yml **一个 job 都没有** timeout-minutes ⇒ 卡住要等 GitHub 默认 6h。
+    # 原来 ci.yml **一个 job 都没有** timeout-minutes ⇒ 卡住要等 GitHub 默认 6h。
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - uses: Swatinem/rust-cache@v2
 
-      # ⭐⭐ **必须先建前端产物，否则 cargo 编译期就 panic**（实测链条）：
+      # **必须先建前端产物，否则 cargo 编译期就 panic**（实测链条）：
       #   `tauri.conf.json:6` 的 `frontendDist` 指向 `neobot-ui/dist`，
       #   而 `neobot-ui/.gitignore:4` 忽略了 `dist/`（`git ls-files` 实测 0 文件入库）
       #   ⇒ 干净检出里该路径**不存在**；
@@ -252,10 +267,10 @@ jobs:
       #   `generate_context!()` 只出现在 `src/main.rs:81`（bin target），
       #   而 `cargo test -p <pkg>` 会连带编译 bin target（为了 CARGO_BIN_EXE_*）
       #   ⇒ **不加这一步，本 job 必红**。
-      #   ⭐ 顺带白拿前端类型门：`neobot-ui/package.json:8` 的 build 就是
+      #   顺带白拿前端类型门：`neobot-ui/package.json:8` 的 build 就是
       #   `tsc --noEmit && vite build` ⇒ 这一步同时给 1,241 行 TS 上了类型检查。
       #   ⛔ `beforeBuildCommand` **不会**被 `cargo test` 触发（那是 `tauri build` CLI 的事）。
-      # ⭐ 刻意**不用** `pnpm/action-setup` 与 `actions/setup-node`：
+      # 刻意**不用** `pnpm/action-setup` 与 `actions/setup-node`：
       #   仓里的 `provenance/external-inputs.json` 要求每个第三方 action 登记
       #   **sha256 + commit**（供应链 pin），而 GitHub API 配额已 0/60 ⇒ 我无法取到真值。
       #   ⛔ 更不能伪造 ⇒ `check-ci-refs.sh --strict` 会红（它当场抓到了我）。
@@ -268,235 +283,23 @@ jobs:
           echo "node $(node --version)  npm $(npm --version)"
           npm install -g pnpm@10
           echo "pnpm $(pnpm --version)"
-      - name: Install frontend deps
-        run: pnpm install --frozen-lockfile
-        working-directory: apps/neobot-desktop/neobot-ui
-      # ⭐ 2026-10-03 补：npm 依赖许可门此前**写了但 CI 从不运行**
-      #   （`scripts/check-license-js.sh` 190 行，在 .github/workflows 里零引用）。
-      #   ⛔ 后果：Rust 侧有 deny.toml + 两条阻断 job，而 npm 侧
-      #   AGPL/GPL/SSPL/Elastic/BUSL **无任何阻断** —— 许可防护真空是真的。
-      #   ⭐ 放在这一步之后：上面刚 `pnpm install --frozen-lockfile` 装好依赖，
-      #   本门从 `node_modules/<pkg>/package.json` 读 SPDX ⇒ 复用即可，
-      #   ⛔ 不新增任何第三方 action（供应链 pin 约束见上方注释）。
-      #   ⛔ 本门在 `node_modules` 缺失时**故意 FAIL**（区分「没扫成」与「没问题」），
-      #   所以它**必须**排在 install 之后。
-      - name: npm license gate (SPDX baseline + deny list, zero exceptions)
-        run: bash scripts/check-license-js.sh
-      # ⭐⭐⭐ 2026-10-04 栏族尺度门（抄 deepseek-harness 的 CI 契约手法）。
-      # ⭐⭐ 必须在 install 之后？⛔ 不需要 —— ⭐⭐ 它**只读源码**
-      # （theme.css / shell.css / neobot-root.tsx / tauri.conf.json），
-      # ⭐⭐ 不碰 node_modules ⇒ ⭐ 放在这里只为紧邻其它 UI 门、便于发现。
-      #
-      # ⭐⭐⭐ **为什么这道门必须进 CI**（⭐ 三家对标研究的核心结论）：
-      #   ⭐ DSH-better-sidebar 有唯一一份「冻结尺度表」，但 ⭐⭐ 它的
-      #   `tests/theme.spec.ts` **只扫 `color:`** ⇒ ⭐⭐ **尺寸漂了它不会红**。
-      #   ⭐⭐ 真正被 CI 强制的是 dsh 的 `builder.rs:1213` ——
-      #   ⭐⭐ 它执行的不是某个数字，是**原则**（「栏高必须是 4px 刻度整数倍」）。
-      #   ⇒ ⭐⭐ 本门同理：P1 禁孤儿刻度 / P2 栏归栏族 / P3 列宽单一真源 /
-      #   P4 颜色语义化 / P5 跨语言契约（交通灯 y + 灯径 ≤ 栏高，⭐ issue #524 同型）。
-      #   ⭐⭐ 且 P0 有**扫描器自检**（先证明扫到了东西，⭐⭐ 抄
-      #   better-sidebar 的 `expect(sheets.length).toBeGreaterThan(5)`），
-      #   ⭐⭐ 防止「glob 静默匹配为空 ⇒ 契约作废」。
-      - name: neobot layout-scale gate (bar family + cross-language contract)
-        run: node scripts/ops/neobot-check-layout-scale.mjs
-      # ⭐⭐⭐ 2026-10-04：⭐⭐ **自持 UI 接线门首次进 CI**。
-      # ⭐⭐ 实测取证：`rg 'nt_neobot_ui_wiring' .github/workflows/` ⇒ **零命中**
-      # ⭐⭐ ⇒ ⭐⭐⭐ **这个门写好了却从未在 CI 跑过**（⭐⭐ 与 `check-license-js.sh`
-      # ⭐⭐ 同病，⭐⭐ 上一轮刚修过一个 ⇒ ⭐⭐ **本仓这是复发型缺陷**）。
-      # ⭐⭐⭐ 本门 4b 项在本轮由 ℹ️ 升级为**阻断**（前提已成立：pet.tsx 已收敛），
-      # ⭐⭐⭐ 拦的是**本项目复发 4 次**的那一类：**能力存在却没接线**。
-      # ⭐⭐ 变异测试已做：注入一个双引号写法的直连 ⇒ rc=1；还原 ⇒ rc=0。
-      # ⭐⭐ ⛔ 门内含「防空转自检」（扫不到源文件 ⇒ 判红），
-      # ⭐⭐ ⛔ 抄 better-sidebar 的教训：glob 静默匹配为空 ⇒ 契约作废。
-      - name: neobot self-hosted UI wiring gate (IPC single-exit + i18n + dist purity)
-        run: python3 scripts/ops/nt_neobot_ui_wiring.py
-      # ⭐⭐⭐ 2026-10-04：⭐⭐ **契约门首次进 CI**，⭐⭐ 且它**当场抓到一个已发布的缺陷**。
-      # ⭐⭐ 三方一致性：`api.rs` 契约表 ⇔ `generate_handler` 注册 ⇔ 前端 `invoke` 实调。
-      # ⭐⭐⭐ 为什么优先级最高：⭐⭐ 本轮实测它报出
-      #   「已注册但契约表无条目：`neobot_convo_messages`」
-      #   ⇒ ⭐⭐⭐ **那是一条已废弃、零调用方、却仍在注册表里的命令**，
-      #   ⭐⭐ 而**这个门从未在 CI 跑过** ⇒ ⭐⭐ 缺陷可以长期存活。
-      # ⭐⭐ 纯 python、无浏览器/网络/编译依赖 ⇒ ⭐⭐ 接进 CI 零成本。
-      - name: neobot API contract gate (contract table <-> handler registry <-> frontend calls)
-        run: python3 scripts/ops/nt_api_contract.py
-      # ⭐⭐⭐ 2026-10-04：⭐⭐ **元门** —— 「门必须接了 CI 或带理由登记豁免」。
-      # ⭐⭐⭐ 本轮实测：`kind=gate` 41 道里 **27 道从未在 CI 引用**，
-      #   其中 `nt_api_contract.py` **一跑就抓到已发布的缺陷** ⇒
-      #   ⭐⭐⭐ **门写了没跑 ⇒ 缺陷能长期存活**。⇒ 立这道元门让该状态**可判定**。
-      # ⭐⭐ 零依赖（纯 python + 读文本），⭐⭐ 不装浏览器、不编译。
+      # 2026-10-12 回填：本步骤原在 nt_api_contract 之后，同批删除时误删。
+      # 保留理由：它是**唯一**判定「门是否接了 CI 或带理由登记豁免」的机制
+      #   —— 删了就没有任何机制发现「门写了没跑」。
+      # 已知缺陷：它的 P4 臂（读 apps/neobot-desktop/neobot-ui/package.json 验
+      #   playwright 声明）随前端树退役而失效 ⇒ 本门当前 rc=1 的只有 P4 一条，
+      #   P1/P2/P3/P5 仍在生效（实测 P1 通过：50 道门全部「已接 CI 或已豁免」）。
+      #   P4 的修法（指向新仓，或按「依赖已随产品线迁出」登记豁免）另开单。
       - name: gate coverage meta-gate (every gate is wired or has a reasoned exemption)
         run: python3 scripts/ops/nt_gate_coverage.py
-      # ⭐⭐ 以下 4 道为「零浏览器/网络/编译依赖且实测 rc=0」的门，⭐⭐ 本轮补齐接线。
-      # ⭐⭐⭐ 对标 dsh `builder.rs:1213` 与 Atlas：⭐⭐ **原则要被 CI 强制**，
-      #   ⭐⭐ 「写下来」不等于「守得住」。
+      # 以下 4 道为「零浏览器/网络/编译依赖且实测 rc=0」的门，本轮补齐接线。
+      # 对标 dsh `builder.rs:1213` 与 Atlas：**原则要被 CI 强制**，
+      #   「写下来」不等于「守得住」。
       - name: scan-surface gate (21 scan surfaces exist)
         run: python3 scripts/ops/nt_scan_surface.py
-      - name: neobot feature viability gate (no silently dropped live feature)
-        run: python3 scripts/ops/nt_feature_viability.py
-      - name: neobot self-contained imports gate (no escape from the self-hosted tree)
-        run: node scripts/ops/neobot-check-selfcontained.mjs
-      - name: neobot IPC payload-key gate (camelCase matches Rust params)
-        run: node scripts/ops/neobot-check-ipc-keys.mjs
       - name: neobot A1 recovery gate (running rows dominated by sweep)
         run: node scripts/ops/neobot-check-a1-recovery.mjs
-      # ⭐⭐⭐⭐ 2026-10-04：⭐⭐ **9 道 UI 门首次进 CI**（⭐⭐ 此前它们在 CI 上等于不存在）。
-      #
-      # ⭐⭐⭐ 根因（⭐⭐ 实测，非推理）：这 9 道门用 `createRequire` 把
-      #   `require('playwright')` 锚到 **`frontend/`（vendored 冻结树）** 的
-      #   package.json，⭐⭐ 而 CI **只在 `neobot-ui/` 跑 `pnpm install`**
-      #   ⇒ ⭐⭐ CI 里 `frontend/node_modules` 不存在 ⇒ ⭐⭐ 模块加载必然失败。
-      # ⭐⭐⭐ 它们的注释还写着「playwright 装在 vendored 的 frontend 里」——
-      # ⭐⭐⭐ **陈述属实，但没人问过 CI 里它存不存在**。
-      #
-      # ✅ 处置：playwright 归位到 `neobot-ui/devDependencies`（Apache-2.0，
-      #    ⛔ 不在 deny 名单；许可基线已更新，许可门 rc=0），
-      #    9 道门的锚点全部改到交付树。
-      # ⭐⭐ 元门 `nt_gate_coverage.py` 的 **P4** 会持续保证：
-      #   ⭐⭐ 一旦再出现「依赖未声明」的 UI 门，⭐⭐ **当场判红**。
-      #
-      # ⭐⭐ 用系统 Chrome（脚本内 `channel: 'chrome'`）⇒ ⭐⭐ **免 150MB 浏览器下载**
-      # ⭐⭐ （GitHub `ubuntu-latest` 镜像自带 Chrome）。
-      # ⭐⭐⭐⭐⭐ 2026-10-07 修「构建排在门之后」—— 这是**顺序缺陷**，不是配置缺失。
-      #
-      # # 事实链（逐条实测，非推理）
-      #
-      # ① 下面这 9 道门**全部**读 `apps/neobot-desktop/neobot-ui/dist`
-      #    （`nt_dist_freshness.mjs` 就是为此抽的公用件）。
-      # ② `neobot-ui/.gitignore:4` 忽略 `dist/`，`git ls-files` 实测 0 文件入库
-      #    ⇒ CI 的干净检出的里**没有** dist。
-      # ③ 上面唯一的构建是 `pnpm install --frozen-lockfile`；
-      #    实测 `neobot-ui/package.json` **无** postinstall / prepare 钩子，
-      #    且 `neobot-ui/` 无 `pnpm-workspace.yaml` ⇒ install **不会**顺带构建。
-      # ④ 把 dist 移开实测：9 道门全部 rc=1（**原始版同样红**，⛔ 不是本次改动引入）。
-      #
-      # ⇒ 改动前这 9 道门在 CI 里**必然红**，且 GitHub Actions 遇红即跳过后续步骤
-      # ⇒ `cargo test -p neobot-desktop`（89 条）与 `cargo test -p neotrix-neobot`
-      #    （481 条）**从未真正执行过**。
-      #
-      # # 为什么会这样
-      #
-      # `3b3dd3fe`(10-02) 先加 desktop job（含本步骤），`4fee8663`(10-04) 后加这 9 道门，
-      # ⛔ 插入位置落在了构建**之前** —— 而那个 commit 的标题写着
-      # 「9 道 UI 门**首次在 CI 真正生效**」。**陈述与事实分叉**，
-      # 且分叉方向正是「以为门在跑，实际不可能跑」。
-      #
-      # ⓘ 顺带白拿：`build` 脚本是 `tsc --noEmit && vite build`
-      #    ⇒ 提前到门之前，等于给全部 TS 上了类型检查。
-      - name: Build frontend (tsc --noEmit + vite build)
-        run: pnpm run build
-        working-directory: apps/neobot-desktop/neobot-ui
-      - name: neobot UI gate — neobot-check-contrast (对比度（AA）)
-        run: node scripts/ops/neobot-check-contrast.mjs
-      - name: neobot UI gate — neobot-check-convo-groups (会话分组)
-        run: node scripts/ops/neobot-check-convo-groups.mjs
-      - name: neobot UI gate — neobot-check-convo-keys (会话键名)
-        run: node scripts/ops/neobot-check-convo-keys.mjs
-      - name: neobot UI gate — neobot-check-msg-copy (消息复制按钮)
-        run: node scripts/ops/neobot-check-msg-copy.mjs
-      - name: neobot UI gate — neobot-check-shortcuts (快捷键)
-        run: node scripts/ops/neobot-check-shortcuts.mjs
-      - name: neobot UI gate — neobot-check-theme-persist (主题跨刷新持久)
-        run: node scripts/ops/neobot-check-theme-persist.mjs
-      - name: neobot UI gate — neobot-msg-virtual (消息虚拟化（长列表）)
-        run: node scripts/ops/neobot-msg-virtual.mjs
-      - name: neobot UI gate — neobot-check-markdown (markdown 渲染 + 语言跟随)
-        run: node scripts/ops/neobot-check-markdown.mjs
-      - name: neobot UI gate — neobot-ui-smoke (UI 冒烟（综合）)
-        run: node scripts/ops/neobot-ui-smoke.mjs
-
-      # ⭐⭐⭐⭐⭐ 2026-10-07：接上 4 道此前**完全不在 CI 里**的门。
-      #
-      # # 为什么要接（实测，非推测）
-      #
-      # `apps/neobot-desktop/STATUS.md` §1.5「门禁（11 个）」列的就是这几道，
-      # 而实测它们在 `.github/workflows/` 里**零命中**：
-      #   nt_check_layout / nt_check_visual / nt_check_interact / nt_check_trace /
-      #   nt_check_bytes / nt_check_api / nt_check_status / nt_check_ui_calls /
-      #   nt_check_ship_ui / nt_check_upstream_1to1
-      # ⇒ **文档声称的门集与 CI 实际执行的门集几乎不相交**：§1.5 列的 11 道
-      #   大多不在 CI，而在 CI 跑的那批 `neobot-*` 门 §1.5 一个都没列。
-      # ⇒ 这正是 §4 教训 38 的形状（以为门在跑，实际不在）。
-      #
-      # # 本轮只接这 4 道，不一次接 10 道
-      #
-      # 理由：这 4 道覆盖**视觉可用性 + 交互正确性 + 轨迹完整性 + 字节安全**，
-      # 都是「坏了用户立刻有感」或「静默腐化」类；实测耗时 1-5s，可忽略。
-      # ⛔ 其余 6 道（api/status/ui_calls/ship_ui/upstream_1to1/visual）
-      #   属另一批接入决策，**不擅自加** —— 加门就是加 CI 时长与维护面。
-      #
-      # # 前置依赖（已在上面满足）
-      #
-      # · `Build frontend` 刚刚被移到这批门**之前**（本轮上一提交）——
-      #   这几道也读 `neobot-ui/dist`，顺序错了必然红。
-      # · Chrome：门内 `findChrome()` 覆盖 macOS/Linux 路径并支持 CHROME_PATH；
-      #   `macos-latest` 自带 Chrome，⛔ 不需下载浏览器。
-      # ⭐ 顺带修掉它们的**冷启动竞态**：原先起 Chrome 后固定 sleep 1500ms
-      #   就去连 CDP ⇒ 冷启动时 ECONNREFUSED 报「环境问题」红。
-      #   CI runner **每次都是冷的** ⇒ 不修就是给 CI 埋间歇性失败。
-      #   已改为**轮询就绪**（waitForCdp，30s 硬超时）；
-      #   验证：冷态连跑 3 轮全绿；坏端口下等满 30s 才失败（确认真在等）。
-      - name: UI gate — nt_check_layout (stub-boot 真渲染：几何/暗色/a11y/零未登记)
-        run: node scripts/ops/nt_check_layout.mjs
-      # ⭐ 2026-10-09 新接。**不接它的话本门此前一直缺席**：
-      #   `nt_check_layout` 只在**恰好渲染到**那个组件时才报「暗色未翻色」，
-      #   而 `--nb-btn-border: rgba(255,255,255,0.14)` 这类**浅色下直接隐形**的
-      #   缺陷，它一次都碰不到（实测：按钮整组 9 个颜色令牌都只有深色档）。
-      # ⇒ 本门是**静态全量令牌审计**，覆盖所有令牌，不管有没有被用到。
-      #   ⛔ 代价守恒：判据必须区分「颜色令牌」与「几何令牌」——
-      #     尺寸/间距/字号/圆角**本就主题无关**，一刀切要求双档会产生 23 条假阳性。
-      #   本门已带变异自检（真删一个浅色覆盖看门是否转红），实测 rc=1 ⇒ 门能红。
-      - name: UI gate — nt_token_themes (每个颜色令牌都有浅色档；几何豁免可见)
-        run: node scripts/ops/nt_token_themes.mjs
-      - name: UI gate — nt_check_interact (真点：发送链/切会话/宠物/两页)
-        run: node scripts/ops/nt_check_interact.mjs
-      - name: UI gate — nt_check_trace (轨迹三态/状态透传/无每轮费用)
-        run: node scripts/ops/nt_check_trace.mjs
-      - name: UI gate — nt_check_bytes (U+FFFD 字节安全)
-        run: node scripts/ops/nt_check_bytes.mjs
-
-      # ⭐⭐⭐ 2026-10-07：接上最后 6 道 —— `STATUS.md` §1.5 声称的「11 道门禁」
-      #   至此**全部**在 CI 有执行点。
-      #
-      # # 缺口是怎么来的（实测）
-      #
-      # §1.5 把 11 道门平铺成一句，读起来像「CI 在跑 11 道」。实测
-      # 「.github/workflows/ci.yml 里能 grep 到 run: 行」这一条：
-      #   · 4 道在 CI（上一提交 9b1e741a 接入：layout/interact/trace/bytes）
-      #   · 6 道**零命中** ⇒ 只在本地跑，CI 一次都不会执行
-      #   · 1 道 nt_shot 是截图工具（需传参），本就不是自动门
-      # ⇒ 文档声称的门集与实际执行的门集几乎不相交 —— §4 教训 38 的形状。
-      #
-      # # 这 6 道各管什么（为什么值得占 CI 时间）
-      #
-      #   nt_check_api            契约三方对账（实现/显式拒绝/不做 三态齐全）
-      #   nt_check_status         STATUS.md 的**数字**与实测一致（防文档漂）
-      #   nt_check_upstream_1to1  vendored 前端与上游的差集 = 白名单 + macOS 菜单
-      #   nt_check_ui_calls       界面可达模块里每个 invoke 都有已注册命令
-      #   nt_check_ship_ui        tauri 指向 neobot-ui + 桌宠页在产物里 + 菜单接线
-      #   nt_check_visual         高度链/控件等高/行高下限/列宽上限/无溢出
-      #
-      # ⓘ 全部实测 rc=0；合计约 22s（visual 21s，其余 0-1s）⇒ 时长可忽略。
-      # ⚠️ 6 道里 5 道读 `neobot-ui/dist` ⇒ **必须**排在 `Build frontend` 之后
-      #    （本轮前两个提交刚修的顺序缺陷，见该步骤上的注释）。
-      - name: Gate — nt_check_api (契约三方对账)
-        run: node scripts/ops/nt_check_api.mjs
-      # ⛔ 2026-10-09 删除两个步骤（c835bf46 已退役脚本，CI 却没跟着删）：
-      #   nt_check_status         —— 其核对项以已删的 frontend/src 为扫描根
-      #   nt_check_upstream_1to1  —— 唯一判据是「与 vendored 上游的差集」，
-      #                               而被守对象已不存在 ⇒ 差集恒等于全集
-      #   退役理由见 scripts/ops/RETIRED-2026-10-09.md。
-      #   ⛔ 本仓 CI 里「引用一个不存在的脚本」会**每次运行都在这一步崩**，
-      #      而崩掉的门与从没跑过的门**无法区分**（awesome-dsh-plugin 原话）。
-      #   ⛔ 刻意**不**把 nt_check_status 改造成扫 neobot-ui —— 那等于让一份
-      #      为旧树写的过期数字清单重新变绿；正确做法是**重写**一份新的。
-      - name: Gate — nt_check_ui_calls (每个 invoke 都有已注册命令)
-        run: node scripts/ops/nt_check_ui_calls.mjs
-      - name: Gate — nt_check_ship_ui (交付路径：tauri 指向 + 桌宠页 + 菜单)
-        run: node scripts/ops/nt_check_ship_ui.mjs
-      - name: Gate — nt_check_visual (高度链/等高/行高/列宽/无溢出)
-        run: node scripts/ops/nt_check_visual.mjs
-
-      # ⭐⭐⭐ 2026-10-07：把 `check-layout` 本身接进 CI。
+      # 2026-10-07：把 `check-layout` 本身接进 CI。
       #
       # # 为什么这道必须进（它是本轮改动最多的一道）
       #
@@ -512,7 +315,7 @@ jobs:
       - name: Gate — check-layout (根目录布局：白名单须带理由/dot 文件入视野)
         run: bash scripts/check-layout.sh --strict
 
-      # ⭐⭐⭐ 2026-10-07：接上 `check-executor-registry` —— 它此前在
+      # 2026-10-07：接上 `check-executor-registry` —— 它此前在
       #   **全部 11 个 workflow 里零命中**，即「清单写着有能力、却没人查它
       #   到底能不能跑」这个缺口**从未被机器守过**（而 `market.rs:63`
       #   明写这个记账「要可被机器校验，见 scripts/check-executor-registry.sh」）。
@@ -522,7 +325,7 @@ jobs:
       - name: Gate — check-executor-registry (能力声称 vs 派发事实 + 阻塞记录完整)
         run: bash scripts/check-executor-registry.sh --strict
 
-      # ⭐⭐⭐ 2026-10-07：接上 `nt_ci_wiring` —— 守「CI 步骤接线」这个**元缺陷**。
+      # 2026-10-07：接上 `nt_ci_wiring` —— 守「CI 步骤接线」这个**元缺陷**。
       #
       # # 它防的是什么
       #
@@ -543,7 +346,7 @@ jobs:
       # ⛔ 本门**不**验证「门在真实 runner 上绿」—— 那是 CI 的事。
       - name: Gate — nt_ci_wiring (CI 步骤接线结构：build 排序 / 不可达 / 覆盖对账)
         run: python3 scripts/ops/nt_ci_wiring.py
-      # ⭐⭐ `neobot-desktop`：本次补的核心。此前 CI 一次都没跑过它，
+      # `neobot-desktop`：本次补的核心。此前 CI 一次都没跑过它，
       #   后果是 2026-10-02 那个 P0（前端载荷键 snake_case vs Tauri camelCase ⇒
       #   **消息从不落库、切会话历史永远空**）能带着「全部 UI 门全绿」活下来。
       #   ⓰ 现有测试：`src/` 71 条 + `tests/data_dir_env.rs` 3 条
@@ -551,60 +354,60 @@ jobs:
       - name: Desktop IPC + shell tests (real dispatch, no stubs)
         run: cargo test -p neobot-desktop
 
-      # ⭐ 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
+      # 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
       #   ⇒ 依赖子树已被上一条编好，几乎不额外花时间，却白拿 479 条测试
       #   —— 而这 479 条此前**从未**在任何 CI 路径上跑过
       #   （仓里唯一的 `cargo test --all` 在 ubuntu 上必然红）。
       - name: neobot library tests (479, previously never run in CI)
         run: cargo test -p neotrix-neobot
 
-      # ⭐⭐⭐⭐⭐ 能力市场清单自洽门（2026-10-04 新增）
-      # ⭐⭐⭐⭐⭐ 防止「有能力但从市场静默消失」：
-      # ⭐⭐⭐⭐⭐ 市场 `listable()` 只返回可上架的 ⇒ 没填 `market.*` 的
-      # ⭐⭐⭐⭐⭐ **从视图里彻底消失** ⇒ 与「有能力没接线」完全同型。
-      # ⭐⭐⭐⭐⭐ 判据全部来自运行期探针（与 neobot-check-emergence 同源），
-      # ⭐⭐⭐⭐⭐ ⭐⭐ 上架率**只报告不当阻断**（演进指标当阻断 ⇒ 恒红 ⇒ 门被关），
-      # ⭐⭐⭐⭐⭐ ⭐⭐⭐⭐⭐ ⭐⭐ 只对**清单不自洽**判红：互斥 / 完备 / 反向一致 /
-      # ⭐⭐⭐⭐⭐ ⭐⭐⭐⭐⭐ ⭐⭐ 拿不到证据（⭐⭐ 不把「跑不出结果」当「没问题」）。
+      # 能力市场清单自洽门（2026-10-04 新增）
+      # 防止「有能力但从市场静默消失」：
+      # 市场 `listable()` 只返回可上架的 ⇒ 没填 `market.*` 的
+      # **从视图里彻底消失** ⇒ 与「有能力没接线」完全同型。
+      # 判据全部来自运行期探针（与 neobot-check-emergence 同源），
+      # 上架率**只报告不当阻断**（演进指标当阻断 ⇒ 恒红 ⇒ 门被关），
+      # 只对**清单不自洽**判红：互斥 / 完备 / 反向一致 /
+      # 拿不到证据（不把「跑不出结果」当「没问题」）。
       - name: Capability market manifest gate (listable/unlisted self-consistency)
         run: bash scripts/ops/neobot-check-market.sh
 
-      # ⭐⭐⭐⭐⭐ orphan-dir 门（他窗 2026-10-05 加，⭐⭐ 本轮接 CI）
-      # ⭐⭐⭐⭐⭐ 防「目录不在编译树上 ⇒ 绿测试给未编译的代码背书」。
-      # ⭐⭐⭐⭐⭐ `--strict` 只在**新增**孤儿时非零 ⇒ 基线里 25 个待裁决目录
-      # ⭐⭐⭐⭐⭐ 不会让门恒红（⭐⭐ 照抄「演进指标不当阻断」的纪律）。
+      # orphan-dir 门（他窗 2026-10-05 加，本轮接 CI）
+      # 防「目录不在编译树上 ⇒ 绿测试给未编译的代码背书」。
+      # `--strict` 只在**新增**孤儿时非零 ⇒ 基线里 25 个待裁决目录
+      # 不会让门恒红（照抄「演进指标不当阻断」的纪律）。
       - name: Orphan directory gate (baseline-tolerant, --strict)
         run: bash scripts/check-orphan-dirs.sh --strict
 
-      # ⭐⭐⭐⭐⭐ 注册表跨进程确定性门（2026-10-06 新增）
-      # ⭐⭐⭐⭐⭐ 防**一次写命令销毁注册表**：实测 `neotrix-capability` 任何
-      # ⭐⭐⭐⭐⭐ 写子命令都会在 `run()` 末尾无条件 `save_registry`，而
-      # ⭐⭐⭐⭐⭐ `load_registry` 曾用 `Err(_)` 吞掉解析错误并误走「老 schema
-      # ⭐⭐⭐⭐⭐ 迁移」（0 节点）⇒ 318 节点 / 43 边被覆盖成 41 / 0，**退出码 0**。
-      # ⭐⭐⭐⭐⭐ 同时锁住**序列化抖动**：直接序列化会把 `metadata: HashMap`
-      # ⭐⭐⭐⭐⭐ 的迭代序写进文件 ⇒ 同一输入 5 次写盘产出 5 个不同 md5。
-      # ⭐⭐⭐⭐⭐ ⭐⭐ 必须跨进程跑：单进程内 HashMap 迭代序稳定 ⇒ 单测抓不到。
+      # 注册表跨进程确定性门（2026-10-06 新增）
+      # 防**一次写命令销毁注册表**：实测 `neotrix-capability` 任何
+      # 写子命令都会在 `run()` 末尾无条件 `save_registry`，而
+      # `load_registry` 曾用 `Err(_)` 吞掉解析错误并误走「老 schema
+      # 迁移」（0 节点）⇒ 318 节点 / 43 边被覆盖成 41 / 0，**退出码 0**。
+      # 同时锁住**序列化抖动**：直接序列化会把 `metadata: HashMap`
+      # 的迭代序写进文件 ⇒ 同一输入 5 次写盘产出 5 个不同 md5。
+      # 必须跨进程跑：单进程内 HashMap 迭代序稳定 ⇒ 单测抓不到。
       - name: Capability registry cross-process determinism + lossless roundtrip
         run: bash scripts/ops/nt-registry-determinism.sh
 
-      # ⭐⭐⭐⭐⭐ 交接索引一致性门（2026-10-06 新增）
-      # ⭐⭐⭐⭐⭐ 「sessions/README.md 是 70+ 份交接的唯一索引」这句话一旦失准，
-      # ⭐⭐⭐⭐⭐ 它就比没有索引更糟—— 人会信它，然后找不到刚写的交接。
-      # ⭐⭐⭐⭐⭐ 建门动机：该请求 2026-10-06 被提三遍，而人工盘点**连续两轮**
-      # ⭐⭐⭐⭐⭐ 漏掉「自己刚写的交接」（习惯是先更新索引、后写交接 ⇒ 自己那份晚一步）。
-      # ⭐⭐⭐⭐⭐ ⇒ 一致性必须机械化判定。只读门：唯一写入是自身 mktemp 临时文件。
+      # 交接索引一致性门（2026-10-06 新增）
+      # 「sessions/README.md 是 70+ 份交接的唯一索引」这句话一旦失准，
+      # 它就比没有索引更糟—— 人会信它，然后找不到刚写的交接。
+      # 建门动机：该请求 2026-10-06 被提三遍，而人工盘点**连续两轮**
+      # 漏掉「自己刚写的交接」（习惯是先更新索引、后写交接 ⇒ 自己那份晚一步）。
+      # ⇒ 一致性必须机械化判定。只读门：唯一写入是自身 mktemp 临时文件。
       - name: Handoff index consistency + unbounded-file report
         run: bash scripts/ops/nt-handoff-hygiene.sh
 
-      # ⭐⭐⭐⭐⭐ 注释星号噪声门（2026-10-06 新增）
-      # ⭐⭐⭐⭐⭐ 只挡**新增**：一次清理（4526→285）当天就被证明不够 ——
-      # ⭐⭐⭐⭐⭐ 紧随的 4 个提交又新增 21 行带 ⭐ 的注释。
-      # ⭐⭐⭐⭐⭐ 只看 `+` 行里 `//` 之后的部分 ⇒ **不误判字符串字面量**
-      # ⭐⭐⭐⭐⭐ （实测 51 处 ⭐ 在 `assert_eq!` 消息里，那是内容不是注释）。
+      # 注释星号噪声门（2026-10-06 新增）
+      # 只挡**新增**：一次清理（4526→285）当天就被证明不够 ——
+      # 紧随的 4 个提交又新增 21 行带 的注释。
+      # 只看 `+` 行里 `//` 之后的部分 ⇒ **不误判字符串字面量**
+      # （实测 51 处 在 `assert_eq!` 消息里，那是内容不是注释）。
       - name: No decorative star in newly added comments
         run: bash scripts/ops/nt-no-star-noise.sh
 
-      # ⭐⭐⭐ 2026-10-08：外部 CLI descriptor 探活门（TODO.md F3）接 **--self-test**。
+      # 2026-10-08：外部 CLI descriptor 探活门（TODO.md F3）接 **--self-test**。
       #
       # ⛔⛔ **为什么只接 self-test、绝不接 live 探活**：
       #   live 形态要读 $HOME/.config/neotrix/plugins（等价 NEOTRIX_PLUGINS_DIR）
