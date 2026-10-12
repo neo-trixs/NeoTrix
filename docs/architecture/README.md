@@ -19,6 +19,9 @@
 - `NEOBOT-RUNTIME-ARCH-2026-10-10.md` — lorca 吸收的 agent 运行时规格（任务状态机/停止语义/handoff/缺失 subject 排序）。**后端重构采纳用**，不是实现。
 - `NEOBOT-FEATURE-PLAN-2026-10-10.md` — 上述规格的实施计划（P0 文档 → P1 前端 → P2 后端 → P3 联调门）。**动手前先看 phase 顺序**，⛔ P2 的 Rust 活不等重构合并。 — 12 条血泪教训（新人必读半页）
 - `SDB-REGISTRY.md` 的 §Verifier、`REFACTORING-GUIDE.md` — 设计细节库
+- `NTH-ARCHITECTURE-2026-10-11.md` — neobot 宿主面架构正典（五公理 + 四阶段 + §3.5 实施勘误）。**改派遣/契约/装配/权威传播前先读**
+- `NTH-DSH-RECONCILIATION-2026-10-12.md` — DSH 11 规格 ↔ NTH 对位台账（已实现/刻意不同/显式不做/失效/未验证五态）+ 接缝正典 + NTH↔Lorca 关系定性。**判断「DSH 有我没有」时查这里，别重新翻 11 份规格**
+- `ABSORPTION-BACKEND-GAP-2026-10-12.md` — 后端五缺口落地记录（handoff/routines/review/budgets/attention）+ DS Bot 取源复评 + 许可裁决表。⛔ 含 **douchat=AGPL 禁取码 / openbot=PolyForm 非商用** 两条硬约束
 
 ## 已过时／别读（或只读备案）
 
