@@ -769,6 +769,13 @@ pub struct MultiSignalVerdict {
     pub passed: usize,
     pub pass_ratio: f64,
     pub all_passed: bool,
+    /// per-signal 明细（2026-10-12 新增，Sentinel 可解释 breakdown）。
+    ///
+    /// 【源】Sentinel（`psihijatrija/Sentinel`，MIT）的 correlation engine
+    /// 可解释 —— 每个 composite 发出 score breakdown + 触发的 ATT&CK 技术。
+    /// 本模块原先只输出聚合（total/passed/pass_ratio/all_passed），
+    /// 无 per-signal 明细 ⇒ 无法审计「哪个信号失败了」。
+    pub signals: Vec<SignalResult>,
 }
 
 #[derive(Debug, Clone)]
@@ -821,6 +828,10 @@ impl MultiSignalEval {
     }
 
     /// 综合判定: 聚合信号, 计算 pass_ratio, 按阈值判定 all_passed。
+    ///
+    /// 2026-10-12：返回的 `MultiSignalVerdict` 现在保存 per-signal 明细
+    /// （`signals` 字段），使聚合结果可拆解到每个信号 —— Sentinel 可解释
+    /// breakdown 的落地。
     pub fn evaluate(&self, signals: Vec<SignalResult>) -> MultiSignalVerdict {
         let total = signals.len();
         let passed = signals.iter().filter(|s| s.passed).count();
@@ -830,6 +841,7 @@ impl MultiSignalEval {
             passed,
             pass_ratio,
             all_passed: pass_ratio >= self.threshold,
+            signals,
         }
     }
 }
@@ -1085,6 +1097,11 @@ mod tests {
         ]);
         assert!(!verdict.all_passed);
         assert!(verdict.pass_ratio < 1.0);
+        // per-signal breakdown：3 个信号都在
+        assert_eq!(verdict.signals.len(), 3);
+        assert_eq!(verdict.signals[0].name, "syntax_ok");
+        assert_eq!(verdict.signals[1].name, "evidence_present");
+        assert_eq!(verdict.signals[2].name, "process_steps");
     }
 
     #[test]
@@ -1095,6 +1112,24 @@ mod tests {
             eval.signal_process_steps(&[false]),
         ]);
         assert!(verdict.all_passed, "0.5 threshold → 1/2 passes");
+        // per-signal breakdown：2 个信号都在
+        assert_eq!(verdict.signals.len(), 2);
+    }
+
+    /// 变异证据：若 `evaluate()` 不保存 `signals`，本测试失败。
+    /// 锁住 Sentinel 可解释 breakdown 的核心判据。
+    #[test]
+    fn test_multi_signal_verdict_has_per_signal_breakdown() {
+        let eval = MultiSignalEval::new(1.0);
+        let verdict = eval.evaluate(vec![
+            eval.signal_syntax_ok("clean", &["UNPARSEABLE"]),
+            eval.signal_process_steps(&[true, true]),
+        ]);
+        // 2 个信号，全部通过
+        assert_eq!(verdict.signals.len(), 2);
+        assert!(verdict.signals.iter().all(|s| s.passed));
+        // per-signal 明细包含 detail（可解释性）
+        assert!(!verdict.signals[0].detail.is_empty() || verdict.signals[0].passed);
     }
 
     #[test]

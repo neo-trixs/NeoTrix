@@ -347,3 +347,42 @@ cargo test -p neotrix --lib evolution_loop::verifier
 3. **score-bin guardrails + audit sampling**（源：PinSieve）。
 4. **可解释 breakdown 是 verifier 的必备属性**（源：Sentinel）—— 聚合分必须能拆解到 per-check 贡献，否则无法审计。
 5. **guardrail 是收紧层，不是放宽层**（源：PinSieve）—— 按分数桶截断过大贡献，防止单一检查项贡献过大而掩盖其他问题。
+
+---
+
+## 11. 下一步执行结果（2026-10-12）
+
+### 11.1 否证：verifier 可解释性推广
+
+**原建议**：`verifier_agent.rs`、`quality_gate.rs`、`layered_qa.rs` 也补 per-breakdown 输出。
+
+**否证**：三个 verifier **都已经有 breakdown**：
+
+| verifier | 已有 breakdown |
+|---|---|
+| `verifier_agent.rs` | `VerificationResult.scores: Vec<_VerificationScore>`（per-dimension） |
+| `quality_gate.rs` | `ReviewResult.dimension_scores: Vec<_DimensionScore>`（per-dimension） |
+| `layered_qa.rs` | `_LayeredQAResult.stage_results` → `check_results`（per-stage → per-check） |
+
+⇒ Sentinel 的「可解释 breakdown」模式在我方**已经存在**，不需要推广。
+
+### 11.2 否证：`nt_core_multi_signal_eval` 加 score-bin guardrail
+
+**原建议**：`nt_core_multi_signal_eval` 加 score-bin guardrail。
+
+**否证**：`MultiSignalEval` 的 `pass_ratio` 是 0-1 比例（通过/总数），不是分数。score-bin guardrail 的「分数桶」概念在此**不适用**（没有分数桶可设）。
+
+### 11.3 ✅ 完成：`nt_core_multi_signal_eval` 补 per-signal breakdown
+
+**改动**：`l6_meta/nt_core_self/self_audit.rs`
+- `MultiSignalVerdict` 增加 `pub signals: Vec<SignalResult>` 字段
+- `evaluate()` 保存 per-signal 明细（原先只输出聚合）
+- 测试更新：`test_multi_signal_eval_all_pass` / `test_multi_signal_eval_threshold` 加 breakdown 断言
+- 新增 `test_multi_signal_verdict_has_per_signal_breakdown`（变异证据）
+
+**验证**：
+```
+cargo check -p neotrix --lib    → 编译通过
+cargo test -p neotrix --lib multi_signal
+                                → 3 passed; 0 failed（2 既有更新 + 1 新增）
+```
