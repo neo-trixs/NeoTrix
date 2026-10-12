@@ -39,17 +39,21 @@
 //! 三个子模块均为纯规则 / 纯格式化：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
 pub mod nt_neocli_esc;
+pub mod nt_neocli_focus;
 pub mod nt_neocli_gate;
 pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
 pub mod nt_neocli_replay;
 pub mod nt_neocli_source;
 pub mod nt_neocli_status;
+pub mod nt_neocli_truncate;
+pub mod nt_neocli_undo;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径。
 pub use nt_neocli_esc::{
     esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
 };
+pub use nt_neocli_focus::FocusRing;
 pub use nt_neocli_gate::{
     describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
     RewindPreview, SteerKind,
@@ -67,6 +71,10 @@ pub use nt_neocli_status::{
     compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
     TpsLevel, TpsRange,
 };
+pub use nt_neocli_truncate::{
+    render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
+};
+pub use nt_neocli_undo::{UndoStack, UNDO_CAP};
 
 /// 吸收版本标记。落账见
 /// `docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md`。
