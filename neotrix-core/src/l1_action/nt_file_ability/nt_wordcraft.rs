@@ -61,10 +61,7 @@ pub enum WordCraftError {
     #[error("wordcraft-cli 未安装或不可执行（设置 WORDCRAFT_BIN 或装入 PATH）")]
     NotInstalled,
     #[error("wordcraft-cli 执行失败(exit code={code:?}): {stderr}")]
-    ExecutionFailed {
-        code: Option<i32>,
-        stderr: String,
-    },
+    ExecutionFailed { code: Option<i32>, stderr: String },
     #[error("wordcraft-cli 输出非合法 JSON: {0}")]
     NotJson(String),
     #[error("参数非法: {0}")]
@@ -164,8 +161,9 @@ pub fn run_wordcraft(args: &[&str]) -> WordCraftResult<String> {
 /// 取 stdout 并要求是合法 JSON（`info`/`inspect`/`render`/`commands`）。
 pub fn run_wordcraft_json(args: &[&str]) -> WordCraftResult<Value> {
     let raw = run_wordcraft_streams(args)?;
-    serde_json::from_str(&raw.stdout)
-        .map_err(|e| WordCraftError::NotJson(format!("{e}（stdout 前 200 字: {:.200}）", raw.stdout)))
+    serde_json::from_str(&raw.stdout).map_err(|e| {
+        WordCraftError::NotJson(format!("{e}（stdout 前 200 字: {:.200}）", raw.stdout))
+    })
 }
 
 // ─── 参数自校验 ─────────────────────────────────────────────────────────
@@ -252,11 +250,7 @@ pub fn wordcraft_commands() -> WordCraftResult<Value> {
 /// 一致，不一致就 fail-closed —— 绝不「静默忽略 `to` 按扩展名渲染」。
 ///
 /// ⚠️ 实测该命令的成功信息在 **stderr**（`wrote <path>`），stdout 为空。
-pub fn wordcraft_convert(
-    input: &Path,
-    to: Option<&str>,
-    out: &Path,
-) -> WordCraftResult<String> {
+pub fn wordcraft_convert(input: &Path, to: Option<&str>, out: &Path) -> WordCraftResult<String> {
     let out_s = out.to_string_lossy().into_owned();
     if let Some(want) = to {
         let got = out
@@ -308,9 +302,7 @@ pub fn wordcraft_render_pages(
         None => {
             let info = wordcraft_info(path)?;
             let n = info.get("pages").and_then(|v| v.as_u64()).ok_or_else(|| {
-                WordCraftError::NotJson(
-                    "info 输出缺 `pages` 字段 ⇒ 无法确定要渲染几页".to_string(),
-                )
+                WordCraftError::NotJson("info 输出缺 `pages` 字段 ⇒ 无法确定要渲染几页".to_string())
             })?;
             if n == 0 {
                 return Err(WordCraftError::BadArgument(format!(
@@ -359,7 +351,9 @@ pub fn wordcraft_render_pages(
 /// 把插件 Kv 里的 `page`/`scale` 键按静态守卫校验一遍（后端链调用前用）。
 ///
 /// 返回值即「校验后的可选参数」，避免调用方各写一遍解析。
-pub fn render_args_from_kv(kv: &HashMap<String, String>) -> WordCraftResult<(Option<u32>, Option<String>)> {
+pub fn render_args_from_kv(
+    kv: &HashMap<String, String>,
+) -> WordCraftResult<(Option<u32>, Option<String>)> {
     let page = match kv.get("page").filter(|v| !v.is_empty()) {
         Some(v) => {
             validate_render_arg("page", v)?;
@@ -414,7 +408,10 @@ mod tests {
     #[test]
     fn scale非数值即fail_closed() {
         let e = validate_render_arg("scale", "abc").expect_err("abc 必须被挡");
-        assert!(e.to_string().contains("静默"), "错误信息要指向真实坑，实得 {e}");
+        assert!(
+            e.to_string().contains("静默"),
+            "错误信息要指向真实坑，实得 {e}"
+        );
     }
 
     #[test]
@@ -514,7 +511,10 @@ mod tests {
         let out_dir = dir.join("shots");
         let v = wordcraft_render_pages(&docx, &out_dir, None, Some("1")).expect("渲染应成功");
         assert_eq!(v.get("backend").and_then(|b| b.as_str()), Some("wordcraft"));
-        let files = v.get("files").and_then(|f| f.as_array()).expect("files 数组");
+        let files = v
+            .get("files")
+            .and_then(|f| f.as_array())
+            .expect("files 数组");
         assert!(!files.is_empty(), "应至少渲出一页");
         for f in files {
             let p = f.as_str().expect("路径是字符串");

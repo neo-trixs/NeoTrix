@@ -412,28 +412,62 @@ pub const GENOFFICE_OP_TABLE: &[(&str, &[&str])] = &[
     ("convert", &["convert", "@input", "=to", "--out"]),
     (
         "create",
-        &["create", "=type", "=out", "--from", "--ops", "--spec", "--outline"],
+        &[
+            "create",
+            "=type",
+            "=out",
+            "--from",
+            "--ops",
+            "--spec",
+            "--outline",
+        ],
     ),
     (
         "docs_read",
-        &["docs", "read", "@path", "--range", "--full", "--comments", "--revisions"],
+        &[
+            "docs",
+            "read",
+            "@path",
+            "--range",
+            "--full",
+            "--comments",
+            "--revisions",
+        ],
     ),
-    ("docs_apply", &["docs", "apply", "@path", "=ops", "--dry-run"]),
+    (
+        "docs_apply",
+        &["docs", "apply", "@path", "=ops", "--dry-run"],
+    ),
     ("docs_check", &["docs", "check", "@path"]),
     (
         "sheet_read",
         &["sheet", "read", "@path", "--sheet", "--range", "--formats"],
     ),
-    ("sheet_apply", &["sheet", "apply", "@path", "--cells", "--ops", "--dry-run"]),
+    (
+        "sheet_apply",
+        &["sheet", "apply", "@path", "--cells", "--ops", "--dry-run"],
+    ),
     ("sheet_check", &["sheet", "check", "@path"]),
-    ("slides_read", &["slides", "read", "@path", "--full", "--units"]),
+    (
+        "slides_read",
+        &["slides", "read", "@path", "--full", "--units"],
+    ),
     ("slides_check", &["slides", "check", "@spec"]),
     ("slides_audit", &["slides", "audit", "@path", "--slide"]),
-    ("slides_replace", &["slides", "replace", "@path", "=slide", "=spec"]),
-    ("slides_render", &["slides", "render", "@path", "=out", "--scale"]),
+    (
+        "slides_replace",
+        &["slides", "replace", "@path", "=slide", "=spec"],
+    ),
+    (
+        "slides_render",
+        &["slides", "render", "@path", "=out", "--scale"],
+    ),
     ("pdf_read", &["pdf", "read", "@path", "--range", "--page"]),
     ("render", &["render", "@path", "=out", "--page", "--scale"]),
-    ("merge", &["merge", "@template", "=data", "=out", "--strict"]),
+    (
+        "merge",
+        &["merge", "@template", "=data", "=out", "--strict"],
+    ),
     ("guide", &["guide", "@domain", "~group"]),
 ];
 
@@ -467,11 +501,9 @@ pub fn genoffice_build_args(
         kv.get(key)
             .cloned()
             .filter(|v| !v.is_empty())
-            .ok_or_else(|| {
-                GenOfficeError::ExecutionFailed {
-                    code: None,
-                    stderr: format!("genoffice op `{op}` 缺少必需参数 `{key}`"),
-                }
+            .ok_or_else(|| GenOfficeError::ExecutionFailed {
+                code: None,
+                stderr: format!("genoffice op `{op}` 缺少必需参数 `{key}`"),
             })
     };
     let mut args: Vec<String> = Vec::new();
@@ -535,10 +567,6 @@ mod tests {
         let _ = genoffice_available();
     }
 
-
-
-
-
     // ─── op 表：派发层能力面的真源 ────────────────────────────────
 
     #[test]
@@ -548,22 +576,37 @@ mod tests {
         d.sort_unstable();
         d.dedup();
         assert_eq!(d.len(), ops.len(), "op 名重复会让派发歧义");
-        assert!(ops.len() >= 18, "op 表变小 ⇒ 能力面回退，实际 {}", ops.len());
+        assert!(
+            ops.len() >= 18,
+            "op 表变小 ⇒ 能力面回退，实际 {}",
+            ops.len()
+        );
     }
 
     #[test]
     fn op表覆盖全部公开wrapper() {
         // 派发必须够得到每个文档能力，否则「直接操控其所有能力」是假的。
         for op in [
-            "info", "convert", "create", "docs_read", "docs_apply", "docs_check",
-            "sheet_read", "sheet_apply", "sheet_check", "slides_read", "slides_check",
-            "slides_audit", "slides_replace", "slides_render", "pdf_read", "render",
-            "merge", "guide",
+            "info",
+            "convert",
+            "create",
+            "docs_read",
+            "docs_apply",
+            "docs_check",
+            "sheet_read",
+            "sheet_apply",
+            "sheet_check",
+            "slides_read",
+            "slides_check",
+            "slides_audit",
+            "slides_replace",
+            "slides_render",
+            "pdf_read",
+            "render",
+            "merge",
+            "guide",
         ] {
-            assert!(
-                genoffice_op_template(op).is_some(),
-                "派发表缺少 op `{op}`"
-            );
+            assert!(genoffice_op_template(op).is_some(), "派发表缺少 op `{op}`");
         }
     }
 
@@ -699,8 +742,8 @@ mod tests {
 
 #[cfg(test)]
 mod op_dispatch_e2e {
-    use super::*;
     use super::super::nt_office_plugin::OfficePluginCapability;
+    use super::*;
     use crate::l0_substrate::nt_core_capability_types as ct;
     use crate::l0_substrate::nt_core_capability_types::UnifiedCapability as _;
 
@@ -766,13 +809,7 @@ mod op_dispatch_e2e {
         if pdf.exists() {
             let _ = genoffice_convert(&pdf, "pptx", Some(&pptx));
         }
-        let _ = genoffice_create(
-            "xlsx",
-            Some(&tj),
-            None,
-            None,
-            &xlsx,
-        );
+        let _ = genoffice_create("xlsx", Some(&tj), None, None, &xlsx);
         let cap = OfficePluginCapability::new();
         let m = |pairs: &[(&str, &str)]| -> std::collections::HashMap<String, String> {
             let mut kv = std::collections::HashMap::new();
@@ -786,27 +823,121 @@ mod op_dispatch_e2e {
         // (op, kv, 是否需要 GUI/GenOffice 进程 → 这些在无头环境允许 NotInstalled 类失败)
         let cases: Vec<(&str, std::collections::HashMap<String, String>, bool)> = vec![
             ("info", m(&[("op", "info"), ("path", &s(&md))]), false),
-            ("docs_read", m(&[("op", "docs_read"), ("path", &s(&docx))]), false),
-            ("docs_check", m(&[("op", "docs_check"), ("path", &s(&docx))]), false),
-            ("sheet_check", m(&[("op", "sheet_check"), ("path", &s(&xlsx))]), false),
+            (
+                "docs_read",
+                m(&[("op", "docs_read"), ("path", &s(&docx))]),
+                false,
+            ),
+            (
+                "docs_check",
+                m(&[("op", "docs_check"), ("path", &s(&docx))]),
+                false,
+            ),
+            (
+                "sheet_check",
+                m(&[("op", "sheet_check"), ("path", &s(&xlsx))]),
+                false,
+            ),
             (
                 "sheet_read",
                 m(&[("op", "sheet_read"), ("path", &s(&xlsx)), ("sheet", "Data")]),
                 false,
             ),
-            ("pdf_read", m(&[("op", "pdf_read"), ("path", &s(&pdf))]), false),
+            (
+                "pdf_read",
+                m(&[("op", "pdf_read"), ("path", &s(&pdf))]),
+                false,
+            ),
             ("guide", m(&[("op", "guide"), ("domain", "docs")]), false),
-            ("merge", m(&[("op", "merge"), ("template", &s(&docx)), ("data", &s(&tj)), ("out", &s(&merged))]), false),
-            ("convert", m(&[("op", "convert"), ("input", &s(&md)), ("to", "docx"), ("out", &s(&dir.join(format!("cv{uniq}.docx"))))]), false),
-            ("create", m(&[("op", "create"), ("type", "xlsx"), ("from", &s(&tj)), ("out", &s(&dir.join(format!("cr{uniq}.xlsx"))))]), false),
-            ("slides_read", m(&[("op", "slides_read"), ("path", &s(&pptx))]), false),
-            ("slides_audit", m(&[("op", "slides_audit"), ("path", &s(&pptx))]), false),
-            ("slides_check", m(&[("op", "slides_check"), ("spec", &s(&spec))]), false),
-            ("render", m(&[("op", "render"), ("path", &s(&docx)), ("out", &s(&shots))]), true),
-            ("slides_render", m(&[("op", "slides_render"), ("path", &s(&pptx)), ("out", &s(&shots))]), true),
-            ("docs_apply", m(&[("op", "docs_apply"), ("path", &s(&docx)), ("ops", &s(&docs_ops)), ("dry_run", "1")]), false),
-            ("sheet_apply", m(&[("op", "sheet_apply"), ("path", &s(&xlsx)), ("cells", &s(&cells)), ("dry_run", "1")]), false),
-            ("slides_replace", m(&[("op", "slides_replace"), ("path", &s(&pptx)), ("slide", "0"), ("spec", &s(&spec))]), false),
+            (
+                "merge",
+                m(&[
+                    ("op", "merge"),
+                    ("template", &s(&docx)),
+                    ("data", &s(&tj)),
+                    ("out", &s(&merged)),
+                ]),
+                false,
+            ),
+            (
+                "convert",
+                m(&[
+                    ("op", "convert"),
+                    ("input", &s(&md)),
+                    ("to", "docx"),
+                    ("out", &s(&dir.join(format!("cv{uniq}.docx")))),
+                ]),
+                false,
+            ),
+            (
+                "create",
+                m(&[
+                    ("op", "create"),
+                    ("type", "xlsx"),
+                    ("from", &s(&tj)),
+                    ("out", &s(&dir.join(format!("cr{uniq}.xlsx")))),
+                ]),
+                false,
+            ),
+            (
+                "slides_read",
+                m(&[("op", "slides_read"), ("path", &s(&pptx))]),
+                false,
+            ),
+            (
+                "slides_audit",
+                m(&[("op", "slides_audit"), ("path", &s(&pptx))]),
+                false,
+            ),
+            (
+                "slides_check",
+                m(&[("op", "slides_check"), ("spec", &s(&spec))]),
+                false,
+            ),
+            (
+                "render",
+                m(&[("op", "render"), ("path", &s(&docx)), ("out", &s(&shots))]),
+                true,
+            ),
+            (
+                "slides_render",
+                m(&[
+                    ("op", "slides_render"),
+                    ("path", &s(&pptx)),
+                    ("out", &s(&shots)),
+                ]),
+                true,
+            ),
+            (
+                "docs_apply",
+                m(&[
+                    ("op", "docs_apply"),
+                    ("path", &s(&docx)),
+                    ("ops", &s(&docs_ops)),
+                    ("dry_run", "1"),
+                ]),
+                false,
+            ),
+            (
+                "sheet_apply",
+                m(&[
+                    ("op", "sheet_apply"),
+                    ("path", &s(&xlsx)),
+                    ("cells", &s(&cells)),
+                    ("dry_run", "1"),
+                ]),
+                false,
+            ),
+            (
+                "slides_replace",
+                m(&[
+                    ("op", "slides_replace"),
+                    ("path", &s(&pptx)),
+                    ("slide", "0"),
+                    ("spec", &s(&spec)),
+                ]),
+                false,
+            ),
         ];
 
         let mut ok = 0usize;
@@ -829,6 +960,10 @@ mod op_dispatch_e2e {
                 Err(e) => panic!("op {op} 派发失败（不应发生）：{e}"),
             }
         }
-        assert!(ok >= 16, "可达 op 过少：{ok} 成功 / {needs_gui} 需 GUI / 共 {}", cases.len());
+        assert!(
+            ok >= 16,
+            "可达 op 过少：{ok} 成功 / {needs_gui} 需 GUI / 共 {}",
+            cases.len()
+        );
     }
 }
