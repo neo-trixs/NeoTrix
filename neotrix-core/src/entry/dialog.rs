@@ -112,6 +112,17 @@ fn say(
 ) -> Result<(), String> {
     use neotrix_neobot::{Actor, EngineAdapter, LocalEchoEngine};
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    // 2026-10-12 R-P79: 对话入口同样会跑到 `execute_tool`，装载点不可省，
+    // 否则这里发起的工具调用 `nt_plugins::lookup` 恒 miss。
+    // 与桌面同律：装载失败/契约缺口只记日志，不杀对话。
+    match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
+        Ok(warnings) => {
+            for w in warnings {
+                eprintln!("neotrix dialog: plugin contract gap: {w}");
+            }
+        }
+        Err(err) => eprintln!("neotrix dialog: plugin dir not loaded: {err}"),
+    }
     let store = neotrix_neobot::open_store(&cfg).map_err(|e| e.to_string())?;
     let memory = neotrix_neobot::nt_memory::memory_for_config(&cfg);
     // 路由律与桌面 `resolve_run_engine` 同构：env 直连舱除外，一律先晶体。

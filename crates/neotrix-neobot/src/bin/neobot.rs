@@ -954,6 +954,29 @@ fn resolve_engine(
     }
 }
 
+/// 装载插件表（目录真源 = `data_dir/plugins`）并把契约缺口打到 stderr。
+///
+/// **不杀进程**：装载失败或契约有缺口都只记日志继续，与 `cmd_run` 的错误隔离同律。
+///
+/// 2026-10-12 收口：原先只有 `cmd_run` 装载，而 `print` / `routine sweep` 两条
+/// 入口同样会跑到 `nt_agent::execute_tool` ⇒ `nt_plugins::lookup` 对它们恒 miss
+/// （R-P79「接了 ≠ 接入全」）。抽成共用函数是刻意的：接线点散在四处，
+/// 复制粘贴只会让第 5 个入口再漏一次。
+///
+/// ⛔ 不放进 `run_local_turn_inner`（库函数）逐轮装载：`init` 是 `*all = loaded;`
+/// **整表替换**，逐轮调用会把库消费者 `register_one` 的程序化注册静默擦掉
+/// （本仓实测：并行单测里别的用例跑一轮就把探针擦没了 ⇒ 生产链测试假红）。
+fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
+    match neotrix_neobot::nt_plugins::init_and_audit(data_dir) {
+        Ok(warnings) => {
+            for w in warnings {
+                eprintln!("neobot: plugin contract gap: {w}");
+            }
+        }
+        Err(err) => eprintln!("neobot: plugin dir not loaded: {err}"),
+    }
+}
+
 fn cmd_run(
     title: &str,
     text: &str,
@@ -968,15 +991,23 @@ fn cmd_run(
     // 没有这一步, `nt_agent::execute_tool` 的 `nt_plugins::lookup` 永远 miss ——
     // `init` 生产调用方为零是本仓已记录缺陷（nt_surface.rs 段头 #2）, 此处收口。
     // 契约缺口与装载失败都**不杀 run**: 打日志继续, 与 nt_surface 错误隔离同律。
-    match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
-        Ok(warnings) => {
-            for w in warnings {
-                eprintln!("neobot: plugin contract gap: {w}");
-            }
-        }
-        Err(err) => eprintln!("neobot: plugin dir not loaded: {err}"),
-    }
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
+    // NTH-A4 装配审计 (2026-10-12): 启动期一次性报告四维缺口
+    // (surfaces / contracts / capabilities / channels)。判据 = 缺口显式化，
+    // 不是启动闸门 —— 与上面插件审计同律: 打日志继续, 不杀 run。
+    // ⚠️ 内部会再调一次 `nt_plugins::init`（同目录幂等重载; 此处到本轮首个
+    //    register_one 之间无注入，不丢条目），契约注册表按 name upsert 不重复计数。
+    let assembly = neotrix_neobot::AssemblyAudit::run(&store, &cfg.data_dir);
+    if !assembly.is_complete() {
+        eprintln!("neobot: assembly audit: {}", assembly.summary());
+        for u in &assembly.channels.unservable {
+            eprintln!("neobot: channel unservable: {u}");
+        }
+        for g in &assembly.contracts.gaps {
+            eprintln!("neobot: contract gap: {g}");
+        }
+    }
     let engine = resolve_run_engine(&mut cfg, &store, engine_name, provider_name, model_override)?;
     // CLI 发起方记名：NEOBOT_ACTOR（默认 bot；定时/自动化用 routine 名）。
     let (actor, actor_name) = cli_actor();
@@ -1086,6 +1117,8 @@ fn read_prompt_from_stdin() -> Result<String, NtBotError> {
 /// （它 spawn `neobot -p` 并读该文件）。缺了任一端，这条链就是死的。
 fn cmd_print(text: &str) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
+    // 同 `cmd_run`：print 也是会跑工具的入口，装载点不可省。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     let engine = resolve_run_engine(&mut cfg, &store, "echo", None, None)?;
     let (actor, actor_name) = cli_actor();
@@ -1685,6 +1718,9 @@ fn cmd_routine_fire(name: &str, engine_name: &str) -> Result<(), NtBotError> {
 
 fn cmd_routine_sweep(engine_name: &str) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
+    // 定时轮次同样跑工具（`sweep_routines` → `nt_routine` → `run_local_turn_as`
+    // → `execute_tool`）⇒ 装载点不可省，否则定时任务里插件恒不可见。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
     let now = chrono::Utc::now().timestamp();
