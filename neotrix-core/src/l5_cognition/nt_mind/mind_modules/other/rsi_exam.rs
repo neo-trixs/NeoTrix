@@ -615,6 +615,27 @@ pub struct RsiCycle {
     pub min_nourishment: usize,
     /// 编辑预算器 — **RRSI temporally annealed budget** (事前限额)。
     pub edit_budget: EditBudget,
+    /// 预测筛选门限 (RSI-Anything 的 Predict 环节) — 养料 confidence
+    /// 低于此值则不参与 kept 评估。
+    ///
+    /// ## 为什么需要 (吸收 Gen-Verse/RSI-Anything arXiv:2610.13912)
+    ///
+    /// RSI-Anything 的六阶段是 Propose → **Predict** → Select → Evaluate →
+    /// Learn → Retain, 其中 Predict 用 world model **在行动前预测候选后果**,
+    /// 据预测指导选择。我们此前只有**事后**验证 (transfer 门: 迁移比达标
+    /// 才 kept), 缺**事前**预测筛选。
+    ///
+    /// 二者互补而非替代:
+    /// - Predict (事前): 「这条养料在新数据上大概率达不到门限」→ 提前筛掉
+    /// - Evaluate (事后): 「这条养料在 hidden 上确实没达标」→ 判过拟合
+    ///
+    /// NeoTrix 无 I/O, 不接 JEPA world model; 但 `EvidenceTier` 的
+    /// confidence 上限机制已把「预测强度」变成结构的一部分 —— 本门限
+    /// 是它在**选择环节**的直接应用: 低置信度养料即使 transfer 比达标,
+    /// 也不该 kept (它在新数据上大概率表现差)。
+    ///
+    /// 默认 0.5: 低于 Analyzed 档上限 (0.70) 的养料不参与 kept。
+    pub min_confidence: f64,
 }
 
 /// RRSI 的「temporally annealed edit budget」(arXiv 2609.24972 摘要原话:
@@ -691,6 +712,7 @@ impl Default for RsiCycle {
             hidden_fraction: 0.25,
             min_nourishment: 4,
             edit_budget: EditBudget::default(),
+            min_confidence: 0.5,
         }
     }
 }
@@ -704,6 +726,7 @@ impl RsiCycle {
             hidden_fraction: hidden_fraction.clamp(0.0, 1.0),
             min_nourishment: 4,
             edit_budget: EditBudget::default(),
+            min_confidence: 0.5,
         }
     }
 
@@ -731,9 +754,19 @@ impl RsiCycle {
     /// hash 桶值最小的一条调入 hidden — 仍是确定性的 (按 hash 排序),
     /// 保证 hidden 非空, 不改变大集合下的 hash 切分行为。
     pub fn split<'a>(&self, units: &'a [NourishmentUnit]) -> (Vec<&'a NourishmentUnit>, Vec<&'a NourishmentUnit>) {
+        let refs: Vec<&NourishmentUnit> = units.iter().collect();
+        self.split_refs(&refs)
+    }
+
+    /// `split` 的引用版 —— 接受已过滤的 `&[&NourishmentUnit]` (预测筛选后)。
+    pub fn split_refs<'a>(
+        &self,
+        units: &[&'a NourishmentUnit],
+    ) -> (Vec<&'a NourishmentUnit>, Vec<&'a NourishmentUnit>) {
+        let total = units.len();
         let mut visible = Vec::new();
         let mut hidden = Vec::new();
-        for u in units {
+        for u in units.iter().copied() {
             // hash 低 8 位归一到 [0,1) 与 hidden_fraction 比较
             let bucket = (Self::fnv1a(&u.id) & 0xFF) as f64 / 256.0;
             if bucket < self.hidden_fraction {
@@ -751,7 +784,7 @@ impl RsiCycle {
         if self.hidden_fraction > 0.0
             && hidden.is_empty()
             && visible.len() >= 2
-            && units.len() >= self.min_nourishment
+            && total >= self.min_nourishment
         {
             let min_pos = visible
                 .iter()
@@ -887,7 +920,36 @@ impl RsiCycle {
                 fault_localization: None,
             };
         }
-        let (visible, hidden) = self.split(units);
+        // RSI-Anything Predict 环节: 预测筛选 —— 低 confidence 养料在切分前
+        // 就被滤掉, 不参与 visible/hidden 切分与 transfer 门评估。
+        // 这是「事前预测」: 低置信度养料在新数据上大概率达不到门限,
+        // 即使 transfer 比达标也不该 kept。
+        let filtered: Vec<&NourishmentUnit> = units
+            .iter()
+            .filter(|u| u.confidence >= self.min_confidence)
+            .collect();
+        if filtered.len() < self.min_nourishment {
+            return RsiCycleReport {
+                visible_count: 0,
+                hidden_count: 0,
+                visible_score: 0.0,
+                hidden_score: None,
+                transfer_ratio: 0.0,
+                kept: false,
+                kept_ids: Vec::new(),
+                discard_reason: Some(format!(
+                    "predictive-filter: {} nourishment passed confidence >= {} (from {}), \
+                     need >= {} for visible/hidden split",
+                    filtered.len(),
+                    self.min_confidence,
+                    units.len(),
+                    self.min_nourishment
+                )),
+                operator_tags: Vec::new(),
+                fault_localization: None,
+            };
+        }
+        let (visible, hidden) = self.split_refs(&filtered);
         let visible_score = Self::avg_confidence(&visible).unwrap_or(0.0);
         let hidden_score = Self::avg_confidence(&hidden);
         let transfer_ratio = match hidden_score {
@@ -924,7 +986,7 @@ impl RsiCycle {
             // RRSI edit budget (事前限额): 按确定性顺序取前 N 条,
             // 超预算部分标为 budget-trimmed 而**非丢弃** —— 它们没被
             // 判为过拟合, 只是本轮不打包。保序保证确定性 (同集合同结果)。
-            let mut candidates: Vec<&NourishmentUnit> = units.iter().collect();
+            let mut candidates: Vec<&NourishmentUnit> = filtered.iter().copied().collect();
             candidates.sort_by(|a, b| {
                 // 探索偏好优先: 未用过的来源排前 (RRSI unexplored trajectories)
                 let pa = self.edit_budget.explored_penalty(&a.source_ref);
@@ -1606,6 +1668,64 @@ mod tests {
     }
 
     #[test]
+    fn test_predictive_filter_blocks_low_confidence() {
+        // RSI-Anything Predict 环节: 低 confidence 养料在切分前被滤掉。
+        // 构造 8 条养料: 6 条高置信度 (0.9), 2 条低置信度 (0.1)。
+        let mk = |id: &str, conf: f64| NourishmentUnit::new(
+            id.into(),
+            NourishmentKind::MetaRsiOperator,
+            format!("meta_rsi operators=[data_rsi] gain={conf}"),
+            conf,
+            EvidenceTier::ToolExecuted,
+            format!("kv:meta_rsi/{id}"),
+        );
+        let units: Vec<NourishmentUnit> = (0..6)
+            .map(|i| mk(&format!("hi{i}"), 0.9))
+            .chain((0..2).map(|i| mk(&format!("lo{i}"), 0.1)))
+            .collect();
+        let mut cycle = RsiCycle::default();
+        cycle.min_confidence = 0.5;
+        let report = cycle.run_cycle(&units);
+        // 低置信度养料被滤掉 ⇒ visible/hidden 只含高置信度
+        assert_eq!(report.visible_count + report.hidden_count, 6,
+            "预测筛选后只应剩 6 条高置信度养料");
+        assert!(report.kept, "高置信度养料应 kept");
+        // 被滤掉的养料不得出现在 kept_ids
+        for id in ["lo0", "lo1"] {
+            assert!(!report.kept_ids.iter().any(|k| k == id),
+                "低置信度养料 {id} 不得进入 kept_ids");
+        }
+    }
+
+    #[test]
+    fn test_predictive_filter_deferred_when_all_filtered_out() {
+        // 全部养料低于 min_confidence ⇒ deferred (不是 discard)
+        let mk = |id: &str| NourishmentUnit::new(
+            id.into(),
+            NourishmentKind::MetaRsiOperator,
+            "meta_rsi operators=[data_rsi] gain=0.1".into(),
+            0.1,
+            EvidenceTier::Observed,
+            format!("kv:meta_rsi/{id}"),
+        );
+        let units: Vec<NourishmentUnit> = (0..8).map(|i| mk(&format!("u{i}"))).collect();
+        let mut cycle = RsiCycle::default();
+        cycle.min_confidence = 0.5;
+        let report = cycle.run_cycle(&units);
+        assert!(!report.kept);
+        let reason = report.discard_reason.as_deref().unwrap_or("");
+        assert!(reason.contains("predictive-filter"),
+            "应留痕 predictive-filter, 实得: {reason}");
+    }
+
+    #[test]
+    fn test_min_confidence_default_is_0_5() {
+        // 默认 0.5: 低于 Analyzed 档上限 (0.70) 的养料不参与 kept
+        let cycle = RsiCycle::default();
+        assert_eq!(cycle.min_confidence, 0.5);
+    }
+
+    #[test]
     fn test_rsi_exam_construct() {
         let root = _InheritedArtifact {
             id: "a0".into(),
@@ -1698,6 +1818,7 @@ mod tests {
         let cycle = RsiCycle {
             evaluator: EvaluatorCoevolution::default(),
             edit_budget: EditBudget::default(),
+            min_confidence: 0.5,
             hidden_fraction: 0.0, // 强制 hidden 为空
             min_nourishment: 4,
         };
@@ -1755,6 +1876,7 @@ mod tests {
         let cycle = RsiCycle {
             evaluator: EvaluatorCoevolution::default(),
             edit_budget: EditBudget::default(),
+            min_confidence: 0.5,
             hidden_fraction: 0.5,
             min_nourishment: 4,
         };
