@@ -499,6 +499,28 @@ pub struct RsiCycleReport {
     pub discard_reason: Option<String>,
     /// 关联算子名 (来自养料内容, 供 ExperienceEntry 路由)。
     pub operator_tags: Vec<String>,
+    /// 故障归因 (ModularRSI 定位) — 哪个模块最可能是故障源。
+    #[serde(default)]
+    pub fault_localization: Option<FaultLocalization>,
+}
+
+/// 故障归因结果 — 定位「哪个 harness 模块最可能是本轮问题的来源」。
+///
+/// 借鉴 ModularRSI (arXiv 2609.14857) 的核心思路: 对比 kept(success) 与
+/// discarded(failure) 两组的模块分布, 差异最大的模块即嫌疑源。将其改造成
+/// visible/hidden 对比 (hidden 是迁移验证集 = 「换一批数据还成不成立」)。
+///
+/// 三算子 (data_rsi / harness_rsi / model_rsi) 是 NeoTrix 的最小模块划分,
+/// 对应 harness 的数据流 / 脚手架 / 模型策略三面。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FaultLocalization {
+    /// 最可疑的模块名 (如 "data_rsi") — 置信度落差最大者。
+    pub suspect_module: String,
+    /// 该模块在 visible 与 hidden 的置信度落差 (hidden_score − visible_score,
+    /// 按该模块子集算)。负值大 = 该模块在迁移时退化最多。
+    pub confidence_drop: f64,
+    /// 各模块的落差明细 (留痕, 供人工审计)。
+    pub per_module: Vec<(String, f64)>,
 }
 
 impl RsiCycleReport {
@@ -506,6 +528,72 @@ impl RsiCycleReport {
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
     }
+}
+
+/// 按内容识别养料所属模块 (data_rsi / harness_rsi / model_rsi / 其他)。
+fn module_of(u: &NourishmentUnit) -> &'static str {
+    let c = u.content.to_lowercase();
+    for kw in ["data_rsi", "harness_rsi", "model_rsi"] {
+        if c.contains(kw) {
+            return kw;
+        }
+    }
+    "other"
+}
+
+/// 定位故障模块: 对比 visible 与 hidden 两侧, 各模块置信度均值之差。
+///
+/// 落选侧 (hidden) 平均置信度显著低于 visible 的模块 ⇒ 它在迁移验证时退化
+/// ⇒ 嫌疑最大。`kept` 为真时落差应普遍接近 0; kept 为假时, 落差最大的
+/// 模块即本轮最可能的故障源。
+///
+/// fail-closed: 任一侧某模块样本不足 (<2) 则不参与落差计算 (避免单样本
+/// 噪声主导归因); 若无可比模块则返回 None (不强编归因)。
+fn localize_fault(
+    visible: &[&NourishmentUnit],
+    hidden: &[&NourishmentUnit],
+    _transfer_ratio: f64,
+    _kept: bool,
+) -> Option<FaultLocalization> {
+    // 收集各模块的两侧置信度
+    let mut vis_by_mod: std::collections::HashMap<&str, Vec<f64>> = Default::default();
+    let mut hid_by_mod: std::collections::HashMap<&str, Vec<f64>> = Default::default();
+    for u in visible {
+        vis_by_mod.entry(module_of(u)).or_default().push(u.confidence);
+    }
+    for u in hidden {
+        hid_by_mod.entry(module_of(u)).or_default().push(u.confidence);
+    }
+
+    let mut per_module: Vec<(String, f64)> = Vec::new();
+    // 只比较两侧都有 ≥2 样本的模块 (可判定, 且抗单样本噪声)
+    for (mod_name, hid) in &hid_by_mod {
+        if hid.len() < 2 {
+            continue;
+        }
+        if let Some(vis) = vis_by_mod.get(mod_name) {
+            if vis.len() < 2 {
+                continue;
+            }
+            let v_avg: f64 = vis.iter().sum::<f64>() / vis.len() as f64;
+            let h_avg: f64 = hid.iter().sum::<f64>() / hid.len() as f64;
+            per_module.push(((*mod_name).to_string(), h_avg - v_avg));
+        }
+    }
+    if per_module.is_empty() {
+        return None; // 无可比模块 ⇒ 不强编归因 (fail-closed)
+    }
+    // 嫌疑最大 = 落差最小 (hidden 相对 visible 退化最多)
+    let (suspect, drop) = per_module
+        .iter()
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .cloned()
+        .map(|(m, d)| (m, d))?;
+    Some(FaultLocalization {
+        suspect_module: suspect,
+        confidence_drop: drop,
+        per_module,
+    })
 }
 
 /// RSI cycle 引擎: 养料 → visible/hidden 切分 → transfer 门 → keep/discard。
@@ -795,6 +883,8 @@ impl RsiCycle {
                     self.min_nourishment
                 )),
                 operator_tags: Vec::new(),
+                // deferred 无 visible/hidden ⇒ 无从归因 (fail-closed)
+                fault_localization: None,
             };
         }
         let (visible, hidden) = self.split(units);
@@ -866,6 +956,11 @@ impl RsiCycle {
 
         let operator_tags = Self::extract_operator_tags(&visible);
 
+        // ── 归因引擎 (ModularRSI arXiv 2609.14857 的定位思路) ──
+        // 回答「哪个 harness 模块导致了这轮失败/成功」: 对比 hidden 与
+        // visible 两侧的模块分布差异, 差异最大者即为嫌疑模块。
+        let fault_localization = localize_fault(&visible, &hidden, transfer_ratio, kept);
+
         RsiCycleReport {
             visible_count: visible.len(),
             hidden_count: hidden.len(),
@@ -876,6 +971,7 @@ impl RsiCycle {
             kept_ids,
             discard_reason,
             operator_tags,
+            fault_localization,
         }
     }
 
@@ -1412,6 +1508,101 @@ mod tests {
             poor.confidence,
             rich.confidence
         );
+    }
+
+    #[test]
+    fn test_fault_localization_identifies_degraded_module() {
+        // data_rsi 模块在 hidden 侧显著退化 ⇒ 它应被指为嫌疑源。
+        //
+        // ⛔ 不走 split(): split 按 hash 分桶, 无法保证每个模块两侧都 ≥2 样本,
+        //    会让归因返回 None 而测试静默通过 (= 假门)。直接构造 visible/hidden
+        //    两组, 保证可判定。
+        let mk = |id: &str, module: &str, conf: f64| NourishmentUnit::new(
+            id.into(),
+            NourishmentKind::MetaRsiOperator,
+            format!("meta_rsi operators=[{module}] gain={conf}"),
+            conf,
+            EvidenceTier::ToolExecuted,
+            format!("kv:meta_rsi/{id}"),
+        );
+        // visible: data_rsi 与 harness_rsi 都高分
+        let vis: Vec<NourishmentUnit> = vec![
+            mk("d1", "data_rsi", 0.9), mk("d2", "data_rsi", 0.9),
+            mk("h1", "harness_rsi", 0.9), mk("h2", "harness_rsi", 0.9),
+        ];
+        // hidden: data_rsi 崩到 0.1, harness_rsi 维持 0.9
+        let hid: Vec<NourishmentUnit> = vec![
+            mk("d3", "data_rsi", 0.1), mk("d4", "data_rsi", 0.1),
+            mk("h3", "harness_rsi", 0.9), mk("h4", "harness_rsi", 0.9),
+        ];
+        let vis_refs: Vec<&NourishmentUnit> = vis.iter().collect();
+        let hid_refs: Vec<&NourishmentUnit> = hid.iter().collect();
+
+        let loc = localize_fault(&vis_refs, &hid_refs, 0.11, false)
+            .expect("两侧各模块均 ≥2 样本, 必可归因");
+
+        assert_eq!(loc.suspect_module, "data_rsi",
+            "退化最多的模块应被指为嫌疑源, 实得 {} (per_module={:?})",
+            loc.suspect_module, loc.per_module);
+        // harness_rsi 落差应 ≈0, data_rsi 落差应大负数
+        let data_drop = loc.per_module.iter().find(|(m, _)| m == "data_rsi").unwrap().1;
+        let harness_drop = loc.per_module.iter().find(|(m, _)| m == "harness_rsi").unwrap().1;
+        assert!(data_drop < -0.5, "data_rsi 落差应显著为负, 实得 {data_drop}");
+        assert!(harness_drop.abs() < 1e-9, "harness_rsi 落差应≈0, 实得 {harness_drop}");
+    }
+
+    #[test]
+    fn test_fault_localization_single_sample_is_not_attributed() {
+        // ⛔ fail-closed: 某模块在任一侧只有 <2 样本 ⇒ 不参与归因
+        // (单样本噪声不得主导归因结论)。
+        let mk = |id: &str, module: &str, conf: f64| NourishmentUnit::new(
+            id.into(), NourishmentKind::MetaRsiOperator,
+            format!("meta_rsi operators=[{module}] gain={conf}"),
+            conf, EvidenceTier::ToolExecuted, format!("kv:meta_rsi/{id}"),
+        );
+        // visible: data_rsi/harness_rsi 各 2 条 (可判定基线) + model_rsi 1 条
+        let vis: Vec<NourishmentUnit> = vec![
+            mk("d1", "data_rsi", 0.9), mk("d2", "data_rsi", 0.9),
+            mk("h1", "harness_rsi", 0.9), mk("h2", "harness_rsi", 0.9),
+            mk("m1", "model_rsi", 0.1),
+        ];
+        // hidden: data_rsi/harness_rsi 各 2 条; model_rsi 仅 1 条 ⇒ 不可比
+        let hid: Vec<NourishmentUnit> = vec![
+            mk("d3", "data_rsi", 0.9), mk("d4", "data_rsi", 0.9),
+            mk("h3", "harness_rsi", 0.9), mk("h4", "harness_rsi", 0.9),
+            mk("m2", "model_rsi", 0.01),
+        ];
+        let vis_refs: Vec<&NourishmentUnit> = vis.iter().collect();
+        let hid_refs: Vec<&NourishmentUnit> = hid.iter().collect();
+
+        let loc = localize_fault(&vis_refs, &hid_refs, 1.0, true).expect("基线模块可判定");
+        assert_ne!(loc.suspect_module, "model_rsi",
+            "单样本模块(model_rsi) 不得成为归因结论");
+        assert!(!loc.per_module.iter().any(|(m, _)| m == "model_rsi"),
+            "单样本模块不得进入 per_module 明细");
+    }
+
+    #[test]
+    fn test_fault_localization_no_comparable_module_is_none() {
+        // 无任何模块两侧都 ≥2 样本 ⇒ 返回 None, 不强编归因
+        let mk = |id: &str| NourishmentUnit::new(
+            id.into(), NourishmentKind::MetaRsiOperator,
+            "meta_rsi operators=[data_rsi]".into(),
+            0.5, EvidenceTier::ToolExecuted, format!("kv:meta_rsi/{id}"),
+        );
+        let units = vec![mk("a"), mk("b")]; // 2 条 < min_nourishment, 但直接调 localize
+        let vis: Vec<&NourishmentUnit> = vec![&units[0]];
+        let hid: Vec<&NourishmentUnit> = vec![&units[1]];
+        // 单样本 => 无可比模块 => None
+        assert_eq!(localize_fault(&vis, &hid, 1.0, true), None);
+    }
+
+    #[test]
+    fn test_report_includes_fault_localization() {
+        // RsiCycleReport 必须携带归因字段 (None 也算, deferred 路径)
+        let cycle = RsiCycle::default();
+        let report = cycle.run_cycle(&[]);
+        assert!(report.fault_localization.is_none(), "deferred 路径无归因");
     }
 
     #[test]
