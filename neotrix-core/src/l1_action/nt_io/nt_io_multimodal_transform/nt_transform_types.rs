@@ -43,8 +43,10 @@ impl VisionAnalyzer for PlaceholderAnalyzer {
 /// 变换配置。
 #[derive(Debug, Clone)]
 pub struct TransformConfig {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
+    ///    `nt_transform_pipeline.rs:27/45` 的生产代码已在读它
+    ///    （`if !self.config.enabled { … }` 两处闸门）。
+    ///    该条由 `rank_unwired_specs.py --stale` 捞出候选、人工核实读点后撤标。
     pub enabled: bool,
     /// 目标模型列表 (空 = 全部模型均 text-only 处理)。
     pub target_models: Vec<String>,
