@@ -589,7 +589,7 @@ def _icon_glyph():
 
 
 def draw_mac_app_icon():
-    """⑥ 彩色 macOS 圆角 App 图标: 超椭圆 squircle · 暖彩对角渐变 · 顶部高光 · 像素龙徽章。"""
+    """⑥ 彩色 macOS 圆角 App 图标: 超椭圆 squircle · 暖彩对角渐变 · nt-sym-082 紧螺旋。"""
     F, PAD, NE = 512, 56, 4.8
 
     # --- 1. 彩色对角渐变 (金→珊瑚→紫) ---
@@ -662,15 +662,50 @@ def draw_mac_app_icon():
                          pg + (255 - pg) * wa // 255,
                          pb + (255 - pb) * wa // 255, 255)
 
-    # --- 5. 像素龙徽章 + 投影 ---
-    g = _icon_glyph()
-    gs = g.resize((44 * 8, 44 * 8), Image.NEAREST)   # 352×352 crisp pixels
-    sh = Image.new("RGBA", gs.size, (60, 16, 8, 255))
-    sh.putalpha(gs.split()[3].point(lambda v: v * 140 // 255))
-    sh = sh.filter(ImageFilter.GaussianBlur(6))
-    gx, gy = (F - gs.width) // 2, (F - gs.height) // 2 - 10
-    chrome.alpha_composite(sh, (gx, gy + 8))
-    chrome.alpha_composite(gs, (gx, gy))
+    # --- 5. nt-sym-082 紧螺旋 (直接绘制在 512×512 背景上) ---
+    def _bezier(p0, p1, p2, p3, n=12):
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            u = 1 - t
+            x = u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0]
+            y = u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]
+            pts.append((x, y))
+        return pts
+
+    # nt-sym-082 SVG 路径 (registry.json:794)
+    svg_segs = [
+        ((19, 12), (19, 15.8), (15.8, 19), (12, 19)),
+        ((12, 19), (7.5, 19), (4.5, 16), (4.5, 12)),
+        ((4.5, 12), (4.5, 8), (7.5, 5), (11, 5)),
+        ((11, 5), (14, 5), (16, 7), (16, 9.5)),
+        ((16, 9.5), (16, 12), (14, 13.5), (11.5, 13.5)),
+        ((11.5, 13.5), (9.5, 13.5), (8, 12.3), (8, 10.8)),
+        ((8, 10.8), (8, 9.5), (9, 8.5), (10.2, 8.5)),
+    ]
+    # 映射: SVG 14.5×14 → 图标 350×350, 居中
+    scale = 24.0
+    svg_cx, svg_cy = 11.75, 12.0
+    cx, cy = F // 2, F // 2
+    gold = [(240, 227, 196), (214, 172, 88), (194, 147, 63)]
+
+    sd = ImageDraw.Draw(chrome)
+    all_pts = []
+    for seg in svg_segs:
+        all_pts.extend(_bezier(seg[0], seg[1], seg[2], seg[3], n=16))
+    for i in range(len(all_pts) - 1):
+        t = i / max(len(all_pts) - 2, 1)
+        if t < 0.5:
+            c = gold[0]
+        elif t < 0.8:
+            c = gold[1]
+        else:
+            c = gold[2]
+        x0 = cx + (all_pts[i][0] - svg_cx) * scale
+        y0 = cy + (all_pts[i][1] - svg_cy) * scale
+        x1 = cx + (all_pts[i + 1][0] - svg_cx) * scale
+        y1 = cy + (all_pts[i + 1][1] - svg_cy) * scale
+        sd.line([(round(x0), round(y0)), (round(x1), round(y1))], fill=c, width=18)
 
     # 整体 squircle alpha
     chrome.putalpha(icon_a)
