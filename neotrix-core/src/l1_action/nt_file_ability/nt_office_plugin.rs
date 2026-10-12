@@ -60,6 +60,13 @@ pub trait OfficeBackend {
     /// 是否可用（二进制在位）。不可用的后端**跳过**，不 spawn。
     fn available(&self) -> bool;
 
+    /// 本后端**能否吃这个输入文件**（按扩展名）。
+    ///
+    /// ⛔ 这是**必需**而非优化：wordcraft 没有 xlsx/pptx 引擎、`render` 也不吃 pdf
+    /// （实测 `unsupported format .pdf`）⇒ 不按格式过滤就等于让一个必然失败的
+    /// 后端排在真能干活的后端前面。
+    fn supports_input(&self, kv: &HashMap<String, String>) -> bool;
+
     /// 本后端能服务的 op 子集（能力表与实现之间的对账依据）。
     ///
     /// ⛔ 返回 `Vec` 而非 `&'static [&str]`：genOffice 的 op 名是从它的 op 表
@@ -83,6 +90,10 @@ impl OfficeBackend for GenOfficeBackend {
 
     fn available(&self) -> bool {
         nt_genoffice::genoffice_available()
+    }
+
+    fn supports_input(&self, _kv: &HashMap<String, String>) -> bool {
+        true
     }
 
     fn ops(&self) -> Vec<&'static str> {
@@ -110,6 +121,30 @@ impl OfficeBackend for WordCraftBackend {
         nt_wordcraft::wordcraft_available()
     }
 
+    /// 白名单只收**实测过或上游明确列为可导入**的文稿扩展名。
+    ///
+    /// 实测（2026-10-12）：docx/html/txt 渲染 rc=0；pdf `unsupported format`；
+    /// xlsx/pptx 无引擎。`tex` 上游列在导入面但**渲染未实测** ⇒ 刻意不收，
+    /// 让它回落到 genOffice（保守白名单：宁可少接，不可假装能接）。
+    fn supports_input(&self, kv: &HashMap<String, String>) -> bool {
+        let key = if kv.contains_key("path") {
+            "path"
+        } else {
+            "input"
+        };
+        let Some(v) = kv.get(key).filter(|v| !v.is_empty()) else {
+            return true; // 无路径键（如 convert 缺参）⇒ 交给后续 fail-closed 判定
+        };
+        let ext = std::path::Path::new(v)
+            .extension()
+            .map(|e| e.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        matches!(
+            ext.as_str(),
+            "docx" | "doc" | "odt" | "rtf" | "html" | "htm" | "md" | "markdown" | "txt"
+        )
+    }
+
     fn ops(&self) -> Vec<&'static str> {
         WORDCRAFT_OPS.to_vec()
     }
@@ -128,29 +163,23 @@ impl OfficeBackend for WordCraftBackend {
             "render" => {
                 let path = std::path::PathBuf::from(need("path")?);
                 let out = std::path::PathBuf::from(need("out")?);
-                let (page, scale) = nt_wordcraft::render_args_from_kv(kv).map_err(|e| e.to_string())?;
-                nt_wordcraft::wordcraft_render_pages(
-                    &path,
-                    &out,
-                    page,
-                    scale.as_deref(),
-                )
-                .map_err(|e| e.to_string())
+                let (page, scale) =
+                    nt_wordcraft::render_args_from_kv(kv).map_err(|e| e.to_string())?;
+                nt_wordcraft::wordcraft_render_pages(&path, &out, page, scale.as_deref())
+                    .map_err(|e| e.to_string())
             }
             "convert" => {
                 let input = std::path::PathBuf::from(need("input")?);
                 let out = std::path::PathBuf::from(need("out")?);
                 let to = kv.get("to").filter(|v| !v.is_empty()).map(|s| s.as_str());
-                let msg = nt_wordcraft::wordcraft_convert(&input, to, &out)
-                    .map_err(|e| e.to_string())?;
+                let msg =
+                    nt_wordcraft::wordcraft_convert(&input, to, &out).map_err(|e| e.to_string())?;
                 // 该命令的成功信息在 stderr、stdout 为空（实测）⇒ 原样带出，
                 // 不伪造成 JSON 字段。
                 Ok(serde_json::json!({ "wrote": out.to_string_lossy(), "note": msg }))
             }
-            "inspect" => {
-                nt_wordcraft::wordcraft_inspect(std::path::Path::new(&need("path")?))
-                    .map_err(|e| e.to_string())
-            }
+            "inspect" => nt_wordcraft::wordcraft_inspect(std::path::Path::new(&need("path")?))
+                .map_err(|e| e.to_string()),
             "text" => {
                 let t = nt_wordcraft::wordcraft_text(std::path::Path::new(&need("path")?))
                     .map_err(|e| e.to_string())?;
@@ -192,9 +221,18 @@ pub const OFFICE_OP_TABLE: &[(&str, &[&str])] = &[
     ("pdf_read", &["genoffice"]),
     ("merge", &["genoffice"]),
     ("guide", &["genoffice"]),
-    // ── 重名但契约一致 ⇒ 走链，genoffice 优先、wordcraft 回落 ──
+    // ── 重名但契约一致 ⇒ 走链。后端顺序**按实测保真度定，不按偏好定**：
+    //
+    // render：**wordcraft 优先**。实测 genOffice 渲染器忽略强制分页
+    //   （`<w:br w:type="page"/>`）：2/5/10 个分页符的文档它都只出 **1 张 PNG**
+    //   且返回 `status: ok` ⇒ 属「报绿但结构上不可能对」；同一文档 wordcraft 判
+    //   2/5/10 页全对，13 页长文档 0.69s vs genOffice 2.57s，且不需 .app/xvfb。
+    //   xlsx/pptx/pdf 由 `supports_input` 把 wordcraft 滤掉 ⇒ 自动落到 genOffice。
+    //
+    // convert：**genoffice 优先**（覆盖面更广、已被本仓 18-op e2e 长期覆盖），
+    //   wordcraft 只作回落，且其无 `--to` ⇒ 已强制核对 `to` 与 out 扩展名。
     ("convert", &["genoffice", "wordcraft"]),
-    ("render", &["genoffice", "wordcraft"]),
+    ("render", &["wordcraft", "genoffice"]),
     // ── wordcraft 独有：块结构 / 纯文本 / 命令目录 ──
     ("inspect", &["wordcraft"]),
     ("text", &["wordcraft"]),
@@ -249,6 +287,10 @@ fn run_chain(
             tried.push(serde_json::json!({ "backend": name, "result": "未声明该 op" }));
             continue;
         }
+        if !b.supports_input(kv) {
+            tried.push(serde_json::json!({ "backend": name, "result": "不支持该输入格式" }));
+            continue;
+        }
         match b.run(op, kv) {
             Ok(v) => {
                 if pending {
@@ -268,7 +310,9 @@ fn run_chain(
     }
 
     Err(match first_err {
-        Some(e) => format!("office op `{op}` 全后端失败；首个可用后端的错误（根因）：{e}；尝试记录：{tried:?}"),
+        Some(e) => format!(
+            "office op `{op}` 全后端失败；首个可用后端的错误（根因）：{e}；尝试记录：{tried:?}"
+        ),
         None => format!(
             "office op `{op}` 没有任何可用后端（链 {:?}）；尝试记录：{tried:?}",
             chain
@@ -412,6 +456,7 @@ mod tests {
         name: &'static str,
         ops: &'static [&'static str],
         avail: bool,
+        accepts: bool,
         result: Result<Value, String>,
     }
 
@@ -422,6 +467,9 @@ mod tests {
         fn available(&self) -> bool {
             self.avail
         }
+        fn supports_input(&self, _kv: &HashMap<String, String>) -> bool {
+            self.accepts
+        }
         fn ops(&self) -> Vec<&'static str> {
             self.ops.to_vec()
         }
@@ -430,8 +478,30 @@ mod tests {
         }
     }
 
-    fn fake(name: &'static str, ops: &'static [&'static str], avail: bool, result: Result<Value, String>) -> Box<Fake> {
-        Box::new(Fake { name, ops, avail, result })
+    fn fake(
+        name: &'static str,
+        ops: &'static [&'static str],
+        avail: bool,
+        result: Result<Value, String>,
+    ) -> Box<Fake> {
+        Box::new(Fake {
+            name,
+            ops,
+            avail,
+            accepts: true,
+            result,
+        })
+    }
+
+    /// 不接受该输入格式的后端（用来验格式过滤）。
+    fn fake_rejecting(name: &'static str, result: Result<Value, String>) -> Box<Fake> {
+        Box::new(Fake {
+            name,
+            ops: ALL,
+            avail: true,
+            accepts: false,
+            result,
+        })
     }
 
     const ALL: &[&str] = &["render", "convert", "inspect", "text", "commands"];
@@ -494,22 +564,98 @@ mod tests {
         }
     }
 
-    /// ⛔ 变异证据：把 `render` 的链删成只有 genoffice ⇒ **必须变红**。
-    /// 这是整个改动的存在理由（genOffice 的 render 在无头环境是空的）。
+    /// ⛔ 变异证据：把 `render` 的链换回 genoffice 优先 ⇒ **必须变红**。
+    ///
+    /// 顺序**不是偏好**：实测 genOffice 渲染器忽略强制分页（2/5/10 个分页符的
+    /// 文档都只出 1 张 PNG 且 `status: ok`），wordcraft 全判对 ⇒ 主后端必须是
+    /// wordcraft，genOffice 只作回落。
     #[test]
-    fn render必须保留wordcraft第二后端() {
+    fn render主后端必须是wordcraft() {
         let chain = office_backend_chain("render").expect("render 必须在表内");
         assert_eq!(
             chain,
-            &["genoffice", "wordcraft"],
-            "render 的回落链被改动 —— 这是本次接入的核心断言"
+            &["wordcraft", "genoffice"],
+            "render 的后端顺序被改动 —— 主后端必须是有分页正确性实证的那个"
         );
     }
 
-    /// ⛔ 变异证据：把 `convert` 里的 wordcraft 摘掉 ⇒ 必须变红。
+    /// convert 反向：genOffice 覆盖面更广且被本仓 e2e 长期覆盖 ⇒ 它优先。
     #[test]
-    fn convert必须保留双后端() {
-        assert_eq!(office_backend_chain("convert"), Some(&["genoffice", "wordcraft"][..]));
+    fn convert主后端必须是genoffice() {
+        assert_eq!(
+            office_backend_chain("convert"),
+            Some(&["genoffice", "wordcraft"][..])
+        );
+    }
+
+    /// 格式过滤：wordcraft 没有 xlsx/pptx 引擎 ⇒ **不得**被派去渲表格/幻灯。
+    /// ⛔ 变异证据：去掉 `supports_input` 的过滤 ⇒ 本用例**必须变红**。
+    #[test]
+    fn wordcraft主后端遇到xlsx必须让位() {
+        let w = fake_rejecting("wordcraft", Err("SENTINEL-XLSX-RAN".into()));
+        let g = fake("genoffice", ALL, true, Ok(serde_json::json!({"pages": 3})));
+        let refs: Vec<&dyn OfficeBackend> = vec![w.as_ref(), g.as_ref()];
+        let out = execute_on(&refs, "render", &kv(&[("path", "book.xlsx"), ("out", "d")]))
+            .expect("xlsx 应落到 genoffice");
+        let core_cap::CapabilityOutput::Kv(m) = out else {
+            panic!("应为 Kv 输出")
+        };
+        assert_eq!(
+            m.get("backend").map(String::as_str),
+            Some("genoffice"),
+            "wordcraft 没有 xlsx 引擎，xlsx 必须由 genoffice 渲染"
+        );
+        // ⛔ 不能只断言最终后端：去掉格式过滤后，wordcraft 会**先跑再失败**，
+        // 最终仍落到 genoffice ⇒ 只断言 backend 是不咬人的测试（变异④曾暴露）。
+        // 正确判据：**被格式过滤 ≠ 失败** ⇒ 过滤生效时不得记回落原因。
+        assert!(
+            !m.contains_key("fallback_reason"),
+            "格式过滤不是失败：过滤生效时不该有回落原因（去掉过滤则会先跑再失败），实得 {m:?}"
+        );
+    }
+
+    /// 反向：docx 落在 wordcraft（它支持，且分页已实证正确）。
+    #[test]
+    fn wordcraft主后端接docx() {
+        let w = fake("wordcraft", ALL, true, Ok(serde_json::json!({"pages": 2})));
+        let g = fake("genoffice", ALL, true, Err("SENTINEL-GENOFFICE-RAN".into()));
+        let refs: Vec<&dyn OfficeBackend> = vec![w.as_ref(), g.as_ref()];
+        let out = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
+            .expect("docx 应由 wordcraft 渲染");
+        let core_cap::CapabilityOutput::Kv(m) = out else {
+            panic!("应为 Kv 输出")
+        };
+        assert_eq!(m.get("backend").map(String::as_str), Some("wordcraft"));
+        assert!(!m.contains_key("fallback_reason"), "主后端成功不该记回落");
+    }
+
+    /// 真实后端的格式白名单（不走 fake，直接验生产实现）。
+    #[test]
+    fn wordcraft格式白名单符合实测() {
+        use std::path::Path;
+        let b = WordCraftBackend;
+        // 实测 rc=0
+        for ok in [
+            "a.docx",
+            "a.html",
+            "a.txt",
+            "a.md",
+            "a.odt",
+            "a.rtf",
+            "a.markdown",
+        ] {
+            assert!(b.supports_input(&kv(&[("path", ok)])), "{ok} 应在白名单内");
+        }
+        // 实测 unsupported format / 无引擎
+        for no in ["a.pdf", "a.xlsx", "a.pptx", "a.tex"] {
+            assert!(!b.supports_input(&kv(&[("path", no)])), "{no} 不得进白名单");
+        }
+        // convert 的输入键是 input，不是 path
+        assert!(b.supports_input(&kv(&[("input", "a.docx")])));
+        assert!(!b.supports_input(&kv(&[("input", "a.xlsx")])));
+        // genoffice 全格式
+        assert!(GenOfficeBackend.supports_input(&kv(&[("path", "a.xlsx")])));
+        let _ = Path::new("");
     }
 
     /// `info` **不得**进链 —— 两边载荷语义不同，合并会制造同名不同形。
@@ -542,8 +688,8 @@ mod tests {
         let a = fake("genoffice", ALL, true, Ok(serde_json::json!({"ok": 1})));
         let b = fake("wordcraft", ALL, true, Ok(serde_json::json!({"ok": 2})));
         let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
-        let out = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
-            .expect("应成功");
+        let out =
+            execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")])).expect("应成功");
         let core_cap::CapabilityOutput::Kv(m) = out else {
             panic!("应为 Kv 输出")
         };
@@ -554,7 +700,12 @@ mod tests {
     /// ⛔ 变异证据：删掉 `pending`/续跑逻辑（首个失败即 return Err）⇒ 必须变红。
     #[test]
     fn 首后端失败则回落第二后端() {
-        let a = fake("genoffice", ALL, true, Err("genoffice: 需要 GUI 进程".into()));
+        let a = fake(
+            "genoffice",
+            ALL,
+            true,
+            Err("genoffice: 需要 GUI 进程".into()),
+        );
         let b = fake("wordcraft", ALL, true, Ok(serde_json::json!({"pages": 3})));
         let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
         let out = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
@@ -564,22 +715,30 @@ mod tests {
         };
         assert_eq!(m.get("backend").map(String::as_str), Some("wordcraft"));
         let reason = m.get("fallback_reason").expect("回落必须留痕");
-        assert!(reason.contains("GUI"), "回落原因要指向真实失败，实得 {reason}");
+        assert!(
+            reason.contains("GUI"),
+            "回落原因要指向真实失败，实得 {reason}"
+        );
     }
 
     #[test]
     fn 不可用后端被跳过且不spawn() {
         // ⚠️ 不能用 `panic!(..)` 当探针：实参**立即求值** ⇒ 会先炸，等于没测到「跳过」。
         // 这里给一个哨兵值，若真被 run 则结果里会出现它，断言即可见。
-        let a = fake("genoffice", ALL, false, Err("SENTINEL-UNAVAILABLE-RAN".into()));
-        let b = fake("wordcraft", ALL, true, Ok(serde_json::json!({"pages": 1})));
+        let a = fake(
+            "wordcraft",
+            ALL,
+            false,
+            Err("SENTINEL-UNAVAILABLE-RAN".into()),
+        );
+        let b = fake("genoffice", ALL, true, Ok(serde_json::json!({"pages": 1})));
         let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
-        let out = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
-            .expect("应成功");
+        let out =
+            execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")])).expect("应成功");
         let core_cap::CapabilityOutput::Kv(m) = out else {
             panic!("应为 Kv 输出")
         };
-        assert_eq!(m.get("backend").map(String::as_str), Some("wordcraft"));
+        assert_eq!(m.get("backend").map(String::as_str), Some("genoffice"));
         assert!(
             !m.contains_key("fallback_reason"),
             "「未安装」不是失败，不该被记成回落原因"
@@ -594,15 +753,18 @@ mod tests {
     /// ⛔ 变异证据：改成返回最后一个错误 ⇒ 必须变红。
     #[test]
     fn 全链失败报首个可用后端的错误() {
-        let a = fake("genoffice", ALL, true, Err("ROOT-CAUSE-genoffice".into()));
-        let b = fake("wordcraft", ALL, true, Err("secondary-wordcraft".into()));
+        let a = fake("wordcraft", ALL, true, Err("ROOT-CAUSE-wordcraft".into()));
+        let b = fake("genoffice", ALL, true, Err("secondary-genoffice".into()));
         let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
         let e = execute_on(&refs, "render", &kv(&[("path", "a.docx")]))
             .expect_err("两后端都失败必须 Err");
         let msg = e.to_string();
-        assert!(msg.contains("ROOT-CAUSE-genoffice"), "必须报首错，实得 {msg}");
         assert!(
-            !msg.contains("secondary-wordcraft") || msg.contains("尝试记录"),
+            msg.contains("ROOT-CAUSE-wordcraft"),
+            "必须报首错，实得 {msg}"
+        );
+        assert!(
+            !msg.contains("secondary-genoffice") || msg.contains("尝试记录"),
             "次错只能出现在尝试记录里，不许顶替根因"
         );
     }
@@ -614,10 +776,7 @@ mod tests {
         let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
         let e = execute_on(&refs, "render", &kv(&[("path", "a.docx")]))
             .expect_err("全都不可用必须 Err");
-        assert!(
-            e.to_string().contains("没有任何可用后端"),
-            "实得 {e}"
-        );
+        assert!(e.to_string().contains("没有任何可用后端"), "实得 {e}");
         assert!(
             !e.to_string().contains("SENTINEL"),
             "不可用后端绝不该被 run（哨兵不该出现在尝试记录里），实得 {e}"
@@ -636,7 +795,12 @@ mod tests {
         // 构造一个**不含 render** 的 wordcraft 后端：`render` 的链里虽有它，
         // 但它没声明该 op ⇒ 必须在调用 run() 之前就被挡住。
         const NO_RENDER: &[&str] = &["inspect", "text", "commands"];
-        let w = fake("wordcraft", NO_RENDER, true, Err("SENTINEL-UNDECLARED-RAN".into()));
+        let w = fake(
+            "wordcraft",
+            NO_RENDER,
+            true,
+            Err("SENTINEL-UNDECLARED-RAN".into()),
+        );
         let refs: Vec<&dyn OfficeBackend> = vec![w.as_ref()];
         let e = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
             .expect_err("没有后端声明该 op ⇒ 必须 Err");
@@ -677,7 +841,9 @@ mod tests {
     fn execute拒绝非Kv输入() {
         use crate::l0_substrate::nt_core_capability_types::UnifiedCapability as _;
         let cap = OfficePluginCapability::new();
-        assert!(cap.execute(core_cap::CapabilityInput::Text("hi".into())).is_err());
+        assert!(cap
+            .execute(core_cap::CapabilityInput::Text("hi".into()))
+            .is_err());
     }
 
     #[test]
