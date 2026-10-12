@@ -36,12 +36,14 @@
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 BASELINE = REPO / "scripts" / "unwired-spec-baseline.txt"
+NONDEBT = REPO / ".neotrix" / "unwired-spec-nondebt.tsv"
 MARKER = "nt-unwired-spec"
 SCAN = ("crates", "neotrix-core")
 
@@ -76,6 +78,20 @@ def read_baseline() -> int | None:
         return None
 
 
+def read_nondebt() -> set[tuple[str, str]]:
+    """读「已复核非欠债」清单 ⇒ (相对路径, 字段名)。"""
+    if not NONDEBT.exists():
+        return set()
+    out: set[tuple[str, str]] = set()
+    for line in NONDEBT.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 2:
+            out.add((parts[0].strip(), parts[1].strip()))
+    return out
+
+
 def selftest() -> int:
     """证明门会失败：现值 > 基线 ⇒ 报红；现值 <= 基线 ⇒ 放行。"""
     base = 100
@@ -107,6 +123,24 @@ def main() -> int:
         print(f"[unwired-spec] 基线已更新为 {total}")
         return 0
 
+    # 扣除「已复核非欠债」：它们带标记但不是接线工作，计入会让数字虚高。
+    nondebt = read_nondebt()
+    nondebt_paths = {rel for rel, _ in nondebt}
+    debt_total = 0
+    matched = set()
+    for rel, count in per_file.items():
+        if rel not in nondebt_paths:
+            debt_total += count
+            continue
+        n = 0
+        text = (REPO / rel).read_text(encoding="utf-8", errors="replace")
+        for _, field in [kv for kv in nondebt if kv[0] == rel]:
+            # 该字段是否**仍带**标记（带则扣除）
+            if re.search(rf"nt-unwired-spec[^\n]*\n(?:[^\n]*\n){{0,3}}?\s*pub\s+{re.escape(field)}\s*:", text):
+                n += 1
+                matched.add((rel, field))
+        debt_total += count - n
+
     prefix = "[unwired-spec]"
     if baseline is None:
         print(f"{prefix} 无基线文件（{BASELINE.relative_to(REPO)}）⇒ 当前 {total} 处。")
@@ -118,7 +152,15 @@ def main() -> int:
         print(f"{prefix} 新增未接线规格必须**显式登记**（带日期实测 + 勿删理由），不许静默堆积。")
         return 1
 
-    print(f"{prefix} PASS {total} 处（基线 {baseline}）" + ("" if total == baseline else f" ← 已收紧 {baseline - total} 处，可重跑 --update-baseline"))
+    print(
+        f"{prefix} 标记总数 {total}（基线 {baseline}）｜已复核非欠债 {len(matched)}"
+        f"｜**真实欠债 {debt_total}**"
+    )
+    if total < baseline:
+        print(f"{prefix}   ← 已收紧 {baseline - total} 处，可重跑 --update-baseline")
+    if total > baseline:
+        print(f"{prefix} FAIL —— 新增 {total - baseline} 处未接线规格（未登记即视为新增欠债）")
+        return 1
     if args.top:
         for rel, n in sorted(per_file.items(), key=lambda kv: -kv[1])[: args.top]:
             print(f"{prefix}   {n:4d}  {rel}")

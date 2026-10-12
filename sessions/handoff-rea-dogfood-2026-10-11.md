@@ -472,6 +472,46 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
 6. 真正可接线（**目前 0 条**）
 
 
+## 4.18 第十六轮：结清与清理（本会话收尾）
+
+### ① ratchet 加「已复核非欠债」账（`.neotrix/unwired-spec-nondebt.tsv`）
+
+在此之前，ratchet 的数字混着两类完全不同的东西：真欠债（要接线/要功能）与
+**已复核过的非欠债**（已裁定不得动 / 功能未做 / 派生副本 / 重复债）。
+留着它们计入，数字回答不了「还剩多少事要做」。
+
+现输出：**标记总数 157 ｜已复核非欠债 20 ｜真实欠债 137**。
+清单里每条都带**裁定类别 + 证据**，不是「我不想做」的登记。
+
+### ② 归因自动化到此为止（结论，非建议）
+
+- `self.<field>` 且所处 `impl` == 定义类型 ⇒ 可自动确证（实测 0 条命中该形态）
+- 再往下需解析**局部变量/参数类型**，误判风险陡增
+
+⇒ 实测数据：剩余「有 access 命中」的候选里，同名异型占多数
+（`FileEnhanceOutput::success` 命中的是 `impl TerminalObservation` 的 `self.success`；
+`LifecycleRule::enabled`、`CleanupConfig::dry_run` 同理）。
+⛔ **不再增强字段名匹配** —— 用不可靠判据批量改标注会制造假绿。
+
+### ③ MCP 逐工具接线：结清为「已立项，待排期」
+
+调查结论（不是猜测）：
+- MCP 是**按 server** 注册（`mcp__<server>`），而一个 server 有多个 tool、
+  **各有各的 schema** ⇒ 「给 manifest 填一个 schema」本身错；
+- `nt_plugins::invoke` 走**裸 spawn**，不说 JSON-RPC ⇒ MCP 工具**无法被调用**；
+- `McpStdioSession::call_tool` 存在但未接线，且 **async** vs `invoke` 的 **sync**
+  ⇒ 需要 async 桥（候选：阻塞运行时 / 独立线程+channel / 把 invoke 改 async 逐层改）。
+
+⇒ 这违反蓝图 P3「MCP 走与 P2 同一条 registry 和 invoke path」，
+属**独立功能项目**，不是接线。当前做法：`readiness()` 有一条 **Advisory**
+如实显示「MCP 已注册 N 个 server，但逐工具调用未接线」⇒ 不假装可用，也不谎报。
+
+### ④ 剩余 45 条候选：结清为「接线时顺手复核」
+
+不逐条做（自动化已到边界，人工逐条约 10 轮，产出主要是「标错了」）。
+改为：**接线任一批次时顺手跑 `--audit`**，若相关字段已被接入则当场撤标。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。

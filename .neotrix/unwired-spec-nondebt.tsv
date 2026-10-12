@@ -1,0 +1,31 @@
+# 已复核「非欠债」清单 —— 从 ratchet 主数字里扣除（2026-10-12）
+#
+# 这些条目带 nt-unwired-spec 标记，但经**逐条读实现**复核后确认它们
+# **不是「接线工作」**，属已裁定/功能未做/重复/派生副本。留着它们计入
+# 欠债会让数字虚高，回答不了「还剩多少事要做」。
+#
+# 列（tab 分隔）：
+#   1  path     文件路径
+#   2  field    字段名
+#   3  裁定      类别
+#   4  理由      证据
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_adaptive_rag.rs	fts_limit_multiplier	已裁定	struct 裁定：接线会替换现役 RRF ⇒ 回归检索质量；需 owner 决策
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_adaptive_rag.rs	rerank_weight_fts	已裁定	同上；同名异型 hybrid_search 会导致改错函数
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_adaptive_rag.rs	rerank_weight_embed	已裁定	同上
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_adaptive_rag.rs	cache_ttl_secs	已裁定	同上
+neotrix-core/src/l2_perception/nt_core_hcube/dream_consolidation.rs	replay_batch_size	B类·功能未做	实现里无「回放批次」步骤
+neotrix-core/src/l2_perception/nt_core_hcube/dream_consolidation.rs	dream_cycles_per_consolidation	B类·功能未做	实现里无循环计数器
+neotrix-core/src/l2_perception/nt_core_hcube/dream_consolidation.rs	prediction_horizon	B类·功能未做	实现里无预测步长
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs	is_executable	B类·上游未接	BinaryAnalyzer 生产零调用方
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs	is_writable	B类·上游未接	同上
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs	is_readable	B类·上游未接	同上
+neotrix-core/src/l1_action/nt_media/streaming/types.rs	chunk_size	派生副本	活旋钮是 DownloadConfig.max_chunk_bytes（engine.rs:290）；本字段只被写入
+neotrix-core/src/l1_action/nt_media/streaming/types.rs	concurrency	派生副本	活旋钮是 DownloadConfig.max_concurrent（engine.rs:297）
+neotrix-core/src/l6_meta/nt_meta/monitor.rs	compilation_stable	派生副本	monitor.rs:157 的真实逻辑用 last.compilation_ok
+neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/model_pool.rs	requires_api_key	疑似重复债	生产读点在 selection.rs:280，读的是另一类型 FreeModelEntry 的同名字段
+neotrix-core/src/l6_meta/nt_meta/self_model.rs	has_unsafe	B类·写入已实现	生产写入 scanner.rs:260；全仓无读取
+neotrix-core/src/l6_meta/nt_meta/self_model.rs	has_todos	B类·写入已实现	生产写入 scanner.rs:261；全仓无读取
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_diagnostics/types.rs	has_issue	B类·写入已实现	生产写入 monitor.rs:226；无读取
+neotrix-core/src/l5_cognition/nt_mind/nt_mind/reason/cognitive_map.rs	bidirectional	未实现	grep 命中全为同名噪音
+neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/network_diagnostics/types.rs	reversible	未实现	命中是另一类型构造器 ToolSpec::reversible
+neotrix-core/src/l1_action/nt_io/nt_io_agent_loop/nt_loop_types.rs	success	写入并被复制	checkpoint.rs:523 生产复制 inv.success；消费侧下一跳待查
