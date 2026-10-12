@@ -359,23 +359,281 @@ impl BinaryAnalyzer {
     // PE Parsing Helpers
     // ============================================================================
 
-    fn read_pe_entry(&self, _data: &[u8]) -> u64 {
-        0x400000
+    /// PE 头定位: (coff_header 偏移, is_pe32plus)。
+    ///
+    /// 布局: DOS 头 (e_lfanew @0x3C) → "PE\0\0" → COFF(20B) → 可选头 → 节表。
+    /// 非 PE / 越界 ⇒ None (fail-closed)。
+    fn pe_header(data: &[u8]) -> Option<(usize, bool)> {
+        if data.get(0..2) != Some(b"MZ") {
+            return None;
+        }
+        let lfanew = Self::rd_u32le(data, 0x3C)? as usize;
+        if data.get(lfanew..lfanew + 4)? != b"PE\0\0" {
+            return None;
+        }
+        // 可选头 magic: 0x10B=PE32, 0x20B=PE32+
+        let opt_off = lfanew + 4 + 20;
+        let magic = Self::rd_u16le(data, opt_off)?;
+        let is64 = match magic {
+            0x010B => false,
+            0x020B => true,
+            _ => return None,
+        };
+        Some((lfanew, is64))
     }
-    fn read_pe_timestamp(&self, _data: &[u8]) -> u64 {
-        0
+
+    /// 节表起始偏移 (coff + 20 + SizeOfOptionalHeader)。
+    fn pe_section_table_off(data: &[u8], lfanew: usize) -> Option<usize> {
+        let opt_size = Self::rd_u16le(data, lfanew + 4 + 16)? as usize;
+        let off = lfanew + 4 + 20 + opt_size;
+        if off > data.len() {
+            return None;
+        }
+        Some(off)
     }
-    fn read_pe_image_size(&self, _data: &[u8]) -> u64 {
-        0
+
+    /// entry: 可选头 AddressOfEntryPoint (PE32 @+16, PE32+ @+16 同位置 RVA)。
+    fn read_pe_entry(&self, data: &[u8]) -> u64 {
+        let Some((lfanew, is64)) = Self::pe_header(data) else {
+            return 0;
+        };
+        let opt = lfanew + 4 + 20;
+        let rva = if is64 {
+            Self::rd_u32le(data, opt + 16).unwrap_or(0) as u64
+        } else {
+            Self::rd_u32le(data, opt + 16).unwrap_or(0) as u64
+        };
+        if rva == 0 {
+            return 0;
+        }
+        // ImageBase: PE32 u32 @+28, PE32+ u64 @+24。须按位宽读, 否则 PE32
+        // 会把紧随其后的 SectionAlignment 一并读进来 (0x400000+0x1000)。
+        let image_base = if is64 {
+            Self::rd_u64le(data, opt + 24).unwrap_or(0)
+        } else {
+            Self::rd_u32le(data, opt + 28).unwrap_or(0) as u64
+        };
+        rva + image_base
     }
-    fn parse_pe_sections(&self, _data: &[u8]) -> Vec<SectionInfo> {
-        vec![]
+
+    /// COFF 头 TimeDateStamp (真实字节, 取代恒 0)。
+    fn read_pe_timestamp(&self, data: &[u8]) -> u64 {
+        let Some((lfanew, _)) = Self::pe_header(data) else {
+            return 0;
+        };
+        Self::rd_u32le(data, lfanew + 4 + 4).unwrap_or(0) as u64
     }
-    fn parse_pe_imports(&self, _data: &[u8]) -> Vec<ImportInfo> {
-        vec![]
+
+    /// 可选头 SizeOfImage。
+    fn read_pe_image_size(&self, data: &[u8]) -> u64 {
+        let Some((lfanew, _)) = Self::pe_header(data) else {
+            return 0;
+        };
+        Self::rd_u32le(data, lfanew + 4 + 20 + 56).unwrap_or(0) as u64
     }
-    fn parse_pe_exports(&self, _data: &[u8]) -> Vec<ExportInfo> {
-        vec![]
+
+    /// 解析 PE 节表 (每节 40B: Name[8] + VirtualSize/VA/RawSize/RawPtr + ... + Characteristics)。
+    fn parse_pe_sections(&self, data: &[u8]) -> Vec<SectionInfo> {
+        let Some((lfanew, _)) = Self::pe_header(data) else {
+            return Vec::new();
+        };
+        let nsec = Self::rd_u16le(data, lfanew + 4 + 2).unwrap_or(0) as usize;
+        let Some(tbl) = Self::pe_section_table_off(data, lfanew) else {
+            return Vec::new();
+        };
+        if nsec == 0 || nsec > 96 {
+            return Vec::new(); // 畸形防护
+        }
+        let mut out = Vec::with_capacity(nsec);
+        for i in 0..nsec {
+            let b = tbl + i * 40;
+            let Some(name_raw) = data.get(b..b + 8) else { break };
+            let name_end = name_raw.iter().position(|c| *c == 0).unwrap_or(8);
+            let name = String::from_utf8_lossy(&name_raw[..name_end]).into_owned();
+            let (Some(vsize), Some(va), Some(rsize), Some(rptr)) = (
+                Self::rd_u32le(data, b + 8),
+                Self::rd_u32le(data, b + 12),
+                Self::rd_u32le(data, b + 16),
+                Self::rd_u32le(data, b + 20),
+            ) else {
+                break;
+            };
+            let chars = Self::rd_u32le(data, b + 36).unwrap_or(0) as u64;
+            out.push(SectionInfo {
+                name,
+                virtual_address: va as u64,
+                virtual_size: vsize as u64,
+                size_of_raw_data: rsize as u64,
+                pointer_to_raw_data: rptr as u64,
+                characteristics: Self::pe_section_flags(chars),
+            });
+        }
+        out
+    }
+
+    /// PE characteristics → 标签。
+    fn pe_section_flags(chars: u64) -> Vec<String> {
+        const CNT_CODE: u64 = 0x0000_0020;
+        const CNT_INIT: u64 = 0x0000_0040;
+        const MEM_EXECUTE: u64 = 0x2000_0000;
+        const MEM_READ: u64 = 0x4000_0000;
+        const MEM_WRITE: u64 = 0x8000_0000;
+        let mut v = Vec::new();
+        if chars & CNT_CODE != 0 { v.push("CODE".into()); }
+        if chars & CNT_INIT != 0 { v.push("INITIALIZED_DATA".into()); }
+        if chars & MEM_EXECUTE != 0 { v.push("EXECUTE".into()); }
+        if chars & MEM_READ != 0 { v.push("READ".into()); }
+        if chars & MEM_WRITE != 0 { v.push("WRITE".into()); }
+        if v.is_empty() { v.push("NONE".into()); }
+        v
+    }
+
+    /// RVA → 文件偏移 (经节表映射)。RVA 不属任何节 ⇒ None。
+    fn pe_rva_to_offset(data: &[u8], sections: &[SectionInfo], rva: u32) -> Option<usize> {
+        for s in sections {
+            let start = s.virtual_address as u32;
+            let span = s.virtual_size.max(s.size_of_raw_data) as u32;
+            if rva >= start && rva < start.saturating_add(span) {
+                return Some((s.pointer_to_raw_data + (rva - start) as u64) as usize);
+            }
+        }
+        None
+    }
+
+    /// 读 PE 下的 C 字符串。
+    fn pe_cstr(data: &[u8], off: usize) -> String {
+        let Some(raw) = data.get(off..) else { return String::new() };
+        let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        String::from_utf8_lossy(&raw[..nul]).into_owned()
+    }
+
+    /// 导入: DataDirectory[1] (Import Table) → IMAGE_IMPORT_DESCRIPTOR 数组
+    /// (每项 20B, 以全零项结尾) → 每项指向 DLL 名与 IAT/ILT thunk 数组。
+    fn parse_pe_imports(&self, data: &[u8]) -> Vec<ImportInfo> {
+        let Some((lfanew, is64)) = Self::pe_header(data) else {
+            return Vec::new();
+        };
+        let sections = self.parse_pe_sections(data);
+        let dd_off = lfanew + 4 + 20 + if is64 { 112 } else { 96 };
+        let imp_rva = Self::rd_u32le(data, dd_off + 8).unwrap_or(0);
+        if imp_rva == 0 {
+            return Vec::new();
+        }
+        let Some(mut off) = Self::pe_rva_to_offset(data, &sections, imp_rva) else {
+            return Vec::new();
+        };
+        let thunk = if is64 { 8usize } else { 4usize };
+        let mut out: Vec<ImportInfo> = Vec::new();
+        for _ in 0..512 {
+            let Some(ilt_rva) = Self::rd_u32le(data, off + 0) else { break };
+            let Some(name_rva) = Self::rd_u32le(data, off + 12) else { break };
+            if ilt_rva == 0 && name_rva == 0 {
+                break; // 终止项
+            }
+            let Some(name_off) = Self::pe_rva_to_offset(data, &sections, name_rva) else {
+                off += 20;
+                continue;
+            };
+            let lib = Self::pe_cstr(data, name_off);
+            // 遍历 thunk 数组取导入函数名 (高位 ordinal 标志 ⇒ 按序号导入)
+            let mut funcs = Vec::new();
+            if ilt_rva != 0 {
+                if let Some(mut t) = Self::pe_rva_to_offset(data, &sections, ilt_rva) {
+                    for _ in 0..4096 {
+                        let v = if is64 {
+                            Self::rd_u64le(data, t).unwrap_or(0)
+                        } else {
+                            Self::rd_u32le(data, t).unwrap_or(0) as u64
+                        };
+                        if v == 0 {
+                            break;
+                        }
+                        let ordinal_flag = if is64 { 1u64 << 63 } else { 1u64 << 31 };
+                        if v & ordinal_flag != 0 {
+                            funcs.push(format!("#{}", v & 0xFFFF));
+                        } else if let Some(h) =
+                            Self::pe_rva_to_offset(data, &sections, v as u32)
+                        {
+                            // IMAGE_IMPORT_BY_NAME: hint u16 + name
+                            let fname = Self::pe_cstr(data, h + 2);
+                            if !fname.is_empty() {
+                                funcs.push(fname);
+                            }
+                        }
+                        t += thunk;
+                    }
+                }
+            }
+            if !lib.is_empty() {
+                out.push(ImportInfo { library_name: lib, functions: funcs });
+            }
+            off += 20;
+            if out.len() > 256 {
+                break;
+            }
+        }
+        out
+    }
+
+    /// 导出: DataDirectory[0] → IMAGE_EXPORT_DIRECTORY (40B):
+    /// NumberOfNames @+24, AddressOfNames @+32, AddressOfNameOrdinals @+36,
+    /// AddressOfFunctions @+28, NumberOfFunctions @+20, Name @+12。
+    fn parse_pe_exports(&self, data: &[u8]) -> Vec<ExportInfo> {
+        let Some((lfanew, is64)) = Self::pe_header(data) else {
+            return Vec::new();
+        };
+        let sections = self.parse_pe_sections(data);
+        let dd_off = lfanew + 4 + 20 + if is64 { 112 } else { 96 };
+        let exp_rva = Self::rd_u32le(data, dd_off).unwrap_or(0);
+        if exp_rva == 0 {
+            return Vec::new();
+        }
+        let Some(ed) = Self::pe_rva_to_offset(data, &sections, exp_rva) else {
+            return Vec::new();
+        };
+        let (nfuncs, nnames, func_rva, name_rva, ord_rva) = match (
+            Self::rd_u32le(data, ed + 20),
+            Self::rd_u32le(data, ed + 24),
+            Self::rd_u32le(data, ed + 28),
+            Self::rd_u32le(data, ed + 32),
+            Self::rd_u32le(data, ed + 36),
+        ) {
+            (Some(a), Some(b), Some(c), Some(d), Some(e)) => (a, b, c, d, e),
+            _ => return Vec::new(),
+        };
+        if nfuncs == 0 || nnames == 0 || nnames > 100_000 || nfuncs > 100_000 {
+            return Vec::new();
+        }
+        let (Some(fn_tab), Some(nm_tab), Some(ord_tab)) = (
+            Self::pe_rva_to_offset(data, &sections, func_rva),
+            Self::pe_rva_to_offset(data, &sections, name_rva),
+            Self::pe_rva_to_offset(data, &sections, ord_rva),
+        ) else {
+            return Vec::new();
+        };
+        let mut funcs = Vec::new();
+        for i in 0..nnames as usize {
+            let Some(nm_rva) = Self::rd_u32le(data, nm_tab + i * 4) else { break };
+            let Some(ord) = Self::rd_u16le(data, ord_tab + i * 2) else { break };
+            let Some(nm_off) = Self::pe_rva_to_offset(data, &sections, nm_rva) else {
+                continue;
+            };
+            let Some(addr_rva) = Self::rd_u32le(data, fn_tab + ord as usize * 4) else {
+                continue;
+            };
+            // 地址为 0 表示转发/未定义, 跳过
+            if addr_rva == 0 {
+                continue;
+            }
+            let name = Self::pe_cstr(data, nm_off);
+            if !name.is_empty() {
+                funcs.push(ExportFunction { name, address: addr_rva as u64, ordinal: ord as u32 });
+            }
+        }
+        if funcs.is_empty() {
+            return Vec::new();
+        }
+        vec![ExportInfo { library_name: "self".to_string(), functions: funcs }]
     }
 
     // ============================================================================
@@ -1327,6 +1585,152 @@ mod tests {
             assert!(a.parse_macho_imports(&bad).is_empty(), "畸形须返空");
             assert!(a.parse_macho_exports(&bad).is_empty(), "畸形须返空");
             assert_eq!(a.read_macho_entry(&bad), 0, "畸形不得返硬编码 entry");
+        }
+    }
+
+
+    /// 合成最小合法 PE32 (i386): DOS 头(e_lfanew=0x40) + PE 签名 +
+    /// COFF(20B) + Optional(224B) + 1 个节 .text。字段宽度逐一核对 PE 规范。
+    fn synth_pe32() -> Vec<u8> {
+        fn u16(v: u16) -> [u8; 2] { v.to_le_bytes() }
+        fn u32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        let mut d: Vec<u8> = Vec::new();
+        // DOS header (0x40) + e_lfanew
+        d.extend_from_slice(&[0u8; 0x40]);
+        d[0..2].copy_from_slice(b"MZ");
+        d[0x3C..0x40].copy_from_slice(&u32(0x40));
+        // PE signature
+        d.extend_from_slice(b"PE\0\0");
+        debug_assert_eq!(d.len(), 0x40 + 4);
+        // COFF header (20B)
+        d.extend_from_slice(&u16(0x014C)); // Machine = i386
+        d.extend_from_slice(&u16(1)); // NumberOfSections
+        d.extend_from_slice(&u32(0x5F000000)); // TimeDateStamp (真实值, 供测试)
+        d.extend_from_slice(&u32(0)); // PointerToSymbolTable
+        d.extend_from_slice(&u32(0)); // NumberOfSymbols
+        d.extend_from_slice(&u16(224)); // SizeOfOptionalHeader
+        d.extend_from_slice(&u16(0x2102)); // Characteristics
+        debug_assert_eq!(d.len(), 0x40 + 4 + 20);
+        // Optional header PE32 (224B)
+        d.extend_from_slice(&u16(0x010B)); // Magic = PE32
+        d.extend_from_slice(&[8, 0]); // LinkerVersion
+        d.extend_from_slice(&u32(0x1000)); // SizeOfCode
+        d.extend_from_slice(&u32(0)); // SizeOfInitializedData
+        d.extend_from_slice(&u32(0)); // SizeOfUninitializedData
+        d.extend_from_slice(&u32(0x1000)); // AddressOfEntryPoint
+        d.extend_from_slice(&u32(0x1000)); // BaseOfCode
+        d.extend_from_slice(&u32(0x2000)); // BaseOfData
+        d.extend_from_slice(&u32(0x400000)); // ImageBase
+        d.extend_from_slice(&u32(0x1000)); // SectionAlignment
+        d.extend_from_slice(&u32(0x200)); // FileAlignment
+        d.extend_from_slice(&u16(6)); // MajorOSVersion
+        d.extend_from_slice(&u16(0)); // MinorOSVersion
+        d.extend_from_slice(&u16(0)); // MajorImageVersion
+        d.extend_from_slice(&u16(0)); // MinorImageVersion
+        d.extend_from_slice(&u16(6)); // MajorSubsystemVersion
+        d.extend_from_slice(&u16(0)); // MinorSubsystemVersion
+        d.extend_from_slice(&u32(0)); // Win32VersionValue
+        d.extend_from_slice(&u32(0x2000)); // SizeOfImage
+        d.extend_from_slice(&u32(0x200)); // SizeOfHeaders
+        d.extend_from_slice(&u32(0)); // CheckSum
+        d.extend_from_slice(&u16(3)); // Subsystem = CUI
+        d.extend_from_slice(&u16(0)); // DllCharacteristics
+        d.extend_from_slice(&u32(0x100000)); // SizeOfStackReserve
+        d.extend_from_slice(&u32(0x1000)); // SizeOfStackCommit
+        d.extend_from_slice(&u32(0x100000)); // SizeOfHeapReserve
+        d.extend_from_slice(&u32(0x1000)); // SizeOfHeapCommit
+        d.extend_from_slice(&u32(0)); // LoaderFlags
+        d.extend_from_slice(&u32(16)); // NumberOfRvaAndSizes (PE 规范是 u32, 非 u16)
+        d.extend_from_slice(&[0u8; 16 * 8]); // DataDirectory
+        debug_assert_eq!(d.len(), 0x40 + 4 + 20 + 224, "optional header 须 224 字节");
+        // Section table (40B)
+        d.extend_from_slice(b".text\0\0\0");
+        d.extend_from_slice(&u32(0x1000)); // VirtualSize
+        d.extend_from_slice(&u32(0x1000)); // VirtualAddress
+        d.extend_from_slice(&u32(0x200)); // SizeOfRawData
+        d.extend_from_slice(&u32(0x200)); // PointerToRawData
+        d.extend_from_slice(&u32(0)); // PointerToRelocations
+        d.extend_from_slice(&u32(0)); // PointerToLinenumbers
+        d.extend_from_slice(&u16(0)); // NumberOfRelocations
+        d.extend_from_slice(&u16(0)); // NumberOfLinenumbers
+        d.extend_from_slice(&u32(0x6000_0020)); // CODE|EXECUTE|READ
+        debug_assert_eq!(d.len(), 0x40 + 4 + 20 + 224 + 40);
+        // 补到 SizeOfHeaders
+        d.resize(0x200, 0);
+        d.extend_from_slice(&[0x90u8; 0x200]);
+        d
+    }
+
+    #[test]
+    fn test_pe_header_recognized() {
+        // ⛔ 回归: parse_pe_* 此前全是 vec![] 桩, read_pe_entry 恒返 0x400000。
+        let (lfanew, is64) = BinaryAnalyzer::pe_header(&synth_pe32()).expect("PE32 须被识别");
+        assert_eq!(lfanew, 0x40);
+        assert!(!is64, "PE32 magic 0x10B ⇒ is64=false");
+    }
+
+    #[test]
+    fn test_pe_sections_really_parsed() {
+        let secs = BinaryAnalyzer::new().parse_pe_sections(&synth_pe32());
+        assert_eq!(secs.len(), 1, "应解出 1 个 section");
+        assert_eq!(secs[0].name, ".text");
+        assert_eq!(secs[0].virtual_address, 0x1000);
+        assert_eq!(secs[0].virtual_size, 0x1000);
+        assert_eq!(secs[0].size_of_raw_data, 0x200);
+        assert_eq!(secs[0].pointer_to_raw_data, 0x200);
+        assert!(secs[0].characteristics.contains(&"CODE".to_string()));
+        assert!(secs[0].characteristics.contains(&"EXECUTE".to_string()));
+    }
+
+    #[test]
+    fn test_pe_entry_reads_real_bytes() {
+        // ⛔ 回归: read_pe_entry 此前恒返硬编码 0x400000。
+        // entry = ImageBase(0x400000) + AddressOfEntryPoint(0x1000) = 0x401000。
+        // ⚠️ ImageBase 在 PE32 是 u32 @+28; 用 u64 读会把紧邻的
+        // SectionAlignment 一并读入 ⇒ 0x100000401000 (首版实测)。
+        assert_eq!(BinaryAnalyzer::new().read_pe_entry(&synth_pe32()), 0x401000);
+    }
+
+    #[test]
+    fn test_pe_timestamp_and_image_size() {
+        let a = BinaryAnalyzer::new();
+        let d = synth_pe32();
+        assert_eq!(a.read_pe_timestamp(&d), 0x5F00_0000, "TimeDateStamp 须读真实字节");
+        assert_eq!(a.read_pe_image_size(&d), 0x2000);
+    }
+
+    #[test]
+    fn test_pe_detects_both_magics() {
+        let a = BinaryAnalyzer::new();
+        assert_eq!(a.detect_format(&synth_pe32()), BinaryFormat::Pe);
+        // PE32+ magic 0x20B 应识别为 is64
+        let mut d = synth_pe32();
+        d[0x40 + 4 + 20] = 0x0B;
+        d[0x40 + 4 + 20 + 1] = 0x02;
+        let (_, is64) = BinaryAnalyzer::pe_header(&d).expect("PE32+ 须被识别");
+        assert!(is64, "magic 0x20B ⇒ is64=true");
+    }
+
+    #[test]
+    fn test_pe_parser_fail_closed_on_garbage() {
+        let a = BinaryAnalyzer::new();
+        for bad in [
+            vec![],
+            vec![b'M', b'Z'],
+            vec![b'M', b'Z', 0, 0, 0, 0, 0, 0], // MZ 但无 PE 签名
+            {
+                // MZ + e_lfanew 指向越界
+                let mut v = vec![0u8; 64];
+                v[0..2].copy_from_slice(b"MZ");
+                v[0x3C..0x40].copy_from_slice(&9999u32.to_le_bytes());
+                v
+            },
+            vec![0u8; 256], // 非 PE
+        ] {
+            assert!(a.parse_pe_sections(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_imports(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_exports(&bad).is_empty(), "畸形须返空");
+            assert_eq!(a.read_pe_entry(&bad), 0, "畸形不得返硬编码 entry");
         }
     }
 }
