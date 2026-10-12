@@ -191,6 +191,8 @@ impl JudgeResult {
 /// 危害对比：恒返回 `max_score` 的版本会**自动为「已涌现」提供证据**
 /// （分数永远最高）—— 那比没有仪器更危险。
 /// 见 `docs/architecture/EMERGENCE-PLAN-2026-10-02.md` P0。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const REFUSAL_REASON: &str =
     "Criterion carries no rubric signal (no keywords/patterns/reference answer); \
      a deterministic auto-scorer would be a fabricated proxy metric. \

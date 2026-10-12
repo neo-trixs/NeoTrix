@@ -20,8 +20,12 @@ use serde::{Deserialize, Serialize};
 pub const FOLLOW_LOGS_PATH: &str = "/d/customer/logs";
 
 /// 默认单页条数
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const DEFAULT_SIZE: u32 = 50;
 /// 默认回看窗口（天）
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const DEFAULT_WINDOW_DAYS: u32 = 365;
 /// 熔断阈值：连续繁忙次数
 pub const RATE_LIMIT_BREAKER: u32 = 2;

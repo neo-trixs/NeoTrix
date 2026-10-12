@@ -51,10 +51,14 @@ use super::traits::{ExtractorItem, ExtractorResult, SocialAccessError, SocialAcc
 /// （含哈希），每次发版都会变；`data-testid` 是测试契约，相对稳定。
 mod selector {
     /// 单条推文容器。AutoCLI `adapters/twitter/search.yaml` 用的是同一个。
+    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
     pub const TWEET: &str = "article[data-testid='tweet']";
     /// 推文正文。
     pub const TEXT: &str = "[data-testid='tweetText']";
     /// 用户名（不含 @）。
+    /// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+    ///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
     pub const USERNAME: &str = "[data-testid='User-Name']";
     /// 交互按钮组，用于读 metrics。
     pub const ACTION: &str = "[data-testid='UserName'] , div[role='group']";

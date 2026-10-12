@@ -19,6 +19,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
 
 /// _DeliberationEngine namespace。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const NS_DELIBERATION: &str = "deliberation";
 
 /// 辩论角色。

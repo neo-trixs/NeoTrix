@@ -636,6 +636,8 @@ impl AlwaysOnEngine {
 }
 
 /// Global always-on engine singleton — 供 CLI (/ui, /source) 经句柄消费 (cycle 204 LOW-1 复核)。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub static ALWAYS_ON_ENGINE: LazyLock<Mutex<AlwaysOnEngine>> = LazyLock::new(|| {
     Mutex::new(AlwaysOnEngine::load())
 });

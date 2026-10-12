@@ -54,6 +54,8 @@ use std::sync::Mutex;
 pub const NS_SEARCH_MISS: &str = "search_miss";
 
 /// 短于此长度的查询不记账（是噪声，不是需求信号）。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const MIN_QUERY_CHARS: usize = 3;
 
 /// 内存账本默认容量（环形，超出丢最旧）。

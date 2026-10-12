@@ -88,6 +88,8 @@ pub const MEGA_HUB_MAX_IN_DEGREE: usize = 400;
 ///
 /// 锚点按特异度取最优（= 入度最小者，见模块文档）后，若每轮都用同一个，
 /// 逐轮前提会高度重复。故在前 `k` 个合格锚点间轮转 `rotation % k`。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const DEFAULT_ANCHOR_WINDOW: usize = 4;
 
 /// 种子解析策略（`resolve_seed` 的三级降级）。

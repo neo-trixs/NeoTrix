@@ -23,6 +23,8 @@ fn get_or_create_bus() -> std::sync::Arc<crate::l5_cognition::nt_core::capabilit
 }
 
 
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const WISDOM_TICK_INTERVAL_SECS: u64 = 300;
 
 static WISDOM_AWAKENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

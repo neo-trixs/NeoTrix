@@ -14,6 +14,8 @@ use rand::Rng;
 use rusqlite::{Connection, params};
 use std::time::{Duration, Instant};
 
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const COMM_DB_TABLES: &str = "\
 CREATE TABLE IF NOT EXISTS identity_pool (
     id TEXT PRIMARY KEY,

@@ -202,6 +202,8 @@ fn profiles_path() -> PathBuf {
 }
 
 /// Global profile manager fallback — prefer `CliContext` injection instead.
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub static PROFILE_MANAGER: LazyLock<Mutex<ProfileStore>> = LazyLock::new(|| {
     let path = profiles_path();
       let store = if path.exists() {

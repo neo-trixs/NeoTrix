@@ -16,6 +16,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 /// 伦理直觉引擎 namespace。
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const NS_ETHICAL_INTUITION: &str = "ethical_intuition";
 
 /// 直觉判断结果。

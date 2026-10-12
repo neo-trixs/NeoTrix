@@ -157,6 +157,8 @@ pub const MICRO_PRESET: DynamicParams = DynamicParams {
     valid: true,
 };
 
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const MIDDLE_PRESET: DynamicParams = DynamicParams {
     speed: 2.0,
     amplitude: 30.0,

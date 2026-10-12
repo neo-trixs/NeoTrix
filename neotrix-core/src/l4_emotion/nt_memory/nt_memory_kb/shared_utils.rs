@@ -50,6 +50,8 @@ pub fn row_to_knowledge_node(row: &Row) -> rusqlite::Result<KnowledgeNode> {
 }
 
 /// 标准 SELECT 列名 (用于 SQL 拼接)
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const NODE_COLUMNS: &str = "id, node_type, title, summary, content, url, domain, language, \
     confidence, importance, recall_weight, created_at, updated_at, access_count, metadata, \
     supersedes, parent_id, depth, cluster_id";

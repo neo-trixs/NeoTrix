@@ -185,6 +185,8 @@ pub struct AwarenessReport {
 pub const PHI_RESONANCE_SIGMA: f64 = 0.15;
 
 /// 最小 Φ 阈值 — 低于此值认为无集成
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const PHI_MIN_THRESHOLD: f64 = 0.01;
 
 /// Φ 历史窗口 (趋势分析)
@@ -381,6 +383,8 @@ impl EffortTier {
 // OscillatorNetwork — Kuramoto 振荡绑定
 // ============================================================
 
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub const DEFAULT_NATURAL_FREQ: f64 = 1.0;
 pub const DEFAULT_COUPLING_K: f64 = 0.5;
 pub const SYNCHRONIZE_STEPS: usize = 20;

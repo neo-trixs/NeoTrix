@@ -828,6 +828,8 @@ fn describe_action(action: &ActionType) -> String {
 }
 
 /// Global approval engine fallback — prefer `CliContext.approval` instead.
+/// ⛔ **未接线规格**（nt-unwired-spec）：本项零读点 ——
+///    已**声明**但消费者未实现。⛔ **不要删**（删掉即销毁规格）。
 pub static APPROVAL_ENGINE: LazyLock<Mutex<ApprovalEngine>> = LazyLock::new(|| {
     Mutex::new(ApprovalEngine::new(ApprovalMode::Suggest))
 });
