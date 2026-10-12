@@ -259,3 +259,95 @@
 
 主树剩余未提交项（`nt_core_hcube/*`、`nt_memory_lifecycle.rs`、`SIM-PROTOCOL.md`、
 若干克隆仓库）**全是他窗 WIP**，按 AGENTS.md 文件归属约定未触碰。
+
+## 11. 追加：office 能力收敛为单后端（第五~七笔）
+
+### 11.1 决策依据（实测，非偏好）
+用户指出双后端是冗余。实测对照后**保留 genoffice**：
+
+| 引擎 | docx | xlsx | pptx |
+|---|---|---|---|
+| genoffice | ✓ | ✓ | ✓ |
+| wordcraft | ✓ | ✗ | ✗ |
+
+`nt_file_ability` 的 `excel/`（MergeSchema/PRICE_TABLE_SCHEMA）、`merge/`（pptx 拼接）、
+`visual/`（Slide 提示）都依赖 xlsx/pptx ⇒ 换 wordcraft 会**丢两个格式域**。
+
+### 11.2 删除的过度设计
+`OfficeBackend` trait、`run_chain` 后端链、`supports_input` 格式过滤、两个后端类型、
+双后端链的 `fallback_reason`、wordcraft 独有 op（inspect/text/commands，能力面 21→18）、
+`nt_wordcraft.rs` 整个模块（524 行）。`nt_office_plugin.rs` 855 → 226 行。
+
+⛔ 保留 genoffice `render` 的**已知上游缺陷**（忽略强制分页且静默报绿：2/5/10 个分页符的
+文档都只出 1 张 PNG 却返回 `status: ok`）如实记录在模块头 —— 正确处理是向上游反馈，
+不是为此引入第二个引擎。
+
+### 11.3 验证
+真实 HTTP 调用（`nt-crystal-serve`）：info/convert/render/sheet_check/slides_read
+全部 `ok=true backend=genoffice`；已删的 inspect 正确 fail-closed。
+
+---
+
+## 12. 追加：剥离 camofox 外部引擎（第八、九笔）
+
+### 12.1 为什么是它
+全仓普查第三方引擎解耦形态后，**camofox 是唯一「硬依赖且无降级」的能力引擎**：
+`Command::new("camofox")` 无 fallback，缺二进制即全盘失败。
+其余均已可插拔：genoffice（`Option`+env+fail-closed）、mdream（`MDREAM_BIN`→`Option`）、
+ffmpeg（有 fallback）、mpv（`Option` 探测）、yt-dlp（25-source 架构内的一个插件）。
+
+### 12.2 移除前的取证（能力不丢）
+三条路径：`NetworkStrategy::Camofox`（活，但硬依赖）、`CamofoxBridge`（外部注册数 0）、
+`StealthLevel::Camofox`（外部零引用）。另有两个**假实现**：`_self_healing_dom()` 只打日志、
+`_verify_bypass_rate()` 硬编码 `0.98`。
+
+### 12.3 能力融合去向（自有、零外部依赖）
+`NetworkStrategy::Stealth`（reqwest + `crawl::stealth::Fingerprint::random()` 做
+UA/语言指纹轮换 + 请求头伪装）+ `crawl/stealth.rs` + `crawl/humanize.rs` +
+crawl_bridge 的四个自有 bridge。验证：`nt_world` 全域 **1261 绿**（含 stealth 317 绿）。
+棘轮测试「桥接面不含外部浏览器引擎」把 camofox/playwright/browser_automation 列入禁止名单。
+
+---
+
+## 13. 追加：台账漂移修复 + 零读点常量标注（第十、十一笔）
+
+### 13.1 台账 `trade_capability_registry` 锚点漂移
+根因不是笔误：条目声称的 `TradeCapabilityRegistry` + `global_trade_registry()`
+**已被物理删除**（提交 `0b618322f`）。核实该文件现存内容后确认是**另一个体系**
+（贸易市场元数据层，有 L5/neobot 真实消费者）⇒ 按现状重写为
+`trade_market_meta` / `active`，而非伪造就地符号。门转 PASS。
+
+### 13.2 34 个零读点常量：标注不删
+复核推翻「零引用即该删」：多为成组 API 的未用项（`MIDDLE_PRESET` 的兄弟
+`MICRO_PRESET`/`STRONG_PRESET` 都在；`follow_logs` 四个配套默认值）⇒ 盲删会拆碎自洽模块。
+按仓库既有 `nt-unwired-spec` 措辞标注「不要删」，28 文件 +68 行纯注释。
+⚠️ 自动化首版把既有文档挤到标注下方造成语义割裂，已回滚重做并抽查三类位置。
+
+### 13.3 ⚠️ 共享 index 高危拦截（值得记住）
+提交时误用 `git commit --only $(git diff --name-only)`，会把他窗的 117 文件改动
+（正在删 `skills/assets/icons/*`）圈进提交。**被 pre-commit 钩子拦下**
+（`neobot-icon-1024.png 未声明`），HEAD 未变、无污染。
+⇒ 正确做法：从 `git diff --numstat` 筛「有新增行的 .rs」→ 逐文件核验新增行归属
+→ 显式列路径提交。事后自查：非 .rs 混入 0、他窗文件 0。
+
+---
+
+## 14. 本会话完整提交清单
+
+| 提交 | 内容 |
+|---|---|
+| `2debcd5aa` | office 能力面单能力化 + wordcraft 第二后端（11 文件） |
+| `867ab12ac` | render 主后端换 wordcraft + 按输入格式选后端 |
+| `3499059a3` / `f05c4e662` / `5f7b0bde5` | 交接补记 / rustfmt / 修两条失效测试 |
+| `ed88916b4` | registry 29 条重复 requires 去重 |
+| `a9ee43e26` | binary_analyzer fmt + 4 处调用签名（含他窗 WIP，message 已写明） |
+| `e6af0d42b` | 交接补记 |
+| `ba17e96` / `93dc60db0` | **删 wordcraft 模块 / office 收回单后端** |
+| `056b39b4f` | **移除 camofox，能力并入自有 Stealth** |
+| `667cb4faf` | 台账登记 camofox 移除决策 |
+| `7367135bd` | 台账 trade 条目重写，门转 PASS |
+| `4b1aa13bc` | 34 个零读点常量补未接线标注 |
+
+**最终状态**：全量 `cargo test -p neotrix --lib` 13359 绿 / 0 红；
+nt_core_capability_tree 113 绿；neobot 844 绿；四门全过（含 capability_inventory 由
+FAIL 转 PASS）；本会话动过的文件全部干净。
