@@ -1243,20 +1243,28 @@ pub fn nourishment_from_binary_analysis(
     imports: usize,
     exports: usize,
     stripped: bool,
+    import_functions: usize,
 ) -> NourishmentUnit {
     let content = format!(
-        "binary_analysis format={format} entry={:?} sections={sections} imports={imports} exports={exports} stripped={stripped}",
+        "binary_analysis format={format} entry={:?} sections={sections} imports={imports} exports={exports} stripped={stripped} import_functions={import_functions}",
         entry_point
     );
     // 结构化程度 → 置信度 (受 RuntimeVerified 上限 0.92 封顶)。
-    // sections/imports/exports 全 0 是**当前引擎的真实常态** (只解析魔数),
-    // 落到 0.70 = "我们只确证了读到魔数"。引擎补齐后自然升档。
-    let structural = match (sections > 0, imports > 0, exports > 0, stripped) {
-        (true, true, true, _) => 0.90,
-        (true, true, false, _) => 0.85,
-        (true, false, false, _) => 0.75,
+    // 证据递进: sections+imports+exports 齐 = 0.90;
+    //           再加 import_functions 齐 = 0.92 (库名+符号名都解出, 最完整)。
+    let structural = match (
+        sections > 0,
+        imports > 0,
+        exports > 0,
+        stripped,
+        import_functions > 0,
+    ) {
+        (true, true, true, _, true) => 0.92,
+        (true, true, true, _, false) => 0.90,
+        (true, true, false, _, _) => 0.85,
+        (true, false, false, _, _) => 0.75,
         // ⛔ 全零: 引擎未填充 sections/imports —— 不得因 format 已知就抬高置信度
-        (false, false, false, true) => 0.70,
+        (false, false, false, true, _) => 0.70,
         _ => 0.75,
     };
     NourishmentUnit::new(
@@ -1556,7 +1564,7 @@ mod tests {
     fn test_binary_analysis_tier_is_runtime_verified() {
         // 二进制静态分析是真解析出的结构化事实 ⇒ RuntimeVerified (最高档)
         let u = nourishment_from_binary_analysis(
-            "elf64_bin", "ELF64", Some(0x1000), 12, 40, 3, false,
+            "elf64_bin", "ELF64", Some(0x1000), 12, 40, 3, false, 5,
         );
         assert_eq!(u.kind, NourishmentKind::ReaSmelt, "二进制分析是我们真做过的熔炼工作");
         assert_eq!(u.tier, EvidenceTier::RuntimeVerified);
@@ -1572,7 +1580,7 @@ mod tests {
     fn test_binary_evidence_outranks_trend_observation() {
         // ⛔ 关键不变式: 二进制证据的置信度必须**高于**榜单观测 ——
         // 前者是真反汇编得到的事实, 后者只是「它 trending」。
-        let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false);
+        let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false, 10);
         let trend_v = r#"{"smelted":false,"confidence":0.30,"board":"daily","rank":1,"name":"x/y"}"#;
         let trend = nourishment_from_trendshift_kv("t", trend_v).expect("trend");
         assert!(
@@ -1586,15 +1594,15 @@ mod tests {
     #[test]
     fn test_binary_analysis_confidence_capped_at_runtime_verified() {
         // 即便结构再丰富, 也不得越过 RuntimeVerified 上限 0.92
-        let u = nourishment_from_binary_analysis("b", "PE64", Some(0x1000), 99, 999, 999, false);
+        let u = nourishment_from_binary_analysis("b", "PE64", Some(0x1000), 99, 999, 999, false, 500);
         assert!(u.confidence <= 0.92, "不得超 RuntimeVerified 上限, 实得 {}", u.confidence);
     }
 
     #[test]
     fn test_binary_analysis_structural_weakness_lowers_confidence() {
         // stripped + 无 sections ⇒ 解析信息贫乏 ⇒ 置信度须显著更低
-        let rich = nourishment_from_binary_analysis("a", "ELF64", Some(0), 10, 50, 5, false);
-        let poor = nourishment_from_binary_analysis("b", "ELF64", Some(0), 0, 0, 0, true);
+        let rich = nourishment_from_binary_analysis("a", "ELF64", Some(0), 10, 50, 5, false, 20);
+        let poor = nourishment_from_binary_analysis("b", "ELF64", Some(0), 0, 0, 0, true, 0);
         assert!(
             poor.confidence < rich.confidence,
             "信息贫乏 {} 应低于信息丰富 {}",
@@ -1824,6 +1832,26 @@ mod tests {
             "注入后不应再 deferred, 实得 {:?}",
             r2.discard_reason
         );
+    }
+
+    #[test]
+    fn test_binary_full_structure_reaches_092() {
+        // ⛔ 证据递进: sections+imports+exports+import_functions 全非空
+        //    ⇒ 0.92 (RuntimeVerified 上限)。这是 REA 二进制分析的完整形态。
+        let u = nourishment_from_binary_analysis(
+            "full", "MachO", Some(0x1000), 12, 3, 1, false, 273,
+        );
+        assert_eq!(u.confidence, 0.92, "完整结构应达 0.92, 实得 {}", u.confidence);
+        assert!(u.content.contains("import_functions=273"));
+    }
+
+    #[test]
+    fn test_binary_imports_without_functions_stays_090() {
+        // 只知库名不知符号 ⇒ 0.90 (不到 0.92)
+        let u = nourishment_from_binary_analysis(
+            "libsonly", "MachO", Some(0x1000), 12, 3, 1, false, 0,
+        );
+        assert_eq!(u.confidence, 0.90, "只知库名应 0.90, 实得 {}", u.confidence);
     }
 
     #[test]

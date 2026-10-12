@@ -74,6 +74,8 @@ fn main() {
         let entry = analysis.header.entry_point;
         let stripped = analysis.exports.is_empty();
 
+        let total_fns: usize =
+            analysis.imports.iter().map(|i| i.functions.len()).sum();
         let unit = nourishment_from_binary_analysis(
             &id,
             &format!("{:?}", analysis.header.format),
@@ -82,6 +84,7 @@ fn main() {
             analysis.imports.len(),
             analysis.exports.len(),
             stripped,
+            total_fns,
         );
 
         println!(
