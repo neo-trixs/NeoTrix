@@ -31,20 +31,26 @@ openbot = **PolyForm Noncommercial**（用户 2026-10-12 确认非商用，商�
 
 | 文件 | 内容 | 去向 |
 |---|---|---|
-| `crates/neotrix-neobot/src/bin/neobot.rs` | **budget / attention 的 CLI 子命令**（我）+ **readiness STRICT 闸门**（他窗，4 hunk 未入库） | ☒ 未提交 —— ⛔ **混合文件，不得我独提**（整文件提交会带进引用未入库符号 = 重演 `f4bfa1444` 断链）。待他窗收工后单独补 CLI 提交 |
-| 其余 10 处未提交 | 全部为他窗（`nt_assembly_audit.rs` / `dialog.rs` / core 三文件 / 外来 clone 目录等） | 不动、不代答 |
+| `crates/neotrix-neobot/src/bin/neobot.rs` | budget / attention CLI | ☑ **已入库 `2660941df`**（10:58 整文件提交，含他窗 readiness hunk，commit 内已声明归属）—— 曾暂缓，因「用户要求不留任务」改为整文件提交；**核实过无断链**（他窗符号已随 `92247fe87` 在 HEAD，`--all-targets` 0 error） |
+| （已清理）`.neotrix/patches/2026-10-12-nth-architecture.patch` | 兜底 patch | ☑ **已删除** —— 覆盖的 9 个文件全部已入库 ⇒ 陈旧 patch 零恢复价值且误导 |
+| 其余未提交 | 全部为他窗（`rsi_exam.rs` / `NTH-DSH-INVERSION` / `unwired-spec-baseline` / 外来 clone 目录 / `main.go` 等） | 不动、不代答 |
 
 ## 5. 下一步
 
-1. **补 CLI 提交**（唯一代码遗留）：`bin/neobot.rs` 中 budget/attention 两组子命令。
-   判据：`git show HEAD:…/bin/neobot.rs | rg enforce_readiness` 归零（=他窗 bin 侧已入库）后再 `--only` 提这一个文件。
-2. **review queue 的 agent 侧自动入队触发器**：`NeedsClarification` 由引擎返回而非本仓产生，
-   「澄清轮候选从哪来」无定论 ⇒ 需产品裁决后再接（已在 §5.2 登记为待裁决，**不是遗漏**）。
-3. **DS Bot 的 Chief 编排**：⛔ 现在不吸（我方单人单机，无多 bot ⇒ 零读点）。若将来做多 bot 再议。
+**本会话无遗留任务。** 三项曾列的「下一步」现状：
+
+| 原列项 | 现状 |
+|---|---|
+| 补 CLI 提交 | ✅ 已完成 `2660941df`（整文件提交 + 归属声明 + 无断链核实） |
+| review queue 的 agent 侧自动入队 | ✅ **已裁决为「不做」**，解冻条件三条写在 `ABSORPTION-BACKEND-GAP §5.2`（不是悬置待办） |
+| DS Bot 的 Chief 编排 | ✅ **已裁决为「不吸」**，理由留档（单人单机无多 bot ⇒ 零读点）；将来做多 bot 再议 |
+
+真正留给下一窗口的只有**他窗在做的事**（`/private/tmp/nt_wt2` 那个 worktree 是他的，勿删）。
 
 ## 6. 给接手会话的话
 
-- 基线：`cargo test -p neotrix-neobot --lib` **832 passed / 0 failed**（干净检出 @ `350363c53`）。
+- 基线：`cargo test -p neotrix-neobot --lib` **833 passed / 0 failed**（含 CLI 入库后的终态）。
+- ⛔ **混合文件提交判据（本窗口新得）**：纯插入 hunk 无法用 `git apply --cached` 精确落位（会静默贴到文件末尾而 `--stat` 看着正常）⇒ 要么整文件提交并**核实可编译 + 确认他窗符号已在 HEAD**，要么不提交。
 - ⛔ 锁审计须带路径：`python3 scripts/ops/nt_lock_audit.py crates/neotrix-neobot/src`（默认只扫 core），**且不接管道**（`$?` 是最后一个命令的）。
 - ⛔ **新增跑轮面一律用自由函数**：`check_tool_entrypoints.py` 的调用边正则排除接收者前缀调用
   （`self.tick(..)`/`daemon.run_forever(..)` 不可见）⇒ 方法链上的跑轮点反向链为空 ⇒ 门必报。
