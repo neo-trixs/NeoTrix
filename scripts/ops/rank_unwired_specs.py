@@ -165,13 +165,13 @@ def collect() -> list[dict]:
                         continue
                     (refs if attributed else unsure).append(qrel)
             same_name = len(defs_of.get(cur_struct, set())) if cur_struct else 1
-            tier = "A" if refs else ("?.0" if unsure else ("B" if has_bin_surface(crate_root) else "C"))
+            tier = "A" if refs else ("unknown" if unsure else ("B" if has_bin_surface(crate_root) else "C"))
             if cur_struct in adj_structs:
                 # 已有裁定要求「不得擅自接线」⇒ 从任何可接线档里移出，单列。
-                tier = "?.1"
+                tier = "adjudicated"
             if same_name > 1 and tier == "A":
                 # 同名歧义 ⇒ 「别处有引用」不能证明消费方就是这个类型。
-                tier = "A?"
+                tier = "ambiguous"
             items.append(
                 {
                     "file": rel,
@@ -358,7 +358,7 @@ def audit_occurrences() -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
-    ap.add_argument("--tier", choices=["A", "A?", "?.0", "?.1", "B", "C"], help="只看某一档")
+    ap.add_argument("--tier", choices=["A", "ambiguous", "unknown", "adjudicated", "B", "C"], help="只看某一档")
     ap.add_argument("--audit", action="store_true",
                     help="逐条列出**同名出现的全部命中并分类**（字段访问/字面量键/噪音），供人工复核")
     ap.add_argument("--stale", action="store_true",
@@ -394,9 +394,9 @@ def main() -> int:
         return 0
 
     all_items = collect()
-    # ⛔ 档位集合必须包含 "A?"：漏掉会让总数比实际少一截（本轮实测 168→141，
+    # ⛔ 档位集合必须包含 "ambiguous"：漏掉会让总数比实际少一截（本轮实测 168→141，
     # 因为 A? 项未被计入却仍被当成"已分档"）。
-    TIERS = ("A", "A?", "?.0", "?.1", "B", "C")
+    TIERS = ("A", "ambiguous", "unknown", "adjudicated", "B", "C")
     counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in TIERS}
     items = all_items
     if args.tier:
@@ -404,14 +404,14 @@ def main() -> int:
     prefix = "[rank]"
     print(
         f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']}(归因确凿) "
-        f"A?={counts['A?']}(同名类型) ?.0={counts['?.0']}(归因不明) "
-        f"?.1={counts['?.1']}(⚠️已有裁定要求不得擅自接线) "
+        f"ambiguous={counts['ambiguous']}(同名类型) unknown={counts['unknown']}(归因不明) "
+        f"adjudicated={counts['adjudicated']}(⚠️已有裁定要求不得擅自接线) "
         f"B={counts['B']} C={counts['C']}"
     )
-    print(f"{prefix} 判据：A=struct 在本文件外被引用｜A?=同名类型多定义（按名分析不可靠，须人工判）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
+    print(f"{prefix} 判据：A=struct 在本文件外被引用｜ambiguous=同名类型多定义（按名分析不可靠）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
     ambiguous = sorted({it["file"] for it in all_items if it.get("same_name", 1) > 1})
     if ambiguous:
-        print(f"{prefix} ⚠️ 同名类型文件 {len(ambiguous)} 个（A? 档）：按名分析在这些地方**不可靠**")
+        print(f"{prefix} ⚠️ 同名类型文件 {len(ambiguous)} 个（ambiguous 档）：按名分析在这些地方**不可靠**")
 
     shown = items[: args.top] if args.top else items
     for it in shown:
