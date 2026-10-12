@@ -430,6 +430,28 @@ impl NeobotStore {
                 ON file_changes(task_id, at);
               CREATE INDEX IF NOT EXISTS file_changes_path
                 ON file_changes(path, at);
+              -- 持久委托：契约 + attempts（重启恢复靠 finished_at=0 取证）
+              CREATE TABLE IF NOT EXISTS handoffs(
+                id TEXT PRIMARY KEY, origin_job_id TEXT NOT NULL DEFAULT '',
+                task_id TEXT NOT NULL DEFAULT '',
+                requester TEXT NOT NULL,
+                expected_output TEXT NOT NULL,
+                acceptance_criteria TEXT NOT NULL,
+                hop INTEGER NOT NULL DEFAULT 0,
+                hop_max INTEGER NOT NULL DEFAULT 8,
+                state TEXT NOT NULL DEFAULT 'queued_local',
+                created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+              CREATE INDEX IF NOT EXISTS handoffs_state
+                ON handoffs(state, created_at);
+              CREATE TABLE IF NOT EXISTS handoff_attempts(
+                id TEXT PRIMARY KEY, handoff_id TEXT NOT NULL,
+                state TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                evidence_ref TEXT NOT NULL DEFAULT '',
+                started_at INTEGER NOT NULL,
+                finished_at INTEGER NOT NULL DEFAULT 0);
+              CREATE INDEX IF NOT EXISTS handoff_attempts_handoff
+                ON handoff_attempts(handoff_id, started_at);
             CREATE TABLE IF NOT EXISTS channels(
               id TEXT PRIMARY KEY, title TEXT NOT NULL,
               enabled INTEGER NOT NULL DEFAULT 1,
@@ -664,6 +686,7 @@ pub use nt_store_channels::{
 };
 mod nt_store_convos;
 mod nt_store_files;
+mod nt_store_handoff;
 mod nt_store_ledger;
 mod nt_store_messages;
 pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};

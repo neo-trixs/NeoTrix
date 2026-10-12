@@ -83,6 +83,8 @@ pub mod nt_qwen_mm;
 pub mod nt_reply_tag;
 pub mod nt_routine;
 pub mod nt_routing;
+/// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
+pub mod nt_handoff;
 
 /// N6.1 P1：provider 额度**只读**探针（只存原始头，不解析不回填）。
 pub mod nt_quota_probe;
@@ -180,6 +182,10 @@ pub use nt_routing::{
     RouteGroup, RouteMode, RoutingEngine, build_engine_by_name,
 };
 pub use nt_routine::{fire_routine, frame_firing, read_firing, sweep_routines, Routine};
+pub use nt_handoff::{
+    cancel_handoff, claim_handoff, create_handoff, fire_handoff, frame_handoff, handoff_actor,
+    recover_interrupted_handoffs, Handoff, HandoffAttempt, HandoffReport, HandoffState,
+};
 pub use nt_run_trace::{
     run_list, run_trace, ChangeView, RunListView, RunRow, RunTraceView, StepView,
     RUN_CHANGES_LIMIT, RUN_LIST_DEFAULT_LIMIT, RUN_LIST_MAX_LIMIT,

@@ -1,0 +1,72 @@
+# 吸收批次：后端代码补齐（2026-10-12 · Handoff 首落地）
+
+> 规则正典：`docs/standards/NEOTRIX-STD-1.0.md` NTS-B10（B10.1 URL-only 入参 / B10.2 熔炼化为已有 /
+> B10.3 前置门降级为分流 / **B10.4 记录真伪是唯一硬停**）。操作面：`skills/external-absorption/`。
+>
+> **本批定位**：用户指令「OpenGhost/openmuse/openbot/douchat/DSH 系 吸收**后端代码**，完善补齐
+> neobot 后端最薄的地方」。五个缺口按 `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 的价值排序执行，
+> **本记录只覆盖第 1 项（Handoff）**，其余四项见 §5。
+
+## §0 许可裁决（B10.4：raw 实读为准，⛔ 匿名 API 分类不作数）
+
+| 仓 | raw `LICENSE` 实读 | 后端代码可否熔炼 |
+|---|---|---|
+| `dsh-tauri/deepseek-harness-desktop` | **MIT**（含 `src-tauri/` Rust 后端） | ✅ 可 |
+| `dataelement/dsh-desktop` / `dsh-market` / `DSH-better-sidebar` | MIT | ✅ 可 |
+| `CopilotKit/openmuse` | MIT | ✅ 可 |
+| `ANDRETRIPOL/OpenGhost` | **代码 MIT**（agent engine / tools / rendering）；名称·logo·动画·视觉设计**保留所有权利且禁商用** | ✅ 代码可，⛔ 视觉不搬 |
+| `nightly-labs/openbot` | **PolyForm Noncommercial 1.0.0** | ⚠️ **仅非商用** —— 用户 2026-10-12 确认本项目为非商用个人项目；⛔ 未来商用前必须移除/替换本批引入的 NC 代码 |
+| `thinkany-ai/douchat` | **AGPL-3.0** | ⛔ **不取代码**（copyleft 传染），只取设计判断 |
+| `hikariming/dshfind` | `LICENSE` **404 = 无许可** | ⛔ 不取代码 |
+
+> ⭐ **本记录推翻旧记录**：`notes/rea-dogfood-neobot-recon-2026-10-11.md` §0 按匿名 API 把
+> `openbot`/`OpenGhost`/`douchat` 记为「无许可」。raw 实读证明三者**各有许可文件**，
+> API 的 `NOASSERTION` 只表示「GitHub 无法自动分类」。**API 分类不作数**（AGENTS 早已记此坑）。
+
+## §1 熔炼映射（B10.2：化为已有）
+
+| 缺口 | 来源 | 取什么 | 落到哪 | 状态 |
+|---|---|---|---|---|
+| **Handoff**（持久委托） | **lorca `handoffs.md` 的设计判断**（已由 `NEOBOT-RUNTIME-ARCH §6` 吸收为规格） | 契约字段 / 投递四态 / 报告四态 / hop 循环守卫 / sticky 取消 / **重启恢复永不自动重跑** | `crates/neotrix-neobot/src/nt_handoff.rs` + `nt_store/nt_store_handoff.rs` | ✅ 已落地 |
+| **Handoff 的运行期监督模式** | **DSH `src-tauri/src/service/scheduler/mod.rs`（MIT，已读原文）** | 「自有进程守卫 `has_owned_process()` + 事件驱动为主 + 有界兜底轮询 + 状态对账（丢进程即回退 Stopped）」 | 体现在 Handoff 的「认领 ⇒ running」「恢复 ⇒ 退回 queued」状态对账；⛔ **未**引入 DSH 的轮询循环（我方本地优先，无常驻进程） | ✅ 模式熔炼 |
+
+⛔ **未复制任何外部代码行**（B10.2 熔炼语义，不同构语言/架构直接搬即制造零读点代码）。
+本批落地为**本仓原生 Rust 实现**，出处以模块头注释 + 本记录双重标注。
+
+## §2 落地明细（Handoff）
+
+| 面 | 内容 |
+|---|---|
+| 契约 | `handoffs` 表：`expected_output` 与 `acceptance_criteria` **均必填**（缺验收标准 ⇒ 请求方无法判断「做完了没」）· `hop`/`hop_max=8` 防委托循环 |
+| 投递态 | `queued_local` / `waiting_for_runner` / `running` / `finished` —— ⛔ 描述**接纳**不是「发送中」 |
+| 报告四态 | `completed` / `failed` / `blocked` / `cancelled` + summary + evidence_ref |
+| ⭐ 重启恢复 | `recover_interrupted_handoffs`：`finished_at=0` 且委托非终态 ⇒ 记 `failed`（固定摘要 + 中断证据）并**退回 `queued_local`**；⛔⛔ **永不自动重跑**。**接在 `cmd_run` 启动路径**（不接启动路径的恢复规则等于没有规则） |
+| sticky 取消 | `HandoffReport::sticks_over`：取消赢过并发的完成 |
+| 有界 | `MAX_OPEN_HANDOFFS=64` / `MAX_ATTEMPTS_PER_HANDOFF=16` / 契约 4000 字 / 摘要 2000 字 |
+| 生产接线（R-P79） | CLI `neobot handoff add/list/show/fire/follow-up/cancel`（6 子命令）+ `cmd_run` 启动恢复 + `Actor::Handoff` 审计身份 |
+| 测试 | 12 测试，含 **3 处变异钉子**（取消赢完成 / 恢复不静默完成 / 恢复退回排队） |
+
+## §3 验证（实测）
+
+| 项 | 结果 |
+|---|---|
+| `cargo check -p neotrix-neobot --all-targets` | RC 0 |
+| `cargo test -p neotrix-neobot --lib` | **788 passed / 0 failed / 1 ignored**（+12） |
+| `nt_lock_audit.py crates/neotrix-neobot/src` | 可疑 **0** |
+| `check_tool_entrypoints.py` | ⚠️ FAIL，但**归因他窗**：`nt_gateway/mod.rs::turn_handler`（mtime 09:37、`M` 状态）不在本批文件内；本批新增的 `cmd_handoff_fire` 未出现在失败清单 ⇒ 自带装载点被门认可 |
+| `check-doc-claims.sh` | FAIL 4 处，**全为既有**（`FOLLOWUP-TASKS-2026-09-09` 的 trade/genoffice 零消费者断言），与本批无关 |
+
+## §4 连带勘误（本批改代码 ⇒ 陈旧记录必须改，R-SCAN-3）
+
+- `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 第 1 行：「Handoff ⛔ 无 / 我方完全没有这个概念」→ **已实现**。
+- 同表第 3 行：「Routines ⛔ 无（有表无调度器）」→ **实测修正**：`fire_routine`/`sweep_routines`/`cmd_routine_sweep` 均已存在，真缺口是**无守护循环** + 无 DSH 式健康对账。
+- 同文 §5 的「单体 Tauri 结构」前提**失效**（`d006aff7d` 同日退役 Tauri）⇒ 加勘误横幅。
+
+## §5 剩余四缺口（未做，按价值序，供下一窗口）
+
+| # | 缺口 | 实测基线（2026-10-12） | 建议落点 |
+|---|---|---|---|
+| 2 | **Routines 守护循环** | fire/sweep/CLI 已有；**无常驻循环** | `nt_routine.rs` 加 `sweep_loop`（对位 DSH scheduler 的 owned-process 守卫 + 有界轮询） |
+| 3 | **Review queue 版本绑定** | core `nt_approval.rs` 有 staleness 判定，neobot 侧未接 | `nt_policy.rs` 审批路径引入版本戳 + 过期即拒 |
+| 4 | **Budgets 轮次/任务限额** | `nt_store_quota` 有 token/cost；**轮次/任务数无限额** | `nt_store_quota.rs` 增 turn/task 维度限额 |
+| 5 | **Attention 协调者简报** | 零 | 单人场景优先级低，最后做 |

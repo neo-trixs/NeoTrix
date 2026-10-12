@@ -15,6 +15,8 @@ pub enum Actor {
     Bot,
     Person,
     Routine,
+    /// 持久委托的执行方（handoff 帧里的「本轮只完成这一个委托」）。
+    Handoff,
 }
 
 impl Actor {
@@ -23,6 +25,7 @@ impl Actor {
             Self::Bot => "bot",
             Self::Person => "person",
             Self::Routine => "routine",
+            Self::Handoff => "handoff",
         }
     }
 
@@ -32,6 +35,7 @@ impl Actor {
             "bot" => Some(Self::Bot),
             "person" => Some(Self::Person),
             "routine" => Some(Self::Routine),
+            "handoff" => Some(Self::Handoff),
             _ => None,
         }
     }

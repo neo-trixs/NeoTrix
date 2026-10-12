@@ -82,11 +82,11 @@ lorca 的证据是五类 typed 引用（message/file/url/output/review）。
 
 | # | Subject | lorca 有 | 我方 | 说明 |
 |---|---|---|---|---|
-| 1 | **Handoff**（ durable 委托契约） | ✅ | ⛔ 无 | 跨会话/跨 bot 的委托。**我方完全没有这个概念** —— 任务只能活在创建它的会话里。规格见下 §6。 |
-| 2 | **Review queue**（版本绑定的审批） | ✅ | 部分 | 我方有审批面板但无版本绑定 —— 批的是"当前"，执行时可能已变。 |
-| 3 | **Routines**（定时任务） | ✅ | ⛔ 无 | `nt_store_routines.rs` 有表但无调度器、无 UI。表先行是好的，调度+UI 待补。 |
-| 4 | **Budgets**（轮次/任务限额） | ✅ | ⛔ 无 | 无限额 = 失控的账单。`write_budget` 有（写字节），但**轮次/任务数**无限额。 |
-| 5 | **Attention**（协调者简报） | ✅ | ⛔ 无 | 多任务时的待办/阻塞/承诺汇总。单人场景优先级低。 |
+| 1 | **Handoff**（ durable 委托契约） | ✅ | ✅ **2026-10-12 已实现** | `nt_handoff.rs` + `nt_store_handoff.rs`：契约（`acceptance_criteria` 必填）+ attempts + hop≤8 循环守卫 + sticky 取消 + **重启恢复（claimed-未完成 ⇒ 记失败退回排队，永不自动重跑，接在 `cmd_run` 启动路径）**。规格见下 §6 |
+| 2 | **Review queue**（版本绑定的审批） | ✅ | 部分 | 我方有审批面板但无版本绑定 —— 批的是"当前"，执行时可能已变。⛔ core `nt_approval.rs` 有 staleness 判定，neobot 侧未接 |
+| 3 | **Routines**（定时任务） | ✅ | 部分 | **2026-10-12 实测修正**：原文「有表无调度器」已陈旧 —— `nt_routine.rs::fire_routine`/`sweep_routines` + `cmd_routine_sweep` **均已存在**；真缺口是「**无守护循环**」（sweep 仅 CLI 触发）+ 无 DSH 式 owned-process 健康对账 |
+| 4 | **Budgets**（轮次/任务限额） | ✅ | ⛔ 无 | 无限额 = 失控的账单。`write_budget` 有（写字节），`nt_store_quota` 有 token/cost 配额，但**轮次/任务数**无限额 |
+| 5 | **Attention**（协调者简报） | ✅ | ⛔ 无 | 多任务时的待办/阻塞/承诺汇总。单人场景优先级低 |
 
 ---
 
@@ -110,11 +110,16 @@ lorca 的 `ARCHITECTURE.md` 是**索引**（16 KiB 封顶），每个 subject �
 
 ## 5. 本轮**没做**的（诚实登记）
 
+> ⚠️ **2026-10-12 勘误**：本节理由里的「与我方单体 Tauri 结构不同」**已失效** ——
+> 同日 `d006aff7d` 退役 Tauri 前端，产品线切到独立仓 `/Users/neo/neobot`（Lorca）。
+> 正确理由应为「与我方 Rust 宿主 + 独立产品线的结构不同」。
+> 详见 `NTH-DSH-RECONCILIATION-2026-10-12.md` §3（NTH ↔ Lorca 关系定性）。
+
 | 没做 | 为什么 |
 |---|---|
 | 改 `TaskStatus` 枚举加 `awaiting_review` | 后端重构中，⛔ 不碰 Rust。规格先行，代码等重构 |
-| 实现 handoff / routines 调度 / budgets | 同上，都是后端活。⛔ 规格文档就是交付物 |
-| 抄 lorca 的 Rust 实现 | ⛔ 只取设计判断。且它的三进程模型（App/CLI/Relay）与我方单体 Tauri 结构不同，**实现抄不过来** |
+| 实现 handoff / routines 调度 / budgets | 同上，都是后端活。⛔ 规格文档就是交付物 —— **（2026-10-12：handoff 已按本文 §6 规格落地，见 §3 第 1 行）** |
+| 抄 lorca 的 Rust 实现 | ⛔ 只取设计判断。且它的三进程模型（App/CLI/Relay）与我方结构不同，**实现抄不过来** |
 | 动 UI | 本轮是架构文档轮，⛔ UI 改动零 |
 
 ---

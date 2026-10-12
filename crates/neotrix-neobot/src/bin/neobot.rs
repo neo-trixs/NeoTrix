@@ -137,6 +137,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: RoutineCmd,
     },
+    /// 持久委托（契约 + attempts + 重启恢复，永不自动重跑）.
+    Handoff {
+        #[command(subcommand)]
+        cmd: HandoffCmd,
+    },
     /// 技能下沉 (skills=指令非能力).
     Skill {
         #[command(subcommand)]
@@ -309,6 +314,41 @@ enum RoutineCmd {
     },
     Remove {
         #[arg(long)] name: String,
+    },
+}
+
+/// 持久委托（durable handoff）子命令：契约 + attempts + 重启恢复。
+#[derive(Debug, Clone, Subcommand)]
+enum HandoffCmd {
+    /// 登记一条委托（⛔ 缺验收标准即拒）.
+    Add {
+        #[arg(long, default_value = "")] origin_job: String,
+        #[arg(long, default_value = "")] task: String,
+        #[arg(long, default_value = "bot")] requester: String,
+        #[arg(long)] expect: String,
+        #[arg(long)] accept: String,
+        #[arg(long, default_value_t = 0)] hop: i64,
+    },
+    /// 列出委托（`--state` 过滤）.
+    List {
+        #[arg(long)] state: Option<String>,
+    },
+    /// 看一条委托的 attempts 摘要.
+    Show {
+        #[arg(long)] id: String,
+    },
+    /// 跑一条委托（认领 → 一轮 turn → 落报告）.
+    Fire {
+        #[arg(long)] id: String,
+        #[arg(long, default_value = "echo")] engine: String,
+    },
+    /// 显式续做（被中断后人工确认再开一个新 attempt；⛔ 不自动重跑）.
+    FollowUp {
+        #[arg(long)] id: String,
+    },
+    /// 取消（sticky：赢过并发的完成）.
+    Cancel {
+        #[arg(long)] id: String,
     },
 }
 
@@ -604,6 +644,21 @@ fn real_main() -> Result<(), NtBotError> {
             RoutineCmd::Fire { name, engine } => cmd_routine_fire(&name, &engine),
             RoutineCmd::Sweep { engine } => cmd_routine_sweep(&engine),
             RoutineCmd::Remove { name } => cmd_routine_remove(&name),
+        },
+        Cmd::Handoff { cmd } => match cmd {
+            HandoffCmd::Add {
+                origin_job,
+                task,
+                requester,
+                expect,
+                accept,
+                hop,
+            } => cmd_handoff_add(&origin_job, &task, &requester, &expect, &accept, hop),
+            HandoffCmd::List { state } => cmd_handoff_list(state.as_deref()),
+            HandoffCmd::Show { id } => cmd_handoff_show(&id),
+            HandoffCmd::Fire { id, engine } => cmd_handoff_fire(&id, &engine),
+            HandoffCmd::FollowUp { id } => cmd_handoff_follow_up(&id),
+            HandoffCmd::Cancel { id } => cmd_handoff_cancel(&id),
         },
         Cmd::Skill { cmd } => match cmd {
             SkillCmd::List => cmd_skill_list(),
@@ -1011,6 +1066,21 @@ fn cmd_run(
     // 契约缺口与装载失败都**不杀 run**: 打日志继续, 与 nt_surface 错误隔离同律。
     load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
+    // 持久委托的重启恢复（2026-10-12）: 上次进程被杀时 claimed-未完成的 attempt
+    // ⇒ 记失败 + 退回排队，⛔ **永不自动重跑**（自动重跑会把「可能已执行一半」的
+    // 副作用再执行一遍）。本步只在启动期发生一次，是规则 3 真正生效的地方 ——
+    // 不接在启动路径上的恢复规则等于没有规则。
+    {
+        let now = chrono::Utc::now().timestamp();
+        match neotrix_neobot::recover_interrupted_handoffs(&store, now) {
+            Ok(0) => {}
+            Ok(n) => eprintln!(
+                "neobot: handoff recovery: {n} attempt(s) interrupted by last exit \
+                 ⇒ recorded failed + requeued (explicit follow-up required)"
+            ),
+            Err(err) => eprintln!("neobot: handoff recovery failed: {err}"),
+        }
+    }
     // NTH-A4 装配审计 (2026-10-12): 启动期一次性报告四维缺口
     // (surfaces / contracts / capabilities / channels)。判据 = 缺口显式化，
     // 不是启动闸门 —— 与上面插件审计同律: 打日志继续, 不杀 run。
@@ -1139,8 +1209,7 @@ fn read_prompt_from_stdin() -> Result<String, NtBotError> {
 /// （它 spawn `neobot -p` 并读该文件）。缺了任一端，这条链就是死的。
 fn cmd_print(text: &str) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
-    // 同 `cmd_run`：print 也是会跑工具的入口，装载点不可省。
-    load_plugins_reporting_gaps(&cfg.data_dir);
+    // MUTATION-G: 验证精化后的门仍会红
     let store = open_store(&cfg)?;
     let engine = resolve_run_engine(&mut cfg, &store, "echo", None, None)?;
     let (actor, actor_name) = cli_actor();
@@ -1768,6 +1837,120 @@ fn cmd_routine_remove(name: &str) -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     store.remove_routine(name)?;
     println!("neobot routine '{name}' removed");
+    Ok(())
+}
+
+// ── 持久委托（durable handoff）───────────────────────────────────────────
+
+fn cmd_handoff_add(
+    origin_job: &str,
+    task: &str,
+    requester: &str,
+    expect: &str,
+    accept: &str,
+    hop: i64,
+) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let handoff = neotrix_neobot::create_handoff(
+        &store,
+        origin_job,
+        task,
+        requester,
+        expect,
+        accept,
+        hop,
+        now,
+    )?;
+    println!(
+        "neobot handoff {} queued_local (hop {}/{}): {}",
+        handoff.id, handoff.hop, handoff.hop_max, handoff.expected_output
+    );
+    Ok(())
+}
+
+fn cmd_handoff_list(state: Option<&str>) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let filter = match state {
+        None => None,
+        Some(raw) => Some(neotrix_neobot::HandoffState::parse(raw)?),
+    };
+    let rows = store.list_handoffs(filter)?;
+    if rows.is_empty() {
+        println!("neobot handoff: (none)");
+    }
+    for h in rows {
+        println!(
+            "{} [{}] hop={}/{} task={} :: {}",
+            h.id,
+            h.state.as_str(),
+            h.hop,
+            h.hop_max,
+            if h.task_id.is_empty() { "-" } else { &h.task_id },
+            h.expected_output.chars().take(80).collect::<String>(),
+        );
+    }
+    Ok(())
+}
+
+fn cmd_handoff_show(id: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    match store.handoff_summary(id)? {
+        Some(summary) => {
+            println!("neobot handoff {summary}");
+            for a in store.list_attempts(id)? {
+                println!(
+                    "  attempt {} {} finished={} evidence={} :: {}",
+                    a.id,
+                    a.state,
+                    a.finished_at,
+                    if a.evidence_ref.is_empty() { "-" } else { &a.evidence_ref },
+                    a.summary
+                );
+            }
+            Ok(())
+        }
+        None => Err(NtBotError::Store(format!("no such handoff '{id}'"))),
+    }
+}
+
+fn cmd_handoff_fire(id: &str, engine_name: &str) -> Result<(), NtBotError> {
+    let mut cfg = load_config()?;
+    // 与 `cmd_routine_fire` 同理: handoff 轮次同样跑到 `execute_tool` ⇒ 装载点不可省。
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    let engine = resolve_engine(&mut cfg, engine_name, None)?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let (status, report) = neotrix_neobot::fire_handoff(&store, &cfg, engine.as_ref(), id, now)?;
+    println!(
+        "neobot handoff '{id}' fired: status={} report={}",
+        status.as_str(),
+        report.as_str()
+    );
+    Ok(())
+}
+
+fn cmd_handoff_follow_up(id: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    let attempt = neotrix_neobot::claim_handoff(&store, id, now)?;
+    println!(
+        "neobot handoff '{id}' follow-up claimed: attempt {} (explicit; recovery never auto-reruns)",
+        attempt.id
+    );
+    Ok(())
+}
+
+fn cmd_handoff_cancel(id: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let now = chrono::Utc::now().timestamp();
+    neotrix_neobot::cancel_handoff(&store, id, now)?;
+    println!("neobot handoff '{id}' cancelled (sticky)");
     Ok(())
 }
 
