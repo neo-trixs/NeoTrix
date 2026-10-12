@@ -234,6 +234,34 @@ WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后�
 据此**没有**建第二个门（那必然是「静默通过」的门），改为写成 AGENTS 规则。
 
 
+## 4.10 第八轮续作（CI 接线 + MCP 桥按规格接线）
+
+| 提交 | 内容 |
+|---|---|
+| `789f81e90` | 入口门覆盖语义精化 + 三门接进 CI；**并修复被他人提交卷入的变异探针** |
+| `68bb6e832` | `dialog.rs` 接入 P3 MCP Bridge + 活性门豁免账更正 |
+| （随他窗 `83517d280` 入库） | `bin/neobot.rs` 的 `init_mcp_bridge` 接线 |
+
+**⛔ 事故：变异探针被他人提交卷入主干。** 为验证门会红，我在 `cmd_print` 注入
+`MUTATION-G`；**在我还原之前**他窗提交，把处于探针状态的工作树文件扫进 commit
+⇒ HEAD 短暂处于「print 入口不装载插件」。已修复并补规则：**变异探针不得在工作树
+停留**，还原后立刻提交。
+
+**门精化**：实测假阳性（`nt_gateway::turn_handler` → `stream_turn`，装载写在
+`stream_turn` 内且跑轮在其后，运行期语义正确）。判据从「上游有装载」改为
+「**跑轮前是否装载过**」（上行 **或** 下行路径）。精化后变异 G 仍见红 ⇒ 未被削弱成空门。
+
+**建议 2 裁决：接线，不是删除。** 依据是**规格**而非我的判断 ——
+`PLUGIN-ECOSYSTEM-BLUEPRINT` P3 明文要求 `nt_mcp_bridge` 装载 `mcp.json` 并注册
+⇒ 此前零调用是**违反规格**。已接进 7 个 CLI 入口 + `dialog.rs`。启动**刻意不做
+`tools/list` 握手**（每 server 要 spawn）⇒ 工具可用、入参契约暂缺且**如实报**
+`no_input_schema`；实测 `configured_absent` 缺口消失、冒烟打出
+`mcp servers registered: 1`。
+
+**建议 3（CI）**：三个门接入 `nt-audit.yml`，**先跑 `--selftest` 再跑真实判据**
+—— 门自身失效时立刻红，而不是静默报 PASS。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -283,11 +311,13 @@ WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后�
 
 （核实时间：2026-10-12，第七轮收尾时重跑，非沿用旧值）
 
-- `cargo test -p neotrix-neobot --lib`：☑ **是**，**776 passed / 0 failed / 1 ignored**
+- `cargo test -p neotrix-neobot --lib`：☑ **是**，**796 passed / 0 failed / 1 ignored**
 - `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
 - `check_capability_liveness.py`（新门，第七轮）：☑ **是**，PASS 0 new；`--selftest` PASS
+- `check_unwired_spec_ratchet.py`（新门，第七轮）：☑ **是**，PASS 169/169；注入 1 处 ⇒ RC=1
+- 三门已接进 `.github/workflows/nt-audit.yml`（先 selftest 后判据）
 - `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
   `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红
 - 变异测试（门先证明能红）：☑ **是**，A/B/C/D 四轮均见红后还原；第五轮新增
