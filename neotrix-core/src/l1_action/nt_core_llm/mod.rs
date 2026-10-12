@@ -200,11 +200,17 @@ pub struct ProviderMetadata {
 /// Provider capability flags
 #[derive(Debug, Clone, Default)]
 pub struct ProviderCapabilities {
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    // ℹ️ `text` / `vision` 曾标为「未接线规格」，2026-10-12 复核后**撤销该标注**：
+    // 本类型已被**同名但活着的** `nt_io_provider::catalog::ProviderCapabilities`
+    // 取代（gateway `execution.rs` 以 `CatalogCapabilities` 消费，字段更全：
+    // text/vision/audio/function_calling/streaming/context_window）。
+    // 而本类型的 `UnifiedProvider::capabilities()` **恒返回 `default()`**
+    // ⇒ 即使「接上」，得到的也是全 false 的默认值，与真实能力无关。
+    // ⇒ 正确处置是**重复债**（本类型整体待退役），⛔ **不是**给这两个字段接线 ——
+    //    接了等于引入第二个恒假的 capability 来源。
+    // ⚠️ 这正是「同名 ≠ 同一符号」的活样本：按名字看「别处有引用」会判成
+    //    「消费方已存在」，而引用到的其实是**另一个类型**。
     pub text: bool,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
     pub vision: bool,
     pub tools: bool,
     pub streaming: bool,

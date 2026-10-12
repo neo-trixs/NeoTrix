@@ -38,7 +38,11 @@ MARKER = "nt-unwired-spec"
 CRATES = ("crates", "neotrix-core")
 
 FIELD_RE = re.compile(r"^\s*pub\s+(\w+)\s*:")
-STRUCT_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?struct\s+(\w+)")
+# ⛔ 必须带 re.MULTILINE：`defs_of` 用 `finditer(整文件文本)`，没有 MULTILINE
+# 时 `^` 只匹配字符串开头 ⇒ **一条都匹配不到** ⇒ 同名类型检测恒为「无歧义」。
+# 2026-10-12 实测：据此 `A?` 档恒空，差点把同名类型当成干净 A 档。
+# （per-line 的 `.match(line)` 路径不受影响，故分档主体当时是对的。）
+STRUCT_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?struct\s+(\w+)", re.MULTILINE)
 
 
 def has_bin_surface(crate_root: Path) -> bool:
@@ -66,6 +70,15 @@ def collect() -> list[dict]:
                 sources.append((p, p.read_text(encoding="utf-8", errors="replace")))
             except OSError:
                 continue
+
+    # 同名类型：在多个文件里各自 `struct X` ⇒ 按名做的分析**无法区分它们**。
+    # 实测踩坑：`ProviderCapabilities` 有两个同名定义，未接线的那个在
+    # `nt_core_llm`，活的那个在 `provider_catalog` 且已被 gateway 消费 ——
+    # 「别处有引用」成立，引用到的却是**另一个类型**。
+    defs_of: dict[str, set[str]] = {}
+    for p, text in sources:
+        for m in STRUCT_RE.finditer(text):
+            defs_of.setdefault(m.group(1), set()).add(str(p.relative_to(REPO)))
 
     items: list[dict] = []
     for p, text in sources:
@@ -103,13 +116,18 @@ def collect() -> list[dict]:
                     )
                     if hit:
                         refs.append(qrel)
+            same_name = len(defs_of.get(cur_struct, set())) if cur_struct else 1
             tier = "A" if refs else ("B" if has_bin_surface(crate_root) else "C")
+            if same_name > 1 and tier == "A":
+                # 同名歧义 ⇒ 「别处有引用」不能证明消费方就是这个类型。
+                tier = "A?"
             items.append(
                 {
                     "file": rel,
                     "struct": cur_struct,
                     "field": field,
                     "refs": refs,
+                    "same_name": same_name,
                     "tier": tier,
                 }
             )
@@ -118,24 +136,34 @@ def collect() -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
-    ap.add_argument("--tier", choices=["A", "B", "C"], help="只看某一档")
+    ap.add_argument("--tier", choices=["A", "A?", "B", "C"], help="只看某一档")
     ap.add_argument("--top", type=int, default=0, help="按档内顺序列出前 N 条")
     args = ap.parse_args()
 
     all_items = collect()
-    counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in "ABC"}
+    # ⛔ 档位集合必须包含 "A?"：漏掉会让总数比实际少一截（本轮实测 168→141，
+    # 因为 A? 项未被计入却仍被当成"已分档"）。
+    TIERS = ("A", "A?", "B", "C")
+    counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in TIERS}
     items = all_items
     if args.tier:
         items = [it for it in items if it["tier"] == args.tier]
     prefix = "[rank]"
-    print(f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']} B={counts['B']} C={counts['C']}")
-    print(f"{prefix} 判据：A=struct 在本文件外被引用（消费方已存在）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
+    print(
+        f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']} A?={counts['A?']} "
+        f"B={counts['B']} C={counts['C']}"
+    )
+    print(f"{prefix} 判据：A=struct 在本文件外被引用｜A?=同名类型多定义（按名分析不可靠，须人工判）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
+    ambiguous = sorted({it["file"] for it in all_items if it.get("same_name", 1) > 1})
+    if ambiguous:
+        print(f"{prefix} ⚠️ 同名类型文件 {len(ambiguous)} 个（A? 档）：按名分析在这些地方**不可靠**")
 
     shown = items[: args.top] if args.top else items
     for it in shown:
         name = f"{it['struct']}::{it['field']}" if it["struct"] else it["field"] or "(未识别字段)"
         refs = ", ".join(Path(r).name for r in it["refs"][:3]) or "无"
-        print(f"{prefix} [{it['tier']}] {name}  ← {it['file']}  (类型位置引用: {refs})")
+        extra = f"，同名类型 {it['same_name']} 处" if it.get("same_name", 1) > 1 else ""
+        print(f"{prefix} [{it['tier']}] {name}  ← {it['file']}  (类型位置引用: {refs}{extra})")
     if args.tier and not items:
         print(f"{prefix} 该档无条目")
     return 0

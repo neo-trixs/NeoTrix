@@ -329,6 +329,41 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
 **教训**：报错文本指向「宏/语法」而非「作用域」时，先怀疑作用域与命名遮蔽。
 
 
+## 4.13 第十一轮续作（分档器修正 + 第二批降基线 168 → 166）
+
+**分档器两处自我修正**（都是「自研判据首版不得采信」的实例）：
+
+1. **同名类型没被检出** ⇒ `defs_of` 用 `STRUCT_RE.finditer(整文件文本)`，而正则的
+   `^` **没带 `re.MULTILINE`** ⇒ **一条都匹配不到** ⇒ `same_name` 恒 1、
+   `A?` 档**恒空**。（per-line 的 `.match(line)` 路径不受影响，故分档主体当时是对的，
+   但同名歧义完全没被发现。）信号来自「A? 返回 0」这个不合理结果。
+2. **总数口径漏档** ⇒ `counts` 只遍历 `"ABC"`，`A?` 项被分档却未计入 ⇒ 总数
+   168 显示成 141。
+
+**⭐ 新增 `A?` 档（本轮最有价值的发现）**：同名类型多定义时，「struct 在别处被
+引用」**不能证明消费方就是这个类型**。实测样本：`ProviderCapabilities` 有两个同名
+定义 —— 未接线的在 `nt_core_llm`（其 `capabilities()` **恒返回 `default()`**），
+活的是 `nt_io_provider::catalog` 那个（被 gateway `execution.rs` 以
+`CatalogCapabilities` 消费，字段更全）。修正后 **A 档从 86 降到 59**，27 条此前
+被同名类型污染。
+
+**第二批降基线（168 → 166）**：`nt_core_llm::ProviderCapabilities::{text, vision}`
+撤销「未接线」标注，改为**重复债**说明 —— 本类型整体待退役。⛔ **不是**给这两个字段
+接线：接了等于引入第二个**恒假**的 capability 来源（`capabilities()` 恒 default）。
+
+**⏳ 已落地**：`bin/neobot.rs` 的 `readiness()` + `enforce_readiness()` 8 行此前
+因他窗 `Budget` WIP 长期无法单独提交，已随其提交 `2660941df` 一并入库
+（`--only` 取工作树 ⇒ 谁先提交谁带走；代码在 HEAD、内容正确、833 测试通过）。
+
+**被跳过的候选及理由（留证，避免下个窗口重踩）**：
+- `Section::{is_executable,is_writable,is_readable}`（3 条）：所属
+  `BinaryAnalyzer` **生产零调用方**（只有 `pub use`）⇒ 要接字段得先接整个分析器。
+- `FileChange::content_omitted`：值虽复制进 `ChangeView`，但 **CLI 里没有轨迹
+  渲染器** ⇒ 无便宜读点。
+- `BackgroundConfig`（6 条）：在他窗正在改的 `nt_mind_background_loop` 区域内
+  ⇒ 主动避让，不并行改同域文件。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -383,7 +418,7 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
 - `check_capability_liveness.py`（新门，第七轮）：☑ **是**，PASS 0 new；`--selftest` PASS
-- `check_unwired_spec_ratchet.py`（第七轮）：☑ **是**，**PASS 168/168**（第九轮收紧基线）；注入 1 处 ⇒ RC=1
+- `check_unwired_spec_ratchet.py`（第七轮）：☑ **是**，**PASS 166/166**（第十一轮收紧）；注入 1 处 ⇒ RC=1
 - 三门已接进 `.github/workflows/nt-audit.yml`（先 selftest 后判据）
 - `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
   `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红
