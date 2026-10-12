@@ -332,11 +332,11 @@ mod tests {
         add(
             &mut sp,
             CapabilityDescriptor::new(
-                "NT-ACT::nt_file_ability::office",
-                "Office 文档引擎：docx/xlsx/pptx/pdf/markdown 读写转换与渲染",
+                "NT-MIND::trade::trade_quote_negotiation",
+                "Trade 能力：trade_quote_negotiation",
             )
-            .with_tags(&["docx", "xlsx", "pptx", "pdf", "office", "stage:1"])
-            .with_category("office/document-engine")
+            .with_tags(&["trade", "报价", "谈判", "外贸", "stage:1"])
+            .with_category("trade/quote-negotiation")
             .with_version("1.0.0")
             .with_license("LicenseRef-NeoTrix-Internal"),
         );
@@ -344,10 +344,10 @@ mod tests {
         add(
             &mut sp,
             CapabilityDescriptor::new(
-                "NT-MIND::trade::foreign_trade_full_cycle",
-                "外贸全链 报价 物流 合规",
+                "NT-ACT::nt_act_trade::trade_kb",
+                "外贸知识库 价格 报价 客户 合同 资产",
             )
-            .with_tags(&["trade", "stage:2"])
+            .with_tags(&["trade", "kb", "pricing", "quote", "customer", "contract", "stage:2"])
             .with_version("1.0.0")
             .with_license("LicenseRef-NeoTrix-Internal"),
         );
@@ -378,8 +378,8 @@ mod tests {
 
     #[test]
     fn 工具名唯一且合法() {
-        let a = tool_name("NT-ACT::nt_file_ability::office");
-        let b = tool_name("NT-ACT::nt_file_ability::office2");
+        let a = tool_name("NT-MIND::trade::foreign_trade_full_cycle");
+        let b = tool_name("NT-ACT::no_such_capability_variant");
         assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)), "{a}");
         assert_ne!(a, b, "不同 id 必须产出不同工具名（审计阻断①）");
         // 超长 id 截断后仍唯一
@@ -433,11 +433,11 @@ mod tests {
     #[test]
     fn 随用随调只摆相关工具() {
         let sp = spine();
-        let hit = project_tools(&sp, "把这个 docx 转成 pdf", 1.0, 10);
+        let hit = project_tools(&sp, "外贸报价谈判", 1.0, 10);
         assert!(!hit.is_empty(), "相关 query 必须摆出工具");
         assert!(
-            hit.iter().any(|(_, m)| m.id == "NT-ACT::nt_file_ability::office"),
-            "office 能力必须被摆出来（用完整 id 断言，避免 contains 误匹配）: {:?}",
+            hit.iter().any(|(_, m)| m.id == "NT-MIND::trade::trade_quote_negotiation"),
+            "trade 能力必须被摆出来（用完整 id 断言，避免 contains 误匹配）: {:?}",
             hit.iter().map(|(_, m)| &m.id).collect::<Vec<_>>()
         );
         let miss = project_tools(&sp, "今天天气怎么样", 1.0, 10);
@@ -468,18 +468,21 @@ mod tests {
     #[test]
     fn 组合链路按阶段排序且确定性() {
         let sp = spine();
-        let goal = "生成 pdf 幻灯片并走外贸全链";
+        let goal = "外贸报价谈判 知识库";
         let a = compose_chain(&sp, goal, 1.0, 10);
         assert!(a.len() >= 2, "应组合出多步链路，实得 {:?}", a.len());
         let b = compose_chain(&sp, goal, 1.0, 10);
         assert_eq!(a, b, "同输入必须同输出（可回放）");
-        // stage:0 的插件应排在 stage:1 之前
-        let pos_render = a.iter().position(|s| s.id.contains("render")).expect("插件在链里");
-        let pos_gen = a
+        // stage:1 应排在 stage:2 之前
+        let pos_s1 = a
             .iter()
-            .position(|s| s.id == "NT-ACT::nt_file_ability::office")
-            .expect("office 能力在链里");
-        assert!(pos_render < pos_gen, "stage 小的应在前：{a:?}");
+            .position(|s| s.id == "NT-MIND::trade::trade_quote_negotiation")
+            .expect("stage:1 能力在链里");
+        let pos_s2 = a
+            .iter()
+            .position(|s| s.id == "NT-ACT::nt_act_trade::trade_kb")
+            .expect("stage:2 能力在链里");
+        assert!(pos_s1 < pos_s2, "stage 小的应在前：{a:?}");
     }
 
     #[test]
@@ -494,7 +497,7 @@ mod tests {
     #[test]
     fn 工具名映射可精确回查() {
         let ds = vec![
-            CapabilityDescriptor::new("NT-ACT::nt_file_ability::office", "x"),
+            CapabilityDescriptor::new("NT-MIND::trade::foreign_trade_full_cycle", "x"),
             CapabilityDescriptor::new("NT-MIND::trade::trade_quote_negotiation", "y"),
         ];
         let idx = tool_name_index(&ds);

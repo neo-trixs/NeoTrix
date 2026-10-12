@@ -51,9 +51,7 @@ pub mod keys {
 /// ⇒ 但它必须是**同一个串**（core 与 neobot 两侧都写它），故放这里共用。
 pub const TRADE_LICENSE: &str = "LicenseRef-NeoTrix-Internal";
 
-/// office 插件适配器（NeoTrix 自有实现；两个外部二进制分别是 Apache-2.0 与
-/// MIT/Apache-2.0，但本仓适配器一律按 Internal 许可声明）。
-pub const OFFICE_LICENSE: &str = "LicenseRef-NeoTrix-Internal";
+
 
 /// 能力**是否可执行** —— 「执行器登记制」的记账字段。
 ///
@@ -217,41 +215,20 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
         tags: &["trade", "kb", "pricing", "quote", "customer", "contract"],
         // 取证自 `nt_trade_kb/tool.rs::TradeKbTool::input_schema()` ——
         // 该 schema 是**跑得通的实现**的一部分，不是先写 schema 再凑实现。
-        // 与 office 能力同理：能精确声明到字段级，故全量声明。
         input_schema_json: Some(
             r#"{"type":"object","properties":{"action":{"type":"string","enum":["stats","price","quote","rules","assets","customers","contracts"]},"model":{"type":"string"},"dn":{"type":"string"},"pn":{"type":"string"},"kind":{"type":"string"},"supplier":{"type":"string"},"subcategory":{"type":"string"},"apply":{"oneOf":[{"type":"string"},{"type":"array","items":{"type":"string"}}]},"keyword":{"type":"string"},"country":{"type":"string"},"customer":{"type":"string"},"grade":{"type":"string"},"salesman":{"type":"string"},"order_no":{"type":"string"},"contract_no":{"type":"string"},"kind_asset":{"type":"string"},"stage":{"type":"string"},"domain":{"type":"string"},"name":{"type":"string"},"include_suspect":{"type":"boolean"},"limit":{"type":"integer"}},"required":["action"]}"#,
         ),
     },
 ];
 
-/// office 文档能力的市场清单（**1 条** ⇒ 一套能力一个 id，两个后端在后端链里）。
-///
-/// 实现模块：`neotrix-core/src/l1_action/nt_file_ability/nt_office_plugin.rs`
-/// （能力面）+ `nt_genoffice.rs`（唯一后端）。
-/// 与贸易能力同门面的登记结构，但域不同（Act/文件能力，非 Mind/Memory 贸易）。
-///
-/// `executability: Executable` ⇒ 真派发表中已注册 `NT-ACT::nt_file_ability::office`
-/// （见 `tree_dispatch.rs` 中 `dispatch_office`），且该执行器直通
-/// `OfficePluginCapability::execute`，
 /// e2e 测试已真跑通（真 spawn 二进制）。
-pub const OFFICE_MANIFEST: &[ManifestEntry] = &[ManifestEntry {
-    id: "NT-ACT::nt_file_ability::office",
-    domain: crate::node::Domain::Act,
-    category: "office/document-engine",
-    description: "office 文档能力（docx/xlsx/pptx/pdf/markdown/html 读写转渲染），genOffice 引擎；外部二进制适配，AI 已移除、由 NeoTrix 核心编排",
-    executability: Executability::Executable,
-    tags: &["office", "docx", "xlsx", "pptx", "pdf", "markdown"],
-    // 取证自 `tree_dispatch.rs:93`：input 反序列化为 `HashMap<String, String>`
-    // ⇒ 任意 key，**value 必须是字符串**。这是本清单里唯一能精确声明的一条。
-    input_schema_json: Some(r#"{"type":"object","additionalProperties":{"type":"string"}}"#),
-}];
+
 
 /// 按 id 查清单条目（**覆盖两个清单**）。
 ///
 /// # 为什么需要它（2026-10-08）
 ///
 /// `TRADE_MANIFEST` 原是唯一 id 源，于是**只看贸易清单**的调用方
-/// （`nt_crystal_serve` 的 `run_capability_call`）**认不出 office 能力** ——
 /// 即「已上架且已接线的真实能力，在晶体 CLI 上被报成『能力未上架』」。
 /// ⇒ 需要「这个 id 是什么」的地方必须走本函数，
 /// ⛔ 不得再直接 `TRADE_MANIFEST.iter()`。
@@ -259,9 +236,9 @@ pub fn manifest_entry(id: &str) -> Option<&'static ManifestEntry> {
     all_manifest_entries().find(|e| e.id == id)
 }
 
-/// **全部清单条目**（贸易 + office）—— 两侧共读的唯一 id 源。
+/// **全部清单条目** —— 两侧共读的唯一 id 源。
 pub fn all_manifest_entries() -> impl Iterator<Item = &'static ManifestEntry> {
-    TRADE_MANIFEST.iter().chain(OFFICE_MANIFEST.iter())
+    TRADE_MANIFEST.iter()
 }
 
 /// 全部可上架 id（清单顺序稳定）。
@@ -326,27 +303,15 @@ mod two_manifest_tests {
         d.sort_unstable();
         d.dedup();
         assert_eq!(d.len(), ids.len(), "两清单之间 id 重复");
-        assert!(ids.contains(&"NT-ACT::nt_file_ability::office"), "office 能力必须可查");
     }
 
-    /// 回归锁：`manifest_entry` 必须能查到**非贸易**清单的条目。
-    /// 原实现只看 `TRADE_MANIFEST` ⇒ office 能力被报「能力未上架」。
-    #[test]
-    fn 能查到非贸易清单的条目() {
-        assert!(
-            manifest_entry("NT-ACT::nt_file_ability::office").is_some(),
-            "office 能力在 OFFICE_MANIFEST 里，manifest_entry 必须能查到"
-        );
-        assert!(manifest_entry("NT-MIND::trade::trade_quote_negotiation").is_some());
-        assert!(manifest_entry("不存在的 id").is_none());
-    }
 
     /// `manifest_ids()` 必须覆盖两个清单（防止又有人只迭代贸易清单）。
     #[test]
     fn ids覆盖两个清单() {
         assert_eq!(
             manifest_ids().len(),
-            TRADE_MANIFEST.len() + OFFICE_MANIFEST.len(),
+            TRADE_MANIFEST.len(),
             "必须同时覆盖两个清单"
         );
     }
@@ -384,7 +349,7 @@ mod two_manifest_tests {
                 e.id
             );
             assert!(
-                e.tags.contains(&"trade") || e.id.contains("file_ability") || e.category.starts_with("office"),
+                e.tags.contains(&"trade") || e.id.contains("file_ability"),
                 "⭐ {} 的 tags 应含领域词（现 {:?}）",
                 e.id,
                 e.tags

@@ -59,7 +59,7 @@ evidence = "既有生产派发面（唯一有活回路者）。已与脊柱桥�
 id = "market_manifest"
 disposition = "spine"
 anchor = "crates/nt-core-capability-tree/src/market.rs"
-evidence = "两侧共读的纯数据清单（TRADE_MANIFEST 5 条 + GENOFFICE_MANIFEST 1 条）。manifest_entry/all_manifest_entries 已覆盖两个清单。⚠️ Executability 是**编译期声明**，真实可执行性由脊柱派生（spine::Spine::executability）。"
+evidence = "两侧共读的纯数据清单（TRADE_MANIFEST 5 条）。manifest_entry/all_manifest_entries 已覆盖清单。2026-10-12 移除 GENOFFICE_MANIFEST（office 能力收回单后端后删除）。⚠️ Executability 是**编译期声明**，真实可执行性由脊柱派生（spine::Spine::executability）。"
 
 [[system]]
 id = "capability_tree_registry"
@@ -86,7 +86,7 @@ id = "l0_unified_capability"
 disposition = "bridge-only"
 anchor = "neotrix-core/src/l0_substrate/nt_core_capability_types.rs"
 symbol = "pub trait UnifiedCapability"
-evidence = "18 个生产实现，但**零生产构造点**：create_ocr_capability / create_nlp_capability / create_shield_capabilities / create_genoffice_capability 等工厂的 Rust 调用者均为 0；CapabilityRegistry::new() 生产出现 0 次（16 处全在 #[cfg(test)]）。⛔ 禁止新增使用；新增能力请实现 spine::CapabilityExecutor。"
+evidence = "18 个生产实现，但**零生产构造点**：create_ocr_capability / create_nlp_capability / create_shield_capabilities 等工厂的 Rust 调用者均为 0（create_genoffice_capability 已于 2026-10-12 随 office 适配器一并删除）；CapabilityRegistry::new() 生产出现 0 次（16 处全在 #[cfg(test)]）。⛔ 禁止新增使用；新增能力请实现 spine::CapabilityExecutor。"
 
 [[system]]
 id = "file_ability_local_trait"
@@ -155,7 +155,7 @@ evidence = "**与 nt_io_plugin 的 PluginRegistry 同名不同物**（此处还�
 id = "crystal_capability_host"
 disposition = "active"
 anchor = "neotrix-core/src/bin/nt_crystal_serve.rs"
-evidence = "晶体=能力宿主（commit d143c462）。POST /v1/capabilities/invoke 真执行，实测 genoffice 返回 executed:true。/v1/capabilities 的 features 已如实化（hot_reload_providers:true / hot_reload_capabilities:false）。薄客户端(neobot/桌面)经它即可驱动能力，无需反向依赖 core。"
+evidence = "晶体=能力宿主（commit d143c462）。POST /v1/capabilities/invoke 真执行，实测 trade 能力返回 executed:true（genoffice 已于 2026-10-12 移除，office 能力待经统一热插拔插件接口重新接入）。/v1/capabilities 的 features 已如实化（hot_reload_providers:true / hot_reload_capabilities:false）。薄客户端(neobot/桌面)经它即可驱动能力，无需反向依赖 core。"
 
 [[system]]
 id = "camofox_stealth_engine"

@@ -29,7 +29,6 @@ use super::quote_negotiation::RequirementConfirmation;
 /// 树 id 常量：打点与注册**必须用同一个串**，故只在此定义。
 const _TREE_ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 const _TREE_ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
-const _TREE_ID_OFFICE: &str = "NT-ACT::nt_file_ability::office";
 const _TREE_ID_TRADE_KB: &str = "NT-ACT::nt_act_trade::trade_kb";
 
 /// 派发 `foreign_trade_full_cycle`：输入 = `TradeContext`。
@@ -76,41 +75,6 @@ fn dispatch_quote_negotiation(
         );
         serde_json::to_value(serde_json::json!({ "quotes": quotes, "negotiations": records }))
             .map_err(|e| format!("报价结果序列化失败: {e}"))
-    })
-}
-
-/// 派发 office 插件能力：输入 = `{op, ..}` Kv（直通
-/// `OfficePluginCapability::execute`；唯一后端 = genOffice）。
-///
-/// 与贸易能力一个表（`dispatch` 表是进程级单例），但 id 与执行器落在文件能力域。
-///
-/// 输出为 `{stdout, backend}`；`backend` 恒为 `genoffice`（单后端，保留该键
-/// 以稳定输出形状）。
-fn dispatch_office(
-    _id: &str,
-    input: Value,
-    session: &str,
-) -> BoxFuture<'static, Result<Value, String>> {
-    let session = session.to_owned();
-    Box::pin(async move {
-        use crate::l0_substrate::nt_core_capability_types as ct;
-        use crate::l0_substrate::nt_core_capability_types::UnifiedCapability as _;
-        let map: std::collections::HashMap<String, String> = serde_json::from_value(input)
-            .map_err(|e| format!("office Kv 输入反序列化失败: {e}"))?;
-        let cap = crate::l1_action::nt_file_ability::OfficePluginCapability::new();
-        match cap.execute(ct::CapabilityInput::Kv(map)) {
-            Ok(ct::CapabilityOutput::Kv(m)) => {
-                // ✅ 真实执行成功后才打点（金丝雀度量「被执行」而非「被查过」）
-                neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_OFFICE);
-                let mut out = serde_json::Map::new();
-                for (k, v) in &m {
-                    out.insert(k.clone(), Value::String(v.clone()));
-                }
-                Ok(Value::Object(out))
-            }
-            Ok(other) => Err(format!("office 返回非 Kv 输出: {other:?}")),
-            Err(e) => Err(e.to_string()),
-        }
     })
 }
 
@@ -192,10 +156,9 @@ pub fn ensure_trade_dispatchers() {
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
     // 显式标注为 DispatchFn 指针类型：否则数组被推断为首元素的**具体 fn item 类型**
-    let pairs: [(&str, dispatch::DispatchFn); 4] = [
+    let pairs: [(&str, dispatch::DispatchFn); 3] = [
         (_TREE_ID_FULL_CYCLE, dispatch_full_cycle),
         (_TREE_ID_QUOTE, dispatch_quote_negotiation),
-        (_TREE_ID_OFFICE, dispatch_office),
         (_TREE_ID_TRADE_KB, dispatch_trade_kb),
     ];
     for (id, f) in pairs {
@@ -434,65 +397,6 @@ mod tests {
                     .is_none(),
                 "id {id} 无权威 schema ⇒ 必须保持 None（fail-closed）"
             );
-        }
-    }
-
-    /// office 必须**从 None 变成 Some** —— 证明市场清单里的
-    /// `Executable` 声明有真实接线（`check-executor-registry.sh` 判据 b）。
-    #[test]
-    fn office已注册进派发表() {
-        register_tree_dispatchers();
-        assert!(
-            dispatch(
-                _TREE_ID_OFFICE,
-                Value::Null,
-                "test:tree:office:registered"
-            )
-            .expect("表可用")
-            .is_some(),
-            "office id 已注册 ⇒ dispatch 必须返 Some（否则市场声称 Executable 是假的）"
-        );
-    }
-
-    /// office 真实派发：e2e 走 `guide docs`（本地 op 目录，无需文件）。
-    /// 二进制未安装时跳过（fail-open 于「环境缺失」，但仍返回 Some 上面已验证）。
-    #[test]
-    fn office真实派发guide成功() {
-        register_tree_dispatchers();
-        let Some(fut) = dispatch(
-            _TREE_ID_OFFICE,
-            serde_json::json!({"op": "guide", "domain": "docs"}),
-            "test:tree:office:e2e",
-        )
-        .expect("派发表可用") else {
-            panic!("office 已注册，dispatch 必须返 Some");
-        };
-        // 与本文件既有测试同一手法：临时 current_thread runtime 驱动 future
-        let res = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("runtime")
-            .block_on(fut);
-        // 二进制缺失时 genoffice 后端返回 NotInstalled ⇒ 这里允许 Err(NotInstalled)；
-        // 装了二进制则必须成功并返回 stdout。
-        match res {
-            Ok(v) => {
-                assert!(
-                    v.get("stdout").and_then(|s| s.as_str()).is_some(),
-                    "成功派发应返回 {{stdout}}，实得 {v:?}"
-                );
-                assert!(
-                    v.get("backend").and_then(|s| s.as_str()) == Some("genoffice"),
-                    "guide op 只有 genoffice 服务 ⇒ backend 必须是它，实得 {v:?}"
-                );
-            }
-            Err(e) => {
-                // 仅允许「未安装」这一种失败（环境缺失），其它错误视为缺陷
-                assert!(
-                    e.contains("未安装") || e.contains("GENOFFICE_BIN"),
-                    "office 派发失败且非「未安装」原因：{e}"
-                );
-            }
         }
     }
 }
