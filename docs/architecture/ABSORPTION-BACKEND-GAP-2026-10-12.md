@@ -69,7 +69,7 @@
 | # | 缺口 | 实测基线（2026-10-12） | 建议落点 |
 |---|---|---|---|
 | 2 | ~~Routines 守护循环~~ | ✅ **本轮完成**（§5.1） | — |
-| 3 | **Review queue 版本绑定** | core `nt_approval.rs` 有 staleness 判定，neobot 侧未接 | `nt_policy.rs` 审批路径引入版本戳 + 过期即拒 |
+| 3 | ~~Review queue 版本绑定~~ | ✅ **本轮完成**（§5.2） | — |
 | 4 | **Budgets 轮次/任务限额** | `nt_store_quota` 有 token/cost；**轮次/任务数无限额** | `nt_store_quota.rs` 增 turn/task 维度限额 |
 | 5 | **Attention 协调者简报** | 零 | 单人场景优先级低，最后做 |
 
@@ -96,3 +96,32 @@
 （`self.tick(..)` / `daemon.run_forever(..)` 不可见）⇒ 方法链上的跑轮点反向链为空 ⇒ 门必报。
 ⇒ **新增跑轮面一律用自由函数**（与既有 `fire_routine`/`sweep_routines` 同规约），
 状态用显式参数（`&mut DaemonState`）传递。
+
+### §5.2 Review queue 版本绑定（本轮落地）
+
+**实测修正**：原文「我方有审批面板但无版本绑定」**不准确** —— `nt_panel` 早有版本绑定
+（`candidate_set_version` + `validate_answer` 过期即拒）。真问题有两个，都是本轮修掉的：
+
+1. **导出 ≠ 调用（R-P79 违规）**：`validate_answer` **零生产消费方**，调用点全在 nt_panel
+   自己的测试里；`Registry` 还是**纯内存**（进程重启即丢）。
+2. **零持久化**：全仓无审批表 ⇒ 队列重启即失。
+
+| 面 | 内容 |
+|---|---|
+| 持久化 | `review_queue` 表（id/thread/panel/kind/version/options_json/state/answer_*/decided_at） |
+| 领域面 | `nt_review.rs`：`enqueue_panel` / `pending_reviews` / `decide_review` / `expire_thread_reviews` |
+| ⭐ 版本绑定接线 | `decide_review` 落终态前**复用 `validate_answer`**（⛔ 不造第二套版本语义）：版本对不上 ⇒ 记 `expired` 且**不**接受选择 |
+| 决策终态 | approved / rejected / expired；⛔ 重复裁决被拒（`decisions are final`） |
+| 有界 | 待批 ≤64 · 候选 JSON ≤8000 字 · `version=0` 拒（0 = 未发布） |
+| 生产接线 | `neobot review add/list/decide/expire` |
+| 测试 | 12 测试（store 5 + domain 7）；**变异钉子实测 bite**：去掉版本比对 ⇒ 3 red |
+
+**实测冒烟（非断言）**：`review add --version 3` ⇒ pending；`review decide --version 2`
+⇒ `STALE — you saw version 2, current is 3 ⇒ rejected (not accepted)`；队列清空。
+
+**⛔ 未接（记为待裁决，非遗漏）**：**agent 侧自动入队触发器**。`NeedsClarification`
+由引擎返回而非 neobot 产生，「澄清轮的候选从哪来」无定论 ⇒ 擅自自动入队等于
+**制造零读点 + 发明语义**。需要产品裁决后再接；当前 CLI 发布路径是真生产面。
+
+**⛔ 踩坑留档**：过期裁决初版把 `answer_option` 存成 `""`，读起来像「答过什么有值」
+⇒ 被本模块回归测试抓到，改为落 `NULL`。**「没有值」与「空值」不可混同**。

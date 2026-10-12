@@ -142,6 +142,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: HandoffCmd,
     },
+    /// 审批队列（版本绑定：过期即拒）.
+    Review {
+        #[command(subcommand)]
+        cmd: ReviewCmd,
+    },
     /// 技能下沉 (skills=指令非能力).
     Skill {
         #[command(subcommand)]
@@ -355,6 +360,38 @@ enum HandoffCmd {
     /// 取消（sticky：赢过并发的完成）.
     Cancel {
         #[arg(long)] id: String,
+    },
+}
+
+/// 审批队列子命令：待批清单 + 版本绑定裁决。
+#[derive(Debug, Clone, Subcommand)]
+enum ReviewCmd {
+    /// 入队一条待批决策（⛔ version=0 拒：0 = 未发布）.
+    Add {
+        #[arg(long)] thread: String,
+        #[arg(long)] panel: String,
+        #[arg(long)] title: String,
+        /// 候选集版本（发布方单调递增；作答须携带同一版本）。
+        #[arg(long)] version: u64,
+        /// 候选选项，逗号分隔（如 `a,b,c`）.
+        #[arg(long)] options: String,
+    },
+    /// 审批收件箱（全部待批）.
+    List {
+        /// 只看某线程.
+        #[arg(long)] thread: Option<String>,
+    },
+    /// 裁决一条待批决策（`--version` 必填且须与入队一致 ⇒ 过期即拒）.
+    Decide {
+        #[arg(long)] id: String,
+        #[arg(long)] option: String,
+        /// 用户看到的那一版.
+        #[arg(long)] version: u64,
+        #[arg(long, default_value = "person")] by: String,
+    },
+    /// 作废某线程全部待批（换候选集时用）.
+    Expire {
+        #[arg(long)] thread: String,
     },
 }
 
@@ -666,6 +703,23 @@ fn real_main() -> Result<(), NtBotError> {
             HandoffCmd::Fire { id, engine } => cmd_handoff_fire(&id, &engine),
             HandoffCmd::FollowUp { id } => cmd_handoff_follow_up(&id),
             HandoffCmd::Cancel { id } => cmd_handoff_cancel(&id),
+        },
+        Cmd::Review { cmd } => match cmd {
+            ReviewCmd::Add {
+                thread,
+                panel,
+                title,
+                version,
+                options,
+            } => cmd_review_add(&thread, &panel, &title, version, &options),
+            ReviewCmd::List { thread } => cmd_review_list(thread.as_deref()),
+            ReviewCmd::Decide {
+                id,
+                option,
+                version,
+                by,
+            } => cmd_review_decide(&id, &option, version, &by),
+            ReviewCmd::Expire { thread } => cmd_review_expire(&thread),
         },
         Cmd::Skill { cmd } => match cmd {
             SkillCmd::List => cmd_skill_list(),
@@ -1996,6 +2050,93 @@ fn cmd_handoff_cancel(id: &str) -> Result<(), NtBotError> {
     let now = chrono::Utc::now().timestamp();
     neotrix_neobot::cancel_handoff(&store, id, now)?;
     println!("neobot handoff '{id}' cancelled (sticky)");
+    Ok(())
+}
+
+// ── 审批队列（版本绑定）──────────────────────────────────────────────────
+
+fn cmd_review_add(
+    thread: &str,
+    panel_id: &str,
+    title: &str,
+    version: u64,
+    options: &str,
+) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let panel = neotrix_neobot::nt_panel::Panel {
+        id: panel_id.to_owned(),
+        thread_id: thread.to_owned(),
+        turn_id: String::new(),
+        candidate_set_version: version,
+        kind: neotrix_neobot::nt_panel::PanelKind::Clarification,
+        title: title.to_owned(),
+        options: options
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(|id| neotrix_neobot::nt_panel::PanelOption {
+                id: id.to_owned(),
+                label: id.to_owned(),
+                details: Vec::new(),
+                sources: Vec::new(),
+            })
+            .collect(),
+        mode: neotrix_neobot::nt_panel::Mode::Live,
+    };
+    let item = neotrix_neobot::enqueue_panel(&store, &panel, thread)?;
+    println!(
+        "neobot review {} queued (thread={thread} panel={panel_id} version={version})",
+        item.id
+    );
+    Ok(())
+}
+
+fn cmd_review_list(thread: Option<&str>) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let rows = match thread {
+        Some(t) => store.list_review_thread(t)?,
+        None => neotrix_neobot::pending_reviews(&store)?,
+    };
+    if rows.is_empty() {
+        println!("neobot review: (none pending)");
+    }
+    for r in rows {
+        println!(
+            "{} [{}] thread={} panel={} version={} :: {}",
+            r.id, r.state, r.thread_id, r.panel_id, r.version, r.title
+        );
+    }
+    Ok(())
+}
+
+fn cmd_review_decide(id: &str, option: &str, version: u64, by: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let decision = neotrix_neobot::decide_review(&store, id, option, version, by)?;
+    match decision {
+        neotrix_neobot::ReviewDecision::Accepted => {
+            println!("neobot review {id}: accepted option '{option}' (version {version})");
+        }
+        neotrix_neobot::ReviewDecision::Stale { current, answered } => {
+            eprintln!(
+                "neobot review {id}: STALE — you saw version {answered}, current is {current} \
+                 ⇒ rejected (not accepted)"
+            );
+        }
+        other => {
+            eprintln!("neobot review {id}: rejected ({other:?})");
+        }
+    }
+    Ok(())
+}
+
+fn cmd_review_expire(thread: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let n = neotrix_neobot::expire_thread_reviews(&store, thread)?;
+    println!("neobot review: expired {n} pending item(s) on thread '{thread}'");
     Ok(())
 }
 

@@ -83,7 +83,7 @@ lorca 的证据是五类 typed 引用（message/file/url/output/review）。
 | # | Subject | lorca 有 | 我方 | 说明 |
 |---|---|---|---|---|
 | 1 | **Handoff**（ durable 委托契约） | ✅ | ✅ **2026-10-12 已实现** | `nt_handoff.rs` + `nt_store_handoff.rs`：契约（`acceptance_criteria` 必填）+ attempts + hop≤8 循环守卫 + sticky 取消 + **重启恢复（claimed-未完成 ⇒ 记失败退回排队，永不自动重跑，接在 `cmd_run` 启动路径）**。规格见下 §6 |
-| 2 | **Review queue**（版本绑定的审批） | ✅ | 部分 | 我方有审批面板但无版本绑定 —— 批的是"当前"，执行时可能已变。⛔ core `nt_approval.rs` 有 staleness 判定，neobot 侧未接 |
+| 2 | **Review queue**（版本绑定的审批） | ✅ | ✅ **2026-10-12 已实现（队列面）** | **实测修正**：原文「有审批面板但无版本绑定」不实 —— `nt_panel` 早有 `candidate_set_version` + 过期即拒。真相是**零生产消费方 + 零持久化**。本轮补 `review_queue` 表 + `nt_review.rs`，`decide_review` **复用 `validate_answer`**（不造第二套版本语义），过期记 expired 且不接受。⛔ agent 侧自动入队触发器未接（候选从哪来无定论，需产品裁决） |
 | 3 | **Routines**（定时任务） | ✅ | ✅ **2026-10-12 部分补齐** | **实测修正**：原文「有表无调度器」已陈旧 —— `fire_routine`/`sweep_routines`/`cmd_routine_sweep` 早已存在；本轮补上**常驻守护循环**（`neobot routine daemon`：自有实例守卫 + 15min 兜底轮询 + 连续失败降级退出）。**仍缺**：UI 侧触发/展示（Lorca 侧已有等价面） |
 | 4 | **Budgets**（轮次/任务限额） | ✅ | ⛔ 无 | 无限额 = 失控的账单。`write_budget` 有（写字节），`nt_store_quota` 有 token/cost 配额，但**轮次/任务数**无限额 |
 | 5 | **Attention**（协调者简报） | ✅ | ⛔ 无 | 多任务时的待办/阻塞/承诺汇总。单人场景优先级低 |

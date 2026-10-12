@@ -452,6 +452,21 @@ impl NeobotStore {
                 finished_at INTEGER NOT NULL DEFAULT 0);
               CREATE INDEX IF NOT EXISTS handoff_attempts_handoff
                 ON handoff_attempts(handoff_id, started_at);
+              -- 审批队列（review queue）：待批决策 + 版本绑定（过期即拒）
+              CREATE TABLE IF NOT EXISTS review_queue(
+                id TEXT PRIMARY KEY, thread_id TEXT NOT NULL,
+                panel_id TEXT NOT NULL, kind TEXT NOT NULL,
+                title TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                options_json TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'pending',
+                created_at INTEGER NOT NULL,
+                answer_option TEXT, answer_version INTEGER,
+                decided_at INTEGER);
+              CREATE INDEX IF NOT EXISTS review_queue_state
+                ON review_queue(state, created_at);
+              CREATE INDEX IF NOT EXISTS review_queue_thread
+                ON review_queue(thread_id, created_at);
             CREATE TABLE IF NOT EXISTS channels(
               id TEXT PRIMARY KEY, title TEXT NOT NULL,
               enabled INTEGER NOT NULL DEFAULT 1,
@@ -696,6 +711,7 @@ pub mod nt_store_quota;
 pub use nt_store_quota::{QuotaLimit, QuotaWindow};
 mod nt_store_routes;
 mod nt_store_reply_tag;
+pub mod nt_store_review;
 mod nt_store_routines;
 /// 重导出：同 [`LastStep`] 的理由（模块私有 ⇒ 调用点写不出具名类型），
 /// 否则配平检查的读口只能拿位置性元组，而位置性元组正是本文件
