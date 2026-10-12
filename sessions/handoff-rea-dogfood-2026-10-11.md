@@ -106,11 +106,21 @@
 | 入口 | 工具执行路径 | 装载点 |
 |---|---|---|
 | `neobot run` | `run_local_turn_* → execute_tool` | 已有 |
-| `neobot -p`（`cmd_print`） | `run_local_turn_stream_as → execute_tool` | **本轮补** |
-| `neobot routine sweep` | `sweep_routines → nt_routine:94 → run_local_turn_as` | **本轮补** |
-| `neotrix dialog`（跨 crate） | `entry/dialog.rs:157 → run_local_turn_as` | **本轮补** |
+| `neobot -p`（`cmd_print`） | `run_local_turn_stream_as → execute_tool` | 本轮补 |
+| `neobot routine sweep` | `sweep_routines → nt_routine:94 → run_local_turn_as` | 本轮补 |
+| `neotrix dialog`（跨 crate） | `entry/dialog.rs:168 → run_local_turn_as` | 本轮补 |
+| `neobot channel once/serve` | `run_once → on_inbound → run_local_turn_cancellable` | **本轮补（见下方更正）** |
 | `neobot agent run` | **无缺口**：`agent_run_with_steps` 是 POST 到远端 HTTP，agent 循环在晶体核心上跑，本进程不碰 `execute_tool` | 不需 |
-| `nt_channel_serve::run_once` → `on_inbound` | 无生产调用方（仅自测）⇒ 不可达 | 判为未接线路径，**不接线** |
+| `nt_http_engine.rs:1602` | 在 `mod tests`(1092) 内 ⇒ 仅测试调用 | 非缺口 |
+
+**⛔ 本节的一处自我更正（保留原样以留证）**：本轮第一次枚举时用
+`rg "run_once\(" | head -5`，前 5 行全被 `nt_channel_serve.rs` 内部的测试行占满，
+**bin 的生产调用点被 `head` 截掉**，我据此写下「`run_once` 无生产调用方 ⇒ 不可达」
+并写进了报告与表格。随后复核发现 `bin/neobot.rs:752/784` 确有
+`cmd_channel_once` / `cmd_channel_serve` 调用 ⇒ **频道路径是真缺口**，已补接线。
+教训（对应 R-GRAN 取证粒度纪律）：**截断的 grep 只能支持「存在某调用点」，
+不能支持「无生产调用方」这类关于整体的否定断言**；否定断言必须用**无截断**
+的完整枚举或计数（`rg -c`）取证。
 
 **⛔ 被否决的方案（值得留档）**：在 `run_local_turn_inner` 里逐轮 `init`
 （一处覆盖全部入口 + 热插拔）。**实测会坏**：`init` 是 `*all = loaded;`
@@ -140,8 +150,9 @@
    动词白名单 / genapi / RESTful 路由 —— 均因 neobot 约束不同而**判为不适用**，
    非遗漏。`input_schema` 执行层已于第三/四轮完成，笔记 §6.5 那句「当前 schema
    只审计不执行」**已过时**，接手时以本文 §4.6/§4.7 为准。
-3. 若继续收口，`nt_channel_serve::run_once` / `on_inbound` 是**已知未接线路径**
-   （无生产调用方）；接上频道前应先确认它是否真要活，否则是给死路接线。
+3. 插件装载现已覆盖**全部 5 个可达入口**（run / -p / routine sweep / dialog /
+   channel once+serve）。若日后新增 `run_local_turn*` 的调用方，**必须**同步装载 ——
+   本轮两度漏接（先漏 3 处、再漏频道路径）说明这个约束目前只靠人记，见 §7 建议。
 
 
 ## 6. 阻塞点与事故记录

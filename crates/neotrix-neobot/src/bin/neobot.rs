@@ -748,6 +748,9 @@ fn cmd_channel_probe(channel: &str) -> Result<(), NtBotError> {
 /// 手动跑一轮。
 fn cmd_channel_once(channel: Option<&str>) -> Result<(), NtBotError> {
     let cfg = load_config()?;
+    // 频道轮同样会跑到 `execute_tool`（run_once → on_inbound →
+    // run_local_turn_cancellable）⇒ 装载点不可省，否则频道/群里插件恒不可见。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     let stats = neotrix_neobot::nt_channel_serve::run_once(&store, &cfg, channel)
         .map_err(NtBotError::Store)?;
@@ -765,6 +768,10 @@ fn cmd_channel_once(channel: Option<&str>) -> Result<(), NtBotError> {
 fn cmd_channel_serve(channel: Option<&str>, interval: Option<i64>) -> Result<(), NtBotError> {
     use std::time::Duration;
     let cfg = load_config()?;
+    // 长轮询服务同样要装载：`run_once` 会跑到 `execute_tool`。
+    // 装载一次即可（进程级），不为每轮重载 —— 见 `load_plugins_reporting_gaps`
+    // 注释里「⛔ 不逐轮装载」的理由。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     let fixed = interval.map(|secs| secs.max(1));
     println!("neobot channel serve —— Ctrl-C 退出。数据只在 {}", cfg.data_dir.display());
