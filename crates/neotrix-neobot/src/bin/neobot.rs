@@ -1209,7 +1209,8 @@ fn read_prompt_from_stdin() -> Result<String, NtBotError> {
 /// （它 spawn `neobot -p` 并读该文件）。缺了任一端，这条链就是死的。
 fn cmd_print(text: &str) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
-    // MUTATION-G: 验证精化后的门仍会红
+    // 同 `cmd_run`：print 也是会跑工具的入口，装载点不可省。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let store = open_store(&cfg)?;
     let engine = resolve_run_engine(&mut cfg, &store, "echo", None, None)?;
     let (actor, actor_name) = cli_actor();

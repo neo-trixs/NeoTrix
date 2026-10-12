@@ -285,6 +285,25 @@ def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
                 reach.add(idx[u])
                 changed = True
 
+    def guarded(node: int) -> bool:
+        """自身到跑轮点的**下行路径**上是否存在装载点。
+
+        为什么需要这条（2026-10-12 实测假阳性）：`nt_gateway::turn_handler` →
+        `stream_turn`（装载在 `stream_turn` 内，跑轮也在其后）⇒ 运行期语义正确，
+        但只查「上游装载」会把它误报。判据是「跑轮前是否装载过」，
+        ⛔ 不是「装载点在不在调用栈的上方」。
+        """
+        if node in loaders:
+            return True
+        if node in _guard_memo:
+            return _guard_memo[node]
+        _guard_memo[node] = False  # 先占位，断递归自环
+        result = any(guarded(c) for c in edges.get(node, set()))
+        _guard_memo[node] = result
+        return result
+
+    _guard_memo: dict[int, bool] = {}
+
     def covered(node: int, seen: set[int]) -> bool:
         """反向链上是否存在装载点。
 
@@ -294,6 +313,10 @@ def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
         """
         if node in loaders:
             return True
+        if node in seen:
+            return False
+        if guarded(node):
+            return True  # 下行路径上装载过 ⇒ 跑轮前已装载
         if node in seen:
             return False
         seen.add(node)

@@ -24,6 +24,20 @@ jobs:
         run: bash scripts/check-layer-deps.sh
       - name: Table-oracle check (生产代码不得读能力派发表)
         run: bash scripts/check-table-oracle.sh
+      # ⛔ 下面三个门**先跑 --selftest** 再跑真实判据：门自身失效时报 PASS
+      # 比不报更危险（项目已记录的「报 PASS 却结构上不可能失败」）。selftest
+      # 跑在合成夹具上，不依赖工作树状态 ⇒ 门坏了会立刻红，而不是静默放行。
+      - name: Gate self-test (门先证明自己会失败)
+        run: |
+          python3 scripts/ops/check_tool_entrypoints.py --selftest
+          python3 scripts/ops/check_capability_liveness.py --selftest
+          python3 scripts/ops/check_unwired_spec_ratchet.py --selftest
+      - name: Tool-entrypoint plugin-loading gate
+        run: python3 scripts/ops/check_tool_entrypoints.py
+      - name: Capability liveness gate (R-P79 导出≠接入)
+        run: python3 scripts/ops/check_capability_liveness.py
+      - name: Unwired-spec ratchet (新增未接线规格即红)
+        run: python3 scripts/ops/check_unwired_spec_ratchet.py
       - name: nt-audit unit tests
         run: cargo test -p neotrix-audit
       - name: nt-audit CLI smoke
