@@ -30,8 +30,9 @@ pub struct Conversation {
     ///   ⭐ 消费者在**界面**：`neobot-root.tsx` 的 `c.muted &&` 渲染静音条 ▬。
     ///   ⇒ Rust 生产代码只写不「读字段」，纯 Rust 读点统计**结构上看不见**
     ///   （`dead-flag-baseline.txt` 记为 `cross-language-consumer`）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// 已接线（2026-10-12 显示层）：`neobot convo list` 打印 `[静音]` 标记
+    /// （`bin/neobot.rs::cmd_convo_list`）。⛔ **行为层**（静音会话不跑轮）
+    /// 仍未接，属产品决策 —— 接线时再拆开。
     pub muted: bool,
     /// 未读数（已读水位本地版：水位之后新建任务数）。
     pub unread: i64,
@@ -467,6 +468,15 @@ impl NeobotStore {
                 ON review_queue(state, created_at);
               CREATE INDEX IF NOT EXISTS review_queue_thread
                 ON review_queue(thread_id, created_at);
+              -- 会话级预算（轮次/任务限额）：跨轮次累计的唯一计数点
+              CREATE TABLE IF NOT EXISTS convo_budgets(
+                convo_id TEXT PRIMARY KEY,
+                max_turns INTEGER NOT NULL,
+                turns_used INTEGER NOT NULL DEFAULT 0,
+                max_tasks INTEGER NOT NULL,
+                tasks_used INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS channels(
               id TEXT PRIMARY KEY, title TEXT NOT NULL,
               enabled INTEGER NOT NULL DEFAULT 1,
@@ -694,6 +704,7 @@ impl NeobotStore {
     }
 }
 
+mod nt_store_budget;
 mod nt_store_changes;
 mod nt_store_channels;
 pub use nt_store_channels::{

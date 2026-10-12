@@ -20,6 +20,13 @@
 - **不统计 marker 之外的未接线面**（如 `pub fn` 零调用方）—— 那是
   `check_capability_liveness.py` 的职责，两者互补不重叠。
 
+# ⚠️ 一个实测陷阱：**别在散文里引用本标记的字面 token**。
+# 本器按 `text.count("nt-unwired-spec")` 计数 ⇒ 在注释/文档里**提到**这个标记
+# 会被算成一条新的未接线规格。2026-10-12 实测：接线 `Conversation::muted` 时
+# 在注释里写了「（nt-unwired-spec）」，本器随即报「新增 1 处」——门判对了，
+# 是写注释的人错了。⇒ 提到它时用中文描述（如「nt_store 里的未接线规格」），
+# 除非真的是新登记的一条。
+
 # 基线文件
 
 `scripts/unwired-spec-baseline.txt`：单行一个整数（当前总量）。

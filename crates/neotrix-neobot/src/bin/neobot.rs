@@ -2267,13 +2267,18 @@ fn cmd_convo_list() -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     for c in store.list_conversations()? {
         println!(
-            "{} [{}] {} members={} tasks={} active={}",
+            "{} [{}] {} members={} tasks={} active={}{}",
             c.id,
             c.kind,
             c.title,
             c.members.join(","),
             c.task_count,
             c.last_active,
+            // `muted` 是已持久化、已载入却零读点的字段（nt_store 里的未接线规格）。
+            // 先给**显示层**一个读点：让声明过的静音状态在列表里可见。
+            // ⛔ 刻意**不**改行为（静音会话不跑轮）——那是产品决策，不是接线；
+            //    且在无任何会话被静音时两种口径等价，先做零风险的那个。
+            if c.muted { " [静音]" } else { "" },
         );
     }
     Ok(())
