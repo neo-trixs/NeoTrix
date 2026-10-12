@@ -299,6 +299,36 @@ A=struct 在类型位置被外部引用（87）｜B=无外部引用但有 CLI �
 ⇒ 重新做了一遍并确认是**测试失败**而非编译失败。⇒ 「RC 非 0」不等于「门红了」。
 
 
+## 4.12 第十轮续作（readiness 分级 + NEOBOT_STRICT 启动闸门）
+
+提交：`92247fe87`（库侧分级 + dialog 接线）；⏳ `bin/neobot.rs` 的 8 行待落地。
+
+**动机**：第九轮把四路缺口汇成 `readiness()`，但它**只影响输出**、不影响行为 ⇒
+「有 teeth」这一步没走完。
+
+**⭐ 设计陷阱（实证）**：若 strict 对**所有**行动项生效，一条契约缺口就能拦住
+启动 ⇒ **门恒红、零信号**，等于没有门。⇒ 分两级：
+`Blocking`（规格违约 / 状态读不出来：MCP 未注册、mcp.json 读不了）可拦停；
+`Advisory`（契约缺口条数、零调用能力数）**永不拦**。
+
+**闸门语义**：`NEOBOT_STRICT=1` + 存在 `Blocking` ⇒ 退出码 **2**（与普通错误 1
+区分）。⛔ **默认不拦** —— 保持仓内「缺口打日志继续，不杀 run」的错误隔离律；
+strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全局 flag
+（7 个入口各自解析参数，且跨 crate 的 `dialog.rs` 用不上）。
+
+`strict_enabled` / `blocking_summary` 放 **lib** ⇒ `dialog.rs` 走同一判据；
+库只判定取证，`exit`/返回 Err 由各入口决定（库不调 `process::exit`）。
+
+**冒烟实证**：默认 → 0；strict + 仅 Advisory → 0；strict + Blocking（mcp.json
+读不了）→ **2**。
+
+**一处自踩的坑（我自己一度误判）**：strict 块初版写在
+`match load_config() { Ok(cfg) => … }` 之后，而 `cfg` 是 **match 臂内**绑定，
+已出作用域；又因 `cfg` 恰是内建宏名，编译错报成
+`expected value, found macro cfg` ⇒ 我一度以为是他窗 WIP 阻塞并去轮询等待。
+**教训**：报错文本指向「宏/语法」而非「作用域」时，先怀疑作用域与命名遮蔽。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -348,7 +378,7 @@ A=struct 在类型位置被外部引用（87）｜B=无外部引用但有 CLI �
 
 （核实时间：2026-10-12，第七轮收尾时重跑，非沿用旧值）
 
-- `cargo test -p neotrix-neobot --lib`：☑ **是**，**822 passed / 0 failed / 1 ignored**
+- `cargo test -p neotrix-neobot --lib`：☑ **是**，**833 passed / 0 failed / 1 ignored**
 - `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
