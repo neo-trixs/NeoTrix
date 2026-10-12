@@ -1711,6 +1711,9 @@ fn cmd_routine_list() -> Result<(), NtBotError> {
 
 fn cmd_routine_fire(name: &str, engine_name: &str) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
+    // 与 `cmd_routine_sweep` 同理：`fire_routine` 会跑到 `execute_tool`。
+    // ⚠️ 这条入口曾被漏掉（只枚举了 sweep），由 `check_tool_entrypoints.py` 兜住。
+    load_plugins_reporting_gaps(&cfg.data_dir);
     let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
     let now = chrono::Utc::now().timestamp();

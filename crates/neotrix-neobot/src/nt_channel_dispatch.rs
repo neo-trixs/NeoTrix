@@ -532,6 +532,9 @@ pub fn turn_stop_state(store: &NeobotStore, task_id: &str) -> Option<StopState> 
 ///
 /// **这条改动波及 `on_inbound` 的每个调用点**（本切片之外的、需由其属主跟上的
 /// 见交付报告；本文件内的调用点已全部跟上，测试的**断言内容一字未改**）。
+/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
 pub fn on_inbound(
     store: &NeobotStore,
     config: &NeobotConfig,

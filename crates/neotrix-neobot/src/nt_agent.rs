@@ -393,6 +393,8 @@ pub struct RunContext<'a> {
 }
 
 /// 跑一轮本地任务 (创建 task → 有界 loop → 落库), 返回终态.
+/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -416,6 +418,8 @@ pub fn run_local_turn(
 /// 发起方具名版（routine firing 审计记 `routine:<name>`；审计 actor 即发起方）。
 /// `convo_id`: 指定会话则任务归属该会话；None 则自动新建群组会话
 /// （IM 语义：调用方传选中会话 id 即可追加）。
+/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_as(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -440,6 +444,8 @@ pub fn run_local_turn_as(
 }
 
 /// 流式版 — 模型增量内容经 `on_delta` 回调 (SSE 真流式引擎).
+/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_stream(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -462,6 +468,8 @@ pub fn run_local_turn_stream(
 }
 
 /// 流式具名版.
+/// ⚠️ **调用方义务**：本函数不装载插件，跑轮前须先 `nt_plugins::init_and_audit(&cfg.data_dir)`
+/// （装载契约与理由见 [`run_local_turn_cancellable`] 的文档）。
 pub fn run_local_turn_stream_as(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -500,6 +508,22 @@ pub fn run_local_turn_stream_as(
 /// **给用户看的那句「已停（第 N 跳）」不由本函数产出** —— 它是 dispatch
 /// 侧的事（那边持有令牌、知道自己置过位）。本函数只如实落库
 /// `TaskStatus::Cancelled` + 位置，并返回 `TurnStatus::Waiting`（人可接手）。
+///
+/// # 装载契约（调用方义务，2026-10-12）
+///
+/// **本函数及 `run_local_turn{,_as,_stream,_stream_as}` 一族不装载插件**，
+/// 调用方**必须**先跑一次
+/// [`nt_plugins::init_and_audit`](crate::nt_plugins::init_and_audit)（或
+/// `bin/neobot.rs` 的 `load_plugins_reporting_gaps`），否则本轮的工具循环里
+/// `nt_plugins::lookup` 恒 miss ⇒ 模型看到的插件工具全是 `unknown tool`。
+///
+/// ⛔ **不要改成在这里逐轮装载**：`init` 是 `*all = loaded;` **整表替换**，
+/// 逐轮调用会静默擦掉调用方用 [`nt_plugins::register_one`] 做的程序化注册
+/// （本仓实测：并行单测里另一个用例跑一轮就把注册擦没，生产链测试假红）。
+/// 库函数逐轮改全局态也会让库消费者措手不及。
+///
+/// 现状：`bin/neobot.rs` 的 5 个入口 + `neotrix-core/entry/dialog.rs` 均已装载；
+/// 由 `scripts/ops/check_tool_entrypoints.py` 把这条契约钉成会红的门。
 pub fn run_local_turn_cancellable(
     ctx: &RunContext<'_>,
     on_delta: Option<DeltaCallback<'_>>,
@@ -907,6 +931,11 @@ fn run_loop(
             // 只有落库/审计失败才 `?` 中断.
             let outcome = if will_execute {
                 let raw = execute_tool(config, engine, call, &mut turn_written, &sink, stop);
+                // NTH-A3 权威传播: 执行点把脊柱标注的取得边界落入证据缓冲
+                // （core 会话结束钩子 pull 走，写进 evidence_ledger）。
+                // 只记**真实执行**（dry-run / 被拒不进本分支 ⇒ 不冒充观察）。
+                // 记录失败不断轮（缓冲内部只 log::warn）。
+                record_tool_evidence(call, &raw);
                 // P0：`computer_act` 的回执三态在此落账（`execute_tool` 拿不到 store，
                 // 而账本必须能回答「这次动作**发出去没有**」——执行点只知道 ok/err）。
                 if call.name == crate::nt_types::ToolName::ComputerAct {
@@ -1461,6 +1490,40 @@ fn execute_tool(
     let mut result = outcome.result;
     result.authority = authority;
     Ok(result)
+}
+
+/// 把一次**真实执行**的权威边界落入证据缓冲 (NTH-A3)。
+///
+/// - `Ok` 臂: 权威取 `ToolOutcome.authority`（脊柱在 execute_tool 里已标注）；
+/// - `Err` 臂: 脊柱未走到标注步 ⇒ 用 `annotate_only` **补查**权威表
+///   （不执行、只查表），失败标记 `ok=false`。
+///
+/// 调用点在 loop 的 `will_execute` 分支内 ⇒ dry-run / 被拒的调用**不记录**
+/// （没执行过的东西不是观察）。本函数不返回错误: 证据是可观测性载体，
+/// 永远不能把一次成功执行变成轮次失败（缓冲内部只 log::warn）。
+fn record_tool_evidence(
+    call: &crate::nt_types::ToolCall,
+    raw: &Result<ToolOutcome, NtBotError>,
+) {
+    use crate::nt_tool_evidence::{ToolEvidenceRecord, record};
+    match raw {
+        Ok(outcome) => record(ToolEvidenceRecord::new(
+            call.name.as_str(),
+            outcome.authority,
+            outcome.result.ok,
+            &outcome.result.output,
+        )),
+        Err(err) => {
+            let (authority, _gap) =
+                crate::nt_dispatch_spine::DispatchSpine::annotate_only(call);
+            record(ToolEvidenceRecord::new(
+                call.name.as_str(),
+                authority,
+                false,
+                &err.to_string(),
+            ));
+        }
+    }
 }
 
 type ToolExecFn = fn(
@@ -3221,7 +3284,71 @@ mod tests {
         assert!(out.ok && out.output.contains("path"), "合规入参应真执行: {out:?}");
     }
 
-    ///  **能力市场调用必须真的让调用数从 0 变正。**
+    /// Ok 臂: 证据记录必须**原样携带** `ToolOutcome.authority`（脊柱标注）。
+    ///
+    /// 变异判据: 若有人把 Ok 臂改成恒 `Undeclared`（或读错字段），
+    /// 本用例在 `authority == ExternalService` 处变红。
+    #[test]
+    fn 权威证据_成功臂携带脊柱标注() {
+        let marker = format!("ev_ok_{}", uuid::Uuid::new_v4());
+        let call = crate::nt_types::ToolCall {
+            id: "ev-1".to_owned(),
+            name: crate::nt_types::ToolName::Plugin(marker.clone()),
+            args: serde_json::json!({}),
+        };
+        let raw: Result<super::ToolOutcome, crate::NtBotError> =
+            Ok(super::ToolOutcome {
+                result: crate::ToolResult {
+                    ok: true,
+                    output: "detail-marker".to_owned(),
+                    truncated: false,
+                },
+                image: None,
+                authority: crate::nt_plugins::ProcessAuthority::ExternalService,
+            });
+        super::record_tool_evidence(&call, &raw);
+        let hit = crate::nt_tool_evidence::snapshot()
+            .into_iter()
+            .find(|r| r.tool == marker)
+            .expect("★ 成功臂必须落入证据缓冲");
+        assert_eq!(
+            hit.authority,
+            crate::nt_plugins::ProcessAuthority::ExternalService,
+            "★ 脊柱标注的权威不得在记录时丢失"
+        );
+        assert!(hit.ok, "★ ok=true 必须保留");
+        assert_eq!(hit.detail, "detail-marker", "★ 结果摘要必须是原输出");
+    }
+
+    /// Err 臂: 脊柱没走到标注步 ⇒ `annotate_only` 补查权威表，且 ok=false。
+    ///
+    /// 变异判据: 权威表被抹成恒 Undeclared ⇒ `bash` 处变红；
+    /// ok 标记被抹成 true ⇒ 后半段变红。
+    #[test]
+    fn 权威证据_失败臂补查权威表并标失败() {
+        // bash ⇒ ControlledReplay（表驱动, 与注册表状态无关）。
+        let call_bash = crate::nt_types::ToolCall {
+            id: "ev-2".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({}),
+        };
+        let uniq = format!("boom-marker-{}", uuid::Uuid::new_v4());
+        let raw: Result<super::ToolOutcome, crate::NtBotError> =
+            Err(crate::NtBotError::Invalid(format!("halted: {uniq}")));
+        super::record_tool_evidence(&call_bash, &raw);
+        let hit = crate::nt_tool_evidence::snapshot()
+            .into_iter()
+            .find(|r| r.tool == "bash" && r.detail.contains(&uniq))
+            .expect("★ 失败臂必须落入证据缓冲");
+        assert_eq!(
+            hit.authority,
+            crate::nt_plugins::ProcessAuthority::ControlledReplay,
+            "★ Err 臂必须从权威表补查 (annotate_only)"
+        );
+        assert!(!hit.ok, "★ 执行失败必须记 ok=false (不得冒充成功)");
+    }
+
+    /// **能力市场调用必须真的让调用数从 0 变正。**
     ///
     /// 这是本轮接线的**目标判据**。实测起点：探针里 5 个 trade 能力的
     /// `invoked` 全为 0、`never_invoked` 列满 —— 能力在市场上「可上架」，

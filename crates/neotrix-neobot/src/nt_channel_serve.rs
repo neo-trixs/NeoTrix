@@ -181,6 +181,9 @@ fn empty_bot() -> &'static crate::nt_store::BotRow {
 /// 跑**一轮**：收取 + 出站 + 补发。
 ///
 /// 返回本轮统计。`only` 为 `Some(id)` 时只处理该渠道。
+/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
 pub fn run_once(
     store: &NeobotStore,
     config: &NeobotConfig,

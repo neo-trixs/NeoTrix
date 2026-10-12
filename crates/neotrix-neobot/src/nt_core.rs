@@ -308,6 +308,10 @@ pub fn agent_run(
 }
 
 /// 步数可配版（长任务调大；钳 1-32，超出回落默认）。
+///
+/// ℹ️ **本入口无需装载插件，勿当缺口去「修」**：agent 循环跑在远端晶体核心上
+/// （POST `/agents/run`），本进程不碰 `nt_agent::execute_tool`。仓内所有**本地**
+/// 跑轮入口的插件装载由 `scripts/ops/check_tool_entrypoints.py` 把关。
 pub fn agent_run_with_steps(
     store: &NeobotStore,
     goal: &str,

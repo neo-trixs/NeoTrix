@@ -90,6 +90,22 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
     //    （`run_local_turn_as` → 工具循环 → `execute_capability_invoke`）；
     //    但放在入口统一接线可覆盖全部子命令（含未来新增的在进程引擎），
     //    且代价是 3 条 `BTreeMap::insert`。
+    // 2026-10-12 R-P79: 对话入口的 `say` 分支会跑 neobot 轮次
+    // （`run_local_turn_as` → 工具循环 → `execute_tool`），装载点放在**入口**
+    // 而非 `say` 里：与其余 5 个入口同层，且将来新增会跑轮的子命令自动受保护。
+    // 失败只记日志不杀对话（与桌面同律）。⛔ 不逐轮装载，理由见
+    // `neotrix_neobot::nt_agent::run_local_turn_cancellable` 的装载契约。
+    match neotrix_neobot::load_config() {
+        Ok(cfg) => match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
+            Ok(warnings) => {
+                for w in warnings {
+                    eprintln!("neotrix dialog: plugin contract gap: {w}");
+                }
+            }
+            Err(err) => eprintln!("neotrix dialog: plugin dir not loaded: {err}"),
+        },
+        Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
+    }
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     match cmd {
         DialogCmd::Say { text, provider, model, convo } => say(&text, provider.as_deref(), model.as_deref(), convo.as_deref()),
@@ -111,18 +127,7 @@ fn say(
     convo_id: Option<&str>,
 ) -> Result<(), String> {
     use neotrix_neobot::{Actor, EngineAdapter, LocalEchoEngine};
-    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    // 2026-10-12 R-P79: 对话入口同样会跑到 `execute_tool`，装载点不可省，
-    // 否则这里发起的工具调用 `nt_plugins::lookup` 恒 miss。
-    // 与桌面同律：装载失败/契约缺口只记日志，不杀对话。
-    match neotrix_neobot::nt_plugins::init_and_audit(&cfg.data_dir) {
-        Ok(warnings) => {
-            for w in warnings {
-                eprintln!("neotrix dialog: plugin contract gap: {w}");
-            }
-        }
-        Err(err) => eprintln!("neotrix dialog: plugin dir not loaded: {err}"),
-    }
+let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let store = neotrix_neobot::open_store(&cfg).map_err(|e| e.to_string())?;
     let memory = neotrix_neobot::nt_memory::memory_for_config(&cfg);
     // 路由律与桌面 `resolve_run_engine` 同构：env 直连舱除外，一律先晶体。

@@ -118,6 +118,9 @@ pub fn fire_routine(
 
 /// sweep 一次：取出到期例行逐个 fire，返回 `(fired, disabled_now)` 明细。
 /// engine 失败（spawn 不起等）记一次失败，不中断后续例行。
+/// ⚠️ **调用方义务**：本函数会跑到 `execute_tool`，但不装载插件 ⇒ 调用方
+/// 必须先 `nt_plugins::init_and_audit(&cfg.data_dir)`。装载契约见
+/// [`crate::nt_agent::run_local_turn_cancellable`] 文档（含「⛔ 不要逐轮装载」的理由）。
 pub fn sweep_routines(
     store: &NeobotStore,
     config: &NeobotConfig,
