@@ -25,22 +25,37 @@
 - 吉卜力龙③: 头身铺鳞片 (SHADE, 5×4) + 翼加指骨放射线 + 头后三角背鳍
 - ④⑤ 继承共享 chibi_eye/CHIBI_PAL 五官 DNA, 不变
 
+### 盲盒风优化 (方案 A)
+- Q版龙①: tiny :3嘴 → 张嘴笑+舌头 + 毛茸茸柔光点 + 小星星道具
+- 图标④: 纯圆→蛋形脸(腮宽颚窄) + 椭圆角→尖三角角(9×14) + 鼻孔 + 嘴放大1.5x
+
+### SVG 图案融入
+- 图标④: 小星星 → SVG #5781 金色螺旋曲线 (渐变金 #F0E3C4→#D6AC58→#C2933F)
+
+### 目录迁移
+- `output/pixel-dragons/` → `skills/assets/pixel-dragons/`
+- 脚本 OUT 路径同步更新
+
 ## 版本控制
-- 提交: `482e7b346` feat(pixel-dragons): 教程提炼画龙能力 + 4 张成品入库
-- 6 files changed, 622 insertions(+), 1 deletion(-)
-- .gitignore 白名单: `output/*` + `!output/pixel-dragons/`
-- `git log -S "draw_scales"` 确认归属干净 (仅此提交)
+| 提交 | 说明 |
+|---|---|
+| `482e7b346` | feat: 教程提炼画龙能力 + 4 张成品入库 |
+| `ae44ad7c0` | feat: 吸收盲盒风优化图标④ + Q版龙① |
+| `590c827a8` | refactor: 迁移到 skills/assets + 融入 SVG 金色螺旋图案 |
+
+- `git log -S "draw_scales"` 确认归属干净
+- `git log -S "spiral_pts"` 确认归属干净
 
 ## 文件清单
 | 文件 | 说明 |
 |---|---|
-| `output/pixel-dragons/draw_dragons.py` | 唯一生成脚本 (533+ 行) |
-| `output/pixel-dragons/1_cute_baby_dragon.png` | Q版龙 (48×48 → ×12 = 576px) |
-| `output/pixel-dragons/2_minimal_neon_dragon.png` | 迷你档 (24×24 → ×19 = 456px) |
-| `output/pixel-dragons/3_ghibli_dragon.png` | 吉卜力水彩 (128×128 → ×6 = 768px) |
-| `output/pixel-dragons/4_mac_app_icon.png` | Mac squircle 图标 (512px + 阴影) |
+| `skills/assets/pixel-dragons/draw_dragons.py` | 唯一生成脚本 |
+| `skills/assets/pixel-dragons/1_cute_baby_dragon.png` | Q版龙 (48×48 → ×12 = 576px) |
+| `skills/assets/pixel-dragons/2_minimal_neon_dragon.png` | 迷你档 (24×24 → ×19 = 456px) |
+| `skills/assets/pixel-dragons/3_ghibli_dragon.png` | 吉卜力水彩 (128×128 → ×6 = 768px) |
+| `skills/assets/pixel-dragons/4_mac_app_icon.png` | Mac squircle 图标 (512px + 阴影) |
 
 ## 复现
 ```sh
-python3 output/pixel-dragons/draw_dragons.py
+python3 skills/assets/pixel-dragons/draw_dragons.py
 ```
