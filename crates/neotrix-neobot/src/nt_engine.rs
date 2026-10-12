@@ -75,6 +75,59 @@ pub trait EngineAdapter {
         on_delta(&turn.assistant_text);
         Ok(turn)
     }
+
+    /// 本引擎是否真能把**调用方自带**的 `tools` 送进模型。
+    ///
+    /// 默认 `false` —— 与 `vision_capable` 同一条纪律：**拿不准就说拿不准**。
+    /// 网关据此对带 `tools` 的请求**显式拒绝**，而不是悄悄丢掉工具
+    /// （丢掉 = 下游以为有工具、实则模型一个也调不到，正是「假装支持」）。
+    fn honors_caller_tools(&self) -> bool {
+        false
+    }
+
+    /// 按调用方塑形跑一轮。默认**不**假装支持塑形：走无塑形路径，
+    /// 由 [`EngineAdapter::honors_caller_tools`] 决定是否允许调用方带 tools。
+    fn run_turn_shaped(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        _shape: &CallerShape,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.run_turn_with_history(prompt, history)
+    }
+
+    /// 流式版，见 [`EngineAdapter::run_turn_shaped`]。
+    fn run_turn_stream_shaped(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = shape;
+        self.run_turn_stream(prompt, history, on_delta)
+    }
+}
+
+/// OpenAI 兼容消费者（DSH 的 pi-ai 等）带来的**请求塑形**。
+///
+/// **为什么需要它**：nth 的 `EngineAdapter` 默认**自己**塞 system prompt 与 tools
+/// （`nt_http_engine::chat_body`）—— nth 内部跑的是 agent，不是裸补全 API。
+/// 但对外要做**真的** OpenAI 兼容面，调用方的 system 与 tools 就必须真进模型。
+///
+/// 两条语义刻意不同，且都写死在这里（不是实现细节，是对外契约）：
+///
+/// - `system` 是**追加**，⛔ 不是替换。nth 的 system prompt 里有
+///   `harden_system_prompt` 心智病毒防线与工具说明；替换等于把防线交给调用方，
+///   那正是本仓反复禁止的「为了接一个消费者而拆掉已生效的安全层」。
+/// - `tools` 是**替换**，⛔ 不是合并。并集会让模型挑到 nth 的工具，而调用方
+///   （DSH）不认识那些名字，回程 `tool_calls` 会被下游当成无法执行 —— 反而更糟。
+#[derive(Debug, Clone, Default)]
+pub struct CallerShape {
+    /// 调用方自带的 system prompt，**追加**在 nth 加固后的 system 之后。
+    pub system: Option<String>,
+    /// 调用方自带的 OpenAI `tools`；`Some` ⇒ **替换** nth 自带 tools。
+    pub tools: Option<Vec<serde_json::Value>>,
 }
 
 /// 零模型回显引擎：不调任何外部模型，把用户文本回显为 `reply`，首轮即 `done`.

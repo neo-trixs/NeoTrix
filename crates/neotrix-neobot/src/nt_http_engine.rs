@@ -198,7 +198,13 @@ impl HttpEngine {
         })
     }
 
-    fn chat_body(&self, prompt: &str, history: &[TranscriptItem], stream: bool) -> serde_json::Value {
+    fn chat_body(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        stream: bool,
+        shape: &crate::nt_engine::CallerShape,
+    ) -> serde_json::Value {
         let mut messages = Vec::with_capacity(history.len() + 2);
         let mut system = SYSTEM_PROMPT.to_owned();
         if self.vision_capable() {
@@ -224,6 +230,16 @@ impl HttpEngine {
             system.push_str("\n\n");
             system.push_str(memory);
         }
+        // 调用方自带的 system 走**追加**：nth 的加固 system（含
+        // `harden_system_prompt` 防线与工具说明）留在前面，不被替换掉。
+        // 契约见 `nt_engine::CallerShape`。
+        if let Some(caller_system) = shape.system.as_deref() {
+            let caller_system = caller_system.trim();
+            if !caller_system.is_empty() {
+                system.push_str("\n\n");
+                system.push_str(caller_system);
+            }
+        }
         messages.push(serde_json::json!({
             "role": "system",
             "content": system,
@@ -231,14 +247,22 @@ impl HttpEngine {
         for item in history {
             messages.push(transcript_message(item));
         }
-        messages.push(serde_json::json!({"role": "user", "content": prompt}));
+        // prompt 为空 = 工具续跑（末条不是 user，整段已在历史里）⇒ 不补空 user，
+        // 否则会给模型硬塞一条空消息，比不问更糟。
+        if !prompt.is_empty() {
+            messages.push(serde_json::json!({"role": "user", "content": prompt}));
+        }
         let mut body = serde_json::json!({
             "model": self.config.model,
             "messages": messages,
             "temperature": 0.2,
             "stream": stream,
         });
-        let tools = tool_schemas(self.offer_computer, self.vision_capable());
+        // 调用方自带 tools ⇒ **替换** nth 自带（非并集，见 `CallerShape` 契约）。
+        let tools = match shape.tools.as_ref() {
+            Some(caller_tools) => caller_tools.clone(),
+            None => tool_schemas(self.offer_computer, self.vision_capable()),
+        };
         if let Some(map) = body.as_object_mut() {
             map.insert("tools".to_owned(), serde_json::Value::Array(tools));
         }
@@ -279,6 +303,65 @@ impl HttpEngine {
             }
         }
         Ok(out)
+    }
+
+    /// 流式单发：塑形版与无塑形版共用的实现（同源，避免两条路漂移）。
+    fn stream_with_body(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<EngineTurn, NtBotError> {
+        use std::io::BufRead as _;
+        let body = self.chat_body(prompt, history, true, shape);
+        let timeout = Duration::from_secs(self.config.timeout_secs);
+        let mut request = ureq::post(&self.chat_url()).timeout(timeout);
+        if !self.api_key.trim().is_empty() {
+            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
+        }
+        let response = request
+            .send_json(body)
+            .map_err(|err| http_err(&self.config.model, err))?;
+        let reader = response.into_reader();
+        let mut content = String::new();
+        let mut partials: Vec<StreamToolCall> = Vec::new();
+        let mut usage = ChatUsage::default();
+        for line in std::io::BufReader::new(reader).lines() {
+            let line = line.map_err(|err| NtBotError::Engine {
+                engine: engine_id_of(&self.config.model),
+                reason: format!("stream read: {err}"),
+            })?;
+            let data = line.strip_prefix("data:").map(str::trim).unwrap_or("");
+            if data.is_empty() || data == "[DONE]" {
+                continue;
+            }
+            let chunk: serde_json::Value = match serde_json::from_str(data) {
+                Ok(chunk) => chunk,
+                Err(_) => continue,
+            };
+            apply_sse_chunk(&mut content, &mut partials, on_delta, &chunk);
+            // neotrix 服务端也可能在末 chunk 带 usage.
+            if let Some(value) = chunk.get("usage") {
+                if let Ok(parsed) = serde_json::from_value::<ChatUsage>(value.clone()) {
+                    usage = parsed;
+                }
+            }
+        }
+        let tool_calls = partials
+            .into_iter()
+            .filter(|slot| !slot.name.is_empty())
+            .map(|slot| decode_tool_call(&slot.id, &slot.name, &slot.arguments))
+            .collect::<Vec<_>>();
+        Ok(finish_turn(
+            &content,
+            tool_calls,
+            Some(TokenUsage {
+                prompt_tokens: usage.prompt_tokens.max(0),
+                completion_tokens: usage.completion_tokens.max(0),
+                cost_usd: 0.0,
+            }),
+        ))
     }
 }
 
@@ -942,9 +1025,36 @@ impl EngineAdapter for HttpEngine {
         prompt: &str,
         history: &[TranscriptItem],
     ) -> Result<EngineTurn, NtBotError> {
-        let body = self.chat_body(prompt, history, false);
+        let body = self.chat_body(prompt, history, false, &crate::nt_engine::CallerShape::default());
         let value = self.post_json(&self.chat_url(), &body)?;
         parse_chat_turn(&self.config.model, value)
+    }
+
+    /// ⭐ 本引擎**真的**把调用方自带的 system 与 tools 送进模型（`chat_body` 同源），
+    ///   故对网关如实上报 `honors_caller_tools() = true`。
+    fn honors_caller_tools(&self) -> bool {
+        true
+    }
+
+    fn run_turn_shaped(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+    ) -> Result<EngineTurn, NtBotError> {
+        let body = self.chat_body(prompt, history, false, shape);
+        let value = self.post_json(&self.chat_url(), &body)?;
+        parse_chat_turn(&self.config.model, value)
+    }
+
+    fn run_turn_stream_shaped(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<EngineTurn, NtBotError> {
+        self.stream_with_body(prompt, history, shape, on_delta)
     }
 
     fn run_turn_stream(
@@ -953,56 +1063,14 @@ impl EngineAdapter for HttpEngine {
         history: &[TranscriptItem],
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<EngineTurn, NtBotError> {
-        use std::io::BufRead as _;
-        let body = self.chat_body(prompt, history, true);
-        let timeout = Duration::from_secs(self.config.timeout_secs);
-        let mut request = ureq::post(&self.chat_url()).timeout(timeout);
-        if !self.api_key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
-        }
-        let response = request
-            .send_json(body)
-            .map_err(|err| http_err(&self.config.model, err))?;
-        let reader = response.into_reader();
-        let mut content = String::new();
-        let mut partials: Vec<StreamToolCall> = Vec::new();
-        let mut usage = ChatUsage::default();
-        for line in std::io::BufReader::new(reader).lines() {
-            let line = line.map_err(|err| NtBotError::Engine {
-                engine: engine_id_of(&self.config.model),
-                reason: format!("stream read: {err}"),
-            })?;
-            let data = line.strip_prefix("data:").map(str::trim).unwrap_or("");
-            if data.is_empty() || data == "[DONE]" {
-                continue;
-            }
-            let chunk: serde_json::Value = match serde_json::from_str(data) {
-                Ok(chunk) => chunk,
-                Err(_) => continue,
-            };
-            apply_sse_chunk(&mut content, &mut partials, on_delta, &chunk);
-            // neotrix 服务端也可能在末 chunk 带 usage.
-            if let Some(value) = chunk.get("usage") {
-                if let Ok(parsed) = serde_json::from_value::<ChatUsage>(value.clone()) {
-                    usage = parsed;
-                }
-            }
-        }
-        let tool_calls = partials
-            .into_iter()
-            .filter(|slot| !slot.name.is_empty())
-            .map(|slot| decode_tool_call(&slot.id, &slot.name, &slot.arguments))
-            .collect::<Vec<_>>();
-        Ok(finish_turn(
-            &content,
-            tool_calls,
-            Some(TokenUsage {
-                prompt_tokens: usage.prompt_tokens.max(0),
-                completion_tokens: usage.completion_tokens.max(0),
-                cost_usd: 0.0,
-            }),
-        ))
+        self.stream_with_body(
+            prompt,
+            history,
+            &crate::nt_engine::CallerShape::default(),
+            on_delta,
+        )
     }
+
 }
 
 #[derive(Debug, Default)]
@@ -1260,6 +1328,125 @@ mod tests {
             model: "test-model".to_owned(),
             timeout_secs: 5,
         }
+    }
+
+    /// ⭐ M3-a 契约①：**调用方 system 是「追加」，不是「替换」**。
+    ///
+    /// 替换等于把 `harden_system_prompt` 心智病毒防线与工具说明一起交出去，
+    /// 那正是本仓禁止的「为了接一个消费者而拆掉已生效的安全层」。
+    #[test]
+    fn chat_body_调用方system追加在nth加固system之后() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let shape = crate::nt_engine::CallerShape {
+            system: Some("DSH_ME".to_owned()),
+            tools: None,
+        };
+        let body = engine.chat_body("Q", &[], false, &shape);
+        let msgs = body["messages"].as_array().expect("messages");
+        let system = msgs[0]["content"].as_str().expect("system content");
+        assert!(
+            system.contains("DSH_ME"),
+            "调用方 system 必须进请求。实际:\n{system}"
+        );
+        assert_ne!(
+            system.trim(),
+            "DSH_ME",
+            "⛔ system 被**替换**成了调用方那份 —— nth 的加固 system 必须在前面"
+        );
+    }
+
+    /// ⭐ M3-a 契约②：**调用方 tools 是「替换」，不是「并集」**。
+    ///
+    /// 并集会让模型挑到 nth 的工具（bash/read_file/…），而调用方（DSH）不认识
+    /// 那些名字，回程 `tool_calls` 会被下游当成无法执行 —— 比不给工具更糟。
+    #[test]
+    fn chat_body_调用方tools替换nth自带() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let shape = crate::nt_engine::CallerShape {
+            system: None,
+            tools: Some(vec![serde_json::json!({
+                "type": "function",
+                "function": {"name": "dsh_read", "parameters": {"type": "object"}}
+            })]),
+        };
+        let body = engine.chat_body("Q", &[], false, &shape);
+        let tools = body["tools"].as_array().expect("tools");
+        assert_eq!(tools.len(), 1, "只应剩调用方那一个工具，实际 {}", tools.len());
+        assert_eq!(tools[0]["function"]["name"], "dsh_read");
+    }
+
+    /// 反向：调用方**没带** tools 时，nth 自带工具必须原样保留（不得被清空）。
+    #[test]
+    fn chat_body_没带tools时nth自带保留() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let body = engine.chat_body(
+            "Q",
+            &[],
+            false,
+            &crate::nt_engine::CallerShape::default(),
+        );
+        let tools = body["tools"].as_array().expect("tools");
+        assert!(!tools.is_empty(), "nth 自带工具不该被清空");
+    }
+
+    /// 历史与末条 prompt 必须都真的进 `messages`（这正是旧实现丢掉的东西）。
+    #[test]
+    fn chat_body_历史与prompt都在请求里() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let history = vec![
+            crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::User,
+                content: "第一问".to_owned(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            },
+            crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::Assistant,
+                content: "第一答".to_owned(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            },
+        ];
+        let body = engine.chat_body(
+            "第二问",
+            &history,
+            false,
+            &crate::nt_engine::CallerShape::default(),
+        );
+        let msgs = body["messages"].as_array().expect("messages");
+        let rendered: Vec<String> = msgs
+            .iter()
+            .map(|m| m["content"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert!(rendered.iter().any(|m| m == "第一问"), "历史user 必须进请求: {rendered:?}");
+        assert!(rendered.iter().any(|m| m == "第一答"), "历史assistant 必须进请求: {rendered:?}");
+        assert_eq!(rendered.last().map(String::as_str), Some("第二问"), "末条必须是本轮 prompt");
+    }
+
+    /// 工具续跑：prompt 为空时**不得**补一条空 user 消息。
+    #[test]
+    fn chat_body_prompt为空时不补空user() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let history = vec![crate::nt_types::TranscriptItem {
+            role: crate::nt_types::TranscriptRole::Tool,
+            content: "结果:42".to_owned(),
+            tool_calls: Vec::new(),
+            tool_call_id: Some("call_1".to_owned()),
+            image: None,
+        }];
+        let body = engine.chat_body(
+            "",
+            &history,
+            false,
+            &crate::nt_engine::CallerShape::default(),
+        );
+        let msgs = body["messages"].as_array().expect("messages");
+        let has_empty_user = msgs
+            .iter()
+            .any(|m| m["role"] == "user" && m["content"].as_str().unwrap_or("x").is_empty());
+        assert!(!has_empty_user, "不该硬塞一条空 user 消息: {msgs:?}");
     }
 
     /// 起一次性 fake OpenAI 服务器, 按 handler 应答后退出.

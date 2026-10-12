@@ -156,6 +156,7 @@ fn run_turn_blocking(
     state: &GatewayState,
     model: &str,
     content: &str,
+    req: &ChatRequest,
 ) -> Result<crate::nt_engine::EngineTurn, axum::response::Response> {
     let guard = state.store.lock().map_err(|_| {
         (
@@ -177,7 +178,23 @@ fn run_turn_blocking(
         }
     };
     drop(guard);
-    engine.run_turn(content, &[]).map_err(|err| {
+
+    // ⛔ **不静默丢工具**：调用方带了 `tools` 而本引擎送不进去 ⇒ 当场 400。
+    //    悄悄丢掉的后果是「模型一个工具也调不到，但调用方以为有」——
+    //    正是本仓反复禁止的「假装支持」。让调用方**当场知道**才能改配置。
+    if req.has_caller_tools() && !engine.honors_caller_tools() {
+        return Err((
+            axum::http::StatusCode::BAD_REQUEST,
+            axum::Json(serde_json::json!({"error":{
+                "message": format!("engine `{model}` does not honor caller-supplied tools"),
+                "type": "invalid_request_error",
+                "code": "caller_tools_unsupported"
+            }})),
+        )
+            .into_response());
+    }
+
+    engine.run_turn_shaped(content, &req.history, &req.shape()).map_err(|err| {
         (
             axum::http::StatusCode::BAD_GATEWAY,
             axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_turn_failed"}})),
@@ -202,7 +219,7 @@ fn run_turn_blocking(
 fn stream_chat_completions(
     state: std::sync::Arc<GatewayState>,
     model: String,
-    content: String,
+    req: ChatRequest,
     estimated_cost: f64,
 ) -> axum::response::Response {
     use axum::response::sse::{Event, KeepAlive};
@@ -219,6 +236,7 @@ fn stream_chat_completions(
 
     // 无界通道：引擎产 delta 的速度可能快于网络写出，阻塞它会拖慢上游。
     let _ = tokio::task::spawn_blocking(move || {
+        let content = req.prompt.clone();
         let emit = |payload: serde_json::Value| {
             let _ = tx.send(Ok(Event::default().data(payload.to_string())));
         };
@@ -247,6 +265,15 @@ fn stream_chat_completions(
                     return;
                 }
             };
+            // ⛔ 不静默丢工具（同非流式分支）：当场报错让调用方知道。
+            if req.has_caller_tools() && !engine.honors_caller_tools() {
+                drop(guard);
+                emit(serde_json::json!({"error":{
+                    "message": format!("engine `{model}` does not honor caller-supplied tools"),
+                    "type": "invalid_request_error", "code": "caller_tools_unsupported"
+                }}));
+                return;
+            }
             drop(guard);
             let mut on_delta = |delta: &str| {
                 if delta.is_empty() {
@@ -258,7 +285,12 @@ fn stream_chat_completions(
                     "model": model, "choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": null}],
                 }));
             };
-            engine.run_turn_stream(&content, &[], &mut on_delta)
+            engine.run_turn_stream_shaped(
+                &content,
+                &req.history,
+                &req.shape(),
+                &mut on_delta,
+            )
         };
 
         let usage = match &outcome {
@@ -279,9 +311,18 @@ fn stream_chat_completions(
                 .unwrap_or(estimated_cost);
             g.record(&model, cost);
         }
+        // 末帧带上 `tool_calls`（有则finish_reason=`tool_calls`）——
+        // 否则流式消费方永远看不到模型要调哪个工具。
+        let calls = outcome
+            .as_ref()
+            .ok()
+            .map(|t| openai_tool_calls(&t.tool_calls))
+            .unwrap_or_default();
+        let finish = if calls.is_empty() { "stop" } else { "tool_calls" };
         emit(serde_json::json!({
             "id": id, "object": "chat.completion.chunk", "created": created,
-            "model": model, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            "model": model,
+            "choices": [{"index": 0, "delta": {"tool_calls": calls}, "finish_reason": finish}],
             "usage": usage,
         }));
         // OpenAI 协议以 `data: [DONE]` 收尾。
@@ -297,7 +338,7 @@ async fn chat_completions(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
     axum::Json(body): axum::Json<serde_json::Value>,
 ) -> impl axum::response::IntoResponse {
-    let Some(content) = last_user_content(&body) else {
+    let Some(req) = parse_chat_request(&body) else {
         return (
             axum::http::StatusCode::BAD_REQUEST,
             axum::Json(serde_json::json!({
@@ -306,6 +347,7 @@ async fn chat_completions(
         )
             .into_response();
     };
+    let content = req.prompt.clone();
 
     let model = body["model"].as_str().unwrap_or("echo");
 
@@ -324,11 +366,11 @@ async fn chat_completions(
     //    旧实现读都不读 `stream`，于是客户端拿到一个完整 JSON，
     //    却以为自己在逐 token 收（这是最典型的「假装支持」）。
     if wants_stream(&body) {
-        return stream_chat_completions(state, model.to_owned(), content, estimated_cost);
+        return stream_chat_completions(state, model.to_owned(), req, estimated_cost);
     }
 
     // ⛔ 锁只在这里持有，且**不跨 await**：本函数此后只有同步调用。
-    let turn = match run_turn_blocking(&state, model, &content) {
+    let turn = match run_turn_blocking(&state, model, &content, &req) {
         Ok(t) => t,
         Err(e) => return e.into_response(),
     };
@@ -359,13 +401,49 @@ async fn chat_completions(
             "model": model,
             "choices": [{
                 "index": 0,
-                "message": {"role": "assistant", "content": turn.assistant_text},
-                "finish_reason": "stop",
+                "message": {
+                    "role": "assistant",
+                    "content": turn.assistant_text,
+                    "tool_calls": openai_tool_calls(&turn.tool_calls),
+                },
+                // 有工具调用时必须是 `tool_calls`，否则 OpenAI 兼容客户端
+                // 会把这一轮当终局文本、后续 tool 结果无处安放。
+                "finish_reason": if turn.tool_calls.is_empty() { "stop" } else { "tool_calls" },
             }],
             "usage": usage,
         })),
     )
         .into_response()
+}
+
+/// 把 nth 的 `ToolCall` 映射回 OpenAI `tool_calls` 形状。
+///
+/// ⚠️ **必须按变体取原名，不能用 `ToolName::as_str()`** —— 对
+///    `Unknown(raw)` 它返回常量 `"unknown_tool"`，会把模型真正要的
+///    工具名丢掉，下游拿到一个不存在的工具去执行。
+fn openai_tool_calls(calls: &[crate::nt_types::ToolCall]) -> Vec<serde_json::Value> {
+    use crate::nt_types::ToolName;
+    calls
+        .iter()
+        .map(|call| {
+            let name = match &call.name {
+                ToolName::Plugin(raw) | ToolName::Unknown(raw) => raw.as_str(),
+                other => other.as_str(),
+            };
+            serde_json::json!({
+                "id": call.id,
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "arguments": if call.args.is_null() {
+                        "{}".to_owned()
+                    } else {
+                        call.args.to_string()
+                    },
+                }
+            })
+        })
+        .collect()
 }
 
 async fn anthropic_messages(
@@ -876,6 +954,109 @@ mod tests {
         assert_eq!(responses_input(&v), Some("part".into()));
     }
 
+    /// ⭐ M3-a 的核心回归：**system prompt 与对话历史必须真的被解析出来**。
+    ///
+    /// 旧实现只取「最后一条 user」，于是 system 与历史被静默丢弃
+    /// （接DSH 后表现为「它的系统提示词和上文凭空消失」）。
+    /// 本测试若在 `parse_chat_request` 上做变异（退回只取末条）必须变红。
+    #[test]
+    fn parse_保留system与全部历史() {
+        let v = serde_json::json!({"messages":[
+            {"role":"system","content":"你是DSH的代理"},
+            {"role":"user","content":"第一问"},
+            {"role":"assistant","content":"第一答"},
+            {"role":"user","content":"第二问"}
+        ]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        assert_eq!(req.prompt, "第二问", "末条 user 才是本轮 prompt");
+        assert_eq!(req.system.as_deref(), Some("你是DSH的代理"), "system 必须被保留");
+        assert_eq!(req.history.len(), 2, "前两条必须进历史，实际 {:?}", req.history);
+        assert_eq!(req.history[0].content, "第一问");
+        assert_eq!(req.history[1].content, "第一答");
+    }
+
+    #[test]
+    fn parse_多条system按序拼接() {
+        let v = serde_json::json!({"messages":[
+            {"role":"system","content":"S1"},
+            {"role":"developer","content":"S2"},
+            {"role":"user","content":"Q"}
+        ]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        assert_eq!(req.system.as_deref(), Some("S1\n\nS2"));
+    }
+
+    #[test]
+    fn parse_tool角色保留tool_call_id() {
+        let v = serde_json::json!({"messages":[
+            {"role":"user","content":"跑一下"},
+            {"role":"assistant","content":"","tool_calls":[{"id":"call_7","type":"function",
+                "function":{"name":"read_file","arguments":"{}"}}]},
+            {"role":"tool","tool_call_id":"call_7","content":"结果:42"}
+        ]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        // 末条是 tool ⇒ 工具续跑：prompt 留空，整段留在历史里。
+        assert_eq!(req.prompt, "", "工具续跑时不该硬造prompt");
+        assert_eq!(req.history.len(), 3, "user/assistant/tool 三条都要留，实际 {}", req.history.len());
+        let tool_msg = req.history.last().expect("末条");
+        assert_eq!(tool_msg.role, crate::nt_types::TranscriptRole::Tool);
+        assert_eq!(tool_msg.tool_call_id.as_deref(), Some("call_7"));
+        assert_eq!(tool_msg.content, "结果:42");
+    }
+
+    #[test]
+    fn parse_空tools数组视为未带() {
+        let v = serde_json::json!({"messages":[{"role":"user","content":"Q"}],"tools":[]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        assert!(!req.has_caller_tools(), "空 tools 数组不应被当作带了工具");
+        assert!(req.shape().tools.is_none());
+    }
+
+    #[test]
+    fn shape_带tools时进塑形() {
+        let v = serde_json::json!({"messages":[{"role":"user","content":"Q"}],
+            "tools":[{"type":"function","function":{"name":"read_file"}}]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        assert!(req.has_caller_tools());
+        assert_eq!(req.shape().tools.as_ref().map(|t| t.len()), Some(1));
+    }
+
+    /// ⭐ 闭合枚举回程的**原名**必须保住：`Unknown(raw).as_str()` 返回常量
+    ///    `"unknown_tool"`，用它会让下游拿到一个不存在的工具名。
+    #[test]
+    fn openai_tool_calls_对未知工具保住原名() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let calls = vec![
+            ToolCall {
+                id: "call_1".into(),
+                name: ToolName::Unknown("dsh_read".into()),
+                args: serde_json::json!({"path":"a.txt"}),
+            },
+            ToolCall {
+                id: "call_2".into(),
+                name: ToolName::Bash,
+                args: serde_json::json!({"command":"ls"}),
+            },
+        ];
+        let out = openai_tool_calls(&calls);
+        assert_eq!(out[0]["function"]["name"], "dsh_read", "未知名必须回原名，不能是 unknown_tool");
+        assert_eq!(out[1]["function"]["name"], "bash");
+        assert_eq!(out[0]["type"], "function");
+        assert!(out[0]["function"]["arguments"].as_str().unwrap().contains("a.txt"));
+    }
+
+    #[test]
+    fn openai_tool_calls_空参数给空对象() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let calls = vec![ToolCall {
+            id: "call_1".into(),
+            name: ToolName::Bash,
+            args: serde_json::Value::Null,
+        }];
+        let out = openai_tool_calls(&calls);
+        assert_eq!(out[0]["function"]["arguments"], "{}");
+    }
+
 /// 成本门必须**真的能拒**（LESSONS-2026-10-07 L8「绿色≠有效」）：
     /// 用一个已超月预算的门构造，断言 `allow` 确实拿 `Denied`。
     #[test]
@@ -1067,6 +1248,93 @@ mod tests {
         assert!(buf.contains("\"finish_reason\":\"stop\""), "必须有 finish 帧");
     }
 
+    /// ⭐⭐ M3-a 最重要的一条：**调用方带的 `tools` 绝不能被静默丢掉**。
+    ///
+    /// 用默认 `echo` 引擎（`honors_caller_tools() == false`）发一个带 `tools` 的请求：
+    /// 必须**当场 400 + `caller_tools_unsupported``，
+    /// 而**不是**回一段「看着挺正常、实则模型一个工具也调不到」的文本。
+    ///
+    /// 变异取证：把 `run_turn_blocking` 里的拒绝分支去掉，本测试必须变红。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn chat_completions_带tools但引擎不支持时显式拒绝() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_caller_tools");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+        }));
+        let mut ready = false;
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(ready, "服务端未在 1s 内监听 {addr}");
+
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("set timeout");
+        let body_json = concat!(
+            r#"{"model":"echo","messages":[{"role":"user","content":"hi"}],"#,
+            r#""tools":[{"type":"function","function":{"name":"dsh_read","parameters":{"type":"object"}}}]}"#
+        );
+        let req = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body_json.len(),
+            body_json
+        );
+        s.write_all(req.as_bytes()).expect("write");
+
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while std::time::Instant::now() < deadline {
+            match s.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    let seen = String::from_utf8_lossy(&buf);
+                    if seen.contains("caller_tools_unsupported") || seen.contains("200 OK") {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        server.abort();
+        let buf = String::from_utf8_lossy(&buf).to_string();
+
+        assert!(
+            buf.contains("400 Bad Request"),
+            "带 tools 却拿到非 400 —— 意味着工具被静默丢弃了。实际:\n{buf}"
+        );
+        assert!(
+            buf.contains("caller_tools_unsupported"),
+            "错误码必须是 caller_tools_unsupported（可判定），实际:\n{buf}"
+        );
+        assert!(
+            !buf.contains("chat.completion"),
+            "拒绝时不该返回一份看起来正常的 completion。实际:\n{buf}"
+        );
+    }
+
     /// `POST /v1/turn` 端到端：跑**一整轮对话**（走 `run_local_turn_stream`，含审计/账本）
     /// 必须以 SSE 收尾，且带 `turn.done` 终帧与 `[DONE]`。
     ///
@@ -1156,6 +1424,144 @@ mod tests {
 }
 
 /// 取 `messages` 里最后一条 `role=user` 的内容；兼容 `content` 为字符串或 parts 数组的形状。
+/// 一次 OpenAI 兼容请求解析后的**完整**形态（⛔ 不再只剩「最后一条 user」）。
+struct ChatRequest {
+    /// 末条 user 文本 = 本轮 prompt。
+    prompt: String,
+    /// system 消息（多条按出现序拼接）。
+    system: Option<String>,
+    /// 末条 user **之前**的全部消息 → 引擎侧历史。
+    history: Vec<crate::nt_types::TranscriptItem>,
+    /// 调用方自带 tools（`Some` 非空 = 透传；`None`/空 = 用 nth 自带）。
+    tools: Option<Vec<serde_json::Value>>,
+}
+
+impl ChatRequest {
+    /// 调用方塑形：`system` **追加**、`tools` **替换**（契约见 `nt_engine::CallerShape`）。
+    fn shape(&self) -> crate::nt_engine::CallerShape {
+        crate::nt_engine::CallerShape {
+            system: self
+                .system
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_owned()),
+            tools: self
+                .tools
+                .as_ref()
+                .filter(|t| !t.is_empty())
+                .map(|t| t.to_owned()),
+        }
+    }
+
+    /// 调用方是否**带了** tools（据此决定能不能放行，见 `honors_caller_tools`）。
+    fn has_caller_tools(&self) -> bool {
+        self.tools.as_ref().is_some_and(|t| !t.is_empty())
+    }
+}
+
+/// OpenAI `message.content` 可能是字符串或 `[{type:text,text}]` 部件数组。
+fn message_text(msg: &serde_json::Value) -> String {
+    match msg.get("content") {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Array(parts)) => {
+            let mut out = String::new();
+            for part in parts {
+                if let Some(text) = part.get("text").and_then(|t| t.as_str()) {
+                    out.push_str(text);
+                }
+            }
+            out
+        }
+        _ => String::new(),
+    }
+}
+
+/// 把 OpenAI 消息数组解析成 system + 历史 + 末条 prompt。
+///
+/// ⛔ 历史里的 assistant `tool_calls` **刻意不还原**：nth 侧 `TranscriptItem.tool_calls`
+///   用的是闭合枚举 `ToolName`（`Unknown(raw)` 除外），而 OpenAI 侧的调用名是任意的；
+///   强行还原会让**同一个名字**在两侧含义漂移。故 assistant 的工具调用按其
+///   `content`（通常为空）保留为一条普通 assistant 消息，工具结果照常进历史。
+///   这是**已知且有意的降级**，不是遗漏 —— 下游模型仍能看到完整对话脉络。
+fn parse_chat_request(body: &serde_json::Value) -> Option<ChatRequest> {
+    let messages = body.get("messages")?.as_array()?;
+    let mut system_parts: Vec<String> = Vec::new();
+    let mut history: Vec<crate::nt_types::TranscriptItem> = Vec::new();
+
+    for msg in messages {
+        let role = msg.get("role").and_then(|r| r.as_str()).unwrap_or("");
+        let text = message_text(msg);
+        match role {
+            "system" | "developer" => {
+                if !text.trim().is_empty() {
+                    system_parts.push(text);
+                }
+            }
+            // user / assistant / tool 一律**按出现序**进历史；
+            // 末条 user 会在循环结束后被摘出来当本轮 prompt
+            // （摘而不是就地判定，否则「倒数第二条 user」会排到它前面，顺序就错了）。
+            "user" => history.push(crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::User,
+                content: text,
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            }),
+            "assistant" => history.push(crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::Assistant,
+                content: text,
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                image: None,
+            }),
+            "tool" => history.push(crate::nt_types::TranscriptItem {
+                role: crate::nt_types::TranscriptRole::Tool,
+                content: text,
+                tool_calls: Vec::new(),
+                tool_call_id: msg
+                    .get("tool_call_id")
+                    .and_then(|id| id.as_str())
+                    .map(|id| id.to_owned()),
+                image: None,
+            }),
+            _ => {}
+        }
+    }
+
+    let tools = body
+        .get("tools")
+        .and_then(|t| t.as_array())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_vec());
+
+    // 末条是 user ⇒ 摘出来当本轮 prompt（其余按序留在历史里）。
+    // 末条**不是** user（工具续跑：assistant(tool_calls) + tool(result)）⇒ prompt 留空、
+    // 整段留在历史里，让模型接着上一轮继续。两种都是合法的 OpenAI 序列，
+    // 但**至少要有一条 user**，否则无从判断这是不是一个可回答的会话。
+    let has_user = history
+        .iter()
+        .any(|item| item.role == crate::nt_types::TranscriptRole::User);
+    if !has_user {
+        return None;
+    }
+    let prompt = match history.last() {
+        Some(last) if last.role == crate::nt_types::TranscriptRole::User => {
+            history.pop().map(|item| item.content).unwrap_or_default()
+        }
+        _ => String::new(),
+    };
+
+    Some(ChatRequest {
+        prompt,
+        system: (!system_parts.is_empty()).then(|| system_parts.join("\n\n")),
+        history,
+        tools,
+    })
+}
+
+/// ⛔ 2026-10-12（M3-a）：本函数只取「最后一条 user」——**system prompt、对话历史、
+///    `tools` 全被丢弃**。这曾让 DSH 接上来后自己的系统提示词与全部工具**静默消失**，
+///    是本仓禁止的「假装支持」。新解析见 [`parse_chat_request`]。
 fn last_user_content(body: &serde_json::Value) -> Option<String> {
     let messages = body.get("messages")?.as_array()?;
     for msg in messages.iter().rev() {
