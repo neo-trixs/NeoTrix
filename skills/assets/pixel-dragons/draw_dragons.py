@@ -705,7 +705,7 @@ def draw_mac_app_icon():
         y0 = cy + (all_pts[i][1] - svg_cy) * scale
         x1 = cx + (all_pts[i + 1][0] - svg_cx) * scale
         y1 = cy + (all_pts[i + 1][1] - svg_cy) * scale
-        sd.line([(round(x0), round(y0)), (round(x1), round(y1))], fill=c, width=18)
+        sd.line([(round(x0), round(y0)), (round(x1), round(y1))], fill=c, width=28)
 
     # 整体 squircle alpha
     chrome.putalpha(icon_a)
