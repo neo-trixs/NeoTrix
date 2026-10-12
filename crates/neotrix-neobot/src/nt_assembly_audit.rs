@@ -235,6 +235,65 @@ impl AssemblyAudit {
     }
 }
 
+/// 行动项的**严重级** —— 决定它能否拦住启动。
+///
+/// 为什么要分级：若 `NEOBOT_STRICT` 对**所有**行动项生效，一条契约缺口就会
+/// 拦住启动 ⇒ 门恒红、零信号，等于没有门。⇒ 只让**规格违约**类拦住启动，
+/// 计数类（欠债规模）只报告。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GapSeverity {
+    /// 规格被违反 / 状态读不出来 ⇒ 可升级为启动闸门。
+    Blocking,
+    /// 欠债规模类 ⇒ 只报告，不拦。
+    Advisory,
+}
+
+/// 就绪度行动项（一条 = 一件该做的事）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadinessAction {
+    pub severity: GapSeverity,
+    pub text: String,
+}
+
+impl ReadinessAction {
+    pub fn blocking(text: String) -> Self {
+        Self { severity: GapSeverity::Blocking, text }
+    }
+    pub fn advisory(text: String) -> Self {
+        Self { severity: GapSeverity::Advisory, text }
+    }
+    pub fn is_blocking(&self) -> bool {
+        self.severity == GapSeverity::Blocking
+    }
+}
+
+/// `NEOBOT_STRICT=1` 是否开启（`1` / `true` / `yes` / `on`，大小写不敏感）。
+///
+/// 沿用仓内既有的 `NEOBOT_*` env 约定。放在 lib（而非 bin）是为了让
+/// `neotrix-core` 的 `dialog.rs` 走**同一判据**，并让单测能覆盖它。
+pub fn strict_enabled() -> bool {
+    std::env::var("NEOBOT_STRICT")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+/// 取 `Blocking` 级行动项的摘要；无则 `None`。
+///
+/// ⛔ `Advisory`（欠债计数）**永不返回** —— 否则一条契约缺口就能锁死启动，
+/// 门恒红、零信号。库只**判定与取证**，`exit`/返回 Err 由各入口自行决定。
+pub fn blocking_summary(actions: &[ReadinessAction]) -> Option<String> {
+    let blocking: Vec<&str> = actions
+        .iter()
+        .filter(|a| a.is_blocking())
+        .map(|a| a.text.as_str())
+        .collect();
+    if blocking.is_empty() {
+        None
+    } else {
+        Some(blocking.join(" / "))
+    }
+}
+
 /// **单一决策面**：把分散在四处的缺口汇成「本轮该做什么」的行动项。
 ///
 /// 为什么需要（2026-10-12）：契约缺口走 `init_and_audit`、能力未接线与
@@ -247,8 +306,8 @@ impl AssemblyAudit {
 /// 的补充**而非替代。
 ///
 /// 返回的行动项按「能不能立刻动手」排序：规格违约在前，计数类在后。
-pub fn readiness(data_dir: &std::path::Path) -> Vec<String> {
-    let mut actions: Vec<String> = Vec::new();
+pub fn readiness(data_dir: &std::path::Path) -> Vec<ReadinessAction> {
+    let mut actions: Vec<ReadinessAction> = Vec::new();
 
     // 1) 规格违约：配了 MCP 却没注册（P3 蓝图为规格，不是可选项）。
     match crate::nt_mcp_bridge::load_mcp_servers(data_dir) {
@@ -259,26 +318,29 @@ pub fn readiness(data_dir: &std::path::Path) -> Vec<String> {
                 .filter(|name| crate::nt_contract_registry::lookup(name).is_none())
                 .collect();
             if !missing.is_empty() {
-                actions.push(format!(
+                actions.push(ReadinessAction::blocking(format!(
                     "接 MCP 桥：已配 {} 个 server 但未注册（{}）",
                     missing.len(),
                     missing.join(",")
-                ));
+                )));
             }
         }
-        Err(err) => actions.push(format!("mcp.json 读不了：{err}")),
+        Err(err) => actions.push(ReadinessAction::blocking(format!("mcp.json 读不了：{err}"))),
     }
 
     // 2) 契约缺口（有 name 的才是可定位的）。
     let gaps = crate::nt_contract_registry::audit_all().gaps;
     if !gaps.is_empty() {
-        actions.push(format!("补契约缺口 {} 条", gaps.len()));
+        actions.push(ReadinessAction::advisory(format!("补契约缺口 {} 条", gaps.len())));
     }
 
     // 3) 能力未接线。
     if let Ok(unwired) = crate::nt_capability_registry::registered_never_invoked() {
         if !unwired.is_empty() {
-            actions.push(format!("接线已注册但零调用的能力 {} 个", unwired.len()));
+            actions.push(ReadinessAction::advisory(format!(
+                "接线已注册但零调用的能力 {} 个",
+                unwired.len()
+            )));
         }
     }
     actions
@@ -378,7 +440,7 @@ mod tests {
         std::fs::create_dir_all(&tmp).expect("create tmp");
         let actions = super::readiness(&tmp);
         assert!(
-            !actions.iter().any(|a| a.contains("接 MCP 桥")),
+            !actions.iter().any(|a| a.text.contains("接 MCP 桥")),
             "★ 未配 MCP 时不得凭空列该行动项: {actions:?}"
         );
 
@@ -389,8 +451,42 @@ mod tests {
         .expect("write mcp.json");
         let actions = super::readiness(&tmp);
         assert!(
-            actions.iter().any(|a| a.contains("接 MCP 桥") && a.contains("mcp__demo")),
+            actions.iter().any(|a| a.text.contains("接 MCP 桥") && a.text.contains("mcp__demo")),
             "★ 配了未注册 ⇒ 必须列为行动项: {actions:?}"
+        );
+    }
+
+    /// 分级与 strict 判定：**规格违约 = Blocking**（可拦停），
+    /// **欠债计数 = Advisory**（永不拦）。
+    ///
+    /// 变异钉住：若把「配了 MCP 未注册」降级成 Advisory，本用例须红 ——
+    /// 否则 strict 闸门就拦不住真正该拦的规格违约。
+    #[test]
+    fn 分级_规格违约为blocking_计数类为advisory() {
+        use super::{blocking_summary, GapSeverity};
+        let tmp = crate::nt_testutil::temp_dir("nt_readiness_severity");
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+
+        let advisory = super::readiness(&tmp);
+        assert!(
+            blocking_summary(&advisory).is_none(),
+            "★ 无缺口时不得有 blocking 摘要: {advisory:?}"
+        );
+
+        std::fs::write(
+            tmp.join("mcp.json"),
+            r#"{"servers":[{"name":"demo","command":"/bin/cat","args":[]}]}"#,
+        )
+        .expect("write mcp.json");
+        let actions = super::readiness(&tmp);
+        let mcp = actions
+            .iter()
+            .find(|a| a.text.contains("接 MCP 桥"))
+            .expect("应有接 MCP 桥这一项");
+        assert_eq!(mcp.severity, GapSeverity::Blocking, "规格违约必须是 Blocking");
+        assert!(
+            blocking_summary(&actions).is_some(),
+            "★ 规格违约必须能被 strict 闸门拦下: {actions:?}"
         );
     }
 

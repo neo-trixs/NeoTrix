@@ -117,6 +117,25 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
         },
         Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
     }
+    // 启动闸门：与桌面 `neobot` 走**同一判据**（`NEOBOT_STRICT=1` + 仅 Blocking 级）。
+    // ⛔ 默认不拦（错误隔离律）；这里返回 Err 而非 process::exit，因本函数
+    //    已有 Result 返回路径，由 main 统一转成退出码。
+    if neotrix_neobot::nt_assembly_audit::strict_enabled() {
+        // ⚠️ 必须重新取 config：`cfg` 是上面 match **臂内**的绑定，此处已出作用域
+        //    （且 `cfg` 恰是内建宏名，误用时报 "expected value, found macro cfg"，
+        //    极具迷惑性 —— 本轮就踩了）。
+        match neotrix_neobot::load_config() {
+            Ok(cfg) => {
+                let actions = neotrix_neobot::nt_assembly_audit::readiness(&cfg.data_dir);
+                if let Some(summary) =
+                    neotrix_neobot::nt_assembly_audit::blocking_summary(&actions)
+                {
+                    return Err(format!("STRICT 闸门拦停（规格违约）：{summary}"));
+                }
+            }
+            Err(err) => return Err(format!("STRICT: config 读不了：{err}")),
+        }
+    }
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     match cmd {
         DialogCmd::Say { text, provider, model, convo } => say(&text, provider.as_deref(), model.as_deref(), convo.as_deref()),
