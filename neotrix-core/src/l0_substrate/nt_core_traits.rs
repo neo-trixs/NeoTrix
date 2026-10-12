@@ -213,8 +213,10 @@ pub struct ReasoningTraceReport {
     pub session_binding_missing: usize,
     pub pii_findings: Vec<String>,
     pub injection_findings: Vec<String>,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_audit.rs:284` 的**生产**代码在读它
+    ///    —— `|| report.divergence_suspected`（与 `session_binding_missing`、
+    ///    `pii_findings` 同属 `ReasoningTraceReport`，可据此确认 `report` 的类型）。
+    ///    另有 `mod.rs:717` 写入 `= true`。候选由 `--audit`（含 impl 边界）筛出。
     pub divergence_suspected: bool,
 }
 

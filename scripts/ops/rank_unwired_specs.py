@@ -259,6 +259,8 @@ def find_stale_markers() -> list[dict]:
 
 
 
+IMPL_RE = re.compile(r"^\s*impl(?:<[^>]*>)?\s+(?:[\w:]+\s+for\s+)?([A-Za-z_]\w*)")
+
 FIELD_ACCESS_T = "access"       # `.field` —— 可能是读，也可能是写
 LITERAL_KEY_T = "literal"       # `field:` —— 结构体字面量键（写）
 NOISE_T = "noise"               # 字符串/文档/别的类型的方法
@@ -307,7 +309,16 @@ def audit_occurrences() -> list[dict]:
                 qrel = str(q.relative_to(REPO))
                 q_test = False
                 q_struct = ""
+                # 跟踪 impl 边界：命中处「所处 impl 的类型」是判断
+                # 「这是不是本类型的 self」的决定性线索（实测
+                # nt_review_runner.rs 既 import SelfReviewGate 又有自己的
+                # strict_mode 字段，只看 import 会误判）。
+                impl_stack: list[tuple[int, str]] = []
+                depth = 0
                 for ln_no, ql in enumerate(qtext.splitlines(), 1):
+                    mi = IMPL_RE.match(ql)
+                    if mi and "{" in ql:
+                        impl_stack.append((depth, mi.group(1)))
                     mq = STRUCT_RE.match(ql)
                     if mq:
                         q_struct = mq.group(1)
@@ -326,13 +337,18 @@ def audit_occurrences() -> list[dict]:
                         kind = NOISE_T
                     else:
                         kind = NOISE_T
+                    in_impl = impl_stack[-1][1] if impl_stack else ""
                     hits.append({
                         "where": f"{Path(qrel).name}:{ln_no}",
                         "kind": kind,
                         "owner": q_struct,
+                        "in_impl": in_impl,
                         "test": q_test,
                         "text": stripped[:70],
                     })
+                    depth += ql.count("{") - ql.count("}")
+                    while impl_stack and depth <= impl_stack[-1][0]:
+                        impl_stack.pop()
             rows.append({
                 "file": rel, "struct": cur_struct, "field": field,
                 "hits": [h for h in hits if not h["test"]],
@@ -361,7 +377,8 @@ def main() -> int:
             print(f"{prefix} {name}  ← {Path(it['file']).name}")
             print(f"{prefix}     字段访问 {len(acc)} 处｜字面量键 {len(lit)} 处｜噪音 {len(it['hits']) - len(acc) - len(lit)} 处")
             for h in acc[:3]:
-                print(f"{prefix}       [access] {h['where']} (属 {h['owner'] or '?'}): {h['text']}")
+                tag = f" impl {h['in_impl']}" if h.get("in_impl") else ""
+                print(f"{prefix}       [access]{tag} {h['where']}: {h['text']}")
             for h in lit[:2]:
                 print(f"{prefix}       [literal] {h['where']} (属 {h['owner'] or '?'}): {h['text']}")
         return 0
