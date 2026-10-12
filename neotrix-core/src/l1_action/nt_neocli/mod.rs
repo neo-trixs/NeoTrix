@@ -14,6 +14,9 @@
 //! |---|---|---|
 //! | 碎片输入重组 + 证据门控认领 | [`nt_neocli_input`]（落在 `l1_action` 人类接口簇，与 `nt_dialogue_tui` / `nt_tui_app` 同层同责） | 新增落点（该节点此前为空） |
 //! | 跨 agent 会话导入 / 确定性幂等 | [`nt_neocli_migrate`] | 新增落点 |
+//! | 外部会话存储的**纯解析**（JSONL → [`Turn`]） | [`nt_neocli_source`] | 新增落点（本仓此前无外部 agent 会话读取器，已开码核实） |
+//! | 回放合并 + 长行折叠 | [`nt_neocli_replay`] | 新增落点（`nt_tui_app` 的 chunk 事件流缺合并层） |
+//! | 消息投递门控 + rewind 边界 | [`nt_neocli_gate`] | 新增落点（`dispatch_slash` 无运行中门控） |
 //! | ctx 条 + TPS 表 | [`nt_neocli_status`] 复用 `nt-term-viz` 原语 | 强化（原语已在 11 处消费） |
 //!
 //! ## 为什么不是「新建平行 TUI」
@@ -27,23 +30,35 @@
 //! ## 消费者（R-P79：同 session 必须接到生产可用）
 //!
 //! `neotrix-core/src/bin/nt_neocli.rs` —— 新增 `neocli` 二进制，
-//! 三个子模块全部被其调用（`migrate` 子命令 / `run` 状态行 / 输入重组常驻）。
+//! 四个子模块全部被其调用（`migrate` 子命令读档+解析+校验+规划 /
+//! `run` 状态行 / 输入重组常驻入口）。
 //! 见该文件头「消费点」表。
 //!
 //! ## Safety
 //!
 //! 三个子模块均为纯规则 / 纯格式化：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
+pub mod nt_neocli_gate;
 pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
+pub mod nt_neocli_replay;
+pub mod nt_neocli_source;
 pub mod nt_neocli_status;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径。
+pub use nt_neocli_gate::{
+    describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
+    RewindPreview, SteerKind,
+};
 pub use nt_neocli_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
 pub use nt_neocli_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
     AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
 };
+pub use nt_neocli_replay::{
+    coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
+};
+pub use nt_neocli_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
 pub use nt_neocli_status::{
     compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
     TpsLevel, TpsRange,

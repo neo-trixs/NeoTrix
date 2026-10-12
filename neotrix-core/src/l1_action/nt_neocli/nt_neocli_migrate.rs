@@ -281,6 +281,12 @@ pub enum Turn {
     Compaction(String),
     /// harness 注入的机器文本。**它不得开启新轮**。
     Machine(String),
+    /// 一行外部记录映射出的**多轮内容**（如一条 assistant 消息同时含
+    /// reasoning + tool_use）。由 [`crate::l1_action::nt_neocli::nt_neocli_source::turns_from_jsonl`]
+    /// 摊平后交给 [`validate_turns`]；**验证前必须摊平**（判据建立在扁平序列上）。
+    Batch(Vec<Turn>),
+    /// 一行 `user` 记录里的**多个 tool_result 块**。
+    ToolResultBatch(Vec<Turn>),
 }
 
 impl Turn {

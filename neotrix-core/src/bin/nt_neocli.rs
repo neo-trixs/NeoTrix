@@ -47,8 +47,8 @@ use anyhow::{anyhow, Context, Result};
 use clap::{Parser, Subcommand};
 use neotrix::l1_action::nt_neocli::{
     agents_with_conversations, context_bar, decide, plan_batch, target_conversation_id,
-    AgentKind, ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan,
-    InputReassembler, ReplyKind,
+    turns_from_jsonl, AgentKind, ContextReadout, FeedOutcome, ForeignRef, ImportDecision,
+    ImportPlan, InputReassembler, ReplyKind, Transcript,
 };
 
 #[derive(Parser)]
@@ -83,6 +83,9 @@ enum Commands {
         /// 最大轮数
         #[arg(long, default_value_t = 12)]
         max_rounds: usize,
+        /// 使用的后端二进制（默认 `ntcode`，可用 `NTCODE_BIN` 覆盖）
+        #[arg(long, env = "NTCODE_BIN", default_value = "ntcode")]
+        backend: String,
     },
 
     /// 列出某个外部 agent 可导入的对话（只读，不写）
@@ -170,7 +173,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             line,
             tui,
             max_rounds,
-        } => cmd_run(&goal, line, tui, max_rounds),
+            backend,
+        } => cmd_run(&goal, line, tui, max_rounds, &backend),
         Commands::MigrateList { agent, from } => {
             let kind = parse_agent(&agent)?;
             cmd_migrate_list(kind, from.as_deref())
@@ -213,7 +217,23 @@ fn parse_agent(s: &str) -> Result<AgentKind> {
 // run
 // ============================================================================
 
-fn cmd_run(goal: &str, line: bool, tui: bool, max_rounds: usize) -> Result<ExitCode> {
+/// 跑一个目标。
+///
+/// **委派而非重组装**：会话驱动器是既有的 `ntcode` 二进制
+/// （`bin/ntcode.rs`，其引擎组装 ~160 行且与它自己的参数深度耦合）。
+/// 在这里复制一份 = 造平行模块，正是 NTS-B10 与上游架构文档共同禁止的。
+/// ⇒ `neocli run` 只做路由/兜底，把 turn 交给已接线的那个。
+fn cmd_run(
+    goal: &str,
+    line: bool,
+    tui: bool,
+    max_rounds: usize,
+    backend: &str,
+) -> Result<ExitCode> {
+    if goal.trim().is_empty() {
+        return Err(anyhow!("目标不能为空"));
+    }
+
     let use_tui = if line {
         false
     } else if tui {
@@ -222,25 +242,42 @@ fn cmd_run(goal: &str, line: bool, tui: bool, max_rounds: usize) -> Result<ExitC
         std::io::stdout().is_terminal()
     };
 
-    // 目标为空 ⇒ 用法错误（exit 2）
-    if goal.trim().is_empty() {
-        return Err(anyhow!("目标不能为空"));
-    }
-
-    // ⭐ 接线点：run 的载体是**既有** ratatui 会话应用，不是新渲染器。
-    // 这里只做「该走哪条路」的裁决与现状播报；真正的会话驱动由后续接线
-    // （neocli run 与 ntcode 共用 run_tui_session，见 bin/ntcode.rs:437-473）。
-    println!("neocli run: goal={goal:?} tui={use_tui} max_rounds={max_rounds}");
+    // 现状播报（ctx 条此时还没有真实占用 ⇒ 0/0 = 无信息，读数为 0%）
     println!(
-        "  ctx  {}",
-        context_bar(0, 0, 24)
+        "neocli run → {backend}：goal={goal:?} tui={use_tui} max_rounds={max_rounds}"
     );
-    println!("  mode {}", if use_tui { "fullscreen TUI (nt_tui_app)" } else { "line mode (nt_stdin_human)" });
+    println!(
+        "  mode {}",
+        if use_tui {
+            "fullscreen TUI (nt_tui_app)"
+        } else {
+            "line (nt_stdin_human)"
+        }
+    );
 
-    if use_tui && !std::io::stdout().is_terminal() {
-        return Err(anyhow!("--tui 需要 TTY；请改用 --line 或去掉该参数"));
+    let mut child = std::process::Command::new(backend);
+    child.arg(goal);
+    if line {
+        child.arg("--line");
     }
-    Ok(ExitCode::SUCCESS)
+    if tui {
+        child.arg("--tui");
+    }
+    child.arg("--max-rounds").arg(max_rounds.to_string());
+
+    let status = match child.status() {
+        Ok(s) => s,
+        Err(e) => {
+            // 后端不在 PATH：给出可操作错误，不假装跑过
+            return Err(anyhow!(
+                "无法启动后端 {backend:?}：{e}。请确认它已构建并在 PATH 中，\
+                 或用 --backend <path> / NTCODE_BIN 指定"
+            ));
+        }
+    };
+    // 透传后端退出码（neocli 不加自己的语义）
+    let code = status.code().unwrap_or(1);
+    Ok(ExitCode::from(code as u8))
 }
 
 // ============================================================================
@@ -249,9 +286,29 @@ fn cmd_run(goal: &str, line: bool, tui: bool, max_rounds: usize) -> Result<ExitC
 
 /// 从外部 agent 的本地存储枚举对话引用。
 ///
-/// **只读**：只列目录/读索引，不写任何东西（上游：migration only reads）。
-/// 枚举不出内容 ⇒ `ForeignRef` 只带定位字段；内容由后续导入阶段取。
+/// 一条已定位到磁盘文件的外部会话。
+struct ConversationFile {
+    ref_row: ForeignRef,
+    path: PathBuf,
+}
+
+/// 枚举外部 agent 的会话**文件**（只读）。
+///
+/// 布局按 agent 分（各家不同，如实分派，不猜）：
+/// - `claude-code`：`<root>/<project-dir>/<session-id>.jsonl`（**两层**）
+/// - 其余：`<root>/<session-id>.jsonl`（一层）
 fn scan_refs(kind: AgentKind, from: Option<&std::path::Path>) -> Result<Vec<ForeignRef>> {
+    Ok(load_conversations(kind, from)?
+        .into_iter()
+        .map(|c| c.ref_row)
+        .collect())
+}
+
+/// 枚举会话文件。与 [`scan_refs`] 的区别是**连路径一起返回**（导入要读内容）。
+fn load_conversations(
+    kind: AgentKind,
+    from: Option<&std::path::Path>,
+) -> Result<Vec<ConversationFile>> {
     let root = resolve_store_root(kind, from)?;
     if !root.exists() {
         // 上游：源不可达 ⇒ 明确失败，不假装 0 条可导入。
@@ -261,33 +318,75 @@ fn scan_refs(kind: AgentKind, from: Option<&std::path::Path>) -> Result<Vec<Fore
             kind.display()
         ));
     }
-    let mut refs: Vec<ForeignRef> = Vec::new();
-    let entries = std::fs::read_dir(&root)
-        .with_context(|| format!("读取外部存储目录失败：{}", root.display()))?;
+    let mut out: Vec<ConversationFile> = Vec::new();
+    let depth = store_depth(kind);
+    collect_files(&root, depth, kind, &mut out)?;
+    out.sort_by(|a, b| a.ref_row.source_id.cmp(&b.ref_row.source_id));
+    Ok(out)
+}
+
+/// 各 agent 的存储层级深度（相对 root 到 `.jsonl` 的目录层数）。
+fn store_depth(kind: AgentKind) -> usize {
+    match kind {
+        // Claude Code 按项目分组：projects/<escaped-cwd>/<session>.jsonl
+        AgentKind::ClaudeCode => 1,
+        _ => 0,
+    }
+}
+
+/// 递归下钻到指定深度后收集 `.jsonl` 文件。
+fn collect_files(
+    dir: &std::path::Path,
+    depth_left: usize,
+    kind: AgentKind,
+    out: &mut Vec<ConversationFile>,
+) -> Result<()> {
+    let entries = std::fs::read_dir(dir)
+        .with_context(|| format!("读取外部存储目录失败：{}", dir.display()))?;
     for e in entries {
         let e = e.map_err(|err| anyhow!("遍历目录项失败：{err}"))?;
         let ft = e
             .file_type()
             .map_err(|err| anyhow!("读取目录项类型失败：{err}"))?;
-        if !ft.is_file() {
-            continue;
-        }
         let name = e.file_name();
         let name = name.to_string_lossy().to_string();
-        // 跳过索引/锁/隐藏文件——它们不是对话
-        if name.starts_with('.') || is_index_like(&name) {
+        if name.starts_with('.') {
+            continue;
+        }
+        if ft.is_dir() {
+            if depth_left > 0 {
+                collect_files(&e.path(), depth_left - 1, kind, out)?;
+            }
+            continue;
+        }
+        if !ft.is_file() || !name.ends_with(".jsonl") {
+            continue;
+        }
+        // 跳过索引/锁类文件——它们不是对话
+        if is_index_like(&name) {
             continue;
         }
         let stem = strip_known_ext(&name);
         if stem.is_empty() {
             continue;
         }
-        let mut r = ForeignRef::new(kind, stem);
-        r.cwd = Some(root.display().to_string());
-        refs.push(r);
+        let mut ref_row = ForeignRef::new(kind, stem);
+        ref_row.cwd = Some(dir.display().to_string());
+        out.push(ConversationFile {
+            ref_row,
+            path: e.path(),
+        });
     }
-    refs.sort_by(|a, b| a.source_id.cmp(&b.source_id));
-    Ok(refs)
+    Ok(())
+}
+
+/// 读档并归一化为 [`Transcript`]。
+///
+/// **读档失败即整档失败**（上游：迁移要么结构完整，要么明确报错）。
+fn read_transcript(path: &std::path::Path) -> Result<Transcript> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("读取会话文件失败：{}", path.display()))?;
+    turns_from_jsonl(&text).map_err(|e| anyhow!("解析 {} 失败：{e}", path.display()))
 }
 
 /// 各 agent 的默认存储根。**未配置 ⇒ 报错要求 `--from`，绝不猜**。
@@ -311,23 +410,29 @@ fn resolve_store_root(kind: AgentKind, from: Option<&std::path::Path>) -> Result
 }
 
 fn cmd_migrate_list(kind: AgentKind, from: Option<&std::path::Path>) -> Result<ExitCode> {
-    let refs = scan_refs(kind, from)?;
+    let files = load_conversations(kind, from)?;
+    let refs: Vec<ForeignRef> = files.iter().map(|c| c.ref_row.clone()).collect();
     // 接线点：agents_with_conversations —— 「每个有会话的 agent 一个 tab」
     let tabs = agents_with_conversations(&refs);
     if tabs.is_empty() {
         println!("{}：未发现可导入对话。", kind.display());
         return Ok(ExitCode::SUCCESS);
     }
-    println!("{}（{} 条）：", kind.display(), refs.len());
+    println!("{}（{} 条，只读）：", kind.display(), refs.len());
     for (agent, n) in &tabs {
         if *agent == kind {
             continue;
         }
         println!("  [{}: {n} 条]", agent.display());
     }
-    for r in refs.iter().take(50) {
-        let id = target_conversation_id(r.agent, &r.source_id);
-        println!("  {}  →  {id}", r.source_id);
+    for c in files.iter().take(50) {
+        let id = target_conversation_id(c.ref_row.agent, &c.ref_row.source_id);
+        // 顺手读出轮数：list 就该让人知道「这条导进来是多少轮」。
+        let shape = match read_transcript(&c.path) {
+            Ok(t) => format!("{} 轮", t.turn_count()),
+            Err(e) => format!("⚠ 读取失败：{e}"),
+        };
+        println!("  {} → {id}  [{}]", c.ref_row.source_id, shape);
     }
     if refs.len() > 50 {
         println!("  …另有 {} 条（migrate 子命令处理全量）", refs.len() - 50);
@@ -336,28 +441,67 @@ fn cmd_migrate_list(kind: AgentKind, from: Option<&std::path::Path>) -> Result<E
 }
 
 fn cmd_migrate(kind: AgentKind, from: Option<&std::path::Path>, dry_run: bool) -> Result<ExitCode> {
-    let refs = scan_refs(kind, from)?;
-    // 接线点：既存目标 id 集合来自本地会话存储；此处演示用空集合
-    // （真仓库的读者见 nt_core_harness / nt_store；本文件只演示纯规划层）。
+    let files = load_conversations(kind, from)?;
+    if files.is_empty() {
+        println!("{}：未发现可导入对话。", kind.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // ── 只读定位 + 读档 + 归一化 + 结构校验 ────────────────────────────
+    let mut loaded: Vec<(ForeignRef, Transcript)> = Vec::new();
+    let mut broken: Vec<(String, String)> = Vec::new();
+    for c in &files {
+        match read_transcript(&c.path) {
+            Ok(t) => {
+                // 结构校验：空 Vec = 通过。上游「tool result 按 callId 关联，
+                // 绝不按位置猜」只有在这里跑一遍才算真的在执行。
+                let problems = t.validate();
+                if problems.is_empty() {
+                    loaded.push((c.ref_row.clone(), t));
+                } else {
+                    broken.push((
+                        c.ref_row.source_id.clone(),
+                        format!("{} 处结构问题（如 {}）", problems.len(), problems[0]),
+                    ));
+                }
+            }
+            Err(e) => broken.push((c.ref_row.source_id.clone(), format!("{e:#}"))),
+        }
+    }
+
+    // ── 确定性幂等规划 ────────────────────────────────────────────────
+    // ⚠️ existing 目前为空集（真来源是本地会话存储，见落账 §9 遗留）——
+    // 空集意味着「全部待导入」。这不是假装已导入，而是**本会话交付的边界**。
     let existing: HashSet<uuid::Uuid> = HashSet::new();
+    let refs: Vec<ForeignRef> = loaded.iter().map(|(r, _)| r.clone()).collect();
     let plan: ImportPlan = plan_batch(&refs, &existing);
 
-    if dry_run {
-        println!("dry-run：将导入 {} 条，跳过 {} 条。", plan.import_count(), plan.skipped);
-    } else {
-        println!("导入 {} 条，跳过 {} 条。", plan.import_count(), plan.skipped);
-    }
-    for r in &plan.items {
-        // 接线点：ImportDecision —— 每条引用都给出「导入/跳过」的显式裁决。
-        // plan_batch 保证进 items 的必是 Import（幂等跳过已被计入 plan.skipped）。
+    let mode = if dry_run { "dry-run：" } else { "" };
+    println!(
+        "{mode}扫描 {} 个文件：待导入 {} 个、结构异常 {} 个。",
+        files.len(),
+        plan.import_count(),
+        broken.len()
+    );
+    for (r, t) in &loaded {
+        // 接线点：ImportDecision 给每条引用显式裁决
         let decision = decide(r, &existing);
-        let printed = match decision {
-            ImportDecision::Import { target_id } => format!("  + {} → {target_id}", r.source_id),
-            ImportDecision::Skip { target_id } => {
-                format!("  = {} → {target_id}（已存在，跳过）", r.source_id)
-            }
-        };
-        println!("{printed}");
+        let id = decision.target_id();
+        let verdict = if decision.is_import() { "+" } else { "=" };
+        println!(
+            "  {verdict} {} → {id}（{} 轮 / {} 行机器文本已略过）",
+            r.source_id,
+            t.turn_count(),
+            t.skipped
+        );
+    }
+    for (id, why) in &broken {
+        println!("  ! {id}：{why}");
+    }
+
+    if !dry_run && !loaded.is_empty() {
+        // ⛔ 执行段未接：本会话交付只到「规划 + 校验」，落账见 ABSORPTION §9。
+        println!("  （执行段未接：以上为待导入清单，未写任何本地状态）");
     }
     Ok(ExitCode::SUCCESS)
 }
