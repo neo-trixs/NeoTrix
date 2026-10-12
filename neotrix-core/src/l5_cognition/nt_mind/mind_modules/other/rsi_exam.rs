@@ -1013,6 +1013,56 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
     ))
 }
 
+/// 构造一条「二进制静态分析」养料单元 (tier=RuntimeVerified, 反汇编级)。
+///
+/// ## 定位 (2026-10-12 审计更正)
+///
+/// 此前审计断言「REA 未接任何逆向引擎」—— **该断言已被证伪**:
+/// `l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs` 有 267 行
+/// 自研实现 (format/entry_point/sections/imports/exports/hashes/is_stripped),
+/// 另有 `entry/nt_elf.rs::run_elf`, 且有生产消费者。
+/// 真实缺口不是「没有引擎」, 而是「二进制分析结果不落 rea_smelt 收据,
+/// 不进 RSI 养料池」—— 二进制域证据无法参与 visible/hidden 切分与 transfer 门。
+///
+/// 本函数补的是这最后一公里: 把二进制静态分析结果变成可消费养料。
+/// tier=RuntimeVerified: 这是真反汇编/解析得到的结构化事实, 可独立复现,
+/// 是四档里最高的一档 (对比 trendshift 观测的 Observed)。
+///
+/// 注: 上游 `BinaryAnalyzer` 的字段经调用方传入 (本模块不直接依赖
+/// l3_embodiment, 保持层间解耦 —— AGENTS.md 跨层只走消费方 facade)。
+pub fn nourishment_from_binary_analysis(
+    id: &str,
+    format: &str,
+    entry_point: Option<u64>,
+    sections: usize,
+    imports: usize,
+    exports: usize,
+    stripped: bool,
+) -> NourishmentUnit {
+    let content = format!(
+        "binary_analysis format={format} entry={:?} sections={sections} imports={imports} exports={exports} stripped={stripped}",
+        entry_point
+    );
+    // RuntimeVerified 上限 0.92; 静态解析实打实给了结构化事实 ⇒ 给一个高但不满的值。
+    // 结构化程度越高置信度越高 (sections+imports 多 = 解析信息丰富)。
+    let structural = match (sections > 0, imports > 0, exports > 0, stripped) {
+        (true, true, true, _) => 0.90,
+        (true, true, false, _) => 0.85,
+        (true, false, false, _) => 0.75,
+        _ => 0.70,
+    };
+    NourishmentUnit::new(
+        id.to_string(),
+        // 复用 ReaSmelt 类别: 二进制分析是我们**真做过**的熔炼工作 (与
+        // trendshift「只是观测」不同), 故归 ReaSmelt 而非 TrendObservation。
+        NourishmentKind::ReaSmelt,
+        content,
+        structural,
+        EvidenceTier::RuntimeVerified,
+        format!("binary:analysis/{}", id),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1292,6 +1342,57 @@ mod tests {
         for id in &unexplored_high {
             assert!(report.kept_ids.contains(id), "未探索候选 {id} 应入选 (探索优先)");
         }
+    }
+
+    #[test]
+    fn test_binary_analysis_tier_is_runtime_verified() {
+        // 二进制静态分析是真解析出的结构化事实 ⇒ RuntimeVerified (最高档)
+        let u = nourishment_from_binary_analysis(
+            "elf64_bin", "ELF64", Some(0x1000), 12, 40, 3, false,
+        );
+        assert_eq!(u.kind, NourishmentKind::ReaSmelt, "二进制分析是我们真做过的熔炼工作");
+        assert_eq!(u.tier, EvidenceTier::RuntimeVerified);
+        assert_eq!(u.source_ref, "binary:analysis/elf64_bin");
+        assert!(u.content.contains("ELF64"));
+        assert!(u.content.contains("sections=12"));
+        assert!(u.content.contains("imports=40"));
+        // 结构丰富的二进制 ⇒ 高置信度但不满 (≤0.92)
+        assert!(u.confidence > 0.8 && u.confidence <= 0.92, "实得 {}", u.confidence);
+    }
+
+    #[test]
+    fn test_binary_evidence_outranks_trend_observation() {
+        // ⛔ 关键不变式: 二进制证据的置信度必须**高于**榜单观测 ——
+        // 前者是真反汇编得到的事实, 后者只是「它 trending」。
+        let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false);
+        let trend_v = r#"{"smelted":false,"confidence":0.30,"board":"daily","rank":1,"name":"x/y"}"#;
+        let trend = nourishment_from_trendshift_kv("t", trend_v).expect("trend");
+        assert!(
+            bin.confidence > trend.confidence,
+            "二进制证据 {} 应高于榜单观测 {}",
+            bin.confidence,
+            trend.confidence
+        );
+    }
+
+    #[test]
+    fn test_binary_analysis_confidence_capped_at_runtime_verified() {
+        // 即便结构再丰富, 也不得越过 RuntimeVerified 上限 0.92
+        let u = nourishment_from_binary_analysis("b", "PE64", Some(0x1000), 99, 999, 999, false);
+        assert!(u.confidence <= 0.92, "不得超 RuntimeVerified 上限, 实得 {}", u.confidence);
+    }
+
+    #[test]
+    fn test_binary_analysis_structural_weakness_lowers_confidence() {
+        // stripped + 无 sections ⇒ 解析信息贫乏 ⇒ 置信度须显著更低
+        let rich = nourishment_from_binary_analysis("a", "ELF64", Some(0), 10, 50, 5, false);
+        let poor = nourishment_from_binary_analysis("b", "ELF64", Some(0), 0, 0, 0, true);
+        assert!(
+            poor.confidence < rich.confidence,
+            "信息贫乏 {} 应低于信息丰富 {}",
+            poor.confidence,
+            rich.confidence
+        );
     }
 
     #[test]
