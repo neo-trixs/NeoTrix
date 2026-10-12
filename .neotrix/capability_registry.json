@@ -17557,9 +17557,7 @@
         "agentic_wiki_ref",
         "entry_kb_reference"
       ],
-      "requires": [
-        "nt_memory_kb::ingest_node"
-      ],
+      "requires": [],
       "rune_sockets": [
         "unknown",
         "unknown"
@@ -17608,10 +17606,7 @@
         "entity_relation_extraction",
         "graph_retrieval"
       ],
-      "requires": [
-        "nt_memory_kb::insert_node",
-        "nt_memory_kb::insert_edge"
-      ],
+      "requires": [],
       "rune_sockets": [
         "unknown",
         "unknown",
@@ -18570,9 +18565,7 @@
         "memory.add_only_writes",
         "memory.write_append"
       ],
-      "requires": [
-        "memory.kv_store"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18607,10 +18600,7 @@
         "memory.hybrid_retrieval",
         "memory.bm25_vector_fusion"
       ],
-      "requires": [
-        "memory.kv_store",
-        "memory.bm25_index"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18644,9 +18634,7 @@
         "memory.admission_control",
         "memory.ingress_gate"
       ],
-      "requires": [
-        "memory.kv_store"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18680,9 +18668,7 @@
         "memory.decay_forgetting",
         "memory.forgetting_curve"
       ],
-      "requires": [
-        "memory.kv_store"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18716,9 +18702,7 @@
         "act.typed_agent",
         "act.agent_dispatch"
       ],
-      "requires": [
-        "act.orchestrator"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18752,9 +18736,7 @@
         "act.provider_abstraction",
         "act.model_routing"
       ],
-      "requires": [
-        "act.orchestrator"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18788,9 +18770,7 @@
         "world.temporal_kg",
         "world.temporal_reasoning"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18824,9 +18804,7 @@
         "shield.agent_guardrails",
         "shield.action_boundary"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18860,9 +18838,7 @@
         "shield.compliance",
         "shield.regulatory_check"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18896,9 +18872,7 @@
         "feel.cognitive_bridge",
         "feel.emotion_cognition_link"
       ],
-      "requires": [
-        "feel.affective_interface"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -18996,9 +18970,7 @@
         "mind.self_improvement",
         "mind.meta_learning"
       ],
-      "requires": [
-        "mind.skill_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19156,9 +19128,7 @@
         "nexus.memory_weaving",
         "nexus.cross_session_linking"
       ],
-      "requires": [
-        "nexus.cross_session_memory"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19192,9 +19162,7 @@
         "repair.diagnostic_chain",
         "repair.causal_diagnostic"
       ],
-      "requires": [
-        "repair.causal_trace"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19228,7 +19196,6 @@
         "memory.entity_resolution"
       ],
       "requires": [
-        "memory.kv_store",
         "memory.add_only_writes"
       ],
       "rune_sockets": [],
@@ -19264,7 +19231,6 @@
         "memory.working_memory_merge"
       ],
       "requires": [
-        "memory.kv_store",
         "memory.admission_control"
       ],
       "rune_sockets": [],
@@ -19300,7 +19266,6 @@
         "memory.cross_session_compress"
       ],
       "requires": [
-        "memory.kv_store",
         "memory.consolidation"
       ],
       "rune_sockets": [],
@@ -19367,9 +19332,7 @@
         "world.rag_pipeline",
         "world.document_chunk_vector"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19402,9 +19365,7 @@
         "world.osint.social_search",
         "world.social_platform_enum"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19437,9 +19398,7 @@
         "world.osint.automation",
         "world.recon_engine"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19472,9 +19431,7 @@
         "world.osint.harvest",
         "world.subdomain_email_harvest"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19507,9 +19464,7 @@
         "world.osint.ad_graph",
         "world.attack_path_analysis"
       ],
-      "requires": [
-        "world.knowledge_graph"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19542,9 +19497,7 @@
         "shield.scanners.llm_scanner",
         "shield.llm_probing"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19577,9 +19530,7 @@
         "shield.scanners.red_team",
         "shield.adversarial_simulation"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19612,9 +19563,7 @@
         "shield.scanners.secret_scanner",
         "shield.secret_detection"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
@@ -19647,9 +19596,7 @@
         "shield.scanners.container_scan",
         "shield.sbom_vuln_scan"
       ],
-      "requires": [
-        "shield.policy_engine"
-      ],
+      "requires": [],
       "rune_sockets": [],
       "runeword_config": {
         "last_promotion_level": "c0compile",
