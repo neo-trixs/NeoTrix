@@ -61,16 +61,18 @@ REA 熔炼万物（吸收管线 cmd_absorb 成功）
 | `check-naming.sh` | 存量 1541（baseline 1612，-71） |
 | `nt_worktree_gate.sh check` | exit 0 |
 
-## 7. 本会话改的文件（4 个）
+## 7. 本会话改的文件（6 个，**已提交 `8a8e4c01e`**）
 
-| 文件 | 改动 | 可独立提交 |
-|---|---|---|
-| `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs` | C1 RSI↔REA 正循环 + C2 defer 门 + 15 单测（+530） | ✅ |
-| `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_maintenance.rs` | 3.6 节养料消费 + KB 报告持久化 + Mature 接线（+120） | ✅ |
-| `neotrix-core/src/bin/experience/exp_absorb.rs` | REA→RSI 收据生产端（+26） | ✅ |
-| `neotrix-core/src/l1_action/nt_capability_bridge.rs` | 路由表关键词（+5） | ✅ |
+| 文件 | 改动 |
+|---|---|
+| `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs` | C1/C2 RSI↔REA 正循环 + trendshift 读取端（+638/-4，20 单测） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_maintenance.rs` | 3.6 节养料消费 + KB 报告持久化 + Mature 接线（+129） |
+| `neotrix-core/src/bin/experience/exp_absorb.rs` | REA→RSI 收据生产端（+26） |
+| `neotrix-core/src/l1_action/nt_capability_bridge.rs` | 路由表关键词（+5） |
+| `scripts/ops/nt_trendshift_feed.py` | **新增**：四榜抓取 → KB `trendshift` ns（+167） |
+| `sessions/handoff-rsi-rea-cycle-2026-10-12.md` | 本文件（+97） |
 
-⚠️ 主树另有他窗改动（`neotrix-neobot/*`、`evidence_ledger`、`experience_tree`、5 个 clone 目录、`main.go`）——**非本会话，未动、未提交、未删**。
+⚠️ 主树另有他窗改动（`neobot.rs`/`nt_gateway/mod.rs`/`nt_routine.rs`、`dialog.rs`、`check_capability_liveness.py`、5 个 clone 目录、`main.go`）——**非本会话，未动、未提交、未删**。
 
 ## 8. 收工自查
 
@@ -80,18 +82,34 @@ REA 熔炼万物（吸收管线 cmd_absorb 成功）
 
 ### 8.2 未提交改动去向
 
-本会话 4 个文件**尚未提交**（用户未要求提交）。他窗改动不在本会话范围。
+本会话 6 个文件**已全部提交**（`8a8e4c01e`）。工作树残留仅他窗改动。
 
-### 8.3 门状态
+### 8.3 门状态（提交时实测）
 
 - `cargo check`：☑ RC=0
-- `cargo test --lib`：☑ 13,271 passed / 0 failed
+- `cargo test --lib`：☑ **13,274 passed / 0 failed / 38 ignored**
 - `nt_lock_audit.py`：☑ 可疑 0 处
+- `nt_worktree_gate.sh check`：☑ exit 0
 - 门红归属：**无本会话引入的红**。
+
+### 8.4 ⚠️ 共享工作树完整性事故（已发生，留证）
+
+施加 `split` 的 `hidden_fraction > 0.0` 守卫时，编辑工具**返回「成功」但守卫未落盘**：
+紧接的 `rg -n "hidden_fraction > 0.0"` 返回**退出码 1（零匹配）**。当时无 cargo 在跑、
+文件内仅一个 `split` 定义 ⇒ 排除编译中间态，判定为**他窗并发覆盖**。
+
+影响面：若无 `cargo test` 兜底，这次「报告成功但实际未改」会直接流进提交。
+本仓纪律「报 PASS 比报东西更危险」在此再次应验。
+
+⇒ 已重新施加 + 立即 `rg` 验证落盘（R-P16），并补 2 个回归测试钉住该语义边界。
 
 ## 9. 下一步建议
 
-1. **提交**（若用户要求）：`git add` 本会话 4 个文件 → `git commit --only <同一批>` → `git log -S` 自查归属。
-2. **hidden 集扩充**：当前 hidden 靠 FNV hash 25% 切分，养料 4-15 条时 hidden 可能仍偏小。可考虑养料 < N 时用多次 hash 或 reservoir sampling 增强 hidden 代表性。
-3. **Mature 门后续**：C0→C1（provides 非空）已过；C1→C2 需 `metadata.wiring_evidence`（本轮已写入）。下次 kept 时 engine 会自动尝试晋升。若门拒（failed），说明 evidence_gated 未过——不需干预，门会自己裁决。
-4. **KB `rsi_exam` namespace 审计工具**：已落盘 `cycle_{ts}` 报告链。可加一个小脚本 `rsi_cycle_report.py` 读取该 namespace 做跨天 transfer_ratio 趋势审计（养料质量是否在提升）。
+1. **KB `rsi_exam` namespace 审计工具**：报告链已落盘（`cycle_{ts}`）。可加 `rsi_cycle_report.py` 读该 namespace 做跨天 transfer_ratio 趋势审计。
+2. **Mature 门**：C0→C1 门已具备条件；下次 kept 时 engine 自动尝试晋升，门拒即 failed（不伪造）。无需干预。
+3. **trendshift 养料是弱信号**：当前 100 条全部 confidence ≤0.45，且 `smelted=false`。
+   若要让它真正进入 REA 正循环，需**实际熔炼**其中高价值仓（如 `openclaw/openclaw`、
+   `obra/superpowers`、`deepseek-ai/deepseek-harness`）并写 `rea_smelt` 真收据 ——
+   ⛔ 不可靠 trending 排名冒充熔炼证据。
+4. **并发风险未解除**：`rsi_exam.rs` 已发生一次他窗覆盖。若后续仍需并行改同一模块，
+   应先开独立 worktree 隔离。
