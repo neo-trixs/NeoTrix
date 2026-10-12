@@ -1145,26 +1145,91 @@ impl BinaryAnalyzer {
         let Some((ncmds, hdr)) = Self::macho_header(data) else {
             return Vec::new();
         };
-        let mut libs = Vec::new();
+        // ① 库名: LC_LOAD_DYLIB / LC_LOAD_WEAK_DYLIB
+        let mut libs: Vec<String> = Vec::new();
+        // ② 符号表参数: LC_SYMTAB + LC_DYSYMTAB
+        let (mut symoff, mut stroff) = (0u32, 0u32);
+        let (mut iundefsym, mut nundefsym, mut indirectoff, mut nindirect) =
+            (0u32, 0u32, 0u32, 0u32);
         let mut off = hdr;
         for _ in 0..ncmds.min(4096) {
             let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
                 break;
             };
-            if cmd == 0xc || cmd == 0x8000_0018 {
-                let name_off = Self::rd_u32le(data, off + 8).unwrap_or(0) as usize;
-                let end = (off + cmdsize).min(data.len());
-                let raw = data.get(off + name_off..end).unwrap_or(&[]);
-                let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
-                let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
-                if !name.is_empty() {
-                    libs.push(name);
+            match cmd {
+                0xc | 0x8000_0018 => {
+                    let name_off = Self::rd_u32le(data, off + 8).unwrap_or(0) as usize;
+                    let end = (off + cmdsize).min(data.len());
+                    let raw = data.get(off + name_off..end).unwrap_or(&[]);
+                    let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+                    let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
+                    if !name.is_empty() {
+                        libs.push(name);
+                    }
                 }
+                0x2 => { // LC_SYMTAB
+                    symoff = Self::rd_u32le(data, off + 8).unwrap_or(0);
+                    stroff = Self::rd_u32le(data, off + 16).unwrap_or(0);
+                }
+                0xb => { // LC_DYSYMTAB
+                    iundefsym = Self::rd_u32le(data, off + 8 + 4 * 4).unwrap_or(0);
+                    nundefsym = Self::rd_u32le(data, off + 8 + 4 * 5).unwrap_or(0);
+                    indirectoff = Self::rd_u32le(data, off + 8 + 4 * 12).unwrap_or(0);
+                    nindirect = Self::rd_u32le(data, off + 8 + 4 * 13).unwrap_or(0);
+                }
+                _ => {}
             }
             off += cmdsize;
         }
+        // ③ 导入函数名: indirect symbol table 每项 u32 索引 nlist;
+        //    落在 [iundefsym, iundefsym+nundefsym) 区间的即未定义(导入)符号。
+        let mut funcs: Vec<String> = Vec::new();
+        if stroff != 0 && nindirect > 0 && nindirect <= 500_000 {
+            let undef_end = iundefsym.saturating_add(nundefsym);
+            for i in 0..nindirect as usize {
+                let Some(sym_idx) = Self::rd_u32le(data, indirectoff as usize + i * 4) else {
+                    break;
+                };
+                // INDIRECT_SYMBOL_LOCAL / ABS 标志位须剔除
+                const INDIRECT_SYMBOL_LOCAL: u32 = 0x8000_0000;
+                const INDIRECT_SYMBOL_ABS: u32 = 0x4000_0000;
+                if sym_idx & (INDIRECT_SYMBOL_LOCAL | INDIRECT_SYMBOL_ABS) != 0 {
+                    continue;
+                }
+                if sym_idx < iundefsym || sym_idx >= undef_end {
+                    continue; // 非未定义符号(本二进制自己实现)
+                }
+                let n = symoff as usize + sym_idx as usize * 16; // nlist_64
+                let Some(strx) = Self::rd_u32le(data, n) else {
+                    continue;
+                };
+                // n_type: N_EXT(0x01) 且 STAB 位为 0 ⇒ 真正的导入符号
+                let Some(ntype) = data.get(n + 4).copied() else {
+                    continue;
+                };
+                if ntype & 0xe0 != 0 || ntype & 0x01 == 0 {
+                    continue;
+                }
+                let Some(raw) = data.get(stroff as usize + strx as usize..) else {
+                    continue;
+                };
+                let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+                let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
+                // 前导 '_' 是 Mach-O 的 C 符号修饰, 去掉更可读
+                let name = name.strip_prefix('_').unwrap_or(&name).to_string();
+                if !name.is_empty() && !funcs.contains(&name) {
+                    funcs.push(name);
+                }
+            }
+        }
+        if libs.is_empty() && funcs.is_empty() {
+            return Vec::new();
+        }
+        if libs.is_empty() {
+            libs.push("unknown_lib".to_string());
+        }
         libs.into_iter()
-            .map(|library_name| ImportInfo { library_name, functions: Vec::new() })
+            .map(|library_name| ImportInfo { library_name, functions: funcs.clone() })
             .collect()
     }
 
@@ -1732,5 +1797,130 @@ mod tests {
             assert!(a.parse_pe_exports(&bad).is_empty(), "畸形须返空");
             assert_eq!(a.read_pe_entry(&bad), 0, "畸形不得返硬编码 entry");
         }
+    }
+
+
+    /// 合成含 indirect symbol table 的 Mach-O: 解出真实导入函数名。
+    ///
+    /// 结构: header(ncmds=3) + LC_SYMTAB + LC_DYSYMTAB + LC_LOAD_DYLIB。
+    /// 符号表含 1 个已定义 + 2 个未定义(N_EXT); indirect table 指向二者。
+    fn synth_macho_with_imports() -> Vec<u8> {
+        fn le32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        fn le64(v: u64) -> [u8; 8] { v.to_le_bytes() }
+        // 字符串表: \0 exported \0 _malloc \0 _free \0 libsys\0
+        let strtab: Vec<u8> = b"\0exported\0_malloc\0_free\0libsys.dylib\0".to_vec();
+        // nlist_64 ×3: [0]=local(无EXT), [1..3]=N_EXT
+        let nlist = |strx: u32, ntype: u8, value: u64| -> Vec<u8> {
+            let mut v: Vec<u8> = Vec::new();
+            v.extend_from_slice(&le32(strx));
+            v.push(ntype);
+            v.push(1); // n_sect
+            v.extend_from_slice(&0u16.to_le_bytes()); // n_desc
+            v.extend_from_slice(&le64(value));
+            v
+        };
+        let symtab: Vec<u8> = {
+            let mut v = Vec::new();
+            v.extend_from_slice(&nlist(0, 0x00, 0x1000));      // local, 已定义
+            v.extend_from_slice(&nlist(10, 0x01, 0));           // _malloc, N_EXT 未定义
+            v.extend_from_slice(&nlist(18, 0x01, 0));           // _free,   N_EXT 未定义
+            v
+        };
+        // indirect table: 3 项 u32 → 符号索引 [1, 2, 0]
+        let indirect: Vec<u8> = [1u32, 2u32, 0u32]
+            .iter()
+            .flat_map(|v| le32(*v))
+            .collect();
+
+        // 布局: header(32) | LC_SYMTAB(24) | LC_DYSYMTAB(80) | LC_LOAD_DYLIB(24+11)
+        let mut body: Vec<u8> = Vec::new();
+        // LC_SYMTAB (cmd 0x2): cmd,cmdsize,symoff,nsyms,stroff,strsize
+        let dylib_name = "libsys.dylib";
+        let symtab_off = (32 + 24 + 80 + (24 + dylib_name.len() + 1)) as u32;
+        let strtab_off = symtab_off + symtab.len() as u32;
+        let indirect_off = strtab_off + strtab.len() as u32;
+        body.extend_from_slice(&le32(0x2));
+        body.extend_from_slice(&le32(24));
+        body.extend_from_slice(&le32(symtab_off));
+        body.extend_from_slice(&le32(3)); // nsyms
+        body.extend_from_slice(&le32(strtab_off));
+        body.extend_from_slice(&le32(strtab.len() as u32));
+        // LC_DYSYMTAB (cmd 0xb): cmd(4)+cmdsize(4) + 18×u32 = 80B
+        body.extend_from_slice(&le32(0xb));
+        body.extend_from_slice(&le32(80));
+        body.extend_from_slice(&le32(0)); // ilocalsym
+        body.extend_from_slice(&le32(1)); // nlocalsym
+        body.extend_from_slice(&le32(0)); // iextdefsym
+        body.extend_from_slice(&le32(0)); // nextdefsym
+        body.extend_from_slice(&le32(1)); // iundefsym
+        body.extend_from_slice(&le32(2)); // nundefsym
+        body.extend_from_slice(&0u32.to_le_bytes()); // tocoff
+        body.extend_from_slice(&0u32.to_le_bytes()); // ntoc
+        body.extend_from_slice(&0u32.to_le_bytes()); // modtaboff
+        body.extend_from_slice(&0u32.to_le_bytes()); // nmodtab
+        body.extend_from_slice(&0u32.to_le_bytes()); // extrefsymoff
+        body.extend_from_slice(&0u32.to_le_bytes()); // nextrefsyms
+        body.extend_from_slice(&le32(indirect_off)); // indirectsymoff
+        body.extend_from_slice(&le32(3)); // nindirectsyms
+        body.extend_from_slice(&0u32.to_le_bytes()); // extreloff
+        body.extend_from_slice(&0u32.to_le_bytes()); // nextrel
+        body.extend_from_slice(&0u32.to_le_bytes()); // locreloff
+        body.extend_from_slice(&0u32.to_le_bytes()); // nlocrel
+        // LC_LOAD_DYLIB: name offset 24
+        let dylib_total = 24 + dylib_name.len() + 1;
+        body.extend_from_slice(&le32(0xC));
+        body.extend_from_slice(&le32(dylib_total as u32));
+        body.extend_from_slice(&le32(24));
+        body.extend_from_slice(&0u32.to_le_bytes()); // timestamp
+        body.extend_from_slice(&0u32.to_le_bytes()); // current_version
+        body.extend_from_slice(&0u32.to_le_bytes()); // compat_version
+        body.extend_from_slice(dylib_name.as_bytes());
+        body.push(0);
+        debug_assert_eq!(body.len(), 24 + 80 + dylib_total,
+            "LC_SYMTAB(24)+DYSYMTAB(80)+DYLIB({dylib_total}); name.len()={}", dylib_name.len());
+
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&le32(0xFEED_FACF));
+        d.extend_from_slice(&le32(0x0100_000C));
+        d.extend_from_slice(&le32(3));
+        d.extend_from_slice(&le32(1));
+        d.extend_from_slice(&le32(3)); // ncmds
+        d.extend_from_slice(&le32(body.len() as u32)); // sizeofcmds
+        d.extend_from_slice(&le32(0x0020_0085));
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32);
+        d.extend_from_slice(&body);
+        // 补齐到 symtab_off, 再放 symtab / strtab / indirect
+        d.resize(symtab_off as usize, 0);
+        d.extend_from_slice(&symtab);
+        d.extend_from_slice(&strtab);
+        d.extend_from_slice(&indirect);
+        d
+    }
+
+    #[test]
+    fn test_macho_imports_resolve_symbol_names() {
+        // ⛔ 回归: parse_macho_imports 此前 functions 恒空 (只知库名)。
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_with_imports());
+        assert_eq!(imps.len(), 1);
+        assert_eq!(imps[0].library_name, "libsys.dylib");
+        let fns = &imps[0].functions;
+        assert!(fns.contains(&"malloc".to_string()),
+            "应解出 malloc (前导 _ 已剥离), 实得 {fns:?}");
+        assert!(fns.contains(&"free".to_string()),
+            "应解出 free, 实得 {fns:?}");
+        // 已定义符号 (index 0) 不应被当作导入
+        assert!(!fns.contains(&"exported".to_string()),
+            "已定义符号不应出现在导入列表: {fns:?}");
+    }
+
+    #[test]
+    fn test_macho_imports_still_work_without_symtab() {
+        // 无 LC_SYMTAB 时仍应解出库名 (只知库名, 不伪造符号)。
+        let d = synth_macho64(); // 只有 LC_SEGMENT_64 + LC_LOAD_DYLIB
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&d);
+        assert_eq!(imps.len(), 1);
+        assert_eq!(imps[0].library_name, "/usr/lib/libc.dylib");
+        assert!(imps[0].functions.is_empty(), "无符号表时不得伪造函数名");
     }
 }
