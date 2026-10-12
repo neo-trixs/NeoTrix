@@ -82,6 +82,7 @@ SCAN_ROOTS = (
 
 FN_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
 MOD_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*\{")
+IMPL_RE = re.compile(r"^\s*impl\b")
 ATTR_TEST_RE = re.compile(r"#\[cfg\(test\)\]|#\[test\]|mod\s+tests?\b")
 
 # 裸调用：不含方法调用（前置 `.` 已被排除）、不含关键字/宏噪声。
@@ -109,14 +110,19 @@ CALL_NOISE = {
 class Unit:
     """一个函数（按文件 + 名字定位）。"""
 
-    __slots__ = ("path", "name", "crate", "calls", "test_only")
+    __slots__ = ("path", "name", "crate", "calls", "test_only", "is_method")
 
-    def __init__(self, path: str, name: str, crate: str, test_only: bool):
+    def __init__(self, path: str, name: str, crate: str, test_only: bool,
+                 is_method: bool = False):
         self.path = path
         self.name = name
         self.crate = crate
         self.calls: set[str] = set()
         self.test_only = test_only
+        # impl 块内的 fn 是**方法**：调用形态是 `x.foo()`，点号语法不被
+        # 裸名调用识别捕获 ⇒ 「零调用」对方法是假阳性（实测 is_complete /
+        # reap / admit 全是这类）。活性门据此只审自由函数。
+        self.is_method = is_method
 
     def __repr__(self) -> str:  # pragma: no cover - 调试用
         return f"{self.path}::{self.name}"
@@ -160,6 +166,7 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
     cur: Unit | None = None
     depth = 0
     fn_depth = 0
+    impl_depth = 10**9  # 文件开头不在任何 impl 内
     for idx, raw in enumerate(lines):
         line = raw.split("//", 1)[0]
         is_test = idx in test_lines
@@ -168,11 +175,23 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
         if m:
             depth += _brace_delta(line)
             continue
+        if IMPL_RE.match(line) and not is_test:
+            impl_depth = depth + _brace_delta(line)
+            depth += _brace_delta(line)
+            continue
         m = FN_RE.match(line)
         if m and not is_test:
             name = m.group(1)
-            cur = Unit(str(path), name, crate, False)
+            cur = Unit(str(path), name, crate, False, depth >= impl_depth)
             fn_depth = depth + _brace_delta(line)
+            # 单行函数体（`pub fn f() -> u8 { g() }`）的调用在**定义行上**，
+            # 不扫就会漏 ⇒ 活性门会把活函数判成死的。⛔ 排除函数自身名，
+            # 否则每个函数都「自调用」，什么都是活的（假阴性）。
+            for called in CALL_RE.findall(line):
+                if called not in CALL_NOISE and called != name:
+                    cur.calls.add(called)
+                    if "::" in called:
+                        cur.calls.add(called.rsplit("::", 1)[1])
             units.append(cur)
             depth += _brace_delta(line)
             continue

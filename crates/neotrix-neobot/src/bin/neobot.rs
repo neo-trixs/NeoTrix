@@ -712,6 +712,17 @@ fn cmd_channel_list() -> Result<(), NtBotError> {
             let token = if bot.token_env.trim().is_empty() {
                 "（未设 token 变量）".to_owned()
             } else if neotrix_neobot::nt_channel_serve::bot_token_missing(&bot.token_env) {
+                // 用共享提示而不是就地硬写一句：它说清了「为什么收不到消息」
+                // 与「库里不存值」，是用户排查静默机器人的唯一线索。走 stderr
+                // 以免改动既有的 stdout 版式。
+                eprintln!(
+                    "{}",
+                    neotrix_neobot::nt_channel_serve::missing_token_hint(
+                        &row.id,
+                        &bot.bot_id,
+                        &bot.token_env
+                    )
+                );
                 format!("{} ← 未设置！", bot.token_env)
             } else {
                 format!("{} ← 已设", bot.token_env)

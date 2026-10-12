@@ -64,6 +64,33 @@ if [ "$violations" -gt 0 ]; then
     exit 1
 fi
 
+# ⭐⭐⭐ 2026-10-12 新增④：**`--only` 绕过 index 的探测器**
+#   失效形态（同日实测发生两次）：`git commit --only <paths>` 取的是这些路径的
+#   **工作树**内容，⛔ 无视 index ⇒ 任何「在 index 上做拆分、只想提交自己那部分」
+#   的操作都会被彻底绕过，同文件里他人的 WIP 随提交进入（一次夹带 83 行）。
+#   判据：已暂存的文件，其**工作树**还有未暂存差异 ⇒ 用 `--only` 提交就会把
+#   那部分未暂存改动一起带走。本检查只**告警不改判据**（阻断需先移出他人 WIP，
+#   那不是本 hook 能替人做的决定），但让这个陷阱在提交前可见。
+if [ "$violations" -eq 0 ]; then
+    diverged=""
+    while IFS= read -r file; do
+        [ -z "$file" ] && continue
+        [ -f "$file" ] || continue
+        if ! git diff --quiet -- "$file" 2>/dev/null; then
+            diverged="${diverged}${file}"$'\n'
+        fi
+    done <<< "$staged_rs"
+    if [ -n "$diverged" ]; then
+        echo -e "${YELLOW}⚠️  INDEX/WORKTREE 分歧：以下已暂存文件的工作树仍有未暂存改动${NC}"
+        while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            echo -e "${YELLOW}     $file${NC}"
+        done <<< "$diverged"
+        echo -e "${YELLOW}   ⛔ 若用 \`git commit --only\`，提交的是**工作树**版本（index 上的拆分会被忽略）${NC}"
+        echo -e "${YELLOW}   ⇒ 他人 WIP 会随提交进入。要真拆分：先把他人改动移出工作树，或不用 --only。${NC}"
+    fi
+fi
+
 # ⭐⭐ .clamp() 防护（原样保留）
 clamp_count=0
 while IFS= read -r file; do
