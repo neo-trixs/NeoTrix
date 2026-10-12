@@ -295,12 +295,24 @@ impl BinaryAnalyzer {
     // PE Parsing Helpers
     // ============================================================================
 
-    fn read_pe_entry(&self, _data: &[u8]) -> u64 { 0x400000 }
-    fn read_pe_timestamp(&self, _data: &[u8]) -> u64 { 0 }
-    fn read_pe_image_size(&self, _data: &[u8]) -> u64 { 0 }
-    fn parse_pe_sections(&self, _data: &[u8]) -> Vec<SectionInfo> { vec![] }
-    fn parse_pe_imports(&self, _data: &[u8]) -> Vec<ImportInfo> { vec![] }
-    fn parse_pe_exports(&self, _data: &[u8]) -> Vec<ExportInfo> { vec![] }
+    fn read_pe_entry(&self, _data: &[u8]) -> u64 {
+        0x400000
+    }
+    fn read_pe_timestamp(&self, _data: &[u8]) -> u64 {
+        0
+    }
+    fn read_pe_image_size(&self, _data: &[u8]) -> u64 {
+        0
+    }
+    fn parse_pe_sections(&self, _data: &[u8]) -> Vec<SectionInfo> {
+        vec![]
+    }
+    fn parse_pe_imports(&self, _data: &[u8]) -> Vec<ImportInfo> {
+        vec![]
+    }
+    fn parse_pe_exports(&self, _data: &[u8]) -> Vec<ExportInfo> {
+        vec![]
+    }
 
     // ============================================================================
     // ELF Parsing Helpers
@@ -315,7 +327,9 @@ impl BinaryAnalyzer {
     /// 读 64 位小端整数 (越界返回 None)。
     fn rd_u64le(data: &[u8], off: usize) -> Option<u64> {
         let b = data.get(off..off + 8)?;
-        Some(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+        Some(u64::from_le_bytes([
+            b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+        ]))
     }
 
     /// 读 32 位小端整数 (越界返回 None)。
@@ -559,7 +573,10 @@ impl BinaryAnalyzer {
         let lib = self
             .elf_dt_needed(data, &sections)
             .unwrap_or_else(|| "unknown_lib".to_string());
-        vec![ImportInfo { library_name: lib, functions: funcs }]
+        vec![ImportInfo {
+            library_name: lib,
+            functions: funcs,
+        }]
     }
 
     /// 解析 ELF 动态段 DT_NEEDED ⇒ 依赖库名 (字符串表相对 .dynstr)。
@@ -568,7 +585,11 @@ impl BinaryAnalyzer {
         let (dynstr_off, _) = Self::elf_find_section(sections, ".dynstr")?;
         let class = Self::elf_class(data)?;
         // ELF64 d_tag@0, d_val@8, 项16B; ELF32 d_tag@0, d_val@4, 项8B
-        let (ent, val_off) = if class == 2 { (16usize, 8usize) } else { (8, 4) };
+        let (ent, val_off) = if class == 2 {
+            (16usize, 8usize)
+        } else {
+            (8, 4)
+        };
         let n = (dyn_size as usize) / ent;
         for i in 0..n {
             let base = dyn_off as usize + i * ent;
@@ -627,24 +648,41 @@ impl BinaryAnalyzer {
             let defined = if class == 2 { shndx != 0 } else { value != 0 };
             let name = Self::read_cstr(data, dynstr_off, name_idx);
             if defined && !name.is_empty() {
-                funcs.push(ExportFunction { name, address: value, ordinal: 0 });
+                funcs.push(ExportFunction {
+                    name,
+                    address: value,
+                    ordinal: 0,
+                });
             }
         }
         if funcs.is_empty() {
             return Vec::new();
         }
-        vec![ExportInfo { library_name: "self".to_string(), functions: funcs }]
+        vec![ExportInfo {
+            library_name: "self".to_string(),
+            functions: funcs,
+        }]
     }
 
     // ============================================================================
     // Mach-O Parsing Helpers
     // ============================================================================
 
-    fn read_macho_entry(&self, _data: &[u8]) -> u64 { 0x100000000 }
-    fn read_macho_timestamp(&self, _data: &[u8]) -> u64 { 0 }
-    fn parse_macho_sections(&self, _data: &[u8]) -> Vec<SectionInfo> { vec![] }
-    fn parse_macho_imports(&self, _data: &[u8]) -> Vec<ImportInfo> { vec![] }
-    fn parse_macho_exports(&self, _data: &[u8]) -> Vec<ExportInfo> { vec![] }
+    fn read_macho_entry(&self, _data: &[u8]) -> u64 {
+        0x100000000
+    }
+    fn read_macho_timestamp(&self, _data: &[u8]) -> u64 {
+        0
+    }
+    fn parse_macho_sections(&self, _data: &[u8]) -> Vec<SectionInfo> {
+        vec![]
+    }
+    fn parse_macho_imports(&self, _data: &[u8]) -> Vec<ImportInfo> {
+        vec![]
+    }
+    fn parse_macho_exports(&self, _data: &[u8]) -> Vec<ExportInfo> {
+        vec![]
+    }
 }
 
 impl Default for BinaryAnalyzer {
@@ -729,8 +767,11 @@ mod tests {
     fn synth_dynamic_elf64() -> Vec<u8> {
         let shstr = b"\x00.text\x00.dynsym\x00.dynstr\x00.dynamic\x00.shstrtab\x00";
         let noff = |n: &str| -> u32 {
-            (shstr.windows(n.len() + 2)
-                .position(|w| w[0] == 0 && &w[1..w.len() - 1] == n.as_bytes() && w[w.len() - 1] == 0)
+            (shstr
+                .windows(n.len() + 2)
+                .position(|w| {
+                    w[0] == 0 && &w[1..w.len() - 1] == n.as_bytes() && w[w.len() - 1] == 0
+                })
                 .expect("name in shstrtab")
                 + 1) as u32
         };
@@ -818,7 +859,10 @@ mod tests {
         // ⛔ 回归证据: parse_elf_sections 此前是 `{ vec![] }` 桩。
         let a = BinaryAnalyzer::new();
         let secs = a.parse_elf_sections(&synth_dynamic_elf64());
-        assert!(!secs.is_empty(), "ELF64 section table 必须能解出 (此前恒空)");
+        assert!(
+            !secs.is_empty(),
+            "ELF64 section table 必须能解出 (此前恒空)"
+        );
         let names: Vec<&str> = secs.iter().map(|s| s.name.as_str()).collect();
         for want in [".text", ".dynsym", ".dynstr", ".dynamic", ".shstrtab"] {
             assert!(names.contains(&want), "缺少节 {want}, 实得 {names:?}");
@@ -854,9 +898,9 @@ mod tests {
         let a = BinaryAnalyzer::new();
         for bad in [
             vec![],
-            vec![0x7f, 0x45, 0x4c, 0x46],          // 只有魔数
-            vec![0x7f, 0x45, 0x4c, 0x46, 2, 1],    // 头被截断
-            vec![0x00u8; 512],                       // 非 ELF
+            vec![0x7f, 0x45, 0x4c, 0x46],       // 只有魔数
+            vec![0x7f, 0x45, 0x4c, 0x46, 2, 1], // 头被截断
+            vec![0x00u8; 512],                  // 非 ELF
         ] {
             assert!(a.parse_elf_sections(&bad).is_empty(), "畸形输入须返回空");
             assert!(a.parse_elf_imports(&bad).is_empty(), "畸形输入须返回空");
@@ -868,7 +912,10 @@ mod tests {
     fn test_elf_section_flags_decoded() {
         let a = BinaryAnalyzer::new();
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x2), vec!["ALLOC"]);
-        assert_eq!(BinaryAnalyzer::elf_section_flags(0x6), vec!["ALLOC", "EXECINSTR"]);
+        assert_eq!(
+            BinaryAnalyzer::elf_section_flags(0x6),
+            vec!["ALLOC", "EXECINSTR"]
+        );
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x1), vec!["WRITE"]);
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x0), vec!["NONE"]);
     }
