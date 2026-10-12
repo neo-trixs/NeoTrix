@@ -172,3 +172,71 @@ check-ci-refs --strict                   → 4 → 2（我的清零，余 2 个�
 git log -S 三处新符号                   → 全部归属 f361bf58a
 ```
 ⛔ 本轮**未改任何 `.rs`** ⇒ 未重跑 `cargo xl`（上一轮 13279 passed / 0 failed 仍有效）。
+
+---
+
+## 11. 第三轮（D1/D2 执行）—— 提交 `84272bf20` / `232ba919e` / `b84d82bec` + 跨仓 `d5ba16f`
+
+### 11.1 D1：ci.yml 的死步骤（更正初判两处）
+
+| 初判 | 实测 |
+|---|---|
+| 「两个死 job」 | 一个 394 行混合 job（`desktop:`）里的 **28 个死步骤**，夹着 14 个活步骤 |
+| 「7 道 UI 门」 | 实际 **15 道**（我先按猜的文件名数的） |
+
+删除方式：**逐个实跑看退出码**，不用「脚本提到该路径」推断 ——
+文本推断误判两处（`nt_scan_surface.py` 文本像死 rc=0；`nt_check_bytes.mjs` 文本像活 rc=1）。
+**不删**当前因他窗 WIP 而红的 `nt-handoff-hygiene` / `nt-no-star-noise`（别人的账）。
+
+**顺带修掉两个门自身的缺陷**：
+1. `nt_ci_wiring.py` **自指误判** —— 它靠「被引用脚本源码含 `requireFreshDist(`」判硬依赖，
+   而该标记串必然在它自己源码里 ⇒ 把自己判成 dist 依赖门。此前被「前面有 build」掩盖，
+   build 一删就显形。
+2. `nt_gate_coverage.py` 元门一度被同批误删，已回填（它是唯一判定「门是否接了 CI」的机制，
+   当前**只有 P4 一条失效**，P1 仍通过）。
+
+### 11.2 D2=A：置信缺失变成可见事实（`232ba919e`）
+
+`ConfidenceStore` 恒为空 ⇒ agent 可选 `confidence_weighted` 而**加权对所有结果恒等**
+（排序静默无效）、`Conservative` 可能静默返回空。本次**只观测**：成功分支打
+「N/M 条带置信数据」，`backed==0` 时 `warn` 明示。排序逻辑一字未动。
+判据用 `last_confirmed_at == 0`（即 `unknown()` 哨兵）⇒ 零结构/API 变更。
+
+### 11.3 跨仓迁移（`Neo/neobot` `d5ba16f`）
+
+15 门 + 共享件 `nt_dist_freshness.mjs`，路径 1:1 重写。**实测**：
+PASS 2（selfcontained / payload-shape）· 真实债 1（typography 22/40 处字号不在定档）·
+需适配 2 · 被依赖阻塞 10（**新仓前端 devDeps 只有 typescript/vite，未声明 playwright**）。
+⇒ **刻意不接 CI**（依赖未声明的门接进 CI = 干净检出必红）。
+
+### 11.4 ⚠️ 我犯的一次提交事故（如实记录）
+
+我用 `git commit --amend --only <我的文件> --no-edit` 改 ⭐ 时，
+另一个窗口已在我之后提交了 `a46256e6a` ⇒ **我的 1 行改动被 `--amend` 嫁接进了他们的提交**
+（该提交现在同时含他们的 `handoff-rea-dogfood` 与我的文档改动）。
+**内容零丢失，他窗文件完好**；损害仅在**提交归属**。分支未推送（领先 291）。
+⇒ 我**没有**擅自 `reset`/rebase 改历史（会波及他窗并发工作），把选择权交回 owner。
+**教训**：`--amend` 在共享工作树里与 `git add -A` 同级危险 ——
+本仓已有的 `--only` 纪律**只管「提交」，不管「改写历史」**。
+
+## 12. ⭐ 纪律（本轮新增）
+
+- 不在任何文件**新增** ⭐（判据：`nt-no-star-noise.sh` —— 装饰性 ⭐ 是噪声，
+  本仓曾一次清理 4526 处；确有必要强调用 `⛔` 或 `★` 单个标记）。
+- 本轮清理：ci.yml 251 个字符 + 迁移源文件 633 个字符。
+- `ABSORPTION-DREAM` 正文里仍剩 2 个 ⭐，是**谈论该符号本身**（"清掉 633 个字符的 ⭐"）
+  的引用，非装饰用法。若 owner 要求字面清零，可改写为「装饰星号」。
+
+## 13. 验证
+
+```
+cargo test -p neotrix --lib          → 13323 passed / 0 failed
+cargo check -p neotrix --lib         → 0 error，告警数与改前一致（8）
+make memory-gates                    → 0
+check-ci-refs.sh --strict            → 0（阻断步，自 d006aff7d 恒红 → 现绿）
+nt_ci_wiring.py                      → 0
+check-layer-deps.sh --strict         → 0
+check_unwired_spec_ratchet.py        → 0
+ci.yml YAML                          → OK，desktop 42 → 18 步
+我的文件 ⭐                           → 0（除 §12 说明的 2 处引用）
+```
