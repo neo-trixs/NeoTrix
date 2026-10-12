@@ -356,13 +356,44 @@ dry-run 不写 / 真写产出且字段合规 / **RSI 读取端真的能把它变
 
 ## 7. 收口
 
-- 暂存（进 index，防 §4 那类抹除）：`ABSORPTION-B4-2026-10-12.md` · `handoff-absorption-b4-2026-10-12.md` ·
-  `external-absorption/SKILL.md`(+10 行经验) · `nt_security_wiring.py`(+`--fail-on-stale`) ·
-  `exp_absorb.rs`(+rea_smelt 接线) · `tests.rs`(+1 测试，**实测通过**)
-- **本会话未改 `rsi_exam.rs`**（他窗有未提交改动）⇒ 6.3 的退化守卫留给隔离 worktree
-- ⏸ **全量 `cargo test --lib` 未跑**：执行时检测到 6 个 cargo 进程在跑（他窗构建），
-  按并发公约「禁多窗口同时跑全量构建」主动让路。定向测试已通过。
-- 待拍板：6.3 退化守卫是否开独立 worktree 实施
+### 7.1 ⭐ 预演 cherry-pick 的结论（退化守卫已可合，暂缓落地）
+
+他窗的 `rsi_exam.rs` 重构**至今未完成**（`fault_localization` 字段未入库，
+`deferred` 早返回 `rsi_exam.rs:872` 漏该字段 ⇒ 主树 E0063 编译红），
+故**不能**在主树 cherry-pick：接手等于替人收半成品，
+且该 bug 会被记进我的提交（正是 `--only` 夹带的同族风险）。
+
+**已在干净检出预演通过**（`/tmp/nt-verify-cherry`，HEAD `1eba114a0`，已清理）：
+
+| 项 | 结果 |
+|---|---|
+| `git cherry-pick 9bf03942d` | **干净应用，无冲突**（auto-merging 成功，+186/-9） |
+| `cargo test -p neotrix --lib rsi_exam` | **43 passed / 0 failed** |
+| `cargo test -p neotrix --lib`（全量） | **13325 passed / 1 failed / 38 ignored** |
+
+ⓘ **那 1 条失败不是本会话引入**，且用**同环境对照**证明（非推断）：
+在**撤掉本会话 cherry-pick** 的干净 HEAD `1eba114a0` 上，
+`l1_action::nt_act::nt_act_cleanup::scan_engine::tests::test_dedupe_parent_wins`
+以**完全相同**的断言失败（`scan_engine.rs:278`，`left: 2, right: 1`），
+与 `rsi_exam.rs` 无任何关系。
+⇒ **下一窗口跑全量 lib 时会撞到它，别误判成自己改坏的。**
+
+⇒ 待他窗 `rsi_exam` 重构落地后，一行即可：
+`git cherry-pick 9bf03942d`
+
+### 7.2 暂存与提交
+
+- **主树 `0aa0f2715`**（6 文件 724 行）：`absorb-node → rea_smelt` 接线 + 测试 ·
+  `nt_security_wiring.py --fail-on-stale` · 批次结论 · 交接 · `SKILL.md` +10 行经验
+  （提交后 `git log -S "smelt_node_"` 自查归属；已确认仍为当前 HEAD 的祖先）
+- **分支 `rsi-degenerate-guard` → `9bf03942d`**：退化守卫 +3 测试 + helper 注释
+  （已锚定分支，worktree 按收工义务 `prune --force` 收掉，提交不会成孤儿）
+- **本会话未改任何他人文件**；`rsi_exam.rs` 的未提交 WIP 全程未碰
+
+### 7.3 仍未做（且不是本会话能做的）
+
+- 主树**全量** lib 回归：被**他窗未完成的 `rsi_exam` 重构**编译红阻断
+- 实际 cherry-pick 落地：同上（同文件并行编辑，公约「只报不碰」）
 
 
 5. 本文件与 `SKILL.md` 改动是否现在提交（防 §4 那类事故重演）。
