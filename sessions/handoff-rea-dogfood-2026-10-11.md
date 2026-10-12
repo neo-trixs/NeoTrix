@@ -262,6 +262,43 @@ WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后�
 —— 门自身失效时立刻红，而不是静默报 PASS。
 
 
+## 4.11 第九轮续作（分诊器 + 首次降基线 + 单一决策面）
+
+| 提交 | 内容 |
+|---|---|
+| `4ed5494e0` | `rank_unwired_specs.py` 分诊器 + **首次真实降基线 169 → 168** + 文件归属规则 |
+| `f9854c8f4` | `readiness()` 单一决策面（库侧） |
+
+**⏳ 未落地（下个窗口接手）**：`bin/neobot.rs` 里调用 `readiness()` 的 6 行
+**仍未提交** —— 该文件长期混有他窗未提交 WIP（本轮是 `Budget` 子命令），
+等其入库后即可单独提交。该改动已编译通过且冒烟实证（见下）。
+
+**分诊器 `rank_unwired_specs.py`**：169 条按「消费方是否已存在」分档
+A=struct 在类型位置被外部引用（87）｜B=无外部引用但有 CLI 表面（81）｜C=纯内部（1）。
+⚠️ 工具自身修正：初版把「同名 struct 的**定义**数」当引用数 ⇒ 恒 0、A 档永空
+（`Section` 明明出现在 8 个文件却判 0）⇒ 改按类型位置出现判定并列出引用文件。
+
+**⚠️ 一条反例（分诊启发式的局限）**：第二条候选 `FileChange::content_omitted`
+判为 A 档，但实查发现值虽复制进 `ChangeView`，**CLI 里根本没有轨迹渲染器**
+⇒ 没有便宜读点。⇒ **「struct 被引用」≠「存在读点」**，A 档仍须逐条核实。
+
+**一个实测陷阱（已写进门文件头）**：接线时在注释里写了字面
+`nt-unwired-spec`，门随即报「新增 1 处」—— **门判对了，是注释写法错了**
+（门按字面 token 计数，散文里提到它会被算成新欠债）。
+
+**首次降基线**：`Conversation::muted`（已持久化+已载入、零读点）接线到
+`neobot convo list` 打 `[静音]`；⛔ 刻意**不改行为**（静音会话不跑轮属产品决策）。
+基线 169 → **168**。
+
+**单一决策面 `readiness()`**：解决实测不一致 —— `AssemblyAudit` **只在 `cmd_run`
+打印**，其余入口看不到能力/MCP 缺口。冒烟实证 `routine sweep` / `-p` 现在会打出
+待处理项；并**当场抓到顺序 bug**（初版插在 `init_mcp_bridge` 之前 ⇒ 每次启动假报
+「MCP 未注册」）。
+
+**变异纪律的一处自纠**：第一次变异只看了 `RC=101`，复查才发现那可能只是编译不过
+⇒ 重新做了一遍并确认是**测试失败**而非编译失败。⇒ 「RC 非 0」不等于「门红了」。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -311,12 +348,12 @@ WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后�
 
 （核实时间：2026-10-12，第七轮收尾时重跑，非沿用旧值）
 
-- `cargo test -p neotrix-neobot --lib`：☑ **是**，**796 passed / 0 failed / 1 ignored**
+- `cargo test -p neotrix-neobot --lib`：☑ **是**，**822 passed / 0 failed / 1 ignored**
 - `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
 - `check_capability_liveness.py`（新门，第七轮）：☑ **是**，PASS 0 new；`--selftest` PASS
-- `check_unwired_spec_ratchet.py`（新门，第七轮）：☑ **是**，PASS 169/169；注入 1 处 ⇒ RC=1
+- `check_unwired_spec_ratchet.py`（第七轮）：☑ **是**，**PASS 168/168**（第九轮收紧基线）；注入 1 处 ⇒ RC=1
 - 三门已接进 `.github/workflows/nt-audit.yml`（先 selftest 后判据）
 - `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
   `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红
