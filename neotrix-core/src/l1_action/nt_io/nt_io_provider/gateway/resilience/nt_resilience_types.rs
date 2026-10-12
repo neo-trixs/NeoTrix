@@ -14,8 +14,10 @@ pub enum CircuitState {
 pub struct AnomalyConfig {
     pub window_size: usize,
     pub z_score_threshold: f64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：原标「零读点」是**陈旧标注** ——
+    ///    `nt_detection.rs` 的生产代码已在读它（`window.len() >= self.config.min_samples`
+    ///    出现在告警判定与漂移判定两处）。标注是手工维护的，接线做完若没人回来撤，
+    ///    计数就虚高。
     pub min_samples: usize,
 }
 

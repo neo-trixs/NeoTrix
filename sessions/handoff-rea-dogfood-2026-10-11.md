@@ -364,6 +364,33 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
   ⇒ 主动避让，不并行改同域文件。
 
 
+## 4.14 第十二轮（CI 双向验证 + MCP 真相显形 + 陈旧标注审计）
+
+**① CI STRICT 闸门（双向验证）**：只跑「空目录不拦」等于没证明 —— 恒不拦与恒拦
+同样是坏门。故加**两条**：① 空 data_dir ⇒ 退出 0（不误拦）；② 构造 Blocking 级
+（`mcp.json` 读不了）⇒ 退出 2（会拦）。变异 J（把该 Blocking 降级为 Advisory）
+⇒ 实得 0 ≠ 2 ⇒ **CI 该检查确实会红**。
+
+**② 建议 3 的前提被调查推翻（重要）**：原建议「MCP 懒加载 schema」建立在错误前提上：
+- MCP 是**按 server** 注册（`mcp__<server>`，一 server 一 manifest），而 server 有多个
+  tool、**各有各的 schema** ⇒ 「填一个 schema」本身就错；
+- 更根本：`invoke` 走**裸 spawn**（`Command::new`），**不说 JSON-RPC** ⇒ MCP 工具
+  **根本无法调用**。`McpStdioSession::call_tool` 存在但未接线，且 **async** vs
+  `invoke` 的 **sync** ⇒ 需要 async 桥，属**功能项目**。
+⇒ 处置：不假装可用。`readiness()` 增一条 **Advisory**「MCP 已注册 N 个 server，但
+逐工具调用未接线」，冒烟实证已打出。
+
+**③ 陈旧标注审计（新工具能力 `--stale`）**：标注是**手工**维护的，接线做完若没人回来
+撤，数字就**虚高**。实测样本 `AnomalyConfig::min_samples`：标「零读点」，而
+`nt_detection.rs:129/152` 生产代码正在读 ⇒ **已撤标**，基线 166 → **165**。
+
+候选清单工具本身也踩了三处（均已修）：
+- 只报 **basename** ⇒ 同名文件无法定位（候选清单不可复核）；
+- 未排除**字段初始化**（`field: value,` 是**写**不是读）⇒ 假阳性
+  （`PerConfig::min_score_to_converge` 唯一「读点」其实是 `min_score_to_converge: 0.7,`）；
+- 抽样实测**精度约 1/2** ⇒ ⛔ **禁止批量撤标**，只能逐条人工复核。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -418,7 +445,7 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
 - `check_capability_liveness.py`（新门，第七轮）：☑ **是**，PASS 0 new；`--selftest` PASS
-- `check_unwired_spec_ratchet.py`（第七轮）：☑ **是**，**PASS 166/166**（第十一轮收紧）；注入 1 处 ⇒ RC=1
+- `check_unwired_spec_ratchet.py`（第七轮）：☑ **是**，**PASS 165/165**（第十二轮收紧）；注入 1 处 ⇒ RC=1
 - 三门已接进 `.github/workflows/nt-audit.yml`（先 selftest 后判据）
 - `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
   `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红

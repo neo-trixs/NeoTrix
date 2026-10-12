@@ -50,6 +50,7 @@ def has_bin_surface(crate_root: Path) -> bool:
 
 
 USE_RE = re.compile(r"use\s+([^;]+);")
+ATTR_TEST_RE = re.compile(r"#\[cfg\(test\)\]|#\[test\]")
 USAGE_RE = None  # 运行时按类型名构造
 
 
@@ -165,11 +166,93 @@ def collect() -> list[dict]:
     return items
 
 
+
+def find_stale_markers() -> list[dict]:
+    """找**陈旧标注**：带 `nt-unwired-spec` 标记、但字段名在生产代码里已被读。
+
+    为什么需要：标注是**手工**维护的，接线做完若没人回来撤标记，数字就**虚高**。
+    实测样本 `AnomalyConfig::min_samples`：标记说「零读点」，而
+    `nt_detection.rs:129/152` 的生产代码正在读它。
+
+    判据（可复核）：字段名出现在**本文件之外**、且所在行不在 `#[cfg(test)]`
+    之后、且不是注释。⛔ 只是**候选**清单，仍需人确认「那一读真的消费的是它」。
+    """
+    out: list[dict] = []
+    sources = []
+    for root_name in CRATES:
+        root = REPO / root_name
+        if root.is_dir():
+            for p in sorted(root.rglob("*.rs")):
+                sources.append((p, p.read_text(encoding="utf-8", errors="replace")))
+    for p, text in sources:
+        rel = str(p.relative_to(REPO))
+        lines = text.splitlines()
+        in_test = False
+        cur_struct = ""
+        for i, line in enumerate(lines):
+            if ATTR_TEST_RE.search(line):
+                in_test = True
+            ms = STRUCT_RE.match(line)
+            if ms:
+                cur_struct = ms.group(1)
+            if MARKER not in line or in_test:
+                continue
+            field = ""
+            for j in range(i + 1, min(i + 4, len(lines))):
+                mf = FIELD_RE.match(lines[j])
+                if mf:
+                    field = mf.group(1)
+                    break
+                if lines[j].strip() and not lines[j].strip().startswith("//"):
+                    break
+            if not field:
+                continue
+            pat = re.compile(rf"\b{re.escape(field)}\b")
+            # ⛔ 排除「字段初始化」：`field: value,` 是**写**，不是**读**。
+            #   实测假阳性：`PerConfig::min_score_to_converge` 的唯一「读点」其实是
+            #   `min_score_to_converge: 0.7,` 这个字面量初始化。
+            init = re.compile(rf"^\s*(pub\s+)?{re.escape(field)}\s*:")
+            readers = []
+            for q, qtext in sources:
+                qrel = str(q.relative_to(REPO))
+                if qrel == rel:
+                    continue
+                q_in_test = False
+                for ql in qtext.splitlines():
+                    if ATTR_TEST_RE.search(ql):
+                        q_in_test = True
+                    if q_in_test or ql.strip().startswith("//") or not pat.search(ql):
+                        continue
+                    if init.match(ql) or re.match(rf"^\s*{re.escape(field)}\s*:", ql):
+                        continue  # 初始化/赋值 = 写，不是读
+                    if STRUCT_RE.match(ql):
+                        continue
+                    # ⛔ 必须给**仓库相对路径**：只给 basename 时同名文件无法定位
+                    #   （实测候选清单里出现过定位不到的文件名）。
+                    readers.append(qrel)
+                    break
+            if readers:
+                out.append({"file": rel, "struct": cur_struct, "field": field,
+                            "readers": readers})
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
     ap.add_argument("--tier", choices=["A", "A?", "?.0", "B", "C"], help="只看某一档")
-    ap.add_argument("--top", type=int, default=0, help="按档内顺序列出前 N 条")
+    ap.add_argument("--stale", action="store_true",
+                    help="只列**陈旧标注**：字段名在生产代码（排除测试）里被读，但标记仍在")
     args = ap.parse_args()
+
+    if args.stale:
+        stale = find_stale_markers()
+        prefix = "[rank]"
+        print(f"{prefix} 陈旧标注候选 {len(stale)} 条（标记仍在、但字段名在生产代码已被读）")
+        for it in stale:
+            name = f"{it['struct']}::{it['field']}" if it["struct"] else it["field"]
+            print(f"{prefix}   ? {name}  ← {Path(it['file']).name}  读点: {it['readers'][:3]}")
+        print(f"{prefix} ⛔ 这是**候选**清单：须逐条确认「那一读真的消费的是它」再撤标记")
+        return 0
 
     all_items = collect()
     # ⛔ 档位集合必须包含 "A?"：漏掉会让总数比实际少一截（本轮实测 168→141，
