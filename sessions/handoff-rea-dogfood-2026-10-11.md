@@ -143,6 +143,46 @@
 ③ commit message 正文已显式声明夹带。教训：**共享树里不要用整文件 `cp` 还原**，
 本轮侥幸无损是因为备份早于变异、且还原后逐行比对过 diff。
 
+## 4.8 第六轮续作（把装载约束钉成门 + 抓出两个真缺口，已进 `4aeb464d3`）
+
+**新增门 `scripts/ops/check_tool_entrypoints.py`**（最高优先建议的落地）：
+判据 = 「每个能到达 `execute_tool` 的函数，其反向调用链上必须有装载点」，
+可达性**向下传播到定点**（否则新增「直调 `on_inbound` 却不装载」的入口会漏报）。
+配 `--selftest` 合成夹具：有装载放行、无装载报红 ⇒ 门不是恒绿装饰。
+
+**门抓出的两个真缺口（本轮修复）**：
+
+| 缺口 | 实情 |
+|---|---|
+| `cmd_routine_fire`（`neobot routine fire`） | 上轮只枚举了 `routine sweep`，这条入口**完全漏接** |
+| `dialog.rs` 装载落点错误 | 装在了 `say`(118) 而非入口 `run_dialog` ⇒ 上轮「dialog 已装载」的说法**不成立**；已上移到入口层 |
+
+**⛔ 门自身三次失效（都是实测，不是推演）**：
+1. **豁免语义**：初版 `ROOT_EXEMPT` 在 `covered()` 里直接返回 True，而 `real_main`
+   调用所有 `cmd_*` ⇒ **摘掉 `cmd_print` 的装载点，门仍 PASS**。教训：豁免只能让
+   节点「不被报告」，绝不可作为装载证据。这条正是项目教训「报 PASS 却结构上不可能失败」。
+2. **节点身份**：按**裸名**建索引 ⇒ core 的 `run_experiment` 继承了同名 core `run_once`
+   的可达性（后者又与 neobot `run_once` 同名）⇒ 假告警。改为按函数定义建节点。
+3. **名字解析**：限定名只支持一段 `::`，`neotrix_neobot::nt_channel_serve::run_once`
+   整条漏掉；且「跨 crate 同名 ⇒ 整条边作废」误杀同 crate 合法边。
+
+**变异验证**：摘掉 `cmd_routine_fire` / `run_dialog` 任一装载 ⇒ 门 RC=1；还原 RC=0。
+冒烟：`neobot routine fire --name nosuchroutine` 打出契约缺口行。
+
+**API 装载契约（建议 #2）**：`run_local_turn_cancellable` 文档写明「调用方必须先
+`init_and_audit`」，四个同族函数各加一行指针；`on_inbound`/`run_once`/`sweep_routines`
+同样标注；`agent_run_with_steps` 标注「**非缺口，勿当缺口去修**」（agent 循环在远端）。
+
+### ⛔ 本轮最贵的一课：`--only` 绕过 index 拆分
+
+我为避免夹带他窗 WIP，先用 `git hash-object -w` + `git update-index --cacheinfo`
+把 index 换成「HEAD + 仅我的 24 行 doc」，再 `git commit --only <paths>` ——
+**`--only` 取的是这些路径的「工作树」内容，无视 index** ⇒ 拆分被彻底绕过，
+他窗 `nt_agent.rs` 的 **83 行 WIP** 随提交进入（已 amend 补夹带声明，内容未变）。
+⇒ **共享工作树里 `--only` 无法排除同文件的他人 hunk**；要真拆分必须先把他人的
+WIP 移出工作树，或不按路径提交。⛔ 别在 index 上做手术后再指望 `--only`。
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
@@ -150,9 +190,12 @@
    动词白名单 / genapi / RESTful 路由 —— 均因 neobot 约束不同而**判为不适用**，
    非遗漏。`input_schema` 执行层已于第三/四轮完成，笔记 §6.5 那句「当前 schema
    只审计不执行」**已过时**，接手时以本文 §4.6/§4.7 为准。
-3. 插件装载现已覆盖**全部 5 个可达入口**（run / -p / routine sweep / dialog /
-   channel once+serve）。若日后新增 `run_local_turn*` 的调用方，**必须**同步装载 ——
-   本轮两度漏接（先漏 3 处、再漏频道路径）说明这个约束目前只靠人记，见 §7 建议。
+3. 插件装载现已覆盖**全部 6 个可达入口**（run / -p / routine sweep / routine fire /
+   channel once+serve / dialog），并由 `scripts/ops/check_tool_entrypoints.py` 把关：
+   新增 `run_local_turn*` 调用方而漏装载 ⇒ **门直接红**，不再靠人记（§4.8）。
+4. 门的三条已知边界（如实声明，接手时别当全覆盖）：只看本仓源码、静态按名匹配；
+   仓外消费者与经函数指针/trait 的间接调用**不可见** ⇒ 对外契约目前只靠
+   `run_local_turn_cancellable` 的 API 文档承载。
 
 
 ## 6. 阻塞点与事故记录
@@ -193,6 +236,8 @@
 - `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
 - `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
+- `check_tool_entrypoints.py`（新门，2026-10-12）：☑ **是**，PASS 12 个跑轮点；
+  `--selftest` PASS（门可失败）；两处装载变异均 RC=1 见红
 - 变异测试（门先证明能红）：☑ **是**，A/B/C/D 四轮均见红后还原；第五轮新增
   「拆接线」变异（`load_plugins_reporting_gaps` 两处下线 ⇒ 缺口行 1→0，含 `run` 对照）
 - 门红归属：**无本会话引入的门红**。
