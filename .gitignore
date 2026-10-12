@@ -146,8 +146,12 @@ red
 
 # Root directory guard: only whitelisted files allowed (R-P111)
 # Archived directories - should not be re-created
-output/
+output/*
+# 手绘像素龙图集入库: 教程提炼的画龙能力 + 4 张成品, 需版本控制
+!output/pixel-dragons/
 outputs/
+# 手绘像素龙图集入库: 教程提炼的画龙能力 + 4 张成品, 需版本控制
+!output/pixel-dragons/
 data/
 datasets/
 # 游戏运行时数据 (RON 卡牌/遗物/事件, 684K, guixu 运行时必需): 解除忽略
