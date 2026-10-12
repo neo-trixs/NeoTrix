@@ -550,10 +550,34 @@ impl SessionEndHook {
     }
 }
 
+/// NTH-A3 权威传播 (2026-10-12): neobot `ProcessAuthority` → evidence_ledger 权威格。
+///
+/// 两格同源于 rea `Evidence.authority`，逐变体同构映射；**唯一**的语义收窄在
+/// `Undeclared`: 连取得边界都不知道的记录，不得自称「在某边界上观察到」
+/// ⇒ `Unknown` + `Inferred`（rea: unknown ≠ observed；`Unknown` 不被任何
+/// `ProofAuthority::accepts_evidence` 接受 ⇒ 结构上无法闭合声明，fail-closed）。
+fn tool_evidence_grade(
+    a: neotrix_neobot::nt_plugins::ProcessAuthority,
+) -> (
+    crate::l4_emotion::nt_memory::evidence_ledger::EvidenceAuthority,
+    crate::l4_emotion::nt_memory::evidence_ledger::EvidenceConfidence,
+) {
+    use crate::l4_emotion::nt_memory::evidence_ledger::{EvidenceAuthority, EvidenceConfidence};
+    use neotrix_neobot::nt_plugins::ProcessAuthority as Pa;
+    match a {
+        Pa::Undeclared => (EvidenceAuthority::Unknown, EvidenceConfidence::Inferred),
+        Pa::ShippedArtifact => (EvidenceAuthority::ShippedArtifact, EvidenceConfidence::Observed),
+        Pa::ControlledReplay => (EvidenceAuthority::ControlledReplay, EvidenceConfidence::Observed),
+        Pa::ExternalService => (EvidenceAuthority::ExternalService, EvidenceConfidence::Observed),
+    }
+}
+
 /// 构造会话结束时的证据账本 (吸收 morluto/rea 保守闭合语义, fail-closed)。
 ///
-/// 抽成纯函数是为了可测: 本函数**不碰任何 IO**, 钩子只负责把它写进
+/// 抽成纯函数是为了可测: 本函数**不碰任何文件/网络 IO**, 钩子只负责把它写进
 /// pending-absorb.json。测试因而无需污染 `~/.neotrix/`。
+/// （NTH-A3 后的唯一例外: 拉取**进程内** `nt_tool_evidence` 环形缓冲 ——
+/// 内存读取, 非 IO；缓冲空时结果确定。）
 ///
 /// 结论必为「未闭合」(open / complete=false): 会话钩子的自观察**不能**闭合
 /// 它自己的声明 —— rea 的铁律是「absence of source Evidence never claims
@@ -587,6 +611,29 @@ pub(crate) fn build_session_end_ledger(session_id: &str, cycle: &str) -> crate::
         "无第三方认证记录: 会话结束钩子的自观察不能闭合自身声明 (fail-closed, rea 纪律)",
     );
     ledger.add_limitation("本轮未运行独立验证器; 声明保持 open 直到被显式认证");
+    // NTH-A3 权威传播 (2026-10-12): 拉取本进程工具执行证据。
+    //
+    // pull 模型 —— 依赖方向是 core→neobot, neobot **不能**反向写 evidence_ledger,
+    // 由消费方（本钩子）在会话结束时拉取。drain 语义: 取走即清空, 防同一条
+    // 工具结果被多个会话钩子重复登记（虚增证据量 = 虚增闭合度, 比丢失更糟）。
+    // 上限由 neobot 侧 `nt_tool_evidence::CAPACITY = 256` 有界 (NTH-A5)。
+    for rec in neotrix_neobot::nt_tool_evidence::take_recent() {
+        let (authority, observation) = tool_evidence_grade(rec.authority);
+        ledger.add_evidence_full(
+            EvidenceType::Observation,
+            &format!(
+                "[{}] tool {} {}: {}",
+                rec.at,
+                rec.tool,
+                if rec.ok { "ok" } else { "failed" },
+                rec.detail
+            ),
+            "neobot:nt_tool_evidence",
+            0.9,
+            authority,
+            observation,
+        );
+    }
     ledger.evaluate_closure();
     ledger
 }
@@ -947,6 +994,90 @@ pub use self_reflection::{SelfReflectionEngine, ReflectionBuffer, ReflectionReco
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// NTH-A3: 工具执行证据被拉取进账本，权威格逐变体映射，drain 不重复。
+    ///
+    /// 本测试**独占**进程级 `nt_tool_evidence` 缓冲（本文件其它测试不写它）
+    /// ⇒ 顺序执行段落内无并发抽取竞争。
+    #[test]
+    fn test_tool_evidence_pulled_and_graded() {
+        use crate::l4_emotion::nt_memory::evidence_ledger::{
+            EvidenceAuthority, EvidenceConfidence,
+        };
+        use neotrix_neobot::nt_plugins::ProcessAuthority as Pa;
+        use neotrix_neobot::nt_tool_evidence::{ToolEvidenceRecord, record, take_recent};
+
+        // 清场: 取走任何残留（drain），保证基线可断言。
+        let _ = take_recent();
+
+        // 基线: 空缓冲 ⇒ 只有会话自观察 1 条 evidence。
+        let base = build_session_end_ledger("sess_probe", "1");
+        assert_eq!(
+            base.entries().len(),
+            1,
+            "★ 基线: 未播种时只有会话自观察这一条"
+        );
+
+        // 播种两类权威（唯一 marker 防串扰）。
+        let ship_marker = format!("probe_ship_{}", uuid::Uuid::new_v4());
+        let und_marker = format!("probe_und_{}", uuid::Uuid::new_v4());
+        record(ToolEvidenceRecord::new(
+            &ship_marker,
+            Pa::ShippedArtifact,
+            true,
+            "read ok",
+        ));
+        record(ToolEvidenceRecord::new(
+            &und_marker,
+            Pa::Undeclared,
+            false,
+            "mystery",
+        ));
+
+        let l = build_session_end_ledger("sess_probe", "2");
+        let entries = l.entries();
+        assert_eq!(entries.len(), 3, "★ 自观察 1 + 工具证据 2");
+
+        let ship = entries
+            .iter()
+            .find(|e| e.content.contains(&ship_marker))
+            .expect("★ 已播种的工具证据必须被登记进账本");
+        assert_eq!(
+            ship.authority,
+            EvidenceAuthority::ShippedArtifact,
+            "★ 声明的权威必须逐变体映射"
+        );
+        assert_eq!(
+            ship.observation,
+            EvidenceConfidence::Observed,
+            "★ 已声明边界的执行是观察"
+        );
+        assert!(ship.content.contains("ok"), "★ 成功标记须进内容: {}", ship.content);
+
+        let und = entries
+            .iter()
+            .find(|e| e.content.contains(&und_marker))
+            .expect("★ Undeclared 证据同样必须被登记（记录 ≠ 认证）");
+        assert_eq!(
+            und.authority,
+            EvidenceAuthority::Unknown,
+            "★ Undeclared 必须映射 Unknown —— 变异: 若映射成 ShippedArtifact 本行即红"
+        );
+        assert_eq!(
+            und.observation,
+            EvidenceConfidence::Inferred,
+            "★ 边界未知不得自称 Observed"
+        );
+        assert!(und.content.contains("failed"), "★ 失败标记须进内容: {}", und.content);
+
+        // drain 语义: 再构造一次 ⇒ 工具证据不重复出现（一个钩子拿走即清空）。
+        let l2 = build_session_end_ledger("sess_probe", "3");
+        assert_eq!(
+            l2.entries().len(),
+            1,
+            "★ drain: 取走后不得重复登记"
+        );
+    }
 
     #[test]
     fn test_snapshot() {

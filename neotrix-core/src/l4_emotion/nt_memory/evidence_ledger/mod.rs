@@ -159,6 +159,135 @@ pub enum Disposition {
     OutOfScope,
 }
 
+// ============================================================================
+// ManifestBinding 闭合链 (rea `manifest.ts` / `binding.ts`) — 吸收 2026-10-11
+// 判据原文: morluto/rea src/domain/manifest/binding.ts + originalCase.ts +
+//           fixture.ts + parserType.ts + requiredNextEvidence.ts + unavailableAuthority.ts
+// ============================================================================
+
+/// 用例种类 (rea `CaseKind`): positive 必须 pass, negative 必须被正确拒绝,
+/// malformed 输入必须被解析器拒绝, cancellation 必须正确取消。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CaseKind {
+    Positive,
+    Negative,
+    Malformed,
+    Cancellation,
+}
+
+impl CaseKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            CaseKind::Positive => "positive",
+            CaseKind::Negative => "negative",
+            CaseKind::Malformed => "malformed",
+            CaseKind::Cancellation => "cancellation",
+        }
+    }
+}
+
+/// 原始用例 (rea `OriginalCase`): 从原始逆向目标提取的期望行为。
+#[derive(Debug, Clone)]
+pub struct OriginalCase {
+    /// 用例种类
+    pub case_kind: CaseKind,
+    /// 对应的证据 ID (rea `evidence_id`)
+    pub evidence_id: String,
+    /// 位置/上下文描述 (rea `location`: file:line / symbol 等)
+    pub location: String,
+}
+
+/// 夹具 (rea `Fixture`): 可重复执行的验证输入 + 期望输出。
+#[derive(Debug, Clone)]
+pub struct Fixture {
+    /// 夹具 ID
+    pub fixture_id: String,
+    /// 用例种类
+    pub case_kind: CaseKind,
+    /// 执行权威 (rea `authority`)
+    pub authority: ProofAuthority,
+    /// 该夹具关联的证据 ID
+    pub evidence_ids: Vec<String>,
+}
+
+/// 解析器类型 (rea `ParserType`): 声明「用哪个解析器 + 哪个 schema + 产出哪种领域类型」。
+#[derive(Debug, Clone)]
+pub struct ParserType {
+    /// 解析器标识
+    pub parser: String,
+    /// 期望的 schema 标识
+    pub schema: String,
+    /// 产出的领域类型
+    pub domain_type: String,
+}
+
+/// 清单绑定 (rea `ManifestBinding`): 把一条声明绑定到「哪个模块的哪个符号」,
+/// 并声明: 用哪个解析器、有哪些原始用例、有哪些夹具、谁来验证。
+///
+/// rea 铁律: **没有 binding 的 obligation 是 unowned** —— 无人能闭合它。
+#[derive(Debug, Clone)]
+pub struct ManifestBinding {
+    /// 模块路径 (rea `owner.module_path`)
+    pub module_path: String,
+    /// 符号名 (rea `owner.symbol`)
+    pub symbol: String,
+    /// 属主内容哈希 (rea `owner.owner_sha256`)
+    pub owner_sha256: String,
+    /// 解析器类型
+    pub parser_type: ParserType,
+    /// 原始用例列表 (rea `original_cases`)
+    pub original_cases: Vec<OriginalCase>,
+    /// 夹具列表 (rea `fixtures`)
+    pub fixtures: Vec<Fixture>,
+}
+
+impl ManifestBinding {
+    /// 属主标识 (`module_path:symbol`)。
+    pub fn owner_id(&self) -> String {
+        format!("{}:{}", self.module_path, self.symbol)
+    }
+
+    /// 是否覆盖了全部四种 CaseKind (positive + negative + malformed + cancellation)。
+    ///
+    /// rea 语义: 原始用例必须至少每种一条, 否则闭合链有缺口。
+    pub fn covers_all_case_kinds(&self) -> bool {
+        let has = |k: CaseKind| self.original_cases.iter().any(|c| c.case_kind == k);
+        has(CaseKind::Positive)
+            && has(CaseKind::Negative)
+            && has(CaseKind::Malformed)
+            && has(CaseKind::Cancellation)
+    }
+
+    /// 正面用例的证据 ID 列表。
+    pub fn positive_evidence_ids(&self) -> Vec<&str> {
+        self.original_cases
+            .iter()
+            .filter(|c| c.case_kind == CaseKind::Positive)
+            .map(|c| c.evidence_id.as_str())
+            .collect()
+    }
+}
+
+/// 所需后续证据 (rea `RequiredNextEvidence`): 显式记录「要闭合这条声明, 还缺什么证据」。
+#[derive(Debug, Clone)]
+pub struct RequiredNextEvidence {
+    /// 缺失证据的描述
+    pub description: String,
+    /// 期望的证明权威 (rea `required_authority`)
+    pub required_authority: ProofAuthority,
+    /// 优先级 (rea `priority`)
+    pub priority: u8,
+}
+
+/// 权威不可得 (rea `UnavailableAuthority`): 记录「某个权威在当前环境不可用」。
+#[derive(Debug, Clone)]
+pub struct UnavailableAuthority {
+    /// 不可用的证明权威
+    pub authority: ProofAuthority,
+    /// 不可用原因
+    pub reason: String,
+}
+
 /// 会话账本
 pub struct SessionLedger {
     session_id: String,
@@ -189,6 +318,13 @@ pub struct Claim {
     pub disposition: Disposition,
     /// 唯一属主 (`module:symbol`); 空 = 无主 ⇒ [`ClaimStatus::Unowned`]。
     pub owner: String,
+    /// 清单绑定 (rea `binding`): 把声明绑到「模块:符号」+ 解析器 + 用例 + 夹具。
+    /// `None` = 无绑定 ⇒ [`ClaimStatus::Unowned`] (rea `binding === null ⇒ unowned`)。
+    pub binding: Option<ManifestBinding>,
+    /// 所需后续证据 (rea `required_next_evidence`): 显式记录「还缺什么才能闭合」。
+    pub required_next_evidence: Vec<RequiredNextEvidence>,
+    /// 权威不可得记录 (rea `unavailable_authorities`): 某权威在当前环境不可用时诚实记录。
+    pub unavailable_authorities: Vec<UnavailableAuthority>,
     /// 依赖的声明 ID — 依赖未闭合则本声明 blocked (rea `dependency_obligation_ids`)。
     pub dependencies: Vec<String>,
     /// 残余未知 (rea `residual_unknown_ids`); 非空 ⇒ [`ClaimStatus::Open`]。
@@ -415,6 +551,9 @@ impl SessionLedger {
             required_authority: ProofAuthority::LiveObservation,
             disposition: Disposition::Active,
             owner: String::new(),
+            binding: None,
+            required_next_evidence: Vec::new(),
+            unavailable_authorities: Vec::new(),
             dependencies: Vec::new(),
             residual_unknowns: Vec::new(),
             limitations: Vec::new(),
@@ -428,6 +567,29 @@ impl SessionLedger {
     pub fn set_owner(&mut self, claim_id: &str, owner: &str) {
         if let Some(c) = self.claims.iter_mut().find(|c| c.id == claim_id) {
             c.owner = owner.to_string();
+        }
+    }
+
+    /// 绑定清单 (rea `binding`): 把声明绑到模块:符号 + 解析器 + 用例 + 夹具。
+    /// 绑定后自动设置 `owner` 为 `module_path:symbol`。
+    pub fn set_binding(&mut self, claim_id: &str, binding: ManifestBinding) {
+        if let Some(c) = self.claims.iter_mut().find(|c| c.id == claim_id) {
+            c.owner = binding.owner_id();
+            c.binding = Some(binding);
+        }
+    }
+
+    /// 登记所需后续证据 (rea `required_next_evidence`)。
+    pub fn add_required_next_evidence(&mut self, claim_id: &str, next: RequiredNextEvidence) {
+        if let Some(c) = self.claims.iter_mut().find(|c| c.id == claim_id) {
+            c.required_next_evidence.push(next);
+        }
+    }
+
+    /// 登记权威不可得 (rea `unavailable_authorities`)。
+    pub fn add_unavailable_authority(&mut self, claim_id: &str, unavailable: UnavailableAuthority) {
+        if let Some(c) = self.claims.iter_mut().find(|c| c.id == claim_id) {
+            c.unavailable_authorities.push(unavailable);
         }
     }
 
@@ -509,6 +671,20 @@ impl SessionLedger {
         // 无 owner: 无人能闭合它 (rea `binding === null ⇒ "unowned"`)。
         if claim.owner.trim().is_empty() {
             return (ClaimStatus::Unowned, Vec::new());
+        }
+        // 权威不可得: 记录了 unavailable authority 且所需权威恰好在列表中 ⇒ 无法闭合 (rea `unavailable_authorities`)。
+        if claim
+            .unavailable_authorities
+            .iter()
+            .any(|u| u.authority == claim.required_authority)
+        {
+            return (ClaimStatus::Open, Vec::new());
+        }
+        // binding 覆盖度: 有 binding 但未覆盖全部四种 CaseKind ⇒ 用例缺口, 不得闭合 (rea `original_cases` 覆盖度)。
+        if let Some(binding) = &claim.binding {
+            if !binding.covers_all_case_kinds() {
+                return (ClaimStatus::Open, Vec::new());
+            }
         }
         // ② 认证侧 (rea `evidenceAuthoritySupportsProof`): 找一条 enumerates 了本声明、
         // passed、观察级、无 limitation 的验证记录, 且其边界同样被要求的权威接受。
@@ -703,6 +879,21 @@ impl SessionLedger {
             let mut lim = c.limitations.clone();
             lim.sort();
             parts.push(format!("lim={}", lim.join(",")));
+            if let Some(b) = &c.binding {
+                parts.push(format!(
+                    "binding={}:{}:cases={}:fixtures={}",
+                    b.module_path,
+                    b.symbol,
+                    b.original_cases.len(),
+                    b.fixtures.len()
+                ));
+            }
+            if !c.required_next_evidence.is_empty() {
+                parts.push(format!("next_ev={}", c.required_next_evidence.len()));
+            }
+            if !c.unavailable_authorities.is_empty() {
+                parts.push(format!("unavail={}", c.unavailable_authorities.len()));
+            }
             claims.insert(c.id.clone(), parts.join("|"));
         }
         let mut evidence_ids: Vec<String> = self.entries.iter().map(|e| e.id.clone()).collect();
@@ -751,6 +942,14 @@ impl SessionLedger {
     /// `limitations` / `unknowns` 全部内联, 消费者**不需要再查一次库**就能看到
     /// 「这条会话证据闭合到哪一步、还不知道什么」(rea tool-design.md:
     /// "Return complete evidence inline ... Missing coverage is unknown, not absence.")。
+    /// 证据条目的只读视图 —— 测试与审计用。
+    ///
+    /// ⚠️ 序列化仍走 [`Self::to_json`]（claims 口径）；本访问器只让
+    /// 「哪些 evidence 在账上、权威格是什么」可被直接断言，不改落盘形状。
+    pub fn entries(&self) -> &[EvidenceEntry] {
+        &self.entries
+    }
+
     pub fn to_json(&self) -> serde_json::Value {
         let c = self.completion();
         serde_json::json!({
@@ -782,6 +981,36 @@ impl SessionLedger {
                 "residual_unknowns": cl.residual_unknowns,
                 "limitations": cl.limitations,
                 "closed_by": cl.closed_by,
+                "binding": cl.binding.as_ref().map(|b| serde_json::json!({
+                    "module_path": b.module_path,
+                    "symbol": b.symbol,
+                    "owner_sha256": b.owner_sha256,
+                    "parser_type": {
+                        "parser": b.parser_type.parser,
+                        "schema": b.parser_type.schema,
+                        "domain_type": b.parser_type.domain_type,
+                    },
+                    "original_cases": b.original_cases.iter().map(|oc| serde_json::json!({
+                        "case_kind": oc.case_kind.label(),
+                        "evidence_id": oc.evidence_id,
+                        "location": oc.location,
+                    })).collect::<Vec<_>>(),
+                    "fixtures": b.fixtures.iter().map(|f| serde_json::json!({
+                        "fixture_id": f.fixture_id,
+                        "case_kind": f.case_kind.label(),
+                        "authority": format!("{:?}", f.authority),
+                        "evidence_ids": f.evidence_ids,
+                    })).collect::<Vec<_>>(),
+                })),
+                "required_next_evidence": cl.required_next_evidence.iter().map(|r| serde_json::json!({
+                    "description": r.description,
+                    "required_authority": format!("{:?}", r.required_authority),
+                    "priority": r.priority,
+                })).collect::<Vec<_>>(),
+                "unavailable_authorities": cl.unavailable_authorities.iter().map(|u| serde_json::json!({
+                    "authority": format!("{:?}", u.authority),
+                    "reason": u.reason,
+                })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
             "ledger_digest": self.ledger_digest(),
             "limitations": self.limitations,
@@ -1167,5 +1396,175 @@ mod tests {
         l.set_owner(&cl, "m:f");
         l.evaluate_closure();
         assert_ne!(l.claims[0].status, ClaimStatus::Verified);
+    }
+
+    // ========================================================================
+    // ManifestBinding 闭合链回归 (rea binding.ts / originalCase.ts / fixture.ts)
+    // ========================================================================
+
+    /// 构造一个覆盖全部四种 CaseKind 的完整 binding。
+    fn full_binding() -> ManifestBinding {
+        ManifestBinding {
+            module_path: "src/protocol/requestRouter.ts".into(),
+            symbol: "cancelRequest".into(),
+            owner_sha256: "f".repeat(64),
+            parser_type: ParserType {
+                parser: "protocol-parser-v1".into(),
+                schema: "cancel-request-schema".into(),
+                domain_type: "CancelRequest".into(),
+            },
+            original_cases: vec![
+                OriginalCase { case_kind: CaseKind::Positive, evidence_id: "ev_pos".into(), location: "src/protocol/requestRouter.ts:42".into() },
+                OriginalCase { case_kind: CaseKind::Negative, evidence_id: "ev_neg".into(), location: "src/protocol/requestRouter.ts:55".into() },
+                OriginalCase { case_kind: CaseKind::Malformed, evidence_id: "ev_mal".into(), location: "src/protocol/requestRouter.ts:67".into() },
+                OriginalCase { case_kind: CaseKind::Cancellation, evidence_id: "ev_can".into(), location: "src/protocol/requestRouter.ts:80".into() },
+            ],
+            fixtures: vec![
+                Fixture { fixture_id: "fx_pos".into(), case_kind: CaseKind::Positive, authority: ProofAuthority::Integration, evidence_ids: vec!["ev_pos".into()] },
+                Fixture { fixture_id: "fx_neg".into(), case_kind: CaseKind::Negative, authority: ProofAuthority::Integration, evidence_ids: vec!["ev_neg".into()] },
+            ],
+        }
+    }
+
+    /// binding.owner_id() = `module_path:symbol`。
+    #[test]
+    fn binding_owner_id_format() {
+        let b = full_binding();
+        assert_eq!(b.owner_id(), "src/protocol/requestRouter.ts:cancelRequest");
+    }
+
+    /// covers_all_case_kinds: 四种齐全 ⇒ true; 缺一种 ⇒ false。
+    #[test]
+    fn binding_case_kind_coverage() {
+        let b = full_binding();
+        assert!(b.covers_all_case_kinds(), "四种齐全必须 true");
+
+        let mut partial = full_binding();
+        partial.original_cases.retain(|c| c.case_kind != CaseKind::Cancellation);
+        assert!(!partial.covers_all_case_kinds(), "缺 cancellation 必须 false");
+    }
+
+    /// set_binding 自动把 owner 设为 `module_path:symbol`。
+    #[test]
+    fn set_binding_sets_owner() {
+        let mut l = SessionLedger::new("s");
+        let cl = l.add_claim("c", vec![], 0.9);
+        l.set_binding(&cl, full_binding());
+        assert_eq!(l.claims[0].owner, "src/protocol/requestRouter.ts:cancelRequest");
+    }
+
+    /// binding 未覆盖全部 CaseKind ⇒ Open (rea `original_cases` 覆盖度缺口不得闭合)。
+    #[test]
+    fn incomplete_binding_cannot_close() {
+        let mut l = SessionLedger::new("s");
+        let ev = l.add_evidence_full(EvidenceType::Observation, "o", "h", 0.9,
+            EvidenceAuthority::ControlledReplay, EvidenceConfidence::Observed);
+        let cl = l.add_claim("c", vec![ev], 0.9);
+
+        let mut b = full_binding();
+        b.original_cases.retain(|c| c.case_kind != CaseKind::Negative);
+        l.set_binding(&cl, b);
+
+        let ok = l.verify_claim_with(&cl, VerificationRecord {
+            verifier_id: "v".into(),
+            authority: EvidenceAuthority::ControlledReplay,
+            confidence: EvidenceConfidence::Observed,
+            passed: true,
+            enumerated_claims: vec![cl.clone()],
+            limitations: vec![],
+        });
+        assert!(!ok, "缺 negative 用例的 binding 不得闭合");
+        assert_eq!(l.claims[0].status, ClaimStatus::Open);
+    }
+
+    /// 完整 binding + 认证 verifier ⇒ 可闭合 (正面路径)。
+    #[test]
+    fn full_binding_with_verifier_closes() {
+        let mut l = SessionLedger::new("s");
+        let ev = l.add_evidence_full(EvidenceType::Observation, "o", "h", 0.9,
+            EvidenceAuthority::ControlledReplay, EvidenceConfidence::Observed);
+        let cl = l.add_claim("c", vec![ev], 0.9);
+        l.set_binding(&cl, full_binding());
+        l.set_required_authority(&cl, ProofAuthority::Integration);
+
+        let ok = l.verify_claim_with(&cl, VerificationRecord {
+            verifier_id: "v".into(),
+            authority: EvidenceAuthority::ControlledReplay,
+            confidence: EvidenceConfidence::Observed,
+            passed: true,
+            enumerated_claims: vec![cl.clone()],
+            limitations: vec![],
+        });
+        assert!(ok, "完整 binding + 认证 verifier 必须闭合");
+    }
+
+    /// unavailable authority 记录了所需权威 ⇒ 不得闭合 (rea `unavailable_authorities`)。
+    #[test]
+    fn unavailable_authority_blocks_closure() {
+        let mut l = SessionLedger::new("s");
+        let ev = l.add_evidence_full(EvidenceType::Observation, "o", "h", 0.9,
+            EvidenceAuthority::ControlledReplay, EvidenceConfidence::Observed);
+        let cl = l.add_claim("c", vec![ev], 0.9);
+        l.set_binding(&cl, full_binding());
+        l.set_required_authority(&cl, ProofAuthority::Integration);
+        l.add_unavailable_authority(&cl, UnavailableAuthority {
+            authority: ProofAuthority::Integration,
+            reason: "integration 环境不可用".into(),
+        });
+
+        let ok = l.verify_claim_with(&cl, VerificationRecord {
+            verifier_id: "v".into(),
+            authority: EvidenceAuthority::ControlledReplay,
+            confidence: EvidenceConfidence::Observed,
+            passed: true,
+            enumerated_claims: vec![cl.clone()],
+            limitations: vec![],
+        });
+        assert!(!ok, "所需权威不可得 ⇒ 不得闭合");
+        assert_eq!(l.claims[0].status, ClaimStatus::Open);
+    }
+
+    /// to_json 序列化 binding / required_next_evidence / unavailable_authorities。
+    #[test]
+    fn to_json_serializes_new_fields() {
+        let mut l = SessionLedger::new("s");
+        let cl = l.add_claim("c", vec![], 0.9);
+        l.set_binding(&cl, full_binding());
+        l.add_required_next_evidence(&cl, RequiredNextEvidence {
+            description: "需要 live 观测".into(),
+            required_authority: ProofAuthority::LiveObservation,
+            priority: 1,
+        });
+        l.add_unavailable_authority(&cl, UnavailableAuthority {
+            authority: ProofAuthority::LiveObservation,
+            reason: "无 live 环境".into(),
+        });
+
+        let j = l.to_json();
+        let claim_json = &j["claims"][0];
+        assert!(claim_json["binding"]["module_path"].is_string(), "binding 必须序列化");
+        assert!(claim_json["binding"]["parser_type"]["parser"].is_string());
+        assert_eq!(claim_json["required_next_evidence"][0]["priority"], 1);
+        assert!(claim_json["unavailable_authorities"][0]["reason"].is_string());
+    }
+
+    /// ledger_digest 纳入 binding / next_ev / unavail (篡改敏感)。
+    #[test]
+    fn digest_covers_new_fields() {
+        let mut a = SessionLedger::new("s");
+        let ca = a.add_claim("c", vec![], 0.9);
+        a.set_binding(&ca, full_binding());
+        let d1 = a.ledger_digest();
+
+        let mut b = SessionLedger::new("s");
+        let cb = b.add_claim("c", vec![], 0.9);
+        b.set_binding(&cb, full_binding());
+        b.add_required_next_evidence(&cb, RequiredNextEvidence {
+            description: "x".into(),
+            required_authority: ProofAuthority::Unit,
+            priority: 1,
+        });
+        let d2 = b.ledger_digest();
+        assert_ne!(d1, d2, "required_next_evidence 必须改变 digest");
     }
 }
