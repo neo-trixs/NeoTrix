@@ -149,3 +149,52 @@
 - `dispatch::spine_bridge_tests::反向同步跳过带状态执行器` —— **既有 flaky**：
   干净检出第 1 次红（19/1）、之后 5 次全绿；本树同形态 ⇒ 进程级 spine 单例竞态，
   与本会话改动无关（本会话对 `spine.rs` 的改动**全在 `mod tests` 内**）。
+
+## 9. 追加：render 主后端换序（第二笔提交 `867ab12ac`）
+
+### 9.1 触发的实测发现（比原判断严重）
+
+构造含 N 个 `<w:br w:type="page"/>` 的 docx（N=2/5/10，每页带唯一标记文本）：
+
+| 输入 | wordcraft 判定 | genoffice 渲出 | genoffice 返回 |
+|---|---|---|---|
+| 2 分页符 | 2 页 | **1 张** | `status: ok` |
+| 5 分页符 | 5 页 | **1 张** | `status: ok` |
+| 10 分页符 | 10 页 | **1 张** | `status: ok` |
+
+⇒ **genOffice 渲染器忽略强制分页，且静默报绿**（仓库最penalize的一类）。
+交叉验证排除「夹具不合法」：wordcraft 转出的 PDF 经 `genoffice pdf read`
+报告 **10 页** ⇒ 源文档确实是 10 页。
+另一佐证：13 页长文档 genoffice 出 **11** 张、wordcraft 出 **13** 张。
+
+### 9.2 因此的设计修正
+
+- `render` 链序：**wordcraft 优先**，genoffice 回落（主后端不该是已知错的那个）。
+- `OfficeBackend` 新增 `supports_input(kv)`：格式不支持者**在 run 之前**跳过
+  ⇒ xlsx/pptx/pdf 自动落回 genOffice。这是「不能无条件换序」的原因。
+- `convert` 保持 genoffice 优先（覆盖面广、已被本仓 18-op e2e 长期覆盖）。
+
+### 9.3 变异证据（6/6 全红后还原）
+
+沙箱：`/var/folders/.../T/opencode/mut`（临时目录，非仓内）。
+① 抽 scale 校验 ② 砍后端链回落 ③ render 链换回 ④ 去掉格式过滤
+⑤ convert 链换序 ⑥ 抽 dry_run 下划线回落 —— **全部变红**。
+
+⭐ ④ **首轮没咬住**：用例只断言最终后端，而去掉过滤后 wordcraft 是「先跑再失败、
+最终仍落 genoffice」⇒ 不红。已把判据改为「**被格式过滤 ≠ 失败 ⇒ 不得记回落原因**」，
+复验变红。**这条是本轮最值得记的教训**：测「结果」的测试测不出「中间步骤没跑」。
+
+### 9.4 ⚠️ 未验证项（接手者第一件事）
+
+`cargo check -p neotrix --lib` 0 error、rustfmt 干净，但**测试模块未编译** ——
+他窗 WIP `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs:872`
+（`RsiCycleReport` 缺 `fault_localization` 字段）挡住 lib 与 lib-test 编译。
+⇒ 先跑 `cargo test -p neotrix --lib nt_office_plugin`，确认测试模块编译且全绿，
+再信任 `867ab12ac`。
+
+### 9.5 本会话提交
+
+| 提交 | 内容 |
+|---|---|
+| `2debcd5aa` | office 能力面单能力化 + wordcraft 第二后端（11 文件） |
+| `867ab12ac` | render 主后端换 wordcraft + 按输入格式选后端（1 文件） |
