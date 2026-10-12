@@ -121,16 +121,27 @@ nth 需要的是「能力」，不是「另一个循环」。三类能力，各�
 - **M3：DSH 前端「发一轮」改道 nth**。patch DSH 前端提交路径转调 nth `/v1/turn`。
   ⚠️ **这是最脆的一刀**（patch 压缩产物）。验收＝真机发一轮、流式回到 DSH UI。
 
-  **M3 接缝已定位（2026-10-12 实测，neobot-dsh 仓）**：
+  **M3 接缝实测（2026-10-12，neobot-dsh 仓）**：
   - **客户端发起点**：`node_modules/@deepseek-ai/dsh-api-session-controller/lib/client.js:1725`
-    调 `this.remote.session.prompt({requestId, sessionId, mode, content, clientTimeZone}, signal)`。
-    这是「用户发一轮」的 RPC 出口。
-  - **子代理分支**（同文件 `:1738`）走 `remote.subagents.prompt` —— M3 决定是否一并改道。
+    调 `this.remote.session.prompt({...}, signal)`（子代理分支 `:1738` 走
+    `remote.subagents.prompt`）。
   - **服务端循环编排**：`node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js`（`runGroup`/barrier 调度）。
-  - ⇒ 改道有两个候选接缝：**① 客户端 `session.prompt` 前置拦截**（我们已有
-    `dsh-desktop-client-ui` 这类注入式插件面可用，改一个包即可，比改压缩 bundle 面小）；
-    **② 服务端 `agent-loop` 换成调用 nth**。建议优先 ①（改动面小、可回退、命中既有
-    patch 手段），② 留到 ① 验证跑通后再考虑。两者都需在升 DSH 时回归（§6 风险 1）。
+
+  ⛔ **已证伪的接缝（勿重复尝试）**：~~客户端插件拦截 `session.prompt`~~。实测
+  `remote` 是 `@deepseek-ai/dsh-client-connection` 提供的**走线 RPC 代理**，
+  `prompt` 是发往服务端的 RPC，不是本地可包装的方法 ⇒ 客户端插件无法前置拦截。
+
+  ⇒ **可行接缝 = 服务端**。两条子路径，成本递增：
+  - **M3-a（推荐先做）**：把 nth 做成 DSH 的**模型后端**——DSH 循环照跑，但它的
+    模型调用指向 nth 网关（`/v1/chat/completions`，已就绪）。nth 由此成为**推理与
+    治理的归属方**（审计/预算/模型路由都在 nth），DSH 仍管会话/工具循环。
+    成本最低、零 bundle 改动（纯配置：DSH 模型 endpoint → nth）。
+  - **M3-b（真把循环给 nth）**：改 `dsh-agent-loop` 服务端 bundle，让整轮交给
+    `/v1/turn`（已就绪）。这才是「nth 拥有对话循环」的完全形态，但要 patch 压缩
+    bundle ⇒ 按 §6 风险 1，必须独立里程碑 + 升 DSH 回归门。
+  - M3-a 与 M3-b **不冲突**：M3-a 先把「nth 当推理/治理脑」跑通并拿到审计数据，
+    M3-b 再把「循环所有权」整体搬过去。阶段二摘前端时，M3-b 的接缝会从「改 bundle」
+    变成「删 bundle」，风险自然消失。
 - **M4：DSH 能力面**。把 workspace/file 能力按 §3 契约暴露给 nth，M3 的回路才能真正
   做到「nth 决策 + DSH 干活」。
 
