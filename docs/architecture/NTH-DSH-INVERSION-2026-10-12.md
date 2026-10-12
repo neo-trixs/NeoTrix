@@ -110,12 +110,39 @@ nth 需要的是「能力」，不是「另一个循环」。三类能力，各�
   SSE 回 `delta` + 终帧（复用现有 `chat_completions` 的 SSE 结构 `nt_gateway/mod.rs:282`）。
   验收＝`cargo test -p neotrix-neobot --features gateway-http` 里有一条端到端 SSE 用例
   （对齐既有 `sse_端到端...` 那条 `:778`）。
+  **当前状态（2026-10-12）**：代码已写（`nt_gateway/mod.rs`，+272 行），非 test 编译
+  `cargo check -p neotrix-neobot --features gateway-http` **通过且无 nt_gateway 相关告警**；
+  ⛔ **端到端测试尚未执行** —— 同一工作树另一窗口的未提交 `nt_handoff.rs` 有 4 个编译错
+  （E0433/E0405/E0599，全部落在该文件，与本改动无关），导致 `cargo test` 的 lib test
+  编译失败。**按决定：先停，等该窗口修好编译再验证，此刻不提交 M1 代码。**
+  （⇒ 不得把 M1 记作「已完成」；它现在是「已实现、未验证」。）
 - **M2：桌面端开关（仍默认 DSH）**。neobot-dsh 加 `nth 驱动` 开关 + 一个最小
   `POST` 调用 nth `/v1/turn` 的通路（先不接真实 UI 流）。验收＝开关 off 时零行为变化。
 - **M3：DSH 前端「发一轮」改道 nth**。patch DSH 前端提交路径转调 nth `/v1/turn`。
   ⚠️ **这是最脆的一刀**（patch 压缩产物）。验收＝真机发一轮、流式回到 DSH UI。
 - **M4：DSH 能力面**。把 workspace/file 能力按 §3 契约暴露给 nth，M3 的回路才能真正
   做到「nth 决策 + DSH 干活」。
+
+---
+
+## 5.5 ⛔ 与《NTH↔DSH 对账台账》的冲突（2026-10-12 用户裁定，先记录再推进）
+
+并发窗口在本目录另有 `NTH-DSH-RECONCILIATION-2026-10-12.md`，其中两条结论与本文
+**直接互斥**：
+
+| 对账台账 | 本文 |
+|---|---|
+| §2.3「**DSH 前端栈（Tauri/React/valtio/TV 体系）不做**。前端归独立产品线」 | M3 要 patch **DSH 前端**接 nth |
+| §3「桌面产品线指向 **Lorca**（`/Users/neo/neobot`，Go/AppKit/MyGo，自建 agent loop）」「NTH 与 Lorca 是**方法论同源、代码零依赖**的两条并行线」 | M2/M3 让 **Electron+DSH 前端**由 nth 驱动 |
+
+**裁定（用户，2026-10-12）**：**走 DSH 前端路线**（本文 M1–M4 继续推进）。
+⇒ 因此：
+1. 本文与对账台账目前**记录相斥**，台账的 §2.3 / §3 需要后续裁决并改写，否则正典自相矛盾；
+2. M3 一旦落地，**必须**回头修台账（顺序反了就会出现「代码有了、正典没写」的死记录，R-SCAN-3）；
+3. 本仓已有的 `gateway-http` 路由面与对账台账「我方无 HTTP 面」的旧结论也已不符，
+   需一并复核。
+
+**不因本文而擅改台账**：那是另一窗口的产出，改它需先对齐，避免并发写同一文件。
 
 ---
 
