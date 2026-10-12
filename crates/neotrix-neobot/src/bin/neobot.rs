@@ -147,6 +147,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ReviewCmd,
     },
+    /// 会话预算（轮次/任务限额：无限额=失控的账单）.
+    Budget {
+        #[command(subcommand)]
+        cmd: BudgetCmd,
+    },
     /// 技能下沉 (skills=指令非能力).
     Skill {
         #[command(subcommand)]
@@ -392,6 +397,27 @@ enum ReviewCmd {
     /// 作废某线程全部待批（换候选集时用）.
     Expire {
         #[arg(long)] thread: String,
+    },
+}
+
+/// 会话预算子命令。
+#[derive(Debug, Clone, Subcommand)]
+enum BudgetCmd {
+    /// 设某会话限额（轮次/任务；⛔ 超硬上限拒）.
+    Set {
+        #[arg(long)] convo: String,
+        #[arg(long, default_value_t = 200)] max_turns: i64,
+        #[arg(long, default_value_t = 500)] max_tasks: i64,
+    },
+    /// 看某会话预算与已用量.
+    Show {
+        #[arg(long)] convo: String,
+    },
+    /// 全部会话预算报表.
+    List,
+    /// 清零某会话计数（限额保留）.
+    Reset {
+        #[arg(long)] convo: String,
     },
 }
 
@@ -720,6 +746,16 @@ fn real_main() -> Result<(), NtBotError> {
                 by,
             } => cmd_review_decide(&id, &option, version, &by),
             ReviewCmd::Expire { thread } => cmd_review_expire(&thread),
+        },
+        Cmd::Budget { cmd } => match cmd {
+            BudgetCmd::Set {
+                convo,
+                max_turns,
+                max_tasks,
+            } => cmd_budget_set(&convo, max_turns, max_tasks),
+            BudgetCmd::Show { convo } => cmd_budget_show(&convo),
+            BudgetCmd::List => cmd_budget_list(),
+            BudgetCmd::Reset { convo } => cmd_budget_reset(&convo),
         },
         Cmd::Skill { cmd } => match cmd {
             SkillCmd::List => cmd_skill_list(),
@@ -1088,6 +1124,24 @@ fn resolve_engine(
     }
 }
 
+/// 启动闸门：**仅**在 `NEOBOT_STRICT=1` 且存在 `Blocking` 级行动项时拦停，
+/// 退出码 2（与普通错误 1 区分）。
+///
+/// ⛔ 默认**不拦** —— 仓内既有律是「缺口打日志继续，不杀 run」（错误隔离）。
+///   strict 是**显式升级**：用户要 CI/生产里 fail-closed 时才开。
+/// ⛔ 只拦 `Blocking`（规格违约 / 状态读不出来），`Advisory`（欠债计数）
+///   永不拦 —— 否则门恒红、零信号。
+fn enforce_readiness(actions: &[neotrix_neobot::nt_assembly_audit::ReadinessAction]) {
+    if !neotrix_neobot::nt_assembly_audit::strict_enabled() {
+        return;
+    }
+    if let Some(summary) = neotrix_neobot::nt_assembly_audit::blocking_summary(actions) {
+        eprintln!("neobot: STRICT 闸门拦停（规格违约）：{summary}");
+        eprintln!("neobot: 退出码 2。关闭请 unset NEOBOT_STRICT；缺什么补什么（⛔ 别用 --no-verify 绕过）。");
+        std::process::exit(2);
+    }
+}
+
 /// 装载插件表（目录真源 = `data_dir/plugins`）并把契约缺口打到 stderr。
 ///
 /// **不杀进程**：装载失败或契约有缺口都只记日志继续，与 `cmd_run` 的错误隔离同律。
@@ -1125,6 +1179,20 @@ fn load_plugins_reporting_gaps(data_dir: &std::path::Path) {
         Ok(_) => {}
         Err(err) => eprintln!("neobot: mcp bridge not loaded: {err}"),
     }
+    // 单一决策面：四个来源的缺口汇成一行「本轮该做什么」。此前只有 `cmd_run`
+    // 打印装配审计，其余入口看不到能力/MCP 缺口（2026-10-12 实测的不一致）。
+    //
+    // ⚠️ 位置**必须在 `init_mcp_bridge` 之后**：本函数查的是「配了却没注册」，
+    // 放在注册之前会让每次启动都假报一条（冒烟实测抓到过）。
+    let actions = neotrix_neobot::nt_assembly_audit::readiness(data_dir);
+    if !actions.is_empty() {
+        eprintln!(
+            "neobot: 就绪检查 · 待处理 {} 项：{}",
+            actions.len(),
+            actions.iter().map(|a| a.text.as_str()).collect::<Vec<_>>().join(" / ")
+        );
+    }
+    enforce_readiness(&actions);
 }
 
 fn cmd_run(
@@ -1156,6 +1224,19 @@ fn cmd_run(
                  ⇒ recorded failed + requeued (explicit follow-up required)"
             ),
             Err(err) => eprintln!("neobot: handoff recovery failed: {err}"),
+        }
+    }
+    // 协调者简报（2026-10-12）: 启动期把「该看谁」显式说出来。⛔ 只在有东西时打印，
+    // 且 all-clear 也打印一行 —— 「空」与「都好了」必须能分开（nt_attention 判据）。
+    {
+        let now = chrono::Utc::now().timestamp();
+        match neotrix_neobot::nt_attention::brief(&store, now) {
+            Ok(b) => {
+                if b.needs_attention {
+                    eprintln!("neobot: {}", neotrix_neobot::render_brief(&b));
+                }
+            }
+            Err(err) => eprintln!("neobot: attention brief failed: {err}"),
         }
     }
     // NTH-A4 装配审计 (2026-10-12): 启动期一次性报告四维缺口
@@ -2129,6 +2210,56 @@ fn cmd_review_decide(id: &str, option: &str, version: u64, by: &str) -> Result<(
             eprintln!("neobot review {id}: rejected ({other:?})");
         }
     }
+    Ok(())
+}
+
+fn cmd_budget_set(convo: &str, max_turns: i64, max_tasks: i64) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    neotrix_neobot::set_convo_budget(&store, convo, max_turns, max_tasks)?;
+    println!("neobot budget for '{convo}': max_turns={max_turns} max_tasks={max_tasks}");
+    Ok(())
+}
+
+fn cmd_budget_show(convo: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    match neotrix_neobot::get_convo_budget(&store, convo)? {
+        Some(b) => {
+            println!(
+                "neobot budget '{convo}': turns={}/{} tasks={}/{}",
+                b.turns_used, b.max_turns, b.tasks_used, b.max_tasks
+            );
+            Ok(())
+        }
+        None => {
+            println!("neobot budget '{convo}': (unset — first turn will use defaults)");
+            Ok(())
+        }
+    }
+}
+
+fn cmd_budget_list() -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let rows = store.list_convo_budgets()?;
+    if rows.is_empty() {
+        println!("neobot budget: (no rows)");
+    }
+    for b in rows {
+        println!(
+            "{} turns={}/{} tasks={}/{}",
+            b.convo_id, b.turns_used, b.max_turns, b.tasks_used, b.max_tasks
+        );
+    }
+    Ok(())
+}
+
+fn cmd_budget_reset(convo: &str) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    store.reset_convo_budget(convo)?;
+    println!("neobot budget '{convo}': counters reset (limits kept)");
     Ok(())
 }
 
