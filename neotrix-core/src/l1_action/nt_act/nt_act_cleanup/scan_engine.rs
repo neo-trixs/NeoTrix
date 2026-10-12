@@ -254,10 +254,23 @@ mod tests {
 
     #[test]
     fn test_dedupe_parent_wins() {
+        // 2026-10-12 修：原写法硬编码 `/tmp/x` 与 `/tmp/x/y`，而 `dedupe` 内部
+        // 会 `normalize()`（= `canonicalize()`，失败才回落原样）。
+        // ⇒ 只要 `/tmp/x` 在本机**恰好存在**，它就被解析成 `/private/tmp/x`：
+        //   ① 排序按规范化后长度 ⇒ 子路径反而排到前面；
+        //   ② 前缀关系断裂 ⇒ 父子都留下，`d.len()` 变 2。
+        // 实测本机 `/tmp/x` 存在（14:12 创建）⇒ 该测试是**环境依赖**的，
+        // 且它正是 `check-test-baseline.sh --strict` 判红的唯一一条。
+        // ⇒ 改用 `TempDir`：两个路径同在一个真实目录下，canonicalize 后前缀关系必然保持。
+        let dir = TempDir::new().unwrap();
+        let parent = dir.path().join("x");
+        let child = parent.join("y");
+        std::fs::create_dir_all(&child).unwrap();
+
         let items = vec![
             CleanableItem {
                 name: "a".into(),
-                path: PathBuf::from("/tmp/x"),
+                path: parent.clone(),
                 size_bytes: 100,
                 category: "dev".into(),
                 selected: true,
@@ -266,7 +279,7 @@ mod tests {
             },
             CleanableItem {
                 name: "b".into(),
-                path: PathBuf::from("/tmp/x/y"),
+                path: child,
                 size_bytes: 50,
                 category: "dev".into(),
                 selected: true,

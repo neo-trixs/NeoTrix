@@ -355,3 +355,43 @@ mtime 大**只能说明「此刻没在动」，不能推出「已被遗弃」**�
      **用 `grep FAILED` 抓全失败名**（别再 `tail`），
      确认那 3 个失败的归属；若有属本会话改动（`6c08d29cd`）的，按 handoff 修。
   2. 再做 §14.3 那 10 项遗留。
+
+---
+
+## 18. ✅ 缺口闭合：`test_dedupe_parent_wins` 的红是**环境依赖**，不是逻辑错
+
+**背景**：`check-test-baseline.sh --strict` 报「1 new failure」——
+`l1_action::nt_act::nt_act_cleanup::scan_engine::tests::test_dedupe_parent_wins`。
+ci.yml 明写该门 baseline 为空 ⇒ **HEAD 上 CI 就是红的**。
+该文件最后由 `e75272bea` 提交，**本会话从未碰过它**（8 个提交逐个查，全 0）⇒ 无归属冲突。
+
+**根因（实测，非推断）**：测试硬编码 `/tmp/x` 与 `/tmp/x/y`，而 `dedupe` 内部调
+`normalize()` = `canonicalize()`（失败才回落原样）。本机 `/tmp/x` **真实存在**
+（14:12 创建）⇒ 被解析成 `/private/tmp/x`：
+1. 排序按**规范化后**长度 ⇒ 子路径 `/tmp/x/y`(7B) 反排到 `/private/tmp/x`(13B) 前面；
+2. 前缀关系断裂 ⇒ 父子都留下 ⇒ `d.len()==2`。
+
+⇒ **该测试只在「`/tmp/x` 恰好不存在」的机器上通过** —— 环境依赖。
+（`/tmp/x` 很可能是某个更早的进程或测试留下的；我不删它，那是别人的目录。）
+
+**修法**：改用 `TempDir`（同文件 `test_skips_small_files` 已是此写法），
+两个路径同在一个真实目录下 ⇒ canonicalize 后前缀关系必然保持，与机器状态无关。
+
+**验证方式（⛔ 不跑全量构建）**：当时 `binary_analyzer.rs` 正处他窗活跃中间态
+（7 个编译错误）。故把 `dedupe`+`normalize` 核心逻辑抄成独立小程序实测：
+
+```
+A 旧写法(/tmp/x 存在) -> len=2  FAIL   ← 复现了那条红
+B 新写法(TempDir)     -> len=1  PASS   ← 且保留的正是父路径
+```
+
+⇒ 同时**证伪了「`dedupe` 逻辑本身有 bug」**：逻辑是对的，坏的是测试的路径选择。
+
+**⇒ 可复用的判别式**：测试里出现**硬编码的绝对路径**且被测逻辑含
+`canonicalize`/`realpath`/`starts_with` 时，先 `ls -ld` 那个路径在不在。
+在 ⇒ 该测试是环境依赖的，换成 `TempDir`。
+（同类隐患：任何用 `/tmp/xxx` 固定串而非 `TempDir::new()` 的测试。）
+
+**遗留**：修复已写入工作树，但**未能跑 cargo test 验证**（他窗中间态挡住 test target）。
+下个窗口第一条命令：`cargo test -p neotrix --lib`，应见 `test_dedupe_parent_wins ... ok`
+且 `check-test-baseline.sh --strict` 转绿。
