@@ -251,15 +251,44 @@ impl EngineAdapter for RoutingEngine {
     ///    与其半支持（下游以为在流式、实则拿不到），不如显式报不支持。
     fn run_turn_stream_shaped(
         &self,
-        _prompt: &str,
-        _history: &[TranscriptItem],
-        _shape: &crate::nt_engine::CallerShape,
-        _on_delta: &mut dyn FnMut(&str),
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
     ) -> Result<EngineTurn, NtBotError> {
-        Err(NtBotError::Engine {
-            engine: self.engine_id().to_owned(),
-            reason: "route group does not support shaped streaming".to_owned(),
-        })
+        // ⭐ 与 `run_turn_stream` **逐字同构**：只有「还没吐出任何增量」时才可换成员，
+        //   一旦吐过就锁定该成员（换过去会把两段内容拼在一起，输出错乱且无法回退）。
+        //
+        // ⚠️ 我先前把本方法写成「一律拒绝」，理由是「failover 依赖整次成败」——
+        //    ⛔ 那个理由是错的：`run_turn_stream` 早就有 `produced` 标志解决了这个问题。
+        //    而「一律拒绝」是**真会打断使用**的：DSH/pi-ai 默认就发 `stream: true`，
+        //    模型挂在路由组上时对话会直接报错。
+        let mut last = None;
+        for idx in self.attempt_order() {
+            let mut produced = false;
+            let mut forward = |delta: &str| {
+                produced = true;
+                on_delta(delta);
+            };
+            match self.members[idx]
+                .engine
+                .run_turn_stream_shaped(prompt, history, shape, &mut forward)
+            {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if !produced && is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
     }
 
     fn probe(&self) -> Result<String, NtBotError> {
@@ -443,6 +472,75 @@ mod tests {
         calls: AtomicUsize,
     }
 
+    /// 可控流式行为的桩：正常滴若干增量 / 滴一下就炸 / 一个增量都没滴就炸。
+    struct StreamStub {
+        mode: &'static str,
+        chunks: Vec<&'static str>,
+    }
+    impl StreamStub {
+        fn chunks(chunks: Vec<&'static str>) -> Self { Self { mode: "ok", chunks } }
+        fn drip_then_fail(text: &'static str) -> Self { Self { mode: "drip", chunks: vec![text] } }
+        fn fail_before_any_delta() -> Self { Self { mode: "fail", chunks: Vec::new() } }
+    }
+    impl StreamStub {
+        fn shaped_turn(&self, prompt: &str, shape: &crate::nt_engine::CallerShape) -> EngineTurn {
+            EngineTurn {
+                assistant_text: format!(
+                    "shaped:{prompt}|tools={}|system={}",
+                    shape.tools.as_ref().map(|t| t.len()).unwrap_or(0),
+                    shape.system.as_deref().unwrap_or("")
+                ),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: None,
+                side_effects: Vec::new(),
+            }
+        }
+    }
+    impl EngineAdapter for StreamStub {
+        fn engine_id(&self) -> &str { "stream-stub" }
+        fn probe(&self) -> Result<String, NtBotError> { Ok("stream-stub ready".to_owned()) }
+        fn honors_caller_tools(&self) -> bool { true }
+        fn run_turn(&self, prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
+            Ok(self.shaped_turn(prompt, &crate::nt_engine::CallerShape::default()))
+        }
+        fn run_turn_shaped(
+            &self,
+            prompt: &str,
+            _history: &[TranscriptItem],
+            shape: &crate::nt_engine::CallerShape,
+        ) -> Result<EngineTurn, NtBotError> {
+            Ok(self.shaped_turn(prompt, shape))
+        }
+        fn run_turn_stream_shaped(
+            &self,
+            prompt: &str,
+            _history: &[TranscriptItem],
+            shape: &crate::nt_engine::CallerShape,
+            on_delta: &mut dyn FnMut(&str),
+        ) -> Result<EngineTurn, NtBotError> {
+            match self.mode {
+                // 一个增量都没吐就炸 ⇒ 允许调用方换成员重试。
+                "fail" => Err(NtBotError::Engine {
+                    engine: "stream-stub".to_owned(),
+                    reason: "transport error: connection refused".to_owned(),
+                }),
+                // 先滴后炸 ⇒ 已经吐过，调用方**不得**换成员。
+                "drip" => {
+                    for c in &self.chunks { on_delta(c); }
+                    Err(NtBotError::Engine {
+                        engine: "stream-stub".to_owned(),
+                        reason: "transport error: connection reset mid-stream".to_owned(),
+                    })
+                }
+                _ => {
+                    for c in &self.chunks { on_delta(c); }
+                    Ok(self.shaped_turn(prompt, shape))
+                }
+            }
+        }
+    }
+
     impl StubEngine {
         fn ok(model: &'static str) -> Self {
             Self {
@@ -522,6 +620,14 @@ mod tests {
         }
     }
 
+    fn stream_member(name: &str, engine: StreamStub) -> RouteMember {
+        RouteMember {
+            provider: name.to_owned(),
+            engine: Box::new(engine),
+            key_env: String::new(),
+        }
+    }
+
     /// ⭐ 真机回归（2026-10-12）：路由组**必须**把塑形下沉给成员。
     ///
     /// 这条断言是**真机跑出来的**：网关上带 `tools` 的请求被 400 掉，
@@ -561,28 +667,82 @@ mod tests {
         assert_eq!(turn.assistant_text, "shaped:Q|tools=1|system=DSH_SYS");
     }
 
-    /// ⛔ 路由组**不**支持塑形流式，必须显式报错而不是假装流式。
+    /// ⭐ 塑形流式必须**能用**——DSH/pi-ai 默认就发 `stream: true`，
+    /// 若这里一律拒绝，模型挂在路由组上时 DSH 的对话会直接报错。
+    /// （我先前正是这么写的，理由还是错的；真机接线时才暴露出来。）
     #[test]
-    fn 路由组对塑形流式显式拒绝而不是假装支持() {
+    fn 路由组支持塑形流式并把塑形下沉() {
         let e = RoutingEngine::new(
             "g",
             RouteMode::Order,
-            vec![member("a", StubEngine::ok("stub"))],
+            vec![stream_member("a", StreamStub::chunks(vec!["delta-1", "delta-2"]))],
         )
         .expect("engine");
-        let mut deltas = 0usize;
-        let mut sink = |_d: &str| {
-            deltas += 1;
+        let shape = crate::nt_engine::CallerShape {
+            system: Some("DSH_SYS".to_owned()),
+            tools: Some(vec![serde_json::json!({"type": "function"})]),
         };
-        let err = e
-            .run_turn_stream_shaped("Q", &[], &crate::nt_engine::CallerShape::default(), &mut sink)
-            .expect_err("必须显式拒绝");
-        assert!(
-            err.to_string().contains("shaped streaming"),
-            "错误要说清是流式塑形不支持，实际: {err}"
+        let mut seen: Vec<String> = Vec::new();
+        let turn = {
+            let mut sink = |d: &str| seen.push(d.to_owned());
+            e.run_turn_stream_shaped("Q", &[], &shape, &mut sink)
+                .expect("塑形流式应被成员处理")
+        };
+        assert_eq!(seen, vec!["delta-1", "delta-2"], "增量必须逐个透传");
+        assert_eq!(
+            turn.assistant_text,
+            "shaped:Q|tools=1|system=DSH_SYS",
+            "塑形必须真的下沉到成员"
         );
-        // ⛔ 关键：一个 delta 都不能吐 —— 吐了就是「假装在流式」。
-        assert_eq!(deltas, 0, "拒绝时不得吐出任何增量");
+    }
+
+    /// ⛔ 已吐过增量就**不得** failover —— 否则两段内容会被拼在一起，输出错乱。
+    #[test]
+    fn 路由组在吐过增量后不failover() {
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![
+                stream_member("a", StreamStub::drip_then_fail("partial")),
+                stream_member("b", StreamStub::chunks(vec!["from-b"])),
+            ],
+        )
+        .expect("engine");
+        let mut seen: Vec<String> = Vec::new();
+        let err = {
+            let mut sink = |d: &str| seen.push(d.to_owned());
+            e.run_turn_stream_shaped("Q", &[], &crate::nt_engine::CallerShape::default(), &mut sink)
+        }
+        .expect_err("吐过增量后失败必须如实报错，不能换成员重来");
+        assert_eq!(seen, vec!["partial"], "只应看到 a 的那段增量");
+        assert!(!seen.iter().any(|d| d == "from-b"), "⛔ 绝不能混入 b 的内容");
+        assert!(!err.to_string().is_empty(), "必须带错误说明");
+    }
+
+    /// ⛔ 反过来：**还没吐过**增量时仍可 failover（与 `run_turn_stream` 同规则）。
+    #[test]
+    fn 路由组在未吐增量时可failover() {
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![
+                stream_member("a", StreamStub::fail_before_any_delta()),
+                stream_member("b", StreamStub::chunks(vec!["from-b"])),
+            ],
+        )
+        .expect("engine");
+        let mut seen: Vec<String> = Vec::new();
+        let turn = {
+            let mut sink = |d: &str| seen.push(d.to_owned());
+            e.run_turn_stream_shaped("Q", &[], &crate::nt_engine::CallerShape::default(), &mut sink)
+                .expect("a 尚未吐增量即可换到 b")
+        };
+        assert_eq!(seen, vec!["from-b"], "增量必须来自 b");
+        // b 也是塑形桩：断言拿到的是 **b 处理的结果**（而非 a 的报错）。
+        assert_eq!(
+            turn.assistant_text, "shaped:Q|tools=0|system=",
+            "必须是 b 的塑形结果"
+        );
     }
 
     #[test]
