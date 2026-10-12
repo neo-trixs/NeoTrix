@@ -35,6 +35,18 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MARKER = "nt-unwired-spec"
+
+# 「本 struct 已有裁定、明确要求不得擅自接线」的信号短语。
+# 实测样本：`AdaptiveRagConfig` 四个字段被分档器判为 A 档（可接线），但其
+# struct 裁定**明确写了**「强行接线会替换现役 RRF ⇒ 回归检索质量」「正解需
+# owner 决策」「我**不擅自实施**」⇒ 分档器若不认这些短语，就会诱导后来者
+# （包括我自己）去改一处**前人已明确拒绝**的代码。
+ADJUDICATION_HINTS = (
+    "为什么不能直接接线",
+    "需 owner 决策",
+    "不擅自实施",
+    "见本 struct 裁定",
+)
 CRATES = ("crates", "neotrix-core")
 
 FIELD_RE = re.compile(r"^\s*pub\s+(\w+)\s*:")
@@ -92,10 +104,15 @@ def collect() -> list[dict]:
         mod_name = p.stem
         lines = text.splitlines()
         cur_struct = ""
+        adj_structs: set[str] = set()
         for i, line in enumerate(lines):
             ms = STRUCT_RE.match(line)
             if ms:
                 cur_struct = ms.group(1)
+                # 看该 struct 的前置 doc（含本行）是否写了「不得擅自接线」
+                window = "\n".join(lines[max(0, i - 40) : i + 1])
+                if any(h in window for h in ADJUDICATION_HINTS):
+                    adj_structs.add(cur_struct)
             if MARKER not in line:
                 continue
             field = ""
@@ -149,6 +166,9 @@ def collect() -> list[dict]:
                     (refs if attributed else unsure).append(qrel)
             same_name = len(defs_of.get(cur_struct, set())) if cur_struct else 1
             tier = "A" if refs else ("?.0" if unsure else ("B" if has_bin_surface(crate_root) else "C"))
+            if cur_struct in adj_structs:
+                # 已有裁定要求「不得擅自接线」⇒ 从任何可接线档里移出，单列。
+                tier = "?.1"
             if same_name > 1 and tier == "A":
                 # 同名歧义 ⇒ 「别处有引用」不能证明消费方就是这个类型。
                 tier = "A?"
@@ -160,6 +180,7 @@ def collect() -> list[dict]:
                     "refs": refs,
                     "unsure": unsure,
                     "same_name": same_name,
+                    "adjudicated": cur_struct in adj_structs,
                     "tier": tier,
                 }
             )
@@ -239,9 +260,10 @@ def find_stale_markers() -> list[dict]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
-    ap.add_argument("--tier", choices=["A", "A?", "?.0", "B", "C"], help="只看某一档")
+    ap.add_argument("--tier", choices=["A", "A?", "?.0", "?.1", "B", "C"], help="只看某一档")
     ap.add_argument("--stale", action="store_true",
                     help="只列**陈旧标注**：字段名在生产代码（排除测试）里被读，但标记仍在")
+    ap.add_argument("--top", type=int, default=0, help="按档内顺序列出前 N 条")
     args = ap.parse_args()
 
     if args.stale:
@@ -257,7 +279,7 @@ def main() -> int:
     all_items = collect()
     # ⛔ 档位集合必须包含 "A?"：漏掉会让总数比实际少一截（本轮实测 168→141，
     # 因为 A? 项未被计入却仍被当成"已分档"）。
-    TIERS = ("A", "A?", "?.0", "B", "C")
+    TIERS = ("A", "A?", "?.0", "?.1", "B", "C")
     counts = {t: sum(1 for it in all_items if it["tier"] == t) for t in TIERS}
     items = all_items
     if args.tier:
@@ -265,7 +287,8 @@ def main() -> int:
     prefix = "[rank]"
     print(
         f"{prefix} 合计 {sum(counts.values())} 条：A={counts['A']}(归因确凿) "
-        f"A?={counts['A?']}(同名类型) ?.0={counts['?.0']}(用到但归因不明) "
+        f"A?={counts['A?']}(同名类型) ?.0={counts['?.0']}(归因不明) "
+        f"?.1={counts['?.1']}(⚠️已有裁定要求不得擅自接线) "
         f"B={counts['B']} C={counts['C']}"
     )
     print(f"{prefix} 判据：A=struct 在本文件外被引用｜A?=同名类型多定义（按名分析不可靠，须人工判）｜B=无外部引用但有 CLI 表面｜C=纯内部字段")
@@ -278,6 +301,8 @@ def main() -> int:
         name = f"{it['struct']}::{it['field']}" if it["struct"] else it["field"] or "(未识别字段)"
         refs = ", ".join(Path(r).name for r in it["refs"][:3]) or "无"
         extra = f"，同名类型 {it['same_name']} 处" if it.get("same_name", 1) > 1 else ""
+        if it.get("adjudicated"):
+            extra += "，⚠️ 已有裁定：不得擅自接线"
         print(f"{prefix} [{it['tier']}] {name}  ← {it['file']}  (类型位置引用: {refs}{extra})")
     if args.tier and not items:
         print(f"{prefix} 该档无条目")
