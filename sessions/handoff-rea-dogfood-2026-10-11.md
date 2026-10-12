@@ -443,6 +443,35 @@ strict 是显式升级。沿用既有 `NEOBOT_*` env 约定，⛔ 不加 CLI 全
 「按分档批量接线」—— 连续 4 次候选被现场否决已经证明其产出率为零。
 
 
+## 4.17 第十五轮（批次 2：报告/状态类结构体）
+
+| 条目 | 裁定 | 证据 |
+|---|---|---|
+| `HealthTrend::compilation_stable` | **派生副本** | `monitor.rs:157` 的真实逻辑用 `last.compilation_ok`；本字段只是 :146 的拷贝，写入后无人读 |
+| `FileInfo::{has_unsafe, has_todos}` | **B 类：写入已实现、读取未实现** | 生产写入 `scanner.rs:260/261`（`has_todos: content.contains("TODO")…`）；`weakness.rs:374/375` 在 `mod tests`(337) 内不算。全仓无读取 |
+| `NetworkDiagnosticReport::has_issue` | **同上** | 生产写入 `monitor.rs:226`（字段简写，值取自局部变量 :173/193/198）；无读取 |
+| `MappingEntry::bidirectional` | **未实现** | grep 命中全是**同名噪音**（字符串字面量 `"bidirectional"`、文档里的「bidirectional dependencies」）|
+| `RemediationAction::reversible` | **未实现** | 命中是**另一个类型**的构造器 `ToolSpec::reversible(..)`（且在 tests 里）|
+
+### ⭐ 本批最重要的发现：字段名 grep 的噪音底噪很高
+
+`bidirectional` / `reversible` / `has_issue` 三个字段的 grep 命中**全部**是噪音：
+字符串字面量、别的类型的构造器、文档注释、甚至**同名局部变量**。
+⇒ **「这个字段有没有读点」不能靠 grep 回答**，必须看结构体字面量上下文。
+⇒ 我的分档器（按字段名 + 类型位置匹配）继承了这个底噪 ⇒ 分档只用于**收窄搜索**，
+最终判定必须读实现。
+
+### 分类学更新（4 类 → 6 类）
+
+1. 已裁定不得动（4 条：`AdaptiveRagConfig` 等）
+2. B 类·功能没做（实现里根本没有对应逻辑）
+3. B 类·**写入已实现、读取未实现**（新，`FileInfo` / `NetworkDiagnosticReport`）
+4. **派生副本**（新，活旋钮在另一字段/另一类型：`compilation_stable` ← `compilation_ok`、
+   `StreamingPipelineConfig.chunk_size` ← `DownloadConfig.max_chunk_bytes`）
+5. 重复债（活逻辑在同名异型上：`ProviderCapabilities` / `UnifiedModelEntry` 等）
+6. 真正可接线（**目前 0 条**）
+
+
 ## 5. 下一步
 
 1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
