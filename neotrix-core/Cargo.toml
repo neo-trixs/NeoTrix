@@ -72,6 +72,14 @@ path = "src/bin/experience.rs"
 name = "neotrix-reabin"
 path = "src/bin/nt_reabin.rs"
 
+# neoCLI 终端前端 (2026-10-12 吸收 ccch1mneyyy/dsh-TUI)。
+# run 走**既有** nt_tui_app / nt_stdin_human；migrate/status/reassemble 落在
+# l1_action::nt_neocli（三个吸收子模块的生产消费方）。
+# 落账见 docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md。
+[[bin]]
+name = "neocli"
+path = "src/bin/nt_neocli.rs"
+
 [[bin]]
 name = "ntcode"
 path = "src/bin/ntcode.rs"
@@ -93,6 +101,9 @@ nt_core_capability_tree = { workspace = true }
 neotrix-neobot = { workspace = true }
 nt-computer-cdp = { workspace = true, optional = true }
 thiserror = "1"
+# NTS-C02：库用 thiserror，**二进制用 anyhow + `.context()`**。
+# 2026-10-12 为 neocli bin 新增（anyhow 早已在依赖图中，此处升为直接依赖）。
+anyhow = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
@@ -100,7 +111,10 @@ tokio = { workspace = true }
 tokio-stream = "0.1"
 fs2 = "0.4"
 chrono = { workspace = true }
-uuid = { workspace = true }
+# nt_neocli_migrate 用 UUIDv5（name-based, SHA-1）派生确定性目标会话 id ——
+# 上游 dsh-TUI「one deterministic UUID per source conversation」的幂等去重即靠它。
+# v5 是**追加** feature，不改变既有 v4/serde 行为。
+uuid = { workspace = true, features = ["v5"] }
 tempfile = "3"
 dirs = { workspace = true }
 ureq = { version = "2", optional = true }
