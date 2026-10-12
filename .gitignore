@@ -75,6 +75,10 @@ __pycache__/
 # NeoTrix local capability registry (runtime state, not source)
 .neotrix/capability_registry.json
 
+# nt_edit_guard.py 的会话状态机 (含 claimed_at 时间戳 + 文件 mtime,
+# 属运行时状态非源码; 入库只会制造每次提交都漂移的噪声)。
+.neotrix/edit_claims.json
+
 # Bazel workspace artifacts (neotrix-ios)
 bazel-bin
 bazel-out
