@@ -38,6 +38,35 @@ jobs:
         run: python3 scripts/ops/check_capability_liveness.py
       - name: Unwired-spec ratchet (新增未接线规格即红)
         run: python3 scripts/ops/check_unwired_spec_ratchet.py
+      - name: build neobot (STRICT 闸门冒烟需要真实二进制)
+        run: cargo build -p neotrix-neobot --bin neobot
+      # STRICT 闸门**双向**验证：只跑「空目录不拦」等于没证明 ——
+      # 恒不拦的门和恒拦的门同样是坏门。两条都必须过：
+      #   ① 空 data_dir ⇒ 退出 0（不误拦）
+      #   ② 构造 Blocking 级（mcp.json 读不了）⇒ 退出 2（会拦）
+      - name: NEOBOT_STRICT gate (不误拦)
+        env:
+          NEOBOT_STRICT: "1"
+        run: |
+          D=$(mktemp -d)
+          NEOBOT_DATA_DIR="$D" ./target/debug/neobot routine sweep
+          echo "ok: 空 data_dir 未被误拦"
+      - name: NEOBOT_STRICT gate (会拦)
+        env:
+          NEOBOT_STRICT: "1"
+        run: |
+          D=$(mktemp -d)
+          printf 'x' > "$D/mcp.json" && chmod 000 "$D/mcp.json"
+          set +e
+          NEOBOT_DATA_DIR="$D" ./target/debug/neobot routine sweep
+          rc=$?
+          set -e
+          chmod 644 "$D/mcp.json" || true
+          if [ "$rc" -ne 2 ]; then
+            echo "FAIL: 期望退出码 2（Blocking 级拦停），实得 $rc"
+            exit 1
+          fi
+          echo "ok: Blocking 级确实拦停（退出码 2）"
       - name: nt-audit unit tests
         run: cargo test -p neotrix-audit
       - name: nt-audit CLI smoke
