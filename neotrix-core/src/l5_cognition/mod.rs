@@ -4,6 +4,10 @@
 pub mod traits;
 pub mod nt_core;
 pub mod nt_mind;
+// 2026-10-13 合并裁决：两个 L5 核心（nt_crystal_core / nt_mind）互不引用，
+// 用户裁决「合并」。本模块是**合并边界**——登记 16 个跨核同名类型并逐项裁决，
+// 不搬代码、不改消费者。详见 ADR-L5-CORE-MERGE-2026-10-13.md。
+pub mod nt_l5_core_bridge;
 /// L1 Facade — consolidated re-export facade
 pub mod l1_facade;
 /// L5 → L0 error conversions (moved from l0_substrate to respect L0 ← L5 direction)

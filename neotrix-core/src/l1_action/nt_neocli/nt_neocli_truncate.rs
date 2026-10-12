@@ -29,10 +29,11 @@
 //!
 //! ## Safety
 //!
-//! 纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
+// 纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 //! 所有切分都校验 char boundary ⇒ 不会在多字节字符中间切断。
 
-use crate::l1_action::nt_neocli::nt_neocli_status::ContextReadout;
+#[cfg(test)]
+use super::ContextReadout;
 
 // ============================================================================
 // 尾部截断（段落成行）
