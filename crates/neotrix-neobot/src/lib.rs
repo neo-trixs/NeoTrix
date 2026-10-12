@@ -99,6 +99,8 @@ pub mod nt_surface;
 #[cfg(test)]
 mod nt_testutil;
 pub mod nt_token_guard;
+/// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。
+pub mod nt_tool_evidence;
 pub mod nt_types;
 pub mod nt_vision;
 pub mod nt_web;
@@ -121,6 +123,9 @@ pub use nt_agent::run_local_turn;
 pub use nt_agent::run_local_turn_as;
 pub use nt_agent::run_local_turn_stream;
 pub use nt_agent::run_local_turn_stream_as;
+pub use nt_assembly_audit::{
+    AssemblyAudit, CapabilityAudit, ChannelAudit, ContractAuditView, SurfaceAudit,
+};
 pub use nt_audit::{redact_detail, AuditDecision, AuditEvent};
 // ── 能力市场门面（2026-10-06）──────────────────────────────────────────
 // 此前 capability 三模块只有 `pub mod`、**无 `pub use`** ⇒ 外部消费者

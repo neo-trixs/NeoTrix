@@ -34,7 +34,7 @@
 
 use crate::nt_error::NtBotError;
 use crate::nt_plugins::ProcessAuthority;
-use crate::nt_types::{ToolCall, ToolResult};
+use crate::nt_types::ToolCall;
 
 /// 派遣请求 — 封装一次工具调用的全部输入。
 pub struct DispatchRequest<'a> {
@@ -169,7 +169,7 @@ impl DispatchSpine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nt_types::ToolCall;
+    use crate::nt_types::{ToolCall, ToolResult};
 
     fn call(name: &str) -> ToolCall {
         ToolCall {
