@@ -20,8 +20,14 @@ R-P79 的判据是「外部技术必须同会话接到生产可用，否则不�
 对**指定的能力模块**，列出其中 `pub fn` 里**生产调用方为零**的那些。
 判据是**调用点计数**，不是「看起来有没有用」。
 
-- **棘轮语义**：只有**新增**的零调用项才报错（`PASS 0 new`），与
-  `check-layer-deps.sh` 同款。已知项登记在 `ALLOW` 里并写明理由。
+- **判据强度：绝对，不是棘轮**（2026-10-12 自我更正）。出口是
+  `return 1 if violations else 0`（`:227`）——**任何**未豁免的零调用项即红，
+  不设基线文件。`ALLOW` 是**豁免登记表**（豁免必须写理由，且**每次运行都逐条打印**
+  ⇒ 不静默），不是棘轮基线。
+  ⛔ 原文此处写的是「棘轮语义：只有新增的才报错（`PASS 0 new`），与
+  `check-layer-deps.sh` 同款」——**与代码不符**。这正是
+  `docs/adr/0006-decision-landing-anchor.md` 立门要抓的「文档说 A、代码做 B」，
+  故按事实改写而非补一个基线文件（受盯模块就这几个，基线只会变成攒债容器）。
 - 只扫两个 crate（`neotrix-neobot` / `neotrix-core`），与 `check_tool_entrypoints.py`
   同边界；仓外消费者不可见，故 `ALLOW` 里允许写「对外 API」并注明。
 
@@ -217,9 +223,9 @@ def main() -> int:
                 print(f"{prefix}   x {path}::{name}")
             print(f"{prefix} 处置二选一：① 同会话接到生产（R-P79）；② 登记进 ALLOW 并写明理由。")
         else:
-            print(f"{prefix} PASS 0 new —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）。")
+            print(f"{prefix} PASS —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）；绝对判据，无基线")
     else:
-        print(f"{prefix} PASS 0 new —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）。")
+        print(f"{prefix} PASS —— 受盯模块的 pub fn 均有生产调用方（或已登记豁免）；绝对判据，无基线")
 
     for name, why in sorted(allowed):
         print(f"{prefix}   = 已登记豁免 {name}：{why}")

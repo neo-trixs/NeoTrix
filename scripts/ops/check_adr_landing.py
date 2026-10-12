@@ -38,10 +38,23 @@ repository where that is cloned」** —— 落地不是自称，是有一个能
   描述本门读不到（要读全文散文做语义判定）。第 4 条只兜住**索引**这一机械面。
 - **不改任何文件**：纯只读（open/read/subprocess git cat-file）。无写操作。
 
-# 棘轮语义
+# 判据强度：**绝对**，不是棘轮（2026-10-12 自我更正）
 
-与 `check-layer-deps.sh` / `check_capability_liveness.py` 同款：`PASS 0 new`。
-已知违反项登记在 `ALLOW` 里并写明理由；理由必填。
+初版此处写的是「棘轮语义 / 与 check-layer-deps.sh 同款 / 已知违反项登记在 `ALLOW` 里」，
+⛔ **代码里既没有 `ALLOW` 也没有 baseline**：出口是 `return 1 if violations else 0`
+（`:309`），任何一条违反即红。**那段文字描述的是一个不存在的机制** ——
+而这恰恰是 `docs/adr/0006-decision-landing-anchor.md` 立门要抓的那一类
+（「文档说 A、代码做 B」）。故改为陈述实际行为：
+
+- **绝对判据**：不设基线文件，也不豁免表；不通过就是红。
+- 为什么不做棘轮：真棘轮要引入第二个真相源（baseline 文件），而本门的
+  违反项数是个位数、且**每一条都要求当场修**（ADR 状态要么对、要么它自称的
+  状态是错的）。基线在这里只会变成「攒着不修」的容器。
+- 若将来某个真违反**短期内不修**（而要留档），那时的正确做法是**在 ADR 自身里
+  写明它没落地**（`status: proposed` 就是「没落地」的诚实写法），
+  而不是给门加豁免表。
+- 非空性证明：`--selftest`（合成夹具，不碰仓内文件）；
+  CI 侧另有 `scripts/probes/nt_adr_landing.sh` 注入真违规。
 
 # 用法
 
@@ -301,9 +314,9 @@ def main() -> int:
             for name, msg in violations:
                 print(f"{prefix}   x {name}: {msg}")
         else:
-            print(f"{prefix} PASS 0 new —— {len(files)} 篇 ADR 的状态与可验产物一致。")
+            print(f"{prefix} PASS —— {len(files)} 篇 ADR 的状态与可验产物一致（绝对判据，无基线）。")
     else:
-        print(f"{prefix} PASS 0 new —— {len(files)} 篇 ADR 的状态与可验产物一致。")
+        print(f"{prefix} PASS —— {len(files)} 篇 ADR 的状态与可验产物一致（绝对判据，无基线）。")
     print(f"{prefix} 边界：只读 frontmatter + 索引字面；不读散文里的引用（ADR-0004 那类"
           f"「proposed 却被称为生产形态」本门兜不住，见缺口登记）")
     return 1 if violations else 0

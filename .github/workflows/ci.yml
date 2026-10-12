@@ -164,6 +164,27 @@ jobs:
       - name: "Claims-numbers gate (docs asserting numbers the code refutes)"
         run: bash scripts/check-claims-numbers.sh --strict
 
+      # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
+      # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
+      # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。
+      #
+      # ⛔ 这两道门**刻意不进 `scripts/gate-registry.tsv`**（实测 2026-10-12）：
+      #   元门 `check-gate-satisfiable.sh` 的发现口径是
+      #   `scripts/check-*.sh` 且文件含字面 `--strict`，再用 `bash <gate> --strict` 探测。
+      #   本仓这两道门是 `scripts/ops/*.py`、无 `--strict` ⇒
+      #     · 不在发现范围 ⇒ 登记了也**永远不会被探测**（登记 = 假的「已审」印象）；
+      #     · 若扩了发现范围，`bash <py> --strict` 返回 2 ⇒ 元门会把它
+      #       判成「恒红的门」，即 ci.yml 上方那段注释警告的**指控错了对象**。
+      #   ⇒ 非空性改由**本处显式跑探针**承担，登记留待元门支持 .py 门之后（需 SIM）。
+      - name: "Capability-liveness probe (inject a dead pub fn; the gate must go red)"
+        run: bash scripts/probes/nt_capability_liveness.sh
+      - name: "Capability-liveness gate (R-P79: exported != wired; now sees impl-based modules)"
+        run: python3 scripts/ops/check_capability_liveness.py
+      - name: "ADR-landing probe (inject landed-without-commits; the gate must go red)"
+        run: bash scripts/probes/nt_adr_landing.sh
+      - name: "ADR-landing gate (landed needs a verifiable commit; every ADR indexed)"
+        run: python3 scripts/ops/check_adr_landing.py
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:

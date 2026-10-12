@@ -322,6 +322,28 @@ truth-surface-strict:
 truth-surface-baseline:
 	bash scripts/check-truth-surface.sh --update-baseline
 
+# ── 记忆层两道门 (2026-10-12, ADR-0006 + SIM-54) ────────────────────────
+# ⛔ 刻意**不进 audit-all**：那个 target 用 ';' 串联、只取最后一条 rc，
+#   加进去等于既不被阻断也不被计数（同 cli-plugin-descriptors 的处置口径）。
+# ⚠️ 两道门都有「文档说 A、代码做 B」的历史（已自我更正）：
+#   ① 活性门曾声称「棘轮」而实现是绝对判据，且对整体写成 impl 的能力结构性隐形；
+#   ② ADR 门曾声称有 ALLOW 豁免表而代码里根本没有。⇒ 非空性靠**探针**证明，
+#   不靠门自己的文案。探针会写仓内文件再还原（trap）⇒ 脏树上跑会被元门拒绝。
+capability-liveness:
+	python3 scripts/ops/check_capability_liveness.py
+
+capability-liveness-probe:
+	bash scripts/probes/nt_capability_liveness.sh
+
+adr-landing:
+	python3 scripts/ops/check_adr_landing.py
+
+adr-landing-probe:
+	bash scripts/probes/nt_adr_landing.sh
+
+# 两道门一起验（探针在前：先证明门非空，再真判）
+memory-gates: capability-liveness-probe capability-liveness adr-landing-probe adr-landing
+
 # 安全接线门禁 (2026-10-05; 零编译成本, 纯 Python 文本分析)
 # 卡"造了资产但没人调用" —— truth-surface 与 check-ext-wiring.py 都看不见的第四类:
 #   · ORPHAN_MODULE 目录有 .rs 却无任何 mod 声明 ⇒ 从未编译 (1,492 行的
@@ -442,7 +464,7 @@ cli-plugin-descriptors-strict:
 cli-plugin-descriptors-self-test:
 	bash scripts/check-cli-plugin-descriptors.sh --self-test
 
-.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test
+.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe memory-gates
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:

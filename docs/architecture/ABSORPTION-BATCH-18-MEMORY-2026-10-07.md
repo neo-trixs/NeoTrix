@@ -12,6 +12,17 @@
 
 【实测】`raw.githubusercontent.com` 逐仓 × {main,master} × {LICENSE,LICENSE.md,LICENSE.txt,COPYING} 取首行：
 
+> ⚠️⚠️ **2026-10-12 修正：上面这句「取首行」的方法本身有缺陷，本表数据不受影响。**
+> `head -1` 对**标题行带缩进**的许可无效 —— Apache-2.0 的首行是
+> `                                 Apache License`（整行空格缩进），
+> `head -1 | head -c N` 看起来就是空白。
+> 2026-10-12 实测：照此复跑 `tester-army/e2e` 会被**误判成「首行空 ⇒ 疑似无 LICENSE」**，
+> 而它实为 Apache-2.0（本表的记录是对的，错的是探针）。
+> ⇒ **正确取法：取首个非空行**
+> （`grep -m1 '[^[:space:]]'`），或用 SPDX 关键字（`Apache|MIT|GPL|BSD`）全文匹配。
+> 任何以「首行为空」为据的许可判定都应视为**未判定**，重取。
+> —— 记录在此是因为 B10.4 要求「记录不撒谎」，而**错的探针会让诚实的记录看起来像撒谎**。
+
 | 许可档 | 仓 | 数 |
 |---|---|---|
 | ✅ **Apache-2.0** | `mem0ai/mem0` `getzep/graphiti` `topoteretes/cognee` `NevaMind-AI/memU` `CaviraOSS/OpenMemory` `letta-ai/letta` `letta-ai/letta-code` `olow304/memvid` `ix-infrastructure/Ix` `elstongun/leviathan` `tester-army/e2e` `TauricResearch/TradingAgents` | **12** |
