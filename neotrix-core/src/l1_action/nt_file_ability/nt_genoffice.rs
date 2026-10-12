@@ -14,7 +14,11 @@
 //!   嵌入。
 //!
 //! 入口：`genoffice_bin()` → `genoffice_*` 系列 typed wrapper →
-//! `GenOfficeCapability`（实现 `crate::l0_substrate::nt_core_capability_types::UnifiedCapability`）。
+//! `GenOfficeBackend`（实现 [`super::nt_office_plugin::OfficeBackend`]）。
+//!
+//! ⛔ 本模块**不再持有** `UnifiedCapability` 实现：office 能力面已统一收到
+//! [`super::nt_office_plugin`]（一张 op 表 + 后端链），这里只做「genOffice 后端」的
+//! CLI 适配。两个能力实现并排存在会让同一份调用代码在后端间漂移。
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -82,7 +86,7 @@ pub fn genoffice_available() -> bool {
     genoffice_bin().is_some()
 }
 
-fn is_executable(p: &std::path::Path) -> bool {
+pub(crate) fn is_executable(p: &std::path::Path) -> bool {
     match std::fs::metadata(p) {
         Ok(m) => {
             // unix: 有任意执行位即可
@@ -100,7 +104,7 @@ fn is_executable(p: &std::path::Path) -> bool {
     }
 }
 
-fn which_on_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn which_on_path(name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(name);
@@ -487,7 +491,16 @@ pub fn genoffice_build_args(
             }
             t if t.starts_with("--") => {
                 let key = &t[2..];
-                if let Some(v) = kv.get(key).filter(|v| !v.is_empty()) {
+                // ⛔ Kv 文档键用下划线（`dry_run`），而 CLI flag 用连字符（`--dry-run`）。
+                //   只按连字符查 ⇒ 调用方按文档传 `dry_run` 时**静默丢失该 flag**
+                //   ⇒ `docs_apply`/`sheet_apply` 会**真的改盘**（本模块的 e2e 一直
+                //   以为自己在 dry-run）。故两种拼写都认，连字符优先。
+                let underscored = key.replace('-', "_");
+                let found = kv
+                    .get(key)
+                    .or_else(|| kv.get(&underscored))
+                    .filter(|v| !v.is_empty());
+                if let Some(v) = found {
                     args.push(format!("--{key}"));
                     args.push(v.clone());
                 }
@@ -499,107 +512,10 @@ pub fn genoffice_build_args(
     Ok(args)
 }
 
-use crate::l0_substrate::nt_core_capability_types as core_cap;
+// ─── 后端适配 ────────────────────────────────────────────────────────────
 
-/// genoffice 文档引擎能力。输入/输出走 `CapabilityInput::Kv` /
-/// `CapabilityOutput::Kv`（`op` → JSON 解析 → stdout），避免侵入共享类型枚举。
-pub struct GenOfficeCapability;
-
-impl GenOfficeCapability {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for GenOfficeCapability {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl core_cap::UnifiedCapability for GenOfficeCapability {
-    fn meta(&self) -> core_cap::CapabilityMeta {
-        core_cap::CapabilityMeta {
-            id: "nt-file-genoffice".to_string(),
-            name: "GenOffice Document Engine".to_string(),
-            layer: core_cap::Layer::L1Action,
-            domain: core_cap::Domain::NtFileAbility,
-            version: "1.0.0".to_string(),
-            description: "genoffice 文档引擎（docx/xlsx/pptx/pdf/markdown/html 读写转换渲染），AI 移除、由 NeoTrix 核心编排".to_string(),
-            tags: vec![
-                "genoffice".to_string(),
-                "docx".to_string(),
-                "xlsx".to_string(),
-                "pptx".to_string(),
-                "pdf".to_string(),
-                "markdown".to_string(),
-                "html".to_string(),
-            ],
-            status: core_cap::CapabilityStatus::Healthy,
-            metrics: core_cap::CapabilityMetrics::default(),
-            cost_weight: 0.0,
-            priority: 1.0,
-        }
-    }
-
-    fn health(&self) -> core_cap::CapabilityHealth {
-        core_cap::CapabilityHealth {
-            state: if genoffice_available() {
-                core_cap::CapabilityState::Healthy
-            } else {
-                core_cap::CapabilityState::Disabled
-            },
-            success_rate: 1.0,
-            avg_latency_ms: 0.0,
-            last_called: None,
-            call_count: 0,
-        }
-    }
-
-    /// `CapabilityInput::Kv` 约定：
-    /// - `op`：见 [`genoffice_ops`]（覆盖 genoffice 全部本地文档能力）
-    /// - 其余 key 按 [`GENOFFICE_OP_TABLE`] 模板提供（`path`/`input`/`to`/`out`/
-    ///   `type`/`from`/`ops`/`spec`/`outline`/`sheet`/`range`/`full`/`comments`/
-    ///   `revisions`/`dry_run`/`cells`/`formats`/`units`/`slide`/`scale`/`page`/
-    ///   `template`/`data`/`strict`/`domain`/`group`）
-    ///
-    /// 输出 `CapabilityOutput::Kv` `{ "stdout": "<genoffice 的 JSON>" }`。
-    fn execute(
-        &self,
-        input: core_cap::CapabilityInput,
-    ) -> Result<core_cap::CapabilityOutput, core_cap::CapabilityError> {
-        let map = match input {
-            core_cap::CapabilityInput::Kv(m) => m,
-            other => {
-                return Err(core_cap::CapabilityError::UnsupportedInput(format!(
-                    "expected Kv input, got {other:?}"
-                )))
-            }
-        };
-        let op = map.get("op").cloned().unwrap_or_default();
-
-        // 模板化构造：缺必需参数在此 fail-closed（不进 subprocess）
-        let owned = match genoffice_build_args(&op, &map) {
-            Ok(a) => a,
-            Err(e) => return Err(core_cap::CapabilityError::UnsupportedInput(e.to_string())),
-        };
-        let args: Vec<&str> = owned.iter().map(|s| s.as_str()).collect();
-        let raw = run_genoffice_json(&args);
-
-        match raw {
-            Ok(v) => Ok(core_cap::CapabilityOutput::Kv({
-                let mut m = std::collections::HashMap::new();
-                m.insert("stdout".to_string(), v.to_string());
-                m
-            })),
-            Err(e) => Err(core_cap::CapabilityError::ExecutionFailed(e.to_string())),
-        }
-    }
-
-    fn supports(&self, input: &core_cap::CapabilityInput) -> bool {
-        matches!(input, core_cap::CapabilityInput::Kv(m) if m.contains_key("op"))
-    }
-}
+/// `GenOfficeBackend` 需要的「取/存 stdout」在插件模块里统一包装；
+/// 本模块只暴露 typed wrapper + 参数模板，故无额外胶水。
 
 // ─── 测试 ────────────────────────────────────────────────────────────────
 
@@ -619,43 +535,9 @@ mod tests {
         let _ = genoffice_available();
     }
 
-    #[test]
-    fn capability_meta_wellformed() {
-        let cap = GenOfficeCapability::new();
-        let m = cap.meta();
-        assert_eq!(m.id, "nt-file-genoffice");
-        assert_eq!(m.domain, core_cap::Domain::NtFileAbility);
-        assert!(m.tags.iter().any(|t| t == "genoffice"));
-    }
 
-    #[test]
-    fn supports_requires_op_key() {
-        let cap = GenOfficeCapability::new();
-        let mut kv = std::collections::HashMap::new();
-        kv.insert("op".to_string(), "info".to_string());
-        assert!(cap.supports(&core_cap::CapabilityInput::Kv(kv)));
 
-        let empty = std::collections::HashMap::new();
-        assert!(!cap.supports(&core_cap::CapabilityInput::Kv(empty)));
 
-        assert!(!cap.supports(&core_cap::CapabilityInput::Text("x".into())));
-    }
-
-    #[test]
-    fn execute_rejects_bad_input() {
-        let cap = GenOfficeCapability::new();
-        let r = cap.execute(core_cap::CapabilityInput::Text("hi".into()));
-        assert!(r.is_err());
-    }
-
-    #[test]
-    fn execute_unknown_op_rejected() {
-        let cap = GenOfficeCapability::new();
-        let mut kv = std::collections::HashMap::new();
-        kv.insert("op".to_string(), "does_not_exist".to_string());
-        let r = cap.execute(core_cap::CapabilityInput::Kv(kv));
-        assert!(r.is_err());
-    }
 
     // ─── op 表：派发层能力面的真源 ────────────────────────────────
 
@@ -746,6 +628,40 @@ mod tests {
         );
     }
 
+    /// ⛔ 变异证据：删掉 [`genoffice_build_args`] 里 `--` 分支的下划线回落
+    /// ⇒ 本用例**必须变红**。判据来自「Kv 键用下划线、CLI flag 用连字符」，
+    /// 不加回落时 `dry_run` 会被静默丢弃 ⇒ dry-run 变成**真写盘**。
+    #[test]
+    fn dry_run下划线键必须编译出flag() {
+        let mut kv = std::collections::HashMap::new();
+        kv.insert("path".to_string(), "a.docx".to_string());
+        kv.insert("ops".to_string(), "o.json".to_string());
+        kv.insert("dry_run".to_string(), "1".to_string());
+        let args = genoffice_build_args("docs_apply", &kv).expect("应成功");
+        assert!(
+            args.windows(2).any(|w| w == ["--dry-run", "1"]),
+            "文档键 `dry_run` 必须编译出 `--dry-run 1`，实得 {args:?}"
+        );
+        // 连字符写法仍要认（向后兼容）
+        let mut kv2 = kv.clone();
+        kv2.remove("dry_run");
+        kv2.insert("dry-run".to_string(), "1".to_string());
+        let args2 = genoffice_build_args("docs_apply", &kv2).expect("应成功");
+        assert!(
+            args2.windows(2).any(|w| w == ["--dry-run", "1"]),
+            "连字符键仍须被认，实得 {args2:?}"
+        );
+        // 不给就不该凭空造 flag
+        let mut kv3 = std::collections::HashMap::new();
+        kv3.insert("path".to_string(), "a.docx".to_string());
+        kv3.insert("ops".to_string(), "o.json".to_string());
+        let args3 = genoffice_build_args("docs_apply", &kv3).expect("应成功");
+        assert!(
+            !args3.iter().any(|a| a == "--dry-run"),
+            "无 dry_run 键时不得凭空加 flag，实得 {args3:?}"
+        );
+    }
+
     /// 端到端：真实 spawn genoffice 二进制跑 `info` + `convert`。
     /// 未安装二进制时整个用例跳过（不失败），与 mdream `Option` 适配器同型。
     #[test]
@@ -784,6 +700,7 @@ mod tests {
 #[cfg(test)]
 mod op_dispatch_e2e {
     use super::*;
+    use super::super::nt_office_plugin::OfficePluginCapability;
     use crate::l0_substrate::nt_core_capability_types as ct;
     use crate::l0_substrate::nt_core_capability_types::UnifiedCapability as _;
 
@@ -856,7 +773,7 @@ mod op_dispatch_e2e {
             None,
             &xlsx,
         );
-        let cap = GenOfficeCapability::new();
+        let cap = OfficePluginCapability::new();
         let m = |pairs: &[(&str, &str)]| -> std::collections::HashMap<String, String> {
             let mut kv = std::collections::HashMap::new();
             for (k, v) in pairs {

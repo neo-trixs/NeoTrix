@@ -332,7 +332,7 @@ mod tests {
         add(
             &mut sp,
             CapabilityDescriptor::new(
-                "NT-ACT::nt_file_ability::genoffice",
+                "NT-ACT::nt_file_ability::office",
                 "Office 文档引擎：docx/xlsx/pptx/pdf/markdown 读写转换与渲染",
             )
             .with_tags(&["docx", "xlsx", "pptx", "pdf", "office", "stage:1"])
@@ -378,8 +378,8 @@ mod tests {
 
     #[test]
     fn 工具名唯一且合法() {
-        let a = tool_name("NT-ACT::nt_file_ability::genoffice");
-        let b = tool_name("NT-ACT::nt_file_ability::genoffice2");
+        let a = tool_name("NT-ACT::nt_file_ability::office");
+        let b = tool_name("NT-ACT::nt_file_ability::office2");
         assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c)), "{a}");
         assert_ne!(a, b, "不同 id 必须产出不同工具名（审计阻断①）");
         // 超长 id 截断后仍唯一
@@ -435,7 +435,11 @@ mod tests {
         let sp = spine();
         let hit = project_tools(&sp, "把这个 docx 转成 pdf", 1.0, 10);
         assert!(!hit.is_empty(), "相关 query 必须摆出工具");
-        assert!(hit.iter().any(|(_, m)| m.id.contains("genoffice")), "{:?}", hit);
+        assert!(
+            hit.iter().any(|(_, m)| m.id == "NT-ACT::nt_file_ability::office"),
+            "office 能力必须被摆出来（用完整 id 断言，避免 contains 误匹配）: {:?}",
+            hit.iter().map(|(_, m)| &m.id).collect::<Vec<_>>()
+        );
         let miss = project_tools(&sp, "今天天气怎么样", 1.0, 10);
         assert!(miss.is_empty(), "无关 query 不得摆工具（宁缺毋滥）");
     }
@@ -471,7 +475,10 @@ mod tests {
         assert_eq!(a, b, "同输入必须同输出（可回放）");
         // stage:0 的插件应排在 stage:1 之前
         let pos_render = a.iter().position(|s| s.id.contains("render")).expect("插件在链里");
-        let pos_gen = a.iter().position(|s| s.id.contains("genoffice")).expect("genoffice 在链里");
+        let pos_gen = a
+            .iter()
+            .position(|s| s.id == "NT-ACT::nt_file_ability::office")
+            .expect("office 能力在链里");
         assert!(pos_render < pos_gen, "stage 小的应在前：{a:?}");
     }
 
@@ -487,7 +494,7 @@ mod tests {
     #[test]
     fn 工具名映射可精确回查() {
         let ds = vec![
-            CapabilityDescriptor::new("NT-ACT::nt_file_ability::genoffice", "x"),
+            CapabilityDescriptor::new("NT-ACT::nt_file_ability::office", "x"),
             CapabilityDescriptor::new("NT-MIND::trade::trade_quote_negotiation", "y"),
         ];
         let idx = tool_name_index(&ds);

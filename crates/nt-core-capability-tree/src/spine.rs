@@ -540,7 +540,7 @@ mod tests {
     fn executability由登记事实派生() {
         let mut sp = Spine::new();
         // genoffice 在清单里声明为 Executable
-        let id = "NT-ACT::nt_file_ability::genoffice";
+        let id = "NT-ACT::nt_file_ability::office";
         assert_eq!(
             crate::market::manifest_entry(id).map(|e| e.executability),
             Some(Executability::Executable),
@@ -588,7 +588,7 @@ mod tests {
         struct Bad;
         impl CapabilityExecutor for Bad {
             fn descriptor(&self) -> CapabilityDescriptor {
-                CapabilityDescriptor::new("NT-ACT::nt_file_ability::genoffice", "坏掉的")
+                CapabilityDescriptor::new("NT-ACT::nt_file_ability::office", "坏掉的")
             }
             fn execute(&self, _i: Value, _s: &str) -> BoxFuture<'static, Result<Value, String>> {
                 Box::pin(async { Ok(Value::Null) })
@@ -599,19 +599,19 @@ mod tests {
         }
         let mut sp = Spine::new();
         sp.register(Arc::new(Bad)).unwrap();
-        assert_eq!(sp.executability("NT-ACT::nt_file_ability::genoffice"), Executability::DeclaredOnly);
+        assert_eq!(sp.executability("NT-ACT::nt_file_ability::office"), Executability::DeclaredOnly);
     }
 
     /// 脊柱是**唯一真源**：派发与上架读同一份 ⇒ 不可能再分叉。
     #[test]
     fn 派发与上架读同一份() {
         let mut sp = Spine::new();
-        sp.register(exec_ok("NT-ACT::nt_file_ability::genoffice")).unwrap();
-        assert!(sp.contains("NT-ACT::nt_file_ability::genoffice"));
-        assert!(sp.dispatchable_ids().contains(&"NT-ACT::nt_file_ability::genoffice".to_owned()));
-        let d = sp.descriptor("NT-ACT::nt_file_ability::genoffice").expect("描述可得");
+        sp.register(exec_ok("NT-ACT::nt_file_ability::office")).unwrap();
+        assert!(sp.contains("NT-ACT::nt_file_ability::office"));
+        assert!(sp.dispatchable_ids().contains(&"NT-ACT::nt_file_ability::office".to_owned()));
+        let d = sp.descriptor("NT-ACT::nt_file_ability::office").expect("描述可得");
         assert!(!d.id.is_empty());
-        assert!(matches!(sp.health("NT-ACT::nt_file_ability::genoffice"), Some(CapabilityHealth::Healthy)));
+        assert!(matches!(sp.health("NT-ACT::nt_file_ability::office"), Some(CapabilityHealth::Healthy)));
     }
 
     #[test]

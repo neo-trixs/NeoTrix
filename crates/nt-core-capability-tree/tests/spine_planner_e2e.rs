@@ -84,7 +84,7 @@ fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
 fn demo_spine() -> Spine {
     let mut sp = Spine::new();
     sp.register(std::sync::Arc::new(CountingExec::new(
-        "NT-ACT::nt_file_ability::genoffice",
+        "NT-ACT::nt_file_ability::office",
         &["docx", "xlsx", "pptx", "pdf", "office", "stage:1"],
         "office/document-engine",
     )))
@@ -126,7 +126,7 @@ fn 脊柱到执行形成闭环() {
         "脚手架登记后仍须是 Scaffold"
     );
     assert_eq!(
-        sp.executability("NT-ACT::nt_file_ability::genoffice"),
+        sp.executability("NT-ACT::nt_file_ability::office"),
         nt_core_capability_tree::market::Executability::Executable,
         "登记且健康 ⇒ Executable"
     );
@@ -142,7 +142,7 @@ fn 脊柱到执行形成闭环() {
     let tools = project_tools(&sp, query, 1.0, 10);
     let picked: Vec<&str> = tools.iter().map(|(_, m)| m.id.as_str()).collect();
     assert!(
-        picked.contains(&"NT-ACT::nt_file_ability::genoffice"),
+        picked.contains(&"NT-ACT::nt_file_ability::office"),
         "相关能力必须摆上桌：{picked:?}"
     );
     assert!(
@@ -191,7 +191,7 @@ fn 脊柱到执行形成闭环() {
     assert_eq!(chain, compose_chain(&sp, query, 1.0, 10), "同输入必须同输出");
 
     // ── ⑤ 真正执行：走脊柱取到的执行器，状态确实被用上 ──
-    let exec = sp.get("NT-ACT::nt_file_ability::genoffice").expect("取执行器");
+    let exec = sp.get("NT-ACT::nt_file_ability::office").expect("取执行器");
     let out = block_on(exec.execute(
         json!({ "path": "/tmp/a.docx" }),
         "test:spine:e2e",

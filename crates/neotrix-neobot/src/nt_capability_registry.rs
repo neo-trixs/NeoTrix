@@ -680,14 +680,14 @@ mod read_side_tests {
 ///
 /// **幂等**：已存在的 id 直接跳过，可反复调用。
 pub fn seed_from_market_manifest() -> Result<usize, String> {
-    use nt_core_capability_tree::market::{keys, GENOFFICE_LICENSE, GENOFFICE_MANIFEST, TRADE_LICENSE, TRADE_MANIFEST};
+    use nt_core_capability_tree::market::{keys, OFFICE_LICENSE, OFFICE_MANIFEST, TRADE_LICENSE, TRADE_MANIFEST};
     use nt_core_capability_tree::node::{CapabilityKind, CapabilityNode};
     let ver = env!("CARGO_PKG_VERSION").to_owned();
     let mut added = 0usize;
     // 两个清单**同级播种**，各带自己的 LICENSE 串（本仓适配器皆为 NeoTrix Internal）
     for (manifest, license) in [
         (TRADE_MANIFEST, TRADE_LICENSE),
-        (GENOFFICE_MANIFEST, GENOFFICE_LICENSE),
+        (OFFICE_MANIFEST, OFFICE_LICENSE),
     ] {
         for e in manifest {
             with_registry(|reg| {
@@ -727,14 +727,14 @@ pub fn seed_from_market_manifest() -> Result<usize, String> {
 mod market_seed_tests {
     use super::*;
 
-    /// **自动加载判据**：市场清单里的 genoffice 条目必须被播种进注册表，
+    /// **自动加载判据**：市场清单里的 office 条目必须被播种进注册表，
     /// 且带齐 `market.version` / `market.license` / `market.category`
     /// —— 缺任一项都会被 `is_listable()` 判为不可上架。
     ///
     /// ⛔ 本文件另有一个 `mod tests`，此处**必须单开 mod**，
     /// 否则 `serial()` 锁不同步、且会与那边共享全局注册表状态。
     #[test]
-    fn genoffice被自动播种进市场注册表() {
+    fn office能力被自动播种进市场注册表() {
         use nt_core_capability_tree::market::keys;
         // 幂等：重复播种安全（已存在的 id 直接跳过）
         let _ = seed_from_market_manifest().expect("播种");
@@ -742,8 +742,8 @@ mod market_seed_tests {
         let (found, ver, lic, cat) = with_registry(|reg| {
             let n = reg
                 .nodes
-                .get("NT-ACT::nt_file_ability::genoffice")
-                .expect("genoffice 必须被播种进注册表");
+                .get("NT-ACT::nt_file_ability::office")
+                .expect("office 能力必须被播种进注册表");
             let g = |k: &str| {
                 n.metadata
                     .get(k)
@@ -760,7 +760,7 @@ mod market_seed_tests {
         })
         .expect("registry");
 
-        assert_eq!(found, "NT-ACT::nt_file_ability::genoffice");
+        assert_eq!(found, "NT-ACT::nt_file_ability::office");
         assert!(!ver.is_empty(), "market.version 缺失 ⇒ 不可上架");
         assert!(!lic.is_empty(), "market.license 缺失 ⇒ 不可上架");
         assert_eq!(cat, "office/document-engine");
@@ -799,8 +799,8 @@ mod spine_sync_tests {
     #[test]
     fn 播种登记后脊柱拿到契约字段() {
         serial(|| {
-            // 取清单里真实存在且可执行的 id（genoffice）
-            let id = "NT-ACT::nt_file_ability::genoffice";
+            // 取清单里真实存在且可执行的 id（office 能力）
+            let id = "NT-ACT::nt_file_ability::office";
             // 登记派发器（写 Table；S1.3 已让它带清单元数据）
             nt_core_capability_tree::dispatch::register_dispatcher(
                 id,
@@ -810,12 +810,12 @@ mod spine_sync_tests {
 
             // 走真实入口（内含 seed + sync）
             let ids = dispatchable_ids().expect("取可调度 id");
-            assert!(ids.iter().any(|x| x == id), "⭐ genoffice 应在可调度清单里：{ids:?}");
+            assert!(ids.iter().any(|x| x == id), "⭐ office 能力应在可调度清单里：{ids:?}");
 
             // ⭐⭐ 核心断言：脊柱描述符拿到了契约字段
             let sp = nt_core_capability_tree::spine::global_spine();
             let g = sp.lock().expect("脊柱锁");
-            let d = g.descriptor(id).expect("脊柱里应有 genoffice");
+            let d = g.descriptor(id).expect("脊柱里应有 office 能力");
             assert!(
                 !d.license.trim().is_empty(),
                 "⭐⭐⭐ license 为空 ⇒ spine::dispatchable_ids 会跳过它 ⇒ 能力市场消失"
@@ -846,7 +846,7 @@ mod spine_sync_tests {
             //    首版没造 ⇒ 单跑时 Table/spine 双空 ⇒ 两边都是空集 ⇒ 差分无意义
             //    （实测 `旧口径 {} / 新口径 {}`，断言「新口径不应为空」直接红）。
             for id in [
-                "NT-ACT::nt_file_ability::genoffice",
+                "NT-ACT::nt_file_ability::office",
                 "NT-MIND::trade::trade_quote_negotiation",
             ] {
                 nt_core_capability_tree::dispatch::register_dispatcher(

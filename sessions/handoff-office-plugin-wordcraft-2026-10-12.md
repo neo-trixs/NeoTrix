@@ -1,0 +1,151 @@
+# Handoff — office 插件能力单能力面重构 + wordcraft 第二后端（窗口：opencode/space-bunny-free）
+
+> 模板：`sessions/HANDOFF-TEMPLATE.md` · 收工自查见 §8。
+
+## 1. 会话标识
+
+- 窗口：opencode / space-bunny-free（无 tty 名）
+- 分支：`feat/multi-agent-absorb-2026-10-08`（HEAD 期间被他人推到 `d920d31ef`）
+- 交接时间：2026-10-12
+
+## 2. 目标（一句话）
+
+把 `storytold/wordcraft` 接成 office 插件能力的**第二个后端**（纯 headless 渲染回退），
+并把原先「一个后端一个能力」的形态收敛成**一套能力面**（一张 op 表 + 后端链 + 一个
+`UnifiedCapability` + 一个市场 id）。
+
+## 3. 已完成
+
+### 3.1 实测取证（wordcraft-cli 0.5.0 macos-universal，2026-10-12）
+
+下载到临时目录真跑，**不照抄 README**（README 有两处与实测不符）：
+
+| 事实 | 证据 |
+|---|---|
+| `render <file> <out.png> [--page N] [--scale S]` 是 **CLI 子命令**（README 只把它列为 MCP 工具） | `--help` |
+| `commands --json` 是 **460** 条（README 说 422） | 实跑计数 |
+| `--scale abc` ⇒ **rc=0 且静默按默认 scale=2 渲染**（尺寸全错、无提示） | 实跑 |
+| `--scale=2` ⇒ rc=1 `unknown option` ⇒ flag **只能空格分隔** | 实跑 |
+| flag/错误全在 **stderr**，rc=1，stdout 空（genOffice **相反**：错误 JSON 走 stdout） | 实跑 |
+| `convert <in> <out>` 的成功信息在 **stderr**，stdout 空；**无 `--to`** | 实跑 |
+| `--page` 是 1-based（p1/p3/p13 哈希不同；⚠️ A4 每页同尺寸，不能用尺寸判页） | 实跑 |
+| **纯 headless**：单二进制 rc=0 出 PNG，不需 .app / xvfb | 实跑 |
+
+### 3.2 架构：收敛为一套能力面
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| 能力面（唯一真源） | `nt_office_plugin.rs`：`OFFICE_OP_TABLE`（21 op）、`OfficeBackend` trait、`run_chain`、`OfficePluginCapability` | op 名单 + 每 op 的后端优先链 |
+| 后端 A | `nt_genoffice.rs`（降级：**删掉** `GenOfficeCapability`，只留 CLI 适配 + 参数模板） | Kv → genoffice CLI |
+| 后端 B | `nt_wordcraft.rs`（新）：bin 解析、typed wrapper、`validate_render_arg` 数值守卫、`wordcraft_render_pages` | Kv → wordcraft-cli |
+
+- 重名 op **只在输出契约一致时**才合并：`render`（两边都是「每页 PNG 落目录」）、
+  `convert`（wordcraft 侧强制核对 `to` 与 `out` 扩展名，不一致即 fail-closed）。
+  `info` **不**合并（genOffice 报 blocks/headings，wordcraft 报 pages/words，载荷不同形）。
+- 回落策略：链上按序、跳过未安装者；全失败报**首错**（根因）+ 尝试记录；
+  回落成功时输出带 `backend` 与 `fallback_reason` ⇒ **绝不静默换引擎**。
+
+### 3.3 顺带修的两个真实缺陷
+
+1. **`dry_run` 契约 bug**（`nt_genoffice.rs`）：模板写 `--dry-run`，Kv 文档键是 `dry_run`，
+   原实现只按连字符查 ⇒ 调用方按文档传 `dry_run` 时**静默丢 flag**，`docs_apply`/`sheet_apply`
+   会**真的改盘**。原 e2e 注释「两者都用 --dry-run，故不写盘」**不成立**。
+   修法：`--` 分支同时认 `key` 与 `key.replace('-', "_")`（连字符优先，向后兼容）。
+2. **能力状态说谎**：`GenOfficeCapability::meta()` 恒报 `Healthy`；改为按实际可用性派生
+   （两个二进制都没装 ⇒ `Degraded`）。
+
+### 3.4 能力 id 重命名（保持「一套」）
+
+`NT-ACT::nt_file_ability::genoffice` → `NT-ACT::nt_file_ability::office`
+（25 处字面量，跨 2 crate + 1 集成测试 + 市场清单）。
+理由：能力已是双后端，id 仍指向单一厂商 ⇒ 命名即漂移。
+取证前置：`.neotrix/capability_registry.json` 内 **0 处** genoffice ⇒ 重命名**不产生孤儿节点**
+（与 handoff H9「磁盘 326 节点与 6 个 manifest id 不相交」一致）。
+
+## 4. 正在改的文件（9 改 + 2 新）
+
+| 文件 | 改到什么程度 | 可独立提交 |
+|---|---|---|
+| `neotrix-core/src/l1_action/nt_file_ability/nt_office_plugin.rs` | **新**，689 行，18 测全绿 | 与 facade 同提 |
+| `neotrix-core/src/l1_action/nt_file_ability/nt_wordcraft.rs` | **新**，523 行，12 测全绿（含 e2e） | 同上 |
+| `neotrix-core/src/l1_action/nt_file_ability/nt_genoffice.rs` | 删 `GenOfficeCapability`（-约90行）+ 2 处 helper 提 `pub(crate)` + `dry_run` 修 | 同上 |
+| `neotrix-core/src/l1_action/nt_file_ability.rs` | +2 mod +2 `pub use` | 同上 |
+| `.../nt_act_trade/tree_dispatch.rs` | `_TREE_ID_GENOFFICE`→`_TREE_ID_OFFICE`、`dispatch_genoffice`→`dispatch_office`、输出带 backend | 同上 |
+| `crates/nt-core-capability-tree/src/market.rs` | `GENOFFICE_*`→`OFFICE_*` 常量、描述/标签改双后端 | 与 core 同提 |
+| `crates/nt-core-capability-tree/src/spine.rs` | 仅 `mod tests` 内 8 处 id 字面量 | 任意 |
+| `crates/nt-core-capability-tree/src/planner.rs` | 2 处断言改**完整 id** 匹配（避免 `contains("office")` 误匹配） | 任意 |
+| `crates/neotrix-neobot/src/nt_capability_registry.rs` | 常量改名 + 测试名/注释 | 任意 |
+
+**未提交**（本会话未被要求提交 ⇒ 按 AGENTS.md 保留 WIP）。
+
+## 5. 下一步
+
+1. 提交上述 9+2 文件（`git commit --only`），**提交后必须 `git log -S` 自查归属**。
+2. 跑全量 `cargo xl` —— **本会话因他窗 2 个窗口正在构建而跳过**（AGENTS.md 禁并行全量）。
+3. 待决（见 §6）：genoffice 渲染页数与 wordcraft 不一致的定性。
+
+## 6. 阻塞点 / 未决
+
+- **未决（勿当结论）**：同一份 13 页 docx，genoffice 渲出 **11** 张 PNG（01–11 连续无跳页），
+  wordcraft 渲出 **13** 张；两边 `info` 的页数口径也**不一致**（genoffice 的 `info` 根本不报页数）。
+  我尝试用 64px 缩略图逐页比对**未能定性**（两引擎字体度量不同，像素不可比）。
+  ⇒ 需要「逐页取文本/OCR」才能判定是**分页差异**还是**genoffice 截断**。**本会话未做**。
+- wordcraft 的 `info` 页数是 `render_pages` 的循环上界来源 ⇒ 上面的页数差异会传导为
+  「两后端出图张数不同」。这是设计已知的（回落时以 `backend` 字段表明谁干的），
+  但**渲染结果张数一致性**未做校验。
+
+## 7. 给接手会话的话
+
+- 恢复：读本文件 → `git status --short` / `git diff --stat` 核对 9 改 2 新。
+- **不要**跑 `cargo check --all-targets`；用 `cargo check -p neotrix --lib` + 定向 `--lib <filter>`。
+- 风险：本会话期间 HEAD 被他人推到 `d920d31ef`，其提交**未碰**本会话 9 个文件（已 diff 核对）。
+- 变异沙箱在 `/var/folders/.../T/opencode/mut`（临时目录，非仓内），可复跑 5 条变异。
+
+## 8. 收工自查
+
+### 8.1 worktree 去向
+
+`sh scripts/ops/nt_worktree_gate.sh check` → **rc=0**：
+
+```
+[worktree-gate] ⚠️  2 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] ⛔ 2 个 worktree 的未提交改动**不在任何提交里**：
+[worktree-gate]      ⛔ /private/tmp/nt_wt4
+[worktree-gate]      ⛔ /Users/neo/Downloads/neotrix/.worktrees/rsi-degenerate
+[worktree-gate]    删它们必须先 patch 兜底（R-DISK-5）
+[worktree-gate] ♻️  target 累计 5542M ≥ 1024M ⇒ 零风险可回收
+```
+
+本会话 worktree：
+
+| worktree | 用途 | 去向 |
+|---|---|---|
+| `/tmp/nt_clean_check` | 干净检出对照（判定既有 flaky） | 已 `git worktree remove --force` |
+| `/tmp/nt_mut` | 变异证据（冷编译 15min 超时，弃用） | 已 `git worktree remove --force` |
+
+`/tmp/nt_wt4`、`.worktrees/rsi-degenerate` 是**他窗**的，未动。
+
+### 8.2 未提交改动的去向
+
+| 文件 | 改动 | 去向 |
+|---|---|---|
+| 9 个已跟踪文件 + 2 个新增文件（§4 表） | office 能力面重构 + wordcraft 后端 | ☐ 已提交 ☐ patch 兜底 ☒ **明确留存工作树**（本会话未被要求提交；AGENTS.md 规定共享 index 下未获提交意图时不擅自 `git commit`） |
+
+### 8.3 门状态
+
+- `nt_worktree_gate.sh check` exit code：**0**
+- `cargo check -p neotrix --lib`：✅ 0 error（8 warning 全在未触碰文件）
+- 定向测试：`nt_genoffice` 12 绿 · `nt_office_plugin` 18 绿 · `nt_wordcraft` 12 绿 ·
+  `tree_dispatch` 9 绿 · `market` 11 绿 · `spine` 20 绿 · `planner` 13 绿 ·
+  `spine_planner_e2e` 3 绿 · `neobot` 842 绿
+- 四道门：`check-executor-registry.sh` **PASS**（7 条对账一致）· `nt_lock_audit.py` **0 可疑** ·
+  `check-naming.sh` rc=0（advisory）· `check-layer-deps.sh --strict` **PASS**
+- 全量 `cargo xl`：**未跑**（他窗 2 个正在构建，AGENTS.md 禁并行全量）—— 不是失败，是**未执行**。
+
+### 8.4 已知红/既有缺陷（非本会话引入）
+
+- `cli::registry_roundtrip_tests::真实注册表requires全部可解析` —— **干净检出 HEAD 同样红**
+  （已用 `git worktree add --detach HEAD` 对照核实）。
+- `dispatch::spine_bridge_tests::反向同步跳过带状态执行器` —— **既有 flaky**：
+  干净检出第 1 次红（19/1）、之后 5 次全绿；本树同形态 ⇒ 进程级 spine 单例竞态，
+  与本会话改动无关（本会话对 `spine.rs` 的改动**全在 `mod tests` 内**）。
