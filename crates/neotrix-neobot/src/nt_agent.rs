@@ -1470,6 +1470,27 @@ fn execute_tool(
         }
         // Unknown to the core routes: check plugins registered from data_dir/plugins.
         if let Some(plugin) = crate::nt_plugins::lookup(c.name.as_str()) {
+            // R-P79 落地（2026-10-12）：**未声明取得边界的插件不得执行**。
+            //
+            // 为什么在这里拦：`ProcessAuthority` 的默认值是 `Undeclared`
+            // （fail-closed 设计），但在此之前它只被**审计**读（`nt_plugins.rs`
+            // 的 gap 扫描 / `nt_contract_registry`），从不用来决定行为 ⇒
+            // fail-closed 只是名义上的。现在它第一次真正参与决策。
+            //
+            // 口径刻意**窄**：只拦 `Undeclared`。已声明的三档（shipped_artifact /
+            // controlled_replay / external_service，MCP 即属此档）不受影响，
+            // 内置工具也不走本分支。⇒ 拦的是「没声明」，不是「声明得不够」。
+            //
+            // 失败语义沿用既有约定：`Err` 由脊柱传出，最终被转成**模型可见的
+            // 失败结果**（不杀轮），与 `check_args` 拒绝非法入参同一条路。
+            if !plugin.authority.is_declared() {
+                return Err(NtBotError::Invalid(format!(
+                    "plugin '{}' refused: authority is undeclared — set \
+                     `authority` in its manifest (shipped_artifact | \
+                     controlled_replay | external_service) before it may run",
+                    plugin.name
+                )));
+            }
             let output = crate::nt_plugins::invoke(&plugin, &c.args, &config.data_dir)?;
             // authority 走 `.into()` 的诚实默认 Undeclared —— 闭包返回后由
             // `DispatchSpine` 按 `manifest.authority` 统一标注（见下方覆盖语句）。
@@ -3208,6 +3229,91 @@ mod tests {
     /// ⛔ 判据不能只是「`check_args` 单测过」——那只证明函数正确，不证明
     /// **生产路径真的走到它**。本用例注册一个声明了 schema 的插件，用违规
     /// 入参走完整条链，要求拿到**契约拒绝**而不是 `unknown tool` 或 spawn 错。
+    /// R-P79 落地：`ProcessAuthority::Undeclared`（默认值）第一次真正参与决策。
+    ///
+    /// 判据不能只是「`is_declared()` 单测过」——那与本轮之前的状态无异
+    /// （它只被审计读）。要求**生产链真的拒绝**，且拒绝发生在 spawn 之前。
+    #[test]
+    fn 未声明权威的插件在生产链上被拒不执行() {
+        let (_dir, config) = vision_fixture("plugin-undeclared-authority");
+        let name = "undeclared_probe";
+        crate::nt_plugins::register_one(crate::nt_plugins::PluginManifest {
+            name: name.to_owned(),
+            description: Some("未声明权威探针".into()),
+            // 命令**不存在**：若闸门没生效，报错就会变成 spawn 错 ⇒ 用例有区分力。
+            command: "/nonexistent/never-executed".into(),
+            schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+            authority: crate::nt_plugins::ProcessAuthority::Undeclared,
+            ..Default::default()
+        })
+        .expect("注册未声明权威探针");
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let call = crate::nt_types::ToolCall {
+            id: "c-auth-1".to_owned(),
+            name: crate::nt_types::ToolName::parse(name),
+            args: serde_json::json!({}),
+        };
+        let err = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("未声明取得边界的插件必须被拒绝执行")
+        .to_string();
+        assert!(
+            err.contains("undeclared"),
+            "★ 必须是权威未声明的拒绝: {err}"
+        );
+        assert!(
+            !err.contains("spawn") && !err.contains("No such file"),
+            "★ 拒绝必须发生在 spawn 之前(否则闸门形同虚设): {err}"
+        );
+    }
+
+    /// 对照组：已声明权威的插件**照常执行** ⇒ 闸门不是「一律拒绝」。
+    #[test]
+    fn 已声明权威的插件在生产链上照常执行() {
+        let (_dir, config) = vision_fixture("plugin-declared-authority");
+        let name = "declared_probe";
+        crate::nt_plugins::register_one(crate::nt_plugins::PluginManifest {
+            name: name.to_owned(),
+            description: Some("已声明权威探针".into()),
+            command: "/bin/cat".into(),
+            schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+            authority: crate::nt_plugins::ProcessAuthority::ShippedArtifact,
+            ..Default::default()
+        })
+        .expect("注册已声明权威探针");
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let call = crate::nt_types::ToolCall {
+            id: "c-auth-2".to_owned(),
+            name: crate::nt_types::ToolName::parse(name),
+            args: serde_json::json!({}),
+        };
+        let out = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect("已声明权威的插件必须能执行")
+        .result;
+        assert!(out.ok, "★ 已声明权威不该被拦: {}", out.output);
+    }
+
     #[test]
     fn 插件入参违规在生产派遣链上被拦() {
         let (_dir, config) = vision_fixture("plugin-schema-chain");
