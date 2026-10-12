@@ -67,6 +67,11 @@ path = "src/bin/shanhai_link.rs"
 name = "neotrix-experience"
 path = "src/bin/experience.rs"
 
+# 二进制熔炼端到端 (真实二进制 → BinaryAnalyzer → rea_smelt 收据 → RSI 养料)
+[[bin]]
+name = "neotrix-reabin"
+path = "src/bin/nt_reabin.rs"
+
 [[bin]]
 name = "ntcode"
 path = "src/bin/ntcode.rs"

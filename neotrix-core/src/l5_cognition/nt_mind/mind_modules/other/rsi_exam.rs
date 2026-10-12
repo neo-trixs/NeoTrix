@@ -1028,8 +1028,24 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
 /// tier=RuntimeVerified: 这是真反汇编/解析得到的结构化事实, 可独立复现,
 /// 是四档里最高的一档 (对比 trendshift 观测的 Observed)。
 ///
-/// 注: 上游 `BinaryAnalyzer` 的字段经调用方传入 (本模块不直接依赖
-/// l3_embodiment, 保持层间解耦 —— AGENTS.md 跨层只走消费方 facade)。
+/// ## ⚠️ 上游引擎的真实能力边界 (2026-10-12 真实样本实测)
+///
+/// 探测 `/bin/ls` `/usr/bin/true` `/bin/cat` 三个真实 ELF 的结果:
+/// `format=Unknown entry=0x0 sections=0 imports=0 exports=0 stripped=true`。
+///
+/// 原因在 `binary_analyzer.rs`: `sections`/`imports`/`exports` 在 `new()`
+/// 里初始化为 `Vec::new()` 后**从未被填充** —— 只有 getter, 没有 writer
+/// (即导出≠调用的又一实例)。`is_stripped()` 恒为 true。
+///
+/// ⇒ 本函数**不得**在 sections/imports 为 0 时假装解析出了结构信息。
+///   引擎补齐前, 真实收据的置信度恒落在最低档 (0.70), 这是诚实的:
+///   我们只确证了"读到魔数/无已知结构", 没有任何 sections/imports 事实。
+///   待 `binary_analyzer` 真正填充这些字段后, 置信度会自动升档。
+///
+/// ## 层间解耦
+///
+/// 本模块不直接依赖 l3_embodiment 的 `BinaryAnalyzer`, 由消费方传入字段
+/// (AGENTS.md: 跨层只走消费方 facade)。
 pub fn nourishment_from_binary_analysis(
     id: &str,
     format: &str,
@@ -1043,13 +1059,16 @@ pub fn nourishment_from_binary_analysis(
         "binary_analysis format={format} entry={:?} sections={sections} imports={imports} exports={exports} stripped={stripped}",
         entry_point
     );
-    // RuntimeVerified 上限 0.92; 静态解析实打实给了结构化事实 ⇒ 给一个高但不满的值。
-    // 结构化程度越高置信度越高 (sections+imports 多 = 解析信息丰富)。
+    // 结构化程度 → 置信度 (受 RuntimeVerified 上限 0.92 封顶)。
+    // sections/imports/exports 全 0 是**当前引擎的真实常态** (只解析魔数),
+    // 落到 0.70 = "我们只确证了读到魔数"。引擎补齐后自然升档。
     let structural = match (sections > 0, imports > 0, exports > 0, stripped) {
         (true, true, true, _) => 0.90,
         (true, true, false, _) => 0.85,
         (true, false, false, _) => 0.75,
-        _ => 0.70,
+        // ⛔ 全零: 引擎未填充 sections/imports —— 不得因 format 已知就抬高置信度
+        (false, false, false, true) => 0.70,
+        _ => 0.75,
     };
     NourishmentUnit::new(
         id.to_string(),
