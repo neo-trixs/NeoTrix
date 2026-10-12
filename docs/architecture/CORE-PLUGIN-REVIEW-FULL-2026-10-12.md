@@ -114,9 +114,30 @@ nt_memory_wikiskill.rs (298行, 0测试, 库外0引用)
 
 ---
 
-## 7. 核心建议（按优先级）
+## 6.5 本次吸收清单（dsh-TUI → `nt_neocli/`）
 
-### P0-1　裁决「两个 L5 核心」的关系 🔴
+本会话从上游 `ccch1mneyyy/dsh-TUI`（MIT，零克隆取源）共吸收 **9 条纯规则**，
+全部落在 `neotrix-core/src/l1_action/nt_neocli/`：
+
+| 模块 | 行 | 上游机制 |
+|---|---|---|
+| `nt_neocli_input.rs` | 713 | 碎片输入重组 + 证据门控认领 |
+| `nt_neocli_migrate.rs` | 606 | 跨 agent 会话导入的确定性幂等 |
+| `nt_neocli_status.rs` | 373 | ctx 条 + TPS 表（复用 `nt-term-viz`） |
+| `nt_neocli_source.rs` | 480 | 外部会话 JSONL 纯解析 |
+| `nt_neocli_replay.rs` | 234 | 回放合并 + 长行折叠 |
+| `nt_neocli_gate.rs` | 399 | 消息投递门控 + rewind 边界 |
+| `nt_neocli_esc.rs` | 342 | Esc 阶梯（分层关闭状态机） |
+| `nt_neocli_truncate.rs` | 287 | 尾部/中部截断（窄终端契约） |
+| `nt_neocli_focus.rs` | 226 | 焦点环（循环导航） |
+| `nt_neocli_undo.rs` | 229 | 有界撤销栈（capped at 100） |
+
+**共性**：全部零 I/O、无 `unsafe`、无 `unwrap/expect/panic`（生产段），
+判据靠合成夹具缴获。`cargo test --lib nt_neocli` 实测 **141 passed**。
+
+---
+
+## 7. 核心建议（按优先级）### P0-1　裁决「两个 L5 核心」的关系 🔴
 
 **问题**：`nt_crystal_core` 与 `nt_mind` 互不引用，但都自称核心、都在 L5、
 都做推理/进化。这是**设计意图**（分工）还是**结构漂移**（本该合并）？
@@ -126,17 +147,17 @@ nt_memory_wikiskill.rs (298行, 0测试, 库外0引用)
 mind = 推理/进化执行），并**建立一条单向引用**（mind 用 crystal，或反之）。
 若判定为重复，则规划合并路径。**这是全仓最高优先级** —— 它决定其余所有建议的方向。
 
-### P0-2　给所有「插件」机制补 `--selftest`
+### P0-2　给所有「插件」机制补 `--selftest` ✅ 已执行（crystal-plugins）
 
 已有 3 个门**没有**自证能力，违反本仓 2026-10-12 立规：
 
-| 门 | 缺 |
+| 门 | 状态 |
 |---|---|
-| `check-crystal-plugins.sh` | 无 `--selftest` |
-| 能力树 CLI | 无 `--selftest` |
-| 技能驻留审计 | 无「证明它能报出 thin-entry」的合成夹具 |
+| `check-crystal-plugins.sh` | ✅ **已补 `--selftest`**（2026-10-12）：合成夹具证明 G1/G2/G3 各自能红。实测 `PASS(selftest): G1=1 G2=1 G3=1 rc=1`；真树 `--strict` 全 clean |
+| 能力树 CLI | ⬜ 仍缺 |
+| 技能驻留审计 | ⬜ 仍缺 |
 
-**建议**：逐个补合成夹具（故意植入违规 ⇒ 必须见红）。
+**建议**：剩余两个门照此补合成夹具（故意植入违规 ⇒ 必须见红）。
 这是**纯增益** —— 不改行为，只加自证。
 
 ### P1-1　四套插件机制统一命名
