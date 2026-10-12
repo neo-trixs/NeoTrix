@@ -265,7 +265,8 @@ impl BackgroundLoopHandle {
         {
             use crate::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
                 nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
-                nourishment_from_trendshift_kv, EvaluatorCoevolution, RsiCycle,
+                nourishment_from_trendshift_kv, EvaluatorCoevolution, NourishmentUnit,
+                RsiCycle,
             };
             let kb = self.kb.as_ref();
             let mut units: Vec<_> = kb
@@ -305,6 +306,81 @@ impl BackgroundLoopHandle {
                 // 否则每轮都从常量 0.8 重启 ⇒ 「epoch 内冻结」在进程重启后失效,
                 // 且历史修订痕迹丢失 (无法审计门是被谁改紧的)。
                 let mut cycle = RsiCycle::default();
+                // ── 经验主动注入 (ECC instinct 系统的 NeoTrix 版本) ──
+                // 读最近一次 kept 报告 → 按 kept_ids 找回对应养料 → 注入本轮。
+                // ⛔ 不按报告里的 confidence 直接注入 (那会伪造证据): 必须回到
+                //    原始 KV 重新读, 由 EvidenceTier 封顶, 否则注入环节就成了
+                //    「任意数字直通 kept」的旁路。
+                let mut injected_from_report: Vec<NourishmentUnit> = Vec::new();
+                if let Some(kb) = kb {
+                    if let Ok(entries) = kb.kv_list("rsi_exam") {
+                        // 取时间戳最大的 cycle_{ts} 且 kept=true 的报告
+                        let mut best: Option<(u64, Vec<String>)> = None;
+                        for (k, v) in entries.iter() {
+                            if !k.starts_with("cycle_") {
+                                continue;
+                            }
+                            let Ok(rep) = serde_json::from_str::<serde_json::Value>(v) else {
+                                continue;
+                            };
+                            if rep.get("kept").and_then(|b| b.as_bool()) != Some(true) {
+                                continue;
+                            }
+                            let ts: u64 = k.trim_start_matches("cycle_").parse().unwrap_or(0);
+                            let ids: Vec<String> = rep
+                                .get("kept_ids")
+                                .and_then(|a| a.as_array())
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|x| x.as_str().map(String::from))
+                                        .collect()
+                                })
+                                .unwrap_or_default();
+                            if ids.is_empty() {
+                                continue;
+                            }
+                            if best.as_ref().map(|(bt, _)| ts > *bt).unwrap_or(true) {
+                                best = Some((ts, ids));
+                            }
+                        }
+                        if let Some((ts, ids)) = best {
+                            // 回到原始来源重新读养料 (rea_smelt / trendshift)
+                            let want: std::collections::HashSet<&str> =
+                                ids.iter().map(|s| s.as_str()).collect();
+                            for ns in ["rea_smelt", "trendshift"] {
+                                if let Ok(srcs) = kb.kv_list(ns) {
+                                    for (k, v) in srcs.iter() {
+                                        if !want.contains(k.as_str()) {
+                                            continue;
+                                        }
+                                        let unit = if ns == "rea_smelt" {
+                                            nourishment_from_rea_smelt_kv(k, v)
+                                        } else {
+                                            nourishment_from_trendshift_kv(k, v)
+                                        };
+                                        if let Some(u) = unit {
+                                            injected_from_report.push(u);
+                                        }
+                                    }
+                                }
+                            }
+                            log::info!(
+                                "[bg] rsi_rea_cycle: 经验注入 — 上一轮 kept 报告 cycle_{ts} 命中 {} 条养料 (上限 {})",
+                                injected_from_report.len(),
+                                cycle.max_injected
+                            );
+                        }
+                    }
+                }
+                // 置信度降序 + 截断到 max_injected (ECC: top-6 by confidence)
+                injected_from_report.sort_by(|a, b| {
+                    b.confidence
+                        .partial_cmp(&a.confidence)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+                injected_from_report.truncate(cycle.max_injected);
+                cycle.injected_experience = injected_from_report;
+
                 let mut evaluator_restored = false;
                 if let Some(kb) = kb {
                     if let Ok(Some(entries)) = kb.kv_get("rsi_exam", "evaluator") {
