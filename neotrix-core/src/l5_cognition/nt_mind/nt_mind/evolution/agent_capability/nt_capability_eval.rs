@@ -213,11 +213,51 @@ impl AgentExecutor for ProductionAgentExecutor {
                     .kb
                     .search_with_confidence(task, parse_strategy(parsed), 5)
                 {
-                    Ok(results) if !results.is_empty() => AgentExecutionOutcome::Success(format!(
-                        "retrieved {} hits (strategy={})",
-                        results.len(),
-                        parsed
-                    )),
+                    Ok(results) if !results.is_empty() => {
+                        // 2026-10-12（D2=A）：把「置信数据是否存在」变成**可见事实**。
+                        //
+                        // 起因：`ConfidenceStore` 是纯内存的（`ConfidenceStore::new`
+                        // 起于空 HashMap），而唯一写入方 `store_node_confidence`
+                        // 生产零调用方 ⇒ 它**恒为空**。于是
+                        // `search_with_confidence` 给每条结果的置信都是
+                        // `EpistemicConfidence::unknown()`（`last_confirmed_at == 0`），
+                        // 而 agent 可以经 `co_evolution.rs` 选 `confidence_weighted`：
+                        //   · `ConfidenceWeighted` 的四维加权对所有结果**恒等**
+                        //     ⇒ 排序是恒等排序，**静默无效**；
+                        //   · `Conservative{min_confidence}` 可能**静默返回空**。
+                        //
+                        // ⛔ 本次**只观测、不改行为**：排序与过滤逻辑一字未动，
+                        //   只在成功分支多打一句「N/M 条结果带置信数据」。
+                        //   真正的修复是给 store 加写入方（会改变检索排序），
+                        //   属产品决策，另开 SIM（缺口登记 G-1）。
+                        let backed = results
+                            .iter()
+                            .filter(|r| r.confidence.last_confirmed_at > 0)
+                            .count();
+                        if backed == 0 {
+                            log::warn!(
+                                "[capability-eval] 检索 {} 条结果但**无一条带置信数据** \
+                                 (strategy={}) ⇒ 该策略的置信加权实际未生效 \
+                                 （ConfidenceStore 生产无写入方，见 G-1）",
+                                results.len(),
+                                parsed
+                            );
+                        } else {
+                            log::info!(
+                                "[capability-eval] 检索 {} 条，其中 {backed} 条带置信数据 \
+                                 (strategy={})",
+                                results.len(),
+                                parsed
+                            );
+                        }
+                        AgentExecutionOutcome::Success(format!(
+                            "retrieved {} hits (strategy={}, confidence-backed={}/{})",
+                            results.len(),
+                            parsed,
+                            backed,
+                            results.len()
+                        ))
+                    }
                     Ok(_) => AgentExecutionOutcome::NoOp("no KB hits".into()),
                     Err(e) => AgentExecutionOutcome::Failure(format!("retrieve: {}", e)),
                 }
