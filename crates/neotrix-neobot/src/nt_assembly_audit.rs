@@ -334,7 +334,17 @@ pub fn readiness(data_dir: &std::path::Path) -> Vec<ReadinessAction> {
         actions.push(ReadinessAction::advisory(format!("补契约缺口 {} 条", gaps.len())));
     }
 
-    // 3) 能力未接线。
+    // 3) MCP 已注册但**不可逐工具调用**（Advisory：不拦启动，但必须说清，
+    //    否则「已注册」会被读成「已可用」）。
+    let mcp = crate::nt_plugins::mcp_registered_servers();
+    if !mcp.is_empty() {
+        actions.push(ReadinessAction::advisory(format!(
+            "MCP 已注册 {} 个 server，但逐工具调用未接线（invoke 走裸 spawn，非 JSON-RPC）",
+            mcp.len()
+        )));
+    }
+
+    // 4) 能力未接线。
     if let Ok(unwired) = crate::nt_capability_registry::registered_never_invoked() {
         if !unwired.is_empty() {
             actions.push(ReadinessAction::advisory(format!(
@@ -487,6 +497,39 @@ mod tests {
         assert!(
             blocking_summary(&actions).is_some(),
             "★ 规格违约必须能被 strict 闸门拦下: {actions:?}"
+        );
+    }
+
+    /// MCP 已注册 ⇒ 必须显形「**不可逐工具调用**」，否则「已注册」会被读成「已可用」。
+    ///
+    /// 变异钉住：删掉这条提示 ⇒ 本用例须红。
+    #[test]
+    fn readiness_点明_mcp_已注册但不可逐工具调用() {
+        let tmp = crate::nt_testutil::temp_dir("nt_readiness_mcp_inv");
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+        let before = super::readiness(&tmp);
+        assert!(
+            !before.iter().any(|a| a.text.contains("逐工具调用")),
+            "★ 未注册 MCP 时不得凭空提示: {before:?}"
+        );
+
+        crate::nt_plugins::register_one(crate::nt_plugins::PluginManifest {
+            name: "mcp__probe".to_owned(),
+            description: Some("probe".into()),
+            command: "/bin/cat".into(),
+            authority: crate::nt_plugins::ProcessAuthority::ExternalService,
+            ..Default::default()
+        })
+        .expect("register mcp 探针");
+
+        let after = super::readiness(&tmp);
+        let item = after
+            .iter()
+            .find(|a| a.text.contains("逐工具调用"))
+            .expect("★ 已注册 MCP 必须显形不可逐工具调用");
+        assert!(
+            !item.is_blocking(),
+            "★ 该提示是 Advisory：不可用 ≠ 规格违约，不该拦住启动"
         );
     }
 

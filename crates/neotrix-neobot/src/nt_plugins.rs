@@ -577,6 +577,23 @@ pub fn lookup(name: &str) -> Option<PluginManifest> {
 /// 哪些条目的契约不齐」变成一条可观测的启动期事实, 而不是等模型调用时才暴露。
 ///
 /// 返回 `(完整条数, 缺口摘要)`; 无插件时 `(0, vec![])` —— 空表**不是**「全部齐备」。
+/// 已登记的 **MCP server** 名（`mcp__` 前缀者）——供就绪度检查用。
+///
+/// 为什么要单列：MCP 目前是「**按 server** 注册、一个 server 一个 manifest」，
+/// 而 server 有多个 tool、各有各的 schema ⇒ 既没有逐工具契约，`invoke` 也
+/// 走裸 spawn 而非 JSON-RPC ⇒ **MCP 工具当前不可逐个调用**。
+/// 这一点必须显形，否则「已注册」会被读成「已可用」。
+pub fn mcp_registered_servers() -> Vec<String> {
+    match reg().read() {
+        Ok(v) => v
+            .iter()
+            .filter(|m| m.name.starts_with("mcp__"))
+            .map(|m| m.name.clone())
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
 pub fn audit_registered() -> (usize, Vec<String>) {
     let all = match reg().read() {
         Ok(v) => v.clone(),
