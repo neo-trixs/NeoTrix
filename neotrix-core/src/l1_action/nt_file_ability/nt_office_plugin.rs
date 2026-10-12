@@ -685,39 +685,38 @@ mod tests {
 
     #[test]
     fn 首后端成功即不回落() {
-        let a = fake("genoffice", ALL, true, Ok(serde_json::json!({"ok": 1})));
-        let b = fake("wordcraft", ALL, true, Ok(serde_json::json!({"ok": 2})));
-        let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
+        let w = fake("wordcraft", ALL, true, Ok(serde_json::json!({"ok": 1})));
+        let g = fake("genoffice", ALL, true, Ok(serde_json::json!({"ok": 2})));
+        let refs: Vec<&dyn OfficeBackend> = vec![w.as_ref(), g.as_ref()];
         let out =
             execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")])).expect("应成功");
         let core_cap::CapabilityOutput::Kv(m) = out else {
             panic!("应为 Kv 输出")
         };
-        assert_eq!(m.get("backend").map(String::as_str), Some("genoffice"));
+        assert_eq!(
+            m.get("backend").map(String::as_str),
+            Some("wordcraft"),
+            "render 的主后端是 wordcraft（分页正确性有实证）"
+        );
         assert!(!m.contains_key("fallback_reason"), "未回落就不该有回落原因");
     }
 
     /// ⛔ 变异证据：删掉 `pending`/续跑逻辑（首个失败即 return Err）⇒ 必须变红。
     #[test]
     fn 首后端失败则回落第二后端() {
-        let a = fake(
-            "genoffice",
-            ALL,
-            true,
-            Err("genoffice: 需要 GUI 进程".into()),
-        );
-        let b = fake("wordcraft", ALL, true, Ok(serde_json::json!({"pages": 3})));
-        let refs: Vec<&dyn OfficeBackend> = vec![a.as_ref(), b.as_ref()];
+        let w = fake("wordcraft", ALL, true, Err("wordcraft: 二进制缺失".into()));
+        let g = fake("genoffice", ALL, true, Ok(serde_json::json!({"pages": 3})));
+        let refs: Vec<&dyn OfficeBackend> = vec![w.as_ref(), g.as_ref()];
         let out = execute_on(&refs, "render", &kv(&[("path", "a.docx"), ("out", "d")]))
             .expect("应回落后成功");
         let core_cap::CapabilityOutput::Kv(m) = out else {
             panic!("应为 Kv 输出")
         };
-        assert_eq!(m.get("backend").map(String::as_str), Some("wordcraft"));
+        assert_eq!(m.get("backend").map(String::as_str), Some("genoffice"));
         let reason = m.get("fallback_reason").expect("回落必须留痕");
         assert!(
-            reason.contains("GUI"),
-            "回落原因要指向真实失败，实得 {reason}"
+            reason.contains("wordcraft"),
+            "回落原因要指向主后端的真实失败，实得 {reason}"
         );
     }
 

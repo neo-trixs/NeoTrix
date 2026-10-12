@@ -184,13 +184,25 @@
 最终仍落 genoffice」⇒ 不红。已把判据改为「**被格式过滤 ≠ 失败 ⇒ 不得记回落原因**」，
 复验变红。**这条是本轮最值得记的教训**：测「结果」的测试测不出「中间步骤没跑」。
 
-### 9.4 ⚠️ 未验证项（接手者第一件事）
+### 9.4 验证补齐（他窗修好 `rsi_exam` 之后）
 
-`cargo check -p neotrix --lib` 0 error、rustfmt 干净，但**测试模块未编译** ——
-他窗 WIP `neotrix-core/src/l5_cognition/nt_mind/mind_modules/other/rsi_exam.rs:872`
-（`RsiCycleReport` 缺 `fault_localization` 字段）挡住 lib 与 lib-test 编译。
-⇒ 先跑 `cargo test -p neotrix --lib nt_office_plugin`，确认测试模块编译且全绿，
-再信任 `867ab12ac`。
+他窗把 `rsi_exam.rs` 的 WIP 修好后，构建恢复，本会话补跑了被阻塞的验证，
+并**抓出并修掉 2 条自己的测试期望值错误**（链序换完后仍按旧主后端断言）：
+
+| 测试集 | 结果 |
+|---|---|
+| `nt_office_plugin` | **21 绿** |
+| `nt_wordcraft` | 12 绿 |
+| `nt_genoffice` | 12 绿 |
+| `tree_dispatch` | 9 绿 |
+| **全量 `cargo xl`** | **13332 passed / 1 failed / 38 ignored** |
+
+那 1 红是 `nt_act_cleanup::scan_engine::tests::test_dedupe_parent_wins`：
+- 与我无关已双重取证：`scan_engine.rs` 相对 HEAD **零改动**；我的四笔 diff
+  对 `nt_act_cleanup` **全量 grep 零命中**。
+- **既有失败**已实证：在我动手前的对照点 `33d206977` 上跑，**同样红**（隔离 3/3 确定性失败）。
+
+⇒ 交付时本改动的测试面是全绿的，唯一红项是别人留下的既有缺陷。
 
 ### 9.5 本会话提交
 
