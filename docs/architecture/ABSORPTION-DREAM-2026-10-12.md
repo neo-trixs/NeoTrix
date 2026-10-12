@@ -195,3 +195,35 @@ canmi 的 `status` 阶梯绑形态、`landed` 必须有**可验到**的 commit�
 - [x] 新门均带 `--selftest` 且**实测报红过**（活性门 2 次、ADR 门 2 次，共 4 次自测失败记录在案）
 - [x] 否定断言全部无截断（R-GRAN）；**并公开记录了我自己那一次截断误判**
 - [x] 未取任何逐字代码/散文；NC-SA 仓按更严一侧执行
+---
+
+## 10. §9 那个既有缺陷的处置结果（2026-10-12 执行）
+
+`ci.yml` 里 `apps/neobot-desktop/neobot-ui` 那个已删路径的处置，**不是「删两个死 job」**——
+现场比初判复杂，先更正：
+
+| 初判 | 实测 |
+|---|---|
+| 「两个死 job」 | **一个 394 行的混合 job**（`desktop:`）里的 28 个死步骤，夹着 14 个活步骤 |
+| 「7 道 UI 门」 | 实际 **15 道**（我先按猜的文件名数的） |
+| 删掉即可 | 其中 10 道**依赖 playwright**，而新仓前端 devDeps 只有 typescript/vite |
+
+**删除方式**：逐个**实跑看退出码**，不用「脚本里提到该路径」推断 ——
+文本推断误判两处（`nt_scan_surface.py` 文本像死、实跑 rc=0；
+`nt_check_bytes.mjs` 文本像活、实跑 rc=1）。
+同时**不删**当前因他窗 WIP 而红的 `nt-handoff-hygiene` / `nt-no-star-noise`：那是别人的账。
+
+**顺带修掉两个门自身的缺陷**：
+1. `nt_ci_wiring.py` **自指误判** —— 它靠「被引用脚本源码含 `requireFreshDist(`」判硬依赖，
+   而该标记串必然出现在它自己源码里 ⇒ 把自己判成 dist 依赖门。此前被「前面有 build 步骤」
+   掩盖，build 步骤一删就显形（`84272bf20`）。
+2. `nt_gate_coverage.py` 元门一度被同批误删，已回填 —— 它是唯一判定
+   「门是否接了 CI」的机制，且当前**只有 P4 一条失效**，P1 实测仍通过。
+
+**迁移实测**（`Neo/neobot` `d5ba16f`，15 门 + 共享件）：
+PASS 2（selfcontained / payload-shape）· 真实债 1（typography 22/40 处字号不在定档）·
+需适配 2（layout-scale / ipc-keys 正则）· 被依赖阻塞 10（playwright 未声明）。
+⇒ **刻意不接 CI**：把依赖未声明的门接进 CI = 干净检出必红。
+
+**⭐ 纪律**：本批清掉 ci.yml 251 个 + 迁移源文件 633 个字符的 ⭐，
+且**不新增任何 ⭐**（`nt-no-star-noise.sh` 判据：确有必要强调用 `⛔` 或 `★` 单个标记）。
