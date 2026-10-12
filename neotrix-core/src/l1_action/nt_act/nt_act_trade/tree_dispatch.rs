@@ -80,12 +80,12 @@ fn dispatch_quote_negotiation(
 }
 
 /// 派发 office 插件能力：输入 = `{op, ..}` Kv（直通
-/// `OfficePluginCapability::execute`，内部走 **genoffice → wordcraft 后端链**）。
+/// `OfficePluginCapability::execute`；唯一后端 = genOffice）。
 ///
 /// 与贸易能力一个表（`dispatch` 表是进程级单例），但 id 与执行器落在文件能力域。
 ///
-/// ⚠️ 输出里除 `stdout` 外还带 `backend`（实际命中的后端）与可能的
-/// `fallback_reason` ⇒ 调用方能看见「这次是不是回落到 wordcraft 干的」。
+/// 输出为 `{stdout, backend}`；`backend` 恒为 `genoffice`（单后端，保留该键
+/// 以稳定输出形状）。
 fn dispatch_office(
     _id: &str,
     input: Value,

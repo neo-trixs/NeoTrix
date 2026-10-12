@@ -14,7 +14,7 @@
 //!   嵌入。
 //!
 //! 入口：`genoffice_bin()` → `genoffice_*` 系列 typed wrapper →
-//! `GenOfficeBackend`（实现 [`super::nt_office_plugin::OfficeBackend`]）。
+//! [`super::nt_office_plugin::OfficePluginCapability`]（唯一 office 能力面）。
 //!
 //! ⛔ 本模块**不再持有** `UnifiedCapability` 实现：office 能力面已统一收到
 //! [`super::nt_office_plugin`]（一张 op 表 + 后端链），这里只做「genOffice 后端」的
@@ -86,7 +86,7 @@ pub fn genoffice_available() -> bool {
     genoffice_bin().is_some()
 }
 
-pub(crate) fn is_executable(p: &std::path::Path) -> bool {
+fn is_executable(p: &std::path::Path) -> bool {
     match std::fs::metadata(p) {
         Ok(m) => {
             // unix: 有任意执行位即可
@@ -104,7 +104,7 @@ pub(crate) fn is_executable(p: &std::path::Path) -> bool {
     }
 }
 
-pub(crate) fn which_on_path(name: &str) -> Option<PathBuf> {
+fn which_on_path(name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(name);
@@ -543,11 +543,6 @@ pub fn genoffice_build_args(
     args.push("--json".to_string());
     Ok(args)
 }
-
-// ─── 后端适配 ────────────────────────────────────────────────────────────
-
-/// `GenOfficeBackend` 需要的「取/存 stdout」在插件模块里统一包装；
-/// 本模块只暴露 typed wrapper + 参数模板，故无额外胶水。
 
 // ─── 测试 ────────────────────────────────────────────────────────────────
 

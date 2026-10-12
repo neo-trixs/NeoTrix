@@ -19,60 +19,58 @@
 //! 本文件为入口 re-export 根: 按职责拆分的子模块经 `pub use` 保持
 //! `crate::l1_action::nt_file_ability::*` 公共 API 面完全不变。
 
+pub mod capability;
+mod chunk_planner;
+mod config_parser;
 mod core;
+mod doc_parse;
 mod e8;
 mod embedding;
 mod encoding;
+mod event_types;
+mod format_route;
 mod gwt;
 mod helpers;
-mod selftest;
-mod event_types;
-mod structured;
-pub mod types;
-mod doc_parse;
+pub mod image_super_resolution;
 mod nt_genoffice;
 mod nt_office_plugin;
-mod nt_wordcraft;
-mod format_route;
-pub mod image_super_resolution;
-pub mod capability;
-mod template_engine;
-mod config_parser;
 mod path_metadata;
+mod selftest;
+mod structured;
 mod table_presenter;
-mod chunk_planner;
+mod template_engine;
+pub mod types;
 
-pub mod pdf;
 pub mod excel;
 pub mod merge;
+pub mod pdf;
 pub mod visual;
 
+pub use capability::*;
+pub use chunk_planner::*;
+pub use config_parser::*;
 pub use core::*;
 pub use doc_parse::*;
-pub use nt_genoffice::*;
-pub use nt_office_plugin::*;
-pub use nt_wordcraft::*;
 pub use e8::*;
 pub use embedding::*;
 pub use encoding::*;
+pub use event_types::*;
+pub use format_route::*;
 pub use gwt::*;
 pub use helpers::*;
-pub use selftest::*;
-pub use event_types::*;
-pub use structured::*;
-pub use types::*;
-pub use format_route::*;
 pub use image_super_resolution::*;
-pub use capability::*;
-pub use template_engine::*;
-pub use config_parser::*;
+pub use nt_genoffice::*;
+pub use nt_office_plugin::*;
 pub use path_metadata::*;
+pub use selftest::*;
+pub use structured::*;
 pub use table_presenter::*;
-pub use chunk_planner::*;
+pub use template_engine::*;
+pub use types::*;
 
-pub use pdf::*;
 pub use excel::*;
 pub use merge::*;
+pub use pdf::*;
 pub use visual::*;
 
 #[cfg(test)]
@@ -80,9 +78,9 @@ mod test_helpers;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use test_helpers::make_min_docx_with_media;
 /// 测试夹具重导出 (门面路径不变: `crate::l1_action::nt_file_ability::make_min_*`).
 /// `merge::merge` 子模块测试经此路径复用 (R-P42)。
 #[cfg(test)]
 pub use test_helpers::{make_min_docx, make_min_pptx};
-#[cfg(test)]
-pub(crate) use test_helpers::make_min_docx_with_media;

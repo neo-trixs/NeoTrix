@@ -227,20 +227,20 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
 /// office 文档能力的市场清单（**1 条** ⇒ 一套能力一个 id，两个后端在后端链里）。
 ///
 /// 实现模块：`neotrix-core/src/l1_action/nt_file_ability/nt_office_plugin.rs`
-/// （能力面 + 后端链）+ `nt_genoffice.rs` / `nt_wordcraft.rs`（两个后端）。
+/// （能力面）+ `nt_genoffice.rs`（唯一后端）。
 /// 与贸易能力同门面的登记结构，但域不同（Act/文件能力，非 Mind/Memory 贸易）。
 ///
 /// `executability: Executable` ⇒ 真派发表中已注册 `NT-ACT::nt_file_ability::office`
 /// （见 `tree_dispatch.rs` 中 `dispatch_office`），且该执行器直通
-/// `OfficePluginCapability::execute`（内部走 genoffice → wordcraft 后端链），
+/// `OfficePluginCapability::execute`，
 /// e2e 测试已真跑通（真 spawn 二进制）。
 pub const OFFICE_MANIFEST: &[ManifestEntry] = &[ManifestEntry {
     id: "NT-ACT::nt_file_ability::office",
     domain: crate::node::Domain::Act,
     category: "office/document-engine",
-    description: "office 文档能力（docx/xlsx/pptx/pdf/markdown/html 读写转渲染）：genOffice 主后端 + wordcraft 纯 headless 渲染回退；外部二进制适配，AI 已移除、由 NeoTrix 核心编排",
+    description: "office 文档能力（docx/xlsx/pptx/pdf/markdown/html 读写转渲染），genOffice 引擎；外部二进制适配，AI 已移除、由 NeoTrix 核心编排",
     executability: Executability::Executable,
-    tags: &["office", "docx", "xlsx", "pptx", "pdf", "markdown", "render-fallback"],
+    tags: &["office", "docx", "xlsx", "pptx", "pdf", "markdown"],
     // 取证自 `tree_dispatch.rs:93`：input 反序列化为 `HashMap<String, String>`
     // ⇒ 任意 key，**value 必须是字符串**。这是本清单里唯一能精确声明的一条。
     input_schema_json: Some(r#"{"type":"object","additionalProperties":{"type":"string"}}"#),
