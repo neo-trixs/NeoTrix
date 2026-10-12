@@ -96,11 +96,11 @@ symbol = "pub trait UnifiedCapability"
 evidence = "L0 同名 trait 的**逐字段复制品**（Domain 10 vs 11 变体、CapabilityOutput 2 vs 26 变体），仅 1 个实现、0 生产消费者。同一个 struct 同时实现两个同名 trait 且 execute 签名不同 ⇒ 典型 AGENTS.md L15「同名≠同一符号」。待删。"
 
 [[system]]
-id = "trade_capability_registry"
-disposition = "dormant"
+id = "trade_market_meta"
+disposition = "active"
 anchor = "neotrix-core/src/l1_action/nt_act/nt_act_trade/capability_registry.rs"
-symbol = "pub struct TradeCapabilityRegistry"
-evidence = "global_trade_registry() 的调用者仅 :217-230（#[cfg(test)] mod global_registry_tests）⇒ 0 生产 ⇒ 全局贸易注册表在每个运行进程里都是空的。另内嵌一个 L0 CapabilityRegistry + 自有 local HashMap + type_index ⇒ 同一批能力三份索引。无 remove/clear。"
+symbol = "pub fn apply_market_meta"
+evidence = "原 `trade_capability_registry` 条目已重写（2026-10-12）：它声称的 `TradeCapabilityRegistry` + `global_trade_registry()` **已被物理删除**（提交 0b618322f「注册瘦身」，文件头注明「执行走脊柱派发端口 tree_dispatch，注册表 apparatus 零生产消费者，编译器验证」）⇒ 原 anchor/symbol 触发台账门「锚点漂移」。核实后确认该文件现存的是**另一个体系**（贸易能力市场元数据层），故按现状重写而非伪造就地符号：现存 `TradeCategory`/`apply_market_meta`/`assert_market_ready`/`TRADE_ABILITY_VERSION`，**有真实生产消费者**（consciousness_runtime.rs + neobot/nt_capability_registry.rs，外部引用 8/3/2/1 次）⇒ disposition=active，**不是**原条目的 dormant 语义（原描述「全局注册表在每个进程里都是空的」已随 apparatus 删除而不成立）。"
 
 [[system]]
 id = "native_bus"
