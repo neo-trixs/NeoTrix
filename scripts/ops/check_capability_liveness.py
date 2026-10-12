@@ -58,7 +58,8 @@ ALLOW: dict[str, str] = {
     "bot_allow_list": "与 nt_store::parse_allow_list 重复（生产用后者，bin/neobot.rs:719）；"
                       "本函数仅自测在用，登记为重复债而非接入",
     "forge_from_url": "自报生成器，零生产消费方（更早会话已记录）；接入前视为有意留白",
-    "list_server_tools": "MCP 桥整体未接线（init_mcp_bridge 生产零调用）；接线时随之接入",
+    "list_server_tools": "P3 桥已接线，但启动路径**刻意不做 tools/list 握手**（每 server 要\n"
+                         "spawn 进程）⇒ input_schema 留 None 是诚实的已知缺口，取到即接入",
     "init_mcp_bridge": "MCP 桥整体未接线：待产品决定是否接频道/工具生态",
 }
 

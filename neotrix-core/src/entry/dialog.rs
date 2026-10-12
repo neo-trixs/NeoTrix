@@ -106,6 +106,17 @@ pub fn run_dialog(cmd: DialogCmd) -> Result<(), String> {
         },
         Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
     }
+    // P3 MCP Bridge 同理：`init_mcp_bridge` 把 `data_dir/mcp.json` 里的 server
+    // 注册进同一张表（蓝图 P3 规格）。⛔ 不做 `tools/list` 握手（spawn 成本不进
+    // 启动路径）⇒ `input_schema` 仍 None，审计会如实报 `no_input_schema`。
+    match neotrix_neobot::load_config() {
+        Ok(cfg) => match neotrix_neobot::nt_mcp_bridge::init_mcp_bridge(&cfg.data_dir) {
+            Ok(n) if n > 0 => eprintln!("neotrix dialog: mcp servers registered: {n}"),
+            Ok(_) => {}
+            Err(err) => eprintln!("neotrix dialog: mcp bridge not loaded: {err}"),
+        },
+        Err(err) => eprintln!("neotrix dialog: config not loaded: {err}"),
+    }
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     match cmd {
         DialogCmd::Say { text, provider, model, convo } => say(&text, provider.as_deref(), model.as_deref(), convo.as_deref()),
