@@ -693,19 +693,22 @@ def draw_mac_app_icon():
     all_pts = []
     for seg in svg_segs:
         all_pts.extend(_bezier(seg[0], seg[1], seg[2], seg[3], n=16))
-    for i in range(len(all_pts) - 1):
-        t = i / max(len(all_pts) - 2, 1)
-        if t < 0.5:
-            c = gold[0]
-        elif t < 0.8:
-            c = gold[1]
-        else:
-            c = gold[2]
-        x0 = cx + (all_pts[i][0] - svg_cx) * scale
-        y0 = cy + (all_pts[i][1] - svg_cy) * scale
-        x1 = cx + (all_pts[i + 1][0] - svg_cx) * scale
-        y1 = cy + (all_pts[i + 1][1] - svg_cy) * scale
-        sd.line([(round(x0), round(y0)), (round(x1), round(y1))], fill=c, width=28)
+
+    def _draw_spiral_layer(pts, color_fn, width, ox=0, oy=0):
+        for i in range(len(pts) - 1):
+            t = i / max(len(pts) - 2, 1)
+            c = color_fn(t)
+            x0 = cx + (pts[i][0] - svg_cx) * scale + ox
+            y0 = cy + (pts[i][1] - svg_cy) * scale + oy
+            x1 = cx + (pts[i + 1][0] - svg_cx) * scale + ox
+            y1 = cy + (pts[i + 1][1] - svg_cy) * scale + oy
+            sd.line([(round(x0), round(y0)), (round(x1), round(y1))],
+                    fill=c, width=width)
+
+    # 3D 立体: 暗底(厚度) + 金渐变(主色) + 亮顶(高光)
+    _draw_spiral_layer(all_pts, lambda t: (139, 105, 20), 40, ox=6, oy=8)   # 暗底
+    _draw_spiral_layer(all_pts, lambda t: gold[0] if t < 0.5 else (gold[1] if t < 0.8 else gold[2]), 28)  # 主色
+    _draw_spiral_layer(all_pts, lambda t: (255, 248, 224), 12, ox=-2, oy=-2)  # 亮顶
 
     # 整体 squircle alpha
     chrome.putalpha(icon_a)
