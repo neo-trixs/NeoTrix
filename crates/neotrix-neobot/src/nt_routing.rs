@@ -166,6 +166,39 @@ impl RoutingEngine {
     fn record_success(&self, idx: usize) {
         self.use_counts[idx].fetch_add(1, Ordering::Relaxed);
     }
+
+    /// 塑形请求沿用与 `run_turn_with_history` **完全相同**的 failover/计量顺序 ——
+    /// 两套顺序若分叉，同一次故障会记到不同成员身上，账本就不可信了。
+    ///
+    /// ⛔ 这条路径是**真机验证逼出来的**：路由组把引擎包进 `RoutingEngine`，
+    ///   trait 新方法默认落到「不支持」，于是带 `tools` 的请求一律 400
+    ///   `caller_tools_unsupported`，而组里明明是支持 tools 的 `HttpEngine`。
+    ///   单测直接构造 `HttpEngine` 时看不见这层包装。
+    fn run_turn_with_history_shaped_inner(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+    ) -> Result<EngineTurn, NtBotError> {
+        let mut last = None;
+        for idx in self.attempt_order() {
+            match self.members[idx].engine.run_turn_shaped(prompt, history, shape) {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
+    }
 }
 
 fn is_failoverable(err: &NtBotError) -> bool {
@@ -190,6 +223,43 @@ impl EngineAdapter for RoutingEngine {
             .first()
             .map(|m| m.engine.vision_capable())
             .unwrap_or(false)
+    }
+
+    /// ⭐ 与 `vision_capable` 同一判据：仅当**首选成员**支持调用方 tools 时才宣称。
+    ///
+    /// ⛔ 不下沉的后果是真机可见的：带 `tools` 的请求被网关 400 掉，
+    ///    而组里装的就是支持 tools 的 `HttpEngine` —— 用户只会看到「nth 不支持工具」。
+    fn honors_caller_tools(&self) -> bool {
+        self.members
+            .first()
+            .map(|m| m.engine.honors_caller_tools())
+            .unwrap_or(false)
+    }
+
+    /// 塑形必须**下沉到真正跑的那个成员**，否则 system/tools 只停在包装器上。
+    fn run_turn_shaped(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.run_turn_with_history_shaped_inner(prompt, history, shape)
+    }
+
+    /// ⛔ 路由组**不**支持塑形流式：failover 判定依赖「一次调用整体成败」，而流式
+    ///    一旦开始就已对调用方吐出增量，中途换成员会产出拼接错乱的输出。
+    ///    与其半支持（下游以为在流式、实则拿不到），不如显式报不支持。
+    fn run_turn_stream_shaped(
+        &self,
+        _prompt: &str,
+        _history: &[TranscriptItem],
+        _shape: &crate::nt_engine::CallerShape,
+        _on_delta: &mut dyn FnMut(&str),
+    ) -> Result<EngineTurn, NtBotError> {
+        Err(NtBotError::Engine {
+            engine: self.engine_id().to_owned(),
+            reason: "route group does not support shaped streaming".to_owned(),
+        })
     }
 
     fn probe(&self) -> Result<String, NtBotError> {
@@ -400,6 +470,7 @@ mod tests {
         fn probe(&self) -> Result<String, NtBotError> {
             Ok("stub ready".to_owned())
         }
+        /// 记录是否真的收到了塑形（system/tools），供下沉断言用。
         fn run_turn(&self, _prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
             self.calls.fetch_add(1, Ordering::Relaxed);
             match &self.fail_with {
@@ -416,6 +487,31 @@ mod tests {
                 }),
             }
         }
+
+        fn honors_caller_tools(&self) -> bool {
+            true
+        }
+
+        /// 把收到的塑形原样回显，便于断言「包装器确实把塑形透传下去了」。
+        fn run_turn_shaped(
+            &self,
+            prompt: &str,
+            _history: &[TranscriptItem],
+            shape: &crate::nt_engine::CallerShape,
+        ) -> Result<EngineTurn, NtBotError> {
+            Ok(EngineTurn {
+                assistant_text: format!(
+                    "shaped:{}|tools={}|system={}",
+                    prompt,
+                    shape.tools.as_ref().map(|t| t.len()).unwrap_or(0),
+                    shape.system.as_deref().unwrap_or("")
+                ),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: None,
+                side_effects: Vec::new(),
+            })
+        }
     }
 
     fn member(name: &str, engine: StubEngine) -> RouteMember {
@@ -424,6 +520,69 @@ mod tests {
             engine: Box::new(engine),
             key_env: String::new(),
         }
+    }
+
+    /// ⭐ 真机回归（2026-10-12）：路由组**必须**把塑形下沉给成员。
+    ///
+    /// 这条断言是**真机跑出来的**：网关上带 `tools` 的请求被 400 掉，
+    /// 而组里装的就是支持 tools 的引擎 —— 因为 `RoutingEngine` 没实现
+    /// `honors_caller_tools`，落到 trait 默认的 `false`。
+    /// 单测直接构造 `HttpEngine` 时看不见这层包装。
+    #[test]
+    fn 路由组把honors_caller_tools下沉给成员() {
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![member("a", StubEngine::ok("stub"))],
+        )
+        .expect("engine");
+        assert!(
+            e.honors_caller_tools(),
+            "成员支持调用方 tools 时，路由组必须如实上报，否则网关一律 400"
+        );
+    }
+
+    /// 塑形必须真下沉：system/tools 只停在包装器上等于又一次静默失效。
+    #[test]
+    fn 路由组把塑形下沉给成员() {
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![member("a", StubEngine::ok("stub"))],
+        )
+        .expect("engine");
+        let shape = crate::nt_engine::CallerShape {
+            system: Some("DSH_SYS".to_owned()),
+            tools: Some(vec![serde_json::json!({"type": "function"})]),
+        };
+        let turn = e
+            .run_turn_shaped("Q", &[], &shape)
+            .expect("塑形请求应被成员处理");
+        assert_eq!(turn.assistant_text, "shaped:Q|tools=1|system=DSH_SYS");
+    }
+
+    /// ⛔ 路由组**不**支持塑形流式，必须显式报错而不是假装流式。
+    #[test]
+    fn 路由组对塑形流式显式拒绝而不是假装支持() {
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![member("a", StubEngine::ok("stub"))],
+        )
+        .expect("engine");
+        let mut deltas = 0usize;
+        let mut sink = |_d: &str| {
+            deltas += 1;
+        };
+        let err = e
+            .run_turn_stream_shaped("Q", &[], &crate::nt_engine::CallerShape::default(), &mut sink)
+            .expect_err("必须显式拒绝");
+        assert!(
+            err.to_string().contains("shaped streaming"),
+            "错误要说清是流式塑形不支持，实际: {err}"
+        );
+        // ⛔ 关键：一个 delta 都不能吐 —— 吐了就是「假装在流式」。
+        assert_eq!(deltas, 0, "拒绝时不得吐出任何增量");
     }
 
     #[test]
