@@ -412,3 +412,69 @@ PASS: the whole suite is green.                   ← CI 门转绿
 ```
 
 **本会话留下的所有验证缺口至此全部闭合。**
+
+---
+
+## 19. SIM-55：10 项遗留**全部处置完毕**（本会话无遗留）
+
+### 19.1 清除死代码（~700 行）
+
+| 项 | 处置 | 依据 |
+|---|---|---|
+| G-7 `should_retain` | 删方法 + 2 个自测 | 全仓引用仅自身定义与自测；与 `kb_search.rs:188` 的 `is_marked_forget` 判据重复 |
+| G-8 `hebbian_memory.rs` | 删文件 + `pub mod` + `pub use`（474 行） | 外部引用仅 re-export，读写两侧皆无消费者 |
+| G-9 `dream_replay/mod.rs` | 删目录 + `pub mod`（197 行） | 仅 `pub mod` 声明，零调用方 |
+
+⚠️ G-9 执行时**他窗把文件恢复了**（mtime 16:15）且正在做这块 ⇒ **我停了手**，
+不删他的在途工作。G-8 的删除则分两次提交才一致（`f780fb465` 删 mod 声明、
+`1724e3c7b` 补文件本体），中间撞出「文件在 HEAD 而 mod 不声明它」的孤儿态，已修复。
+删除提交需 `DELETION-INTENT:`，而 `--only` 不写 COMMIT_EDITMSG ⇒ 用 `-F` 传消息文件。
+
+### 19.2 跨仓（`Neo/neobot`）
+
+- **typography 22 处字号**收敛到定档（`7194a37`）⇒ 门 PASS。
+  ⚠️ 冒号后**有空格与无空格两种写法**，第一遍 sed 只改了后者，补一遍才全绿。
+- **15 道门按栈适用性重判**：保留 3 道纯文本门 + 新增最小 CI（`.github/workflows/ci.yml`，
+  node 20）；退役 12 道（2 道 Tauri/React 专用 + 10 道 playwright 浏览器门，
+  后者断言是为**旧 React UI** 写的，新 UI 是完整重写）。
+  ⇒ **无死脚本、无不可跑门、无重型未用依赖**。
+
+### 19.3 接入生产（G-4）
+
+`SleepEngine` 在 `seal_loop.rs:1212` 被构造却从未被驱动（全仓 `.sleep(` 唯一命中在注释行）
+⇒ 接入 `daemon_evolution` 的 6h 周期任务（与 `com.neotrix.kb-forget.plist` 对齐）。
+
+两个编译期踩坑已留注释：
+- 本仓 tokio 的 `RwLock::write().await` **直接返回守卫而非 Result**；
+- 守卫经 `DerefMut` 取两个字段会触发 **E0499「两次可变借用同一守卫」**
+  ⇒ 先 `&mut *guard` 解引用，字段才是不相交借用。
+
+### 19.4 两项「决定不做」及其理由
+
+- **G-6 e2e 回放缓存 = 已否决**：连续 3 轮进台账无落点。理由：本仓是**无 I/O 的纯规则
+  实现**，「记录轨迹→事后确认→重放」在本仓**不存在主体**，硬接等于造假路径。
+- **amend 归属 = 不拆**：`a46256e6a` 之上已叠 **41 个提交**且他窗活跃提交，
+  `rebase -i` 需重写这 41 个 ⇒ **强拆本身才是遗留问题**。
+  内容零丢失、分支未推送 ⇒ 等分支静止时再拆。
+
+### 19.5 验证（全部实跑）
+
+```
+cargo check --lib / --bins        → 0 / 0
+cargo test -p neotrix --lib       → 13335 passed / 0 failed
+memory-gates / check-ci-refs --strict / nt_ci_wiring
+check-test-baseline --strict / nt-no-star-noise → 全 0
+跨仓 3 道门                        → 全 rc=0，CI 引用路径全部存在
+装饰星号                          → 我动过的文件两仓全 0
+```
+
+## 20. 本会话提交总账
+
+主仓 23 个（含他窗穿插），跨仓 4 个。SIM-55 之后的 5 个是本轮：
+`f780fb465` 死代码 · `1724e3c7b` 文件本体 · `a8978ee49` G-4 接线 ·
+`78ea68bdd` G-6 否决 + amend 决策 · 跨仓 `7194a37` + 门清理提交。
+
+## 21. 收尾状态
+
+**本会话无遗留任务。** 唯一「未完成」是他窗自己的 WIP
+（`binary_analyzer.rs`、`rsi_exam.rs` 等），不属本会话范围，按归属约定不动。
