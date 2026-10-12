@@ -22,6 +22,7 @@
 - `NTH-ARCHITECTURE-2026-10-11.md` — neobot 宿主面架构正典（五公理 + 四阶段 + §3.5 实施勘误）。**改派遣/契约/装配/权威传播前先读**
 - `NTH-DSH-RECONCILIATION-2026-10-12.md` — DSH 11 规格 ↔ NTH 对位台账（已实现/刻意不同/显式不做/失效/未验证五态）+ 接缝正典 + NTH↔Lorca 关系定性。**判断「DSH 有我没有」时查这里，别重新翻 11 份规格**
 - `ABSORPTION-BACKEND-GAP-2026-10-12.md` — 后端五缺口落地记录（handoff/routines/review/budgets/attention）+ DS Bot 取源复评 + 许可裁决表。⛔ 含 **douchat=AGPL 禁取码 / openbot=PolyForm 非商用** 两条硬约束
+- `LESSONS-2026-10-12-tooling-self-inflicted.md` — **第 13 档**：我自己造的取证错误与并发事故：截断枚举又踩（L1，且**已把错结论报给用户**）· 三个「看起来在跑其实没跑」的探针错误（`-rn` 的 `-r` 是 replace / zsh 不分词 / macOS 无 `timeout` 令 `rc=0` 被当成通过）· 门可「结构性不能失败」（L3）· 登记 ≠ 已审（L4）· 判据自指（L5）· 文本推断代替实跑（L6）· **`--only` 管不了改写历史**（L7）· 迁移 ≠ 改路径（L8）。**写门 / 做批量迁移 / 共享工作树提交前必读**
 - `LESSONS-2026-10-12-mutation-pins-shared-worktree-license.md` — **本窗口的教训档**：变异钉子为什么会骗人（L1）· 混合文件不能靠 hunk 暂存（L2）· 「记录声称已做而未做」（L3）· 入口点门看不见接收者调用（L4）· 许可别信 API（L5）。**写变异钉子 / 共享工作树提交前必读**
 
 ## 已过时／别读（或只读备案）
