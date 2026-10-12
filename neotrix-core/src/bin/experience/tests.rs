@@ -210,6 +210,72 @@
         });
     }
 
+    /// ⭐ 2026-10-12: 节点/仓库吸收路径的 REA→RSI 养料收据。
+    ///
+    /// 缺口背景: `kv_set(…, "rea_smelt", …)` 原本**只在 `cmd_absorb` 一处**,
+    /// 而「熔炼万物」(外部仓库 → KB 节点) 走 `absorb-node` ⇒ 从不产养料
+    /// ⇒ URL 吸收这条主干在 RSI 侧是断的。本测试钉住接线 + 三条 fail-closed。
+    ///
+    /// ⛔ 重点是第 ③ 条: **重复吸收不产养料**。没有它,反复重跑同一批 URL
+    ///    就能把 RSI 养料无限刷高 (自喂料),迁移门再严也会被喂饱。
+    #[test]
+    fn test_absorb_node_writes_rea_smelt_receipt_fail_closed() {
+        let smelt_rows = |conn: &Connection| -> i64 {
+            conn.query_row(
+                "SELECT COUNT(*) FROM kv_store WHERE namespace='rea_smelt' AND key LIKE 'smelt_node_%'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        with_isolated_kb_home("rea_smelt_receipt", |conn| {
+            let node = json!({
+                "url": "https://example.com/melted-repo",
+                "title": "Melted Repo Node",
+                "content": "A node standing in for a melted external repository.",
+                "node_type": "repository",
+                "importance": 0.7,
+            });
+            let path = std::env::temp_dir().join(format!("nt_test_smelt_{}.json", std::process::id()));
+            std::fs::write(&path, node.to_string()).unwrap();
+            let p = path.to_str().unwrap();
+
+            // ① dry-run 不写收据 —— 试跑不是熔炼
+            cmd_absorb_node(conn, p, true, false);
+            assert_eq!(smelt_rows(conn), 0, "dry-run must not write a smelt receipt");
+
+            // ② 真写入 ⇒ 产出收据, 且字段满足读取端契约
+            cmd_absorb_node(conn, p, false, false);
+            assert_eq!(smelt_rows(conn), 1, "real insert must write exactly one smelt receipt");
+            let (key, raw): (String, Vec<u8>) = conn
+                .query_row(
+                    "SELECT key, value FROM kv_store WHERE namespace='rea_smelt' AND key LIKE 'smelt_node_%'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            let decoded = value_decode(&raw).expect("receipt decodes");
+            let v: Value = serde_json::from_str(&decoded).expect("receipt is JSON");
+            assert_eq!(v["written"], 1, "written must equal inserted count");
+            assert_eq!(v["session_id"], "absorb-node");
+            assert!((v["avg_confidence"].as_f64().unwrap() - 0.7).abs() < 1e-6,
+                    "avg_confidence must be the mean importance of written nodes");
+            assert!(key.starts_with("smelt_node_"), "key prefix: {key}");
+
+            // 端到端: 读取端能把它变成 RSI 养料 (证明字段契约真的兼容, 不是自说自话)
+            let u = neotrix::l5_cognition::nt_mind::mind_modules::other::rsi_exam::nourishment_from_rea_smelt_kv(&key, &decoded)
+                .expect("RSI reader must accept the receipt");
+            assert_eq!(u.source_ref, format!("kv:rea_smelt/{key}"));
+
+            // ③ ⛔ 重复吸收 (URL 已存在 ⇒ inserted=0) 不产养料 —— 防自喂料
+            cmd_absorb_node(conn, p, false, false);
+            assert_eq!(smelt_rows(conn), 1,
+                "re-absorbing the same node must NOT produce another receipt (anti self-feeding)");
+
+            std::fs::remove_file(&path).ok();
+        });
+    }
+
     #[test]
     fn test_absorb_node_dry_run_and_capability() {
         with_isolated_kb_home("dry_run_capability", |conn| {

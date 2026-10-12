@@ -934,6 +934,48 @@ def baseline_keys(findings):
     return {f"{f['kind']} {f['loc']}" for f in findings}
 
 
+def stale_verdict(stale, fail_on_stale):
+    """基线里已消失的条目该不该判红。返回 ``(should_fail, reason)``。
+
+    ⭐ 2026-10-12 新增（吸收 `earendil-works/pi` 的白名单**双向棘轮**）。
+
+    **为什么需要它**：本门原本只棘轮一个方向 ——
+    `fresh`（新造资产没人调用）判红，`stale`（基线条目已消失）只打印一行
+    「不判红，可清理」。而 stale 有两种成因，本门**无法区分**：
+
+    | 成因 | 含义 | 正确处置 |
+    |---|---|---|
+    | (a) 资产真被修好 / 删了 | 门在正常演进 | 清理基线 |
+    | (b) **判据不再命中**（模块改名搬家 / 文件 stem 变 / 治理词表变） | 门对**整类资产**失明 | 修判据 |
+
+    (b) 的危险在于：它照样会打印 `PASS: 无新增`。
+    这与本仓反复记录的「报 PASS 却结构上不可能失败」是同一类，
+    所以**必须有办法让它红**，而不能只靠人记得看一眼那行 `ℹ️`。
+
+    学自 pi `scripts/generate-coding-agent-install-lock.mjs:336-340`：
+    白名单里有一条已不存在的包就 `errors.push(...)` —— **该棘轮是双向的**。
+    本仓对应物就是这份基线；Cargo 没有 npm 的「生命周期脚本」概念，
+    故**不搬那个具体机制，只搬「白名单条目失效必须报错」这条性质**。
+
+    ⛔ 默认仍**不判红**（`fail_on_stale=False`）：改了默认行为会让所有
+    引用本门的 CI 立刻多出 N 条红，而其中 (a) 类是正常演进、不是缺陷。
+    故做成显式开关，并把**判红逻辑抽成本函数以便单测**——
+    判据写在别处就会和实际行为漂移，而漂移的方向通常是**永远不红**。
+    """
+    if not stale:
+        return False, ""
+    if not fail_on_stale:
+        return False, ""
+    return True, (
+        f"基线中 {len(stale)} 条已消失（--fail-on-stale）。\n"
+        "⛔ 逐条定性后再决定，别直接删基线：\n"
+        "  · 资产确已修好/删除 ⇒ 从 security-wiring-baseline.txt 移除该条（正常演进）\n"
+        "  · 判据失配（模块改名/搬家/文件 stem 变/治理词表变）⇒ ⛔ **门对整类资产失明**，\n"
+        "    修判据，否则门会一直报 PASS 而实际什么都没量\n"
+        "  · 定性不了 ⇒ 留红，别删"
+    )
+
+
 #: 拆分前后的 KIND 对：(旧 KIND, 新 KIND)。
 SPLIT_PAIRS = (("ZERO_CONSUMER", PATH_ONLY),)
 
@@ -1122,7 +1164,31 @@ def main(argv):
         print(f"ℹ️ {folded} 条由旧基线的 ZERO_CONSUMER 重新定性为 {PATH_ONLY}"
               "（仅目录名判据）—— 不计入新增")
     if stale:
-        print(f"ℹ️ 基线中 {len(stale)} 条已消失（不判红，可清理）")
+        # ⭐ 2026-10-12: 这条从「可清理」升级为**点名盲区**。本门的棘轮是
+        #    **单向**的 —— `fresh` 判红、`stale` 不判红。stale 有两种成因，
+        #    而本门**无法区分**它们：
+        #      (a) 资产真被修好/删掉了 ⇒ 应当清理基线（好）；
+        #      (b) **判据本身不再命中**（模块改名/搬家/文件 stem 变了/
+        #          治理词表改了）⇒ 门对**整类资产**失明，而它仍会打印
+        #          「PASS: 无新增」。(b) 正是本仓反复记录的
+        #          「报 PASS 却结构上不可能失败」那一类。
+        #    ⇒ `--fail-on-stale` 把 (b) 从「看不见」变成「看得见」；
+        #      默认仍只告警，不改既有 CI 行为。
+        stale_fatal, stale_why = stale_verdict(stale, "--fail-on-stale" in argv)
+        print(f"⚠️ 基线中 {len(stale)} 条已消失（默认不判红）。"
+              "⛔ 成因不可区分：(a) 资产已修好该清理 vs "
+              "(b) 判据失配导致门对整类资产失明而仍报 PASS。")
+        if stale_fatal:
+            print(f"FAIL: {stale_why}", file=sys.stderr)
+            for k in stale[:20]:
+                print(f"  {k}", file=sys.stderr)
+            if len(stale) > 20:
+                print(f"  … 其余 {len(stale) - 20} 条省略", file=sys.stderr)
+        elif stale:
+            print(f"ℹ️ 想让它判红：加 --fail-on-stale（{len(stale)} 条）")
+
+    if stale and stale_verdict(stale, "--fail-on-stale" in argv)[0]:
+        return 1
 
     if fresh:
         n_po_fresh = sum(1 for k in fresh if k.startswith(PATH_ONLY + " "))
@@ -1436,6 +1502,20 @@ def self_test():
     eff3, folded3 = fold_split_baseline(set(), {f"{PATH_ONLY} brand_new.rs::C"})
     say(folded3 == 0 and f"{PATH_ONLY} brand_new.rs::C" not in eff3,
         "fold: 旧基线里没有的定位符**不会**被折叠（不掩盖真正的新增）")
+
+    # ---- 2026-10-12: `stale_verdict()` 单元断言（--fail-on-stale 棘轮）----
+    # ⭐ 这段**不是**锦上添花：判据写在别处就会和实际行为漂移，而漂移的
+    #    方向通常是「永远不红」。所以必须同时锁住**能红**与**不误红**两侧。
+    S = ["ZERO_CONSUMER a.rs::A"]
+    say(stale_verdict([], True) == (False, ""),
+        "stale_verdict: 无 stale 条目 ⇒ 不判红（flag 开也不红）")
+    say(stale_verdict(S, False) == (False, ""),
+        "stale_verdict: 有 stale 但未开 flag ⇒ 不判红（默认不改变既有 CI 行为）")
+    fatal, why = stale_verdict(S, True)
+    say(fatal and why,
+        "stale_verdict: 有 stale 且开 flag ⇒ **判红**（棘轮双向，可失败）")
+    say(stale_verdict(S, True) != stale_verdict([], True),
+        "stale_verdict: flag 生效与否真的改变裁决（不是恒真/恒假的死分支）")
 
     print("\nSELFTEST " + ("OK — 全部绿" if ok else "FAIL"))
     return 0 if ok else 1

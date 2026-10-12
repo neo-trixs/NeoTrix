@@ -743,6 +743,7 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
 
     // 3. 逐个处理
     let mut inserted = 0usize;
+    let mut inserted_importance_sum = 0.0f64;
     let mut duplicated = 0usize;
     let mut mapped = 0usize;
     let now = now_ts();
@@ -936,6 +937,12 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
             id
         };
         inserted += 1;
+        // ⭐ 只累加**真正写进 DB 的**这条节点的 importance。
+        //    ⛔ 必须在**真插入**之后累加,不能在 dry_run 分支里累:
+        //    dry_run 会 `continue` 掉,真跑时这条路径根本不经过 ⇒ 累加器恒 0
+        //    ⇒ 收据 avg_confidence 恒 0.00 (静默失真, 不会编译报错)。
+        //    重复的（duplicated）也不参与,否则均值分母与 written 不一致。
+        inserted_importance_sum += importance;
         // 保留输入 meta 字段
         let mut meta = match n.get("meta") {
             Some(Value::Object(m)) => Value::Object(m.clone()),
@@ -1005,6 +1012,40 @@ fn absorb_node_value(conn: &Connection, v: Value, dry_run: bool, apply_capabilit
         "[absorb-node] done: {} inserted, {} duplicated, {} mapped (dry_run={})",
         inserted, duplicated, mapped, dry_run
     );
+
+    // ── REA→RSI 正循环养料收据：节点/仓库吸收路径 (2026-10-12) ──
+    // ⛔ 缺口背景（无截断枚举实证）：全文件里 `kv_set(conn, "rea_smelt", …)`
+    //    原本**只有 `cmd_absorb` 一处**。而「熔炼万物」（把外部仓库吸收成
+    //    KB 节点）走的是 `absorb-node` ⇒ **它从不产养料** ⇒ URL 吸收这条
+    //    主干在 RSI 侧是断的：熔炼得越多，进化循环的养料越少。
+    //    症状可查：KB `rea_smelt` namespace 的真实收据数为 0。
+    //
+    // ✅ 这里补的是**接线**，不是新引擎 —— 读取端 `rsi_exam.rs` 的
+    //    `nourishment_from_rea_smelt_kv()` 早已存在且字段契约不变，
+    //    所以是零新建消费者（R-P79 由构造满足）。
+    //
+    // ⛔ fail-closed 三条：
+    //    1. `dry_run` 不写 —— 试跑不是熔炼；
+    //    2. `inserted == 0` 不写 —— **重复吸收不产生养料**，否则反复重跑
+    //       同一批 URL 就能把 RSI 养料刷上去（自喂料）；
+    //    3. 置信度用**已写节点的 importance 均值**，不是调用方自报值；
+    //       且读取端本就把它封顶在 EvidenceTier::Analyzed (0.70)。
+    if !dry_run && inserted > 0 {
+        let avg_imp = (inserted_importance_sum / inserted as f64).clamp(0.0, 1.0);
+        let receipt = json!({
+            "session_id": "absorb-node",
+            "cycle": "absorb_node",
+            "written": inserted,
+            "avg_confidence": avg_imp,
+            "ts": now,
+        });
+        let key = format!("smelt_node_{}_{}", now, inserted);
+        kv_set(conn, "rea_smelt", &key, &receipt.to_string());
+        println!(
+            "[absorb-node] REA→RSI 养料收据 written: {} (written={}, conf={:.2})",
+            key, inserted, avg_imp
+        );
+    }
 }
 
 // ────────────────────────────────────────────────────────────────
