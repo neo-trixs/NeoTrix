@@ -459,6 +459,7 @@ impl<'a> EvolutionEngine<'a> {
 mod tests {
     use super::*;
     use crate::registry::CapabilityTreeRegistry;
+    use crate::ConstellationLevel;
 
     fn seeded_registry() -> (CapabilityTreeRegistry, String) {
         let mut reg = CapabilityTreeRegistry::new();
@@ -484,6 +485,100 @@ mod tests {
         if let EvolutionAction::HarnessSynthesize { task_signature, .. } = &plan.actions[0] {
             assert_eq!(task_signature, "web_audit");
         }
+    }
+
+    #[test]
+    fn mature_c0_to_c1_passes_with_provides() {
+        // C0→C1 门只需 provides 非空 ⇒ Mature 应把 constellation 从 c0 升到 c1。
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::rsi_exam_test".to_string();
+        let node = CapabilityNode::new_primitive(
+            id.clone(),
+            Domain::Mind,
+            vec!["rsi_benchmark".into(), "self_improvement_eval".into()],
+        );
+        reg.register(node).unwrap();
+        let mut engine = EvolutionEngine::new(&mut reg);
+        let plan = engine.plan_mature(id.clone());
+        engine.execute(plan).expect("C0→C1 应通过");
+        let n = reg.nodes.get(&id).expect("node 存在");
+        assert_eq!(
+            n.constellation,
+            ConstellationLevel::C1UnitTest,
+            "C0→C1 晋升后应为 c1unittest, 实得 {:?}",
+            n.constellation
+        );
+    }
+
+    #[test]
+    fn mature_c1_to_c2_rejected_without_wiring_evidence() {
+        // C1→C2 门需 metadata.wiring_evidence; 缺失 ⇒ Mature 应被证据门拒绝。
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::rsi_exam_gate2".to_string();
+        let node = CapabilityNode::new_primitive(
+            id.clone(),
+            Domain::Mind,
+            vec!["rsi_benchmark".into()],
+        );
+        reg.register(node).unwrap();
+        let mut engine = EvolutionEngine::new(&mut reg);
+        engine.plan_mature(id.clone());
+        // 先升到 C1
+        engine.execute(engine.plan_mature(id.clone())).expect("C0→C1 通过");
+        let plan = engine.plan_mature(id.clone());
+        let err = engine
+            .execute(plan)
+            .expect_err("C1→C2 无 wiring_evidence 应被拒");
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("wiring_evidence") || msg.contains("gate"),
+            "拒绝理由应提及证据门, 实得: {msg}"
+        );
+        let n = reg.nodes.get(&id).expect("node 存在");
+        assert_eq!(
+            n.constellation,
+            ConstellationLevel::C1UnitTest,
+            "被拒后 constellation 不应变化, 实得 {:?}",
+            n.constellation
+        );
+    }
+
+    #[test]
+    fn mature_c1_to_c2_passes_with_wiring_evidence() {
+        // 写入 wiring_evidence 后 C1→C2 应通过。
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::rsi_exam_gate3".to_string();
+        let node = CapabilityNode::new_primitive(
+            id.clone(),
+            Domain::Mind,
+            vec!["rsi_benchmark".into()],
+        );
+        reg.register(node).unwrap();
+        // 阶段 1: C0→C1。engine 持有 &mut reg, 故须在独立作用域内完成,
+        // 释放后才能改 metadata (否则 E0499 双重可变借用)。
+        {
+            let mut engine = EvolutionEngine::new(&mut reg);
+            engine
+                .execute(engine.plan_mature(id.clone()))
+                .expect("C0→C1 通过");
+        }
+        reg.nodes.get_mut(&id).unwrap().metadata.insert(
+            "wiring_evidence".into(),
+            serde_json::json!("handlers_maintenance.rs:260 (RSI↔REA 3.6)"),
+        );
+        {
+            let mut engine = EvolutionEngine::new(&mut reg);
+            engine
+                .execute(engine.plan_mature(id.clone()))
+                .expect("有 wiring_evidence 时 C1→C2 应通过");
+        }
+        let n = reg.nodes.get(&id).unwrap();
+        assert_eq!(
+            n.constellation,
+            ConstellationLevel::C2IntegrationTest,
+            "C1→C2 晋升后应为 c2integrationtest, 实得 {:?}",
+            n.constellation
+        );
     }
 
     #[test]
@@ -531,5 +626,33 @@ mod tests {
         }
         let node = reg.get(&id).unwrap();
         assert_eq!(node.metadata.get("harness_repaired"), Some(&serde_json::Value::Bool(true)));
+    }
+
+    #[test]
+    fn mature_c0_rejected_when_provides_empty() {
+        // ⛔ C0→C1 门的另一半: provides 为空 ⇒ 必须拒绝。
+        // (2026-10-12 变异实测: 只测「通过」路径时, 把门改成永远通过也能
+        //  让测试全绿 —— 即「报 PASS 却结构上不可能失败」的假门。)
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::rsi_exam_noprov".to_string();
+        let node = CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec![]);
+        reg.register(node).unwrap();
+        let mut engine = EvolutionEngine::new(&mut reg);
+        let plan = engine.plan_mature(id.clone());
+        let err = engine
+            .execute(plan)
+            .expect_err("provides 为空时 C0→C1 必须拒绝");
+        let msg = format!("{err}");
+        assert!(
+            msg.contains("provides"),
+            "拒绝理由应提及 provides, 实得: {msg}"
+        );
+        let n = reg.nodes.get(&id).unwrap();
+        assert_eq!(
+            n.constellation,
+            ConstellationLevel::C0Compile,
+            "被拒后 constellation 不得变化, 实得 {:?}",
+            n.constellation
+        );
     }
 }
