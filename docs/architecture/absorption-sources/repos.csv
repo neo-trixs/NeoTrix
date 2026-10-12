@@ -622,3 +622,5 @@
 "DietrichGebert/ponytail","trendshift",""," | Makes your AI agent think like the laziest senior dev in the room. The best code is the code you never wrote.","absorb-2026-10-09#LICENSE-UNVERIFIED-API-RATELIMIT #monthly"
 "Louis-CFM/coucou","trendshift",""," | A tiny friend that lives in your MacBook's notch and keeps an eye on your Claude Code sessions.","absorb-2026-10-09#LICENSE-UNVERIFIED-API-RATELIMIT #monthly"
 "thedotmack/claude-mem","trendshift",""," | Persistent Context Across Sessions for Every Agent –  Captures everything your agent does during sessions, compresses it","absorb-2026-10-09#LICENSE-UNVERIFIED-API-RATELIMIT #weekly"
+"psihijatrija/Sentinel","user-submitted","13","C#","absorb-2026-10-12#MIT-DESIGN-ONLY"
+"junjiezhou1122/ideascientist-claude-code","user-submitted","29","TS/JS","absorb-2026-10-12#CC-BY-NC-NOT-CODE"
