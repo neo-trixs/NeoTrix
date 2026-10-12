@@ -2,25 +2,24 @@
 //!
 //! Accesses data via subscription URLs (RSS feeds, API endpoints, webhook subscriptions).
 //! Integrates with crawl infrastructure for blocked/restricted network access via
-//! proxy, Tor, and Camofox stealth capabilities.
+//! proxy, Tor, and stealth (fingerprint-spoofed) capabilities.
 
 use std::collections::HashMap;
-use std::pin::Pin;
 use std::future::Future;
+use std::pin::Pin;
 
 use quick_xml::events::Event as XmlEvent;
 use quick_xml::Reader;
 
-use crate::l2_perception::nt_world::crawl;
 use super::unified::{CrawlResult, CrawlSource, DataSource, SourceDomain};
+use crate::l2_perception::nt_world::crawl;
 
 // ============================================================================
 // StealthLevel — network access obfuscation tiers
 // ============================================================================
 
 /// Network access stealth level for blocked/restricted feeds
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum StealthLevel {
     /// Direct connection — no obfuscation
     #[default]
@@ -29,12 +28,9 @@ pub enum StealthLevel {
     Proxy,
     /// Tor network (SOCKS5 on 127.0.0.1:9050)
     Tor,
-    /// Camofox anti-detection browser
-    Camofox,
     /// Full stealth — fingerprint spoofing + proxy + randomized identity
     Stealth,
 }
-
 
 impl StealthLevel {
     pub fn as_str(&self) -> &'static str {
@@ -42,7 +38,6 @@ impl StealthLevel {
             Self::None => "none",
             Self::Proxy => "proxy",
             Self::Tor => "tor",
-            Self::Camofox => "camofox",
             Self::Stealth => "stealth",
         }
     }
@@ -76,7 +71,6 @@ pub struct SubscriptionSource {
     proxy: Option<String>,
     stealth_level: StealthLevel,
     tor_socks_port: u16,
-    camofox_port: u16,
 }
 
 impl SubscriptionSource {
@@ -88,7 +82,6 @@ impl SubscriptionSource {
             proxy: None,
             stealth_level: StealthLevel::None,
             tor_socks_port: 9050,
-            camofox_port: 9377,
         }
     }
 
@@ -104,11 +97,6 @@ impl SubscriptionSource {
 
     pub fn with_tor_port(mut self, port: u16) -> Self {
         self.tor_socks_port = port;
-        self
-    }
-
-    pub fn with_camofox_port(mut self, port: u16) -> Self {
-        self.camofox_port = port;
         self
     }
 
@@ -128,7 +116,6 @@ impl SubscriptionSource {
             StealthLevel::None => self.fetch_direct(url).await,
             StealthLevel::Proxy => self.fetch_via_proxy(url).await,
             StealthLevel::Tor => self.fetch_via_tor(url).await,
-            StealthLevel::Camofox => self.fetch_via_camofox(url).await,
             StealthLevel::Stealth => self.fetch_via_stealth(url).await,
         }
     }
@@ -151,16 +138,13 @@ impl SubscriptionSource {
             return Err(format!("HTTP {}", resp.status()));
         }
 
-        resp.text()
-            .await
-            .map_err(|e| format!("body read: {e}"))
+        resp.text().await.map_err(|e| format!("body read: {e}"))
     }
 
     /// Fetch via configured HTTP/SOCKS proxy
     async fn fetch_via_proxy(&self, url: &str) -> Result<String, String> {
         let proxy_url = self.proxy.as_deref().ok_or("no proxy configured")?;
-        let proxy = reqwest::Proxy::all(proxy_url)
-            .map_err(|e| format!("proxy parse: {e}"))?;
+        let proxy = reqwest::Proxy::all(proxy_url).map_err(|e| format!("proxy parse: {e}"))?;
 
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(30))
@@ -179,16 +163,13 @@ impl SubscriptionSource {
             return Err(format!("HTTP {}", resp.status()));
         }
 
-        resp.text()
-            .await
-            .map_err(|e| format!("body read: {e}"))
+        resp.text().await.map_err(|e| format!("body read: {e}"))
     }
 
     /// Fetch via Tor network (SOCKS5 proxy on 127.0.0.1:<tor_socks_port>)
     pub async fn fetch_via_tor(&self, url: &str) -> Result<String, String> {
         let tor_addr = format!("socks5h://127.0.0.1:{}", self.tor_socks_port);
-        let proxy = reqwest::Proxy::all(&tor_addr)
-            .map_err(|e| format!("tor proxy parse: {e}"))?;
+        let proxy = reqwest::Proxy::all(&tor_addr).map_err(|e| format!("tor proxy parse: {e}"))?;
 
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(60))
@@ -207,34 +188,7 @@ impl SubscriptionSource {
             return Err(format!("tor HTTP {}", resp.status()));
         }
 
-        resp.text()
-            .await
-            .map_err(|e| format!("tor body read: {e}"))
-    }
-
-    /// Fetch via Camofox anti-detection browser
-    pub async fn fetch_via_camofox(&self, url: &str) -> Result<String, String> {
-        use std::process::Command;
-
-        let output = Command::new("camofox")
-            .args([
-                "fetch", url,
-                "--port", &self.camofox_port.to_string(),
-                "--format", "text",
-            ])
-            .output()
-            .map_err(|e| format!("camofox spawn: {e}"))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("camofox failed: {stderr}"));
-        }
-
-        let body = String::from_utf8_lossy(&output.stdout).to_string();
-        if body.is_empty() {
-            return Err("camofox: empty response".into());
-        }
-        Ok(body)
+        resp.text().await.map_err(|e| format!("tor body read: {e}"))
     }
 
     /// Full stealth fetch — fingerprint-spoofed session + randomized identity
@@ -262,8 +216,8 @@ impl SubscriptionSource {
             .default_headers(headers);
 
         if let Some(ref proxy_url) = self.proxy {
-            let proxy = reqwest::Proxy::all(proxy_url)
-                .map_err(|e| format!("stealth proxy parse: {e}"))?;
+            let proxy =
+                reqwest::Proxy::all(proxy_url).map_err(|e| format!("stealth proxy parse: {e}"))?;
             builder = builder.proxy(proxy);
         }
 
@@ -273,7 +227,10 @@ impl SubscriptionSource {
 
         let resp = client
             .get(url)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            )
             .header("Upgrade-Insecure-Requests", "1")
             .send()
             .await
@@ -356,9 +313,14 @@ impl CrawlSource for SubscriptionSource {
 
     fn supported_patterns(&self) -> Vec<&str> {
         vec![
-            "rss", "atom", "xml",
-            "api", "json", "feed",
-            "webhook", "subscribe",
+            "rss",
+            "atom",
+            "xml",
+            "api",
+            "json",
+            "feed",
+            "webhook",
+            "subscribe",
         ]
     }
 }
@@ -373,7 +335,6 @@ impl SubscriptionSource {
             proxy: self.proxy.clone(),
             stealth_level: self.stealth_level,
             tor_socks_port: self.tor_socks_port,
-            camofox_port: self.camofox_port,
         }
     }
 }
@@ -401,7 +362,9 @@ fn parse_feed(xml: &str, source_id: &str) -> Result<Vec<SubscriptionItem>, Strin
     let mut atom_entry_depth = 0u32;
 
     // Detect Atom vs RSS
-    if xml.contains("<feed") && (xml.contains("xmlns=\"http://www.w3.org/2005/Atom\"") || xml.contains("xmlns:atom")) {
+    if xml.contains("<feed")
+        && (xml.contains("xmlns=\"http://www.w3.org/2005/Atom\"") || xml.contains("xmlns:atom"))
+    {
         is_atom = true;
     }
 
@@ -502,8 +465,8 @@ fn parse_feed(xml: &str, source_id: &str) -> Result<Vec<SubscriptionItem>, Strin
                     } else {
                         content.clone()
                     };
-                    let published = parse_rfc2822_date(&pub_date)
-                        .or_else(|| parse_iso8601_date(&pub_date));
+                    let published =
+                        parse_rfc2822_date(&pub_date).or_else(|| parse_iso8601_date(&pub_date));
 
                     items.push(SubscriptionItem {
                         id: format!("{}:{}", source_id, items.len()),
@@ -534,7 +497,11 @@ fn parse_feed(xml: &str, source_id: &str) -> Result<Vec<SubscriptionItem>, Strin
 
     // Handle case where feed has items but no closing tag match
     if !in_item && !title.is_empty() && !link.is_empty() {
-        let item_content = if content.is_empty() { description } else { content };
+        let item_content = if content.is_empty() {
+            description
+        } else {
+            content
+        };
         items.push(SubscriptionItem {
             id: format!("{}:{}", source_id, items.len()),
             title: title.trim().to_string(),
@@ -590,17 +557,16 @@ mod tests {
         assert_eq!(StealthLevel::None.as_str(), "none");
         assert_eq!(StealthLevel::Proxy.as_str(), "proxy");
         assert_eq!(StealthLevel::Tor.as_str(), "tor");
-        assert_eq!(StealthLevel::Camofox.as_str(), "camofox");
         assert_eq!(StealthLevel::Stealth.as_str(), "stealth");
     }
 
     #[test]
     fn test_subscription_source_builder() {
-        let src = SubscriptionSource::new("rss1", "Hacker News", "https://news.ycombinator.com/rss")
-            .with_proxy("http://proxy:8080")
-            .with_stealth(StealthLevel::Tor)
-            .with_tor_port(9150)
-            .with_camofox_port(8080);
+        let src =
+            SubscriptionSource::new("rss1", "Hacker News", "https://news.ycombinator.com/rss")
+                .with_proxy("http://proxy:8080")
+                .with_stealth(StealthLevel::Tor)
+                .with_tor_port(9150);
 
         assert_eq!(src.id, "rss1");
         assert_eq!(src.name, "Hacker News");
@@ -608,7 +574,6 @@ mod tests {
         assert_eq!(src.proxy.as_deref(), Some("http://proxy:8080"));
         assert_eq!(src.stealth_level, StealthLevel::Tor);
         assert_eq!(src.tor_socks_port, 9150);
-        assert_eq!(src.camofox_port, 8080);
     }
 
     #[test]
@@ -748,10 +713,10 @@ mod tests {
     fn test_clone_self() {
         let src = SubscriptionSource::new("rss1", "Test", "https://example.com/feed")
             .with_proxy("http://p:80")
-            .with_stealth(StealthLevel::Camofox);
+            .with_stealth(StealthLevel::Stealth);
         let cloned = src.clone_self();
         assert_eq!(cloned.id, src.id);
         assert_eq!(cloned.proxy, src.proxy);
-        assert_eq!(cloned.stealth_level, StealthLevel::Camofox);
+        assert_eq!(cloned.stealth_level, StealthLevel::Stealth);
     }
 }

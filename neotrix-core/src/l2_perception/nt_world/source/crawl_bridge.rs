@@ -1,6 +1,6 @@
 //! CrawlSource 桥接层 — 将现有爬虫能力适配到统一架构
 //!
-//! 将 `crawl/` 下的 spider、fetcher、camofox、unified、resilient 等模块
+//! 将 `crawl/` 下的 spider、fetcher、unified、resilient 等模块
 //! 包装为统一的 `CrawlSource` trait，无需修改现有爬虫代码。
 
 use super::unified::{CrawlResult, CrawlSource, DataSource, SourceDomain};
@@ -44,23 +44,27 @@ impl CrawlSource for SpiderBridge {
         let url = url.to_string();
         let dir = self.config_dir.clone();
         Box::pin(async move {
-            let mut spider =
-                crawl::spider::CheckpointSpider::new("bridge", vec![url.clone()], dir);
+            let mut spider = crawl::spider::CheckpointSpider::new("bridge", vec![url.clone()], dir);
             let mut collected: Vec<CrawlResult> = Vec::new();
-            spider.crawl_with_checkpoint(
-                |resp| {
-                    collected.push(CrawlResult {
-                        url: resp.url.clone(),
-                        title: None,
-                        content: resp.body.clone(),
-                        links: resp.links.clone(),
-                        metadata: resp.metadata.clone().into_iter().collect(),
-                    });
-                    Ok(())
-                },
-                None,
-            ).map_err(|e| format!("spider: {}", e))?;
-            collected.into_iter().next().ok_or_else(|| "spider: no response".to_string())
+            spider
+                .crawl_with_checkpoint(
+                    |resp| {
+                        collected.push(CrawlResult {
+                            url: resp.url.clone(),
+                            title: None,
+                            content: resp.body.clone(),
+                            links: resp.links.clone(),
+                            metadata: resp.metadata.clone().into_iter().collect(),
+                        });
+                        Ok(())
+                    },
+                    None,
+                )
+                .map_err(|e| format!("spider: {}", e))?;
+            collected
+                .into_iter()
+                .next()
+                .ok_or_else(|| "spider: no response".to_string())
         })
     }
 
@@ -72,22 +76,23 @@ impl CrawlSource for SpiderBridge {
         let urls = urls.to_vec();
         let dir = self.config_dir.clone();
         Box::pin(async move {
-            let mut spider =
-                crawl::spider::CheckpointSpider::new("bridge", urls.clone(), dir);
+            let mut spider = crawl::spider::CheckpointSpider::new("bridge", urls.clone(), dir);
             let mut collected: Vec<CrawlResult> = Vec::new();
-            spider.crawl_with_checkpoint(
-                |resp| {
-                    collected.push(CrawlResult {
-                        url: resp.url.clone(),
-                        title: None,
-                        content: resp.body.clone(),
-                        links: resp.links.clone(),
-                        metadata: resp.metadata.clone().into_iter().collect(),
-                    });
-                    Ok(())
-                },
-                None,
-            ).map_err(|e| format!("spider: {}", e))?;
+            spider
+                .crawl_with_checkpoint(
+                    |resp| {
+                        collected.push(CrawlResult {
+                            url: resp.url.clone(),
+                            title: None,
+                            content: resp.body.clone(),
+                            links: resp.links.clone(),
+                            metadata: resp.metadata.clone().into_iter().collect(),
+                        });
+                        Ok(())
+                    },
+                    None,
+                )
+                .map_err(|e| format!("spider: {}", e))?;
             Ok(collected)
         })
     }
@@ -198,95 +203,6 @@ impl CrawlSource for FetcherBridge {
 
     fn supported_patterns(&self) -> Vec<&str> {
         vec!["http://*", "https://*"]
-    }
-}
-
-// ============================================================================
-// CamofoxBridge — Camofox 隐匿浏览器爬取
-// ============================================================================
-
-pub struct CamofoxBridge;
-
-impl CamofoxBridge {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for CamofoxBridge {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl DataSource for CamofoxBridge {
-    fn id(&self) -> &str {
-        "camofox"
-    }
-    fn name(&self) -> &str {
-        "Camofox Stealth Browser"
-    }
-    fn domains(&self) -> Vec<SourceDomain> {
-        vec![SourceDomain::Crawl]
-    }
-}
-
-impl CrawlSource for CamofoxBridge {
-    fn crawl(
-        &self,
-        url: &str,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<CrawlResult, String>> + Send>>
-    {
-        let url = url.to_string();
-        Box::pin(async move {
-            let config = crawl::camofox::_CamofoxConfig::default();
-            let client = crawl::camofox::_CamofoxClient::new(config);
-            client.start()?;
-            let tab_id = client._open_tab(&url, "bridge")?;
-            let snapshot = client.snapshot(&tab_id, "bridge")?;
-            Ok(CrawlResult {
-                url,
-                title: None,
-                content: snapshot,
-                links: Vec::new(),
-                metadata: {
-                    let mut m = HashMap::new();
-                    m.insert("tab_id".into(), tab_id);
-                    m
-                },
-            })
-        })
-    }
-
-    fn crawl_batch(
-        &self,
-        urls: &[String],
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<CrawlResult>, String>> + Send>>
-    {
-        let urls = urls.to_vec();
-        Box::pin(async move {
-            let config = crawl::camofox::_CamofoxConfig::default();
-            let client = crawl::camofox::_CamofoxClient::new(config);
-            client.start()?;
-            let mut results = Vec::new();
-            for url in &urls {
-                if let Ok(tab_id) = client._open_tab(url, "bridge") {
-                    let snapshot = client.snapshot(&tab_id, "bridge").unwrap_or_default();
-                    results.push(CrawlResult {
-                        url: url.clone(),
-                        title: None,
-                        content: snapshot,
-                        links: Vec::new(),
-                        metadata: HashMap::new(),
-                    });
-                }
-            }
-            Ok(results)
-        })
-    }
-
-    fn supported_patterns(&self) -> Vec<&str> {
-        vec!["*"]
     }
 }
 
@@ -405,14 +321,16 @@ impl CrawlSource for ResilientCrawlerBridge {
     {
         let url = url.to_string();
         Box::pin(async move {
-            let mut crawler = crawl::ResilientCrawler::new(
-                crawl::ThrottlePolicy::default(),
-            );
+            let mut crawler = crawl::ResilientCrawler::new(crawl::ThrottlePolicy::default());
             let report = crawler._run_resilient(&[&url], 3);
             Ok(CrawlResult {
                 url,
                 title: None,
-                content: format!("ResilientCrawler report: completed={}, failed={}", report.completed.len(), report.failed.len()),
+                content: format!(
+                    "ResilientCrawler report: completed={}, failed={}",
+                    report.completed.len(),
+                    report.failed.len()
+                ),
                 links: Vec::new(),
                 metadata: {
                     let mut m = HashMap::new();
@@ -432,9 +350,7 @@ impl CrawlSource for ResilientCrawlerBridge {
     {
         let urls = urls.to_vec();
         Box::pin(async move {
-            let mut crawler = crawl::ResilientCrawler::new(
-                crawl::ThrottlePolicy::default(),
-            );
+            let mut crawler = crawl::ResilientCrawler::new(crawl::ThrottlePolicy::default());
             let url_refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
             let report = crawler._run_resilient(&url_refs, 3);
             Ok(urls
@@ -442,7 +358,11 @@ impl CrawlSource for ResilientCrawlerBridge {
                 .map(|url| CrawlResult {
                     url: url.clone(),
                     title: None,
-                    content: format!("ResilientCrawler report: completed={}, failed={}", report.completed.len(), report.failed.len()),
+                    content: format!(
+                        "ResilientCrawler report: completed={}, failed={}",
+                        report.completed.len(),
+                        report.failed.len()
+                    ),
                     links: Vec::new(),
                     metadata: HashMap::new(),
                 })
@@ -462,9 +382,10 @@ impl CrawlSource for ResilientCrawlerBridge {
 /// 构建所有爬虫源桥接实例
 pub fn bridge_all_crawl_sources() -> Vec<Arc<dyn CrawlSource>> {
     vec![
-        Arc::new(SpiderBridge::new(std::path::PathBuf::from("/tmp/neotrix_spider_checkpoints"))),
+        Arc::new(SpiderBridge::new(std::path::PathBuf::from(
+            "/tmp/neotrix_spider_checkpoints",
+        ))),
         Arc::new(FetcherBridge::new()),
-        Arc::new(CamofoxBridge::new()),
         Arc::new(UnifiedCrawlerBridge::new()),
         Arc::new(ResilientCrawlerBridge::new()),
     ]
@@ -477,7 +398,7 @@ mod tests {
     #[test]
     fn test_bridge_all_crawl_sources_count() {
         let sources = bridge_all_crawl_sources();
-        assert_eq!(sources.len(), 5);
+        assert_eq!(sources.len(), 4);
     }
 
     #[test]
@@ -492,10 +413,22 @@ mod tests {
         assert_eq!(bridge.id(), "fetcher");
     }
 
+    /// 棘轮（2026-10-12）：反检测抓取由**自有**能力承载
+    /// （`crawl::stealth::Fingerprint` + `network_access::NetworkStrategy::Stealth`），
+    /// 不得重新引入外部浏览器引擎（Camofox 旧实现在此移除，见 git 历史）。
+    /// ⛔ 变异证据：往 `bridge_all_crawl_sources` 加回任何外部引擎 bridge ⇒ 必须变红。
     #[test]
-    fn test_camofox_bridge_id() {
-        let bridge = CamofoxBridge::new();
-        assert_eq!(bridge.id(), "camofox");
+    fn test_桥接面不含外部浏览器引擎() {
+        let sources = bridge_all_crawl_sources();
+        let ids: Vec<&str> = sources.iter().map(|s| s.id()).collect();
+        for forbidden in ["camofox", "browser_automation", "playwright"] {
+            assert!(
+                !ids.contains(&forbidden),
+                "`{forbidden}` 是外部引擎，不得重新进入自有爬取桥接面：{ids:?}"
+            );
+        }
+        // 能力仍在：自有 stealth 相关通道必须保留
+        assert!(!ids.is_empty(), "桥接面不得被清空");
     }
 
     #[test]

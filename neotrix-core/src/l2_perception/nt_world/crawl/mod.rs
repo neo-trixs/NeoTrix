@@ -16,7 +16,6 @@ pub mod session;
 pub mod humanize;
 pub mod circuits_types;
 pub mod fingerprint;
-pub mod camofox;
 pub mod agentic_browse;
 
 pub use config::{CrawlerConfig, CrawlStrategy, CrawlTopic, CrawlFormat, SeedEntry, default_seed_urls};

@@ -38,7 +38,7 @@
 //!   │ health()      │      │ discover() │      │ index()             │
 //!   └───────────────┘      └────────────┘      └─────────────────────┘
 //!       │                         │                         │
-//!   openai/anthropic/ollama    spider/camofox           本地文件索引
+//!   openai/anthropic/ollama    spider/stealth           本地文件索引
 //!   groq/cloudflare (30+)     humanize/stealth         (mp3/flac/...)
 //! ```
 

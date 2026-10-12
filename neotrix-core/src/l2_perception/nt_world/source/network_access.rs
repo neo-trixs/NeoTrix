@@ -11,8 +11,8 @@
 //!   +-- HttpProxy       -> reqwest::Client + HTTP proxy
 //!   +-- Socks5Proxy     -> reqwest::Client + SOCKS5 proxy (reqwest/socks feature)
 //!   +-- Tor             -> SOCKS5 to 127.0.0.1:9050 (local Tor daemon)
-//!   +-- Camofox         -> anti-detection browser via camofox CLI
-//!   +-- Stealth         -> fingerprint rotation + proxy pool
+//!   +-- Stealth         -> 自有反检测：`crawl::stealth::Fingerprint` 指纹轮换 + 请求头伪装
+//!                         （2026-10-12 取代原 Camofox 外部浏览器引擎，见 `fetch_stealth` 文档）
 //!   +-- Fallback(vec!)  -> try each strategy in order
 //! ```
 
@@ -35,8 +35,6 @@ pub enum NetworkStrategy {
     Socks5Proxy(String),
     /// Tor network -- routes through local Tor daemon on 127.0.0.1:9050
     Tor,
-    /// Anti-detection browser (Camofox)
-    Camofox,
     /// Full stealth -- fingerprint spoofing + proxy rotation
     Stealth,
     /// Multiple strategies with automatic fallback
@@ -94,11 +92,6 @@ impl NetworkAccessClient {
     /// Tor network (local daemon on 127.0.0.1:9050)
     pub fn with_tor() -> Self {
         Self::new(NetworkStrategy::Tor)
-    }
-
-    /// Anti-detection browser (Camofox)
-    pub fn with_camofox() -> Self {
-        Self::new(NetworkStrategy::Camofox)
     }
 
     /// Full stealth (fingerprint rotation + proxy rotation)
@@ -180,10 +173,10 @@ impl NetworkAccessClient {
                 self.fetch_with_socks5(method, url, body, "socks5://127.0.0.1:9050")
                     .await
             }
-            NetworkStrategy::Camofox => self.fetch_camofox(method, url).await,
             NetworkStrategy::Stealth => self.fetch_stealth(method, url, body).await,
             NetworkStrategy::Fallback(strategies) => {
-                self.fetch_fallback(method, url.to_string(), body.to_vec(), strategies.clone()).await
+                self.fetch_fallback(method, url.to_string(), body.to_vec(), strategies.clone())
+                    .await
             }
         }
     }
@@ -230,27 +223,13 @@ impl NetworkAccessClient {
         execute_request(&client, method, url, body).await
     }
 
-    /// Camofox anti-detection browser -- delegates to `camofox` CLI
-    async fn fetch_camofox(&self, _method: Method, url: &str) -> Result<Vec<u8>, String> {
-        use tokio::process::Command;
-
-        let output = Command::new("camofox")
-            .args(["fetch", url, "--format", "bytes"])
-            .output()
-            .await
-            .map_err(|e| format!("camofox not available: {e}"))?;
-
-        if output.status.success() {
-            Ok(output.stdout)
-        } else {
-            Err(format!(
-                "camofox fetch failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            ))
-        }
-    }
-
-    /// Full stealth -- rotates fingerprints per attempt
+    /// Full stealth -- fingerprint spoofing + header masking
+    ///
+    /// ⛔ 原 `NetworkStrategy::Camofox`（反检测浏览器 CLI）已于 2026-10-12 移除：
+    /// 它是**硬依赖**（`Command::new("camofox")` 无 fallback，缺二进制即全盘失败），
+    /// 而本仓已有**自有**的等价实现 —— `fetch_stealth` 用 `crawl::stealth::Fingerprint`
+    /// 做 UA/语言指纹轮换 + 请求头伪装，纯 Rust、零外部依赖 ⇒ 能力不丢且更健壮。
+    /// 需要更激进的反爬绕过时，应扩展 `fetch_stealth`，而不是引入外部浏览器引擎。
     async fn fetch_stealth(
         &self,
         method: Method,
@@ -297,26 +276,36 @@ impl NetworkAccessClient {
         url: String,
         body: Vec<u8>,
         strategies: Vec<NetworkStrategy>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, String>> + Send + '_>> {
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<u8>, String>> + Send + '_>>
+    {
         Box::pin(async move {
             let mut errors = Vec::new();
             for strategy in &strategies {
                 let result = match strategy {
                     NetworkStrategy::Direct => self.fetch_direct(method, url.as_str(), &body).await,
                     NetworkStrategy::HttpProxy(proxy) => {
-                        self.fetch_with_proxy(method, url.as_str(), &body, proxy).await
-                    }
-                    NetworkStrategy::Socks5Proxy(proxy) => {
-                        self.fetch_with_socks5(method, url.as_str(), &body, proxy).await
-                    }
-                    NetworkStrategy::Tor => {
-                        self.fetch_with_socks5(method, url.as_str(), &body, "socks5://127.0.0.1:9050")
+                        self.fetch_with_proxy(method, url.as_str(), &body, proxy)
                             .await
                     }
-                    NetworkStrategy::Camofox => self.fetch_camofox(method, url.as_str()).await,
-                    NetworkStrategy::Stealth => self.fetch_stealth(method, url.as_str(), &body).await,
+                    NetworkStrategy::Socks5Proxy(proxy) => {
+                        self.fetch_with_socks5(method, url.as_str(), &body, proxy)
+                            .await
+                    }
+                    NetworkStrategy::Tor => {
+                        self.fetch_with_socks5(
+                            method,
+                            url.as_str(),
+                            &body,
+                            "socks5://127.0.0.1:9050",
+                        )
+                        .await
+                    }
+                    NetworkStrategy::Stealth => {
+                        self.fetch_stealth(method, url.as_str(), &body).await
+                    }
                     NetworkStrategy::Fallback(inner) => {
-                        self.fetch_fallback(method, url.clone(), body.clone(), inner.clone()).await
+                        self.fetch_fallback(method, url.clone(), body.clone(), inner.clone())
+                            .await
                     }
                 };
                 match result {
@@ -435,9 +424,7 @@ fn build_client(proxy: Option<reqwest::Proxy>, timeout: Duration) -> Result<Clie
     if let Some(p) = proxy {
         builder = builder.proxy(p);
     }
-    builder
-        .build()
-        .map_err(|e| format!("build client: {e}"))
+    builder.build().map_err(|e| format!("build client: {e}"))
 }
 
 async fn execute_request(
@@ -455,7 +442,10 @@ async fn execute_request(
         req = req.body(body.to_vec());
     }
 
-    let resp = req.send().await.map_err(|e| format!("request {url}: {e}"))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("request {url}: {e}"))?;
 
     let status = resp.status();
     let bytes = resp
@@ -510,10 +500,11 @@ mod tests {
         assert!(matches!(c.strategy(), NetworkStrategy::Tor));
     }
 
+    /// 棘轮：反检测能力由**自有** `Stealth` 承载；不得重新引入外部浏览器引擎。
     #[test]
-    fn test_camofox_construction() {
-        let c = NetworkAccessClient::with_camofox();
-        assert!(matches!(c.strategy(), NetworkStrategy::Camofox));
+    fn test_stealth是唯一的反检测策略() {
+        let c = NetworkAccessClient::with_stealth();
+        assert!(matches!(c.strategy(), NetworkStrategy::Stealth));
     }
 
     #[test]
@@ -524,10 +515,8 @@ mod tests {
 
     #[test]
     fn test_fallback_construction() {
-        let c = NetworkAccessClient::with_fallback(vec![
-            NetworkStrategy::Direct,
-            NetworkStrategy::Tor,
-        ]);
+        let c =
+            NetworkAccessClient::with_fallback(vec![NetworkStrategy::Direct, NetworkStrategy::Tor]);
         assert!(matches!(c.strategy(), NetworkStrategy::Fallback(_)));
     }
 
@@ -553,8 +542,16 @@ mod tests {
     fn test_subscription_manager_add_feed() {
         let c = NetworkAccessClient::direct();
         let mut mgr = SubscriptionManager::new(c);
-        mgr.add_feed(SubscriptionFeed::new("https://a.com", "a", Duration::from_secs(60)));
-        mgr.add_feed(SubscriptionFeed::new("https://b.com", "b", Duration::from_secs(120)));
+        mgr.add_feed(SubscriptionFeed::new(
+            "https://a.com",
+            "a",
+            Duration::from_secs(60),
+        ));
+        mgr.add_feed(SubscriptionFeed::new(
+            "https://b.com",
+            "b",
+            Duration::from_secs(120),
+        ));
         assert_eq!(mgr.feed_count(), 2);
     }
 
@@ -562,7 +559,11 @@ mod tests {
     fn test_subscription_manager_mark_updated() {
         let c = NetworkAccessClient::direct();
         let mut mgr = SubscriptionManager::new(c);
-        mgr.add_feed(SubscriptionFeed::new("https://a.com", "a", Duration::from_secs(60)));
+        mgr.add_feed(SubscriptionFeed::new(
+            "https://a.com",
+            "a",
+            Duration::from_secs(60),
+        ));
 
         assert!(mgr.feeds[0].last_updated.is_none());
         mgr.mark_updated("a");
@@ -571,10 +572,7 @@ mod tests {
 
     #[test]
     fn test_network_strategy_debug_clone() {
-        let s = NetworkStrategy::Fallback(vec![
-            NetworkStrategy::Direct,
-            NetworkStrategy::Tor,
-        ]);
+        let s = NetworkStrategy::Fallback(vec![NetworkStrategy::Direct, NetworkStrategy::Tor]);
         let s2 = s.clone();
         let _ = format!("{:?}", s);
         let _ = format!("{:?}", s2);
