@@ -90,6 +90,8 @@ impl KnowledgeBase {
             receipt_emitter: RwLock::new(None),
             // 2026-10-04 接线：默认 `NoGate`（恒 admit）⇒ **零行为变化**
             retrieval_gate: std::sync::Arc::new(super::nt_retrieval_gate::NoGate),
+            // 2026-10-12 (G-1b): 默认**关** ⇒ 行为与引入前逐字节一致。
+            confidence_writer: RwLock::new(false),
         }
     }
 

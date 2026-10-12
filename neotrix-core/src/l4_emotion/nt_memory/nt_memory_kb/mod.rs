@@ -245,6 +245,9 @@ pub struct KnowledgeBase {
     // `Arc` 而非 `RwLock`：闸是**只读判定**，换闸不需要
     // 与检索并发协调。
     pub(crate) retrieval_gate: std::sync::Arc<dyn nt_retrieval_gate::RetrievalGate>,
+    /// 置信写入方开关（2026-10-12, G-1b）。**默认关**，理由与 `retrieval_gate`
+    /// 默认 `NoGate` 同源：未测量的启发式不改变行为。见 nt_memory_lifecycle.rs。
+    pub(crate) confidence_writer: RwLock<bool>,
 }
 
 impl std::fmt::Debug for KnowledgeBase {

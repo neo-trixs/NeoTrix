@@ -5,6 +5,7 @@
 use super::KnowledgeBase;
 use super::nt_memory_crawl;
 use super::nt_memory_store;
+use super::nt_memory_confidence::EpistemicConfidence;
 use super::{KnowledgeEdge, KnowledgeNode, NodeType, RelationType, TemporalFact};
 
 impl KnowledgeBase {
@@ -24,6 +25,20 @@ impl KnowledgeBase {
             if let Ok(mut lc) = self.lifecycle.write() {
                 let now = lc.tick();
                 lc.note_updated(&node.id, now);
+            }
+            // 2026-10-12（G-1b）：置信写入方。**默认关** ⇒ 此分支不执行，
+            // 行为与引入前逐字节一致。开启后才算一版初值置信并入 store。
+            if self.confidence_writer.read().map(|g| *g).unwrap_or(false) {
+                if let Some(uuid) = node.id.parse::<uuid::Uuid>().ok() {
+                    // 节点**自带** confidence 字段 ⇒ 优先用它，不从 importance 猜。
+                    let baseline = EpistemicConfidence::from_node_baseline(
+                        node.confidence,
+                        node.content.as_deref().map_or(0, str::len),
+                    );
+                    if let Ok(store) = self.confidence_store.write() {
+                        let _ = store.store_confidence(&uuid, &baseline);
+                    }
+                }
             }
         }
         let _ = self.unlock_after_write();

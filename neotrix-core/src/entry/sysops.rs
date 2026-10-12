@@ -242,6 +242,39 @@ fn cmd_forget() {
         warn("⚠"),
         retention
     );
+
+    // 留存审计（2026-10-12）：把「声明」变成「可核验的数字」。
+    // ⛔ 默认**只报不删**：experience 命名空间实测 1.9 万行，其 updated_at 语义是
+    //   「这条经验最近一次被写入」，不是「它描述的事件何时发生」⇒ 按墙钟删可能
+    //   删掉仍然有效的经验。删除须显式 `NT_RETENTION_PURGE=1`。
+    let report = match kb.retention_report() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{} 留存审计失败: {}", err("✗"), e);
+            std::process::exit(1);
+        }
+    };
+    let expired_total: usize = report.iter().map(|(_, n)| n).sum();
+    if report.is_empty() {
+        println!("{} 留存审计：kv_store 无任何命名空间", info("·"));
+    } else {
+        for (ns, n) in report.iter().take(8) {
+            println!("{} 留存：{:<22} 超期 {n} 行", info("·"), ns);
+        }
+        println!(
+            "{} 留存合计超期 = {expired_total} 行（未删除；删除须 NT_RETENTION_PURGE=1）",
+            if expired_total == 0 { info("·") } else { warn("⚠") }
+        );
+    }
+    if std::env::var("NT_RETENTION_PURGE").as_deref() == Ok("1") {
+        match kb.purge_expired_kv() {
+            Ok(n) => println!("{} 已删除超期行 {n}", warn("⚠")),
+            Err(e) => {
+                eprintln!("{} 删除超期行失败: {}", err("✗"), e);
+                std::process::exit(1);
+            }
+        }
+    }
 }
 
 /// 子命令: status — KB 健康 + 备份 + daemon 状态总览

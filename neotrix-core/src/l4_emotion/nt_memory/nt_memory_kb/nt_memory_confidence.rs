@@ -88,6 +88,37 @@ impl EpistemicConfidence {
         }
     }
 
+    /// 由节点自身可测的三个量算一版**初值**置信（2026-10-12）。
+    ///
+    /// ⚠️ **这不是一个模型，是一组明写的启发式**，且**默认不接线**
+    /// （见 `KnowledgeBase::enable_confidence_writer`）。理由与
+    /// `KnowledgeBase::retrieval_gate` 默认 `NoGate` 同源：
+    /// 本仓没有实测过「这样算出来的置信与检索质量相关」——
+    /// `LESSONS-20260929-checked-is-not-verified.md` 警告过「塞一个未测的启发式」。
+    /// ⇒ **先接线、后测量**；测量之前它不改变任何检索结果。
+    ///
+    /// 三个量都取自**已存在的字段**，不引入新数据源：
+    /// · `source`：`KnowledgeNode.confidence`（节点自带，写入者已判过一次）
+    /// · `grounding`：内容长度归一（短条目证据少，这是弱信号，故权重最低）
+    /// · `consensus`：`KnowledgeNode` 并不携带交叉验证信息 ⇒ 恒取中性 0.5，
+    ///   **不假装我们有共识数据**（宁可承认缺一维，不要用默认值假装三维齐全）
+    /// · `recency`：刚写入 ⇒ 1.0
+    pub fn from_node_baseline(node_confidence: f64, content_len: usize) -> Self {
+        let clamp = |v: f64| v.max(0.0).min(1.0);
+        let grounding = clamp((content_len as f64) / 800.0);
+        let ts = now_ts();
+        Self {
+            source_confidence: clamp(node_confidence),
+            grounding_confidence: grounding,
+            consensus_confidence: 0.5,
+            recency_confidence: 1.0,
+            computed_at: ts,
+            // ⚠️ 非 0：`last_confirmed_at == 0` 是 `unknown()` 的哨兵
+            // （`nt_capability_eval` 靠它判断「这条结果有没有置信数据」）。
+            last_confirmed_at: ts,
+        }
+    }
+
     pub fn is_above_threshold(&self, min_aggregate: f64) -> bool {
         self.aggregate() >= min_aggregate
     }
@@ -1290,6 +1321,8 @@ mod tests {
             retrieval_gate: std::sync::Arc::new(
                 crate::l4_emotion::nt_memory::nt_memory_kb::nt_retrieval_gate::NoGate,
             ),
+            // 2026-10-12 新字段：置信写入方（默认关 ⇒ 行为不变，见 nt_memory_lifecycle.rs）
+            confidence_writer: std::sync::RwLock::new(false),
         };
 
         let high_conf_id = Uuid::new_v4();

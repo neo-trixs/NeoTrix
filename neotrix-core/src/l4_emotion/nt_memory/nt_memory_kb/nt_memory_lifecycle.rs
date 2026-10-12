@@ -254,6 +254,132 @@ impl KnowledgeBase {
         let privacy = self.privacy.read().map_err(|e| format!("Lock: {}", e))?;
         Ok(privacy.config().data_retention_days)
     }
+
+    /// 留存审计：逐命名空间统计「已超期」的 kv_store 行数。
+    ///
+    /// 2026-10-12：把 `data_retention_days` 从**纯声明**变成**可核验的数字**。
+    /// 只读，不删。删除走 [`Self::purge_expired_kv`]，须显式 opt-in。
+    ///
+    /// ⛔ 为什么不默认就删：`kv_store` 的 `experience` 命名空间实测有 1.9 万行，
+    ///   而它们的 `updated_at` 语义是「这条经验最近一次被写入的时刻」，不是
+    ///   「它描述的事件发生时刻」⇒ 按墙钟删可能删掉**仍然有效**的经验。
+    ///   本仓只有 `canmi/rfcs` 的先例可循：**不可重算的东西先备份再动**
+    ///   （那篇讲的是先备份，我们这里对应的是先**看见**）。
+    pub fn retention_report(&self) -> Result<Vec<(String, usize)>, String> {
+        let days = self.declared_retention_days()?;
+        let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
+        let cutoff = (now_secs() as i64) - (days as i64) * 86_400;
+        let mut stmt = conn
+            .prepare(
+                "SELECT namespace, COUNT(*) FROM kv_store WHERE updated_at < ?1 \
+                 GROUP BY namespace ORDER BY COUNT(*) DESC",
+            )
+            .map_err(|e| format!("prepare: {}", e))?;
+        let rows = stmt
+            .query_map([cutoff], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize))
+            })
+            .map_err(|e| format!("query: {}", e))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("row: {}", e))?);
+        }
+        Ok(out)
+    }
+
+    /// 真正删除超期行。**默认不执行**——须调用方显式确认。
+    ///
+    /// 返回删除行数。⚠️ 不可逆：删除前请确认 [`Self::retention_report`] 的数字
+    /// 就是你想删的那些。
+    pub fn purge_expired_kv(&self) -> Result<usize, String> {
+        let days = self.declared_retention_days()?;
+        let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
+        let cutoff = (now_secs() as i64) - (days as i64) * 86_400;
+        conn.execute("DELETE FROM kv_store WHERE updated_at < ?1", [cutoff])
+            .map_err(|e| format!("purge: {}", e))
+    }
+}
+
+/// 当前墙钟秒（与 `now_ts()` 同族；此处独立以免给该模块引入跨文件依赖）。
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl KnowledgeBase {
+    /// 打开置信写入方（2026-10-12，G-1b）。
+    ///
+    /// **默认关闭**，与 `KnowledgeBase::retrieval_gate` 默认 `NoGate` 同一取舍：
+    /// 我们**没有实测过** `EpistemicConfidence::from_node_baseline` 算出的置信
+    /// 与检索质量相关（`LESSONS-20260929-checked-is-not-verified.md` 警告过
+    /// 「塞一个未测的启发式」）⇒ **先接线、后测量**。
+    ///
+    /// 关闭时 `insert_node` 的行为与本特性引入前**逐字节一致**
+    /// （`should_write_confidence()` 为假 ⇒ 不写、不算）。
+    ///
+    /// 开启后的影响面（**这是它需要你点头的原因**）：
+    /// · `search_with_confidence` 不再给每条结果 `unknown()` ⇒
+    ///   `ConfidenceWeighted` 的排序**首次真正生效**、`Conservative` 不再静默返回空；
+    /// · `nt_capability_eval` 的 `confidence-backed=N/M` 从此可能非 0。
+    /// ⇒ 属**检索行为变更**，测量前不建议开。
+    pub fn enable_confidence_writer(&self) {
+        if let Ok(mut w) = self.confidence_writer.write() {
+            *w = true;
+        }
+    }
+
+    /// 置信写入方当前是否开启（供 `sysops` 打印，避免「以为已开」）。
+    pub fn confidence_writer_enabled(&self) -> bool {
+        self.confidence_writer
+            .read()
+            .map(|w| *w)
+            .unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod confidence_writer_tests {
+    use super::*;
+    use crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_confidence::EpistemicConfidence;
+
+    /// 默认关 ⇒ `insert_node` 不写置信（与引入本特性前逐字节一致）。
+    #[test]
+    fn writer_is_off_by_default() {
+        let kb = KnowledgeBase::open(None).expect("open kb");
+        assert!(
+            !kb.confidence_writer_enabled(),
+            "置信写入方必须默认关闭（未测量的启发式不改变行为）"
+        );
+    }
+
+    /// 开启 ⇒ `from_node_baseline` 的 `last_confirmed_at` 非 0，
+    /// 且四维都在 [0,1] 内。哨兵位可判：0 ⇒ unknown()。
+    #[test]
+    fn baseline_marks_real_data_not_unknown() {
+        let c = EpistemicConfidence::from_node_baseline(0.8, 400);
+        assert_ne!(c.last_confirmed_at, 0, "必须不是 unknown() 哨兵");
+        assert_eq!(c.consensus_confidence, 0.5, "缺共识维度时取中性，不假装齐全");
+        for (name, v) in [
+            ("source", c.source_confidence),
+            ("grounding", c.grounding_confidence),
+            ("recency", c.recency_confidence),
+        ] {
+            assert!((0.0..=1.0).contains(&v), "{name} 越界: {v}");
+        }
+    }
+
+    /// 夹具越界输入必须被夹紧，而不是溢出成 1.0001 这类脏值。
+    #[test]
+    fn baseline_clamps_out_of_range_input() {
+        let hi = EpistemicConfidence::from_node_baseline(5.0, 100_000);
+        assert_eq!(hi.source_confidence, 1.0);
+        assert_eq!(hi.grounding_confidence, 1.0);
+        let lo = EpistemicConfidence::from_node_baseline(-3.0, 0);
+        assert_eq!(lo.source_confidence, 0.0);
+        assert_eq!(lo.grounding_confidence, 0.0);
+    }
 }
 
 #[cfg(test)]
