@@ -83,6 +83,8 @@ SCAN_ROOTS = (
 FN_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
 MOD_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*\{")
 IMPL_RE = re.compile(r"^\s*impl\b")
+# `impl Trait for Type` —— 由 trait 派发的方法不参与活性判据（见 Unit.in_trait_impl）。
+TRAIT_IMPL_RE = re.compile(r"^\s*impl\b.*\bfor\b")
 ATTR_TEST_RE = re.compile(r"#\[cfg\(test\)\]|#\[test\]|mod\s+tests?\b")
 
 # 裸调用：不含方法调用（前置 `.` 已被排除）、不含关键字/宏噪声。
@@ -91,6 +93,20 @@ ATTR_TEST_RE = re.compile(r"#\[cfg\(test\)\]|#\[test\]|mod\s+tests?\b")
 CALL_RE = re.compile(
     r"(?<![A-Za-z0-9_:.])([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\s*\("
 )
+# 方法调用：`x.foo(` / `self.foo(`。CALL_RE 故意排除前置 `.`（见上），所以
+# **方法调用对裸名识别完全不可见** —— 而 `impl` 块内的能力（整类：把状态机
+# 写成方法的记忆/梦境层）就整块落在盲区里。实测 2026-10-12：
+# `nt_core_hcube/dream_consolidation.rs`（650 行）生产调用方为零，而活性门
+# 因为「方法一律跳过」判它 PASS —— **报 PASS 却结构上不可能失败**。
+#
+# ⛔ 本组**只喂活性门**（`Unit.method_calls`），不并入 `Unit.calls`：
+# `calls` 参与本文件的可达性传播（入口门），并进去等于给那个门加边、
+# 可能把它的 FAIL 悄悄变成 PASS。两条判据必须各自独立可审计。
+# 前置**只排数字**（排掉 `1.5` 这类浮点），不能排字母 —— 否则 `pool.reap()`
+# 的前置字符是 `l`，整条被吞，`reap`/`can_spawn`/`is_complete` 这些**确实有
+# 生产调用方**的方法会被误报成死的（2026-10-12 实测门自身缺陷，靠 --selftest 抓到）。
+METHOD_CALL_RE = re.compile(r"(?<![0-9])\.([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
 # 泛用名：按**裸名**跨 crate 建边对这类名字不可靠（同名误连会产生假告警），
 # 故不参与可达性传播。实测踩过：`load_code_calibration` 调了一个本地叫 `main`
 # 的函数 ⇒ 被误判成「可达 turn」。
@@ -110,19 +126,27 @@ CALL_NOISE = {
 class Unit:
     """一个函数（按文件 + 名字定位）。"""
 
-    __slots__ = ("path", "name", "crate", "calls", "test_only", "is_method")
+    __slots__ = ("path", "name", "crate", "calls", "test_only", "is_method",
+                 "in_trait_impl", "method_calls")
 
     def __init__(self, path: str, name: str, crate: str, test_only: bool,
-                 is_method: bool = False):
+                 is_method: bool = False, in_trait_impl: bool = False):
         self.path = path
         self.name = name
         self.crate = crate
         self.calls: set[str] = set()
         self.test_only = test_only
         # impl 块内的 fn 是**方法**：调用形态是 `x.foo()`，点号语法不被
-        # 裸名调用识别捕获 ⇒ 「零调用」对方法是假阳性（实测 is_complete /
-        # reap / admit 全是这类）。活性门据此只审自由函数。
+        # 裸名调用识别捕获 ⇒ 零调用对方法是假阳性（实测 is_complete /
+        # reap / admit 全是这类）。
+        # ⇒ 活性门改为「按 `method_calls` 判方法」而不是「跳过方法」
+        # （2026-10-12：跳过 = 整类方法型能力结构性不可见，见 METHOD_CALL_RE）。
         self.is_method = is_method
+        # `impl Trait for T` 内的 fn 由 trait 派发，按裸名判「零调用」是假阳性
+        # （`fn default()` 实际由 `Default::default()` 调到，名字对不上）⇒
+        # 活性门只审**固有方法**。
+        self.in_trait_impl = in_trait_impl
+        self.method_calls: set[str] = set()
 
     def __repr__(self) -> str:  # pragma: no cover - 调试用
         return f"{self.path}::{self.name}"
@@ -167,6 +191,7 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
     depth = 0
     fn_depth = 0
     impl_depth = 10**9  # 文件开头不在任何 impl 内
+    in_trait_impl = False
     for idx, raw in enumerate(lines):
         line = raw.split("//", 1)[0]
         is_test = idx in test_lines
@@ -177,12 +202,14 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
             continue
         if IMPL_RE.match(line) and not is_test:
             impl_depth = depth + _brace_delta(line)
+            in_trait_impl = bool(TRAIT_IMPL_RE.match(line))
             depth += _brace_delta(line)
             continue
         m = FN_RE.match(line)
         if m and not is_test:
             name = m.group(1)
-            cur = Unit(str(path), name, crate, False, depth >= impl_depth)
+            cur = Unit(str(path), name, crate, False, depth >= impl_depth,
+                       depth >= impl_depth and in_trait_impl)
             fn_depth = depth + _brace_delta(line)
             # 单行函数体（`pub fn f() -> u8 { g() }`）的调用在**定义行上**，
             # 不扫就会漏 ⇒ 活性门会把活函数判成死的。⛔ 排除函数自身名，
@@ -192,6 +219,9 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
                     cur.calls.add(called)
                     if "::" in called:
                         cur.calls.add(called.rsplit("::", 1)[1])
+            for mname in METHOD_CALL_RE.findall(line):
+                if mname not in CALL_NOISE and mname != name:
+                    cur.method_calls.add(mname)
             units.append(cur)
             depth += _brace_delta(line)
             continue
@@ -206,6 +236,9 @@ def parse_file(path: Path, text: str, crate: str) -> list[Unit]:
                 # 建边：只按全名建边时，`on_inbound` 的反向链会断（实测假告警）。
                 if "::" in name:
                     cur.calls.add(name.rsplit("::", 1)[1])
+            for mname in METHOD_CALL_RE.findall(line):
+                if mname not in CALL_NOISE and mname != cur.name:
+                    cur.method_calls.add(mname)
         depth += _brace_delta(line)
         if depth < fn_depth:
             cur = None

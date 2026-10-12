@@ -4,6 +4,7 @@
 > Format: MADR 4.x + NeoTrix extensions (SIM-ID, quality-attributes, requirements).
 > Lint bar: madr-lint recommended rules (required-sections, status-enum, date-iso8601,
 > filename-format, no-broken-links, no-duplicate-numbering, supersedes-bidirectional).
+> 落地门: `python3 scripts/ops/check_adr_landing.py` (--selftest 自测该门能否失败).
 
 ---
 status: proposed
@@ -16,6 +17,7 @@ quality-attributes: [security, reliability] (ISO/IEC 25010:2023, max 3, primary 
 requirements: [QR-001] (optional, TOGAF traceability)
 supersedes: [] (ADR numbers this replaces, if any)
 superseded-by: [] (filled by the replacing ADR, never edit history otherwise)
+commits: [] (REQUIRED non-empty when status: landed; each hash must exist in this repo)
 ---
 
 ## Context and Problem Statement

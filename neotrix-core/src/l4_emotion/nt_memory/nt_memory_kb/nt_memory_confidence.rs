@@ -482,6 +482,21 @@ impl ConfidenceStore {
         Ok(map.get(node_id).cloned())
     }
 
+    /// 条目数 —— 判读 `apply_decay` / `auto_archive` 返回值的**分母**。
+    ///
+    /// 2026-10-12 补：这两个都返回「处理了几条」，而本 store 是纯内存的
+    /// （`new()` 起于空 HashMap），唯一写入方 `store_node_confidence`
+    /// 生产调用方为零 ⇒ 返回 0 时**无法区分「库是空的」与「库里没有够旧的」**。
+    pub fn len(&self) -> usize {
+        self.inner.read().map(|m| m.len()).unwrap_or(0)
+    }
+
+    /// 恒为 false 当且仅当 [`Self::len`] 为 0（Rust 集合惯例，避免 `is_empty` 与
+    /// 本仓其它 `is_*` 命名相撞）。
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Convenience: look up confidence by string node ID (parses as UUID).
     pub fn get_confidence_by_str(
         &self,

@@ -64,11 +64,21 @@ impl BackgroundLoopHandle {
             }
             let report = self.dream.run_consolidation_cycle();
             self.dream.prune_low_coherence(DreamConfig::default().merge_threshold);
+            // 2026-10-12：把**存量**也报出来（原先只有本轮的 delta）。
+            // 判读纪律：本行是「这轮跑了什么」，不是「记忆库健康吗」——
+            // `event_count` 不动而 delta 全 0，说明输入没进来；
+            // delta 非 0 而 `patterns` 不涨，说明巩固没落袋。
+            // （`canmi/rfcs` data/2026-1007-12：健康检查答的是状态，不是它做的事。）
             log::info!(
                 "[bg-dream] replayed={} merged={} abstracted={} pred={} novelty={:.2} coherence_gain={:.2}",
                 report.sequences_replayed, report.patterns_merged,
                 report.abstractions_formed, report.predictions_generated,
                 report.novelty_score, report.coherence_gain,
+            );
+            log::info!(
+                "[bg-dream] stock events={} patterns={}",
+                self.dream.event_count(),
+                self.dream.consolidated_patterns().len(),
             );
         }
     }

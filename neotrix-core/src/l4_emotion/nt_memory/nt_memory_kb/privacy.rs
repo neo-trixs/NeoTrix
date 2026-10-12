@@ -18,6 +18,18 @@ pub struct PrivacyConfig {
     pub mode: PrivacyMode,
     pub encryption_key: Option<String>,
     pub auto_export_path: Option<String>,
+    /// 声明的留存天数（默认 90）。
+    ///
+    /// ⛔ **声明了，未执行**（2026-10-12 实测）：本字段全仓**无任何读取方**——
+    /// 命中只有 `privacy.rs` 的声明/默认值、`kb_trust.rs:127` 的又一次赋值，
+    /// 以及 `privacy.rs:358` 断言默认值的那条单测。**没有任何清理代码读它。**
+    ///
+    /// ⇒ 它不是保证，是**一个看起来像保证的数字**。按
+    /// `canmi/rfcs` `data/2026-1007-10-retention-per-app` 与 `peri-fuse`
+    /// （`PERIFUSE_TELEMETRY_RETENTION_DAYS`：unset 或 0 **关闭**自动清理，
+    /// 并在文档里写明）的自律，**旋钮要么生效，要么说清自己没生效**——
+    /// 故此处明写「未执行」，并由 `KnowledgeBase::declared_retention_days()`
+    /// 让它在运维面可见。补执行方见 `ABSORPTION-DREAM-2026-10-12.md` 缺口登记。
     pub data_retention_days: u64,
 }
 

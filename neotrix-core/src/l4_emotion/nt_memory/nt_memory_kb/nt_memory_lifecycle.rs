@@ -11,6 +11,7 @@
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use super::KnowledgeBase;
 use super::nt_memory_brain::ForgettingCurve;
 use super::nt_memory_confidence::{ConfidenceStore, DecayConfig};
 use super::nt_memory_sweep_20260815::FreshnessLedger;
@@ -197,6 +198,61 @@ impl MemoryLifecycle {
     pub(crate) fn _mark_fresh(&mut self, doc_id: &str) {
         let tick = self.freshness.tick();
         self.freshness.note_updated(doc_id, tick);
+    }
+}
+
+/// 生产入口：跑一轮遗忘。
+///
+/// **2026-10-12 接线（R-P79 补齐）**。此前 `run_cycle` / `run_forgetting_cycle`
+/// / `should_retain` 全仓**零生产调用方**（唯一命中是本文件的 `#[cfg(test)]`），
+/// 于是：
+/// - `ForgettingCurve::update_freshness` —— 全仓**唯一**往
+///   `nodes.metadata.$.should_forget` 写值的地方 —— 从不在生产跑；
+/// - 而消费端 `kb_search.rs:188` 的 `is_marked_forget` 过滤**是**接线的。
+///
+/// ⇒ 「读端接了、写端没接」：`should_forget` 集合在生产里只由显式 `delete_node`
+/// 填充（`kb_nodes.rs:103`），而被删节点本就不会再被检索到 ⇒ 那道过滤近乎恒真通过。
+/// 这正是 `canmi/rfcs` `data/2026-1007-12-archiving-stops-unseen` 记的形状：
+/// 「`/health` 一直答 healthy，而 archiving 早已停；只在 ledger 的失败行里看得见」。
+///
+/// 锁序：`conn` → `confidence_store` → `lifecycle`，与 `kb_nodes.rs` 的取锁序一致。
+impl KnowledgeBase {
+    pub fn run_forgetting_cycle(&self) -> Result<ForgettingReport, String> {
+        let conn = self.conn.lock().map_err(|e| format!("Lock: {}", e))?;
+        let confidence = self
+            .confidence_store
+            .read()
+            .map_err(|e| format!("Lock: {}", e))?;
+        let mut lifecycle = self.lifecycle.write().map_err(|e| format!("Lock: {}", e))?;
+        lifecycle.run_cycle(&conn, &confidence)
+    }
+
+    /// 置信库当前条目数 —— **判读 `run_forgetting_cycle` 报告的必要分母**。
+    ///
+    /// `ConfidenceStore` 是纯内存的（`ConfidenceStore::new` 起于空 HashMap），
+    /// 而唯一写入方 `KnowledgeBase::store_node_confidence`（`kb_trust.rs`）生产
+    /// 调用方为零 ⇒ **生产里它恒为空**，`confidence_decayed: 0` 是「没东西可衰减」
+    /// 而不是「衰减了 0 条有问题」。少这个数，报告会**读起来像健康**——
+    /// `peri-fuse` 的做法（`PERIFUSE_TELEMETRY_RETENTION_DAYS` 明写
+    /// 「unset 或 0 关闭自动清理」）是同一个自律：旋钮要么生效，要么说清自己没生效。
+    pub fn confidence_entry_count(&self) -> Result<usize, String> {
+        let confidence = self
+            .confidence_store
+            .read()
+            .map_err(|e| format!("Lock: {}", e))?;
+        Ok(confidence.len())
+    }
+
+    /// 声明的留存天数（`privacy.rs` 的 `data_retention_days`）。
+    ///
+    /// ⛔ **该字段声明了 90 天但全仓无任何读取方**（2026-10-12 实测：仅
+    /// `privacy.rs:21/30` 与 `kb_trust.rs:127` 三处赋值，唯一另一处命中是
+    /// `privacy.rs:358` 断言默认值本身）⇒ **声明了，未执行**。
+    /// 本方法只做「让它可见」，**不假装它生效**；执行方缺失是登记在
+    /// `check_capability_liveness.py` 的缺口，不是这个读方法的债。
+    pub fn declared_retention_days(&self) -> Result<u64, String> {
+        let privacy = self.privacy.read().map_err(|e| format!("Lock: {}", e))?;
+        Ok(privacy.config().data_retention_days)
     }
 }
 

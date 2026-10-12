@@ -1,7 +1,12 @@
 # NeoTrix 总蓝图：按图施工手册
 
-> **版本**: 1.7.0 | **日期**: 2026-10-07 | **状态**: 可执行 (Executable)
-> **变更记**: v1.7.0 新增 §20 D-16 最短描述公理（理解＝held-out 上最短描述；自由能=complexity+accuracy；
+> **版本**: 1.7.1 | **日期**: 2026-10-12 | **状态**: 可执行 (Executable)
+> **变更记**: v1.7.1 记忆/梦境层审计（**梦在跑、忘没跑**：遗忘周期 2026-10-12 补上生产驱动
+> `sysops forget` + launchd；活性门首次能看见 `impl` 型能力；ADR 落地面＝`landed` 须有可验 commit；
+> 新门 `check_adr_landing.py`；ADR-0006 + SIM-54 建档）。
+> ⚠️ 审计过程中**推翻了一条自己的初判**（`DreamConsolidation` 原判「零调用」，实为已接线）——
+> 错因是 `rg | head -N` 截断枚举，正是 R-GRAN-1；已写入 `ABSORPTION-DREAM-2026-10-12.md` §2.1。
+> v1.7.0 新增 §20 D-16 最短描述公理（理解＝held-out 上最短描述；自由能=complexity+accuracy；
 > 全仓 8 类压缩机制收编；free_energy 0 读点如实记为 intake，未造读点）。
 > v1.6.15 M1–M7 批量收口（ADR-0005/F03/Footer/iocs/H抽验/fuzz/复验；SIM-52 建档）。
 > v1.6.14 Phase 3 类型迁移提案（E8 留守/CRT 整体搬/CoT 拆分；SIM-51 建档）。

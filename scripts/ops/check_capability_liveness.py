@@ -51,6 +51,14 @@ WATCHED_MODULES = (
     "nt_assembly_audit",
     "nt_tool_evidence",
     "nt_channel_serve",
+    # ── 记忆/梦境层（2026-10-12 审计新增）──
+    # 这四个模块**整体写成 `impl` 方法**，而 2026-10-12 之前的活性门
+    # 「方法一律跳过」⇒ 对它们结构性不可见（报 PASS 却零生产调用）。
+    # 判据改成「按 method_calls 判固有方法」后才真正盯得住（见 --selftest）。
+    "dream_consolidation",
+    "nt_memory_lifecycle",
+    "dream_replay",
+    "sleep",
 )
 
 # 已知零生产调用方：登记即代表「已知且有意」，理由必填。
@@ -61,6 +69,18 @@ ALLOW: dict[str, str] = {
     "list_server_tools": "P3 桥已接线，但启动路径**刻意不做 tools/list 握手**（每 server 要\n"
                          "spawn 进程）⇒ input_schema 留 None 是诚实的已知缺口，取到即接入",
     "init_mcp_bridge": "MCP 桥整体未接线：待产品决定是否接频道/工具生态",
+    # ── 记忆/梦境层（2026-10-12 审计）──
+    "should_retain": "**两套留存判据并存，刻意只用一套**：`should_retain` 是"
+                     "「曲线+台账+置信」三合一判据，而生产检索走的是"
+                     "`kb_search.rs:188` 的 `is_marked_forget`（只查台账）。"
+                     "第三腿（置信）**结构上恒空**（`store_node_confidence` 生产"
+                     "零调用方 ⇒ ConfidenceStore 永远空），故三合一判据此刻等价于"
+                     "「曲线∧台账」——把它接进检索会**改变检索行为**，属产品决策。"
+                     "缺口登记见 ABSORPTION-DREAM-2026-10-12.md §缺口；"
+                     "接入条件：置信库有了写入方之后",
+    "_mark_fresh": "`pub(crate)` 别名 = `note_updated`，与 `kb_nodes.rs:24/215` 的"
+                   "直接调用重复。保留是因为它是「标记为新鲜」的命名入口；"
+                   "登记为重复债而非接入（同 `bot_allow_list` 的处置口径）",
 }
 
 
@@ -83,19 +103,42 @@ pub fn its_caller() -> u8 {
     "crates/neotrix-neobot/src/nt_unwatched.rs": """
 pub fn dead_but_unwatched() -> u8 { 3 }
 """,
+    # ── 方法夹具（2026-10-12）──
+    # 判据从「一律跳过方法」改成「按 method_calls 判方法」后，**必须先证明新判据
+    # 自己会失败**：否则就是把一个结构性瞎门换成一个结构性瞎门（2026-10-12 立规：
+    # 「报 PASS 比报东西更危险」）。
+    "neotrix-core/src/l2_perception/nt_core_hcube/dream_consolidation.rs": """
+pub struct Box { v: u8 }
+impl Box {
+    pub fn dead_method(&self) -> u8 { self.v }
+    pub fn live_method(&self) -> u8 { self.live_helper() }
+    fn live_helper(&self) -> u8 { 1 }
+}
+pub fn driver(b: &Box) -> u8 { b.live_method() }
+""",
+    # `impl Trait for T` 的方法由 trait 派发 ⇒ 不该报（否则 `fn default()` 这类
+    # 会全仓刷假阳性，门就没人敢用了）。
+    "neotrix-core/src/nt_method_trait.rs": """
+pub trait Speak { fn speak(&self) -> u8; }
+pub struct Dog;
+impl Speak for Dog { fn speak(&self) -> u8 { 7 } }
+""",
 }
 
 
 def run_selftest() -> int:
-    """证明本门能失败：夹具里的死函数必须被报出，且不误报未受盯模块。"""
+    """证明本门能失败：夹具里的死函数/死方法必须被报出，且不误报未受盯模块与 trait 方法。"""
     units = collect(SELFTEST_FILES)
     called: set[str] = set()
     for u in units:
         called |= u.calls
+        called |= u.method_calls
     reported = [
         u.name
         for u in units
-        if Path(u.path).stem in WATCHED_MODULES and not u.is_method and u.name not in called
+        if Path(u.path).stem in WATCHED_MODULES
+        and not u.in_trait_impl
+        and u.name not in called
     ]
     problems = []
     if "definitely_dead_helper" not in reported:
@@ -104,6 +147,15 @@ def run_selftest() -> int:
         problems.append("未受盯模块被误报 => 门噪声过大")
     if "called_helper" in reported:
         problems.append("有调用方的函数被误报 => 门逻辑异常")
+    # 方法三态（判据改动的变异证据）
+    if "dead_method" not in reported:
+        problems.append("受盯模块里的**死方法**未被报出 => 方法判据不存在/失效")
+    if "live_method" in reported:
+        problems.append("有调用方的**活方法**被误报 => 方法判据过宽")
+    if "live_helper" in reported:
+        problems.append("同文件内被调用的私有方法被误报 => 方法判据过宽")
+    if "speak" in reported:
+        problems.append("`impl Trait for T` 的方法被误报 => 假阳性会淹没真阳性")
     if problems:
         print("[liveness] SELFTEST FAIL —— 门不能可靠区分「死/活」：")
         for p in problems:
@@ -133,9 +185,13 @@ def main() -> int:
     units = collect(files)
 
     # 全仓生产调用点集合（按**函数名**计，与同族门一致；同名歧义在结论里注明）。
+    # 方法调用并入本集合：2026-10-12 之前**只并 `calls`**，而 `CALL_RE` 排除前置
+    # `.` ⇒ 方法调用整类不可见 ⇒ 「impl 写的能力」对活性门结构性隐形
+    # （实测 dream_consolidation 650 行生产零调用而门报 PASS）。
     called: set[str] = set()
     for u in units:
         called |= u.calls
+        called |= u.method_calls
 
     prefix = "[liveness]"
     violations: list[tuple[str, str]] = []
@@ -144,10 +200,8 @@ def main() -> int:
         mod = Path(u.path).stem
         if mod not in WATCHED_MODULES:
             continue
-        # 只看 `pub fn` 的**自由函数**：私有函数被同文件调用是正常的；
-        # 方法的调用形态是 `x.foo()`，点号语法不被裸名识别捕获 ⇒
-        # 对方法判「零调用」是假阳性（实测 is_complete/reap/admit 全是）。
-        if u.is_method:
+        # `impl Trait for T` 的方法由 trait 派发，裸名判「零调用」是假阳性 ⇒ 放行。
+        if u.in_trait_impl:
             continue
         if u.name in called:
             continue

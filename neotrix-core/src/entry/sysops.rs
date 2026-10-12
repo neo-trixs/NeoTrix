@@ -48,6 +48,10 @@ fn kb_backup_plist_path() -> PathBuf {
     launch_agents_dir().join("com.neotrix.kb-backup.plist")
 }
 
+fn kb_forget_plist_path() -> PathBuf {
+    launch_agents_dir().join("com.neotrix.kb-forget.plist")
+}
+
 fn backup_root() -> PathBuf {
     home_dir().join("Library/Application Support/NeoTrix/backups")
 }
@@ -177,6 +181,69 @@ fn cmd_backup() {
     eprintln!("{} 备份失败 (重试3次): {}", err("✗"), last_err);
 }
 
+/// 子命令: forget — 手动跑一轮记忆遗忘 (2026-10-12 接线, R-P79)
+///
+/// **为什么需要它**: `MemoryLifecycle::run_cycle` / `run_forgetting_cycle` /
+/// `should_retain` 此前全仓零生产调用方, 于是全仓**唯一**写
+/// `nodes.metadata.$.should_forget` 的地方 (`ForgettingCurve::update_freshness`)
+/// 从不在生产跑, 而消费端 `kb_search.rs:188` 的过滤是接线的 ⇒
+/// **读端接了、写端没接**, 那道过滤在生产里近乎恒真通过。
+///
+/// **报告要能自己看出「跑过但没东西」**: `confidence_decayed: 0` 单看像健康,
+/// 故同时打印 `ConfidenceStore` 的条目数作分母 —— 该 store 纯内存且生产
+/// 无人写入 (`store_node_confidence` 零调用方), 故恒为 0 是**已知缺口**,
+/// 不是本次遗忘的健康证明。判读纪律见 ABSORPTION-DREAM-2026-10-12.md。
+fn cmd_forget() {
+    use neotrix::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase;
+
+    let path = home_dir().join(".neotrix/knowledge.db");
+    if !path.exists() {
+        eprintln!("{} KB 不存在: {}", err("✗"), path.display());
+        std::process::exit(1);
+    }
+    let kb = match KnowledgeBase::open(Some(path.clone())) {
+        Ok(kb) => kb,
+        Err(e) => {
+            eprintln!("{} 打开 KB 失败: {}", err("✗"), e);
+            std::process::exit(1);
+        }
+    };
+
+    let report = match kb.run_forgetting_cycle() {
+        Ok(r) => r,
+        Err(e) => {
+            // ⛔ 失败必须**响**地退出: 周期任务静默失败 = 「archiving 已停但
+            // /health 一直答 healthy」(canmi np65b 记的正是这个形状)。
+            eprintln!("{} 遗忘周期失败: {}", err("✗"), e);
+            std::process::exit(1);
+        }
+    };
+
+    let conf_entries = kb.confidence_entry_count().unwrap_or(0);
+    let retention = kb.declared_retention_days().unwrap_or(0);
+    println!(
+        "{} 遗忘周期完成: 曲线标记={} 台账标记={} 置信衰减={} tick={}",
+        success("✓"),
+        report.curve_marked,
+        report.ledger_marked,
+        report.confidence_decayed,
+        report.current_tick
+    );
+    if conf_entries == 0 {
+        println!(
+            "{} 置信库为空 (0 条) ⇒ 置信衰减这一路**无输入**，不是「无过期项」",
+            warn("⚠")
+        );
+    } else {
+        println!("{} 置信库条目={}", info("·"), conf_entries);
+    }
+    println!(
+        "{} 声明留存={} 天 —— ⛔ 该数字**无执行方**（privacy.rs 已标注）",
+        warn("⚠"),
+        retention
+    );
+}
+
 /// 子命令: status — KB 健康 + 备份 + daemon 状态总览
 fn cmd_status() {
     use neotrix::l5_cognition::nt_mind::foundation::guardian::db_healthy_fast;
@@ -218,6 +285,7 @@ fn cmd_status() {
     for (name, path) in [
         ("kb-guard", kb_guard_plist_path()),
         ("kb-backup", kb_backup_plist_path()),
+        ("kb-forget", kb_forget_plist_path()),
     ] {
         let installed = path.is_file();
         lines.push(format!(
@@ -259,14 +327,26 @@ fn cmd_daemons(sub: &str) {
                 21600,
                 &log_dir.join("kb-backup.log"),
             );
+            // 遗忘周期 (2026-10-12): 6h。间隔对齐 kb-backup —— 两者都是
+            // 「对存量周期性做的事」, 同一个节奏便于在 status 里对照读。
+            let forget_plist = plist(
+                "com.neotrix.kb-forget",
+                &[exe_str.as_str(), "sysops", "forget"],
+                21600,
+                &log_dir.join("kb-forget.log"),
+            );
             fs::write(kb_guard_plist_path(), &guard_plist)
                 .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
                 .ok();
             fs::write(kb_backup_plist_path(), &backup_plist)
                 .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
                 .ok();
+            fs::write(kb_forget_plist_path(), &forget_plist)
+                .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
+                .ok();
             bootout("com.neotrix.kb-guard");
             bootout("com.neotrix.kb-backup");
+            bootout("com.neotrix.kb-forget");
             match bootstrap(&kb_guard_plist_path()) {
                 Ok(()) => println!("{} kb-guard daemon installed (600s)", success("✓")),
                 Err(e) => eprintln!("{} {}", err("Error:"), e),
@@ -275,12 +355,21 @@ fn cmd_daemons(sub: &str) {
                 Ok(()) => println!("{} kb-backup daemon installed (6h)", success("✓")),
                 Err(e) => eprintln!("{} {}", err("Error:"), e),
             }
+            match bootstrap(&kb_forget_plist_path()) {
+                Ok(()) => println!("{} kb-forget daemon installed (6h)", success("✓")),
+                Err(e) => eprintln!("{} {}", err("Error:"), e),
+            }
             println!("{} ProgramArguments 指向 {}", info("→"), exe.display());
         }
         "uninstall" | "remove" | "off" => {
             bootout("com.neotrix.kb-guard");
             bootout("com.neotrix.kb-backup");
-            for p in [kb_guard_plist_path(), kb_backup_plist_path()] {
+            bootout("com.neotrix.kb-forget");
+            for p in [
+                kb_guard_plist_path(),
+                kb_backup_plist_path(),
+                kb_forget_plist_path(),
+            ] {
                 if p.is_file() {
                     let _ = fs::remove_file(&p);
                     println!("{} removed {}", success("✓"), p.display());
@@ -302,6 +391,7 @@ fn cmd_daemons(sub: &str) {
             // 先卸载现有
             bootout("com.neotrix.kb-guard");
             bootout("com.neotrix.kb-backup");
+            bootout("com.neotrix.kb-forget");
 
             let guard_plist = plist(
                 "com.neotrix.kb-guard",
@@ -315,10 +405,19 @@ fn cmd_daemons(sub: &str) {
                 21600,
                 &log_dir.join("kb-backup.log"),
             );
+            let forget_plist = plist(
+                "com.neotrix.kb-forget",
+                &[exe_str.as_str(), "sysops", "forget"],
+                21600,
+                &log_dir.join("kb-forget.log"),
+            );
             fs::write(kb_guard_plist_path(), &guard_plist)
                 .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
                 .ok();
             fs::write(kb_backup_plist_path(), &backup_plist)
+                .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
+                .ok();
+            fs::write(kb_forget_plist_path(), &forget_plist)
                 .map_err(|e| eprintln!("{} write plist: {}", err("Error:"), e))
                 .ok();
             match bootstrap(&kb_guard_plist_path()) {
@@ -327,6 +426,10 @@ fn cmd_daemons(sub: &str) {
             }
             match bootstrap(&kb_backup_plist_path()) {
                 Ok(()) => println!("{} kb-backup daemon rewired (6h)", success("✓")),
+                Err(e) => eprintln!("{} {}", err("Error:"), e),
+            }
+            match bootstrap(&kb_forget_plist_path()) {
+                Ok(()) => println!("{} kb-forget daemon rewired (6h)", success("✓")),
                 Err(e) => eprintln!("{} {}", err("Error:"), e),
             }
             println!(
@@ -428,6 +531,7 @@ pub fn run_sysops(args: &[String]) {
         }
         "guard" => cmd_guard(),
         "backup" => cmd_backup(),
+        "forget" => cmd_forget(),
         "status" => cmd_status(),
         "daemons" | "daemon" => {
             let subsub = args.get(1).map(String::as_str).unwrap_or("status");

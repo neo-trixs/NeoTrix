@@ -121,6 +121,7 @@ SIM 决定「任务能不能开」，本层决定「开工顺序和范围是什�
 | SIM-51 | Phase 3 类型迁移提案（本文件 §50） | GO (proposed，待 Architect 签) | 下沉三决 |
 | SIM-52 | M1–M7 执行（ADR-0005/SEAL/F03/Footer/iocs/H抽验/fuzz/复验） | GO | ADR-0005＋fuzz 骨架 |
 | SIM-53 | vibe-wise 三检查点熔炼为执行授权层（本文件 §4a） | GO | 本文件 §4a + §5 行 |
+| SIM-54 | 记忆/梦境层审计 + canmi 落地面熔炼（本文件 §54） | GO | ADR-0006 + ABSORPTION-DREAM + 两个门 |
 
 ## §6 SIM-09 试跑：P1-04 五个新适应度函数编码
 
@@ -1555,3 +1556,54 @@ M7: drift 111 持平，fuzz 骨架不入 workspace（零回归面）。
      `apps/neobot-desktop` 均为**当时的历史路径**。`src-tauri` 于 `5c02e738` 归档、
      `apps/neobot-desktop` 于 `d5413335` 删除，桌面 App 统一到独立仓
      `~/Downloads/Neo/neobot`。改写历史记录等于伪造当时的事实，故只加此注记。 -->
+
+---
+
+## §54 SIM-54：记忆/梦境层审计 + 外部落地面熔炼（2026-10-12）
+
+> 触发（§2）：「新增门禁」×2（`check_adr_landing.py` 与活性门判据变更）+「跨层改动」（L2/L4/L5/L6 记忆层）。
+> 授权：§4 检查点 2/3 由**用户指令**「吸收其核心逻辑，补齐自己的缺陷」合并确认。
+
+**探针（只读，已跑）**：`rg -c` 全仓无截断计数（按唯一符号名）；`rg -n` 类型限定访问枚举；
+`raw.githubusercontent.com` 逐仓取 LICENSE（`grep -m1 '[^[:space:]]'`）。
+
+**证据**：
+- `handlers_core.rs:63/65/66` = `DreamConsolidation` **确有生产调用方**（⇒ 推翻我自己用
+  `head -40` 得出的「零调用」初判，R-GRAN-1 实例，已写入吸收落账 §2.1）。
+- `nt_memory_lifecycle.rs:225/238/248` = `should_retain`/`run_forgetting_cycle` 的**全部**命中，且都在
+  本文件 `#[cfg(test)]` 内；`self.lifecycle` 全仓 16 处访问无一调用它们。
+- `nt_memory_confidence.rs:463` 起于空 HashMap；唯一写入方 `kb_trust.rs:31` 生产零调用方。
+- `privacy.rs:21` 的 `data_retention_days` 全仓无读取方（3 赋值 + 1 自测断言）。
+- `check_tool_entrypoints.py:91` 的 `CALL_RE` 前置否定排除 `.` ⇒ 方法调用不可见；
+  活性门「方法一律跳过」⇒ 对整类 `impl` 型能力结构性隐形。
+
+**缺口（按影响排序）**：
+- G-1 `ConfidenceStore` 生产无人写入 ⇒ 置信衰减结构性恒空（阻塞 `should_retain` 接入）
+- G-2 `should_retain` 三合一判据未用（检索只查台账）
+- G-3 `data_retention_days` 声明未执行
+- G-4 `SleepEngine::sleep()` 字段建好从未驱动（唯一 `.sleep(` 在注释行 `nt_core_stages.rs:296`）
+- G-5 `dream_replay()` / `HebbianGraph::hebbian_update` 零调用
+- G-6 `tester-army/e2e` 自终结回放缓存两轮吸收后仍未接线
+
+**外部方案**：先搜后造。`canmi21/rfcs`（CC BY-NC-SA 4.0，**只取设计**）提供落地判据形状；
+`peri-fuse`（MIT）提供留存旋钮的诚实写法；`asd-ste100-skill`（MIT）强化既有棘轮形态。
+**否定结果**：三仓**均非记忆/梦境系统** —— 逐条 grounding 后按 B10.3 分流到各自真正命中的节点，
+未按关键词硬映射（见落账 §1）。
+
+**落点**：`nt_memory_lifecycle.rs`（3 个 KB 方法）· `entry/sysops.rs`（`sysops forget` + plist 四处）
+· `handlers_core.rs`（`[bg-dream]` 补存量）· `check_capability_liveness.py` · `check_tool_entrypoints.py`
+· `check_adr_landing.py`（新门）· `docs/adr/{README,0000-template,0006}` · 落账 `ABSORPTION-DREAM-2026-10-12.md`
+
+**蓝图回写**：D-13 意识/拓扑面 —— 「记忆层」条目下补「梦在跑、忘在 2026-10-12 补上驱动」；
+D-16 门禁面 —— 门清单补 `check_adr_landing.py` 与「活性门新增方法判据」。
+
+**放行判定**：GO（条件：两个新门必须先在 `--selftest` 上报红过 —— 已各报红 2 次，见落账 §3.1/§3.3）
+
+**tripwire**：
+| 缺口 | 信号 | Owner | 日期 |
+|---|---|---|---|
+| G-1 | `sysops forget` 打印「置信库为空 (0 条)」 | L4 | 持续 |
+| G-2 | 活性门豁免清单含 `should_retain` | L4 | 持续 |
+| G-3 | `sysops forget` 打印「无执行方」警告 | L4 | 持续 |
+| G-4/5 | 活性门**新增**违反项（棘轮 `PASS 0 new`） | L5 | 每次改 `.rs` |
+| G-6 | `tester-army/e2e` 回放缓存仍无落点 | 待定 | 2026-11-12 复看 |
