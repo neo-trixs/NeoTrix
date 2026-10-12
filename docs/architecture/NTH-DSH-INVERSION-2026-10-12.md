@@ -133,9 +133,17 @@ nth 需要的是「能力」，不是「另一个循环」。三类能力，各�
 
   ⇒ **可行接缝 = 服务端**。两条子路径，成本递增：
   - **M3-a（推荐先做）**：把 nth 做成 DSH 的**模型后端**——DSH 循环照跑，但它的
-    模型调用指向 nth 网关（`/v1/chat/completions`，已就绪）。nth 由此成为**推理与
-    治理的归属方**（审计/预算/模型路由都在 nth），DSH 仍管会话/工具循环。
-    成本最低、零 bundle 改动（纯配置：DSH 模型 endpoint → nth）。
+    模型调用指向 nth 网关。nth 由此成为**推理与治理的归属方**（审计/预算/模型路由都在
+    nth），DSH 仍管会话/工具循环。
+    - ⛔ **实现面比预想大**（2026-10-12 实测 `dsh-llm`）：这不是「改个 baseURL」的
+      配置活，而是在 DSH 里实现一个 `LlmAdapter`（抽象类，`dsh-llm/lib/types/index.d.ts:130`）
+      并 `ctx.llm.registerAdapter(providers, adapter)` 注册。要实现的契约面至少含：
+      `providerInfo`、`providerRetryPolicy`、`stream()`（吐**规范块词汇**：
+      text/tool-call/tool-result，见 `types.d.ts:86-119,410-430`）、`attributionHeaders()`
+      （每个 HTTP 请求**必须**带上，否则不算合规）。其中「规范块协议」与 nth
+      `/v1/chat/completions` 的 OpenAI SSE 形状**不完全一致**，需要一个翻译层。
+    - ⇒ M3-a 仍推荐（成本远低于 M3-b，且拿到治理/审计数据），但它是一个
+      **独立里程碑**，工作量以「实现一个 provider 适配器」计，不是改配置。
   - **M3-b（真把循环给 nth）**：改 `dsh-agent-loop` 服务端 bundle，让整轮交给
     `/v1/turn`（已就绪）。这才是「nth 拥有对话循环」的完全形态，但要 patch 压缩
     bundle ⇒ 按 §6 风险 1，必须独立里程碑 + 升 DSH 回归门。
