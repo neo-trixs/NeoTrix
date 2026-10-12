@@ -258,13 +258,113 @@ def find_stale_markers() -> list[dict]:
     return out
 
 
+
+FIELD_ACCESS_T = "access"       # `.field` —— 可能是读，也可能是写
+LITERAL_KEY_T = "literal"       # `field:` —— 结构体字面量键（写）
+NOISE_T = "noise"               # 字符串/文档/别的类型的方法
+
+
+def audit_occurrences() -> list[dict]:
+    """把每个带标记字段的**同名出现**逐条分类，供人工判断「到底有没有读点」。
+
+    为什么必须逐条列：实测 `bidirectional` / `reversible` / `has_issue` 三个字段的
+    grep 命中**全是噪音**（字符串字面量、别的类型的构造器、文档、同名局部变量）
+    ⇒ 「有没有读点」不能靠一次 grep 回答，必须看每一处命中的**类别与上下文**。
+    """
+    sources = []
+    for root_name in CRATES:
+        root = REPO / root_name
+        if root.is_dir():
+            for p in sorted(root.rglob("*.rs")):
+                sources.append((p, p.read_text(encoding="utf-8", errors="replace")))
+    rows: list[dict] = []
+    for p, text in sources:
+        rel = str(p.relative_to(REPO))
+        lines = text.splitlines()
+        cur_struct = ""
+        in_test = False
+        for i, line in enumerate(lines):
+            ms = STRUCT_RE.match(line)
+            if ms:
+                cur_struct = ms.group(1)
+            if ATTR_TEST_RE.search(line):
+                in_test = True
+            if MARKER not in line or in_test:
+                continue
+            field = ""
+            for j in range(i + 1, min(i + 4, len(lines))):
+                mf = FIELD_RE.match(lines[j])
+                if mf:
+                    field = mf.group(1)
+                    break
+                if lines[j].strip() and not lines[j].strip().startswith("//"):
+                    break
+            if not field:
+                continue
+            pat = re.compile(rf"\b{re.escape(field)}\b")
+            hits = []
+            for q, qtext in sources:
+                qrel = str(q.relative_to(REPO))
+                q_test = False
+                q_struct = ""
+                for ln_no, ql in enumerate(qtext.splitlines(), 1):
+                    mq = STRUCT_RE.match(ql)
+                    if mq:
+                        q_struct = mq.group(1)
+                    if ATTR_TEST_RE.search(ql):
+                        q_test = True
+                    if not pat.search(ql) or qrel == rel and ln_no <= i:
+                        continue
+                    stripped = ql.strip()
+                    if stripped.startswith("//") or stripped.startswith("#["):
+                        kind = NOISE_T
+                    elif re.search(rf"\.{re.escape(field)}\b", ql):
+                        kind = FIELD_ACCESS_T
+                    elif re.match(rf"^\s*\(?\s*(pub\s+)?{re.escape(field)}\s*[:,]", ql):
+                        kind = LITERAL_KEY_T
+                    elif '"' in ql:
+                        kind = NOISE_T
+                    else:
+                        kind = NOISE_T
+                    hits.append({
+                        "where": f"{Path(qrel).name}:{ln_no}",
+                        "kind": kind,
+                        "owner": q_struct,
+                        "test": q_test,
+                        "text": stripped[:70],
+                    })
+            rows.append({
+                "file": rel, "struct": cur_struct, "field": field,
+                "hits": [h for h in hits if not h["test"]],
+            })
+    return rows
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="未接线规格分诊（按消费方是否存在分档）")
     ap.add_argument("--tier", choices=["A", "A?", "?.0", "?.1", "B", "C"], help="只看某一档")
+    ap.add_argument("--audit", action="store_true",
+                    help="逐条列出**同名出现的全部命中并分类**（字段访问/字面量键/噪音），供人工复核")
     ap.add_argument("--stale", action="store_true",
                     help="只列**陈旧标注**：字段名在生产代码（排除测试）里被读，但标记仍在")
     ap.add_argument("--top", type=int, default=0, help="按档内顺序列出前 N 条")
     args = ap.parse_args()
+
+    if args.audit:
+        rows = audit_occurrences()
+        prefix = "[audit]"
+        print(f"{prefix} 共 {len(rows)} 条带标记字段；下列每处同名出现已分类（access/literal/noise）")
+        for it in rows:
+            name = f"{it['struct']}::{it['field']}" if it["struct"] else it["field"]
+            acc = [h for h in it["hits"] if h["kind"] == FIELD_ACCESS_T]
+            lit = [h for h in it["hits"] if h["kind"] == LITERAL_KEY_T]
+            print(f"{prefix} {name}  ← {Path(it['file']).name}")
+            print(f"{prefix}     字段访问 {len(acc)} 处｜字面量键 {len(lit)} 处｜噪音 {len(it['hits']) - len(acc) - len(lit)} 处")
+            for h in acc[:3]:
+                print(f"{prefix}       [access] {h['where']} (属 {h['owner'] or '?'}): {h['text']}")
+            for h in lit[:2]:
+                print(f"{prefix}       [literal] {h['where']} (属 {h['owner'] or '?'}): {h['text']}")
+        return 0
 
     if args.stale:
         stale = find_stale_markers()

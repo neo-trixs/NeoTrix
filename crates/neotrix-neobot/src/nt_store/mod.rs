@@ -96,19 +96,11 @@ pub struct FileChange {
     pub kind: String,
     /// 读=读到的长度；写/改=**改后**内容长度（真实增删行数由前端 diff 算）。
     pub bytes: i64,
-    /// 任一侧超 `nt_changes::CHANGE_CONTENT_CAP`，内容整笔略去。
-    ///
-    /// ⭐ 2026-10-07 补消费者注释：本字段**生产代码里只写不读**
-    /// （写者 `nt_changes::record_change`，读者只有本文件外的单测）。
-    /// 它本来的意图是「**UI 据此说「内容已略去」**」（见本结构上方段头），
-    /// 但那一跳直到 2026-10-07 才补上：轨迹页拿到 `ChangeView.content_omitted`
-    /// 却**一直没渲染** ⇒ `check-dead-config-flag` 把它报成新增死开关。
-    /// ⛔ 教训：加一个与既有字段**同名**的 DTO 字段，会让门走「同名多声明
-    ///    ⇒ 只认本文件读点」那一支 ⇒ 旧声明看起来全无读者。
-    ///    ⇒ **同名不是免费的**（AGENTS.md L15 的又一次复现）。
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_store_changes.rs:51` 的**生产**
+    ///   代码在读它（`i64::from(change.content_omitted)`，持久化为 0/1），
+    ///   另有 `nt_run_trace.rs:144` 复制进 `ChangeView`。候选由 `--audit` 给出。
     pub content_omitted: bool,
+
 }
 
 /// 账目行 + 前后内容（渲染 diff 的唯一入口）。
@@ -145,9 +137,11 @@ pub struct LedgerEntry {    pub id: String,
     pub in_tokens: i64,
     pub out_tokens: i64,
     pub cost_usd: f64,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// ✅ **已接线**（2026-10-12 复核撤标）：`nt_store_ledger.rs:69/88` 的**生产**
+    ///   代码在读它 —— `let cost = if entry.measured { … }`，且「`measured=false`
+    ///   ⇒ 费用强制为 0」是「永不猜测」律的一部分。候选由 `--audit` 给出。
     pub measured: bool,
+
     pub status: String,
     pub latency_ms: i64,
     pub error: Option<String>,
