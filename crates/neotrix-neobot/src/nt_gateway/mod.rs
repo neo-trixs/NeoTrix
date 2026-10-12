@@ -10,6 +10,11 @@
 //! - `POST /v1/messages`            → Anthropic 形状（`system` 中转 + `stop_reason`）。
 //! - `POST /v1/responses`           → OpenAI Responses 形状（`output` item + usage）。
 //! - `POST /v1/embeddings`          → **确定性本地 hash-kernel 嵌入**（零网络，见下）。
+//! - `POST /v1/turn`                → **跑一整轮对话**（走 `run_local_turn_stream`，
+//!   即租约+审计+账本+插件循环都在内）→ SSE `delta` 帧 + `done` 终帧。这是
+//!   「nth 当大脑」对外的原语：外部 UI（DSH 前端）把「发一轮」交给它，而不是
+//!   自己跑模型循环。与上面几个端点的区别：那几个只翻译单次模型调用，这一个
+//!   拥有整轮对话。详见 `docs/architecture/NTH-DSH-INVERSION-2026-10-12.md`。
 //!
 //! 全部生成/嵌入端点都先过 `neotrix_gateway::model_gateway::CostGate` 再记账。
 //!
@@ -90,6 +95,10 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
         .route(
             "/v1/embeddings",
             axum::routing::post(embeddings_handler),
+        )
+        .route(
+            "/v1/turn",
+            axum::routing::post(turn_handler),
         )
         .with_state(state);
 
@@ -671,6 +680,182 @@ fn responses_input(body: &serde_json::Value) -> Option<String> {
     }
 }
 
+// ===========================================================================
+// `POST /v1/turn` — 跑一整轮对话（nth 当大脑的原语）
+// ===========================================================================
+//
+// 与 `/v1/chat/completions` 的区别是**层级**：后者只翻译一次模型调用（SSE 增量由
+// 引擎直吐），而本端点拥有**整轮对话循环**——租约、审计、调用账本、插件工具循环、
+// 出站 tool_call 都在 [`crate::nt_agent::run_local_turn_stream`] 内。外部 UI
+// （如 DSH 前端）把「用户发一轮」交给这里，就不必自己跑模型循环。
+//
+// ⛔ **调用方义务（与库函数同律）**：`run_local_turn_stream*` 不装载插件，本端点
+// 在跑轮前显式 `nt_plugins::init_and_audit`，否则插件工具恒 `unknown tool`。
+// 这是本端点与 bin 入口对齐的必做项，不是可选优化。
+//
+// ⛔ **诚实边界**：本端点 SSE 的增量来自 `run_local_turn_stream` 的 `on_delta`，
+// 与引擎能力有关——`echo`/`cli` 无真流式（一次性），`http` 才逐 token。端点形状
+// 恒定，但**不假装**每个引擎都有真增量。
+
+/// `POST /v1/turn` 请求体（`serde_json::Value` 手取，缺字段显式报错不静默默认）。
+fn turn_input(body: &serde_json::Value) -> Result<(String, String, String, String), NtBotError> {
+    let text = body
+        .get("text")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            NtBotError::Invalid("text required (non-empty string)".to_owned())
+        })?
+        .to_owned();
+    let title = body
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("desktop turn")
+        .to_owned();
+    let model = body
+        .get("model")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("echo")
+        .to_owned();
+    let actor = body
+        .get("actor")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("desktop")
+        .to_owned();
+    Ok((text, title, model, actor))
+}
+
+async fn turn_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::Json(body): axum::Json<serde_json::Value>,
+) -> impl axum::response::IntoResponse {
+    let (text, title, model, actor) = match turn_input(&body) {
+        Ok(v) => v,
+        Err(err) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                axum::Json(serde_json::json!({
+                    "error": {"message": format!("{err}"), "type": "invalid_request_error", "code": "text_required"}
+                })),
+            )
+                .into_response();
+        }
+    };
+    stream_turn(state, text, title, model, actor)
+}
+
+/// 跑一轮并以 SSE 回 `delta` 帧 + `done` 终帧。
+///
+/// 复用 `chat_completions` 的**阻塞生产者 → 异步消费者**桥接（同 `spawn_blocking`
+/// + 无界通道），因为 `run_local_turn_stream` 是同步的、HTTP 引擎的流式读取是阻塞的。
+fn stream_turn(
+    state: std::sync::Arc<GatewayState>,
+    text: String,
+    title: String,
+    model: String,
+    actor: String,
+) -> axum::response::Response {
+    use axum::response::sse::{Event, KeepAlive};
+
+    let (tx, rx) =
+        tokio::sync::mpsc::unbounded_channel::<std::result::Result<Event, std::io::Error>>();
+    let cfg = state.cfg.clone();
+    let store = std::sync::Arc::clone(&state.store);
+    let turn_id = format!("turn-{}", uuid::Uuid::new_v4().simple());
+    let created = chrono::Utc::now().timestamp();
+
+    let _ = tokio::task::spawn_blocking(move || {
+        let emit = |payload: serde_json::Value| {
+            let _ = tx.send(Ok(Event::default().data(payload.to_string())));
+        };
+
+        // ⛔ 调用方义务：先装载插件，否则 run_local_turn_stream 的工具循环恒 miss。
+        // 失败只记日志不静默——工具缺失会让模型看到 `unknown tool`，必须能在日志里定位。
+        if let Err(err) = crate::nt_plugins::init_and_audit(&cfg.data_dir) {
+            emit(serde_json::json!({
+                "id": turn_id, "object": "turn.error",
+                "error": {"message": format!("plugin load failed: {err}"), "type": "plugin_load_error"}
+            }));
+            return;
+        }
+
+        let mut on_delta = |delta: &str| {
+            if delta.is_empty() {
+                return;
+            }
+            emit(serde_json::json!({
+                "id": turn_id, "object": "turn.delta", "created": created,
+                "model": model, "delta": delta,
+            }));
+        };
+
+        let outcome = {
+            let guard = match store.lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    emit(serde_json::json!({
+                        "id": turn_id, "object": "turn.error",
+                        "error": {"message":"store lock poisoned","type":"store_error"}
+                    }));
+                    return;
+                }
+            };
+            let memory = crate::nt_memory::memory_for_config(&cfg);
+            let engine = match crate::build_engine_by_name(&guard, &model, Some(&model), memory) {
+                Ok(Some(e)) => e,
+                Ok(None) => Box::new(LocalEchoEngine) as Box<dyn crate::nt_engine::EngineAdapter>,
+                Err(err) => {
+                    emit(serde_json::json!({
+                        "id": turn_id, "object": "turn.error",
+                        "error": {"message": format!("{err}"), "type": "engine_error"}
+                    }));
+                    return;
+                }
+            };
+            // guard 在这个阻塞作用域内一直持有：整轮循环（租约/审计/账本/工具）都写同
+            // 一份 store。这里 `&guard` 靠 deref 收敛成 `&NeobotStore`。
+            // ⛔ 不跨 await（整段在 spawn_blocking 内），也不在循环期间再借锁 ⇒ 无死锁。
+            crate::nt_agent::run_local_turn_stream_as(
+                &guard,
+                &cfg,
+                engine.as_ref(),
+                crate::nt_policy::Actor::Person,
+                &actor,
+                &title,
+                &text,
+                None,
+                &mut on_delta,
+                None,
+            )
+        };
+
+        match outcome {
+            Ok(status) => emit(serde_json::json!({
+                "id": turn_id, "object": "turn.done", "created": created,
+                "status": status.as_str(),
+            })),
+            Err(err) => emit(serde_json::json!({
+                "id": turn_id, "object": "turn.error",
+                "error": {"message": format!("{err}"), "type": "turn_error"}
+            })),
+        }
+        // 终帧后关通道 ⇒ 客户端读到流结束（`Event::default().data("[DONE]")` 与
+        // OpenAI 面一致，便于同一个 SSE 客户端复用）。
+        let _ = tx.send(Ok(Event::default().data("[DONE]")));
+    });
+
+    axum::response::Sse::new(tokio_stream::wrappers::UnboundedReceiverStream::new(rx))
+        .keep_alive(KeepAlive::new().interval(std::time::Duration::from_secs(15)))
+        .into_response()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -880,6 +1065,93 @@ mod tests {
         assert!(buf.contains("\"role\":\"assistant\""), "首帧必须带 role");
         assert!(buf.contains("\"content\""), "必须产出 content 帧");
         assert!(buf.contains("\"finish_reason\":\"stop\""), "必须有 finish 帧");
+    }
+
+    /// `POST /v1/turn` 端到端：跑**一整轮对话**（走 `run_local_turn_stream`，含审计/账本）
+    /// 必须以 SSE 收尾，且带 `turn.done` 终帧与 `[DONE]`。
+    ///
+    /// ⛔ 用默认 `echo` 引擎：它无真流式（一次性吐全文），所以这里**不断言增量粒度**，
+    ///    只断言**整轮真的跑完**（终帧 status 存在）——那才是「nth 拥有对话循环」的证据。
+    /// ⛔ `flavor = "multi_thread"`：同上，阻塞 socket 读需要多线程 runtime。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn turn_端到端跑完一整轮并以done收尾() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_turn");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+        }));
+        let mut ready = false;
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(ready, "服务端未在 1s 内监听 {addr}");
+
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(15)))
+            .expect("read timeout");
+        let body_json = serde_json::json!({"text": "hello nth", "title": "test turn"});
+        let req = format!(
+            "POST /v1/turn HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body_json.to_string().len(),
+            body_json
+        );
+        s.write_all(req.as_bytes()).expect("write");
+
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while std::time::Instant::now() < deadline {
+            match s.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    let seen = String::from_utf8_lossy(&buf);
+                    if seen.contains("[DONE]") {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let buf = String::from_utf8_lossy(&buf).to_string();
+        server.abort();
+
+        assert!(buf.starts_with("HTTP/1.1 200 OK"), "实际响应头: {:?}", &buf[..buf.len().min(80)]);
+        assert!(buf.contains("text/event-stream"), "必须是 SSE content-type");
+        assert!(buf.contains("\"object\":\"turn.done\""), "必须产出 turn.done 终帧，实际:\n{buf}");
+        assert!(buf.contains("\"status\""), "turn.done 必须带 status");
+        assert!(buf.contains("data: [DONE]"), "必须以 [DONE] 收尾，实际:\n{buf}");
+    }
+
+    /// `/v1/turn` 缺 `text` 必须**显式 400**，不能静默跑空轮。
+    #[test]
+    fn turn_input_缺text报错() {
+        assert!(turn_input(&serde_json::json!({})).is_err());
+        assert!(turn_input(&serde_json::json!({"text": "  "})).is_err());
+        let ok = turn_input(&serde_json::json!({"text": "x"})).expect("text 必填通过");
+        assert_eq!(ok.0, "x");
+        assert_eq!(ok.2, "echo", "缺 model 默认 echo");
     }
 }
 
