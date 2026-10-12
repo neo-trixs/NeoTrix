@@ -70,8 +70,8 @@
 |---|---|---|---|
 | 2 | ~~Routines 守护循环~~ | ✅ **本轮完成**（§5.1） | — |
 | 3 | ~~Review queue 版本绑定~~ | ✅ **本轮完成**（§5.2） | — |
-| 4 | **Budgets 轮次/任务限额** | `nt_store_quota` 有 token/cost；**轮次/任务数无限额** | `nt_store_quota.rs` 增 turn/task 维度限额 |
-| 5 | **Attention 协调者简报** | 零 | 单人场景优先级低，最后做 |
+| 4 | ~~Budgets 轮次/任务限额~~ | ✅ **本轮完成**（§5.3；⛔ CLI 提交暂缓，见该节） | — |
+| 5 | **Attention 协调者简报** | 零 | 取 DS Bot `groups.js` 三判据（有序发言 / 逐人有界 / 显式 PASS），见 §6 |
 
 ### §5.1 Routines 守护循环（本轮落地）
 
@@ -98,7 +98,6 @@
 状态用显式参数（`&mut DaemonState`）传递。
 
 ### §5.2 Review queue 版本绑定（本轮落地）
-
 **实测修正**：原文「我方有审批面板但无版本绑定」**不准确** —— `nt_panel` 早有版本绑定
 （`candidate_set_version` + `validate_answer` 过期即拒）。真问题有两个，都是本轮修掉的：
 
@@ -125,3 +124,27 @@
 
 **⛔ 踩坑留档**：过期裁决初版把 `answer_option` 存成 `""`，读起来像「答过什么有值」
 ⇒ 被本模块回归测试抓到，改为落 `NULL`。**「没有值」与「空值」不可混同**。
+
+### §5.3 Budgets 轮次/任务限额（本轮落地）
+
+**实测基线**（原文「⛔ 无」不准确，但缺口是真的）：
+
+- `max_steps` 只管**单轮内的步数**（1..=32），且是**配置常量**不是限额；
+- `write_budget` 只管**字节**；`quota_limits` 只管 **provider token/cost**；
+- ⛔ `run_local_turn` 每轮 `Uuid::new_v4()` **新建任务、`attempts: 1`** ⇒
+  **全仓无任何跨轮次累计计数** —— 「一个会话跑 5000 轮」无人拦。
+
+| 面 | 内容 |
+|---|---|
+| 计数点 | `convo_budgets` 表（max_turns/turns_used/max_tasks/tasks_used） |
+| 准入闸 | `nt_budget::admit_turn`：**先判后消费** —— 被拦下的轮次**不消耗额度** |
+| 接线 | 装在 `nt_agent` **建任务的唯一收敛点**（所有 turn 入口都过它）；超限 ⇒ `TurnStatus::Blocked` + 中文原因 |
+| fail-closed | 预算存储读不出来（表被删）⇒ 同样拒；⛔ 绝不「查不到就放行」 |
+| 有界 | 默认 200 轮/会话 · 500 任务/会话；硬上限 10000/50000（⛔「不限」不是合法配置） |
+| 测试 | 19 测试（store 4 + 领域 15），含 **生产路径**两条：① 限额 1 轮时第 2 轮真被拦 ② 预算表被删时真被拦 |
+| ⛔ 变异取证 | 过程中发现**「fail-open 无人钉」**：把「读失败就放行」的分支改掉，18 测试全绿 ⇒ 补了 `production_gate_fails_closed_when_budget_store_errors` 才钉住 |
+
+**⛔ 提交暂缓一项**：`bin/neobot.rs` 的 budget CLI 与他窗**未完成的 `readiness` 接线在同一文件**
+（他窗 `nt_assembly_audit.rs` 当时编译红：`E0599 contains` / `E0277 Display`）⇒ 整文件提交会
+把**引用未入库符号**的 hunk 一起带进去 = 重演 `f4bfa1444` 断链。故 CLI 暂缓入库，
+预算模块本身（`nt_budget`/`nt_store_budget`/闸接线/文档）先提交。

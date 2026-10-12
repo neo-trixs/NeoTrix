@@ -741,3 +741,13 @@ pub use nt_store_tasks::LastStep;
 /// 检查要按 `call_id` 双向 join，两侧都得是具名行类型，不能是位置性元组。
 pub use nt_store_tool_calls::ToolCallRow;
 mod nt_store_upkeep;
+
+impl NeobotStore {
+    /// ⛔ **仅测试**：执行裸 SQL。存在的唯一理由是**制造真实的存储错误**
+    /// 来验证 fail-closed 分支（如「预算表被删 ⇒ 闸必须拒」）；生产代码不得调用。
+    #[cfg(test)]
+    pub fn exec_raw_for_test(&self, sql: &str) -> Result<(), NtBotError> {
+        self.conn.execute_batch(sql)?;
+        Ok(())
+    }
+}

@@ -628,6 +628,26 @@ fn run_local_turn_inner(
     // ⚠️ 键化（2026-10-07，修 OPEN-DEFECTS P1-5）：`convo_id` 是唯一会话键
     // ⇒ A 会话起轮不碰 B 会话的窗口/计数。
     nt_capability_canary::reset(&convo_id);
+    // 会话级预算准入闸（2026-10-12）: 本仓此前**无任何跨轮次累计计数**
+    // （`run_local_turn` 每轮 `Uuid::new_v4()` 新建任务、`attempts: 1`）⇒
+    // 「一个会话跑 5000 轮」无人拦。这里是**建任务的唯一收敛点**，故闸装在这。
+    // ⛔ fail-closed: 超限不静默截断, 而是返回 Blocked + 中文原因让人看见;
+    //   被拦下的这一轮**不消耗额度**（判据与消费分离, 见 nt_budget::admit_turn）。
+    match crate::nt_budget::admit_turn(store, &convo_id) {
+        Ok(crate::nt_budget::BudgetDecision::Allow) => {}
+        Ok(other) => {
+            let why = other
+                .reason_zh()
+                .unwrap_or_else(|| "budget gate refused the turn".to_owned());
+            log::warn!("turn refused by budget gate: {why}");
+            return Ok(TurnStatus::Blocked);
+        }
+        Err(err) => {
+            // 预算表读不出来 ⇒ 同样不放行（fail-closed），但说清是系统错。
+            log::error!("budget gate unavailable: {err}");
+            return Ok(TurnStatus::Blocked);
+        }
+    }
     let task = AgentTask {
         id: Uuid::new_v4().to_string(),
         title: title.to_owned(),
