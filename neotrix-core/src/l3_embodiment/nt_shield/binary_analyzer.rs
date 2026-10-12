@@ -147,6 +147,17 @@ impl BinaryAnalyzer {
             {
                 return BinaryFormat::Elf;
             }
+            // Fat/universal Mach-O: 大端 magic 0xCAFEBABE / 0xCAFEBABF。
+            // ⛔ 2026-10-12 前未识别 ⇒ macOS 系统二进制 (/bin/ls 等, 多为 fat)
+            //    全部落 Unknown ⇒ neotrix-reabin 在 macOS 上 conf 恒 0.70。
+            if data.len() >= 4
+                && data[0] == 0xca
+                && data[1] == 0xfe
+                && data[2] == 0xba
+                && (data[3] == 0xbe || data[3] == 0xbf)
+            {
+                return BinaryFormat::MachO;
+            }
             if data.len() >= 4
                 && ((data[0] == 0xca && data[1] == 0xfe)
                     || (data[0] == 0xfe && data[1] == 0xed)
@@ -157,6 +168,57 @@ impl BinaryAnalyzer {
             }
         }
         BinaryFormat::Unknown
+    }
+
+    /// 若输入是 fat/universal Mach-O, 返回 64 位 slice 的字节。
+    ///
+    /// fat header (大端): magic u32, nfat_arch u32, 每项 20B
+    /// `{cpu_type, cpu_subtype, offset, size, align}`。
+    /// 优先 x86_64 (0x01000007) / arm64 (0x0100000c), 否则第一个 slice。
+    fn macho_fat_slice(data: &[u8]) -> Option<&[u8]> {
+        if data.len() < 8 {
+            return None;
+        }
+        let magic = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+        if magic != 0xCAFEBABE && magic != 0xCAFEBABF {
+            return None;
+        }
+        let nfat = u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize;
+        if nfat == 0 || nfat > 64 {
+            return None;
+        }
+        let entry = |i: usize| -> Option<(u32, usize, usize)> {
+            let b = 8 + i * 20;
+            let e = data.get(b..b + 20)?;
+            Some((
+                u32::from_be_bytes([e[0], e[1], e[2], e[3]]),
+                u32::from_be_bytes([e[8], e[9], e[10], e[11]]) as usize,
+                u32::from_be_bytes([e[12], e[13], e[14], e[15]]) as usize,
+            ))
+        };
+        for want in [0x0100_0007u32, 0x0100_000cu32] {
+            for i in 0..nfat {
+                if let Some((cpu, off, size)) = entry(i) {
+                    if cpu == want {
+                        if let Some(end) = off.checked_add(size) {
+                            if let Some(sl) = data.get(off..end) {
+                                return Some(sl);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for i in 0..nfat {
+            if let Some((_, off, size)) = entry(i) {
+                if let Some(end) = off.checked_add(size) {
+                    if let Some(sl) = data.get(off..end) {
+                        return Some(sl);
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// Parse PE (Portable Executable) format
@@ -213,20 +275,22 @@ impl BinaryAnalyzer {
 
     /// Parse Mach-O (Mach Object) format
     fn parse_macho(&self, data: &[u8]) -> Result<BinaryAnalysis, BinaryError> {
+        // fat/universal ⇒ 先切出 64 位 slice (macOS 系统二进制多为 fat)。
+        let slice = Self::macho_fat_slice(data).unwrap_or(data);
         let header = BinaryHeader {
             format: BinaryFormat::MachO,
-            architecture: "arm64".to_string(),
-            entry_point: self.read_macho_entry(data),
-            timestamp: self.read_macho_timestamp(data),
-            machine_type: "ARM64".to_string(),
+            architecture: Self::macho_arch(slice).to_string(),
+            entry_point: self.read_macho_entry(slice),
+            timestamp: self.read_macho_timestamp(slice),
+            machine_type: Self::macho_arch(slice).to_string(),
             subsystem: "macOS".to_string(),
-            size_of_image: data.len() as u64,
+            size_of_image: slice.len() as u64,
             characteristics: vec!["PIE".to_string(), "DYLD_LINKED".to_string()],
         };
 
-        let sections = self.parse_macho_sections(data);
-        let imports = self.parse_macho_imports(data);
-        let exports = self.parse_macho_exports(data);
+        let sections = self.parse_macho_sections(slice);
+        let imports = self.parse_macho_imports(slice);
+        let exports = self.parse_macho_exports(slice);
 
         Ok(BinaryAnalysis {
             header,
@@ -668,20 +732,230 @@ impl BinaryAnalyzer {
     // Mach-O Parsing Helpers
     // ============================================================================
 
-    fn read_macho_entry(&self, _data: &[u8]) -> u64 {
-        0x100000000
+    /// Mach-O header: (ncmds, load_commands 起始偏移)。非 thin Mach-O ⇒ None。
+    ///
+    /// ⚠️ 易错点: 文件里 MH_MAGIC_64 (0xFEEDFACF) 的**字节序**是
+    /// [0xCF,0xFA,0xED,0xFE], 故 `from_le_bytes` 读出正是 0xFEEDFACF 本身,
+    /// 不是字节翻转值。首版误写 0xCFFAEDFE ⇒ 对所有真实 Mach-O 返回 None。
+    fn macho_header(data: &[u8]) -> Option<(usize, usize)> {
+        let head: [u8; 4] = data.get(0..4)?.try_into().ok()?;
+        let hdr = match u32::from_le_bytes(head) {
+            0xFEED_FACF => 32usize,
+            0xFEED_FACE => 28usize,
+            _ => return None,
+        };
+        let ncmds = Self::rd_u32le(data, 16)? as usize;
+        Some((ncmds, hdr))
     }
+
+    /// 读一个 load command: (cmd, cmdsize)。cmdsize==0 ⇒ None (防死循环)。
+    fn macho_cmd(data: &[u8], off: usize) -> Option<(u32, usize)> {
+        let cmd = Self::rd_u32le(data, off)?;
+        let cmdsize = Self::rd_u32le(data, off + 4)? as usize;
+        if cmdsize == 0 {
+            return None;
+        }
+        Some((cmd, cmdsize))
+    }
+
+    /// 架构名 (cputype)。越界 ⇒ "unknown"。
+    fn macho_arch(data: &[u8]) -> &'static str {
+        match Self::rd_u32le(data, 4) {
+            Some(0x0100_0007) => "x86_64",
+            Some(0x0100_000c) => "arm64",
+            Some(0x0000_0007) => "i386",
+            _ => "unknown",
+        }
+    }
+
+    /// 读定长 C 字符串字段 (如 16 字节 sectname/segname)。
+    fn macho_fixed_str(data: &[u8], off: usize, len: usize) -> String {
+        let raw = match data.get(off..off + len) {
+            Some(r) => r,
+            None => return String::new(),
+        };
+        let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        String::from_utf8_lossy(&raw[..end]).into_owned()
+    }
+
+    /// section flags → 标签。
+    fn macho_section_flags(flags: u64) -> Vec<String> {
+        let mut v = Vec::new();
+        if flags & 0x8000_0000 != 0 {
+            v.push("PURE_INSTRUCTIONS".into());
+        }
+        if flags & 0x0000_0400 != 0 {
+            v.push("SOME_INSTRUCTIONS".into());
+        }
+        if v.is_empty() {
+            v.push("DATA".into());
+        }
+        v
+    }
+
+    /// entry: LC_MAIN (0x80000028) 的 entryoff; 无则 LC_UNIXTHREAD。
+    /// 找不到 ⇒ 0 (不返硬编码假值)。
+    fn read_macho_entry(&self, data: &[u8]) -> u64 {
+        let Some((ncmds, hdr)) = Self::macho_header(data) else {
+            return 0;
+        };
+        const LC_MAIN: u32 = 0x8000_0028;
+        const LC_UNIXTHREAD: u32 = 0x5;
+        let mut off = hdr;
+        for _ in 0..ncmds.min(4096) {
+            let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
+                break;
+            };
+            if cmd == LC_MAIN {
+                return Self::rd_u64le(data, off + 8).unwrap_or(0);
+            }
+            if cmd == LC_UNIXTHREAD {
+                return Self::rd_u64le(data, off + 16 + 128).unwrap_or(0);
+            }
+            off += cmdsize;
+        }
+        0
+    }
+
+    /// Mach-O 无内嵌时间戳。
     fn read_macho_timestamp(&self, _data: &[u8]) -> u64 {
         0
     }
-    fn parse_macho_sections(&self, _data: &[u8]) -> Vec<SectionInfo> {
-        vec![]
+
+    /// 解析 segments (LC_SEGMENT_64=0x19 / LC_SEGMENT=0x1) 下的 sections。
+    /// LC_SEGMENT_64 头 72B + 每 section 80B; LC_SEGMENT 头 56B + 68B。
+    fn parse_macho_sections(&self, data: &[u8]) -> Vec<SectionInfo> {
+        let Some((ncmds, hdr)) = Self::macho_header(data) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let mut off = hdr;
+        for _ in 0..ncmds.min(4096) {
+            let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
+                break;
+            };
+            if cmd == 0x19 || cmd == 0x1 {
+                let is64 = cmd == 0x19;
+                let seg_name = Self::macho_fixed_str(data, off + 8, 16);
+                let nsects =
+                    Self::rd_u32le(data, off + if is64 { 64 } else { 48 }).unwrap_or(0) as usize;
+                if nsects > 4096 {
+                    off += cmdsize;
+                    continue; // 畸形防护
+                }
+                let (sec_size, sec_base) = if is64 {
+                    (80usize, off + 72)
+                } else {
+                    (68usize, off + 56)
+                };
+                for i in 0..nsects {
+                    let sec = sec_base + i * sec_size;
+                    let sect_name = Self::macho_fixed_str(data, sec, 16);
+                    let (addr, size, file_off, flags) = if is64 {
+                        (
+                            Self::rd_u64le(data, sec + 32).unwrap_or(0),
+                            Self::rd_u64le(data, sec + 40).unwrap_or(0),
+                            Self::rd_u32le(data, sec + 48).unwrap_or(0) as u64,
+                            Self::rd_u32le(data, sec + 64).unwrap_or(0) as u64,
+                        )
+                    } else {
+                        (
+                            Self::rd_u32le(data, sec + 32).map(u64::from).unwrap_or(0),
+                            Self::rd_u32le(data, sec + 36).map(u64::from).unwrap_or(0),
+                            Self::rd_u32le(data, sec + 40).unwrap_or(0) as u64,
+                            Self::rd_u32le(data, sec + 56).unwrap_or(0) as u64,
+                        )
+                    };
+                    out.push(SectionInfo {
+                        name: format!("{seg_name},{sect_name}"),
+                        virtual_address: addr,
+                        virtual_size: size,
+                        size_of_raw_data: size,
+                        pointer_to_raw_data: file_off,
+                        characteristics: Self::macho_section_flags(flags),
+                    });
+                }
+            }
+            off += cmdsize;
+        }
+        out
     }
-    fn parse_macho_imports(&self, _data: &[u8]) -> Vec<ImportInfo> {
-        vec![]
+
+    /// 导入库: LC_LOAD_DYLIB (0xc) / LC_LOAD_WEAK_DYLIB (0x80000018)。
+    /// 函数列表留空 (符号需 export trie) —— 诚实记录「只知库名」。
+    fn parse_macho_imports(&self, data: &[u8]) -> Vec<ImportInfo> {
+        let Some((ncmds, hdr)) = Self::macho_header(data) else {
+            return Vec::new();
+        };
+        let mut libs = Vec::new();
+        let mut off = hdr;
+        for _ in 0..ncmds.min(4096) {
+            let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
+                break;
+            };
+            if cmd == 0xc || cmd == 0x8000_0018 {
+                let name_off = Self::rd_u32le(data, off + 8).unwrap_or(0) as usize;
+                let end = (off + cmdsize).min(data.len());
+                let raw = data.get(off + name_off..end).unwrap_or(&[]);
+                let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+                let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
+                if !name.is_empty() {
+                    libs.push(name);
+                }
+            }
+            off += cmdsize;
+        }
+        libs.into_iter()
+            .map(|library_name| ImportInfo { library_name, functions: Vec::new() })
+            .collect()
     }
-    fn parse_macho_exports(&self, _data: &[u8]) -> Vec<ExportInfo> {
-        vec![]
+
+    /// 导出符号: LC_SYMTAB (0x2) 的 nlist_64 (16B)。
+    /// 非 STAB (n_type&0xe0==0) 且 N_EXT (n_type&0x01) 且 n_value!=0。
+    fn parse_macho_exports(&self, data: &[u8]) -> Vec<ExportInfo> {
+        let Some((ncmds, hdr)) = Self::macho_header(data) else {
+            return Vec::new();
+        };
+        let (mut symoff, mut nsyms, mut stroff) = (0u32, 0u32, 0u32);
+        let mut off = hdr;
+        for _ in 0..ncmds.min(4096) {
+            let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
+                break;
+            };
+            if cmd == 0x2 {
+                symoff = Self::rd_u32le(data, off + 8).unwrap_or(0);
+                nsyms = Self::rd_u32le(data, off + 12).unwrap_or(0);
+                stroff = Self::rd_u32le(data, off + 16).unwrap_or(0);
+            }
+            off += cmdsize;
+        }
+        if nsyms == 0 || stroff == 0 || nsyms > 200_000 {
+            return Vec::new();
+        }
+        let mut funcs = Vec::new();
+        for i in 0..nsyms as usize {
+            let n = symoff as usize + i * 16;
+            let (Some(strx), Some(ntype), Some(value)) =
+                (Self::rd_u32le(data, n), data.get(n + 4).copied(), Self::rd_u64le(data, n + 8))
+            else {
+                continue;
+            };
+            if ntype & 0xe0 != 0 || ntype & 0x01 == 0 || value == 0 {
+                continue;
+            }
+            let Some(raw) = data.get(stroff as usize + strx as usize..) else {
+                continue;
+            };
+            let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+            let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
+            if !name.is_empty() {
+                funcs.push(ExportFunction { name, address: value, ordinal: 0 });
+            }
+        }
+        if funcs.is_empty() {
+            return Vec::new();
+        }
+        vec![ExportInfo { library_name: "self".to_string(), functions: funcs }]
     }
 }
 
@@ -918,5 +1192,141 @@ mod tests {
         );
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x1), vec!["WRITE"]);
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x0), vec!["NONE"]);
+    }
+
+    /// 合成最小 64 位 Mach-O (thin): header(32) + LC_SEGMENT_64(72+80=152)
+    /// + LC_LOAD_DYLIB(24+name+NUL)。字段宽度逐一核对 Mach-O 规范。
+    fn synth_macho64() -> Vec<u8> {
+        fn le32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        fn le64(v: u64) -> [u8; 8] { v.to_le_bytes() }
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&le32(0xFEED_FACF));
+        d.extend_from_slice(&le32(0x0100_000C));
+        d.extend_from_slice(&le32(3));
+        d.extend_from_slice(&le32(1));
+        d.extend_from_slice(&le32(2)); // ncmds
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0x0020_0085));
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32);
+        d.extend_from_slice(&le32(0x19));
+        d.extend_from_slice(&le32(72 + 80));
+        d.extend_from_slice(b"__TEXT");
+        d.extend_from_slice(&[0u8; 10]);
+        d.extend_from_slice(&le64(0x1_0000));
+        d.extend_from_slice(&le64(0x1000));
+        d.extend_from_slice(&le64(0));
+        d.extend_from_slice(&le64(0x1000));
+        d.extend_from_slice(&le32(7));
+        d.extend_from_slice(&le32(5));
+        d.extend_from_slice(&le32(1)); // nsects
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32 + 72);
+        d.extend_from_slice(b"__text");
+        d.extend_from_slice(&[0u8; 10]);
+        d.extend_from_slice(b"__TEXT");
+        d.extend_from_slice(&[0u8; 10]);
+        d.extend_from_slice(&le64(0x1_0000));
+        d.extend_from_slice(&le64(0x400));
+        d.extend_from_slice(&le32(0x4000));
+        d.extend_from_slice(&le32(4));
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0x8000_0000));
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32 + 152);
+        let name = "/usr/lib/libc.dylib";
+        d.extend_from_slice(&le32(0xC));
+        d.extend_from_slice(&le32((24 + name.len() + 1) as u32));
+        d.extend_from_slice(&le32(24));
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0x10000));
+        d.extend_from_slice(&le32(0x10000));
+        d.extend_from_slice(name.as_bytes());
+        d.push(0);
+        d
+    }
+
+    #[test]
+    fn test_macho_header_recognized() {
+        // ⛔ 回归: 首版把 MH_MAGIC_64 误写成字节翻转值 0xCFFAEDFE,
+        // 导致 macho_header 对真实 Mach-O 返回 None (sections 恒 0)。
+        let (ncmds, hdr) =
+            BinaryAnalyzer::macho_header(&synth_macho64()).expect("64 位 Mach-O 必须被识别");
+        assert_eq!(ncmds, 2);
+        assert_eq!(hdr, 32);
+    }
+
+    #[test]
+    fn test_macho_sections_really_parsed() {
+        // ⛔ 回归: parse_macho_sections 此前是 vec![] 桩。
+        let secs = BinaryAnalyzer::new().parse_macho_sections(&synth_macho64());
+        assert_eq!(secs.len(), 1, "应解出 1 个 section");
+        assert_eq!(secs[0].name, "__TEXT,__text");
+        assert_eq!(secs[0].virtual_address, 0x1_0000);
+        assert_eq!(secs[0].virtual_size, 0x400);
+        assert!(secs[0].characteristics.contains(&"PURE_INSTRUCTIONS".to_string()));
+    }
+
+    #[test]
+    fn test_macho_dylib_imports_parsed() {
+        let imports = BinaryAnalyzer::new().parse_macho_imports(&synth_macho64());
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].library_name, "/usr/lib/libc.dylib");
+    }
+
+    #[test]
+    fn test_macho_entry_not_hardcoded() {
+        // ⛔ 回归: read_macho_entry 此前恒返硬编码 0x100000000。
+        assert_eq!(BinaryAnalyzer::new().read_macho_entry(&synth_macho64()), 0);
+    }
+
+    #[test]
+    fn test_macho_arch_from_cputype() {
+        let mut d = synth_macho64();
+        assert_eq!(BinaryAnalyzer::macho_arch(&d), "arm64");
+        d[4..8].copy_from_slice(&0x0100_0007u32.to_le_bytes());
+        assert_eq!(BinaryAnalyzer::macho_arch(&d), "x86_64");
+    }
+
+    #[test]
+    fn test_fat_macho_detected_and_sliced() {
+        // ⛔ 回归: fat/universal (0xCAFEBABE) 此前不被识别 ⇒ macOS 系统
+        // 二进制 (/bin/ls) 全落 Unknown。
+        let a = BinaryAnalyzer::new();
+        assert_eq!(a.detect_format(&[0xca,0xfe,0xba,0xbe,0,0,0,2]), BinaryFormat::MachO);
+        assert_eq!(a.detect_format(&[0xca,0xfe,0xba,0xbf,0,0,0,2]), BinaryFormat::MachO);
+        let thin = synth_macho64();
+        let mut fat: Vec<u8> = Vec::new();
+        fat.extend_from_slice(&0xCAFEBABEu32.to_be_bytes());
+        fat.extend_from_slice(&1u32.to_be_bytes());
+        fat.extend_from_slice(&0x0100_000Cu32.to_be_bytes());
+        fat.extend_from_slice(&3u32.to_be_bytes());
+        fat.extend_from_slice(&28u32.to_be_bytes()); // offset = 8+20, 已 8 对齐
+        fat.extend_from_slice(&(thin.len() as u32).to_be_bytes());
+        fat.extend_from_slice(&3u32.to_be_bytes());
+        assert_eq!(fat.len(), 28, "fat 头应恰好 28 字节");
+        fat.extend_from_slice(&thin);
+        let slice = BinaryAnalyzer::macho_fat_slice(&fat).expect("fat 应切出 slice");
+        assert_eq!(slice.len(), thin.len());
+        assert!(BinaryAnalyzer::macho_header(slice).is_some());
+    }
+
+    #[test]
+    fn test_macho_parser_fail_closed_on_garbage() {
+        let a = BinaryAnalyzer::new();
+        for bad in [
+            vec![],
+            vec![0xcf, 0xfa],
+            vec![0xcf, 0xfa, 0xed, 0xfe],
+            vec![0x00u8; 256],
+        ] {
+            assert!(a.parse_macho_sections(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_macho_imports(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_macho_exports(&bad).is_empty(), "畸形须返空");
+            assert_eq!(a.read_macho_entry(&bad), 0, "畸形不得返硬编码 entry");
+        }
     }
 }
