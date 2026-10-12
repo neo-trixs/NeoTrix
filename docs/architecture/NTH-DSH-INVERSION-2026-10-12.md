@@ -120,6 +120,17 @@ nth 需要的是「能力」，不是「另一个循环」。三类能力，各�
   `POST` 调用 nth `/v1/turn` 的通路（先不接真实 UI 流）。验收＝开关 off 时零行为变化。
 - **M3：DSH 前端「发一轮」改道 nth**。patch DSH 前端提交路径转调 nth `/v1/turn`。
   ⚠️ **这是最脆的一刀**（patch 压缩产物）。验收＝真机发一轮、流式回到 DSH UI。
+
+  **M3 接缝已定位（2026-10-12 实测，neobot-dsh 仓）**：
+  - **客户端发起点**：`node_modules/@deepseek-ai/dsh-api-session-controller/lib/client.js:1725`
+    调 `this.remote.session.prompt({requestId, sessionId, mode, content, clientTimeZone}, signal)`。
+    这是「用户发一轮」的 RPC 出口。
+  - **子代理分支**（同文件 `:1738`）走 `remote.subagents.prompt` —— M3 决定是否一并改道。
+  - **服务端循环编排**：`node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js`（`runGroup`/barrier 调度）。
+  - ⇒ 改道有两个候选接缝：**① 客户端 `session.prompt` 前置拦截**（我们已有
+    `dsh-desktop-client-ui` 这类注入式插件面可用，改一个包即可，比改压缩 bundle 面小）；
+    **② 服务端 `agent-loop` 换成调用 nth**。建议优先 ①（改动面小、可回退、命中既有
+    patch 手段），② 留到 ① 验证跑通后再考虑。两者都需在升 DSH 时回归（§6 风险 1）。
 - **M4：DSH 能力面**。把 workspace/file 能力按 §3 契约暴露给 nth，M3 的回路才能真正
   做到「nth 决策 + DSH 干活」。
 
