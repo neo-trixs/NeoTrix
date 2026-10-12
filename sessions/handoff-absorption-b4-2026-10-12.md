@@ -78,17 +78,27 @@
 
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
-| `docs/architecture/ABSORPTION-B4-2026-10-12.md` | 新建，批次结论 + §5 核心建议执行结果 | ☑ **已 `git add`（未 commit）**；`/tmp/nt_absorb_tmp/BACKUP-ABSORPTION-B4.md` 有备份 |
-| `sessions/handoff-absorption-b4-2026-10-12.md` | 本文件 | ☑ **已 `git add`（未 commit）** |
-| `skills/external-absorption/SKILL.md` | **+10 行** ⭐ 经验（167-176） | ☑ **已 `git add`（未 commit）**；`BACKUP-SKILL.md` 有备份 |
-| `scripts/ops/nt_security_wiring.py` | +`stale_verdict()` +`--fail-on-stale` +4 条 selftest 断言 | ☑ **已 `git add`（未 commit）** |
-| `notes/absorption-2026-10-12-b4-{pi,lmcache,apianything,oilui}.md` | 4 份研究工件，1106 行 | ☐ **被 `.gitignore:20` 忽略，天然不入库**（要点已收敛进结论 doc，故不构成指针悬空） |
+| `docs/architecture/ABSORPTION-B4-2026-10-12.md` | 新建，批次结论 + §5 执行结果 + §7 预演结论 | ☑ **已提交 `0aa0f2715`**（+ `495a62255` 补记 §7） |
+| `sessions/handoff-absorption-b4-2026-10-12.md` | 本文件 | ☑ **已提交 `0aa0f2715`**（+ 本次收尾订正） |
+| `skills/external-absorption/SKILL.md` | **+10 行** ⭐ 经验 | ☑ **已提交 `0aa0f2715`** |
+| `scripts/ops/nt_security_wiring.py` | +`stale_verdict()` +`--fail-on-stale` +4 条 selftest | ☑ **已提交 `0aa0f2715`** |
+| `neotrix-core/src/bin/experience/exp_absorb.rs` | **`.rs`** +41：`absorb-node → rea_smelt` 接线 | ☑ **已提交 `0aa0f2715`** |
+| `neotrix-core/src/bin/experience/tests.rs` | **`.rs`** +66：收据 fail-closed 测试 | ☑ **已提交 `0aa0f2715`** |
+| `…/nt_mind/mind_modules/other/rsi_exam.rs` | **`.rs`** +186/-9：退化守卫 +3 测试 | ☑ **已提交 `9bf03942d`**，锚定分支 `rsi-degenerate-guard`，**未 cherry-pick 进主树**（他窗 WIP 未完） |
+| `notes/absorption-2026-10-12-b4-{pi,lmcache,apianything,oilui}.md` | 4 份研究工件，1106 行 | ☐ **被 `.gitignore:20` 忽略，不入库**（要点已收敛进结论 doc，无指针悬空） |
 | `~/.neotrix/knowledge.db` | 2 新节点 + 2 改判 | ☑ **不在仓库内**，已回读校验 |
-| `*.rs` | **本会话未动任何 `.rs`** | — |
+| 隔离 worktree `.worktrees/rsi-degenerate` | 退化守卫实施 | ☑ **已 `prune --force` 收掉**（提交已锚定分支，不成孤儿） |
+| 预演 worktree `/tmp/nt-verify-cherry` | cherry-pick 可合性验证 | ☑ **已 `worktree remove --force` + `prune`** |
 
+> ⛔ **本会话共改 3 个 `.rs`**（上表第 6/7/8 行）——早期版本的本表曾写「未动任何 `.rs`」，
+> 那是在加完守卫**之前**写的，收尾时发现已失真 ⇒ 订正。**交接表里凡是「状态 + 动作」两元组，
+> 收工时必须重核一次**，过期的「未提交」比没有记录更危险。
+>
 > ⛔ **本文件自身也曾被抹**：第一次写完的 `ABSORPTION-B4-2026-10-12.md` 消失（未跟踪），
 > `SKILL.md` 的 8 行新增被整体还原（**已跟踪**）。两者都发生在「写入并回读确认」之后。
-> ⇒ 这 4 个文件**现在全部在 index 里**——index 是同时躲过 `git clean -fd` 与工作树还原的唯一位置。
+> 另有一轮他窗 `git reset` **清空了我的暂存区**（文件未丢），
+> 而 `git commit --only` 对**未跟踪新文件**本就无法解析路径 ⇒ 正确顺序是**先 `add` 再 `--only`**。
+
 
 > ⛔ 接手者注意：`crates/neotrix-neobot/src/{nt_engine,nt_gateway/mod,nt_http_engine}.rs` 等 `.rs`
 > 改动**均为他窗 WIP，本会话未碰、未提交**。
@@ -154,4 +164,4 @@ KB `rea_smelt` namespace 真实收据数为 **0**。
 |---|---|
 | `neotrix-core/src/bin/experience/exp_absorb.rs` | ☑ 已 `git add`（未 commit） |
 | `neotrix-core/src/bin/experience/tests.rs` | ☑ 已 `git add`（未 commit） |
-| `neotrix-core/src/l5_cognition/.../rsi_exam.rs` | ⛔ **未动**（他窗 WIP） |
+| `neotrix-core/src/l5_cognition/.../rsi_exam.rs`（主树） | ⛔ **主树未动**（他窗 WIP 未完）；改动在分支 `rsi-degenerate-guard` = `9bf03942d` |
