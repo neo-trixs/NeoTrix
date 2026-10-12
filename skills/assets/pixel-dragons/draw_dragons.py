@@ -542,23 +542,47 @@ def _icon_glyph():
     for fx, fy in ((8, 18), (36, 18), (6, 24), (38, 24)):
         d.point((fx, fy), fill=p["body_hi"])
 
-    # 盲盒风: 金色螺旋曲线装饰 (SVG #5781 图案, 渐变金 #F0E3C4→#D6AC58→#C2933F)
-    gold = [(240, 227, 196, 255), (214, 172, 88, 255), (194, 147, 63, 255)]
-    # 螺旋曲线关键点 (从 SVG 路径映射到 44×44)
-    spiral_pts = [
-        (21, 24), (24, 25), (27, 21), (32, 21), (38, 22), (39, 11),
-        (36, 16), (32, 20), (27, 20), (24, 22), (20, 20), (16, 17),
-        (12, 14), (9, 10), (8, 7), (10, 5), (14, 6), (18, 9), (21, 13),
+    # nt-sym-082 紧螺旋 (registry.json:794, 金色渐变)
+    def _bezier(p0, p1, p2, p3, n=12):
+        """采样三次贝塞尔曲线"""
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            u = 1 - t
+            x = u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0]
+            y = u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]
+            pts.append((x, y))
+        return pts
+    # nt-sym-082 SVG 路径 (M19 12 C... 紧螺旋)
+    svg_segs = [
+        ((19, 12), (19, 15.8), (15.8, 19), (12, 19)),
+        ((12, 19), (7.5, 19), (4.5, 16), (4.5, 12)),
+        ((4.5, 12), (4.5, 8), (7.5, 5), (11, 5)),
+        ((11, 5), (14, 5), (16, 7), (16, 9.5)),
+        ((16, 9.5), (16, 12), (14, 13.5), (11.5, 13.5)),
+        ((11.5, 13.5), (9.5, 13.5), (8, 12.3), (8, 10.8)),
+        ((8, 10.8), (8, 9.5), (9, 8.5), (10.2, 8.5)),
     ]
-    for i in range(len(spiral_pts) - 1):
-        t = i / max(len(spiral_pts) - 2, 1)
+    # 映射到 44×44 glyph: 缩放 1.93, 中心 (22, 22)
+    scale, cx, cy = 1.93, 22, 22
+    svg_cx, svg_cy = 11.75, 12.0
+    gold = [(240, 227, 196, 255), (214, 172, 88, 255), (194, 147, 63, 255)]
+    all_pts = []
+    for seg in svg_segs:
+        all_pts.extend(_bezier(seg[0], seg[1], seg[2], seg[3], n=10))
+    for i in range(len(all_pts) - 1):
+        t = i / max(len(all_pts) - 2, 1)
         if t < 0.5:
             c = gold[0]
         elif t < 0.8:
             c = gold[1]
         else:
             c = gold[2]
-        d.line([spiral_pts[i], spiral_pts[i + 1]], fill=c, width=2)
+        x0 = cx + (all_pts[i][0] - svg_cx) * scale
+        y0 = cy + (all_pts[i][1] - svg_cy) * scale
+        x1 = cx + (all_pts[i + 1][0] - svg_cx) * scale
+        y1 = cy + (all_pts[i + 1][1] - svg_cy) * scale
+        d.line([(round(x0), round(y0)), (round(x1), round(y1))], fill=c, width=2)
 
     outline_transparent(img, p["outline"])
     return img
