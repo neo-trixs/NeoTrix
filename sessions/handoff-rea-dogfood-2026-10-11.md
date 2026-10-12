@@ -97,12 +97,52 @@
 验证：合并态全量 **760 passed / 0 failed**；`nt_plugins` 24 passed；变异 D 见红；
 `nt_lock_audit` 0。
 
+## 4.7 第五轮续作（插件装载补齐入口，已进 `17ae85815`）
+
+**发现**：上一轮 R-P79 只把 `init_and_audit` 接在 `cmd_run`。取证（逐入口查
+`execute_tool` 可达性）发现另有三条**同样会跑到工具执行**的入口，其
+`nt_plugins::lookup` 恒 miss：
+
+| 入口 | 工具执行路径 | 装载点 |
+|---|---|---|
+| `neobot run` | `run_local_turn_* → execute_tool` | 已有 |
+| `neobot -p`（`cmd_print`） | `run_local_turn_stream_as → execute_tool` | **本轮补** |
+| `neobot routine sweep` | `sweep_routines → nt_routine:94 → run_local_turn_as` | **本轮补** |
+| `neotrix dialog`（跨 crate） | `entry/dialog.rs:157 → run_local_turn_as` | **本轮补** |
+| `neobot agent run` | **无缺口**：`agent_run_with_steps` 是 POST 到远端 HTTP，agent 循环在晶体核心上跑，本进程不碰 `execute_tool` | 不需 |
+| `nt_channel_serve::run_once` → `on_inbound` | 无生产调用方（仅自测）⇒ 不可达 | 判为未接线路径，**不接线** |
+
+**⛔ 被否决的方案（值得留档）**：在 `run_local_turn_inner` 里逐轮 `init`
+（一处覆盖全部入口 + 热插拔）。**实测会坏**：`init` 是 `*all = loaded;`
+整表替换，逐轮调用会静默擦掉库消费者 `register_one` 的程序化注册 ——
+并行单测里别的用例跑一轮就把本会话生产链探针擦没，`插件入参违规在生产派遣链上被拦`
+假红（单跑 `--test-threads=1` 绿 ⇒ 坐实是跨测试污染而非逻辑错）。
+生产含义同理：库消费者注册完再跑一轮，注册就消失了。⇒ 改为**按入口显式接线**，
+共用 `load_plugins_reporting_gaps()` 抽函数（复制粘贴只会让第 5 个入口再漏）。
+
+**变异验证（接线是否真实生效）**：移除 print/sweep 两处接线后重新构建，
+两入口的契约缺口行 `1 → 0`（见红），未变异的 `run` 仍为 `1`（对照组）；
+还原后三入口均 `1`。⇒ 缺口行是能触发、能区分的判据，不是装饰。
+
+验证：`neotrix-neobot --lib` **773 passed / 0 failed**；`cargo check -p neotrix` 0；
+`nt_lock_audit` 0；`git log -S` 归属自查通过。
+
+⚠️ **提交夹带声明**：`bin/neobot.rs` 里同时含他窗**未提交**的 NTH-A4
+`AssemblyAudit::run` 块（同文件无法拆分提交）。已核实：① `git log -S` 确认该块
+从未进过任何 commit；② 变异还原用的是本轮变异前的备份，内容与其 WIP 一致、未改动；
+③ commit message 正文已显式声明夹带。教训：**共享树里不要用整文件 `cp` 还原**，
+本轮侥幸无损是因为备份早于变异、且还原后逐行比对过 diff。
+
 ## 5. 下一步
 
-1. **提交**本会话文件（`git commit --only` 同批），提交后 `git log -S` 自查归属。
+1. ~~提交本会话文件~~ —— 已完成（`17ae85815`）。
 2. 可选后续（**本会话有意未做**，理由见笔记 §6.5）：DSH 四层目录 / `defineService`
    动词白名单 / genapi / RESTful 路由 —— 均因 neobot 约束不同而**判为不适用**，
-   非遗漏。若要推进，建议先做「插件入参 schema 的实际校验」（当前 schema 只审计不执行）。
+   非遗漏。`input_schema` 执行层已于第三/四轮完成，笔记 §6.5 那句「当前 schema
+   只审计不执行」**已过时**，接手时以本文 §4.6/§4.7 为准。
+3. 若继续收口，`nt_channel_serve::run_once` / `on_inbound` 是**已知未接线路径**
+   （无生产调用方）；接上频道前应先确认它是否真要活，否则是给死路接线。
+
 
 ## 6. 阻塞点与事故记录
 
@@ -136,8 +176,12 @@
 
 ### 8.3 门状态
 
-- `cargo test -p neotrix-neobot --lib`：☑ **是**，710 passed / 0 failed
-- `cargo check -p neotrix --lib`（主 crate 无连带）：☑ **是**，RC=0
+（核实时间：2026-10-12 08:2x，第五轮收尾时重跑，非沿用旧值）
+
+- `cargo test -p neotrix-neobot --lib`：☑ **是**，**773 passed / 0 failed / 1 ignored**
+- `cargo build -p neotrix-neobot --bin neobot`：☑ **是**，RC=0（改 bin 后必编译，勿冒烟旧二进制）
+- `cargo check -p neotrix`：☑ **是**，RC=0（`dialog.rs` 属主 crate）
 - `nt_lock_audit.py`（改 `.rs` 后重跑）：☑ **是**，可疑 0 处
-- 变异测试（门先证明能红）：☑ **是**，A/B 均见红后还原
+- 变异测试（门先证明能红）：☑ **是**，A/B/C/D 四轮均见红后还原；第五轮新增
+  「拆接线」变异（`load_plugins_reporting_gaps` 两处下线 ⇒ 缺口行 1→0，含 `run` 对照）
 - 门红归属：**无本会话引入的门红**。
