@@ -71,44 +71,6 @@ impl MemoryLifecycle {
         }
     }
 
-    /// Unified retention decision — checks all three mechanisms.
-    ///
-    /// A node is retained if ALL of:
-    /// - ForgettingCurve says it should NOT be forgotten
-    /// - FreshnessLedger says it is NOT stale
-    /// - ConfidenceStore has NOT decayed it below threshold
-    ///
-    /// Returns `true` if the node should be retained (i.e., NOT forgotten).
-    pub fn should_retain(
-        &self,
-        node_id: &str,
-        last_access: i64,
-        access_count: i64,
-        confidence_store: &ConfidenceStore,
-        now: i64,
-    ) -> bool {
-        // 1. ForgettingCurve: time-based retention
-        if self
-            .forgetting_curve
-            .should_forget(last_access, access_count, now)
-        {
-            return false;
-        }
-
-        // 2. FreshnessLedger: explicit forget markers
-        if self.freshness.should_forget(node_id) {
-            return false;
-        }
-
-        // 3. ConfidenceStore: confidence-based retention
-        if let Ok(Some(conf)) = confidence_store.get_confidence_by_str(node_id) {
-            if conf.aggregate() < self.decay_config.min_confidence {
-                return false;
-            }
-        }
-
-        true
-    }
 
     /// Run all three forgetting mechanisms and return a structured report.
     ///
@@ -204,8 +166,7 @@ impl MemoryLifecycle {
 /// 生产入口：跑一轮遗忘。
 ///
 /// **2026-10-12 接线（R-P79 补齐）**。此前 `run_cycle` / `run_forgetting_cycle`
-/// / `should_retain` 全仓**零生产调用方**（唯一命中是本文件的 `#[cfg(test)]`），
-/// 于是：
+/// 全仓**零生产调用方**（唯一命中是本文件的 `#[cfg(test)]`），于是：
 /// - `ForgettingCurve::update_freshness` —— 全仓**唯一**往
 ///   `nodes.metadata.$.should_forget` 写值的地方 —— 从不在生产跑；
 /// - 而消费端 `kb_search.rs:188` 的 `is_marked_forget` 过滤**是**接线的。
@@ -394,31 +355,7 @@ mod tests {
         assert_eq!(lifecycle.forgetting_curve.forget_threshold, 0.1);
     }
 
-    #[test]
-    fn test_should_retain_fresh_node() {
-        let lifecycle = MemoryLifecycle::default();
-        let store = ConfidenceStore::new(DecayConfig::default());
 
-        // Fresh node: just accessed, high access count → should retain
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64;
-        assert!(lifecycle.should_retain("node1", now, 10, &store, now));
-    }
-
-    #[test]
-    fn test_should_forget_very_old_node() {
-        let lifecycle = MemoryLifecycle::default();
-        let store = ConfidenceStore::new(DecayConfig::default());
-
-        // Very old node: last accessed long ago, low access count → should forget
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs() as i64;
-        assert!(!lifecycle.should_retain("node2", 0, 1, &store, now));
-    }
 
     #[test]
     fn test_update_all_returns_counts() {

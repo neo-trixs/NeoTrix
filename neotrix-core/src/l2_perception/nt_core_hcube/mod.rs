@@ -4,7 +4,6 @@ pub mod cube;
 pub mod dream_consolidation;
 pub mod fhrr_vsa;
 pub mod gap;
-pub mod hebbian_memory;
 pub mod qfhrr_vsa;
 pub mod reflection_consolidation;
 pub mod vsa;
@@ -46,7 +45,6 @@ pub use vsa::{VSAEngine, VsaBackend};
 pub use vsa_holon::HolonBackend;
 
 pub use e8_lattice::{E8Encoded, E8Lattice, E8Root};
-pub use hebbian_memory::{HebbianGraph, HebbianRetrievalResult, HebbianStats};
 pub use octonion::{Octonion, OctonionEngine};
 pub use topology::{BettiNumbers, PersistentHomology, PointCloud};
 
