@@ -265,7 +265,7 @@ impl BackgroundLoopHandle {
         {
             use crate::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
                 nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
-                nourishment_from_trendshift_kv, RsiCycle,
+                nourishment_from_trendshift_kv, EvaluatorCoevolution, RsiCycle,
             };
             let kb = self.kb.as_ref();
             let mut units: Vec<_> = kb
@@ -301,8 +301,62 @@ impl BackgroundLoopHandle {
                 units.extend(extra);
             }
             if !units.is_empty() {
-                let cycle = RsiCycle::default();
+                // 评估准则共演化: 门限状态跨 cycle 必须从 KB 恢复,
+                // 否则每轮都从常量 0.8 重启 ⇒ 「epoch 内冻结」在进程重启后失效,
+                // 且历史修订痕迹丢失 (无法审计门是被谁改紧的)。
+                let mut cycle = RsiCycle::default();
+                let mut evaluator_restored = false;
+                if let Some(kb) = kb {
+                    if let Ok(Some(entries)) = kb.kv_get("rsi_exam", "evaluator") {
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&entries) {
+                            if let Some(ev) =
+                                EvaluatorCoevolution::from_json_opt(&v)
+                            {
+                                cycle.evaluator = ev;
+                                evaluator_restored = true;
+                            }
+                        }
+                    }
+                }
+                if !evaluator_restored {
+                    log::info!(
+                        "[bg] rsi_rea_cycle: evaluator state absent — starting epoch {} at threshold {:.3}",
+                        cycle.evaluator.epoch,
+                        cycle.evaluator.frozen_threshold()
+                    );
+                }
                 let report = cycle.run_cycle(&units);
+                // epoch 边界推进: 用哨兵集审计门是否过度接受。
+                // ⚠️ 只在「本轮有 kept/discard 结论」时推进 (deferred 不推进,
+                //    否则"养料不够"会被误记成"门过松")。
+                let epoch_reason = if report.discard_reason
+                    .as_deref()
+                    .map(|r| r.starts_with("deferred"))
+                    .unwrap_or(false)
+                {
+                    None
+                } else {
+                    let (v, h, s) = cycle.split_with_sentinel(&units);
+                    let _ = (v, h);
+                    let verdict = cycle.audit_evaluator(&s, &report.kept_ids);
+                    let reason = cycle.evaluator.advance_epoch(&verdict);
+                    log::info!(
+                        "[bg] rsi_rea_cycle: epoch {} advanced — {}",
+                        cycle.evaluator.epoch,
+                        reason
+                    );
+                    Some(reason)
+                };
+                if epoch_reason.is_some() {
+                    if let Some(kb) = kb {
+                        let ev_json = cycle.evaluator.to_json();
+                        if !ev_json.is_null() {
+                            if let Err(e) = kb.kv_set("rsi_exam", "evaluator", &ev_json.to_string()) {
+                                log::warn!("[bg] rsi_rea_cycle: persist evaluator failed: {e}");
+                            }
+                        }
+                    }
+                }
                 // C2 version_history 链: 每次 cycle 的报告落 KB `rsi_exam`
                 // namespace, key 带 ts ⇒ 跨 cycle 可追溯 (RSI-Exam version_history
                 // 锚点; 当前只 log 不落盘会让"改进可迁移性"无法跨天审计)。

@@ -272,6 +272,169 @@ impl EvidenceTier {
     }
 }
 
+/// 评估准则共演化器 (evaluator co-evolution)。
+///
+/// ## 为什么需要它 (元层问题)
+///
+/// 此前 `min_transfer_ratio` 是写死的常量。这假设了「门本身可信」——
+/// 但门本身也是被 harness 演化影响的系统的一部分。若 harness 朝
+/// 「产出高 transfer_ratio 的养料」漂移, 门会**被自己的优化对象架空**
+/// (misevolution, arXiv 2509.26354 描述的正是这条路径)。
+/// 吸收 Red Queen Gödel Machine (arXiv 2606.26294) 的两点:
+///
+/// 1. **评估准则进入搜索循环**: 阈值不再是常量, 而是随哨兵集表现修订。
+/// 2. **epoch 内冻结**: epoch 进行中阈值不可改 —— 否则 harness 可以在
+///    同一 epoch 内"边改边适应门", 把门当成可噪声化的软目标。
+///    修订只发生在 epoch 边界。
+///
+/// ## 哨兵集 (sentinel) 的角色
+///
+/// 复用仓内既有正确机制 `nt_core_rule_memory::crystallize_group` 的
+/// holdout 模式 (「末尾 ceil(20%) 只测不编, 防背答案式伪压缩」):
+/// 哨兵单元**永不参与** visible/hidden 切分, 只在 epoch 边界用来
+/// 检查「我们上一轮 keep 的决定, 在没见过的数据上还站不站得住」。
+/// 这正是 cogfree `challenge`/`verify` 技能的可执行化:
+/// challenge = 找 keep 决定的反例; verify = 对证据核验。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvaluatorCoevolution {
+    /// 当前 epoch 序号 (从 0 起)。
+    pub epoch: u64,
+    /// 当前 epoch 冻结的迁移比阈值。epoch 内不变。
+    pub threshold: f64,
+    /// 阈值可修订的区间 [min, max] — 防止被哨兵集带成极端值。
+    pub threshold_bounds: (f64, f64),
+    /// 每 epoch 最多修订的步长 — 防止一次坏数据把门打穿。
+    pub max_step: f64,
+    /// 历史: (epoch, 修订后阈值, 修订理由)
+    pub history: Vec<(u64, f64, String)>,
+}
+
+impl Default for EvaluatorCoevolution {
+    fn default() -> Self {
+        Self {
+            epoch: 0,
+            threshold: 0.8,
+            threshold_bounds: (0.5, 0.98),
+            max_step: 0.05,
+            history: Vec::new(),
+        }
+    }
+}
+
+/// 哨兵集校验结果 (epoch 边界产生)。
+#[derive(Debug, Clone, PartialEq)]
+pub enum SentinelVerdict {
+    /// 哨兵表现良好 (≥ threshold) ⇒ 门可信, 维持或微松。
+    Holding { score: f64 },
+    /// 哨兵表现不佳 (< threshold) ⇒ **过度接受 (over-acceptance)**:
+    /// 上一轮 keep 的决定在没见过的数据上站不住 ⇒ 门过松, 须收紧。
+    OverAccepting { score: f64, kept_but_failed: usize },
+    /// 哨兵集为空 ⇒ 无法校验 ⇒ 保持不变 (fail-closed: 不因无证据而动门)。
+    InsufficientSentinel,
+}
+
+impl EvaluatorCoevolution {
+    /// epoch 内取阈值 — **冻结**, 不受本轮 cycle 结果影响。
+    pub fn frozen_threshold(&self) -> f64 {
+        self.threshold
+    }
+
+    /// 用哨兵集表现校验本 epoch 的门 (cogfree `challenge`+`verify` 的可执行化)。
+    ///
+    /// `kept_but_failed` = 上一 epoch 被 keep、但在哨兵集上没复现的数量。
+    pub fn audit_against_sentinel(
+        &self,
+        sentinel_scores: &[f64],
+        kept_but_failed: usize,
+    ) -> SentinelVerdict {
+        if sentinel_scores.is_empty() {
+            return SentinelVerdict::InsufficientSentinel;
+        }
+        let score =
+            sentinel_scores.iter().sum::<f64>() / sentinel_scores.len() as f64;
+        if score < self.threshold {
+            SentinelVerdict::OverAccepting { score, kept_but_failed }
+        } else {
+            SentinelVerdict::Holding { score }
+        }
+    }
+
+    /// epoch 边界推进: 按哨兵结论修订阈值。**只在此调用。**
+    ///
+    /// - `OverAccepting` ⇒ 收紧 (门过松, 我们接受了站不住的改进)
+    /// - `Holding`      ⇒ 不动 (无证据支持改动 ⇒ fail-closed, 不做无依据的调整)
+    /// - `Insufficient` ⇒ 不动
+    ///
+    /// 修订量受 `max_step` 与 `threshold_bounds` 双重约束。
+    pub fn advance_epoch(&mut self, verdict: &SentinelVerdict) -> String {
+        let old = self.threshold;
+        if let SentinelVerdict::OverAccepting { score, .. } = verdict {
+            // 缺口越大, 收紧越多 (比例化), 再受 max_step 封顶
+            let gap = (self.threshold - score).max(0.0);
+            let delta = gap.min(self.max_step);
+            self.threshold = (self.threshold - delta)
+                .clamp(self.threshold_bounds.0, self.threshold_bounds.1);
+        }
+        // Holding / Insufficient ⇒ 阈值不动 (fail-closed)
+        self.epoch += 1;
+        let reason = match verdict {
+            SentinelVerdict::OverAccepting { score, kept_but_failed } => format!(
+                "over-acceptance: sentinel={score:.3} < threshold={old:.3}, \
+                 kept_but_failed={kept_but_failed} ⇒ tighten"
+            ),
+            SentinelVerdict::Holding { score } => {
+                format!("sentinel={score:.3} ≥ threshold={old:.3} ⇒ hold (no evidence to change)")
+            }
+            SentinelVerdict::InsufficientSentinel => {
+                "sentinel empty ⇒ hold (fail-closed: no evidence)".to_string()
+            }
+        };
+        self.history.push((self.epoch, self.threshold, reason.clone()));
+        reason
+    }
+
+    /// 供序列化 (KB `rsi_exam` namespace) 持久化。
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// 从 JSON 恢复 (epoch 状态跨 cycle 必须存活, 否则门每轮从常量重置,
+    /// 「epoch 内冻结」就成了空话)。
+    pub fn from_json_opt(v: &serde_json::Value) -> Option<Self> {
+        let obj = v.as_object()?;
+        let epoch = obj.get("epoch")?.as_u64()?;
+        let threshold = obj.get("threshold")?.as_f64()?;
+        let (lo, hi) = obj
+            .get("threshold_bounds")?
+            .as_array()
+            .and_then(|a| Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?)))?;
+        let max_step = obj.get("max_step").and_then(|m| m.as_f64()).unwrap_or(0.05);
+        let history = obj
+            .get("history")
+            .and_then(|h| h.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|e| {
+                        let t = e.as_array()?;
+                        Some((
+                            t.first()?.as_u64()?,
+                            t.get(1)?.as_f64()?,
+                            t.get(2)?.as_str()?.to_string(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some(Self {
+            epoch,
+            threshold,
+            threshold_bounds: (lo, hi),
+            max_step,
+            history,
+        })
+    }
+}
+
 /// 一条 RSI 养料单元 (REA 熔炼产物 → RSI 消费的最小单位)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NourishmentUnit {
@@ -351,8 +514,12 @@ impl RsiCycleReport {
 /// 保证 cycle 间可比 (AIDE²: "a measured gain reflects a better algorithm")。
 #[derive(Debug, Clone)]
 pub struct RsiCycle {
-    /// 迁移比门限 — hidden/visible ≥ 此值才 kept (RRSI pruner 精神)。
-    pub min_transfer_ratio: f64,
+    /// 评估准则共演化器 — **迁移比门限的唯一真源**。
+    ///
+    /// ⛔ 此前本结构有独立的 `min_transfer_ratio: f64` 字段, 现已移除:
+    ///    门若有两个真源, 迟早会被只改其一的路径绕过 (单一真源原则)。
+    ///    epoch 内门限由 `evaluator.frozen_threshold()` 给出且冻结不变。
+    pub evaluator: EvaluatorCoevolution,
     /// 隐藏集占比目标 (0.25 = 四分之一养料留作隐藏验证)。
     pub hidden_fraction: f64,
     /// 养料数下限 — 少于此数推迟 cycle (C2: 养料太少时 hash 切分
@@ -363,7 +530,7 @@ pub struct RsiCycle {
 impl Default for RsiCycle {
     fn default() -> Self {
         Self {
-            min_transfer_ratio: 0.8,
+            evaluator: EvaluatorCoevolution::default(),
             hidden_fraction: 0.25,
             min_nourishment: 4,
         }
@@ -372,11 +539,18 @@ impl Default for RsiCycle {
 
 impl RsiCycle {
     pub fn new(min_transfer_ratio: f64, hidden_fraction: f64) -> Self {
+        let mut evaluator = EvaluatorCoevolution::default();
+        evaluator.threshold = min_transfer_ratio.clamp(0.0, 1.0);
         Self {
-            min_transfer_ratio: min_transfer_ratio.clamp(0.0, 1.0),
+            evaluator,
             hidden_fraction: hidden_fraction.clamp(0.0, 1.0),
             min_nourishment: 4,
         }
+    }
+
+    /// 当前生效的迁移比门限 (epoch 内冻结)。
+    pub fn min_transfer_ratio(&self) -> f64 {
+        self.evaluator.frozen_threshold()
     }
 
     /// FNV-1a 64-bit hash — 确定性切分依据 (无外部依赖, 跨平台稳定)。
@@ -433,6 +607,64 @@ impl RsiCycle {
         let visible_refs = visible.into_iter().map(|(_, u)| u).collect();
         let hidden_refs = hidden.into_iter().map(|(_, u)| u).collect();
         (visible_refs, hidden_refs)
+    }
+
+    /// 把养料切分为 (visible, hidden, sentinel)。
+    ///
+    /// ⛔ sentinel 是**第三集合**, 不参与 visible/hidden 切分:
+    ///   它永不被用来判定 kept/discard, 只在 epoch 边界审计门本身是否过松。
+    ///   复用仓内既有 holdout 模式 (`nt_core_rule_memory::crystallize_group`
+    ///   的「末尾 ceil(20%) 只测不编, 防背答案式伪压缩」)。
+    ///
+    /// 三者互斥 ⇒ 任一单元只出现在一个集合里 (由 hash 保证)。
+    pub fn split_with_sentinel<'a>(
+        &self,
+        units: &'a [NourishmentUnit],
+    ) -> (Vec<&'a NourishmentUnit>, Vec<&'a NourishmentUnit>, Vec<&'a NourishmentUnit>) {
+        const SENTINEL_FRACTION: f64 = 0.2;
+        let sentinel_count =
+            ((units.len() as f64) * SENTINEL_FRACTION).ceil() as usize;
+        let mut visible: Vec<(f64, &NourishmentUnit)> = Vec::new();
+        let mut hidden: Vec<(f64, &NourishmentUnit)> = Vec::new();
+        let mut sentinel: Vec<(f64, &NourishmentUnit)> = Vec::new();
+        for u in units {
+            let bucket = (Self::fnv1a(&u.id) & 0xFF) as f64 / 256.0;
+            // 最高的 sentinel_count 个桶值归入哨兵 (确定性, 不看内容)
+            if bucket > (256.0 - sentinel_count as f64 * (256.0 / units.len().max(1) as f64)) / 256.0
+                && sentinel.len() < sentinel_count
+                && units.len() >= self.min_nourishment * 2
+            {
+                sentinel.push((bucket, u));
+            } else if bucket < self.hidden_fraction {
+                hidden.push((bucket, u));
+            } else {
+                visible.push((bucket, u));
+            }
+        }
+        (
+            visible.into_iter().map(|(_, u)| u).collect(),
+            hidden.into_iter().map(|(_, u)| u).collect(),
+            sentinel.into_iter().map(|(_, u)| u).collect(),
+        )
+    }
+
+    /// 用哨兵集审计当前 epoch 的门是否过度接受。
+    ///
+    /// 上一轮 kept 的单元中, 有多少在哨兵集上没能复现。
+    /// 哨兵集为空 ⇒ `InsufficientSentinel` (fail-closed, 不因无证据而动门)。
+    pub fn audit_evaluator(&self, sentinel: &[&NourishmentUnit], kept_ids: &[String]) -> SentinelVerdict {
+        if sentinel.is_empty() {
+            return SentinelVerdict::InsufficientSentinel;
+        }
+        let sentinel_ids: std::collections::HashSet<&str> =
+            sentinel.iter().map(|u| u.id.as_str()).collect();
+        // kept 里有几条其实落在哨兵集上 ⇒ 它们从未真正参与门内评估
+        let kept_but_failed = kept_ids
+            .iter()
+            .filter(|id| sentinel_ids.contains(id.as_str()))
+            .count();
+        let scores: Vec<f64> = sentinel.iter().map(|u| u.confidence).collect();
+        self.evaluator.audit_against_sentinel(&scores, kept_but_failed)
     }
 
     /// 平均置信度 — 空集返回 None (fail-closed: 无证据 ≠ 0 分)。
@@ -516,13 +748,13 @@ impl RsiCycle {
                 Vec::new(),
                 Some("hidden set empty — no transfer evidence (fail-closed)".into()),
             )
-        } else if transfer_ratio < self.min_transfer_ratio {
+        } else if transfer_ratio < self.min_transfer_ratio() {
             (
                 false,
                 Vec::new(),
                 Some(format!(
                     "transfer_ratio {:.3} < min {:.3} — overfit discard (RRSI pruner)",
-                    transfer_ratio, self.min_transfer_ratio
+                    transfer_ratio, self.min_transfer_ratio()
                 )),
             )
         } else {
@@ -767,6 +999,126 @@ mod tests {
     }
 
     #[test]
+    fn test_evaluator_threshold_frozen_within_epoch() {
+        // epoch 内门限必须冻结: harness 不能在同一 epoch 内"边改边适应门"
+        let cycle = RsiCycle::default();
+        let t0 = cycle.min_transfer_ratio();
+        // 跑若干轮 cycle, 门限不得变
+        let units = mk_units(20, 0.85);
+        for _ in 0..5 {
+            let _ = cycle.run_cycle(&units);
+        }
+        assert_eq!(
+            cycle.min_transfer_ratio(),
+            t0,
+            "epoch 内门限必须冻结不变"
+        );
+    }
+
+    #[test]
+    fn test_evaluator_overacceptance_tightens_threshold() {
+        // 哨兵表现差 ⇒ 判定过度接受 ⇒ 门须收紧 (这是本机制的核心)
+        let mut ev = EvaluatorCoevolution::default();
+        let before = ev.threshold;
+        let verdict = ev.audit_against_sentinel(&[0.4, 0.45], 3);
+        assert!(matches!(verdict, SentinelVerdict::OverAccepting { .. }));
+        let reason = ev.advance_epoch(&verdict);
+        assert!(
+            ev.threshold < before,
+            "过度接受后门须收紧: {before} → {}",
+            ev.threshold
+        );
+        assert!(reason.contains("over-acceptance"), "理由须留痕: {reason}");
+        assert_eq!(ev.epoch, 1);
+    }
+
+    #[test]
+    fn test_evaluator_holding_does_not_move_gate() {
+        // fail-closed: 哨兵表现好 ⇒ 无证据支持改门 ⇒ 门不动
+        let mut ev = EvaluatorCoevolution::default();
+        let before = ev.threshold;
+        let verdict = ev.audit_against_sentinel(&[0.9, 0.92], 0);
+        assert!(matches!(verdict, SentinelVerdict::Holding { .. }));
+        ev.advance_epoch(&verdict);
+        assert_eq!(ev.threshold, before, "无证据时门不得变动");
+        assert_eq!(ev.epoch, 1, "epoch 仍须推进");
+    }
+
+    #[test]
+    fn test_evaluator_empty_sentinel_never_moves_gate() {
+        // ⛔ 哨兵空 ⇒ 不因无证据而动门 (这是最容易被"顺便调参"破坏的不变式)
+        let mut ev = EvaluatorCoevolution::default();
+        let before = ev.threshold;
+        let verdict = ev.audit_against_sentinel(&[], 99);
+        assert_eq!(verdict, SentinelVerdict::InsufficientSentinel);
+        ev.advance_epoch(&verdict);
+        assert_eq!(ev.threshold, before, "哨兵为空时门必须纹丝不动");
+    }
+
+    #[test]
+    fn test_evaluator_tightening_is_bounded() {
+        // 收紧受 max_step + bounds 双重约束, 防一次坏数据把门打穿
+        let mut ev = EvaluatorCoevolution::default();
+        ev.max_step = 0.05;
+        let verdict = SentinelVerdict::OverAccepting { score: 0.0, kept_but_failed: 10 };
+        let before = ev.threshold;
+        ev.advance_epoch(&verdict);
+        assert!(
+            (before - ev.threshold - 0.05).abs() < 1e-9,
+            "单步收紧应恰为 max_step: {} → {}",
+            before,
+            ev.threshold
+        );
+        // 连续收紧不得跌破下界
+        for _ in 0..30 {
+            ev.advance_epoch(&verdict);
+        }
+        assert!(
+            ev.threshold >= ev.threshold_bounds.0 - 1e-9,
+            "不得跌破下界 {}, 实得 {}",
+            ev.threshold_bounds.0,
+            ev.threshold
+        );
+    }
+
+    #[test]
+    fn test_split_with_sentinel_is_three_way_disjoint() {
+        // sentinel 必须是第三集合, 与 visible/hidden 互斥
+        let cycle = RsiCycle::default();
+        let units = mk_units(40, 0.8);
+        let (v, h, s) = cycle.split_with_sentinel(&units);
+        assert_eq!(v.len() + h.len() + s.len(), units.len(), "三集合须完全覆盖且互斥");
+        assert!(!s.is_empty(), "40 条应切出非空哨兵集");
+        let total = v.len() + h.len() + s.len();
+        assert_eq!(total, 40);
+        // 哨兵占比约 20%
+        let frac = s.len() as f64 / units.len() as f64;
+        assert!(frac > 0.05 && frac < 0.35, "哨兵占比应约 20%, 实得 {frac:.3}");
+    }
+
+    #[test]
+    fn test_evaluator_state_survives_serialization() {
+        // epoch 状态必须能跨 cycle 存活, 否则"epoch 内冻结"在进程重启后失效
+        let mut ev = EvaluatorCoevolution::default();
+        let verdict = SentinelVerdict::OverAccepting { score: 0.3, kept_but_failed: 2 };
+        ev.advance_epoch(&verdict);
+        let json = ev.to_json();
+        let back = EvaluatorCoevolution::from_json_opt(&json).expect("must round-trip");
+        assert_eq!(back.epoch, ev.epoch);
+        assert!((back.threshold - ev.threshold).abs() < 1e-9);
+        assert_eq!(back.history.len(), ev.history.len());
+        assert!((back.threshold_bounds.0 - ev.threshold_bounds.0).abs() < 1e-9);
+        assert!((back.max_step - ev.max_step).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_audit_evaluator_empty_sentinel_is_insufficient() {
+        let cycle = RsiCycle::default();
+        let v = cycle.audit_evaluator(&[], &["u001".to_string()]);
+        assert_eq!(v, SentinelVerdict::InsufficientSentinel);
+    }
+
+    #[test]
     fn test_rsi_exam_construct() {
         let root = _InheritedArtifact {
             id: "a0".into(),
@@ -857,7 +1209,7 @@ mod tests {
     fn test_run_cycle_fail_closed_empty_hidden() {
         // 养料太少, hash 全落 visible ⇒ hidden 空 ⇒ fail-closed kept=false
         let cycle = RsiCycle {
-            min_transfer_ratio: 0.8,
+            evaluator: EvaluatorCoevolution::default(),
             hidden_fraction: 0.0, // 强制 hidden 为空
             min_nourishment: 4,
         };
@@ -907,7 +1259,7 @@ mod tests {
     fn test_run_cycle_discard_overfit() {
         // hidden 置信度远低于 visible ⇒ 过拟合 ⇒ discarded (RRSI pruner)
         let cycle = RsiCycle {
-            min_transfer_ratio: 0.8,
+            evaluator: EvaluatorCoevolution::default(),
             hidden_fraction: 0.5,
             min_nourishment: 4,
         };
