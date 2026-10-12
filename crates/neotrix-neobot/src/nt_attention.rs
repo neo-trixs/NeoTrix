@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn queued_handoff_shows_as_pending_not_interrupted() {
         let s = store();
-        let h = crate::nt_handoff::create_handoff(&s, "j", "", "bot", "out", "done", 0, 100)
+        crate::nt_handoff::create_handoff(&s, "j", "", "bot", "out", "done", 0, 100)
             .expect("create");
         let b = brief(&s, 1000).expect("brief");
         assert_eq!(b.items.len(), 1);
