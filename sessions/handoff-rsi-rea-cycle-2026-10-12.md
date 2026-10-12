@@ -131,9 +131,30 @@ transfer_ratio = 1.077 ≥ 0.8 → ✅ kept!
 **conf 递进被验证**：0.70(只读魔数) → 0.90(sections+imports+exports)
 → **0.92**(+import_functions 符号名, RuntimeVerified 上限)。
 
-KB 最终状态: rea_smelt 20 条 (4@0.92, 11@0.90, 4@0.70, 1@0.50)。
+KB 状态: rea_smelt 20 条 (4@0.92, 11@0.90, 4@0.70, 1@0.50)。
 
-### 9.2 关键发现：trendshift 养料永远无法单独触发 cycle
+### 9.3 Mature 证据门双向验证（b035234c7）
+
+9fe601179 把 Mature 接进 RSI kept 路径, 但 Mature 本身从未被验证。
+本轮补 5 个测试覆盖**双向**:
+
+| 路径 | 测试 | 验证内容 |
+|---|---|---|
+| 晋升 | `mature_c0_to_c1_passes_with_provides` | provides 非空 ⇒ C0→C1 通过 |
+| 晋升 | `mature_c1_to_c2_passes_with_wiring_evidence` | 写入 wiring_evidence ⇒ C1→C2 通过 |
+| 拒绝 | `mature_c0_rejected_when_provides_empty` | provides 空 ⇒ 拒绝, constellation 不变 |
+| 拒绝 | `mature_c1_to_c2_rejected_without_wiring_evidence` | 缺 wiring_evidence ⇒ 拒绝 |
+
+⚠️ **首轮是假门**: 只测「通过」路径时, 把 C0→C1 门改成永远通过
+⇒ 测试仍全绿 (变异存活 RC=0)。补「拒绝」路径后:
+- 变异1 (忽略 provides) ⇒ `mature_c0_rejected_when_provides_empty` 红
+- 变异2 (忽略 wiring_evidence) ⇒ `mature_c1_to_c2_rejected_without_wiring_evidence` 红
+
+实现要点: `EvolutionEngine::new(&mut reg)` 持有可变借用,
+C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 metadata
+(否则 E0499 双重可变借用)。
+
+### 9.4 关键发现：trendshift 养料永远无法单独触发 cycle
 
 100 条 trendshift 全部 confidence ≤ 0.35（Observed 档），预测筛选（min_confidence=0.5）后只剩 0 条。
 这是**正确行为**（榜单排名不该有 0.5+ 置信度），但意味着：
