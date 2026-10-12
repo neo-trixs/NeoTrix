@@ -213,10 +213,23 @@ def draw_sprite_cute():
     d.ellipse((8, 27, 14, 31), fill=CHEEK)
     d.ellipse((34, 27, 40, 31), fill=CHEEK)
 
-    # ---- tiny :3 mouth ----
-    d.arc((20, 27, 23, 31), 20, 160, fill=EYE)
-    d.arc((23, 27, 26, 31), 20, 160, fill=EYE)
-    d.polygon([(22, 30), (23, 30), (22, 32)], fill=WHITE)
+    # ---- 盲盒风: 毛茸茸柔光点 (散布身体两侧, 仿真绒质感) ----
+    for fx, fy in ((8, 20), (10, 32), (38, 20), (36, 32), (6, 26), (40, 26)):
+        d.point((fx, fy), fill=BODY_HI)
+
+    # ---- 盲盒风: 快乐张嘴笑 + 小舌头 (替代原来的 tiny :3) ----
+    d.pieslice((19, 26, 28, 33), 20, 160, fill=EYE)
+    d.pieslice((21, 29, 26, 34), 20, 160, fill=(255, 150, 160, 255))  # 舌头
+    d.point((21, 31), fill=(255, 255, 255, 255))  # 牙齿
+
+    # ---- 盲盒风: 小星星道具 (脚边, 互动感) ----
+    star_cx, star_cy = 42, 40
+    d.polygon([(star_cx, star_cy - 4), (star_cx + 1, star_cy - 1),
+               (star_cx + 4, star_cy), (star_cx + 1, star_cy + 1),
+               (star_cx, star_cy + 4), (star_cx - 1, star_cy + 1),
+               (star_cx - 4, star_cy), (star_cx - 1, star_cy - 1)],
+              fill=(255, 220, 100, 255))
+    d.point((star_cx, star_cy), fill=(255, 255, 200, 255))
 
     outline_transparent(img, OUTLINE)
     save_scaled(img, 12, "1_cute_baby_dragon.png", bg=(255, 255, 255, 255))
@@ -480,19 +493,35 @@ def draw_ghibli_dragon():
 # ---------- sprite 4: colorful macOS rounded app icon (squircle) ----------
 
 def _icon_glyph():
-    """44×44 龙脸徽章 (③ 同款五官 DNA), 供 App 图标用。"""
+    """44×44 龙脸徽章 (③ 同款五官 DNA), 供 App 图标用。
+    脸型: 蛋形/心形 — 腮帮宽、下巴收窄, 比纯圆更生动。"""
     S = 44
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     p = CHIBI_PAL
 
-    # head (纯脸徽章, 无翼更干净)
-    d.ellipse((5, 7, 39, 41), fill=p["body"])
-    d.ellipse((11, 10, 33, 20), fill=p["body_hi"])
-    # horns (lowered to overlap head)
-    for x0 in (10, 27):
-        d.ellipse((x0, 1, x0 + 7, 12), fill=p["horn"])
-        d.chord((x0, 1, x0 + 7, 12), 180, 360, fill=p["horn_sh"])
+    # head: 蛋形脸 (腮宽颚窄, 非正圆) — 加宽腮帮、收窄下巴
+    face_pts = [
+        (22, 5),   # 顶心
+        (13, 6),   # 左上
+        (6, 10),   # 左上半
+        (4, 18),   # 左腮最宽
+        (5, 28),   # 左下半
+        (11, 35),  # 左下颚
+        (22, 41),  # 下巴尖
+        (33, 35),  # 右下颚
+        (39, 28),  # 右下半
+        (40, 18),  # 右腮最宽
+        (38, 10),  # 右上半
+        (31, 6),   # 右上
+    ]
+    d.polygon(face_pts, fill=p["body"])
+    # 额头高光 (跟随蛋形顶部)
+    d.ellipse((12, 7, 32, 15), fill=p["body_hi"])
+    # horns: 尖三角龙角 (放大 9×14, 更醒目)
+    for x0 in (9, 25):
+        d.polygon([(x0, 0), (x0 + 9, 0), (x0 + 4, 14)], fill=p["horn"])
+        d.polygon([(x0 + 3, 0), (x0 + 9, 0), (x0 + 4, 14)], fill=p["horn_sh"])
     # frill
     d.polygon([(20, 6), (22, 2), (24, 6), (22, 9)], fill=p["wing"])
     # anime eyes (③ style)
@@ -501,10 +530,26 @@ def _icon_glyph():
     # blush
     d.ellipse((8, 29, 13, 33), fill=p["blush"])
     d.ellipse((30, 29, 35, 33), fill=p["blush"])
-    # mouth + tooth
-    d.arc((18, 28, 22, 33), 20, 160, fill=p["eye"])
-    d.arc((22, 28, 26, 33), 20, 160, fill=p["eye"])
-    d.polygon([(21, 32), (24, 32), (21, 35)], fill=(255, 255, 255, 255))
+    # 鼻孔点
+    d.point((21, 24), fill=p["eye"])
+    d.point((23, 24), fill=p["eye"])
+    # mouth: 盲盒风快乐张嘴笑 + 舌头
+    d.pieslice((17, 26, 28, 34), 20, 160, fill=p["eye"])
+    d.pieslice((20, 29, 25, 35), 20, 160, fill=(255, 150, 160, 255))
+    d.point((20, 31), fill=(255, 255, 255, 255))
+
+    # 盲盒风: 毛茸茸柔光点
+    for fx, fy in ((8, 18), (36, 18), (6, 24), (38, 24)):
+        d.point((fx, fy), fill=p["body_hi"])
+
+    # 盲盒风: 小星星道具 (下巴右侧)
+    star_cx, star_cy = 36, 38
+    d.polygon([(star_cx, star_cy - 3), (star_cx + 1, star_cy - 1),
+               (star_cx + 3, star_cy), (star_cx + 1, star_cy + 1),
+               (star_cx, star_cy + 3), (star_cx - 1, star_cy + 1),
+               (star_cx - 3, star_cy), (star_cx - 1, star_cy - 1)],
+              fill=(255, 220, 100, 255))
+    d.point((star_cx, star_cy), fill=(255, 255, 200, 255))
 
     outline_transparent(img, p["outline"])
     return img
