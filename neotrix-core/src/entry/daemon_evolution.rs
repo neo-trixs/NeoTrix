@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use super::{dirs_home, err, info, init_brain, log_recovery, tokio_runtime};
+use neotrix::l5_cognition::nt_mind::nt_mind::reason::sleep::SleepEngine;
 use neotrix::l5_cognition::nt_mind::nt_mind::self_iterating::SelfIteratingBrain;
 use neotrix::l5_cognition::nt_mind::nt_mind::panorama_pipeline::PanoramaPipeline;
 use neotrix::l5_cognition::nt_mind::nt_mind_background_loop::BackgroundLoop;
@@ -79,8 +80,7 @@ pub fn run_daemon_evolution(profile: &str) {
                 }
 
                 // 心跳任务
-                let heartbeat_clone = heartbeat.clone();
-                let heartbeat_task = tokio::spawn(async move {
+                let heartbeat_clone = heartbeat.clone();                let heartbeat_task = tokio::spawn(async move {
                     let mut ticker =
                         tokio::time::interval(std::time::Duration::from_secs(60));
                     loop {
@@ -118,6 +118,43 @@ pub fn run_daemon_evolution(profile: &str) {
                     }
                 });
 
+                // ── 睡眠巩固任务（2026-10-12 接线，G-4）──
+                // 此前 `SleepEngine` 在 `seal_loop.rs:1212` 被构造却**从未被驱动**
+                // （全仓 `.sleep(` 唯一命中在注释行）⇒ 离线递归记忆巩固这一路
+                // 结构性空转。落点选这里：`bg_agent` 持有 brain + reasoning_bank，
+                // 且已有 60s 周期任务作同构范式。
+                //
+                // 间隔 6h，与主仓 `com.neotrix.kb-forget.plist` 对齐 —— 两者都是
+                // 「对存量周期性做的事」，同一节奏便于在 status 里对照读。
+                //
+                // ⛔ 失败**不阻断**：巩固失败只 warn，不让 daemon 退出
+                //   （同心跳写失败的处置口径，:95）。
+                let sleep_agent = bg_agent.clone();
+                let sleep_task = tokio::spawn(async move {
+                    let mut ticker =
+                        tokio::time::interval(std::time::Duration::from_secs(6 * 3600));
+                    let mut engine = SleepEngine::with_passes(3);
+                    loop {
+                        ticker.tick().await;
+                        // 注：本仓 tokio 版本的 `RwLock::write().await` 直接返回
+                        // `RwLockWriteGuard`（非 Result）⇒ 无需错误分支。
+                        let mut guard = sleep_agent.write().await;
+                        // guard 是 RwLockWriteGuard：经 DerefMut 取字段会被判成
+                        // 「两次可变借用同一守卫」(E0499) ⇒ 先解引用成 &mut SelfIteratingBrain，
+                        // 两个字段才是**不相交**借用。
+                        let agent: &mut SelfIteratingBrain = &mut *guard;
+                        match engine.sleep(&mut agent.brain.capability, &mut agent.reasoning_bank) {
+                            Ok(r) => log::info!(
+                                "[daemon_evolution 睡眠] passes={} memories={} delta={:.3}",
+                                r.stats.passes_done,
+                                r.stats.total_memories,
+                                r.stats.total_delta
+                            ),
+                            Err(e) => log::warn!("[daemon_evolution 睡眠] 巩固失败: {e}"),
+                        }
+                    }
+                });
+
                 bg.start().await;
                 tokio::signal::ctrl_c().await.unwrap_or_default();
                 println!("\n{}", info("[evolution-supervisor] shutting down..."));
@@ -126,6 +163,8 @@ pub fn run_daemon_evolution(profile: &str) {
                 }
                 evolution_task.abort();
                 let _ = evolution_task.await;
+                sleep_task.abort();
+                let _ = sleep_task.await;
                 bg.shutdown().await;
                 heartbeat_task.abort();
                 let _ = heartbeat_task.await;
