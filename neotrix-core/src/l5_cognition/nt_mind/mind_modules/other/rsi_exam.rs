@@ -525,6 +525,75 @@ pub struct RsiCycle {
     /// 养料数下限 — 少于此数推迟 cycle (C2: 养料太少时 hash 切分
     /// 大概率让 hidden 为空, fail-closed 会把"没凑齐"误报成"过拟合")。
     pub min_nourishment: usize,
+    /// 编辑预算器 — **RRSI temporally annealed budget** (事前限额)。
+    pub edit_budget: EditBudget,
+}
+
+/// RRSI 的「temporally annealed edit budget」(arXiv 2609.24972 摘要原话:
+/// "The proposer operates with a temporally annealed budget, limiting how
+/// many edits a candidate can bundle")。
+///
+/// ## 为什么需要 (补全 RRSI 另一半)
+///
+/// 我们此前只实现了 RRSI 的 **pruner** (事后筛: transfer_ratio 不过就丢),
+/// 缺了 **budget** (事前限: 一个候选最多捆绑多少编辑)。二者在原文里
+/// 是并列的正则项:
+/// - pruner 事**后**筛掉「太大/太贵/无用」的改动
+/// - budget 事**前**限制「一个候选能捆绑多少改动」
+///
+/// 没有 budget 时, proposer 可在一轮里捆绑大量改进, pruner 再严也只是
+/// 事后补救 —— 且捆绑越多越容易记忆训练任务 (RRSI 要防的过拟合)。
+///
+/// ## 退火 (annealed) 的作用
+///
+/// 早期给大预算(让 harness 有充分探索空间), 随 epoch 推进逐步收紧
+/// (此时 harness 已成形, 大改动更多是噪声/记忆)。退火曲线:
+///   `budget(epoch) = max(min_budget, base * decay^epoch)`。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EditBudget {
+    /// 初始(epoch 0)每候选最大编辑数。
+    pub base: usize,
+    /// 每 epoch 的衰减因子 (0<d<1 ⇒ 单调收紧)。
+    pub decay: f64,
+    /// 预算下限 — 退火不得降到此值以下 (保底探索能力)。
+    pub min_budget: usize,
+    /// 已用过的候选/来源 id — 鼓励探索**未用过**的轨迹
+    /// (RRSI: "encourages unexplored trajectories based on evolution history")。
+    pub seen_sources: std::collections::HashSet<String>,
+}
+
+impl Default for EditBudget {
+    fn default() -> Self {
+        Self {
+            base: 8,
+            decay: 0.85,
+            min_budget: 2,
+            seen_sources: std::collections::HashSet::new(),
+        }
+    }
+}
+
+impl EditBudget {
+    /// 当前 epoch 的预算上限 (退火后), 不低于 `min_budget`。
+    pub fn budget_for_epoch(&self, epoch: u64) -> usize {
+        let decayed = self.base as f64 * self.decay.powi(epoch.min(i32::MAX as u64) as i32);
+        (decayed.round() as usize).max(self.min_budget)
+    }
+
+    /// 标记来源已用过 (evolution history), 供探索偏好使用。
+    pub fn mark_seen(&mut self, source: &str) {
+        self.seen_sources.insert(source.to_string());
+    }
+
+    /// 探索偏好: 未用过的来源得 0, 用过的得 1。RRSI 用它鼓励未探索轨迹。
+    /// (0 = 全新, 优先; 1 = 已用过)
+    pub fn explored_penalty(&self, source: &str) -> u32 {
+        u32::from(self.seen_sources.contains(source))
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
+    }
 }
 
 impl Default for RsiCycle {
@@ -533,6 +602,7 @@ impl Default for RsiCycle {
             evaluator: EvaluatorCoevolution::default(),
             hidden_fraction: 0.25,
             min_nourishment: 4,
+            edit_budget: EditBudget::default(),
         }
     }
 }
@@ -545,6 +615,7 @@ impl RsiCycle {
             evaluator,
             hidden_fraction: hidden_fraction.clamp(0.0, 1.0),
             min_nourishment: 4,
+            edit_budget: EditBudget::default(),
         }
     }
 
@@ -759,9 +830,38 @@ impl RsiCycle {
             )
         } else {
             // kept: 两侧养料都算保留 (hidden 验证通过 ⇒ 整体改进可迁移)
-            let mut ids: Vec<String> = units.iter().map(|u| u.id.clone()).collect();
+            //
+            // RRSI edit budget (事前限额): 按确定性顺序取前 N 条,
+            // 超预算部分标为 budget-trimmed 而**非丢弃** —— 它们没被
+            // 判为过拟合, 只是本轮不打包。保序保证确定性 (同集合同结果)。
+            let mut candidates: Vec<&NourishmentUnit> = units.iter().collect();
+            candidates.sort_by(|a, b| {
+                // 探索偏好优先: 未用过的来源排前 (RRSI unexplored trajectories)
+                let pa = self.edit_budget.explored_penalty(&a.source_ref);
+                let pb = self.edit_budget.explored_penalty(&b.source_ref);
+                pa.cmp(&pb)
+                    .then_with(|| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
+            let budget = self.edit_budget.budget_for_epoch(self.evaluator.epoch);
+            let mut ids: Vec<String> = candidates
+                .iter()
+                .take(budget)
+                .map(|u| u.id.clone())
+                .collect();
             ids.sort();
-            (true, ids, None)
+            let reason = if candidates.len() > budget {
+                Some(format!(
+                    "budget-trimmed: {} candidates > budget {} (epoch {}) — {} kept, rest deferred to next epoch",
+                    candidates.len(),
+                    budget,
+                    self.evaluator.epoch,
+                    budget
+                ))
+            } else {
+                None
+            };
+            (true, ids, reason)
         };
 
         let operator_tags = Self::extract_operator_tags(&visible);
@@ -1119,6 +1219,82 @@ mod tests {
     }
 
     #[test]
+    fn test_edit_budget_anneals_monotonically() {
+        // RRSI temporally annealed budget: 预算随 epoch 单调收紧, 但有下限
+        let eb = EditBudget { base: 8, decay: 0.85, min_budget: 2, seen_sources: Default::default() };
+        let b0 = eb.budget_for_epoch(0);
+        assert_eq!(b0, 8);
+        // 逐 epoch 不增
+        let mut prev = b0;
+        for e in 1..12 {
+            let b = eb.budget_for_epoch(e);
+            assert!(b <= prev, "epoch {e} 预算 {b} 不应大于上轮 {prev}");
+            assert!(b >= 2, "不得跌破下限 2");
+            prev = b;
+        }
+        // 长期退火后收敛到下限
+        assert_eq!(eb.budget_for_epoch(1000), 2);
+    }
+
+    #[test]
+    fn test_run_cycle_trims_to_budget_not_discards() {
+        // ⛔ 超预算的候选是 budget-trimmed 而非被丢弃:
+        // 它们没被判过拟合, 只是本轮不打包 ⇒ kept 仍为 true。
+        let mut cycle = RsiCycle::default();
+        cycle.edit_budget = EditBudget { base: 5, decay: 1.0, min_budget: 1, seen_sources: Default::default() };
+        let units = mk_units(20, 0.9);
+        let report = cycle.run_cycle(&units);
+        assert!(report.kept, "超预算不应导致 kept=false");
+        assert_eq!(report.kept_ids.len(), 5, "kept 数应恰好等于预算");
+        let reason = report.discard_reason.as_deref().unwrap_or("");
+        assert!(reason.contains("budget-trimmed"), "应留痕 budget-trimmed: {reason}");
+    }
+
+    #[test]
+    fn test_budget_trim_does_not_leak_into_experience_payloads() {
+        // 被预算裁掉的候选绝不能出现在 ExperienceEntry 里
+        let mut cycle = RsiCycle::default();
+        cycle.edit_budget = EditBudget { base: 3, decay: 1.0, min_budget: 1, seen_sources: Default::default() };
+        let units = mk_units(20, 0.9);
+        let report = cycle.run_cycle(&units);
+        let payloads = cycle.kept_to_experience_payloads(&report, &units);
+        assert_eq!(payloads.len(), 3, "payload 数须等于 kept 数, 实得 {}", payloads.len());
+        for p in &payloads {
+            let id = p["id"].as_str().unwrap_or("");
+            assert!(report.kept_ids.iter().any(|k| id == format!("rsi::{k}")), "payload {id} 不在 kept_ids 内");
+        }
+    }
+
+    #[test]
+    fn test_edit_budget_prefers_unexplored_sources() {
+        // RRSI: 鼓励未探索轨迹 ⇒ 已用过的来源应被排到后面
+        let mut eb = EditBudget::default();
+        eb.mark_seen("kv:meta_rsi/old");
+        assert_eq!(eb.explored_penalty("kv:meta_rsi/old"), 1, "用过的来源应带惩罚");
+        assert_eq!(eb.explored_penalty("kv:meta_rsi/new"), 0, "未用过的来源不该带惩罚");
+    }
+
+    #[test]
+    fn test_run_cycle_prefers_unexplored_candidates() {
+        // 预算裁剪时, 未探索来源优先入选
+        let mut cycle = RsiCycle::default();
+        cycle.edit_budget = EditBudget { base: 3, decay: 1.0, min_budget: 1, seen_sources: Default::default() };
+        let mut units = mk_units(6, 0.9);
+        // 把前 3 条标为「已探索」(低置信度), 后 3 条为全新(高置信度)
+        for u in units.iter_mut().take(3) {
+            u.confidence = 0.5;
+            cycle.edit_budget.mark_seen(&u.source_ref);
+        }
+        let report = cycle.run_cycle(&units);
+        assert_eq!(report.kept_ids.len(), 3);
+        // 未探索的高置信度应入选
+        let unexplored_high: Vec<String> = units.iter().skip(3).map(|u| u.id.clone()).collect();
+        for id in &unexplored_high {
+            assert!(report.kept_ids.contains(id), "未探索候选 {id} 应入选 (探索优先)");
+        }
+    }
+
+    #[test]
     fn test_rsi_exam_construct() {
         let root = _InheritedArtifact {
             id: "a0".into(),
@@ -1210,6 +1386,7 @@ mod tests {
         // 养料太少, hash 全落 visible ⇒ hidden 空 ⇒ fail-closed kept=false
         let cycle = RsiCycle {
             evaluator: EvaluatorCoevolution::default(),
+            edit_budget: EditBudget::default(),
             hidden_fraction: 0.0, // 强制 hidden 为空
             min_nourishment: 4,
         };
@@ -1251,7 +1428,13 @@ mod tests {
         let report = cycle.run_cycle(&units);
         assert!(report.kept, "expected kept, got {:?}", report.discard_reason);
         assert!(report.transfer_ratio >= 0.8);
-        assert_eq!(report.kept_ids.len(), 40);
+        // kept 数受 edit budget 约束 (base=8 @ epoch0), 非全量
+        assert_eq!(
+            report.kept_ids.len(),
+            cycle.edit_budget.budget_for_epoch(0),
+            "kept 数应等于当前 epoch 预算"
+        );
+        assert!(report.kept_ids.len() < units.len(), "预算应生效(不全量 kept)");
         assert!(!report.operator_tags.is_empty(), "should extract data_rsi tag");
     }
 
@@ -1260,6 +1443,7 @@ mod tests {
         // hidden 置信度远低于 visible ⇒ 过拟合 ⇒ discarded (RRSI pruner)
         let cycle = RsiCycle {
             evaluator: EvaluatorCoevolution::default(),
+            edit_budget: EditBudget::default(),
             hidden_fraction: 0.5,
             min_nourishment: 4,
         };
@@ -1390,7 +1574,8 @@ mod tests {
         let report = cycle.run_cycle(&units);
         let payloads = cycle.kept_to_experience_payloads(&report, &units);
         if report.kept {
-            assert_eq!(payloads.len(), 40);
+            // payload 数 = kept 数 (受 edit budget 约束), 不得多于 kept
+            assert_eq!(payloads.len(), report.kept_ids.len());
             let first = &payloads[0];
             assert_eq!(first["verified_by"], "rsi-cycle");
             assert_eq!(first["domain_name"], "NT-MIND");
