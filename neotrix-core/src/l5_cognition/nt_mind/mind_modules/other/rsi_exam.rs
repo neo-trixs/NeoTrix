@@ -218,6 +218,60 @@ impl NourishmentKind {
     }
 }
 
+/// 证据强度阶梯 (evidence tier)。
+///
+/// 动机 (吸收 morluto/awesome-reverse-engineering 的证据递进观):
+/// 收据的 `confidence` 原本是裸 `f64` 由调用方自由填写, 于是
+/// 「只看了 README 写 0.9」与「真跑了反编译拿到地址」在下游**不可区分**
+/// ⇒ 高置信度可被轻易伪造, transfer 门再严也是空转。
+///
+/// 本枚举把「你凭什么这么确信」变成**结构的一部分**: confidence 的上限
+/// 由 tier 决定, 不由填写者决定。要更高置信度, 必须先升级 tier
+/// (即: 必须真的去跑工具 / 真的去调试), 而不是把数字调大。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EvidenceTier {
+    /// 仅观测: 榜单排名 / 仓库描述 / README 声称。未曾执行任何东西。
+    Observed,
+    /// 实质分析: 逐条读过代码并做出判断, 但无工具执行佐证。
+    Analyzed,
+    /// 工具执行: 实际运行了分析/检索/算子并取得输出。
+    ToolExecuted,
+    /// 运行时确认: 反汇编 / 动态调试 / 重跑复现, 结论可独立复现。
+    RuntimeVerified,
+}
+
+impl EvidenceTier {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EvidenceTier::Observed => "observed",
+            EvidenceTier::Analyzed => "analyzed",
+            EvidenceTier::ToolExecuted => "tool_executed",
+            EvidenceTier::RuntimeVerified => "runtime_verified",
+        }
+    }
+
+    /// 该 tier 允许的置信度上限 — `NourishmentUnit` 构造时强制 clamp。
+    pub fn max_confidence(&self) -> f64 {
+        match self {
+            EvidenceTier::Observed => 0.35,
+            EvidenceTier::Analyzed => 0.70,
+            EvidenceTier::ToolExecuted => 0.80,
+            EvidenceTier::RuntimeVerified => 0.92,
+        }
+    }
+
+    /// 从字符串解析 (用于读取 KV 里显式声明的 tier); 未知 ⇒ `None`。
+    pub fn parse_opt(s: &str) -> Option<Self> {
+        match s {
+            "observed" => Some(EvidenceTier::Observed),
+            "analyzed" => Some(EvidenceTier::Analyzed),
+            "tool_executed" => Some(EvidenceTier::ToolExecuted),
+            "runtime_verified" => Some(EvidenceTier::RuntimeVerified),
+            _ => None,
+        }
+    }
+}
+
 /// 一条 RSI 养料单元 (REA 熔炼产物 → RSI 消费的最小单位)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NourishmentUnit {
@@ -227,9 +281,38 @@ pub struct NourishmentUnit {
     /// 养料内容摘要 (自然语言)。
     pub content: String,
     /// 置信度 [0,1] — 来源证据强度 (REA: ProofAuthority 保守打分)。
+    /// ⛔ 只能经 `NourishmentUnit::new` 构造 (由 tier 封顶);
+    ///    直接 struct 字面量可绕过, 故 `new` 是全模块唯一的构造入口,
+    ///    下方测试 `test_nourishment_confidence_always_capped_by_tier` 钉住这点。
     pub confidence: f64,
     /// 来源引用 (如 "kv:meta_rsi/iter_42" / "evolution_records/xxx")。
     pub source_ref: String,
+    /// 证据强度档位 — 决定 `confidence` 的上限。
+    pub tier: EvidenceTier,
+}
+
+impl NourishmentUnit {
+    /// **唯一**构造入口: 按 `tier` 封顶 confidence。
+    ///
+    /// `raw_confidence` 只是「声称的强度」, 实际落库值 = `min(raw, tier上限)`。
+    /// 这使「伪造高置信度」在结构上不可能 —— 想更强必须先升级证据档位。
+    pub fn new(
+        id: String,
+        kind: NourishmentKind,
+        content: String,
+        raw_confidence: f64,
+        tier: EvidenceTier,
+        source_ref: String,
+    ) -> Self {
+        Self {
+            id,
+            kind,
+            content,
+            confidence: raw_confidence.clamp(0.0, tier.max_confidence()),
+            source_ref,
+            tier,
+        }
+    }
 }
 
 /// 一次 RSI cycle 的评测报告 (AIDE² incumbent/hidden-eval 同构)。
@@ -510,18 +593,20 @@ pub fn nourishment_from_meta_rsi_kv(key: &str, value: &str) -> Option<Nourishmen
     let reward = v.get("reward").and_then(|r| r.as_f64()).unwrap_or(0.0);
     // 置信度 = total_gain 与 reward 的保守合成 (REA: 不高估未验证信号)
     let confidence = (gain * 0.6 + reward.abs() * 0.4).clamp(0.0, 1.0);
-    Some(NourishmentUnit {
-        id: key.to_string(),
-        kind: NourishmentKind::MetaRsiOperator,
-        content: format!(
+    // MetaRsiStage 真的执行了算子并落盘 ⇒ ToolExecuted 档 (上限 0.80)。
+    Some(NourishmentUnit::new(
+        key.to_string(),
+        NourishmentKind::MetaRsiOperator,
+        format!(
             "meta_rsi operators=[{}] gain={:.4} reward={:.4}",
             op_names.join(", "),
             gain,
             reward
         ),
         confidence,
-        source_ref: format!("kv:meta_rsi/{}", key),
-    })
+        EvidenceTier::ToolExecuted,
+        format!("kv:meta_rsi/{}", key),
+    ))
 }
 
 /// 从 KB `rea_smelt` KV 收据构造养料单元 (REA 熔炼生产端的读取端)。
@@ -544,16 +629,20 @@ pub fn nourishment_from_rea_smelt_kv(key: &str, value: &str) -> Option<Nourishme
         .and_then(|s| s.as_str())
         .unwrap_or("unknown");
     let cycle = v.get("cycle").and_then(|c| c.as_str()).unwrap_or("unknown");
-    Some(NourishmentUnit {
-        id: key.to_string(),
-        kind: NourishmentKind::ReaSmelt,
-        content: format!(
+    Some(NourishmentUnit::new(
+        key.to_string(),
+        NourishmentKind::ReaSmelt,
+        format!(
             "rea_smelt session={} cycle={} written={} avg_conf={:.2}",
             session, cycle, written, avg_conf
         ),
-        confidence: avg_conf,
-        source_ref: format!("kv:rea_smelt/{}", key),
-    })
+        // ⚠️ 收据里的 avg_confidence 由 exp_absorb 自报, 可被高估。
+        //    我们真做过的是「读代码 + 产出工件」⇒ Analyzed 档 (上限 0.70),
+        //    不到 RuntimeVerified —— 因为没有独立复现过。
+        avg_conf,
+        EvidenceTier::Analyzed,
+        format!("kv:rea_smelt/{}", key),
+    ))
 }
 
 /// 从 `trendshift` namespace 的榜单观测条目构造养料 (弱信号, 非熔炼证据)。
@@ -564,8 +653,8 @@ pub fn nourishment_from_rea_smelt_kv(key: &str, value: &str) -> Option<Nourishme
 /// fail-closed 要点:
 /// - `smelted` 不为 `false` 的条目一律拒绝 —— 防止把真实熔炼收据
 ///   (或未来误写入本 namespace 的记录) 当作弱信号降级消费。
-/// - `confidence` 额外封顶 0.45 —— 即使 KV 被篡改成高置信度, 观测类
-///   养料在本管线里的天花板就是 0.45, 与采集端的双重保险。
+/// - `confidence` 由 `EvidenceTier::Observed` 封顶 (0.35) —— 榜单排名
+///   只是「看到了」, 从未执行任何东西。即使 KV 被篡改成 0.99, 上限仍为 0.35。
 pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<NourishmentUnit> {
     let v: serde_json::Value = serde_json::from_str(value).ok()?;
     // 只有显式标注 smelted=false 的观测条目才走这条路
@@ -577,26 +666,105 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
     let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("unknown");
     let url = v.get("url").and_then(|u| u.as_str()).unwrap_or("");
     let desc = v.get("description").and_then(|d| d.as_str()).unwrap_or("");
-    // 采集端已压低, 此处再封顶 0.45 防篡改
-    let conf = v
+    let claimed = v
         .get("confidence")
         .and_then(|c| c.as_f64())
-        .unwrap_or(0.25)
-        .clamp(0.0, 0.45);
-    Some(NourishmentUnit {
-        id: key.to_string(),
-        kind: NourishmentKind::TrendObservation,
-        content: format!(
-            "trendshift {board} #{rank} {name} {url} — {desc}"
-        ),
-        confidence: conf,
-        source_ref: format!("kv:trendshift/{}", key),
-    })
+        .unwrap_or(0.25);
+    Some(NourishmentUnit::new(
+        key.to_string(),
+        NourishmentKind::TrendObservation,
+        format!("trendshift {board} #{rank} {name} {url} — {desc}"),
+        claimed,
+        // 榜单排名 = 仅观测, 未执行任何工具 ⇒ 最低档
+        EvidenceTier::Observed,
+        format!("kv:trendshift/{}", key),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_nourishment_confidence_always_capped_by_tier() {
+        // ⛔ 核心保证: 声称再高也超不过 tier 上限 ⇒ 伪造高置信度结构上不可能。
+        for (tier, cap) in [
+            (EvidenceTier::Observed, 0.35),
+            (EvidenceTier::Analyzed, 0.70),
+            (EvidenceTier::ToolExecuted, 0.80),
+            (EvidenceTier::RuntimeVerified, 0.92),
+        ] {
+            let u = NourishmentUnit::new(
+                "k".into(),
+                NourishmentKind::ReaSmelt,
+                "c".into(),
+                1.0, // 声称拉满
+                tier,
+                "ref".into(),
+            );
+            assert!(
+                u.confidence <= cap,
+                "{:?}: 声称 1.0 应被封顶到 {cap}, 实得 {}",
+                tier,
+                u.confidence
+            );
+            assert!((u.confidence - cap).abs() < 1e-9, "{:?} 封顶值应恰为 {cap}", tier);
+        }
+    }
+
+    #[test]
+    fn test_evidence_tier_ladder_is_monotonic() {
+        // 证据档位必须单调递增, 否则「升级证据反而降权」会诱导造假降级
+        let caps: Vec<f64> = [
+            EvidenceTier::Observed,
+            EvidenceTier::Analyzed,
+            EvidenceTier::ToolExecuted,
+            EvidenceTier::RuntimeVerified,
+        ]
+        .iter()
+        .map(|t| t.max_confidence())
+        .collect();
+        assert_eq!(caps, vec![0.35, 0.70, 0.80, 0.92]);
+        for w in caps.windows(2) {
+            assert!(w[1] > w[0], "tier 上限须单调递增: {caps:?}");
+        }
+    }
+
+    #[test]
+    fn test_trendshift_reader_tier_is_observed_not_analyzed() {
+        // 榜单排名只是「看到了」⇒ 必须落 Observed 档, 不得因 KV 篡改而升级
+        let v = r#"{"smelted":false,"confidence":0.99,"board":"daily","rank":1,"name":"x/y"}"#;
+        let u = nourishment_from_trendshift_kv("k", v).expect("should yield");
+        assert_eq!(u.tier, EvidenceTier::Observed);
+        assert!(
+            u.confidence <= 0.35,
+            "trendshift 观测养料上限须为 0.35, 实得 {}",
+            u.confidence
+        );
+    }
+
+    #[test]
+    fn test_rea_smelt_reader_capped_at_analyzed_not_full() {
+        // 熔炼收据自报 avg_confidence=1.0, 但我们未独立复现 ⇒ 只能到 Analyzed
+        let v = r#"{"session_id":"s","cycle":"c","written":3,"avg_confidence":1.0}"#;
+        let u = nourishment_from_rea_smelt_kv("k", v).expect("should yield");
+        assert_eq!(u.tier, EvidenceTier::Analyzed);
+        assert!(
+            u.confidence <= 0.70,
+            "熔炼收据未独立复现, 上限须为 0.70, 实得 {}",
+            u.confidence
+        );
+    }
+
+    #[test]
+    fn test_evidence_tier_parse_opt() {
+        assert_eq!(EvidenceTier::parse_opt("observed"), Some(EvidenceTier::Observed));
+        assert_eq!(
+            EvidenceTier::parse_opt("runtime_verified"),
+            Some(EvidenceTier::RuntimeVerified)
+        );
+        assert_eq!(EvidenceTier::parse_opt("bogus"), None);
+    }
 
     #[test]
     fn test_rsi_exam_construct() {
@@ -662,13 +830,14 @@ mod tests {
 
     fn mk_units(n: usize, conf: f64) -> Vec<NourishmentUnit> {
         (0..n)
-            .map(|i| NourishmentUnit {
-                id: format!("u{:03}", i),
-                kind: NourishmentKind::MetaRsiOperator,
-                content: format!("meta_rsi operators=[data_rsi] gain={}", conf),
-                confidence: conf,
-                source_ref: format!("kv:meta_rsi/u{:03}", i),
-            })
+            .map(|i| NourishmentUnit::new(
+                format!("u{:03}", i),
+                NourishmentKind::MetaRsiOperator,
+                format!("meta_rsi operators=[data_rsi] gain={conf}"),
+                conf,
+                EvidenceTier::ToolExecuted,
+                format!("kv:meta_rsi/u{:03}", i),
+            ))
             .collect()
     }
 
@@ -790,7 +959,14 @@ mod tests {
         assert_eq!(u.kind, NourishmentKind::ReaSmelt);
         assert!(u.content.contains("sess_abc"));
         assert!(u.content.contains("written=5"));
-        assert!((u.confidence - 0.78).abs() < 1e-9);
+        // avg_confidence=0.78 是 exp_absorb **自报**值 ⇒ 未经独立复现。
+        // 由 EvidenceTier::Analyzed 封顶到 0.70 —— 自报数字不再直通。
+        assert!(
+            (u.confidence - 0.70).abs() < 1e-9,
+            "应被 Analyzed 档封顶到 0.70, 实得 {}",
+            u.confidence
+        );
+        assert_eq!(u.tier, EvidenceTier::Analyzed);
         assert_eq!(u.source_ref, format!("kv:rea_smelt/{}", key));
     }
 
@@ -821,8 +997,15 @@ mod tests {
         assert!(u.content.contains("yearly"));
         assert!(u.content.contains("openclaw/openclaw"));
         assert!(u.content.contains("#1"));
-        // 置信度照传 (未超 0.45)
-        assert!((u.confidence - 0.3825).abs() < 1e-9);
+        // 置信度不再"照传" —— 由 EvidenceTier::Observed 封顶 (0.35)。
+        // 0.3825 > 0.35 ⇒ 被压到 0.35。这是本轮要堵的漏洞本身:
+        // 榜单排名只是观测, 不该有 0.38 的确信度。
+        assert!(
+            (u.confidence - 0.35).abs() < 1e-9,
+            "应被 Observed 档封顶到 0.35, 实得 {}",
+            u.confidence
+        );
+        assert_eq!(u.tier, EvidenceTier::Observed);
     }
 
     #[test]
