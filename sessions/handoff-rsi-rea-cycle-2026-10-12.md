@@ -118,6 +118,21 @@ transfer_ratio = 1.077 ≥ 0.8 → ✅ kept!
 - `obra/superpowers` — 可组合 skills 方法论
 - `deepseek-ai/deepseek-harness` — Everything-is-a-Plugin 架构
 
+### 9.2 二进制 REA 完整闭环（2026-10-12 第二轮）
+
+```
+真实二进制 /bin/ls
+  → BinaryAnalyzer (Mach-O: 12 sections, 3 imports, 273 import fns)
+  → nourishment_from_binary_analysis (import_functions=273 ⇒ conf=0.92)
+  → rea_smelt 收据 (structure_resolved=true)
+  → RSI cycle: transfer_ratio=1.0089 → ✅ kept!
+```
+
+**conf 递进被验证**：0.70(只读魔数) → 0.90(sections+imports+exports)
+→ **0.92**(+import_functions 符号名, RuntimeVerified 上限)。
+
+KB 最终状态: rea_smelt 20 条 (4@0.92, 11@0.90, 4@0.70, 1@0.50)。
+
 ### 9.2 关键发现：trendshift 养料永远无法单独触发 cycle
 
 100 条 trendshift 全部 confidence ≤ 0.35（Observed 档），预测筛选（min_confidence=0.5）后只剩 0 条。
