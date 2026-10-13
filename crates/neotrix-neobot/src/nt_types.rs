@@ -244,6 +244,10 @@ pub enum ToolName {
     /// 能力本体的执行入口在各自的 executor（trade 域等），
     /// 本工具走的是那条链（见 `execute_capability_invoke`）。
     CapabilityInvoke,
+    /// DSH 工作区读（M4；与本地 `ReadFile` 同效果类）。
+    DshFileRead,
+    /// DSH 工作区写（M4；与本地 `WriteFile` 同效果类）。
+    DshFileWrite,
     /// 运行时注册的插件（从 data_dir/plugins/*.json 发现）。
     Plugin(String),
     Unknown(String),
@@ -267,7 +271,9 @@ impl ToolName {
             Self::QwenVisualize => "qwen_visualize",
             Self::QwenSaveView => "qwen_save_view",
             Self::PdfGroundText => "pdf_ground_text",
-            Self::CapabilityInvoke => "capability_invoke",
+            Self::CapabilityInvoke => "invoke_capability",
+            Self::DshFileRead => "dsh_file_read",
+            Self::DshFileWrite => "dsh_file_write",
             Self::Plugin(name) => name.as_str(),
             Self::Unknown(_) => "unknown_tool",
         }
@@ -302,6 +308,11 @@ impl ToolName {
             // ⛔ 不收 `invoke_capability` 之类的别名 —— 别名越多，模型选错的机会
             // 越多，而撞名会让模型随机挑并绕过派发（`read_image` 的教训）。
             "capability_invoke" => Self::CapabilityInvoke,
+            // M4 DSH 能力面（2026-10-13）：只收裸名（同上纪律，不收别名）。
+            // 缺了这两行，模型调 `dsh_file_write` 会落进 `Unknown` 被网关拒绝 ——
+            // TOOL_ROUTES 里能执行 ≠ 名字表认得，E2E 实测抓到的最后一米。
+            "dsh_file_read" => Self::DshFileRead,
+            "dsh_file_write" => Self::DshFileWrite,
             _ => {
                 if crate::nt_plugins::is_registered(raw) {
                     return Self::Plugin(raw.to_owned());
@@ -332,6 +343,9 @@ impl ToolName {
             // 能力市场调用：intent 是"invoke_capability"（★ 不是 read/write），
             // ★ 因为它**执行的是能力本体**，★ 具体副作用由该能力自己决定。
             Self::CapabilityInvoke => "invoke_capability",
+            // DSH 面与本地文件同效果类（政策/审计按“改变了什么”归类）。
+            Self::DshFileRead => "read_file",
+            Self::DshFileWrite => "write_file",
             Self::Plugin(_) => "plugin",
             Self::Unknown(_) => "unknown_tool",
         }
@@ -447,6 +461,18 @@ mod tests {
         assert_eq!(ToolName::ReadImage.intent(), "read_image");
         // 别名不得过宽：裸 `image` 留给未来的别的语义。
         assert!(matches!(ToolName::parse("image"), ToolName::Unknown(_)));
+    }
+
+    #[test]
+    fn dsh_file_names_wire_every_layer() {
+        // M4 最后一米的回归锁：schema 名 → parse → as_str → intent 全闭合。
+        // 缺一行，模型调 dsh_file_write 就会落进 Unknown 被网关拒绝（E2E 实测）。
+        assert_eq!(ToolName::parse("dsh_file_read"), ToolName::DshFileRead);
+        assert_eq!(ToolName::parse("dsh_file_write"), ToolName::DshFileWrite);
+        assert_eq!(ToolName::DshFileRead.as_str(), "dsh_file_read");
+        assert_eq!(ToolName::DshFileWrite.as_str(), "dsh_file_write");
+        assert_eq!(ToolName::DshFileRead.intent(), "read_file");
+        assert_eq!(ToolName::DshFileWrite.intent(), "write_file");
     }
 
     #[test]

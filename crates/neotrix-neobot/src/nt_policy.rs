@@ -156,7 +156,11 @@ pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人接�
         | ToolName::EditFile
         | ToolName::WebSearch
         | ToolName::WebFetch
-        | ToolName::SidebarOpen => PolicyDecision::Allow,
+        | ToolName::SidebarOpen
+        // M4 DSH 面与本地文件同风险类放行：读只读；写与 `WriteFile` 同级，
+        // `path` 照常过第 3 步 jail，执行层插件 jail（DSH_HOME）是第二道锁。
+        | ToolName::DshFileRead
+        | ToolName::DshFileWrite => PolicyDecision::Allow,
         // Qwen-MM-Plugins 会话工具：
         // - 三个只读（media_info/read_video/visualize）放行，理由同
         //   `ReadImage`：**只读**，不改世界状态。路径类参数（`path`/`file_path`）
@@ -715,6 +719,24 @@ mod tests {
             Some("a.png"),
         )
         .is_some());
+    }
+
+    #[test]
+    fn dsh_file_tools_allowlisted_but_jailed_like_local_files() {
+        // M4：与 ReadFile/WriteFile 同风险类。`path` 键照常过第 3 步 jail，
+        // 执行层插件 jail（DSH_HOME）是第二道锁。
+        let mut ok = ctx(ToolName::DshFileWrite);
+        ok.file_path = Some("probe/x.txt".to_owned());
+        assert_eq!(evaluate_policy(&ok), PolicyDecision::Allow);
+        for bad in ["../secret.txt", "/etc/passwd", ""] {
+            let mut bad_ctx = ctx(ToolName::DshFileWrite);
+            bad_ctx.file_path = Some(bad.to_owned());
+            assert!(
+                matches!(evaluate_policy(&bad_ctx), PolicyDecision::Deny { .. }),
+                "dsh_file_write must refuse '{bad}'"
+            );
+        }
+        assert_eq!(evaluate_policy(&ctx(ToolName::DshFileRead)), PolicyDecision::Allow);
     }
 
     #[test]

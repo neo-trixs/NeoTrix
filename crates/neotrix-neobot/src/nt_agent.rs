@@ -157,11 +157,14 @@ pub fn reversibility_of(tool: &ToolName) -> NeobotReversibility {
         | ToolName::QwenMediaInfo
         | ToolName::QwenReadVideo
         | ToolName::QwenVisualize
-        | ToolName::PdfGroundText => NeobotReversibility::ReadOnly,
+        | ToolName::PdfGroundText
+        // M4 DSH 面与本地文件同可逆类（读只读、写可逆；DSH 侧 jail 是第二道锁）。
+        | ToolName::DshFileRead => NeobotReversibility::ReadOnly,
         ToolName::WriteFile
         | ToolName::EditFile
         | ToolName::SetTurnStatus
-        | ToolName::SidebarOpen => NeobotReversibility::Reversible,
+        | ToolName::SidebarOpen
+        | ToolName::DshFileWrite => NeobotReversibility::Reversible,
         //  `CapabilityInvoke` 一律 `Irreversible`（2026-06 新增）：
         // 它的副作用**由被调的那个能力决定** —— 同一个 id 可能是只读的价格
         // 查询，也可能是不可逆的下单。而本 crate 在派发前**拿不到能力的
@@ -203,6 +206,10 @@ pub fn enforced_timeout_ms(tool: &ToolName) -> Option<f64> {
         // 能力本体若卡住，这轮对话就永久挂起 —— 而它是 `Irreversible`，
         // 卡住的同时用户等不到任何反馈。
         ToolName::CapabilityInvoke => Some(30_000.0),
+        // M4 DSH 面 ⇒ 30s：同样是“别人写的服务端”（Harness），同样必须有上限；
+        // 最坏含一次 401 自愈（5s 握手 + 10s 调用 ×2）。ureq agent 级超时真实存在，
+        // 不是假想值（`nt_dsh_capability` 握手 5s / 调用 10s）。
+        ToolName::DshFileRead | ToolName::DshFileWrite => Some(30_000.0),
         ToolName::ReadFile
         | ToolName::ReadImage
         | ToolName::WriteFile
