@@ -77,6 +77,7 @@ pub mod nt_pet;
 pub mod nt_policy;
 pub mod nt_plugins;
 pub mod nt_op_plugin;
+pub mod nt_capability_hub;
 pub mod nt_self_forge;
 pub mod nt_prompt_guard;
 pub mod nt_provider;

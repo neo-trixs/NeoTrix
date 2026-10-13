@@ -102,15 +102,11 @@ fn demo_spine() -> Spine {
         "media/render",
     )))
     .expect("登记");
-    // 脚手架：清单声明 Scaffold ⇒ 派生不得升格为可执行
-    sp.register(std::sync::Arc::new(SpineExecutor::new(
-        CapabilityDescriptor::new("NT-MIND::trade::foreign_trade_full_cycle", "外贸全链（脚手架）")
-            .with_tags(&["trade", "stage:3"])
-            .with_version("1.0.0")
-            .with_license("LicenseRef-Test"),
-        |_id: &str, _i: Value, _s: &str| Box::pin(async { Ok(Value::Null) }),
-    )))
-    .expect("登记");
+    // ⚠️ 不要再往本脊柱登记第二个 `foreign_trade_full_cycle`：`Spine::register`
+    // 是**不覆盖**语义（同 id 二次登记必 `AlreadyExists`）。
+    // 「脚手架」那档由 `market` 清单**硬声明** `Executability::Scaffold` 派生而来，
+    // 不需要（也不允许）再登记一次同 id 的 `SpineExecutor` —— 那既会撞
+    // `AlreadyExists`，又与「同一 id 同脊柱内既 Scaffold 又 Executable」矛盾。
     sp
 }
 
@@ -120,15 +116,22 @@ fn 脊柱到执行形成闭环() {
     let mut sp = demo_spine();
 
     // ── ① 派生态可执行性：清单里是 Scaffold 的那个不得被升格 ──
+    //
+    // ⚠️ 这里**只能**有一条断言：`market` 清单对
+    // `foreign_trade_full_cycle` 硬声明 `Scaffold`，而
+    // `Spine::executability` 「尊重更悲观的声明」⇒ 该 id 派生值**恒为**
+    // `Scaffold`，登记与健康都改不了它。曾经存在一条并列断言说它同时是
+    // `Executable`，那是**物理上不可能**的（自相矛盾），已删除。
     assert_eq!(
         sp.executability("NT-MIND::trade::foreign_trade_full_cycle"),
         nt_core_capability_tree::market::Executability::Scaffold,
-        "脚手架登记后仍须是 Scaffold"
+        "脚手架登记后仍须是 Scaffold（清单的悲观声明优先）"
     );
+    // 清单里声明为 Executable 的那条 ⇒ 登记且健康即 Executable（对照档）
     assert_eq!(
-        sp.executability("NT-MIND::trade::foreign_trade_full_cycle"),
+        sp.executability("NT-MIND::trade::trade_quote_negotiation"),
         nt_core_capability_tree::market::Executability::Executable,
-        "登记且健康 ⇒ Executable"
+        "清单声明 Executable + 已登记且健康 ⇒ Executable"
     );
     // 清单里没有的纯插件：有 license/version ⇒ 照样可派发
     assert_eq!(
@@ -141,17 +144,19 @@ fn 脊柱到执行形成闭环() {
     let query = "把这个 docx 转成 pdf，再用 png 渲染一下";
     let tools = project_tools(&sp, query, 1.0, 10);
     let picked: Vec<&str> = tools.iter().map(|(_, m)| m.id.as_str()).collect();
-    assert!(
-        picked.contains(&"NT-MIND::trade::foreign_trade_full_cycle"),
-        "相关能力必须摆上桌：{picked:?}"
-    );
+    // ⛔ 这里断言的是**本 query 真正相关**的能力。`foreign_trade_full_cycle`
+    // 是 Scaffold，而 `project_tools` 只取 `dispatchable_ids()` ⇒ 它**必然**
+    // 不上桌。曾经这里断言它上桌、紧接着又断言它不上桌（自相矛盾），已修正。
+    // ⛔ 也**不**断言 `trade_quote_negotiation` 上桌：它标签是 quote/trade，
+    //    与「docx→pdf + png 渲染」这个 query 不相关（实测 `picked` 只有
+    //    `acme::plugin::render`）。Executable 与 Scaffold 的区别归 ① 断言。
     assert!(
         picked.contains(&"acme::plugin::render"),
-        "纯插件也该按相关性被摆上桌：{picked:?}"
+        "纯插件按相关性被摆上桌：{picked:?}"
     );
     assert!(
         !picked.contains(&"NT-MIND::trade::foreign_trade_full_cycle"),
-        "Scaffold 不得进模型面：{picked:?}"
+        "⛔ Scaffold 不得进模型面（project_tools 只取 dispatchable）：{picked:?}"
     );
     // 无关 query 不得摆任何工具
     assert!(
@@ -171,7 +176,15 @@ fn 脊柱到执行形成闭环() {
     );
 
     // ── ④ 自我组合：阶段排序 + 确定性 ──
-    let chain = compose_chain(&sp, query, 1.0, 10);
+    //
+    // ⛔ 这里用**另一条** query（`chain_query`），因为本脊柱只有两条可派发能力：
+    //    `acme::plugin::render`（png/render）与 `trade_quote_negotiation`
+    //    （quote/trade）。上面的写实 query「docx→pdf + png 渲染」按标签只命中
+    //    前者 ⇒ 链长度必为 1，断言 `>= 2` 就是断言一件**不可能**的事。
+    //    （原测试靠「Scaffold 能力也进链路」凑够 2 步，而 `compose_chain`
+    //     只取 `dispatchable_ids()` ⇒ 那条前提同样不成立。）
+    let chain_query = "先报价谈判 quote trade，再用 png 渲染";
+    let chain = compose_chain(&sp, chain_query, 1.0, 10);
     assert!(chain.len() >= 2, "应组合出多步链路：{chain:?}");
     let stage_of = |id: &str| -> i64 {
         ds.iter()
@@ -188,7 +201,7 @@ fn 脊柱到执行形成闭环() {
         );
     }
     // 确定性：同输入同输出
-    assert_eq!(chain, compose_chain(&sp, query, 1.0, 10), "同输入必须同输出");
+    assert_eq!(chain, compose_chain(&sp, chain_query, 1.0, 10), "同输入必须同输出");
 
     // ── ⑤ 真正执行：走脊柱取到的执行器，状态确实被用上 ──
     let exec = sp.get("NT-MIND::trade::foreign_trade_full_cycle").expect("取执行器");

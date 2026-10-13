@@ -8,6 +8,7 @@
 
 pub mod dispatch; // 能力派发端口（core 注册 / neobot 消费）
 pub mod spine; // 能力脊柱：运行时能力唯一真源（可拔可换 + executability 派生）
+pub mod nt_hub; // 能力枢纽：统一热插拔编排层（无状态；只定义插件来源 trait）
 pub mod planner; // 能力面投影与组合：能力→tool schema、随用随调相关性、链路自我组合
 pub mod market; // 能力市场清单（纯数据，两侧共读）
 pub mod epistemic;
@@ -30,6 +31,10 @@ pub use fusion::{FusionReport, TraitNodeDescriptor};
 pub use spine::{
     global_spine, with_spine, CapabilityDescriptor, CapabilityExecutor, CapabilityHealth,
     Spine, SpineError, SpineExecutor,
+};
+pub use nt_hub::{
+    is_plugin_id, CapabilityHub, HubError, HubFailure, HubReport, PluginCapabilityEntry,
+    PluginCapabilitySource, PLUGIN_NAMESPACE,
 };
 
 #[cfg(test)]

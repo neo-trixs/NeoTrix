@@ -1,0 +1,568 @@
+//! **能力枢纽（CapabilityHub）** —— 统一热插拔的**编排层**。
+//!
+//! # 它在架构里的位置（三个问题三个答案）
+//!
+//! | 问题 | 答案 | 依据 |
+//! |---|---|---|
+//! | 谁是能力真源？ | [`crate::spine`] | 注册/拔除/派发/上架全部读同一份（见 spine 模块头） |
+//! | 谁提供插件？ | `PluginCapabilitySource` 实现者 | 本模块**不认识**任何具体插件格式 |
+//! | 谁调能力？ | 本模块 [`CapabilityHub::invoke`] | 薄薄一层门面，**不缓存**任何状态 |
+//!
+//! ⛔ **本模块不持有状态**。它每次都问脊柱 ⇒ 于是「Hub 里说有、
+//! 脊柱里没有」这种不一致**在结构上不可能出现**。
+//! 历史上正是这种不一致让「已上架但调不动」成为常态（见 spine 模块头取证）。
+//!
+//! # 为什么不把插件格式写进本 crate
+//!
+//! 插件清单（单命令 `PluginManifest` / 多 op `OpPluginManifest`）住在
+//! `neotrix-neobot`，而依赖方向是 `nt_core_capability_tree ← neobot ← core`。
+//! 若本 crate 直接 `use` 那两个类型 ⇒ **循环依赖**，cargo 直接报错。
+//!
+//! ⇒ 故本 crate **只定义 trait**（[`PluginCapabilitySource`]），
+//! 由 `neotrix-neobot` 侧提供实现（`nt_capability_hub::ManifestDirSource`），
+//! 由 `neotrix-core` 的晶体宿主在启动时调用 [`CapabilityHub::discover`]。
+//! **插件格式的演化因此不牵动本 crate**（改 JSON 字段不触发脊柱层重编）。
+//!
+//! # 契约（fail-closed）
+//!
+//! - 登记冲突 ⇒ 记入 [`HubReport::failures`]，**不**覆盖既有执行器
+//!   （覆盖是 [`crate::spine::Spine::replace`] 的语义，两者故意不同）。
+//! - 一个来源里某条登记失败 ⇒ **不中断**整批（一个坏插件不该让好插件一起消失），
+//!   但失败**一定**出现在报告里 ⇒ 调用方能如实知道少了谁。
+//! - 调未登记能力 ⇒ [`CapabilityHub::invoke`] 返回 `Ok(None)`，
+//!   [`CapabilityHub::invoke_required`] 返回 `Err(NotRegistered)`。
+//!   ⛔ 绝**不**退化成 `Ok(json!({}))` —— 那会把「没实现」伪装成「执行成功」。
+
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use crate::dispatch::BoxFuture;
+use crate::spine::{CapabilityDescriptor, CapabilityExecutor, SpineError};
+
+/// 插件能力 id 的统一命名空间前缀。
+///
+/// 晶体 `/v1/capabilities/invoke` 的准入门据此区分「市场清单里的能力」
+/// 与「插件带来的能力」—— 后者**不在**编译期市场清单里，但**在**脊柱里。
+pub const PLUGIN_NAMESPACE: &str = "plugin::";
+
+/// 某条能力是否属于插件命名空间。
+pub fn is_plugin_id(id: &str) -> bool {
+    id.starts_with(PLUGIN_NAMESPACE)
+}
+
+// ─── 错误 ────────────────────────────────────────────────────────────────
+
+/// 枢纽错误。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HubError {
+    /// 能力未登记。**fail-closed 的唯一形态**（`spine::dispatch` 的 `Ok(None)`）。
+    NotRegistered(String),
+    /// 登记冲突：id 已被占用。`register` 语义**不覆盖**（要覆盖用 `replace`）。
+    AlreadyRegistered(String),
+    /// 拔除不存在的 id。
+    NotFound(String),
+    /// 脊柱锁投毒 / 脊柱层错误。
+    Spine(SpineError),
+    /// 派发面本身不可用（脊柱锁投毒；`spine::dispatch` 的错误口径）。
+    DispatchUnavailable(String),
+}
+
+impl std::fmt::Display for HubError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotRegistered(id) => write!(f, "能力未登记: {id}"),
+            Self::AlreadyRegistered(id) => write!(f, "能力已登记（register 不覆盖）: {id}"),
+            Self::NotFound(id) => write!(f, "能力不存在: {id}"),
+            Self::Spine(e) => write!(f, "脊柱错误: {e}"),
+            Self::DispatchUnavailable(e) => write!(f, "派发面不可用: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for HubError {}
+
+impl From<SpineError> for HubError {
+    fn from(e: SpineError) -> Self {
+        match e {
+            SpineError::AlreadyExists(id) => Self::AlreadyRegistered(id),
+            SpineError::NotFound(id) => Self::NotFound(id),
+            other => Self::Spine(other),
+        }
+    }
+}
+
+// ─── 来源 ────────────────────────────────────────────────────────────────
+
+/// 一条待登记能力：描述 + 执行器（执行器可带状态，这是插件的硬需求）。
+#[derive(Clone)]
+pub struct PluginCapabilityEntry {
+    pub descriptor: CapabilityDescriptor,
+    pub executor: Arc<dyn CapabilityExecutor>,
+}
+
+impl PluginCapabilityEntry {
+    pub fn new(descriptor: CapabilityDescriptor, executor: Arc<dyn CapabilityExecutor>) -> Self {
+        Self {
+            descriptor,
+            executor,
+        }
+    }
+}
+
+/// 插件来源 —— 本 crate **只**认这个 trait，不认任何具体清单格式。
+///
+/// 实现者负责把「外部世界的插件」翻译成 [`PluginCapabilityEntry`]；
+/// 翻译失败（JSON 坏了 / 二进制缺失）由实现者自行决定跳过还是产出坏条目，
+/// 但**必须**如实反映在产出的条目里（例如用 `health() = Unhealthy` 标记）。
+pub trait PluginCapabilitySource {
+    /// 列出本来源提供的全部能力。
+    ///
+    /// 注意：本方法**不应**因为单个插件坏掉就整体失败 —— 返回值里能表达
+    /// 「部分可用」比「全部丢失」有用。但若连目录都读不了，返回空即可，
+    /// 调用方据 [`HubReport::failures`] 为空且 `registered` 为空自行判断。
+    fn entries(&self) -> Vec<PluginCapabilityEntry>;
+
+    /// 来源的名字（用于错误定位，如 `dir:/data/plugins`）。
+    fn source_id(&self) -> String {
+        "anonymous".to_owned()
+    }
+}
+
+// ─── 报告 ────────────────────────────────────────────────────────────────
+
+/// 一条登记失败。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubFailure {
+    /// 失败的能力 id（或文件名）。
+    pub id: String,
+    /// 人读原因（脊柱错误原文 / 清单错误原文）。
+    pub reason: String,
+}
+
+/// 登记报告 —— **如实**记录成功与失败，不吞任何一条。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct HubReport {
+    pub registered: Vec<String>,
+    pub failures: Vec<HubFailure>,
+}
+
+impl HubReport {
+    pub fn is_clean(&self) -> bool {
+        self.failures.is_empty()
+    }
+    pub fn registered_count(&self) -> usize {
+        self.registered.len()
+    }
+    pub fn failure_count(&self) -> usize {
+        self.failures.len()
+    }
+    /// 合并两份报告（多来源合并时用）。
+    pub fn merge(&mut self, other: HubReport) {
+        self.registered.extend(other.registered);
+        self.failures.extend(other.failures);
+    }
+}
+
+// ─── 枢纽 ────────────────────────────────────────────────────────────────
+
+/// 统一热插拔枢纽 —— 编排层，无状态。
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CapabilityHub;
+
+impl CapabilityHub {
+    pub const fn new() -> Self {
+        Self
+    }
+
+    /// 从一个来源发现并登记全部能力。**逐条隔离**：单条失败不影响其余。
+    ///
+    /// 返回值里 `registered` 与 `failures` 并存才是正常情况 —— 调用方若
+    /// 只看 `registered.len()` 就等于把失败藏起来了。
+    pub fn discover(source: &dyn PluginCapabilitySource) -> HubReport {
+        let mut report = HubReport::default();
+        for entry in source.entries() {
+            let id = entry.descriptor.id.clone();
+            match Self::register(entry) {
+                Ok(()) => report.registered.push(id),
+                Err(e) => report.failures.push(HubFailure {
+                    id,
+                    reason: format!("[{}] {e}", source.source_id()),
+                }),
+            }
+        }
+        report
+    }
+
+    /// 从多个来源发现（顺序即优先级；同 id 后者会撞上 `AlreadyRegistered`）。
+    pub fn discover_all(sources: &[&dyn PluginCapabilitySource]) -> HubReport {
+        let mut report = HubReport::default();
+        for s in sources {
+            report.merge(Self::discover(*s));
+        }
+        report
+    }
+
+    /// 登记单条能力（不覆盖既有 id）。
+    pub fn register(entry: PluginCapabilityEntry) -> Result<(), HubError> {
+        crate::spine::with_spine(|s| s.register(entry.executor))
+            .map_err(HubError::from)?
+            .map_err(HubError::from)
+    }
+
+    /// 事务化替换（返回旧执行器）。
+    pub fn replace(
+        entry: PluginCapabilityEntry,
+    ) -> Result<Option<Arc<dyn CapabilityExecutor>>, HubError> {
+        crate::spine::with_spine(|s| s.replace(entry.executor))
+            .map_err(HubError::from)?
+            .map_err(HubError::from)
+    }
+
+    /// 拔除单条能力（热插拔的「拔」）。`drain_ms = 0` 表示不等在途调用。
+    ///
+    /// ⛔ 内层 `SpineError::NotFound` **必须**回传：写成
+    ///    `with_spine(..)?; Ok(())` 会只处理外层锁投毒、把「id 不存在」
+    ///    静默吞成成功 ⇒ 拔除调用方再也分不清「拔掉了」和「本来就没有」。
+    ///    （本模块的 `拔除后立即不可派发` 用例就是为此而设。）
+    pub fn unregister(id: &str, drain_ms: u64) -> Result<(), HubError> {
+        crate::spine::with_spine(|s| s.unregister(id, drain_ms))
+            .map_err(HubError::from)?
+            .map(|_| ())
+            .map_err(HubError::from)
+    }
+
+    /// 拔除**整个插件命名空间**（拔一个外部引擎的所有 op 能力）。
+    ///
+    /// 返回被拔掉的 id 列表。⛔ 未登记任何插件时返回空列表而非报错 ——
+    /// 「本来就没有」不是错误。
+    pub fn unregister_namespace(drain_ms: u64) -> Result<Vec<String>, HubError> {
+        let ids: Vec<String> = crate::spine::with_spine(|s| {
+            s.ids().into_iter().filter(|id| is_plugin_id(id)).collect()
+        })?;
+        let mut removed = Vec::with_capacity(ids.len());
+        for id in ids {
+            // 单条拔除失败（如并发已被别人拔掉）不应让整批中断。
+            if Self::unregister(&id, drain_ms).is_ok() {
+                removed.push(id);
+            }
+        }
+        Ok(removed)
+    }
+
+    /// 统一派发。`Ok(None)` = 本进程没有该能力的实现（**调用方须 fail-closed**）。
+    pub fn invoke(
+        id: &str,
+        input: Value,
+        session: &str,
+    ) -> Result<Option<BoxFuture<'static, Result<Value, String>>>, HubError> {
+        crate::spine::dispatch(id, input, session)
+            .map_err(HubError::DispatchUnavailable)
+    }
+
+    /// 同 [`CapabilityHub::invoke`]，但把「未登记」升级为 `Err`。
+    ///
+    /// 供**必须**执行的调用方用：省掉每个调用点各写一遍 `ok_or`。
+    pub fn invoke_required(
+        id: &str,
+        input: Value,
+        session: &str,
+    ) -> Result<BoxFuture<'static, Result<Value, String>>, HubError> {
+        Self::invoke(id, input, session)?
+            .ok_or_else(|| HubError::NotRegistered(id.to_owned()))
+    }
+
+    /// 脊柱上的全部能力描述（唯一真源口径）。
+    pub fn descriptors() -> Result<Vec<CapabilityDescriptor>, HubError> {
+        crate::spine::with_spine(|s| s.descriptors()).map_err(HubError::from)
+    }
+
+    /// 脊柱上真正调得动 + 可上架的 id（`executability` 派生口径）。
+    pub fn dispatchable_ids() -> Result<Vec<String>, HubError> {
+        crate::spine::with_spine(|s| s.dispatchable_ids()).map_err(HubError::from)
+    }
+
+    /// 脊柱上的能力总数。
+    pub fn count() -> Result<usize, HubError> {
+        crate::spine::with_spine(|s| s.len()).map_err(HubError::from)
+    }
+
+    pub fn contains(id: &str) -> Result<bool, HubError> {
+        crate::spine::with_spine(|s| s.contains(id)).map_err(HubError::from)
+    }
+}
+
+// ─── 测试 ────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dispatch::test_guard;
+    use crate::spine::{CapabilityDescriptor, SpineExecutor};
+
+    /// ⛔ 本模块所有用例都碰**全局脊柱** ⇒ 必须持这把守卫串行化。
+    ///
+    /// 教训（实测）：`unregister_namespace` 会拔掉脊柱上**全部** `plugin::`
+    /// 条目。并行跑时它会把兄弟用例刚登记的能力连带清掉 ⇒ 表现为
+    /// 「报告说登记成功，但 contains=false / invoke NotRegistered」，
+    /// 看起来像 `discover` 有 bug，实际是测试间互相干扰。
+    /// 仓内已有同款守卫（`dispatch::test_guard`），与 spine.rs 测试共用一把。
+    fn guard() -> std::sync::MutexGuard<'static, ()> {
+        test_guard()
+    }
+
+    /// 测试用 executor。**仅测试**：本 crate 运行时依赖保持为零（见
+    /// `Cargo.toml` 的 dev-dependencies 注记 —— 手写 `block_on` 需要
+    /// `RawWaker`，被 `#![forbid(unsafe_code)]` 正确拦下，故沿用 tokio）。
+    fn block_on<T>(fut: BoxFuture<'static, T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("建测试 runtime")
+            .block_on(fut)
+    }
+
+    /// 一个回显执行器：`cat` 式，把入参原样返回。
+    struct EchoExec {
+        desc: CapabilityDescriptor,
+    }
+
+    impl CapabilityExecutor for EchoExec {
+        fn descriptor(&self) -> CapabilityDescriptor {
+            self.desc.clone()
+        }
+        fn execute(&self, input: Value, _session: &str) -> BoxFuture<'static, Result<Value, String>> {
+            Box::pin(async move { Ok(input) })
+        }
+    }
+
+    fn echo_entry(id: &str) -> PluginCapabilityEntry {
+        PluginCapabilityEntry::new(
+            CapabilityDescriptor::new(format!("{PLUGIN_NAMESPACE}{id}"), format!("{id} 的测试插件")),
+            Arc::new(EchoExec {
+                desc: CapabilityDescriptor::new(format!("{PLUGIN_NAMESPACE}{id}"), format!("{id} 的测试插件")),
+            }),
+        )
+    }
+
+    /// 静态来源：给一批已构造好的条目。
+    struct StaticSource {
+        id: String,
+        items: Vec<PluginCapabilityEntry>,
+    }
+
+    impl PluginCapabilitySource for StaticSource {
+        fn entries(&self) -> Vec<PluginCapabilityEntry> {
+            self.items.clone()
+        }
+        fn source_id(&self) -> String {
+            self.id.clone()
+        }
+    }
+
+    fn entry_for(name: &str) -> PluginCapabilityEntry {
+        echo_entry(name)
+    }
+
+    fn unreg(id: &str) {
+        let _ = CapabilityHub::unregister(id, 0);
+    }
+
+    fn pid(name: &str) -> String {
+        format!("{PLUGIN_NAMESPACE}{name}")
+    }
+
+    // ── 基础回路 ────────────────────────────────────────────────────────
+
+    #[test]
+    fn 发现即登记() {
+        let _g = guard();
+        let src = StaticSource {
+            id: "static:basic".to_owned(),
+            items: vec![entry_for("t_hub_basic"), entry_for("t_hub_basic2")],
+        };
+        let r = CapabilityHub::discover(&src);
+        assert_eq!(r.registered_count(), 2, "两条都应登记: {r:?}");
+        assert!(r.is_clean(), "{r:?}");
+        assert!(CapabilityHub::contains(&pid("t_hub_basic")).unwrap_or(false));
+        unreg(&pid("t_hub_basic"));
+        unreg(&pid("t_hub_basic2"));
+    }
+
+    #[test]
+    fn 登记后可派发且返回执行结果() {
+        let _g = guard();
+        let id = pid("t_hub_dispatch");
+        unreg(&id);
+        let _ = CapabilityHub::register(echo_entry("t_hub_dispatch"));
+        let fut = CapabilityHub::invoke_required(&id, serde_json::json!({"k": 7}), "s")
+            .expect("已登记 ⇒ 应能取到 future");
+        // 用一个极小的 block_on 跑同步 future（测试环境无 runtime）。
+        let out = block_on(fut).expect("echo 应成功");
+        assert_eq!(out["k"], 7, "入参应原样回来");
+        unreg(&id);
+    }
+
+    // ── ⛔ 变异证据 1：逐条隔离 ──────────────────────────────────────────
+
+    /// ⛔ 变异证据：把 `discover` 改成「首条失败即整体中断」⇒ 本用例**必须变红**。
+    ///
+    /// 判据：`failures` 里那一条**之后**的 good 能力必须仍然被登记。
+    #[test]
+    fn 单条失败不中断整批() {
+        let _g = guard();
+        // 预占 id ⇒ 制造一次 `AlreadyExists`。
+        let dup = pid("t_hub_dup");
+        unreg(&dup);
+        let _ = CapabilityHub::register(echo_entry("t_hub_dup"));
+        let good = pid("t_hub_after_dup");
+        unreg(&good);
+
+        let src = StaticSource {
+            id: "static:isolation".to_owned(),
+            items: vec![entry_for("t_hub_dup"), entry_for("t_hub_after_dup")],
+        };
+        let r = CapabilityHub::discover(&src);
+        assert_eq!(r.failure_count(), 1, "重复 id 必须是 1 条失败: {r:?}");
+        assert_eq!(r.registered_count(), 1, "失败后的那条仍须登记: {r:?}");
+        assert_eq!(r.registered[0], good, "被登记的应是 good 那条: {r:?}");
+        assert!(
+            r.failures[0].reason.contains("static:isolation"),
+            "失败须带来源名，便于定位: {:?}",
+            r.failures[0]
+        );
+        unreg(&dup);
+        unreg(&good);
+    }
+
+    // ── ⛔ 变异证据 2：未登记 fail-closed ────────────────────────────────
+
+    /// ⛔ 变异证据：把 `invoke` 的 `Ok(None)` 退化成 `Ok(Some(空 JSON 成功))`
+    /// ⇒ 本用例**必须变红**（`invoke` 断言 None + `invoke_required` 断言 Err）。
+    #[test]
+    fn 未登记能力不伪装成成功() {
+        let _g = guard();
+        let id = pid("t_hub_ghost");
+        unreg(&id);
+        // `invoke` 契约：未登记 ⇒ `Ok(None)`（**不是**空 JSON 成功）。
+        assert!(
+            matches!(CapabilityHub::invoke(&id, serde_json::json!({}), "s"), Ok(None)),
+            "⛔ 未登记必须 Ok(None)；退化成空 JSON 会把『没实现』伪装成『执行成功』"
+        );
+        // `invoke_required` 契约：升级为 Err。
+        assert!(
+            matches!(
+                CapabilityHub::invoke_required(&id, serde_json::json!({}), "s"),
+                Err(HubError::NotRegistered(_))
+            ),
+            "invoke_required 必须把 None 升级为 NotRegistered"
+        );
+    }
+
+    // ── ⛔ 变异证据 3：拔除即失效 ────────────────────────────────────────
+
+    /// ⛔ 变异证据：让 `unregister` 变成空操作 ⇒ 本用例**必须变红**。
+    #[test]
+    fn 拔除后立即不可派发() {
+        let _g = guard();
+        let id = pid("t_hub_unreg");
+        unreg(&id);
+        let _ = CapabilityHub::register(echo_entry("t_hub_unreg"));
+        assert!(matches!(CapabilityHub::invoke(&id, serde_json::json!({}), "s"), Ok(Some(_))));
+        CapabilityHub::unregister(&id, 0).expect("拔除应成功");
+        assert!(
+            matches!(CapabilityHub::invoke(&id, serde_json::json!({}), "s"), Ok(None)),
+            "⛔ 拔除后必须 Ok(None)"
+        );
+        assert!(matches!(
+            CapabilityHub::unregister(&id, 0),
+            Err(HubError::NotFound(_))
+        ));
+    }
+
+    // ── ⛔ 变异证据 4：命名空间拔除只碰插件 ──────────────────────────────
+
+    /// ⛔ 变异证据：让 `unregister_namespace` 连非插件能力一起拔
+    /// ⇒ 本用例**必须变红**（原生能力必须在事后仍存在）。
+    #[test]
+    fn 命名空间拔除不误伤原生能力() {
+        let _g = guard();
+        let native = "t_hub_native_keepme";
+        unreg(native);
+        let native_entry = PluginCapabilityEntry::new(
+            CapabilityDescriptor::new(native, "原生能力"),
+            Arc::new(SpineExecutor::new(
+                CapabilityDescriptor::new(native, "原生能力"),
+                |_id, input, _s| Box::pin(async move { Ok(input) }),
+            )),
+        );
+        let _ = CapabilityHub::register(native_entry);
+
+        let p1 = pid("t_hub_ns1");
+        let p2 = pid("t_hub_ns2");
+        unreg(&p1);
+        unreg(&p2);
+        let _ = CapabilityHub::register(echo_entry("t_hub_ns1"));
+        let _ = CapabilityHub::register(echo_entry("t_hub_ns2"));
+
+        let removed = CapabilityHub::unregister_namespace(0).expect("应成功");
+        assert!(removed.contains(&p1) && removed.contains(&p2), "{removed:?}");
+        assert!(
+            !removed.iter().any(|id| id == native),
+            "⛔ 命名空间拔除绝不能碰非 plugin:: 能力"
+        );
+        assert!(
+            CapabilityHub::contains(native).unwrap_or(false),
+            "⛔ 原生能力必须幸存"
+        );
+        unreg(native);
+    }
+
+    // ── 真源一致性 ──────────────────────────────────────────────────────
+
+    #[test]
+    fn 描述清单来自脊柱而非hub自存() {
+        let _g = guard();
+        let id = pid("t_hub_desc");
+        unreg(&id);
+        let _ = CapabilityHub::register(echo_entry("t_hub_desc"));
+        let before = CapabilityHub::count().unwrap_or(0);
+        // 直接往脊柱塞一条（绕过 Hub）⇒ Hub 的读数必须跟着变。
+        let other = "t_hub_desc_direct";
+        unreg(other);
+        crate::spine::with_spine(|s| s.register(Arc::new(EchoExec {
+            desc: CapabilityDescriptor::new(other, "直插脊柱"),
+        })))
+        .unwrap_or_else(|e| panic!("直插脊柱应成功: {e}"));
+        assert_eq!(
+            CapabilityHub::count().unwrap_or(0),
+            before + 1,
+            "⛔ Hub 不自存状态：脊柱一变，读数必须跟着变"
+        );
+        assert!(CapabilityHub::descriptors()
+            .unwrap_or_default()
+            .iter()
+            .any(|d| d.id == other));
+        unreg(&id);
+        unreg(other);
+    }
+
+    #[test]
+    fn 命名空间判定() {
+        let _g = guard();
+        assert!(is_plugin_id(&pid("x")));
+        assert!(!is_plugin_id("foreign_trade_full_cycle"));
+        assert!(!is_plugin_id("pluginx::y"));
+    }
+
+    #[test]
+    fn 空来源报告干净() {
+        let _g = guard();
+        let src = StaticSource {
+            id: "static:empty".to_owned(),
+            items: Vec::new(),
+        };
+        let r = CapabilityHub::discover(&src);
+        assert!(r.is_clean());
+        assert_eq!(r.registered_count(), 0);
+    }
+}
