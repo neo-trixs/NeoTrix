@@ -41,6 +41,7 @@
 pub mod nt_neocli_esc;
 pub mod nt_neocli_focus;
 pub mod nt_neocli_gate;
+pub mod nt_neocli_held;
 pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
 pub mod nt_neocli_replay;
@@ -58,6 +59,7 @@ pub use nt_neocli_gate::{
     describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
     RewindPreview, SteerKind,
 };
+pub use nt_neocli_held::HeldQueue;
 pub use nt_neocli_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
 pub use nt_neocli_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
