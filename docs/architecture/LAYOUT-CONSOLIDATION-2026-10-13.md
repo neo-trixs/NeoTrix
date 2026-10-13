@@ -221,7 +221,8 @@ D external-cli-plugins / E skills）。统一机器可查清单已建：`config/
   `scripts/` **487 文件** = **637 个引用点**。
 - 需重写 `skill_loader.rs` 发现路径 + 批量改 637 文件引用 + 全量门绿两遍。
 - **收益（路径更短）不值得 637 文件改动的风险**；且阶 0 manifest 已提供逻辑聚合。
-- **建议**：维持阶 0 逻辑聚合（manifest 已覆盖「统一插件清单」需求）。
+- ➡️ **后续见 `PLUGIN-ARCH-2026-10-13.md`**：整体插件架构设计（facade 归位、PluginRecord 四要素、
+  装载点反向链，沿用 `DIR-REMEDY` §四「不搬文件」先例）。
 
 ---
 

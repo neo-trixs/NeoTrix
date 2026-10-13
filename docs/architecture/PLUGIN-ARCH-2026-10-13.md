@@ -1,0 +1,129 @@
+# 整体插件架构设计（PLUGIN-ARCH-2026-10-13）
+
+> 设计文档，非实施。基线：目录梳理（`LAYOUT-CONSOLIDATION-2026-10-13.md`）+
+> 五族清单（`config/plugin-manifest.toml`）。
+> 遵循本仓已验证的两条先例：
+> - **`DIR-REMEDY-2026-09-28.md` §四 P0**：「先做 P0 —— **不搬任何文件**，让门看得见」。
+> - **`scripts/ops/check_tool_entrypoints.py`**：「反向调用链 + 装载点」判据，解决「接了 ≠ 接入全」。
+>
+> **⛔ 本设计不提出任何目录搬移。** 理由见 §6 规模实测。
+
+---
+
+## 一、设计目标与非目标
+
+### 目标
+1. **统一插件心智模型**：五族插件（已在 `config/plugin-manifest.toml` 盘清）归到一个
+   「插件 = 清单声明的能力 + 装载点」模型下。
+2. **skill + 脚本插件化**（用户诉求）：让 skills / scripts 成为「可发现、可声明、可审计」
+   的一等插件，而非散落目录。
+3. **零断链**：不产生第 8 类断链（本仓当前已有 5 个活路径族，盲动必断）。
+
+### 非目标（显式排除）
+- ❌ 不搬 `skills/`、`scripts/` 目录（637 引用点，见 §6）。
+- ❌ 不新建第二份插件清单（已有 `capability_systems.toml` + `plugin-manifest.toml`）。
+- ❌ 不改任何 `.rs` 生产代码的行为。
+
+---
+
+## 二、分层：内核 / 插件 / 制品
+
+用三个正交轴消除「插件到底是什么」的歧义：
+
+| 层 | 定义 | 本仓实例 |
+|---|---|---|
+| **内核 kernel** | 消费方自己那层的 facade + 装载点 | L0–L6 分层；`skill_loader.rs`/`skill_registry.rs`；`nt_plugins::init_and_audit` |
+| **插件 plugin** | 被内核**声明装载**的扩展单元（有清单 + 有装载点） | 晶体插件（31+6）、capability 插件（spine）、外部 CLI descriptor、opencode agent、skill |
+| **制品 artifact** | 已装配完成、只消费不装配 | 训练权重、生成 fixture、构建产物 |
+
+> ⛔ 判别口诀：**「有清单 + 被装载」⇒ 插件；「只被消费」⇒ 制品。**
+> 这解决了本仓现存的「`nt_jev`/`nt_crystal_core` 导出≠调用」类误判（AGENTS.md 记「错过 3 次」）。
+
+---
+
+## 三、插件族模型（统一声明式）
+
+五族 → 统一的 `PluginRecord`，每个插件必须满足**四要素**：
+
+```
+PluginRecord = { id, kind, source_of_truth, loader, gate }
+```
+
+| 族 | id 例 | source_of_truth | loader（装载点） | gate |
+|---|---|---|---|---|
+| 晶体内核插件 | `crystal::nt_ctm` | `nt_crystal_core/plugins/*.rs`（mod.rs 声明） | `pub use plugins::<mod>` 编译期装载 | `check-crystal-plugins.sh`（G1–G3） |
+| 能力插件 | `capability::<spine-cap>` | `capability_systems.toml` + `spine.rs` | `nt-capability-tree` spine 发现 + crystal 宿主 | `capability_inventory_gate.py` |
+| 外部 CLI 插件 | `cli::<name>` | `~/.config/neotrix/plugins/*.json` | `external_cli_plugins.rs` `read_dir` 装载 | `check-cli-plugin-descriptors.sh` |
+| opencode agent | `agent::<nt-core>` | `.opencode/agent/*.md` | opencode SDK 目录扫描 | `check-agent-config.sh` |
+| skill | `skill::<external-absorption>` | `skills/index.json` | `skill_loader.rs` 目录扫描 | `check-skill-gate.sh` + `check-capability-manifests.sh` |
+
+### 3.1 统一清单的职责边界（指针守恒）
+
+`config/plugin-manifest.toml` 是**唯一聚合索引**，它**引用**各族的 `source_of_truth`，
+**不复制**其正文。五族各自的真源保持唯一——manifest 消失，各族仍自洽（门仍能跑）。
+
+---
+
+## 四、skill + 脚本插件化（用户诉求）
+
+### 4.1 问题：637 引用点
+
+`skills/` 150 + `scripts/` 487 = **637** 个文件引用这两个路径。盲搬必断。
+
+### 4.2 解法：**facade 归位，不搬文件**
+
+沿用本仓已验证模式——「改跨层引用的唯一合法通道是消费方自己那层的 facade」：
+
+- **脚本**：`scripts/` 内每个工具文件加一个极薄的 `manifest` 行（或复用已有 `gate-registry.tsv`），
+  声明 `id/kind/source_of_truth/loader/gate` 四要素。**路径零变化** ⇒ 637 引用点全部不破。
+- **skill**：`skills/index.json` 已是清单，扩展为 `PluginRecord` 格式（含 `loader` 字段指向
+  `skill_loader.rs` 装载函数名），仍是**同一文件**、同一路径。
+
+### 4.3 新增可执行面（可选，锦上添花）
+
+`nt plugins list|audit|why-not-loaded` CLI——复用 `check_tool_entrypoints.py` 的反向调用链判据，
+让「装了哪些插件 / 为什么没被装载」**在运行时可查**，而非只靠静态门。
+
+---
+
+## 五、装载点统一（对齐 check_tool_entrypoints 范式）
+
+每个插件族必须声明其**装载点**（loader）。门 `check_tool_entrypoints.py` 已给出范式：
+**「每个能到达执行点的函数，其反向调用链上必须存在装载点」**。
+
+推广到插件：**每个 `PluginRecord.loader` 必须在至少一条被门验证的装配链上被调用**，
+否则报「声明了 loader 但无消费路径」——正是本仓最怕的「建成未用却看着健康」。
+
+---
+
+## 六、⛔ 规模实测（为何不搬目录）
+
+| 目标 | 引用文件数 |
+|---|---|
+| `skills/` | **150** |
+| `scripts/` | **487** |
+| 合计 | **637** |
+
+搬目录需：重写 `skill_loader.rs` 发现路径 + 批量改 637 文件 + 全量门绿两遍。
+**收益（路径更短）≪ 风险（断链面 + 他窗 WIP 交叉）**。沿用 `DIR-REMEDY` §四 P0：
+**不搬文件、显式化归属**。本设计即为该思路在插件域的延伸。
+
+---
+
+## 七、实施路线（按风险递增，每阶可独立验收）
+
+| 阶 | 动作 | 风险 | 验收 |
+|---|---|---|---|
+| **P0**（1 天） | 五族统一为 `PluginRecord` 声明；`scripts/` 工具补四要素（复用 `gate-registry.tsv`）；`skills/index.json` 扩 `loader` 字段 | **零** | 五族既有门全绿；新门 `--selftest` 自证可失败 |
+| **P1** | 新增 `check-plugin-manifest.py`：验证每个 `PluginRecord.loader` 存在且被门覆盖（对齐 check_tool_entrypoints 反向链） | 低 | 死/活两态都能判对（AGENTS.md「新门先自证」） |
+| **P2**（可选） | `nt plugins list/audit` CLI（运行时可查） | 中 | 端到端冒烟：list 出所有族、audit 报「为何未装载」 |
+
+**⛔ 每阶交付前必跑既有门五族全绿 + `nt_lock_audit.py`（若改 .rs）。**
+
+---
+
+## 八、与现有决策的关系
+
+- **不重造**：五族真源（`capability_systems.toml` / `skills/index.json` / 各 .rs）保持唯一。
+- **沿用先例**：`DIR-REMEDY` P0「不搬文件让门看得见」+ `check_tool_entrypoints` 反向链范式。
+- **指针守恒**：`plugin-manifest.toml` 只存判据+路径，不存快照。
