@@ -1211,9 +1211,8 @@
       "scripts/check-capability-manifests.sh"
     ],
     "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。",
-    "t2_pending_no_frontmatter": [
-      "."
-    ],
-    "t2_note": "T2 2026-10-13：接入 11+2=13 条（description 与 frontmatter 逐字一致）；skills/SKILL.md（顶层导航文档，非可执行 skill，gate 脚本已单独覆盖其死链）不接入 skill_index。"
+    "t2_pending_no_frontmatter": [],
+    "t2_note": "T2 终态 2026-10-13：skill_index 50→61 条（+11+T2-2 接入 2）；skills/SKILL.md（顶层导航，非可执行 skill）裁决不接入；T4-1 后 27/27 补齐 frontmatter，无待补项。",
+    "t4_1_note": "T4-1 2026-10-13 完成：25/53→0/53 缺 frontmatter；仅加 REQUIRED_FM 硬性字段（name+description），description 取自各文件 ## Purpose 原文。"
   }
 }

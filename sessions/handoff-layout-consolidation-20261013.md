@@ -156,3 +156,31 @@ EXIT:0
 | `45a4a9a36` | 目录梳理 + A 档归档 + 五族清单 + AGENTS.md 更正（4 文件） |
 | `59a008323` | 整体插件架构设计（2 文件） |
 | `244c28a91` | P0/P1 实施：PluginRecord 载体 + 装载点门（4 文件） |
+
+---
+
+## 10. 追加：遗留收尾批（2026-10-13 第三阶段）
+
+用户「遗留并行执行」后交付。三项独立文件并行：`_plugin_record` 终态 +
+registry 补登记 + 本节记录。
+
+### 10.1 `_plugin_record` 终态（skills/index.json）
+
+- `t2_pending_no_frontmatter`: `['.']` → `[]`（`.` 已裁决不接入；T4-1 后无待补项）。
+- 新增 `t4_1_note`：25/53→0/53，仅加 REQUIRED_FM 硬性字段。
+- skill_index 保持 61 条；JSON 合法性已验证。
+
+### 10.2 registry 补登记（19→21）
+
+| 新增行 | kind | 说明 |
+|---|---|---|
+| `tool:nt-plugins` | tool | P2 CLI（list/audit/why-not-loaded），loader 非空，source 可解析 |
+| `tool:check-plugin-manifest` | gate-wrapper | P1 门的 .sh 包装（gate 列自指，同族四行先例） |
+
+⚠️ **事故记录**：追加时文件末尾注释行缺 trailing newline，首行粘连成注释
+（`...registry.tsvtool:nt-plugins`），致 19→20 而非 21。已拆分修复，
+`--list` 确认 21 条。教训：**追加 TSV/registry 类文件前先确认末尾换行**。
+
+### 10.3 回归（全绿）
+
+`check_plugin_manifest --strict` PASS 0/21 · `--selftest` PASS 4 类。

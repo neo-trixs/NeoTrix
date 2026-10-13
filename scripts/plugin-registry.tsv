@@ -67,3 +67,5 @@ tool:nt-worktree-gate	tool	scripts/ops/nt_worktree_gate.sh	bash scripts/ops/nt_w
 #   done
 # loader 锚点非空率：
 #   awk -F'\t' '!/^#/ && NF>0 && $4=="" {print "EMPTY loader: "$1}' scripts/plugin-registry.tsv
+tool:nt-plugins	tool	scripts/ops/nt_plugins.py	python3 scripts/ops/nt_plugins.py <list|audit|why-not-loaded>	—
+tool:check-plugin-manifest	gate-wrapper	scripts/check-plugin-manifest.sh	bash scripts/check-plugin-manifest.sh	scripts/check-plugin-manifest.sh
