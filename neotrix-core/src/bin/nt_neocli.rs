@@ -51,7 +51,7 @@ use nt_neocli_rules::{
     ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan, InputReassembler,
     ReplyKind, Transcript, DEFAULT_AUTO_THRESHOLD,
 };
-use nt_neocli_rules::{apply_keymap, apply_preset, load_config, Keymap};
+use nt_neocli_rules::{apply_keymap, apply_preset, load_config, save_config, Keymap, Preset};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
 use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
@@ -226,9 +226,25 @@ enum Commands {
     /// 显示生效配置（keymap＋预设只读展示；写路径见 crate roundtrip 测试）
     ///
     /// E8 配置层 bin 面：只读展示。缺文件 ⇒ 显示默认；坏文件 ⇒ 打 warning
-    /// 照样显示默认（fail-soft，与 doctor 同构）。改配置走文件编辑，
-    /// `config set-*` 子命令后行（本轮只闭合读路径）。
-    Config,
+    /// 照显默认（fail-soft，与 doctor 同构）。改配置走 `config set-preset`。
+    Config {
+        #[command(subcommand)]
+        action: Option<ConfigAction>,
+    },
+}
+
+/// `config` 子命令动作。
+#[derive(Subcommand)]
+enum ConfigAction {
+    /// 设置权限预设并持久化到 neocli.toml（E5b）。
+    ///
+    /// 未知预设名 ⇒ 用法错误（fail-closed，不猜不回落）。
+    /// 用户改自己配置 ≠ agent 动作，故本命令不受预设门控
+    /// （dsh-TUI settings 自动保存同理）。
+    SetPreset {
+        /// 预设名：standard / plan / full-access
+        name: String,
+    },
 }
 
 fn main() -> ExitCode {
@@ -295,7 +311,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
             force,
         } => cmd_compact(turns, used, limit, keep, force),
         Commands::Doctor => cmd_doctor(),
-        Commands::Config => cmd_config(),
+        Commands::Config { action } => match action {
+            None => cmd_config(),
+            Some(ConfigAction::SetPreset { name }) => {
+                cmd_config_set_preset(&default_config_path(), &name)
+            }
+        },
     }
 }
 
@@ -933,6 +954,23 @@ fn cmd_config() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode> {
+    // E5b：未知名先拦（fail-closed），再读-改-写。坏文件先 warning 再覆盖修复。
+    let preset = Preset::parse(name)
+        .ok_or_else(|| anyhow!("未知预设 {name:?}；可用：standard / plan / full-access"))?;
+    let mut file = match load_config(path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("neocli config：{e}，将以默认重建");
+            nt_neocli_rules::NeocliConfigFile::default()
+        }
+    };
+    file.preset = Some(preset.key().to_string());
+    save_config(path, &file)?;
+    println!("preset 已设为 {}（{}）", preset.key(), path.display());
+    Ok(ExitCode::SUCCESS)
+}
+
 /// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
 ///
 /// 发现即报（neocli run 默认 `ntcode`，若缺失则 run 必败 —— 早说比晚说好）。
@@ -1108,6 +1146,44 @@ mod tests {
         // 家目录在测试沙箱也存在（或回退为空路径走默认），故不断言输出内容，
         // 只保"不 Err"这一条（输出格式由真机验证）。
         assert!(cmd_config().is_ok());
+    }
+
+    fn tmp_cfg(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "neocli-bin-test-{}-{name}.toml",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn config_set_preset_roundtrip() {
+        // E5b：写→读闭环（临时路径，不碰真家目录）。
+        let p = tmp_cfg("set-preset");
+        let _ = std::fs::remove_file(&p);
+        assert!(cmd_config_set_preset(&p, "plan").is_ok());
+        let back = nt_neocli_rules::load_config(&p).expect("reload");
+        assert_eq!(back.preset.as_deref(), Some("plan"));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn config_set_preset_rejects_unknown() {
+        // 未知预设 ⇒ Err（fail-closed），且不写文件。
+        let p = tmp_cfg("set-preset-bad");
+        let _ = std::fs::remove_file(&p);
+        assert!(cmd_config_set_preset(&p, "ultra").is_err());
+        assert!(!p.exists(), "拒绝时不得落盘");
+    }
+
+    #[test]
+    fn config_set_preset_repairs_broken_file() {
+        // 坏文件＋合法设置 ⇒ warning 后覆盖修复（不 Err）。
+        let p = tmp_cfg("set-preset-repair");
+        std::fs::write(&p, "[keymap\nbroken!!!").expect("seed broken");
+        assert!(cmd_config_set_preset(&p, "standard").is_ok());
+        let back = nt_neocli_rules::load_config(&p).expect("reload");
+        assert_eq!(back.preset.as_deref(), Some("standard"));
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

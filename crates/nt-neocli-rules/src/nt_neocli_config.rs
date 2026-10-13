@@ -156,10 +156,17 @@ struct PermSection {
 
 /// 同目录 tmp＋rename 原子写（与本仓 `atomic_write` 同构）。
 fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir)?;
-    // tmp 名带 pid（多进程并发不撞；unicast 场景够用）。
-    let tmp: PathBuf = dir.join(format!(".neocli.{}.tmp", std::process::id()));
+    // tmp 名带 pid＋进程内序号：同进程并发 save 也不撞
+    // （并行测试抓到过同 pid 共享 tmp 导致的 rename 竞态）。
+    let tmp: PathBuf = dir.join(format!(
+        ".neocli.{}-{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::SeqCst)
+    ));
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
