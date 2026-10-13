@@ -504,6 +504,48 @@ impl RealTimeModelRouter {
         }
     }
 
+    /// **难度评分**（P1-8 陷阱 04「延迟雪崩」/ 低延迟 03「级联路由」）：
+    /// 返回 0.0–1.0 的难度分（复用 `analyze_complexity`，零重复实现）。
+    ///
+    /// ⚠️ `analyze_complexity` 本就返回 0.0–1.0 浮点（见其签名注释），
+    /// 此处**不得再除以 100**——那会把所有难度压到 0.01 以下、级联永不升级
+    /// （实测踩过：复杂数学题 score 仅 0.003 ⇒ 误判为"简单"）。
+    ///
+    /// 用途：按难度阈值选 tier —— 简单问题走轻模型（~200ms），
+    /// 复杂问题才升级旗舰（拒绝全链路"杀鸡用牛刀"）。
+    pub fn difficulty_score(&self, context: &QueryContext) -> f64 {
+        f64::from(self.analyze_complexity(context)).clamp(0.0, 1.0)
+    }
+
+    /// **级联 tier 决策**（L1→L2→L3 逐级升级）：
+    /// `cheap_tier` = 轻量首选（如 L1 语义路由）；难度超阈值才升 `rich_tier`。
+    ///
+    /// - score < 0.30 → cheap（语义路由/意图分流）
+    /// - 0.30 ≤ score < 0.50 → 中间档
+    /// - score ≥ 0.50 → rich（复杂推理/综合规划）
+    ///
+    /// ⚠️ 阈值**刻意对齐**既有 `task_to_tier` 的 0.3 / 0.5 分界（Chat/Coding
+    /// 档位切换点），不另造一套——两套阈值必然漂移（两处判据不同⇒
+    /// 同一难度被路由到不同 tier）。
+    ///
+    /// ⛔ 边界：只给**决策**，不做自动重试（重试语义属调度层，不属路由）。
+    pub fn cascade_tier(
+        &self,
+        context: &QueryContext,
+        cheap_tier: ModelTier,
+        mid_tier: ModelTier,
+        rich_tier: ModelTier,
+    ) -> ModelTier {
+        let score = self.difficulty_score(context);
+        if score < 0.30 {
+            cheap_tier
+        } else if score < 0.50 {
+            mid_tier
+        } else {
+            rich_tier
+        }
+    }
+
     /// Get routing statistics
     pub fn get_stats(&self) -> RoutingStats {
         let total_routes = self.routing_history.len();
@@ -632,5 +674,69 @@ mod tests {
             decision.selected_model.tier,
             ModelTier::Balanced | ModelTier::Powerful
         ));
+    }
+
+    // ── P1-8 难度评分 / 级联路由（低延迟 03）───────────────────────
+
+    #[test]
+    fn difficulty_score_in_unit_range() {
+        let router = RealTimeModelRouter::new();
+        let mk = |q: &str, t: TaskType| QueryContext {
+            query: q.to_string(),
+            conversation_history: Vec::new(),
+            user_preferences: UserPreferences {
+                preferred_tier: None,
+                max_cost_per_query: None,
+                latency_tolerance: LatencyTolerance::Medium,
+                quality_priority: 0.5,
+            },
+            task_type: t,
+            complexity_hint: None,
+            budget_constraint: None,
+        };
+        let simple = mk("hi", TaskType::Chat);
+        let hard = mk("prove that ```fn consensus``` is correct: step 1 derive the invariant, then optimize the architecture of the algorithm across heterogeneous replicas with formal verification of derivative bounds, concurrency memory ordering, lock-free progress guarantees, and Byzantine fault tolerance under partial synchrony assumptions for correctness of the state machine", TaskType::Math);
+        let s = router.difficulty_score(&simple);
+        let h = router.difficulty_score(&hard);
+        assert!((0.0..=1.0).contains(&s), "score 须在 0..=1：{s}");
+        assert!((0.0..=1.0).contains(&h), "score 须在 0..=1：{h}");
+        assert!(h > s, "复杂问题难度须更高：hard={h} simple={s}");
+    }
+
+    #[test]
+    fn cascade_tier_escalates_only_when_hard() {
+        let router = RealTimeModelRouter::new();
+        let mk = |q: &str, t: TaskType| QueryContext {
+            query: q.to_string(),
+            conversation_history: Vec::new(),
+            user_preferences: UserPreferences {
+                preferred_tier: None,
+                max_cost_per_query: None,
+                latency_tolerance: LatencyTolerance::Medium,
+                quality_priority: 0.5,
+            },
+            task_type: t,
+            complexity_hint: None,
+            budget_constraint: None,
+        };
+        let t1 = router.cascade_tier(
+            &mk("ok", TaskType::Chat),
+            ModelTier::Fast,
+            ModelTier::Balanced,
+            ModelTier::Powerful,
+        );
+        let t3 = router.cascade_tier(
+            &mk("prove that ```fn consensus``` is correct: step 1 derive the invariant, then optimize the architecture of the algorithm across heterogeneous replicas with formal verification of derivative bounds, concurrency memory ordering, lock-free progress guarantees, and Byzantine fault tolerance under partial synchrony assumptions for correctness of the state machine", TaskType::Math),
+            ModelTier::Fast,
+            ModelTier::Balanced,
+            ModelTier::Powerful,
+        );
+        assert_eq!(t1, ModelTier::Fast, "简单问题不得升级（防杀鸡用牛刀）");
+        assert_eq!(
+            t3,
+            ModelTier::Powerful,
+            "复杂问题须升级旗舰（score={}）",
+            router.difficulty_score(&mk("prove that ```fn consensus``` is correct: step 1 derive the invariant, then optimize the architecture of the algorithm across heterogeneous replicas with formal verification of derivative bounds, concurrency memory ordering, lock-free progress guarantees, and Byzantine fault tolerance under partial synchrony assumptions for correctness of the state machine", TaskType::Math))
+        );
     }
 }

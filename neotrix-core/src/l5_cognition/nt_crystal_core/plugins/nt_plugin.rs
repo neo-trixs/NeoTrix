@@ -48,13 +48,22 @@ pub trait CrystalPlugin: Send + Sync {
     fn plugin_apex(&self) -> &'static str {
         apex_of_group(self.plugin_group())
     }
-    /// 组合配方：本插件能力依赖的他插件 id 列表（元素周期表化合物键）。
+/// 组合配方：本插件能力依赖的他插件 id 列表（元素周期表化合物键）。
     ///
     /// 缺省空 = **原子叶子**（实现不调用他插件能力）。
     /// 非空 = **复合专业能力**（所列 id 必须已登记，否则闭包校验判红；
     /// 环依赖判红——金字塔只允许自上而下组合）。
     /// 配方证据：跨插件 `use` 实测（2026-10-13 全枚举），非编造。
     fn composes_from(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+    /// 结构化来源引用（P1-5 陷阱 02「传话筒效应」）：本插件产出所依据的
+    /// 凭证 id（Doc ID / Chunk Ref / 文件:行）。
+    ///
+    /// 缺省空 = 未声明来源（`grounding_gaps()` 会报，advisory）。
+    /// 非空 = 可被最终节点做逆向溯源（grounding check）。
+    /// ⛔ 禁纯文本转述：只接受可定位的稳定 id，URL/路径不算（会漂）。
+    fn source_refs(&self) -> Vec<&'static str> {
         Vec::new()
     }
     /// 真实能力 id 列表（每项必须有对应可调用 API）。
@@ -94,6 +103,9 @@ pub struct PluginRecord {
     pub apex: String,
     /// 组合配方快照（原料插件 id 列表；空 = 原子叶子）。
     pub composes_from: Vec<String>,
+    /// 结构化来源引用快照（P1-5 陷阱 02：中间传递用可定位凭证，非纯文本转述）。
+    /// 缺省空 = 未声明来源，`grounding_gaps()` 会报（advisory）。
+    pub source_refs: Vec<String>,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -133,6 +145,11 @@ impl PluginRegistry {
                 apex: plugin.plugin_apex().to_string(),
                 composes_from: plugin
                     .composes_from()
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+                source_refs: plugin
+                    .source_refs()
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),
@@ -210,6 +227,54 @@ impl PluginRegistry {
             }
         }
         out
+    }
+
+    /// **跳数预算**（P1-4 陷阱 01「震荡死循环」）：从 `start_id` 出发沿
+    /// `composes_from` 依赖链走，返回 `(总跳数, 路径)`。
+    ///
+    /// `budget` 为最大允许跳数（缺省 8）。超预算 ⇒ 视为震荡隐患，
+    /// 调用方应熔断并降级（fail-closed）。
+    /// ⛔ 环依赖不静默：路径中重复出现 id 即停（`composition_problems`
+    /// 已单独判环；此处防越界遍历）。
+    pub fn hop_walk(&self, start_id: &str, budget: usize) -> (usize, Vec<String>) {
+        let mut path = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut cur = start_id.to_string();
+        let mut hops = 0usize;
+        loop {
+            if !seen.insert(cur.clone()) {
+                break; // 环：已判环，此处仅防越界
+            }
+            path.push(cur.clone());
+            hops += 1;
+            if hops >= budget {
+                break;
+            }
+            let next = self
+                .map
+                .get(&cur)
+                .and_then(|r| r.composes_from.first())
+                .cloned();
+            match next {
+                Some(n) => cur = n,
+                None => break,
+            }
+        }
+        (hops, path)
+    }
+
+    /// **溯源缺口**（P1-5 陷阱 02）：已登记但未声明 `source_refs` 的插件 id。
+    /// 空 = 全部可溯源（grounding 闭环）；非空 = advisory（需逐个补来源）。
+    pub fn grounding_gaps(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|id| {
+                self.map
+                    .get(*id)
+                    .is_some_and(|r| r.source_refs.is_empty())
+            })
+            .cloned()
+            .collect()
     }
 
     /// 组合闭包校验（fail-closed）：每个已登记插件的配方原料必须都已登记，
@@ -566,5 +631,69 @@ mod plugin_registry_tests {
         reg.register(&ComposedPlugin { id: "mid", deps: vec!["base"] }).unwrap();
         reg.register(&ComposedPlugin { id: "top", deps: vec!["mid", "base"] }).unwrap();
         assert!(reg.composition_problems().is_empty());
+    }
+
+    // ── P1-4 跳数预算 / P1-5 溯源缺口 ──────────────────────────────
+
+    struct RefdPlugin {
+        id: &'static str,
+        deps: Vec<&'static str>,
+        refs: Vec<&'static str>,
+    }
+
+    impl CrystalPlugin for RefdPlugin {
+        fn plugin_id(&self) -> &'static str {
+            self.id
+        }
+        fn plugin_version(&self) -> &'static str {
+            "0.1.0"
+        }
+        fn capabilities(&self) -> Vec<&'static str> {
+            vec!["ping"]
+        }
+        fn composes_from(&self) -> Vec<&'static str> {
+            self.deps.clone()
+        }
+        fn source_refs(&self) -> Vec<&'static str> {
+            self.refs.clone()
+        }
+    }
+
+    /// 跳数预算：超预算即停（熔断信号），不无限走。
+    #[test]
+    fn hop_budget_stops_at_limit() {
+        let mut reg = PluginRegistry::new();
+        for id in ["h1", "h2", "h3", "h4", "h5"] {
+            let dep: Vec<&'static str> = if id == "h1" {
+                vec![]
+            } else {
+                vec![match id {
+                    "h2" => "h1",
+                    "h3" => "h2",
+                    "h4" => "h3",
+                    _ => "h4",
+                }]
+            };
+            reg.register(&RefdPlugin { id, deps: dep, refs: vec!["doc:1"] }).unwrap();
+        }
+        let (hops, path) = reg.hop_walk("h5", 8);
+        assert_eq!(hops, 5, "实际链长 5：{path:?}");
+        assert_eq!(path, vec!["h5", "h4", "h3", "h2", "h1"]);
+        // 预算 3 ⇒ 必须熔断在 3（这是震荡保护的核心行为）
+        let (hops_capped, path_capped) = reg.hop_walk("h5", 3);
+        assert_eq!(hops_capped, 3);
+        assert_eq!(path_capped.len(), 3, "超预算须停在预算处：{path_capped:?}");
+    }
+
+    /// 溯源缺口：未声明 source_refs 的插件被列出；声明者不报。
+    #[test]
+    fn grounding_gaps_lists_unreferenced_plugins() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&RefdPlugin { id: "anchored", deps: vec![], refs: vec!["doc:x", "chunk:3"] })
+            .unwrap();
+        reg.register(&RefdPlugin { id: "floating", deps: vec![], refs: vec![] })
+            .unwrap();
+        assert_eq!(reg.grounding_gaps(), vec!["floating".to_string()]);
+        assert_eq!(reg.get("anchored").unwrap().source_refs.len(), 2);
     }
 }
