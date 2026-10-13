@@ -1489,7 +1489,12 @@ fn execute_tool(
             return handler(config, engine, c, turn_written, sink, stop);
         }
         // Unknown to the core routes: check plugins registered from data_dir/plugins.
-        if let Some(plugin) = crate::nt_plugins::lookup(c.name.as_str()) {
+        // R-P79（2026-10-13）：插件禁用门上线。patch 读失败（畸形/不可读）按
+        // **空表** fail-open 处理 —— 「读不到补丁」≠「没有补丁」，但本地 0600
+        // 文件的 malformed 是意外态而非攻击面，与「无补丁」同态比一次性禁掉
+        // 全部插件更合理（逐个禁的语义保留在 `set_disabled` 侧）。
+        let patches = crate::nt_plugins::load_patch(&config.data_dir).unwrap_or_default();
+        if let Some(plugin) = crate::nt_plugins::lookup_enabled(c.name.as_str(), &patches) {
             // R-P79 落地（2026-10-12）：**未声明取得边界的插件不得执行**。
             //
             // 为什么在这里拦：`ProcessAuthority` 的默认值是 `Undeclared`
@@ -1520,6 +1525,14 @@ fn execute_tool(
                 truncated: false,
             }
             .into());
+        } else if crate::nt_plugins::is_disabled(&patches, c.name.as_str()) {
+            // 禁用 ≠ 不存在：返回 unknown tool 会让模型以为「这工具没装」，
+            // 而真相是「装了但被管理员关了」。两者的修复动作完全不同。
+            return Err(NtBotError::Invalid(format!(
+                "plugin '{}' is disabled by patch (plugin_patch.json) — 它在 \
+                 禁用名单里，不是不存在",
+                c.name.as_str()
+            )));
         }
         Err(NtBotError::Invalid(format!(
             "unknown tool: {}",
@@ -3467,6 +3480,56 @@ mod tests {
         .expect("已声明权威的插件必须能执行")
         .result;
         assert!(out.ok, "★ 已声明权威不该被拦: {}", out.output);
+    }
+
+    /// R-P79（2026-10-13）：热禁用 patch 在生产链上真的拦得住 —— 不能只靠
+    /// `nt_plugins` 单测。判据：已声明权威（过得了权威门）的插件一旦进
+    /// patch 名单，`execute_tool` 必须报「被禁用」，且报错**必须与 unknown
+    /// tool 可区分** —— 否则模型以为工具没装，而真相是被管理员关了，
+    /// 两者的修复动作完全不同。
+    #[test]
+    fn 禁用的插件在生产链上被明确拦下() {
+        let (_dir, config) = vision_fixture("plugin-patch-disabled");
+        let name = "patch_disabled_probe";
+        crate::nt_plugins::register_one(crate::nt_plugins::PluginManifest {
+            name: name.to_owned(),
+            description: Some("禁用门探针".into()),
+            command: "/bin/cat".into(),
+            schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
+            authority: crate::nt_plugins::ProcessAuthority::ShippedArtifact,
+            ..Default::default()
+        })
+        .expect("注册探针");
+        std::fs::create_dir_all(&config.data_dir).expect("mkdir data_dir");
+        crate::nt_plugins::set_disabled(&config.data_dir, name, true).expect("写 patch");
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("store");
+        let call = crate::nt_types::ToolCall {
+            id: "c-patch-1".to_owned(),
+            name: crate::nt_types::ToolName::parse(name),
+            args: serde_json::json!({}),
+        };
+        let err = super::execute_tool(
+            &config,
+            &LocalEchoEngine,
+            &call,
+            &mut 0usize,
+            &crate::nt_changes::ChangeSink {
+                store: &store,
+                task_id: "t",
+                workspace: &config.workspace_dir,
+            },
+            &live_stop(),
+        )
+        .expect_err("被禁用的插件必须被拒")
+        .to_string();
+        assert!(
+            err.contains("disabled") || err.contains("禁用"),
+            "★ 必须报禁用而非 unknown: {err}"
+        );
+        assert!(
+            !err.contains("unknown tool"),
+            "★ 禁用≠不存在, 不得报 unknown tool: {err}"
+        );
     }
 
     #[test]
