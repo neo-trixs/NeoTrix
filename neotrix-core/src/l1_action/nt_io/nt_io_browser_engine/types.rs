@@ -1,6 +1,8 @@
 //! types — 从 `nt_io_browser_engine.rs` 拆分 (行为零变更).
 //! 原文逐行搬运, 仅补可见性/导入。
 
+use super::error::BrowserError;
+
 
 
 /// Browser action
@@ -120,6 +122,40 @@ impl BackendKind {
                 form_submit: true,
                 cookie_persist: true,
             },
+        }
+    }
+
+    /// 该后端是否使用真实布局引擎（单点判定，调用方禁自写 match 分档）。
+    ///
+    /// 吸收自 lexmount/moli `LayoutPolicy::uses_real_layout()` —— 后端能力分档只此一处，
+    /// 与 `l2_perception/nt_web_perception/fetcher.rs::FetcherBackend::uses_real_layout`
+    /// 同形状（该处已吸，本处是 browser_engine 侧的对齐，非重复吸收）。
+    pub fn uses_real_layout(self) -> bool {
+        matches!(
+            self,
+            BackendKind::ChromeHeadless | BackendKind::Cdp
+        )
+    }
+
+    /// 前置门：所需能力不被当前后端支持时直接 Err（不静默降级、不回空串）。
+    ///
+    /// 同 `fetcher.rs::WebFetcher::require` 的门思想：调用方在 Http/Mock 上索取
+    /// JS 渲染/截图内容，旧路会收到空串而误判"抓到空页面"（R-SCAN-3 同型失败）。
+    /// 未知能力名按 fail-closed 直接拒绝。
+    pub fn require(self, need: &str) -> Result<(), BrowserError> {
+        let supported = match need {
+            "screenshot" => self.caps().screenshot,
+            "javascript" | "js" | "script" => self.caps().javascript,
+            "form_submit" | "submit" | "form" => self.caps().form_submit,
+            "cookie_persist" | "cookies" | "cookie" => self.caps().cookie_persist,
+            _ => false,
+        };
+        if supported {
+            Ok(())
+        } else {
+            Err(BrowserError::BackendUnavailable(format!(
+                "{need} not supported by {self:?} backend"
+            )))
         }
     }
 }
