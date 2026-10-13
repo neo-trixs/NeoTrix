@@ -882,7 +882,63 @@ fn cmd_doctor() -> Result<ExitCode> {
         let hit = root.as_ref().map(|p| p.exists()).unwrap_or(false);
         println!("  store {:<12} {}", a.key(), if hit { "present" } else { "absent" });
     }
+    // N3：Claude Code /doctor 四维（安装健康／技能成本／配置审计／权限预批），
+    // 落到 neocli 只读预检。每条独立 fail-soft —— 某维查不到只标 unavailable，
+    // 不阻断其他维（预检的价值是"全列出来"，不是"全绿才给看"）。
+    doctor_backends();
+    doctor_skills();
+    doctor_config();
+    doctor_profiles();
     Ok(ExitCode::SUCCESS)
+}
+
+/// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
+///
+/// 发现即报（neocli run 默认 `ntcode`，若缺失则 run 必败 —— 早说比晚说好）。
+fn doctor_backends() {
+    for name in ["ntcode", "neotrix"] {
+        let hit = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .map(|d| d.join(name))
+            .any(|p| p.is_file());
+        println!("  backend {:<9} {}", name, if hit { "present" } else { "absent" });
+    }
+}
+
+/// N3-2 技能盘点：数技能（上下文成本代理）。
+///
+/// 读失败 ⇒ unavailable（不断言原因，loader 内部已分类）。
+fn doctor_skills() {
+    let mut loader = neotrix::skill_loader::SkillLoader::new();
+    match loader.list_skills() {
+        Ok(v) => println!("  skills       {} indexed", v.len()),
+        Err(_) => println!("  skills       unavailable"),
+    }
+}
+
+/// N3-3 配置审计：配置文件在不在（不断言有效性）。
+///
+/// `NeoTrixConfig::load()` 解析失败静默回默认 ⇒ doctor 若只调 load，
+/// 会把"坏配置"报成"已加载"。故只报**文件存在性**，有效性不判
+/// （判了就是撒谎；有效性校验是配置模块自己的事）。
+fn doctor_config() {
+    let p = neotrix::config::NeoTrixConfig::path();
+    println!(
+        "  config       {} ({})",
+        if p.is_file() { "present" } else { "absent" },
+        p.display()
+    );
+}
+
+/// N3-4 权限预设清单：列出已登记预设名。
+///
+/// 空 ⇒ "(none)"（fail-closed 的读侧：无预设即无可切，不默认）。
+fn doctor_profiles() {
+    let names = neotrix::l6_meta::nt_permission_profiles::list_profiles();
+    if names.is_empty() {
+        println!("  profiles     (none)");
+    } else {
+        println!("  profiles     {}", names.join(" / "));
+    }
 }
 
 // ============================================================================
@@ -996,6 +1052,13 @@ mod tests {
     fn compact_below_threshold_is_ok_noop() {
         // E2b：低占用＋少轮数 ⇒ Ok + 不压（规划层已测，此处只保接线不断）。
         assert!(cmd_compact(5, 1_000, 20_000, 10, false).is_ok());
+    }
+
+    #[test]
+    fn doctor_never_fails_closed_loop() {
+        // N3：预检四维全部 fail-soft ⇒ doctor 永不因某维查不到而 Err。
+        // 这是 fail-soft 设计的不变量（"全列出来，不是不全绿就不给看"）。
+        assert!(cmd_doctor().is_ok());
     }
 
     #[test]
