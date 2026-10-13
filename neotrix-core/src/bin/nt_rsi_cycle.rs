@@ -13,6 +13,9 @@
 //!   neotrix-rsi-cycle --mix binary     # 仅 REA 收据 (播种变异)
 //!   neotrix-rsi-cycle --mix trend      # 仅趋势观测 (播种变异)
 //!   neotrix-rsi-cycle --dry-run        # 只打印报告, 不写 KB
+//!
+//! kept=true 时另打印回流指令 (与 §3.6 tail 一致的 Strengthen+Mature
+//! 对应生产命令) —— 本 bin 不直写 registry (并发归属), 由 operator 执行。
 
 use neotrix::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
     nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
@@ -217,6 +220,9 @@ fn main() {
     }
     if dry_run {
         println!("[rsi-cycle] --dry-run: 未写 KB");
+        if report.kept {
+            print_reflux_instructions(report.transfer_ratio);
+        }
         return;
     }
 
@@ -265,4 +271,25 @@ fn main() {
             std::process::exit(4);
         }
     }
+    // ── 7. kept→tree 回流指令 (§9.3 缺口闭环: 本 bin 此前止于报告落盘,
+    //    与 §3.6 tail 的 Strengthen+Mature 不对等, 且生产 0 执行) ──
+    //    本 bin 不直写 registry (共享文件并发写竞态, 归属他窗): 打印与 §3.6
+    //    tail 逐字段一致的 plan 对应命令, 由 operator 经既有生产命令执行。
+    //    Plan 对应 (handlers_maintenance.rs §3.6):
+    //      Strengthen{nt_mind::rsi_exam, "RSI↔REA cycle kept (transfer=X)"}
+    //      Mature{nt_mind::rsi_exam} (门自裁 C0→C1/C1→C2; C1→C2 需 metadata wiring,
+    //        缺时加 --wiring '<file:line>' —— D16)。
+    if report.kept {
+        print_reflux_instructions(report.transfer_ratio);
+    }
+}
+
+/// 打印回流指令 (dry-run 与实跑共用; 与 §3.6 tail 逐字段一致)。
+fn print_reflux_instructions(transfer_ratio: f64) {
+    println!(
+        "[rsi-cycle] 回流指令 (与 §3.6 tail 一致, 请经生产命令执行):\n\
+         \u{0020} neotrix-capability strengthen --id nt_mind::rsi_exam --note \"RSI↔REA cycle kept (transfer={:.3})\"\n\
+         \u{0020} neotrix-capability mature --id nt_mind::rsi_exam",
+        transfer_ratio
+    );
 }
