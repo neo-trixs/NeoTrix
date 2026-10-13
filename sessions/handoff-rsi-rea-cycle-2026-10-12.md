@@ -243,3 +243,15 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   bin 不直写 registry (并发归属), 由 operator 执行既有生产命令。
 - ⏳ requires 红 (29 条, 他窗数据, 未动) · neobot 全仓挡构建 (他窗实时 WIP, 非我范围)。
   本轮新代码在树绿时段已补验: neotrix lib 33 analyzer + 1 reabin 全绿 (in-tree)。
+
+### 9.11 扫尾销账 (2026-10-13, 不遗留)
+
+- ✅ P3: R-GRAN-6 入 RUST-STANDARDS §17.11 (数量口径对齐规则 + 单会话 4 误报实证 + 收工清单项)。
+- ✅ P1 闭环 (调查结论, 非修复): meta_rsi 写路径存在且 schema 与读端一致
+  (rsi_operators.rs MetaRsiStage 写 {operators,total_gain,reward}，读端同字段解析)——
+  0 记录是因为 SelfIteratingBrain 未带 KB 跑 (kb=None 分支静默跳过)，属 seal_core 域，
+  非本会话范围，已立项指路。
+- ⏳ 阻塞验证仍阻塞 (neobot 2 errors)：`--bin neotrix-rsi-cycle` 编译级验证 +
+  /bin/ls 新字段端到端待树绿后补。代码侧已用 rustfmt + 副本命令实测覆盖。
+- 📌 staged run records (RSI-Anything workflow) 确认无人做，但属 FEATURE 非缺陷，
+  不在本轮"修缺陷" scope，按原计划另立项。
