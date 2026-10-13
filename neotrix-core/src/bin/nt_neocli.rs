@@ -202,8 +202,9 @@ enum Commands {
     /// 会话压缩规划：算该不该压、压多少（E2b）
     ///
     /// 规划层（`plan_compact`/`preview`）在 nt-neocli-rules 已绿；
-    /// 本子命令只做接线＋展示。执行走 `CompactionPipeline`（会话宿主侧），
-    /// CLI 不直接改会话状态 —— 与 `migrate --dry-run` 同构的诚实边界。
+    /// 本子命令只做接线＋展示。⛔ 会话落折执行器尚无：
+    /// `CompactionPipeline`（core gwt）管的是目标历史裁剪，不是会话轮折叠，
+    /// 名字同不等于语义同 —— 此前注释指错了路，已更正。执行器待设计（U5）。
     Compact {
         /// 当前轮数
         #[arg(long)]
@@ -1018,7 +1019,7 @@ fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool) ->
         } => {
             println!("will fold {fold_count} turns, keep latest {keep_count}");
             println!("checkpoint: {checkpoint:?}");
-            println!("（执行走 CompactionPipeline，本命令只规划不改状态）");
+            println!("（执行器待设计：本命令只规划不改状态；core 的 CompactionPipeline 管目标历史，不管会话折叠）");
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -1296,6 +1297,7 @@ fn cmd_permission() -> Result<ExitCode> {
     if current.is_none() {
         println!("  note         未配置：上表为各预设语义，生效值以后端缺省为准");
     }
+    println!("  note         本表只展示不执行：轮内放行以后端政策门为准（U6），预设门尚未接线");
     for w in warns {
         println!("  warn         {w}");
     }
