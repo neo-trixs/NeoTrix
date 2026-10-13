@@ -58,6 +58,7 @@ pub use plugins::nt_jev_agentjev::{AgentJevQuestion, NtJevAgentJev, DEFAULT_PORT
 pub use plugins::nt_orchestrator::{InferenceSource, NtOrchestrator, NtOrchestratorConfig, OrchestratorReport};
 pub use plugins::nt_eval_loop::{EvalAction, EvalLoopReport, NtEvalLoop};
 pub use plugins::nt_self_iterate::{NtSelfIterate, NtSelfIterateConfig, NtSelfIterateReport, RoundReport};
+pub use plugins::nt_conversation_budget::{BudgetPressure, ConversationBudget};
 pub use nt_crystal_task_fusion::{
     NtAnswerCluster, NtCrystalSubtask, NtCrystalTaskLoop, NtFusedAnswer, NtLlmReply,
     NtProgressSink, NtScoredAnswer, NtSubtaskRoute, NtTaskFusionError, NtTaskLoopConfig, NtTaskLoopReport, NtLlmAsk,
@@ -78,7 +79,7 @@ pub use plugins::{
     nt_multi_graph_memory, nt_archive_train, nt_awaken_loop, nt_cosmo_frames, nt_eval_loop,
     nt_graph_index, nt_hf_bridge, nt_huangji_atlas, nt_jev_agentjev, nt_jev_calibration,
     nt_orchestrator, nt_predict_loop, nt_premise_selector, nt_self_iterate, nt_train_export,
-    nt_observability,
+    nt_observability, nt_conversation_budget,
 };
 
 #[cfg(test)]
