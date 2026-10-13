@@ -89,6 +89,10 @@ pub struct DayUsage {
 }
 
 /// 用量账本。
+///
+/// ⛔ DEPRECATED（2026-10-14 裁决 T10）：本账本**无生产调用方**（`record`/`load`/
+// `render_usage` 只有单测在用；`neobot ledger` 显示走 SQLite `ledger_sums`）。
+/// 留一版不断编译（防外部引用），下版删。新代码记账走 `store.record_ledger`。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct UsageLedger {
     pub version: u32,
