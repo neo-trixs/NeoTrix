@@ -17,12 +17,14 @@
 //! 语义模型 (节点/边/类型) 与布局表现 (ASCII 框线 / Mermaid 文本) 分离。
 
 pub mod nt_audio_transform;
+pub mod nt_html_explainer;
 pub mod nt_image_transform;
 pub mod nt_text_transform;
 pub mod nt_transform_pipeline;
 pub mod nt_transform_types;
 
 pub use nt_audio_transform::*;
+pub use nt_html_explainer::*;
 pub use nt_image_transform::*;
 pub use nt_text_transform::*;
 pub use nt_transform_pipeline::*;
