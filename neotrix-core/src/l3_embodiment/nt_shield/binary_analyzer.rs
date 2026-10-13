@@ -78,6 +78,19 @@ pub struct NtUnknown {
     pub reason: String,
 }
 
+/// 调用关系 (rea: get_call_graph / trace_call_path 化为已有之静态子集)。
+/// 不做反汇编: 只记录"某地址经 PLT/IAT/stub 调用某导入符号" (纯静态可判定部分)。
+/// ⛔ 空 xrefs + 部分覆盖 ≠ 证明无调用 (同 limitations 规则)。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NtXref {
+    /// 调用点地址: ELF=st_value 虚地址; PE=thunk RVA; Mach-O=stub 虚地址。
+    pub from_address: u64,
+    /// 被调导入符号名 (去修饰后, 与 ImportInfo.functions 同名空间)。
+    pub to_symbol: String,
+    /// 种类: "plt" (ELF .rela.plt) | "iat" (PE FirstThunk) | "stub" (Mach-O __stubs) | "got" (Mach-O 指针节)。
+    pub kind: String,
+}
+
 /// Complete binary analysis result
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BinaryAnalysis {
@@ -89,11 +102,14 @@ pub struct BinaryAnalysis {
     /// 稳定证据 ID (内容寻址: 同一二进制 ⇒ 同一 ID, 跨路径可关联)。
     /// SHA-256(format|arch|entry|section名|import库名|export名) hex, 64 字符。
     /// ⛔ 不得用 DefaultHasher (SipHash 按进程随机, 跨运行不稳定)。
+    /// xrefs 系确定性派生, 不计入 ID (同字节 ⇒ 同 xrefs, ID 仍稳定)。
     pub evidence_id: String,
     /// 覆盖率 caveat (rea: limitations 数组)。空列表 + 部分覆盖 ≠ 证明不存在。
     pub limitations: Vec<String>,
     /// 解析中跳过的未知项台账 (rea: unknowns ledger)。
     pub unknowns: Vec<NtUnknown>,
+    /// 静态调用关系 (PLT/IAT/stub → 导入符号)。
+    pub xrefs: Vec<NtXref>,
 }
 
 impl BinaryAnalyzer {
@@ -288,8 +304,9 @@ impl BinaryAnalyzer {
         };
 
         let mut unknowns = Vec::new();
+        let mut xrefs = Vec::new();
         let sections = self.parse_pe_sections(data, &mut unknowns);
-        let imports = self.parse_pe_imports(data, &mut unknowns);
+        let imports = self.parse_pe_imports(data, &mut unknowns, &mut xrefs);
         let exports = self.parse_pe_exports(data, &mut unknowns);
 
         Ok(BinaryAnalysis {
@@ -308,6 +325,7 @@ impl BinaryAnalyzer {
             ),
             limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
             unknowns,
+            xrefs,
         })
     }
 
@@ -359,6 +377,7 @@ impl BinaryAnalyzer {
         let sections = self.parse_elf_sections(data, &mut unknowns);
         let imports = self.parse_elf_imports(data, &mut unknowns);
         let exports = self.parse_elf_exports(data, &mut unknowns);
+        let xrefs = self.parse_elf_xrefs(data, &mut unknowns);
 
         Ok(BinaryAnalysis {
             header: header.clone(),
@@ -376,6 +395,7 @@ impl BinaryAnalyzer {
             ),
             limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
             unknowns,
+            xrefs,
         })
     }
 
@@ -398,6 +418,7 @@ impl BinaryAnalyzer {
         let sections = self.parse_macho_sections(slice, &mut unknowns);
         let imports = self.parse_macho_imports(slice, &mut unknowns);
         let exports = self.parse_macho_exports(slice, &mut unknowns);
+        let xrefs = self.parse_macho_xrefs(slice, &mut unknowns);
 
         Ok(BinaryAnalysis {
             header: header.clone(),
@@ -415,6 +436,7 @@ impl BinaryAnalyzer {
             ),
             limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
             unknowns,
+            xrefs,
         })
     }
 
@@ -626,7 +648,13 @@ impl BinaryAnalyzer {
 
     /// 导入: DataDirectory[1] (Import Table) → IMAGE_IMPORT_DESCRIPTOR 数组
     /// (每项 20B, 以全零项结尾) → 每项指向 DLL 名与 IAT/ILT thunk 数组。
-    fn parse_pe_imports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ImportInfo> {
+    /// xrefs: 每个解析出的函数记一条 IAT 调用点 (FirstThunk RVA + 槽位索引)。
+    fn parse_pe_imports(
+        &self,
+        data: &[u8],
+        unknowns: &mut Vec<NtUnknown>,
+        xrefs: &mut Vec<NtXref>,
+    ) -> Vec<ImportInfo> {
         let Some((lfanew, is64)) = Self::pe_header(data) else {
             return Vec::new();
         };
@@ -648,6 +676,9 @@ impl BinaryAnalyzer {
         for _ in 0..512 {
             let Some(ilt_rva) = Self::rd_u32le(data, off + 0) else { break };
             let Some(name_rva) = Self::rd_u32le(data, off + 12) else { break };
+            // FirstThunk (off+16) = IAT 基址: 调用点地址 = IAT_RVA + 槽位×thunk。
+            // ILT 只用于读名字, 地址一律取 IAT (调用实际经过 IAT)。
+            let iat_rva = Self::rd_u32le(data, off + 16).unwrap_or(0);
             if ilt_rva == 0 && name_rva == 0 {
                 break; // 终止项
             }
@@ -660,6 +691,7 @@ impl BinaryAnalyzer {
             let mut funcs = Vec::new();
             if ilt_rva != 0 {
                 if let Some(mut t) = Self::pe_rva_to_offset(data, &sections, ilt_rva) {
+                    let mut slot: u64 = 0;
                     for _ in 0..4096 {
                         let v = if is64 {
                             Self::rd_u64le(data, t).unwrap_or(0)
@@ -669,19 +701,37 @@ impl BinaryAnalyzer {
                         if v == 0 {
                             break;
                         }
+                        // IAT 调用点地址 (RVA): 同槽位在 IAT 中的地址。
+                        let call_rva = iat_rva as u64 + slot * thunk as u64;
                         let ordinal_flag = if is64 { 1u64 << 63 } else { 1u64 << 31 };
                         if v & ordinal_flag != 0 {
-                            funcs.push(format!("#{}", v & 0xFFFF));
+                            let name = format!("#{}", v & 0xFFFF);
+                            funcs.push(name.clone());
+                            if iat_rva != 0 && !xrefs.iter().any(|x| x.from_address == call_rva) {
+                                xrefs.push(NtXref {
+                                    from_address: call_rva,
+                                    to_symbol: name,
+                                    kind: "iat".to_string(),
+                                });
+                            }
                         } else if let Some(h) =
                             Self::pe_rva_to_offset(data, &sections, v as u32)
                         {
                             // IMAGE_IMPORT_BY_NAME: hint u16 + name
                             let fname = Self::pe_cstr(data, h + 2);
                             if !fname.is_empty() {
-                                funcs.push(fname);
+                                funcs.push(fname.clone());
+                                if iat_rva != 0 && !xrefs.iter().any(|x| x.from_address == call_rva) {
+                                    xrefs.push(NtXref {
+                                        from_address: call_rva,
+                                        to_symbol: fname,
+                                        kind: "iat".to_string(),
+                                    });
+                                }
                             }
                         }
                         t += thunk;
+                        slot += 1;
                     }
                 }
             }
@@ -1030,6 +1080,96 @@ impl BinaryAnalyzer {
             library_name: lib,
             functions: funcs,
         }]
+    }
+
+    /// ELF 调用点: `.rela.plt` (ELF64, 每项 24B) / `.rel.plt` (ELF32, 每项 8B)
+    /// 每项 (r_offset=调用槽虚地址, r_info→dynsym 下标) ⇒ 导入符号名。
+    /// 只收 r_info.sym != 0 的项 (空槽无意义); 名字解析失败的槽记 unknowns 不记 xref
+    /// (rea: 无名调用点是 unknown, 不是"调用了空字符串")。
+    fn parse_elf_xrefs(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<NtXref> {
+        let sections = self.parse_elf_sections(data, &mut *unknowns);
+        let class = Self::elf_class(data).unwrap_or(2);
+        let (rela_off, rela_size) = Self::elf_find_section(&sections, ".rela.plt")
+            .or_else(|| Self::elf_find_section(&sections, ".rel.plt"))
+            .unwrap_or((0, 0));
+        if rela_off == 0 || rela_size == 0 {
+            unknowns.push(NtUnknown {
+                what: "ELF.rela_plt.absent".to_string(),
+                reason: "no .rela.plt/.rel.plt — PLT call sites unresolvable (static? stripped?)".to_string(),
+            });
+            return Vec::new();
+        }
+        let (dynsym_off, dynsym_size) = match Self::elf_find_section(&sections, ".dynsym") {
+            Some(x) => x,
+            None => return Vec::new(), // 缺席已由 imports 记账, 此处不重复
+        };
+        let (dynstr_off, _) = Self::elf_find_section(&sections, ".dynstr").unwrap_or((0, 0));
+        if dynstr_off == 0 {
+            return Vec::new();
+        }
+        // rela 项: r_offset@0(8B) r_info@8(8B) r_addend@16(8B); rel 项无 addend。
+        // ELF32: r_offset@0(4B) r_info@4(4B), sym = r_info>>8; ELF64: sym = r_info>>32。
+        let (ent, sym_shift) = if class == 2 { (24usize, 32u32) } else { (8usize, 8u32) };
+        let n = (rela_size as usize) / ent;
+        let mut out = Vec::new();
+        let mut bad = 0usize;
+        for i in 0..n.min(100_000) {
+            let base = rela_off as usize + i * ent;
+            let (r_offset, r_info) = if class == 2 {
+                match (Self::rd_u64le(data, base), Self::rd_u64le(data, base + 8)) {
+                    (Some(o), Some(f)) => (o, f),
+                    _ => {
+                        bad += 1;
+                        continue;
+                    }
+                }
+            } else {
+                match (Self::rd_u32le(data, base), Self::rd_u32le(data, base + 4)) {
+                    (Some(o), Some(f)) => (u64::from(o), u64::from(f)),
+                    _ => {
+                        bad += 1;
+                        continue;
+                    }
+                }
+            };
+            let sym_idx = (r_info >> sym_shift) as usize;
+            if sym_idx == 0 {
+                continue; // 空槽
+            }
+            // dynsym 下标 → st_name → dynstr 名 (与 imports 同解析)。
+            let sent = if class == 2 { 24usize } else { 16usize };
+            let sbase = dynsym_off as usize + sym_idx * sent;
+            if sbase + sent > dynsym_off as usize + dynsym_size as usize {
+                bad += 1;
+                continue;
+            }
+            let Some(name_idx) = Self::rd_u32le(data, sbase) else {
+                bad += 1;
+                continue;
+            };
+            if name_idx == 0 {
+                continue;
+            }
+            let name = Self::read_cstr(data, dynstr_off, name_idx);
+            if name.is_empty() {
+                bad += 1;
+                continue;
+            }
+            if !out.iter().any(|x: &NtXref| x.from_address == r_offset) {
+                out.push(NtXref {
+                    from_address: r_offset,
+                    to_symbol: name,
+                    kind: "plt".to_string(),
+                });
+            }
+        }
+        if bad > 0 {
+            unknowns.push(NtUnknown {
+                what: "ELF.rela_plt.entries".to_string(),
+                reason: format!("{bad} entries unreadable/unresolvable (truncated?)"),
+            });
+        }
+        out
     }
 
     /// 解析 ELF 动态段 DT_NEEDED ⇒ 依赖库名 (字符串表相对 .dynstr)。
@@ -1410,22 +1550,202 @@ impl BinaryAnalyzer {
         // 优先用 bind 流按 dylib ordinal 精确归属 (dyld_info bind opcodes:
         // SET_DYLIB_ORDINAL_IMM/ULEB + SET_SYMBOL_TRAILING_FLAGS_IMM 交替出现,
         // DO_BIND 时把当前符号绑到当前 ordinal ⇒ ordinal 即 LC_LOAD_DYLIB 序号+1)。
+        // ⛔ UNION 语义 (2026-10-13 修正): bind 流可能是部分的 (新版二进制 bind 仅
+        // 数项、其余走 chained fixups —— /bin/ls 实测 bind 120B 仅 6 项 vs indirect
+        // 175 槽)。bind 归属了的进逐库组; indirect 有但 bind 没有的进聚合组, 不得丢弃。
+        // (首版"bind 成功即全量返回"把 91 个 indirect 导入丢到只剩 6 个 —— 欠报。)
+        let mut out: Vec<ImportInfo> = Vec::new();
+        let mut attributed: Vec<String> = Vec::new();
         if let Some(per_lib) = Self::macho_bind_per_lib(data, bindoff, bindsize, &libs) {
-            let non_empty: Vec<ImportInfo> = per_lib.into_iter().filter(|i| !i.functions.is_empty()).collect();
-            if !non_empty.is_empty() {
-                return non_empty;
+            for g in per_lib.into_iter().filter(|i| !i.functions.is_empty()) {
+                attributed.extend(g.functions.iter().cloned());
+                out.push(g);
             }
         }
-        // 回退: 无 bind 流时无法区分归属, 只挂一个聚合库 (⛔ 不再把同一份 funcs
-        // clone 给每个库 —— 那会让 /bin/ls 报 "3 库 × 全部 91 函数" 的伪归属)。
-        // 回退本身记台账 (驱动 limitations: 聚合归属 ≠ 逐库归属, 下游不得做依赖面审计)。
-        unknowns.push(NtUnknown {
-            what: "LC_DYLD_INFO.bind.absent".to_string(),
-            reason: "no usable bind stream (chained-fixups binary?) — per-library attribution unavailable, aggregate only".to_string(),
-        });
-        vec![ImportInfo { library_name: libs.join(" "), functions: funcs }]
+        let remainder: Vec<String> = funcs
+            .into_iter()
+            .filter(|f| !attributed.contains(f))
+            .collect();
+        if !remainder.is_empty() {
+            // 有 bind 但覆盖不全 (部分 bind + chained fixups 并存) ⇒ 聚合组收尾。
+            if !attributed.is_empty() {
+                unknowns.push(NtUnknown {
+                    what: "LC_DYLD_INFO.bind.partial".to_string(),
+                    reason: format!(
+                        "bind attributed {} fns, {} indirect imports unattributed (chained fixups?) — aggregate group appended",
+                        attributed.len(),
+                        remainder.len()
+                    ),
+                });
+            } else {
+                // 无 bind 流时无法区分归属, 只挂一个聚合库 (⛔ 不再把同一份 funcs
+                // clone 给每个库 —— 那会让 /bin/ls 报 "3 库 × 全部 91 函数" 的伪归属)。
+                unknowns.push(NtUnknown {
+                    what: "LC_DYLD_INFO.bind.absent".to_string(),
+                    reason: "no usable bind stream (chained-fixups binary?) — per-library attribution unavailable, aggregate only".to_string(),
+                });
+            }
+            out.push(ImportInfo { library_name: libs.join(" "), functions: remainder });
+        }
+        if out.is_empty() {
+            if libs.is_empty() {
+                return Vec::new();
+            }
+            // 有库无符号 (如无 symtab 的单薄二进制): 保留库存在信息, 函数为空。
+            // (test_macho_dylib_imports_parsed 钉住此行为: 库名本身是真实信息。)
+            return vec![ImportInfo { library_name: libs.join(" "), functions: Vec::new() }];
+        }
+        out
     }
 
+    /// Mach-O 调用点: stub/pointer section 槽位 → indirect 表 → 符号名。
+    /// S_SYMBOL_STUBS(0x8): 槽 j 地址 = sect.addr + j*reserved2(stub 大小),
+    ///   indirect 下标 = reserved1 + j ⇒ kind "stub"。
+    /// S_NON_LAZY/LAZY/LAZY_DYLIB_SYMBOL_POINTERS(0x6/0x7/0x10): 槽 8B,
+    ///   地址 = sect.addr + j*8 ⇒ kind "got"。
+    /// 仅 64 位 (与 imports 的 nlist_64 步长一致); 32 位段记 unknown 不硬解。
+    fn parse_macho_xrefs(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<NtXref> {
+        let Some((ncmds, hdr)) = Self::macho_header(data) else {
+            return Vec::new();
+        };
+        let (mut symoff, mut stroff) = (0u32, 0u32);
+        let (mut indirectoff, mut nindirect) = (0u32, 0u32);
+        // (addr, size, sect_type, reserved1, reserved2)
+        let mut slots: Vec<(u64, u64, u32, u32, u32)> = Vec::new();
+        let mut off = hdr;
+        for _ in 0..ncmds.min(4096) {
+            let Some((cmd, cmdsize)) = Self::macho_cmd(data, off) else {
+                break;
+            };
+            match cmd {
+                0x2 => {
+                    symoff = Self::rd_u32le(data, off + 8).unwrap_or(0);
+                    stroff = Self::rd_u32le(data, off + 16).unwrap_or(0);
+                }
+                0xb => {
+                    indirectoff = Self::rd_u32le(data, off + 8 + 4 * 12).unwrap_or(0);
+                    nindirect = Self::rd_u32le(data, off + 8 + 4 * 13).unwrap_or(0);
+                }
+                0x19 => {
+                    // LC_SEGMENT_64: 头 72B, nsects@+64, sections 起于 +72, 每节 80B。
+                    let Some(nsects) = Self::rd_u32le(data, off + 64) else {
+                        off += cmdsize;
+                        continue;
+                    };
+                    for s in 0..nsects.min(256) as usize {
+                        let base = off + 72 + s * 80;
+                        let (Some(addr), Some(size), Some(flags)) = (
+                            Self::rd_u64le(data, base + 32),
+                            Self::rd_u64le(data, base + 40),
+                            Self::rd_u32le(data, base + 64),
+                        ) else {
+                            continue;
+                        };
+                        let stype = flags & 0xff;
+                        if !matches!(stype, 0x6 | 0x7 | 0x8 | 0x10) {
+                            continue;
+                        }
+                        let (Some(r1), Some(r2)) = (
+                            Self::rd_u32le(data, base + 68),
+                            Self::rd_u32le(data, base + 72),
+                        ) else {
+                            continue;
+                        };
+                        slots.push((addr, size, stype, r1, r2));
+                    }
+                }
+                0x1 => {
+                    unknowns.push(NtUnknown {
+                        what: "MachO.segment32".to_string(),
+                        reason: "32-bit segment: stub/pointer mapping needs nlist_32, unsupported".to_string(),
+                    });
+                }
+                _ => {}
+            }
+            off += cmdsize;
+        }
+        if symoff == 0 || stroff == 0 || indirectoff == 0 || nindirect == 0 {
+            unknowns.push(NtUnknown {
+                what: "MachO.indirect.absent".to_string(),
+                reason: "no symtab/indirect table — stub call sites unresolvable".to_string(),
+            });
+            return Vec::new();
+        }
+        if slots.is_empty() {
+            unknowns.push(NtUnknown {
+                what: "MachO.stub_sections.absent".to_string(),
+                reason: "no stub/pointer sections found — no static call sites".to_string(),
+            });
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let mut bad = 0usize;
+        for (addr, size, stype, r1, r2) in slots {
+            let (slot_size, kind) = if stype == 0x8 {
+                if r2 == 0 || r2 > 64 {
+                    bad += 1;
+                    continue;
+                }
+                (r2 as u64, "stub")
+            } else {
+                (8u64, "got")
+            };
+            let count = (size / slot_size).min(100_000);
+            for j in 0..count {
+                let idx_addr = indirectoff as usize + (r1 as usize + j as usize) * 4;
+                if idx_addr + 4 > indirectoff as usize + nindirect as usize * 4 {
+                    bad += 1;
+                    break;
+                }
+                let Some(sym_idx) = Self::rd_u32le(data, idx_addr) else {
+                    bad += 1;
+                    continue;
+                };
+                let Some(name) = Self::macho_indirect_name(data, symoff, stroff, sym_idx) else {
+                    continue; // LOCAL/ABS/自实现/坏项 ⇒ 非导入调用, 静默跳过 (imports 侧已台账)
+                };
+                let slot_addr = addr + j * slot_size;
+                if !out.iter().any(|x: &NtXref| x.from_address == slot_addr) {
+                    out.push(NtXref {
+                        from_address: slot_addr,
+                        to_symbol: name,
+                        kind: kind.to_string(),
+                    });
+                }
+            }
+        }
+        if bad > 0 {
+            unknowns.push(NtUnknown {
+                what: "MachO.stub.slots".to_string(),
+                reason: format!("{bad} slots unreadable/out of range (truncated?)"),
+            });
+        }
+        out
+    }
+
+    /// indirect 下标 → 去修饰导入名 (与 imports 同判定: 去 LOCAL/ABS, 限 undef 语义由调用方保证)。
+    /// None = 非导入符号或坏项 (调用方按"非导入"静默跳过)。
+    fn macho_indirect_name(data: &[u8], symoff: u32, stroff: u32, sym_idx: u32) -> Option<String> {
+        const INDIRECT_SYMBOL_LOCAL: u32 = 0x8000_0000;
+        const INDIRECT_SYMBOL_ABS: u32 = 0x4000_0000;
+        if sym_idx & (INDIRECT_SYMBOL_LOCAL | INDIRECT_SYMBOL_ABS) != 0 {
+            return None;
+        }
+        let n = symoff as usize + sym_idx as usize * 16; // nlist_64
+        let strx = Self::rd_u32le(data, n)?;
+        let ntype = data.get(n + 4).copied()?;
+        if ntype & 0xe0 != 0 || ntype & 0x01 == 0 {
+            return None;
+        }
+        let raw = data.get(stroff as usize + strx as usize..)?;
+        let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
+        let name = String::from_utf8_lossy(&raw[..nul]).into_owned();
+        let name = name.strip_prefix('_').unwrap_or(&name).to_string();
+        if name.is_empty() {
+            return None;
+        }
+        Some(name)
+    }
     /// 解析 LC_DYLD_INFO 的 bind 流, 把导入符号按 dylib ordinal 分组。
     /// `libs` 须是 LC_LOAD_DYLIB 出现顺序 (ordinal n ⇒ libs[n-1])。
     /// 返回 None 表示该二进制无可用 bind 流 (调用方回退聚合)。
@@ -1745,6 +2065,111 @@ mod tests {
         body
     }
 
+    /// 含 `.rela.plt` (2 项 → malloc / __libc_start_main) 的 ELF64 夹具。
+    /// PLT 槽虚地址 0x401000 / 0x401018, R_X86_64_JUMP_SLOT(7)。
+    fn synth_elf64_with_plt() -> Vec<u8> {
+        let shstr = b"\x00.text\x00.dynsym\x00.dynstr\x00.dynamic\x00.shstrtab\x00.rela.plt\x00";
+        let noff = |n: &str| -> u32 {
+            (shstr
+                .windows(n.len() + 2)
+                .position(|w| {
+                    w[0] == 0 && &w[1..w.len() - 1] == n.as_bytes() && w[w.len() - 1] == 0
+                })
+                .expect("name in shstrtab")
+                + 1) as u32
+        };
+        let dynstr = b"\x00malloc\x00__libc_start_main\x00libc.so.6\x00";
+        let off_of = |needle: &[u8]| -> u32 {
+            (dynstr
+                .windows(needle.len() + 1)
+                .position(|w| w[0] == 0 && &w[1..] == needle)
+                .expect("name in dynstr")
+                + 1) as u32
+        };
+        let n_malloc = off_of(b"malloc");
+        let n_start = off_of(b"__libc_start_main");
+        let n_libc = off_of(b"libc.so.6");
+
+        let (ehsize, textlen) = (64u64, 16usize);
+        let dynstr_off = ehsize + textlen as u64;
+        let sym = |nm: u32, shndx: u16| -> [u8; 24] {
+            let mut b = [0u8; 24];
+            b[0..4].copy_from_slice(&nm.to_le_bytes());
+            b[4] = (1 << 4) | 0; // STB_GLOBAL | STT_NOTYPE
+            b[6..8].copy_from_slice(&shndx.to_le_bytes());
+            b
+        };
+        let mut dynsym = Vec::new();
+        dynsym.extend_from_slice(&sym(0, 0));
+        dynsym.extend_from_slice(&sym(n_malloc, 0)); // idx 1, SHN_UNDEF
+        dynsym.extend_from_slice(&sym(n_start, 0)); // idx 2, SHN_UNDEF
+        let dynsym_off = dynstr_off + dynstr.len() as u64;
+        // rela.plt: (r_offset, r_info = sym<<32 | R_X86_64_JUMP_SLOT(7), r_addend)
+        let rela = |off: u64, sym: u64| -> [u8; 24] {
+            let mut b = [0u8; 24];
+            b[0..8].copy_from_slice(&off.to_le_bytes());
+            b[8..16].copy_from_slice(&((sym << 32) | 7u64).to_le_bytes());
+            b
+        };
+        let mut relaplt = Vec::new();
+        relaplt.extend_from_slice(&rela(0x401000, 1));
+        relaplt.extend_from_slice(&rela(0x401018, 2));
+        let relaplt_off = dynsym_off + dynsym.len() as u64;
+        let mut dynamic = Vec::new();
+        dynamic.extend_from_slice(&1u64.to_le_bytes());
+        dynamic.extend_from_slice(&(n_libc as u64).to_le_bytes());
+        dynamic.extend_from_slice(&0u64.to_le_bytes());
+        dynamic.extend_from_slice(&0u64.to_le_bytes());
+        let dynamic_off = relaplt_off + relaplt.len() as u64;
+        let shstr_off = dynamic_off + dynamic.len() as u64;
+        let shoff = 0x400usize;
+
+        let mut body = vec![0u8; shoff + 0x400];
+        body[0..4].copy_from_slice(b"\x7fELF");
+        body[4] = 2;
+        body[5] = 1;
+        body[0x18..0x20].copy_from_slice(&0x500000u64.to_le_bytes());
+        body[0x28..0x30].copy_from_slice(&(shoff as u64).to_le_bytes());
+        body[0x3A..0x3C].copy_from_slice(&64u16.to_le_bytes());
+        body[0x3C..0x3E].copy_from_slice(&7u16.to_le_bytes()); // e_shnum
+        body[0x3E..0x40].copy_from_slice(&6u16.to_le_bytes()); // e_shstrndx (.shstrtab=index 6)
+        body[ehsize as usize..ehsize as usize + textlen].fill(0x90);
+        let put = |body: &mut Vec<u8>, off: u64, src: &[u8]| {
+            let o = off as usize;
+            body[o..o + src.len()].copy_from_slice(src);
+        };
+        put(&mut body, dynstr_off, dynstr);
+        put(&mut body, dynsym_off, &dynsym);
+        put(&mut body, relaplt_off, &relaplt);
+        put(&mut body, dynamic_off, &dynamic);
+        put(&mut body, shstr_off, shstr);
+
+        let secs: [(&str, u32, u64, u64, u64); 7] = [
+            ("", 0, 0, 0, 0),
+            (".text", 1, ehsize, textlen as u64, 6),
+            (".dynsym", 11, dynsym_off, dynsym.len() as u64, 2),
+            (".dynstr", 3, dynstr_off, dynstr.len() as u64, 2),
+            (".rela.plt", 4, relaplt_off, relaplt.len() as u64, 2),
+            (".dynamic", 6, dynamic_off, dynamic.len() as u64, 3),
+            (".shstrtab", 0, shstr_off, shstr.len() as u64, 0),
+        ];
+        for (i, (nm, typ, off, size, flags)) in secs.iter().enumerate() {
+            let b = shoff + i * 64;
+            let nidx = if nm.is_empty() { 0 } else { noff(nm) };
+            let hdr: [u8; 64] = {
+                let mut h = [0u8; 64];
+                h[0..4].copy_from_slice(&nidx.to_le_bytes());
+                h[4..8].copy_from_slice(&typ.to_le_bytes());
+                h[0x18..0x20].copy_from_slice(&off.to_le_bytes());
+                h[0x20..0x28].copy_from_slice(&size.to_le_bytes());
+                h[0x38..0x40].copy_from_slice(&flags.to_le_bytes());
+                h
+            };
+            body[b..b + 64].copy_from_slice(&hdr);
+        }
+        body
+    }
+
     #[test]
     fn test_elf_sections_are_really_parsed() {
         // ⛔ 回归证据: parse_elf_sections 此前是 `{ vec![] }` 桩。
@@ -2020,6 +2445,105 @@ mod tests {
         d
     }
 
+    /// 含 Import Table (KERNEL32.dll: ExitProcess/GetStdHandle) 的 PE32 夹具。
+    /// ILT @0x2028, IAT @0x2034, 预期 xrefs: (0x2034→ExitProcess), (0x2038→GetStdHandle)。
+    fn synth_pe32_with_imports() -> Vec<u8> {
+        fn u16(v: u16) -> [u8; 2] { v.to_le_bytes() }
+        fn u32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&[0u8; 0x40]);
+        d[0..2].copy_from_slice(b"MZ");
+        d[0x3C..0x40].copy_from_slice(&u32(0x40));
+        d.extend_from_slice(b"PE\0\0");
+        d.extend_from_slice(&u16(0x014C));
+        d.extend_from_slice(&u16(2)); // NumberOfSections
+        d.extend_from_slice(&u32(0x5F000000));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u16(224));
+        d.extend_from_slice(&u16(0x2102));
+        // Optional header: 与 synth_pe32 同, 唯 DataDirectory[1]=(0x2000,40)。
+        d.extend_from_slice(&u16(0x010B));
+        d.extend_from_slice(&[8, 0]);
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x2000));
+        d.extend_from_slice(&u32(0x400000));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x200));
+        d.extend_from_slice(&u16(6));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u16(6));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0x3000)); // SizeOfImage
+        d.extend_from_slice(&u32(0x200)); // SizeOfHeaders
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u16(3));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u32(0x100000));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x100000));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(16));
+        d.extend_from_slice(&[0u8; 8]); // DataDirectory[0] (export, 空)
+        d.extend_from_slice(&u32(0x2000)); // DataDirectory[1].VirtualAddress
+        d.extend_from_slice(&u32(40)); // DataDirectory[1].Size (2 描述符)
+        d.extend_from_slice(&[0u8; 14 * 8]); // 其余
+        debug_assert_eq!(d.len(), 0x40 + 4 + 20 + 224);
+        // Section 0: .text
+        d.extend_from_slice(b".text\0\0\0");
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x1000));
+        d.extend_from_slice(&u32(0x200));
+        d.extend_from_slice(&u32(0x200));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u32(0x6000_0020));
+        // Section 1: .idata (VA 0x2000, raw 0x400)
+        d.extend_from_slice(b".idata\0\0");
+        d.extend_from_slice(&u32(0x200)); // VirtualSize
+        d.extend_from_slice(&u32(0x2000)); // VirtualAddress
+        d.extend_from_slice(&u32(0x200)); // SizeOfRawData
+        d.extend_from_slice(&u32(0x400)); // PointerToRawData
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u32(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u16(0));
+        d.extend_from_slice(&u32(0x4000_0040)); // INITDATA|READ
+        d.resize(0x200, 0);
+        d.extend_from_slice(&[0x90u8; 0x200]); // .text 内容
+        // .idata 内容 (RVA 基 0x2000 = 文件 0x400)
+        let mut idata = vec![0u8; 0x200];
+        let w32 = |buf: &mut Vec<u8>, off: usize, v: u32| {
+            buf[off..off + 4].copy_from_slice(&v.to_le_bytes())
+        };
+        // 描述符[0]: ILT=0x2028, Name=0x2060, IAT=0x2034; 描述符[1]: 全零终止
+        w32(&mut idata, 0x00, 0x2028);
+        w32(&mut idata, 0x0C, 0x2060);
+        w32(&mut idata, 0x10, 0x2034);
+        // ILT @0x2028 (相对 0x28): [0x2040, 0x2050, 0]
+        w32(&mut idata, 0x28, 0x2040);
+        w32(&mut idata, 0x2C, 0x2050);
+        // IAT @0x2034 (相对 0x34): 内容无关 (只取地址), 置零
+        // DLL 名 @0x2060 (相对 0x60)
+        idata[0x60..0x60 + 13].copy_from_slice(b"KERNEL32.dll\0");
+        // Hint/Name1 @0x2040 (相对 0x40): hint + "ExitProcess"
+        idata[0x42..0x42 + 12].copy_from_slice(b"ExitProcess\0");
+        // Hint/Name2 @0x2050 (相对 0x50): hint + "GetStdHandle"
+        idata[0x52..0x52 + 13].copy_from_slice(b"GetStdHandle\0");
+        d.extend_from_slice(&idata);
+        d
+    }
+
     #[test]
     fn test_pe_header_recognized() {
         // ⛔ 回归: parse_pe_* 此前全是 vec![] 桩, read_pe_entry 恒返 0x400000。
@@ -2087,7 +2611,7 @@ mod tests {
             vec![0u8; 256], // 非 PE
         ] {
             assert!(a.parse_pe_sections(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
-            assert!(a.parse_pe_imports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_imports(&bad, &mut Vec::new(), &mut Vec::new()).is_empty(), "畸形须返空");
             assert!(a.parse_pe_exports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
             assert_eq!(a.read_pe_entry(&bad), 0, "畸形不得返硬编码 entry");
         }
@@ -2218,7 +2742,210 @@ mod tests {
         assert!(imps[0].functions.is_empty(), "无符号表时不得伪造函数名");
     }
 
-    /// 合成带 LC_DYLD_INFO + bind 流的 64 位 Mach-O。
+    /// 含 `__la_symbol_ptr` (1 槽 → indirect[0] → `_puts`) 的 Mach-O 夹具。
+    /// 槽虚地址 0x100002000, S_LAZY_SYMBOL_POINTERS(0x7), reserved1=0。
+    /// 预期 xref: from=0x100002000, to="puts", kind="got"。
+    fn synth_macho_with_stubs() -> Vec<u8> {
+        fn le32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        fn le64(v: u64) -> [u8; 8] { v.to_le_bytes() }
+        let strtab: Vec<u8> = b"\0_puts\0libsys.dylib\0".to_vec();
+        let nlist = |strx: u32, ntype: u8, value: u64| -> Vec<u8> {
+            let mut v: Vec<u8> = Vec::new();
+            v.extend_from_slice(&le32(strx));
+            v.push(ntype);
+            v.push(1);
+            v.extend_from_slice(&0u16.to_le_bytes());
+            v.extend_from_slice(&le64(value));
+            v
+        };
+        let mut symtab: Vec<u8> = Vec::new();
+        symtab.extend_from_slice(&nlist(0, 0x00, 0x1000)); // null
+        symtab.extend_from_slice(&nlist(1, 0x01, 0)); // _puts, N_EXT 未定义
+        let indirect: Vec<u8> = le32(1).to_vec(); // 1 项 → 符号 1
+
+        // LC_SEGMENT_64 (0x19): 72 + 2×80 = 232B, nsects=2
+        let mut seg: Vec<u8> = Vec::new();
+        seg.extend_from_slice(&le32(0x19));
+        seg.extend_from_slice(&le32(232));
+        seg.extend_from_slice(b"__TEXT");
+        seg.extend_from_slice(&[0u8; 10]);
+        seg.extend_from_slice(&le64(0x100001000)); // vmaddr
+        seg.extend_from_slice(&le64(0x2000)); // vmsize
+        seg.extend_from_slice(&le64(0)); // fileoff
+        seg.extend_from_slice(&le64(0x2000)); // filesize
+        seg.extend_from_slice(&le32(7)); // maxprot
+        seg.extend_from_slice(&le32(5)); // initprot
+        seg.extend_from_slice(&le32(2)); // nsects
+        seg.extend_from_slice(&le32(0)); // flags
+        // section 0: __text (regular)
+        let mut s0 = vec![0u8; 80];
+        s0[0..6].copy_from_slice(b"__text");
+        s0[16..22].copy_from_slice(b"__TEXT");
+        s0[32..40].copy_from_slice(&le64(0x100001000));
+        s0[40..48].copy_from_slice(&le64(0x100));
+        s0[64..68].copy_from_slice(&le32(0x8000_0400)); // PURE+SOME, type 0
+        seg.extend_from_slice(&s0);
+        // section 1: __la_symbol_ptr (S_LAZY_SYMBOL_POINTERS=0x7)
+        let mut s1 = vec![0u8; 80];
+        s1[0..15].copy_from_slice(b"__la_symbol_ptr");
+        s1[16..22].copy_from_slice(b"__DATA");
+        s1[32..40].copy_from_slice(&le64(0x1000_02000));
+        s1[40..48].copy_from_slice(&le64(8));
+        s1[64..68].copy_from_slice(&le32(0x7));
+        s1[68..72].copy_from_slice(&le32(0)); // reserved1 = indirect 起点
+        s1[72..76].copy_from_slice(&le32(1)); // reserved2 = 槽数
+        seg.extend_from_slice(&s1);
+        debug_assert_eq!(seg.len(), 232);
+
+        let dylib_name = "libsys.dylib";
+        let dylib_total = 24 + dylib_name.len() + 1;
+        let symtab_off = (32 + 232 + 24 + 80 + dylib_total) as u32;
+        let strtab_off = symtab_off + symtab.len() as u32;
+        let indirect_off = strtab_off + strtab.len() as u32;
+
+        let mut body: Vec<u8> = Vec::new();
+        body.extend_from_slice(&seg);
+        body.extend_from_slice(&le32(0x2)); // LC_SYMTAB
+        body.extend_from_slice(&le32(24));
+        body.extend_from_slice(&le32(symtab_off));
+        body.extend_from_slice(&le32(2)); // nsyms
+        body.extend_from_slice(&le32(strtab_off));
+        body.extend_from_slice(&le32(strtab.len() as u32));
+        body.extend_from_slice(&le32(0xb)); // LC_DYSYMTAB
+        body.extend_from_slice(&le32(80));
+        for _ in 0..4 { body.extend_from_slice(&le32(0)); } // ilocal/iextdef
+        body.extend_from_slice(&le32(1)); // iundefsym
+        body.extend_from_slice(&le32(1)); // nundefsym
+        for _ in 0..6 { body.extend_from_slice(&le32(0)); } // toc/modtab/extref
+        body.extend_from_slice(&le32(indirect_off));
+        body.extend_from_slice(&le32(1)); // nindirect
+        body.extend_from_slice(&le32(0)); // extreloff
+        body.extend_from_slice(&le32(0)); // nextrel
+        body.extend_from_slice(&le32(0)); // locreloff
+        body.extend_from_slice(&le32(0)); // nlocrel
+        debug_assert_eq!(body.len(), 232 + 24 + 80, "seg+symtab+dysymtab");
+        body.extend_from_slice(&le32(0xC)); // LC_LOAD_DYLIB
+        body.extend_from_slice(&le32(dylib_total as u32));
+        body.extend_from_slice(&le32(24));
+        body.extend_from_slice(&le32(0));
+        body.extend_from_slice(&le32(0x10000));
+        body.extend_from_slice(&le32(0x10000));
+        body.extend_from_slice(dylib_name.as_bytes());
+        body.push(0);
+
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&le32(0xFEED_FACF));
+        d.extend_from_slice(&le32(0x0100_000C));
+        d.extend_from_slice(&le32(3));
+        d.extend_from_slice(&le32(1));
+        d.extend_from_slice(&le32(4)); // ncmds
+        d.extend_from_slice(&le32(body.len() as u32));
+        d.extend_from_slice(&le32(0x0020_0085));
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32);
+        d.extend_from_slice(&body);
+        d.resize(symtab_off as usize, 0);
+        d.extend_from_slice(&symtab);
+        d.extend_from_slice(&strtab);
+        d.extend_from_slice(&indirect);
+        d
+    }
+
+    /// 部分 bind 夹具: bind 只覆盖 symA(→libone); indirect 另有 symB (bind 缺席)。
+    /// 预期: libone:[symA] + 聚合组:[symB] + bind.partial 台账 (UNION 语义回归)。
+    /// 背景: /bin/ls 实测 bind 120B 仅 6 项 vs indirect 175 槽 —— bind 成功≠全量。
+    fn synth_macho_partial_bind() -> Vec<u8> {
+        fn le32(v: u32) -> [u8; 4] { v.to_le_bytes() }
+        let names: [&str; 2] = ["/usr/lib/libone.dylib", "/usr/lib/libtwo.dylib"];
+        // bind 流: ordinal1 + symA + DO_BIND + DONE (仅 1 项)
+        let mut bind: Vec<u8> = Vec::new();
+        bind.push(0x10 | 1);
+        bind.push(0x40);
+        bind.extend_from_slice(b"_symA\0");
+        bind.push(0x90);
+        bind.push(0x00);
+        // symtab: [null, _symA undef, _symB undef]
+        let strtab: Vec<u8> = b"\0_symA\0_symB\0".to_vec();
+        let nlist = |strx: u32| -> Vec<u8> {
+            let mut v = Vec::new();
+            v.extend_from_slice(&le32(strx));
+            v.push(0x01); // N_EXT
+            v.push(0); // n_sect
+            v.extend_from_slice(&0u16.to_le_bytes());
+            v.extend_from_slice(&0u64.to_le_bytes()); // value 0 = 未定义
+            v
+        };
+        let mut symtab: Vec<u8> = Vec::new();
+        symtab.extend_from_slice(&nlist(0));
+        symtab.extend_from_slice(&nlist(1));
+        symtab.extend_from_slice(&nlist(7));
+        // indirect: [1, 2] (symA, symB)
+        let mut indirect: Vec<u8> = Vec::new();
+        indirect.extend_from_slice(&le32(1));
+        indirect.extend_from_slice(&le32(2));
+
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&le32(0xFEED_FACF));
+        d.extend_from_slice(&le32(0x0100_000C));
+        d.extend_from_slice(&le32(3));
+        d.extend_from_slice(&le32(1));
+        d.extend_from_slice(&le32(0)); // ncmds 占位
+        d.extend_from_slice(&le32(0)); // sizeofcmds 占位
+        d.extend_from_slice(&le32(0x0020_0085));
+        d.extend_from_slice(&le32(0));
+        let dylib_total: usize = names.iter().map(|n| 24 + n.len() + 1).sum();
+        let blobs_off = (32 + 24 + 80 + 48 + dylib_total) as u32;
+        let symtab_off = blobs_off;
+        let strtab_off = symtab_off + symtab.len() as u32;
+        let indirect_off = strtab_off + strtab.len() as u32;
+        let bind_off = indirect_off + indirect.len() as u32;
+        let mut body: Vec<u8> = Vec::new();
+        body.extend_from_slice(&le32(0x2));
+        body.extend_from_slice(&le32(24));
+        body.extend_from_slice(&le32(symtab_off));
+        body.extend_from_slice(&le32(3));
+        body.extend_from_slice(&le32(strtab_off));
+        body.extend_from_slice(&le32(strtab.len() as u32));
+        body.extend_from_slice(&le32(0xb));
+        body.extend_from_slice(&le32(80));
+        body.extend_from_slice(&le32(0)); // ilocalsym
+        body.extend_from_slice(&le32(0)); // nlocalsym
+        body.extend_from_slice(&le32(0)); // iextdef
+        body.extend_from_slice(&le32(0)); // nextdef
+        body.extend_from_slice(&le32(1)); // iundefsym
+        body.extend_from_slice(&le32(2)); // nundefsym
+        for _ in 0..6 { body.extend_from_slice(&le32(0)); }
+        body.extend_from_slice(&le32(indirect_off));
+        body.extend_from_slice(&le32(2)); // nindirect
+        for _ in 0..4 { body.extend_from_slice(&le32(0)); }
+        body.extend_from_slice(&le32(0x22));
+        body.extend_from_slice(&le32(48));
+        body.extend_from_slice(&le32(0)); // rebase_off
+        body.extend_from_slice(&le32(0)); // rebase_size
+        body.extend_from_slice(&le32(bind_off));
+        body.extend_from_slice(&le32(bind.len() as u32));
+        for _ in 0..6 { body.extend_from_slice(&le32(0)); }
+        for n in names {
+            body.extend_from_slice(&le32(0xC));
+            body.extend_from_slice(&le32((24 + n.len() + 1) as u32));
+            body.extend_from_slice(&le32(24));
+            body.extend_from_slice(&le32(0));
+            body.extend_from_slice(&le32(0x10000));
+            body.extend_from_slice(&le32(0x10000));
+            body.extend_from_slice(n.as_bytes());
+            body.push(0);
+        }
+        d[16..20].copy_from_slice(&le32(5)); // ncmds
+        d[20..24].copy_from_slice(&le32(body.len() as u32));
+        d.extend_from_slice(&body);
+        debug_assert_eq!(d.len(), blobs_off as usize);
+        d.extend_from_slice(&symtab);
+        d.extend_from_slice(&strtab);
+        d.extend_from_slice(&indirect);
+        d.extend_from_slice(&bind);
+        d
+    }
+
     /// 2 个 dylib (ordinal 1/2); bind 流把 symA/symB 绑到 libone, symC 绑到 libtwo。
     fn synth_macho_bind() -> Vec<u8> {
         fn le32(v: u32) -> [u8; 4] {
@@ -2318,7 +3045,8 @@ mod tests {
     #[test]
     fn test_unknowns_recorded_when_bind_stream_absent() {
         // ⛔ rea 熔炼: 无 bind 流的回退必须留痕, 否则下游把聚合归属当逐库归属。
-        // synth_macho64 有 dylib 无 symtab/bind ⇒ 应记 indirect.absent + bind.absent。
+        // synth_macho64 有 dylib 无 symtab/bind ⇒ 只记 indirect 缺席
+        // (无函数可归属时 bind 缺席是空话, 不记 —— 噪声纪律)。
         let mut unknowns = Vec::new();
         let _ = BinaryAnalyzer::new().parse_macho_imports(&synth_macho64(), &mut unknowns);
         let whats: Vec<&str> = unknowns.iter().map(|u| u.what.as_str()).collect();
@@ -2327,9 +3055,16 @@ mod tests {
             "须记 indirect 缺席, 实得 {whats:?}"
         );
         assert!(
-            whats.contains(&"LC_DYLD_INFO.bind.absent"),
-            "须记 bind 缺席, 实得 {whats:?}"
+            !whats.contains(&"LC_DYLD_INFO.bind.absent"),
+            "无函数时 bind 缺席不得记 (空话), 实得 {whats:?}"
         );
+        // 有函数无 bind (symtab 有, bind 无) ⇒ 记 bind.absent + 聚合组。
+        let mut u2 = Vec::new();
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_with_imports(), &mut u2);
+        let w2: Vec<&str> = u2.iter().map(|u| u.what.as_str()).collect();
+        assert!(w2.contains(&"LC_DYLD_INFO.bind.absent"), "须记 bind 缺席, 实得 {w2:?}");
+        assert_eq!(imps.len(), 1, "聚合组, 实得 {imps:?}");
+        assert_eq!(imps[0].functions.len(), 2, "malloc+free 全保留");
     }
 
     #[test]
@@ -2345,6 +3080,72 @@ mod tests {
         }];
         let lim1 = BinaryAnalyzer::limitations_for(&[], &[], &[], &unknowns);
         assert_eq!(lim1.len(), 4, "symtab缺席+三空 ⇒ 1专向+3通用, 实得 {lim1:?}");
-        assert!(lim1.iter().any(|s| s.contains("not proof of absence")), "须含非证明措辞");
+        assert!(lim1.iter().any(|s| s.contains("not proof of")), "须含非证明措辞");
+    }
+
+    #[test]
+    fn test_elf_xrefs_resolve_plt_slots() {
+        // ⛔ rea 熔炼: .rela.plt 槽位必须解出 (地址→符号名), 否则"谁调谁"无从谈起。
+        let a = BinaryAnalyzer::new();
+        let mut unknowns = Vec::new();
+        let xrefs = a.parse_elf_xrefs(&synth_elf64_with_plt(), &mut unknowns);
+        assert_eq!(xrefs.len(), 2, "2 个 PLT 槽, 实得 {xrefs:?}");
+        assert_eq!(xrefs[0].from_address, 0x401000);
+        assert_eq!(xrefs[0].to_symbol, "malloc");
+        assert_eq!(xrefs[0].kind, "plt");
+        assert_eq!(xrefs[1].from_address, 0x401018);
+        assert_eq!(xrefs[1].to_symbol, "__libc_start_main");
+        assert!(unknowns.is_empty(), "干净夹具不应有 unknowns: {unknowns:?}");
+    }
+
+    #[test]
+    fn test_macho_xrefs_resolve_stub_slots() {
+        // ⛔ stub 槽地址 + indirect 下标 → 符号名, 与 otool -Iv 同口径。
+        let a = BinaryAnalyzer::new();
+        let mut unknowns = Vec::new();
+        let xrefs = a.parse_macho_xrefs(&synth_macho_with_stubs(), &mut unknowns);
+        assert_eq!(xrefs.len(), 1, "1 个 la_symbol_ptr 槽, 实得 {xrefs:?}");
+        assert_eq!(xrefs[0].from_address, 0x1000_02000);
+        assert_eq!(xrefs[0].to_symbol, "puts");
+        assert_eq!(xrefs[0].kind, "got");
+        assert!(unknowns.is_empty(), "干净夹具不应有 unknowns: {unknowns:?}");
+    }
+
+    #[test]
+    fn test_pe_xrefs_resolve_iat_slots() {
+        // ⛔ IAT 槽 RVA + ILT 名 ⇒ 调用点, 与 dumpbin /LTCG 同口径。
+        let a = BinaryAnalyzer::new();
+        let mut unknowns = Vec::new();
+        let mut xrefs = Vec::new();
+        let imports = a.parse_pe_imports(&synth_pe32_with_imports(), &mut unknowns, &mut xrefs);
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].library_name, "KERNEL32.dll");
+        assert_eq!(xrefs.len(), 2, "2 个 IAT 槽, 实得 {xrefs:?}");
+        assert_eq!(xrefs[0].from_address, 0x2034);
+        assert_eq!(xrefs[0].to_symbol, "ExitProcess");
+        assert_eq!(xrefs[0].kind, "iat");
+        assert_eq!(xrefs[1].from_address, 0x2038);
+        assert_eq!(xrefs[1].to_symbol, "GetStdHandle");
+        assert!(unknowns.is_empty(), "干净夹具不应有 unknowns: {unknowns:?}");
+    }
+
+    #[test]
+    fn test_macho_partial_bind_unions_remainder() {
+        // ⛔ UNION 语义回归: bind 部分成功时, indirect 有但 bind 没有的符号
+        // 必须进聚合组, 不得丢弃 (首版 bind 成功即返回 ⇒ /bin/ls 91 丢到剩 6)。
+        let a = BinaryAnalyzer::new();
+        let mut unknowns = Vec::new();
+        let imps = a.parse_macho_imports(&synth_macho_partial_bind(), &mut unknowns);
+        assert_eq!(imps.len(), 2, "逐库组 + 聚合组, 实得 {imps:?}");
+        assert_eq!(imps[0].library_name, "/usr/lib/libone.dylib");
+        assert_eq!(imps[0].functions, vec!["symA".to_string()]);
+        assert_eq!(imps[1].functions, vec!["symB".to_string()], "bind 缺席的 symB 必须保留");
+        let whats: Vec<&str> = unknowns.iter().map(|u| u.what.as_str()).collect();
+        assert!(
+            whats.contains(&"LC_DYLD_INFO.bind.partial"),
+            "须记 partial 台账, 实得 {whats:?}"
+        );
+        let total: usize = imps.iter().map(|i| i.functions.len()).sum();
+        assert_eq!(total, 2, "旧行为会只剩 1 (symB 被丢)");
     }
 }

@@ -67,6 +67,13 @@ fn build_receipt(
         .take(5)
         .map(|u| json!({"what": u.what, "reason": u.reason}))
         .collect();
+    // 调用关系 (rea: get_call_graph 化为已有之静态子集; 前 30 条, 全量在分析器内存)。
+    let xrefs_shown: Vec<serde_json::Value> = analysis
+        .xrefs
+        .iter()
+        .take(30)
+        .map(|x| json!({"from": format!("0x{:x}", x.from_address), "to": x.to_symbol, "kind": x.kind}))
+        .collect();
     json!({
         "session_id": format!("reabin_{id}"),
         "cycle": format!("bin_{ts}"),
@@ -85,6 +92,8 @@ fn build_receipt(
         "limitations": analysis.limitations,
         "unknowns_count": analysis.unknowns.len(),
         "unknowns_shown": unknowns_shown,
+        "xrefs_count": analysis.xrefs.len(),
+        "xrefs_shown": xrefs_shown,
         "structure_resolved": !analysis.sections.is_empty() || !analysis.imports.is_empty(),
         "tier": "runtime_verified",
         "evidence_note": "static parse; structure_resolved=false means only magic+header confirmed",
@@ -206,6 +215,10 @@ fn main() {
                     i.functions.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
                 );
             }
+            println!("  xrefs ({} total, showing first 10):", analysis.xrefs.len());
+            for x in analysis.xrefs.iter().take(10) {
+                println!("    0x{:x} → {} [{}]", x.from_address, x.to_symbol, x.kind);
+            }
         }
 
         if !json_only {
@@ -250,7 +263,7 @@ fn main() {
 mod tests {
     use super::*;
     use neotrix::l3_embodiment::nt_shield::{
-        BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo, NtUnknown,
+        BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo, NtUnknown, NtXref,
     };
 
     fn synth_analysis() -> neotrix::l3_embodiment::nt_shield::BinaryAnalysis {
@@ -285,6 +298,11 @@ mod tests {
                 what: "LC_DYLD_INFO.bind.absent".to_string(),
                 reason: "no bind stream".to_string(),
             }],
+            xrefs: vec![neotrix::l3_embodiment::nt_shield::NtXref {
+                from_address: 0x1000,
+                to_symbol: "_malloc".to_string(),
+                kind: "stub".to_string(),
+            }],
         }
     }
 
@@ -312,5 +330,11 @@ mod tests {
         let shown = r["unknowns_shown"].as_array().unwrap();
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0]["what"].as_str().unwrap(), "LC_DYLD_INFO.bind.absent");
+        // ⛔ xrefs 契约: 收据必须带调用关系 (前 30) + 总数。
+        assert_eq!(r["xrefs_count"].as_u64().unwrap(), 1);
+        let xr = r["xrefs_shown"].as_array().unwrap();
+        assert_eq!(xr.len(), 1);
+        assert_eq!(xr[0]["to"].as_str().unwrap(), "_malloc");
+        assert_eq!(xr[0]["kind"].as_str().unwrap(), "stub");
     }
 }
