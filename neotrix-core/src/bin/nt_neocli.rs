@@ -240,9 +240,34 @@ enum Commands {
     /// 只读；改走 `config set-preset`。
     Permission,
 
-    /// 本地会话列表（E1 读半）：只读展示 id/kind/title。
-    /// 改（删/改名）另排，不在本命令塞写操作。
-    Session,
+    /// 本地会话读写（E1）：裸 `session` = 列表（只读）；`show` 看消息；
+    /// `delete` 删会话（必须加 `--yes`，无旗只报不删）。
+    /// 与 neobot `convo`（建组/DM 全管理）分工：neocli 管运维面（看/删），
+    /// 建会话走 `migrate` 导入或 neobot 端。
+    Session {
+        #[command(subcommand)]
+        action: Option<SessionAction>,
+    },
+}
+
+/// `session` 子命令动作。
+#[derive(Subcommand)]
+enum SessionAction {
+    /// 列出本地会话（只读，默认动作）。
+    List,
+    /// 看一个会话的消息（id 全写或唯一前缀）。
+    Show {
+        /// 会话 id（全 UUID 或唯一前缀）。
+        id: String,
+    },
+    /// 删除一个会话（必须加 `--yes`；无旗只报条目不删）。
+    Delete {
+        /// 会话 id（全 UUID 或唯一前缀）。
+        id: String,
+        /// 确认执行删除。
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 /// `config` 子命令动作。
@@ -330,7 +355,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
         },
         Commands::Permission => cmd_permission(),
-        Commands::Session => cmd_session_list(),
+        Commands::Session { action } => match action {
+            None | Some(SessionAction::List) => cmd_session_list(),
+            Some(SessionAction::Show { id }) => cmd_session_show(&id),
+            Some(SessionAction::Delete { id, yes }) => cmd_session_delete(&id, yes),
+        },
     }
 }
 
@@ -949,6 +978,79 @@ fn cmd_session_list() -> Result<ExitCode> {
     for convo in &convos {
         println!("  {} {} {}", convo.id, convo.kind, convo.title);
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// id 解析：全写命中即用；否则唯一前缀；0 个/多个一律显式失败（不猜）。
+fn resolve_convo_id(
+    store: &neotrix_neobot::NeobotStore,
+    raw: &str,
+) -> anyhow::Result<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(anyhow::anyhow!("会话 id 为空"));
+    }
+    let convos = store
+        .list_conversations()
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+    if convos.iter().any(|c| c.id == raw) {
+        return Ok(raw.to_owned());
+    }
+    let hits: Vec<&str> = convos
+        .iter()
+        .filter(|c| c.id.starts_with(raw))
+        .map(|c| c.id.as_str())
+        .collect();
+    match hits.len() {
+        0 => Err(anyhow::anyhow!("无此会话 {raw:?}（`session list` 看全量）")),
+        1 => Ok(hits[0].to_owned()),
+        n => Err(anyhow::anyhow!(
+            "前缀 {raw:?} 命中 {n} 个会话，请写全 id（`session list` 看全量）"
+        )),
+    }
+}
+
+/// 看消息（E1）：全文展示，过长截断并显式标注（截断不告等于撒谎）。
+fn cmd_session_show(id: &str) -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convo_id = resolve_convo_id(&store, id)?;
+    let convo = store
+        .get_conversation(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?
+        .ok_or_else(|| anyhow::anyhow!("会话 {convo_id:?} 已不在库中"))?;
+    let messages = store
+        .list_messages(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?;
+    println!("{} {}（{} 条）：", convo.id, convo.title, messages.len());
+    for message in &messages {
+        let text: String = message.text.chars().take(1000).collect();
+        let more = message.text.chars().count() > 1000;
+        println!(
+            "  [{}] {}{}",
+            message.role,
+            text,
+            if more { "…（超长已截）" } else { "" }
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 删会话（E1）：无 `--yes` 只报条目不删（exit 0，非失败，是拒绝执行写操作）。
+fn cmd_session_delete(id: &str, yes: bool) -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convo_id = resolve_convo_id(&store, id)?;
+    let count = store
+        .list_messages(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?
+        .len();
+    if !yes {
+        println!("未删除（缺 --yes）：{convo_id}（{count} 条消息）。加 --yes 执行。");
+        return Ok(ExitCode::SUCCESS);
+    }
+    store
+        .delete_conversation(&convo_id)
+        .map_err(|e| anyhow::anyhow!("删除失败：{e:#}"))?;
+    println!("已删除 {convo_id}（{count} 条消息随会话清除）。");
     Ok(ExitCode::SUCCESS)
 }
 
