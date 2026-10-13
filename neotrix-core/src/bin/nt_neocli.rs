@@ -239,7 +239,8 @@ enum Commands {
         force: bool,
     },
 
-    /// 环境预检（只读）
+    /// 环境预检（只读；U0：neobot 侧 `doctor` 不动，本侧加 `env` 别名过渡）。
+    #[command(visible_alias = "env")]
     Doctor,
 
     /// 显示生效配置（keymap＋预设只读展示；写路径见 crate roundtrip 测试）
@@ -1522,21 +1523,61 @@ fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode>
     Ok(ExitCode::SUCCESS)
 }
 
+/// 生效预设解析（U0 单源方向：`neocli.toml` → `~/.neobot/config.json` 的
+/// `permissions.preset` → 未配置）。三级全显式，无静默默认；坏文件只记 warn。
+/// 纯文本进出（文件 I/O 在外层），单测不碰盘。
+fn resolve_effective_preset(
+    toml_text: Option<&str>,
+    neobot_json: Option<&str>,
+) -> (Option<Preset>, Vec<String>, &'static str) {
+    let mut warns = Vec::new();
+    if let Some(text) = toml_text {
+        match nt_neocli_rules::parse_config(text) {
+            Ok(file) => {
+                let (preset, mut warnings) = apply_preset(&file);
+                warns.append(&mut warnings);
+                if preset.is_some() {
+                    return (preset, warns, "neocli.toml");
+                }
+            }
+            Err(e) => warns.push(format!("neocli.toml 坏文件：{e}")),
+        }
+    }
+    if let Some(text) = neobot_json {
+        match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(value) => {
+                let raw = value
+                    .get("permissions")
+                    .and_then(|p| p.get("preset"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !raw.trim().is_empty() {
+                    match Preset::parse(raw) {
+                        Some(preset) => return (Some(preset), warns, "neobot config.json"),
+                        None => warns.push(format!("neobot config.json preset 未知：{raw:?}")),
+                    }
+                }
+            }
+            Err(e) => warns.push(format!("neobot config.json 坏文件：{e}")),
+        }
+    }
+    (None, warns, "unset")
+}
+
+/// 读两处文件调纯解析（调用方两处：permission 展示 + run 开场）。
+fn load_effective_preset() -> (Option<Preset>, Vec<String>, &'static str) {
+    let home = dirs::home_dir().unwrap_or_default();
+    let toml = std::fs::read_to_string(home.join(".config").join("neotrix").join("neocli.toml")).ok();
+    let neobot = std::fs::read_to_string(home.join(".neobot").join("config.json")).ok();
+    resolve_effective_preset(toml.as_deref(), neobot.as_deref())
+}
+
 /// 权限矩阵展示（E5b）：三预设 × 三档风险全照显 + 当前标记。只读；
 /// 未配置不断言生效值（矩阵全列即答案）。改走 `config set-preset`。
 fn cmd_permission() -> Result<ExitCode> {
-    let path = default_config_path();
-    let (current, warns) = match load_config(&path) {
-        Ok(f) => {
-            let (preset, pwarns) = apply_preset(&f);
-            (preset, pwarns)
-        }
-        Err(e) => {
-            eprintln!("neocli config：{e}，使用默认配置");
-            (None, Vec::new())
-        }
-    };
-    println!("neocli permission（{}）", path.display());
+    // U0 单源：toml → neobot config.json → 未配置（三级全显式）。
+    let (current, warns, source) = load_effective_preset();
+    println!("neocli permission（来源：{source}）");
     for preset in [Preset::Standard, Preset::Plan, Preset::FullAccess] {
         let mark = if Some(preset) == current { "*" } else { "" };
         println!(
@@ -1890,6 +1931,40 @@ mod tests {
         assert!(is_index_like("index.json"));
         assert!(is_index_like("sessions.json"));
         assert!(!is_index_like("session-1.jsonl"));
+    }
+
+    #[test]
+    fn effective_preset_single_source_order() {
+        // U0：toml → neobot config.json → 未配置；全显式，无默认。
+        let (p, _, src) =
+            resolve_effective_preset(Some("[permissions]\npreset = \"plan\"\n"), None);
+        assert_eq!(p, Some(Preset::Plan));
+        assert_eq!(src, "neocli.toml");
+        let (p, _, src) = resolve_effective_preset(
+            Some("[permissions]\n"),
+            Some(r#"{"permissions": {"preset": "standard"}}"#),
+        );
+        assert_eq!(p, Some(Preset::Standard));
+        assert_eq!(src, "neobot config.json");
+        let (p, _, src) = resolve_effective_preset(
+            Some("[permissions]\npreset = \"plan\"\n"),
+            Some(r#"{"permissions": {"preset": "standard"}}"#),
+        );
+        assert_eq!(p, Some(Preset::Plan));
+        assert_eq!(src, "neocli.toml");
+        let (p, _, src) = resolve_effective_preset(None, None);
+        assert_eq!(p, None);
+        assert_eq!(src, "unset");
+        let (p, warns, src) = resolve_effective_preset(Some("["), Some("{bad"));
+        assert_eq!(p, None);
+        assert_eq!(src, "unset");
+        assert_eq!(warns.len(), 2);
+        let (p, warns, _) = resolve_effective_preset(
+            None,
+            Some(r#"{"permissions": {"preset": "turbo"}}"#),
+        );
+        assert_eq!(p, None);
+        assert!(warns.iter().any(|w| w.contains("turbo")));
     }
 
     #[test]
