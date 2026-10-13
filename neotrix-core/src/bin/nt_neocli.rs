@@ -46,9 +46,10 @@ use std::process::ExitCode;
 use anyhow::{anyhow, Context, Result};
 use clap::{Parser, Subcommand};
 use nt_neocli_rules::{
-    agents_with_conversations, context_bar, decide, plan_batch, target_conversation_id,
-    turns_from_jsonl, AgentKind, ContextReadout, FeedOutcome, ForeignRef, ImportDecision,
-    ImportPlan, InputReassembler, ReplyKind, Transcript,
+    agents_with_conversations, context_bar, decide, plan_batch, plan_compact,
+    target_conversation_id, turns_from_jsonl, AgentKind, CompactDecision, CompactInput,
+    ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan, InputReassembler,
+    ReplyKind, Transcript, DEFAULT_AUTO_THRESHOLD,
 };
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
@@ -195,6 +196,29 @@ enum Commands {
         backend: String,
     },
 
+    /// 会话压缩规划：算该不该压、压多少（E2b）
+    ///
+    /// 规划层（`plan_compact`/`preview`）在 nt-neocli-rules 已绿；
+    /// 本子命令只做接线＋展示。执行走 `CompactionPipeline`（会话宿主侧），
+    /// CLI 不直接改会话状态 —— 与 `migrate --dry-run` 同构的诚实边界。
+    Compact {
+        /// 当前轮数
+        #[arg(long)]
+        turns: usize,
+        /// 已用 token（与 status 同源）
+        #[arg(long, default_value_t = 0)]
+        used: u64,
+        /// 上下文上限
+        #[arg(long, default_value_t = 0)]
+        limit: u64,
+        /// 保留最近 N 轮
+        #[arg(long, default_value_t = 10)]
+        keep: usize,
+        /// 强制压缩（绕过自动阈值；显式 /compact 语义）
+        #[arg(long)]
+        force: bool,
+    },
+
     /// 环境预检（只读）
     Doctor,
 }
@@ -255,6 +279,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
             timeout,
             backend,
         } => cmd_exec(prompt.as_deref(), file.as_deref(), pipe, json, timeout, &backend),
+        Commands::Compact {
+            turns,
+            used,
+            limit,
+            keep,
+            force,
+        } => cmd_compact(turns, used, limit, keep, force),
         Commands::Doctor => cmd_doctor(),
     }
 }
@@ -653,6 +684,37 @@ fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
 }
 
 // ============================================================================
+// compact —— 会话压缩规划展示（E2b；规划层已绿，执行属会话宿主）
+// ============================================================================
+
+fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool) -> Result<ExitCode> {
+    // fraction 复用 ContextReadout（与 status 同源，不各算各的）。
+    let ro = ContextReadout::new(used, limit);
+    let input = CompactInput {
+        turn_count: turns,
+        fraction: ro.fraction,
+        keep_recent: keep,
+        threshold: DEFAULT_AUTO_THRESHOLD,
+        force,
+    };
+    match plan_compact(input) {
+        CompactDecision::NoOp { reason } => {
+            println!("no compaction ({reason})");
+        }
+        CompactDecision::Compact {
+            fold_count,
+            keep_count,
+            checkpoint,
+        } => {
+            println!("will fold {fold_count} turns, keep latest {keep_count}");
+            println!("checkpoint: {checkpoint:?}");
+            println!("（执行走 CompactionPipeline，本命令只规划不改状态）");
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
 // reassemble —— 证据门自证（吸收落点 ③）
 // ============================================================================
 
@@ -928,6 +990,18 @@ mod tests {
             line.starts_with('$') && line.contains("tok") && line.contains("agents"),
             "cost line must follow tracker format, got {line:?}"
         );
+    }
+
+    #[test]
+    fn compact_below_threshold_is_ok_noop() {
+        // E2b：低占用＋少轮数 ⇒ Ok + 不压（规划层已测，此处只保接线不断）。
+        assert!(cmd_compact(5, 1_000, 20_000, 10, false).is_ok());
+    }
+
+    #[test]
+    fn compact_force_is_ok() {
+        // force 路径同样 Ok（显式命令不受阈值限）。
+        assert!(cmd_compact(50, 100, 20_000, 10, true).is_ok());
     }
 
     #[test]
