@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>nt-spike-shell</title>
+<style>body{font-family:system-ui,sans-serif;margin:24px}li{margin:4px 0}.rej{color:#a00}</style>
+</head>
+<body>
+<h1>nt-spike-shell（R4-0）</h1>
+<p><button id="ping">ping</button> <span id="pong"></span></p>
+<h2>装配面（get_surfaces）</h2>
+<ul id="surfaces"></ul>
+<h2>拒绝项</h2>
+<ul id="rejections" class="rej"></ul>
+<script>
+const invoke = window.__TAURI__?.core?.invoke;
+async function load() {
+  if (!invoke) { document.body.insertAdjacentHTML('beforeend', '<p>非 Tauri 环境：静态预览 only</p>'); return; }
+  document.getElementById('ping').onclick = async () => {
+    document.getElementById('pong').textContent = await invoke('ping');
+  };
+  const asm = await invoke('get_surfaces');
+  const ul = document.getElementById('surfaces');
+  for (const s of asm.surfaces || []) {
+    const li = document.createElement('li');
+    li.textContent = `${s.kind} · ${s.id} · order=${s.order}`;
+    ul.appendChild(li);
+  }
+  const rj = document.getElementById('rejections');
+  for (const r of asm.rejections || []) {
+    const li = document.createElement('li');
+    li.textContent = `${r.id}: ${r.reason}`;
+    rj.appendChild(li);
+  }
+}
+load();
+</script>
+</body>
+</html>
