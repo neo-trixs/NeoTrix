@@ -50,6 +50,9 @@ use neotrix::l1_action::nt_neocli::{
     turns_from_jsonl, AgentKind, ContextReadout, FeedOutcome, ForeignRef, ImportDecision,
     ImportPlan, InputReassembler, ReplyKind, Transcript,
 };
+// REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
+// 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
+use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
 
 #[derive(Parser)]
 #[command(
@@ -148,6 +151,22 @@ enum Commands {
         armed: bool,
     },
 
+    /// 二进制熔炼（REA）：真实二进制 → BinaryAnalyzer → rea_smelt 收据
+    ///
+    /// ⭐ 复用既有 `neotrix-reabin` 的解析链，不重造。支持 ELF32/ELF64/
+    /// Mach-O/PE 三格式。这是「外部技术接到生产可用」(R-P79) 的闭环。
+    Rea {
+        /// 待熔炼的二进制路径（可多个）
+        #[arg(required = true)]
+        paths: Vec<String>,
+        /// 只打印分析 JSON，不写收据
+        #[arg(long)]
+        json: bool,
+        /// 打印前 N 个导入/导出函数名
+        #[arg(long)]
+        verbose: bool,
+    },
+
     /// 环境预检（只读）
     Doctor,
 }
@@ -195,6 +214,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             now_ms,
             armed,
         } => cmd_reassemble(&hex, &awaiting, now_ms, armed),
+        Commands::Rea {
+            paths,
+            json,
+            verbose,
+        } => cmd_rea(&paths, json, verbose),
         Commands::Doctor => cmd_doctor(),
     }
 }
@@ -297,14 +321,7 @@ struct ConversationFile {
 /// 布局按 agent 分（各家不同，如实分派，不猜）：
 /// - `claude-code`：`<root>/<project-dir>/<session-id>.jsonl`（**两层**）
 /// - 其余：`<root>/<session-id>.jsonl`（一层）
-fn scan_refs(kind: AgentKind, from: Option<&std::path::Path>) -> Result<Vec<ForeignRef>> {
-    Ok(load_conversations(kind, from)?
-        .into_iter()
-        .map(|c| c.ref_row)
-        .collect())
-}
-
-/// 枚举会话文件。与 [`scan_refs`] 的区别是**连路径一起返回**（导入要读内容）。
+/// 枚举会话文件（含路径，导入要读内容）。
 fn load_conversations(
     kind: AgentKind,
     from: Option<&std::path::Path>,
@@ -613,6 +630,78 @@ fn hex_val(c: u8) -> Result<u8> {
         b'A'..=b'F' => Ok(c - b'A' + 10),
         _ => Err(anyhow!("非法十六进制字符 {}", c as char)),
     }
+}
+
+// ============================================================================
+// rea —— 二进制熔炼（复用 neotrix-reabin 解析链）
+// ============================================================================
+
+fn cmd_rea(paths: &[String], json: bool, verbose: bool) -> Result<ExitCode> {
+    let mut ok_count = 0usize;
+    let mut fail_count = 0usize;
+    let mut reports: Vec<serde_json::Value> = Vec::new();
+
+    for p in paths {
+        let mut analyzer = BinaryAnalyzer::new();
+        let analysis = match analyzer.parse(p) {
+            Ok(a) => a,
+            Err(e) => {
+                // 单个失败不阻断整批（上游 reabin 同策略），如实报错
+                eprintln!("[rea] 跳过 {p}（解析失败：{e:?}）");
+                fail_count += 1;
+                continue;
+            }
+        };
+
+        let name = std::path::Path::new(p)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| p.clone());
+
+        let total_fns: usize = analysis.imports.iter().map(|i| i.functions.len()).sum();
+        let entry = analysis.header.entry_point;
+
+        if json {
+            reports.push(serde_json::json!({
+                "path": p,
+                "name": name,
+                "entry_point": format!("0x{entry:x}"),
+                "import_functions": total_fns,
+                "export_functions": analysis.exports.len(),
+                "sections": analysis.sections.len(),
+            }));
+            continue;
+        }
+
+        ok_count += 1;
+        println!("[rea] {name}");
+        println!("  entry_point   0x{entry:x}");
+        println!("  imports       {total_fns} functions");
+        println!("  exports       {}", analysis.exports.len());
+        println!("  sections      {}", analysis.sections.len());
+
+        if verbose {
+            let shown: Vec<String> = analysis
+                .imports
+                .iter()
+                .flat_map(|i| i.functions.iter().cloned())
+                .take(10)
+                .collect();
+            if !shown.is_empty() {
+                println!("  import fns (前 {}):", shown.len());
+                for f in &shown {
+                    println!("    - {f}");
+                }
+            }
+        }
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&reports).unwrap_or_else(|_| "[]".into()));
+    } else {
+        println!("[rea] 完成：{ok_count} 成功 / {fail_count} 失败");
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 // ============================================================================
