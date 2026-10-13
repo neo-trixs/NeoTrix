@@ -144,15 +144,19 @@ pub static DUPLICATES: &[DuplicateEntry] = &[
         type_name: "GraphEdge",
         crystal_path: "plugins/nt_knowledge_graph.rs",
         mind_path: "nt_mind/graph_types.rs",
-        verdict: DuplicateVerdict::NeedsFieldComparison,
-        reason: "通用图边，需逐字段比较",
+        // Phase 1 逐字段比较：crystal 侧有时态字段 valid_from/valid_to + metadata，
+        // mind 侧只有 from/to/kind/confidence ⇒ 不同领域的图模型，不可合并。
+        verdict: DuplicateVerdict::KeepSeparate,
+        reason: "Phase 1 比较：时态知识图谱边 vs 代码影响图边，字段集不重叠",
     },
     DuplicateEntry {
         type_name: "GraphNode",
         crystal_path: "plugins/nt_knowledge_graph.rs",
         mind_path: "nt_mind/graph_types.rs",
-        verdict: DuplicateVerdict::NeedsFieldComparison,
-        reason: "通用图节点，需逐字段比较",
+        // Phase 1 逐字段比较：crystal 有 embedding/metadata/created_at（知识图谱），
+        // mind 有 file_path/start_line/end_line（代码图定位）⇒ 不可合并。
+        verdict: DuplicateVerdict::KeepSeparate,
+        reason: "Phase 1 比较：知识图谱节点 vs 代码图节点，字段集不重叠",
     },
     DuplicateEntry {
         type_name: "MemoryItem",
@@ -304,9 +308,9 @@ mod tests {
     fn only_memory_orchestrator_is_aliasable() {
         let (keep, alias, compare) = verdict_counts();
         assert_eq!(alias, 1, "only MemoryOrchestrator may be aliased");
-        assert_eq!(compare, 2, "GraphEdge + GraphNode need field comparison");
-        assert_eq!(keep, 13);
-        assert_eq!(keep + alias + compare, 16);
+        assert_eq!(compare, 0, "Phase 1 完成：GraphEdge/GraphNode 已判 KeepSeparate");
+        assert_eq!(keep, 15);
+        assert_eq!(keep + alias, 16);
     }
 
     #[test]
@@ -329,12 +333,10 @@ mod tests {
     }
 
     #[test]
-    fn pending_comparison_lists_graph_types() {
+    fn pending_comparison_is_empty_after_phase1() {
+        // Phase 1 完成后，不再有需要逐字段比较的项 —— 全部已裁决
         let pending = pending_comparison();
-        assert_eq!(pending.len(), 2);
-        let names: Vec<&str> = pending.iter().map(|e| e.type_name).collect();
-        assert!(names.contains(&"GraphEdge"));
-        assert!(names.contains(&"GraphNode"));
+        assert_eq!(pending.len(), 0, "all 16 must be adjudicated after Phase 1");
     }
 
     #[test]
