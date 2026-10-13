@@ -21,6 +21,10 @@ pub struct GuardrailConfig {
     pub server_tool_cap: usize,
     pub agent_tool_cap: usize,
     pub session_tool_cap: usize,
+    /// P0-1/P0-2 敏感工具独立网关校验（陷阱 06：权限穿透与越权委派）。
+    /// 列表内工具（如 rm/drop/send）必须经独立网关校验，禁止直接执行。
+    /// 缺省空 = 无敏感工具（向后兼容）。
+    pub sensitive_tools: Vec<String>,
 }
 
 impl Default for GuardrailConfig {
@@ -37,6 +41,15 @@ impl Default for GuardrailConfig {
             server_tool_cap: 10_000,
             agent_tool_cap: 2_000,
             session_tool_cap: 500,
+            // P0-1 最小权限原则：破坏性工具默认入网关清单（缺省空 = 机制永不触发，
+            // 那不是「默认安全」而是「默认失守」——check-privilege.sh G1 守此条）。
+            sensitive_tools: vec![
+                "rm".into(),
+                "delete".into(),
+                "drop".into(),
+                "send".into(),
+                "exec".into(),
+            ],
         }
     }
 }
@@ -93,6 +106,19 @@ impl _InputGuardrail {
                     severity: ViolationSeverity::Warning,
                 });
             }
+        }
+
+        // P0-1/P0-2 敏感工具独立网关校验（陷阱 06）：列表内工具禁止直接执行，
+        // 必须经独立网关校验。fail-closed：命中即 Blocked。
+        if self.config.sensitive_tools.iter().any(|t| tool_id.contains(t)) {
+            violations.push(_GuardrailViolation {
+                rule: "sensitive_tool_gateway".into(),
+                detail: format!(
+                    "Tool '{}' is in sensitive_tools list; must go through independent gateway",
+                    tool_id
+                ),
+                severity: ViolationSeverity::Blocked,
+            });
         }
 
         // Check paths (if input looks like a path)

@@ -75,3 +75,4 @@ tool:ops-nt-sh	toolset	plugins/scripts/ops/nt-*.sh	bash scripts/ops/<name>.sh	�
 tool:ops-neobot-mjs	toolset	plugins/scripts/ops/neobot-*.mjs	node scripts/ops/<name>.mjs	—
 tool:rank-unwired	tool	plugins/scripts/ops/rank_unwired_specs.py	python3 scripts/ops/rank_unwired_specs.py	—
 tool:check-ext-wiring	tool	plugins/scripts/check-ext-wiring.py	python3 scripts/check-ext-wiring.py	—
+tool:check-privilege	gate-wrapper	plugins/scripts/check-privilege.sh	bash plugins/scripts/check-privilege.sh	plugins/scripts/check-privilege.sh
