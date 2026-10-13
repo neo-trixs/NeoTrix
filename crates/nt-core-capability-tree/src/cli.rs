@@ -112,6 +112,10 @@ pub enum Commands {
         /// 要批量推高阶须显式 --max-to c6evolutionloop。
         #[arg(long, default_value = "c1unittest")]
         max_to: String,
+        /// 跳过 contested 档候选 (门放行但证据分歧，需人工复核)。
+        /// 默认关闭 (保持历史行为)；治理建议开启。
+        #[arg(long)]
+        skip_contested: bool,
     },
 
     /// 强化: 吸收经验强化既有节点 (R-P42)
@@ -265,8 +269,8 @@ impl CapabilityCli {
             Commands::Mature { id, wiring, evidence } => {
                 self.cmd_mature(&mut registry, id, wiring.as_deref(), *evidence)?;
             }
-            Commands::MatureCandidates { apply, max_to } => {
-                self.cmd_mature_candidates(&mut registry, *apply, max_to)?;
+            Commands::MatureCandidates { apply, max_to, skip_contested } => {
+                self.cmd_mature_candidates(&mut registry, *apply, max_to, *skip_contested)?;
                 if !apply {
                     // ⛔ 只读模式跳过尾部 save_registry (audit-maturity 只读也重写
                     // 文件是既有行为, 本命令不学)。并发写者存在时只读命令碰文件
@@ -763,7 +767,7 @@ impl CapabilityCli {
         Ok(())
     }
 
-    fn cmd_mature_candidates(&self, registry: &mut CapabilityTreeRegistry, apply: bool, max_to: &str) -> Result<(), Box<dyn std::error::Error>> {
+    fn cmd_mature_candidates(&self, registry: &mut CapabilityTreeRegistry, apply: bool, max_to: &str, skip_contested: bool) -> Result<(), Box<dyn std::error::Error>> {
         // 晋升候选批量扫描 (单点 mature 的批量 counterpart; audit-maturity 的正向 counterpart)。
         // 证据门本身在内存副本上试执行时做裁判, 本函数不复述门条件 (防门逻辑漂移)。
         let max_level = Self::parse_constellation_level(max_to).ok_or_else(|| {
@@ -827,11 +831,19 @@ impl CapabilityCli {
         // save_registry, 本次一个也不落盘 (fail-closed, 下次重跑)。
         let mut applied = 0usize;
         let mut skipped = 0usize;
-        for (id, _, to, _) in &ranked {
+        let mut skipped_contested = 0usize;
+        for (id, _, to, v) in &ranked {
             let to_level = Self::parse_constellation_level(to).ok_or_else(|| format!("内部错误: 未知等级 {to}"))?;
             if to_level > max_level {
                 println!("  SKIPPED {id} (目标 {to} 超出 --max-to {max_to}; 需人工单点 mature)");
                 skipped += 1;
+                continue;
+            }
+            // --skip-contested: 门放行但证据分歧 (contested) 的不自动推, 留人工。
+            // 默认关闭以保持历史行为; verdict 只排序不拦截 (提权需治理拍板)。
+            if skip_contested && v.band == crate::nt_verdict::VerdictBand::Contested {
+                println!("  SKIPPED {id} (verdict contested pol={:+.2}; 需人工复核)", v.polarity);
+                skipped_contested += 1;
                 continue;
             }
             let plan = EvolutionEngine::new(&mut *registry).plan_mature(id.clone());
@@ -840,7 +852,7 @@ impl CapabilityCli {
             })?;
             applied += 1;
         }
-        println!("\n已晋升 {applied} 个节点, 跳过 {skipped} 个 (超 --max-to) (写回由 run() 统一执行)");
+        println!("\n已晋升 {applied} 个节点, 跳过 {skipped} 个 (超 --max-to), 跳过 {skipped_contested} 个 (contested) (写回由 run() 统一执行)");
         Ok(())
     }
 
@@ -1533,5 +1545,65 @@ mod registry_roundtrip_tests {
             CapabilityCli::looks_like_legacy_schema(&legacy.to_string()),
             "★ domains 形且无 nodes 应判为老 schema"
         );
+    }
+}
+
+#[cfg(test)]
+mod mature_candidates_tests {
+    use super::{CapabilityCli, Commands};
+    use crate::node::{CapabilityNode, Domain, EvolutionLogEntry, EvolutionOp};
+    use crate::registry::CapabilityTreeRegistry;
+    use std::path::PathBuf;
+
+    fn cli() -> CapabilityCli {
+        CapabilityCli {
+            command: Commands::Stats,
+            registry: PathBuf::from("/tmp/nt-mc-test.json"),
+            cycle: "test".into(),
+        }
+    }
+
+    fn node_a() -> CapabilityNode {
+        // 富证据 C0 (2 tags, 无历史包袱) ⇒ consensus。
+        CapabilityNode::new_primitive("t::a".into(), Domain::Mind, vec!["t1".into(), "t2".into()])
+    }
+
+    fn node_b() -> CapabilityNode {
+        // 薄证据 + 陈旧史 (1 tag + 100 天前 Maturation) ⇒ contested。
+        // S=0.45+0.24=0.69, C=0.70(dormant) ⇒ dissent≈0.50 ≥ 0.34。
+        let mut n =
+            CapabilityNode::new_primitive("t::b".into(), Domain::Mind, vec!["t1".into()]);
+        n.record_evolution(EvolutionLogEntry {
+            cycle: "t".into(),
+            op: EvolutionOp::Maturation,
+            from_nodes: vec![],
+            to_node: None,
+            note: "old".into(),
+            timestamp: chrono::Utc::now() - chrono::Duration::days(100),
+            runeword_change: None,
+        });
+        n
+    }
+
+    fn level_of(reg: &CapabilityTreeRegistry, id: &str) -> String {
+        reg.nodes.get(id).unwrap().constellation.as_str().to_string()
+    }
+
+    #[test]
+    fn skip_contested_applies_consensus_only() {
+        // ⛔ 默认 (不跳): 门过即全升, 含 contested。
+        let mut reg = CapabilityTreeRegistry::new();
+        reg.register(node_a()).unwrap();
+        reg.register(node_b()).unwrap();
+        cli().cmd_mature_candidates(&mut reg, true, "c1unittest", false).expect("apply");
+        assert_eq!(level_of(&reg, "t::a"), "c1unittest");
+        assert_eq!(level_of(&reg, "t::b"), "c1unittest", "默认不跳 contested");
+        // --skip-contested: b 留 C0 (verdict contested), a 照升。
+        let mut reg2 = CapabilityTreeRegistry::new();
+        reg2.register(node_a()).unwrap();
+        reg2.register(node_b()).unwrap();
+        cli().cmd_mature_candidates(&mut reg2, true, "c1unittest", true).expect("apply");
+        assert_eq!(level_of(&reg2, "t::a"), "c1unittest");
+        assert_eq!(level_of(&reg2, "t::b"), "c0compile", "contested 须被跳过");
     }
 }
