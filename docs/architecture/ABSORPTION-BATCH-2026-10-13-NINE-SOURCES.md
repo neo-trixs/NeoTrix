@@ -325,3 +325,38 @@ SSH worktrees / Mobile（单机阶段）；TENANT_ID（单机阶段）。
 
 [Verify: `grep -c "^### \|^## " docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 15]
 [Verify: 许可断言复核 `grep -c "MIT ✓\|Apache-2.0 ✓\|CC-BY" docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 8]
+
+---
+
+## 11. 附录：T5/T6 落子位置与仓内留痕（2026-10-13 补记）
+
+> 起因：用户核查"仓内无痕迹"（`git log` / `plugins/skills` / 全仓 grep 皆无）——
+> 核查正确。本节把真相与全文固定进仓，消除"口说无凭"。
+
+**真相**：T5/T6 落在**用户级 skill 文件**（`~/.agents/skills/`），该目录
+**不是 git 仓**（`git rev-parse` fatal），故仓内天然无痕迹。"已落子"与
+"仓内无痕迹"同时为真。后果：无版本史、无他窗可见性、可被覆写 —— 本节即
+仓内备份（以本节为准，skill 文件为工作副本）。
+
+- T5 位置：`/Users/neo/.agents/skills/rev/officer/SKILL.md:308`（`Apply to all
+  dimensions...` 后、`#### EARS` 前）。核实：`grep -n "Annotate-Diff 打回回路"
+  .../rev/officer/SKILL.md` → 308。
+- T6 位置：`/Users/neo/.agents/skills/des/ui/SKILL.md:95-96`（`5. 权限边界` 后、
+  `### Phase 4.5` 前）。核实：`grep -n "目录约束 (Catalog)" .../des/ui/SKILL.md`
+  → 95。
+
+T5 全文（粘贴即用）：
+```markdown
+#### Annotate-Diff 打回回路 (orca 熔炼, 2026-10-13)
+- 仅 🛑 Blocker / ⚠️ Critical 且属 D1 Build / D4 Safety / D7 Tests / D44 Theater 可打回；其余维只告警不打回。
+- 打回载荷三段式（逐条）：`file:line | 发现(1句+证据命令) | 建议改法(最小diff/可执行命令)`；无 file:line 者不得打回。
+- 打回后走 Phase 5 fractal loop：fix→复验→compare→未收敛 rollback；同一 file:line 最多打回 2 次。
+```
+
+T6 全文（粘贴即用）：
+```markdown
+6. **目录约束 (Catalog)** (Intelligent UI 熔炼, 2026-10-13)：只渲染 Phase 3 组件目录内已知组件；未知 type/schema 走 Error/空态分支，禁止 `dangerouslySetInnerHTML` / 字符串拼 HTML 直渲。
+7. **UI 出口检查 (lethal trifecta 第三角)**：渲染内容含不可信/外部输入且附带工具调用·外链·复制/外发任一时，必须先过权限边界确认；三者齐备（不可信输入×特权动作×UI外发）则拒绝渲染并走 Recovery 路径。
+```
+
+[Verify: `grep -c "Annotate-Diff 打回回路\|目录约束 (Catalog)" docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 3]
