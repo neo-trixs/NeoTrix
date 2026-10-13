@@ -38,6 +38,7 @@
 //!
 //! 三个子模块均为纯规则 / 纯格式化：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
+pub mod nt_neocli_compact;
 pub mod nt_neocli_esc;
 pub mod nt_neocli_focus;
 pub mod nt_neocli_gate;
@@ -51,6 +52,10 @@ pub mod nt_neocli_truncate;
 pub mod nt_neocli_undo;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径。
+pub use nt_neocli_compact::{
+    plan_compact, preview, should_compact, CompactDecision, CompactInput,
+    DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
+};
 pub use nt_neocli_esc::{
     esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
 };
