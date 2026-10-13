@@ -170,6 +170,31 @@ enum Commands {
         verbose: bool,
     },
 
+    /// 单次非交互执行（CI/脚本）：委派给 `neotrix exec --json`
+    ///
+    /// ⭐ 对标 Pi print 模式＋OpenCode `-p`。`entry` 模块是 neotrix bin 私有
+    /// （`main.rs:8 mod entry;`），bin 间不得直调 ⇒ 与 `run`→`ntcode`
+    /// 同构，走子进程委派 + 退出码透传。不重造执行器（NTS-B10）。
+    Exec {
+        /// 提示词（缺省时与 --file/--pipe 二选一必填其一，由后端校验）
+        prompt: Option<String>,
+        /// 从文件读提示词（透传 `--file`）
+        #[arg(long, short = 'f')]
+        file: Option<PathBuf>,
+        /// 从 stdin 读提示词（透传 `--pipe`，stdin 由子进程继承）
+        #[arg(long)]
+        pipe: bool,
+        /// JSONL 流式输出（透传 `--json`）
+        #[arg(long)]
+        json: bool,
+        /// 执行超时秒数（透传 `--timeout`）
+        #[arg(long, default_value_t = 60)]
+        timeout: u64,
+        /// 使用的后端二进制（默认 `neotrix`，可用 `NEOTRIX_BIN` 覆盖）
+        #[arg(long, env = "NEOTRIX_BIN", default_value = "neotrix")]
+        backend: String,
+    },
+
     /// 环境预检（只读）
     Doctor,
 }
@@ -222,6 +247,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
             json,
             verbose,
         } => cmd_rea(&paths, json, verbose),
+        Commands::Exec {
+            prompt,
+            file,
+            pipe,
+            json,
+            timeout,
+            backend,
+        } => cmd_exec(prompt.as_deref(), file.as_deref(), pipe, json, timeout, &backend),
         Commands::Doctor => cmd_doctor(),
     }
 }
@@ -303,6 +336,57 @@ fn cmd_run(
         }
     };
     // 透传后端退出码（neocli 不加自己的语义）
+    let code = status.code().unwrap_or(1);
+    Ok(ExitCode::from(code as u8))
+}
+
+/// 单次非交互执行（CI/脚本用）。
+///
+/// **委派而非直调**：`entry::exec::run_exec` 在 neotrix bin 私有模块里
+/// （`main.rs:8`），跨 bin 不可见 ⇒ 与 `cmd_run` 同构走子进程。
+/// stdin/stdout/stderr 全部继承（`--pipe` 读 stdin、`--json` 写 stdout），
+/// 退出码透传。neocli 不解析后端输出（那是调用方的事）。
+fn cmd_exec(
+    prompt: Option<&str>,
+    file: Option<&std::path::Path>,
+    pipe: bool,
+    json: bool,
+    timeout: u64,
+    backend: &str,
+) -> Result<ExitCode> {
+    if prompt.map(str::trim).unwrap_or("").is_empty() && file.is_none() && !pipe {
+        return Err(anyhow!(
+            "需要提示词来源三选一：位置参数 PROMPT / --file <path> / --pipe"
+        ));
+    }
+
+    let mut child = std::process::Command::new(backend);
+    child.arg("exec");
+    if let Some(p) = prompt {
+        if !p.trim().is_empty() {
+            child.arg(p);
+        }
+    }
+    if let Some(f) = file {
+        child.arg("--file").arg(f);
+    }
+    if pipe {
+        child.arg("--pipe");
+    }
+    if json {
+        child.arg("--json");
+    }
+    child.arg("--timeout").arg(timeout.to_string());
+
+    let status = match child.status() {
+        Ok(s) => s,
+        Err(e) => {
+            return Err(anyhow!(
+                "无法启动后端 {backend:?}：{e}。请确认它已构建并在 PATH 中，\
+                 或用 --backend <path> / NEOTRIX_BIN 指定"
+            ));
+        }
+    };
     let code = status.code().unwrap_or(1);
     Ok(ExitCode::from(code as u8))
 }
@@ -844,6 +928,28 @@ mod tests {
             line.starts_with('$') && line.contains("tok") && line.contains("agents"),
             "cost line must follow tracker format, got {line:?}"
         );
+    }
+
+    #[test]
+    fn exec_rejects_empty_prompt_source() {
+        // E3：三选一缺失 ⇒ 用法错误（必须在 spawn 子进程之前拦下，
+        // 否则会启动后端空转到超时）。
+        assert!(cmd_exec(None, None, false, false, 60, "neotrix").is_err());
+        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix").is_err());
+    }
+
+    #[test]
+    fn exec_missing_backend_errors_cleanly() {
+        // 后端不在 ⇒ 可操作错误，不 panic（用一个必定不存在的路径）。
+        let r = cmd_exec(
+            Some("hi"),
+            None,
+            false,
+            false,
+            1,
+            "/nonexistent-neotrix-backend-xyz",
+        );
+        assert!(r.is_err(), "missing backend must error, not panic");
     }
 
     #[test]
