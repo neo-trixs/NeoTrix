@@ -14,7 +14,8 @@ pub mod tool_permissions;
 pub mod tool_inspection_stack;
 #[cfg(feature = "sandbox")]
 pub mod keyvault;
-#[cfg(feature = "sandbox")]
+/// AES-GCM 本机 vault（`nt_secrets` 门面的存储后端；只依赖 aes_gcm/rand/sha2，
+/// 无 keychain/sandbox 专属依赖 ⇒ 不跟随 `sandbox` 门，默认构建可用）。
 pub mod vault;
 pub mod cvss;
 pub mod nt_shield_mcp_security;
@@ -31,6 +32,7 @@ pub mod poc_engine;
 pub mod browser_security;
 pub mod redaction;
 pub mod nt_shield_secret_collector;
+#[cfg(feature = "sandbox")]
 pub mod nt_secrets;
 pub mod nt_shield_skill_router;
 /// 上下文权限边界 — 防止 CPE 攻击

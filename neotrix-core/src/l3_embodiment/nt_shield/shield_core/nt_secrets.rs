@@ -100,7 +100,9 @@ mod tests {
     fn isolated(name: &str) -> (NtSecrets, PathBuf) {
         // 全隔离: temp vault 文件 + 显式 key (with_key 不读 env/keyfile，
         // 避与 vault.rs 自有测试的 env set/remove 竞态，亦不碰真实 key 文件)。
-        use super::vault::Vault;
+        // ⛔ 此处须 super::super (tests→nt_secrets→shield_core)；
+        // 曾误写 super::vault 致 E0432 (2026-10-13 修)。
+        use super::super::vault::Vault;
         let dir = std::env::temp_dir().join(format!("nt-secrets-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

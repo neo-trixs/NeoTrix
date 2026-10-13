@@ -27,13 +27,26 @@ fn keyfile_path() -> Option<PathBuf> {
 }
 
 fn load_master_key() -> L1Result<[u8; 32]> {
-    load_master_key_from(keyfile_path())
+    load_master_key_from(keyfile_path(), EnvSource::Live)
+}
+
+/// env 来源 (测试隔离用)：Live 读真实环境变量；Fixed 注入固定值。
+/// 背景：本 crate `#![forbid(unsafe_code)]`，且 Rust edition 下
+/// `set_var/remove_var` 为 unsafe —— 测试禁止碰进程 env
+/// (并行测试 cross-talk)，一律经此注入。
+enum EnvSource {
+    Live,
+    Fixed(Option<String>),
 }
 
 /// 可测缝: 指定 key 文件路径 (None ⇒ 默认路径)。生产走 [`load_master_key`]。
-fn load_master_key_from(keyfile: Option<PathBuf>) -> L1Result<[u8; 32]> {
+fn load_master_key_from(keyfile: Option<PathBuf>, env: EnvSource) -> L1Result<[u8; 32]> {
     // ① 显式 env 优先 (运维/CI 覆盖)。
-    if let Ok(key_str) = std::env::var(MASTER_KEY_ENV) {
+    let env_val: Option<String> = match env {
+        EnvSource::Live => std::env::var(MASTER_KEY_ENV).ok(),
+        EnvSource::Fixed(v) => v,
+    };
+    if let Some(key_str) = env_val {
         let key_str = key_str.trim().to_string();
         if let Ok(decoded) = hex::decode(&key_str) {
             if decoded.len() == 32 {
@@ -415,14 +428,13 @@ mod tests {
     fn test_master_key_persists_across_restarts() {
         // ⛔ 回归 (xiryn 熔炼): 缺省曾生成随机 key 只打印不存盘 ⇒ 重启即换 key，
         // 存量全变砖。两次 load (模拟重启) 必须同一 key。
+        // env 经 EnvSource::Fixed(None) 注入 (不碰进程 env, 无并行 cross-talk)。
         let dir = std::env::temp_dir().join(format!("nt-kv-key-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let kf = dir.join(".keyvault.key");
-        let saved = std::env::var(MASTER_KEY_ENV).ok();
-        unsafe { std::env::remove_var(MASTER_KEY_ENV) };
-        let k1 = load_master_key_from(Some(kf.clone())).expect("首次生成");
-        let k2 = load_master_key_from(Some(kf.clone())).expect("重启后读取");
+        let k1 = load_master_key_from(Some(kf.clone()), EnvSource::Fixed(None)).expect("首次生成");
+        let k2 = load_master_key_from(Some(kf.clone()), EnvSource::Fixed(None)).expect("重启后读取");
         assert_eq!(k1, k2, "持久化缺失则重启换 key");
         assert!(kf.exists(), "key 文件必须落盘");
         #[cfg(unix)]
@@ -430,9 +442,6 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&kf).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600, "key 文件须 0600, 实得 {mode:o}");
-        }
-        if let Some(v) = saved {
-            unsafe { std::env::set_var(MASTER_KEY_ENV, v) };
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -445,13 +454,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let kf = dir.join(".keyvault.key");
         std::fs::write(&kf, "not-a-key").unwrap();
-        let saved = std::env::var(MASTER_KEY_ENV).ok();
-        unsafe { std::env::remove_var(MASTER_KEY_ENV) };
-        let err = load_master_key_from(Some(kf)).expect_err("损坏须拒绝");
+        let err =
+            load_master_key_from(Some(kf), EnvSource::Fixed(None)).expect_err("损坏须拒绝");
         assert!(format!("{err}").contains("无效"), "理由须提及无效: {err}");
-        if let Some(v) = saved {
-            unsafe { std::env::set_var(MASTER_KEY_ENV, v) };
-        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
