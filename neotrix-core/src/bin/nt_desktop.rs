@@ -7,6 +7,7 @@
 //! nt-desktop build [--manifest <p>] [--out <dir>]            # 校验+生成+装配 stage
 //! nt-desktop dev [--manifest <p>]                            # 校验+生成+跑 dev_command
 //! nt-desktop doctor                                          # 工具链 presence 报告
+//! nt-desktop keygen [--out-dir <dir>] [--comment C]          # 更新签名密钥对（需 --features desktop）
 //! ```
 //!
 //! 对位：mygo `init/dev/build/generate/doctor` + tinyjs `new/dev/build/publish`。
@@ -24,7 +25,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn usage() -> &'static str {
-    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor"
+    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)"
 }
 
 fn flag_value(argv: &[String], flag: &str) -> Option<String> {
@@ -356,6 +357,7 @@ merged root → OS block → env; env displacing a file value is reported, never
 | stage a build | `nt-desktop build` |
 | dev loop | `nt-desktop dev` (validate + regenerate + run `dev_command` if set) |
 | toolchain report | `nt-desktop doctor` |
+| update signing keys | `nt-desktop keygen` (needs `--features desktop`; private key never committed) |
 
 ## Project layout
 
@@ -613,6 +615,50 @@ fn cmd_doctor() -> Result<String, String> {
     Ok(lines.join("\n"))
 }
 
+/// 更新签名密钥对（mygo `keygen` + `tauri signer generate` 对位）。
+/// 私钥永不进仓库：只写文件 + 打印公钥（贴进 manifest `[updates].public_key`）+ 警告。
+#[cfg(feature = "desktop")]
+fn cmd_keygen(argv: &[String]) -> Result<String, String> {
+    use neotrix::l1_action::nt_io::nt_io_desktop::updater_signing::{PublicKeyInfo, UpdaterSigner};
+    let out_dir = flag_value(argv, "--out-dir")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("nt-update-keys"));
+    let comment = flag_value(argv, "--comment").unwrap_or_else(|| "nt-desktop-updater".to_string());
+    std::fs::create_dir_all(&out_dir).map_err(|e| format!("mkdir {}: {e}", out_dir.display()))?;
+    let kp = UpdaterSigner::keygen(&comment).map_err(|e| e.to_string())?;
+    let key_path = out_dir.join("nt-update.key");
+    let pub_path = out_dir.join("nt-update.pub");
+    std::fs::write(
+        &key_path,
+        serde_json::to_string_pretty(&kp).map_err(|e| format!("serialize key: {e}"))?,
+    )
+    .map_err(|e| format!("write {}: {e}", key_path.display()))?;
+    let info = PublicKeyInfo {
+        public_key: kp.public_key.clone(),
+        key_id: kp.key_id.clone(),
+        algorithm: "Ed25519".into(),
+        comment: kp.comment.clone(),
+    };
+    std::fs::write(
+        &pub_path,
+        serde_json::to_string_pretty(&info).map_err(|e| format!("serialize pub: {e}"))?,
+    )
+    .map_err(|e| format!("write {}: {e}", pub_path.display()))?;
+    Ok(format!(
+        "keygen 完成:\n- 私钥: {}（⛔ 永不提交，见 .gitignore 建议）\n- 公钥: {}\n- public_key（贴进 [updates]）: {}\n- key_id: {}",
+        key_path.display(),
+        pub_path.display(),
+        kp.public_key,
+        kp.key_id
+    ))
+}
+
+/// 未开 `desktop` feature 时的诚实分支：不断言、不伪造，直接报错。
+#[cfg(not(feature = "desktop"))]
+fn cmd_keygen(_argv: &[String]) -> Result<String, String> {
+    Err("keygen 需要 --features desktop（签名器在 desktop 门后）；其他命令不受影响".to_string())
+}
+
 fn run(argv: &[String]) -> Result<String, String> {
     match argv.first().map(String::as_str) {
         Some("init") => cmd_init(argv),
@@ -621,6 +667,7 @@ fn run(argv: &[String]) -> Result<String, String> {
         Some("build") => cmd_build(argv),
         Some("dev") => cmd_dev(argv),
         Some("doctor") => cmd_doctor(),
+        Some("keygen") => cmd_keygen(argv),
         _ => Err(usage().to_string()),
     }
 }

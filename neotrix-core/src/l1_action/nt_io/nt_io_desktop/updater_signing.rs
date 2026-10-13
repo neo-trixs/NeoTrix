@@ -78,6 +78,37 @@ pub enum SigningError {
     Io(String),
     #[error("Base64 解码错误: {0}")]
     Base64Decode(String),
+    #[error("版本无效: {0}")]
+    InvalidVersion(String),
+}
+
+/// 更新清单（Tauri `update.json` 形态对位：`version` + `platforms.<platform>.{url,signature}`。
+/// 取自 `tauri-auto-updater-skill` §7。清单本身在本模块只做结构解析与版本裁决，
+/// 不做网络拉取——拉取面是调用方的，签名只覆盖构件（与 Tauri 2.12 前同局限，
+/// 见 CVE-2026-95625；本模块用版本绑定 + 防回滚在消费侧封堵，见 `verify_update`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateManifest {
+    pub version: String,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub pub_date: Option<String>,
+    pub platforms: std::collections::HashMap<String, PlatformUpdate>,
+}
+
+/// 单平台更新项。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlatformUpdate {
+    pub url: String,
+    pub signature: String,
+}
+
+/// 更新裁决（CVE-2026-95625 类"旧签名重放强制降级"的 fail-closed 门：
+/// 密码学验证通过 ≠ 允许安装，只有严格新版本才放行）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateDecision {
+    Accept { version: String },
+    Reject { reason: String },
 }
 
 // 更新器签名器 (核心实现)
@@ -212,6 +243,38 @@ impl UpdaterSigner {
         Ok(verifying_key.verify(&message, &sig).is_ok())
     }
 
+    /// 候选版本是否严格新于当前版本（semver；任一解析失败即 Err，
+    /// ⛔ 不默认放行——解析不了的版本号不能证明"不是降级"）。
+    pub fn is_upgrade(current: &str, candidate: &str) -> Result<bool, SigningError> {
+        let cur = semver::Version::parse(current)
+            .map_err(|e| SigningError::InvalidVersion(format!("current {current:?}: {e}")))?;
+        let cand = semver::Version::parse(candidate)
+            .map_err(|e| SigningError::InvalidVersion(format!("candidate {candidate:?}: {e}")))?;
+        Ok(cand > cur)
+    }
+
+    /// 更新裁决：先密码学验证，再防回滚（CVE-2026-95625 形态：
+    /// 旧版本的有效签名重放必须拒绝，即使签名本身为真）。
+    /// `candidate_version` 取自清单声明（调用方如实传入，不从签名 blob 里反推——
+    /// 反推等于让被验证物自己作证）。
+    pub fn verify_update(
+        public_key: &str,
+        artifact_path: &Path,
+        signature: &SignatureData,
+        current_version: &str,
+        candidate_version: &str,
+    ) -> Result<UpdateDecision, SigningError> {
+        if !Self::verify(public_key, artifact_path, signature)? {
+            return Ok(UpdateDecision::Reject { reason: "signature mismatch".into() });
+        }
+        match Self::is_upgrade(current_version, candidate_version)? {
+            true => Ok(UpdateDecision::Accept { version: candidate_version.into() }),
+            false => Ok(UpdateDecision::Reject {
+                reason: format!("candidate {candidate_version:?} is not newer than current {current_version:?}"),
+            }),
+        }
+    }
+
     /// 批量签名 (发布流水线用)
     pub fn sign_batch(
         keypair: &KeyPair,
@@ -316,7 +379,10 @@ mod tests {
         let kp = UpdaterSigner::keygen("test").unwrap();
         assert!(!kp.public_key.is_empty());
         assert!(!kp.secret_key.is_empty());
-        assert_eq!(kp.key_id.len(), 8);
+        // 2026-10-13 修正（L4 取证：断言错而非实现错）：key_id 是 8 字节的 hex，
+        // 即 16 个字符（`hex::encode(&pk_bytes[..8])`，与字段文档"8 字节 key ID (hex)"一致；
+        // 另有本轮 `nt-desktop keygen` 实测输出 16 字符佐证）。原断言 8 恒红。
+        assert_eq!(kp.key_id.len(), 16);
 
         let pk = UpdaterSigner::pubkey(&kp);
         assert_eq!(pk.public_key, kp.public_key);
@@ -351,5 +417,43 @@ mod tests {
         for r in results {
             assert!(r.is_ok());
         }
+    }
+
+    #[test]
+    fn test_is_upgrade_strict_and_fail_closed() {
+        assert!(UpdaterSigner::is_upgrade("1.0.0", "1.0.1").unwrap());
+        assert!(UpdaterSigner::is_upgrade("1.9.9", "2.0.0").unwrap());
+        assert!(!UpdaterSigner::is_upgrade("1.0.0", "1.0.0").unwrap());
+        assert!(!UpdaterSigner::is_upgrade("2.0.0", "1.9.9").unwrap());
+        // 解析不了即 Err，不默认放行。
+        assert!(UpdaterSigner::is_upgrade("1.0.0", "tomorrow").is_err());
+        assert!(UpdaterSigner::is_upgrade("v1", "1.0.0").is_err());
+    }
+
+    #[test]
+    fn test_verify_update_rejects_replayed_old_signature() {
+        // CVE-2026-95625 形态：v1.0.0 的有效签名在运行 v2.0.0 的机器上重放
+        // ⇒ 密码学为真，但裁决必须拒绝（降级）。
+        let dir = tempdir().unwrap();
+        let artifact = dir.path().join("app.bin");
+        std::fs::write(&artifact, b"v1 artifact").unwrap();
+        let kp = UpdaterSigner::keygen("test").unwrap();
+        let sig = UpdaterSigner::sign(&kp, &artifact, "1.0.0", "release").unwrap();
+        let sd = sig.signature.unwrap();
+        let d = UpdaterSigner::verify_update(&kp.public_key, &artifact, &sd, "2.0.0", "1.0.0").unwrap();
+        assert!(matches!(d, UpdateDecision::Reject { .. }), "{d:?}");
+        let d = UpdaterSigner::verify_update(&kp.public_key, &artifact, &sd, "0.9.0", "1.0.0").unwrap();
+        assert_eq!(d, UpdateDecision::Accept { version: "1.0.0".into() });
+    }
+
+    #[test]
+    fn test_update_manifest_shape_parses() {
+        let v: UpdateManifest = serde_json::from_str(
+            r#"{"version":"0.1.3","notes":"n","pub_date":"2026-08-12T11:16:53Z",
+                "platforms":{"windows-x86_64":{"url":"https://example.com/a.exe","signature":"sig"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(v.version, "0.1.3");
+        assert_eq!(v.platforms["windows-x86_64"].url, "https://example.com/a.exe");
     }
 }
