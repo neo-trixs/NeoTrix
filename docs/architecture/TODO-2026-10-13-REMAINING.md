@@ -1,0 +1,96 @@
+# 后续 TODO 清单（2026-10-13 晚，`963353b72` 之后）
+
+> 状态基线：H-A/WIRE-1/3 + H-B 已封顶（`963353b72`）；antibody 纯层已封顶（`42b94d7e5`）；
+> DSH 仓干净 + 全绿（196 files / 1848 tests）。本清单只收**未闭环**项，每条带判据。
+
+## P0 —— 本窗可直接闭环
+
+### T1. hold 两文件提交 ✅ 2026-10-13 晚闭环（`ba1ba6327`）
+- R0-1 Bearer 门 + dsh schemas，feature `gateway-http` 下 4 单测绿，变异（恒放行）见红还原，归属自查干净。
+- 文件：`crates/neotrix-neobot/src/nt_gateway/mod.rs`（+331/−0）、`nt_http_engine.rs`（+60/−1）。
+- HOLD 已解除：他窗配对主体已入库（`db7584343`，`PairingBooth` 在 HEAD）；diff 无 pairing/hotplug 他窗未提交 hunk（`grep -iE 'pair|hotplug'` 命中全是我方 `他窗 M4 行不动` 集成行）；gateway 零删除行。
+- 判据：`cargo check + cargo test -p neotrix-neobot --lib nt_gateway/nt_http_engine` 绿（R0-1 的 4 单测 + 变异证据此前已备）→ `git commit --only` 两文件 → `git log -S` 归属自查。
+
+### T2. O4 ledger 真值链验证 ✅ 2026-10-13 晚闭环（`e2e-o4` 沙箱真轮）
+- 结论：**写链全通，非接线缺口**。`neobot acp` 沙箱真轮（relay glm-5.3-flash，
+  `stopReason:end_turn`）→ SQLite ledger 真行：
+  `engine:http / glm-5.3-flash / in:3650 / out:174`，`neobot ledger --json` 显示正常。
+- 前次“0 行”定性为**查询侧 artifact**（错库/错表/错时机三选一），不立修线票。
+- 附带缺口（不阻塞，转 T3/H-E）：`cost_usd: 0.0`——价表无 `glm-5.3-flash` 定价，
+  `measured=false`。H-E 价表接线时把 relay 常见模型价补进 `PriceRegistry`。
+
+### T3. H-C / H-E 内环接线 ✅ 2026-10-13 晚闭环（`c159a9ad4`）
+- H-C 终局返工（上限1）+ H-E 运营价表优先记账；双变异见红还原；全量 977+3他窗红。
+- deadline 调用点接线未做：`run_with_deadline` 需调用方定超时，配置无旋钮，硬编码魔法数更坏 → 另立票（T11）。
+- 纯件：`report_missing`（H-C）、`run_with_deadline` + `PriceRegistry`（H-E），单测绿，`20fe64012` 已入库。
+- 待做：`run_loop` 里挂两处（终局报告缺段提示；deadline 超时转 Waiting + 价表成本估算），各配守门单测 + 变异。
+- 判据：同 H-A（双变异见红还原）。
+
+## P1 —— 需先重建 spec（压上下文压掉了原文）
+
+### T4. H-D run-facts（spec 重建 ✅ 接地完成，待实现）
+- 接地结论（只读探索 ses_eca0a5b）：`RunRow` 仅 8 字段、无 model/tokens/时长/工具链是**刻意缺口**
+  （`trace_does_not_invent_per_run_cost` 立规：ledger 无 task_id 外键）；活事实在 `LedgerEntry`
+  但无法归轮；全仓唯一 `git stash create` 命中即本线索。
+- 最小实现（三件解耦）：A. 纯件 `RunFacts` + sidecar record（不碰 ledger 表）；B. run 前后
+  `git stash create` 快照 hash+清单对照；C. 只读 `neobot run show/diff`（复用 run_trace），不做回放执行。
+
+### T5. H-F phone 对齐验证（spec 重建 ✅ 接地完成，待验证）
+- 接地结论（只读探索 ses_eca0a5b）：手机渲染层**不在仓**；三端现形不等——网关 SSE
+  `choices[delta]+turn.delta/done` vs ACP `session/update{agent_message_chunk}` vs
+  `render_usage` 纯文本看板；`stopReason<->done` 映射在 ACP-MAPPING。
+- 最小验证法（真机前）：① 三源 golden 冻结（pair start/approve 示例、`render_usage` 样例、ACP 样例帧）；
+  ② 纯函数断言同语义字段逐字节等；③ `display_width` 视觉宽度；④ 齐了再上真机三路径。
+- 仅存线索：方法为“`git stash create` 基线快照法”。推测是 run 事实记录（模型/tokens/时长/工具链）+ 基线对照，但**不猜**。
+- 待做：URL-only 重吸 yoagent 相关段 → 重建 H-D 卡 → 纯件先行 → 接线票据。
+- 判据：吸收账 + 纯件单测 + WIRE 票据（同 antibody 章法）。
+
+### T5. H-F phone 对齐验证（spec 重建 → 验证）—— 见上（已合并接地结论，旧条作废）
+
+### T6. antibody WIRE-2/4 收尾 ✅ 2026-10-13 晚闭环（`cbd2dd553`）
+- 认领簿落盘（`antibody_claims` 表 + 整存整取）+ `select_exportable`；三变异见红还原；全量 982+2他窗红。
+- 未做：并发写合并语义（现隐式后写赢，另立票）；ReviewGate 集合落盘（仍进程内）。
+
+### T11. deadline 超时旋钮（T3 立票）
+- `run_with_deadline` 需调用方定超时，`NeobotConfig` 无该字段。待设计：加字段（构造点爆炸，需数全）或调用方常量（魔法数）。
+- 判据：旋钮有主 + ACP prompt worker 接线 + 超时转取消单测。
+- 现状：WIRE-1（失败分类）+ WIRE-3（turn 注入）已随 H-A 合并接线落地。`ClaimBook` 纯内存（进程重启丢），`ReviewGate` import/export 无调用方。
+- 待做：认领簿落盘（`nt_store` 新表或 sidecar 二选一， peer 读 fix 跨进程才成立）；导出只放有 fix 非待审（审查门消费）。
+- 判据：重启后 fix 可见单测 + 导出谓词单测。
+
+## P2 —— 有明确阻塞原因的延期项
+
+### T7. P0-5 同调用去重（`nt_agent.rs` 热度 + 中继预算）
+-  blocked：需中继验证预算；`nt_agent.rs` 我方刚提交，需凉。
+- 判据：中继真轮去重行可见 + 成本对比。
+
+### T8. U3/U4（配置单源写路径 + doctor 改名）
+- 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
+- 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
+
+### T9. spike verdict（GUI 点亮 + 签名验签）
+- 现状：编译+单测+release 二进制已出（`ebe0c408b`）；GUI 点亮可先跑；签名验签 parked（等 core lib 全绿——他窗 `nt_secrets` vault 事）。
+- 判据：GUI 点亮证据 + 全绿后补验签。
+
+### T10. 文件型 `UsageLedger` 去留裁决 ✅ verdict 已出（执行另立票）
+- 查显示层结论：`neobot ledger` 走 SQLite `ledger_sums`（`bin/neobot.rs:1600`），
+  `render_usage`（文件账本唯一消费者）**零调用方**；`record/load` 亦只有单测。
+  ⇒ 文件型 UsageLedger 无生产者亦无消费者，死模块。
+- 建议：标 deprecated 留一版（防外部引用），下版删。执行.pending（P2）。
+- 现状：零生产调用方，有单测。SQLite ledger 才是活账本。
+- 选项：① 接到 neocli `usage` 显示（需先确认显示层读哪）；② 标 deprecated 删。**先查显示层再判，不直接删。**
+- 判据：二选一 + 门（`check_tool_entrypoints` 式防复活或防误用）。
+
+## ⛔ 外部阻塞（等用户/对方，不排工）
+
+| 项 | 等什么 |
+|---|---|
+| 社区 triage 口径 | 用户拍板 |
+| P0-4 对方回音 | 外部 |
+| spike verdict 标准 | 用户拍板 |
+| 模型整轮稳定验收 | 一手 key 或自建端点（中继抖：EOL/503/超时见过） |
+
+## 他窗 WIP（不动，只盯）
+
+- `nt_budget.rs` `nt_capability_hub.rs` `nt_channel_serve.rs` `nt_core.rs` `nt_handoff.rs` `nt_routine.rs`（未提交，他窗）。
+- 既有 3 红（`未上架的能力调用被拒`/`能力市场调用让调用数变正`/`两套口径差分`）= `82824585c` 他窗能力市场 WIP，已证伪非我方（我 diff 0 行进 `execute_tool`）。
