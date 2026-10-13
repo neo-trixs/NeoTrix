@@ -153,6 +153,38 @@ impl<'a> EvolutionEngine<'a> {
         }
     }
 
+    /// 晋升候选扫描: 对每个可晋升节点在**内存副本**上试执行 Mature, 门本身做裁判。
+    /// 返回 (eligible: [(id, from, to)], blocked: [(id, gate拒绝理由)])。
+    /// 只读: 不修改 self.registry。调用方 --apply 时再对存活 registry 逐个 execute
+    /// (门会二次校验, 证据若在扫描后消失则该节点失败, 见 cmd_mature_candidates 全有全无语义)。
+    pub fn mature_candidates(&mut self) -> (Vec<(String, String, String)>, Vec<(String, String)>) {
+        let ids: Vec<(String, String)> = self
+            .registry
+            .promotable_nodes()
+            .iter()
+            .map(|n| (n.id.clone(), n.constellation.as_str().to_string()))
+            .collect();
+        let mut eligible = Vec::new();
+        let mut blocked = Vec::new();
+        for (id, from) in ids {
+            let mut scratch: crate::registry::CapabilityTreeRegistry = (*self.registry).clone();
+            let mut probe = EvolutionEngine::new(&mut scratch);
+            let plan = probe.plan_mature(id.clone());
+            match probe.execute(plan) {
+                Ok(()) => {
+                    let to = scratch
+                        .nodes
+                        .get(&id)
+                        .map(|n| n.constellation.as_str().to_string())
+                        .unwrap_or_default();
+                    eligible.push((id, from, to));
+                }
+                Err(e) => blocked.push((id, format!("{e}"))),
+            }
+        }
+        (eligible, blocked)
+    }
+
     /// 规划强化: 吸收经验强化既有节点 (R-P42 吸收强化现有节点, 不新建)
     pub fn plan_strengthen(&self, node_id: String, note: String) -> EvolutionPlan {
         let rationale = format!("Strengthen {} with absorbed experience: {}", node_id, note);
@@ -653,6 +685,45 @@ mod tests {
             ConstellationLevel::C0Compile,
             "被拒后 constellation 不得变化, 实得 {:?}",
             n.constellation
+        );
+    }
+
+    #[test]
+    fn mature_candidates_lists_c0_with_provides_as_eligible() {
+        // C0 + provides 非空 ⇒ 候选扫描应列为 eligible, 且扫描本身不得改动 registry。
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::cand_ok".to_string();
+        let node = CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["tag_a".into()]);
+        reg.register(node).unwrap();
+        let mut engine = EvolutionEngine::new(&mut reg);
+        let (eligible, blocked) = engine.mature_candidates();
+        assert_eq!(eligible.len(), 1, "应有 1 个 eligible, 实得 {eligible:?}");
+        assert_eq!(eligible[0].0, id);
+        assert_eq!(eligible[0].1, "c0compile");
+        assert_eq!(eligible[0].2, "c1unittest");
+        assert!(blocked.is_empty(), "不应有 blocked, 实得 {blocked:?}");
+        // 只读契约: 扫描后节点仍在 C0。
+        let n = reg.nodes.get(&id).unwrap();
+        assert_eq!(n.constellation, ConstellationLevel::C0Compile);
+    }
+
+    #[test]
+    fn mature_candidates_marks_c1_without_wiring_as_blocked() {
+        // C1 无 wiring_evidence ⇒ 候选扫描应列为 blocked 且理由提及证据门。
+        let mut reg = CapabilityTreeRegistry::new();
+        let id = "nt_mind::cand_blocked".to_string();
+        let node = CapabilityNode::new_primitive(id.clone(), Domain::Mind, vec!["tag_b".into()]);
+        reg.register(node).unwrap();
+        let mut engine = EvolutionEngine::new(&mut reg);
+        engine.execute(engine.plan_mature(id.clone())).expect("C0→C1 通过");
+        let (eligible, blocked) = engine.mature_candidates();
+        assert!(eligible.is_empty(), "不应有 eligible, 实得 {eligible:?}");
+        assert_eq!(blocked.len(), 1, "应有 1 个 blocked, 实得 {blocked:?}");
+        assert_eq!(blocked[0].0, id);
+        assert!(
+            blocked[0].1.contains("wiring_evidence") || blocked[0].1.contains("gate"),
+            "拒绝理由应提及证据门, 实得: {}",
+            blocked[0].1
         );
     }
 }

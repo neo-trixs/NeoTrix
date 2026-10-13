@@ -100,6 +100,20 @@ pub enum Commands {
         evidence: bool,
     },
 
+    /// 晋升候选批量扫描 (单点 mature 的批量 counterpart)
+    MatureCandidates {
+        /// 执行晋升并写回 (默认只读报告, 不碰注册表文件)
+        #[arg(long)]
+        apply: bool,
+        /// 批量晋升的目标等级上限 (默认 c1unittest)。
+        /// 对齐 auto-scan 纪律 (evolution.rs: 仅自动 C0→C1, C1+ 须人工):
+        /// 干跑曾报 eligible=195 (其中 118 个 C5→C6), 无上限的 --apply 会
+        /// 一次把 118 个节点推上最高阶 C6 —— 门虽通过, 但 C6 应稀缺。
+        /// 要批量推高阶须显式 --max-to c6evolutionloop。
+        #[arg(long, default_value = "c1unittest")]
+        max_to: String,
+    },
+
     /// 强化: 吸收经验强化既有节点 (R-P42)
     Strengthen {
         /// 节点 ID
@@ -250,6 +264,15 @@ impl CapabilityCli {
             }
             Commands::Mature { id, wiring, evidence } => {
                 self.cmd_mature(&mut registry, id, wiring.as_deref(), *evidence)?;
+            }
+            Commands::MatureCandidates { apply, max_to } => {
+                self.cmd_mature_candidates(&mut registry, *apply, max_to)?;
+                if !apply {
+                    // ⛔ 只读模式跳过尾部 save_registry (audit-maturity 只读也重写
+                    // 文件是既有行为, 本命令不学)。并发写者存在时只读命令碰文件
+                    // 即制造半截写竞态 ⇒ dry-run 绝不落盘。
+                    return Ok(());
+                }
             }
             Commands::Strengthen { id, note } => {
                 self.cmd_strengthen(&mut registry, id, note)?;
@@ -732,6 +755,66 @@ impl CapabilityCli {
             println!("Matured: {} -> {}", id, node.constellation.as_str());
         }
         Ok(())
+    }
+
+    fn cmd_mature_candidates(&self, registry: &mut CapabilityTreeRegistry, apply: bool, max_to: &str) -> Result<(), Box<dyn std::error::Error>> {
+        // 晋升候选批量扫描 (单点 mature 的批量 counterpart; audit-maturity 的正向 counterpart)。
+        // 证据门本身在内存副本上试执行时做裁判, 本函数不复述门条件 (防门逻辑漂移)。
+        let max_level = Self::parse_constellation_level(max_to).ok_or_else(|| {
+            format!("--max-to 非法: {max_to} (可用: c0compile/c1unittest/c2integrationtest/c3benchmark/c4mainpipeline/c5selfhealing/c6evolutionloop)")
+        })?;
+        let (eligible, blocked) = EvolutionEngine::new(&mut *registry).mature_candidates();
+        println!("[mature-candidates] eligible={} blocked={}", eligible.len(), blocked.len());
+        for (id, from, to) in &eligible {
+            println!("  PROMOTE {id} {from}→{to}");
+        }
+        for (id, reason) in blocked.iter().take(20) {
+            let short: String = reason.chars().take(120).collect();
+            println!("  BLOCKED {id}: {short}");
+        }
+        if blocked.len() > 20 {
+            println!("  ... 另 {} 个 blocked 未展开", blocked.len() - 20);
+        }
+        if !apply {
+            // 只读报告, 未改动注册表。注意: 是否跳过尾部 save_registry 由
+            // dispatch 处决定 (本函数 return 只退出本函数, 拦不住 save)。
+            println!("\n(只读报告, 未改动注册表; 加 --apply 执行晋升并写回)");
+            return Ok(());
+        }
+        // --apply: 全有全无 (scoped: 仅目标等级 ≤ max_to 的才执行, 其余打印
+        // SKIPPED 并指路人工单点 mature)。门在 execute 内二次校验; 若扫描后
+        // 证据消失 (并发写) 则该节点失败 ⇒ 直接 Err, run() 的 ? 会跳过
+        // save_registry, 本次一个也不落盘 (fail-closed, 下次重跑)。
+        let mut applied = 0usize;
+        let mut skipped = 0usize;
+        for (id, _, to) in &eligible {
+            let to_level = Self::parse_constellation_level(to).ok_or_else(|| format!("内部错误: 未知等级 {to}"))?;
+            if to_level > max_level {
+                println!("  SKIPPED {id} (目标 {to} 超出 --max-to {max_to}; 需人工单点 mature)");
+                skipped += 1;
+                continue;
+            }
+            let plan = EvolutionEngine::new(&mut *registry).plan_mature(id.clone());
+            EvolutionEngine::new(&mut *registry).execute(plan).map_err(|e| {
+                format!("apply 中 {id} 被门拒绝 (扫描后证据变化?): {e} —— 本次未写回, 请重跑")
+            })?;
+            applied += 1;
+        }
+        println!("\n已晋升 {applied} 个节点, 跳过 {skipped} 个 (超 --max-to) (写回由 run() 统一执行)");
+        Ok(())
+    }
+
+    fn parse_constellation_level(s: &str) -> Option<ConstellationLevel> {
+        match s {
+            "c0compile" => Some(ConstellationLevel::C0Compile),
+            "c1unittest" => Some(ConstellationLevel::C1UnitTest),
+            "c2integrationtest" => Some(ConstellationLevel::C2IntegrationTest),
+            "c3benchmark" => Some(ConstellationLevel::C3Benchmark),
+            "c4mainpipeline" => Some(ConstellationLevel::C4MainPipeline),
+            "c5selfhealing" => Some(ConstellationLevel::C5SelfHealing),
+            "c6evolutionloop" => Some(ConstellationLevel::C6EvolutionLoop),
+            _ => None,
+        }
     }
 
     fn cmd_strengthen(&self, registry: &mut CapabilityTreeRegistry, id: &str, note: &str) -> Result<(), Box<dyn std::error::Error>> {
