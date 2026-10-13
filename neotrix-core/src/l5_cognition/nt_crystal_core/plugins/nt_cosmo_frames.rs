@@ -233,3 +233,29 @@ mod tests {
         assert_eq!(kg.query_by_type(&EdgeType::Semantic).len(), 1);
     }
 }
+
+/// 热插拔标记：宇宙框架构建。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `scale_build` → `build_scale`
+/// - `doubling_build` → `build_doubling`
+/// - `phase_build` → `build_phases`
+pub struct NtCosmoFramesPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtCosmoFramesPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_cosmo_frames"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "perception"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_knowledge_graph"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["scale_build", "doubling_build", "phase_build"]
+    }
+}

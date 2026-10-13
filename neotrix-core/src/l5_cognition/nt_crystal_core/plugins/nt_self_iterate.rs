@@ -349,3 +349,28 @@ mod tests {
         assert_eq!(rep.history.len(), rep.rounds_run);
     }
 }
+
+/// 热插拔标记：自迭代。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `self_iterate` → `NtSelfIterate` / `NtSelfIterateConfig`
+/// - `round_report` → `RoundReport` / `NtSelfIterateReport`
+pub struct NtSelfIteratePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtSelfIteratePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_self_iterate"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_eval_loop", "nt_orchestrator"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["self_iterate", "round_report"]
+    }
+}

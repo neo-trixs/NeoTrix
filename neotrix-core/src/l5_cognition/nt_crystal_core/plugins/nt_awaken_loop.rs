@@ -1130,3 +1130,28 @@ mod verify_incentive_tests {
         assert_eq!(r1, r2, "截断后仍须确定性");
     }
 }
+
+/// 热插拔标记：唤醒循环。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `awaken_cycle` → `NtAwakenLoop` / `AwakenCycleReport`
+/// - `verify_scores` → `VerifyScores`
+pub struct NtAwakenLoopPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtAwakenLoopPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_awaken_loop"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_graph_index", "nt_premise_selector"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["awaken_cycle", "verify_scores"]
+    }
+}

@@ -267,3 +267,28 @@ impl UnconsciousCommunicator {
         }
     }
 }
+
+/// 热插拔标记：链接图主动通信。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `link_communicate` → `UnconsciousCommunicator` / `CommunicationEvent`
+/// - `communication_stats` → `CommunicationStats`
+pub struct NtLinkGraphActivePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtLinkGraphActivePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_link_graph_active"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_ctm"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["link_communicate", "communication_stats"]
+    }
+}

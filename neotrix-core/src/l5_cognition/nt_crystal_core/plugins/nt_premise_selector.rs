@@ -901,3 +901,27 @@ mod tests {
         }
     }
 }
+
+/// 热插拔标记：前提选择。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `premise_select` → `PremiseSet` / `PremiseChain` / `SeedStrategy`
+pub struct NtPremiseSelectorPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtPremiseSelectorPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_premise_selector"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_graph_index"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["premise_select"]
+    }
+}

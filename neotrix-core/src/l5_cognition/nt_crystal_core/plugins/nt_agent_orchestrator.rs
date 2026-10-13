@@ -252,3 +252,29 @@ mod tests {
         assert_eq!(outputs.len(), 2);
     }
 }
+
+/// 热插拔标记：Agent 编排（Agent/Crew/Task）。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `agent_orchestrate` → `Agent` / `Crew`
+/// - `task_dispatch` → `Task`
+/// - `agent_status` → `AgentStatus`
+pub struct NtAgentOrchestratorPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtAgentOrchestratorPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_agent_orchestrator"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec![]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["agent_orchestrate", "task_dispatch", "agent_status"]
+    }
+}

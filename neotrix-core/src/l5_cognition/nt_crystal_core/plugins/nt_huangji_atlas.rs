@@ -322,3 +322,27 @@ mod tests {
         assert_eq!(kids.len(), 12);
     }
 }
+
+/// 热插拔标记：黄极图谱种子。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `atlas_seed` → `seed_huangji_atlas`
+pub struct NtHuangjiAtlasPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtHuangjiAtlasPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_huangji_atlas"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "perception"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_cosmo_frames", "nt_knowledge_graph"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["atlas_seed"]
+    }
+}

@@ -281,3 +281,29 @@ pub struct TrainingStats {
     pub avg_complexity: f64,
     pub avg_delta: f64,
 }
+
+/// 热插拔标记：发展训练。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `development_train` → `DevelopmentalTrainer`
+/// - `stage_promote` → `DevelopmentStage` / `PromotionConfig`
+/// - `training_stats` → `TrainingStats`
+pub struct NtDevelopmentalTrainingPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtDevelopmentalTrainingPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_developmental_training"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "training"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_ctm"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["development_train", "stage_promote", "training_stats"]
+    }
+}

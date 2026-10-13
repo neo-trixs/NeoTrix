@@ -286,3 +286,29 @@ impl DeterministicArbitrator {
         self.decision_log.iter().rev().take(n).collect()
     }
 }
+
+/// 热插拔标记：仲裁（规则/限流/统计）。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `arbitration_decide` → `ArbitrationRule` / `ArbitrationDecision`
+/// - `rate_limit` → `RateLimiter`
+/// - `arbitration_stats` → `ArbitrationStats`
+pub struct NtArbitratorPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtArbitratorPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_arbitrator"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_ctm"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["arbitration_decide", "rate_limit", "arbitration_stats"]
+    }
+}

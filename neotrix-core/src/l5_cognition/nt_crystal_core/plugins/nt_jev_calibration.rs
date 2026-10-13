@@ -813,3 +813,28 @@ mod tests {
         }
     }
 }
+
+/// 热插拔标记：JEV 校准。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `jev_calibrate` → `NtJevCalibration` / `PlattParams`
+/// - `chain_type_name` → `chain_type_name`
+pub struct NtJevCalibrationPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtJevCalibrationPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_jev_calibration"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "training"
+    }
+    /// 组合配方（实测跨插件调用；空 = 原子叶子）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_awaken_loop"]
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["jev_calibrate", "chain_type_name"]
+    }
+}
