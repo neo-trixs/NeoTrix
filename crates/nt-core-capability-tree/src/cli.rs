@@ -769,7 +769,9 @@ impl CapabilityCli {
             println!("  PROMOTE {id} {from}→{to}");
         }
         for (id, reason) in blocked.iter().take(20) {
-            let short: String = reason.chars().take(120).collect();
+            // 200 字符: id+前缀约占 90, 余量须容下完整门理由 (C5+ gate 全文约 72 字符)。
+            // 曾用 120 ⇒ "participation" 被截断,  grep 验证时误判为"门没生效"。
+            let short: String = reason.chars().take(200).collect();
             println!("  BLOCKED {id}: {short}");
         }
         if blocked.len() > 20 {

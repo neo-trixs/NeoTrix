@@ -576,6 +576,12 @@ impl CapabilityNode {
             ConstellationLevel::C5SelfHealing | ConstellationLevel::C6EvolutionLoop => {
                 // D16 自欺防线收紧: C5/C6 亦须 evidence_gated='passed' + 生产接线证据,
                 // 防止无证据节点被晋升到最高阶 (历史上 C5/C6 无门禁直接放行)。
+                // 2026-10-13 再收紧: 另须 90 天内 Strengthen (evolution-loop 参与证据)。
+                // 依据 (同日 registry 实测): 119 个 C5 gated+wiring 全员双全 (mature-candidates
+                // eligible=195 中 118 个 C5→C6); Maturation 人人有 (批量晋升可刷, 中位年龄 52 天,
+                // 零 Strengthen 增量); 仅 37 个有 Strengthen。Maturation = "被晋升过" (被动),
+                // Strengthen = R-P42 吸收强化 = 进化循环的写操作 (主动参与)。从未被强化过的节点
+                // 没有参与进化, 不配 C6。窗口 90 天对齐 aged_exp_nodes(90)。
                 let gated = self
                     .metadata
                     .get("evidence_gated")
@@ -586,7 +592,12 @@ impl CapabilityNode {
                     .get("wiring_evidence")
                     .map(|v| v.is_string() && !v.as_str().unwrap_or("").is_empty())
                     .unwrap_or(false);
-                if gated && has_wiring {
+                let now = chrono::Utc::now();
+                let active = self.evolution_log.iter().any(|e| {
+                    matches!(e.op, EvolutionOp::Strengthen)
+                        && now.signed_duration_since(e.timestamp).num_days() <= 90
+                });
+                if gated && has_wiring && active {
                     (true, None)
                 } else {
                     let mut reasons = Vec::new();
@@ -595,6 +606,11 @@ impl CapabilityNode {
                     }
                     if !has_wiring {
                         reasons.push("production wiring_evidence (file:line) required");
+                    }
+                    if !active {
+                        reasons.push(
+                            "recent Strengthen within 90d required (evolution-loop participation)",
+                        );
                     }
                     (
                         false,

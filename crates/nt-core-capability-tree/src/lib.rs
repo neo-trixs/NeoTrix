@@ -236,6 +236,7 @@ mod tests {
     fn test_promotion_evidence_gate_c5_c6_requires_evidence() {
         // D16 自欺防线收紧: C5/C6 不再无条件放行, 须 evidence_gated + wiring_evidence。
         // 修复前 C5/C6 分支直接 (true, None) — 无证据节点可被晋升到最高阶。
+        // 2026-10-13 再收紧: 另须 90 天内 Strengthen (见 test_promotion_evidence_gate_c5_requires_recent_strengthen)。
         let mut node = CapabilityNode::new_primitive("t::e".into(), Domain::Mind, vec!["delta".into()]);
         // C2+ 均需 evidence_gated, 逐级注入并晋升到 C5
         node.metadata.insert("wiring_evidence".into(), serde_json::Value::String("wired".into()));
@@ -253,12 +254,63 @@ mod tests {
         node.metadata.remove("wiring_evidence");
         let (ok2, reason2) = node.promotion_evidence_gate();
         assert!(!ok2, "C5 without wiring must be rejected: {:?}", reason2);
-        // 双证据齐全 → 通过并可晋升 C6
+        // 双证据齐全但无 Strengthen → 仍拒绝 (2026-10-13 第三门)
         node.metadata.insert("wiring_evidence".into(), serde_json::Value::String("src/pipeline.rs:2653".into()));
+        let (ok2b, reason2b) = node.promotion_evidence_gate();
+        assert!(!ok2b, "C5 without Strengthen must be rejected: {:?}", reason2b);
+        // 补近期 Strengthen → 通过并可晋升 C6
+        node.record_evolution(crate::node::EvolutionLogEntry {
+            cycle: "test".into(),
+            op: crate::node::EvolutionOp::Strengthen,
+            from_nodes: vec![],
+            to_node: Some("t::e".into()),
+            note: "test strengthen".into(),
+            timestamp: chrono::Utc::now(),
+            runeword_change: None,
+        });
         let (ok3, reason3) = node.promotion_evidence_gate();
         assert!(ok3, "C5 with full evidence must pass: {:?}", reason3);
         assert!(node.promote_constellation().is_ok());
         assert_eq!(node.constellation, ConstellationLevel::C6EvolutionLoop);
+    }
+
+    #[test]
+    fn test_promotion_evidence_gate_c5_requires_recent_strengthen() {
+        // ⛔ 第三门双向覆盖: 无 Strengthen / 陈旧 Strengthen 必须拒绝, 近期才通过。
+        // (变异 "删活跃度检查" 必须被本测试抓住, 否则回到 118 个 C5 全 eligible。)
+        fn c5_node(id: &str) -> CapabilityNode {
+            let mut n = CapabilityNode::new_primitive(id.into(), Domain::Mind, vec!["t".into()]);
+            n.metadata.insert("wiring_evidence".into(), serde_json::Value::String("src/x.rs:1".into()));
+            n.metadata.insert("evidence_gated".into(), serde_json::Value::String("passed".into()));
+            n.constellation = ConstellationLevel::C5SelfHealing;
+            n
+        }
+        fn strengthen_days_ago(days: i64) -> crate::node::EvolutionLogEntry {
+            crate::node::EvolutionLogEntry {
+                cycle: "test".into(),
+                op: crate::node::EvolutionOp::Strengthen,
+                from_nodes: vec![],
+                to_node: None,
+                note: "test".into(),
+                timestamp: chrono::Utc::now() - chrono::Duration::days(days),
+                runeword_change: None,
+            }
+        }
+        // 无 Strengthen → 拒绝且理由提及参与度
+        let n0 = c5_node("t::s0");
+        let (ok0, r0) = n0.promotion_evidence_gate();
+        assert!(!ok0, "无 Strengthen 必须拒绝");
+        assert!(r0.unwrap().contains("Strengthen"), "理由须提及 Strengthen");
+        // 100 天前 Strengthen → 拒绝 (窗口外)
+        let mut n1 = c5_node("t::s1");
+        n1.record_evolution(strengthen_days_ago(100));
+        let (ok1, _) = n1.promotion_evidence_gate();
+        assert!(!ok1, "100天前 Strengthen 必须拒绝 (90天窗口外)");
+        // 10 天前 Strengthen → 通过
+        let mut n2 = c5_node("t::s2");
+        n2.record_evolution(strengthen_days_ago(10));
+        let (ok2, r2) = n2.promotion_evidence_gate();
+        assert!(ok2, "10天前 Strengthen 应通过: {:?}", r2);
     }
 
     #[test]

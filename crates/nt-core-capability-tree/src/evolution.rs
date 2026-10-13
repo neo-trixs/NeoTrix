@@ -182,6 +182,10 @@ impl<'a> EvolutionEngine<'a> {
                 Err(e) => blocked.push((id, format!("{e}"))),
             }
         }
+        // 确定性输出: nodes 是 HashMap, 迭代随机 ⇒ 不排序则每次扫描的
+        // "前20未展开" 藏的是不同节点, 跨轮 diff 不可用。
+        eligible.sort();
+        blocked.sort();
         (eligible, blocked)
     }
 
