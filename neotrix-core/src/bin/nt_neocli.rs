@@ -91,8 +91,10 @@ enum Commands {
         /// 最大轮数
         #[arg(long, default_value_t = 12)]
         max_rounds: usize,
-        /// 使用的后端二进制（默认 `ntcode`，可用 `NTCODE_BIN` 覆盖）
-        #[arg(long, env = "NTCODE_BIN", default_value = "ntcode")]
+        /// 使用的后端二进制（默认自动：`ntcode` 优先（在 PATH 即用），
+        /// 缺席则用 `neotrix run` 子命令形态；可用 `NTCODE_BIN` 显式指定。
+        /// 显式值原样直调（裸参形态）；缺席报错给安装指引，不伪造运行。
+        #[arg(long, env = "NTCODE_BIN", default_value = "auto")]
         backend: String,
     },
 
@@ -351,6 +353,92 @@ fn parse_agent(s: &str) -> Result<AgentKind> {
 
 /// 跑一个目标。
 ///
+/// run 后端形态（U1）：`ntcode` 吃裸参，`neotrix` 吃 `run` 子命令。
+/// 形态判据只看文件名含不含 `neotrix` —— 显式路径照样认（`/x/neotrix`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackendShape {
+    /// `ntcode "<goal>" [--line|--tui] --max-rounds N`。
+    Bare,
+    /// `neotrix run [--headless] <prompt>`（无 max-rounds 对应项，见下）。
+    NeotrixRun,
+}
+
+fn backend_shape_of(requested: &str) -> BackendShape {
+    let stem = std::path::Path::new(requested)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if stem.contains("neotrix") {
+        BackendShape::NeotrixRun
+    } else {
+        BackendShape::Bare
+    }
+}
+
+/// PATH 里找不找得到（doctor_backends 同律；此处独立小函数，
+/// 不动 doctor 已测路径）。
+fn backend_present(name: &str) -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|d| d.join(name))
+        .any(|p| p.is_file())
+}
+
+/// 后端解析：显式值原样直调（缺席即错）；`auto` 按 ntcode→neotrix 顺序取首个在位者。
+/// 都缺席 ⇒ 可操作错误（装谁、怎么装，不假装跑过）。
+fn resolve_run_backend(requested: &str) -> anyhow::Result<(String, BackendShape)> {
+    if requested != "auto" {
+        if backend_present(requested) || std::path::Path::new(requested).is_file() {
+            return Ok((requested.to_owned(), backend_shape_of(requested)));
+        }
+        return Err(anyhow::anyhow!(
+            "后端 {requested:?} 不在 PATH。可用：`ntcode`（全功能）或 `neotrix`（run 子命令形态）；或用 --backend <path> / NTCODE_BIN 指定"
+        ));
+    }
+    for candidate in ["ntcode", "neotrix"] {
+        if backend_present(candidate) {
+            return Ok((candidate.to_owned(), backend_shape_of(candidate)));
+        }
+    }
+    Err(anyhow::anyhow!(
+        "默认后端都不在 PATH（找过 ntcode、neotrix）。请先安装其一，或用 --backend <path> / NTCODE_BIN 指定"
+    ))
+}
+
+/// 组装子进程参数。返回（argv[1..]，注记行）。注记必须打印 ——
+/// 丢掉用户给的 flag 还不说，等于撒谎（max-rounds 在 neotrix 形态下无对应项）。
+fn run_argv(
+    shape: BackendShape,
+    goal: &str,
+    line: bool,
+    tui: bool,
+    max_rounds: usize,
+) -> (Vec<String>, Vec<String>) {
+    match shape {
+        BackendShape::Bare => {
+            let mut argv = vec![goal.to_owned()];
+            if line {
+                argv.push("--line".to_owned());
+            }
+            if tui {
+                argv.push("--tui".to_owned());
+            }
+            argv.push("--max-rounds".to_owned());
+            argv.push(max_rounds.to_string());
+            (argv, Vec::new())
+        }
+        BackendShape::NeotrixRun => {
+            let mut argv = vec!["run".to_owned(), goal.to_owned()];
+            if line {
+                argv.push("--headless".to_owned());
+            }
+            let notes = vec![
+                "neotrix run 不接受 --max-rounds（其轮次由 approval/sandbox 控），已忽略本轮用户的 rounds 值"
+                    .to_owned(),
+            ];
+            (argv, notes)
+        }
+    }
+}
 /// **委派而非重组装**：会话驱动器是既有的 `ntcode` 二进制
 /// （`bin/ntcode.rs`，其引擎组装 ~160 行且与它自己的参数深度耦合）。
 /// 在这里复制一份 = 造平行模块，正是 NTS-B10 与上游架构文档共同禁止的。
@@ -374,9 +462,12 @@ fn cmd_run(
         std::io::stdout().is_terminal()
     };
 
+    // U1：后端解析（auto→在位者；显式值原样直调+存在性检查）。
+    // 解析在播报之前 —— 失败的是“找不到后端”，播报“发往某后端”再失败等于撒谎。
+    let (backend_bin, shape) = resolve_run_backend(backend)?;
     // 现状播报（ctx 条此时还没有真实占用 ⇒ 0/0 = 无信息，读数为 0%）
     println!(
-        "neocli run → {backend}：goal={goal:?} tui={use_tui} max_rounds={max_rounds}"
+        "neocli run → {backend_bin}：goal={goal:?} tui={use_tui} max_rounds={max_rounds}"
     );
     println!(
         "  mode {}",
@@ -389,22 +480,22 @@ fn cmd_run(
     // E5b 余量：展示有效预设（人类路径；执行约束在后端，见 ConfigAction 文档）。
     println!("  preset     {}", preset_label_for(&default_config_path()));
 
-    let mut child = std::process::Command::new(backend);
-    child.arg(goal);
-    if line {
-        child.arg("--line");
+    let (argv, notes) = run_argv(shape, goal, line, tui, max_rounds);
+    for note in &notes {
+        println!("  note         {note}");
     }
-    if tui {
-        child.arg("--tui");
+    let mut child = std::process::Command::new(&backend_bin);
+    for arg in &argv {
+        child.arg(arg);
     }
-    child.arg("--max-rounds").arg(max_rounds.to_string());
 
     let status = match child.status() {
         Ok(s) => s,
         Err(e) => {
-            // 后端不在 PATH：给出可操作错误，不假装跑过
+            // 解析时已做存在性检查，走到这里是 TOCTOU（解析后被删）——
+            // 照样给出可操作错误，不假装跑过。
             return Err(anyhow!(
-                "无法启动后端 {backend:?}：{e}。请确认它已构建并在 PATH 中，\
+                "无法启动后端 {backend_bin:?}：{e}。请确认它仍在 PATH 中，\
                  或用 --backend <path> / NTCODE_BIN 指定"
             ));
         }
@@ -1293,6 +1384,38 @@ fn strip_known_ext(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backend_shape_by_filename() {
+        assert_eq!(backend_shape_of("ntcode"), BackendShape::Bare);
+        assert_eq!(backend_shape_of("/x/y/neotrix"), BackendShape::NeotrixRun);
+        assert_eq!(backend_shape_of("NEOTRIX"), BackendShape::NeotrixRun);
+        assert_eq!(backend_shape_of("other"), BackendShape::Bare);
+    }
+
+    #[test]
+    fn run_argv_shapes() {
+        // Bare：裸参原样（ntcode 接口）。
+        let (argv, notes) = run_argv(BackendShape::Bare, "g", true, false, 3);
+        assert_eq!(argv, vec!["g", "--line", "--max-rounds", "3"]);
+        assert!(notes.is_empty());
+        // NeotrixRun：run 子命令 + --headless；max-rounds 无对应项必须注记。
+        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", true, false, 3);
+        assert_eq!(argv, vec!["run", "g", "--headless"]);
+        assert!(notes.iter().any(|n| n.contains("max-rounds")));
+        // tui 不加旗（neotrix run 缺省即交互）。
+        let (argv, _) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
+        assert_eq!(argv, vec!["run", "g"]);
+    }
+
+    #[test]
+    fn resolve_explicit_paths() {
+        // hermetic：在位者用 sh（必在 PATH），缺席者用不可能名。
+        let (bin, shape) = resolve_run_backend("sh").expect("sh resolves");
+        assert_eq!(bin, "sh");
+        assert_eq!(shape, BackendShape::Bare);
+        assert!(resolve_run_backend("neocli-backend-xyz-absent").is_err());
+    }
 
     /// bin 内部的 reassemble 辅助：与 `--reassemble` 子命令同一条判据路径。
     fn reassemble(hex: &str, awaiting: &[String], now_ms: u64, armed: bool) -> FeedOutcome {
