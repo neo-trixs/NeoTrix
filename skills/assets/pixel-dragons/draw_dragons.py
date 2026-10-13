@@ -4,6 +4,7 @@
 Each sprite is drawn on a small integer-coordinate canvas (true pixel grid),
 then upscaled with NEAREST to keep crisp pixels.
 """
+import math
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = "/Users/neo/Downloads/neotrix/skills/assets/pixel-dragons"
@@ -693,7 +694,30 @@ def draw_mac_app_icon():
     all_pts = []
     for seg in svg_segs:
         all_pts.extend(_bezier(seg[0], seg[1], seg[2], seg[3], n=16))
-    # 纯白色单层线
+
+    # --- 5a. 龙纹背景装饰 (吸收 616pic.com 龙纹素材设计语言) ---
+    # ① 圆形回纹边框 (传统圆形龙纹标准外圈)
+    br = 200
+    for a in range(0, 360, 15):
+        rad = math.radians(a)
+        bx = cx + br * math.cos(rad)
+        by = cy + br * math.sin(rad)
+        sx = 8 * math.cos(rad + math.pi / 2)
+        sy = 8 * math.sin(rad + math.pi / 2)
+        sd.line([(bx - sx, by - sy), (bx, by), (bx + sx, by + sy)],
+                fill=(255, 255, 255, 160), width=2)
+
+    # ② 祥云角饰 (四象限小祥云)
+    def _cloud(ox, oy, r):
+        sd.arc((ox - r, oy - r // 2, ox + r, oy + r), 200, 340, fill=(255, 255, 255, 220), width=3)
+        sd.arc((ox - r // 2, oy - r // 3, ox + r // 2, oy + r // 2), 200, 340, fill=(255, 255, 255, 220), width=3)
+        sd.line([(ox + r, oy), (ox + r + 16, oy + 5)], fill=(255, 255, 255, 220), width=3)
+    for angle in (45, 135, 225, 315):
+        rad = math.radians(angle)
+        cloud_r = 220
+        _cloud(cx + cloud_r * math.cos(rad), cy + cloud_r * math.sin(rad), 16)
+
+    # --- 5b. nt-sym-082 紧螺旋 (白色主体) ---
     for i in range(len(all_pts) - 1):
         x0 = cx + (all_pts[i][0] - svg_cx) * scale
         y0 = cy + (all_pts[i][1] - svg_cy) * scale
@@ -701,6 +725,20 @@ def draw_mac_app_icon():
         y1 = cy + (all_pts[i + 1][1] - svg_cy) * scale
         sd.line([(round(x0), round(y0)), (round(x1), round(y1))],
                 fill=(255, 255, 255), width=32)
+
+    # --- 5c. 龙鳞纹理 (叠加在螺旋线上) ---
+    for i in range(0, len(all_pts) - 1, 3):
+        x0 = cx + (all_pts[i][0] - svg_cx) * scale
+        y0 = cy + (all_pts[i][1] - svg_cy) * scale
+        if i + 1 < len(all_pts):
+            dx = all_pts[i + 1][0] - all_pts[i][0]
+            dy = all_pts[i + 1][1] - all_pts[i][1]
+            _len = max(math.sqrt(dx * dx + dy * dy), 1e-6)
+            nx, ny = -dy / _len, dx / _len
+            sc = 6
+            sd.arc((x0 - sc + nx * 8, y0 - sc + ny * 8,
+                    x0 + sc + nx * 8, y0 + sc + ny * 8),
+                   200, 340, fill=(255, 255, 255, 120), width=2)
 
     # 整体 squircle alpha
     chrome.putalpha(icon_a)
