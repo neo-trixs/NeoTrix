@@ -169,11 +169,13 @@ pub static DUPLICATES: &[DuplicateEntry] = &[
         type_name: "MemoryOrchestrator",
         crystal_path: "plugins/nt_memory_orchestrator.rs",
         mind_path: "foundation/memory_bank.rs",
-        // 实测：crystal 侧零消费者（layer-map dead_modules 未列，但 rg 证实仅自身文件）
+        // Phase 2 核实（2026-10-13，无截断 rg）：crystal 侧**零消费者**
+        // （仅命中自身文件）；mind 侧**活跃**（seal_core/self_iterating 5 处真实调用）。
+        // ⇒ 加别名对 crystal 侧无意义（没人调用它）⇒ 正确处置是**标记可归档**。
         verdict: DuplicateVerdict::Alias {
             canonical_side: CoreSide::Mind,
         },
-        reason: "crystal 侧零消费者 ⇒ mind 侧为 canonical",
+        reason: "Phase 2 核实：crystal 侧零消费者（可归档），mind 侧活跃为 canonical",
     },
     DuplicateEntry {
         type_name: "MemoryType",
@@ -281,6 +283,43 @@ pub fn is_aliasable(type_name: &str) -> bool {
 }
 
 // ============================================================================
+// 可归档清单（Phase 4 的执行面）
+// ============================================================================
+
+/// 一条「零消费者 ⇒ 可归档」记录。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArchiveCandidate {
+    pub type_name: &'static str,
+    /// 待归档的文件（相对各核心根）。
+    pub file_path: &'static str,
+    /// 该文件所属核心。
+    pub side: CoreSide,
+}
+
+/// 已核实为**零消费者**、因而可归档的项。
+///
+/// ⚠️ **这是登记，不是删除。** 本函数**不删任何文件** ——
+/// 归档是 Phase 4 的独立任务，须单独跑 `cargo check --all-targets` 验证。
+///
+/// 核实方式（2026-10-13，无截断 `rg`）：在所属核心目录内检索主符号，
+/// 排除定义文件自身后**零命中**。
+pub static ARCHIVE_CANDIDATES: &[ArchiveCandidate] = &[ArchiveCandidate {
+    type_name: "MemoryOrchestrator",
+    file_path: "plugins/nt_memory_orchestrator.rs",
+    side: CoreSide::CrystalCore,
+}];
+
+/// 可归档项总数。
+pub fn archive_count() -> usize {
+    ARCHIVE_CANDIDATES.len()
+}
+
+/// 列出某核心侧的可归档项。
+pub fn archive_candidates(side: CoreSide) -> Vec<&'static ArchiveCandidate> {
+    ARCHIVE_CANDIDATES.iter().filter(|c| c.side == side).collect()
+}
+
+// ============================================================================
 // 测试
 // ============================================================================
 
@@ -359,5 +398,36 @@ mod tests {
     fn core_side_labels_are_stable() {
         assert_eq!(CoreSide::CrystalCore.label(), "nt_crystal_core");
         assert_eq!(CoreSide::Mind.label(), "nt_mind");
+    }
+
+    // ── Phase 2：可归档清单 ────────────────────────────────────────────
+
+    #[test]
+    fn archive_registry_has_the_verified_dead_one() {
+        // Phase 2 核实：MemoryOrchestrator 在 crystal 侧零消费者
+        assert_eq!(archive_count(), 1);
+    }
+
+    #[test]
+    fn archive_candidate_is_crystal_side() {
+        let cc = archive_candidates(CoreSide::CrystalCore);
+        assert_eq!(cc.len(), 1);
+        assert_eq!(cc[0].type_name, "MemoryOrchestrator");
+        assert_eq!(cc[0].file_path, "plugins/nt_memory_orchestrator.rs");
+        // mind 侧活跃，不可归档
+        assert!(archive_candidates(CoreSide::Mind).is_empty());
+    }
+
+    #[test]
+    fn archive_candidates_must_also_be_aliasable() {
+        // 不变量：可归档 ⇒ 已裁决为 Alias（两者判据必须一致，
+        // 否则会出现「标了可归档但没裁决」的口径裂缝）
+        for c in ARCHIVE_CANDIDATES {
+            assert!(
+                is_aliasable(c.type_name),
+                "{} is archiveable but not adjudicated as Alias",
+                c.type_name
+            );
+        }
     }
 }

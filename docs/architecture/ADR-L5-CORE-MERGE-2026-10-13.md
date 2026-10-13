@@ -48,7 +48,7 @@
 |---|---|---|
 | **0** | 建合并边界 `nt_l5_core_bridge`，登记 16 同名项 + 逐项裁决 | ✅ **已完成** |
 | **1** | 逐字段比较 `GraphEdge`/`GraphNode`（2 项） | ✅ **已完成** — 两者字段集几乎不重叠，判 KeepSeparate |
-| **2** | 对 `MemoryOrchestrator` 做 `pub type` 别名（crystal 侧 → mind 侧） | ⬜ |
+| **2** | `MemoryOrchestrator` 处置 | ✅ **已完成** — 开码核实：crystal 侧**零消费者**、mind 侧活跃（`seal_core/self_iterating` 5 处调用）⇒ 判**可归档**（不是别名：没人调用它，别名无意义）。已登记进 `ARCHIVE_CANDIDATES` |
 | **3** | crystal_core 的 12 个消费者迁移到 mind 侧 | ⬜ |
 | **4** | 删死代码（crystal 侧零消费者插件） | ⬜ |
 
