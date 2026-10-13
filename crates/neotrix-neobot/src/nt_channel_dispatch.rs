@@ -1343,6 +1343,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir(&format!("neobot-dispatch-test-{}", case));
         drop(std::fs::remove_dir_all(&dir));
         NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -2348,6 +2349,9 @@ mod tests {
             computer_target: None,
             computer_allow: Vec::new(),
             computer_hosts: Vec::new(),
+            // H-B 新增字段（PolicyContext 加的存在性/scratch；本用例只断言路径形状，沿旧默认）。
+            target_exists: None,
+            in_scratch: false,
         }
         .file_path
         .map(|p| p.starts_with('/') || p.contains(".."))

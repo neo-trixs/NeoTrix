@@ -2601,6 +2601,8 @@ fn cmd_policy_drill() -> Result<(), NtBotError> {
         computer_target: None,
         computer_allow: Vec::new(),
         computer_hosts: Vec::new(),
+        target_exists: None,
+        in_scratch: false,
     };
     // 1. 未知工具永拒
     check(

@@ -18,6 +18,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::nt_antibody::ClaimBook;
+
 /// 终局报告缺段检查（H-C 纯部件）。
 ///
 /// 大小写不敏感包含判据（段标题 `## Done` 与正文 `done:` 都算命中 ——
@@ -122,6 +124,18 @@ where
             limit_ms: limit.as_millis() as u64,
         }),
     }
+}
+
+/// turn 辅助捆绑（H-A/WIRE-1/3 接线）：steer 盒 + 共享认领簿。
+/// `None` 字段 = 该能力不启用（旧行为逐位不变：无注入、无捕获）。
+#[derive(Clone, Default)]
+pub struct TurnAssist {
+    /// 外部转向入口（APP/ACP/手机 steer 由持有方 push）。
+    pub steer: Option<Arc<SteerInbox>>,
+    /// 跨轮/跨 agent 共享认领簿（同一进程的 gateway 持有一份）。
+    pub claims: Option<Arc<Mutex<ClaimBook>>>,
+    /// 本轮的认领人名（actor_name；同僚提示里显示）。
+    pub agent: String,
 }
 
 #[cfg(test)]

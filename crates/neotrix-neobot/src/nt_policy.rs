@@ -49,6 +49,11 @@ pub struct PolicyContext {
     pub human_has_control: bool,
     /// 规范化后的相对路径 (如 `notes/todo.md`); `None` 表示非文件工具.
     pub file_path: Option<String>,
+    /// 目标已存在（调用方 stat 填入；`None` = 未知，沿旧行为放行 ——
+    /// stat 失败不替用户做决定，执行层仍有 jail 兜底）。
+    pub target_exists: Option<bool>,
+    /// 是否落在 scratch 自有区（`workspace/.scratch/` 下；代理自建自改免问）。
+    pub in_scratch: bool,
     /// `bash` 原始命令 (做越狱启发式检查).
     pub command: Option<String>,
     /// `computer_act` 动作名 (如 `navigate`); 必须命中 `computer_allow`.
@@ -148,6 +153,22 @@ pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人接�
     // `ReadImage` 排在册里是**只读**保证：它把工作区内一张图读成 base64 部件，
     // 不写盘、不改世界状态，越狱由上面第 3 步的 `file_path` 通道（与 `ReadFile`
     // 同一道 `is_jailbreak_path`）和执行层的 `join_workspace` 各拦一次。
+    // H-B：覆盖既有文件 ≠ 新建。非 Person 发起方覆盖工作区既有文件 ⇒ 拒
+    // （scratch 自有区除外；未知存在性沿旧行为放行 —— stat 失败不替用户
+    // 做决定，执行层 jail 仍是第二道锁）。
+    // 人（Person）改自己的东西不受此限（用户动作≠agent 动作，既有纪律）。
+    let overwrite = matches!(
+        ctx.tool,
+        ToolName::WriteFile | ToolName::EditFile | ToolName::DshFileWrite
+    ) && ctx.target_exists == Some(true)
+        && !ctx.in_scratch
+        && ctx.actor != Actor::Person;
+    if overwrite {
+        return deny(
+            "overwrite-needs-person",
+            "overwriting an existing file needs a person actor (scratch zone is exempt)",
+        );
+    }
     match &ctx.tool {
         ToolName::SetTurnStatus
         | ToolName::ReadFile
@@ -481,6 +502,9 @@ mod tests {
             computer_target: None,
             computer_allow: Vec::new(),
             computer_hosts: Vec::new(),
+            // H-B 新增字段的测试默认值：未知存在性 + 非 scratch（沿旧行为）。
+            target_exists: None,
+            in_scratch: false,
         }
     }
 
@@ -719,6 +743,42 @@ mod tests {
             Some("a.png"),
         )
         .is_some());
+    }
+
+    #[test]
+    fn overwrite_needs_person_scratch_exempt_unknown_preserved() {
+        // H-B：覆盖既有文件，非 Person 发起 ⇒ 拒。
+        let mut overwrite = ctx(ToolName::WriteFile);
+        overwrite.file_path = Some("notes/todo.md".to_owned());
+        overwrite.target_exists = Some(true);
+        assert!(matches!(
+            evaluate_policy(&overwrite),
+            PolicyDecision::Deny { rule, .. } if rule == "overwrite-needs-person"
+        ));
+        // 人改自己的东西不受限。
+        let mut person = ctx(ToolName::WriteFile);
+        person.actor = Actor::Person;
+        person.file_path = Some("notes/todo.md".to_owned());
+        person.target_exists = Some(true);
+        assert_eq!(evaluate_policy(&person), PolicyDecision::Allow);
+        // scratch 自有区：Bot 覆盖自己建的文件放行。
+        let mut scratch = ctx(ToolName::WriteFile);
+        scratch.file_path = Some(".scratch/draft.md".to_owned());
+        scratch.target_exists = Some(true);
+        scratch.in_scratch = true;
+        assert_eq!(evaluate_policy(&scratch), PolicyDecision::Allow);
+        // 未知存在性沿旧行为（放行）；新建放行；读不受影响。
+        let mut unknown = ctx(ToolName::WriteFile);
+        unknown.file_path = Some("new.md".to_owned());
+        assert_eq!(evaluate_policy(&unknown), PolicyDecision::Allow);
+        let mut fresh = ctx(ToolName::WriteFile);
+        fresh.file_path = Some("new.md".to_owned());
+        fresh.target_exists = Some(false);
+        assert_eq!(evaluate_policy(&fresh), PolicyDecision::Allow);
+        let mut read = ctx(ToolName::DshFileRead);
+        read.file_path = Some("probe/x.txt".to_owned());
+        read.target_exists = Some(true);
+        assert_eq!(evaluate_policy(&read), PolicyDecision::Allow);
     }
 
     #[test]

@@ -537,7 +537,28 @@ pub fn run_local_turn_cancellable(
     on_step: Option<StepCallback<'_>>,
     stop: Option<&StopToken>,
 ) -> Result<TurnStatus, NtBotError> {
-    run_local_turn_inner(ctx, on_delta, on_step, stop, LeaseHeartbeat::new())
+    run_local_turn_inner(ctx, on_delta, on_step, stop, LeaseHeartbeat::new(), None)
+}
+
+/// 带 turn 辅助的跑轮版（H-A steer 盒 / WIRE 抗体：失败捕获·同僚告知·fix 注入）。
+///
+/// 与 [`run_local_turn_cancellable`] 的唯一差别是末参 `assist`：为 `None` 时
+/// 行为逐位等价（无 steer 抽干、无失败捕获）。持有方（gateway/Acp 会话）
+/// 传跨轮共享的 [`TurnAssist`]，于是：
+/// - 外部 steer 在**下一跳**进 history（user 段带 `[steer]` 前缀）；
+/// - 失败工具调用按 antibody 规则归一指纹 → 认领簿认领（`Claimed` 静默、
+///   `PeerOnIt`/`Fixed` 写一行 `tool="antibody"` 的 step + 注入 history）。
+///
+/// ⚠️ 配额是**每轮独立**的 `NoticeBudget::default()`（内环构造，不经 bundle）：
+/// 一轮灌 3 条就到顶，防模型自产失败把上下文烧穿。
+pub fn run_local_turn_cancellable_assisted(
+    ctx: &RunContext<'_>,
+    on_delta: Option<DeltaCallback<'_>>,
+    on_step: Option<StepCallback<'_>>,
+    stop: Option<&StopToken>,
+    assist: Option<&crate::nt_turn_assist::TurnAssist>,
+) -> Result<TurnStatus, NtBotError> {
+    run_local_turn_inner(ctx, on_delta, on_step, stop, LeaseHeartbeat::new(), assist)
 }
 
 /// 占位标题（自动命名只动这些；用户手改过的永不动）。
@@ -565,6 +586,7 @@ fn run_local_turn_inner(
     on_step: Option<StepCallback<'_>>,
     stop: Option<&StopToken>,
     lease: LeaseHeartbeat,
+    assist: Option<&crate::nt_turn_assist::TurnAssist>,
 ) -> Result<TurnStatus, NtBotError> {
     let store = ctx.store;
     let config = ctx.config;
@@ -671,7 +693,17 @@ fn run_local_turn_inner(
         conversation_id: Some(convo_id.clone()),
     };
     store.save_task(&task)?;
-    let outcome = run_loop(ctx, &task.id, &lease_id, on_delta, on_step, stop, lease, &convo_id);
+    let outcome = run_loop(
+        ctx,
+        &task.id,
+        &lease_id,
+        on_delta,
+        on_step,
+        stop,
+        lease,
+        &convo_id,
+        assist,
+    );
     // turn 级错误（落库失败等）记终态 Failed + error 后原错返回，不吞错。
     let (status, stopped_at, _degraded_tools) = match outcome {
         Ok(pair) => pair,
@@ -757,6 +789,7 @@ fn run_loop(
     stop: &StopToken,
     mut lease: LeaseHeartbeat,
     session: &str,
+    assist: Option<&crate::nt_turn_assist::TurnAssist>,
 ) -> Result<(TurnStatus, Option<usize>, usize), NtBotError> {
     use crate::nt_types::{TranscriptItem, TranscriptRole};
     let store = ctx.store;
@@ -802,6 +835,22 @@ fn run_loop(
         if stop.is_cancelled() {
             stopped_at = Some(usize::from(n));
             break;
+        }
+        // H-A：转向盒抽干（外部 steer/app/手机经 TurnAssist 推送）。
+        // 每跳起点一次性追入 history（user 段，前缀标明来源）；无盒/空盒零行为。
+        // 放在 C1 之后 —— 已叫停的轮不吃新输入。
+        if let Some(bundle) = assist {
+            if let Some(inbox) = bundle.steer.as_ref() {
+                for message in inbox.take_all() {
+                    history.push(TranscriptItem {
+                        role: TranscriptRole::User,
+                        content: format!("[steer] {message}"),
+                        tool_calls: Vec::new(),
+                        tool_call_id: None,
+                        image: None,
+                    });
+                }
+            }
         }
         let hop_started = std::time::Instant::now();
         let turn = match on_delta.as_mut() {
@@ -1133,6 +1182,54 @@ fn run_loop(
             if call.name == ToolName::SetTurnStatus {
                 saw_status = parse_status_arg(&call.args);
             }
+            // WIRE-1：失败捕获 → 归一指纹 → 认领（H-A 合并通道；无 assist 恒零行为）。
+            //
+            // 判据只取手边三样事实——调用名、输出、`result.ok`——**不猜 exit code**：
+            // 工具层已把「exit≠0 ⇒ ok=false」透到 `result.ok`；antibody 规则里
+            // `exit_code=None` 那一支专治「exit 0 但输出在报错」的假绿
+            // （判据原文：管道末段 0 不可信）。
+            // 脱敏在指纹**之前**：密钥/路径不进共享簿。
+            if let Some(bundle) = assist {
+                if let Some(shared) = bundle.claims.as_ref() {
+                    let command = call
+                        .args
+                        .get("command")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(call.name.as_str());
+                    let failed =
+                        !result.ok || crate::nt_antibody::looks_like_failure(command, &result.output, None);
+                    if failed {
+                        let safe = crate::nt_antibody::redact(&result.output);
+                        let fp = crate::nt_antibody::fingerprint(&crate::nt_antibody::normalize_error(&safe));
+                        let mut book = shared.lock().unwrap_or_else(|e| e.into_inner());
+                        let note = match book.claim(&fp, &bundle.agent) {
+                            crate::nt_antibody::ClaimOutcome::Claimed => None,
+                            crate::nt_antibody::ClaimOutcome::PeerOnIt { who } => Some(
+                                if let Some(fix) = book.fix_for(&fp) {
+                                    format!("[antibody] {who} 已留同指纹修复方案：{fix}")
+                                } else {
+                                    format!(
+                                        "[antibody] {who} 正在诊断同一错误（指纹 {fp}）。\
+                                         等其结论或另想办法，不要重复排错。"
+                                    )
+                                },
+                            ),
+                        };
+                        if let Some(note) = note {
+                            // 两条腿：①history——下一跳模型必读；②step 行——审计可见
+                            // （合成行与 `CANCELLED_TOOL_STEPS` 同范式，非真实工具执行）。
+                            history.push(TranscriptItem {
+                                role: TranscriptRole::User,
+                                content: note.clone(),
+                                tool_calls: Vec::new(),
+                                tool_call_id: None,
+                                image: None,
+                            });
+                            store.add_step(task_id, i64::from(n), "antibody", true, &note)?;
+                        }
+                    }
+                }
+            }
             if !allowed && config.policy_mode == PolicyMode::Enforce {
                 current = TurnStatus::Blocked;
                 break;
@@ -1392,6 +1489,29 @@ fn gate(
         .get("target")
         .and_then(|value| value.as_str())
         .map(str::to_owned);
+    // H-B：存在性 + scratch 由调用方 stat 填入（DSH 面路径归 DSH jail，
+    // 本地 stat 无意义 ⇒ None；越狱形路径不 stat（第 3 步另行处理），亦 None）。
+    let in_scratch = file_path.as_deref().map(|p| {
+        let normalized = p.trim().trim_start_matches("./");
+        normalized == ".scratch" || normalized.starts_with(".scratch/")
+    });
+    let target_exists = match (&call.name, &file_path, in_scratch) {
+        (
+            crate::nt_types::ToolName::DshFileRead | crate::nt_types::ToolName::DshFileWrite,
+            _,
+            _,
+        ) => None,
+        (_, Some(path), _) => {
+            let clean = !(path.starts_with('/') || path.starts_with("..") || path.contains('\0'));
+            // 缺席与未知必须分开：缺席=新建（放行），未知=沿旧行为（放行但可审计区分）。
+            if clean {
+                Some(config.workspace_dir.join(path).exists())
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
     let ctx = PolicyContext {
         tool: call.name.clone(),
         actor,
@@ -1402,6 +1522,8 @@ fn gate(
         computer_target,
         computer_allow: config.computer_allow.clone(),
         computer_hosts: config.computer_hosts.clone(),
+        target_exists,
+        in_scratch: in_scratch.unwrap_or(false),
     };
     let decision = evaluate_policy(&ctx);
     let rule = match &decision {
@@ -4486,6 +4608,8 @@ mod tests {
             computer_target: None,
             computer_allow: Vec::new(),
             computer_hosts: Vec::new(),
+            target_exists: None,
+            in_scratch: false,
         };
         assert!(matches!(
             crate::nt_policy::evaluate_policy(&ctx),
@@ -4872,7 +4996,7 @@ mod tests {
             }
         };
         let heartbeat = super::LeaseHeartbeat::tuned(std::time::Duration::ZERO, 32);
-        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat).expect("run");
+        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None).expect("run");
         let log = seen.lock().map(|log| log.clone()).unwrap_or_default();
         assert!(log.len() >= 2, "至少要看到两跳的租约：{log:?}");
         assert!(
@@ -4912,7 +5036,7 @@ mod tests {
         };
         // cap=1 ⇒ 只有第 0 跳之后续那一次。
         let heartbeat = super::LeaseHeartbeat::tuned(std::time::Duration::ZERO, 1);
-        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat).expect("run");
+        super::run_local_turn_inner(&ctx, None, Some(&mut probe), None, heartbeat, None).expect("run");
         let log = seen.lock().map(|log| log.clone()).unwrap_or_default();
         assert_eq!(log.len(), 3, "三跳都该看到租约：{log:?}");
         assert!(log[1] > log[0], "第一次续租必须发生：{log:?}");
@@ -5523,5 +5647,154 @@ done
             TimeoutPolicy::WouldWait,
         );
         assert!(not_run.contains("elapsed_ms=none"), "{not_run}");
+    }
+
+    ///  **H-A/WIRE 接线守门：assist 三条腿在真跑轮里都真的会发生。**
+    ///
+    /// 判据拆三件（对应三次变异，每次都必须见红）：
+    /// ① `run_local_turn_cancellable_assisted` 末参缺失 ⇒ 编译红；
+    /// ② steer 抽干块摘掉 ⇒ 引擎 history 里 `[steer]` 缺失 ⇒ 红；
+    /// ③ antibody 捕获块摘掉 ⇒ `tool="antibody"` step 行缺失 ⇒ 红。
+    ///
+    /// 同僚侧：先用**同一枚指纹**让别人认领掉，再让本轮的 `false` 失败撞上
+    /// （`Claimed` 是静默的，测不到；所以必须 PeerOnIt 才有可见行）。
+    /// 夹具 `false`：exit 1 ⇒ `result.ok=false` ⇒ 必进捕获分支，不依赖
+    /// `looks_like_failure` 的字符串启发式（那条另有单测盯着）。
+    #[test]
+    fn assisted_turn_emits_steer_and_peer_notice() {
+        use std::sync::{Arc, Mutex};
+        struct FailingBashEngine {
+            done: std::sync::atomic::AtomicBool,
+            seen: Arc<Mutex<Vec<String>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for FailingBashEngine {
+            fn engine_id(&self) -> &str {
+                "failing-bash"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("failing-bash".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut seen) = self.seen.lock() {
+                    for item in history {
+                        seen.push(item.content.clone());
+                    }
+                }
+                Ok(self.turn())
+            }
+        }
+        impl FailingBashEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                let first = !self.done.swap(true, std::sync::atomic::Ordering::SeqCst);
+                crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: if first {
+                        crate::nt_types::TurnStatus::Continue
+                    } else {
+                        crate::nt_types::TurnStatus::Done
+                    },
+                    tool_calls: if first {
+                        vec![crate::nt_types::ToolCall {
+                            id: "fb1".to_owned(),
+                            name: crate::nt_types::ToolName::Bash,
+                            args: serde_json::json!({"command": "false"}),
+                        }]
+                    } else {
+                        Vec::new()
+                    },
+                    usage: None,
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let dir = crate::nt_testutil::temp_dir("assist-wiring");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 4,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = FailingBashEngine {
+            done: std::sync::atomic::AtomicBool::new(false),
+            seen: Arc::new(Mutex::new(Vec::new())),
+        };
+
+        // 同僚先认领：指纹与内环算出的那枚必须逐位相同（redact→normalize→fingerprint）。
+        let fp = crate::nt_antibody::fingerprint(&crate::nt_antibody::normalize_error(
+            &crate::nt_antibody::redact(""),
+        ));
+        let mut book = crate::nt_antibody::ClaimBook::new();
+        assert_eq!(
+            book.claim(&fp, "peer-1"),
+            crate::nt_antibody::ClaimOutcome::Claimed,
+            "同僚必须先认领成功，否则用例零区分力"
+        );
+
+        let inbox = crate::nt_turn_assist::SteerInbox::with_cap(1);
+        inbox.push("转看日志".to_owned());
+        let assist = crate::nt_turn_assist::TurnAssist {
+            steer: Some(Arc::new(inbox)),
+            claims: Some(Arc::new(Mutex::new(book))),
+            agent: "me".to_owned(),
+        };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "me",
+            title: "assist",
+            user_text: "go",
+            convo_id: None,
+        };
+        super::run_local_turn_cancellable_assisted(&ctx, None, None, None, Some(&assist))
+            .expect("run");
+
+        // ① steer 进 history（引擎第二跳起必读）。
+        let seen = engine.seen.lock().map(|v| v.clone()).unwrap_or_default();
+        assert!(
+            seen.iter().any(|x| x.contains("[steer] 转看日志")),
+            "★ steer 未注入 history ⇒ 抽干块失效：{seen:?}"
+        );
+        // ② antibody 告知行进 history（引擎第二跳起必读；step id 是内部 UUID
+        //    拿不到，与 reply_governance 守门同一侧信道范式）。
+        assert!(
+            seen.iter()
+                .any(|x| x.contains("[antibody] peer-1") && x.contains("指纹")),
+            "★ 同僚告知未注入 history ⇒ 捕获块失效：{seen:?}"
+        );
+        // ③ 认领簿的所有权**不被后来者抢走**（peer-1 仍在诊）：否则下一位
+        //    同僚会被指向我，而不是真正在诊断的人。簿是跨轮共享的（Arc）。
+        let book = assist.claims.as_ref().expect("claims");
+        let shared = book.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(
+            shared.diagnosing_by(&fp),
+            Some("peer-1"),
+            "★ 后到者抢了认领 ⇒ 下一位同僚会被指错人"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
