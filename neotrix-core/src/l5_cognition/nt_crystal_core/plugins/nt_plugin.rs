@@ -68,6 +68,27 @@ pub trait CrystalPlugin: Send + Sync {
     }
     /// 真实能力 id 列表（每项必须有对应可调用 API）。
     fn capabilities(&self) -> Vec<&'static str>;
+    /// 投机安全（P2-12 低延迟 02）：本插件是否可安全投机执行。
+    ///
+    /// `true` = 只读/无副作用，可提前触发 + 写时复制沙盒隔离。
+    /// `false`（缺省）= 有副作用（写文件/发请求/改状态），禁止投机。
+    fn speculation_safe(&self) -> bool {
+        false
+    }
+    /// 工具作用域（P2-13 低延迟 04）：本插件需要注入的 toolset 子集标签。
+    ///
+    /// 缺省空 = 注入全量 Toolset（易稀释关键指令）。
+    /// 非空 = 按职责裁切，只注入相关工具参数 Schema。
+    fn tool_scope(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+    /// 输出契约（P2-10 陷阱 03）：本插件承诺的输出 Payload schema id。
+    ///
+    /// 缺省空 = 无契约（易状态膨胀 + 契约通信被绕过）。
+    /// 非空 = 强制结构化输出，中间过程留本地、主干只传紧凑 Payload。
+    fn payload_contract(&self) -> &'static str {
+        ""
+    }
     /// 一行人类可读摘要（上报与日志用）。
     fn summary(&self) -> String {
         format!(
@@ -106,6 +127,12 @@ pub struct PluginRecord {
     /// 结构化来源引用快照（P1-5 陷阱 02：中间传递用可定位凭证，非纯文本转述）。
     /// 缺省空 = 未声明来源，`grounding_gaps()` 会报（advisory）。
     pub source_refs: Vec<String>,
+    /// 投机安全快照（P2-12）：true = 只读可投机；false（缺省）= 有副作用禁投机。
+    pub speculation_safe: bool,
+    /// 工具作用域快照（P2-13）：空 = 全量注入；非空 = 按职责裁切 Toolset。
+    pub tool_scope: Vec<String>,
+    /// 输出契约快照（P2-10）：空 = 无契约；非空 = 强制结构化输出。
+    pub payload_contract: String,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -153,6 +180,13 @@ impl PluginRegistry {
                     .iter()
                     .map(|s| s.to_string())
                     .collect(),
+                speculation_safe: plugin.speculation_safe(),
+                tool_scope: plugin
+                    .tool_scope()
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+                payload_contract: plugin.payload_contract().to_string(),
                 capabilities: plugin
                     .capabilities()
                     .iter()
@@ -274,6 +308,41 @@ impl PluginRegistry {
                     .is_some_and(|r| r.source_refs.is_empty())
             })
             .cloned()
+            .collect()
+    }
+
+    /// 投机安全插件 id 列表（P2-12）：可提前触发 + CoW 沙盒隔离的只读插件。
+    pub fn speculation_safe_ids(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| r.speculation_safe))
+            .cloned()
+            .collect()
+    }
+
+    /// 工具作用域映射（P2-13）：plugin_id → 需裁切的 toolset 子集标签。
+    /// 空 = 全量注入；非空 = 只注入相关工具参数 Schema。
+    pub fn tool_scope_map(&self) -> Vec<(String, Vec<String>)> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| !r.tool_scope.is_empty()))
+            .map(|id| {
+                let ts = self.map.get(id).map(|r| r.tool_scope.clone()).unwrap_or_default();
+                (id.clone(), ts)
+            })
+            .collect()
+    }
+
+    /// 输出契约映射（P2-10）：plugin_id → 承诺的输出 Payload schema id。
+    /// 空 = 无契约（易状态膨胀）；非空 = 强制结构化输出。
+    pub fn payload_contract_map(&self) -> Vec<(String, String)> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| !r.payload_contract.is_empty()))
+            .map(|id| {
+                let pc = self.map.get(id).map(|r| r.payload_contract.clone()).unwrap_or_default();
+                (id.clone(), pc)
+            })
             .collect()
     }
 
@@ -695,5 +764,65 @@ mod plugin_registry_tests {
             .unwrap();
         assert_eq!(reg.grounding_gaps(), vec!["floating".to_string()]);
         assert_eq!(reg.get("anchored").unwrap().source_refs.len(), 2);
+    }
+
+    // ── P2-10 输出契约 / P2-12 投机安全 / P2-13 工具作用域 ──────────
+
+    struct FullContractPlugin {
+        id: &'static str,
+        speculation: bool,
+        scopes: Vec<&'static str>,
+        contract: &'static str,
+    }
+
+    impl CrystalPlugin for FullContractPlugin {
+        fn plugin_id(&self) -> &'static str {
+            self.id
+        }
+        fn plugin_version(&self) -> &'static str {
+            "0.1.0"
+        }
+        fn capabilities(&self) -> Vec<&'static str> {
+            vec!["ping"]
+        }
+        fn speculation_safe(&self) -> bool {
+            self.speculation
+        }
+        fn tool_scope(&self) -> Vec<&'static str> {
+            self.scopes.clone()
+        }
+        fn payload_contract(&self) -> &'static str {
+            self.contract
+        }
+    }
+
+    #[test]
+    fn payload_contract_map_lists_only_declared() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&FullContractPlugin { id: "a", speculation: false, scopes: vec![], contract: "schema:delta" })
+            .unwrap();
+        reg.register(&FullContractPlugin { id: "b", speculation: false, scopes: vec![], contract: "" })
+            .unwrap();
+        assert_eq!(reg.payload_contract_map(), vec![("a".to_string(), "schema:delta".to_string())]);
+    }
+
+    #[test]
+    fn speculation_safe_ids_excludes_side_effecting() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&FullContractPlugin { id: "read", speculation: true, scopes: vec![], contract: "" })
+            .unwrap();
+        reg.register(&FullContractPlugin { id: "write", speculation: false, scopes: vec![], contract: "" })
+            .unwrap();
+        assert_eq!(reg.speculation_safe_ids(), vec!["read".to_string()]);
+    }
+
+    #[test]
+    fn tool_scope_map_prunes_unscoped_plugins() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&FullContractPlugin { id: "s", speculation: false, scopes: vec!["search", "tool"], contract: "" })
+            .unwrap();
+        reg.register(&FullContractPlugin { id: "n", speculation: false, scopes: vec![], contract: "" })
+            .unwrap();
+        assert_eq!(reg.tool_scope_map(), vec![("s".to_string(), vec!["search".to_string(), "tool".to_string()])]);
     }
 }
