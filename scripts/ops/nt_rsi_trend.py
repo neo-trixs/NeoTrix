@@ -42,13 +42,7 @@ def load():
     return reps, rea_keys, trend_keys
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--strict", action="store_true")
-    ap.add_argument("--json", action="store_true")
-    args = ap.parse_args()
-
-    reps, rea_keys, trend_keys = load()
+def build_rows(reps, rea_keys, trend_keys):
     rows = []
     for ts, key, d in reps:
         kept_ids = d.get("kept_ids") or []
@@ -66,6 +60,108 @@ def main():
             "kept_n": len(kept_ids),
             "kept_binary": n_bin, "kept_trend": n_trend, "kept_unknown": n_unknown,
         })
+    return rows
+
+
+def fmt_index(r):
+    """一层: compact 索引行 (~60 字符, 对标其 search 每结果 50-100 token)。"""
+    tr = f"{r['transfer']:.2f}" if isinstance(r["transfer"], (int, float)) else "-"
+    k = "K" if r["kept"] else "D"
+    return f"{r['key']} {k} t={tr} v/h={r['visible_n']}/{r['hidden_n']} mix={r['seed_mix']}"
+
+
+def cmd_timeline(key, rows):
+    """二层: 目标 ±2 邻居 (对其 timeline: 有趣结果周围的时序上下文)。"""
+    idx = next((i for i, r in enumerate(rows) if r["key"] == key), None)
+    if idx is None:
+        print(f"未找到 {key}");
+        return 2
+    for r in rows[max(0, idx - 2):idx + 3]:
+        mark = "▶" if r["key"] == key else " "
+        print(f"{mark} {fmt_index(r)}")
+    return 0
+
+
+def cmd_detail(key, reps):
+    """三层: 单报告全 JSON (对其 get_observations: 只取过滤后的全文)。"""
+    for _, k, d in reps:
+        if k == key:
+            print(json.dumps(d, ensure_ascii=False, indent=1))
+            return 0
+    print(f"未找到 {key}");
+    return 2
+
+
+def cmd_cite(kid, rea_keys, trend_keys):
+    """引用溯源 (对其 citations): kept_id → 来源收据摘要。"""
+    db = sqlite3.connect(KB)
+    if kid in rea_keys:
+        ns = "rea_smelt"
+    elif kid in trend_keys:
+        ns = "trendshift"
+    else:
+        print(f"{kid}: 回查不到来源 (键已删或跨库? 证据链断裂)");
+        return 2
+    v = db.execute("SELECT value FROM kv_store WHERE namespace=? AND key=?", (ns, kid)).fetchone()
+    d = json.loads(v[0])
+    if ns == "rea_smelt":
+        print(f"{kid} [{ns}] conf={d.get('avg_confidence')} session={d.get('session_id')} "
+              f"format={d.get('format')} evidence={d.get('evidence_id', '')[:12]}")
+    else:
+        print(f"{kid} [{ns}] conf={d.get('confidence')} name={d.get('name')}")
+    return 0
+
+
+def selftest():
+    """合成数据自验证三层 formatter (不碰 KB; 对标 nt_edit_guard --selftest 惯例)。"""
+    r = {"key": "cycle_9", "ts": 9, "kept": True, "transfer": 1.0,
+         "visible_n": 3, "hidden_n": 2, "visible_score": 0.7, "hidden_score": 0.7,
+         "discard": None, "seed_mix": "all",
+         "kept_n": 2, "kept_binary": 2, "kept_trend": 0, "kept_unknown": 0}
+    assert "cycle_9 K t=1.00" in fmt_index(r), fmt_index(r)
+    rows = [dict(r, key=f"cycle_{i}", ts=i) for i in range(5)]
+    import io, contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = cmd_timeline("cycle_2", rows)
+    assert rc == 0 and buf.getvalue().count("\n") == 5, buf.getvalue()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        assert cmd_timeline("nope", rows) == 2
+    print("selftest: index/timeline/detour OK (cite/detail 需 KB, 跳过)")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--strict", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    # claude-mem 熔炼 (Apache-2.0): 渐进披露三层 (index→timeline→detail) + cite 溯源。
+    # 默认全表行为不变; 三层只读 KB, 不写。
+    ap.add_argument("--index", action="store_true", help=" compact 索引: 每 cycle 一行 (~60 字符)")
+    ap.add_argument("--timeline", metavar="KEY", default=None, help="目标 ±2 邻居时序上下文")
+    ap.add_argument("--detail", metavar="KEY", default=None, help="单报告全 JSON")
+    ap.add_argument("--cite", metavar="ID", default=None, help="kept_id 回查来源收据摘要")
+    ap.add_argument("--selftest", action="store_true", help="合成数据自验证三层 formatter (不碰 KB)")
+    args = ap.parse_args()
+
+    if args.selftest:
+        return selftest()
+
+    reps, rea_keys, trend_keys = load()
+    rows = build_rows(reps, rea_keys, trend_keys)
+
+    # ── 渐进披露层 (只读, 短路返回, 不跑全表警告) ──
+    if args.cite:
+        return cmd_cite(args.cite, rea_keys, trend_keys)
+    if args.detail:
+        return cmd_detail(args.detail, reps)
+    if args.timeline:
+        return cmd_timeline(args.timeline, rows)
+    if args.index:
+        for r in rows:
+            print(fmt_index(r))
+        return 0
 
     warnings = []
     n = len(rows)
