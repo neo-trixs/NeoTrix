@@ -6,6 +6,7 @@
 ## Skill Routing
 
 **闭环**：点选/标注 → 定点 → 最小改动 → 单测验证。**无定点不改。**
+**最小改动 = ponytail Ladder**：①需要存在吗 ②仓内已有吗 ③标准库有吗 ④平台原生有吗 ⑤已装依赖有吗 ⑥能一行吗 ⑦否则最小可用+附一小测试。Lazy about solution, never about reading（先读触达代码再选级）。
 `python3 scripts/ops/nt_locate.py --component X --source-file Y`（选择器 → 文件:行）；索引可能陈旧（`--audit` 曾显示 3 天前、476 缺失）⇒ 改用 grep 定点。
 
 | 我要做的事 | 走哪条 | 判据在哪 |
@@ -38,6 +39,7 @@
 
 - **`#![forbid(unsafe_code)]`** —— 永不加 `unsafe`。生产代码禁 `unwrap`/`expect`/`panic!`，错误用 `?` 传播。
 - **R-P16** 编辑后**必须重读文件**验证落盘；禁整文件覆写他人内容。**R-P79** 外部技术**必须同会话接到生产可用**（导出 ≠ 接入）。
+- **捷径留痕**：故意走的捷径写 `shortcut: <事>+何时回访` 注释，防"以后"变"永不"。
 - **提交用 `git commit --only <我的文件...>`** —— 共享 index 下「暂存区核对」与「提交」**不原子**。⛔ pre-commit 门防不了；`--only` 也挡不住别人把你扫进他的 commit ⇒ **提交后必须 `git log -S` 自查归属**。补救见 `sessions/handoff-commit-only-2026-09-29.md`。
   - ⚠️ **`--only` 取的是这些路径的「工作树」内容，无视 index**（2026-10-12 实测：用 `hash-object`+`update-index` 把 index 换成「HEAD + 仅我的 hunk」想排除同文件里他人的 WIP，被 `--only` 彻底绕过，他人 83 行随提交进入）⇒ **共享工作树里 `--only` 无法排除同文件的他人 hunk**；要真拆分必须先把他人的 WIP 移出工作树。`scripts/pre-commit-naming-check.sh` 会在「index 与工作树不一致」时告警。
 - **新门必须先证明自己会失败**（2026-10-12 立规）—— 依据：同日一个新门自身失效**三次**，其中一次是「摘掉被拦的接线它仍 PASS」，即项目已记录的「**报 PASS 却结构上不可能失败**」。判据：① 新门配 `--selftest` 合成夹具（死/活两态都必须判对）；② 改判据的测试须有变异证据（去掉守卫 ⇒ 见红）。⛔ 报 PASS 比报东西更危险。
