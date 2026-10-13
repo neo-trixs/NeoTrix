@@ -206,6 +206,121 @@ pub fn by_kind(reg: &CapabilityTreeRegistry) -> Vec<(CapabilityKind, usize)> {
     counts.into_iter().collect()
 }
 
+// ── 可移植预设包（dsh-desktop `.dshpreset` 熔炼，MIT，2026-10-13）──────────
+//
+// 上游形态：把一组 Agent 配置导出为单个可移植文件，另一台机器导入即得
+// 同一套预设；**安装前有冲突检查与信任警告**（README「with conflict
+// checks and a trust warning before installation」）。
+//
+// 落到本仓的两条纪律：
+//   ① 包**不是第二真源**：它只带「选哪些能力 id」，导入时逐 id 走
+//      registry 注册（与市场投影同一真源），删掉包不丢事实；
+//   ② **信任评估是导入门**，不是装饰：`assess_import` 的判定必须在
+//      任何注册发生**之前**可读，且 Block 时不得半途导入。
+
+/// 可移植能力预设包。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct PresetPackage {
+    /// 预设名（非空；空 = 坏包）。
+    pub name: String,
+    /// 版本号（空 = 该警告，不阻断）。
+    #[serde(default)]
+    pub version: String,
+    /// 描述（超长告警：不与密钥门混）。
+    #[serde(default)]
+    pub description: String,
+    /// 能力节点 id 清单（只装 id，不装节点体 —— 那是注册表的活）。
+    pub capability_ids: Vec<String>,
+    /// 打包侧许可声明。缺 = unknown —— 与市场侧同律：
+    /// 许可缺失**不是「没有限制」，是「不知道限制」**。
+    #[serde(default)]
+    pub license: Option<String>,
+}
+
+/// 信任级别：Block 不得导入 / Warn 需用户显式确认 / Clean 直接可用。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrustLevel {
+    Clean,
+    Warn,
+    Block,
+}
+
+/// 导入前信任评估结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustAssessment {
+    pub level: TrustLevel,
+    /// 人类可读理由（每条一行；空 = 无需解释）。
+    pub reasons: Vec<String>,
+    /// 包内 id 数（调用方用于展示「将导入 N 项」）。
+    pub node_count: usize,
+}
+
+/// 合法能力 id：非空、≤128、无空白/控制字符。
+/// （与市场侧 `valid_model_id` 同族口径：脏 id 不进注册表。）
+fn valid_capability_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id.chars().all(|c| !c.is_whitespace() && !c.is_control())
+}
+
+/// 导入前信任评估（纯函数；`already_registered` 查注册表现状）。
+///
+/// 规则（上游 trust warning 熔炼，按严重度分三级）：
+/// - **Block**：包名空 / 任一 id 非法（空白·控制字符·超长）。
+///   ⇒ 脏 id 进了注册表就是永久污染，宁可不导入。
+/// - **Warn**：空包（0 id）/ 版本缺省 / 许可缺省（unknown）/ 有 id 已注册
+///   （**导入即覆盖**，必须让用户在导入前看见）/ 描述超 4096 字符。
+/// - **Clean**：以上皆非。
+///
+/// ⛔ 本函数不做任何注册 —— 它是门，不是执行器。
+pub fn assess_import(pkg: &PresetPackage, already_registered: &dyn Fn(&str) -> bool) -> TrustAssessment {
+    let mut reasons = Vec::new();
+    let mut level = TrustLevel::Clean;
+    let node_count = pkg.capability_ids.len();
+
+    if pkg.name.trim().is_empty() {
+        reasons.push("包名为空（坏包，拒绝导入）".to_owned());
+        return TrustAssessment { level: TrustLevel::Block, reasons, node_count };
+    }
+    let bad_ids: Vec<&String> =
+        pkg.capability_ids.iter().filter(|id| !valid_capability_id(id)).collect();
+    if !bad_ids.is_empty() {
+        reasons.push(format!(
+            "{} 个能力 id 非法（空白/控制字符/超长）⇒ 脏 id 进注册表即永久污染: {:?}",
+            bad_ids.len(),
+            bad_ids.iter().take(3).collect::<Vec<_>>()
+        ));
+        return TrustAssessment { level: TrustLevel::Block, reasons, node_count };
+    }
+    if node_count == 0 {
+        reasons.push("空包（0 个能力）".to_owned());
+        level = TrustLevel::Warn;
+    }
+    if pkg.version.trim().is_empty() {
+        reasons.push("缺版本号".to_owned());
+        level = TrustLevel::Warn;
+    }
+    if pkg.license.as_deref().unwrap_or("").trim().is_empty() {
+        reasons.push("缺许可声明（unknown ≠ 无限制，是不知道限制）".to_owned());
+        level = TrustLevel::Warn;
+    }
+    let conflicts: Vec<&String> =
+        pkg.capability_ids.iter().filter(|id| already_registered(id)).collect();
+    if !conflicts.is_empty() {
+        reasons.push(format!(
+            "{} 个能力已注册 ⇒ 导入即覆盖: {:?}",
+            conflicts.len(),
+            conflicts.iter().take(3).collect::<Vec<_>>()
+        ));
+        level = TrustLevel::Warn;
+    }
+    if pkg.description.chars().count() > 4096 {
+        reasons.push("描述超 4096 字符".to_owned());
+        level = TrustLevel::Warn;
+    }
+    TrustAssessment { level, reasons, node_count }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -347,5 +462,79 @@ mod tests {
         let e = &listable(&reg)[0];
         assert_eq!(e.category, "uncategorized", "⭐⭐ 未填 category ⇒ 明写 uncategorized");
         assert_ne!(e.category, e.domain, "⭐⭐⭐ category ⛔ 不得等于 domain（⭐⭐ 两轴不同）");
+    }
+
+    // ========================================================================
+    // 预设包信任评估（dsh-desktop `.dshpreset` 熔炼，2026-10-13）回归
+    // ========================================================================
+
+    use super::{PresetPackage, TrustLevel, assess_import};
+
+    fn pkg(ids: &[&str]) -> PresetPackage {
+        PresetPackage {
+            name: "team-alpha".to_owned(),
+            version: "1.0.0".to_owned(),
+            description: "导出一队能力".to_owned(),
+            capability_ids: ids.iter().map(|s| s.to_string()).collect(),
+            license: Some("MIT".to_owned()),
+        }
+    }
+
+    /// 干净包直通：无冲突、许可版本齐全 ⇒ Clean 且无理由。
+    #[test]
+    fn 干净包评估为clean() {
+        let a = assess_import(&pkg(&["a::x", "b::y"]), &|_| false);
+        assert_eq!(a.level, TrustLevel::Clean, "{a:?}");
+        assert!(a.reasons.is_empty(), "Clean 不得带理由: {:?}", a.reasons);
+        assert_eq!(a.node_count, 2);
+    }
+
+    /// 覆盖必须显形：已注册 id ⇒ Warn 且理由点名覆盖。
+    #[test]
+    fn 覆盖已注册评估为warn() {
+        let a = assess_import(&pkg(&["a::x", "dup"]), &|id| id == "dup");
+        assert_eq!(a.level, TrustLevel::Warn, "{a:?}");
+        assert!(
+            a.reasons.iter().any(|r| r.contains("覆盖")),
+            "★ 覆盖必须显形: {:?}",
+            a.reasons
+        );
+    }
+
+    /// 脏 id ⇒ Block（宁可拒绝，不让污染进注册表）。
+    #[test]
+    fn 脏id评估为block() {
+        for bad in ["has space", "tab\there", "ctrl\u{1}char"] {
+            let a = assess_import(&pkg(&[bad]), &|_| false);
+            assert_eq!(a.level, TrustLevel::Block, "{bad:?} must block: {a:?}");
+        }
+        let a = assess_import(&pkg(&["ok", &"x".repeat(129)]), &|_| false);
+        assert_eq!(a.level, TrustLevel::Block, "超长 id 必须 block: {a:?}");
+    }
+
+    /// 缺许可/版本 ⇒ Warn（unknown ≠ 无限制）。
+    #[test]
+    fn 缺许可与版本评估为warn() {
+        let mut p = pkg(&["a"]);
+        p.license = None;
+        let a = assess_import(&p, &|_| false);
+        assert_eq!(a.level, TrustLevel::Warn, "{a:?}");
+        assert!(a.reasons.iter().any(|r| r.contains("许可")));
+        let mut p2 = pkg(&["a"]);
+        p2.version = String::new();
+        let a2 = assess_import(&p2, &|_| false);
+        assert_eq!(a2.level, TrustLevel::Warn);
+        assert!(a2.reasons.iter().any(|r| r.contains("版本")));
+    }
+
+    /// 空包/空名：空包 Warn（0 项无害但无意义）；空名 Block（坏包）。
+    #[test]
+    fn 空包warn空名block() {
+        let a = assess_import(&pkg(&[]), &|_| false);
+        assert_eq!(a.level, TrustLevel::Warn, "{a:?}");
+        let mut p = pkg(&["a"]);
+        p.name = "  ".to_owned();
+        let b = assess_import(&p, &|_| false);
+        assert_eq!(b.level, TrustLevel::Block, "空名=坏包: {b:?}");
     }
 }

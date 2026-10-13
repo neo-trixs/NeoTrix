@@ -216,11 +216,152 @@ impl UsageLedger {
         std::fs::write(&tmp, body).map_err(|e| format!("写用量账本失败：{e}"))?;
         std::fs::rename(&tmp, path).map_err(|e| format!("用量账本换名失败：{e}"))
     }
+
+    /// 窗口内（含今天起 `days` 天；`days == 0` = 有史以来）的**按模型聚合**明细。
+    /// 跨天同 `provider|model` 合并为一行（按天展开会重复计模型）。
+    pub fn model_rows(&self, days: u64) -> Vec<ModelRow> {
+        let cutoff = if days == 0 {
+            String::new()
+        } else {
+            let mut date = chrono::Local::now().date_naive();
+            for _ in 1..days {
+                date = date.pred_opt().unwrap_or(date);
+            }
+            date.format("%Y-%m-%d").to_string()
+        };
+        let mut agg: std::collections::BTreeMap<String, DayUsage> = std::collections::BTreeMap::new();
+        for (day, models) in &self.days {
+            if !cutoff.is_empty() && day.as_str() < cutoff.as_str() {
+                continue;
+            }
+            for (id, row) in models {
+                let acc = agg.entry(id.clone()).or_default();
+                acc.input = acc.input.saturating_add(row.input);
+                acc.cached = acc.cached.saturating_add(row.cached);
+                acc.written = acc.written.saturating_add(row.written);
+                acc.output = acc.output.saturating_add(row.output);
+                acc.requests = acc.requests.saturating_add(row.requests);
+            }
+        }
+        agg.into_iter()
+            .map(|(id, usage)| ModelRow {
+                name: self.names.get(&id).cloned(),
+                id,
+                usage,
+            })
+            .collect()
+    }
+}
+
+/// 看板的一行（按模型聚合后）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelRow {
+    /// `provider|model`。
+    pub id: String,
+    /// 展示名（`record` 时可选传入）；缺省回退 id。
+    pub name: Option<String>,
+    pub usage: DayUsage,
+}
+
+/// 用量看板文本（OpenGhost `usage.js` 熔炼，MIT；CLI 与前端同源）。
+///
+/// ⛔ 空账本**明说空**：打印一排 0 会被读成「花钱了但归零」，
+///    而真相是「还没花过」。这是 `since == 0` 与全零的区别。
+/// ⛔ 只呈现 token 与请求数，**不含费用** —— 计价走 `cost_for`/Budget，
+///    两条口径（token 计数 vs 美元估算）混在一页会让两个数字显得互证。
+pub fn render_usage(ledger: &UsageLedger, days: u64) -> String {
+    if ledger.since == 0 {
+        return "usage: 空账本（还没有任何计入）".to_owned();
+    }
+    let t = ledger.totals(days);
+    let label = if days == 0 { "all time".to_owned() } else { format!("last {days}d") };
+    let mut out = format!(
+        "usage ({label}): input={} cached={} written={} output={} requests={} tokens={}\n",
+        t.input,
+        t.cached,
+        t.written,
+        t.output,
+        t.requests,
+        t.tokens()
+    );
+    if t.input > 0 {
+        out.push_str(&format!(
+            "  cache hit: {:.1}%\n",
+            t.cached as f64 / t.input as f64 * 100.0
+        ));
+    }
+    let rows = ledger.model_rows(days);
+    if rows.is_empty() {
+        out.push_str("  (窗口内无记录)\n");
+        return out;
+    }
+    for row in &rows {
+        let shown = row.name.as_deref().unwrap_or(row.id.as_str());
+        out.push_str(&format!(
+            "  {shown} — in={} out={} req={}\n",
+            row.usage.input, row.usage.output, row.usage.requests
+        ));
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CostPolicy, cost_for, price_for};
+
+    /// 空账本明说「空」—— 不许打印一排 0（那会被读成"花钱了但归零"）。
+    #[test]
+    fn 空账本看板说空不编0() {
+        let out = super::render_usage(&super::UsageLedger::default(), 30);
+        assert!(out.contains("空账本"), "{out}");
+        assert!(!out.contains("input=0"), "空账本不得打印 0 汇总: {out}");
+    }
+
+    /// 汇总行 + 命中率 + 按模型明细三个件都在。
+    #[test]
+    fn 看板含汇总命中率与明细() {
+        let mut ledger = super::UsageLedger::default();
+        ledger
+            .record("deepseek", "deepseek-chat", Some("DeepSeek"), 1000, 400, 0, 200)
+            .expect("记");
+        let out = super::render_usage(&ledger, 30);
+        assert!(out.contains("input=1000"), "{out}");
+        assert!(out.contains("output=200"), "{out}");
+        assert!(out.contains("tokens=1200"), "{out}");
+        assert!(out.contains("cache hit: 40.0%"), "命中率须可见: {out}");
+        assert!(out.contains("DeepSeek — in=1000 out=200 req=1"), "按模型明细: {out}");
+    }
+
+    /// 跨天同模型**合并为一行**（按天展开会让同一模型出现两行）。
+    #[test]
+    fn model_rows跨天同模型合并() {
+        let mut ledger = super::UsageLedger::default();
+        ledger.record("qwen", "qwen-plus", Some("Qwen"), 10, 0, 0, 5).expect("今天");
+        let yesterday = (chrono::Local::now().date_naive().pred_opt().unwrap())
+            .format("%Y-%m-%d")
+            .to_string();
+        ledger.days.entry(yesterday).or_default().insert(
+            "qwen|qwen-plus".to_owned(),
+            super::DayUsage { input: 20, cached: 0, written: 0, output: 0, requests: 1 },
+        );
+        let rows = ledger.model_rows(2);
+        assert_eq!(rows.len(), 1, "同模型跨天必须合并: {rows:?}");
+        assert_eq!(rows[0].usage.input, 30);
+        assert_eq!(rows[0].name.as_deref(), Some("Qwen"));
+        // 单日窗口只含今天
+        assert_eq!(ledger.model_rows(1)[0].usage.input, 10);
+    }
+
+    /// 窗口内无记录时明细区明说（不是"表格消失"）。
+    #[test]
+    fn 窗口外无记录明说() {
+        let mut ledger = super::UsageLedger::default();
+        ledger.record("qwen", "qwen-plus", None, 10, 0, 0, 5).expect("今天");
+        let out = super::render_usage(&ledger, 0);
+        assert!(out.contains("all time"), "{out}");
+        // 全时间窗口含今天 ⇒ 不该出现"窗口内无记录"
+        assert!(!out.contains("窗口内无记录"), "{out}");
+    }
 
     #[test]
     fn unconfigured_unknown_model_never_guesses() {
