@@ -66,6 +66,18 @@ pub struct ExportFunction {
     pub ordinal: u32,
 }
 
+/// A single recorded unknown (rea 熔炼: unknowns ledger 化为已有)。
+/// fail-closed 只决定"不返回伪造数据", 但"跳过了什么、为什么跳过"必须留痕,
+/// 否则下游把"空列表"误读成"证明不存在" (rea: empty list + partial coverage
+/// is not proof of absence)。MIT (morluto/rea), Apache-2.0 (Gen-Verse/RSI-Anything)。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NtUnknown {
+    /// 被跳过的是什么 (如 "indirect[42]", "LC_DYLD_INFO.bind").
+    pub what: String,
+    /// 为什么跳过 (如 "INDIRECT_SYMBOL_LOCAL", "no LC_DYLD_INFO (chained-fixups binary?)").
+    pub reason: String,
+}
+
 /// Complete binary analysis result
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BinaryAnalysis {
@@ -74,6 +86,47 @@ pub struct BinaryAnalysis {
     pub imports: Vec<ImportInfo>,
     pub exports: Vec<ExportInfo>,
     pub metadata: HashMap<String, String>,
+    /// 稳定证据 ID (内容寻址: 同一二进制 ⇒ 同一 ID, 跨路径可关联)。
+    /// SHA-256(format|arch|entry|section名|import库名|export名) hex, 64 字符。
+    /// ⛔ 不得用 DefaultHasher (SipHash 按进程随机, 跨运行不稳定)。
+    pub evidence_id: String,
+    /// 覆盖率 caveat (rea: limitations 数组)。空列表 + 部分覆盖 ≠ 证明不存在。
+    pub limitations: Vec<String>,
+    /// 解析中跳过的未知项台账 (rea: unknowns ledger)。
+    pub unknowns: Vec<NtUnknown>,
+}
+
+impl BinaryAnalyzer {
+    /// 计算稳定 evidence_id (确定性 SHA-256, 无随机种子)。
+    pub fn evidence_id_for(
+        format: &BinaryFormat,
+        arch: &str,
+        entry: u64,
+        sections: &[SectionInfo],
+        imports: &[ImportInfo],
+        exports: &[ExportInfo],
+    ) -> String {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        h.update(format!("{format:?}").as_bytes());
+        h.update(arch.as_bytes());
+        h.update(entry.to_le_bytes());
+        for s in sections {
+            h.update(s.name.as_bytes());
+            h.update(s.virtual_address.to_le_bytes());
+        }
+        for i in imports {
+            h.update(i.library_name.as_bytes());
+            h.update((i.functions.len() as u64).to_le_bytes());
+        }
+        for e in exports {
+            h.update(e.library_name.as_bytes());
+            for f in &e.functions {
+                h.update(f.name.as_bytes());
+            }
+        }
+        format!("{:x}", h.finalize())
+    }
 }
 
 // ============================================================================
@@ -234,17 +287,59 @@ impl BinaryAnalyzer {
             characteristics: vec!["EXECUTABLE_IMAGE".to_string(), "32BIT_MACHINE".to_string()],
         };
 
-        let sections = self.parse_pe_sections(data);
-        let imports = self.parse_pe_imports(data);
-        let exports = self.parse_pe_exports(data);
+        let mut unknowns = Vec::new();
+        let sections = self.parse_pe_sections(data, &mut unknowns);
+        let imports = self.parse_pe_imports(data, &mut unknowns);
+        let exports = self.parse_pe_exports(data, &mut unknowns);
 
         Ok(BinaryAnalysis {
-            header,
-            sections,
-            imports,
-            exports,
+            header: header.clone(),
+            sections: sections.clone(),
+            imports: imports.clone(),
+            exports: exports.clone(),
             metadata: HashMap::new(),
+            evidence_id: Self::evidence_id_for(
+                &header.format,
+                &header.architecture,
+                header.entry_point,
+                &sections,
+                &imports,
+                &exports,
+            ),
+            limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
+            unknowns,
         })
+    }
+
+    /// 从 unknowns 派生 limitations (rea 规则: 空列表 + 部分覆盖 ≠ 证明不存在)。
+    fn limitations_for(
+        sections: &[SectionInfo],
+        imports: &[ImportInfo],
+        exports: &[ExportInfo],
+        unknowns: &[NtUnknown],
+    ) -> Vec<String> {
+        let mut out = Vec::new();
+        for u in unknowns {
+            if let Some(table) = u.what.strip_suffix(".absent") {
+                out.push(format!(
+                    "{table} absent ({}) — related list may be incomplete, empty is not proof of absence",
+                    u.reason
+                ));
+            }
+        }
+        if unknowns.is_empty() {
+            return out;
+        }
+        if sections.is_empty() {
+            out.push("sections empty with recorded unknowns — not proof of no sections".to_string());
+        }
+        if imports.is_empty() {
+            out.push("imports empty with recorded unknowns — not proof of no imports".to_string());
+        }
+        if exports.is_empty() {
+            out.push("exports empty with recorded unknowns — not proof of no exports".to_string());
+        }
+        out
     }
 
     /// Parse ELF (Executable and Linkable Format) format
@@ -260,16 +355,27 @@ impl BinaryAnalyzer {
             characteristics: vec!["DYN".to_string(), "PIE".to_string()],
         };
 
-        let sections = self.parse_elf_sections(data);
-        let imports = self.parse_elf_imports(data);
-        let exports = self.parse_elf_exports(data);
+        let mut unknowns = Vec::new();
+        let sections = self.parse_elf_sections(data, &mut unknowns);
+        let imports = self.parse_elf_imports(data, &mut unknowns);
+        let exports = self.parse_elf_exports(data, &mut unknowns);
 
         Ok(BinaryAnalysis {
-            header,
-            sections,
-            imports,
-            exports,
+            header: header.clone(),
+            sections: sections.clone(),
+            imports: imports.clone(),
+            exports: exports.clone(),
             metadata: HashMap::new(),
+            evidence_id: Self::evidence_id_for(
+                &header.format,
+                &header.architecture,
+                header.entry_point,
+                &sections,
+                &imports,
+                &exports,
+            ),
+            limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
+            unknowns,
         })
     }
 
@@ -288,16 +394,27 @@ impl BinaryAnalyzer {
             characteristics: vec!["PIE".to_string(), "DYLD_LINKED".to_string()],
         };
 
-        let sections = self.parse_macho_sections(slice);
-        let imports = self.parse_macho_imports(slice);
-        let exports = self.parse_macho_exports(slice);
+        let mut unknowns = Vec::new();
+        let sections = self.parse_macho_sections(slice, &mut unknowns);
+        let imports = self.parse_macho_imports(slice, &mut unknowns);
+        let exports = self.parse_macho_exports(slice, &mut unknowns);
 
         Ok(BinaryAnalysis {
-            header,
-            sections,
-            imports,
-            exports,
+            header: header.clone(),
+            sections: sections.clone(),
+            imports: imports.clone(),
+            exports: exports.clone(),
             metadata: HashMap::new(),
+            evidence_id: Self::evidence_id_for(
+                &header.format,
+                &header.architecture,
+                header.entry_point,
+                &sections,
+                &imports,
+                &exports,
+            ),
+            limitations: Self::limitations_for(&sections, &imports, &exports, &unknowns),
+            unknowns,
         })
     }
 
@@ -433,7 +550,7 @@ impl BinaryAnalyzer {
     }
 
     /// 解析 PE 节表 (每节 40B: Name[8] + VirtualSize/VA/RawSize/RawPtr + ... + Characteristics)。
-    fn parse_pe_sections(&self, data: &[u8]) -> Vec<SectionInfo> {
+    fn parse_pe_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let Some((lfanew, _)) = Self::pe_header(data) else {
             return Vec::new();
         };
@@ -509,14 +626,18 @@ impl BinaryAnalyzer {
 
     /// 导入: DataDirectory[1] (Import Table) → IMAGE_IMPORT_DESCRIPTOR 数组
     /// (每项 20B, 以全零项结尾) → 每项指向 DLL 名与 IAT/ILT thunk 数组。
-    fn parse_pe_imports(&self, data: &[u8]) -> Vec<ImportInfo> {
+    fn parse_pe_imports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ImportInfo> {
         let Some((lfanew, is64)) = Self::pe_header(data) else {
             return Vec::new();
         };
-        let sections = self.parse_pe_sections(data);
+        let sections = self.parse_pe_sections(data, &mut *unknowns);
         let dd_off = lfanew + 4 + 20 + if is64 { 112 } else { 96 };
         let imp_rva = Self::rd_u32le(data, dd_off + 8).unwrap_or(0);
         if imp_rva == 0 {
+            unknowns.push(NtUnknown {
+                what: "PE.import_dir.absent".to_string(),
+                reason: "DataDirectory[1] is zero — no import table".to_string(),
+            });
             return Vec::new();
         }
         let Some(mut off) = Self::pe_rva_to_offset(data, &sections, imp_rva) else {
@@ -578,14 +699,18 @@ impl BinaryAnalyzer {
     /// 导出: DataDirectory[0] → IMAGE_EXPORT_DIRECTORY (40B):
     /// NumberOfNames @+24, AddressOfNames @+32, AddressOfNameOrdinals @+36,
     /// AddressOfFunctions @+28, NumberOfFunctions @+20, Name @+12。
-    fn parse_pe_exports(&self, data: &[u8]) -> Vec<ExportInfo> {
+    fn parse_pe_exports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ExportInfo> {
         let Some((lfanew, is64)) = Self::pe_header(data) else {
             return Vec::new();
         };
-        let sections = self.parse_pe_sections(data);
+        let sections = self.parse_pe_sections(data, &mut *unknowns);
         let dd_off = lfanew + 4 + 20 + if is64 { 112 } else { 96 };
         let exp_rva = Self::rd_u32le(data, dd_off).unwrap_or(0);
         if exp_rva == 0 {
+            unknowns.push(NtUnknown {
+                what: "PE.export_dir.absent".to_string(),
+                reason: "DataDirectory[0] is zero — no export table".to_string(),
+            });
             return Vec::new();
         }
         let Some(ed) = Self::pe_rva_to_offset(data, &sections, exp_rva) else {
@@ -700,7 +825,7 @@ impl BinaryAnalyzer {
     ///        sh_size@0x20(u64) sh_flags@0x30(u64)。
     /// ELF32: e_shoff@0x20(u32), e_shentsize@0x2E, e_shnum@0x30, e_shstrndx@0x32,
     ///        每节 40 字节, 字段偏移相应减半宽。
-    fn parse_elf_sections(&self, data: &[u8]) -> Vec<SectionInfo> {
+    fn parse_elf_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let class = match Self::elf_class(data) {
             Some(c) => c,
             None => return Vec::new(),
@@ -846,11 +971,17 @@ impl BinaryAnalyzer {
     ///
     /// 产出按库聚合的 `ImportInfo`。仅统计 `STB_GLOBAL`+`STB_WEAK` 且非
     /// `SHN_UNDEF` 的符号 (即本二进制实际**导入**的外部符号)。
-    fn parse_elf_imports(&self, data: &[u8]) -> Vec<ImportInfo> {
-        let sections = self.parse_elf_sections(data);
+    fn parse_elf_imports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ImportInfo> {
+        let sections = self.parse_elf_sections(data, &mut *unknowns);
         let (dynsym_off, dynsym_size) = match Self::elf_find_section(&sections, ".dynsym") {
             Some(x) => x,
-            None => return Vec::new(),
+            None => {
+                unknowns.push(NtUnknown {
+                    what: "ELF.dynsym.absent".to_string(),
+                    reason: "no .dynsym section (stripped/static?) — imports/exports unresolvable".to_string(),
+                });
+                return Vec::new();
+            }
         };
         let (dynstr_off, _) = Self::elf_find_section(&sections, ".dynstr").unwrap_or((0, 0));
         if dynstr_off == 0 {
@@ -932,11 +1063,17 @@ impl BinaryAnalyzer {
     }
 
     /// 解析 ELF 动态导出: `.dynsym` 中**已定义**(shndx != SHN_UNDEF) 的全局符号。
-    fn parse_elf_exports(&self, data: &[u8]) -> Vec<ExportInfo> {
-        let sections = self.parse_elf_sections(data);
+    fn parse_elf_exports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ExportInfo> {
+        let sections = self.parse_elf_sections(data, &mut *unknowns);
         let (dynsym_off, dynsym_size) = match Self::elf_find_section(&sections, ".dynsym") {
             Some(x) => x,
-            None => return Vec::new(),
+            None => {
+                unknowns.push(NtUnknown {
+                    what: "ELF.dynsym.absent".to_string(),
+                    reason: "no .dynsym section (stripped/static?) — imports/exports unresolvable".to_string(),
+                });
+                return Vec::new();
+            }
         };
         let (dynstr_off, _) = Self::elf_find_section(&sections, ".dynstr").unwrap_or((0, 0));
         let class = Self::elf_class(data).unwrap_or(2);
@@ -1082,7 +1219,7 @@ impl BinaryAnalyzer {
 
     /// 解析 segments (LC_SEGMENT_64=0x19 / LC_SEGMENT=0x1) 下的 sections。
     /// LC_SEGMENT_64 头 72B + 每 section 80B; LC_SEGMENT 头 56B + 68B。
-    fn parse_macho_sections(&self, data: &[u8]) -> Vec<SectionInfo> {
+    fn parse_macho_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let Some((ncmds, hdr)) = Self::macho_header(data) else {
             return Vec::new();
         };
@@ -1141,7 +1278,7 @@ impl BinaryAnalyzer {
 
     /// 导入库: LC_LOAD_DYLIB (0xc) / LC_LOAD_WEAK_DYLIB (0x80000018)。
     /// 函数列表留空 (符号需 export trie) —— 诚实记录「只知库名」。
-    fn parse_macho_imports(&self, data: &[u8]) -> Vec<ImportInfo> {
+    fn parse_macho_imports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ImportInfo> {
         let Some((ncmds, hdr)) = Self::macho_header(data) else {
             return Vec::new();
         };
@@ -1192,34 +1329,49 @@ impl BinaryAnalyzer {
         }
         // ③ 导入函数名: indirect symbol table 每项 u32 索引 nlist;
         //    落在 [iundefsym, iundefsym+nundefsym) 区间的即未定义(导入)符号。
+        //    跳过项记 unknowns 台账 (聚合计数, 不逐条 —— 台账须有界)。
         let mut funcs: Vec<String> = Vec::new();
+        let (mut skip_flag, mut skip_range, mut skip_bad) = (0usize, 0usize, 0usize);
+        if stroff == 0 || nindirect == 0 {
+            unknowns.push(NtUnknown {
+                what: "LC_DYSYMTAB.indirect.absent".to_string(),
+                reason: "no indirect symbol table — imports unresolvable from this path".to_string(),
+            });
+        }
         if stroff != 0 && nindirect > 0 && nindirect <= 500_000 {
             let undef_end = iundefsym.saturating_add(nundefsym);
             for i in 0..nindirect as usize {
                 let Some(sym_idx) = Self::rd_u32le(data, indirectoff as usize + i * 4) else {
+                    skip_bad += 1;
                     break;
                 };
                 // INDIRECT_SYMBOL_LOCAL / ABS 标志位须剔除
                 const INDIRECT_SYMBOL_LOCAL: u32 = 0x8000_0000;
                 const INDIRECT_SYMBOL_ABS: u32 = 0x4000_0000;
                 if sym_idx & (INDIRECT_SYMBOL_LOCAL | INDIRECT_SYMBOL_ABS) != 0 {
+                    skip_flag += 1;
                     continue;
                 }
                 if sym_idx < iundefsym || sym_idx >= undef_end {
+                    skip_range += 1;
                     continue; // 非未定义符号(本二进制自己实现)
                 }
                 let n = symoff as usize + sym_idx as usize * 16; // nlist_64
                 let Some(strx) = Self::rd_u32le(data, n) else {
+                    skip_bad += 1;
                     continue;
                 };
                 // n_type: N_EXT(0x01) 且 STAB 位为 0 ⇒ 真正的导入符号
                 let Some(ntype) = data.get(n + 4).copied() else {
+                    skip_bad += 1;
                     continue;
                 };
                 if ntype & 0xe0 != 0 || ntype & 0x01 == 0 {
+                    skip_bad += 1;
                     continue;
                 }
                 let Some(raw) = data.get(stroff as usize + strx as usize..) else {
+                    skip_bad += 1;
                     continue;
                 };
                 let nul = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
@@ -1230,6 +1382,24 @@ impl BinaryAnalyzer {
                     funcs.push(name);
                 }
             }
+        }
+        if skip_flag > 0 {
+            unknowns.push(NtUnknown {
+                what: "indirect.symbols".to_string(),
+                reason: format!("{skip_flag} entries skipped: INDIRECT_SYMBOL_LOCAL/ABS (self-defined, not imports)"),
+            });
+        }
+        if skip_range > 0 {
+            unknowns.push(NtUnknown {
+                what: "indirect.symbols".to_string(),
+                reason: format!("{skip_range} entries outside undef range (defined in this binary)"),
+            });
+        }
+        if skip_bad > 0 {
+            unknowns.push(NtUnknown {
+                what: "indirect.symbols".to_string(),
+                reason: format!("{skip_bad} entries unreadable (truncated nlist/strtab?)"),
+            });
         }
         if libs.is_empty() && funcs.is_empty() {
             return Vec::new();
@@ -1248,6 +1418,11 @@ impl BinaryAnalyzer {
         }
         // 回退: 无 bind 流时无法区分归属, 只挂一个聚合库 (⛔ 不再把同一份 funcs
         // clone 给每个库 —— 那会让 /bin/ls 报 "3 库 × 全部 91 函数" 的伪归属)。
+        // 回退本身记台账 (驱动 limitations: 聚合归属 ≠ 逐库归属, 下游不得做依赖面审计)。
+        unknowns.push(NtUnknown {
+            what: "LC_DYLD_INFO.bind.absent".to_string(),
+            reason: "no usable bind stream (chained-fixups binary?) — per-library attribution unavailable, aggregate only".to_string(),
+        });
         vec![ImportInfo { library_name: libs.join(" "), functions: funcs }]
     }
 
@@ -1350,7 +1525,7 @@ impl BinaryAnalyzer {
 
     /// 导出符号: LC_SYMTAB (0x2) 的 nlist_64 (16B)。
     /// 非 STAB (n_type&0xe0==0) 且 N_EXT (n_type&0x01) 且 n_value!=0。
-    fn parse_macho_exports(&self, data: &[u8]) -> Vec<ExportInfo> {
+    fn parse_macho_exports(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<ExportInfo> {
         let Some((ncmds, hdr)) = Self::macho_header(data) else {
             return Vec::new();
         };
@@ -1368,6 +1543,10 @@ impl BinaryAnalyzer {
             off += cmdsize;
         }
         if nsyms == 0 || stroff == 0 || nsyms > 200_000 {
+            unknowns.push(NtUnknown {
+                what: "LC_SYMTAB.absent".to_string(),
+                reason: "no usable symtab (stripped?) — exports unresolvable from this path".to_string(),
+            });
             return Vec::new();
         }
         let mut funcs = Vec::new();
@@ -1570,7 +1749,7 @@ mod tests {
     fn test_elf_sections_are_really_parsed() {
         // ⛔ 回归证据: parse_elf_sections 此前是 `{ vec![] }` 桩。
         let a = BinaryAnalyzer::new();
-        let secs = a.parse_elf_sections(&synth_dynamic_elf64());
+        let secs = a.parse_elf_sections(&synth_dynamic_elf64(), &mut Vec::new());
         assert!(
             !secs.is_empty(),
             "ELF64 section table 必须能解出 (此前恒空)"
@@ -1594,7 +1773,7 @@ mod tests {
     fn test_elf_imports_read_dynsym_and_dtneeded() {
         // 导入 = .dynsym 里 SHN_UNDEF 的符号 + .dynamic 的 DT_NEEDED 库名
         let a = BinaryAnalyzer::new();
-        let imports = a.parse_elf_imports(&synth_dynamic_elf64());
+        let imports = a.parse_elf_imports(&synth_dynamic_elf64(), &mut Vec::new());
         assert_eq!(imports.len(), 1, "应聚合出 1 个库");
         assert_eq!(imports[0].library_name, "libc.so.6");
         assert!(
@@ -1614,9 +1793,9 @@ mod tests {
             vec![0x7f, 0x45, 0x4c, 0x46, 2, 1], // 头被截断
             vec![0x00u8; 512],                  // 非 ELF
         ] {
-            assert!(a.parse_elf_sections(&bad).is_empty(), "畸形输入须返回空");
-            assert!(a.parse_elf_imports(&bad).is_empty(), "畸形输入须返回空");
-            assert!(a.parse_elf_exports(&bad).is_empty(), "畸形输入须返回空");
+            assert!(a.parse_elf_sections(&bad, &mut Vec::new()).is_empty(), "畸形输入须返回空");
+            assert!(a.parse_elf_imports(&bad, &mut Vec::new()).is_empty(), "畸形输入须返回空");
+            assert!(a.parse_elf_exports(&bad, &mut Vec::new()).is_empty(), "畸形输入须返回空");
         }
     }
 
@@ -1700,7 +1879,7 @@ mod tests {
     #[test]
     fn test_macho_sections_really_parsed() {
         // ⛔ 回归: parse_macho_sections 此前是 vec![] 桩。
-        let secs = BinaryAnalyzer::new().parse_macho_sections(&synth_macho64());
+        let secs = BinaryAnalyzer::new().parse_macho_sections(&synth_macho64(), &mut Vec::new());
         assert_eq!(secs.len(), 1, "应解出 1 个 section");
         assert_eq!(secs[0].name, "__TEXT,__text");
         assert_eq!(secs[0].virtual_address, 0x1_0000);
@@ -1710,7 +1889,7 @@ mod tests {
 
     #[test]
     fn test_macho_dylib_imports_parsed() {
-        let imports = BinaryAnalyzer::new().parse_macho_imports(&synth_macho64());
+        let imports = BinaryAnalyzer::new().parse_macho_imports(&synth_macho64(), &mut Vec::new());
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].library_name, "/usr/lib/libc.dylib");
     }
@@ -1761,9 +1940,9 @@ mod tests {
             vec![0xcf, 0xfa, 0xed, 0xfe],
             vec![0x00u8; 256],
         ] {
-            assert!(a.parse_macho_sections(&bad).is_empty(), "畸形须返空");
-            assert!(a.parse_macho_imports(&bad).is_empty(), "畸形须返空");
-            assert!(a.parse_macho_exports(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_macho_sections(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
+            assert!(a.parse_macho_imports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
+            assert!(a.parse_macho_exports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
             assert_eq!(a.read_macho_entry(&bad), 0, "畸形不得返硬编码 entry");
         }
     }
@@ -1851,7 +2030,7 @@ mod tests {
 
     #[test]
     fn test_pe_sections_really_parsed() {
-        let secs = BinaryAnalyzer::new().parse_pe_sections(&synth_pe32());
+        let secs = BinaryAnalyzer::new().parse_pe_sections(&synth_pe32(), &mut Vec::new());
         assert_eq!(secs.len(), 1, "应解出 1 个 section");
         assert_eq!(secs[0].name, ".text");
         assert_eq!(secs[0].virtual_address, 0x1000);
@@ -1907,9 +2086,9 @@ mod tests {
             },
             vec![0u8; 256], // 非 PE
         ] {
-            assert!(a.parse_pe_sections(&bad).is_empty(), "畸形须返空");
-            assert!(a.parse_pe_imports(&bad).is_empty(), "畸形须返空");
-            assert!(a.parse_pe_exports(&bad).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_sections(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_imports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
+            assert!(a.parse_pe_exports(&bad, &mut Vec::new()).is_empty(), "畸形须返空");
             assert_eq!(a.read_pe_entry(&bad), 0, "畸形不得返硬编码 entry");
         }
     }
@@ -2016,7 +2195,7 @@ mod tests {
     #[test]
     fn test_macho_imports_resolve_symbol_names() {
         // ⛔ 回归: parse_macho_imports 此前 functions 恒空 (只知库名)。
-        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_with_imports());
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_with_imports(), &mut Vec::new());
         assert_eq!(imps.len(), 1);
         assert_eq!(imps[0].library_name, "libsys.dylib");
         let fns = &imps[0].functions;
@@ -2033,7 +2212,7 @@ mod tests {
     fn test_macho_imports_still_work_without_symtab() {
         // 无 LC_SYMTAB 时仍应解出库名 (只知库名, 不伪造符号)。
         let d = synth_macho64(); // 只有 LC_SEGMENT_64 + LC_LOAD_DYLIB
-        let imps = BinaryAnalyzer::new().parse_macho_imports(&d);
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&d, &mut Vec::new());
         assert_eq!(imps.len(), 1);
         assert_eq!(imps[0].library_name, "/usr/lib/libc.dylib");
         assert!(imps[0].functions.is_empty(), "无符号表时不得伪造函数名");
@@ -2103,7 +2282,7 @@ mod tests {
     fn test_macho_bind_stream_attributes_per_library() {
         // ⛔ 回归: 此前把同一份 funcs clone 给每个库 ⇒ /bin/ls 报 "3 库 × 全部
         // 91 函数" 的伪归属, 无法做依赖面审计。
-        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_bind());
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_bind(), &mut Vec::new());
         let total: usize = imps.iter().map(|i| i.functions.len()).sum();
         assert_eq!(imps.len(), 2, "应按 dylib 拆成 2 组");
         assert_eq!(imps[0].library_name, "/usr/lib/libone.dylib");
@@ -2113,5 +2292,59 @@ mod tests {
         // 关键: 三个符号各归其库, 没有被复制到另一组
         assert_eq!(total, 3, "clone-all 会得到 5 (2×2 + 1) ⇒ 本断言可证伪旧行为");
         assert!(!imps[1].functions.contains(&"symA".to_string()), "symC 组不得含 symA");
+    }
+
+    #[test]
+    fn test_evidence_id_stable_and_content_addressed() {
+        // ⛔ rea 熔炼: evidence_id 须稳定 (同输入同 ID) 且 64 hex (SHA-256)。
+        // DefaultHasher 按进程随机 —— 若误用, 本测试跨进程即红。
+        let a = BinaryAnalyzer::new();
+        let id1 = BinaryAnalyzer::evidence_id_for(
+            &BinaryFormat::MachO, "arm64", 0x1000, &[], &[], &[],
+        );
+        let id2 = BinaryAnalyzer::evidence_id_for(
+            &BinaryFormat::MachO, "arm64", 0x1000, &[], &[], &[],
+        );
+        assert_eq!(id1, id2, "同输入必须同 ID");
+        assert_eq!(id1.len(), 64, "SHA-256 hex 应为 64 字符, 实得 {}", id1.len());
+        assert!(id1.chars().all(|c| c.is_ascii_hexdigit()), "须为 hex: {id1}");
+        let id3 = BinaryAnalyzer::evidence_id_for(
+            &BinaryFormat::MachO, "arm64", 0x2000, &[], &[], &[],
+        );
+        assert_ne!(id1, id3, "不同 entry 必须不同 ID");
+        let _ = a;
+    }
+
+    #[test]
+    fn test_unknowns_recorded_when_bind_stream_absent() {
+        // ⛔ rea 熔炼: 无 bind 流的回退必须留痕, 否则下游把聚合归属当逐库归属。
+        // synth_macho64 有 dylib 无 symtab/bind ⇒ 应记 indirect.absent + bind.absent。
+        let mut unknowns = Vec::new();
+        let _ = BinaryAnalyzer::new().parse_macho_imports(&synth_macho64(), &mut unknowns);
+        let whats: Vec<&str> = unknowns.iter().map(|u| u.what.as_str()).collect();
+        assert!(
+            whats.contains(&"LC_DYSYMTAB.indirect.absent"),
+            "须记 indirect 缺席, 实得 {whats:?}"
+        );
+        assert!(
+            whats.contains(&"LC_DYLD_INFO.bind.absent"),
+            "须记 bind 缺席, 实得 {whats:?}"
+        );
+    }
+
+    #[test]
+    fn test_limitations_derive_from_unknowns_not_from_emptiness() {
+        // ⛔ rea 规则: 空列表本身不产生 limitation; 空 + 部分覆盖才产生。
+        // (否则每个静态二进制都报"无导入存疑" —— 噪声淹没信号。)
+        let empty: Vec<NtUnknown> = Vec::new();
+        let lim0 = BinaryAnalyzer::limitations_for(&[], &[], &[], &empty);
+        assert!(lim0.is_empty(), "无 unknowns 时空列表不得报 limitation: {lim0:?}");
+        let unknowns = vec![NtUnknown {
+            what: "LC_SYMTAB.absent".to_string(),
+            reason: "stripped".to_string(),
+        }];
+        let lim1 = BinaryAnalyzer::limitations_for(&[], &[], &[], &unknowns);
+        assert_eq!(lim1.len(), 4, "symtab缺席+三空 ⇒ 1专向+3通用, 实得 {lim1:?}");
+        assert!(lim1.iter().any(|s| s.contains("not proof of absence")), "须含非证明措辞");
     }
 }

@@ -58,6 +58,15 @@ fn build_receipt(
             })
         })
         .collect();
+    // rea 熔炼证据 (morluto/rea: canonical Evidence 化为已有):
+    // evidence_id 稳定关联同二进制; limitations 随收据走, 下游不得把空列表当证明;
+    // unknowns 只存计数 + 前 5 条 (台账有界, 全量在分析器内存)。
+    let unknowns_shown: Vec<serde_json::Value> = analysis
+        .unknowns
+        .iter()
+        .take(5)
+        .map(|u| json!({"what": u.what, "reason": u.reason}))
+        .collect();
     json!({
         "session_id": format!("reabin_{id}"),
         "cycle": format!("bin_{ts}"),
@@ -72,6 +81,10 @@ fn build_receipt(
         "import_functions": import_fns,
         "export_functions": export_fns,
         "import_libraries": per_lib,
+        "evidence_id": analysis.evidence_id,
+        "limitations": analysis.limitations,
+        "unknowns_count": analysis.unknowns.len(),
+        "unknowns_shown": unknowns_shown,
         "structure_resolved": !analysis.sections.is_empty() || !analysis.imports.is_empty(),
         "tier": "runtime_verified",
         "evidence_note": "static parse; structure_resolved=false means only magic+header confirmed",
@@ -237,7 +250,7 @@ fn main() {
 mod tests {
     use super::*;
     use neotrix::l3_embodiment::nt_shield::{
-        BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo,
+        BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo, NtUnknown,
     };
 
     fn synth_analysis() -> neotrix::l3_embodiment::nt_shield::BinaryAnalysis {
@@ -266,6 +279,12 @@ mod tests {
                 }],
             }],
             metadata: Default::default(),
+            evidence_id: "ab".repeat(32),
+            limitations: vec!["imports empty with recorded unknowns — not proof of no imports".to_string()],
+            unknowns: vec![neotrix::l3_embodiment::nt_shield::NtUnknown {
+                what: "LC_DYLD_INFO.bind.absent".to_string(),
+                reason: "no bind stream".to_string(),
+            }],
         }
     }
 
@@ -284,5 +303,14 @@ mod tests {
         let efns = r["export_functions"].as_array().unwrap();
         assert_eq!(efns.len(), 1);
         assert!(efns.contains(&json!("_main")));
+        // ⛔ 证据契约 (rea 熔炼): 收据必须带 evidence_id + limitations + unknowns 台账。
+        assert_eq!(r["evidence_id"].as_str().unwrap().len(), 64, "evidence_id 须为 64 hex");
+        let lims = r["limitations"].as_array().unwrap();
+        assert!(lims.iter().any(|s| s.as_str().unwrap_or("").contains("not proof of")),
+            "limitations 须含非证明措辞, 实得 {lims:?}");
+        assert_eq!(r["unknowns_count"].as_u64().unwrap(), 1);
+        let shown = r["unknowns_shown"].as_array().unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0]["what"].as_str().unwrap(), "LC_DYLD_INFO.bind.absent");
     }
 }
