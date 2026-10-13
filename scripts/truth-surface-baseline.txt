@@ -70,3 +70,5 @@ UNREACHABLE neotrix-core/src/l5_cognition/nt_core/nt_consciousness_core/archive/
 UNREACHABLE neotrix-core/src/l5_cognition/nt_core/nt_consciousness_core/archive/crystal_learning_loop.rs
 UNREACHABLE neotrix-core/src/l5_cognition/nt_core/nt_consciousness_core/archive/crystal_unified_pipeline.rs
 UNREACHABLE neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/pipeline/tests.rs
+# 2026-10-13 增：nt_elf_layout_tests.rs 经 nt_elf_layout.rs:2268 #[path] 显式包含、可编译；门只认同目录 mod.rs 内 #[path] 而漏判（门盲区，非代码问题）。修门另立专项。
+UNDECLARED neotrix-core/src/l0_substrate/nt_elf_layout_tests.rs

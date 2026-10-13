@@ -89,6 +89,30 @@
       "files": 1,
       "lines": 666,
       "note": "⚠️ 实测引用了 l5_cognition（:6 use Dispatcher）与 l3_embodiment（:111 redact）⇒ 登记为 l0 后门**应当报违规**。这正是盲区的代价：此前门看不见。登记它是为了让违规显形，不是为了让它变绿。 [2026-09-30 B 方案回流：→ l0_substrate/nt_core_event_bus。4 处既存违规已记账。裁决=不修：:337/:407 读的 eventbus_critical 只是 _ConsciousnessThresholds 的一个字段（另两个 warn_quality/critical_quality 是意识层专用），为它把整个常量下沉 L0 会拖 2 个无关阈值进 L0 = 过度工程；:6 Dispatcher 与 :111 redact_json_line 是真实调用。]"
+    },
+    "entry": {
+      "layer": "n/a-assembler",
+      "role": "assembler",
+      "files": 31,
+      "note": "CLI/装配入口（28 文件引用 L 层）。豁免设计：只向下消费，2026-10-13 实测 L→entry 0 引用。门对非 primary 跳过，零 enforcement 变更。见 STANDARDIZATION-AUDIT-2026-10-13 §三。"
+    },
+    "bin": {
+      "layer": "n/a-assembler",
+      "role": "assembler",
+      "files": 31,
+      "note": "二进制入口（29 文件引用 L 层）。同上豁免。"
+    },
+    "pipeline": {
+      "layer": "n/a-assembler",
+      "role": "assembler",
+      "files": 7,
+      "note": "流水线组装（6 文件引用 L 层）。同上豁免。"
+    },
+    "server": {
+      "layer": "n/a-assembler",
+      "role": "assembler",
+      "files": 2,
+      "note": "服务组装（1 文件引用 L 层）。同上豁免。"
     }
   },
   "unresolved": {
