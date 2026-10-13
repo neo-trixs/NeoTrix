@@ -151,6 +151,49 @@ H4 `check-layer-deps.sh:37` / H5 Makefile+CI / H6 脚本互调（待 A2 `$NT_SCR
 
 ---
 
+## §7 全仓目录→主架构关系映射（2026-10-13 熔炼索引）
+
+> 熔炼方式按 2026-09-29 既定 doctrine：**入库 + 索引，不合并成一份**。
+> 本节是全仓 30 顶层条目的架构归属总表（实测消费链，非印象）。
+
+### 7.1 代码架构：hub-and-spoke + L0–L6
+
+- workspace 13 成员：`neotrix-core` + 12 crates（`Cargo.toml` members 实测）。
+- 依赖方向：**core 消费全部 crates**（`neotrix-core/Cargo.toml` 11 条 path/workspace 依赖实测），
+  crates 之间按 ADR 方向（`capability-tree ← neobot ← core`，反向禁止）。
+- L0–L6 住 `neotrix-core/src/`，层门零 violation；组装层（entry/bin/pipeline/server）
+  显式声明 `role="assembler"`，L→组装 0 引用。
+
+### 7.2 支撑目录映射（目录 → 架构角色 → 消费者）
+
+| 目录 | 架构角色 | 消费者（实测） | 熔炼状态 |
+|---|---|---|---|
+| `neotrix-core/` | **内核**（L0–L6+组装） | cargo 构建；bin/entry 组装 L 层 | ✅ 主架构本体 |
+| `crates/`（12） | **内核构件**（意识4+基底2+插件spine/GUI+工具3+审计1） | neotrix-core 全消费 | ✅ 主架构本体 |
+| `skills/` | **插件族E**（62 SKILL） | `skill_loader.rs` 读 `index.json` | ✅ 清单+门+C6 |
+| `scripts/` | **门+工具**（40 门/159 工具/探针） | CI 52 处引用 / Makefile 53 处引用 | ✅ 双表+门+元门 |
+| `config/` | **内核配置**（裁决台账+清单） | `capability_inventory_gate.py` 读 toml；门读 manifest | ✅ 主架构配置 |
+| `.opencode/` | **插件族D宿主**（4 agent + SDK） | opencode CLI | ✅ 清单已登记 |
+| `Cargo.toml/lock`/`Makefile`/`clippy/deny` | **构建配置** | cargo/CI | ✅ 主架构配置 |
+| `docs/` | **记忆**（正典+标准+吸收记录） | 人/agent 查阅；门读 ADR 作判据源 | ✅ 索引（MAP v1.0） |
+| `sessions/` | **记忆**（141 交接） | 跨窗交接；AGENTS 引为证据源 | ✅ 不动（历史） |
+| `evals/` | **验证**（评测 harness） | CI/人工跑分 | ✅ 独立 |
+| `.github/`/`.githooks/`/`.cargo/` | **CI/配置** | GitHub Actions / git / cargo | ✅ 基础设施 |
+| `results.tsv`/`TODO.md/yml`/`REVIEW.md`等 | **项目记录** | 人/agent；hook 读 TODO.yml | ✅ 不动 |
+| `.neotrix/` | **运行时+台账**（layer-map 等入库部分） | 层门读 layer-map；KB 状态忽略 | ✅ 部分入库 |
+| `notes/`/`datasets/`/`models/`权重/`.project-map/`/`.cache/`/`target/`/`.worktrees/` | **忽略**（生成物/状态/scratch） | 无（重建可得） | ✅ 不管（gitignored） |
+| `_archive/` | **归档区**（foreign/） | 无（备查） | ✅ 本批建立 |
+| `spike-ui/`+`src-tauri/` | 他窗 R4-0 spike 进行中 | desktop 窗 | ⏳ 等 verdict（不动） |
+| 未跟踪 6 项（LESSONS/ROADMAP/2 handoff/nt_iconset.py/neobot-dragon） | 他窗资产 | 各归属窗 | ⏳ 等提交（不动） |
+
+### 7.3 熔炼状态总账
+
+- ✅ **已熔**：目录梳理→总纲；五族→manifest/registry/index；门→C1–C6+元门；硬路径→常量收敛。
+- ⏳ **待他窗**：8 项未跟踪（上表两行）；neobot `.rs` 堆；R4-0 verdict。
+- ⛔ **不熔**：他人 248 文档/141 sessions（演进链+出处，doctrine 禁止）；notes scratch；门外已决项。
+
+---
+
 ## 附：正典指针（本纲不复制正文）
 
 - 规则：`docs/standards/NEOTRIX-STD-1.0.md`（v1.0.8）· `AGENTS.md §4.2` ·
