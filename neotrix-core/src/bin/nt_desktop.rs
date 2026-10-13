@@ -1,7 +1,7 @@
 //! # nt-desktop — 桌面应用 authoring 入口（mygo `mygo` CLI + tinyjs `tinyjs` CLI 对位）
 //!
 //! ```text
-//! nt-desktop init <dir> [--template web|service] [--name N]  # 脚手架（含技能文件）
+//! nt-desktop init <dir> [--template web|service|tauri] [--name N]  # 脚手架（含技能文件）
 //! nt-desktop validate [--manifest <path>]                    # 目录+manifest+交叉校验
 //! nt-desktop gen-client [--manifest <p>] [--out <p>] [--all] # 生成 TS 客户端
 //! nt-desktop build [--manifest <p>] [--out <dir>]            # 校验+生成+装配 stage
@@ -26,7 +26,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn usage() -> &'static str {
-    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)\n  check-update [--manifest <path>] [--platform <p>]"
+    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service|tauri] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)\n  check-update [--manifest <path>] [--platform <p>]"
 }
 
 fn flag_value(argv: &[String], flag: &str) -> Option<String> {
@@ -283,6 +283,104 @@ identifier = "{{IDENTIFIER}}"
 version = "0.1.0"
 "#;
 
+/// Tauri 工程骨架（`--template tauri` 发射；D1 落定 2026-10-13）。
+/// 最小可编译集合：tauri.conf.json + Cargo.toml + build.rs + src/main.rs +
+/// capabilities/default.json。main.rs 里 3 条命令与 manifest `commands`
+/// 逐一对应（`window_close` 真调窗口 API；剪贴板两条诚实返回未接线错误）。
+const TAURI_CONF_JSON: &str = r#"{
+  "productName": "{{NAME}}",
+  "version": "0.1.0",
+  "identifier": "{{IDENTIFIER}}",
+  "build": {
+    "frontendDist": "../frontend",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "",
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "url": "/",
+        "width": 1200,
+        "height": 800
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": []
+  }
+}
+"#;
+
+const TAURI_CARGO_TOML: &str = r#"[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+default = [ "custom-protocol" ]
+custom-protocol = [ "tauri/custom-protocol" ]
+"#;
+
+const TAURI_BUILD_RS: &str = r#"fn main() {
+    tauri_build::build()
+}
+"#;
+
+const TAURI_MAIN_RS: &str = r#"// 由 `nt-desktop init --template tauri` 生成。命令面以
+// `unified_cmd::tauri_catalog` 为准；此处 3 条与 manifest `commands` 逐一对应。
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+#[tauri::command]
+fn window_close(window: tauri::Window) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn read_clipboard() -> Result<String, String> {
+    Err("not wired: 接 tauri-plugin-clipboard-manager".to_owned())
+}
+
+#[tauri::command]
+fn write_clipboard(_text: String) -> Result<(), String> {
+    Err("not wired: 接 tauri-plugin-clipboard-manager".to_owned())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            window_close,
+            read_clipboard,
+            write_clipboard
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+"#;
+
+const TAURI_CAPABILITY_JSON: &str = r#"{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "最小能力集：主窗口 + 默认核心能力",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+"#;
+
 const FRONTEND_INDEX: &str = r#"<!doctype html>
 <html lang="zh">
 <head>
@@ -354,7 +452,7 @@ merged root → OS block → env; env displacing a file value is reported, never
 |---|---|
 | check everything | `nt-desktop validate` |
 | regenerate the TS client | `nt-desktop gen-client` (subset of manifest `commands`; `--all` for full catalog) |
-| scaffold a new app | `nt-desktop init <dir> [--template web\|service]` |
+| scaffold a new app | `nt-desktop init <dir> [--template web\|service\|tauri]` |
 | stage a build | `nt-desktop build` |
 | dev loop | `nt-desktop dev` (validate + regenerate + run `dev_command` if set) |
 | toolchain report | `nt-desktop doctor` |
@@ -404,11 +502,11 @@ fn sanitize_ident(s: &str) -> String {
 fn cmd_init(argv: &[String]) -> Result<String, String> {
     let dir = argv
         .get(1)
-        .ok_or("init 需要 <dir>\n用法: nt-desktop init <dir> [--template web|service] [--name N]")?
+        .ok_or("init 需要 <dir>\n用法: nt-desktop init <dir> [--template web|service|tauri] [--name N]")?
         .clone();
     let template = flag_value(argv, "--template").unwrap_or_else(|| "web".to_string());
-    if template != "web" && template != "service" {
-        return Err(format!("未知模板 {template:?}（web|service）"));
+    if template != "web" && template != "service" && template != "tauri" {
+        return Err(format!("未知模板 {template:?}（web|service|tauri）"));
     }
     let root = PathBuf::from(&dir);
     if root.exists() {
@@ -442,19 +540,33 @@ fn cmd_init(argv: &[String]) -> Result<String, String> {
     };
     write(
         "desktop.toml",
-        &fill(if template == "web" {
-            MANIFEST_TEMPLATE
-        } else {
+        &fill(if template == "service" {
             MANIFEST_TEMPLATE_SERVICE
+        } else {
+            // web 与 tauri 共用含 [[window]] + 3 命令的 manifest；
+            // tauri 的差异只在多出的 src-tauri/ 工程文件，不在 manifest  schema。
+            MANIFEST_TEMPLATE
         }),
     )?;
     write(".agents/skills/nt-desktop/SKILL.md", SKILL_TEMPLATE)?;
     write("README.md", &fill(README_TEMPLATE))?;
     write(".gitignore", GITIGNORE_TEMPLATE)?;
-    if template == "web" {
+    if template != "service" {
         write("frontend/index.html", &fill(FRONTEND_INDEX))?;
         write("frontend/src/main.ts", &fill(FRONTEND_MAIN))?;
         write("frontend/src/style.css", FRONTEND_STYLE)?;
+    }
+    if template == "tauri" {
+        // D1 落定（Tauri，2026-10-13）：脚手架发射可编译的最小 Tauri 工程。
+        // 命令面以 `unified_cmd::tauri_catalog` 为准；此处 3 条与 manifest 的
+        // commands 逐一对应（window_close 真调窗口 API；剪贴板两条诚实返回
+        // 未接线错误，等 tauri-plugin-clipboard-manager，不伪造成功）。
+        write("src-tauri/tauri.conf.json", &fill(TAURI_CONF_JSON))?;
+        write("src-tauri/Cargo.toml", &fill(TAURI_CARGO_TOML))?;
+        write("src-tauri/build.rs", TAURI_BUILD_RS)?;
+        write("src-tauri/src/main.rs", TAURI_MAIN_RS)?;
+        write("src-tauri/capabilities/default.json", TAURI_CAPABILITY_JSON)?;
+        write(".gitignore", &format!("{GITIGNORE_TEMPLATE}src-tauri/target/\n"))?;
     }
     // init 即闭环：脚手架必须当场 validate + 生成客户端（tinyjs "最小闭合集"）。
     let m = load_manifest(&root.join("desktop.toml"))?;
@@ -747,5 +859,78 @@ fn main() {
             eprintln!("{e}");
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmpdir(tag: &str) -> PathBuf {
+        let mut d = std::env::temp_dir();
+        d.push(format!("nt-desktop-tauri-test-{}-{}", std::process::id(), tag));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    /// tauri 模板发射最小可编译工程：5 个 src-tauri 文件 + 前端 + 客户端。
+    #[test]
+    fn init_tauri_template_emits_src_tauri() {
+        let dir = tmpdir("t1");
+        let s = dir.to_string_lossy().to_string();
+        let msg = cmd_init(&[
+            "init".to_string(),
+            s,
+            "--template".to_string(),
+            "tauri".to_string(),
+            "--name".to_string(),
+            "demo".to_string(),
+            "--identifier".to_string(),
+            "com.example.demo".to_string(),
+        ])
+        .expect("init tauri");
+        assert!(msg.contains("tauri"), "{msg}");
+        for rel in [
+            "desktop.toml",
+            "src-tauri/tauri.conf.json",
+            "src-tauri/Cargo.toml",
+            "src-tauri/build.rs",
+            "src-tauri/src/main.rs",
+            "src-tauri/capabilities/default.json",
+            "frontend/index.html",
+            "frontend/src/nt_client.ts",
+        ] {
+            assert!(dir.join(rel).exists(), "缺文件 {rel}");
+        }
+        // tauri.conf 是合法 JSON 且 identifier 透传
+        let conf = std::fs::read_to_string(dir.join("src-tauri/tauri.conf.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&conf).expect("tauri.conf 合法 JSON");
+        assert_eq!(v["identifier"], serde_json::json!("com.example.demo"));
+        assert_eq!(v["productName"], serde_json::json!("demo"));
+        // main.rs 含 3 命令 + handler 注册（与 manifest commands 逐一对应）
+        let main_rs = std::fs::read_to_string(dir.join("src-tauri/src/main.rs")).unwrap();
+        for cmd in [
+            "window_close",
+            "read_clipboard",
+            "write_clipboard",
+            "invoke_handler",
+            "generate_handler",
+        ] {
+            assert!(main_rs.contains(cmd), "main.rs 缺 {cmd}");
+        }
+        // 剪贴板两条诚实返回未接线（不伪造成功）
+        assert!(main_rs.contains("not wired"), "桩必须诚实标注未接线");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 未知模板拒绝，且错误提示列出 tauri。
+    #[test]
+    fn init_unknown_template_rejected() {
+        let dir = tmpdir("t2");
+        let s = dir.to_string_lossy().to_string();
+        let err = cmd_init(&["init".to_string(), s, "--template".to_string(), "nope".to_string()])
+            .unwrap_err();
+        assert!(err.contains("tauri"), "错误提示须列出 tauri: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
