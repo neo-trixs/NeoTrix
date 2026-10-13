@@ -25,6 +25,8 @@
 - `LESSONS-2026-10-12-tooling-self-inflicted.md` — **第 13 档**：我自己造的取证错误与并发事故：截断枚举又踩（L1，且**已把错结论报给用户**）· 三个「看起来在跑其实没跑」的探针错误（`-rn` 的 `-r` 是 replace / zsh 不分词 / macOS 无 `timeout` 令 `rc=0` 被当成通过）· 门可「结构性不能失败」（L3）· 登记 ≠ 已审（L4）· 判据自指（L5）· 文本推断代替实跑（L6）· **`--only` 管不了改写历史**（L7）· 迁移 ≠ 改路径（L8）。**写门 / 做批量迁移 / 共享工作树提交前必读**
 - `LESSONS-2026-10-12-mutation-pins-shared-worktree-license.md` — **本窗口的教训档**：变异钉子为什么会骗人（L1）· 混合文件不能靠 hunk 暂存（L2）· 「记录声称已做而未做」（L3）· 入口点门看不见接收者调用（L4）· 许可别信 API（L5）。**写变异钉子 / 共享工作树提交前必读**
 
+- `ADR-HUB-UNIFIED-HOTPLUG-2026-10-13.md` — 统一热插拔五决策（spine 唯一真源/Hub 无状态/adapter 在 neobot/晶体宿主/neobot GUI）+ fail-closed 规则 + 冒烟证据。**改插件发现/派发/热重载前先读**
+
 ## 已过时／别读（或只读备案）
 
 - `NEOTRIX-FULL-ARCHITECTURE.md` — 非本会话产物，未纳入索引，内容可能过期

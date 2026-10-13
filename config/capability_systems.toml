@@ -82,6 +82,13 @@ symbol = "pub struct PluginRegistry"
 evidence = "**全仓唯一支持热拔插的系统**：unregister(registry.rs) 调 on_unload；hot_reload/hot_reload_batch 事务化带回滚；watch_dir 监听。但 WASM 路径结构性失效：sandbox 不在 default features，且 wasm.rs 的 call_export 无条件返回 Err(\"not wired\") ⇒ 永不成功装载。"
 
 [[system]]
+id = "plugin_spine_adapter"
+disposition = "active"
+anchor = "crates/neotrix-neobot/src/nt_capability_hub.rs"
+symbol = "pub struct ManifestDirSource"
+evidence = "插件→脊柱唯一桥：按字段形状判别单命令/多 op 清单，能力 id 一律 plugin::<name>。生产消费者：nt-crystal-serve 启动发现（2026-10-13 冒烟实证：echo 登记→invoke ok→unregister→reload 全链路）。Hub 无状态每次问脊柱；register 不覆盖；热重载走 Spine::replace。"
+
+[[system]]
 id = "l0_unified_capability"
 disposition = "bridge-only"
 anchor = "neotrix-core/src/l0_substrate/nt_core_capability_types.rs"

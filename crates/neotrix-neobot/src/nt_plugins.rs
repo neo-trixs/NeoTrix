@@ -393,6 +393,102 @@ pub fn init_and_audit(data_dir: &Path) -> Result<Vec<String>, NtBotError> {
 }
 
 // ===========================================================================
+// 插件热禁用 patch 层（dsh-market `cordis.patch.yml` 熔炼，2026-10-13）
+// 判据：官方 patch 层、HMR 免重启、畸形永不写坏、重启按钮 systemd 精确谓词。
+// ⛔ 许可：dsh-market 为 MIT，本处只取机制形状，未取逐字代码。
+// 调度接线（execute_tool 改 `lookup_enabled`）不在本项，记 P0-A2
+// （`nt_agent.rs` 他窗脏，待归属确认后立项）。
+// ===========================================================================
+
+/// 单条禁用行：官方 patch 层的最小语义（id + 开关）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PluginPatch {
+    pub id: String,
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+fn patch_path(data_dir: &Path) -> std::path::PathBuf {
+    data_dir.join("plugin_patch.json")
+}
+
+/// 读 patch 文件；缺文件 ⇒ 空表（"没配补丁"不是缺陷）。
+/// 畸形 ⇒ Err，**绝不**回写或截断（调用方拿到 Err 就停，文件原样）。
+pub fn load_patch(data_dir: &Path) -> Result<Vec<PluginPatch>, NtBotError> {
+    let p = patch_path(data_dir);
+    if !p.exists() {
+        return Ok(Vec::new());
+    }
+    let text = std::fs::read_to_string(&p)
+        .map_err(|e| NtBotError::Invalid(format!("patch file unreadable '{}': {e}", p.display())))?;
+    serde_json::from_str::<Vec<PluginPatch>>(&text)
+        .map_err(|e| NtBotError::Invalid(format!("patch file malformed '{}': {e}", p.display())))
+}
+
+/// 写 patch 文件：序列化 → 落盘 → **回读重验**，任一步失败即 Err。
+pub fn save_patch(data_dir: &Path, patches: &[PluginPatch]) -> Result<(), NtBotError> {
+    let text = serde_json::to_string_pretty(patches)
+        .map_err(|e| NtBotError::Invalid(format!("patch serialize failed: {e}")))?;
+    let p = patch_path(data_dir);
+    std::fs::write(&p, text.as_bytes())
+        .map_err(|e| NtBotError::Invalid(format!("patch file unwritable '{}': {e}", p.display())))?;
+    let back = std::fs::read_to_string(&p)
+        .map_err(|e| NtBotError::Invalid(format!("patch verify unreadable '{}': {e}", p.display())))?;
+    let reparsed: Vec<PluginPatch> = serde_json::from_str(&back)
+        .map_err(|e| NtBotError::Invalid(format!("patch verify malformed '{}': {e}", p.display())))?;
+    if reparsed != patches {
+        return Err(NtBotError::Invalid(format!(
+            "patch verify mismatch '{}': round-trip changed content",
+            p.display()
+        )));
+    }
+    Ok(())
+}
+
+/// 开关一个插件：读（坏即停，不写）→ 改内存表 → 写+验。
+pub fn set_disabled(data_dir: &Path, id: &str, disabled: bool) -> Result<(), NtBotError> {
+    let mut patches = load_patch(data_dir)?;
+    match patches.iter_mut().find(|r| r.id == id) {
+        Some(row) => row.disabled = disabled,
+        None => patches.push(PluginPatch { id: id.to_owned(), disabled }),
+    }
+    save_patch(data_dir, &patches)
+}
+
+/// 纯查询：该名是否被 patch 禁用（调度方在 `lookup` 后必须再过这一关）。
+pub fn is_disabled(patches: &[PluginPatch], name: &str) -> bool {
+    patches.iter().any(|r| r.id == name && r.disabled)
+}
+
+/// 带禁用门的分发查询：被禁用 ⇒ None（调用方按"插件被管理员关闭"处理，
+/// 不得回落到直接 spawn —— fail-closed）。
+pub fn lookup_enabled(name: &str, patches: &[PluginPatch]) -> Option<PluginManifest> {
+    if is_disabled(patches, name) {
+        return None;
+    }
+    lookup(name)
+}
+
+/// 重启按钮隐藏谓词（dsh-market systemd 陷阱熔炼）。
+/// 仅当 **systemd 标记存在 AND 自身确是单元主进程** 才隐藏；
+/// 任一不确定 ⇒ 显示按钮（fail-open 显示：藏了用户就没法重启，显了最多一次无效点击）。
+pub fn should_hide_restart(invocation_id_present: bool, is_unit_main_process: bool) -> bool {
+    invocation_id_present && is_unit_main_process
+}
+
+/// 启动失败恢复计划：被指认的默认不勾（用户逐个选），其余保持。
+/// 返回 `(下次启用, 保持禁用)`。
+pub fn plan_recovery(blamed: &[String], available: &[String]) -> (Vec<String>, Vec<String>) {
+    let enable: Vec<String> = available
+        .iter()
+        .filter(|n| !blamed.iter().any(|b| b == *n))
+        .cloned()
+        .collect();
+    let keep_disabled: Vec<String> = blamed.to_vec();
+    (enable, keep_disabled)
+}
+
+// ===========================================================================
 // input_schema **强制**（2026-10-11 续作: 首轮只审计不执行 ⇒ 「声明了没人验」）
 // 判据: dsh `tools/` 层「声明 + JSON Schema + execute 编排」——声明若不进执行
 //       路径就是装饰; 但**不引入第三方 jsonschema 依赖**, 只强制我们自己会写、
@@ -1055,5 +1151,74 @@ mod tests {
             "受支持关键词不该报部分强制: {:?}",
             c.gaps
         );
+    }
+
+    // ========================================================================
+    // 热禁用 patch 层（dsh-market 熔炼，2026-10-13）回归
+    // ========================================================================
+
+    /// 畸形 patch ⇒ Err，且文件字节原样（回读相等）——"永不写坏"的字面含义。
+    #[test]
+    fn patch_malformed_never_worsened() {
+        let tmp = crate::nt_testutil::temp_dir("nt_plugins_patch_bad");
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(patch_path(&tmp), b"{not json").unwrap();
+        let before = std::fs::read(patch_path(&tmp)).unwrap();
+        let err = load_patch(&tmp).unwrap_err();
+        assert!(err.to_string().contains("malformed"), "{err}");
+        let after = std::fs::read(patch_path(&tmp)).unwrap();
+        assert_eq!(before, after, "坏文件必须原样保留作现场");
+    }
+
+    /// 开关往返：set true ⇒ is_disabled；set false ⇒ 放行；缺文件 ⇒ 空表。
+    #[test]
+    fn patch_toggle_roundtrip() {
+        let tmp = crate::nt_testutil::temp_dir("nt_plugins_patch_toggle");
+        std::fs::create_dir_all(&tmp).unwrap();
+        assert!(load_patch(&tmp).expect("missing=empty").is_empty());
+        set_disabled(&tmp, "echo_probe_toggle", true).expect("set off");
+        let patches = load_patch(&tmp).expect("reload");
+        assert!(is_disabled(&patches, "echo_probe_toggle"));
+        assert!(!is_disabled(&patches, "other"));
+        set_disabled(&tmp, "echo_probe_toggle", false).expect("set on");
+        assert!(!is_disabled(&load_patch(&tmp).expect("reload2"), "echo_probe_toggle"));
+    }
+
+    /// 禁用门：lookup_enabled 对禁用名返回 None，且不回落。
+    /// 真阳性版：先注册一个真实存在的名字再禁用 —— 门摘除变异必须被这条抓住。
+    #[test]
+    fn lookup_enabled_gates_disabled() {
+        register_one(PluginManifest {
+            name: "gated_probe_live".into(),
+            command: "/bin/cat".into(),
+            ..Default::default()
+        })
+        .expect("register gated probe");
+        // 未禁用 ⇒ 找得到（门不误伤正常插件）
+        assert!(lookup_enabled("gated_probe_live", &[]).is_some());
+        // 禁用 ⇒ None（门生效）
+        let patches = vec![PluginPatch { id: "gated_probe_live".into(), disabled: true }];
+        assert!(lookup_enabled("gated_probe_live", &patches).is_none());
+        // 从未注册的名 ⇒ None（路径不同：查无，而非门限）
+        assert!(lookup_enabled("gated_probe_absent_xyz", &[]).is_none());
+    }
+
+    /// systemd 谓词矩阵：只有双真才藏；任一假都显示。
+    #[test]
+    fn restart_hide_predicate_matrix() {
+        assert!(should_hide_restart(true, true));
+        assert!(!should_hide_restart(true, false), "INVOCATION_ID 会被子孙继承，单标记不得藏");
+        assert!(!should_hide_restart(false, true));
+        assert!(!should_hide_restart(false, false));
+    }
+
+    /// 恢复计划：被指认默认不勾，其余保持启用。
+    #[test]
+    fn recovery_plan_leaves_blamed_unticked() {
+        let blamed = vec!["bad_a".to_string()];
+        let available = vec!["bad_a".to_string(), "good_b".to_string()];
+        let (enable, keep) = plan_recovery(&blamed, &available);
+        assert_eq!(enable, vec!["good_b".to_string()]);
+        assert_eq!(keep, vec!["bad_a".to_string()]);
     }
 }

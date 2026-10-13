@@ -180,6 +180,89 @@ impl Provider {
     }
 }
 
+// ===========================================================================
+// 降级链（our-free-model `combo:` 熔炼，2026-10-13）
+// 命名的一组车道 + 降级策略，以 `combo:<name>` 虚拟模型出现在选择器。
+// ⛔ 许可：Ebony-Vinyl/dsh-our-free-model 为 MIT，本处只取链语义，未取逐字代码。
+// 调度接线（请求循环按 order 逐 lane 试错）不在本项：请求路径文件他窗脏，
+// 记 P1-CHAIN2。本项只落顺序数学 + 校验 + 单测。
+// ===========================================================================
+
+/// 降级策略：`fallback` 固定链首起跳过坏 lane；`round-robin` 轮换起点 + 粘滞。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChainPolicy {
+    Fallback,
+    RoundRobin,
+}
+
+/// 命名降级链（一组 provider 名 + 策略）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FallbackChain {
+    /// `combo:<name>` 的 name 部分：走 `valid_model_id` 同门（进选择器防脏串）。
+    pub name: String,
+    /// 车道（provider 名序，按偏好）。lane 校验只要求"非空 + ≤64 字符"——
+    /// 与 `Provider::validate` 对 name 的要求同口径（provider 名允许空格，
+    /// 用 valid_model_id 会误伤合法端点名，故意放宽，原因记在此）。
+    pub lanes: Vec<String>,
+    pub policy: ChainPolicy,
+    /// round-robin 粘滞轮数（同一起点连续用 N 轮；fallback 下忽略）。
+    pub sticky_rounds: u32,
+}
+
+impl FallbackChain {
+    /// 校验：名合法 + 至少 1 条 lane + lane 非空且 ≤64 字符。
+    pub fn validate(&self) -> Result<(), NtBotError> {
+        if !Provider::valid_model_id(&self.name) {
+            return Err(NtBotError::Invalid(format!(
+                "chain name illegal: '{}'",
+                self.name
+            )));
+        }
+        if self.lanes.is_empty() {
+            return Err(NtBotError::Invalid("chain has no lanes".to_owned()));
+        }
+        for lane in &self.lanes {
+            let t = lane.trim();
+            if t.is_empty() || t.len() > 64 {
+                return Err(NtBotError::Invalid(format!("chain lane illegal: '{lane}'")));
+            }
+        }
+        Ok(())
+    }
+
+    /// 本次应试顺序（lane 名列表）。
+    /// - Fallback：固定链首起，跳过 `healthy==false` 的 lane。
+    /// - RoundRobin：`start_idx % len` 为起点轮转，同样跳过坏 lane；
+    ///   粘滞（同一起点连用 N 轮）由调用方按轮次给 `start_idx`（`round / sticky`），
+    ///   本函数只做纯顺序数学。
+    /// 全坏 ⇒ 空表（调用方按"链路全灭"报错，不猜）。
+    pub fn order(&self, healthy: &dyn Fn(&str) -> bool, start_idx: usize) -> Vec<String> {
+        if self.lanes.is_empty() {
+            return Vec::new();
+        }
+        let n = self.lanes.len();
+        let start = match self.policy {
+            ChainPolicy::Fallback => 0,
+            ChainPolicy::RoundRobin => start_idx % n,
+        };
+        let mut out = Vec::with_capacity(n);
+        for i in 0..n {
+            let lane = &self.lanes[(start + i) % n];
+            if healthy(lane) && !out.iter().any(|x| x == lane) {
+                out.push(lane.clone());
+            }
+        }
+        out
+    }
+
+    /// 某 lane 在输出正文前失败 ⇒ 剩余顺序（跳过刚失败的该 lane；
+    /// "想了很久才撞墙"正是最有价值的切换点，故**正文前**失败才整段丢弃，
+    /// 已有正文的失败走调用方重试律，不归本函数）。
+    pub fn next_after(&self, failed_lane: &str, healthy: &dyn Fn(&str) -> bool) -> Vec<String> {
+        self.order(&|l| l != failed_lane && healthy(l), 0)
+    }
+}
+
 /// 池子聚合（对话三端同律：`neobot models` CLI + 桌面 `neobot_models` +
 /// `neotrix dialog models`）：启用中端点逐个 `/models` 拉取，失败则 fallback 行；
 /// 按 (provider, id) 排序。禁用的端点不出池。
@@ -257,7 +340,7 @@ impl Provider {
 
 #[cfg(test)]
 mod tests {
-    use super::{PRESETS, Provider};
+    use super::{ChainPolicy, FallbackChain, PRESETS, Provider};
 
     fn provider(name: &str, base: &str) -> Provider {
         Provider {
@@ -337,5 +420,58 @@ mod tests {
         assert!(p.validate().is_err());
         p.key_env = "NVAPI_KEY".to_owned();
         assert!(p.validate().is_ok());
+    }
+
+    // ========================================================================
+    // 降级链（our-free-model `combo:` 熔炼，2026-10-13）回归
+    // ========================================================================
+
+    fn chain(name: &str, lanes: &[&str], policy: ChainPolicy) -> FallbackChain {
+        FallbackChain {
+            name: name.to_owned(),
+            lanes: lanes.iter().map(|s| s.to_string()).collect(),
+            policy,
+            sticky_rounds: 2,
+        }
+    }
+
+    fn all_healthy(_: &str) -> bool {
+        true
+    }
+
+    #[test]
+    fn chain_validate_rejects_bad_shapes() {
+        assert!(chain("", &["a"], ChainPolicy::Fallback).validate().is_err());
+        assert!(chain("a b", &["a"], ChainPolicy::Fallback).validate().is_err());
+        assert!(chain("ok", &[], ChainPolicy::Fallback).validate().is_err());
+        assert!(chain("ok", &[""], ChainPolicy::Fallback).validate().is_err());
+        assert!(chain("ok", &["a"], ChainPolicy::Fallback).validate().is_ok());
+        // lane 允许空格（与 Provider::validate 对 name 同口径，不误伤合法端点名）
+        assert!(chain("ok", &["my provider"], ChainPolicy::Fallback).validate().is_ok());
+    }
+
+    #[test]
+    fn fallback_order_skips_unhealthy() {
+        let c = chain("f", &["a", "b", "c"], ChainPolicy::Fallback);
+        assert_eq!(c.order(&all_healthy, 99), vec!["a", "b", "c"]);
+        assert_eq!(c.order(&|l| l != "a", 0), vec!["b", "c"]);
+        assert!(c.order(&|_| false, 0).is_empty(), "全坏 ⇒ 空表，不猜");
+    }
+
+    #[test]
+    fn round_robin_rotates_start() {
+        let c = chain("r", &["a", "b", "c"], ChainPolicy::RoundRobin);
+        assert_eq!(c.order(&all_healthy, 0), vec!["a", "b", "c"]);
+        assert_eq!(c.order(&all_healthy, 1), vec!["b", "c", "a"]);
+        assert_eq!(c.order(&all_healthy, 4), vec!["b", "c", "a"], "4 % 3 == 1");
+        // 粘滞由调用方折叠轮次：round/2 相同的轮给同一起点
+        assert_eq!(c.order(&all_healthy, 2 / 2), c.order(&all_healthy, 3 / 2));
+    }
+
+    #[test]
+    fn next_after_drops_failed_lane() {
+        let c = chain("f", &["a", "b", "c"], ChainPolicy::Fallback);
+        assert_eq!(c.next_after("a", &all_healthy), vec!["b", "c"]);
+        assert_eq!(c.next_after("zzz", &all_healthy), vec!["a", "b", "c"]);
     }
 }
