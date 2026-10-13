@@ -2070,9 +2070,10 @@ fn execute_sidebar_open(call: &crate::nt_types::ToolCall) -> Result<ToolResult, 
         .find_map(|key| call.args.get(*key))
         .and_then(|value| value.as_str())
         .unwrap_or("");
-    let registry = crate::nt_sidebar::TabRegistry::with_builtins();
+    // P0-3：走共享注册表（此前每次现构造；内容恒等于内置，行为零变化）。
+    let registry = crate::nt_sidebar::shared_registry();
     let viewers = crate::nt_sidebar::builtin_viewers();
-    let resolved = crate::nt_sidebar::resolve_open(&registry, &viewers, topic, target)?;
+    let resolved = crate::nt_sidebar::resolve_open(registry, &viewers, topic, target)?;
     let output = serde_json::to_string(&resolved)
         .map_err(|err| NtBotError::Codec(format!("sidebar_open encode: {err}")))?;
     Ok(ToolResult {

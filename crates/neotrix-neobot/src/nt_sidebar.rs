@@ -212,6 +212,20 @@ impl TabRegistry {
     }
 }
 
+/// 进程内共享注册表（P0-3 收敛点）。
+///
+/// 生产唯一读者是 `sidebar_open` 工具的打开解析（此前每次现构造
+/// `with_builtins()`）。本函数把构造点收敛到一处；插件页签的装载
+/// （读 D-b manifest 表面）在 T1 重写落地时接进来 —— 在此之前内容
+/// 恒等于内置四页签（行为零变化，由单测锁）。
+/// ⛔ 诚实标注：本步**没有**关闭“插件结构上不可能加页签”（缺装载器），
+/// 只是让“加进来”从“改三处”变成“改一处”。
+static SHARED_TABS: std::sync::OnceLock<TabRegistry> = std::sync::OnceLock::new();
+
+pub(crate) fn shared_registry() -> &'static TabRegistry {
+    SHARED_TABS.get_or_init(TabRegistry::with_builtins)
+}
+
 /// 扩展名（小写、不带点；无扩展名即空串）。
 pub fn extension_of(rel: &str) -> String {
     Path::new(rel)
@@ -285,6 +299,27 @@ mod tests {
         for tab in reg.tabs() {
             assert!(!tab.needs.is_empty(), "{} 缺数据源声明", tab.id);
         }
+    }
+
+    #[test]
+    fn shared_registry_boots_sorted_and_accepts_plugin_tabs() {
+        // P0-3：共享表恒等于内置（行为零变化）+ 插件页签走同一生产路径可解。
+        let shared = super::shared_registry();
+        let ids: Vec<&str> = shared.tabs().iter().map(|tab| tab.id.as_str()).collect();
+        assert_eq!(ids, vec!["files", "changes", "tasks", "chat"]);
+        let mut extended = shared.clone();
+        extended
+            .register(SidebarTab {
+                id: "memory".to_owned(),
+                title: "记忆".to_owned(),
+                icon: "chat".to_owned(),
+                order: 25,
+                needs: vec!["memory".to_owned()],
+            })
+            .expect("plugin tab registers");
+        let viewers = super::builtin_viewers();
+        let target = super::resolve_open(&extended, &viewers, "memory", "").expect("resolves");
+        assert_eq!(target.topic, "memory");
     }
 
     #[test]
