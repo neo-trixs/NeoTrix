@@ -61,6 +61,7 @@ pub mod nt_neocli_retention;
 pub mod nt_neocli_source;
 pub mod nt_neocli_status;
 pub mod nt_neocli_truncate;
+pub mod nt_neocli_trace_query;
 pub mod nt_neocli_trajectory;
 pub mod nt_neocli_undo;
 
@@ -105,6 +106,9 @@ pub use nt_neocli_status::{
 };
 pub use nt_neocli_truncate::{
     render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
+};
+pub use nt_neocli_trace_query::{
+    hotspots, sort_hotspots, Hotspot, HotspotSort, Predicate, Query, QueryError,
 };
 pub use nt_neocli_trajectory::{
     block_row_count, failed_indices, next_failed, prev_failed, project, turn_bounds,
