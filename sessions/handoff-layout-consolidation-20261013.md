@@ -330,3 +330,32 @@ layer-deps --strict PASS · layer-map consumers 11/11 可达 · R-P16 重读确�
 
 - serve 站 30 登记：`nt_crystal_serve.rs` 他窗 WIP，待其切 `register_all`。
 - `register_all()` 本体已就绪（上批），三站收敛差 serve 一处。
+
+---
+
+## 15. 追加：元素周期表式组合模型（2026-10-13，61能力/9复合/21原子）
+
+用户"基础能力如元素周期表、不可再分、对上自由组合"后执行。
+
+### 15.1 原子性判定（实测跨插件调用，非拍脑袋）
+
+全枚举 30 插件 61 能力（含 `nt_local_model::pool_discovery` 命名空间式 id，
+前序正则漏计已补）。跨插件 `use` 全扫描：**9 复合**（arbitrator/awaken_loop/
+cosmo_frames/developmental_training/huangji_atlas/jev_calibration/
+link_graph_active/premise_selector/self_iterate 调用他插件）/**21 原子叶子**。
+依赖 DAG 无环（ctm/graph_index/kg 为纯叶子）。
+
+### 15.2 落地（nt_plugin.rs + 10 marker 文件）
+
+- trait 加 `composes_from()`（缺省空=原子）；Record 加配方快照；
+  注册表加 `composition_problems()`（原料缺失判红 + 环检测判红）。
+- 9 复合 marker 写实测配方（如 awaken→graph_index+premise_selector）；
+  另 20 叶子由缺省覆盖，零噪音。
+- 测试 +4（空配方/缺料/成环/健康闭包），12/12 通过。
+- 覆盖审计：感知/记忆/决策/行动/学习/治理六基本面全覆盖，无缺口，
+  故不虚构新插件（缺口才加，无缺口不加）。
+
+### 15.3 验证
+
+cargo check 0 error（无新增 warning）· 12 passed · crystal gate --strict EXIT 0。
+改 `.rs` 已触发 nt_lock_audit 重跑义务（见 §15.4 提交后）。

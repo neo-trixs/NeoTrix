@@ -48,6 +48,15 @@ pub trait CrystalPlugin: Send + Sync {
     fn plugin_apex(&self) -> &'static str {
         apex_of_group(self.plugin_group())
     }
+    /// 组合配方：本插件能力依赖的他插件 id 列表（元素周期表化合物键）。
+    ///
+    /// 缺省空 = **原子叶子**（实现不调用他插件能力）。
+    /// 非空 = **复合专业能力**（所列 id 必须已登记，否则闭包校验判红；
+    /// 环依赖判红——金字塔只允许自上而下组合）。
+    /// 配方证据：跨插件 `use` 实测（2026-10-13 全枚举），非编造。
+    fn composes_from(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
     /// 真实能力 id 列表（每项必须有对应可调用 API）。
     fn capabilities(&self) -> Vec<&'static str>;
     /// 一行人类可读摘要（上报与日志用）。
@@ -83,6 +92,8 @@ pub struct PluginRecord {
     pub group: String,
     /// 统治大类型快照（金字塔顶聚合维）。
     pub apex: String,
+    /// 组合配方快照（原料插件 id 列表；空 = 原子叶子）。
+    pub composes_from: Vec<String>,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -120,6 +131,11 @@ impl PluginRegistry {
                 version: plugin.plugin_version().to_string(),
                 group: plugin.plugin_group().to_string(),
                 apex: plugin.plugin_apex().to_string(),
+                composes_from: plugin
+                    .composes_from()
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
                 capabilities: plugin
                     .capabilities()
                     .iter()
@@ -194,6 +210,62 @@ impl PluginRegistry {
             }
         }
         out
+    }
+
+    /// 组合闭包校验（fail-closed）：每个已登记插件的配方原料必须都已登记，
+    /// 且依赖图无环。返回问题列表（空 = 闭包健康，可自由组合）。
+    pub fn composition_problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        let registered: std::collections::HashSet<&str> =
+            self.order.iter().map(String::as_str).collect();
+        // 注：本表只校验“原料存在性 + 无环”；配方语义（原料是否够用）由各插件
+        // 自身测试覆盖，不在本门断言（文本级无法判定语义充分性）。
+        for id in &self.order {
+            let rec = match self.map.get(id) {
+                Some(r) => r,
+                None => continue,
+            };
+            for dep in rec.composes_from.iter() {
+                if !registered.contains(dep.as_str()) {
+                    problems.push(format!("{id} 组合原料缺失: {dep} 未登记"));
+                }
+            }
+        }
+        // 环检测（DFS；金字塔只允许向下组合）。
+        let mut visiting: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut done: std::collections::HashSet<String> = std::collections::HashSet::new();
+        fn visit(
+            id: &str,
+            map: &std::collections::HashMap<String, PluginRecord>,
+            visiting: &mut std::collections::HashSet<String>,
+            done: &mut std::collections::HashSet<String>,
+            stack: &mut Vec<String>,
+            problems: &mut Vec<String>,
+        ) {
+            if done.contains(id) {
+                return;
+            }
+            if !visiting.insert(id.to_string()) {
+                problems.push(format!("组合环: {} -> {}", stack.join(" -> "), id));
+                return;
+            }
+            stack.push(id.to_string());
+            if let Some(rec) = map.get(id) {
+                for dep in rec.composes_from.iter() {
+                    if map.contains_key(dep) {
+                        visit(dep, map, visiting, done, stack, problems);
+                    }
+                }
+            }
+            stack.pop();
+            visiting.remove(id);
+            done.insert(id.to_string());
+        }
+        for id in &self.order {
+            let mut stack = Vec::new();
+            visit(id, &self.map, &mut visiting, &mut done, &mut stack, &mut problems);
+        }
+        problems
     }
 
     /// 取一条记录（未登记 ⇒ `None`，不是空成功）。
@@ -433,5 +505,66 @@ mod plugin_registry_tests {
         let n: usize = reg.apexes().iter().map(|a| reg.ids_by_apex(a).len()).sum();
         assert_eq!(n, reg.len());
         assert!(reg.ids_by_apex("no-such-apex").is_empty());
+    }
+
+    struct ComposedPlugin {
+        id: &'static str,
+        deps: Vec<&'static str>,
+    }
+
+    impl CrystalPlugin for ComposedPlugin {
+        fn plugin_id(&self) -> &'static str {
+            self.id
+        }
+        fn plugin_version(&self) -> &'static str {
+            "0.1.0"
+        }
+        fn capabilities(&self) -> Vec<&'static str> {
+            vec!["ping"]
+        }
+        fn composes_from(&self) -> Vec<&'static str> {
+            self.deps.clone()
+        }
+    }
+
+    /// 原子叶子缺省空配方；闭包健康。
+    #[test]
+    fn atomic_leaf_has_empty_recipe() {
+        let p = FakePlugin { id: "leaf" };
+        assert!(p.composes_from().is_empty());
+        let mut reg = PluginRegistry::new();
+        reg.register(&p).unwrap();
+        assert!(reg.composition_problems().is_empty());
+        assert!(reg.get("leaf").unwrap().composes_from.is_empty());
+    }
+
+    /// 原料未登记判红（fail-closed：缺原料的复合不可用）。
+    #[test]
+    fn missing_ingredient_is_reported() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&ComposedPlugin { id: "comp", deps: vec!["ghost"] }).unwrap();
+        let ps = reg.composition_problems();
+        assert_eq!(ps.len(), 1);
+        assert!(ps[0].contains("ghost"), "{ps:?}");
+    }
+
+    /// 环依赖判红（金字塔只允许向下组合）。
+    #[test]
+    fn composition_cycle_is_reported() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&ComposedPlugin { id: "a", deps: vec!["b"] }).unwrap();
+        reg.register(&ComposedPlugin { id: "b", deps: vec!["a"] }).unwrap();
+        let ps = reg.composition_problems();
+        assert!(ps.iter().any(|p| p.contains("组合环")), "{ps:?}");
+    }
+
+    /// 合法组合闭包健康（原料齐 + 无环）。
+    #[test]
+    fn healthy_composition_has_no_problems() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&ComposedPlugin { id: "base", deps: vec![] }).unwrap();
+        reg.register(&ComposedPlugin { id: "mid", deps: vec!["base"] }).unwrap();
+        reg.register(&ComposedPlugin { id: "top", deps: vec!["mid", "base"] }).unwrap();
+        assert!(reg.composition_problems().is_empty());
     }
 }
