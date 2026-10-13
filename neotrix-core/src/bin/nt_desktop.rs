@@ -1,7 +1,7 @@
 //! # nt-desktop — 桌面应用 authoring 入口（mygo `mygo` CLI + tinyjs `tinyjs` CLI 对位）
 //!
 //! ```text
-//! nt-desktop init <dir> [--template web|service|tauri] [--name N]  # 脚手架（含技能文件）
+//! nt-desktop init <dir> [--template web|service|tauri] [--name N] [--icon <png>]  # 脚手架（含技能文件）
 //! nt-desktop validate [--manifest <path>]                    # 目录+manifest+交叉校验
 //! nt-desktop gen-client [--manifest <p>] [--out <p>] [--all] # 生成 TS 客户端
 //! nt-desktop build [--manifest <p>] [--out <dir>]            # 校验+生成+装配 stage
@@ -26,7 +26,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn usage() -> &'static str {
-    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service|tauri] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)\n  check-update [--manifest <path>] [--platform <p>]"
+    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service|tauri] [--name N] [--identifier ID] [--icon <png>]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)\n  check-update [--manifest <path>] [--platform <p>]"
 }
 
 fn flag_value(argv: &[String], flag: &str) -> Option<String> {
@@ -381,6 +381,17 @@ const TAURI_CAPABILITY_JSON: &str = r#"{
 }
 "#;
 
+/// 占位图标 1x1 透明 PNG（68 字节，CRC 机算有效）。
+/// `generate_context!` 编译期硬要 `icons/icon.png` —— 没有它连 check 都过不了。
+/// ⛔ 这只是让脚手架可编译的占位：**打包前必须替换为真实图标**，
+/// 否则发出去的应用顶着透明图标（validate 暂不拦，已记 P1 待办）。
+const TAURI_ICON_PNG: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0,
+    0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 11, 73, 68, 65, 84, 120, 156,
+    99, 96, 0, 2, 0, 0, 5, 0, 1, 122, 94, 171, 63, 0, 0, 0, 0, 73, 69, 78, 68, 174,
+    66, 96, 130,
+];
+
 const FRONTEND_INDEX: &str = r#"<!doctype html>
 <html lang="zh">
 <head>
@@ -452,7 +463,7 @@ merged root → OS block → env; env displacing a file value is reported, never
 |---|---|
 | check everything | `nt-desktop validate` |
 | regenerate the TS client | `nt-desktop gen-client` (subset of manifest `commands`; `--all` for full catalog) |
-| scaffold a new app | `nt-desktop init <dir> [--template web\|service\|tauri]` |
+| scaffold a new app | `nt-desktop init <dir> [--template web\|service\|tauri] [--icon <png>]` |
 | stage a build | `nt-desktop build` |
 | dev loop | `nt-desktop dev` (validate + regenerate + run `dev_command` if set) |
 | toolchain report | `nt-desktop doctor` |
@@ -502,11 +513,14 @@ fn sanitize_ident(s: &str) -> String {
 fn cmd_init(argv: &[String]) -> Result<String, String> {
     let dir = argv
         .get(1)
-        .ok_or("init 需要 <dir>\n用法: nt-desktop init <dir> [--template web|service|tauri] [--name N]")?
+        .ok_or("init 需要 <dir>\n用法: nt-desktop init <dir> [--template web|service|tauri] [--name N] [--icon <png>]")?
         .clone();
     let template = flag_value(argv, "--template").unwrap_or_else(|| "web".to_string());
     if template != "web" && template != "service" && template != "tauri" {
         return Err(format!("未知模板 {template:?}（web|service|tauri）"));
+    }
+    if flag_value(argv, "--icon").is_some() && template != "tauri" {
+        return Err("--icon 仅 tauri 模板可用".to_owned());
     }
     let root = PathBuf::from(&dir);
     if root.exists() {
@@ -532,6 +546,13 @@ fn cmd_init(argv: &[String]) -> Result<String, String> {
 
     std::fs::create_dir_all(&root).map_err(|e| format!("mkdir {}: {e}", root.display()))?;
     let write = |rel: &str, content: &str| -> Result<(), String> {
+        let p = root.join(rel);
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
+        }
+        std::fs::write(&p, content).map_err(|e| format!("write {}: {e}", p.display()))
+    };
+    let write_bytes = |rel: &str, content: &[u8]| -> Result<(), String> {
         let p = root.join(rel);
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
@@ -566,6 +587,19 @@ fn cmd_init(argv: &[String]) -> Result<String, String> {
         write("src-tauri/build.rs", TAURI_BUILD_RS)?;
         write("src-tauri/src/main.rs", TAURI_MAIN_RS)?;
         write("src-tauri/capabilities/default.json", TAURI_CAPABILITY_JSON)?;
+        write_bytes("src-tauri/icons/icon.png", TAURI_ICON_PNG)?;
+        // --icon <png>：用户品牌图标盖掉占位。只认 PNG 签名（8 字节魔数），
+        // 非 PNG/不存在即拒绝 —— 打包出去的图标错了就是品牌事故，不静默。
+        // 建议 ≥1024px（`sips -g pixelWidth` 自查）；Windows .ico 另立项。
+        if let Some(icon_src) = flag_value(argv, "--icon") {
+            let raw = std::fs::read(&icon_src)
+                .map_err(|e| format!("读图标失败 {icon_src}: {e}"))?;
+            const PNG_SIG: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+            if raw.len() < 8 || raw[..8] != PNG_SIG {
+                return Err(format!("图标不是 PNG（须 8 字节 PNG 签名）: {icon_src}"));
+            }
+            write_bytes("src-tauri/icons/icon.png", &raw)?;
+        }
         write(".gitignore", &format!("{GITIGNORE_TEMPLATE}src-tauri/target/\n"))?;
     }
     // init 即闭环：脚手架必须当场 validate + 生成客户端（tinyjs "最小闭合集"）。
@@ -897,6 +931,7 @@ mod tests {
             "src-tauri/build.rs",
             "src-tauri/src/main.rs",
             "src-tauri/capabilities/default.json",
+            "src-tauri/icons/icon.png",
             "frontend/index.html",
             "frontend/src/nt_client.ts",
         ] {
@@ -932,5 +967,83 @@ mod tests {
             .unwrap_err();
         assert!(err.contains("tauri"), "错误提示须列出 tauri: {err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// --icon：合法 PNG 原样拷入覆盖占位。
+    #[test]
+    fn init_tauri_icon_copies_png_bytes() {
+        let dir = tmpdir("t3");
+        let s = dir.to_string_lossy().to_string();
+        // 用模板自带占位字节当合法 PNG 输入（68 字节有效 PNG）。
+        let src = dir.join("src.png");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&src, TAURI_ICON_PNG).unwrap();
+        let srcs = src.to_string_lossy().to_string();
+        // 注意：init 要求目录为空 —— 先把 src.png 放隔壁。
+        let out = tmpdir("t3out");
+        let outs = out.to_string_lossy().to_string();
+        cmd_init(&[
+            "init".to_string(),
+            outs,
+            "--template".to_string(),
+            "tauri".to_string(),
+            "--icon".to_string(),
+            srcs,
+        ])
+        .expect("init --icon");
+        let got = std::fs::read(out.join("src-tauri/icons/icon.png")).unwrap();
+        assert_eq!(got, TAURI_ICON_PNG, "必须原样拷入，不转码不压缩");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
+    /// --icon 三拒：不存在 / 非 PNG / 非 tauri 模板。
+    #[test]
+    fn init_icon_rejects_bad_inputs() {
+        let dir = tmpdir("t4");
+        let s = dir.to_string_lossy().to_string();
+        // 不存在
+        let err = cmd_init(&[
+            "init".to_string(),
+            s.clone(),
+            "--template".to_string(),
+            "tauri".to_string(),
+            "--icon".to_string(),
+            "/nonexistent/x.png".to_string(),
+        ])
+        .unwrap_err();
+        assert!(err.contains("读图标失败"), "{err}");
+        // 非 PNG
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), b"hello").unwrap();
+        let txt = dir.join("a.txt").to_string_lossy().to_string();
+        let out = tmpdir("t4out");
+        let outs = out.to_string_lossy().to_string();
+        let err = cmd_init(&[
+            "init".to_string(),
+            outs.clone(),
+            "--template".to_string(),
+            "tauri".to_string(),
+            "--icon".to_string(),
+            txt,
+        ])
+        .unwrap_err();
+        assert!(err.contains("不是 PNG"), "{err}");
+        // 非 tauri 模板 + --icon
+        let out2 = tmpdir("t4out2");
+        let outs2 = out2.to_string_lossy().to_string();
+        let err = cmd_init(&[
+            "init".to_string(),
+            outs2,
+            "--template".to_string(),
+            "web".to_string(),
+            "--icon".to_string(),
+            "/tmp/x.png".to_string(),
+        ])
+        .unwrap_err();
+        assert!(err.contains("仅 tauri"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&out);
+        let _ = std::fs::remove_dir_all(&out2);
     }
 }
