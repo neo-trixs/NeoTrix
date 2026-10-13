@@ -910,6 +910,51 @@ impl NtOsOverrides {
     }
 }
 
+/// 插件表面种类（闭合三变体）。
+///
+/// 与 `neotrix-neobot::nt_surface::SurfaceKind`（Sidebar/Conversation/Statusline）同构；
+/// 跨 crate 故各守一处定义，映射记在此，校验各做各的：
+/// - 本侧：manifest 结构门（本文件 `validate_manifest`）；
+/// - 对侧：装配期门（`nt_surface::assemble_with_plugins`）。
+/// 加变体须两边同批改，单边加即契约分叉。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NtPluginSurfaceKind {
+    /// 侧栏整列。
+    Sidebar,
+    /// 会话主区页签体。
+    Conversation,
+    /// 底栏状态行。
+    Statusline,
+}
+
+/// `[[plugin_surfaces]]` 条目：插件向宿主声明的渲染面。
+///
+/// `plugins: [name]` 只说“装这个插件”；本表说“它占哪些面、调哪些命令”。
+/// 宿主只渲染本表声明过的面（`nt_surface` 闭合枚举同律：未知面静默即洞）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NtPluginSurface {
+    /// 所属插件（与 `plugins` 表同命名口径）。
+    pub plugin: String,
+    /// 表面 id（`data-surface` 与 topic 用它；同插件内唯一）。
+    pub id: String,
+    /// 显示名键（非文案；i18n 表取文案）。
+    #[serde(default)]
+    pub title_key: String,
+    /// 种类（闭合）。
+    pub kind: NtPluginSurfaceKind,
+    /// 排序（小的在前；同值按 id 定序，装配确定）。
+    #[serde(default)]
+    pub order: i32,
+    /// 该表面调用的命令（显式名，通配即错，同 `commands` 表口径）。
+    #[serde(default)]
+    pub commands: Vec<String>,
+    /// 最低宿主版本（不满足即不装配，绝不尽力渲染）。
+    #[serde(default)]
+    pub min_host: Option<String>,
+}
+
 /// `desktop.toml` 根。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -924,6 +969,9 @@ pub struct NtDesktopAppManifest {
     pub commands: Vec<String>,
     #[serde(default)]
     pub plugins: Vec<String>,
+    /// 插件表面声明（D-b：`plugins` 只装插件，本表才给面；缺席 = 无插件占面）。
+    #[serde(default)]
+    pub plugin_surfaces: Vec<NtPluginSurface>,
     #[serde(default)]
     pub updates: Option<NtUpdatesSpec>,
     #[serde(default)]
@@ -943,6 +991,7 @@ pub struct NtResolvedApp {
     pub windows: Vec<NtWindowSpec>,
     pub commands: Vec<String>,
     pub plugins: Vec<String>,
+    pub plugin_surfaces: Vec<NtPluginSurface>,
     pub updates: Option<NtUpdatesSpec>,
 }
 
@@ -979,6 +1028,7 @@ pub fn resolve_manifest_with_env(
         windows: m.window.clone(),
         commands: m.commands.clone(),
         plugins: m.plugins.clone(),
+        plugin_surfaces: m.plugin_surfaces.clone(),
         updates: m.updates.clone(),
     };
     if merged.title.is_empty() {
@@ -1077,6 +1127,41 @@ pub fn validate_manifest(m: &NtDesktopAppManifest) -> NtManifestReport {
                 rep.notes.push(format!("plugin {p:?} is not a builtin; ensure it is provided"));
             }
             Ok(()) => {}
+        }
+    }
+    let mut seen_surfaces = std::collections::HashSet::new();
+    for s in &m.plugin_surfaces {
+        if let Err(e) = validate_plugin_name(&s.plugin) {
+            rep.errors.push(format!("plugin_surfaces {:?}: {e}", s.id));
+        }
+        if s.id.is_empty() || !is_identifier(&s.id) {
+            rep.errors.push(format!("plugin_surfaces {:?}: id must be an identifier", s.id));
+        } else if !seen_surfaces.insert((s.plugin.clone(), s.id.clone())) {
+            rep.errors.push(format!(
+                "plugin {:?} declares surface {:?} twice",
+                s.plugin, s.id
+            ));
+        }
+        if s.title_key.is_empty() {
+            rep.errors.push(format!("plugin_surfaces {:?}: title_key must not be empty", s.id));
+        }
+        for c in &s.commands {
+            if c.contains('*') {
+                rep.errors.push(format!(
+                    "plugin_surfaces {:?}: command {c:?} must be explicit, not a wildcard",
+                    s.id
+                ));
+            } else if c.is_empty() || !c.split('.').all(|seg| is_identifier(seg)) {
+                rep.errors.push(format!(
+                    "plugin_surfaces {:?}: command {c:?} is not a valid identifier path",
+                    s.id
+                ));
+            }
+        }
+        if let Some(min) = &s.min_host {
+            if semver::Version::parse(min).is_err() {
+                rep.errors.push(format!("plugin_surfaces {:?}: min_host {min:?} must be semver", s.id));
+            }
         }
     }
     if let Some(u) = &m.updates {
@@ -1402,6 +1487,15 @@ mod tests {
             }],
             commands: vec!["neocodex_list_sessions".into()],
             plugins: vec!["desktop-shell".into()],
+            plugin_surfaces: vec![NtPluginSurface {
+                plugin: "desktop-shell".into(),
+                id: "sessions".into(),
+                title_key: "surface.sessions".into(),
+                kind: NtPluginSurfaceKind::Sidebar,
+                order: 10,
+                commands: vec!["neocodex_list_sessions".into()],
+                min_host: None,
+            }],
             updates: None,
             os: NtOsOverrides::default(),
         }
@@ -1452,6 +1546,53 @@ mod tests {
         let rep = validate_manifest(&m);
         assert!(rep.errors.iter().any(|e| e.contains("public_key")), "{rep:?}");
         assert!(rep.errors.iter().any(|e| e.contains("github / url")), "{rep:?}");
+    }
+
+    fn sample_surface() -> NtPluginSurface {
+        NtPluginSurface {
+            plugin: "desktop-shell".into(),
+            id: "sessions".into(),
+            title_key: "surface.sessions".into(),
+            kind: NtPluginSurfaceKind::Sidebar,
+            order: 10,
+            commands: vec!["neocodex_list_sessions".into()],
+            min_host: None,
+        }
+    }
+
+    #[test]
+    fn manifest_sample_surfaces_validate_clean_and_resolve_carries() {
+        let m = sample_manifest();
+        let rep = validate_manifest(&m);
+        assert!(rep.is_ok(), "{rep:?}");
+        let resolved = resolve_manifest(&m, "macos");
+        assert_eq!(resolved.merged.plugin_surfaces.len(), 1);
+        assert_eq!(resolved.merged.plugin_surfaces[0].id, "sessions");
+    }
+
+    #[test]
+    fn manifest_rejects_dup_surfaces_bad_names_and_versions() {
+        let mut m = sample_manifest();
+        // 同插件同 id 出现两次。
+        m.plugin_surfaces.push(sample_surface());
+        // 坏插件名 + 空 title + 通配命令 + 非法 min_host。
+        m.plugin_surfaces.push(NtPluginSurface {
+            plugin: "BadName".into(),
+            id: "bad id".into(),
+            title_key: "".into(),
+            kind: NtPluginSurfaceKind::Conversation,
+            order: 0,
+            commands: vec!["*".into(), "ok.command".into()],
+            min_host: Some("yesterday".into()),
+        });
+        let rep = validate_manifest(&m);
+        assert!(!rep.is_ok());
+        assert!(rep.errors.iter().any(|e| e.contains("twice")), "{rep:?}");
+        assert!(rep.errors.iter().any(|e| e.contains("BadName")), "{rep:?}");
+        assert!(rep.errors.iter().any(|e| e.contains("identifier")), "{rep:?}");
+        assert!(rep.errors.iter().any(|e| e.contains("title_key")), "{rep:?}");
+        assert!(rep.errors.iter().any(|e| e.contains("wildcard")), "{rep:?}");
+        assert!(rep.errors.iter().any(|e| e.contains("min_host")), "{rep:?}");
     }
 
     #[test]
