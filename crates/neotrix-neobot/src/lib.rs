@@ -77,6 +77,8 @@ pub mod nt_llama;
 pub mod nt_memory;
 pub mod nt_mcp_bridge;
 pub mod nt_output_distill;
+/// 配对亭（P1 配对桥：内存 6 位码 + 5min TTL + 单次会话 token）。
+pub mod nt_pairing;
 pub mod nt_partial_json;
 pub mod nt_panel;
 pub mod nt_pdf_ground;
