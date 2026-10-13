@@ -10,6 +10,14 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+/// 工作区 skills 目录名（core 侧单点收敛）。
+///
+/// 依据 `PLUGIN-MIGRATION-2026-10-13.md` §二：`skills/` 字面量散落是搬迁断链
+/// 的根因。本常量是 H1–H3 的唯一收敛点（C6 门锁定新增字面量）。
+/// 与 neobot 侧 `nt_skills::skills_dir(data_dir)` 正交：那边拼 data_dir，
+/// 这里是工作区 CWD 相对名。搬迁时只改这里。
+pub const WORKSPACE_SKILLS_DIR: &str = "skills";
+
 /// Metadata for a single skill entry in the index.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkillEntry {
@@ -345,8 +353,8 @@ impl SkillLoader {
     pub fn new() -> Self {
         let mut dirs = Vec::new();
 
-        // Workspace skills/
-        let ws = PathBuf::from("skills");
+        // Workspace skills/（收敛点：WORKSPACE_SKILLS_DIR）
+        let ws = PathBuf::from(WORKSPACE_SKILLS_DIR);
         if ws.exists() {
             dirs.push(ws);
         }
@@ -528,7 +536,9 @@ impl SkillLoader {
                             .or_else(|| skill_dirs.first().map(|d| d.join(&idx.file)))
                             .unwrap_or_else(|| PathBuf::from(&idx.file))
                     })
-                    .unwrap_or_else(|| PathBuf::from(format!("skills/{}", skill_name)));
+                    .unwrap_or_else(|| {
+                        PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{skill_name}"))
+                    });
 
                 let exists = file_path.exists();
 
@@ -781,8 +791,8 @@ impl SkillLoader {
                 let file_path = index
                     .skill_index
                     .get(name)
-                    .map(|idx| PathBuf::from(format!("skills/{}", idx.file)))
-                    .unwrap_or_else(|| PathBuf::from(format!("skills/{}", name)));
+                    .map(|idx| PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{}", idx.file)))
+                    .unwrap_or_else(|| PathBuf::from(format!("{WORKSPACE_SKILLS_DIR}/{name}")));
 
                 result.push(ResolvedSkill {
                     name: name.to_string(),

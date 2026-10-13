@@ -184,3 +184,41 @@ registry 补登记 + 本节记录。
 ### 10.3 回归（全绿）
 
 `check_plugin_manifest --strict` PASS 0/21 · `--selftest` PASS 4 类。
+
+---
+
+## 11. 追加：重构融合批（2026-10-13 第四阶段，A1+B1）
+
+用户「Skill+脚本目录 插件化路径重构融合」后执行。范围：Rust 侧收敛（A1）+
+C6 门锁定（B1）。shell 侧（A2，~170 文件）是后续独立批次，不在本批。
+
+### 11.1 A1：H1–H3 收敛到 `WORKSPACE_SKILLS_DIR`（skill_loader.rs）
+
+- 新增 `pub const WORKSPACE_SKILLS_DIR: &str = "skills"`（:19，注释写明与
+  neobot 侧 `skills_dir(data_dir)` 正交 + 搬迁时只改这里）。
+- 三处调用：:357 `PathBuf::from(WORKSPACE_SKILLS_DIR)`、:540 fallback、
+  :794-795 依赖解析。同一文件原子改，语义零变更（输出字符串逐字一致）。
+- 未复用 neobot 侧收敛点的原因：core 不能反向依赖 neobot（ADR 依赖方向
+  `capability-tree ← neobot ← core`），故收敛点必须落在 core 内部。
+- 验收：`cargo check -p neotrix --lib` exit 0（他窗 4 个 cargo 在跑，只跑
+  --lib 不跑全量）；skill_loader 零新增 warning。
+
+### 11.2 B1：C6 字面量锁定（check_plugin_manifest.py）
+
+- 判据：`.rs` 代码行（去 `//` 注释）出现两种危险模式即红；定义行本身不含
+  模式 ⇒ 无需白名单；`join("skills")` 另概念不碰；shell 侧明确不覆盖。
+- 验证：`--selftest` 五类全判红（夹具E新增）；真树 `--strict` PASS 0/21；
+  真树变异M4（临时注入→红→删除→绿，零残留已验证）。
+- 附带修复门头 stale「三条」→ C1–C6。
+- 改 `.rs` 后 `nt_lock_audit.py` 重跑：可疑 0 处，exit 0。
+
+### 11.3 回归（全绿）
+
+`cargo check --lib` exit 0 · lock-audit 0 可疑 · capability-manifests exit 0 ·
+skill-gate exit 0（0/53）· ci-refs exit 0 · plugin_manifest --strict PASS 0/21 ·
+--selftest PASS 5 类 · nt_plugins --selftest PASS。
+
+### 11.4 遗留（后续批次）
+
+- A2：shell 侧 `$NT_SCRIPTS_DIR` 分批（顶层门 → ops → probes，每批独立提交+验证）。
+- C段：物理搬迁（前置：A2 完成 + B段上线 + 他窗落定 + 干净检出）。

@@ -16,16 +16,20 @@
 - `check-tool-entrypoints.py` ⇒ 查 Rust 执行入口的装载点（反向调用链），
   **不覆盖** skills/ 脚本侧的声明式 loader。
 
-## 本门判据（三条，全部零假阳性）
+## 本门判据（C1–C6，全部零假阳性）
 
-1. **载体存在**：`config/plugin-manifest.toml` 与 `scripts/plugin-registry.tsv`
+1. **C1 载体存在**：`config/plugin-manifest.toml` 与 `scripts/plugin-registry.tsv`
    必须在位（缺任一 ⇒ 红，防清单被删）。
-2. **loader 非空**：`plugin-registry.tsv` 每条数据行第 4 列（非注释、非空行）
+2. **C2 loader 非空**：`plugin-registry.tsv` 每条数据行第 4 列（非注释、非空行）
    必须非空 —— 「loader 必填」是模型的定义。
-3. **source_of_truth 可解析**（防漂移）：每条第 3 列指向的路径必须存在；
+3. **C3 source_of_truth 可解析**（防漂移）：每条第 3 列指向的路径必须存在；
    含 `*` 的按 glob 展开，**展开后须至少命中 1 个文件**（空 glob ⇒ 红）。
-4. **skill 侧 loader 锚点存在**：`skills/index.json` 的 `_plugin_record.loader`
+4. **C4 skill 侧 loader 锚点存在**：`skills/index.json` 的 `_plugin_record.loader`
    声明的 Rust 装载函数，须在 `neotrix-core/src/skill_loader.rs` 中真实存在。
+5. **C5 manifest count 快照漂移**：`plugin-manifest.toml` 的 `count_*` 须与实测一致。
+6. **C6 skills/ 字面量锁定**（PLUGIN-MIGRATION A段）：`.rs` 代码行出现
+   `PathBuf::from("skills")` / `format!("skills/` ⇒ 红。收敛点
+   `WORKSPACE_SKILLS_DIR` 是唯一合法出处（定义行本身不含这两种模式，无需白名单）。
 
 ## ⛔ 本门刻意不做的事（如实声明边界）
 
@@ -35,6 +39,9 @@
 - **不逐个校验 159 个 ops 工具**——登记表用 glob 概括（指针守恒），逐工具
   审计用 `nt_find.py`/`nt_locate.py` 现查。
 - **不判脚本内容质量**——那是各门自己的事。
+- **C6 不碰 `join("skills")`**——那是 data_dir 拼接的用户目录（另概念），
+  且 `://` 字符串内的 `//` 会让 naive 注释剥离漏判（只产生漏报、不产生误报，
+  判据方向安全）。shell 侧字面量（H4–H6）是后续批次，不在本条。
 
 ## 用法
 
@@ -45,8 +52,8 @@
 
 ## 新门必须先证明自己会失败（AGENTS.md 2026-10-12 立规）
 
-`--selftest` 用**合成夹具**注入三类违规，必须**逐类判红**；任一漏判 ⇒ rc≠0。
-合成夹具写在 `tempfile.mkdtemp()`，⛔ 不污染工作树、不碰真源。
+`--selftest` 用**合成夹具**注入五类违规（C2/C3/C4/C5/C6），必须**逐类判红**；
+任一漏判 ⇒ rc≠0。合成夹具写在 `tempfile.mkdtemp()`，⛔ 不污染工作树、不碰真源。
 """
 
 from __future__ import annotations
@@ -169,7 +176,44 @@ def check(root: str) -> tuple[list[str], list[str], int]:
     # C5 manifest 的 count_* 快照漂移（T6）
     errors.extend(_check_counts(root, man, notes))
 
+    # C6 skills/ 字面量锁定（PLUGIN-MIGRATION A段）
+    errors.extend(_check_literals(root, notes))
+
     return errors, notes, len(rows)
+
+
+# ── C6：skills/ 字面量锁定 ──────────────────────────────────────────
+# 为什么加这条：H1–H3 已收敛到 WORKSPACE_SKILLS_DIR（A1）。新增
+# `PathBuf::from("skills")` / `format!("skills/` 字面量 = 收敛成果反弹。
+# 只扫 .rs 代码行（去 `//` 注释后匹配，文档提及不误报）；只认两种危险模式。
+_C6_PATTERNS = ('PathBuf::from("skills")', 'format!("skills/')
+
+
+def _check_literals(root: str, notes: list[str]) -> list[str]:
+    errs: list[str] = []
+    for base in ("neotrix-core/src", "crates"):
+        basedir = os.path.join(root, base)
+        for dirpath, _dirs, files in os.walk(basedir):
+            if "target" in dirpath.split(os.sep):
+                continue
+            for fn in files:
+                if not fn.endswith(".rs"):
+                    continue
+                fp = os.path.join(dirpath, fn)
+                try:
+                    with open(fp, encoding="utf-8", errors="replace") as fh:
+                        for i, line in enumerate(fh, 1):
+                            code = line.split("//", 1)[0]
+                            for pat in _C6_PATTERNS:
+                                if pat in code:
+                                    rel = os.path.relpath(fp, root)
+                                    errs.append(f"C6: skills/ 字面量 → {rel}:{i}")
+                                    break
+                except OSError:
+                    continue
+    if not errs:
+        notes.append("  ok C6: .rs 无新增 skills/ 字面量")
+    return errs
 
 
 # ── C5：manifest count_* 快照漂移 ────────────────────────────────────
@@ -238,13 +282,14 @@ def _check_counts(root: str, man_path: str, notes: list[str]) -> list[str]:
 
 
 def selftest() -> int:
-    """合成夹具自证能失败（AGENTS.md：新门必须先证明自己会失败）。C2/C3/C4/C5 四类。"""
+    """合成夹具自证能失败（AGENTS.md：新门必须先证明自己会失败）。C2/C3/C4/C5/C6 五类。"""
     print("=== plugin-manifest gate SELFTEST ===")
     cases: list[tuple[str, str]] = [
         ("夹具A: loader 为空 ⇒ C2 必须报", "loader-empty"),
         ("夹具B: source_of_truth 指向不存在路径 ⇒ C3 必须报", "src-missing"),
         ("夹具C: loader 锚点不存在于 .rs ⇒ C4 必须报", "anchor-missing"),
         ("夹具D: manifest count 快照漂移 ⇒ C5 必须报", "count-drift"),
+        ("夹具E: .rs 新增 skills/ 字面量 ⇒ C6 必须报", "literal-new"),
     ]
 
     registry_tpl = (
@@ -284,6 +329,10 @@ def selftest() -> int:
         "count-drift": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
                                             loader="python3 {ROOT}/scripts/ops/x.py"),
                         index_ok, rs_ok, "C5"),
+        # C6：在 neotrix-core/src 下放一个含字面量的受害文件 ⇒ 必须判红
+        "literal-new": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
+                                            loader="python3 {ROOT}/scripts/ops/x.py"),
+                        index_ok, rs_ok, "C6"),
     }
     # 各夹具的 manifest 内容（D 需声明一个会漂移的 count）
     MANIFEST_PLAIN = "schema_version = 1\n"
@@ -318,6 +367,10 @@ def selftest() -> int:
                 fh.write(idx_src)
             with open(os.path.join(root, SKILL_LOADER_RS), "w") as fh:
                 fh.write(rs_src)
+            if kind == "literal-new":
+                with open(os.path.join(root, "neotrix-core/src/probe_victim.rs"), "w") as fh:
+                    fh.write('use std::path::PathBuf;\n'
+                             'pub fn bad() -> PathBuf { PathBuf::from("skills") }\n')
 
             errs, _, _ = check(root)
             hit = [e for e in errs if e.startswith(expect_tag)]

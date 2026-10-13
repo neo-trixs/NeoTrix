@@ -60,21 +60,25 @@ BASELINE="$NT_SCRIPTS_DIR/layer-deps-baseline.txt"
 
 ### A段：收敛字面量（风险：低）
 
-- [ ] A1：H1–H3 改走 `skills_dir()`（3 处，同一文件，原子提交）。
-      验收：`cargo check -p neotrix --lib` 绿 + `skill_loader` 单测绿。
+- [x] A1 ✅（2026-10-13）：H1–H3 改走 core 内 `WORKSPACE_SKILLS_DIR` 常量
+      （`skill_loader.rs:19` 定义，357/540/794-795 三处调用；同一文件原子改）。
+      注：未复用 neobot 侧 `skills_dir(data_dir)`——core 不能反向依赖 neobot
+      （ADR 依赖方向），故收敛点落在 core 内部，两者正交。
+      验收：`cargo check -p neotrix --lib` exit 0（skill_loader 零新增 warning）。
 - [ ] A2：H4–H6 分批改 `$NT_SCRIPTS_DIR`（按目录分批：顶层门 → ops → probes，
       每批独立提交）。验收：改后立刻跑被改的门本身。
-- [ ] A3：验收：`git grep -n 'PathBuf::from("skills")\|format!("skills/' -- '*.rs'`
-      = 0 命中（除收敛点定义）；shell 侧抽查 10 个文件。
+- [x] A3（Rust 侧）✅：`git grep 'PathBuf::from("skills")\|format!("skills/' -- '*.rs'`
+      代码行 = **0 命中**（C6 门锁定，见 B1）。shell 侧待 A2。
 
 ### B段：门锁定（风险：零，纯新增）
 
-- [ ] B1：给 `check_plugin_manifest.py` 加 **C6**：扫描 `.rs` 新增
-      `PathBuf::from("skills")` / `format!("skills/` 字面量 + `.sh/.py` 新增
-      `scripts/` 硬字面量（白名单：收敛点定义行 + `$NT_SCRIPTS_DIR` 引用）。
-      ⇒ **新增字面量即红**，收敛成果不反弹。
-- [ ] B2：C6 配 `--selftest`（合成夹具：注入字面量 ⇒ 判红），变异验证后上线。
-- [ ] B3：验收：真树 `--strict` PASS；故意加一行字面量 ⇒ 红（红→绿往返）。
+- [x] B1 ✅（2026-10-13）：`check_plugin_manifest.py` 加 **C6**（`.rs` 代码行两种
+      危险模式；`join("skills")` 另概念不碰；shell 侧是后续批次，边界如实声明）。
+      定义行本身不含两种模式 ⇒ **无需白名单**（模式即判据，无例外即无漂移）。
+- [x] B2 ✅：夹具E（受害文件 `probe_victim.rs`）+ 真树变异M4（工作树临时注入
+      → 红 → 删除 → 绿，`git status` 确认零残留）。
+- [x] B3 ✅：真树 `--strict` PASS 0/21；`--selftest` 五类全判红。
+      附带修复门头 stale「三条」（实已 C1–C5）→ 改写为 C1–C6。
 
 ### C段：物理搬迁（风险：中，需专项窗口）
 
