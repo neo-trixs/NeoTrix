@@ -1,0 +1,44 @@
+{
+ "door": "file-ops-parity-v1",
+ "recorded_at": "2026-10-13",
+ "harness": "standalone dsh web profile + neobot-dsh-capabilities (524b59e)",
+ "seed_content": "PARITY-DOOR-SEED-门-04",
+ "cases": [
+  {
+   "name": "write_ok",
+   "op": "write",
+   "path": "parity/door-write.txt",
+   "recorded_body": {
+    "ok": true,
+    "bytes": 21
+   }
+  },
+  {
+   "name": "read_ok",
+   "op": "read",
+   "path": "parity/door-write.txt",
+   "recorded_body": {
+    "ok": true,
+    "content": "PARITY-DOOR-SEED-门-04"
+   }
+  },
+  {
+   "name": "read_missing",
+   "op": "read",
+   "path": "parity/nope-missing.txt",
+   "recorded_body": {
+    "ok": false,
+    "error": "ENOENT: no such file or directory, realpath '/tmp/e2e-dsh-home/parity/nope-missing.txt'"
+   }
+  },
+  {
+   "name": "write_escape",
+   "op": "write",
+   "path": "../escape-door.txt",
+   "recorded_body": {
+    "ok": false,
+    "error": "path escapes DSH_HOME"
+   }
+  }
+ ]
+}

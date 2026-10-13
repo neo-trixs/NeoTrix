@@ -83,6 +83,8 @@ pub mod nt_output_distill;
 pub mod nt_pairing;
 /// 等价门框架骨架（R0-2：录制→回放→字节+错误形比对；自测即消费者）。
 pub mod nt_parity;
+/// 首扇真门：文件操作 parity（DSH 录制体 vs nth 自有实现）。
+pub mod nt_parity_file;
 pub mod nt_partial_json;
 pub mod nt_panel;
 pub mod nt_pdf_ground;
