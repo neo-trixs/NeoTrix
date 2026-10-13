@@ -1,0 +1,158 @@
+# NeoCLI＋核心 完整后续任务清单（2026-10-13，总表 V3）
+
+> **性质**：把 `NEOCLI-EVOLUTION-ROADMAP`、各 handoff、ADR、评审里的任务收敛到一张表。
+> 原文档不删（历史证据），本表是唯一"当前真源"，冲突以本表为准。
+> **状态图例**：✅ DONE（有验证证据）· 🚫 BLOCKED（环境锁＋解阻条件）·
+> ⏸️ DEFERRED（主动延期＋理由）· ▶️ PLANNED（已设计待执行）· ❓ PROPOSED（待裁决）。
+> **依据**：NTS-B10 · R-P79 · R-P42 · 新门自证规则（2026-10-12）。
+
+---
+
+## 1. Claude Code CLI 吸收分析（本轮新增，机制级）
+
+> 取源：`docs.anthropic.com/en/docs/claude-code/hooks`＋`/skills` 全文（零克隆）。
+> Claude Code 本体 proprietary，**只取公开文档的机制形状**，零逐字复制。
+> 每条：机制→原文锚点→判定（新增/强化/不吸）→落点→消费者→风险。
+
+### N1 —— hooks 生命周期＋matcher 语义 ✅ DONE（本轮落地）
+
+| 上游机制 | 落点 |
+|---|---|
+| 三节律事件（per session / per turn / per tool call，30+ 事件取 10 代表） | `nt-neocli-rules/src/nt_neocli_hooks.rs`：`HookEvent::cadence` |
+| matcher 三分支（全匹配／精确串含 `\|` 列表／非锚定正则） | `Matcher::classify`（判定表逐条锁死） |
+| `if` 权限规则过滤（`Bash(git *)` 工具名精确＋参数 glob） | `IfRule::matches`（最小 glob，只认 `*`） |
+| exit 0 无输出＝无裁决（沉默≠批准） | `HookDecision::Silent`（`blocks()` 恒 false） |
+| 同 handler 多处定义只跑一次 | `dedup_handlers`（保序去重） |
+
+判定：**新增**（neocli 零钩子基础设施，开码核实）。15 测试绿。
+边界：只建模匹配与裁决语义；进程派生/HTTP/超时/异步属执行面，不在本模块。
+消费者待定（见 §3 H1）。
+
+### N2 —— skill 命名消解优先级 ❓ PROPOSED（只分析，不建模块）
+
+上游规则（逐字）：enterprise＞personal＞project；个人 skill 替换同名 bundled
+（不同名 alias 不动）；plugin skill 强制命名空间隔离。
+我方基线（开码核实）：`skill_loader.rs` **零优先级消解逻辑**（`precedence|priority|override` 全空）——真缺口。
+判定：**强化**（落点是既有 `skill_loader`，不是新模块——新模块无消费者即零读点）。
+风险：`skill_loader.rs` 1711 行，他窗可能在动；改前先 `find -mmin`＋读调用点。
+→ 任务 H2（§3）。
+
+### N3 —— `/doctor` 清单深化 ▶️ PLANNED
+
+上游 `/doctor` 四维：安装健康（重复安装/PATH/坏设置/版本）· 扩展vs上下文成本
+（unused skills＋慢 hooks）· CLAUDE.md 审计（重复/可派生/常驻迁移）·
+权限预批（auto mode＋只读预批）。
+我方基线：`cmd_doctor` 仅 TTY/term/store-presence（`nt_neocli.rs:811-824`）。
+判定：**强化**（消费者 `cmd_doctor` 已存在，R-P79 天然满足）。
+→ 任务 H3（§3，需树绿验 bin）。
+
+### N4 —— `/verify` 食谱模式 ▶️ PLANNED
+
+上游模式：跑一次→记录"什么 worked"→提交成 skill→后 runs 照食谱走
+（`run-skill-generator`；失败才改文件，防 merge 冲突）。
+判定：**强化**——正好是我方 `reassemble --dry-run`＋handoff 证据链缺的那块：
+把"验证跑通了"沉淀为可复跑的记录，而非一次性终端输出。
+落点待定（需设计，不宜拍脑袋塞进现有子命令）→ 任务 H4（§3）。
+
+### N5 —— permission modes 映射（收敛证据，无需动作）
+
+上游 auto/plan 双模式 ↔ 我方 E5 `Preset`：auto≈FullAccess＋Never，
+plan＝Plan（`can_act` 拒 Write/Execute）。语义同构，E5 已覆盖。
+**无新任务**，记一笔防重复造。
+
+### 刻意不吸（Claude Code 部分）
+
+| 能力 | 理由 |
+|---|---|
+| Subagent 前置 hooks／`context: fork` 执行语义 | 需 subagent 运行时，无挂载点 |
+| HTTP/MCP/prompt/agent 五类 handler 执行面 | 需 I/O＋运行时；只取了匹配语义 |
+| claude.ai sync／cloud session／Cowork | 无对应账号体系 |
+| Agent Teams mailbox | 无 multi-agent 消费点（`neotrix-multi-agent` 另议，不在本表强塞） |
+
+---
+
+## 2. Codex 增量（收敛证据，已有知识＋本轮确认，无需深挖）
+
+| Codex 机制 |  verdict |
+|---|---|
+| sandbox 默认 workspace-write | 收敛：与 dsh-TUI 一致，E5 `Standard` 已覆盖 |
+| approval ask/auto | 收敛：与我方 `Approval::Ask/Never` 同构 |
+| `codex exec` 非交互 | 收敛：E3 委派模式已建成（`neocli exec`→`neotrix exec`） |
+| skills | 收敛：NeoTrix skills 体系存在（N2 只补消解表，不碰加载） |
+
+**结论**：Codex 方向无新任务项；dsh-TUI＋Claude Code 已覆盖其可吸形状。
+Codex app-server 协议深挖记为远景（需 fork/subagent 基础设施先行）。
+
+---
+
+## 3. 完整任务总表
+
+### 3.1 neocli 进化（E 系列）
+
+| # | 任务 | 状态 | 证据／解阻 |
+|---|---|---|---|
+| E2 | compact 规划层 | ✅ DONE（lib） | `nt_neocli_compact.rs`，10 测试绿；bin 子命令未建（见 E2b） |
+| E2b | `compact` bin 子命令 | ▶️ PLANNED | 需树绿验 bin；纯接线（规划层已备） |
+| E3 | `exec` 委派 | ✅ DONE | 真机委派＋退出码透传验证，已提交 |
+| E5 | permission 规则层 | ✅ DONE | `nt_neocli_permission.rs`，15 测试绿 |
+| E5b | permission bin 接线 | ▶️ PLANNED | 需树绿验 bin；需 E8 配置层先行（防死开关） |
+| E6 | cost 进 status/live | ✅ DONE | 真机双路径验证，已提交 |
+| E7 | `/btw` | ✅ DONE（分发＋arm） | 模型旁路显式缺席；TUI 行为待 TTY 验 |
+| E8 | keymap 规则层 | ✅ DONE（lib） | 14 测试（更正：前称 15）；bin 接线待树绿 |
+| E9 | trajectory | ⏸️ DEFERRED | 体量大需拆；先时间线后查询；无他窗冲突但缺排期 |
+| E1/E4 | session manager＋migrate 执行 | 🚫 BLOCKED | 待 NeobotStore 稳定（neobot crate 他窗活跃） |
+| E10-13 | 多 backend／插件缝／orchestrator／vim | ❓ P2 远景 | 见路线图 §P2，不排期 |
+
+### 3.2 本轮新增（N 系列，Claude Code）
+
+| # | 任务 | 状态 | 落点／消费者 |
+|---|---|---|---|
+| N1 | hooks 纯规则 | ✅ DONE | `nt_neocli_hooks.rs`，15 测试绿 |
+| N2 | skill 消解表 | ❓ PROPOSED | 强化 `skill_loader`（改前查他窗占用）；**不新建模块** |
+| N3 | doctor 深化 | ▶️ PLANNED | `cmd_doctor` 存在；四维清单待逐条接；需树绿 |
+| N4 | verify 食谱 | ▶️ PLANNED | 落点待设计；先从 reassemble/doctor 沉淀格式开始 |
+| N5 | modes 映射 | ✅ 收敛（无动作） | E5 已覆盖 |
+
+### 3.3 L5 合并（Phase 系列）
+
+| Phase | 状态 |
+|---|---|
+| 0 边界＋16 项登记 | ✅ DONE |
+| 1 Graph 比较 | ✅ DONE（均 KeepSeparate） |
+| 2 MemoryOrchestrator 可归档 | ✅ DONE（登记，未删） |
+| 3a crystal_state 入口 | ✅ DONE |
+| 3b 插件注册面 | ✅ DONE 1/2（serve 未碰：他窗占用） |
+| 3c nt_tui_app ALLOW | ▶️ DESIGN-ONLY（设计文档已写，不可验证故不动代码） |
+| 4 删死代码 | ⏸️ DEFERRED（需全树绿＋all-targets 确认） |
+
+### 3.4 门与审计（P 系列）
+
+| 项 | 状态 |
+|---|---|
+| crystal-plugins `--selftest` | ✅ DONE（G1=1 G2=1 G3=1） |
+| 能力树／技能审计 selftest | ⏸️ DEFERRED（文件他窗占用） |
+| serve 注册点不一致（P2-1） | ⏸️ OPEN（`rg` 空，仍缺；改属他窗文件） |
+| MemoryOrchestrator 同名 | ✅ 判可归档（未删，Phase 4 一并） |
+
+### 3.5 诚实清单（WRITTEN-BLOCKED，无）
+
+本轮结束时**无悬空未验证 bin 代码**—— E8/N1 均为 lib 侧（已绿），
+bin 改动（E2b/E5b/N3）尚未写，故无 BLOCKED 项。
+上一轮的 rea BLOCKED 已随验证解除（`fd66cd20b`）。
+
+---
+
+## 4. 本轮不做的（＋理由）
+
+- skill_loader 改动（N2）：文件大＋他窗可能在动＋需先读全调用点——只分析不定案。
+- 任何 bin 新子命令：树红时写 bin 代码＝制造新的 WRITTEN-BLOCKED，不增值。
+- 第三版评审全文：格局无变化证据时不重写（本节 §1 Delta 即记录）。
+- Codex 协议深挖：收敛已足，深挖需运行时先行，列远景。
+
+---
+
+## 5. 下一窗口第一动作（按序）
+
+1. 跑 `cargo check -p neotrix --bin neocli`：绿 → 依次做 E2b（compact 子命令，最小）→ N3（doctor 加维）→ E5b；红 → 读错误归属，他窗的即停。
+2. N2 开工前：`find skill_loader.rs -mmin -30`＋`rg` 调用点普查，两者干净才动。
+3. 任何提交前：`git status` 确认无他人 WIP 混入 `--only` 路径（共享 index 教训）。
