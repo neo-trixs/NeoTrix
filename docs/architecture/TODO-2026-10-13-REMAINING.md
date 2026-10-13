@@ -71,7 +71,10 @@
 
 ## P2 —— 有明确阻塞原因的延期项
 
-### T7. P0-5 同调用去重（`nt_agent.rs` 热度 + 中继预算）
+### T7. P0-5 同调用去重 ✅ 核心闭环（`c02ddb3fc`）；中继成本对比待预算
+- 内环轮级去重（审计照写/跳过复用 ok 输出/Status 豁免/失败不复用）+ 守门（FS 计数 + steps 精确断言）+ 双变异。
+- 接地结论（只读探索）：gate 无状态看不见同轮历史、工具层已付成本 —— 内环是唯一正确层。
+- 未做：中继真轮去重行 + 成本对比（判据，需预算）。
 -  blocked：需中继验证预算；`nt_agent.rs` 我方刚提交，需凉。
 - 判据：中继真轮去重行可见 + 成本对比。
 
@@ -79,7 +82,11 @@
 - 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
 - 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
 
-### T9. spike verdict（GUI 点亮 + 签名验签）
+### T9. spike verdict（GUI 可先行 ✅ 结论已出；签名等 core 绿）
+- 只读探索结论：**不能判闭环**。release 二进制现成（`src-tauri/target/release/nt-spike-shell`），
+  GUI 点亮可独立先行（跑二进制取 ping + `get_surfaces`/拒绝项截屏）；签名验签等 core 全绿
+  （他窗 `nt_secrets` vault + 既有红消解后补）。
+- serve 接线 ✅（`0ee51a144`，本轮用户直令）：网关 `--auth-file` → R0-1 门，沙箱四路径通，日志无 token。
 - 现状：编译+单测+release 二进制已出（`ebe0c408b`）；GUI 点亮可先跑；签名验签 parked（等 core lib 全绿——他窗 `nt_secrets` vault 事）。
 - 判据：GUI 点亮证据 + 全绿后补验签。
 
