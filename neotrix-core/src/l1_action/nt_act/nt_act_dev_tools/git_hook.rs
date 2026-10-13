@@ -79,7 +79,7 @@ impl GitHook {
             return Err("Git hooks directory not found".to_string());
         }
 
-        let hook_script = self.root.join("skills/dev-tools/git-hook/no-main-direct.sh");
+        let hook_script = self.root.join("plugins/skills/dev-tools/git-hook/no-main-direct.sh");
         if !hook_script.exists() {
             return Err("Hook script not found".to_string());
         }

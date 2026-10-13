@@ -350,7 +350,7 @@ def selftest() -> int:
         reg_src, idx_src, rs_src, expect_tag = fixtures[kind]
         with tempfile.TemporaryDirectory() as tmp:
             root = tmp
-            for d in ("config", "scripts/ops", "neotrix-core/src", "skills"):
+            for d in ("config", "plugins/scripts/ops", "neotrix-core/src", "plugins/skills"):
                 os.makedirs(os.path.join(root, d), exist_ok=True)
             man_body = MANIFEST_DRIFT if kind == "count-drift" else MANIFEST_PLAIN
             with open(os.path.join(root, MANIFEST), "w") as fh:
@@ -363,7 +363,7 @@ def selftest() -> int:
             with open(reg_path, "w") as fh:
                 fh.write(reg_src.replace("{ROOT}", root))
             # 让 glob 类 source 可命中（写一个真实文件）
-            with open(os.path.join(root, "scripts/ops/nt_demo.py"), "w") as fh:
+            with open(os.path.join(root, "plugins/scripts/ops/nt_demo.py"), "w") as fh:
                 fh.write("# demo\n")
             with open(os.path.join(root, SKILL_INDEX), "w") as fh:
                 fh.write(idx_src)

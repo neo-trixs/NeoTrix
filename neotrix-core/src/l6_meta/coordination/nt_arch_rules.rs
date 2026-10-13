@@ -277,7 +277,7 @@ mod tests {
             id: id.into(),
             statement: "测试规则".into(),
             falsifiable_by: "喂一个反例".into(),
-            serves: vec!["scripts/check-layer-deps.sh".into()],
+            serves: vec!["plugins/scripts/check-layer-deps.sh".into()],
             layer: Some(1),
         }
     }

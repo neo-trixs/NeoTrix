@@ -545,7 +545,7 @@ impl BackgroundLoop {
             // 以兼容「从 skills/ 内运行」等非仓库根 cwd 场景。
             if let Some(ref kb_ref) = kb {
                 const ASSET_CANDIDATES: [&str; 2] =
-                    ["skills/assets/knowledge_data.json", "assets/knowledge_data.json"];
+                    ["plugins/skills/assets/knowledge_data.json", "assets/knowledge_data.json"];
                 if let Some(assets_path) = ASSET_CANDIDATES
                     .iter()
                     .map(std::path::Path::new)
@@ -570,7 +570,7 @@ impl BackgroundLoop {
 
             // ── Import review findings at startup ──
             if let Some(ref kb_ref) = kb {
-                let review_path = std::path::Path::new("skills/design/review-findings.json");
+                let review_path = std::path::Path::new("plugins/skills/design/review-findings.json");
                 if review_path.exists() {
                     match kb_ref.import_review_findings(review_path) {
                         Ok(report) => {

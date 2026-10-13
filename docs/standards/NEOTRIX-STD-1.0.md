@@ -397,4 +397,18 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
   cargo check 慢（分钟级）但抓编译错误。先跑门定位路径断裂面，再跑 cargo 确认。
   [Verify: 门全绿 + cargo check 0 error]
 
-*End of NT-STD 1.0.9 — next: NT-STD-1.1 (OSINT domain annex + remaining 31 resolution).*
+---
+
+## v1.0.10 patch — 迁移后硬编码路径全量扫描（2026-10-13，来源：plugins/ 迁移 12 轮扫尾实测）
+
+- **NTS-G13** 迁移后必须全仓扫描硬编码路径，逐轮修复直到零残留。
+  本次实测：`git grep -n '"skills/\|"scripts/'` 12 轮才清零，涉及 20+ 文件
+  （BASELINE/REG/glob/门常量/测试夹具/检测逻辑/白名单）。
+  [Verify: `git grep -n '"skills/\|"scripts/' -- '*.rs' '*.sh' '*.py' '*.toml' '*.yml' 'Makefile'` 输出仅剩已知不改项]
+- **NTS-G14** 不改项白名单（防误改考古记录）：C6 判据模式字符串（故意匹配旧字面量）/
+  `KNOWN_GONE` 历史映射 / 测试数据（session.json 内容）/ 字符串匹配
+  （`content.contains("scripts/...")`）/ 检测逻辑（`startswith`/`re.finditer`）。
+  判定原则：实际文件路径/门常量/glob/白名单 → 改；历史事实/检测逻辑 → 不动。
+  [Verify: 逐文件读上下文判定，非裸 grep 命中即改]
+
+*End of NT-STD 1.0.10 — next: NT-STD-1.1 (OSINT domain annex + remaining 31 resolution).*

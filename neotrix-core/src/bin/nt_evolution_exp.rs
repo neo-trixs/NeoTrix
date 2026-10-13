@@ -55,10 +55,10 @@ use std::process::Command;
 // 依据 B1 元门的发现：14 道门里 13 道是纯文件型，只有
 // `check-fresh-build` / `check-test-baseline` 需要 cargo。
 const CASES: &[(&str, &str)] = &[
-    ("doc-drift", "scripts/check-doc-drift.sh"),
-    ("ci-refs", "scripts/check-ci-refs.sh"),
-    ("truth-surface", "scripts/check-truth-surface.sh"),
-    ("skill-gate", "scripts/check-skill-gate.sh"),
+    ("doc-drift", "plugins/scripts/check-doc-drift.sh"),
+    ("ci-refs", "plugins/scripts/check-ci-refs.sh"),
+    ("truth-surface", "plugins/scripts/check-truth-surface.sh"),
+    ("skill-gate", "plugins/scripts/check-skill-gate.sh"),
 ];
 
 const EXIT_USAGE: i32 = 2;

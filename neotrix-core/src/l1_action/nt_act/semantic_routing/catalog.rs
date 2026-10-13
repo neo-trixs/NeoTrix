@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn test_register_skill() {
         let mut catalog = PatternCatalog::new();
-        catalog.register_skill("sk1".to_string(), "Test Skill".to_string(), "NT-ACT".to_string(), "notable".to_string(), PathBuf::from("skills/test/SKILL.md"));
+        catalog.register_skill("sk1".to_string(), "Test Skill".to_string(), "NT-ACT".to_string(), "notable".to_string(), PathBuf::from("plugins/skills/test/SKILL.md"));
         assert_eq!(catalog.registered_skills().len(), 1);
     }
 

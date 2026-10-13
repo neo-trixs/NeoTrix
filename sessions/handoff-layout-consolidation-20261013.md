@@ -400,3 +400,42 @@ cargo check 0 error（无新增 warning）· 12 passed · crystal gate --strict 
 - 未提交改动去向：见 §8.2 表（全部已提交或明确弃用理由）
 - 门状态：crystal/manifest/skill-gate 全绿；cargo check 0 error；
   零 .rs 新增改动（本轮仅路径与标准文档）
+
+---
+
+## 17. 追加：迁移后硬编码路径全量扫尾（2026-10-13 第八阶段）
+
+用户"继续梳理旧缓存垃圾、优化标准规则和架构"后执行。缓存已清完
+（上阶段），本轮聚焦迁移后散落的硬编码旧路径。
+
+### 17.1 12 轮扫描清零（20+ 文件）
+
+`git grep -n '"skills/\|"scripts/'` 逐轮修复直到零残留。可执行面全改：
+- manifest gate 列 + skills 族 source_of_truth 路径
+- nt_evolution_exp / nt_arch_rules / git_hook 门路径与文件路径
+- 5 个门 BASELINE + REG + sys.path 路径
+- check-plugin-manifest selftest 夹具路径
+- nt_affected_gates 门目录扫描 + glob + 标签
+- nt_claims_numbers ALLOWED_PREFIX + tag
+- nt_crystal_core_judge / nt_fuse_types / nt_plugins 门常量与脚本路径
+- catalog.rs 测试夹具路径
+- run.rs 两处资产候选路径
+- check-layout 用法注释
+
+### 17.2 不改项白名单（防误改考古记录）
+
+C6 判据模式（故意匹配旧字面量）/ KNOWN_GONE 历史映射 /
+测试数据（session.json 内容）/ 字符串匹配（content.contains）/
+检测逻辑（startswith/re.finditer）。判定原则：实际路径→改，
+历史事实/检测逻辑→不动。逐文件读上下文判定，非裸 grep 命中即改。
+
+### 17.3 标准 v1.0.10 补丁
+
+- NTS-G13 迁移后必须全仓扫描硬编码路径，逐轮修复直到零残留
+- NTS-G14 不改项白名单（防误改考古记录）
+
+### 17.4 验证
+
+manifest gate PASS 0/27 · skill-gate exit 0（0/53 缺 frontmatter）·
+crystal gate EXIT 0 · 可执行面零残留（剩余全是已知不改项）。
+零 .rs 新增改动（本轮仅路径与标准文档）。
