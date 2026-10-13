@@ -813,6 +813,9 @@ fn run_loop(
     let mut fact_out: i64 = 0;
     let mut fact_latency: i64 = 0;
     let mut fact_tools: Vec<String> = Vec::new();
+    // T7：同调用去重表（键=(Debug名, args)，值=上次 ok 输出；轮级持有）。
+    let mut seen_calls: std::collections::HashMap<(String, serde_json::Value), String> =
+        std::collections::HashMap::new();
     // H-C：终局返工已用次数（上限 1 —— 无上限 = 模型永远交不出合格报告时烧穿 max_steps）。
     let mut rework_used = false;
     // 本轮文件改动账（侧边栏「本轮文件」视角；写/改/读都记账）。
@@ -1026,12 +1029,35 @@ fn run_loop(
             // （被拒/dry-run 的 elapsed 若记 0，会把一次**没执行**混进耗时分布）。
             let will_execute =
                 allowed && config.policy_mode == crate::nt_config::PolicyMode::Enforce;
+            // T7 P0-5 同调用去重：同轮同名同参第二次起跳过执行，复用上次输出。
+            // 键用 `{:?}` 而非 `as_str` —— `Plugin("bash")` 与 `Bash` 的 as_str
+            // 都是 "bash"，误判即把插件调用当成内建复用（错路）。
+            // 三不碰：①审计行照写（模型确实要了两次）；② `SetTurnStatus` 豁免
+            // （状态转移必须每次落地）；③ 只复用 ok 输出（失败重跑可能翻盘，
+            // 复用失败等于替模型放弃重试）。
+            // 证据纪律（NTH-A3）：跳过的调用不进 `record_tool_evidence` ——
+            // 没发生的事不冒充观察（该调用仍在 `will_execute` 分支内）。
+            let dup_key = (format!("{:?}", call.name), call.args.clone());
+            let reused = if call.name == crate::nt_types::ToolName::SetTurnStatus {
+                None
+            } else {
+                seen_calls.get(&dup_key).cloned()
+            };
             let rev_class = reversibility_of(&call.name);
             let rev_timeout_ms = enforced_timeout_ms(&call.name);
             let rev_started = std::time::Instant::now();
             // dry-run: 记录但不执行. 执行错误转失败结果 (模型可见, 可换路),
             // 只有落库/审计失败才 `?` 中断.
-            let outcome = if will_execute {
+            let outcome = if let Some(prior) = reused.as_deref() {
+                // T7：复用上次 ok 输出（标记来源，模型看得见这不是新跑的）。
+                ToolOutcome::from(ToolResult {
+                    ok: true,
+                    output: format!(
+                        "{prior}\n(duplicate skipped: same call already ran this turn, output reused)"
+                    ),
+                    truncated: false,
+                })
+            } else if will_execute {
                 let raw = execute_tool(config, engine, call, &mut turn_written, &sink, stop);
                 // NTH-A3 权威传播: 执行点把脊柱标注的取得边界落入证据缓冲
                 // （core 会话结束钩子 pull 走，写进 evidence_ledger）。
@@ -1118,6 +1144,10 @@ fn run_loop(
                     truncated: false,
                 })
             };
+            // T7：真实执行且 ok ⇒ 入表（失败不入：重跑可能翻盘，见上）。
+            if will_execute && outcome.result.ok {
+                seen_calls.insert(dup_key, outcome.result.output.clone());
+            }
             // 实测耗时 → 纯决策 → 记账。⛔ `policy` **不被任何分支读**：
             // 它只被追加进下面的 steps 行（外加一条 debug 日志）。
             let rev_elapsed_ms = will_execute.then(|| rev_started.elapsed().as_secs_f64() * 1000.0);
@@ -6240,6 +6270,153 @@ done
         );
         assert_eq!(facts.status, "done");
         assert!(facts.latency_ms >= 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T7 接线守门：同跳同调用第二次起跳过执行（FS 行数即真执行计数）。
+    ///
+    /// 夹具：`echo LINE >> count.txt` 同参两次 —— 第一次落 1 行，第二次跳过
+    /// （文件仍 1 行）；history 第二 Tool 项带 skip 标记 + 复用输出。
+    /// 次跳双 `set_turn_status(done)` 全执行（豁免不断言行数，断言终态 Done：
+    /// 豁免若丢，次跳 Done 被吞 ⇒ 终态非 Done 红）。
+    /// 变异：摘成员检查 ⇒ 文件 2 行红；摘豁免 ⇒ 终态红。
+    #[test]
+    fn duplicate_calls_skip_execution_reuse_output() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc, Mutex,
+        };
+        struct DupEngine {
+            calls: Arc<AtomicUsize>,
+            seen: Arc<Mutex<Vec<String>>>,
+        }
+        impl crate::nt_engine::EngineAdapter for DupEngine {
+            fn engine_id(&self) -> &str {
+                "dup-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("dup-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut seen) = self.seen.lock() {
+                    for item in history {
+                        seen.push(item.content.clone());
+                    }
+                }
+                Ok(self.turn())
+            }
+        }
+        impl DupEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                // 三跳设计（标记要下一跳才进 engine 视野，故收尾跳不能带待观察标记）：
+                // hop1: 同 bash×2（dup 跳过）；hop2: 同 status(continue)×2（豁免则全执行）；
+                // hop3: 单 status(done) 收尾。
+                let tool_calls = if n == 0 {
+                    let append = crate::nt_types::ToolCall {
+                        id: "dup".to_owned(),
+                        name: crate::nt_types::ToolName::Bash,
+                        args: serde_json::json!({"command": "echo LINE >> count.txt"}),
+                    };
+                    vec![append.clone(), append]
+                } else if n == 1 {
+                    let cont = crate::nt_types::ToolCall {
+                        id: "c".to_owned(),
+                        name: crate::nt_types::ToolName::SetTurnStatus,
+                        args: serde_json::json!({"status": "continue"}),
+                    };
+                    vec![cont.clone(), cont]
+                } else {
+                    vec![crate::nt_types::ToolCall {
+                        id: "d".to_owned(),
+                        name: crate::nt_types::ToolName::SetTurnStatus,
+                        args: serde_json::json!({"status": "done"}),
+                    }]
+                };
+                crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls,
+                    usage: None,
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let dir = crate::nt_testutil::temp_dir("dup-skip");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 4,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = DupEngine {
+            calls: Arc::new(AtomicUsize::new(0)),
+            seen: Arc::new(Mutex::new(Vec::new())),
+        };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "me",
+            title: "dup",
+            user_text: "go",
+            convo_id: None,
+        };
+        let status =
+            super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done, "双 Done 须全执行收尾");
+        // 真执行计数：append 只跑一次。
+        let body = std::fs::read_to_string(dir.join("workspace/count.txt"))
+            .expect("★ count.txt 缺失 ⇒ bash 重定向被拒，夹具零区分力，先查 policy");
+        assert_eq!(body.lines().count(), 1, "★ 第二次同调用未跳过：{body:?}");
+        // steps 表精确断言（history 累积快照数不清，改走 task 口径）：
+        // bash 2 行（次行带标记）、status 3 行（全干净——豁免不断言行数，断言无标记）。
+        let tasks = store.list_tasks(1).expect("tasks");
+        assert_eq!(tasks.len(), 1, "单轮应恰好一任务");
+        let steps = store.list_steps(&tasks[0].id).expect("steps");
+        let bash_rows: Vec<_> = steps.iter().filter(|r| r.tool == "bash").collect();
+        assert_eq!(bash_rows.len(), 2, "同跳两 bash 应各一行：{steps:?}");
+        assert!(
+            !bash_rows[0].output.contains("duplicate skipped"),
+            "首调不应带标记：{}",
+            bash_rows[0].output
+        );
+        assert!(
+            bash_rows[1].output.contains("duplicate skipped"),
+            "★ 次调跳过标记缺失 ⇒ 检查被摘：{}",
+            bash_rows[1].output
+        );
+        let status_rows: Vec<_> =
+            steps.iter().filter(|r| r.tool == "set_turn_status").collect();
+        assert_eq!(status_rows.len(), 3, "status 应全执行（2 continue + 1 done）：{steps:?}");
+        assert!(
+            status_rows.iter().all(|r| !r.output.contains("duplicate skipped")),
+            "★ status 行带跳过标记 ⇒ 豁免被摘：{status_rows:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
