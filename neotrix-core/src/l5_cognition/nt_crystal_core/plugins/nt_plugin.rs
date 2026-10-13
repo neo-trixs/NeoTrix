@@ -30,6 +30,24 @@ pub trait CrystalPlugin: Send + Sync {
     fn plugin_id(&self) -> &'static str;
     /// 插件版本（自由格式，建议 semver）。
     fn plugin_version(&self) -> &'static str;
+    /// 目的分组（防细碎化：按类型目的熔炼的上报维）。
+    ///
+    /// 六组闭集（`register_all` 注释登记新增组，防随意增组又碎化）：
+    /// `memory`（记忆6） / `reasoning`（推理决策9） / `training`（训练4） /
+    /// `perception`（感知世界5） / `observability`（可观测3） / `integration`（集成桥3）。
+    /// 缺省 = 自身 id（单例组，向后兼容：老 impl 不改也可用）。
+    fn plugin_group(&self) -> &'static str {
+        self.plugin_id()
+    }
+    /// 统治大类型（金字塔顶：任务执行时自上而下治理，反平铺）。
+    ///
+    /// 三 apex 闭集（从 group **派生**，不手写——杜绝 apex/group 错位类）：
+    /// `perception` 感知（perception+integration 共8） / `cognition` 认知
+    /// （reasoning+memory 共15） / `evolution` 进化（training+observability 共7）。
+    /// 未知组回落自身 id（与 group 缺省同构）。
+    fn plugin_apex(&self) -> &'static str {
+        apex_of_group(self.plugin_group())
+    }
     /// 真实能力 id 列表（每项必须有对应可调用 API）。
     fn capabilities(&self) -> Vec<&'static str>;
     /// 一行人类可读摘要（上报与日志用）。
@@ -43,6 +61,17 @@ pub trait CrystalPlugin: Send + Sync {
     }
 }
 
+/// 组→大类型唯一映射表（金字塔统治链单源；新增组必须在此登记 apex，否则回落单例）。
+/// 返回借用输入的引用（传 `'static` 即得 `'static`，零分配）。
+pub fn apex_of_group(group: &str) -> &str {
+    match group {
+        "perception" | "integration" => "perception",
+        "reasoning" | "memory" => "cognition",
+        "training" | "observability" => "evolution",
+        _ => group,
+    }
+}
+
 /// 注册表中的一条记录（登记时从 trait 快照，之后与实现解耦）。
 #[derive(Debug, Clone)]
 pub struct PluginRecord {
@@ -50,6 +79,10 @@ pub struct PluginRecord {
     pub id: String,
     /// 插件版本。
     pub version: String,
+    /// 目的分组快照（上报聚合维）。
+    pub group: String,
+    /// 统治大类型快照（金字塔顶聚合维）。
+    pub apex: String,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -85,6 +118,8 @@ impl PluginRegistry {
             PluginRecord {
                 id,
                 version: plugin.plugin_version().to_string(),
+                group: plugin.plugin_group().to_string(),
+                apex: plugin.plugin_apex().to_string(),
                 capabilities: plugin
                     .capabilities()
                     .iter()
@@ -99,6 +134,66 @@ impl PluginRegistry {
     /// 按登记顺序列出全部 id。
     pub fn ids(&self) -> Vec<String> {
         self.order.clone()
+    }
+
+    /// 按首次出现顺序列出全部目的分组。
+    pub fn groups(&self) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for id in &self.order {
+            if let Some(rec) = self.map.get(id) {
+                if seen.insert(rec.group.clone()) {
+                    out.push(rec.group.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// 某分组的 id 列表（按登记顺序；未知组 ⇒ 空列表，不是报错）。
+    pub fn ids_by_group(&self, group: &str) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| r.group == group))
+            .cloned()
+            .collect()
+    }
+
+    /// 按首次出现顺序列出全部统治大类型。
+    pub fn apexes(&self) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for id in &self.order {
+            if let Some(rec) = self.map.get(id) {
+                if seen.insert(rec.apex.clone()) {
+                    out.push(rec.apex.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// 某大类型的 id 列表（按登记顺序；统治查询入口，任务执行时自上而下用）。
+    pub fn ids_by_apex(&self, apex: &str) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| r.apex == apex))
+            .cloned()
+            .collect()
+    }
+
+    /// 某大类型下的分组列表（按首次出现序；金字塔中间层）。
+    pub fn groups_of_apex(&self, apex: &str) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for id in &self.order {
+            if let Some(rec) = self.map.get(id) {
+                if rec.apex == apex && seen.insert(rec.group.clone()) {
+                    out.push(rec.group.clone());
+                }
+            }
+        }
+        out
     }
 
     /// 取一条记录（未登记 ⇒ `None`，不是空成功）。
@@ -121,6 +216,55 @@ impl PluginRegistry {
 pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
     static REGISTRY: OnceLock<Mutex<PluginRegistry>> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(PluginRegistry::new()))
+}
+
+/// 一键登记全部晶体插件（消灭逐站手写数组漂移）。
+///
+/// 背景：`nt_crystal_serve` 登 2 个、`nt_capabilities` 登 3 个——同一集合两处
+/// 手写即漂移（已实证）。本函数是**唯一登记点**：新增插件只改这里一处，
+/// 各进程入口调本函数即可（serve 站因他窗 WIP 待其切换，见交接注记）。
+/// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
+/// 返回空 Vec = 全部登记成功。
+pub fn register_all_crystal_plugins() -> Vec<String> {
+    let plugs: [&dyn CrystalPlugin; 30] = [
+        &super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
+        &super::nt_arbitrator::NtArbitratorPlugin,
+        &super::nt_archive_train::NtArchiveTrainPlugin,
+        &super::nt_awaken_loop::NtAwakenLoopPlugin,
+        &super::nt_cosmo_frames::NtCosmoFramesPlugin,
+        &super::nt_cross_source::NtCrossSourcePlugin,
+        &super::nt_ctm::NtCtmPlugin,
+        &super::nt_developmental_training::NtDevelopmentalTrainingPlugin,
+        &super::nt_eval_loop::NtEvalLoopPlugin,
+        &super::nt_failure_diagnosis::NtFailureDiagnosisPlugin,
+        &super::nt_graph_index::NtGraphIndexPlugin,
+        &super::nt_hf_bridge::NtHfBridge,
+        &super::nt_huangji_atlas::NtHuangjiAtlasPlugin,
+        &super::nt_ingestion::NtIngestionPlugin,
+        &super::nt_jev_agentjev::NtJevAgentJev,
+        &super::nt_jev_calibration::NtJevCalibrationPlugin,
+        &super::nt_knowledge_graph::NtKnowledgeGraphPlugin,
+        &super::nt_link_graph_active::NtLinkGraphActivePlugin,
+        &super::nt_local_model::NtLocalModel,
+        &super::nt_memory_architecture::NtMemoryArchitecturePlugin,
+        &super::nt_memory_orchestrator::NtMemoryOrchestratorPlugin,
+        &super::nt_meta_cognitive::NtMetaCognitivePlugin,
+        &super::nt_meta_metrics::NtMetaMetricsPlugin,
+        &super::nt_multi_graph_memory::NtMultiGraphMemoryPlugin,
+        &super::nt_observability::NtObservabilityPlugin,
+        &super::nt_orchestrator::NtOrchestratorPlugin,
+        &super::nt_predict_loop::NtPredictLoopPlugin,
+        &super::nt_premise_selector::NtPremiseSelectorPlugin,
+        &super::nt_self_iterate::NtSelfIteratePlugin,
+        &super::nt_train_export::NtTrainExportPlugin,
+    ];
+    let mut skipped = Vec::new();
+    for p in plugs {
+        if let Err(e) = register_crystal_plugin(p) {
+            skipped.push(format!("{}: {e}", p.plugin_id()));
+        }
+    }
+    skipped
 }
 
 /// 向全局表登记（锁中毒 ⇒ `Err`，拒绝带病登记）。
@@ -215,5 +359,79 @@ mod plugin_registry_tests {
         assert!(s.contains("fake-s"), "{s}");
         assert!(s.contains("0.0.0-test"), "{s}");
         assert!(s.contains("ping"), "{s}");
+    }
+
+    struct GroupedPlugin {
+        id: &'static str,
+        group: &'static str,
+    }
+
+    impl CrystalPlugin for GroupedPlugin {
+        fn plugin_id(&self) -> &'static str {
+            self.id
+        }
+        fn plugin_version(&self) -> &'static str {
+            "0.1.0"
+        }
+        fn plugin_group(&self) -> &'static str {
+            self.group
+        }
+        fn capabilities(&self) -> Vec<&'static str> {
+            vec!["ping"]
+        }
+    }
+
+    /// 缺省分组 = 自身 id（向后兼容：老 impl 不写 group 也可用）。
+    #[test]
+    fn default_group_is_own_id() {
+        let p = FakePlugin { id: "solo" };
+        assert_eq!(p.plugin_group(), "solo");
+        let mut reg = PluginRegistry::new();
+        reg.register(&p).unwrap();
+        assert_eq!(reg.get("solo").unwrap().group, "solo".to_string());
+        assert_eq!(reg.groups(), vec!["solo".to_string()]);
+    }
+
+    /// 跨组登记 → groups 按首次出现序，ids_by_group 按登记序过滤。
+    #[test]
+    fn groups_aggregate_in_registration_order() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&GroupedPlugin { id: "m1", group: "memory" }).unwrap();
+        reg.register(&GroupedPlugin { id: "r1", group: "reasoning" }).unwrap();
+        reg.register(&GroupedPlugin { id: "m2", group: "memory" }).unwrap();
+        assert_eq!(reg.groups(), vec!["memory".to_string(), "reasoning".to_string()]);
+        assert_eq!(reg.ids_by_group("memory"), vec!["m1".to_string(), "m2".to_string()]);
+        assert_eq!(reg.ids_by_group("reasoning"), vec!["r1".to_string()]);
+        assert!(reg.ids_by_group("no-such-group").is_empty());
+    }
+
+    /// apex 从 group 派生（金字塔统治链）：6 组 → 3 顶，未知组回落自身。
+    #[test]
+    fn apex_derives_from_group() {
+        assert_eq!(apex_of_group("perception"), "perception");
+        assert_eq!(apex_of_group("integration"), "perception");
+        assert_eq!(apex_of_group("reasoning"), "cognition");
+        assert_eq!(apex_of_group("memory"), "cognition");
+        assert_eq!(apex_of_group("training"), "evolution");
+        assert_eq!(apex_of_group("observability"), "evolution");
+        assert_eq!(apex_of_group("whatever"), "whatever");
+    }
+
+    /// 金字塔三层查询一致：apex → groups → ids 逐层下钻总数守恒。
+    #[test]
+    fn pyramid_drilldown_is_conservative() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&GroupedPlugin { id: "p1", group: "perception" }).unwrap();
+        reg.register(&GroupedPlugin { id: "i1", group: "integration" }).unwrap();
+        reg.register(&GroupedPlugin { id: "r1", group: "reasoning" }).unwrap();
+        reg.register(&GroupedPlugin { id: "t1", group: "training" }).unwrap();
+        assert_eq!(
+            reg.apexes(),
+            vec!["perception".to_string(), "cognition".to_string(), "evolution".to_string()]
+        );
+        assert_eq!(reg.groups_of_apex("perception"), vec!["perception".to_string(), "integration".to_string()]);
+        let n: usize = reg.apexes().iter().map(|a| reg.ids_by_apex(a).len()).sum();
+        assert_eq!(n, reg.len());
+        assert!(reg.ids_by_apex("no-such-apex").is_empty());
     }
 }
