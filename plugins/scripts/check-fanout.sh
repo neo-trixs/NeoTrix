@@ -24,6 +24,7 @@
 #   bash plugins/scripts/check-fanout.sh            # advisory, exit 0
 #   bash plugins/scripts/check-fanout.sh --strict   # 任一失败 exit 1
 #   bash plugins/scripts/check-fanout.sh --selftest # 合成夹具自证能失败
+#   bash plugins/scripts/check-fanout.sh --selftest --trials N # 夹具套件跑 N 轮，方差报告（ExplorationBench Best@3/Mean@3 熔炼）
 #
 # ## selftest（AGENTS.md：新门必须先证明自己会失败）
 #
@@ -35,13 +36,33 @@ cd "$ROOT" || exit 2
 
 STRICT=0
 SELFTEST=0
-for arg in "$@"; do
-  case "$arg" in
-    --strict) STRICT=1 ;;
-    --selftest) SELFTEST=1 ;;
-    *) echo "unknown arg: $arg" >&2; exit 2 ;;
+TRIALS=1
+TRIALS_SET=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --strict) STRICT=1; shift ;;
+    --selftest) SELFTEST=1; shift ;;
+    --trials)
+      TRIALS_SET=1
+      if [ $# -lt 2 ]; then echo "--trials 需要参数 N（用法：--selftest --trials N）" >&2; exit 2; fi
+      TRIALS="$2"
+      case "$TRIALS" in ''|*[!0-9]*) echo "--trials N 必须是正整数，得到：$TRIALS" >&2; exit 2 ;; esac
+      if [ "$TRIALS" -lt 1 ]; then echo "--trials N 必须是正整数，得到：$TRIALS" >&2; exit 2; fi
+      shift 2 ;;
+    --trials=*)
+      TRIALS_SET=1
+      TRIALS="${1#--trials=}"
+      case "$TRIALS" in ''|*[!0-9]*) echo "--trials N 必须是正整数，得到：$TRIALS" >&2; exit 2 ;; esac
+      if [ "$TRIALS" -lt 1 ]; then echo "--trials N 必须是正整数，得到：$TRIALS" >&2; exit 2; fi
+      shift ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
+
+if [ "$TRIALS_SET" -eq 1 ] && [ "$SELFTEST" -eq 0 ]; then
+  echo "--trials 需要配合 --selftest 使用（用法：--selftest --trials N）" >&2
+  exit 2
+fi
 
 PLUGIN_RS="neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_plugin.rs"
 
@@ -93,6 +114,56 @@ run_checks() {
 
   return $fails
 }
+
+if [ "$SELFTEST" -eq 1 ] && [ "$TRIALS" -gt 1 ]; then
+  echo "=== check-fanout SELFTEST ==="
+  echo "--- multi-trial: $TRIALS rounds (ExplorationBench Best@3/Mean@3 熔炼：每夹具跑 N 轮，报 passes/N + 方差) ---"
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  mkdir -p "$TMP/$(dirname "$PLUGIN_RS")"
+  pass_A=0; pass_B=0; pass_C=0; pass_D=0
+  total_pass=0
+  total=$((TRIALS * 4))
+  flaky_lines=""
+  round=1
+  while [ "$round" -le "$TRIALS" ]; do
+    # 夹具A：fan_out_safe_ids 缺失 ⇒ G2 必须报
+    printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\n' > "$TMP/$PLUGIN_RS"
+    out="$(run_checks "$TMP")"; rc=$?
+    if echo "$out" | grep -q '^G2: FAIL'; then pass_A=$((pass_A+1)); total_pass=$((total_pass+1)); else flaky_lines="${flaky_lines}FLAKY: 夹具A round $round (G2 该红没红 rc=$rc)\n"; fi
+    # 夹具B：fan_out_safe 字段缺失 ⇒ G3 必须报
+    printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\npub fn fan_out_safe_ids(&self) -> Vec<String> { vec![] }\n' > "$TMP/$PLUGIN_RS"
+    out="$(run_checks "$TMP")"; rc=$?
+    if echo "$out" | grep -q '^G3: FAIL'; then pass_B=$((pass_B+1)); total_pass=$((total_pass+1)); else flaky_lines="${flaky_lines}FLAKY: 夹具B round $round (G3 该红没红 rc=$rc)\n"; fi
+    # 夹具C：PluginRegistry 缺失 ⇒ G1 必须报
+    printf '// empty\n' > "$TMP/$PLUGIN_RS"
+    out="$(run_checks "$TMP")"; rc=$?
+    if echo "$out" | grep -q '^G1: FAIL'; then pass_C=$((pass_C+1)); total_pass=$((total_pass+1)); else flaky_lines="${flaky_lines}FLAKY: 夹具C round $round (G1 该红没红 rc=$rc)\n"; fi
+    # 夹具D：G1-G3 全有但缺配额 ⇒ G4 必须报
+    printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\npub fn fan_out_safe_ids(&self) -> Vec<String> { vec![] }\npub fan_out_safe: bool,\n' > "$TMP/$PLUGIN_RS"
+    out="$(run_checks "$TMP")"; rc=$?
+    if echo "$out" | grep -q '^G4: FAIL'; then pass_D=$((pass_D+1)); total_pass=$((total_pass+1)); else flaky_lines="${flaky_lines}FLAKY: 夹具D round $round (G4 该红没红 rc=$rc)\n"; fi
+    round=$((round+1))
+  done
+  echo "夹具A: $pass_A/$TRIALS red-correct"
+  echo "夹具B: $pass_B/$TRIALS red-correct"
+  echo "夹具C: $pass_C/$TRIALS red-correct"
+  echo "夹具D: $pass_D/$TRIALS red-correct"
+  echo "TRIALS: $TRIALS rounds, $total_pass/$total fixture-rounds red-correct"
+  echo "--- variance ---"
+  if [ -z "$flaky_lines" ]; then
+    echo "variance: none ($TRIALS rounds × 4 fixtures 全红，无方差)"
+  else
+    printf '%b' "$flaky_lines"
+  fi
+  echo "=== SELFTEST 结论 ==="
+  if [ "$total_pass" -eq "$total" ]; then
+    echo "PASS：四类违规 $TRIALS 轮全红 ⇒ 门可失败，可上线"
+    exit 0
+  fi
+  echo "FAIL：出现方差（该红没红）⇒ ⛔ 不得上线"
+  exit 1
+fi
 
 if [ "$SELFTEST" -eq 1 ]; then
   echo "=== check-fanout SELFTEST ==="
