@@ -57,6 +57,7 @@ pub mod nt_neocli_instructions;
 pub mod nt_neocli_keymap;
 pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
+pub mod nt_neocli_notify;
 pub mod nt_neocli_permission;
 pub mod nt_neocli_replay;
 pub mod nt_neocli_retention;
@@ -96,6 +97,8 @@ pub use nt_neocli_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
     AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
 };
+/// C1 通知路由（CLI/OSC/hooks 三来路的形状 + 路由档位）。
+pub use nt_neocli_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
 pub use nt_neocli_permission::{
     can_act, gate_write, needs_approval, path_in_workspace, Approval, Filesystem, Preset, Risk,
 };

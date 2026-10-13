@@ -265,6 +265,8 @@ enum Commands {
         #[command(subcommand)]
         action: Option<SessionAction>,
     },
+    /// 发一条通知（C1：hooks/OSC 之外的人工/CLI 触发口）。
+    Notify(NotifyArgs),
 }
 
 /// `session` 子命令动作。
@@ -299,6 +301,24 @@ enum ConfigAction {
         /// 预设名：standard / plan / full-access
         name: String,
     },
+}
+
+/// `notify` 参数（C1 CLI 面）：hooks/OSC 之外的人工触发口。
+///
+/// 档位来自 `NEOCLI_NOTIFY_ROUTE`（未设=silent，绝不默认打扰）。
+#[derive(clap::Args, Debug)]
+struct NotifyArgs {
+    /// 通知标题（必填；trim 后空即用法错误）
+    title: String,
+    /// 正文（可选）
+    #[arg(long, default_value = "")]
+    body: String,
+    /// 来源（工具/hook 名；可选）
+    #[arg(long, default_value = "")]
+    source: String,
+    /// 目标（会话 id / agent 名；可选）
+    #[arg(long, default_value = "")]
+    target: String,
 }
 
 fn main() -> ExitCode {
@@ -376,6 +396,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
         },
         Commands::Permission => cmd_permission(),
+        Commands::Notify(args) => cmd_notify(&args.title, &args.body, &args.source, &args.target),
         Commands::Session { action } => match action {
             None | Some(SessionAction::List) => cmd_session_list(),
             Some(SessionAction::Show { id }) => cmd_session_show(&id),
@@ -1574,6 +1595,69 @@ fn load_effective_preset() -> (Option<Preset>, Vec<String>, &'static str) {
 
 /// 权限矩阵展示（E5b）：三预设 × 三档风险全照显 + 当前标记。只读；
 /// 未配置不断言生效值（矩阵全列即答案）。改走 `config set-preset`。
+/// C1 notify CLI：读路由档 → 校验形状 → 按档发。
+/// ⛔ stdout 永远不出通知文本（管道契约）：log 档写 stderr，desktop 档打
+/// OS 命令（本机本地）；silent 档只回显状态行给操作者。
+fn cmd_notify(title: &str, body: &str, source: &str, target: &str) -> Result<ExitCode> {
+    let notice = nt_neocli_rules::Notice {
+        title: title.to_owned(),
+        body: body.to_owned(),
+        source: source.to_owned(),
+        target: target.to_owned(),
+    };
+    // 空标题 = 用法错误（trim 后），与 clap 层 `title: String` 的必填互补。
+    if !nt_neocli_rules::valid_notice(&notice) {
+        return Err(anyhow!("通知标题不能为空"));
+    }
+    let (route, known) = nt_neocli_rules::NotifyRoute::from_env(
+        std::env::var("NEOCLI_NOTIFY_ROUTE").ok().as_deref(),
+    );
+    if !known {
+        eprintln!("neocli notify：未知 NEOCLI_NOTIFY_ROUTE（已按 silent 处理）");
+    }
+    match route {
+        nt_neocli_rules::NotifyRoute::Silent => {
+            println!("silent（未发通知；设 NEOCLI_NOTIFY_ROUTE=log 看单行）");
+        }
+        nt_neocli_rules::NotifyRoute::Log => {
+            if let Some(line) = nt_neocli_rules::emit_log_line(&notice) {
+                eprintln!("{line}");
+            }
+            println!("logged（stderr）");
+        }
+        nt_neocli_rules::NotifyRoute::Desktop => {
+            launch_desktop_notice(&notice)?;
+            println!("desktop（已交 OS 通知）");
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// macOS 态发射台（`osascript`）；其他平台显式不支持（fail-closed，
+/// 不伪造"已发送"）。unix-only：`Command` 无窗口，不影响主体平台验证。
+fn launch_desktop_notice(notice: &nt_neocli_rules::Notice) -> Result<()> {
+    let script = format!(
+        "display notification {} with title {}",
+        applescript_arg(&notice.body),
+        applescript_arg(&notice.title),
+    );
+    let status = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(&script)
+        .status()
+        .map_err(|e| anyhow!("调起 osascript 失败：{e}"))?;
+    if !status.success() {
+        return Err(anyhow!("osascript 返回非 0（通知未送达）"));
+    }
+    Ok(())
+}
+
+/// AppleScript 字符串实参转义（防注入：反斜杠与双引号）。
+fn applescript_arg(raw: &str) -> String {
+    let escaped = raw.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
 fn cmd_permission() -> Result<ExitCode> {
     // U0 单源：toml → neobot config.json → 未配置（三级全显式）。
     let (current, warns, source) = load_effective_preset();
