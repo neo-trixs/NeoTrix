@@ -69,3 +69,9 @@ tool:nt-worktree-gate	tool	scripts/ops/nt_worktree_gate.sh	bash scripts/ops/nt_w
 #   awk -F'\t' '!/^#/ && NF>0 && $4=="" {print "EMPTY loader: "$1}' scripts/plugin-registry.tsv
 tool:nt-plugins	tool	scripts/ops/nt_plugins.py	python3 scripts/ops/nt_plugins.py <list|audit|why-not-loaded>	—
 tool:check-plugin-manifest	gate-wrapper	scripts/check-plugin-manifest.sh	bash scripts/check-plugin-manifest.sh	scripts/check-plugin-manifest.sh
+tool:ops-check-py	toolset	scripts/ops/check_*.py	python3 scripts/ops/<name>.py	—
+tool:ops-neobot-sh	toolset	scripts/ops/neobot-*.sh	bash scripts/ops/<name>.sh	—
+tool:ops-nt-sh	toolset	scripts/ops/nt-*.sh	bash scripts/ops/<name>.sh	—
+tool:ops-neobot-mjs	toolset	scripts/ops/neobot-*.mjs	node scripts/ops/<name>.mjs	—
+tool:rank-unwired	tool	scripts/ops/rank_unwired_specs.py	python3 scripts/ops/rank_unwired_specs.py	—
+tool:check-ext-wiring	tool	scripts/check-ext-wiring.py	python3 scripts/check-ext-wiring.py	—
