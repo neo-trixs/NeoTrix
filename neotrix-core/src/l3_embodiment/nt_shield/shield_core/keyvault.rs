@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use aes_gcm::{
-    aead::{Aead, KeyInit},
+    aead::{Aead, KeyInit, Payload},
     Aes256Gcm, Nonce,
 };
 use rand::RngCore;
@@ -85,21 +85,33 @@ fn load_master_key_from(keyfile: Option<PathBuf>) -> L1Result<[u8; 32]> {
     Ok(key)
 }
 
-fn encrypt_value(cipher: &Aes256Gcm, plaintext: &str) -> L1Result<String> {
+/// 密文版本前缀。v1 起密文绑定 key 名 (AAD)，防条目间剪贴。
+/// 无前缀 = legacy (v0, 无 AAD)：读兼容，写不再产生。
+const CIPHER_VERSION: &str = "v1:";
+
+fn encrypt_value(cipher: &Aes256Gcm, key_name: &str, plaintext: &str) -> L1Result<String> {
     let mut nonce_bytes = [0u8; NONCE_LEN];
     rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
     let nonce = Nonce::from_slice(&nonce_bytes);
     let ciphertext = cipher
-        .encrypt(nonce, plaintext.as_bytes())
+        .encrypt(
+            nonce,
+            Payload { msg: plaintext.as_bytes(), aad: key_name.as_bytes() },
+        )
         .map_err(|e| L1Error::Crypto(format!("Encryption failed: {}", e)))?;
     let mut combined = Vec::with_capacity(NONCE_LEN + ciphertext.len());
     combined.extend_from_slice(&nonce_bytes);
     combined.extend_from_slice(&ciphertext);
-    Ok(base64::engine::general_purpose::STANDARD.encode(&combined))
+    Ok(format!("{CIPHER_VERSION}{}", base64::engine::general_purpose::STANDARD.encode(&combined)))
 }
 
-fn decrypt_value(cipher: &Aes256Gcm, encoded: &str) -> L1Result<String> {
-    let data = base64::engine::general_purpose::STANDARD.decode(encoded)
+fn decrypt_value(cipher: &Aes256Gcm, key_name: &str, encoded: &str) -> L1Result<String> {
+    // v1: AAD 校验 key 名 (防剪贴)；legacy 无前缀：兼容读，不再写。
+    let (aad, body) = match encoded.strip_prefix(CIPHER_VERSION) {
+        Some(b) => (key_name.as_bytes(), b),
+        None => (&[][..], encoded),
+    };
+    let data = base64::engine::general_purpose::STANDARD.decode(body)
         .map_err(|e| L1Error::Crypto(format!("Base64 decode failed: {}", e)))?;
     if data.len() < NONCE_LEN {
         return Err(L1Error::Crypto("Encrypted data too short".into()));
@@ -107,7 +119,7 @@ fn decrypt_value(cipher: &Aes256Gcm, encoded: &str) -> L1Result<String> {
     let (nonce_bytes, ciphertext) = data.split_at(NONCE_LEN);
     let nonce = Nonce::from_slice(nonce_bytes);
     let plaintext = cipher
-        .decrypt(nonce, ciphertext)
+        .decrypt(nonce, Payload { msg: ciphertext, aad })
         .map_err(|e| L1Error::Crypto(format!("Decryption failed: {}", e)))?;
     String::from_utf8(plaintext)
         .map_err(|e| L1Error::Serde(e.to_string()))
@@ -152,7 +164,7 @@ impl LocalStore {
     }
 
     fn set(&self, key: &str, value: &str) -> L1Result<()> {
-        let encrypted = encrypt_value(&self.cipher, value)?;
+        let encrypted = encrypt_value(&self.cipher, key, value)?;
         let mut entries = self.entries.borrow_mut();
         entries.insert(key.to_string(), encrypted);
         *self.dirty.borrow_mut() = true;
@@ -162,7 +174,7 @@ impl LocalStore {
     fn get(&self, key: &str) -> L1Result<Option<String>> {
         let entries = self.entries.borrow();
         match entries.get(key) {
-            Some(encoded) => Ok(Some(decrypt_value(&self.cipher, encoded)?)),
+            Some(encoded) => Ok(Some(decrypt_value(&self.cipher, key, encoded)?)),
             None => Ok(None),
         }
     }
@@ -380,11 +392,23 @@ mod tests {
         let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");
         let original = "sensitive-data-42";
 
-        let encrypted = encrypt_value(&cipher, original).expect("encrypt_value");
+        let encrypted = encrypt_value(&cipher, "k", original).expect("encrypt_value");
         assert_ne!(encrypted, original);
 
-        let decrypted = decrypt_value(&cipher, &encrypted).expect("decrypt_value");
+        let decrypted = decrypt_value(&cipher, "k", &encrypted).expect("decrypt_value");
         assert_eq!(decrypted, original);
+    }
+
+    #[test]
+    fn test_v1_ciphertext_bound_to_key_name() {
+        // ⛔ xiryn 熔炼 (AAD 行绑定): v1 密文换 key 名解密必须失败 (防条目剪贴)。
+        let key = test_key();
+        let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");
+        let enc = encrypt_value(&cipher, "key-a", "secret").expect("enc");
+        assert!(enc.starts_with("v1:"), "新写必须带版本前缀");
+        assert!(decrypt_value(&cipher, "key-a", &enc).is_ok());
+        let err = decrypt_value(&cipher, "key-b", &enc).expect_err("换名须失败");
+        assert!(format!("{err}").contains("Decryption failed"), "须为认证失败: {err}");
     }
 
     #[test]
@@ -429,5 +453,24 @@ mod tests {
             unsafe { std::env::set_var(MASTER_KEY_ENV, v) };
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_legacy_ciphertext_still_readable() {
+        // ⛔ 迁移纪律: 无前缀 legacy 条目必须可读 (不静默丢存量); 写只产 v1。
+        use aes_gcm::aead::Aead;
+        let key = test_key();
+        let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");
+        let mut nonce_bytes = [0u8; NONCE_LEN];
+        rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
+        let ct = cipher
+            .encrypt(Nonce::from_slice(&nonce_bytes), "old-secret".as_bytes())
+            .expect("legacy enc");
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&nonce_bytes);
+        combined.extend_from_slice(&ct);
+        let legacy = base64::engine::general_purpose::STANDARD.encode(&combined);
+        assert!(!legacy.starts_with("v1:"));
+        assert_eq!(decrypt_value(&cipher, "any-key", &legacy).expect("legacy 可读"), "old-secret");
     }
 }

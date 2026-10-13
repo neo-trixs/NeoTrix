@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use aes_gcm::{
-    aead::{Aead, KeyInit},
+    aead::{Aead, KeyInit, Payload},
     Aes256Gcm, Nonce,
 };
 use rand::RngCore;
@@ -200,29 +200,42 @@ impl Vault {
         }
     }
 
+    /// 整包域分隔 AAD (v1)。整包无逐 key 上下文可绑 (解密时 key 未知)，
+    /// 故只做域分隔 (防跨上下文移植)，行级绑定见 keyvault.rs (逐值 AAD)。
+    /// 格式: `NV1:` + nonce(12) + ct。无 magic = legacy (兼容读，不再写)。
+    /// 误判概率 2^-32 (legacy 随机 nonce 恰为 magic) ⇒ 响亮解密失败，非静默。
+    const VAULT_AAD: &[u8] = b"neotrix-vault/entries-v1";
+    const VAULT_MAGIC: &[u8] = b"NV1:";
+
     fn encrypt_data(&self, plaintext: &[u8]) -> L1Result<Vec<u8>> {
         let mut nonce_bytes = [0u8; NONCE_LEN];
         rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
         let nonce = Nonce::from_slice(&nonce_bytes);
         let ciphertext = self.cipher
-            .encrypt(nonce, plaintext)
+            .encrypt(nonce, Payload { msg: plaintext, aad: Self::VAULT_AAD })
             .map_err(|e| L1Error::Crypto(format!("Encryption failed: {}", e)))?;
 
-        // Prepend nonce to ciphertext
-        let mut result = Vec::with_capacity(NONCE_LEN + ciphertext.len());
+        // Prepend magic + nonce to ciphertext
+        let mut result = Vec::with_capacity(4 + NONCE_LEN + ciphertext.len());
+        result.extend_from_slice(Self::VAULT_MAGIC);
         result.extend_from_slice(&nonce_bytes);
         result.extend_from_slice(&ciphertext);
         Ok(result)
     }
 
     fn decrypt_entries(cipher: &Aes256Gcm, data: &[u8]) -> L1Result<HashMap<String, String>> {
-        if data.len() < NONCE_LEN {
+        // v1: magic + AAD；legacy: 直接 nonce+ct (兼容读)。
+        let (aad, body): (&[u8], &[u8]) = match data.strip_prefix(&Self::VAULT_MAGIC[..]) {
+            Some(b) => (&Self::VAULT_AAD[..], b),
+            None => (&[], data),
+        };
+        if body.len() < NONCE_LEN {
             return Err(L1Error::from("Vault file too short"));
         }
-        let (nonce_bytes, ciphertext) = data.split_at(NONCE_LEN);
+        let (nonce_bytes, ciphertext) = body.split_at(NONCE_LEN);
         let nonce = Nonce::from_slice(nonce_bytes);
         let plaintext = cipher
-            .decrypt(nonce, ciphertext)
+            .decrypt(nonce, Payload { msg: ciphertext, aad })
             .map_err(|e| L1Error::Crypto(format!("Decryption failed: {}", e)))?;
 
         serde_json::from_slice(&plaintext)
@@ -376,5 +389,41 @@ mod tests {
             dirty: false,
         };
         assert!(vault.is_empty());
+    }
+
+    #[test]
+    fn test_v1_magic_and_legacy_compat() {
+        // v1 新写带 magic；legacy 无 magic 可读 (迁移纪律)。
+        use aes_gcm::aead::Aead;
+        let key = [7u8; 32];
+        let cipher = Aes256Gcm::new_from_slice(&key).expect("AES key init");
+        let v = Vault {
+            path: std::path::PathBuf::from("/tmp/nt-vault-never"),
+            cipher: cipher.clone(),
+            entries: HashMap::new(),
+            dirty: false,
+        };
+        let enc = v.encrypt_data(b"{\"a\":\"1\"}").expect("enc");
+        assert!(enc.starts_with(b"NV1:"), "新写必须带 magic");
+        let back = Vault::decrypt_entries(&cipher, &enc).expect("v1 可读");
+        assert_eq!(back.get("a").map(|s| s.as_str()), Some("1"));
+        // legacy: nonce+ct 无 magic 无 AAD ⇒ 仍可读
+        // (nonce 避开 magic 前缀，消 2^-32 误判 flake)
+        let mut nonce = [0u8; 12];
+        loop {
+            rand::rngs::OsRng.fill_bytes(&mut nonce);
+            if !nonce.starts_with(b"NV1:") {
+                break;
+            }
+        }
+        let ct = cipher
+            .encrypt(aes_gcm::Nonce::from_slice(&nonce), b"{\"b\":\"2\"}".as_ref())
+            .expect("legacy enc");
+        let mut legacy = Vec::new();
+        legacy.extend_from_slice(&nonce);
+        legacy.extend_from_slice(&ct);
+        assert!(!legacy.starts_with(b"NV1:"));
+        let back2 = Vault::decrypt_entries(&cipher, &legacy).expect("legacy 可读");
+        assert_eq!(back2.get("b").map(|s| s.as_str()), Some("2"));
     }
 }
