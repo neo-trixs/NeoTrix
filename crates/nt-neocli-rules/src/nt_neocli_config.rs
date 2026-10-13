@@ -1,0 +1,318 @@
+//! # nt_neocli_config —— neocli 配置文件读写（E8 配置层，路径注入式 I/O）
+//!
+//! ## 设计（三件套，见 E8 方案）
+//!
+//! - **位置**：独立文件（默认 `~/.config/neotrix/neocli.toml`），
+//!   **不碰**共享 `config.rs`／`NeoTrixConfig`（共享树争用教训；
+//!   且 `save_field` 白名单机制与 keymap 的开放键空间不兼容）。
+//! - **格式**：TOML（同目录惯例；`toml 0.8` 已在 Cargo.lock，无新增下载）。
+//! - **加载语义**：缺文件 ⇒ `Ok(default)`（首跑无声）；
+//!   坏 TOML ⇒ `Err`（调用方打 warning＋回默认，**不明着吞**）；
+//!   未知 action／preset ⇒ 跳过＋warning（前向兼容，不猜）。
+//!
+//! ## 架构位置
+//!
+//! 本模块是 crate 里**唯一的 I/O 边界**（其余全纯规则）。
+//! 路径解析（XDG／HOME）**不在这里** —— 调用方（bin，已有 `dirs`）算好
+//! `&Path` 传进来。本模块只认路径，不认环境（可测性：测试喂临时路径）。
+//!
+//! ```toml
+//! [keymap]
+//! "ctrl+y" = "paste"
+//!
+//! [permissions]
+//! preset = "plan"
+//! ```
+//!
+//! ## Safety
+//!
+//! 无 `unsafe`、无 `unwrap/expect/panic`（生产段，含测试外全部代码）。
+//! 原子写：同目录 tmp＋rename（与本仓 `atomic_write` 同构，不做跨盘 move）。
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use super::{Action, Keymap, Preset};
+
+// ============================================================================
+// 错误
+// ============================================================================
+
+/// 配置错误（全部可展示给用户，无内部黑话）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConfigError {
+    /// TOML 解析失败（含原因行）。
+    Parse { detail: String },
+    /// 写失败（含路径）。
+    Write { path: String },
+    /// 读失败（非"不存在"——不存在走默认，不算错）。
+    Read { path: String },
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConfigError::Parse { detail } => write!(f, "配置文件解析失败：{detail}"),
+            ConfigError::Write { path } => write!(f, "配置文件写入失败：{path}"),
+            ConfigError::Read { path } => write!(f, "配置文件读取失败：{path}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+// ============================================================================
+// 文件形态
+// ============================================================================
+
+/// neocli 配置文件内容。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NeocliConfigFile {
+    /// combo → action label（如 `"ctrl+y" → "paste"`）。
+    pub keymap: HashMap<String, String>,
+    /// 预设键（如 `"plan"`），None＝未配置。
+    pub preset: Option<String>,
+}
+
+/// 加载。若文件**不存在** ⇒ `Ok(default)`（首跑）；
+///
+/// 存在但读不出 ⇒ `Err(Read)`；TOML 坏 ⇒ `Err(Parse)`。
+/// 调用方对 Err 打 warning＋回默认（fail-soft，但**不明着吞**）。
+pub fn load(path: &Path) -> Result<NeocliConfigFile, ConfigError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(NeocliConfigFile::default()),
+        Err(_) => {
+            return Err(ConfigError::Read {
+                path: path.display().to_string(),
+            })
+        }
+    };
+    parse(&text)
+}
+
+/// 解析 TOML 文本（load 的纯核，可直接测）。
+pub fn parse(text: &str) -> Result<NeocliConfigFile, ConfigError> {
+    let v: toml::Value = toml::from_str(text).map_err(|e| ConfigError::Parse {
+        detail: e.to_string(),
+    })?;
+    let mut out = NeocliConfigFile::default();
+    if let Some(table) = v.get("keymap").and_then(|t| t.as_table()) {
+        for (k, val) in table {
+            if let Some(label) = val.as_str() {
+                out.keymap.insert(k.clone(), label.to_string());
+            }
+            // 非字符串值静默跳过（前向兼容：未来值类型不卡旧 reader）
+        }
+    }
+    if let Some(preset) = v
+        .get("permissions")
+        .and_then(|t| t.get("preset"))
+        .and_then(|p| p.as_str())
+    {
+        out.preset = Some(preset.to_string());
+    }
+    Ok(out)
+}
+
+/// 保存（原子：同目录 tmp＋rename）。
+///
+/// ⚠️ 必须经 `ConfigDoc`（derive Serialize）序列化，走**文档形态**
+/// （`[keymap]` 节头）。直接 `toml::Value::Table(..).to_string()` 吐的是
+/// **内联形态**（`{ keymap = {...} }`），`toml::from_str` 拒收 ——
+/// roundtrip 测试抓到过此 bug。
+pub fn save(path: &Path, cfg: &NeocliConfigFile) -> Result<(), ConfigError> {
+    let mut keymap: Vec<(String, String)> = cfg
+        .keymap
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    keymap.sort();
+    let doc = ConfigDoc {
+        keymap: keymap.into_iter().collect(),
+        permissions: cfg.preset.clone().map(|preset| PermSection { preset }),
+    };
+    let text = toml::to_string(&doc).map_err(|_| ConfigError::Write {
+        path: path.display().to_string(),
+    })?;
+    atomic_write(path, text.as_bytes()).map_err(|_| ConfigError::Write {
+        path: path.display().to_string(),
+    })
+}
+
+/// 序列化专用文档形态（derive Serialize，保证节头式输出）。
+#[derive(serde::Serialize)]
+struct ConfigDoc {
+    keymap: std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    permissions: Option<PermSection>,
+}
+
+/// `[permissions]` 节。
+#[derive(serde::Serialize)]
+struct PermSection {
+    preset: String,
+}
+
+/// 同目录 tmp＋rename 原子写（与本仓 `atomic_write` 同构）。
+fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    // tmp 名带 pid（多进程并发不撞；unicast 场景够用）。
+    let tmp: PathBuf = dir.join(format!(".neocli.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+// ============================================================================
+// 应用层：文件形态 → 生效配置（含 warnings）
+// ============================================================================
+
+/// 应用文件配置到一份默认 keymap，返回 `(keymap, warnings)`。
+///
+/// - 未知 action label ⇒ 跳过该条＋一条 warning（前向兼容）；
+/// - 撞固定键／重复占用 ⇒ `remap` 本身会拒，拒因进 warnings（不抛错）。
+pub fn apply_keymap(base: &Keymap, file: &NeocliConfigFile) -> (Keymap, Vec<String>) {
+    let mut map = base.clone();
+    let mut warnings = Vec::new();
+    let mut combos: Vec<&String> = file.keymap.keys().collect();
+    combos.sort();
+    for combo in combos {
+        let label = match file.keymap.get(combo) {
+            Some(l) => l,
+            None => continue,
+        };
+        let action = match Action::all().iter().find(|a| a.label() == label) {
+            Some(a) => *a,
+            None => {
+                warnings.push(format!("未知动作 {label:?}（{combo} 被跳过）"));
+                continue;
+            }
+        };
+        if let Err(e) = map.remap(combo, action) {
+            warnings.push(format!("{combo} 未生效：{e:?}"));
+        }
+    }
+    (map, warnings)
+}
+
+/// 应用预设：`Some` 且可解析 ⇒ 该预设；否则 `None`＋warning（fail-closed：不猜）。
+pub fn apply_preset(file: &NeocliConfigFile) -> (Option<Preset>, Vec<String>) {
+    match &file.preset {
+        None => (None, vec![]),
+        Some(s) => match Preset::parse(s) {
+            Some(p) => (Some(p), vec![]),
+            None => (
+                None,
+                vec![format!("未知预设 {s:?}，已忽略（未回落默认）")],
+            ),
+        },
+    }
+}
+
+// ============================================================================
+// 测试（临时路径，无新增依赖）
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn tmp_path() -> PathBuf {
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        std::env::temp_dir().join(format!("neocli-cfg-test-{}-{n}.toml", std::process::id()))
+    }
+
+    // ── 解析 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn parse_full_file() {
+        let cfg = parse("[keymap]\n\"ctrl+y\" = \"paste\"\n[permissions]\npreset = \"plan\"\n")
+            .expect("parse");
+        assert_eq!(cfg.keymap.get("ctrl+y").map(String::as_str), Some("paste"));
+        assert_eq!(cfg.preset.as_deref(), Some("plan"));
+    }
+
+    #[test]
+    fn parse_empty_is_default() {
+        let cfg = parse("").expect("empty parses");
+        assert!(cfg.keymap.is_empty());
+        assert_eq!(cfg.preset, None);
+    }
+
+    #[test]
+    fn parse_broken_is_err_not_default() {
+        // ★ 坏 TOML 必须 Err（调用方打 warning），不得静默回默认
+        assert!(parse("[keymap\nbroken!!!").is_err());
+    }
+
+    #[test]
+    fn parse_ignores_non_string_values() {
+        let cfg = parse("[keymap]\n\"ctrl+y\" = 42\n").expect("parse");
+        assert!(cfg.keymap.is_empty(), "非字符串值跳过");
+    }
+
+    // ── load/save ──────────────────────────────────────────────────────
+
+    #[test]
+    fn load_missing_is_default() {
+        // ★ 缺文件 ⇒ Ok(default)，不是 Err（首跑无声）
+        let p = tmp_path();
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(load(&p).expect("missing"), NeocliConfigFile::default());
+    }
+
+    #[test]
+    fn save_then_load_roundtrip() {
+        let p = tmp_path();
+        let mut cfg = NeocliConfigFile::default();
+        cfg.keymap.insert("ctrl+y".into(), "paste".into());
+        cfg.preset = Some("plan".into());
+        save(&p, &cfg).expect("save");
+        assert_eq!(load(&p).expect("load"), cfg);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn save_creates_parent_dirs() {
+        let dir = std::env::temp_dir().join(format!(
+            "neocli-cfg-nest-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst)
+        ));
+        let p = dir.join("sub").join("neocli.toml");
+        save(&p, &NeocliConfigFile::default()).expect("save with mkdir -p");
+        assert!(p.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── 应用 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn apply_keymap_applies_and_warns() {
+        let mut file = NeocliConfigFile::default();
+        file.keymap.insert("ctrl+y".into(), "paste".into());
+        file.keymap.insert("ctrl+z".into(), "no-such-action".into());
+        file.keymap.insert("enter".into(), "paste".into());
+        let (map, warnings) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map.lookup("ctrl+y"), Some(Action::Paste));
+        assert_eq!(warnings.len(), 2, "未知动作＋撞固定键各一条：{warnings:?}");
+    }
+
+    #[test]
+    fn apply_preset_known_and_unknown() {
+        let mut file = NeocliConfigFile::default();
+        file.preset = Some("plan".into());
+        assert_eq!(apply_preset(&file).0, Some(Preset::Plan));
+        file.preset = Some("ultra".into());
+        let (p, w) = apply_preset(&file);
+        assert_eq!(p, None, "未知预设不回落");
+        assert_eq!(w.len(), 1);
+        file.preset = None;
+        assert_eq!(apply_preset(&file), (None, vec![]));
+    }
+}

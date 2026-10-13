@@ -51,6 +51,7 @@ use nt_neocli_rules::{
     ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan, InputReassembler,
     ReplyKind, Transcript, DEFAULT_AUTO_THRESHOLD,
 };
+use nt_neocli_rules::{apply_keymap, apply_preset, load_config, Keymap};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
 use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
@@ -221,6 +222,13 @@ enum Commands {
 
     /// 环境预检（只读）
     Doctor,
+
+    /// 显示生效配置（keymap＋预设只读展示；写路径见 crate roundtrip 测试）
+    ///
+    /// E8 配置层 bin 面：只读展示。缺文件 ⇒ 显示默认；坏文件 ⇒ 打 warning
+    /// 照样显示默认（fail-soft，与 doctor 同构）。改配置走文件编辑，
+    /// `config set-*` 子命令后行（本轮只闭合读路径）。
+    Config,
 }
 
 fn main() -> ExitCode {
@@ -287,6 +295,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             force,
         } => cmd_compact(turns, used, limit, keep, force),
         Commands::Doctor => cmd_doctor(),
+        Commands::Config => cmd_config(),
     }
 }
 
@@ -892,6 +901,38 @@ fn cmd_doctor() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// neocli.toml 默认路径（与 `NeoTrixConfig::path` 同目录惯例：`~/.config/neotrix/`）。
+///
+/// 路径解析在 bin 侧（已有 `dirs`），crate 只认 `&Path`（可测性）。
+fn default_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".config")
+        .join("neotrix")
+        .join("neocli.toml")
+}
+
+fn cmd_config() -> Result<ExitCode> {
+    // E8 读路径闭合：加载→应用→展示。坏文件打 warning 照显默认（fail-soft）。
+    let path = default_config_path();
+    let file = match load_config(&path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("neocli config：{e}，使用默认配置");
+            nt_neocli_rules::NeocliConfigFile::default()
+        }
+    };
+    let (map, kwarns) = apply_keymap(&Keymap::defaults(), &file);
+    let (preset, pwarns) = apply_preset(&file);
+    println!("neocli config（{}）", path.display());
+    println!("  preset       {}", preset.map(|p| p.key().to_string()).unwrap_or_else(|| "(unset)".to_string()));
+    println!("  keymap       {} bindings", map.len());
+    for w in kwarns.iter().chain(pwarns.iter()) {
+        println!("  warn         {w}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
 ///
 /// 发现即报（neocli run 默认 `ntcode`，若缺失则 run 必败 —— 早说比晚说好）。
@@ -1059,6 +1100,14 @@ mod tests {
         // N3：预检四维全部 fail-soft ⇒ doctor 永不因某维查不到而 Err。
         // 这是 fail-soft 设计的不变量（"全列出来，不是不全绿就不给看"）。
         assert!(cmd_doctor().is_ok());
+    }
+
+    #[test]
+    fn config_show_never_fails() {
+        // E8：读路径同样 fail-soft —— 缺文件/坏文件都 Ok（打 warning 照显默认）。
+        // 家目录在测试沙箱也存在（或回退为空路径走默认），故不断言输出内容，
+        // 只保"不 Err"这一条（输出格式由真机验证）。
+        assert!(cmd_config().is_ok());
     }
 
     #[test]
