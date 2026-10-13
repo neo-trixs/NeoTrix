@@ -232,3 +232,14 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   --index/--timeline/--detail/--cite/--selftest (e47fe5d29)。
   不取 hooks (harness 专属) / Chroma (无基建) / <private> (无 PII 证据)。
 - KB: rea_smelt 36 (含 2 新收据) · trendshift 100 · rsi_exam 6 cycle。
+
+### 9.10 缺陷销账 (2026-10-13)
+
+- ✅ audit-maturity 只读重写文件 → dispatch 处提前 return (与 MatureCandidates 同模板),
+  md5 验证零写入; --apply 在副本验证可用。
+- ✅ §9.3 訂正 + 部分闭环: injection 回流已存在 (原文 stale); 真缺口是 kept→tree
+  Strengthen 生产 0 执行 (全网搜 transfer= 演化记录 0 条)。bin 加回流指令打印
+  (cf6ab5a11, 与 §3.6 tail 逐字段一致, 副本实测 strengthen 生效/mature 被 D16 正确拒绝)。
+  bin 不直写 registry (并发归属), 由 operator 执行既有生产命令。
+- ⏳ requires 红 (29 条, 他窗数据, 未动) · neobot 全仓挡构建 (他窗实时 WIP, 非我范围)。
+  本轮新代码在树绿时段已补验: neotrix lib 33 analyzer + 1 reabin 全绿 (in-tree)。
