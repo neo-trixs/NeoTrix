@@ -160,6 +160,49 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 这是**正确行为**（榜单排名不该有 0.5+ 置信度），但意味着：
 > 正闭环需要真实熔炼的 `rea_smelt` 收据驱动，trendshift 只能作候选来源。
 
+### 9.5 Mach-O 导入按库归属 + 收据函数名 (282d03618, 5335afaea, 2026-10-13)
+
+- 282d03618: 收据存 `import_functions`/`export_functions` (前50真实名) + `--verbose` + facade 补导出 6 个 `parse()` 返回类型 (此前 bin 写签名全 E0433)。
+- 5335afaea: 修"每库挂全部函数"伪归属 —— `funcs` 是去重聚合列表却被 clone 给每个库 (`/bin/ls` 的 273 = 3×91)。
+  新解 LC_DYLD_INFO bind 流 (ordinal→库), opcode 表逐条核对 dyld bind_opcodes.h (首版整张表写错, 合成 fixture 测出);
+  无 bind 流 (LC_DYLD_CHAINED_FIXUPS 新二进制) 回落聚合单条。收据加 `import_libraries` (每库|函数数|前10名)。
+- ground truth: libthiserror_impl 报 1 库 59 fns = otool -Iv 59 未定义导入, 精确对齐; `/bin/ls` 的 11 库 = otool -l 11 条 LC_LOAD_DYLIB。
+- 证伪记录: "Mach-O exports 只导节名"是我没读代码的断言, 实测 `parse_macho_exports` 早已解真实函数名;
+  "nm -gU 报 9 个导出"是把空行+架构头数成了符号 (实际仅 `__mh_execute_header`)。
+- ⚠️ **死代码变异教训**: 首版变异改函数尾 `if seen_any` 块 ⇒ 测试仍 PASS —— fixture 以 DONE(0x00) 结尾,
+  走 `0x00 => return ...` 直接返回, 改的是返回后不可达代码。改真出口 DONE 分支才见红
+  (want [symA,symB] got [symA,symB,symC])。判据: 变异点必须在**实测执行路径**上, 否则 PASS 无意义。
+
+### 9.6 MatureCandidates 批量扫描 (9251ae6d1, 2026-10-13)
+
+- 非新 bin: 复用 `neotrix-capability` CLI (load_registry P0 guard + save_registry), 子命令即生产可用 (R-P79)。
+- `EvolutionEngine::mature_candidates()`: promotable_nodes 逐个 clone-try-execute, 门本身裁判, 只读。
+  CLI `mature-candidates [--apply] [--max-to c1unittest]`: dry-run 默认只读且 dispatch 处提前 return 跳过 save
+  (audit-maturity 只读也重写文件, 本命令不学); --apply 全有全无 (门二次校验, 失败则跳过 save)。
+- `--max-to` 由来: dry-run 报 eligible=195 (118 个 C5→C6, 119 个 C5 gated+wiring 双全, audit-maturity 交叉 OK) ——
+  门虽通过但一次推 118 节点上 C6 语义荒谬 ⇒ 默认上限 c1 (对齐 auto-scan 仅自动 C0→C1), 高阶须显式 `--max-to c6`。
+- 并发实证: dry-run 前后 registry md5 变 —— 取证为他窗 prune (deprecated+requires 重排, 零 Maturation 痕迹),
+  我方零写入, dry-run 设计成立。另: 他窗已把 C6 从 13 推到 131 (正是我报的 118) —— 批量晋升已在发生。
+- 变异: 门短路全 eligible ⇒ blocked 测试 FAILED。126 passed + 1 并发数据失败 (requires 不可解析, 他窗改动, 非本范围)。
+
+### 9.7 cycle 播种 + 趋势审计 (cfa8ccaf2, 2026-10-13, 用户授权写 KB)
+
+- `neotrix-rsi-cycle` bin (Cargo 注册): 三源→同解析函数→经验注入(回源重读)→evaluator恢复→run_cycle→epoch推进→落盘。
+  与 §3.6 同语义, 门/证据全走库函数; 尾部 ExperienceRouter 是后台职责, 本 bin 不做。--mix/--dry-run/空养料拒跑/key防碰撞。
+- 🐛 **BLOB 整列灭失**: 首版 nourishment=100 (应134) —— 1 条 rea_smelt value 是 BLOB 非 TEXT (他窗 absorption-b4) ⇒
+  `row.get::<String>` 失败 ⇒ collect 短路 ⇒ 整列回空。修为逐行容错。⚠️ handler 的 `kb.kv_list` 是否同病**待查**。
+- 播种 4 轮 (现 n=6): binary(34养料kept) / trend(100养料kept——kept_ids 全是注入的bin_*, 趋势单独撑不起cycle, 证实§9.4) /
+  all×2 (epoch 2→3, evaluator 落盘) / meta (0养料拒跑 exit 2)。报告加 `seed_mix`/`injected_count` 加法字段。
+- `nt_rsi_trend.py`: transfer序列/keep_rate/漂移告警(三连降/近5<50%/连3deferred)/kept成分精确join/--strict/--json。
+  现状 n=6: keep 6/6, 无告警, bootstrap 线刚达标。
+- KB 现状: rea_smelt 34 · trendshift 100 · rsi_exam 6 cycle + evaluator。
+
+### 9.8 待查 (非本会话范围, 立项不修)
+
+1. handler `kb.kv_list` 的 BLOB 容错 (§9.7 同病?) —— 若同病, 生产 cycle 也看不见 rea_smelt。
+2. `requires` 不可解析测试失败 (他窗 requires 改动, 29 条) —— 归属他窗。
+3. C6 从 13→131 的批量晋升是谁做的、逐节点证据是否经得起 audit-maturity 重审 —— 治理问题, 非工具问题。
+
 ### 9.3 下一步建议
 
 1. **ECC instinct 主动注入**：ECC 的 SessionStart 自动注入 top-6 instincts 到 context；
