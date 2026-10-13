@@ -553,6 +553,10 @@ src/
   恒为 ~0；`Instant::now().elapsed()` 同样恒为 ~0。要么存进程内单调基准
   （`OnceLock<Instant>` + `elapsed().as_millis()`），要么用 `SystemTime`。
   本轮 4 处，其中熔断器因此**永久锁死 Open**、审批 id 恒为 `conf_0` 撞号。
+- **R-STR-4 bash 里 `$var` 紧贴全角标点会被吃变量名**：`echo "rc=$rc，好"`
+  在 bash-3.2 + `set -u` 下报 `rc: unbound variable`（exit 127），`${rc}` 则过。
+  中文日志串里凡 `$var` 后跟全角标点一律用 `${var}` 括号式（2026-10-13
+  `nt_mutate_probe.sh` 自验三路全挂于此，属 R36「全角标点吃字节」同类）。
 
 ### 17.7 第三轮追加（代理并行 + 门禁阻塞 + 自检纪律暴露的新规则）
 
