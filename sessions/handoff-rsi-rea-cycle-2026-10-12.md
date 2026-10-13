@@ -287,3 +287,11 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 - Fay: GPL-3.0 防火墙，方法论-only，零代码。
 - peri: 未来结构候选 (Rust agent，peri-workflow 为下轮最高信号目标)。
 - mcgrew/magpie: README 缺席 + CLI 面不匹配，仅评估。
+
+### 9.15 密钥统一提交拆分澄清 (2026-10-13)
+
+- 8a171d7d9 (15:22): 门面 NtSecrets + Collector 公开化 + redaction 规则。
+- 764e572e1 (15:33): 双 vault key 生命周期 + AAD (其 message 误写 6 文件，
+  实际仅 2 文件 —— 内容完整落齐，无缺失，不改写共享历史，以此条为准)。
+- 教训：长会话必须 `git log --oneline -3` 确认"上一个提交是我什么时候交的、
+  装了什么"，不能凭印象写 message scope。
