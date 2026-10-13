@@ -177,6 +177,9 @@ pub enum NtSlash {
     Model,
     Quit,
     Clear,
+    /// E7 旁问：只记录到显示实录，不进任何会话历史（arm 无 store 句柄，
+    /// 结构上不可能污染）。模型旁路待接线。
+    Btw,
     Unknown,
 }
 
@@ -192,6 +195,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/model" => NtSlash::Model,
         "/quit" | "/exit" => NtSlash::Quit,
         "/clear" => NtSlash::Clear,
+        "/btw" => NtSlash::Btw,
         _ => NtSlash::Unknown,
     }
 }
@@ -563,6 +567,18 @@ fn app_slash(app: &mut NtTuiApp) -> bool {
         NtSlash::Clear => {
             app.state.transcript.clear();
             app.state.scroll = 0;
+            false
+        }
+        NtSlash::Btw => {
+            // E7：旁问只进显示实录。本 arm 可触达的只有 `app.state.transcript`
+            //（显示缓冲，非会话存储），结构上不可能污染历史。
+            // 模型旁路待接线——答案部分显式缺席，不伪造。
+            let q = line.strip_prefix("/btw").unwrap_or("").trim();
+            if q.is_empty() {
+                app.state.transcript.push("用法：/btw <问题>".to_string());
+            } else {
+                app.state.transcript.push(format!("[旁问] {q}"));
+            }
             false
         }
         NtSlash::Unknown => {
@@ -965,6 +981,10 @@ mod tests {
         assert_eq!(dispatch_slash("/quit"), NtSlash::Quit);
         assert_eq!(dispatch_slash("/exit"), NtSlash::Quit);
         assert_eq!(dispatch_slash("/clear"), NtSlash::Clear);
+        // E7：/btw 识别；/btwfoo 不得误判（前缀碰撞）
+        assert_eq!(dispatch_slash("/btw 旁问什么"), NtSlash::Btw);
+        assert_eq!(dispatch_slash("/btw"), NtSlash::Btw);
+        assert_eq!(dispatch_slash("/btwfoo"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("/nope"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("plain"), NtSlash::Unknown);
         assert_eq!(dispatch_slash(""), NtSlash::Unknown);
@@ -1074,6 +1094,29 @@ mod tests {
         app.apply_pick("m1".to_string());
         assert_eq!(pool.pinned().as_deref(), Some("m1"));
         assert!(app.state.transcript.iter().any(|l| l.contains("m1")));
+    }
+
+    #[test]
+    fn test_app_slash_btw_records_without_history() {
+        // E7：/btw 只进显示实录。断言两点：
+        // ① 问题以 [旁问] 落进 transcript；② 不返回 true（不打断、不退出）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "/btw 旁问什么".to_string();
+        let done = app_slash(&mut app);
+        assert!(!done);
+        assert!(app.state.transcript.iter().any(|l| l.contains("[旁问]")));
+        assert!(app.state.transcript.iter().any(|l| l.contains("旁问什么")));
+    }
+
+    #[test]
+    fn test_app_slash_btw_empty_shows_usage() {
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "/btw".to_string();
+        let done = app_slash(&mut app);
+        assert!(!done);
+        assert!(app.state.transcript.iter().any(|l| l.contains("用法")));
     }
 
     /// 脚本问答桩：成功时按块流式吐出，回调 false 即取消错。
