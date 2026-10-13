@@ -2,6 +2,10 @@
 
 > **Status**: Canonical (标准版) | **Date**: 2026-09-21 | **Supersedes**: all prior rule lists as normative source
 > **v1.0.1**: +§0.1 Precedence — 意识指导为先 (SIM-16).
+> **v1.0.12**: +NTS-G16 — R-P171–178 park 落地 NT-STD-1.1 OSINT domain annex（SIM-57）.
+> **v1.0.11**: NTS-G15 — SUSPENDED 条目诚实归档（SIM-56）.
+> **v1.0.10**: 迁移后硬编码路径全量扫描.
+> **v1.0.9**: 迁移类任务经验（plugins/ 物理迁移实测）.
 > **v1.0.2**: Annex B 部分恢复 — R-P111–160 打捞 19+1，31 仍 SUSPENDED (SIM-23).
 > **v1.0.4**: +NTS-D10/F09/E10（API 契约/Judge 去偏/故障注入，SIM-25）.
 > **v1.0.8**: +NTS-F12（agentic 工作流纪律，SIM-44）.
@@ -362,7 +366,7 @@ G5 security → G6 integration → G7 perf → G8 docs. Red upstream stops the l
 | R-P221–R-P229 | RESERVED | number gap kept for future security annex |
 | R-P111–R-P160 canonical text | PARTIALLY RECOVERED (SIM-23) | 19 recovered + R-P128 ambiguous, see `archive/R-P111-160-RECOVERY.md`; remaining 31 (111–115, 131, 133–138, 140, 143–160) stay SUSPENDED |
 | neotrix-sysctl unsafe FFI | SANCTIONED (permanent, annual re-ratification) | macOS sysctl FFI, crate-level allow + written justification header; neotrix-core keeps forbid (SIM-24 audit §3) |
-| R-P171–R-P178 OSINT rules | PARKED to NT-STD-1.1 domain annex | valid but out of core-edition scope |
+| R-P171–R-P178 OSINT rules | PARKED → ANNEXED (NT-STD-1.1, v1.0.12) | annex 已建（5/1/2 grounding，informative 非强制）；激活条件见 annex §3 |
 | `cargo deny` duplicate workflows (deny.yml vs security-audit.yml) | FLAG | consolidate in P3; not a rule change |
 
 ## Annex C — Conformance Levels
@@ -416,6 +420,7 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
 
 ---
 
+
 ## v1.0.11 patch — SUSPENDED 条目诚实归档（2026-10-13）
 
 > 变更类型：patch（状态标注，不改既有条款语义）。SIM 引用：SIM-56（回溯补记）。
@@ -431,3 +436,21 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
   ⛔ 不删除编号本身（R-45：考古信息有价值）；不假装它们仍有效。
   
   [Verify: `grep -c "ARCHIVED-UNRESOLVED" docs/standards/NEOTRIX-STD-1.0.md` ≥ 1]
+
+---
+
+## v1.0.12 patch — R-P171–178 park 落地为 NT-STD-1.1 domain annex（2026-10-13）
+
+> 变更类型：minor（新增附录引用，不改既有条款语义）。SIM 引用：SIM-57（grounding 取证）。
+
+- **NTS-G16** PARKED 条目落地规则。Annex B 中「R-P171–R-P178 OSINT rules」行
+  已从 `PARKED to NT-STD-1.1` 更新为 `PARKED → ANNEXED (NT-STD-1.1, v1.0.12)`：
+  **annex 本体已创建** `docs/standards/NT-STD-1.1-OSINT.md`（8 条正文照录 + grounding 台账）。
+
+  Annex 状态：**informative，非 core edition 强制条款**（core crate 只承载零 I/O
+  纯规则，OSINT 属领域能力）。park 落地 ≠ 已实现：grounding 实测
+  **5 GROUNDED / 1 PARTIAL / 2 NOT-GROUNDED**（R-P172 分区缺、R-P174/R-P178
+  元规则无落点）。激活条件见 annex §3。
+
+  ⛔ 不得把本附录引用当作「OSINT 能力已建成」的宣称（R-GRAN-1：读签名 ≠ 读调用点）。
+  [Verify: `test -f docs/standards/NT-STD-1.1-OSINT.md` && grep -c "GROUNDED" docs/standards/NT-STD-1.1-OSINT.md` ≥ 5]
