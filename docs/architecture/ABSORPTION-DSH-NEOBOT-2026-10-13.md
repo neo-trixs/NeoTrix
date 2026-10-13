@@ -137,6 +137,32 @@ X2 结论：0 New。价值在"独立第三方确认 Neobot 形状与 field 一�
 4. **刻意不取**：确认行伪造（`ok abc1234` 需执行上下文，离线文本变换伪造即撒谎）、
    100+ 命令矩阵（Tier 4，按需逐个加，不一次吞）。
 
+## 10. P2 实施记录 + 一次**刻意回退**（2026-10-13 本窗）
+
+### 已落地
+- **P2-1 用量看板读视图**（`nt_cost.rs` +141，10/10 绿，双变异见红复绿）：
+  `model_rows(窗口)` 跨天同模型聚合 + `render_usage` 文本看板（token 汇总 + 缓存
+  命中率 + 按模型明细）。两条纪律：空账本**明说空**（不打印一排 0，否则被读成
+  "花钱了但归零"）；看板**只呈现 token**，不含费用（计价口径走 Budget，两套口径
+  混页会让数字显得互证）。
+
+### 已回退：P2-2 SafeMode（config 字段方案）
+- 方案：`NeobotConfig` 加 `safe_mode` + `lookup_enabled_mode` + 三态报错区分
+  （safe_mode / disabled / unknown）。
+- **实测破坏面：9 文件 27 处 E0063**，其中 **6 个文件是他窗 WIP**
+  （nt_budget/nt_channel_dispatch/nt_channel_serve/nt_handoff/nt_routine/nt_http_engine）。
+  `#[serde(default)]` 只护反序列化，**不护 struct literal** ⇒ 32 个构造点全量破坏。
+- 处置：**整体回退**（nt_config/nt_plugins/nt_agent 三文件逐 byte 回 HEAD，
+  `git status` 仅剩 nt_cost；safe_mode 零残留）。按 AGENTS.md「不碰近 10min 内
+  他窗改动的 .rs」+ 2026-10-09 教训「无定点不强接，强接只会制造新的破坏面」。
+- **正确做法（留给树干净后）**：不进 config 结构体。走 CLI 参数 → run 循环已有
+  入参（`neobot run --safe-mode` → 已在手边的 execution context），或
+  patch 文件加 `origin: safe_mode` + 退出清理（需先定崩溃恢复语义）。两种都需
+  先确认占用者（nt_agent/nt_config 的构造点所有者）同意字段演进。
+- 教训入账：**给共享 crate 的核心 struct 加字段前，先 `rg "StructName \{" 数
+  构造点并交叉 `git status` 归属**——本窗直接编译才发现，若在脏树上强修 27 处
+  就是一次大规模夹带。
+
 ## 7. 接手路线（按优先级）
 
 1. P0：dsh-market 热禁用+重启恢复 → `nt_plugins`（Tier 2，有独立消费者：Safe Mode 复用同一 patch 语义）。
