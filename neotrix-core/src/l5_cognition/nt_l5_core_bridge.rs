@@ -44,8 +44,10 @@
 //!
 //! - 纯数据 + 纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`。
 //! - 别名一律走 `pub type`（零成本），**绝不**复制结构体定义。
-
-use crate::l5_cognition::nt_crystal_core::crystal_state::CrystalState;
+//!
+//! 注：顶层无 `use` 导入 —— `crystal_state` 子模块用完整路径 `pub use`
+//!（E0365 教训：`use` 进来的私有绑定不可再 `pub` 导出），
+//! 其余全是纯数据＋纯函数，无外部类型依赖。
 
 // ============================================================================
 // Phase 3a：晶体状态统一入口
