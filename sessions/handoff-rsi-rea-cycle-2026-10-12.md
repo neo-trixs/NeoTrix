@@ -295,3 +295,12 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   实际仅 2 文件 —— 内容完整落齐，无缺失，不改写共享历史，以此条为准)。
 - 教训：长会话必须 `git log --oneline -3` 确认"上一个提交是我什么时候交的、
   装了什么"，不能凭印象写 message scope。
+
+### 9.16 后续进化批 (2026-10-13)
+
+- ✅ staged run records (0cc394933): runs_<ts> + 独占锁 + --runs; resume 有据跳过。
+- ✅ --skip-contested (78f50236b): 默认关闭，单测+变异。
+- ✅ AAD 行绑定 (764e572e1 内)：KeyVault 逐值 + Vault 整包域分隔，legacy 兼容读。
+- ✅ peri-workflow verdict: 运行时规模不匹配，defer；入口 protocol.rs/runner.rs 已记。
+- ⏳ .rela.dyn + 32位 stub：binary_analyzer 他窗实时编辑中，不碰。
+- ⏳ in-tree 全量验证：树红 3 错，待绿。
