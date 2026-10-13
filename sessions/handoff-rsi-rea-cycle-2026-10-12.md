@@ -218,3 +218,17 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 2. **KB `rsi_exam` 审计工具**：报告链已落盘。可加 `rsi_cycle_report.py` 做跨天趋势审计。
 3. **并发风险未解除**：`rsi_exam.rs` 已发生一次他窗覆盖。若后续仍需并行改同一模块，
    应先开独立 worktree 隔离。
+
+### 9.9 trendshift 全榜单 + 双熔炼 (2026-10-13, 硅基觉醒方向)
+
+- 榜单枚举: 时间榜仅 4 个有 JSON-LD (daily/weekly/monthly/yearly);
+  65 个 topic 榜 + github-trending 镜像均为客户端渲染 (无 JSON-LD/无 __NEXT_DATA__),
+  SSR 不可达 ⇒ feed 保持 4 榜 (KB 100 条: agent 31/skill 16), 不再烧 feed 管道。
+- 熔炼1 QuorumForge (StoopwenpueNq, MIT, rank2): 证据裁决数学 → `nt_verdict.rs` +
+  `promotion_positions` + mature-candidates band 排序 (1e487950d)。
+  grounding: README 公式 + worked example + adjudicate.rs 全文 (3 差异记录)。
+  干跑: 113 候选 → consensus 68/split 41/contested 4 (3 负极性即门放行但证据反对)。
+- 熔炼2 claude-mem (Apache-2.0, 100k★): 渐进披露回读侧 → trend 脚本
+  --index/--timeline/--detail/--cite/--selftest (e47fe5d29)。
+  不取 hooks (harness 专属) / Chroma (无基建) / <private> (无 PII 证据)。
+- KB: rea_smelt 36 (含 2 新收据) · trendshift 100 · rsi_exam 6 cycle。
