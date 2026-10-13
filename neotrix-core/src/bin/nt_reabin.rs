@@ -45,6 +45,19 @@ fn build_receipt(
         .flat_map(|e| e.functions.iter().map(|f| f.name.clone()))
         .take(50)
         .collect();
+    // 每库导入数 (⛔ 此前收据只存 imports 库数 + 聚合函数名, 无法区分
+    // "哪个符号属于哪个库" ⇒ 下游无法做依赖面审计)。
+    let per_lib: Vec<serde_json::Value> = analysis
+        .imports
+        .iter()
+        .map(|i| {
+            json!({
+                "library": i.library_name,
+                "function_count": i.functions.len(),
+                "functions": i.functions.iter().take(10).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
     json!({
         "session_id": format!("reabin_{id}"),
         "cycle": format!("bin_{ts}"),
@@ -58,6 +71,7 @@ fn build_receipt(
         "exports": analysis.exports.len(),
         "import_functions": import_fns,
         "export_functions": export_fns,
+        "import_libraries": per_lib,
         "structure_resolved": !analysis.sections.is_empty() || !analysis.imports.is_empty(),
         "tier": "runtime_verified",
         "evidence_note": "static parse; structure_resolved=false means only magic+header confirmed",
@@ -169,6 +183,15 @@ fn main() {
             println!("  export_functions ({} total, showing first 10):", export_fns.len());
             for f in export_fns.iter().take(10) {
                 println!("    {f}");
+            }
+            println!("  import_libraries ({} total):", analysis.imports.len());
+            for i in analysis.imports.iter() {
+                println!(
+                    "    {} → {} fns: {}",
+                    i.library_name,
+                    i.functions.len(),
+                    i.functions.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
+                );
             }
         }
 

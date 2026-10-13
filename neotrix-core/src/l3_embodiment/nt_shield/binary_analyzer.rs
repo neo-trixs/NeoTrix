@@ -1149,6 +1149,7 @@ impl BinaryAnalyzer {
         let mut libs: Vec<String> = Vec::new();
         // ② 符号表参数: LC_SYMTAB + LC_DYSYMTAB
         let (mut symoff, mut stroff) = (0u32, 0u32);
+        let (mut bindoff, mut bindsize) = (0u32, 0u32);
         let (mut iundefsym, mut nundefsym, mut indirectoff, mut nindirect) =
             (0u32, 0u32, 0u32, 0u32);
         let mut off = hdr;
@@ -1170,6 +1171,14 @@ impl BinaryAnalyzer {
                 0x2 => { // LC_SYMTAB
                     symoff = Self::rd_u32le(data, off + 8).unwrap_or(0);
                     stroff = Self::rd_u32le(data, off + 16).unwrap_or(0);
+                }
+                // LC_DYLD_INFO(0x22) / LC_DYLD_INFO_ONLY(0x80000022):
+                // bind 流里每个符号都带 dylib ordinal ⇒ 导入可精确归属到库。
+                // dyld_info_command: rebase_off@0 base_off@8 bind_off@16 weak_bind_off@24
+                //                   lazy_bind_off@32 export_off@40 ...
+                0x22 | 0x8000_0022 => {
+                    bindoff = Self::rd_u32le(data, off + 16).unwrap_or(0);
+                    bindsize = Self::rd_u32le(data, off + 20).unwrap_or(0);
                 }
                 0xb => { // LC_DYSYMTAB
                     iundefsym = Self::rd_u32le(data, off + 8 + 4 * 4).unwrap_or(0);
@@ -1228,9 +1237,115 @@ impl BinaryAnalyzer {
         if libs.is_empty() {
             libs.push("unknown_lib".to_string());
         }
-        libs.into_iter()
-            .map(|library_name| ImportInfo { library_name, functions: funcs.clone() })
-            .collect()
+        // 优先用 bind 流按 dylib ordinal 精确归属 (dyld_info bind opcodes:
+        // SET_DYLIB_ORDINAL_IMM/ULEB + SET_SYMBOL_TRAILING_FLAGS_IMM 交替出现,
+        // DO_BIND 时把当前符号绑到当前 ordinal ⇒ ordinal 即 LC_LOAD_DYLIB 序号+1)。
+        if let Some(per_lib) = Self::macho_bind_per_lib(data, bindoff, bindsize, &libs) {
+            let non_empty: Vec<ImportInfo> = per_lib.into_iter().filter(|i| !i.functions.is_empty()).collect();
+            if !non_empty.is_empty() {
+                return non_empty;
+            }
+        }
+        // 回退: 无 bind 流时无法区分归属, 只挂一个聚合库 (⛔ 不再把同一份 funcs
+        // clone 给每个库 —— 那会让 /bin/ls 报 "3 库 × 全部 91 函数" 的伪归属)。
+        vec![ImportInfo { library_name: libs.join(" "), functions: funcs }]
+    }
+
+    /// 解析 LC_DYLD_INFO 的 bind 流, 把导入符号按 dylib ordinal 分组。
+    /// `libs` 须是 LC_LOAD_DYLIB 出现顺序 (ordinal n ⇒ libs[n-1])。
+    /// 返回 None 表示该二进制无可用 bind 流 (调用方回退聚合)。
+    fn macho_bind_per_lib(
+        data: &[u8],
+        bindoff: u32,
+        bindsize: u32,
+        libs: &[String],
+    ) -> Option<Vec<ImportInfo>> {
+        if bindoff == 0 || bindsize == 0 || bindsize > 8_000_000 || libs.is_empty() {
+            return None;
+        }
+        let start = bindoff as usize;
+        let end = start.checked_add(bindsize as usize)?;
+        if end > data.len() {
+            return None;
+        }
+        let mut p = start;
+        let mut ordinal: usize = 0; // 0 = 未指定 (⇒ 特殊/主可执行, 不归属具体 dylib)
+        let mut sym: Option<String> = None;
+        let mut per_lib: Vec<ImportInfo> =
+            libs.iter().map(|l| ImportInfo { library_name: l.clone(), functions: Vec::new() }).collect();
+        let mut seen_any = false;
+        // uleb128 解码
+        let mut read_uleb = |p: &mut usize| -> Option<u64> {
+            let mut val: u64 = 0;
+            let mut shift = 0u32;
+            for _ in 0..10 {
+                let b = *data.get(*p)?;
+                *p += 1;
+                val |= ((b & 0x7f) as u64) << shift;
+                if b & 0x80 == 0 {
+                    return Some(val);
+                }
+                shift += 7;
+            }
+            None
+        };
+        while p < end {
+            let byte = data[p];
+            p += 1;
+            let imm = byte & 0x0f;
+            // ⚠️ opcode 值逐条核对 dyld bind_opcodes.h:
+            //   0x00 DONE / 0x10 ORDINAL_IMM / 0x20 ORDINAL_ULEB / 0x30 SPECIAL_IMM
+            //   0x40 SET_SYMBOL_TRAILING_FLAGS_IMM / 0x50 SET_TYPE_IMM
+            //   0x60 SET_ADDEND_SLEB / 0x70 SET_SEGMENT_AND_OFFSET_ULEB
+            //   0x80 ADD_ADDR_ULEB / 0x90 DO_BIND / 0xA0 DO_BIND_ADD_ADDR_ULEB
+            //   0xB0 DO_BIND_ADD_ADDR_IMM_SCALED / 0xC0 DO_BIND_ULEB_TIMES_SKIPPING_ULEB
+            //   0xD0 THREADED / 0xE0 SUB_THREADED_BIND
+            match byte & 0xf0 {
+                0x00 => return if seen_any { Some(per_lib) } else { None }, // DONE
+                0x10 => ordinal = imm as usize,
+                0x20 => ordinal = read_uleb(&mut p)? as usize,
+                0x30 => ordinal = 0, // SPECIAL_IMM (主可执行/flat/weak) ⇒ 不归属具体 dylib
+                0x40 => {
+                    let Some(s) = Self::start_off_cstr(data, p, end) else { return None };
+                    let sstart = p;
+                    p += s + 1; // 含 NUL
+                    sym = Some(String::from_utf8_lossy(&data[sstart..sstart + s]).into_owned());
+                    seen_any = true;
+                }
+                0x50 => {}                       // SET_TYPE_IMM (无操作数)
+                0x60 => { read_uleb(&mut p)?; }   // SET_ADDEND_SLEB (跳过)
+                0x70 => { read_uleb(&mut p)?; read_uleb(&mut p)?; } // SEGMENT + OFFSET
+                0x80 => { read_uleb(&mut p)?; }   // ADD_ADDR_ULEB
+                0x90 => {
+                    if let Some(name) = sym.as_ref() {
+                        if ordinal >= 1 && ordinal <= per_lib.len() {
+                            let slot = &mut per_lib[ordinal - 1].functions;
+                            let clean = name.strip_prefix('_').unwrap_or(name).to_string();
+                            if !clean.is_empty() && !slot.contains(&clean) {
+                                slot.push(clean);
+                            }
+                        }
+                    }
+                }
+                0xa0 => { read_uleb(&mut p)?; }   // DO_BIND_ADD_ADDR_ULEB
+                0xb0 => {}                       // DO_BIND_ADD_ADDR_IMM_SCALED (imm 在低 4 位)
+                0xc0 => { read_uleb(&mut p)?; read_uleb(&mut p)?; } // TIMES + SKIPPING
+                0xd0 => {}                       // THREADED
+                0xe0 => {}                       // SUB_THREADED_BIND
+                _ => return None,
+            }
+        }
+        if seen_any {
+            Some(per_lib)
+        } else {
+            None
+        }
+    }
+
+    /// 从 `p` 起读 C 字符串到 `end` 为止, 返回长度 (不含 NUL)。越界返回 None。
+    fn start_off_cstr(data: &[u8], p: usize, end: usize) -> Option<usize> {
+        let tail = data.get(p..end)?;
+        tail.iter().position(|b| *b == 0)
     }
 
     /// 导出符号: LC_SYMTAB (0x2) 的 nlist_64 (16B)。
@@ -1922,5 +2037,81 @@ mod tests {
         assert_eq!(imps.len(), 1);
         assert_eq!(imps[0].library_name, "/usr/lib/libc.dylib");
         assert!(imps[0].functions.is_empty(), "无符号表时不得伪造函数名");
+    }
+
+    /// 合成带 LC_DYLD_INFO + bind 流的 64 位 Mach-O。
+    /// 2 个 dylib (ordinal 1/2); bind 流把 symA/symB 绑到 libone, symC 绑到 libtwo。
+    fn synth_macho_bind() -> Vec<u8> {
+        fn le32(v: u32) -> [u8; 4] {
+            v.to_le_bytes()
+        }
+        let names: [&str; 2] = ["/usr/lib/libone.dylib", "/usr/lib/libtwo.dylib"];
+        // ── bind 流 (dyld opcode, 低 4 位为 imm) ──
+        let mut bind: Vec<u8> = Vec::new();
+        bind.push(0x10 | 1); // SET_DYLIB_ORDINAL_IMM 1
+        bind.push(0x40); // SET_SYMBOL_TRAILING_FLAGS_IMM
+        bind.extend_from_slice(b"_symA\0");
+        bind.push(0x90); // DO_BIND
+        bind.push(0x40);
+        bind.extend_from_slice(b"_symB\0");
+        bind.push(0x90);
+        bind.push(0x10 | 2); // ordinal 2
+        bind.push(0x40);
+        bind.extend_from_slice(b"_symC\0");
+        bind.push(0x90);
+        bind.push(0x00); // DONE
+
+        let mut d: Vec<u8> = Vec::new();
+        d.extend_from_slice(&le32(0xFEED_FACF));
+        d.extend_from_slice(&le32(0x0100_000C));
+        d.extend_from_slice(&le32(3)); // cputype
+        d.extend_from_slice(&le32(1)); // cpusubtype
+        d.extend_from_slice(&le32(3)); // ncmds: 2×dylib + 1×dyld_info
+        d.extend_from_slice(&le32(0));
+        d.extend_from_slice(&le32(0x0020_0085));
+        d.extend_from_slice(&le32(0));
+        debug_assert_eq!(d.len(), 32);
+        for n in names {
+            d.extend_from_slice(&le32(0xC)); // LC_LOAD_DYLIB
+            d.extend_from_slice(&le32((24 + n.len() + 1) as u32));
+            d.extend_from_slice(&le32(24)); // name offset
+            d.extend_from_slice(&le32(0));
+            d.extend_from_slice(&le32(0x10000));
+            d.extend_from_slice(&le32(0x10000));
+            d.extend_from_slice(n.as_bytes());
+            d.push(0);
+        }
+        // LC_DYLD_INFO (0x22): 10 个 u32 字段, bind_off@16 bind_size@20
+        let cmdsize: u32 = 8 + 4 * 10; // dyld_info_command = 12×u32 = 48B
+        let bind_off = 32 + 2 * (24 + names[0].len() + 1) + cmdsize as usize;
+        d.extend_from_slice(&le32(0x22));
+        d.extend_from_slice(&le32(cmdsize));
+        for _ in 0..2 { // rebase_off, rebase_size
+            d.extend_from_slice(&le32(0));
+        }
+        d.extend_from_slice(&le32(bind_off as u32));
+        d.extend_from_slice(&le32(bind.len() as u32));
+        for _ in 0..6 {
+            d.extend_from_slice(&le32(0));
+        }
+        debug_assert_eq!(d.len(), bind_off as usize);
+        d.extend_from_slice(&bind);
+        d
+    }
+
+    #[test]
+    fn test_macho_bind_stream_attributes_per_library() {
+        // ⛔ 回归: 此前把同一份 funcs clone 给每个库 ⇒ /bin/ls 报 "3 库 × 全部
+        // 91 函数" 的伪归属, 无法做依赖面审计。
+        let imps = BinaryAnalyzer::new().parse_macho_imports(&synth_macho_bind());
+        let total: usize = imps.iter().map(|i| i.functions.len()).sum();
+        assert_eq!(imps.len(), 2, "应按 dylib 拆成 2 组");
+        assert_eq!(imps[0].library_name, "/usr/lib/libone.dylib");
+        assert_eq!(imps[1].library_name, "/usr/lib/libtwo.dylib");
+        assert_eq!(imps[0].functions, vec!["symA".to_string(), "symB".to_string()]);
+        assert_eq!(imps[1].functions, vec!["symC".to_string()]);
+        // 关键: 三个符号各归其库, 没有被复制到另一组
+        assert_eq!(total, 3, "clone-all 会得到 5 (2×2 + 1) ⇒ 本断言可证伪旧行为");
+        assert!(!imps[1].functions.contains(&"symA".to_string()), "symC 组不得含 symA");
     }
 }
