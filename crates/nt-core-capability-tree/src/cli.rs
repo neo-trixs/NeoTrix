@@ -764,9 +764,41 @@ impl CapabilityCli {
             format!("--max-to 非法: {max_to} (可用: c0compile/c1unittest/c2integrationtest/c3benchmark/c4mainpipeline/c5selfhealing/c6evolutionloop)")
         })?;
         let (eligible, blocked) = EvolutionEngine::new(&mut *registry).mature_candidates();
-        println!("[mature-candidates] eligible={} blocked={}", eligible.len(), blocked.len());
-        for (id, from, to) in &eligible {
-            println!("  PROMOTE {id} {from}→{to}");
+        // QuorumForge 熔炼: 每候选跑加权裁决, 按 (band 秩, mass 降序) 展示优先级。
+        // ⛔ 只影响展示顺序, 不改变 apply 语义 (门 + max-to 说了算)。
+        let policy = crate::nt_verdict::VerdictPolicy::default();
+        let mut ranked: Vec<(String, String, String, crate::nt_verdict::Verdict)> = eligible
+            .into_iter()
+            .map(|(id, from, to)| {
+                let v = registry
+                    .get(&id)
+                    .and_then(|n| Self::parse_constellation_level(&to).map(|t| (n, t)))
+                    .map(|(n, t)| {
+                        let ps = EvolutionEngine::promotion_positions(n, t);
+                        crate::nt_verdict::adjudicate(&ps, &policy)
+                    })
+                    .unwrap_or(crate::nt_verdict::Verdict {
+                        band: crate::nt_verdict::VerdictBand::Unsupported,
+                        affirmed: false,
+                        polarity: 0.0,
+                        dissent_ratio: 0.0,
+                        decisive_mass: 0.0,
+                    });
+                (id, from, to, v)
+            })
+            .collect();
+        ranked.sort_by(|a, b| {
+            (a.3.band.rank(), std::cmp::Reverse((a.3.decisive_mass * 1000.0) as i64))
+                .cmp(&(b.3.band.rank(), std::cmp::Reverse((b.3.decisive_mass * 1000.0) as i64)))
+        });
+        println!("[mature-candidates] eligible={} blocked={}", ranked.len(), blocked.len());
+        for (id, from, to, v) in &ranked {
+            println!(
+                "  PROMOTE {id} {from}→{to} [{} pol={:+.2} mass={:.1}]",
+                v.band.as_str(),
+                v.polarity,
+                v.decisive_mass
+            );
         }
         for (id, reason) in blocked.iter().take(20) {
             // 200 字符: id+前缀约占 90, 余量须容下完整门理由 (C5+ gate 全文约 72 字符)。
@@ -789,7 +821,7 @@ impl CapabilityCli {
         // save_registry, 本次一个也不落盘 (fail-closed, 下次重跑)。
         let mut applied = 0usize;
         let mut skipped = 0usize;
-        for (id, _, to) in &eligible {
+        for (id, _, to, _) in &ranked {
             let to_level = Self::parse_constellation_level(to).ok_or_else(|| format!("内部错误: 未知等级 {to}"))?;
             if to_level > max_level {
                 println!("  SKIPPED {id} (目标 {to} 超出 --max-to {max_to}; 需人工单点 mature)");

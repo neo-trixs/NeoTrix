@@ -1,6 +1,6 @@
 //! 演化引擎: 规划与执行 Budding/Grafting/Pruning/CrossPollination/Maturation
 
-use crate::node::{CapabilityNode, Domain, EvolutionLogEntry, EvolutionOp, NodeLayer};
+use crate::node::{CapabilityNode, ConstellationLevel, Domain, EvolutionLogEntry, EvolutionOp, NodeLayer};
 use crate::registry::{CapabilityTreeRegistry, RegistryError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -151,6 +151,101 @@ impl<'a> EvolutionEngine<'a> {
             actions: vec![EvolutionAction::Mature { node_id: node_id.clone() }],
             rationale,
         }
+    }
+
+    /// 晋升主张的证据立场 (QuorumForge 熔炼: verdict 输入)。
+    /// claim = "node 从当前升到 target"。支持项按证据种类, 反对项按风险因子。
+    /// ⛔ 权重是判断非测量, 逐条记 note 供审计 (与其 "weights are exogenous" 一致)。
+    /// ⛔ Maturation 只给弱权重 (批量晋升可刷, 119 个 C5 人人有 —— 实测结论);
+    ///    Strengthen 给强权重 (进化循环的写操作, 仅 37/119 有)。
+    /// ⛔ 空 log 不判 dormant (无记录≠无活动, 与其 unknowns-ledger 分离哲学一致);
+    ///    有记录但 90 天无动静才判 (对齐 stale_nodes)。
+    pub fn promotion_positions(
+        node: &CapabilityNode,
+        target: ConstellationLevel,
+    ) -> Vec<crate::nt_verdict::Position> {
+        use crate::nt_verdict::{Position, Stance};
+        let mut out = Vec::new();
+        for t in &node.provides {
+            out.push(Position {
+                stance: Stance::Support,
+                weight: 0.5,
+                confidence: 0.9,
+                note: format!("provides:{t}"),
+            });
+        }
+        let has_wiring = node
+            .metadata
+            .get("wiring_evidence")
+            .map(|v| v.is_string() && !v.as_str().unwrap_or("").is_empty())
+            .unwrap_or(false);
+        if has_wiring {
+            out.push(Position {
+                stance: Stance::Support,
+                weight: 1.5,
+                confidence: 0.9,
+                note: "wiring_evidence".to_string(),
+            });
+        }
+        let gated = node
+            .metadata
+            .get("evidence_gated")
+            .map(|v| v == "passed")
+            .unwrap_or(false);
+        if gated {
+            out.push(Position {
+                stance: Stance::Support,
+                weight: 1.5,
+                confidence: 0.95,
+                note: "evidence_gated=passed".to_string(),
+            });
+        }
+        let now = chrono::Utc::now();
+        for e in node.evolution_log.iter() {
+            match e.op {
+                EvolutionOp::Strengthen => {
+                    if now.signed_duration_since(e.timestamp).num_days() <= 90 {
+                        out.push(Position {
+                            stance: Stance::Support,
+                            weight: 1.0,
+                            confidence: 0.9,
+                            note: "recent-strengthen".to_string(),
+                        });
+                    }
+                }
+                EvolutionOp::Maturation => {
+                    out.push(Position {
+                        stance: Stance::Support,
+                        weight: 0.3,
+                        confidence: 0.8,
+                        note: "promotion-history(weak: bulk-promotable)".to_string(),
+                    });
+                }
+                _ => {}
+            }
+        }
+        // 反对: 有历史但 90 天无动静 (dormant)。
+        if let Some(latest) = node.evolution_log.iter().map(|e| e.timestamp).max() {
+            if now.signed_duration_since(latest).num_days() > 90 {
+                out.push(Position {
+                    stance: Stance::Contradict,
+                    weight: 1.0,
+                    confidence: 0.7,
+                    note: "dormant-90d".to_string(),
+                });
+            }
+        }
+        // 反对: C2+ 无 dependents (未被集成)。"dependents 是设计依赖非运行接线"
+        // (D16) —— 此处仅作"无人用"弱信号, 非接线证明。
+        if node.dependents.is_empty() && target as u8 >= 2 {
+            out.push(Position {
+                stance: Stance::Contradict,
+                weight: 1.0,
+                confidence: 0.6,
+                note: "unintegrated(no-dependents)".to_string(),
+            });
+        }
+        out
     }
 
     /// 晋升候选扫描: 对每个可晋升节点在**内存副本**上试执行 Mature, 门本身做裁判。

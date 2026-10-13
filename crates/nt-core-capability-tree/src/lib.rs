@@ -15,6 +15,7 @@ pub mod epistemic;
 pub mod node;
 pub mod registry;
 pub mod evolution;
+pub mod nt_verdict;
 pub mod cli;
 pub mod serialize;
 pub mod fusion;
