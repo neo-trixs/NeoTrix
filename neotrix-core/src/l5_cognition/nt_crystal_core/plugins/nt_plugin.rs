@@ -365,6 +365,39 @@ impl PluginRegistry {
             .collect()
     }
 
+    /// **工具集裁切**（P2-13 陷阱 03「状态膨胀」/ 低延迟 04「上下文剪枝」）：
+    /// 按插件的 `tool_scope` 从全量工具表中裁出只与该插件职责相关的子集。
+    ///
+    /// `available` = 全量工具表（如 `["search", "bash", "read_file", ...]`）。
+    /// ⛔ `tool_scope` 为空 ⇒ 返回**空列表**，不是全量：
+    ///    未声明作用域 = 未定义职责 ⇒ 注入全量正是"稀释关键指令"的成因（陷阱 03）。
+    pub fn pruned_toolset(&self, id: &str, available: &[String]) -> Vec<String> {
+        match self.map.get(id) {
+            None => Vec::new(), // 未登记 ⇒ 无工具（fail-closed）
+            Some(rec) if rec.tool_scope.is_empty() => Vec::new(),
+            Some(rec) => available
+                .iter()
+                .filter(|t| rec.tool_scope.iter().any(|s| s == *t))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// **投机守卫**（P2-12 低延迟 02「投机执行与乱序调度」）：
+    /// 判断某插件当前是否允许投机触发；返回 `Ok(())` = 可投机，
+    /// `Err(原因)` = 禁止（含未登记 / 非只读两种）。
+    ///
+    /// ⛔ 本函数只做**准入判定**，不执行投机本身（执行属调度层）。
+    /// ⛔ 零副作用回滚是投机的前置契约，由调用方通过 `speculation_safe()`
+    ///    声明为只读来保证；本函数不代替声明。
+    pub fn speculate_gate(&self, id: &str) -> Result<(), String> {
+        match self.map.get(id) {
+            None => Err(format!("plugin '{id}' not registered")),
+            Some(rec) if rec.speculation_safe => Ok(()),
+            Some(_) => Err(format!("plugin '{id}' not speculation_safe (has side effects)")),
+        }
+    }
+
     /// 组合闭包校验（fail-closed）：每个已登记插件的配方原料必须都已登记，
     /// 且依赖图无环。返回问题列表（空 = 闭包健康，可自由组合）。
     pub fn composition_problems(&self) -> Vec<String> {
@@ -857,5 +890,39 @@ mod plugin_registry_tests {
         reg.register(&FullContractPlugin { id: "dep", speculation: false, scopes: vec![], contract: "", fanout: false })
             .unwrap();
         assert_eq!(reg.fan_out_safe_ids(), vec!["indep".to_string()]);
+    }
+
+    // ── P2-12 投机守卫 / P2-13 工具集裁切 ─────────────────────────
+
+    fn mktool(id: &'static str, spec: bool, scopes: Vec<&'static str>) -> FullContractPlugin {
+        FullContractPlugin { id, speculation: spec, scopes, contract: "", fanout: true }
+    }
+
+    #[test]
+    fn speculate_gate_rejects_side_effecting_and_unknown() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&mktool("ro", true, vec![])).unwrap();
+        reg.register(&mktool("rw", false, vec![])).unwrap();
+        assert!(reg.speculate_gate("ro").is_ok());
+        let err = reg.speculate_gate("rw").unwrap_err();
+        assert!(err.contains("not speculation_safe"), "{err}");
+        let missing = reg.speculate_gate("ghost").unwrap_err();
+        assert!(missing.contains("not registered"), "{missing}");
+    }
+
+    #[test]
+    fn pruned_toolset_filters_by_scope_and_rejects_unscoped() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&mktool("scoped", false, vec!["search", "read"])).unwrap();
+        reg.register(&mktool("unscoped", false, vec![])).unwrap();
+        let all: Vec<String> = ["search", "bash", "read", "write"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(reg.pruned_toolset("scoped", &all), vec!["search".to_string(), "read".to_string()]);
+        // ⛔ 未声明 scope ⇒ 空而非全量（全量注入正是稀释成因）
+        assert!(reg.pruned_toolset("unscoped", &all).is_empty());
+        // 未登记 ⇒ 空（fail-closed）
+        assert!(reg.pruned_toolset("ghost", &all).is_empty());
     }
 }
