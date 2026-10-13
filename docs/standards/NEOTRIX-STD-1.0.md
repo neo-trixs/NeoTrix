@@ -2,6 +2,7 @@
 
 > **Status**: Canonical (标准版) | **Date**: 2026-09-21 | **Supersedes**: all prior rule lists as normative source
 > **v1.0.1**: +§0.1 Precedence — 意识指导为先 (SIM-16).
+> **v1.0.13**: +NTS-G17 — narrow/broad 评估区分 + 门链联合失效率（arxiv 2609.15802 熔炼，无代码）.
 > **v1.0.12**: +NTS-G16 — R-P171–178 park 落地 NT-STD-1.1 OSINT domain annex（SIM-57）.
 > **v1.0.11**: NTS-G15 — SUSPENDED 条目诚实归档（SIM-56）.
 > **v1.0.10**: 迁移后硬编码路径全量扫描.
@@ -454,3 +455,14 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
 
   ⛔ 不得把本附录引用当作「OSINT 能力已建成」的宣称（R-GRAN-1：读签名 ≠ 读调用点）。
   [Verify: `test -f docs/standards/NT-STD-1.1-OSINT.md` && grep -c "GROUNDED" docs/standards/NT-STD-1.1-OSINT.md` ≥ 5]
+
+---
+
+## v1.0.13 patch — narrow/broad 评估区分 + 门链联合失效率（2026-10-13）
+
+> 变更类型：patch（概念先行，不改既有条款语义）。来源：arxiv 2609.15802 熔炼（无代码、无实测数据）。
+
+- **NTS-G17** narrow/broad 评估区分 + 门链联合失效率。(a) 门在窄指标上绿（narrow）不得直接宣称为宽目标上有效（broad），此为门绿≠有效（L8）的经济学表述；门绿报告 MUST 同时声明窄指标口径与宽目标边界，缺任一者视为无效证据。
+  [Verify: `grep -c "narrow" docs/standards/NEOTRIX-STD-1.0.md` ≥ 1 && `grep -c "broad" docs/standards/NEOTRIX-STD-1.0.md` ≥ 1]
+  (b) 门链串联时总漏报服从乘积关系（单门绿不稀释他门漏报）；门链全绿时 MUST 报告联合置信度，暂无数据时 MUST 明示"未计算"，⛔ 不得编造数字填充。
+  [Verify: `grep -c "未计算" docs/standards/NEOTRIX-STD-1.0.md` ≥ 1]
