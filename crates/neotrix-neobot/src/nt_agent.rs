@@ -2526,7 +2526,7 @@ fn execute_pdf_ground_text(
     // —— 类型不匹配（expected String, found ToolResult），且语义双重截断。
     // 正确写法与其余 4 个调用点一致：直接返回 truncate_output 的结果
     // （截断判定与 `truncated` 标记由该函数统一负责，不要在外面重复算）。
-    Ok(truncate_output(report.render(&query), true))
+    Ok(truncate_output(call.name.as_str(), report.render(&query), true))
 }
 
 /// agent 侧 bash 执行（P0 审计 F2 加固版）：///
@@ -2603,7 +2603,7 @@ fn execute_bash(
                 )
                 .into_owned();
                 text.push_str("\n[neobot] bash timed out after 60s and was killed");
-                return Ok(truncate_output(text, false));
+                    return Ok(truncate_output(call.name.as_str(), text, false));
             }
             None => {
                 // 检查点 C3：睡之前问一次。放在 sleep **之前**才有亚秒级
@@ -2620,7 +2620,7 @@ fn execute_bash(
                     .into_owned();
                     text.push_str("\n[neobot] stopped by user");
                     // `ok=false`：这一条**没有**跑完，如实说没跑完。
-                    return Ok(truncate_output(text, false));
+                return Ok(truncate_output(call.name.as_str(), text, false));
                 }
                 std::thread::sleep(Duration::from_millis(50))
             }
@@ -2639,7 +2639,7 @@ fn execute_bash(
         let stderr = String::from_utf8_lossy(&stderr_bytes);
         text.push_str(&stderr);
     }
-    Ok(truncate_output(text, status.success()))
+    Ok(truncate_output(call.name.as_str(), text, status.success()))
 }
 
 fn execute_read(
@@ -2657,7 +2657,7 @@ fn execute_read(
         )));
     }
     let content = std::fs::read_to_string(&full)?;
-    let mut result = truncate_output(content.clone(), true);
+    let mut result = truncate_output(call.name.as_str(), content.clone(), true);
     // 读也记账（只记元信息，不记内容——内容回放没意义，路径才有）。
     if let Err(err) = sink.read(&path, content.len()) {
         crate::nt_changes::note_journal_failure(&mut result, err);
@@ -2805,7 +2805,7 @@ fn join_workspace(workspace: &Path, rel: &str) -> Result<std::path::PathBuf, NtB
 /// ⇒ 这里改成 errors-first 可逆蒸馏（与 `nt_output_distill` 同源）：
 ///   错误行前置、尾部 3 行（exit code / 摘要）享 20% 预留、其余按预算装入、
 ///   省略处打 `[ref#1]` 标记，全量原文仍在 `steps` 表。
-fn truncate_output(text: String, ok: bool) -> ToolResult {
+fn truncate_output(tool: &str, text: String, ok: bool) -> ToolResult {
     if text.len() <= OUTPUT_CAP {
         return ToolResult {
             ok,
@@ -2816,7 +2816,11 @@ fn truncate_output(text: String, ok: bool) -> ToolResult {
     // ⚠️ 预算按 token 算，不是字节：8 KiB 的中文 ≈ 2730 token，
     // 而 8 KiB 的 ASCII ≈ 2048 token ⇒ 用字节当 token 会高估中文的可用量。
     let budget_tokens = OUTPUT_CAP / 4;
-    let distilled = crate::nt_output_distill::distill_output(&text, budget_tokens);
+    // RTK（2026-10-13 P1-RTK2）：按工具类型预重写（删模型用不上的字节），
+    // 再走蒸馏硬预算。⛔ 小输出原样透传（上面 early return）⇒ 既有行为不变，
+    // 只在大输出路径上叠加。统计（rtk.saved/命中规则）暂不落账 —— 记 P1-RTK3。
+    let (pre, _rtk) = crate::nt_output_distill::prewrite_tool_output(tool, &text);
+    let distilled = crate::nt_output_distill::distill_output(&pre, budget_tokens);
     ToolResult {
         ok,
         output: distilled,
@@ -3530,6 +3534,30 @@ mod tests {
             !err.contains("unknown tool"),
             "★ 禁用≠不存在, 不得报 unknown tool: {err}"
         );
+    }
+
+    /// P1-RTK2（2026-10-13）：`truncate_output` 真的走了 RTK 预重写 ——
+    /// 不能只靠「prewrite 单测过」就算数。判据：超大 git diff 进
+    /// `truncate_output`，出来的文本里 `index ` 哈希行必须已经没了
+    /// （R2 生效），且 `truncated=true`。
+    #[test]
+    fn truncate_output走rtk预重写() {
+        let mut diff = String::from("diff --git a/big b/big\nindex 111..222 100644\n");
+        for i in 0..400 {
+            diff.push_str(&format!("+added line {i} with padding padding padding\n"));
+        }
+        assert!(
+            diff.len() > super::OUTPUT_CAP,
+            "输入必须超 OUTPUT_CAP，否则走原样透传，测不到接线"
+        );
+        let out = super::truncate_output("git diff", diff, true);
+        assert!(out.truncated, "超大输入必须标记 truncated");
+        let head: String = out.output.chars().take(300).collect();
+        assert!(
+            !out.output.contains("index "),
+            "★ R2 没生效 = RTK 接线是假的: {head:?}"
+        );
+        assert!(out.ok);
     }
 
     #[test]
