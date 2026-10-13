@@ -3,7 +3,7 @@
 # 本文件**不存快照正文**，只存「判据 + 去哪读」。各族的真源注册表保持唯一，
 # 本清单是唯一聚合入口——新增/删除插件不改这里，改各族真源后此处自动跟随。
 #
-# 生成：2026-10-13（LAYOUT-CONSOLIDATION 阶 0 产出）
+# 生成：2026-10-13（PLUGIN-ARCHITECTURE §1 阶 0 产出；前身 LAYOUT-CONSOLIDATION 已熔入总纲）
 # 消费方：nt_locate / nt_find / 人工排查 / 后续门（如 check-plugin-manifest.sh）
 #
 # ── 指针守恒纪律 ────────────────────────────────────────────────────────────
@@ -98,7 +98,7 @@ description = "CI/提交门 + nt_* 工具集；不属插件族，但同属可执
 gates_registry = "scripts/gate-registry.tsv"   # 门登记表（gate/class/probe/rc/note）
 gate_count = 41              # 实测 `ls scripts/check-*.sh | wc -l`（2026-10-13；C5 校验此值。40→41 因新增本门自己的 check-plugin-manifest.sh 包装）
 tools_dir = "scripts/ops/"   # nt_* 工具集（110 py / 20 sh / 29 mjs）
-probes_dir = "scripts/probes/" # check 脚本子集（待去重，见 LAYOUT-CONSOLIDATION 阶 1）
+probes_dir = "scripts/probes/" # 非空门证明探针（diff 证伪重复说，不可去重，见 PLUGIN-ARCHITECTURE §5-D1）
 gate_satisfiability_gate = "scripts/check-gate-satisfiable.sh"
 
 # ── 验证命令（人工或后续门使用）────────────────────────────────────────────
