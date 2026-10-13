@@ -864,203 +864,253 @@
   "skill_index": {
     "nt_multimodal/nt_multimodal": {
       "category": "nt_multimodal",
-      "file": "nt_multimodal/SKILL.md"
+      "file": "nt_multimodal/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/SKILL.md"
+      "file": "architecture-auditor/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/diagnose": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/diagnose/SKILL.md"
+      "file": "architecture-auditor/diagnose/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/domain-modeling": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/domain-modeling/SKILL.md"
+      "file": "architecture-auditor/domain-modeling/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/grill-me": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/grill-me/SKILL.md"
+      "file": "architecture-auditor/grill-me/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/improve-architecture": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/improve-architecture/SKILL.md"
+      "file": "architecture-auditor/improve-architecture/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/observability": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/observability/SKILL.md"
+      "file": "architecture-auditor/observability/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/performance": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/performance/SKILL.md"
+      "file": "architecture-auditor/performance/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/tdd": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/tdd/SKILL.md"
+      "file": "architecture-auditor/tdd/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/testing": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/testing/SKILL.md"
+      "file": "architecture-auditor/testing/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/zoom-out": {
       "category": "architecture-auditor",
-      "file": "architecture-auditor/zoom-out/SKILL.md"
+      "file": "architecture-auditor/zoom-out/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config": {
       "category": "config",
-      "file": "config/SKILL.md"
+      "file": "config/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config/cliff": {
       "category": "config",
-      "file": "config/cliff/SKILL.md"
+      "file": "config/cliff/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config/deny": {
       "category": "config",
-      "file": "config/deny/SKILL.md"
+      "file": "config/deny/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config/env": {
       "category": "config",
-      "file": "config/env/SKILL.md"
+      "file": "config/env/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config/gitleaks": {
       "category": "config",
-      "file": "config/gitleaks/SKILL.md"
+      "file": "config/gitleaks/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config/package": {
       "category": "config",
-      "file": "config/package/SKILL.md"
+      "file": "config/package/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "crates": {
       "category": "crates",
-      "file": "crates/SKILL.md"
+      "file": "crates/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "crates/neotrix-sysctl": {
       "category": "crates",
-      "file": "crates/neotrix-sysctl/SKILL.md"
+      "file": "crates/neotrix-sysctl/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "crates/neotrix-types": {
       "category": "crates",
-      "file": "crates/neotrix-types/SKILL.md"
+      "file": "crates/neotrix-types/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "design/design-core": {
       "category": "design",
-      "file": "design/design-core/SKILL.md"
+      "file": "design/design-core/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "design/design-audit": {
       "category": "design",
-      "file": "design/design-audit/SKILL.md"
+      "file": "design/design-audit/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "design/design-identity": {
       "category": "design",
-      "file": "design/design-identity/SKILL.md"
+      "file": "design/design-identity/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools": {
       "category": "dev-tools",
-      "file": "dev-tools/SKILL.md"
+      "file": "dev-tools/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/build-desktop": {
       "category": "dev-tools",
-      "file": "dev-tools/build-desktop/SKILL.md"
+      "file": "dev-tools/build-desktop/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/daemon-monitor": {
       "category": "dev-tools",
-      "file": "dev-tools/daemon-monitor/SKILL.md"
+      "file": "dev-tools/daemon-monitor/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/git-hook": {
       "category": "dev-tools",
-      "file": "dev-tools/git-hook/SKILL.md"
+      "file": "dev-tools/git-hook/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/launchd-service": {
       "category": "dev-tools",
-      "file": "dev-tools/launchd-service/SKILL.md"
+      "file": "dev-tools/launchd-service/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/pre-build-check": {
       "category": "dev-tools",
-      "file": "dev-tools/pre-build-check/SKILL.md"
+      "file": "dev-tools/pre-build-check/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools/project-map": {
       "category": "dev-tools",
-      "file": "dev-tools/project-map/SKILL.md"
+      "file": "dev-tools/project-map/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs": {
       "category": "docs",
-      "file": "docs/SKILL.md"
+      "file": "docs/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/adr": {
       "category": "docs",
-      "file": "docs/adr/SKILL.md"
+      "file": "docs/adr/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/agent-instructions": {
       "category": "docs",
-      "file": "docs/agent-instructions/SKILL.md"
+      "file": "docs/agent-instructions/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/architecture": {
       "category": "docs",
-      "file": "docs/architecture/SKILL.md"
+      "file": "docs/architecture/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/changelog": {
       "category": "docs",
-      "file": "docs/changelog/SKILL.md"
+      "file": "docs/changelog/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/contribution": {
       "category": "docs",
-      "file": "docs/contribution/SKILL.md"
+      "file": "docs/contribution/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/design": {
       "category": "docs",
-      "file": "docs/design/SKILL.md"
+      "file": "docs/design/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/development-rules": {
       "category": "docs",
-      "file": "docs/development-rules/SKILL.md"
+      "file": "docs/development-rules/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/domain-language": {
       "category": "docs",
-      "file": "docs/domain-language/SKILL.md"
+      "file": "docs/domain-language/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/guides": {
       "category": "docs",
-      "file": "docs/guides/SKILL.md"
+      "file": "docs/guides/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/license-exceptions": {
       "category": "docs",
-      "file": "docs/license-exceptions/SKILL.md"
+      "file": "docs/license-exceptions/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/project-overview": {
       "category": "docs",
-      "file": "docs/project-overview/SKILL.md"
+      "file": "docs/project-overview/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/security": {
       "category": "docs",
-      "file": "docs/security/SKILL.md"
+      "file": "docs/security/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs/todo": {
       "category": "docs",
-      "file": "docs/todo/SKILL.md"
+      "file": "docs/todo/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "external-absorption": {
       "category": "root",
-      "file": "external-absorption/SKILL.md"
+      "file": "external-absorption/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "productivity/caveman": {
       "category": "productivity",
-      "file": "productivity/caveman/SKILL.md"
+      "file": "productivity/caveman/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "self-health": {
       "category": "root",
-      "file": "self-health/SKILL.md"
+      "file": "self-health/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "self-iteration-agent": {
       "category": "root",
-      "file": "self-iteration-agent/SKILL.md"
+      "file": "self-iteration-agent/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "self-iteration-agent/conversation-as-os": {
       "category": "root",
-      "file": "self-iteration-agent/conversation-as-os/SKILL.md"
+      "file": "self-iteration-agent/conversation-as-os/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     },
     "design-patrol": {
       "category": "root",
-      "file": "root/design-patrol/SKILL.md"
+      "file": "root/design-patrol/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
     }
   },
   "_pruned_2026_09_29": {
@@ -1078,5 +1128,22 @@
     "removed_category": "trending",
     "reason": "trending 5 张模式卡 139 行全无 Usage/Script 段、纯元数据，其 memory-engine 卡出处 supermemory 引擎闭源（ABSORPTION-AGENT-ARCH2-2026-09-29 §证伪前提）；code-expert / law-expert 作者自标「占位，零实现」；mcp-gateway 是幻觉文档——其 Built-in Tools 的 gateway_status / add_server 在全仓 .rs 零命中。同步删除 skills/docs-architecture/（v0.21 快照）。",
     "kept_deliberately": "self-health / self-iteration-agent / external-absorption 仍不在 skill_index 内——这是设计而非遗漏，见 skill_loader.rs:97-106 的 SkillInvocationPolicy（model_invocable / user_invocable 正交）。"
+  },
+  "_plugin_record": {
+    "kind": "skill",
+    "source_of_truth": "skills/index.json",
+    "loader": "neotrix-core::skill_loader::load_skill",
+    "loader_entry": [
+      "load_skill",
+      "list_skills",
+      "search_skills",
+      "list_visible_to_model",
+      "list_visible_to_user"
+    ],
+    "gate": [
+      "scripts/check-skill-gate.sh",
+      "scripts/check-capability-manifests.sh"
+    ],
+    "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。"
   }
 }

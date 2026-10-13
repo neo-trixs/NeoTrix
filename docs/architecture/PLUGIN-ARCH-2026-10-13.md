@@ -114,11 +114,36 @@ PluginRecord = { id, kind, source_of_truth, loader, gate }
 
 | 阶 | 动作 | 风险 | 验收 |
 |---|---|---|---|
-| **P0**（1 天） | 五族统一为 `PluginRecord` 声明；`scripts/` 工具补四要素（复用 `gate-registry.tsv`）；`skills/index.json` 扩 `loader` 字段 | **零** | 五族既有门全绿；新门 `--selftest` 自证可失败 |
-| **P1** | 新增 `check-plugin-manifest.py`：验证每个 `PluginRecord.loader` 存在且被门覆盖（对齐 check_tool_entrypoints 反向链） | 低 | 死/活两态都能判对（AGENTS.md「新门先自证」） |
-| **P2**（可选） | `nt plugins list/audit` CLI（运行时可查） | 中 | 端到端冒烟：list 出所有族、audit 报「为何未装载」 |
+| **P0** ✅ | 五族统一为 `PluginRecord` 声明 | **零** | 交付：`scripts/plugin-registry.tsv`（19 条）+ `skills/index.json` 扩 `loader`（50 条）+ `_plugin_record` 元块；既有两门零回归 |
+| **P1** ✅ | 新增 `check_plugin_manifest.py` | 低 | 交付：`scripts/ops/check_plugin_manifest.py`；`--selftest` 三类违规全判红；真树 `--strict` PASS 0/19；变异 M1/M2 双双红→绿往返 |
+| **P2**（未做） | `nt plugins list/audit` CLI | 中 | 端到端冒烟 |
 
 **⛔ 每阶交付前必跑既有门五族全绿 + `nt_lock_audit.py`（若改 .rs）。**
+
+### 7.1 P0/P1 落地实况（2026-10-13）
+
+- **P0 载体**：`scripts/plugin-registry.tsv` 19 条（门 5 / 顶层工具 6 / ops 工具集 3 / 索引工具 5）。
+  ⛔ **不逐个登记 159 个 ops 工具**——用 `toolset` + glob 概括，否则 199 行表必然漂移烂尾
+  （指针守恒：逐工具审计用 `nt_find.py` 现查，不在表里存快照）。
+- **P0 skill 侧**：`skills/index.json` 的 50 条 `skill_index` 各加 `loader` +
+  `_plugin_record` 元块（`kind/source_of_truth/loader/loader_entry/gate`）。
+  ⚠️ 存量事实：`skill_index` **50 条** vs 磁盘 **62 个 SKILL.md**，差额属
+  `check-skill-gate.sh` 已知存量（advisory），**非本门职责**，见 §7.2。
+- **P1 门判据**（四条，均零假阳性）：C1 载体存在 / C2 `loader` 非空 /
+  C3 `source_of_truth` 可解析（glob 须命中≥1）/ C4 skill loader 锚点在 `skill_loader.rs` 真实存在。
+- **P1 边界（如实声明）**：⛔ **不查「loader 是否真被调用」**——那是
+  `check_tool_entrypoints.py` 反向调用链的职责，且需判 `#[cfg(test)]`（文本正则必假阳性）。
+  本门只保证「声明的锚点在代码里找得到」，**不保证被消费**。故本门**不可能**代替 P2 的运行时审计。
+- **验证纪律落地**：`--selftest` 合成夹具（tempdir，不污染工作树）三类违规全判红；
+  变异 M1（抽 loader）/ M2（改锚点）双双红→绿往返 ⇒ 门可失败，非恒绿。
+
+### 7.2 ⛔ 本轮明确**不做**的（防越界）
+
+- ❌ 不修 `check-skill-gate.sh` 的 25 缺 frontmatter / 52 缺 license 存量——属规范补齐议题，
+  与插件架构正交，批量改会 churn。
+- ❌ 不补 12 条「磁盘有、index 无」的 skill 条目——须先裁决它们是否该接入（`--adopt` 流程）。
+- ❌ 不动 `gate-registry.tsv`（5 列闭集 + `check-gate-satisfiable.sh` 按下标消费）。
+- ❌ 不改任何 `.rs` ⇒ 未跑 `nt_lock_audit.py`。
 
 ---
 
