@@ -96,6 +96,15 @@ pub trait CrystalPlugin: Send + Sync {
     fn fan_out_safe(&self) -> bool {
         false
     }
+    /// 调用配额（T1 pentagi 监督「Tool Call Limits」）：本插件单 flow 允许的
+    /// 工具调用次数上限。缺省 100（general 档）；有状态/重操作插件应覆写为
+    /// 小值（如 20 = limited 档）。0 = 禁止调用（fail-closed 到极致）。
+    ///
+    /// 配额是**预算**不是权限：`fan_out_safe` 管"能不能并行"，本方法管
+    /// "能调多少次" —— pentagi 实测小模型无配额会无限循环卡死单点。
+    fn tool_quota(&self) -> u32 {
+        100
+    }
     /// 一行人类可读摘要（上报与日志用）。
     fn summary(&self) -> String {
         format!(
@@ -142,6 +151,8 @@ pub struct PluginRecord {
     pub payload_contract: String,
     /// 扇出安全快照（P2-11）：true = 无依赖可并行；false（缺省）= 必须串行。
     pub fan_out_safe: bool,
+    /// 调用配额快照（T1）：单 flow 工具调用上限；缺省 100（general 档）。
+    pub tool_quota: u32,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -149,10 +160,25 @@ pub struct PluginRecord {
 }
 
 /// 插件注册表：id → 记录（重复 id 拒绝，后登记者不覆盖先登记者）。
+/// 另带配额台账 `quota_left`：id → 本 flow 剩余可调用次数（登记时 =
+/// `tool_quota()` 快照，`consume_quota` 递减，`reset_quota` 恢复）。
 #[derive(Debug, Default)]
 pub struct PluginRegistry {
     order: Vec<String>,
     map: HashMap<String, PluginRecord>,
+    quota_left: HashMap<String, u32>,
+}
+
+/// 配额压力三态（T1 ≈ pentagi Reflector 的"逼近引导"）：调用方据此决定
+/// 继续 / 引导优雅收尾 / 停。未登记视为 `Exhausted`（fail-closed）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuotaPressure {
+    /// 剩余 > 20%，正常继续。
+    Normal,
+    /// 剩余 ≤ 20%（>0）：调用方应引导优雅收尾，载荷为剩余次数。
+    Low(u32),
+    /// 已耗尽或未登记：禁止再调。
+    Exhausted,
 }
 
 impl PluginRegistry {
@@ -161,6 +187,7 @@ impl PluginRegistry {
         Self {
             order: Vec::new(),
             map: HashMap::new(),
+            quota_left: HashMap::new(),
         }
     }
 
@@ -172,6 +199,9 @@ impl PluginRegistry {
             return Err(format!("crystal plugin '{id}' already registered"));
         }
         self.order.push(id.clone());
+        // 配额台账先行：`id` 随后 move 进 record，此处必须 clone。
+        let quota = plugin.tool_quota();
+        self.quota_left.insert(id.clone(), quota);
         self.map.insert(
             id.clone(),
             PluginRecord {
@@ -197,6 +227,7 @@ impl PluginRegistry {
                     .collect(),
                 payload_contract: plugin.payload_contract().to_string(),
                 fan_out_safe: plugin.fan_out_safe(),
+                tool_quota: quota,
                 capabilities: plugin
                     .capabilities()
                     .iter()
@@ -396,6 +427,59 @@ impl PluginRegistry {
             Some(rec) if rec.speculation_safe => Ok(()),
             Some(_) => Err(format!("plugin '{id}' not speculation_safe (has side effects)")),
         }
+    }
+
+    /// **配额压力查询**（T1 pentagi 监督「Tool Call Limits」/ Reflector）：
+    /// 返回某插件本 flow 的剩余配额压力态。未登记 ⇒ `Exhausted`
+    /// （fail-closed：没登记者不许调）。
+    ///
+    /// `Low` 阈值 = 剩余 ≤ 配额 20%（`remaining * 5 <= quota`，纯整数运算）。
+    /// 调用方在 `Low` 时应引导优雅收尾（≈ Reflector 逼近上限时的行为）。
+    pub fn quota_pressure(&self, id: &str) -> QuotaPressure {
+        let (quota, left) = match (self.map.get(id), self.quota_left.get(id)) {
+            (Some(rec), Some(l)) => (rec.tool_quota, *l),
+            _ => return QuotaPressure::Exhausted,
+        };
+        if left == 0 {
+            QuotaPressure::Exhausted
+        } else if left * 5 <= quota {
+            QuotaPressure::Low(left)
+        } else {
+            QuotaPressure::Normal
+        }
+    }
+
+    /// **消费一次配额**：剩余 > 0 则减一并返回剩余数；已耗尽 ⇒ `Err`；
+    /// 未登记 ⇒ `Err`（fail-closed）。调用方每次真实调用插件前调一次。
+    pub fn consume_quota(&mut self, id: &str) -> Result<u32, String> {
+        match self.quota_left.get_mut(id) {
+            None => Err(format!("plugin '{id}' not registered")),
+            Some(left) if *left == 0 => Err(format!("plugin '{id}' quota exhausted")),
+            Some(left) => {
+                *left -= 1;
+                Ok(*left)
+            }
+        }
+    }
+
+    /// **重置配额**：新 flow 开始时把某插件剩余恢复为登记快照。
+    /// 未登记 ⇒ `Err`（fail-closed）。
+    pub fn reset_quota(&mut self, id: &str) -> Result<(), String> {
+        match (self.map.get(id), self.quota_left.get_mut(id)) {
+            (Some(rec), Some(left)) => {
+                *left = rec.tool_quota;
+                Ok(())
+            }
+            _ => Err(format!("plugin '{id}' not registered")),
+        }
+    }
+
+    /// 配额审计表：列出全部已登记插件的 `(id, quota)`（按登记顺序）。
+    pub fn quota_map(&self) -> Vec<(String, u32)> {
+        self.order
+            .iter()
+            .filter_map(|id| self.map.get(id).map(|r| (id.clone(), r.tool_quota)))
+            .collect()
     }
 
     /// 组合闭包校验（fail-closed）：每个已登记插件的配方原料必须都已登记，
@@ -924,5 +1008,92 @@ mod plugin_registry_tests {
         assert!(reg.pruned_toolset("unscoped", &all).is_empty());
         // 未登记 ⇒ 空（fail-closed）
         assert!(reg.pruned_toolset("ghost", &all).is_empty());
+    }
+
+    // ── T1 调用配额（pentagi Tool Call Limits） ──────────────────────
+
+    struct QuotaPlugin {
+        id: &'static str,
+        quota: u32,
+    }
+
+    impl CrystalPlugin for QuotaPlugin {
+        fn plugin_id(&self) -> &'static str {
+            self.id
+        }
+        fn plugin_version(&self) -> &'static str {
+            "0.1.0"
+        }
+        fn capabilities(&self) -> Vec<&'static str> {
+            vec!["ping"]
+        }
+        fn tool_quota(&self) -> u32 {
+            self.quota
+        }
+    }
+
+    #[test]
+    fn tool_quota_defaults_to_general_tier() {
+        // 缺省 100（general 档）；覆写生效；登记快照两者。
+        let mut reg = PluginRegistry::new();
+        reg.register(&FullContractPlugin { id: "g", speculation: false, scopes: vec![], contract: "", fanout: false })
+            .unwrap();
+        reg.register(&QuotaPlugin { id: "l", quota: 20 }).unwrap();
+        assert_eq!(
+            reg.quota_map(),
+            vec![("g".to_string(), 100), ("l".to_string(), 20)]
+        );
+    }
+
+    #[test]
+    fn consume_quota_decrements_and_exhausts() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&QuotaPlugin { id: "q", quota: 3 }).unwrap();
+        assert_eq!(reg.consume_quota("q"), Ok(2));
+        assert_eq!(reg.consume_quota("q"), Ok(1));
+        assert_eq!(reg.consume_quota("q"), Ok(0));
+        let err = reg.consume_quota("q").unwrap_err();
+        assert!(err.contains("exhausted"), "{err}");
+        let missing = reg.consume_quota("ghost").unwrap_err();
+        assert!(missing.contains("not registered"), "{missing}");
+    }
+
+    #[test]
+    fn quota_pressure_transitions_normal_low_exhausted() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&QuotaPlugin { id: "q", quota: 10 }).unwrap();
+        assert_eq!(reg.quota_pressure("q"), QuotaPressure::Normal);
+        // 消费 8 次 → 剩余 2 ≤ 20% → Low(2)
+        for _ in 0..8 {
+            reg.consume_quota("q").unwrap();
+        }
+        assert_eq!(reg.quota_pressure("q"), QuotaPressure::Low(2));
+        // 耗尽 → Exhausted；未登记 → Exhausted（fail-closed）
+        reg.consume_quota("q").unwrap();
+        reg.consume_quota("q").unwrap();
+        assert_eq!(reg.quota_pressure("q"), QuotaPressure::Exhausted);
+        assert_eq!(reg.quota_pressure("ghost"), QuotaPressure::Exhausted);
+    }
+
+    #[test]
+    fn reset_quota_restores_snapshot() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&QuotaPlugin { id: "q", quota: 5 }).unwrap();
+        reg.consume_quota("q").unwrap();
+        reg.consume_quota("q").unwrap();
+        assert_eq!(reg.quota_pressure("q"), QuotaPressure::Normal);
+        reg.reset_quota("q").unwrap();
+        assert_eq!(reg.consume_quota("q"), Ok(4));
+        let missing = reg.reset_quota("ghost").unwrap_err();
+        assert!(missing.contains("not registered"), "{missing}");
+    }
+
+    #[test]
+    fn zero_quota_means_no_calls() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&QuotaPlugin { id: "z", quota: 0 }).unwrap();
+        assert_eq!(reg.quota_pressure("z"), QuotaPressure::Exhausted);
+        let err = reg.consume_quota("z").unwrap_err();
+        assert!(err.contains("exhausted"), "{err}");
     }
 }

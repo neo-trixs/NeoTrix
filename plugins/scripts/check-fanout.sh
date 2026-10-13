@@ -8,10 +8,16 @@
 # 插件并行 = 数据竞争。
 #
 # 本仓已有 `fan_out_safe()` 契约（CrystalPlugin trait）+ `fan_out_safe_ids()`
-# 注册表查询。本门守的是**契约与实现一致**：
+# 注册表查询 + T1 `tool_quota()` 配额（pentagi Tool Call Limits 熔炼）。
+# 本门守的是**契约与实现一致**：
 #   G1 注册表非空（有已登记插件）
 #   G2 `fan_out_safe_ids()` 返回非空（至少一个插件可并行）
 #   G3 不可并行插件被正确标记（`fan_out_safe = false`）
+#   G4 T1 配额机制存在（`tool_quota()` 声明 + `consume_quota()` 台账）
+#     —— 有并行无配额 = 小模型无限循环卡死单点（pentagi 实测）。
+#     判据用"签名+缺省体"（`fn tool_quota(&self) -> u32` 后两行内有 `100`），
+#     ⛔ 不用裸签名 grep（测试桩签名与 trait 完全相同，会误匹配而假阴性；
+#     check-state-hygiene G1 曾因裸词匹配 payload_contract_map 假阴性）。
 #
 # ## 用法
 #
@@ -71,6 +77,20 @@ run_checks() {
     echo "G3: ok fan_out_safe 字段存在"
   fi
 
+  # G4 T1 配额机制存在（声明 + 台账缺一不可）
+  # 判据用"签名+缺省体"而非裸签名：测试桩 QuotaPlugin::tool_quota 签名与
+  # trait 完全相同（裸 grep 会误匹配测试代码而假阴性，2026-10-13 实测）。
+  # trait 缺省体是 `100`（general 档），测试桩体是 `self.quota`。
+  if ! grep -A2 "fn tool_quota(&self) -> u32" "$p" 2>/dev/null | grep -q "^ *100$"; then
+    echo "G4: FAIL CrystalPlugin::tool_quota(&self)->u32 缺省 100 未定义（无调用配额 ⇒ 小模型可无限循环）"
+    fails=$((fails+1))
+  elif ! grep -q "pub fn consume_quota(&mut self" "$p" 2>/dev/null; then
+    echo "G4: FAIL PluginRegistry::consume_quota() 未定义（有声明无台账 ⇒ 配额不可执行）"
+    fails=$((fails+1))
+  else
+    echo "G4: ok tool_quota 声明 + consume_quota 台账存在"
+  fi
+
   return $fails
 }
 
@@ -96,9 +116,14 @@ if [ "$SELFTEST" -eq 1 ]; then
   out="$(run_checks "$TMP")"; rc=$?
   echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具C: 缺 PluginRegistry ⇒ G1 判红" || { echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
+  # 夹具D：G1-G3 全有但缺配额 ⇒ G4 必须报
+  printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\npub fn fan_out_safe_ids(&self) -> Vec<String> { vec![] }\npub fan_out_safe: bool,\n' > "$TMP/$PLUGIN_RS"
+  out="$(run_checks "$TMP")"; rc=$?
+  echo "$out" | grep -q '^G4: FAIL' && echo "  ✅ 夹具D: 缺 tool_quota/consume_quota ⇒ G4 判红" || { echo "  ❌ 夹具D 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+
   echo "=== SELFTEST 结论 ==="
   if [ "$ok_all" -eq 1 ]; then
-    echo "PASS：三类违规均被判红 ⇒ 门可失败，可上线"
+    echo "PASS：四类违规均被判红 ⇒ 门可失败，可上线"
     exit 0
   fi
   echo "FAIL：存在判不红的违规 ⇒ ⛔ 不得上线"
