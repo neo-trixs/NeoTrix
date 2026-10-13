@@ -101,3 +101,58 @@ EXIT:0
 - `nt_worktree_gate.sh check` exit code：**0**
 - 本会话**未改任何 `.rs`** ⇒ 无需 `nt_lock_audit.py` 重跑；未跑 `cargo xl`（无 Rust 改动）
 - 无门红。他窗 WIP 120 处未提交（neobot/bin 等），与本会话零重叠
+
+---
+
+## 9. 追加：P0/P1 实施（2026-10-13 第二阶段）
+
+用户「继续推进 P0/P1 的实施」后已交付并提交 `244c28a91`。
+
+### 9.1 P0（零风险，facade 归位）
+
+- **新增** `scripts/plugin-registry.tsv`：19 条 `PluginRecord{id,kind,source_of_truth,loader,gate}`，
+  覆盖 scripts 族（门 5 / 顶层工具 6 / ops 工具集 3 / 索引工具 5）。
+  ⛔ **不逐个登记 159 个 ops 工具**——用 `toolset` + glob 概括（理由：199 行表必然漂移烂尾；
+  指针守恒：逐工具审计用 `nt_find.py`/`nt_locate.py` 现查，不在表存快照）。
+  ⛔ **不动 `gate-registry.tsv`**（5 列闭集 + `check-gate-satisfiable.sh` 按列下标消费，加列会破坏该门）。
+- **`skills/index.json`**：50 条 `skill_index` 各加 `loader` + `_plugin_record` 元块
+  （`kind/source_of_truth/loader/loader_entry/gate`）。
+- **零回归**：`check-capability-manifests.sh` / `check-skill-gate.sh` 均 exit 0，存量 WARN 与基线一致。
+
+### 9.2 P1（新门 `scripts/ops/check_plugin_manifest.py`）
+
+- 四条判据（零假阳性）：C1 载体存在 / C2 `loader` 非空 /
+  C3 `source_of_truth` 可解析（glob 须命中 ≥1，防空 glob 假绿）/ C4 skill loader 锚点在
+  `skill_loader.rs` 真实存在。
+- ⛔ **边界如实声明**：**不查「loader 是否真被调用」**——那是 `check_tool_entrypoints.py`
+  反向调用链的职责，且需判 `#[cfg(test)]`（文本正则必假阳性，AGENTS.md R-SCAN-1）。
+  本门只保证「声明的锚点在代码里找得到」，**不保证被消费**。
+- **验证纪律落地**（AGENTS.md 2026-10-12 立规）：
+  - `--selftest` 合成夹具（tempdir，**不污染工作树**）三类违规全判红 ⇒ PASS；
+  - 变异 M1（抽掉 `tool:nt-locate` 的 loader）→ STRICT exit 1，还原 → 0；
+  - 变异 M2（`_plugin_record.loader` 改 `ghost_anchor_fn`）→ C4 判红，还原 → 0；
+  - 真树 `--strict` PASS 0 finding / 19 records。
+
+### 9.3 本轮明确**不做**（防越界）
+
+- ❌ 不修 `check-skill-gate.sh` 存量（25 缺 frontmatter / 52 缺 license）——规范补齐议题，与插件架构正交。
+- ❌ 不补 12 条「磁盘有、index 无」的 skill 条目——须先裁决是否接入（`--adopt` 流程）。
+- ❌ 不动 `gate-registry.tsv`（见 9.1）。
+- ❌ 不改任何 `.rs` ⇒ 未跑 `nt_lock_audit.py`。
+
+### 9.4 收工自查（第二阶段）
+
+- `nt_worktree_gate.sh check` exit code：**0**（3 worktree 均干净；本会话未新建）
+- 提交归属自查：`git show --name-only 244c28a91` = 恰好 4 文件，他窗 WIP（`crates/neotrix-neobot/*`
+  等）完好未卷入。⚠️ 本轮曾遇共享 index 陷阱（他窗 `nt_l5_core_bridge.rs` 混入索引），
+  用 `--only` 显式限定化解；新文件须先 `git add`（`--only` 对未跟踪文件不生效）。
+- 门状态：新门 `--strict` PASS；既有两门 exit 0；零 `.rs` 改动未跑 lock audit。
+- P2（`nt plugins list/audit` CLI）未做，待后续专项。
+
+### 9.5 本会话提交清单
+
+| 提交 | 内容 |
+|---|---|
+| `45a4a9a36` | 目录梳理 + A 档归档 + 五族清单 + AGENTS.md 更正（4 文件） |
+| `59a008323` | 整体插件架构设计（2 文件） |
+| `244c28a91` | P0/P1 实施：PluginRecord 载体 + 装载点门（4 文件） |
