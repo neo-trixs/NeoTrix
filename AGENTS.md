@@ -26,7 +26,7 @@
 
 - 分层 `l0_substrate`→`l6_meta`，模块名一律 `nt_` 前缀；层归属真源 `.neotrix/layer-map.json`，裁决表 `docs/architecture/OWNERSHIP.md`。
 - **改跨层引用的唯一合法通道是「消费方自己那层」的 facade**；走目标层 facade 无效（`neotrix::{A,B}` 不匹配 `mod::Name` 搜索式，2026-09-30 据此删掉活代码）。
-- ⛔ `neotrix-core/src/neotrix/`（129 文件）是**不参与 L0–L6 的第二棵树**且完全逃过 `check-layer-deps.sh`；`nt_jev` + `nt_crystal_core` 是**活路径**（L1 有 6 个消费者），**勿当死代码删** ——「导出 ≠ 调用」已错过 3 次。详见 `DIR-REMEDY-2026-09-28.md §2.5`。
+- ⛔ `neotrix-core/src/neotrix/` 曾是**不参与 L0–L6 的第二棵树**（2026-09-28 实测 129 文件，完全逃过 `check-layer-deps.sh`）；2026-09-30 B 方案回流后**仅剩 1 个 re-export 门面**（`mod.rs`，40 行，真身已迁至 L0–L6 各层）。`nt_jev` + `nt_crystal_core` 仍是**活路径**（L1 有 6 个消费者），**勿当死代码删** ——「导出 ≠ 调用」已错过 3 次。详见 `DIR-REMEDY-2026-09-28.md §2.5`。
 - ⚠️ **同名 ≠ 同一符号**（换错了 `cargo check` 不报错）；门**分不清字符串字面量**；批量改道须自查有无改到注释行。详见 `RUST-STANDARDS.md §17`。
 - 唯一图纸 `NEOTRIX-MASTER-BLUEPRINT.md`（D-00~D-16）· 架构现状 `ARCHITECTURE.md` §13 起 · 模块台账 `ARCHITECTURE-MAP-ROADMAP-V2.md` §11 起。
 
@@ -71,7 +71,7 @@
 - **模块台账** `ARCHITECTURE-MAP-ROADMAP-V2.md` —— **2026-09-29 已拆分，只留 §11 起的事实对账层**（可再生实测值）。更新规则 **R-P199**，口径限 `neotrix-core` L1–L6；`neobot` 独立 crate 不占 L 层故不进 ⇒ 见 `ABSORPTION-DSH-SIDEBAR-IM.md`。
 
 **三条血泪教训（照抄结论，不照抄数字）**：
-- `DIR-REMEDY-2026-09-28.md` §2.5：`neotrix-core/src/neotrix/`（129 文件）是**不参与 L0–L6 的第二棵树**且完全逃过 `check-layer-deps.sh`；解法是**层归属显式化**（`layer-map.json`）而非搬目录。其 §2.5 记录 `nt_jev` + `nt_crystal_core` 是**活路径**（L1 有 6 个消费者），**勿当死代码删** ——「导出 ≠ 调用」已错过 3 次。
+- `DIR-REMEDY-2026-09-28.md` §2.5：`neotrix-core/src/neotrix/` 曾是**不参与 L0–L6 的第二棵树**（129 文件，逃过 `check-layer-deps.sh`）；解法是**层归属显式化**（`layer-map.json`）而非搬目录。2026-09-30 回流后仅剩 re-export 门面（`mod.rs` 40 行）。`nt_jev` + `nt_crystal_core` 仍是**活路径**（L1 有 6 个消费者），**勿当死代码删** ——「导出 ≠ 调用」已错过 3 次。
 - `LESSONS-20260929-checked-is-not-verified.md`：`nt_judge.rs` 标注「EVO-02 mu 式」，但 `qybaihe/mu` 自己的回测显示 **admission/chunk 准入是它成本最高（54% token）、收益为零（2412 块 drop 0 个）**。⇒ `handoff-evo-20260926.md:68` 把 admission 列 P0 的表述需改判。**我们是无 I/O 的纯规则实现，故那些数字不适用，但方法论要抄。**
 - 8 档 `LESSONS-*` 的元教训统一是：**任何「X 是好的/坏的」断言都要问「我是在哪个环境里验证的」；答「我的工作树」就等于还没有证据。**
 - ⭐ 2026-10-07 第 9 档的元教训补一条：**证据的粒度决定结论的粒度** —— 一条 grep 命中只能支持「存在某符号」，**不能**支持「机制缺失」「槽位为空」「模块重名」这类**关于整体的**断言。

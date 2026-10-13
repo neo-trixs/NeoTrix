@@ -1,0 +1,118 @@
+# 统一插件清单（薄索引 · 指针守恒）
+#
+# 本文件**不存快照正文**，只存「判据 + 去哪读」。各族的真源注册表保持唯一，
+# 本清单是唯一聚合入口——新增/删除插件不改这里，改各族真源后此处自动跟随。
+#
+# 生成：2026-10-13（LAYOUT-CONSOLIDATION 阶 0 产出）
+# 消费方：nt_locate / nt_find / 人工排查 / 后续门（如 check-plugin-manifest.sh）
+#
+# ── 指针守恒纪律 ────────────────────────────────────────────────────────────
+# 1. 本文件只列族 + 真源路径 + 枚举方法 + 门，不复制 skills/index.json 或
+#    capability_systems.toml 的条目正文 ⇒ 零第二真源。
+# 2. 路径全部相对仓库根；门校验存在性即可，不需要解析正文。
+# 3. 某族真源消失 ⇒ 对应门报红（不静默通过）。
+
+schema_version = 1
+generated = "2026-10-13"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 族 1：晶体内核插件（Rust 模块，编译期插件）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.crystal_kernel_plugins]
+id = "crystal_kernel_plugins"
+kind = "rust-module"
+description = "nt_crystal_core 下的孵化位插件；内核禁引 plugins::，插件可引内核（方向律）"
+registry = "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/"   # 目录即注册表
+enumeration = "ls plugins/*.rs（排除 mod.rs）+ plugins/modules/*.rs"
+count_top_level = 31        # 实测 2026-10-13（不含 mod.rs）
+count_modules = 6          # 实测 2026-10-13（不含 modules/mod.rs）
+gate = "scripts/check-crystal-plugins.sh"
+gate_judgement = "G1 内核禁引 plugins:: / G2 插件须声明 / G3 兼容层 pub use"
+adrs = ["docs/architecture/ADR-HUB-UNIFIED-HOTPLUG-2026-10-13.md"]
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 族 2：能力插件（spine 运行时真源，发现/派发）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.capability_plugins]
+id = "capability_plugins"
+kind = "runtime-capability"
+description = "以 Spine 为唯一真源的能力发现/派发；宿主 nt-crystal-serve；契约 plugin::<name>"
+registry = "crates/nt-core-capability-tree/src/spine.rs"   # 真源 Spine 结构体
+adjudication_ledger = "config/capability_systems.toml"  # 13 套体系裁决台账（spine/active/bridge-only/dormant/deprecated）
+manifest_dir_source = "crates/neotrix-neobot/src/nt_plugins.rs"
+gate = "scripts/ops/capability_inventory_gate.py"
+gate_judgement = "锚符号存在性 + disposition 闭集 + evidence 必填（不查消费者数）"
+adrs = ["docs/architecture/ADR-HUB-UNIFIED-HOTPLUG-2026-10-13.md"]
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 族 3：外部 CLI 插件（descriptor 驱动，热插拔）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.external_cli_plugins]
+id = "external_cli_plugins"
+kind = "descriptor-json"
+description = "JSON descriptor 落盘到插件目录即被发现；仅消费 mode: interactive"
+registry = "$NEOTRIX_PLUGINS_DIR 或 ~/.config/neotrix/plugins/*.json"   # 目录即注册表
+enumeration = "read_dir + serde_json 反序列化 ExternalCliPlugin"
+count = "动态（本机不入库，运行时枚举）"
+real_source = "neotrix-core/src/l1_action/nt_act/nt_act_dev_tools/external_cli_plugins.rs"
+gate = "scripts/check-cli-plugin-descriptors.sh"
+gate_judgement = "必填字段/未知字段/mode 枚举/可解析/防空转/探活（从 Rust struct 正则抽判据）"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 族 4：OpenCode Agent 插件（opencode 宿主 subagent）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.opencode_agents]
+id = "opencode_agents"
+kind = "opencode-agent-md"
+description = "opencode CLI 项目级 subagent 定义（frontmatter + system prompt）"
+registry = ".opencode/agent/"   # 目录即注册表
+enumeration = "ls .opencode/agent/*.md"
+count = 4                    # 实测 2026-10-13
+members = ["nt-core", "debug", "build", "review"]
+sdk = ".opencode/node_modules/@opencode-ai/plugin"
+gate = "scripts/check-agent-config.sh"
+gate_judgement = "C1 工件模板在位 / C2 REVIEW.md 在位 / C3 引用完整性"
+core_agent = "nt-core"       # = ConsciousnessCore 元认知代理
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 族 5：Skills（技能，主代码加载）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.skills]
+id = "skills"
+kind = "skill-md"
+description = "SKILL.md 技能定义；主代码 skill_loader/skill_registry 加载"
+registry = "skills/"         # 目录即注册表
+manifest = "skills/index.json"   # 唯一技能清单（version/categories/skill_index/triggers/dependencies）
+enumeration = "find skills -name SKILL.md"
+count = 62                   # 实测 2026-10-13
+gate = "scripts/check-skill-gate.sh"
+consumer = "neotrix-core/src/skill_loader.rs + skill_registry.rs"
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 脚本层（门 + 工具集；非「插件」但同属可执行资产，统一索引备查）
+# ═══════════════════════════════════════════════════════════════════════════
+[family.scripts]
+id = "scripts"
+kind = "gates-and-tools"
+description = "CI/提交门 + nt_* 工具集；不属插件族，但同属可执行资产"
+gates_registry = "scripts/gate-registry.tsv"   # 门登记表（gate/class/probe/rc/note）
+gate_count = 50              # 实测 check-*.sh（scripts/ 顶层）
+tools_dir = "scripts/ops/"   # nt_* 工具集（110 py / 20 sh / 29 mjs）
+probes_dir = "scripts/probes/" # check 脚本子集（待去重，见 LAYOUT-CONSOLIDATION 阶 1）
+gate_satisfiability_gate = "scripts/check-gate-satisfiable.sh"
+
+# ── 验证命令（人工或后续门使用）────────────────────────────────────────────
+# 全族健康检查（应全绿）：
+#   bash scripts/check-crystal-plugins.sh --strict
+#   bash scripts/check-cli-plugin-descriptors.sh --strict
+#   bash scripts/check-agent-config.sh
+#   bash scripts/check-gate-satisfiable.sh
+#   python3 scripts/ops/check_capability_inventory.sh
+#   bash scripts/check-skill-gate.sh
+# 本清单指针存在性：
+#   test -d neotrix-core/src/l5_cognition/nt_crystal_core/plugins/
+#   test -f crates/nt-core-capability-tree/src/spine.rs
+#   test -f config/capability_systems.toml
+#   test -d .opencode/agent/
+#   test -f skills/index.json
+#   test -f scripts/gate-registry.tsv
