@@ -234,6 +234,14 @@ finding 含"代码是干嘛的/错在哪/怎么修/不修会怎样"；planted �
 判据： R-GRAN-4（凭印象写的路径须同批核实）。→ **T10：重定点 worktree
 隔离器现状**（是改名还是被删，结论待查，不预设立场）。
 
+**T10 verdict（2026-10-13 并行调查结论）：删除，无改名、无继承者。**
+证据：`git log --follow -- '*isolator*'` 唯一记录 `7fbdb3aa1`（2026-10-10，
+`refactor(cli,layers): 删82无根模块` 之一，`D` 删除无 `R` 改名，50% 相似度
+阈值下亦无改名目标）；`git log -S "workspace_isolator"` 无新增文件；无截断
+`rg worktree` 35 行全散在（内联 `git worktree add/remove`、占位 struct、
+注释/字段），现存 `isolator` 仅 `IntentIsolator`（意图标记，非 worktree）。
+⇒ T10 关闭：worktree 隔离器已被删，无集中隔离器是现状（非待查）。
+
 ---
 
 ## 7. 新源：ExplorationBench（Apache-2.0，Tencent-Hunyuan，arxiv 2609.30199）
