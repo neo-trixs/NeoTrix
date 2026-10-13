@@ -51,7 +51,7 @@ use nt_neocli_rules::{
     ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan, InputReassembler,
     ReplyKind, Transcript, DEFAULT_AUTO_THRESHOLD,
 };
-use nt_neocli_rules::{apply_keymap, apply_preset, load_config, save_config, Keymap, Preset};
+use nt_neocli_rules::{apply_keymap, apply_preset, can_act, load_config, save_config, Keymap, Preset, Risk};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
 use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
@@ -231,6 +231,11 @@ enum Commands {
         #[command(subcommand)]
         action: Option<ConfigAction>,
     },
+
+    /// 权限预设矩阵展示（E5b）：当前预设＋三档风险判定。全 3 预设照显，
+    /// 不做“当前值”单点默认 —— 未配置不断言生效值（fail-soft 只读面）。
+    /// 只读；改走 `config set-preset`。
+    Permission,
 }
 
 /// `config` 子命令动作。
@@ -317,6 +322,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 cmd_config_set_preset(&default_config_path(), &name)
             }
         },
+        Commands::Permission => cmd_permission(),
     }
 }
 
@@ -994,6 +1000,51 @@ fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode>
     save_config(path, &file)?;
     println!("preset 已设为 {}（{}）", preset.key(), path.display());
     Ok(ExitCode::SUCCESS)
+}
+
+/// 权限矩阵展示（E5b）：三预设 × 三档风险全照显 + 当前标记。只读；
+/// 未配置不断言生效值（矩阵全列即答案）。改走 `config set-preset`。
+fn cmd_permission() -> Result<ExitCode> {
+    let path = default_config_path();
+    let (current, warns) = match load_config(&path) {
+        Ok(f) => {
+            let (preset, pwarns) = apply_preset(&f);
+            (preset, pwarns)
+        }
+        Err(e) => {
+            eprintln!("neocli config：{e}，使用默认配置");
+            (None, Vec::new())
+        }
+    };
+    println!("neocli permission（{}）", path.display());
+    for preset in [Preset::Standard, Preset::Plan, Preset::FullAccess] {
+        let mark = if Some(preset) == current { "*" } else { "" };
+        println!(
+            "  {}preset {:<11} fs={:?} approval={:?} read={} write={} execute={}",
+            mark,
+            preset.key(),
+            preset.filesystem(),
+            preset.approval(),
+            yesno(can_act(Risk::Read, preset)),
+            yesno(can_act(Risk::Write, preset)),
+            yesno(can_act(Risk::Execute, preset)),
+        );
+    }
+    if current.is_none() {
+        println!("  note         未配置：上表为各预设语义，生效值以后端缺省为准");
+    }
+    for w in warns {
+        println!("  warn         {w}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn yesno(allow: bool) -> &'static str {
+    if allow {
+        "allow"
+    } else {
+        "deny"
+    }
 }
 
 /// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
