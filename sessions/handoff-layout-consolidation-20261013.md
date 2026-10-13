@@ -300,3 +300,33 @@ skill-gate exit 0（0/53）· ci-refs exit 0 · plugin_manifest --strict PASS 0/
 
 layer-deps --strict PASS · layer-map consumers 11/11 可达 · R-P16 重读确认。
 改 `.rs` 零行 ⇒ 未跑 nt_lock_audit.py。改 `.sh` 注释零行逻辑 ⇒ 门行为不变（实测 PASS 佐证）。
+
+---
+
+## 14. 追加：金字塔统治层（2026-10-13，3顶治30插件）
+
+用户"大类型金字塔统治管理、反平铺"后执行。60 能力平铺无治理，
+以派生式三层替代人肉分类。
+
+### 14.1 设计（从执行现实长出，非拍脑袋）
+
+- 取证：`NtOrchestrator::tick()` 是执行心跳；spine 派生 executability
+  （登记+健康+清单算出，非手写）。金字塔统治任务路由，合法。
+- 三 apex：`perception` 感知（perception+integration=8）/
+  `cognition` 认知（reasoning+memory=15）/
+  `evolution` 进化（training+observability=7）。8+15+7=30 全覆盖。
+- 关键决策：`plugin_apex()` 缺省从 group **派生**（`apex_of_group` 纯函数单源），
+  30 impl 文件**零触碰**——手工两处写 group+apex 必 skew（本仓吃过陈旧记录的亏）。
+
+### 14.2 落地（nt_plugin.rs 单文件，+218/-0）
+
+- trait 方法 + 映射表 + Record 快照 + `apexes()`/`ids_by_apex()`/
+  `groups_of_apex()` + 测试 2 个。
+- lifetime 修：映射表返回借用传递（传 static 得 static）。
+- 验证：cargo 0 error · 8/8 通过 · crystal gate --strict EXIT 0。
+- 提交 `82c786ae7`（归属自查单文件干净）。
+
+### 14.3 未动（诚实）
+
+- serve 站 30 登记：`nt_crystal_serve.rs` 他窗 WIP，待其切 `register_all`。
+- `register_all()` 本体已就绪（上批），三站收敛差 serve 一处。
