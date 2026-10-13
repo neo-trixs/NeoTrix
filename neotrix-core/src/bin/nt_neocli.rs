@@ -48,8 +48,8 @@ use clap::{Parser, Subcommand};
 use nt_neocli_rules::{
     agents_with_conversations, context_bar, decide, plan_batch, plan_compact,
     target_conversation_id, turns_from_jsonl, AgentKind, CompactDecision, CompactInput,
-    ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportPlan, InputReassembler,
-    ReplyKind, Transcript, DEFAULT_AUTO_THRESHOLD,
+    ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler,
+    ReplyKind, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
 use nt_neocli_rules::{apply_keymap, apply_preset, can_act, load_config, save_config, Keymap, Preset, Risk};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
@@ -236,6 +236,10 @@ enum Commands {
     /// 不做“当前值”单点默认 —— 未配置不断言生效值（fail-soft 只读面）。
     /// 只读；改走 `config set-preset`。
     Permission,
+
+    /// 本地会话列表（E1 读半）：只读展示 id/kind/title。
+    /// 改（删/改名）另排，不在本命令塞写操作。
+    Session,
 }
 
 /// `config` 子命令动作。
@@ -323,6 +327,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
         },
         Commands::Permission => cmd_permission(),
+        Commands::Session => cmd_session_list(),
     }
 }
 
@@ -652,9 +657,15 @@ fn cmd_migrate(kind: AgentKind, from: Option<&std::path::Path>, dry_run: bool) -
     }
 
     // ── 确定性幂等规划 ────────────────────────────────────────────────
-    // ⚠️ existing 目前为空集（真来源是本地会话存储，见落账 §9 遗留）——
-    // 空集意味着「全部待导入」。这不是假装已导入，而是**本会话交付的边界**。
-    let existing: HashSet<uuid::Uuid> = HashSet::new();
+    // existing 真来源：数据目录旁的 import-map.txt（E4 `ImportMap::serialize`
+    // 形态 `uuid=store-id`）。缺文件 = 首轮空集；坏行计数通告，不静默吞。
+    // ⛔ 注意：此处只算路径不开库 —— dry-run 永不建库（只读纪律）。
+    let map_path = import_map_path()?;
+    let (mut import_map, map_skipped) = load_import_map(&map_path);
+    if map_skipped > 0 {
+        println!("  （import-map 跳过 {map_skipped} 行坏记录）");
+    }
+    let existing: HashSet<uuid::Uuid> = import_map.imported_sources();
     let refs: Vec<ForeignRef> = loaded.iter().map(|(r, _)| r.clone()).collect();
     let plan: ImportPlan = plan_batch(&refs, &existing);
 
@@ -682,8 +693,169 @@ fn cmd_migrate(kind: AgentKind, from: Option<&std::path::Path>, dry_run: bool) -
     }
 
     if !dry_run && !loaded.is_empty() {
-        // ⛔ 执行段未接：本会话交付只到「规划 + 校验」，落账见 ABSORPTION §9。
-        println!("  （执行段未接：以上为待导入清单，未写任何本地状态）");
+        // E1/E4 执行段：规划落库（幂等：已导入的进 `=` 不重写）。
+        // 开库只发生在这条分支里 —— dry-run 永不建库（上注）。
+        let report = execute_import(&loaded, &mut import_map, &map_path)?;
+        println!(
+            "  导入 {} 个会话 / {} 条消息；跳过非文本轮 {}；冲突保首次 {}；map 已存 {}。",
+            report.convos, report.messages, report.skipped_turns, report.conflicts,
+            map_path.display()
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 开本地库（E1：先建数据目录再开 —— 新机器首轮没有 `~/.neobot`，
+/// 开库失败必须报“建目录”而不是“打不开文件”，否则新用户第一条命令就红）。
+fn open_local_store() -> anyhow::Result<neotrix_neobot::NeobotStore> {
+    let cfg = neotrix_neobot::NeobotConfig::default_local()
+        .map_err(|e| anyhow::anyhow!("读本地配置失败：{e:#}"))?;
+    std::fs::create_dir_all(&cfg.data_dir)
+        .map_err(|e| anyhow::anyhow!("建数据目录失败：{e:#}"))?;
+    neotrix_neobot::open_store(&cfg).map_err(|e| anyhow::anyhow!("开本地库失败：{e:#}"))
+}
+
+/// E1/E4 执行报告（部分进度随 Err 带出，不丢数）。
+#[derive(Debug, Default)]
+struct ImportReport {
+    convos: usize,
+    messages: usize,
+    skipped_turns: usize,
+    conflicts: usize,
+}
+
+/// import-map.txt 路径（数据目录旁；缺席=首轮）。
+fn import_map_path() -> anyhow::Result<std::path::PathBuf> {
+    let cfg = neotrix_neobot::NeobotConfig::default_local()
+        .map_err(|e| anyhow::anyhow!("读本地配置失败：{e:#}"))?;
+    Ok(cfg.data_dir.join("import-map.txt"))
+}
+
+/// 读映射表（缺文件=空表；坏行计数返回，不静默吞）。
+fn load_import_map(path: &std::path::Path) -> (ImportMap, usize) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => ImportMap::parse(&text),
+        Err(_) => (ImportMap::new(), 0),
+    }
+}
+
+/// 原子存映射表（tmp pid-seq + rename； lesson T2：pid 防多进程，seq 防同进程并发）。
+fn save_import_map_atomic(path: &std::path::Path, map: &ImportMap) -> anyhow::Result<()> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SAVE_SEQ: AtomicU32 = AtomicU32::new(0);
+    let seq = SAVE_SEQ.fetch_add(1, Ordering::SeqCst);
+    let tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), seq));
+    let write_result = std::fs::write(&tmp, map.serialize());
+    let result = write_result
+        .map_err(|e| anyhow::anyhow!("写 import-map 失败：{e:#}"))
+        .and_then(|()| {
+            std::fs::rename(&tmp, path).map_err(|e| anyhow::anyhow!("落盘 import-map 失败：{e:#}"))
+        });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// 标题截断（80 字，按字符不按字节；空标题由调用方先兜底）。
+fn title80(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= 80 {
+        return trimmed.to_owned();
+    }
+    trimmed.chars().take(80).collect::<String>()
+}
+
+/// 执行导入：建会话 → 逐轮落消息（仅 User/Assistant 文本）→ 登记映射 → 存表。
+/// fail-closed：库错即停（进度随错带出）；数据形问题（空文本/超长）记跳过不 abort。
+fn execute_import(
+    loaded: &[(ForeignRef, Transcript)],
+    import_map: &mut ImportMap,
+    map_path: &std::path::Path,
+) -> anyhow::Result<ImportReport> {
+    let store = open_local_store()?;
+    let mut report = ImportReport::default();
+    // by_source：同源多文件只建一次会话（后文件追记消息）。
+    let mut by_source: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for (ref_row, transcript) in loaded {
+        let target_id = target_conversation_id(ref_row.agent, &ref_row.source_id);
+        if import_map.lookup(&target_id).is_some() {
+            continue;
+        }
+        let title = title80(
+            &ref_row
+                .title
+                .clone()
+                .unwrap_or_else(|| ref_row.source_id.clone()),
+        );
+        if title.is_empty() {
+            println!("  ! {}：标题空，跳过（未写库）", ref_row.source_id);
+            continue;
+        }
+        let convo_id = store
+            .create_conversation("group", &title, &[])
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "已导入 {} 个会话后开建失败（{}）：{e:#}",
+                    report.convos,
+                    ref_row.source_id
+                )
+            })?;
+        report.convos += 1;
+        by_source.insert(ref_row.source_id.clone(), convo_id.clone());
+        for turn in &transcript.turns {
+            let (role, text) = match turn {
+                Turn::User(text) => ("user", text.as_str()),
+                Turn::Assistant(text) => ("assistant", text.as_str()),
+                _ => {
+                    report.skipped_turns += 1;
+                    continue;
+                }
+            };
+            if text.trim().is_empty() {
+                report.skipped_turns += 1;
+                continue;
+            }
+            match store.append_message(&convo_id, role, text) {
+                Ok(_) => report.messages += 1,
+                Err(neotrix_neobot::NtBotError::Invalid(_)) => {
+                    report.skipped_turns += 1;
+                }
+                Err(e) => {
+                    save_import_map_atomic(map_path, import_map)?;
+                    return Err(anyhow::anyhow!(
+                        "已导入 {} 个会话 / {} 条消息后写库失败：{e:#}（进度已存表）",
+                        report.convos,
+                        report.messages
+                    ));
+                }
+            }
+        }
+        match import_map.record(target_id, &convo_id) {
+            nt_neocli_rules::RecordOutcome::ConflictKeptFirst { kept } => {
+                report.conflicts += 1;
+                println!("  ! {}：映射冲突保首次（留 {kept}）", ref_row.source_id);
+            }
+            _ => {}
+        }
+    }
+    save_import_map_atomic(map_path, import_map)?;
+    Ok(report)
+}
+
+/// 本地会话列表（E1 读半）：只读展示。改（删/改名）另排。
+fn cmd_session_list() -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convos = store
+        .list_conversations()
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+    if convos.is_empty() {
+        println!("暂无本地会话。");
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("本地会话（{} 个，只读）：", convos.len());
+    for convo in &convos {
+        println!("  {} {} {}", convo.id, convo.kind, convo.title);
     }
     Ok(ExitCode::SUCCESS)
 }
