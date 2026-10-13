@@ -78,7 +78,11 @@
 -  blocked：需中继验证预算；`nt_agent.rs` 我方刚提交，需凉。
 - 判据：中继真轮去重行可见 + 成本对比。
 
-### T8. U3/U4（配置单源写路径 + doctor 改名）
+### T8. U3/U4 ⏸ 等 lib 绿（diff 已写，未提交）
+- U3：resolve 翻转（json 主）+ set_preset 改 json 合并（坏文件拒绝覆盖，他人文件不重建）+ 旧 repair 测试反转 + merge 保持测试 + display 加 effective 行。
+- U4：Doctor 主名改 `env`（`doctor` 留可见别名过渡）+ 输出头同步。
+- 阻塞：`neotrix` lib 他窗 credit WIP 四处 E0063（`nt_dispatcher_core.rs:756` + `nt_reason_entry.rs:51/105/121`），bin 测编不过。只报不碰；绿后跑 `cargo test -p neotrix --bin neocli` + 沙箱三路径再交。
+- 未提交文件：仅 `neotrix-core/src/bin/nt_neocli.rs`（他窗 6 文件不动）。
 - 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
 - 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
 
@@ -99,10 +103,16 @@
 - 选项：① 接到 neocli `usage` 显示（需先确认显示层读哪）；② 标 deprecated 删。**先查显示层再判，不直接删。**
 - 判据：二选一 + 门（`check_tool_entrypoints` 式防复活或防误用）。
 
+## 吸收（本轮）：grok-build ✅ `7123eb984`（账 `ABSORPTION-GROK-BUILD-2026-10-14.md`）
+- 信号：27.4k★ / Apache-2.0 双源一致 / 2026-09-29 push / Rust TUI agent（pager/shell/tools/workspace+MCP+sandbox+checkpoints）。
+- 落地：`session/set_model`（G1）+ 方法表面钉死（G2）；Ask 体系 design-only（G3/G4，无消费者）；terminal 维持拒（G5）。
+- 未取候选：sandbox / workspace / hooks / sqlite-journal / compaction-transcript（下轮先查重）。
+
 ## ⛔ 外部阻塞（等用户/对方，不排工）
 
 | 项 | 等什么 |
 |---|---|
+| 社区 triage 口径 | 用户拍板 |
 | 社区 triage 口径 | 用户拍板 |
 | P0-4 对方回音 | 外部 |
 | spike verdict 标准 | 用户拍板 |
