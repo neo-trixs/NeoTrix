@@ -1,0 +1,77 @@
+# 脚本插件登记表（PluginRecord · scripts 侧）— P0，2026-10-13
+#
+# ## 这份文件解决什么
+#
+# 依据 `docs/architecture/PLUGIN-ARCH-2026-10-13.md` §三：统一
+# `PluginRecord = {id, kind, source_of_truth, loader, gate}` 四要素。
+# `config/plugin-manifest.toml` 是**聚合索引**（引用各族真源，不复制正文）；
+# 本表是 **scripts 族的真源**——声明每个脚本类插件的「怎么被发现 / 怎么被装载 /
+# 哪道门校验」。
+#
+# ⛔ **为什么单独建表，而不加列到 `scripts/gate-registry.tsv`**：
+#   后者是 5 列闭集（gate/class/probe/rc/note，`class ∈ {injectable, opaque}`），
+#   由 `check-gate-satisfiable.sh` 按列下标消费。给它加列会破坏该门的读取，
+#   且两表**语义不同**：gate-registry 管「门是否可失败」，本表管「工具是否可发现/装载」。
+#   ⇒ **登记 ≠ 审计**（同 gate-registry 纪律）。
+#
+# ## 列（tab 分隔）
+#   1 id             插件 id，惯例 tool:<name> / tool:ops:<name>
+#   2 kind           tool | gate-wrapper | toolset
+#   3 source_of_truth  真源路径（相对仓库根；目录用 glob，如 scripts/ops/nt_*.py）
+#   4 loader         装载点（谁发现并执行它）
+#   5 gate           校验它的门（存在性/语义），无则 `—`
+#
+# ## 覆盖口径（指针守恒，防臃肿）
+#   ⛔ **不逐个登记 159 个 ops 工具**——用 `toolset` 一行 + glob 概括，
+#      理由：逐个登记会随工具增删持续漂移（≈ 199 行的表没人维护）。
+#   ⇒ 需要逐工具审计时用 `nt_find.py`/`nt_locate.py` 现查，**不在本表存快照**。
+#   本表只登记**有明确 loader 语义、且被门/文档/CI 引用**的顶层入口。
+#
+# ── 两条纪律（承 gate-registry.tsv）───────────────────────────────
+# 1. **登记 ≠ 通过。** 本表不替代各门；门红就是红。
+# 2. `loader` 列写**能定位到实体的锚**（函数名/脚本行/调用方），
+#    ⛔ 不写「据说有人调用」——那是未审。
+# ───────────────────────────────────────────────────────────────
+
+# ── scripts 族：门（40 个 check-*.sh，统一 loader = CI/Makefile 直接执行）────
+tool:check-gates	toolset	plugins/scripts/check-*.sh	bash scripts/check-gate-satisfiable.sh	plugins/scripts/check-gate-satisfiable.sh
+tool:check-layer-deps	gate-wrapper	plugins/scripts/check-layer-deps.sh	bash scripts/check-layer-deps.sh --strict	plugins/scripts/check-layer-deps.sh
+tool:check-naming	gate-wrapper	plugins/scripts/check-naming.sh	bash scripts/check-naming.sh	plugins/scripts/check-naming.sh
+tool:check-truth-surface	gate-wrapper	plugins/scripts/check-truth-surface.sh	bash scripts/check-truth-surface.sh	plugins/scripts/check-truth-surface.sh
+tool:check-unwrap	gate-wrapper	plugins/scripts/check-unwrap.sh	bash scripts/check-unwrap.sh	plugins/scripts/check-unwrap.sh
+
+# ── 顶层工具（非门，可执行入口）──────────────────────────────────
+tool:cargo-clean-locks	tool	plugins/scripts/cargo-clean-locks.sh	bash scripts/cargo-clean-locks.sh	—
+tool:git-safe-reset	tool	plugins/scripts/git-safe-reset.sh	bash scripts/git-safe-reset.sh	—
+tool:pre-commit-naming	tool	plugins/scripts/pre-commit-naming-check.sh	bash scripts/pre-commit-naming-check.sh	—
+tool:experience-smoke	tool	plugins/scripts/experience-smoke.sh	bash scripts/experience-smoke.sh	—
+tool:map-check	tool	plugins/scripts/map-check.sh	bash scripts/map-check.sh	—
+tool:wait-for-cargo	tool	plugins/scripts/wait-for-cargo.sh	bash scripts/wait-for-cargo.sh	—
+
+# ── ops 工具集（159 个 nt_*，glob 概括，不逐个登记）────────────────
+tool:ops-nt-toolset	toolset	plugins/scripts/ops/nt_*	python3 scripts/ops/<name>.py	—
+tool:ops-neobot-checks	toolset	plugins/scripts/ops/neobot-check-*.mjs	node scripts/ops/<name>.mjs	—
+tool:ops-probes	toolset	plugins/scripts/probes/*.sh	bash scripts/probes/<name>.sh	plugins/scripts/check-gate-satisfiable.sh
+
+# ── 索引/定位工具（P0 设计文档引用的入口）──────────────────────────
+tool:nt-locate	tool	plugins/scripts/ops/nt_locate.py	python3 scripts/ops/nt_locate.py --component <X>	—
+tool:nt-find	tool	plugins/scripts/ops/nt_find.py	python3 scripts/ops/nt_find.py <意图>	—
+tool:nt-topology	tool	plugins/scripts/ops/nt_topology.py	python3 scripts/ops/nt_topology.py	—
+tool:nt-lock-audit	tool	plugins/scripts/ops/nt_lock_audit.py	python3 scripts/ops/nt_lock_audit.py	—
+tool:nt-worktree-gate	tool	plugins/scripts/ops/nt_worktree_gate.sh	bash scripts/ops/nt_worktree_gate.sh check	—
+
+# ── 验证命令 ──────────────────────────────────────────────────────
+# 本表真源存在性（P1 门 check-plugin-manifest.py 的判据之一）：
+#   awk -F'\t' '!/^#/ && NF>0 {print $3}' scripts/plugin-registry.tsv | while read -r p; do \
+#     # glob 用 compgen，文件用 test -e
+#   done
+# loader 锚点非空率：
+#   awk -F'\t' '!/^#/ && NF>0 && $4=="" {print "EMPTY loader: "$1}' scripts/plugin-registry.tsv
+tool:nt-plugins	tool	plugins/scripts/ops/nt_plugins.py	python3 scripts/ops/nt_plugins.py <list|audit|why-not-loaded>	—
+tool:check-plugin-manifest	gate-wrapper	plugins/scripts/check-plugin-manifest.sh	bash scripts/check-plugin-manifest.sh	plugins/scripts/check-plugin-manifest.sh
+tool:ops-check-py	toolset	plugins/scripts/ops/check_*.py	python3 scripts/ops/<name>.py	—
+tool:ops-neobot-sh	toolset	plugins/scripts/ops/neobot-*.sh	bash scripts/ops/<name>.sh	—
+tool:ops-nt-sh	toolset	plugins/scripts/ops/nt-*.sh	bash scripts/ops/<name>.sh	—
+tool:ops-neobot-mjs	toolset	plugins/scripts/ops/neobot-*.mjs	node scripts/ops/<name>.mjs	—
+tool:rank-unwired	tool	plugins/scripts/ops/rank_unwired_specs.py	python3 scripts/ops/rank_unwired_specs.py	—
+tool:check-ext-wiring	tool	plugins/scripts/check-ext-wiring.py	python3 scripts/check-ext-wiring.py	—

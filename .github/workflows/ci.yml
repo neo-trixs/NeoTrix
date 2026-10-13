@@ -51,9 +51,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: "Security-wiring self-test (injected negative fixtures, no cargo)"
-        run: python3 scripts/ops/nt_security_wiring.py --self-test
+        run: python3 plugins/scripts/ops/nt_security_wiring.py --self-test
       - name: "Security-wiring ratchet (new unwired assets fail the build)"
-        run: python3 scripts/ops/nt_security_wiring.py --strict
+        run: python3 plugins/scripts/ops/nt_security_wiring.py --strict
 
   check:
     runs-on: ${{ matrix.os }}
@@ -73,37 +73,37 @@ jobs:
       # Content-level staleness is what the `cargo check` steps below enforce;
       # this gate's --full tier is the same oracle with grouped diagnostics.
       - name: "Fresh-build gate (a clean clone must load the workspace)"
-        run: bash scripts/check-fresh-build.sh --metadata
+        run: bash plugins/scripts/check-fresh-build.sh --metadata
       - name: "Fresh-build, all targets (lib + tests + benches + examples)"
-        run: bash scripts/check-fresh-build.sh --targets
+        run: bash plugins/scripts/check-fresh-build.sh --targets
       - run: cargo check --lib -p neotrix
       - run: cargo check -p neotrix
       # --strict blocks NEW layer violations only. The gate previously failed
       # unconditionally on 92 pre-existing L1->L2/L3/L4/L5/L6 sites, so it had
       # been red in CI for its whole life and a real regression was
       # indistinguishable from standing debt. Standing debt is now a ledger
-      # (scripts/layer-deps-baseline.txt) that only ratchets downward; the debt
+      # (plugins/scripts/layer-deps-baseline.txt) that only ratchets downward; the debt
       # itself is tracked in TODO.md and is NOT resolved.
       - name: Layer dependency check (blocks NEW violations; debt is baselined)
-        run: bash scripts/check-layer-deps.sh --strict
+        run: bash plugins/scripts/check-layer-deps.sh --strict
       - name: "Truth-surface gate (ratchet: blocks NEW 0-byte .rs / undeclared test modules / tracked build artifacts)"
-        run: bash scripts/check-truth-surface.sh --strict
+        run: bash plugins/scripts/check-truth-surface.sh --strict
       - name: "Untracked-asset gate (R-EXIST-1 — a clean clone must contain every real asset)"
-        run: bash scripts/check-untracked-assets.sh
+        run: bash plugins/scripts/check-untracked-assets.sh
       - name: "Production-panic ratchet (blocks NEW unwrap/expect/panic; 712-site debt baselined)"
-        run: bash scripts/check-unwrap.sh --strict
+        run: bash plugins/scripts/check-unwrap.sh --strict
       # 2026-09-30 新增。静默失败棘轮：绿构建 + 全绿测试 + 全部门 rc=0 之下，
       # 唯一仍未被覆盖的失效模式 —— 丢弃 Result 且同块内无任何观测通道。
       # 首轮抓到 4 条 P0（agent.rs stdio 工具通道 / safe_applier 回滚 /
       # experience_tree 会话证据 / write_guard 审计证据），均已修。
       # 规约不是外来发明，是仓内 nt_channel_serve.rs:278 已有的答案。
       - name: "Silent-failure ratchet (discarded Result with no observation channel)"
-        run: bash scripts/check-silent-failure.sh --strict
+        run: bash plugins/scripts/check-silent-failure.sh --strict
       # 2026-09-29 新增（N-1）。本 job 组同时跑 3 个 OS，但本门只读 git 索引与
       # workflow 文本，跑一次即可 —— 放在 matrix 里是浪费，但放外面要多一个 job，
       # 权衡后留在 `check` 的第一步之前（秒级，无需 cargo）。
       - name: "CI reference gate (no job may point at a path git does not track)"
-        run: bash scripts/check-ci-refs.sh --strict
+        run: bash plugins/scripts/check-ci-refs.sh --strict
       # 2026-09-30 新增（G6）。**已从 continue-on-error 改为阻断**：
       # 原为 advisory，因为 .neotrix/LICENSE-EXCEPTIONS.md 尚无人签署。
       # 现已签署 ACKNOWLEDGE-1（accepted-with-condition，review_by 2026-12-01），
@@ -113,7 +113,7 @@ jobs:
       # ⚠ 到 2026-12-01 该例外到期：若无人重审重签，本门会重新变红并阻断 CI ——
       #   **这是设计意图**（强制重审），不是故障。
       - name: "License/provenance gate (signed exception; re-review due 2026-12-01)"
-        run: bash scripts/check-license.sh
+        run: bash plugins/scripts/check-license.sh
       # 2026-09-29 加（B1 元门）。它是**检查其他门的门**：
       #   ① 非空门   —— 注入已知违规，该门必须变红（否则是永远绿的假门）
       #   ② 可满足性 —— 存在已知合规输入，该门必须变绿（否则是恒红的门）
@@ -121,16 +121,16 @@ jobs:
       # 不是看出来的**。本门让这类问题在 CI 可见。
       #
       # 耗时说明：10 道门，其中 3 道跑真探针（含注入+清理），7 道声明 opaque
-      # （需改产品码或跑 cargo，见 scripts/gate-registry.tsv 的 note 栏）。
+      # （需改产品码或跑 cargo，见 plugins/scripts/gate-registry.tsv 的 note 栏）。
       - name: "Gate-satisfiability meta-gate (are the gates themselves trustworthy?)"
-        run: bash scripts/check-gate-satisfiable.sh --strict
+        run: bash plugins/scripts/check-gate-satisfiable.sh --strict
       # 2026-09-29 新增。抓「文档断言被代码反驳」：文档写「X 零生产消费者」而
       # 代码里其实已有 X 的消费者。本会话此类死记录复发 6 次，每次都靠人追问
       # 才发现 —— 靠记性已经失败 6 次，故门禁化。
-      # 非 cargo、秒级，只读 git grep。已登记 scripts/gate-registry.tsv
-      # （injectable，探针 scripts/probes/check-doc-claims.sh 实证非空）。
+      # 非 cargo、秒级，只读 git grep。已登记 plugins/scripts/gate-registry.tsv
+      # （injectable，探针 plugins/scripts/probes/check-doc-claims.sh 实证非空）。
       - name: "Doc-claims gate (docs asserting 'zero consumers' that code refutes)"
-        run: bash scripts/check-doc-claims.sh
+        run: bash plugins/scripts/check-doc-claims.sh
       # 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
       # 立门理由（本仓「门写了没跑」同族的**反向**形态 ——
       #   「**配置在改，配置无门**」，本仓自 2026-10-04 起已实证 7 次同类）：
@@ -143,10 +143,10 @@ jobs:
       #   「Continuous evals in CI」：*the configuration that steers the agent
       #   deserves the regression testing that code gets*。
       # 非 cargo、无网络、秒级、只读（唯一写入是 --update-baseline 写基线本身）。
-      # 已登记 scripts/gate-registry.tsv（injectable）；非空性由
-      #   scripts/probes/check-agent-config.sh 两处注入实证（不只是看出来的）。
+      # 已登记 plugins/scripts/gate-registry.tsv（injectable）；非空性由
+      #   plugins/scripts/probes/check-agent-config.sh 两处注入实证（不只是看出来的）。
       - name: "Agent-config gate (config gets the regression testing code gets; artifact-chain ratchet)"
-        run: bash scripts/check-agent-config.sh --strict
+        run: bash plugins/scripts/check-agent-config.sh --strict
       # 2026-10-06：路线 N-5「claims 数字追溯」—— 补 nt_manifest.py 的洞。
       # `nt_manifest.py`（Context Manifest）只验 `file:line` 指向是否还在
       #   ⇒ **它不查数字**。而「文档里写着 82 条」在变成 83 条后仍是「82 条」，
@@ -159,40 +159,40 @@ jobs:
       #   （R-SCAN-4：check-disk.sh 初版把反引号示例当命令跑，删掉 115.2 GiB）。
       # 防空转双判据：注册表非空 + 每条 pattern 必须真命中
       #   （命中不到 = 断言已失去意义，**判红**；否则「文档删掉那句话」会让门静默变绿）。
-      # 已登记 scripts/gate-registry.tsv（injectable）；非空性由
-      #   scripts/probes/nt_claims_numbers.sh 覆盖**两种**失败模式实证。
+      # 已登记 plugins/scripts/gate-registry.tsv（injectable）；非空性由
+      #   plugins/scripts/probes/nt_claims_numbers.sh 覆盖**两种**失败模式实证。
       - name: "Claims-numbers gate (docs asserting numbers the code refutes)"
-        run: bash scripts/check-claims-numbers.sh --strict
+        run: bash plugins/scripts/check-claims-numbers.sh --strict
 
       # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
       # 只跑门的话，「门是空的」与「仓是干净的」输出同样是绿。
       #
-      # ⛔ 这两道门**刻意不进 `scripts/gate-registry.tsv`**（实测 2026-10-12）：
+      # ⛔ 这两道门**刻意不进 `plugins/scripts/gate-registry.tsv`**（实测 2026-10-12）：
       #   元门 `check-gate-satisfiable.sh` 的发现口径是
-      #   `scripts/check-*.sh` 且文件含字面 `--strict`，再用 `bash <gate> --strict` 探测。
-      #   本仓这两道门是 `scripts/ops/*.py`、无 `--strict` ⇒
+      #   `plugins/scripts/check-*.sh` 且文件含字面 `--strict`，再用 `bash <gate> --strict` 探测。
+      #   本仓这两道门是 `plugins/scripts/ops/*.py`、无 `--strict` ⇒
       #     · 不在发现范围 ⇒ 登记了也**永远不会被探测**（登记 = 假的「已审」印象）；
       #     · 若扩了发现范围，`bash <py> --strict` 返回 2 ⇒ 元门会把它
       #       判成「恒红的门」，即 ci.yml 上方那段注释警告的**指控错了对象**。
       #   ⇒ 非空性改由**本处显式跑探针**承担，登记留待元门支持 .py 门之后（需 SIM）。
       - name: "Capability-liveness probe (inject a dead pub fn; the gate must go red)"
-        run: bash scripts/probes/nt_capability_liveness.sh
+        run: bash plugins/scripts/probes/nt_capability_liveness.sh
       - name: "Capability-liveness gate (R-P79: exported != wired; now sees impl-based modules)"
-        run: python3 scripts/ops/check_capability_liveness.py
+        run: python3 plugins/scripts/ops/check_capability_liveness.py
       - name: "ADR-landing probe (inject landed-without-commits; the gate must go red)"
-        run: bash scripts/probes/nt_adr_landing.sh
+        run: bash plugins/scripts/probes/nt_adr_landing.sh
       - name: "ADR-landing gate (landed needs a verifiable commit; every ADR indexed)"
-        run: python3 scripts/ops/check_adr_landing.py
+        run: python3 plugins/scripts/ops/check_adr_landing.py
       # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
       # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
       # source 不可解析 / skill loader 锚点不存在），必须逐类判红。
-      # ⛔ 与上方同 job 同理：登记类留给元门支持 .py 门之后（见 scripts/probes/ 约定），
+      # ⛔ 与上方同 job 同理：登记类留给元门支持 .py 门之后（见 plugins/scripts/probes/ 约定），
       #    故此处只跑门本身，不改 gate-registry.tsv（避免给一个不被消费的表加行）。
       - name: "Plugin-manifest selftest (3 violation classes must each go red)"
-        run: python3 scripts/ops/check_plugin_manifest.py --selftest
+        run: python3 plugins/scripts/ops/check_plugin_manifest.py --selftest
       - name: "Plugin-manifest gate (PluginRecord.loader resolvable; C1-C4)"
-        run: python3 scripts/ops/check_plugin_manifest.py --strict
+        run: python3 plugins/scripts/ops/check_plugin_manifest.py --strict
 
   test:
     runs-on: ${{ matrix.os }}
@@ -214,7 +214,7 @@ jobs:
       # empty ⇒ any NEW failure FAILs, making "do not introduce failures" a
       # machine-enforced fact rather than a convention.
       - name: "Test suite + failure ledger (strict; baseline is empty)"
-        run: bash scripts/check-test-baseline.sh --strict
+        run: bash plugins/scripts/check-test-baseline.sh --strict
 
       - name: Egress privacy guard regression
         run: cargo test -p neotrix --lib egress_guard -- --nocapture
@@ -227,7 +227,7 @@ jobs:
       # ⛔ 本门**不跑 A/B 实验本身**（跑一次 ≈ 数十秒，每次提交都付不划算），
       #   只判「账本是否活着」：有数据行 + **含拒绝记录** + bin 已注册。
       - name: Evolution experiment ledger liveness
-        run: bash scripts/check-evolution-ledger.sh
+        run: bash plugins/scripts/check-evolution-ledger.sh
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：
@@ -300,14 +300,14 @@ jobs:
       #   P1/P2/P3/P5 仍在生效（实测 P1 通过：50 道门全部「已接 CI 或已豁免」）。
       #   P4 的修法（指向新仓，或按「依赖已随产品线迁出」登记豁免）另开单。
       - name: gate coverage meta-gate (every gate is wired or has a reasoned exemption)
-        run: python3 scripts/ops/nt_gate_coverage.py
+        run: python3 plugins/scripts/ops/nt_gate_coverage.py
       # 以下 4 道为「零浏览器/网络/编译依赖且实测 rc=0」的门，本轮补齐接线。
       # 对标 dsh `builder.rs:1213` 与 Atlas：**原则要被 CI 强制**，
       #   「写下来」不等于「守得住」。
       - name: scan-surface gate (21 scan surfaces exist)
-        run: python3 scripts/ops/nt_scan_surface.py
+        run: python3 plugins/scripts/ops/nt_scan_surface.py
       - name: neobot A1 recovery gate (running rows dominated by sweep)
-        run: node scripts/ops/neobot-check-a1-recovery.mjs
+        run: node plugins/scripts/ops/neobot-check-a1-recovery.mjs
       # 2026-10-07：把 `check-layout` 本身接进 CI。
       #
       # # 为什么这道必须进（它是本轮改动最多的一道）
@@ -322,17 +322,17 @@ jobs:
       # ⚠️ 排在 Build frontend 之后不影响它，但放在一起便于阅读；
       #   ⛔ 它**不**依赖 dist，将来若前移也安全。
       - name: Gate — check-layout (根目录布局：白名单须带理由/dot 文件入视野)
-        run: bash scripts/check-layout.sh --strict
+        run: bash plugins/scripts/check-layout.sh --strict
 
       # 2026-10-07：接上 `check-executor-registry` —— 它此前在
       #   **全部 11 个 workflow 里零命中**，即「清单写着有能力、却没人查它
       #   到底能不能跑」这个缺口**从未被机器守过**（而 `market.rs:63`
-      #   明写这个记账「要可被机器校验，见 scripts/check-executor-registry.sh」）。
+      #   明写这个记账「要可被机器校验，见 plugins/scripts/check-executor-registry.sh」）。
       # ⓘ 本轮给它加了 4 条判据 (d)(e)(f)(g)：未接线必须有机器可读的阻塞记录
       #   （reason/owner/unblocked_when 必填），死条目判红，schema_source
       #   指向的文件必须真实存在 —— 那正是给业务侧的**插口**。
       - name: Gate — check-executor-registry (能力声称 vs 派发事实 + 阻塞记录完整)
-        run: bash scripts/check-executor-registry.sh --strict
+        run: bash plugins/scripts/check-executor-registry.sh --strict
 
       # 2026-10-07：接上 `nt_ci_wiring` —— 守「CI 步骤接线」这个**元缺陷**。
       #
@@ -354,7 +354,7 @@ jobs:
       #
       # ⛔ 本门**不**验证「门在真实 runner 上绿」—— 那是 CI 的事。
       - name: Gate — nt_ci_wiring (CI 步骤接线结构：build 排序 / 不可达 / 覆盖对账)
-        run: python3 scripts/ops/nt_ci_wiring.py
+        run: python3 plugins/scripts/ops/nt_ci_wiring.py
       # `neobot-desktop`：本次补的核心。此前 CI 一次都没跑过它，
       #   后果是 2026-10-02 那个 P0（前端载荷键 snake_case vs Tauri camelCase ⇒
       #   **消息从不落库、切会话历史永远空**）能带着「全部 UI 门全绿」活下来。
@@ -379,14 +379,14 @@ jobs:
       # 只对**清单不自洽**判红：互斥 / 完备 / 反向一致 /
       # 拿不到证据（不把「跑不出结果」当「没问题」）。
       - name: Capability market manifest gate (listable/unlisted self-consistency)
-        run: bash scripts/ops/neobot-check-market.sh
+        run: bash plugins/scripts/ops/neobot-check-market.sh
 
       # orphan-dir 门（他窗 2026-10-05 加，本轮接 CI）
       # 防「目录不在编译树上 ⇒ 绿测试给未编译的代码背书」。
       # `--strict` 只在**新增**孤儿时非零 ⇒ 基线里 25 个待裁决目录
       # 不会让门恒红（照抄「演进指标不当阻断」的纪律）。
       - name: Orphan directory gate (baseline-tolerant, --strict)
-        run: bash scripts/check-orphan-dirs.sh --strict
+        run: bash plugins/scripts/check-orphan-dirs.sh --strict
 
       # 注册表跨进程确定性门（2026-10-06 新增）
       # 防**一次写命令销毁注册表**：实测 `neotrix-capability` 任何
@@ -397,7 +397,7 @@ jobs:
       # 的迭代序写进文件 ⇒ 同一输入 5 次写盘产出 5 个不同 md5。
       # 必须跨进程跑：单进程内 HashMap 迭代序稳定 ⇒ 单测抓不到。
       - name: Capability registry cross-process determinism + lossless roundtrip
-        run: bash scripts/ops/nt-registry-determinism.sh
+        run: bash plugins/scripts/ops/nt-registry-determinism.sh
 
       # 交接索引一致性门（2026-10-06 新增）
       # 「sessions/README.md 是 70+ 份交接的唯一索引」这句话一旦失准，
@@ -406,7 +406,7 @@ jobs:
       # 漏掉「自己刚写的交接」（习惯是先更新索引、后写交接 ⇒ 自己那份晚一步）。
       # ⇒ 一致性必须机械化判定。只读门：唯一写入是自身 mktemp 临时文件。
       - name: Handoff index consistency + unbounded-file report
-        run: bash scripts/ops/nt-handoff-hygiene.sh
+        run: bash plugins/scripts/ops/nt-handoff-hygiene.sh
 
       # 注释星号噪声门（2026-10-06 新增）
       # 只挡**新增**：一次清理（4526→285）当天就被证明不够 ——
@@ -414,7 +414,7 @@ jobs:
       # 只看 `+` 行里 `//` 之后的部分 ⇒ **不误判字符串字面量**
       # （实测 51 处 在 `assert_eq!` 消息里，那是内容不是注释）。
       - name: No decorative star in newly added comments
-        run: bash scripts/ops/nt-no-star-noise.sh
+        run: bash plugins/scripts/ops/nt-no-star-noise.sh
 
       # 2026-10-08：外部 CLI descriptor 探活门（TODO.md F3）接 **--self-test**。
       #
@@ -432,7 +432,7 @@ jobs:
       # ⓘ 它验证的是**门本身**：判据抽取（从 external_cli_plugins.rs 的 struct
       #   正则抽字段集/必填集/类型）与 C1-C8 全部能在注入下变红。
       - name: Gate — check-cli-plugin-descriptors self-test (injected negative fixtures, no cargo)
-        run: bash scripts/check-cli-plugin-descriptors.sh --self-test
+        run: bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
   coverage:
     runs-on: ubuntu-latest
@@ -493,7 +493,7 @@ jobs:
   # 这与提交 3edf3be7「发布链路: 移除幻影CSS门禁 (脚本不存在, 构建恒失败)」
   # 是同一类问题，那次修在 package.json，这次复发在 CI 层。
   #
-  # 防复发：scripts/check-ci-refs.sh 在 CI 里检查每个 job 的
+  # 防复发：plugins/scripts/check-ci-refs.sh 在 CI 里检查每个 job 的
   # working-directory / path 是否被 git 跟踪。见 ci.yml 的 `check` job。
   # ---------------------------------------------------------------------------
 
@@ -506,7 +506,7 @@ jobs:
   # 改为**逐 feature 矩阵**：每个真门控 feature 单独编一遍。
   # 依据：2026-09-29 实测单 feature 编译 10s~6min，16 个串行不可接受；
   # 靠矩阵并行使墙钟 ≈ 最慢单个。
-  # 数据来源：scripts/ops/nt_feature_matrix.py --list（零编译，0.16s）。
+  # 数据来源：plugins/scripts/ops/nt_feature_matrix.py --list（零编译，0.16s）。
   feature-matrix:
     runs-on: ubuntu-latest
     strategy:
@@ -557,7 +557,7 @@ jobs:
       # lib tests and this matrix were ALL green while the code did not build.
       # A feature matrix whose job is "does this feature build" must therefore
       # cover every target, not just the lib. Local mirror of this exact
-      # coverage: scripts/check-feature-gates.sh
+      # coverage: plugins/scripts/check-feature-gates.sh
       # feature 与 crate 必须成对解出来：`${entry%:*}` 是 feature，
       # `${entry#*:}` 是 crate；没有 `:` 时整个串就是 feature、crate 取默认。
       - run: |
@@ -573,7 +573,7 @@ jobs:
       # 新增 feature 而忘了进矩阵 = 又造一个永无人编的盲区（R-FEAT-1 的根因）。
       - name: check matrix covers all gated features
         run: |
-          python3 scripts/ops/nt_feature_matrix.py --list > /tmp/fm.txt
+          python3 plugins/scripts/ops/nt_feature_matrix.py --list > /tmp/fm.txt
           python3 - <<'PY' > /tmp/missing.txt
           import re, pathlib
           listed = open('/tmp/fm.txt', encoding='utf-8').read()

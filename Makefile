@@ -139,17 +139,17 @@ project-map:
 #   产出 per-crate 边表，够跑单 crate 的原子拆解/副本漂移/存活率分诊。
 # full 全量合并：实测 ~30min / 168MB，只有跨 crate 全局分诊才值得。⛔ 不进 CI。
 audit-edges:
-	@bash scripts/ops/nt_audit_bootstrap.sh
+	@bash plugins/scripts/ops/nt_audit_bootstrap.sh
 
 audit-edges-quick:
-	@bash scripts/ops/nt_audit_bootstrap.sh --scope quick
+	@bash plugins/scripts/ops/nt_audit_bootstrap.sh --scope quick
 
 audit-edges-full:
 	@echo "[MAKEFILE] ⚠️ 约 30min / 168MB。⛔ 不要在 CI 跑。"
-	@bash scripts/ops/nt_audit_bootstrap.sh --scope full
+	@bash plugins/scripts/ops/nt_audit_bootstrap.sh --scope full
 
 audit-edges-list:
-	@bash scripts/ops/nt_audit_bootstrap.sh --list
+	@bash plugins/scripts/ops/nt_audit_bootstrap.sh --list
 
 # 查看项目结构
 project-view:
@@ -172,14 +172,14 @@ project-search:
 
 # 精细定位（索引优先，毫秒级）：make project-locate COMPONENT=Foo / FILE=bar.rs / QUERY=xxx
 project-locate:
-	@if [ -n "$(COMPONENT)" ]; then python3 scripts/ops/nt_locate.py --component "$(COMPONENT)" --root .; \
-	elif [ -n "$(FILE)" ]; then python3 scripts/ops/nt_locate.py --source-file "$(FILE)" --root .; \
-	elif [ -n "$(QUERY)" ]; then python3 scripts/ops/nt_locate.py --selector "$(QUERY)" --root .; \
+	@if [ -n "$(COMPONENT)" ]; then python3 plugins/scripts/ops/nt_locate.py --component "$(COMPONENT)" --root .; \
+	elif [ -n "$(FILE)" ]; then python3 plugins/scripts/ops/nt_locate.py --source-file "$(FILE)" --root .; \
+	elif [ -n "$(QUERY)" ]; then python3 plugins/scripts/ops/nt_locate.py --selector "$(QUERY)" --root .; \
 	else echo "用法: make project-locate COMPONENT=Foo | FILE=bar.rs | QUERY=xxx"; exit 1; fi
 
 # 索引完整性审计（CI 用）：missing 必须为 0
 project-audit-map:
-	@python3 scripts/ops/nt_locate.py --audit --root .
+	@python3 plugins/scripts/ops/nt_locate.py --audit --root .
 
 # 显示项目统计
 project-stats:
@@ -193,9 +193,9 @@ project-stats:
 # 按任务意图查工具（替代「读 AGENTS.md 全文再人肉匹配」）
 # 用法: make find QUERY="worktree 磁盘"
 find:
-	@python3 scripts/ops/nt_find.py $(QUERY)
+	@python3 plugins/scripts/ops/nt_find.py $(QUERY)
 find-audit:
-	@python3 scripts/ops/nt_find.py --audit
+	@python3 plugins/scripts/ops/nt_find.py --audit
 
 .PHONY: project-map project-view project-modules project-functions project-search project-stats
 
@@ -301,26 +301,26 @@ build:
 
 # L0-L6 单向依赖快检 (镜像 architecture_constraints.rs)
 layer-deps:
-	bash scripts/check-layer-deps.sh
+	bash plugins/scripts/check-layer-deps.sh
 
 # 模块文档漂移 (R-P232, 基线 111, 目标 0 后切 --strict 进 CI)
 doc-drift:
-	bash scripts/check-doc-drift.sh
+	bash plugins/scripts/check-doc-drift.sh
 
 doc-drift-strict:
-	bash scripts/check-doc-drift.sh --strict
+	bash plugins/scripts/check-doc-drift.sh --strict
 
 # 真值面门禁 (audit 2026-09-27; 零编译成本, 纯 grep/find)
 # 卡三类"代码存在但工具链看不见"的漂移: 0 字节 .rs / tests 下未声明的 .rs / 入库的编译产物
-# 棘轮基线 = scripts/truth-surface-baseline.txt (列表而非计数, 防止"删一加一"隐身)
+# 棘轮基线 = plugins/scripts/truth-surface-baseline.txt (列表而非计数, 防止"删一加一"隐身)
 truth-surface:
-	bash scripts/check-truth-surface.sh
+	bash plugins/scripts/check-truth-surface.sh
 
 truth-surface-strict:
-	bash scripts/check-truth-surface.sh --strict
+	bash plugins/scripts/check-truth-surface.sh --strict
 
 truth-surface-baseline:
-	bash scripts/check-truth-surface.sh --update-baseline
+	bash plugins/scripts/check-truth-surface.sh --update-baseline
 
 # ── 记忆层两道门 (2026-10-12, ADR-0006 + SIM-54) ────────────────────────
 # ⛔ 刻意**不进 audit-all**：那个 target 用 ';' 串联、只取最后一条 rc，
@@ -330,16 +330,16 @@ truth-surface-baseline:
 #   ② ADR 门曾声称有 ALLOW 豁免表而代码里根本没有。⇒ 非空性靠**探针**证明，
 #   不靠门自己的文案。探针会写仓内文件再还原（trap）⇒ 脏树上跑会被元门拒绝。
 capability-liveness:
-	python3 scripts/ops/check_capability_liveness.py
+	python3 plugins/scripts/ops/check_capability_liveness.py
 
 capability-liveness-probe:
-	bash scripts/probes/nt_capability_liveness.sh
+	bash plugins/scripts/probes/nt_capability_liveness.sh
 
 adr-landing:
-	python3 scripts/ops/check_adr_landing.py
+	python3 plugins/scripts/ops/check_adr_landing.py
 
 adr-landing-probe:
-	bash scripts/probes/nt_adr_landing.sh
+	bash plugins/scripts/probes/nt_adr_landing.sh
 
 # 两道门一起验（探针在前：先证明门非空，再真判）
 memory-gates: capability-liveness-probe capability-liveness adr-landing-probe adr-landing
@@ -352,18 +352,18 @@ memory-gates: capability-liveness-probe capability-liveness adr-landing-probe ad
 #   · TEST_ONLY     只被测试引用
 # 与 check-ext-wiring.py 的区别: 后者只认 register_*/on_* 注册式命名,
 # 本门**全量枚举** pub 项再按语义分类 (非注册式策略资产才占安全资产的大头)
-# 棘轮基线 = scripts/security-wiring-baseline.txt (2026-10-05 已建, 2,148 条存量:
+# 棘轮基线 = plugins/scripts/security-wiring-baseline.txt (2026-10-05 已建, 2,148 条存量:
 # 14 个从未编译的孤儿目录 + 1,966 零消费者 + 168 仅测试)。
 # 建基线 = 把存量合法化, 属需判断的动作; 建后 --strict 只拦**新增**,
 # stale 条目不算失败 ⇒ 每修一处接线即可棘轮收掉一条。
 security-wiring:
-	python3 scripts/ops/nt_security_wiring.py --audit
+	python3 plugins/scripts/ops/nt_security_wiring.py --audit
 
 security-wiring-strict:
-	python3 scripts/ops/nt_security_wiring.py --strict
+	python3 plugins/scripts/ops/nt_security_wiring.py --strict
 
 security-wiring-baseline:
-	python3 scripts/ops/nt_security_wiring.py --baseline
+	python3 plugins/scripts/ops/nt_security_wiring.py --baseline
 
 # 覆盖率地板 (过渡值 70 防腐化; P2 清理后提到 80 卡点)
 # 需: cargo install cargo-llvm-cov
@@ -387,20 +387,20 @@ machete:
 
 # 构建面盘点 (build.rs + proc-macro, R-P248, 基线: 2 良性 build.rs + 0 自有 proc-macro)
 build-surface:
-	bash scripts/check-build-surface.sh
+	bash plugins/scripts/check-build-surface.sh
 
 build-surface-strict:
-	bash scripts/check-build-surface.sh --strict
+	bash plugins/scripts/check-build-surface.sh --strict
 
 # Fuzz 就绪探针 (R-P253 烘焙计划; nightly 仅用于 fuzz 构建, 生产保持 stable)
 fuzz:
-	bash scripts/check-fuzz-ready.sh
+	bash plugins/scripts/check-fuzz-ready.sh
 
 # 未入库真资产门 (R-EXIST-1, RUST-STANDARDS.md 17.8; 零编译成本, 只读)
 # 卡"在磁盘上但没进 git"的知识流失: 干净检出会缺文档/测试/脚本。
 # 2026-09-29 立: 一次性查出 78 份文档 + 26 个集成测试。
 untracked-assets:
-	bash scripts/check-untracked-assets.sh
+	bash plugins/scripts/check-untracked-assets.sh
 
 # 生产 unwrap/expect/panic 棘轮 (2026-09-29; 零编译成本, 只读)
 # AGENTS/RUST-STANDARDS 明令生产禁三者, 但实测该规则**全仓无门无基线**,
@@ -409,30 +409,30 @@ untracked-assets:
 # --targets 是新档：`--lib` 只证 lib 能编，2026-09-29 的 9bbc9dc2 正是
 # 只验了 lib ⇒ `cargo bench` 一直坏着没人发现（bench 引用 e5e30bb3 删掉的模块）。
 fresh-build:
-	bash scripts/check-fresh-build.sh --full
+	bash plugins/scripts/check-fresh-build.sh --full
 
 fresh-build-targets:
-	bash scripts/check-fresh-build.sh --targets
+	bash plugins/scripts/check-fresh-build.sh --targets
 
 unwrap:
-	bash scripts/check-unwrap.sh
+	bash plugins/scripts/check-unwrap.sh
 
 unwrap-strict:
-	bash scripts/check-unwrap.sh --strict
+	bash plugins/scripts/check-unwrap.sh --strict
 
 unwrap-baseline:
-	bash scripts/check-unwrap.sh --update-baseline
+	bash plugins/scripts/check-unwrap.sh --update-baseline
 
 # 全门禁聚合 (advisory 全家桶, 逐个返回码保留; SIM-30)
 audit-all:
-	bash scripts/check-layer-deps.sh; \
-	bash scripts/check-doc-drift.sh; \
-	bash scripts/check-build-surface.sh; \
-	bash scripts/check-fuzz-ready.sh; \
-	bash scripts/check-api-surface.sh; \
-	bash scripts/check-untracked-assets.sh; \
-	bash scripts/check-unwrap.sh; \
-	bash scripts/check-truth-surface.sh
+	bash plugins/scripts/check-layer-deps.sh; \
+	bash plugins/scripts/check-doc-drift.sh; \
+	bash plugins/scripts/check-build-surface.sh; \
+	bash plugins/scripts/check-fuzz-ready.sh; \
+	bash plugins/scripts/check-api-surface.sh; \
+	bash plugins/scripts/check-untracked-assets.sh; \
+	bash plugins/scripts/check-unwrap.sh; \
+	bash plugins/scripts/check-truth-surface.sh
 
 # 架构环门 (NTS-B13; 需: cargo install cargo-modules)
 arch-acyclic:
@@ -440,14 +440,14 @@ arch-acyclic:
 
 # 供应链 IOC 巡检 (SIM-37; 零成本 tripwire, P3 前置 Socket 全套)
 supply-iocs:
-	bash scripts/check-supply-iocs.sh
+	bash plugins/scripts/check-supply-iocs.sh
 
 # 外部来源与许可门 (G6; 校验 vendored 树的来源记录与实际条款一致)
 # ⚠️ 当前 **FAIL 是正确状态**：apps/neobot-desktop/frontend 的上游附加条款
 #    「No Commercial Secondary Development」尚未被项目所有者裁决/签署。
 #    详见 .neotrix/LICENSE-EXCEPTIONS.md 与该树 VENDOR.md 的许可节。
 license-gate:
-	bash scripts/check-license.sh
+	bash plugins/scripts/check-license.sh
 
 # 外部 CLI descriptor 探活门 (TODO.md F3, 2026-10-08; 只读, 无需 cargo)
 # 判据真源 = neotrix-core/.../external_cli_plugins.rs 的 struct 定义（正则抽出）,
@@ -456,19 +456,19 @@ license-gate:
 #    而成员全是 advisory 报告器 ⇒ 加进去等于既不被阻断又不被计数。
 # ⛔ 只读门: 唯一写入面是 --self-test(夹具落 tempfile.mkdtemp), 默认与 --strict 零写。
 cli-plugin-descriptors:
-	bash scripts/check-cli-plugin-descriptors.sh
+	bash plugins/scripts/check-cli-plugin-descriptors.sh
 
 cli-plugin-descriptors-strict:
-	bash scripts/check-cli-plugin-descriptors.sh --strict
+	bash plugins/scripts/check-cli-plugin-descriptors.sh --strict
 
 cli-plugin-descriptors-self-test:
-	bash scripts/check-cli-plugin-descriptors.sh --self-test
+	bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
 .PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe memory-gates
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:
-	@bash scripts/check-evolution-ledger.sh
+	@bash plugins/scripts/check-evolution-ledger.sh
 
 # 跑一次完整 A/B 进化实验（人工/CI 按需，不进默认 CI）
 evolution-exp:
@@ -481,15 +481,15 @@ evolution-exp:
 # 「⛔ 禁并行全量构建」是**散文纪律**，无机制保证；2026-09-30 一个会话内
 # 因此两次因他窗 cargo 而超时。nt_mem_gate.sh 只报告、不串行。
 build-lock:
-	@bash scripts/ops/nt_build_lock.sh --status
+	@bash plugins/scripts/ops/nt_build_lock.sh --status
 
 # 串行跑全量测试（多 worktree 安全）
 test-locked:
-	bash scripts/ops/nt_build_lock.sh -- cargo test -p neotrix --lib
+	bash plugins/scripts/ops/nt_build_lock.sh -- cargo test -p neotrix --lib
 
 check-locked:
-	bash scripts/ops/nt_build_lock.sh -- cargo check --workspace --all-targets
+	bash plugins/scripts/ops/nt_build_lock.sh -- cargo check --workspace --all-targets
 
 build-lock-selftest:
-	@bash scripts/ops/nt_worktree_gate_selftest.sh >/dev/null 2>&1 || true
-	@bash scripts/ops/nt_build_lock.sh --status
+	@bash plugins/scripts/ops/nt_worktree_gate_selftest.sh >/dev/null 2>&1 || true
+	@bash plugins/scripts/ops/nt_build_lock.sh --status

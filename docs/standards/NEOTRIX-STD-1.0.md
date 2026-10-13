@@ -377,4 +377,24 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
 
 ---
 
-*End of NT-STD 1.0.6 — next: NT-STD-1.1 (OSINT domain annex + remaining 31 resolution).*
+## v1.0.9 patch — 迁移类任务经验（2026-10-13，来源：plugins/ 物理迁移实测）
+
+> 变更类型：patch（经验沉淀，不改既有条款语义）。SIM 引用：待补（本会话未走
+> SIM 流程，按 NTS-G01 诚实标注；下轮 SIM 评审时回填）。
+
+- **NTS-G09** 物理迁移必须全套落地。`git mv` 完成 ≠ 迁移完成：389 rename 暂存
+  但 0 改写 = 断树（门仍指旧目录）。迁移 = 移动 + R1-R7 全套机械改写（Rust 常量
+  / 门常量 / 双表 source 列 / CI+Makefile / 门发现 glob / gitignore / 文档指针）。
+  [Verify: `cargo check -p neotrix --lib` + 受影响门全绿]
+- **NTS-G10** 目录深度感知。迁移加深目录层后，所有 `ROOT = dirname(...)` 层数
+  必须同步 +1；硬编码目录名（如 `os.walk("skills")`）必须搜索全量而非只改常量。
+  本次实测：ROOT 少一层致 C1 误报"登记表缺失"；walk 目标未改致 C5 实测 0。
+  [Verify: 门 `--strict` PASS + C5 计数非零]
+- **NTS-G11** `--only` 提交后必须复核 index。漏传路径致文件滞留共享 index，
+  被他窗先提交即卷走。复核：`git status --porcelain | grep "^M " | wc -l` 必须 0。
+  [Verify: 提交后 index 无滞留]
+- **NTS-G12** 验证顺序：先门后 cargo。门快（秒级）且抓硬编码路径类 bug；
+  cargo check 慢（分钟级）但抓编译错误。先跑门定位路径断裂面，再跑 cargo 确认。
+  [Verify: 门全绿 + cargo check 0 error]
+
+*End of NT-STD 1.0.9 — next: NT-STD-1.1 (OSINT domain annex + remaining 31 resolution).*

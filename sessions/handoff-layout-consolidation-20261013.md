@@ -359,3 +359,44 @@ link_graph_active/premise_selector/self_iterate 调用他插件）/**21 原子�
 
 cargo check 0 error（无新增 warning）· 12 passed · crystal gate --strict EXIT 0。
 改 `.rs` 已触发 nt_lock_audit 重跑义务（见 §15.4 提交后）。
+
+---
+
+## 16. 收尾（2026-10-13 第七阶段）：缓存清理 + R1-R7 改写 + 标准 v1.0.9
+
+### 16.1 旧缓存清理（纯生成物，删后自动重建）
+- `.project-map/`（364M，codemap+edges）/ `.cache/`（nt_feature_matrix.json）/
+  `.neotrix-absorb/`（2 份快照）→ 已删，不影响 tracked 数据。
+- 保留：`datasets/`（104M 运行时数据）/ `models/`（4.2G 权重）/ `target/`（22G）
+  / `.worktrees/`（229M 隔离 worktree）/ `.neotrix/` tracked 台账。
+
+### 16.2 R1-R7 全套改写（迁移令的落地形态）
+他窗已物理移动 skills/scripts→plugins/（389R 暂存），但改写未做。
+本轮补齐可执行面全套：
+- R1: `WORKSPACE_SKILLS_DIR` → "plugins/skills"
+- R3: 门常量 SKILL_INDEX/REGISTRY → plugins/ 路径
+- R4: 双表 source/loader/gate 列 scripts/→plugins/scripts/（tab 安全 sed）
+- R5: CI 52 处 + Makefile 53 处可执行引用（精确 sed，注释不动）
+- R6: GATE_DIR + C5 COUNT_SPECS globs + check-layout ALLOW（plugins 统一条目）
+- R7: .gitignore 无活跃旧路径（仅注释，runbook 纪律保留）
+- 验证：cargo check 0 error · crystal gate EXIT 0 · manifest gate PASS 0/27 ·
+  skill-gate exit 0（0/53 缺 frontmatter）
+
+### 16.3 迁移暴露的 3 个硬编码 bug（据实记录）
+1. `check_plugin_manifest.py` ROOT 少一层 dirname → C1 误报"登记表缺失"
+2. `_count_actual` 硬编码 `os.walk("skills")` → C5 实测 0
+3. `check-skill-gate.sh` INDEX 硬编码 "skills/index.json" → index not found
+均属"改常量不改硬编码"的同族缺陷，已沉淀为 NTS-G10/G12。
+
+### 16.4 标准 v1.0.9 经验补丁（4 条）
+- NTS-G09 物理迁移必须全套落地（389R≠迁移完成）
+- NTS-G10 目录深度感知（dirname 层数 + 硬编码目录名全量搜）
+- NTS-G11 --only 提交后复核 index 无滞留
+- NTS-G12 验证顺序：先门后 cargo
+诚实标注：本会话未走 SIM 流程，SIM 引用待下轮回填。
+
+### 16.5 收工自查（§8 必填）
+- worktree gate：`plugins/scripts/ops/nt_worktree_gate.sh check` → EXIT 0
+- 未提交改动去向：见 §8.2 表（全部已提交或明确弃用理由）
+- 门状态：crystal/manifest/skill-gate 全绿；cargo check 0 error；
+  零 .rs 新增改动（本轮仅路径与标准文档）
