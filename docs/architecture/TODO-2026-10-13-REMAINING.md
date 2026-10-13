@@ -28,14 +28,20 @@
 
 ## P1 —— 需先重建 spec（压上下文压掉了原文）
 
-### T4. H-D run-facts（spec 重建 ✅ 接地完成，待实现）
+### T4. H-D run-facts ✅ 2026-10-14 闭环（A `0e6099aef` + B `bb0ad3381` + C `4b4150517`）
+- A：`RunFacts` 纯件 + `run_facts` 表 + 终态落库（用量加总/工具链原文序），守门+双变异。
+- B：`create_baseline`/`changed_files`（stash create 前后沿）+ 真 git 夹具双单测 + 双变异；untracked 不进快照（诚实边界落文档）。
+- C：`neobot facts show/diff` 只读双命令，沙箱三路径验证（文本/json/missing 显式错）；顶层 `run` 已被跑轮占用，故用 `facts` 名。
+- 未做：回放执行（票据：只读先行）。
 - 接地结论（只读探索 ses_eca0a5b）：`RunRow` 仅 8 字段、无 model/tokens/时长/工具链是**刻意缺口**
   （`trace_does_not_invent_per_run_cost` 立规：ledger 无 task_id 外键）；活事实在 `LedgerEntry`
   但无法归轮；全仓唯一 `git stash create` 命中即本线索。
 - 最小实现（三件解耦）：A. 纯件 `RunFacts` + sidecar record（不碰 ledger 表）；B. run 前后
   `git stash create` 快照 hash+清单对照；C. 只读 `neobot run show/diff`（复用 run_trace），不做回放执行。
 
-### T5. H-F phone 对齐验证（spec 重建 ✅ 接地完成，待验证）
+### T5. H-F phone 对齐验证（静态 ✅ `4f2305d15`；真机待设备）
+- 静态：approve 不回显码（网关 e2e）+ ACP 帧键锁定 + 既有 stopReason 映射；双变异见红。
+- 待：真机三路径（截图/录屏/字节比对）+ render_usage golden（既有单测已钉，不重复）。
 - 接地结论（只读探索 ses_eca0a5b）：手机渲染层**不在仓**；三端现形不等——网关 SSE
   `choices[delta]+turn.delta/done` vs ACP `session/update{agent_message_chunk}` vs
   `render_usage` 纯文本看板；`stopReason<->done` 映射在 ACP-MAPPING。
@@ -51,7 +57,12 @@
 - 认领簿落盘（`antibody_claims` 表 + 整存整取）+ `select_exportable`；三变异见红还原；全量 982+2他窗红。
 - 未做：并发写合并语义（现隐式后写赢，另立票）；ReviewGate 集合落盘（仍进程内）。
 
-### T11. deadline 超时旋钮（T3 立票）
+### T11. deadline 超时旋钮 ✅ 2026-10-14 闭环（`9c95ff3fb`，判调用方常量）
+- 35 构造点 + serde 坑 + 两 site 不同限时 ⇒ 不塞 Config。
+- 三件：① `timeout_secs_from_env` 共享（provider 路径此前写死默认，env 旋钮静默失效）；
+  ② `spawn_deadline_cancel` 看门 + `prompt_deadline`（30min/env 1..7200），ACP 接线 5 行；
+  ③ 网关判 blocked（单调用不收 token，trait 爆炸不值；per-hop 已有 ureq 超时 + max_steps）。
+- 验证：三单测 + 三变异见红（早退无独立变异——与终态检查收敛，注记）；残留：ACP 调用点无集成守门（已披露）。
 - `run_with_deadline` 需调用方定超时，`NeobotConfig` 无该字段。待设计：加字段（构造点爆炸，需数全）或调用方常量（魔法数）。
 - 判据：旋钮有主 + ACP prompt worker 接线 + 超时转取消单测。
 - 现状：WIRE-1（失败分类）+ WIRE-3（turn 注入）已随 H-A 合并接线落地。`ClaimBook` 纯内存（进程重启丢），`ReviewGate` import/export 无调用方。
