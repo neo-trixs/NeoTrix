@@ -147,9 +147,12 @@ token 卫生）**G-DOOR**（§5 等价门）**G-ROLLBACK**（开关双向实测�
   safe-mode；Web 框架再选）**← 推荐（绞杀榕：壳不动，只换面）**；B. Tauri（壳也重写，
   仓里零依赖，风险最大）；C. TUI 先行（聊天 parity 最快，workbench/设置弱，宜作 R4a
   伴侣而非终点）；D. 原生（Lorca 系有血缘但跨端成本最高）。**R4 不开工直到 D1 落定。**
-- **D2 插件生态去留**：A. 钉死 DSH 版本作 legacy 能力包（只收安全补丁）**← 推荐**；
+- **D2 插件生态去留**：A. 钉死 DSH 版本作 legacy 能力包（只收安全补丁）；
   B. 重写 cordis 兼容 loader（成本高、价值低）；C. 干净切断（market 丢、预设迁）。
   Glidepath：A 先行，用量归零再谈 C。
+  - **2026-10-13 修订（用户拍板：重写进自有市场）**：C 升级为系统性重写，
+    A 缩成 P3 过渡短桥（1 个版本）。终态：一套 manifest、一套安装器、一个市场、
+    零 cordis。详见 §11。
 - **D3 会话迁移范围**：A. 全量导入；B. 新起 + 按需导入**← 推荐**（§6.4）。
 - **D4 网关鉴权模型**：A. 维持 loopback 裸奔（现状，文档化风险）；B. 0600 Bearer 文件
   （与 M4 连接文件同律）**← 推荐**；C. 配对制（如 desktop-control/mobile PIN，最重）。
@@ -193,3 +196,56 @@ token 卫生）**G-DOOR**（§5 等价门）**G-ROLLBACK**（开关双向实测�
 - 不为“架构更干净”提前摘任何桥（llm-pi-ai 桥、legacy 包、逃生舱都有明确退役点，
   到点才拆）。
 - 不把“跑起来了”当“parity 了”：每层出口都要 G-DOOR，没有门的那层不算完。
+
+---
+
+## 11. 自有插件市场（2026-10-13 用户拍板：重写进自有市场，终态简洁）
+
+方向：不冻结、不桥接了事——**自有 13 包 + 社区 top（投票定）全部重写进自有市场**；
+legacy 只做 P3 过渡短桥（1 个版本），R6 归零（零 cordis）。
+
+### 11.1 重写分级（自有 13 包，零逆向成本）
+
+| 级 | 包 | 形态 | 落点 |
+|---|---|---|---|
+| T0 | `neobot-dsh-capabilities`、`neobot-control`、`log-bridge` | 原生 capability/Command | M4 已同形；control 进 Tauri 后省 HTTP 一跳，直 in-process |
+| T1 | `preset-transfer`、`onboarding` | 原生命令 + 表面 | zip-slip 拒绝表直用；喂 R4a 伴侣首批内容 |
+| T2 | `workbenches`、`office`、`image-generation`、`ppt-runtime` | SurfaceKind 内容 + 域工具 | catalog/state 即 Sidebar/Conversation 首批真内容 |
+| T3 | `market-installer` | **原生市场安装器（Rust）** | 拱心石：generations 语义熔过来；原生插件非 JS ⇒ **pnpm 整条可删**，换 tarball 拉取 + Ed25519 验签 |
+| 退役 | `client-ui`（随 UI 本体退）、`hmr-fallback`、`gis` | 删 | 省 3 个 |
+
+### 11.2 市场本体四件套
+
+1. **分发**：npm 同轨（dshmarket 本就是 npm 发行），`neobot-*` 命名空间；
+   清单 `neobot.plugin.json`（SurfaceSpec 兼容：id/version/surfaces/commands/permissions/min_host + Trust 档）。
+   manifest 表面字段缺口由 D-b（`NtDesktopAppManifest.plugin_surfaces`）先行。
+2. **安装器**：Rust 原生，generations 原子语义（desired-state + 锁 + 回滚 + 基线钉死），
+   非 JS 插件不经 pnpm。
+3. **信任**：minisign 签名强制 + Trust 默认 Restricted + 权限映射 Tauri ACL。
+   密钥归属见 11.4（per-neobot 身份 owner 制，用户已裁）。
+4. **店面 + 迁移**：R4 原生 UI 的 marketplace 面；安装器读旧 desired-state 出
+   “已购 → 重写/退役对照报告”，用户逐个确认；预设双向转换。
+
+### 11.3 投票驱动重写流水线（社区 top-N 不拍脑袋）
+
+```
+社区目录索引 → 市场内搜索 → 用户选择("我要这个") → 票数聚合排序
+→ 后端重写队列 → parity 门 → 自有市场发布 → 通知选择者一键迁移
+```
+
+- **索引**：npm 按 cordis manifest 约定爬 + 安装量信号，后端托管（R2 可起，不依赖 UI）。
+- **选择**：市场 surface 内搜 → 看 → 点，优先级 = 票数 × 安装量 × 不可替代性（人工系数）。
+- **队列**：`selected → approved → rewriting → door → published → migrated`；
+  legacy Harness 录行为 → manifest 转换出草稿（人工复核）→ **§5 parity 门**（字节 + 错误形全对才发布）。
+- **验收**：选择者迁移成功率；宽限期后无人选的显式 sunset（不静默消失）。
+
+### 11.4 密钥归属：per-neobot 身份 owner 制（2026-10-13 用户裁定）
+
+- **每个 neobot 以自身编码为唯一身份**（Ed25519 身份对；编码 = 公钥/key-id 串），
+  **本机身份权限最大**：可分发插件。
+- **对外分发确权**：接收方可自主安装，**无主动分发权**（委托深度=1，不可转授；
+  转授验证即红）。分发动作自动生成对应委托凭证（免手工管 key）。
+- **默认中继互认**：neobot 间默认可中继通信 + 相互识别（质询-应答验身份；
+  中继带环路 guard + 审计，不过裸包）。
+- 取代本路线初版 D-key-A（组织离线 key 起步）：起步即身份制，不设过渡。
+  主人 = 各机身份自身；发布 key 与身份 key 的关系、轮换 ceremony 随 D-c 实现落定。

@@ -125,4 +125,21 @@
 - NTH 正典：`NTH-ARCHITECTURE-2026-10-11.md`（五公理 / 四阶段 / §3.5 实施勘误）
 - 逆向原始笔记：`../../notes/rea-dogfood-neobot-recon-2026-10-11.md`（gitignored，仅磁盘；§5 自述只深读 2 份规格）
 - lorca 运行时吸收：`NEOBOT-RUNTIME-ARCH-2026-10-10.md`（⚠️ §5 死前提见 §3）
+- 阶段二路线：`NTH-DSH-REPLACEMENT-ROADMAP-2026-10-13.md`（R0–R6；M1–M4 已封顶）
+
+## §8 加注：2026-10-13 主人裁决（阶段二壳方向；属主复核前本节为准）
+
+1. **M1–M4 封顶确认**：`NTH-DSH-INVERSION` §6 表已结算（`84bbeb1b7/6b70be7/26e6ed704/
+   227eea4/a6712f5/c44c968/e0e567287/524b59e/65aa9d9b2`）；§5.5 的“待裁决”中
+   M 部分关闭，剩本节两条。
+2. **§2.2（插件不带 UI）被 supersede**：主人裁定重写进自有市场，插件经
+   `NtDesktopAppManifest.plugin_surfaces`（D-b 已实现、待验证）声明渲染面；
+   终态一套 manifest / 一套安装器 / 一个市场 / 零 cordis。
+   原文保留，效力止于 2026-10-13。
+3. **§2.1（events 不做）待属主复核**：`nt_desktop_shell::NtEventRegistry` 已在代码侧
+   存在（含单测与生产接线），与本条字面冲突；**本轮不断言谁对**，记为待复核，
+   复核前新代码不得再依赖 events 注册新行为。
+4. **壳方向**：统一 UI 架构 = `nt-desktop` manifest/surface 体系（已定）；
+   运行时推荐 Tauri（D1，待正式拍板）；Lorca 线关系不变（§3 仍有效，零依赖）；
+   DSH 线走 R0–R6 替换路线，legacy 只做 P3 过渡短桥。
 - 退役提交：`d006aff7d`（Tauri 前端与设计根删除，产品线指向 `/Users/neo/neobot`）
