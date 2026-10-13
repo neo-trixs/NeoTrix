@@ -379,8 +379,7 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
 
 ## v1.0.9 patch — 迁移类任务经验（2026-10-13，来源：plugins/ 物理迁移实测）
 
-> 变更类型：patch（经验沉淀，不改既有条款语义）。SIM 引用：待补（本会话未走
-> SIM 流程，按 NTS-G01 诚实标注；下轮 SIM 评审时回填）。
+> 变更类型：patch（经验沉淀，不改既有条款语义）。SIM 引用：SIM-56（回溯补记，见 `docs/architecture/SIM-56-RETROACTIVE-2026-10-13.md`）。
 
 - **NTS-G09** 物理迁移必须全套落地。`git mv` 完成 ≠ 迁移完成：389 rename 暂存
   但 0 改写 = 断树（门仍指旧目录）。迁移 = 移动 + R1-R7 全套机械改写（Rust 常量
@@ -401,6 +400,8 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
 
 ## v1.0.10 patch — 迁移后硬编码路径全量扫描（2026-10-13，来源：plugins/ 迁移 12 轮扫尾实测）
 
+> 变更类型：patch（经验沉淀，不改既有条款语义）。SIM 引用：SIM-56（回溯补记，见 `docs/architecture/SIM-56-RETROACTIVE-2026-10-13.md`）。
+
 - **NTS-G13** 迁移后必须全仓扫描硬编码路径，逐轮修复直到零残留。
   本次实测：`git grep -n '"skills/\|"scripts/'` 12 轮才清零，涉及 20+ 文件
   （BASELINE/REG/glob/门常量/测试夹具/检测逻辑/白名单）。
@@ -412,3 +413,21 @@ A claim of "NT-STD 1.0 L2" MUST show the gate evidence; level inflation is a pro
   [Verify: 逐文件读上下文判定，非裸 grep 命中即改]
 
 *End of NT-STD 1.0.10 — next: NT-STD-1.1 (OSINT domain annex + remaining 31 resolution).*
+
+---
+
+## v1.0.11 patch — SUSPENDED 条目诚实归档（2026-10-13）
+
+> 变更类型：patch（状态标注，不改既有条款语义）。SIM 引用：SIM-56（回溯补记）。
+
+- **NTS-G15** SUSPENDED 条目归档规则。经 SIM-23（2026-09-21）+ 后续多轮恢复，
+  以下 31 个 R-P 编号**正文从未在任何入库源中定位**：
+  R-P111–115（治理域 5 个）、R-P131/133–138/140（8 个）、R-P143–160（18 个）。
+  
+  **处置**：标记为 `ARCHIVED-UNRESOLVED`，不再计为"待恢复"。
+  理由：编号存在但正文缺失 ≠ 规则仍有效；保留空编号只会制造"已有规则"的错觉。
+  若未来在任何历史提交/分支/外部源中找到正文，可按 NT-STD-1.1 流程重新激活。
+  
+  ⛔ 不删除编号本身（R-45：考古信息有价值）；不假装它们仍有效。
+  
+  [Verify: `grep -c "ARCHIVED-UNRESOLVED" docs/standards/NEOTRIX-STD-1.0.md` ≥ 1]
