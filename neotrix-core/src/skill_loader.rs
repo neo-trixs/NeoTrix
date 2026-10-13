@@ -253,6 +253,28 @@ pub fn is_official_converged(name: &str, existing: &[ResolvedSkill]) -> bool {
         .any(|s| s.name.eq_ignore_ascii_case(name) && s.tags.iter().any(|t| t == "official"))
 }
 
+/// 命名消解优先级（N2）：同名多条时谁赢。
+///
+/// 背景：`load_skill` 原来用 `.find` —— `list_skills` 源自 HashMap 迭代，
+/// 同名跨类时赢家随机。今天排定：official 认证 > 已准入 > 类别/全序兜底。
+/// 输家不丢（调用方可继续扫 `candidates`，静默吞输家等于丢线索）。
+/// 未命中返回 `None`（大小写沿用 `load_skill` 的精确相等，不扩 scope）。
+pub fn resolve_skill_name<'a>(name: &str, skills: &'a [ResolvedSkill]) -> Option<&'a ResolvedSkill> {
+    let mut candidates: Vec<&'a ResolvedSkill> =
+        skills.iter().filter(|s| s.name == name).collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    candidates.sort_by(|a, b| {
+        let official = |s: &&ResolvedSkill| s.tags.iter().any(|t| t == "official");
+        official(b)
+            .cmp(&official(a))
+            .then_with(|| a.admission.is_admitted().cmp(&b.admission.is_admitted()).reverse())
+            .then_with(|| a.category.cmp(&b.category))
+    });
+    candidates.into_iter().next()
+}
+
 /// 谁在看这份技能列表 —— 决定 `SkillInvocationPolicy` 哪一维生效（A5 接线）。
 ///
 /// 「存在」与「对谁可见」正交：同一批技能对**受信调用方**按名取用永远可用，
@@ -577,9 +599,9 @@ impl SkillLoader {
     /// 「仍可被受信调用方按名字取用」那一维。
     pub fn load_skill(&mut self, name: &str) -> Result<ResolvedSkill, String> {
         let skills = self.list_skills()?;
-        skills
-            .into_iter()
-            .find(|s| s.name == name)
+        // N2：同名跨类时按消解优先级取赢家（此前 `.find` 撞 HashMap 随机序）。
+        resolve_skill_name(name, &skills)
+            .cloned()
             .ok_or_else(|| format!("Skill '{}' not found", name))
     }
 
@@ -1282,6 +1304,39 @@ mod tests {
         // 空表即 false
         let empty: Vec<ResolvedSkill> = Vec::new();
         assert!(!is_official_converged("datasync", &empty));
+    }
+
+    #[test]
+    fn test_resolve_skill_name_priority() {
+        // N2：同名跨类时 official > 已准入 > 类别字典序（全确定，无随机）。
+        let mut official = official_skill("dup");
+        official.category = "zzz".to_string();
+        let mut admitted = official_skill("dup");
+        admitted.tags = Vec::new();
+        admitted.category = "aaa".to_string();
+        admitted.admission = SkillAdmission::Admitted;
+        let mut plain = official_skill("dup");
+        plain.tags = Vec::new();
+        plain.category = "mmm".to_string();
+        // 顺序故意打乱：赢家必须与输入序无关。
+        let skills = vec![plain.clone(), admitted.clone(), official.clone()];
+        let winner = resolve_skill_name("dup", &skills).expect("winner");
+        assert_eq!(winner.category, "zzz");
+        // 去掉 official：已准入赢，哪怕类别靠后。
+        let skills = vec![plain.clone(), admitted.clone()];
+        let winner = resolve_skill_name("dup", &skills).expect("winner");
+        assert_eq!(winner.category, "aaa");
+        // 全不达标：类别字典序兜底。
+        let mut b = plain.clone();
+        b.category = "b".to_string();
+        let mut a = plain.clone();
+        a.category = "a".to_string();
+        let pool = vec![b, a];
+        let winner = resolve_skill_name("dup", &pool).expect("winner");
+        assert_eq!(winner.category, "a");
+        // 未命中即 None（大小写不扩 scope，沿用 load_skill 精确相等）。
+        assert!(resolve_skill_name("DUP", &skills).is_none());
+        assert!(resolve_skill_name("dup", &[]).is_none());
     }
 
     #[test]

@@ -57,6 +57,10 @@ pub enum Predicate {
     TurnIs(usize),
     /// `err:` —— failed 标记为真（无参数；`err:x` 非法）。
     IsError,
+    /// `>Ns` / `>Nms` —— 行耗时**严格大于**（E9 真 time 谓词；未知耗时永不命中）。
+    DurationGt(u64),
+    /// `tok>N[k|m]` —— 行 token **严格大于**（E9；未知永不命中）。
+    TokensGt(u64),
 }
 
 /// 查询解析错误。
@@ -70,6 +74,35 @@ pub enum QueryError {
     BadTurn { value: String },
     /// `err:` 带了参数。
     ErrTakesNoArg { token: String },
+    /// `>...` 时长非法（缺单位/非数字；单位只认 `s`/`ms`，不猜）。
+    BadDuration { value: String },
+    /// `tok>...` 非法（非数字；后缀只认 `k`/`m`，不猜）。
+    BadTokens { value: String },
+}
+
+/// 解析 `>...` 时长后缀：`Ns` 秒 / `Nms` 毫秒；无单位/空/溢出即错。
+fn parse_duration_ms(raw: &str) -> Result<u64, ()> {
+    if let Some(num) = raw.strip_suffix("ms") {
+        return num.parse::<u64>().map_err(|_| ());
+    }
+    if let Some(num) = raw.strip_suffix('s') {
+        let secs: u64 = num.parse().map_err(|_| ())?;
+        return secs.checked_mul(1000).ok_or(());
+    }
+    Err(())
+}
+
+/// 解析 `tok>...`：纯数字 / `k`(×1000) / `m`(×1000000)；其余即错。
+fn parse_tokens(raw: &str) -> Result<u64, ()> {
+    if let Some(num) = raw.strip_suffix('k') {
+        let base: u64 = num.parse().map_err(|_| ())?;
+        return base.checked_mul(1000).ok_or(());
+    }
+    if let Some(num) = raw.strip_suffix('m') {
+        let base: u64 = num.parse().map_err(|_| ())?;
+        return base.checked_mul(1_000_000).ok_or(());
+    }
+    raw.parse::<u64>().map_err(|_| ())
 }
 
 /// 查询：一组 AND 叠加的谓词。
@@ -82,11 +115,24 @@ impl Query {
     /// 解析查询串（空白切 token）。空串 ⇒ 空谓词（全匹配）。
     ///
     /// 有 `:` 的 token 按 `prefix:value` 切（首个冒号处）；
-    /// 无冒号的 token ⇒ `UnknownPrefix` 错误（裸词不猜含义）。
+    /// `>...` 走时长谓词，`tok>...` 走 token 谓词；
+    /// 其余无冒号的 token ⇒ `UnknownPrefix` 错误（裸词不猜含义）。
     pub fn parse(s: &str) -> Result<Self, QueryError> {
         let mut predicates = Vec::new();
         for tok in s.split_whitespace() {
             if tok.is_empty() {
+                continue;
+            }
+            if let Some(rest) = tok.strip_prefix("tok>") {
+                predicates.push(Predicate::TokensGt(parse_tokens(rest).map_err(|_| {
+                    QueryError::BadTokens { value: tok.to_string() }
+                })?));
+                continue;
+            }
+            if let Some(rest) = tok.strip_prefix('>') {
+                predicates.push(Predicate::DurationGt(parse_duration_ms(rest).map_err(|_| {
+                    QueryError::BadDuration { value: tok.to_string() }
+                })?));
                 continue;
             }
             let (prefix, value) = match tok.find(':') {
@@ -148,6 +194,10 @@ impl Query {
             Predicate::KindIs(k) => row.kind == *k,
             Predicate::TurnIs(n) => row.turn == *n,
             Predicate::IsError => row.failed,
+            // 未知耗时/token 永不命中（无数据≠0：0 会让“瞬间完成”与
+            // “没记录”混为一谈，谓词跟着撒谎）。
+            Predicate::DurationGt(ms) => row.duration_ms.map(|d| d > *ms).unwrap_or(false),
+            Predicate::TokensGt(n) => row.tokens.map(|t| t > *n).unwrap_or(false),
         })
     }
 
@@ -178,6 +228,11 @@ pub struct Hotspot {
     pub count: usize,
     pub span_ms: u64,
     pub first_idx: usize,
+    /// 已知耗时之和（E9 真聚合；未知行不计入 —— 总和配 `timed` 读，
+    /// 单看和会把“3 行已知”与“30 行未知”混为一谈）。
+    pub total_ms: u64,
+    /// 已知 token 之和（同上）。
+    pub total_tokens: u64,
 }
 
 /// 热点排序。
@@ -189,12 +244,16 @@ pub enum HotspotSort {
     Span,
     /// 首次出现降序（新事在前）。
     Recency,
+    /// 已知耗时之和降序（E9 真 time 档；并列同上）。
+    Time,
+    /// 已知 token 之和降序（E9 tokens 档；并列同上）。
+    Tokens,
 }
 
 /// 聚合热点（保首次出现序，排序由调用方选）。
 pub fn hotspots(rows: &[TraceRow]) -> Vec<Hotspot> {
     let mut order: Vec<(TraceKind, String)> = Vec::new();
-    let mut map: std::collections::HashMap<(TraceKind, String), (usize, u64, u64, usize)> =
+    let mut map: std::collections::HashMap<(TraceKind, String), (usize, u64, u64, usize, u64, u64)> =
         std::collections::HashMap::new();
     for (i, r) in rows.iter().enumerate() {
         let key = (r.kind, r.label.clone());
@@ -202,21 +261,25 @@ pub fn hotspots(rows: &[TraceRow]) -> Vec<Hotspot> {
             .and_modify(|e| {
                 e.0 += 1;
                 e.2 = r.t_ms;
+                e.4 += r.duration_ms.unwrap_or(0);
+                e.5 += r.tokens.unwrap_or(0);
             })
             .or_insert_with(|| {
                 order.push(key);
-                (1, r.t_ms, r.t_ms, i)
+                (1, r.t_ms, r.t_ms, i, r.duration_ms.unwrap_or(0), r.tokens.unwrap_or(0))
             });
     }
     let mut out: Vec<Hotspot> = Vec::new();
     for key in order {
-        if let Some((count, first_ms, last_ms, first_idx)) = map.remove(&key) {
+        if let Some((count, first_ms, last_ms, first_idx, total_ms, total_tokens)) = map.remove(&key) {
             out.push(Hotspot {
                 kind: key.0,
                 label: key.1,
                 count,
                 span_ms: last_ms.saturating_sub(first_ms),
                 first_idx,
+                total_ms,
+                total_tokens,
             });
         }
     }
@@ -235,6 +298,14 @@ pub fn sort_hotspots(mut v: Vec<Hotspot>, sort: HotspotSort) -> Vec<Hotspot> {
             .cmp(&a.span_ms)
             .then_with(|| a.first_idx.cmp(&b.first_idx)),
         HotspotSort::Recency => b.first_idx.cmp(&a.first_idx),
+        HotspotSort::Time => b
+            .total_ms
+            .cmp(&a.total_ms)
+            .then_with(|| a.first_idx.cmp(&b.first_idx)),
+        HotspotSort::Tokens => b
+            .total_tokens
+            .cmp(&a.total_tokens)
+            .then_with(|| a.first_idx.cmp(&b.first_idx)),
     });
     v
 }
@@ -254,6 +325,8 @@ mod tests {
             kind,
             label: label.to_string(),
             failed,
+            duration_ms: None,
+            tokens: None,
         }
     }
 
@@ -393,5 +466,60 @@ mod tests {
     fn hotspots_empty_in_empty_out() {
         assert!(hotspots(&[]).is_empty());
         assert!(sort_hotspots(vec![], HotspotSort::Count).is_empty());
+    }
+
+    fn timed_row(label: &str, duration_ms: Option<u64>, tokens: Option<u64>) -> TraceRow {
+        TraceRow {
+            t_ms: 0,
+            turn: 0,
+            kind: TraceKind::Tool,
+            label: label.to_string(),
+            failed: false,
+            duration_ms,
+            tokens,
+        }
+    }
+
+    #[test]
+    fn hotspot_time_tokens_sum_known_only() {
+        // 已知才加：未知行不计入（无数据≠0）。
+        let rows = vec![
+            timed_row("a", Some(100), Some(10)),
+            timed_row("a", None, Some(20)),
+            timed_row("a", Some(300), None),
+            timed_row("b", None, None),
+        ];
+        let hs = hotspots(&rows);
+        assert_eq!(hs.len(), 2);
+        assert_eq!(hs[0].total_ms, 400);
+        assert_eq!(hs[0].total_tokens, 30);
+        assert_eq!(hs[1].total_ms, 0);
+        assert_eq!(hs[1].total_tokens, 0);
+        // 真 time 档：和大的在前（span 都是 0，span 排不出这个序）。
+        let sorted = sort_hotspots(hotspots(&rows), HotspotSort::Time);
+        assert_eq!(sorted[0].label, "a");
+        let sorted = sort_hotspots(hotspots(&rows), HotspotSort::Tokens);
+        assert_eq!(sorted[0].label, "a");
+    }
+
+    #[test]
+    fn duration_tokens_predicates_and_unknown_never_matches() {
+        let hit = timed_row("slow", Some(15_000), Some(2_000));
+        let unknown = timed_row("mystery", None, None);
+        let q = Query::parse(">10s").expect("parse");
+        assert!(q.matches(&hit));
+        assert!(!q.matches(&unknown));
+        let q = Query::parse(">10s tok>1k").expect("parse");
+        assert!(q.matches(&hit));
+        let q = Query::parse("tok>5k").expect("parse");
+        assert!(!q.matches(&hit));
+        // 严格大于：`>15s` 不命中恰好 15s 的行。
+        let q = Query::parse(">15s").expect("parse");
+        assert!(!q.matches(&hit));
+        // 单位/后缀错一律解析错，不猜。
+        assert!(Query::parse(">10").is_err());
+        assert!(Query::parse(">10x").is_err());
+        assert!(Query::parse("tok>abc").is_err());
+        assert!(Query::parse("tok>").is_err());
     }
 }

@@ -51,6 +51,11 @@ pub struct TraceRow {
     pub label: String,
     /// 是否失败行（宿主判定）。
     pub failed: bool,
+    /// 该行耗时毫秒（E9 真聚合口径）。`None` = 未知 —— **未知≠0**：
+    /// 0 是“瞬间完成”的真值，无数据硬填 0 会让排序与 `>10s` 谓词撒谎。
+    pub duration_ms: Option<u64>,
+    /// 该行 token 数（E9）。同上，`None` = 未知。
+    pub tokens: Option<u64>,
 }
 
 /// 行种类（上游时间线可展示的维度子集）。
@@ -183,6 +188,9 @@ mod tests {
             kind: TraceKind::Tool,
             label: format!("r{t}"),
             failed,
+            // 旧用例 = 未知数据路径（不断言时长/token，只走 span/count 老口径）。
+            duration_ms: None,
+            tokens: None,
         }
     }
 
