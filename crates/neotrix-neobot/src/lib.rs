@@ -50,6 +50,8 @@ pub mod nt_channel_telegram;
 pub mod nt_channel_wecom;
 /// 聊天级真加密信封（P2-4 方案 A：X25519 + AES-GCM，建在 nt_identity 之上）。
 pub mod nt_chat_crypto;
+/// neobot UI 命令路由表（T2：catalog 名 → 后端去向；猜不到的写 Pending）。
+pub mod nt_command_map;
 pub mod nt_cli;
 pub mod nt_computer;
 pub mod nt_config;
@@ -79,6 +81,8 @@ pub mod nt_mcp_bridge;
 pub mod nt_output_distill;
 /// 配对亭（P1 配对桥：内存 6 位码 + 5min TTL + 单次会话 token）。
 pub mod nt_pairing;
+/// 等价门框架骨架（R0-2：录制→回放→字节+错误形比对；自测即消费者）。
+pub mod nt_parity;
 pub mod nt_partial_json;
 pub mod nt_panel;
 pub mod nt_pdf_ground;
