@@ -1,7 +1,7 @@
 //! NtGameEnv trait — the core interface for all game environments.
 //!
-//! Every game implements this trait. Inspired by Gymnasium's Env interface
-//! (from LLM-TeamGym + SIMPLE) plus NeoTrix-specific extensions for
+//! Every game implements this trait. Standard Env interface
+//! plus NeoTrix-specific extensions for
 //! consciousness mapping and E8 reasoning.
 
 use serde::{Deserialize, Serialize};

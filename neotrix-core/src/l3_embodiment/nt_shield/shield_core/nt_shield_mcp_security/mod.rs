@@ -1,7 +1,7 @@
-//! Sec-Gemini-style cybersecurity MCP tools for NeoTrix nt_shield.
+//! Cybersecurity MCP tools for NeoTrix nt_shield.
 //! Implements MCP protocol security scanning tools for vulnerability detection,
 //! secret scanning, code audit, dependency checking, prompt injection testing,
-//! and threat intelligence — inspired by Google Sec-Gemini and HexStrike AI MCP Agents.
+//! and threat intelligence.
 //!
 //! 本文件为门面: 类型/注册表/6 Handler 已拆分子模块 (行为零变更).
 

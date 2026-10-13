@@ -1,4 +1,4 @@
-//! File-Centric State Abstraction — 吸收自 InfiAgent + arcagent-state
+//! File-Centric State Abstraction
 //!
 //! 核心原则: 持久状态外化到文件系统，与推理上下文完全解耦。
 //! 任务获取专用工作空间目录，每步从工作空间快照+固定窗口重建上下文。

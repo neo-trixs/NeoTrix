@@ -1,4 +1,4 @@
-/// KnowledgeProvider trait — inspired by GenericAgent's SOP knowledge system.
+/// KnowledgeProvider trait — SOP knowledge system.
 /// External knowledge sources that can be queried at runtime.
 /// Each provider implements `query()` which returns relevant knowledge entries.
 
@@ -32,7 +32,7 @@ pub trait KnowledgeProvider: Send + Sync {
 }
 
 /// A provider that reads SOP (Standard Operating Procedure) files from a directory.
-/// Inspired by GenericAgent's `memory/` directory patterns.
+/// Uses `memory/` directory patterns for file organization.
 pub struct SopDirectoryProvider {
     name: String,
     dir: PathBuf,

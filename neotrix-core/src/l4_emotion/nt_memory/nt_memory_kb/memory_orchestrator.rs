@@ -1,4 +1,4 @@
-//! Elastic Memory Orchestrator — 吸收自 AutoAgent
+//! Elastic Memory Orchestrator
 //!
 //! 三级记忆压缩: raw records → compressed trajectories → reusable episodic abstractions
 //! 减少 60-80% token 开销，同时保留决策关键证据。

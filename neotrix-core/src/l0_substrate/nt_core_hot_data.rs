@@ -1,6 +1,6 @@
 //! Hot data paths — safe mmap-inspired patterns for frequently accessed data.
 //!
-//! Inspired by Qingjian's .qj format (#[repr(C)] + zerocopy), but implemented
+//! Uses #[repr(C)] + zerocopy-compatible layout, implemented
 //! entirely in safe Rust. Provides O(1) lookups, batch operations, and
 //! cosine-similarity vector search for VSA embeddings and salience weights.
 

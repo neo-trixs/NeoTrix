@@ -1,6 +1,6 @@
 //! WHALE — Weight/Harness Adaptive Cycle Loop Engine
 //!
-//! Inspired by the WHALE paper concept: harness optimization can substitute
+//! Core concept: harness optimization can substitute
 //! for model optimization. This validates NeoTrix's focus on GWT routing
 //! optimization over model scaling.
 //!

@@ -1,4 +1,4 @@
-//! OSINT 并行源扫描 + 增量检测 (吸收自 Crucix)
+//! OSINT 并行源扫描 + 增量检测
 //!
 //! 确定性纯模拟 — 无网络、无 tokio。每个源按固定规则产出条目,
 //! 缺 key 的源降级 (Degraded::no_key); _DeltaDetector 识别新条目并按关键词分级。

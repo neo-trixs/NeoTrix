@@ -2,7 +2,7 @@
 
 //! Hybrid multi-signal retrieval (R-P118, R-P121).
 //!
-//! Inspired by mem0's hybrid retrieval architecture:
+//! Multi-signal architecture:
 //! - **Semantic search**: hash-based TF-IDF vector similarity
 //! - **BM25 keyword search**: standard probabilistic ranking
 //! - **Entity search**: entity→document inverted index

@@ -1,8 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Self-Reflection Engine — Reflexion-style verbal reinforcement learning loop.
-//!
-//! Inspired by: Shinn et al., "Reflexion: Language Agents with Verbal Reinforcement Learning" (NeurIPS 2023).
+//! Self-Reflection Engine — verbal reinforcement learning loop.
 //!
 //! Agents verbally reflect on task feedback signals, maintain their own reflective text
 //! in an episodic memory buffer, and induce better decision-making in subsequent trials.

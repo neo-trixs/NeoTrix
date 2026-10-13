@@ -622,7 +622,7 @@ pub struct _AdmissionScore {
     pub admitted: bool,
 }
 
-/// Adaptive Memory Admission Control gate (inspired by A-MAC, Zhang et al. 2025).
+/// Adaptive Memory Admission Control gate.
 ///
 /// Scores each memory candidate on 5 dimensions before accepting it into the store:
 ///   1. **Utility** — LLM-call estimated value

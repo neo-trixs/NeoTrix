@@ -1,7 +1,7 @@
 //! Panic Recovery — IMK boundary protection pattern.
 //!
-//! Provides structured panic catching with context tracking, inspired by
-//! Qingjian's IMK boundary protection. Every external/trusted boundary
+//! Provides structured panic catching with context tracking for IMK
+//! boundary protection. Every external/trusted boundary
 //! crossing must be wrapped to prevent panics from propagating across
 //! trust boundaries and corrupting invariants.
 //!

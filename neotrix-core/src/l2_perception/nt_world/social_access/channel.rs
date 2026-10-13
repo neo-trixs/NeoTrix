@@ -238,7 +238,7 @@ impl Backend {
 
 /// A channel represents a platform with ordered backend candidates
 ///
-/// Inspired by Agent-Reach's Channel pattern:
+/// Channel pattern:
 /// - `backends` is an ordered list of candidates (primary first, fallbacks after)
 /// - Health probing iterates backends in order, first "ok" wins
 /// - Fallback to first "warn" if no "ok" found

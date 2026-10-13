@@ -1,4 +1,4 @@
-//! Cognitive Event Graph — 吸收自 agentic-memory
+//! Cognitive Event Graph
 //!
 //! 认知事件图: facts, decisions, inferences, corrections, skills, episodes
 //! 16查询类型: traversal, pattern matching, temporal comparison, causal impact,

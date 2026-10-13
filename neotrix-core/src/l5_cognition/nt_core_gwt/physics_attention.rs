@@ -2,7 +2,7 @@ use super::resonance::MODULE_COUNT;
 use crate::l0_substrate::nt_core_hex::ReasoningHexagram;
 use serde::{Deserialize, Serialize};
 
-/// Adaptive slice clustering inspired by Transolver's Physics-Attention.
+/// Adaptive slice clustering with physics-informed attention.
 ///
 /// Instead of fixed Hamming-distance resonance clusters, dynamically groups
 /// specialists into "slices" based on their current activation-weighted

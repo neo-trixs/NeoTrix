@@ -1,4 +1,4 @@
-//! LLM routing strategies — inspired by LLMRouter (UIUC).
+//! LLM routing strategies.
 //! Dynamically selects the optimal model for each query based on
 //! task complexity, cost, and performance requirements.
 

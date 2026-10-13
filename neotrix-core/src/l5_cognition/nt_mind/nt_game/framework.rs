@@ -2,8 +2,8 @@
 //!
 //! Core primitives: Actor, Episode, Rubric, Arena.
 //!
-//! Inspired by SPIRAL (self-play), MARSHAL (turn-level advantage),
-//! legos (Actor/Episode/Rubric/Arena abstractions), and SIMPLE (game primitives).
+//! Combines self-play, turn-level advantage estimation,
+//! Actor/Episode/Rubric/Arena abstractions, and game primitives.
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

@@ -1,4 +1,4 @@
-//! Observe-Decide-Execute loop -- inspired by Jev-cu.
+//! Observe-Decide-Execute loop.
 //! AX parse -> candidate selection -> decision -> policy gate -> execute.
 
 /// An observation from the environment

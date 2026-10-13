@@ -65,7 +65,7 @@ struct IndexedChunk {
 
 // ─── Main Searcher ───
 
-/// Structural code searcher inspired by cocoindex-code.
+/// Structural code searcher with AST-based boundary chunking.
 ///
 /// Supports on-the-fly file scanning and directory indexing with
 /// function/class boundary chunking.

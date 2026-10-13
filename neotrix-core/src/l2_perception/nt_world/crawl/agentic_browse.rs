@@ -1,4 +1,4 @@
-//! Agentic 浏览器任务循环 (吸收自 browser-use + firecrawl)
+//! Agentic 浏览器任务循环
 //!
 //! LLM 驱动的浏览器任务状态机: Interact → Agent → Interact → ... → Done。
 //! 纯确定性模拟 — 无网络、无真实浏览器、无 tokio。

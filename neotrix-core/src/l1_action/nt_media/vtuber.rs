@@ -1,4 +1,4 @@
-//! Real-time voice + expression pipeline -- inspired by Open-LLM-VTuber.
+//! Real-time voice + expression pipeline.
 
 /// Voice synthesis backend
 #[derive(Debug, Clone)]

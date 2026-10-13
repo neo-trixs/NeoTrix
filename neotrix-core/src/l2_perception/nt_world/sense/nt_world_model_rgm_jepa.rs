@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 /// _RGMScale — Renormalization Group coarse-graining operator.
 ///
 /// Applies block-averaging at multiple scales to create multi-resolution
-/// representations of a state vector. Inspired by Friston's Renormalization
-/// Group approach to hierarchical state abstraction.
+/// representations of a state vector. Uses Renormalization Group principles
+/// for hierarchical state abstraction.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct _RGMScale {
     pub max_scale: usize,

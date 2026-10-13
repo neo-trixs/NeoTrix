@@ -1,4 +1,4 @@
-/// Guardrails system — inspired by CrewAI's Task and Agent-level validation.
+/// Guardrails system — Task and Agent-level validation.
 /// Pre-execution checks, post-execution validation, and output screening.
 use serde::{Deserialize, Serialize};
 use crate::l3_embodiment::nt_shield::shield_core::tool_permissions::ToolPermission;
