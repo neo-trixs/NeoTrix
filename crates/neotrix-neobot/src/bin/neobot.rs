@@ -118,6 +118,11 @@ enum Cmd {
         #[arg(long, default_value_t = false)]
         json: bool,
     },
+    /// 轮事实（H-D 只读：show 单轮事实，diff 两轮对照；无回放执行）.
+    Facts {
+        #[command(subcommand)]
+        cmd: RunFactsCmd,
+    },
     /// 额度窗口：快照 + 人工声明的上限（`set`/`rm`/`list`）.
     Quota {
         #[command(subcommand)]
@@ -305,6 +310,27 @@ enum AuditCmd {
     Prune {
         #[arg(long, default_value_t = 30)]
         days: i64,
+    },
+}
+
+/// 轮事实只读（H-D 前件 C）：show 看单轮，diff 对两轮（token/时延/工具链/终态）。
+#[derive(Debug, Subcommand)]
+enum RunFactsCmd {
+    /// 看一轮事实（无行即显式错，不猜）。
+    Show {
+        /// task id（`task list` 取）。
+        id: String,
+        /// 机器可读.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// 对两轮（a 为基线，b 为对照；差值带符号）。
+    Diff {
+        a: String,
+        b: String,
+        /// 机器可读.
+        #[arg(long, default_value_t = false)]
+        json: bool,
     },
 }
 
@@ -684,6 +710,10 @@ fn real_main() -> Result<(), NtBotError> {
             AuditCmd::Prune { days } => cmd_audit_prune(days),
         },
         Cmd::Ledger { by_actor, json } => cmd_ledger(by_actor, json),
+        Cmd::Facts { cmd } => match cmd {
+            RunFactsCmd::Show { id, json } => cmd_run_show(&id, json),
+            RunFactsCmd::Diff { a, b, json } => cmd_run_diff(&a, &b, json),
+        },
         Cmd::Quota {
             cmd,
             snapshot,
@@ -1500,6 +1530,86 @@ fn cmd_task_rm(id: &str) -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     store.delete_task(id)?;
     println!("neobot task {id} deleted");
+    Ok(())
+}
+
+fn cmd_run_show(id: &str, json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let facts = store.load_run_facts(id)?.ok_or_else(|| {
+        NtBotError::Invalid(format!("neobot facts show: 无此轮事实 {id:?}（task list 取 id）"))
+    })?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "task_id": facts.task_id, "engine": facts.engine, "model": facts.model,
+                "tokens_in": facts.in_tokens, "tokens_out": facts.out_tokens,
+                "latency_ms": facts.latency_ms, "tool_chain": facts.tool_chain,
+                "status": facts.status,
+            })
+        );
+    } else {
+        println!(
+            "run {} [{}]\n  engine={} model={}\n  in={} out={} latency_ms={} status={}\n  chain={}",
+            facts.task_id,
+            facts.status,
+            facts.engine,
+            facts.model,
+            facts.in_tokens,
+            facts.out_tokens,
+            facts.latency_ms,
+            facts.status,
+            if facts.tool_chain.is_empty() {
+                "-".to_owned()
+            } else {
+                facts.tool_chain.join(" → ")
+            },
+        );
+    }
+    Ok(())
+}
+
+fn cmd_run_diff(a: &str, b: &str, json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let fa = store.load_run_facts(a)?.ok_or_else(|| {
+        NtBotError::Invalid(format!("neobot facts diff: 基线轮无事实 {a:?}"))
+    })?;
+    let fb = store.load_run_facts(b)?.ok_or_else(|| {
+        NtBotError::Invalid(format!("neobot facts diff: 对照轮无事实 {b:?}"))
+    })?;
+    // 差值口径：b − a（对照减基线）；链只判同/异（原文序 diff 是调用方的事）。
+    let din = fb.in_tokens - fa.in_tokens;
+    let dout = fb.out_tokens - fa.out_tokens;
+    let dlat = fb.latency_ms - fa.latency_ms;
+    let chain_same = fa.tool_chain == fb.tool_chain;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "a": fa.task_id, "b": fb.task_id,
+                "delta_in": din, "delta_out": dout, "delta_latency_ms": dlat,
+                "chain_same": chain_same,
+                "status_a": fa.status, "status_b": fb.status,
+                "model_a": fa.model, "model_b": fb.model,
+            })
+        );
+    } else {
+        println!(
+            "diff {} → {}\n  in={:+} out={:+} latency_ms={:+}\n  chain_same={} status={}→{} model={}→{}",
+            fa.task_id,
+            fb.task_id,
+            din,
+            dout,
+            dlat,
+            chain_same,
+            fa.status,
+            fb.status,
+            fa.model,
+            fb.model,
+        );
+    }
     Ok(())
 }
 
