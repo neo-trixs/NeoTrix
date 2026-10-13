@@ -96,6 +96,22 @@ enum Commands {
         /// 显式值原样直调（裸参形态）；缺席报错给安装指引，不伪造运行。
         #[arg(long, env = "NTCODE_BIN", default_value = "auto")]
         backend: String,
+        /// 续最近会话（G1）：把最近 20 条注入上下文，成功后回写本轮。
+        /// 行式才回写；TUI 只注入不回写（结果不可捕获）。
+        #[arg(long = "continue", conflicts_with = "resume")]
+        cont: bool,
+        /// 续指定会话（G1）：id 全写或唯一前缀。语义同上。
+        #[arg(long, conflicts_with = "cont")]
+        resume: Option<String>,
+        /// 输出格式（G2）：`text` 原样透传；`json` 收拢为信封。
+        /// `json` 与 TUI 互斥（TUI 要 tty，收拢要管道）。
+        #[arg(long, default_value = "text")]
+        output_format: String,
+        /// 最小上下文运行（G4）：无会话注入、无预设展示；`NEOCLI_BARE=1`
+        /// 透传后端（ honored 名单：暂无，后端各自认领）。
+        /// 与 `--continue`/`--resume` 互斥（bare 按定义无状态）。
+        #[arg(long, conflicts_with_all = ["cont", "resume"])]
+        bare: bool,
     },
 
     /// 列出某个外部 agent 可导入的对话（只读，不写）
@@ -306,7 +322,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             tui,
             max_rounds,
             backend,
-        } => cmd_run(&goal, line, tui, max_rounds, &backend),
+            cont,
+            resume,
+            output_format,
+            bare,
+        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), &output_format, bare),
         Commands::MigrateList { agent, from } => {
             let kind = parse_agent(&agent)?;
             cmd_migrate_list(kind, from.as_deref())
@@ -469,6 +489,33 @@ fn run_argv(
         }
     }
 }
+/// 续跑上下文块（G1 纯函数）：最近 20 条 + 出处头 + 任务分隔。
+/// 超 20 条注记条数（截断不告等于让后端以为“这就是全部”）。
+fn continue_context(title: &str, messages: &[(String, String)]) -> String {
+    const KEEP: usize = 20;
+    let total = messages.len();
+    let start = total.saturating_sub(KEEP);
+    let mut out = format!("[neocli-continue title={title:?} 最近{}条", total - start);
+    if start > 0 {
+        out.push_str(&format!("（另有 {start} 条更早未注入）"));
+    }
+    out.push_str("]\n");
+    for (role, text) in &messages[start..] {
+        out.push_str(role);
+        out.push_str(": ");
+        out.push_str(text);
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    out
+}
+
+/// G2 信封：`{"response":..,"exit":..}`（无 stats —— 后端不统一报数，
+/// 编一个就是伪造遥测；要加等后端先报）。
+fn json_envelope(response: &str, exit: i32) -> String {
+    serde_json::json!({"response": response, "exit": exit}).to_string()
+}
+
 /// **委派而非重组装**：会话驱动器是既有的 `ntcode` 二进制
 /// （`bin/ntcode.rs`，其引擎组装 ~160 行且与它自己的参数深度耦合）。
 /// 在这里复制一份 = 造平行模块，正是 NTS-B10 与上游架构文档共同禁止的。
@@ -479,9 +526,19 @@ fn cmd_run(
     tui: bool,
     max_rounds: usize,
     backend: &str,
+    cont: bool,
+    resume: Option<&str>,
+    output_format: &str,
+    bare: bool,
 ) -> Result<ExitCode> {
     if goal.trim().is_empty() {
         return Err(anyhow!("目标不能为空"));
+    }
+    // G2：格式门（text|json；其余不猜）。
+    if output_format != "text" && output_format != "json" {
+        return Err(anyhow!(
+            "未知输出格式 {output_format:?}；可用：text / json"
+        ));
     }
 
     let use_tui = if line {
@@ -490,6 +547,53 @@ fn cmd_run(
         true
     } else {
         std::io::stdout().is_terminal()
+    };
+    // G2：json 要收拢输出，TUI 要 tty —— 互斥，显式拒（不静默降级任一边）。
+    if output_format == "json" && use_tui {
+        return Err(anyhow!("--output-format json 需行式输出（加 --line）；TUI 结果不可收拢"));
+    }
+
+    // G1：会话续跑（续最近 / 按 id）。只要开了续跑就读库 ——
+    // 读不到（无会话/坏 id）显式失败，不跑一个“假装续上”的空轮。
+    let continued: Option<(String, String)> = if cont || resume.is_some() {
+        let store = open_local_store()?;
+        let convo_id = match resume {
+            Some(id) => resolve_convo_id(&store, id)?,
+            None => {
+                // `list_conversations` 已按最后活跃倒序（store 契约），首个即最近。
+                // 不自己再按字符串排（RFC3339 变宽，字符串比较不可靠）。
+                let convos = store
+                    .list_conversations()
+                    .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+                convos
+                    .first()
+                    .map(|c| c.id.clone())
+                    .ok_or_else(|| anyhow::anyhow!("无可续会话（库空）：先跑一轮或 migrate 导入"))?
+            }
+        };
+        let convo = store
+            .get_conversation(&convo_id)
+            .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?
+            .ok_or_else(|| anyhow::anyhow!("会话 {convo_id:?} 已不在库中"))?;
+        let messages = store
+            .list_messages(&convo_id)
+            .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?;
+        let pairs: Vec<(String, String)> = messages
+            .iter()
+            .map(|m| (m.role.clone(), m.text.clone()))
+            .collect();
+        Some((convo_id, continue_context(&convo.title, &pairs)))
+    } else {
+        None
+    };
+    // 生效 prompt = 上下文 + 目标（上下文在前是背景，目标在后是任务）。
+    let effective_goal;
+    let prompt = match continued.as_ref() {
+        Some((_, context)) => {
+            effective_goal = format!("{context}\n{goal}");
+            effective_goal.as_str()
+        }
+        None => goal,
     };
 
     // U1：后端解析（auto→在位者；显式值原样直调+存在性检查）。
@@ -507,10 +611,25 @@ fn cmd_run(
             "line (nt_stdin_human)"
         }
     );
+    if let Some((convo_id, _)) = continued.as_ref() {
+        println!("  continue   {convo_id}");
+    }
     // E5b 余量：展示有效预设（人类路径；执行约束在后端，见 ConfigAction 文档）。
-    println!("  preset     {}", preset_label_for(&default_config_path()));
+    // G4 bare 跳过展示（最小上下文连“当前是谁”都不读）。
+    if !bare {
+        println!("  preset     {}", preset_label_for(&default_config_path()));
+    } else {
+        println!("  note         bare：最小上下文（无会话注入、无预设展示）");
+    }
 
-    let (argv, notes) = run_argv(shape, goal, line, tui, max_rounds);
+    // 输出矩阵：json 恒收拢；text+TUI 透传（交互不可收）；text+行式仅续跑时收拢
+    // （要回写必须先拿到结果；新鲜轮保持流式透传不变）。
+    // TUI+续跑：只注入不回写（结果不可捕获）—— 注记，不静默。
+    let capture = output_format == "json" || (continued.is_some() && !use_tui);
+    if continued.is_some() && use_tui {
+        println!("  note         TUI 模式只注入上下文，不回写结果");
+    }
+    let (argv, notes) = run_argv(shape, prompt, line, tui, max_rounds);
     for note in &notes {
         println!("  note         {note}");
     }
@@ -518,20 +637,55 @@ fn cmd_run(
     for arg in &argv {
         child.arg(arg);
     }
-
-    let status = match child.status() {
-        Ok(s) => s,
-        Err(e) => {
+    // G4：bare 契约透传（honored 名单暂无；环境变量是给后端认领的钩子）。
+    if bare {
+        child.env("NEOCLI_BARE", "1");
+    }
+    // ⛔ 二选一：收拢用 output()，透传用 status() —— 绝不同时调两次，
+    // 后端跑两遍等于同一目标执行两次（计费/副作用双份）。
+    if capture {
+        child.stdout(std::process::Stdio::piped());
+    }
+    if !capture {
+        let status = child.status().map_err(|e| {
             // 解析时已做存在性检查，走到这里是 TOCTOU（解析后被删）——
             // 照样给出可操作错误，不假装跑过。
-            return Err(anyhow!(
+            anyhow::anyhow!(
                 "无法启动后端 {backend_bin:?}：{e}。请确认它仍在 PATH 中，\
                  或用 --backend <path> / NTCODE_BIN 指定"
-            ));
+            )
+        })?;
+        let code = status.code().unwrap_or(1);
+        return Ok(ExitCode::from(code as u8));
+    }
+    let output = child.output().map_err(|e| {
+        anyhow::anyhow!(
+            "无法启动后端 {backend_bin:?}：{e}。请确认它仍在 PATH 中，\
+             或用 --backend <path> / NTCODE_BIN 指定"
+        )
+    })?;
+    let code = output.status.code().unwrap_or(1);
+    let stdout_text = String::from_utf8_lossy(&output.stdout).into_owned();
+    // G1 回写：仅续跑 + 行式收拢 + 后端成功 + 结果非空。四条全齐才写库 ——
+    // 缺一条都不写（失败轮/空结果进库等于污染会话史）。
+    if let Some((convo_id, _)) = continued.as_ref() {
+        if code == 0 && !stdout_text.trim().is_empty() {
+            let store = open_local_store()?;
+            if store.get_conversation(convo_id)?.is_some() {
+                store.append_message(convo_id, "user", goal.trim())?;
+                store.append_message(convo_id, "assistant", stdout_text.trim())?;
+                println!("  continued  {convo_id}（本轮已回写）");
+            }
+        } else if code != 0 {
+            println!("  note         后端退出码 {code}，本轮不回写");
         }
-    };
+    }
+    if output_format == "json" {
+        println!("{}", json_envelope(&stdout_text, code));
+    } else {
+        print!("{stdout_text}");
+    }
     // 透传后端退出码（neocli 不加自己的语义）
-    let code = status.code().unwrap_or(1);
     Ok(ExitCode::from(code as u8))
 }
 
@@ -1510,6 +1664,34 @@ mod tests {
         // tui 不加旗（neotrix run 缺省即交互）。
         let (argv, _) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
         assert_eq!(argv, vec!["run", "g"]);
+    }
+
+    #[test]
+    fn continue_context_caps_and_marks() {
+        // 20 条内全收 + 头尾界定。
+        let msgs: Vec<(String, String)> = (0..3)
+            .map(|i| (format!("user{i}"), format!("q{i}")))
+            .collect();
+        let ctx = continue_context("t", &msgs);
+        assert!(ctx.contains("[neocli-continue"), "{ctx}");
+        assert!(ctx.contains("user0: q0"), "{ctx}");
+        assert!(ctx.ends_with("---\n"), "{ctx}");
+        // 超 20 条截断且注记条数。
+        let many: Vec<(String, String)> =
+            (0..25).map(|i| ("user".to_owned(), format!("q{i}"))).collect();
+        let ctx = continue_context("t", &many);
+        assert!(ctx.contains("另有 5 条更早未注入"), "{ctx}");
+        assert!(ctx.contains("user: q24"), "{ctx}");
+        assert!(!ctx.contains("user: q0\n"), "{ctx}");
+    }
+
+    #[test]
+    fn json_envelope_shape() {
+        let out = json_envelope("hi", 0);
+        let v: serde_json::Value = serde_json::from_str(&out).expect("valid json");
+        assert_eq!(v["response"], "hi");
+        assert_eq!(v["exit"], 0);
+        assert!(v.get("stats").is_none(), "不编遥测");
     }
 
     #[test]
