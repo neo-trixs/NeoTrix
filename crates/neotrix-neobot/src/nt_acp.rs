@@ -3,7 +3,8 @@
 //! 对应映射表（`docs/architecture/ACP-MAPPING-2026-10-13.md`）：
 //! `initialize` / `auth/login`（本地信任直通）/ `session/new|load` /
 //! `session/prompt`（内循环真轮，worker 线程）/ `session/cancel`
-//! （StopToken）/ `session/set_mode`（显式拒，H6 待建）/ `terminal/*` +
+//! （StopToken）/ `session/set_model`（grok-build 吸收：同会话换模型，
+//! 在飞轮次不受影响）/ `session/set_mode`（显式拒，H6 待建）/ `terminal/*` +
 //! `elicitation/*`（显式拒）/ 未知方法（-32601）。
 //!
 //! ## ⛔ 诚实边界（首期不装的四件）
@@ -212,6 +213,52 @@ impl AcpAgent {
                     }
                     None => Err(NtBotError::Invalid("no turn in flight".to_owned())),
                 }
+            }
+            // grok-build 吸收（xai-acp-lib 有 `session_set_model`；我方此前换模型
+            // 只能重建会话）。模型此刻可解析（与 session/new 同律）；
+            // 在飞轮次不受影响（worker 启动时已快照 model，切换只对下一次 prompt
+            // 生效 —— 快照语义，不是直播改引擎）。
+            "session/set_model" => {
+                let session_id = params
+                    .get("sessionId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if session_id.is_empty() {
+                    return Err(NtBotError::Invalid(
+                        "session/set_model needs params.sessionId".to_owned(),
+                    ));
+                }
+                let model = params
+                    .get("model")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned();
+                if model.is_empty() {
+                    return Err(NtBotError::Invalid(
+                        "session/set_model needs params.model".to_owned(),
+                    ));
+                }
+                {
+                    let guard = self.store.lock().map_err(|_| Self::lock_error())?;
+                    let found = guard
+                        .get_provider(&model)
+                        .map_err(|e| NtBotError::Store(format!("provider lookup: {e}")))?;
+                    if found.is_none() {
+                        return Err(NtBotError::Invalid(format!(
+                            "no such provider '{model}'"
+                        )));
+                    }
+                }
+                let mut sessions = self.sessions.lock().map_err(|_| Self::lock_error())?;
+                let state = sessions.get_mut(session_id).ok_or_else(|| {
+                    NtBotError::Invalid("unknown session".to_owned())
+                })?;
+                state.model = model.clone();
+                Ok(vec![rpc_result(
+                    &id,
+                    serde_json::json!({"sessionId": session_id, "model": model}),
+                )])
             }
             "session/prompt" => Err(NtBotError::Invalid(
                 "session/prompt needs worker dispatch (use serve_stdio)".to_owned(),
@@ -632,5 +679,99 @@ mod tests {
         assert_eq!(update["sessionUpdate"], "agent_message_chunk");
         assert_eq!(update["content"]["type"], "text");
         assert_eq!(update["content"]["text"], "你好");
+    }
+
+    /// grok-build 吸收守门：`session/set_model` 切模型（成功/三错）+ 方法表面钉死。
+    ///
+    /// 成功路：注册 provider → new → set_model → 响应回显 + 内部态已换。
+    /// 三错：无 sessionId / 空 model / 未知 provider（与 new 同律：建时/切时都当场拒）。
+    /// 方法表：支持集进各臂（以各臂路由错为到达证据），拒绝集恒 `unsupported in v1`，
+    /// 未知恒 `unknown method` —— 加减任一方法本表即红（防静默扩面/缩面）。
+    /// 变异：set_model 摘 provider 校验 ⇒ 未知模型红；refused 表摘一项 ⇒ 红。
+    #[test]
+    fn set_model_switches_and_method_table_pinned() {
+        let store = crate::NeobotStore::open(":memory:").expect("memory store");
+        let config = crate::NeobotConfig::default_local()
+            .unwrap_or_else(|_| crate::NeobotConfig::default());
+        for (name, model) in [("relay-a", "m-a"), ("relay-b", "m-b")] {
+            store
+                .upsert_provider(&crate::nt_provider::Provider {
+                    name: name.to_owned(),
+                    base_url: "http://127.0.0.1:9/v1".to_owned(),
+                    key_env: String::new(),
+                    model: model.to_owned(),
+                    enabled: true,
+                })
+                .expect("provider");
+        }
+        let agent = AcpAgent::new(
+            Arc::new(Mutex::new(store)),
+            Arc::new(config),
+        );
+        let call = |method: &str, params: &str, id: i64| {
+            agent.handle_line(&format!(
+                r#"{{"jsonrpc":"2.0","id":{id},"method":"{method}","params":{params}}}"#
+            ))
+        };
+        // 建会话（m-a）。
+        let frames = call("session/new", r#"{"model":"relay-a"}"#, 1).expect("new");
+        let sid = frames[0]["result"]["sessionId"].as_str().expect("sid").to_owned();
+        // 切到 m-b：响应回显 + 内部态已换。
+        let frames = call(
+            "session/set_model",
+            &format!(r#"{{"sessionId":{sid:?},"model":"relay-b"}}"#),
+            2,
+        )
+        .expect("set_model");
+        assert_eq!(frames[0]["result"]["model"], "relay-b");
+        assert_eq!(
+            agent.sessions.lock().expect("lock").get(&sid).expect("session").model,
+            "relay-b"
+        );
+        // 三错。
+        assert!(call("session/set_model", r#"{"model":"relay-b"}"#, 3)
+            .expect_err("缺 sessionId")
+            .to_string()
+            .contains("params.sessionId"));
+        assert!(call(
+            "session/set_model",
+            &format!(r#"{{"sessionId":{sid:?},"model":"  "}}"#),
+            4
+        )
+        .expect_err("空 model")
+        .to_string()
+        .contains("params.model"));
+        assert!(call(
+            "session/set_model",
+            &format!(r#"{{"sessionId":{sid:?},"model":"nope"}}"#),
+            5
+        )
+        .expect_err("未知 provider")
+        .to_string()
+        .contains("no such provider"));
+        // 切失败不脏内部态。
+        assert_eq!(
+            agent.sessions.lock().expect("lock").get(&sid).expect("session").model,
+            "relay-b"
+        );
+        // 方法表：支持集（以各臂路由错/行为为到达证据）。
+        assert!(call("session/new", "{}", 10).expect_err("new 缺 model").to_string().contains("params.model"));
+        assert!(call("session/load", "{}", 11).expect_err("load 缺会话").to_string().contains("unknown session"));
+        assert!(call("session/cancel", r#"{"sessionId":"nope"}"#, 12).expect_err("cancel 空转").to_string().contains("no turn in flight"));
+        assert!(call("session/prompt", "{}", 13).expect_err("prompt 走 worker").to_string().contains("worker dispatch"));
+        // 方法表：拒绝集恒 unsupported。
+        for (method, id) in [
+            ("session/set_mode", 20),
+            ("terminal/create", 21),
+            ("terminal/release", 22),
+            ("terminal/wait_for_exit", 23),
+            ("terminal/kill", 24),
+            ("elicitation/create", 25),
+            ("elicitation/complete", 26),
+        ] {
+            assert!(call(method, "{}", id).expect_err(method).to_string().contains("unsupported in v1"), "{method} 必须显式拒");
+        }
+        // 未知恒 unknown。
+        assert!(call("frobnicate", "{}", 30).expect_err("unknown").to_string().contains("unknown method"));
     }
 }
