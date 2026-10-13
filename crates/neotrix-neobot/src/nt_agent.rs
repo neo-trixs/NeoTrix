@@ -808,6 +808,11 @@ fn run_loop(
     // N6.2：本轮「工具输出被降级成省略标记」的次数（内容整体丢弃）。
     // 压缩（errors-first 蒸馏）**不算**降级 —— 只有塌成 `…` 才算（N6.2 判据）。
     let mut degraded_tools = 0usize;
+    // H-D：轮级事实累积（用量加总/跳时延加总/工具链原文序；终态处整行落 `run_facts`）。
+    let mut fact_in: i64 = 0;
+    let mut fact_out: i64 = 0;
+    let mut fact_latency: i64 = 0;
+    let mut fact_tools: Vec<String> = Vec::new();
     // H-C：终局返工已用次数（上限 1 —— 无上限 = 模型永远交不出合格报告时烧穿 max_steps）。
     let mut rework_used = false;
     // 本轮文件改动账（侧边栏「本轮文件」视角；写/改/读都记账）。
@@ -862,6 +867,10 @@ fn run_loop(
         let hop_latency_ms = hop_started.elapsed().as_millis().min(i64::MAX as u128) as i64;
         // 有用量即落账本（purpose + measured + status + latency）。
         if let Some(usage) = turn.usage.as_ref() {
+            // H-D：轮事实同步累积（与 ledger 同源同跳，对不上即信号）。
+            fact_in = fact_in.saturating_add(usage.prompt_tokens.max(0));
+            fact_out = fact_out.saturating_add(usage.completion_tokens.max(0));
+            fact_latency = fact_latency.saturating_add(hop_latency_ms);
             let policy = crate::nt_cost::CostPolicy::from_env();
             // H-E：运营价表优先（调用方显式登记的当期价最新；无价才落空走旧链）。
             // 优先级：PriceRegistry（运营登记）> CostPolicy/price_for（ baked 表）
@@ -1167,6 +1176,8 @@ fn run_loop(
                 result.ok,
                 &step_output,
             )?;
+            // H-D：工具链记原文序（含重复；判重/聚合是读侧的事）。
+            fact_tools.push(call.name.as_str().to_owned());
             // 工作流事件外发（流式对话流用；500 字截断，明细仍在 steps 表）。
             if let Some(emit) = on_step.as_mut() {
                 let mut snippet = result.output.clone();
@@ -1363,6 +1374,19 @@ fn run_loop(
             key_env: engine.key_env_name().map(str::to_owned),
         });
     }
+    // H-D 轮事实落库：用量/时延加总 + 工具链原文序，整行 upsert。
+    // 与 `save_task` 同级 `?` —— 记不上事实的轮不算干净收尾（与 ledger 记账
+    // 同纪律；只有 `degraded` 这种"解释性行"才 best-effort）。
+    store.save_run_facts(&crate::nt_run_facts::RunFacts {
+        task_id: task_id.to_owned(),
+        engine: engine.engine_id().to_owned(),
+        model: engine.model_name().to_owned(),
+        in_tokens: fact_in,
+        out_tokens: fact_out,
+        latency_ms: fact_latency,
+        tool_chain: fact_tools,
+        status: current.as_str().to_owned(),
+    })?;
     Ok((current, stopped_at, degraded_tools))
 }
 
@@ -6096,6 +6120,126 @@ done
             "★ 登记价未命中（变异摘分支即此状）：实际 cost={}，行={row:?}",
             row.4
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// H-D 接线守门：两跳（bash + 收尾）→ `run_facts` 行用量加总、工具链原文序。
+    ///
+    /// task_id 是内部 UUID，用 `list_tasks(1)` 拿本轮唯一任务（:memory: 单轮）。
+    /// 变异：摘终态 save ⇒ 取回 None 红；摘用量累积 ⇒ 加总红；摘工具链 push ⇒ 链空红。
+    #[test]
+    fn run_facts_recorded_at_turn_end() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        struct FactEngine {
+            calls: Arc<AtomicUsize>,
+        }
+        impl crate::nt_engine::EngineAdapter for FactEngine {
+            fn engine_id(&self) -> &str {
+                "fact-engine"
+            }
+            fn model_name(&self) -> &str {
+                "fact-model"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("fact-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+        }
+        impl FactEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                let first = n == 0;
+                crate::nt_engine::EngineTurn {
+                    assistant_text: "ok".to_owned(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![crate::nt_types::ToolCall {
+                        id: format!("fx{n}"),
+                        name: if first {
+                            crate::nt_types::ToolName::Bash
+                        } else {
+                            crate::nt_types::ToolName::SetTurnStatus
+                        },
+                        args: if first {
+                            serde_json::json!({"command": "true"})
+                        } else {
+                            serde_json::json!({"status": "done"})
+                        },
+                    }],
+                    usage: Some(crate::nt_types::TokenUsage {
+                        prompt_tokens: 100,
+                        completion_tokens: 50,
+                        cost_usd: 0.0,
+                    }),
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let dir = crate::nt_testutil::temp_dir("run-facts");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 4,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = FactEngine { calls: Arc::new(AtomicUsize::new(0)) };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "me",
+            title: "facts",
+            user_text: "go",
+            convo_id: None,
+        };
+        let status =
+            super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        assert_eq!(engine.calls.load(Ordering::SeqCst), 2);
+        let tasks = store.list_tasks(1).expect("tasks");
+        assert_eq!(tasks.len(), 1, "单轮应恰好一任务");
+        let facts = store
+            .load_run_facts(&tasks[0].id)
+            .expect("load")
+            .expect("★ 终态无 run_facts 行 ⇒ 落库被摘");
+        assert_eq!(facts.engine, "fact-engine");
+        assert_eq!(facts.model, "fact-model");
+        assert_eq!((facts.in_tokens, facts.out_tokens), (200, 100), "两跳用量应加总：{facts:?}");
+        assert_eq!(
+            facts.tool_chain,
+            vec!["bash".to_owned(), "set_turn_status".to_owned()],
+            "工具链应原文序：{facts:?}"
+        );
+        assert_eq!(facts.status, "done");
+        assert!(facts.latency_ms >= 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

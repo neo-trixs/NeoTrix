@@ -119,6 +119,7 @@ pub mod nt_attention;
 
 /// N6.1 P1：provider 额度**只读**探针（只存原始头，不解析不回填）。
 pub mod nt_quota_probe;
+pub mod nt_run_facts;
 pub mod nt_run_trace;
 pub mod nt_secret_scan;
 pub mod nt_side_chat;

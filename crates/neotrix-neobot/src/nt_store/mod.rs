@@ -377,6 +377,15 @@ impl NeobotStore {
                 fingerprint TEXT PRIMARY KEY, owner TEXT NOT NULL,
                 state TEXT NOT NULL, fix TEXT,
                 updated_at TEXT NOT NULL);
+              CREATE TABLE IF NOT EXISTS run_facts(
+                task_id TEXT PRIMARY KEY, engine TEXT NOT NULL,
+                model TEXT NOT NULL DEFAULT '',
+                in_tokens INTEGER NOT NULL DEFAULT 0,
+                out_tokens INTEGER NOT NULL DEFAULT 0,
+                latency_ms INTEGER NOT NULL DEFAULT 0,
+                tool_chain TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT '',
+                recorded_at TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS members(
                 id TEXT PRIMARY KEY, kind TEXT NOT NULL,
                 created_at TEXT NOT NULL);
@@ -713,6 +722,7 @@ mod nt_store_files;
 mod nt_store_handoff;
 mod nt_store_ledger;
 mod nt_store_antibody;
+mod nt_store_run_facts;
 mod nt_store_messages;
 pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};
 mod nt_store_providers;
