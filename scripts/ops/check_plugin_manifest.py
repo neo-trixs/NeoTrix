@@ -166,16 +166,85 @@ def check(root: str) -> tuple[list[str], list[str], int]:
     else:
         notes.append(f"  skip C4: {SKILL_INDEX} 不存在")
 
+    # C5 manifest 的 count_* 快照漂移（T6）
+    errors.extend(_check_counts(root, man, notes))
+
     return errors, notes, len(rows)
 
 
+# ── C5：manifest count_* 快照漂移 ────────────────────────────────────
+# 为什么加这条：`plugin-manifest.toml` 里有实测 count（晶体插件 31+6 /
+# opencode agents 4 / skills 62 / check-*.sh 50）。**本仓吃过「陈旧门记录」的亏**
+# （AGENTS.md：22:52 之前长期写「0 命中」而实际 12 条）⇒ 快照要么被校验，
+# 要么明确标注不校验；本条选**校验**，并用 --selftest 证明能红。
+COUNT_SPECS: list[tuple[str, str, str | None]] = [
+    ("crystal_kernel_plugins", "count_top_level", "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/*.rs"),
+    ("crystal_kernel_plugins", "count_modules", "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/*.rs"),
+    ("opencode_agents", "count", ".opencode/agent/*.md"),
+    ("skills", "count", None),           # None = 数 SKILL.md
+    ("scripts", "gate_count", "scripts/check-*.sh"),
+]
+#: 这些 glob 命中的是「插件/模块文件 + mod.rs 门面」，快照口径为**不含 mod.rs**
+#: （manifest 的 count_top_level/count_modules 注释明写「不含 mod.rs」）。
+_EXCLUDE_MOD_RS = ("plugins/*.rs", "plugins/modules/*.rs")
+
+
+def _count_actual(root: str, globpat: str | None) -> int | None:
+    if globpat is None:
+        n = 0
+        for dirpath, _dirs, files in os.walk(os.path.join(root, "skills")):
+            n += files.count("SKILL.md")
+        return n
+    import glob as _glob
+
+    hits = [h for h in _glob.glob(os.path.join(root, globpat)) if os.path.exists(h)]
+    if any(globpat.endswith(sfx) for sfx in _EXCLUDE_MOD_RS):
+        hits = [h for h in hits if os.path.basename(h) != "mod.rs"]
+    return len(hits)
+
+
+def _check_counts(root: str, man_path: str, notes: list[str]) -> list[str]:
+    try:
+        import tomllib
+    except ImportError:
+        notes.append("  skip C5: 无 tomllib")
+        return []
+    if not os.path.exists(man_path):
+        return []
+    try:
+        with open(man_path, "rb") as fh:
+            man = tomllib.load(fh)
+    except Exception as e:  # noqa: BLE001
+        return [f"C5: {MANIFEST} 解析失败 → {e}"]
+
+    errs: list[str] = []
+    for fam, key, globpat in COUNT_SPECS:
+        f = ((man.get("family") or {}).get(fam)) or {}
+        if key not in f:
+            continue  # 该族未声明此快照 ⇒ 无可比对（非漂移）
+        declared = f[key]
+        if not isinstance(declared, int):
+            continue  # count = "动态…" 之类字符串，不校验
+        actual = _count_actual(root, globpat)
+        if actual is None:
+            continue
+        if actual != declared:
+            errs.append(
+                f"C5: {fam}.{key} 快照漂移 → manifest 写 {declared}，实测 {actual}"
+            )
+        else:
+            notes.append(f"  ok count {fam}.{key} = {actual}")
+    return errs
+
+
 def selftest() -> int:
-    """合成夹具自证能失败（AGENTS.md：新门必须先证明自己会失败）。"""
+    """合成夹具自证能失败（AGENTS.md：新门必须先证明自己会失败）。C2/C3/C4/C5 四类。"""
     print("=== plugin-manifest gate SELFTEST ===")
     cases: list[tuple[str, str]] = [
         ("夹具A: loader 为空 ⇒ C2 必须报", "loader-empty"),
         ("夹具B: source_of_truth 指向不存在路径 ⇒ C3 必须报", "src-missing"),
         ("夹具C: loader 锚点不存在于 .rs ⇒ C4 必须报", "anchor-missing"),
+        ("夹具D: manifest count 快照漂移 ⇒ C5 必须报", "count-drift"),
     ]
 
     registry_tpl = (
@@ -211,7 +280,19 @@ def selftest() -> int:
         "anchor-missing": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
                                                 loader="python3 {ROOT}/scripts/ops/x.py"),
                            index_bad, rs_bad, "C4"),
+        # C5：manifest 声明 opencode_agents.count=4，但夹具里造 1 个 agent ⇒ 漂移
+        "count-drift": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
+                                            loader="python3 {ROOT}/scripts/ops/x.py"),
+                        index_ok, rs_ok, "C5"),
     }
+    # 各夹具的 manifest 内容（D 需声明一个会漂移的 count）
+    MANIFEST_PLAIN = "schema_version = 1\n"
+    MANIFEST_DRIFT = (
+        "schema_version = 1\n"
+        "[family.opencode_agents]\n"
+        'id = "opencode_agents"\n'
+        "count = 4\n"
+    )
 
     ok_all = True
     for name, kind in cases:
@@ -220,8 +301,13 @@ def selftest() -> int:
             root = tmp
             for d in ("config", "scripts/ops", "neotrix-core/src", "skills"):
                 os.makedirs(os.path.join(root, d), exist_ok=True)
+            man_body = MANIFEST_DRIFT if kind == "count-drift" else MANIFEST_PLAIN
             with open(os.path.join(root, MANIFEST), "w") as fh:
-                fh.write("schema_version = 1\n")
+                fh.write(man_body)
+            if kind == "count-drift":
+                os.makedirs(os.path.join(root, ".opencode/agent"), exist_ok=True)
+                with open(os.path.join(root, ".opencode/agent/only-one.md"), "w") as fh:
+                    fh.write("# demo\n")   # 实测 1 ≠ 声明 4 ⇒ C5 必须判红
             reg_path = os.path.join(root, REGISTRY)
             with open(reg_path, "w") as fh:
                 fh.write(reg_src.replace("{ROOT}", root))
@@ -243,7 +329,7 @@ def selftest() -> int:
 
     print("=== SELFTEST 结论 ===")
     if ok_all:
-        print("PASS：三类违规均被判红 ⇒ 门可失败，可上线")
+        print(f"PASS：{len(cases)} 类违规均被判红 ⇒ 门可失败，可上线")
         return 0
     print("FAIL：存在判不红的违规 ⇒ ⛔ 不得上线")
     return 1

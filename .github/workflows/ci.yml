@@ -184,6 +184,15 @@ jobs:
         run: bash scripts/probes/nt_adr_landing.sh
       - name: "ADR-landing gate (landed needs a verifiable commit; every ADR indexed)"
         run: python3 scripts/ops/check_adr_landing.py
+      # ── 插件装载点门（2026-10-13 P1）────────────────────────────────
+      # 非空性由 **--selftest** 承担：合成夹具注入三类违规（loader 空 /
+      # source 不可解析 / skill loader 锚点不存在），必须逐类判红。
+      # ⛔ 与上方同 job 同理：登记类留给元门支持 .py 门之后（见 scripts/probes/ 约定），
+      #    故此处只跑门本身，不改 gate-registry.tsv（避免给一个不被消费的表加行）。
+      - name: "Plugin-manifest selftest (3 violation classes must each go red)"
+        run: python3 scripts/ops/check_plugin_manifest.py --selftest
+      - name: "Plugin-manifest gate (PluginRecord.loader resolvable; C1-C4)"
+        run: python3 scripts/ops/check_plugin_manifest.py --strict
 
   test:
     runs-on: ${{ matrix.os }}

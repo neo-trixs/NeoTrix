@@ -862,19 +862,26 @@
     }
   },
   "skill_index": {
-    "nt_multimodal/nt_multimodal": {
-      "category": "nt_multimodal",
-      "file": "nt_multimodal/SKILL.md",
-      "loader": "neotrix-core::skill_loader::load_skill"
-    },
     "architecture-auditor": {
       "category": "architecture-auditor",
       "file": "architecture-auditor/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
+    "architecture-auditor/deployment": {
+      "category": "architecture-auditor",
+      "file": "architecture-auditor/deployment/SKILL.md",
+      "description": "\"Deployment engineering — CI/CD pipelines, containerization, orchestration, and release management\"",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
     "architecture-auditor/diagnose": {
       "category": "architecture-auditor",
       "file": "architecture-auditor/diagnose/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "architecture-auditor/documentation": {
+      "category": "architecture-auditor",
+      "file": "architecture-auditor/documentation/SKILL.md",
+      "description": "\"Documentation engineering — API docs, architecture decision records, runbooks, and knowledge management\"",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "architecture-auditor/domain-modeling": {
@@ -962,9 +969,16 @@
       "file": "crates/neotrix-types/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
-    "design/design-core": {
+    "design/agentic-design-system": {
       "category": "design",
-      "file": "design/design-core/SKILL.md",
+      "file": "design/agentic-design-system/SKILL.md",
+      "description": "Use when building UI, components, or design systems. Provides 3-pass evaluation loop (design-review, ux-baseline-check, ui-polish-pass) distilled from aa-on-ai/agentic-design-system.",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "design/decantr-design": {
+      "category": "design",
+      "file": "design/decantr-design/SKILL.md",
+      "description": "Use when building UI, creating design systems, or setting up design context. Provides 3-layer context (DECANTR.md, scafford.md, section-*.md) and Guard Rules (DNA guards, Blueprint guards) from decantr-ai.",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "design/design-audit": {
@@ -972,9 +986,38 @@
       "file": "design/design-audit/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
+    "design/design-core": {
+      "category": "design",
+      "file": "design/design-core/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
     "design/design-identity": {
       "category": "design",
       "file": "design/design-identity/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "design/ui-direction": {
+      "category": "design",
+      "file": "design/ui-direction/SKILL.md",
+      "description": "多方向界面探索与收敛：方向卡（北极星/调性/生成引擎/首屏骨架）、差异检验、风格对比页生成、独立视觉评审、减法 disciplined 交付。当用户要新界面多方案探索、比较几种视觉方向、评审设计稿、或\"不要平均答案\"时使用。与 ui-skill（组件/实现五模式）、visual-taste-lab（品牌身份→设计语言）互补：本 skill 只管方向探索与评审，不管组件实现与品牌体系。",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "design/ui-reasoning": {
+      "category": "design",
+      "file": "design/ui-reasoning/SKILL.md",
+      "description": "Use when building UI, designing components, creating design systems, or reviewing visual quality. Provides 10 core reasoning dimensions distilled from 7 leading AI design agent projects (ui-ux-pro-max-skill, visual-taste-lab, agentic-design-system, ui-skill, decantr, layout, design-skills).",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "design/ui-skill": {
+      "category": "design",
+      "file": "design/ui-skill/SKILL.md",
+      "description": "Use when building UI, designing components, or generating design tokens. Provides 5 modes (architect, build, theme, motion, audit) with Pre-Flight Check before writing any UI code.",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "design/visual-taste-lab": {
+      "category": "design",
+      "file": "design/visual-taste-lab/SKILL.md",
+      "description": "Use when the user wants better-looking UI, fewer AI-looking webpages, a reusable design-language workflow, screenshot/URL-based aesthetic distillation, or adaptable visual direction for company sites, product landing pages, investor pages, institutional pages, transactional utility sites, dashboards, portfolios, or marketing pages.",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "dev-tools": {
@@ -1087,9 +1130,25 @@
       "file": "external-absorption/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
+    "nt-locate": {
+      "category": "dev-tools",
+      "file": "nt-locate/SKILL.md",
+      "description": "精准定位到代码点再下刀 — 选择器/组件名/sourceFile → 文件:行三层定位，微操作闭环",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "nt_multimodal": {
+      "category": "nt_multimodal",
+      "file": "nt_multimodal/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
     "productivity/caveman": {
       "category": "productivity",
       "file": "productivity/caveman/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "root/design-patrol": {
+      "category": "root",
+      "file": "root/design-patrol/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "self-health": {
@@ -1105,11 +1164,6 @@
     "self-iteration-agent/conversation-as-os": {
       "category": "root",
       "file": "self-iteration-agent/conversation-as-os/SKILL.md",
-      "loader": "neotrix-core::skill_loader::load_skill"
-    },
-    "design-patrol": {
-      "category": "root",
-      "file": "root/design-patrol/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     }
   },
@@ -1144,6 +1198,12 @@
       "scripts/check-skill-gate.sh",
       "scripts/check-capability-manifests.sh"
     ],
-    "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。"
+    "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。",
+    "t2_pending_no_frontmatter": [
+      ".",
+      "crates/nt-lang",
+      "pixel-dragons"
+    ],
+    "t2_note": "T2 2026-10-13：接入 11 条有 frontmatter 的（description 与 frontmatter 逐字一致，避免 check-capability-manifests M3 红）；3 条无 frontmatter 未接入，待补 exclusions/output_contract 等字段后由 --adopt 流程接入。"
   }
 }

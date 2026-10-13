@@ -23,7 +23,7 @@
 
 ---
 
-## 1. P2：`nt plugins` CLI（运行时可查）— 中风险
+## 1. P2：`nt plugins` CLI（运行时可查）— 中风险 ⏳ 未做
 
 **目标**：让「装了哪些插件 / 为什么没被装载」运行时可查，而非只靠静态门。
 
@@ -41,7 +41,7 @@
 
 ---
 
-## 2. T2：裁决 14 条「磁盘有、index 无」的 skill — 低风险但需逐条判断
+## 2. T2：裁决 14 条「磁盘有、index 无」的 skill — ✅ 已完成（2026-10-13）
 
 **实测清单**（`find skills -name SKILL.md` 与 `skill_index` 求差）：
 
@@ -73,7 +73,7 @@
 
 ---
 
-## 3. T3：修 2 条键名漂移（key 与目录不一致）— 低风险
+## 3. T3：修 2 条键名漂移（key 与目录不一致）— ✅ 已完成（2026-10-13）
 
 **实测取证（2026-10-13）**：这 2 条**不是「文件不存在的幽灵」**——它们的 `file` 字段
 **正确指向真实 SKILL.md**：
@@ -120,7 +120,7 @@
 
 ---
 
-## 5. T5：把新门接进 CI / pre-commit — 低风险
+## 5. T5：把新门接进 CI / pre-commit — ✅ 已完成（2026-10-13，登记按 job 约定豁免）
 
 新门目前**只在本地跑过**，未接 CI ⇒ CI 上等于不存在。
 
@@ -136,7 +136,7 @@
 
 ---
 
-## 6. T6：manifest 五族 vs 代码实况对账 — 低风险
+## 6. T6：manifest 五族 vs 代码实况对账 — ✅ 已完成（2026-10-13，加 C5 判据）
 
 `config/plugin-manifest.toml` 里我写的 `count_*` 是 2026-10-13 快照，**会漂移**。
 
@@ -173,3 +173,26 @@ T3（幽灵键，2 条，最小且独立）
 
 **⛔ P2 放最后**：它是唯一要改 `.rs` 的，且与他窗 `neotrix-core/src/bin/*` WIP 撞车风险最高。
 **T4 放倒数第二**：churn 最高，独立于前 5 项，随时可只做前 5 项收工。
+---
+
+## 9. 执行结果（2026-10-13 并行批）
+
+| # | 项 | 结果 |
+|---|---|---|
+| **T3** | 键名漂移 2 条 | ✅ `design-patrol → root/design-patrol`、`nt_multimodal/nt_multimodal → nt_multimodal`（只改 key，file 字段本就正确） |
+| **T2** | 14 条裁决 | ✅ 接入 **11 条**（description 与 frontmatter **逐字一致** ⇒ M3 零红）；3 条无 frontmatter 记入 `_plugin_record.t2_pending_no_frontmatter` 待 `--adopt`。**skill_index 50 → 59** |
+| **T5** | 新门接 CI | ✅ ci.yml 加 2 步（`--selftest` + `--strict`）；⛔ **未登记 gate-registry.tsv**——该 job 注释明写「登记留待元门支持 .py 门之后」，给不被消费的表加行无意义。ci.yml YAML 合法 + `check-ci-refs` 0 bad refs |
+| **T6** | count 漂移 | ✅ 加 **C5** 判据（5 个快照比对）。**上线即抓到 3 处**：晶体 31→32、modules 6→7（**判据写错**，glob 未排除 `mod.rs`，已修判据非改数据）；`gate_count` 50→**40**（**原数据是我的估算，非实测**，已改）。变异 M3 红→绿往返 |
+
+### 9.1 遗留
+
+- ⏳ **P2**（`nt plugins` CLI）：唯一需改 `.rs`，与他窗 `neotrix-core/src/bin/*` WIP 撞车 ⇒ 放最后。
+- ⏳ **T2-2**（3 条补 frontmatter：`.` / `crates/nt-lang` / `pixel-dragons`）→ 之后走 `--adopt` 接入。
+- ⏳ **T4-0**（license 假阳性裁决）+ **T4-1**（25 个 frontmatter，分批）。
+- ⏳ **T5-2**（gate-registry 登记）：待元门支持 .py 门后补，需 SIM。
+
+### 9.2 回归（全绿）
+
+`check-capability-manifests` exit 0（**告警 10 条 = 基线 10，零回归**）· `check-skill-gate` exit 0
+（index-path missing 保持 0）· `check-ci-refs` exit 0 · `check_plugin_manifest --strict` PASS 0/19 ·
+`--selftest` PASS（**4 类**违规全判红）。
