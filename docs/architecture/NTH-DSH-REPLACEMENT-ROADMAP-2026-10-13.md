@@ -249,3 +249,26 @@ legacy 只做 P3 过渡短桥（1 个版本），R6 归零（零 cordis）。
   中继带环路 guard + 审计，不过裸包）。
 - 取代本路线初版 D-key-A（组织离线 key 起步）：起步即身份制，不设过渡。
   主人 = 各机身份自身；发布 key 与身份 key 的关系、轮换 ceremony 随 D-c 实现落定。
+
+---
+
+## §12 P0 裁决记录（2026-10-13 起，逐条落定）
+
+### P0-2（2026-10-13）：五形互补，缺一座桥——裁决“留全部 + 桥延后”
+
+复验结论（R-GRAN：先证伪“重复”再下判）：所谓“双体系”实为**五形三分工**，
+无重复，只有**一处断桥**：
+
+| 形 | 归属 | 管什么 | 运行时对位 |
+|---|---|---|---|
+| `PluginManifest`（工具：name/command/args/schema/authority） | neobot | 模型可调的子进程工具 | TOOL_ROUTES / market |
+| `SurfaceSpec`（UI 面：id/title_key/kind/order/needs/min_host/trust） | neobot | 宿主渲染什么 | `assemble_with_plugins`（启动审计在跑，零渲染消费者） |
+| `NtDesktopPlugin`（桌面能力：name/setup） | core | 桌面壳生命周期 | capability registry（生产已接线） |
+| `NtPluginSurface`（manifest 表面声明，D-b） | core | 插件“占哪些面”的声明 | ⛔ **无**：assembler 读的是工具 manifest，表面声明到不了装配 |
+| `CommandSpec`（67 invoke 命令） | core | 前端调什么 | TS client-gen（他窗） |
+
+- **裁决**：五形全留（各管一面）；断桥（manifest 表面 → 装配 Spec 的转换器，
+  含 trust 默认 + needs 绑定）**只写规则不写代码**——消费者（R4 spike 渲染器）
+  不存在时写转换器就是新的死代码（R-P79）。转换器落点已定：core 侧
+  （core 已依赖 neobot，无新边；反向则成环，禁）。
+- `TabRegistry` 零生产调用方依旧（P0-3 单独立项，不在本条裁决内）。
