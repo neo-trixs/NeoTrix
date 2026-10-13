@@ -1,0 +1,175 @@
+# 后续执行 TODO（PLUGIN-ARCH 收尾 + 存量清理）
+
+> 基线：P0/P1 已交付（`244c28a91`）。本文是**后续动作清单**，含取证与验收命令。
+> 取证时间 **2026-10-13**，数字均实测（R-GRAN：不凭印象写数量）。
+> 每项标 **[风险]** 与 **[阻塞]**；⛔ = 动手前必读的约束。
+
+---
+
+## 0. 当前基线（实测快照）
+
+| 事实 | 值 | 取证命令 |
+|---|---|---|
+| 主树未提交改动 | **118 处**（他窗 WIP 为主） | `git status --porcelain \| wc -l` |
+| 他窗在改 | `crates/neotrix-neobot/*`、`neotrix-core/src/bin/*`、`.neotrix/*.json` | `git status --porcelain` |
+| worktree | 3 个，均干净（0 脏 / 近 3h 无活动） | `bash scripts/ops/nt_worktree_gate.sh check` |
+| 新门真树 | `--strict` PASS 0 / 19 records | `python3 scripts/ops/check_plugin_manifest.py --strict` |
+| 新门自证 | `--selftest` PASS（三类违规全判红） | `python3 scripts/ops/check_plugin_manifest.py --selftest` |
+| `skill_index` vs 磁盘 | **50 条 vs 62 个 SKILL.md** | 见 T2 |
+| 磁盘有 index 无 | **14 条**（非 12，下表） | 见 T2 |
+| 缺 frontmatter | **25 个 SKILL.md** | `bash scripts/check-skill-gate.sh` |
+| 缺 license 字段 | **52 个 skill** | 同上 |
+| `nt plugins` CLI | **不存在**（P2 未做） | `grep -rn plugins neotrix-core/src/unified_cmd.rs` |
+
+---
+
+## 1. P2：`nt plugins` CLI（运行时可查）— 中风险
+
+**目标**：让「装了哪些插件 / 为什么没被装载」运行时可查，而非只靠静态门。
+
+- [ ] **P2-1** 设计 CLI 契约：`nt plugins list|audit|why-not-loaded <id>`
+      ⛔ 输出须能区分「未声明」/「已声明但无 loader 路径」/「已装载」（三态，别只给 bool）。
+      判据锚点：`scripts/ops/check_plugin_manifest.py` 的四条判据（C1–C4）。
+- [ ] **P2-2** 实现（⚠️ **改 `.rs`** ⇒ 必跑 `nt_lock_audit.py`）
+      - `neotrix-core/src/entry/` 或 `unified_cmd.rs` 加子命令（**先定点**，勿新建第二入口）。
+      - 读 `scripts/plugin-registry.tsv` + `skills/index.json` 的 `_plugin_record`。
+- [ ] **P2-3** 变异验证：删掉某条 `loader` ⇒ `audit` 必须能指名报出（对齐 `check_tool_entrypoints.py` 反向链）。
+- [ ] **P2-4** 验收：`cargo check -p neotrix --lib` 绿 + 端到端冒烟（list 出 5 族 19 条）。
+
+**⛔ 阻塞**：他窗正在改 `neotrix-core/src/bin/*`。**避开 `bin/` 下的文件**，或等他窗提交后再动。
+**⛔ 纪律**：改 `.rs` 后 `python3 scripts/ops/nt_lock_audit.py` 重跑，禁沿用旧值。
+
+---
+
+## 2. T2：裁决 14 条「磁盘有、index 无」的 skill — 低风险但需逐条判断
+
+**实测清单**（`find skills -name SKILL.md` 与 `skill_index` 求差）：
+
+| skill | frontmatter | 建议动作 |
+|---|---|---|
+| `architecture-auditor/deployment` | 有 | 补进 `skill_index` |
+| `architecture-auditor/documentation` | 有 | 补进 `skill_index` |
+| `design/agentic-design-system` | 有 | 补进 `skill_index` |
+| `design/decantr-design` | 有 | 补进 `skill_index` |
+| `design/ui-direction` | 有 | 补进 `skill_index`（⛔ 注意有幽灵键 `design-patrol`） |
+| `design/ui-reasoning` | 有 | 补进 `skill_index` |
+| `design/ui-skill` | 有 | 补进 `skill_index` |
+| `design/visual-taste-lab` | 有 | 补进 `skill_index` |
+| `nt-locate` | 有 | 补进 `skill_index` |
+| `nt_multimodal` | 有 | ⛔ **先修幽灵键**（见 T3）再补 |
+| `root/design-patrol` | 有 | ⛔ **先修幽灵键**再补 |
+| `.`（= `skills/SKILL.md` 顶层） | 缺 | 裁决：是否算 skill（AGENTS.md 称顶层为「门面」） |
+| `crates/nt-lang` | 缺 | 补 frontmatter 或裁决不接入 |
+| `pixel-dragons` | 缺 | 补 frontmatter 或裁决不接入 |
+
+- [ ] **T2-1** 逐条裁决（接 / 不接 / 待补 frontmatter），**写明理由**进 `skills/index.json` 注释或 ADR。
+- [ ] **T2-2** 补 frontmatter 的 3 条（`.` / `crates/nt-lang` / `pixel-dragons`）——字段名照 `SKILL-SPEC.md`。
+      ⛔ `--adopt` 门报的主因是缺 `exclusions,output_contract`（实测），**不只缺 name/description**。
+- [ ] **T2-3** 验收：`bash scripts/check-skill-gate.sh` 的「index-path missing」保持 **0**，
+      且「磁盘有 index 无」降到 0（复跑本文 §0 的差集命令）。
+
+**⛔ 纪律**：⛔ 批量改 `description` 是 churn（`check-capability-manifests.sh` M3 逐字比对会红）；
+只增条目，不改既有描述。
+
+---
+
+## 3. T3：修 2 条键名漂移（key 与目录不一致）— 低风险
+
+**实测取证（2026-10-13）**：这 2 条**不是「文件不存在的幽灵」**——它们的 `file` 字段
+**正确指向真实 SKILL.md**：
+
+| index 键 | file 字段 | 磁盘存在 |
+|---|---|---|
+| `design-patrol` | `root/design-patrol/SKILL.md` | ✅ True |
+| `nt_multimodal/nt_multimodal` | `nt_multimodal/SKILL.md` | ✅ True |
+
+⇒ 问题是 **key 字符串与实际目录路径不一致**（`file` 对、`key` 冗余前缀），
+不是 M1 意义上的「指向不存在」。所以 T3 **只改 key，不动 file**。
+
+- [ ] **T3-1** 改键：`design-patrol` → `root/design-patrol`；`nt_multimodal/nt_multimodal` → `nt_multimodal`。
+      （若 `categories` 里有同名交叉引用，需一并对齐 ⛔ 先 `grep -rn '"design-patrol"' skills/` 确认。）
+- [ ] **T3-2** 无代码引用旧键（已实测：`grep -rn '"design-patrol" neotrix-core crates` = 0 命中）⇒ 改键安全。
+- [ ] **T3-3** 验收：`check-capability-manifests.sh` 的 M1 **仍 0 fail**；
+      `check-skill-gate.sh` 的 index-path missing 保持 **0**（改前本就是 0，改后不得变）。
+
+---
+
+## 4. T4：存量 frontmatter/license 清理 — ⛔ 先修裁判
+
+### T4-0 ⛔ **已取证：52 个「缺 license」很可能是假阳性**
+
+实测（2026-10-13）：
+- `grep -n "license" skills/SKILL-SPEC.md` = **0 命中**（规范里没这个字段）
+- `grep -rln "^license:" skills/**/SKILL.md` = **0 命中**（全库 52 个 skill **没有一个**有该字段）
+
+⇒ 门要求一个**规范中不存在、且从未有人使用**的字段。这符合本仓记录的
+「报 PASS 却结构上不可能失败」同族问题——**先修裁判再清理**。
+
+- [ ] **T4-0** 裁决：① 确认 `license` 是否真是 Agent Skills 规范的字段（查外部规范原文，
+      非凭印象）；② 若非 ⇒ **改门**（`check-skill-gate.sh` 去掉该检查或降为 optional），
+      ⛔ **不要给 52 个 skill 批量加一个没依据的字段**（那是 churn，且污染真实内容）。
+
+### T4-1 frontmatter 存量（真实问题，25 个）
+
+- [ ] **T4-1a** 补 `exclusions,output_contract` 等 `--adopt` 实测缺失字段（照 `SKILL-SPEC.md`）。
+      ⛔ **按域分批**（architecture-auditor / design / config / crates / docs …），每批单独提交。
+- [ ] **T4-1b** 每批验收：`check-capability-manifests.sh` exit 0 且 **M3 WARN 数不增**
+      （⛔ 批量改 `description` 会触发 M3 逐字比对红，属 churn）。
+
+**⛔ 纪律**：T4-0 未裁决前**不得**动 52 个 license（可能整批白做）。
+
+---
+
+## 5. T5：把新门接进 CI / pre-commit — 低风险
+
+新门目前**只在本地跑过**，未接 CI ⇒ CI 上等于不存在。
+
+- [ ] **T5-1** 在 `.github/workflows/ci.yml` 加 job（对齐现有 job 风格，⛔ 先读邻近 job）。
+- [ ] **T5-2** 在 `scripts/gate-registry.tsv` **登记**新门（`class=injectable` 或 `opaque`）
+      ——⛔ 未登记 = `check-gate-satisfiable.sh --strict` 会红（缺审）。
+      probe 用 `python3 scripts/ops/check_plugin_manifest.py --selftest`（**已证明能红**）。
+- [ ] **T5-3** 验收：`bash scripts/check-gate-satisfiable.sh --list \| grep plugin-manifest` 有行；
+      `--strict` 不因「未登记」而红。
+
+⚠️ **归属纪律**：`gate-registry.tsv` 是**共享载体**，改前 `git diff scripts/gate-registry.tsv`
+确认无他窗 WIP；用 `--only` 提交。
+
+---
+
+## 6. T6：manifest 五族 vs 代码实况对账 — 低风险
+
+`config/plugin-manifest.toml` 里我写的 `count_*` 是 2026-10-13 快照，**会漂移**。
+
+- [ ] **T6-1** 给新门加一条 C5：`count_*` 与实测一致（漂移检测），或明确标注「快照，不校验」。
+      ⛔ 决策二选一，别留「既不校验也没标注」的中间态（本仓吃过「陈旧门记录」的亏）。
+- [ ] **T6-2** 若选校验：变异一次 count ⇒ 门须红（自证）。
+
+---
+
+## 7. ⛔ 贯穿全程的硬纪律（每项动手前重读）
+
+| 纪律 | 具体 |
+|---|---|
+| **文件归属** | 改前 `git diff <file>` 确认无他窗 WIP；`find <file> -mmin -10` 查近 10 分钟改动 |
+| **提交** | `git add <显式路径>` → `git commit --only <同一批>`；新文件**必须先 add**（`--only` 对未跟踪文件不生效） |
+| **提交后自查** | `git show --name-only <hash>` 逐次核验归属（AGENTS.md L9） |
+| **改 `.rs`** | 重跑 `python3 scripts/ops/nt_lock_audit.py`，禁沿用旧值 |
+| **新门** | 必须 `--selftest` 死/活两态都判对 + 变异红→绿往返（AGENTS.md 2026-10-12 立规） |
+| **收工** | `nt_worktree_gate.sh check` + `sessions/handoff-<窗口>.md` §8 必填 |
+| **禁** | 禁 `git add -A`（共享 index）；禁手删 worktree；禁 `cargo --all-targets`/`--test` 与他窗并行 |
+
+---
+
+## 8. 建议执行顺序
+
+```
+T3（幽灵键，2 条，最小且独立）
+  └→ T2（14 条接入裁决，依赖 T3 先修幽灵键）
+        └→ T5（新门接 CI + 登记）
+              └→ T6（count 漂移策略）
+                    └→ T4（存量清理，分批，churn 高）
+                          └→ P2（改 .rs，须等 neobot 窗提交完）
+```
+
+**⛔ P2 放最后**：它是唯一要改 `.rs` 的，且与他窗 `neotrix-core/src/bin/*` WIP 撞车风险最高。
+**T4 放倒数第二**：churn 最高，独立于前 5 项，随时可只做前 5 项收工。
