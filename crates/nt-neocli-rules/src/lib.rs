@@ -53,6 +53,7 @@ pub mod nt_neocli_held;
 pub mod nt_neocli_keymap;
 pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
+pub mod nt_neocli_permission;
 pub mod nt_neocli_replay;
 pub mod nt_neocli_source;
 pub mod nt_neocli_status;
@@ -78,6 +79,9 @@ pub use nt_neocli_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYT
 pub use nt_neocli_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
     AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
+};
+pub use nt_neocli_permission::{
+    can_act, gate_write, needs_approval, path_in_workspace, Approval, Filesystem, Preset, Risk,
 };
 pub use nt_neocli_replay::{
     coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
