@@ -9,6 +9,8 @@ pub mod core;
 pub mod kb_persistence;
 pub mod dispatch;
 pub mod external_closure;
+// P1-9 渐进式体验事件契约（与传输解耦；SSE 实现见 neobot HTTP 侧）
+pub mod nt_progressive_event;
 
 // T39-A4：旧 `nt_core_consciousness_core.rs`（4725 行）已删除；E2 即正典，
 // `CoreSnapshot` / status / tick / 自测注册皆以此处为准，不再保留旧路径。
