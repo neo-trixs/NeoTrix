@@ -38,6 +38,7 @@ pub mod nt_multi_graph_memory;
 pub mod nt_archive_train;
 pub mod nt_awaken_loop;
 pub mod nt_cosmo_frames;
+pub mod nt_conversation_budget;
 pub mod nt_eval_loop;
 pub mod nt_graph_index;
 pub mod nt_hf_bridge;
