@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::nt_error::NtBotError;
 
 /// 策略模式（执行/演练两档）.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PolicyMode {
+    #[default]
     Enforce,
     DryRun,
 }
@@ -24,10 +25,11 @@ impl PolicyMode {
 }
 
 /// 本地引擎选择（可换引擎注册表本地版）.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum EngineKind {
     /// 零模型回显引擎（默认；不调任何外部模型，纯本地）.
+    #[default]
     Echo,
     /// 本机 CLI 引擎 (`claude`/`codex` 等, 经 PATH 启动).
     Cli { command: String },
@@ -62,6 +64,9 @@ pub struct NeobotConfig {
     /// 写预算（嵌套预算：单次 ≤ 单轮 ≤ 单任务）。
     #[serde(default = "default_write_budget")]
     pub write_budget: WriteBudget,
+    /// DSH 能力端点 base URL（M4）。空 = DSH 能力不可用（fail-closed）。
+    #[serde(default)]
+    pub dsh_api_url: String,
 }
 
 /// 写预算（三界嵌套：单次写 ≤ 单轮累计 ≤ 单任务累计）。
@@ -81,6 +86,24 @@ pub fn default_write_budget() -> WriteBudget {
     }
 }
 
+impl Default for NeobotConfig {
+    fn default() -> Self {
+        Self {
+            data_dir: PathBuf::new(),
+            workspace_dir: PathBuf::new(),
+            policy_mode: PolicyMode::default(),
+            human_has_control: false,
+            max_steps: 8,
+            engine: EngineKind::default(),
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: default_write_budget(),
+            dsh_api_url: String::new(),
+        }
+    }
+}
+
 impl NeobotConfig {
     /// 默认配置: 数据 `~/.neobot`, 工作区 `~/.neobot/workspace`.
     pub fn default_local() -> Result<Self, NtBotError> {
@@ -97,6 +120,7 @@ impl NeobotConfig {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: default_write_budget(),
+            dsh_api_url: String::new(),
         })
     }
 
@@ -203,6 +227,7 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: super::default_write_budget(),
+            dsh_api_url: String::new(),
         };
         assert!(cfg.validate().is_err());
         cfg.max_steps = 33;

@@ -320,6 +320,58 @@ pub fn gap_summaries() -> Vec<String> {
     audit_all().gaps
 }
 
+/// 注册 DSH 能力契约（M4：DSH 能力面）。
+///
+/// DSH 暴露的每个能力端点都必须有契约（入参/出参/错误），进本注册表。
+/// 缺能力就显式失败，绝不含糊降级。
+///
+/// 当前注册的 DSH 能力：
+/// - `dsh_file_read`：读 DSH 工作区文件
+/// - `dsh_file_write`：写 DSH 工作区文件
+pub fn register_dsh_capability_contracts() {
+    // dsh_file_read: 读文件
+    register(CapabilityContract {
+        name: "dsh_file_read".to_owned(),
+        kind: CapabilityKind::Builtin,
+        input_schema: Some(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "文件路径（相对 DSH 工作区）"
+                }
+            },
+            "required": ["path"]
+        })),
+        authority: ProcessAuthority::ExternalService,
+        description: Some("Read a file from DSH workspace via /api/capability/file.read".to_owned()),
+        schema_version: 1,
+    });
+
+    // dsh_file_write: 写文件
+    register(CapabilityContract {
+        name: "dsh_file_write".to_owned(),
+        kind: CapabilityKind::Builtin,
+        input_schema: Some(serde_json::json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "文件路径（相对 DSH 工作区）"
+                },
+                "content": {
+                    "type": "string",
+                    "description": "文件内容"
+                }
+            },
+            "required": ["path", "content"]
+        })),
+        authority: ProcessAuthority::ExternalService,
+        description: Some("Write a file to DSH workspace via /api/capability/file.write".to_owned()),
+        schema_version: 1,
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -515,5 +567,42 @@ mod tests {
             !r.complete_flag,
             "变异钉住: 有缺口时 complete_flag 必须 false"
         );
+    }
+}
+
+#[cfg(test)]
+mod m4_tests {
+    use super::*;
+
+    #[test]
+    fn dsh_capability_contracts_are_registered() {
+        register_dsh_capability_contracts();
+
+        let read = lookup("dsh_file_read").expect("dsh_file_read contract must exist");
+        assert_eq!(read.name, "dsh_file_read");
+        assert_eq!(read.kind, CapabilityKind::Builtin);
+        assert_eq!(read.authority, ProcessAuthority::ExternalService);
+        assert!(read.input_schema.is_some(), "dsh_file_read must have input_schema");
+        assert!(read.description.is_some());
+
+        let write = lookup("dsh_file_write").expect("dsh_file_write contract must exist");
+        assert_eq!(write.name, "dsh_file_write");
+        assert_eq!(write.kind, CapabilityKind::Builtin);
+        assert_eq!(write.authority, ProcessAuthority::ExternalService);
+        assert!(write.input_schema.is_some(), "dsh_file_write must have input_schema");
+        assert!(write.description.is_some());
+    }
+
+    #[test]
+    fn dsh_capability_contracts_are_complete() {
+        register_dsh_capability_contracts();
+
+        let report = audit_all();
+        assert!(report.total >= 2, "at least 2 DSH contracts must be registered");
+        
+        for c in [lookup("dsh_file_read"), lookup("dsh_file_write")].iter().flatten() {
+            let a = audit_contract(c);
+            assert!(a.is_complete(), "DSH contract {} must be complete: {:?}", a.name, a.gaps);
+        }
     }
 }

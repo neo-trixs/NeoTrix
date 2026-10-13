@@ -1730,6 +1730,78 @@ fn capability_invoke_fn(
     Ok(execute_capability_invoke(config, call)?.into())
 }
 
+/// 向 DSH 能力端点发 POST 请求，返回 JSON 响应。
+///
+/// 连接来自桌面端发布的 `{data_dir}/dsh-capability.json`（Harness 就绪后的
+/// base URL + launch token），每次调用现读 —— Harness 重启换端口/token 后，
+/// 旧文件会被吊销，不会误用。未发布/坏文件一律显式失败。
+fn dsh_capability_post(
+    config: &NeobotConfig,
+    endpoint: &str,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, NtBotError> {
+    crate::nt_dsh_capability::call_capability(&config.data_dir, &config.dsh_api_url, endpoint, &body)
+}
+
+/// DSH 文件读工具（M4：DSH 能力面）。
+fn dsh_file_read_fn(
+    config: &NeobotConfig,
+    _: &dyn EngineAdapter,
+    call: &crate::nt_types::ToolCall,
+    _: &mut usize,
+    _: &crate::nt_changes::ChangeSink<'_>,
+    _: &StopToken,
+) -> Result<ToolOutcome, NtBotError> {
+    let path = call
+        .args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| NtBotError::Invalid("dsh_file_read requires {path}".to_owned()))?;
+    let resp = dsh_capability_post(config, "file.read", serde_json::json!({ "path": path }))?;
+    let content = resp
+        .get("content")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| NtBotError::Invalid("DSH file.read missing content".to_owned()))?;
+    Ok(ToolResult {
+        ok: true,
+        output: content.to_owned(),
+        truncated: false,
+    }
+    .into())
+}
+
+/// DSH 文件写工具（M4：DSH 能力面）。
+fn dsh_file_write_fn(
+    config: &NeobotConfig,
+    _: &dyn EngineAdapter,
+    call: &crate::nt_types::ToolCall,
+    _: &mut usize,
+    _: &crate::nt_changes::ChangeSink<'_>,
+    _: &StopToken,
+) -> Result<ToolOutcome, NtBotError> {
+    let path = call
+        .args
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| NtBotError::Invalid("dsh_file_write requires {path}".to_owned()))?;
+    let content = call
+        .args
+        .get("content")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| NtBotError::Invalid("dsh_file_write requires {content}".to_owned()))?;
+    dsh_capability_post(
+        config,
+        "file.write",
+        serde_json::json!({ "path": path, "content": content }),
+    )?;
+    Ok(ToolResult {
+        ok: true,
+        output: format!("wrote {} bytes to {}", content.len(), path),
+        truncated: false,
+    }
+    .into())
+}
+
 fn build_builtin_routes() -> std::collections::HashMap<&'static str, ToolExecFn> {
     let mut m: std::collections::HashMap<&'static str, ToolExecFn> =
         std::collections::HashMap::new();
@@ -1753,6 +1825,9 @@ fn build_builtin_routes() -> std::collections::HashMap<&'static str, ToolExecFn>
     }
     m.insert("pdf_ground_text", pdf_ground_text_fn);
     m.insert("capability_invoke", capability_invoke_fn);
+    // M4: DSH 能力面工具
+    m.insert("dsh_file_read", dsh_file_read_fn);
+    m.insert("dsh_file_write", dsh_file_write_fn);
     m
 }
 
@@ -2753,6 +2828,62 @@ mod tests {
         super::StopToken::new()
     }
 
+    // ── M4：DSH 能力面的三条硬门 ────────────────────────────────────────────────
+    //
+    // 契约注册在 `nt_contract_registry`，但**「声明了」不等于「接通了」**。这三条
+    // 补的正是那个缺口：
+    //  ① 工具必须真的在 `TOOL_ROUTES` 里 —— 否则模型看得见契约却调不到工具；
+    //  ② 连接未发布必须**报错** —— 不猜地址、不静默；
+    //  ③ 有静态地址但无认证也必须**报错** —— `/api` 要 cookie，没有 token 就换不到。
+    //     DSH 侧若没提供能力端点，这里必须炸，不能静默返回空串让模型以为读到了空文件.
+
+    #[test]
+    fn m4_dsh_tools_are_registered_in_the_route_table() {
+        let routes = super::build_builtin_routes();
+        for name in ["dsh_file_read", "dsh_file_write"] {
+            assert!(
+                routes.contains_key(name),
+                "{name} 必须能被模型调到：只在 contract_registry 里声明是不够的 \
+                 （那正是「导出 ≠ 接入」的静默失败形态）"
+            );
+        }
+    }
+
+    #[test]
+    fn m4_unpublished_dsh_connection_fails_closed_rather_than_reading_nothing() {
+        // ⛔ 若这里改成返回空串 / 默认 URL，模型会拿到「空文件」并继续推理，
+        //    用户看不出任何异常 —— 这就是设计文档 §3 禁止的「含糊降级」。
+        let data_dir = crate::nt_testutil::temp_dir("dsh-unpublished");
+        std::fs::create_dir_all(&data_dir).expect("mkdir");
+        let cfg = NeobotConfig {
+            data_dir,
+            ..NeobotConfig::default()
+        };
+        let err = super::dsh_capability_post(&cfg, "file.read", serde_json::json!({ "path": "x" }))
+            .expect_err("未发布连接必须报错");
+        assert!(
+            err.to_string().contains("not published"),
+            "错误必须说明连接未发布，实际：{err}"
+        );
+    }
+
+    #[test]
+    fn m4_static_base_without_published_auth_still_fails_closed() {
+        let data_dir = crate::nt_testutil::temp_dir("dsh-noauth");
+        std::fs::create_dir_all(&data_dir).expect("mkdir");
+        let cfg = NeobotConfig {
+            data_dir,
+            dsh_api_url: "http://127.0.0.1:43130".to_owned(),
+            ..NeobotConfig::default()
+        };
+        let err = super::dsh_capability_post(&cfg, "file.read", serde_json::json!({ "path": "x" }))
+            .expect_err("没有 token 就没有认证");
+        assert!(
+            err.to_string().contains("auth is not published"),
+            "错误必须说明认证未发布，实际：{err}"
+        );
+    }
+
     #[test]
     fn computer_act_receipt_lands_in_ledger_with_three_state_semantics() {
         use crate::nt_computer::{parse_computer_call, ComputerBackend as _, NoopBackend};
@@ -2826,6 +2957,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("bash-test");
         let _ = std::fs::create_dir_all(dir.join("workspace"));
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -2865,6 +2997,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("budget-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -2927,6 +3060,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("autotitle-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -2995,6 +3129,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("agent-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -3591,6 +3726,7 @@ mod tests {
         );
 
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -3644,6 +3780,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("governance-wiring");
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -3773,6 +3910,7 @@ mod tests {
         )
         .expect("write");
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -3860,6 +3998,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("agent-loop-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -3935,6 +4074,7 @@ mod tests {
         png.extend_from_slice(&[b'I', b'H', b'D', b'R']);
         std::fs::write(workspace.join("shot.png"), &png).expect("write png");
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: workspace,
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -4072,6 +4212,7 @@ mod tests {
         )
         .expect("write pdf");
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: workspace,
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -4222,6 +4363,7 @@ mod tests {
         std::fs::create_dir_all(&attachments).expect("mkdir attachments");
         std::fs::write(attachments.join("shot.png"), &PNG_HEAD).expect("write png");
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -4371,6 +4513,7 @@ mod tests {
         let workspace = dir.join("workspace");
         std::fs::create_dir_all(&workspace).expect("mkdir workspace");
         let config = NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: workspace,
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -4785,6 +4928,7 @@ done
         let script = dir.join("fake.sh");
         std::fs::write(&script, QWEN_FAKE_SERVER).expect("write fake server");
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: workspace.clone(),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -4928,6 +5072,7 @@ done
             .expect("live test needs ffmpeg on PATH");
         assert!(st.status.success(), "ffmpeg fixture failed");
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: workspace,
             policy_mode: crate::nt_config::PolicyMode::Enforce,
