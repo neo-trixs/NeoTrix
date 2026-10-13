@@ -85,6 +85,29 @@ Codex app-server 协议深挖记为远景（需 fork/subagent 基础设施先行
 
 ---
 
+## 2b. Twigpine/zero 吸收分析（本轮新增，1.7k★ MIT Go）
+
+> 取源：仓库页 README 全文（零克隆）。`zero exec` 流式 JSON＋CI 退出码、
+> 插件四钩子、AGENTS.md 注入上限、cron 留存——多条与 neocli 同构。
+
+| # | 上游机制 | 判定 | 落点／状态 |
+|---|---|---|---|
+| Z11 | cron 留存（最新 1000＋原子尾替换＋≥1MiB 脏行跳过＋新超大拒绝） | **新增** | ✅ `nt_neocli_retention.rs`，10 测试绿（本轮） |
+| — | 指令注入上限（AGENTS.md 8KiB/件，32KiB 总） | ❓ PROPOSED | 技能加载预算相关；落点待设计（先别塞进现有模块） |
+| — | web_fetch SSRF 防护（拒环回/私网＋解析后拨同一地址＋代理 caveat） | ❓ PROPOSED | 属 nt_shield 域，不归 neocli；记项不建模块 |
+| — | `/loop` 定时复述 | ❓ PROPOSED | 需调度器挂载点；先记项 |
+| — | `zero sessions`（inspect/resume/fork/rewind/prune） | 收敛 | E1 会话管理需求侧证据＋1 |
+| — | `zero verify`（探测并跑本地校验） | 收敛 | N4 食谱模式需求侧证据＋1 |
+| — | `zero usage`（token＋估算成本） | 收敛 | E6 已覆盖 |
+| — | `zero context`（上下文预算报告） | 收敛 | ctx 条已覆盖；"预算报告"形态记入 N3 doctor 加维 |
+| — | Ctrl+X leader 键 | 收敛 | OpenCode 同形（双源确认 leader-key UX），E8 默认表已含精神 |
+| — | 插件四钩子（beforeTool/afterTool/sessionStart/sessionEnd） | 收敛 | N1 的 10 事件模型已覆盖其语义；全 30+ 事件不展开 |
+
+**结论**：Zero 方向 1 落地（Z11）＋ 3 提案（指令上限/SSRF/scheduling）＋其余收敛。
+Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
+
+---
+
 ## 3. 完整任务总表
 
 ### 3.1 neocli 进化（E 系列）
@@ -112,6 +135,13 @@ Codex app-server 协议深挖记为远景（需 fork/subagent 基础设施先行
 | N3 | doctor 深化 | ▶️ PLANNED | `cmd_doctor` 存在；四维清单待逐条接；需树绿 |
 | N4 | verify 食谱 | ▶️ PLANNED | 落点待设计；先从 reassemble/doctor 沉淀格式开始 |
 | N5 | modes 映射 | ✅ 收敛（无动作） | E5 已覆盖 |
+
+### 3.2b 本轮新增（Z 系列，Twigpine/zero）
+
+| # | 任务 | 状态 | 落点 |
+|---|---|---|---|
+| Z11 | cron 留存纯规则 | ✅ DONE | `nt_neocli_retention.rs`，10 测试绿（本轮） |
+| Z-props | 指令上限／SSRF／scheduling | ❓ PROPOSED×3 | 见 §2b；落点待定，不建模块 |
 
 ### 3.3 L5 合并（Phase 系列）
 

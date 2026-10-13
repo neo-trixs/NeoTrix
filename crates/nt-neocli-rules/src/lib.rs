@@ -56,6 +56,7 @@ pub mod nt_neocli_input;
 pub mod nt_neocli_migrate;
 pub mod nt_neocli_permission;
 pub mod nt_neocli_replay;
+pub mod nt_neocli_retention;
 pub mod nt_neocli_source;
 pub mod nt_neocli_status;
 pub mod nt_neocli_truncate;
@@ -87,6 +88,9 @@ pub use nt_neocli_permission::{
 };
 pub use nt_neocli_replay::{
     coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
+};
+pub use nt_neocli_retention::{
+    accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
 };
 pub use nt_neocli_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
 pub use nt_neocli_status::{
