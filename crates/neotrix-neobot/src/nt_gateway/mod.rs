@@ -1428,6 +1428,90 @@ mod tests {
         server.abort();
     }
 
+    /// T5 静态前件：配对批准响应恒不回显 6 位码（手机 typed-in 的码不许原路返回）。
+    ///
+    /// 自闭环：`POST /pair/start` 取码 → `POST /pair/approve` 交码 → 断言响应体
+    /// 有 `session_token` 且不含该码。变异：响应里加回 `code` ⇒ 红。
+    /// 配对路由在 Bearer 白名单里（`auth_open_path` 覆盖），故无须凭证。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn pair_approve_never_echoes_code() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_pair_noecho");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+            bearer_token: Some("test-bearer-1".to_owned()),
+        }));
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        fn post_json(addr: std::net::SocketAddr, path: &str, body: &str) -> (String, String) {
+            use std::io::{Read as _, Write as _};
+            let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .expect("timeout");
+            let request = format!(
+                "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(request.as_bytes()).expect("write");
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    Err(_) => break,
+                }
+            }
+            let text = String::from_utf8_lossy(&buf).into_owned();
+            let (head, payload) = match text.split_once("\r\n\r\n") {
+                Some((h, b)) => (h.to_owned(), b.to_owned()),
+                None => (text.clone(), String::new()),
+            };
+            (head, payload)
+        }
+
+        let (start_head, start_body) = post_json(addr, "/pair/start", "{}");
+        assert!(start_head.contains("200 OK"), "start 应 200: {start_head:?}");
+        let code = serde_json::from_str::<serde_json::Value>(&start_body)
+            .expect("start 响应须为 JSON")
+            .get("code")
+            .and_then(|v| v.as_str())
+            .expect("start 响应须带 code")
+            .to_owned();
+        assert_eq!(code.len(), 6, "6 位码：{code:?}");
+        let (head, body) =
+            post_json(addr, "/pair/approve", &format!(r#"{{"code":{code:?}}}"#));
+        assert!(head.contains("200 OK"), "对码批准应 200: {head:?} {body:?}");
+        assert!(body.contains("session_token"), "批准须发 token: {body:?}");
+        assert!(
+            !body.contains(&code),
+            "★ 批准响应回显了 6 位码 ⇒ 手机侧可被动嗅到键入码：{body:?}"
+        );
+        server.abort();
+    }
+
     /// 端到端核行为：默认维度 + 自定义维度都能产出可点积的向量。
     #[test]
     fn embeddings_kernel_在默认与自定义维度都可点积() {

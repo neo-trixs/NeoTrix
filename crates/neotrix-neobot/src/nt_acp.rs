@@ -617,4 +617,20 @@ mod tests {
         assert!(stop_reason(TurnStatus::Continue, false).is_err());
         assert!(stop_reason(TurnStatus::Waiting, false).is_err());
     }
+
+    /// T5 静态前件：手机消费的 `session/update` 帧键逐位锁定。
+    ///
+    /// 手机与桌面消费同一帧（`agent_message_chunk`）；改键 = 三端静默错位，
+    /// 且错位只在真机上现形 —— 故锁死在这里。变异：改任一键 ⇒ 红。
+    #[test]
+    fn update_notification_frame_keys_pinned() {
+        let frame = update_notification("acp-9", "你好");
+        assert_eq!(frame["jsonrpc"], "2.0");
+        assert_eq!(frame["method"], "session/update");
+        assert_eq!(frame["params"]["sessionId"], "acp-9");
+        let update = &frame["params"]["update"];
+        assert_eq!(update["sessionUpdate"], "agent_message_chunk");
+        assert_eq!(update["content"]["type"], "text");
+        assert_eq!(update["content"]["text"], "你好");
+    }
 }
