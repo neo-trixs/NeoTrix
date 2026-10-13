@@ -182,7 +182,8 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 - `--max-to` 由来: dry-run 报 eligible=195 (118 个 C5→C6, 119 个 C5 gated+wiring 双全, audit-maturity 交叉 OK) ——
   门虽通过但一次推 118 节点上 C6 语义荒谬 ⇒ 默认上限 c1 (对齐 auto-scan 仅自动 C0→C1), 高阶须显式 `--max-to c6`。
 - 并发实证: dry-run 前后 registry md5 变 —— 取证为他窗 prune (deprecated+requires 重排, 零 Maturation 痕迹),
-  我方零写入, dry-run 设计成立。另: 他窗已把 C6 从 13 推到 131 (正是我报的 118) —— 批量晋升已在发生。
+  我方零写入, dry-run 设计成立。另: 干跑时曾观测到 C6=131 —— 后查为他窗操作中间态 (见 §9.8-3 訂正),
+  未落盘; --max-to 的刹车价值不变 (门开着, eligible=195 名单一只在)。
 - 变异: 门短路全 eligible ⇒ blocked 测试 FAILED。126 passed + 1 并发数据失败 (requires 不可解析, 他窗改动, 非本范围)。
 
 ### 9.7 cycle 播种 + 趋势审计 (cfa8ccaf2, 2026-10-13, 用户授权写 KB)
@@ -197,11 +198,17 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   现状 n=6: keep 6/6, 无告警, bootstrap 线刚达标。
 - KB 现状: rea_smelt 34 · trendshift 100 · rsi_exam 6 cycle + evaluator。
 
-### 9.8 待查 (非本会话范围, 立项不修)
+### 9.8 待查 (2026-10-13 已闭环, 结论如下)
 
-1. handler `kb.kv_list` 的 BLOB 容错 (§9.7 同病?) —— 若同病, 生产 cycle 也看不见 rea_smelt。
-2. `requires` 不可解析测试失败 (他窗 requires 改动, 29 条) —— 归属他窗。
-3. C6 从 13→131 的批量晋升是谁做的、逐节点证据是否经得起 audit-maturity 重审 —— 治理问题, 非工具问题。
+1. ✅ handler `kv_list` BLOB 同病? —— **无病**。L0 `kv_list` 取 `Value` 通用类型 + `value_to_str`
+  逐行转换 + 坏行单跳 (压缩值亦跳过), 生产路径免疫。实证: BLOB 行 (ts 1781784000)
+  早于两条生产报告 (1791795321/1791810758), 两报告 kept 的全是 binary —— 生产一直看得见。
+  受害者仅我自研 bin 的直连 rusqlite (已修, cfa8ccaf2)。
+2. ✅ requires 测试红 —— 仍红 (29 条), 但我方零 requires 变更; ed88916b4 (他窗, 10-12) 已在 HEAD 修过一轮,
+  当前红是工作树未提交改动所致。归属他窗, 不碰数据。
+3. ✅ C6 13→131 取证 —— **訂正 §9.6: 系瞬态**。HEAD/工作树现均为 C6=13/C5=119, 四个近期 registry 提交亦全是 13;
+  131 系他窗操作中间态, 未落盘。audit-maturity 重审: OK (零虚标); mature-candidates: eligible=195/blocked=107
+  (118 个 C5→C6 门仍通过)。结论: 门开着但没人推 —— 治理决策仍待人做, 工具只负责把名单摆出来。
 
 ### 9.3 下一步建议
 
