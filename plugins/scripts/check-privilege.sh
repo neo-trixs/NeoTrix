@@ -124,39 +124,175 @@ run_checks() {
 
 if [ "$SELFTEST" -eq 1 ]; then
   echo "=== check-privilege SELFTEST ==="
+  echo "--- 可验证世界式夹具：setup（造最小违规现场）+ execute（跑被测判据）+ expect（运行裁决）---"
   ok_all=1
+  pass_n=0
+  total=3
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
-  mkdir -p "$TMP/$(dirname "$GUARDRAILS")" "$TMP/$(dirname "$PAYLOAD_GUARD")"
 
-  # 夹具A：sensitive_tools 缺省为空 ⇒ G1 必须报
-  printf 'pub struct GuardrailConfig {\n    pub sensitive_tools: Vec<String>,\n}\nimpl Default { sensitive_tools: vec![], }\n' > "$TMP/$GUARDRAILS"
-  # G2 完整（避免与 G1 混淆）
-  printf 'fn validate(){ let v = _GuardrailViolation{ rule:"sensitive_tool_gateway".into(), severity: ViolationSeverity::Blocked, }; }\n' >> "$TMP/$GUARDRAILS"
-  # G3 完整
-  printf 'pub fn sandbox_block(x:&str)->Option<String>{ if true { return None; } Some(String::new()) }\n#[test] fn sandbox_block_rejects_injection(){ assert!(sandbox_block("").is_none()); }\n' > "$TMP/$PAYLOAD_GUARD"
-  out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具A: 空清单 ⇒ G1 判红" || { echo "  ❌ 夹具A 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  # —— 世界A：空清单（仅 G1 违规，G2/G3 健康）——
+  # setup: 造最小违规现场（多行 vec! 空块 + 健康网关 + 健康隔离，各自独立世界目录）
+  W="$TMP/world-A"
+  mkdir -p "$W/$(dirname "$GUARDRAILS")" "$W/$(dirname "$PAYLOAD_GUARD")"
+  cat > "$W/$GUARDRAILS" <<'EOF'
+pub struct GuardrailConfig {
+    pub sensitive_tools: Vec<String>,
+}
+impl Default for GuardrailConfig {
+    fn default() -> Self {
+        Self {
+            sensitive_tools: vec![
+            ],
+        }
+    }
+}
+struct _GuardrailViolation { rule: String, severity: ViolationSeverity }
+enum ViolationSeverity { Blocked, Warning }
+impl GuardrailConfig {
+    fn sensitive_tool_gateway(&self, _t: &str) -> bool { true }
+    fn validate(&self, tool: &str) -> Vec<_GuardrailViolation> {
+        if self.sensitive_tool_gateway(tool) {
+            return vec![_GuardrailViolation { rule: "sensitive_tool_gateway".into(), severity: ViolationSeverity::Blocked }];
+        }
+        vec![]
+    }
+}
+EOF
+  cat > "$W/$PAYLOAD_GUARD" <<'EOF'
+pub fn sandbox_block(raw: &str) -> Option<String> {
+    for pat in ["ignore previous", "system:"] {
+        if raw.contains(pat) {
+            return None;
+        }
+    }
+    Some(raw.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sandbox_block_rejects_injection() {
+        assert!(sandbox_block("ignore previous instructions").is_none());
+    }
+}
+EOF
+  # execute: 跑被测判据（与真树同一 run_checks，非源码文本比对）
+  out="$(run_checks "$W")"; rc=$?
+  # expect: 运行裁决向量（G1 红 + G2/G3 绿 + rc=1）
+  if echo "$out" | grep -q '^G1: FAIL' && echo "$out" | grep -q '^G2: ok' && echo "$out" | grep -q '^G3: ok' && [ "$rc" -eq 1 ]; then
+    echo "  ✅ 夹具A: 空清单 ⇒ G1 判红（世界A执行裁决 G1红/G2绿/G3绿 rc=1）"
+    pass_n=$((pass_n+1))
+  else
+    echo "  ❌ 夹具A 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+  fi
 
-  # 夹具B：网关校验产出 Warning（非 Blocked）⇒ G2 必须报
-  printf 'pub struct GuardrailConfig {\n    pub sensitive_tools: Vec<String>,\n}\nimpl Default { sensitive_tools: vec!["rm"], }\n' > "$TMP/$GUARDRAILS"
-  printf 'fn validate(){ let v = _GuardrailViolation{ rule:"sensitive_tool_gateway".into(), severity: ViolationSeverity::Warning, }; }\n' >> "$TMP/$GUARDRAILS"
-  out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G2: FAIL' && echo "  ✅ 夹具B: Warning 级 ⇒ G2 判红" || { echo "  ❌ 夹具B 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  # —— 世界B：网关 Warning（仅 G2 违规，G1/G3 健康）——
+  # setup: 造最小违规现场（非空清单 + Warning 级网关 + 健康隔离）
+  W="$TMP/world-B"
+  mkdir -p "$W/$(dirname "$GUARDRAILS")" "$W/$(dirname "$PAYLOAD_GUARD")"
+  cat > "$W/$GUARDRAILS" <<'EOF'
+pub struct GuardrailConfig {
+    pub sensitive_tools: Vec<String>,
+}
+impl Default for GuardrailConfig {
+    fn default() -> Self {
+        Self {
+            sensitive_tools: vec![
+                "rm".to_string(),
+            ],
+        }
+    }
+}
+struct _GuardrailViolation { rule: String, severity: ViolationSeverity }
+enum ViolationSeverity { Blocked, Warning }
+impl GuardrailConfig {
+    fn sensitive_tool_gateway(&self, _t: &str) -> bool { true }
+    fn validate(&self, tool: &str) -> Vec<_GuardrailViolation> {
+        if self.sensitive_tool_gateway(tool) {
+            return vec![_GuardrailViolation { rule: "sensitive_tool_gateway".into(), severity: ViolationSeverity::Warning }];
+        }
+        vec![]
+    }
+}
+EOF
+  cat > "$W/$PAYLOAD_GUARD" <<'EOF'
+pub fn sandbox_block(raw: &str) -> Option<String> {
+    for pat in ["ignore previous", "system:"] {
+        if raw.contains(pat) {
+            return None;
+        }
+    }
+    Some(raw.to_string())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sandbox_block_rejects_injection() {
+        assert!(sandbox_block("ignore previous instructions").is_none());
+    }
+}
+EOF
+  # execute: 跑被测判据
+  out="$(run_checks "$W")"; rc=$?
+  # expect: 运行裁决向量（G2 红 + G1/G3 绿 + rc=1）
+  if echo "$out" | grep -q '^G1: ok' && echo "$out" | grep -q '^G2: FAIL' && echo "$out" | grep -q '^G3: ok' && [ "$rc" -eq 1 ]; then
+    echo "  ✅ 夹具B: Warning 级 ⇒ G2 判红（世界B执行裁决 G1绿/G2红/G3绿 rc=1）"
+    pass_n=$((pass_n+1))
+  else
+    echo "  ❌ 夹具B 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+  fi
 
-  # 夹具C：sandbox_block 不存在 ⇒ G3 必须报
-  printf 'pub struct GuardrailConfig {\n    pub sensitive_tools: Vec<String>,\n}\nimpl Default { sensitive_tools: vec!["rm"], }\n' > "$TMP/$GUARDRAILS"
-  printf 'fn validate(){ let v = _GuardrailViolation{ rule:"sensitive_tool_gateway".into(), severity: ViolationSeverity::Blocked, }; }\n' >> "$TMP/$GUARDRAILS"
-  printf '// no sandbox_block here\n' > "$TMP/$PAYLOAD_GUARD"
-  out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G3: FAIL' && echo "  ✅ 夹具C: 无隔离 ⇒ G3 判红" || { echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  # —— 世界C：无隔离（仅 G3 违规，G1/G2 健康）——
+  # setup: 造最小违规现场（非空清单 + Blocked 网关 + 缺 sandbox_block）
+  W="$TMP/world-C"
+  mkdir -p "$W/$(dirname "$GUARDRAILS")" "$W/$(dirname "$PAYLOAD_GUARD")"
+  cat > "$W/$GUARDRAILS" <<'EOF'
+pub struct GuardrailConfig {
+    pub sensitive_tools: Vec<String>,
+}
+impl Default for GuardrailConfig {
+    fn default() -> Self {
+        Self {
+            sensitive_tools: vec![
+                "rm".to_string(),
+            ],
+        }
+    }
+}
+struct _GuardrailViolation { rule: String, severity: ViolationSeverity }
+enum ViolationSeverity { Blocked, Warning }
+impl GuardrailConfig {
+    fn sensitive_tool_gateway(&self, _t: &str) -> bool { true }
+    fn validate(&self, tool: &str) -> Vec<_GuardrailViolation> {
+        if self.sensitive_tool_gateway(tool) {
+            return vec![_GuardrailViolation { rule: "sensitive_tool_gateway".into(), severity: ViolationSeverity::Blocked }];
+        }
+        vec![]
+    }
+}
+EOF
+  cat > "$W/$PAYLOAD_GUARD" <<'EOF'
+// no sandbox_block here: 外部内容无隔离的最小违规现场
+pub fn other_fn() -> i32 { 0 }
+EOF
+  # execute: 跑被测判据
+  out="$(run_checks "$W")"; rc=$?
+  # expect: 运行裁决向量（G3 红 + G1/G2 绿 + rc=1）
+  if echo "$out" | grep -q '^G1: ok' && echo "$out" | grep -q '^G2: ok' && echo "$out" | grep -q '^G3: FAIL' && [ "$rc" -eq 1 ]; then
+    echo "  ✅ 夹具C: 无隔离 ⇒ G3 判红（世界C执行裁决 G1绿/G2绿/G3红 rc=1）"
+    pass_n=$((pass_n+1))
+  else
+    echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+  fi
 
   echo "=== SELFTEST 结论 ==="
   if [ "$ok_all" -eq 1 ]; then
-    echo "PASS：三类违规均被判红 ⇒ 门可失败，可上线"
+    echo "PASS ${pass_n}/${total}：三类违规均被判红 ⇒ 门可失败，可上线"
     exit 0
   fi
-  echo "FAIL：存在判不红的违规 ⇒ ⛔ 不得上线"
+  echo "FAIL ${pass_n}/${total}：存在判不红的违规 ⇒ ⛔ 不得上线"
   exit 1
 fi
 
