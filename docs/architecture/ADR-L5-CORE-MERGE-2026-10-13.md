@@ -49,7 +49,26 @@
 | **0** | 建合并边界 `nt_l5_core_bridge`，登记 16 同名项 + 逐项裁决 | ✅ **已完成** |
 | **1** | 逐字段比较 `GraphEdge`/`GraphNode`（2 项） | ✅ **已完成** — 两者字段集几乎不重叠，判 KeepSeparate |
 | **2** | `MemoryOrchestrator` 处置 | ✅ **已完成** — 开码核实：crystal 侧**零消费者**、mind 侧活跃（`seal_core/self_iterating` 5 处调用）⇒ 判**可归档**（不是别名：没人调用它，别名无意义）。已登记进 `ARCHIVE_CANDIDATES` |
-| **3** | crystal_core 的 12 个消费者迁移到 mind 侧 | ⬜ |
+| **3** | crystal_core 12 消费者迁移到 mind | ⬜ 实际依赖面已核实，见下 |
+
+### Phase 3 依赖面核实（2026-10-13，开码取证）
+
+⚠️ **推翻了「Phase 3 是最大风险」的初判。**
+crystal_core 的消费者**几乎不用它自称的「核心」**（`CrystalCore`/`NtInnerLoop`
+只被 `nt_tui_app`/`ntcode` 走 ALLOW 例外引用）。实际依赖面**只有 3 个窄面**：
+
+| 消费者 | 实际依赖 | 迁移难度 |
+|---|---|---|
+| `entry/interactive.rs`, `entry/headless.rs` | `crystal_state::CrystalState::new` | 低（单点构造） |
+| `entry/nt_capabilities.rs`, `bin/nt_crystal_serve.rs` | `plugins::nt_plugin::crystal_plugin_ids` + `NtLocalModel` | 中（插件注册面） |
+| `bin/nt_train_export.rs` | `CocoonStore` + `CrystalConsciousness` + `MemoryType` | 中（意识+茧） |
+| `bin/nt_keywords.rs` | `CrystalConsciousness` | 低 |
+| `l1_action/nt_tui_app.rs` | `CrystalCore`,`NtInnerLoop`（ALLOW 例外，13 处） | **高**（跨层豁免，动它要先解层门） |
+
+⇒ **建议 Phase 3 拆分**：
+- **3a（低风险，先做）**：`nt_keywords` / `interactive` / `headless` 三个窄面
+- **3b（中）**：插件注册面（`crystal_plugin_ids` 归到 bridge 或 mind）
+- **3c（高，最后）**：`nt_tui_app` 的 ALLOW 例外 —— 需先设计 trait 上移解层门
 | **4** | 删死代码（crystal 侧零消费者插件） | ⬜ |
 
 **Phase 0 已完成**：`neotrix-core/src/l5_cognition/nt_l5_core_bridge.rs`

@@ -45,6 +45,58 @@
 //! - 纯数据 + 纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`。
 //! - 别名一律走 `pub type`（零成本），**绝不**复制结构体定义。
 
+use crate::l5_cognition::nt_crystal_core::crystal_state::CrystalState;
+
+// ============================================================================
+// Phase 3a：晶体状态统一入口
+// ============================================================================
+
+/// 晶体统一状态空间的**单一入口**。
+///
+/// # 为什么是「入口」而不是「搬迁」（Phase 3a 开码核实结论）
+///
+/// `CrystalState`（`crystal_state.rs`，792 行 / 18 个 `pub fn`）自述
+/// 「所有子系统的单一事实源」，且被**两处**持有：
+/// - `entry/interactive.rs:90,344` + `entry/headless.rs:408`（只调 `::new`）
+/// - `l5_cognition/consciousness_core/core.rs:12,169,179`
+///   （`attach_crystal_state`，**持有实例**）
+///
+/// ⇒ 它是**核心资产，不是薄壳**。把它搬进 `nt_mind` 会：
+/// ① 改动 `consciousness_core` 的持有关系（跨子系统）；
+/// ② 触碰它 18 个 `pub fn` 的全部下游；
+/// ③ 在两个核心之间制造新的**强耦合**（正是本仓要消除的东西）。
+///
+/// ⇒ **正确做法是建立收敛点**：让所有外部消费者经本入口拿状态，
+/// 而 `CrystalState` 的**定义**原地不动。后续若真要搬迁，
+/// 只需改本入口一处，外部消费者零改动。
+///
+/// # 用法
+///
+/// ```ignore
+/// use crate::l5_cognition::nt_l5_core_bridge::crystal_state;
+///
+/// let st = crystal_state::new("my-scope");
+/// ```
+pub mod crystal_state {
+    /// 类型再导出（供结构体字段标注，如 `consciousness_core` 的
+    /// `crystal: Option<State>`）。
+    ///
+    /// ⚠️ 必须 `pub use` **完整路径**而非先 `use` 再别名：
+    /// `use` 进来的是私有绑定，再 `pub` 导出会触发 E0365。
+    pub use crate::l5_cognition::nt_crystal_core::crystal_state::CrystalState;
+
+    /// 构造晶体状态（转发到 `CrystalState::new`）。
+    ///
+    /// `N` 透传为 `impl Into<String>`（与上游签名**逐字一致**）——
+    /// 若收窄成 `&str` 会让 `String` 调用方被迫改代码。
+    pub fn new<N: Into<String>>(scope: N) -> CrystalState {
+        CrystalState::new(scope)
+    }
+
+    /// 类型别名，语义更短。
+    pub type State = CrystalState;
+}
+
 // ============================================================================
 // 裁决
 // ============================================================================
