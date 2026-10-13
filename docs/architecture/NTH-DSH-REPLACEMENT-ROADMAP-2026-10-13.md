@@ -272,3 +272,11 @@ legacy 只做 P3 过渡短桥（1 个版本），R6 归零（零 cordis）。
   不存在时写转换器就是新的死代码（R-P79）。转换器落点已定：core 侧
   （core 已依赖 neobot，无新边；反向则成环，禁）。
 - `TabRegistry` 零生产调用方依旧（P0-3 单独立项，不在本条裁决内）。
+
+### P0-4 会师决议（2026-10-13，对方失联，自主裁决）
+- **T1**（表面字段消费）：判给 `nt-desktop` 方（gen-client/stage）；我方不碰其文件。
+  可执行票据：`NtClientGen` 为 `plugin_surfaces` 生成 TS 类型 + stage 收录表面清单。
+- **T2**（catalog 命名空间）：我方已落 `nt_command_map`（66 条路由表，`c81d61671`），
+  规则：`neocodex_*`→`neobot_*` 置换 + 三去向 + Pending 第一公民；同步点 CATALOG_SYNC。
+- **T3**（events）：维持现状（代码留、台账 §2.1 不动、我方不用新事件），等属主复核。
+- **T4**（src-tauri 重建）：选 A（本仓重建，spike 自带脚手架）；spike 动工时执行，此前不建空目录。
