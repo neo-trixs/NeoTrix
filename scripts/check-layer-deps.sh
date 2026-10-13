@@ -115,13 +115,15 @@ check_layer "l4_emotion"    "L4(emotion)"    "l5_cognition" "l6_meta"
 check_layer "l5_cognition"  "L5(cognition)"  "l6_meta"
 
 # --- neotrix/ second tree (2026-09-28) -----------------------------------------
-# `neotrix-core/src/neotrix/` is 129 files / 43,834 lines that do NOT live under
-# any l*_ dir, so the check_layer calls above never see it. Its layer ownership is
-# declared in .neotrix/layer-map.json; we enforce the same rule against that
-# declared layer. Rationale: docs/architecture/DIR-REMEDY-2026-09-28.md
+# `neotrix-core/src/neotrix/` was 129 files / 43,834 lines at 2026-09-28 that do
+# NOT live under any l*_ dir, so the check_layer calls above never see it.
+# 2026-09-30 B-scheme reflowed the tree to 1 re-export mod.rs (verified 2026-10-13);
+# the mechanism below stays for any future non-l* trees declared in layer-map.
+# Its layer ownership is declared in .neotrix/layer-map.json; we enforce the same
+# rule against that declared layer. Rationale: docs/architecture/DIR-REMEDY-2026-09-28.md
 #   - decoupling layer ownership from directory location is what lets us enforce
-#     architecture here WITHOUT moving 129 files (a large regression for zero
-#     architectural gain).
+#     architecture here WITHOUT moving 129 files (2026-09-28 context; a large
+#     regression for zero architectural gain).
 #   - Everything here is ratcheted: the tree is live (nt_crystal_core has 6 L1
 #     consumers), so it enters the same baseline ledger, not a hard failure.
 LAYER_MAP=".neotrix/layer-map.json"

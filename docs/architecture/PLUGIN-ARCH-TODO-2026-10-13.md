@@ -15,7 +15,7 @@
 | worktree | 3 个，均干净（0 脏 / 近 3h 无活动） | `bash scripts/ops/nt_worktree_gate.sh check` |
 | 新门真树 | `--strict` PASS 0 / 19 records | `python3 scripts/ops/check_plugin_manifest.py --strict` |
 | 新门自证 | `--selftest` PASS（三类违规全判红） | `python3 scripts/ops/check_plugin_manifest.py --selftest` |
-| `skill_index` vs 磁盘 | **50 条 vs 62 个 SKILL.md** | 见 T2 |
+| `skill_index` vs 磁盘 | **61 条 vs 62 个 SKILL.md**（基线 50，T2 接入 11，T2-2 接入 2；差 1 为顶层导航不接入，见 §9） | 见 T2 |
 | 磁盘有 index 无 | **14 条**（非 12，下表） | 见 T2 |
 | 缺 frontmatter | **25 个 SKILL.md** | `bash scripts/check-skill-gate.sh` |
 | 缺 license 字段 | **52 个 skill** | 同上 |
@@ -34,7 +34,7 @@
       - `neotrix-core/src/entry/` 或 `unified_cmd.rs` 加子命令（**先定点**，勿新建第二入口）。
       - 读 `scripts/plugin-registry.tsv` + `skills/index.json` 的 `_plugin_record`。
 - [ ] **P2-3** 变异验证：删掉某条 `loader` ⇒ `audit` 必须能指名报出（对齐 `check_tool_entrypoints.py` 反向链）。
-- [ ] **P2-4** 验收：`cargo check -p neotrix --lib` 绿 + 端到端冒烟（list 出 5 族 19 条）。
+- [ ] **P2-4** 验收：`cargo check -p neotrix --lib` 绿 + 端到端冒烟（list 出 5 族 21 条；19→21 因补登记 6 组工具）。
 
 **⛔ 阻塞**：他窗正在改 `neotrix-core/src/bin/*`。**避开 `bin/` 下的文件**，或等他窗提交后再动。
 **⛔ 纪律**：改 `.rs` 后 `python3 scripts/ops/nt_lock_audit.py` 重跑，禁沿用旧值。

@@ -279,3 +279,24 @@ skill-gate exit 0（0/53）· ci-refs exit 0 · plugin_manifest --strict PASS 0/
 - 28 文件归属复核：全 M 无他窗交叉（skill_loader.rs 他窗 N2 已避开）。
 - R-P16：Edit 工具逐个确认应用；28 文件头部 grep 零残留。
 - 注释-only 改动，不触发构建争用；forbid/unwrap 门全绿。
+
+---
+
+## 14. 追加：旧架构残留清理（2026-10-13 第六阶段）
+
+用户"剩下的目录有旧架构数据么"后执行。先全仓扫描定位三处真残留
+（废止引用全是故意保留的勿读警告，未动；第二棵树仅剩 mod.rs，无残留；
+空目录零个；他窗 91D/24M/8?? 一律禁碰）。
+
+### 14.1 三处清理（注释/台账层，零行为变更）
+
+| # | 位置 | 旧数据 | 处置 |
+|---|---|---|---|
+| 1 | `scripts/check-layer-deps.sh:118,123` | "is 129 files / 43,834 lines" | 改为 was + 注明 2026-09-30 回流现 1 文件；保留 rationale 历史语境 |
+| 2 | `.neotrix/layer-map.json:2` | _comment "128 文件" | 追加现状（B 回流剩 mod.rs，10-13 复核），历史保留；diff 仅 1 行 |
+| 3 | `PLUGIN-ARCH-TODO` §0+P2-4 | skill_index 50（现 61）、19 条（现 21） | 更新 live 数字；§9 执行记录的 0/19 原样保留（R-45 历史） |
+
+### 14.2 验证
+
+layer-deps --strict PASS · layer-map consumers 11/11 可达 · R-P16 重读确认。
+改 `.rs` 零行 ⇒ 未跑 nt_lock_audit.py。改 `.sh` 注释零行逻辑 ⇒ 门行为不变（实测 PASS 佐证）。
