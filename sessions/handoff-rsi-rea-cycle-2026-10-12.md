@@ -263,3 +263,13 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   imports=2 (UNION 生效: 精确组 + 聚合组), xrefs=175, import_libraries 显示正常。
 - `cargo test -p neotrix --lib`: 13,374 passed / 0 failed / 38 ignored。
 - 本会话再无阻塞项：待办全部 completed。
+
+### 9.13 三件套流水线熔炼 (2026-10-13)
+
+- reverse-skill (MIT ✓ raw): 技能路由包, grounding = MASTER-ROUTING 全文
+  (R0-R45 + 执行契约 8 条)。熔炼案件机制 → `nt_reacase.py`
+  (init scope 门禁/evidence 必带 repro/review hash 校验/--selftest) (a9261073c)。
+  不取 toolchain bootstrap (宿主专属)。
+- PentAGI (MIT ✓ raw): 后端 Go + Docker + LLM, 执行层超接线范围;
+  角色分离方法论与本仓实践收敛, 无代码变更 (判据入收据)。
+- 变异: repro 门短路被 selftest 断言红杀。收据 smelt_reverseskill_case_20261013。
