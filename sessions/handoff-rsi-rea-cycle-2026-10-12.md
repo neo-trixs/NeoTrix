@@ -255,3 +255,11 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   /bin/ls 新字段端到端待树绿后补。代码侧已用 rustfmt + 副本命令实测覆盖。
 - 📌 staged run records (RSI-Anything workflow) 确认无人做，但属 FEATURE 非缺陷，
   不在本轮"修缺陷" scope，按原计划另立项。
+
+### 9.12 阻塞验证补跑 (2026-10-13, 树绿后)
+
+- `--bin neotrix-rsi-cycle` 编译通过 + dry-run 打印回流指令 (transfer=1.000 实值)。
+- `--bin neotrix-reabin` 契约测试 in-tree 通过; `/bin/ls` 端到端:
+  imports=2 (UNION 生效: 精确组 + 聚合组), xrefs=175, import_libraries 显示正常。
+- `cargo test -p neotrix --lib`: 13,374 passed / 0 failed / 38 ignored。
+- 本会话再无阻塞项：待办全部 completed。
