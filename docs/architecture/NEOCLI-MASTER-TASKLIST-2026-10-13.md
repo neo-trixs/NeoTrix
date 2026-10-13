@@ -123,7 +123,8 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 | E7 | `/btw` | ✅ DONE（分发＋arm） | 模型旁路显式缺席；TUI 行为待 TTY 验 |
 | E8 | keymap 规则层 | ✅ DONE（lib） | 14 测试（更正：前称 15）；bin 接线待树绿 |
 | E9 | trajectory | ⏸️ DEFERRED | 体量大需拆；先时间线后查询；无他窗冲突但缺排期 |
-| E1/E4 | session manager＋migrate 执行 | 🚫 BLOCKED | 待 NeobotStore 稳定（neobot crate 他窗活跃） |
+| E1/E4 | session manager＋migrate 执行 | 🚫 BLOCKED（E4 映射表部分 ✅ DONE，见下） | 待 NeobotStore 稳定（neobot crate 他窗活跃） |
+| E4-map | 导入幂等映射表（first-wins＋确定性序列化） | ✅ DONE | `nt_neocli_import_map.rs`，8 测试绿；`imported_sources()` 直喂 `plan_batch` |
 | E10-13 | 多 backend／插件缝／orchestrator／vim | ❓ P2 远景 | 见路线图 §P2，不排期 |
 
 ### 3.2 本轮新增（N 系列，Claude Code）
