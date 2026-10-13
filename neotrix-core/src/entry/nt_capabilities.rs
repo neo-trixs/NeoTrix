@@ -38,8 +38,8 @@ pub fn run_capabilities_list(json: bool) {
             .map(|id| (id.to_string(), format!("{:?}", sp.executability(id))))
             .collect(),
     };
-    let plugins =
-        neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids();
+    // Phase 3b：经 bridge 收敛点取插件 id，不再穿透 nt_crystal_core::plugins:: 深路径。
+    let plugins = neotrix::l5_cognition::nt_l5_core_bridge::plugin_registry::ids();
 
     if json {
         let caps: Vec<serde_json::Value> = ids

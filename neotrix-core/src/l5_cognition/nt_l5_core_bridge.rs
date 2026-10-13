@@ -98,6 +98,47 @@ pub mod crystal_state {
 }
 
 // ============================================================================
+// Phase 3b：插件注册面统一入口
+// ============================================================================
+
+/// 晶体插件注册面的**单一入口**。
+///
+/// # 为什么是「入口」而不是「搬迁」
+///
+/// `crystal_plugin_ids`（`plugins/nt_plugin.rs:138-146`）是 9 行薄转发：
+/// 取全局注册表锁 → `reg.ids()`，锁中毒时 `log::warn!` 并返回**空**（fail-closed）。
+///
+/// 开码核实的消费者（无截断 `rg`）只有 2 处，且**都只读 id 列表**：
+/// - `entry/nt_capabilities.rs:42`
+/// - `bin/nt_crystal_serve.rs:898`
+///
+/// ⇒ 它是极窄的读面，没有状态语义。搬动它要连带动进程级注册表
+/// （`OnceLock<Mutex<PluginRegistry>>`，`nt_plugin.rs:121-124`）——
+/// 那会跨两个核心共享可变状态，**制造比现状更糟的耦合**。
+///
+/// ⇒ 建收敛点：外部消费者不再直接穿透
+/// `nt_crystal_core::plugins::nt_plugin::` 这种深路径，
+/// 改经本入口；后续迁移只需改这里。
+///
+/// # fail-closed 语义必须保留
+///
+/// 上游锁中毒时返回空并 `log::warn!`。本入口**不得**改成 `unwrap()` 或 panic
+/// （NTS-C01）—— 那会把「上报一次空」升级成「进程崩」。
+pub mod plugin_registry {
+    /// 已登记的插件 id 列表。
+    ///
+    /// 锁中毒 ⇒ 空列表（fail-closed，与上游一致）。
+    pub fn ids() -> Vec<String> {
+        crate::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugin_ids()
+    }
+
+    /// 全局表是否有登记。锁中毒 ⇒ `false`（fail-closed）。
+    pub fn is_loaded() -> bool {
+        crate::l5_cognition::nt_crystal_core::plugins::nt_plugin::crystal_plugins_loaded()
+    }
+}
+
+// ============================================================================
 // 裁决
 // ============================================================================
 

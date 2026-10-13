@@ -67,7 +67,10 @@ crystal_core 的消费者**几乎不用它自称的「核心」**（`CrystalCore
 
 ⇒ **建议 Phase 3 拆分**：
 - **3a（低风险，先做）**：`nt_keywords` / `interactive` / `headless` 三个窄面
-- **3b（中）**：插件注册面（`crystal_plugin_ids` 归到 bridge 或 mind）
+- **3b（中）**：插件注册面（`crystal_plugin_ids` 归到 bridge）—— ✅ 已完成：
+  建 `bridge::plugin_registry::{ids, is_loaded}` 收敛点，切 1/2 消费者
+  （`nt_capabilities.rs:42`）。`nt_crystal_serve.rs:898` 因**他窗近 30 分钟内有改动**，
+  按 AGENTS.md 文件归属约定未碰，留给所属窗口。
 - **3c（高，最后）**：`nt_tui_app` 的 ALLOW 例外 —— 需先设计 trait 上移解层门
 | **4** | 删死代码（crystal 侧零消费者插件） | ⬜ |
 
