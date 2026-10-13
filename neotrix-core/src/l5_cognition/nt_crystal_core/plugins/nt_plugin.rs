@@ -89,6 +89,13 @@ pub trait CrystalPlugin: Send + Sync {
     fn payload_contract(&self) -> &'static str {
         ""
     }
+    /// 扇出安全（P2-11 陷阱 04）：本插件是否可与其他插件并行执行。
+    ///
+    /// `true` = 无数据依赖/无共享状态，可 fan-out 并行。
+    /// `false`（缺省）= 有依赖或共享状态，必须串行。
+    fn fan_out_safe(&self) -> bool {
+        false
+    }
     /// 一行人类可读摘要（上报与日志用）。
     fn summary(&self) -> String {
         format!(
@@ -133,6 +140,8 @@ pub struct PluginRecord {
     pub tool_scope: Vec<String>,
     /// 输出契约快照（P2-10）：空 = 无契约；非空 = 强制结构化输出。
     pub payload_contract: String,
+    /// 扇出安全快照（P2-11）：true = 无依赖可并行；false（缺省）= 必须串行。
+    pub fan_out_safe: bool,
     /// 登记时快照的能力列表。
     pub capabilities: Vec<String>,
     /// 登记时快照的摘要。
@@ -187,6 +196,7 @@ impl PluginRegistry {
                     .map(|s| s.to_string())
                     .collect(),
                 payload_contract: plugin.payload_contract().to_string(),
+                fan_out_safe: plugin.fan_out_safe(),
                 capabilities: plugin
                     .capabilities()
                     .iter()
@@ -343,6 +353,15 @@ impl PluginRegistry {
                 let pc = self.map.get(id).map(|r| r.payload_contract.clone()).unwrap_or_default();
                 (id.clone(), pc)
             })
+            .collect()
+    }
+
+    /// 扇出安全插件 id 列表（P2-11）：可与其他插件并行执行的插件。
+    pub fn fan_out_safe_ids(&self) -> Vec<String> {
+        self.order
+            .iter()
+            .filter(|id| self.map.get(*id).is_some_and(|r| r.fan_out_safe))
+            .cloned()
             .collect()
     }
 
@@ -773,6 +792,7 @@ mod plugin_registry_tests {
         speculation: bool,
         scopes: Vec<&'static str>,
         contract: &'static str,
+        fanout: bool,
     }
 
     impl CrystalPlugin for FullContractPlugin {
@@ -794,14 +814,17 @@ mod plugin_registry_tests {
         fn payload_contract(&self) -> &'static str {
             self.contract
         }
+        fn fan_out_safe(&self) -> bool {
+            self.fanout
+        }
     }
 
     #[test]
     fn payload_contract_map_lists_only_declared() {
         let mut reg = PluginRegistry::new();
-        reg.register(&FullContractPlugin { id: "a", speculation: false, scopes: vec![], contract: "schema:delta" })
+        reg.register(&FullContractPlugin { id: "a", speculation: false, scopes: vec![], contract: "schema:delta", fanout: true })
             .unwrap();
-        reg.register(&FullContractPlugin { id: "b", speculation: false, scopes: vec![], contract: "" })
+        reg.register(&FullContractPlugin { id: "b", speculation: false, scopes: vec![], contract: "", fanout: false })
             .unwrap();
         assert_eq!(reg.payload_contract_map(), vec![("a".to_string(), "schema:delta".to_string())]);
     }
@@ -809,9 +832,9 @@ mod plugin_registry_tests {
     #[test]
     fn speculation_safe_ids_excludes_side_effecting() {
         let mut reg = PluginRegistry::new();
-        reg.register(&FullContractPlugin { id: "read", speculation: true, scopes: vec![], contract: "" })
+        reg.register(&FullContractPlugin { id: "read", speculation: true, scopes: vec![], contract: "", fanout: true })
             .unwrap();
-        reg.register(&FullContractPlugin { id: "write", speculation: false, scopes: vec![], contract: "" })
+        reg.register(&FullContractPlugin { id: "write", speculation: false, scopes: vec![], contract: "", fanout: false })
             .unwrap();
         assert_eq!(reg.speculation_safe_ids(), vec!["read".to_string()]);
     }
@@ -819,10 +842,20 @@ mod plugin_registry_tests {
     #[test]
     fn tool_scope_map_prunes_unscoped_plugins() {
         let mut reg = PluginRegistry::new();
-        reg.register(&FullContractPlugin { id: "s", speculation: false, scopes: vec!["search", "tool"], contract: "" })
+        reg.register(&FullContractPlugin { id: "s", speculation: false, scopes: vec!["search", "tool"], contract: "", fanout: true })
             .unwrap();
-        reg.register(&FullContractPlugin { id: "n", speculation: false, scopes: vec![], contract: "" })
+        reg.register(&FullContractPlugin { id: "n", speculation: false, scopes: vec![], contract: "", fanout: false })
             .unwrap();
         assert_eq!(reg.tool_scope_map(), vec![("s".to_string(), vec!["search".to_string(), "tool".to_string()])]);
+    }
+
+    #[test]
+    fn fan_out_safe_ids_excludes_dependent_plugins() {
+        let mut reg = PluginRegistry::new();
+        reg.register(&FullContractPlugin { id: "indep", speculation: false, scopes: vec![], contract: "", fanout: true })
+            .unwrap();
+        reg.register(&FullContractPlugin { id: "dep", speculation: false, scopes: vec![], contract: "", fanout: false })
+            .unwrap();
+        assert_eq!(reg.fan_out_safe_ids(), vec!["indep".to_string()]);
     }
 }
