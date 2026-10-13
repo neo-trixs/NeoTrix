@@ -579,4 +579,41 @@ mod tests {
         let cookies = server.join().expect("server");
         assert_eq!(cookies, vec!["dsh-auth-test=cookie-b".to_owned()]);
     }
+
+    /// **M4 live 取证**：真 Rust 客户端对真 Harness（非 stub）。
+    ///
+    /// 跑法（CI 永远跳过）：先起一个挂了 `neobot-dsh-capabilities` 的 Harness，
+    /// 再 `NEOBOT_E2E_DSH_URL=http://127.0.0.1:PORT NEOBOT_E2E_DSH_TOKEN=... \
+    /// cargo test -p neotrix-neobot --lib live_e2e -- --ignored`。
+    /// 断言：写读字节一致 + `{ok}` 信封被客户端强制执行。
+    #[test]
+    #[ignore = "needs a live DSH Harness with neobot-dsh-capabilities mounted"]
+    fn live_e2e_rust_client_roundtrip() {
+        let base_url = std::env::var("NEOBOT_E2E_DSH_URL").expect("NEOBOT_E2E_DSH_URL 未设");
+        let launch_token =
+            std::env::var("NEOBOT_E2E_DSH_TOKEN").expect("NEOBOT_E2E_DSH_TOKEN 未设");
+        let text = format!("{{\"base_url\":{base_url:?},\"launch_token\":{launch_token:?}}}");
+        // 解析走真发布文件的形状（含 loopback/token 双校验）。
+        let conn = parse_dsh_snapshot(&text).expect("发布文件形状必须合法");
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("时钟")
+            .as_millis();
+        let path = format!("probe/rust-live-{nonce}.txt");
+        let payload = format!("RUST-CLIENT-LIVE-{nonce}-字节\n");
+        let written = post_capability(
+            &conn,
+            "file.write",
+            &serde_json::json!({ "path": path, "content": payload }),
+        )
+        .expect("真 Harness 写必须 ok");
+        assert_eq!(written.get("ok").and_then(|v| v.as_bool()), Some(true));
+        let read_back = post_capability(&conn, "file.read", &serde_json::json!({ "path": path }))
+            .expect("真 Harness 读必须 ok");
+        assert_eq!(
+            read_back.get("content").and_then(|v| v.as_str()),
+            Some(payload.as_str()),
+            "真链路读写必须字节一致"
+        );
+    }
 }
