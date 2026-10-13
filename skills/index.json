@@ -969,6 +969,12 @@
       "file": "crates/neotrix-types/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
+    "crates/nt-lang": {
+      "category": "crates",
+      "file": "crates/nt-lang/SKILL.md",
+      "description": "NeoTrix 语言编译器——中间表示 IR、代码生成、Rust 后端、测试解析器",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
     "design/agentic-design-system": {
       "category": "design",
       "file": "design/agentic-design-system/SKILL.md",
@@ -1141,6 +1147,12 @@
       "file": "nt_multimodal/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
+    "pixel-dragons": {
+      "category": "design",
+      "file": "pixel-dragons/SKILL.md",
+      "description": "手绘像素风龙图集——纯 PIL 程序化绘制（无 AI 模型），输出 4 张成品",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
     "productivity/caveman": {
       "category": "productivity",
       "file": "productivity/caveman/SKILL.md",
@@ -1200,10 +1212,8 @@
     ],
     "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。",
     "t2_pending_no_frontmatter": [
-      ".",
-      "crates/nt-lang",
-      "pixel-dragons"
+      "."
     ],
-    "t2_note": "T2 2026-10-13：接入 11 条有 frontmatter 的（description 与 frontmatter 逐字一致，避免 check-capability-manifests M3 红）；3 条无 frontmatter 未接入，待补 exclusions/output_contract 等字段后由 --adopt 流程接入。"
+    "t2_note": "T2 2026-10-13：接入 11+2=13 条（description 与 frontmatter 逐字一致）；skills/SKILL.md（顶层导航文档，非可执行 skill，gate 脚本已单独覆盖其死链）不接入 skill_index。"
   }
 }

@@ -1,3 +1,8 @@
+---
+name: nt-lang
+description: NeoTrix 语言编译器——中间表示 IR、代码生成、Rust 后端、测试解析器
+---
+
 # nt-lang
 
 ## Purpose

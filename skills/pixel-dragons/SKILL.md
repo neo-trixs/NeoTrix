@@ -1,3 +1,8 @@
+---
+name: pixel-dragons
+description: 手绘像素风龙图集——纯 PIL 程序化绘制（无 AI 模型），输出 4 张成品
+---
+
 # Skill: Pixel Dragons
 
 ## 用途

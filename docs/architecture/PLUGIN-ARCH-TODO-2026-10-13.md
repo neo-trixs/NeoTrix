@@ -41,7 +41,7 @@
 
 ---
 
-## 2. T2：裁决 14 条「磁盘有、index 无」的 skill — ✅ 已完成（2026-10-13）
+## 2. T2：裁决 14 条「磁盘有、index 无」的 skill — ✅ 已完成（2026-10-13，59→61 条）
 
 **实测清单**（`find skills -name SKILL.md` 与 `skill_index` 求差）：
 
@@ -105,9 +105,12 @@
 ⇒ 门要求一个**规范中不存在、且从未有人使用**的字段。这符合本仓记录的
 「报 PASS 却结构上不可能失败」同族问题——**先修裁判再清理**。
 
-- [ ] **T4-0** 裁决：① 确认 `license` 是否真是 Agent Skills 规范的字段（查外部规范原文，
-      非凭印象）；② 若非 ⇒ **改门**（`check-skill-gate.sh` 去掉该检查或降为 optional），
-      ⛔ **不要给 52 个 skill 批量加一个没依据的字段**（那是 churn，且污染真实内容）。
+- [x] **T4-0** 裁决 ✅（2026-10-13，结论：**维持 advisory，不改门、不加字段**）
+      取证：① 门第 110 行已自我标注 `license（仅 advisory）`；② 其目的是**外部吸收的领养检查**
+      （yibie/awesome-autoresearch 检查表：吸收外部 skill 须审许可）；③ `REQUIRED_FM =
+      ("name", "description")`——license 从不是硬性字段；④ 全库 0/52 有该字段。
+      ⇒ **不是 bug，是诚实的 advisory**。52 个内部 skill 不加字段（其许可是仓库 LICENSE 覆盖，
+      逐个标注属噪音）。**不碰脚本**（已是 advisory，改它才是 churn）。此条关闭。
 
 ### T4-1 frontmatter 存量（真实问题，25 个）
 
