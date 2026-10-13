@@ -1,3 +1,8 @@
+---
+name: package
+description: Node.js 依赖管理
+---
+
 # Node.js Package Configuration
 
 ## Purpose

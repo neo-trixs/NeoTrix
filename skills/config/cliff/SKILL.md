@@ -1,3 +1,8 @@
+---
+name: cliff
+description: Changelog 自动生成配置
+---
+
 # Git-Cliff Configuration
 
 ## Purpose

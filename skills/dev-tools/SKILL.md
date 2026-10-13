@@ -1,3 +1,8 @@
+---
+name: dev-tools
+description: 开发工具技能集合入口
+---
+
 # Dev Tools Skills
 
 ## Purpose

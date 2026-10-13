@@ -1,3 +1,8 @@
+---
+name: crates
+description: Rust 包管理技能入口
+---
+
 # Crates
 
 ## Purpose

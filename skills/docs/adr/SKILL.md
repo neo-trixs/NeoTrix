@@ -1,3 +1,8 @@
+---
+name: adr
+description: 架构决策记录 (ADR)
+---
+
 # Architecture Decision Records
 
 ## Purpose

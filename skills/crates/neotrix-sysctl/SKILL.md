@@ -1,3 +1,8 @@
+---
+name: neotrix-sysctl
+description: 系统指标 FFI 专用 crate
+---
+
 # neotrix-sysctl
 
 ## Purpose

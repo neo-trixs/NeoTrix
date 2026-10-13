@@ -1,3 +1,8 @@
+---
+name: development-rules
+description: 编码、构建、审查、吸收纪律的全量规则
+---
+
 # Development Rules
 
 ## Purpose

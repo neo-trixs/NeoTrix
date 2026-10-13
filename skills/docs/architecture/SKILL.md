@@ -1,3 +1,8 @@
+---
+name: architecture
+description: NeoTrix 6层意识架构文档
+---
+
 # Architecture Documentation
 
 ## Purpose

@@ -1,3 +1,8 @@
+---
+name: gitleaks
+description: Secret 扫描配置
+---
+
 # Gitleaks Configuration
 
 ## Purpose

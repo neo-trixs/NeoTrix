@@ -1,3 +1,8 @@
+---
+name: contribution
+description: 贡献指南和开发流程
+---
+
 # Contribution Guidelines
 
 ## Purpose

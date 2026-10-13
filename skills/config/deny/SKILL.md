@@ -1,3 +1,8 @@
+---
+name: deny
+description: 依赖审计和许可证检查
+---
+
 # Cargo-Deny Configuration
 
 ## Purpose

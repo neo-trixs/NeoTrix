@@ -1,3 +1,8 @@
+---
+name: external-absorption
+description: 外部仓库功能吸收工作流：分析外部仓库、识别功能缺口、评估架构契合、迭代吸收
+---
+
 # External Repository Feature Absorption Workflow
 
 ## Description

@@ -1,3 +1,8 @@
+---
+name: env
+description: 环境变量模板和配置
+---
+
 # Environment Variables
 
 ## Purpose

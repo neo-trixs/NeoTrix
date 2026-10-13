@@ -1,3 +1,8 @@
+---
+name: skills
+description: NeoTrix 技能架构总览导航（非可执行 skill）
+---
+
 # NeoTrix Skills Architecture
 
 ## Purpose

@@ -1,3 +1,8 @@
+---
+name: neotrix-types
+description: 核心类型和结构定义
+---
+
 # neotrix-types
 
 ## Purpose

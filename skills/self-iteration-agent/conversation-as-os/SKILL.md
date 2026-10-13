@@ -1,3 +1,8 @@
+---
+name: conversation-as-os
+description: 对话即操作系统桌面 App Bot 模式：融合 grok-bot / Agent-Harness 生态
+---
+
 # Conversation-as-OS Agent Bot (对话即操作系统)
 
 ## Description

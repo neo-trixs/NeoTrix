@@ -1,3 +1,8 @@
+---
+name: license-exceptions
+description: 专有模块许可例外
+---
+
 # License Exceptions
 
 ## Purpose

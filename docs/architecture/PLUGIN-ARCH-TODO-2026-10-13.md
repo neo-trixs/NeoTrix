@@ -23,7 +23,7 @@
 
 ---
 
-## 1. P2：`nt plugins` CLI（运行时可查）— 中风险 ⏳ 未做
+## 1. P2：`nt plugins` CLI（运行时可查）— ✅ 已完成（2026-10-13，Python 路线零 .rs 碰撞）
 
 **目标**：让「装了哪些插件 / 为什么没被装载」运行时可查，而非只靠静态门。
 
@@ -94,7 +94,7 @@
 
 ---
 
-## 4. T4：存量 frontmatter/license 清理 — ⛔ 先修裁判
+## 4. T4：存量 frontmatter 清理 — ✅ frontmatter 部分完成（2026-10-13，25→0）
 
 ### T4-0 ⛔ **已取证：52 个「缺 license」很可能是假阳性**
 
@@ -123,7 +123,7 @@
 
 ---
 
-## 5. T5：把新门接进 CI / pre-commit — ✅ 已完成（2026-10-13，登记按 job 约定豁免）
+## 5. T5：把新门接进 CI / 元门 — ✅ 已完成（2026-10-13，包装+登记+Q1Q2全过）
 
 新门目前**只在本地跑过**，未接 CI ⇒ CI 上等于不存在。
 
@@ -199,3 +199,36 @@ T3（幽灵键，2 条，最小且独立）
 `check-capability-manifests` exit 0（**告警 10 条 = 基线 10，零回归**）· `check-skill-gate` exit 0
 （index-path missing 保持 0）· `check-ci-refs` exit 0 · `check_plugin_manifest --strict` PASS 0/19 ·
 `--selftest` PASS（**4 类**违规全判红）。
+
+---
+
+## 10. 执行结果（2026-10-13 遗留并行批：T4-1 + P2 + T5-2）
+
+| # | 项 | 结果 |
+|---|---|---|
+| **T4-1** | 25 个补 frontmatter | ✅ **27 个文件**（ gate 报 25/53，磁盘实测 27）全部加 `name`+`description`（仅 REQUIRED_FM 硬性字段）。**0/53 缺 frontmatter，0 incomplete**。description 均取自各文件 `## Purpose` 原文，不编造 |
+| **P2** | `nt plugins` CLI | ✅ `scripts/ops/nt_plugins.py`（`list`/`audit`/`why-not-loaded` + `--selftest`）。**走 Python 路线**：零 `.rs` 改动，避开他窗 `neotrix-core/src/bin/*` WIP 碰撞；`audit` 直接 import 门的 `check()`（复用不复制判据） |
+| **T5-2** | 元门登记 | ✅ 新建 `scripts/check-plugin-manifest.sh` 薄包装（同族三壳先例）+ TSV 登记行。元门 `--list` 可见；`--only --allow-dirty` 跑出 **Q2=0、Q1=0、恒红=0、未登记=0** |
+
+### 10.1 本批三个关键修正（据实记录）
+
+1. **T5 前提反转**：原以为「元门不消费 .py」故不登记。实测 registry 已有
+   `capability_inventory_gate.py` 行 + 元门第 77 行只发现 `check-*.sh` ⇒
+   正确解法是**加 .sh 包装**（本仓三壳先例），而非放弃登记。
+2. **C5 上线即抓漂移**：新建包装使 `check-*.sh` 40→41，C5 当场判红。
+   据实改 manifest `gate_count` 为 41（附原因注释），非调门迎合数据。
+3. **P2 避开 .rs**：TODO 原要求改 Rust 入口，与他窗 `bin/*` WIP 撞车。
+   改走 `scripts/ops/nt_plugins.py`（159 个 nt_* 工具同族），零碰撞。
+
+### 10.2 回归（全绿）
+
+`check-capability-manifests` exit 0（告警 10=基线）· `check-skill-gate` exit 0
+（**0/53 缺 frontmatter**，25→0）· `check-ci-refs` exit 0 ·
+`check_plugin_manifest --strict` PASS 0/19 · `--selftest` PASS 4 类 ·
+`nt_plugins --selftest` PASS · 元门 `--only` Q1=Q2=0。
+
+### 10.3 真正遗留（需他窗落定或外部输入）
+
+- ⏳ **T4-1 后续**：无。25→0 已完成。
+- ⏳ **T2-2 剩余 1 条**：`.`（顶层导航）已裁决不接入——关闭。
+- ⏳ **license 52 条**：T4-0 已裁决维持 advisory——关闭，不加字段。

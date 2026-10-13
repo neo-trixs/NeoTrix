@@ -1,3 +1,8 @@
+---
+name: guides
+description: NeoTrix 用户指南和使用文档
+---
+
 # User Guides
 
 ## Purpose

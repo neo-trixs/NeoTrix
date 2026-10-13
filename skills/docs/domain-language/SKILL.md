@@ -1,3 +1,8 @@
+---
+name: domain-language
+description: 定义项目中使用的领域术语，确保跨会话一致性
+---
+
 # Domain Language (Shared Language)
 
 ## Purpose

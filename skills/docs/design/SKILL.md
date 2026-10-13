@@ -1,3 +1,8 @@
+---
+name: design
+description: NeoTrix 设计规范和视觉语言
+---
+
 # Design Documentation
 
 ## Purpose

@@ -1,3 +1,8 @@
+---
+name: project-overview
+description: 项目概述和入门指南
+---
+
 # Project Overview
 
 ## Purpose

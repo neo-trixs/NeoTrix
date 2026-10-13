@@ -1,3 +1,8 @@
+---
+name: agent-instructions
+description: Agent 行为指令和路由规则
+---
+
 # Agent Instructions
 
 ## Purpose

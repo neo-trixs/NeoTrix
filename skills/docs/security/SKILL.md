@@ -1,3 +1,8 @@
+---
+name: security
+description: 安全策略和漏洞报告流程
+---
+
 # Security Policy
 
 ## Purpose

@@ -1,3 +1,8 @@
+---
+name: changelog
+description: 版本历史和发布记录
+---
+
 # Changelog
 
 ## Purpose

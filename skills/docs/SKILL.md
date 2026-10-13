@@ -1,3 +1,8 @@
+---
+name: docs
+description: 文档技能集合入口
+---
+
 # Documentation Skills
 
 ## Purpose
