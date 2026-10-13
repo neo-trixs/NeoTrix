@@ -31,6 +31,7 @@ pub mod nt_agent;
 pub mod nt_agent_home;
 pub mod nt_assembly_audit;
 pub mod nt_audit;
+pub mod nt_baseline;
 pub mod nt_cancel;
 pub mod nt_capability_canary;
 pub mod nt_capability_market;
