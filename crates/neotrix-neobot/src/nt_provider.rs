@@ -330,7 +330,9 @@ impl Provider {
         let config = crate::nt_http_engine::HttpEngineConfig {
             base_url: self.base_url.trim().trim_end_matches('/').to_owned(),
             model,
-            timeout_secs: crate::nt_http_engine::DEFAULT_TIMEOUT_SECS,
+            // T11：与直连 env 路径同口径（`NEOBOT_TIMEOUT_SECS`，上 clamp 600，
+            // 非法回默认 120）—— 此前写死默认，env 旋钮对 provider 路径静默失效。
+            timeout_secs: crate::nt_http_engine::timeout_secs_from_env(),
         };
         config.validate()?;
         Ok(crate::nt_http_engine::HttpEngine::new(config, self.read_key())?

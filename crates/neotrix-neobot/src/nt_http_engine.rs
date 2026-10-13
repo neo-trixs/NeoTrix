@@ -22,6 +22,18 @@ use crate::nt_types::{ToolCall, ToolName, TokenUsage, TranscriptItem, Transcript
 pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11434/v1";
 /// 默认超时秒.
 pub const DEFAULT_TIMEOUT_SECS: u64 = 120;
+/// 超时上 clamp（防手滑写 86400 把轮子 hanging 住一整天）。
+pub const MAX_TIMEOUT_SECS: u64 = 600;
+
+/// `NEOBOT_TIMEOUT_SECS` 解析（非法/缺省回默认；两处调用点共享：直连 env 路径
+/// 与 provider 路径此前各写一份，provider 那份还写死了默认 —— T11 收敛）。
+pub fn timeout_secs_from_env() -> u64 {
+    std::env::var("NEOBOT_TIMEOUT_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|secs| *secs > 0 && *secs <= MAX_TIMEOUT_SECS)
+        .unwrap_or(DEFAULT_TIMEOUT_SECS)
+}
 
 /// HTTP 引擎配置 (`NEOBOT_BASE_URL` / `NEOBOT_API_KEY` / `NEOBOT_MODEL`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,11 +49,7 @@ impl HttpEngineConfig {
         let base_url = std::env::var("NEOBOT_BASE_URL")
             .unwrap_or_else(|_| DEFAULT_BASE_URL.to_owned());
         let api_key = std::env::var("NEOBOT_API_KEY").unwrap_or_default();
-        let timeout_secs = std::env::var("NEOBOT_TIMEOUT_SECS")
-            .ok()
-            .and_then(|raw| raw.trim().parse::<u64>().ok())
-            .filter(|secs| *secs > 0 && *secs <= 600)
-            .unwrap_or(DEFAULT_TIMEOUT_SECS);
+        let timeout_secs = timeout_secs_from_env();
         let base_url = base_url.trim().trim_end_matches('/').to_owned();
         if !(base_url.starts_with("http://") || base_url.starts_with("https://")) {
             return Err(NtBotError::Invalid(format!(
@@ -1189,6 +1197,30 @@ fn accumulate_tool_calls(
 mod tests {
     use super::{capability_market_ids, decode_tool_call, tool_schemas, HttpEngine, HttpEngineConfig};
     use crate::nt_engine::EngineAdapter;
+
+    /// T11：env 超时口径（默认 120 / 合法取用 / 上 clamp 600 / 非法回默认）。
+    ///
+    /// 并行 hazard 注：本进程他测若并发读 `NEOBOT_TIMEOUT_SECS` 会抖 ——
+    /// 现状全仓只有本用例写它（`rg NEOBOT_TIMEOUT_SECS tests` 自查过），
+    /// 置→断→删窗口极小；若后人加第二个写者，本用例先红为号。
+    #[test]
+    fn timeout_secs_from_env_pins_and_clamps() {
+        let prior = std::env::var("NEOBOT_TIMEOUT_SECS").ok();
+        std::env::remove_var("NEOBOT_TIMEOUT_SECS");
+        assert_eq!(super::timeout_secs_from_env(), super::DEFAULT_TIMEOUT_SECS);
+        std::env::set_var("NEOBOT_TIMEOUT_SECS", "45");
+        assert_eq!(super::timeout_secs_from_env(), 45);
+        std::env::set_var("NEOBOT_TIMEOUT_SECS", "99999");
+        assert_eq!(super::timeout_secs_from_env(), super::DEFAULT_TIMEOUT_SECS);
+        std::env::set_var("NEOBOT_TIMEOUT_SECS", "abc");
+        assert_eq!(super::timeout_secs_from_env(), super::DEFAULT_TIMEOUT_SECS);
+        std::env::set_var("NEOBOT_TIMEOUT_SECS", "0");
+        assert_eq!(super::timeout_secs_from_env(), super::DEFAULT_TIMEOUT_SECS);
+        match prior {
+            Some(v) => std::env::set_var("NEOBOT_TIMEOUT_SECS", v),
+            None => std::env::remove_var("NEOBOT_TIMEOUT_SECS"),
+        }
+    }
 
     /// **端到端锁：`max_tokens` 截断的工具参数不得整份塌成 `Null`。**
     ///

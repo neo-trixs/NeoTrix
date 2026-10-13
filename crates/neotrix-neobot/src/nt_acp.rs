@@ -252,7 +252,17 @@ impl AcpAgent {
             .lock()
             .map_err(|_| Self::lock_error())?
             .insert(session_id.to_owned(), token.clone());
+        // T11：整轮墙钟上限（到期打 token → C1/C2 收尾 → stopReason cancelled）。
+        // 看门线程随轮生死（`done` 早退 ≤10ms；正常结束最多多活 10ms）。
+        // 粒度诚实注：hung 住的单跳内停不下来（单跳上限是 ureq 超时，见 nt_turn_assist）。
+        let turn_done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        crate::nt_turn_assist::spawn_deadline_cancel(
+            token.clone(),
+            turn_done.clone(),
+            crate::nt_turn_assist::prompt_deadline(),
+        );
         let outcome = self.run_turn_inner(session_id, &convo_id, &model, prompt, token, emit);
+        turn_done.store(true, std::sync::atomic::Ordering::Relaxed);
         self.active_turns.lock().map(|mut active| active.remove(session_id)).ok();
         self.cancel_tokens.lock().map(|mut tokens| tokens.remove(session_id)).ok();
         outcome

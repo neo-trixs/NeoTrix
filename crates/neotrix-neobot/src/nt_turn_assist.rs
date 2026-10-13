@@ -111,6 +111,50 @@ pub struct DeadlineExceeded {
     pub limit_ms: u64,
 }
 
+/// ACP prompt 整轮墙钟上限（T11 调用方常量：长轮级 30min；网关 HTTP 请求级另议 ——
+/// 两 site 天然不同限时，不塞 `NeobotConfig` 单一全局字段）。
+/// `NEOBOT_ACP_DEADLINE_SECS` 可调（1..7200；缺省/非法回默认）。
+pub const ACP_PROMPT_DEADLINE_SECS: u64 = 30 * 60;
+
+pub fn prompt_deadline() -> Duration {
+    let secs = std::env::var("NEOBOT_ACP_DEADLINE_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|secs| *secs >= 1 && *secs <= 7200)
+        .unwrap_or(ACP_PROMPT_DEADLINE_SECS);
+    Duration::from_secs(secs)
+}
+
+/// 到期打 token 的看门线程（T11）：`limit` 到且 `done` 未置 ⇒ `cancel()`。
+///
+/// 为什么不用 `run_with_deadline` 包调用点：ACP 的 `emit` 是借用的 `&mut dyn`，
+/// 进不了 `'static` 闭包；网关的单引擎调用则根本不收 token（trait 爆炸面，另议）。
+/// 本函数只管"到期置旗"，取消的消费方是既有 C1/C2 检查点 —— 机制与消费解耦，
+/// 单测只断机制（置旗/早退），集成 5 行在调用点。
+///
+/// 粒度诚实注：C1/C2 按跳轮询，hung 住的**单跳内**（ureq 超时 120s 上限）停不下来；
+/// 本 deadline 拦的是"跳跳都正常但没完没了"的 pathological 轮。单跳上限另有
+/// `NEOBOT_TIMEOUT_SECS`（T11 前件已与 provider 路径对齐）。
+pub fn spawn_deadline_cancel(
+    token: std::sync::Arc<crate::nt_cancel::StopToken>,
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    limit: Duration,
+) {
+    std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        // 10ms 轮询（早退 ≤10ms；到期后多睡无妨 —— 线程即发即弃，随轮结束）。
+        while start.elapsed() < limit {
+            if done.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !done.load(std::sync::atomic::Ordering::Relaxed) {
+            token.cancel();
+        }
+    });
+}
+
 /// 同步闭包限时执行（H-E 纯部件）：超时返回 `Err`，闭包跑完返回 `Ok`。
 /// ⛔ 超时**不杀**闭包线程（Rust 杀不了安全线程）—— 调用方必须把
 /// 超时转成取消（StopToken），否则“超时了但活还在干”是双花。
@@ -193,5 +237,46 @@ mod tests {
         })
         .expect_err("超时必须 Err");
         assert_eq!(err.limit_ms, 50);
+    }
+
+    /// T11 机制守门：到期置旗；`done` 先置则永不碰旗。
+    /// 变异：摘 `token.cancel()` ⇒ 首条红。循环内 done 早退**无独立变异**
+    /// （设计使然：早退只是提前返回优化，终态 `if !done` 同样拦 —— 两条路
+    /// 收敛到同一可观测行为，硬凑变异只能测耗时，不测对错，不写）.
+    #[test]
+    fn deadline_cancel_fires_unless_done() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let token = Arc::new(crate::nt_cancel::StopToken::new());
+        let done = Arc::new(AtomicBool::new(false));
+        spawn_deadline_cancel(token.clone(), done.clone(), Duration::from_millis(50));
+        let start = Instant::now();
+        while !token.is_cancelled() && start.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(token.is_cancelled(), "到期必须置旗");
+
+        let token2 = Arc::new(crate::nt_cancel::StopToken::new());
+        let done2 = Arc::new(AtomicBool::new(true));
+        spawn_deadline_cancel(token2.clone(), done2, Duration::from_millis(50));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!token2.is_cancelled(), "done 先置 ⇒ 永不碰旗");
+    }
+
+    /// T11 旋钮守门：默认 1800s；env 合法取用；非法回默认。
+    #[test]
+    fn prompt_deadline_env_override() {
+        let prior = std::env::var("NEOBOT_ACP_DEADLINE_SECS").ok();
+        std::env::remove_var("NEOBOT_ACP_DEADLINE_SECS");
+        assert_eq!(prompt_deadline(), Duration::from_secs(ACP_PROMPT_DEADLINE_SECS));
+        std::env::set_var("NEOBOT_ACP_DEADLINE_SECS", "60");
+        assert_eq!(prompt_deadline(), Duration::from_secs(60));
+        std::env::set_var("NEOBOT_ACP_DEADLINE_SECS", "0");
+        assert_eq!(prompt_deadline(), Duration::from_secs(ACP_PROMPT_DEADLINE_SECS));
+        std::env::set_var("NEOBOT_ACP_DEADLINE_SECS", "99999");
+        assert_eq!(prompt_deadline(), Duration::from_secs(ACP_PROMPT_DEADLINE_SECS));
+        match prior {
+            Some(v) => std::env::set_var("NEOBOT_ACP_DEADLINE_SECS", v),
+            None => std::env::remove_var("NEOBOT_ACP_DEADLINE_SECS"),
+        }
     }
 }
