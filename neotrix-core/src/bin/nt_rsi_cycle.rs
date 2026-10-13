@@ -13,6 +13,12 @@
 //!   neotrix-rsi-cycle --mix binary     # 仅 REA 收据 (播种变异)
 //!   neotrix-rsi-cycle --mix trend      # 仅趋势观测 (播种变异)
 //!   neotrix-rsi-cycle --dry-run        # 只打印报告, 不写 KB
+//!   neotrix-rsi-cycle --runs           # 列最近 run 记录 (输入快照审计)
+//!
+//! 运行期纪律 (RSI-Anything 熔炼):
+//! - 独占锁 ~/.neotrix/rsi-cycle.lock (同机互斥, stale 300s 接管, 无逃逸口)。
+//! - 每次运行落 runs_<ts> 记录 (mix/输入计数/kept/transfer/报告指针/epoch)。
+//! - resume 不做: 单阶段秒级 + key 防碰撞已防重 (决策已记录, 非遗漏)。
 //!
 //! kept=true 时另打印回流指令 (与 §3.6 tail 一致的 Strengthen+Mature
 //! 对应生产命令) —— 本 bin 不直写 registry (并发归属), 由 operator 执行。
@@ -61,10 +67,7 @@ fn kv_list(conn: &Connection, ns: &str) -> Vec<(String, String)> {
 }
 
 fn kv_set(conn: &Connection, ns: &str, key: &str, value: &str) -> Result<(), String> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now = now_ts();
     conn.execute(
         "INSERT INTO kv_store (namespace, key, value, updated_at) VALUES (?1, ?2, ?3, ?4) \
          ON CONFLICT(namespace, key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
@@ -74,9 +77,93 @@ fn kv_set(conn: &Connection, ns: &str, key: &str, value: &str) -> Result<(), Str
     .map_err(|e| format!("写 KB {ns}/{key}: {e}"))
 }
 
+fn now_ts() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// 独占锁守卫 (Drop 时删锁文件)。
+#[derive(Debug)]
+struct LockGuard {
+    path: std::path::PathBuf,
+}
+
+impl Drop for LockGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+/// 获取独占锁。存在新鲜锁 (<300s) ⇒ Err (exit 5); stale ⇒ 接管并警告。
+/// 锁文件内容 `pid:ts`。best-effort 同机互斥，非分布式锁。
+fn acquire_lock() -> Result<LockGuard, String> {
+    let home = std::env::var("HOME").map_err(|e| format!("HOME 未设置: {e}"))?;
+    acquire_lock_at(&std::path::PathBuf::from(format!("{home}/.neotrix/rsi-cycle.lock")))
+}
+
+/// 可测缝: 指定锁路径 (生产走默认路径)。
+fn acquire_lock_at(path: &std::path::PathBuf) -> Result<LockGuard, String> {
+    if let Ok(content) = std::fs::read_to_string(path) {
+        let mut it = content.trim().split(':');
+        let pid: u32 = it.next().unwrap_or("").parse().unwrap_or(0);
+        let ts: u64 = it.next().unwrap_or("").parse().unwrap_or(0);
+        let age = now_ts().saturating_sub(ts);
+        // 存活进程检查 (Linux /proc; macOS 无 /proc 即只看年龄，已注释)。
+        let alive = pid > 0 && std::path::Path::new(&format!("/proc/{pid}")).exists();
+        if alive || age < 300 {
+            return Err(format!(
+                "另一轮 cycle 正在运行 (pid={pid}, {age}s 前) —— 拒绝并发 (evaluator 会丢更新)"
+            ));
+        }
+        eprintln!("[rsi-cycle] stale 锁 ({age}s, pid={pid} 不存在) —— 接管");
+    }
+    let me = std::process::id();
+    std::fs::write(path, format!("{me}:{}", now_ts()))
+        .map_err(|e| format!("写锁失败: {e}"))?;
+    Ok(LockGuard { path: path.clone() })
+}
+
+/// 列出最近 run 记录 (审计用)。
+fn list_runs(conn: &Connection) {
+    let mut stmt = match conn.prepare(
+        "SELECT key, value FROM kv_store WHERE namespace='rsi_exam' AND key LIKE 'runs_%' ORDER BY key DESC LIMIT 10",
+    ) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("[rsi-cycle] 读 runs 失败: {e}");
+            std::process::exit(1);
+        }
+    };
+    let rows: Vec<(String, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map(|it| it.filter_map(|r| r.ok()).collect())
+        .unwrap_or_default();
+    if rows.is_empty() {
+        println!("[rsi-cycle] 无 run 记录");
+        return;
+    }
+    for (k, v) in rows {
+        let d: serde_json::Value = serde_json::from_str(&v).unwrap_or_default();
+        println!(
+            "{} mix={} in={}/{}/{} kept={} t={} report={}",
+            k,
+            d.get("mix").and_then(|x| x.as_str()).unwrap_or("?"),
+            d.get("n_meta").and_then(|x| x.as_u64()).unwrap_or(0),
+            d.get("n_rea").and_then(|x| x.as_u64()).unwrap_or(0),
+            d.get("n_trend").and_then(|x| x.as_u64()).unwrap_or(0),
+            d.get("kept").and_then(|x| x.as_bool()).unwrap_or(false),
+            d.get("transfer").and_then(|x| x.as_f64()).unwrap_or(-1.0),
+            d.get("report_key").and_then(|x| x.as_str()).unwrap_or("?"),
+        );
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dry_run = args.iter().any(|a| a == "--dry-run");
+    let show_runs = args.iter().any(|a| a == "--runs");
     let mix = args
         .iter()
         .position(|a| a == "--mix")
@@ -91,18 +178,39 @@ fn main() {
         }
     };
 
+    if show_runs {
+        return list_runs(&conn);
+    }
+
+    // ── 0. 独占锁 (RSI-Anything 熔炼: 同一 run 只许一个 runner)。
+    //    共享树下多窗口可同时跑本 bin, evaluator 会丢更新 —— 锁是唯一屏障。
+    //    ⛔ 无 --no-lock 逃逸口。stale 阈值 300s (cycle 正常 <60s)。
+    //    best-effort 同机互斥 (非分布式锁), 已注释。
+    let _guard = match acquire_lock() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("[rsi-cycle] {e}");
+            std::process::exit(5);
+        }
+    };
+
     // ── 1. 读养料 (与 §3.6 同三个来源, 同解析函数) ──
-    let mut units: Vec<NourishmentUnit> = kv_list(&conn, "meta_rsi")
+    //    计数留存供 run 记录 (复现审计: 报告只含 kept_ids, 输入快照在此)。
+    let meta_rows = kv_list(&conn, "meta_rsi");
+    let rea_rows = kv_list(&conn, "rea_smelt");
+    let trend_rows = kv_list(&conn, "trendshift");
+    let (n_meta, n_rea, n_trend) = (meta_rows.len(), rea_rows.len(), trend_rows.len());
+    let mut units: Vec<NourishmentUnit> = meta_rows
         .iter()
         .filter_map(|(k, v)| nourishment_from_meta_rsi_kv(k, v))
         .collect();
     units.extend(
-        kv_list(&conn, "rea_smelt")
+        rea_rows
             .iter()
             .filter_map(|(k, v)| nourishment_from_rea_smelt_kv(k, v)),
     );
     units.extend(
-        kv_list(&conn, "trendshift")
+        trend_rows
             .iter()
             .filter_map(|(k, v)| nourishment_from_trendshift_kv(k, v)),
     );
@@ -270,6 +378,23 @@ fn main() {
             eprintln!("[rsi-cycle] 写报告失败: {e}");
             std::process::exit(4);
         }
+    }
+    // ── 6b. run 记录 (RSI-Anything 熔炼: runs/<name> 可复现审计)。
+    //    只记输入快照 + 参数 + 输出指针, 不记养料全文 (KB 已有)。
+    //    resume 不做: 单阶段秒级运行 + key 防碰撞已防重, resume 机制无收益 (已记录决策)。
+    let run_rec = serde_json::json!({
+        "mix": mix,
+        "n_meta": n_meta, "n_rea": n_rea, "n_trend": n_trend,
+        "units_after_mix": units.len(),
+        "kept": report.kept,
+        "transfer": report.transfer_ratio,
+        "report_key": key,
+        "epoch": cycle.evaluator.epoch,
+        "ts": ts,
+    });
+    let run_key = format!("runs_{ts}");
+    if let Err(e) = kv_set(&conn, "rsi_exam", &run_key, &run_rec.to_string()) {
+        eprintln!("[rsi-cycle] 写 run 记录失败 (报告已落盘, 仅审计链缺一环): {e}");
     }
     // ── 7. kept→tree 回流指令 (§9.3 缺口闭环: 本 bin 此前止于报告落盘,
     //    与 §3.6 tail 的 Strengthen+Mature 不对等, 且生产 0 执行) ──
