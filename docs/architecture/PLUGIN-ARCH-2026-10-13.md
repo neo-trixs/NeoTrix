@@ -112,6 +112,9 @@ PluginRecord = { id, kind, source_of_truth, loader, gate }
 
 ## 七、实施路线（按风险递增，每阶可独立验收）
 
+> ➡️ 物理搬迁的详细安全路径见 `PLUGIN-MIGRATION-2026-10-13.md`
+> （三段式：A收敛字面量 → B门锁定C6 → C搬迁；H1–H3 硬路径已定点）。
+
 | 阶 | 动作 | 风险 | 验收 |
 |---|---|---|---|
 | **P0** ✅ | 五族统一为 `PluginRecord` 声明 | **零** | 交付：`scripts/plugin-registry.tsv`（19 条）+ `skills/index.json` 扩 `loader`（50 条）+ `_plugin_record` 元块；既有两门零回归 |
