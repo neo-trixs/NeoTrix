@@ -309,6 +309,12 @@ impl CapabilityCli {
             }
             Commands::AuditMaturity { apply, strict } => {
                 self.cmd_audit_maturity(&mut registry, *apply, *strict)?;
+                if !apply {
+                    // ⛔ 只读跳过尾部 save_registry (与 MatureCandidates 同理)。
+                    // 2026-10-13 修: 此前只读也重写文件, 并发写者存在时制造
+                    // 半截写竞态; 且重写 bump mtime, 污染"文件是否被改过"的判断。
+                    return Ok(());
+                }
             }
             Commands::Route { target, from, to } => {
                 self.cmd_route(&registry, target, from.as_deref(), to.as_deref())?;
