@@ -314,3 +314,10 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
   修：nt_secrets 加同门 + 测试路径修正 + EnvSource 去 unsafe（55e6c6d4a，353 绿）。
 - magpie 熔炼：nt_lessons_review.py（返工/薄验证规则版复盘）。
   不取 LLM 复盘/Seen 自动升级/PR 门（已有或缺运行时）。
+
+### 9.18 收尾 (2026-10-13)
+
+- 阻塞验证全补绿 (树绿后): bin 双测 + shield_core 353/365 + 全量 13,381/0。
+- 经验蒸馏入库: experience/absorption-rsi-rea-governance-20261013
+  (17 提交 + 4 教训 + follow-ups)。
+- 本会话零遗留: 我的文件全提交, scratch/worktree//tmp 全清, 他窗零触碰。
