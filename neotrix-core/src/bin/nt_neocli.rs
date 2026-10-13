@@ -20,9 +20,9 @@
 //! | 参数解析 / 子命令 | 复用 `clap`（neotrix-core 已有依赖），形态对齐 `bin/neobot.rs` 的 `arg_required_else_help` 与 `tests/cli_errors.rs` 的 0/1/2 退出码约定 |
 //! | TUI 会话 | `l1_action::nt_tui_app::run_tui_session`（既有，v2 事件驱动） |
 //! | 行式回退 | `l1_action::nt_stdin_human::NtStdinHuman`（既有） |
-//! | ctx / TPS 计量 | `l1_action::nt_neocli::nt_neocli_status`（本会话吸收落点） |
-//! | 会话导入规划 | `l1_action::nt_neocli::nt_neocli_migrate`（本会话吸收落点） |
-//! | 输入重组 + 证据门 | `l1_action::nt_neocli::nt_neocli_input`（本会话吸收落点） |
+//! | ctx / TPS 计量 | `nt-neocli-rules::nt_neocli_status`（本会话吸收落点，2026-10-13 已抽成独立 crate） |
+//! | 会话导入规划 | `nt-neocli-rules::nt_neocli_migrate`（同上） |
+//! | 输入重组 + 证据门 | `nt-neocli-rules::nt_neocli_input`（同上） |
 //!
 //! ## R-P79 接线（三个吸收模块的消费点）
 //!
@@ -45,7 +45,7 @@ use std::process::ExitCode;
 
 use anyhow::{anyhow, Context, Result};
 use clap::{Parser, Subcommand};
-use neotrix::l1_action::nt_neocli::{
+use nt_neocli_rules::{
     agents_with_conversations, context_bar, decide, plan_batch, target_conversation_id,
     turns_from_jsonl, AgentKind, ContextReadout, FeedOutcome, ForeignRef, ImportDecision,
     ImportPlan, InputReassembler, ReplyKind, Transcript,
@@ -644,7 +644,7 @@ fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
     let ro = ContextReadout::new(used, limit);
     println!("{}", context_bar(used, limit, 32));
     // 接线点：tps_line —— 当前值 + min/max + 火花线
-    println!("{}", neotrix::l1_action::nt_neocli::tps_line(last, &samples, 16));
+    println!("{}", nt_neocli_rules::tps_line(last, &samples, 16));
     // condensed() 自身已带 "ctx " 前缀 ⇒ 不再重复拼
     println!("{}", ro.condensed());
     // E6：cost 行（与 status 同源，保证两处读数一致）

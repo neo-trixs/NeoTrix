@@ -9,6 +9,7 @@ members = [
     "crates/neotrix-multi-agent",
     "crates/nt-core-capability-tree",
     "crates/nt-term-viz",
+    "crates/nt-neocli-rules",
     "crates/neotrix-neobot",
     "crates/nt-computer-cdp",
     "crates/neotrix-audit",
@@ -47,6 +48,7 @@ neotrix-neobot = { version = "0.23.0", path = "crates/neotrix-neobot" }
 nt-computer-cdp = { version = "0.23.0", path = "crates/nt-computer-cdp" }
 neotrix-audit = { version = "0.23.0", path = "crates/neotrix-audit" }
 nt_core_capability_tree = { version = "0.1.0", path = "crates/nt-core-capability-tree" }
+nt-neocli-rules = { version = "0.23.0", path = "crates/nt-neocli-rules" }
 
 [workspace.lints.clippy]
 # Restriction gates removed from workspace lints 2026-10-08 after N4 diagnosis:

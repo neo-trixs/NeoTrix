@@ -1,0 +1,144 @@
+#![forbid(unsafe_code)]
+
+//! # nt-neocli-rules — neoCLI 终端交互纯规则（独立 crate）
+//!
+//! ## 为什么独立成 crate（2026-10-13，仿 nt-term-viz 先例）
+//!
+//! 这些模块只用 std＋serde_json＋uuid＋nt-term-viz，
+//! 与 `neotrix-core` 的其余部分零依赖。
+//! 寄生在 lib 里时，每次他窗弄红 neobot，全族 100+ 测试陪葬。
+//! 独立后 `cargo test -p nt-neocli-rules` 永久可跑（无 neobot 依赖）。
+//!
+//! ## 吸收来源（dsh-TUI，化为已有）
+//!
+//! 上游：<https://github.com/ccch1mneyyy/dsh-TUI>（MIT，2026-10-12 零克隆取源）。
+//! 本 crate **零逐字复制**，机制均按本仓风格重写并用合成夹具重新取证。
+//!
+//! 判定 = **强化（Reinforce）**，非新增（NTS-B10「化为已有」）：
+//! 上游三条机制的落点在本仓全部已有对应节点——
+//!
+//! | 上游机制 | 本仓既有节点 | 判定 |
+//! |---|---|---|
+//! | 碎片输入重组 + 证据门控认领 | [`nt_neocli_input`] | 新增落点（人机输入卫生） |
+//! | 跨 agent 会话导入 / 确定性幂等 | [`nt_neocli_migrate`] | 新增落点 |
+//! | 外部会话存储的**纯解析**（JSONL → [`Turn`]） | [`nt_neocli_source`] | 新增落点（本仓此前无外部 agent 会话读取器，已开码核实） |
+//! | 回放合并 + 长行折叠 | [`nt_neocli_replay`] | 新增落点（`nt_tui_app` 的 chunk 事件流缺合并层） |
+//! | 消息投递门控 + rewind 边界 | [`nt_neocli_gate`] | 新增落点（`dispatch_slash` 无运行中门控） |
+//! | ctx 条 + TPS 表 | [`nt_neocli_status`] 复用 `nt-term-viz` 原语 | 强化（原语已在 11 处消费） |
+//!
+//! ## 为什么不是「新建平行 TUI」
+//!
+//! 本仓已有两个 ratatui 应用（`nt_dialogue_tui` v1 / `nt_tui_app` v2）与
+//! 共享配色 `nt_tui_theme`。上游是一个**完整的 React/Ink TUI 主机**，
+//! 照搬即制造第三个渲染器 = 上游架构文档自己禁止的事
+//! （「Do not duplicate DSH Agent, session, or tool services in a component」）。
+//! ⇒ 只取它的**输入卫生 / 导入幂等 / 计量语义**三层，渲染仍归既有 ratatui 路径。
+//!
+//! ## 消费者（R-P79：同 session 必须接到生产可用）
+//!
+//! `neotrix-core/src/bin/nt_neocli.rs` —— 新增 `neocli` 二进制，
+//! 四个子模块全部被其调用（`migrate` 子命令读档+解析+校验+规划 /
+//! `run` 状态行 / 输入重组常驻入口）。
+//! 见该文件头「消费点」表。
+//!
+//! ## Safety
+//!
+//! 三个子模块均为纯规则 / 纯格式化：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
+
+pub mod nt_neocli_compact;
+pub mod nt_neocli_esc;
+pub mod nt_neocli_focus;
+pub mod nt_neocli_gate;
+pub mod nt_neocli_held;
+pub mod nt_neocli_keymap;
+pub mod nt_neocli_input;
+pub mod nt_neocli_migrate;
+pub mod nt_neocli_replay;
+pub mod nt_neocli_source;
+pub mod nt_neocli_status;
+pub mod nt_neocli_truncate;
+pub mod nt_neocli_undo;
+
+// 常用符号再导出，供 bin 与后续消费者少写一层路径。
+pub use nt_neocli_compact::{
+    plan_compact, preview, should_compact, CompactDecision, CompactInput,
+    DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
+};
+pub use nt_neocli_esc::{
+    esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
+};
+pub use nt_neocli_focus::FocusRing;
+pub use nt_neocli_gate::{
+    describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
+    RewindPreview, SteerKind,
+};
+pub use nt_neocli_held::HeldQueue;
+pub use nt_neocli_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
+pub use nt_neocli_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
+pub use nt_neocli_migrate::{
+    agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
+    AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
+};
+pub use nt_neocli_replay::{
+    coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
+};
+pub use nt_neocli_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
+pub use nt_neocli_status::{
+    compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
+    TpsLevel, TpsRange,
+};
+pub use nt_neocli_truncate::{
+    render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
+};
+pub use nt_neocli_undo::{UndoStack, UNDO_CAP};
+
+/// 吸收版本标记。落账见
+/// `docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md`。
+pub const ABSORPTION_SOURCE_URL: &str = "https://github.com/ccch1mneyyy/dsh-TUI";
+pub const ABSORPTION_SOURCE_LICENSE: &str = "MIT";
+pub const ABSORBED_AT: &str = "2026-10-12";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 门自证：三个子模块的核心不变量各自跑通一条最小夹具。
+    /// 若某条机制被回退，这里必须见红。
+    #[test]
+    fn absorbed_mechanisms_stay_live() {
+        // ① 证据门：无查询 ⇒ 不得认领完整 DA1
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        assert!(
+            !matches!(r.feed(b"\x1b[?61;4c", 0), FeedOutcome::Claimed { .. }),
+            "evidence gate must refuse a claim with no outstanding query"
+        );
+
+        // ② 确定性幂等：同 (agent, source_id) ⇒ 同 id
+        let id = target_conversation_id(AgentKind::Codex, "t-1");
+        assert_eq!(id, target_conversation_id(AgentKind::Codex, "t-1"));
+
+        // ③ 机器文本不开启新轮
+        let turns = vec![
+            Turn::Machine("banner".into()),
+            Turn::User("hi".into()),
+            Turn::Assistant("yo".into()),
+        ];
+        assert_eq!(nt_neocli_migrate::turn_count(&turns), 2);
+    }
+
+    /// 落账四元组自证（记录真伪是 NTS-B10.4 的唯一硬停）。
+    #[test]
+    fn absorption_provenance_is_recorded_honestly() {
+        assert_eq!(ABSORPTION_SOURCE_LICENSE, "MIT");
+        assert_eq!(ABSORBED_AT, "2026-10-12");
+        assert!(ABSORPTION_SOURCE_URL.ends_with("dsh-TUI"));
+    }
+
+    /// 常量契约：界值即上游文档值。
+    #[test]
+    fn bounds_are_the_upstream_documented_values() {
+        assert_eq!(RECOVERY_WINDOW.as_millis(), 1_000);
+        assert_eq!(MAX_HELD_BYTES, 64);
+    }
+}

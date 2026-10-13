@@ -30,10 +30,8 @@ pub mod nt_stdin_human; // 终端里的人 → 晶体 NtHumanChannel（窗口回
 pub mod nt_dialogue_tui; // 对话终端 TUI 形态 → 晶体 NtHumanChannel（借鉴 Claude/opencode）
 pub mod nt_tui_app; // v2 事件驱动会话应用（工作线程 + 实时渲染 + Esc 取消）
 pub mod nt_tui_theme; // TUI 配色集中点（v1+v2 共用；走 nt_action_facade 以免新增层违规）
-// 2026-10-12 吸收 ccch1mneyyy/dsh-TUI（MIT）：终端输入卫生 / 跨 agent 会话导入的确定性
-// 幂等 / ctx+TPS 计量语义。零 I/O 纯规则 ⇒ 与 nt_stdin_human 同属人类接口簇，无新增层违规。
-// 落账见 docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md；消费者见 bin/nt_neocli.rs。
-pub mod nt_neocli;
+// 2026-10-13：nt_neocli 13 纯规则模块已抽成独立 crate `nt-neocli-rules`
+//（仿 nt-term-viz 先例；验证永久脱离主树红绿）。消费者见 bin/nt_neocli.rs。
 pub mod nt_core_harness;
 pub mod nt_core_simulate_engine;
 

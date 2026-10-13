@@ -1,0 +1,16 @@
+[package]
+name = "nt-neocli-rules"
+version.workspace = true
+edition.workspace = true
+description = "neoCLI 终端交互纯规则：输入重组/导入幂等/计量/门控/阶梯（零 I/O，独立可验证）"
+license = "MIT"
+repository = "https://github.com/neo-trixs/NeoTrix"
+
+[dependencies]
+# uuid v5：nt_neocli_migrate 用 name-based UUID 派生确定性会话 id。
+# workspace 只给 v4+serde，此处显式加 v5（cargo 特性并集，不影响他 crate）。
+uuid = { version = "1", features = ["v5"] }
+# serde_json::Value：nt_neocli_source 用松散解析（未知字段不致命）。
+serde_json = "1"
+# nt-term-viz：nt_neocli_status 的 bar/sparkline 原语（内部 path 依赖）。
+nt-term-viz = { path = "../nt-term-viz" }
