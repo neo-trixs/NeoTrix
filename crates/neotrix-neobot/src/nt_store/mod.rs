@@ -373,6 +373,10 @@ impl NeobotStore {
                 payload TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0,
                 attempts INTEGER NOT NULL DEFAULT 0,
                 available_at TEXT NOT NULL DEFAULT '1970-01-01T00:00:00Z');
+              CREATE TABLE IF NOT EXISTS antibody_claims(
+                fingerprint TEXT PRIMARY KEY, owner TEXT NOT NULL,
+                state TEXT NOT NULL, fix TEXT,
+                updated_at TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS members(
                 id TEXT PRIMARY KEY, kind TEXT NOT NULL,
                 created_at TEXT NOT NULL);
@@ -708,6 +712,7 @@ mod nt_store_convos;
 mod nt_store_files;
 mod nt_store_handoff;
 mod nt_store_ledger;
+mod nt_store_antibody;
 mod nt_store_messages;
 pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};
 mod nt_store_providers;

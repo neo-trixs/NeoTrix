@@ -370,6 +370,100 @@ impl ClaimBook {
             _ => None,
         }
     }
+
+    /// 全量快照（WIRE-2 落盘前件）：行集与内存状态逐位等价，
+    /// `restore(snapshot())` 后 `claim/fix_for/diagnosing_by` 行为不变。
+    pub fn snapshot(&self) -> Vec<ClaimRow> {
+        let mut rows: Vec<ClaimRow> = self
+            .claims
+            .iter()
+            .map(|(fingerprint, (owner, state))| {
+                let (row_state, fix) = match state {
+                    ClaimState::Diagnosing => (ClaimRowState::Diagnosing, None),
+                    ClaimState::Fixed { fix } => (ClaimRowState::Fixed, Some(fix.clone())),
+                    ClaimState::WontFix => (ClaimRowState::WontFix, None),
+                };
+                ClaimRow {
+                    fingerprint: fingerprint.clone(),
+                    owner: owner.clone(),
+                    state: row_state,
+                    fix,
+                }
+            })
+            .collect();
+        // 快照输出按指纹排序 —— 调用方 diff/断言稳定（HashMap 迭代本无序）。
+        rows.sort_by(|a, b| a.fingerprint.cmp(&b.fingerprint));
+        rows
+    }
+
+    /// 从行集恢复（WIRE-2 读盘后件）：非法 state 串整批拒绝（fail-closed，
+    /// 半脏簿比重建更坏 —— 调用方应告警而非静默丢一半）。
+    pub fn restore(rows: &[ClaimRow]) -> Result<Self, NtBotError> {
+        let mut book = Self::new();
+        for row in rows {
+            let state = match row.state {
+                ClaimRowState::Diagnosing => ClaimState::Diagnosing,
+                ClaimRowState::Fixed => ClaimState::Fixed {
+                    fix: row.fix.clone().ok_or_else(|| {
+                        NtBotError::Store(format!(
+                            "antibody: fixed row without fix for {}",
+                            row.fingerprint
+                        ))
+                    })?,
+                },
+                ClaimRowState::WontFix => ClaimState::WontFix,
+            };
+            book.claims
+                .insert(row.fingerprint.clone(), (row.owner.clone(), state));
+        }
+        Ok(book)
+    }
+}
+
+/// 落盘行（WIRE-2）：`ClaimState` 是内存枚举，本结构是其 SQLite 形状。
+/// `state` 只取三字面（diagnosing/fixed/wontfix），读到第四种即整批拒收。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClaimRow {
+    pub fingerprint: String,
+    pub owner: String,
+    pub state: ClaimRowState,
+    pub fix: Option<String>,
+}
+
+/// 行状态（`as_str` 即落库字面；`parse` 拒收一切非三字面）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClaimRowState {
+    Diagnosing,
+    Fixed,
+    WontFix,
+}
+
+impl ClaimRowState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ClaimRowState::Diagnosing => "diagnosing",
+            ClaimRowState::Fixed => "fixed",
+            ClaimRowState::WontFix => "wontfix",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "diagnosing" => Some(ClaimRowState::Diagnosing),
+            "fixed" => Some(ClaimRowState::Fixed),
+            "wontfix" => Some(ClaimRowState::WontFix),
+            _ => None,
+        }
+    }
+}
+
+/// 导出选择（WIRE-4 消费前件）：`exportable` 是单条谓词，本函数是其批量形态
+/// （调用方传全集，拿回可导子集；顺序保持输入序，方便调用方 diff）。
+pub fn select_exportable<'a>(gate: &ReviewGate, entries: &'a [MemoryEntry]) -> Vec<&'a MemoryEntry> {
+    entries
+        .iter()
+        .filter(|entry| gate.exportable(entry))
+        .collect()
 }
 
 // ============================================================================
@@ -710,6 +804,48 @@ mod tests {
             ..local.clone()
         };
         assert!(!gate.exportable(&no_fix));
+    }
+
+    /// WIRE-2 纯前件：snapshot/restore 往返行为不变（含排序 + 空 fix 拒绝）。
+    #[test]
+    fn snapshot_restore_roundtrip() {
+        let mut book = ClaimBook::new();
+        assert_eq!(book.claim("fp-1", "me"), ClaimOutcome::Claimed);
+        assert_eq!(book.claim("fp-2", "peer"), ClaimOutcome::Claimed);
+        book.record_fix("fp-1", "me", "重启").expect("fix");
+        let snap = book.snapshot();
+        assert_eq!(snap.len(), 2);
+        assert_eq!(snap[0].fingerprint, "fp-1", "快照应排序：{snap:?}");
+        assert_eq!(snap[0].fix.as_deref(), Some("重启"));
+        let reborn = ClaimBook::restore(&snap).expect("restore");
+        assert_eq!(reborn.fix_for("fp-1"), Some("重启"));
+        assert_eq!(reborn.diagnosing_by("fp-2"), Some("peer"));
+        // Fixed 行丢 fix ⇒ 整批拒收（不断尾求生）。
+        let mut bad = snap.clone();
+        bad[0].fix = None;
+        assert!(ClaimBook::restore(&bad).is_err());
+    }
+
+    /// WIRE-4 消费前件：批量导出选择 = 逐条 exportable（顺序保持输入序）。
+    #[test]
+    fn select_exportable_keeps_order_and_drops_held() {
+        let mut gate = ReviewGate::new();
+        let mk = |fp: &str, fix: Option<&str>| MemoryEntry {
+            fingerprint: fp.to_owned(),
+            title: fp.to_owned(),
+            fix: fix.map(str::to_owned),
+            wontfix: false,
+            trust: EntryTrust::SelfRecorded,
+        };
+        let entries = vec![
+            mk("a", Some("fix-a")),
+            mk("b", None),
+            mk("c", Some("fix-c")),
+        ];
+        gate.import(&entries[2]);
+        let picked = select_exportable(&gate, &entries);
+        assert_eq!(picked.len(), 1, "只剩 a（b 无 fix，c 待审）：{picked:?}");
+        assert_eq!(picked[0].fingerprint, "a");
     }
 }
 
