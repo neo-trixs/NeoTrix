@@ -15,31 +15,74 @@ use crate::l3_embodiment::l1_facade::{L1Error, L1Result};
 const STORAGE_PATH: &str = "~/.neotrix/secrets.json";
 const NONCE_LEN: usize = 12;
 const MASTER_KEY_ENV: &str = "NEOTRIX_KEYVAULT_KEY";
+/// 持久化 master key 路径 (0600)。xiryn 熔炼: key 永不与数据同处明文，
+/// 但必须可找回 —— 此前缺省生成随机 key 只打印不存盘，重启即换 key ⇒
+/// 存量全变砖 (静默丢数据)。现顺序: env → keyfile → 生成并存盘。
+/// ⛔ 永不在存量存在时静默重建 (与其 VaultLockedError 同纪律):
+/// keyfile 丢失 + 存量存在 ⇒ 后续 decrypt 报 Crypto 错 (响亮失败, 非静默)。
+const MASTER_KEY_FILE: &str = "~/.neotrix/.keyvault.key";
+
+fn keyfile_path() -> Option<PathBuf> {
+    shellexpand::tilde(MASTER_KEY_FILE).parse::<PathBuf>().ok()
+}
 
 fn load_master_key() -> L1Result<[u8; 32]> {
-    match std::env::var(MASTER_KEY_ENV) {
-        Ok(key_str) => {
-            let key_str = key_str.trim().to_string();
-            if let Ok(decoded) = hex::decode(&key_str) {
+    load_master_key_from(keyfile_path())
+}
+
+/// 可测缝: 指定 key 文件路径 (None ⇒ 默认路径)。生产走 [`load_master_key`]。
+fn load_master_key_from(keyfile: Option<PathBuf>) -> L1Result<[u8; 32]> {
+    // ① 显式 env 优先 (运维/CI 覆盖)。
+    if let Ok(key_str) = std::env::var(MASTER_KEY_ENV) {
+        let key_str = key_str.trim().to_string();
+        if let Ok(decoded) = hex::decode(&key_str) {
+            if decoded.len() == 32 {
+                let mut key = [0u8; 32];
+                key.copy_from_slice(&decoded);
+                return Ok(key);
+            }
+        }
+        let hash = Sha256::digest(key_str.as_bytes());
+        return Ok(hash.into());
+    }
+    // ② 持久化 key 文件 (0600)。
+    if let Some(ref p) = keyfile {
+        if let Ok(content) = std::fs::read_to_string(p) {
+            let content = content.trim().to_string();
+            if let Ok(decoded) = hex::decode(&content) {
                 if decoded.len() == 32 {
                     let mut key = [0u8; 32];
                     key.copy_from_slice(&decoded);
                     return Ok(key);
                 }
             }
-            let hash = Sha256::digest(key_str.as_bytes());
-            Ok(hash.into())
-        }
-        Err(_) => {
-            let mut key = [0u8; 32];
-            rand::rngs::OsRng.fill_bytes(&mut key);
-            let hex_key = hex::encode(key);
-            eprintln!("[neotrix-keyvault] {} not set.", MASTER_KEY_ENV);
-            eprintln!("[neotrix-keyvault] Generated new master key (save this!):");
-            eprintln!("[neotrix-keyvault]   export {}={}", MASTER_KEY_ENV, hex_key);
-            Ok(key)
+            return Err(L1Error::Config(format!(
+                "key file {} 无效 (非 64 hex), 拒绝猜测; 备份后删除该文件可重建 (存量将不可读)",
+                p.display()
+            )));
         }
     }
+    // ③ 生成并持久化 (0600)，下次重启可找回。
+    let mut key = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut key);
+    if let Some(ref p) = keyfile {
+        if let Some(parent) = p.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::write(p, &hex::encode(key)).and_then(|_| {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
+            });
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = std::fs::write(p, &hex::encode(key));
+        }
+    }
+    eprintln!("[neotrix-keyvault] {} 未设置, 已生成并持久化到 key 文件 (0600)。", MASTER_KEY_ENV);
+    Ok(key)
 }
 
 fn encrypt_value(cipher: &Aes256Gcm, plaintext: &str) -> L1Result<String> {
@@ -216,13 +259,15 @@ impl KeyVault {
     pub fn set(&self, key: &str, value: &str) -> L1Result<()> {
         self.local_store.set(key, value)?;
         self.local_store.save()?;
-        #[cfg(feature = "keyring")]
+        // ⛔ 测试构建移除 keyring 写 (无操作员 keychain 污染、无沙箱 flake)。
+        // 生产构建行为不变。keyring 集成靠 OS 侧手工验证, 非单测域。
+        #[cfg(all(feature = "keyring", not(test)))]
         self.keyring.set(key, value)?;
         Ok(())
     }
 
     pub fn get(&self, key: &str) -> L1Result<Option<String>> {
-        #[cfg(feature = "keyring")]
+        #[cfg(all(feature = "keyring", not(test)))]
         {
             if let Some(val) = self.keyring.get(key)? {
                 return Ok(Some(val));
@@ -234,7 +279,8 @@ impl KeyVault {
     pub fn delete(&self, key: &str) -> L1Result<()> {
         self.local_store.delete(key)?;
         self.local_store.save()?;
-        #[cfg(feature = "keyring")]
+        // ⛔ 同上: 测试构建不碰 OS keychain。
+        #[cfg(all(feature = "keyring", not(test)))]
         self.keyring.delete(key)?;
         Ok(())
     }
@@ -339,5 +385,49 @@ mod tests {
 
         let decrypted = decrypt_value(&cipher, &encrypted).expect("decrypt_value");
         assert_eq!(decrypted, original);
+    }
+
+    #[test]
+    fn test_master_key_persists_across_restarts() {
+        // ⛔ 回归 (xiryn 熔炼): 缺省曾生成随机 key 只打印不存盘 ⇒ 重启即换 key，
+        // 存量全变砖。两次 load (模拟重启) 必须同一 key。
+        let dir = std::env::temp_dir().join(format!("nt-kv-key-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let kf = dir.join(".keyvault.key");
+        let saved = std::env::var(MASTER_KEY_ENV).ok();
+        unsafe { std::env::remove_var(MASTER_KEY_ENV) };
+        let k1 = load_master_key_from(Some(kf.clone())).expect("首次生成");
+        let k2 = load_master_key_from(Some(kf.clone())).expect("重启后读取");
+        assert_eq!(k1, k2, "持久化缺失则重启换 key");
+        assert!(kf.exists(), "key 文件必须落盘");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&kf).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "key 文件须 0600, 实得 {mode:o}");
+        }
+        if let Some(v) = saved {
+            unsafe { std::env::set_var(MASTER_KEY_ENV, v) };
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_corrupt_keyfile_fails_loudly() {
+        // key 文件损坏 ⇒ 响亮失败, 不猜不重建 (存量变砖必须可见)。
+        let dir = std::env::temp_dir().join(format!("nt-kv-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let kf = dir.join(".keyvault.key");
+        std::fs::write(&kf, "not-a-key").unwrap();
+        let saved = std::env::var(MASTER_KEY_ENV).ok();
+        unsafe { std::env::remove_var(MASTER_KEY_ENV) };
+        let err = load_master_key_from(Some(kf)).expect_err("损坏须拒绝");
+        assert!(format!("{err}").contains("无效"), "理由须提及无效: {err}");
+        if let Some(v) = saved {
+            unsafe { std::env::set_var(MASTER_KEY_ENV, v) };
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

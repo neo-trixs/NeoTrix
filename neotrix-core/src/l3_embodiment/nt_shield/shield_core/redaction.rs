@@ -36,6 +36,8 @@ impl Default for Redactor {
         Self {
             secret_regexes: vec![
                 ("openai", Regex::new(r"sk-[a-zA-Z0-9_-]{20,}").expect("literal regex")),
+                ("anthropic", Regex::new(r"sk-ant-[a-zA-Z0-9_-]{20,}").expect("literal regex")),
+                ("telegram-bot", Regex::new(r"\d{6,}:[A-Za-z0-9_-]{30,}").expect("literal regex")),
                 ("stripe", Regex::new(r"sk-[a-fA-F0-9]{32,}").expect("literal regex")),
                 ("github-pat", Regex::new(r"ghp_[a-zA-Z0-9]{36}").expect("literal regex")),
                 ("github-pat-fine", Regex::new(r"github_pat_[a-zA-Z0-9]{36}").expect("literal regex")),
@@ -137,6 +139,23 @@ impl Redactor {
         for &p in &self.secret_strs {
             if let Some(pos) = text.find(p) {
                 hits.push((p.to_string(), pos));
+            }
+        }
+        hits
+    }
+
+    /// 命中跨度 (rule, start, end) —— 供 SecretCollector 构造 hash/脱敏/context。
+    /// 不改 find_secrets 签名 (冻结 API)。
+    pub fn find_secret_spans(&self, text: &str) -> Vec<(String, usize, usize)> {
+        let mut hits = Vec::new();
+        for (desc, re) in &self.secret_regexes {
+            if let Some(m) = re.find(text) {
+                hits.push((desc.to_string(), m.start(), m.end()));
+            }
+        }
+        for &p in &self.secret_strs {
+            if let Some(pos) = text.find(p) {
+                hits.push((p.to_string(), pos, pos + p.len()));
             }
         }
         hits

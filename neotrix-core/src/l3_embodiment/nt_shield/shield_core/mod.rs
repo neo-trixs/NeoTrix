@@ -31,6 +31,7 @@ pub mod poc_engine;
 pub mod browser_security;
 pub mod redaction;
 pub mod nt_shield_secret_collector;
+pub mod nt_secrets;
 pub mod nt_shield_skill_router;
 /// 上下文权限边界 — 防止 CPE 攻击
 pub mod context_boundary;

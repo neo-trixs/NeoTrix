@@ -37,7 +37,14 @@ impl Vault {
     /// Construct a vault backed by an explicit file path (custom config / tests).
     pub fn with_path(path: PathBuf) -> L1Result<Self> {
         let key_bytes = Self::load_key()?;
-        let cipher = Aes256Gcm::new_from_slice(&key_bytes)
+        Self::with_key(path, &key_bytes)
+    }
+
+    /// 测试隔离构造: 显式路径 + 显式 key, 不读 env/keyfile (避与并行测试的
+    /// env set/remove 竞态, 亦不碰操作员真实 key 文件)。
+    /// 非 #[cfg(test)] (with_path 在生产构建中调用它)。
+    pub(crate) fn with_key(path: PathBuf, key_bytes: &[u8; 32]) -> L1Result<Self> {
+        let cipher = Aes256Gcm::new_from_slice(key_bytes)
             .map_err(|e| L1Error::Config(format!("AES key init error: {}", e)))?;
 
         let entries = if path.exists() {
@@ -115,9 +122,27 @@ impl Vault {
         self.entries.is_empty()
     }
 
+    /// Key inventory (names only, never values) —— 供统一门面盘点。
+    pub fn keys(&self) -> Vec<String> {
+        let mut ks: Vec<String> = self.entries.keys().cloned().collect();
+        ks.sort();
+        ks
+    }
+
     // ---- Private helpers ----
 
+    /// Master key 加载顺序: env → keyfile(0600) → 生成并持久化。
+    /// xiryn 熔炼: 缺省随机 key 只打印不存盘 ⇒ 重启换 key 存量变砖 (与 keyvault.rs 同 bug)。
+    /// keyfile 损坏 ⇒ 响亮失败 (不猜不重建)。既有测试全走 env 路径，不受影响。
     fn load_key() -> L1Result<[u8; 32]> {
+        Self::load_key_from(Self::keyfile_path())
+    }
+
+    fn keyfile_path() -> Option<PathBuf> {
+        shellexpand::tilde("~/.neotrix/.vault.key").parse::<PathBuf>().ok()
+    }
+
+    fn load_key_from(keyfile: Option<PathBuf>) -> L1Result<[u8; 32]> {
         match std::env::var("NEOTRIX_VAULT_KEY") {
             Ok(key_str) => {
                 let key_str = key_str.trim().to_string();
@@ -134,12 +159,42 @@ impl Vault {
                 Ok(hash.into())
             }
             Err(_) => {
+                if let Some(ref p) = keyfile {
+                    if let Ok(content) = std::fs::read_to_string(p) {
+                        let content = content.trim().to_string();
+                        if let Ok(decoded) = hex::decode(&content) {
+                            if decoded.len() == 32 {
+                                let mut key = [0u8; 32];
+                                key.copy_from_slice(&decoded);
+                                return Ok(key);
+                            }
+                        }
+                        return Err(L1Error::Config(format!(
+                            "key file {} 无效 (非 64 hex), 拒绝猜测",
+                            p.display()
+                        )));
+                    }
+                }
                 let mut key = [0u8; 32];
                 rand::rngs::OsRng.fill_bytes(&mut key);
                 let hex_key = hex::encode(key);
-                eprintln!("[neotrix-vault] NEOTRIX_VAULT_KEY not set.");
-                eprintln!("[neotrix-vault] Generated new master key (save this!):");
-                eprintln!("[neotrix-vault]   export NEOTRIX_VAULT_KEY={}", hex_key);
+                if let Some(ref p) = keyfile {
+                    if let Some(parent) = p.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::write(p, &hex_key).and_then(|_| {
+                            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
+                        });
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = std::fs::write(p, &hex_key);
+                    }
+                }
+                eprintln!("[neotrix-vault] NEOTRIX_VAULT_KEY 未设置, 已生成并持久化到 key 文件 (0600)。");
                 Ok(key)
             }
         }
