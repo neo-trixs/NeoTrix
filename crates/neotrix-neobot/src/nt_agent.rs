@@ -808,6 +808,8 @@ fn run_loop(
     // N6.2：本轮「工具输出被降级成省略标记」的次数（内容整体丢弃）。
     // 压缩（errors-first 蒸馏）**不算**降级 —— 只有塌成 `…` 才算（N6.2 判据）。
     let mut degraded_tools = 0usize;
+    // H-C：终局返工已用次数（上限 1 —— 无上限 = 模型永远交不出合格报告时烧穿 max_steps）。
+    let mut rework_used = false;
     // 本轮文件改动账（侧边栏「本轮文件」视角；写/改/读都记账）。
     let sink = crate::nt_changes::ChangeSink {
         store,
@@ -861,7 +863,22 @@ fn run_loop(
         // 有用量即落账本（purpose + measured + status + latency）。
         if let Some(usage) = turn.usage.as_ref() {
             let policy = crate::nt_cost::CostPolicy::from_env();
-            let (cost_usd, measured) = if policy.is_configured()
+            // H-E：运营价表优先（调用方显式登记的当期价最新；无价才落空走旧链）。
+            // 优先级：PriceRegistry（运营登记）> CostPolicy/price_for（ baked 表）
+            //   > 引擎自报 cost_usd > 未知（0.0 + measured=false，禁止当免费）。
+            let registered = assist
+                .as_ref()
+                .and_then(|bundle| bundle.prices.as_ref())
+                .and_then(|registry| {
+                    registry.estimate(
+                        engine.model_name(),
+                        usage.prompt_tokens.max(0) as u64,
+                        usage.completion_tokens.max(0) as u64,
+                    )
+                });
+            let (cost_usd, measured) = if let Some(est) = registered {
+                (est, true)
+            } else if policy.is_configured()
                 || crate::nt_cost::price_for(engine.model_name()).is_some()
             {
                 crate::nt_cost::cost_for(
@@ -1243,7 +1260,39 @@ fn run_loop(
         if let Some(status) = saw_status {
             current = status;
             if status != TurnStatus::Continue {
-                break;
+                // H-C：终局返工（上限 1 次）：Done 但终局文本缺调用方要求段、
+                // 且还有 hop 余量（返工吃掉下一跳）→ 追 instruction 不收尾。
+                // 默认关闭（`report_sections` 空）⇒ 旧行为逐位不变。
+                let mut reworked = false;
+                if status == TurnStatus::Done && !rework_used {
+                    if let Some(bundle) = assist {
+                        if !bundle.report_sections.is_empty() && n + 1 < steps {
+                            let missing = crate::nt_turn_assist::report_missing(
+                                &turn.assistant_text,
+                                &bundle.report_sections,
+                            );
+                            if !missing.is_empty() {
+                                history.push(TranscriptItem {
+                                    role: TranscriptRole::User,
+                                    content: format!(
+                                        "[report] 终局缺以下要求段：{}。补齐后重新调用 \
+                                         set_turn_status(done) 收尾（仅此一次返工）。",
+                                        missing.join("、")
+                                    ),
+                                    tool_calls: Vec::new(),
+                                    tool_call_id: None,
+                                    image: None,
+                                });
+                                current = TurnStatus::Continue;
+                                rework_used = true;
+                                reworked = true;
+                            }
+                        }
+                    }
+                }
+                if !reworked {
+                    break;
+                }
             }
         } else if current != TurnStatus::Continue {
             break;
@@ -5759,6 +5808,8 @@ done
             steer: Some(Arc::new(inbox)),
             claims: Some(Arc::new(Mutex::new(book))),
             agent: "me".to_owned(),
+            report_sections: Vec::new(),
+            prices: None,
         };
         let ctx = super::RunContext {
             store: &store,
@@ -5794,6 +5845,256 @@ done
             shared.diagnosing_by(&fp),
             Some("peer-1"),
             "★ 后到者抢了认领 ⇒ 下一位同僚会被指错人"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// H-C 接线守门：终局缺段 → 追 instruction 返工一跳（上限 1 次）。
+    ///
+    /// 三态区分全靠引擎被调次数（`calls`）：无返工块 = 1 次（首跳 Done 直接收尾）；
+    /// 有返工无上限 = 4 次（max_steps 跑满）；正确 = 2 次。
+    /// 变异：摘返工块 ⇒ `[report]` 缺失红；摘 `rework_used` ⇒ 调用 4 次红。
+    #[test]
+    fn report_rework_fires_once_then_sticks() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc, Mutex,
+        };
+        /// `always_complete=false`：首跳缺段、次跳起完整；`true`：永远缺段。
+        struct ReworkEngine {
+            calls: Arc<AtomicUsize>,
+            seen: Arc<Mutex<Vec<String>>>,
+            always_incomplete: bool,
+        }
+        impl crate::nt_engine::EngineAdapter for ReworkEngine {
+            fn engine_id(&self) -> &str {
+                "rework-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("rework-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                if let Ok(mut seen) = self.seen.lock() {
+                    for item in history {
+                        seen.push(item.content.clone());
+                    }
+                }
+                Ok(self.turn())
+            }
+        }
+        impl ReworkEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                let complete = !self.always_incomplete && n >= 1;
+                crate::nt_engine::EngineTurn {
+                    assistant_text: if complete {
+                        "## Done\n## Next\nok".to_owned()
+                    } else {
+                        "## Done\nok".to_owned()
+                    },
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![crate::nt_types::ToolCall {
+                        id: format!("rw{n}"),
+                        name: crate::nt_types::ToolName::SetTurnStatus,
+                        args: serde_json::json!({"status": "done"}),
+                    }],
+                    usage: None,
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let run_case = |always_incomplete: bool, max_steps: u8| {
+            let dir = crate::nt_testutil::temp_dir("report-rework");
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+            let config = NeobotConfig {
+                dsh_api_url: String::new(),
+                data_dir: dir.clone(),
+                workspace_dir: dir.join("workspace"),
+                policy_mode: crate::nt_config::PolicyMode::Enforce,
+                human_has_control: false,
+                max_steps,
+                engine: crate::nt_config::EngineKind::Echo,
+                computer_allow: Vec::new(),
+                computer_hosts: Vec::new(),
+                extra_deny: Vec::new(),
+                write_budget: crate::nt_config::default_write_budget(),
+            };
+            config.validate().expect("validate");
+            let store = NeobotStore::open(":memory:").expect("open");
+            let engine = ReworkEngine {
+                calls: Arc::new(AtomicUsize::new(0)),
+                seen: Arc::new(Mutex::new(Vec::new())),
+                always_incomplete,
+            };
+            let assist = crate::nt_turn_assist::TurnAssist {
+                report_sections: vec!["Done".to_owned(), "Next".to_owned()],
+                ..Default::default()
+            };
+            let ctx = super::RunContext {
+                store: &store,
+                config: &config,
+                engine: &engine,
+                actor: crate::nt_policy::Actor::Bot,
+                actor_name: "me",
+                title: "rework",
+                user_text: "go",
+                convo_id: None,
+            };
+            let status = super::run_local_turn_cancellable_assisted(
+                &ctx,
+                None,
+                None,
+                None,
+                Some(&assist),
+            )
+            .expect("run");
+            let calls = engine.calls.load(Ordering::SeqCst);
+            let seen = engine.seen.lock().map(|v| v.clone()).unwrap_or_default();
+            let _ = std::fs::remove_dir_all(&dir);
+            (status, calls, seen)
+        };
+
+        // ① 缺段 → 返工 → 补齐收尾：恰好 2 跳，instruction 进 history。
+        let (status, calls, seen) = run_case(false, 4);
+        assert_eq!(status, crate::nt_types::TurnStatus::Done, "补齐后应收尾");
+        assert_eq!(calls, 2, "★ 返工没发生（1）或没上限（>2）：实际 {calls}");
+        assert!(
+            seen.iter().any(|x| x.contains("[report]") && x.contains("Next")),
+            "★ 返工 instruction 未注入 history：{seen:?}"
+        );
+        // ② 永远缺段 → 返工恰好 1 次（第 2 个 Done 粘住），不跑满 max_steps。
+        let (status2, calls2, seen2) = run_case(true, 4);
+        assert_eq!(status2, crate::nt_types::TurnStatus::Done, "次跳 Done 应粘住收尾");
+        assert_eq!(calls2, 2, "★ 上限失效：实际 {calls2} 跳（应为 2）");
+        assert!(
+            seen2.iter().any(|x| x.contains("[report]")),
+            "★ 上限用例里返工一次都没发生 ⇒ 用例零区分力：{seen2:?}"
+        );
+    }
+
+    /// H-E 接线守门：运营价表命中 → ledger 行按登记价记（`measured=true` 侧无 API，
+    /// 用 `cost_usd` 总和判：变异摘分支 ⇒ 回落 0.0 红）。
+    ///
+    ///  hermetic 关键：价表分支排在 CostPolicy/price_for 之前 ⇒ 环境变量配了
+    ///  CostPolicy 也不影响本用例（登记价优先是写进注释的优先级）。
+    #[test]
+    fn registry_price_lands_in_ledger() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc, Mutex,
+        };
+        struct PriceEngine {
+            calls: Arc<AtomicUsize>,
+        }
+        impl crate::nt_engine::EngineAdapter for PriceEngine {
+            fn engine_id(&self) -> &str {
+                "price-engine"
+            }
+            fn model_name(&self) -> &str {
+                "priced-model"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("price-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+        }
+        impl PriceEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                crate::nt_engine::EngineTurn {
+                    assistant_text: "done".to_owned(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: Vec::new(),
+                    usage: Some(crate::nt_types::TokenUsage {
+                        prompt_tokens: 1_000_000,
+                        completion_tokens: 1_000_000,
+                        cost_usd: 0.0,
+                    }),
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let dir = crate::nt_testutil::temp_dir("registry-price");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 1,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = PriceEngine { calls: Arc::new(AtomicUsize::new(0)) };
+        // 1M in @ $1 + 1M out @ $3 = $4.0（baked 表里无此模型 ⇒ 旧链必得 0.0）。
+        let prices = crate::nt_prices::PriceRegistry::new();
+        prices
+            .register(
+                "priced-model",
+                crate::nt_prices::ModelPrice { per_m_in_usd: 1.0, per_m_out_usd: 3.0 },
+            )
+            .expect("register");
+        let assist = crate::nt_turn_assist::TurnAssist {
+            prices: Some(prices),
+            ..Default::default()
+        };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "me",
+            title: "price",
+            user_text: "go",
+            convo_id: None,
+        };
+        super::run_local_turn_cancellable_assisted(&ctx, None, None, None, Some(&assist))
+            .expect("run");
+        assert_eq!(engine.calls.load(Ordering::SeqCst), 1, "max_steps=1 应恰好一跳");
+        let sums = store.ledger_sums().expect("sums");
+        let row = sums
+            .iter()
+            .find(|( _engine, model, _, _, _)| model == "priced-model")
+            .unwrap_or_else(|| panic!("★ 登记模型无 ledger 行 ⇒ 记账链断：{sums:?}"));
+        assert_eq!((row.2, row.3), (1_000_000, 1_000_000), "token 数应原样落账：{row:?}");
+        assert!(
+            (row.4 - 4.0).abs() < 1e-9,
+            "★ 登记价未命中（变异摘分支即此状）：实际 cost={}，行={row:?}",
+            row.4
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

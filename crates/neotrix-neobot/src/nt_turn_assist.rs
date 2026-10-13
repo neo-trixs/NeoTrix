@@ -19,13 +19,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::nt_antibody::ClaimBook;
+use crate::nt_prices::PriceRegistry;
 
 /// 终局报告缺段检查（H-C 纯部件）。
 ///
 /// 大小写不敏感包含判据（段标题 `## Done` 与正文 `done:` 都算命中 ——
 /// 判据卡太死会把换个写法的合格报告打回，那比漏检更坏）。
 /// 空 sections = 不要求（默认关闭，旧行为零变化）。
-pub fn report_missing(text: &str, sections: &[&str]) -> Vec<String> {
+pub fn report_missing<S: AsRef<str>>(text: &str, sections: &[S]) -> Vec<String> {
     if sections.is_empty() {
         return Vec::new();
     }
@@ -33,10 +34,15 @@ pub fn report_missing(text: &str, sections: &[&str]) -> Vec<String> {
     sections
         .iter()
         .filter(|section| {
-            let key = section.trim().trim_start_matches('#').trim().to_lowercase();
+            let key = section
+                .as_ref()
+                .trim()
+                .trim_start_matches('#')
+                .trim()
+                .to_lowercase();
             !key.is_empty() && !lowered.contains(&key)
         })
-        .map(|section| (*section).to_owned())
+        .map(|section| section.as_ref().to_owned())
         .collect()
 }
 
@@ -136,6 +142,12 @@ pub struct TurnAssist {
     pub claims: Option<Arc<Mutex<ClaimBook>>>,
     /// 本轮的认领人名（actor_name；同僚提示里显示）。
     pub agent: String,
+    /// H-C 终局要求段（空 = 不要求，默认关闭）。
+    /// WIRE: 内环终态处 → 缺段非空且 hops 有余 → instruction 追一跳（上限 1 次）。
+    pub report_sections: Vec<String>,
+    /// H-E 运营价表（`None` = 未登记，走原有 CostPolicy/price_for 链）。
+    /// WIRE: turn 记账处按模型查表，无价即落空（`measured=false`，禁止当免费）。
+    pub prices: Option<PriceRegistry>,
 }
 
 #[cfg(test)]
@@ -145,7 +157,7 @@ mod tests {
     #[test]
     fn report_check_rules() {
         // 空配置 = 关闭。
-        assert!(report_missing("anything", &[]).is_empty());
+        assert!(report_missing("anything", &[] as &[&str]).is_empty());
         // 四段全有即过（大小写/## 宽容）。
         let text = "## Done\nok\n## waiting on YOU\n- q\n## Decisions\n- d\n## next\n- n";
         assert!(report_missing(text, &["Done", "Waiting on you", "Decisions", "Next"]).is_empty());
