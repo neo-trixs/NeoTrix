@@ -36,6 +36,11 @@ static METHOD_REGISTRY_DEPRECATED: Once = Once::new();
 pub struct ReasoningTrace {
     /// 唯一标识
     pub trace_id: String,
+    /// 父 trace_id，根为 None（T8 credit/问责链，与 trace_id 同型零迁移）
+    pub credit_parent: Option<String>,
+    /// 归属插件 id，空串=未归因（fail-closed 可判）
+    #[serde(default)]
+    pub accountable_plugin: String,
     /// 任务描述
     pub task: String,
     /// 推理方法（27 种之一）
@@ -79,6 +84,61 @@ pub enum TraceSource {
     Synthesis,
     KernelEvolution,
     LLMDriven,
+}
+
+/// T8 credit/问责链（fail-closed；与 nt_plugin.rs 门风格一致，用 String 作错误类型）
+impl ReasoningTrace {
+    /// 归因赋值：`parent=None` 即根（is_root 语义由 Option 表达，调用方保证根传 None）；
+    /// 空 plugin 一律拒绝。
+    /// 未知 parent id 在此无法验证（无注册表引用，只验格式非空），链验证在 `verify_credit_chain` 侧。
+    pub fn assign_credit(&mut self, parent: Option<&str>, plugin: &str) -> Result<(), String> {
+        if plugin.is_empty() {
+            return Err("assign_credit: accountable_plugin is empty".to_string());
+        }
+        if let Some(pid) = parent {
+            if pid.is_empty() {
+                return Err("assign_credit: credit_parent is empty".to_string());
+            }
+            self.credit_parent = Some(pid.to_owned());
+        } else {
+            self.credit_parent = None;
+        }
+        self.accountable_plugin = plugin.to_owned();
+        Ok(())
+    }
+
+    /// 问责链校验（fail-closed）：
+    /// - `accountable_plugin.is_empty()` ⇒ Err（未归因）
+    /// - 非根缺 parent ⇒ Err
+    /// - `credit_parent` 不在 `known` 中 ⇒ Err（断链）
+    pub fn verify_credit_chain(
+        &self,
+        known: &std::collections::HashSet<String>,
+        is_root: bool,
+    ) -> Result<(), String> {
+        if self.accountable_plugin.is_empty() {
+            return Err("verify_credit_chain: accountable_plugin is empty".to_string());
+        }
+        match &self.credit_parent {
+            None => {
+                if is_root {
+                    Ok(())
+                } else {
+                    Err("verify_credit_chain: non-root trace missing credit_parent".to_string())
+                }
+            }
+            Some(pid) => {
+                if pid.is_empty() {
+                    return Err("verify_credit_chain: credit_parent is empty".to_string());
+                }
+                if known.contains(pid) {
+                    Ok(())
+                } else {
+                    Err("verify_credit_chain: credit_parent not in known set".to_string())
+                }
+            }
+        }
+    }
 }
 
 /// Method ↔ Stage ↔ Hexagram 统一注册表
@@ -347,5 +407,66 @@ mod tests {
         let resolved = reg.resolve_hexagram(ReasoningHexagram(0));
         assert!(resolved.is_some());
         assert_eq!(resolved.unwrap().0, ReasoningMethod::Deductive);
+    }
+
+    fn make_credit_trace(trace_id: &str) -> ReasoningTrace {
+        ReasoningTrace {
+            trace_id: trace_id.to_owned(),
+            credit_parent: None,
+            accountable_plugin: String::new(),
+            task: "t".to_owned(),
+            method: ReasoningMethod::Deductive,
+            hexagram: ReasoningHexagram(0),
+            stage: 0,
+            steps: Vec::new(),
+            intermediate_states: Vec::new(),
+            convergence: 0.0,
+            final_quality: 0.0,
+            llm_response: None,
+            source: TraceSource::Synthesis,
+            timestamp: 0,
+        }
+    }
+
+    #[test]
+    fn test_assign_credit_root_and_child_ok() {
+        let mut root = make_credit_trace("root");
+        assert!(root.assign_credit(None, "plugin-a").is_ok());
+        assert!(root.credit_parent.is_none());
+        assert_eq!(root.accountable_plugin, "plugin-a");
+        let known: std::collections::HashSet<String> = std::collections::HashSet::new();
+        assert!(root.verify_credit_chain(&known, true).is_ok());
+
+        let mut child = make_credit_trace("child");
+        assert!(child.assign_credit(Some("root"), "plugin-a").is_ok());
+        assert_eq!(child.credit_parent.as_deref(), Some("root"));
+        let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
+        known.insert("root".to_owned());
+        assert!(child.verify_credit_chain(&known, false).is_ok());
+    }
+
+    #[test]
+    fn test_assign_credit_empty_plugin_rejected() {
+        let mut t = make_credit_trace("t1");
+        assert!(t.assign_credit(None, "").is_err());
+        assert!(t.assign_credit(Some("root"), "").is_err());
+        assert!(t.assign_credit(Some(""), "plugin-a").is_err());
+    }
+
+    #[test]
+    fn test_verify_credit_chain_rejects_broken_and_unattributed() {
+        let mut known: std::collections::HashSet<String> = std::collections::HashSet::new();
+        known.insert("root".to_owned());
+        // 断链：parent 不在 known 中
+        let mut broken = make_credit_trace("child");
+        assert!(broken.assign_credit(Some("ghost"), "plugin-a").is_ok());
+        assert!(broken.verify_credit_chain(&known, false).is_err());
+        // 非根缺 parent
+        let mut noparent = make_credit_trace("orphan");
+        assert!(noparent.assign_credit(None, "plugin-a").is_ok());
+        assert!(noparent.verify_credit_chain(&known, false).is_err());
+        // 空归因
+        let unattributed = make_credit_trace("root");
+        assert!(unattributed.verify_credit_chain(&known, true).is_err());
     }
 }
