@@ -273,3 +273,17 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 - PentAGI (MIT ✓ raw): 后端 Go + Docker + LLM, 执行层超接线范围;
   角色分离方法论与本仓实践收敛, 无代码变更 (判据入收据)。
 - 变异: repro 门短路被 selftest 断言红杀。收据 smelt_reverseskill_case_20261013。
+
+### 9.14 统一密钥管理 + 余仓 verdict (2026-10-13)
+
+- NtSecrets 门面 (8a171d7d9): 存 Vault(live)/检 Collector/遮 Redactor 归一；
+  双 vault key 生命周期修复 (env→keyfile0600→生成持久化，损坏响亮失败)；
+  Hit 加 hash/脱敏/context；anthropic/telegram 规则；26 测试 + M1/M2 变异。
+  另发现 Vault/KeyVault 双实现并存 (KeyVault 零生产消费者，未动后者)。
+- PentAGI 应战结论 (6 次取证后维持原判): 可迁移核心是 LLM-agent 执行，
+  需 Docker+LLM 运行时 (缺)；静态件无对应缺口。非轻视，是证据。
+- turbo-fieldfare: DEFER (Swift/Metal，无本地 Rust 推理栈)。
+- ego-lite: DEFER (需浏览器运行时)。
+- Fay: GPL-3.0 防火墙，方法论-only，零代码。
+- peri: 未来结构候选 (Rust agent，peri-workflow 为下轮最高信号目标)。
+- mcgrew/magpie: README 缺席 + CLI 面不匹配，仅评估。
