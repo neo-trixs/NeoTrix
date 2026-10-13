@@ -21,6 +21,10 @@
 
 /// ACP 最小闭环（H5.2：stdio JSON-RPC 子进程形态；方法/通知见模块头）。
 pub mod nt_acp;
+/// turn 内环辅助纯件（H-C 报告门 / H-A steer 盒 / H-E 限时；接线见 nt_agent）。
+pub mod nt_turn_assist;
+/// 模型价格登记表（H-E 价表：查无即未知，禁止当免费）。
+pub mod nt_prices;
 /// 舰队免疫纯层（antibody 吸收：指纹/脱敏/失败规则/认领/配额/审查门）。
 pub mod nt_antibody;
 pub mod nt_agent;
