@@ -72,6 +72,11 @@ path = "src/bin/experience.rs"
 name = "neotrix-reabin"
 path = "src/bin/nt_reabin.rs"
 
+# RSI cycle 单轮运行 (KB 养料 → RsiCycle → rsi_exam 报告; 与后台循环 §3.6 同语义)
+[[bin]]
+name = "neotrix-rsi-cycle"
+path = "src/bin/nt_rsi_cycle.rs"
+
 # neoCLI 终端前端 (2026-10-12 吸收 ccch1mneyyy/dsh-TUI)。
 # run 走**既有** nt_tui_app / nt_stdin_human；migrate/status/reassemble 落在
 # l1_action::nt_neocli（三个吸收子模块的生产消费方）。
