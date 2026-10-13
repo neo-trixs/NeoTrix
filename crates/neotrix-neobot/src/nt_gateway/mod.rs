@@ -73,7 +73,10 @@ fn auth_open_path(path: &str) -> bool {
 
 /// 读 Bearer 文件。缺文件/空文件显式失败（fail-closed）；权限松只告警——
 /// macOS ACL 与容器挂载形态多，误杀等于把一批合法部署锁在门外。
-pub(crate) fn load_bearer_file(path: &std::path::Path) -> Result<String, NtBotError> {
+///
+/// `pub`（非 `pub(crate)`）：`bin/neobot gateway --auth-file` 是生产传钥通道，
+/// 与 `run_server` 内部 env 回退同源（R0-1 serve 接线）。
+pub fn load_bearer_file(path: &std::path::Path) -> Result<String, NtBotError> {
     let text = std::fs::read_to_string(path)
         .map_err(|e| NtBotError::Io(format!("gateway auth file unreadable: {e}")))?;
     let token = text.lines().next().unwrap_or("").trim().to_owned();
@@ -94,7 +97,9 @@ pub(crate) fn load_bearer_file(path: &std::path::Path) -> Result<String, NtBotEr
 
 /// 解析生效 Bearer：显式值优先；否则看 env；都没有 = 不开鉴权（默认兼容，
 /// R0 出口要求生产必配；开与不开启动日志都明示）。
-pub(crate) fn resolve_gateway_bearer(explicit: Option<String>) -> Result<Option<String>, NtBotError> {
+///
+/// `pub` 理由同 `load_bearer_file`（serve 接线；bin 侧显式值即 `--auth-file` 读入）。
+pub fn resolve_gateway_bearer(explicit: Option<String>) -> Result<Option<String>, NtBotError> {
     if let Some(token) = explicit {
         let token = token.trim().to_owned();
         if !token.is_empty() {

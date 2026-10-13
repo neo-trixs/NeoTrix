@@ -244,6 +244,12 @@ enum Cmd {
         /// 监听地址（默认 127.0.0.1:8080）.
         #[arg(long, default_value = "127.0.0.1:8080")]
         addr: String,
+        /// Bearer 密钥文件（0600；首行即 token）。R0-1 serve 接线：
+        /// 给了就读（缺/空则拒绝启动）；没给走 `$NEOBOT_GATEWAY_AUTH_FILE`；
+        /// 都没给 = 不开鉴权（启动日志 WARN 明示，仅回环 dev 用）。
+        /// ⛔ 不设 `--bearer <token>` 明文 flag —— token 进 `ps` 可见。
+        #[arg(long)]
+        auth_file: Option<String>,
     },
     /// ACP 最小闭环（H5.2）：stdio JSON-RPC 子进程形态（initialize/auth/
     /// session-new|load|prompt|cancel；set_mode/terminal/elicitation 显式拒）。
@@ -690,7 +696,7 @@ fn real_main() -> Result<(), NtBotError> {
             CapabilityCmd::Canary => cmd_capability_canary(),
         },
         Cmd::Completions { shell } => cmd_completions(&shell),
-        Cmd::Gateway { addr } => cmd_gateway(&addr),
+        Cmd::Gateway { addr, auth_file } => cmd_gateway(&addr, auth_file.as_deref()),
         Cmd::Acp => cmd_acp(),
         Cmd::Export { out } => cmd_export(out.as_deref()),
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
@@ -1660,7 +1666,25 @@ fn cmd_acp() -> Result<(), NtBotError> {
 /// 缺省 `$100`（`neotrix-gateway::CostGate::default`）。
 /// ⛔ 传 `0` 会变成「无限」——那是**关掉门**而不是调价，故显式拒绝。
 #[cfg(feature = "gateway-http")]
-fn cmd_gateway(addr: &str) -> Result<(), NtBotError> {
+fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    // R0-1 serve 接线：显式文件优先（缺/空拒绝启动）；没给则 `run_server`
+    // 内部回退 `$NEOBOT_GATEWAY_AUTH_FILE`；都没给 = 开放（WARN 明示）。
+    // 值只进内存：`auth_file` 是路径，token 本身永不进 argv 之外的地方。
+    let bearer_token = match auth_file {
+        Some(path) => {
+            let path = path.trim().to_owned();
+            if path.is_empty() {
+                None
+            } else {
+                Some(neotrix_neobot::nt_gateway::load_bearer_file(
+                    std::path::Path::new(&path),
+                )?)
+            }
+        }
+        None => None,
+    };
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
     let monthly_budget = match std::env::var("NEOBOT_GATEWAY_MONTHLY_BUDGET_USD") {
@@ -1695,14 +1719,14 @@ fn cmd_gateway(addr: &str) -> Result<(), NtBotError> {
             cfg,
             store,
             cost_gate: Some(gate),
-            bearer_token: None,
+            bearer_token,
         },
     ))?;
     Ok(())
 }
 
 #[cfg(not(feature = "gateway-http"))]
-fn cmd_gateway(_addr: &str) -> Result<(), NtBotError> {
+fn cmd_gateway(_addr: &str, _auth_file: Option<&str>) -> Result<(), NtBotError> {
     eprintln!("[neobot] feature 'gateway-http' is off; rebuild with --features gateway-http");
     Ok(())
 }
