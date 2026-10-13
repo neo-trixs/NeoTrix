@@ -19,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+/// ACP 最小闭环（H5.2：stdio JSON-RPC 子进程形态；方法/通知见模块头）。
+pub mod nt_acp;
 pub mod nt_agent;
 pub mod nt_agent_home;
 pub mod nt_assembly_audit;

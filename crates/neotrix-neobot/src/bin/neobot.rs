@@ -240,6 +240,10 @@ enum Cmd {
         #[arg(long, default_value = "127.0.0.1:8080")]
         addr: String,
     },
+    /// ACP 最小闭环（H5.2）：stdio JSON-RPC 子进程形态（initialize/auth/
+    /// session-new|load|prompt|cancel；set_mode/terminal/elicitation 显式拒）。
+    /// stdin 读帧，stdout 只出协议帧，诊断走 stderr。
+    Acp,
 }
 
 #[derive(Debug, Subcommand)]
@@ -661,6 +665,7 @@ fn real_main() -> Result<(), NtBotError> {
         },
         Cmd::Completions { shell } => cmd_completions(&shell),
         Cmd::Gateway { addr } => cmd_gateway(&addr),
+        Cmd::Acp => cmd_acp(),
         Cmd::Export { out } => cmd_export(out.as_deref()),
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
             cmd_run(&title, &text, &engine, provider.as_deref(), model.as_deref(), convo.as_deref(), stream)
@@ -1524,6 +1529,21 @@ fn cmd_audit_prune(days: i64) -> Result<(), NtBotError> {
     Ok(())
 }
 
+/// `neobot acp`：ACP 最小闭环 stdio 服务（H5.2）。
+/// stdin 读 NDJSON 帧，stdout 只出协议帧，诊断走 stderr；
+/// prompt 起 worker 真轮，cancel 打 token。模型必须可解析（无 echo 回落）。
+fn cmd_acp() -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    let store = open_store(&cfg)?;
+    let agent = std::sync::Arc::new(neotrix_neobot::nt_acp::AcpAgent::new(
+        std::sync::Arc::new(std::sync::Mutex::new(store)),
+        std::sync::Arc::new(cfg),
+    ));
+    neotrix_neobot::nt_acp::serve_stdio(agent);
+    Ok(())
+}
+
 /// `neobot gateway --addr 127.0.0.1:8080`：启动本地 HTTP 协议翻译壳。
 ///
 /// 成本门口径（N6.3）：月预算 `NEOBOT_GATEWAY_MONTHLY_BUDGET_USD`，
@@ -1565,6 +1585,7 @@ fn cmd_gateway(addr: &str) -> Result<(), NtBotError> {
             cfg,
             store,
             cost_gate: Some(gate),
+            bearer_token: None,
         },
     ))?;
     Ok(())
