@@ -22,6 +22,12 @@ sha2 = "0.10"
 # rand 0.8，lock 已有，只加图边不加新包）。
 ed25519-dalek = { version = "1.0", features = ["rand", "legacy_compatibility"] }
 rand = "0.8"
+# 聊天级真加密信封（`nt_chat_crypto`，P2-4 方案 A）：X25519 ECDH + AES-GCM +
+# HMAC-SHA256（HKDF 按 RFC 5869 转录）。lock 已有 x25519-dalek 2.0.1 /
+# aes-gcm 0.10.3 / hmac 0.12.1，只加图边不加新包。
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+aes-gcm = "0.10"
+hmac = "0.12"
 # PDF 原生坐标 grounding（`nt_pdf_ground` 读 content 流取文字位置 homage：
 # 与 neotrix-core 同为 lopdf 0.42，lock 已有，只加图边）。
 lopdf = "0.42"
