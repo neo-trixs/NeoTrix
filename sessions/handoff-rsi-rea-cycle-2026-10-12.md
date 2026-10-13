@@ -304,3 +304,13 @@ C0→C1 与 C1→C2 须分两阶段独立作用域, 中间释放借用才能写 
 - ✅ peri-workflow verdict: 运行时规模不匹配，defer；入口 protocol.rs/runner.rs 已记。
 - ⏳ .rela.dyn + 32位 stub：binary_analyzer 他窗实时编辑中，不碰。
 - ⏳ in-tree 全量验证：树红 3 错，待绿。
+
+### 9.17 红文件归属 + magpie 复盘熔炼 (2026-10-13)
+
+- 归属结论：nt_secrets.rs 系本窗 8a171d7d9（全仓唯一触碰者，内容即本会话所写；
+  openhands 作者名全窗共用，不能作为归属证据—— AGENTS.md 早有此判）。
+  他窗"他在写"的观感或源于 shield_core 目录他窗并行改动，但此文件无他人 hunk。
+- 缺陷根因：未读 mod.rs 的 `#[cfg(feature="sandbox")]` 门（R-GRAN-1 第三次）。
+  修：nt_secrets 加同门 + 测试路径修正 + EnvSource 去 unsafe（55e6c6d4a，353 绿）。
+- magpie 熔炼：nt_lessons_review.py（返工/薄验证规则版复盘）。
+  不取 LLM 复盘/Seen 自动升级/PR 门（已有或缺运行时）。
