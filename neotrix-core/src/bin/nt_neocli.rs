@@ -53,6 +53,9 @@ use neotrix::l1_action::nt_neocli::{
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
 use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
+// E6：cost 显示复用既有 `CostTracker::status_line`（L0 全局单例）。
+// 不重造计量 —— 只做 display 层接线（R-P42 强化正例）。
+use neotrix::l0_substrate::nt_cost_tracker::COST_TRACKER;
 
 #[derive(Parser)]
 #[command(
@@ -532,7 +535,18 @@ fn cmd_status(used: u64, limit: u64) -> Result<ExitCode> {
     let ro = ContextReadout::new(used, limit);
     println!("{}", context_bar(used, limit, 32));
     println!("{}", ro.condensed());
+    // E6：cost 行（复用 CostTracker::status_line，零新依赖）
+    println!("cost {}", cost_line());
     Ok(ExitCode::SUCCESS)
+}
+
+/// 读全局 cost 单例。锁中毒 ⇒ fail-closed 报 unavailable，**不 panic**
+/// （NTS-C01；中毒说明有持锁线程崩过，此时数据本就不可信）。
+fn cost_line() -> String {
+    match COST_TRACKER.lock() {
+        Ok(t) => t.status_line(),
+        Err(_) => "unavailable (tracker lock poisoned)".to_string(),
+    }
 }
 
 fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
@@ -549,6 +563,8 @@ fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
     println!("{}", neotrix::l1_action::nt_neocli::tps_line(last, &samples, 16));
     // condensed() 自身已带 "ctx " 前缀 ⇒ 不再重复拼
     println!("{}", ro.condensed());
+    // E6：cost 行（与 status 同源，保证两处读数一致）
+    println!("cost {}", cost_line());
     Ok(ExitCode::SUCCESS)
 }
 
@@ -817,6 +833,17 @@ mod tests {
         // limit=0 ⇒ 无信息，不得除零 panic。
         let ro = ContextReadout::new(0, 0);
         assert_eq!(ro.fraction, 0.0);
+    }
+
+    #[test]
+    fn cost_line_matches_tracker_format() {
+        // E6：cost 行必须与 CostTracker::status_line 同形（$x.xxxx/Ntok/Magents）。
+        // 新 tracker 默认 0 ⇒ "$0.0000/0tok/0agents"。
+        let line = cost_line();
+        assert!(
+            line.starts_with('$') && line.contains("tok") && line.contains("agents"),
+            "cost line must follow tracker format, got {line:?}"
+        );
     }
 
     #[test]
