@@ -48,6 +48,8 @@ pub mod nt_channel_telegram;
 /// 且那是真话**（「还没收到推送」），不再是「永远空且看不出区别」。
 #[cfg(feature = "wecom-channel")]
 pub mod nt_channel_wecom;
+/// 聊天级真加密信封（P2-4 方案 A：X25519 + AES-GCM，建在 nt_identity 之上）。
+pub mod nt_chat_crypto;
 pub mod nt_cli;
 pub mod nt_computer;
 pub mod nt_config;
@@ -67,6 +69,8 @@ pub mod nt_export;
 pub mod nt_git;
 pub mod nt_governance;
 pub mod nt_http_engine;
+/// 界面文案两张表（P0-1：title_key 的文案真源，缺键返回 None 不回退）。
+pub mod nt_i18n;
 /// 本机身份编码 + 分发确权 + 中继互认（D-c：每机唯一身份，委托深度恒 1）。
 pub mod nt_identity;
 pub mod nt_llama;
