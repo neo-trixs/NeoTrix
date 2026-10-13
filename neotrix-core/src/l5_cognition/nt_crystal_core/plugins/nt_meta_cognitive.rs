@@ -372,3 +372,24 @@ pub struct ImprovementSummary {
     pub max_depth: usize,
     pub convergence_threshold: f64,
 }
+
+/// 热插拔标记：元认知改进。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `improvement_propose` → `ImprovementProposal` / `ImprovementType`
+/// - `layer_chain` → `LayerChain` / `ImprovementLayer`
+pub struct NtMetaCognitivePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtMetaCognitivePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_meta_cognitive"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["improvement_propose", "layer_chain"]
+    }
+}

@@ -235,3 +235,23 @@ mod tests {
         assert!(r.is_err());
     }
 }
+
+/// 热插拔标记：预测循环。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `predict_loop` → `NtPredictLoop`
+pub struct NtPredictLoopPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtPredictLoopPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_predict_loop"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["predict_loop"]
+    }
+}

@@ -257,3 +257,24 @@ mod tests {
         assert!(kg.neighbors(&b, None).is_empty(), "只走出边");
     }
 }
+
+/// 热插拔标记：知识图谱。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `graph_node` → `GraphNode` / `NodeId`
+/// - `graph_edge` → `GraphEdge` / `EdgeId`
+pub struct NtKnowledgeGraphPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtKnowledgeGraphPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_knowledge_graph"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["graph_node", "graph_edge"]
+    }
+}

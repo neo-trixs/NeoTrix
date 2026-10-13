@@ -387,3 +387,24 @@ mod tests {
         assert!(core.evolution.adaptations.iter().all(|a| a.id.starts_with("ADP-")));
     }
 }
+
+/// 热插拔标记：评估循环。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `eval_loop` → `NtEvalLoop`
+/// - `eval_report` → `EvalLoopReport`
+pub struct NtEvalLoopPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtEvalLoopPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_eval_loop"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["eval_loop", "eval_report"]
+    }
+}

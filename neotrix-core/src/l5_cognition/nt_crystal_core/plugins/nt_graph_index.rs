@@ -542,3 +542,23 @@ mod live {
         eprintln!("[live] widest_hub={} in_degree={}", widest, wn);
     }
 }
+
+/// 热插拔标记：图索引。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `graph_index` → `Adjacency`
+pub struct NtGraphIndexPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtGraphIndexPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_graph_index"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["graph_index"]
+    }
+}

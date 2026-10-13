@@ -16,18 +16,10 @@ pub fn run_capabilities_list(json: bool) {
     // 先幂等注册，否则本进程刚起时 live 列恒为空（serve 同一教训）。
     neotrix::l1_action::nt_act::nt_act_trade::tree_dispatch::ensure_trade_dispatchers();
     // 晶体插件与 serve 同注册（两端上报同一集合；注册幂等，无执行副作用）。
+    // 统一登记点（消灭逐站手写数组漂移：serve 曾登 2 个、本处登 3 个）。
     {
-        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::{
-            register_crystal_plugin, CrystalPlugin,
-        };
-        use neotrix::l5_cognition::nt_crystal_core::plugins::{
-            nt_hf_bridge::NtHfBridge, nt_jev_agentjev::NtJevAgentJev,
-        };
-        let local = neotrix::l5_cognition::nt_crystal_core::plugins::nt_local_model::NtLocalModel;
-        let plugs: [&dyn CrystalPlugin; 3] = [&NtHfBridge, &NtJevAgentJev, &local];
-        for p in plugs {
-            let _ = register_crystal_plugin(p);
-        }
+        use neotrix::l5_cognition::nt_crystal_core::plugins::nt_plugin::register_all_crystal_plugins;
+        let _ = register_all_crystal_plugins();
     }
 
     let ids = market::manifest_ids();

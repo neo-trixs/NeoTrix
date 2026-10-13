@@ -76,4 +76,4 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 #   —— 此时 sccache 一次也命中不了。`Cargo.toml [profile.dev] incremental=false`
 #   必须与本 wrapper **成对存在**。
 [build]
-rustc-wrapper = "scripts/ops/nt_sccache_shim.sh"
+rustc-wrapper = "plugins/scripts/ops/nt_sccache_shim.sh"

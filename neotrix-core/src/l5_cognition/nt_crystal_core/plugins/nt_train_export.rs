@@ -359,3 +359,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// 热插拔标记：训练导出。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `train_export` → `NtTrainExport`
+pub struct NtTrainExportPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtTrainExportPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_train_export"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "training"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["train_export"]
+    }
+}

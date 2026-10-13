@@ -390,3 +390,24 @@ mod tests {
         assert_eq!(ranks.first().map(|(d, _)| d.as_str()), Some("astro"));
     }
 }
+
+/// 热插拔标记：编排器。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `orchestrate` → `NtOrchestrator` / `InferenceSource`
+/// - `orchestrator_report` → `OrchestratorReport` / `NtOrchestratorConfig`
+pub struct NtOrchestratorPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtOrchestratorPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_orchestrator"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "reasoning"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["orchestrate", "orchestrator_report"]
+    }
+}

@@ -379,3 +379,24 @@ fn similarity(a: &str, b: &str) -> f64 {
         intersection as f64 / union as f64
     }
 }
+
+/// 热插拔标记：失败诊断。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `failure_diagnose` → `FailureGuidedDiagnosis` / `DiagnosisResult`
+/// - `diagnosis_stats` → `DiagnosisStats`
+pub struct NtFailureDiagnosisPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtFailureDiagnosisPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_failure_diagnosis"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "observability"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["failure_diagnose", "diagnosis_stats"]
+    }
+}

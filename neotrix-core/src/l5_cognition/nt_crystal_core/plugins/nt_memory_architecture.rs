@@ -456,3 +456,24 @@ pub struct ArchitectStats {
     pub best_score: f64,
     pub avg_score: f64,
 }
+
+/// 热插拔标记：记忆架构。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `memory_architect` → `MemoryArchitecture` / `ManagerType`
+/// - `retriever_config` → `RetrieverType` / `EncoderType`
+pub struct NtMemoryArchitecturePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtMemoryArchitecturePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_memory_architecture"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["memory_architect", "retriever_config"]
+    }
+}

@@ -545,3 +545,24 @@ impl CrossSourceFusionEngine {
         false
     }
 }
+
+/// 热插拔标记：跨源融合。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `cross_source_fuse` → `CrossSourceFusionEngine`
+/// - `fusion_report` → `FusionReport`
+pub struct NtCrossSourcePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtCrossSourcePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_cross_source"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "perception"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["cross_source_fuse", "fusion_report"]
+    }
+}

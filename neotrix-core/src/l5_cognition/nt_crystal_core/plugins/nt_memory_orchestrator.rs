@@ -342,3 +342,24 @@ mod tests {
         assert!(score < 0.5);
     }
 }
+
+/// 热插拔标记：记忆编排。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `memory_orchestrate` → `MemoryOrchestrator` / `MemoryNamespace`
+/// - `memory_retrieve` → `RetrieveResult` / `MemoryRecord`
+pub struct NtMemoryOrchestratorPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtMemoryOrchestratorPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_memory_orchestrator"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["memory_orchestrate", "memory_retrieve"]
+    }
+}

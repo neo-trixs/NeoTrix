@@ -469,3 +469,25 @@ impl ConsciousnessLoop {
         None
     }
 }
+
+/// 热插拔标记：CTM 竞争广播。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `up_tree_compete` → `UpTreeCompetition`
+/// - `down_tree_broadcast` → `DownTreeBroadcast`
+/// - `ctm_short_term` → `CtmShortTerm`
+pub struct NtCtmPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtCtmPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_ctm"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "perception"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["up_tree_compete", "down_tree_broadcast", "ctm_short_term"]
+    }
+}

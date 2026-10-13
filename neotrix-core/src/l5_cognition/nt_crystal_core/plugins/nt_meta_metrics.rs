@@ -268,3 +268,24 @@ impl std::fmt::Display for PerformanceTracker {
         Ok(())
     }
 }
+
+/// 热插拔标记：元指标追踪。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `performance_track` → `PerformanceTracker` / `MetaMetricsPerformanceSummary`
+/// - `recall_event` → `RecallEvent` / `AlertThresholds`
+pub struct NtMetaMetricsPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtMetaMetricsPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_meta_metrics"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "observability"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["performance_track", "recall_event"]
+    }
+}

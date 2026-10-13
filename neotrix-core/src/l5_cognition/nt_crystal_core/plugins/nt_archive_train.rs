@@ -540,3 +540,24 @@ mod tests {
         );
     }
 }
+
+/// 热插拔标记：归档训练。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `archive_train` → `NtArchiveTrain`
+/// - `archive_report` → `ArchiveTrainReport`
+pub struct NtArchiveTrainPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtArchiveTrainPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_archive_train"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "training"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["archive_train", "archive_report"]
+    }
+}

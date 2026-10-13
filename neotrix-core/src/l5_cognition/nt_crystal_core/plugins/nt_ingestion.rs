@@ -193,3 +193,24 @@ fn home_path(relative: &str) -> PathBuf {
         .unwrap_or_default()
         .join(relative)
 }
+
+/// 热插拔标记：摄入引擎。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `ingest` → `IngestionEngine` / `IngestionSource`
+/// - `ingestion_report` → `IngestionReport`
+pub struct NtIngestionPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtIngestionPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_ingestion"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "perception"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["ingest", "ingestion_report"]
+    }
+}

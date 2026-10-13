@@ -561,3 +561,26 @@ mod tests {
         assert!(neighbors[0].1 > neighbors[1].1);
     }
 }
+
+/// 热插拔标记：多图记忆。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `memory_item` → `MemoryItem` / `MemoryNodeId` / `MemoryType`
+/// - `memory_graph_edge` → `SemanticEdge` / `TemporalEdge`
+///   （前缀消歧：`graph_edge` 已被 `nt_knowledge_graph` 声明通用图边；
+///   本模块边是记忆专用语义/时序边，改名不改语义）
+pub struct NtMultiGraphMemoryPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtMultiGraphMemoryPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_multi_graph_memory"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["memory_item", "memory_graph_edge"]
+    }
+}

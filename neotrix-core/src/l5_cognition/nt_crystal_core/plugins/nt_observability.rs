@@ -156,3 +156,24 @@ mod tests {
         assert_eq!(results.len(), 1);
     }
 }
+
+/// 热插拔标记：可观测性。
+/// capabilities 对应本文件真实 `pub` API：
+/// - `span_trace` → `Span` / `SpanStatus`
+/// - `metric_log` → `Metric` / `LogEntry` / `LogLevel`
+pub struct NtObservabilityPlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtObservabilityPlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_observability"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "observability"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["span_trace", "metric_log"]
+    }
+}
