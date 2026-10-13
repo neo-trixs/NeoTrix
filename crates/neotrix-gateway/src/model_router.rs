@@ -1,6 +1,6 @@
 //! # Real-time Model Router
 //!
-//! Inspired by GPT-5.6's real-time router that decides which model to use
+//! Real-time router that decides which model to use
 //! based on conversation type, complexity, tool needs, and explicit intent.
 //!
 //! ## Design Principles

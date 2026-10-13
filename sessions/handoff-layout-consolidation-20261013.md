@@ -243,3 +243,39 @@ skill-gate exit 0（0/53）· ci-refs exit 0 · plugin_manifest --strict PASS 0/
 
 - 他人 248 文档 / 141 sessions：演进链+出处独立，不碰。
 - notes/（gitignored）、spike 脚手架（进行中）：不管。
+
+---
+
+## 13. 追加：蜕皮第一批（2026-10-13，第三方归因注释去名）
+
+用户"蜕皮、保证血统纯正"后执行。范围界定（先分类再动手）：
+
+### 13.1 三分类与处置
+
+| 类 | 规模 | 处置 |
+|---|---|---|
+| 归因注释（inspired by/吸收自/借鉴，纯挂名） | 28 文件模块头+行内 | ✅ 已改写（去第三方名，留技术实质） |
+| 功能标识（341 行：模型ID/工具名/断言值） | model_router/gateway/neobot dispatch | ⛔ **禁动**（路由/分发/测试，动则断） |
+| 许可证块（MIT/Apache-2.0） | nt_partial_json 等 | ⛔ **禁动**（合规要求，出处留 ABSORPTION docs） |
+| 机制明细/设计表/论文ID | payload_guard/dialogue_tui/论文引用 | ⛔ **禁动**（审计 provenance + 可验证性，删则违反 R-GRAN） |
+
+### 13.2 改写原则
+
+去第三方名、留技术实质、出处留 `docs/architecture/ABSORPTION-*.md`（历史记录不动）。
+例：`Inspired by GPT-5.6's real-time router that decides...` →
+`Real-time router that decides...`（行为零变更，纯注释）。
+
+### 13.3 其他蜕皮项判定
+
+- **notes/**：BATCH-18 自述原始矩阵仅存 notes/（gitignored，不在 git 历史）
+  ⇒ R-45 禁删，**全留**。
+- **sessions/**：141 handoff 全 tracked，git 即归档 ⇒ **不动**。
+- **装饰性**：顶层文档零堆砌；命中全在 examples/ fixture 数据（非项目自述）；
+  provider_catalog:743 系功能注释 ⇒ **已满足，无需改**。
+- **审计门**：forbid-coverage OK；unwrap advisory 存量（非本窗范围）。
+
+### 13.4 收工自查
+
+- 28 文件归属复核：全 M 无他窗交叉（skill_loader.rs 他窗 N2 已避开）。
+- R-P16：Edit 工具逐个确认应用；28 文件头部 grep 零残留。
+- 注释-only 改动，不触发构建争用；forbid/unwrap 门全绿。
