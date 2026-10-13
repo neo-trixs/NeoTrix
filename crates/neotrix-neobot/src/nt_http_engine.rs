@@ -542,7 +542,19 @@ fn paired_crystal_dispatchable() -> Vec<String> {
         return Vec::new();
     }
     let ids = crate::nt_core::fetch_capabilities(&pair.base_url, &pair.token_env)
-        .map(|info| info.dispatchable_now)
+        .map(|info| {
+            let mut ids = info.dispatchable_now;
+            // 统一热插拔（2026-10-13）：插件能力在**另一个字段**（后端把它们与
+            // 编译期市场清单分开报），必须 L 并进来才算真接通 ——
+            // 少并一处，插件就「登记了、调得动、但模型看不见」，
+            // 而那**不报任何错**。
+            for id in info.plugins_dispatchable {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            ids
+        })
         .unwrap_or_default();
     if !ids.is_empty() {
         // 只有非空（= 真连上并拿到了判词）才落缓存，见上方纪律。
@@ -593,6 +605,23 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
                 "old": {"type": "string"},
                 "new": {"type": "string"},
             }, "required": ["path", "old", "new"]},
+        }}),
+        // DSH 工作区面（M4）：与 computer_act 同律，无连接文件时执行期诚实失败，
+        // 不在 schema 期隐藏（隐藏了模型才真会臆造路径）。
+        serde_json::json!({"type": "function", "function": {
+            "name": "dsh_file_read",
+            "description": "读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；未发布连接文件时显式失败，不臆造内容）。workspace 本地文件用 read_file。",
+            "parameters": {"type": "object", "properties": {
+                "path": {"type": "string"},
+            }, "required": ["path"]},
+        }}),
+        serde_json::json!({"type": "function", "function": {
+            "name": "dsh_file_write",
+            "description": "写 DSH 工作区文件（相对路径，512KiB 上限；未发布连接文件时显式失败）。",
+            "parameters": {"type": "object", "properties": {
+                "path": {"type": "string"},
+                "content": {"type": "string"},
+            }, "required": ["path", "content"]},
         }}),
     ];
     if offer_computer {
@@ -1767,6 +1796,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("toolloop-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -1904,6 +1934,34 @@ mod tests {
         // computer_act 的 opt-in 语义没被这次改动带歪。
         assert!(tool_named(&tool_schemas(true, true), "computer_act").is_some());
         assert!(tool_named(&blind, "read_file").is_some());
+    }
+
+    #[test]
+    fn dsh_file_tools_are_always_advertised_with_honest_failure_note() {
+        // M4 最后一米：TOOL_ROUTES 里能执行 ≠ 模型能发现。不摆上桌，
+        // 模型整轮永远走不到 DSH（与 read_image 的教训同型）。
+        // 无连接时执行期诚实失败（描述里写明），故常摆不设门——
+        // 与 computer_act“无后端诚实失败”同律，不同于按能力探测的 read_image。
+        use super::tool_schemas;
+        for schemas in [tool_schemas(false, false), tool_schemas(true, true)] {
+            let read = tool_named(&schemas, "dsh_file_read").expect("dsh_file_read schema");
+            let write = tool_named(&schemas, "dsh_file_write").expect("dsh_file_write schema");
+            assert_eq!(
+                read.pointer("/function/parameters/required/0").and_then(|v| v.as_str()),
+                Some("path")
+            );
+            assert_eq!(
+                write.pointer("/function/parameters/required")
+                    .and_then(|v| v.as_array())
+                    .map(|a| a.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>()),
+                Some(vec!["path", "content"])
+            );
+            let desc = write
+                .pointer("/function/description")
+                .and_then(|v| v.as_str())
+                .expect("description");
+            assert!(desc.contains("显式失败"), "诚实边界被删：{desc}");
+        }
     }
 
     #[test]

@@ -46,6 +46,9 @@ pub struct GatewayConfig {
     /// 成本门预算；`None` ⇒ 用 `neotrix-gateway` 的默认（全局月预算 $100）。
     /// 存在的意义是让「门真的能拒」可被外部配置与测试驱动，而不是恒绿。
     pub cost_gate: Option<CostGate>,
+    /// R0-1 网关鉴权：`Some(t)` 直接用；`None` ⇒ 看 `NEOBOT_GATEWAY_AUTH_FILE`；
+    /// 都没有 = 不开鉴权（默认兼容；生产必配，见启动 warn）。
+    pub bearer_token: Option<String>,
 }
 
 struct GatewayState {
@@ -53,11 +56,116 @@ struct GatewayState {
     store: std::sync::Arc<std::sync::Mutex<NeobotStore>>,
     routes: std::sync::Arc<Vec<serde_json::Value>>,
     cost_gate: std::sync::Mutex<CostGate>,
+    /// 配对亭（P1 配对桥：内存 6 位码 + 5min TTL；他窗 M4 行不动）。
+    pairing: std::sync::Mutex<crate::nt_pairing::PairingBooth>,
+    /// R0-1 鉴权 Bearer（`None` = 不开鉴权；值永不进日志）。
+    bearer: Option<String>,
+}
+
+/// R0-1：Bearer 文件环境变量（0600 文件，取首行；密钥永不落库不进日志）。
+pub const GATEWAY_AUTH_FILE_ENV: &str = "NEOBOT_GATEWAY_AUTH_FILE";
+
+/// 不鉴权的 bootstrap 面：探活 + 配对建联（配对是发凭证的前置，先锁门等于
+/// 把发钥匙的人关在门外）。
+fn auth_open_path(path: &str) -> bool {
+    matches!(path, "/health" | "/pair/start" | "/pair/approve")
+}
+
+/// 读 Bearer 文件。缺文件/空文件显式失败（fail-closed）；权限松只告警——
+/// macOS ACL 与容器挂载形态多，误杀等于把一批合法部署锁在门外。
+pub(crate) fn load_bearer_file(path: &std::path::Path) -> Result<String, NtBotError> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| NtBotError::Io(format!("gateway auth file unreadable: {e}")))?;
+    let token = text.lines().next().unwrap_or("").trim().to_owned();
+    if token.is_empty() {
+        return Err(NtBotError::Invalid("gateway auth file is empty".to_owned()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(path) {
+            if meta.permissions().mode() & 0o077 != 0 {
+                eprintln!("[nt_gateway] WARN: auth file is group/other-readable; chmod 0600");
+            }
+        }
+    }
+    Ok(token)
+}
+
+/// 解析生效 Bearer：显式值优先；否则看 env；都没有 = 不开鉴权（默认兼容，
+/// R0 出口要求生产必配；开与不开启动日志都明示）。
+pub(crate) fn resolve_gateway_bearer(explicit: Option<String>) -> Result<Option<String>, NtBotError> {
+    if let Some(token) = explicit {
+        let token = token.trim().to_owned();
+        if !token.is_empty() {
+            return Ok(Some(token));
+        }
+    }
+    match std::env::var(GATEWAY_AUTH_FILE_ENV) {
+        Err(_) => Ok(None),
+        Ok(path) => {
+            let path = path.trim().to_owned();
+            if path.is_empty() {
+                Ok(None)
+            } else {
+                load_bearer_file(std::path::Path::new(&path)).map(Some)
+            }
+        }
+    }
+}
+
+/// 常量时间比较（不引新 dep；长度不同先拒——长度本身不是秘密，内容才是）。
+fn bearer_matches(expected: &str, got: &str) -> bool {
+    let (expected, got) = (expected.as_bytes(), got.as_bytes());
+    if expected.len() != got.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..expected.len() {
+        diff |= expected[i] ^ got[i];
+    }
+    diff == 0
+}
+
+fn unauthorized(message: &str) -> axum::response::Response {
+    let body = serde_json::json!({"error": {"message": message, "type": "auth_error"}});
+    (axum::http::StatusCode::UNAUTHORIZED, axum::Json(body)).into_response()
+}
+
+/// R0-1 鉴权门：open 面直放；其余无 Bearer 配置直放（默认兼容）；
+/// 配置了则缺凭证/错凭证一律 401（值永不进日志与错误串）。
+async fn bearer_gate(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    if auth_open_path(req.uri().path()) {
+        return next.run(req).await;
+    }
+    let Some(expected) = state.bearer.as_ref() else {
+        return next.run(req).await;
+    };
+    let got = req
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("");
+    let Some(token) = got.strip_prefix("Bearer ").map(str::trim) else {
+        return unauthorized("missing credentials").into_response();
+    };
+    if token.is_empty() || !bearer_matches(expected, token) {
+        return unauthorized("bad credentials").into_response();
+    }
+    next.run(req).await
 }
 
 /// 最小启动入口（bin `gateway serve` 调用）。
 pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
     use axum::{routing::get, Router};
+
+    // M4: 注册 DSH 能力契约（fail-closed：缺能力显式失败，绝不含糊降级）
+    crate::nt_contract_registry::register_dsh_capability_contracts();
 
     let routes: Vec<serde_json::Value> = match conf.store.list_route_groups() {
         Ok(routes) => routes
@@ -75,7 +183,19 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
         store: std::sync::Arc::new(std::sync::Mutex::new(conf.store)),
         routes: std::sync::Arc::new(routes),
         cost_gate: std::sync::Mutex::new(conf.cost_gate.unwrap_or_default()),
+        pairing: std::sync::Mutex::new(crate::nt_pairing::PairingBooth::default()),
+        // R0-1：显式值优先，否则看 env；配错（文件不可读/空）直接起不来，
+        // 不带病上线。值只进内存，永不进日志。
+        bearer: resolve_gateway_bearer(conf.bearer_token)?,
     });
+    if state.bearer.is_some() {
+        eprintln!("[nt_gateway] auth: Bearer ON (/health + /pair/* open)");
+    } else {
+        eprintln!(
+            "[nt_gateway] WARN: auth OFF (set {} for production)",
+            GATEWAY_AUTH_FILE_ENV
+        );
+    }
 
     let app = Router::new()
         .route("/health", get(health))
@@ -100,6 +220,19 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
             "/v1/turn",
             axum::routing::post(turn_handler),
         )
+        .route(
+            "/pair/start",
+            axum::routing::post(pair_start_handler),
+        )
+        .route(
+            "/pair/approve",
+            axum::routing::post(pair_approve_handler),
+        )
+        // R0-1：整路由鉴权层（open 面在门内放行，见 `bearer_gate`）。
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            bearer_gate,
+        ))
         .with_state(state);
 
     let listener = tokio::net::TcpListener::bind(&conf.addr)
@@ -123,6 +256,87 @@ async fn models_handler(
         axum::http::StatusCode::OK,
         axum::Json(serde_json::json!({"object":"list","data":(*state.routes).clone()})),
     )
+}
+
+/// `POST /pair/start` —— 签发 6 位配对码（5min TTL，内存；同一时刻只存在一个）。
+async fn pair_start_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+) -> impl axum::response::IntoResponse {
+    let mut booth = match state.pairing.lock() {
+        Ok(b) => b,
+        Err(_) => {
+            return (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                axum::Json(serde_json::json!({
+                    "error": {"message": "pairing booth unavailable", "type": "server_error", "code": "lock_poisoned"}
+                })),
+            )
+                .into_response();
+        }
+    };
+    let code = booth.start(std::time::Instant::now());
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(serde_json::json!({
+            "code": code,
+            "expires_in_secs": crate::nt_pairing::PAIR_TTL.as_secs(),
+            "digits": 6,
+        })),
+    )
+        .into_response()
+}
+
+/// `POST /pair/approve {"code": "123456"}` —— 验码发一次性会话 token。
+/// 400 码错 / 410 过期 / 404 无配对 / 429 锁定；恒不回显任何码。
+async fn pair_approve_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::Json(body): axum::Json<serde_json::Value>,
+) -> impl axum::response::IntoResponse {
+    let code = body.get("code").and_then(|v| v.as_str()).unwrap_or("");
+    let mut booth = match state.pairing.lock() {
+        Ok(b) => b,
+        Err(_) => {
+            return (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                axum::Json(serde_json::json!({
+                    "error": {"message": "pairing booth unavailable", "type": "server_error", "code": "lock_poisoned"}
+                })),
+            )
+                .into_response();
+        }
+    };
+    let pair_err = |status: axum::http::StatusCode, code_str: &str, message: &str| {
+        (
+            status,
+            axum::Json(serde_json::json!({
+                "error": {"message": message, "type": "pairing_error", "code": code_str}
+            })),
+        )
+            .into_response()
+    };
+    match booth.approve(code, std::time::Instant::now()) {
+        Ok(token) => (
+            axum::http::StatusCode::OK,
+            axum::Json(serde_json::json!({"ok": true, "session_token": token})),
+        )
+            .into_response(),
+        Err(crate::nt_pairing::PairError::Mismatch) => {
+            pair_err(axum::http::StatusCode::BAD_REQUEST, "pair_mismatch", "pairing code mismatch")
+        }
+        Err(crate::nt_pairing::PairError::Expired) => {
+            pair_err(axum::http::StatusCode::GONE, "pair_expired", "pairing code expired")
+        }
+        Err(crate::nt_pairing::PairError::Empty) => pair_err(
+            axum::http::StatusCode::NOT_FOUND,
+            "pair_empty",
+            "no pairing in progress",
+        ),
+        Err(crate::nt_pairing::PairError::LockedOut) => pair_err(
+            axum::http::StatusCode::TOO_MANY_REQUESTS,
+            "pair_locked",
+            "too many wrong attempts",
+        ),
+    }
 }
 
 /// `POST /v1/chat/completions` —— v0 真实层：OpenAI 形状 → echo run_turn → chat.completion.
@@ -1103,6 +1317,117 @@ mod tests {
         assert_eq!(embeddings_input(&v), None);
     }
 
+    /// R0-1：open 面只有探活与配对建联（配对是发凭证的前置，先锁门等于
+    /// 把发钥匙的人关在门外）。
+    #[test]
+    fn auth_open_paths_are_health_and_pair_only() {
+        assert!(auth_open_path("/health"));
+        assert!(auth_open_path("/pair/start"));
+        assert!(auth_open_path("/pair/approve"));
+        for closed in ["/v1/models", "/v1/turn", "/v1/chat/completions", "/", "/pair"] {
+            assert!(!auth_open_path(closed), "{closed} must be guarded");
+        }
+    }
+
+    /// R0-1：Bearer 文件规则（取首行去空；空文件/缺文件显式失败）。
+    #[test]
+    fn bearer_file_load_rules() {
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_bearer");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let ok = dir.join("bearer");
+        std::fs::write(&ok, "s3cret\nsecond-line-ignored\n").expect("write");
+        assert_eq!(load_bearer_file(&ok).expect("load"), "s3cret");
+        let empty = dir.join("empty");
+        std::fs::write(&empty, "  \n").expect("write");
+        assert!(load_bearer_file(&empty).is_err());
+        assert!(load_bearer_file(&dir.join("nope")).is_err());
+    }
+
+    /// R0-1：比较必须精确（大小写/长短一边倒即拒）。
+    #[test]
+    fn bearer_compare_is_exact() {
+        assert!(bearer_matches("abc", "abc"));
+        assert!(!bearer_matches("abc", "abd"));
+        assert!(!bearer_matches("abc", "ab"));
+        assert!(!bearer_matches("abc", "abcd"));
+        assert!(!bearer_matches("abc", ""));
+        assert!(!bearer_matches("", "abc"));
+    }
+
+    /// R0-1 端到端：配了 Bearer 后，无凭证/错凭证 401，`/health` 免检。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn bearer_gate_end_to_end() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_bearer_e2e");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+            bearer_token: Some("test-bearer-1".to_owned()),
+        }));
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+
+        fn get_status(addr: std::net::SocketAddr, path: &str, auth: Option<&str>) -> String {
+            use std::io::{Read as _, Write as _};
+            let mut stream = std::net::TcpStream::connect(addr).expect("connect");
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .expect("timeout");
+            let auth_line = auth
+                .map(|token| format!("Authorization: Bearer {token}\r\n"))
+                .unwrap_or_default();
+            let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{auth_line}\r\n");
+            stream.write_all(request.as_bytes()).expect("write");
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < deadline {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        buf.extend_from_slice(&chunk[..n]);
+                        if String::from_utf8_lossy(&buf).contains("\r\n\r\n") {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            String::from_utf8_lossy(&buf).into_owned()
+        }
+
+        let no_auth = get_status(addr, "/v1/models", None);
+        assert!(no_auth.contains("401"), "无凭证必须 401: {no_auth:?}");
+        assert!(no_auth.contains("missing"), "原因须可行动: {no_auth:?}");
+        let wrong = get_status(addr, "/v1/models", Some("nope"));
+        assert!(wrong.contains("401"), "错凭证必须 401: {wrong:?}");
+        assert!(wrong.contains("bad credentials"), "原因须可行动: {wrong:?}");
+        let right = get_status(addr, "/v1/models", Some("test-bearer-1"));
+        assert!(right.contains("200 OK"), "对凭证放行: {right:?}");
+        let health = get_status(addr, "/health", None);
+        assert!(health.contains("200 OK"), "探活免检: {health:?}");
+        server.abort();
+    }
+
     /// 端到端核行为：默认维度 + 自定义维度都能产出可点积的向量。
     #[test]
     fn embeddings_kernel_在默认与自定义维度都可点积() {
@@ -1148,6 +1473,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("nt_gateway_sse");
         std::fs::create_dir_all(&dir).expect("tmpdir");
         let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
             workspace_dir: dir.clone(),
             data_dir: dir.clone(),
             ..crate::NeobotConfig::default_local().expect("默认配置")
@@ -1164,6 +1490,7 @@ mod tests {
             cfg,
             store,
             cost_gate: None,
+            bearer_token: None,
         }));
         // 等 listener 起来（最多 ~50 × 20ms）。
         let mut ready = false;
@@ -1263,6 +1590,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("nt_gateway_caller_tools");
         std::fs::create_dir_all(&dir).expect("tmpdir");
         let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
             workspace_dir: dir.clone(),
             data_dir: dir.clone(),
             ..crate::NeobotConfig::default_local().expect("默认配置")
@@ -1277,6 +1605,7 @@ mod tests {
             cfg,
             store,
             cost_gate: None,
+            bearer_token: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
@@ -1349,6 +1678,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("nt_gateway_turn");
         std::fs::create_dir_all(&dir).expect("tmpdir");
         let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
             workspace_dir: dir.clone(),
             data_dir: dir.clone(),
             ..crate::NeobotConfig::default_local().expect("默认配置")
@@ -1364,6 +1694,7 @@ mod tests {
             cfg,
             store,
             cost_gate: None,
+            bearer_token: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
