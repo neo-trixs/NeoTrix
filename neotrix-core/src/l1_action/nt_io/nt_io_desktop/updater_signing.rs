@@ -165,6 +165,95 @@ impl UpdaterSigner {
         message.into_bytes()
     }
 
+    /// 从 `KeyPair` 解出签名用密钥（2026-09-29 审计核实：1.0 里**只有 `Keypair`
+    /// 实现 `Signer`**（keypair.rs:408），`SecretKey` 不实现——签名必须同时持有公钥，
+    /// 故直接用结构里自带的 `public_key`。抽为共享 helper，行为不变）。
+    fn decode_keypair(keypair: &KeyPair) -> Result<Keypair, SigningError> {
+        let sk_bytes = general_purpose::STANDARD.decode(&keypair.secret_key)
+            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
+        let pk_bytes = general_purpose::STANDARD.decode(&keypair.public_key)
+            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
+        Ok(Keypair {
+            public: PublicKey::from_bytes(&pk_bytes)
+                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
+            secret: SecretKey::from_bytes(&sk_bytes)
+                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
+        })
+    }
+
+    /// 字节级签名（`sign` 的文件读取外壳之下即它；清单信封复用同一原语，
+    /// 同一版本绑定语义——publish/consum 两侧不断裂）。
+    pub fn sign_bytes(
+        keypair: &KeyPair,
+        data: &[u8],
+        version: &str,
+        trusted_comment: &str,
+        artifact_label: &str,
+    ) -> Result<SignatureData, SigningError> {
+        let message = Self::build_message(data, version);
+        let signing_key = Self::decode_keypair(keypair)?;
+        let signature = signing_key.sign(&message);
+        Ok(SignatureData {
+            artifact: artifact_label.into(),
+            algorithm: "Ed25519".into(),
+            value: general_purpose::STANDARD.encode(signature.to_bytes()),
+            trusted_comment: trusted_comment.into(),
+            untrusted_comment: format!("version={},hash=blake2b512", version),
+        })
+    }
+
+    /// 字节级验证（`version` 由调用方如实传入，不从签名 blob 反推——
+    /// 让被验证物自己作证等于不要验证）。
+    pub fn verify_bytes(
+        public_key: &str,
+        data: &[u8],
+        version: &str,
+        signature: &SignatureData,
+    ) -> Result<bool, SigningError> {
+        let message = Self::build_message(data, version);
+        let sig_bytes = general_purpose::STANDARD.decode(&signature.value)
+            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
+        let pk_bytes = general_purpose::STANDARD.decode(public_key)
+            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
+        let verifying_key = PublicKey::from_bytes(&pk_bytes)
+            .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
+        let sig = Signature::from_bytes(&sig_bytes)
+            .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
+        Ok(verifying_key.verify(&message, &sig).is_ok())
+    }
+
+    /// 清单信封签名（publish 侧）：对 manifest JSON 字节 + 清单声明版本签名。
+    /// `trusted_comment` 建议写入发布元信息（与 minisign trusted comment 同位）。
+    pub fn sign_manifest(
+        keypair: &KeyPair,
+        manifest_json: &[u8],
+        version: &str,
+        trusted_comment: &str,
+    ) -> Result<SignatureData, SigningError> {
+        Self::sign_bytes(keypair, manifest_json, version, trusted_comment, "manifest")
+    }
+
+    /// 清单信封验证 + 防回滚（消费侧）：先验信封密码学，再版本裁决。
+    /// `candidate_version` 取清单 `version` 字段（调用方传入）；信封只覆盖
+    /// （manifest 字节 + 该版本），伪造任一即验签失败。
+    pub fn verify_manifest_envelope(
+        public_key: &str,
+        manifest_json: &[u8],
+        signature: &SignatureData,
+        current_version: &str,
+        candidate_version: &str,
+    ) -> Result<UpdateDecision, SigningError> {
+        if !Self::verify_bytes(public_key, manifest_json, candidate_version, signature)? {
+            return Ok(UpdateDecision::Reject { reason: "manifest envelope signature mismatch".into() });
+        }
+        match Self::is_upgrade(current_version, candidate_version)? {
+            true => Ok(UpdateDecision::Accept { version: candidate_version.into() }),
+            false => Ok(UpdateDecision::Reject {
+                reason: format!("manifest {candidate_version:?} is not newer than current {current_version:?}"),
+            }),
+        }
+    }
+
     /// 签名构件 (文件/哈希/版本元数据)
     /// 兼容 minisign 签名格式: Ed25519(Blake2b-512(data)) + trusted_comment
     pub fn sign(
@@ -176,24 +265,9 @@ impl UpdaterSigner {
         // 1. 读取文件
         let data = std::fs::read(artifact_path).map_err(|e| SigningError::Io(e.to_string()))?;
 
-        // 2. 构造消息并签名
+        // 2. 构造消息并签名（密钥解码走共享 helper，与 sign_bytes 同一路）
         let message = Self::build_message(&data, version);
-
-        let sk_bytes = general_purpose::STANDARD.decode(&keypair.secret_key)
-            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
-        // 2026-09-29 审计修复（第二处编译错误后核实）：
-        // 1.0 里**只有 `Keypair` 实现 `Signer`**（keypair.rs:408），
-        // `SecretKey` 不实现 —— 签名必须同时持有公钥。
-        // 本函数的 `KeyPair` 结构里本就带 `public_key`，直接用；
-        // 早期我写「SecretKey 实现 Signer（签名不需公钥）」是**错的**。
-        let pk_bytes = general_purpose::STANDARD.decode(&keypair.public_key)
-            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
-        let signing_key = Keypair {
-            public: PublicKey::from_bytes(&pk_bytes)
-                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
-            secret: SecretKey::from_bytes(&sk_bytes)
-                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
-        };
+        let signing_key = Self::decode_keypair(keypair)?;
 
         let signature = signing_key.sign(&message);
 
@@ -455,5 +529,21 @@ mod tests {
         .unwrap();
         assert_eq!(v.version, "0.1.3");
         assert_eq!(v.platforms["windows-x86_64"].url, "https://example.com/a.exe");
+    }
+
+    #[test]
+    fn test_manifest_envelope_rejects_tamper_and_replay() {
+        // 信封闭环：签名(manifest字节 + 版本) → 篡改任一即拒；旧信封重放即拒。
+        let kp = UpdaterSigner::keygen("test").unwrap();
+        let manifest = br#"{"version":"1.2.0","platforms":{}}"#;
+        let sig = UpdaterSigner::sign_manifest(&kp, manifest, "1.2.0", "release 1.2.0").unwrap();
+        let d = UpdaterSigner::verify_manifest_envelope(&kp.public_key, manifest, &sig, "1.1.0", "1.2.0").unwrap();
+        assert_eq!(d, UpdateDecision::Accept { version: "1.2.0".into() });
+        // 篡改 manifest 字节 ⇒ 信封验签失败。
+        let d = UpdaterSigner::verify_manifest_envelope(&kp.public_key, br#"{"version":"9.9.9","platforms":{}}"#, &sig, "1.1.0", "1.2.0").unwrap();
+        assert!(matches!(d, UpdateDecision::Reject { .. }), "{d:?}");
+        // 旧信封在新版本机器上重放 ⇒ 密码学为真但版本裁决拒绝。
+        let d = UpdaterSigner::verify_manifest_envelope(&kp.public_key, manifest, &sig, "2.0.0", "1.2.0").unwrap();
+        assert!(matches!(d, UpdateDecision::Reject { .. }), "{d:?}");
     }
 }
