@@ -40,8 +40,9 @@ pub struct CommandSpec {
 }
 
 /// NoeCodex 侧静态命令目录: 后端命令名 → 功能描述
-/// 与 src-tauri main.rs 的 generate_handler 列表对齐维护。
-/// 此处是唯一静态清单; main.rs 注册仍由 Rust 编译器保证存在性。
+/// 历史注记：曾与 src-tauri main.rs 的 generate_handler 列表对齐维护；
+/// 该目录已随桌面端归档删除，现本清单即事实源（消费方：`nt-desktop validate/gen-client`）。
+/// 此处是唯一静态清单。
 pub fn tauri_catalog() -> Vec<CommandSpec> {
     use CommandBackend::Tauri;
     let mut v = Vec::new();

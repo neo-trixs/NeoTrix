@@ -8,6 +8,7 @@
 //! nt-desktop dev [--manifest <p>]                            # 校验+生成+跑 dev_command
 //! nt-desktop doctor                                          # 工具链 presence 报告
 //! nt-desktop keygen [--out-dir <dir>] [--comment C]          # 更新签名密钥对（需 --features desktop）
+//! nt-desktop check-update [--manifest <p>] [--platform P]    # 版本裁决（构件验签在安装时）
 //! ```
 //!
 //! 对位：mygo `init/dev/build/generate/doctor` + tinyjs `new/dev/build/publish`。
@@ -25,7 +26,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn usage() -> &'static str {
-    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)"
+    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor|keygen> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor\n  keygen [--out-dir <dir>] [--comment <text>] (needs --features desktop)\n  check-update [--manifest <path>] [--platform <p>]"
 }
 
 fn flag_value(argv: &[String], flag: &str) -> Option<String> {
@@ -338,7 +339,7 @@ body { font-family: system-ui, sans-serif; margin: 2rem; }
 
 const SKILL_TEMPLATE: &str = r#"---
 name: nt-desktop
-description: Build and modify nt-desktop apps — manifest-driven desktop authoring (init/validate/gen-client/build/dev/doctor). Use when working in a project with a desktop.toml, or when the user mentions nt-desktop, desktop.toml, or app UI scaffolding.
+description: Build and modify nt-desktop apps — manifest-driven desktop authoring (init/validate/gen-client/build/dev/doctor/keygen/check-update). Use when working in a project with a desktop.toml, or when the user mentions nt-desktop, desktop.toml, or app UI scaffolding.
 ---
 
 # Building nt-desktop apps
@@ -358,6 +359,7 @@ merged root → OS block → env; env displacing a file value is reported, never
 | dev loop | `nt-desktop dev` (validate + regenerate + run `dev_command` if set) |
 | toolchain report | `nt-desktop doctor` |
 | update signing keys | `nt-desktop keygen` (needs `--features desktop`; private key never committed) |
+| check for updates | `nt-desktop check-update` (version decision only; artifact crypto verified at install) |
 
 ## Project layout
 
@@ -633,6 +635,13 @@ fn cmd_keygen(argv: &[String]) -> Result<String, String> {
         serde_json::to_string_pretty(&kp).map_err(|e| format!("serialize key: {e}"))?,
     )
     .map_err(|e| format!("write {}: {e}", key_path.display()))?;
+    // 私钥文件 0600（纪律不能只停在文案里；非 unix 平台无此概念，跳过即如实缺席）。
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("chmod {}: {e}", key_path.display()))?;
+    }
     let info = PublicKeyInfo {
         public_key: kp.public_key.clone(),
         key_id: kp.key_id.clone(),
@@ -659,6 +668,63 @@ fn cmd_keygen(_argv: &[String]) -> Result<String, String> {
     Err("keygen 需要 --features desktop（签名器在 desktop 门后）；其他命令不受影响".to_string())
 }
 
+fn fetch_manifest_text(url: &str) -> Result<String, String> {
+    if let Some(path) = url.strip_prefix("file://") {
+        return std::fs::read_to_string(path).map_err(|e| format!("read {path}: {e}"));
+    }
+    if url.starts_with("https://") {
+        let resp = reqwest::blocking::get(url).map_err(|e| format!("fetch {url}: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!("fetch {url}: status {}", resp.status()));
+        }
+        return resp.text().map_err(|e| format!("read body: {e}"));
+    }
+    Err(format!("拒绝非 https/file 清单地址 {url:?}（防中间人降级）"))
+}
+
+/// 更新检查（只做版本裁决 + 定位构件；构件密码学验证在安装时由 `verify_update`
+/// 执行——此处不断言验过签，输出里明示）。
+fn cmd_check_update(argv: &[String]) -> Result<String, String> {
+    let (_root, m) = load_project(argv)?;
+    let u = m.updates.as_ref().ok_or("manifest 没有 [updates]，无处检查")?;
+    let url = u
+        .url
+        .as_ref()
+        .ok_or("只支持 updates.url（完整平台清单地址）；github 缩写尚未映射")?;
+    let text = fetch_manifest_text(url)?;
+    let v: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("清单 JSON 解析失败: {e}"))?;
+    let candidate = v
+        .get("version")
+        .and_then(|x| x.as_str())
+        .ok_or("清单缺 version 字段")?;
+    let cur = semver::Version::parse(&m.app.version)
+        .map_err(|e| format!("本地版本 {:?} 非 semver: {e}", m.app.version))?;
+    let cand = semver::Version::parse(candidate)
+        .map_err(|e| format!("远端版本 {candidate:?} 非 semver: {e}"))?;
+    let platform = flag_value(argv, "--platform");
+    let platforms = v.get("platforms");
+    if let Some(p) = &platform {
+        match platforms.and_then(|ps| ps.get(p)) {
+            Some(_) => {}
+            None => return Err(format!("清单无平台 {p:?}（有: {}）", platforms.map(|ps| ps.to_string()).unwrap_or_default())),
+        }
+    }
+    let artifact = platform
+        .as_ref()
+        .and_then(|p| platforms.and_then(|ps| ps.get(p)))
+        .and_then(|e| e.get("url"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("(未指定平台，用 --platform 看构件地址)");
+    if cand > cur {
+        Ok(format!(
+            "有更新: {cur} → {candidate}\n构件: {artifact}\n[note] 此处只做版本裁决；构件签名在安装时由 verify_update 验证"
+        ))
+    } else {
+        Ok(format!("已是最新: 本地 {}，远端 {candidate}", m.app.version))
+    }
+}
+
 fn run(argv: &[String]) -> Result<String, String> {
     match argv.first().map(String::as_str) {
         Some("init") => cmd_init(argv),
@@ -668,6 +734,7 @@ fn run(argv: &[String]) -> Result<String, String> {
         Some("dev") => cmd_dev(argv),
         Some("doctor") => cmd_doctor(),
         Some("keygen") => cmd_keygen(argv),
+        Some("check-update") => cmd_check_update(argv),
         _ => Err(usage().to_string()),
     }
 }
