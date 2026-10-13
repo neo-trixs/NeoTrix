@@ -21,6 +21,8 @@
 
 /// ACP 最小闭环（H5.2：stdio JSON-RPC 子进程形态；方法/通知见模块头）。
 pub mod nt_acp;
+/// 舰队免疫纯层（antibody 吸收：指纹/脱敏/失败规则/认领/配额/审查门）。
+pub mod nt_antibody;
 pub mod nt_agent;
 pub mod nt_agent_home;
 pub mod nt_assembly_audit;
