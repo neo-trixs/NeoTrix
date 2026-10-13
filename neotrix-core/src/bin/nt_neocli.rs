@@ -375,6 +375,8 @@ fn cmd_run(
             "line (nt_stdin_human)"
         }
     );
+    // E5b 余量：展示有效预设（人类路径；执行约束在后端，见 ConfigAction 文档）。
+    println!("  preset     {}", preset_label_for(&default_config_path()));
 
     let mut child = std::process::Command::new(backend);
     child.arg(goal);
@@ -419,6 +421,15 @@ fn cmd_exec(
         return Err(anyhow!(
             "需要提示词来源三选一：位置参数 PROMPT / --file <path> / --pipe"
         ));
+    }
+
+    // E5b 余量：人类路径展示有效预设；`--json` 时绝对静默
+    // （后端独占 stdout，机器契约不可污染 —— 上轮验收约束）。
+    if !json {
+        println!(
+            "neocli exec → {backend}：preset={}",
+            preset_label_for(&default_config_path())
+        );
     }
 
     let mut child = std::process::Command::new(backend);
@@ -922,6 +933,20 @@ fn cmd_doctor() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// 有效预设标签（供 run/exec 预amble 展示）。
+///
+/// 缺文件／坏文件／未配置 ⇒ `"(unset)"`（静默回落；诊断归 `config` 命令，
+/// 预amble 不抢戏）。`--json` 路径**不得**调本函数（机器输出纯净约束）。
+fn preset_label_for(path: &std::path::Path) -> String {
+    match load_config(path) {
+        Ok(f) => match apply_preset(&f) {
+            (Some(p), _) => p.key().to_string(),
+            (None, _) => "(unset)".to_string(),
+        },
+        Err(_) => "(unset)".to_string(),
+    }
+}
+
 /// neocli.toml 默认路径（与 `NeoTrixConfig::path` 同目录惯例：`~/.config/neotrix/`）。
 ///
 /// 路径解析在 bin 侧（已有 `dirs`），crate 只认 `&Path`（可测性）。
@@ -1183,6 +1208,20 @@ mod tests {
         assert!(cmd_config_set_preset(&p, "standard").is_ok());
         let back = nt_neocli_rules::load_config(&p).expect("reload");
         assert_eq!(back.preset.as_deref(), Some("standard"));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn preset_label_for_paths() {
+        // E5b 展示函数三态（临时路径，不碰家目录）。
+        let missing = tmp_cfg("label-missing");
+        let _ = std::fs::remove_file(&missing);
+        assert_eq!(preset_label_for(&missing), "(unset)");
+        let p = tmp_cfg("label-plan");
+        std::fs::write(&p, "[permissions]\npreset = \"plan\"\n").expect("seed");
+        assert_eq!(preset_label_for(&p), "plan");
+        std::fs::write(&p, "[keymap\nbroken").expect("seed broken");
+        assert_eq!(preset_label_for(&p), "(unset)", "坏文件静默回落");
         let _ = std::fs::remove_file(&p);
     }
 
