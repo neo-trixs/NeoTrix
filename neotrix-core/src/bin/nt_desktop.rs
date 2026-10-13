@@ -1,0 +1,637 @@
+//! # nt-desktop — 桌面应用 authoring 入口（mygo `mygo` CLI + tinyjs `tinyjs` CLI 对位）
+//!
+//! ```text
+//! nt-desktop init <dir> [--template web|service] [--name N]  # 脚手架（含技能文件）
+//! nt-desktop validate [--manifest <path>]                    # 目录+manifest+交叉校验
+//! nt-desktop gen-client [--manifest <p>] [--out <p>] [--all] # 生成 TS 客户端
+//! nt-desktop build [--manifest <p>] [--out <dir>]            # 校验+生成+装配 stage
+//! nt-desktop dev [--manifest <p>]                            # 校验+生成+跑 dev_command
+//! nt-desktop doctor                                          # 工具链 presence 报告
+//! ```
+//!
+//! 对位：mygo `init/dev/build/generate/doctor` + tinyjs `new/dev/build/publish`。
+//! fail-closed：校验红即停；缺工具只记 note 跳过（mygo distribution 自述行为），
+//! 永不伪造产物。退出码：0 成功 / 1 参数、校验、执行或写盘失败（`doctor` 只报告，恒 0）。
+//!
+//! 落账见 `docs/architecture/ABSORPTION-MYGO-2026-10-13.md` §7。
+
+use neotrix::l1_action::nt_io::nt_io_plugin::nt_desktop_shell::{
+    load_manifest, resolve_manifest, validate_manifest, validate_manifest_files, NtClientGen,
+    NtDesktopAppManifest,
+};
+use neotrix::unified_cmd::{render_ts_client, tauri_catalog, validate_catalog, CommandSpec};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+fn usage() -> &'static str {
+    "用法: nt-desktop <init|validate|gen-client|build|dev|doctor> [选项]\n  init <dir> [--template web|service] [--name N] [--identifier ID]\n  validate [--manifest <path>]\n  gen-client [--manifest <path>] [--out <path>] [--all]\n  build [--manifest <path>] [--out <dir>]\n  dev [--manifest <path>]\n  doctor"
+}
+
+fn flag_value(argv: &[String], flag: &str) -> Option<String> {
+    argv.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone())
+}
+
+fn has_flag(argv: &[String], flag: &str) -> bool {
+    argv.iter().any(|a| a == flag)
+}
+
+fn default_manifest_path() -> PathBuf {
+    PathBuf::from("desktop.toml")
+}
+
+/// 读 manifest：`--manifest` 显式优先，否则 `./desktop.toml`。
+/// 返回（项目根目录，manifest）。
+fn load_project(argv: &[String]) -> Result<(PathBuf, NtDesktopAppManifest), String> {
+    let path = flag_value(argv, "--manifest")
+        .map(PathBuf::from)
+        .unwrap_or_else(default_manifest_path);
+    let m = load_manifest(&path)?;
+    let root = path
+        .parent()
+        .map(|p| {
+            if p.as_os_str().is_empty() {
+                PathBuf::from(".")
+            } else {
+                p.to_path_buf()
+            }
+        })
+        .unwrap_or_else(|| PathBuf::from("."));
+    Ok((root, m))
+}
+
+/// 交叉校验：manifest.commands ⊆ 目录名。未知即漂移（mygo `notBound` 的 authoring 时形态）。
+fn cross_check(m: &NtDesktopAppManifest, catalog: &[CommandSpec]) -> Vec<String> {
+    let known: HashSet<&str> = catalog.iter().map(|s| s.name.as_str()).collect();
+    m.commands
+        .iter()
+        .filter(|c| !known.contains(c.as_str()))
+        .map(|c| format!("manifest command {c:?} is not in the command catalog (drift)"))
+        .collect()
+}
+
+/// 目录 + manifest + 交叉的全量校验；返回 manifest（供后续步骤复用）。
+fn full_validate(root: &Path, m: &NtDesktopAppManifest) -> Result<(), String> {
+    let mut errors = validate_catalog();
+    errors.extend(validate_manifest(m).errors);
+    errors.extend(cross_check(m, &tauri_catalog()));
+    if !errors.is_empty() {
+        return Err(format!(
+            "validate 失败 ({}):\n- {}",
+            errors.len(),
+            errors.join("\n- ")
+        ));
+    }
+    for n in validate_manifest(m).notes {
+        println!("[note] {n}");
+    }
+    for n in validate_manifest_files(m, root) {
+        println!("[note] {n}");
+    }
+    Ok(())
+}
+
+/// gen-client 写盘目标：`--out` 显式 > manifest frontend.bindings > 报错。
+fn bindings_target(
+    argv: &[String],
+    root: &Path,
+    m: &NtDesktopAppManifest,
+) -> Result<PathBuf, String> {
+    if let Some(o) = flag_value(argv, "--out") {
+        return Ok(PathBuf::from(o));
+    }
+    if let Some(f) = &m.frontend {
+        if let Some(b) = &f.bindings {
+            return Ok(root.join(b));
+        }
+    }
+    Err("gen-client 需要 --out <path>（manifest 里也没有 frontend.bindings）".to_string())
+}
+
+fn cmd_validate(argv: &[String]) -> Result<String, String> {
+    // 无 --manifest 且默认 desktop.toml 不存在：只校验全局目录（纯 authoring 门）。
+    if flag_value(argv, "--manifest").is_none() && !default_manifest_path().exists() {
+        let errors = validate_catalog();
+        return if errors.is_empty() {
+            Ok(format!(
+                "validate 通过（无 manifest，只校验全局目录）: {} 条命令",
+                tauri_catalog().len()
+            ))
+        } else {
+            Err(format!(
+                "validate 失败 ({}):\n- {}",
+                errors.len(),
+                errors.join("\n- ")
+            ))
+        };
+    }
+    let (root, m) = load_project(argv)?;
+    full_validate(&root, &m)?;
+    Ok(format!(
+        "validate 通过: {} 条命令, {} 窗口",
+        tauri_catalog().len(),
+        m.window.len()
+    ))
+}
+
+fn cmd_gen_client(argv: &[String]) -> Result<String, String> {
+    let catalog = tauri_catalog();
+    let (specs, target): (Vec<CommandSpec>, PathBuf) = match load_project(argv) {
+        Ok((root, m)) => {
+            let cross = cross_check(&m, &catalog);
+            if !cross.is_empty() {
+                return Err(format!(
+                    "gen-client 拒绝（manifest 漂移）:\n- {}",
+                    cross.join("\n- ")
+                ));
+            }
+            let specs = if has_flag(argv, "--all") {
+                catalog.clone()
+            } else {
+                let want: HashSet<&str> = m.commands.iter().map(|s| s.as_str()).collect();
+                catalog
+                    .into_iter()
+                    .filter(|s| want.contains(s.name.as_str()))
+                    .collect()
+            };
+            (specs, bindings_target(argv, &root, &m)?)
+        }
+        Err(_) => {
+            let out = flag_value(argv, "--out").ok_or("gen-client 需要 --out <path>")?;
+            (catalog, PathBuf::from(out))
+        }
+    };
+    let client = render_ts_client(&specs);
+    let changed = NtClientGen::write_if_changed(&target, &client)?;
+    if changed {
+        Ok(format!(
+            "已写入: {} ({} 条命令, {} 字节)",
+            target.display(),
+            specs.len(),
+            client.len()
+        ))
+    } else {
+        Ok(format!("无变化，未写盘: {}", target.display()))
+    }
+}
+
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ""]
+    } else {
+        &[""]
+    };
+    for dir in std::env::var_os("PATH")
+        .map(|v| std::env::split_paths(&v).collect::<Vec<_>>())
+        .unwrap_or_default()
+    {
+        for ext in exts {
+            let p = dir.join(format!("{name}{ext}"));
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn run_shell(cmd: &str, dir: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    let mut child_cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.arg("/C").arg(cmd);
+        c
+    };
+    #[cfg(not(windows))]
+    let mut child_cmd = {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg(cmd);
+        c
+    };
+    let status = child_cmd
+        .current_dir(dir)
+        .status()
+        .map_err(|e| format!("执行失败 {cmd:?}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("命令退出码非 0 {cmd:?}: {status}"))
+    }
+}
+
+fn check_png_magic(path: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("读 icon {}: {e}", path.display()))?;
+    const PNG_MAGIC: &[u8] = &[137, 80, 78, 71, 13, 10, 26, 10];
+    if bytes.len() >= 8 && bytes[..8] == *PNG_MAGIC {
+        Ok(())
+    } else {
+        Err(format!("icon {} 不是有效 PNG", path.display()))
+    }
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<usize, String> {
+    let mut n = 0;
+    std::fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {e}", dst.display()))?;
+    let entries = std::fs::read_dir(src).map_err(|e| format!("read_dir {}: {e}", src.display()))?;
+    for e in entries {
+        let e = e.map_err(|e| format!("entry: {e}"))?;
+        let from = e.path();
+        let to = dst.join(e.file_name());
+        if from.is_dir() {
+            n += copy_dir_recursive(&from, &to)?;
+        } else {
+            std::fs::copy(&from, &to).map_err(|e| format!("copy {}: {e}", from.display()))?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+// ─── init 脚手架 ───
+
+const MANIFEST_TEMPLATE: &str = r#"# 注意 TOML 语义：根键（commands/plugins）必须写在任何 [表头] 之前，
+# 否则会被吞进上一个表（deny_unknown_fields 会直接报错，见回归测试）。
+commands = ["window_close", "read_clipboard", "write_clipboard"]
+
+plugins = ["desktop-shell"]
+
+[app]
+name = "{{NAME}}"
+identifier = "{{IDENTIFIER}}"
+version = "0.1.0"
+
+[frontend]
+dir = "frontend"
+bindings = "frontend/src/nt_client.ts"
+
+[[window]]
+name = "main"
+url = "/"
+width = 1200
+height = 800
+"#;
+
+const MANIFEST_TEMPLATE_SERVICE: &str = r#"# 根键在任何 [表头] 之前（TOML 表连续性，见 web 模板注释）。
+commands = []
+
+plugins = ["desktop-shell"]
+
+[app]
+name = "{{NAME}}"
+identifier = "{{IDENTIFIER}}"
+version = "0.1.0"
+"#;
+
+const FRONTEND_INDEX: &str = r#"<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>{{NAME}}</title>
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<main>
+<h1>{{NAME}}</h1>
+<button id="hello">Hello</button>
+<pre id="out"></pre>
+</main>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>
+"#;
+
+const FRONTEND_MAIN: &str = r##"import { window_close, read_clipboard, write_clipboard } from "./nt_client";
+
+// nt_client.ts 由 `nt-desktop gen-client` 生成，不要手改。
+// 运行环境由宿主提供 window.nt（invoke 桥）；普通浏览器里打开本页时调用会失败——
+// 这是预期的：先有宿主，再有页面（fail-closed 落到调用方）。
+declare const window: any;
+
+async function call(name: string, ...args: unknown[]): Promise<unknown> {
+  if (typeof window.nt?.invoke !== "function") {
+    throw new Error(`no host bridge (window.nt.invoke); open this page in the app window`);
+  }
+  return window.nt.invoke(name, ...args);
+}
+
+document.querySelector("#hello")?.addEventListener("click", async () => {
+  const out = document.querySelector("#out");
+  try {
+    await write_clipboard("hello from {{NAME}}");
+    const text = await read_clipboard();
+    if (out) out.textContent = String(text);
+  } catch (e) {
+    if (out) out.textContent = `bridge unavailable: ${e}`;
+  }
+});
+
+document.querySelector("#bye")?.addEventListener("click", async () => {
+  await call("window_close");
+});
+
+export { window_close, read_clipboard, write_clipboard };
+"##;
+
+const FRONTEND_STYLE: &str = r#":root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; margin: 2rem; }
+"#;
+
+const SKILL_TEMPLATE: &str = r#"---
+name: nt-desktop
+description: Build and modify nt-desktop apps — manifest-driven desktop authoring (init/validate/gen-client/build/dev/doctor). Use when working in a project with a desktop.toml, or when the user mentions nt-desktop, desktop.toml, or app UI scaffolding.
+---
+
+# Building nt-desktop apps
+
+`desktop.toml` is the single source of truth: app identity, windows, the explicit
+command list, plugins, updates, and per-OS overrides (`[os.macos/windows/linux]`,
+merged root → OS block → env; env displacing a file value is reported, never silent).
+
+## Commands (only these exist — do not invent others)
+
+| doing | run |
+|---|---|
+| check everything | `nt-desktop validate` |
+| regenerate the TS client | `nt-desktop gen-client` (subset of manifest `commands`; `--all` for full catalog) |
+| scaffold a new app | `nt-desktop init <dir> [--template web\|service]` |
+| stage a build | `nt-desktop build` |
+| dev loop | `nt-desktop dev` (validate + regenerate + run `dev_command` if set) |
+| toolchain report | `nt-desktop doctor` |
+
+## Project layout
+
+```
+desktop.toml          manifest (minimal closed set; full fields are validated, not required)
+frontend/             page folder (web template only): index.html + src/main.ts + src/nt_client.ts (generated)
+.agents/skills/nt-desktop/SKILL.md   this file
+out/                  build staging (generated, gitignored)
+```
+
+## Rules
+
+- Red `validate` blocks everything: fix the manifest/catalog first, never `--all` around drift.
+- `commands` are explicit names, never globs (`*` is rejected) — pages can only call what is listed.
+- Missing tools are reported as skipped notes, never faked into success.
+- The generated client (`nt_client.ts`) is never hand-edited; regenerate it.
+"#;
+
+const README_TEMPLATE: &str = r#"# {{NAME}}
+
+nt-desktop 脚手架应用（`nt-desktop init` 生成）。
+
+```sh
+nt-desktop validate     # 校验 manifest + 命令目录
+nt-desktop gen-client   # 重新生成 frontend/src/nt_client.ts
+nt-desktop dev          # 校验 + 生成 + 跑 dev_command（若配了）
+nt-desktop build        # 装配 out/ stage（缺的平台工具只记 note 跳过）
+```
+
+`desktop.toml` 是唯一事实源；`.agents/skills/nt-desktop/SKILL.md` 是 agent 维护纪律。
+"#;
+
+const GITIGNORE_TEMPLATE: &str = "out/\n*.log\n.DS_Store\n";
+
+fn sanitize_ident(s: &str) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn cmd_init(argv: &[String]) -> Result<String, String> {
+    let dir = argv
+        .get(1)
+        .ok_or("init 需要 <dir>\n用法: nt-desktop init <dir> [--template web|service] [--name N]")?
+        .clone();
+    let template = flag_value(argv, "--template").unwrap_or_else(|| "web".to_string());
+    if template != "web" && template != "service" {
+        return Err(format!("未知模板 {template:?}（web|service）"));
+    }
+    let root = PathBuf::from(&dir);
+    if root.exists() {
+        let is_empty = root
+            .read_dir()
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(false);
+        if !is_empty {
+            return Err(format!("目录 {} 已存在且非空", root.display()));
+        }
+    }
+    let default_name = Path::new(&dir)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "myapp".to_string());
+    let name = flag_value(argv, "--name").unwrap_or(default_name);
+    let identifier = flag_value(argv, "--identifier")
+        .unwrap_or_else(|| format!("com.neotrix.{}", sanitize_ident(&name)));
+    let fill = |s: &str| {
+        s.replace("{{NAME}}", &name)
+            .replace("{{IDENTIFIER}}", &identifier)
+    };
+
+    std::fs::create_dir_all(&root).map_err(|e| format!("mkdir {}: {e}", root.display()))?;
+    let write = |rel: &str, content: &str| -> Result<(), String> {
+        let p = root.join(rel);
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("mkdir {}: {e}", d.display()))?;
+        }
+        std::fs::write(&p, content).map_err(|e| format!("write {}: {e}", p.display()))
+    };
+    write(
+        "desktop.toml",
+        &fill(if template == "web" {
+            MANIFEST_TEMPLATE
+        } else {
+            MANIFEST_TEMPLATE_SERVICE
+        }),
+    )?;
+    write(".agents/skills/nt-desktop/SKILL.md", SKILL_TEMPLATE)?;
+    write("README.md", &fill(README_TEMPLATE))?;
+    write(".gitignore", GITIGNORE_TEMPLATE)?;
+    if template == "web" {
+        write("frontend/index.html", &fill(FRONTEND_INDEX))?;
+        write("frontend/src/main.ts", &fill(FRONTEND_MAIN))?;
+        write("frontend/src/style.css", FRONTEND_STYLE)?;
+    }
+    // init 即闭环：脚手架必须当场 validate + 生成客户端（tinyjs "最小闭合集"）。
+    let m = load_manifest(&root.join("desktop.toml"))?;
+    full_validate(&root, &m)?;
+    let specs = {
+        let catalog = tauri_catalog();
+        let want: HashSet<&str> = m.commands.iter().map(|s| s.as_str()).collect();
+        catalog
+            .into_iter()
+            .filter(|s| want.contains(s.name.as_str()))
+            .collect::<Vec<_>>()
+    };
+    if m.frontend
+        .as_ref()
+        .and_then(|f| f.bindings.clone())
+        .is_some()
+    {
+        let target = root.join(
+            m.frontend
+                .as_ref()
+                .and_then(|f| f.bindings.clone())
+                .unwrap(),
+        );
+        let client = render_ts_client(&specs);
+        NtClientGen::write_if_changed(&target, &client)?;
+    }
+    Ok(format!(
+        "init 完成: {}（模板 {template}，{} 条命令已生成客户端）",
+        root.display(),
+        specs.len()
+    ))
+}
+
+fn cmd_build(argv: &[String]) -> Result<String, String> {
+    let (root, m) = load_project(argv)?;
+    full_validate(&root, &m)?;
+    let resolved = resolve_manifest(&m, std::env::consts::OS);
+    for d in &resolved.displaced {
+        println!("[env] {d}");
+    }
+    let name = &resolved.merged.name;
+    let version = &resolved.merged.version;
+    // 客户端进项目（前端构建的前置，如 mygo build 先 generate）。
+    if let Some(f) = &m.frontend {
+        if let Some(b) = &f.bindings {
+            let catalog = tauri_catalog();
+            let want: HashSet<&str> = m.commands.iter().map(|s| s.as_str()).collect();
+            let specs: Vec<CommandSpec> = catalog
+                .into_iter()
+                .filter(|s| want.contains(s.name.as_str()))
+                .collect();
+            let target = root.join(b);
+            let client = render_ts_client(&specs);
+            NtClientGen::write_if_changed(&target, &client)?;
+        }
+        if let Some(build_cmd) = &f.build_command {
+            println!("[build] 运行前端构建: {build_cmd}");
+            run_shell(
+                build_cmd,
+                &root.join(f.dir.as_deref().unwrap_or("frontend")),
+            )?;
+        }
+    }
+    // stage 装配。
+    let out_base = flag_value(argv, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("out"));
+    let stage = out_base.join(format!("{name}-{version}"));
+    std::fs::create_dir_all(&stage).map_err(|e| format!("mkdir {}: {e}", stage.display()))?;
+    let mut staged = 0;
+    std::fs::copy(root.join("desktop.toml"), stage.join("desktop.toml"))
+        .map_err(|e| format!("stage manifest: {e}"))?;
+    staged += 1;
+    let resolved_json = serde_json::to_string_pretty(&serde_json::json!({
+        "name": resolved.merged.name,
+        "identifier": resolved.merged.identifier,
+        "version": resolved.merged.version,
+        "icon": resolved.merged.icon,
+        "windows": resolved.merged.windows.len(),
+        "commands": resolved.merged.commands,
+        "displaced": resolved.displaced,
+    }))
+    .map_err(|e| format!("resolved json: {e}"))?;
+    std::fs::write(stage.join("manifest.resolved.json"), &resolved_json)
+        .map_err(|e| format!("stage resolved: {e}"))?;
+    staged += 1;
+    if root.join("resources").exists() {
+        staged += copy_dir_recursive(&root.join("resources"), &stage.join("resources"))?;
+    }
+    if let Some(f) = &m.frontend {
+        if let Some(dist) = &f.dist {
+            let dist_dir = root.join(dist);
+            if dist_dir.exists() {
+                staged += copy_dir_recursive(&dist_dir, &stage.join("frontend"))?;
+            } else {
+                println!("[note] frontend.dist {dist:?} 不存在，未装配（先跑前端构建）");
+            }
+        }
+    }
+    // icon 真检查（显式声明即承诺：坏文件即错，不记 note）。
+    if let Some(icon) = &resolved.merged.icon {
+        check_png_magic(&root.join(icon))?;
+        staged += 1;
+    }
+    // 平台打包：只做工具链探测 + 诚实 note（mygo 的 "skipped with a note"）。
+    for (platform, tool) in [
+        ("macOS dmg", "hdiutil"),
+        ("Windows installer", "makensis"),
+        ("Debian package", "dpkg-deb"),
+        ("Tauri bundle", "tauri"),
+    ] {
+        if find_on_path(tool).is_some() {
+            println!("[note] {platform}: 工具 {tool} 在位，原生打包尚未接线——仅 stage（见吸收文档 §7 路线图）");
+        } else {
+            println!("[note] {platform}: 跳过（缺工具 {tool}）");
+        }
+    }
+    Ok(format!(
+        "build stage 完成: {}（{} 个文件/目录）",
+        stage.display(),
+        staged
+    ))
+}
+
+fn cmd_dev(argv: &[String]) -> Result<String, String> {
+    let (root, m) = load_project(argv)?;
+    full_validate(&root, &m)?;
+    // 先生成客户端（mygo dev 每次都 regenerate）。
+    let target = bindings_target(argv, &root, &m)?;
+    let catalog = tauri_catalog();
+    let want: HashSet<&str> = m.commands.iter().map(|s| s.as_str()).collect();
+    let specs: Vec<CommandSpec> = catalog
+        .into_iter()
+        .filter(|s| want.contains(s.name.as_str()))
+        .collect();
+    NtClientGen::write_if_changed(&target, &render_ts_client(&specs))?;
+    match m.frontend.as_ref().and_then(|f| f.dev_command.clone()) {
+        Some(cmd) => {
+            println!("[dev] 运行: {cmd}");
+            run_shell(&cmd, &root)?;
+            Ok("dev 命令结束".to_string())
+        }
+        None => Ok(format!(
+            "dev 就绪（无 dev_command，客户端已生成: {}）",
+            target.display()
+        )),
+    }
+}
+
+fn cmd_doctor() -> Result<String, String> {
+    let mut lines = Vec::new();
+    for tool in [
+        "cargo", "node", "bun", "npx", "gh", "hdiutil", "makensis", "dpkg-deb", "tauri",
+    ] {
+        match find_on_path(tool) {
+            Some(p) => lines.push(format!("ok      {tool} ({})", p.display())),
+            None => lines.push(format!("missing   {tool}")),
+        }
+    }
+    Ok(lines.join("\n"))
+}
+
+fn run(argv: &[String]) -> Result<String, String> {
+    match argv.first().map(String::as_str) {
+        Some("init") => cmd_init(argv),
+        Some("validate") => cmd_validate(argv),
+        Some("gen-client") => cmd_gen_client(argv),
+        Some("build") => cmd_build(argv),
+        Some("dev") => cmd_dev(argv),
+        Some("doctor") => cmd_doctor(),
+        _ => Err(usage().to_string()),
+    }
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    match run(&argv) {
+        Ok(msg) => println!("{msg}"),
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    }
+}

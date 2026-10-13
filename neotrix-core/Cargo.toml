@@ -89,6 +89,13 @@ path = "src/bin/nt_neocli.rs"
 name = "ntcode"
 path = "src/bin/ntcode.rs"
 
+# 桌面应用 authoring 入口 (2026-10-13 吸收 egoist/mygo：`mygo generate` 对应物)。
+# validate 走统一命令目录校验；gen-client 由目录渲染 TS 客户端（不变不写盘）。
+# 落账见 docs/architecture/ABSORPTION-MYGO-2026-10-13.md §7。
+[[bin]]
+name = "nt-desktop"
+path = "src/bin/nt_desktop.rs"
+
 [[bin]]
 name = "nt-train-export"
 path = "src/bin/nt_train_export.rs"

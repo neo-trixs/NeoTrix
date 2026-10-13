@@ -201,6 +201,9 @@ pub fn builtin_capability_plugins() -> Vec<Box<dyn Plugin>> {
     for s in sources {
         out.push(Box::new(SourcePlugin::new(s)) as Box<dyn Plugin>);
     }
+    // 桌面壳能力插件（mygo 熔炼：`nt_desktop_shell`）：随同一生产批量进入
+    // `global_registry`（`bin/ntcode.rs:229`），消费侧按 capability="desktop_shell" 取回。
+    out.extend(super::nt_desktop_shell::builtin_desktop_shell_plugins());
     out
 }
 
@@ -262,6 +265,19 @@ mod tests {
             list.iter().map(|p| p.name()).collect();
         assert!(names.contains("opencode-zen"));
         assert!(names.contains("cli-free"));
+    }
+
+    /// R-P79 接线判据：mygo 熔炼的桌面壳插件必须随同一生产批量进入注册表。
+    /// 删掉 `builtin_capability_plugins` 里的 `extend` 即红（门先证明自己能红）。
+    #[test]
+    fn builtin_plugins_include_desktop_shell() {
+        let list = builtin_capability_plugins();
+        let shells: Vec<&str> = list
+            .iter()
+            .filter(|p| p.capability() == "desktop_shell")
+            .map(|p| p.name())
+            .collect();
+        assert_eq!(shells, vec!["desktop-shell"]);
     }
 
     #[test]

@@ -6,6 +6,7 @@ pub mod registry;
 pub mod builtin;
 pub mod plugin_system;
 pub mod capability_plugins;
+pub mod nt_desktop_shell;
 #[cfg(feature = "sandbox")]
 pub mod wasm;
 
