@@ -56,6 +56,7 @@ pub mod nt_core;
 pub mod nt_cost;
 pub mod nt_daemon;
 pub mod nt_determinism;
+pub mod nt_dsh_capability;
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;
@@ -66,6 +67,8 @@ pub mod nt_export;
 pub mod nt_git;
 pub mod nt_governance;
 pub mod nt_http_engine;
+/// 本机身份编码 + 分发确权 + 中继互认（D-c：每机唯一身份，委托深度恒 1）。
+pub mod nt_identity;
 pub mod nt_llama;
 pub mod nt_memory;
 pub mod nt_mcp_bridge;
