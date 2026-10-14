@@ -8,5 +8,5 @@
 #   `'^      "id":'`（6 空格）恰好 83 条，而 4 空格的 `"id":` 是 _schema 的字段说明
 #   —— 缩进即判据，换缩进会静默多数/少数。
 AGENTS.md	（(\d+) 条索引	.neotrix/task-index.json	count:^      "id":	task-index 真实条数；本门抓过一次 75→79→82→83 连续漂
-docs/plans/_TEMPLATE.md	既有 (\d+) 件工件	scripts/artifact-chain-baseline.txt	count:^docs/plans/	棘轮基线里的存量件数
-docs/plans/_TEMPLATE.md	`docs/plans/` \| \*\*(\d+) 件\*\*	scripts/artifact-chain-baseline.txt	count:^docs/plans/	同上，§0 缺口表那一处
+docs/plans/_TEMPLATE.md	既有 (\d+) 件工件	plugins/scripts/artifact-chain-baseline.txt	count:^docs/plans/	棘轮基线里的存量件数
+docs/plans/_TEMPLATE.md	`docs/plans/` \| \*\*(\d+) 件\*\*	plugins/scripts/artifact-chain-baseline.txt	count:^docs/plans/	同上，§0 缺口表那一处

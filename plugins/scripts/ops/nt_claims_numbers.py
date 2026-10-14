@@ -59,8 +59,23 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REGISTRY = os.path.join(REPO, "scripts", "claims-numbers.tsv")
+def _repo_root() -> str:
+    # 2026-10-14 迁移修复：本文件曾住 `scripts/ops/`（×3 即仓库根），现住
+    # `plugins/scripts/ops/`。按深度数 dirname 下次搬家会再断 ⇒ 改按
+    # marker（`neotrix-core/src`）向上爬（与 nt_orphan_dir.py 同法）。
+    here = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        if os.path.isdir(os.path.join(here, "neotrix-core", "src")):
+            return here
+        parent = os.path.dirname(here)
+        if parent == here:
+            break
+        here = parent
+    return here
+
+
+REPO = _repo_root()
+REGISTRY = os.path.join(REPO, "plugins", "scripts", "claims-numbers.tsv")
 
 # ── 路径白名单：只允许这三类被引用文件 ─────────────────────────────
 #   理由：claims 数字的价值在于「数字来自某个可复算的源」。若允许引用
