@@ -1558,6 +1558,17 @@ fn record_output_governance(
     ))
 }
 
+/// 插件名后果性判定（B2）：标识符精确或 `verb_`/`verb-` 前缀匹配，大小写不敏感。
+/// 不用子串（E5 自由文本域的匹配法在此会误伤 `sender` 类名）。
+/// 动词表唯一真源见 `neotrix_types::core::nt_core_approval::CONSEQUENTIAL_VERBS`。
+fn is_consequential_plugin(name: &str) -> bool {
+    use neotrix_types::core::nt_core_approval::CONSEQUENTIAL_VERBS;
+    let lower = name.to_ascii_lowercase();
+    CONSEQUENTIAL_VERBS.iter().any(|v| {
+        lower == *v || lower.starts_with(&format!("{v}_")) || lower.starts_with(&format!("{v}-"))
+    })
+}
+
 fn gate(
     config: &NeobotConfig,
     actor: Actor,
@@ -1656,6 +1667,44 @@ fn gate(
             ));
         }
     }
+    // B2（后果性插件提级）：base 与 operator extra_deny 之后仍为 Allow，
+    // 但插件名后果性 ⇒ 提级为 Ask。位置必须在 extra_deny 之后：
+    // operator 的 Deny 不得被降级为 Ask（与 1637 行注释同向）。
+    // Ask 在 headless 下按既有语义跳过执行并留可见信息（1142 行），
+    // 有人值守时交人决。E5 同源动词表在此用标识符匹配，见 helper 文档。
+    // （`matches!` 只做瞬时借用，`decision` 的移动发生在之后，无借用冲突。）
+    let escalate = matches!(decision, PolicyDecision::Allow)
+        && matches!(&call.name, crate::nt_types::ToolName::Plugin(name) if is_consequential_plugin(name));
+    let (decision, rule) = if escalate {
+        (
+            PolicyDecision::Ask {
+                rule: "consequential-tool".to_string(),
+                reason: "plugin name matches consequential verbs; requires approval".to_string(),
+            },
+            Some("consequential-tool".to_string()),
+        )
+    } else {
+        (decision, rule)
+    };
+    // B2（后果性插件提级）：base 与 operator extra_deny 之后仍为 Allow，
+    // 但插件名后果性 ⇒ 提级为 Ask。位置必须在 extra_deny 之后：
+    // operator 的 Deny 不得被降级为 Ask（与 1637 行注释同向）。
+    // Ask 在 headless 下按既有语义跳过执行并留可见信息（1142 行），
+    // 有人值守时交人决。E5 同源动词表在此用标识符匹配，见 helper 文档。
+    // （`matches!` 只做瞬时借用，`decision` 的移动发生在之后，无借用冲突。）
+    let escalate = matches!(decision, PolicyDecision::Allow)
+        && matches!(&call.name, crate::nt_types::ToolName::Plugin(name) if is_consequential_plugin(name));
+    let (decision, rule) = if escalate {
+        (
+            PolicyDecision::Ask {
+                rule: "consequential-tool".to_string(),
+                reason: "plugin name matches consequential verbs; requires approval".to_string(),
+            },
+            Some("consequential-tool".to_string()),
+        )
+    } else {
+        (decision, rule)
+    };
     Ok((decision, rule))
 }
 
@@ -3084,6 +3133,17 @@ mod tests {
     /// 而这些既有用例验的是别的东西 —— 它们的**断言一个字都不改**）。
     fn live_stop() -> super::StopToken {
         super::StopToken::new()
+    }
+
+    #[test]
+    fn consequential_plugin_matching() {
+        // B2：精确/前缀命中，大小写不敏感；`sender` 类词不得误伤。
+        for hit in ["deploy", "DEPLOY", "deploy_prod", "send-email", "pay", "authorize_sso"] {
+            assert!(super::is_consequential_plugin(hit), "{hit} 应命中");
+        }
+        for miss in ["sender", "sendgrid_info", "read_file", "list", "payment"] {
+            assert!(!super::is_consequential_plugin(miss), "{miss} 不得误伤");
+        }
     }
 
     // ── M4：DSH 能力面的三条硬门 ────────────────────────────────────────────────

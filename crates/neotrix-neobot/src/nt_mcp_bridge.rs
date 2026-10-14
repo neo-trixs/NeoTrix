@@ -137,6 +137,116 @@ pub fn manifest_drifted(baseline_fp: &str, tools: &[McpListedTool]) -> bool {
     manifest_fingerprint(tools) != baseline_fp
 }
 
+/// 清单基线文件名（data_dir 下，与 mcp.json 同目录）。
+/// 选文件不选 kv 库：`readiness()` 在开库前调用，文件是唯一可用存储。
+const FINGERPRINT_BASELINE_FILE: &str = "mcp_fingerprints.json";
+
+/// 基线条目：指纹 + 排序后的工具名（后者用于报 added/removed）。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct BaselineEntry {
+    fingerprint: String,
+    tools: Vec<String>,
+}
+
+/// 漂移发现。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DriftKind {
+    /// 基线无此 server（首次见面）。
+    NewServer,
+    /// 配置里没了但基线有（下线或改名）。
+    RemovedServer,
+    /// 同名 server 工具集合/契约变了。
+    ToolsChanged { added: Vec<String>, removed: Vec<String> },
+}
+
+/// 一条漂移发现。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DriftFinding {
+    pub server: String,
+    pub kind: DriftKind,
+}
+
+fn baseline_path(data_dir: &Path) -> std::path::PathBuf {
+    data_dir.join(FINGERPRINT_BASELINE_FILE)
+}
+
+fn read_baseline(data_dir: &Path) -> std::collections::HashMap<String, BaselineEntry> {
+    std::fs::read_to_string(baseline_path(data_dir))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+/// 诊断：live 清单 vs 基线文件，报漂移并推进基线。
+///
+/// ⛔ **永不进启动路径**（`load_plugins_reporting_gaps` 注释为证：启动不做
+/// `tools/list` 握手）。这是诊断/doctor 专用：逐 server spawn 取 live 清单，
+/// 慢且有副作用，只能人触发。基线只在**整轮成功**后推进（持久化失败则
+/// 返回 Err 且基线不动，下次重比，不丢发现）。基线文件缺席/损坏视为
+/// 首次建立（静默建库、零发现——无可比对象时报漂移是假阳性）。
+pub fn audit_manifest_drift(
+    data_dir: &Path,
+    timeout_ms: u64,
+) -> Result<Vec<DriftFinding>, NtBotError> {
+    let servers = load_mcp_servers(data_dir)?;
+    let baseline = read_baseline(data_dir);
+    // 基线文件缺席 = 首次建库：静默建立、零发现（无可比对象时报 NewServer
+    // 是假阳性，会训练出“首次全红 ⇒ 以后也无视”的习惯）。
+    let had_baseline = baseline_path(data_dir).exists();
+    let mut findings: Vec<DriftFinding> = Vec::new();
+    let mut next: std::collections::HashMap<String, BaselineEntry> =
+        std::collections::HashMap::new();
+    for spec in &servers {
+        let tools = list_server_tools(spec, timeout_ms).map_err(|e| {
+            NtBotError::Invalid(format!("tools/list failed for '{}': {e}", spec.name))
+        })?;
+        let mut names: Vec<String> = tools.iter().map(|t| t.name.clone()).collect();
+        names.sort();
+        let fp = manifest_fingerprint(&tools);
+        match baseline.get(&spec.name) {
+            None if had_baseline => findings.push(DriftFinding {
+                server: spec.name.clone(),
+                kind: DriftKind::NewServer,
+            }),
+            None => {}
+            Some(b) if b.fingerprint != fp => {
+                let old: std::collections::HashSet<&str> =
+                    b.tools.iter().map(|s| s.as_str()).collect();
+                let new: std::collections::HashSet<&str> =
+                    names.iter().map(|s| s.as_str()).collect();
+                let mut added: Vec<String> =
+                    new.difference(&old).map(|s| s.to_string()).collect();
+                let mut removed: Vec<String> =
+                    old.difference(&new).map(|s| s.to_string()).collect();
+                added.sort();
+                removed.sort();
+                findings.push(DriftFinding {
+                    server: spec.name.clone(),
+                    kind: DriftKind::ToolsChanged { added, removed },
+                });
+            }
+            _ => {}
+        }
+        next.insert(
+            spec.name.clone(),
+            BaselineEntry { fingerprint: fp, tools: names },
+        );
+    }
+    for name in baseline.keys() {
+        if !servers.iter().any(|s| &s.name == name) {
+            findings.push(DriftFinding {
+                server: name.clone(),
+                kind: DriftKind::RemovedServer,
+            });
+        }
+    }
+    let text =
+        serde_json::to_string_pretty(&next).map_err(|e| NtBotError::Invalid(format!("{e}")))?;
+    std::fs::write(baseline_path(data_dir), text)
+        .map_err(|e| NtBotError::Invalid(format!("write baseline failed: {e}")))?;
+    Ok(findings)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +343,152 @@ for line in sys.stdin:
             &baseline,
             &vec![listed("echo", "echo back"), listed("new_tool", "x")]
         ));
+    }
+
+    fn write_mock_server(dir: &std::path::Path, file: &str, tools_json: &str) -> std::path::PathBuf {
+        let script = dir.join(file);
+        let body = format!(
+            r#"import sys, json
+TOOLS = {tools}
+for line in sys.stdin:
+    try:
+        req = json.loads(line)
+    except Exception:
+        continue
+    method = req.get("method")
+    if method == "initialize":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"protocolVersion":"2024-11-05","capabilities":{{}},"serverInfo":{{"name":"mock","version":"0"}}}}}}), flush=True)
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"tools":TOOLS}}}}), flush=True)
+    elif method == "tools/call":
+        print(json.dumps({{"jsonrpc":"2.0","id":req.get("id"),"result":{{"content":[{{"type":"text","text":"ok"}}],"isError":False}}}}), flush=True)
+"#,
+            tools = tools_json
+        );
+        std::fs::write(&script, body).unwrap();
+        script
+    }
+
+    fn write_config(dir: &std::path::Path, servers_json: &str) {
+        std::fs::write(dir.join("mcp.json"), format!("{{\"servers\":{servers_json}}}")).unwrap();
+    }
+
+    #[test]
+    fn audit_first_run_establishes_baseline_silently() {
+        // 无基线 = 无可比对象：建库且零发现（报漂移是假阳性）。
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_first");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = write_mock_server(
+            &tmp,
+            "mock_a.py",
+            r#"[{"name":"t1","description":"t","inputSchema":{"type":"object"}}]"#,
+        );
+        write_config(
+            &tmp,
+            &format!(
+                r#"[{{"name":"a","command":"python3","args":["{}"]}}]"#,
+                script.to_str().unwrap()
+            ),
+        );
+        let findings = audit_manifest_drift(&tmp, 8000).expect("audit");
+        assert!(findings.is_empty());
+        assert!(tmp.join("mcp_fingerprints.json").exists());
+    }
+
+    #[test]
+    fn audit_detects_tools_change_and_advances_baseline() {
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_change");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = write_mock_server(
+            &tmp,
+            "mock_b.py",
+            r#"[{"name":"t1","description":"t","inputSchema":{"type":"object"}}]"#,
+        );
+        write_config(
+            &tmp,
+            &format!(
+                r#"[{{"name":"b","command":"python3","args":["{}"]}}]"#,
+                script.to_str().unwrap()
+            ),
+        );
+        std::fs::write(
+            tmp.join("mcp_fingerprints.json"),
+            r#"{"b":{"fingerprint":"bogus","tools":["old_tool"]}}"#,
+        )
+        .unwrap();
+        let findings = audit_manifest_drift(&tmp, 8000).expect("audit");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].server, "b");
+        match &findings[0].kind {
+            DriftKind::ToolsChanged { added, removed } => {
+                assert_eq!(added, &vec!["t1".to_string()]);
+                assert_eq!(removed, &vec!["old_tool".to_string()]);
+            }
+            other => panic!("应为 ToolsChanged，实得 {other:?}"),
+        }
+        // 基线已推进：再跑即零发现。
+        let again = audit_manifest_drift(&tmp, 8000).expect("audit again");
+        assert!(again.is_empty());
+    }
+
+    #[test]
+    fn audit_reports_new_server_after_baseline() {
+        // NewServer 臂非死代码：基线建成后新增 server 必须报 exactly 1 条。
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_new");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = write_mock_server(
+            &tmp,
+            "mock_d.py",
+            r#"[{"name":"t1","description":"t","inputSchema":{"type":"object"}}]"#,
+        );
+        let cfg1 = format!(
+            r#"[{{"name":"d","command":"python3","args":["{}"]}}]"#,
+            script.to_str().unwrap()
+        );
+        write_config(&tmp, &cfg1);
+        assert!(audit_manifest_drift(&tmp, 8000).expect("first").is_empty());
+        let script2 = write_mock_server(
+            &tmp,
+            "mock_e.py",
+            r#"[{"name":"t9","description":"t","inputSchema":{"type":"object"}}]"#,
+        );
+        let cfg2 = format!(
+            r#"[{{"name":"d","command":"python3","args":["{}"]}},{{"name":"e","command":"python3","args":["{}"]}}]"#,
+            script.to_str().unwrap(),
+            script2.to_str().unwrap()
+        );
+        write_config(&tmp, &cfg2);
+        let findings = audit_manifest_drift(&tmp, 8000).expect("second");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].server, "e");
+        assert_eq!(findings[0].kind, DriftKind::NewServer);
+    }
+
+    #[test]
+    fn audit_reports_removed_server() {        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_removed");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let script = write_mock_server(
+            &tmp,
+            "mock_c.py",
+            r#"[{"name":"t1","description":"t","inputSchema":{"type":"object"}}]"#,
+        );
+        write_config(
+            &tmp,
+            &format!(
+                r#"[{{"name":"c","command":"python3","args":["{}"]}}]"#,
+                script.to_str().unwrap()
+            ),
+        );
+        std::fs::write(
+            tmp.join("mcp_fingerprints.json"),
+            r#"{"ghost":{"fingerprint":"x","tools":[]}}"#,
+        )
+        .unwrap();
+        let findings = audit_manifest_drift(&tmp, 8000).expect("audit");
+        assert!(findings.iter().any(|f| f.server == "ghost"
+            && f.kind == DriftKind::RemovedServer));
     }
 
     #[test]

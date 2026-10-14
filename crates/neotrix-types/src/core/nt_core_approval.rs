@@ -62,6 +62,15 @@ impl ApprovalMode {
     }
 }
 
+/// 后果性动作动词表（唯一真源）。
+///
+/// 熔炼 `aindeev/agent-chrome-relay` README 具名集合（delete/send/pay/deploy/
+/// authorize）：未命名的后果性操作一律先交人决。加词是产品决策，不得自行扩充。
+/// **匹配语义各消费方自定**（输入域不同，不可统一）：
+/// - shield 侧 `is_consequential_action`：自由文本，大小写不敏感子串；
+/// - agent 侧插件名：标识符精确/前缀匹配（`sender` 类词不得误伤，见其测试）。
+pub const CONSEQUENTIAL_VERBS: &[&str; 5] = &["delete", "send", "pay", "deploy", "authorize"];
+
 /// 需审批的动作类型（与各域同名 `ActionType` 无关，此为审批域正典）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ActionType {

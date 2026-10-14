@@ -36,12 +36,13 @@ pub struct ApprovalWorkflow {
 /// chrome-relay 的 `do` 在目标未命名的后果性按钮（delete/send/pay/deploy/authorize，
 /// README 原文列举）前一律交还 agent，即使有宽松规则也不自动放行；
 /// 其审计只记字段名不记值、URL 去查询串（同一纪律见 `redacted_mcp_log`）。
-/// 本函数只复用“动词黑名单优先于自动批准”这一条纪律，表内动词与 README
-/// 具名集合一致（不自行扩充），大小写不敏感子串匹配。
+/// 本函数只复用“动词黑名单优先于自动批准”这一条纪律；动词表唯一真源在
+/// `neotrix-types::core::nt_core_approval::CONSEQUENTIAL_VERBS`（agent 侧同源），
+/// 此处用自由文本子串匹配（输入域不同，见该常量文档）。
 pub fn is_consequential_action(action: &str) -> bool {
-    const VERBS: &[&str] = &["delete", "send", "pay", "deploy", "authorize"];
+    use neotrix_types::core::nt_core_approval::CONSEQUENTIAL_VERBS;
     let lower = action.to_ascii_lowercase();
-    VERBS.iter().any(|v| lower.contains(v))
+    CONSEQUENTIAL_VERBS.iter().any(|v| lower.contains(v))
 }
 
 fn now_ms() -> u64 {
