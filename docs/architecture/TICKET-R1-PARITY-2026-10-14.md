@@ -38,11 +38,45 @@
 - 验收：parse→wire 往返（未知/插件/bash/invoke_capability）+ 转发配平
   （assistant calls 与 tool 结果 id 一一对应）；变异：wire 坍缩 ⇒ 往返红。
 
-## GAP-2（P2，决策）：抢占粒度
+## GAP-2（P2，决策 ✅ 2026-10-14 用户拍板：B 统一下沉做全抢占）
+
 - 现状：nth 无会话级超时抢占（N1 已记）；单调用有 ureq 超时（per-hop）、
   ACP `prompt_deadline`（T11）。DSH 靠 AbortSignal 逐调用取消。
-- 决策项：统一 per-call deadline 管线（StopToken 穿透在途操作）vs
-  接受现状（跳间检查 + 各层自有超时）。工作量大，先决策后动手。
+- 决策（用户 2026-10-14 14:xx 选 B）：**统一下沉做全抢占** —— StopToken 穿透
+  在途操作，统一 per-call deadline 管线；不接受现状。
+- 分片（ trait 零破：新增缺省方法，老实现零改即绿）：
+  - B1（本票首刀，agent 内环）：`EngineAdapter` 加
+    `run_turn_with_history_cancellable` / `run_turn_stream_cancellable`
+    （缺省 delegating）+ `NtBotError::Cancelled` 新变体（`run_loop` 遇之按
+    C1 同语义记 `stopped_at` → C4 落 `Cancelled` + 反 `Waiting`）；`HttpEngine`
+    流式逐 SSE 行查旗 + 入口预查（免无谓建连），`CliEngine` 50ms 轮询并查旗；
+    非流式单发仍超时 bound（B2 收）。守门 3 单测 + 三变异。
+  - B2（网关塑形 + 非流式 worker）：`run_turn_shaped_cancellable` 缺省 +
+    `HttpEngine` 非流式 worker 线程 + 主线程 stop 轮询（`run_with_deadline`
+    范式，超时不杀线程故转取消语义）；网关 `run_turn_blocking` 收 token
+    （调用方断连/DSH abort 穿透）。另立执行票。
+  - B3（per-hop 看门统一）：跳级 watchdog（`NEOBOT_TIMEOUT_SECS`）与轮级
+    `prompt_deadline` 同打一枚 token，`done` 原子旗解耦；粒度诚实注进文档。
+    另立执行票。
+- T11 旧判（“网关单调用不收 token，trait 爆炸不值”）被本决策覆盖：
+  覆盖理由 = M3-b 整轮委托下 abort 必须端到端，否则幽灵轮；代价是新增
+  2 缺省方法（非 breaking），已评估 `NtBotError` 加变体无穷举匹配面（全仓
+  `?` 传播 + Display，编译器会报穷举处）。
+- B1 落地 ✅ 2026-10-14（agent 内环）：`NtBotError::Cancelled` 新变体 +
+  `run_turn_{with_history,stream}_cancellable` 缺省（老实现零改即绿）+
+  `HttpEngine` 流式逐行查旗 + 入口预查 + `Cli/OpencodeEngine` 50ms 轮询并查旗
+  （`opencode` 另得 `with_timeout` 与 CLI 对齐）+ `run_loop` 遇 Cancelled 按
+  C1 同语义记 `stopped_at`（C4 落 `Cancelled` + 反 `Waiting`，非 `Failed`）。
+  5 门全绿（CLI 预查/中途杀、HTTP 预查/慢流中途停、内环映射）；变异 M1–M5
+  见红（M4 慢流桩读完 3s 整流回 Ok 现形；M5 透错在 `expect("run")` 红）。
+  全量默认 1018+0 / gateway-http 1044+0（各含本窗 5 门；另 +2 他窗新增）。
+- B1 自我纠正两则（R10）：① 初版 CLI 预查门用 `true` 二进制 —— 轮询查旗
+  首轮即兜底，预查删了也绿，变异实证抓包后改用不存在二进制钉“是否 spawn”
+  （错误种类现形）；② M5 探针误放到流臂（测试走史路）+ 还原时写重史臂
+  （`unreachable pattern` 告警现形，已删重臂）；③ M6：opencode 预查门在本机
+  恒绿（有二进制 ⇒ 轮询兜底），已摘门留注记（T11 早退同例），代码保留。
+- 单发抖动注记：gateway-http 全量首跑 1043+1 红，未留名；后 3 次全绿 +
+  自家计时双门各 10 连绿 ⇒ 非本窗引入，如实记（未复现故不归因他窗）。
 
 ## GAP-3（P2，文档）：轮边界映射
 

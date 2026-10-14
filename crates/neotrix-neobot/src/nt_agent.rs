@@ -863,9 +863,30 @@ fn run_loop(
             }
         }
         let hop_started = std::time::Instant::now();
+        // GAP-2 B1：在途可打断（`Cancelled` 不是轮级错误 —— 按 C1 同语义记
+        // `stopped_at` 后 `break`，经 C4 落 `Cancelled` + 反 `Waiting`。
+        // 未开始的半截输出不落账（`?` 之前无 ledger/facts 写）。
         let turn = match on_delta.as_mut() {
-            Some(callback) => engine.run_turn_stream(user_text, &history, &mut **callback)?,
-            None => engine.run_turn_with_history(user_text, &history)?,
+            Some(callback) => {
+                match engine.run_turn_stream_cancellable(user_text, &history, &mut **callback, Some(stop)) {
+                    Ok(turn) => turn,
+                    Err(crate::nt_error::NtBotError::Cancelled(_)) => {
+                        stopped_at = Some(usize::from(n));
+                        break;
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
+            None => {
+                match engine.run_turn_with_history_cancellable(user_text, &history, Some(stop)) {
+                    Ok(turn) => turn,
+                    Err(crate::nt_error::NtBotError::Cancelled(_)) => {
+                        stopped_at = Some(usize::from(n));
+                        break;
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
         };
         let hop_latency_ms = hop_started.elapsed().as_millis().min(i64::MAX as u128) as i64;
         // 有用量即落账本（purpose + measured + status + latency）。
@@ -5037,6 +5058,99 @@ mod tests {
             .expect("cancelled 汇总行必须存在");
         assert!(!marker.ok, "ok 必须是 0");
         assert!(marker.output.contains("web_search"), "{}", marker.output);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// GAP-2 B1 守门④：在途 `Cancelled` 走 C1 同语义（`Waiting` + 任务 `Cancelled`），
+    /// 而不是轮级 `Failed`。
+    ///
+    /// `CancelFarm` 首跳即报 `Cancelled`（模拟引擎在途观测到置旗；`run_turn`
+    /// 留哨兵 Err —— 内环只调可取消版，走到它即实现漂移）。
+    /// 变异：`run_loop` 内把 `Cancelled` 分支改成 `return Err` ⇒ 本测试
+    /// `expect("run")` 处红，且任务行变 `Failed`。
+    struct CancelFarm {
+        calls: std::sync::Mutex<usize>,
+    }
+
+    impl crate::nt_engine::EngineAdapter for CancelFarm {
+        fn engine_id(&self) -> &str {
+            "cancel-farm"
+        }
+
+        fn probe(&self) -> Result<String, crate::NtBotError> {
+            Ok("cancel-farm".to_owned())
+        }
+
+        fn run_turn(
+            &self,
+            _prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            Err(crate::NtBotError::Invalid(
+                "cancel-farm: run_turn must not be called (loop uses cancellable)".to_owned(),
+            ))
+        }
+
+        fn run_turn_with_history_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[crate::nt_types::TranscriptItem],
+            _stop: Option<&super::StopToken>,
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            if let Ok(mut calls) = self.calls.lock() {
+                *calls += 1;
+            }
+            Err(crate::NtBotError::Cancelled("test cancel".to_owned()))
+        }
+
+        fn run_turn_stream_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[crate::nt_types::TranscriptItem],
+            _on_delta: &mut dyn FnMut(&str),
+            _stop: Option<&super::StopToken>,
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            if let Ok(mut calls) = self.calls.lock() {
+                *calls += 1;
+            }
+            Err(crate::NtBotError::Cancelled("test cancel".to_owned()))
+        }
+    }
+
+    #[test]
+    fn engine_cancelled_maps_to_waiting_not_failed() {
+        let (dir, config) = cancel_fixture("enginecancel", 3);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = CancelFarm {
+            calls: std::sync::Mutex::new(0),
+        };
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Waiting);
+        assert_eq!(
+            engine.calls.lock().map(|n| *n).unwrap_or(0),
+            1,
+            "取消后不许再发起第 2 次模型调用"
+        );
+        let task = store.list_tasks(1).expect("list").remove(0);
+        assert_eq!(task.status, crate::nt_types::TaskStatus::Cancelled);
+        assert!(task.lease_id.is_none(), "取消必须清租约钥匙");
+        assert!(task.lease_until.is_none(), "不清则十分钟内没人碰它");
+        assert!(
+            task.error
+                .clone()
+                .unwrap_or_default()
+                .contains("at hop 0/3"),
+            "要能说清第几跳：{:?}",
+            task.error
+        );
+        // 取消跳不写 steps 行（没有发生的事不记账，与 C1 同律）。
+        assert!(
+            store
+                .list_step_tools(&task.id)
+                .expect("steps")
+                .is_empty(),
+            "被取消的跳不许留下 steps 行"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -23,6 +23,12 @@ pub enum NtBotError {
     /// 序列化错误.
     #[error("codec: {0}")]
     Codec(String),
+    /// 用户取消（GAP-2 B1）：在途操作观测到 `StopToken` 置旗后返回。
+    /// 与 `Engine` 的区别：调用方（`run_loop`）按 C1 同语义记 `stopped_at`、
+    /// 经 C4 落 `TaskStatus::Cancelled` + 反 `TurnStatus::Waiting`，
+    /// 而不是按轮级错误落 `Failed`。展示串以 `cancelled:` 开头，防误分类。
+    #[error("cancelled: {0}")]
+    Cancelled(String),
 }
 
 impl From<rusqlite::Error> for NtBotError {

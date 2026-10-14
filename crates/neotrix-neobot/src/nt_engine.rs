@@ -76,6 +76,35 @@ pub trait EngineAdapter {
         Ok(turn)
     }
 
+    /// 可取消版多跳入口（GAP-2 B1）：缺省忽略 `stop`（老行为逐位不变）。
+    ///
+    /// 在途可打断的引擎覆盖它（`HttpEngine` 流式逐行查旗、`CliEngine`
+    /// 50ms 轮询并查旗），打断时返回 `NtBotError::Cancelled`（不是 `Engine`
+    /// 错 —— `run_loop` 据此走 C1 同语义记 `stopped_at`，经 C4 落库
+    /// `Cancelled` + 反 `Waiting`，而不是轮级 `Failed`）。
+    /// 塑形版（网关）是 B2 范围，本方法只覆盖 agent 内环的无塑形路。
+    fn run_turn_with_history_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = stop;
+        self.run_turn_with_history(prompt, history)
+    }
+
+    /// 可取消版流式入口（GAP-2 B1）：缺省忽略 `stop`，见上。
+    fn run_turn_stream_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = stop;
+        self.run_turn_stream(prompt, history, on_delta)
+    }
+
     /// 本引擎是否真能把**调用方自带**的 `tools` 送进模型。
     ///
     /// 默认 `false` —— 与 `vision_capable` 同一条纪律：**拿不准就说拿不准**。
@@ -212,49 +241,18 @@ impl CliEngine {
         self.timeout = timeout;
         self
     }
-}
 
-fn cli_timeout_from_env() -> std::time::Duration {
-    let secs = std::env::var("NEOBOT_CLI_TIMEOUT_SECS")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<u64>().ok())
-        .filter(|secs| *secs > 0 && *secs <= 3600)
-        .unwrap_or(CLI_DEFAULT_TIMEOUT_SECS);
-    std::time::Duration::from_secs(secs)
-}
-
-fn result_path_for_child() -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!("neobot-result-{}-{n}.jsonl", std::process::id()))
-}
-
-impl EngineAdapter for CliEngine {
-    fn engine_id(&self) -> &str {
-        &self.command
-    }
-
-    fn probe(&self) -> Result<String, NtBotError> {
-        let output = std::process::Command::new(&self.command)
-            .arg("--version")
-            .output()
-            .map_err(|err| NtBotError::Engine {
-                engine: self.command.clone(),
-                reason: format!("not found on PATH: {err}"),
-            })?;
-        let mut version = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if version.is_empty() {
-            version = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        }
-        if version.is_empty() {
-            version = "unknown version".to_owned();
-        }
-        Ok(version)
-    }
-
-    fn run_turn(&self, prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
+    /// CLI 执行内环（GAP-2 B1 可取消）：`stop=None` 即老行为逐位不变。
+    fn cli_run_inner(
+        &self,
+        prompt: &str,
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
         use std::io::Write as _;
+        // 入口预查：已置旗即不建子进程（省一次 spawn + 可单测不断言进程行为）。
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled("cli turn cancelled before spawn".to_owned()));
+        }
         let result_path = result_path_for_child();
         let result_env = result_path.to_string_lossy().into_owned();
         let mut child = std::process::Command::new(&self.command)
@@ -306,6 +304,16 @@ impl EngineAdapter for CliEngine {
             match child.try_wait()? {
                 Some(status) => break status,
                 None => {
+                    // GAP-2 B1 C3'：与 bash 同粒度的 50ms 轮询并查旗。
+                    // 先查旗（取消优先于超时，如实记 cancelled 而不是 timeout），
+                    // 再查超时。杀法与超时同款（kill + wait + join + 清文件）。
+                    if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+                        let _killed = child.kill();
+                        let _waited = child.wait();
+                        let _joined = reader.join();
+                        let _cleaned = std::fs::remove_file(&result_path);
+                        return Err(NtBotError::Cancelled("cli turn cancelled".to_owned()));
+                    }
                     if start.elapsed() >= self.timeout {
                         let _killed = child.kill();
                         let _waited = child.wait();
@@ -371,6 +379,76 @@ impl EngineAdapter for CliEngine {
     }
 }
 
+fn cli_timeout_from_env() -> std::time::Duration {
+    let secs = std::env::var("NEOBOT_CLI_TIMEOUT_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|secs| *secs > 0 && *secs <= 3600)
+        .unwrap_or(CLI_DEFAULT_TIMEOUT_SECS);
+    std::time::Duration::from_secs(secs)
+}
+
+fn result_path_for_child() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("neobot-result-{}-{n}.jsonl", std::process::id()))
+}
+
+impl EngineAdapter for CliEngine {
+    fn engine_id(&self) -> &str {
+        &self.command
+    }
+
+    fn probe(&self) -> Result<String, NtBotError> {
+        let output = std::process::Command::new(&self.command)
+            .arg("--version")
+            .output()
+            .map_err(|err| NtBotError::Engine {
+                engine: self.command.clone(),
+                reason: format!("not found on PATH: {err}"),
+            })?;
+        let mut version = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if version.is_empty() {
+            version = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        }
+        if version.is_empty() {
+            version = "unknown version".to_owned();
+        }
+        Ok(version)
+    }
+
+    fn run_turn(&self, prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
+        self.cli_run_inner(prompt, None)
+    }
+
+    /// GAP-2 B1：历史对 CLI 语义恒为空（`run_turn` 本来就忽略 inbox），
+    /// 故可取消版同样只用 prompt + stop，不重演 inbox 转换。
+    fn run_turn_with_history_cancellable(
+        &self,
+        prompt: &str,
+        _history: &[TranscriptItem],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.cli_run_inner(prompt, stop)
+    }
+
+    /// GAP-2 B1：CLI 无真流式，按 trait 缺省语义整段一次回调。
+    fn run_turn_stream_cancellable(
+        &self,
+        prompt: &str,
+        _history: &[TranscriptItem],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let turn = self.cli_run_inner(prompt, stop)?;
+        on_delta(&turn.assistant_text);
+        Ok(turn)
+    }
+
+
+}
+
 /// 默认 Zen 免费模型（实测可用；`opencode models` 有更多 `-free` 可换）。
 pub const DEFAULT_ZEN_MODEL: &str = "opencode/space-bunny-free";
 
@@ -411,6 +489,128 @@ impl OpencodeEngine {
             return Vec::new();
         }
         parse_opencode_models(&String::from_utf8_lossy(&output.stdout))
+    }
+
+    /// 覆盖超时（测试/特殊长任务用）。
+    pub fn with_timeout(mut self, timeout: std::time::Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    /// 执行内环（GAP-2 B1 可取消）：`stop=None` 即老行为逐位不变。
+    fn opencode_run_inner(
+        &self,
+        prompt: &str,
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        // 入口预查：已置旗即不建子进程。
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled("opencode turn cancelled before spawn".to_owned()));
+        }
+        let mut child = std::process::Command::new("opencode")
+            .args(["run", "-m", &self.model])
+            .arg(prompt)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|err| NtBotError::Engine {
+                engine: "opencode".to_owned(),
+                reason: format!("spawn failed: {err}"),
+            })?;
+        let mut stdout = child.stdout.take();
+        let reader = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(out) = stdout.as_mut() {
+                use std::io::Read as _;
+                let mut chunk = [0u8; 8192];
+                loop {
+                    match out.read(&mut chunk) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            let room = CLI_OUTPUT_CAP.saturating_sub(buf.len());
+                            if room == 0 {
+                                continue;
+                            }
+                            let take = n.min(room);
+                            if let Some(slice) = chunk.get(..take) {
+                                buf.extend_from_slice(slice);
+                            }
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
+            buf
+        });
+        let start = std::time::Instant::now();
+        let status = loop {
+            match child.try_wait().map_err(|err| NtBotError::Engine {
+                engine: "opencode".to_owned(),
+                reason: format!("wait failed: {err}"),
+            })? {
+                Some(status) => break status,
+                None => {
+                    // GAP-2 B1：先查旗（取消优先于超时），再查超时。
+                    if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+                        let _killed = child.kill();
+                        let _waited = child.wait();
+                        let _joined = reader.join();
+                        return Err(NtBotError::Cancelled("opencode turn cancelled".to_owned()));
+                    }
+                    if start.elapsed() >= self.timeout {
+                        let _killed = child.kill();
+                        let _waited = child.wait();
+                        let _joined = reader.join();
+                        return Err(NtBotError::Engine {
+                            engine: "opencode".to_owned(),
+                            reason: format!("timeout after {}s", self.timeout.as_secs()),
+                        });
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
+        };
+        let raw = reader.join().map_err(|e| NtBotError::Engine {
+            engine: "opencode".to_owned(),
+            reason: format!("reader thread failed: {e:?}"),
+        })?;
+        if !status.success() {
+            let stderr = String::from_utf8_lossy(
+                &child.stderr.take().map(|mut s| {
+                    use std::io::Read as _;
+                    let mut b = Vec::new();
+                    let _read: Result<usize, std::io::Error> = s.read_to_end(&mut b);
+                    b
+                }).unwrap_or_default(),
+            )
+            .trim()
+            .to_owned();
+            return Err(NtBotError::Engine {
+                engine: "opencode".to_owned(),
+                reason: format!("exited {status}: {}", strip_ansi(&stderr).chars().take(300).collect::<String>()),
+            });
+        }
+        let text = strip_ansi(&String::from_utf8_lossy(&raw))
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('>'))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .trim()
+            .to_owned();
+        if text.is_empty() {
+            return Err(NtBotError::Engine {
+                engine: "opencode".to_owned(),
+                reason: "empty reply".to_owned(),
+            });
+        }
+        Ok(EngineTurn {
+            assistant_text: text,
+            status: TurnStatus::Done,
+            tool_calls: Vec::new(),
+            usage: None,
+            side_effects: Vec::new(),
+        })
     }
 }
 
@@ -474,103 +674,30 @@ impl EngineAdapter for OpencodeEngine {
     }
 
     fn run_turn(&self, prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
-        let mut child = std::process::Command::new("opencode")
-            .args(["run", "-m", &self.model])
-            .arg(prompt)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .map_err(|err| NtBotError::Engine {
-                engine: "opencode".to_owned(),
-                reason: format!("spawn failed: {err}"),
-            })?;
-        let mut stdout = child.stdout.take();
-        let reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            if let Some(out) = stdout.as_mut() {
-                use std::io::Read as _;
-                let mut chunk = [0u8; 8192];
-                loop {
-                    match out.read(&mut chunk) {
-                        Ok(0) => break,
-                        Ok(n) => {
-                            let room = CLI_OUTPUT_CAP.saturating_sub(buf.len());
-                            if room == 0 {
-                                continue;
-                            }
-                            let take = n.min(room);
-                            if let Some(slice) = chunk.get(..take) {
-                                buf.extend_from_slice(slice);
-                            }
-                        }
-                        Err(_) => break,
-                    }
-                }
-            }
-            buf
-        });
-        let start = std::time::Instant::now();
-        let status = loop {
-            match child.try_wait().map_err(|err| NtBotError::Engine {
-                engine: "opencode".to_owned(),
-                reason: format!("wait failed: {err}"),
-            })? {
-                Some(status) => break status,
-                None => {
-                    if start.elapsed() >= self.timeout {
-                        let _killed = child.kill();
-                        let _waited = child.wait();
-                        let _joined = reader.join();
-                        return Err(NtBotError::Engine {
-                            engine: "opencode".to_owned(),
-                            reason: format!("timeout after {}s", self.timeout.as_secs()),
-                        });
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(50));
-                }
-            }
-        };
-        let raw = reader.join().map_err(|e| NtBotError::Engine {
-            engine: "opencode".to_owned(),
-            reason: format!("reader thread failed: {e:?}"),
-        })?;
-        if !status.success() {
-            let stderr = String::from_utf8_lossy(
-                &child.stderr.take().map(|mut s| {
-                    use std::io::Read as _;
-                    let mut b = Vec::new();
-                    let _read: Result<usize, std::io::Error> = s.read_to_end(&mut b);
-                    b
-                }).unwrap_or_default(),
-            )
-            .trim()
-            .to_owned();
-            return Err(NtBotError::Engine {
-                engine: "opencode".to_owned(),
-                reason: format!("exited {status}: {}", strip_ansi(&stderr).chars().take(300).collect::<String>()),
-            });
-        }
-        let text = strip_ansi(&String::from_utf8_lossy(&raw))
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('>'))
-            .collect::<Vec<_>>()
-            .join("\n")
-            .trim()
-            .to_owned();
-        if text.is_empty() {
-            return Err(NtBotError::Engine {
-                engine: "opencode".to_owned(),
-                reason: "empty reply".to_owned(),
-            });
-        }
-        Ok(EngineTurn {
-            assistant_text: text,
-            status: TurnStatus::Done,
-            tool_calls: Vec::new(),
-            usage: None,
-            side_effects: Vec::new(),
-        })
+        self.opencode_run_inner(prompt, None)
+    }
+
+    /// GAP-2 B1：与 `CliEngine` 同款（历史恒忽略，只用 prompt + stop）。
+    fn run_turn_with_history_cancellable(
+        &self,
+        prompt: &str,
+        _history: &[TranscriptItem],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.opencode_run_inner(prompt, stop)
+    }
+
+    /// GAP-2 B1：无真流式，整段一次回调（同 `CliEngine`）。
+    fn run_turn_stream_cancellable(
+        &self,
+        prompt: &str,
+        _history: &[TranscriptItem],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let turn = self.opencode_run_inner(prompt, stop)?;
+        on_delta(&turn.assistant_text);
+        Ok(turn)
     }
 }
 
@@ -653,5 +780,61 @@ mod tests {
         let turn = engine.run_turn("hi", &[]).expect("turn");
         assert!(turn.side_effects.is_empty());
         assert_eq!(turn.status, super::TurnStatus::Done);
+    }
+
+    /// GAP-2 B1 守门①：预置旗即不建子进程（两入口都要查）。
+    ///
+    /// 用**不存在的二进制**钉：预查活着 ⇒ 预置旗在 spawn 前拦 ⇒ Cancelled；
+    /// 预查被摘 ⇒ spawn 失败报 Engine（“spawn failed”）⇒ `matches!` 红。
+    /// 若用 `true` 则钉不住 —— 轮询查旗在首次 `try_wait=None` 即兜底出
+    /// Cancelled，预查删了也绿（2026-10-14 变异实证抓到的弱门，已修正）。
+    /// 变异：摘任一入口的预查 ⇒ 对应断言见 Engine 错而红。
+    #[test]
+    fn cli_precancelled_token_never_spawns() {
+        let engine = CliEngine::new("definitely-not-a-real-binary-xyz").expect("engine");
+        let token = crate::nt_cancel::StopToken::new();
+        token.cancel();
+        for label in ["history", "stream"] {
+            let err = if label == "history" {
+                engine.run_turn_with_history_cancellable("hi", &[], Some(&token))
+            } else {
+                engine.run_turn_stream_cancellable("hi", &[], &mut |_| {}, Some(&token))
+            }
+            .expect_err("预置旗必须不建进程");
+            assert!(
+                matches!(err, crate::NtBotError::Cancelled(_)),
+                "{label}: 要 Cancelled，不要 {err}"
+            );
+            assert!(err.to_string().starts_with("cancelled:"), "{label}: {err}");
+        }
+    }
+
+    /// 注：opencode 双查旗（预查 + 轮询内）**无独立门** —— 预查门需 spawn
+    /// 失败才现形，而 `opencode` 二进制在本机存在（`which` 实证），预查被摘
+    /// 照样经轮询查旗出 Cancelled，门恒绿（2026-10-14 M6 实证）。故不写恒绿
+    /// 门（T11 早退注记同例）；正确性由与 CLI 同形行 + CLI 双门作证。
+    ///
+    /// GAP-2 B1 守门②：跑飞中途置旗 ⇒ 杀子进程报 Cancelled（不是 timeout）。
+    ///
+    /// 变异：摘轮询内的查旗 ⇒ `yes` 跑满 300ms 报 timeout，`matches!` 红。
+    /// 裕度：超时 5s vs 100ms 后置旗（50 倍），负载抖动不翻。
+    #[test]
+    fn cli_midrun_cancel_kills_child() {
+        let engine = CliEngine::new("yes")
+            .expect("engine")
+            .with_timeout(std::time::Duration::from_secs(5));
+        let token = crate::nt_cancel::StopToken::new();
+        let killer = token.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            killer.cancel();
+        });
+        let err = engine
+            .run_turn_with_history_cancellable("hi", &[], Some(&token))
+            .expect_err("中途取消必须杀掉");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "要 Cancelled（取消优先于超时），不要 {err}"
+        );
     }
 }

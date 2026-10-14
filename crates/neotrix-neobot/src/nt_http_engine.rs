@@ -314,14 +314,22 @@ impl HttpEngine {
     }
 
     /// 流式单发：塑形版与无塑形版共用的实现（同源，避免两条路漂移）。
+    /// `stop=Some` 时逐 SSE 行查旗（GAP-2 B1），命中即 `Cancelled`
+    ///（已收的 partials 直接弃 —— 取消轮不记半截调用，配平由 C2 取消行覆盖）；
+    /// 建连本身仍是阻塞 `send_json`（超时 bound），B2 worker 收。
     fn stream_with_body(
         &self,
         prompt: &str,
         history: &[TranscriptItem],
         shape: &crate::nt_engine::CallerShape,
         on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
     ) -> Result<EngineTurn, NtBotError> {
         use std::io::BufRead as _;
+        // 入口预查：已置旗即不建连（省一次建连 + 可单测）。
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled("http stream cancelled before connect".to_owned()));
+        }
         let body = self.chat_body(prompt, history, true, shape);
         let timeout = Duration::from_secs(self.config.timeout_secs);
         let mut request = ureq::post(&self.chat_url()).timeout(timeout);
@@ -336,6 +344,10 @@ impl HttpEngine {
         let mut partials: Vec<StreamToolCall> = Vec::new();
         let mut usage = ChatUsage::default();
         for line in std::io::BufReader::new(reader).lines() {
+            // 逐行查旗：长流中途可停（B1 的核心穿透点）。
+            if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+                return Err(NtBotError::Cancelled("http stream cancelled".to_owned()));
+            }
             let line = line.map_err(|err| NtBotError::Engine {
                 engine: engine_id_of(&self.config.model),
                 reason: format!("stream read: {err}"),
@@ -1093,7 +1105,8 @@ impl EngineAdapter for HttpEngine {
         shape: &crate::nt_engine::CallerShape,
         on_delta: &mut dyn FnMut(&str),
     ) -> Result<EngineTurn, NtBotError> {
-        self.stream_with_body(prompt, history, shape, on_delta)
+        // B2 前：塑形路仍无 token（`None` 即老行为）；可取消塑形版另立票。
+        self.stream_with_body(prompt, history, shape, on_delta, None)
     }
 
     fn run_turn_stream(
@@ -1107,6 +1120,38 @@ impl EngineAdapter for HttpEngine {
             history,
             &crate::nt_engine::CallerShape::default(),
             on_delta,
+            None,
+        )
+    }
+
+    /// GAP-2 B1：非流式单发仍是阻塞 `post_json`（超时 bound，B2 worker 收），
+    /// 此处只做入口预查（省一次建连），不假装“中途可停”。
+    fn run_turn_with_history_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled("http turn cancelled before connect".to_owned()));
+        }
+        self.run_turn_with_history(prompt, history)
+    }
+
+    /// GAP-2 B1：流式逐行查旗（见 `stream_with_body`）。
+    fn run_turn_stream_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.stream_with_body(
+            prompt,
+            history,
+            &crate::nt_engine::CallerShape::default(),
+            on_delta,
+            stop,
         )
     }
 
@@ -1422,6 +1467,128 @@ mod tests {
             model: "test-model".to_owned(),
             timeout_secs: 5,
         }
+    }
+
+    /// GAP-2 B1 守门③：预置旗即不建连（两入口都要查）。
+    ///
+    /// `127.0.0.1:1` 恒不可达：摘预查 ⇒ 建连被拒报 Transport Engine 错，
+    /// `matches!(Cancelled)` 红。流式额外断言：取消轮零 delta 回调。
+    #[test]
+    fn cancellable_precancelled_never_connects() {
+        let engine =
+            HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let token = crate::nt_cancel::StopToken::new();
+        token.cancel();
+        let err = engine
+            .run_turn_with_history_cancellable("hi", &[], Some(&token))
+            .expect_err("预置旗必须不建连");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "history: 要 Cancelled，不要 {err}"
+        );
+        let mut deltas = 0usize;
+        let mut on_delta = |_: &str| {
+            deltas += 1;
+        };
+        let err = engine
+            .run_turn_stream_cancellable("hi", &[], &mut on_delta, Some(&token))
+            .expect_err("流式预置旗必须不建连");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "stream: 要 Cancelled，不要 {err}"
+        );
+        assert_eq!(deltas, 0, "取消轮不许有半截回调");
+    }
+
+    /// GAP-2 B1 守门⑤：慢流中途置旗 ⇒ `Cancelled`（钉逐行查旗本体；
+    /// 预查门走不到循环体，不覆盖它）。
+    ///
+    /// 本地 slow-SSE 桩（std `TcpListener`，零 test 依赖）：建连后每 30ms
+    /// 滴一行 `:ping`（SSE 注释：解析侧跳过但驱动循环），150ms 后置旗 ⇒
+    /// 引擎须在下一行处停。若摘逐行查旗 ⇒ 引擎读完 3s 整流回 Ok，
+    /// `expect_err` 红（变异验证时本门约 3s，平时 ~200ms）。
+    #[test]
+    fn stream_midway_cancel_aborts_long_flow() {
+        use std::io::{Read as _, Write as _};
+
+        fn read_http_request(stream: &mut std::net::TcpStream) {
+            let mut buf = Vec::<u8>::new();
+            let mut chunk = [0u8; 4096];
+            let header_end: usize = loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    return;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+            let mut len: usize = 0;
+            for line in head.lines() {
+                if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = rest.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut remaining = len.saturating_sub(buf.len().saturating_sub(header_end));
+            while remaining > 0 {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    return;
+                }
+                remaining = remaining.saturating_sub(n);
+            }
+        }
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            read_http_request(&mut stream);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            );
+            let _ = stream.flush();
+            // 100 滴 × 30ms = 最长 3s（test_config 超时 5s 内）；引擎早停后
+            // 写失败即收（不空转 3s）。
+            for _ in 0..100 {
+                if stream.write_all(b":ping\n").is_err() {
+                    return;
+                }
+                if stream.flush().is_err() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            let _ = stream.write_all(b"data: [DONE]\n\n");
+            let _ = stream.flush();
+        });
+
+        let engine = HttpEngine::new(
+            test_config(&format!("http://127.0.0.1:{port}")),
+            String::new(),
+        )
+        .expect("engine");
+        let token = crate::nt_cancel::StopToken::new();
+        let killer = token.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            killer.cancel();
+        });
+        let mut deltas = 0usize;
+        let mut on_delta = |_: &str| {
+            deltas += 1;
+        };
+        let err = engine
+            .run_turn_stream_cancellable("hi", &[], &mut on_delta, Some(&token))
+            .expect_err("慢流中途必须停");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "要 Cancelled，不要 {err}"
+        );
+        let _ = deltas;
+        server.join().expect("server");
     }
 
     /// ⭐ M3-a 契约①：**调用方 system 是「追加」，不是「替换」**。
