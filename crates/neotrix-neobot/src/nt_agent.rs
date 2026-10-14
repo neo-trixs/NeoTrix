@@ -2074,6 +2074,9 @@ fn build_builtin_routes() -> std::collections::HashMap<&'static str, ToolExecFn>
         m.insert(qwen, qwen_mm_fn);
     }
     m.insert("pdf_ground_text", pdf_ground_text_fn);
+    // 能力调用：线名 `invoke_capability`（与 `ToolName::as_str` 一致）为主键，
+    // `capability_invoke` 留作旧名兼容（模型历史写法不断链）。
+    m.insert("invoke_capability", capability_invoke_fn);
     m.insert("capability_invoke", capability_invoke_fn);
     // M4: DSH 能力面工具
     m.insert("dsh_file_read", dsh_file_read_fn);

@@ -856,13 +856,23 @@ mod spine_sync_tests {
             let old: std::collections::BTreeSet<String> =
                 dispatchable_ids().expect("旧口径").into_iter().collect();
             let sp = nt_core_capability_tree::spine::global_spine();
-            let new: std::collections::BTreeSet<String> =
+            let new_raw: std::collections::BTreeSet<String> =
                 sp.lock().expect("脊柱锁").dispatchable_ids().into_iter().collect();
+            // S2 差分范围：只比市场派生域。`plugin::` 是 hub 清单发现、直登脊柱的
+            // （旧口径 `dispatchable_ids()` 按构造只看市场 `listable`，永不含它们），
+            // 且 hub e2e 测试与本测试各持不同的进程内串行锁（`guard()` vs `serial()`），
+            // 并行跑时 `plugin::t_hub_e2e` 的瞬态登记会漏进 `new` —— 那是测试隔离问题，
+            // 不是迁移分叉（实测 2026-10-14：单跑绿、全量红，差集恒为该瞬态 id）。
+            // 故差分前剔除 `plugin::`，hub 插件的覆盖由 hub e2e 测试负责。
+            let new: std::collections::BTreeSet<String> =
+                new_raw.into_iter().filter(|id| !id.starts_with("plugin::")).collect();
+            let old_scoped: std::collections::BTreeSet<String> =
+                old.into_iter().filter(|id| !id.starts_with("plugin::")).collect();
             // 实测（2026-10-09）：两套口径**完全同集**，迁移在当前状态下行为等价。
             // ⛔ 故下面是**真断言**而非"先记录现状"：若将来某次改动让两者分叉，
             //    这条会立刻指出差异，而那正是迁移期的回归信号。
-            let only_old: Vec<_> = old.difference(&new).collect();
-            let only_new: Vec<_> = new.difference(&old).collect();
+            let only_old: Vec<_> = old_scoped.difference(&new).collect();
+            let only_new: Vec<_> = new.difference(&old_scoped).collect();
             assert!(
                 only_old.is_empty() && only_new.is_empty(),
                 "⭐⭐ 两套口径分叉了 ⇒ S2 迁移不是行为等价的：\n\

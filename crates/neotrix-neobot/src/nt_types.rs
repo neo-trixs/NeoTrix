@@ -304,10 +304,9 @@ impl ToolName {
             "qwen_save_view" | "save_view" => Self::QwenSaveView,
             // 裸名只收 `ground_text`（`pdf_` 前缀已在工具名里，`ground` 太泛不收）。
             "pdf_ground_text" | "ground_text" => Self::PdfGroundText,
-            //  能力市场调用（2026-06 新增）：只收裸名。
-            // ⛔ 不收 `invoke_capability` 之类的别名 —— 别名越多，模型选错的机会
-            // 越多，而撞名会让模型随机挑并绕过派发（`read_image` 的教训）。
-            "capability_invoke" => Self::CapabilityInvoke,
+            //  能力市场调用：线名以 `as_str()` 为准（`invoke_capability`），
+            // `capability_invoke` 留作旧名兼容（路由与解析双收，审计仍记线名）。
+            "capability_invoke" | "invoke_capability" => Self::CapabilityInvoke,
             // M4 DSH 能力面（2026-10-13）：只收裸名（同上纪律，不收别名）。
             // 缺了这两行，模型调 `dsh_file_write` 会落进 `Unknown` 被网关拒绝 ——
             // TOOL_ROUTES 里能执行 ≠ 名字表认得，E2E 实测抓到的最后一米。
@@ -513,6 +512,20 @@ mod tests {
         // 撞名审计：`read_image` 仍是本 crate 那个（带 vision 门），
         // Qwen 的同名工具**没**进来 —— 注释在 nt_qwen_mm.rs QWEN_MM_TOOL_NAMES。
         assert_eq!(ToolName::parse("read_image"), ToolName::ReadImage);
+    }
+
+    #[test]
+    fn capability_invoke_names_wire_every_layer() {
+        // 2026-10-14 回归锁：线名 `invoke_capability`（`as_str` 发出的）必须能被
+        // `parse` 认回来，否则模型发出的调用落进 `Unknown` 被判 unknown tool，
+        // 而旧名 `capability_invoke`（路由历史键）不断链。缺任一行，
+        // `TOOL_ROUTES` 里能执行 ≠ 名字表认得（M4 同款最后一米）。
+        for raw in ["invoke_capability", "capability_invoke"] {
+            let name = ToolName::parse(raw);
+            assert_eq!(name, ToolName::CapabilityInvoke, "alias '{raw}' must parse");
+            assert_eq!(name.as_str(), "invoke_capability");
+            assert_eq!(name.intent(), "invoke_capability");
+        }
     }
 
     #[test]
