@@ -103,7 +103,7 @@
   - 7 测试全绿 + 编译通过。私钥存 `config/updater_private.pem`（gitignored）。
 - GUI verdict：`NEEDS-DISPLAY`（有屏机跑 `ping` + `get_surfaces`）。
 - serve 接线 ✅（`0ee51a144`）：网关 `--auth-file` → R0-1 门，沙箱四路径通。
-- 全量测试：neotrix lib 14333 ✅ + neobot 996+3 他窗红 + neocode 268 ✅。
+- 全量测试：neotrix lib 13442 ✅ + neobot 1000+0 ✅（3 红已消 `0bb245146`）+ neocode 268 ✅。
 
 ### T10. 文件型 `UsageLedger` 去留裁决 ✅ verdict 已出（执行另立票）
 - 查显示层结论：`neobot ledger` 走 SQLite `ledger_sums`（`bin/neobot.rs:1600`），
@@ -144,4 +144,9 @@
 ## 他窗 WIP（不动，只盯）
 
 - `nt_budget.rs` `nt_capability_hub.rs` `nt_channel_serve.rs` `nt_core.rs` `nt_handoff.rs` `nt_routine.rs`（未提交，他窗）。
-- 既有 3 红（`未上架的能力调用被拒`/`能力市场调用让调用数变正`/`两套口径差分`）= `82824585c` 他窗能力市场 WIP，已证伪非我方（我 diff 0 行进 `execute_tool`）。
+- 既有 3 红已消（`0bb245146`，2026-10-14）：前判归因有误，特此纠正——
+  非他窗 WIP，是已合入代码的 latent 缺陷：①`ToolName::as_str` 发 `invoke_capability`
+  而 `TOOL_ROUTES` 只注册 `capability_invoke`，`execute_tool` 查表 miss 即 `unknown tool`
+  （两用例）；②`parse` 只收旧名，线名回灌即 `Unknown`（无测试守门，已补
+  `capability_invoke_names_wire_every_layer`）；③S2 差分把 hub 瞬态 `plugin::t_hub_e2e`
+  计入迁移域（单跑绿/全量红），现差分限市场域。双变异见红还原；全量 1000+0。
