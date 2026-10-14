@@ -1,0 +1,2179 @@
+//! # neocode — NeoTrix 的终端前端 CLI
+//!
+//! ## 这是什么
+//!
+//! `neocode` 把 NeoTrix 的**会话能力**接到终端：一个 `run` 直接开跑（TTY 下走
+//! 既有 ratatui TUI，非 TTY 走行式），一个 `migrate` 把外部 agent 的对话
+//! 幂等导入，一组 `status`/`doctor` 读系统现状。
+//!
+//! ## 吸收来源（2026-10-12，零克隆取源）
+//!
+//! 上游 <https://github.com/ccch1mneyyy/dsh-TUI>（MIT，4.3k★）——一个终端 UI
+//! **主机**。取其 CLI 形态、会话导入与计量语义；渲染仍归本仓既有
+//! `nt_tui_app`（不制造第三个渲染器）。落账见
+//! `docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md`。
+//!
+//! ## 化为已有（NTS-B10，零新建平行模块）
+//!
+//! | neocode 的每一块 | 落在哪个既有节点 |
+//! |---|---|
+//! | 参数解析 / 子命令 | 复用 `clap`（neotrix-core 已有依赖），形态对齐 `bin/neobot.rs` 的 `arg_required_else_help` 与 `tests/cli_errors.rs` 的 0/1/2 退出码约定 |
+//! | TUI 会话 | `l1_action::nt_tui_app::run_tui_session`（既有，v2 事件驱动） |
+//! | 行式回退 | `l1_action::nt_stdin_human::NtStdinHuman`（既有） |
+//! | ctx / TPS 计量 | `nt-neocode-rules::nt_neocode_status`（本会话吸收落点，2026-10-13 已抽成独立 crate） |
+//! | 会话导入规划 | `nt-neocode-rules::nt_neocode_migrate`（同上） |
+//! | 输入重组 + 证据门 | `nt-neocode-rules::nt_neocode_input`（同上） |
+//!
+//! ## R-P79 接线（三个吸收模块的消费点）
+//!
+//! 1. `nt_neocode_status::context_bar` / `tps_line` ← `cmd_status` 的 `--live`
+//!    （`fn cmd_status` 本体）
+//! 2. `nt_neocode_migrate::{AgentKind, ForeignRef, plan_batch, agents_with_conversations,
+//!    ImportDecision}` ← `cmd_migrate_list` / `cmd_migrate`（本文件的导入面）
+//! 3. `nt_neocode_input::{InputReassembler, ReplyKind, FeedOutcome}` ←
+//!    `fn reassemble_demo`（`--reassemble` 自证入口）+ `mod reassemble_tests`
+//!
+//! ## Safety
+//!
+//! 无 `unsafe`；退出码 0/1/2（对齐 `tests/cli_errors.rs:5-8` 的既有约定）；
+//! 错误一律经 `anyhow` + `.context()` 传播，不 `unwrap/expect/panic`。
+
+use std::collections::HashSet;
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use anyhow::{anyhow, Context, Result};
+use clap::{Parser, Subcommand};
+use nt_neocode_rules::{
+    agents_with_conversations, context_bar, decide, plan_batch, plan_compact,
+    target_conversation_id, turns_from_jsonl, AgentKind, CompactDecision, CompactInput,
+    ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler,
+    ReplyKind, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
+};
+use nt_neocode_rules::{apply_keymap, apply_preset, can_act, load_config, save_config, Keymap, Preset, Risk};
+// REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
+// 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
+use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
+// E6：cost 显示复用既有 `CostTracker::status_line`（L0 全局单例）。
+// 不重造计量 —— 只做 display 层接线（R-P42 强化正例）。
+use neotrix::l0_substrate::nt_cost_tracker::COST_TRACKER;
+
+#[derive(Parser)]
+#[command(
+    name = "neocode",
+    version,
+    about = "NeoTrix 终端前端：跑会话 / 导入外部对话 / 读计量",
+    arg_required_else_help = true,
+    after_help = "退出码：0 成功 · 1 运行期错误 · 2 用法错误（与 neotrix 既有 CLI 约定一致）"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Commands>,
+
+    /// 关闭彩色输出（管道/重定向时自动关闭）
+    #[arg(long, global = true)]
+    no_color: bool,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// 跑一个目标（TTY 下走既有 ratatui TUI；非 TTY 走行式）
+    Run {
+        /// 要解决的目标
+        goal: String,
+        /// 强制行式（不进 TUI）
+        #[arg(long)]
+        line: bool,
+        /// 强制 TUI（终端建失败则回退行式）
+        #[arg(long)]
+        tui: bool,
+        /// 最大轮数
+        #[arg(long, default_value_t = 12)]
+        max_rounds: usize,
+        /// 使用的后端二进制（默认自动：`ntcode` 优先（在 PATH 即用），
+        /// 缺席则用 `neotrix run` 子命令形态；可用 `NTCODE_BIN` 显式指定。
+        /// 显式值原样直调（裸参形态）；缺席报错给安装指引，不伪造运行。
+        #[arg(long, env = "NTCODE_BIN", default_value = "auto")]
+        backend: String,
+        /// 续最近会话（G1）：把最近 20 条注入上下文，成功后回写本轮。
+        /// 行式才回写；TUI 只注入不回写（结果不可捕获）。
+        #[arg(long = "continue", conflicts_with = "resume")]
+        cont: bool,
+        /// 续指定会话（G1）：id 全写或唯一前缀。语义同上。
+        #[arg(long, conflicts_with = "cont")]
+        resume: Option<String>,
+        /// 输出格式（G2）：`text` 原样透传；`json` 收拢为信封。
+        /// `json` 与 TUI 互斥（TUI 要 tty，收拢要管道）。
+        #[arg(long, default_value = "text")]
+        output_format: String,
+        /// 最小上下文运行（G4）：无会话注入、无预设展示；`NEOCODE_BARE=1`
+        /// 透传后端（ honored 名单：暂无，后端各自认领）。
+        /// 与 `--continue`/`--resume` 互斥（bare 按定义无状态）。
+        #[arg(long, conflicts_with_all = ["cont", "resume"])]
+        bare: bool,
+    },
+
+    /// 列出某个外部 agent 可导入的对话（只读，不写）
+    MigrateList {
+        /// agent 名：claude-code / codex / omp / zcode / grok-build
+        #[arg(long)]
+        agent: String,
+        /// 外部 agent 的本地存储根目录
+        #[arg(long)]
+        from: Option<PathBuf>,
+    },
+
+    /// 导入外部 agent 的对话（幂等：已导入的自动跳过）
+    Migrate {
+        /// agent 名：claude-code / codex / omp / zcode / grok-build
+        agent: String,
+        /// 外部 agent 的本地存储根目录
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// 只预览将导入什么，不落盘
+        #[arg(long)]
+        dry_run: bool,
+    },
+
+    /// 显示上下文占用条
+    Status {
+        /// 已用 token
+        #[arg(long, default_value_t = 0)]
+        used: u64,
+        /// 上下文上限
+        #[arg(long, default_value_t = 0)]
+        limit: u64,
+    },
+
+    /// 交互式状态仪：ctx 条 + TPS 火花线（喂历史样本）
+    Live {
+        /// TPS 样本（逗号分隔）
+        #[arg(long, default_value = "12,34,56,49,21,67")]
+        tps: String,
+        /// 已用 token
+        #[arg(long, default_value_t = 12_400)]
+        used: u64,
+        /// 上下文上限
+        #[arg(long, default_value_t = 20_000)]
+        limit: u64,
+    },
+
+    /// 输入重组 + 证据门自证：喂一段字节，看它被认领/放行/消费/直通哪一种
+    Reassemble {
+        /// 十六进制字节串，如 "1b5b3f36313b3463"
+        hex: String,
+        /// 等待答复的查询类型（DA1/DA2/DSR/DECRPM/SGR-mouse），可多次
+        #[arg(long = "await", value_name = "KIND")]
+        awaiting: Vec<String>,
+        /// now_ms（毫秒），用于缴获窗口界
+        #[arg(long, default_value_t = 0)]
+        now_ms: u64,
+        /// 武装输入保持（等价于鼠标上报已开启）
+        #[arg(long)]
+        armed: bool,
+    },
+
+    /// 二进制熔炼（REA）：真实二进制 → BinaryAnalyzer → rea_smelt 收据
+    ///
+    /// ⭐ 复用既有 `neotrix-reabin` 的解析链，不重造。支持 ELF32/ELF64/
+    /// Mach-O/PE 三格式。这是「外部技术接到生产可用」(R-P79) 的闭环。
+    Rea {
+        /// 待熔炼的二进制路径（可多个）
+        #[arg(required = true)]
+        paths: Vec<String>,
+        /// 只打印分析 JSON，不写收据
+        #[arg(long)]
+        json: bool,
+        /// 打印前 N 个导入/导出函数名
+        #[arg(long)]
+        verbose: bool,
+    },
+
+    /// 单次非交互执行（CI/脚本）：委派给 `neotrix exec --json`
+    ///
+    /// ⭐ 对标 Pi print 模式＋OpenCode `-p`。`entry` 模块是 neotrix bin 私有
+    /// （`main.rs:8 mod entry;`），bin 间不得直调 ⇒ 与 `run`→`ntcode`
+    /// 同构，走子进程委派 + 退出码透传。不重造执行器（NTS-B10）。
+    Exec {
+        /// 提示词（缺省时与 --file/--pipe 二选一必填其一，由后端校验）
+        prompt: Option<String>,
+        /// 从文件读提示词（透传 `--file`）
+        #[arg(long, short = 'f')]
+        file: Option<PathBuf>,
+        /// 从 stdin 读提示词（透传 `--pipe`，stdin 由子进程继承）
+        #[arg(long)]
+        pipe: bool,
+        /// JSONL 流式输出（透传 `--json`）
+        #[arg(long)]
+        json: bool,
+        /// 执行超时秒数（透传 `--timeout`）
+        #[arg(long, default_value_t = 60)]
+        timeout: u64,
+        /// 使用的后端二进制（默认 `neotrix`，可用 `NEOTRIX_BIN` 覆盖）
+        #[arg(long, env = "NEOTRIX_BIN", default_value = "neotrix")]
+        backend: String,
+    },
+
+    /// 会话压缩规划：算该不该压、压多少（E2b）
+    ///
+    /// 规划层（`plan_compact`/`preview`）在 nt-neocode-rules 已绿；
+    /// 本子命令只做接线＋展示。⛔ 会话落折执行器尚无：
+    /// `CompactionPipeline`（core gwt）管的是目标历史裁剪，不是会话轮折叠，
+    /// 名字同不等于语义同 —— 此前注释指错了路，已更正。执行器待设计（U5）。
+    Compact {
+        /// 当前轮数
+        #[arg(long)]
+        turns: usize,
+        /// 已用 token（与 status 同源）
+        #[arg(long, default_value_t = 0)]
+        used: u64,
+        /// 上下文上限
+        #[arg(long, default_value_t = 0)]
+        limit: u64,
+        /// 保留最近 N 轮
+        #[arg(long, default_value_t = 10)]
+        keep: usize,
+        /// 强制压缩（绕过自动阈值；显式 /compact 语义）
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// 环境预检（只读；U4 让路完成：主名 `env`，`doctor` 留可见别名过渡——
+    /// neobot 侧 `doctor` 不动，本侧旧调用不断）。
+    #[command(name = "env", visible_alias = "doctor")]
+    Doctor,
+
+    /// 显示生效配置（keymap＋预设只读展示；写路径见 crate roundtrip 测试）
+    ///
+    /// E8 配置层 bin 面：只读展示。缺文件 ⇒ 显示默认；坏文件 ⇒ 打 warning
+    /// 照显默认（fail-soft，与 doctor 同构）。改配置走 `config set-preset`。
+    Config {
+        #[command(subcommand)]
+        action: Option<ConfigAction>,
+    },
+
+    /// 权限预设矩阵展示（E5b）：当前预设＋三档风险判定。全 3 预设照显，
+    /// 不做“当前值”单点默认 —— 未配置不断言生效值（fail-soft 只读面）。
+    /// 只读；改走 `config set-preset`。
+    Permission,
+
+    /// 本地会话读写（E1）：裸 `session` = 列表（只读）；`show` 看消息；
+    /// `delete` 删会话（必须加 `--yes`，无旗只报不删）。
+    /// 与 neobot `convo`（建组/DM 全管理）分工：neocode 管运维面（看/删），
+    /// 建会话走 `migrate` 导入或 neobot 端。
+    Session {
+        #[command(subcommand)]
+        action: Option<SessionAction>,
+    },
+    /// 发一条通知（C1：hooks/OSC 之外的人工/CLI 触发口）。
+    Notify(NotifyArgs),
+}
+
+/// `session` 子命令动作。
+#[derive(Subcommand)]
+enum SessionAction {
+    /// 列出本地会话（只读，默认动作）。
+    List,
+    /// 看一个会话的消息（id 全写或唯一前缀）。
+    Show {
+        /// 会话 id（全 UUID 或唯一前缀）。
+        id: String,
+    },
+    /// 删除一个会话（必须加 `--yes`；无旗只报条目不删）。
+    Delete {
+        /// 会话 id（全 UUID 或唯一前缀）。
+        id: String,
+        /// 确认执行删除。
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+/// `config` 子命令动作。
+#[derive(Subcommand)]
+enum ConfigAction {
+    /// 设置权限预设并持久化到 neocode.toml（E5b）。
+    ///
+    /// 未知预设名 ⇒ 用法错误（fail-closed，不猜不回落）。
+    /// 用户改自己配置 ≠ agent 动作，故本命令不受预设门控
+    /// （dsh-TUI settings 自动保存同理）。
+    SetPreset {
+        /// 预设名：standard / plan / full-access
+        name: String,
+    },
+}
+
+/// `notify` 参数（C1 CLI 面）：hooks/OSC 之外的人工触发口。
+///
+/// 档位来自 `NEOCODE_NOTIFY_ROUTE`（未设=silent，绝不默认打扰）。
+#[derive(clap::Args, Debug)]
+struct NotifyArgs {
+    /// 通知标题（必填；trim 后空即用法错误）
+    title: String,
+    /// 正文（可选）
+    #[arg(long, default_value = "")]
+    body: String,
+    /// 来源（工具/hook 名；可选）
+    #[arg(long, default_value = "")]
+    source: String,
+    /// 目标（会话 id / agent 名；可选）
+    #[arg(long, default_value = "")]
+    target: String,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(code) => code,
+        Err(e) => {
+            // 错误走 stderr，退出码 1（运行期错误）
+            eprintln!("neocode: {e:#}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<ExitCode> {
+    // 用法错误 → 2。`AgentKind::parse` 失败在这一层翻成 clap 风格错误。
+    let cmd = cli.command.ok_or_else(|| anyhow!("缺少子命令"))?;
+    match cmd {
+        Commands::Run {
+            goal,
+            line,
+            tui,
+            max_rounds,
+            backend,
+            cont,
+            resume,
+            output_format,
+            bare,
+        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), &output_format, bare),
+        Commands::MigrateList { agent, from } => {
+            let kind = parse_agent(&agent)?;
+            cmd_migrate_list(kind, from.as_deref())
+        }
+        Commands::Migrate {
+            agent,
+            from,
+            dry_run,
+        } => {
+            let kind = parse_agent(&agent)?;
+            cmd_migrate(kind, from.as_deref(), dry_run)
+        }
+        Commands::Status { used, limit } => cmd_status(used, limit),
+        Commands::Live { tps, used, limit } => cmd_live(&tps, used, limit),
+        Commands::Reassemble {
+            hex,
+            awaiting,
+            now_ms,
+            armed,
+        } => cmd_reassemble(&hex, &awaiting, now_ms, armed),
+        Commands::Rea {
+            paths,
+            json,
+            verbose,
+        } => cmd_rea(&paths, json, verbose),
+        Commands::Exec {
+            prompt,
+            file,
+            pipe,
+            json,
+            timeout,
+            backend,
+        } => cmd_exec(prompt.as_deref(), file.as_deref(), pipe, json, timeout, &backend),
+        Commands::Compact {
+            turns,
+            used,
+            limit,
+            keep,
+            force,
+        } => cmd_compact(turns, used, limit, keep, force),
+        Commands::Doctor => cmd_doctor(),
+        Commands::Config { action } => match action {
+            None => cmd_config(),
+            Some(ConfigAction::SetPreset { name }) => {
+                cmd_config_set_preset(&default_neobot_config_path(), &name)
+            }
+        },
+        Commands::Permission => cmd_permission(),
+        Commands::Notify(args) => cmd_notify(&args.title, &args.body, &args.source, &args.target),
+        Commands::Session { action } => match action {
+            None | Some(SessionAction::List) => cmd_session_list(),
+            Some(SessionAction::Show { id }) => cmd_session_show(&id),
+            Some(SessionAction::Delete { id, yes }) => cmd_session_delete(&id, yes),
+        },
+    }
+}
+
+/// agent 名解析。**未知名 ⇒ 用法错误（退出码 2）**，绝不静默落到某个默认 agent。
+fn parse_agent(s: &str) -> Result<AgentKind> {
+    match AgentKind::parse(s) {
+        Some(k) => Ok(k),
+        None => {
+            let known: Vec<&str> = AgentKind::all().iter().map(|a| a.key()).collect();
+            Err(anyhow!(
+                "未知 agent {s:?}；可用值：{}",
+                known.join(" / ")
+            ))
+        }
+    }
+}
+
+// ============================================================================
+// run
+// ============================================================================
+
+/// 跑一个目标。
+///
+/// run 后端形态（U1）：`ntcode` 吃裸参，`neotrix` 吃 `run` 子命令。
+/// 形态判据只看文件名含不含 `neotrix` —— 显式路径照样认（`/x/neotrix`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BackendShape {
+    /// `ntcode "<goal>" [--line|--tui] --max-rounds N`。
+    Bare,
+    /// `neotrix run [--headless] <prompt>`（无 max-rounds 对应项，见下）。
+    NeotrixRun,
+}
+
+fn backend_shape_of(requested: &str) -> BackendShape {
+    let stem = std::path::Path::new(requested)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if stem.contains("neotrix") {
+        BackendShape::NeotrixRun
+    } else {
+        BackendShape::Bare
+    }
+}
+
+/// PATH 里找不找得到（doctor_backends 同律；此处独立小函数，
+/// 不动 doctor 已测路径）。
+fn backend_present(name: &str) -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|d| d.join(name))
+        .any(|p| p.is_file())
+}
+
+/// 后端解析：显式值原样直调（缺席即错）；`auto` 按 ntcode→neotrix 顺序取首个在位者。
+/// 都缺席 ⇒ 可操作错误（装谁、怎么装，不假装跑过）。
+fn resolve_run_backend(requested: &str) -> anyhow::Result<(String, BackendShape)> {
+    if requested != "auto" {
+        if backend_present(requested) || std::path::Path::new(requested).is_file() {
+            return Ok((requested.to_owned(), backend_shape_of(requested)));
+        }
+        return Err(anyhow::anyhow!(
+            "后端 {requested:?} 不在 PATH。可用：`ntcode`（全功能）或 `neotrix`（run 子命令形态）；或用 --backend <path> / NTCODE_BIN 指定"
+        ));
+    }
+    for candidate in ["ntcode", "neotrix"] {
+        if backend_present(candidate) {
+            return Ok((candidate.to_owned(), backend_shape_of(candidate)));
+        }
+    }
+    Err(anyhow::anyhow!(
+        "默认后端都不在 PATH（找过 ntcode、neotrix）。请先安装其一，或用 --backend <path> / NTCODE_BIN 指定"
+    ))
+}
+
+/// 组装子进程参数。返回（argv[1..]，注记行）。注记必须打印 ——
+/// 丢掉用户给的 flag 还不说，等于撒谎（max-rounds 在 neotrix 形态下无对应项）。
+fn run_argv(
+    shape: BackendShape,
+    goal: &str,
+    line: bool,
+    tui: bool,
+    max_rounds: usize,
+) -> (Vec<String>, Vec<String>) {
+    match shape {
+        BackendShape::Bare => {
+            let mut argv = vec![goal.to_owned()];
+            if line {
+                argv.push("--line".to_owned());
+            }
+            if tui {
+                argv.push("--tui".to_owned());
+            }
+            argv.push("--max-rounds".to_owned());
+            argv.push(max_rounds.to_string());
+            (argv, Vec::new())
+        }
+        BackendShape::NeotrixRun => {
+            let mut argv = vec!["run".to_owned(), goal.to_owned()];
+            if line {
+                argv.push("--headless".to_owned());
+            }
+            let notes = vec![
+                "neotrix run 不接受 --max-rounds（其轮次由 approval/sandbox 控），已忽略本轮用户的 rounds 值"
+                    .to_owned(),
+            ];
+            (argv, notes)
+        }
+    }
+}
+/// 续跑上下文块（G1 纯函数）：最近 20 条 + 出处头 + 任务分隔。
+/// 超 20 条注记条数（截断不告等于让后端以为“这就是全部”）。
+fn continue_context(title: &str, messages: &[(String, String)]) -> String {
+    const KEEP: usize = 20;
+    let total = messages.len();
+    let start = total.saturating_sub(KEEP);
+    let mut out = format!("[neocode-continue title={title:?} 最近{}条", total - start);
+    if start > 0 {
+        out.push_str(&format!("（另有 {start} 条更早未注入）"));
+    }
+    out.push_str("]\n");
+    for (role, text) in &messages[start..] {
+        out.push_str(role);
+        out.push_str(": ");
+        out.push_str(text);
+        out.push('\n');
+    }
+    out.push_str("---\n");
+    out
+}
+
+/// G2 信封：`{"response":..,"exit":..}`（无 stats —— 后端不统一报数，
+/// 编一个就是伪造遥测；要加等后端先报）。
+fn json_envelope(response: &str, exit: i32) -> String {
+    serde_json::json!({"response": response, "exit": exit}).to_string()
+}
+
+/// **委派而非重组装**：会话驱动器是既有的 `ntcode` 二进制
+/// （`bin/ntcode.rs`，其引擎组装 ~160 行且与它自己的参数深度耦合）。
+/// 在这里复制一份 = 造平行模块，正是 NTS-B10 与上游架构文档共同禁止的。
+/// ⇒ `neocode run` 只做路由/兜底，把 turn 交给已接线的那个。
+fn cmd_run(
+    goal: &str,
+    line: bool,
+    tui: bool,
+    max_rounds: usize,
+    backend: &str,
+    cont: bool,
+    resume: Option<&str>,
+    output_format: &str,
+    bare: bool,
+) -> Result<ExitCode> {
+    if goal.trim().is_empty() {
+        return Err(anyhow!("目标不能为空"));
+    }
+    // G2：格式门（text|json；其余不猜）。
+    if output_format != "text" && output_format != "json" {
+        return Err(anyhow!(
+            "未知输出格式 {output_format:?}；可用：text / json"
+        ));
+    }
+
+    let use_tui = if line {
+        false
+    } else if tui {
+        true
+    } else {
+        std::io::stdout().is_terminal()
+    };
+    // G2：json 要收拢输出，TUI 要 tty —— 互斥，显式拒（不静默降级任一边）。
+    if output_format == "json" && use_tui {
+        return Err(anyhow!("--output-format json 需行式输出（加 --line）；TUI 结果不可收拢"));
+    }
+
+    // G1：会话续跑（续最近 / 按 id）。只要开了续跑就读库 ——
+    // 读不到（无会话/坏 id）显式失败，不跑一个“假装续上”的空轮。
+    let continued: Option<(String, String)> = if cont || resume.is_some() {
+        let store = open_local_store()?;
+        let convo_id = match resume {
+            Some(id) => resolve_convo_id(&store, id)?,
+            None => {
+                // `list_conversations` 已按最后活跃倒序（store 契约），首个即最近。
+                // 不自己再按字符串排（RFC3339 变宽，字符串比较不可靠）。
+                let convos = store
+                    .list_conversations()
+                    .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+                convos
+                    .first()
+                    .map(|c| c.id.clone())
+                    .ok_or_else(|| anyhow::anyhow!("无可续会话（库空）：先跑一轮或 migrate 导入"))?
+            }
+        };
+        let convo = store
+            .get_conversation(&convo_id)
+            .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?
+            .ok_or_else(|| anyhow::anyhow!("会话 {convo_id:?} 已不在库中"))?;
+        let messages = store
+            .list_messages(&convo_id)
+            .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?;
+        let pairs: Vec<(String, String)> = messages
+            .iter()
+            .map(|m| (m.role.clone(), m.text.clone()))
+            .collect();
+        Some((convo_id, continue_context(&convo.title, &pairs)))
+    } else {
+        None
+    };
+    // 生效 prompt = 上下文 + 目标（上下文在前是背景，目标在后是任务）。
+    let effective_goal;
+    let prompt = match continued.as_ref() {
+        Some((_, context)) => {
+            effective_goal = format!("{context}\n{goal}");
+            effective_goal.as_str()
+        }
+        None => goal,
+    };
+
+    // U1：后端解析（auto→在位者；显式值原样直调+存在性检查）。
+    // 解析在播报之前 —— 失败的是“找不到后端”，播报“发往某后端”再失败等于撒谎。
+    let (backend_bin, shape) = resolve_run_backend(backend)?;
+    // 现状播报（ctx 条此时还没有真实占用 ⇒ 0/0 = 无信息，读数为 0%）
+    println!(
+        "neocode run → {backend_bin}：goal={goal:?} tui={use_tui} max_rounds={max_rounds}"
+    );
+    println!(
+        "  mode {}",
+        if use_tui {
+            "fullscreen TUI (nt_tui_app)"
+        } else {
+            "line (nt_stdin_human)"
+        }
+    );
+    if let Some((convo_id, _)) = continued.as_ref() {
+        println!("  continue   {convo_id}");
+    }
+    // E5b 余量：展示有效预设（人类路径；执行约束在后端，见 ConfigAction 文档）。
+    // G4 bare 跳过展示（最小上下文连“当前是谁”都不读）。
+    if !bare {
+        println!("  preset     {}", preset_label_for(&default_config_path()));
+    } else {
+        println!("  note         bare：最小上下文（无会话注入、无预设展示）");
+    }
+
+    // 输出矩阵：json 恒收拢；text+TUI 透传（交互不可收）；text+行式仅续跑时收拢
+    // （要回写必须先拿到结果；新鲜轮保持流式透传不变）。
+    // TUI+续跑：只注入不回写（结果不可捕获）—— 注记，不静默。
+    let capture = output_format == "json" || (continued.is_some() && !use_tui);
+    if continued.is_some() && use_tui {
+        println!("  note         TUI 模式只注入上下文，不回写结果");
+    }
+    let (argv, notes) = run_argv(shape, prompt, line, tui, max_rounds);
+    for note in &notes {
+        println!("  note         {note}");
+    }
+    let mut child = std::process::Command::new(&backend_bin);
+    for arg in &argv {
+        child.arg(arg);
+    }
+    // G4：bare 契约透传（honored 名单暂无；环境变量是给后端认领的钩子）。
+    // 改名兼容：新旧双设 —— 后端读哪边无在仓证据，漏一边即静默断契约。
+    if bare {
+        child.env("NEOCODE_BARE", "1");
+        child.env("NEOCLI_BARE", "1");
+    }
+    // ⛔ 二选一：收拢用 output()，透传用 status() —— 绝不同时调两次，
+    // 后端跑两遍等于同一目标执行两次（计费/副作用双份）。
+    if capture {
+        child.stdout(std::process::Stdio::piped());
+    }
+    if !capture {
+        let status = child.status().map_err(|e| {
+            // 解析时已做存在性检查，走到这里是 TOCTOU（解析后被删）——
+            // 照样给出可操作错误，不假装跑过。
+            anyhow::anyhow!(
+                "无法启动后端 {backend_bin:?}：{e}。请确认它仍在 PATH 中，\
+                 或用 --backend <path> / NTCODE_BIN 指定"
+            )
+        })?;
+        let code = status.code().unwrap_or(1);
+        return Ok(ExitCode::from(code as u8));
+    }
+    let output = child.output().map_err(|e| {
+        anyhow::anyhow!(
+            "无法启动后端 {backend_bin:?}：{e}。请确认它仍在 PATH 中，\
+             或用 --backend <path> / NTCODE_BIN 指定"
+        )
+    })?;
+    let code = output.status.code().unwrap_or(1);
+    let stdout_text = String::from_utf8_lossy(&output.stdout).into_owned();
+    // G1 回写：仅续跑 + 行式收拢 + 后端成功 + 结果非空。四条全齐才写库 ——
+    // 缺一条都不写（失败轮/空结果进库等于污染会话史）。
+    if let Some((convo_id, _)) = continued.as_ref() {
+        if code == 0 && !stdout_text.trim().is_empty() {
+            let store = open_local_store()?;
+            if store.get_conversation(convo_id)?.is_some() {
+                store.append_message(convo_id, "user", goal.trim())?;
+                store.append_message(convo_id, "assistant", stdout_text.trim())?;
+                println!("  continued  {convo_id}（本轮已回写）");
+            }
+        } else if code != 0 {
+            println!("  note         后端退出码 {code}，本轮不回写");
+        }
+    }
+    if output_format == "json" {
+        println!("{}", json_envelope(&stdout_text, code));
+    } else {
+        print!("{stdout_text}");
+    }
+    // 透传后端退出码（neocode 不加自己的语义）
+    Ok(ExitCode::from(code as u8))
+}
+
+/// 单次非交互执行（CI/脚本用）。
+///
+/// **委派而非直调**：`entry::exec::run_exec` 在 neotrix bin 私有模块里
+/// （`main.rs:8`），跨 bin 不可见 ⇒ 与 `cmd_run` 同构走子进程。
+/// stdin/stdout/stderr 全部继承（`--pipe` 读 stdin、`--json` 写 stdout），
+/// 退出码透传。neocode 不解析后端输出（那是调用方的事）。
+fn cmd_exec(
+    prompt: Option<&str>,
+    file: Option<&std::path::Path>,
+    pipe: bool,
+    json: bool,
+    timeout: u64,
+    backend: &str,
+) -> Result<ExitCode> {
+    if prompt.map(str::trim).unwrap_or("").is_empty() && file.is_none() && !pipe {
+        return Err(anyhow!(
+            "需要提示词来源三选一：位置参数 PROMPT / --file <path> / --pipe"
+        ));
+    }
+
+    // E5b 余量：人类路径展示有效预设；`--json` 时绝对静默
+    // （后端独占 stdout，机器契约不可污染 —— 上轮验收约束）。
+    if !json {
+        println!(
+            "neocode exec → {backend}：preset={}",
+            preset_label_for(&default_config_path())
+        );
+    }
+
+    let mut child = std::process::Command::new(backend);
+    child.arg("exec");
+    if let Some(p) = prompt {
+        if !p.trim().is_empty() {
+            child.arg(p);
+        }
+    }
+    if let Some(f) = file {
+        child.arg("--file").arg(f);
+    }
+    if pipe {
+        child.arg("--pipe");
+    }
+    if json {
+        child.arg("--json");
+    }
+    child.arg("--timeout").arg(timeout.to_string());
+
+    let status = match child.status() {
+        Ok(s) => s,
+        Err(e) => {
+            return Err(anyhow!(
+                "无法启动后端 {backend:?}：{e}。请确认它已构建并在 PATH 中，\
+                 或用 --backend <path> / NEOTRIX_BIN 指定"
+            ));
+        }
+    };
+    let code = status.code().unwrap_or(1);
+    Ok(ExitCode::from(code as u8))
+}
+
+// ============================================================================
+// migrate —— 确定性幂等导入（吸收落点 ②）
+// ============================================================================
+
+/// 从外部 agent 的本地存储枚举对话引用。
+///
+/// 一条已定位到磁盘文件的外部会话。
+struct ConversationFile {
+    ref_row: ForeignRef,
+    path: PathBuf,
+}
+
+/// 枚举外部 agent 的会话**文件**（只读）。
+///
+/// 布局按 agent 分（各家不同，如实分派，不猜）：
+/// - `claude-code`：`<root>/<project-dir>/<session-id>.jsonl`（**两层**）
+/// - 其余：`<root>/<session-id>.jsonl`（一层）
+/// 枚举会话文件（含路径，导入要读内容）。
+fn load_conversations(
+    kind: AgentKind,
+    from: Option<&std::path::Path>,
+) -> Result<Vec<ConversationFile>> {
+    let root = resolve_store_root(kind, from)?;
+    if !root.exists() {
+        // 上游：源不可达 ⇒ 明确失败，不假装 0 条可导入。
+        return Err(anyhow!(
+            "外部存储根目录不存在：{}（agent {}）",
+            root.display(),
+            kind.display()
+        ));
+    }
+    let mut out: Vec<ConversationFile> = Vec::new();
+    let depth = store_depth(kind);
+    collect_files(&root, depth, kind, &mut out)?;
+    out.sort_by(|a, b| a.ref_row.source_id.cmp(&b.ref_row.source_id));
+    Ok(out)
+}
+
+/// 各 agent 的存储层级深度（相对 root 到 `.jsonl` 的目录层数）。
+fn store_depth(kind: AgentKind) -> usize {
+    match kind {
+        // Claude Code 按项目分组：projects/<escaped-cwd>/<session>.jsonl
+        AgentKind::ClaudeCode => 1,
+        _ => 0,
+    }
+}
+
+/// 递归下钻到指定深度后收集 `.jsonl` 文件。
+fn collect_files(
+    dir: &std::path::Path,
+    depth_left: usize,
+    kind: AgentKind,
+    out: &mut Vec<ConversationFile>,
+) -> Result<()> {
+    let entries = std::fs::read_dir(dir)
+        .with_context(|| format!("读取外部存储目录失败：{}", dir.display()))?;
+    for e in entries {
+        let e = e.map_err(|err| anyhow!("遍历目录项失败：{err}"))?;
+        let ft = e
+            .file_type()
+            .map_err(|err| anyhow!("读取目录项类型失败：{err}"))?;
+        let name = e.file_name();
+        let name = name.to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        if ft.is_dir() {
+            if depth_left > 0 {
+                collect_files(&e.path(), depth_left - 1, kind, out)?;
+            }
+            continue;
+        }
+        if !ft.is_file() || !name.ends_with(".jsonl") {
+            continue;
+        }
+        // 跳过索引/锁类文件——它们不是对话
+        if is_index_like(&name) {
+            continue;
+        }
+        let stem = strip_known_ext(&name);
+        if stem.is_empty() {
+            continue;
+        }
+        let mut ref_row = ForeignRef::new(kind, stem);
+        ref_row.cwd = Some(dir.display().to_string());
+        out.push(ConversationFile {
+            ref_row,
+            path: e.path(),
+        });
+    }
+    Ok(())
+}
+
+/// 读档并归一化为 [`Transcript`]。
+///
+/// **读档失败即整档失败**（上游：迁移要么结构完整，要么明确报错）。
+fn read_transcript(path: &std::path::Path) -> Result<Transcript> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("读取会话文件失败：{}", path.display()))?;
+    turns_from_jsonl(&text).map_err(|e| anyhow!("解析 {} 失败：{e}", path.display()))
+}
+
+/// 各 agent 的默认存储根。**未配置 ⇒ 报错要求 `--from`，绝不猜**。
+///
+/// 上游：`grok-build reads GROK_HOME when set` ⇒ 环境变量优先于家目录默认值。
+fn resolve_store_root(kind: AgentKind, from: Option<&std::path::Path>) -> Result<PathBuf> {
+    if let Some(p) = from {
+        return Ok(p.to_path_buf());
+    }
+    let home = dirs::home_dir().ok_or_else(|| anyhow!("无法确定 home 目录"))?;
+    Ok(match kind {
+        AgentKind::ClaudeCode => home.join(".claude").join("projects"),
+        AgentKind::Codex => home.join(".codex").join("sessions"),
+        AgentKind::OpenCode => home.join(".opencode"),
+        AgentKind::Zcode => home.join(".zcode").join("sessions"),
+        AgentKind::GrokBuild => match std::env::var_os("GROK_HOME") {
+            Some(v) if !v.is_empty() => PathBuf::from(v),
+            _ => home.join(".grok-build"),
+        },
+    })
+}
+
+fn cmd_migrate_list(kind: AgentKind, from: Option<&std::path::Path>) -> Result<ExitCode> {
+    let files = load_conversations(kind, from)?;
+    let refs: Vec<ForeignRef> = files.iter().map(|c| c.ref_row.clone()).collect();
+    // 接线点：agents_with_conversations —— 「每个有会话的 agent 一个 tab」
+    let tabs = agents_with_conversations(&refs);
+    if tabs.is_empty() {
+        println!("{}：未发现可导入对话。", kind.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("{}（{} 条，只读）：", kind.display(), refs.len());
+    for (agent, n) in &tabs {
+        if *agent == kind {
+            continue;
+        }
+        println!("  [{}: {n} 条]", agent.display());
+    }
+    for c in files.iter().take(50) {
+        let id = target_conversation_id(c.ref_row.agent, &c.ref_row.source_id);
+        // 顺手读出轮数：list 就该让人知道「这条导进来是多少轮」。
+        let shape = match read_transcript(&c.path) {
+            Ok(t) => format!("{} 轮", t.turn_count()),
+            Err(e) => format!("⚠ 读取失败：{e}"),
+        };
+        println!("  {} → {id}  [{}]", c.ref_row.source_id, shape);
+    }
+    if refs.len() > 50 {
+        println!("  …另有 {} 条（migrate 子命令处理全量）", refs.len() - 50);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_migrate(kind: AgentKind, from: Option<&std::path::Path>, dry_run: bool) -> Result<ExitCode> {
+    let files = load_conversations(kind, from)?;
+    if files.is_empty() {
+        println!("{}：未发现可导入对话。", kind.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // ── 只读定位 + 读档 + 归一化 + 结构校验 ────────────────────────────
+    let mut loaded: Vec<(ForeignRef, Transcript)> = Vec::new();
+    let mut broken: Vec<(String, String)> = Vec::new();
+    for c in &files {
+        match read_transcript(&c.path) {
+            Ok(t) => {
+                // 结构校验：空 Vec = 通过。上游「tool result 按 callId 关联，
+                // 绝不按位置猜」只有在这里跑一遍才算真的在执行。
+                let problems = t.validate();
+                if problems.is_empty() {
+                    loaded.push((c.ref_row.clone(), t));
+                } else {
+                    broken.push((
+                        c.ref_row.source_id.clone(),
+                        format!("{} 处结构问题（如 {}）", problems.len(), problems[0]),
+                    ));
+                }
+            }
+            Err(e) => broken.push((c.ref_row.source_id.clone(), format!("{e:#}"))),
+        }
+    }
+
+    // ── 确定性幂等规划 ────────────────────────────────────────────────
+    // existing 真来源：数据目录旁的 import-map.txt（E4 `ImportMap::serialize`
+    // 形态 `uuid=store-id`）。缺文件 = 首轮空集；坏行计数通告，不静默吞。
+    // ⛔ 注意：此处只算路径不开库 —— dry-run 永不建库（只读纪律）。
+    let map_path = import_map_path()?;
+    let (mut import_map, map_skipped) = load_import_map(&map_path);
+    if map_skipped > 0 {
+        println!("  （import-map 跳过 {map_skipped} 行坏记录）");
+    }
+    let existing: HashSet<uuid::Uuid> = import_map.imported_sources();
+    let refs: Vec<ForeignRef> = loaded.iter().map(|(r, _)| r.clone()).collect();
+    let plan: ImportPlan = plan_batch(&refs, &existing);
+
+    let mode = if dry_run { "dry-run：" } else { "" };
+    println!(
+        "{mode}扫描 {} 个文件：待导入 {} 个、结构异常 {} 个。",
+        files.len(),
+        plan.import_count(),
+        broken.len()
+    );
+    for (r, t) in &loaded {
+        // 接线点：ImportDecision 给每条引用显式裁决
+        let decision = decide(r, &existing);
+        let id = decision.target_id();
+        let verdict = if decision.is_import() { "+" } else { "=" };
+        println!(
+            "  {verdict} {} → {id}（{} 轮 / {} 行机器文本已略过）",
+            r.source_id,
+            t.turn_count(),
+            t.skipped
+        );
+    }
+    for (id, why) in &broken {
+        println!("  ! {id}：{why}");
+    }
+
+    if !dry_run && !loaded.is_empty() {
+        // E1/E4 执行段：规划落库（幂等：已导入的进 `=` 不重写）。
+        // 开库只发生在这条分支里 —— dry-run 永不建库（上注）。
+        let report = execute_import(&loaded, &mut import_map, &map_path)?;
+        println!(
+            "  导入 {} 个会话 / {} 条消息；跳过非文本轮 {}；冲突保首次 {}；map 已存 {}。",
+            report.convos, report.messages, report.skipped_turns, report.conflicts,
+            map_path.display()
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 开本地库（E1：先建数据目录再开 —— 新机器首轮没有 `~/.neobot`，
+/// 开库失败必须报“建目录”而不是“打不开文件”，否则新用户第一条命令就红）。
+fn open_local_store() -> anyhow::Result<neotrix_neobot::NeobotStore> {
+    let cfg = neotrix_neobot::NeobotConfig::default_local()
+        .map_err(|e| anyhow::anyhow!("读本地配置失败：{e:#}"))?;
+    std::fs::create_dir_all(&cfg.data_dir)
+        .map_err(|e| anyhow::anyhow!("建数据目录失败：{e:#}"))?;
+    neotrix_neobot::open_store(&cfg).map_err(|e| anyhow::anyhow!("开本地库失败：{e:#}"))
+}
+
+/// E1/E4 执行报告（部分进度随 Err 带出，不丢数）。
+#[derive(Debug, Default)]
+struct ImportReport {
+    convos: usize,
+    messages: usize,
+    skipped_turns: usize,
+    conflicts: usize,
+}
+
+/// import-map.txt 路径（数据目录旁；缺席=首轮）。
+fn import_map_path() -> anyhow::Result<std::path::PathBuf> {
+    let cfg = neotrix_neobot::NeobotConfig::default_local()
+        .map_err(|e| anyhow::anyhow!("读本地配置失败：{e:#}"))?;
+    Ok(cfg.data_dir.join("import-map.txt"))
+}
+
+/// 读映射表（缺文件=空表；坏行计数返回，不静默吞）。
+fn load_import_map(path: &std::path::Path) -> (ImportMap, usize) {
+    match std::fs::read_to_string(path) {
+        Ok(text) => ImportMap::parse(&text),
+        Err(_) => (ImportMap::new(), 0),
+    }
+}
+
+/// 原子存映射表（tmp pid-seq + rename； lesson T2：pid 防多进程，seq 防同进程并发）。
+fn save_import_map_atomic(path: &std::path::Path, map: &ImportMap) -> anyhow::Result<()> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SAVE_SEQ: AtomicU32 = AtomicU32::new(0);
+    let seq = SAVE_SEQ.fetch_add(1, Ordering::SeqCst);
+    let tmp = path.with_extension(format!("tmp.{}.{}", std::process::id(), seq));
+    let write_result = std::fs::write(&tmp, map.serialize());
+    let result = write_result
+        .map_err(|e| anyhow::anyhow!("写 import-map 失败：{e:#}"))
+        .and_then(|()| {
+            std::fs::rename(&tmp, path).map_err(|e| anyhow::anyhow!("落盘 import-map 失败：{e:#}"))
+        });
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// 标题截断（80 字，按字符不按字节；空标题由调用方先兜底）。
+fn title80(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= 80 {
+        return trimmed.to_owned();
+    }
+    trimmed.chars().take(80).collect::<String>()
+}
+
+/// 执行导入：建会话 → 逐轮落消息（仅 User/Assistant 文本）→ 登记映射 → 存表。
+/// fail-closed：库错即停（进度随错带出）；数据形问题（空文本/超长）记跳过不 abort。
+fn execute_import(
+    loaded: &[(ForeignRef, Transcript)],
+    import_map: &mut ImportMap,
+    map_path: &std::path::Path,
+) -> anyhow::Result<ImportReport> {
+    let store = open_local_store()?;
+    let mut report = ImportReport::default();
+    // by_source：同源多文件只建一次会话（后文件追记消息）。
+    let mut by_source: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for (ref_row, transcript) in loaded {
+        let target_id = target_conversation_id(ref_row.agent, &ref_row.source_id);
+        if import_map.lookup(&target_id).is_some() {
+            continue;
+        }
+        let title = title80(
+            &ref_row
+                .title
+                .clone()
+                .unwrap_or_else(|| ref_row.source_id.clone()),
+        );
+        if title.is_empty() {
+            println!("  ! {}：标题空，跳过（未写库）", ref_row.source_id);
+            continue;
+        }
+        let convo_id = store
+            .create_conversation("group", &title, &[])
+            .map_err(|e| {
+                anyhow::anyhow!(
+                    "已导入 {} 个会话后开建失败（{}）：{e:#}",
+                    report.convos,
+                    ref_row.source_id
+                )
+            })?;
+        report.convos += 1;
+        by_source.insert(ref_row.source_id.clone(), convo_id.clone());
+        for turn in &transcript.turns {
+            let (role, text) = match turn {
+                Turn::User(text) => ("user", text.as_str()),
+                Turn::Assistant(text) => ("assistant", text.as_str()),
+                _ => {
+                    report.skipped_turns += 1;
+                    continue;
+                }
+            };
+            if text.trim().is_empty() {
+                report.skipped_turns += 1;
+                continue;
+            }
+            match store.append_message(&convo_id, role, text) {
+                Ok(_) => report.messages += 1,
+                Err(neotrix_neobot::NtBotError::Invalid(_)) => {
+                    report.skipped_turns += 1;
+                }
+                Err(e) => {
+                    save_import_map_atomic(map_path, import_map)?;
+                    return Err(anyhow::anyhow!(
+                        "已导入 {} 个会话 / {} 条消息后写库失败：{e:#}（进度已存表）",
+                        report.convos,
+                        report.messages
+                    ));
+                }
+            }
+        }
+        match import_map.record(target_id, &convo_id) {
+            nt_neocode_rules::RecordOutcome::ConflictKeptFirst { kept } => {
+                report.conflicts += 1;
+                println!("  ! {}：映射冲突保首次（留 {kept}）", ref_row.source_id);
+            }
+            _ => {}
+        }
+    }
+    save_import_map_atomic(map_path, import_map)?;
+    Ok(report)
+}
+
+/// 本地会话列表（E1 读半）：只读展示。改（删/改名）另排。
+fn cmd_session_list() -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convos = store
+        .list_conversations()
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+    if convos.is_empty() {
+        println!("暂无本地会话。");
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("本地会话（{} 个，只读）：", convos.len());
+    for convo in &convos {
+        println!("  {} {} {}", convo.id, convo.kind, convo.title);
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// id 解析：全写命中即用；否则唯一前缀；0 个/多个一律显式失败（不猜）。
+fn resolve_convo_id(
+    store: &neotrix_neobot::NeobotStore,
+    raw: &str,
+) -> anyhow::Result<String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(anyhow::anyhow!("会话 id 为空"));
+    }
+    let convos = store
+        .list_conversations()
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?;
+    if convos.iter().any(|c| c.id == raw) {
+        return Ok(raw.to_owned());
+    }
+    let hits: Vec<&str> = convos
+        .iter()
+        .filter(|c| c.id.starts_with(raw))
+        .map(|c| c.id.as_str())
+        .collect();
+    match hits.len() {
+        0 => Err(anyhow::anyhow!("无此会话 {raw:?}（`session list` 看全量）")),
+        1 => Ok(hits[0].to_owned()),
+        n => Err(anyhow::anyhow!(
+            "前缀 {raw:?} 命中 {n} 个会话，请写全 id（`session list` 看全量）"
+        )),
+    }
+}
+
+/// 看消息（E1）：全文展示，过长截断并显式标注（截断不告等于撒谎）。
+fn cmd_session_show(id: &str) -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convo_id = resolve_convo_id(&store, id)?;
+    let convo = store
+        .get_conversation(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读会话失败：{e:#}"))?
+        .ok_or_else(|| anyhow::anyhow!("会话 {convo_id:?} 已不在库中"))?;
+    let messages = store
+        .list_messages(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?;
+    println!("{} {}（{} 条）：", convo.id, convo.title, messages.len());
+    for message in &messages {
+        let text: String = message.text.chars().take(1000).collect();
+        let more = message.text.chars().count() > 1000;
+        println!(
+            "  [{}] {}{}",
+            message.role,
+            text,
+            if more { "…（超长已截）" } else { "" }
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 删会话（E1）：无 `--yes` 只报条目不删（exit 0，非失败，是拒绝执行写操作）。
+fn cmd_session_delete(id: &str, yes: bool) -> Result<ExitCode> {
+    let store = open_local_store()?;
+    let convo_id = resolve_convo_id(&store, id)?;
+    let count = store
+        .list_messages(&convo_id)
+        .map_err(|e| anyhow::anyhow!("读消息失败：{e:#}"))?
+        .len();
+    if !yes {
+        println!("未删除（缺 --yes）：{convo_id}（{count} 条消息）。加 --yes 执行。");
+        return Ok(ExitCode::SUCCESS);
+    }
+    store
+        .delete_conversation(&convo_id)
+        .map_err(|e| anyhow::anyhow!("删除失败：{e:#}"))?;
+    println!("已删除 {convo_id}（{count} 条消息随会话清除）。");
+    Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
+// status / live —— 计量条（吸收落点 ①）
+// ============================================================================
+
+fn cmd_status(used: u64, limit: u64) -> Result<ExitCode> {
+    // 接线点：context_bar（largest-remainder 读数，底层走 nt_term_viz::bar_line）
+    let ro = ContextReadout::new(used, limit);
+    println!("{}", context_bar(used, limit, 32));
+    println!("{}", ro.condensed());
+    // E6：cost 行（复用 CostTracker::status_line，零新依赖）
+    println!("cost {}", cost_line());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 读全局 cost 单例。锁中毒 ⇒ fail-closed 报 unavailable，**不 panic**
+/// （NTS-C01；中毒说明有持锁线程崩过，此时数据本就不可信）。
+fn cost_line() -> String {
+    match COST_TRACKER.lock() {
+        Ok(t) => t.status_line(),
+        Err(_) => "unavailable (tracker lock poisoned)".to_string(),
+    }
+}
+
+fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
+    let samples: Vec<f64> = tps_csv
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.parse::<f64>().map_err(|e| anyhow!("非法 TPS 样本 {s:?}: {e}")))
+        .collect::<Result<Vec<f64>>>()?;
+    let last = samples.last().copied().unwrap_or(0.0);
+    let ro = ContextReadout::new(used, limit);
+    println!("{}", context_bar(used, limit, 32));
+    // 接线点：tps_line —— 当前值 + min/max + 火花线
+    println!("{}", nt_neocode_rules::tps_line(last, &samples, 16));
+    // condensed() 自身已带 "ctx " 前缀 ⇒ 不再重复拼
+    println!("{}", ro.condensed());
+    // E6：cost 行（与 status 同源，保证两处读数一致）
+    println!("cost {}", cost_line());
+    Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
+// compact —— 会话压缩规划展示（E2b；规划层已绿，执行属会话宿主）
+// ============================================================================
+
+fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool) -> Result<ExitCode> {
+    // fraction 复用 ContextReadout（与 status 同源，不各算各的）。
+    let ro = ContextReadout::new(used, limit);
+    let input = CompactInput {
+        turn_count: turns,
+        fraction: ro.fraction,
+        keep_recent: keep,
+        threshold: DEFAULT_AUTO_THRESHOLD,
+        force,
+    };
+    match plan_compact(input) {
+        CompactDecision::NoOp { reason } => {
+            println!("no compaction ({reason})");
+        }
+        CompactDecision::Compact {
+            fold_count,
+            keep_count,
+            checkpoint,
+        } => {
+            println!("will fold {fold_count} turns, keep latest {keep_count}");
+            println!("checkpoint: {checkpoint:?}");
+            println!("（执行器待设计：本命令只规划不改状态；core 的 CompactionPipeline 管目标历史，不管会话折叠）");
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
+// reassemble —— 证据门自证（吸收落点 ③）
+// ============================================================================
+
+fn cmd_reassemble(
+    hex: &str,
+    awaiting: &[String],
+    now_ms: u64,
+    armed: bool,
+) -> Result<ExitCode> {
+    let bytes = decode_hex(hex)?;
+    let mut r = InputReassembler::new();
+    r.arm(armed);
+    for k in awaiting {
+        r.note_query(parse_reply_kind(k)?);
+    }
+    let out = r.feed(&bytes, now_ms);
+    print_outcome(&out);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_outcome(out: &FeedOutcome) {
+    match out {
+        FeedOutcome::PassThrough => println!("pass-through（未武装且无查询 ⇒ 不认领、不保持）"),
+        FeedOutcome::Held => println!("held（形态未补齐或界未越过，继续持有）"),
+        FeedOutcome::Claimed { kind, tail } => {
+            println!("claimed 回复类型={} ({} 字节尾随)", kind.label(), tail.len())
+        }
+        FeedOutcome::Unclaimed { replay } => {
+            println!("unclaimed ⇒ 按普通按键原样交还 {} 字节（证据不足）", replay.len())
+        }
+        FeedOutcome::Consumed { bytes, remainder } => println!(
+            "consumed 协议序列 {} 字节，交还多余 {} 字节（不作文本插入）",
+            bytes.len(),
+            remainder.len()
+        ),
+        FeedOutcome::Released { replay } => {
+            println!("released 放行 {} 字节（界被越过 ⇒ 当普通按键重放，不丢弃）", replay.len())
+        }
+    }
+    let _ = std::io::stdout().flush();
+}
+
+fn parse_reply_kind(s: &str) -> Result<ReplyKind> {
+    match s.trim().to_ascii_uppercase().as_str() {
+        "DA1" | "PRIMARY-DEVICE-ATTRIBUTES" => Ok(ReplyKind::PrimaryDeviceAttributes),
+        "DA2" | "SECONDARY-DEVICE-ATTRIBUTES" => Ok(ReplyKind::SecondaryDeviceAttributes),
+        "DSR" | "DEVICE-STATUS-REPORT" => Ok(ReplyKind::DeviceStatusReport),
+        "DECRPM" => Ok(ReplyKind::DecPrivateModeReport),
+        "SGR-MOUSE" | "MOUSE" => Ok(ReplyKind::MouseReport),
+        other => Err(anyhow!("未知查询类型 {other:?}；可用：DA1/DA2/DSR/DECRPM/SGR-mouse")),
+    }
+}
+
+fn decode_hex(s: &str) -> Result<Vec<u8>> {
+    let t: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if t.len() % 2 != 0 {
+        return Err(anyhow!("十六进制串长度必须为偶数"));
+    }
+    let mut out = Vec::with_capacity(t.len() / 2);
+    let b = t.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let hi = hex_val(b[i])?;
+        let lo = hex_val(b[i + 1])?;
+        out.push(hi << 4 | lo);
+        i += 2;
+    }
+    Ok(out)
+}
+
+fn hex_val(c: u8) -> Result<u8> {
+    match c {
+        b'0'..=b'9' => Ok(c - b'0'),
+        b'a'..=b'f' => Ok(c - b'a' + 10),
+        b'A'..=b'F' => Ok(c - b'A' + 10),
+        _ => Err(anyhow!("非法十六进制字符 {}", c as char)),
+    }
+}
+
+// ============================================================================
+// rea —— 二进制熔炼（复用 neotrix-reabin 解析链）
+// ============================================================================
+
+fn cmd_rea(paths: &[String], json: bool, verbose: bool) -> Result<ExitCode> {
+    let mut ok_count = 0usize;
+    let mut fail_count = 0usize;
+    let mut reports: Vec<serde_json::Value> = Vec::new();
+
+    for p in paths {
+        let mut analyzer = BinaryAnalyzer::new();
+        let analysis = match analyzer.parse(p) {
+            Ok(a) => a,
+            Err(e) => {
+                // 单个失败不阻断整批（上游 reabin 同策略），如实报错
+                eprintln!("[rea] 跳过 {p}（解析失败：{e:?}）");
+                fail_count += 1;
+                continue;
+            }
+        };
+
+        let name = std::path::Path::new(p)
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| p.clone());
+
+        let total_fns: usize = analysis.imports.iter().map(|i| i.functions.len()).sum();
+        let entry = analysis.header.entry_point;
+
+        if json {
+            reports.push(serde_json::json!({
+                "path": p,
+                "name": name,
+                "entry_point": format!("0x{entry:x}"),
+                "import_functions": total_fns,
+                "export_functions": analysis.exports.len(),
+                "sections": analysis.sections.len(),
+            }));
+            continue;
+        }
+
+        ok_count += 1;
+        println!("[rea] {name}");
+        println!("  entry_point   0x{entry:x}");
+        println!("  imports       {total_fns} functions");
+        println!("  exports       {}", analysis.exports.len());
+        println!("  sections      {}", analysis.sections.len());
+
+        if verbose {
+            let shown: Vec<String> = analysis
+                .imports
+                .iter()
+                .flat_map(|i| i.functions.iter().cloned())
+                .take(10)
+                .collect();
+            if !shown.is_empty() {
+                println!("  import fns (前 {}):", shown.len());
+                for f in &shown {
+                    println!("    - {f}");
+                }
+            }
+        }
+    }
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&reports).unwrap_or_else(|_| "[]".into()));
+    } else {
+        println!("[rea] 完成：{ok_count} 成功 / {fail_count} 失败");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
+// doctor
+// ============================================================================
+
+fn cmd_doctor() -> Result<ExitCode> {
+    println!("neocode env（只读预检；doctor 为过渡别名）");
+    println!("  TTY          {}", std::io::stdout().is_terminal());
+    println!(
+        "  term         {}",
+        std::env::var("TERM").unwrap_or_else(|_| "<unset>".to_string())
+    );
+    for a in AgentKind::all() {
+        let root = resolve_store_root(*a, None).ok();
+        let hit = root.as_ref().map(|p| p.exists()).unwrap_or(false);
+        println!("  store {:<12} {}", a.key(), if hit { "present" } else { "absent" });
+    }
+    // N3：Claude Code /doctor 四维（安装健康／技能成本／配置审计／权限预批），
+    // 落到 neocode 只读预检。每条独立 fail-soft —— 某维查不到只标 unavailable，
+    // 不阻断其他维（预检的价值是"全列出来"，不是"全绿才给看"）。
+    doctor_backends();
+    doctor_skills();
+    doctor_config();
+    doctor_profiles();
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 有效预设标签（供 run/exec 预amble 展示）。
+///
+/// 缺文件／坏文件／未配置 ⇒ `"(unset)"`（静默回落；诊断归 `config` 命令，
+/// 预amble 不抢戏）。`--json` 路径**不得**调本函数（机器输出纯净约束）。
+fn preset_label_for(path: &std::path::Path) -> String {
+    match load_config(path) {
+        Ok(f) => match apply_preset(&f) {
+            (Some(p), _) => p.key().to_string(),
+            (None, _) => "(unset)".to_string(),
+        },
+        Err(_) => "(unset)".to_string(),
+    }
+}
+
+/// neocode.toml 默认路径（与 `NeoTrixConfig::path` 同目录惯例：`~/.config/neotrix/`）。
+///
+/// 路径解析在 bin 侧（已有 `dirs`），crate 只认 `&Path`（可测性）。
+fn default_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".config")
+        .join("neotrix")
+        .join("neocode.toml")
+}
+
+fn cmd_config() -> Result<ExitCode> {
+    // E8 读路径闭合：加载→应用→展示。坏文件打 warning 照显默认（fail-soft）。
+    let path = default_config_path();
+    let file = match load_config(&path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("neocode config：{e}，使用默认配置");
+            nt_neocode_rules::NeocodeConfigFile::default()
+        }
+    };
+    let (map, kwarns) = apply_keymap(&Keymap::defaults(), &file);
+    let (preset, pwarns) = apply_preset(&file);
+    println!("neocode config（{}）", path.display());
+    println!("  preset       {}", preset.map(|p| p.key().to_string()).unwrap_or_else(|| "(unset)".to_string()));
+    // U3：同时照显生效值（json 主 → toml 镜像），省得用户分不清“写了哪个”。
+    let (eff, _, src) = load_effective_preset();
+    println!(
+        "  effective    {}（{}）",
+        eff.map(|p| p.key().to_string()).unwrap_or_else(|| "(unset)".to_string()),
+        src
+    );
+    println!("  keymap       {} bindings", map.len());
+    for w in kwarns.iter().chain(pwarns.iter()) {
+        println!("  warn         {w}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode> {
+    // U3 单源写路径：只写 `~/.neobot/config.json` 的 `permissions.preset`
+    // （toml 是只读镜像，不再写入）。E5b 未知名先拦（fail-closed）。
+    // 坏 json **拒绝覆盖**（fail-closed，不重建 —— 这文件是 neobot 的，
+    // 整个重建等于删用户配置；缺文件则建最小骨架）。
+    let preset = Preset::parse(name)
+        .ok_or_else(|| anyhow!("未知预设 {name:?}；可用：standard / plan / full-access"))?;
+    let mut value = match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
+        Err(e) => {
+            return Err(anyhow!("读 {} 失败：{e}（不动文件）", path.display()));
+        }
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text).map_err(|e| {
+            anyhow!("{} 坏文件：{e}（拒绝覆盖，请先修好它）", path.display())
+        })?,
+    };
+    if !value.is_object() {
+        return Err(anyhow!("{} 顶层非对象（拒绝覆盖）", path.display()));
+    }
+    let permissions = value
+        .as_object_mut()
+        .expect("上已判 object")
+        .entry("permissions".to_owned())
+        .or_insert_with(|| serde_json::json!({}));
+    if !permissions.is_object() {
+        return Err(anyhow!("{} 的 permissions 非对象（拒绝覆盖）", path.display()));
+    }
+    permissions
+        .as_object_mut()
+        .expect("上已判 object")
+        .insert("preset".to_owned(), serde_json::json!(preset.key()));
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    std::fs::write(path, serde_json::to_string_pretty(&value).expect("可序列化") + "\n")?;
+    println!("preset 已设为 {}（{}）", preset.key(), path.display());
+    Ok(ExitCode::SUCCESS)
+}
+
+/// neobot 主配置路径（U3 单源写目标；读链见 `load_effective_preset`）。
+fn default_neobot_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".neobot")
+        .join("config.json")
+}
+
+/// 生效预设解析（U0 单源：`~/.neobot/config.json` 主 → toml 只读镜像
+/// → 未配置）。三级全显式，无静默默认；坏文件只记 warn。
+/// `toml_src` 是调用方实际读到的文件名（新 `neocode.toml` 或祖父 `neocli.toml`，
+/// 原样回显 —— 标签撒谎等于来源造假，改名提交曾把字面量一刀切，修回本形）。
+/// 纯文本进出（文件 I/O 在外层），单测不碰盘。
+fn resolve_effective_preset(
+    toml_text: Option<&str>,
+    toml_src: &'static str,
+    neobot_json: Option<&str>,
+) -> (Option<Preset>, Vec<String>, &'static str) {
+    let mut warns = Vec::new();
+    // U0 主从：config.json 主（先看），toml 只读镜像（回退）。
+    if let Some(text) = neobot_json {
+        match serde_json::from_str::<serde_json::Value>(text) {
+            Ok(value) => {
+                let raw = value
+                    .get("permissions")
+                    .and_then(|p| p.get("preset"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if !raw.trim().is_empty() {
+                    match Preset::parse(raw) {
+                        Some(preset) => return (Some(preset), warns, "neobot config.json"),
+                        None => warns.push(format!("neobot config.json preset 未知：{raw:?}")),
+                    }
+                }
+            }
+            Err(e) => warns.push(format!("neobot config.json 坏文件：{e}")),
+        }
+    }
+    if let Some(text) = toml_text {
+        match nt_neocode_rules::parse_config(text) {
+            Ok(file) => {
+                let (preset, mut warnings) = apply_preset(&file);
+                warns.append(&mut warnings);
+                if preset.is_some() {
+                    return (preset, warns, toml_src);
+                }
+            }
+            Err(e) => warns.push(format!("{toml_src} 坏文件：{e}")),
+        }
+    }
+    (None, warns, "unset")
+}
+
+/// 读两处文件调纯解析（调用方两处：permission 展示 + run 开场）。
+fn load_effective_preset() -> (Option<Preset>, Vec<String>, &'static str) {
+    let home = dirs::home_dir().unwrap_or_default();
+    // 改名兼容：新 `neocode.toml` 优先，祖父 `neocli.toml` 回退（静默，不污染 --json；
+    // 写路径只认新名 —— 读兼容、写前行）。
+    let (toml_text, toml_src): (Option<String>, &'static str) = match std::fs::read_to_string(
+        home.join(".config").join("neotrix").join("neocode.toml"),
+    )
+    .ok()
+    {
+        Some(text) => (Some(text), "neocode.toml"),
+        None => (
+            std::fs::read_to_string(home.join(".config").join("neotrix").join("neocli.toml"))
+                .ok(),
+            "neocli.toml",
+        ),
+    };
+    let neobot = std::fs::read_to_string(home.join(".neobot").join("config.json")).ok();
+    resolve_effective_preset(toml_text.as_deref(), toml_src, neobot.as_deref())
+}
+
+/// 权限矩阵展示（E5b）：三预设 × 三档风险全照显 + 当前标记。只读；
+/// 未配置不断言生效值（矩阵全列即答案）。改走 `config set-preset`。
+/// C1 notify CLI：读路由档 → 校验形状 → 按档发。
+/// ⛔ stdout 永远不出通知文本（管道契约）：log 档写 stderr，desktop 档打
+/// OS 命令（本机本地）；silent 档只回显状态行给操作者。
+/// 改名 env 兼容：新名优先，旧名回退（静默 —— 输入侧兼容不污染任何输出面）。
+fn env_compat(new_key: &str, old_key: &str) -> Option<String> {
+    std::env::var(new_key).ok().or_else(|| std::env::var(old_key).ok())
+}
+
+fn cmd_notify(title: &str, body: &str, source: &str, target: &str) -> Result<ExitCode> {
+    let notice = nt_neocode_rules::Notice {
+        title: title.to_owned(),
+        body: body.to_owned(),
+        source: source.to_owned(),
+        target: target.to_owned(),
+    };
+    // 空标题 = 用法错误（trim 后），与 clap 层 `title: String` 的必填互补。
+    if !nt_neocode_rules::valid_notice(&notice) {
+        return Err(anyhow!("通知标题不能为空"));
+    }
+    let (route, known) = nt_neocode_rules::NotifyRoute::from_env(
+        env_compat("NEOCODE_NOTIFY_ROUTE", "NEOCLI_NOTIFY_ROUTE").as_deref(),
+    );
+    if !known {
+        eprintln!("neocode notify：未知 NEOCODE_NOTIFY_ROUTE（已按 silent 处理）");
+    }
+    match route {
+        nt_neocode_rules::NotifyRoute::Silent => {
+            println!("silent（未发通知；设 NEOCODE_NOTIFY_ROUTE=log 看单行）");
+        }
+        nt_neocode_rules::NotifyRoute::Log => {
+            if let Some(line) = nt_neocode_rules::emit_log_line(&notice) {
+                eprintln!("{line}");
+            }
+            println!("logged（stderr）");
+        }
+        nt_neocode_rules::NotifyRoute::Desktop => {
+            launch_desktop_notice(&notice)?;
+            println!("desktop（已交 OS 通知）");
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// macOS 态发射台（`osascript`）；其他平台显式不支持（fail-closed，
+/// 不伪造"已发送"）。unix-only：`Command` 无窗口，不影响主体平台验证。
+fn launch_desktop_notice(notice: &nt_neocode_rules::Notice) -> Result<()> {
+    let script = format!(
+        "display notification {} with title {}",
+        applescript_arg(&notice.body),
+        applescript_arg(&notice.title),
+    );
+    let status = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(&script)
+        .status()
+        .map_err(|e| anyhow!("调起 osascript 失败：{e}"))?;
+    if !status.success() {
+        return Err(anyhow!("osascript 返回非 0（通知未送达）"));
+    }
+    Ok(())
+}
+
+/// AppleScript 字符串实参转义（防注入：反斜杠与双引号）。
+fn applescript_arg(raw: &str) -> String {
+    let escaped = raw.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\"")
+}
+
+fn cmd_permission() -> Result<ExitCode> {
+    // U0 单源：toml → neobot config.json → 未配置（三级全显式）。
+    let (current, warns, source) = load_effective_preset();
+    println!("neocode permission（来源：{source}）");
+    for preset in [Preset::Standard, Preset::Plan, Preset::FullAccess] {
+        let mark = if Some(preset) == current { "*" } else { "" };
+        println!(
+            "  {}preset {:<11} fs={:?} approval={:?} read={} write={} execute={}",
+            mark,
+            preset.key(),
+            preset.filesystem(),
+            preset.approval(),
+            yesno(can_act(Risk::Read, preset)),
+            yesno(can_act(Risk::Write, preset)),
+            yesno(can_act(Risk::Execute, preset)),
+        );
+    }
+    if current.is_none() {
+        println!("  note         未配置：上表为各预设语义，生效值以后端缺省为准");
+    }
+    println!("  note         本表只展示不执行：轮内放行以后端政策门为准（U6），预设门尚未接线");
+    for w in warns {
+        println!("  warn         {w}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn yesno(allow: bool) -> &'static str {
+    if allow {
+        "allow"
+    } else {
+        "deny"
+    }
+}
+
+/// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
+///
+/// 发现即报（neocode run 默认 `ntcode`，若缺失则 run 必败 —— 早说比晚说好）。
+fn doctor_backends() {
+    for name in ["ntcode", "neotrix"] {
+        let hit = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .map(|d| d.join(name))
+            .any(|p| p.is_file());
+        println!("  backend {:<9} {}", name, if hit { "present" } else { "absent" });
+    }
+}
+
+/// N3-2 技能盘点：数技能（上下文成本代理）。
+///
+/// 读失败 ⇒ unavailable（不断言原因，loader 内部已分类）。
+fn doctor_skills() {
+    let mut loader = neotrix::skill_loader::SkillLoader::new();
+    match loader.list_skills() {
+        Ok(v) => println!("  skills       {} indexed", v.len()),
+        Err(_) => println!("  skills       unavailable"),
+    }
+}
+
+/// N3-3 配置审计：配置文件在不在（不断言有效性）。
+///
+/// `NeoTrixConfig::load()` 解析失败静默回默认 ⇒ doctor 若只调 load，
+/// 会把"坏配置"报成"已加载"。故只报**文件存在性**，有效性不判
+/// （判了就是撒谎；有效性校验是配置模块自己的事）。
+fn doctor_config() {
+    let p = neotrix::config::NeoTrixConfig::path();
+    println!(
+        "  config       {} ({})",
+        if p.is_file() { "present" } else { "absent" },
+        p.display()
+    );
+}
+
+/// N3-4 权限预设清单：列出已登记预设名。
+///
+/// 空 ⇒ "(none)"（fail-closed 的读侧：无预设即无可切，不默认）。
+fn doctor_profiles() {
+    let names = neotrix::l6_meta::nt_permission_profiles::list_profiles();
+    if names.is_empty() {
+        println!("  profiles     (none)");
+    } else {
+        println!("  profiles     {}", names.join(" / "));
+    }
+}
+
+// ============================================================================
+// 工具
+// ============================================================================
+
+/// 索引/锁类文件名：不是对话，枚举时跳过。
+fn is_index_like(name: &str) -> bool {
+    matches!(
+        name,
+        "index" | "index.json" | "sessions.json" | "history.jsonl" | "lock" | "LOCK"
+    )
+}
+
+/// 剥掉已知扩展名得到源侧 id。
+fn strip_known_ext(name: &str) -> String {
+    for ext in [".jsonl", ".json", ".log", ".txt"] {
+        if let Some(stem) = name.strip_suffix(ext) {
+            return stem.to_string();
+        }
+    }
+    name.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backend_shape_by_filename() {
+        assert_eq!(backend_shape_of("ntcode"), BackendShape::Bare);
+        assert_eq!(backend_shape_of("/x/y/neotrix"), BackendShape::NeotrixRun);
+        assert_eq!(backend_shape_of("NEOTRIX"), BackendShape::NeotrixRun);
+        assert_eq!(backend_shape_of("other"), BackendShape::Bare);
+    }
+
+    #[test]
+    fn run_argv_shapes() {
+        // Bare：裸参原样（ntcode 接口）。
+        let (argv, notes) = run_argv(BackendShape::Bare, "g", true, false, 3);
+        assert_eq!(argv, vec!["g", "--line", "--max-rounds", "3"]);
+        assert!(notes.is_empty());
+        // NeotrixRun：run 子命令 + --headless；max-rounds 无对应项必须注记。
+        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", true, false, 3);
+        assert_eq!(argv, vec!["run", "g", "--headless"]);
+        assert!(notes.iter().any(|n| n.contains("max-rounds")));
+        // tui 不加旗（neotrix run 缺省即交互）。
+        let (argv, _) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
+        assert_eq!(argv, vec!["run", "g"]);
+    }
+
+    #[test]
+    fn continue_context_caps_and_marks() {
+        // 20 条内全收 + 头尾界定。
+        let msgs: Vec<(String, String)> = (0..3)
+            .map(|i| (format!("user{i}"), format!("q{i}")))
+            .collect();
+        let ctx = continue_context("t", &msgs);
+        assert!(ctx.contains("[neocode-continue"), "{ctx}");
+        assert!(ctx.contains("user0: q0"), "{ctx}");
+        assert!(ctx.ends_with("---\n"), "{ctx}");
+        // 超 20 条截断且注记条数。
+        let many: Vec<(String, String)> =
+            (0..25).map(|i| ("user".to_owned(), format!("q{i}"))).collect();
+        let ctx = continue_context("t", &many);
+        assert!(ctx.contains("另有 5 条更早未注入"), "{ctx}");
+        assert!(ctx.contains("user: q24"), "{ctx}");
+        assert!(!ctx.contains("user: q0\n"), "{ctx}");
+    }
+
+    #[test]
+    fn json_envelope_shape() {
+        let out = json_envelope("hi", 0);
+        let v: serde_json::Value = serde_json::from_str(&out).expect("valid json");
+        assert_eq!(v["response"], "hi");
+        assert_eq!(v["exit"], 0);
+        assert!(v.get("stats").is_none(), "不编遥测");
+    }
+
+    #[test]
+    fn resolve_explicit_paths() {
+        // hermetic：在位者用 sh（必在 PATH），缺席者用不可能名。
+        let (bin, shape) = resolve_run_backend("sh").expect("sh resolves");
+        assert_eq!(bin, "sh");
+        assert_eq!(shape, BackendShape::Bare);
+        assert!(resolve_run_backend("neocode-backend-xyz-absent").is_err());
+    }
+
+    /// bin 内部的 reassemble 辅助：与 `--reassemble` 子命令同一条判据路径。
+    fn reassemble(hex: &str, awaiting: &[String], now_ms: u64, armed: bool) -> FeedOutcome {
+        let bytes = match decode_hex(hex) {
+            Ok(b) => b,
+            Err(_) => return FeedOutcome::PassThrough,
+        };
+        let mut r = InputReassembler::new();
+        r.arm(armed);
+        for k in awaiting {
+            if let Ok(kind) = parse_reply_kind(k) {
+                r.note_query(kind);
+            }
+        }
+        r.feed(&bytes, now_ms)
+    }
+
+    #[test]
+    fn hexs_helper_works() {
+        assert_eq!(decode_hex("1b5b3f36313b3463").expect("valid").len(), 8);
+        assert!(decode_hex("1b5").is_err(), "odd length must fail");
+        assert!(decode_hex("zz").is_err(), "non-hex must fail");
+    }
+
+    /// 证据门：无查询 ⇒ 绝不 claimed。
+    #[test]
+    fn reassemble_without_query_never_claims() {
+        let out = reassemble("1b5b3f36313b3463", &[], 0, true);
+        assert!(
+            !matches!(out, FeedOutcome::Claimed { .. }),
+            "no outstanding query must not produce a claim: {out:?}"
+        );
+    }
+
+    /// 有匹配查询 ⇒ claimed。
+    #[test]
+    fn reassemble_with_matching_query_claims() {
+        let out = reassemble("1b5b3f36313b3463", &["DA1".to_string()], 0, true);
+        assert!(
+            matches!(
+                out,
+                FeedOutcome::Claimed {
+                    kind: ReplyKind::PrimaryDeviceAttributes,
+                    ..
+                }
+            ),
+            "matching outstanding query must claim: {out:?}"
+        );
+    }
+
+    /// 错误类型 ⇒ 用法错误而不是 panic。
+    #[test]
+    fn unknown_query_kind_errors_cleanly() {
+        assert!(parse_reply_kind("NOPE").is_err());
+    }
+
+    #[test]
+    fn agent_parse_rejects_unknown_and_underscore_forms() {
+        for bad in ["", "nope", "CLAUDE_CODE"] {
+            assert!(AgentKind::parse(bad).is_none(), "{bad:?} must not silently map");
+        }
+        assert_eq!(AgentKind::parse("claude-code"), Some(AgentKind::ClaudeCode));
+    }
+
+    #[test]
+    fn status_defaults_zero_limit_is_not_a_panic() {
+        // limit=0 ⇒ 无信息，不得除零 panic。
+        let ro = ContextReadout::new(0, 0);
+        assert_eq!(ro.fraction, 0.0);
+    }
+
+    #[test]
+    fn cost_line_matches_tracker_format() {
+        // E6：cost 行必须与 CostTracker::status_line 同形（$x.xxxx/Ntok/Magents）。
+        // 新 tracker 默认 0 ⇒ "$0.0000/0tok/0agents"。
+        let line = cost_line();
+        assert!(
+            line.starts_with('$') && line.contains("tok") && line.contains("agents"),
+            "cost line must follow tracker format, got {line:?}"
+        );
+    }
+
+    #[test]
+    fn compact_below_threshold_is_ok_noop() {
+        // E2b：低占用＋少轮数 ⇒ Ok + 不压（规划层已测，此处只保接线不断）。
+        assert!(cmd_compact(5, 1_000, 20_000, 10, false).is_ok());
+    }
+
+    #[test]
+    fn doctor_never_fails_closed_loop() {
+        // N3：预检四维全部 fail-soft ⇒ doctor 永不因某维查不到而 Err。
+        // 这是 fail-soft 设计的不变量（"全列出来，不是不全绿就不给看"）。
+        assert!(cmd_doctor().is_ok());
+    }
+
+    #[test]
+    fn config_show_never_fails() {
+        // E8：读路径同样 fail-soft —— 缺文件/坏文件都 Ok（打 warning 照显默认）。
+        // 家目录在测试沙箱也存在（或回退为空路径走默认），故不断言输出内容，
+        // 只保"不 Err"这一条（输出格式由真机验证）。
+        assert!(cmd_config().is_ok());
+    }
+
+    fn tmp_cfg(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "neocode-bin-test-{}-{name}.toml",
+            std::process::id()
+        ))
+    }
+
+    fn tmp_json(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "neocode-bin-test-{}-{name}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn config_set_preset_roundtrip() {
+        // U3：写→读闭环（临时路径，不碰真家目录；写的是 json 主源）。
+        let p = tmp_json("set-preset");
+        let _ = std::fs::remove_file(&p);
+        assert!(cmd_config_set_preset(&p, "plan").is_ok());
+        let text = std::fs::read_to_string(&p).expect("reload");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            value.get("permissions").and_then(|v| v.get("preset")).and_then(|v| v.as_str()),
+            Some("plan")
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn config_set_preset_rejects_unknown() {
+        // 未知预设 ⇒ Err（fail-closed），且不写文件。
+        let p = tmp_json("set-preset-bad");
+        let _ = std::fs::remove_file(&p);
+        assert!(cmd_config_set_preset(&p, "ultra").is_err());
+        assert!(!p.exists(), "拒绝时不得落盘");
+    }
+
+    #[test]
+    fn config_set_preset_refuses_broken_file() {
+        // U3 反转旧 repair 语义：json 是 neobot 的文件，坏了**拒绝覆盖**
+        // （旧 toml repair 是自家文件才敢重建）。内容必须逐位不动。
+        let p = tmp_json("set-preset-repair");
+        std::fs::write(&p, "{broken!!!").expect("seed broken");
+        assert!(cmd_config_set_preset(&p, "standard").is_err());
+        assert_eq!(std::fs::read_to_string(&p).expect("reread"), "{broken!!!");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn config_set_preset_preserves_other_keys() {
+        // 合并写入：别家键原样保留（整文件重建等于删用户配置）。
+        let p = tmp_json("set-preset-merge");
+        std::fs::write(&p, r#"{"permissions": {"preset": "standard"}, "other": 1}"#)
+            .expect("seed");
+        assert!(cmd_config_set_preset(&p, "plan").is_ok());
+        let text = std::fs::read_to_string(&p).expect("reload");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            value.get("permissions").and_then(|v| v.get("preset")).and_then(|v| v.as_str()),
+            Some("plan")
+        );
+        assert_eq!(value.get("other").and_then(|v| v.as_i64()), Some(1));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn preset_label_for_paths() {
+        // E5b 展示函数三态（临时路径，不碰家目录）。
+        let missing = tmp_cfg("label-missing");
+        let _ = std::fs::remove_file(&missing);
+        assert_eq!(preset_label_for(&missing), "(unset)");
+        let p = tmp_cfg("label-plan");
+        std::fs::write(&p, "[permissions]\npreset = \"plan\"\n").expect("seed");
+        assert_eq!(preset_label_for(&p), "plan");
+        std::fs::write(&p, "[keymap\nbroken").expect("seed broken");
+        assert_eq!(preset_label_for(&p), "(unset)", "坏文件静默回落");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn compact_force_is_ok() {
+        // force 路径同样 Ok（显式命令不受阈值限）。
+        assert!(cmd_compact(50, 100, 20_000, 10, true).is_ok());
+    }
+
+    #[test]
+    fn exec_rejects_empty_prompt_source() {
+        // E3：三选一缺失 ⇒ 用法错误（必须在 spawn 子进程之前拦下，
+        // 否则会启动后端空转到超时）。
+        assert!(cmd_exec(None, None, false, false, 60, "neotrix").is_err());
+        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix").is_err());
+    }
+
+    #[test]
+    fn exec_missing_backend_errors_cleanly() {
+        // 后端不在 ⇒ 可操作错误，不 panic（用一个必定不存在的路径）。
+        let r = cmd_exec(
+            Some("hi"),
+            None,
+            false,
+            false,
+            1,
+            "/nonexistent-neotrix-backend-xyz",
+        );
+        assert!(r.is_err(), "missing backend must error, not panic");
+    }
+
+    #[test]
+    fn index_like_names_are_skipped() {
+        assert!(is_index_like("index.json"));
+        assert!(is_index_like("sessions.json"));
+        assert!(!is_index_like("session-1.jsonl"));
+    }
+
+    #[test]
+    fn effective_preset_single_source_order() {
+        // U0 单源：config.json 主 → toml 只读镜像 → 未配置；全显式，无默认。
+        // （2026-10-13 前本用例钉 toml 优先；U0 改判 json 主，此处跟判据走。）
+        let (p, _, src) =
+            resolve_effective_preset(
+                Some("[permissions]\npreset = \"plan\"\n"),
+                "neocode.toml",
+                None,
+            );
+        assert_eq!(p, Some(Preset::Plan));
+        assert_eq!(src, "neocode.toml");
+        let (p, _, src) = resolve_effective_preset(
+            Some("[permissions]\n"),
+            "neocode.toml",
+            Some(r#"{"permissions": {"preset": "standard"}}"#),
+        );
+        assert_eq!(p, Some(Preset::Standard));
+        assert_eq!(src, "neobot config.json");
+        // 双配冲突 ⇒ json 主胜出（本条即翻转判据；翻回去 ⇒ 红）。
+        let (p, _, src) = resolve_effective_preset(
+            Some("[permissions]\npreset = \"plan\"\n"),
+            "neocode.toml",
+            Some(r#"{"permissions": {"preset": "standard"}}"#),
+        );
+        assert_eq!(p, Some(Preset::Standard));
+        assert_eq!(src, "neobot config.json");
+        let (p, _, src) = resolve_effective_preset(None, "neocode.toml", None);
+        assert_eq!(p, None);
+        assert_eq!(src, "unset");
+        let (p, warns, src) =
+            resolve_effective_preset(Some("["), "neocode.toml", Some("{bad"));
+        assert_eq!(p, None);
+        assert_eq!(src, "unset");
+        assert_eq!(warns.len(), 2);
+        let (p, warns, _) = resolve_effective_preset(
+            None,
+            "neocode.toml",
+            Some(r#"{"permissions": {"preset": "turbo"}}"#),
+        );
+        assert_eq!(p, None);
+        assert!(warns.iter().any(|w| w.contains("turbo")));
+        // 改名兼容：祖父标签原样回显（标签撒谎=来源造假）。
+        let (p, _, src) = resolve_effective_preset(
+            Some("[permissions]\npreset = \"plan\"\n"),
+            "neocli.toml",
+            None,
+        );
+        assert_eq!(p, Some(Preset::Plan));
+        assert_eq!(src, "neocli.toml");
+    }
+
+    #[test]
+    fn known_suffixes_are_stripped_for_source_ids() {
+        assert_eq!(strip_known_ext("abc.jsonl"), "abc");
+        assert_eq!(strip_known_ext("abc.weird"), "abc.weird");
+    }
+
+    #[test]
+    fn home_resolution_prefers_explicit_from() {
+        // 显式 --from 永远优先，且不碰 home
+        let p = std::path::Path::new("/tmp/whatever");
+        assert_eq!(
+            resolve_store_root(AgentKind::Codex, Some(p)).expect("ok"),
+            PathBuf::from("/tmp/whatever")
+        );
+    }
+}

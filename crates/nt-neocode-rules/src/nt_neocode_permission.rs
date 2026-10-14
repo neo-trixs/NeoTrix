@@ -1,0 +1,350 @@
+//! # nt_neocode_permission —— 权限预设＋门控谓词（纯规则，E5 地基）
+//!
+//! ## 吸收来源
+//!
+//! 上游 `ccch1mneyyy/dsh-TUI`（MIT）`docs/architecture.en.md`
+//! 「Permissions and security boundary」＋ `docs/interaction.en.md`
+//! 「Shift+Tab」节（CODE-ENFORCED，机制描述经开码可引）：
+//!
+//! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
+//! |---|---|---|
+//! | 三档预设经 Shift+Tab 循环（default → plan → full-access） | 「`Shift+Tab` cycle the configured session modes (default: default → plan → full-access)」 | [`Preset::cycle`] |
+//! | 非 Windows 默认 workspace-write，审批策略常为 ask | 「`DSH_PERMISSION_MODE` defaults to `workspace-write` … the approval policy is normally `ask`」 | [`Preset::Standard`] |
+//! | Windows 无可用沙箱 ⇒ danger-full-access ＋ never | 「Windows … uses `danger-full-access` and `never` approval to match the terminal trust model」 | [`Preset::FullAccess`] |
+//! | 坏掉的服务 fail-closed 而非推断身份 | 「A mounted service that is empty, inconsistent, broken, or unsafe fails closed instead of inferring identity」 | [`Preset::parse`] 返回 `None`（调用方必须拒，不许默认） |
+//! | 工具级审批面板（approval/request 瀑布） | 「It implements the tool-level approval UI (a local panel answering the `approval/request` waterfall)」 | [`needs_approval`] |
+//!
+//! ## 与 E5 执行面的关系
+//!
+//! 本模块只回答「给定预设＋风险，允不允许／要不要审批」——
+//! **不读环境变量、不碰文件系统、不调模型**。执行面（读 `DSH_PERMISSION_MODE`、
+//! 弹审批面板、落盘选择）是调用方的事。先有这层纯规则，执行面才有可测的判据
+//! （防"设置里的开关被构建期常量短路成死开关"，2026-10-08 L7 教训）。
+//!
+//! ## Safety
+//!
+//! 纯函数＋纯数据：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
+//! 路径判定是**纯词法**的（见 [`path_in_workspace`] 的边界声明）。
+
+// ============================================================================
+// 预设
+// ============================================================================
+
+/// 权限预设（三档，与上游 Shift+Tab 循环一致）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Preset {
+    /// 默认：工作区可写＋审批问询（上游非 Windows 缺省）。
+    Standard,
+    /// 计划模式：只读提议，**不执行**任何变更操作。
+    Plan,
+    /// 全访问：无限制＋永不问询（上游 Windows 无沙箱时的终端信任模型）。
+    FullAccess,
+}
+
+impl Preset {
+    /// 稳定键（供配置面读写）。
+    pub fn key(self) -> &'static str {
+        match self {
+            Preset::Standard => "standard",
+            Preset::Plan => "plan",
+            Preset::FullAccess => "full-access",
+        }
+    }
+
+    /// 解析配置串。**未知串返回 `None`** —— 调用方必须 fail-closed（拒绝），
+    /// **绝不**静默落到某个默认预设（上游："fails closed instead of inferring"）。
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "standard" | "default" => Some(Preset::Standard),
+            "plan" => Some(Preset::Plan),
+            "full-access" | "full_access" | "fullaccess" => Some(Preset::FullAccess),
+            _ => None,
+        }
+    }
+
+    /// Shift+Tab 循环：Standard → Plan → FullAccess → Standard。
+    pub fn cycle(self) -> Self {
+        match self {
+            Preset::Standard => Preset::Plan,
+            Preset::Plan => Preset::FullAccess,
+            Preset::FullAccess => Preset::Standard,
+        }
+    }
+
+    /// 该预设的文件系统策略。
+    pub fn filesystem(self) -> Filesystem {
+        match self {
+            Preset::Standard => Filesystem::WorkspaceWrite,
+            // Plan 的只读性由 can_act 强制（变更操作直接拒），
+            // 此处文件域取最窄，避免"只读预设却配了个可写域"的口径裂缝。
+            Preset::Plan => Filesystem::WorkspaceWrite,
+            Preset::FullAccess => Filesystem::Unrestricted,
+        }
+    }
+
+    /// 该预设的审批策略。
+    pub fn approval(self) -> Approval {
+        match self {
+            Preset::Standard | Preset::Plan => Approval::Ask,
+            Preset::FullAccess => Approval::Never,
+        }
+    }
+}
+
+/// 文件系统策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Filesystem {
+    /// 仅工作区内可写。
+    WorkspaceWrite,
+    /// 无限制（终端信任模型）。
+    Unrestricted,
+}
+
+/// 审批策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approval {
+    /// 问询（默认）。
+    Ask,
+    /// 永不问询。
+    Never,
+}
+
+/// 操作风险等级（三档，覆盖工具光谱）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Risk {
+    /// 只读（读文件、列目录、查状态）。
+    Read,
+    /// 变更（写文件、改配置、删建）。
+    Write,
+    /// 执行（跑 shell、调模型、联网）。
+    Execute,
+}
+
+// ============================================================================
+// 门控谓词（纯函数）
+// ============================================================================
+
+/// 该操作在该预设下**允不允许发生**（与审批无关的前置门）。
+///
+/// 判据：
+/// - `Plan` 下 `Write`/`Execute` 一律 false（计划模式不执行变更，
+///   无论审批策略是什么 —— 这是预设的语义，不是审批的语义）；
+/// - 其余全 true（Standard 的约束在**路径域**，见 [`path_in_workspace`]，
+///   不在本谓词）。
+pub fn can_act(risk: Risk, preset: Preset) -> bool {
+    match (risk, preset) {
+        (Risk::Write | Risk::Execute, Preset::Plan) => false,
+        _ => true,
+    }
+}
+
+/// 该操作要不要弹审批。
+///
+/// 判据（与 `can_act` 正交 —— 先过允许门，再过审批门）：
+/// - `Never` ⇒ 全 false；
+/// - `Ask` ⇒ `Write`/`Execute` true，`Read` false（读不打扰）。
+pub fn needs_approval(risk: Risk, approval: Approval) -> bool {
+    match approval {
+        Approval::Never => false,
+        Approval::Ask => matches!(risk, Risk::Write | Risk::Execute),
+    }
+}
+
+/// 路径是否在工作区内。**纯词法判定**，不触文件系统。
+///
+/// # 边界（如实声明，勿当它不存在）
+///
+/// 1. 只比**词法前缀**（按 `/` 切段比较），**不解析符号链接** ——
+///    链接逃逸是 OS/沙箱层的事，本谓词防的是"误配路径"，不是"恶意逃逸"。
+/// 2. `root` 自身算在内（`path == root` ⇒ true）。
+/// 3. 共享前缀的字符串兄弟**不算**（`/foo/barbaz` 不在 `/foo/bar` 内 ——
+///    裸 `starts_with` 会误判，本实现按段比较，见测试）。
+/// 4. 空路径/空 root ⇒ false（fail-closed）。
+pub fn path_in_workspace(path: &str, root: &str) -> bool {
+    if path.is_empty() || root.is_empty() {
+        return false;
+    }
+    let p = split_segments(path);
+    let r = split_segments(root);
+    if p.len() < r.len() {
+        return false;
+    }
+    p[..r.len()] == r[..]
+}
+
+/// 按 `/` 切段（去空段＋去尾斜杠）。独立函数而非闭包 ——
+///
+/// 闭包返回借用参数的 `Vec<&str>` 时 lifetime 写不出（E0597 类），
+/// 独立 `fn` 签名可直接表达。
+fn split_segments(s: &str) -> Vec<&str> {
+    s.trim_end_matches('/')
+        .split('/')
+        .filter(|seg| !seg.is_empty())
+        .collect()
+}
+
+/// 组合判定：一次写操作完整的门控链。
+///
+/// 返回 `(allowed, approval_needed)` —— 调用方按序执行：
+/// 先看 allowed（false 即拒），再看 approval_needed（true 即弹面板）。
+pub fn gate_write(path: &str, root: &str, preset: Preset) -> (bool, bool) {
+    if !can_act(Risk::Write, preset) {
+        return (false, false);
+    }
+    match preset.filesystem() {
+        Filesystem::WorkspaceWrite if !path_in_workspace(path, root) => (false, false),
+        _ => (true, needs_approval(Risk::Write, preset.approval())),
+    }
+}
+
+// ============================================================================
+// 测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── 预设 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn cycle_order_matches_upstream() {
+        // 上游 Shift+Tab：default → plan → full-access → 回绕
+        assert_eq!(Preset::Standard.cycle(), Preset::Plan);
+        assert_eq!(Preset::Plan.cycle(), Preset::FullAccess);
+        assert_eq!(Preset::FullAccess.cycle(), Preset::Standard);
+    }
+
+    #[test]
+    fn full_cycle_returns_to_start() {
+        let mut p = Preset::Standard;
+        for _ in 0..3 {
+            p = p.cycle();
+        }
+        assert_eq!(p, Preset::Standard);
+    }
+
+    #[test]
+    fn parse_known_presets() {
+        assert_eq!(Preset::parse("standard"), Some(Preset::Standard));
+        assert_eq!(Preset::parse("default"), Some(Preset::Standard));
+        assert_eq!(Preset::parse("PLAN"), Some(Preset::Plan));
+        assert_eq!(Preset::parse("  full-access  "), Some(Preset::FullAccess));
+        assert_eq!(Preset::parse("full_access"), Some(Preset::FullAccess));
+    }
+
+    #[test]
+    fn parse_unknown_fails_closed() {
+        // ★ 上游最硬的一条：未知串不得静默落默认
+        assert_eq!(Preset::parse(""), None);
+        assert_eq!(Preset::parse("ultra"), None);
+        assert_eq!(Preset::parse("standard "), Some(Preset::Standard), "空白容忍");
+        assert_eq!(Preset::parse("std"), None, "不猜缩写");
+    }
+
+    #[test]
+    fn preset_policies_match_upstream() {
+        assert_eq!(Preset::Standard.approval(), Approval::Ask);
+        assert_eq!(Preset::Plan.approval(), Approval::Ask);
+        assert_eq!(Preset::FullAccess.approval(), Approval::Never);
+        assert_eq!(Preset::Standard.filesystem(), Filesystem::WorkspaceWrite);
+        assert_eq!(Preset::FullAccess.filesystem(), Filesystem::Unrestricted);
+    }
+
+    #[test]
+    fn keys_are_stable() {
+        assert_eq!(Preset::Standard.key(), "standard");
+        assert_eq!(Preset::Plan.key(), "plan");
+        assert_eq!(Preset::FullAccess.key(), "full-access");
+    }
+
+    // ── 门控 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn plan_blocks_mutation_regardless_of_approval() {
+        // ★ 计划模式不执行变更 —— 这是预设语义，不是审批语义
+        assert!(!can_act(Risk::Write, Preset::Plan));
+        assert!(!can_act(Risk::Execute, Preset::Plan));
+        assert!(can_act(Risk::Read, Preset::Plan), "读不受限");
+    }
+
+    #[test]
+    fn standard_and_full_allow_all_subject_to_scope() {
+        for r in [Risk::Read, Risk::Write, Risk::Execute] {
+            assert!(can_act(r, Preset::Standard));
+            assert!(can_act(r, Preset::FullAccess));
+        }
+    }
+
+    #[test]
+    fn approval_matrix() {
+        assert!(!needs_approval(Risk::Read, Approval::Ask), "读不打扰");
+        assert!(needs_approval(Risk::Write, Approval::Ask));
+        assert!(needs_approval(Risk::Execute, Approval::Ask));
+        for r in [Risk::Read, Risk::Write, Risk::Execute] {
+            assert!(!needs_approval(r, Approval::Never));
+        }
+    }
+
+    // ── 路径域 ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn path_containment_basics() {
+        assert!(path_in_workspace("/foo/bar/baz.txt", "/foo/bar"));
+        assert!(path_in_workspace("/foo/bar", "/foo/bar"), "root 自身算在内");
+        assert!(!path_in_workspace("/foo/other", "/foo/bar"));
+        assert!(!path_in_workspace("/foo", "/foo/bar"), "更短不是包含");
+    }
+
+    #[test]
+    fn sibling_prefix_trap() {
+        // ★ 裸 starts_with 会误判的经典陷阱：/foo/barbaz 不是 /foo/bar 的子路径
+        assert!(
+            !path_in_workspace("/foo/barbaz/x", "/foo/bar"),
+            "string-prefix match must not count as containment"
+        );
+        assert!(
+            !path_in_workspace("/foo/bar-more", "/foo/bar"),
+            "hyphen sibling must not count"
+        );
+    }
+
+    #[test]
+    fn empty_fails_closed() {
+        assert!(!path_in_workspace("", "/foo"));
+        assert!(!path_in_workspace("/foo", ""));
+        assert!(!path_in_workspace("", ""));
+    }
+
+    #[test]
+    fn trailing_slashes_ignored() {
+        assert!(path_in_workspace("/foo/bar/", "/foo/bar"));
+        assert!(path_in_workspace("/foo/bar/x", "/foo/bar/"));
+    }
+
+    // ── 组合门 ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn gate_write_chain() {
+        // Standard + 域内 ⇒ 允许＋需审批
+        assert_eq!(
+            gate_write("/w/a.txt", "/w", Preset::Standard),
+            (true, true)
+        );
+        // Standard + 域外 ⇒ 拒绝（连审批都不弹）
+        assert_eq!(
+            gate_write("/other/a.txt", "/w", Preset::Standard),
+            (false, false)
+        );
+        // Plan ⇒ 一律拒绝（与路径无关）
+        assert_eq!(
+            gate_write("/w/a.txt", "/w", Preset::Plan),
+            (false, false)
+        );
+        // FullAccess + 域外 ⇒ 允许＋不审批
+        assert_eq!(
+            gate_write("/other/a.txt", "/w", Preset::FullAccess),
+            (true, false)
+        );
+    }
+}

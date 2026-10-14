@@ -32,6 +32,7 @@ pub mod nt_tui_app; // v2 事件驱动会话应用（工作线程 + 实时渲染
 pub mod nt_tui_theme; // TUI 配色集中点（v1+v2 共用；走 nt_action_facade 以免新增层违规）
 // 2026-10-13：nt_neocli 13 纯规则模块已抽成独立 crate `nt-neocli-rules`
 //（仿 nt-term-viz 先例；验证永久脱离主树红绿）。消费者见 bin/nt_neocli.rs。
+// 2026-10-14 改名：crate → `nt-neocode-rules`，消费者 → bin/nt_neocode.rs。
 pub mod nt_core_harness;
 pub mod nt_core_simulate_engine;
 

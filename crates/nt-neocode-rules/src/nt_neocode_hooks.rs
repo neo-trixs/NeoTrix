@@ -1,0 +1,450 @@
+//! # nt_neocode_hooks —— 生命周期钩子事件＋匹配语义（纯规则，N1）
+//!
+//! ## 吸收来源
+//!
+//! Claude Code Hooks 文档（2026，`docs.anthropic.com/en/docs/claude-code/hooks`，
+//! CODE-ENFORCED —— 机制描述逐条可引。Claude Code 本体 proprietary，
+//! **只取文档公开的机制形状**，零逐字复制）：
+//!
+//! | 上游机制 | 上游原文锚点 | 本模块对应符号 |
+//! |---|---|---|
+//! | 三节律事件：每会话 / 每轮 / 每次工具调用 | 「per session: `SessionStart`/`SessionEnd` · per turn: `UserPromptSubmit`/`Stop` · on every tool call: `PreToolUse`/`PostToolUse`」 | [`HookEvent::cadence`] |
+//! | matcher 三分支：全匹配 / 精确串（含 `\|` 列表）/ 正则 | 「`\"*\"`, `\"\"`, or omitted → Match all」「Only letters… → Exact string」「Contains any other character → regex, unanchored」 | [`Matcher::classify`] |
+//! | `if` 权限规则式过滤（工具名＋参数一起判） | 「`if` uses permission rule syntax … `"Bash(git *)"` runs when any subcommand matches」 | [`IfRule::matches`] |
+//! | exit 0 无输出＝无裁决（沉默≠批准） | 「Exit code 0 with no output means the hook has no decision … staying silent doesn't approve it」 | [`HookDecision::Silent`] |
+//! | 同一 handler 多处定义只跑一次 | 「If you define the same handler in more than one settings file, it runs once」 | [`dedup_handlers`] |
+//!
+//! ## 为什么值得单独成文件
+//!
+//! neocode **零生命周期钩子**（开码核实：无 hook/event/matcher 基础设施）。
+//! 上游的 matcher 三分支是**纯分类器** —— 极易写成"全按正则判"
+//! （误伤精确串里的 `|`），或"全按精确判"（正则永不命中）。
+//! 上游文档自己给了判定表，本模块把它逐条锁死。
+//!
+//! ## 边界（如实声明）
+//!
+//! 只建模**匹配与裁决语义**（纯规则）。不建模：进程派生、HTTP 投递、
+//! 超时、异步唤醒、MCP 传输 —— 那些是执行面，需要 I/O 与运行时。
+//!
+//! ## Safety
+//!
+//! 纯函数＋纯数据：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
+
+// ============================================================================
+// 事件
+// ============================================================================
+
+/// 钩子事件（上游核心子集 —— 三节律各取代表，不过度建模 30+ 全集）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HookEvent {
+    SessionStart,
+    SessionEnd,
+    UserPromptSubmit,
+    Stop,
+    PreToolUse,
+    PostToolUse,
+    PostToolUseFailure,
+    PreCompact,
+    PostCompact,
+    Notification,
+}
+
+impl HookEvent {
+    /// 稳定名（与上游事件名逐字一致，便于对照文档）。
+    pub fn name(self) -> &'static str {
+        match self {
+            HookEvent::SessionStart => "SessionStart",
+            HookEvent::SessionEnd => "SessionEnd",
+            HookEvent::UserPromptSubmit => "UserPromptSubmit",
+            HookEvent::Stop => "Stop",
+            HookEvent::PreToolUse => "PreToolUse",
+            HookEvent::PostToolUse => "PostToolUse",
+            HookEvent::PostToolUseFailure => "PostToolUseFailure",
+            HookEvent::PreCompact => "PreCompact",
+            HookEvent::PostCompact => "PostCompact",
+            HookEvent::Notification => "Notification",
+        }
+    }
+
+    /// 节律（三节律，上游原文）。
+    pub fn cadence(self) -> Cadence {
+        match self {
+            HookEvent::SessionStart | HookEvent::SessionEnd => Cadence::PerSession,
+            HookEvent::UserPromptSubmit | HookEvent::Stop => Cadence::PerTurn,
+            _ => Cadence::PerToolCall,
+        }
+    }
+
+    /// 解析事件名。未知 ⇒ `None`（调用方 fail-closed，**不猜**）。
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim() {
+            "SessionStart" => Some(HookEvent::SessionStart),
+            "SessionEnd" => Some(HookEvent::SessionEnd),
+            "UserPromptSubmit" => Some(HookEvent::UserPromptSubmit),
+            "Stop" => Some(HookEvent::Stop),
+            "PreToolUse" => Some(HookEvent::PreToolUse),
+            "PostToolUse" => Some(HookEvent::PostToolUse),
+            "PostToolUseFailure" => Some(HookEvent::PostToolUseFailure),
+            "PreCompact" => Some(HookEvent::PreCompact),
+            "PostCompact" => Some(HookEvent::PostCompact),
+            "Notification" => Some(HookEvent::Notification),
+            _ => None,
+        }
+    }
+}
+
+/// 节律。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cadence {
+    PerSession,
+    PerTurn,
+    PerToolCall,
+}
+
+// ============================================================================
+// Matcher（三分支分类器）
+// ============================================================================
+
+/// Matcher 形状（三分支，上游判定表逐字实现）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Matcher {
+    /// `"*"` / `""` / 省略 ⇒ 全匹配。
+    MatchAll,
+    /// 仅精确字符（字母数字 `_ - 空格 , |`）⇒ 精确串或 `|`/`,` 列表。
+    Exact(Vec<String>),
+    /// 含其他字符 ⇒ 非锚定正则（本模块只判分支归属，不跑正则引擎 ——
+    /// 正则求值是调用方的事，这里只回答"该走哪条路"）。
+    Regex(String),
+}
+
+impl Matcher {
+    /// 分类 matcher 串（三分支，上游表逐条）。
+    pub fn classify(pattern: &str) -> Self {
+        let t = pattern.trim();
+        if t.is_empty() || t == "*" {
+            return Matcher::MatchAll;
+        }
+        // 精确字符集：letters, digits, `_`, `-`, spaces, `,`, `|`
+        let exact_chars = t.chars().all(|c| {
+            c.is_alphanumeric() || matches!(c, '_' | '-' | ' ' | ',' | '|')
+        });
+        if exact_chars {
+            let alts: Vec<String> = t
+                .split(|c| c == '|' || c == ',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            return Matcher::Exact(alts);
+        }
+        Matcher::Regex(t.to_string())
+    }
+
+    /// 精确分支求值（`Exact` 才有意义；其他分支返回 `None` ＝"不归我判"）。
+    ///
+    /// `value` 为待判字段（如 tool 名）。`|`/`,` 列表任一命中即 true。
+    pub fn matches_exact(&self, value: &str) -> Option<bool> {
+        match self {
+            Matcher::MatchAll => Some(true),
+            Matcher::Exact(alts) => Some(alts.iter().any(|a| a == value)),
+            Matcher::Regex(_) => None,
+        }
+    }
+}
+
+// ============================================================================
+// `if` 权限规则过滤
+// ============================================================================
+
+/// `if` 规则：`ToolName(args-glob)`，如 `Bash(git *)`。
+///
+/// 上游语义：工具名必须精确命中（`Bash` 只拦 Bash），参数用 glob 判
+/// （`*` 通配任意段）。无括号 ⇒ 纯工具名精确匹配。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IfRule {
+    pub tool: String,
+    pub args_glob: Option<String>,
+}
+
+impl IfRule {
+    /// 解析 `if` 串。形状非法 ⇒ `None`（调用方 fail-closed）。
+    pub fn parse(s: &str) -> Option<Self> {
+        let t = s.trim();
+        if t.is_empty() {
+            return None;
+        }
+        match t.find('(') {
+            None => Some(IfRule {
+                tool: t.to_string(),
+                args_glob: None,
+            }),
+            Some(i) => {
+                let tool = t[..i].trim().to_string();
+                let rest = &t[i + 1..];
+                let glob = rest.strip_suffix(')')?.trim().to_string();
+                if tool.is_empty() || glob.is_empty() {
+                    return None;
+                }
+                Some(IfRule {
+                    tool,
+                    args_glob: Some(glob),
+                })
+            }
+        }
+    }
+
+    /// 判定（工具名精确＋参数 glob）。
+    pub fn matches(&self, tool_name: &str, args: &str) -> bool {
+        if self.tool != tool_name {
+            return false;
+        }
+        match &self.args_glob {
+            None => true,
+            Some(g) => glob_match(g, args),
+        }
+    }
+}
+
+/// 最小 glob：只支持 `*`（任意段，含空）＋字面。全 `*` 恒真。
+///
+/// ⚠️ 刻意不支持 `?`/`[...]` —— 上游 `if` 例全用 `*`，超集语义是猜测。
+/// 公开以便调用方复用同一 glob 语义（判据一致性）。
+pub fn glob_match(pattern: &str, text: &str) -> bool {
+    if pattern == "*" {
+        return true;
+    }
+    // 切 `*` 为字面段，要求按序出现（首段锚头、尾段锚尾由空段语义自然给出）
+    let mut rest = text;
+    let mut parts = pattern.split('*').peekable();
+    let first = parts.next().unwrap_or("");
+    if !first.is_empty() {
+        match rest.strip_prefix(first) {
+            Some(r) => rest = r,
+            None => return false,
+        }
+    }
+    let mut last_pending = false;
+    for p in parts {
+        if p.is_empty() {
+            last_pending = true;
+            continue;
+        }
+        last_pending = false;
+        match rest.find(p) {
+            Some(i) => rest = &rest[i + p.len()..],
+            None => return false,
+        }
+    }
+    // 尾段非空且 pattern 不以 `*` 结尾 ⇒ 必须锚尾
+    if !last_pending {
+        return rest.is_empty();
+    }
+    true
+}
+
+// ============================================================================
+// 裁决
+// ============================================================================
+
+/// hook 裁决。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HookDecision {
+    /// 放行（显式批准）。
+    Allow,
+    /// 阻断（含原因，供模型侧展示）。
+    Deny { reason: String },
+    /// 沉默：exit 0 无输出 ⇒ **无裁决**，走正常流程。
+    ///
+    /// ★ 上游最硬的一条："staying silent doesn't approve it" ——
+    /// 沉默既不是批准也不是拒绝，是"本钩子没意见"。
+    Silent,
+}
+
+impl HookDecision {
+    /// 是否阻断后续流程。
+    pub fn blocks(&self) -> bool {
+        matches!(self, HookDecision::Deny { .. })
+    }
+}
+
+/// 同一 handler 多处定义去重（上游："runs once"）。
+///
+/// 保留首次出现顺序。**按 handler 标识去重**，不是按内容 ——
+/// 两个不同 handler 即使行为相同也是两次运行。
+pub fn dedup_handlers(ids: &[&str]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for id in ids {
+        if seen.insert(*id) {
+            out.push((*id).to_string());
+        }
+    }
+    out
+}
+
+// ============================================================================
+// 测试
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── 事件 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn event_names_match_upstream_verbatim() {
+        assert_eq!(HookEvent::PreToolUse.name(), "PreToolUse");
+        assert_eq!(HookEvent::PostToolUseFailure.name(), "PostToolUseFailure");
+        assert_eq!(HookEvent::PreCompact.name(), "PreCompact");
+    }
+
+    #[test]
+    fn cadence_three_rhythms() {
+        assert_eq!(HookEvent::SessionStart.cadence(), Cadence::PerSession);
+        assert_eq!(HookEvent::SessionEnd.cadence(), Cadence::PerSession);
+        assert_eq!(HookEvent::UserPromptSubmit.cadence(), Cadence::PerTurn);
+        assert_eq!(HookEvent::Stop.cadence(), Cadence::PerTurn);
+        assert_eq!(HookEvent::PreToolUse.cadence(), Cadence::PerToolCall);
+        assert_eq!(HookEvent::PostToolUse.cadence(), Cadence::PerToolCall);
+        assert_eq!(HookEvent::PreCompact.cadence(), Cadence::PerToolCall);
+    }
+
+    #[test]
+    fn parse_unknown_fails_closed() {
+        assert_eq!(HookEvent::parse("PreToolUse"), Some(HookEvent::PreToolUse));
+        assert_eq!(HookEvent::parse("  Stop  "), Some(HookEvent::Stop));
+        assert_eq!(HookEvent::parse("Nope"), None);
+        assert_eq!(HookEvent::parse(""), None);
+    }
+
+    // ── matcher 三分支 ─────────────────────────────────────────────────
+
+    #[test]
+    fn match_all_branch() {
+        assert_eq!(Matcher::classify("*"), Matcher::MatchAll);
+        assert_eq!(Matcher::classify(""), Matcher::MatchAll);
+        assert_eq!(Matcher::classify("   "), Matcher::MatchAll);
+    }
+
+    #[test]
+    fn exact_branch_with_alternatives() {
+        assert_eq!(
+            Matcher::classify("Bash"),
+            Matcher::Exact(vec!["Bash".to_string()])
+        );
+        assert_eq!(
+            Matcher::classify("Edit|Write"),
+            Matcher::Exact(vec!["Edit".to_string(), "Write".to_string()])
+        );
+        assert_eq!(
+            Matcher::classify("Edit, Write"),
+            Matcher::Exact(vec!["Edit".to_string(), "Write".to_string()])
+        );
+        // 连字符/下划线仍在精确集内
+        assert!(matches!(
+            Matcher::classify("code-reviewer"),
+            Matcher::Exact(_)
+        ));
+    }
+
+    #[test]
+    fn regex_branch_on_other_chars() {
+        // `^` `.` `(` 触发正则分支
+        assert!(matches!(
+            Matcher::classify("^Notebook"),
+            Matcher::Regex(_)
+        ));
+        assert!(matches!(
+            Matcher::classify("mcp__memory__.*"),
+            Matcher::Regex(_)
+        ));
+    }
+
+    #[test]
+    fn exact_evaluates_match_all_true() {
+        assert_eq!(Matcher::MatchAll.matches_exact("Anything"), Some(true));
+        let m = Matcher::classify("Edit|Write");
+        assert_eq!(m.matches_exact("Edit"), Some(true));
+        assert_eq!(m.matches_exact("Write"), Some(true));
+        assert_eq!(m.matches_exact("Bash"), Some(false));
+        // 精确分支不做子串匹配（Edit.* 会进正则分支，此处只保精确语义）
+        assert_eq!(m.matches_exact("NotebookEdit"), Some(false));
+    }
+
+    #[test]
+    fn regex_defers_evaluation() {
+        // 正则分支本模块不求值 —— 返回 None = "不归我判"，调用方接管
+        assert_eq!(
+            Matcher::classify("mcp__.*").matches_exact("mcp__x"),
+            None
+        );
+    }
+
+    // ── if 规则 ────────────────────────────────────────────────────────
+
+    #[test]
+    fn if_rule_bash_git() {
+        // 上游正例：Bash(git *) 拦 git 子命令
+        let r = IfRule::parse("Bash(git *)").expect("parse");
+        assert!(r.matches("Bash", "git push"));
+        assert!(r.matches("Bash", "git status"));
+        assert!(!r.matches("Bash", "npm test"));
+        assert!(!r.matches("Edit", "git push"), "工具名必须精确");
+    }
+
+    #[test]
+    fn if_rule_bare_tool() {
+        let r = IfRule::parse("Bash").expect("parse");
+        assert_eq!(r.args_glob, None);
+        assert!(r.matches("Bash", "anything at all"));
+        assert!(!r.matches("Edit", "x"));
+    }
+
+    #[test]
+    fn if_rule_malformed_fails_closed() {
+        assert_eq!(IfRule::parse(""), None);
+        assert_eq!(IfRule::parse("Bash("), None, "缺右括号");
+        assert_eq!(IfRule::parse("Bash()"), None, "空 glob");
+        assert_eq!(IfRule::parse("(git *)"), None, "空工具名");
+    }
+
+    #[test]
+    fn glob_star_only() {
+        assert!(glob_match("*", ""));
+        assert!(glob_match("*", "anything here"));
+        assert!(glob_match("rm *", "rm -rf /"));
+        assert!(!glob_match("rm *", "echo hi"));
+        assert!(glob_match("*.ts", "a.ts"));
+        assert!(!glob_match("*.ts", "a.js"));
+        // 无通配 = 精确
+        assert!(glob_match("git", "git"));
+        assert!(!glob_match("git", "gitx"));
+    }
+
+    // ── 裁决 ───────────────────────────────────────────────────────────
+
+    #[test]
+    fn silent_is_neither_allow_nor_deny() {
+        // ★ 上游最硬的一条：沉默 ≠ 批准
+        let s = HookDecision::Silent;
+        assert!(!s.blocks());
+        assert_ne!(s, HookDecision::Allow);
+    }
+
+    #[test]
+    fn deny_blocks_with_reason() {
+        let d = HookDecision::Deny {
+            reason: "rm -rf blocked".to_string(),
+        };
+        assert!(d.blocks());
+    }
+
+    #[test]
+    fn dedup_keeps_first_order() {
+        assert_eq!(
+            dedup_handlers(&["a", "b", "a", "c", "b"]),
+            vec!["a".to_string(), "b".to_string(), "c".to_string()]
+        );
+        assert!(dedup_handlers(&[]).is_empty());
+    }
+}

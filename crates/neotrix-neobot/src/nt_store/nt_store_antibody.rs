@@ -1,6 +1,6 @@
 //! `nt_store_antibody` — 认领簿落盘（WIRE-2）：跨进程 fix 可见。
 //!
-//! 内存 `ClaimBook` 随进程死亡；gateway 与 neocli/ACP worker 同库不同进程时，
+//! 内存 `ClaimBook` 随进程死亡；gateway 与 neocode/ACP worker 同库不同进程时，
 //! fix 必须经 SQLite 中转。本文件只做行集整存整取（save 整表 REPLACE，load
 //! 全读）。并发语义判死：**后写赢**（同指纹后来居上；认领冲突不合并、不报错 ——
 //! 认领是"谁在诊"的软状态，错方向的代价只是一次重复诊断，
