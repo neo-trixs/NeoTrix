@@ -320,26 +320,36 @@ impl NtHumanChannel for NtChannelHuman {
             Err(_) => Vec::new(),
         };
         if let Ok(mut engine) = nt_approval::global_approval().lock() {
-            for r in &replies {
-                let pending_id = match &r.demand_id {
-                    Some(did) => submitted.iter().find(|(id, _)| id == did).map(|(_, pid)| pid),
-                    None => None,
-                };
-                if let Some(pid) = pending_id {
-                    let outcome = if r.approved {
-                        engine.approve(pid)
-                    } else {
-                        engine.deny(pid)
-                    };
-                    if let Err(e) = outcome {
-                        log::warn!("approval ledger decision failed: {e}");
-                    }
-                }
-            }
+            record_ledger_replies(&mut engine, &submitted, &replies);
         } else {
             log::warn!("approval ledger locked-poisoned; decisions not recorded");
         }
         replies
+    }
+}
+
+/// 批复记账（R1 可测缝：纯引擎逻辑，不碰全局，单测传隔离引擎）。
+/// 全局路径（`prompt`）与单测共用此函数——行为 single-source。
+fn record_ledger_replies(
+    engine: &mut nt_approval::ApprovalEngine,
+    submitted: &[(String, String)],
+    replies: &[NtHumanReply],
+) {
+    for r in replies {
+        let pending_id = match &r.demand_id {
+            Some(did) => submitted.iter().find(|(id, _)| id == did).map(|(_, pid)| pid),
+            None => None,
+        };
+        if let Some(pid) = pending_id {
+            let outcome = if r.approved {
+                engine.approve(pid)
+            } else {
+                engine.deny(pid)
+            };
+            if let Err(e) = outcome {
+                log::warn!("approval ledger decision failed: {e}");
+            }
+        }
     }
 }
 
@@ -1434,6 +1444,36 @@ mod tests {
                     && e.description.contains(&marker)
             });
         assert!(found, "deny 必须进 L6 账本");
+    }
+
+    #[test]
+    fn test_record_ledger_replies_uses_isolated_engine() {
+        // P1 缝：记账逻辑不再依赖全局引擎（全局审计污染曾是埋雷向量）。
+        let mut engine =
+            nt_approval::ApprovalEngine::new(nt_approval::ApprovalMode::Suggest);
+        let pa = engine.submit(nt_approval::ActionType::Other {
+            tool: "demand:adjudicate".to_string(),
+            args: "看一眼".to_string(),
+        });
+        let submitted = vec![("dd-9".to_string(), pa.id.clone())];
+        let replies = vec![NtHumanReply {
+            demand_id: Some("dd-9".to_string()),
+            text: String::new(),
+            approved: true,
+        }];
+        record_ledger_replies(&mut engine, &submitted, &replies);
+        assert_eq!(
+            engine.decision_for(&pa.id),
+            Some(nt_approval::ApprovalDecision::Approved)
+        );
+        // 未知 demand_id 的回复静默跳过（不断轮、不记账）。
+        let stray = vec![NtHumanReply {
+            demand_id: Some("ghost".to_string()),
+            text: String::new(),
+            approved: true,
+        }];
+        record_ledger_replies(&mut engine, &submitted, &stray);
+        assert_eq!(engine.pending_count(), 0);
     }
 
     #[test]
