@@ -125,6 +125,24 @@ pub fn prompt_deadline() -> Duration {
     Duration::from_secs(secs)
 }
 
+/// 跳级看门上限秒（GAP-2 B3）：`NEOBOT_HOP_TIMEOUT_SECS` 显式值优先（1..7200，
+/// 与 ACP 口径同界）；缺省/非法回 `NEOBOT_TIMEOUT_SECS`（跳与单发同上限正是
+/// “统一 per-call deadline 管线”的字面意思）。
+///
+/// 独立变量是故意的：B3 单测要暂设跳上限，并行测试下与 `NEOBOT_TIMEOUT_SECS`
+/// 的既有操纵者（`timeout_secs_from_env_pins_and_clamps`）互串曾实红
+/// （2026-10-14：单跑绿、并跑红）。专用变量 ⇒ 零共享 ⇒ 无串扰。
+pub fn hop_timeout_secs() -> u64 {
+    if let Some(secs) = std::env::var("NEOBOT_HOP_TIMEOUT_SECS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .filter(|secs| *secs >= 1 && *secs <= 7200)
+    {
+        return secs;
+    }
+    crate::nt_http_engine::timeout_secs_from_env()
+}
+
 /// 到期打 token 的看门线程（T11）：`limit` 到且 `done` 未置 ⇒ `cancel()`。
 ///
 /// 为什么不用 `run_with_deadline` 包调用点：ACP 的 `emit` 是借用的 `&mut dyn`，

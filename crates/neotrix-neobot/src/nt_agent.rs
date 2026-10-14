@@ -774,6 +774,27 @@ fn run_local_turn_inner(
     Ok(status)
 }
 
+/// 跳级看门解耦器（GAP-2 B3）：持有本跳 `done` 旗，**任意**退出路
+/// （break/`return`/`?`，含 panic 展开）自动置旗 —— 看门线程只杀超时跳，
+/// 不骚扰已结束的跳/轮。`CancelOnDrop`（网关 B2c）的内环同构体。
+struct HopDoneGuard {
+    done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl HopDoneGuard {
+    fn watching(done: &std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self {
+            done: std::sync::Arc::clone(done),
+        }
+    }
+}
+
+impl Drop for HopDoneGuard {
+    fn drop(&mut self) {
+        self.done.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// 有界多跳循环。
 ///
 /// 返回 `(终态, 被叫停的跳序号)`：第二项 `Some(hop)` 表示这一轮是**被用户
@@ -846,6 +867,21 @@ fn run_loop(
             stopped_at = Some(usize::from(n));
             break;
         }
+        // B3 跳级看门：本跳超限未归 ⇒ 与轮级 `prompt_deadline` 同打一枚 token，
+        // 整轮取消（C1/C2/引擎走既有语义）。上限见 `hop_timeout_secs`
+        //（`NEOBOT_HOP_TIMEOUT_SECS` 优先，缺省回 `NEOBOT_TIMEOUT_SECS`）。
+        // `HopDoneGuard` 解耦：跳内任一退出路（break/`return`/`?`）自动置旗，
+        // 看门只杀超时跳（落旗本身纯卫生，跳/轮结束后置旗无人再读，不单独立门）。
+        // ⛔ 算子注意：此看门把子进程类引擎的默认上限收敛到跳上限
+        // （此前 CLI 300s / bash 60s 各行其是）——长任务请同步调高跳变量，
+        // 而不是只调 `NEOBOT_CLI_TIMEOUT_SECS`。
+        let hop_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let _hop_guard = HopDoneGuard::watching(&hop_done);
+        crate::nt_turn_assist::spawn_deadline_cancel(
+            std::sync::Arc::new(stop.clone()),
+            std::sync::Arc::clone(&hop_done),
+            std::time::Duration::from_secs(crate::nt_turn_assist::hop_timeout_secs()),
+        );
         // H-A：转向盒抽干（外部 steer/app/手机经 TurnAssist 推送）。
         // 每跳起点一次性追入 history（user 段，前缀标明来源）；无盒/空盒零行为。
         // 放在 C1 之后 —— 已叫停的轮不吃新输入。
@@ -5152,6 +5188,83 @@ mod tests {
             "被取消的跳不许留下 steps 行"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// GAP-2 B3 守门⑮⑯（三合一，同函数串行）：解析（显式优先/缺省回落/
+    /// 非法回落）+ 超限跳被拦（`Waiting` + `Cancelled` + hop 定位）+
+    /// 快跳不误伤（兼钉秒单位）。
+    ///
+    /// 合一是故意的：三段同操 `NEOBOT_HOP_TIMEOUT_SECS`，分三个测试并跑互串
+    /// （2026-10-14 实证两红：先与 `NEOBOT_TIMEOUT_SECS` 操纵者串，专用变量后
+    /// 又与自家解析单测串）。同函数串行 ⇒ 零并行串扰；该变量无其他读者
+    /// （已全仓 grep），中途 panic 留脏也不影响任何测试。
+    /// 变异：①摘看门 spawn ⇒ 超限段落 `Pending` 而红；
+    /// ②`from_secs`→`from_millis` ⇒ 快跳段被误杀而红；③解析分支改错 ⇒ 首段红。
+    #[test]
+    fn hop_watchdog_统一看门() {
+        // —— 段一：解析 ——
+        let prior = std::env::var("NEOBOT_HOP_TIMEOUT_SECS").ok();
+        std::env::remove_var("NEOBOT_HOP_TIMEOUT_SECS");
+        assert_eq!(
+            crate::nt_turn_assist::hop_timeout_secs(),
+            crate::nt_http_engine::timeout_secs_from_env(),
+            "缺省必须回落单发超时"
+        );
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "7");
+        assert_eq!(crate::nt_turn_assist::hop_timeout_secs(), 7);
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "0");
+        assert_eq!(
+            crate::nt_turn_assist::hop_timeout_secs(),
+            crate::nt_http_engine::timeout_secs_from_env(),
+            "0 非法，回落"
+        );
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "99999");
+        assert_eq!(
+            crate::nt_turn_assist::hop_timeout_secs(),
+            crate::nt_http_engine::timeout_secs_from_env(),
+            "超界非法，回落"
+        );
+        // —— 段二：超限跳被拦（2s 不归 vs 1s 看门）——
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "1");
+        let (dir, config) = cancel_fixture("hopwatch", 1);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine =
+            ToolFarm::new(1).with_hop_delay(std::time::Duration::from_secs(2));
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Waiting);
+        let task = store.list_tasks(1).expect("list").remove(0);
+        assert_eq!(task.status, crate::nt_types::TaskStatus::Cancelled);
+        assert!(
+            task.error
+                .clone()
+                .unwrap_or_default()
+                .contains("at hop 0/1"),
+            "要能说清第几跳：{:?}",
+            task.error
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        // —— 段三：快跳不误伤（500ms×2 vs 10s 看门）——
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "10");
+        let (dir2, config2) = cancel_fixture("hopfast", 2);
+        let store2 = NeobotStore::open(":memory:").expect("open");
+        let engine2 =
+            ToolFarm::new(1).with_hop_delay(std::time::Duration::from_millis(500));
+        let status2 =
+            super::run_local_turn(&store2, &config2, &engine2, "t", "go").expect("run");
+        assert_eq!(status2, crate::nt_types::TurnStatus::Waiting);
+        let task2 = store2.list_tasks(1).expect("list").remove(0);
+        assert_ne!(
+            task2.status,
+            crate::nt_types::TaskStatus::Cancelled,
+            "快轮不许被看门误杀：{:?}",
+            task2.error
+        );
+        let _ = std::fs::remove_dir_all(&dir2);
+        // —— 恢复 ——
+        match prior {
+            Some(v) => std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", v),
+            None => std::env::remove_var("NEOBOT_HOP_TIMEOUT_SECS"),
+        }
     }
 
     /// C0（清旗在**入口**而不是「用完」）：同一枚令牌连跑两轮，

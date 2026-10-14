@@ -76,6 +76,26 @@
   5 门全绿（CLI 预查/中途杀、HTTP 预查/慢流中途停、内环映射）；变异 M1–M5
   见红（M4 慢流桩读完 3s 整流回 Ok 现形；M5 透错在 `expect("run")` 红）。
   全量默认 1018+0 / gateway-http 1044+0（各含本窗 5 门；另 +2 他窗新增）。
+- B2 落地 ✅ 2026-10-14（塑形穿透 + 路由下沉 + 网关接线）：
+  trait 加 `run_turn_shaped_cancellable` / `run_turn_stream_shaped_cancellable`
+  缺省；`HttpEngine` 塑形流式透传 stop + 非流式 worker（`post_json_to` 独立抽取，
+  主线程 20ms 轮询收结果/查旗，孤儿语义与 `run_with_deadline` 同款）；
+  `RoutingEngine` 四入口下沉成员（Cancelled 不可 failover，原样返回）；
+  网关 per-request token：非流式 `CancelOnDrop` 守卫（hyper 丢 future 即置旗）
+  + 双流式 `watch_disconnect` 看门（`tx.is_closed` 20ms 轮询）+ 503 映射。
+  9 门全绿（塑形预查/单发中途停/塑形流中途停/路由下沉/路由不换成员重试/守卫/503/双活线）；
+  变异 M-B2a1/a2/a3、M-B2b×5、M-B2c1/c2、M-B2c3/4（双活线同红 10.67s/10.71s）
+  见红。token 透传行与活线门不可分 gate（同红），注记在门内。
+  未 gate 项（M6 同例，披露不造门）：非流式守卫接线行（hyper 丢 future 行为
+  无本地可观测钩子）、`HopDoneGuard` 落旗（B3）。
+- B3 落地 ✅ 2026-10-14（跳级看门统一）：`run_loop` 每跳起
+  `spawn_deadline_cancel`（上限 `hop_timeout_secs`：`NEOBOT_HOP_TIMEOUT_SECS`
+  优先 1..7200，缺省回 `NEOBOT_TIMEOUT_SECS`）打本轮 token，`HopDoneGuard`
+  Drop 解耦（break/`return`/`?` 全覆盖）。算子注意：子进程类引擎默认上限
+  收敛到跳上限（CLI 300s 不再独立），长任务调跳变量。
+  1 门（三合一串行：解析 + 超限拦 + 快跳不误伤）+ 2 变异红（摘 spawn→Pending；
+  秒写毫秒→误杀）。根治记录：初版复用 `NEOBOT_TIMEOUT_SECS` 并跑两红
+  （先与既有操纵者串，后与自家解析单测串）→ 专用变量 + 三合一串行根治。
 - B1 自我纠正两则（R10）：① 初版 CLI 预查门用 `true` 二进制 —— 轮询查旗
   首轮即兜底，预查删了也绿，变异实证抓包后改用不存在二进制钉“是否 spawn”
   （错误种类现形）；② M5 探针误放到流臂（测试走史路）+ 还原时写重史臂
