@@ -14,6 +14,7 @@ pub mod crawl;
 pub mod osint;
 pub mod sense;
 pub mod explore;
+pub mod re;
 pub mod source;
 
 // 向后兼容别名
