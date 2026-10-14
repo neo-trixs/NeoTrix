@@ -1,0 +1,60 @@
+# 基线：`path::fn` = 有声明但**零生产调用方**的注册式扩展 API。
+# 每条都应已定性；有正当理由的请在本行**上方**加 `#` 写明理由。
+# ⭐ 2026-10-03 重算：剥掉整行注释后 50 → 48（3 条是**文档示例**假阳性：
+# ⭐ 同时新增 1 条**刻意的 stub**（下方已写理由）。
+# ⭐ 刻意的 stub：签名返回 `Vec<String>` 且函数体就是 `{ vec![] }`，
+#   上游注释写明「(stub)」⇒ ⛔ 它不是「漏接线」，接线它反而是无意义包装。
+neotrix-core/src/l1_action/nt_core_llm/mod.rs::register_llm_self_tests
+crates/nt-core-capability-tree/src/social_access_node.rs::register_social_access_capability
+neotrix-core/src/agent.rs::register_sse_global
+neotrix-core/src/agent.rs::register_stdio_global
+neotrix-core/src/l0_substrate/nt_core_event_bus.rs::subscribe_all_layers
+neotrix-core/src/l1_action/nt_act/actions/infra/multi_region_scheduler.rs::register_region
+neotrix-core/src/l1_action/nt_act/actions/media/seo.rs::register_capability
+neotrix-core/src/l1_action/nt_act/actions/orchestration/operator_runbook.rs::register_runbook
+neotrix-core/src/l1_action/nt_act/mcp_protocol/protocol.rs::register_resource
+neotrix-core/src/l1_action/nt_act/nt_act_trade/finance_compliance.rs::register_finance_compliance_capability
+neotrix-core/src/l1_action/nt_act/nt_act_trade/full_cycle.rs::register_trade_full_cycle_capability
+neotrix-core/src/l1_action/nt_act/nt_act_trade/process_engine.rs::register_definition
+neotrix-core/src/l1_action/nt_act/nt_act_trade/process_engine.rs::register_handler
+neotrix-core/src/l1_action/nt_act/nt_act_trade/production_logistics.rs::register_production_logistics_capability
+neotrix-core/src/l1_action/nt_act/nt_act_trade/quote_negotiation.rs::register_quote_negotiation_capability
+neotrix-core/src/l1_action/nt_file_ability/excel/excel_capability.rs::register_nodes
+neotrix-core/src/l1_action/nt_file_ability/excel/selftest_excel.rs::register_excel_self_tests
+neotrix-core/src/l1_action/nt_io/nt_io_llm/registry.rs::register_with_type
+neotrix-core/src/l1_action/nt_io/nt_io_provider/catalog/registry.rs::register_from_gateway
+neotrix-core/src/l2_perception/nt_world/ocr/mod.rs::register_ocr_capability
+neotrix-core/src/l2_perception/nt_world/osint/mod.rs::register_api
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_coeffect.rs::on_notify
+neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_search/nt_cache.rs::register_nt_memory_search_self_tests
+neotrix-core/src/l4_emotion/nt_memory/nt_trade_product_spec.rs::register_product_spec_capability
+neotrix-core/src/l4_emotion/nt_memory/typed_memory/conflict.rs::register_manual
+neotrix-core/src/l5_cognition/nt_core/capability/group_evolve.rs::register_peer
+neotrix-core/src/l5_cognition/nt_core/capability/protocol.rs::subscribers_for
+neotrix-core/src/l5_cognition/nt_core/capability/wisdom_bridge.rs::register_wisdom_capabilities
+neotrix-core/src/l5_cognition/nt_core_consciousness_tree.rs::register_consciousness_tree_self_tests
+neotrix-core/src/l5_cognition/nt_core_context/nt_core_smart_context.rs::register_pack
+neotrix-core/src/l5_cognition/nt_core_gwt/cost_router.rs::register_models
+neotrix-core/src/l5_cognition/nt_mind/nt_game/builtin/game_2048.rs::register_game_2048
+neotrix-core/src/l5_cognition/nt_mind/nt_game/builtin/hex_tictactoe.rs::register_hex_tictactoe
+neotrix-core/src/l5_cognition/nt_mind/nt_game/hex_crucible.rs::register_hex_crucible
+neotrix-core/src/l5_cognition/nt_mind/nt_game/world/audio/mod.rs::register_track
+neotrix-core/src/l6_meta/healing/self_healing/health_monitor.rs::register_component
+neotrix-core/src/l6_meta/nt_agent_gallery.rs::register_builtin_from_presets
+neotrix-core/src/l6_meta/nt_agent_gallery.rs::register_community
+neotrix-core/src/l6_meta/nt_core_scheduler/engine.rs::register_claim_task
+neotrix-core/src/l6_meta/nt_core_scheduler/engine.rs::register_claim_worker
+neotrix-core/src/l6_meta/nt_core_self/silicon_self.rs::register_trigger_strategy
+neotrix-core/src/l6_meta/nt_meta/planner.rs::register_existing_goals
+neotrix-core/src/nt_qwen_mm_manifests.rs::register_qwen_mm_all_global
+# 2026-10-09 定性：test-only builder API（仅 #[cfg(test)] 调用），无生产路径是设计使然，非漏接线。
+neotrix-core/src/l1_action/nt_act/actions/infra/gpu_scheduler.rs::register_device
+# 2026-10-09 定性：同上（test-only）。
+neotrix-core/src/l1_action/nt_act/actions/orchestration/publish_gateway.rs::register_platform
+# 2026-10-09 定性：同上（test-only）。
+neotrix-core/src/l1_action/nt_io/nt_io_provider/pool/nt_account_pool.rs::register_all_into
+# 2026-10-10 定性：test-only builder API（仅 #[cfg(test)] 调用），无生产路径是设计使然。
+neotrix-core/src/l1_action/nt_act/semantic_routing/router.rs::register_pattern
+# 2026-10-10 定性：neobot-desktop 租约特性写端（读端 P2 已上：倒计时 chip；写端调用方待接）。
+#   非 test-only，占位理由是"在途特性"，若两周无调用方改为接线或删除（勿长期挂账）。
+crates/neotrix-neobot/src/nt_computer.rs::register_lease
