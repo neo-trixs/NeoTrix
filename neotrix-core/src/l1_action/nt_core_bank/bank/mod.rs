@@ -24,7 +24,7 @@ pub struct ReasoningBank {
     task_type_index: HashMap<TaskType, Vec<usize>>,
     bm25: RwLock<Bm25Index>,
     bm25_dirty: AtomicBool,
-    hypergraph: Option<crate::l1_action::nt_core_graph::HyperGraph>,
+    hypergraph: Option<neotrix_types::core::nt_core_graph::HyperGraph>,
     wh_index: Option<WalshMemoryIndex>,
     pub(crate) kronecker: Option<KroneckerCleanup>,
 }

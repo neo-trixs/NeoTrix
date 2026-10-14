@@ -538,7 +538,7 @@ impl ReasoningBank {
     }
 
     pub fn enable_hypergraph(&mut self, initial_capacity: usize) {
-        let graph = crate::l1_action::nt_core_graph::HyperGraph::with_capacity(initial_capacity);
+        let graph = neotrix_types::core::nt_core_graph::HyperGraph::with_capacity(initial_capacity);
         self.hypergraph = Some(graph);
     }
 
@@ -556,19 +556,19 @@ impl ReasoningBank {
 
         let node_type = match mem.task_type {
             TaskType::Learning | TaskType::Research | TaskType::Reflection => {
-                crate::l1_action::nt_core_graph::HyperNodeType::Concept
+                neotrix_types::core::nt_core_graph::HyperNodeType::Concept
             }
             TaskType::CodeAnalysis | TaskType::CodeReview | TaskType::CodeGeneration => {
-                crate::l1_action::nt_core_graph::HyperNodeType::Pattern
+                neotrix_types::core::nt_core_graph::HyperNodeType::Pattern
             }
             TaskType::UIDesign | TaskType::Security => {
-                crate::l1_action::nt_core_graph::HyperNodeType::Skill
+                neotrix_types::core::nt_core_graph::HyperNodeType::Skill
             }
-            TaskType::Planning => crate::l1_action::nt_core_graph::HyperNodeType::Goal,
-            _ => crate::l1_action::nt_core_graph::HyperNodeType::Memory,
+            TaskType::Planning => neotrix_types::core::nt_core_graph::HyperNodeType::Goal,
+            _ => neotrix_types::core::nt_core_graph::HyperNodeType::Memory,
         };
 
-        let mut node = crate::l1_action::nt_core_graph::HyperNode::new(
+        let mut node = neotrix_types::core::nt_core_graph::HyperNode::new(
             &mem.id,
             node_type,
             &mem.task_description,
@@ -605,7 +605,7 @@ impl ReasoningBank {
                     graph.add_edge(
                         memory_id,
                         other_id,
-                        crate::l1_action::nt_core_graph::EdgeRelation::SimilarTo,
+                        neotrix_types::core::nt_core_graph::EdgeRelation::SimilarTo,
                         strength,
                     );
                 }

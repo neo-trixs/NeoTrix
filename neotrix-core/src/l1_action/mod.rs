@@ -14,7 +14,11 @@ pub mod nt_router; // migrated from cli/nt_router
 
 // 从 core/ 迁移的 L1 模块
 pub mod nt_core_bank;
-pub mod nt_core_graph;
+// E6（2026-10-14）：nt_core_graph 片收敛 —— 删 core 侧副本，改从 neotrix_types 重导出。
+// 依据：两侧 HyperGraph 实现完全相同（各 216 行，去格式后 0 差异），types 侧是真身。
+// core 侧独有的 GraphNode/GraphEdge/KnowledgeGraph/Community 在 graph.rs 外无实际代码使用
+// （仅 knowledge_storage.rs:346 一处注释引用），属死代码，随副本一并删除。
+pub use neotrix_types::core::nt_core_graph;
 pub mod nt_core_memory_budget;
 pub mod nt_core_resource_pool;
 pub mod nt_core_edit;
