@@ -234,10 +234,11 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
    止血有效，不绕行。
 3. ▶️ **R2 能力契约化**（R1 已出，可开工；hub 文件除外）：静态优先级队列——
    ①读/写/改文件 ✅ R0-2 门已有；②bash（原生实现 + 超时/取消/截断单测已有，
-   对 DSH 等价门待 Harness 录制体，非我资产）；③set_turn_status（状态机，
-   下一扇候选）；④web_search/fetch（联网原生）；⑤视觉/computer/qwen/pdf
-   （专用）；⑥dsh_file_*（DSH 桥侧，最后）；⑦invoke_capability/市场
-   （hub 持有，待 hub 落盘）。首扇新门从③起（纯 nth 侧，无外部依赖）。
+   对 DSH 等价门待 Harness 录制体，非我资产）；③set_turn_status ✅ 首扇已落
+   （合法终轮/非法忽略/末胜出/Blocked→Failed，3 变异红）；④web_search/fetch
+   （联网原生，下一扇候选）；⑤视觉/computer/qwen/pdf（专用）；
+   ⑥dsh_file_*（DSH 桥侧，最后）；⑦invoke_capability/市场（hub 持有，
+   待 hub 落盘）。
 4. ⏳ **T10 删除 + R11 doctor 别名摘除**：触发器统一为 **workspace 0.24.0**
    （现 0.23.0）。R11 裁决（本轮）：`visible_alias = "doctor"` 过渡期无明确截止
    是无主债务，现钉死与 T10 同触发器——一次版本一次清理， scratch 责任到版本。

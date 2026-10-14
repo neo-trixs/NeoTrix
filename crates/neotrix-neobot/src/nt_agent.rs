@@ -5369,6 +5369,112 @@ mod tests {
         }
     }
 
+    /// R2 首扇门（set_turn_status 状态机契约，纯 nth 侧，无 hub/外部依赖）：
+    /// ① 合法值终轮（done→Done/任务 Done；blocked→Blocked/任务 Failed）；
+    /// ② 非法值被忽略（不停轮不判错，跑满 max_steps 按无终态走）；
+    /// ③ 同跳多次以后者为准（末调用胜出——现行语义，钉死防漂）。
+    /// 变异：① `TurnStatus::parse` 通配改 `Some(Done)` ⇒ 非法段红；
+    /// ② `saw_status` 改首胜 ⇒ 末胜段红；③ Blocked→Failed 映射改 ⇒ 失败段红。
+    struct StatusFarm {
+        mode: &'static str,
+    }
+
+    impl crate::nt_engine::EngineAdapter for StatusFarm {
+        fn engine_id(&self) -> &str {
+            "status-farm"
+        }
+        fn probe(&self) -> Result<String, crate::NtBotError> {
+            Ok("status-farm ready".to_owned())
+        }
+        fn run_turn(
+            &self,
+            _prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            let calls: Vec<crate::nt_types::ToolCall> = match self.mode {
+                // 同跳两个终态：后者胜出。
+                "wait-then-done" => ["waiting", "done"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, status)| crate::nt_types::ToolCall {
+                        id: format!("s{i}"),
+                        name: crate::nt_types::ToolName::SetTurnStatus,
+                        args: serde_json::json!({"status": status}),
+                    })
+                    .collect(),
+                other => vec![crate::nt_types::ToolCall {
+                    id: "s0".to_owned(),
+                    name: crate::nt_types::ToolName::SetTurnStatus,
+                    args: serde_json::json!({"status": other}),
+                }],
+            };
+            Ok(crate::nt_engine::EngineTurn {
+                assistant_text: String::new(),
+                status: crate::nt_types::TurnStatus::Continue,
+                tool_calls: calls,
+                usage: None,
+                side_effects: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn r2_首扇_set_turn_status契约() {
+        // —— ① 合法终轮 ——
+        for (mode, turn, task) in [
+            (
+                "done",
+                crate::nt_types::TurnStatus::Done,
+                crate::nt_types::TaskStatus::Done,
+            ),
+            (
+                "blocked",
+                crate::nt_types::TurnStatus::Blocked,
+                crate::nt_types::TaskStatus::Failed,
+            ),
+        ] {
+            let (dir, config) = cancel_fixture("r2status", 2);
+            let store = NeobotStore::open(":memory:").expect("open");
+            let engine = StatusFarm { mode };
+            let status =
+                super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+            assert_eq!(status, turn, "{mode} 必须终轮为 {turn:?}");
+            let row = store.list_tasks(1).expect("list").remove(0);
+            assert_eq!(row.status, task, "{mode} 任务必须落 {task:?}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        // —— ② 非法值被忽略（跑满步数，无终态）——
+        let (dir, config) = cancel_fixture("r2bogus", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = StatusFarm { mode: "nonsense" };
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        assert_eq!(
+            status,
+            crate::nt_types::TurnStatus::Waiting,
+            "非法终态必须被忽略（跑满即 Waiting）"
+        );
+        let row = store.list_tasks(1).expect("list").remove(0);
+        assert_eq!(
+            row.status,
+            crate::nt_types::TaskStatus::Pending,
+            "非法终态不得落 Failed"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        // —— ③ 同跳末调用胜出 ——
+        let (dir, config) = cancel_fixture("r2lastwins", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = StatusFarm {
+            mode: "wait-then-done",
+        };
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        assert_eq!(
+            status,
+            crate::nt_types::TurnStatus::Done,
+            "同跳以后者为准（waiting→done 必须 Done）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// C0（清旗在**入口**而不是「用完」）：同一枚令牌连跑两轮，
     /// 第一轮被停、第二轮必须**正常跑完**。
     ///
