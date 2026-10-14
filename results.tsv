@@ -10,3 +10,11 @@ at	hypothesis	falsifier	baseline_rev	candidate_rev	baseline_rate	candidate_rate	
 2026-09-29T08:09:13Z	f0120b02 把 check-doc-drift 从恒红改成账本棘轮，candidate 臂的 doc-drift 应由红转绿	若 candidate 臂的 doc-drift 仍为红，则假设被削弱	abe95ff3	f0120b02	0.500	0.750	+0.250	true			2	rust+runner
 2026-09-29T08:09:27Z			abe95ff3	f0120b02	0.000	0.000	+0.000	false	no_falsifier,insufficient_evidence		2	rust+runner
 2026-09-29T08:09:11Z	同一 commit 两臂无差异	若 delta≠0 则被削弱	ea74eddd	ea74eddd	0.750	0.750	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:29Z	test run 1 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:34Z	test run 2 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:40Z	test run 3 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:46Z	test run 4 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:52Z	test run 5 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:58Z	test run 6 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:04Z	test run 7 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
+2026-10-14T11:10:12Z	test run 8 for ledger accumulation	candidate regresses	abe95ff30	f0120b022	0.000	0.000	+0.000	false	within_noise		2	rust+runner
