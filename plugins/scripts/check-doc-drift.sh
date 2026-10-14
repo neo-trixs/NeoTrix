@@ -68,7 +68,10 @@ MODDOC_BASE="${MODDOC_BASE:-plugins/scripts/doc-drift-module-docs-baseline.txt}"
 # ⚠️ 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
 #    死链**结构性不可见**（审计实测）。现默认纳入 `docs/architecture/**/*.md`。
 #    仍可用 ROOTDOCS=... 覆盖。
-ROOTDOCS="${ROOTDOCS:-AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.md $(find docs/architecture -name '*.md' 2>/dev/null | tr '\n' ' ')}"
+ROOTDOCS="${ROOTDOCS:-AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.md $(find docs/architecture -name '*.md' -not -path '*/_superseded/*' 2>/dev/null | tr '\n' ' ')}"
+# 2026-10-14 `_superseded/` 除外：已废止归档（见 DEPRECATED-DOC-INDEX）是冻结的
+# 历史证据，不是"让下一个 agent 去读"的指示；其实测 40 条死链全是归档诚实
+# 记录，修它们等于篡改考古。门只扫现行文档（G14：历史事实不动）。
 STRICT=0
 UPDATE=0
 for arg in "$@"; do
@@ -201,8 +204,13 @@ while IFS= read -r p; do
       longer=$(rg --no-filename -o '[A-Za-z0-9_.-]+/'"$base" $ROOTDOCS 2>/dev/null \
                | grep -v "^$p$" | head -1)
       # 拼回仓库根验证：命中且存在 ⇒ $p 是被截断的片段
+      # 2026-10-14 收紧：必须以后缀相接才算截断（$longer 以 /$p 结尾）。
+      # 反例：`crates/agent/Cargo.toml` 缺失，basename `Cargo.toml` 命中
+      # `neotrix-core/Cargo.toml`（存在）→ 旧判据误跳过，真死链漏报。
       if [ -n "$longer" ] && [ -e "$longer" ]; then
-        continue
+        case "$longer" in
+          */"$p") continue ;;
+        esac
       fi
     fi
   fi
