@@ -87,4 +87,4 @@ pub use evasion::cloud_evade::CloudEvadeEngine;
 pub use binary_analyzer::BinaryAnalyzer;
 // BinaryAnalyzer::parse() 返回的类型须一并导出, 否则外部无法写
 // 接受该返回值的函数签名 (2026-10-12 nt_reabin 收据构造需要)。
-pub use binary_analyzer::{BinaryAnalysis, BinaryFormat, BinaryHeader, ExportFunction, ExportInfo, ImportInfo, NT_CANDIDATE_NOTE, NtConfirmState, NtIocSet, NtLanguageHint, NtMitreHit, NtPackerSignal, NtUnknown, NtXref, SectionInfo};
+pub use binary_analyzer::{BinaryAnalysis, BinaryError, BinaryFormat, BinaryHeader, ExportFunction, ExportInfo, ImportInfo, NT_CANDIDATE_NOTE, NtConfirmState, NtIocSet, NtLanguageHint, NtMitreHit, NtPackerSignal, NtUnknown, NtXref, SectionInfo};
