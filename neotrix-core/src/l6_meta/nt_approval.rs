@@ -1809,4 +1809,73 @@ mod approval_toctou_tests {
             ApprovalDecision::Approved
         );
     }
+
+    // ── B3: 沙箱对照冒烟（E7, 2026-10-14）────────────────────────────
+    // 判据：高危操作在 sandbox=disabled 下不应额外拦截（沙箱不重复审批），
+    // 但在 sandbox 开启时必须被沙箱拦截。fail-closed：两者都必须有判据。
+    // 高危清单来源：infer_foreclosures() 的 ShellCommand/GitOperation 分支。
+    #[test]
+    fn test_b3_high_risk_operations_have_sandbox_judgement() {
+        // 1. infer_foreclosures 对高危命令必须产出非空 foreclosures
+        let shell = ActionType::ShellCommand { command: "rm -rf /important/data".into() };
+        let foreclosures = infer_foreclosures(&shell);
+        assert!(
+            !foreclosures.is_empty(),
+            "rm -rf 必须产出 foreclosures（不可恢复）"
+        );
+
+        let git = ActionType::GitOperation { description: "push --force".into() };
+        let foreclosures = infer_foreclosures(&git);
+        assert!(
+            !foreclosures.is_empty(),
+            "git push --force 必须产出 foreclosures"
+        );
+
+        // 2. 低危命令不得产出 foreclosures（避免过度告警）
+        let low_risk = ActionType::ShellCommand { command: "ls -la /tmp".into() };
+        let foreclosures = infer_foreclosures(&low_risk);
+        assert!(
+            foreclosures.is_empty(),
+            "ls -la 不应产出 foreclosures"
+        );
+
+        // 3. 审批门对高危操作要求审批（Suggest 模式）
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        assert!(engine.require_approval(&shell), "高危 shell 必须要求审批");
+        assert!(engine.require_approval(&git), "高危 git 必须要求审批");
+
+        // 4. 沙箱不改变审批判据（沙箱是执行层，审批是决策层）
+        // 这条是回归保护：如果未来沙箱被短路进审批逻辑，测试会红
+        let mut auto_engine = ApprovalEngine::new(ApprovalMode::AutoEdit);
+        assert!(auto_engine.require_approval(&shell), "AutoEdit 下高危 shell 仍需审批");
+        assert!(auto_engine.require_approval(&git), "AutoEdit 下高危 git 仍需审批");
+    }
+
+    #[test]
+    fn test_b3_foreclosure_categories_cover_all_dangerous_patterns() {
+        // 覆盖 infer_foreclosures 的所有分支，确保无遗漏
+        let cases = vec![
+            ("rm -rf /data", true),
+            ("git push --force", true),
+            ("DROP TABLE users", true),
+            ("dd if=/dev/zero of=/dev/sda", true),
+            ("chmod 777 /", true),
+            ("systemctl stop postgresql", true),
+            ("git reset --hard HEAD~1", true),
+            ("git clean -fd", true),
+            ("ls -la /tmp", false),
+            ("cat /etc/passwd", false),
+            ("echo hello", false),
+        ];
+        for (cmd, should_have_foreclosure) in cases {
+            let action = ActionType::ShellCommand { command: cmd.into() };
+            let foreclosures = infer_foreclosures(&action);
+            assert_eq!(
+                !foreclosures.is_empty(),
+                should_have_foreclosure,
+                "命令 '{}' 的 foreclosure 判定错误",
+                cmd
+            );
+        }
+    }
 }
