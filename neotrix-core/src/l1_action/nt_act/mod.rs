@@ -28,9 +28,6 @@ pub mod nt_act_types;
 pub mod tool_contract;
 pub mod acp_protocol;
 
-// Provider abstraction for model-agnostic LLM routing
-pub mod plugins;
-
 // Voice commands
 pub mod nt_act_voice;
 
@@ -58,7 +55,7 @@ pub mod goal_lock;
 
 // Cross-domain communication primitives
 // MCP (Model Context Protocol) layer
-pub mod mcp_protocol;
+pub mod plugins;
 
 // Cross-domain communication primitives
 pub mod communication;

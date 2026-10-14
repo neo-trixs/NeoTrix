@@ -47,10 +47,10 @@ impl<K, V> RkyvStorage<K, V> {
     pub fn store(&self, key: &K, value: &V) -> Result<(), String>
     where
         K: Hash,
-        V: rkyv::Serialize<
+        V: for<'a> rkyv::Serialize<
             rkyv::api::high::HighSerializer<
                 rkyv::util::AlignedVec,
-                rkyv::ser::allocator::ArenaHandle<'_>,
+                rkyv::ser::allocator::ArenaHandle<'a>,
                 rkyv::rancor::Error,
             >,
         >,
@@ -66,12 +66,12 @@ impl<K, V> RkyvStorage<K, V> {
     /// Load, validate, and deserialize a value for key `K`.
     pub fn load_deserialized(&self, key: &K) -> Result<V, String>
     where
-        K: Hash,
+        K: Hash + std::fmt::Debug,
         V: rkyv::Archive,
-        V::Archived: rkyv::Deserialize<V, rkyv::de::Pool>
-            + for<'a> rkyv::bytecheck::CheckBytes<
-                rkyv::validation::Validator<'a, rkyv::validation::shared::SharedContext>,
-            >,
+        V::Archived: for<'a> rkyv::bytecheck::CheckBytes<
+                rkyv::api::high::HighValidator<'a, rkyv::rancor::Error>,
+            >
+            + rkyv::Deserialize<V, rkyv::api::high::HighDeserializer<rkyv::rancor::Error>>,
     {
         let path = self.key_path(key);
         if !path.exists() {

@@ -48,6 +48,7 @@ use neotrix::l6_meta::nt_meta::nt_evolution_eval::nt_evolution_eval::{
     estimate_required_repeats, Arm, CaseOutcome, EnvFingerprint, Preregistration,
 };
 use neotrix::l6_meta::nt_meta::nt_evolution_runner::ExperimentRunner;
+use neotrix::l6_meta::nt_meta::nt_evolution_runner::{ParitySignal, parity_eval_fitness};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -103,6 +104,9 @@ struct Args {
     pinned_model: String,
     list_cases: bool,
     show: bool,
+    /// H3 Task 8：`--parity passed/total`（对位 oracle 运行结果）。
+    /// 缺省 None ⇒ fitness 退化为纯 eval（打印 parity=unknown，不静默）。
+    parity: Option<(u32, u32)>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -115,6 +119,7 @@ fn parse_args() -> Result<Args, String> {
     let mut pinned_model = "n/a-gate-oracle".to_string();
     let mut list_cases = false;
     let mut show = false;
+    let mut parity: Option<(u32, u32)> = None;
 
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -164,6 +169,25 @@ fn parse_args() -> Result<Args, String> {
                 show = true;
                 i += 1;
             }
+            "--parity" => {
+                // 格式 passed/total，如 2412/2412。解析失败即用法错误
+                // （fail-closed：含糊的对位信号不如没有）。
+                let v = need(i)?;
+                let (p, t) = v.split_once('/').ok_or_else(|| {
+                    format!("--parity 需要 passed/total 格式，收到 {v}")
+                })?;
+                let passed: u32 = p
+                    .parse()
+                    .map_err(|_| format!("--parity passed 非数字：{p}"))?;
+                let total: u32 = t
+                    .parse()
+                    .map_err(|_| format!("--parity total 非数字：{t}"))?;
+                if passed > total {
+                    return Err(format!("--parity passed({passed}) > total({total})"));
+                }
+                parity = Some((passed, total));
+                i += 2;
+            }
             // ⛔ 别把 --help 当「未知参数」：Makefile 的 `evolution-exp` 目标靠它做冒烟。
             "--help" | "-h" => {
                 print_usage();
@@ -184,6 +208,7 @@ fn parse_args() -> Result<Args, String> {
         pinned_model,
         list_cases,
         show,
+        parity,
     })
 }
 
@@ -278,6 +303,7 @@ fn print_usage() {
   --falsifier <text>    证伪条件（必填，缺则 no_falsifier 否决）
   --target-commit <sha> 目标 commit（必填）
   --pinned-model <id>   钉住模型标识
+  --parity <p/t>        对位信号 passed/total（如 2412/2412，缺省无信号）
   --show                列出 case 集与账本，不跑实验
   --help | -h           本帮助
 
@@ -528,6 +554,30 @@ fn run() -> Result<bool, String> {
         out.claim_fidelity.honest_success
     );
     println!("  ⇒ {}", if out.verdict.accept { "ACCEPT" } else { "REJECT" });
+    println!();
+    // H3 Task 8：parity × eval fitness（candidate 臂的联合适应度）。
+    // parity 缺省 = 无信号 ⇒ 退化为纯 eval（打印 unknown，不静默）。
+    // 熔断语义见 parity_eval_fitness：对位未全过 ⇒ fitness < 0.5 ⇒ 不可能赢。
+    let parity_sig = args.parity.map(|(passed, total)| ParitySignal { passed, total });
+    let fitness = parity_eval_fitness(out.verdict.candidate_rate, parity_sig.as_ref());
+    match &parity_sig {
+        Some(p) => println!(
+            "  parity-fitness: eval={:.3} parity={}/{} fitness={:.3}{}",
+            out.verdict.candidate_rate,
+            p.passed,
+            p.total,
+            fitness,
+            if fitness < 0.5 && out.verdict.candidate_rate >= 0.5 {
+                "（⛔ 对位熔断：eval 再高也不赢）"
+            } else {
+                ""
+            }
+        ),
+        None => println!(
+            "  parity-fitness: eval={:.3} parity=unknown fitness={:.3}（无对位信号，退化为纯 eval）",
+            out.verdict.candidate_rate, fitness
+        ),
+    }
     println!();
 
     // 账本已在 runner 内部 append（L6 `Ledger`，跨实验累积）。

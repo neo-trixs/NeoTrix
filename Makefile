@@ -464,7 +464,7 @@ cli-plugin-descriptors-strict:
 cli-plugin-descriptors-self-test:
 	bash plugins/scripts/check-cli-plugin-descriptors.sh --self-test
 
-.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe memory-gates
+.PHONY: sync-todo watch-todo daemon-todo install-hook install-launchd uninstall-launchd check-conflicts todo-stats shanhai-pipeline shanhai-stats shanhai-mappings shanhai-evidence shanhai-export shanhai-visualize shanhai-all build-shanhai desktop-check desktop-build desktop-package-dir desktop-package lint test check build layer-deps doc-drift doc-drift-strict coverage-gate bench-baseline bench-compare geiger machete build-surface build-surface-strict fuzz arch-acyclic audit-all supply-iocs license-gate cli-plugin-descriptors cli-plugin-descriptors-strict cli-plugin-descriptors-self-test capability-liveness capability-liveness-probe adr-landing adr-landing-probe memory-gates wt-clean wt-clean-dry
 
 # 进化实验账本活性门（防「造了没人跑」）
 evolution-gate:
@@ -493,6 +493,14 @@ check-locked:
 build-lock-selftest:
 	@bash plugins/scripts/ops/nt_worktree_gate_selftest.sh >/dev/null 2>&1 || true
 	@bash plugins/scripts/ops/nt_build_lock.sh --status
+
+# ── 工作树自动清退（2026-10-14）────────────────────────────────────────
+# 双闸判据：干净 + 已 merge ⇒ 安全删除；否则报告不删。详见脚本头注释。
+wt-clean:
+	@bash plugins/scripts/ops/nt_worktree_autoclean.sh
+
+wt-clean-dry:
+	@bash plugins/scripts/ops/nt_worktree_autoclean.sh --dry-run
 
 # ── 测试分层 T0/T1/T2/T3（2026-10-14，EVOLUTION-ARCH-2026-10-14 H1）─────────
 # 背景：`cargo test -p neotrix --lib` 约 13.4k 测试进一个二进制，

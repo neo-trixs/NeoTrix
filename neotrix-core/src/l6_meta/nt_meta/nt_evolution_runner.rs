@@ -56,6 +56,49 @@ pub struct ExperimentOutcome {
     pub claim_fidelity: ClaimFidelity,
 }
 
+/// 行为对位信号（2026-10-14，EVOLUTION-ARCH H3 Task 8）。
+/// 来自 `.neotrix/parity/*.vectors.json` 的 oracle 对位运行：
+/// candidate 的实现跑 oracle 向量，`passed/total` 即对位通过率。
+/// 采集器见 `plugins/scripts/ops/nt_parity_ref.py`（Rust 测试如
+/// `entity_linking::linker` 亦直接读同一 vectors 文件）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParitySignal {
+    pub passed: u32,
+    pub total: u32,
+}
+
+impl ParitySignal {
+    /// 对位通过率。`total == 0`（无 oracle 可跑）返回 `None` ——
+    /// 与「全挂」（`Some(0.0)`）严格区分：无信号不得当作坏信号。
+    pub fn rate(&self) -> Option<f64> {
+        if self.total == 0 {
+            None
+        } else {
+            Some(self.passed as f64 / self.total as f64)
+        }
+    }
+}
+
+/// parity × eval 联合 fitness（H3：evolution 以 parity + eval 为 fitness）。
+///
+/// ## 为什么是乘法 + 0.49 熔断，而不是加权平均
+///
+/// 加权平均允许「eval 满分 + parity 全挂」拿高分 —— 而对位全挂意味着
+/// candidate 的行为与已发布的 oracle 不一致，**语义已漂移**，
+/// 此时 eval 分再高也是在错误的语义上拿的分。
+/// ⇒ parity 未全过即熔断到 0.49 以下（`accept` 阈值恒为 0.5 以上），
+///   fail-closed：对位坏了的候选**不可能**靠 eval 翻盘。
+/// `None`（无对位信号）时退化为纯 eval —— 降级可观测（调用方打印
+/// `parity=unknown`），不静默。
+pub fn parity_eval_fitness(eval_rate: f64, parity: Option<&ParitySignal>) -> f64 {
+    let eval = eval_rate.clamp(0.0, 1.0);
+    match parity.and_then(|p| p.rate()) {
+        None => eval,
+        Some(1.0) => eval,
+        Some(r) => (eval * r).min(0.49),
+    }
+}
+
 /// 实验运行器。
 ///
 /// ## 为什么状态是 `Mutex<Ledger>` 而不是 `&mut Ledger`

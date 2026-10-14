@@ -19,6 +19,16 @@ struct ReasoningBankSnapshot {
     wraps_layered_memory: bool,
 }
 
+/// rkyv 快照帧（2026-10-14，EVOLUTION-ARCH H3 Task 6；与 core 侧
+/// neotrix-core/src/l1_action/nt_core_bank/bank/store.rs 逐行同步，
+/// 保持镜像零漂移。设计说明见 core 侧注释）。
+#[cfg(feature = "rkyv-storage")]
+#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Debug, PartialEq)]
+struct BankSnapshot {
+    count: u32,
+    payload: Vec<u8>,
+}
+
 impl ReasoningBank {
     pub fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
         let snapshot = ReasoningBankSnapshot {
@@ -135,11 +145,14 @@ impl ReasoningBank {
         let dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
             .join("neotrix").join("rkyv").join(subdir);
         std::fs::create_dir_all(&dir).map_err(|e| format!("create rkyv dir: {}", e))?;
-        let path = dir.join("bank.json");
         let memories: Vec<&ReasoningMemory> = self.memories.iter().collect();
-        let json = serde_json::to_string_pretty(&memories)
+        let json = serde_json::to_vec(&memories)
             .map_err(|e| format!("serialize bank: {}", e))?;
-        std::fs::write(&path, &json).map_err(|e| format!("write bank: {}", e))?;
+        let snap = BankSnapshot { count: memories.len() as u32, payload: json };
+        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&snap)
+            .map_err(|e| format!("rkyv archive bank: {e}"))?;
+        let path = dir.join("bank.rkyv");
+        std::fs::write(&path, &bytes[..]).map_err(|e| format!("write bank: {}", e))?;
         log::info!("[rkyv] stored {} memories to {:?}", memories.len(), path);
         Ok(())
     }
@@ -147,20 +160,37 @@ impl ReasoningBank {
     #[cfg(feature = "rkyv-storage")]
     pub fn load_from_rkyv(&mut self, subdir: &str) -> Result<usize, String> {
         use std::path::PathBuf;
-        let path = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
-            .join("neotrix").join("rkyv").join(subdir).join("bank.json");
-        if !path.exists() {
-            return Ok(0);
-        }
-        let json = std::fs::read_to_string(&path)
-            .map_err(|e| format!("read bank: {}", e))?;
-        let memories: Vec<ReasoningMemory> = serde_json::from_str(&json)
+        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
+            .join("neotrix").join("rkyv").join(subdir);
+        // 新帧优先，旧 bank.json 只读兼容（已部署节点的迁移路径）。
+        let json: Vec<u8> = {
+            let framed = base.join("bank.rkyv");
+            if framed.exists() {
+                // 注：memmap2 的文件映射构造全是 `unsafe fn`（0.9.11 源码实证），
+                // 与本仓 R-P1 `#![forbid(unsafe_code)]` 结构互斥，故读路径用
+                // fs::read + rkyv 校验帧。memmap2 出路是 OUT-OF-LAYER 独立
+                // crate（neotrix-sysctl 先例），不在本批做。设计详见 core 侧。
+                let bytes =
+                    std::fs::read(&framed).map_err(|e| format!("read bank: {}", e))?;
+                let snap: BankSnapshot =
+                    rkyv::from_bytes::<BankSnapshot, rkyv::rancor::Error>(&bytes[..])
+                        .map_err(|e| format!("rkyv verify bank: {e}"))?;
+                snap.payload
+            } else {
+                let legacy = base.join("bank.json");
+                if !legacy.exists() {
+                    return Ok(0);
+                }
+                std::fs::read(&legacy).map_err(|e| format!("read bank: {}", e))?
+            }
+        };
+        let memories: Vec<ReasoningMemory> = serde_json::from_slice(&json)
             .map_err(|e| format!("deserialize bank: {}", e))?;
         let count = memories.len();
         for mem in memories {
             self.store(mem);
         }
-        log::info!("[rkyv] loaded {} memories from {:?}", count, path);
+        log::info!("[rkyv] loaded {} memories", count);
         Ok(count)
     }
 }

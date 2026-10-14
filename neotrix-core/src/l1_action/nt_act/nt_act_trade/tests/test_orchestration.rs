@@ -1699,6 +1699,7 @@ async fn test_orchestrator_retry_on_failure() {
 }
 
 #[tokio::test]
+#[ignore = "T3: sleep 5s worker, non-hermetic (EVOLUTION-ARCH T1须hermetic; make t3夜跑)"]
 async fn test_orchestrator_retry_exhausted() {
     let config = OrchestratorConfig {
         max_parallel_tasks: 2,
@@ -1723,6 +1724,7 @@ async fn test_orchestrator_retry_exhausted() {
 }
 
 #[tokio::test]
+#[ignore = "T3: sleep 5s timeout, non-hermetic (EVOLUTION-ARCH T1须hermetic; make t3夜跑)"]
 async fn test_orchestrator_task_timeout() {
     let config = OrchestratorConfig {
         max_parallel_tasks: 2,
@@ -1848,6 +1850,7 @@ async fn test_orchestrator_message_bus() {
 }
 
 #[tokio::test]
+#[ignore = "T3: sleep 50ms concurrency, non-hermetic (EVOLUTION-ARCH T1须hermetic; make t3夜跑)"]
 async fn test_orchestrator_concurrent_limit() {
     let config = OrchestratorConfig {
         max_parallel_tasks: 2,

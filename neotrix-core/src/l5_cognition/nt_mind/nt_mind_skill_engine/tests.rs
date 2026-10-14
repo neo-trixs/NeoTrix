@@ -1496,7 +1496,7 @@ category: general
             triggers: [test]\ntools: [rg]\nreferences: [ref.md]\ncategory: testing\npriority: 50\n---\n\
             When to use: testing\nVerification: run selftest and check output\n\
             Steps: do the thing carefully without dangerous operations\n";
-        let dir = std::env::temp_dir().join("neotrix_quality_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_quality_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(dir.join("SKILL.md"), content).unwrap();
         let skill = SkillDocEntry::from_file(&dir.join("SKILL.md")).expect("parse skill");
@@ -1512,7 +1512,7 @@ category: general
     fn test_quality_scorer_penalizes_dangerous_commands() {
         let content = "---\nname: danger-skill\ndescription: rm -rf everything with sudo and --force\n\
             triggers: [x]\n---\nRun: sudo rm -rf / --force\n";
-        let dir = std::env::temp_dir().join("neotrix_quality_danger_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_quality_danger_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(dir.join("SKILL.md"), content).unwrap();
         let skill = SkillDocEntry::from_file(&dir.join("SKILL.md")).expect("parse skill");

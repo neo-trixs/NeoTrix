@@ -146,6 +146,8 @@ impl TelemetryStore {
             TelemetryEvent::AgentCompleted { duration_ms, .. } => *duration_ms,
             _ => 0,
         };
+        // OTel 后端（H3）：feature 开时同步导出，关时零开销。见 export_to_otel。
+        export_to_otel(&kind, is_error, duration);
 
         if let Ok(mut events) = self.events.lock() {
             if events.len() >= self.max_events {
@@ -238,12 +240,42 @@ impl TelemetryStore {
     }
 }
 
+/// OTel 导出（2026-10-14，EVOLUTION-ARCH H3 Task 7）。
+/// `telemetry` feature 开时：每次 `record()` 同步转 OTel counter/histogram。
+/// 未配置 SDK provider 时 global meter 是 no-op —— 本地 `TelemetryStore`
+/// 仍是事实源，不丢数据（fail-closed：导出失败不影响本地记录）。
+/// feature 关时：内联空函数，零开销（`cargo check` 默认路径即此）。
+#[cfg(feature = "telemetry")]
+fn export_to_otel(kind: &str, is_error: bool, duration_ms: u64) {
+    use opentelemetry::{KeyValue, global};
+    use std::sync::LazyLock;
+    static EVENT_COUNTER: LazyLock<opentelemetry::metrics::Counter<u64>> =
+        LazyLock::new(|| global::meter("neotrix").u64_counter("neotrix.telemetry.events").build());
+    static ERROR_COUNTER: LazyLock<opentelemetry::metrics::Counter<u64>> =
+        LazyLock::new(|| global::meter("neotrix").u64_counter("neotrix.telemetry.errors").build());
+    static DURATION_HIST: LazyLock<opentelemetry::metrics::Histogram<u64>> = LazyLock::new(|| {
+        global::meter("neotrix").u64_histogram("neotrix.telemetry.duration_ms").build()
+    });
+    let attrs = [KeyValue::new("kind", kind.to_string())];
+    EVENT_COUNTER.add(1, &attrs);
+    if is_error {
+        ERROR_COUNTER.add(1, &attrs);
+    }
+    if duration_ms > 0 {
+        DURATION_HIST.record(duration_ms, &attrs);
+    }
+}
+
+/// feature 关时的零开销桩（与开时的签名一致，`record()` 无需 cfg 分叉）。
+#[cfg(not(feature = "telemetry"))]
+#[inline]
+fn export_to_otel(_kind: &str, _is_error: bool, _duration_ms: u64) {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlertKind {
     Spike,
     Drop,
 }
-
 #[derive(Debug, Clone)]
 pub struct TelemetryAlert {
     pub metric: String,

@@ -7,6 +7,7 @@
 /// ⚠️ 移动不改变语义：旧路径 `nt_act::provider_abstraction::*` 经
 ///    `pub mod` + `pub use` 重导出保持可达，外部消费者零改动。
 pub mod provider_abstraction;
+pub mod mcp_protocol;
 
 pub use provider_abstraction::{
     Message, CompletionRequest, CompletionResponse, LlmProvider,

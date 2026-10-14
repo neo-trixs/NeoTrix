@@ -22,7 +22,7 @@ use super::merge::derive_source_name;
 use super::excel::tables::data_to_text;
 
 fn office_sample() -> PathBuf {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("sample.docx");
     if !path.exists() {
@@ -63,7 +63,7 @@ fn test_replace_placeholder_docx() {
 
 /// 构造多 sheet 测试夹具: sheet1 = "修改版" (表头+数据+公式), sheet2 = "原始"
 fn xlsx_fixture() -> PathBuf {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("prices.xlsx");
     if !path.exists() {
@@ -163,7 +163,7 @@ fn test_xlsx_structured_read_non_xlsx() {
 
 #[test]
 fn test_open_text_file() {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("hello.rs");
     std::fs::write(&path, "fn main() { println!(\"hi\"); }").expect("write test file");
@@ -910,7 +910,7 @@ fn test_d4_consolidate_real_price_tables() {
 
 #[test]
 fn test_open_image_metadata() {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("pixel.png");
     let img = image::RgbaImage::from_pixel(2, 3, image::Rgba([255, 0, 0, 255]));
@@ -929,7 +929,7 @@ fn test_open_image_metadata() {
 #[test]
 fn test_convert_image_formats() {
     // 横向推广: FileKind::Image 写缺口 — png→jpg, jpg→png, 重编码
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let src = dir.join("src_pixel.png");
     let img = image::RgbaImage::from_pixel(4, 5, image::Rgba([10, 20, 30, 255]));
@@ -1086,7 +1086,7 @@ fn test_merge_pdfs_wiring() {
 
 #[test]
 fn test_audio_duration_wav_real_parse() {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("tone.wav");
     // 构造 1 秒 8kHz 单声道 WAV: 字节率 8000, data 8000 字节
@@ -1211,7 +1211,7 @@ fn test_gwt_route_attention() {
 
 #[test]
 fn test_ocr_trait_wiring() {
-    let dir = std::env::temp_dir().join("nt_file_ability_test");
+    let dir = std::env::temp_dir().join(format!("nt_file_ability_test_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create test dir");
     let path = dir.join("scan_document.png");
     let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 255]));

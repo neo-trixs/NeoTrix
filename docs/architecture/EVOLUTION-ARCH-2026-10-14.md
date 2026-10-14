@@ -133,3 +133,76 @@ bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
   把本批 2 个 `.sh` 改动卷入了他的 index）；本批 2 个新文件仍 untracked 安全。
   ⛔ 故本批**不提交**——在共享 index 下任何 commit 都会夹带他人内容（AGENTS 已立规）。
   交接给提交窗：`git commit --only` 前必须先把他人 staged 移出视野，或等他窗先落子。
+
+## 13. Task 4 Top20 T3 化（2026-10-14 落盘+验证）
+
+* `test_orchestration.rs` 3 个 sleep 测试
+ （`retry_exhausted` / `task_timeout` 5s / `concurrent_limit` 50ms）
+  加 `#[ignore = "T3: ..."]` —— T1 只跑 hermetic，夜跑 `make t3`（`--run-ignored`）接走。
+* `skill_engine/tests.rs` 2 处 + `file_ability/tests.rs` 7 处固定 `temp_dir` 名
+  改 `format!("..._{}", std::process::id())`（Task 1 同型修法，1 行/处零新逻辑）。
+* 验证：残留固定名 0；T1 skipped 38→41（=3 ignore，精确对应）。
+
+## 14. Task 3 nt-audit 收编（2026-10-14 落盘+验证）
+
+* `crates/neotrix-audit/src/bin/nt_audit.rs` 加 `parity` / `fn-drift` /
+  `mirror-scan` 三子命令：薄门面（参数透传 + exit code 透传 + 脚本缺失
+  fail-closed），真身仍在 `plugins/scripts/ops/nt_*.py`（语言无关方法论：
+  行为对位与文本审计不值得重写为 Rust）。
+* 验证：`cargo check -p neotrix-audit` 0 error；`--help` 6 子命令；
+  `mirror-scan --min-overlap 0.9` 透传真实执行 rc=0。
+
+## 15. H3 Task 7 OTel 可观测（2026-10-14 落盘+验证）
+
+* `nt_core_telemetry.rs:TelemtryStore::record()` 末加 `export_to_otel(&kind,
+  is_error, duration)`：feature 开时转 OTel counter×2 + histogram×1
+  （`LazyLock` 静态 meter，未配 SDK provider 时 no-op，本地 store 仍是事实源）；
+  关时内联空函数零开销（`record()` 无需 cfg 分叉）。
+* 途中误触把 `#[derive(Debug, Clone)]` 截给新函数致 E0428+E0277，
+  取证定位后恢复（教训：同一函数体内连续 edit 必须逐次重读）。
+* 验证：默认 `cargo check` 0 error + `--features telemetry` 0 error（双路径）。
+
+## 16. H3 Task 6 rkyv 热记忆（2026-10-14 落盘+验证）
+
+* 两侧同步（镜像零漂移）：core `bank/store.rs` + types `bank_impl/persist.rs`
+  的 `store_to_rkyv`/`load_from_rkyv` 从"名 rkyv 实 JSON"改为
+  `BankSnapshot{count, payload}` rkyv 校验帧（`to_bytes`/`from_bytes` 0.8 高层 API，
+  本地 registry 源码 grounding），读优先 `bank.rkyv`、旧 `bank.json` 只读兼容。
+* 设计约束（实证，非推演）：`ReasoningMemory` 的 TaskType/RewardSource 来自
+  neotrix-types 外部类型 ⇒ 全量零拷贝归档被卡住，故 JSON-in-rkyv；
+  memmap2 文件映射构造**全是 `unsafe fn`**（0.9.11 源码实证）⇒ 与 R-P1 互斥，
+  出路是 OUT-OF-LAYER 独立 crate（neotrix-sysctl 先例），本批只读路径用 fs::read。
+* 附带修复（预存断裂）：types `nt_core_rkyv.rs` 用 0.7 API（`ser::allocator` /
+  `de::Pool` / `validation::Validator`）在 0.8 下恒红（`--features rkyv-storage`
+  在 HEAD 即红，与本批无关）—— 迁到 0.8 bound（`for<'a> ... ArenaHandle<'a>` +
+  `CheckBytes<HighValidator> + Deserialize<..., HighDeserializer>`），
+  加 `K: Debug`（key-not-found 打印所需）。
+* 验证：`--features rkyv-storage` 双 crate 0 error；
+  `nt_core_rkyv` 4 测试绿（含 roundtrip）；mirror 复扫 0 对（双侧同步无漂移）。
+
+## 17. H3 Task 8 parity×eval fitness（2026-10-14 落盘+验证）
+
+* `nt_evolution_runner.rs` 加 `ParitySignal{passed, total}` + `parity_eval_fitness`：
+  乘法 + 0.49 熔断（对位未全过 ⇒ 不可能 ≥0.5，eval 再高也不赢；fail-closed），
+  无信号退化为纯 eval（打印 unknown，不静默）。
+* `nt-evolution-exp` 加 `--parity passed/total`（格式错 fail-closed），判决后打印
+  `parity-fitness:` 行（含熔断标注）；TSV schema 不动（只 stdout）。
+* 验证：lib+bin 0 error；4 fitness 测试绿（含"满分eval+缺一parity必<0.5"证伪）；
+  bin 唯一 warning（`chrono_like_now` 未用 `m`）经 diff 证实为既存。
+
+## 18. Task 2 types 5 对结论（2026-10-14 取证，不动代码）
+
+* `nt_mirror_scan --min-overlap 0.5`：跨 crate 0 对（本批双侧同步后复扫仍 0）。
+* MIRROR-FORK-2026-09-30 §5 的 5 片（graph/hex/walsh/offload/vectors_group_a）
+  全是 types 内部真依赖（strict subset + 内部真实使用），收敛需把被用函数
+  下沉/上移到公共位置并让 core 改用 —— **架构设计**，共享脏树（760+）下不动：
+  改 core 的 bank/gwt/knowledge 调用点爆炸半径不可控。记为 deferred，
+  待干净树 + 独立窗口执行。
+
+## 19. H1 验收：T1 全量计时（2026-10-14）
+
+* `cargo nextest run -P t1 -p neotrix --lib`：
+  **`13433 run: 13433 passed, 0 failed, 41 skipped`，墙钟 216.9s（3m37s），7 slow**。
+* 对 H1 基线（13406 run / 13 failed / 38 skipped）：失败 13→0，
+  skipped +3 精确对应 3 ignore，run +27 来自他窗新增测试（本批新增 4 fitness
+  亦在内）。最慢 `test_full_seal_algorithm2` 149s —— 下一批 T3 候选。

@@ -213,6 +213,15 @@ jobs:
         run: cargo install cargo-nextest --locked
       - name: "T0 smoke (nt_plugin, seconds; see Makefile t0)"
         run: cargo nextest run -P t0 -p neotrix --lib nt_plugin
+      # 2026-10-14 接 T2 分片（EVOLUTION-ARCH H1）：集成测试按 partition 分片跑，
+      # 避免单 job 13.4k 全量链接+执行的分钟级墙钟。SHARD=1/4..4/4 矩阵。
+      - name: "T2 integration shard (4-way partition; see Makefile t2-shard)"
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4; do
+            echo "=== T2 shard $i/4 ==="
+            cargo nextest run -P t2 --workspace --test '*' --partition count:$i/4
+          done
       # Reports the standing test failures as a countable ledger instead of a
       # bare red line. STRICT as of 2026-09-28: this was advisory because the
       # ledger held 3 failures and a historically flaky filesystem-backed test

@@ -156,3 +156,42 @@ fn repeat_arm_reports_pass_rates() {
     assert_eq!(rates.len(), 3);
     assert!(rates.iter().all(|r| *r == 1.0), "same_run 全过 ⇒ rates 应全 1.0");
 }
+
+// ── H3 Task 8：parity × eval fitness 非空门证明 ──
+// 判据：无信号退化不断言失败、全过透传eval、未全过熔断<0.5、全挂归零。
+
+#[test]
+fn fitness_without_parity_degrades_to_eval() {
+    use crate::l6_meta::nt_meta::nt_evolution_runner::parity_eval_fitness;
+    assert_eq!(parity_eval_fitness(0.75, None), 0.75);
+    // total==0（无 oracle 可跑）同样退化不断言失败
+    use crate::l6_meta::nt_meta::nt_evolution_runner::ParitySignal;
+    let empty = ParitySignal { passed: 0, total: 0 };
+    assert_eq!(parity_eval_fitness(0.75, Some(&empty)), 0.75);
+}
+
+#[test]
+fn fitness_full_parity_passes_eval_through() {
+    use crate::l6_meta::nt_meta::nt_evolution_runner::{ParitySignal, parity_eval_fitness};
+    let full = ParitySignal { passed: 2412, total: 2412 };
+    assert_eq!(parity_eval_fitness(0.8, Some(&full)), 0.8);
+}
+
+#[test]
+fn fitness_partial_parity_trips_breaker() {
+    // 证伪核心：eval 满分 + parity 缺一 ⇒ 不可能 ≥0.5（翻盘无门）。
+    use crate::l6_meta::nt_meta::nt_evolution_runner::{ParitySignal, parity_eval_fitness};
+    let partial = ParitySignal { passed: 2411, total: 2412 };
+    let f = parity_eval_fitness(1.0, Some(&partial));
+    assert!(f < 0.5, "熔断失败：partial parity 下 fitness={f} 竟 ≥0.5");
+    // 且是乘法语义（eval 越低分越低，不是恒 0.49）
+    let low = parity_eval_fitness(0.2, Some(&partial));
+    assert!(low < f, "乘法语义丢失：low={low} 应 < full-eval 的 {f}");
+}
+
+#[test]
+fn fitness_zero_parity_is_zero() {
+    use crate::l6_meta::nt_meta::nt_evolution_runner::{ParitySignal, parity_eval_fitness};
+    let zero = ParitySignal { passed: 0, total: 100 };
+    assert_eq!(parity_eval_fitness(1.0, Some(&zero)), 0.0);
+}
