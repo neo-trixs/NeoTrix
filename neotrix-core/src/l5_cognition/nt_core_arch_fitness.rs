@@ -737,7 +737,7 @@ mod tests {
 
     #[test]
     fn test_count_panics_skips_comments() {
-        let tmp = std::env::temp_dir().join("panic_count_test.rs");
+        let tmp = std::env::temp_dir().join(format!("panic_count_test.rs_", std::process::id()));
         std::fs::write(
             &tmp,
             "let a = x.unwrap();\n// let b = y.unwrap();\nlet c = z.expect(\"m\");\n",

@@ -548,7 +548,7 @@ mod tests {
     #[test]
     #[ignore = "flaky: depends on ripgrep installation and filesystem state"]
     fn test_search_returns_results() {
-        let dir = std::env::temp_dir().join("neotrix_code_search_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_code_search_test_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let file_path = dir.join("test.rs");
         let mut file = std::fs::File::create(&file_path).unwrap();
@@ -575,7 +575,7 @@ mod tests {
 
     #[test]
     fn test_symbol_index_build_and_search() {
-        let dir = std::env::temp_dir().join("neotrix_sym_idx_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_sym_idx_test_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(dir.join("a.rs"), "fn alpha() {}\npub fn beta() {}").unwrap();
         std::fs::write(dir.join("b.py"), "def alpha():\n    pass").unwrap();
@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn test_rank_prefers_proximity_and_symbols() {
-        let dir = std::env::temp_dir().join("neotrix_rank_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_rank_test_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(
             dir.join("main.rs"),
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn test_file_symbol_count() {
-        let dir = std::env::temp_dir().join("neotrix_symcount_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_symcount_test_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("x.rs");
         std::fs::write(&p, "fn a() {}\nfn b() {}\n").unwrap();
@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn test_impact_analysis_groups_by_depth() {
-        let dir = std::env::temp_dir().join("neotrix_impact_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_impact_test_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let mut body = String::from("fn target() {}\nfn helper() {}\n");
         // 让 far 与 target 相距 >10 行 (review 分组需要远距离弱关联)。

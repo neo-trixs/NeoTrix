@@ -44,7 +44,7 @@ impl SafeCodeApplier {
 
     /// 测试用: 使用指定路径的 tracker (临时文件, 不污染 ~/.neotrix/)
     pub fn with_tracker_path(history_path: std::path::PathBuf) -> Self {
-        let backup_dir = std::env::temp_dir().join("neotrix_safe_applier_test");
+        let backup_dir = std::env::temp_dir().join(format!("neotrix_safe_applier_test_{}", std::process::id()));
         Self {
             backup_dir,
             tracker: EditHistoryTracker::load_from_path(history_path),
@@ -228,7 +228,7 @@ mod tests {
     use std::io::Write;
 
     fn temp_file(content: &str) -> (std::path::PathBuf, std::fs::File) {
-        let dir = std::env::temp_dir().join("neotrix_safe_applier_test");
+        let dir = std::env::temp_dir().join(format!("neotrix_safe_applier_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("test_safe_write.rs");
         let mut f = std::fs::File::create(&path).unwrap();

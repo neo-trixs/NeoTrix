@@ -17,7 +17,7 @@ impl MicCapture {
     pub fn new() -> Self {
         Self {
             active: false,
-            tmp_dir: std::env::temp_dir().join("neotrix_mic"),
+            tmp_dir: std::env::temp_dir().join(format!("neotrix_mic_{}", std::process::id())),
             last_sample: None,
             duration_secs: 2.0,
         }

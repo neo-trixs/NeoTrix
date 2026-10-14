@@ -794,10 +794,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_store_add_and_get() {
-        let store = DownloadStore::with_path(temp_dir().join("nt_test_store.json"));
+        let store = DownloadStore::with_path(temp_dir().join(format!("nt_test_store.json_", std::process::id())));
         let record = DownloadRecord::new(
             "https://example.com/file.mp4".into(),
-            temp_dir().join("file.mp4"),
+            temp_dir().join(format!("file.mp4_", std::process::id())),
             "VideoMp4".into(),
         );
         let id = record.id.clone();
@@ -814,10 +814,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_store_update() {
-        let store = DownloadStore::with_path(temp_dir().join("nt_test_store_update.json"));
+        let store = DownloadStore::with_path(temp_dir().join(format!("nt_test_store_update.json_", std::process::id())));
         let record = DownloadRecord::new(
             "https://example.com/file.mp4".into(),
-            temp_dir().join("file.mp4"),
+            temp_dir().join(format!("file.mp4_", std::process::id())),
             "VideoMp4".into(),
         );
         let id = record.id.clone();
@@ -838,11 +838,11 @@ mod tests {
 
     #[tokio::test]
     async fn test_store_save_load() {
-        let path = temp_dir().join("nt_test_store_persist.json");
+        let path = temp_dir().join(format!("nt_test_store_persist.json_", std::process::id()));
         let store1 = DownloadStore::with_path(path.clone());
         let record = DownloadRecord::new(
             "https://example.com/file.mp4".into(),
-            temp_dir().join("file.mp4"),
+            temp_dir().join(format!("file.mp4_", std::process::id())),
             "VideoMp4".into(),
         );
         let id = record.id.clone();
@@ -858,18 +858,18 @@ mod tests {
 
     #[tokio::test]
     async fn test_cleanup_old() {
-        let store = DownloadStore::with_path(temp_dir().join("nt_test_cleanup.json"));
+        let store = DownloadStore::with_path(temp_dir().join(format!("nt_test_cleanup.json_", std::process::id())));
 
         let mut old = DownloadRecord::new(
             "https://example.com/old.mp4".into(),
-            temp_dir().join("old.mp4"),
+            temp_dir().join(format!("old.mp4_", std::process::id())),
             "VideoMp4".into(),
         );
         old.updated_at = unix_now() - 10 * 86400;
 
         let fresh = DownloadRecord::new(
             "https://example.com/new.mp4".into(),
-            temp_dir().join("new.mp4"),
+            temp_dir().join(format!("new.mp4_", std::process::id())),
             "VideoMp4".into(),
         );
 
@@ -1007,7 +1007,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_sidecar_save_load_roundtrip() {
-        let dir = temp_dir().join("nt_sidecar_test");
+        let dir = temp_dir().join(format!("nt_sidecar_test_", std::process::id()));
         let _ = tokio::fs::create_dir_all(&dir).await;
         let target = dir.join("testfile.mp4");
         let sp = sidecar_path(&target);
@@ -1033,7 +1033,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_maybe_save_chunk_persists_at_interval() {
-        let dir = temp_dir().join("nt_maybe_save_test");
+        let dir = temp_dir().join(format!("nt_maybe_save_test_", std::process::id()));
         let _ = tokio::fs::create_dir_all(&dir).await;
         let target = dir.join("chunked.bin");
         let sp = sidecar_path(&target);
@@ -1142,14 +1142,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_check_disk_space_ok() {
-        let path = temp_dir().join("disk_space_check_test.tmp");
+        let path = temp_dir().join(format!("disk_space_check_test.tmp_", std::process::id()));
         let result = check_disk_space(&path, 1024).await;
         assert!(result.is_ok());
     }
 
     #[tokio::test]
     async fn test_compute_sha256_streaming() {
-        let dir = temp_dir().join("nt_sha256_test");
+        let dir = temp_dir().join(format!("nt_sha256_test_", std::process::id()));
         let _ = tokio::fs::create_dir_all(&dir).await;
         let path = dir.join("test.bin");
         let data = b"hello neotrix";

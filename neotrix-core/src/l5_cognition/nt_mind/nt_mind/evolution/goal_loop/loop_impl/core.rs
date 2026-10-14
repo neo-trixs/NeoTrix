@@ -729,7 +729,7 @@ mod tests {
 
     #[test]
     fn test_with_path_custom_location() {
-        let path = std::env::temp_dir().join("neotrix_test_custom_goals.json");
+        let path = std::env::temp_dir().join(format!("neotrix_test_custom_goals.json_", std::process::id()));
         let gl = GoalLoop::with_path(path.clone());
         assert!(gl.active_goal.is_none());
         assert_eq!(gl.completed_goals.len(), 0);

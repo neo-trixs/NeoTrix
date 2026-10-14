@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn test_save_load_roundtrip() {
         // 使用临时路径避免依赖 OnceLock 中的持久化文件
-        let tmp = std::env::temp_dir().join("neotrix_bandit_test.json");
+        let tmp = std::env::temp_dir().join(format!("neotrix_bandit_test.json_", std::process::id()));
         let bandit = FingerprintBandit::new();
         let arm = test_arm(TlsVariant::LegacyHttp11, Platform::Linux);
         bandit.update(arm.clone(), 0.9);

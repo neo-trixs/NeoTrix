@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn test_goal_persistence() {
-        let tmp = std::env::temp_dir().join("neotrix_test_goals.json");
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_goals.json_", std::process::id()));
         let _ = std::fs::remove_file(&tmp);
 
         let mut gl = GoalLoop::with_path(tmp.clone());

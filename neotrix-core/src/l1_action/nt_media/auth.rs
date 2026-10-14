@@ -409,7 +409,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_cookie_jar_file_persist() {
-        let path = std::env::temp_dir().join("nt_test_cookies.json");
+        let path = std::env::temp_dir().join(format!("nt_test_cookies.json_{}", std::process::id()));
         let jar = CookieJar::with_file(path.clone());
         jar.add_cookie_simple("test.com", "token", "xyz789").await;
         jar.save().await.unwrap();

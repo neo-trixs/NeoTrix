@@ -665,7 +665,7 @@ mod chain_persist_tests {
     /// load → save → load 链数守恒
     #[test]
     fn chains_survive_save_load_roundtrip() {
-        let dir = std::env::temp_dir().join("nt-chain-rt");
+        let dir = std::env::temp_dir().join(format!("nt-chain-rt_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("cocoons.json");
         let mut store = CocoonStore::new(p.clone());

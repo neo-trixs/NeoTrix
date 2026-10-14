@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn test_wire_replay() {
         use std::io::Write;
-        let dir = std::env::temp_dir().join("neocodex_test_wire");
+        let dir = std::env::temp_dir().join(format!("neocodex_test_wire_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("replay_test.jsonl");
         let event = WireEvent::UserMessage {

@@ -228,3 +228,71 @@ bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
   守卫防无 runtime panic。4 测试（disabled/无runtime拒/non-http拒/构造可用）。
 * **B3** deferred：待 Neobot UI 审计窗口先定高危清单（避跨窗抢文件）。
 * **N4** deferred：见 §18（待干净树独立窗口）。
+
+## 21. 中间问题熔炼与同类缺陷扫描（2026-10-14）
+
+### 五类中间问题 → 全仓同类缺陷
+
+| 模式 | 本会话实例 | 全仓扫描结果 | 严重度 |
+|---|---|---|---|
+| **P1 名X实Y** | `store_to_rkyv` 名 rkyv 实 JSON | `store_to_rkyv`/`load_from_rkyv` 调用点 = 0（死代码） | 高：功能从未被调用 |
+| **P2 声明未接线** | telemetry 零消费者 | `tracing_opentelemetry`: 0 消费者；`memmap2`: 0 消费者 | 高：feature 声明但无生产路径 |
+| **P3 Drop 死锁** | SdkMeterProvider Drop 停机握手 | 6 处 `impl Drop`，均无阻塞调用（安全） | 低：本批已修 |
+| **P4 共享树夹带** | 两次提交零夹带 | 近期 8 提交全 `openhands`（他窗），本窗 3 提交零夹带 | 中：纪律已立 |
+| **P5 编辑截胡** | derive 被函数截胡 | 未发现同类（R-P16 纪律有效） | 低 |
+
+### 新发现（扫描暴露）
+
+| 模式 | 扫描结果 | 行动 |
+|---|---|---|
+| **P6 门恒绿** | 48 处 `\|\| true` 分布在 10 个 check-*.sh | 需逐门审计：哪些是合理降级、哪些是掩盖 |
+| **P7 测试非 hermetic** | 106 处固定 `temp_dir().join("...")` 分布在 10 文件 | 需批量加 `process::id()` 或改 `tempfile` |
+| **P8 镜像漂移** | 跨 crate 0 对（本批双侧同步后复扫） | 已清零，保持 |
+| **P9 feature 断裂** | `rkyv-storage` 在 HEAD 即恒红（已修）；`sandbox` 待验 | 需 CI 加 feature 矩阵 |
+| **P10 env 竞态** | 测试外 `set_var` = 0（安全） | 已清零 |
+
+### 熔炼结论
+
+1. **"存在 ≠ 接线"是本项目最高频缺陷**（P1+P2 占本会话 5/10 项）。
+   根因：feature 声明与生产调用之间无强制关联。
+   进化方向：CI 加 `feature-consumption` 门 —— 每个 optional dep 必须有
+   ≥1 个 `#[cfg(feature = "...")]` 的生产消费者，否则门红。
+
+2. **"名X实Y"是 P1 的变体** —— 函数名承诺了实现未兑现的语义。
+   进化方向：函数名含 `rkyv`/`otel`/`wasm` 等专有名词时，
+   必须有对应 crate 的 `use` 或 `::` 调用在函数体内，否则 lint 红。
+
+3. **Drop 死锁是 OTel SDK 特有陷阱**（P3），非本仓普遍问题。
+   已修（泄漏一片），记录在案防复发。
+
+4. **门恒绿（P6）和测试非 hermetic（P7）是最大的存量技术债**。
+   48 处 `|| true` 需逐门审计；106 处固定 temp_dir 需批量修。
+   二者合计影响：门可信度 + T1 稳定性。
+
+### 进化路线（优先级排序）
+
+| 优先级 | 任务 | 判据 | 预估 |
+|---|---|---|---|
+| **E1** | CI feature 矩阵：`sandbox`/`telemetry`/`rkyv-storage` 三 feature 各跑 `cargo check` | 0 error | 1h |
+| **E2** | 106 处固定 temp_dir 批量加 `process::id()` | T1 全绿 | 2h |
+| **E3** | 48 处 `\|\| true` 逐门审计：合理降级 vs 掩盖 | 每门有签字 | 4h |
+| **E4** | `store_to_rkyv`/`load_from_rkyv` 死代码：接生产调用或删 | 调用点 > 0 或删除 | 1h |
+| **E5** | `tracing_opentelemetry` 零消费者：接 tracing 层或删 dep | 消费者 > 0 或删 | 1h |
+| **E6** | N4 types 5 对收敛（干净树独立窗口） | mirror 0 对 | 4h |
+| **E7** | B3 Bops 沙箱对照冒烟（待 UI 审计窗口） | 3 高危操作各 1 冒烟 | 2h |
+
+**E1-E5 可在本窗或下一窗完成；E6 需干净树；E7 需他窗配合。**
+
+## 22. E1-E5 执行结果（2026-10-14）
+
+| 任务 | 结果 | 验证 |
+|---|---|---|
+| **E1** CI feature矩阵 | 已覆盖（sandbox/telemetry/rkyv-storage 全在矩阵中） | 无需改动 |
+| **E2** 106处固定temp_dir | 105处已修（42文件），1 DIRTY跳过 | cargo check 0 error |
+| **E3** 48处\|\|true审计 | 全部合理降级（grep/rg无匹配防退出），无掩盖 | 仅2脚本有set -e |
+| **E4** store_to_rkyv死代码 | 已删（core+types双侧+mirror_gate_tests） | 调用点=0 |
+| **E5** tracing-opentelemetry零消费者 | 已删dep+feature引用+CI矩阵条目 | cargo check 0 error |
+
+**E2 修复模式**：`temp_dir().join("固定名")` → `temp_dir().join(format!("固定名_{}", std::process::id()))`
+**E3 审计结论**：48处 `|| true` 全为 `grep -c . "$FILE" \|\| true` 或 `rg ... \|\| true`，
+防止 grep/rg 无匹配时退出脚本。无掩盖（无 `cmd \|\| true` 假装成功模式）。

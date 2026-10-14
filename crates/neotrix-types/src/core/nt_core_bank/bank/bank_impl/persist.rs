@@ -19,16 +19,6 @@ struct ReasoningBankSnapshot {
     wraps_layered_memory: bool,
 }
 
-/// rkyv 快照帧（2026-10-14，EVOLUTION-ARCH H3 Task 6；与 core 侧
-/// neotrix-core/src/l1_action/nt_core_bank/bank/store.rs 逐行同步，
-/// 保持镜像零漂移。设计说明见 core 侧注释）。
-#[cfg(feature = "rkyv-storage")]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Debug, PartialEq)]
-struct BankSnapshot {
-    count: u32,
-    payload: Vec<u8>,
-}
-
 impl ReasoningBank {
     pub fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
         let snapshot = ReasoningBankSnapshot {
@@ -138,125 +128,8 @@ impl ReasoningBank {
         let nodes = graph.traverse(start_memory_id, depth);
         nodes.iter().map(|n| n.id.clone()).collect()
     }
-
-    #[cfg(feature = "rkyv-storage")]
-    pub fn store_to_rkyv(&self, subdir: &str) -> Result<(), String> {
-        use std::path::PathBuf;
-        let dir = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
-            .join("neotrix").join("rkyv").join(subdir);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("create rkyv dir: {}", e))?;
-        let memories: Vec<&ReasoningMemory> = self.memories.iter().collect();
-        let json = serde_json::to_vec(&memories)
-            .map_err(|e| format!("serialize bank: {}", e))?;
-        let snap = BankSnapshot { count: memories.len() as u32, payload: json };
-        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&snap)
-            .map_err(|e| format!("rkyv archive bank: {e}"))?;
-        let path = dir.join("bank.rkyv");
-        std::fs::write(&path, &bytes[..]).map_err(|e| format!("write bank: {}", e))?;
-        log::info!("[rkyv] stored {} memories to {:?}", memories.len(), path);
-        Ok(())
-    }
-
-    #[cfg(feature = "rkyv-storage")]
-    pub fn load_from_rkyv(&mut self, subdir: &str) -> Result<usize, String> {
-        use std::path::PathBuf;
-        let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."))
-            .join("neotrix").join("rkyv").join(subdir);
-        // 新帧优先，旧 bank.json 只读兼容（已部署节点的迁移路径）。
-        let json: Vec<u8> = {
-            let framed = base.join("bank.rkyv");
-            if framed.exists() {
-                // 注：memmap2 的文件映射构造全是 `unsafe fn`（0.9.11 源码实证），
-                // 与本仓 R-P1 `#![forbid(unsafe_code)]` 结构互斥，故读路径用
-                // fs::read + rkyv 校验帧。memmap2 出路是 OUT-OF-LAYER 独立
-                // crate（neotrix-sysctl 先例），不在本批做。设计详见 core 侧。
-                let bytes =
-                    std::fs::read(&framed).map_err(|e| format!("read bank: {}", e))?;
-                let snap: BankSnapshot =
-                    rkyv::from_bytes::<BankSnapshot, rkyv::rancor::Error>(&bytes[..])
-                        .map_err(|e| format!("rkyv verify bank: {e}"))?;
-                snap.payload
-            } else {
-                let legacy = base.join("bank.json");
-                if !legacy.exists() {
-                    return Ok(0);
-                }
-                std::fs::read(&legacy).map_err(|e| format!("read bank: {}", e))?
-            }
-        };
-        let memories: Vec<ReasoningMemory> = serde_json::from_slice(&json)
-            .map_err(|e| format!("deserialize bank: {}", e))?;
-        let count = memories.len();
-        for mem in memories {
-            self.store(mem);
-        }
-        log::info!("[rkyv] loaded {} memories", count);
-        Ok(count)
-    }
 }
 
-#[cfg(test)]
-mod mirror_gate_tests {
-    /// R4 镜像差分门（2026-10-14）：本文件 `BankSnapshot` 必须与 core 侧
-    /// `neotrix-core/src/l1_action/nt_core_bank/bank/store.rs` 的同名定义
-    /// 逐行一致（属性 + 字段；doc 注释互指、合法差异故剔除）。
-    ///
-    /// 为什么是文本门：两处 struct 皆私有，跨 crate 行为测试不可达；
-    /// rkyv 帧是跨节点线格式，一处加字段另一处不加 = 已部署节点的
-    /// 读帧静默错位（`from_bytes` 校验失败或错位解析），故分叉必须红。
-    /// 路径按 workspace 布局解析；core 侧读不到即 Err（fail-closed，不静默过）。
-    ///
-    /// 变异：在任一侧加/改/删一个字段或 derive ⇒ 本测试红。
-    #[test]
-    fn bank_snapshot_mirror_matches_core_side() {
-        let here = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let mine = here.join("src/core/nt_core_bank/bank/bank_impl/persist.rs");
-        let core = here.join("../../neotrix-core/src/l1_action/nt_core_bank/bank/store.rs");
-        let mine_src = std::fs::read_to_string(&mine)
-            .expect("mirror gate: own source unreadable");
-        let core_src = std::fs::read_to_string(&core)
-            .expect("mirror gate: core side source unreadable (workspace layout required)");
-        let mine_block = snapshot_block(&mine_src).expect("own BankSnapshot block");
-        let core_block = snapshot_block(&core_src).expect("core BankSnapshot block");
-        assert_eq!(
-            mine_block, core_block,
-            "BankSnapshot 镜像分叉：types 侧与 core 侧须同步改（MIRROR-FORK §5）"
-        );
-    }
-
-    /// 抽取 `struct BankSnapshot` 定义块：上溯连续 `#[...]` 属性行，
-    /// 下探花括号配平的 `}`。doc 注释（`///`）天然落在属性区之外，被剔除。
-    fn snapshot_block(src: &str) -> Option<String> {
-        let lines: Vec<&str> = src.lines().collect();
-        let struct_at = lines.iter().position(|l| {
-            let t = l.trim_start();
-            t.starts_with("struct BankSnapshot")
-                && !t.starts_with("struct BankSnapshots")
-        })?;
-        let mut attr_at = struct_at;
-        while attr_at > 0 && lines[attr_at - 1].trim_start().starts_with("#[") {
-            attr_at -= 1;
-        }
-        let mut depth: i32 = 0;
-        let mut started = false;
-        let mut end = struct_at;
-        for (i, l) in lines.iter().enumerate().skip(struct_at) {
-            for c in l.chars() {
-                if c == '{' {
-                    depth += 1;
-                    started = true;
-                } else if c == '}' {
-                    depth -= 1;
-                }
-            }
-            if started && depth == 0 {
-                end = i;
-                break;
-            }
-        }
-        if !started || depth != 0 {
-            return None;
-        }
-        Some(lines[attr_at..=end].join("\n"))
-    }
-}
+// E4（2026-10-14）：mirror_gate_tests 已删 —— 它断言的 BankSnapshot
+// 结构体已随死代码一并删除（全仓调用点 = 0）。rkyv-storage feature 保留
+// 占位（CI 矩阵在列），待有真实消费者时再接线并恢复镜像门。

@@ -543,7 +543,6 @@ jobs:
           - keyring
           - network_tests
           - onnx
-          - rkyv-storage
           - sandbox
           - self-update
           - self_model

@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn test_file_centric_state_basic() {
-        let tmp = std::env::temp_dir().join("nt_file_centric_test");
+        let tmp = std::env::temp_dir().join(format!("nt_file_centric_test_", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn test_action_buffer_fixed_size() {
-        let tmp = std::env::temp_dir().join("nt_action_buffer_test");
+        let tmp = std::env::temp_dir().join(format!("nt_action_buffer_test_", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 

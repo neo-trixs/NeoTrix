@@ -15,7 +15,7 @@ impl ScreenCapture {
     pub fn new() -> Self {
         Self {
             active: false,
-            tmp_dir: std::env::temp_dir().join("neotrix_screencap"),
+            tmp_dir: std::env::temp_dir().join(format!("neotrix_screencap_{}", std::process::id())),
             last_sample: None,
         }
     }

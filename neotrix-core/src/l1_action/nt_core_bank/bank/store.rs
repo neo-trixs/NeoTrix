@@ -6,22 +6,9 @@ use crate::l1_action::nt_core_bank::{
     ReasoningMemory,
 };
 
-/// rkyv 快照帧（2026-10-14，EVOLUTION-ARCH H3 Task 6）。
-/// 为什么是 JSON-in-rkyv 而非 ReasoningMemory 零拷贝归档：
-/// ReasoningMemory 的 TaskType/RewardSource 来自 neotrix-types 外部类型，
-/// 全量 Archive 派生会被外部类型卡住。快照只归档 std 类型
-/// （count + JSON payload），rkyv 提供校验帧（from_bytes 做 CheckBytes）。
-/// memmap2 不在本批接线：其文件映射构造全是 `unsafe fn`（0.9.11 实证），
-/// 与 R-P1 互斥，出路是 OUT-OF-LAYER 独立 crate（neotrix-sysctl 先例）。
-/// types 单点真身落地后可再下沉为真正的零拷贝行。
-/// types 侧镜像（crates/neotrix-types/.../bank_impl/persist.rs）须同步改，
-/// 保持镜像零漂移（MIRROR-FORK-2026-09-30 §5）。
-#[cfg(feature = "rkyv-storage")]
-#[derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize, Debug, PartialEq)]
-struct BankSnapshot {
-    count: u32,
-    payload: Vec<u8>,
-}
+// E4（2026-10-14）：rkyv 存储路径（store_to_rkyv/load_from_rkyv/BankSnapshot）
+// 全仓调用点 = 0，属死代码。已删除。rkyv-storage feature 保留占位（CI 矩阵
+// 在列），待有真实消费者时再接线。判据：grep -rn "store_to_rkyv" = 0。
 
 impl ReasoningBank {
     pub fn store_with_pipeline(
@@ -117,67 +104,5 @@ impl ReasoningBank {
     pub fn store_deferred(&mut self, memory: ReasoningMemory) {
         self.memories.push_back(memory);
         self.bm25_dirty.store(true, Ordering::Relaxed);
-    }
-
-    #[cfg(feature = "rkyv-storage")]
-    pub fn store_to_rkyv(&self, subdir: &str) -> Result<(), String> {
-        use std::path::PathBuf;
-        let dir = dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("neotrix")
-            .join("rkyv")
-            .join(subdir);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("create rkyv dir: {}", e))?;
-        let memories: Vec<&ReasoningMemory> = self.memories.iter().collect();
-        let json = serde_json::to_vec(&memories)
-            .map_err(|e| format!("serialize bank: {}", e))?;
-        let snap = BankSnapshot { count: memories.len() as u32, payload: json };
-        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&snap)
-            .map_err(|e| format!("rkyv archive bank: {e}"))?;
-        let path = dir.join("bank.rkyv");
-        std::fs::write(&path, &bytes[..]).map_err(|e| format!("write bank: {}", e))?;
-        log::info!("[rkyv] stored {} memories to {:?}", memories.len(), path);
-        Ok(())
-    }
-
-    #[cfg(feature = "rkyv-storage")]
-    pub fn load_from_rkyv(&mut self, subdir: &str) -> Result<usize, String> {
-        use std::path::PathBuf;
-        let base = dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("neotrix")
-            .join("rkyv")
-            .join(subdir);
-        // 新帧优先，旧 bank.json 只读兼容（已部署节点的迁移路径）。
-        let json: Vec<u8> = {
-            let framed = base.join("bank.rkyv");
-            if framed.exists() {
-                // 注：memmap2 的文件映射构造全是 `unsafe fn`（0.9.11 源码实证），
-                // 与本仓 R-P1 `#![forbid(unsafe_code)]` 结构互斥，故读路径用
-                // fs::read + rkyv 校验帧（from_bytes 做 CheckBytes）。
-                // memmap2 真正的出路是 OUT-OF-LAYER 独立 crate（neotrix-sysctl
-                // 先例：crate 级 allow + 书面理由），不在本批做。
-                let bytes =
-                    std::fs::read(&framed).map_err(|e| format!("read bank: {}", e))?;
-                let snap: BankSnapshot =
-                    rkyv::from_bytes::<BankSnapshot, rkyv::rancor::Error>(&bytes[..])
-                        .map_err(|e| format!("rkyv verify bank: {e}"))?;
-                snap.payload
-            } else {
-                let legacy = base.join("bank.json");
-                if !legacy.exists() {
-                    return Ok(0);
-                }
-                std::fs::read(&legacy).map_err(|e| format!("read bank: {}", e))?
-            }
-        };
-        let memories: Vec<ReasoningMemory> =
-            serde_json::from_slice(&json).map_err(|e| format!("deserialize bank: {}", e))?;
-        let count = memories.len();
-        for mem in memories {
-            self.store(mem);
-        }
-        log::info!("[rkyv] loaded {} memories", count);
-        Ok(count)
     }
 }

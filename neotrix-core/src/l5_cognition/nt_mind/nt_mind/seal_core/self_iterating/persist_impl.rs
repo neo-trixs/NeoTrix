@@ -117,7 +117,7 @@ mod tests {
     /// 于是「跨迭代累积的真实测量」这条设计前提失效。
     #[test]
     fn evaluation_history_survives_save_load_roundtrip() {
-        let dir = std::env::temp_dir().join("nt_brain_eval_hist_roundtrip");
+        let dir = std::env::temp_dir().join(format!("nt_brain_eval_hist_roundtrip_", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
 
@@ -150,7 +150,7 @@ mod tests {
     /// 这是 `#[serde(default)]` 的存在理由 —— 否则加字段会把所有既有存档变成硬失败。
     #[test]
     fn legacy_metadata_without_evaluation_history_still_loads() {
-        let dir = std::env::temp_dir().join("nt_brain_eval_hist_legacy");
+        let dir = std::env::temp_dir().join(format!("nt_brain_eval_hist_legacy_", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
 

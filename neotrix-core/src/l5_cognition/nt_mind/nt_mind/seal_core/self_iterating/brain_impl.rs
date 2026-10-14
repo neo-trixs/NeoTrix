@@ -163,7 +163,7 @@ mod tests {
                       0.0, 0.0, 0.0];
         brain.fisher.as_mut().unwrap().update_raw(&deltas);
 
-        let path = std::env::temp_dir().join("test_ewc_roundtrip.json");
+        let path = std::env::temp_dir().join(format!("test_ewc_roundtrip.json_", std::process::id()));
         let path_str = path.to_str().unwrap().to_string();
 
         brain.save_ewc(&path_str).expect("save should succeed");

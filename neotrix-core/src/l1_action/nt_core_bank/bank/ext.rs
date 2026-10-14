@@ -173,7 +173,7 @@ mod tests {
     #[test]
     fn test_store_with_pipeline() {
         let mut bank = ReasoningBank::new(100);
-        let tmp = std::env::temp_dir().join("neotrix_test_pipeline");
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_pipeline_", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
         let mut offload = OffloadManager::new(&tmp);
         let mut state = PipelineState::new();
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn test_checkpoint_roundtrip() {
         let state = PipelineState::new();
-        let dir = std::env::temp_dir().join("neotrix_test_checkpoint");
+        let dir = std::env::temp_dir().join(format!("neotrix_test_checkpoint_", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("checkpoint.json");
         assert!(ReasoningBank::save_pipeline_checkpoint(&state, &path).is_ok());

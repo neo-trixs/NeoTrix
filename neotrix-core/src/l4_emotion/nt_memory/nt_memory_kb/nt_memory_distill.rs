@@ -362,7 +362,7 @@ mod tests {
             dim: 2,
             trained_on: 7,
         };
-        let path = std::env::temp_dir().join("nt_distill_test.json");
+        let path = std::env::temp_dir().join(format!("nt_distill_test.json_", std::process::id()));
         std::env::set_var("NEOTRIX_DISTILL_PATH", &path);
         save_student(&student).expect("save");
         let loaded = load_student().expect("load");

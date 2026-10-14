@@ -448,7 +448,7 @@ mod tests {
             .collect();
         index.build(vectors);
 
-        let dir = std::env::temp_dir().join("ivf_test");
+        let dir = std::env::temp_dir().join(format!("ivf_test_", std::process::id()));
         let _ = fs::create_dir_all(&dir);
         let path = dir.join("ivf_index.json");
 

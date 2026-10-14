@@ -372,7 +372,7 @@ impl SeleniumSession {
     // ── Private helpers ────────────────────────────────────────────────
 
     fn create_temp_profile() -> Result<PathBuf, String> {
-        let base = std::env::temp_dir().join("neotrix_selenium_profile");
+        let base = std::env::temp_dir().join(format!("neotrix_selenium_profile_{}", std::process::id()));
         std::fs::create_dir_all(&base)
             .map_err(|e| format!("failed to create profile dir: {}", e))?;
         Ok(base)

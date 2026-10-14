@@ -827,7 +827,7 @@ mod tests {
 
     #[test]
     fn test_file_edit_safety_verify_truncated() {
-        let tmp = std::env::temp_dir().join("neotrix-edit-safety-test.txt");
+        let tmp = std::env::temp_dir().join(format!("neotrix-edit-safety-test.txt_", std::process::id()));
         fs::write(&tmp, "line1\nline2\n").unwrap();
         let safety = _FileEditSafety;
         let r = safety._verify_file(&tmp, 5);

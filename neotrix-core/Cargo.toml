@@ -208,7 +208,6 @@ memmap2 = { version = "0.9", optional = true }
 opentelemetry = { version = "0.27", optional = true }
 opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"], optional = true }
 opentelemetry-otlp = { version = "0.27", optional = true }
-tracing-opentelemetry = { version = "0.28", optional = true }
 rayon = "1"
 rcgen = { version = "0.13", features = ["x509-parser"] }
 erased-serde = "0.3"
@@ -278,7 +277,7 @@ default = ["keyring", "anydoc", "stealth-net"]
 # pmtiles feature removed - now a regular dependency
 stealth-net = ["dep:chromiumoxide", "dep:nt-computer-cdp"]
 sandbox = ["dep:wasmtime", "dep:agent-sandbox"]
-telemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
+telemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp"]
 rkyv-storage = ["dep:rkyv", "dep:memmap2"]
 # ⛔ memmap2 仅占位：其文件映射构造全是 `unsafe fn`（0.9.11 实证），与 R-P1
 # `#![forbid(unsafe_code)]` 结构互斥，core 内永不调用。出路是 OUT-OF-LAYER

@@ -114,7 +114,7 @@ impl OfflineDownloader {
 
 impl Default for OfflineDownloader {
     fn default() -> Self {
-        Self::new(std::env::temp_dir().join("neotrix-offline"))
+        Self::new(std::env::temp_dir().join(format!("neotrix-offline_{}", std::process::id())))
     }
 }
 
@@ -146,7 +146,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_offline_downloader_download_file() {
-        let tmp = std::env::temp_dir().join("nt_offline_test");
+        let tmp = std::env::temp_dir().join(format!("nt_offline_test_{}", std::process::id()));
         let _ = tokio::fs::create_dir_all(&tmp).await;
 
         let mut dl = OfflineDownloader::new(tmp.clone());

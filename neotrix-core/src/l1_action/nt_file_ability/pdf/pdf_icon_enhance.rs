@@ -145,7 +145,7 @@ impl PdfIconEnhancer {
             .config
             .temp_dir
             .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("neotrix_pdf_enhance"));
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("neotrix_pdf_enhance_{}", std::process::id())));
         std::fs::create_dir_all(&temp_dir).map_err(FileAbilityError::Io)?;
 
         // 阶段 1: 提取图像
