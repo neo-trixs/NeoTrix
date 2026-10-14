@@ -91,7 +91,36 @@ fn ask(rule: &str, reason: &str) -> PolicyDecision {
 }
 
 /// fail-closed 评估: 命中任一 deny 即拒; 无显式 allow 即拒.
-pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人接管时拒一切 Bot/Routine 动作.
+///
+/// R9 三计数器（2026-10-14）：每次裁决按结果 bump 一格，供门收益 review
+/// （mu 教训：长期零拦截的门即纯成本）。计数是纯可观测副作用，不改变
+/// 任何判定语义；读数用 `policy_decision_counts()`（累计值，进程级）。
+pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {
+    let decision = evaluate_policy_inner(ctx);
+    match &decision {
+        PolicyDecision::Allow => POLICY_ALLOW_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        PolicyDecision::Deny { .. } => POLICY_DENY_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        PolicyDecision::Ask { .. } => POLICY_ASK_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+    };
+    decision
+}
+
+static POLICY_ALLOW_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static POLICY_DENY_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static POLICY_ASK_COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// 累计裁决计数（allow, deny, ask）。进程级单调增；测试只能断言**差值**，
+/// 不得断言绝对值（`cargo test` 并行跑，绝对值会被别的用例搬动）。
+pub fn policy_decision_counts() -> (u64, u64, u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (
+        POLICY_ALLOW_COUNT.load(Relaxed),
+        POLICY_DENY_COUNT.load(Relaxed),
+        POLICY_ASK_COUNT.load(Relaxed),
+    )
+}
+
+fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人接管时拒一切 Bot/Routine 动作.
     if ctx.human_has_control && ctx.actor != Actor::Person {
         return deny("human-control", "human has control; bot actions refused");
     }
@@ -959,6 +988,31 @@ mod tests {
             ),
             "「rm -r」无强制标志 ⇒ 不拒（⑦后为 Ask；若将来要收紧，此测试是提醒）"
         );
+    }
+
+    /// R9 三计数器：三态各触发一次，差值必须各 +1（只断差值，不断绝对值——
+    /// 并行跑时绝对值会被别的用例搬动）。
+    ///
+    /// 变异：wrapper 里任一 match 臂删 ⇒ 对应差值不断，红；计数器类型换成
+    /// 非原子（e.g. Cell）⇒ 编译直接红（`&` 方法里可变借用）。
+    #[test]
+    fn decision_counters_track_all_three_outcomes() {
+        let (a0, d0, k0) = super::policy_decision_counts();
+        // Allow：纯协议工具放行。
+        assert!(matches!(
+            evaluate_policy(&ctx(ToolName::SetTurnStatus)),
+            PolicyDecision::Allow
+        ));
+        // Deny：未知工具兜底拒。
+        assert!(matches!(
+            evaluate_policy(&ctx(ToolName::Unknown("nope".into()))),
+            PolicyDecision::Deny { .. }
+        ));
+        // Ask：bash 非 allowlist（⑦默认问）。
+        let c = PolicyContext { command: Some("rm foo".into()), ..ctx(ToolName::Bash) };
+        assert!(matches!(evaluate_policy(&c), PolicyDecision::Ask { .. }));
+        let (a1, d1, k1) = super::policy_decision_counts();
+        assert_eq!((a1 - a0, d1 - d0, k1 - k0), (1, 1, 1), "三态差值必须各 +1");
     }
 
     /// ⑦ bash 默认问：allowlist 内放行，其余 Ask，越狱针仍优先拒。

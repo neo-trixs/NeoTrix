@@ -90,11 +90,17 @@
 - **出处**：改名二进制定位（终端前端）+ U4 `env` 主名/`doctor` 别名过渡模式已验证。
 - **落点**：neocode（`nt_neocode.rs`；`doctor` 别名过渡期满后摘）。
 
-### R12. T9-sign 收尾风险：空 endpoints 的语义必须先定
-- **判据**：`plugins.updater.active:true` + `endpoints:[]` + 私钥已存
-  （`config/updater_private.pem`，gitignored）+ 公钥已配——此状态下
-  “配了更新器但永不检查”是最坏态（有安全感、无安全）。
-  有屏机验证前，先书面确认空 endpoints 是 fail-closed（明确报错）还是静默不查；
-  若是后者，`active` 应暂置 false。
-- **出处**：`8ea78b597` 接线现状；R8（headless 决议前置）同源。
+### R12. T9-sign 收尾：静默无操作已实证，`active` 死配置已摘（2026-10-14 闭环）
+- **结论**（一手取证，`tauri-plugin-updater 2.13.3` 源码）：静默无操作**属实**——
+  ① `lib.rs:268 build()` 只注册命令/状态，零校验；
+  ② `config.rs` 内层 struct 无 `active` 字段、无 `deny_unknown_fields`，
+  故 `"active": true` 被静默忽略（插件源码全仓零命中 `active`），
+  且 `validate_endpoints` 对空数组 vacuous 通过；
+  ③ `updater.rs:451 EmptyEndpoints` 只在 `check()` 路径触发，
+  而本仓零调用方（Rust 侧 `UpdaterExt/updater_builder` 与前端 `plugin-updater`
+  皆无命中，`rg` 无截断取证）。
+  ⇒ 启动成功、永不检查、零报错：正是“有安全感、无安全”。
+- **已执行**：摘除死 `"active"`（`tauri.conf.json`；注 `bundle.active` 是真字段，保留）。
+  剩余诚实态 = “端点未到、更新器未启用”；endpoints 到位之日翻的不是 `active`
+  （它不存在），而是填 endpoints（此时 `check()` 才首次走到真校验——R3 铁序）。
 - **落点**：neotrix（src-tauri；一手 key/端点到后跑全链）。
