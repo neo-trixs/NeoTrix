@@ -312,11 +312,14 @@ impl NtAwakenLoop {
     /// 留一必要性（AgentV-RL 后向智能体映射）：逐条剔除前提，
     /// total 下降越多说明该前提越必要（delta = 全集 − 剔除后）。
     /// delta≈0 的前提是搭便车的；delta 为负说明该前提拖累结论。
+    /// 差值语义唯一真源是 `CrystalKnowledge::nt_intervention_effect`
+    ///（Pearl L2 `do()` 最小子集），此处只调用不重算口径。
     pub fn premise_necessity(
         consciousness: &CrystalConsciousness,
         conclusion_id: &str,
         premise_ids: &[String],
     ) -> Vec<(String, f64)> {
+        use super::super::CrystalKnowledge;
         let full = Self::verify(consciousness, conclusion_id, premise_ids);
         premise_ids
             .iter()
@@ -329,7 +332,10 @@ impl NtAwakenLoop {
                     .map(|(_, p)| p.clone())
                     .collect();
                 let loo = Self::verify(consciousness, conclusion_id, &rest);
-                (pid.clone(), full.total - loo.total)
+                (
+                    pid.clone(),
+                    CrystalKnowledge::nt_intervention_effect(full.total, loo.total),
+                )
             })
             .collect()
     }

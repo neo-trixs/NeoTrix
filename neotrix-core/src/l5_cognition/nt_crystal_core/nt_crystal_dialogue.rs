@@ -276,6 +276,21 @@ impl NtInnerLoop {
         !report.fused.text.trim().is_empty() && !report.fused.verdict.needs_review
     }
 
+    /// 合成修补需求单（纯函数）：结论不清时的重管信号。
+    /// 前缀必须命中 `classify_demand` 的复核分类（单测锁死，前缀漂移即红）。
+    fn synth_repair_demand(report: &NtTaskLoopReport) -> NtDemand {
+        let repair = format!(
+            "复核低置信结论：融合结论需复核（置信 {:.2}，校准 {:.2}），请给出判定或补充证据",
+            report.fused.confidence, report.calibration
+        );
+        let kind = classify_demand(&repair);
+        NtDemand {
+            id: demand_id(kind, &repair),
+            kind,
+            text: repair,
+        }
+    }
+
     pub fn drive(
         &self,
         goal: &str,
@@ -325,16 +340,8 @@ impl NtInnerLoop {
             // 重稀释（share<0.7 → needs_review），此时再拦就是逼人重复表态。
             let audited = !resolved.is_empty();
             if demands.is_empty() && !Self::is_clean_complete(&report) && !audited {
-                let repair = format!(
-                    "复核低置信结论：融合结论需复核（置信 {:.2}，校准 {:.2}），请给出判定或补充证据",
-                    report.fused.confidence, report.calibration
-                );
                 transcript.push(format!("[round{round}-system] 内需清空但结论不清，重管复核。"));
-                demands = vec![NtDemand {
-                    id: demand_id(classify_demand(&repair), &repair),
-                    kind: classify_demand(&repair),
-                    text: repair,
-                }];
+                demands = vec![Self::synth_repair_demand(&report)];
             }
             if demands.is_empty() {
                 transcript.push(format!("[round{round}-system] 内需清空且结论干净，收敛。"));
@@ -1226,6 +1233,18 @@ mod tests {
         let mut empty = distill_report();
         empty.fused.text = "   ".to_string();
         assert!(!NtInnerLoop::is_clean_complete(&empty));
+    }
+
+    #[test]
+    fn test_synth_repair_demand_contract() {
+        // 修补信号契约：前缀命中复核分类、ID 稳定、携带置信/校准数字。
+        let rep = distill_report();
+        let d1 = NtInnerLoop::synth_repair_demand(&rep);
+        let d2 = NtInnerLoop::synth_repair_demand(&rep);
+        assert_eq!(d1.kind, NtDemandKind::RecheckLowConf);
+        assert_eq!(d1.id, d2.id, "同输入同 ID，多轮间可精确关闭");
+        assert!(d1.text.contains("0.80"), "须携带融合置信: {}", d1.text);
+        assert!(classify_demand(&d1.text) == NtDemandKind::RecheckLowConf);
     }
 
     #[test]
