@@ -186,3 +186,14 @@
   结构性不可发言）。spike 壳内、DSH 未动、可回退（不开窗口即回退）。
   全路线：阶段一 M1–M4 封顶 → R0 Bearer/serve 已交 → R4a 窄切（R4b 聊天需 R1–R3，
   不越序）。
+
+## R0 出口关闭 + R1 首刀（2026-10-14，`33b1c52f8`）
+- R0 三件套齐：①Bearer 401（既有 R0-1 + serve 接线）②等价门框架
+ （`nt_parity` + 首扇真门 `nt_parity_file`，真 DSH 录制）③DSH_HOME 只读 map
+ （`DSH-HOME-MAP-2026-10-14.md`：harness 根 + 2 文件 + 6 目录 + 注册表，
+  行号已核）。⇒ R1 入口开。
+- R1 切片 A（度量仪先行）：`engine_breakdown()`（分组计数 + 确定序 + 空组暴露）
+  + 单测（变异口径已钉）+ `neobot facts engines`（人读/JSON 双输出）；
+  沙箱 Echo 真轮验证：turns=1 unattributed=0（`echo: 1`）。
+  R1 剩余：引擎 parity 缺口（长流续跑/取消对齐）+ 7 天窗口数据（时间门，
+  度量仪已就位等数据）。
