@@ -1,3 +1,4 @@
+//! 成本追踪 — 预算周期（日/周/月）与全局开销账本。
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 

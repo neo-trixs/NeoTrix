@@ -1,3 +1,4 @@
+//! 安全模块 — 安全规则表与违规计数。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use std::collections::HashMap;
 use std::sync::Mutex;

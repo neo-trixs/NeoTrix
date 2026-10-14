@@ -1,3 +1,4 @@
+//! 情绪模块 — VAD 三维情绪状态（效价/唤醒/支配）。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use std::collections::HashMap;
 use std::sync::Mutex;

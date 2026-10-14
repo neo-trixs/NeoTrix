@@ -1,3 +1,4 @@
+//! 感知模块 — 感知计数与最近输入域。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use std::collections::HashMap;
 use std::sync::Mutex;

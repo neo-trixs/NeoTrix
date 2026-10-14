@@ -1,3 +1,4 @@
+//! 记忆模块 — 持有晶体意识句柄的记忆桥。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use super::super::super::consciousness::{CrystalConsciousness, MemoryType};
 use std::collections::HashMap;

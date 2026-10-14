@@ -1,3 +1,4 @@
+//! 元认知模块 — tick 计数、观察块与自我模型。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use std::collections::HashMap;
 use std::sync::Mutex;

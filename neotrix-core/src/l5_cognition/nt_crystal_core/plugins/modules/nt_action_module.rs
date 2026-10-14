@@ -1,3 +1,4 @@
+//! 行动模块 — 行动历史记录与执行计数。
 use super::super::nt_ctm::{Chunk, ChunkType, CTMModule, ModuleType};
 use std::collections::HashMap;
 use std::sync::Mutex;
