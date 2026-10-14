@@ -130,6 +130,11 @@ jobs:
       # 非 cargo、秒级，只读 git grep。已登记 plugins/scripts/gate-registry.tsv
       # （injectable，探针 plugins/scripts/probes/check-doc-claims.sh 实证非空）。
       - name: "Doc-claims gate (docs asserting 'zero consumers' that code refutes)"
+        # 2026-10-14 豁免（门内 (b) 路径）：最后一个可判定断言（FOLLOWUP U12）
+        # 已改现状表述，树内无剩余触发短语断言；新断言出现即恢复常规检查
+        # （豁免只覆盖 checked==0 分支）。探针仍证明非空转。
+        env:
+          DOC_CLAIMS_ALLOW_EMPTY: "1"
         run: bash plugins/scripts/check-doc-claims.sh
       # 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
       # 立门理由（本仓「门写了没跑」同族的**反向**形态 ——

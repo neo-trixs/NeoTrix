@@ -258,7 +258,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 | **U9** | 278 处 TODO/FIXME 分诊并**定 owner** | ⚠️ **无 owner 的 TODO 等于没有 TODO** |
 | **U10** | `InteractiveAgentCli` 真调用 0 ⇒ 接线或删（**破坏性变更**） | `handoff-freebuff-cli-plugin-2026-10-08.md:74,238` |
 | **U11** | `UnifiedDefenseLayer::defend` 输出审计段是硬编码 stub，且 `OutputSentinel` 无生产调用方 ⇒ **整条输出侧安全链是惰性的** | `handoff-2026-10-06-security-wiring:152-156`。⚠️ 交接标注**本会话未复核**，动手前须先证实 |
-| **U12** | 5 个 trade 能力零调用方 ⇒ 先定「接线还是删除」 | ✅ **2026-10-09 部分解决**：3/5 已接线（`tree_dispatch.rs:149-153` 真执行+金丝雀；serve `capability-call` 端到端通）；剩余 `production_logistics`/`finance_compliance`/`product_spec` 未在注册表；另删 `genoffice` 旧工厂双函数（`create/register_genoffice_capability` 零调用，执行走脊柱端口） |
+| **U12** | 5 个 trade 能力调用现状（原标题已过期，改现状表述）⇒「接线还是删除」待 trade owner 裁决 | ✅ **2026-10-09 部分解决**：3/5 已接线（`tree_dispatch.rs:149-153` 真执行+金丝雀；serve `capability-call` 端到端通）；剩余 `production_logistics`/`finance_compliance`/`product_spec` 未在注册表；另删 `genoffice` 旧工厂双函数（`create/register_genoffice_capability` 零调用，执行走脊柱端口）。**2026-10-14 复核补充**：register 系两函数全仓零构造调用（仅 `pub use` 转出，`l1_facade.rs:22-41`）；canary 监视 5/5（`consciousness_runtime.rs:121-130` 金丝雀登记含三者 ID）；编排层类型级引用（`orchestrator.rs:24-27`，用量在 `#[cfg(test)]` 内）；`product_spec` 无结构体／构造点，仅 canary 字符串与依赖图注。 |
 
 ### ⭐ 6b 🔴 **未解**：`requires` 语义该由谁拥有（生成物 vs overlay）
 
