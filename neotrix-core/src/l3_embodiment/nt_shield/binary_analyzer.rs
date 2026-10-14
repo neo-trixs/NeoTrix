@@ -219,6 +219,16 @@ pub fn confirm_threats(verifier: &str) -> NtConfirmState {
     }
 }
 
+impl NtConfirmState {
+    /// 机读标签（收据/日志用；与 `NT_CANDIDATE_NOTE` 散文声明配对）。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            NtConfirmState::Unconfirmed => "unconfirmed",
+            NtConfirmState::ConfirmedBy(_) => "confirmed",
+        }
+    }
+}
+
 impl BinaryAnalysis {
     /// 导入函数名 → MITRE 候选（大小写不敏感子串，全 deterministic）。
     pub fn mitre_hits(&self) -> Vec<NtMitreHit> {
@@ -2317,6 +2327,11 @@ mod tests {
         assert_eq!(
             confirm_threats("  analyst-li  "),
             NtConfirmState::ConfirmedBy("analyst-li".to_string())
+        );
+        assert_eq!(NtConfirmState::Unconfirmed.as_str(), "unconfirmed");
+        assert_eq!(
+            NtConfirmState::ConfirmedBy("x".to_string()).as_str(),
+            "confirmed"
         );
     }
 

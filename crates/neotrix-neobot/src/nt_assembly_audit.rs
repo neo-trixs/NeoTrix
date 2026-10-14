@@ -353,6 +353,21 @@ pub fn readiness(data_dir: &std::path::Path) -> Vec<ReadinessAction> {
             )));
         }
     }
+    // 5) MCP 配置漂移（B1 无 spawn 版）：只读 mcp.json + 基线文件，不派生进程，
+    //    故可进启动路径（工具级漂移见 audit_manifest_drift，诊断专用）。
+    for f in crate::nt_mcp_bridge::audit_config_drift(data_dir) {
+        if f.kind.is_breaking() {
+            actions.push(ReadinessAction::blocking(format!(
+                "MCP 配置漂移：server {} 下线/改名（基线有，配置无）",
+                f.server
+            )));
+        } else {
+            actions.push(ReadinessAction::advisory(format!(
+                "MCP 新 server 待建基线：{}",
+                f.server
+            )));
+        }
+    }
     actions
 }
 
@@ -530,6 +545,41 @@ mod tests {
         assert!(
             !item.is_blocking(),
             "★ 该提示是 Advisory：不可用 ≠ 规格违约，不该拦住启动"
+        );
+    }
+
+    #[test]
+    fn readiness_报告_mcp_配置漂移() {
+        // B1 接线：无 spawn 版漂移进 readiness（只读文件）。
+        // 变异钉住：删掉第 5 项 ⇒ 本用例须红。
+        let tmp = crate::nt_testutil::temp_dir("nt_readiness_cfg_drift");
+        std::fs::create_dir_all(&tmp).expect("create tmp");
+        std::fs::write(
+            tmp.join("mcp.json"),
+            r#"{"servers":[{"name":"live","command":"x","args":[]}]}"#,
+        )
+        .expect("write mcp.json");
+        std::fs::write(
+            tmp.join("mcp_fingerprints.json"),
+            r#"{"ghost":{"fingerprint":"g","tools":[]}}"#,
+        )
+        .expect("write baseline");
+        let actions = super::readiness(&tmp);
+        let gone = actions
+            .iter()
+            .find(|a| a.text.contains("ghost"))
+            .expect("★ 下线 server 必须显形");
+        assert!(
+            gone.is_blocking(),
+            "★ 下线/改名是 Breaking：基线有、配置无，须拦启动复核"
+        );
+        let fresh = actions
+            .iter()
+            .find(|a| a.text.contains("待建基线"))
+            .expect("★ 新 server 必须提示建基线");
+        assert!(
+            !fresh.is_blocking(),
+            "★ 新 server 只是 Advisory：首次见面不是违约"
         );
     }
 

@@ -99,6 +99,34 @@ pub fn init_mcp_bridge(data_dir: &Path) -> Result<usize, NtBotError> {
     register_mcp_servers(&servers)
 }
 
+/// 配置级漂移（B1 无 spawn 版）：`mcp.json` 名单 vs 基线文件名单。
+/// 只读 data_dir 文件（`mcp.json` + 基线），不派生进程 ⇒ 可进 `readiness()`，
+/// 不违反启动路径禁令。工具级变化仍走 `audit_manifest_drift`（诊断专用）。
+/// 基线只读不写（config-only 轮不得推进基线——没列过 tools 就 blessing，
+/// 等于用名单覆盖指纹，见 `audit_manifest_drift` 文档）。
+pub fn audit_config_drift(data_dir: &Path) -> Vec<DriftFinding> {
+    let servers = load_mcp_servers(data_dir).unwrap_or_default();
+    let baseline = read_baseline(data_dir);
+    let mut findings = Vec::new();
+    for spec in &servers {
+        if !baseline.contains_key(&spec.name) {
+            findings.push(DriftFinding {
+                server: spec.name.clone(),
+                kind: DriftKind::NewServer,
+            });
+        }
+    }
+    for name in baseline.keys() {
+        if !servers.iter().any(|s| &s.name == name) {
+            findings.push(DriftFinding {
+                server: name.clone(),
+                kind: DriftKind::RemovedServer,
+            });
+        }
+    }
+    findings
+}
+
 /// 经现有 `McpStdioSession` 对某个 server 跑一次 `tools/list`
 ///（每调用一次 spawn, 不驻留常驻进程）。
 pub fn list_server_tools(
@@ -446,6 +474,38 @@ for line in sys.stdin:
     }
 
     #[test]
+    fn audit_config_drift_reports_new_and_removed() {
+        // B1 无 spawn 版：只读两个文件，不派生进程。
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_cfg_drift");
+        std::fs::create_dir_all(&tmp).unwrap();
+        write_config(&tmp, r#"[{"name":"keep","command":"x","args":[]},{"name":"newbie","command":"y","args":[]}]"#);
+        std::fs::write(
+            tmp.join("mcp_fingerprints.json"),
+            r#"{"keep":{"fingerprint":"f","tools":[]},"ghost":{"fingerprint":"g","tools":[]}}"#,
+        )
+        .unwrap();
+        let findings = audit_config_drift(&tmp);
+        assert!(findings.iter().any(|f| f.server == "newbie"
+            && f.kind == DriftKind::NewServer));
+        assert!(findings.iter().any(|f| f.server == "ghost"
+            && f.kind == DriftKind::RemovedServer));
+        assert_eq!(findings.len(), 2);
+    }
+
+    #[test]
+    fn audit_config_drift_clean_when_matching() {
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_cfg_clean");
+        std::fs::create_dir_all(&tmp).unwrap();
+        write_config(&tmp, r#"[{"name":"a","command":"x","args":[]}]"#);
+        std::fs::write(
+            tmp.join("mcp_fingerprints.json"),
+            r#"{"a":{"fingerprint":"f","tools":[]}}"#,
+        )
+        .unwrap();
+        assert!(audit_config_drift(&tmp).is_empty());
+    }
+
+    #[test]
     fn audit_first_run_establishes_baseline_silently() {
         // 无基线 = 无可比对象：建库且零发现（报漂移是假阳性）。
         let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_first");
@@ -504,8 +564,7 @@ for line in sys.stdin:
     }
 
     #[test]
-    fn audit_reports_new_server_after_baseline() {
-        // NewServer 臂非死代码：基线建成后新增 server 必须报 exactly 1 条。
+    fn audit_reports_new_server_after_baseline() {        // NewServer 臂非死代码：基线建成后新增 server 必须报 exactly 1 条。
         let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_new");
         std::fs::create_dir_all(&tmp).unwrap();
         let script = write_mock_server(

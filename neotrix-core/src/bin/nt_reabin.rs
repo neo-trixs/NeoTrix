@@ -117,6 +117,9 @@ fn build_receipt(
         "mitre_count": mitre.len(),
         "mitre_shown": mitre_shown,
         "mitre_note": neotrix::l3_embodiment::nt_shield::NT_CANDIDATE_NOTE,
+        // AB-R3 机读态：本收据无 verifier 输入，恒为未确认（下游分支用它，不读散文）。
+        "threats_state": neotrix::l3_embodiment::nt_shield::NtConfirmState::Unconfirmed.as_str(),
+        "threats_confirmed_by": None::<String>,
         "packers_shown": packers_shown,
         "ioc_urls_count": iocs.urls.len(),
         "ioc_ips_count": iocs.ips.len(),
@@ -434,6 +437,8 @@ mod tests {
         let shown = r["mitre_shown"].as_array().unwrap();
         assert!(shown.iter().any(|h| h["technique"].as_str().unwrap() == "T1055"));
         assert_eq!(r["mitre_note"].as_str().unwrap(), neotrix::l3_embodiment::nt_shield::NT_CANDIDATE_NOTE);
+        assert_eq!(r["threats_state"].as_str().unwrap(), "unconfirmed");
+        assert!(r["threats_confirmed_by"].is_null());
         let packers = r["packers_shown"].as_array().unwrap();
         assert!(packers.iter().any(|p| p["name"].as_str().unwrap() == "UPX"));
         assert_eq!(r["ioc_urls_count"].as_u64().unwrap(), 1);

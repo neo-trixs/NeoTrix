@@ -128,6 +128,23 @@
 | 统一构建 | `cargo check --workspace`（lib+bins）0 error | 绿；`--all-targets` 仍属 owner 域（他窗 test 靶红历史），本次不跑全量 |
 | 配额/doctor/门/榜单 | 沿用 §11（无新证据不开新口子） | 不变 |
 
+## §16 门复活＋B1闭环＋机读确认态（2026-10-14 晚-6）
+
+> 迁移窗落地 `plugins/scripts`（192 门禁脚本入库）后，长期挂起的两门首次可跑。
+
+| 项 | 结果 |
+|---|---|
+| 锁审计门 | `--selftest` PASS（2/2）；整树扫描 `neotrix-core/src` **0 可疑**（含本批全部 `.rs` 改动） |
+| 许可门 | clean（无 vendored 树；本批零逐字代码，与 B10.4 记录一致） |
+| B1 关到底 | `audit_config_drift`（无 spawn，可进 `readiness`）+ `readiness` 第 5 项接线（Removed→blocking/New→advisory）+ 3 单测；bridge **12+/12+** 全绿 |
+| AB-R3 机读态 | 收据 `threats_state`（恒 unconfirmed）+ `threats_confirmed_by: null` + `NtConfirmState::as_str`；reabin/bin 绿 |
+| 全量复验 | lib 13511/1（唯一红=他窗 B3，隔离复现）；neobot 1028/0；types 436/0 |
+
+### 教训 L9/L10（本轮实罚）
+
+- **L9 未跑测试不许“修”**：`write_config` 调用点本无错，误判 format 转义去“修”出真 bug（双花括号落盘致 JSON 非法）。修前必须先跑出红。
+- **L10 finder 撞车**：新测试的条目定位撞上既有检查项（blocking 项含同一子串）——按**自家文案**精确定位，不按业务子串。
+
 ## §13 深度评测（2026-10-14 晚-4，全量四 crate＋双 bin）
 
 | 面 | 结果 | 说明 |
