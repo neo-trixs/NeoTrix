@@ -194,3 +194,10 @@
 | 批准≠执行时授权（Temporal：长等待后执行前重读授权；Gatekeeper：HMAC 绑定工具+参数+过期） | B2 后续：effect-time 重验；现有 TOCTOU 指纹已覆盖内容绑定 | 📋 设计项，未开工 |
 | headless 测试 | Untacked `nt_star_atlas.rs` 半成品（`{`/`];` 配错）致整树 test 靶红；`skill_loader` 系已修 | 只报不碰；bridge 独立 crate 已验 |
 | R1/C1/v1-help | 仍等 crystal_dialogue 他窗 WIP（+173）落子；tui/dialogue 全系本人 hunk | 留置，工作树证据有效 |
+
+## §15 toy 退役后的标准路线（2026-10-14，吸收账 §26–§27 同源）
+
+> L3 `approval_workflow` 已删（零消费者三轮确认，`check --lib` 0 error，
+> codemap 删 scratch 重建 3821→3820 PASS）。审批域现只有一条活路
+> （R-A1–R-A4，见吸收账 §27），后续审批需求一律走 L6 引擎或 turn 门，不开新面。
+> 复活门槛见被删模块原 `mod.rs` 头注（已同步更新）。

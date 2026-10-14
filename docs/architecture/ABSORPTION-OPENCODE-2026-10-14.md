@@ -338,3 +338,24 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
   `--only` 按路径取工作树，**同文件无法拆分**——混入文件的唯一安全动作是整文件留置。
 - **L8 重复写入有回声**：同一测试体出现两次（E0428）——edit 成功回执后必须
   `grep -c` 确认份数，成功≠一次。
+
+---
+
+# 追加（八）：L3 toy 退役 + 新生标准路线（2026-10-14）
+
+## §26 退役记录
+
+- 对象：`nt_shield_approval/approval_workflow.rs` 全文件（含 E5/E9 及 9 单测）+ `mod.rs` 声明行。
+- 依据：三轮无截断枚举确认零外部消费者（`rg -c` 全仓仅本文件 + 同名异体 doc 行）；
+  真审批（L6 引擎三态/账本/TTL）与动词表（types const，被 B2 生产消费）各有真身。
+- 验证：`check --lib` 0 error；codemap 删 scratch 重建 3821→3820 PASS。
+- 历史不删：E5/E9 记本账；复活条件见 mod.rs 头注（嵌入式场景＋先立消费者）。
+
+## §27 新生标准路线（审批域）
+
+| # | 路线 | 落点 |
+|---|---|---|
+| R-A1 | 人机审批唯一走 L6 `ApprovalEngine`（facade 转出），TUI 经 R1 已接 | 不增新审批面 |
+| R-A2 | turn 循环走 `gate()`：base→extra_deny→B2 提级；Deny 永不降级，Ask headless 跳过留痕 | `nt_agent.rs` 现状即标准 |
+| R-A3 | 动词表唯一真源 types const；加词＝产品决策＋双域测试同步 | B2/E5 同源已闭环 |
+| R-A4 | 复活门槛：消费者先行（T1），无消费者不开模块 | 门纪律 |
