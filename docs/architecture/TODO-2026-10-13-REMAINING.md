@@ -100,7 +100,7 @@
   - `tauri.conf.json`：`plugins.updater` 段（公钥 + endpoints + installMode）。
   - `Cargo.toml`：`tauri-plugin-updater = "2"` 依赖 + `neotrix` core（features: desktop）。
   - `mod.rs`：`KeyInput`/`ArtifactInput` 导出补全。
-  - 7 测试全绿 + 编译通过。私钥存 `config/updater_private.pem`（gitignored）。
+  - 7 测试全绿 + 编译通过。私钥存 `neotrix-core/config/updater_private.pem`（gitignored）。
 - GUI verdict：`NEEDS-DISPLAY`（有屏机跑 `ping` + `get_surfaces`）。
 - serve 接线 ✅（`0ee51a144`）：网关 `--auth-file` → R0-1 门，沙箱四路径通。
 - 全量测试：neotrix lib 13442 ✅ + neobot 1000+0 ✅（3 红已消 `0bb245146`）+ neocode 268 ✅。
@@ -245,8 +245,9 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
    到时删除范围：T10（`nt_cost.rs` UsageLedger 全套）+ R11（别名行 + 输出头同步）。
 5. ⏳ **T9 GUI 点亮**（有屏机 `ping` + `get_surfaces`）、**T5 真机**（设备）、
    **④key**（运营）。②P0-4 ✅ 单飞关闭（2026-10-14，用户取消时钟，见 B 节）。
-6. ⏳ **R4b 聊天**：R1 已出，待 R2→R3 链；must-carry + 设计前置已落
-   `R4B-DESIGN-PRECOND-2026-10-14.md`（状态真源/取消链路/跳旋钮 UX/开工序）。
+6. ✅ **R4b 前置三件全齐**（2026-10-15）：T-R4b-2 wait 端点 + T-R4b-3
+   per-turn 跳旋钮 + T-R4b-1 重定性（headless 无审批等待期⇒转 R4c 后再评）。
+   详见 `R4B-DESIGN-PRECOND-2026-10-14.md` §3/§4（检查单全勾）。
 7. ✅ **T-R2-2 web_search/fetch 契约门**（2026-10-14 次扇）：调用点空 query
    拒 + 网域 scheme 拒；fetch url 守卫结构冗余实证（网域吞全形态）⇒ 删守卫
    留注记不造恒绿门（M6 同例）。变异 M-d 红；M-e 双探针绿后定性冗余。

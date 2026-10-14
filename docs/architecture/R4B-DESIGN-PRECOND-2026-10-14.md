@@ -24,17 +24,22 @@
   `/v1/turn` body `hop_timeout_secs`（1..7200 钳制，越界/非数字 fail-closed）
   → `RunContext.hop_timeout_secs`（新增字段 + `RunContext::new()` 便捷构造，
   14 构造点零 clerical 面）→ 跳看门**per-turn 优先 env**（M-h1 红证）。
-- 仍缺（已知缺口，独立票 T-R4b-1）：Ask/审批等待**不暂停**预算（S1 对比项）。
-  实现在 Ask 生命周期挂 start/pause：审批入口撤销本跳看门、resolve 后重起，
-  且暂停期间不耗 attempt 预算。本档不再展开，T-R4b-1 票 Ready。
+- 仍缺（**T-R4b-1 重定性，2026-10-15**）：Ask 等待暂停预算 —— 实证 neobot
+  headless 路径下 Ask **不阻塞**（`nt_agent.rs:1237-1247`：无审批人即按拒
+  处理并继续本轮）⇒ 不存在“等待期”，无预算可暂停。S1（OpenClaw）的
+  approval-pause 语义**在其有 UI 审批人的前提下**成立；本仓该前提缺位。
+  ⇒ T-R4b-1 转入 **R4c（workbench/审批 UI）出口后再评**，不阻塞 R4b。
+  到时的真实缺口 = “审批 UI 引入阻塞等待后，等待期须暂停 attempt 预算”，
+  挂点在审批 UI 的 wait 起止，而非现在的 run_loop。
 - ACP/IM/channel 侧未接 per-turn（只有 /v1/turn 面）：需要时构造 ctx 后
   `ctx.hop_timeout_secs = Some(n)` 一行即可（B2c 已把 ctx 直达各调用点）。
 
 ## 4. R4b 开工检查单（按序）
 1. ✅ T-R4b-2 端点（runId → task 状态；terminal replay 一致性门）—— 2026-10-15 落。
 2. ✅ T-R4b-3 跳旋钮（per-turn 覆盖 + env 回显；长轮不被误杀门 + 覆盖优先门）。
-3. ▶️ **T-R4b-1 审批暂停预算**（唯一剩余 must-carry；Ask start/pause 挂点）。
-4. must-carry 回归：①②③ 各配单测 + 变异；三道门齐才可谈切流（R4d）。
+3. ✅ T-R4b-1 重定性：headless 无审批等待期 ⇒ 转 R4c 后再评（见 §3 注）。
+4. must-carry **三件全齐**（T-R4b-2/3 落 + T-R4b-1 消解）⇒ R4b 无剩余前置；
+   R4b 开工等 R2→R3 链，不越序。
 
 ## 5. 非目标（不进 R4b）
 - DSH 侧 error 语义修正（对端仓，待联席，方案 §7 开题）；
