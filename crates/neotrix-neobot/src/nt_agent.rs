@@ -5190,6 +5190,108 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 自带用量账的回放桩（R1 出口电池）：每轮固定产出，终态 Done，无工具。
+    struct UsageFake;
+
+    impl crate::nt_engine::EngineAdapter for UsageFake {
+        fn engine_id(&self) -> &str {
+            "usage-fake"
+        }
+        fn probe(&self) -> Result<String, crate::NtBotError> {
+            Ok("usage-fake ready".to_owned())
+        }
+        fn run_turn(
+            &self,
+            _prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            Ok(crate::nt_engine::EngineTurn {
+                assistant_text: "metered reply".to_owned(),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: Some(crate::nt_types::TokenUsage {
+                    prompt_tokens: 100,
+                    completion_tokens: 50,
+                    cost_usd: 0.0,
+                }),
+                side_effects: Vec::new(),
+            })
+        }
+    }
+
+    /// R1 出口回放电池①：归因横扫 —— 三引擎 × 两轮 + 一取消轮 = 7 行 facts，
+    /// 行行有 engine 归因（无 `""` 悬空组），四引擎四分组。
+    ///
+    /// 这就是替代 7 天窗口的“等效回放”：确定性重跑固定电池，断言“凡落库的轮
+    /// 100% 有 engine 归因”（含取消轮 —— C2 中断照样经内环 tail 落 facts，
+    /// 状态 `waiting`；若某天取消轮不落 facts，本门总数对不上即红）。
+    /// 变异：摘 `save_run_facts` ⇒ 总数 0 而红；归因写空 ⇒ 悬空组现形而红。
+    #[test]
+    fn r1_exit_归因横扫无悬空() {
+        let (dir, config) = cancel_fixture("r1sweep", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let echo = crate::nt_engine::LocalEchoEngine;
+        let cli = crate::nt_engine::CliEngine::new("true").expect("engine");
+        let metered = UsageFake;
+        let cancelled = CancelFarm {
+            calls: std::sync::Mutex::new(0),
+        };
+        for _ in 0..2 {
+            super::run_local_turn(&store, &config, &echo, "t", "go").expect("echo turn");
+            super::run_local_turn(&store, &config, &cli, "t", "go").expect("cli turn");
+            super::run_local_turn(&store, &config, &metered, "t", "go").expect("metered turn");
+        }
+        super::run_local_turn(&store, &config, &cancelled, "t", "go").expect("cancel turn");
+        let rows = store.engine_breakdown().expect("breakdown");
+        let total: i64 = rows.iter().map(|(_, n)| n).sum();
+        assert_eq!(total, 7, "7 轮必须 7 行 facts（含取消轮），实际 {rows:?}");
+        assert!(
+            !rows.iter().any(|(engine, _)| engine.is_empty()),
+            "悬空归因行必须为 0：{rows:?}"
+        );
+        assert_eq!(rows.len(), 4, "四引擎四分组：{rows:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// R1 出口回放电池②：账实相符 —— 用量桩两轮（100/50）⇒ facts 加总
+    /// == ledger 加总（同 engine 组），成本 0 不干扰。
+    ///
+    /// 两边读同一轮 `usage` 是显然的；本门钉的是“两条落库路都走了且归因同组”
+    /// （任一落库被摘 ⇒ 加总对不上而红）。
+    #[test]
+    fn r1_exit_账实相符() {
+        let (dir, config) = cancel_fixture("r1recon", 2);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let metered = UsageFake;
+        for _ in 0..2 {
+            super::run_local_turn(&store, &config, &metered, "t", "go").expect("metered turn");
+        }
+        let mut fact_in: i64 = 0;
+        let mut fact_out: i64 = 0;
+        for task in store.list_tasks(10).expect("tasks") {
+            let Some(facts) = store.load_run_facts(&task.id).expect("facts") else {
+                continue;
+            };
+            if facts.engine == "usage-fake" {
+                fact_in += facts.in_tokens;
+                fact_out += facts.out_tokens;
+            }
+        }
+        assert_eq!((fact_in, fact_out), (200, 100), "facts 加总必须 200/100");
+        let sums = store.ledger_sums().expect("sums");
+        let Some((_, _, ledger_in, ledger_out, _)) =
+            sums.into_iter().find(|(engine, _, _, _, _)| engine == "usage-fake")
+        else {
+            panic!("ledger 必须有 usage-fake 组");
+        };
+        assert_eq!(
+            (ledger_in, ledger_out),
+            (fact_in, fact_out),
+            "ledger 与 facts 必须同组同数"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// GAP-2 B3 守门⑮⑯（三合一，同函数串行）：解析（显式优先/缺省回落/
     /// 非法回落）+ 超限跳被拦（`Waiting` + `Cancelled` + hop 定位）+
     /// 快跳不误伤（兼钉秒单位）。
