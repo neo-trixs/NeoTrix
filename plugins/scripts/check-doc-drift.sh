@@ -222,11 +222,13 @@ trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$CANDTMP"' EXIT
 DEAD=0
 SKIPPED=0
 KNOWN=0
+MENTIONS=0
 if [ -s "$LINKTMP" ]; then
   # DEADTMP 记「该路径被当作**指示**提及」
   DEADTMP=$(mktemp)
   DEADTMP2=$(mktemp)   # 上下文判定时的哨兵（指示语境命中即置位）
-  trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$CANDTMP" "$DEADTMP" "$DEADTMP2"' EXIT
+  HITTMP=$(mktemp)     # 2026-10-14 双口径：rg 进文件再循环（管道 subshell 传不出计数）
+  trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$CANDTMP" "$DEADTMP" "$DEADTMP2" "$HITTMP"' EXIT
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     [ -e "$p" ] && continue
@@ -240,7 +242,9 @@ if [ -s "$LINKTMP" ]; then
     # 上下文窗口 ln-3..ln+3（段落跨行：标记常在相邻行，单行/后2行都会漏判）。
     is_dead=0
     : > "$DEADTMP2"
-    rg -n -F "$p" $ROOTDOCS 2>/dev/null | while IFS= read -r hit; do
+    rg -n -F "$p" $ROOTDOCS 2>/dev/null > "$HITTMP" || true
+    MENTIONS=$((MENTIONS + $(grep -c . "$HITTMP" 2>/dev/null || true)))
+    while IFS= read -r hit; do
       d=${hit%%:*}; rest=${hit#*:}; ln=${rest%%:*}
       [ -n "$d" ] && [ -f "$d" ] || continue
       [ -n "$ln" ] || continue
@@ -263,7 +267,7 @@ if [ -s "$LINKTMP" ]; then
             : ;;   # 历史告知 / 订正语境 → 不计
           *) echo DEADLINE >> "$DEADTMP2"; break ;;
       esac
-    done
+    done < "$HITTMP"
     if [ -s "$DEADTMP2" ]; then is_dead=1; fi
     if [ "$is_dead" -eq 1 ]; then
       echo "$p" >> "$DEADTMP"
@@ -285,7 +289,7 @@ if [ -s "$LINKTMP" ]; then
   fi
   rm -f "$DEADTMP" "$DEADTMP2"
 fi
-echo "root-doc deadlinks: $DEAD  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || true) path refs across: $ROOTDOCS)"
+echo "root-doc deadlinks: $DEAD paths / $MENTIONS mentions  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || true) path refs across: $ROOTDOCS)"
 
 if [ "$STRICT" -eq 1 ] && [ "$DEAD" -gt 0 ]; then
   echo "FAIL(strict): $DEAD dead path reference(s) in root docs."
