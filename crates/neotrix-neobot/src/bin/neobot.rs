@@ -338,6 +338,13 @@ enum RunFactsCmd {
         #[arg(long, default_value_t = false)]
         json: bool,
     },
+    /// R1 度量仪：run_facts 按 engine 分组计数（“凡落库的轮，100% 有 engine 归因”
+    /// 的可运行判据；空 engine 组必须为 0，见 `engine_breakdown`）。
+    Engines {
+        /// 机器可读.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -719,6 +726,7 @@ fn real_main() -> Result<(), NtBotError> {
         Cmd::Facts { cmd } => match cmd {
             RunFactsCmd::Show { id, json } => cmd_run_show(&id, json),
             RunFactsCmd::Diff { a, b, json } => cmd_run_diff(&a, &b, json),
+            RunFactsCmd::Engines { json } => cmd_run_engines(json),
         },
         Cmd::Quota {
             cmd,
@@ -1615,6 +1623,45 @@ fn cmd_run_diff(a: &str, b: &str, json: bool) -> Result<(), NtBotError> {
             fa.model,
             fb.model,
         );
+    }
+    Ok(())
+}
+
+/// R1 度量仪（`neobot facts engines`）：run_facts 按 engine 分组计数。
+/// 空 engine 组即“无归因行”（旧库/外部写入）；R1 出口要求该组为 0 且总数 > 0。
+/// 空库：人读输出带 note 行，JSON 以 `total: 0` 自述；不报错
+/// （“还没跑”不是故障，与 R4a 同律）。
+fn cmd_run_engines(json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let groups = store.engine_breakdown()?;
+    let total: i64 = groups.iter().map(|(_, n)| n).sum();
+    let unattributed: i64 = groups
+        .iter()
+        .filter(|(e, _)| e.is_empty())
+        .map(|(_, n)| n)
+        .sum();
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "total": total,
+                "unattributed": unattributed,
+                "groups": groups
+                    .iter()
+                    .map(|(e, n)| serde_json::json!({"engine": e, "turns": n}))
+                    .collect::<Vec<_>>(),
+            })
+        );
+    } else {
+        println!("turns={total} unattributed={unattributed}");
+        if total == 0 {
+            println!("note: no turns recorded yet");
+        }
+        for (engine, n) in &groups {
+            let name = if engine.is_empty() { "(unattributed)" } else { engine };
+            println!("  {name}: {n}");
+        }
     }
     Ok(())
 }

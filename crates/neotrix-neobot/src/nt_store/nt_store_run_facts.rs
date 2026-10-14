@@ -35,6 +35,20 @@ impl NeobotStore {
         Ok(())
     }
 
+    /// R1 度量仪（2026-10-14）：“凡落库的轮，100% 有 engine 归因”。
+    /// 返回 `(engine, 行数)` 按 engine 分组（`ORDER BY` 保证确定序，单测可断言）。
+    /// 空 engine 行（旧库/外部写入）单独成组 `""` —— 度量先诚实暴露，不替历史背书；
+    /// R1 出口判据 = 本组为 0 且总行数 > 0（fixture 自造，空库不断言）。
+    pub fn engine_breakdown(&self) -> Result<Vec<(String, i64)>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT engine,COUNT(*) FROM run_facts GROUP BY engine ORDER BY engine",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| NtBotError::Store(e.to_string()))
+    }
+
     /// 按 task_id 取一轮事实（无即 `None`）。
     pub fn load_run_facts(&self, task_id: &str) -> Result<Option<RunFacts>, NtBotError> {
         let mut stmt = self.conn.prepare(
@@ -105,5 +119,35 @@ mod tests {
         store.save_run_facts(&v2).expect("resave");
         let back2 = store.load_run_facts("t1").expect("load").expect("row");
         assert_eq!(back2, v2);
+    }
+
+    /// R1 度量仪守门：分组计数 + 确定序 + 空 engine 单独成组（不吞）。
+    ///
+    /// 变异：`GROUP BY` 摘 ⇒ 行数对不上，红；`""` 组过滤掉 ⇒ 末断言红
+    /// （“无归因行必须可见”是本门存在的理由）。
+    #[test]
+    fn engine_breakdown_groups_counts_and_exposes_unattributed() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        assert_eq!(store.engine_breakdown().expect("empty"), vec![]);
+        let mut a = sample("t1");
+        a.engine = "http".to_owned();
+        let mut b = sample("t2");
+        b.engine = "echo".to_owned();
+        let mut c = sample("t3");
+        c.engine = "http".to_owned();
+        let mut d = sample("t4");
+        d.engine = String::new();
+        for f in [&a, &b, &c, &d] {
+            store.save_run_facts(f).expect("save");
+        }
+        assert_eq!(
+            store.engine_breakdown().expect("breakdown"),
+            vec![
+                (String::new(), 1),
+                ("echo".to_owned(), 1),
+                ("http".to_owned(), 2),
+            ],
+            "分组计数 + engine 字典序 + 空 engine 可见"
+        );
     }
 }
