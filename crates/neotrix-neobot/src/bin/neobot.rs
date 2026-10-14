@@ -3055,6 +3055,9 @@ fn cmd_route_add(name: &str, members: &[String], mode: &str) -> Result<(), NtBot
         enabled: true,
     })?;
     println!("neobot route '{name}' added (mode={mode}, {} members)", members.len());
+    // opencode 吸收：运行中网关读的是启动快照（/v1/models 与路由表启动时一次性
+    // list_route_groups），改完不重启=暗坑 —— 输出行必须明示。
+    println!("提示：运行中的网关需重启才生效（路由表为启动快照）");
     Ok(())
 }
 
@@ -3078,6 +3081,7 @@ fn cmd_route_remove(name: &str) -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     store.remove_route_group(name)?;
     println!("neobot route '{name}' removed");
+    println!("提示：运行中的网关需重启才生效（路由表为启动快照）");
     Ok(())
 }
 
@@ -3086,6 +3090,7 @@ fn cmd_route_toggle(name: &str, enabled: bool) -> Result<(), NtBotError> {
     let store = open_store(&cfg)?;
     store.set_route_group_enabled(name, enabled)?;
     println!("neobot route '{name}' {}", if enabled { "on" } else { "off" });
+    println!("提示：运行中的网关需重启才生效（路由表为启动快照）");
     Ok(())
 }
 
