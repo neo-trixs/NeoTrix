@@ -82,7 +82,7 @@
 
 ### 2.3 更糟的一层：**门看不见这一类**
 
-`scripts/ops/check_capability_liveness.py`（2026-10-12 当日新立，判「导出≠接入」）
+`plugins/scripts/ops/check_capability_liveness.py`（2026-10-12 当日新立，判「导出≠接入」）
 **判不出上述任何一条**，原因是结构性的：
 
 - `check_tool_entrypoints.py` 的 `CALL_RE` 用前置否定 `(?<![A-Za-z0-9_:.]…)` **排除 `.`**，
@@ -104,8 +104,8 @@
 
 | 文件 | 改动 |
 |---|---|
-| `scripts/ops/check_tool_entrypoints.py` | 新增 `METHOD_CALL_RE` + `Unit.method_calls` + `in_trait_impl`；**只喂活性门，不并入 `Unit.calls`**（`calls` 参与本文件的入口可达性传播，并进去等于给那个门加边、可能把 FAIL 悄悄变 PASS） |
-| `scripts/ops/check_capability_liveness.py` | 判据从「方法一律跳过」改为「按 `method_calls` 判**固有**方法」；`WATCHED_MODULES` 纳入 `dream_consolidation` / `nt_memory_lifecycle` / `dream_replay` / `sleep` |
+| `plugins/scripts/ops/check_tool_entrypoints.py` | 新增 `METHOD_CALL_RE` + `Unit.method_calls` + `in_trait_impl`；**只喂活性门，不并入 `Unit.calls`**（`calls` 参与本文件的入口可达性传播，并进去等于给那个门加边、可能把 FAIL 悄悄变 PASS） |
+| `plugins/scripts/ops/check_capability_liveness.py` | 判据从「方法一律跳过」改为「按 `method_calls` 判**固有**方法」；`WATCHED_MODULES` 纳入 `dream_consolidation` / `nt_memory_lifecycle` / `dream_replay` / `sleep` |
 
 **变异证据（AGENTS.md「新门必须先证明自己会失败」）**：`--selftest` 夹具新增三态
 （死方法必报 / 活方法放行 / `impl Trait for T` 放行）。该自测**当场抓到本门两个自身缺陷**：
@@ -138,7 +138,7 @@ canmi 的 `status` 阶梯绑形态、`landed` 必须有**可验到**的 commit�
 - `docs/adr/README.md`：枚举加 `declined`、加约定 6（`commits:` 仅 `landed` 强制且每个 hash
   必须 `git cat-file -e` 验到）、约定 7（引用只走 ADR 号）。
 - `docs/adr/0000-template.md`：加 `commits:` 字段。
-- **`scripts/ops/check_adr_landing.py`**（新门，自带 `--selftest`）：状态枚举、`landed ⇒ ≥1 commits`
+- **`plugins/scripts/ops/check_adr_landing.py`**（新门，自带 `--selftest`）：状态枚举、`landed ⇒ ≥1 commits`
   且 hash 可验、supersession 双向、**每篇必须在索引里**。
 - 真扫**当场抓到 5 项真违反**：5 篇 ADR **一篇都没登记进 `docs/adr/README.md` 索引**
   （索引里只有模板 0000）⇒ 已修（补索引表）。

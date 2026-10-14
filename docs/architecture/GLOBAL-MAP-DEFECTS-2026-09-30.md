@@ -118,7 +118,7 @@ AutoReproduce 警告的「LLM judge 高估」正是 K4 缺失的病症。
 > ⚠️ **本节已于同日第二次修订**（原版按「无调用图 / 无存活率 / 无等价判据」写，
 > 而这三条在同一天被工具关闭了）。这就是本节新增断言块的原因：
 > **地图自己会腐烂，且腐烂时比没有更危险** ⇒ 每条「现状」都带**可执行谓词**，
-> 跑 `python3 scripts/ops/nt_map_reconcile.py` 就知道它还成不成立。
+> 跑 `python3 plugins/scripts/ops/nt_map_reconcile.py` 就知道它还成不成立。
 > 本节断言块当前 **11/11 成立**（同日实测）。
 
 把全域 map 看成一条链，**每一环都标注缺陷与其根因性质**：
@@ -139,16 +139,16 @@ AutoReproduce 警告的「LLM judge 高估」正是 K4 缺失的病症。
 | ⑥ 吸收→复现 | `nt_decompose parity`（名字级）+ `nt_parity_ref`（**行为级**） | K4 语义级 | ✅ **已关**（见 3.2 边界） |
 
 ```assert
-file:scripts/ops/nt_calledges.py            # ① 调用边抽取器存在（THIR 委托编译器）
-file:scripts/ops/nt_callgraph.py           # ①④ 可达性/影响面查询（G4，已入库 7940f13c）
-file:scripts/ops/nt_absorption_live.py     # ⑤ 吸收存活率（G5）
-file:scripts/ops/nt_decompose.py           # ⑥ 原子拆解 + 名字级对位
-file:scripts/ops/nt_parity_ref.py          # ⑥ 行为级对位采集器
-file:scripts/check-license.sh              # ⑥ 许可门（G6）
-file:scripts/ops/nt_map_reconcile.py       # 本节这张表的自检器
+file:plugins/scripts/ops/nt_calledges.py            # ① 调用边抽取器存在（THIR 委托编译器）
+file:plugins/scripts/ops/nt_callgraph.py           # ①④ 可达性/影响面查询（G4，已入库 7940f13c）
+file:plugins/scripts/ops/nt_absorption_live.py     # ⑤ 吸收存活率（G5）
+file:plugins/scripts/ops/nt_decompose.py           # ⑥ 原子拆解 + 名字级对位
+file:plugins/scripts/ops/nt_parity_ref.py          # ⑥ 行为级对位采集器
+file:plugins/scripts/check-license.sh              # ⑥ 许可门（G6）
+file:plugins/scripts/ops/nt_map_reconcile.py       # 本节这张表的自检器
 test:levenshtein_counts_chars_not_bytes@neotrix-core/src/l4_emotion/nt_memory/entity_linking/linker.rs  # 字节距离回归测试仍在（被删则文档失效）
 test:levenshtein_matches_reference@neotrix-core/tests/nt_capability_parity.rs  # ④ 行为对位判据仍在
-cmd:python3 scripts/ops/nt_decompose.py selftest   # ⑥ 拆解器自证仍绿（6 正例 + 3 证伪）
+cmd:python3 plugins/scripts/ops/nt_decompose.py selftest   # ⑥ 拆解器自证仍绿（6 正例 + 3 证伪）
 ```
 
 **这张断言块当场抓到的三件事**（都是真发现，不是演练）：
@@ -179,7 +179,7 @@ cmd:python3 scripts/ops/nt_decompose.py selftest   # ⑥ 拆解器自证仍绿�
 **审计缺口**：本仓有 `nt_dup_types`（重复**类型**），但**没有「重复函数实现」审计**。
 而本会话的两个真 bug 都是**副本漂移**（同名/同用途实现语义不一致）。
 
-工具 `scripts/ops/nt_fn_drift.py`：候选来自**编译器解析过的调用边**（不是正则扫源码），
+工具 `plugins/scripts/ops/nt_fn_drift.py`：候选来自**编译器解析过的调用边**（不是正则扫源码），
 逐对提取函数体并归一化（去注释与字符串内容）后判定：
 
 | 判定 | 数量【实测】 | 含义 |
@@ -282,18 +282,18 @@ rg 实测 types 全仓零调用 91 个（生产 89 + 测试 2），其中 **25 �
 这不是「低频生成物」的小事，是**能力不可分发** —— 而本仓的整个方法论
 （证据优先、判据可复跑）都建立在这些工具能跑的前提上。
 
-**已修**：`scripts/ops/nt_audit_bootstrap.sh` + Makefile 目标（一条命令）：
+**已修**：`plugins/scripts/ops/nt_audit_bootstrap.sh` + Makefile 目标（一条命令）：
 
 ```assert
-file:scripts/ops/nt_mirror_scan.py                # 跨 crate 模块级镜像（分叉）审计
+file:plugins/scripts/ops/nt_mirror_scan.py                # 跨 crate 模块级镜像（分叉）审计
 file:docs/architecture/MIRROR-BANK-2026-09-30.md # nt_core_bank 否决删除的取证 + 分层设计方案
-file:scripts/ops/nt_diverge.py                   # 类型感知的分歧定性（owner 配对 + 格式化感知）
-cmd:python3 scripts/ops/nt_diverge.py --selftest # 自证 4 例（含 3 例证伪）
-cmd:python3 scripts/ops/nt_mirror_scan.py selftest  # 自证 4 例（含 2 例证伪）
-file:scripts/ops/nt_audit_bootstrap.sh   # 审计能力的前置引导（本节的结构性修复）
+file:plugins/scripts/ops/nt_diverge.py                   # 类型感知的分歧定性（owner 配对 + 格式化感知）
+cmd:python3 plugins/scripts/ops/nt_diverge.py --selftest # 自证 4 例（含 3 例证伪）
+cmd:python3 plugins/scripts/ops/nt_mirror_scan.py selftest  # 自证 4 例（含 2 例证伪）
+file:plugins/scripts/ops/nt_audit_bootstrap.sh   # 审计能力的前置引导（本节的结构性修复）
 cmd:make audit-edges-list                 # 列出 member 与将产出的边表（亚秒级）
-cmd:bash scripts/ops/nt_audit_bootstrap.sh --list  # 同一入口，脱离 make 也能用
-cmd:python3 scripts/ops/nt_fn_drift.py selftest     # 引导后的工具自证仍绿
+cmd:bash plugins/scripts/ops/nt_audit_bootstrap.sh --list  # 同一入口，脱离 make 也能用
+cmd:python3 plugins/scripts/ops/nt_fn_drift.py selftest     # 引导后的工具自证仍绿
 ```
 
 | scope | 实测 | 用途 |
@@ -349,14 +349,14 @@ A∧B∧C 命中 10 条，逐条读源码后**结论是：不删**，理由分�
 ⇒ **两套工具互补，不互相替代**：同名查 fn-drift，跨名查行为对位。
 
 ```assert
-file:scripts/ops/nt_fn_drift.py             # 副本漂移审计器
-file:scripts/ops/nt_dup_dead.py             # 「纯重复 × 零接线」交叉判定（结论：0 条可删）
-cmd:python3 scripts/ops/nt_dup_dead.py selftest   # 自证 4 例（含 3 例证伪）
+file:plugins/scripts/ops/nt_fn_drift.py             # 副本漂移审计器
+file:plugins/scripts/ops/nt_dup_dead.py             # 「纯重复 × 零接线」交叉判定（结论：0 条可删）
+cmd:python3 plugins/scripts/ops/nt_dup_dead.py selftest   # 自证 4 例（含 3 例证伪）
 needs:.project-map/edges-all.jsonl   # gitignored 生成物（.gitignore:341），干净检出没有
-cmd:python3 scripts/ops/nt_fn_drift.py --units estimate_tokens   # 单位一致性分诊可复跑
+cmd:python3 plugins/scripts/ops/nt_fn_drift.py --units estimate_tokens   # 单位一致性分诊可复跑
 test:estimate_tokens_is_cjk_aware@neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/model_router.rs  # 字节估 token 回归测试仍在
 test:test_resolve_rpc_url_uses_default@neotrix-core/src/l1_action/nt_act/nt_act_crypto/evm.rs  # env 竞态测试仍在
-cmd:python3 scripts/ops/nt_fn_drift.py selftest   # 自证 7 例（含 3 例证伪：字符串/注释花括号、lifetime、声明-only）
+cmd:python3 plugins/scripts/ops/nt_fn_drift.py selftest   # 自证 7 例（含 3 例证伪：字符串/注释花括号、lifetime、声明-only）
 test:truncate_never_panics_on_cjk@neotrix-core/src/l1_action/nt_io/nt_io_hive_agent_loop.rs  # 字节切 panic 回归测试仍在
 test:truncate_is_boundary_safe_and_no_underflow@neotrix-core/src/l1_action/nt_file_ability/table_presenter.rs  # 下溢回归测试仍在
 nlit:.expect("system time after UNIX epoch")@neotrix-core/src/l1_action/nt_act/reference_view.rs  # now_ts 已不再 panic
@@ -484,7 +484,7 @@ nlit:.expect("system time after UNIX epoch")@neotrix-core/src/l1_action/nt_act/r
 
 ```
 已关：构建维度盲区（feature 门控）· 语义维度盲区（静默失败 4+6）· 检索层盲区（rg -E）
-已关：结构维度（调用边）—— `scripts/ops/nt_calledges.py` 落地，全 workspace 670,093 条边，
+已关：结构维度（调用边）—— `plugins/scripts/ops/nt_calledges.py` 落地，全 workspace 670,093 条边，
   THIR 委托（`ty: FnDef(DefId)` 直接读编译器解析），精度经 fn 指针/dyn/闭包 toy（3/4）与
   25 条随机边核对验证；`.project-map/edges-all.jsonl`（gitignored，低频再生）
 下一刀：契约层剩余 35 条静默失败逐条裁决（K3，不依赖调用图）

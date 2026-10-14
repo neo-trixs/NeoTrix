@@ -25,6 +25,6 @@ PolyForm Shield 1.0.0（非宽松开源）：**零代码拷贝**，只做文件/
 
 1. 首个真实标注导出 → 跑转换 + ingest → cocoons。
 2. nt_act 补 MCP client 侧后，直连 agentation-mcp（watch 订阅替代文件摆渡）。
-3. ✅ 已落（思想二阶段）：scripts/ops/nt_locate.py —— 选择器/组件名/sourceFile → 文件:行
+3. ✅ 已落（思想二阶段）：plugins/scripts/ops/nt_locate.py —— 选择器/组件名/sourceFile → 文件:行
    （L1 sourceFile 直达 100 分 → L2 token 覆盖排名 → L3 原串兜底，只读零依赖，--selftest 过）。
    微操作闭环：人类点选/Agentation 标注 → nt_locate 定点 → 读上下文 → 最小改动 → 单测验证。

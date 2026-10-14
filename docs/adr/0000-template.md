@@ -4,7 +4,7 @@
 > Format: MADR 4.x + NeoTrix extensions (SIM-ID, quality-attributes, requirements).
 > Lint bar: madr-lint recommended rules (required-sections, status-enum, date-iso8601,
 > filename-format, no-broken-links, no-duplicate-numbering, supersedes-bidirectional).
-> 落地门: `python3 scripts/ops/check_adr_landing.py` (--selftest 自测该门能否失败).
+> 落地门: `python3 plugins/scripts/ops/check_adr_landing.py` (--selftest 自测该门能否失败).
 
 ---
 status: proposed

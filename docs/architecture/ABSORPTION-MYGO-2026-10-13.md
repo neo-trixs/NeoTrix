@@ -105,7 +105,7 @@ all-or-nothing）同源同构 —— 但本仓此前**没有**「插件名规则
 |---|---|
 | `cargo check -p neotrix --lib` | **0 error**；新增模块 0 warning（全树 12 warning 皆他处 pre-existing） |
 | `cargo test -p neotrix --lib -- l1_action::nt_io::nt_io_plugin` | **38 passed / 0 failed**（新模块 21 + 接线 1 + 既有 16 回归全绿） |
-| `scripts/ops/nt_lock_audit.py`（改 `.rs` 后重跑） | **可疑 0 处** |
+| `plugins/scripts/ops/nt_lock_audit.py`（改 `.rs` 后重跑） | **可疑 0 处** |
 | **变异测试**（「门必须先证明自己能红」） | 2 处植入全部实测见红后还原：A `bind` 内部绕行收紧 ⇒ 既有测试红（修实现，非改测试）；B 摘掉 `extend` 接线 ⇒ `builtin_plugins_include_desktop_shell` 红。还原后 38/38 绿 |
 | 生产代码 `unsafe`/`expect`/`panic!` | **0 处**（`#![forbid(unsafe_code)]`；`unwrap` 仅测内 + 一处 `unwrap_or` 非 panic 回退） |
 | 改动面 | 新文件 1 + 跟踪文件 2（+17 行）；`git status` 确认无他窗文件 |

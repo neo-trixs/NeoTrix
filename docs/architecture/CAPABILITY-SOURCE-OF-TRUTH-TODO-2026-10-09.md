@@ -51,7 +51,7 @@ S2 把**生产派发面**从 `Table` 切到脊柱后，脊柱的性质变了：
 
 1. **✅ P1（已完成 2026-10-09）**：`Table` 显式降级为「仅测试的对照组」——
    `dispatch.rs` 的 `type Table` 处加了角色冻结说明，
-   并新建真门 `scripts/check-table-oracle.sh`（已挂 `.github/workflows/nt-audit.yml`）。
+   并新建真门 `plugins/scripts/check-table-oracle.sh`（已挂 `.github/workflows/nt-audit.yml`）。
 2. **✅ P2 / S4（已完成 2026-10-09）**：`Table` **已整个删除**。
 3. **S3（未开工）**：planner 接线是行为变更，且净收益仅 3 个可执行能力
    （`Scaffold`/`DeclaredOnly` 无 schema）。
@@ -314,7 +314,7 @@ cargo test -p neotrix-neobot --lib capability 2>&1 | grep -i 'spine.*license'
   `dispatch`（S2 完成后零调用）。
 - **前置检查**（防止删掉活代码 —— AGENTS.md 记过 3 次同类事故）：
   ```sh
-  python3 scripts/ops/nt_unwired_check.py | rg -E 'register_dispatcher|is_registered|^   dispatch$'
+  python3 plugins/scripts/ops/nt_unwired_check.py | rg -E 'register_dispatcher|is_registered|^   dispatch$'
   # 必须零命中才可删
   ```
 - **验收**：`cargo test -p neotrix-neobot --lib && cargo test -p nt_core_capability_tree --lib`

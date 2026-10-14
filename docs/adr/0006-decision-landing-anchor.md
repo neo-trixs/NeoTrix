@@ -25,7 +25,7 @@ commits: []
 
 一篇 `proposed` 的决策被下游当生产形态引用，**没有任何机制会报红**。
 
-放大这个问题的是同一批审计里的第二处：`scripts/ops/check_capability_liveness.py`
+放大这个问题的是同一批审计里的第二处：`plugins/scripts/ops/check_capability_liveness.py`
 （当日新立，判「导出≠接入」）**判不出记忆层的任何一条未接线**，
 因为它的调用识别 `CALL_RE` 排除前置 `.`，而记忆/梦境层**整体写成 `impl` 方法**
 ⇒ 门对整类方法型能力结构性隐形 ⇒ **报 PASS 却结构上不可能失败**
@@ -83,8 +83,8 @@ because 它是四个里唯一同时满足「有锚」「不新建平行树」「
 
 ## Verification
 
-- [x] Fitness/script gate: `python3 scripts/ops/check_capability_liveness.py --selftest`（PASS，且构造过 2 次红）
-- [x] Fitness/script gate: `python3 scripts/ops/check_adr_landing.py --selftest`（PASS，且构造过 2 次红）
+- [x] Fitness/script gate: `python3 plugins/scripts/ops/check_capability_liveness.py --selftest`（PASS，且构造过 2 次红）
+- [x] Fitness/script gate: `python3 plugins/scripts/ops/check_adr_landing.py --selftest`（PASS，且构造过 2 次红）
 - [x] Test: `cargo test -p neotrix --lib`（记忆层 0 新增失败）
 - [x] Metric: 活性门真扫 `PASS 0 new`；ADR 门真扫 5 篇一致（修前 5 项违反）
 - [x] Metric: `run_forgetting_cycle` 从活性门违反清单**消失**（接线前在清单里）= 门机械确认了接线为真
@@ -95,5 +95,5 @@ because 它是四个里唯一同时满足「有锚」「不新建平行树」「
 - 吸收落账: [ABSORPTION-DREAM-2026-10-12.md](../architecture/ABSORPTION-DREAM-2026-10-12.md)
 - Code: `neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_memory_lifecycle.rs`
 - Code: `neotrix-core/src/entry/sysops.rs`（`sysops forget`）
-- Gate: `scripts/ops/check_adr_landing.py` · `scripts/ops/check_capability_liveness.py`
+- Gate: `plugins/scripts/ops/check_adr_landing.py` · `plugins/scripts/ops/check_capability_liveness.py`
 - 外部形状来源: `canmi21/rfcs` `process/2026-1011-{01,10,12}`（CC BY-NC-SA 4.0，**只取设计**）

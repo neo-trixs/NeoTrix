@@ -45,7 +45,7 @@
 |---|---|---|
 F1 | ⭐ **能力树可新增节点** | `registry.rs:168 pub fn register(&mut self, node: CapabilityNode) -> Result<(), RegistryError>` |
 F2 | ⭐ **成熟度虚标已被门拦** | `cli.rs:945 registry.maturity_audit()`；CI 在 `ci.yml:368-377` 跑 `audit-maturity --strict` |
-F3 | ⭐⭐ **但运行时不消费它** | 全仓 `nt-core-capability-tree` 只出现在：自身 crate 文件、`Cargo.toml`、`ARCHITECTURE-MAP-ROADMAP-V2.md`、`scripts/check-doc-claims.sh`、`scripts/dup-types-baseline.txt`、`TODO.yml`、handoff 文档。⛔ `neotrix-core/src` 与 `crates/neotrix-neobot/src` **零引用** |
+F3 | ⭐⭐ **但运行时不消费它** | 全仓 `nt-core-capability-tree` 只出现在：自身 crate 文件、`Cargo.toml`、`ARCHITECTURE-MAP-ROADMAP-V2.md`、`plugins/scripts/check-doc-claims.sh`、`plugins/scripts/dup-types-baseline.txt`、`TODO.yml`、handoff 文档。⛔ `neotrix-core/src` 与 `crates/neotrix-neobot/src` **零引用** |
 
 ### 2.1 ⛔ 勘误（2026-10-03，接线时实测发现）
 

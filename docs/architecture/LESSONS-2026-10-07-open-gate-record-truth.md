@@ -211,7 +211,7 @@ pub mod n;          # 实际是 pub mod nt_core_trajectory_compress;
 
 ### 本轮的做法
 外部 Rust 重复检测器（`find-dup-defs` / `cargo-dupes` / `dupehound` / `cddm` / `reDUP`）
-**实现一律不抄**（我方已有 `scripts/ops/nt_dup_types.py`），
+**实现一律不抄**（我方已有 `plugins/scripts/ops/nt_dup_types.py`），
 只取它们**默认开启的检测层**：
 
 | 层 | 含义 | 我方现状 |

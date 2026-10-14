@@ -15,7 +15,7 @@
 | dsh-window（NTH-DSH 系列） | 13 | `config/runtime.ts`、`crates/agent/Cargo.toml` | DSH 窗口：对照 NTH 现状更新或删引用 |
 | neobot-window | 11 | `config/db/`、`macos-app.md` | neobot 窗口 |
 | lessons | 8 | `crates/neotrix-core/`（已改名旧径） | 主树 owner：lessons 是必读件，引用须准 |
-| 悬空（引用源已删/未跟踪） | 1 | `scripts/ops/nt_sidecar.sh` | 主树 owner：确认文件去向后删引用 |
+| 悬空（引用源已删/未跟踪） | 1 | `plugins/scripts/ops/nt_sidecar.sh` | 主树 owner：确认文件去向后删引用 |
 
 ## 无文档 7（`//!` 缺失）
 

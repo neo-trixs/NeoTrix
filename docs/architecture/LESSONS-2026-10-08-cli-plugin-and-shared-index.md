@@ -187,7 +187,7 @@ TODO.md 的 F4 立项写「`ExternalCliPlugin`（**无** cwd）」⇒ 建议合�
 12:56 复核时连采 3 次都是 **4**。真因是我当时写的是：
 
 ```
-sh scripts/ops/nt_worktree_gate.sh check | tail -15; echo "rc=$?"
+sh plugins/scripts/ops/nt_worktree_gate.sh check | tail -15; echo "rc=$?"
 ```
 
 ⇒ `$?` 取的是 **`tail` 的退出码（恒 0）**，被测脚本的退出码被管道**吃掉了**。

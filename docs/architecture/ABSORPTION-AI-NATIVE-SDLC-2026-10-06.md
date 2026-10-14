@@ -74,7 +74,7 @@
 | `REVIEW.md` | G3 | 被 `.opencode/agent/review.md:12,17,24,27` 消费；`check-layout.sh` ALLOW_FILES 已登记 |
 | `plugins/scripts/check-agent-config.sh` | G2+G4 | `gate-registry.tsv` 第 20 行（injectable）；`.github/workflows/ci.yml` 有跑点；`.neotrix/task-index.json` 第 79 条可被 `nt_find` 检索 |
 | `scripts/probes/check-agent-config.sh` | 非空性 | 2 处注入实测见 §6 |
-| `scripts/artifact-chain-baseline.txt` | 棘轮基线 | 66 件存量，**不追溯** |
+| `plugins/scripts/artifact-chain-baseline.txt` | 棘轮基线 | 66 件存量，**不追溯** |
 
 ### 关键设计决策（以及为什么）
 
@@ -123,7 +123,7 @@
 | `bands.yaml` 分级自治 | **本仓已有** `AutonomyLevel` 且已接线（§4）。照抄造第二机制 |
 | managed settings / `permissions.deny` / sandbox | 这是**企业 MDM 分发**问题。本仓是单机自管仓，无 MDM 面 |
 | Claude Tag（Slack on-call）、Claude Security（托管扫描） | 外部 SaaS，接入即引入外部依赖与费用；本仓无 Slack/托管扫描位 |
-| 每次 play 的 leading/lagging 指标 | 原文给的是**指标口径**，不是实现。⇒ **只落地本仓真能 git 复算的 3 项**（`scripts/ops/nt_sdlc_metrics.py`，2026-10-06 同会话补齐），另 3 项如实标 `UNMEASURED` 并写明为何测不出（`REVIEW.md` §6.2）。**不造没人跑的空仪表**，也不把测不出的报成 0 |
+| 每次 play 的 leading/lagging 指标 | 原文给的是**指标口径**，不是实现。⇒ **只落地本仓真能 git 复算的 3 项**（`plugins/scripts/ops/nt_sdlc_metrics.py`，2026-10-06 同会话补齐），另 3 项如实标 `UNMEASURED` 并写明为何测不出（`REVIEW.md` §6.2）。**不造没人跑的空仪表**，也不把测不出的报成 0 |
 | 20–50 条真实任务的 eval 套件 | 需真实 agent 非交互运行 + API key + 预算。本仓 `evals/gaia_mini` 已声明「模型实测：按需，不进 CI」（`evals/VERIFICATION.md:24`）——**同一道纪律**：不把「没跑」记成绿 |
 
 ---

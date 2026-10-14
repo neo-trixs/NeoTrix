@@ -34,9 +34,9 @@ cargo test -p neotrix --lib
 # 2) 二进制能真的跑（不只是能编译）—— 用真实四仓信号自测
 cargo run -p neotrix --bin nt-source-score -- --explain - < signals.json
 # 3) 因为改了 Cargo.toml，这道门必须重跑（8 次 cargo check）
-bash scripts/check-feature-gates.sh
+bash plugins/scripts/check-feature-gates.sh
 # 4) 其余常规门
-python3 scripts/ops/nt_lock_audit.py neotrix-core/src
+python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src
 bash plugins/scripts/check-layer-deps.sh --strict
 bash plugins/scripts/check-unwrap.sh            # 预期仍红（既有 exp_absorb 等），确认没有新增条目
 ```
@@ -59,7 +59,7 @@ git commit --only \
   neotrix-core/src/l6_meta/nt_core_absorb/source_score.rs \
   neotrix-core/src/l6_meta/nt_core_absorb/mod.rs \
   neotrix-core/src/bin/nt_source_score.rs \
-  scripts/ops/nt_absorption_ranked.py \
+  plugins/scripts/ops/nt_absorption_ranked.py \
   neotrix-core/src/l5_cognition/nt_core_search_miss.rs \
   neotrix-core/src/entry/headless.rs \
   neotrix-core/src/l5_cognition/nt_mind/nt_mind/seal_core/self_iterating/nt_quantum_register.rs \
@@ -147,7 +147,7 @@ git commit --only \
 `nt_worktree_gate.sh` 报 `.worktrees/*` 合计 **26.6G**（target 占 26.2G）：
 
 ```sh
-sh scripts/ops/nt_worktree_gate.sh clean   # 只删 target/，零风险
+sh plugins/scripts/ops/nt_worktree_gate.sh clean   # 只删 target/，零风险
 # ⛔ prune 前必须确认那 2 个带未提交改动的 worktree 不是他窗在用
-sh scripts/ops/nt_worktree_gate.sh prune
+sh plugins/scripts/ops/nt_worktree_gate.sh prune
 ```

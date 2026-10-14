@@ -93,7 +93,7 @@ ADR-Bench 上 precision **1.000** / recall **0.667** / **0 误报**；
 · **openhuman**：local-first + second-brain + MCP 的**组合方式**值得参考，
   但 GPL-3.0 与本仓分发口径冲突 ⇒ 仅阅读。
 · **MangoDisk**：其「**安全优先**的清理器」定位与本仓
-  `scripts/check-disk.sh` 的门纪律同向（删除前必须证明是生成物）。
+  `plugins/scripts/check-disk.sh` 的门纪律同向（删除前必须证明是生成物）。
   ⚠️ 该仓的教训对本仓有直接价值：**清理器最大的风险是删掉不该删的**，
   与我们 2026-09-29 `cargo clean` 误删 115.2 GiB 的事故同源。
 

@@ -116,7 +116,7 @@
 
 ## 6. 本轮顺带处置
 
-- **账本归零**：`scripts/test-failures-baseline.txt` 1 行 → **0 字节**。
+- **账本归零**：`plugins/scripts/test-failures-baseline.txt` 1 行 → **0 字节**。
   依据：全量套件实测 `PASS: the whole suite is green`，且
   `cargo test -p neotrix --lib handlers_game` ⇒ **6 passed / 0 failed**
   ⇒ 原账本那条对应**已修复**的测试 ⇒ 按 M-14「已知失败棘轮 + 归零纪律」删除。

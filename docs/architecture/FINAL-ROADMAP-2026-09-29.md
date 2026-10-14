@@ -301,7 +301,7 @@ grep -n "admission" sessions/handoff-evo-20260926.md         # :68 把 admission
 ### 8.3 已有门
 
 ```bash
-bash scripts/check-ci-refs.sh --strict; echo $?
+bash plugins/scripts/check-ci-refs.sh --strict; echo $?
 bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '3p'
 ```
 
@@ -357,7 +357,7 @@ NaN」写成注释。NaN 真进来时 `partial_cmp` 返回 `None` ⇒ `expect` �
 
 ### ⛔ 明确不做的事
 
-**不把 18 条批量写进 `scripts/unwrap-baseline.txt`。** 理由：
+**不把 18 条批量写进 `plugins/scripts/unwrap-baseline.txt`。** 理由：
 ① 仓库自己的判据说得很直白 ——「⛔ 绝不要为了让门变绿而调大 baseline」；
 ② 当前基线格式是 `<path>:<line>\t<token>` **两列，没有 `criterion`/`oracle` 字段**
 ⇒ 批量加 18 行等于把「已裁决」伪装成「已豁免」，下一个 agent 无法判断哪条能修；

@@ -50,7 +50,7 @@ No new keys to manage — that is the point of keyless.
 
 Local baseline: deny/audit cover advisories+policy, blind to behavior.
 
-Landing (this round, executable): `scripts/check-supply-iocs.sh` sweeps Cargo.lock
+Landing (this round, executable): `plugins/scripts/check-supply-iocs.sh` sweeps Cargo.lock
 for the Aug-2026 loader (`proc-macro1` et al.), pinned-malicious exact versions,
 typosquat/brandjacking names and .env exfiltrators. Verified both directions
 (clean→0, poisoned→1) without touching the real lockfile (parametrized path).
@@ -63,7 +63,7 @@ zero-cost subset. IOC review date is part of the script header — stale lists r
 
 | ID | Artifact | Verifies As |
 |----|----------|-------------|
-| L-R7-1 | scripts/check-supply-iocs.sh (dual-verified, parametrized) | clean 0 / poisoned 1 |
+| L-R7-1 | plugins/scripts/check-supply-iocs.sh (dual-verified, parametrized) | clean 0 / poisoned 1 |
 | L-R7-2 | NTS-G09 in NT-STD 1.0.5 | clause present with Verify |
 | L-R7-3 | Makefile `supply-iocs` target | `make -n` resolves |
 | L-R7-4 | SIM-37 record | row + §36 present |

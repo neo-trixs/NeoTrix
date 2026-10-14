@@ -9,8 +9,8 @@
 | 项 | 实测值 | 门/工具 |
 |---|---|---|
 | `check-unwrap` NEW | ⭐ **0** —— `--strict` **首次全绿**（`PASS: 0 new violation(s); 514 known`） | `bash plugins/scripts/check-unwrap.sh --strict` |
-| `check-unwrap` 存量 | **514** 站点，全部记账在 `scripts/unwrap-baseline.txt`（**基线已瘦身 705 → 514**） | 同上 |
-| 死配置待判定 | **184**（bool 133 + numeric 51） | `python3 scripts/ops/nt_dead_flag.py --root . --types {bool,numeric}` |
+| `check-unwrap` 存量 | **514** 站点，全部记账在 `plugins/scripts/unwrap-baseline.txt`（**基线已瘦身 705 → 514**） | 同上 |
+| 死配置待判定 | **184**（bool 133 + numeric 51） | `python3 plugins/scripts/ops/nt_dead_flag.py --root . --types {bool,numeric}` |
 | 死配置「未接线规格」 | ⭐ **0**（bool 与 numeric **均归零**） | 同上 |
 | 名字债 | 133 条已定性、**全部留痕**（含 3 处「门报告错误」的撤标与 1 处「门是对的」裁定） | 同上 |
 | `check-naming` | **1612** offender（advisory） | `check-naming.sh --strict` |

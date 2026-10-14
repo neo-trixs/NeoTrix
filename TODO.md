@@ -43,7 +43,7 @@
 > > 桶结论一致：静态边表有已知假阴性）。
 > >
 > > ### ⚠️ 本轮修正：26 个「分歧」虚高，真实 **12 个**，且 **0 个是 bug**
-> > 逐条读源码定性（`scripts/ops/nt_diverge.py`，类型感知）：
+> > 逐条读源码定性（`plugins/scripts/ops/nt_diverge.py`，类型感知）：
 > > 4 处纯格式化 · 1 处仅模块路径不同 · 4 处**结构已分叉**（高层确实没有那个字段，
 > > 所以「漏写」不是 bug）· 1 处 `initialize_with_everos_knowledge`
 > > 低层播种 5 条、高层 4 条，**且两侧测试分别断言 5 与 4**
@@ -170,7 +170,7 @@
 > > 且 **Makefile 无任何生成目标**、全量抽取 ~30min/168MB
 > > ⇒ **干净检出上这套能力等于零** —— 只有原机器能用。
 > >
-> > 已修：`scripts/ops/nt_audit_bootstrap.sh` + Makefile `audit-edges*` 目标。
+> > 已修：`plugins/scripts/ops/nt_audit_bootstrap.sh` + Makefile `audit-edges*` 目标。
 > > 实测 quick scope **11/11 成功**（约 2-4 分钟，单 crate ~13s），
 > > 并在 per-crate db 上实测 fn_drift / dup_dead 均可用。
 > > full scope（~30min）只用于跨 crate 全局分诊，⛔ 不进 CI；`--list` 亚秒级可进 CI。
@@ -195,7 +195,7 @@
 > >
 > > **审计缺口**：本仓有 `nt_dup_types`（重复**类型**），
 > > **但没有「重复函数实现」审计** —— 而本会话两个真 bug 都是副本漂移。
-> > `scripts/ops/nt_fn_drift.py`：候选来自**编译器解析过的调用边**（非正则扫源码），
+> > `plugins/scripts/ops/nt_fn_drift.py`：候选来自**编译器解析过的调用边**（非正则扫源码），
 > > 逐对提取函数体、归一化（去注释与字符串内容）后判定
 > > DIFFERENT 160 / IDENTICAL 29 / UNRESOLVED 24 / **命中缺陷形状 7**（name）。
 > > 两个形状是本会话**踩过两次**的复发型缺陷：
@@ -268,7 +268,7 @@
 > > 「无调用图 / 无存活率 / 无等价判据」写全篇，而这三条同一天被工具关闭了。
 > > 本仓已实测同类事故：3 处文档数字错、23 处模板残留假声明 ⇒ **陈旧记录比没有更危险**。
 > >
-> > `scripts/ops/nt_map_reconcile.py`：扫 ```assert 围栏块里的可执行谓词，
+> > `plugins/scripts/ops/nt_map_reconcile.py`：扫 ```assert 围栏块里的可执行谓词，
 > > 报告 HOLDS/VIOLATED/UNKNOWN。当前 **9/9 HOLDS**（实测）。
 > > 谓词 6 种：file/nfile/lit/nlit/test/cmd；判不出写 UNKNOWN 不猜；
 > > 默认只报告（谓词可能写错，G7），`--strict` 才 rc=1；0 断言 ⇒ rc=2。
@@ -364,7 +364,7 @@
 > >
 > > **机制→工具一次走通**：`RUSTC_BOOTSTRAP=1 cargo rustc -- -Zunpretty=thir-tree`
 > > 输出的每个调用点自带编译器已解析目标（`ty: FnDef(DefId(c ~ path))`），
-> > 同名诱饵结构上不可能混淆。工具 `scripts/ops/nt_calledges.py`（流式抽取，
+> > 同名诱饵结构上不可能混淆。工具 `plugins/scripts/ops/nt_calledges.py`（流式抽取，
 > > 不落 45GB 中间文本），输出 `.project-map/edges-all.jsonl`（gitignored）。
 > >
 > > **规模**：全 workspace **670,093 条边**（neotrix-core 618,963/618,978 = 99%；
@@ -423,7 +423,7 @@
 > >
 > > **权重账本闭合**：`[R]` 5 个逐字节锁定 repo@revision（LFS oid / git blob sha1）；
 > > `[I]` 55 个备份 57M，本地 + `/Volumes/NeoTrixBrain` 跨盘各一份（shasum -c OK）；
-> > 清单 60 项双向零缺口。工具 `scripts/ops/nt_weights_manifest.sh`。
+> > 清单 60 项双向零缺口。工具 `plugins/scripts/ops/nt_weights_manifest.sh`。
 > >
 > > **CI 修三处旧债**：删每 PR 必红的 `desktop-e2e.yml`；`release.yml` 摘
 > > `build-desktop`；修 `ci.yml` 已提交的 YAML 语法错（整个文件无法加载）。
@@ -536,7 +536,7 @@
 
 ### 待办 12 详案：IPC 键名校验缺口仍敞开
 
-TODO 原 §156-162 记「新增 `scripts/ops/nt_ipc_keys.py`，实测 声明 97/注册 97/
+TODO 原 §156-162 记「新增 `plugins/scripts/ops/nt_ipc_keys.py`，实测 声明 97/注册 97/
 键名错配 0，已接成 `nt_smoke.sh` 第 6 步」。
 
 **2026-09-29 核实：两个文件从未存在于任何提交，也不在磁盘上**
@@ -749,7 +749,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > **全程禁 cargo / 禁 npm install**，只做静态分析与文档。三件事：
 >
 > ❌ **该缺口未关闭**：「前端 invoke 键名 vs Rust 形参名没人守」——
->    本段原记「新增 `scripts/ops/nt_ipc_keys.py`（纯标准库，`--self-test` 60/60），
+>    本段原记「新增 `plugins/scripts/ops/nt_ipc_keys.py`（纯标准库，`--self-test` 60/60），
 >    实测 声明 97 / 注册 97 / 键名错配 0，已接成 `nt_smoke.sh` 第 6 步」。
 >    **2026-09-29 核实：两个文件从未存在于任何提交，也不在磁盘上**
 >    （`git log --all` 零命中；`find` 零命中）⇒ **那组数字是未落地的推演，
@@ -1030,7 +1030,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > `_consume_message2` 处 unwrap 失败（`noise_handshake.rs:420`），是真 crypto 缺口。
 >
 > **🔧 接手第一步（务必按序）**
-> 1. `sh scripts/ops/nt_mem_gate.sh; echo $?` → 必须为 0 才继续
+> 1. `sh plugins/scripts/ops/nt_mem_gate.sh; echo $?` → 必须为 0 才继续
 > 2. 定向验证：`CARGO_BUILD_JOBS=1 cargo test -p neotrix --lib -- <模块前缀> --test-threads=1`
 > 3. 全绿后 `git commit -- <paths>` **pathspec 限定**（禁 `git add -A`、禁 `--no-verify`）：
 >    `nt_core_capability/{dependency,integrator,monitor}.rs`、`nt_meta/gwt_router/{cost_weight,attention}.rs`、
@@ -1380,7 +1380,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 **2026-09-30 核实：已闭合。** `experiment` 引用已降为 `neotrix_benchmarks.rs:10` 的
 `//!` 注释行；`cargo check -p neotrix --all-targets` **0 error**（`fe93f754` 加的
 `--targets` 档已覆盖 bench）。同批另发现 `--all-targets` 之外还有
-**feature 维度**的盲区，已由 `scripts/check-feature-gates.sh` 补上。
+**feature 维度**的盲区，已由 `plugins/scripts/check-feature-gates.sh` 补上。
 
 ## 🆕 2026-09-28 单窗口汇总修复（架构侧吸收轮）
 
@@ -1623,7 +1623,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 ### ⛔ 执行前硬闸
 
 - [ ] 无他窗在写：`find neotrix-core/src crates -name '*.rs' -mmin -5 | head` **必须空**
-- [ ] 内存闸 OPEN：`sh scripts/ops/nt_mem_gate.sh; echo $?` **必须 0**（2026-09-28 实测 **exit 2**，两个 `rustc` 各 2.5 GB）
+- [ ] 内存闸 OPEN：`sh plugins/scripts/ops/nt_mem_gate.sh; echo $?` **必须 0**（2026-09-28 实测 **exit 2**，两个 `rustc` 各 2.5 GB）
 - [ ] 禁 `git add -A` / `git reset --hard`（主树含他窗 441 个 `.rs` 改动）
 
 ---
@@ -1733,7 +1733,7 @@ do not look like a full prefix match"）—— **工具集身份是缓存身份�
 
 ## ✅ 收口 · 单元测试 57 → 3 例失败（2026-09-28，**已无 flaky**）
 
-账本已棘轮到 3 条（`scripts/test-failures-baseline.txt`）。剩余 3 条**均需产品判断或
+账本已棘轮到 3 条（`plugins/scripts/test-failures-baseline.txt`）。剩余 3 条**均需产品判断或
 阶段级工程**，精确诊断见 `sessions/handoff-test-debt-20260928.md`：
 
 | 测试 | 性质 |
@@ -1794,7 +1794,7 @@ do not look like a full prefix match"）—— **工具集身份是缓存身份�
 | `proxy_heartbeat::test_heartbeat_twice_rotates` | **flaky**（连续运行间进出） |
 | `task_categorizer::test_categorizer` | **flaky**（连续运行间进出） |
 
-**账本已棘轮到 8 条**（`scripts/test-failures-baseline.txt`）。因仍有 flaky，
+**账本已棘轮到 8 条**（`plugins/scripts/test-failures-baseline.txt`）。因仍有 flaky，
 CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略它。
 
 
@@ -1822,7 +1822,7 @@ CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略�
 实现的行为？猜错会把 bug 固化成"正确行为"。这是需要逐条裁决的工程，不是批量替换。
 
 **门的行为（重要）**：`plugins/scripts/check-test-baseline.sh` 记 57 条账
-（`scripts/test-failures-baseline.txt`），但 CI 跑的是**建议模式，不拦**。原因：
+（`plugins/scripts/test-failures-baseline.txt`），但 CI 跑的是**建议模式，不拦**。原因：
 连续两次运行都是 57 条，但**集合有 3 条抖动**（`checkpoint_persistence` 等
 文件系统类为 flaky）。`--strict` 会因抖动误报 —— 一个会flap的门比没有门更糟，
 它只会训练所有人忽略它。门的作用是把债变成**可数**的，不是把它变绿。
@@ -1886,10 +1886,10 @@ CI 已改跑 `--strict`。
 cargo check --lib -p neotrix            exit=0
 cargo check -p neotrix     (全部 bins)   exit=0
 cargo test --lib -p neotrix --no-run     exit=0
-scripts/check-fresh-build.sh --full      PASS
+plugins/scripts/check-fresh-build.sh --full      PASS
 ```
 
-**新门 `scripts/check-fresh-build.sh`**（已接 `ci.yml` 第一条检查）：脏树不是合法
+**新门 `plugins/scripts/check-fresh-build.sh`**（已接 `ci.yml` 第一条检查）：脏树不是合法
 oracle，故脏树时自建 `git worktree add --detach HEAD` 再跑。**回归证明**：修复前
 的 `5fcb291b` 上 tier1 得 exit=101。
 
@@ -1978,7 +1978,7 @@ ID 指向不存在的 `ocr` 模块。实为 `nt_file_ability.rs:70` 的 `pub use
 | 4.1 | **JEV 四件套**：场景指纹 / 硬 `call_budget` / 过期 / 非阻塞 worker + 三路置信门 | ⚠️ **前提证伪，推迟**（2026-09-28）。三原语已忠实建模(`types.rs:85/:146/:166/:189`)+ stale 机制齐 + 113 测试全绿，**但三个「决策引擎」全无生产消费者**：`crates/neotrix-decision-engine/` 仅自身测试(gateway 再导出在**无人启用**的 optional feature 后) · `nt_decision_engine.rs:351` 的 `new()` 仅 `:611/:620/:644` 三处**全在 `#[test]` 内** · `nt_mind/decision_engine/` 的 `WeightedScorer`/`DecisionRecommender` **外部引用 0**。**先装饰=造第四份死代码**。依据 `DIR-AUDIT §六`；新欠条「JEV 决策面违反 R-P79 未接生产」 | ⛔ |
 | 4.2 | **"未解析"建模为一等状态**（`epistemic: exact \| lower-bound`） | `nt_core_capability_tree/src/node.rs` · 雏形已在 `registry.rs:15-18 MaturityFinding{claimed,supported}` | ✅ |。**2026-09-28 已完成**（`4c5f6307`）：新增 `epistemic::Epistemic{Exact\|LowerBound}` 并挂到 `MaturityFinding`（`registry.rs`），Default=**LowerBound**(fail-closed)，只有节点显式认领 `metadata.evidence_exhaustive` 才 Exact（系统无法证明「没有更多证据」，只能采信认领，故不做推断）；`cli.rs` 输出行加 `[exact\|lower-bound(未解析)]` 让未解析在 CI 可见。⚠️ 干净检出上该 crate 当时编译不过，故这项的验证是在脏树跑的——已由 `9bbc9dc2` 修复，建议下一轮在干净检出上复跑 `audit-maturity --strict` 确认 |
 | 4.3 | **自治循环 git 化 + 固定墙钟预算**（`results.tsv` 5 列，变好推进/变差 `git reset`） | `Makefile`（现有目标 `run:4` `project-locate:151`）· 反馈判据 `experience_tree/mod.rs:403 feedback()` | ⬜ |
-| 4.4 | **覆盖率账本状态机**（hunters 不能写自己的覆盖率） | `l3_embodiment/nt_shield/nt_shield_audit/`（10 文件）· `l6_meta/nt_core_self/self_audit.rs` · 基线 `scripts/truth-surface-baseline.txt`（现 0 条 ✅） | ⬜ |
+| 4.4 | **覆盖率账本状态机**（hunters 不能写自己的覆盖率） | `l3_embodiment/nt_shield/nt_shield_audit/`（10 文件）· `l6_meta/nt_core_self/self_audit.rs` · 基线 `plugins/scripts/truth-surface-baseline.txt`（现 0 条 ✅） | ⬜ |
 
 > **4.1 最高价值的一条方法论**（jev-drone 自评，MIT）：
 > *"a state-design bug, not a model failure"* —— JEV 从不选 `climb`，因为状态是 5 个**水平**距离扇区、
@@ -2230,7 +2230,7 @@ keywords("支付网关")                     -> ['支付网关']                
 
 ## 🆕 2026-09-30 吸收存活率（G5 关闭一环）
 
-> 工具 `scripts/ops/nt_absorption_live.py`（已注册 task-index `absorb-live`，44 条）。
+> 工具 `plugins/scripts/ops/nt_absorption_live.py`（已注册 task-index `absorb-live`，44 条）。
 > 把 `ABSORPTION-MAP-TASKS-2026-09-29.md` 当单一事实源（不另建基线文件防漂移），
 > 核对 §1.1「已落地」断言今天是否成立 + §1.3「已拒绝」名字是否复活。
 > 只用 `rg -F`（本机 `rg -E` 静默返回 0，已有门训）。
@@ -2265,7 +2265,7 @@ keywords("支付网关")                     -> ['支付网关']                
   2. 对那 6 个提交逐一判定：无误则 `git rebase -i` 补 message 声明，误删则先恢复；
   3. 确认该门退出 0 后，再把那段移到 `exit 0` 之前，
      **并在同一次改动里**验证「故意删个文件不声明 ⇒ push 被拒」。
-- **回归防护**：`scripts/ops/nt_worktree_gate_selftest.sh` 已建立「**测可达性
+- **回归防护**：`plugins/scripts/ops/nt_worktree_gate_selftest.sh` 已建立「**测可达性
   而非测逻辑**」的自测范式（临时仓库 + 真实 worktree + 跑真脚本），
   删除声明门激活时应照此范式补一条自测。
 - ⓘ 元教训：**R-DISK-8 说过「mock 全对 ≠ 分支可达」，本条是它的同型复发** ——
@@ -2274,7 +2274,7 @@ keywords("支付网关")                     -> ['支付网关']                
 
 ## 许可门**拦不住 AGPL** —— 三条独立原因（2026-10-01 源码级审计）
 
-子代理只读审计发现：`sh scripts/check-license.sh` **无法**拦住一个 AGPL 依赖。
+子代理只读审计发现：`sh plugins/scripts/check-license.sh` **无法**拦住一个 AGPL 依赖。
 ⓘ 证据是源码，不是推测：
 
 1. **依赖树被 prune**：`:78` `:89` 都带 `-name node_modules -prune` ⇒ pnpm 装的包对本门**完全不可见**；全脚本 250 行**无任何依赖清单解析**。
@@ -2345,7 +2345,7 @@ keywords("支付网关")                     -> ['支付网关']                
 著作权保护表达不保护思想（idea-expression 二分）⇒ **本身不构成许可违规**；
 但 AGPL 仓的名字挂在出货代码注释上，若被质疑是否衍生，会成为不利证据。
 
-## ✅ npm 侧许可门已落地（`scripts/check-license-js.sh`，2026-10-01）
+## ✅ npm 侧许可门已落地（`plugins/scripts/check-license-js.sh`，2026-10-01）
 
 填补上面「许可防护真空」的 npm 侧。**数据源必须在版本控制里**是关键决定：
 ⛔ `pnpm-lock.yaml` 实测**零 license 字段**（结构上无法回答许可问题），
@@ -3010,7 +3010,7 @@ impl From<crate::l2_perception::nt_world::social_access::traits::SocialAccessErr
 
 ### ⭐ 附带查出一处**门缺陷**：`--only` 与删除声明互锁死
 
-`scripts/check-commit-deletions.sh:44-56` **自己注释里已记录**该缺陷：
+`plugins/scripts/check-commit-deletions.sh:44-56` **自己注释里已记录**该缺陷：
 git 对 pre-commit **传 0 个参数**，而 `git commit --only -m` **不写** `COMMIT_EDITMSG`
 ⇒ 门回退去读**上一次**提交的消息 ⇒ 本次 `DELETION-INTENT` 永远判不出。
 
@@ -3231,9 +3231,9 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 
 ## F3 · ✅ 已完成（2026-10-08）descriptor 探活门
 
-- **落地 3 新文件**：`scripts/check-cli-plugin-descriptors.sh`（21 行壳，
+- **落地 3 新文件**：`plugins/scripts/check-cli-plugin-descriptors.sh`（21 行壳，
   ⛔ 头注必须含 `--strict` 字面量，否则 `check-gate-satisfiable.sh` 发现不到它，这层壳就没有存在理由）·
-  `scripts/ops/nt_cli_plugin_probe.py`（判据 C1–C8，**C6 fail-closed 防空转**）·
+  `plugins/scripts/ops/nt_cli_plugin_probe.py`（判据 C1–C8，**C6 fail-closed 防空转**）·
   `scripts/probes/check-cli-plugin-descriptors.sh`（注入落点是 `NEOTRIX_PLUGINS_DIR` 指向的临时目录）。
 - **登记 4 点**：`ci.yml` 的 `desktop` job（⛔ **只接 `--self-test`**，不接 live 探活 ——
   runner 上没有 `~/.config/neotrix/plugins`，接了就成 L8「报 PASS 却结构上不可能失败」的空门）·
@@ -3298,9 +3298,9 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 ## 验收清单
 
 - [x] `cargo test -p neotrix --lib external_cli_plugins` 绿（**6 passed / 0 failed**，F1 后应为 10）
-- [x] `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` rc=0（**改 `.rs` 后重跑，禁沿用旧值**）
+- [x] `python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src` rc=0（**改 `.rs` 后重跑，禁沿用旧值**）
 - [x] F3 门 `--strict` rc=0 · `--self-test` 12/12 绿 · 证伪实测 rc=1 且指名文件
-- [ ] `bash scripts/check-feature-gates.sh --quick` rc=0（⛔ 需 cargo 窗口空闲，⛔ 禁与他窗并行）
+- [ ] `bash plugins/scripts/check-feature-gates.sh --quick` rc=0（⛔ 需 cargo 窗口空闲，⛔ 禁与他窗并行）
 - [ ] 真 TTY 复核：`ntcode --agent freebuff`（F2 钉死 cwd 后，会话应落 `projects/neotrix/`）
 - [ ] F4 裁决落地（删 `InteractiveAgentCli` 前先补 3 项残余能力）
 
@@ -3327,7 +3327,7 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 
 | # | 事项 | 为什么没跑 |
 |---|---|---|
-| **P1-3** | `bash scripts/check-feature-gates.sh --quick` | 需 6 次内部 cargo check；⚠️ 期间他窗**同时**开了 `cargo test --lib` 全量 + `cargo check --all-targets`（AGENTS.md §2 明写 ⛔ 禁并行全量构建，16G 机必爆 swap）⇒ 我只排队不抢 |
+| **P1-3** | `bash plugins/scripts/check-feature-gates.sh --quick` | 需 6 次内部 cargo check；⚠️ 期间他窗**同时**开了 `cargo test --lib` 全量 + `cargo check --all-targets`（AGENTS.md §2 明写 ⛔ 禁并行全量构建，16G 机必爆 swap）⇒ 我只排队不抢 |
 | **P1-4** | `cargo test -p neotrix --lib` 全量（13,695 个） | 只跑了受影响的 5 个过滤器。⚠️ 本会话在 `nt_stdin_human.rs` / `external_cli_plugins.rs` / `ntcode.rs` 三个文件动了手，**全量回归未做** |
 | **P1-5** | `plugins/scripts/check-gate-satisfiable.sh --strict` | ⛔ 我**禁跑**了它：它会 `eval` 执行 15 个**含写操作**的探针（`cp .bak`/`sed -i`/`rm -f`）。新门已登记且壳头注含 `--strict` 字面量（**元门能发现它**），但**未实跑验证过** |
 | **P1-6** | 真 TTY 下 `ntcode --agent freebuff` 复核 F2（cwd 钉死后会话应落 `projects/neotrix/`） | 全部实测都在**无 TTY 管道**里做的。⚠️ F2 的效果**只在真 TTY 下才最终可信** |

@@ -160,12 +160,12 @@ Python 3.14 兼容）。
 因内存门 BLOCKED 未跑（他窗 `cargo test -p` 占 98% CPU，见 handoff）。待跑命令：
 
 ```sh
-sh scripts/ops/nt_mem_gate.sh; echo $?   # 非 0 不跑
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?   # 非 0 不跑
 cargo xl                                  # 最轻检查
 cargo test -p neotrix --lib nt_mcp_stdio_session
 cargo test -p neotrix --lib nt_qwen_mm_manifests
 cargo test -p neotrix --lib agent::tool
-python3 scripts/ops/nt_lock_audit.py neotrix-core/src   # 改了 .rs，必须重跑
+python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src   # 改了 .rs，必须重跑
 bash plugins/scripts/check-layer-deps.sh --strict
 ```
 
@@ -192,7 +192,7 @@ bash plugins/scripts/check-layer-deps.sh --strict
 
 | 件 | 位置 | 状态 |
 |---|---|---|
-| 一键 provision | `scripts/ops/nt_qwen_mm_setup.sh`（`setup\|check\|update`） | ✅ 本机跑通 |
+| 一键 provision | `plugins/scripts/ops/nt_qwen_mm_setup.sh`（`setup\|check\|update`） | ✅ 本机跑通 |
 | 落盘 | `~/.neotrix/qwen-mm/{src,venv,bin}`（仓外，prune 安全，删即卸载） | ✅ 48py＋venv（mcp 1.30/pydantic 2.13.5/pillow 11.3/pypdfium2/nibabel） |
 | 任务索引 | `.neotrix/task-index.json` `qwen-mm-setup`（31→32 条） | ✅ |
 | 接入 | `export PATH="$HOME/.neotrix/qwen-mm/bin:$PATH"`（或设 `QWEN_MM_PLUGINS_CHECKOUT`） | ✅ 自检 7 工具握手 |

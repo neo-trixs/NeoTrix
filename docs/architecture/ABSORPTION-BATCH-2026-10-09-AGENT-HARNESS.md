@@ -259,7 +259,7 @@ trigram VSA + bloom）**零生产消费者**，且 `EntityIndex` / `FusionEngine
 |---|---|
 | `cargo test -p neotrix --lib` | **13698 passed / 0 failed / 38 ignored** |
 | `cargo test -p neotrix-audit` | **15 passed / 0 failed** |
-| `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` | **rc=0，0 处**（改 `.rs` 后重跑，非沿用旧值） |
-| `bash scripts/check-feature-gates.sh --quick` | **rc=0 PASS** |
+| `python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src` | **rc=0，0 处**（改 `.rs` 后重跑，非沿用旧值） |
+| `bash plugins/scripts/check-feature-gates.sh --quick` | **rc=0 PASS** |
 | `cargo check -p neotrix-audit --all-targets` | 0 error |
 | `nt_mem_gate.sh` | OPEN（起构建前） |

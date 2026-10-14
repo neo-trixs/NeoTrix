@@ -73,7 +73,7 @@
 ## 验收信号（裁决完成后看这两条）
 
 ```sh
-bash scripts/ops/neobot-check-market.sh
+bash plugins/scripts/ops/neobot-check-market.sh
 ```
 
 - 「注册但从未被调用」应从 5 项降下来（随真实调用出现）

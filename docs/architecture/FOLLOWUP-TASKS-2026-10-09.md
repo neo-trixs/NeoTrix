@@ -144,7 +144,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 | ID | 任务 | 证据 | 验证命令 | 归属 |
 |---|---|---|---|---|
 | **T1** | **提交 10 份未跟踪文档**（其中 **8 份已被已跟踪文档引用 ⇒ 现在丢就是断链**） | `git status --porcelain sessions/ docs/` 的 10 个 `??`。实测引用数：`ABSORPTION-COMMIT-GATE-2026-10-09.md` **7 处**、`ABSORPTION-TRENDSHIFT-2026-10-09.md` 2、`LESSONS-2026-10-09-refusing-delivery.md` 2、`ROADMAP-ABSORPTION-NEXT-2026-10-09.md` 2、`TRENDSHIFT-ABSORPTION-PLAN-2026-10-08.md` 1、`handoff-{commit-gate,quantum-sharing,search-miss}-2026-10-09.md` 各 1；`handoff-{absorption-final,trendshift-absorb}-2026-10-09.md` 引用 0 | `for f in $(git status --porcelain sessions/ docs/ \| awk '/^\?\?/{print $2}'); do echo "$f $(rg -l --fixed-strings "$(basename $f)" --glob '*.md' . \| wc -l)"; done` | ⛔ 他窗产物，**须各属主提交**。本窗口⛔不代提（LESSONS L9：`--only` 挡不住被扫进别人的 commit） |
-| **T2** | ~~**回收 26.4G worktree**~~ ✅ **已完成**（2026-10-09） | 本窗口自建的两个取证 worktree `.worktrees/verify-0910`（24G）+ `verify-0910c`（2.4G）已 `git worktree remove --force` + `prune` 回收。复核：worktree 数 **5 → 4**，合计 27158M → **2053M** | `git worktree list` / `sh scripts/ops/nt_worktree_gate.sh check` | 本窗口 ✅ |
+| **T2** | ~~**回收 26.4G worktree**~~ ✅ **已完成**（2026-10-09） | 本窗口自建的两个取证 worktree `.worktrees/verify-0910`（24G）+ `verify-0910c`（2.4G）已 `git worktree remove --force` + `prune` 回收。复核：worktree 数 **5 → 4**，合计 27158M → **2053M** | `git worktree list` / `sh plugins/scripts/ops/nt_worktree_gate.sh check` | 本窗口 ✅ |
 
 > T1/T2 是**唯一两件「不做就持续损失」的事**。其余都可以排序延后。
 
@@ -154,7 +154,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 |---|---|---|---|
 | **T3** | 修 R2 那 2 条 NEW | `bash plugins/scripts/check-unwrap.sh --strict` ⇒ rc=0 | ⛔ 他人文件。`quantization_engine.rs:454` 建议 `if let Some(s)` |
 | **T4** | 棘轮下降 layer 基线 13 → 12 | `bash plugins/scripts/check-layer-deps.sh --update-baseline` 后 `--strict` 仍 `PASS: 0 new` | 纯棘轮，安全 |
-| **T5** | **提交或删除 3 个从未提交的门** | `git log --oneline -- scripts/ops/nt_absorption_ranked.py plugins/scripts/ops/nt_affected_gates.py scripts/ops/nt_trusted_gate.sh` 全空 | 无版本 = 无法 diff = **门本身不可审计** |
+| **T5** | **提交或删除 3 个从未提交的门** | `git log --oneline -- plugins/scripts/ops/nt_absorption_ranked.py plugins/scripts/ops/nt_affected_gates.py plugins/scripts/ops/nt_trusted_gate.sh` 全空 | 无版本 = 无法 diff = **门本身不可审计** |
 | **T6** | `check-gate-satisfiable.sh` 给每个探测加 `timeout` | 跑它一次能结束即算通过 | 见 §1.1 R4。它是唯一元门却**无法自证** |
 | **T7** | R1 `check-naming`：3 个新增无前缀文件 | `bash plugins/scripts/check-naming.sh` ⇒ 1615 ≤ baseline | 合法出路二选一：① 改名 ② 若有意为之**先改规约再改基线**（⛔ 不要直接抬基线，那是新增债） |
 | **T8** | `check-truth-surface` 须在干净检出上量 | 干净检出里跑 ⇒ 4 条 UNCOMMITTED_DEP 应消失 | 共享树口径下它**必然红**，不可解读 |
@@ -176,7 +176,7 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 
 | ID | 任务 | 证据 |
 |---|---|---|
-| **T17** | D2 Wave-3 剩 10 项逐项裁决：`spec 7`（interval 规格）+ `review 1`（`whale_interval_secs`）+ `delete 2`（`tor_crawler_interval_secs:76`、`tor_crawler_search_queries:77`） | `python3 scripts/ops/nt_d2_adjudicate.py --list`。⛔ **2 条 delete 必须逐条读码后再动** —— 该工具自证误判过 3 次（§5.3） |
+| **T17** | D2 Wave-3 剩 10 项逐项裁决：`spec 7`（interval 规格）+ `review 1`（`whale_interval_secs`）+ `delete 2`（`tor_crawler_interval_secs:76`、`tor_crawler_search_queries:77`） | `python3 plugins/scripts/ops/nt_d2_adjudicate.py --list`。⛔ **2 条 delete 必须逐条读码后再动** —— 该工具自证误判过 3 次（§5.3） |
 | **T18** | ~~`nt_governance::human_oversight` 的 `wiring_evidence` 指向已删函数~~ ✅ **已完成 2026-10-09** | `constellation` c2→c1；虚假 `wiring_evidence` 移除、改记 `wiring_note`；依据 `nt_governance/mod.rs:7-18`。复核：`nt-registry-determinism.sh` PASS（326 节点/43 边零丢失） |
 | **T19** | 4 个死 feature 取证：`anydoc` / `anyhow` / `mail` / `research` | `nt_feature_matrix.py --list` 判「零门控」。⚠️ `anyhow`/`anydoc` 很可能是**依赖转发旗标**，不是债 —— 别照删 |
 | **T20** | 278 处 TODO/FIXME（85 文件）分诊并**定 owner** | `rg -c 'TODO\|FIXME' --stats -g '*.rs'`。⚠️ 无 owner 的 TODO 等于没有 TODO |

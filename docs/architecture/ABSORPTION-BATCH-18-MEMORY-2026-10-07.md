@@ -37,7 +37,7 @@
 
 1. **`OpenViking` 是 AGPL-3.0。** 而 `neotrix-core/src/l4_emotion/nt_memory/context_fs.rs` 的文件头**自述
    「基于 OpenViking 模式」。⇒ **一个 AGPL 源的名字，已经写进了我方生产代码的注释。**
-   这是记录一致性问题（`scripts/check-license.sh` 管的就是这个），
+   这是记录一致性问题（`plugins/scripts/check-license.sh` 管的就是这个），
    **不是**「我方抄了它」—— 抄的是模式（虚拟 FS），模式不受版权保护。
    ⇒ **该做的不是删代码，是让记录说清「模式来源 + 未取代码」。**
 2. **GitHub API 匿名限流 403** ⇒ 许可核实**不能只走 API**。

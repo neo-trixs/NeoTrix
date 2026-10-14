@@ -528,7 +528,7 @@
 
 ### R-P248: Build-Surface Allowlist
 - **Source**: Safeguard Rust Supply-Chain Defence Program 2026 + gh-guard levels + cargo-vet deferred audits
-- **Rule**: Workspace `build.rs` files and `proc-macro=true` crates are inventoried (`scripts/check-build-surface.sh`, baseline: 2 benign build.rs, 0 proc-macro). Any new build.rs / proc-macro crate / `[build-dependencies]` addition requires human review + ADR. Transitive registry proc-macros go through the cargo-vet bake plan (P3). Network/download behavior in build.rs is deny-by-default (`--strict` fails on curl/wget/Command/fs-write hits).
+- **Rule**: Workspace `build.rs` files and `proc-macro=true` crates are inventoried (`plugins/scripts/check-build-surface.sh`, baseline: 2 benign build.rs, 0 proc-macro). Any new build.rs / proc-macro crate / `[build-dependencies]` addition requires human review + ADR. Transitive registry proc-macros go through the cargo-vet bake plan (P3). Network/download behavior in build.rs is deny-by-default (`--strict` fails on curl/wget/Command/fs-write hits).
 - **Rationale**: Build scripts and proc-macros are arbitrary code execution at compile time — the highest-risk surface in the Rust graph. Current surface is small and clean; the rule keeps it that way as the repo grows.
 - **Implementation**: Script landed + `make build-surface`. Current CI (deny/audit/SBOM) stays; vet init + Scorecard workflow land in P3. gh-guard Minimal→Standard→Hardened is the P3 ladder.
 
@@ -567,7 +567,7 @@
 - **Source**: Rust Fuzz Book + fuzze.rs end-to-end (2026) + Trail of Bits/RedHat cargo-fuzz SKILL + depot.dev distributed GHA fuzzing
 - **Rule**: Nightly is for `cargo fuzz` builds only — production stays stable. Harnesses stay thin (`fuzz_target!` + byte→type conversion) with an **invariant oracle** (round-trip/idempotency/order), not crash-seeking alone. First targets are parsers/decoders (`nt_io_web/api`, `tiles`, `keyframe_motion`), unsafe/FFI first once inventoried. `--sanitizer none` for pure-safe-Rust targets (2x speed). CI uses corpus cache (prefix-restore + timestamped save), matrix shards, `-merge=1` job; crashes upload as artifacts on failure only. Minimized reproducers become regression seeds.
 - **Rationale**: No `fuzz/` dir exists (measured); safe Rust still panics/overflows/violates invariants — fuzzers find these in minutes (fuzze.rs: first crash < 5 min on a URL parser). gh-guard rates fuzz as Hardened level; this rule is the bake path there.
-- **Implementation**: Readiness probe `scripts/check-fuzz-ready.sh` (baseline 1/4: nightly ok) + `make fuzz`. `cargo fuzz init` + first harness + seed corpus land in P3; crash→`tmin`→fix→seed is the mandatory loop.
+- **Implementation**: Readiness probe `plugins/scripts/check-fuzz-ready.sh` (baseline 1/4: nightly ok) + `make fuzz`. `cargo fuzz init` + first harness + seed corpus land in P3; crash→`tmin`→fix→seed is the mandatory loop.
 
 ---
 

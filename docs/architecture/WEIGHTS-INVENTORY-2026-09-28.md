@@ -2,7 +2,7 @@
 
 > `models/` 被 `.gitignore` 的 `models/*` 整条拦着，git 保护不到。
 > 本文 + `WEIGHTS-MANIFEST.sha256` 是**唯一**记录「盘上有什么、什么版本、损坏没有」的地方。
-> 工具：`scripts/ops/nt_weights_manifest.sh {write|verify|backup|restore|status}`
+> 工具：`plugins/scripts/ops/nt_weights_manifest.sh {write|verify|backup|restore|status}`
 
 ## 为什么按两类处置，而不是「备份 4.2G」
 
@@ -42,8 +42,8 @@ cp ~/Downloads/Neo/weights-backup/training-20260928.tar.gz* /Volumes/NeoTrixBrai
 还原：
 
 ```bash
-bash scripts/ops/nt_weights_manifest.sh restore ~/Downloads/Neo/weights-backup/training-20260928.tar.gz
-bash scripts/ops/nt_weights_manifest.sh verify
+bash plugins/scripts/ops/nt_weights_manifest.sh restore ~/Downloads/Neo/weights-backup/training-20260928.tar.gz
+bash plugins/scripts/ops/nt_weights_manifest.sh verify
 ```
 
 `restore` 会先校验备份自身 sha256，不符即拒还原。
@@ -61,7 +61,7 @@ bash scripts/ops/nt_weights_manifest.sh verify
 复算：
 
 ```bash
-bash scripts/ops/nt_weights_manifest.sh provenance
+bash plugins/scripts/ops/nt_weights_manifest.sh provenance
 ```
 
 ### 两种校验口径，不可混用
@@ -130,7 +130,7 @@ sha256 177130464c7d…     ← 与本地不同
 
 
 ```bash
-bash scripts/ops/nt_weights_manifest.sh verify
+bash plugins/scripts/ops/nt_weights_manifest.sh verify
 ```
 
 对全部 58 项算 SHA-256 并比对清单，约 11 秒（4.5G，SSD）。

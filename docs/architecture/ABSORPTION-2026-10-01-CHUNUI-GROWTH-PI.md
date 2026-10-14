@@ -31,7 +31,7 @@
 
 | 维度 | pi | 本仓 | 结论 |
 |---|---|---|---|
-| 供应链检查 | 预防 + 检测 | `scripts/check-supply-iocs.sh` | ⚠️ 仅**检测** |
+| 供应链检查 | 预防 + 检测 | `plugins/scripts/check-supply-iocs.sh` | ⚠️ 仅**检测** |
 | 扫描面 | JS lockfile | **仅 `Cargo.lock`** | ❌ 前端完全无覆盖 |
 | 冷却期 | `min-release-age=2` | 无（无 `.npmrc`） | ❌ 缺 |
 | 精确锁定 | `save-exact=true` | `frontend/` 恰好合规 / `neobot-ui/` 6 处宽松 | ⚠️ 不一致 |
@@ -122,12 +122,12 @@ npm error Cannot read properties of null (reading 'matches')
 | 设施 | 已有能力 | 为什么不闭合 |
 |---|---|---|
 | `nt_mem_gate.sh` | 报内存是否够 | 只报告，**不串行**。「内存够」≠「没人在编译」 |
-| `scripts/wait-for-cargo.sh` | `pgrep` 等 cargo 空闲 | 「**检查后再执行**」⇒ 竞态窗口：两窗口可同时通过检查再同时开跑 |
+| `plugins/scripts/wait-for-cargo.sh` | `pgrep` 等 cargo 空闲 | 「**检查后再执行**」⇒ 竞态窗口：两窗口可同时通过检查再同时开跑 |
 
 ⇒ `nt_build_lock.sh` 用**原子 `mkdir`** 把「检查 + 占位」合成一步，**闭合该窗口**。
 是**叠加，不是取代**。
 
-### 落地：`scripts/ops/nt_build_lock.sh` + `nt_build_lock_selftest.sh`
+### 落地：`plugins/scripts/ops/nt_build_lock.sh` + `nt_build_lock_selftest.sh`
 
 * 不用 `flock`：macOS 默认无，BSD/GNU 语义不同 ⇒ 改用 POSIX 原子的 `mkdir`
 * 带 PID + 时间戳：持有者已死 / 超龄（默认 30min）自动回收

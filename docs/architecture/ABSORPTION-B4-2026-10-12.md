@@ -60,7 +60,7 @@ LMCache 的**增量在存储维度**：
 > ⛔ **R-P79 警告（无截断枚举实证）**：`KVCacheOptimizer` 在自身文件外**零调用**
 > （全仓 `rg` 仅命中定义文件自身）；`nt_io_inference/` **整个模块 3383 行零跨模块消费者**
 > （`rg 'nt_io_inference::'` 模块外无命中），仅有的 2 处跨文件提及都是**文档注释里的类比**
-> （`monitor.rs:58`、`salience.rs:71`）。`scripts/security-wiring-baseline.txt:218` 早已记录
+> （`monitor.rs:58`、`salience.rs:71`）。`plugins/scripts/security-wiring-baseline.txt:218` 早已记录
 > 同文件 `_SchedulePolicy` 为 `ZERO_CONSUMER`。
 > ⇒ **本次是「强化一个自身无消费者的节点」**，按 2026-10-09 教训记为 design reference，
 > **不强接**（强接只会制造新的零读点）。
@@ -201,7 +201,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 
 ### 5.3 ③ 白名单双向棘轮 —— 已执行并实证
 
-查到对应物 `scripts/ops/nt_security_wiring.py`（1446 行），其棘轮**是单向的**：
+查到对应物 `plugins/scripts/ops/nt_security_wiring.py`（1446 行），其棘轮**是单向的**：
 
 | 方向 | 原行为 | 证据 |
 |---|---|---|
@@ -239,7 +239,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
   **在浏览器页面内运行**的注入函数（用 `getComputedStyle`、`<canvas>` + `getImageData` 读回颜色）。
   ⇒ 13 条规则**不能**单独抽成一个静态脚本，它依赖 Chrome 注入 + 临时 HTTP 服务这套外壳。
   （子代理给的 `shoot.mjs:567` 引用**已逐字核实为准确**。）
-- 我方 `scripts/ops/nt_check_visual.mjs`(364 行) **已具备同一套 CDP 机制**
+- 我方 `plugins/scripts/ops/nt_check_visual.mjs`(364 行) **已具备同一套 CDP 机制**
   （`/usr/bin/chromium` + `Runtime.evaluate` + `getComputedStyle`/`getBoundingClientRect` 注入探针），
   但它的 3 条规则**硬绑 neobot 的 DOM 选择器**（`.nb-shell` / `[data-testid=neobot-root]` / 会话行高），
   **不是通用页面门**。

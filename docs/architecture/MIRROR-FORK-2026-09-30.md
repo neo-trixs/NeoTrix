@@ -30,7 +30,7 @@ neotrix_types[dbe0] core::nt_core_walsh::new          → types 的 nt_core_e8
 
 ## 3. 规模【实测】
 
-`scripts/ops/nt_mirror_scan.py`（按**模块名**跨 crate 配对 + 函数体归一化比对）：
+`plugins/scripts/ops/nt_mirror_scan.py`（按**模块名**跨 crate 配对 + 函数体归一化比对）：
 
 | 指标 | 值 |
 |---|---|
@@ -209,7 +209,7 @@ types 不能反向依赖 core，所以唯一出路是**把被用到的那些函�
 ① types 侧 pub 名是否为 core 的子集；② 那些独有名字**外部有没有人用**。
 
 **每片的验证序列（不变）**
-1. `python3 scripts/ops/nt_mirror_scan.py --min-overlap 0.5` 冻结清单
+1. `python3 plugins/scripts/ops/nt_mirror_scan.py --min-overlap 0.5` 冻结清单
 2. 逐模块取证：① types 独有 pub 名是否为 0 ② 内部是否有**真实使用**（非 `pub use`）
 3. 改完 `cargo check --workspace` 必须 0 error
 4. `cargo test -p neotrix --lib` + `cargo test -p neotrix-types --lib`，
@@ -224,9 +224,9 @@ types 不能反向依赖 core，所以唯一出路是**把被用到的那些函�
 ## 6. 复跑清单
 
 ```assert
-file:scripts/ops/nt_mirror_scan.py                      # 跨 crate 模块级镜像审计
-cmd:python3 scripts/ops/nt_mirror_scan.py selftest      # 自证 4 例（含 2 例证伪）
-cmd:python3 scripts/ops/nt_mirror_scan.py --min-overlap 0.5   # 清单可复跑（数字见 §3）
+file:plugins/scripts/ops/nt_mirror_scan.py                      # 跨 crate 模块级镜像审计
+cmd:python3 plugins/scripts/ops/nt_mirror_scan.py selftest      # 自证 4 例（含 2 例证伪）
+cmd:python3 plugins/scripts/ops/nt_mirror_scan.py --min-overlap 0.5   # 清单可复跑（数字见 §3）
 ```
 
 ⚠️ 本文件**不含**删除断言 —— 因为删除尚未发生。

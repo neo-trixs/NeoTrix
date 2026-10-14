@@ -48,7 +48,7 @@ clippy **新增/改动行 0**（27 条全在未触碰的旧代码）。
 
 `rustc` 占 3.5GB 编 `neotrix-core` 时全程禁 cargo / npm，只做静态分析与文档：
 - 关验证缺口「前端 invoke 键名 vs Rust 形参名没人守」→ 新增
-  `scripts/ops/nt_ipc_keys.py`（纯标准库，`--self-test` 60/60），实测声明 97 /
+  `plugins/scripts/ops/nt_ipc_keys.py`（纯标准库，`--self-test` 60/60），实测声明 97 /
   注册 97 / 零错配；接成 `nt_smoke.sh` 第 6 步。**仍不覆盖**：只到键名不到类型，
   只到静态不到运行时。
 - 订正 R-P199 引用（见上「台账归属」）。

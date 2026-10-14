@@ -172,5 +172,5 @@ rg -n 'register_dispatcher' --iglob '*.rs' -g '!**/tests/**' \
    -g '!crates/nt-core-capability-tree/**'          # Table 消费者 + 唯一种植点
 rg -n 'spine::(global_spine|with_spine)' --iglob '*.rs' \
    -g '!**/tests/**' -g '!crates/nt-core-capability-tree/**'   # ⇒ 零命中
-python3 scripts/ops/nt_unwired_check.py | rg 'project_tools|compose_chain'
+python3 plugins/scripts/ops/nt_unwired_check.py | rg 'project_tools|compose_chain'
 ```

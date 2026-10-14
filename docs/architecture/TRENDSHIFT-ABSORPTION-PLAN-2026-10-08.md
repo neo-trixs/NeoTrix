@@ -46,19 +46,19 @@
 前置闸（任一失败停工）：
 
 ```sh
-sh scripts/ops/nt_mem_gate.sh; echo $?                 # 非 0 禁
-python3 scripts/ops/nt_lock_audit.py neotrix-core/src  # 0 条才继续
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?                 # 非 0 禁
+python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src  # 0 条才继续
 ```
 
 | 步 | 命令 | 说明 |
 |---|---|---|
 | 1 | `python3 plugins/scripts/ops/nt_mapgen.py` | 重建 `.project-map/codemap.json`（15MB 全域索引） |
 | 2 | `python3 plugins/scripts/ops/nt_topology.py` | 重写 `docs/architecture/CODE-TOPOLOGY.md`（四维拓扑） |
-| 3 | `python3 scripts/ops/nt_map_reconcile.py` | 断言核对（35 条不得 violated） |
-| 4 | `bash scripts/ops/nt-registry-determinism.sh` | 能力注册 5 进程逐字节一致 |
-| 5 | `bash scripts/check-feature-gates.sh --quick` | feature 门控 |
+| 3 | `python3 plugins/scripts/ops/nt_map_reconcile.py` | 断言核对（35 条不得 violated） |
+| 4 | `bash plugins/scripts/ops/nt-registry-determinism.sh` | 能力注册 5 进程逐字节一致 |
+| 5 | `bash plugins/scripts/check-feature-gates.sh --quick` | feature 门控 |
 | 6 | `bash plugins/scripts/check-layer-deps.sh --strict` | 层依赖（13 known 基线） |
-| 7 | 边表重抽取（仅在源码改动时） | `python3 scripts/ops/nt_calledges.py --crate <dir>`（~30min，低频） |
+| 7 | 边表重抽取（仅在源码改动时） | `python3 plugins/scripts/ops/nt_calledges.py --crate <dir>`（~30min，低频） |
 
 ⛔ 本轮（2026-10-08）只做 1–6：本批次零源码改动（仅 KB/文档），边表 mtime 仍新 ⇒ 跳过 7。
 

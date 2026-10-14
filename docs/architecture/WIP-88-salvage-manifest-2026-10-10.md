@@ -43,7 +43,7 @@ tar -xzf .neotrix/worktree-salvage/2026-10-10/untracked-files.tar.gz
 | `neotrix-core/src/entry/mod.rs` | 54 |
 | `neotrix-core/src/l5_cognition/mod.rs` | 54 |
 | `neotrix-core/src/l1_action/nt_act/nt_act_trade/mod.rs` | 54 |
-| `scripts/ops/nt_worktree_gate.sh` | 49 |
+| `plugins/scripts/ops/nt_worktree_gate.sh` | 49 |
 | `crates/neotrix-types/Cargo.toml` | 34 |
 
 ⇒ 提及数**不能**当归属证据。对这些文件，任何「按 handoff 归类后再提交」的做法

@@ -82,9 +82,9 @@
 
 | | |
 |---|---|
-| **做了什么** | 删 `ci.yml` 的 `frontend-tests`/`frontend-coverage`/`frontend-build`/`e2e`（指向 `.gitignore:136` 整目录忽略的 `neocodex-frontend/`，0 跟踪）+ 整个 `docs-deploy.yml`（`docs/package.json` 已于 `477bf669` 删除）；新建 `scripts/check-ci-refs.sh` 并接入 `ci.yml` |
+| **做了什么** | 删 `ci.yml` 的 `frontend-tests`/`frontend-coverage`/`frontend-build`/`e2e`（指向 `.gitignore:136` 整目录忽略的 `neocodex-frontend/`，0 跟踪）+ 整个 `docs-deploy.yml`（`docs/package.json` 已于 `477bf669` 删除）；新建 `plugins/scripts/check-ci-refs.sh` 并接入 `ci.yml` |
 | **验收** | 干净树 `--strict`=0；注入幻影 job 后 `--strict`=1 且指名行号。**双向验过** |
-| **复核命令** | `bash scripts/check-ci-refs.sh --strict; echo $?` |
+| **复核命令** | `bash plugins/scripts/check-ci-refs.sh --strict; echo $?` |
 
 ### ✅ A2 · N-2 未编译代码可见（**本轮完成**，处置待裁决）
 
@@ -100,12 +100,12 @@
 
 | | |
 |---|---|
-| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**）· 消费方 `ci.yml` `test` job |
+| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `plugins/scripts/test-failures-baseline.txt`（**实测 0 字节**）· 消费方 `ci.yml` `test` job |
 | **为什么是 P0** | `handoff-20260928-consolidated §3 T1` 写「账本已无 flaky，技术上可拦」—— 那**以账本有内容为前提**。空账本 + `--strict` = **零容忍**，而 `consolidated §1` 自己记录「57 条失败（37 条在主工作树已修好、只是从未入库）」⇒ **现在开 `--strict` 会立刻红** |
 | **行业教训** | `cline`（69.5k★）：3 层 eval 框架（`pass@k` **和** `pass^k` / `FLAKY` 一等态 / 失败分类器带 issue 链接）→ CI 被 `removed`、smoke `disabled`、`benchmarks/tool-precision/DEPRECATED.md`。**测量基础设施被一次重构孤儿化，没有任何东西会告诉你** |
 | **动作** | ① 从**干净检出**实测填充（**不是主工作树** —— `LESSONS-20260928-fresh-checkout`）② 非空门证明 |
 | **验收** | 干净检出 `--strict`=0；注入一条失败测试后 `--strict`=1 且指名该测试 |
-| **回滚** | `git checkout -- scripts/test-failures-baseline.txt` |
+| **回滚** | `git checkout -- plugins/scripts/test-failures-baseline.txt` |
 
 ### ⬜ A4 · N-5 claims 数字追溯（`kev/scripts/verify_claims.py`）
 
@@ -289,7 +289,7 @@ stat -f "%Sm %N" <要改的文件>
 git status --porcelain <要改的文件>
 
 # 闸 2：内存（非 0 禁止起构建）
-sh scripts/ops/nt_mem_gate.sh; echo $?
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?
 
 # 闸 3：干净检出可构建（脏树不是合法 oracle —— LESSONS-20260928-fresh-checkout）
 git worktree add --detach /tmp/ntx HEAD
@@ -303,7 +303,7 @@ git worktree add --detach /tmp/ntx HEAD
 
 ```bash
 # 已完成项
-bash scripts/check-ci-refs.sh --strict; echo $?              # 期望 0
+bash plugins/scripts/check-ci-refs.sh --strict; echo $?              # 期望 0
 bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'     # 期望 UNDECLARED:0 UNREACHABLE:0
 
 # 状态实测
@@ -311,7 +311,7 @@ grep -rn "pub struct CapabilityRegistry" neotrix-core/src crates | wc -l   # 1
 grep -rn "pub struct ToolRegistry" neotrix-core/src crates | wc -l         # 3
 grep -rn "pub struct SkillRegistry" neotrix-core/src crates | wc -l        # 4
 grep -vc '^#' plugins/scripts/layer-deps-baseline.txt                            # 101
-wc -c scripts/test-failures-baseline.txt                                 # 0  ← A3 的对象
+wc -c plugins/scripts/test-failures-baseline.txt                                 # 0  ← A3 的对象
 sed -n '14,21p' neotrix-core/src/l1_action/nt_io/nt_io_provider/common/egress_types.rs
 grep -c "protocolVersion" neotrix-core/src/agent.rs                      # 0  ← C6 的对象
 md5 -q .neotrix/capability_registry.json .neotrix/capability_overrides.json  # 相同 ⇒ B4 的隐患

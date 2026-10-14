@@ -175,7 +175,7 @@ README 能力表里其余每一行都需要**本仓明令禁止的外部工具�
 | 单元测试 | `cargo test -p neotrix --lib` | 见提交说明 |
 | 编译（lib+bin） | `cargo check -p neotrix --lib --bins` | 见提交说明 |
 | 层依赖 | `bash plugins/scripts/check-layer-deps.sh --strict` | 见提交说明 |
-| 锁审计 | `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` | 见提交说明 |
+| 锁审计 | `python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src` | 见提交说明 |
 | 晶体插件 | `bash plugins/scripts/check-crystal-plugins.sh --strict` | 见提交说明 |
 
 ⛔ 本次刻意**新增并证明非空洞**的判据（见提交说明「复核」一节）：

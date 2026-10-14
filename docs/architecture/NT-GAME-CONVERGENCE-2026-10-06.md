@@ -217,7 +217,7 @@ Rust 只送逻辑位置。这是 1,563 → 124 B 的核心原因。
 **编译不过** ⇒ 消费者表有洞。
 
 基线用本仓既有的 `plugins/scripts/check-test-baseline.sh`（只读模式）取，
-⛔ **不要手改** `scripts/test-failures-baseline.txt`。
+⛔ **不要手改** `plugins/scripts/test-failures-baseline.txt`。
 
 ---
 

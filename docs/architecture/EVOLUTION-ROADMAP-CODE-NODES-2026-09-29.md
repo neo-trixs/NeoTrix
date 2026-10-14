@@ -36,7 +36,7 @@
 | **为什么是 P0** | 这 4 个 job 在**任何干净检出上必然失败**（`npm ci` 在不存在的工作目录）。它们不是"偶尔红"，是**恒红** |
 | **更深的问题** | 这就是 `awesome-dsh-plugin` 记的真实事故：*"A gate that dies before posting is indistinguishable from one that never needed to run."* 本仓已经**有**这个前例 —— 提交 `3edf3be7`「发布链路: 移除幻影CSS门禁 (脚本不存在, 构建恒失败)」修的是同一类。**这次是 CI 层复发** |
 | **动作** | ① 删掉这 4 个 job（前端已归档，无可测对象）<br>② **加一条自检**：任何 job 的 `working-directory` 指向的路径若不在 `git ls-files` 覆盖范围内 ⇒ 该 job **必须在同一文件里被标注为 `if: false` 并附理由**，否则 `check-ci-refs.sh` 报错 |
-| **验收（可执行）** | 新门 `scripts/check-ci-refs.sh`：`exit 0`；且**故意**把一个 job 的 working-directory 改成 `does-not-exist/` 后必须 `exit 1` 并指名该行号（**非空门证明** —— 见 `LESSONS-20260928` 的「非空门回归」） |
+| **验收（可执行）** | 新门 `plugins/scripts/check-ci-refs.sh`：`exit 0`；且**故意**把一个 job 的 working-directory 改成 `does-not-exist/` 后必须 `exit 1` 并指名该行号（**非空门证明** —— 见 `LESSONS-20260928` 的「非空门回归」） |
 | **纪律** | ⛔ 不要为了让 CI 变绿而把目录加进 `.gitignore` 之外或建空目录占位 —— 那是把症状变成谎言 |
 
 ## N-2 🔴 P0 212 个 `.rs` 从不被任何 target 编译
@@ -57,8 +57,8 @@
 
 | | |
 |---|---|
-| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**，`wc -l` = 0）<br>消费方 `.github/workflows/ci.yml:65` |
-| **实测** | `wc -l scripts/truth-surface-baseline.txt` = 22（`test-failures-baseline.txt` 同样 0 字节，`ls -la` 确认） |
+| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `plugins/scripts/test-failures-baseline.txt`（**实测 0 字节**，`wc -l` = 0）<br>消费方 `.github/workflows/ci.yml:65` |
+| **实测** | `wc -l plugins/scripts/truth-surface-baseline.txt` = 22（`test-failures-baseline.txt` 同样 0 字节，`ls -la` 确认） |
 | **为什么是 P0** | `handoff-20260928-consolidated §3 T1` 写「账本已无 flaky，技术上可拦」—— **那是以"账本有内容"为前提的**。空账本下 `--strict` 的语义是「**零容忍**」，而 `consolidated §1` 自己记录了「57 条失败（其中 37 条在主工作树已修好、只是从未入库）」。⇒ **现在把 `--strict` 打开，CI 会立刻因 57 条已修但未入库的失败而红** |
 | **更深的问题（cline 的教训）** | `cline` 的 eval 框架是本轮见过最完整的（3 层 / `pass@k` **和** `pass^k` / `FLAKY` 一等态 / 失败分类器带 issue 链接），然后 `evals/ARCHITECTURE.md` 自陈 CI 被 `removed`、smoke `disabled`、`benchmarks/tool-precision/DEPRECATED.md`。**测量基础设施被一次重构孤儿化，而没有任何东西会告诉你** |
 | **动作** | ① 账本从**干净检出**实测填充（不是主工作树 —— 见 `LESSONS-20260928-fresh-checkout`）<br>② 加**非空门证明**：临时引入一条失败测试 ⇒ 门必须红且指名该测试 |

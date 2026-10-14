@@ -477,7 +477,7 @@ if let Ok(mut file) = OpenOptions::new()..open(&path) {          // ① 打开�
 ⇒ 我的 grep 按**行内容**过滤、没看**模块归属**。
 **裸 grep 的命中不构成证据** —— 本轮第 3、4 次靠读代码才站得住。
 
-### ✅ P0.5-b 分诊工具化：`scripts/ops/nt_ok_audit.py`（2026-10-06）
+### ✅ P0.5-b 分诊工具化：`plugins/scripts/ops/nt_ok_audit.py`（2026-10-06）
 
 人工 grep 分诊连错两次的根因是「按**行内容**过滤、没看**模块归属**」，
 故把分诊**变成工具**：

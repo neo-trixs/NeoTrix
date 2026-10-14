@@ -605,7 +605,7 @@ msg_0 逐字节一致 —— 到这一步才确认 oracle 本身可信；② 再
 提交落账、working tree 不再提示 pending —— **凭空消失且无迹可寻**。
 
 ⇒ **防复发靠机制不靠纪律**：任何 staged 删除必须在 message 写
-`DELETION-INTENT: <path>`（`scripts/check-commit-deletions.sh`，
+`DELETION-INTENT: <path>`（`plugins/scripts/check-commit-deletions.sh`，
 挂 pre-commit；`check-push-deletions.sh` 做 pre-push 兜底）。
 **声明这个动作本身就是防护** —— 写不出就得去看一眼删了什么。
 配套纪律：提交前 `git diff --cached --name-only` 核对清单归属。

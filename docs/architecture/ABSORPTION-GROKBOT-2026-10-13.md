@@ -140,7 +140,7 @@ REA 静态解析（`nt_reabin --json`，本机实跑，conf 0.92 `runtime_verifi
 | 安装体动态 | `ps/lsof/codesign/plutil/otool` | §1 表格全体有命令出处 |
 | 三源码 grounding | 逐文件 `Read`（见 §1 实际读清单） | 许可 + 机制双落实，无关键词猜 |
 | 代码熔炼 | `human_approval.rs`（干净文件，他窗未碰，mtime 远超 10min） | **待实施**（他窗 `cargo test … binary_analyzer` 编译中，禁并行构建/编辑期编译，见 §7） |
-| 锁审计 | `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` | 改 `.rs` 后重跑（待实施后） |
+| 锁审计 | `python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src` | 改 `.rs` 后重跑（待实施后） |
 
 ---
 

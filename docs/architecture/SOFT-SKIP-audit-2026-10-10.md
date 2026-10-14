@@ -153,11 +153,11 @@ $ ls huggingface-candle/candle-transformers/src/models/*.rs | wc -l  -> 125
 ```console
 $ find neotrix-core/src/l5_cognition/nt_mind/mind_modules -name '*.rs' | wc -l   -> 24
 $ # A) 只给目录（build/ 被剪掉）
-$ python3 scripts/ops/nt_docclaims.py --json --no-call-sites <mind_modules>
+$ python3 plugins/scripts/ops/nt_docclaims.py --json --no-call-sites <mind_modules>
     rc=0   files_scanned = 21   doc_blocks = 272   findings under build/ = 0
 $ # B) 同一棵树 + 3 个 build/*.rs 当显式文件根
 $ #    （iter_source_files 的 is_file() 分支在 SKIP_DIRS 检查**之前**yield）
-$ python3 scripts/ops/nt_docclaims.py --json --no-call-sites <mind_modules> <...>/build/gasp.rs <...>/build/build_runner.rs <...>/build/mod.rs
+$ python3 plugins/scripts/ops/nt_docclaims.py --json --no-call-sites <mind_modules> <...>/build/gasp.rs <...>/build/build_runner.rs <...>/build/mod.rs
     rc=0   files_scanned = 24   doc_blocks = 300   findings under build/ = 6
 ```
 

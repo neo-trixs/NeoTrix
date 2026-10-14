@@ -99,7 +99,7 @@ Ask 消费者即 headless ask→deny + G3 复活。顺序不可反（先翻默�
 1. **trendshift 榜单全量未取得**：`/weekly` `/monthly` `/yearly` `/topics/<t>` 均为 Next.js
    SSR 空壳（`animate-pulse` 占位），无内嵌项目数据；仅首页 featured 5 项可读。
    ⇒ 本批只熔炼了用户点名的两个仓库 + 后续追加 URL，**未覆盖榜单全量**。
-2. **门脚本缺失**：`scripts/ops/nt_lock_audit.py` 与 `scripts/check-license.sh` 在本工作树
+2. **门脚本缺失**：`plugins/scripts/ops/nt_lock_audit.py` 与 `plugins/scripts/check-license.sh` 在本工作树
    `glob` 零命中（可能在他窗未提交改动中或已迁移）⇒ 锁审计与许可门**未跑**，
    本批许可判定依据 GitHub API `license.spdx_id` 字段（egui=apache-2.0、
    Qu1cksc0pe=gpl-3.0、BruteForceAI=NOASSERTION/Non-Commercial、其余=mit）。

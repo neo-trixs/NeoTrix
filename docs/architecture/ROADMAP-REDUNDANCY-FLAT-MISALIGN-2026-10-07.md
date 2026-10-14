@@ -279,7 +279,7 @@
 
 ⭐ **不抄工具，抄判据。** 外部 Rust 重复检测器（`find-dup-defs` / `cargo-dupes` /
 `dupehound` / `cddm` / `reDUP`）的**实现**我方不需要 —— 我方已有
-`scripts/ops/nt_dup_types.py`。但它们**默认开启的检测层**暴露了我方判据的盲区：
+`plugins/scripts/ops/nt_dup_types.py`。但它们**默认开启的检测层**暴露了我方判据的盲区：
 
 | 检测层 | 外部做法 | 我方现状 |
 |---|---|---|
@@ -319,7 +319,7 @@
 
 | 外部判据 | 落既有骨架 | 状态 |
 |---|---|---|
-| Type-2/3 重复检测 | `scripts/ops/nt_dup_types.py`（改分组键，**不改架构**） | 📋 intake（需配阈值校准） |
+| Type-2/3 重复检测 | `plugins/scripts/ops/nt_dup_types.py`（改分组键，**不改架构**） | 📋 intake（需配阈值校准） |
 | 抽象粒度 MDL 判据 | **D-16 最短描述公理**（本仓已立，`NEOTRIX-MASTER-BLUEPRINT.md` §20） | ✅ **强化**，已上位 |
 | 码长口径 = **token 数**（`0707.4166` 实测 token 数对重命名/注释/空白不变） | `nt_output_distill.rs` / `context_mgmt.rs` 已有 `token_count` | ✅ **已有**，D-16 的「两项同时报」有了具体口径 |
 | 域熵 `H` 估复用上限 | ⛔ **我方无 Shannon 度量**（实测 `shannon|entropy_bits` 仅 2 处无关命中） | 📋 intake —— 且**不应先做**：D-16 才是它的前提 |

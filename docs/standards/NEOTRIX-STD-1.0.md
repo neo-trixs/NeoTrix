@@ -148,7 +148,7 @@ enforce the spirit; both leave records. No silent overrides, ever.
   [Verify: R-P235 check + CI] ← R-P235/graphify testing
 - **NTS-C06** Fuzz campaign. Parsers/decoders first; thin harness + invariant oracle;
   nightly for fuzz builds only; corpus cached in CI; minimized repros become seeds.
-  [Verify: `scripts/check-fuzz-ready.sh` + P3 campaign] ← R-P253
+  [Verify: `plugins/scripts/check-fuzz-ready.sh` + P3 campaign] ← R-P253
 - **NTS-C07** Module docs cannot drift. Every `nt_*.rs` MUST open with `//!` docs;
   documented symbols MUST exist (CI imports them); baseline 111 → 0 then `--strict`.
   [Verify: `plugins/scripts/check-doc-drift.sh`] ← R-P232/R-P236
@@ -216,7 +216,7 @@ G5 security → G6 integration → G7 perf → G8 docs. Red upstream stops the l
   terminate on first violation. [Verify: escape tests] ← R-P169
 - **NTS-E05** Build-surface allowlist. New `build.rs` / `proc-macro=true` /
   `[build-dependencies]` MUST have human review + ADR; build.rs MUST NOT fetch
-  from network (strict-gated). [Verify: `scripts/check-build-surface.sh`] ← R-P248
+  from network (strict-gated). [Verify: `plugins/scripts/check-build-surface.sh`] ← R-P248
 - **NTS-E06** Audit ratchet. cargo-vet deferred audits + exceptions that shrink over
   time; SBOM per release; SLSA/Scorecard/Trusted-Publishing climb in P3.
   [Verify: vet metadata + SBOM artifact] ← R2/C + R-P248

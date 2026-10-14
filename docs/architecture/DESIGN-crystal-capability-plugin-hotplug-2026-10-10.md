@@ -323,7 +323,7 @@ fn dispatch(&self, cap: &str, input: serde_json::Value)
 **P5 —— 代理契约门（完成，替代原「五关门」）**
 
 原五关门里 2/5 是运行时判据、静态验不了，且 F1/F2/F4 已改判 ⇒ 收敛为
-**`scripts/check-capability-proxy-gate.sh`**：守「服务端 ⇄ 客户端 ⇄ 可见面」
+**`plugins/scripts/check-capability-proxy-gate.sh`**：守「服务端 ⇄ 客户端 ⇄ 可见面」
 五项接线契约（A1 端点 / A2 客户端入口 / **A3 `Ok(None)` 分支真调代理** /
  A4 双侧 `dispatchable_now` / A5 非 2xx 读 body）。
 
@@ -336,9 +336,9 @@ fn dispatch(&self, cap: &str, input: serde_json::Value)
 |---|---|---|
 | `cargo test -p neotrix-neobot --lib` | 692 passed / 0 failed | 2026-10-10 |
 | `cargo check -p neotrix --all-targets` | rc=0 | 2026-10-10 |
-| `python3 scripts/ops/nt_lock_audit.py neotrix-core/src` | rc=0，可疑 0 | 2026-10-10 |
-| `bash scripts/check-feature-gates.sh --quick` | rc=0 PASS | 2026-10-10 |
-| `bash scripts/check-capability-proxy-gate.sh` | rc=0 PASS(5/5)，**破坏 A3 转红已证** | 2026-10-10 |
+| `python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src` | rc=0，可疑 0 | 2026-10-10 |
+| `bash plugins/scripts/check-feature-gates.sh --quick` | rc=0 PASS | 2026-10-10 |
+| `bash plugins/scripts/check-capability-proxy-gate.sh` | rc=0 PASS(5/5)，**破坏 A3 转红已证** | 2026-10-10 |
 
 ---
 

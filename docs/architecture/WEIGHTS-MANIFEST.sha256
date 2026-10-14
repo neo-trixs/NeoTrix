@@ -4,11 +4,11 @@
 # models/ 被 .gitignore 的 'models/*' 整条拦着, git 保护不到。
 # 本清单是**唯一**记录「盘上有什么、什么版本、损坏没有」的地方。
 #
-# 三类处置（见 scripts/ops/nt_weights_manifest.sh 文件头）:
+# 三类处置（见 plugins/scripts/ops/nt_weights_manifest.sh 文件头）:
 #   [R] 可再生  可从 HF 按下方来源重新下载, 不备份
 #   [I] 不可再生 训练产物, 已 gzip 备份 (verify 不含它们的大小比对)
 #
-# 校验: bash scripts/ops/nt_weights_manifest.sh verify
+# 校验: bash plugins/scripts/ops/nt_weights_manifest.sh verify
 
 # ─── [R] 可再生权重 ───
 # 来源见 docs/architecture/WEIGHTS-INVENTORY-2026-09-28.md

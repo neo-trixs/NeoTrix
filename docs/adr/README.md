@@ -17,7 +17,7 @@
 | [0005](0005-seal-threat-model-skeleton.md) | SEAL 威胁模型骨架 | proposed | 2026-09-22 | SIM-42 |
 | [0006](0006-decision-landing-anchor.md) | 决策落地必须锚在可验产物上（ADR 落地面） | accepted | 2026-10-12 | SIM-54 |
 
-> ⚠️ **索引是门的一部分**：`scripts/ops/check_adr_landing.py` 判定每篇 ADR 都必须在
+> ⚠️ **索引是门的一部分**：`plugins/scripts/ops/check_adr_landing.py` 判定每篇 ADR 都必须在
 > 上面出现（否则按索引找它的读者读不到它的状态）。新增 ADR 请同时加这一行。
 >
 > ⚠️ **本表不是落地证明**：`0004` / `0005` 仍是 `proposed` 且 `decision-makers`
@@ -40,6 +40,6 @@
    熔炼自 `canmi21/rfcs` `process/2026-1011-12-planning-in-rfcs` 的
    「landed RFC names at least one commit, and each is checked to exist」——
    见 `docs/architecture/ABSORPTION-DREAM-2026-10-12.md` 的取材与许可记录。
-   门：`bash scripts/ops/check_adr_landing.py`（自带 `--selftest`）。
+   门：`bash plugins/scripts/ops/check_adr_landing.py`（自带 `--selftest`）。
 7. **引用只走 ADR 号**（`ADR-0004`），不写文件路径 —— 文件改名/拆分会连带打断引用。
    同一原则见 `AGENTS.md`「按章节名引用，⛔不用行号」。

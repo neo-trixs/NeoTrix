@@ -89,7 +89,7 @@
 ```bash
 git ls-files apps/neobot-desktop | wc -l                              # 76
 git cat-file -e HEAD~1:apps/neobot-desktop/frontend/package.json    # 可逆性
-bash scripts/check-license.sh                                        # rc=0
+bash plugins/scripts/check-license.sh                                        # rc=0
 ```
 
 ---
@@ -109,13 +109,13 @@ bash scripts/check-license.sh                                        # rc=0
 ⇒ **不是本窗引入**，但它让门红，且 `neobot_stop_all` 已在前端消费 1 处
 ⇒ 契约表不描述它 ⇒ 文档与现实分叉。
 
-**复跑**：`python3 scripts/ops/nt_api_contract.py`
+**复跑**：`python3 plugins/scripts/ops/nt_api_contract.py`
 
 ---
 
 ## 4. 前端存活性（P1）
 
-`python3 scripts/ops/nt_feature_viability.py` ⇒ **PASS**
+`python3 plugins/scripts/ops/nt_feature_viability.py` ⇒ **PASS**
 
 | 域 | 调用 | 已实现 | 死 | 处置 |
 |---|---|---|---|---|
@@ -127,7 +127,7 @@ bash scripts/check-license.sh                                        # rc=0
 
 **无「今天真能用」的功能被静默丢弃** —— 这道门是绿的。
 
-**复跑**：`python3 scripts/ops/nt_feature_viability.py`
+**复跑**：`python3 plugins/scripts/ops/nt_feature_viability.py`
 
 ---
 

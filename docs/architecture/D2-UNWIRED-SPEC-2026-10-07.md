@@ -1,7 +1,7 @@
 # D2 Unwired-Spec 波次化收口 — 2026-10-07
 
 > 本窗口只新增文档、不改生产代码、不跑 cargo / git commit。
-> 数据来源：`scripts/ops/nt_pending_fields_adjudicate.py --json`（现场重跑，2026-10-07）。
+> 数据来源：`plugins/scripts/ops/nt_pending_fields_adjudicate.py --json`（现场重跑，2026-10-07）。
 
 ## 0. 分类标准
 

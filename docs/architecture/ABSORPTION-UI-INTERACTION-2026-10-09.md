@@ -129,7 +129,7 @@
 非文本（边框/悬停）按 WCAG 3:1。`--nb-btn-border` 由 `rgba(255,255,255,0.14)`
 翻为 `rgba(0,0,0,0.14)`——**白底上的白边会隐形**。
 
-### 4.2 ⭐ 新门 `scripts/ops/nt_token_themes.mjs`（静态全量令牌审计）
+### 4.2 ⭐ 新门 `plugins/scripts/ops/nt_token_themes.mjs`（静态全量令牌审计）
 
 判据：**每个颜色令牌都必须有浅色档；几何令牌豁免且豁免可见**。
 

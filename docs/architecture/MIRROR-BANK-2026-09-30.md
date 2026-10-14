@@ -25,7 +25,7 @@
 
 ## 1.5 ⚠️ 修正：上一轮报的「26 个分歧」**虚高**，真实是 **12 个**
 
-本轮做了类型感知 + 格式化感知的重新判定（工具 `scripts/ops/nt_diverge.py`），
+本轮做了类型感知 + 格式化感知的重新判定（工具 `plugins/scripts/ops/nt_diverge.py`），
 **推翻了我上一轮自己写进文档的数字**：
 
 | 口径 | 同名对 | 逐字相同 | 「分歧」 |
@@ -155,9 +155,9 @@ rg 统计 types 全仓零调用函数 91 个（生产 89 + 测试 2）。逐个�
 ## 5. 下一步的可执行入口
 
 ```assert
-file:scripts/ops/nt_mirror_scan.py               # 镜像/分叉观察（只报告）
-cmd:python3 scripts/ops/nt_mirror_scan.py selftest
-cmd:python3 scripts/ops/nt_mirror_scan.py --min-overlap 0.5   # 清单可复跑（数字见 MIRROR-FORK §3）
+file:plugins/scripts/ops/nt_mirror_scan.py               # 镜像/分叉观察（只报告）
+cmd:python3 plugins/scripts/ops/nt_mirror_scan.py selftest
+cmd:python3 plugins/scripts/ops/nt_mirror_scan.py --min-overlap 0.5   # 清单可复跑（数字见 MIRROR-FORK §3）
 ```
 
 **要推进第 3 步，需要的行为对位**（本仓已有工具链）：
@@ -268,8 +268,8 @@ pub struct Hexagram { pub bits: u8 }   // ← 同名，但是**不同**类型
 
 | 工具 | 覆盖维度 | 自证 |
 |---|---|---|
-| `scripts/ops/nt_const_dup.py` | **常量**：同名同类型 → `IDENTICAL`/`DIVERGENT` | 9 例（含 5 证伪） |
-| `scripts/ops/nt_diverge.py`（已修） | 函数：owner 感知的 `IDENTICAL`/`DIVERGENT`/`COLLISION` | 4 例（含 3 证伪） |
+| `plugins/scripts/ops/nt_const_dup.py` | **常量**：同名同类型 → `IDENTICAL`/`DIVERGENT` | 9 例（含 5 证伪） |
+| `plugins/scripts/ops/nt_diverge.py`（已修） | 函数：owner 感知的 `IDENTICAL`/`DIVERGENT`/`COLLISION` | 4 例（含 3 证伪） |
 
 `nt_const_dup` 存在的理由：常量级重复**函数级工具看不见**，而本轮最好的两个
 发现（`nt_world_e8` 的 E8 常量、`RESONANCE_THRESHOLD`）**都是常量级**的。

@@ -12,7 +12,7 @@
 | # | 阻断 | 实测证据 |
 |---|---|---|
 | 1 | **他窗正在写** | `crates/neotrix-neobot/src/nt_channel_dispatch.rs` mtime **14:45:28**（当时 14:46:38）· `nt_channel_serve.rs` 14:40:07 · `neotrix/nt_crystal_core/cocoons.rs` 14:38:26 |
-| 2 | **内存闸关闭** | `sh scripts/ops/nt_mem_gate.sh` → **exit 2**；free_pages 在 60 秒内 **45,503 → 8,250**。AGENTS.md：*"非 0 禁止起构建"* |
+| 2 | **内存闸关闭** | `sh plugins/scripts/ops/nt_mem_gate.sh` → **exit 2**；free_pages 在 60 秒内 **45,503 → 8,250**。AGENTS.md：*"非 0 禁止起构建"* |
 | 3 | **961 个文件未提交** | `M` 565 · `??` 211 · `D` 185。且目标文件 `nt_core_capability_types.rs` 本身是 `M`（他窗 WIP） |
 
 **⇒ 批量重构 = 写入他窗在制品 + 无法验证（不能编译）= 2026-09-22 三次覆盖事故的复现路径。**
@@ -135,10 +135,10 @@ git status --porcelain | wc -l                                           # 应 �
 # 记忆：三窗口覆盖事故（2026-09-22）就是这么发生的
 
 # 闸 2：内存（必须 OPEN）
-sh scripts/ops/nt_mem_gate.sh; echo "exit=$?"                           # 必须 0
+sh plugins/scripts/ops/nt_mem_gate.sh; echo "exit=$?"                           # 必须 0
 
 # 闸 3：干净检出可构建（脏树不是合法 oracle）
-bash scripts/check-fresh-build.sh --full                                  # 必须 PASS
+bash plugins/scripts/check-fresh-build.sh --full                                  # 必须 PASS
 ```
 
 **⇒ 三个都不是 0/PASS，就不要开始。** 当前的真实状态：闸 1 **红**（他窗在写）、闸 2 **红**（exit 2）。

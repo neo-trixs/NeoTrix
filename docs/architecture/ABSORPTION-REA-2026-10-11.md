@@ -118,7 +118,7 @@ rea 的 authority 是**另一根轴**（证明权威 vs 证据取得边界）⇒
 | `cargo test -p neotrix --lib`（全量日常档） | **13,250 passed / 0 failed / 38 ignored** |
 | `evidence_ledger` 模块单测 | **21 passed**（原 3 + 新增 18） |
 | `experience_tree` 单测 | **29 passed**（含新增 3 条 G3 接线回归） |
-| `scripts/ops/nt_lock_audit.py`（改 `.rs` 后重跑） | **可疑 0 处，RC=0** |
+| `plugins/scripts/ops/nt_lock_audit.py`（改 `.rs` 后重跑） | **可疑 0 处，RC=0** |
 | **变异测试**（「门必须先证明自己能红」） | 3 处植入全部实测见红后还原：A `NativeAbi => true` ⇒ 1 failed；B `complete = true` 恒真 ⇒ 4 failed；C `counts_as_verified` 放宽 ⇒ 8 failed。还原后复跑 21/21 绿 |
 | 生产代码 `unsafe`/`expect`/`panic!` | **0 处**（顺带修掉原 `add_evidence` 里一处生产 `expect`：时钟异常降级为 0 而非 panic） |
 

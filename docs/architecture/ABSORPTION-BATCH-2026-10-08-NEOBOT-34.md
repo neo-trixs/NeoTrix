@@ -98,8 +98,8 @@
 |---|---|---|
 | `.project-map/codemap.json` | `python3 plugins/scripts/ops/nt_mapgen.py` | layered 2483 files/789,425 loc；second-tree 仅 1 file/40 loc |
 | `docs/architecture/CODE-TOPOLOGY.md` | `python3 plugins/scripts/ops/nt_topology.py` | regenerated，RC=0 |
-| 断言核对 | `python3 scripts/ops/nt_map_reconcile.py` | 35 holds / 0 violated / 0 unknown |
-| 能力注册确定性 | `bash scripts/ops/nt-registry-determinism.sh` | PASS（5 进程逐字节一致，318 节点/43 边） |
+| 断言核对 | `python3 plugins/scripts/ops/nt_map_reconcile.py` | 35 holds / 0 violated / 0 unknown |
+| 能力注册确定性 | `bash plugins/scripts/ops/nt-registry-determinism.sh` | PASS（5 进程逐字节一致，318 节点/43 边） |
 
 ⛔ 边表 `edges-*.jsonl`（`nt_calledges.py` ~30min 低频生成物）本会话**未重抽取** ——
 本会话零源码改动（仅 KB 节点 + 文档 + codemap 重建），边表 mtime 仍新于全部源码，

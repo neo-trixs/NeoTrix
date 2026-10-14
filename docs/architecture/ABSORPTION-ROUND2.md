@@ -90,7 +90,7 @@ ride in frontmatter/body without breaking Nygard/MADR readers.
 
 | ID | Artifact | Verifies As |
 |----|----------|-------------|
-| L-R2-1 | scripts/check-build-surface.sh (baseline: 2 benign build.rs, 0 proc-macro) | `bash scripts/check-build-surface.sh` green |
+| L-R2-1 | plugins/scripts/check-build-surface.sh (baseline: 2 benign build.rs, 0 proc-macro) | `bash plugins/scripts/check-build-surface.sh` green |
 | L-R2-2 | docs/adr/0000-template.md + docs/adr/README.md | Template + index exist; first real ADR uses it |
 | L-R2-3 | SDB-REGISTRY v0.2 scoring section | Section present; SDB-01..07 scoring filled during P1-03 |
 | L-R2-4 | Makefile `build-surface` target | `make -n build-surface` resolves |

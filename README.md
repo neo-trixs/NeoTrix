@@ -14,7 +14,7 @@ cargo build -p neotrix                         # 完整构建
 结构性改动后跑 `cargo clean && cargo build` **两遍**。重型构建前先过内存门：
 
 ```bash
-sh scripts/ops/nt_mem_gate.sh; echo $?         # 非 0 禁止起构建
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?         # 非 0 禁止起构建
 ```
 
 ## 从哪里读起

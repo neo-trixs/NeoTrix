@@ -141,10 +141,10 @@
 ## E. 验证顺序（每日第一轮）
 
 ```sh
-sh scripts/ops/nt_mem_gate.sh; echo $?           # 非 0 禁构建
-python3 scripts/ops/nt_lock_audit.py neotrix-core/src   # 0 条才继续
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?           # 非 0 禁构建
+python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src   # 0 条才继续
 cargo check --all-targets -p neotrix              # 零错误门
 cargo test -p neotrix --lib <触及模块>            # 改动模块单测
-python3 scripts/ops/nt_map_reconcile.py           # 文档断言不死
-bash scripts/check-feature-gates.sh --quick       # feature 门控
+python3 plugins/scripts/ops/nt_map_reconcile.py           # 文档断言不死
+bash plugins/scripts/check-feature-gates.sh --quick       # feature 门控
 ```

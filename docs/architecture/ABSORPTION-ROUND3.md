@@ -107,7 +107,7 @@ Local baseline: no `fuzz/` dir. Rules of the campaign:
 
 | ID | Artifact | Verifies As |
 |----|----------|-------------|
-| L-R3-1 | scripts/check-fuzz-ready.sh (readiness 1/4: nightly ok; cargo-fuzz/fuzz/corpus missing) | script runs, reports honestly |
+| L-R3-1 | plugins/scripts/check-fuzz-ready.sh (readiness 1/4: nightly ok; cargo-fuzz/fuzz/corpus missing) | script runs, reports honestly |
 | L-R3-2 | Makefile `fuzz` target | `make -n fuzz` resolves |
 | L-R3-3 | R-P250–R-P253 in dev-rules v1.6.0 | rules present with source+implementation |
 | L-R3-4 | SIM-11 record in SIM-PROTOCOL.md | row + §9 present |

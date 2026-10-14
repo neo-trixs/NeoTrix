@@ -93,7 +93,7 @@ workspace 14/14 对齐；`decision-engine` 意图性隔离（编译红，见 §�
    `cargo check -p neotrix --lib` 0 error 验证通过。文件仍是未提交状态，等 owner 收。
 5. **施工纪律（立即，零成本）**：脏区仍 ~900——handoff 恢复写；门禁本轮 3 次真拦截
    （consciousness 笔误、axis 漏消费者、game 版本号），保持常开；selective-stage 走
-   blob 手术（`scripts/ops/PATCHING.md`）。
+   blob 手术（`plugins/scripts/ops/PATCHING.md`）。
 
 ## 七、codemap 定位入口（新增）
 

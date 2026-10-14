@@ -71,7 +71,7 @@ in P3. Mocks prove logic; toxics prove resilience — run both, confuse neither.
 
 | ID | Artifact | Verifies As |
 |----|----------|-------------|
-| L-R6-1 | scripts/check-api-surface.sh (baseline 19/267/0) | script runs, numbers match probe |
+| L-R6-1 | plugins/scripts/check-api-surface.sh (baseline 19/267/0) | script runs, numbers match probe |
 | L-R6-2 | DOCUMENTATION-MAP Diátaxis section | section present, files mapped |
 | L-R6-3 | NTS-D10/F09/E10 in dev NT-STD 1.0.4 | clauses present with Verify |
 | L-R6-4 | SIM-25 record | row + §24 present |

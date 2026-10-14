@@ -160,7 +160,7 @@ git log -1 --format=%B | grep -nE "编译|cargo|test" | head   # 至少"提到"�
 ```sh
 rustfmt --edition 2021 --check <本轮新增/改动的文件>   # 比对 HEAD 基线，只算新增 hunk
 git show HEAD:<file> | rustfmt --check | grep -c "^Diff in"   # 存量 hunk 数对照
-python3 scripts/ops/nt_lock_audit.py <src>             # 改了 .rs 必须重跑
+python3 plugins/scripts/ops/nt_lock_audit.py <src>             # 改了 .rs 必须重跑
 git diff --cached --name-only | wc -l                 # 提交面 == 预期数
 ```
 
@@ -198,7 +198,7 @@ test result: ok. 3 passed; 0 failed     ← 全绿
 起 5 个独立进程跑真二进制 ⇒ **5 个互不相同的 md5**。而任何单进程测试都测不到。
 
 ⇒ 唯一判据是**跨进程**的（脚本或门）。
-已落地 `scripts/ops/nt-registry-determinism.sh`（起 5 次独立进程比字节 + 断言
+已落地 `plugins/scripts/ops/nt-registry-determinism.sh`（起 5 次独立进程比字节 + 断言
 节点/边数零丢失），并已接 CI。
 ⛔ 别试图用「同输入序列化两次比对」—— 那是本轮**第一版**的错误做法，恒真。
 

@@ -49,7 +49,7 @@
 
 本文件行号 2026-09-29 有效（索引已重锚）。**施工时现查**：
 ```sh
-python3 scripts/ops/nt_locate.py --component on_inbound
+python3 plugins/scripts/ops/nt_locate.py --component on_inbound
 ```
 
 ---
@@ -353,7 +353,7 @@ cargo test -p neotrix-neobot -j4 2>&1 | tail -8
 cargo check -p neotrix --lib -j4 2>&1 | tail -2
 bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -2
 bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
-bash scripts/check-fresh-build.sh --full 2>&1 | tail -3
+bash plugins/scripts/check-fresh-build.sh --full 2>&1 | tail -3
 git add crates/neotrix-neobot/ && git commit -m "test(neobot): /stop 端到端验收（turn_stop_state 回库核对）"
 ```
 Expected: 全绿 · fresh-build `PASS (full tier)`
@@ -366,7 +366,7 @@ Expected: 全绿 · fresh-build `PASS (full tier)`
 cargo check -p neotrix-neobot -j4        # 禁默认 -j10（16G 机 OOM，NTS-D01）
 bash plugins/scripts/check-layer-deps.sh --strict
 bash plugins/scripts/check-unwrap.sh --strict
-bash scripts/check-fresh-build.sh --full
+bash plugins/scripts/check-fresh-build.sh --full
 python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py
 ```
 

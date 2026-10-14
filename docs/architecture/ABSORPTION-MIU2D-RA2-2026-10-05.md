@@ -149,7 +149,7 @@ SipHash 的**相对序强相关**，不是均匀随机置换。⇒ 文档里写�
 （`ps` 见 4 个 `cargo test -p neotrix --lib` 并发、load 5.3+、共用同一 target 目录）。
 ⇒ 它们的编译会吃到我临时的 bug 版代码。立即恢复，并改用 `/tmp` 旁路取证。
 ⛔ 此事本身违反 AGENTS.md §2「禁多窗口同时跑全量构建」；后续一律经
-`scripts/ops/nt_build_lock.sh --strict` 排队（该脚本只动 `$TMPDIR` 锁目录，**无仓库写操作**）。
+`plugins/scripts/ops/nt_build_lock.sh --strict` 排队（该脚本只动 `$TMPDIR` 锁目录，**无仓库写操作**）。
 
 ---
 

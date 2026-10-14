@@ -25,7 +25,7 @@
 
 ### 1.0 ⭐ M3 已完成：契约三方一致，且暴露一个**改变战略判断**的事实
 
-`scripts/ops/nt_api_contract.py`（新增门）实测结果：
+`plugins/scripts/ops/nt_api_contract.py`（新增门）实测结果：
 
 ```
 契约表 115 条   Implemented=60  Planned=5  Stub=50
@@ -159,7 +159,7 @@ vite build     35 modules → 249.17 kB (gzip 81.93 kB) + 2.48 kB CSS
 
 ### 1.5 ✅ 运行时实证：自持 UI **真的渲染**（构建绿 ≠ 产物可用）
 
-`scripts/ops/neobot-ui-smoke.mjs` —— headless Chrome（系统 `channel:'chrome'`，
+`plugins/scripts/ops/neobot-ui-smoke.mjs` —— headless Chrome（系统 `channel:'chrome'`，
 免 150MB 下载）在 **HTTP 子路径 `/app/`** 下加载 `dist/index.html`，注入
 **契约忠实**的 Tauri IPC 桩，断言三条：`#root` 真实填充 / 无未捕获错误 /
 无资源加载失败（按 **URL** 判定 —— console 文本是泛化的「Failed to load
@@ -192,7 +192,7 @@ Tauri v2 实为自定义协议且把 `frontendDist` 挂在**协议根**，`/asse
 是不依赖未验证前提的唯一选择。门的第 3 项措辞已按此边界改写
 （「白屏守卫」→「挂载点无关性守卫」），`PROVENANCE.md` 同步修正。
 
-**新门 `scripts/ops/nt_neobot_ui_wiring.py`**（5 项，rc=0 才算完整）：
+**新门 `plugins/scripts/ops/nt_neobot_ui_wiring.py`**（5 项，rc=0 才算完整）：
 1. 复制件漂移（md5 对照 + **mtime 归属判定**：原件更新 ⇒ 他窗在途，勿竞速同步）
 2. 入口纯净：无 `@/` 上游别名、无 `../` 逃逸
 3. `vite base` 为相对路径（白屏守卫）
@@ -263,7 +263,7 @@ Tauri v2 实为自定义协议且把 `frontendDist` 挂在**协议根**，`/asse
 |---|---|---|---|---|
 | **R1** | **应用外壳**（`index.html` 入口 · `main.tsx` → `neobot-root`） | 上游 `main.tsx` | **0.5 人日** | 我方 root 已在，只需换入口。这是 B 的**唯一硬阻断项** |
 | **R2** | **最小 chrome**（窗口/滚动/快捷键） | `src/layout` 2,948 行 | **2–3 人日** | 自研。**不抄上游布局代码**（它在 no-commercial 范围内） |
-| **R3** | `neobot_api_call` 后端契约固化 | ✅ **已完成** | **0（已交付）** | `scripts/ops/nt_api_contract.py` 门已建立：契约表 115 / 注册 60 / 前端 89 三方一致，A=B=C=0，敏感度双向验证通过 |
+| **R3** | `neobot_api_call` 后端契约固化 | ✅ **已完成** | **0（已交付）** | `plugins/scripts/ops/nt_api_contract.py` 门已建立：契约表 115 / 注册 60 / 前端 89 三方一致，A=B=C=0，敏感度双向验证通过 |
 | **R4** | i18n（zh-CN / en-US） | `src/i18n` 70 行 + 两份 locale | **1 人日** | 词典小，自写成本低于剥离上游 |
 | **R5** | `vendor/openghost` **独立裁决** | 3 js / ~2,200 行 | **0 或 2 人日** | MIT 无附加条款 ⇒ 可保留，但须**物理迁出** vendored#1。见 §4。⛔ **当前被并发阻断**：`src/neobot-root.tsx` mtime 实时变动（他窗在写），改 import 会冲突 |
 

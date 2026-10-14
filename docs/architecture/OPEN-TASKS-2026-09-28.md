@@ -36,7 +36,7 @@
 
 **验收命令**（内存闸 0 才起）：
 ```bash
-sh scripts/ops/nt_mem_gate.sh; rc=$?; echo "gate=$rc"     # 注意：不可接管道，会取到 tail 的码
+sh plugins/scripts/ops/nt_mem_gate.sh; rc=$?; echo "gate=$rc"     # 注意：不可接管道，会取到 tail 的码
 CARGO_BUILD_JOBS=2 cargo test -p neotrix --lib -j 2 -- nt_crystal_core --test-threads=2
 ```
 
@@ -198,6 +198,6 @@ V-1/V-2/V-3  编译验证 37 个未验文件  ← 内存闸已 OPEN，最高优�
                  └─→ T-A  102 条分层违规逐处棘轮
 ```
 
-⛔ **每步之前**：`sh scripts/ops/nt_mem_gate.sh; rc=$?; [ $rc -eq 0 ] || 停`
+⛔ **每步之前**：`sh plugins/scripts/ops/nt_mem_gate.sh; rc=$?; [ $rc -eq 0 ] || 停`
 ⛔ **每步之后**：干净检出复测（`git worktree add --detach HEAD`），不信主树
 ⛔ **禁**：`git add -A` · `git reset --hard` · `git checkout .`

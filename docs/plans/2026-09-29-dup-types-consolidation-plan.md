@@ -84,7 +84,7 @@
 **3. 报告里的行号会腐化。** 本文件行号 2026-09-29 有效。
 **施工时先跑**：
 ```sh
-python3 scripts/ops/nt_locate.py --component <类型名>
+python3 plugins/scripts/ops/nt_locate.py --component <类型名>
 ```
 
 ## 取数入口
@@ -101,7 +101,7 @@ python3 plugins/scripts/ops/nt_topology.py          # 维度 5.4，含 147 组�
 
 **Files:**
 - Read: `docs/architecture/CODE-TOPOLOGY.md`（维度 5.4）
-- Create: `scripts/dup-types-baseline.txt`（归并进度台账）
+- Create: `plugins/scripts/dup-types-baseline.txt`（归并进度台账）
 
 **Step 1: 记录当前门禁基线**
 
@@ -134,7 +134,7 @@ ThreatLevel\tl3_embodiment\t4\tpending
 **Step 4: Commit**
 
 ```sh
-git add scripts/dup-types-baseline.txt
+git add plugins/scripts/dup-types-baseline.txt
 git commit -m "chore(audit): 建重复类型归并台账（147 组基线）"
 ```
 
@@ -156,7 +156,7 @@ git commit -m "chore(audit): 建重复类型归并台账（147 组基线）"
 
 Run:
 ```sh
-python3 scripts/ops/nt_locate.py --component ThreatLevel
+python3 plugins/scripts/ops/nt_locate.py --component ThreatLevel
 ```
 Expected: 4 处 `pub enum ThreatLevel` + 各自的行号
 
@@ -201,8 +201,8 @@ Expected: `Finished` · `0 new` · `rc=0`
 **Step 6: 更新台账 + Commit**
 
 ```sh
-sed -i '' 's/^ThreatLevel\tl3_embodiment\t4\tpending/ThreatLevel\tl3_embodiment\t4\tdone/' scripts/dup-types-baseline.txt
-git add neotrix-core/src/l3_embodiment/ scripts/dup-types-baseline.txt
+sed -i '' 's/^ThreatLevel\tl3_embodiment\t4\tpending/ThreatLevel\tl3_embodiment\t4\tdone/' plugins/scripts/dup-types-baseline.txt
+git add neotrix-core/src/l3_embodiment/ plugins/scripts/dup-types-baseline.txt
 git commit -m "refactor(l3): 归并 ThreatLevel 4→1（147 组真同构 T1 首批）"
 ```
 
@@ -301,7 +301,7 @@ cargo check -p neotrix --lib -j4        # 禁默认 -j10（16G 机 OOM，见 NTS
 cargo check -p neotrix-types -j4         # T3 涉及
 bash plugins/scripts/check-layer-deps.sh --strict
 bash plugins/scripts/check-unwrap.sh --strict
-bash scripts/check-fresh-build.sh --full # 干净检出仍能构建
+bash plugins/scripts/check-fresh-build.sh --full # 干净检出仍能构建
 python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py
 ```
 

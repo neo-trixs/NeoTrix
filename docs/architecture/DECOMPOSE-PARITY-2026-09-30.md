@@ -19,9 +19,9 @@
 
 | 项 | 值 |
 |---|---|
-| 工具 | `scripts/ops/nt_decompose.py`（468 行，纯标准库，无网络，无第三方代码执行） |
+| 工具 | `plugins/scripts/ops/nt_decompose.py`（468 行，纯标准库，无网络，无第三方代码执行） |
 | 子命令 | `atoms` / `parity` / `selftest` |
-| 自证 | `python3 scripts/ops/nt_decompose.py selftest` → **6 正例 + 3 证伪用例全绿** |
+| 自证 | `python3 plugins/scripts/ops/nt_decompose.py selftest` → **6 正例 + 3 证伪用例全绿** |
 | 注册 | `.neotrix/task-index.json` → `id: nt-decompose-atoms`、`nt-decompose-parity` |
 | 边表输入 | `.project-map/edges-*.jsonl`（THIR 委托编译器，见 `nt_calledges.py`） |
 
@@ -69,19 +69,19 @@
 # 外部源取自本机 cargo registry（已 vendor 的依赖，无需联网、无需执行其代码）
 cp -R ~/.cargo/registry/src/*/lru-0.18.5 /tmp/nt-parity/lru-src   # license = MIT（LICENSE 直读）
 cd /tmp/nt-parity/lru-src
-python3 scripts/ops/nt_calledges.py --crate . --out /tmp/nt-parity/lru-edges.jsonl
+python3 plugins/scripts/ops/nt_calledges.py --crate . --out /tmp/nt-parity/lru-edges.jsonl
 #   ⇒ [calledges] 356/356 edges (100%)
-python3 scripts/ops/nt_decompose.py atoms --db /tmp/nt-parity/lru-edges.jsonl \
+python3 plugins/scripts/ops/nt_decompose.py atoms --db /tmp/nt-parity/lru-edges.jsonl \
     --root 'lru[479a]::{impl#11}::put' --depth 3 --out /tmp/nt-parity/lru-put.json
 ```
 
 我方原子集取自**生产代码**（同一个 `nt_calledges` 抽取器）：
 
 ```sh
-python3 scripts/ops/nt_decompose.py atoms --db .project-map/edges-neotrix-core.jsonl \
+python3 plugins/scripts/ops/nt_decompose.py atoms --db .project-map/edges-neotrix-core.jsonl \
     --root 'resilience::nt_policy::{impl#0}::insert' --depth 3 \
     --out .project-map/atoms/ours-response-cache-insert.json
-python3 scripts/ops/nt_decompose.py parity \
+python3 plugins/scripts/ops/nt_decompose.py parity \
     --mine .project-map/atoms/ours-response-cache-insert.json \
     --theirs /tmp/nt-parity/lru-put.json \
     --out .project-map/atoms/PARITY-lru-vs-response-cache.md
@@ -156,7 +156,7 @@ doc comment 都写着 `/// Note: Real implementation needed — …`，但函数
 |---|---|---|
 | op 脚本 | `.neotrix/parity/response-cache.vectors.json` | 5 个 case / 37 步，**唯一事实源**，两侧都读它 |
 | 对方 oracle | `.neotrix/parity/response-cache.vectors.reference.json` | **跑对方实现采集**的逐步观测（`lru@0.18.5`，LICENSE 直读 = MIT） |
-| 采集器 | `scripts/ops/nt_parity_ref.py` | 临时 cargo 工程 + `--offline` 跑对方 crate；`--check` = 漂移门 |
+| 采集器 | `plugins/scripts/ops/nt_parity_ref.py` | 临时 cargo 工程 + `--offline` 跑对方 crate；`--check` = 漂移门 |
 | 我方对位 | `neotrix-core/tests/response_cache_parity.rs` | 同一 op 脚本跑 `ResponseCache`，逐步比对 |
 
 **为什么 oracle 不会自证**：reference.json 的每一行都是**对方实现自己吐的**，
@@ -314,13 +314,13 @@ char 语义 1−1/3 = 0.667 ⇒ 不合并；byte 分母 1−1/9 = 0.889 ⇒ 合�
 ## 9. 复跑清单（判据可证伪）
 
 ```sh
-python3 scripts/ops/nt_decompose.py selftest                 # 6 正例 + 3 证伪
-python3 scripts/ops/nt_decompose.py atoms --db .project-map/edges-neotrix-neobot.jsonl \
+python3 plugins/scripts/ops/nt_decompose.py selftest                 # 6 正例 + 3 证伪
+python3 plugins/scripts/ops/nt_decompose.py atoms --db .project-map/edges-neotrix-neobot.jsonl \
     --root 'nt_channel_serve::run_once' --depth 3             # 193 原子 / 未截断
-python3 scripts/ops/nt_parity_ref.py \
+python3 plugins/scripts/ops/nt_parity_ref.py \
     --vectors .neotrix/parity/response-cache.vectors.json --check   # oracle 未漂移
-python3 scripts/ops/nt_parity_ref.py --list                          # 已注册能力
-python3 scripts/ops/nt_parity_ref.py --vectors .neotrix/parity/levenshtein.vectors.json --check
+python3 plugins/scripts/ops/nt_parity_ref.py --list                          # 已注册能力
+python3 plugins/scripts/ops/nt_parity_ref.py --vectors .neotrix/parity/levenshtein.vectors.json --check
 cargo test -p neotrix --test nt_capability_parity                   # 3 绿（54 步对位）
 ```
 

@@ -102,7 +102,7 @@ forge 在上下文包里除文件树/README 外，还收集 **依赖清单**
 | `skills/external-absorption/SKILL.md` | 增「默认路径：URL-only 熔炼模式」+ 裸 URL / 「熔炼」触发词 |
 | `docs/architecture/ABSORPTION-PRECONDITION-GATE-2026-10-03.md` | 增「已被 NTS-B10.3 改判」指针（原文保留，不改写历史） |
 
-⭐ **保留不动的**：`scripts/check-license.sh`。
+⭐ **保留不动的**：`plugins/scripts/check-license.sh`。
 它是**记录一致性**门（明写「不做法律判断」）⇒ 与 B10.4 同向，**不是要被拆掉的闸**。
 
 ---

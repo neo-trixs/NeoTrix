@@ -108,7 +108,7 @@ trait GatewayHook: Send + Sync {
 | **P3** | 与 `Neo/neobot` 桌面端对接（跨仓，需主人授权）| 桌面端能用 Anthropic 形状的 provider 配置 |
 
 **依赖面纪律**：若 P1 需要引入 HTTP server 依赖（当前 neobot **零 server 依赖**，只有 `ureq` 客户端），
-开工前必须先跑 `bash scripts/check-feature-gates.sh`，并在 PR 里写明「新增依赖的用途与可替代方案」。
+开工前必须先跑 `bash plugins/scripts/check-feature-gates.sh`，并在 PR 里写明「新增依赖的用途与可替代方案」。
 若不引依赖，可先用 `std::net::TcpListener` 手写极简 HTTP/1.1 解析（测试面小、能避免依赖面扩张）——
 **该二选一由主人在开工时拍板**，本文不预设。
 

@@ -12,7 +12,7 @@
 |---|---|---|
 | 主树未提交改动 | **118 处**（他窗 WIP 为主） | `git status --porcelain \| wc -l` |
 | 他窗在改 | `crates/neotrix-neobot/*`、`neotrix-core/src/bin/*`、`.neotrix/*.json` | `git status --porcelain` |
-| worktree | 3 个，均干净（0 脏 / 近 3h 无活动） | `bash scripts/ops/nt_worktree_gate.sh check` |
+| worktree | 3 个，均干净（0 脏 / 近 3h 无活动） | `bash plugins/scripts/ops/nt_worktree_gate.sh check` |
 | 新门真树 | `--strict` PASS 0 / 19 records | `python3 plugins/scripts/ops/check_plugin_manifest.py --strict` |
 | 新门自证 | `--selftest` PASS（三类违规全判红） | `python3 plugins/scripts/ops/check_plugin_manifest.py --selftest` |
 | `skill_index` vs 磁盘 | **61 条 vs 62 个 SKILL.md**（基线 50，T2 接入 11，T2-2 接入 2；差 1 为顶层导航不接入，见 §9） | 见 T2 |
@@ -37,7 +37,7 @@
 - [ ] **P2-4** 验收：`cargo check -p neotrix --lib` 绿 + 端到端冒烟（list 出 5 族 21 条；19→21 因补登记 6 组工具）。
 
 **⛔ 阻塞**：他窗正在改 `neotrix-core/src/bin/*`。**避开 `bin/` 下的文件**，或等他窗提交后再动。
-**⛔ 纪律**：改 `.rs` 后 `python3 scripts/ops/nt_lock_audit.py` 重跑，禁沿用旧值。
+**⛔ 纪律**：改 `.rs` 后 `python3 plugins/scripts/ops/nt_lock_audit.py` 重跑，禁沿用旧值。
 
 ---
 
@@ -156,7 +156,7 @@
 | **文件归属** | 改前 `git diff <file>` 确认无他窗 WIP；`find <file> -mmin -10` 查近 10 分钟改动 |
 | **提交** | `git add <显式路径>` → `git commit --only <同一批>`；新文件**必须先 add**（`--only` 对未跟踪文件不生效） |
 | **提交后自查** | `git show --name-only <hash>` 逐次核验归属（AGENTS.md L9） |
-| **改 `.rs`** | 重跑 `python3 scripts/ops/nt_lock_audit.py`，禁沿用旧值 |
+| **改 `.rs`** | 重跑 `python3 plugins/scripts/ops/nt_lock_audit.py`，禁沿用旧值 |
 | **新门** | 必须 `--selftest` 死/活两态都判对 + 变异红→绿往返（AGENTS.md 2026-10-12 立规） |
 | **收工** | `nt_worktree_gate.sh check` + `sessions/handoff-<窗口>.md` §8 必填 |
 | **禁** | 禁 `git add -A`（共享 index）；禁手删 worktree；禁 `cargo --all-targets`/`--test` 与他窗并行 |
@@ -208,7 +208,7 @@ T3（幽灵键，2 条，最小且独立）
 |---|---|---|
 | **T4-1** | 25 个补 frontmatter | ✅ **27 个文件**（ gate 报 25/53，磁盘实测 27）全部加 `name`+`description`（仅 REQUIRED_FM 硬性字段）。**0/53 缺 frontmatter，0 incomplete**。description 均取自各文件 `## Purpose` 原文，不编造 |
 | **P2** | `nt plugins` CLI | ✅ `plugins/scripts/ops/nt_plugins.py`（`list`/`audit`/`why-not-loaded` + `--selftest`）。**走 Python 路线**：零 `.rs` 改动，避开他窗 `neotrix-core/src/bin/*` WIP 碰撞；`audit` 直接 import 门的 `check()`（复用不复制判据） |
-| **T5-2** | 元门登记 | ✅ 新建 `scripts/check-plugin-manifest.sh` 薄包装（同族三壳先例）+ TSV 登记行。元门 `--list` 可见；`--only --allow-dirty` 跑出 **Q2=0、Q1=0、恒红=0、未登记=0** |
+| **T5-2** | 元门登记 | ✅ 新建 `plugins/scripts/check-plugin-manifest.sh` 薄包装（同族三壳先例）+ TSV 登记行。元门 `--list` 可见；`--only --allow-dirty` 跑出 **Q2=0、Q1=0、恒红=0、未登记=0** |
 
 ### 10.1 本批三个关键修正（据实记录）
 
