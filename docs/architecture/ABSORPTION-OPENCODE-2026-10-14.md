@@ -186,3 +186,48 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
 收敛到后果性动作 + TTL 闸门，其余全部机器可执行（分类器、审计、预算门）。
 `--only` 提交 + 归属自查这类“PR 政治”成本，则是共享工作树的人肉协调税，
 根治靠文件归属约定（AGENTS.md 2026-10-12），不在本批。
+
+---
+
+# 追加（三）：十二源深度熔炼 → 三端核心建议（2026-10-14）
+
+> 方法：E1–E10 落点 + 5 项 verified-absent + ledger 指针的再蒸馏。
+> 每条均有 file:line 级落点与量级；“不要做的”与建议同等重要。
+
+## §15 跨端三论（规则推理生成式能力的形态）
+
+- **T0 缺陷聚类即规则**：对手 75 issue 的可接 80% 落五类——静默吞没、
+  无预算派发、无限批准、未验真宣称、输入信任。E3/E5/E7/E9/E10 每条各钉一类。
+  建议形态：把五类写成 NT-STD 补遗检查表（新代码对照），规则前置而非事后审计；
+  新规则走 `nt-neocode-rules` 式纯规则 crate（`permission.rs can_act`先例）：
+  纯函数 + 双向测试先行，接线后谈。
+- **T1 零消费者节点是最大税**：`ApprovalWorkflow` 全仓零生产调用（仅自测），
+  hive.rs 双份重复，E2 派生此前无收据消费者——再加机制不接线等于虚功。
+  顺序铁律：**先接线，后增强**（E6 范式）。
+- **T2 人只看两样**：后果性动作（E5 动词表 + E9 TTL）与意图（Living Instruction
+  式单源真相）。其余（分类、审计、预算、重绘）必须机器可执行、可测。
+
+## §16 neotrix（内核）
+
+| # | 建议 | 落点/量级 |
+|---|---|---|
+| R1 | **审批双轨合一（P0 结构项）**：`NtChannelHuman::prompt` 先过 shield 规则再渲染，TUI 只做皮 | `nt_tui_app.rs` + `approval_workflow.rs`，Tier3（跨层走 facade 裁决） |
+| R2 | **hive 去重再增强**：gateway/multi-agent 两份同名同函数，定一处真身，另一处转转发/删；之后再加 pi 式稳定 ID/深度/TTL | `crates/*/hive.rs`，Tier2+3 两步，不可反 |
+| R3 | **候选声明强制字段**：收据/finding 无 verifier 签名不得标 confirmed（E6 `mitre_note` 推广） | Tier1 小 |
+| R- | 不做：图表渲染器、共享动作层统一注册表（Tier4+，无消费者） | 记账 |
+
+## §17 neobot（执行环）
+
+| # | 建议 | 落点/量级 |
+|---|---|---|
+| B1 | **工具清单版本钉死**：`McpListedTool` 存档 hash，漂移告警（codex 53837/MCP-OAuth 类根） | `nt_qwen_mm.rs`，Tier2 |
+| B2 | **后果性工具调用经 ApprovalWorkflow（含 TTL）**：与 R1 同一环的另一端，R1 先行 | turn loop，Tier3 |
+| B- | 不做：关键词技能路由（47 源错 32 的教训）；走 capability + 显式注册 | — |
+
+## §18 neocode（CLI/TUI）
+
+| # | 建议 | 落点/量级 |
+|---|---|---|
+| C1 | **长任务 checkpoint/resume 路线图**：`NtTuiApp` 状态（实录+需求+定点）落盘 + `/resume`（marketing-pro checkpoint-manager 模式；codex#53836 计时器重置的同根） | Tier3，P1 路线，不本批 |
+| C2 | **help 文案即契约**：单测断言 `NtSlash` 全变体在 help 出现（防 codex#53839 类 UI 漂移） | Tier1 小（约 10 行+测试） |
+| C- | 不做：web 渲染全套（栈是 ratatui，记账）；未知斜杠改提交（与 E10 反向测试矛盾） | — |
