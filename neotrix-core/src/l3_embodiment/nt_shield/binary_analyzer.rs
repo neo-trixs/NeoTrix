@@ -195,6 +195,12 @@ pub struct NtLanguageHint {
     pub reason: String,
 }
 
+/// 候选声明（R3：一切启发式派生默认未确认；确认须具名 verifier）。
+/// 调用方（收据/告警）在展示派生项时必须附带本声明，见 `nt_reabin` 收据
+/// `mitre_note`。字面量只此一处，防多处措辞漂移。
+pub const NT_CANDIDATE_NOTE: &str =
+    "heuristic candidates; must pass verifier before alerting";
+
 impl BinaryAnalysis {
     /// 导入函数名 → MITRE 候选（大小写不敏感子串，全 deterministic）。
     pub fn mitre_hits(&self) -> Vec<NtMitreHit> {

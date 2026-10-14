@@ -110,6 +110,33 @@ pub fn list_server_tools(
     session.list_tools()
 }
 
+/// 工具清单指纹（B1：清单钉死第一步；熔炼 codex#53837/MCP 漂移类问题）。
+///
+/// 确定性 FNV-1a：先按（名/说明/序列化后 schema）排序再喂入，与进程随机数、
+/// 原始顺序无关，跨重启可比。生产消费方（基线持久化 + readiness/doctor 流
+/// 比对）是后续项，见吸收账；本函数是审计侧原语 + 测试钉住确定性。
+pub fn manifest_fingerprint(tools: &[McpListedTool]) -> String {
+    let mut entries: Vec<String> = tools
+        .iter()
+        .map(|t| {
+            let schema = serde_json::to_string(&t.input_schema).unwrap_or_default();
+            format!("{}\0{}\0{}", t.name, t.description, schema)
+        })
+        .collect();
+    entries.sort();
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for b in entries.join("\x01").bytes() {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:016x}", hash)
+}
+
+/// 基线指纹与当前清单是否漂移（true = 变了：须告警并重审入参契约）。
+pub fn manifest_drifted(baseline_fp: &str, tools: &[McpListedTool]) -> bool {
+    manifest_fingerprint(tools) != baseline_fp
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,9 +202,41 @@ for line in sys.stdin:
         assert_eq!(tools[0].name, "mock_echo");
     }
 
+    fn listed(name: &str, description: &str) -> McpListedTool {
+        McpListedTool {
+            name: name.to_string(),
+            description: description.to_string(),
+            input_schema: serde_json::json!({"type": "object"}),
+        }
+    }
+
     #[test]
-    fn register_mock_server_via_register_one_and_invoke_cat() {
-        let m = PluginManifest {
+    fn manifest_fingerprint_stable_and_order_insensitive() {
+        let a = vec![listed("b", "d"), listed("a", "c")];
+        let b = vec![listed("a", "c"), listed("b", "d")];
+        assert_eq!(manifest_fingerprint(&a), manifest_fingerprint(&b));
+        assert_eq!(manifest_fingerprint(&a).len(), 16);
+        // 空清单也有稳定指纹（不是空串/随机）。
+        assert_eq!(manifest_fingerprint(&[]), manifest_fingerprint(&[]));
+    }
+
+    #[test]
+    fn manifest_drifted_detects_change() {
+        let v1 = vec![listed("echo", "echo back")];
+        let baseline = manifest_fingerprint(&v1);
+        assert!(!manifest_drifted(&baseline, &v1));
+        // 说明改了 → 漂移。
+        assert!(manifest_drifted(&baseline, &vec![listed("echo", "echo back v2")]));
+        // 删了 → 漂移；增了 → 漂移。
+        assert!(manifest_drifted(&baseline, &[]));
+        assert!(manifest_drifted(
+            &baseline,
+            &vec![listed("echo", "echo back"), listed("new_tool", "x")]
+        ));
+    }
+
+    #[test]
+    fn register_mock_server_via_register_one_and_invoke_cat() {        let m = PluginManifest {
             name: "mcp__mock_cat".to_owned(),
             description: Some("mock".to_owned()),
             command: "/bin/cat".to_owned(),

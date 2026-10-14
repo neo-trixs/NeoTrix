@@ -116,7 +116,7 @@ fn build_receipt(
         "xrefs_shown": xrefs_shown,
         "mitre_count": mitre.len(),
         "mitre_shown": mitre_shown,
-        "mitre_note": "heuristic candidates; must pass verifier before alerting",
+        "mitre_note": neotrix::l3_embodiment::nt_shield::NT_CANDIDATE_NOTE,
         "packers_shown": packers_shown,
         "ioc_urls_count": iocs.urls.len(),
         "ioc_ips_count": iocs.ips.len(),
@@ -397,7 +397,7 @@ mod tests {
         assert!(r["mitre_count"].as_u64().unwrap() >= 2, "须命中 T1055 等");
         let shown = r["mitre_shown"].as_array().unwrap();
         assert!(shown.iter().any(|h| h["technique"].as_str().unwrap() == "T1055"));
-        assert_eq!(r["mitre_note"].as_str().unwrap(), "heuristic candidates; must pass verifier before alerting");
+        assert_eq!(r["mitre_note"].as_str().unwrap(), neotrix::l3_embodiment::nt_shield::NT_CANDIDATE_NOTE);
         let packers = r["packers_shown"].as_array().unwrap();
         assert!(packers.iter().any(|p| p["name"].as_str().unwrap() == "UPX"));
         assert_eq!(r["ioc_urls_count"].as_u64().unwrap(), 1);

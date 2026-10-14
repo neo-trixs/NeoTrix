@@ -231,3 +231,23 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
 | C1 | **长任务 checkpoint/resume 路线图**：`NtTuiApp` 状态（实录+需求+定点）落盘 + `/resume`（marketing-pro checkpoint-manager 模式；codex#53836 计时器重置的同根） | Tier3，P1 路线，不本批 |
 | C2 | **help 文案即契约**：单测断言 `NtSlash` 全变体在 help 出现（防 codex#53839 类 UI 漂移） | Tier1 小（约 10 行+测试） |
 | C- | 不做：web 渲染全套（栈是 ratatui，记账）；未知斜杠改提交（与 E10 反向测试矛盾） | — |
+
+---
+
+# 追加（四）：并行执行 1·2·3（R3/C2/B1，2026-10-14）
+
+## §19 落地
+
+| # | 落点 | 验证 |
+|---|---|---|
+| R3 | `binary_analyzer.rs` `NT_CANDIDATE_NOTE` 单一事实源 + 门面 re-export + 收据引用（字面量只此一处） | 收据契约测试改断言为常量比对；全量绿 |
+| C2 | `nt_tui_app.rs` `help_lines()` 纯函数化 + `test_help_covers_all_slash_variants`（8 token + 行数钉死） | 首跑即红：**help 真漏了 `/btw`**（命令活着，文案无）→ 补一行，18/18 |
+| B1 | `nt_mcp_bridge.rs` `manifest_fingerprint`（FNV-1a，排序后喂入）+ `manifest_drifted` + 2 单测 | bridge 6/6；生产基线持久化是后续项（readiness 刻意无 store，见该文件注释） |
+
+## §20 本轮自我教训（两条，都当场抓回）
+
+- **L1 “无变化”编辑会吃换行**：一次 old/new 几乎相同的编辑吞掉了文档注释
+  与 `pub fn` 之间的换行，两行并一行致 lib 编译失败（E0762 类 `}` 错位）。
+  以后凡编辑必须回读接缝行（R-P16），grep 符号存在≠接缝完好。
+- **L2 新门首跑即红是喜事**：C2 门首跑抓住真遗漏（`/btw` 无文案），与 E10
+  同属 codex#53839 类。门绿必须有“曾见红或能见红”的证据，否则不采信。

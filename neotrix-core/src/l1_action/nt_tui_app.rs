@@ -1055,18 +1055,27 @@ fn render_status_app(
     f.render_widget(p, area);
 }
 
+/// 帮助文案（纯函数；`render_help_app` 只做渲染，文案契约见
+/// `test_help_covers_all_slash_variants`）。
+/// 抽离原因与 `picker_window` 同：`ratatui::Frame` 不好构造，文案必须可单测
+/// （codex#53839 类 UI 漂移：文案漏了，命令却活着）。
+fn help_lines() -> [&'static str; 7] {
+    [
+        "键位（v2 事件驱动）：",
+        "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
+        "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移",
+        "  Ctrl+S 暂存 · Ctrl+O 详情 · F2 侧栏 · Alt+P 选模型 · Ctrl+Q 退出",
+        "  /help /pool /model /quit /exit /clear /btw · 鼠标滚轮滚动",
+        "  /btw <问题> 旁问只进实录，不污染历史",
+        "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
+    ]
+}
+
 fn render_help_app(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
-    let text = vec![
-        Line::from("键位（v2 事件驱动）："),
-        Line::from("  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束"),
-        Line::from("  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移"),
-        Line::from("  Ctrl+S 暂存 · Ctrl+O 详情 · F2 侧栏 · Alt+P 选模型 · Ctrl+Q 退出"),
-        // ⚠️ 2026-10-05 补 /exit：`dispatch_slash` 早就把它当活别名
-        // （`"/quit" | "/exit" => NtSlash::Quit`，且 :950 有断言钉住），
-        // 但 help 文案漏了 ⇒ 用户能猜到却无从查证。
-        Line::from("  /help /pool /model /quit /exit /clear · 鼠标滚轮滚动"),
-        Line::from("  行首 `//` 为转义：`//help me` 按原文提交，不作命令"),
-    ];
+    // ⚠️ 2026-10-05 教训：`dispatch_slash` 早把 `/exit` 当活别名，
+    // 但 help 文案漏了 ⇒ 用户能猜到却无从查证。文案正文在 `help_lines`，
+    // 本函数只做渲染（`Frame` 不好构造，契约由纯函数测试钉住）。
+    let text: Vec<Line> = help_lines().iter().map(|s| Line::from(*s)).collect();
     let p = Paragraph::new(text)
         .block(Block::default().borders(Borders::ALL).title(" 帮助 "))
         .wrap(Wrap { trim: true });
@@ -1167,6 +1176,18 @@ mod tests {
         assert_eq!(dispatch_slash("/nope"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("plain"), NtSlash::Unknown);
         assert_eq!(dispatch_slash(""), NtSlash::Unknown);
+    }
+
+    #[test]
+    fn test_help_covers_all_slash_variants() {
+        // codex#53839 类 UI 漂移：命令活着，文案漏了。`NtSlash` 每个真实变体
+        // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
+        // 必须同步改本测试（有意识更新，而非静默漂移）。
+        let text = help_lines().join("\n");
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//"] {
+            assert!(text.contains(token), "help 漏了 {token}");
+        }
+        assert_eq!(help_lines().len(), 7);
     }
 
     #[test]
