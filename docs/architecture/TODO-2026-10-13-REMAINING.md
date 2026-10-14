@@ -53,8 +53,9 @@
 
 ### T5. H-F phone 对齐验证（spec 重建 → 验证）—— 见上（已合并接地结论，旧条作废）
 
-### T6. antibody WIRE-2/4 收尾 ✅ 2026-10-13 晚闭环（`cbd2dd553`）
+### T6. antibody WIRE-2/4 收尾 ✅ + 残留关闭（ReviewGate 落盘 + 合并判死）
 - 认领簿落盘（`antibody_claims` 表 + 整存整取）+ `select_exportable`；三变异见红还原；全量 982+2他窗红。
+- 残留关闭：`review_gate` 表（三态全持久，held 丢行翻转 exportable 即门）+ 后写赢判死（软状态，注记进模块头）。
 - 未做：并发写合并语义（现隐式后写赢，另立票）；ReviewGate 集合落盘（仍进程内）。
 
 ### T11. deadline 超时旋钮 ✅ 2026-10-14 闭环（`9c95ff3fb`，判调用方常量）
@@ -86,7 +87,7 @@
 - 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
 - 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
 
-### T9. spike verdict（GUI 可先行 ✅ 结论已出；签名等 core 绿）
+### T9. spike verdict（GUI verdict ✅ NEEDS-DISPLAY；签名等 core 绿）
 - 只读探索结论：**不能判闭环**。release 二进制现成（`src-tauri/target/release/nt-spike-shell`），
   GUI 点亮可独立先行（跑二进制取 ping + `get_surfaces`/拒绝项截屏）；签名验签等 core 全绿
   （他窗 `nt_secrets` vault + 既有红消解后补）。
@@ -103,7 +104,7 @@
 - 选项：① 接到 neocli `usage` 显示（需先确认显示层读哪）；② 标 deprecated 删。**先查显示层再判，不直接删。**
 - 判据：二选一 + 门（`check_tool_entrypoints` 式防复活或防误用）。
 
-## 吸收（本轮）：grok-build ✅ `7123eb984`（账 `ABSORPTION-GROK-BUILD-2026-10-14.md`）
+## 吸收（本轮）：grok-build ✅ `7123eb984` + round-2 `§5`（账 `ABSORPTION-GROK-BUILD-2026-10-14.md`）
 - 信号：27.4k★ / Apache-2.0 双源一致 / 2026-09-29 push / Rust TUI agent（pager/shell/tools/workspace+MCP+sandbox+checkpoints）。
 - 落地：`session/set_model`（G1）+ 方法表面钉死（G2）；Ask 体系 design-only（G3/G4，无消费者）；terminal 维持拒（G5）。
 - 未取候选：sandbox / workspace / hooks / sqlite-journal / compaction-transcript（下轮先查重）。

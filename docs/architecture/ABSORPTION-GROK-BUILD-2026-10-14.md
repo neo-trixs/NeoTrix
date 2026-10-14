@@ -45,3 +45,38 @@
 xai-grok-sandbox（allow_path/network/policy 与 execute_bash 对照）、xai-grok-workspace（checkpoints 与 run_facts/baseline 对照）、
 xai-grok-hooks（dispatcher 与 C1 notify 对照）、xai-sqlite-journal（与 nt_store 对照）、xai-compaction-transcript（与 N6/N7 蒸馏对照）。
 取前先过 KB/仓内查重（2026-10-12 教训：目录形状去重 + 零消费者警告）。
+
+## §5 Round-2（2026-10-14）：sandbox + checkpoint + T9-GUI
+
+三路并行（子代理只读接地，主 agent 开码复核；artifact /tmp/*-grounding.md，
+42/17/45 行）。**子代理缺陷断言两处被开码证伪**（记入本账， closes 2026-10-09
+"12 条 1 误报"类教训在本轮的实例）。
+
+### sandbox 对照（取源：types.rs/allow_path.rs/network_policy.rs 全读）
+
+| 对方机制 | 我方现场（开码复核） | 改判 |
+|---|---|---|
+| 网络外联门（整词 curl/wget/ssh/nc…） | 我方 `looks_like_escape` 早有同表（nt_policy.rs:308-311）——子代理"bash curl 可直传"**证伪** | 残留收窄为**混淆调用**（`c""url`、脚本语言 socket）；整词表是同一层 |
+| read-deny 绕过（bash cat vs read_file 拒） | read_file 本就不拒 secrets（nt_policy.rs:210-230 读类全 Allow）——**无绕过可言**，证伪 | 真问题是"两边都不拒敏感文件"，但 data_dir 在 workspace 外，`~`/绝对路径针已拦直球；残留同上（混淆） |
+| deny 内核强制 | 我方用户态 gate + 执行层 jail 双锁；真隔离已在 roadmap P1（nt_policy.rs:293 明示） | 交叉引用，不立新票 |
+| violation 遥测 | 审计行逐调用落库（record_audit 网关律）≈ 已有；聚合计数视图无 | 不建（查表可得；视图等有人喊再说） |
+| allow-path 字面目录授权 | 我方子串拒 + join 双锁 | design 注记（收紧方向，无消费者喊痛不先动） |
+| hook 自保护 | 同混淆残留（config.json 直球被 `~` 针拦） | 同上，不建戏剧门——**可绕过的子串门不上**（"报 PASS 却结构上不可能失败"类） |
+
+核心结论：混淆残留对应对方的 fail-closed-Ask（不可分解即问），而我方无 Ask（G3 design-only）——
+两缺口同源，Ask 消费者出现之日即两者同解之时（本账为凭）。
+
+### checkpoint 对照（取源：sqlite-journal lib + compaction lib 头150行 + workspace 目录）
+
+- BUSY 5s + WAL：我方已有（nt_store/mod.rs:241-244）——对位确认，无码。
+- TurnStats 无 tokens/cost：与我方 `trace_does_not_invent_per_run_cost` 同一 deliberate gap——独立趋同，确认。
+- reserve-before-fill：与 `nt_output_distill` 同律——确认；oldest-first verbatim **拒绝**（退化到已退役 truncate_history，丢 exit code）。
+- RewindCheckpoint（真回退）/ INDEX 关键词行：无消费者 → design-only/out-of-scope，不建。
+- NFS SIGBUS：低优先级 record-only。
+
+### T9-GUI verdict（`nt-spike-shell` 真跑）
+
+`timeout 15` 零输出 EXIT 124（存活到被杀，无错文）；后台起 PID 存活 5s、日志 0 字节、干净 kill；
+`--help` 亦阻塞（Tauri 典型，无 CLI 面）。`index.html:16` 以 `__TAURI__.core.invoke` 为界，
+"亮" = `ping` + `get_surfaces` 进 WebView。判：**NEEDS-DISPLAY** —— 二进制健康已证，
+点亮需显示环境（本机无头无解；有屏机跑一次即闭环）。
