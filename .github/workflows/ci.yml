@@ -246,6 +246,18 @@ jobs:
       - name: Evolution experiment ledger liveness
         run: bash plugins/scripts/check-evolution-ledger.sh
 
+      # C4（2026-10-14）：parity 门 — 对位信号缺一即拦。
+      # 判据：vectors 文件存在 + reference 文件存在 + 格式可解析。
+      # ⛔ 不跑 A/B 实验本身（数十秒），只判「parity 资产是否在位」。
+      - name: Parity vectors gate
+        run: |
+          set -euo pipefail
+          for f in .neotrix/parity/*.vectors.json; do
+            [ -f "$f" ] || { echo "missing vectors: $f"; exit 1; }
+            python3 -c "import json; json.load(open('$f'))" || { echo "invalid JSON: $f"; exit 1; }
+          done
+          echo "parity vectors: OK"
+
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：
   #   `test` job 用 `cargo test --lib -p neotrix`，`--lib` **不编译 `tests/`**

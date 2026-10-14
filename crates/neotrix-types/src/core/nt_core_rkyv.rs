@@ -16,6 +16,10 @@ static RKYV_STORAGE_DIR: LazyLock<PathBuf> = LazyLock::new(|| {
 /// Each value is stored as a separate file keyed by hash of `K`.
 /// Uses `rkyv::to_bytes` for serialization and `rkyv::from_bytes` for
 /// checked deserialization — no `unsafe` involved.
+///
+/// **N7（2026-10-14）**：当前零生产消费者，但 API 完整（new/store/load/exists/delete）
+/// 且有 4 个测试通过。判定为**预留 API**（通用 KV 存储），不删除。
+/// 后续有 KV 存储需求时直接接线（R-P79）。
 #[derive(Debug)]
 pub struct RkyvStorage<K, V> {
     dir: PathBuf,

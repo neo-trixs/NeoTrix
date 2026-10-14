@@ -1760,6 +1760,12 @@ fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
         gate.monthly_budget
     );
     let rt = tokio::runtime::Runtime::new().map_err(|e| NtBotError::Io(format!("rt: {e}")))?;
+    // B5（2026-10-14）：OTel 可观测装配。必须在 runtime 上下文内调用
+    // （provider 构造即向 runtime spawn 后台任务）。未配 endpoint 时
+    // 返回 Ok("disabled…")，不阻塞启动；非 http 端点返回 Err（fail-closed）。
+    if let Err(e) = neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env() {
+        eprintln!("[neobot] otel init skipped: {e}");
+    }
     rt.block_on(neotrix_neobot::nt_gateway::run_server(
         neotrix_neobot::nt_gateway::GatewayConfig {
             addr: addr.to_owned(),

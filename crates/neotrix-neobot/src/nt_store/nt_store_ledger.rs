@@ -243,6 +243,31 @@ impl NeobotStore {
         Ok(out)
     }
 
+    // ---- approval findings timeline（B4, 2026-10-14）----
+
+    /// 记一条审批 finding 到 ledger（purpose="approval-finding"）。
+    /// 与 `record_task_event` 同构，但 purpose 不同 ⇒ 可按目的筛选。
+    /// `severity` 直接存 status 列（high/low/critical），`detail` 存 error 列。
+    pub fn record_approval_finding(&self, finding_id: &str, severity: &str, detail: &str) -> Result<(), NtBotError> {
+        self.record_ledger(&super::LedgerEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            at: chrono::Utc::now().to_rfc3339(),
+            engine: "approval".to_owned(),
+            model: String::new(),
+            actor: "system".to_owned(),
+            purpose: "approval-finding".to_owned(),
+            in_tokens: 0,
+            out_tokens: 0,
+            cost_usd: 0.0,
+            measured: false,
+            status: severity.to_owned(),
+            latency_ms: 0,
+            error: if detail.is_empty() { None } else { Some(detail.to_owned()) },
+            session_id: Some(finding_id.to_owned()),
+            key_env: None,
+        })
+    }
+
     // ---- task activity timeline（multica-ai/multica 吸收 lite 落地）----
 
     /// 记一条「任务侧事件」到 ledger：purpose 固为 `"task-event"`，
