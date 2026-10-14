@@ -78,12 +78,36 @@
 - 单发抖动注记：gateway-http 全量首跑 1043+1 红，未留名；后 3 次全绿 +
   自家计时双门各 10 连绿 ⇒ 非本窗引入，如实记（未复现故不归因他窗）。
 
-## GAP-3（P2，文档）：轮边界映射
+## GAP-3（P2，文档 ✅ 2026-10-14 落表，M3-b 调用方契约）
 
 - 虚惊部分：幽灵双执行已被兜住——stale running 只落 `outcome_unknown`
   （`nt_store_tasks.rs:237-244`），**永不自动重跑**，等人裁决。实证完毕，无需修。
-- 剩余：M3-b 调用方的显式映射表（nth `Waiting` ↔ DSH aborted-signal；
-  stale `outcome_unknown` ↔ DSH 侧何种重试语义）。落文档即可，无代码。
+- 映射表（逐条都是今日实证，行号/函数名为证；“未实证”三字出现处即开题，不编）：
+  1. nth 取消 →Waiting（C1/C2/引擎 Cancelled → `stopped_at` → C4 落
+     `TaskStatus::Cancelled` + 反 `Waiting`，`nt_agent.rs:734-752/869-900`）
+     ↔ DSH 侧记 **`turn/end completed`（吞掉）**：`nthProxyTurn` 把 `/v1/turn`
+     SSE 读完即 `completed`（`index.js:nthProxyTurn` 尾），不区分 Done/Waiting。
+     ⇒ M3-b 下“DSH 看 completed”≠“nth 跑完了”；对齐必须读 nth task 行，
+     不能只看 DSH `turn/end`。**有损映射，调用方须知。**
+  2. DSH abort（proxy fetch 中）→ fetch 抛错 → DSH 记 `turn/end error`
+     （`NTH_TURN_ERROR`，同函数 catch 段）→ 但 nth 那一轮**继续跑完**
+     （网关 `run_turn_blocking` 不收 token，B2 前无解）。
+     ⇒ abort 方向也是有损：DSH 报 error 时 nth 可能正在双写。
+     **此即 B2（网关塑形 + 断连穿透）的动机证据，已记入 GAP-2 B2。**
+  3. 配平对称行：nth C2 取消行（`cancelled:tool_calls` steps 汇总 +
+     `rule=cancelled` 审计 deny，`nt_agent.rs:987-1006`）≈ DSH synthetic
+     error（`appendSkippedToolCall`，“so replay stays valid”）：作用相同
+     （未执行调用有归属、回放合法），位置不同（nth 在 steps/审计，
+     DSH 在 session 结果流）。M3-b 调用方两边都要认。
+  4. stale `outcome_unknown`（running + 租约过期 → 该态 + 清租约，
+     `nt_store_tasks.rs:226-256`；`retry_task` 只收 failed/cancelled
+     （`:213-224`）⇒ **无代码路径回 pending，人裁无 CLI 动词**，如实记）
+     ↔ DSH 最近亲：scheduler 失败排空 + 属步记 conservative recovery
+     （`index.js:548-551`）；session resume（`resumeSessionId`，`:1619-1633`）
+     存在但 crash→resume 映射**未实证**，不写结论，开题。
+  5. 候选（未断言为接线）：nth `Blocked` → task `Failed`（`nt_agent.rs:754-760`）
+     ↔ DSH `blocked`（`preStep` reject，`nthProxyTurn` 头）：两边都是政策门
+     拒绝，但语义是否同门未对齐，不钉对应。
 
 ## 附带发现（不修，记账）：null 参数转发出不对称
 - 网关 `openai_tool_calls`：`args` null ⇒ `"{}"`；`transcript_message`
