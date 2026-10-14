@@ -38,6 +38,20 @@ pub use nt_hub::{
     PluginCapabilitySource, PLUGIN_NAMESPACE,
 };
 
+/// **别名模块**：`nt_core_capability_tree::hub` → 真身 `nt_hub`。
+///
+/// 2026-10-14：neobot（`nt_capability_hub.rs`）按设计文档的路径
+/// `nt_core_capability_tree::hub::{CapabilityHub, HubReport, …}` 取符号，
+/// 但本 crate 的模块真名是 `nt_hub`（`nt_` 前缀是 `check-naming.sh` 的硬要求）
+/// ⇒ **HEAD 原生就编译不过**（实测 E0432/E0433 共 4 处，非本窗引入）。
+///
+/// 为什么用 `pub use ... as hub` 而不是把 neobot 改成 `nt_hub::`：
+/// 前者让**两条路径同时可达**（`hub::X` 与 `nt_hub::X` 同一实体，
+/// 不是两份实现），消费者按设计文档写就成立；
+/// 后者要改他窗文件（共享树里 `nt_capability_hub.rs` 是他窗 WIP）。
+/// 代价是多一个名字，记账在此，不隐藏。
+pub use nt_hub as hub;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -204,6 +204,25 @@ mod tests {
     }
 
     #[test]
+    fn test_backend_uses_real_layout_grading() {
+        assert!(!BackendKind::Mock.uses_real_layout());
+        assert!(!BackendKind::Http.uses_real_layout());
+        assert!(BackendKind::ChromeHeadless.uses_real_layout());
+        assert!(BackendKind::Cdp.uses_real_layout());
+    }
+
+    #[test]
+    fn test_backend_require_screenshot_rejected_without_layout() {
+        assert!(BackendKind::Mock.require("screenshot").is_err());
+        assert!(BackendKind::Http.require("screenshot").is_err());
+    }
+
+    #[test]
+    fn test_backend_require_screenshot_ok_on_cdp() {
+        assert!(BackendKind::Cdp.require("screenshot").is_ok());
+    }
+
+    #[test]
     fn test_pick_ua_nonempty() {
         assert!(!pick_ua(None).is_empty());
         assert_eq!(pick_ua(Some("X")), "X");
