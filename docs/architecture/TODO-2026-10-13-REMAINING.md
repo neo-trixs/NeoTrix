@@ -150,3 +150,19 @@
   （两用例）；②`parse` 只收旧名，线名回灌即 `Unknown`（无测试守门，已补
   `capability_invoke_names_wire_every_layer`）；③S2 差分把 hub 瞬态 `plugin::t_hub_e2e`
   计入迁移域（单跑绿/全量红），现差分限市场域。双变异见红还原；全量 1000+0。
+
+## 熔炼落地（2026-10-14，`804cae084`）
+- R12 ✅ 闭环：`tauri-plugin-updater 2.13.3` 一手取证——`active` 键插件全仓零读取
+  （死配置，已摘；`bundle.active` 是真字段，保留）+ 空 endpoints 启动零校验、
+  `EmptyEndpoints` 仅 `check()` 触发、本仓零调用方 ⇒ 静默无操作实证。
+  端点到位之日填 endpoints（R3 铁序），无 `active` 可翻。
+- R9 ✅：`evaluate_policy` inner/wrapper 收敛 + Allow/Deny/Ask 三原子计数 +
+  `policy_decision_counts()`（只断差值）+ 差值测试（变异：ask 记入 deny 即红）。
+- R4 ✅：`BankSnapshot` 镜像差分门（types 侧文本门，doc 互指剔除；
+  变异：core 侧加字段即红，已还原）。
+- R10 ✅：AGENTS.md 收工义务加第④项（归因纠正）。
+- R2 根治 ⏸ 仍阻塞：`nt_capability_hub.rs` 他窗 WIP 未消，不碰（差分限域止血有效）。
+- R11：`doctor` 别名过渡期未满，不动。
+- neobot-dsh DMG ✅ 挂载冒烟：arm64 Mach-O + `app.neobot.desktop` 0.1.1，
+  已干净卸载；未启动 GUI（无签名应用需显示会话+Gatekeeper 放行，超沙箱边界）。
+- 全量：neobot 1003+0 / types 437+0 / src-tauri check 绿。
