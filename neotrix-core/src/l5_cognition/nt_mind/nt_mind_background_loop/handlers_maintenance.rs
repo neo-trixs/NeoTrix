@@ -447,8 +447,9 @@ impl BackgroundLoopHandle {
                 }
                 if report.kept {
                     log::info!(
-                        "[bg] rsi_rea_cycle: kept {} units (transfer={:.3} visible={:.3} hidden={:?})",
+                        "[bg] rsi_rea_cycle: kept {} units (gain={} transfer={:.3} visible={:.3} hidden={:?})",
                         report.kept_ids.len(),
+                        report.gain_level_name(),
                         report.transfer_ratio,
                         report.visible_score,
                         report.hidden_score,
@@ -491,7 +492,8 @@ impl BackgroundLoopHandle {
                                     nt_core_capability_tree::evolution::EvolutionAction::Strengthen {
                                         node_id: "nt_mind::rsi_exam".into(),
                                         note: format!(
-                                            "RSI↔REA cycle kept (transfer={:.3})",
+                                            "RSI↔REA cycle kept (gain={} transfer={:.3})",
+                                            report.gain_level_name(),
                                             report.transfer_ratio
                                         ),
                                     },

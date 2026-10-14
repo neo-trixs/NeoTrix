@@ -66,6 +66,8 @@ GAPS = [
         "severity": "high",
         "evidence": "rg -n 'edit_budget|anneal' nt_mind+capability-tree 全树 ⇒ 唯一命中 seal_enhanced.rs:366 注释 'cosine annealing', 与 edit budget 无关 (假阳性已排除)",
         "proposal": "RsiCycle 增 max_edits_per_cycle, 按 cycle 序号退火 (如 budget = base / (1 + k*cycle_idx)); 超额提案直接不进入 kept 评估",
+        "status": "superseded_implemented",
+        "superseded_by": "rsi_exam.rs EditBudget (struct+budget_for_epoch+explored_penalty+seen_sources; run_cycle 内预算裁剪 kept, 超额标 budget-trimmed 非丢弃); 单测 test_edit_budget_anneals_monotonically / test_run_cycle_trims_to_budget_not_discards / test_budget_trim_does_not_leak_into_experience_payloads 钉住 (2026-10-14 复核)",
     },
     {
         "id": "rsi-evaluator-coevolution",
@@ -77,6 +79,8 @@ GAPS = [
         "severity": "high",
         "evidence": "rg -n 'epoch|evaluator.*evolve|utility.*revise' nt_mind ⇒ 仅 guardian.rs / engine.rs / skillopt.rs 的无关用法; RsiCycle 无 epoch/utility 概念",
         "proposal": "引入 epoch: epoch 内 min_transfer_ratio 冻结; epoch 边界由 held-out 哨兵集重估 utility。并对 kept 改进做『同任务成败对照』(ModularRSI 2609.14857 的定位法), 而非只看 transfer_ratio",
+        "status": "superseded_implemented",
+        "superseded_by": "rsi_exam.rs EvaluatorCoevolution (epoch/threshold/threshold_bounds/max_step/history; frozen_threshold epoch 内冻结; audit_against_sentinel+advance_epoch 只在 epoch 边界修订); evaluator 状态经 KB rsi_exam/evaluator 跨 cycle 持久化 (handlers_maintenance.rs §3.6 + nt_rsi_cycle.rs 同语义恢复); 单测 test_evaluator_* 钉住冻结/收紧/边界 (2026-10-14 复核)",
     },
     {
         "id": "rsi-modular-localization",
@@ -88,6 +92,8 @@ GAPS = [
         "severity": "medium",
         "evidence": "rg -ln 'localize|blame|which module' nt_mind+capability-tree ⇒ 零命中",
         "proposal": "EvolutionRecord 加 fault_localization 字段: 同任务上对比 kept/discarded 的差异模块, 记录嫌疑模块而非全体",
+        "status": "superseded_implemented",
+        "superseded_by": "rsi_exam.rs FaultLocalization (suspect_module/confidence_drop/per_module; localize_fault 对比 visible/hidden 两侧模块置信度落差, 两侧 <2 样本不参与 fail-closed); RsiCycleReport.fault_localization 携带; 单测 test_fault_localization_* 钉住可判定/单样本拒判/无可比 None (2026-10-14 复核)",
     },
     {
         "id": "rea-no-real-engine",
@@ -110,6 +116,8 @@ GAPS = [
         "severity": "high",
         "evidence": "rsi_exam.rs NourishmentUnit.confidence 为裸 f64, 无来源类型约束; nourishment_from_*_kv 只做 clamp 不做分级校验",
         "proposal": "收据加 evidence_tier 枚举 (Observed/RanTool/Disassembled/Debugged), confidence 必须由 tier 推导上限, 而非自由填写 —— 让伪造高置信度在结构上不可能",
+        "status": "superseded_implemented",
+        "superseded_by": "rsi_exam.rs EvidenceTier (Observed 0.35/Analyzed 0.70/ToolExecuted 0.80/RuntimeVerified 0.92 单调; NourishmentUnit::new 唯一构造入口强制封顶); nourishment_from_*_kv 读取端按来源定档 (rea_smelt→Analyzed, trendshift→Observed, binary→RuntimeVerified); 单测 test_nourishment_confidence_always_capped_by_tier 钉住 (2026-10-14 复核)",
     },
 ]
 
@@ -134,7 +142,10 @@ def main() -> int:
             if g["side"] == "REA" and src_name != "awesome_re":
                 continue
             key = f"{g['side'].lower()}/{g['id']}"
-            entries.append((key, json.dumps({
+            # R2 记录诚实: 状态来自每条 gap 自带 status (缺省 audited_not_implemented);
+            # 已落地项带 superseded_by (符号级落地证据), 写库时一并透出, 不再
+            # 把"已实现"写成"未实现" (NTS-B10.4)。
+            rec = {
                 "kind": "gap_audit",
                 "side": g["side"],
                 "title": g["title"],
@@ -148,9 +159,12 @@ def main() -> int:
                 "severity": g["severity"],
                 "evidence": g["evidence"],
                 "proposal": g["proposal"],
-                "status": "audited_not_implemented",
+                "status": g.get("status", "audited_not_implemented"),
                 "absorbed_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            }, ensure_ascii=False)))
+            }
+            if "superseded_by" in g:
+                rec["superseded_by"] = g["superseded_by"]
+            entries.append((key, json.dumps(rec, ensure_ascii=False)))
     for t in TOOLING:
         key = f"rea/tooling/{t['name'].lower().replace(' ', '-')}"
         entries.append((key, json.dumps({
@@ -187,9 +201,10 @@ def main() -> int:
         conn.close()
 
     print(f"写入 {len(entries)} 条到 ns=rsi_rea_receipts")
-    print("\n核心建议 (按 severity):")
+    print("\n核心建议 (按 severity; superseded 项已落地, 不再是缺口):")
     for g in sorted(GAPS, key=lambda x: {"high": 0, "medium": 1}[x["severity"]]):
-        print(f"  [{g['severity']:6}] [{g['side']}] {g['id']}")
+        st = g.get("status", "audited_not_implemented")
+        print(f"  [{g['severity']:6}] [{g['side']}] {g['id']} status={st}")
         print(f"           提案: {g['proposal'][:100]}...")
     print(f"\n⛔ 未入 rea_smelt: 本次是对照审计, 非熔炼收据")
     return 0

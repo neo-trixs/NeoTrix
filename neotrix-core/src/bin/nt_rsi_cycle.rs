@@ -304,13 +304,23 @@ fn main() {
     // ── 4. 跑 cycle ──
     let report = cycle.run_cycle(&units);
     println!(
-        "[rsi-cycle] mix={mix} nourishment={} kept={} transfer={:.3} visible={:.3} hidden={:?} discard={:?}",
+        "[rsi-cycle] mix={mix} nourishment={} kept={} gain={} transfer={:.3} visible={:.3} hidden={:?} discard={:?}",
         units.len(),
         report.kept,
+        report.gain_level_name(),
         report.transfer_ratio,
         report.visible_score,
         report.hidden_score,
         report.discard_reason,
+    );
+    // R6: RSI-Bench 六轴只读审计行 (不进门, 不写 KB, dry-run 与实跑同输出)。
+    println!(
+        "[rsi-cycle] {}",
+        report.six_axis_line(
+            cycle.edit_budget.budget_for_epoch(cycle.evaluator.epoch),
+            cycle.evaluator.epoch,
+            cycle.min_transfer_ratio(),
+        )
     );
 
     // ── 5. epoch 推进 (非 deferred 才推进, 与 §3.6 同条件) ──
@@ -329,7 +339,7 @@ fn main() {
     if dry_run {
         println!("[rsi-cycle] --dry-run: 未写 KB");
         if report.kept {
-            print_reflux_instructions(report.transfer_ratio);
+            print_reflux_instructions(report.transfer_ratio, report.gain_level_name());
         }
         return;
     }
@@ -401,20 +411,22 @@ fn main() {
     //    本 bin 不直写 registry (共享文件并发写竞态, 归属他窗): 打印与 §3.6
     //    tail 逐字段一致的 plan 对应命令, 由 operator 经既有生产命令执行。
     //    Plan 对应 (handlers_maintenance.rs §3.6):
-    //      Strengthen{nt_mind::rsi_exam, "RSI↔REA cycle kept (transfer=X)"}
+    //      Strengthen{nt_mind::rsi_exam, "RSI↔REA cycle kept (gain=X transfer=Y)"}
     //      Mature{nt_mind::rsi_exam} (门自裁 C0→C1/C1→C2; C1→C2 需 metadata wiring,
     //        缺时加 --wiring '<file:line>' —— D16)。
     if report.kept {
-        print_reflux_instructions(report.transfer_ratio);
+        print_reflux_instructions(report.transfer_ratio, report.gain_level_name());
     }
 }
 
 /// 打印回流指令 (dry-run 与实跑共用; 与 §3.6 tail 逐字段一致)。
-fn print_reflux_instructions(transfer_ratio: f64) {
+/// R4: 回流注记携带 gain (与 Strengthen note 口径一致), 防"只看 transfer
+/// 看不出证据强度"的误读 (Task/Retained/Improver 区分正在于此)。
+fn print_reflux_instructions(transfer_ratio: f64, gain: &str) {
     println!(
         "[rsi-cycle] 回流指令 (与 §3.6 tail 一致, 请经生产命令执行):\n\
-         \u{0020} neotrix-capability strengthen --id nt_mind::rsi_exam --note \"RSI↔REA cycle kept (transfer={:.3})\"\n\
+         \u{0020} neotrix-capability strengthen --id nt_mind::rsi_exam --note \"RSI↔REA cycle kept (gain={} transfer={:.3})\"\n\
          \u{0020} neotrix-capability mature --id nt_mind::rsi_exam",
-        transfer_ratio
+        gain, transfer_ratio
     );
 }

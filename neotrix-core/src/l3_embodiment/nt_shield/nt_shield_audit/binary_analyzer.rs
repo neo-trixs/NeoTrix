@@ -1,3 +1,13 @@
+//! ⛔ 非生产路径声明 (2026-10-14, 全树 rg 取证):
+//!
+//! 本文件的 `BinaryAnalyzer` **零生产消费者** — `nt_shield_audit::binary_analyzer`
+//! 全树零引用; 生产消费方 (`nt_reabin.rs`, `nt_neocode.rs`) 均用
+//! `nt_shield::BinaryAnalyzer`, 即 `nt_shield/binary_analyzer.rs` 的大实现
+//! (ELF/Mach-O 含 fat 切片/PE 节表与导入解析, 3500+ 行)。
+//! 本文件的 `sections`/`imports`/`exports` 在 `new()` 里 `Vec::new()` 后
+//! 从未被填充 —— 拿本文件的空字段论证「引擎无能力」是错的
+//! (2026-10-12 旧审计正犯此误, 已在 `rsi_exam.rs` 更正)。
+//! 处理: 保留本文件 (删文件需 ADR, 不单方删); 新代码一律走大实现.
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

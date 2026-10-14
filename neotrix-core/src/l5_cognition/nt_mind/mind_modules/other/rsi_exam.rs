@@ -89,6 +89,10 @@ impl VersionHistory {
 
     /// 迁移性指标: 隐藏集相对可见集的评分保留比 (kept rollouts 平均)。
     /// 空时返回 0.0 (无迁移证据)。
+    ///
+    /// ⛔ 裸比值不是推荐口径: 它分不清 Task/Retained/Improver 三级
+    /// (awesome-rsi §Scope & Terminology 熔炼) —— 报告级语义见
+    /// `GainLevel`/`classify_gain_level`, 历史路径桥接见 `_gain_level`。
     pub(crate) fn _transfer_ratio(&self) -> f64 {
         let kept: Vec<&Rollout> = self
             .rollouts
@@ -105,6 +109,24 @@ impl VersionHistory {
         } else {
             num / den
         }
+    }
+
+    /// 历史路径的增益分级桥接 (R3 语义统一)。
+    ///
+    /// 把旧 rollout 历史映射到与 `RsiCycleReport.gain_level` 同一套口径,
+    /// 消除"新报告走 GainLevel、旧历史走裸比值"的双语义分叉。
+    /// 门决策镜像 `run_cycle` 的 fail-closed 语义: 有 kept rollout 且
+    /// 比值达门限 ⇒ kept (再由 `classify_gain_level` 判 Retained/Improver);
+    /// 否则未 kept, 有可见分则 TaskGain, 否则 NoGain。
+    pub(crate) fn _gain_level(
+        &self,
+        threshold: f64,
+        epoch: u64,
+        visible_score: f64,
+    ) -> GainLevel {
+        let ratio = self._transfer_ratio();
+        let kept = !self.rollouts.is_empty() && ratio > 0.0 && ratio >= threshold;
+        classify_gain_level(kept, ratio, threshold, epoch, visible_score)
     }
 }
 
@@ -478,6 +500,83 @@ impl NourishmentUnit {
     }
 }
 
+/// 证据三级 — 改进证据的分层口径 (熔炼 lobehub/awesome-rsi §Scope & Terminology, CC0-1.0)。
+ ///
+ /// 上游原话: Task gain (更好输出, 未必持久) / Retained gain (持久更新在
+ /// held-out 上改善未来表现) / Improver gain (改进机制本身更有效, 须在可比
+ /// 资源预算下做受控比较); 另有 "Structural recursion vs demonstrated
+ /// improvement" (递归结构 ≠ 已证明改进有效)。
+ ///
+ /// 本枚举把它变成**报告结构的一部分**: 调用方不得把 TaskGain 误读成
+ /// "我们已持久改进", 也不得把 RetainedGain 误读成"改进机制本身变强"。
+ /// - `NoGain`: 无证据 (deferred / 空养料 / 双集皆空)。
+ /// - `TaskGain`: 可见集有分但未 kept — 当轮输出变好, 无持久改变。
+ /// - `RetainedGain`: kept — hidden 验证通过, 持久更新可迁移。
+ /// - `ImproverGain`: kept + 跨越收紧后门限且有裕量 (见 `classify_gain_level`)。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum GainLevel {
+    /// 无证据 — deferred / 空养料。
+    #[default]
+    NoGain,
+    /// 当轮输出变好, 无持久保留。
+    TaskGain,
+    /// hidden 验证通过的持久改进。
+    RetainedGain,
+    /// 改进机制本身有效 (收紧门 + 可比预算下仍有裕量)。
+    ImproverGain,
+}
+
+impl GainLevel {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            GainLevel::NoGain => "no_gain",
+            GainLevel::TaskGain => "task_gain",
+            GainLevel::RetainedGain => "retained_gain",
+            GainLevel::ImproverGain => "improver_gain",
+        }
+    }
+
+    pub fn parse_opt(s: &str) -> Option<Self> {
+        match s {
+            "no_gain" => Some(GainLevel::NoGain),
+            "task_gain" => Some(GainLevel::TaskGain),
+            "retained_gain" => Some(GainLevel::RetainedGain),
+            "improver_gain" => Some(GainLevel::ImproverGain),
+            _ => None,
+        }
+    }
+}
+
+/// 三级证据分类器 — awesome-rsi §Scope & Terminology 的可执行化。
+///
+/// - 未 kept 但 `visible_score > 0.0` ⇒ `TaskGain` (输出变好, 无持久改变)。
+/// - kept ⇒ 至少 `RetainedGain` (hidden 验证通过)。
+/// - kept + `epoch >= 1` + `transfer >= threshold + 0.10` ⇒ `ImproverGain`:
+///   门已在 epoch 边界被哨兵集收紧过 (Red Queen), 仍能以 0.10 裕量跨越 ⇒
+///   改进机制本身在**更严的门**下依然有效, 近似上游"可比预算下受控比较"
+///   (预算可比性由 `EditBudget` 保证: kept 数恒 ≤ 当 epoch 预算)。
+/// - 其余无证据 ⇒ `NoGain` (fail-closed: 不强编增益)。
+pub fn classify_gain_level(
+    kept: bool,
+    transfer_ratio: f64,
+    threshold: f64,
+    epoch: u64,
+    visible_score: f64,
+) -> GainLevel {
+    if kept {
+        if epoch >= 1 && transfer_ratio >= threshold + 0.10 {
+            GainLevel::ImproverGain
+        } else {
+            GainLevel::RetainedGain
+        }
+    } else if visible_score > 0.0 {
+        GainLevel::TaskGain
+    } else {
+        GainLevel::NoGain
+    }
+}
+
 /// 一次 RSI cycle 的评测报告 (AIDE² incumbent/hidden-eval 同构)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RsiCycleReport {
@@ -502,6 +601,11 @@ pub struct RsiCycleReport {
     /// 故障归因 (ModularRSI 定位) — 哪个模块最可能是故障源。
     #[serde(default)]
     pub fault_localization: Option<FaultLocalization>,
+    /// 证据三级 (awesome-rsi §Scope & Terminology 熔炼) — 本轮改进的证据强度。
+    /// 加法字段: 历史 `cycle_*` 收据缺此键时经 `#[serde(default)]` 回退为
+    /// `NoGain`, 不破坏旧报告解析 (fail-closed: 无证据 ≠ 高增益)。
+    #[serde(default)]
+    pub gain_level: GainLevel,
 }
 
 /// 故障归因结果 — 定位「哪个 harness 模块最可能是本轮问题的来源」。
@@ -521,12 +625,55 @@ pub struct FaultLocalization {
     pub confidence_drop: f64,
     /// 各模块的落差明细 (留痕, 供人工审计)。
     pub per_module: Vec<(String, f64)>,
+    /// 各来源命名空间的落差明细 (R5 内省加深: 哪个养料来源在迁移时退化,
+    /// 熔炼 awesome-rsi §Introspection「结构化自定位」: 结构越细定位越准)。
+    /// 审计明细, 不参与嫌疑判定 (嫌疑仍按模块) 与 keep/discard 门。
+    /// 加法字段, 历史收据缺键时默认为空 (不破坏旧报告解析)。
+    #[serde(default)]
+    pub per_source: Vec<(String, f64)>,
 }
 
 impl RsiCycleReport {
     /// 序列化为 pending-absorb / KB 可持久化 JSON。
     pub fn to_json(&self) -> serde_json::Value {
         serde_json::to_value(self).unwrap_or(serde_json::Value::Null)
+    }
+
+    /// 证据三级的可读名 — 供 CLI / 日志 / 趋势审计消费 (R-P79 接线点)。
+    pub fn gain_level_name(&self) -> &'static str {
+        self.gain_level.as_str()
+    }
+
+    /// RSI-Bench 六轴只读视图 (R6, 熔炼 awesome-rsi §Benchmarks RSI-Bench)。
+    ///
+    /// 把本轮报告映射到六轴做**审计输出**: depth=kept 数/当 epoch 预算;
+    /// trajectory=gain+transfer; operators=算子标签; adaptation=嫌疑模块
+    /// (无归因则 none); safety=门限+证据封顶; goal-gen=单轮 n/a
+    /// (目标生成需跨轮证据, 单报告诚实标 n/a, 不编造)。
+    ///
+    /// ⛔ 只读: 不参与任何 keep/discard 判定, 不进门, 不写 KB。
+    pub fn six_axis_line(&self, budget: usize, epoch: u64, threshold: f64) -> String {
+        let ops = if self.operator_tags.is_empty() {
+            "none".to_string()
+        } else {
+            self.operator_tags.join("+")
+        };
+        let adapt = self
+            .fault_localization
+            .as_ref()
+            .map(|f| f.suspect_module.clone())
+            .unwrap_or_else(|| "none".to_string());
+        format!(
+            "six-axis depth={}/{} throttle=epoch{} trajectory={} t={:.3} operators={} adaptation={} safety=gate{:.2}+tier-capped goal-gen=n/a(single-cycle)",
+            self.kept_ids.len(),
+            budget,
+            epoch,
+            self.gain_level_name(),
+            self.transfer_ratio,
+            ops,
+            adapt,
+            threshold,
+        )
     }
 }
 
@@ -539,6 +686,55 @@ fn module_of(u: &NourishmentUnit) -> &'static str {
         }
     }
     "other"
+}
+
+/// 按来源命名空间分组 (R5): `source_ref` 首段 (`/` 之前),
+/// 如 "kv:meta_rsi" / "kv:rea_smelt" / "binary:analysis"。
+/// 无 `/` 时整体即命名空间 (永不为空 panic, 切片按 ASCII `/` 字节位)。
+fn source_ns(u: &NourishmentUnit) -> &str {
+    match u.source_ref.find('/') {
+        Some(i) => &u.source_ref[..i],
+        None => u.source_ref.as_str(),
+    }
+}
+
+/// 两侧置信度落差表: 按 `key` 分组, 只保留两侧都 ≥2 样本的键
+/// (抗单样本噪声, fail-closed), 值为 hidden 均值 − visible 均值。
+fn drops_by_key<F>(
+    visible: &[&NourishmentUnit],
+    hidden: &[&NourishmentUnit],
+    key: F,
+) -> Vec<(String, f64)>
+where
+    // module_of 回 &'static、source_ns 回输入借用 —— 界定用省略式
+    // (各生命周期晚绑定、调用点分别具化)，&'static 向短区协变，
+    // 故两侧闭包皆成立；HRTB `for<'b>` 会让 `|u| module_of(u)` 的
+    // 具体返回区与高阶占位符对不上 (E0308)，故不用。
+    F: Fn(&NourishmentUnit) -> &str,
+{
+    let mut vis: std::collections::HashMap<&str, Vec<f64>> = Default::default();
+    let mut hid: std::collections::HashMap<&str, Vec<f64>> = Default::default();
+    for u in visible {
+        vis.entry(key(u)).or_default().push(u.confidence);
+    }
+    for u in hidden {
+        hid.entry(key(u)).or_default().push(u.confidence);
+    }
+    let mut out: Vec<(String, f64)> = Vec::new();
+    for (k, h) in &hid {
+        if h.len() < 2 {
+            continue;
+        }
+        if let Some(v) = vis.get(k) {
+            if v.len() < 2 {
+                continue;
+            }
+            let v_avg: f64 = v.iter().sum::<f64>() / v.len() as f64;
+            let h_avg: f64 = h.iter().sum::<f64>() / h.len() as f64;
+            out.push(((*k).to_string(), h_avg - v_avg));
+        }
+    }
+    out
 }
 
 /// 定位故障模块: 对比 visible 与 hidden 两侧, 各模块置信度均值之差。
@@ -555,34 +751,13 @@ fn localize_fault(
     _transfer_ratio: f64,
     _kept: bool,
 ) -> Option<FaultLocalization> {
-    // 收集各模块的两侧置信度
-    let mut vis_by_mod: std::collections::HashMap<&str, Vec<f64>> = Default::default();
-    let mut hid_by_mod: std::collections::HashMap<&str, Vec<f64>> = Default::default();
-    for u in visible {
-        vis_by_mod.entry(module_of(u)).or_default().push(u.confidence);
-    }
-    for u in hidden {
-        hid_by_mod.entry(module_of(u)).or_default().push(u.confidence);
-    }
-
-    let mut per_module: Vec<(String, f64)> = Vec::new();
-    // 只比较两侧都有 ≥2 样本的模块 (可判定, 且抗单样本噪声)
-    for (mod_name, hid) in &hid_by_mod {
-        if hid.len() < 2 {
-            continue;
-        }
-        if let Some(vis) = vis_by_mod.get(mod_name) {
-            if vis.len() < 2 {
-                continue;
-            }
-            let v_avg: f64 = vis.iter().sum::<f64>() / vis.len() as f64;
-            let h_avg: f64 = hid.iter().sum::<f64>() / hid.len() as f64;
-            per_module.push(((*mod_name).to_string(), h_avg - v_avg));
-        }
-    }
+    // 模块级落差 (主归因依据) 与来源级落差 (R5 审计明细): 同一 fail-closed
+    // 采样律 (两侧 ≥2), 同一落差定义 (hidden 均值 − visible 均值)。
+    let per_module = drops_by_key(visible, hidden, |u| module_of(u));
     if per_module.is_empty() {
         return None; // 无可比模块 ⇒ 不强编归因 (fail-closed)
     }
+    let per_source = drops_by_key(visible, hidden, |u| source_ns(u));
     // 嫌疑最大 = 落差最小 (hidden 相对 visible 退化最多)
     let (suspect, drop) = per_module
         .iter()
@@ -593,6 +768,7 @@ fn localize_fault(
         suspect_module: suspect,
         confidence_drop: drop,
         per_module,
+        per_source,
     })
 }
 
@@ -949,6 +1125,8 @@ impl RsiCycle {
                 operator_tags: Vec::new(),
                 // deferred 无 visible/hidden ⇒ 无从归因 (fail-closed)
                 fault_localization: None,
+                // deferred 无证据 ⇒ NoGain (不强编 TaskGain)。
+                gain_level: GainLevel::NoGain,
             };
         }
         // RSI-Anything Predict 环节: 预测筛选 —— 低 confidence 养料在切分前
@@ -978,6 +1156,8 @@ impl RsiCycle {
                 )),
                 operator_tags: Vec::new(),
                 fault_localization: None,
+                // 预测筛选全滤掉 ⇒ 无可见证据 ⇒ NoGain (非 TaskGain)。
+                gain_level: GainLevel::NoGain,
             };
         }
         let (visible, hidden) = self.split_refs(&filtered);
@@ -1054,6 +1234,17 @@ impl RsiCycle {
         // visible 两侧的模块分布差异, 差异最大者即为嫌疑模块。
         let fault_localization = localize_fault(&visible, &hidden, transfer_ratio, kept);
 
+        // ── 证据三级 (awesome-rsi §Scope & Terminology 熔炼, CC0-1.0) ──
+        // 结构性递归 ≠ 已证明改进: kept 才算 Retained, 跨越收紧门 + 裕量
+        // 才算 Improver, 否则只是 TaskGain。分类器见 classify_gain_level。
+        let gain_level = classify_gain_level(
+            kept,
+            transfer_ratio,
+            self.min_transfer_ratio(),
+            self.evaluator.epoch,
+            visible_score,
+        );
+
         RsiCycleReport {
             visible_count: visible.len(),
             hidden_count: hidden.len(),
@@ -1065,6 +1256,7 @@ impl RsiCycle {
             discard_reason,
             operator_tags,
             fault_localization,
+            gain_level,
         }
     }
 
@@ -1089,6 +1281,7 @@ impl RsiCycle {
                     "verification_status": "verified",
                     "kind": u.kind.as_str(),
                     "source_ref": u.source_ref,
+                    "gain_level": report.gain_level.as_str(),
                 })
             })
             .collect()
@@ -1204,27 +1397,39 @@ pub fn nourishment_from_trendshift_kv(key: &str, value: &str) -> Option<Nourishm
 
 /// 构造一条「二进制静态分析」养料单元 (tier=RuntimeVerified, 反汇编级)。
 ///
-/// ## 定位 (2026-10-12 审计更正)
+/// ## 定位 (2026-10-12 审计更正, 2026-10-14 文件身份更正)
 ///
 /// 此前审计断言「REA 未接任何逆向引擎」—— **该断言已被证伪**:
-/// `l3_embodiment/nt_shield/nt_shield_audit/binary_analyzer.rs` 有 267 行
-/// 自研实现 (format/entry_point/sections/imports/exports/hashes/is_stripped),
+/// 生产引擎是 `l3_embodiment/nt_shield/binary_analyzer.rs` 的 `BinaryAnalyzer`
+/// (经 `nt_shield/mod.rs` re-export; 消费方 `nt_reabin.rs`/`nt_neocode.rs`;
+/// 具 ELF / Mach-O (含 fat/universal 切片) / PE 三格式节表与导入解析),
 /// 另有 `entry/nt_elf.rs::run_elf`, 且有生产消费者。
 /// 真实缺口不是「没有引擎」, 而是「二进制分析结果不落 rea_smelt 收据,
 /// 不进 RSI 养料池」—— 二进制域证据无法参与 visible/hidden 切分与 transfer 门。
+///
+/// ⛔ 2026-10-14 更正: 本注释 2026-10-12 版曾把引擎指认为
+/// `nt_shield_audit/binary_analyzer.rs` (267 行小实现) —— 经全树 rg 核实,
+/// 该小实现**零生产消费者** (仅自身测试), 生产 nourishment 实际由大引擎
+/// 经 `nt_reabin` 供给。文件身份以本次更正为准, 旧指认为作废 (小文件头
+/// 已同步标注非生产路径)。
 ///
 /// 本函数补的是这最后一公里: 把二进制静态分析结果变成可消费养料。
 /// tier=RuntimeVerified: 这是真反汇编/解析得到的结构化事实, 可独立复现,
 /// 是四档里最高的一档 (对比 trendshift 观测的 Observed)。
 ///
-/// ## ⚠️ 上游引擎的真实能力边界 (2026-10-12 真实样本实测)
+/// ## ⚠️ 引擎能力边界 (以生产引擎实测为准, 2026-10-14)
 ///
-/// 探测 `/bin/ls` `/usr/bin/true` `/bin/cat` 三个真实 ELF 的结果:
-/// `format=Unknown entry=0x0 sections=0 imports=0 exports=0 stripped=true`。
+/// 生产引擎 (`nt_shield::BinaryAnalyzer`) 在本机真实样本上的实测
+/// (`neotrix-reabin --json`, 零写模式):
+/// `/bin/ls` ⇒ `MachO entry=0x978 sections=12 imports=2 exports=1 conf=0.92`;
+/// `/bin/cat` ⇒ `sections=7 imports=1 conf=0.92`;
+/// `/usr/bin/true` ⇒ `sections=3 imports=1 conf=0.90`。
+/// 均为 `tier=runtime_verified` —— fat/universal 切片正常工作, 结构事实非空。
 ///
-/// 原因在 `binary_analyzer.rs`: `sections`/`imports`/`exports` 在 `new()`
-/// 里初始化为 `Vec::new()` 后**从未被填充** —— 只有 getter, 没有 writer
-/// (即导出≠调用的又一实例)。`is_stripped()` 恒为 true。
+/// ⛔ 本注释 2026-10-12 版曾记录「三样本全 Unknown/全零」—— 那是用
+/// 非生产小实现量的数, 对生产路径作废, 仅保留教训: **量错了文件,
+/// 结论就反了** (R-GRAN: 先确认读的是哪一个符号)。
+/// fail-closed 铁律不变 (见下): 0 即无结构事实, 与引擎无关。
 ///
 /// ⇒ 本函数**不得**在 sections/imports 为 0 时假装解析出了结构信息。
 ///   引擎补齐前, 真实收据的置信度恒落在最低档 (0.70), 这是诚实的:
@@ -1704,12 +1909,273 @@ mod tests {
         assert_eq!(localize_fault(&vis, &hid, 1.0, true), None);
     }
 
+    fn mk_src_unit(id: &str, source_ref: &str, conf: f64) -> NourishmentUnit {
+        NourishmentUnit::new(
+            id.into(),
+            NourishmentKind::ReaSmelt,
+            format!("smelt {id}"),
+            conf,
+            EvidenceTier::Analyzed, // 上限 0.70: 0.7 可直达, 0.1 不受影响
+            source_ref.into(),
+        )
+    }
+
+    #[test]
+    fn test_fault_source_attribution_detects_degraded_source() {
+        // R5: 同一模块下, 退化的来源命名空间应在 per_source 现形。
+        // visible: meta×2 @0.7 + smelt×2 @0.7; hidden: meta×2 @0.7 + smelt×2 @0.1。
+        let vis = vec![
+            mk_src_unit("m1", "kv:meta_rsi/m1", 0.7),
+            mk_src_unit("m2", "kv:meta_rsi/m2", 0.7),
+            mk_src_unit("s1", "kv:rea_smelt/s1", 0.7),
+            mk_src_unit("s2", "kv:rea_smelt/s2", 0.7),
+        ];
+        let hid = vec![
+            mk_src_unit("m3", "kv:meta_rsi/m3", 0.7),
+            mk_src_unit("m4", "kv:meta_rsi/m4", 0.7),
+            mk_src_unit("s3", "kv:rea_smelt/s3", 0.1),
+            mk_src_unit("s4", "kv:rea_smelt/s4", 0.1),
+        ];
+        let vis_refs: Vec<&NourishmentUnit> = vis.iter().collect();
+        let hid_refs: Vec<&NourishmentUnit> = hid.iter().collect();
+        let loc = localize_fault(&vis_refs, &hid_refs, 0.5, false)
+            .expect("两侧各来源均 ≥2 样本, 必可归因");
+        let smelt_drop = loc
+            .per_source
+            .iter()
+            .find(|(s, _)| s == "kv:rea_smelt")
+            .map(|(_, d)| *d)
+            .expect("rea_smelt 应在 per_source 明细中");
+        assert!(
+            smelt_drop < -0.5,
+            "rea_smelt 落差应显著为负 (≈-0.6), 实得 {smelt_drop}"
+        );
+        let meta_drop = loc
+            .per_source
+            .iter()
+            .find(|(s, _)| s == "kv:meta_rsi")
+            .map(|(_, d)| *d)
+            .expect("meta_rsi 应在 per_source 明细中");
+        assert!(
+            meta_drop.abs() < 1e-9,
+            "meta_rsi 落差应≈0, 实得 {meta_drop}"
+        );
+    }
+
+    #[test]
+    fn test_fault_source_single_sample_is_excluded() {
+        // R5 fail-closed: 某来源在任一侧 <2 样本 ⇒ 不进 per_source。
+        let vis = vec![
+            mk_src_unit("m1", "kv:meta_rsi/m1", 0.7),
+            mk_src_unit("m2", "kv:meta_rsi/m2", 0.7),
+            mk_src_unit("b1", "binary:analysis/b1", 0.7),
+            mk_src_unit("b2", "binary:analysis/b2", 0.7),
+        ];
+        let hid = vec![
+            mk_src_unit("m3", "kv:meta_rsi/m3", 0.7),
+            mk_src_unit("m4", "kv:meta_rsi/m4", 0.7),
+            mk_src_unit("b3", "binary:analysis/b3", 0.1), // hidden 侧仅 1 条
+        ];
+        let vis_refs: Vec<&NourishmentUnit> = vis.iter().collect();
+        let hid_refs: Vec<&NourishmentUnit> = hid.iter().collect();
+        let loc = localize_fault(&vis_refs, &hid_refs, 1.0, true)
+            .expect("meta_rsi 两侧可比, 整体可归因");
+        assert!(
+            !loc.per_source.iter().any(|(s, _)| s == "binary:analysis"),
+            "单样本来源不得进入 per_source: {:?}",
+            loc.per_source
+        );
+    }
+
+    #[test]
+    fn test_fault_per_source_serde_default_empty() {
+        // 历史归因 JSON 缺 per_source 键 ⇒ 默认为空, 不炸解析 (加法字段纪律)。
+        let old = r#"{"suspect_module":"data_rsi","confidence_drop":-0.5,"per_module":[]}"#;
+        let loc: FaultLocalization =
+            serde_json::from_str(old).expect("old localization must parse");
+        assert!(loc.per_source.is_empty());
+    }
+
     #[test]
     fn test_report_includes_fault_localization() {
         // RsiCycleReport 必须携带归因字段 (None 也算, deferred 路径)
         let cycle = RsiCycle::default();
         let report = cycle.run_cycle(&[]);
         assert!(report.fault_localization.is_none(), "deferred 路径无归因");
+    }
+
+    #[test]
+    fn test_gain_level_no_gain_when_deferred() {
+        // 养料不足 deferred ⇒ 无证据 ⇒ NoGain (不强编 TaskGain)。
+        let cycle = RsiCycle::default();
+        let report = cycle.run_cycle(&[]);
+        assert!(!report.kept);
+        assert_eq!(report.gain_level, GainLevel::NoGain);
+    }
+
+    #[test]
+    fn test_gain_level_task_gain_when_discarded_but_visible() {
+        // hidden 为空 ⇒ kept=false 但 visible 有分 ⇒ TaskGain
+        // (当轮输出变好, 无持久保留) — 结构性递归 ≠ 已证明改进。
+        let cycle = RsiCycle {
+            evaluator: EvaluatorCoevolution::default(),
+            edit_budget: EditBudget::default(),
+            min_confidence: 0.5,
+            injected_experience: Vec::new(),
+            max_injected: 6,
+            hidden_fraction: 0.0, // 强制 hidden 为空
+            min_nourishment: 4,
+        };
+        let units = mk_units(5, 0.9);
+        let report = cycle.run_cycle(&units);
+        assert!(!report.kept);
+        assert!(report.visible_score > 0.0);
+        assert_eq!(report.gain_level, GainLevel::TaskGain);
+        assert_eq!(report.gain_level_name(), "task_gain");
+    }
+
+    #[test]
+    fn test_gain_level_retained_when_kept_at_epoch0() {
+        // epoch 0 kept ⇒ RetainedGain (hidden 验证通过, 但门未经收紧,
+        // 不得宣称为 ImproverGain)。
+        let cycle = RsiCycle::default();
+        assert_eq!(cycle.evaluator.epoch, 0);
+        let units = mk_units(40, 0.85);
+        let report = cycle.run_cycle(&units);
+        assert!(report.kept, "expected kept, got {:?}", report.discard_reason);
+        assert_eq!(report.gain_level, GainLevel::RetainedGain);
+    }
+
+    #[test]
+    fn test_gain_level_improver_needs_tightened_gate_plus_margin() {
+        // 纯分类器单测: epoch>=1 + 裕量 0.10 ⇒ ImproverGain;
+        // 同 transfer 在 epoch 0 ⇒ 只是 RetainedGain。
+        assert_eq!(
+            classify_gain_level(true, 0.95, 0.80, 1, 0.9),
+            GainLevel::ImproverGain
+        );
+        assert_eq!(
+            classify_gain_level(true, 0.95, 0.80, 0, 0.9),
+            GainLevel::RetainedGain,
+            "epoch 0 未经历门收紧, 不得判 Improver"
+        );
+        assert_eq!(
+            classify_gain_level(true, 0.85, 0.80, 1, 0.9),
+            GainLevel::RetainedGain,
+            "裕量不足 0.10 (0.05), 只是 Retained"
+        );
+        assert_eq!(
+            classify_gain_level(false, 0.0, 0.80, 0, 0.7),
+            GainLevel::TaskGain
+        );
+        assert_eq!(
+            classify_gain_level(false, 0.0, 0.80, 0, 0.0),
+            GainLevel::NoGain
+        );
+    }
+
+    #[test]
+    fn test_gain_level_serde_backward_compat() {
+        // 历史 cycle_* 收据缺 gain_level 键 ⇒ 回退 NoGain, 不炸解析。
+        let old = r#"{"visible_count":3,"hidden_count":1,"visible_score":0.7,
+            "hidden_score":0.7,"transfer_ratio":1.0,"kept":true,
+            "kept_ids":["a"],"discard_reason":null,"operator_tags":[],
+            "fault_localization":null}"#;
+        let rep: RsiCycleReport = serde_json::from_str(old).expect("old report must parse");
+        assert_eq!(rep.gain_level, GainLevel::NoGain);
+        // 新报告往返: gain_level 必须存活。
+        let cycle = RsiCycle::default();
+        let units = mk_units(40, 0.85);
+        let report = cycle.run_cycle(&units);
+        let back: RsiCycleReport =
+            serde_json::from_str(&report.to_json().to_string()).expect("round-trip");
+        assert_eq!(back.gain_level, report.gain_level);
+    }
+
+    #[test]
+    fn test_gain_level_parse_opt_roundtrip() {
+        for (s, want) in [
+            ("no_gain", GainLevel::NoGain),
+            ("task_gain", GainLevel::TaskGain),
+            ("retained_gain", GainLevel::RetainedGain),
+            ("improver_gain", GainLevel::ImproverGain),
+        ] {
+            assert_eq!(GainLevel::parse_opt(s), Some(want));
+            assert_eq!(want.as_str(), s);
+        }
+        assert_eq!(GainLevel::parse_opt("bogus"), None);
+    }
+
+    fn mk_history_with_kept(visible: f64, hidden: f64) -> VersionHistory {
+        let root = _InheritedArtifact {
+            id: "a0".into(),
+            kind: "skill".into(),
+            payload_ref: "kb://experience/cycle-001".into(),
+        };
+        let mut h = VersionHistory::new(root);
+        h._append_rollout(Rollout {
+            id: "r1".into(),
+            parent_artifact_id: "a0".into(),
+            changes: vec!["tune".into()],
+            visible_score: visible,
+            hidden_score: Some(hidden),
+            kept: true,
+        })
+        .expect("test fixture must append");
+        h
+    }
+
+    #[test]
+    fn test_history_gain_level_retained_when_over_gate() {
+        // 旧历史路径与新报告同口径: kept + 过门 (epoch 0) ⇒ RetainedGain。
+        let h = mk_history_with_kept(0.8, 0.72); // ratio 0.9
+        assert_eq!(h._gain_level(0.8, 0, 0.8), GainLevel::RetainedGain);
+    }
+
+    #[test]
+    fn test_history_gain_level_task_when_below_gate() {
+        // 比值 0.9 未达门限 0.95 ⇒ 未 kept, 但有可见分 ⇒ TaskGain (非 NoGain)。
+        let h = mk_history_with_kept(0.8, 0.72);
+        assert_eq!(h._gain_level(0.95, 0, 0.8), GainLevel::TaskGain);
+    }
+
+    #[test]
+    fn test_history_gain_level_no_gain_when_empty() {
+        // 空历史 + 零可见分 ⇒ NoGain (fail-closed, 不强编)。
+        let root = _InheritedArtifact::default();
+        let h = VersionHistory::new(root);
+        assert_eq!(h._gain_level(0.8, 0, 0.0), GainLevel::NoGain);
+    }
+
+    #[test]
+    fn test_six_axis_line_carries_gain_and_depth() {
+        // R6: 六轴行必须携带 gain + depth(kept/预算), 且 goal-gen 诚实标 n/a。
+        let cycle = RsiCycle::default();
+        let units = mk_units(40, 0.85);
+        let report = cycle.run_cycle(&units);
+        assert!(report.kept);
+        let line = report.six_axis_line(
+            cycle.edit_budget.budget_for_epoch(0),
+            cycle.evaluator.epoch,
+            cycle.min_transfer_ratio(),
+        );
+        assert!(line.contains("trajectory=retained_gain"), "{line}");
+        assert!(line.contains("depth=8/8"), "{line}");
+        assert!(line.contains("operators=data_rsi"), "{line}");
+        assert!(line.contains("adaptation="), "{line}");
+        assert!(line.contains("tier-capped"), "{line}");
+        assert!(line.contains("goal-gen=n/a(single-cycle)"), "{line}");
+    }
+
+    #[test]
+    fn test_six_axis_line_deferred_is_still_honest() {
+        // deferred 报告的六轴行: depth=0, trajectory=no_gain, 不编归因。
+        let cycle = RsiCycle::default();
+        let report = cycle.run_cycle(&[]);
+        let line = report.six_axis_line(8, 0, 0.8);
+        assert!(line.contains("depth=0/8"), "{line}");
+        assert!(line.contains("trajectory=no_gain"), "{line}");
+        assert!(line.contains("adaptation=none"), "{line}");
     }
 
     #[test]
