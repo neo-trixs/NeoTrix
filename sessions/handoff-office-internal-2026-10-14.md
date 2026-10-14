@@ -30,7 +30,7 @@
 | `plugins/scripts/ops/check_office_op_table.py` | 新建，自测+活门绿 | 可独立提（建议随台账同提） |
 | `config/capability_systems.toml` | +2 dormant 条 | 同上 |
 
-B 窗归属（本窗未碰）：`market.rs`＋`spine.rs`＋`nt_capability_registry.rs`（OFFICE_MANIFEST＋执行器＋播种，后台中）。
+B 窗归属（已落盘 `6cdba49f9`，本窗复验 market 10／spine 21／seed 2 全绿后同提，message 注明 B 会话号）：`market.rs`＋`spine.rs`＋`nt_capability_registry.rs`（OFFICE_MANIFEST＋执行器＋播种）。
 
 ## 5. 下一步
 
@@ -115,6 +115,7 @@ worktree=0 个 | 合计 0M | 带未提交改动: 0 个 | 近3h有改动: 0 个
 | `config/capability_systems.toml` | +2 active | ☒ 同上 |
 | `rsi_exam.rs` | HRTB→省略界定3行（**他窗文件，主人明确指令修破窗**） | ☒ 同上（他窗作者请复核；回滚即重现 E0308 全树红） |
 | `nt_approval.rs` | shell 分支镜像三 git 破坏模式（**HEAD 即红的 test_b3，主人明确指令修剩余**） | ☒ 同上（连带 `nt_approval` 53 绿实证） |
+| B 三文件＋门错路 | `6cdba49f9` 已落盘（message 注 B 会话号＋复验绿） | ✅ 已提交 |
 | 其余 820＋ 处 | 他窗 WIP（含 B 三文件 market/spine/registry，B 已完工，主窗未碰） | 未碰 |
 
 ### 8.3 门状态
@@ -122,4 +123,4 @@ worktree=0 个 | 合计 0M | 带未提交改动: 0 个 | 近3h有改动: 0 个
 - worktree-gate RC:0 · `cargo check -p neotrix --lib` Finished（破窗修复后）· `nt_office` 6绿（A）· `tree_dispatch` 9绿（本窗，变异还原后复绿）· capability-call Executable＋实执（破窗修复前实证，路径未变）· 新门自测0＋活门0 · 台账直读21绿（active×2） · `lock_audit` 0 · 层门PASS · naming advisory -1。
 - `cargo xl` 全量：三轮 13519/1→13514/3→13523/1，红漂移于 smelter flaky（隔离皆绿，见 §6.2）；office 8 测＋test_b3 三轮全绿。
 - 变异：门级 M1/M2 双红＋反向 PASS＋运行时摘对双向（红→绿→零残留），闭环。
-- inventory_gate RC:2 系既有错路（他人未跟踪文件），非本会话引入。
+- inventory_gate：错路已修（parents[2]→[3]，`6cdba49f9`），门可跑；判据①②③全过（含 office），判据④ 29 条 requires 归他窗 registry.json（office 零交集，不碰）。
