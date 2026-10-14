@@ -119,7 +119,9 @@ def check_divergence(rows, window=3):
 
 def fmt_index(r):
     """一层: compact 索引行 (~60 字符, 对标其 search 每结果 50-100 token)。"""
-    tr = f"{r['transfer']:.2f}" if isinstance(r["transfer"], (int, float)) else "-"
+    # F11 展示诚实: 旧报告 transfer>1.0 (clamp前版本产物) 显示压到 1.00, KB 原值不动。
+    tv = r['transfer'] if isinstance(r["transfer"], (int, float)) else None
+    tr = f"{min(tv, 1.0):.2f}" if tv is not None else "-"
     k = "K" if r["kept"] else "D"
     g = r.get("gain", "no_gain")
     return f"{r['key']} {k} t={tr} g={g} v/h={r['visible_n']}/{r['hidden_n']} mix={r['seed_mix']}"
@@ -176,6 +178,9 @@ def selftest():
          "kept_n": 2, "kept_binary": 2, "kept_trend": 0, "kept_unknown": 0}
     assert "cycle_9 K t=1.00" in fmt_index(r), fmt_index(r)
     assert "g=retained_gain" in fmt_index(r), fmt_index(r)
+    # F11: 旧报告 transfer>1.0 显示压到 1.00 (KB 原值不动, 判据用原值)。
+    r_big = dict(r, transfer=1.077)
+    assert "t=1.00" in fmt_index(r_big), fmt_index(r_big)
     # 缺 gain 键的老行 ⇒ fmt 不炸, 回退 no_gain (与 Rust #[serde(default)] 同语义)。
     r_old = dict(r)
     del r_old["gain"]
@@ -283,7 +288,9 @@ def main():
     print(f"# RSI cycle 趋势 (n={n})")
     print(f"{'key':<24}{'kept':<6}{'transfer':<9}{'gain':<14}{'vis/hid':<9}{'mix':<8}kept构成(bin/trend/?)")
     for r in rows:
-        tr = f"{r['transfer']:.3f}" if isinstance(r["transfer"], (int, float)) else "-"
+        # F11 同上: 显示压到 1.00 (三连降判据用原值, 不动)。
+        tv = r['transfer'] if isinstance(r["transfer"], (int, float)) else None
+        tr = f"{min(tv, 1.0):.3f}" if tv is not None else "-"
         vh = f"{r['visible_n']}/{r['hidden_n']}"
         print(f"{r['key']:<24}{str(r['kept']):<6}{tr:<9}{str(r.get('gain', 'no_gain')):<14}{vh:<9}{str(r['seed_mix']):<8}"
               f"{r['kept_binary']}/{r['kept_trend']}/{r['kept_unknown']}")
