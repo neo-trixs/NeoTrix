@@ -1,4 +1,10 @@
 // ── Cost Tracker (from Claude Code: budget enforcement) ──
+//
+// C6（2026-10-14）：成本硬停接线状态。
+// - `CostTracker::record()` 超预算返回 Err（fail-closed，有测试证明）。
+// - neobot 侧 `nt_budget.rs` 的 `admit_turn()` 是会话级硬停（TurnsExhausted/TasksExhausted）。
+// - 两者是不同层级的闸门：CostTracker = 工具调用级；admit_turn = 会话轮次级。
+// - 当前 CostTracker 在 neobot 零消费者（预留 API），接线时只需在工具执行前调 record()。
 
 use std::collections::VecDeque;
 
