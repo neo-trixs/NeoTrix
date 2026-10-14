@@ -390,6 +390,146 @@ impl EngineAdapter for RoutingEngine {
             reason: "no members".to_owned(),
         }))
     }
+
+    /// GAP-2 B2：可取消入口一律下沉成员（与 `honors_caller_tools`/`run_turn_shaped`
+    /// 同一条纪律：包装器只排顺序，不吞语义）。
+    ///
+    /// `stop` 只透传、不参与 failover 判定：`Cancelled` 经 `is_failoverable`
+    /// 即 `classify_engine_failure("cancelled: …") = Unknown` ⇒ 不可重试，
+    /// 原样返回（换成员重跑已取消的轮是双花）。
+    fn run_turn_with_history_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let mut last = None;
+        for idx in self.attempt_order() {
+            match self.members[idx]
+                .engine
+                .run_turn_with_history_cancellable(prompt, history, stop)
+            {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
+    }
+
+    /// GAP-2 B2：同上，流式版（`produced` 锁定律与非取消版逐字同构）。
+    fn run_turn_stream_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let mut last = None;
+        for idx in self.attempt_order() {
+            let mut produced = false;
+            let mut forward = |delta: &str| {
+                produced = true;
+                on_delta(delta);
+            };
+            match self.members[idx]
+                .engine
+                .run_turn_stream_cancellable(prompt, history, &mut forward, stop)
+            {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if !produced && is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
+    }
+
+    /// GAP-2 B2：同上，塑形版（failover 顺序与 `run_turn_with_history_shaped_inner`
+    /// 同源，见其注释）。
+    fn run_turn_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let mut last = None;
+        for idx in self.attempt_order() {
+            match self.members[idx]
+                .engine
+                .run_turn_shaped_cancellable(prompt, history, shape, stop)
+            {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
+    }
+
+    /// GAP-2 B2：同上，流式塑形版（`produced` 锁定律见 `run_turn_stream_shaped`）。
+    fn run_turn_stream_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let mut last = None;
+        for idx in self.attempt_order() {
+            let mut produced = false;
+            let mut forward = |delta: &str| {
+                produced = true;
+                on_delta(delta);
+            };
+            match self.members[idx]
+                .engine
+                .run_turn_stream_shaped_cancellable(prompt, history, shape, &mut forward, stop)
+            {
+                Ok(turn) => {
+                    self.record_success(idx);
+                    return Ok(turn);
+                }
+                Err(err) if !produced && is_failoverable(&err) => {
+                    self.record_fail(idx);
+                    last = Some(err)
+                }
+                Err(err) => return Err(err),
+            }
+        }
+        Err(last.unwrap_or_else(|| NtBotError::Engine {
+            engine: "route".to_owned(),
+            reason: "no members".to_owned(),
+        }))
+    }
 }
 
 /// `--provider <name>` 的统一解析：先路由组，再 provider；都不在返回 `None`。
@@ -626,6 +766,206 @@ mod tests {
             engine: Box::new(engine),
             key_env: String::new(),
         }
+    }
+
+    /// GAP-2 B2 探针引擎：四个可取消入口各记一笔；非取消入口走通不断言。
+    struct CancelProbe {
+        hist: AtomicUsize,
+        stream: AtomicUsize,
+        shaped: AtomicUsize,
+        stream_shaped: AtomicUsize,
+    }
+
+    impl CancelProbe {
+        fn new() -> Self {
+            Self {
+                hist: AtomicUsize::new(0),
+                stream: AtomicUsize::new(0),
+                shaped: AtomicUsize::new(0),
+                stream_shaped: AtomicUsize::new(0),
+            }
+        }
+
+        fn sentinel(via: &str) -> EngineTurn {
+            EngineTurn {
+                assistant_text: format!("probe:{via}"),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: None,
+                side_effects: Vec::new(),
+            }
+        }
+    }
+
+    impl EngineAdapter for CancelProbe {
+        fn engine_id(&self) -> &str {
+            "cancel-probe"
+        }
+        fn probe(&self) -> Result<String, NtBotError> {
+            Ok("cancel-probe ready".to_owned())
+        }
+        fn honors_caller_tools(&self) -> bool {
+            true
+        }
+        fn run_turn(&self, _prompt: &str, _inbox: &[String]) -> Result<EngineTurn, NtBotError> {
+            Ok(Self::sentinel("uncancelled"))
+        }
+        fn run_turn_shaped(
+            &self,
+            _prompt: &str,
+            _history: &[TranscriptItem],
+            _shape: &crate::nt_engine::CallerShape,
+        ) -> Result<EngineTurn, NtBotError> {
+            Ok(Self::sentinel("uncancelled"))
+        }
+        fn run_turn_with_history_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[TranscriptItem],
+            _stop: Option<&crate::nt_cancel::StopToken>,
+        ) -> Result<EngineTurn, NtBotError> {
+            self.hist.fetch_add(1, Ordering::Relaxed);
+            Ok(Self::sentinel("hist"))
+        }
+        fn run_turn_stream_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[TranscriptItem],
+            on_delta: &mut dyn FnMut(&str),
+            _stop: Option<&crate::nt_cancel::StopToken>,
+        ) -> Result<EngineTurn, NtBotError> {
+            self.stream.fetch_add(1, Ordering::Relaxed);
+            on_delta("probe");
+            Ok(Self::sentinel("stream"))
+        }
+        fn run_turn_shaped_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[TranscriptItem],
+            _shape: &crate::nt_engine::CallerShape,
+            _stop: Option<&crate::nt_cancel::StopToken>,
+        ) -> Result<EngineTurn, NtBotError> {
+            self.shaped.fetch_add(1, Ordering::Relaxed);
+            Ok(Self::sentinel("shaped"))
+        }
+        fn run_turn_stream_shaped_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[TranscriptItem],
+            _shape: &crate::nt_engine::CallerShape,
+            on_delta: &mut dyn FnMut(&str),
+            _stop: Option<&crate::nt_cancel::StopToken>,
+        ) -> Result<EngineTurn, NtBotError> {
+            self.stream_shaped.fetch_add(1, Ordering::Relaxed);
+            on_delta("probe");
+            Ok(Self::sentinel("stream-shaped"))
+        }
+    }
+
+    fn probe_member(name: &str, engine: CancelProbe) -> RouteMember {
+        RouteMember {
+            provider: name.to_owned(),
+            engine: Box::new(engine),
+            key_env: String::new(),
+        }
+    }
+
+    /// GAP-2 B2 守门⑨：路由组四个可取消入口必须下沉到成员对应入口。
+    ///
+    /// 任一转发被改成调成员非取消版 ⇒ 回包变 `probe:uncancelled` 而红。
+    #[test]
+    fn 路由组把四个可取消入口下沉给成员() {
+        // 哨兵只在成员可取消入口产出（`probe:<入口>`），非取消入口回
+        // `probe:uncancelled` —— 回包文本即转发证据，无需借回成员读数。
+        for label in ["hist", "stream", "shaped", "stream-shaped"] {
+            let p = CancelProbe::new();
+            let e =
+                RoutingEngine::new("g", RouteMode::Order, vec![probe_member("a", p)])
+                    .expect("engine");
+            let shape = crate::nt_engine::CallerShape::default();
+            let token = crate::nt_cancel::StopToken::new();
+            let text = match label {
+                "hist" => e
+                    .run_turn_with_history_cancellable("q", &[], Some(&token))
+                    .expect("turn")
+                    .assistant_text,
+                "stream" => e
+                    .run_turn_stream_cancellable("q", &[], &mut |_| {}, Some(&token))
+                    .expect("turn")
+                    .assistant_text,
+                "shaped" => e
+                    .run_turn_shaped_cancellable("q", &[], &shape, Some(&token))
+                    .expect("turn")
+                    .assistant_text,
+                _ => e
+                    .run_turn_stream_shaped_cancellable("q", &[], &shape, &mut |_| {}, Some(&token))
+                    .expect("turn")
+                    .assistant_text,
+            };
+            assert!(
+                text.contains(label),
+                "{label}: 成员可取消入口未被调到，回包 {text:?}"
+            );
+        }
+    }
+
+    /// GAP-2 B2 守门⑩：成员报 `Cancelled` ⇒ 路由组原样返回，不换成员重试。
+    ///
+    /// 换成员重跑已取消的轮是双花（`classify_engine_failure("cancelled:…")`
+    /// 归 `Unknown` 即不可重试）。回归（failover 了取消错 / 转发被摘走默认
+    /// Ok 路）都回 `Ok` 而红。
+    #[test]
+    fn 路由组不把取消换成员重试() {
+        struct CancelOnly;
+        impl EngineAdapter for CancelOnly {
+            fn engine_id(&self) -> &str {
+                "cancel-only"
+            }
+            fn probe(&self) -> Result<String, NtBotError> {
+                Ok("ok".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<EngineTurn, NtBotError> {
+                Ok(CancelProbe::sentinel("uncancelled"))
+            }
+            fn run_turn_shaped_cancellable(
+                &self,
+                _prompt: &str,
+                _history: &[TranscriptItem],
+                _shape: &crate::nt_engine::CallerShape,
+                _stop: Option<&crate::nt_cancel::StopToken>,
+            ) -> Result<EngineTurn, NtBotError> {
+                Err(NtBotError::Cancelled("probe cancel".to_owned()))
+            }
+        }
+        let e = RoutingEngine::new(
+            "g",
+            RouteMode::Order,
+            vec![
+                RouteMember {
+                    provider: "a".to_owned(),
+                    engine: Box::new(CancelOnly),
+                    key_env: String::new(),
+                },
+                member("b", StubEngine::ok("b")),
+            ],
+        )
+        .expect("engine");
+        let err = e
+            .run_turn_shaped_cancellable(
+                "q",
+                &[],
+                &crate::nt_engine::CallerShape::default(),
+                Some(&crate::nt_cancel::StopToken::new()),
+            )
+            .expect_err("取消必须原样返回");
+        assert!(
+            matches!(err, NtBotError::Cancelled(_)),
+            "要 Cancelled，不要 {err}"
+        );
     }
 
     /// ⭐ 真机回归（2026-10-12）：路由组**必须**把塑形下沉给成员。

@@ -194,16 +194,13 @@ impl HttpEngine {
         url: &str,
         body: &serde_json::Value,
     ) -> Result<serde_json::Value, NtBotError> {
-        let timeout = Duration::from_secs(self.config.timeout_secs);
-        let mut request = ureq::post(url).timeout(timeout);
-        if !self.api_key.trim().is_empty() {
-            request = request.set("Authorization", &format!("Bearer {}", self.api_key.trim()));
-        }
-        let response = request.send_json(body).map_err(|err| http_err(&self.config.model, err))?;
-        response.into_json::<serde_json::Value>().map_err(|err| NtBotError::Engine {
-            engine: engine_id_of(&self.config.model),
-            reason: format!("bad json response: {err}"),
-        })
+        post_json_to(
+            url,
+            &self.api_key,
+            Duration::from_secs(self.config.timeout_secs),
+            &self.config.model,
+            body,
+        )
     }
 
     fn chat_body(
@@ -882,6 +879,28 @@ fn engine_id_of(model: &str) -> String {
     format!("http:{model}")
 }
 
+/// 可 `'static` 独立的单发 POST（GAP-2 B2）：`post_json` 方法的同体抽取，
+/// 供可取消 worker 线程持有（`&self` 进不了 `'static` 闭包）。
+/// 行为与方法版逐位一致（超时/auth/错分类），改一处必须改另一处 ——
+/// 方法版直接委托本函数，单测只钉本函数的对端行为 + 委托一致性由类型保证。
+fn post_json_to(
+    url: &str,
+    api_key: &str,
+    timeout: Duration,
+    model: &str,
+    body: &serde_json::Value,
+) -> Result<serde_json::Value, NtBotError> {
+    let mut request = ureq::post(url).timeout(timeout);
+    if !api_key.trim().is_empty() {
+        request = request.set("Authorization", &format!("Bearer {}", api_key.trim()));
+    }
+    let response = request.send_json(body).map_err(|err| http_err(model, err))?;
+    response.into_json::<serde_json::Value>().map_err(|err| NtBotError::Engine {
+        engine: engine_id_of(model),
+        reason: format!("bad json response: {err}"),
+    })
+}
+
 /// `NEOBOT_VISION` 的显式裁决（`1`=开 / `0`=关）；没设或不是这两个值 → `None`。
 ///
 /// 存在的意义是给**认不出来**的模型一个出口：本机自训的 VL 模型名字千奇百怪，
@@ -1153,6 +1172,66 @@ impl EngineAdapter for HttpEngine {
             on_delta,
             stop,
         )
+    }
+
+    /// GAP-2 B2：塑形流式逐行查旗（与无塑形同源，只换 `shape`）。
+    fn run_turn_stream_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        self.stream_with_body(prompt, history, shape, on_delta, stop)
+    }
+
+    /// GAP-2 B2：非流式单发 worker 化。阻塞 `post_json` 本身不可轮询 ⇒
+    /// worker 线程跑完整单发，主线程 20ms 粒度收结果 + 查旗。
+    /// 取消语义取自 `run_with_deadline` 同款诚实：超时**不杀**线程 —— 命中
+    /// 即回 `Cancelled`，worker 孤儿跑完（ureq 超时 bound）后结果进已丢弃的
+    /// 通道。网关掉线守卫（B2c）靠此 prompt 返回，而非等上游读完。
+    fn run_turn_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &crate::nt_engine::CallerShape,
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        // 入口预查：已置旗即不建连（省一次建连 + 可单测）。
+        if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+            return Err(NtBotError::Cancelled(
+                "http shaped turn cancelled before connect".to_owned(),
+            ));
+        }
+        // `'static` 负载：body 建完即与 `&self` 脱钩，余下全是 owned。
+        let body = self.chat_body(prompt, history, false, shape);
+        let url = self.chat_url();
+        let api_key = self.api_key.clone();
+        let timeout = Duration::from_secs(self.config.timeout_secs);
+        let model = self.config.model.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let outcome = post_json_to(&url, &api_key, timeout, &model, &body)
+                .and_then(|value| parse_chat_turn(&model, value));
+            let _ = tx.send(outcome);
+        });
+        loop {
+            match rx.recv_timeout(Duration::from_millis(20)) {
+                Ok(outcome) => return outcome,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    if stop.map(|token| token.is_cancelled()).unwrap_or(false) {
+                        return Err(NtBotError::Cancelled("http shaped turn cancelled".to_owned()));
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(NtBotError::Engine {
+                        engine: engine_id_of(&self.config.model),
+                        reason: "shaped worker thread died".to_owned(),
+                    });
+                }
+            }
+        }
     }
 
 }
@@ -1500,70 +1579,123 @@ mod tests {
         assert_eq!(deltas, 0, "取消轮不许有半截回调");
     }
 
-    /// GAP-2 B1 守门⑤：慢流中途置旗 ⇒ `Cancelled`（钉逐行查旗本体；
-    /// 预查门走不到循环体，不覆盖它）。
-    ///
-    /// 本地 slow-SSE 桩（std `TcpListener`，零 test 依赖）：建连后每 30ms
-    /// 滴一行 `:ping`（SSE 注释：解析侧跳过但驱动循环），150ms 后置旗 ⇒
-    /// 引擎须在下一行处停。若摘逐行查旗 ⇒ 引擎读完 3s 整流回 Ok，
-    /// `expect_err` 红（变异验证时本门约 3s，平时 ~200ms）。
-    #[test]
-    fn stream_midway_cancel_aborts_long_flow() {
-        use std::io::{Read as _, Write as _};
-
-        fn read_http_request(stream: &mut std::net::TcpStream) {
-            let mut buf = Vec::<u8>::new();
-            let mut chunk = [0u8; 4096];
-            let header_end: usize = loop {
-                let n = stream.read(&mut chunk).unwrap_or(0);
-                if n == 0 {
-                    return;
-                }
-                buf.extend_from_slice(&chunk[..n]);
-                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break pos + 4;
-                }
-            };
-            let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
-            let mut len: usize = 0;
-            for line in head.lines() {
-                if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
-                    len = rest.trim().parse().unwrap_or(0);
-                }
+    /// B2 测试桩共用：读完 HTTP 请求（头 + Content-Length 体），std only。
+    fn read_http_request(stream: &mut std::net::TcpStream) {
+        use std::io::Read as _;
+        let mut buf = Vec::<u8>::new();
+        let mut chunk = [0u8; 4096];
+        let header_end: usize = loop {
+            let n = stream.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                return;
             }
-            let mut remaining = len.saturating_sub(buf.len().saturating_sub(header_end));
-            while remaining > 0 {
-                let n = stream.read(&mut chunk).unwrap_or(0);
-                if n == 0 {
-                    return;
-                }
-                remaining = remaining.saturating_sub(n);
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+        let mut len: usize = 0;
+        for line in head.lines() {
+            if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                len = rest.trim().parse().unwrap_or(0);
             }
         }
+        let mut remaining = len.saturating_sub(buf.len().saturating_sub(header_end));
+        while remaining > 0 {
+            let n = stream.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                return;
+            }
+            remaining = remaining.saturating_sub(n);
+        }
+    }
 
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        let server = std::thread::spawn(move || {
+    /// B2 测试桩共用：固定 chat.completion（`stop` 无工具调用，usage 均为 0）。
+    fn stub_completion_bytes() -> Vec<u8> {
+        let body = serde_json::json!({
+            "id": "stub-1", "object": "chat.completion", "created": 1, "model": "stub",
+            "choices": [{"index": 0,
+                "message": {"role": "assistant", "content": "stub done"},
+                "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
+        });
+        let data = serde_json::to_vec(&body).expect("json");
+        let mut out = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            data.len()
+        )
+        .into_bytes();
+        out.extend_from_slice(&data);
+        out
+    }
+
+    /// B2 测试桩共用：读请求 → 睡 `delay_ms` → 回固定 completion（单连接）。
+    fn serve_fixed_after_delay(
+        listener: std::net::TcpListener,
+        delay_ms: u64,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            use std::io::Write as _;
+            let (mut stream, _) = listener.accept().expect("accept");
+            read_http_request(&mut stream);
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            let _ = stream.write_all(&stub_completion_bytes());
+            let _ = stream.flush();
+        })
+    }
+
+    /// B2 测试桩共用：读请求 → SSE 头 → `drips` 滴 `:ping`（写失败即收）→ `[DONE]`。
+    fn serve_sse_drips(
+        listener: std::net::TcpListener,
+        drips: usize,
+        interval_ms: u64,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            use std::io::Write as _;
             let (mut stream, _) = listener.accept().expect("accept");
             read_http_request(&mut stream);
             let _ = stream.write_all(
                 b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
             );
             let _ = stream.flush();
-            // 100 滴 × 30ms = 最长 3s（test_config 超时 5s 内）；引擎早停后
-            // 写失败即收（不空转 3s）。
-            for _ in 0..100 {
+            for _ in 0..drips {
                 if stream.write_all(b":ping\n").is_err() {
                     return;
                 }
                 if stream.flush().is_err() {
                     return;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(30));
+                std::thread::sleep(std::time::Duration::from_millis(interval_ms));
             }
             let _ = stream.write_all(b"data: [DONE]\n\n");
             let _ = stream.flush();
-        });
+        })
+    }
+
+    /// B2 测试共用：`ms` 后置旗。
+    fn spawn_canceller(
+        token: crate::nt_cancel::StopToken,
+        ms: u64,
+    ) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+            token.cancel();
+        })
+    }
+
+    /// GAP-2 B1 守门⑤：慢流中途置旗 ⇒ `Cancelled`（钉逐行查旗本体；
+    /// 预查门走不到循环体，不覆盖它）。
+    ///
+    /// 本地 slow-SSE 桩（`serve_sse_drips`）：建连后每 30ms 滴一行 `:ping`
+    /// （SSE 注释：解析侧跳过但驱动循环），150ms 后置旗 ⇒ 引擎须在下一行处停。
+    /// 若摘逐行查旗 ⇒ 引擎读完 3s 整流回 Ok，`expect_err` 红
+    /// （变异验证时本门约 3s，平时 ~200ms）。
+    #[test]
+    fn stream_midway_cancel_aborts_long_flow() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = serve_sse_drips(listener, 100, 30);
 
         let engine = HttpEngine::new(
             test_config(&format!("http://127.0.0.1:{port}")),
@@ -1571,11 +1703,7 @@ mod tests {
         )
         .expect("engine");
         let token = crate::nt_cancel::StopToken::new();
-        let killer = token.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(150));
-            killer.cancel();
-        });
+        let _killer = spawn_canceller(token.clone(), 150);
         let mut deltas = 0usize;
         let mut on_delta = |_: &str| {
             deltas += 1;
@@ -1583,6 +1711,100 @@ mod tests {
         let err = engine
             .run_turn_stream_cancellable("hi", &[], &mut on_delta, Some(&token))
             .expect_err("慢流中途必须停");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "要 Cancelled，不要 {err}"
+        );
+        let _ = deltas;
+        server.join().expect("server");
+    }
+
+    /// GAP-2 B2 守门⑥：塑形单发预置旗即不建连。
+    ///
+    /// `127.0.0.1:1` 恒不可达：摘预查 ⇒ 建连被拒报 Transport Engine 错而红。
+    #[test]
+    fn shaped_precancelled_never_connects() {
+        let engine =
+            HttpEngine::new(test_config("http://127.0.0.1:1"), String::new()).expect("engine");
+        let token = crate::nt_cancel::StopToken::new();
+        token.cancel();
+        let err = engine
+            .run_turn_shaped_cancellable(
+                "hi",
+                &[],
+                &crate::nt_engine::CallerShape::default(),
+                Some(&token),
+            )
+            .expect_err("预置旗必须不建连");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "要 Cancelled，不要 {err}"
+        );
+    }
+
+    /// GAP-2 B2 守门⑦：塑形单发在途置旗 ⇒ worker 结果丢弃报 `Cancelled`。
+    ///
+    /// 桩 2s 后才回包，150ms 置旗 ⇒ 引擎须 prompt 停（种类断言即够；
+    /// 时延裕度 10 倍以上，不钉时钟防抖）。摘轮询（阻塞收）⇒ 2s 后回 Ok 而红。
+    #[test]
+    fn shaped_midcall_cancel_aborts_worker() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = serve_fixed_after_delay(listener, 2000);
+
+        let engine = HttpEngine::new(
+            test_config(&format!("http://127.0.0.1:{port}")),
+            String::new(),
+        )
+        .expect("engine");
+        let token = crate::nt_cancel::StopToken::new();
+        let _killer = spawn_canceller(token.clone(), 150);
+        let err = engine
+            .run_turn_shaped_cancellable(
+                "hi",
+                &[],
+                &crate::nt_engine::CallerShape::default(),
+                Some(&token),
+            )
+            .expect_err("单发在途必须停");
+        assert!(
+            matches!(err, crate::NtBotError::Cancelled(_)),
+            "要 Cancelled，不要 {err}"
+        );
+        server.join().expect("server");
+    }
+
+    /// GAP-2 B2 守门⑧：塑形流式中途置旗 ⇒ `Cancelled`（钉塑形流式透传 `stop`）。
+    ///
+    /// 显式带 tools 的 shape，证明塑形与取消同路。摘透传（传 `None`）⇒
+    /// 读完 3s 整流回 Ok 而红。
+    #[test]
+    fn shaped_stream_midway_cancel_aborts_long_flow() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let server = serve_sse_drips(listener, 100, 30);
+
+        let engine = HttpEngine::new(
+            test_config(&format!("http://127.0.0.1:{port}")),
+            String::new(),
+        )
+        .expect("engine");
+        let shape = crate::nt_engine::CallerShape {
+            system: None,
+            tools: Some(vec![serde_json::json!({
+                "type": "function",
+                "function": {"name": "b2_probe", "parameters": {"type": "object"}}
+            })]),
+        };
+        let token = crate::nt_cancel::StopToken::new();
+        let _killer = spawn_canceller(token.clone(), 150);
+        let mut deltas = 0usize;
+        let mut on_delta = |_: &str| {
+            deltas += 1;
+        };
+        let err = engine
+            .run_turn_stream_shaped_cancellable("hi", &[], &shape, &mut on_delta, Some(&token))
+            .expect_err("塑形慢流中途必须停");
         assert!(
             matches!(err, crate::NtBotError::Cancelled(_)),
             "要 Cancelled，不要 {err}"

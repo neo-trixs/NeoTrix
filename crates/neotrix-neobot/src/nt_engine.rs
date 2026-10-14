@@ -136,6 +136,33 @@ pub trait EngineAdapter {
         let _ = shape;
         self.run_turn_stream(prompt, history, on_delta)
     }
+
+    /// 可取消版塑形入口（GAP-2 B2）：缺省忽略 `stop`（老行为逐位不变）。
+    /// 网关塑形路（`/v1/chat/completions` + M3-a/b）经此进 `HttpEngine`
+    ///（逐行查旗 / 非流式 worker 轮询）与 `RoutingEngine`（下沉成员）。
+    fn run_turn_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &CallerShape,
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = stop;
+        self.run_turn_shaped(prompt, history, shape)
+    }
+
+    /// 可取消版流式塑形入口（GAP-2 B2）：缺省忽略 `stop`，见上。
+    fn run_turn_stream_shaped_cancellable(
+        &self,
+        prompt: &str,
+        history: &[TranscriptItem],
+        shape: &CallerShape,
+        on_delta: &mut dyn FnMut(&str),
+        stop: Option<&crate::nt_cancel::StopToken>,
+    ) -> Result<EngineTurn, NtBotError> {
+        let _ = stop;
+        self.run_turn_stream_shaped(prompt, history, shape, on_delta)
+    }
 }
 
 /// OpenAI 兼容消费者（DSH 的 pi-ai 等）带来的**请求塑形**。
