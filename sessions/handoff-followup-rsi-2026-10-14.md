@@ -25,6 +25,6 @@
 1. F3 → F1/F2（许可收尾，零风险，先行）—— ✅ 2026-10-14 执行完毕（rizin 反转为 GPL-3.0，radare2 止损，Ghidra 打回）
 2. F12＋F7 并行（观察期，不动代码）—— ▶ 进行中（n=9，strict 绿）
 3. F11（展示层小修，单测覆盖）—— ✅ `fd83d6dbd` 已提交
-4. F4（深度复核，逐批，需 grounding 工时）—— ▶ 首批 massCode 代码级确证通过；第二批执行中
+4. F4（深度复核，逐批，需 grounding 工时）—— ▶ 二批 magpie/mdream/open-steps 开码确证通过；第三批待评测实施
 5. F10（复议，搭 F4 便车）—— ▶ artcraft/Atomic-Chat 已复核落账；photocraft retrieve 存疑保留
 6. F5/F6/F8/F9（ADR 通道，不在本清单内直接实施）—— ⛔ 未动（rea-no-real-engine 已重定界为 superseded，MCP 部分留路线图）
