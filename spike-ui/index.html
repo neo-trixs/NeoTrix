@@ -12,6 +12,11 @@
 <ul id="surfaces"></ul>
 <h2>拒绝项</h2>
 <ul id="rejections" class="rej"></ul>
+<h2>最近任务（R4a 只读伴侣 · tasks_recent）</h2>
+<p id="tasks-note"></p>
+<ul id="tasks"></ul>
+<h2>步骤（task_steps，点击任务查看）</h2>
+<ul id="steps"></ul>
 <script>
 const invoke = window.__TAURI__?.core?.invoke;
 async function load() {
@@ -31,6 +36,28 @@ async function load() {
     const li = document.createElement('li');
     li.textContent = `${r.id}: ${r.reason}`;
     rj.appendChild(li);
+  }
+  // R4a 只读伴侣：任务列表 + 点看步骤。全站只用 textContent（不拼接 HTML），
+  // 无任何输入控件能写库 —— “不可发言”是结构保证，不是文案保证。
+  const recent = await invoke('tasks_recent', { limit: 20 });
+  if (recent.note) document.getElementById('tasks-note').textContent = recent.note;
+  const tu = document.getElementById('tasks');
+  for (const t of recent.tasks || []) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.textContent = `${t.status} · ${t.title || t.id}`;
+    btn.onclick = async () => {
+      const detail = await invoke('task_steps', { task_id: t.id });
+      const su = document.getElementById('steps');
+      su.replaceChildren();
+      for (const s of detail.steps || []) {
+        const sli = document.createElement('li');
+        sli.textContent = `#${s.n} ${s.tool} ${s.ok ? 'ok' : 'FAIL'}: ${String(s.output).slice(0, 200)}`;
+        su.appendChild(sli);
+      }
+    };
+    li.appendChild(btn);
+    tu.appendChild(li);
   }
 }
 load();
