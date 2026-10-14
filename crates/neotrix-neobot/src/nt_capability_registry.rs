@@ -680,13 +680,14 @@ mod read_side_tests {
 ///
 /// **幂等**：已存在的 id 直接跳过，可反复调用。
 pub fn seed_from_market_manifest() -> Result<usize, String> {
-    use nt_core_capability_tree::market::{keys, TRADE_LICENSE, TRADE_MANIFEST};
+    use nt_core_capability_tree::market::{keys, OFFICE_MANIFEST, TRADE_LICENSE, TRADE_MANIFEST};
     use nt_core_capability_tree::node::{CapabilityKind, CapabilityNode};
     let ver = env!("CARGO_PKG_VERSION").to_owned();
     let mut added = 0usize;
     // 两个清单**同级播种**，各带自己的 LICENSE 串（本仓适配器皆为 NeoTrix Internal）
     for (manifest, license) in [
         (TRADE_MANIFEST, TRADE_LICENSE),
+        (OFFICE_MANIFEST, TRADE_LICENSE),
     ] {
         for e in manifest {
             with_registry(|reg| {
@@ -762,6 +763,43 @@ mod market_seed_tests {
         assert!(!ver.is_empty(), "market.version 缺失 ⇒ 不可上架");
         assert!(!lic.is_empty(), "market.license 缺失 ⇒ 不可上架");
         assert_eq!(cat, "trade/full-cycle");
+    }
+
+    /// Office 能力随双清单播种，且三键齐备（version/license/category）。
+    ///
+    /// ⛔ 不断言节点总数：注册表是进程全局，并行测试随时会加节点，
+    /// 钉总数必假失败（本文件 `mod tests` 已有实测 `left: 2, right: 1`）。
+    #[test]
+    fn office能力被播种且三键齐备() {
+        use nt_core_capability_tree::market::keys;
+        // 幂等：重复播种安全（已存在的 id 直接跳过）
+        let _ = seed_from_market_manifest().expect("播种");
+
+        let (found, ver, lic, cat) = with_registry(|reg| {
+            let n = reg
+                .nodes
+                .get("NT-ACT::nt_file_ability::office")
+                .expect("office 能力必须被播种进注册表");
+            let g = |k: &str| {
+                n.metadata
+                    .get(k)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            (
+                n.id.clone(),
+                g(keys::VERSION),
+                g(keys::LICENSE),
+                g(keys::CATEGORY),
+            )
+        })
+        .expect("registry");
+
+        assert_eq!(found, "NT-ACT::nt_file_ability::office");
+        assert!(!ver.is_empty(), "market.version 缺失 ⇒ 不可上架");
+        assert!(!lic.is_empty(), "market.license 缺失 ⇒ 不可上架");
+        assert_eq!(cat, "file/office");
     }
 }
 

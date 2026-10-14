@@ -223,6 +223,35 @@ pub const TRADE_MANIFEST: &[ManifestEntry] = &[
 
 /// e2e 测试已真跑通（真 spawn 二进制）。
 
+/// Office 原生能力的市场清单（**1 条**，2026-10-14）。
+///
+/// # 为什么是独立清单而不是并入 TRADE_MANIFEST
+///
+/// - 域不同：本条是 `Act`（`nt_file_ability` L1 叶子），TRADE 条是 `Memory`/`Mind`；
+/// - TRADE 清单是**既有契约**（`7187e0b9`），不动它，只在 `all_manifest_entries` 处并链。
+/// 调用方一律走 [`manifest_entry`] / [`all_manifest_entries`]，⛔ 不得再直接
+/// `TRADE_MANIFEST.iter()`（那会漏掉本条，重演 2026-10-08「已上架却报未上架」）。
+pub const OFFICE_MANIFEST: &[ManifestEntry] = &[
+    ManifestEntry {
+        id: "NT-ACT::nt_file_ability::office",
+        domain: crate::node::Domain::Act,
+        category: "file/office",
+        description: "Office 原生读写（XLSX/DOCX/CSV 读表/回写/公式求值/占位符替换/审计；单原生后端直通）",
+        // 实测依据：`nt_office.rs` 原生后端 10 op 全有真实现（非脚手架），
+        // `nt_office_run_chain` 为直通链；派发器由 core 侧 `tree_dispatch`
+        // 以同 id 经 `register_dispatcher` 注册（`SpineExecutor` 桥，不手写新执行器类型）。
+        executability: Executability::Executable,
+        tags: &["office", "xlsx", "docx", "csv", "file"],
+        // 取证自 `nt_office.rs:32-43` 的 `OFFICE_OP_TABLE`（10 个真 op 名）与
+        // `nt_office_run_chain(op_name, path, kv)` 的签名：`op` 必填且枚举锁死
+        // 10 个真名，`path` 必填；其余 Kv 键随 op 而变（xlsx_write 的表头/行、
+        // docx_replace 的 find/replace…）⇒ 不逐键臆造，保持开放 object。
+        input_schema_json: Some(
+            r#"{"type":"object","properties":{"op":{"type":"string","enum":["xlsx_read","xlsx_write","xlsx_edit","xlsx_eval","docx_replace","docx_merge","doc_info","doc_inspect","doc_parse","csv_read"]},"path":{"type":"string"}},"required":["op","path"]}"#,
+        ),
+    },
+];
+
 
 /// 按 id 查清单条目（**覆盖两个清单**）。
 ///
@@ -236,9 +265,9 @@ pub fn manifest_entry(id: &str) -> Option<&'static ManifestEntry> {
     all_manifest_entries().find(|e| e.id == id)
 }
 
-/// **全部清单条目** —— 两侧共读的唯一 id 源。
+/// **全部清单条目** —— 两侧共读的唯一 id 源（贸易 + Office 双清单并链）。
 pub fn all_manifest_entries() -> impl Iterator<Item = &'static ManifestEntry> {
-    TRADE_MANIFEST.iter()
+    TRADE_MANIFEST.iter().chain(OFFICE_MANIFEST.iter())
 }
 
 /// 全部可上架 id（清单顺序稳定）。
@@ -272,9 +301,10 @@ mod tests {
     /// 清单 id 必须是**能力树 id 形态**（含两个 `::`），否则反向核对照不上。
     #[test]
     /// 清单 id 必须是**能力树 id** 形态（`域::模块::实例`，`::` 恰 2 次）。
+    /// ⛔ 走 `all_manifest_entries` 而非单清单：单清单迭代会漏掉另一份，形态门即失效。
     #[test]
     fn 清单id是能力树形态() {
-        for e in TRADE_MANIFEST {
+        for e in all_manifest_entries() {
             assert_eq!(
                 e.id.matches("::").count(),
                 2,
@@ -307,12 +337,17 @@ mod two_manifest_tests {
 
 
     /// `manifest_ids()` 必须覆盖两个清单（防止又有人只迭代贸易清单）。
+    /// ⛔ 不断言具体条数：条数是快照，加新能力就变；锁的是「覆盖关系」。
     #[test]
     fn ids覆盖两个清单() {
         assert_eq!(
             manifest_ids().len(),
-            TRADE_MANIFEST.len(),
+            TRADE_MANIFEST.len() + OFFICE_MANIFEST.len(),
             "必须同时覆盖两个清单"
+        );
+        assert!(
+            manifest_ids().contains(&"NT-ACT::nt_file_ability::office"),
+            "office 条必须在 id 源里，否则又是「已上架却报未上架」"
         );
     }
     /// **S1.1 不变量**：声明了 schema 的条目，其 schema 必须**真能解析**。

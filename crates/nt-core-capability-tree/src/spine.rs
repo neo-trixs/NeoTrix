@@ -560,6 +560,36 @@ mod tests {
         assert!(sp.dispatchable_ids().contains(&id.to_owned()));
     }
 
+    /// **Office 接线不变量（2026-10-14，T6）**：清单声称 Executable 的 office 能力，
+    /// 未登记 ⇒ `DeclaredOnly`；经既有 `SpineExecutor` 桥登记 ⇒ `Executable`。
+    ///
+    /// ⛔ 本测试刻意用**桥接的无捕获 fn**而非原生后端：spine 的职责只是
+    /// 「登记事实 ⇒ 派生」，原生直通由 core 侧 `tree_dispatch` 以**同 id**
+    /// 经 `register_dispatcher` 注册保证；把原生后端引进来会造成
+    /// `tree → core` 反向依赖（core 已依赖 tree，方向不可倒）。
+    #[test]
+    fn office_executability由登记派生() {
+        let mut sp = Spine::new();
+        let id = "NT-ACT::nt_file_ability::office";
+        assert_eq!(
+            crate::market::manifest_entry(id).map(|e| e.executability),
+            Some(Executability::Executable),
+            "前置：清单声明 office 为 Executable"
+        );
+        assert_eq!(
+            sp.executability(id),
+            Executability::DeclaredOnly,
+            "未登记时不得声称可执行"
+        );
+        sp.register(exec_ok(id)).expect("登记应成功");
+        assert_eq!(
+            sp.executability(id),
+            Executability::Executable,
+            "登记且健康后才是 Executable"
+        );
+        assert!(sp.dispatchable_ids().contains(&id.to_owned()));
+    }
+
     /// 尊重清单里更悲观的声明（脚手架不该因被登记就变成「可执行」）。
     #[test]
     fn executability尊重清单的Scaffold声明() {
