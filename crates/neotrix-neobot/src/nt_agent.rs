@@ -5421,9 +5421,10 @@ mod tests {
         };
         let err = super::execute_web_fetch(&fetch("file:///etc/passwd")).expect_err("必拒");
         assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
-        // count 默认值在调用点：缺失不炸（给定值亦同）。
-        let probe = super::execute_web_search(&call(serde_json::json!({"query": "x"})));
-        assert!(probe.is_ok() || matches!(probe, Err(crate::NtBotError::Engine { .. })));
+        // ⛔ 无 probe 行：联网结果不可控 ⇒ 「ok 或 Engine」两分支都放行等于
+        // 恒真断言（假门，2026-10-15 自查拆除）。count 默认值钉在
+        // `execute_web_search` 函数体（`unwrap_or(5)`），行为由 `nt_web::web_search`
+        // 的 clamp 单测覆盖，本门只钉**入口拒否**形状。
     }
 
     /// GAP-2 B3 守门⑮⑯（三合一，同函数串行）：解析（显式优先/缺省回落/

@@ -19,18 +19,21 @@
 - 前端契约：POST /v1/turn 拿 run_id；断开/取消 = 关 SSE（已在 GAP-3 有损
   段记录：DSH 侧会报 error，nth 侧 Cancelled —— 以 nth task 表为准）。
 
-## 3. 跳超时 UX（T-R4b-3，D2 差集项）
-- 现况：B3 看门默认 120s（单发回落），30min 级长轮必被误杀（B3 已判）。
-- 设计：① 环境旋钮 `NEOBOT_HOP_TIMEOUT_SECS`（已有）文档化 + UI 只读回显；
-  ② per-turn 覆盖（body 字段 `hop_timeout_secs`，1..7200 钳制）—— R4b 期实现，
-  后端已在 `hop_timeout_secs()` 留了钳制口径（`nt_turn_assist` 单测已钉）；
-  ③ Ask/审批等待**不暂停**预算（S1 对比项，T-R4b-1：本档指出是 R4b 已知缺口，
-  实现在 Ask 生命周期挂 start/pause，属 T-R4b-1 票，不阻塞 T-R4b-3）。
+## 3. 跳超时 UX（T-R4b-3，**已于 2026-10-15 落地**，见下）
+- 现况（落地后）：B3 看门默认 120s（单发回落）⇢ per-turn 覆盖已通：
+  `/v1/turn` body `hop_timeout_secs`（1..7200 钳制，越界/非数字 fail-closed）
+  → `RunContext.hop_timeout_secs`（新增字段 + `RunContext::new()` 便捷构造，
+  14 构造点零 clerical 面）→ 跳看门**per-turn 优先 env**（M-h1 红证）。
+- 仍缺（已知缺口，独立票 T-R4b-1）：Ask/审批等待**不暂停**预算（S1 对比项）。
+  实现在 Ask 生命周期挂 start/pause：审批入口撤销本跳看门、resolve 后重起，
+  且暂停期间不耗 attempt 预算。本档不再展开，T-R4b-1 票 Ready。
+- ACP/IM/channel 侧未接 per-turn（只有 /v1/turn 面）：需要时构造 ctx 后
+  `ctx.hop_timeout_secs = Some(n)` 一行即可（B2c 已把 ctx 直达各调用点）。
 
 ## 4. R4b 开工检查单（按序）
-1. T-R4b-2 端点（runId → task 状态；terminal replay 一致性门）；
-2. T-R4b-3 跳旋钮 UI 面 + per-turn 覆盖（含长轮不被误杀门）；
-3. T-R4b-1 审批暂停预算（Ask start/pause 挂点）；
+1. ✅ T-R4b-2 端点（runId → task 状态；terminal replay 一致性门）—— 2026-10-15 落。
+2. ✅ T-R4b-3 跳旋钮（per-turn 覆盖 + env 回显；长轮不被误杀门 + 覆盖优先门）。
+3. ▶️ **T-R4b-1 审批暂停预算**（唯一剩余 must-carry；Ask start/pause 挂点）。
 4. must-carry 回归：①②③ 各配单测 + 变异；三道门齐才可谈切流（R4d）。
 
 ## 5. 非目标（不进 R4b）
