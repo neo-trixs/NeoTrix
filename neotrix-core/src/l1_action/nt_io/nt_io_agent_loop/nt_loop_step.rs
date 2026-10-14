@@ -16,6 +16,7 @@ use crate::l1_action::nt_io::nt_io_provider::context_budget::{apply_context_budg
 use crate::l1_action::nt_io::nt_io_provider::generation_classifier::{GenerationClassifier, TaskType};
 use crate::l1_action::nt_io::nt_io_provider::types::{LlmError, LlmRequest, Message, Role, ToolCallInfo};
 use crate::l1_action::nt_action_facade::nt_approval::{ActionType, PendingAction};
+use crate::l5_cognition::nt_crystal_core::{BudgetPressure, ConversationBudget}; // ALLOW: W3 接线——T2 预算判据唯一真源，L1 facade 尚未转出（改 facade 超出 W3 排他范围，后续转出后改道）；纯判定调用（字节→压力三态），不取 L5 执行器/状态，fail-open 仅日志。
 
 /// P2 可逆命令输出蒸馏 (repowise absorbed 2026-08-19, R-P79):
 /// 超长工具输出压缩为 errors-first + `[ref#N]` 内联标记, 可展开回原文。
@@ -206,6 +207,8 @@ impl AgentLoop {
             .style_registry
             .get_or_insert_with(|| std::sync::Arc::new(OutputStyleRegistry::new()));
         self.last_governance = Some(reg.govern(&styled));
+        // W3: 追加新内容前做预算判定（只读观测，fail-open；不改内容与返回值）。
+        self.check_conversation_budget();
         self.messages.push(Message::new(Role::Assistant, &styled));
         self.trim_history();
         Ok(styled)
@@ -312,6 +315,8 @@ impl AgentLoop {
 
     /// 执行一组工具调用，把 assistant 调用 + 每个工具结果回填历史。
     pub(crate) async fn execute_tools(&mut self, calls: &[ToolCallInfo]) -> Result<(), LlmError> {
+        // W3: 追加新内容前做预算判定（只读观测，fail-open；不改内容与返回值）。
+        self.check_conversation_budget();
         // 1. 回填 assistant 的 tool_calls 消息（OpenAI 语义要求）。
         let assistant_msg = Message::assistant_with_calls("", calls.to_vec());
         self.messages.push(assistant_msg);
@@ -478,6 +483,53 @@ impl AgentLoop {
             Ok(())
         } else {
             Err(format!("需要审批: {}", pending.description))
+        }
+    }
+
+    /// W3 对话预算接线（T2 `ConversationBudget` R-P79 接入债）：
+    /// 在追加新内容**前**对现有缓冲做只读压力判定，fail-open（仅日志，不拦不截）。
+    ///
+    /// 字节映射假设（本 loop 持平坦 `Vec<Message>`，无 pentagi 式 ChainAST 分段）：
+    /// - 末段 `last` ＝ 全量字节（全部消息 `content.len()` 之和，保守上界）；
+    /// - `pair` ＝ 最大单条消息字节；
+    /// - `qa` ＝ 0（本 loop 无 QA 区划分）。
+    /// 映射偏保守（`last` 取全量 ⇒ 只会早报不会漏报）。`Over` 等价
+    /// `should_summarize(..) == true`，但本仓尚无摘要执行器 ⇒ **仍放行**
+    /// （阻断等于杀死 loop，fail-open 记录、fail-closed 上报）。
+    /// ⛔ 不删除/不改写任何对话内容；⛔ 不改 loop 主流程返回值。
+    /// 状态注记：`pressure` 未入 `AgentLoop` struct——其定义在
+    /// `nt_loop_types.rs`（W3 排他范围外），故仅日志（等价"无则仅日志"）。
+    pub(crate) fn check_conversation_budget(&self) {
+        if self.messages.is_empty() {
+            return;
+        }
+        let mut total = 0usize;
+        let mut max_single = 0usize;
+        for m in &self.messages {
+            let n = m.content.len();
+            total = total.saturating_add(n);
+            max_single = max_single.max(n);
+        }
+        let budget = ConversationBudget::global();
+        match budget.pressure(total, max_single, 0) {
+            BudgetPressure::Normal => {}
+            BudgetPressure::Tight(section) => {
+                log::warn!(
+                    "conversation budget tight: section={} last={}B pair={}B qa=0B",
+                    section, total, max_single
+                );
+            }
+            BudgetPressure::Over => {
+                log::error!(
+                    "conversation budget over: last={}B pair={}B qa=0B \
+                     limits=({}/{}/{})B — 无摘要执行器，fail-open 放行，对话内容不变",
+                    total,
+                    max_single,
+                    budget.last_section_bytes,
+                    budget.max_pair_bytes,
+                    budget.max_qa_bytes
+                );
+            }
         }
     }
 
