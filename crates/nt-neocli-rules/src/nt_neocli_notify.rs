@@ -57,22 +57,45 @@ pub fn valid_notice(notice: &Notice) -> bool {
 /// 渲染成单行人读文本（`log`/`desktop` 两档共用；行内含 target 与 source，
 /// 不做花式排版 —— 通知的价值是“点亮一眼”不是“读完全文”）。
 /// 空字段跳过（不渲染空壳 like `[]`）。
+///
+/// grok-build 吸收（xai-grok-hooks 尺寸上限）：逐字段封顶（title 256 / body
+/// 4000 / source·target 各 128 字符，超了截断加 `…`）—— 无界行会淹 stderr
+/// 单行落档与 osascript 实参（flood 路径）。截断走字符边界（中文不断半）。
 pub fn render_line(notice: &Notice) -> String {
-    let mut line = notice.title.trim().to_owned();
-    if !notice.body.trim().is_empty() {
-        line.push_str(&format!("：{}", notice.body.trim()));
+    let mut line = cut_field(notice.title.trim(), 256);
+    let body = cut_field(notice.body.trim(), 4000);
+    if !body.is_empty() {
+        line.push_str(&format!("：{body}"));
     }
     let mut meta = String::new();
-    if !notice.target.trim().is_empty() {
-        meta.push_str(&format!("target={} ", notice.target.trim()));
+    let target = cut_field(notice.target.trim(), 128);
+    if !target.is_empty() {
+        meta.push_str(&format!("target={target} "));
     }
-    if !notice.source.trim().is_empty() {
-        meta.push_str(&format!("source={}", notice.source.trim()));
+    let source = cut_field(notice.source.trim(), 128);
+    if !source.is_empty() {
+        meta.push_str(&format!("source={source}"));
     }
     if !meta.is_empty() {
         line.push_str(&format!(" [{meta}]"));
     }
     line
+}
+
+/// 定长截断（字符计数；超限尾加 `…`；短的不动 —— 空串与短串零行为变化）。
+fn cut_field(raw: &str, max_chars: usize) -> String {
+    if raw.chars().count() <= max_chars {
+        return raw.to_owned();
+    }
+    let mut cut = raw
+        .char_indices()
+        .nth(max_chars)
+        .map(|(i, _)| i)
+        .unwrap_or(raw.len());
+    while cut > 0 && !raw.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}…", &raw[..cut])
 }
 
 /// stderr 单行落档（`log` 档；测试断言它 = 断言“真的通知了”）。
@@ -136,6 +159,40 @@ mod tests {
             target: String::new(),
         };
         assert_eq!(render_line(&bare), "t");
+    }
+
+    /// grok-build 吸收守门：超长字段封顶（中文不断半）+ 短串零行为。
+    /// 变异：摘截断 ⇒ 超长红；截断按字节 ⇒ 中文断半红（测试含 CJK）。
+    #[test]
+    fn render_line_caps_long_fields() {
+        let big_body = "测".repeat(5000);
+        let line = render_line(&Notice {
+            title: "t".into(),
+            body: big_body,
+            source: String::new(),
+            target: String::new(),
+        });
+        assert_eq!(line.chars().count(), 1 + 1 + 4000 + 1, "t+：+4000字+…：{}", line.chars().count());
+        assert!(line.starts_with("t：测"), "头不断：{line}");
+        assert!(line.ends_with('…'), "截断须打标记：{line}");
+        // 短串零行为：与既有样例逐位一致（ caps 不得改短串）。
+        assert_eq!(
+            render_line(&Notice {
+                title: "t".into(),
+                body: "b".into(),
+                source: String::new(),
+                target: String::new(),
+            }),
+            "t：b"
+        );
+        // title 256 封顶。
+        let line = render_line(&Notice {
+            title: "x".repeat(300),
+            body: String::new(),
+            source: String::new(),
+            target: String::new(),
+        });
+        assert_eq!(line.chars().count(), 256 + 1, "256 字 + …：{line}");
     }
 
     #[test]

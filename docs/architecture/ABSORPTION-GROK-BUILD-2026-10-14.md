@@ -49,7 +49,7 @@ xai-grok-hooks（dispatcher 与 C1 notify 对照）、xai-sqlite-journal（与 n
 ## §5 Round-2（2026-10-14）：sandbox + checkpoint + T9-GUI
 
 三路并行（子代理只读接地，主 agent 开码复核；artifact /tmp/*-grounding.md，
-42/17/45 行）。**子代理缺陷断言两处被开码证伪**（记入本账， closes 2026-10-09
+42/17/45 行）。**子代理缺陷断言两处被开码证伪**（记入本账，2026-10-09
 "12 条 1 误报"类教训在本轮的实例）。
 
 ### sandbox 对照（取源：types.rs/allow_path.rs/network_policy.rs 全读）
@@ -80,3 +80,24 @@ xai-grok-hooks（dispatcher 与 C1 notify 对照）、xai-sqlite-journal（与 n
 `--help` 亦阻塞（Tauri 典型，无 CLI 面）。`index.html:16` 以 `__TAURI__.core.invoke` 为界，
 "亮" = `ping` + `get_surfaces` 进 WebView。判：**NEEDS-DISPLAY** —— 二进制健康已证，
 点亮需显示环境（本机无头无解；有屏机跑一次即闭环）。
+
+## §6 Round-3（2026-10-14）：hooks 终轮（sandbox/checkpoint/hooks 全取完）
+
+取源：`xai-grok-hooks/src/event.rs` 头 + `dispatcher.rs` 签名 grep + `matcher.rs`/`result.rs`
+全读 + `trust.rs` 头（artifact /tmp/grok-hooks-grounding.md，64 行）。
+
+| 对方机制 | 我方现场（开码复核） | 改判 |
+|---|---|---|
+| 尺寸上限（reason 256/feedback 10K/payload 128K） | `render_line` 无界（nt-neocli-rules） | ✅ 接线（本轮：title 256/body 4000/source·target 128 + `…` + 字符边界） |
+| 16 事件 taxonomy + dispatcher（96KB 异步 runner） | 无 hook 事件枚举、无多 hook 系统（单 `cmd_notify`） | 📋 design-only（taxonomy 无 dispatcher = 装饰；dispatcher Tier-5） |
+| Sequential-gate precedence | 单路径，无多 hook 触发序可言 | 📋 design-only（无消费者） |
+| matcher exact-vs-regex + 未知 fail-safe | `from_env` 未知→Silent+warn 同极性 | ✅ 已覆盖（零码） |
+| trust kill-switch + managed 优先 | default-silent + PolicyMode 同极性；无 hook 注册表 | 📋 design-only（无注册表可杀） |
+| HookRunResult 四态 | bin println 状态行；无 --json 面 | ❌ 拒绝（装饰性，无消费者） |
+| camel/snake 双兼容 | 管道契约禁止 | ❌ 拒绝（判据：管道契约） |
+| level/type 判别器 | Notice 无该字段；路由是全局 env，无分级消费者 | 📋 design-only |
+
+附带核实（非吸收、顺手排除）：`applescript_arg` 反斜杠+引号转义在（注入已防），
+故本轮只补 caps 不碰转义。守门 `render_line_caps_long_fields`（精确计数 4003/257 +
+短串零行为）；变异（摘截断）见红；全 crate 268 绿；探针 0。教训：测试算数把
+source 11 字符漏了（4014≠4003），夹具改空 source —— 断言里的数必须手算一遍。
