@@ -1,0 +1,106 @@
+# orphan-dir baseline — 已裁决为「有意不挂载」的目录
+# 由 `python3 scripts/ops/nt_orphan_dir.py --write-baseline` 生成。
+# 每行一个相对路径（相对仓库根）。改这个文件 = 显式声明「它可以继续不编译」。
+# 2026-10-06 审计：棘轮收缩（25 → 15 → 14）
+#   其中 1 条（handlers_consciousness）是**假阳性**：它早已由同名 12 行的
+#   `handlers_consciousness.rs` 用 `#[path="handlers_consciousness/xxx.rs"]`
+#   挂进编译树，而当时的门**不解析 #[path]**（也不扫同名 .rs）⇒ 误报。
+#   已修门（见下），该条目随之从基线剔除 ⇒ 真实孤儿 14 个 / 57 个 .rs。
+#   （该 .rs 仅 12 行）⇒ 它其实**在编译**，而本门**不解析 #[path]** 故误报。
+# 2026-10-06 审计：棘轮收缩（25 → 15 → 14）
+#   其中 1 条（handlers_consciousness）是**假阳性**：它早已由同名 12 行的
+#   `handlers_consciousness.rs` 用 `#[path="handlers_consciousness/xxx.rs"]`
+#   挂进编译树，而当时的门**不解析 #[path]**（也不扫同名 .rs）⇒ 误报。
+#   已修门（见下），该条目随之从基线剔除 ⇒ 真实孤儿 14 个 / 57 个 .rs。
+#   当时裁决「有意不挂载」的前提已不成立）。收缩到 15 条真孤儿。
+# 门已修（2026-10-06）：`nt_orphan_dir.py` 现在 (a) 也扫**同名 .rs** 的 #[path]，
+#   (b) 取 [path] 目标的**父目录名**（原先取 basename 得到文件名，永不匹配子目录名）。
+# 逐条定性见 docs/architecture/ORPHAN-ADJUDICATION-2026-10-06.md
+#
+# ── 逐条裁决状态（2026-10-06，M-14 限制四段式）────────────────────────────────
+# 处置表全文：docs/architecture/ORPHAN-DISPOSITION-2026-10-06.md
+# 通用结论：13 条中**0 条是重复副本** ⇒ 本仓「未接线」= 有能力无接线，非冗余。
+# 统一处置：**归档（不接线）**，理由 = ① 全部从未编译验证 ② 全部带测试（删除会销毁资产）
+#③ 接线缺本自有数据（见 O-1 的反面实证）。归档非遗忘：每条带复活触发条件。
+#
+#   已接线 2 条（A51 波）：`nt_core/knowledge`（5 文件 1,263 行，补 5 个冒烟测试 +
+#     修 bfs/dfs max_depth off-by-one）＋`nt_core/memory`（5 文件 1,171 行，4 测试全绿；
+#     修 EmotionLabel→PlutchikEmotion 避开 L5→L6 违规、6 处 ConceptNode 字段误用、
+#     1 处 move-after-use、2 处借用冲突）—— **均为「从未编译过」，首次接线即暴露真bug**
+#   已接线 1 条（A55 波，2,649 行 / 23 测试，全仓最大孤儿）：`nt_mind::cross_domain`。
+#     仅 1 处编译错误（2026-09-29 `nt_fuse_types.py` 把 MatchCondition 换成 re-export
+#     时的残留 derive 挂在 use 上 ⇒ E0774）。**能力缺失**：`enable_semantic_mapping`
+#     默认 true 且模块文档写明「跨域实体对齐」，但该开关在名称相似度中从未被读取；
+#     字符集 Jaccard 对 `HashMap`/`Dict` 恒为 0 ⇒ 已实现 14 组跨语言同义概念层（0.7 分）。
+#   已接线 2 条（A54 波，2,711 行 / 57 测试）：`nt_act::nt_act_dev_tools`（4 测试）＋
+#     `nt_mind::self_improvement`（53 测试）。本波测出**单位错配真 bug**：
+#     `updated_at` 是 Unix 秒，而 consolidate 拿它当回合数（`% (current_turn+1)`，
+#     源码自称 pseudo-age）⇒ age 取决于挂钟取模，测试可绿可红。已引入回合域
+#     `last_access_turn` 彻底解耦。另修 `accuracy()` 用只含 positive 的分子
+#     （结构上永远 ≥1.0，无法反映失败）⇒ 增 `times_reported` 作分母。
+#   **永不接线 1 条**：`nt_core/nt_consciousness_core/archive` —— 其 README 自述
+#     「旧代码归档 / 2026-09-18 / 按 FUSION-ARCHITECTURE-v4 重构」，新架构文件就在
+#     父目录 ⇒ 接线它等于复活被刻意归档的死代码。
+#   已接线 3 条（A53 波，2,713 行 / 73 测试）：`nt_world::temporal_kg`（42 测试）＋
+#     `nt_act::semantic_routing`（22 测试）＋ `nt_act::geo_seo`（9 测试，零错误）。
+#     本波测出 2 个**真逻辑/数学 bug**：
+#     ① `context_boost` 拿上下文的 **key** 去比关键词（语义永远匹配不上）⇒ 改为比 value；
+#     ② PPR 把悬挂节点质量 `dangling_sum / n` **均摊**给所有节点 ⇒ 链尾 e4 反超种子 e0，
+#        已改为按 personalization 向量再分配（标准 PPR 公式）。
+#   已接线 3 条（A52 波，890 行）：`nt_core::io_skills`（Eli5 解释器，3 测试）＋
+#     `nt_feel::cognition_bridge`（补缺失的 mod.rs，9 测试）＋
+#     `nt_memory::nt_memory_knowledge_graph`（8 测试）—— 20/20 全绿。
+#     本波测出**真 UTF-8 bug**：`rest[arrow_pos + 1..]` 按字节切分 3 字节的 `→`
+#     ⇒ panic「byte index is not a char boundary」，已改 `len_utf8()`。
+#   已删除 1 条：`l5_cognition/nt_consciousness`（39 行自引用 facade，
+#     实测挂载报 E0432 ×3 ⇒ 永远无法编译，且其文档误导消费者去用该路径）
+#
+#   ▸ neotrix-core/src/l5_cognition/nt_mind/cross_domain
+#     保留项：5 文件 / 2649 行 / 14 测试 / 独有类型 46
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l5_cognition/nt_mind/self_improvement
+#     保留项：4 文件 / 2129 行 / 44 测试 / 独有类型 19
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l2_perception/nt_world/temporal_kg
+#     保留项：8 文件 / 1278 行 / 42 测试 / 独有类型 3
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l5_cognition/nt_core/knowledge
+#     保留项：5 文件 / 1263 行 / 0 测试 / 独有类型 29
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l5_cognition/nt_core/memory
+#     保留项：5 文件 / 1171 行 / 4 测试 / 独有类型 16
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l1_action/nt_act/semantic_routing
+#     保留项：4 文件 / 844 行 / 22 测试 / 独有类型 12
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l1_action/nt_act/geo_seo
+#     保留项：4 文件 / 591 行 / 9 测试 / 独有类型 13
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l1_action/nt_act/nt_act_dev_tools
+#     保留项：4 文件 / 582 行 / 4 测试 / 独有类型 5
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l4_emotion/nt_memory/nt_memory_knowledge_graph
+#     保留项：3 文件 / 569 行 / 8 测试 / 独有类型 9
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l4_emotion/nt_feel/cognition_bridge
+#     保留项：2 文件 / 234 行 / 9 测试 / 独有类型 1
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#   ▸ neotrix-core/src/l5_cognition/nt_core/io_skills
+#     保留项：2 文件 / 87 行 / 3 测试 / 独有类型 3
+#     处置：**归档（不接线）** · 复活触发：需要该能力时，取回并先补编译验证
+#
+# ⚠️ 逐条状态（2026-10-06）：基线语义是「**已裁决**」，不是「已放弃」。
+#   `l1_action/nt_act/agent_loop` 已完成**能力差集**裁决 ⇒ **暂不接线**
+#   （不是「被取代」也不是「死代码」）：
+#     保留项 Retained：plan→execute→verify→adapt 闭环 + auditor + task manager
+#     保留理由：编译树内实测**无等价物**（`AgentAuditor`/`AgentPlan`/
+#       `CrossVerification` 均 0 处），且带 31 个测试 ⇒ 有可复活价值
+#     不接线理由：① 无本仓数据，而排期 §2 记录 mu 对**同类决策点**实测
+#       「drop 0 个 / 吃掉 54% 判断输入」⇒ 照搬即复制已知高成本模式
+#       ② 该目录从未编译验证过（连能否编译都未知）
+#     复活触发 Retirement Trigger：出现本仓自有的「验证层有净收益」实测数据
+#       （如某类动作加了 verify 后缺陷拦截率上升且成本可接受）
+#     裁决全文：docs/architecture/O1-AGENT-LOOP-VERDICT-2026-10-06.md
+
+neotrix-core/src/l1_action/nt_act/agent_loop
+neotrix-core/src/l5_cognition/nt_core/nt_consciousness_core/archive
