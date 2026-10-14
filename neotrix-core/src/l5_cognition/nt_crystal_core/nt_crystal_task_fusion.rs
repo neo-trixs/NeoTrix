@@ -158,6 +158,63 @@ pub trait NtProgressSink: Send + Sync {
     }
 }
 
+/// 代码校验抽象：P1 纯内存接线（执行面 P2 由调用方实现）。
+/// 默认不接线（`verifier=None`）时行为零变更；校验失败记 `failed`，
+/// 由既有 `follow_ups` 重试语义回流。
+pub trait NtCodeVerify: Send + Sync {
+    fn check(&self, lang: &str, code: &str) -> Result<(), String>;
+}
+
+/// 从答案文本提取首个围栏代码块（纯函数，无 IO）。
+/// 返回 `(语言, 代码)`；无围栏或围栏无语言即 `("", code)`（未知语言不校验）。
+/// 支持 ```lang / ~~~lang 与 ` ``` ` 闭合；内容保留原样。
+pub fn extract_code_block(text: &str) -> Option<(&str, String)> {
+    let mut lines = text.lines();
+    let mut current: Option<(&str, Vec<&str>)> = None;
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            if let Some((lang, code)) = current.take() {
+                let joined = code.join("\n");
+                return Some((lang, joined.trim().to_string()));
+            }
+            let info = trimmed[3..].trim();
+            let lang = info.split_whitespace().next().unwrap_or("").trim();
+            current = Some((lang, Vec::new()));
+        } else {
+            let closes = trimmed.starts_with("```") || trimmed.starts_with("~~~");
+            if closes {
+                let done = current.take();
+                if let Some((lang, lines)) = done {
+                    let joined = lines.join("\n");
+                    return Some((lang, joined.trim().to_string()));
+                }
+            } else if let Some((_, code)) = current.as_mut() {
+                code.push(line);
+            }
+        }
+    }
+    current.map(|(lang, lines)| {
+        let joined = lines.join("\n");
+        (lang, joined.trim().to_string())
+    })
+}
+
+/// 校验答案中的代码块：无围栏/未知语言即跳过（不证伪，R-SCAN）。
+fn verify_code_answer(verifier: &dyn NtCodeVerify, text: &str) -> Result<(), String> {
+    match extract_code_block(text) {
+        None => Ok(()),
+        Some((lang, code)) => {
+            if lang.is_empty() {
+                return Ok(());
+            }
+            verifier
+                .check(lang, &code)
+                .map_err(|e| format!("{lang} 校验失败：{e}"))
+        }
+    }
+}
+
 /// 融合错误。
 #[derive(Debug, thiserror::Error)]
 pub enum NtTaskFusionError {
@@ -267,6 +324,7 @@ impl Default for NtTaskLoopConfig {
 /// 晶体任务闭环引擎。
 pub struct NtCrystalTaskLoop {
     config: NtTaskLoopConfig,
+    verifier: Option<std::sync::Arc<dyn NtCodeVerify>>,
 }
 
 /// 拆解候选（内部）。
@@ -281,7 +339,16 @@ struct Candidate {
 
 impl NtCrystalTaskLoop {
     pub fn new(config: NtTaskLoopConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            verifier: None,
+        }
+    }
+
+    /// 注入代码校验器（P1 接线入口）。默认 `None` 时行为零变更。
+    pub fn with_verifier(mut self, verifier: Option<std::sync::Arc<dyn NtCodeVerify>>) -> Self {
+        self.verifier = verifier;
+        self
     }
 
     /// 一轮闭环：拆解 → 分发问答 → 融合 → 后续任务汇总。
@@ -516,6 +583,15 @@ impl NtCrystalTaskLoop {
                     });
                     match stream_result {
                         Ok(reply) => {
+                            if let Some(v) = &self.verifier {
+                                if let Err(e) = verify_code_answer(v.as_ref(), &reply.text) {
+                                    failed.push((st.id.clone(), e));
+                                    if let Some(s) = sink {
+                                        s.on_subtask_done(&st.id, false);
+                                    }
+                                    continue;
+                                }
+                            }
                             let conf = reply.confidence.clamp(0.0, 1.0);
                             answers.push(NtScoredAnswer {
                                 subtask_id: st.id.clone(),
@@ -760,6 +836,7 @@ impl NtCrystalTaskLoop {
                 let st = (*st).clone();
                 let sink_ref: Option<&(dyn NtProgressSink + '_)> = sink;
                 let active = active.clone();
+                let verifier = self.verifier.clone();
 
                 active.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 scope.spawn(move || {
@@ -797,21 +874,29 @@ impl NtCrystalTaskLoop {
 
                     match result {
                         Ok(Ok(reply)) => {
-                            let conf = reply.confidence.clamp(0.0, 1.0);
-                            let answer = NtScoredAnswer {
-                                subtask_id: st.id.clone(),
-                                text: reply.text.clone(),
-                                confidence: conf,
-                                verdict: NoulAnswer::new(conf),
-                                model: reply.model,
-                            };
-                            shared.post(super::Discovery {
-                                text: reply.text,
-                                source_id: st.id.clone(),
-                                confidence: conf,
+                            let code_error = verifier.as_ref().and_then(|v| {
+                                verify_code_answer(v.as_ref(), &reply.text).err()
                             });
-                            shared.unregister_active(&st.id);
-                            let _ = tx.send((i, Ok(answer)));
+                            if let Some(err) = code_error {
+                                shared.unregister_active(&st.id);
+                                let _ = tx.send((i, Err((st.id.clone(), err))));
+                            } else {
+                                let conf = reply.confidence.clamp(0.0, 1.0);
+                                let answer = NtScoredAnswer {
+                                    subtask_id: st.id.clone(),
+                                    text: reply.text.clone(),
+                                    confidence: conf,
+                                    verdict: NoulAnswer::new(conf),
+                                    model: reply.model,
+                                };
+                                shared.post(super::Discovery {
+                                    text: reply.text,
+                                    source_id: st.id.clone(),
+                                    confidence: conf,
+                                });
+                                shared.unregister_active(&st.id);
+                                let _ = tx.send((i, Ok(answer)));
+                            }
                         }
                         Ok(Err(e)) => {
                             shared.unregister_active(&st.id);
@@ -1110,6 +1195,19 @@ mod tests {
                 fail_on: Vec::new(),
                 calls: Mutex::new(Vec::new()),
             }
+        }
+
+        /// 逐 prompt 指定回复（代码校验测试用：需要答案含围栏代码）。
+        fn with_reply(mut self, prompt: &str, text: &str) -> Self {
+            self.replies.insert(
+                prompt.to_string(),
+                NtLlmReply {
+                    text: text.to_string(),
+                    confidence: 0.8,
+                    model: "stub".to_string(),
+                },
+            );
+            self
         }
     }
 
@@ -1410,6 +1508,110 @@ mod tests {
         for up in &report.follow_ups {
             assert!(!up.is_empty());
         }
+    }
+
+    // ── 代码校验（P1）测试 ──
+
+    struct StubCodeVerify {
+        checks: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        fail_on: Vec<String>,
+    }
+
+    impl StubCodeVerify {
+        fn new(fail_on: Vec<String>) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self {
+                checks: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                fail_on,
+            })
+        }
+    }
+
+    impl NtCodeVerify for StubCodeVerify {
+        fn check(&self, _lang: &str, code: &str) -> Result<(), String> {
+            self.checks.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if self.fail_on.iter().any(|m| code.contains(m)) {
+                return Err("boom".to_string());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn test_extract_code_block_rust_unknown_multiple_and_none() {
+        assert!(extract_code_block("无围栏文本").is_none());
+        let (lang, code) = extract_code_block("```rust\nfn main(){}\n```").unwrap();
+        assert_eq!(lang, "rust");
+        assert_eq!(code, "fn main(){}");
+        let (lang, code) = extract_code_block("```\nfn main(){}\n```").unwrap();
+        assert_eq!(lang, "");
+        assert_eq!(code, "fn main(){}");
+        let (lang, _) = extract_code_block("前\n```python\nx=1\n```\n```rust\ny=2\n```").unwrap();
+        assert_eq!(lang, "python");
+    }
+
+    #[test]
+    fn test_dispatch_default_verifier_is_zero_behavior() {
+        let subs = vec![mk_reasoning("st-1", "写代码")];
+        let llm = StubAsk::new();
+        let (answers, failed) = engine().dispatch(&subs, &llm, None);
+        assert_eq!(answers.len(), 1);
+        assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn test_dispatch_verifier_fail_records_retry() {
+        let verify = StubCodeVerify::new(vec!["boom".to_string()]);
+        let eng = engine().with_verifier(Some(verify));
+        let subs = vec![mk_reasoning("st-1", "一定会炸的问题")];
+        // 答案必须真的含 rust 围栏且含被拦标记，否则不触发校验（默认跳过）。
+        let llm = StubAsk::new().with_reply("一定会炸的问题", "```rust\nboom\n```");
+        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        assert!(answers.is_empty());
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].1.contains("rust 校验失败"));
+    }
+
+    #[test]
+    fn test_dispatch_verifier_unknown_language_skipped() {
+        let verify = StubCodeVerify::new(vec!["boom".to_string()]);
+        let checks = verify.clone();
+        let eng = engine().with_verifier(Some(verify));
+        let subs = vec![mk_reasoning("st-1", "写代码")];
+        // 无语言标记的围栏：跳过校验（不证伪），答案照常入池。
+        let llm = StubAsk::new().with_reply("写代码", "```\nboom\n```");
+        let (answers, _) = eng.dispatch(&subs, &llm, None);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(checks.checks.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn test_dispatch_verifier_pass_keeps_answer() {
+        let verify = StubCodeVerify::new(vec!["never-appears".to_string()]);
+        let checks = verify.clone();
+        let eng = engine().with_verifier(Some(verify));
+        let subs = vec![mk_reasoning("st-1", "写代码")];
+        let llm = StubAsk::new().with_reply("写代码", "```rust\nfn main(){}\n```");
+        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        assert_eq!(answers.len(), 1);
+        assert!(failed.is_empty());
+        assert_eq!(checks.checks.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn test_dispatch_parallel_verifier_fail_records_retry() {
+        use crate::l5_cognition::nt_crystal_core::SharedMind;
+        let verify = StubCodeVerify::new(vec!["boom".to_string()]);
+        let eng = engine().with_verifier(Some(verify));
+        let subtasks = vec![mk_reasoning("st-1", "一定会炸"), mk_reasoning("st-2", "无代码")];
+        let llm = ScriptParallelAsk::new(vec![
+            "```rust\nboom\n```".to_string(),
+            "纯文字答案".to_string(),
+        ]);
+        let shared = SharedMind::new();
+        let (answers, failed) = eng.dispatch_parallel(&subtasks, &llm, None, &shared);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].1.contains("rust 校验失败"));
     }
 
     // ── 并行分发测试 ──

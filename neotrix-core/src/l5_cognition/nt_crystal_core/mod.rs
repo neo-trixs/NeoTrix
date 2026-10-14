@@ -63,8 +63,9 @@ pub use plugins::nt_eval_loop::{EvalAction, EvalLoopReport, NtEvalLoop};
 pub use plugins::nt_self_iterate::{NtSelfIterate, NtSelfIterateConfig, NtSelfIterateReport, RoundReport};
 pub use plugins::nt_conversation_budget::{BudgetPressure, ConversationBudget};
 pub use nt_crystal_task_fusion::{
-    NtAnswerCluster, NtCrystalSubtask, NtCrystalTaskLoop, NtFusedAnswer, NtLlmReply,
+    NtAnswerCluster, NtCodeVerify, NtCrystalSubtask, NtCrystalTaskLoop, NtFusedAnswer, NtLlmReply,
     NtProgressSink, NtScoredAnswer, NtSubtaskRoute, NtTaskFusionError, NtTaskLoopConfig, NtTaskLoopReport, NtLlmAsk,
+    extract_code_block,
 };
 pub use nt_shared_mind::{Discovery, SharedMind};
 pub use nt_crystal_dialogue::{
