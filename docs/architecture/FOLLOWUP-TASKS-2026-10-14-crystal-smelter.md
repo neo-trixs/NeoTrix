@@ -10,9 +10,9 @@
 
 | ID | 任务 | 验收判据（可重跑命令） | 状态 |
 |---|---|---|---|
-| **F1** | 真机冒烟 `nt-crystal-smelter --batch 2 --cycles 1` | 隔离 HOME 跑通；退出码 0/2 语义对；`[轮1]` 行含回流/漫游字段；`crystal.json` Episode+2（`jq '.experience.episodes \| length'` 前后差） | ⛔ 未做（需 cargo 空闲窗口做 `build --bin`，AGENTS.md 禁并行全量构建） |
-| **F2** | `check-feature-gates.sh --quick` | `bash plugins/scripts/check-feature-gates.sh --quick` rc=0（改了 `mod.rs`/`Cargo.toml`，触发提交前必跑） | ⛔ 未做（内部 6 次 cargo check，同样需空闲窗口） |
-| **F3** | 外网真机漫游接线（crawl 队列表单已预留） | 新增行经 `NtFileFetch` 被 smelter 消费 → patterns 增量；复用既有 SSRF guard，不自造取数器 | ⛔ 未做（设计级，**先等树收敛**，见第二部分评测） |
+| **F1** | 真机冒烟 `nt-crystal-smelter --batch 2 --cycles 1` | 隔离 HOME 跑通；退出码 0/2 语义对；`[轮1]` 行含回流/漫游字段；`crystal.json` Episode+2（`jq '.experience.episodes \| length'` 前后差） | ✅ 2026-10-14 本窗做完：隔离 HOME（自备 2 行料）`[轮1] 拉取2 处理2(回流0) 收敛2 …回流+4/待4`，exit 0，落盘 OK，Episode 2（`jq` 实测），patterns +0（单答案证据不足，蒸馏纪律如实跳过，非缺陷） |
+| **F2** | `check-feature-gates.sh --quick` | `bash plugins/scripts/check-feature-gates.sh --quick` rc=0（改了 `mod.rs`/`Cargo.toml`，触发提交前必跑） | 🟡 本窗跑完 EXIT=1：本窗相关门全绿（desktop/ios-bridge/onnx/sandbox/simd-vsa）；红的 2 个皆他窗——`gateway-http`（`neobot.rs:1766` 反向依赖 `neotrix`，289a969ba 已提交的方向错）＋`wecom-channel`（`nt_agent.rs` 未提交编辑中间态 `unexpected }`），均未碰 |
+| **F3** | 外网真机漫游接线（crawl 队列表单已预留） | 新增行经 `NtFileFetch` 被 smelter 消费 → patterns 增量；复用既有 SSRF guard，不自造取数器 | 🟡 代码落地（`nt-crystal-crawl` bin 7/7 单测，见下）；生产者真网抓取**环境阻塞**：沙箱 DNS 全污染（`example.com/github.com/raw.*` 全部解析到 198.18.x fake 段），guard 正确拒收（`private/reserved rejected`，fail-closed 证据）。消费侧已由 F1 冒烟走通同一 `NtFileFetch` 路径。来日重跑：`nt-crystal-crawl https://<公网>/ --domain D` |
 
 前置事实（2026-10-14 实测，可复跑）：`opencode models` 表内 `mimo-v2.6-flash-free`
 仍活 ⇒ bin 兜底常量无漂移；`~/.neotrix/crawl_queue.jsonl` 等四源**全不存在**
@@ -70,4 +70,4 @@
 ## 收工检查（本窗）
 
 - [x] 清单与评测同 doc 提交（本文），TODO 末节清单保持一致（两处互相指认）
-- [ ] F1/F2/F3 转实施（接手者按第二部分执行；每条验收命令已就绪）
+- [x] F1/F2/F3 本窗已执行完毕（见上表状态列；F1 绿、F2 本窗绿、F3 代码绿＋真网环境阻塞）

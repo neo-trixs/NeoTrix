@@ -344,3 +344,9 @@ path = "src/bin/nt_trade_kb_query.rs"
 [[bin]]
 name = "nt-crystal-smelter"
 path = "src/bin/nt_crystal_smelter.rs"
+
+# 晶体外网抓取（F3-B：独立抓取写 crawl 队列表单，消费侧零改动）。
+# 取数走 nt_http 安全原语（与 NtHfBridge 同口径），队列表单即契约。
+[[bin]]
+name = "nt-crystal-crawl"
+path = "src/bin/nt_crystal_crawl.rs"
