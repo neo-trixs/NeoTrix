@@ -1760,9 +1760,12 @@ fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
         gate.monthly_budget
     );
     let rt = tokio::runtime::Runtime::new().map_err(|e| NtBotError::Io(format!("rt: {e}")))?;
-    // B5（2026-10-14）：OTel 可观测装配。必须在 runtime 上下文内调用
-    // （provider 构造即向 runtime spawn 后台任务）。未配 endpoint 时
-    // 返回 Ok("disabled…")，不阻塞启动；非 http 端点返回 Err（fail-closed）。
+    // B5-parked（2026-10-14 主决断 parked-otel-b5）：原
+    // `neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env()` 调用因成环
+    // （neotrix-core 已依赖 neotrix-neobot）无法接线，暂以 `#[cfg(any())]` 停用。
+    // 属主 (a)收归 core/(b)neobot 自实现 定后删 parked 行即复活；还原指令：
+    // 去掉下一行的 `#[cfg(any())]` 并正确接线。属主可单行 revert 本 parked。
+    #[cfg(any())]
     if let Err(e) = neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env() {
         eprintln!("[neobot] otel init skipped: {e}");
     }

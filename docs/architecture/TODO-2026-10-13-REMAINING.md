@@ -250,6 +250,10 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
    （`run` done + `facts engines` turns=1 unattributed=0；ledger 空系 echo
    无用量不落账，符合既有规则）+ `neocode` 现编冒烟双绿；网关路以单测内
    活线门为准（gateway 档 bin 断裂候属主，不挡验收结论）。
+8. 📐 **去 DSH 重构方案（对标版，2026-10-14 主决断）**：
+   见 `docs/architecture/DEDSH-RECONSTRUCTION-2026-10-14.md`
+   （7 源对标 + 8 方法论卡 + 5 决策打分 + §6 执行票据）。
+   本窗已执行 §6.1（bin parked，`--all-targets` 双档回绿）。
 
 ### D. 本轮新增裁决
 - R11 过渡期截止 = 0.24.0（与 T10 同触发器）。依据：长期路线“一次版本一次清理”；
