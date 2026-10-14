@@ -160,15 +160,37 @@ echo "DONE(advisory)."
 # 第二类：根文档死链（2026-09-29 新增）
 # ─────────────────────────────────────────────────────────────
 LINKTMP=$(mktemp)
-trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP"' EXIT
+# ⛔ 后缀剔除用的两个临时文件必须进 trap，否则异常路径会留垃圾
+# （LESSONS-2026-10-08 L11 同族：临时文件生命周期＝门生命周期）。
+trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep"' EXIT
 
 # 只取形如 `path/with.ext` 或 `dir/` 的反引号片段；排除 URL、绝对路径
 for d in $ROOTDOCS; do
   [ -f "$d" ] || { echo "root-doc-missing: $d"; continue; }
   # 抽出以已知仓库前缀开头的路径 token
-  rg -o '\b(docs|scripts|crates|skills|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.githooks|\.github)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
-    | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP" || true
+  # ⛔ 2026-10-14 修：`plugins/` 也须进前缀表，否则 `plugins/scripts/ops/X.md`
+  #    （2026-10-13 迁移后的真路径）会被 `\b` 从 `/` 后重新起匹配、抽出
+  #    `scripts/ops/X.md` 判死 —— **门报的死链是它自己截出来的子串**
+  #    （实测 133 条 scripts/* 里绝大多数属此类，文件真存在）。
+  #    判据：先取最长前缀（表序即优先级，`plugins` 在 `scripts` 之前），
+  #    再从抽取结果里剔除所有「是某个已抽 token 的后缀」者。
+  rg -o '\b(plugins|docs|scripts|crates|skills|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.githooks|\.github)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
+    | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.raw" || true
 done
+# 剔除「长 token 的后缀」：`plugins/scripts/ops/PATCHING.md` 已抽出时，
+# 丢掉同一次抽取产生的 `scripts/ops/PATCHING.md`（rg 对同一行会出两个匹配）。
+sort -u "$LINKTMP.raw" > "$LINKTMP"
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  # 存在更长的、且以 `/` 相接的已抽 token ⇒ $p 是它的尾部截断，丢弃
+  drop=0
+  while IFS= read -r longer; do
+    [ "$longer" = "$p" ] && continue
+    case "$longer" in */"$p") drop=1; break ;; esac
+  done < "$LINKTMP"
+  [ "$drop" -eq 0 ] && echo "$p" >> "$LINKTMP.keep"
+done < "$LINKTMP"
+mv "$LINKTMP.keep" "$LINKTMP"
 # 去重并验证存在
 [ -f "$LINKTMP" ] && sort -u "$LINKTMP" -o "$LINKTMP"
 

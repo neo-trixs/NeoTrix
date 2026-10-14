@@ -443,7 +443,7 @@ src/
 - **R-LOCK-1 非重入 Mutex 不得同块二次获取**：`let g = x.lock()` 之后若在同一
   `{}` 作用域内再 `x.lock()`，同线程永久阻塞（`std::sync::Mutex` 不可重入）。
   典型形态是"为图省事在已持锁的函数里调另一个也加锁的方法"。
-  守门：`python3 scripts/ops/nt_lock_audit.py neotrix-core/src`（块身份栈扫描，
+  守门：`python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src`（块身份栈扫描，
   `--selftest` 自带正/负样本）。**2026-09-27 22:52 实测 3 条，非"0 命中"**；
   旧记录已证伪订正。**告警数会随代码变动漂移，跑一次记一次，别引用旧值。**
 - **R-LOCK-2 锁守卫不得活到函数尾**：只在某个分支里 `drop(g)` 等于没 drop。
@@ -468,9 +468,9 @@ src/
 - **R-BUILD-1 同一工作区只允许一个 cargo**（含子代理）。串行 `-j1` + 后台轮询。
   两个 `rustc` 峰值可达 4G+。
 - **R-BUILD-2 内存门必须看退出码，不能只看输出行**：
-  `sh scripts/ops/nt_mem_gate.sh; echo $?` → 非 0 即禁止起重型构建。
+  `sh plugins/scripts/ops/nt_mem_gate.sh; echo $?` → 非 0 即禁止起重型构建。
   （本规则因"只看输出行"被违反过一次，180MB 空闲时起了 rustc。）
-- **R-BUILD-3 sidecar 按需**：`sh scripts/ops/nt_sidecar.sh {start|stop|status}`。
+- **R-BUILD-3 sidecar 按需**：`sh plugins/scripts/ops/nt_sidecar.sh {start|stop|status}`。
   权重常驻 3G，是 OOM 的第一嫌疑人；用完即 `stop`。
 - **R-BUILD-4 测试/审计路径禁止再起 cargo**：内层 `cargo` 抢外层构建锁
   → 100% 死锁（`read_output→poll`），锁空闲时还会拉起整个编译器。

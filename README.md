@@ -35,7 +35,7 @@ sh plugins/scripts/ops/nt_mem_gate.sh; echo $?         # 非 0 禁止起构建
 
 ## 门
 
-`scripts/` 下 19 个 `check-*.sh` + `scripts/ops/`，pre-commit / pre-push 已接。
+`plugins/scripts/` 下 19 个 `check-*.sh` + `plugins/scripts/ops/`，pre-commit / pre-push 已接。
 查「该跑哪个」：`make find QUERY="死锁"`（19 条意图索引，每条带「何时别用」）。
 
 ## 本地模型

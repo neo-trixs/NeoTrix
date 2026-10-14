@@ -21,7 +21,7 @@
 | `README.md` | 项目入口，500 字以内概述 | Owner |
 | `RUST-STANDARDS.md` | Rust 编码标准正典 | Owner |
 | `AGENTS.md` | Agent 守则（指针守恒） | 所有会话 |
-| `results.tsv` | **进化实验账本** —— 由 `nt_evolution_exp.rs` 写入、`scripts/check-evolution-ledger.sh` 消费。⛔ 不是临时文件，勿删 | 进化系统 |
+| `results.tsv` | **进化实验账本** —— 由 `nt_evolution_exp.rs` 写入、`plugins/scripts/check-evolution-ledger.sh` 消费。⛔ 不是临时文件，勿删 | 进化系统 |
 | `ARCHITECTURE-MAP-ROADMAP-V2.md` | 模块台账 —— **2026-09-29 拆分后只留 §11 起的事实对账层**（可再生实测值）。§1–§7 的 308 行死数据已移入 `docs/architecture/_superseded/ARCHITECTURE-MAP-ROADMAP-V2-deathsnap-2026-09-19.md`。更新规则 **R-P199**，口径仅限 `neotrix-core` 的 L1–L6；`neotrix-neobot` 不占 L 层故不进 | Owner |
 | `docs/architecture/NEOTRIX-MASTER-BLUEPRINT.md` | **唯一图纸入口**（D-00~D-15） | Owner |
 | `docs/architecture/DIR-AUDIT-2026-09-27.md` | 目录架构审计（16 包依赖图 + 8 类重复类型）。**§六需加限定**：`nt_jev` 是活路径，勿当死代码 | Owner |
@@ -47,10 +47,10 @@
 > 58/58 SHA-256 校验一致）。⛔ 其中 `src-tauri/` 那 15 个文件 **git 历史从无**，
 > 含 2,496 行已被 `d5413335` 删除的冒烟测试 —— 恢复说明见该目录 `README.md`。
 >
-> ⛔ **本节不是散文了** —— `scripts/check-layout.sh` 把「根目录白名单 +
+> ⛔ **本节不是散文了** —— `plugins/scripts/check-layout.sh` 把「根目录白名单 +
 > `neotrix-core/docs/` 只许 `YYYY-MM-DD_` 前缀 + 与本文件的清单交叉校验」
 > 变成可执行门，已接 pre-commit（拦新增，既有债记账）。
-> **要在根目录放新东西前先跑它**：`bash scripts/check-layout.sh`。
+> **要在根目录放新东西前先跑它**：`bash plugins/scripts/check-layout.sh`。
 > 有理由就扩脚本里的 `ALLOW_FILES` 并写明消费者 —— 别用完就留。
 
 ### 2. `docs/` — 文档主目录
@@ -101,7 +101,7 @@ neotrix-core/
 > ✅ 2026-09-29 已清理：该目录原有 3 份架构文档（744 行）经逐份取证后
 > **全部移入 `docs/architecture/_superseded/`**（裁决依据见该目录 `README.md`）。
 > 现存仅 `plans/2026-09-14_*.md` 两份设计稿，符合日期前缀规约。
-> 本条由 `scripts/check-layout.sh` 执行（只许 `YYYY-MM-DD_` 前缀）。
+> 本条由 `plugins/scripts/check-layout.sh` 执行（只许 `YYYY-MM-DD_` 前缀）。
 
 ### 4. `skills/` — Agent 技能系统
 
@@ -211,7 +211,7 @@ skills/
 | 象限 | 回答 | 本仓归属举例 |
 |------|------|-------------|
 | Tutorial（习得＋动作） | 能带我走一遍吗？ | 按图施工手册开头的四步法（BLUEPRINT） |
-| How-to（应用＋动作） | 怎么做 X？ | scripts/ 用法、Makefile targets、门禁接线表 |
+| How-to（应用＋动作） | 怎么做 X？ | plugins/scripts/ 用法、Makefile targets、门禁接线表 |
 | Reference（应用＋认知） | X 是什么？ | NT-STD 条款、模块 API 文档、ADR 索引、遥测字段表 |
 | Explanation（习得＋认知） | 为什么这样？ | ABSORPTION 系列、SIM 记录、FUSION/DESIGN 分析文档 |
 

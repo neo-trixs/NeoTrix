@@ -541,7 +541,7 @@ TODO 原 §156-162 记「新增 `plugins/scripts/ops/nt_ipc_keys.py`，实测 �
 
 **2026-09-29 核实：两个文件从未存在于任何提交，也不在磁盘上**
 （`git log --all` 零命中、`find` 零命中）⇒ 那组数字是**未落地的推演，不是实测**。
-`scripts/` 下现存的冒烟脚本只有 `experience-smoke.sh`。
+`plugins/scripts/` 下现存的冒烟脚本只有 `experience-smoke.sh`。
 
 ⇒ 原始缺口「前端 invoke 键名 vs Rust 形参名没人守」**仍然敞开**。
 若重做，须覆盖：只到键名不到类型（`{taskId:123}` 键对型错不报）、
@@ -565,7 +565,7 @@ TODO 原 §156-162 记「新增 `plugins/scripts/ops/nt_ipc_keys.py`，实测 �
 `_superseded/README.md` 写明每份的裁决依据与恢复线索。
 
 **门账本随之棘轮下降**：`neotrix-core/docs/` 违规 **3 → 0**，
-`scripts/layout-baseline.txt` 归零（这是 `--update-baseline` 的正当用途 ——
+`plugins/scripts/layout-baseline.txt` 归零（这是 `--update-baseline` 的正当用途 ——
 修好一个删一行，而非为让门变绿而调大）。
 
 ### ~~待办 13~~：842 行冒烟测试 —— **裁决不恢复**（2026-09-29）
@@ -639,7 +639,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 
 根因是 `d5413335`（移除内嵌 neobot-desktop）与 `5c02e738`（归档 src-tauri）
 —— 桌面端已统一到独立仓 `Neo/neobot`（分支 `p0-llamacpp`，有独立历史与
-`scripts/` 目录）。
+`plugins/scripts/` 目录）。
 
 ⇒ **在本仓写这个校验器是写不出来也不该写的**：两侧数据源都不在这里，
 硬做只能靠硬编码路径指向仓外，既不可移植也不可维护。
@@ -666,7 +666,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
   X25519 小阶点全零共享秘密防护。
 - `noise_handshake` 在 B-2 提交 `a9d00624` 时点全仓**零生产消费者**（当时仅 `crypto/mod.rs:14` 声明 + 自身测试）⇒ 该笔改动无生产敞口。**该状态已于同日被 `protocol/noise_ik.rs`（`1c80d74a`）改变**，现已有生产消费者。
 
-| 11 | **⚠️ 需通报另一窗口**：我误删了 `scripts/ops/nt_evolution_exp.py`（339 行） | 事故 | ✅ 事故记录成立（`55373387` 恢复、提交纪律已修）。⛔ **2026-09-29 更新**：该 Python 版**已被 `2f11389f` 有意删除** ——「统一为一套，Rust bin 成唯一判决实现」。真实入口是 `neotrix-core/src/bin/nt_evolution_exp.rs`。本行保留作事故取证，勿据其复活 Python 版 |
+| 11 | **⚠️ 需通报另一窗口**：我误删了 `plugins/scripts/ops/nt_evolution_exp.py`（339 行） | 事故 | ✅ 事故记录成立（`55373387` 恢复、提交纪律已修）。⛔ **2026-09-29 更新**：该 Python 版**已被 `2f11389f` 有意删除** ——「统一为一套，Rust bin 成唯一判决实现」。真实入口是 `neotrix-core/src/bin/nt_evolution_exp.rs`。本行保留作事故取证，勿据其复活 Python 版 |
 
 > ⚠️ **本窗口的教训**：协议正确性先有可执行证据（官方向量 4/4 逐字节 + 第三方实现复现），
 > **后**才有编译验证 —— 两者缺一不可。首轮「手推 2 条修正」自洽但不足，
@@ -753,7 +753,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 >    实测 声明 97 / 注册 97 / 键名错配 0，已接成 `nt_smoke.sh` 第 6 步」。
 >    **2026-09-29 核实：两个文件从未存在于任何提交，也不在磁盘上**
 >    （`git log --all` 零命中；`find` 零命中）⇒ **那组数字是未落地的推演，
->    不是实测**。`scripts/` 下现存的冒烟脚本只有 `experience-smoke.sh`。
+>    不是实测**。`plugins/scripts/` 下现存的冒烟脚本只有 `experience-smoke.sh`。
 >    ⇒ 缺口**仍然敞开**，需重新实现。若重做，仍需覆盖：只到键名不到类型
 >    （`{taskId:123}` 键对型错不报）、只到静态不到运行时（serde 转换 /
 >    `Option` 缺省仍要真进程往返）。
@@ -941,8 +941,8 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > - **`edit_of` 半接**：`deliver_result`/`sweep_pending` 填了 `Some`，但 `send()` 不实现
 >   `editMessage`，payload 里也没这字段 → **没有任何路径真会编辑原消息**，用户只看到重复两条。
 > - **桌面聊天不解析斜杠指令**（走 `neobot_run_stream`）→ 桌面打 `/stop` 会被当字面文本发给模型。
-> - 冒烟脚本**不存在**（2026-09-29 核实）：`scripts/ops/nt_smoke.sh` 从未入库，
->   `scripts/` 下现存的只有 `experience-smoke.sh`。本条原记「因内存门 BLOCKED
+> - 冒烟脚本**不存在**（2026-09-29 核实）：`plugins/scripts/ops/nt_smoke.sh` 从未入库，
+>   `plugins/scripts/` 下现存的只有 `experience-smoke.sh`。本条原记「因内存门 BLOCKED
 >   未整体跑通，其 5 个步骤已逐项手工跑绿」——**「脚本编排」本身不存在，
 >   无从跑通**。⇒ 下面的缺陷清单仍有效（它们是读代码得出的），但
 >   **「已跑绿」不构成任何验证证据**。
@@ -1646,7 +1646,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 | 0.3 | **`CapabilityRegistry` 4→1** ❌ **结论：不成立** | 4 份全不同型；l0 版**有真实跨层消费者**（ocr/mod.rs:405、nt_act_trade/capability_registry.rs:171）。仅 nt_core 版仅自测、nt_file_ability 版零消费者，已加注释 | ⚠️ 改判 | `l0_substrate/nt_core_capability_types.rs:533` · `l5_cognition/nt_core/capability/registry.rs:453` · `neotrix/nt_file_ability/capability.rs:173` · `nt_core_capability_tree/src/registry.rs:53` | ⬜ |
 | 0.4 | **`SkillRegistry` 5→1** ✅ 部分 | 逐对核实：5 份中**仅 multi-agent 与 gateway 逐字重复**（内部外部零引用、4 测试同名重复），已删 600 行（`474c2b7e`）。其余 4 份不同型保留 | ✅ | 自重复：`neotrix-types/src/core/skill.rs:54` + `core/skills/mod.rs:25`；另 3 份：`neotrix-core/src/skill_registry.rs:14`（正典）· `neotrix-gateway/src/skill_registry.rs:157` · `neotrix-multi-agent/src/skill_registry.rs:157` | ⬜ |
 | 0.5 | **`maturity_audit()` 接 CI 门** —— 机制已完整实现且**带自愈**（`:484-485` 自动下调声称等级），缺的只是没人调它 | `nt_core_capability_tree/src/registry.rs:459` · 数据源 `.neotrix/capability_registry.json` → `nodes[]` | ⬜ |
-| 0.6 | **CI 三断言基座**：① `detector_coverage ⊇ execution_scope` ②注册表唯一性防回潮 ③schema 指纹门（`sha256(DDL)[..12]`，环境派生字段拆独立门） | `security-audit.yml`（实测全文只有 `cargo deny check all`）· 挂靠点 `scripts/ops/` | ⬜ | ⚠️ **2026-09-28 新增门已就位**：`check-fresh-build.sh`(干净克隆必须能构建) + `check-layer-deps.sh --strict`(棘轮) + `check-test-baseline.sh`(账本, 暂建议模式)。**这三道门是本轮新增资产，勿删**
+| 0.6 | **CI 三断言基座**：① `detector_coverage ⊇ execution_scope` ②注册表唯一性防回潮 ③schema 指纹门（`sha256(DDL)[..12]`，环境派生字段拆独立门） | `security-audit.yml`（实测全文只有 `cargo deny check all`）· 挂靠点 `plugins/scripts/ops/` | ⬜ | ⚠️ **2026-09-28 新增门已就位**：`check-fresh-build.sh`(干净克隆必须能构建) + `check-layer-deps.sh --strict`(棘轮) + `check-test-baseline.sh`(账本, 暂建议模式)。**这三道门是本轮新增资产，勿删**
 
 > **0.1 的隐藏工作量**：`UnifiedResponse.metadata`（`stub.rs:292-303`）**已预留**
 > `consciousness_state{phi,coherence,gwt_resonance}` + `capabilities_used` + `confidence`，
@@ -2079,7 +2079,7 @@ Symphony 记 token 与 rate limit —— 但**只用于显示，从不用于路�
 | 5 | 提交 `nt_jev_live_eval.py` | — | 本轮新增，验证充分，**可立即提交** |
 | 6 | 修 `keywords()` 的 CJK 失明 | — | 见下「实测发现」，**影响面远超晶体核心** |
 | 7 | 接 judge 模型 | #6 | 数据已到位（jev-choice 431 + decision-calib 600 + agentic-trace 816） |
-| 8 | 32 个未跟踪 ops 脚本 | 需用户决策 | `scripts/ops/` 整个目录未入库；我只提交了自己那 6 个 |
+| 8 | 32 个未跟踪 ops 脚本 | 需用户决策 | `plugins/scripts/ops/` 整个目录未入库；我只提交了自己那 6 个 |
 
 ### 🔴 实测发现：`keywords()` 对中文近乎失明（跨模块影响，不止晶体）
 
@@ -2243,7 +2243,7 @@ keywords("支付网关")                     -> ['支付网关']                
   - `Aegis`（5 文件）：注释引用 + 自家 `AegisEngine`（HarnessX 四阶段进化引擎，与被拒的"安全防护"前提**同名不同物**，无传承）✅
   - `typesafe`（2 文件）：benchmark 数据格式引用 ✅
   - `CapabilityRegistry`、`maturity_audit`：属 §1.3"前提已满足"子类，本来就该在 ✅
-- 修掉的工具 bug（先证伪再修）：多命中判死（`check-ci-refs.sh` 有 scripts/ 与 scripts/probes/ 两份）；`org/repo` 外部名误判路径；连字符裸名未补扩展名；拒绝区语义反转（absent=一致，present=待审）。
+- 修掉的工具 bug（先证伪再修）：多命中判死（`check-ci-refs.sh` 有 plugins/scripts/ 与 plugins/scripts/probes/ 两份）；`org/repo` 外部名误判路径；连字符裸名未补扩展名；拒绝区语义反转（absent=一致，present=待审）。
 
 ### 方法论沉淀
 
@@ -2367,7 +2367,7 @@ A 枚举 `neobot-ui/node_modules` 每个包 · **B deny 名单命中 ⇒ FAIL，
 CC-BY-4.0 1，**零缺 license、零 deny 命中**。
 
 已登记进 `gate-registry.tsv`（17 条，`injectable`），探针
-`scripts/probes/check-license-js.sh`（实测 **PROBE-OK**）⇒ 元门 `--list` 已能枚举到它。
+`plugins/scripts/probes/check-license-js.sh`（实测 **PROBE-OK**）⇒ 元门 `--list` 已能枚举到它。
 ⏳ **尚未接入 `ci.yml`** —— 接线需要与另一侧的改动一并决定，未夹带。
 
 ## ⛔⛔ `ci.yml` 的 `check` job 极可能**已经红了**（两条独立原因，静态核实）
@@ -2430,9 +2430,9 @@ AGPL/GPL/SSPL/Elastic/BUSL 全部不在 allow；`deny.yml:24` 只对 `advisories
 | 门 | 注入点 | 为何选它 | 实测探针 |
 |---|---|---|---|
 | `check-silent-failure` | `neotrix-core/src/nt_probe_sf.rs`（新文件） | 该门 `ROOTS` 硬编码为 `neotrix-core/src` + `crates/*/src`（`os.walk`，**不看 .gitignore**）⇒ 注入点必须落在这些根内 | **PROBE-OK** |
-| `check-unwrap` | `scripts/nt_probe_unwrap.rs`（新文件） | ⭐ 爆炸半径最小：**不在任何 cargo crate 里** ⇒ 对构建零影响；`scripts/` 在 `check-layout` 的 ALLOW_DIRS 内；`nt_` 前缀满足命名门 | **PROBE-OK** |
+| `check-unwrap` | `plugins/scripts/nt_probe_unwrap.rs`（新文件） | ⭐ 爆炸半径最小：**不在任何 cargo crate 里** ⇒ 对构建零影响；`plugins/scripts/` 在 `check-layout` 的 ALLOW_DIRS 内；`nt_` 前缀满足命名门 | **PROBE-OK** |
 
-两个新注入器已加进 `scripts/probes/_lib.sh`：
+两个新注入器已加进 `plugins/scripts/probes/_lib.sh`：
 `inject_silent_discard`（⛔ 内容里绝不能有 `log::`/`println!`/`errors.push`
 等 OBSERVE 标记，否则所在块被判「已观察」⇒ 门保持绿）、`inject_unwrap_rs`
 （⛔ 不能有 `#[cfg(test)]`，否则 `is_production` 整段跳过）。
@@ -3234,7 +3234,7 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 - **落地 3 新文件**：`plugins/scripts/check-cli-plugin-descriptors.sh`（21 行壳，
   ⛔ 头注必须含 `--strict` 字面量，否则 `check-gate-satisfiable.sh` 发现不到它，这层壳就没有存在理由）·
   `plugins/scripts/ops/nt_cli_plugin_probe.py`（判据 C1–C8，**C6 fail-closed 防空转**）·
-  `scripts/probes/check-cli-plugin-descriptors.sh`（注入落点是 `NEOTRIX_PLUGINS_DIR` 指向的临时目录）。
+  `plugins/scripts/probes/check-cli-plugin-descriptors.sh`（注入落点是 `NEOTRIX_PLUGINS_DIR` 指向的临时目录）。
 - **登记 4 点**：`ci.yml` 的 `desktop` job（⛔ **只接 `--self-test`**，不接 live 探活 ——
   runner 上没有 `~/.config/neotrix/plugins`，接了就成 L8「报 PASS 却结构上不可能失败」的空门）·
   `gate-registry.tsv` · `.neotrix/task-index.json`（7 键齐全，`tool` 首词必须可被 P1 正则抽出）· `Makefile`。
