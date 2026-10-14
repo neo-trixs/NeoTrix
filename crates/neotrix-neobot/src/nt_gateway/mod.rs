@@ -1079,7 +1079,9 @@ fn responses_input(body: &serde_json::Value) -> Option<String> {
 // 恒定，但**不假装**每个引擎都有真增量。
 
 /// `POST /v1/turn` 请求体（`serde_json::Value` 手取，缺字段显式报错不静默默认）。
-fn turn_input(body: &serde_json::Value) -> Result<(String, String, String, String), NtBotError> {
+fn turn_input(
+    body: &serde_json::Value,
+) -> Result<(String, String, String, String, Option<u64>), NtBotError> {
     let text = body
         .get("text")
         .and_then(|v| v.as_str())
@@ -1110,14 +1112,20 @@ fn turn_input(body: &serde_json::Value) -> Result<(String, String, String, Strin
         .filter(|s| !s.is_empty())
         .unwrap_or("desktop")
         .to_owned();
-    Ok((text, title, model, actor))
+    // T-R4b-3：per-turn 跳上限（可选；缺省/非法都回 None = env 口径）。
+    // 钳制 1..7200 在 RunContext 消费端同界执行（两侧同口径，防漂）。
+    let hop = body
+        .get("hop_timeout_secs")
+        .and_then(|v| v.as_u64())
+        .filter(|secs| *secs >= 1 && *secs <= 7200);
+    Ok((text, title, model, actor, hop))
 }
 
 async fn turn_handler(
     axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
     axum::Json(body): axum::Json<serde_json::Value>,
 ) -> impl axum::response::IntoResponse {
-    let (text, title, model, actor) = match turn_input(&body) {
+    let (text, title, model, actor, hop) = match turn_input(&body) {
         Ok(v) => v,
         Err(err) => {
             return (
@@ -1129,7 +1137,7 @@ async fn turn_handler(
                 .into_response();
         }
     };
-    stream_turn(state, text, title, model, actor)
+    stream_turn(state, text, title, model, actor, hop)
 }
 
 /// T-R4b-2：`GET /v1/turn/{run_id}` —— `agent.wait` 式轮询面（对标 OpenClaw
@@ -1199,6 +1207,7 @@ fn stream_turn(
     title: String,
     model: String,
     actor: String,
+    hop: Option<u64>,
 ) -> axum::response::Response {
     use axum::response::sse::{Event, KeepAlive};
 
@@ -1275,6 +1284,7 @@ fn stream_turn(
                 title: &title,
                 user_text: &text,
                 convo_id: None,
+                hop_timeout_secs: hop,
             };
             let turn_outcome = crate::nt_agent::run_local_turn_cancellable(
                 &ctx,
@@ -2170,6 +2180,25 @@ mod tests {
         let ok = turn_input(&serde_json::json!({"text": "x"})).expect("text 必填通过");
         assert_eq!(ok.0, "x");
         assert_eq!(ok.2, "echo", "缺 model 默认 echo");
+        assert_eq!(ok.4, None, "缺 hop_timeout_secs 回 None（env 口径）");
+    }
+
+    /// T-R4b-3 守门⑱：per-turn 跳旋钮解析三态 —— 缺省 None / 合法取用 /
+    /// 越界（0、7201、非数字）一律 None（fail-closed，不猜）。
+    /// 变异：filter 摘 ⇒ 越界值会被当真值回传，红。
+    #[test]
+    fn turn_input_per_turn_hop三态() {
+        let with = |v: serde_json::Value| {
+            turn_input(&serde_json::json!({"text": "x", "hop_timeout_secs": v}))
+                .expect("parse")
+                .4
+        };
+        assert_eq!(with(serde_json::json!(600)), Some(600), "合法取用");
+        assert_eq!(with(serde_json::json!(1)), Some(1), "下界含");
+        assert_eq!(with(serde_json::json!(7200)), Some(7200), "上界含");
+        assert_eq!(with(serde_json::json!(0)), None, "0 拒");
+        assert_eq!(with(serde_json::json!(7201)), None, "超界拒");
+        assert_eq!(with(serde_json::json!("600")), None, "非数字拒");
     }
 
     /// GAP-2 B2c 守门⑪：守卫 `Drop` 即置旗（非流式断连取消的唯一钩子）。

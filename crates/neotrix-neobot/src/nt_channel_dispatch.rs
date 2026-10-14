@@ -667,6 +667,7 @@ pub fn on_inbound(
         title: &title,
         user_text: &user_text,
         convo_id: Some(&convo_id),
+        hop_timeout_secs: None,
     };
     // 停止信号接线：登记一枚本轮专属的令牌 → 把**同一枚**（克隆，共享一面旗）
     // 递进跑轮 → 轮次结束当场注销。此后 `/stop` 会如实报「没有可停的轮次」。

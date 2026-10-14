@@ -252,14 +252,17 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
    留注记不造恒绿门（M6 同例）。变异 M-d 红；M-e 双探针绿后定性冗余。
 8. ✅ **T-R4b-2 wait 端点**（2026-10-15）：`GET /v1/turn/{run_id}`（对标
    OpenClaw `agent.wait`）三铁律——wait-only 只读、无行 404、终态透传不翻译；
-   真网关壳 hermetic 门 + M-w1（状态改译）/M-w2（无行回 200）/M-w3（写探针）
-   三变异红。写探针两轮假绿教训在门注记：`cancel_task`/`mark_outcome_unknown`
-   带 status 前置（done 行 n=0 静默），只读断言必须用**必写路径**（同库真跑轮）。
-9. ✅ **bin 断裂终决**（2026-10-15 主令）：parked 转正摘除。三实证：成环
-   （core→neobot 已依赖）、neobot 无 otel 依赖（自实现=引 SDK 全家+复制
-   build_otel_provider 双真源）、`init_otel_from_env` 全仓零生产调用方
-   （仅 core 单测；OTLP exporter 进程级全局无第二消费者）。尸体不藏：
-   `#[cfg(any())]` 块删除改 9 行注记（锚 `parked-otel-b5`）。双档 0 error。
+   真网关壳 hermetic 门 + M-w1/M-w2/M-w3 三变异红。写探针两轮假绿教训在门注记
+   （`cancel_task`/`mark_outcome_unknown` 带 status 前置静默 n=0）⇒ 只读断言
+   必须用必写路径（同库真跑轮）。
+9. ✅ **T-R4b-3 per-turn 跳旋钮**（2026-10-15）：body `hop_timeout_secs`（1..7200，
+   越界/非数字 fail-closed）→ `RunContext.hop_timeout_secs`（新字段 + `new()`
+   便捷构造零破坏）→ 跳看门优先 per-turn 后 env。2 门（解析三态 / 覆盖优先
+   双段对比）+ M-h1 红（min 写反被拦现形）。`RunContext::new()` 消 14 构造点
+    clerical 面。
+10. ✅ **bin 断裂终决**（2026-10-15 主令）：parked 转正摘除。三实证：成环
+   （core→neobot 已依赖）、neobot 无 otel 依赖、`init_otel_from_env` 零生产
+   调用方。`#[cfg(any())]` 尸体删改 9 行注记（锚 `parked-otel-b5`）。双档 0 error。
 7. ✅ **去 DSH 可用验收**（2026-10-14）：现编 `neobot` 默认 bin 跑真轮
    （`run` done + `facts engines` turns=1 unattributed=0；ledger 空系 echo
    无用量不落账，符合既有规则）+ `neocode` 现编冒烟双绿；网关路以单测内

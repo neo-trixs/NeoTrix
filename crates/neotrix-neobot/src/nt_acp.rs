@@ -357,6 +357,7 @@ impl AcpAgent {
             title: "acp turn",
             user_text: prompt,
             convo_id: Some(convo_id),
+            hop_timeout_secs: None,
         };
         let status = crate::nt_agent::run_local_turn_cancellable(
             &ctx,

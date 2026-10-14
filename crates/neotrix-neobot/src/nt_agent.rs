@@ -397,6 +397,38 @@ pub struct RunContext<'a> {
     pub title: &'a str,
     pub user_text: &'a str,
     pub convo_id: Option<&'a str>,
+    /// T-R4b-3：per-turn 跳上限秒（覆盖 env 口径；`None` = 走
+    /// `nt_turn_assist::hop_timeout_secs()`）。口径 1..7200，越界钳制
+    /// （与 env 同界，不另立）。R4b 长轮（审批/慢工具）必须能按轮放宽，
+    /// 否则 B3 看门默认 120s 误杀 30min 级聊天跳。
+    pub hop_timeout_secs: Option<u64>,
+}
+
+impl<'a> RunContext<'a> {
+    /// 便捷构造（默认无 per-turn 覆盖）：14 个调用点中不需要覆盖的都用它，
+    /// 避免 clerical 漏字段。
+    pub fn new(
+        store: &'a NeobotStore,
+        config: &'a NeobotConfig,
+        engine: &'a dyn EngineAdapter,
+        actor: Actor,
+        actor_name: &'a str,
+        title: &'a str,
+        user_text: &'a str,
+        convo_id: Option<&'a str>,
+    ) -> Self {
+        Self {
+            store,
+            config,
+            engine,
+            actor,
+            actor_name,
+            title,
+            user_text,
+            convo_id,
+            hop_timeout_secs: None,
+        }
+    }
 }
 
 /// 跑一轮本地任务 (创建 task → 有界 loop → 落库), 返回终态.
@@ -418,6 +450,7 @@ pub fn run_local_turn(
         title,
         user_text,
         convo_id: None,
+        hop_timeout_secs: None,
     };
     run_local_turn_cancellable(&ctx, None, None, None)
 }
@@ -446,6 +479,7 @@ pub fn run_local_turn_as(
         title,
         user_text,
         convo_id,
+        hop_timeout_secs: None,
     };
     run_local_turn_cancellable(&ctx, None, None, None)
 }
@@ -470,6 +504,7 @@ pub fn run_local_turn_stream(
         title,
         user_text,
         convo_id: None,
+        hop_timeout_secs: None,
     };
     run_local_turn_cancellable(&ctx, Some(on_delta), None, None)
 }
@@ -498,6 +533,7 @@ pub fn run_local_turn_stream_as(
         title,
         user_text,
         convo_id,
+        hop_timeout_secs: None,
     };
     run_local_turn_cancellable(&ctx, Some(on_delta), on_step, None)
 }
@@ -868,8 +904,10 @@ fn run_loop(
             break;
         }
         // B3 跳级看门：本跳超限未归 ⇒ 与轮级 `prompt_deadline` 同打一枚 token，
-        // 整轮取消（C1/C2/引擎走既有语义）。上限见 `hop_timeout_secs`
-        //（`NEOBOT_HOP_TIMEOUT_SECS` 优先，缺省回 `NEOBOT_TIMEOUT_SECS`）。
+        // 整轮取消（C1/C2/引擎走既有语义）。上限见 `nt_turn_assist::hop_timeout_secs`
+        //（`NEOBOT_HOP_TIMEOUT_SECS` 优先，缺省回 `NEOBOT_TIMEOUT_SECS`），
+        // 每跳起点读一次 ⇒ per-turn 由调用方设 env 覆盖是**既有**路径；本窗
+        // T-R4b-3 的 body 级覆盖落在网关侧预取（见 `turn_hop_override`）。
         // `HopDoneGuard` 解耦：跳内任一退出路（break/`return`/`?`）自动置旗，
         // 看门只杀超时跳（落旗本身纯卫生，跳/轮结束后置旗无人再读，不单独立门）。
         // ⛔ 算子注意：此看门把子进程类引擎的默认上限收敛到跳上限
@@ -877,10 +915,15 @@ fn run_loop(
         // 而不是只调 `NEOBOT_CLI_TIMEOUT_SECS`。
         let hop_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let _hop_guard = HopDoneGuard::watching(&hop_done);
+        // T-R4b-3：per-turn 覆盖（ctx）优先于 env 口径；两侧同钳 1..7200。
+        let hop_limit_secs = ctx
+            .hop_timeout_secs
+            .unwrap_or_else(crate::nt_turn_assist::hop_timeout_secs)
+            .clamp(1, 7200);
         crate::nt_turn_assist::spawn_deadline_cancel(
             std::sync::Arc::new(stop.clone()),
             std::sync::Arc::clone(&hop_done),
-            std::time::Duration::from_secs(crate::nt_turn_assist::hop_timeout_secs()),
+            std::time::Duration::from_secs(hop_limit_secs),
         );
         // H-A：转向盒抽干（外部 steer/app/手机经 TurnAssist 推送）。
         // 每跳起点一次性追入 history（user 段，前缀标明来源）；无盒/空盒零行为。
@@ -5003,6 +5046,7 @@ mod tests {
             title: "cancel-test",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         }
     }
 
@@ -5292,6 +5336,66 @@ mod tests {
             "ledger 与 facts 必须同组同数"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-R4b-3 守门⑲：per-turn 跳上限**优先于** env 口径（`hop_timeout_secs`
+    /// 字段覆盖 `NEOBOT_HOP_TIMEOUT_SECS`），缺省回落 env。
+    ///
+    /// 2s 慢跳 + env 设 1s：不覆盖必被看门拦（`Cancelled`）；带 `Some(10)`
+    /// ⇒ 跑满不受扰（`Waiting` = 跑完无终态）。一红一绿即证优先级方向。
+    /// 变异：`ctx.hop_timeout_secs.unwrap_or_else(...)` 写反成
+    /// `env.unwrap_or(ctx)` ⇒ 覆盖路被拦而红。
+    #[test]
+    fn t_r4b3_per_turn_覆盖优先于env() {
+        // 段一：env 1s + 无覆盖 ⇒ 被拦（基线）。
+        std::env::set_var("NEOBOT_HOP_TIMEOUT_SECS", "1");
+        let (dir, config) = cancel_fixture("r4b3base", 1);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = ToolFarm::new(1).with_hop_delay(std::time::Duration::from_secs(2));
+        let mut ctx = super::RunContext::new(
+            &store,
+            &config,
+            &engine,
+            crate::nt_policy::Actor::Bot,
+            "bot",
+            "t",
+            "go",
+            None,
+        );
+        let status = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Waiting);
+        let task = store.list_tasks(1).expect("list").remove(0);
+        assert_eq!(
+            task.status,
+            crate::nt_types::TaskStatus::Cancelled,
+            "无覆盖必须被 env 拦"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        // 段二：env 1s + per-turn 10s ⇒ 不拦（覆盖生效）。
+        let (dir2, config2) = cancel_fixture("r4b3over", 1);
+        let store2 = NeobotStore::open(":memory:").expect("open");
+        let engine2 = ToolFarm::new(1).with_hop_delay(std::time::Duration::from_secs(2));
+        ctx = super::RunContext::new(
+            &store2,
+            &config2,
+            &engine2,
+            crate::nt_policy::Actor::Bot,
+            "bot",
+            "t",
+            "go",
+            None,
+        );
+        ctx.hop_timeout_secs = Some(10);
+        let status2 = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status2, crate::nt_types::TurnStatus::Waiting);
+        let task2 = store2.list_tasks(1).expect("list").remove(0);
+        assert_ne!(
+            task2.status,
+            crate::nt_types::TaskStatus::Cancelled,
+            "per-turn 覆盖必须生效（不被 env 拦）"
+        );
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::env::remove_var("NEOBOT_HOP_TIMEOUT_SECS");
     }
 
     /// R2 次扇门（T-R2-2，2026-10-14）：web_search/web_fetch 执行入口契约。
@@ -6416,6 +6520,7 @@ done
             title: "assist",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         };
         super::run_local_turn_cancellable_assisted(&ctx, None, None, None, Some(&assist))
             .expect("run");
@@ -6548,6 +6653,7 @@ done
                 title: "rework",
                 user_text: "go",
                 convo_id: None,
+                hop_timeout_secs: None,
             };
             let status = super::run_local_turn_cancellable_assisted(
                 &ctx,
@@ -6677,6 +6783,7 @@ done
             title: "price",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         };
         super::run_local_turn_cancellable_assisted(&ctx, None, None, None, Some(&assist))
             .expect("run");
@@ -6791,6 +6898,7 @@ done
             title: "facts",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         };
         let status =
             super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
@@ -6927,6 +7035,7 @@ done
             title: "dup",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         };
         let status =
             super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
@@ -7044,6 +7153,7 @@ done
             title: "ask",
             user_text: "go",
             convo_id: None,
+            hop_timeout_secs: None,
         };
         let status =
             super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
