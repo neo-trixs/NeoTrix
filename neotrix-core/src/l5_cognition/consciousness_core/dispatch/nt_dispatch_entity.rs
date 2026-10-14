@@ -13,7 +13,7 @@ pub fn route_entity_aware(
     input: &str,
     workspace_id: &str,
     skill_registry: &mut crate::skill_registry::SkillRegistry,
-    agent_registry: &crate::l1_action::nt_infra_agent_card::AgentCardRegistry,
+    agent_registry: &crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry,
 ) -> EntityRouteDecision {
     let query = input.trim();
     if query.is_empty() {
@@ -71,7 +71,7 @@ pub fn route_entity_aware(
 fn bind_skill_to_agent(
     skill_id: &str,
     skill_triggers: &[String],
-    agent_registry: &crate::l1_action::nt_infra_agent_card::AgentCardRegistry,
+    agent_registry: &crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry,
 ) -> EntityRouteDecision {
     let mut wanted: Vec<String> = vec![skill_id.to_string()];
     wanted.extend(skill_triggers.iter().cloned());
@@ -92,13 +92,13 @@ mod entity_routing_tests {
 
     fn empty_registries() -> (
         crate::skill_registry::SkillRegistry,
-        crate::l1_action::nt_infra_agent_card::AgentCardRegistry,
+        crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry,
     ) {
         (
             crate::skill_registry::SkillRegistry::with_dirs(vec![PathBuf::from(
                 "/nonexistent-nt-dir",
             )]),
-            crate::l1_action::nt_infra_agent_card::AgentCardRegistry::new(),
+            crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry::new(),
         )
     }
 
@@ -106,7 +106,7 @@ mod entity_routing_tests {
     fn test_route_skill_branch_binds_optional_agent() {
         // 注：Skill 真命中需 SkillLoader 读盘（fixture 在 skills/ 下），单测不碰文件系统；
         // 此处锁定 Skill 分支的纯决议逻辑：skill_id 必携带，无声明该能力的 agent 时绑定为 None。
-        let agent_registry = crate::l1_action::nt_infra_agent_card::AgentCardRegistry::new();
+        let agent_registry = crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry::new();
         let decision = bind_skill_to_agent("tdd", &["测试".to_string()], &agent_registry);
         assert!(
             matches!(decision, EntityRouteDecision::Skill { ref skill_id, agent_id: None } if skill_id == "tdd"),

@@ -2,10 +2,10 @@
 //!
 //! ⛔ **2026-10-07 修正：原文第 1 行与第 7 行的「融合」「单一实现」是假声明。**
 //!
-//! 原文称「统一熔断器 (融合 `self_healing/circuit_breaker` + `nt_infra_breaker`)」、
+//! 原文称「统一熔断器 (融合 `self_healing/circuit_breaker` + `nt_infra::nt_breaker`)」、
 //! 「**单一实现**」。**实测两个被点名的源都仍是独立活实现**：
 //! - `l6_meta/healing/self_healing/circuit_breaker.rs`（354 行，仍在编译树内）
-//! - `l1_action/nt_infra_breaker.rs`（244 行，仍在编译树内）
+//! - `l1_action/nt_infra::nt_breaker.rs`（244 行，仍在编译树内）
 //!
 //! ⇒ 本文件**不是**它们的归并结果，而是**第 11 份**独立熔断器实现。
 //! 全仓熔断器实测共 10 个（含本文件），正典声明在

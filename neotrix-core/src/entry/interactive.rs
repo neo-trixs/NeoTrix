@@ -266,9 +266,9 @@ pub fn run_headless_mode(_cfg: &NeoTrixConfig, profile: &str) {
 pub fn team_role_to_card(
     id: &str,
     role: &neotrix::agent::team::AgentRole,
-) -> neotrix::l1_action::nt_infra_agent_card::AgentCard {
+) -> neotrix::l1_action::nt_infra::nt_agent_card::AgentCard {
     let mut card =
-        neotrix::l1_action::nt_infra_agent_card::AgentCard::new(id, &role.name, &role.backstory);
+        neotrix::l1_action::nt_infra::nt_agent_card::AgentCard::new(id, &role.name, &role.backstory);
     card.tags = role.tools.clone();
     card.role.role_chain = vec![role.role.clone()];
     card
@@ -438,7 +438,7 @@ pub fn run_interactive_with_ephemeral(cfg: &NeoTrixConfig, profile: &str, epheme
             };
             // T14 语义迁移：并行产出正典卡并注册（行为不变，旧路径保留）
             let card = team_role_to_card("planner", &legacy_role);
-            neotrix::l1_action::nt_infra_agent_card::agent_card_register(card);
+            neotrix::l1_action::nt_infra::nt_agent_card::agent_card_register(card);
             team.add_agent(legacy_role);
         }
         bg_goal_loop = bg_goal_loop.with_agent_team(agent_team);

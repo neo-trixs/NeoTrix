@@ -1,10 +1,10 @@
 //! L5 Agent 预置模板库 — 5 个内置 `AgentCard` 模板，馈入 L6 画廊。
 //!
 //! 层级：L5→L1 合法引用；本文件仅依赖
-//! `crate::l1_action::nt_infra_agent_card`，禁止引用 L6。
+//! `crate::l1_action::nt_infra::nt_agent_card`，禁止引用 L6。
 //! 构造仅用亲眼见到的 API：`AgentCard::new`＋`with_capability`／`with_tag` 链。
 
-use crate::l1_action::nt_infra_agent_card::{AgentCapability, AgentCard};
+use crate::l1_action::nt_infra::nt_agent_card::{AgentCapability, AgentCard};
 
 /// 代码评审员：静态评审＋改进建议。
 pub fn code_reviewer_card() -> AgentCard {

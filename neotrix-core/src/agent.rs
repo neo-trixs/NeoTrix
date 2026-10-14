@@ -472,7 +472,7 @@ pub mod tool {
 
     /// 模块内全局 McpRegistry（MCP 正典；`all_native_tools()` 的真实来源）。
     ///
-    /// 仿 `nt_infra_agent_card::GLOBAL_CARDS` 模式：实例方法
+    /// 仿 `nt_infra::nt_agent_card::GLOBAL_CARDS` 模式：实例方法
     /// `register_stdio`/`register_sse` 经 `try_lock` 同步镜像写入全局
     /// （已持有全局锁时 `try_lock` 失败则跳过，避免死锁与重复写入）。
     static GLOBAL_MCP: LazyLock<Mutex<McpRegistry>> =

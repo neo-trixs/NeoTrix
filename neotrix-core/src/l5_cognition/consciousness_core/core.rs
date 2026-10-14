@@ -260,7 +260,7 @@ impl ConsciousnessCoreHandle {
         // tools：无全局只读入口（需 agent.rs 加 mcp_global_tool_names，见注记），暂空；
         // tasks：无全局 Scheduler 实例，暂空（与 advance_tick 持有点同类问题）。
         // TODO(E2-next): tools/tasks 全量＋skills 索引缓存（当前每 tick 解析一次 index.json）。
-        let active_agents: Vec<String> = crate::l1_action::nt_infra_agent_card::agent_card_alive()
+        let active_agents: Vec<String> = crate::l1_action::nt_infra::nt_agent_card::agent_card_alive()
             .into_iter()
             .map(|c| c.id)
             .collect();

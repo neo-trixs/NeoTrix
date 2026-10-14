@@ -16,7 +16,7 @@
 //! | `l6_meta/healing/diagnostic_chain/` | `repair.rs` | ⚠️ 未融合 |
 //! | `l6_meta/healing/nt_repair_self_heal.rs` | `repair.rs` | ⚠️ **未融合**（仍为独立活实现） |
 //! | `l6_meta/healing/self_healing/circuit_breaker.rs` | `circuit_breaker.rs` | ⚠️ **未融合** —— 见下方假融合声明 |
-//! | `l1_action/nt_infra_breaker.rs` | `circuit_breaker.rs` | ⚠️ **未融合**（仍为独立活实现） |
+//! | `l1_action/nt_infra::nt_breaker.rs` | `circuit_breaker.rs` | ⚠️ **未融合**（仍为独立活实现） |
 //! | `l0_substrate/nt_core_schema_watchdog.rs` | `watchdog.rs` | ⛔ 原表写 `schema_watchdog.rs`，**真实文件名带 `nt_core_` 前缀** |
 //! | `l6_meta/coordination/nt_meta_build_watchdog.rs` | `watchdog.rs` | ⛔ 原表写 `coordination/build_watchdog.rs`，**真实文件名带 `nt_meta_` 前缀** |
 //! | `foundation/guardian.rs` | `watchdog.rs` (KbGuardCheck) | ⚠️ `KbGuardCheck` **全仓只出现在本模块内** ⇒ 该行两个方向都无从证伪 |
@@ -31,8 +31,8 @@
 //!    故按本仓既有裁决（对照 `CLAIMED-BUT-NOT-ENFORCED-2026-10-05.md` §2 对
 //!    `nt_shield_ztnet` 的处置）**不删**，只标注接线待决。
 //! 3. ⛔ **本模块的 `circuit_breaker.rs` 自称「单一实现（融合 self_healing +
-//!    nt_infra_breaker）」** —— 实测**两个源都仍是独立活实现**
-//!    （`healing/self_healing/circuit_breaker.rs`、`l1_action/nt_infra_breaker.rs`）
+//!    nt_infra::nt_breaker）」** —— 实测**两个源都仍是独立活实现**
+//!    （`healing/self_healing/circuit_breaker.rs`、`l1_action/nt_infra::nt_breaker.rs`）
 //!    ⇒ 那是**假融合声明**，与本表同型。
 //!
 //! **架构原则（原作者声明）**:

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::l1_action::nt_infra_agent_card::AgentCardRegistry;
+use crate::l1_action::nt_infra::nt_agent_card::AgentCardRegistry;
 use crate::skill_loader::{ResolvedSkill, SkillFilter, SkillLoader};
 
 /// Skill 注册门面：发现＋触发匹配。
