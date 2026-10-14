@@ -71,8 +71,8 @@ git worktree add .worktrees/nt-stop -b feat/im-stop HEAD
 
 ```sh
 cargo check -p neotrix-neobot -j4 2>&1 | tail -2
-bash scripts/check-layer-deps.sh --strict 2>&1 | tail -2
-bash scripts/check-unwrap.sh --strict; echo "rc=$?"
+bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -2
+bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
 ```
 Expected: `Finished` 0 error · `0 new` · `rc=0`
 
@@ -154,7 +154,7 @@ Expected: PASS
 
 ```sh
 cargo check -p neotrix-neobot -j4 2>&1 | tail -2
-bash scripts/check-unwrap.sh --strict; echo "rc=$?"
+bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
 git add crates/neotrix-neobot/src/nt_channel_dispatch.rs
 git commit -m "fix(neobot): edit_of 进 outbox payload（否则编辑原消息静默退化为重复两条）"
 ```
@@ -310,7 +310,7 @@ Expected: **FAIL**（池还不存在）
 ```sh
 cargo test -p neotrix-neobot --lib 2>&1 | tail -5
 cargo check -p neotrix-neobot -j4 2>&1 | tail -2
-bash scripts/check-layer-deps.sh --strict 2>&1 | tail -2
+bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -2
 git add crates/neotrix-neobot/
 git commit -m "feat(neobot): 有界 worker 池 + 按 conversation_id 串行"
 ```
@@ -351,8 +351,8 @@ Expected: 先 FAIL，修到 PASS
 ```sh
 cargo test -p neotrix-neobot -j4 2>&1 | tail -8
 cargo check -p neotrix --lib -j4 2>&1 | tail -2
-bash scripts/check-layer-deps.sh --strict 2>&1 | tail -2
-bash scripts/check-unwrap.sh --strict; echo "rc=$?"
+bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -2
+bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
 bash scripts/check-fresh-build.sh --full 2>&1 | tail -3
 git add crates/neotrix-neobot/ && git commit -m "test(neobot): /stop 端到端验收（turn_stop_state 回库核对）"
 ```
@@ -364,10 +364,10 @@ Expected: 全绿 · fresh-build `PASS (full tier)`
 
 ```sh
 cargo check -p neotrix-neobot -j4        # 禁默认 -j10（16G 机 OOM，NTS-D01）
-bash scripts/check-layer-deps.sh --strict
-bash scripts/check-unwrap.sh --strict
+bash plugins/scripts/check-layer-deps.sh --strict
+bash plugins/scripts/check-unwrap.sh --strict
 bash scripts/check-fresh-build.sh --full
-python3 scripts/ops/nt_mapgen.py && python3 scripts/ops/nt_topology.py
+python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py
 ```
 
 # 风险表

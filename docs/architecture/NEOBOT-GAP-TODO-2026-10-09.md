@@ -214,4 +214,4 @@ meta: rs_total=2890  rs_indexed=2890  rs_with_symbols=2888
 ⚠️ **`core-outside-layers: 154 files / 44,308 loc`** —— 这才是现存的
 「层外代码」规模，比第二棵树大一个量级 ⇒ 缺口已**转移**，不是消失。
 
-**复跑**：`python3 scripts/ops/nt_mapgen.py && python3 scripts/ops/nt_topology.py`
+**复跑**：`python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py`

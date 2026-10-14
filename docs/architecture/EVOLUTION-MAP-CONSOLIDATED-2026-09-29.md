@@ -94,13 +94,13 @@
 | **方法（关键）** | 从每个 crate root 出发的**传递 mod 可达性**（含 `mod X;`/`mod X {}`/`#[path]`/`include!`）<br>⛔ **不用 dep-info**：它只覆盖单个 target（列 2,225，磁盘 2,550），会大面积误报 |
 | **实测** | `UNDECLARED 53` + `UNREACHABLE 212`；**221 条全部是 git 已跟踪文件**（非任何窗口 WIP） |
 | **⛔ 处置纪律** | 「未被编译」≠「功能缺失」。(a) 已归档旧引擎→删；(b) 忘了加 mod→**先问能否编译**；(c) **声明被注释掉**→`nt_memory/mod.rs:54` 注「内部编译错误待修复」，**加回去会让干净检出编不过** |
-| **复核命令** | `bash scripts/check-truth-surface.sh 2>&1 \| sed -n '2,3p'` |
+| **复核命令** | `bash plugins/scripts/check-truth-surface.sh 2>&1 \| sed -n '2,3p'` |
 
 ### ⬜ A3 · N-3 test 账本填充（**下一步**）
 
 | | |
 |---|---|
-| **支脉节点** | `scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**）· 消费方 `ci.yml` `test` job |
+| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**）· 消费方 `ci.yml` `test` job |
 | **为什么是 P0** | `handoff-20260928-consolidated §3 T1` 写「账本已无 flaky，技术上可拦」—— 那**以账本有内容为前提**。空账本 + `--strict` = **零容忍**，而 `consolidated §1` 自己记录「57 条失败（37 条在主工作树已修好、只是从未入库）」⇒ **现在开 `--strict` 会立刻红** |
 | **行业教训** | `cline`（69.5k★）：3 层 eval 框架（`pass@k` **和** `pass^k` / `FLAKY` 一等态 / 失败分类器带 issue 链接）→ CI 被 `removed`、smoke `disabled`、`benchmarks/tool-precision/DEPRECATED.md`。**测量基础设施被一次重构孤儿化，没有任何东西会告诉你** |
 | **动作** | ① 从**干净检出**实测填充（**不是主工作树** —— `LESSONS-20260928-fresh-checkout`）② 非空门证明 |
@@ -111,11 +111,11 @@
 
 | | |
 |---|---|
-| **支脉节点（地基已在）** | `scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` · `:96-111` `cmd_add` · `:141-158` `cmd_stale`(exit 1) · `:161-194` `cmd_audit` · 已挂 `.githooks/pre-commit` 阻塞态 |
+| **支脉节点（地基已在）** | `plugins/scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` · `:96-111` `cmd_add` · `:141-158` `cmd_stale`(exit 1) · `:161-194` `cmd_audit` · 已挂 `.githooks/pre-commit` 阻塞态 |
 | **缺口** | 它验证**引用的位置**（`file:line` 存在且行号 ≤ 文件长度），**不验证引用的数字** |
 | **本轮抓到的实证（4 处）** | ① `ABSORPTION-AGENT-ARCH-2026-09-28.md:13` 「frontmatter 41/58」→ **32/59**<br>② `check-skill-gate.sh` 头「67 个 SKILL.md」→ **68**；「24/67 有 frontmatter」→ **34/68**<br>③ 同文件「58 条存量」→ **59**（`categories.*.skills` 之和）<br>④ `TODO.md:526` 引 `registry.rs:459` → 真实 **`registry.rs:466`**，且**已接 CI 阻塞态**（不是 ⬜）<br>（①②③本轮已在 `check-skill-gate.sh` 注释里改正并记下复算命令） |
 | **动作** | claim 加 `printed`（文档里的字面量）+ `source`（原始结果文件）+ `select`（键过滤）+ `scale`；`audit` 加「印出的数字能否按**印刷精度**从 source 复算」<br>派生量照抄 kev：`macro_mean`、`over_requested`（折算回全量，**被拒的算错**） |
-| **验收** | 把上面 4 个错数字写进 claims 后 `python3 scripts/ops/nt_manifest.py audit` 必须 exit 1 并指名 |
+| **验收** | 把上面 4 个错数字写进 claims 后 `python3 plugins/scripts/ops/nt_manifest.py audit` 必须 exit 1 并指名 |
 
 ### ⬜ A5 · N-4 skill policy 接线（第一轮误标）
 
@@ -138,7 +138,7 @@
 | **支脉节点** | 全部 `scripts/check-*.sh`（**14 个**，本轮新增 `check-ci-refs.sh`）+ `scripts/ops/`（5 sh + 21 py）+ 全部 CI job |
 | **来源教训** | `i-have-adhd` 的发布门**永远无法通过**（"has no blocking findings" 是绝对规则，相邻规则却是比较规则）⇒ *"This is a property of the gate worth deciding on deliberately rather than discovering during a release."* **是跑出来的，不是想出来的** |
 | **本仓同源已发生** | A3 的空 baseline（`--strict` 下零容忍）—— **就是一道没人问过可满足性的门** |
-| **动作** | 新建 `scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入已知违规确认它红**（非空门证明）**且**确认存在已知合规输入确认它绿**（可满足性证明） |
+| **动作** | 新建 `plugins/scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入已知违规确认它红**（非空门证明）**且**确认存在已知合规输入确认它绿**（可满足性证明） |
 | **验收** | 每道门两条证明；**任何一门缺证明即红** |
 | **本轮已做的两例** | `check-ci-refs.sh`（注入幻影→红）与 `check-truth-surface.sh`（注入新文件→两类各+1）**都验过** |
 
@@ -304,13 +304,13 @@ git worktree add --detach /tmp/ntx HEAD
 ```bash
 # 已完成项
 bash scripts/check-ci-refs.sh --strict; echo $?              # 期望 0
-bash scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'     # 期望 UNDECLARED:0 UNREACHABLE:0
+bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'     # 期望 UNDECLARED:0 UNREACHABLE:0
 
 # 状态实测
 grep -rn "pub struct CapabilityRegistry" neotrix-core/src crates | wc -l   # 1
 grep -rn "pub struct ToolRegistry" neotrix-core/src crates | wc -l         # 3
 grep -rn "pub struct SkillRegistry" neotrix-core/src crates | wc -l        # 4
-grep -vc '^#' scripts/layer-deps-baseline.txt                            # 101
+grep -vc '^#' plugins/scripts/layer-deps-baseline.txt                            # 101
 wc -c scripts/test-failures-baseline.txt                                 # 0  ← A3 的对象
 sed -n '14,21p' neotrix-core/src/l1_action/nt_io/nt_io_provider/common/egress_types.rs
 grep -c "protocolVersion" neotrix-core/src/agent.rs                      # 0  ← C6 的对象

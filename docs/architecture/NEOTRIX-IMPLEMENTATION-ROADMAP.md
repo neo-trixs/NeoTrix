@@ -92,7 +92,7 @@
 |------|------|------|
 | 架构适应度函数 (6 个) | neotrix-core/src/l5_cognition/nt_core_arch_fitness.rs | 运行中, 仅覆盖 L1->L8+ / DAG / 单例 / dead_code / panic 密度 |
 | 架构约束测试 | neotrix-core/tests/architecture_constraints.rs | 运行中, grep 式层检查 |
-| 层依赖脚本 | scripts/check-layer-deps.sh | 本路线图新建, 已补齐 CI 缺失项 |
+| 层依赖脚本 | plugins/scripts/check-layer-deps.sh | 本路线图新建, 已补齐 CI 缺失项 |
 | CI 工作流 | .github/workflows/ (13 个) | ci.yml 引用层检查脚本 (此前缺失, 现已补) |
 | 开发规则 | NT-STD 1.0（正典，64 条款）；旧 docs/dev-rules.md 已归档为桩 | R-P230-R-P257 已熔炼入标准版 |
 | Rust 标准 | RUST-STANDARDS.md | 生效中 |
@@ -157,7 +157,7 @@
 
 | 产出 | 落点路径 | 状态 | 下一步 |
 |------|---------|------|--------|
-| scripts/check-layer-deps.sh | scripts/ (CI ci.yml 第 27 行引用) | 已落地, 实测 FAIL (预期内) | P1 按节点卡消减 |
+| plugins/scripts/check-layer-deps.sh | scripts/ (CI ci.yml 第 27 行引用) | 已落地, 实测 FAIL (预期内) | P1 按节点卡消减 |
 | 新增 5 个适应度函数设计 | ABSORPTION-GRAPHIFY.md 第 4.1 节 (设计稿) | 设计稿, 未编码 | P1 编码进 nt_core_arch_fitness.rs |
 | Confidence 类型设计 | 同上第 4.4 节 (设计稿) | 设计稿, 未编码 | P1 编码进 nt_core_cross_layer |
 | 增强 pre-commit 设计 | 同上第 4.2 节 (设计稿) | 设计稿, 未安装 | P1 落到 .githooks/ + 文档 |
@@ -403,7 +403,7 @@ ACT 后: [ ] fitness+层脚本 [ ] 文档同步 [ ] 可回滚 [ ] 度量更新
 | 门 | 位置 | 命令/工具 | 失败处置 |
 |----|------|-----------|---------|
 | 编译 | pre-commit + CI | cargo check --lib -p neotrix | 不可提交/合入 |
-| 层依赖 | CI (已补) | bash scripts/check-layer-deps.sh | 按 NODE-L1 卡消减 |
+| 层依赖 | CI (已补) | bash plugins/scripts/check-layer-deps.sh | 按 NODE-L1 卡消减 |
 | 约束测试 | CI | cargo test architecture_constraints | 修引用或申请豁免 ADR |
 | 适应度 | CI/生产 | SelfTestRegistry (6+5) | 报警即任务, 不静默 |
 | Lint | CI | clippy -D warnings + fmt --check | 本地复现后修 |
@@ -462,7 +462,7 @@ docs/architecture/ABSORPTION-GRAPHIFY.md            模式 (HOW)
 docs/architecture/NEOTRIX-IMPLEMENTATION-ROADMAP.md 执行 (WHEN/WHO/DONE) <- 本文件
 docs/standards/NEOTRIX-STD-1.0.md                  正典 (NT-STD 1.0, 64 条款)
 docs/dev-rules.md (桩)                              归档指向 (原 R-P161-257 见 archive)
-scripts/check-layer-deps.sh                         层门 (CI 已引用)
+plugins/scripts/check-layer-deps.sh                         层门 (CI 已引用)
 neotrix-core/src/l5_cognition/nt_core_arch_fitness.rs  适应度 (6 生效 +5 待编)
 neotrix-core/tests/architecture_constraints.rs      约束测试 (生效中)
 docs/standards/NEOTRIX-STD-1.0.md                   正典 (NT-STD 1.0, 64 条款)
@@ -487,7 +487,7 @@ docs/architecture/SIM-PROTOCOL.md                   SIM 登记 (SIM-01 起, 九�
 ```
 cargo check --lib -p neotrix            单 crate 快检
 cargo test -p neotrix --lib             单测
-bash scripts/check-layer-deps.sh        层依赖快检
+bash plugins/scripts/check-layer-deps.sh        层依赖快检
 cargo test -p neotrix --test architecture_constraints   约束测试
 cargo deny check                        依赖审计
 cargo clippy --all-targets --all-features -- -D warnings  严 lint

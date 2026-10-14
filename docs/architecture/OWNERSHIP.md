@@ -113,7 +113,7 @@
 
 ## 7. `nt_` 前缀规约 —— 规约 vs 现实差 **1,644** 个文件
 
-`bash scripts/check-naming.sh` 实测 **1,644**（口径：排除 `mod.rs`/`lib.rs`/`main.rs`）。
+`bash plugins/scripts/check-naming.sh` 实测 **1,644**（口径：排除 `mod.rs`/`lib.rs`/`main.rs`）。
 
 > ⚠️ **前缀合规 ≠ 架构正确**：`nt_` 命名的文件照样可能错层
 > （例：`l0_substrate/nt_core_platform/orchestrator.rs` 是第 3 个 orchestrator）。
@@ -147,7 +147,7 @@
 ⇒ **同样的代码，脏树比干净树「更干净」。** 脏树不是合法测量台。
 
 **规约**：
-1. `scripts/layer-deps-baseline.txt` **只在主树测**，且测时主树相对其 HEAD **无未提交 `.rs` 改动**。
+1. `plugins/scripts/layer-deps-baseline.txt` **只在主树测**，且测时主树相对其 HEAD **无未提交 `.rs` 改动**。
 2. **隔离车道不得提交基线更新** —— 合并时先合代码，再在主树跑 `--update-baseline`。
 3. 门记录必须写明**测量台**（主树/车道/干净/脏），不只是时间戳。
 

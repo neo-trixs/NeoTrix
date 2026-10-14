@@ -37,8 +37,8 @@ cargo run -p neotrix --bin nt-source-score -- --explain - < signals.json
 bash scripts/check-feature-gates.sh
 # 4) 其余常规门
 python3 scripts/ops/nt_lock_audit.py neotrix-core/src
-bash scripts/check-layer-deps.sh --strict
-bash scripts/check-unwrap.sh            # 预期仍红（既有 exp_absorb 等），确认没有新增条目
+bash plugins/scripts/check-layer-deps.sh --strict
+bash plugins/scripts/check-unwrap.sh            # 预期仍红（既有 exp_absorb 等），确认没有新增条目
 ```
 
 **判定做完了**：`cargo test -p neotrix --lib` 绿（或仅剩已记录的既有 flaky），
@@ -71,7 +71,7 @@ git commit --only \
   neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/loop_impl/pursue.rs \
   neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/mod.rs \
   neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/goal_loop/tracker.rs \
-  scripts/ops/nt_affected_gates.py \
+  plugins/scripts/ops/nt_affected_gates.py \
   neotrix-core/src/l5_cognition/mod.rs \
   neotrix-core/Cargo.toml \
   docs/architecture/ABSORPTION-COMMIT-GATE-2026-10-09.md \

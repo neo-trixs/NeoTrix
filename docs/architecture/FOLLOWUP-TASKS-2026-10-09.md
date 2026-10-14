@@ -152,11 +152,11 @@ baselines 是**库存**不是遥测（无 `.neotrix/*gate*` 之类）。
 
 | ID | 任务 | 验证命令 | 备注 |
 |---|---|---|---|
-| **T3** | 修 R2 那 2 条 NEW | `bash scripts/check-unwrap.sh --strict` ⇒ rc=0 | ⛔ 他人文件。`quantization_engine.rs:454` 建议 `if let Some(s)` |
-| **T4** | 棘轮下降 layer 基线 13 → 12 | `bash scripts/check-layer-deps.sh --update-baseline` 后 `--strict` 仍 `PASS: 0 new` | 纯棘轮，安全 |
-| **T5** | **提交或删除 3 个从未提交的门** | `git log --oneline -- scripts/ops/nt_absorption_ranked.py scripts/ops/nt_affected_gates.py scripts/ops/nt_trusted_gate.sh` 全空 | 无版本 = 无法 diff = **门本身不可审计** |
+| **T3** | 修 R2 那 2 条 NEW | `bash plugins/scripts/check-unwrap.sh --strict` ⇒ rc=0 | ⛔ 他人文件。`quantization_engine.rs:454` 建议 `if let Some(s)` |
+| **T4** | 棘轮下降 layer 基线 13 → 12 | `bash plugins/scripts/check-layer-deps.sh --update-baseline` 后 `--strict` 仍 `PASS: 0 new` | 纯棘轮，安全 |
+| **T5** | **提交或删除 3 个从未提交的门** | `git log --oneline -- scripts/ops/nt_absorption_ranked.py plugins/scripts/ops/nt_affected_gates.py scripts/ops/nt_trusted_gate.sh` 全空 | 无版本 = 无法 diff = **门本身不可审计** |
 | **T6** | `check-gate-satisfiable.sh` 给每个探测加 `timeout` | 跑它一次能结束即算通过 | 见 §1.1 R4。它是唯一元门却**无法自证** |
-| **T7** | R1 `check-naming`：3 个新增无前缀文件 | `bash scripts/check-naming.sh` ⇒ 1615 ≤ baseline | 合法出路二选一：① 改名 ② 若有意为之**先改规约再改基线**（⛔ 不要直接抬基线，那是新增债） |
+| **T7** | R1 `check-naming`：3 个新增无前缀文件 | `bash plugins/scripts/check-naming.sh` ⇒ 1615 ≤ baseline | 合法出路二选一：① 改名 ② 若有意为之**先改规约再改基线**（⛔ 不要直接抬基线，那是新增债） |
 | **T8** | `check-truth-surface` 须在干净检出上量 | 干净检出里跑 ⇒ 4 条 UNCOMMITTED_DEP 应消失 | 共享树口径下它**必然红**，不可解读 |
 
 ### 3.3 🟡 P2 — 文档矛盾订正（不花钱，但它们是**下一个 agent 的坑**）

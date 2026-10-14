@@ -1296,7 +1296,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 **留一条可执行的教训**（比撤销更重要）：
 `grep forbid` / `grep unsafe` / `grep unwrap` 在本仓**不可直接下结论** ——
 代码里大量存在「把这些词当数据持有」的扫描器与注释。
-判据统一走 `python3 scripts/ops/nt_topology.py`（维度 5.1，含
+判据统一走 `python3 plugins/scripts/ops/nt_topology.py`（维度 5.1，含
 `_strip_noncode` 剥离）或 `nt_locate --component`。
 **⇒ 建议：把「裸 grep 结论一律先读现场」写进 R-SCAN-1，它现在有第 2 个实例。**
 
@@ -1396,7 +1396,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 ### ✅ 已完成（车道 `lane/batch-fix-20260928` @ `af0389a1`，**11 commit，整分支零 `.rs`**）—— ✅ **本提交已并入主分支（S-1）**
 
 - [x] **A-1** `.neotrix/layer-map.json` —— 层归属显式化，让第二棵树（**128 文件/42,070 行**，干净检出实测）**不用搬目录**就可治理。**`bdf1e9f1` 已入主分支**（此前只在车道 ⇒ 新 clone 拿不到，分层门完全看不见这棵树却报 PASS）
-- [x] **A-2** `scripts/check-naming.sh` —— `nt_` 前缀门（advisory），实测 **1,646** 不合规（**`bdf1e9f1` 已入主分支**；此前记的 1,644 是脏树值）
+- [x] **A-2** `plugins/scripts/check-naming.sh` —— `nt_` 前缀门（advisory），实测 **1,646** 不合规（**`bdf1e9f1` 已入主分支**；此前记的 1,644 是脏树值）
 - [x] **A-3** `docs/architecture/OWNERSHIP.md` —— 唯一裁决表，9 节，**以构造点取证**。✅ **随本提交并入主分支**
 - [x] **A-4** `check-layer-deps.sh` 纳入 layer-map —— 第二棵树首次可见，暴露 **10 处**此前无门能发现的跨层引用。**`bdf1e9f1` 已入主分支**，基线 = 干净检出实测 **102**（92 `l*_` + 10 第二棵树）；⚠️ 车道里那版基线是 **94（脏树测量）**，照抄会让 CI 以 `FAIL: 8 new` 红
 - [x] **吸收源固化** `absorption-sources/` —— 483 仓 CSV + 许可台账 + 5 论文
@@ -1821,7 +1821,7 @@ CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略�
 **为什么不在本轮修**：每一条都要一次产品判断 —— 是代码没实现，还是断言写了从未
 实现的行为？猜错会把 bug 固化成"正确行为"。这是需要逐条裁决的工程，不是批量替换。
 
-**门的行为（重要）**：`scripts/check-test-baseline.sh` 记 57 条账
+**门的行为（重要）**：`plugins/scripts/check-test-baseline.sh` 记 57 条账
 （`scripts/test-failures-baseline.txt`），但 CI 跑的是**建议模式，不拦**。原因：
 连续两次运行都是 57 条，但**集合有 3 条抖动**（`checkpoint_persistence` 等
 文件系统类为 flaky）。`--strict` 会因抖动误报 —— 一个会flap的门比没有门更糟，
@@ -1834,7 +1834,7 @@ CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略�
 
 ## 已知债 · 分层依赖违规（2026-09-28 记账，**未解决**；现 94（84 条在 l*_ 层 + 10 条来自此前逃过检查的 `neotrix/` 第二棵树；另一窗口 2026-09-28 纳入该树，**属覆盖面扩大而非新增债**）
 
-`scripts/check-layer-deps.sh` 实测 **92 个 file×pattern 违规点**，横跨 11 类：
+`plugins/scripts/check-layer-deps.sh` 实测 **92 个 file×pattern 违规点**，横跨 11 类：
 
 ```
 L1→L2  L1→L3  L1→L4  L1→L5  L1→L6
@@ -1851,7 +1851,7 @@ L4→L5  L5→L6
 
 **为什么门要改**：原脚本无 baseline，**恒定失败** —— 一个永远红的门等于没有门，
 真正的信号（新增违规）与既有债无法区分。已按 `check-truth-surface.sh` 同一设计
-加棘轮：既有债进 `scripts/layer-deps-baseline.txt`（92 条，按 `pattern+file`
+加棘轮：既有债进 `plugins/scripts/layer-deps-baseline.txt`（92 条，按 `pattern+file`
 记账、**不含行号**以免行号抖动刷假警报），`--strict` 只拦**新增**。
 CI 已改跑 `--strict`。
 
@@ -2142,7 +2142,7 @@ keywords("支付网关")                     -> ['支付网关']                
 
 ### P0 · 4 条 —— ✅ **2026-09-30 全部已修**
 
-> 修法不是逐点打补丁，而是先立门（`scripts/check-silent-failure.sh`，44 条基线 + 棘轮，
+> 修法不是逐点打补丁，而是先立门（`plugins/scripts/check-silent-failure.sh`，44 条基线 + 棘轮，
 > 已进 CI）再修点 —— 门在修点之前先跑一遍，4 条 P0 全部落在门内，
 > 修完基线从 47 收缩到 44。规约取自仓内已有的答案 `nt_channel_serve.rs:278`。
 
@@ -2372,7 +2372,7 @@ CC-BY-4.0 1，**零缺 license、零 deny 命中**。
 
 ## ⛔⛔ `ci.yml` 的 `check` job 极可能**已经红了**（两条独立原因，静态核实）
 
-1. **元门**：`ci.yml:81` 把 `bash scripts/check-gate-satisfiable.sh --strict` 接成**阻断 step**。
+1. **元门**：`ci.yml:81` 把 `bash plugins/scripts/check-gate-satisfiable.sh --strict` 接成**阻断 step**。
    而 `--strict` 枚举集里 **`check-silent-failure.sh` 与 `check-unwrap.sh` 未登记**
    （登记表原 16 条，两者都不在；`--list` 实测确认在枚举集内）
    ⇒ `UNREGISTERED=2` ⇒ strict **exit 1**。
@@ -2576,7 +2576,7 @@ iOS/Android **完全没抓**（⇒ 「移动端怎么做差量同步与草稿」
 ## ⭐⭐ `_strip_noncode` 词边界缺陷 —— 门一直在**漏报**（2026-10-01 修）
 
 ### 缺陷（R-SCAN-2：喂真实输入证实，非手推）
-`scripts/ops/nt_topology.py` 的 pass 0 见到 `r` 紧跟 `#"`/`"` 就当裸字符串开头，
+`plugins/scripts/ops/nt_topology.py` 的 pass 0 见到 `r` 紧跟 `#"`/`"` 就当裸字符串开头，
 **没有词边界判断** ⇒ 字符串里出现 **`Err"`**（标识符以 `r` 结尾紧跟引号）时被误判为起手
 ⇒ 找不到闭合引号 ⇒ `_blank_span(txt[i:], i, n)` **把从那里到文末整段涂白**。
 
@@ -3329,7 +3329,7 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 |---|---|---|
 | **P1-3** | `bash scripts/check-feature-gates.sh --quick` | 需 6 次内部 cargo check；⚠️ 期间他窗**同时**开了 `cargo test --lib` 全量 + `cargo check --all-targets`（AGENTS.md §2 明写 ⛔ 禁并行全量构建，16G 机必爆 swap）⇒ 我只排队不抢 |
 | **P1-4** | `cargo test -p neotrix --lib` 全量（13,695 个） | 只跑了受影响的 5 个过滤器。⚠️ 本会话在 `nt_stdin_human.rs` / `external_cli_plugins.rs` / `ntcode.rs` 三个文件动了手，**全量回归未做** |
-| **P1-5** | `scripts/check-gate-satisfiable.sh --strict` | ⛔ 我**禁跑**了它：它会 `eval` 执行 15 个**含写操作**的探针（`cp .bak`/`sed -i`/`rm -f`）。新门已登记且壳头注含 `--strict` 字面量（**元门能发现它**），但**未实跑验证过** |
+| **P1-5** | `plugins/scripts/check-gate-satisfiable.sh --strict` | ⛔ 我**禁跑**了它：它会 `eval` 执行 15 个**含写操作**的探针（`cp .bak`/`sed -i`/`rm -f`）。新门已登记且壳头注含 `--strict` 字面量（**元门能发现它**），但**未实跑验证过** |
 | **P1-6** | 真 TTY 下 `ntcode --agent freebuff` 复核 F2（cwd 钉死后会话应落 `projects/neotrix/`） | 全部实测都在**无 TTY 管道**里做的。⚠️ F2 的效果**只在真 TTY 下才最终可信** |
 
 ### 🟢 P2 · 已立案未做
@@ -3348,7 +3348,7 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
    判据：`stat -f "%Sm" <file>`，**距今 < 60 秒 ⇒ 不是缺陷**。
 2. ⛔ **不要用 `--all-targets` / 全量 `--test` 与他窗并行**（AGENTS.md §2）。
 3. ⛔ **不要用 `--only` 当安全证明** —— 它挡不住别人把你扫进他的 commit
-   （实测 `scripts/gate-registry.tsv` 的登记行被 `c8b55e54` 卷走）。
+   （实测 `plugins/scripts/gate-registry.tsv` 的登记行被 `c8b55e54` 卷走）。
    提交后必须 `git log -S '<我独有的字符串>' -- <文件>` **自查归属**。
 4. ⛔ **不要相信「设置/配置里有这个开关」** —— 它可能被**构建期常量短路**成死开关
    （freebuff 的 `adsEnabled:false` 即是）。判据只看**唯一真源**（§17.9 R-DISP-3）。

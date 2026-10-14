@@ -57,7 +57,7 @@ enforce the spirit; both leave records. No silent overrides, ever.
   exposes ≤3 entry points via its facade. [Verify: facade count lint + API diff per PR] ← R-P3
 - **NTS-A04** Unidirectional dependencies. L(n) MUST depend only on L(<n); the only
   exceptions are the three L0 re-export channels, reviewed quarterly.
-  [Verify: `scripts/check-layer-deps.sh` + architecture_constraints tests + `cargo deny`] ← R-P4
+  [Verify: `plugins/scripts/check-layer-deps.sh` + architecture_constraints tests + `cargo deny`] ← R-P4
 - **NTS-A05** Module autonomy. Every module MUST compile and test in isolation.
   [Verify: per-module test file + CI] ← R-P5
 - **NTS-A06** Type-level meaning. Newtypes for domain quantities; no primitive obsession
@@ -151,7 +151,7 @@ enforce the spirit; both leave records. No silent overrides, ever.
   [Verify: `scripts/check-fuzz-ready.sh` + P3 campaign] ← R-P253
 - **NTS-C07** Module docs cannot drift. Every `nt_*.rs` MUST open with `//!` docs;
   documented symbols MUST exist (CI imports them); baseline 111 → 0 then `--strict`.
-  [Verify: `scripts/check-doc-drift.sh`] ← R-P232/R-P236
+  [Verify: `plugins/scripts/check-doc-drift.sh`] ← R-P232/R-P236
 - **NTS-C08** Naming and format. `nt_` prefix for modules (except mod/lib/main);
   `cargo fmt --check` clean; `max_width` via rustfmt config where set.
   [Verify: pre-commit + CI fmt] ← hooks

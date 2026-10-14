@@ -78,7 +78,7 @@
 - **铁证**：`rg '内容过大'` **只命中那两处 Rust doc 注释自身** ⇒ 承诺的文案不存在
 - **旁证**：`check-dead-config-flag.sh --types bool --strict` rc=1，
   而这是 1,603 个 bool 字段里**唯一的新棘轮项**
-  （`scripts/gate-registry.tsv:45` 将该门登记为 `injectable`，故 CI 看不见）
+  （`plugins/scripts/gate-registry.tsv:45` 将该门登记为 `injectable`，故 CI 看不见）
 - **完成定义**：二选一 —— (a) 补 UI 分支 + i18n key，兑现文档承诺；或 (b) 删字段 + 删列 + 删两处 doc。
   **半吊子态（不拦的按钮）不可存活**
 - **成本 S**

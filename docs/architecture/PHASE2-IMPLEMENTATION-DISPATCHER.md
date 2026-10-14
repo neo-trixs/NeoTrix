@@ -143,9 +143,9 @@ pub struct DispatchLogRecord {
 
 1. `cargo check --tests -p neotrix -j4` 绿（P0 门）。
 2. `cargo test -p neotrix --lib nt_core_task_dispatcher` 全绿（含 E6 四测）。
-3. `bash scripts/check-layer-deps.sh`：记录 dispatcher 构造位归零、
+3. `bash plugins/scripts/check-layer-deps.sh`：记录 dispatcher 构造位归零、
    use 线不变（预期内，EQ-08 保持 🟨，allowlist 延续）。
-4. `bash scripts/check-doc-drift.sh`：111 持平。
+4. `bash plugins/scripts/check-doc-drift.sh`：111 持平。
 5. 回滚：单 commit 还原；allowlist 至 2026-10-31 不动。
 
 ## 组合根待办（SIM-48 更新）

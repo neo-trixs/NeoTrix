@@ -119,7 +119,7 @@ CARGO_BUILD_JOBS=2 cargo test -p neotrix --lib -j 2 -- nt_crystal_core --test-th
 
 | ID | 任务 | 落点 | 状态 |
 |---|---|---|---|
-| **T-A** | **102** 条分层违规逐处棘轮（先挑单文件单规则叶子） | `scripts/layer-deps-baseline.txt` | 棘轮在位，只向下 |
+| **T-A** | **102** 条分层违规逐处棘轮（先挑单文件单规则叶子） | `plugins/scripts/layer-deps-baseline.txt` | 棘轮在位，只向下 |
 | **T-B** | `nodes` 表双时间（2 条失败测试） | `nt_core_kb_primitives.rs:188` | ⛔ 需裁决（见 §5 D-1） |
 | **T-C** | Noise `full_handshake`（1 条失败测试） | `noise_handshake.rs:190-194` | ⛔ 需裁决（见 §5 D-2） |
 | **T-D** | `--test-threads=4` SIGSEGV（崩在 `l6_meta::healing::predictive_maintenance::trend::tests` 之后） | — | 🟡 CI 暂降 `--test-threads=2` |

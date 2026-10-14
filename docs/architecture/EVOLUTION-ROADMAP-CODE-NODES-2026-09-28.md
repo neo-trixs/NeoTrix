@@ -375,7 +375,7 @@ DIR-AUDIT §二已记 3 次（`CapabilityRegistry` 4 份 / `SearchResult` 9 份 
 | 0.2 注册表收敛 | ⛔ 待做 | ⛔ **未收敛**：`CapabilityRegistry` **4** 份 · `ToolRegistry` **3** 份 · `SkillRegistry` **4** 份 |
 | 0.4 `maturity_audit` 接 CI | 🟢 已有资产 | ✅ **已进 CI**（`ci.yml:214` `capability-truth`，阻塞态）+ `Epistemic` 已接线并有 `tests/epistemic_wiring.rs` 验证真实路径 |
 | 0.3 四 orchestrator 择一 | ⛔ 待做 | ⛔ **未做**：`OrchestratorConfig`/`OrchestratorStats`/`Orchestrator` 等 **20 处**定义 |
-| 分层依赖门 | 🟡 无 | ✅ **已建** `scripts/check-layer-deps.sh` + 92 行基线；实测 **84 sites / 92 baseline，已解 8**，`--strict` **PASS 0 new** |
+| 分层依赖门 | 🟡 无 | ✅ **已建** `plugins/scripts/check-layer-deps.sh` + 92 行基线；实测 **84 sites / 92 baseline，已解 8**，`--strict` **PASS 0 new** |
 | 5.1 GUI 驱动 | 🟡 承认是空的 | ⛔ **确认是空的**：`NoopBackend` 唯一后端；`nt_io_desktop/` 2 文件 340 行 |
 | 2.1 GUI 元素寻址 | 🔵 决策面 | ⛔ 未做（新增 2.1-2.5 五项，见阶段 2） |
 

@@ -1,8 +1,8 @@
 # 孤儿目录逐条裁决 —— 2026-10-06
 
 > 触发：`FULL-AUDIT-2026-10-06.md` §2「未接线：63 个 `.rs` 不在编译树上」。
-> 判据权威：`python3 scripts/ops/nt_orphan_dir.py`（**不另造扫描器**）。
-> 棘轮：`scripts/orphan-dir-baseline.txt`。
+> 判据权威：`python3 plugins/scripts/ops/nt_orphan_dir.py`（**不另造扫描器**）。
+> 棘轮：`plugins/scripts/orphan-dir-baseline.txt`。
 
 ## 0. ⚠️ 结论与预期相反：**这不是垃圾，是 16,264 行带测试的活代码挂在编译树外**
 

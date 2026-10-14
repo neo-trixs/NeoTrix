@@ -302,7 +302,7 @@ grep -n "admission" sessions/handoff-evo-20260926.md         # :68 把 admission
 
 ```bash
 bash scripts/check-ci-refs.sh --strict; echo $?
-bash scripts/check-truth-surface.sh 2>&1 | sed -n '3p'
+bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '3p'
 ```
 
 ### 8.4 溯源自查（若装了 gh）

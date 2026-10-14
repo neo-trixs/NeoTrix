@@ -81,7 +81,7 @@ workspace 14/14 对齐；`decision-engine` 意图性隔离（编译红，见 §�
 
 只剩三类活，按先决关系排序：
 
-1. **experience 回归线 ✅（已交付）**：`scripts/experience-smoke.sh` 12 命令 12/12。
+1. **experience 回归线 ✅（已交付）**：`plugins/scripts/experience-smoke.sh` 12 命令 12/12。
 2. **God-file 拆分 ✅（已交付）**：experience.rs→7 模块、browser_engine→8 模块、
    memory_kb→18 模块，全部单测/smoke/黄金验证。
 3. **认知下沉（不做，有依据）**：TTC/PRM/TD 全是具体引擎（无 trait 可抽），

@@ -85,7 +85,7 @@ $ python3 -c "... 检查源码里有没有遍历 API ..."
 与「哪些源码文件要扫」无关。实测把 build/models 的路径塞进 fixture：
 
 ```console
-$ python3 scripts/ops/nt_scan_surface.py --decl /tmp/ss_decl.py
+$ python3 plugins/scripts/ops/nt_scan_surface.py --decl /tmp/ss_decl.py
 scan-surface: 现存  3 / 缺失  0 / 待确认  0  [OK]
     ✅ neotrix-core/src/l2_perception/nt_world/asset_map/models
     ✅ neotrix-core/src/l5_cognition/nt_mind/mind_modules/build

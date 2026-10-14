@@ -5,7 +5,7 @@
 > `PLUGIN-MIGRATION`（迁移路径）+ `STANDARDIZATION-AUDIT`（标准化审计）。
 > 活跟踪器独立成篇：`PLUGIN-ARCH-TODO-2026-10-13.md`。
 > 机器清单：`config/plugin-manifest.toml`（五族薄索引）+
-> `scripts/plugin-registry.tsv`（scripts 族 21 条）+ `skills/index.json`
+> `plugins/scripts/plugin-registry.tsv`（scripts 族 21 条）+ `skills/index.json`
 > （skill_index 61 条 + `_plugin_record`）。
 >
 > 遵循先例：`DIR-REMEDY §四 P0`（不搬文件、显式化归属）+

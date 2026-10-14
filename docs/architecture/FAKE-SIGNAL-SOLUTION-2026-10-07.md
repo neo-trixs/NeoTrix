@@ -151,7 +151,7 @@ grep -nE 'compute\([^)]*' <file>   # 看实参是否为字面量 true/false
 ### 2.3 注册与探针
 
 ```sh
-scripts/check-fake-signal.sh          # 门
+plugins/scripts/check-fake-signal.sh          # 门
 scripts/probes/check-fake-signal.sh    # 探针：4 条规则各注入一次变异
 ```
 注册进 `check-gate-satisfiable` 门表（当前 **22** 个 → 23 个）。

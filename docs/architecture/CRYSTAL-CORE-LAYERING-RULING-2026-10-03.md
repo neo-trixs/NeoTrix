@@ -90,7 +90,7 @@
 
 ### 6.1 发生了什么
 
-`9fcdb462` 把 §3④ 的可证伪信号做成了门（`scripts/ops/nt_crystal_core_judge.py`）。
+`9fcdb462` 把 §3④ 的可证伪信号做成了门（`plugins/scripts/ops/nt_crystal_core_judge.py`）。
 ⭐ **下一批推进（方案乙第 3 批 = `nt_tui_app.rs` 引擎簇）动手之前**，门就开了火：
 
 | 项 | 值 |

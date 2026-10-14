@@ -35,7 +35,7 @@ Red Hat「broker 把多个后端聚成一个 surface」—— 四家独立收敛
 
 - **内核**（顶层保留）：有生产构造/调用点，或被内核使用。
 - **插件**（`plugins/`，**31 个 .rs + `modules/` 7 个**）：两者皆无 —— 只有自身测试与插件间互引。移入 = **孵化位，不是删除**；拿到生产调用点即迁回顶层。
-- **方向律**（门 `scripts/check-crystal-plugins.sh` 强制）：内核禁止引用 `plugins::`；插件可引用内核；插件间互引走同级 `super::`。
+- **方向律**（门 `plugins/scripts/check-crystal-plugins.sh` 强制）：内核禁止引用 `plugins::`；插件可引用内核；插件间互引走同级 `super::`。
 - **路径兼容**：顶层 `pub use plugins::{…}` 让全部旧模块路径继续可用，零 API 破坏。
 
 ### 1.2 三条已设计但断在半路的线
@@ -376,6 +376,6 @@ fn dispatch(&self, cap: &str, input: serde_json::Value)
 | 名录/电网分工自述 | 同上，读文件头 9–18 行注释 |
 | 晶体插件数 31+7 | `ls neotrix-core/src/l5_cognition/nt_crystal_core/plugins/*.rs \| wc -l` |
 | `tool_schemas` 硬编码 | `rg -n 'fn tool_schemas' crates/neotrix-neobot/src/nt_http_engine.rs` |
-| 内核/插件方向律门 | `cat scripts/check-crystal-plugins.sh` |
+| 内核/插件方向律门 | `cat plugins/scripts/check-crystal-plugins.sh` |
 | M2/M3 已裁决 | `head -60 docs/architecture/ADR-nt-crystal-core-layer-adjudication-2026-10-09.md` |
 | 晶体是唯一双持有进程 | `nt_crystal_serve.rs` `/capabilities/invoke` 头注（§1.2 引文） |

@@ -65,7 +65,7 @@
 | ID | 任务 | 落点 | 验收 | 状态 |
 |---|---|---|---|---|
 | **A-1** | 层归属显式化：新建 `.neotrix/layer-map.json` | 新文件 | `python3 -c "import json;print(len(json.load(open('.neotrix/layer-map.json'))))"` == 4 | ✅ **4 trees + 3 unresolved，已验** |
-| **A-2** | 新建 `scripts/check-naming.sh`（报告式，先不阻塞） | 新文件 | 输出 ≈ **1,644**（当前实测） | ✅ **实测 1,644；strict exit=1** |
+| **A-2** | 新建 `plugins/scripts/check-naming.sh`（报告式，先不阻塞） | 新文件 | 输出 ≈ **1,644**（当前实测） | ✅ **实测 1,644；strict exit=1** |
 | **A-3** | 新建 `docs/architecture/OWNERSHIP.md` 唯一裁决表（含本文件 §1 的 4 条证伪） | 新文件 | `grep -c '^##' OWNERSHIP.md` >= 7 | ✅ **8 节** |
 | **A-4** | `check-layer-deps.sh` 扩到读 `layer-map.json` | 改脚本 | `--strict` 仍 **PASS 0 new** | ✅ **84→94 sites，+10 首次入基线，strict exit=0** |
 | **A-5** | 刷新 `AGENTS.md` 门记录（本轮已做，14:45 两条 0 命中） | 已完成 | — | ✅ |

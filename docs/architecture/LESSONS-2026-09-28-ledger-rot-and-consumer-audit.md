@@ -229,7 +229,7 @@ git apply /tmp/mine.patch
 
 ## L8 ⭐ git 的 "Auto-merging" 会**静默**改坏东西
 
-并入隔离车道时，`scripts/layer-deps-baseline.txt` **不在冲突列表**里，
+并入隔离车道时，`plugins/scripts/layer-deps-baseline.txt` **不在冲突列表**里，
 git 打印 `Auto-merging` 并**无声产出 94 条**（车道那版的脏树值），
 把我刚校正过的 102 悄悄退回去。照默认合并提交，CI 立刻 `FAIL: 8 new`，
 **且零冲突提示**。

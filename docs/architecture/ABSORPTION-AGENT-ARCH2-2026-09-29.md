@@ -64,7 +64,7 @@ Horizon / ralph-playbook）。**本轮真新增 30 个**，已逐一 `webfetch` 
 > `.github/workflows/cline-evals-regression.yml` was **removed** until the build step
 > is repointed at the new SDK CLI."*
 
-⇒ **NeoTrix 的直接推论**：本仓 `scripts/check-test-baseline.sh` 的 baseline 文件
+⇒ **NeoTrix 的直接推论**：本仓 `plugins/scripts/check-test-baseline.sh` 的 baseline 文件
 **实测是 0 字节**（`wc -l` = 0）。一份空 baseline 意味着 `--strict` 下**任何一条测试失败
 都红**，而 CI `:65` 调的就是它。**这与 cline 的失效形态同源：门还在，内容没了。**
 
@@ -185,7 +185,7 @@ slow, it makes it **wrong**"* ⇒ 失效键缺失时返回 `"no-skills-dir"` 让
 | 「`.neotrix/context-manifest.json` 是上下文清单」 | **它不是** —— 它是 5 条 claims/evidence 记录。仓内**无任何上下文装配清单**（`.neotrix` 下同名不同物） |
 | 「4 份 `CapabilityRegistry`」 | 仍 4（未变） |
 | 「有 `evals/` 目录」 | **全仓无 `evals/` 目录** |
-| 「`scripts/check-test-baseline.sh` 账本在跑」 | baseline 文件 **0 字节**；CI `:65` 调它 ⇒ 空账本 = 「任何失败即红」 |
+| 「`plugins/scripts/check-test-baseline.sh` 账本在跑」 | baseline 文件 **0 字节**；CI `:65` 调它 ⇒ 空账本 = 「任何失败即红」 |
 
 ## 五、许可证台账（决定能抄什么）
 

@@ -48,7 +48,7 @@ Chosen option: **[option]**, because [justification anchored in SIM evidence, no
 
 ## Verification
 
-- [ ] Fitness/script gate: [which gate proves this, e.g., `bash scripts/check-layer-deps.sh`]
+- [ ] Fitness/script gate: [which gate proves this, e.g., `bash plugins/scripts/check-layer-deps.sh`]
 - [ ] Test: [which test file covers it]
 - [ ] Metric: [which dashboard cell moves, from→to]
 

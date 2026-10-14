@@ -102,7 +102,7 @@ AutoReproduce 警告的「LLM judge 高估」正是 K4 缺失的病症。
 |---|---|---|
 | **K1 原子** | ⛔ 判据存在但**不原子**：`check-layout` 判**文件树**、`check-layer-deps` 判**字符串**、`unwrap-baseline` 判**列表成员**。没有一条判「这个 unwrap 是否合理」「这个回滚是否真的发生」 | 门脚本清单 |
 | **K2 持久** | ⛔ 判据**随发现漂移**：层债 baseline 8 → 19（我今天改的）；unwrap 712；静默失败 47 → 38。没有一份契约被固定下来 | `scripts/*-baseline.txt` |
-| **K3 绑定** | ⛔ **只绑文件路径，不绑符号**。今天删 10 个 re-export 时门抓不到，正是因为 `layer-deps-baseline.txt` 记的是**文件**不是 `symbol@line` | `scripts/layer-deps-baseline.txt` 格式实测 |
+| **K3 绑定** | ⛔ **只绑文件路径，不绑符号**。今天删 10 个 re-export 时门抓不到，正是因为 `layer-deps-baseline.txt` 记的是**文件**不是 `symbol@line` | `plugins/scripts/layer-deps-baseline.txt` 格式实测 |
 | **K4 外部可判** | ⛔ **全部内部自证**：11 个门都是「自己的代码对自己的静态断言」。唯一接近的是 12,209 测试，但它是**同一份代码自测** | 门清单 + 测试 |
 
 ⇒ **四条性质，NeoTrix 一条都不满足。这就是「基础能力缺失点」的根。**

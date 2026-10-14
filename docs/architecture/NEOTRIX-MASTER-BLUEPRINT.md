@@ -80,7 +80,7 @@ STEP 4  消项  -> 该图索引表全绿 + 门禁通过，方可进入下一图
 | 图号 | 图名 | 回答的问题 | 配套文档章节 | 配套代码/脚本 |
 |------|------|-----------|-------------|--------------|
 | D-00 | 总图：图纸之间关系 | 先看哪张，后看哪张 | 本文件 §2 | — |
-| D-01 | 金字塔层级与依赖方向 | 我动的是哪一层，能依赖谁 | PYRAMID §3 | scripts/check-layer-deps.sh |
+| D-01 | 金字塔层级与依赖方向 | 我动的是哪一层，能依赖谁 | PYRAMID §3 | plugins/scripts/check-layer-deps.sh |
 | D-02 | 越层热点地图 | 违规集中在哪几个文件 | ROADMAP §1.2 | check-layer-deps.sh 实测输出 |
 | D-03 | 任务生命周期状态机 | 任务现在处在哪个状态 | ROADMAP §5-§6 | .github/workflows/*.yml |
 | D-04 | SDB 时序 | LLM 提议如何变成系统动作 | REFACTORING §3.3 | nt_core_policy / nt_core_gate |
@@ -717,7 +717,7 @@ graph TD
 - 证据：.githooks/pre-commit 实际有 AGENTS 守恒 + `cargo check --tests` 双门，
   质量高于早期评估；但 R-P230+（doc-drift/confidence/security-mitigation）零检查；
   实测 111 个 nt_ 文件缺 `//!`（R-P232 缺口量化）。
-- 落点（本次已落地）：scripts/check-doc-drift.sh（advisory 默认/--strict 可选，
+- 落点（本次已落地）：plugins/scripts/check-doc-drift.sh（advisory 默认/--strict 可选，
   基线 111 头注释固化）+ Makefile `doc-drift`/`doc-drift-strict`；
   confidence/security-mitigation 检查待 fitness 编码后接（P1-04）。
 

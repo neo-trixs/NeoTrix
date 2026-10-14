@@ -42,7 +42,7 @@
 
 ## 唯一诚实的处置
 
-`scripts/ops/nt_coverage_gaps.py` 报 `☠` 时，
+`plugins/scripts/ops/nt_coverage_gaps.py` 报 `☠` 时，
 **本文件就是「已知备件」的登记处**。与 `truth-surface-baseline.txt`
 （265 条未编译文件）同性质：**记录，而非忽略**。
 
@@ -252,7 +252,7 @@ run_experiment   0
 ## 门怎么说
 
 ```bash
-python3 scripts/ops/nt_coverage_gaps.py neotrix-core/src 2>/dev/null | grep -A4 nt_evolution
+python3 plugins/scripts/ops/nt_coverage_gaps.py neotrix-core/src 2>/dev/null | grep -A4 nt_evolution
 ```
 ⇒ 报 `run_experiment` / `with_repeats` / `prereg_from_hypothesis` /
 `outcome_from_regression` 四个 `☠`（零真实调用者）。

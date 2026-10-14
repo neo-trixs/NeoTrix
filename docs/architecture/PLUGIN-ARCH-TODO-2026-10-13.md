@@ -13,11 +13,11 @@
 | 主树未提交改动 | **118 处**（他窗 WIP 为主） | `git status --porcelain \| wc -l` |
 | 他窗在改 | `crates/neotrix-neobot/*`、`neotrix-core/src/bin/*`、`.neotrix/*.json` | `git status --porcelain` |
 | worktree | 3 个，均干净（0 脏 / 近 3h 无活动） | `bash scripts/ops/nt_worktree_gate.sh check` |
-| 新门真树 | `--strict` PASS 0 / 19 records | `python3 scripts/ops/check_plugin_manifest.py --strict` |
-| 新门自证 | `--selftest` PASS（三类违规全判红） | `python3 scripts/ops/check_plugin_manifest.py --selftest` |
+| 新门真树 | `--strict` PASS 0 / 19 records | `python3 plugins/scripts/ops/check_plugin_manifest.py --strict` |
+| 新门自证 | `--selftest` PASS（三类违规全判红） | `python3 plugins/scripts/ops/check_plugin_manifest.py --selftest` |
 | `skill_index` vs 磁盘 | **61 条 vs 62 个 SKILL.md**（基线 50，T2 接入 11，T2-2 接入 2；差 1 为顶层导航不接入，见 §9） | 见 T2 |
 | 磁盘有 index 无 | **14 条**（非 12，下表） | 见 T2 |
-| 缺 frontmatter | **25 个 SKILL.md** | `bash scripts/check-skill-gate.sh` |
+| 缺 frontmatter | **25 个 SKILL.md** | `bash plugins/scripts/check-skill-gate.sh` |
 | 缺 license 字段 | **52 个 skill** | 同上 |
 | `nt plugins` CLI | **不存在**（P2 未做） | `grep -rn plugins neotrix-core/src/unified_cmd.rs` |
 
@@ -29,10 +29,10 @@
 
 - [ ] **P2-1** 设计 CLI 契约：`nt plugins list|audit|why-not-loaded <id>`
       ⛔ 输出须能区分「未声明」/「已声明但无 loader 路径」/「已装载」（三态，别只给 bool）。
-      判据锚点：`scripts/ops/check_plugin_manifest.py` 的四条判据（C1–C4）。
+      判据锚点：`plugins/scripts/ops/check_plugin_manifest.py` 的四条判据（C1–C4）。
 - [ ] **P2-2** 实现（⚠️ **改 `.rs`** ⇒ 必跑 `nt_lock_audit.py`）
       - `neotrix-core/src/entry/` 或 `unified_cmd.rs` 加子命令（**先定点**，勿新建第二入口）。
-      - 读 `scripts/plugin-registry.tsv` + `skills/index.json` 的 `_plugin_record`。
+      - 读 `plugins/scripts/plugin-registry.tsv` + `skills/index.json` 的 `_plugin_record`。
 - [ ] **P2-3** 变异验证：删掉某条 `loader` ⇒ `audit` 必须能指名报出（对齐 `check_tool_entrypoints.py` 反向链）。
 - [ ] **P2-4** 验收：`cargo check -p neotrix --lib` 绿 + 端到端冒烟（list 出 5 族 21 条；19→21 因补登记 6 组工具）。
 
@@ -65,7 +65,7 @@
 - [ ] **T2-1** 逐条裁决（接 / 不接 / 待补 frontmatter），**写明理由**进 `skills/index.json` 注释或 ADR。
 - [ ] **T2-2** 补 frontmatter 的 3 条（`.` / `crates/nt-lang` / `pixel-dragons`）——字段名照 `SKILL-SPEC.md`。
       ⛔ `--adopt` 门报的主因是缺 `exclusions,output_contract`（实测），**不只缺 name/description**。
-- [ ] **T2-3** 验收：`bash scripts/check-skill-gate.sh` 的「index-path missing」保持 **0**，
+- [ ] **T2-3** 验收：`bash plugins/scripts/check-skill-gate.sh` 的「index-path missing」保持 **0**，
       且「磁盘有 index 无」降到 0（复跑本文 §0 的差集命令）。
 
 **⛔ 纪律**：⛔ 批量改 `description` 是 churn（`check-capability-manifests.sh` M3 逐字比对会红）；
@@ -128,13 +128,13 @@
 新门目前**只在本地跑过**，未接 CI ⇒ CI 上等于不存在。
 
 - [ ] **T5-1** 在 `.github/workflows/ci.yml` 加 job（对齐现有 job 风格，⛔ 先读邻近 job）。
-- [ ] **T5-2** 在 `scripts/gate-registry.tsv` **登记**新门（`class=injectable` 或 `opaque`）
+- [ ] **T5-2** 在 `plugins/scripts/gate-registry.tsv` **登记**新门（`class=injectable` 或 `opaque`）
       ——⛔ 未登记 = `check-gate-satisfiable.sh --strict` 会红（缺审）。
-      probe 用 `python3 scripts/ops/check_plugin_manifest.py --selftest`（**已证明能红**）。
-- [ ] **T5-3** 验收：`bash scripts/check-gate-satisfiable.sh --list \| grep plugin-manifest` 有行；
+      probe 用 `python3 plugins/scripts/ops/check_plugin_manifest.py --selftest`（**已证明能红**）。
+- [ ] **T5-3** 验收：`bash plugins/scripts/check-gate-satisfiable.sh --list \| grep plugin-manifest` 有行；
       `--strict` 不因「未登记」而红。
 
-⚠️ **归属纪律**：`gate-registry.tsv` 是**共享载体**，改前 `git diff scripts/gate-registry.tsv`
+⚠️ **归属纪律**：`gate-registry.tsv` 是**共享载体**，改前 `git diff plugins/scripts/gate-registry.tsv`
 确认无他窗 WIP；用 `--only` 提交。
 
 ---
@@ -207,7 +207,7 @@ T3（幽灵键，2 条，最小且独立）
 | # | 项 | 结果 |
 |---|---|---|
 | **T4-1** | 25 个补 frontmatter | ✅ **27 个文件**（ gate 报 25/53，磁盘实测 27）全部加 `name`+`description`（仅 REQUIRED_FM 硬性字段）。**0/53 缺 frontmatter，0 incomplete**。description 均取自各文件 `## Purpose` 原文，不编造 |
-| **P2** | `nt plugins` CLI | ✅ `scripts/ops/nt_plugins.py`（`list`/`audit`/`why-not-loaded` + `--selftest`）。**走 Python 路线**：零 `.rs` 改动，避开他窗 `neotrix-core/src/bin/*` WIP 碰撞；`audit` 直接 import 门的 `check()`（复用不复制判据） |
+| **P2** | `nt plugins` CLI | ✅ `plugins/scripts/ops/nt_plugins.py`（`list`/`audit`/`why-not-loaded` + `--selftest`）。**走 Python 路线**：零 `.rs` 改动，避开他窗 `neotrix-core/src/bin/*` WIP 碰撞；`audit` 直接 import 门的 `check()`（复用不复制判据） |
 | **T5-2** | 元门登记 | ✅ 新建 `scripts/check-plugin-manifest.sh` 薄包装（同族三壳先例）+ TSV 登记行。元门 `--list` 可见；`--only --allow-dirty` 跑出 **Q2=0、Q1=0、恒红=0、未登记=0** |
 
 ### 10.1 本批三个关键修正（据实记录）
@@ -218,7 +218,7 @@ T3（幽灵键，2 条，最小且独立）
 2. **C5 上线即抓漂移**：新建包装使 `check-*.sh` 40→41，C5 当场判红。
    据实改 manifest `gate_count` 为 41（附原因注释），非调门迎合数据。
 3. **P2 避开 .rs**：TODO 原要求改 Rust 入口，与他窗 `bin/*` WIP 撞车。
-   改走 `scripts/ops/nt_plugins.py`（159 个 nt_* 工具同族），零碰撞。
+   改走 `plugins/scripts/ops/nt_plugins.py`（159 个 nt_* 工具同族），零碰撞。
 
 ### 10.2 回归（全绿）
 

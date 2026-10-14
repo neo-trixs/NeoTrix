@@ -43,13 +43,13 @@
 
 | | |
 |---|---|
-| **支脉节点（门本体）** | `scripts/check-truth-surface.sh:66-86` class 2 UNDECLARED<br>`:69` `find $SCAN_ROOTS -type f -name 'mod.rs' -path '*/tests/*'` ← **限定在字面叫 `tests` 的目录** |
+| **支脉节点（门本体）** | `plugins/scripts/check-truth-surface.sh:66-86` class 2 UNDECLARED<br>`:69` `find $SCAN_ROOTS -type f -name 'mod.rs' -path '*/tests/*'` ← **限定在字面叫 `tests` 的目录** |
 | **支脉节点（受害者，实测抽样）** | `neotrix-core/src/l1_action/nt_act/tool_registry.rs`（**770 行**，`ToolRegistry`/`ToolStats`/`ToolExecutor`；仓内零消费者）<br>`neotrix-core/src/l6_meta/nt_meta/eval_engine/{mod,dataset_manager,experiment_tracker,llm_judge}.rs`（**641 行**，全仓**唯一**的 dataset/experiment/llm-judge 抽象）<br>`neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/{context_budget,process_skill_memory}.rs`<br>`neotrix-core/src/l5_cognition/nt_core/nt_consciousness_core/unified_*.rs`（6 个）<br>`neotrix-core/src/neotrix/nt_crystal_core/{observability,self_healing,memory_orchestrator,agent_orchestrator,multi_graph_memory}.rs`<br>`neotrix-core/src/l3_embodiment/nt_shield/defense/**`（21 个，ring_core/ring_inner/ring_outer/ring_boundary）<br>`neotrix-core/src/l5_cognition/nt_mind/nt_mind/{dao_engine,self_evolver,federation,knowledge_miner,ethical_intuition}.rs` |
 | **总量** | 实测 **212**（方法：从每个 crate root `lib.rs`/`main.rs`/`bin/*.rs` 出发做**传递 mod 可达性**，含 `#[path=]`/`include!`/内联 `mod x {}` 三种形式；对 2,550 个磁盘 `.rs` 求差集） |
 | **实测复核（抽样，全部确认）** | `nt_memory_kb/mod.rs` 无 `mod context_budget`（`grep -c` = **0**）；`nt_act/mod.rs` 无 `mod tool_registry`（**0**）；`nt_meta/mod.rs` 无 `mod eval_engine`（**0**） |
 | **为什么是 P0** | `check-truth-surface.sh` 的**动机注释**（`:4-9`）写的正是这件事：*"`cargo test` was fully green while 311 tests … were never compiled … Green signals meant nothing because the offending code was invisible to the toolchain."* —— **同一个病复发在同一个脚本里**，因为修复只覆盖了 `tests/` 目录 |
 | **动作** | class 2 的扫描范围从 `-path '*/tests/*'` 改为**全部含 `mod.rs` 的目录**（381 个）；新增 `UNREACHABLE` 类别 = 磁盘上存在但**从任何 crate root 传递不可达** |
-| **验收** | `bash scripts/check-truth-surface.sh --strict` 报出 212 条 UNREACHABLE（先入 baseline，**不是**要求一次删完）；**非空门证明**：把某文件临时加 `mod` 声明后该条消失 |
+| **验收** | `bash plugins/scripts/check-truth-surface.sh --strict` 报出 212 条 UNREACHABLE（先入 baseline，**不是**要求一次删完）；**非空门证明**：把某文件临时加 `mod` 声明后该条消失 |
 | **⚠️ 判读纪律** | ⛔ **不要**因为"212 个文件没被编译"就推断"212 个功能缺失"。多数是**已归档的旧引擎**（`nt_consciousness_core/archive/`、`ring_defense/` 明显是）。**先分类再处置**：归档 / 补 `mod` / 删除。**盲删会打断活路径** —— 参见 `DIR-REMEDY §2.5`「导出 ≠ 调用已错过 3 次」的同源教训 |
 | **交叉发现（同一根因）** | `l4_emotion/nt_memory/hybrid_retrieval/`（6 文件）与 `l6_meta/nt_meta/session_replay/`（12 文件）也在 212 里。前者 `nt_memory/mod.rs:54` 的 `pub mod hybrid_retrieval;` 是**被注释掉的**（注「内部编译错误待修复」）⇒ **它不是"忘了声明"，是"声明了但编译不过"**。这与 `handoff-20260928-consolidated §4.4`「半迁移比不迁移更糟」同源 |
 
@@ -57,12 +57,12 @@
 
 | | |
 |---|---|
-| **支脉节点** | `scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**，`wc -l` = 0）<br>消费方 `.github/workflows/ci.yml:65` |
+| **支脉节点** | `plugins/scripts/check-test-baseline.sh` + `scripts/test-failures-baseline.txt`（**实测 0 字节**，`wc -l` = 0）<br>消费方 `.github/workflows/ci.yml:65` |
 | **实测** | `wc -l scripts/truth-surface-baseline.txt` = 22（`test-failures-baseline.txt` 同样 0 字节，`ls -la` 确认） |
 | **为什么是 P0** | `handoff-20260928-consolidated §3 T1` 写「账本已无 flaky，技术上可拦」—— **那是以"账本有内容"为前提的**。空账本下 `--strict` 的语义是「**零容忍**」，而 `consolidated §1` 自己记录了「57 条失败（其中 37 条在主工作树已修好、只是从未入库）」。⇒ **现在把 `--strict` 打开，CI 会立刻因 57 条已修但未入库的失败而红** |
 | **更深的问题（cline 的教训）** | `cline` 的 eval 框架是本轮见过最完整的（3 层 / `pass@k` **和** `pass^k` / `FLAKY` 一等态 / 失败分类器带 issue 链接），然后 `evals/ARCHITECTURE.md` 自陈 CI 被 `removed`、smoke `disabled`、`benchmarks/tool-precision/DEPRECATED.md`。**测量基础设施被一次重构孤儿化，而没有任何东西会告诉你** |
 | **动作** | ① 账本从**干净检出**实测填充（不是主工作树 —— 见 `LESSONS-20260928-fresh-checkout`）<br>② 加**非空门证明**：临时引入一条失败测试 ⇒ 门必须红且指名该测试 |
-| **验收** | `bash scripts/check-test-baseline.sh --strict` 在**干净检出**上 `exit 0`；注入失败后 `exit 1` |
+| **验收** | `bash plugins/scripts/check-test-baseline.sh --strict` 在**干净检出**上 `exit 0`；注入失败后 `exit 1` |
 
 ## N-4 🟡 P0 `SkillInvocationPolicy` 是门不是核心代码（第一轮误标）
 
@@ -78,7 +78,7 @@
 
 | | |
 |---|---|
-| **支脉节点（地基已在）** | `scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` = sha256(head + sorted dirty + cargo_lock)[:16]<br>`:96-111` `cmd_add`（claim + evidence[] + env）<br>`:141-158` `cmd_stale`（env 漂移 ⇒ 失效，**exit 1**）<br>`:161-194` `cmd_audit`（查 `file:line` 存在**且行号 ≤ 文件长度**）—— **已挂 pre-commit:64-69，阻塞态** |
+| **支脉节点（地基已在）** | `plugins/scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` = sha256(head + sorted dirty + cargo_lock)[:16]<br>`:96-111` `cmd_add`（claim + evidence[] + env）<br>`:141-158` `cmd_stale`（env 漂移 ⇒ 失效，**exit 1**）<br>`:161-194` `cmd_audit`（查 `file:line` 存在**且行号 ≤ 文件长度**）—— **已挂 pre-commit:64-69，阻塞态** |
 | **缺口** | 它验证**引用的位置**，**不验证引用的数字**。`kev/scripts/verify_claims.py` 验证的是后者 |
 | **本轮已抓到的实证** | 4 处文档数字已错（见 `ABSORPTION-AGENT-ARCH2` §4）：frontmatter 债 32/59 非 41/58；SKILL.md 68 非 67；`registry.rs:466` 非 `:459`；`check-skill-gate.sh:11` 的 58 应为 59。**全是 `nt_manifest.py` 已能覆盖的类型，只是没人在数字上跑它** |
 | **动作** | 扩 `nt_manifest.py`：claim 增加 `printed`（文档里印的字面量）与 `source`（原始结果文件）+ `select`（键过滤）+ `scale`；`audit` 增加「印出的数字能否从 source 按印刷精度复算」<br>**派生量照抄 `kev`**：`macro_mean`（跨路径均值）、`over_requested`（折算回全量，**被拒的算错**） |
@@ -154,7 +154,7 @@
 
 | | |
 |---|---|
-| **支脉节点** | `scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` —— **已存在**<br>`.neotrix/context-manifest.json`（5 条 claims/evidence）<br>消费方 `.githooks/pre-commit:64-69`（阻塞态） |
+| **支脉节点** | `plugins/scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` —— **已存在**<br>`.neotrix/context-manifest.json`（5 条 claims/evidence）<br>消费方 `.githooks/pre-commit:64-69`（阻塞态） |
 | **来源机制** | `Soup/benchmarks/`：**三层证据** —— 散文记录 → **可重跑 harness 脚本** → per-run JSON 记 `soup_cli_file` 与 `git_sha`（**它实际导入的那棵树**）。原文：*"an arm that claims to be 'the old code' is only evidence if the JSON says where it came from."* |
 | **本轮要抄的具体一条** | `gate-836`：13 次**逐字节相同**的配置，config hash / token 数 / 峰值显存**完全一致**，而吞吐横跨 **376.4–915.3 tok/s（2.43×，CV 35.3%）**。然后它把噪声分解为**可加**（每 step 近恒定 0.17–0.28 s），并**证伪了自己的两个解释** |
 | **对 NeoTrix 的直接含义** | 任何「改了 X 所以 Y 变快/变好」的断言，若**没有 env 指纹**，就**不可复现**。`nt_manifest.py` 已有地基，**只需扩到门记录与实验记录** |
@@ -168,7 +168,7 @@
 | **支脉节点** | 全部 `scripts/check-*.sh`（14 个）+ `scripts/ops/`（5 sh + 21 py）+ 13 个 CI job |
 | **来源教训** | `i-have-adhd` 的发布门绝对规则 *"has no blocking findings"*，而相邻规则是比较规则 ⇒ **"阻断项减半（7→3）仍然失败"**。原文：*"as written, no candidate can ever pass while any blocker survives anywhere in the case set … This is a property of the gate worth deciding on deliberately rather than discovering during a release."* |
 | **同类已发生在本仓** | N-3 的空 baseline（`--strict` 下零容忍）**就是**这种"没人问过可满足性"的门 |
-| **动作** | 新增 `scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入一个已知违规并确认它红**（非空门证明），同时**确认存在一个已知合规输入并确认它绿**（可满足性证明） |
+| **动作** | 新增 `plugins/scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入一个已知违规并确认它红**（非空门证明），同时**确认存在一个已知合规输入并确认它绿**（可满足性证明） |
 | **验收** | 14 个门各有一条"注入违规 ⇒ 红"与一条"合规 ⇒ 绿"的证明；**任何一门缺证明即红** |
 | **纪律** | 这是**元门**（meta-gate）—— 它检查的是门本身。优先于任何具体门的新增 |
 

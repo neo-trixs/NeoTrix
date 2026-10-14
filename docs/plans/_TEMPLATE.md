@@ -127,9 +127,9 @@ update `plan.md` in the same commit.*
 
 ---
 
-## 5. 门：`scripts/check-agent-config.sh` 与 `scripts/check-artifact-chain.sh`
+## 5. 门：`plugins/scripts/check-agent-config.sh` 与 `scripts/check-artifact-chain.sh`
 
-- 本件**不自我豁免**：门在 `scripts/gate-registry.tsv` 有登记，
+- 本件**不自我豁免**：门在 `plugins/scripts/gate-registry.tsv` 有登记，
   在 `.github/workflows/ci.yml` 有跑点（写下来 ≠ 守得住）。
 - 门是**棘轮**不是**普查**：既有 66 件工件一节都不全，若普查即「一出生就恒红」
   —— 恒红的门等于没有门（本仓门纪律）。故只对**基线之后新增**的工件判红。

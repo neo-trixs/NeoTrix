@@ -83,7 +83,7 @@
   `tools/*.py` 的 `Args` 模型）。credential-gated：无 key 不注册（实测本机无 key
   → 正确 skip）。配 key 即生产（launch 探测与 core 同链）。
 
-### C 一致性门：`scripts/check-capability-manifests.sh`
+### C 一致性门：`plugins/scripts/check-capability-manifests.sh`
 
 - 抄 `check_manifests.py` 思想（manifest↔声明必须一致）＋本门既有风格
   （advisory 默认、`--strict` 供 CI）。M1 文件存在／M2 name 一致／M3 描述逐字
@@ -166,7 +166,7 @@ cargo test -p neotrix --lib nt_mcp_stdio_session
 cargo test -p neotrix --lib nt_qwen_mm_manifests
 cargo test -p neotrix --lib agent::tool
 python3 scripts/ops/nt_lock_audit.py neotrix-core/src   # 改了 .rs，必须重跑
-bash scripts/check-layer-deps.sh --strict
+bash plugins/scripts/check-layer-deps.sh --strict
 ```
 
 ---

@@ -153,7 +153,7 @@ pub fn fail(case_id, arm, missing_required, hit_forbidden) -> Self
 ### 4.3 ⛔ 门本身有假阳性 —— 修了门
 
 加了新文件后 `check-truth-surface` 报 `UNREACHABLE nt_evolution_eval_tests.rs`。
-查因：**`scripts/check-truth-surface.sh:169` 的 `#[path]` 正则要求与 `mod` 同行**
+查因：**`plugins/scripts/check-truth-surface.sh:169` 的 `#[path]` 正则要求与 `mod` 同行**
 （`[^\n]*?`），而我写成了两行：
 
 ```rust
@@ -231,7 +231,7 @@ grep -n "let normalized = 1.0" neotrix-core/src/l6_meta/nt_meta/eval_engine/llm_
 sed -n '133,145p' neotrix-core/src/l5_cognition/traits.rs
 
 # 4.3 修的门
-grep -n '\[\\s\\S\]{0,200}' scripts/check-truth-surface.sh
+grep -n '\[\\s\\S\]{0,200}' plugins/scripts/check-truth-surface.sh
 
 # 跑测试（需干净 HEAD；主树可能被他窗 WIP 阻断）
 git worktree add --detach /tmp/ntx HEAD

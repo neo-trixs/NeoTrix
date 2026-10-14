@@ -34,7 +34,7 @@
 
 ## L2 机器读的 ledger 不能加注释
 
-我给 `scripts/layer-deps-baseline.txt` 加了 `#` 注释头写警示，
+我给 `plugins/scripts/layer-deps-baseline.txt` 加了 `#` 注释头写警示，
 结果 `check-layer-deps.sh:153` 的 `grep -c . "$BASELINE"` 把**注释行计为条目**，
 94 立刻变 105，棘轮语义失真。已 revert。
 

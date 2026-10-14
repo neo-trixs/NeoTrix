@@ -214,7 +214,7 @@ types 不能反向依赖 core，所以唯一出路是**把被用到的那些函�
 3. 改完 `cargo check --workspace` 必须 0 error
 4. `cargo test -p neotrix --lib` + `cargo test -p neotrix-types --lib`，
    **测试数减少量必须等于被删文件的 `#[test]` 数**（本轮已用此法自证）
-5. `bash scripts/check-layer-deps.sh --strict`（19 条已知债不得增加）
+5. `bash plugins/scripts/check-layer-deps.sh --strict`（19 条已知债不得增加）
 6. 镜像工具复跑，对数/KB 应下降
 
 **每步的判据**：`cargo build` 两遍都 0 error 且测试数不低于删除前 −（删除文件的测试数）。

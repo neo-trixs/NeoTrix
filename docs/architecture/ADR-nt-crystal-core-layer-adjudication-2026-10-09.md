@@ -196,7 +196,7 @@ trait」只对了一半 —— 还有第二个实现 `RecSink`，且它在**测�
 
 ### 8.3 两处实现都在 `cfg(test)`/生产**同一文件**，且该文件已在 baseline
 
-- `nt_tui_app.rs` 在 `scripts/layer-deps-baseline.txt` 内（`l5_cognition` 条目）
+- `nt_tui_app.rs` 在 `plugins/scripts/layer-deps-baseline.txt` 内（`l5_cognition` 条目）
   ⇒ 它的 13 处跨层引用是**已记账的既定债务**，门不报新增。
 - 实测门的输出确实包含这 13 处（`grep -c 'nt_tui_app'` = 13）⇒ **门看得见，
   只是已在棘轮内**。这排除了「门因 glob 漏扫而静默」的可能（L8：报 PASS ≠ 有效，

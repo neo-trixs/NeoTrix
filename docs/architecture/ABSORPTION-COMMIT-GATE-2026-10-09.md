@@ -226,7 +226,7 @@ D-16 最短描述公理：任何「压缩/蒸馏/遗忘/裁剪」改动，若**�
 
 ## 7. CI 影响面映射器（已接线，可自证会失败）
 
-**新文件** `scripts/ops/nt_affected_gates.py`（移植 adk-recipes `tools/affected_recipes.py` 的机制）。
+**新文件** `plugins/scripts/ops/nt_affected_gates.py`（移植 adk-recipes `tools/affected_recipes.py` 的机制）。
 
 ### 7.1 缺口取证
 【实测】12 个 workflow、从中被 workflow 直接调用的门 40+。另有两道元门**都不是这件事**：

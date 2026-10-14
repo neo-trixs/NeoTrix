@@ -289,7 +289,7 @@ neobot 侧 `listable()` 为真。
 ### T3.3 `check-naming` 仍是空洞绿
 
 规约 vs 现实差 1,646 个无前缀文件 ⇒ advisory PASS ≠ 合规。
-`scripts/gate-registry.tsv` 登记 23 道门，**地图类工具 0 登记**
+`plugins/scripts/gate-registry.tsv` 登记 23 道门，**地图类工具 0 登记**
 ⇒ `map-check.sh` / `nt_topology.py` / `nt_mapgen.py` 不受「注入违规必须变红」审计。
 
 ## T4 —— 元治理（已完成项的固化，防复发）

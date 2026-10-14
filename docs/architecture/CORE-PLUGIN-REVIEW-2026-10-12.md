@@ -17,7 +17,7 @@
 | trait 无 `invoke` | 读 `nt_plugin.rs:28-44` | ✅ 只有 4 个方法，纯描述符 |
 | 只有 3 个真实实现 | `rg 'impl CrystalPlugin for'` | ✅ 3 真实 + 1 测试 `FakePlugin` |
 | 注册点 3 vs 2 | 读 `nt_capabilities.rs:24-27` / `nt_crystal_serve.rs:2131-2133` | ✅ `NtLocalModel` 只在 CLI |
-| 门无 selftest | `rg 'selftest' scripts/check-crystal-plugins.sh` | ✅ 只有 `--strict` |
+| 门无 selftest | `rg 'selftest' plugins/scripts/check-crystal-plugins.sh` | ✅ 只有 `--strict` |
 | 零消费者插件 | 无截断 `rg` 各主符号 | ✅ 每符号仅命中自身文件 |
 | 同名冲突 | 读两处定义 | ✅ 不同类型同名 |
 

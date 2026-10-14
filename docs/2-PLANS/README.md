@@ -2,7 +2,7 @@
 
 > 归入 `DOCUMENTATION-MAP.md` §2 的 `2-PLANS/  # 路线图 └── ROADMAP-*.md`。
 > **本 README 是占位，不是路线图。** 目录保留而不删除，因为
-> `DOCUMENTATION-MAP.md:72` 的目录树与 `scripts/check-doc-drift.sh:153`
+> `DOCUMENTATION-MAP.md:72` 的目录树与 `plugins/scripts/check-doc-drift.sh:153`
 > 的 glob 排除示例都指向这个路径；目录若随内容一起消失，两处会变成悬空引用。
 
 ## 2026-09-29 归档：本目录原有 2 份路线图

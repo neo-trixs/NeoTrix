@@ -96,8 +96,8 @@
 
 | 产物 | 命令 | 结果 |
 |---|---|---|
-| `.project-map/codemap.json` | `python3 scripts/ops/nt_mapgen.py` | layered 2483 files/789,425 loc；second-tree 仅 1 file/40 loc |
-| `docs/architecture/CODE-TOPOLOGY.md` | `python3 scripts/ops/nt_topology.py` | regenerated，RC=0 |
+| `.project-map/codemap.json` | `python3 plugins/scripts/ops/nt_mapgen.py` | layered 2483 files/789,425 loc；second-tree 仅 1 file/40 loc |
+| `docs/architecture/CODE-TOPOLOGY.md` | `python3 plugins/scripts/ops/nt_topology.py` | regenerated，RC=0 |
 | 断言核对 | `python3 scripts/ops/nt_map_reconcile.py` | 35 holds / 0 violated / 0 unknown |
 | 能力注册确定性 | `bash scripts/ops/nt-registry-determinism.sh` | PASS（5 进程逐字节一致，318 节点/43 边） |
 

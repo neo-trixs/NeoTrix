@@ -54,7 +54,7 @@
 
 | 本仓机制 | 原文对应 | 为什么本仓更强 |
 |---|---|---|
-| `scripts/gate-registry.tsv` + `check-gate-satisfiable.sh` | 无 | 原文只有「hook 当确定性层」，**没有「门是否可信」的概念**。本仓强制两道判据：① 非空（注入违规必红）② 可满足（合规输入必绿）。原文的 skill/hook 两分法解决不了「门是假门」 |
+| `plugins/scripts/gate-registry.tsv` + `check-gate-satisfiable.sh` | 无 | 原文只有「hook 当确定性层」，**没有「门是否可信」的概念**。本仓强制两道判据：① 非空（注入违规必红）② 可满足（合规输入必绿）。原文的 skill/hook 两分法解决不了「门是假门」 |
 | `check-gate-satisfiable` 的 `injectable`/`opaque` 诚实登记 | 无 | 「我测不了」是合法答案，「我没测」不是 |
 | 12 道门的 anti-vacuity 自检 + 9 份 `scripts/probes/*.sh` | 原文只有 1 个 evals 例子 | 本仓把「门能不能变红」变成**可执行断言**（`assert_gate_red`） |
 | `nt_gate_coverage.py`（门必须接 CI 或带理由豁免） | 无 | 直接对应原文的「configuration deserves regression testing」的**接线**面 |
@@ -72,7 +72,7 @@
 |---|---|---|
 | `docs/plans/_TEMPLATE.md` | G1 | 被 `check-agent-config.sh` C1/C4 消费 |
 | `REVIEW.md` | G3 | 被 `.opencode/agent/review.md:12,17,24,27` 消费；`check-layout.sh` ALLOW_FILES 已登记 |
-| `scripts/check-agent-config.sh` | G2+G4 | `gate-registry.tsv` 第 20 行（injectable）；`.github/workflows/ci.yml` 有跑点；`.neotrix/task-index.json` 第 79 条可被 `nt_find` 检索 |
+| `plugins/scripts/check-agent-config.sh` | G2+G4 | `gate-registry.tsv` 第 20 行（injectable）；`.github/workflows/ci.yml` 有跑点；`.neotrix/task-index.json` 第 79 条可被 `nt_find` 检索 |
 | `scripts/probes/check-agent-config.sh` | 非空性 | 2 处注入实测见 §6 |
 | `scripts/artifact-chain-baseline.txt` | 棘轮基线 | 66 件存量，**不追溯** |
 

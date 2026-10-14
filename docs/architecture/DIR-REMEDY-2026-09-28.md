@@ -12,7 +12,7 @@
 
 三个可测的事实：
 
-1. **`neotrix-core/src/neotrix/` 是一棵嵌在 core 内部的、**不参与 L0–L6 分层**的第二棵 NeoTrix。** 129 文件 / 43,834 行，占 core 的 **约 9%**。`scripts/check-layer-deps.sh` 的 `SRC="neotrix-core/src"` 扫得到路径，但**它的规则只对 `l*_` 目录生效** ⇒ 这棵树**完全逃过分层门**。
+1. **`neotrix-core/src/neotrix/` 是一棵嵌在 core 内部的、**不参与 L0–L6 分层**的第二棵 NeoTrix。** 129 文件 / 43,834 行，占 core 的 **约 9%**。`plugins/scripts/check-layer-deps.sh` 的 `SRC="neotrix-core/src"` 扫得到路径，但**它的规则只对 `l*_` 目录生效** ⇒ 这棵树**完全逃过分层门**。
 2. **它是活的。** `nt_crystal_core`（52 文件 / 21,134 行）被 L1 **6 个文件**消费，`nt_jev`（14 文件 / 4,312 行）被 `nt_crystal_core` **5 个文件**消费。
 3. **新能力进来时被吸进这棵树，不是吸进分层树。** 因为它是**上一轮吸收的落点**（`nt_jev` / `nt_file_ability` / `nt_crystal_core` 都是吸收产物），而 L 层是**旧有**的。
 
@@ -57,10 +57,10 @@ neotrix-core/src/neotrix/          129 files   43,834 lines
 ### 2.3 分层门测不到它
 
 ```bash
-$ grep -n 'SRC=' scripts/check-layer-deps.sh
+$ grep -n 'SRC=' plugins/scripts/check-layer-deps.sh
 30:SRC="neotrix-core/src"
 # 规则只解析 l0_substrate..l6_meta —— neotrix/ 不匹配任何分支
-$ bash scripts/check-layer-deps.sh
+$ bash plugins/scripts/check-layer-deps.sh
 violation sites: 84   baseline entries: 92   resolved: 8
 PASS: 0 new violation(s); 84 known/recorded.
 ```
@@ -127,8 +127,8 @@ neotrix-core/src/l0_substrate/nt_core_platform/health.rs
 
 | # | 动作 | 验收 |
 |---|---|---|
-| 1 | **`check-layer-deps.sh` 扩到 `neotrix/`** —— 给第二棵树一个**显式的层归属声明**（见 P1 的 `layer_of` 映射），先入基线 | `bash scripts/check-layer-deps.sh --strict` 仍 **PASS 0 new** |
-| 2 | **加 `scripts/check-naming.sh`** —— 检查 `nt_` 前缀规约，先**报告不阻塞**，打印当前 1,644 的真实数字 | 输出与 §2.4 实测一致 |
+| 1 | **`check-layer-deps.sh` 扩到 `neotrix/`** —— 给第二棵树一个**显式的层归属声明**（见 P1 的 `layer_of` 映射），先入基线 | `bash plugins/scripts/check-layer-deps.sh --strict` 仍 **PASS 0 new** |
+| 2 | **加 `plugins/scripts/check-naming.sh`** —— 检查 `nt_` 前缀规约，先**报告不阻塞**，打印当前 1,644 的真实数字 | 输出与 §2.4 实测一致 |
 | 3 | **建 `docs/architecture/OWNERSHIP.md`（唯一裁决表）** —— 每个「重复类型/多棵树」一条：真典 / 投影 / 待裁 | 见 P2 |
 
 **为什么先做这个**：门是**唯一**能让目录结构对文档说话的东西。
@@ -231,10 +231,10 @@ P0 建门（1 天）
 
 ```bash
 # P0-1：第二棵树被分层门覆盖，且不新增违规
-bash scripts/check-layer-deps.sh --strict            # 期望 PASS 0 new
+bash plugins/scripts/check-layer-deps.sh --strict            # 期望 PASS 0 new
 
 # P0-2：命名规约的真实数字可见
-bash scripts/check-naming.sh                          # 期望打印 ~1644
+bash plugins/scripts/check-naming.sh                          # 期望打印 ~1644
 
 # P1：层归属可解析
 python3 -c "import json;d=json.load(open('.neotrix/layer-map.json'));print(len(d),'trees declared')"

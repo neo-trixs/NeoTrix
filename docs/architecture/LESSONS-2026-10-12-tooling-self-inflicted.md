@@ -53,7 +53,7 @@
 
 ## L4 把「登记」当成「已审」：登记制消费者可能根本不读那张表
 
-我按建议把两道新门登记进 `scripts/gate-registry.tsv`。实测：
+我按建议把两道新门登记进 `plugins/scripts/gate-registry.tsv`。实测：
 
 - 元门 `check-gate-satisfiable.sh` 的**发现**口径是 `scripts/check-*.sh` + 字面 `--strict`
   （`:77-82`），再 `bash <gate> --strict` 探测（`:185`）；

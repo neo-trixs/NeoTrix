@@ -163,7 +163,7 @@ F3 | ⭐⭐ **但运行时不消费它** | 全仓 `nt-core-capability-tree` 只�
 
 ### A.1 能力树在启动时是**空的**——因为 8 个节点生产者**零生产调用方**
 
-实测（`scripts/check-ext-wiring.py` 基线，209 个注册 API 中 50 个零调用）
+实测（`plugins/scripts/check-ext-wiring.py` 基线，209 个注册 API 中 50 个零调用）
 筛出这 8 个**能力节点生产者**，它们的签名一致：
 
 ```rust

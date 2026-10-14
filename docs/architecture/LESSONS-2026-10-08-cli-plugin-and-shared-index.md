@@ -147,7 +147,7 @@ freebuff 的 `settings.json` 里 `adsEnabled: false`，`/gravity disable ads`
 ## ⭐ L9 `git commit --only` **挡不住**别人把你扫进他的 commit
 
 我按 AGENTS.md §1 用 `git add <4 个新文件> && git commit --only <12 个文件>` 提交，
-结果 **11 个进了 `8774ed2f`**；缺的那个 `scripts/gate-registry.tsv`，
+结果 **11 个进了 `8774ed2f`**；缺的那个 `plugins/scripts/gate-registry.tsv`，
 `git log -S` 显示**我加的那一行早在 `c8b55e54` 里了** ——
 而那条 commit 的题是 `fix(gate): check-naming 从「恒红且默认报绿」改为递减棘轮`，
 **是另一个窗口关于另一个主题的提交**。

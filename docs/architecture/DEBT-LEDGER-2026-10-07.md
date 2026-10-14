@@ -8,7 +8,7 @@
 
 | 项 | 实测值 | 门/工具 |
 |---|---|---|
-| `check-unwrap` NEW | ⭐ **0** —— `--strict` **首次全绿**（`PASS: 0 new violation(s); 514 known`） | `bash scripts/check-unwrap.sh --strict` |
+| `check-unwrap` NEW | ⭐ **0** —— `--strict` **首次全绿**（`PASS: 0 new violation(s); 514 known`） | `bash plugins/scripts/check-unwrap.sh --strict` |
 | `check-unwrap` 存量 | **514** 站点，全部记账在 `scripts/unwrap-baseline.txt`（**基线已瘦身 705 → 514**） | 同上 |
 | 死配置待判定 | **184**（bool 133 + numeric 51） | `python3 scripts/ops/nt_dead_flag.py --root . --types {bool,numeric}` |
 | 死配置「未接线规格」 | ⭐ **0**（bool 与 numeric **均归零**） | 同上 |
@@ -17,7 +17,7 @@
 | 能力未接线 | **3 / 5** DeclaredOnly + **1 / 5** Scaffold | `market.rs` 的 `executability` |
 | `check-executor-registry` | **RC=0** | 本会话新建 |
 | 元门 | 未登记 **0** · ⛔ **恒红 1** · 探针失败 **0** · 门总数 **23** | `check-gate-satisfiable.sh --strict` |
-| ⭐ `check-fake-signal` | findings **22**（R1 11 / R2 2 / R3 3 / R4 6）· baseline 记账 · `--strict` RC=0 · 探针 **4/4** | `bash scripts/check-fake-signal.sh --strict` |
+| ⭐ `check-fake-signal` | findings **22**（R1 11 / R2 2 / R3 3 / R4 6）· baseline 记账 · `--strict` RC=0 · 探针 **4/4** | `bash plugins/scripts/check-fake-signal.sh --strict` |
 
 ## ⭐ D1 —— unwrap/expect 债务：**已清零**（`check-unwrap --strict` 首次全绿）
 

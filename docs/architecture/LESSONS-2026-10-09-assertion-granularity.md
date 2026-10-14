@@ -153,7 +153,7 @@ v1/v2 都表现为**同一个症状**：漏报（只少不多）⇒ 报出来的
 1. **本清单并入** `RUST-STANDARDS.md §17`（与 §17.9/§17.10 同体例）——
    收尾时人一定会翻标准文档，**不一定会翻 LESSONS 档**。
 2. 待办：把 11 档 LESSONS 的**规则行**抽成一张索引表，挂在
-   `nt_find.py` 的意图索引里（`python3 scripts/ops/nt_find.py 翻车` 应能召回）。
+   `nt_find.py` 的意图索引里（`python3 plugins/scripts/ops/nt_find.py 翻车` 应能召回）。
 3. 更根本：把 R-GRAN-1/3 的判据做成**可执行检查**（如：断言文档中数量时
    自动复跑并比对），而不是靠人自觉。
 

@@ -18,8 +18,8 @@
 
 | # | 缺陷 | 判据（实测退出码） | 位置 |
 |---|---|---|---|
-| ~~**D1**~~ | ✅ **已修**（`4247b260`）**5 处静默失败**：丢弃的 `Result` 无任何观察通道 | `bash scripts/check-silent-failure.sh --strict` ⇒ **RC=1**，`FAIL: 5 new` | `nt_core_event_bus.rs:154`（`writeln!` 结果被弃）· `nt_media/streaming/pipeline.rs:252`（`OpenOptions::open` 结果被弃）· `osint/mod.rs:1182`、`handlers_consciousness/nt_audit.rs:369`、`nt_event_bus.rs:76`（`kb.kv_set` 结果被弃） |
-| ~~**D2**~~ | ✅ **已降级为 warn**（`4247b260`）**19 个能力清单描述漂移** + 26 warn | `bash scripts/check-capability-manifests.sh --strict` ⇒ **RC=1**，`checked=24 fails=19` | `skills/index.json` 与各 skill 文件的 `description` 不一致（如 `architecture-auditor/diagnose`：index 16 字符 vs 文件 95 字符） |
+| ~~**D1**~~ | ✅ **已修**（`4247b260`）**5 处静默失败**：丢弃的 `Result` 无任何观察通道 | `bash plugins/scripts/check-silent-failure.sh --strict` ⇒ **RC=1**，`FAIL: 5 new` | `nt_core_event_bus.rs:154`（`writeln!` 结果被弃）· `nt_media/streaming/pipeline.rs:252`（`OpenOptions::open` 结果被弃）· `osint/mod.rs:1182`、`handlers_consciousness/nt_audit.rs:369`、`nt_event_bus.rs:76`（`kb.kv_set` 结果被弃） |
+| ~~**D2**~~ | ✅ **已降级为 warn**（`4247b260`）**19 个能力清单描述漂移** + 26 warn | `bash plugins/scripts/check-capability-manifests.sh --strict` ⇒ **RC=1**，`checked=24 fails=19` | `skills/index.json` 与各 skill 文件的 `description` 不一致（如 `architecture-auditor/diagnose`：index 16 字符 vs 文件 95 字符） |
 
 ⚠️ **D1 的要害不是「有 5 处没处理 Result」**，而是：`kv_set`/`writeln!` 的失败
 意味着「证据没写进去」而调用方**以为写成功了** ⇒ 与本仓反复治的
@@ -29,9 +29,9 @@
 
 ## 2. 🟠 未接线（代码不在编译树上，**绿测试给未编译代码背书**）
 
-`bash scripts/check-orphan-dirs.sh --strict` ⇒ **RC=0，新增 0**，
+`bash plugins/scripts/check-orphan-dirs.sh --strict` ⇒ **RC=0，新增 0**，
 但基线里仍有 **15 个目录 / 63 个 `.rs`**（基线共 29 条，见
-`scripts/orphan-dir-baseline.txt`）。抽样：
+`plugins/scripts/orphan-dir-baseline.txt`）。抽样：
 
 | 目录 | `.rs` 数 |
 |---|---:|

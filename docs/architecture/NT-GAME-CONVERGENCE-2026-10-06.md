@@ -216,7 +216,7 @@ Rust 只送逻辑位置。这是 1,563 → 124 B 的核心原因。
 **多降** ⇒ 连带删掉了本该保留的活资产测试；
 **编译不过** ⇒ 消费者表有洞。
 
-基线用本仓既有的 `scripts/check-test-baseline.sh`（只读模式）取，
+基线用本仓既有的 `plugins/scripts/check-test-baseline.sh`（只读模式）取，
 ⛔ **不要手改** `scripts/test-failures-baseline.txt`。
 
 ---

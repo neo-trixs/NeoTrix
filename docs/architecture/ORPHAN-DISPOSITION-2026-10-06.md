@@ -1,6 +1,6 @@
 # 孤儿目录处置表 —— 2026-10-06（O-1 ~ O-13）
 
-> 判据权威：`python3 scripts/ops/nt_orphan_dir.py`（已修 `#[path]` 假阳性）。
+> 判据权威：`python3 plugins/scripts/ops/nt_orphan_dir.py`（已修 `#[path]` 假阳性）。
 > 能力差集：对每个孤儿，扫其 `pub struct/enum/trait`，逐个在**真实编译树**
 > （排除全部孤儿目录）里找同名实现 ⇒ 得到「独有类型数」。
 > 格式：M-14「限制四段式」—— 保留项 / 保留理由 / 不接线理由 / 复活触发。

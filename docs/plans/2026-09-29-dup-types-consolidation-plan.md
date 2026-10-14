@@ -90,7 +90,7 @@ python3 scripts/ops/nt_locate.py --component <类型名>
 ## 取数入口
 
 ```sh
-python3 scripts/ops/nt_topology.py          # 维度 5.4，含 147 组逐处位置
+python3 plugins/scripts/ops/nt_topology.py          # 维度 5.4，含 147 组逐处位置
 ```
 
 ---
@@ -108,8 +108,8 @@ python3 scripts/ops/nt_topology.py          # 维度 5.4，含 147 组逐处位�
 Run:
 ```sh
 cargo check -p neotrix --lib -j4 2>&1 | tail -2
-bash scripts/check-layer-deps.sh --strict 2>&1 | tail -3
-bash scripts/check-unwrap.sh --strict; echo "rc=$?"
+bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -3
+bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
 ```
 Expected: `Finished` 0 error · layer-deps `0 new violation(s); 8 known` · unwrap `rc=0`
 
@@ -117,7 +117,7 @@ Expected: `Finished` 0 error · layer-deps `0 new violation(s); 8 known` · unwr
 
 Run:
 ```sh
-python3 scripts/ops/nt_topology.py >/dev/null && \
+python3 plugins/scripts/ops/nt_topology.py >/dev/null && \
   grep -A4 '真同构组' docs/architecture/CODE-TOPOLOGY.md | head -4
 ```
 Expected: 147 组 / 174 可归并
@@ -193,8 +193,8 @@ Expected: PASS
 
 ```sh
 cargo check -p neotrix --lib -j4 2>&1 | tail -2
-bash scripts/check-layer-deps.sh --strict 2>&1 | tail -2
-bash scripts/check-unwrap.sh --strict; echo "rc=$?"
+bash plugins/scripts/check-layer-deps.sh --strict 2>&1 | tail -2
+bash plugins/scripts/check-unwrap.sh --strict; echo "rc=$?"
 ```
 Expected: `Finished` · `0 new` · `rc=0`
 
@@ -209,7 +209,7 @@ git commit -m "refactor(l3): 归并 ThreatLevel 4→1（147 组真同构 T1 首�
 **Step 7: 重新生成索引**
 
 ```sh
-python3 scripts/ops/nt_mapgen.py && python3 scripts/ops/nt_topology.py
+python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py
 git add docs/architecture/CODE-TOPOLOGY.md
 git commit -m "docs(map): 归并后刷新拓扑"
 ```
@@ -299,10 +299,10 @@ PY
 ```sh
 cargo check -p neotrix --lib -j4        # 禁默认 -j10（16G 机 OOM，见 NTS-D01）
 cargo check -p neotrix-types -j4         # T3 涉及
-bash scripts/check-layer-deps.sh --strict
-bash scripts/check-unwrap.sh --strict
+bash plugins/scripts/check-layer-deps.sh --strict
+bash plugins/scripts/check-unwrap.sh --strict
 bash scripts/check-fresh-build.sh --full # 干净检出仍能构建
-python3 scripts/ops/nt_mapgen.py && python3 scripts/ops/nt_topology.py
+python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py
 ```
 
 # 不要做的事

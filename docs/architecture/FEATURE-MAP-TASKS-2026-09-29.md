@@ -279,11 +279,11 @@ git worktree add --detach /tmp/ntx HEAD
 
 ```bash
 bash scripts/check-ci-refs.sh --strict; echo $?                      # 0
-bash scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'            # UNDECLARED:0 UNREACHABLE:0
+bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'            # UNDECLARED:0 UNREACHABLE:0
 grep -rn "pub struct CapabilityRegistry" neotrix-core/src crates | wc -l   # 1
 grep -rn "pub struct ToolRegistry" neotrix-core/src crates | wc -l         # 3
 grep -rn "pub struct SkillRegistry" neotrix-core/src crates | wc -l        # 4
-grep -vc '^#' scripts/layer-deps-baseline.txt                            # 101
+grep -vc '^#' plugins/scripts/layer-deps-baseline.txt                            # 101
 wc -c scripts/test-failures-baseline.txt                                 # 0  ← N-3
 grep -c "protocolVersion" neotrix-core/src/agent.rs                      # 0  ← 5.2
 md5 -q .neotrix/capability_registry.json .neotrix/capability_overrides.json  # 相同 ⇒ overlay 从未分叉

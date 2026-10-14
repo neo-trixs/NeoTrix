@@ -80,8 +80,8 @@ WARN: declared tree missing: neotrix-core/src/neotrix/proxy_daemon_wrapper (trie
 **实测该 WARN 不影响门结论**（非手推，见 §3）：脚本走 `continue`，不进违规账本。
 
 ```
-$ bash scripts/check-layer-deps.sh        → exit 0
-$ bash scripts/check-layer-deps.sh --strict → exit 0
+$ bash plugins/scripts/check-layer-deps.sh        → exit 0
+$ bash plugins/scripts/check-layer-deps.sh --strict → exit 0
 violation sites: 10   baseline entries: 10
 PASS: 0 new violation(s); 10 known/recorded.
 ```
@@ -94,7 +94,7 @@ PASS: 0 new violation(s); 10 known/recorded.
 
 ### 2.1 该改动确为生成器产出（非手改）
 
-我重跑 `python3 scripts/ops/nt_topology.py`（注意：**它不认 `--help`，会直接重写文件**），
+我重跑 `python3 plugins/scripts/ops/nt_topology.py`（注意：**它不认 `--help`，会直接重写文件**），
 产出与原有未提交改动**逐字节一致**（同为 7 增 7 删）⇒ 证明这份脏改动就是生成器真实输出。
 
 ### 2.2 「129」与磁盘 128 的差异 —— 已解释，非错误

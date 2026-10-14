@@ -27,8 +27,8 @@
 
 | 文件 | 改动 |
 |---|---|
-| `scripts/check-layout.sh` | `ALLOW_DIRS` 加 `apps\|源码\|桌面 App（tauri.conf.json + frontend/ + icons/）` |
-| `scripts/check-layout.sh` | `RESIDUAL_KNOWN` 上方注释记录本次反转，并指回本文件 |
+| `plugins/scripts/check-layout.sh` | `ALLOW_DIRS` 加 `apps\|源码\|桌面 App（tauri.conf.json + frontend/ + icons/）` |
+| `plugins/scripts/check-layout.sh` | `RESIDUAL_KNOWN` 上方注释记录本次反转，并指回本文件 |
 | `CONTRIBUTING.md` | 「移除了本仓的 `apps/neobot-desktop`」需改为「已回流」 |
 | 本文件 | 决策唯一理由出处 |
 
@@ -64,9 +64,9 @@
 ### 事实（读源码核实，非印象）
 | 门 | 扫描根 | 覆盖 `apps/`？ |
 |---|---|---|
-| `scripts/check-unwrap.sh` | `os.walk(".")`，`SKIP` 只含 target/.git/models/node_modules/.worktrees | ✅ **是**（全仓门） |
-| `scripts/check-silent-failure.sh` | `ROOTS = ["neotrix-core/src"] + crates/*/src` | ❌ 否 |
-| `scripts/check-truth-surface.sh` | `SCAN_ROOTS = "neotrix-core/src crates"` | ❌ 否 |
+| `plugins/scripts/check-unwrap.sh` | `os.walk(".")`，`SKIP` 只含 target/.git/models/node_modules/.worktrees | ✅ **是**（全仓门） |
+| `plugins/scripts/check-silent-failure.sh` | `ROOTS = ["neotrix-core/src"] + crates/*/src` | ❌ 否 |
+| `plugins/scripts/check-truth-surface.sh` | `SCAN_ROOTS = "neotrix-core/src crates"` | ❌ 否 |
 
 ⇒ **不是「两个门不一致」，是两档策略**：core+crates 是「已治理区」，
 `check-unwrap.sh` 是**唯一的全仓门**。
