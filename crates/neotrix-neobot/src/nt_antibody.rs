@@ -466,6 +466,80 @@ pub fn select_exportable<'a>(gate: &ReviewGate, entries: &'a [MemoryEntry]) -> V
         .collect()
 }
 
+/// 门集合行（T6 残留：ReviewGate 落盘形态；`held` 待审亦持久化 ——
+/// 重启丢待审队列等于丢审查工作量）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateRow {
+    pub fingerprint: String,
+    pub verdict: GateVerdict,
+}
+
+/// 行裁决（落库字面三取一；读到第四种整批拒收，与 ClaimRowState 同律）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GateVerdict {
+    Allowed,
+    Rejected,
+    Held,
+}
+
+impl GateVerdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GateVerdict::Allowed => "allowed",
+            GateVerdict::Rejected => "rejected",
+            GateVerdict::Held => "held",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "allowed" => Some(GateVerdict::Allowed),
+            "rejected" => Some(GateVerdict::Rejected),
+            "held" => Some(GateVerdict::Held),
+            _ => None,
+        }
+    }
+}
+
+impl ReviewGate {
+    /// 全量快照（按指纹排序，调用方 diff 稳定）。
+    pub fn snapshot(&self) -> Vec<GateRow> {
+        let mut rows = Vec::with_capacity(
+            self.allowed.len() + self.rejected.len() + self.held.len(),
+        );
+        for fp in &self.allowed {
+            rows.push(GateRow { fingerprint: fp.clone(), verdict: GateVerdict::Allowed });
+        }
+        for fp in &self.rejected {
+            rows.push(GateRow { fingerprint: fp.clone(), verdict: GateVerdict::Rejected });
+        }
+        for fp in &self.held {
+            rows.push(GateRow { fingerprint: fp.clone(), verdict: GateVerdict::Held });
+        }
+        rows.sort_by(|a, b| a.fingerprint.cmp(&b.fingerprint));
+        rows
+    }
+
+    /// 从行集恢复（非法裁决整批拒收 fail-closed）。
+    pub fn restore(rows: &[GateRow]) -> Self {
+        let mut gate = Self::new();
+        for row in rows {
+            match row.verdict {
+                GateVerdict::Allowed => {
+                    gate.allowed.insert(row.fingerprint.clone());
+                }
+                GateVerdict::Rejected => {
+                    gate.rejected.insert(row.fingerprint.clone());
+                }
+                GateVerdict::Held => {
+                    gate.held.insert(row.fingerprint.clone());
+                }
+            }
+        }
+        gate
+    }
+}
+
 // ============================================================================
 // §5 通知配额：一次工具调用至多一条，一轮至多三条（豁免不计）
 // ============================================================================

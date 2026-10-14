@@ -377,6 +377,9 @@ impl NeobotStore {
                 fingerprint TEXT PRIMARY KEY, owner TEXT NOT NULL,
                 state TEXT NOT NULL, fix TEXT,
                 updated_at TEXT NOT NULL);
+              CREATE TABLE IF NOT EXISTS review_gate(
+                fingerprint TEXT PRIMARY KEY, verdict TEXT NOT NULL,
+                updated_at TEXT NOT NULL);
               CREATE TABLE IF NOT EXISTS run_facts(
                 task_id TEXT PRIMARY KEY, engine TEXT NOT NULL,
                 model TEXT NOT NULL DEFAULT '',

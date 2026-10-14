@@ -2,11 +2,12 @@
 //!
 //! 内存 `ClaimBook` 随进程死亡；gateway 与 neocli/ACP worker 同库不同进程时，
 //! fix 必须经 SQLite 中转。本文件只做行集整存整取（save 整表 REPLACE，load
-//! 全读）；合并语义（last-write-wins？认领冲突？）不在此做 —— 调用方（gateway
-//! 启动期）先 load 再 restore，写回整快照。并发写冲突随后再立票。
+//! 全读）。并发语义判死：**后写赢**（同指纹后来居上；认领冲突不合并、不报错 ——
+//! 认领是"谁在诊"的软状态，错方向的代价只是一次重复诊断，
+//! 为它加锁/版本号的复杂度不值。调用方（gateway 启动期）先 load 再 restore。）
 
 use super::NeobotStore;
-use crate::nt_antibody::{ClaimRow, ClaimRowState};
+use crate::nt_antibody::{ClaimRow, ClaimRowState, GateRow, GateVerdict};
 use crate::nt_error::NtBotError;
 use rusqlite::params;
 
@@ -60,6 +61,45 @@ impl NeobotStore {
                 state,
                 fix,
             });
+        }
+        Ok(out)
+    }
+
+    /// 整存门集合快照（幂等 REPLACE；与 claims 同并发语义：后写赢，见模块头）。
+    pub fn save_review_gate(&self, rows: &[GateRow]) -> Result<(), NtBotError> {
+        for row in rows {
+            self.conn.execute(
+                "INSERT INTO review_gate(fingerprint,verdict,updated_at)
+                 VALUES(?1,?2,?3)
+                 ON CONFLICT(fingerprint) DO UPDATE SET
+                   verdict=excluded.verdict, updated_at=excluded.updated_at",
+                params![
+                    row.fingerprint,
+                    row.verdict.as_str(),
+                    chrono::Utc::now().to_rfc3339(),
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// 全读门集合（未知裁决整批拒收）。
+    pub fn load_review_gate(&self) -> Result<Vec<GateRow>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT fingerprint,verdict FROM review_gate ORDER BY fingerprint",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (fingerprint, verdict_raw) = row?;
+            let verdict = GateVerdict::parse(&verdict_raw).ok_or_else(|| {
+                rusqlite::Error::InvalidColumnName(format!(
+                    "antibody: unknown gate verdict {verdict_raw:?}"
+                ))
+            })?;
+            out.push(GateRow { fingerprint, verdict });
         }
         Ok(out)
     }
@@ -123,5 +163,54 @@ mod tests {
             )
             .expect("inject");
         assert!(store.load_claims().is_err());
+    }
+
+    /// T6 残留守门：门集合三态 save→load→restore 全链不变 + 未知裁决拒收。
+    /// 变异：save 丢一集 ⇒ restore 后可见性翻转红；parse 恒 None ⇒ 全红。
+    #[test]
+    fn review_gate_survives_restart() {
+        use crate::nt_antibody::ReviewGate;
+        let store = NeobotStore::open(":memory:").expect("open");
+        let mut gate = ReviewGate::new();
+        let entry = |fp: &str| crate::nt_antibody::MemoryEntry {
+            fingerprint: fp.to_owned(),
+            title: fp.to_owned(),
+            fix: Some("fix".to_owned()),
+            wontfix: false,
+            trust: crate::nt_antibody::EntryTrust::Imported,
+        };
+        gate.import(&entry("fp-held"));
+        gate.allow("fp-allowed");
+        gate.reject("fp-rejected");
+        store.save_review_gate(&gate.snapshot()).expect("save");
+        drop(gate);
+        let rows = store.load_review_gate().expect("load");
+        assert_eq!(rows.len(), 3, "三态各一行：{rows:?}");
+        let reborn = ReviewGate::restore(&rows);
+        // 允许的可见、待审与拒绝的不可见（外来件）。
+        assert!(reborn.visible_fix(&entry("fp-allowed")).is_some());
+        assert!(reborn.visible_fix(&entry("fp-held")).is_none());
+        assert!(reborn.visible_fix(&entry("fp-rejected")).is_none());
+        assert!(!reborn.title_visible(&entry("fp-held")));
+        // held 丢行会翻转 exportable（未知件可导，待审件不可导）—— 本断言即其门。
+        let all = vec![entry("fp-held"), entry("fp-allowed"), entry("fp-rejected")];
+        let picked = crate::nt_antibody::select_exportable(&reborn, &all);
+        assert_eq!(picked.len(), 2, "held 不可导，其余可导：{picked:?}");
+        assert!(picked.iter().all(|e| e.fingerprint != "fp-held"));
+    }
+
+    /// 脏裁决 fail-closed。
+    #[test]
+    fn unknown_gate_verdict_is_rejected() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        store
+            .conn
+            .execute(
+                "INSERT INTO review_gate(fingerprint,verdict,updated_at)
+                 VALUES('fp-x','maybe','t')",
+                [],
+            )
+            .expect("inject");
+        assert!(store.load_review_gate().is_err());
     }
 }
