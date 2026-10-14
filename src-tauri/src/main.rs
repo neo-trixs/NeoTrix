@@ -3,8 +3,7 @@
 // verdict 三项：
 // 1. `get_surfaces` 返回真装配结果（与 neobot 启动审计同款输入），前端可渲染；
 // 2. `ping` 走完整 invoke 链路（webview → Rust）；
-// 3. 更新签名验签（ updater_signing ）—— ⛔  parked：依赖 neotrix-core，
-//    其 lib 当前红（他窗 shield 提交），绿了再接。缺这一项 spike 不算全绿。
+// 3. 更新签名验签（ updater_signing ）—— ✅ 已接线（core lib 绿后）。
 #![forbid(unsafe_code)]
 
 /// 装配面 DTO（与 `nt_surface::AssembledSurfaces` 同形，前端直接渲染）。
@@ -25,9 +24,54 @@ fn ping() -> &'static str {
     "pong"
 }
 
+/// 更新器密钥生成（T9-sign 接线）。
+/// 返回 JSON：{key_id, public_key, algorithm, comment}。
+#[tauri::command]
+fn updater_keygen() -> Result<serde_json::Value, String> {
+    let out = neotrix::nt_io::nt_io_desktop::execute_signing(
+        neotrix::nt_io::nt_io_desktop::CliInput {
+            op: neotrix::nt_io::nt_io_desktop::SignOp::Keygen,
+            key: Some(neotrix::nt_io::nt_io_desktop::KeyInput {
+                seed: None,
+                existing: None,
+            }),
+            artifact: None,
+            out_dir: None,
+        },
+    ).map_err(|e| e.to_string())?;
+    serde_json::to_value(&out).map_err(|e| e.to_string())
+}
+
+/// 更新器构件签名（T9-sign 接线）。
+/// 入参 JSON：{artifact_path, version, trusted_comment}。
+/// 返回 JSON：{key_id, public_key, signature}。
+#[tauri::command]
+fn updater_sign(
+    artifact_path: String,
+    version: String,
+    trusted_comment: String,
+) -> Result<serde_json::Value, String> {
+    let out = neotrix::nt_io::nt_io_desktop::execute_signing(
+        neotrix::nt_io::nt_io_desktop::CliInput {
+            op: neotrix::nt_io::nt_io_desktop::SignOp::Sign,
+            key: Some(neotrix::nt_io::nt_io_desktop::KeyInput {
+                seed: None,
+                existing: None,
+            }),
+            artifact: Some(neotrix::nt_io::nt_io_desktop::ArtifactInput {
+                path: artifact_path,
+                hash: Some(version.clone()),
+            }),
+            out_dir: None,
+        },
+    ).map_err(|e| e.to_string())?;
+    serde_json::to_value(&out).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_surfaces, ping])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![get_surfaces, ping, updater_keygen, updater_sign])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
 }

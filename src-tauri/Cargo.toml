@@ -9,8 +9,10 @@ license = "MIT"
 [workspace]
 
 [dependencies]
+neotrix = { path = "../neotrix-core", features = ["desktop"] }
 neotrix-neobot = { path = "../crates/neotrix-neobot" }
 tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

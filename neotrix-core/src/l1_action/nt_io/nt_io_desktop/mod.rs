@@ -5,5 +5,5 @@ pub mod updater_signing;
 
 pub use updater_signing::{
     UpdaterSigner, SignOp, KeyPair, PublicKeyInfo, SigningOutput, SignatureData,
-    SigningError, CliInput, CliOutput, execute_signing,
+    SigningError, CliInput, CliOutput, KeyInput, ArtifactInput, execute_signing,
 };

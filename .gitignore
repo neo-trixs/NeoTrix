@@ -377,3 +377,4 @@ apps/neobot-desktop/frontend/dist/
 # sessions/handoff-dialog-spec-20260927.md 的一句散文，**无任何代码消费**。
 # ⇒ 仓 `tauri dev/build` 时自动再生，入库只留陈旧副本。
 apps/neobot-desktop/gen/schemas/
+neotrix-core/config/updater_private.pem

@@ -22,6 +22,17 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": false,
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "endpoints": [],
+      "pubkey": "MCowBQYDK2VwAyEAFLpgROSqeKbUpY/5TpbPgNtOWXw6vDxdQkot2MldSVM=",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
