@@ -111,7 +111,7 @@
 - 选项：① 接到 neocli `usage` 显示（需先确认显示层读哪）；② 标 deprecated 删。**先查显示层再判，不直接删。**
 - 判据：二选一 + 门（`check_tool_entrypoints` 式防复活或防误用）。
 
-## 吸收（本轮）：grok-build ✅ `7123eb984` + round-2 `§5` + round-3 hooks `b41229033`（账 `ABSORPTION-GROK-BUILD-2026-10-14.md`）
+## 吸收（本轮）：grok-build ✅ + opencode ✅ `eb87d334e`（账 `ABSORPTION-OPENCODE-2026-10-14.md`）
 - 信号：27.4k★ / Apache-2.0 双源一致 / 2026-09-29 push / Rust TUI agent（pager/shell/tools/workspace+MCP+sandbox+checkpoints）。
 - 落地：`session/set_model`（G1）+ 方法表面钉死（G2）；Ask 体系 design-only（G3/G4，无消费者）；terminal 维持拒（G5）。
 - 未取候选：sandbox / workspace / hooks / sqlite-journal / compaction-transcript（下轮先查重）。
@@ -133,6 +133,8 @@
 3. **spike verdict 标准**：建议三段门——①二进制健康（已证：存活/干净 kill/零错文）；②显示点亮（有屏机跑一次 `ping`+`get_surfaces`）；③更新签名（core 绿 + publisher keypair 进 keyvault + `tauri.conf.json` 加 updater 段）。要的：认三段或删段。
 4. **一手 key / 自建端点**：中继抖 + 小模型 tool-loop 病理（T7 轮烧 17k 不收尾）。A. 一手 key（crystal.toml 同管道纪律）；B. 自建端点（工程周）。推荐 A 先行。要的：key 或批 B。
 5. **T5/T6 skill 确认**：仓内无痕（plugins/skills 无相关、external-absorption 本检出不存在）。要的：指位置或贴内容。
+6. **改名**：neocli→neocode ✅ `d538588fe`（二进制+crate+标识符+兼容三件套）。
+7. **bash 默认问 + Ask 三态**：opencode 吸收项，行为翻转。串联依赖不可反（Ask 先存在再翻默认，反之 CI 悬挂）。要的：批改则开工，否则维持现状。
 
 ## 他窗 WIP（不动，只盯）
 
