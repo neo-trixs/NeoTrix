@@ -271,6 +271,144 @@ fn export_to_otel(kind: &str, is_error: bool, duration_ms: u64) {
 #[inline]
 fn export_to_otel(_kind: &str, _is_error: bool, _duration_ms: u64) {}
 
+/// OTLP 上报装配（2026-10-14，B2：桌面可观测，不自建上报）。
+/// 约定：进程启动、任何 `record()` 之前调用一次。
+/// 为什么必须在 record() 之前：`export_to_otel` 的 meter 句柄是 `LazyLock`
+/// 静态量，首次 record() 即与当时的 global provider 绑定；后装的 provider
+/// 对已绑定的句柄不生效（静默不生效 —— 故本函数幂等，且必须早调）。
+/// - 未设 `OTEL_EXPORTER_OTLP_ENDPOINT` ⇒ `Ok("disabled…")`，本地 store 照常
+///   （未配置不是故障，不 Err；但返回值明示降级，不静默）。
+/// - 非 http(s):// ⇒ `Err`（fail-closed：含糊的端点不如不装）。
+/// - 合法 ⇒ 建 exporter + PeriodicReader + SdkMeterProvider 并设为 global。
+/// 另有两个硬约束（2026-10-14 sample 取证实证）：
+/// ① 真正构造前必须在 Tokio runtime 上下文内（async main 启动后）：
+///    provider 构造即向 runtime spawn 后台任务，无 runtime 直接 panic。
+///    此处先探针 `Handle::try_current`，缺席即 `Err`（fail-closed，不赌调用方）。
+///    例外：disabled 路径（未设端点）不碰任何 OTel，无需 runtime。
+/// ② 安装后故意泄漏一片 clone：`SdkMeterProvider` 的 Drop 会做同步停机握手
+///    （等后台 worker 回执），单线程 runtime 下与 worker 互等形成死锁，
+///    且进程退出时 global Arc 析构同样会触发该握手（运行时已死 ⇒ 退出挂起）。
+///    进程级单例泄漏一片可忽略不计，换来"永不执行停机握手"。
+#[cfg(feature = "telemetry")]
+pub fn init_otel_from_env() -> Result<String, String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static INIT: AtomicBool = AtomicBool::new(false);
+    if INIT.swap(true, Ordering::SeqCst) {
+        return Ok("already-initialized".to_string());
+    }
+    let release = |msg: String| {
+        INIT.store(false, Ordering::SeqCst);
+        msg
+    };
+    let endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    if endpoint.is_empty() {
+        INIT.store(false, Ordering::SeqCst);
+        return Ok(
+            "disabled: OTEL_EXPORTER_OTLP_ENDPOINT unset; local store only".to_string(),
+        );
+    }
+    // 注：disabled 路径在上刻意不查 runtime —— 未配置时不碰任何 OTel，
+    // 无 runtime 也安全（且 missing_env 测试以此证明）。
+    // 真正构造前才需要 runtime（provider 构造即向 runtime spawn 后台任务）。
+    if tokio::runtime::Handle::try_current().is_err() {
+        return Err(release(
+            "otel init requires a Tokio runtime context (call after async boot)".to_string(),
+        ));
+    }
+    if !(endpoint.starts_with("http://") || endpoint.starts_with("https://")) {
+        return Err(release(format!("refusing non-http OTLP endpoint: {endpoint}")));
+    }
+    let provider = build_otel_provider(&endpoint).map_err(release)?;
+    // 故意泄漏一片 clone：见本函数文档约束 ②（停机握手死锁/退出挂起）。
+    // SdkMeterProvider 是 Clone（内为 Arc），泄漏成本为一个 Arc。
+    std::mem::forget(provider.clone());
+    opentelemetry::global::set_meter_provider(provider);
+    Ok(format!("enabled: {endpoint}"))
+}
+
+/// OTLP provider 构造（B2）：exporter → PeriodicReader(60s) → provider。
+/// 与 `init_otel_from_env` 分离的唯一理由是可测性 —— 测试只建不装，
+/// 不污染 global（各测试进程的 global provider 是共享的）。
+#[cfg(feature = "telemetry")]
+fn build_otel_provider(
+    endpoint: &str,
+) -> Result<opentelemetry_sdk::metrics::SdkMeterProvider, String> {
+    use opentelemetry_otlp::WithExportConfig;
+    use std::time::Duration;
+    let exporter = opentelemetry_otlp::MetricExporter::builder()
+        .with_tonic()
+        .with_endpoint(endpoint.to_string())
+        .with_protocol(opentelemetry_otlp::Protocol::Grpc)
+        .with_timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|e| format!("otlp exporter: {e}"))?;
+    let reader = opentelemetry_sdk::metrics::PeriodicReader::builder(
+        exporter,
+        opentelemetry_sdk::runtime::Tokio,
+    )
+    .with_interval(Duration::from_secs(60))
+    .build();
+    let p = opentelemetry_sdk::metrics::SdkMeterProvider::builder()
+        .with_reader(reader)
+        .with_resource(opentelemetry_sdk::Resource::new(vec![
+            opentelemetry::KeyValue::new("service.name", "neotrix"),
+        ]))
+        .build();
+    Ok(p)
+}
+
+#[cfg(all(test, feature = "telemetry"))]
+mod otel_init_tests {
+    // B2 非空门证明。⚠️ 三测试共享进程 env：串行锁防交叉污染
+    //（nextest 同进程多线程跑 lib 测试，无锁必 flaky）。
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn missing_env_is_disabled_not_error() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::remove_var("OTEL_EXPORTER_OTLP_ENDPOINT");
+        let r = super::init_otel_from_env().expect("缺 env 必须是 Ok(disabled)");
+        assert!(r.starts_with("disabled"), "got {r}");
+    }
+
+    #[test]
+    fn init_without_runtime_is_refused() {
+        // 守卫证明：同步上下文（无 runtime）+ 有端点 ⇒ Err，而非 panic。
+        // （provider 构造即 spawn，无 runtime 会直接 panic —— 必须先拦。）
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318/v1/metrics");
+        let r = super::init_otel_from_env();
+        std::env::remove_var("OTEL_EXPORTER_OTLP_ENDPOINT");
+        let e = r.expect_err("无 runtime 必须 fail-closed");
+        assert!(e.contains("Tokio runtime"), "错因：{e}");
+    }
+
+    #[tokio::test]
+    async fn non_http_endpoint_is_refused() {
+        // 注意必须是 tokio::test：有 runtime 才能越过守卫、
+        // 走到 URL 校验——否则即使删掉校验行测试照样过（变异存活）。
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("OTEL_EXPORTER_OTLP_ENDPOINT", "grpc://localhost:4317");
+        let r = super::init_otel_from_env();
+        std::env::remove_var("OTEL_EXPORTER_OTLP_ENDPOINT");
+        let e = r.expect_err("非 http 端点必须 fail-closed");
+        assert!(e.contains("non-http"), "错因：{e}");
+    }
+
+    #[tokio::test]
+    async fn valid_endpoint_builds_provider_without_installing() {
+        // 只建不装：证明构造路径真实可用，且不污染 global provider。
+        // ⛔ 建完必须 forget 不能 drop：SdkMeterProvider 的 Drop 做同步停机握手，
+        // 在单线程 test runtime 下与后台 worker 互等形成死锁（sample 实证，
+        // 2026-10-14）。生产侧由 init_otel_from_env 的泄漏一片覆盖同因。
+        let p = super::build_otel_provider("http://localhost:4318/v1/metrics");
+        assert!(p.is_ok(), "合法端点必须能建：{:?}", p.err());
+        std::mem::forget(p.unwrap());
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlertKind {
     Spike,

@@ -206,3 +206,25 @@ bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
 * 对 H1 基线（13406 run / 13 failed / 38 skipped）：失败 13→0，
   skipped +3 精确对应 3 ignore，run +27 来自他窗新增测试（本批新增 4 fitness
   亦在内）。最慢 `test_full_seal_algorithm2` 149s —— 下一批 T3 候选。
+
+## 20. 实施方案批次（2026-10-14 熔炼建议落地）
+
+* **B1** Bops 审批直出 findings：`ApprovalEngine::record_decision` 同步转
+  `AuditFinding`（Denied=Security/High，Approved=Security/Low），
+  `audit_findings()`/`audit_findings_json()` 供时间线；淘汰与 `audit` 同寿命
+  （同 drain 块）。`neotrix-core/Cargo.toml` 加 `neotrix-audit = { workspace = true }`
+ （path 依赖，零 lockfile  churn）。验证：lib 0 error + 51 approval 测试绿
+  （含 B1 一一对应非空门）。
+* **N1** `test_full_seal_algorithm2`（149s）`#[ignore]` → T3（纯计算密集）。
+* **N2/G1** `plugins/scripts/ops/nt_new_gate_checklist.md`：L8 三问 + 出生证明
+  （`--selftest` 双态 + 变异证据）+ R-GRAN + 签字行格式。
+* **N3** `rkyv-storage` 的 `dep:memmap2` 加 R-P1-blocked 注释（占位不断供）。
+* **C1/C2** `--parity badformat` ⇒ exit 2 + 精确报错（fail-closed 实证，
+  取 rc 时禁管道——L11）；`--show` 证明账本已在累积（7 行历史）。
+* **C3** 已在位：`CostTracker::record()` 超预算 Err（有测试），无改动。
+* **B2** `init_otel_from_env()`（见 SMELT）：缺省 disabled/非法 Err/合法安装；
+  sample 取证发现构造后 Drop 即死锁（停机握手 vs 单线程 runtime）⇒
+  测试用 `mem::forget`、生产安装后泄漏一片 clone；另加 `Handle::try_current`
+  守卫防无 runtime panic。4 测试（disabled/无runtime拒/non-http拒/构造可用）。
+* **B3** deferred：待 Neobot UI 审计窗口先定高危清单（避跨窗抢文件）。
+* **N4** deferred：见 §18（待干净树独立窗口）。

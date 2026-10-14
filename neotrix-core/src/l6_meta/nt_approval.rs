@@ -278,6 +278,9 @@ pub struct ApprovalEngine {
     /// 追加式审计轨迹，按时间升序，最老在前。
     audit: Vec<ApprovalAuditEntry>,
     audit_capacity: usize,
+    /// Bops 工单时间线直供（B1）：与 `audit` 严格同寿命同索引，
+    /// 每次 `record_decision` 同步转一份标准 findings schema。
+    audit_findings: Vec<neotrix_audit::AuditFinding>,
 }
 
 impl ApprovalEngine {
@@ -296,6 +299,7 @@ impl ApprovalEngine {
             decided: HashMap::new(),
             audit: Vec::new(),
             audit_capacity: DEFAULT_AUDIT_CAPACITY,
+            audit_findings: Vec::new(),
         }
     }
 
@@ -487,11 +491,48 @@ impl ApprovalEngine {
             decided_at_unix_millis: stamp,
             description: pa.description.clone(),
         });
+        // B1：同步转标准 findings（Bops 时间线直供）。映射语义：
+        // 审批 = 访问控制域 ⇒ Category::Security；Denied（一次拦截）= High，
+        // Approved = Low（放行本身不是风险，风险在被放行的动作内容里，
+        // 由 fn-drift/mirror-scan 类工具另行审计 —— 职责分离，不在此加权）。
+        let finding = {
+            let entry = self.audit.last().expect("just pushed");
+            let (severity, content) = match decision {
+                ApprovalDecision::Denied => (
+                    neotrix_audit::Severity::High,
+                    format!(
+                        "denied action {} by {}: {}",
+                        entry.action_id,
+                        entry.actor,
+                        entry.reason.clone().unwrap_or_default()
+                    ),
+                ),
+                ApprovalDecision::Approved => (
+                    neotrix_audit::Severity::Low,
+                    format!(
+                        "approved action {} by {}: {}",
+                        entry.action_id, entry.actor, entry.description
+                    ),
+                ),
+            };
+            neotrix_audit::AuditFinding {
+                path: format!("approval:{}", entry.action_id),
+                category: neotrix_audit::Category::Security,
+                severity,
+                content,
+                suggestion: String::new(),
+                existing_code: entry.description.clone(),
+                start_line: 0,
+                end_line: 0,
+            }
+        };
+        self.audit_findings.push(finding);
         self.decided.insert(pa.id.clone(), decision);
         if self.audit.len() > self.audit_capacity {
             let drop_n = self.audit.len() - self.audit_capacity;
             let evicted: Vec<String> =
                 self.audit.drain(..drop_n).map(|e| e.action_id).collect();
+            self.audit_findings.drain(..drop_n.min(self.audit_findings.len()));
             for id in evicted {
                 self.decided.remove(&id);
             }
@@ -633,6 +674,18 @@ impl ApprovalEngine {
     /// 全部决策审计，按时间升序。
     pub fn decisions(&self) -> &[ApprovalAuditEntry] {
         &self.audit
+    }
+
+    /// Bops 工单时间线直供（B1）：与 `decisions()` 严格同索引对应的标准
+    /// findings 切片（`neotrix-audit` schema，可直接拼进 findings JSON 流）。
+    pub fn audit_findings(&self) -> &[neotrix_audit::AuditFinding] {
+        &self.audit_findings
+    }
+
+    /// 同上，序列化为 JSON 数组字符串（Bops 时间线入库格式）。
+    /// 失败时返回 `Err` 而非空数组 —— 空数组会被下游读成"无风险"，fail-closed。
+    pub fn audit_findings_json(&self) -> Result<String, String> {
+        serde_json::to_string(&self.audit_findings).map_err(|e| e.to_string())
     }
 
     /// 某 id 的既有决策（`None` = 本引擎内未决策过）。
@@ -883,6 +936,29 @@ mod tests {
         let pa2 = engine.submit(ActionType::FileCreate { path: "/tmp/test2".into() });
         assert!(engine.deny(&pa2.id).is_ok());
         assert_eq!(engine.pending_count(), 0);
+    }
+
+    #[test]
+    fn test_audit_findings_mirror_decisions_b1() {
+        // B1 非空门证明：每次决策必同步产出一份标准 finding，
+        // 与 decisions() 同索引；Denied=High，Approved=Low；JSON 可被下游解析。
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let pa = engine.submit(ActionType::FileWrite { path: "/tmp/a".into(), content_preview: "x".into() });
+        assert!(engine.approve(&pa.id).is_ok());
+        let pa2 = engine.submit(ActionType::FileCreate { path: "/tmp/b".into() });
+        assert!(engine.deny(&pa2.id).is_ok());
+        let ds = engine.decisions();
+        let fs = engine.audit_findings();
+        assert_eq!(ds.len(), 2);
+        assert_eq!(fs.len(), 2, "finding 必须与 decision 一一对应");
+        assert_eq!(fs[0].severity, neotrix_audit::Severity::Low);
+        assert_eq!(fs[1].severity, neotrix_audit::Severity::High);
+        assert!(fs.iter().all(|f| f.category == neotrix_audit::Category::Security));
+        assert_eq!(fs[1].path, format!("approval:{}", ds[1].action_id));
+        let json = engine.audit_findings_json().expect("findings JSON 必须可序列化");
+        let back: Vec<neotrix_audit::AuditFinding> =
+            serde_json::from_str(&json).expect("下游必须能解析");
+        assert_eq!(back.len(), 2);
     }
 
     #[test]

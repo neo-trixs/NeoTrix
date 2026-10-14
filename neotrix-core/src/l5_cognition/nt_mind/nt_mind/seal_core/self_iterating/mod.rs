@@ -264,6 +264,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "T3: 完整 SEAL 双循环约 149s，计算密集非 hermetic 快单元 (N1 2026-10-14; make t3夜跑)"]
     fn test_full_seal_algorithm2() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let _guard = rt.enter();

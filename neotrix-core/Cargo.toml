@@ -113,6 +113,9 @@ nt_core_capability_tree = { workspace = true }
 # neoCLI 纯规则（输入重组/导入幂等/计量/门控，独立可验证，不经过 neobot）
 nt-neocode-rules = { workspace = true }
 neotrix-neobot = { workspace = true }
+# Bops 审批审计直出标准 findings schema（B1，2026-10-14）：ApprovalEngine 每次
+# record_decision 同步转一份 AuditFinding，Bops 工单时间线直接消费 JSON。
+neotrix-audit = { workspace = true }
 nt-computer-cdp = { workspace = true, optional = true }
 thiserror = "1"
 # NTS-C02：库用 thiserror，**二进制用 anyhow + `.context()`**。
@@ -277,6 +280,9 @@ stealth-net = ["dep:chromiumoxide", "dep:nt-computer-cdp"]
 sandbox = ["dep:wasmtime", "dep:agent-sandbox"]
 telemetry = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
 rkyv-storage = ["dep:rkyv", "dep:memmap2"]
+# ⛔ memmap2 仅占位：其文件映射构造全是 `unsafe fn`（0.9.11 实证），与 R-P1
+# `#![forbid(unsafe_code)]` 结构互斥，core 内永不调用。出路是 OUT-OF-LAYER
+# 独立 crate（neotrix-sysctl 先例）。删它之前先确认无他处引用（N3）。
 keyring = ["dep:keyring"]
 anydoc = ["dep:anydoc"]
 simd-vsa = ["dep:holon"]
