@@ -6,15 +6,22 @@
 //!
 //! **能力边界**：
 //! - ✅ 工具注册表 / 目标形态适配 / 可用性探测 / 可分析性裁决
+//! - ✅ 真实探测器（`nt_re_probe`：按 PATH 找可执行文件 ＋ 读版本号，
+//!   超时执行**复用同层** `social_access::probe::run_with_timeout`）
 //! - ❌ 不实现反编译算法（那是 Ghidra/jadx/ILSpy 的事）
-//! - ❌ 不派生进程（探测器由上层注入，见 `nt_re_capability::ReProbeFn`）
 //! - ❌ 不存领域经验库（已有 `experience` 子树，造第二套即平行机制）
+//!
+//! **为什么分两个文件**：`nt_re_capability`（契约，零 I/O 可单测）与
+//! `nt_re_probe`（真实进程派生）分开 ⇒ 契约层的测试**不需要装任何工具**，
+//! CI 上恒绿；真实探测的测试只用 `sh` 这类必然存在的系统工具。
 //!
 //! 熔炼来源与逐源判定见 `nt_re_capability` 模块头的表格（NTS-B10 URL-only）。
 
 pub mod nt_re_capability;
+pub mod nt_re_probe;
 
 pub use nt_re_capability::{
     default_capabilities, Analyzability, ReCapability, ReProbe, ReProbeFn, ReRegistry, ReTarget,
     ReToolKind,
 };
+pub use nt_re_probe::{analyzability_line, probe_report, system_probe};
