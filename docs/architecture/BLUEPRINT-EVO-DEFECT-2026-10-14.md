@@ -3,8 +3,14 @@
 > **关系声明**：本文件与同日他窗 `SMELT-NEOTRIX-NEOBOT-NEOCODE-2026-10-14.md`
 > （N1–N4/B1–B3/C1–C3/G1–G2，EVOLUTION-ARCH 蒸馏）**互补无矛盾**。
 > 为避编号碰撞，本文件条目一律 `AB-` 前缀；引用对方用原编号。
-> 本批 ground：吸收账 `ABSORPTION-OPENCODE-2026-10-14.md` §6–§21
+> 本批 ground：吸收账 `ABSORPTION-OPENCODE-2026-10-14.md` §6–§22
 >（E1–E10、R3/C2/B1、T0、verified-absent×5）。
+>
+> **§0 阅读指南**：各节按写入顺序追加，编号有重复（§13/§15/§16 各出现两次，
+> 皆为同日不同批次的追加 artifact）。**不重排**（已有他窗引用风险为零经查，
+> 但重排 churn 收益为负）：阅读按文件顺序，判据以节内日期行为准；
+> 新节从 §21 起顺排。AGENTS.md 路径迁移（`scripts/`→`plugins/scripts/`）
+> 已同步，本文件命令一律新路径。
 
 ## §1 进化蓝图 · neotrix（内核）
 
@@ -250,3 +256,17 @@
 > codemap 删 scratch 重建 3821→3820 PASS）。审批域现只有一条活路
 > （R-A1–R-A4，见吸收账 §27），后续审批需求一律走 L6 引擎或 turn 门，不开新面。
 > 复活门槛见被删模块原 `mod.rs` 头注（已同步更新）。
+
+## §21 前置修复 sweeping＋遗留统一结论（2026-10-14 晚-8）
+
+> 本轮只核查不新开：全部本人代码已在 HEAD（工作树本域干净），
+> 他窗活跃文件一律只读。结论先行：**无本人待提交物，无新增缺陷项**。
+
+| 核查 | 结果 |
+|---|---|
+| 本人遗留 | 零（R1/C1/threats/help/bridge/agent/漂移/动词表全在 HEAD，可复查；“留置中”表述已随 §16 纠正） |
+| 他窗 `audit/binary_analyzer.rs` +10 头注 | 独立确认双实现格局（审计侧零消费者、生产走 shield 大实现）——与 E2 接地**同构会师**，不碰 |
+| 他窗 `rsi_exam.rs` 大 WIP（VersionHistory/故障定位系） | HOT（10 分钟规则命中），不碰；威胁段契约（我方收据字段）不受影响 |
+| 他窗三处红 | B3/coordinator/star_atlas 仍红（star_atlas 系未跟踪半成品），等修 |
+| AGENTS.md 路径迁移 | `scripts/`→`plugins/scripts/`；本文件命令已是新路径，无需改 |
+| 门/榜单/doctor/T0/配额 | 沿用 §11/§17，无新证据不开新口 |
