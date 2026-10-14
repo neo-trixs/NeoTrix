@@ -381,11 +381,13 @@ fn transcript_message(item: &TranscriptItem) -> serde_json::Value {
                 .tool_calls
                 .iter()
                 .map(|call| {
+                    // GAP-1：转发出用 wire_name（忠实），不用 as_str（坍缩）。
+                    // 未知工具名洗成 "unknown_tool" 即结果变孤儿（M3-a 静默错位）。
                     serde_json::json!({
                         "id": call.id,
                         "type": "function",
                         "function": {
-                            "name": call.name.as_str(),
+                            "name": call.name.wire_name(),
                             "arguments": call.args.to_string(),
                         },
                     })
@@ -1197,6 +1199,37 @@ fn accumulate_tool_calls(
 mod tests {
     use super::{capability_market_ids, decode_tool_call, tool_schemas, HttpEngine, HttpEngineConfig};
     use crate::nt_engine::EngineAdapter;
+
+    /// GAP-1 转发出配平：assistant 调用（未知工具保原名）+ tool 结果 id 对应。
+    /// 变异：转发出改回 `as_str()` ⇒ 名断言红（unknown_tool 孤儿）。
+    #[test]
+    fn transcript_message_keeps_raw_names_and_pairs_results() {
+        use crate::nt_types::{ToolCall, ToolName, TranscriptItem, TranscriptRole};
+        let assistant = TranscriptItem {
+            role: TranscriptRole::Assistant,
+            content: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "c9".into(),
+                name: ToolName::Unknown("dsh_custom_y".into()),
+                args: serde_json::json!({}),
+            }],
+            tool_call_id: None,
+            image: None,
+        };
+        let tool = TranscriptItem {
+            role: TranscriptRole::Tool,
+            content: "ok".into(),
+            tool_calls: Vec::new(),
+            tool_call_id: Some("c9".into()),
+            image: None,
+        };
+        let a = super::transcript_message(&assistant);
+        assert_eq!(a["tool_calls"][0]["id"], "c9");
+        assert_eq!(a["tool_calls"][0]["function"]["name"], "dsh_custom_y");
+        let t = super::transcript_message(&tool);
+        assert_eq!(t["tool_call_id"], "c9");
+        assert_eq!(t["role"], "tool");
+    }
 
     /// T11：env 超时口径（默认 120 / 合法取用 / 上 clamp 600 / 非法回默认）。
     ///

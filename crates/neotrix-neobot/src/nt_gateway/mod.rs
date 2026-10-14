@@ -637,23 +637,17 @@ async fn chat_completions(
 
 /// 把 nth 的 `ToolCall` 映射回 OpenAI `tool_calls` 形状。
 ///
-/// ⚠️ **必须按变体取原名，不能用 `ToolName::as_str()`** —— 对
-///    `Unknown(raw)` 它返回常量 `"unknown_tool"`，会把模型真正要的
-///    工具名丢掉，下游拿到一个不存在的工具去执行。
+/// 名取 `ToolName::wire_name()`（忠实原名；`as_str()` 会把未知洗成
+/// `"unknown_tool"`，下游拿到不存在的工具名 —— GAP-1 同根，单源收敛）。
 fn openai_tool_calls(calls: &[crate::nt_types::ToolCall]) -> Vec<serde_json::Value> {
-    use crate::nt_types::ToolName;
     calls
         .iter()
         .map(|call| {
-            let name = match &call.name {
-                ToolName::Plugin(raw) | ToolName::Unknown(raw) => raw.as_str(),
-                other => other.as_str(),
-            };
             serde_json::json!({
                 "id": call.id,
                 "type": "function",
                 "function": {
-                    "name": name,
+                    "name": call.name.wire_name(),
                     "arguments": if call.args.is_null() {
                         "{}".to_owned()
                     } else {
@@ -1274,6 +1268,58 @@ mod tests {
         }];
         let out = openai_tool_calls(&calls);
         assert_eq!(out[0]["function"]["arguments"], "{}");
+    }
+
+    /// GAP-1 配平锁：DSH 发来的 assistant(tool_calls) + tool(结果) 进解析，
+    /// 调用必须保留（名忠实），结果必须有 `tool_call_id` —— 转发出重组后
+    /// id 一一对应，无孤儿。变异：解析回 `Vec::new()` ⇒ 首断言红；
+    /// `wire_name` 坍缩 ⇒ 名断言红。
+    #[test]
+    fn parse_保留assistant调用与结果配平() {
+        let v = serde_json::json!({"messages":[
+            {"role":"user","content":"查文件"},
+            {"role":"assistant","content":"","tool_calls":[
+                {"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}},
+                {"role":"x","content":""},
+                {"id":"c2","type":"function","function":{"name":"dsh_custom_x","arguments":"{}"}}
+            ]},
+            {"role":"tool","tool_call_id":"c1","content":"hello"},
+            {"role":"tool","tool_call_id":"c2","content":"world"},
+            {"role":"user","content":"继续"}
+        ]});
+        let req = parse_chat_request(&v).expect("必须解析出请求");
+        assert_eq!(req.prompt, "继续");
+        // assistant 行：两个合法调用保留（坏条目 `{"role":"x"}` 整条丢），未知保原名。
+        let calls: Vec<_> = req
+            .history
+            .iter()
+            .filter(|i| matches!(i.role, crate::nt_types::TranscriptRole::Assistant))
+            .flat_map(|i| i.tool_calls.clone())
+            .collect();
+        assert_eq!(calls.len(), 2, "坏条目丢、合法留，实际 {calls:?}");
+        assert_eq!(calls[0].id, "c1");
+        assert_eq!(calls[0].name, crate::nt_types::ToolName::ReadFile);
+        assert_eq!(
+            calls[1].name,
+            crate::nt_types::ToolName::Unknown("dsh_custom_x".into())
+        );
+        // tool 行：结果带 tool_call_id，与调用 id 配平。
+        let result_ids: Vec<_> = req
+            .history
+            .iter()
+            .filter(|i| matches!(i.role, crate::nt_types::TranscriptRole::Tool))
+            .filter_map(|i| i.tool_call_id.clone())
+            .collect();
+        assert_eq!(result_ids, vec!["c1".to_owned(), "c2".to_owned()]);
+        for id in ["c1", "c2"] {
+            assert!(
+                calls.iter().any(|c| c.id == id),
+                "结果 {id} 必须有对应的调用（无孤儿）"
+            );
+        }
+        // 转发出：未知工具名回原名（wire_name），不是 unknown_tool。
+        let out = openai_tool_calls(&calls);
+        assert_eq!(out[1]["function"]["name"], "dsh_custom_x");
     }
 
 /// 成本门必须**真的能拒**（LESSONS-2026-10-07 L8「绿色≠有效」）：
@@ -1898,11 +1944,42 @@ fn message_text(msg: &serde_json::Value) -> String {
 
 /// 把 OpenAI 消息数组解析成 system + 历史 + 末条 prompt。
 ///
-/// ⛔ 历史里的 assistant `tool_calls` **刻意不还原**：nth 侧 `TranscriptItem.tool_calls`
-///   用的是闭合枚举 `ToolName`（`Unknown(raw)` 除外），而 OpenAI 侧的调用名是任意的；
-///   强行还原会让**同一个名字**在两侧含义漂移。故 assistant 的工具调用按其
-///   `content`（通常为空）保留为一条普通 assistant 消息，工具结果照常进历史。
-///   这是**已知且有意的降级**，不是遗漏 —— 下游模型仍能看到完整对话脉络。
+/// assistant 的 `tool_calls` 按 `ToolName::parse` 原样保留（未知名进
+/// `Unknown(raw)`；转发出走 `wire_name` 回原名，见 GAP-1）。
+/// 曾刻意丢弃（“已知降级”），2026-10-14 证伪：丢调用留结果即转发出孤儿，
+/// M3-a 活链上发作 —— 降级撤销。
+/// OpenAI `message.tool_calls[]` → `ToolCall`（GAP-1 保留环）。
+/// 坏条目（缺 id/名/参数非法）整条丢弃、不进历史 —— 残调用比孤儿结果更坏
+/// （残调用进 engine 会被当真调用执行；孤儿结果只坏一次转发）。
+/// 空数组/缺字段 ⇒ 空 Vec（纯文本 assistant 原样）。
+fn parse_openai_tool_calls(msg: &serde_json::Value) -> Vec<crate::nt_types::ToolCall> {
+    let Some(calls) = msg.get("tool_calls").and_then(|v| v.as_array()) else {
+        return Vec::new();
+    };
+    calls
+        .iter()
+        .filter_map(|c| {
+            let id = c.get("id")?.as_str()?.to_owned();
+            let func = c.get("function")?;
+            let name = func.get("name")?.as_str()?;
+            let args = func
+                .get("arguments")
+                .map(|a| match a {
+                    serde_json::Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| {
+                        serde_json::Value::String(s.clone())
+                    }),
+                    other => other.clone(),
+                })
+                .unwrap_or_else(|| serde_json::json!({}));
+            Some(crate::nt_types::ToolCall {
+                id,
+                name: crate::nt_types::ToolName::parse(name),
+                args,
+            })
+        })
+        .collect()
+}
+
 fn parse_chat_request(body: &serde_json::Value) -> Option<ChatRequest> {
     let messages = body.get("messages")?.as_array()?;
     let mut system_parts: Vec<String> = Vec::new();
@@ -1930,7 +2007,11 @@ fn parse_chat_request(body: &serde_json::Value) -> Option<ChatRequest> {
             "assistant" => history.push(crate::nt_types::TranscriptItem {
                 role: crate::nt_types::TranscriptRole::Assistant,
                 content: text,
-                tool_calls: Vec::new(),
+                // GAP-1（R1）：调用原样保留（名经 ToolName::parse，未知进
+                // Unknown(raw) 留存；转发出走 wire_name 回原名）。此前此处
+                // Vec::new()（“已知降级”）把 tool 结果变成孤儿，M3-a 活链上
+                // 即错 —— 降级撤销，见 TICKET-R1-PARITY 纠正注记。
+                tool_calls: parse_openai_tool_calls(msg),
                 tool_call_id: None,
                 image: None,
             }),

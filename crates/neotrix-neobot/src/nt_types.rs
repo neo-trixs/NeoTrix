@@ -279,6 +279,21 @@ impl ToolName {
         }
     }
 
+    /// 转发线名（GAP-1，R1）：已知即 `as_str`；`Unknown/Plugin` 回原名。
+    ///
+    /// 与 `as_str` 的分工：`as_str` 的坍缩（未知→`"unknown_tool"`）服务审计 /
+    /// 路由 / 意图（那里“认不得”必须是可见态）；转发服务**忠实**（history 里
+    /// 的调用名必须原样抵达上游，否则 tool 结果变孤儿）。两者混用即 M3-a
+    /// 静默错位，见 `nt_http_engine::transcript_message`。
+    pub fn wire_name(&self) -> &str {
+        match self {
+            Self::Unknown(raw) => raw.as_str(),
+            // Plugin 与 as_str 同值，写明是契约（改 as_str 时别改这里的语义）。
+            Self::Plugin(name) => name.as_str(),
+            other => other.as_str(),
+        }
+    }
+
     /// 未知名 → `Unknown(raw)` (审计保留原名, 策略层拒绝).
     pub fn parse(raw: &str) -> Self {
         match raw {
@@ -515,8 +530,35 @@ mod tests {
     }
 
     #[test]
-    fn capability_invoke_names_wire_every_layer() {
-        // 2026-10-14 回归锁：线名 `invoke_capability`（`as_str` 发出的）必须能被
+    fn wire_name_preserves_unknown_and_plugin_raw_names() {
+        // GAP-1 往返锁：转发出必须忠实，坍缩只许发生在审计/路由/意图。
+        for (raw, wire) in [
+            ("bash", "bash"),
+            ("invoke_capability", "invoke_capability"),
+            ("my_plugin_x", "my_plugin_x"),
+            ("dsh_file_write", "dsh_file_write"),
+        ] {
+            let name = ToolName::parse(raw);
+            assert_eq!(name.wire_name(), wire, "parse('{raw}').wire_name()");
+        }
+        // 显式构造亦同律（parse 未覆盖的形状）。
+        assert_eq!(
+            ToolName::Unknown("weird-tool_9".into()).wire_name(),
+            "weird-tool_9"
+        );
+        assert_eq!(
+            ToolName::Plugin("p::q".into()).wire_name(),
+            "p::q"
+        );
+        // 坍缩语义不动（审计仍见 unknown_tool，见 unknown_tool_is_named_and_deniable）。
+        assert_eq!(
+            ToolName::Unknown("weird-tool_9".into()).as_str(),
+            "unknown_tool"
+        );
+    }
+
+    #[test]
+    fn capability_invoke_names_wire_every_layer() {        // 2026-10-14 回归锁：线名 `invoke_capability`（`as_str` 发出的）必须能被
         // `parse` 认回来，否则模型发出的调用落进 `Unknown` 被判 unknown tool，
         // 而旧名 `capability_invoke`（路由历史键）不断链。缺任一行，
         // `TOOL_ROUTES` 里能执行 ≠ 名字表认得（M4 同款最后一米）。

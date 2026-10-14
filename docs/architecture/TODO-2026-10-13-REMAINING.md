@@ -247,3 +247,14 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅。
   （P2，抢占粒度决策）/ GAP-3（虚惊：幽灵双执行已被 `outcome_unknown` 永不重跑
   兜住，剩余映射表落文档）。
 - 未动实现（分析→票据纪律）；GAP-1 实现另立执行票。
+
+## GAP-1 落地（2026-10-14）
+- 票据先自我纠正（R10④）：初版机制（C2 history 合成）证伪——history 单轮内存、
+  durable 配平已由表覆盖、SSE/R4a 皆不消费 history ⇒ 不实现；真活线是 M3-a
+  解析丢调用。纠正注记已进票据头。
+- 实现：`wire_name()`（忠实原名；审计/路由坍缩不动）+ 网关 `openai_tool_calls`
+  收敛到它（旧 inline match 删除，旧测试现守共享原语）+ 解析保留调用
+  （`parse_openai_tool_calls`，坏条目整条丢）+ 转发出改 wire_name。
+- 守门：3 新测试（往返/配平/转发）+ 三变异见红（M1 解析回退 / M2 坍缩双杀 /
+  M3 转发回退）+ 全量 1011+0（默认）/ 1037+0（gateway-http）。
+- 附带：null 参数转发出不对称（网关 `"{}"` vs engine `"null"`），记账不修。
