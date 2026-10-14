@@ -1450,6 +1450,26 @@ mod tests {
             "键匹配必须大小写不敏感"
         );
     }
+
+    // -- B3: sandbox smoke test (E7, 2026-10-14) --
+    #[test]
+    fn test_b3_high_risk_operations_have_sandbox_judgement() {
+        let shell = ActionType::ShellCommand { command: "rm -rf /important/data".into() };
+        let foreclosures = infer_foreclosures(&shell);
+        assert!(!foreclosures.is_empty(), "rm -rf must produce foreclosures");
+        
+        let git = ActionType::GitOperation { description: "push --force".into() };
+        let foreclosures = infer_foreclosures(&git);
+        assert!(!foreclosures.is_empty(), "git push --force must produce foreclosures");
+        
+        let low_risk = ActionType::ShellCommand { command: "ls -la /tmp".into() };
+        let foreclosures = infer_foreclosures(&low_risk);
+        assert!(foreclosures.is_empty(), "ls -la should not produce foreclosures");
+        
+        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        assert!(engine.require_approval(&shell), "high-risk shell must require approval");
+        assert!(engine.require_approval(&git), "high-risk git must require approval");
+    }
 }
 #[cfg(test)]
 mod action_verdict_locks {
