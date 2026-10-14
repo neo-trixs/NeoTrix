@@ -27,7 +27,9 @@ use neotrix::l1_action::nt_stdin_human::NtStdinHuman;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtInnerLoop, NtLlmAsk, NtLoopStatus, NtTaskLoopConfig,
 };
-use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::MoltScan;
+use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::{
+    MoltScan, NewbornGate, NewbornVerdict,
+};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -500,6 +502,34 @@ fn main() {
                 top.id,
                 top.score
             );
+        }
+    }
+
+    // 新生标准路线 advisory（只报不建，不改退出码）：
+    // 以目标为 pattern，以高质量情境（quality ≥ 0.6，即 suggest 实际采用集）
+    // 为既有，以其计数为存活槽 —— 与推理侧同一口径，无第二套定义。
+    {
+        let live_ctx: Vec<String> = core
+            .experience
+            .episodes
+            .iter()
+            .filter(|e| e.quality >= 0.6)
+            .map(|e| e.context.clone())
+            .collect();
+        let verdict =
+            NewbornGate::default().admit(&args.goal, &live_ctx, live_ctx.len());
+        match verdict {
+            NewbornVerdict::Admit { novelty, level } => println!(
+                "新生路线：目标新颖度 {:.2}（{}），建议开新槽并入后续任务。",
+                novelty,
+                level.label()
+            ),
+            NewbornVerdict::Similar { best, novelty } => println!(
+                "新生路线：目标贴近既有情境（新颖度 {:.2}），建议并入「{}」不另开槽。",
+                novelty,
+                if best.is_empty() { "（空）" } else { best.as_str() }
+            ),
+            NewbornVerdict::Capped { live, cap } => println!("新生路线：存活槽已满（{live}/{cap}），建议先蜕皮再新生。"),
         }
     }
 

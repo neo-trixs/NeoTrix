@@ -236,8 +236,52 @@ for gate in $GATES; do
   printf '  … %-42s Q2=%-4s Q1=%s\n' "$name" "$cur_rc" "$got_rc"
 done
 
+# ── Q1b：登记表独有行（2026-10-14 加，有登记、无 --strict 字面量 ⇒ 主循环从未探测） ──
+# 实测：21 行里 20 行指向已搬迁的 `scripts/` 幽灵路径（迁移债），仅 codemap 行可跑。
+# 幽灵行只提示（ advisory ），不计失败 —— 否则一次合入 20 家的红，炸共享 CI。
+# 可跑行走完整探针语义，失败进 PROBE_FAILED（与主循环同权）。
+REG_ONLY_OK=0; REG_GHOST=0; REG_GHOST_LIST=""
+while IFS= read -r row; do
+  case "$row" in \#*|"") continue ;; esac
+  r_gate=$(printf '%s' "$row" | cut -s -f1)
+  r_klass=$(printf '%s' "$row" | cut -s -f2)
+  [ -n "$r_gate" ] || continue
+  [ "$r_klass" = "injectable" ] || continue
+  # ⛔ 必须精确行匹配：`scripts/x` 是 `plugins/scripts/x` 的子串，
+  # 子串匹配会把旧路径幽灵行误判为"主循环已覆盖"（实测漏掉 20 行）。
+  if printf '%s\n' "$GATES" | grep -qxF "$r_gate" 2>/dev/null; then continue; fi  # 主循环已覆盖
+  if [ -n "$ONLY" ]; then
+    case "$r_gate" in *"$ONLY"*) ;; *) continue ;; esac
+  fi
+  if [ ! -f "$r_gate" ]; then
+    REG_GHOST=$((REG_GHOST+1))
+    REG_GHOST_LIST="$REG_GHOST_LIST  $r_gate （登记表指向幽灵路径，探针从未跑过）\n"
+    continue
+  fi
+  r_probe=$(printf '%s' "$row" | cut -s -f3)
+  r_want=$(printf '%s' "$row" | cut -s -f4)
+  [ -n "$r_probe" ] && [ "$r_probe" != "—" ] || r_probe="{GATE} --strict"
+  [ -n "$r_want" ] && [ "$r_want" != "—" ] || r_want=1
+  r_cmd=${r_probe//\{GATE\}/$r_gate}
+  timeout "$PROBE_TIMEOUT" bash -c "$r_cmd" >/dev/null 2>&1
+  r_got=$?
+  r_name=$(basename "$r_gate")
+  case "$r_got" in
+    "$r_want") REG_ONLY_OK=$((REG_ONLY_OK+1)) ;;
+    124|137) PROBE_FAILED=$((PROBE_FAILED+1))
+         FAIL_LIST="$FAIL_LIST  $r_name (Q1b 探针超时/被杀 —— **未获证**，非假门)\n" ;;
+    *)   PROBE_FAILED=$((PROBE_FAILED+1))
+         FAIL_LIST="$FAIL_LIST  $r_name (Q1b want rc=$r_want, got $r_got ← 0=假门)\n" ;;
+  esac
+  printf '  … %-42s Q1b=%s\n' "$r_name" "$r_got"
+done <<REGROWS
+$(grep -v '^#' "$REG" 2>/dev/null | grep -v '^$' || true)
+REGROWS
+
 echo "  --strict 门总数:        $TOTAL"
 echo "  已登记:                $REGISTERED"
+echo "  登记表独有行已探针:    $REG_ONLY_OK"
+echo "  登记表幽灵行（只提示）:$REG_GHOST"
 echo "  未登记（缺证据）:      $UNREGISTERED"
 echo "  opaque（声明不可注入）:$OPAQUE"
 echo "  本门自身（自检，不探测）:$SELF_SKIP"
@@ -276,6 +320,12 @@ if [ -n "$FAIL_LIST" ]; then
   echo
   echo "--- 探针自身失败（门有效性未获证）---"
   printf "%b" "$FAIL_LIST"
+fi
+
+if [ -n "$REG_GHOST_LIST" ]; then
+  echo
+  echo "--- 登记表幽灵行（advisory：探针从未跑过，不计失败，归迁移 owner 刷新）---"
+  printf "%b" "$REG_GHOST_LIST"
 fi
 
 if [ "$STRICT" -eq 1 ] && { [ "$UNREGISTERED" -gt 0 ] || [ "$ALWAYS_RED" -gt 0 ] || [ "$PROBE_FAILED" -gt 0 ]; }; then
