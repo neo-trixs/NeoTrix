@@ -413,6 +413,18 @@ jobs:
       - name: Codemap trust gate (schema + coverage + classifier)
         run: bash plugins/scripts/check-codemap.sh
 
+      # hook 健康门（2026-10-14 新增）
+      # 防"门自己没在跑"：pre-commit 曾 13 处旧路径全被守卫吞掉＋装机 hook 悬空。
+      # G1/G2 仓库侧可判；G3 装机态只提示（CI 新检出无装机概念）。
+      - name: Hook health gate (guard targets + bare calls reachable)
+        run: bash plugins/scripts/check-hook-health.sh
+
+      # 漂移债务计数棘轮（2026-10-14 新增，advisory 计票）
+      # 只拦新增、下降永远绿；共享树下计数随他窗编辑抖动（实测 264→266→265），
+      # 故默认只报不拦（--strict 阻断供 owner 收紧用）。账本见 drift-count-baseline.txt。
+      - name: Drift debt count ratchet (advisory tally)
+        run: bash plugins/scripts/check-drift-count.sh
+
       # 注册表跨进程确定性门（2026-10-06 新增）
       # 防**一次写命令销毁注册表**：实测 `neotrix-capability` 任何
       # 写子命令都会在 `run()` 末尾无条件 `save_registry`，而

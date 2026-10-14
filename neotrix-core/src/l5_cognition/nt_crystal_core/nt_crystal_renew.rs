@@ -339,4 +339,47 @@ mod tests {
             other => panic!("满槽应拒收，得 {other:?}"),
         }
     }
+
+    // ── 金色夹具（C5）：参数基线 cap=8 / floor=0.5（新生）/0.3（蜕皮）＋
+    // 分词器口径一并钉死。任何默认参数或分词变更都会先红此处，再谈调参。
+    #[test]
+    fn test_golden_defaults_frozen() {
+        let gate = NewbornGate::default();
+        assert!((gate.floor - 0.5).abs() < f64::EPSILON);
+        assert_eq!(gate.cap, 8);
+        let mon = QuantMonitor::new(0.05);
+        assert_eq!(mon.level(), QuantLevel::Q0);
+    }
+
+    #[test]
+    fn test_golden_molt_fixture_exact_order() {
+        // 固定输入 → 精确输出序列（id 序＋等级），改排序/阈值/分档即红。
+        let eps = vec![ep("EP-a", 0.05), ep("EP-b", 0.29), ep("EP-c", 0.30)];
+        let mut theories = HashMap::new();
+        theories.insert("T-a".to_string(), th("T-a", 0.0));
+        let out = MoltScan::scan(&eps, &theories, 0.3);
+        let ids: Vec<&str> = out.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["T-a", "EP-a", "EP-b"]);
+        assert_eq!(out[0].level, QuantLevel::Q1); // 0.30-0.00=0.30 → Q1
+        assert_eq!(out[1].level, QuantLevel::Q1); // 0.30-0.05=0.25 → Q1
+        assert_eq!(out[2].level, QuantLevel::Q0); // 0.30-0.29=0.01 → Q0
+    }
+
+    #[test]
+    fn test_golden_monitor_sequence() {
+        // 固定输入序列 → 精确（等级，翻转）序列，改 band/分档即红。
+        let mut m = QuantMonitor::new(0.05);
+        let seq = [0.10, 0.13, 0.50, 0.52, 0.10];
+        let got: Vec<(QuantLevel, bool)> = seq.iter().map(|&x| m.update(x)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (QuantLevel::Q0, false),
+                (QuantLevel::Q0, false),
+                (QuantLevel::Q2, true),
+                (QuantLevel::Q2, false),
+                (QuantLevel::Q0, true),
+            ]
+        );
+    }
 }
