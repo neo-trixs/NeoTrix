@@ -24,6 +24,61 @@ pub use neotrix_neobot::nt_qwen_mm::{
     McpSessionError, McpStdioSession,
 };
 
+/// MCP 调度护栏（熔炼 `CYB3RMX/Qu1cksc0pe` `Modules/mcp_server.py`，GPL-3.0 设计吸收）.
+///
+/// 取的是设计，不是逐字代码：Qu1cksc0pe 的 MCP server 在派发前做三件事 ——
+/// ① 输入文件 ≥50MB 直接拒绝（CLI 会交互式追问，MCP 答不了）；② `_CLI_LOCK`
+/// 串行派发（报告落相对路径，并发会互踩）；③ 日志打到 stderr+文件且密钥脱敏。
+/// 本仓是 MIT 内核，逐字抄 GPL-3.0 会污染许可，故此处为**自研 Rust**：
+/// 只复用“派发前先设预算+日志脱敏”两条纪律。`McpSessionTool` 是 agent 侧的
+/// 客户端（`agent.rs` `use_session==true` 即走它），不是 Qu1cksc0pe 那样的
+/// server 壳，故预算对象是**入参 JSON 体积**（防 base64 图/长文炸上下文与
+/// 超时），不是文件字节数；串行锁由 `McpStdioSession` 内部持有，不在此重复。
+
+/// MCP 入参 JSON 预算（1 MiB）：超了直接拒，不派发子进程。
+pub const MAX_MCP_ARG_BYTES: usize = 1_048_576;
+
+/// 入参是否在预算内（序列化失败视为超预算，fail-closed）。
+pub fn mcp_args_within_budget(args: &serde_json::Value) -> bool {
+    match serde_json::to_string(args) {
+        Ok(s) => s.len() <= MAX_MCP_ARG_BYTES,
+        Err(_) => false,
+    }
+}
+
+/// 入参 JSON 体积（诊断用；序列化失败记 0）。
+pub fn mcp_args_bytes(args: &serde_json::Value) -> usize {
+    match serde_json::to_string(args) {
+        Ok(s) => s.len(),
+        Err(_) => 0,
+    }
+}
+
+/// 可打日志的入参摘要：`api_key/password/token/secret` 脱敏并截断。
+pub fn redacted_mcp_log(args: &serde_json::Value) -> String {
+    const SENSITIVE: &[&str] = &["api_key", "apikey", "password", "token", "secret"];
+    let mut v = args.clone();
+    if let Some(obj) = v.as_object_mut() {
+        for (k, val) in obj.iter_mut() {
+            if SENSITIVE.iter().any(|s| k.eq_ignore_ascii_case(s)) {
+                *val = serde_json::Value::String("<redacted>".to_string());
+            }
+        }
+    }
+    let s = match serde_json::to_string(&v) {
+        Ok(s) => s,
+        Err(_) => String::from("<unserializable args>"),
+    };
+    if s.len() <= 2000 {
+        s
+    } else {
+        match s.get(..2000) {
+            Some(head) => format!("{head}...[truncated]"),
+            None => String::from("<unserializable args>"),
+        }
+    }
+}
+
 /// 会话式 MCP 工具的 `NativeTool` 适配（core 侧）。
 ///
 /// `agent.rs` 的 `McpServer.use_session == true` 时由此执行；旧
@@ -67,6 +122,14 @@ impl crate::l0_substrate::nt_core_traits::NativeTool for McpSessionTool {
         &self,
         args: &serde_json::Value,
     ) -> Result<crate::l0_substrate::nt_core_traits::ToolOutput, String> {
+        if !mcp_args_within_budget(args) {
+            return Err(format!(
+                "mcp args exceed budget ({} bytes > {} budget); refusing dispatch for tool '{}'",
+                mcp_args_bytes(args),
+                MAX_MCP_ARG_BYTES,
+                self.def_name,
+            ));
+        }
         let mut session =
             McpStdioSession::new(self.command.clone(), self.args.clone())
                 .with_timeout_ms(self.timeout_ms);
@@ -150,5 +213,45 @@ done
         assert!(out.success);
         assert!(out.content.contains("echo-ok"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_mcp_args_budget_small_ok() {
+        assert!(mcp_args_within_budget(&serde_json::json!({"a": 1})));
+    }
+
+    #[test]
+    fn test_mcp_args_budget_rejects_oversize() {
+        let big = "x".repeat(MAX_MCP_ARG_BYTES + 1);
+        let args = serde_json::json!({"blob": big});
+        assert!(!mcp_args_within_budget(&args));
+    }
+
+    #[test]
+    fn test_redacted_log_hides_api_key() {
+        let args = serde_json::json!({"api_key": "SECRET-123", "q": "hi"});
+        let line = redacted_mcp_log(&args);
+        assert!(!line.contains("SECRET-123"));
+        assert!(line.contains("<redacted>"));
+        assert!(line.contains("hi"));
+    }
+
+    #[test]
+    fn test_execute_refuses_oversize_without_spawn() {
+        use crate::l0_substrate::nt_core_traits::NativeTool;
+        let tool = McpSessionTool {
+            def_name: "t".to_string(),
+            def_description: "t".to_string(),
+            def_schema: serde_json::json!({"type": "object"}),
+            command: "definitely-not-a-real-binary-xyz".to_string(),
+            args: Vec::new(),
+            timeout_ms: 1_000,
+            artifacts_dir: None,
+        };
+        let big = "y".repeat(MAX_MCP_ARG_BYTES + 1);
+        let err = tool
+            .execute(&serde_json::json!({"blob": big}))
+            .unwrap_err();
+        assert!(err.contains("exceed budget"));
     }
 }

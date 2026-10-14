@@ -49,3 +49,61 @@
 
 bash-默认问 → 须 Ask 变体先存在（PolicyDecision 二值改三值，全 match 点爆炸）→
 Ask 消费者即 headless ask→deny + G3 复活。顺序不可反（先翻默认后补 Ask = CI 悬挂）。
+
+---
+
+# 追加：trendshift + 五仓熔炼（2026-10-14）
+
+> 入参：`https://trendshift.io/`（榜单）+ `emilk/egui` + `CYB3RMX/Qu1cksc0pe` +
+> `rust-lang/rust#164250` + `huacnlee/gpui-shell-benchs` + `MorDavid/BruteForceAI` +
+> `aindeev/agent-chrome-relay` + `omlahore/RemoveMacAI`。
+> 方法：URL-only 零克隆（GitHub API + raw + HTML）。
+
+## §6 信号与许可
+
+| 来源 | 信号 | 许可 | 处置 |
+|---|---|---|---|
+| trendshift.io | 榜单页 SSR 空壳（weekly/monthly/yearly 均无内嵌项目列表）；仅 featured 5 项可读 | — | 榜单全量**未取得**（见 §9 诚实未闭合） |
+| emilk/egui | 31.4k★ / Rust / immediate-mode GUI | Apache-2.0 + MIT | ✅ 设计吸收（重绘调度） |
+| CYB3RMX/Qu1cksc0pe | 2.1k★ / Python / 恶意软件分析 | **GPL-3.0** | ✅ 设计吸收（MITRE/IOC/壳/语言派生 + MCP 预算） |
+| rust-lang/rust#164250 | P-high/I-unsound / 协变字段赋值绕过 `'static` | 公开 issue 文本 | ✅ 设计吸收（方差-Drop 分类器） |
+| huacnlee/gpui-shell-benchs | 12★ / AI agent 基准 | MIT（代码）+ 设计非商用 | 📋 design-only（成本表方法论） |
+| MorDavid/BruteForceAI | 1.8k★ / Python / LLM 暴力破解 | **Non-Commercial** | 📋 design-only（防御侧：速率/异常检测维度） |
+| aindeev/agent-chrome-relay | 275★ / Go / Chrome 中继 | MIT | ✅ 设计吸收（后果性动作黑名单） |
+| omlahore/RemoveMacAI | 4.6k★ / Swift / macOS 去 AI 臃肿 | MIT | 📋 design-only（journaled undo 模式） |
+
+## §7 本轮落地（5 处接线，755 行新增）
+
+| # | 落点 | 来源机制 | 验证 |
+|---|---|---|---|
+| E1 | `l1_action/nt_tui_app.rs` — `NtRepaintScheduler` + `NtRepaintCause` | egui `ViewportRepaintInfo{outstanding,delay}` + `RepaintCause{file,line,reason}` + `begin_pass` 首尾语义 | 4 新单测 + 主循环 `begin_pass`/合并绘制 |
+| E2 | `l3_embodiment/nt_shield/binary_analyzer.rs` — `mitre_hits`/`extract_iocs`/`packer_signals`/`language_hints` | Qu1cksc0pe 四维度（API→MITRE、domainCatcher、packerAnalyzer、languageDetect） | 5 新单测（夹具自洽） |
+| E3 | `nt_mcp_stdio_session.rs` — `MAX_MCP_ARG_BYTES` + `redacted_mcp_log` | Qu1cksc0pe MCP server 三纪律（50MB 拒绝→1MiB 预算、密钥脱敏、串行锁） | 4 新单测（含超预算拒派发） |
+| E4 | `nt_shield_audit/vulnerability_pipeline.rs` — `variance_drop_vuln` | rust#164250 形状分类（泛型 Drop + `'static` + Option/字段赋值） | 5 新单测（2 正 3 反） |
+| E5 | `nt_shield_approval/approval_workflow.rs` — `is_consequential_action` | chrome-relay 后果性动词表（delete/send/pay/deploy/authorize） | 3 新单测（含旧逻辑反证） |
+
+**验证总账**：`cargo check -p neotrix --lib` 0 error（预存 warning 6 条与本批无关）；
+`cargo test -p neotrix --lib` **13436 passed / 0 failed / 38 ignored**（基线 13355 → +81 = 本批新增）。
+
+## §8 明确未接线（design-only，零生产调用点）
+
+| 来源 | 机制 | 不接理由 |
+|---|---|---|
+| gpui-shell-benchs | 成本表（wall/active/prompts/tokens 五应用实测） | 无消费者：`nt_budget.rs` 已有 token 账本，成本表是**度量方法论**不是代码 |
+| BruteForceAI | LLM 表单分析 + 多线程攻击 + 人类时序 | 攻击面工具，NeoTrix 是防御内核；仅可借鉴**检测维度**（速率/异常），无对应消费者 |
+| RemoveMacAI | journaled undo（先记旧值再改）+ 预设审查 | 模式可借鉴但无 macOS 设置写入消费者；`nt_shield_sandbox` 已有独立 undo 语义 |
+| trendshift 榜单 | 全量项目列表 | **未取得**（SSR 空壳），见 §9 |
+
+## §9 诚实未闭合
+
+1. **trendshift 榜单全量未取得**：`/weekly` `/monthly` `/yearly` `/topics/<t>` 均为 Next.js
+   SSR 空壳（`animate-pulse` 占位），无内嵌项目数据；仅首页 featured 5 项可读。
+   ⇒ 本批只熔炼了用户点名的两个仓库 + 后续追加 URL，**未覆盖榜单全量**。
+2. **门脚本缺失**：`scripts/ops/nt_lock_audit.py` 与 `scripts/check-license.sh` 在本工作树
+   `glob` 零命中（可能在他窗未提交改动中或已迁移）⇒ 锁审计与许可门**未跑**，
+   本批许可判定依据 GitHub API `license.spdx_id` 字段（egui=apache-2.0、
+   Qu1cksc0pe=gpl-3.0、BruteForceAI=NOASSERTION/Non-Commercial、其余=mit）。
+3. **E2 启发式非定罪**：`mitre_hits`/`packer_signals` 是静态候选，调用方必须再过
+   verifier 才能告警（与 Qu1cksc0pe 自身"candidates, not confirmed"纪律一致）。
+4. **共享工作树**：`git status --porcelain` 766 条他窗改动，本批只碰 5 个 `.rs` 文件
+   （`git diff --shortstat` 确认 755 insertions / 5 deletions 全在本批）。

@@ -127,6 +127,140 @@ impl NtProgressSink for NtUiSink {
     }
 }
 
+// ============================================================================
+// 重绘调度（熔炼 `emilk/egui` `crates/egui/src/context.rs`，Apache-2.0/MIT）
+// ============================================================================
+//
+// 取的是设计，不是逐字代码：`ViewportRepaintInfo { outstanding, delay }` +
+// `RepaintCause { file, line, reason }` + `begin_pass` 首尾语义。本实现为
+// 自研 Rust（`Duration` 粒度、无 egui 依赖），只复用三条语义：
+// ① ZERO 延迟请求记两遍（给迟到一帧的布局一次沉降机会）；
+// ② 非 ZERO 只记一遍（tooltip 式延迟只唤醒一次）；
+// ③ `begin_pass` 把本轮 causes 交给 prev 并清零，新 delay 按 outstanding 决定。
+// 许可：egui 为 MIT OR Apache-2.0（`api.github.com/repos/emilk/egui` 实测
+// `license.spdx_id=Apache-2.0`，README 另声明 MIT），本段为设计吸收+自研实现。
+
+/// 一次重绘请求的成因：谁、在哪一行、为什么。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NtRepaintCause {
+    /// 调用点文件。
+    pub file: &'static str,
+    /// 调用点行号。
+    pub line: u32,
+    /// 人可读原因（如 `"subtask-start"`）。
+    pub reason: String,
+}
+
+impl NtRepaintCause {
+    /// 捕获调用点文件+行号（无原因）。
+    #[track_caller]
+    pub fn new() -> Self {
+        let loc = std::panic::Location::caller();
+        Self {
+            file: loc.file(),
+            line: loc.line(),
+            reason: String::new(),
+        }
+    }
+
+    /// 捕获调用点文件+行号，并附人可读原因。
+    #[track_caller]
+    pub fn with_reason(reason: impl Into<String>) -> Self {
+        let loc = std::panic::Location::caller();
+        Self {
+            file: loc.file(),
+            line: loc.line(),
+            reason: reason.into(),
+        }
+    }
+}
+
+impl Default for NtRepaintCause {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// 重绘调度器：合并高频唤醒，空闲时跳过绘制省 CPU。
+#[derive(Debug)]
+pub struct NtRepaintScheduler {
+    outstanding: u8,
+    delay: Duration,
+    causes: Vec<NtRepaintCause>,
+    prev_causes: Vec<NtRepaintCause>,
+}
+
+impl Default for NtRepaintScheduler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NtRepaintScheduler {
+    /// 初始 `outstanding=1`：启动先跑两帧（与 egui 同），首屏不丢布局。
+    pub fn new() -> Self {
+        Self {
+            outstanding: 1,
+            delay: Duration::MAX,
+            causes: Vec::new(),
+            prev_causes: Vec::new(),
+        }
+    }
+
+    /// 立即重绘（给沉降留一遍）。
+    pub fn request_repaint(&mut self, cause: NtRepaintCause) {
+        self.request_repaint_after(Duration::ZERO, cause);
+    }
+
+    /// 延迟后重绘一次（如 tooltip 悬停）。
+    pub fn request_repaint_after(&mut self, delay: Duration, cause: NtRepaintCause) {
+        if delay == Duration::ZERO {
+            self.outstanding = 1;
+        }
+        self.causes.push(cause);
+        if delay < self.delay {
+            self.delay = delay;
+        }
+    }
+
+    /// 一轮开始：本轮 causes 移交 prev 并清零，delay 按 outstanding 重算。
+    pub fn begin_pass(&mut self) {
+        std::mem::swap(&mut self.prev_causes, &mut self.causes);
+        self.causes.clear();
+        if self.outstanding == 0 {
+            self.delay = Duration::MAX;
+        } else {
+            self.delay = Duration::ZERO;
+            self.outstanding -= 1;
+        }
+    }
+
+    /// 是否仍需绘制。
+    pub fn has_requested_repaint(&self) -> bool {
+        self.outstanding > 0 || self.delay < Duration::MAX
+    }
+
+    /// 当前待处理的 delay（调用方决定 poll 超时）。
+    pub fn pending_delay(&self) -> Duration {
+        self.delay
+    }
+
+    /// 取走本轮累积的成因（消费型，供诊断/日志）。
+    pub fn take_causes(&mut self) -> Vec<NtRepaintCause> {
+        std::mem::take(&mut self.causes)
+    }
+
+    /// 本轮成因数（不消费）。
+    pub fn cause_count(&self) -> usize {
+        self.causes.len()
+    }
+
+    /// 上一轮成因（`begin_pass` 交接后可读：解释“这一帧为什么画”）。
+    pub fn prev_causes(&self) -> &[NtRepaintCause] {
+        &self.prev_causes
+    }
+}
+
 /// 通道式人类通道：prompt 把需求单发给 UI 线程，阻塞等回复。
 /// UI 消亡（对端挂）→ 返回空（Stalled 语义，不断轮）。
 pub struct NtChannelHuman {
@@ -229,6 +363,7 @@ pub struct NtTuiApp {
     /// 并行执行中的子任务（可能多个同时活跃）。
     active_tasks: Vec<WorkingView>,
     quit: bool,
+    repaint: NtRepaintScheduler,
 }
 
 impl NtTuiApp {
@@ -248,7 +383,23 @@ impl NtTuiApp {
             pool_lines,
             active_tasks: Vec::new(),
             quit: false,
+            repaint: NtRepaintScheduler::new(),
         }
+    }
+
+    /// 是否仍需绘制（主循环空闲跳帧用）。
+    pub fn repaint_pending(&self) -> bool {
+        self.repaint.has_requested_repaint()
+    }
+
+    /// 取走本轮累积的重绘成因（诊断用）。
+    pub fn take_repaint_causes(&mut self) -> Vec<NtRepaintCause> {
+        self.repaint.take_causes()
+    }
+
+    /// 上一轮“为什么画”（`begin_pass` 交接后可读）。
+    pub fn prev_repaint_causes(&self) -> &[NtRepaintCause] {
+        self.repaint.prev_causes()
     }
 
     /// 当前定点模型（状态栏用；无则轮转中）。
@@ -262,6 +413,8 @@ impl NtTuiApp {
     fn on_event(&mut self, ev: UiEvent) {
         match ev {
             UiEvent::SubtaskStart { id, title } => {
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("subtask-start"));
                 self.active_tasks.push(WorkingView {
                     subtask_id: id.clone(),
                     title: title.clone(),
@@ -273,11 +426,15 @@ impl NtTuiApp {
                 self.state.transcript.push(format!("▶ {id} {title}"));
             }
             UiEvent::Chunk { id, delta } => {
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("chunk"));
                 if let Some(w) = self.active_tasks.iter_mut().find(|w| w.subtask_id == id) {
                     w.stream.push_str(&delta);
                 }
             }
             UiEvent::SubtaskDone { id, ok } => {
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("subtask-done"));
                 if let Some(w) = self.active_tasks.iter_mut().find(|w| w.subtask_id == id) {
                     w.done_note = Some(if ok { "✓".to_string() } else { "✗".to_string() });
                     w.done_at = Some(Instant::now());
@@ -299,6 +456,8 @@ impl NtTuiApp {
                 // 不立即清除——保留完成态供 UI 展示，在 tick 中延迟清除
             }
             UiEvent::Demands { window, demands } => {
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("demands"));
                 self.active_tasks.clear();
                 for line in window.lines() {
                     self.state.transcript.push(line.to_string());
@@ -440,6 +599,8 @@ fn app_main_loop(
     cancel: &Arc<AtomicBool>,
 ) {
     loop {
+        // 0. 重绘轮转：上一轮 causes → prev，本轮按 outstanding 重算 delay。
+        app.repaint.begin_pass();
         // 1. 收工作线程事件（非阻塞 draining）
         while let Ok(ev) = ev_rx.try_recv() {
             match ev {
@@ -458,7 +619,9 @@ fn app_main_loop(
             return;
         }
         // 2. 读键/鼠标（100ms 节拍，spinner 动画需要重绘）
+        let mut input_event = false;
         if event::poll(Duration::from_millis(100)).unwrap_or(false) {
+            input_event = true;
             match event::read() {
                 Ok(Event::Key(k)) => {
                     if app_key(app, &rep_tx, cancel, k.code, k.modifiers) {
@@ -479,7 +642,10 @@ fn app_main_loop(
                 Err(_) => return,
             }
         }
-        draw_app(terminal, app);
+        // 3. 合并绘制：有重绘请求 / 有输入 / 有活跃流式任务才画，空闲跳帧省 CPU。
+        if app.repaint_pending() || input_event || app.active_count() > 0 {
+            draw_app(terminal, app);
+        }
     }
 }
 
@@ -1084,6 +1250,60 @@ mod tests {
             }
         }
         assert_eq!(kinds, vec!["start", "chunk", "done"]);
+    }
+
+    #[test]
+    fn test_repaint_zero_delay_sets_outstanding() {
+        let mut s = NtRepaintScheduler::new();
+        s.begin_pass();
+        s.begin_pass();
+        assert!(!s.has_requested_repaint());
+        s.request_repaint(NtRepaintCause::with_reason("chunk"));
+        assert!(s.has_requested_repaint());
+        assert_eq!(s.cause_count(), 1);
+        s.begin_pass();
+        assert_eq!(s.prev_causes().len(), 1);
+        assert_eq!(s.prev_causes()[0].reason, "chunk");
+    }
+
+    #[test]
+    fn test_repaint_delayed_does_not_set_outstanding() {
+        let mut s = NtRepaintScheduler::new();
+        s.begin_pass();
+        s.begin_pass();
+        assert!(!s.has_requested_repaint());
+        s.request_repaint_after(Duration::from_millis(500), NtRepaintCause::with_reason("tip"));
+        assert!(s.has_requested_repaint());
+        assert_eq!(s.pending_delay(), Duration::from_millis(500));
+        // 非 ZERO 不置 outstanding：begin_pass 后 delay 回 MAX 即空闲。
+        s.begin_pass();
+        s.begin_pass();
+        assert!(!s.has_requested_repaint());
+    }
+
+    #[test]
+    fn test_repaint_cause_carries_caller() {
+        let c = NtRepaintCause::with_reason("x");
+        assert!(!c.file.is_empty());
+        assert!(c.line > 0);
+        assert_eq!(c.reason, "x");
+    }
+
+    #[test]
+    fn test_app_on_event_records_repaint_cause() {
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.repaint.begin_pass();
+        app.repaint.begin_pass();
+        assert!(!app.repaint_pending());
+        app.on_event(UiEvent::Chunk {
+            id: "s".to_string(),
+            delta: "d".to_string(),
+        });
+        assert!(app.repaint_pending());
+        let causes = app.take_repaint_causes();
+        assert_eq!(causes.len(), 1);
+        assert_eq!(causes[0].reason, "chunk");
     }
 
     #[test]

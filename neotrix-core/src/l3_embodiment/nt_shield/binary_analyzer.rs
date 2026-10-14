@@ -146,6 +146,222 @@ impl BinaryAnalyzer {
 }
 
 // ============================================================================
+// 静态派生：MITRE / IOC / 加壳 / 语言（熔炼 `CYB3RMX/Qu1cksc0pe`，GPL-3.0 设计吸收）
+// ============================================================================
+//
+// 取的是设计，不是逐字代码：Qu1cksc0pe 用 `windows_static_analyzer.py` /
+// `linux_static_analyzer.py` 做 API→MITRE 映射、用 `domainCatcher.py` 提
+// URL/IP/email、用 `packerAnalyzer.py` 认壳、用 `languageDetect.py` 指纹语言。
+// 本仓是 MIT 闭源内核，直接抄 GPL-3.0 的 Python 会污染许可（`api.github.com`
+// 实测 `CYB3RMX/Qu1cksc0pe` `license.spdx_id=GPL-3.0`），故此处为**自研 Rust
+// 纯规则**：只复用“映射维度”（哪几类信号值得派生），映射表与正则均为本仓
+// 自写；输入仅为已解析的 `imports/sections/metadata`（零 I/O、确定性排序去重）。
+// ⛔ 启发式是候选不是定罪：调用方不得据此直接告警，必须再过 verifier。
+
+/// MITRE ATT&CK 候选命中（静态启发式）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NtMitreHit {
+    /// 如 `"T1055"`。
+    pub technique_id: String,
+    /// 如 `"Defense Evasion"`。
+    pub tactic: String,
+    /// 命中证据（如 `"kernel32!VirtualAllocEx"`）。
+    pub evidence: String,
+}
+
+/// 从已解析字段中提取的网络/身份指示器。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NtIocSet {
+    pub urls: Vec<String>,
+    pub ips: Vec<String>,
+    pub emails: Vec<String>,
+}
+
+/// 加壳/混淆候选信号。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NtPackerSignal {
+    /// 如 `"UPX"`。
+    pub name: String,
+    /// 判定依据（如 `"section:.upx"`）。
+    pub reason: String,
+}
+
+/// 编程语言指纹候选。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NtLanguageHint {
+    /// 如 `"dotnet"` / `"go"` / `"rust"` / `"c-cpp"`。
+    pub language: String,
+    /// 判定依据（如 `"import:mscoree"`）。
+    pub reason: String,
+}
+
+impl BinaryAnalysis {
+    /// 导入函数名 → MITRE 候选（大小写不敏感子串，全 deterministic）。
+    pub fn mitre_hits(&self) -> Vec<NtMitreHit> {
+        const TABLE: &[(&str, &str, &str)] = &[
+            ("virtualalloc", "T1055", "Defense Evasion"),
+            ("writerocessmemory", "T1055", "Defense Evasion"),
+            ("createremotethread", "T1055", "Defense Evasion"),
+            ("ntmapviewofsection", "T1055", "Defense Evasion"),
+            ("setwindowshookex", "T1547", "Persistence"),
+            ("regsetvalue", "T1547", "Persistence"),
+            ("createservice", "T1543", "Persistence"),
+            ("socket", "T1071", "Command and Control"),
+            ("connect", "T1071", "Command and Control"),
+            ("wsastartup", "T1071", "Command and Control"),
+            ("getaddrinfo", "T1071", "Command and Control"),
+            ("cryptencrypt", "T1027", "Defense Evasion"),
+            ("cryptdecrypt", "T1027", "Defense Evasion"),
+            ("ptrace", "T1055", "Defense Evasion"),
+        ];
+        let mut out: Vec<NtMitreHit> = Vec::new();
+        for imp in &self.imports {
+            for func in &imp.functions {
+                let lower = func.to_ascii_lowercase();
+                // 去除常见修饰（`_VirtualAlloc@12` / `?foo@@YAXXZ` 取字母数字核）。
+                let norm: String =
+                    lower.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+                for (needle, tid, tactic) in TABLE {
+                    if norm.contains(needle) {
+                        out.push(NtMitreHit {
+                            technique_id: (*tid).to_string(),
+                            tactic: (*tactic).to_string(),
+                            evidence: format!("{}!{}", imp.library_name, func),
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            (&a.technique_id, &a.evidence).cmp(&(&b.technique_id, &b.evidence))
+        });
+        out.dedup_by(|a, b| a.technique_id == b.technique_id && a.evidence == b.evidence);
+        out
+    }
+
+    /// 已解析字段 → URL/IP/email（`domainCatcher` 维度，纯规则实现）。
+    pub fn extract_iocs(&self) -> NtIocSet {
+        let mut texts: Vec<&str> = Vec::new();
+        for s in &self.sections {
+            texts.push(s.name.as_str());
+        }
+        for i in &self.imports {
+            texts.push(i.library_name.as_str());
+            for f in &i.functions {
+                texts.push(f.as_str());
+            }
+        }
+        for v in self.metadata.values() {
+            texts.push(v.as_str());
+        }
+        let url_re = regex::Regex::new(r#"https?://[^\s"'<>]+"#).ok();
+        let ip_re = regex::Regex::new(r"\b\d{1,3}(?:\.\d{1,3}){3}\b").ok();
+        let mail_re =
+            regex::Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").ok();
+        let mut set = NtIocSet::default();
+        for t in texts {
+            if let Some(re) = &url_re {
+                for m in re.find_iter(t) {
+                    let u = m.as_str().trim_end_matches(|c| c == '.' || c == ',' || c == ';' || c == ')');
+                    if !u.is_empty() && !set.urls.contains(&u.to_string()) {
+                        set.urls.push(u.to_string());
+                    }
+                }
+            }
+            if let Some(re) = &ip_re {
+                for m in re.find_iter(t) {
+                    let ip = m.as_str();
+                    let valid = ip.split('.').all(|o| o.parse::<u32>().map(|n| n <= 255).unwrap_or(false));
+                    if valid && !set.ips.contains(&ip.to_string()) {
+                        set.ips.push(ip.to_string());
+                    }
+                }
+            }
+            if let Some(re) = &mail_re {
+                for m in re.find_iter(t) {
+                    let e = m.as_str();
+                    if !set.emails.contains(&e.to_string()) {
+                        set.emails.push(e.to_string());
+                    }
+                }
+            }
+        }
+        set.urls.sort();
+        set.ips.sort();
+        set.emails.sort();
+        set
+    }
+
+    /// 节名 → 加壳候选（`packerAnalyzer` 维度，节名启发式）。
+    pub fn packer_signals(&self) -> Vec<NtPackerSignal> {
+        let mut out: Vec<NtPackerSignal> = Vec::new();
+        for s in &self.sections {
+            let lower = s.name.to_ascii_lowercase();
+            let hit = if lower.contains("upx") {
+                Some("UPX")
+            } else if lower.contains("aspack") || lower.contains(".adata") {
+                Some("ASPack")
+            } else if lower.contains("themida") || lower.contains(".winlice") {
+                Some("Themida")
+            } else if lower.contains(".enigma") {
+                Some("Enigma")
+            } else {
+                None
+            };
+            if let Some(name) = hit {
+                out.push(NtPackerSignal {
+                    name: name.to_string(),
+                    reason: format!("section:{}", s.name),
+                });
+            }
+        }
+        out.sort_by(|a, b| (&a.name, &a.reason).cmp(&(&b.name, &b.reason)));
+        out.dedup_by(|a, b| a.name == b.name && a.reason == b.reason);
+        out
+    }
+
+    /// 导入/节名 → 语言指纹候选（`languageDetect` 维度）。
+    pub fn language_hints(&self) -> Vec<NtLanguageHint> {
+        let mut out: Vec<NtLanguageHint> = Vec::new();
+        for i in &self.imports {
+            let lib = i.library_name.to_ascii_lowercase();
+            if lib.contains("mscoree") || lib.contains("mscorlib") || lib.contains("system.") {
+                out.push(NtLanguageHint {
+                    language: "dotnet".to_string(),
+                    reason: format!("import:{}", i.library_name),
+                });
+            }
+            for f in &i.functions {
+                let fl = f.to_ascii_lowercase();
+                if fl.contains("runtime.") && (fl.contains("goexit") || fl.contains("gopanic") || fl.contains("morestack")) {
+                    out.push(NtLanguageHint {
+                        language: "go".to_string(),
+                        reason: format!("symbol:{f}"),
+                    });
+                } else if fl.contains("rust_eh_personality") || fl.contains("rust_begin_unwind") {
+                    out.push(NtLanguageHint {
+                        language: "rust".to_string(),
+                        reason: format!("symbol:{f}"),
+                    });
+                }
+            }
+        }
+        for s in &self.sections {
+            if s.name.contains(".gopclntab") || s.name.contains(".gosymtab") {
+                out.push(NtLanguageHint {
+                    language: "go".to_string(),
+                    reason: format!("section:{}", s.name),
+                });
+            }
+        }
+        out.sort_by(|a, b| (&a.language, &a.reason).cmp(&(&b.language, &b.reason)));
+        out.dedup_by(|a, b| a.language == b.language && a.reason == b.reason);
+        out
+    }
+}
+
+// ============================================================================
 // BinaryAnalyzer
 // ============================================================================
 
@@ -1968,6 +2184,101 @@ mod tests {
         let mut analyzer = BinaryAnalyzer::new();
         let result = analyzer.parse("/nonexistent/path/binary.exe");
         assert!(result.is_err());
+    }
+
+    fn fixture_analysis() -> BinaryAnalysis {
+        BinaryAnalysis {
+            header: BinaryHeader {
+                format: BinaryFormat::Pe,
+                architecture: "x64".to_string(),
+                entry_point: 0x1000,
+                timestamp: 0,
+                machine_type: "AMD64".to_string(),
+                subsystem: "console".to_string(),
+                size_of_image: 0x2000,
+                characteristics: Vec::new(),
+            },
+            sections: vec![
+                SectionInfo {
+                    name: ".upx".to_string(),
+                    virtual_address: 0x1000,
+                    virtual_size: 0x100,
+                    size_of_raw_data: 0x100,
+                    pointer_to_raw_data: 0x200,
+                    characteristics: Vec::new(),
+                },
+                SectionInfo {
+                    name: ".text".to_string(),
+                    virtual_address: 0x2000,
+                    virtual_size: 0x200,
+                    size_of_raw_data: 0x200,
+                    pointer_to_raw_data: 0x400,
+                    characteristics: Vec::new(),
+                },
+            ],
+            imports: vec![ImportInfo {
+                library_name: "kernel32.dll".to_string(),
+                functions: vec![
+                    "VirtualAllocEx".to_string(),
+                    "GetAddrInfoW".to_string(),
+                    "rust_eh_personality".to_string(),
+                ],
+            }],
+            exports: Vec::new(),
+            metadata: {
+                let mut m = HashMap::new();
+                m.insert(
+                    "contact".to_string(),
+                    "see https://example.com/a and admin@example.org ip 10.0.0.1".to_string(),
+                );
+                m
+            },
+            evidence_id: "fixture".to_string(),
+            limitations: Vec::new(),
+            unknowns: Vec::new(),
+            xrefs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn test_mitre_maps_alloc_and_c2() {
+        let a = fixture_analysis();
+        let hits = a.mitre_hits();
+        assert!(hits.iter().any(|h| h.technique_id == "T1055"));
+        assert!(hits.iter().any(|h| h.technique_id == "T1071"));
+    }
+
+    #[test]
+    fn test_mitre_empty_without_suspicious_imports() {
+        let mut a = fixture_analysis();
+        a.imports = vec![ImportInfo {
+            library_name: "kernel32.dll".to_string(),
+            functions: vec!["GetTickCount".to_string()],
+        }];
+        assert!(a.mitre_hits().is_empty());
+    }
+
+    #[test]
+    fn test_ioc_extracts_url_ip_email() {
+        let a = fixture_analysis();
+        let iocs = a.extract_iocs();
+        assert!(iocs.urls.iter().any(|u| u.contains("example.com")));
+        assert!(iocs.ips.contains(&"10.0.0.1".to_string()));
+        assert!(iocs.emails.contains(&"admin@example.org".to_string()));
+    }
+
+    #[test]
+    fn test_packer_detects_upx_section() {
+        let a = fixture_analysis();
+        let sigs = a.packer_signals();
+        assert!(sigs.iter().any(|s| s.name == "UPX"));
+    }
+
+    #[test]
+    fn test_language_hints_rust_symbol() {
+        let a = fixture_analysis();
+        let hints = a.language_hints();
+        assert!(hints.iter().any(|h| h.language == "rust"));
     }
 
     // ── ELF 真实解析回归 (2026-10-12 实现, 此前全是 vec![] 桩) ──────────
