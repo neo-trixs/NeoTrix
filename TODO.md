@@ -3361,3 +3361,43 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 2. **F0 的一条注释是假的**：「放在 probe 之前，使探活与真正 spawn 跑在同一工作目录」——
    `probe_available → run_capture → run_with_timeout` **全程无 `current_dir`** ⇒ `self.cwd`
    从未作用于探活。对 `--version` 无害（cwd 无关），但属 R46「文档声称已做而实现从未入库」家族。
+
+## 🔮 晶体连续熔炼回路（2026-10-14 本窗，具身自训练闭环熔炼）
+
+> 来源：用户粘贴的「世界模型驱动的具身智能自训练闭环」六层架构（任务→世界模型→
+> 物理校验→智能体→评估回流→虚实迁移）。吸收判据：逐层开码 grounding，有活调用点
+> 才判强化，无对应物记 design-only 不硬接（R-P79 同会话生产接线）。
+
+### ✅ 已落地（`251d57b5f` + 本节后续 1 笔，见 `sessions/handoff-2026-10-14-crystal-smelter.md`）
+
+- 内核 `nt_crystal_smelter.rs`：`NtSmelter{run_once,drive}` + `NtSmelterConfig/Report`
+  + `NtExternalFetch/NtExternalItem`（7 单测）→ 回流 `NtRefluxItem`（follow_ups 有界
+  入队：条数/深度/去重三重有界）→ 漫游 `NtRoamGuide::suggest`（四源枯竭时按矛盾/
+  弱记忆自主补料；⛔ 不取能力分缺口，否则空晶体永不空转失停机性）。
+- 生产 bin `nt-crystal-smelter`（`[[bin]]` 已登记）：四源文件拉取 + `NtModelCliAsk`
+  + 自动批准 + `--cycles 0` 无限 + 逐轮落盘 + 回流/漫游打点（5 单测）。
+- 验证：隔离树 lib7/7 + bin5/5 + 全树 369/0；`check-crystal-plugins.sh --strict`
+  G1–G3 全 clean；`nt_lock_audit` 0 可疑；`cargo check` lib+bin 零 error。
+
+### 熔炼对照（Source｜机制｜NeoTrix 落点｜判定）
+
+- 任务层 → 任务规范/评价指标 → `NtCrystalSubtask`+provenance / `RiskTier`+校准分 → 强化
+- 世界模型 → 场景生成/物理预测/渲染/可控采样 → L2 `nt_world/sense`（JEPA echo+OPF
+ 因子双基线）+ 星图 `Star:` 候选 → 强化（daemon 侧既有消费者）
+- 物理校验 → 一致性判别/打分/筛选/自动标注 → JEV Noul + `RiskTier` + 共识 fuse +
+  蒸馏证据门 → 强化（任务闭环在用）
+- 智能体 → 感知/策略/价值/仿真执行 → `NtLlmAsk` + Solution 直给 + Episode 轨迹 → 强化
+- 评估回流 → 失败聚类/主动采样/域差距 → minority/矛盾 + **新增回流队列** +
+  `QuantMonitor` 漂移 → 新增→即接（`run_once` 同函数消费）
+- 虚实迁移 → 真机数据反哺 → `nt_hf_bridge`→crawl 队列 + 四源 `NtFileFetch` → 强化
+- 版本管理 → 数据/模型版本追踪 → `BACKUP_GENERATIONS=5` 五代轮转 → 强化
+- 算力调度 → 并行仿真 → `dispatch_parallel` + `max_concurrent` + 重叠去重 → 强化
+- 可微分物理 → 端到端求导 → **无对应物** → design-only/路线图，不硬接
+- 多模态渲染器噪声 → 传感器噪声模拟 → 未接地 → 未断言，待后查
+
+### ⏳ 待办（接手者）
+
+- [ ] 真机冒烟：`nt-crystal-smelter --batch 2 --cycles 1`（需 `opencode` CLI；
+  兜底 `mimo-v2.6-flash-free` 2026-10-14 实测在 `opencode models` 表内仍活）
+- [ ] `check-feature-gates.sh --quick`（改了 `mod.rs`/`Cargo.toml`，需 cargo 空闲窗口）
+- [ ] 外网真机漫游接线点（crawl 队列表单已预留，见 bin 头注；先等树收敛）

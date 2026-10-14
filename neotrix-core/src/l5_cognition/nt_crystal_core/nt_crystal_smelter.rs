@@ -8,9 +8,16 @@
 //!                                        ▼
 //!                              熔炼结算：MoltScan dry-run + NewbornGate + QuantMonitor
 //!                                        │
-//!                                        ▼
-//!                              ack 已消费 id → 下一轮 (bin 负责节拍/落盘/无限循环)
+//!                   ┌────────────────────┴────────────────────┐
+//!                   ▼                                         ▼
+//!          ack 已消费 id                        回流：本轮 follow_ups（薄弱场景
+//!          → 下一轮                              需求清单）入 NtRefluxQueue，
+//!                                                下轮优先于外部源消费
 //! ```
+//!
+//! 回流即具身闭环的第 5→6→1 步（失败分析 → 薄弱需求 → 回炉世界模型）：
+//! 内需清单不再一次性 ack 丢弃，而是有界（条数/深度/去重三重有界）地回到
+//! 下一批 goal 头部。外部源枯竭时回流独撑循环；内外皆空才空转收口。
 //!
 //! 分层律：
 //! - 本文件是**内核**（`l5_cognition/nt_crystal_core`）：只用同层内核符号
@@ -29,6 +36,7 @@ use super::CrystalCore;
 use super::nt_crystal_dialogue::{NtHumanChannel, NtInnerLoop, NtLoopStatus};
 use super::nt_crystal_renew::{MoltScan, NewbornGate, NewbornVerdict, QuantLevel, QuantMonitor};
 use super::nt_crystal_task_fusion::{NtLlmAsk, NtTaskLoopConfig};
+use std::collections::{HashSet, VecDeque};
 
 // ============================================================================
 // 外部源抽象
@@ -73,6 +81,100 @@ pub trait NtExternalFetch: Send + Sync {
     fn ack(&self, _ids: &[String]) {}
 }
 
+/// 回流条目 — 上轮 `follow_ups`（薄弱场景需求清单）的下一轮形态。
+/// 与 `NtExternalItem` 同形不同源：不经 `ack`，只活在 smelter 内存队列里。
+#[derive(Debug, Clone)]
+pub struct NtRefluxItem {
+    /// 回灌文本（即下一轮 goal 原料，已截断）。
+    pub text: String,
+    /// 来源标签：现仅 `follow_up`（随内需种类扩展，判据见入队处）。
+    pub origin: String,
+    /// 回流深度（外部直入为 0，每回灌一轮 +1，超限丢弃，防闭环发散）。
+    pub depth: usize,
+}
+
+/// 单条 outcome 最多回流条数（防单轮失败扇出淹没队列）。
+const NT_REFLUX_PER_OUTCOME: usize = 3;
+/// 回流去重集合上限（超限清空重记；蒸馏幂等故远古复灌安全，只多费一次对话）。
+const NT_REFLUX_SEEN_CAP: usize = 1024;
+
+/// 回流文本去重键（与需求单 ID 同口径 `DefaultHasher`，不自造第二个哈希）。
+fn reflux_key(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
+}
+
+// ============================================================================
+// 自主漫游（四源枯竭时的无限制补料）
+// ============================================================================
+//
+// 用户指令：四源全空不再收口，晶体按自身缺口自主漫游、无限制获取数据源。
+// 落点：纯函数 `NtRoamGuide::suggest`（只读 core，无 IO），由 `run_once`
+// 在回流/外部皆不足时调用，占用本轮剩余批位（不突破 `batch_limit`）。
+//
+// 漫游源（只取证据型缺口，缺一不可的理由见各条）：
+// 1. 未裁决矛盾 → `裁决矛盾：` goal（ riding `classify_demand` 的 Adjudicate 前缀）；
+// 2. 弱记忆（与 `molt_floor` 同口径）→ `复核低置信结论：` goal（同理 RecheckLowConf）。
+// ⛔ 不取能力分缺口：空晶体六项全低于 0.5，取了则永不空转、`drive` 失停机性。
+// 去重与有界：复用回流 `seen_reflux` + 队列上限 + 深度 0（其 follow_ups 照常进回流）。
+/// 自主漫游指南：无状态函数集（与 `MoltScan` 同形）。
+pub struct NtRoamGuide;
+
+impl NtRoamGuide {
+    /// 按晶体缺口提议漫游 goal（纯函数，不写 core；调用方经 `offer` 入队）。
+    /// 顺序确定（矛盾库序 → 蜕皮最弱优先），至多 `budget` 条。
+    /// `include_weak` = 上轮是否健康（有收敛）：失败轮次后只跟进矛盾，
+    /// 不清算弱记忆 —— 全失败体制下每轮处理必产出 quality-0 Episode，
+    /// 弱漫游会以残渣为料自激振荡（单测 `test_roam_fills…terminates` 锁死此条）。
+    pub fn suggest(
+        core: &CrystalCore,
+        budget: usize,
+        molt_floor: f64,
+        include_weak: bool,
+    ) -> Vec<NtRefluxItem> {
+        let mut out = Vec::new();
+        if budget == 0 {
+            return out;
+        }
+        for c in &core.knowledge.contradictions {
+            if out.len() >= budget {
+                break;
+            }
+            let body = c.thesis.trim().to_string() + " ↔ " + c.antithesis.trim();
+            if body.trim().is_empty() || body.trim().chars().count() < 4 {
+                continue;
+            }
+            out.push(NtRefluxItem {
+                text: format!("裁决矛盾：{}", trunc(body.trim(), 240)),
+                origin: "roam".to_string(),
+                depth: 0,
+            });
+        }
+        if include_weak && out.len() < budget {
+            for c in MoltScan::scan(
+                &core.experience.episodes,
+                &core.knowledge.theories,
+                molt_floor,
+            )
+            .into_iter()
+            .take(budget - out.len())
+            {
+                out.push(NtRefluxItem {
+                    text: format!(
+                        "复核低置信结论：弱记忆 {}（{}），请给出判定或补充证据",
+                        c.id, c.reason
+                    ),
+                    origin: "roam".to_string(),
+                    depth: 0,
+                });
+            }
+        }
+        out
+    }
+}
+
 // ============================================================================
 // 配置与报告
 // ============================================================================
@@ -92,6 +194,13 @@ pub struct NtSmelterConfig {
     pub newborn_floor: f64,
     /// 新生 cap（存活槽上限，满则拒收）。
     pub newborn_cap: usize,
+    /// 每轮回流队列上限（0 = 关闭回流；钳到 0..=12）。
+    pub max_reflux_items: usize,
+    /// 回流最大深度（≥1 才有意义；钳到 1..=5，防闭环无限自激）。
+    pub max_reflux_depth: usize,
+    /// 四源枯竭时自主漫游补料（默认开；关了回到空转收口旧语义）。
+    /// 注：漫游复用回流队列做去重门，`max_reflux_items=0` 时漫游同步失效。
+    pub roam: bool,
 }
 
 impl Default for NtSmelterConfig {
@@ -103,6 +212,9 @@ impl Default for NtSmelterConfig {
             molt_floor: 0.3,
             newborn_floor: 0.5,
             newborn_cap: 8,
+            max_reflux_items: 6,
+            max_reflux_depth: 2,
+            roam: true,
         }
     }
 }
@@ -113,6 +225,12 @@ impl NtSmelterConfig {
     }
     fn rounds(&self) -> usize {
         self.max_rounds.clamp(1, 10)
+    }
+    fn reflux_cap(&self) -> usize {
+        self.max_reflux_items.clamp(0, 12)
+    }
+    fn reflux_depth(&self) -> usize {
+        self.max_reflux_depth.clamp(1, 5)
     }
 }
 
@@ -140,19 +258,35 @@ pub struct NtSmelterReport {
     /// 本轮漂移等级（`1 - 平均融合置信` 经迟滞 monitor）。
     pub quant_level: QuantLevel,
     pub drift_flipped: bool,
-    /// 本轮是否空转（无新条目）。
+    /// 本轮是否空转（回流/漫游/外部皆空，无新条目）。
     pub idle: bool,
+    /// 本轮消费的回流条数（批内优先于外部源）。
+    pub refluxed: usize,
+    /// 本轮新入回流队列条数。
+    pub reflux_queued: usize,
+    /// 本轮因超深/重复/队满丢弃的回流/漫游候选数（共用三重有界口径）。
+    pub reflux_dropped: usize,
+    /// 本轮结束时回流队列余量。
+    pub reflux_pending: usize,
+    /// 本轮漫游补料条数（四源枯竭时按晶体缺口自主找料）。
+    pub roamed: usize,
 }
 
 // ============================================================================
 // 熔炼器
 // ============================================================================
 
-/// 连续熔炼器：持有 `QuantMonitor` 跨轮防抖 + 轮次计数。
+/// 连续熔炼器：持有 `QuantMonitor` 跨轮防抖 + 轮次计数 + 回流队列 + 健康门。
 pub struct NtSmelter {
     config: NtSmelterConfig,
     monitor: QuantMonitor,
     cycle: u64,
+    /// 回流队列（薄弱场景需求清单，批内优先于外部源消费）。
+    reflux: VecDeque<NtRefluxItem>,
+    /// 回流去重集（文本哈希；有界，见 `NT_REFLUX_SEEN_CAP`）。
+    seen_reflux: HashSet<u64>,
+    /// 上轮是否健康（有收敛）：门控弱记忆漫游，防全失败自激（见 `suggest`）。
+    healthy: bool,
 }
 
 impl NtSmelter {
@@ -161,6 +295,9 @@ impl NtSmelter {
             config,
             monitor: QuantMonitor::new(0.05),
             cycle: 0,
+            reflux: VecDeque::new(),
+            seen_reflux: HashSet::new(),
+            healthy: true,
         }
     }
 
@@ -176,7 +313,37 @@ impl NtSmelter {
         self.monitor.level()
     }
 
-    /// 单轮：拉取一批 → 逐条对话熔炼 → 结算（蜕皮/新生/漂移）→ ack。
+    /// 候选入队（回流/漫游共用）：空文跳过，超深/重复/队满三重有界丢弃。
+    /// 入队文本统一截断，去重键取截断后文本（与落盘 goal 同形）。
+    /// 返回 true = 已入队（调用方计 queued），false = 已丢弃（调用方计 dropped）。
+    fn offer(&mut self, text: &str, origin: &str, depth: usize) -> bool {
+        let t = trunc(text.trim(), 500);
+        if t.is_empty() {
+            return false;
+        }
+        if depth > self.config.reflux_depth() {
+            return false;
+        }
+        let k = reflux_key(&t);
+        if self.seen_reflux.contains(&k) {
+            return false;
+        }
+        if self.reflux.len() >= self.config.reflux_cap() {
+            return false;
+        }
+        if self.seen_reflux.len() >= NT_REFLUX_SEEN_CAP {
+            self.seen_reflux.clear();
+        }
+        self.seen_reflux.insert(k);
+        self.reflux.push_back(NtRefluxItem {
+            text: t,
+            origin: origin.to_string(),
+            depth,
+        });
+        true
+    }
+
+    /// 单轮：回流优先组批 → 外部补齐 → 逐条对话熔炼 → follow_ups 回流 → 结算 → ack。
     /// 只写内存；落盘由调用方 `NtInnerLoop::persist` 显式触发。
     pub fn run_once(
         &mut self,
@@ -187,9 +354,63 @@ impl NtSmelter {
     ) -> NtSmelterReport {
         self.cycle += 1;
         let cycle = self.cycle;
-        let items = fetch.fetch(self.config.batch());
-        let fetched = items.len();
-        if items.is_empty() {
+        let batch = self.config.batch();
+        // 1. 组批：内部回流优先（主动采样：薄弱场景先行），外部补齐。
+        //    元组 = (goal, 外部 id［回流为 None，不经 ack］, 回流深度［外部为 0］)。
+        let mut batch_goals: Vec<(String, Option<String>, usize)> = Vec::new();
+        while batch_goals.len() < batch {
+            match self.reflux.pop_front() {
+                Some(r) => batch_goals.push((r.text, None, r.depth)),
+                None => break,
+            }
+        }
+        let refluxed = batch_goals.len();
+        let mut ext_ids: Vec<String> = Vec::new();
+        let mut fetched = 0usize;
+        if batch_goals.len() < batch {
+            let got = fetch.fetch(batch - batch_goals.len());
+            fetched = got.len();
+            for (i, item) in got.iter().enumerate() {
+                let body = item.text.trim();
+                if body.is_empty() || body.chars().count() < 4 {
+                    continue;
+                }
+                let id = if item.id.trim().is_empty() {
+                    format!("smelt-c{cycle}-{i}")
+                } else {
+                    item.id.clone()
+                };
+                ext_ids.push(id.clone());
+                batch_goals.push((trunc(body, 500), Some(id), 0));
+            }
+        }
+        // 2. 漫游：回流与外部皆不足时，按晶体自身缺口自主补料（无限制源）。
+        //    只占本轮剩余批位（不突破 batch 上限）；入队即进本轮，不等下轮。
+        //    丢弃数并入 reflux_dropped（漫游/回流共用三重有界口径）。
+        let mut roamed = 0usize;
+        let mut reflux_queued = 0usize;
+        let mut reflux_dropped = 0usize;
+        let reflux_on = self.config.reflux_cap() > 0;
+        if batch_goals.len() < batch && self.config.roam {
+            let weak_ok = self.healthy;
+            for r in NtRoamGuide::suggest(core, batch - batch_goals.len(), self.config.molt_floor, weak_ok) {
+                if batch_goals.len() >= batch {
+                    break;
+                }
+                let before = self.reflux.len();
+                if self.offer(&r.text, "roam", 0) {
+                    if self.reflux.len() > before {
+                        if let Some(it) = self.reflux.pop_back() {
+                            batch_goals.push((it.text, None, it.depth));
+                            roamed += 1;
+                        }
+                    }
+                } else {
+                    reflux_dropped += 1;
+                }
+            }
+        }
+        if batch_goals.is_empty() {
             return NtSmelterReport {
                 cycle,
                 fetched: 0,
@@ -205,6 +426,11 @@ impl NtSmelter {
                 quant_level: self.monitor.level(),
                 drift_flipped: false,
                 idle: true,
+                refluxed: 0,
+                reflux_queued,
+                reflux_dropped,
+                reflux_pending: self.reflux.len(),
+                roamed: 0,
             };
         }
 
@@ -217,24 +443,11 @@ impl NtSmelter {
         let mut max_rounds_hit = 0usize;
         let mut conf_sum = 0.0f64;
         let mut conf_n = 0usize;
-        let mut ids: Vec<String> = Vec::new();
         let mut goals: Vec<String> = Vec::new();
 
-        for (i, item) in items.iter().enumerate() {
-            let body = item.text.trim();
-            if body.is_empty() || body.chars().count() < 4 {
-                continue;
-            }
-            let id = if item.id.trim().is_empty() {
-                format!("smelt-c{cycle}-{i}")
-            } else {
-                item.id.clone()
-            };
-            ids.push(id);
-            let goal = trunc(body, 500);
-            goals.push(goal.clone());
+        for (goal, _ext_id, depth) in &batch_goals {
             let outcome =
-                NtInnerLoop::new(self.config.task, self.config.rounds()).drive(&goal, core, llm, human);
+                NtInnerLoop::new(self.config.task, self.config.rounds()).drive(goal, core, llm, human);
             processed += 1;
             match outcome.status {
                 NtLoopStatus::Converged => converged += 1,
@@ -243,9 +456,20 @@ impl NtSmelter {
             }
             conf_sum += outcome.report.fused.confidence.clamp(0.0, 1.0);
             conf_n += 1;
+            goals.push(goal.clone());
+            // 3. 回流：本轮 follow_ups（薄弱场景需求清单）入队，深度 +1，三重有界。
+            if reflux_on {
+                for fu in outcome.report.follow_ups.iter().take(NT_REFLUX_PER_OUTCOME) {
+                    if self.offer(fu, "follow_up", depth + 1) {
+                        reflux_queued += 1;
+                    } else if !fu.trim().is_empty() {
+                        reflux_dropped += 1;
+                    }
+                }
+            }
         }
 
-        fetch.ack(&ids);
+        fetch.ack(&ext_ids);
 
         let added_patterns = core
             .knowledge
@@ -296,6 +520,7 @@ impl NtSmelter {
             (1.0 - conf_sum / conf_n as f64).clamp(0.0, 1.0)
         };
         let (quant_level, drift_flipped) = self.monitor.update(drift);
+        self.healthy = converged > 0;
 
         NtSmelterReport {
             cycle,
@@ -312,6 +537,11 @@ impl NtSmelter {
             quant_level,
             drift_flipped,
             idle: processed == 0,
+            refluxed,
+            reflux_queued,
+            reflux_dropped,
+            reflux_pending: self.reflux.len(),
+            roamed,
         }
     }
 
@@ -564,5 +794,217 @@ mod tests {
         assert!((c.molt_floor - 0.3).abs() < f64::EPSILON);
         assert!((c.newborn_floor - 0.5).abs() < f64::EPSILON);
         assert_eq!(c.newborn_cap, 8);
+        assert_eq!(c.max_reflux_items, 6);
+        assert_eq!(c.max_reflux_depth, 2);
+        assert!(c.roam);
+    }
+
+    fn failing_llm() -> StubLlm {
+        StubLlm {
+            text: String::new(),
+            conf: 0.0,
+            fail: true,
+        }
+    }
+
+    #[test]
+    fn test_follow_ups_reflux_into_next_round() {
+        // 失败轮的 follow_ups（重试/复核）入回流队列；外部枯竭后下轮独撑循环。
+        let mut core = CrystalCore::new("smelt-reflux");
+        let fetch = StubFetch::new(vec![item("x", "一定会炸的外部目标内容足够长甲乙")]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r1 = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r1.processed, 1);
+        assert_eq!(r1.refluxed, 0);
+        assert!(r1.reflux_queued >= 1, "失败应有内需回流，实际 {r1:?}");
+        // 外部置空 → 下轮只消费回流（fetched 0 但非 idle；失败轮产出重试+复核两条内需）。
+        let empty = StubFetch::new(Vec::new());
+        let r2 = smelter.run_once(&mut core, &empty, &failing_llm(), &SilentHuman);
+        assert_eq!(r2.fetched, 0);
+        assert_eq!(r2.refluxed, r1.reflux_queued);
+        // 健康门：r1 零收敛 → r2 弱漫游被压住（roamed 0），回流照常独撑循环。
+        // 弱漫游只在健康轮次后开，见 test_roam_weak_memory_and_disabled。
+        assert_eq!(r2.roamed, 0);
+        assert_eq!(r2.processed, r2.refluxed);
+        assert!(!r2.idle);
+        // 同文复灌被去重丢弃（重试项与上轮同文；复核项因 goal 不同而是新文）。
+        assert!(r2.reflux_dropped >= 1, "同文复灌应去重，实际 {r2:?}");
+    }
+
+    #[test]
+    fn test_reflux_depth_cap_drops_deep_chains() {
+        // 深度 1：首轮回流 depth=1 可入队；次轮产物 depth=2 超限丢弃。
+        // molt_floor=0.0：失败副产的弱记忆不进漫游，深度语义不受漫游掺入污染。
+        let mut core = CrystalCore::new("smelt-depth");
+        let fetch = StubFetch::new(vec![item("x", "一定会炸的外部目标内容足够长甲乙")]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig {
+            max_reflux_depth: 1,
+            molt_floor: 0.0,
+            ..NtSmelterConfig::default()
+        });
+        let r1 = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert!(r1.reflux_queued >= 1);
+        let empty = StubFetch::new(Vec::new());
+        let r2 = smelter.run_once(&mut core, &empty, &failing_llm(), &SilentHuman);
+        assert_eq!(r2.refluxed, r1.reflux_queued);
+        assert_eq!(r2.reflux_queued, 0);
+        assert!(r2.reflux_dropped >= 1, "超深链应丢弃，实际 {r2:?}");
+    }
+
+    #[test]
+    fn test_reflux_bound_and_disabled() {
+        // 上限 1：首个候选入队，其余全丢（无论重复还是队满）。
+        let mut core = CrystalCore::new("smelt-bound");
+        let fetch = StubFetch::new(vec![
+            item("a", "第一条会炸的外部目标内容足够长甲乙"),
+            item("b", "第二条会炸的外部目标内容足够长丙丁"),
+            item("c", "第三条会炸的外部目标内容足够长戊己"),
+        ]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig {
+            batch_limit: 3,
+            max_reflux_items: 1,
+            ..NtSmelterConfig::default()
+        });
+        let r = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r.processed, 3);
+        assert_eq!(r.reflux_queued, 1);
+        assert!(r.reflux_dropped >= 1);
+        assert_eq!(r.reflux_pending, 1);
+        // 关闭回流：零入队零余量。
+        let mut core2 = CrystalCore::new("smelt-off");
+        let mut off = NtSmelter::new(NtSmelterConfig {
+            max_reflux_items: 0,
+            ..NtSmelterConfig::default()
+        });
+        let r2 = off.run_once(&mut core2, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r2.reflux_queued, 0);
+        assert_eq!(r2.reflux_pending, 0);
+    }
+
+    fn contra(id: &str, thesis: &str, anti: &str) -> super::super::knowledge::Contradiction {
+        super::super::knowledge::Contradiction {
+            id: id.to_string(),
+            thesis: thesis.to_string(),
+            antithesis: anti.to_string(),
+            resolution: String::new(),
+            category: "practical".to_string(),
+        }
+    }
+
+    #[test]
+    fn test_roam_fills_empty_fetch_and_terminates() {
+        // 四源全空 → 按矛盾缺口自主漫游补料；去重集保证最终空转收口（有界终止）。
+        let mut core = CrystalCore::new("smelt-roam");
+        core.knowledge
+            .add_contradiction(contra("CT-1", "甲方案快但贵", "乙方案慢但便宜"));
+        let empty = StubFetch::new(Vec::new());
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r1 = smelter.run_once(&mut core, &empty, &failing_llm(), &SilentHuman);
+        assert_eq!(r1.fetched, 0);
+        assert_eq!(r1.roamed, 1);
+        assert_eq!(r1.processed, 1);
+        assert!(!r1.idle);
+        // 漫游 goal 骑 Adjudicate 前缀（对话窗口可分类）。
+        assert!(r1.reflux_queued + r1.reflux_dropped >= 1);
+        // 有限轮内必空转（回流深度 2 封顶 + 同文去重，去重集饱和即停）。
+        let mut idle_at = 0usize;
+        for i in 2..=8 {
+            let r = smelter.run_once(&mut core, &empty, &failing_llm(), &SilentHuman);
+            if r.idle {
+                idle_at = i;
+                break;
+            }
+        }
+        assert!(idle_at > 0, "漫游必须有界终止");
+    }
+
+    #[test]
+    fn test_roam_weak_memory_and_disabled() {
+        // 弱记忆（quality 0.1 < floor 0.3）→ 复核漫游。
+        let mut core = CrystalCore::new("smelt-roam-weak");
+        core.experience.record_episode("弱情境甲", "act", "res", "ref", "d", 0.1);
+        let empty = StubFetch::new(Vec::new());
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r = smelter.run_once(&mut core, &empty, &failing_llm(), &SilentHuman);
+        assert_eq!(r.roamed, 1);
+        assert_eq!(r.processed, 1);
+        // 关闭漫游 → 回到空转收口旧语义。
+        let mut core2 = CrystalCore::new("smelt-roam-off");
+        core2
+            .knowledge
+            .add_contradiction(contra("CT-9", "甲", "乙丙丁戊己庚"));
+        let mut off = NtSmelter::new(NtSmelterConfig {
+            roam: false,
+            ..NtSmelterConfig::default()
+        });
+        let r2 = off.run_once(&mut core2, &empty, &failing_llm(), &SilentHuman);
+        assert!(r2.idle);
+        assert_eq!(r2.roamed, 0);
+        assert_eq!(r2.processed, 0);
+    }
+
+    #[test]
+    fn test_weak_roam_opens_after_healthy_round() {
+        // 健康轮（收敛）之后 → 弱漫游开闸：r1 收敛保持健康，轮间注入弱记忆，
+        // r2 外部全空时被打捞（与失败轮后压住相对，门的两态各有一锁）。
+        let mut core = CrystalCore::new("smelt-roam-open");
+        let fetch = StubFetch::new(vec![item("e1", "外部有效目标内容足够长甲乙丙丁")]);
+        let good = StubLlm {
+            text: "大模型充分长的回答内容足够过长度门槛甲乙丙丁".to_string(),
+            conf: 0.85,
+            fail: false,
+        };
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r1 = smelter.run_once(&mut core, &fetch, &good, &ApproveHuman);
+        assert_eq!(r1.processed, 1);
+        assert_eq!(r1.converged, 1);
+        assert_eq!(r1.roamed, 0);
+        core.experience.record_episode("弱情境乙", "act", "res", "ref", "d", 0.1);
+        let empty = StubFetch::new(Vec::new());
+        let r2 = smelter.run_once(&mut core, &empty, &good, &ApproveHuman);
+        assert_eq!(r2.fetched, 0);
+        assert_eq!(r2.roamed, 1);
+        assert_eq!(r2.processed, 1);
+        assert!(!r2.idle);
+    }
+
+    #[test]
+    fn test_roam_merges_with_external() {        // 回流空 + 外部 1 条 + 矛盾 1 条 → 外部先行，漫游补剩余批位。
+        let mut core = CrystalCore::new("smelt-roam-merge");
+        core.knowledge
+            .add_contradiction(contra("CT-2", "甲方案快但贵啊", "乙方案慢但便宜啊"));
+        let fetch = StubFetch::new(vec![item("e1", "外部有效目标内容足够长甲乙丙丁")]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r.fetched, 1);
+        assert_eq!(r.roamed, 1);
+        assert_eq!(r.processed, 2);
+        assert!(!r.idle);
+    }
+
+    #[test]
+    fn test_roam_suggest_is_pure_and_bounded() {
+        // suggest 纯函数：不写 core、确定序、有界。
+        let mut core = CrystalCore::new("smelt-roam-pure");
+        let pat_before = core.knowledge.patterns.len();
+        core.knowledge
+            .add_contradiction(contra("CT-a", "甲甲甲甲", "乙乙乙乙"));
+        core.knowledge
+            .add_contradiction(contra("CT-b", "丙丙丙丙", "丁丁丁丁"));
+        let a = NtRoamGuide::suggest(&core, 1, 0.3, true);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].origin, "roam");
+        assert!(a[0].text.starts_with("裁决矛盾："));
+        let b = NtRoamGuide::suggest(&core, 10, 0.3, true);
+        assert_eq!(b.len(), 2);
+        assert_eq!(core.knowledge.patterns.len(), pat_before);
+        assert!(NtRoamGuide::suggest(&core, 0, 0.3, true).is_empty());
+        // 弱分支开关：加一条弱记忆后，开→3（含复核料），关→仍 2。
+        core.experience.record_episode("弱情境丙", "act", "res", "ref", "d", 0.1);
+        let d = NtRoamGuide::suggest(&core, 10, 0.3, true);
+        assert_eq!(d.len(), 3);
+        assert!(d[2].text.starts_with("复核低置信结论："));
+        let e = NtRoamGuide::suggest(&core, 10, 0.3, false);
+        assert_eq!(e.len(), 2);
     }
 }

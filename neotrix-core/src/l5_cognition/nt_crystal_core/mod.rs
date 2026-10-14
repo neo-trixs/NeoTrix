@@ -71,7 +71,7 @@ pub use nt_crystal_dialogue::{
     NtDemand, NtDemandKind, NtDialogueWindow, NtHumanChannel, NtHumanReply, NtInnerLoop,
     NtInnerLoopOutcome, NtLoopStatus,
 };
-pub use nt_crystal_smelter::{NtExternalFetch, NtExternalItem, NtSmelter, NtSmelterConfig, NtSmelterReport};
+pub use nt_crystal_smelter::{NtExternalFetch, NtExternalItem, NtRefluxItem, NtRoamGuide, NtSmelter, NtSmelterConfig, NtSmelterReport};
 // ── 模块路径兼容：符号级 `pub use` 在上方；这里保留模块级路径。
 // （2026-10-09 命名合规：21 个遗留非 nt_ 名已改真名，旧模块路径如
 // `nt_crystal_core::ctm` 不再存在 —— 符号路径（`Chunk` 等）保持可用。）

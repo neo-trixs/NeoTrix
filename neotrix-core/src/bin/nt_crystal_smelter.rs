@@ -10,7 +10,13 @@
 //!   与 `ntcode` 同口径，不自造第二个模型选择器）。
 //! - 熔炼：`NtSmelter::run_once`（内核纯函数）→ `NtInnerLoop::persist` 落盘。
 //! - 不停：`--cycles 0` 即无限（Ctrl-C 停），每轮间隔 `--interval-secs`；
-//!   空转（四源全空/全已见）即收口退出（有限模式）或休眠等新料（无限模式）。
+//!   空转（回流与四源全空/全已见）即收口退出（有限模式）或休眠等新料（无限模式）。
+//! - 回流：每轮 `follow_ups`（薄弱场景需求清单）有界入队，下轮优先于外部源
+//!   消费 —— 具身闭环第 5→6→1 步（失败分析→薄弱需求→回炉），三重有界防发散。
+//! - 漫游：回流与四源皆空时，按晶体自身缺口（未裁决矛盾/弱记忆）自主补料，
+//!   永不因无料空转；去重集保证有界终止。弱记忆漫游只在健康轮次后开（失败轮
+//!   不清算弱残渣，防全失败自激振荡）。⛔ 不取能力分缺口（空晶体基线全低，
+//!   取了则失停机性）。真机外网漫游是后续接线点（crawl 队列表单已预留）。
 //! - 人：无人值守用自动批准（空文批准＝关闭需求单，不注入噪声）；如需人工值守
 //!   请用 `ntcode`（本 bin 只做连续熔炼，不做交互）。
 //!
@@ -386,10 +392,11 @@ fn main() {
         cycle_no += 1;
         let r = smelter.run_once(&mut core, &fetch, &llm, &human);
         println!(
-            "[轮{}] 拉取{} 处理{} 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}){}",
+            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{}{}",
             r.cycle,
             r.fetched,
             r.processed,
+            r.refluxed,
             r.converged,
             r.stalled,
             r.max_rounds_hit,
@@ -410,6 +417,9 @@ fn main() {
                 neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q4 => "Q4剧变",
             },
             if r.drift_flipped { "翻转" } else { "稳" },
+            r.reflux_queued,
+            r.reflux_pending,
+            r.roamed,
             if r.idle { " 空转" } else { "" },
         );
         match NtInnerLoop::persist(&core) {
