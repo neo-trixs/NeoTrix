@@ -131,3 +131,17 @@ Python 实现直搬（本仓门是 bash，跨语言只取纪律）。
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | 1.0 | 2026-10-13 | 初版：H1–H7 + 同构×5 + T14 落地（T15/T16 排期） |
+| 1.1 | 2026-10-13 | T15 设计回填 + T16 落地（GATE-IO-TIERS 文档） |
+
+## 6. 附录：T15 跨 trial 去重设计（2026-10-13 并行产出，未实施）
+
+- 身份键：`{fixture}:{gate}:{expect}`（如 `A:G2:FAIL`）；round 号禁进键
+  （否则无法聚合）；flaky 与真回归靠 passes/N 分布区分。
+- 去重点：N 轮跑完统一判（只改 variance 汇总段，不动单轮输出与 passes/N 行）。
+  理由：new/better/duplicate 需全局样本，轮内无全局视野。
+- 三态与 FLAKY 并存不取代：FLAKY 行为轮级原始证据；新增
+  `DEDUP: {key}={NEW|BETTER|DUPLICATE}` 聚合行（N/N 红=DUPLICATE、首轮红=NEW、
+  部分红=BETTER）；现有解析兼容。
+- 非目标：跨门去重不做；生产 findings 不做；不引入跨 run 持久状态。
+
+[Verify-T15: `grep -c "DEDUP:" docs/architecture/ABSORPTION-DEFHARNESS-2026-10-13.md` ≥ 1]

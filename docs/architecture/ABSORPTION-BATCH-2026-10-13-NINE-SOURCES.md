@@ -326,6 +326,20 @@ SSH worktrees / Mobile（单机阶段）；TENANT_ID（单机阶段）。
 [Verify: `grep -c "^### \|^## " docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 15]
 [Verify: 许可断言复核 `grep -c "MIT ✓\|Apache-2.0 ✓\|CC-BY" docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 8]
 
+## 12. 附录：R-P79 接线收官 W1–W5（2026-10-13 并行执行结论）
+
+| # | 结论 | 证据 |
+|---|---|---|
+| W1 | ⛔ 仍阻塞（serve 他窗 292 行 WIP） | `git diff --stat nt_crystal_serve.rs` 302+/31- |
+| W2 | **诚实零改动**：dialog/interactive/desktop 三文件 0 个具名 crystal 插件真实调用点（调用全是注释/模板/无 id 委托）；真锚 `handle_capability_invoke:631` + `spine::dispatch` 在禁区 ⇒ 硬编 id 即违规，零改动是唯一合规动作 | 无截断 rg 取证；T1 配额全仓除定义+单测零消费者 |
+| W3 | ✅ 落地（nt_loop_step.rs +52/-0）：两 push 前预算判定，fail-open 仅日志；字节映射假设已注（末段=全量保守上界）；pressure 未入 struct（定义在范围外 nt_loop_types.rs） | cargo 0 error（本文件） |
+| W4 | ✅ 落地（nt_dispatcher_core.rs +28/-1）：造 trace 后 `assign_credit(None,"")` + 消费前 `verify_credit_chain`，Err 记日志不阻断 | cargo 0 error（本文件） |
+| W5 | **蒸发**：W2 证无合法配额位 ⇒ verify 前置无处可挂；待 W1 解冻后随配额位重生 | 本节 |
+
+⚠️ T8 副作用：新必填字段致 E0063×3（nt_reason_entry.rs:51/105/121，他窗已提交文件，mtime 9-30 非热）—— 已机械修复（+2 字段/处，零语义改动），cargo 0 error。教训：**加 struct 字段 = 全仓字面量连锁**，下次先 `grep -rn "StructName {"` 枚举构造点。
+
+[Verify-W: `grep -c "W1\|W2\|W3\|W4\|W5" docs/architecture/ABSORPTION-BATCH-2026-10-13-NINE-SOURCES.md` ≥ 5]
+
 ---
 
 ## 11. 附录：T5/T6 落子位置与仓内留痕（2026-10-13 补记）

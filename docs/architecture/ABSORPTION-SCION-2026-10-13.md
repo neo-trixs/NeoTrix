@@ -113,3 +113,29 @@
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | 1.0 | 2026-10-13 | 初版：取 S1–S5 + 同构×6 + T11 落地（T12/T13 排期） |
+| 1.1 | 2026-10-13 | T12/T13 并行设计回填（只出设计，零代码） |
+
+## 5. 附录：T12/T13 设计（2026-10-13 并行产出，未实施）
+
+### T12 derived 新鲜度台账
+
+- 位置格式：新文件 `.neotrix/derived-ledger.toml`（治理态归治理目录；不进
+  `plugin-manifest.toml` —— 被校验对象不能自证，Scion S2-5 忌全局自引）。
+  每 artifact：`(path, sources[], source_sha, produced_at, mode=eager|ledgered)`。
+- 检查：`freshness_check(artifact, root) -> (FRESH|STALE|UNKNOWN, reason)` 三态
+  必需（缺条目/源丢失/解析失败硬判 STALE = 误报，违 R-SCAN）；映射门约
+  `0/1/2`（FRESH→0，STALE→strict 下 1，UNKNOWN→2）+ `--selftest` 三夹具。
+- 试点：`layer-map.json`（痛史最重 + 只读无副作用；topology 生成器带写副作用先不碰）。
+  eager 沿用 C5（counts 毫秒级）；defer 记账验 layer-map/topology。
+- 非目标：不自建 VCS/blob 仓；不自动刷新（只报 STALE）；不动 C5 与生成器。
+
+### T13 superfans 裁决：选 A（兼容可并存）
+
+- 理由：AGENTS.md"1 watcher"限构建触发式观察者；superfan 只读 telemetry
+  不触发构建，物种不同；仓内现有 watch 全是构建重试/health 轮询，复用其输出
+  不新增进程即不违规；Scion S5 要求配传统告警，我方 pull 式门即基座。
+- 试点：proxy_daemon 健康（输入三处只读复用，零新采集；输出记 handoff，不建通道）。
+  频率：人工按需、每工作区 ≤1 次/日、防 token 烧穿。
+
+[Verify-T12: `grep -c "derived-ledger.toml" docs/architecture/ABSORPTION-SCION-2026-10-13.md` ≥ 1]
+[Verify-T13: `grep -c "选 A" docs/architecture/ABSORPTION-SCION-2026-10-13.md` ≥ 1]
