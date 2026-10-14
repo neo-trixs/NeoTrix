@@ -22,4 +22,6 @@
 #         → 2026-10-08 clean-HEAD 1612（差异已被他窗提交，干净检出与主树对齐）
 # 2026-10-14 clean-HEAD 1539（HEAD=657f67509，/tmp/nt-clean-HEAD 实测；
 #   主树与干净检出同为 1539，-73 非脏树假象，棘轮下调）
-1539
+# 2026-10-15 clean-HEAD 1533（HEAD=e94ac707d 之后，/tmp/nt-baseline 实测；
+#   干净检出与主树同为 1533，-6 来自 provider_abstraction 僵尸副本删除 + nt_infra 分域）
+1533

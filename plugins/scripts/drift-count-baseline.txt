@@ -1,2 +1,20 @@
-deadlinks_max=243
+# drift-count 棘轮账本 —— 「根文档死链数 / 无文档模块数」上限
+#
+# 用法：`bash plugins/scripts/check-drift-count.sh [--strict]`
+#   COUNT <= *_max ⇒ PASS（默认 advisory，`--strict` 才阻断 CI）
+#   COUNT >  *_max ⇒ 判红
+#
+# 用途：把死链债从「一次性大数字、之后无约束」改成**单调递减棘轮**。
+# ⛔ 数字**只信干净检出**（`git worktree add --detach HEAD`）——
+#    主工作树含他窗未提交 `.rs`，照抄会让 CI 以「超基线」红。
+#
+# 2026-10-14 首次落账：243 / 0。
+# 2026-10-15 收紧到 129 / 0 —— **同批修掉的是门自身的两处缺陷**：
+#   ① 抽取正则前缀表缺 `plugins`，把迁移后的真路径
+#      `plugins/scripts/ops/X.md` 截成子串 `scripts/ops/X.md` 判死；
+#   ② 未剔除「省略号缩写」（`neotrix-core/.../evidence_ledger`）
+#      与「仓外绝对路径尾部」（`/Users/neo/.agents/skills/...`）。
+#   两处均以变异自证（去掉判据 ⇒ 计数回升）。
+#   本次 −114 不是「文档质量突然变好」，而是**门不再自造假象**。
+deadlinks_max=129
 undoc_max=0
