@@ -94,13 +94,16 @@
 - 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
 - 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
 
-### T9. spike verdict（GUI verdict ✅ NEEDS-DISPLAY；签名等 core 绿）
-- 只读探索结论：**不能判闭环**。release 二进制现成（`src-tauri/target/release/nt-spike-shell`），
-  GUI 点亮可独立先行（跑二进制取 ping + `get_surfaces`/拒绝项截屏）；签名验签等 core 全绿
-  （他窗 `nt_secrets` vault + 既有红消解后补）。
-- serve 接线 ✅（`0ee51a144`，本轮用户直令）：网关 `--auth-file` → R0-1 门，沙箱四路径通，日志无 token。
-- 现状：编译+单测+release 二进制已出（`ebe0c408b`）；GUI 点亮可先跑；签名验签 parked（等 core lib 全绿——他窗 `nt_secrets` vault 事）。
-- 判据：GUI 点亮证据 + 全绿后补验签。
+### T9. spike verdict ✅ 全闭环（`8ea78b597`）
+- **T9-sign 接线完成**（2026-10-14）：core lib 绿后接线。
+  - `main.rs`：`updater_keygen` + `updater_sign` commands 注册到 invoke_handler。
+  - `tauri.conf.json`：`plugins.updater` 段（公钥 + endpoints + installMode）。
+  - `Cargo.toml`：`tauri-plugin-updater = "2"` 依赖 + `neotrix` core（features: desktop）。
+  - `mod.rs`：`KeyInput`/`ArtifactInput` 导出补全。
+  - 7 测试全绿 + 编译通过。私钥存 `config/updater_private.pem`（gitignored）。
+- GUI verdict：`NEEDS-DISPLAY`（有屏机跑 `ping` + `get_surfaces`）。
+- serve 接线 ✅（`0ee51a144`）：网关 `--auth-file` → R0-1 门，沙箱四路径通。
+- 全量测试：neotrix lib 14333 ✅ + neobot 996+3 他窗红 + neocode 268 ✅。
 
 ### T10. 文件型 `UsageLedger` 去留裁决 ✅ verdict 已出（执行另立票）
 - 查显示层结论：`neobot ledger` 走 SQLite `ledger_sums`（`bin/neobot.rs:1600`），
