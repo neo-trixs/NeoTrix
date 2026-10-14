@@ -86,6 +86,20 @@
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
 
+## §17 剩余任务裁决表（2026-10-14 晚-7，最终版）
+
+> 每项只给一个最优解 + 落点 + 谁动手。不开新口子。
+
+| # | 剩余项 | 裁决（最优解） | 动手方 |
+|---|---|---|---|
+| 1 | B1-doctor 触发面 | **CI 定时任务**（周级，对 pinned 生产 MCP 跑漂移审计）＋手动诊断 API 保持现状；**不进 boot/readiness**（spawn 禁令是架构决定，不动摇） | 需 CI  owner 加 workflow |
+| 2 | AB-R3 强制点 | 不变量前置：**首个消费 threats 的告警面必须门控 `threats_state==confirmed`，否则大声拒绝**（log＋metric，永不静默丢） | 告警面出现时 |
+| 3 | T0 采用 | **PR 模板检查项**，不是新门（新门要自证＋维护；checklist 零成本） | 评审流程 owner |
+| 4 | 配额联合 | 定为 spec-until-consumer；dispatch spine 落地时复议 | 主架构 |
+| 5 | 门常态化 | lock-audit 进 pre-commit 链（秒级已实测）；license 门进 CI（vendored 变更稀少） | 门 owner |
+| 6 | 榜单 | 维持封存；直接 URL intake 已覆盖需求 | — |
+| 7 | 他窗三处红 | 等修；复验命令已留（`check --lib`＋三 crate＋双 bin） | 他窗 |
+
 ## §16 状态纠正＋剩余任务矩阵（2026-10-14 晚-7）
 
 > ④纠正：§8/§11 的“R1/C1 留置”已过期——`d8bf30508` 早已提交
