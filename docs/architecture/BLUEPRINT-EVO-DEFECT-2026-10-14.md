@@ -86,6 +86,17 @@
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
 
+## §14 外部引文一手验证＋能力骨架裁决＋统一构建（2026-10-14 晚-5）
+
+> 本轮只读搜索、不动码（动码项已在 §13 关闭）。以下全部开码/一手验证。
+
+| 项 | 验证 | 结论 |
+|---|---|---|
+| AG-UI 协议引文 | 一手 `docs.ag-ui.com/introduction`：open/event-based；三层栈 AG-UI（人机）/MCP（工具）/A2A（agent 间）；构件含 Interrupts（HITL 不丢状态）、sub-agents、shared state、生成式 UI（静态/声明式）、前端工具调用；**Rust SDK 存在**（community `ag-ui-client`） | 引文有效，升级为一手。三层栈与我方（TUI 事件/MCP stdio/hive 路由）逐层对应；Interrupts 不丢状态即 R1/C1 方向；Rust SDK 只记互操作路径，不引依赖 |
+| 能力树注册 | `nt-core-capability-tree`（318 节点门）跟踪的是**执行器**（spine `register(exec)`），我方新增全是既有结构的方法＋纯函数，无新执行器 | **不注册**（类型正确：方法≠能力）；误注册才是污染 |
+| 统一构建 | `cargo check --workspace`（lib+bins）0 error | 绿；`--all-targets` 仍属 owner 域（他窗 test 靶红历史），本次不跑全量 |
+| 配额/doctor/门/榜单 | 沿用 §11（无新证据不开新口子） | 不变 |
+
 ## §13 深度评测（2026-10-14 晚-4，全量四 crate＋双 bin）
 
 | 面 | 结果 | 说明 |
