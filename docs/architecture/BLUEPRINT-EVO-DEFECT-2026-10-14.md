@@ -70,3 +70,18 @@
 - Phase C 不变；新增 P1 问题：**v1/v2 双代并存**（`ntcode` 走 v1，`neocode` 走 v2）——
   长期裁决是退役 v1 渲染路还是 charter 双轨，本轮只记录不动。
 - 留置不变：R1/C1（等 dialogue 他窗 WIP 落子）；门脚本/榜单仍外部阻塞。
+
+## §8 下一步执行状态（2026-10-14 晚）
+
+> Phase B 文案契约推广完成三处（v2 help、C2；v1 help；headless help），
+> 门面 `BinaryError` 已关。以下为执行中冻结的诚实快照。
+
+| 项 | 状态 | 证据/备注 |
+|---|---|---|
+| v1 help 修（去假广告）+ 契约测试 | 代码齐，单测 15/15 绿（含新门），**留置未提交**（同文件无他窗块，但 R1/C1 依赖链未解，见下） | 实际留置原因是 crystal_dialogue 混入，下同 |
+| headless help（补 `/hooks` `/path`）+ 纯函数化 + 首个测试模组 | 代码齐，`check --lib` 绿；**测试未跑**（HEAD 红，见下） | 留置未提交 |
+| R1/C1（tui）+ derives（dialogue/crystal） | 工作树全绿（13462/0，含新测试） | crystal_dialogue 混他窗 distill WIP（+173），整文件留置；tui 连带留置 |
+| HEAD 红 | 非本人：`074caec36` 引入 98 处 `format!` 无占位符（test 靶）+ `nt_engine.rs` trait 失配（E0407/E0599）；其后两笔他窗提交未修 | `check --lib` 亦被 neobot 依赖链带红；只报不碰 |
+| types 437→436 | 他窗 `074caec36` 删死代码所致（本目录 log 为证），非本人 | 无需动作 |
+| B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
+| 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
