@@ -53,3 +53,6 @@ plugins/scripts/check-privilege.sh	injectable	bash plugins/scripts/check-privile
 plugins/scripts/check-codemap.sh	injectable	bash plugins/scripts/check-codemap.sh --selftest	0	2026-10-14 立门（codemap verifier：nt_mapgen曾把plugins/*静默判进other）。四判据schema/覆盖/plugins分类/mapgen可运行。probe用--selftest（git-fixture上摘条目⇒coverage报红rc=1，门可失败，want_rc=0同族先例）。
 plugins/scripts/check-hook-health.sh	injectable	bash plugins/scripts/check-hook-health.sh --selftest	0	2026-10-14 立门（门自己是否在跑：pre-commit曾13处旧路径全被守卫吞掉＋装机hook悬空）。判据G1守卫目标存在/G2裸调用可达/G3装机advisory。probe用--selftest（合成hook缺失目标必红rc=1，修好必绿）。
 plugins/scripts/check-drift-count.sh	injectable	printf 'deadlinks_max=1\nundoc_max=1\n' > /tmp/driftcount-probe-ledger.txt && DRIFT_COUNT_LEDGER=/tmp/driftcount-probe-ledger.txt bash plugins/scripts/check-drift-count.sh --strict	1	2026-10-14 立门（漂移债务计数棘轮：只拦新增，默认advisory/--strict阻断）。probe自备低账本跑真树必红rc=1（want_rc=1），共享树抖动已实测（264→266→265）故默认不拦。
+plugins/scripts/check-crystal-plugins.sh	injectable	bash plugins/scripts/check-crystal-plugins.sh --selftest	0	2026-10-14 补登记（内核/插件边界G1+G2+G3自证三门皆红，2026-10-12即有selftest；本窗实测rc=0复核通过）。
+plugins/scripts/check-fanout.sh	injectable	bash plugins/scripts/check-fanout.sh --selftest	0	2026-10-14 补登记（自证四类违规判红；本窗实测rc=0复核通过）。
+plugins/scripts/check-state-hygiene.sh	injectable	bash plugins/scripts/check-state-hygiene.sh --selftest	0	2026-10-14 补登记（自证四类违规判红；本窗实测rc=0复核通过）。
