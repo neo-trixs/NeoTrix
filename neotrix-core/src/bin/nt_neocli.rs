@@ -239,8 +239,9 @@ enum Commands {
         force: bool,
     },
 
-    /// 环境预检（只读；U0：neobot 侧 `doctor` 不动，本侧加 `env` 别名过渡）。
-    #[command(visible_alias = "env")]
+    /// 环境预检（只读；U4 让路完成：主名 `env`，`doctor` 留可见别名过渡——
+    /// neobot 侧 `doctor` 不动，本侧旧调用不断）。
+    #[command(name = "env", visible_alias = "doctor")]
     Doctor,
 
     /// 显示生效配置（keymap＋预设只读展示；写路径见 crate roundtrip 测试）
@@ -392,7 +393,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Commands::Config { action } => match action {
             None => cmd_config(),
             Some(ConfigAction::SetPreset { name }) => {
-                cmd_config_set_preset(&default_config_path(), &name)
+                cmd_config_set_preset(&default_neobot_config_path(), &name)
             }
         },
         Commands::Permission => cmd_permission(),
@@ -1460,7 +1461,7 @@ fn cmd_rea(paths: &[String], json: bool, verbose: bool) -> Result<ExitCode> {
 // ============================================================================
 
 fn cmd_doctor() -> Result<ExitCode> {
-    println!("neocli doctor（只读预检）");
+    println!("neocli env（只读预检；doctor 为过渡别名）");
     println!("  TTY          {}", std::io::stdout().is_terminal());
     println!(
         "  term         {}",
@@ -1520,6 +1521,13 @@ fn cmd_config() -> Result<ExitCode> {
     let (preset, pwarns) = apply_preset(&file);
     println!("neocli config（{}）", path.display());
     println!("  preset       {}", preset.map(|p| p.key().to_string()).unwrap_or_else(|| "(unset)".to_string()));
+    // U3：同时照显生效值（json 主 → toml 镜像），省得用户分不清“写了哪个”。
+    let (eff, _, src) = load_effective_preset();
+    println!(
+        "  effective    {}（{}）",
+        eff.map(|p| p.key().to_string()).unwrap_or_else(|| "(unset)".to_string()),
+        src
+    );
     println!("  keymap       {} bindings", map.len());
     for w in kwarns.iter().chain(pwarns.iter()) {
         println!("  warn         {w}");
@@ -1528,42 +1536,63 @@ fn cmd_config() -> Result<ExitCode> {
 }
 
 fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode> {
-    // E5b：未知名先拦（fail-closed），再读-改-写。坏文件先 warning 再覆盖修复。
+    // U3 单源写路径：只写 `~/.neobot/config.json` 的 `permissions.preset`
+    // （toml 是只读镜像，不再写入）。E5b 未知名先拦（fail-closed）。
+    // 坏 json **拒绝覆盖**（fail-closed，不重建 —— 这文件是 neobot 的，
+    // 整个重建等于删用户配置；缺文件则建最小骨架）。
     let preset = Preset::parse(name)
         .ok_or_else(|| anyhow!("未知预设 {name:?}；可用：standard / plan / full-access"))?;
-    let mut file = match load_config(path) {
-        Ok(f) => f,
+    let mut value = match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::json!({}),
         Err(e) => {
-            eprintln!("neocli config：{e}，将以默认重建");
-            nt_neocli_rules::NeocliConfigFile::default()
+            return Err(anyhow!("读 {} 失败：{e}（不动文件）", path.display()));
         }
+        Ok(text) => serde_json::from_str::<serde_json::Value>(&text).map_err(|e| {
+            anyhow!("{} 坏文件：{e}（拒绝覆盖，请先修好它）", path.display())
+        })?,
     };
-    file.preset = Some(preset.key().to_string());
-    save_config(path, &file)?;
+    if !value.is_object() {
+        return Err(anyhow!("{} 顶层非对象（拒绝覆盖）", path.display()));
+    }
+    let permissions = value
+        .as_object_mut()
+        .expect("上已判 object")
+        .entry("permissions".to_owned())
+        .or_insert_with(|| serde_json::json!({}));
+    if !permissions.is_object() {
+        return Err(anyhow!("{} 的 permissions 非对象（拒绝覆盖）", path.display()));
+    }
+    permissions
+        .as_object_mut()
+        .expect("上已判 object")
+        .insert("preset".to_owned(), serde_json::json!(preset.key()));
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    std::fs::write(path, serde_json::to_string_pretty(&value).expect("可序列化") + "\n")?;
     println!("preset 已设为 {}（{}）", preset.key(), path.display());
     Ok(ExitCode::SUCCESS)
 }
 
-/// 生效预设解析（U0 单源方向：`neocli.toml` → `~/.neobot/config.json` 的
-/// `permissions.preset` → 未配置）。三级全显式，无静默默认；坏文件只记 warn。
+/// neobot 主配置路径（U3 单源写目标；读链见 `load_effective_preset`）。
+fn default_neobot_config_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".neobot")
+        .join("config.json")
+}
+
+/// 生效预设解析（U0 单源：`~/.neobot/config.json` 主 → `neocli.toml` 只读镜像
+/// → 未配置）。三级全显式，无静默默认；坏文件只记 warn。
 /// 纯文本进出（文件 I/O 在外层），单测不碰盘。
 fn resolve_effective_preset(
     toml_text: Option<&str>,
     neobot_json: Option<&str>,
 ) -> (Option<Preset>, Vec<String>, &'static str) {
     let mut warns = Vec::new();
-    if let Some(text) = toml_text {
-        match nt_neocli_rules::parse_config(text) {
-            Ok(file) => {
-                let (preset, mut warnings) = apply_preset(&file);
-                warns.append(&mut warnings);
-                if preset.is_some() {
-                    return (preset, warns, "neocli.toml");
-                }
-            }
-            Err(e) => warns.push(format!("neocli.toml 坏文件：{e}")),
-        }
-    }
+    // U0 主从：config.json 主（先看），toml 只读镜像（回退）。
     if let Some(text) = neobot_json {
         match serde_json::from_str::<serde_json::Value>(text) {
             Ok(value) => {
@@ -1580,6 +1609,18 @@ fn resolve_effective_preset(
                 }
             }
             Err(e) => warns.push(format!("neobot config.json 坏文件：{e}")),
+        }
+    }
+    if let Some(text) = toml_text {
+        match nt_neocli_rules::parse_config(text) {
+            Ok(file) => {
+                let (preset, mut warnings) = apply_preset(&file);
+                warns.append(&mut warnings);
+                if preset.is_some() {
+                    return (preset, warns, "neocli.toml");
+                }
+            }
+            Err(e) => warns.push(format!("neocli.toml 坏文件：{e}")),
         }
     }
     (None, warns, "unset")
@@ -1937,34 +1978,62 @@ mod tests {
         ))
     }
 
+    fn tmp_json(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "neocli-bin-test-{}-{name}.json",
+            std::process::id()
+        ))
+    }
+
     #[test]
     fn config_set_preset_roundtrip() {
-        // E5b：写→读闭环（临时路径，不碰真家目录）。
-        let p = tmp_cfg("set-preset");
+        // U3：写→读闭环（临时路径，不碰真家目录；写的是 json 主源）。
+        let p = tmp_json("set-preset");
         let _ = std::fs::remove_file(&p);
         assert!(cmd_config_set_preset(&p, "plan").is_ok());
-        let back = nt_neocli_rules::load_config(&p).expect("reload");
-        assert_eq!(back.preset.as_deref(), Some("plan"));
+        let text = std::fs::read_to_string(&p).expect("reload");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            value.get("permissions").and_then(|v| v.get("preset")).and_then(|v| v.as_str()),
+            Some("plan")
+        );
         let _ = std::fs::remove_file(&p);
     }
 
     #[test]
     fn config_set_preset_rejects_unknown() {
         // 未知预设 ⇒ Err（fail-closed），且不写文件。
-        let p = tmp_cfg("set-preset-bad");
+        let p = tmp_json("set-preset-bad");
         let _ = std::fs::remove_file(&p);
         assert!(cmd_config_set_preset(&p, "ultra").is_err());
         assert!(!p.exists(), "拒绝时不得落盘");
     }
 
     #[test]
-    fn config_set_preset_repairs_broken_file() {
-        // 坏文件＋合法设置 ⇒ warning 后覆盖修复（不 Err）。
-        let p = tmp_cfg("set-preset-repair");
-        std::fs::write(&p, "[keymap\nbroken!!!").expect("seed broken");
-        assert!(cmd_config_set_preset(&p, "standard").is_ok());
-        let back = nt_neocli_rules::load_config(&p).expect("reload");
-        assert_eq!(back.preset.as_deref(), Some("standard"));
+    fn config_set_preset_refuses_broken_file() {
+        // U3 反转旧 repair 语义：json 是 neobot 的文件，坏了**拒绝覆盖**
+        // （旧 toml repair 是自家文件才敢重建）。内容必须逐位不动。
+        let p = tmp_json("set-preset-repair");
+        std::fs::write(&p, "{broken!!!").expect("seed broken");
+        assert!(cmd_config_set_preset(&p, "standard").is_err());
+        assert_eq!(std::fs::read_to_string(&p).expect("reread"), "{broken!!!");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn config_set_preset_preserves_other_keys() {
+        // 合并写入：别家键原样保留（整文件重建等于删用户配置）。
+        let p = tmp_json("set-preset-merge");
+        std::fs::write(&p, r#"{"permissions": {"preset": "standard"}, "other": 1}"#)
+            .expect("seed");
+        assert!(cmd_config_set_preset(&p, "plan").is_ok());
+        let text = std::fs::read_to_string(&p).expect("reload");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("json");
+        assert_eq!(
+            value.get("permissions").and_then(|v| v.get("preset")).and_then(|v| v.as_str()),
+            Some("plan")
+        );
+        assert_eq!(value.get("other").and_then(|v| v.as_i64()), Some(1));
         let _ = std::fs::remove_file(&p);
     }
 
@@ -2019,7 +2088,8 @@ mod tests {
 
     #[test]
     fn effective_preset_single_source_order() {
-        // U0：toml → neobot config.json → 未配置；全显式，无默认。
+        // U0 单源：config.json 主 → toml 只读镜像 → 未配置；全显式，无默认。
+        // （2026-10-13 前本用例钉 toml 优先；U0 改判 json 主，此处跟判据走。）
         let (p, _, src) =
             resolve_effective_preset(Some("[permissions]\npreset = \"plan\"\n"), None);
         assert_eq!(p, Some(Preset::Plan));
@@ -2030,12 +2100,13 @@ mod tests {
         );
         assert_eq!(p, Some(Preset::Standard));
         assert_eq!(src, "neobot config.json");
+        // 双配冲突 ⇒ json 主胜出（本条即翻转判据；翻回去 ⇒ 红）。
         let (p, _, src) = resolve_effective_preset(
             Some("[permissions]\npreset = \"plan\"\n"),
             Some(r#"{"permissions": {"preset": "standard"}}"#),
         );
-        assert_eq!(p, Some(Preset::Plan));
-        assert_eq!(src, "neocli.toml");
+        assert_eq!(p, Some(Preset::Standard));
+        assert_eq!(src, "neobot config.json");
         let (p, _, src) = resolve_effective_preset(None, None);
         assert_eq!(p, None);
         assert_eq!(src, "unset");
