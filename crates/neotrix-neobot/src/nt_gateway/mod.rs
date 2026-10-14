@@ -282,6 +282,10 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
             axum::routing::post(turn_handler),
         )
         .route(
+            "/v1/turn/{run_id}",
+            axum::routing::get(turn_wait_handler),
+        )
+        .route(
             "/pair/start",
             axum::routing::post(pair_start_handler),
         )
@@ -1128,6 +1132,63 @@ async fn turn_handler(
     stream_turn(state, text, title, model, actor)
 }
 
+/// T-R4b-2：`GET /v1/turn/{run_id}` —— `agent.wait` 式轮询面（对标 OpenClaw
+/// `agent.wait`/Codex app-server 读面；`run_id` = nth tasks.id）。
+///
+/// ## 为什么需要它（GAP-3 有损映射的修复面）
+///
+/// DSH `nthProxyTurn` 把 nth 取消吞成 `turn/end completed`（当日实证），
+/// 调用方若要**状态真源**只能读 nth task 表 —— 本端点即那个读面：
+/// 断线/取消后凭 `run_id` 重查终态，不靠 SSE 存活、不读 DSH 的谎。
+///
+/// ## 语义（照 OpenClaw 三条铁律）
+///
+/// ① wait-only：本端点**只读不取消**（OpenClaw：`agent.wait` 到期不停 run）；
+/// ② 无行即 404（显式，不静默回 ok）；③ 终态透传 task 原值
+/// （done/failed/pending/cancelled/outcome_unknown + error），不为好看翻译。
+async fn turn_wait_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    axum::extract::Path(run_id): axum::extract::Path<String>,
+) -> impl axum::response::IntoResponse {
+    let guard = match state.store.lock() {
+        Ok(g) => g,
+        Err(_) => {
+            return (
+                axum::http::StatusCode::BAD_GATEWAY,
+                axum::Json(serde_json::json!({"error":{"message":"store lock poisoned","type":"store_error"}})),
+            )
+                .into_response();
+        }
+    };
+    match guard.get_task(&run_id) {
+        Ok(Some(task)) => (
+            axum::http::StatusCode::OK,
+            axum::Json(serde_json::json!({
+                "id": task.id,
+                "object": "turn.status",
+                "status": task.status.as_str(),
+                "error": task.error,
+                "attempts": task.attempts,
+                "conversation_id": task.conversation_id,
+                "updated_at": task.updated_at,
+            })),
+        )
+            .into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            axum::Json(serde_json::json!({
+                "error": {"message": format!("no such run '{run_id}'"), "type": "invalid_request_error", "code": "run_not_found"}
+            })),
+        )
+            .into_response(),
+        Err(err) => (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"store_error"}})),
+        )
+            .into_response(),
+    }
+}
+
 /// 跑一轮并以 SSE 回 `delta` 帧 + `done` 终帧。
 ///
 /// 复用 `chat_completions` 的**阻塞生产者 → 异步消费者**桥接（同 `spawn_blocking`
@@ -1900,6 +1961,126 @@ mod tests {
             !buf.contains("chat.completion"),
             "拒绝时不该返回一份看起来正常的 completion。实际:\n{buf}"
         );
+    }
+
+    /// T-R4b-2 守门⑰：`GET /v1/turn/{run_id}` wait 面三态（200 真值 / 404 无行 /
+    /// 只读不定）。
+    ///
+    /// 铁律三条各一断言：① 跑一轮拿 task.id → GET 200 且 status/done 与
+    /// task 表同值（不为好看翻译）；② 乱码 id → 404（显式不静默）；
+    /// ③ wait 只读 —— GET 不写库（跑前 store 行数 == GET 后行数）。
+    /// 变异：① 状态改译（如 cancelled→failed）⇒ 与库比对红；
+    /// ② 无行回 200 ⇒ 断言红；③ handler 里加 save 类写入 ⇒ 行数不等红。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn turn_wait三态_200真值_404_只读() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener as StdListener;
+
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_wait");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+        let task_id = {
+            crate::nt_agent::run_local_turn_as(
+                &store,
+                &cfg,
+                &LocalEchoEngine,
+                crate::nt_policy::Actor::Bot,
+                "bot",
+                "wait",
+                "go",
+                None,
+            )
+            .expect("run");
+            store.list_tasks(1).expect("list").remove(0).id
+        };
+        let rows_before = store.list_tasks(100).expect("list").len();
+
+        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+            bearer_token: None,
+        }));
+        let mut ready = false;
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(ready, "未监听 {addr}");
+
+        // ③ 只读：GET 后 tasks 行数必须不变（睡一拍防异步）。
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("read timeout");
+        let req = format!(
+            "GET /v1/turn/{task_id} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+        );
+        s.write_all(req.as_bytes()).expect("write");
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        while let Ok(n) = s.read(&mut chunk) {
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
+        assert!(text.contains("\"status\":\"done\""), "状态须与 task 表同值: {text}");
+        drop(s);
+
+        // ② 无行 404。
+        let mut s2 = std::net::TcpStream::connect(addr).expect("connect");
+        s2.set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("read timeout");
+        s2.write_all(b"GET /v1/turn/no-such-run HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .expect("write");
+        let mut buf2 = Vec::new();
+        loop {
+            match s2.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => buf2.extend_from_slice(&chunk[..n]),
+                Err(_) => break,
+            }
+        }
+        let text2 = String::from_utf8_lossy(&buf2).into_owned();
+        assert!(text2.contains("404"), "无行必须 404: {text2}");
+        drop(s2);
+        server.abort();
+        // ③ 只读断言：GET 两连不写库（行数 + 状态双钉 —— UPDATE 不改行数，
+        // 只数行数会漏放写型探针，故 status 也钉）。
+        let store2 = crate::open_store(&crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        })
+        .expect("reopen");
+        assert_eq!(
+            store2.list_tasks(100).expect("list").len(),
+            rows_before,
+            "wait 面必须只读：GET 不得写库"
+        );
+        let after = store2.get_task(&task_id).expect("get").expect("row");
+        assert_eq!(
+            after.status,
+            crate::nt_types::TaskStatus::Done,
+            "wait 面不得改状态（探针曾把 done 改 cancelled 未红，故加此断言）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// `POST /v1/turn` 端到端：跑**一整轮对话**（走 `run_local_turn_stream`，含审计/账本）

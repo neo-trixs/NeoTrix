@@ -250,6 +250,16 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
 7. ✅ **T-R2-2 web_search/fetch 契约门**（2026-10-14 次扇）：调用点空 query
    拒 + 网域 scheme 拒；fetch url 守卫结构冗余实证（网域吞全形态）⇒ 删守卫
    留注记不造恒绿门（M6 同例）。变异 M-d 红；M-e 双探针绿后定性冗余。
+8. ✅ **T-R4b-2 wait 端点**（2026-10-15）：`GET /v1/turn/{run_id}`（对标
+   OpenClaw `agent.wait`）三铁律——wait-only 只读、无行 404、终态透传不翻译；
+   真网关壳 hermetic 门 + M-w1（状态改译）/M-w2（无行回 200）/M-w3（写探针）
+   三变异红。写探针两轮假绿教训在门注记：`cancel_task`/`mark_outcome_unknown`
+   带 status 前置（done 行 n=0 静默），只读断言必须用**必写路径**（同库真跑轮）。
+9. ✅ **bin 断裂终决**（2026-10-15 主令）：parked 转正摘除。三实证：成环
+   （core→neobot 已依赖）、neobot 无 otel 依赖（自实现=引 SDK 全家+复制
+   build_otel_provider 双真源）、`init_otel_from_env` 全仓零生产调用方
+   （仅 core 单测；OTLP exporter 进程级全局无第二消费者）。尸体不藏：
+   `#[cfg(any())]` 块删除改 9 行注记（锚 `parked-otel-b5`）。双档 0 error。
 7. ✅ **去 DSH 可用验收**（2026-10-14）：现编 `neobot` 默认 bin 跑真轮
    （`run` done + `facts engines` turns=1 unattributed=0；ledger 空系 echo
    无用量不落账，符合既有规则）+ `neocode` 现编冒烟双绿；网关路以单测内

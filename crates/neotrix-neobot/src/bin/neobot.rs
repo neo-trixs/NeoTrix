@@ -1760,15 +1760,15 @@ fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
         gate.monthly_budget
     );
     let rt = tokio::runtime::Runtime::new().map_err(|e| NtBotError::Io(format!("rt: {e}")))?;
-    // B5-parked（2026-10-14 主决断 parked-otel-b5）：原
-    // `neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env()` 调用因成环
-    // （neotrix-core 已依赖 neotrix-neobot）无法接线，暂以 `#[cfg(any())]` 停用。
-    // 属主 (a)收归 core/(b)neobot 自实现 定后删 parked 行即复活；还原指令：
-    // 去掉下一行的 `#[cfg(any())]` 并正确接线。属主可单行 revert 本 parked。
-    #[cfg(any())]
-    if let Err(e) = neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env() {
-        eprintln!("[neobot] otel init skipped: {e}");
-    }
+    // B5-parked-转正（2026-10-15 主令即刻解决；检索锚 parked-otel-b5）：
+    // 原 `neotrix::l0_substrate::nt_core_telemetry::init_otel_from_env()` 调用
+    // 已**摘除**（不再是 `#[cfg(any())]` 尸体）。实证理由三条：① neotrix-core
+    // 已依赖 neotrix-neobot ⇒ 反向接线成环，cargo 拒编；② neobot 无
+    // opentelemetry 依赖 ⇒ 进程内原生实现要引 SDK 全家 + 复制 core 侧
+    // build_otel_provider（双真源，禁）；③ 该函数全仓零生产调用方
+    // （仅 core 单测），OTLP exporter 进程级全局 ⇒ neobot gateway 侧调用
+    // 无第二消费者。复活路径（属主裁决 a/b 后）：core 侧 boot 已自启或
+    // neobot 引 SDK 自实现，两者都**不经过**此文件，本行仅存史。
     rt.block_on(neotrix_neobot::nt_gateway::run_server(
         neotrix_neobot::nt_gateway::GatewayConfig {
             addr: addr.to_owned(),
