@@ -72,7 +72,12 @@
 
 ## P2 —— 有明确阻塞原因的延期项
 
-### T7. P0-5 同调用去重 ✅ 核心闭环（`c02ddb3fc`）；中继成本对比待预算
+### T7. P0-5 同调用去重 ✅ 全闭环（核心 `c02ddb3fc` + 中继验证 2026-10-14）
+- 中继验证（`/tmp/e2e-t7` 沙箱，glm-5.3-flash 真轮）：模型 tool-loop 病理复读同 `pwd`，
+  steps 表见**每轮 1 真执行 + 3 跳过复用**（`duplicate skipped` 行在库，不是在日志里）。
+- 成本诚实注：省的是执行（时间/副作用），token 不省（复用输出仍进上下文）；轮次未收尾
+  （小模型复读停不下来，被 timeout 杀，任务留 running —— 机制无责，模型纪律问题）。
+- 花费：约 17k in / 2k out，可忽略。
 - 内环轮级去重（审计照写/跳过复用 ok 输出/Status 豁免/失败不复用）+ 守门（FS 计数 + steps 精确断言）+ 双变异。
 - 接地结论（只读探索）：gate 无状态看不见同轮历史、工具层已付成本 —— 内环是唯一正确层。
 - 未做：中继真轮去重行 + 成本对比（判据，需预算）。
@@ -100,6 +105,8 @@
   `render_usage`（文件账本唯一消费者）**零调用方**；`record/load` 亦只有单测。
   ⇒ 文件型 UsageLedger 无生产者亦无消费者，死模块。
 - 建议：标 deprecated 留一版（防外部引用），下版删。执行.pending（P2）。
+- 删除触发器：workspace 版本 bump 到 0.24.0 时（现 0.23.0）。删除范围：`nt_cost.rs`
+  `UsageLedger` 结构体 + `record/load/render_usage` + 其单测（`rg UsageLedger` 全仓零残留验收）。
 - 现状：零生产调用方，有单测。SQLite ledger 才是活账本。
 - 选项：① 接到 neocli `usage` 显示（需先确认显示层读哪）；② 标 deprecated 删。**先查显示层再判，不直接删。**
 - 判据：二选一 + 门（`check_tool_entrypoints` 式防复活或防误用）。
@@ -113,11 +120,19 @@
 
 | 项 | 等什么 |
 |---|---|
-| 社区 triage 口径 | 用户拍板 |
-| 社区 triage 口径 | 用户拍板 |
-| P0-4 对方回音 | 外部 |
-| spike verdict 标准 | 用户拍板 |
-| 模型整轮稳定验收 | 一手 key 或自建端点（中继抖：EOL/503/超时见过） |
+| 社区 triage 口径 | 用户拍板（简报①） |
+| P0-4 对方回音 | 外部（简报②） |
+| spike verdict 标准 | 用户拍板（简报③） |
+| 模型整轮稳定验收 | 一手 key 或自建端点（简报④；中继抖 EOL/503/超时见过） |
+| T5/T6 skill 确认 | 用户指位置（简报⑤；此前叫跳过） |
+
+### 决策简报（把"等什么"压成选择题，勾一个即开工）
+
+1. **社区 triage 口径**：A. 沿用 skill vetting 门（静态扫描、确定性、可审计，SKILL.md P6 既有）做社区提交准入线；B. 另立人工评审。推荐 A（门现成；人工无编制定级标准会漂）。要的：勾 A/B。
+2. **P0-4 对方回音**：对齐包 `1530b30b1` 已发未回。A. 48h 未回即按我方包单飞；B. 继续等。要的：勾 A/B 或给 deadline。
+3. **spike verdict 标准**：建议三段门——①二进制健康（已证：存活/干净 kill/零错文）；②显示点亮（有屏机跑一次 `ping`+`get_surfaces`）；③更新签名（core 绿 + publisher keypair 进 keyvault + `tauri.conf.json` 加 updater 段）。要的：认三段或删段。
+4. **一手 key / 自建端点**：中继抖 + 小模型 tool-loop 病理（T7 轮烧 17k 不收尾）。A. 一手 key（crystal.toml 同管道纪律）；B. 自建端点（工程周）。推荐 A 先行。要的：key 或批 B。
+5. **T5/T6 skill 确认**：仓内无痕（plugins/skills 无相关、external-absorption 本检出不存在）。要的：指位置或贴内容。
 
 ## 他窗 WIP（不动，只盯）
 
