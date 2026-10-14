@@ -28,9 +28,9 @@
 #    参照 N-1（2026-09-29 拆掉的 5 个恒红幻影门）。
 #
 # 用法：
-#   bash scripts/check-doc-drift.sh                  # advisory, exit 0, 打印计数
-#   bash scripts/check-doc-drift.sh --strict         # 仅当有**新增**未文档化文件时 exit 1
-#   bash scripts/check-doc-drift.sh --update-baseline# 把当前存量写入账本（棘轮）
+#   bash plugins/scripts/check-doc-drift.sh                  # advisory, exit 0, 打印计数
+#   bash plugins/scripts/check-doc-drift.sh --strict         # 仅当有**新增**未文档化文件时 exit 1
+#   bash plugins/scripts/check-doc-drift.sh --update-baseline# 把当前存量写入账本（棘轮）
 #
 # ## 第二类：根文档死链（2026-09-29 新增）
 #
@@ -64,7 +64,7 @@ BASELINE="plugins/scripts/doc-drift-baseline.txt"
 #   且 `--update-baseline`（下段 `cat "$BASELINE.tmp" "$CUR"`）
 #   会把文件路径**混进**死链账本 ⇒ **污染源**。
 # ⇒ 故拆成两个账本：死链仍用 `BASELINE`，module doc 用 `MODDOC_BASE`。
-MODDOC_BASE="${MODDOC_BASE:-scripts/doc-drift-module-docs-baseline.txt}"
+MODDOC_BASE="${MODDOC_BASE:-plugins/scripts/doc-drift-module-docs-baseline.txt}"
 # ⚠️ 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
 #    死链**结构性不可见**（审计实测）。现默认纳入 `docs/architecture/**/*.md`。
 #    仍可用 ROOTDOCS=... 覆盖。
@@ -223,20 +223,19 @@ if [ -s "$LINKTMP" ]; then
     [ -n "$p" ] || continue
     [ -e "$p" ] && continue
     # 逐个根文档找它；只要有一处是指示语境就算死链，全是「已删」语境则跳过
+    # 2026-10-14 批量化：旧实现每候选 × 每文档各 spaw 一次 rg（约 8 万次调用，
+    # 实测 192s）。现每候选只 spaw 一次（全文档一次 rg，内部扇出），
+    # 再逐 hit 取上下文。语义等价：判定是"任一指示提及即死链"的 OR，
+    # 与遍历顺序无关；SKIPPED/DEAD 计数口径不变。
+    # 正确判据：**全部**提及位置都是历史告知语境才算跳过（截断曾致漂移，见下）。
+    #
+    # 上下文窗口 ln-3..ln+3（段落跨行：标记常在相邻行，单行/后2行都会漏判）。
     is_dead=0
-    for d in $ROOTDOCS; do
-      [ -f "$d" ] || continue
-      # ⚠️ 不再用 `head -5` 截断：某路径有多处提及时，截断会让**先出现的
-      # 指示语境**掩盖后面的「已删」标注（或反之）⇒ 判定随提及顺序漂移。
-      # 正确判据：**全部**提及位置都是历史告知语境才算跳过。
-      #
-      # ⚠️ 还要看**上下文 ±2 行**：markdown 段落/列表项常跨行，路径可能在
-      # 段落首也可能在**行尾**，而「已删/已作废」标记在相邻行（实测踩过两次：
-      # TODO.md:422 路径在行首标记在 423-426；TODO.md:427 路径在行尾、
-      # 标记在 425-426）。只看单行或只看后 2 行都会漏判 ⇒ 窗口取 ln-2..ln+2。
-      : > "$DEADTMP2"
-      rg -n -F "$p" "$d" 2>/dev/null | cut -d: -f1 | while IFS= read -r ln; do
-[ -n "$ln" ] || continue
+    : > "$DEADTMP2"
+    rg -n -F "$p" $ROOTDOCS 2>/dev/null | while IFS= read -r hit; do
+      d=${hit%%:*}; rest=${hit#*:}; ln=${rest%%:*}
+      [ -n "$d" ] && [ -f "$d" ] || continue
+      [ -n "$ln" ] || continue
       lo=$((ln-3)); [ "$lo" -lt 1 ] && lo=1
       ctx=$(sed -n "${lo},$((ln+3))p" "$d" 2>/dev/null)
       # ⑤ 探针注入点（2026-10-06）：本门判据是「文档让下一个 agent 去读一个
@@ -257,15 +256,14 @@ if [ -s "$LINKTMP" ]; then
           *) echo DEADLINE >> "$DEADTMP2"; break ;;
       esac
     done
-      if [ -s "$DEADTMP2" ]; then is_dead=1; break; fi
-    done
+    if [ -s "$DEADTMP2" ]; then is_dead=1; fi
     if [ "$is_dead" -eq 1 ]; then
       echo "$p" >> "$DEADTMP"
     else
       SKIPPED=$((SKIPPED+1))
     fi
   done < "$LINKTMP"
-  BASEFILE="${BASEFILE:-scripts/doc-drift-baseline.txt}"
+  BASEFILE="${BASEFILE:-plugins/scripts/doc-drift-baseline.txt}"
   if [ -s "$DEADTMP" ]; then
     while IFS= read -r p; do
       # 棘轮：已在基线里的死链只报告（KNOWN），不计入阻断；基线外的新增才拦。

@@ -38,6 +38,7 @@
 //! - 单条 LLM 失败只记 `failed`，不掀翻整轮（弹性）。
 
 use super::CrystalCore;
+use super::nt_star_atlas::NtStarAtlas;
 use crate::l5_cognition::nt_jev::{
     abstain_if_contested, brier_score, is_abstained, ChoiceAnswer, JevDecision, JevResultSet,
     NoulAnswer, RiskDecision, RiskTier,
@@ -217,6 +218,10 @@ pub struct NtTaskLoopConfig {
     pub max_concurrent: usize,
     /// 重叠检测阈值：Jaccard ≥ 此值视为冗余可跳过（0.0=禁用）。
     pub overlap_threshold: f64,
+    /// 星图指引：true 时 `suggest()` 在经验/理论/情境之后、兜底切分之前
+    /// 插入星辰候选（provenance `Star:<id>`，证据双锚随附）。
+    /// 默认 false（行为零变更）；`ntcode` bin 生产接线置 true。
+    pub star_guidance: bool,
 }
 
 impl Default for NtTaskLoopConfig {
@@ -232,6 +237,7 @@ impl Default for NtTaskLoopConfig {
             parallel: true,
             max_concurrent: 0,
             overlap_threshold: 0.6,
+            star_guidance: false,
         }
     }
 }
@@ -340,6 +346,32 @@ impl NtCrystalTaskLoop {
                     question: format!("参考历史情境推理：{}（行动：{}）", ep.context, ep.action),
                     score: j * ep.quality.clamp(0.0, 1.0),
                     provenance: format!("Episode:{}", ep.id),
+                    deterministic: false,
+                    local_answer: None,
+                });
+            }
+        }
+
+        // 星图指引：有据星辰命中 → 候选（provenance `Star:<id>`）。
+        // 位置在兜底之前：星辰命中即 grounded 步骤，压住盲切；
+        // 无命中时直落兜底，行为与从前一致。分数带 0.15 + 0.45·归一命中：
+        // 低于可复用经验（0.3 起），高于盲切兜底（0.1）。
+        if self.config.star_guidance {
+            let atlas = NtStarAtlas::seed();
+            for hit in atlas.guide(goal, self.config.max_subtasks.max(1)) {
+                let route_hint = if hit.path.is_empty() {
+                    String::new()
+                } else {
+                    format!("；路径：{}", hit.path.join("｜"))
+                };
+                cands.push(Candidate {
+                    title: truncate_chars(&hit.label, 24),
+                    question: format!(
+                        "按星图指引执行：{}（工具：{}，落点：{}{}）",
+                        hit.label, hit.tool, hit.file, route_hint
+                    ),
+                    score: 0.15 + 0.45 * hit.norm.clamp(0.0, 1.0),
+                    provenance: format!("Star:{}", hit.id),
                     deterministic: false,
                     local_answer: None,
                 });
@@ -1076,6 +1108,38 @@ mod tests {
 
     fn engine() -> NtCrystalTaskLoop {
         NtCrystalTaskLoop::new(NtTaskLoopConfig::default())
+    }
+
+    fn engine_with_stars() -> NtCrystalTaskLoop {
+        NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            star_guidance: true,
+            ..NtTaskLoopConfig::default()
+        })
+    }
+
+    #[test]
+    fn test_star_guidance_defaults_off() {
+        assert!(!NtTaskLoopConfig::default().star_guidance);
+    }
+
+    #[test]
+    fn test_star_guidance_off_yields_no_star_provenance() {
+        let core = seeded_core();
+        let subs = engine().suggest("扫描孤儿目录并治理", &core);
+        assert!(!subs.is_empty());
+        assert!(subs.iter().all(|s| !s.provenance.starts_with("Star:")));
+    }
+
+    #[test]
+    fn test_star_guidance_on_yields_grounded_star_candidate() {
+        let core = seeded_core();
+        let subs = engine_with_stars().suggest("扫描孤儿目录并治理", &core);
+        let hit = subs
+            .iter()
+            .find(|s| s.provenance == "Star:star-orphan")
+            .expect("star-orphan 候选缺失");
+        assert!(hit.question.contains("check-orphan-dirs.sh"));
+        assert!(hit.question.contains("路径："));
     }
 
     #[test]

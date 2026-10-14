@@ -27,6 +27,7 @@ use neotrix::l1_action::nt_stdin_human::NtStdinHuman;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtInnerLoop, NtLlmAsk, NtLoopStatus, NtTaskLoopConfig,
 };
+use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::MoltScan;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -429,6 +430,9 @@ fn main() {
 
     let config = NtTaskLoopConfig {
         max_subtasks: args.max_subtasks,
+        // R-P79 生产接线：晶体星图指引随任务闭环生效（按图索引执行，
+        // 星辰候选 provenance `Star:<id>`，证据双锚可询）。
+        star_guidance: true,
         ..NtTaskLoopConfig::default()
     };
     // 人：TTY 默认全屏 TUI（--line 强制行式）。
@@ -481,6 +485,22 @@ fn main() {
     match NtInnerLoop::persist(&core) {
         Ok(()) => println!("晶体记忆已落盘。"),
         Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
+    }
+
+    // 晶体更新 advisory（dry-run 只报不删，不改退出码）：
+    // 蜕皮候选 = quality/confidence < 0.30 的弱记忆，调用方自行裁决删留。
+    {
+        let molts = MoltScan::scan(&core.experience.episodes, &core.knowledge.theories, 0.3);
+        if molts.is_empty() {
+            println!("蜕皮扫描：无弱记忆（floor 0.30）。");
+        } else if let Some(top) = molts.first() {
+            println!(
+                "蜕皮扫描：{} 个弱记忆候选（dry-run，未删），最弱 {}（{:.2}）。",
+                molts.len(),
+                top.id,
+                top.score
+            );
+        }
     }
 
     println!("\n══ 对话实录 ══");

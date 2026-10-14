@@ -3,19 +3,21 @@
 //!
 //! 核心公式: `Ψ(t+1) = Select(Ô, x) · Select(M, x) · Ψ(t)`
 //!
-//! ## 架构
+//! ## 架构（L0–L6 分层，层归属真源 `.neotrix/layer-map.json`）
 //!
 //! ```text
-//! core/       — 纯数据模型（零外部依赖）
-//! agent/      — Agent 运行时
-//! server/     — HTTP/WebSocket 服务
-//! neotrix/    — 全局模块
+//! l0_substrate — 基座（事件/遥测/平台抽象）
+//! l1_action    — 行动（任务分发/IO/编排）
+//! l2_perception— 感知（世界模型/检索/数据源）
+//! l3_embodiment— 具身（护盾/执行/安全）
+//! l4_emotion   — 情感（记忆/价值/体验）
+//! l5_cognition — 认知（晶体核/推理/对话）
+//! l6_meta      — 元层（编排/进化/治理）
+//! entry/bin/pipeline/server — 组装层（只向下消费，不进分层门）
 //! ```
 //!
-//! CLI 命令已移除：用户意图由 l6_meta::nt_auto_orchestrator 自动分类路由，
-//! 基础设施（审批/成本/沙箱/安全）已迁移到 l6_meta / l3_embodiment / l0_substrate。
-//!
-//! 统一版本: 0.18.0 — 推理内核 18 stages
+//! 版本号以 workspace `Cargo.toml` 为准（此处不写数字，写数字必腐）。
+//! 跨层引用唯一合法通道是消费方本层 facade（详见 `docs/architecture/OWNERSHIP.md`）。
 #![forbid(unsafe_code)]
 #![deny(unsafe_op_in_unsafe_fn)]
 #![warn(clippy::all)]
@@ -23,7 +25,10 @@
 // 曾有的 workspace restriction warn桶 叠加出 6812+ 片段警告级错误使 CI 长期失效；
 // 留 `warn(clippy::all)` 保持可见，真正的 hard gate 只剩 unsafe_forbid/deny 级别与
 // upstream clippy 规则。
-#![allow(dead_code)]
+// 2026-10-14 收敛实验：`#![allow(dead_code)]` 全局屏蔽死码信号。
+// 先降级为 `expect`（有未命中即 warning，盘点用；全命中则自身过期提醒）。
+// 若噪音淹没生产告警则回退并记账，见本次报告。
+#![expect(dead_code)]
 #![allow(
     clippy::module_name_repetitions,
     clippy::manual_clamp,

@@ -29,11 +29,16 @@
 #   只有 read / echo / grep / awk / sort / comm / find -r。没有写文件、没有 git 写操作。
 #   bash-3.2-safe（无关联数组、无 ${var,,}）。
 #
-# 用法：bash scripts/check-arch-rules.sh [--strict]
+# 用法：bash plugins/scripts/check-arch-rules.sh [--strict]
 # 退出： 0 = 一致；1 = FAIL（有规则未登记 / 基线项已消失 / 规则三字段缺失）
 
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 2
+# 2026-10-14 迁移修复：本文件曾住 `scripts/`（`dirname/..` 即仓库根），现住
+# `plugins/scripts/`。`dirname/..` 会落到 `plugins/` 致全部相对路径失配
+# （实测：三件套明明在 `.neotrix/` 却报不存在）。改以 git 根为锚，
+# 非 git 环境回退到脚本目录上两级。
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
+cd "$ROOT" || exit 2
 
 RULES=".neotrix/arch-rules.tsv"
 BASELINE=".neotrix/arch-rules-baseline.txt"
