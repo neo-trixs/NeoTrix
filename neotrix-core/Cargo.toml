@@ -350,3 +350,9 @@ path = "src/bin/nt_crystal_smelter.rs"
 [[bin]]
 name = "nt-crystal-crawl"
 path = "src/bin/nt_crystal_crawl.rs"
+
+# 代码校验执行面（E3-P2）：实现晶体内核的 NtCodeVerify trait（白名单编译器
+# + 隔离 tempdir + 超时 kill）。语法/类型检查，不执行用户代码。
+[[bin]]
+name = "nt-verifier"
+path = "src/bin/nt_verifier.rs"

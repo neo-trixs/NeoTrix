@@ -19,10 +19,15 @@
 //!   取了则失停机性）。真机外网漫游是后续接线点（crawl 队列表单已预留）。
 //! - 人：无人值守用自动批准（空文批准＝关闭需求单，不注入噪声）；如需人工值守
 //!   请用 `ntcode`（本 bin 只做连续熔炼，不做交互）。
+//! - 代码校验（E3-P3 生产接线）：`--verify` 注入 `CliCodeVerifier`（白名单
+//!   rust/python 编译器 ＋ 隔离 tempdir ＋ 超时 kill，只查语法/类型**不执行**
+//!   用户代码）。默认关（行为零变更）；开时校验失败的子任务记 `failed` 回流重试。
 //!
 //! 退出码：0 全收敛或空转收口 / 2 末轮有人挂起或打满轮次 / 1 参数错误。
 
 use neotrix::l1_action::nt_model_cli::NtModelCliAsk;
+use neotrix::l1_action::nt_crystal_verifier::{CliCodeVerifier, VerifierConfig};
+use neotrix::l5_cognition::nt_crystal_core::NtCodeVerify;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtDemand, NtExternalFetch, NtExternalItem, NtHumanChannel, NtHumanReply,
     NtInnerLoop, NtSmelter, NtSmelterConfig, NtTaskLoopConfig,
@@ -43,12 +48,17 @@ struct Args {
     max_rounds: usize,
     timeout_secs: u64,
     molt_floor: f64,
+    /// 代码校验（E3-P3）：true 时注入 `CliCodeVerifier`。
+    verify: bool,
+    /// 单次编译超时秒数（E3-P3）。
+    verify_timeout_secs: u64,
 }
 
 fn usage() -> &'static str {
-    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F]\n\
+    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F] [--verify] [--verify-timeout-secs N]\n\
      --batch 缺省 4（1..=32）；--cycles 缺省 1，0=无限（Ctrl-C 停）；--interval-secs 缺省 30；\n\
-     --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。"
+     --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。\n\
+     --verify 开代码校验（白名单 rust/python，只查语法/类型不执行；默认关）。"
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -59,6 +69,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut max_rounds = 3usize;
     let mut timeout_secs = 300u64;
     let mut molt_floor = 0.3f64;
+    let mut verify = false;
+    let mut verify_timeout_secs = 30u64;
     let mut i = 1;
     while i < argv.len() {
         match argv[i].as_str() {
@@ -124,6 +136,18 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                     .map_err(|_| "--molt-floor 不是数字".to_string())?
                     .clamp(0.0, 1.0);
             }
+            "--verify" => {
+                verify = true;
+            }
+            "--verify-timeout-secs" => {
+                i += 1;
+                verify_timeout_secs = argv
+                    .get(i)
+                    .ok_or_else(|| "--verify-timeout-secs 缺参数".to_string())?
+                    .parse::<u64>()
+                    .map_err(|_| "--verify-timeout-secs 不是数字".to_string())?
+                    .clamp(5, 120);
+            }
             other if other.starts_with('-') => {
                 return Err(format!("未知参数 {other}\n{usage}", usage = usage()));
             }
@@ -141,6 +165,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         max_rounds,
         timeout_secs,
         molt_floor,
+        verify,
+        verify_timeout_secs,
     })
 }
 
@@ -329,6 +355,21 @@ impl NtExternalFetch for NtFileFetch {
 /// 需要人工复核请用 `ntcode`（本 bin 只做连续熔炼）。
 pub struct NtAutoApproveHuman;
 
+/// 组装层适配器：把 L1 执行面（`CliCodeVerifier`）挂到晶体内核的 `NtCodeVerify`
+/// trait 上（R-P79 同会话接线）。
+///
+/// ⛔ 为什么适配器住在 bin 而不是 L1 模块：层门禁止 L1 引用 L5
+/// （`check-layer-deps.sh` 实测红：L1 不得 reference l5_cognition），
+/// 而 bin 是组装层，不受层间方向约束。内核（L5）只认 trait，执行面（L1）
+/// 只认编译器——两者在本文件相遇，这是唯一合法的接线点。
+struct NtVerifierAdapter(CliCodeVerifier);
+
+impl NtCodeVerify for NtVerifierAdapter {
+    fn check(&self, lang: &str, code: &str) -> Result<(), String> {
+        self.0.check(lang, code)
+    }
+}
+
 impl NtHumanChannel for NtAutoApproveHuman {
     fn prompt(&self, _window: &str, demands: &[NtDemand]) -> Vec<NtHumanReply> {
         demands
@@ -388,6 +429,18 @@ fn main() {
         molt_floor: args.molt_floor,
         ..NtSmelterConfig::default()
     });
+    if args.verify {
+        // P3 生产接线：注入白名单编译器校验器（只查语法/类型，不执行用户代码）。
+        let v = std::sync::Arc::new(NtVerifierAdapter(CliCodeVerifier::new(VerifierConfig {
+            timeout_secs: args.verify_timeout_secs,
+            ..VerifierConfig::default()
+        })));
+        smelter = smelter.with_verifier(v);
+        println!(
+            "代码校验：开（白名单 rust/python，超时 {}s）",
+            args.verify_timeout_secs
+        );
+    }
 
     let infinite = args.cycles == 0;
     let mut cycle_no = 0usize;

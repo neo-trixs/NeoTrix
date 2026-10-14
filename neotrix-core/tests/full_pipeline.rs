@@ -5,7 +5,11 @@
 
 use std::collections::HashMap;
 
-use neotrix::l1_action::nt_infra_breaker::{BreakerConfig, BreakerRegistry, InfraBreaker};
+// 2026-10-15 路径修正：c727346f0 把 l1_action/nt_infra_breaker.rs 收进
+// l1_action/nt_infra/nt_breaker.rs（分域提交，旧平级路径不留兼容别名），
+// 但本测试仍引旧路径 ⇒ `--features <非默认>` 的 5 个 feature 门全红
+// （E0432 unresolved import）。改引新路径。
+use neotrix::l1_action::nt_infra::nt_breaker::{BreakerConfig, BreakerRegistry, InfraBreaker};
 use neotrix::l4_emotion::nt_memory::addressable_store::AddressableStore;
 use neotrix::l4_emotion::nt_memory::consolidation::{
     MemoryCache, MemoryConsolidator, PromotionType, WorkingMemory,

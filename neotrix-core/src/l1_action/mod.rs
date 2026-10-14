@@ -29,6 +29,7 @@ pub mod nt_capability_bridge; // 经验 → 能力节点迭代目标桥（第二
 /// 统一文件能力门面 + 子树（第二棵树回流，自 neotrix/nt_file_ability.rs + nt_file_ability/ 迁入）
 pub mod nt_file_ability;
 pub mod nt_model_cli; // 模型 CLI 问答桥 → 晶体 NtLlmAsk（外部命令仅为资源）
+pub mod nt_crystal_verifier; // 代码校验执行面 → 晶体 NtCodeVerify（白名单编译器 + 隔离目录 + 超时）
 pub mod nt_free_pool; // 池免费模型智能调用 → 晶体 NtLlmAsk（轮转+故障转移+冷却）
 pub mod nt_stdin_human; // 终端里的人 → 晶体 NtHumanChannel（窗口回话）
 pub mod nt_dialogue_tui; // 对话终端 TUI 形态 → 晶体 NtHumanChannel（借鉴 Claude/opencode）

@@ -295,6 +295,12 @@ pub struct NtSmelter {
     seen_reflux: HashSet<u64>,
     /// 上轮是否健康（有收敛）：门控弱记忆漫游，防全失败自激（见 `suggest`）。
     healthy: bool,
+    /// 代码校验器（E3-P3）：`None` = 不校验（默认，行为零变更）。
+    verifier: Option<
+        std::sync::Arc<
+            dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify,
+        >,
+    >,
 }
 
 impl NtSmelter {
@@ -306,6 +312,7 @@ impl NtSmelter {
             reflux: VecDeque::new(),
             seen_reflux: HashSet::new(),
             healthy: true,
+            verifier: None,
         }
     }
 
@@ -319,6 +326,17 @@ impl NtSmelter {
 
     pub fn quant_level(&self) -> QuantLevel {
         self.monitor.level()
+    }
+
+    /// 注入代码校验器（E3-P3 生产接线）。默认 `None` 行为零变更。
+    pub fn with_verifier(
+        mut self,
+        verifier: std::sync::Arc<
+            dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify,
+        >,
+    ) -> Self {
+        self.verifier = Some(verifier);
+        self
     }
 
     /// 候选入队（回流/漫游共用）：空文跳过，超深/重复/队满三重有界丢弃。
@@ -455,8 +473,9 @@ impl NtSmelter {
         let mut goals: Vec<String> = Vec::new();
 
         for (goal, _ext_id, depth) in &batch_goals {
-            let outcome =
-                NtInnerLoop::new(self.config.task, self.config.rounds()).drive(goal, core, llm, human);
+            let outcome = NtInnerLoop::new(self.config.task, self.config.rounds())
+                .with_verifier(self.verifier.clone())
+                .drive(goal, core, llm, human);
             processed += 1;
             match outcome.status {
                 NtLoopStatus::Converged => converged += 1,

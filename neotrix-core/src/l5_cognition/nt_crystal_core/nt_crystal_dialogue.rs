@@ -260,6 +260,9 @@ impl NtInnerLoopOutcome {
 pub struct NtInnerLoop {
     config: NtTaskLoopConfig,
     max_rounds: usize,
+    /// 代码校验器（E3-P1/P3）：`None` = 不校验（默认，行为零变更）；
+    /// `Some` 时每轮新建的任务闭环引擎都注入它，校验失败走既有重试回流。
+    verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
 }
 
 impl NtInnerLoop {
@@ -267,7 +270,17 @@ impl NtInnerLoop {
         Self {
             config,
             max_rounds: max_rounds.max(1),
+            verifier: None,
         }
+    }
+
+    /// 注入代码校验器（E3-P3 生产接线入口）。默认 `None` 行为零变更。
+    pub fn with_verifier(
+        mut self,
+        verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
+    ) -> Self {
+        self.verifier = verifier;
+        self
     }
 
     /// 完成审计确认（纯函数）：内需清空 ≠ 完成，融合结论必须本身干净。
@@ -310,7 +323,7 @@ impl NtInnerLoop {
         human: &dyn NtHumanChannel,
         sink: Option<&dyn NtProgressSink>,
     ) -> NtInnerLoopOutcome {
-        let engine = NtCrystalTaskLoop::new(self.config);
+        let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
         let mut extra: Vec<NtScoredAnswer> = Vec::new();
         let mut resolved: HashSet<String> = HashSet::new();
         let mut transcript: Vec<String> = Vec::new();
