@@ -74,3 +74,9 @@
 2. **泛型闭包 E0308**：`&'static` 返回与借用返回共用泛型位须 HRTB + 调用点闭包拿返回位协变。
 3. **edit 盖掉 def**：oldString 单行取 def 必丢定义行；全角标点进文件必跑 `py_compile`——两次都靠编译门抓回，不是靠眼睛。
 4. **共享树提交**：逐 hunk `git diff` 核归属后再 `--only`，`??` 文件不卷入；提交后 `git log -S` 自查。
+5. **双同名符号先定归属**：两份 `BinaryAnalyzer`，旧审计量了零消费者孤儿版并写成"引擎无能力"；注释里的文件路径也是待验证断言（R-GRAN）。
+6. **API 与 raw 冲突取严**：rizin API 称 LGPL-3.0，raw `dev/COPYING` 全文是 GPL-3.0 → 按 B10.4 取严禁取码。许可门先审 `raw`，API 只当线索。
+7. **`absorb-node` 默认不写 capability**（0 mapped）：须 `--apply-capability`；去重命中会跳过映射，此时改走 `update-node-metadata` 补写。
+8. **E0308 泛型闭包**：`&'static` 返回与借用返回共用泛型位须 HRTB `for<'b> Fn(&'b T)->&'b str`，且调用点用闭包拿返回位协变。
+9. **补齐＝判定完**：F4 关闭靠边际收益论证；残差须理由＋触发条件＋去向三件套，否则"关闭"就是 interpersonal 欠账。
+10. **经验 CLI 掉内容**：`neotrix-experience absorb` 对缺 confidence/非法 type 的条目只存 `content_hash`＋`quality_gate 0.10`，正文不落盘（2026-10-14 实测 5 条全丢）。教训先落 handoff §9，CLI 只当索引；type 须用 pattern/rule/defect/insight/cycle/artifact 六值之一。
