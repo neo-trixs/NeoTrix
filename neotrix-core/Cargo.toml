@@ -338,3 +338,9 @@ path = "src/bin/nt_trade_kb_build.rs"
 [[bin]]
 name = "neotrix-trade-kb-query"
 path = "src/bin/nt_trade_kb_query.rs"
+
+# 晶体连续熔炼（外部四源 × 大模型对话 → 晶体；内核 nt_crystal_smelter 的 R-P79 生产接线）。
+# 有限 `--cycles N` / 无限 `--cycles 0`；无人值守自动批准，需人工复核走 ntcode。
+[[bin]]
+name = "nt-crystal-smelter"
+path = "src/bin/nt_crystal_smelter.rs"

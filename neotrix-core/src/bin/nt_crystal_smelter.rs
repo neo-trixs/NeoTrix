@@ -1,0 +1,527 @@
+//! # nt-crystal-smelter — 不停拉取 × 不停对话 × 熔炼晶体 (R-P79 生产接线)
+//!
+//! ```text
+//! nt-crystal-smelter [--model m] [--batch 4] [--cycles 0] [--interval-secs 30]
+//! ```
+//!
+//! - 外部源：`~/.neotrix/crawl_queue.jsonl` + `kb_pattern.jsonl` +
+//!   `kb_theory.jsonl` + `pending-absorb.json`（四源全读，无一偏废；缺文件即跳过）。
+//! - 大模型对话：`NtModelCliAsk`（`--model` / `NEOTRIX_DIALOGUE_MODEL` / 兜底免费档，
+//!   与 `ntcode` 同口径，不自造第二个模型选择器）。
+//! - 熔炼：`NtSmelter::run_once`（内核纯函数）→ `NtInnerLoop::persist` 落盘。
+//! - 不停：`--cycles 0` 即无限（Ctrl-C 停），每轮间隔 `--interval-secs`；
+//!   空转（四源全空/全已见）即收口退出（有限模式）或休眠等新料（无限模式）。
+//! - 人：无人值守用自动批准（空文批准＝关闭需求单，不注入噪声）；如需人工值守
+//!   请用 `ntcode`（本 bin 只做连续熔炼，不做交互）。
+//!
+//! 退出码：0 全收敛或空转收口 / 2 末轮有人挂起或打满轮次 / 1 参数错误。
+
+use neotrix::l1_action::nt_model_cli::NtModelCliAsk;
+use neotrix::l5_cognition::nt_crystal_core::{
+    CrystalCore, NtDemand, NtExternalFetch, NtExternalItem, NtHumanChannel, NtHumanReply,
+    NtInnerLoop, NtSmelter, NtSmelterConfig, NtTaskLoopConfig,
+};
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::time::Duration;
+
+/// 兜底免费模型（与 `ntcode` 同值同理由，见该文件头注；漂移复核跑
+/// `opencode models | grep mimo` 对比本常量）。
+const FALLBACK_FREE_MODEL: &str = "opencode/mimo-v2.6-flash-free";
+
+struct Args {
+    model: Option<String>,
+    batch: usize,
+    cycles: usize,
+    interval_secs: u64,
+    max_rounds: usize,
+    timeout_secs: u64,
+    molt_floor: f64,
+}
+
+fn usage() -> &'static str {
+    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F]\n\
+     --batch 缺省 4（1..=32）；--cycles 缺省 1，0=无限（Ctrl-C 停）；--interval-secs 缺省 30；\n\
+     --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。"
+}
+
+fn parse_args(argv: &[String]) -> Result<Args, String> {
+    let mut model: Option<String> = std::env::var("NEOTRIX_DIALOGUE_MODEL").ok();
+    let mut batch = 4usize;
+    let mut cycles = 1usize;
+    let mut interval_secs = 30u64;
+    let mut max_rounds = 3usize;
+    let mut timeout_secs = 300u64;
+    let mut molt_floor = 0.3f64;
+    let mut i = 1;
+    while i < argv.len() {
+        match argv[i].as_str() {
+            "--help" | "-h" => return Err(usage().to_string()),
+            "--model" => {
+                i += 1;
+                model = Some(
+                    argv.get(i)
+                        .ok_or_else(|| "--model 缺参数".to_string())?
+                        .clone(),
+                );
+            }
+            "--batch" => {
+                i += 1;
+                batch = argv
+                    .get(i)
+                    .ok_or_else(|| "--batch 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--batch 不是数字".to_string())?
+                    .clamp(1, 32);
+            }
+            "--cycles" => {
+                i += 1;
+                cycles = argv
+                    .get(i)
+                    .ok_or_else(|| "--cycles 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--cycles 不是数字".to_string())?;
+            }
+            "--interval-secs" => {
+                i += 1;
+                interval_secs = argv
+                    .get(i)
+                    .ok_or_else(|| "--interval-secs 缺参数".to_string())?
+                    .parse::<u64>()
+                    .map_err(|_| "--interval-secs 不是数字".to_string())?
+                    .max(1);
+            }
+            "--max-rounds" => {
+                i += 1;
+                max_rounds = argv
+                    .get(i)
+                    .ok_or_else(|| "--max-rounds 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--max-rounds 不是数字".to_string())?
+                    .clamp(1, 10);
+            }
+            "--timeout-secs" => {
+                i += 1;
+                timeout_secs = argv
+                    .get(i)
+                    .ok_or_else(|| "--timeout-secs 缺参数".to_string())?
+                    .parse::<u64>()
+                    .map_err(|_| "--timeout-secs 不是数字".to_string())?
+                    .max(10);
+            }
+            "--molt-floor" => {
+                i += 1;
+                molt_floor = argv
+                    .get(i)
+                    .ok_or_else(|| "--molt-floor 缺参数".to_string())?
+                    .parse::<f64>()
+                    .map_err(|_| "--molt-floor 不是数字".to_string())?
+                    .clamp(0.0, 1.0);
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("未知参数 {other}\n{usage}", usage = usage()));
+            }
+            positional => {
+                return Err(format!("多余位置参数 {positional}\n{usage}", usage = usage()));
+            }
+        }
+        i += 1;
+    }
+    Ok(Args {
+        model,
+        batch,
+        cycles,
+        interval_secs,
+        max_rounds,
+        timeout_secs,
+        molt_floor,
+    })
+}
+
+// ============================================================================
+// 四源文件拉取（bin 侧 IO，内核只认 NtExternalItem）
+// ============================================================================
+
+fn home_neotrix() -> std::path::PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join(".neotrix")
+}
+
+fn hash8(s: &str) -> String {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    format!("{:08x}", h.finish() & 0xffff_ffff)
+}
+
+fn read_crawl_items(root: &std::path::Path) -> Vec<NtExternalItem> {
+    let path = root.join("crawl_queue.jsonl");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let v: serde_json::Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let url = v.get("url").and_then(|x| x.as_str()).unwrap_or("");
+        let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("");
+        let content = v.get("content").and_then(|x| x.as_str()).unwrap_or("");
+        let domain = v
+            .get("domain")
+            .and_then(|x| x.as_str())
+            .unwrap_or("external");
+        let body = if content.trim().is_empty() {
+            title.to_string()
+        } else if title.trim().is_empty() {
+            content.to_string()
+        } else {
+            format!("{title}\n{content}")
+        };
+        if body.trim().is_empty() {
+            continue;
+        }
+        let id = if url.trim().is_empty() {
+            format!("crawl-{}", hash8(&body))
+        } else {
+            format!("crawl-{}", hash8(url))
+        };
+        out.push(NtExternalItem::new(id, "crawl_queue", domain, body));
+    }
+    out
+}
+
+fn read_kb_jsonl_items(root: &std::path::Path, file: &str, source: &str) -> Vec<NtExternalItem> {
+    let path = root.join(file);
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let v: serde_json::Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        let body = v
+            .get("content")
+            .or_else(|| v.get("claim"))
+            .or_else(|| v.get("name"))
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        if body.trim().is_empty() {
+            continue;
+        }
+        let domain = v
+            .get("domain")
+            .and_then(|x| x.as_str())
+            .unwrap_or(source)
+            .to_string();
+        out.push(NtExternalItem::new(
+            format!("{}-{}", source, hash8(&body)),
+            source,
+            domain,
+            body,
+        ));
+    }
+    out
+}
+
+fn read_pending_items(root: &std::path::Path) -> Vec<NtExternalItem> {
+    let path = root.join("pending-absorb.json");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    if text.trim().is_empty() {
+        return Vec::new();
+    }
+    let items = match neotrix::l5_cognition::nt_crystal_core::engine::CrystalEngine::parse_pending_absorb(
+        &text,
+    ) {
+        Ok(v) => v,
+        Err(_) => return Vec::new(),
+    };
+    items
+        .into_iter()
+        .map(|it| {
+            let body = format!("{}：{} → {}（{}）", it.context, it.action, it.result, it.reflection);
+            NtExternalItem::new(
+                format!("pending-{}", hash8(&body)),
+                "pending",
+                it.domain,
+                body,
+            )
+        })
+        .collect()
+}
+
+/// 四源文件拉取器：每次重读磁盘（新料下轮即见），内存 `seen` 守幂等
+/// （ack 只记 seen、不删源文件，⛔ 不碰他窗正在写的队尾）。
+pub struct NtFileFetch {
+    seen: std::sync::Mutex<HashSet<String>>,
+}
+
+impl NtFileFetch {
+    pub fn new() -> Self {
+        Self {
+            seen: std::sync::Mutex::new(HashSet::new()),
+        }
+    }
+
+    fn all_unseen(&self) -> Vec<NtExternalItem> {
+        let root = home_neotrix();
+        let mut all = Vec::new();
+        all.extend(read_crawl_items(&root));
+        all.extend(read_kb_jsonl_items(&root, "kb_pattern.jsonl", "kb_pattern"));
+        all.extend(read_kb_jsonl_items(&root, "kb_theory.jsonl", "kb_theory"));
+        all.extend(read_pending_items(&root));
+        // 同 id 去重（四源间撞 id 只留第一条，确定性按来源序）。
+        let mut dedup: HashMap<String, NtExternalItem> = HashMap::new();
+        for it in all {
+            dedup.entry(it.id.clone()).or_insert(it);
+        }
+        let seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out: Vec<NtExternalItem> = dedup
+            .into_values()
+            .filter(|it| !seen.contains(&it.id))
+            .collect();
+        out.sort_by(|a, b| a.id.cmp(&b.id));
+        out
+    }
+}
+
+impl Default for NtFileFetch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NtExternalFetch for NtFileFetch {
+    fn fetch(&self, budget: usize) -> Vec<NtExternalItem> {
+        let mut all = self.all_unseen();
+        all.truncate(budget.clamp(1, 32));
+        all
+    }
+    fn ack(&self, ids: &[String]) {
+        if let Ok(mut seen) = self.seen.lock() {
+            for id in ids {
+                seen.insert(id.clone());
+            }
+        }
+    }
+}
+
+/// 无人值守人类通道：全部需求单空文批准（关闭需求单，不注入噪声）。
+/// 需要人工复核请用 `ntcode`（本 bin 只做连续熔炼）。
+pub struct NtAutoApproveHuman;
+
+impl NtHumanChannel for NtAutoApproveHuman {
+    fn prompt(&self, _window: &str, demands: &[NtDemand]) -> Vec<NtHumanReply> {
+        demands
+            .iter()
+            .map(|d| NtHumanReply {
+                demand_id: Some(d.id.clone()),
+                text: String::new(),
+                approved: true,
+            })
+            .collect()
+    }
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().collect();
+    if argv.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{}", usage());
+        std::process::exit(0);
+    }
+    let args = match parse_args(&argv) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+
+    let mut core = match CrystalCore::load() {
+        Ok(c) => {
+            println!("已载入晶体记忆。");
+            c
+        }
+        Err(_) => {
+            println!("无晶体记忆文件，从空晶体启动。");
+            CrystalCore::new("nt-smelter")
+        }
+    };
+
+    let model_name = args
+        .model
+        .clone()
+        .unwrap_or_else(|| FALLBACK_FREE_MODEL.to_string());
+    let llm = NtModelCliAsk::new()
+        .with_model(model_name.clone())
+        .with_timeout(Duration::from_secs(args.timeout_secs));
+    println!("大模型对话通道：{model_name}");
+    let human = NtAutoApproveHuman;
+    let fetch = NtFileFetch::new();
+
+    let mut smelter = NtSmelter::new(NtSmelterConfig {
+        task: NtTaskLoopConfig {
+            star_guidance: true,
+            ..NtTaskLoopConfig::default()
+        },
+        max_rounds: args.max_rounds,
+        batch_limit: args.batch,
+        molt_floor: args.molt_floor,
+        ..NtSmelterConfig::default()
+    });
+
+    let infinite = args.cycles == 0;
+    let mut cycle_no = 0usize;
+    // 尾态（loop 体必先赋值后 break；初始 None 在空循环理论可读，实际 loop 至少跑一轮）。
+    // 初始赋值的 never-read 告警为编译器保守误报（与 loop 必执行一次的事实不一致），此处允许。
+    #[allow(unused_assignments)]
+    let mut tail: Option<(usize, usize)> = None;
+    loop {
+        cycle_no += 1;
+        let r = smelter.run_once(&mut core, &fetch, &llm, &human);
+        println!(
+            "[轮{}] 拉取{} 处理{} 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}){}",
+            r.cycle,
+            r.fetched,
+            r.processed,
+            r.converged,
+            r.stalled,
+            r.max_rounds_hit,
+            r.added_patterns,
+            r.added_contradictions,
+            r.molt_candidates,
+            if r.molt_top.is_empty() {
+                "无"
+            } else {
+                r.molt_top.as_str()
+            },
+            r.newborn_admits,
+            match r.quant_level {
+                neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q0 => "Q0静息",
+                neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q1 => "Q1微澜",
+                neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q2 => "Q2漂移",
+                neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q3 => "Q3显著",
+                neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::QuantLevel::Q4 => "Q4剧变",
+            },
+            if r.drift_flipped { "翻转" } else { "稳" },
+            if r.idle { " 空转" } else { "" },
+        );
+        match NtInnerLoop::persist(&core) {
+            Ok(()) => println!("晶体记忆已落盘。"),
+            Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
+        }
+        tail = Some((r.stalled, r.max_rounds_hit));
+
+        if r.idle && !infinite {
+            println!("四源无新料，收口。");
+            break;
+        }
+        if !infinite && cycle_no >= args.cycles {
+            break;
+        }
+        if infinite && r.idle {
+            std::thread::sleep(Duration::from_secs(args.interval_secs));
+            continue;
+        }
+        if infinite || cycle_no < args.cycles {
+            // 有限多轮之间也留节拍（给外部源落料时间；单轮 --cycles 1 不睡）。
+            let more = if infinite { true } else { cycle_no + 1 <= args.cycles };
+            if more && !(r.idle && !infinite) {
+                std::thread::sleep(Duration::from_secs(args.interval_secs));
+            }
+        }
+    }
+
+    let (last_stalled, last_maxed) = tail.unwrap_or((0, 0));
+    std::process::exit(if last_stalled > 0 || last_maxed > 0 {
+        2
+    } else {
+        0
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn argv_of(items: &[&str]) -> Vec<String> {
+        std::iter::once("nt-crystal-smelter")
+            .chain(items.iter().copied())
+            .map(|s| s.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn test_parse_defaults() {
+        // 环境变量会注入 model 默认值 ⇒ 只断言本层解析的字段，不碰 model。
+        let a = parse_args(&argv_of(&[])).unwrap();
+        assert_eq!(a.batch, 4);
+        assert_eq!(a.cycles, 1);
+        assert_eq!(a.max_rounds, 3);
+    }
+
+    #[test]
+    fn test_parse_all_flags() {
+        let a = parse_args(&argv_of(&[
+            "--batch",
+            "2",
+            "--cycles",
+            "5",
+            "--interval-secs",
+            "7",
+            "--max-rounds",
+            "4",
+            "--molt-floor",
+            "0.5",
+        ]))
+        .unwrap();
+        assert_eq!(a.batch, 2);
+        assert_eq!(a.cycles, 5);
+        assert_eq!(a.interval_secs, 7);
+        assert_eq!(a.max_rounds, 4);
+        assert!((a.molt_floor - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_parse_rejects_unknown_and_bad_number() {
+        assert!(parse_args(&argv_of(&["--nope"])).is_err());
+        assert!(parse_args(&argv_of(&["--batch"])).is_err());
+        assert!(parse_args(&argv_of(&["--batch", "x"])).is_err());
+        assert!(parse_args(&argv_of(&["多余位置"])).is_err());
+    }
+
+    #[test]
+    fn test_auto_approve_closes_all_demands() {
+        let h = NtAutoApproveHuman;
+        let ds = vec![
+            NtDemand {
+                id: "review-1".to_string(),
+                kind: neotrix::l5_cognition::nt_crystal_core::NtDemandKind::ReviewFusion,
+                text: "t".to_string(),
+            },
+            NtDemand {
+                id: "retry-2".to_string(),
+                kind: neotrix::l5_cognition::nt_crystal_core::NtDemandKind::RetryFailed,
+                text: "t".to_string(),
+            },
+        ];
+        let rs = h.prompt("w", &ds);
+        assert_eq!(rs.len(), 2);
+        assert!(rs.iter().all(|r| r.approved && r.text.is_empty()));
+    }
+
+    #[test]
+    fn test_crawl_line_missing_file_yields_empty() {
+        // 缺文件即跳过（不建假数据）：指一个必不存在的根。
+        let root = std::path::PathBuf::from("/tmp/nt-smelter-no-such-dir-xyz");
+        assert!(read_crawl_items(&root).is_empty());
+        assert!(read_kb_jsonl_items(&root, "kb_pattern.jsonl", "kb_pattern").is_empty());
+        assert!(read_pending_items(&root).is_empty());
+    }
+}
