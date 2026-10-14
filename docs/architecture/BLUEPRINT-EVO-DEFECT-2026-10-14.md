@@ -86,6 +86,26 @@
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
 
+## §13 深度评测（2026-10-14 晚-4，全量四 crate＋双 bin）
+
+| 面 | 结果 | 说明 |
+|---|---|---|
+| neotrix lib | 13495/1 | 唯一红是他窗 `nt_approval` B3 foreclosure（`git reset --hard` 期望错配），**隔离复现**，与本批无关 |
+| neotrix bins | headless 1/1，reabin 3/3 | — |
+| neobot lib | 1023/0（重跑后） | 中间红一次（路由取消换成员重试），隔离绿＋重跑绿＝flake；见下 |
+| types / gateway | 436/0，33/33 | — |
+| multi-agent lib | test 靶红（coordinator WIP 引用不存在的 `Parallel`） | 老问题，只报不碰 |
+
+### 评测出的核心建议（按优先级）
+
+1. **P0（他窗）：修 B3 + coordinator + star_atlas**——三处红全在他窗文件，本批绿的前提是它们转绿。
+2. **P1（自查项）：R1 ledger 测试写全局账本**——本批自留的气味：`prompt_records_ledger` 污染进程级 `global_approval`，
+   与 B3 类全局断言测试同进程跑即埋雷（本次 B3 系自坏故未爆）。建议给 `NtChannelHuman`
+   加账本注入缝（默认全局，测试传隔离引擎），动前先有缝。
+3. **P1（flake）：路由取消重试测试加隔离/重试**——evm.rs 前科同类；本次翻转实证。
+4. **P2**：B2 熔断名单保持最小（前缀规则已钉 `sender` 反例）；effect-time 重验仍是 B2 后续。
+5. **不做**：其余沿用 §5/§7/§11（配额联合、doctor 入口、门脚本、榜单）。
+
 ## §12 五源熔炼 + 文献对照（2026-10-14 晚-3）
 
 > 取源：API 元数据全量 + README 一手（cherry 仅元数据，AGPL 不取码；
