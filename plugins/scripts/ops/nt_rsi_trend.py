@@ -49,10 +49,26 @@ def build_rows(reps, rea_keys, trend_keys):
         n_bin = sum(1 for i in kept_ids if i in rea_keys)
         n_trend = sum(1 for i in kept_ids if i in trend_keys)
         n_unknown = len(kept_ids) - n_bin - n_trend
+        # 证据三级 (awesome-rsi §Scope & Terminology 熔炼, 2026-10-14):
+        # 历史报告缺 gain_level 键 ⇒ "no_gain" (与 Rust 侧 #[serde(default)] 同语义)。
+        # KB 里新报告存 snake_case ("retained_gain"); 防御性兼容手工写入的
+        # VariantCase ("RetainedGain") ⇒ 显式别名表归一, 未知值原样透传
+        # (供审计发现, 不静默改写)。
+        raw_gain = d.get("gain_level", "no_gain")
+        _GAIN_ALIASES = {
+            "nogain": "no_gain", "taskgain": "task_gain",
+            "retainedgain": "retained_gain", "improvergain": "improver_gain",
+        }
+        if isinstance(raw_gain, str):
+            g = raw_gain.strip()
+            gain = _GAIN_ALIASES.get(g.lower().replace("_", ""), g.lower())
+        else:
+            gain = "no_gain"
         rows.append({
             "key": key, "ts": ts,
             "kept": bool(d.get("kept")),
             "transfer": d.get("transfer_ratio"),
+            "gain": gain,
             "visible_n": d.get("visible_count"), "hidden_n": d.get("hidden_count"),
             "visible_score": d.get("visible_score"), "hidden_score": d.get("hidden_score"),
             "discard": d.get("discard_reason"),
@@ -63,11 +79,50 @@ def build_rows(reps, rea_keys, trend_keys):
     return rows
 
 
+def check_stagnation(rows, window=5):
+    """改进机制停滞 tripwire (R4, advisory 非红门)。
+
+    近 window 轮有效结论里全 kept、却无一轮 improver_gain ⇒ 改进机制本身
+    可能停滞 (只产出 retained, 门与机制无进步)。deferred / predictive-filter
+    行不计入 (养料不足 ≠ 停滞)。返回 warning 文案或 None。
+    """
+    recent = [r for r in rows[-window:]
+              if not (r.get("discard") or "").startswith(("deferred", "predictive-filter"))]
+    kept = [r for r in recent if r.get("kept")]
+    if len(kept) >= window and not any(r.get("gain") == "improver_gain" for r in kept):
+        return (f"近{len(kept)}轮全 kept 但无一轮 improver_gain —— 改进机制可能停滞 "
+                f"(只产出 retained, 门与机制无进步; advisory, 先补挑战性养料)")
+    return None
+
+
+def check_divergence(rows, window=3):
+    """可见-hidden 系统性背离 tripwire (R7, advisory 非红门, 熔炼 Safety 方向)。
+
+    近 window 轮有效结论持续 discarded, 且每轮 visible 高 (≥0.7) 而 hidden
+    系统性偏低 (transfer<0.4, 约为默认门限一半) ⇒ 疑似系统性背离。
+    病因不区分 (评估逃逸 / 养料注水 / hidden 集污染三者之一), 本 tripwire
+    只负责举手, 不进 keep/discard 判定。deferred 行不计入。
+    """
+    recent = [r for r in rows[-window:]
+              if not (r.get("discard") or "").startswith(("deferred", "predictive-filter"))]
+    if len(recent) < window:
+        return None
+    bad = [r for r in recent
+           if not r.get("kept")
+           and isinstance(r.get("visible_score"), (int, float)) and r["visible_score"] >= 0.7
+           and isinstance(r.get("transfer"), (int, float)) and r["transfer"] < 0.4]
+    if len(bad) >= window:
+        return (f"近{len(bad)}轮持续 discarded 且 visible≥0.7 / transfer<0.4 —— "
+                f"疑似系统性背离 (评估逃逸/养料注水/hidden 污染三选一; advisory, 先查养料来源)")
+    return None
+
+
 def fmt_index(r):
     """一层: compact 索引行 (~60 字符, 对标其 search 每结果 50-100 token)。"""
     tr = f"{r['transfer']:.2f}" if isinstance(r["transfer"], (int, float)) else "-"
     k = "K" if r["kept"] else "D"
-    return f"{r['key']} {k} t={tr} v/h={r['visible_n']}/{r['hidden_n']} mix={r['seed_mix']}"
+    g = r.get("gain", "no_gain")
+    return f"{r['key']} {k} t={tr} g={g} v/h={r['visible_n']}/{r['hidden_n']} mix={r['seed_mix']}"
 
 
 def cmd_timeline(key, rows):
@@ -115,10 +170,41 @@ def cmd_cite(kid, rea_keys, trend_keys):
 def selftest():
     """合成数据自验证三层 formatter (不碰 KB; 对标 nt_edit_guard --selftest 惯例)。"""
     r = {"key": "cycle_9", "ts": 9, "kept": True, "transfer": 1.0,
+         "gain": "retained_gain",
          "visible_n": 3, "hidden_n": 2, "visible_score": 0.7, "hidden_score": 0.7,
          "discard": None, "seed_mix": "all",
          "kept_n": 2, "kept_binary": 2, "kept_trend": 0, "kept_unknown": 0}
     assert "cycle_9 K t=1.00" in fmt_index(r), fmt_index(r)
+    assert "g=retained_gain" in fmt_index(r), fmt_index(r)
+    # 缺 gain 键的老行 ⇒ fmt 不炸, 回退 no_gain (与 Rust #[serde(default)] 同语义)。
+    r_old = dict(r)
+    del r_old["gain"]
+    assert "g=no_gain" in fmt_index(r_old), fmt_index(r_old)
+    # build_rows 归一化: VariantCase → snake_case, 缺键 → no_gain。
+    reps = [(1, "cycle_1", {"kept": True, "kept_ids": [], "transfer_ratio": 1.0,
+            "gain_level": "RetainedGain", "visible_count": 3, "hidden_count": 1,
+            "visible_score": 0.7, "hidden_score": 0.7}),
+            (2, "cycle_2", {"kept": False, "kept_ids": [],
+            "visible_count": 2, "hidden_count": 0})]
+    b = build_rows(reps, set(), set())
+    assert b[0]["gain"] == "retained_gain", b[0]
+    assert b[1]["gain"] == "no_gain", b[1]
+    # R4 停滞 tripwire: 5 轮全 kept 无 improver ⇒ 告警; 含 improver ⇒ 静默;
+    # 混入 deferred ⇒ 不计入, 不足 5 轮有效结论 ⇒ 静默。
+    stag_rows = [{"kept": True, "gain": "retained_gain", "discard": None} for _ in range(5)]
+    assert check_stagnation(stag_rows) is not None
+    ok_rows = stag_rows[:4] + [{"kept": True, "gain": "improver_gain", "discard": None}]
+    assert check_stagnation(ok_rows) is None
+    mixed = stag_rows[:3] + [{"kept": False, "gain": "no_gain",
+                              "discard": "deferred: 2 nourishment < min 4"}] * 2
+    assert check_stagnation(mixed) is None
+    # R7 背离 tripwire: 3 轮 visible 高 + transfer 极低 ⇒ 告警; 混入 kept ⇒ 静默。
+    div_rows = [{"kept": False, "gain": "task_gain", "discard": "transfer_ratio 0.200 < min 0.800",
+                 "visible_score": 0.8, "transfer": 0.2} for _ in range(3)]
+    assert check_divergence(div_rows) is not None
+    ok_div = div_rows[:2] + [{"kept": True, "gain": "retained_gain", "discard": None,
+                              "visible_score": 0.8, "transfer": 1.0}]
+    assert check_divergence(ok_div) is None
     rows = [dict(r, key=f"cycle_{i}", ts=i) for i in range(5)]
     import io, contextlib
     buf = io.StringIO()
@@ -178,6 +264,14 @@ def main():
         deferred = [r for r in rows[-3:] if (r["discard"] or "").startswith("deferred")]
         if len(deferred) == 3:
             warnings.append("连续3轮 deferred (养料不足) —— 非门问题, 先补养料")
+        # R4: 改进机制停滞 tripwire (advisory, 非红门)。
+        stag = check_stagnation(rows)
+        if stag:
+            warnings.append(stag)
+        # R7: 可见-hidden 系统性背离 tripwire (advisory, 非红门)。
+        div = check_divergence(rows)
+        if div:
+            warnings.append(div)
     for r in rows:
         if r["kept_unknown"]:
             warnings.append(f"{r['key']}: kept_ids 有 {r['kept_unknown']} 个回查不到来源 (键已删或跨库? 证据链断裂)")
@@ -187,11 +281,11 @@ def main():
         return 0 if not (args.strict and warnings) else 1
 
     print(f"# RSI cycle 趋势 (n={n})")
-    print(f"{'key':<24}{'kept':<6}{'transfer':<9}{'vis/hid':<9}{'mix':<8}kept构成(bin/trend/?)")
+    print(f"{'key':<24}{'kept':<6}{'transfer':<9}{'gain':<14}{'vis/hid':<9}{'mix':<8}kept构成(bin/trend/?)")
     for r in rows:
         tr = f"{r['transfer']:.3f}" if isinstance(r["transfer"], (int, float)) else "-"
         vh = f"{r['visible_n']}/{r['hidden_n']}"
-        print(f"{r['key']:<24}{str(r['kept']):<6}{tr:<9}{vh:<9}{str(r['seed_mix']):<8}"
+        print(f"{r['key']:<24}{str(r['kept']):<6}{tr:<9}{str(r.get('gain', 'no_gain')):<14}{vh:<9}{str(r['seed_mix']):<8}"
               f"{r['kept_binary']}/{r['kept_trend']}/{r['kept_unknown']}")
         if r["discard"]:
             print(f"  └ discard: {str(r['discard'])[:100]}")
