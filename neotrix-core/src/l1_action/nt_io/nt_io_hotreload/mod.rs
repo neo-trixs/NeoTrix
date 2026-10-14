@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn test_hotreload_new() {
-        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_test_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let watcher = HotReloadWatcher::new(dir.clone()).expect("should create");
         assert!(watcher.watches.is_empty());
@@ -282,7 +282,7 @@ mod tests {
 
     #[test]
     fn test_hotreload_register_watch() {
-        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_test2_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_test2_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let mut watcher = HotReloadWatcher::new(dir.clone()).expect("should create");
 
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn test_revertible_effect_registered() {
-        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_effect_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_effect_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let mut watcher = HotReloadWatcher::new(dir.clone()).expect("should create");
 
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn test_history_records_and_caps() {
-        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_history_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_hotreload_history_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let watcher = HotReloadWatcher::new(dir.clone()).expect("should create");
 

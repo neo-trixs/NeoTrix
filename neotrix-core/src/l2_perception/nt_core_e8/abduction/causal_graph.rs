@@ -320,7 +320,7 @@ mod tests {
             ],
             "ts": 1700000000i64
         });
-        let tmp = std::env::temp_dir().join(format!("cortex_test_causal.json_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("cortex_test_causal.json_{}", std::process::id()));
         std::fs::write(&tmp, serde_json::to_string(&json).unwrap()).unwrap();
 
         let g = CausalGraph::from_cortex_json(&tmp).expect("load should succeed");

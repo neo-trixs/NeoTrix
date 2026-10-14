@@ -1086,7 +1086,7 @@ mod tests {
     #[test]
     fn test_skill_index_path_key_resolution() {
         // 用真实临时目录当 skill 根，让 exists 判定有意义。
-        let tmp = std::env::temp_dir().join(format!("nt_skill_loader_pathkey_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("nt_skill_loader_pathkey_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join("architecture-auditor/diagnose"))
             .expect("create nested skill dir");
@@ -1514,7 +1514,7 @@ mod tests {
         // 端到端过 search_skills（唯一生产消费者是 SkillRegistry::match_trigger）。
         // 用真实临时目录 + 真实 index.json，避免依赖 resolve_from_index 的
         // 内部路径而漏掉「策略真的落到 search 上」这一层。
-        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_search_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_search_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir");
         let json = serde_json::to_string(&policy_index()).expect("ser");
@@ -1570,7 +1570,7 @@ mod tests {
 
     #[test]
     fn test_list_visible_to_applies_policy_end_to_end() {
-        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_visible_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_visible_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir");
         std::fs::write(
@@ -1599,7 +1599,7 @@ mod tests {
     fn test_load_skill_by_name_reaches_hidden_skill() {
         // 「两面都不暴露」的技能仍须能被受信调用方按名取到 —— 这是策略
         // 文档里明确的第三种合法状态（is_trusted_only）。
-        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_byname_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_skill_loader_policy_byname_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir");
         std::fs::write(
@@ -1670,8 +1670,8 @@ mod tests {
     #[test]
     fn test_index_cache_does_not_leak_between_dirs() {
         // 两个不同绝对路径 ⇒ 两条独立缓存条目。证明缓存键是路径而非内容/单例。
-        let a = std::env::temp_dir().join(format!("nt_skill_cache_iso_a_", std::process::id()));
-        let b = std::env::temp_dir().join(format!("nt_skill_cache_iso_b_", std::process::id()));
+        let a = std::env::temp_dir().join(format!("nt_skill_cache_iso_a_{}", std::process::id()));
+        let b = std::env::temp_dir().join(format!("nt_skill_cache_iso_b_{}", std::process::id()));
         for d in [&a, &b] {
             let _ = std::fs::remove_dir_all(d);
             std::fs::create_dir_all(d).expect("mkdir");
@@ -1697,7 +1697,7 @@ mod tests {
     #[test]
     fn test_index_cache_invalidates_on_rewrite() {
         // 同路径重写 index.json ⇒ 新内容必须可见（缓存不得变成陈旧真相）。
-        let dir = std::env::temp_dir().join(format!("nt_skill_cache_invalidate_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_skill_cache_invalidate_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("mkdir");
         write_min_index(&dir, "v1");

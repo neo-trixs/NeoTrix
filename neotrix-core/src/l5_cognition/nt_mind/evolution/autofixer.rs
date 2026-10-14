@@ -781,7 +781,7 @@ mod tests {
 
     #[test]
     fn test_repair_batch_snapshot_and_commit() {
-        let dir = std::env::temp_dir().join(format!("neotrix_autofixer_tx_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_autofixer_tx_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let f = dir.join("a.rs");
         std::fs::write(&f, "// TODO\nfn a() {}\n").unwrap();
@@ -796,7 +796,7 @@ mod tests {
 
     #[test]
     fn test_repair_batch_rolls_back_on_failure() {
-        let dir = std::env::temp_dir().join(format!("neotrix_autofixer_rollback_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_autofixer_rollback_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let f = dir.join("b.rs");
         let original = "fn original() {}\n";

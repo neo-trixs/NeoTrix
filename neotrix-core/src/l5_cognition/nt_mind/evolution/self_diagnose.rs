@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn test_remove_todo_action_on_temporary_file() {
-        let tmp = std::env::temp_dir().join(format!("test_todo_remove.rs_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("test_todo_remove.rs_{}", std::process::id()));
         std::fs::write(&tmp, "// TODO: this should go\nfn main() {}\n// FIXME: also this\n").unwrap();
         let result = ActionExecutor::execute(&ActionPlan::RemoveTodo { file: tmp.to_string_lossy().to_string() });
         assert!(result.is_ok());

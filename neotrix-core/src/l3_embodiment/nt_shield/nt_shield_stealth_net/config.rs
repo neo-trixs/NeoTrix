@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn test_save_load_roundtrip() {
         use std::io::Write;
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_config.toml_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_config.toml_{}", std::process::id()));
         let content = default_config_content();
         let mut f = fs::File::create(&tmp).expect("failed to create temp config file");
         write!(f, "{}", content).expect("failed to write config content");

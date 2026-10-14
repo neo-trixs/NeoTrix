@@ -185,7 +185,7 @@ use base64::Engine as _;
     #[test]
     fn test_resume_session_restores_context() {
         use std::io::Write;
-        let dir = std::env::temp_dir().join(format!("neocodex_test_resume_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neocodex_test_resume_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("resume.jsonl");
         let mut f = std::fs::File::create(&path).unwrap();
@@ -222,7 +222,7 @@ use base64::Engine as _;
     #[test]
     fn test_resume_empty_session_is_noop() {
         let mut agent = NeoCodexAgent::new("resume-empty");
-        agent.wire.path = std::env::temp_dir().join(format!("neocodex_missing.jsonl_", std::process::id()));
+        agent.wire.path = std::env::temp_dir().join(format!("neocodex_missing.jsonl_{}", std::process::id()));
         let n = agent.resume_session();
         assert_eq!(n, 0);
     }

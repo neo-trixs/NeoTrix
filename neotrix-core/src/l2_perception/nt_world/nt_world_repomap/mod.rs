@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn test_index_file() {
-        let dir = std::env::temp_dir().join(format!("repomap_test_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("repomap_test_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let f = dir.join("test.rs");
         let mut fh = std::fs::File::create(&f).unwrap();

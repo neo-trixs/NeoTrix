@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn test_offload_manager_new() {
-        let tmp = std::env::temp_dir().join(format!("neotrix-test-offload_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix-test-offload_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let om = OffloadManager::new(&tmp);
         assert_eq!(om.base_path, tmp);
@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn test_offload_manager_load_persona_nonexistent() {
-        let tmp = std::env::temp_dir().join(format!("neotrix-test-offload-nonexistent_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix-test-offload-nonexistent_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         let om = OffloadManager::new(&tmp);
         assert!(om.load_persona().is_none());

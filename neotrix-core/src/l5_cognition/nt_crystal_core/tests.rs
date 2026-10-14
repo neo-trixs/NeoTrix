@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn test_cocoon_store_create() {
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_create_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_create_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn test_cocoon_store_sync() {
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_sync_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_cocoon_sync_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 
@@ -1058,7 +1058,7 @@ mod tests {
         assert_eq!(mem_stats.successes, 5);
 
         // 7. Cocoons persistence
-        let tmp = std::env::temp_dir().join(format!("neotrix_test_full_cycle_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("neotrix_test_full_cycle_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
 

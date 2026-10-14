@@ -131,7 +131,7 @@ fn test_should_checkpoint_before_interval() {
 
 #[test]
 fn test_save_checkpoint_creates_file() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_save_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_save_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("save_test", Vec::new(), dir.clone());
     spider.add_url("https://example.com/a", 0, 1);
@@ -150,7 +150,7 @@ fn test_save_checkpoint_creates_file() {
 
 #[test]
 fn test_load_checkpoint_restores_state() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_load_state_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_load_state_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("load_state_test", Vec::new(), dir.clone());
     spider.add_url("https://example.com/pending1", 0, 1);
@@ -178,7 +178,7 @@ fn test_load_checkpoint_restores_state() {
 
 #[test]
 fn test_load_checkpoint_restores_pending_queue() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_pending_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_pending_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("pending_test", Vec::new(), dir.clone());
     spider.add_url("https://example.com/first", 0, 10);
@@ -204,7 +204,7 @@ fn test_load_checkpoint_restores_pending_queue() {
 
 #[test]
 fn test_load_checkpoint_restores_completed_urls() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_comp_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_comp_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("comp_test", Vec::new(), dir.clone());
 
@@ -309,7 +309,7 @@ fn test_checkpoint_file_path() {
 
 #[test]
 fn test_load_checkpoint_empty() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_empty_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_empty_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let spider = CheckpointSpider::new("empty_test", Vec::new(), dir.clone());
     spider.save_checkpoint().expect("checkpoint should save successfully");
@@ -352,7 +352,7 @@ fn test_starts_with_default_values() {
 
 #[test]
 fn test_crawl_with_checkpoint_completes() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_crawl_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_crawl_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("crawl_test", vec![], dir.clone());
     spider.max_depth = 0;
@@ -374,7 +374,7 @@ fn test_crawl_with_checkpoint_completes() {
 
 #[test]
 fn test_crawl_with_checkpoint_saves_on_interrupt() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_interrupt_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_interrupt_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("interrupt_test", vec![], dir.clone());
     spider.checkpoint_interval = Duration::ZERO;
@@ -397,7 +397,7 @@ fn test_crawl_with_checkpoint_saves_on_interrupt() {
 
 #[test]
 fn test_resume_from_checkpoint() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_resume_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_resume_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("resume_test", vec![], dir.clone());
     spider.add_url("https://example.com/p1", 0, 5);
@@ -423,7 +423,7 @@ fn test_resume_from_checkpoint() {
 
 #[test]
 fn test_crawl_checkpoint_alias() {
-    let dir = std::env::temp_dir().join(format!("neotrix_spider_alias_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("neotrix_spider_alias_test_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut spider = CheckpointSpider::new("alias_test", vec![], dir.clone());
     spider.add_url("https://example.com/x", 0, 5);

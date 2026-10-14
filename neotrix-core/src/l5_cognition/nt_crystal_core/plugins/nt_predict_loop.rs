@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn test_push_priorities_roundtrip_on_temp_db() {
-        let dir = std::env::temp_dir().join(format!("nt_predict_loop_test_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_predict_loop_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("q.db");

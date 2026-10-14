@@ -329,7 +329,7 @@ mod tests {
 
     #[test]
     fn test_append_jsonl_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("nt_train_export_append_test_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_train_export_append_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let p = dir.join("a.jsonl");
         let n1 = NtTrainExport::append_jsonl(&p, &["{\"a\":1}".to_string()]).unwrap();
@@ -349,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn test_write_jsonl_roundtrip() {        let dir = std::env::temp_dir().join(format!("nt_train_export_test_", std::process::id()));
+    fn test_write_jsonl_roundtrip() {        let dir = std::env::temp_dir().join(format!("nt_train_export_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("sft.jsonl");

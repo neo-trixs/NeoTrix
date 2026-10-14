@@ -129,7 +129,7 @@ use tokio::fs;
     #[tokio::test]
     async fn test_pipeline_file_copy() {
         let (tx, mut rx) = mpsc::channel(10);
-        let test_file = std::env::temp_dir().join(format!("nt_test_file_copy.txt_", std::process::id()));
+        let test_file = std::env::temp_dir().join(format!("nt_test_file_copy.txt_{}", std::process::id()));
         fs::write(&test_file, b"hello").await.unwrap();
 
         let pipeline = StreamingPipeline::new(StreamingPipelineConfig {
@@ -218,7 +218,7 @@ use tokio::fs;
 
     #[tokio::test]
     async fn test_compute_and_verify_sha256() {
-        let test_file = std::env::temp_dir().join(format!("nt_test_sha256.txt_", std::process::id()));
+        let test_file = std::env::temp_dir().join(format!("nt_test_sha256.txt_{}", std::process::id()));
         fs::write(&test_file, b"hello world").await.unwrap();
 
         let hash = compute_sha256(&test_file).await.unwrap();

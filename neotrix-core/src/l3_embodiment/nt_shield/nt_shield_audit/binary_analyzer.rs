@@ -259,7 +259,7 @@ mod tests {
     }
     #[test]
     fn test_too_small() {
-        let p = std::env::temp_dir().join("tiny.bin");
+        let p = std::env::temp_dir().join(format!("tiny.bin_{}", std::process::id()));
         std::fs::write(&p, &[0, 1]).unwrap();
         assert!(BinaryAnalyzer::new(&p).is_err());
         let _ = std::fs::remove_file(&p);

@@ -176,7 +176,7 @@ fn test_open_text_file() {
 // ── D1-D6: 通用表格读写 / 编码检测 / 多文件合并 / 结构化数据 / 快照存储 ──
 
 fn test_dir() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("nt_file_ability_d1d6_", std::process::id()));
+    let d = std::env::temp_dir().join(format!("nt_file_ability_d1d6_{}", std::process::id()));
     std::fs::create_dir_all(&d).expect("create test dir");
     d
 }
@@ -976,7 +976,7 @@ fn test_convert_image_formats() {
 #[test]
 fn test_extract_dir_mixed_formats() {
     // 横向推广: 目录级统一提取 (FileKind×读 统一入口)
-    let dir = std::env::temp_dir().join(format!("nt_extract_dir_test_", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nt_extract_dir_test_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create test dir");
     // xlsx

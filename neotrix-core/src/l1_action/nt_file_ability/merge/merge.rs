@@ -166,7 +166,7 @@ mod schema_tests {
     #[test]
     fn test_schema_store_load_json_file() {
         // 写一个临时 JSON schema, 验证文件加载路径
-        let dir = std::env::temp_dir().join(format!("nt_schema_store_test_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_schema_store_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let json = MergeSchemaJson {
             name: "临时目录".to_string(),
@@ -206,7 +206,7 @@ mod schema_tests {
     #[test]
     fn test_merge_tables_output_csv_with_bom() {
         // 输出扩展名分发: .csv → UTF-8 BOM + 逗号; 数据与 xlsx 输出一致
-        let dir = std::env::temp_dir().join(format!("nt_merge_csv_out_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_merge_csv_out_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let t = TableData {
@@ -247,7 +247,7 @@ mod schema_tests {
     #[test]
     fn test_merge_tables_mixed_csv_and_xlsx_input() {
         // CSV 混合目录: 引擎同时消费 xlsx + csv 输入, 去重与单一格式行为一致
-        let dir = std::env::temp_dir().join(format!("nt_merge_mixed_in_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("nt_merge_mixed_in_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // xlsx 源 (1 行)
