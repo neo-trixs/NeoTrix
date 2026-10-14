@@ -28,7 +28,22 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+def _repo_root() -> str:
+    # 2026-10-14 迁移修复：本文件曾住 `scripts/ops/`（×3 即仓库根），现住
+    # `plugins/scripts/ops/`。按深度数 dirname 下次搬家会再断 ⇒ 改按
+    # marker（`.neotrix/task-index.json` 本体）向上爬（与 nt_orphan_dir.py 同法）。
+    here = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        if os.path.isfile(os.path.join(here, ".neotrix", "task-index.json")):
+            return here
+        parent = os.path.dirname(here)
+        if parent == here:
+            break
+        here = parent
+    return here
+
+
+REPO = _repo_root()
 INDEX = os.path.join(REPO, ".neotrix", "task-index.json")
 
 KIND_LABEL = {
@@ -151,13 +166,15 @@ def cmd_audit(data, args):
     for t in data["tasks"]:
         tool = t["tool"]
         # 抽命令里的脚本路径（第一个看起来像路径的 token）
-        # 只认 `scripts/...` 开头的 token，且切掉行尾标点（`;` `&&` `|`）。
+        # 只认 `scripts/...` / `plugins/scripts/...` 开头的 token，且切掉行尾标点（`;` `&&` `|`）。
         # 2026-09-28 实测踩坑：naive 的 `"/" in p` 判据把 `nt_mem_gate.sh;`
         # 整段（含分号）当成路径，--audit 误报「工具不存在」——自门先错。
+        # 2026-10-14 迁移补丁：`plugins/scripts/` 与旧 `scripts/` 同等验存在
+        # （旧前缀条目在迁移完成前仍大量存在，两边都认， evidence 不丢）。
         path = None
         for p in tool.split():
             p = p.strip(";&|")
-            if p.startswith("scripts/"):
+            if p.startswith("plugins/scripts/") or p.startswith("scripts/"):
                 path = p
                 break
         if path is None and t["tool"].startswith("make "):

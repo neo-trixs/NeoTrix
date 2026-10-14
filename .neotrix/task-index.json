@@ -1,5 +1,5 @@
 {
-  "_about": "任务→工具机器索引。解决「日常任务要跑哪个脚本」需全文读 AGENTS.md 的问题。 2026-09-29：check-doc-drift 增加根文档死链档。 2026-09-29：新增 check-untracked-assets（R-EXIST-1 未入库资产门，39→40 条）。 2026-09-29：新增 check-unwrap 生产 panic 棘轮（40→41 条）。\n2026-09-30：新增 check-feature-gates（feature 门控编译门，6 个非默认 feature）。\n2026-09-30：新增 check-silent-failure（静默失败棘轮，44 条基线）。\n2026-09-30：新增 absorb-live（已吸收技术存活率，MAP-TASKS 为单一事实源）。\n2026-10-03：scripts 表补录 build-lock（此前只在 Makefile 有目标，索引未登记 ⇒ 违背「索引是可发现性入口」）。\n2026-10-03：审计「零引用脚本」37 个 ⇒ 其中 34 个已被 excluded 覆盖（刻意排除的采集管道），真正未分类仅 3 个：check-license-js / map-check（两个真门，已登记，且前者 CI 从未运行）/ cargo-clean-locks（危险，已显式排除并写明理由）。",
+  "_about": "任务→工具机器索引。解决「日常任务要跑哪个脚本」需全文读 AGENTS.md 的问题。 2026-09-29：check-doc-drift 增加根文档死链档。 2026-09-29：新增 check-untracked-assets（R-EXIST-1 未入库资产门，39→40 条）。 2026-09-29：新增 check-unwrap 生产 panic 棘轮（40→41 条）。\n2026-09-30：新增 check-feature-gates（feature 门控编译门，6 个非默认 feature）。\n2026-09-30：新增 check-silent-failure（静默失败棘轮，44 条基线）。\n2026-09-30：新增 absorb-live（已吸收技术存活率，MAP-TASKS 为单一事实源）。\n2026-10-03：scripts 表补录 build-lock（此前只在 Makefile 有目标，索引未登记 ⇒ 违背「索引是可发现性入口」）。\n2026-10-03：审计「零引用脚本」37 个 ⇒ 其中 34 个已被 excluded 覆盖（刻意排除的采集管道），真正未分类仅 3 个：check-license-js / map-check（两个真门，已登记，且前者 CI 从未运行）/ cargo-clean-locks（危险，已显式排除并写明理由）。 2026-10-14：+session-abort/context-compact（dg-ai-notes F04/M09 熔炼，86→88 条）。",
   "_schema": {
     "id": "任务意图的稳定 slug（小写连字符）",
     "query": "自然语言触发词数组 —— agent 用它做匹配",
@@ -1420,6 +1420,39 @@
       "read_only": true,
       "when_not": "⛔ 别拿它当对比度门：它只查**令牌是否存在浅色档**，不量对比度（那是 neobot-check-contrast）。⛔ 别拿它查组件是否翻色：它静态读 theme.css，**不管有没有被渲染到** —— 组件级翻色要看 nt_check_layout。⚠️ 它会**豁免 22 个几何令牌**（尺寸/间距/字号/圆角），那些本就主题无关；若你新增了一个该双档的颜色却见它豁免了，说明值的字面形态不像颜色（如 `var(...)`），要先确认。",
       "spec": "theme.css 里每个**颜色**令牌（hex/rgb/hsl/具名色，按值的字面形态判）都必须在 `html[data-theme='light']` 有覆盖；**几何令牌豁免**且豁免清单可见（`--explain` 全文列出）。⛔ 先剥 CSS 注释再解析 —— 否则注释里举例的旧值会被当真值（第一版就踩了）。带变异自检：真删一个浅色覆盖看门是否转红，门不能红则 exit 4"
+    },
+    {
+      "id": "session-abort",
+      "query": [
+        "中止会话",
+        "取消问答",
+        "abort",
+        "停止运行",
+        "Esc 取消",
+        "中断prompt",
+        "停止agent"
+      ],
+      "tool": "TUI 工作相按 Esc（见 neotrix-core/src/l1_action/nt_tui_app.rs 工作相中断；退出会话用 /quit）",
+      "kind": "ops",
+      "read_only": true,
+      "when_not": "行式/管道用 Ctrl-C；Esc 只取消当前问答不退出会话",
+      "spec": "dg-ai-notes F04 中止语义熔炼（取消与退出分离）"
+    },
+    {
+      "id": "context-compact",
+      "query": [
+        "压缩会话",
+        "上下文压缩",
+        "compaction",
+        "对话太长",
+        "compact",
+        "压上下文"
+      ],
+      "tool": "cargo run -p neotrix --bin neocode -- compact --turns N --used N --limit N",
+      "kind": "ops",
+      "read_only": true,
+      "when_not": "只做压缩规划与展示，无会话落折执行器；别当成已压缩",
+      "spec": "dg-ai-notes M09 规划先行熔炼"
     }
   ],
   "excluded": {
