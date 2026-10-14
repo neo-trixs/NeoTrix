@@ -81,6 +81,18 @@ fn truncate_chars(s: &str, n: usize) -> String {
     neotrix_types::nt_text_util::truncate_chars(s, n)
 }
 
+/// 单轮 prompt 侧 token 估计（目标＋各子任务问题），口径与
+/// `l1_action::nt_core_llm::estimate_tokens` 一致（CJK 1 字 1 token，
+/// ASCII 4 字符 1 token）。只计 prompt，不含模型输出 ——
+/// 输出不可预知，估计值是预算下界而非实际开销（调用方须按此理解）。
+pub fn estimate_run_tokens(goal: &str, subtasks: &[NtCrystalSubtask]) -> usize {
+    let mut total = crate::l1_action::nt_core_llm::estimate_tokens(goal);
+    for st in subtasks {
+        total = total.saturating_add(crate::l1_action::nt_core_llm::estimate_tokens(&st.question));
+    }
+    total
+}
+
 // ============================================================================
 // 类型
 // ============================================================================
@@ -222,6 +234,11 @@ pub struct NtTaskLoopConfig {
     /// 插入星辰候选（provenance `Star:<id>`，证据双锚随附）。
     /// 默认 false（行为零变更）；`ntcode` bin 生产接线置 true。
     pub star_guidance: bool,
+    /// Reasoning 调用预算：单轮内最多发起几次 LLM 问答（`None`=不限）。
+    /// 熔炼自 Loop Engineering 的预算纪律（turns/tokens/cost 必有上限）：
+    /// Deterministic 直给零开销不受影响；超限者记 `failed`（`budget-deferred`），
+    /// 不掀翻整轮（与单条 LLM 失败同语义）。默认 `None`，行为零变更。
+    pub max_reasoning_calls: Option<usize>,
 }
 
 impl Default for NtTaskLoopConfig {
@@ -238,6 +255,7 @@ impl Default for NtTaskLoopConfig {
             max_concurrent: 0,
             overlap_threshold: 0.6,
             star_guidance: false,
+            max_reasoning_calls: None,
         }
     }
 }
@@ -442,6 +460,7 @@ impl NtCrystalTaskLoop {
     ) -> (Vec<NtScoredAnswer>, Vec<(String, String)>) {
         let mut answers = Vec::new();
         let mut failed = Vec::new();
+        let mut reasoning_used = 0usize;
 
         for st in subtasks {
             match st.route {
@@ -471,6 +490,19 @@ impl NtCrystalTaskLoop {
                     }
                 },
                 NtSubtaskRoute::Reasoning => {
+                    if self
+                        .config
+                        .max_reasoning_calls
+                        .is_some_and(|m| reasoning_used >= m)
+                    {
+                        failed.push((st.id.clone(), "budget-deferred".to_string()));
+                        if let Some(s) = sink {
+                            s.on_subtask_start(&st.id, &st.title);
+                            s.on_subtask_done(&st.id, false);
+                        }
+                        continue;
+                    }
+                    reasoning_used += 1;
                     if let Some(s) = sink {
                         s.on_subtask_start(&st.id, &st.title);
                     }
@@ -683,6 +715,20 @@ impl NtCrystalTaskLoop {
 
         if to_run.is_empty() {
             return (answers, failed);
+        }
+
+        // 预算：Reasoning 调用上限（与串行路径同语义，确定性排序保证可复现）。
+        // 超限者在线程派生前记 `failed`（`budget-deferred`），不进线程池。
+        if let Some(max) = self.config.max_reasoning_calls {
+            if to_run.len() > max {
+                for (_, st) in to_run.drain(max..) {
+                    failed.push((st.id.clone(), "budget-deferred".to_string()));
+                    if let Some(s) = sink {
+                        s.on_subtask_start(&st.id, &st.title);
+                        s.on_subtask_done(&st.id, false);
+                    }
+                }
+            }
         }
 
         // 2b) 并行执行：线程间共享已过滤的子任务列表
@@ -1140,6 +1186,96 @@ mod tests {
             .expect("star-orphan 候选缺失");
         assert!(hit.question.contains("check-orphan-dirs.sh"));
         assert!(hit.question.contains("路径："));
+    }
+
+    fn reasoning_pair() -> Vec<NtCrystalSubtask> {
+        // 两个确定 Reasoning 路由候选（经真实 route_choice，非手写 route）。
+        // 候选结构贴近 test_dispatch_parallel_basic 的写法。
+        ["什么是幂等性", "分布式系统如何做一致性"]
+            .iter()
+            .enumerate()
+            .map(|(i, q)| {
+                let c = Candidate {
+                    title: (*q).to_string(),
+                    question: (*q).to_string(),
+                    score: 0.9,
+                    provenance: "test".to_string(),
+                    deterministic: false,
+                    local_answer: None,
+                };
+                let (route, decision) = route_choice(&c);
+                assert_eq!(route, NtSubtaskRoute::Reasoning);
+                NtCrystalSubtask {
+                    id: format!("st-{}", i + 1),
+                    title: c.title,
+                    question: c.question,
+                    route,
+                    confidence: decision.confidence(),
+                    route_decision: decision,
+                    provenance: c.provenance,
+                    local_answer: c.local_answer,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_reasoning_budget_none_is_unlimited_by_default() {
+        let eng = engine();
+        assert!(eng.config.max_reasoning_calls.is_none());
+        let subs = reasoning_pair();
+        let (answers, failed) = eng.dispatch(&subs, &StubAsk::new(), None);
+        assert_eq!(answers.len(), 2);
+        assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn test_reasoning_budget_defers_overflow_sequential() {
+        let eng = NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            max_reasoning_calls: Some(1),
+            ..NtTaskLoopConfig::default()
+        });
+        let subs = reasoning_pair();
+        let (answers, failed) = eng.dispatch(&subs, &StubAsk::new(), None);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(
+            failed,
+            vec![("st-2".to_string(), "budget-deferred".to_string())]
+        );
+    }
+
+    #[test]
+    fn test_reasoning_budget_defers_overflow_parallel() {
+        use crate::l5_cognition::nt_crystal_core::SharedMind;
+        let eng = NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            parallel: true,
+            overlap_threshold: 0.0,
+            max_reasoning_calls: Some(1),
+            ..NtTaskLoopConfig::default()
+        });
+        let subs = reasoning_pair();
+        let shared = SharedMind::new();
+        let (answers, failed) = eng.dispatch_parallel(&subs, &StubAsk::new(), None, &shared);
+        assert_eq!(answers.len(), 1);
+        assert_eq!(answers[0].subtask_id, "st-1");
+        assert_eq!(
+            failed,
+            vec![("st-2".to_string(), "budget-deferred".to_string())]
+        );
+    }
+
+    #[test]
+    fn test_estimate_run_tokens_counts_prompt_side() {
+        // 口径：CJK 1 字 1 token，ASCII 4 字符 1 token，每项至少 1。
+        assert_eq!(estimate_run_tokens("hi", &[]), 1);
+        let subs = reasoning_pair();
+        // "hi"→1 ＋ "什么是幂等性"(6 CJK→6) ＋ "分布式系统如何做一致性"(11 CJK→11) ＝ 18。
+        assert_eq!(estimate_run_tokens("hi", &subs), 18);
+        // 确定性：同输入同输出。
+        assert_eq!(
+            estimate_run_tokens("hi", &subs),
+            estimate_run_tokens("hi", &subs)
+        );
     }
 
     #[test]

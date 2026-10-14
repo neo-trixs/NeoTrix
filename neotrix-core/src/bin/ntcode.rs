@@ -53,6 +53,8 @@ struct Args {
     max_subtasks: usize,
     tui: bool,
     line: bool,
+    /// Reasoning 调用预算（None=不限；0 也视为不限，与配置语义一致）。
+    max_reasoning_calls: Option<usize>,
     agent: Option<String>,
     /// 透传给外部 CLI 插件的启动参数（F1）：按出现顺序累积、重复可给多次，
     /// 追加在 descriptor 的 `args` 之后。⛔ 只对 `--agent` 路径生效。
@@ -60,7 +62,7 @@ struct Args {
 }
 
 fn usage() -> &'static str {
-    "用法: ntcode \"<目标>\" [--model provider/model] [--max-rounds N] [--timeout-secs N] [--workdir PATH] [--max-subtasks N] [--tui|--line]\n\
+    "用法: ntcode \"<目标>\" [--model provider/model] [--max-rounds N] [--timeout-secs N] [--workdir PATH] [--max-subtasks N] [--max-reasoning-calls N(0=不限)] [--tui|--line]\n\
      不指定 --model 则发现 opencode 免费档进池轮转调用；NEOTRIX_DIALOGUE_MODEL 可指定默认模型。\n\
      TTY 下默认全屏 TUI；--line 强制行式；管道/CI 自动回退行式。\n\
      交互式外部 agent 直接以 ntcode --agent <name> [--workdir PATH] 启动（不进模型池）。\n\
@@ -80,6 +82,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut timeout_secs = 300u64;
     let mut workdir: Option<PathBuf> = None;
     let mut max_subtasks = 5usize;
+    let mut max_reasoning_calls: Option<usize> = None;
     let mut tui = false;
     let mut line = false;
     let mut agent: Option<String> = None;
@@ -137,6 +140,15 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                     .map_err(|_| "--max-subtasks 不是数字".to_string())?
                     .max(1);
             }
+            "--max-reasoning-calls" => {
+                i += 1;
+                let n = argv
+                    .get(i)
+                    .ok_or_else(|| "--max-reasoning-calls 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--max-reasoning-calls 不是数字".to_string())?;
+                max_reasoning_calls = if n == 0 { None } else { Some(n) };
+            }
             "--agent" => {
                 i += 1;
                 agent = Some(
@@ -183,6 +195,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         max_subtasks,
         tui,
         line,
+        max_reasoning_calls,
         agent,
         agent_args,
     })
@@ -435,8 +448,12 @@ fn main() {
         // R-P79 生产接线：晶体星图指引随任务闭环生效（按图索引执行，
         // 星辰候选 provenance `Star:<id>`，证据双锚可询）。
         star_guidance: true,
+        // Loop Engineering 预算纪律：Reasoning 调用上限（None=不限）。
+        max_reasoning_calls: args.max_reasoning_calls,
         ..NtTaskLoopConfig::default()
     };
+    // advisory 呈现用（config 稍后被 move 进分支，此处先拷一份；Option<usize> 是 Copy）。
+    let reasoning_cap = config.max_reasoning_calls;
     // 人：TTY 默认全屏 TUI（--line 强制行式）。
     // v2 事件驱动（工作线程 + 实时渲染 + Esc 取消）；终端建失败自动回退 v1 行式。
     use std::io::IsTerminal;
@@ -536,6 +553,23 @@ fn main() {
     println!("\n══ 对话实录 ══");
     for line in &outcome.transcript {
         println!("{line}");
+    }
+    // 预算计量呈现（Loop Engineering：每轮开销可见，不改退出码）。
+    // 口径见 `estimate_run_tokens`（prompt 侧估计，输出未知故为下界）。
+    {
+        use neotrix::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::estimate_run_tokens;
+        let est = estimate_run_tokens(&args.goal, &outcome.report.subtasks);
+        let reasoning_done = outcome
+            .report
+            .answers
+            .iter()
+            .filter(|a| a.model != "crystal-memory")
+            .count();
+        let cap_note = match reasoning_cap {
+            Some(m) => format!("{reasoning_done}/{m}"),
+            None => format!("{reasoning_done}/∞"),
+        };
+        println!("预算：prompt 侧估计约 {est} tokens，Reasoning 调用 {cap_note}。");
     }
     println!("终态：{:?}（{} 轮）", outcome.status, outcome.rounds);
     if !outcome.report.fused.text.is_empty() {
@@ -728,5 +762,16 @@ mod tests {
         assert_eq!(a.goal, "做点事", "goal 解析不能被 F1 影响");
         assert_eq!(a.max_rounds, 2, "既有 flag 的解析不能被 F1 影响");
         assert!(a.agent.is_none() && a.agent_args.is_empty(), "普通路径不该有 agent/透传参数");
+    }
+
+    /// `--max-reasoning-calls` 解析：正数进预算，0/缺省 = 不限（None）。
+    #[test]
+    fn max_reasoning_calls_parses_and_zero_means_unlimited() {
+        let a = parse_ok(&["做点事", "--max-reasoning-calls", "2"]);
+        assert_eq!(a.max_reasoning_calls, Some(2));
+        let b = parse_ok(&["做点事", "--max-reasoning-calls", "0"]);
+        assert_eq!(b.max_reasoning_calls, None, "0 必须回落到不限");
+        let c = parse_ok(&["做点事"]);
+        assert_eq!(c.max_reasoning_calls, None, "缺省不限，行为零变更");
     }
 }
