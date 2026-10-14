@@ -166,3 +166,23 @@
 - neobot-dsh DMG ✅ 挂载冒烟：arm64 Mach-O + `app.neobot.desktop` 0.1.1，
   已干净卸载；未启动 GUI（无签名应用需显示会话+Gatekeeper 放行，超沙箱边界）。
 - 全量：neobot 1003+0 / types 437+0 / src-tauri check 绿。
+
+## 等料四项裁决（2026-10-14，用户授权按代码实证+长期路线裁决）
+- ②P0-4 ⏳ 时钟未到：48h 自 2026-10-14 ~10:40 CST 起，到期 Oct 16 ~10:40。
+  未到期 ⇒ 不可单飞（用户 A 决策原文）。无可执行项，纯等待。
+- T5 真机 ⏸ 真阻塞：静态前件已验在代码里——`update_notification_frame_keys_pinned`
+ （`nt_acp.rs:673` 帧键逐位锁定）+ `stop_reason` 映射断言 + `render_usage`
+ （`nt_cost.rs:276`；T10 后文件账本 deprecated 但函数在）+ ACP 方法表钉死。
+  headless 可做已做完；剩余（截图/录屏/真机字节比对）确需物理设备，不硬造进度。
+- ⑤skill ✅ 关闭（不需要）：两仓深搜——`plugins/skills/` 存在但零 T5/T6 相关
+  （仅 design 资产 HTML + knowledge_data.json 命中 antibody/acp/phone/approve 关键词）；
+  neobot-dsh 侧仅 dsh-skill 运行时包。T5 静态绿 + T6 已关，**全程无 skill 参与** ⇒
+  该 skill 从不是真依赖。若日后出现手机验证 skill，按新吸收立项，不当 blocker 复活。
+- ④key ⏳ 纯运营等待：`huan666` 全仓代码零引用（只活在 gitignored 的 crystal.toml）；
+  无 key 路径 = 空 key 发出 → 对端 401 fast fail（`HttpEngine` 默认空 key 直传），
+  `Debug` 脱敏（`api_key: [redacted]`）。代码零等待；key 到后直接填 toml，无接线活。
+- R4a ✅ 已开工（`e6cc6bff4`）：只读伴侣 `tasks_recent` + `task_steps`
+  （缺库即空+note 不建库、坏库即 Err；StepRow 手写投影）+ viewer（textContent only，
+  结构性不可发言）。spike 壳内、DSH 未动、可回退（不开窗口即回退）。
+  全路线：阶段一 M1–M4 封顶 → R0 Bearer/serve 已交 → R4a 窄切（R4b 聊天需 R1–R3，
+  不越序）。
