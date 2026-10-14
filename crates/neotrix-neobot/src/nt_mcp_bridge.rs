@@ -157,6 +157,8 @@ pub enum DriftKind {
     RemovedServer,
     /// 同名 server 工具集合/契约变了。
     ToolsChanged { added: Vec<String>, removed: Vec<String> },
+    /// 跨 server 工具影子（同名或归一同名）：调用可能路由错 server。
+    ToolShadowing { tool: String, servers: Vec<String> },
 }
 
 /// 一条漂移发现。
@@ -164,6 +166,62 @@ pub enum DriftKind {
 pub struct DriftFinding {
     pub server: String,
     pub kind: DriftKind,
+}
+
+impl DriftKind {
+    /// 是否破坏性（mcpdrift/mcp-sentinel 共识：删工具/删参数/改名/收紧=破坏；
+    /// 加工具/改描述/加可选参数=信息）。基线只有名目时，名目删减即判据。
+    pub fn is_breaking(&self) -> bool {
+        match self {
+            DriftKind::NewServer => false,
+            DriftKind::RemovedServer => true,
+            DriftKind::ToolsChanged { removed, .. } => !removed.is_empty(),
+            DriftKind::ToolShadowing { .. } => true,
+        }
+    }
+}
+
+/// 工具名归一化（影子检测用）：小写并去掉 `-`/`_`。
+/// `getUser`/`get_user`/`get-user` 归一后相同——agent 可能路由错 server。
+fn normalize_tool_name(name: &str) -> String {
+    name.to_ascii_lowercase().replace(['-', '_'], "")
+}
+
+/// 跨 server 工具影子检测（mcp-audits MCP015–017 类：同名/归一同名碰撞会
+/// 让 agent 把调用路由到错误的 server）。纯函数，输入为（server, 工具名表）。
+/// 返回按归一键分组、每组一个发现（tool 字段为排序后 `|` 连接的原拼写）。
+fn detect_shadowing(all: &[(String, Vec<String>)]) -> Vec<DriftFinding> {
+    use std::collections::BTreeMap;
+    let mut groups: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    for (server, names) in all {
+        let mut seen: Vec<String> = names.clone();
+        seen.sort();
+        seen.dedup();
+        for n in seen {
+            let key = normalize_tool_name(&n);
+            let entry = groups.entry(key).or_default();
+            if !entry.0.contains(&n) {
+                entry.0.push(n);
+            }
+            if !entry.1.contains(server) {
+                entry.1.push(server.clone());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (_, (spellings, mut servers)) in groups {
+        if servers.len() > 1 {
+            servers.sort();
+            out.push(DriftFinding {
+                server: servers.join(","),
+                kind: DriftKind::ToolShadowing {
+                    tool: spellings.join("|"),
+                    servers,
+                },
+            });
+        }
+    }
+    out
 }
 
 fn baseline_path(data_dir: &Path) -> std::path::PathBuf {
@@ -232,6 +290,18 @@ pub fn audit_manifest_drift(
             BaselineEntry { fingerprint: fp, tools: names },
         );
     }
+    // 跨 server 影子：与基线无关，每轮都报（结构问题，不随基线推进消失）。
+    let all_pairs: Vec<(String, Vec<String>)> = servers
+        .iter()
+        .map(|s| {
+            let names = next
+                .get(&s.name)
+                .map(|e| e.tools.clone())
+                .unwrap_or_default();
+            (s.name.clone(), names)
+        })
+        .collect();
+    findings.extend(detect_shadowing(&all_pairs));
     for name in baseline.keys() {
         if !servers.iter().any(|s| &s.name == name) {
             findings.push(DriftFinding {
@@ -489,6 +559,69 @@ for line in sys.stdin:
         let findings = audit_manifest_drift(&tmp, 8000).expect("audit");
         assert!(findings.iter().any(|f| f.server == "ghost"
             && f.kind == DriftKind::RemovedServer));
+    }
+
+    #[test]
+    fn drift_kind_breaking_taxonomy() {
+        // mcpdrift/mcp-sentinel 共识：删=破坏，加/改描述=信息。
+        assert!(DriftKind::RemovedServer.is_breaking());
+        assert!(!DriftKind::NewServer.is_breaking());
+        assert!(!DriftKind::ToolsChanged {
+            added: vec!["x".to_string()],
+            removed: vec![],
+        }
+        .is_breaking());
+        assert!(DriftKind::ToolsChanged {
+            added: vec![],
+            removed: vec!["y".to_string()],
+        }
+        .is_breaking());
+        assert!(DriftKind::ToolShadowing {
+            tool: "t".to_string(),
+            servers: vec!["a".to_string(), "b".to_string()],
+        }
+        .is_breaking());
+    }
+
+    #[test]
+    fn audit_reports_tool_shadowing_across_servers() {
+        // 两 server 同名工具 → 影子发现（与基线无关，建库轮也报）。
+        let tmp = crate::nt_testutil::temp_dir("nt_mcp_bridge_audit_shadow");
+        std::fs::create_dir_all(&tmp).unwrap();
+        let s1 = write_mock_server(
+            &tmp,
+            "mock_s1.py",
+            r#"[{"name":"echo","description":"a","inputSchema":{"type":"object"}}]"#,
+        );
+        let s2 = write_mock_server(
+            &tmp,
+            "mock_s2.py",
+            r#"[{"name":"echo","description":"b","inputSchema":{"type":"object"}}]"#,
+        );
+        write_config(
+            &tmp,
+            &format!(
+                r#"[{{"name":"s1","command":"python3","args":["{}"]}},{{"name":"s2","command":"python3","args":["{}"]}}]"#,
+                s1.to_str().unwrap(),
+                s2.to_str().unwrap()
+            ),
+        );
+        let findings = audit_manifest_drift(&tmp, 8000).expect("audit");
+        let shadows: Vec<_> = findings
+            .iter()
+            .filter(|f| matches!(&f.kind, DriftKind::ToolShadowing { .. }))
+            .collect();
+        assert_eq!(shadows.len(), 1);
+        match &shadows[0].kind {
+            DriftKind::ToolShadowing { tool, servers } => {
+                assert_eq!(tool, "echo");
+                assert_eq!(servers, &vec!["s1".to_string(), "s2".to_string()]);
+            }
+            other => panic!("应为 ToolShadowing，实得 {other:?}"),
+        }
+        // 影子不随基线消失：再跑仍在（NewServer 已建库，故总数为 1）。
+        let again = audit_manifest_drift(&tmp, 8000).expect("audit again");
+        assert_eq!(again.len(), 1);
     }
 
     #[test]

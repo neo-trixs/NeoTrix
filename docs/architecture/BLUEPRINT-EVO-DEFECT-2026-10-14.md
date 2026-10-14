@@ -85,3 +85,16 @@
 | types 437→436 | 他窗 `074caec36` 删死代码所致（本目录 log 为证），非本人 | 无需动作 |
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
+
+## §9 同步搜索落点 + 本轮执行（2026-10-14 晚）
+
+> 三路搜索（MCP 漂移 / 审批 TTL / TUI 恢复）与生态共识对照，取可执行子集。
+
+| 搜索结论 | 落点 | 状态 |
+|---|---|---|
+| 漂移须分 breaking/info（mcpdrift/mcp-sentinel 共识：删=破，加/改描述=信息） | `DriftKind::is_breaking`（名目删减即判据；per-tool schema 存证是后续） | ✅ bridge 12/12 |
+| 工具影子碰撞（mcp-audits MCP015–017：跨 server 同名致路由错） | `detect_shadowing`（精确+归一）并入 `audit_manifest_drift`（与基线无关，每轮报） | ✅ 同上 |
+| 恢复的是会话不是世界（Codex：transcript 滞后磁盘，以 git/tests 为准） | `/resume` 确认行追加“工作区以实际现状为准” | ✅ 代码齐；测试因 HEAD 红未跑，留置 |
+| 批准≠执行时授权（Temporal：长等待后执行前重读授权；Gatekeeper：HMAC 绑定工具+参数+过期） | B2 后续：effect-time 重验；现有 TOCTOU 指纹已覆盖内容绑定 | 📋 设计项，未开工 |
+| headless 测试 | Untacked `nt_star_atlas.rs` 半成品（`{`/`];` 配错）致整树 test 靶红；`skill_loader` 系已修 | 只报不碰；bridge 独立 crate 已验 |
+| R1/C1/v1-help | 仍等 crystal_dialogue 他窗 WIP（+173）落子；tui/dialogue 全系本人 hunk | 留置，工作树证据有效 |
