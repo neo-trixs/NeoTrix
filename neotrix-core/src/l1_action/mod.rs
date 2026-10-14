@@ -41,16 +41,9 @@ pub mod nt_core_harness;
 pub mod nt_core_simulate_engine;
 
 // L1 基础设施层
-pub mod nt_infra_tracing;
-pub mod nt_infra_breaker;
-pub mod nt_infra_semantic_router; // moved from L2 (no L2 deps, pure L1 infrastructure)
-pub mod nt_infra_agent_card;
-pub mod nt_infra_scatter_gather;
-pub mod nt_infra_persistence;
-pub mod nt_infra_learning;
-pub mod nt_infra_integration;
-/// AI Infrastructure: isolated environments, fast boot, OCI runtime (integrated from arcboxlabs/arcbox)
-pub mod nt_infra_ai;
+// 2026-10-14 分域：8 文件 ＋ nt_infra_ai 目录收进 nt_infra/ 子域（内容零改动）。
+// 职责一句话见 nt_infra/mod.rs 的「立字」段；旧路径 nt_infra_* 不留兼容别名。
+pub mod nt_infra;
 
 // ============================================================================
 // Absorbed — 从 neotrix-sim 吸收
