@@ -470,6 +470,59 @@ impl CrystalKnowledge {
             .collect()
     }
 
+    /// 蒸馏模式召回（E-C1 匹配核，纯函数）：`suggest()` 未来的调用点。
+    ///
+    /// 只收录 `theory_origin` 以 `distill:` 开头（对话/归档蒸馏，非手工理论）
+    /// 且 `confidence ≥ min_conf` 的模式，按与 goal 的 Jaccard 降序
+    ///（与 `fuse`/蒸馏去重同口径 `recall_tokens`，不自造分词器），
+    /// 同分按 confidence 降序、再按 id 升序（全定序，无 HashMap 序漂移）。
+    /// 无交叠（score≤0）直接不收录，防噪声候选稀释 `verify` 新颖度。
+    /// 调用方只需 5 行：遍历返回 → 转候选 → provenance 记 `Pattern:<id>`。
+    pub fn nt_matching_patterns(
+        &self,
+        goal: &str,
+        min_conf: f64,
+        cap: usize,
+    ) -> Vec<&CausalPattern> {
+        use std::collections::HashSet;
+        let gt: HashSet<String> =
+            neotrix_types::nt_text_util::recall_tokens(goal, true).into_iter().collect();
+        if gt.is_empty() || cap == 0 {
+            return Vec::new();
+        }
+        let mut scored: Vec<(f64, f64, &str, &CausalPattern)> = Vec::new();
+        for p in &self.patterns {
+            if !p.theory_origin.starts_with("distill:") || p.confidence < min_conf {
+                continue;
+            }
+            let pt: HashSet<String> = p
+                .then_consequences
+                .iter()
+                .flat_map(|s| neotrix_types::nt_text_util::recall_tokens(s, true))
+                .collect();
+            if pt.is_empty() {
+                continue;
+            }
+            let inter = gt.intersection(&pt).count() as f64;
+            let union = (gt.len() + pt.len()) as f64 - inter;
+            let score = if union <= 0.0 { 0.0 } else { inter / union };
+            if score <= 0.0 {
+                continue;
+            }
+            scored.push((score, p.confidence, p.id.as_str(), p));
+        }
+        scored.sort_by(|a, b| {
+            b.0.partial_cmp(&a.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then_with(|| {
+                    b.1.partial_cmp(&a.1)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| a.2.cmp(b.2))
+        });
+        scored.into_iter().take(cap).map(|(_, _, _, p)| p).collect()
+    }
+
     /// 按理论查找因果链
     pub fn patterns_by_theory(&self, theory: &str) -> Vec<&CausalPattern> {
         self.patterns.iter().filter(|p| p.theory_origin == theory).collect()
@@ -838,6 +891,59 @@ mod tests {
         assert!(CrystalKnowledge::nt_intervention_effect(0.8, 0.79).abs() < 0.02);
         // 拖累型前提：剔除反而涨 → 为负
         assert!(CrystalKnowledge::nt_intervention_effect(0.5, 0.7) < 0.0);
+    }
+
+    fn dpat(id: &str, origin: &str, then: &str, conf: f64) -> CausalPattern {
+        CausalPattern {
+            id: id.to_string(),
+            if_conditions: vec!["条件".to_string()],
+            then_consequences: vec![then.to_string()],
+            so_implications: Vec::new(),
+            theory_origin: origin.to_string(),
+            confidence: conf,
+        }
+    }
+
+    #[test]
+    fn test_matching_patterns_filters_origin_and_conf() {
+        let mut k = CrystalKnowledge::new();
+        k.patterns.retain(|p| p.id.starts_with("CP-"));
+        k.add_pattern(dpat("DP-1", "distill:stub-a", "地面湿滑注意慢行", 0.85));
+        k.add_pattern(dpat("DP-2", "distill:stub-b", "地面湿滑注意慢行", 0.5));
+        k.add_pattern(dpat("TH-1", "IIT", "地面湿滑注意慢行", 0.95));
+        // 只收 distill: 且 ≥0.7 → 仅 DP-1（手工理论/低置信全滤）
+        let r = k.nt_matching_patterns("地面湿滑怎么办", 0.7, 10);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].id, "DP-1");
+    }
+
+    #[test]
+    fn test_matching_patterns_rank_and_cap() {
+        let mut k = CrystalKnowledge::new();
+        k.patterns.retain(|p| p.id.starts_with("CP-"));
+        k.add_pattern(dpat("DP-lo", "distill:a", "地面湿滑", 0.99));
+        k.add_pattern(dpat("DP-hi", "distill:b", "地面湿滑难行走路滑", 0.7));
+        // DP-hi 交叠更高（分子 5 vs 3，Jaccard 0.625 vs 0.6）→ 排前；cap=1 截断
+        let r = k.nt_matching_patterns("地面湿滑难行", 0.7, 1);
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].id, "DP-hi");
+        let r2 = k.nt_matching_patterns("地面湿滑难行", 0.7, 10);
+        assert_eq!(r2.len(), 2);
+        assert_eq!(r2[0].id, "DP-hi");
+    }
+
+    #[test]
+    fn test_matching_patterns_no_overlap_empty_and_deterministic() {
+        let mut k = CrystalKnowledge::new();
+        k.patterns.retain(|p| p.id.starts_with("CP-"));
+        k.add_pattern(dpat("DP-1", "distill:a", "地面湿滑注意慢行", 0.9));
+        assert!(k.nt_matching_patterns("量子纠缠贝尔不等式", 0.7, 10).is_empty());
+        assert!(k.nt_matching_patterns("", 0.7, 10).is_empty());
+        assert!(k.nt_matching_patterns("地面湿滑", 0.7, 0).is_empty());
+        // 定序：同输入两次同序
+        let a: Vec<String> = k.nt_matching_patterns("地面湿滑", 0.7, 10).iter().map(|p| p.id.clone()).collect();
+        let b: Vec<String> = k.nt_matching_patterns("地面湿滑", 0.7, 10).iter().map(|p| p.id.clone()).collect();
+        assert_eq!(a, b);
     }
 
     #[test]
