@@ -88,7 +88,7 @@ bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
   根因是扫描耗时非改动，行级语义已用空/非空夹具双证）。
 * CI 接 T0：`ci.yml test` job 在全量 baseline 之前加 `cargo install cargo-nextest --locked` +
   `cargo nextest run -P t0 -p neotrix --lib nt_plugin`。YAML 解析 OK，job 表不变；
-  `check-ci-refs --strict` 的 6 FAIL 全在 `nt-audit.yml`（旧 `scripts/` 路径，迁移残留），
+  `check-ci-refs --strict` 的 6 FAIL 全在 `nt-audit.yml`（旧 `plugins/scripts/` 路径，迁移残留），
   stash 对照证实与本批无关（pristine 同样红），本批新增步骤零文件引用。
 
 ## 10. Task 1 修法（13 个 T1 失败，2026-10-14 落盘+验证）
@@ -296,3 +296,13 @@ bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
 **E2 修复模式**：`temp_dir().join("固定名")` → `temp_dir().join(format!("固定名_{}", std::process::id()))`
 **E3 审计结论**：48处 `|| true` 全为 `grep -c . "$FILE" \|\| true` 或 `rg ... \|\| true`，
 防止 grep/rg 无匹配时退出脚本。无掩盖（无 `cmd \|\| true` 假装成功模式）。
+
+## 23. E6 types 5 片收敛完成（2026-10-14）
+
+* **offload**（`322e41c`）：删 core 侧副本，改从 `neotrix_types` 重导出。
+* **walsh**：已在之前会话收敛（core 侧仅 re-export + 测试）。
+* **vectors_group_a**（`65acc1e4`）：删 core 侧副本，types 侧 `pub(super)`→`pub`，core 改从 `neotrix_types` 重导出。
+* **graph**（`65acc1e4`）：删 core 侧副本（`HyperGraph` 两侧相同，`GraphNode`/`GraphEdge`/`KnowledgeGraph`/`Community` 无外部使用），core 改从 `neotrix_types` 重导出。
+* **hex**（`65acc1e4`）：删 core 侧 332 行独有死代码（`ReasoningEffort`/`IntentionContext`/`MultipleHypothesisEvaluator` 等，均无外部引用），保留 2 个 re-export，引用路径改从 `neotrix_types`。
+* **验证**：`neotrix-types` 编译 0 error；`neotrix-core` 无新增错误（`neotrix-neobot` 预存断裂与 E6 无关）。
+* **净效果**：删 1170 行死代码/冻结镜像，5 片全部收敛为 types 单点真身。
