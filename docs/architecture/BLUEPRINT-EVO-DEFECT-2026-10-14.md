@@ -86,6 +86,35 @@
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
 
+## §12 五源熔炼 + 文献对照（2026-10-14 晚-3）
+
+> 取源：API 元数据全量 + README 一手（cherry 仅元数据，AGPL 不取码；
+> yigezi 按 API（NOASSERTION）记，README 自称 MIT 仅备考）+ plugin 市场文献。
+> 本轮**零代码改动**：候选逐条开码核实，或已具备、或无槽、或误报类——
+> 证伪了就不动（R-SCAN）。
+
+| 来源 | 信号 | 许可 | 判定 |
+|---|---|---|---|
+| yigezi（43★，汉字形音义族） | “查不到→—不编造”+已知局限章+离线单文件+子集化（25.8→8.5MB）+第三方表 | NOASSERTION | 📋 方法论印证（诚实/节俭/溯源即我方纪律），无 Rust 码可取 |
+| awesome-design-md（121K★，MIT） | DESIGN.md=AGENTS.md-for-looks；9 节格式（主题/色/字/组件/布局/纵深/禁忌/响应式/提示词） | MIT | ✅ 已具备：`nt_tui_theme.rs` 即机器可读设计 token（实测零散色 mar 在外）；不立新 spec（ratatui≠web） |
+| fastclaw（1365★，Go） | env-only 启动＋DB 运行配置；key 三档＋轮换；sandbox 双模；歧义永不猜；agent_quota | source-available（禁 SaaS 托管） | 📋 设计参考；歧义类比 pool pinning 开码无对应（单扁平命名空间，无 id/名双空间） |
+| cherry-studio-app（4K★，TS 移动端） | 多 provider 聊天面 | **AGPL-3.0**硬停 | 📋 仅主题映射 neobot desktop |
+| claude-plugins-official（38K★）+ 市场文献 | 插件标准：manifest＋commands/agents/skills/hooks＋.mcp.json、自发现、kebab-case、`${ROOT}` 可移植、失败隔离、生命周期四态、marketplace.json | Apache-2.0 | ✅ loader/validator 已有对应实现；见下两条 |
+
+### 本轮唯一真发现（开码证实，均不改码）
+
+1. **4 个无 SKILL.md 目录是合法非 skill**（runner/e2e 脚本/静态资源）——关键词扫描会报 4 条假缺陷，R-SCAN 反向样本。
+2. **`SkillValidator` 本身零消费者**（自家 `security-wiring-baseline.txt:947` 在案）。
+   若未来接线：SKILL-001 会对上述 4 目录误报 Error——接线前须先加 support-dir 豁免，
+   否则门一上线就报假红。现为 advisory，不动。
+3. **配额双缺口**：crystal `tool_quota` 与 fastclaw `agent_quota` 皆存在、皆未接 dispatch——
+   合并为 P1（见 §13 新增项）。
+
+## §13 路线更新（相对 §5/§7）
+
+- Phase B 追加：validator 接线决策（先豁免后接线）→ P1；配额联合 P1（见上）。
+- 其余不变；留置与外部阻塞沿用 §8/§11。
+
 ## §10 晶体核心蓝图补齐（2026-10-14）
 
 > 接 §1–§6（内核通用），本节只写 crystal-core 特有（`l5_cognition/nt_crystal_core/`，
