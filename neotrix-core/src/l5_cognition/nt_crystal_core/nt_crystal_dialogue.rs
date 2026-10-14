@@ -1200,8 +1200,9 @@ mod tests {
             category: "practical".to_string(),
         });
         let mut rep = distill_report();
-        // 把第一条答案改成涉争文本（仍高置信、够长、在共识内 → 唯抗辩拦得住它）。
-        rep.answers[0].text = "地面湿滑难行啊".to_string();
+        // 把第一条答案改成涉争文本（仍高置信、够长≥8字、在共识内 → 唯抗辩拦得住它；
+        // 注意须满 8 字，否则长度门先滤掉，根本走不到筛查计数）。
+        rep.answers[0].text = "地面湿滑难行走啊".to_string();
         let base = core.knowledge.patterns.len();
         let r = NtDialogueDistill::apply(&mut core, &rep);
         // 两条候选：涉争 1 条被拦，另 1 条照常落盘
