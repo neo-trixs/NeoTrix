@@ -280,3 +280,14 @@ legacy 只做 P3 过渡短桥（1 个版本），R6 归零（零 cordis）。
   规则：`neocodex_*`→`neobot_*` 置换 + 三去向 + Pending 第一公民；同步点 CATALOG_SYNC。
 - **T3**（events）：维持现状（代码留、台账 §2.1 不动、我方不用新事件），等属主复核。
 - **T4**（src-tauri 重建）：选 A（本仓重建，spike 自带脚手架）；spike 动工时执行，此前不建空目录。
+
+### P0-4 单飞决议（2026-10-14，用户取消 Oct 16 时钟，零回音即刻单飞）
+- 前提实证：`sessions/` 全仓零 `T1-A/T2-A` 回音；`NtClientGen::generate`
+  仍只渲染 services + events（`nt_desktop_shell.rs:647-669`），表面未消费。
+- **T1 单飞**：维持判对方（gen-client/stage 是他窗文件，不碰）；R4-0 spike
+  已动工未被表面卡住 → 不等了，日后 spike 需表面则 spike 内自带最小消费。
+- **T2 单飞**：已落即关闭（`nt_command_map` 3 单测本窗复绿，无腐）。
+- **T3 单飞**：维持现状即关闭（本窗 B1 四码提交 diff 零事件注册，已验）。
+- **T4 单飞**：A 已被他窗实现（`ebe0c408b` 脚手架 + `8ea78b597` T9-sign），
+  我方无需重建，关闭（T4 原“5c02e738e 已删除”前提已过期，以本条为准）。
+- **§3 共享文件**：pairing/R0-1 已双入库（`db7584343`/`ba1ba6327`，T1 项已闭环），关闭。
