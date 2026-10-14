@@ -405,6 +405,14 @@ jobs:
       - name: Orphan directory gate (baseline-tolerant, --strict)
         run: bash plugins/scripts/check-orphan-dirs.sh --strict
 
+      # codemap 可信门（2026-10-14 新增）
+      # 防「地图看着全、实际漏了整片」：nt_mapgen 曾把 plugins/* 331 个文件
+      # 静默判进 area=other，拓扑与审计少算一整片而全绿。
+      # 缺图时自建 gitignored scratch（~3s）， determinism 由 --selftest 守
+      # （gate-registry 已登记，合成篡改必红）。
+      - name: Codemap trust gate (schema + coverage + classifier)
+        run: bash plugins/scripts/check-codemap.sh
+
       # 注册表跨进程确定性门（2026-10-06 新增）
       # 防**一次写命令销毁注册表**：实测 `neotrix-capability` 任何
       # 写子命令都会在 `run()` 末尾无条件 `save_registry`，而
