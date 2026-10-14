@@ -687,8 +687,20 @@ fn app_key(
         if let TuiKeyOutcome::Pick(m) = apply_key(&mut app.state, code, mods) { app.apply_pick(m) }
         return false;
     }
-    // 斜杠命令（Enter 且行首 `/`）：App 层截获，不进通用收集
-    if code == KeyCode::Enter && app.state.input.trim_start().starts_with('/') {
+    // 双斜杠转义（claude-code#101927 类问题：以 `/命令名` 开头的提示词
+    // 即使关闭斜杠命令也会被吞）。行首 `//` 表示字面文本：去掉一个 `/`
+    // 后穿透走正常提交流程，原文可达模型。单斜杠行为不变。
+    if code == KeyCode::Enter && app.state.input.trim_start().starts_with("//") {
+        if let Some(byte_pos) = app.state.input.find("//") {
+            let char_pos = app.state.input[..byte_pos].chars().count();
+            app.state.input.remove(byte_pos);
+            if app.state.cursor > char_pos {
+                app.state.cursor = app.state.cursor.saturating_sub(1);
+            }
+            app.state.hist_idx = None;
+        }
+    } else if code == KeyCode::Enter && app.state.input.trim_start().starts_with('/') {
+        // 斜杠命令（Enter 且行首 `/`）：App 层截获，不进通用收集
         return app_slash(app);
     }
     match apply_key(&mut app.state, code, mods) {
@@ -1053,6 +1065,7 @@ fn render_help_app(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
         // （`"/quit" | "/exit" => NtSlash::Quit`，且 :950 有断言钉住），
         // 但 help 文案漏了 ⇒ 用户能猜到却无从查证。
         Line::from("  /help /pool /model /quit /exit /clear · 鼠标滚轮滚动"),
+        Line::from("  行首 `//` 为转义：`//help me` 按原文提交，不作命令"),
     ];
     let p = Paragraph::new(text)
         .block(Block::default().borders(Borders::ALL).title(" 帮助 "))
@@ -1337,6 +1350,53 @@ mod tests {
         let done = app_slash(&mut app);
         assert!(!done);
         assert!(app.state.transcript.iter().any(|l| l.contains("用法")));
+    }
+
+    #[test]
+    fn test_double_slash_escapes_to_prompt() {
+        // claude-code#101927 类：`//help me` 是提示词原文，必须可达模型，
+        // 不能被命令层吞成“未知命令”。提交分两步：首回收集，次空回发出
+        // （空回提交要求工作相已结束，此处补一条需求单模拟）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "//help me".to_string();
+        app.state.cursor = 8;
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        assert!(!quit);
+        assert!(
+            !app.state.transcript.iter().any(|l| l.contains("未知命令")),
+            "转义文本不得进未知命令分支"
+        );
+        assert!(
+            app.state.collected.iter().any(|l| l == "/help me"),
+            "转义后原文应进收集管线，实得 {:?}",
+            app.state.collected
+        );
+        app.state.demands = vec![NtDemand {
+            id: "d1".to_string(),
+            kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
+            text: "复核".to_string(),
+        }];
+        let quit2 = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        assert!(!quit2);
+        rep_rx
+            .recv_timeout(Duration::from_secs(2))
+            .expect("原文应可达提交通道");
+    }
+
+    #[test]
+    fn test_single_slash_unknown_still_hints() {
+        // 反向契约：单斜杠未知命令保持原行为（提示，不提交）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "/nope".to_string();
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        assert!(!quit);
+        assert!(app.state.transcript.iter().any(|l| l.contains("未知命令")));
     }
 
     /// 脚本问答桩：成功时按块流式吐出，回调 false 即取消错。

@@ -44,9 +44,15 @@ pub fn is_consequential_action(action: &str) -> bool {
     VERBS.iter().any(|v| lower.contains(v))
 }
 
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 impl ApprovalWorkflow {
-    pub fn new() -> Self {
-        Self {
+    pub fn new() -> Self {        Self {
             requests: HashMap::new(),
             rules: Vec::new(),
         }
@@ -99,6 +105,42 @@ impl ApprovalWorkflow {
         } else {
             false
         }
+    }
+
+    /// 带 TTL 的批准请求（熔炼 `indranilbanerjee/digital-marketing-pro`，
+    /// MIT，设计吸收：其单次批准记录 15 分钟内有效，过期即拒）。
+    /// `expires_at` 此前恒为 None（`Expired` 变体不可达）；本方法使其可达。
+    /// 过期检查是显式的（`sweep_expired`），调用方（主循环/定时器）负责周期调用。
+    pub fn request_approval_with_ttl(
+        &mut self,
+        id: &str,
+        action: &str,
+        requester: &str,
+        reason: &str,
+        ttl_ms: u64,
+    ) -> ApprovalStatus {
+        let status = self.request_approval(id, action, requester, reason);
+        if let Some(r) = self.requests.get_mut(id) {
+            r.expires_at = Some(now_ms().saturating_add(ttl_ms));
+        }
+        status
+    }
+
+    /// 将已过期的 Pending 请求置为 Expired，返回置数。
+    pub fn sweep_expired(&mut self) -> usize {
+        let now = now_ms();
+        let mut count = 0;
+        for r in self.requests.values_mut() {
+            if r.status == ApprovalStatus::Pending {
+                if let Some(exp) = r.expires_at {
+                    if exp <= now {
+                        r.status = ApprovalStatus::Expired;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        count
     }
 
     pub fn reject(&mut self, id: &str) -> bool {
@@ -198,5 +240,34 @@ mod tests {
         });
         let s = w.request_approval("r10", "read file", "agent", "need data");
         assert_eq!(s, ApprovalStatus::Approved);
+    }
+
+    #[test]
+    fn test_ttl_request_carries_expiry() {
+        let mut w = ApprovalWorkflow::new();
+        let s = w.request_approval_with_ttl("t1", "read file", "agent", "", 60_000);
+        assert_eq!(s, ApprovalStatus::Pending);
+        assert!(w.requests["t1"].expires_at.is_some());
+    }
+
+    #[test]
+    fn test_sweep_expires_past_due() {
+        let mut w = ApprovalWorkflow::new();
+        w.request_approval_with_ttl("t2", "read file", "agent", "", 0);
+        assert_eq!(w.sweep_expired(), 1);
+        assert_eq!(w.status("t2"), Some(&ApprovalStatus::Expired));
+        // 幂等：再扫为 0
+        assert_eq!(w.sweep_expired(), 0);
+    }
+
+    #[test]
+    fn test_sweep_keeps_future_and_approved() {
+        let mut w = ApprovalWorkflow::new();
+        w.request_approval_with_ttl("t3", "read file", "agent", "", u64::MAX);
+        w.request_approval("t4", "read file", "agent", "");
+        w.approve("t4");
+        assert_eq!(w.sweep_expired(), 0);
+        assert_eq!(w.status("t3"), Some(&ApprovalStatus::Pending));
+        assert_eq!(w.status("t4"), Some(&ApprovalStatus::Approved));
     }
 }

@@ -130,6 +130,16 @@ impl crate::l0_substrate::nt_core_traits::NativeTool for McpSessionTool {
                 self.def_name,
             ));
         }
+        // 派发审计（熔炼 Anthropic Scion「audit trail」+ chrome-relay 审计纪律，
+        // 文章/博文为公开方法论，无代码复制）：谁调了什么（脱敏）、耗时几何、
+        // 成败如何，一律进日志；参数值永不进日志（见 `redacted_mcp_log`）。
+        let started = std::time::Instant::now();
+        log::info!(
+            "mcp dispatch: tool='{}' args={} timeout_ms={}",
+            self.def_name,
+            redacted_mcp_log(args),
+            self.timeout_ms,
+        );
         let mut session =
             McpStdioSession::new(self.command.clone(), self.args.clone())
                 .with_timeout_ms(self.timeout_ms);
@@ -138,6 +148,12 @@ impl crate::l0_substrate::nt_core_traits::NativeTool for McpSessionTool {
         }
         match session.call_tool(&self.def_name, args) {
             Ok(r) => {
+                log::info!(
+                    "mcp dispatch ok: tool='{}' elapsed_ms={} error={}",
+                    self.def_name,
+                    started.elapsed().as_millis(),
+                    r.is_error,
+                );
                 let mut content = r.text;
                 if !r.saved_images.is_empty() {
                     content.push_str("\n[saved images]");
@@ -150,7 +166,15 @@ impl crate::l0_substrate::nt_core_traits::NativeTool for McpSessionTool {
                     content,
                 })
             }
-            Err(e) => Err(e.to_string()),
+            Err(e) => {
+                log::warn!(
+                    "mcp dispatch failed: tool='{}' elapsed_ms={} error={}",
+                    self.def_name,
+                    started.elapsed().as_millis(),
+                    e,
+                );
+                Err(e.to_string())
+            }
         }
     }
 }

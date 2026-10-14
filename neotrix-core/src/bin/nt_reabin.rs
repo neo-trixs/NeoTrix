@@ -74,6 +74,26 @@ fn build_receipt(
         .take(30)
         .map(|x| json!({"from": format!("0x{:x}", x.from_address), "to": x.to_symbol, "kind": x.kind}))
         .collect();
+    // 威胁派生 (Qu1cksc0pe 四维度化为已有之收据子集; 启发式候选, 非定罪 —
+    // 调用方必须再过 verifier 才能告警, 与 unknowns/limitations 纪律一致)。
+    let mitre = analysis.mitre_hits();
+    let mitre_shown: Vec<serde_json::Value> = mitre
+        .iter()
+        .take(20)
+        .map(|h| json!({"technique": h.technique_id, "tactic": h.tactic, "evidence": h.evidence}))
+        .collect();
+    let packers_shown: Vec<serde_json::Value> = analysis
+        .packer_signals()
+        .iter()
+        .map(|p| json!({"name": p.name, "reason": p.reason}))
+        .collect();
+    let iocs = analysis.extract_iocs();
+    let ioc_urls_shown: Vec<serde_json::Value> = iocs
+        .urls
+        .iter()
+        .take(10)
+        .map(|u| json!(u))
+        .collect();
     json!({
         "session_id": format!("reabin_{id}"),
         "cycle": format!("bin_{ts}"),
@@ -94,6 +114,14 @@ fn build_receipt(
         "unknowns_shown": unknowns_shown,
         "xrefs_count": analysis.xrefs.len(),
         "xrefs_shown": xrefs_shown,
+        "mitre_count": mitre.len(),
+        "mitre_shown": mitre_shown,
+        "mitre_note": "heuristic candidates; must pass verifier before alerting",
+        "packers_shown": packers_shown,
+        "ioc_urls_count": iocs.urls.len(),
+        "ioc_ips_count": iocs.ips.len(),
+        "ioc_emails_count": iocs.emails.len(),
+        "ioc_urls_shown": ioc_urls_shown,
         "structure_resolved": !analysis.sections.is_empty() || !analysis.imports.is_empty(),
         "tier": "runtime_verified",
         "evidence_note": "static parse; structure_resolved=false means only magic+header confirmed",
@@ -264,6 +292,7 @@ mod tests {
     use super::*;
     use neotrix::l3_embodiment::nt_shield::{
         BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo, NtUnknown, NtXref,
+        SectionInfo,
     };
 
     fn synth_analysis() -> neotrix::l3_embodiment::nt_shield::BinaryAnalysis {
@@ -336,5 +365,53 @@ mod tests {
         assert_eq!(xr.len(), 1);
         assert_eq!(xr[0]["to"].as_str().unwrap(), "_malloc");
         assert_eq!(xr[0]["kind"].as_str().unwrap(), "stub");
+    }
+
+    fn synth_suspicious_analysis() -> neotrix::l3_embodiment::nt_shield::BinaryAnalysis {
+        let mut a = synth_analysis();
+        a.sections = vec![SectionInfo {
+            name: ".upx".to_string(),
+            virtual_address: 0x1000,
+            virtual_size: 0x100,
+            size_of_raw_data: 0x100,
+            pointer_to_raw_data: 0x200,
+            characteristics: vec![],
+        }];
+        a.imports = vec![ImportInfo {
+            library_name: "kernel32.dll".to_string(),
+            functions: vec!["VirtualAllocEx".to_string(), "CreateRemoteThread".to_string()],
+        }];
+        a.metadata = {
+            let mut m = std::collections::HashMap::new();
+            m.insert("contact".to_string(), "see https://example.com/a".to_string());
+            m
+        };
+        a
+    }
+
+    #[test]
+    fn receipt_contains_threat_derivations() {
+        // ⛔ 威胁派生契约 (E2 接 verifier): 可疑二进制收据必须带 mitre/packer/ioc 候选。
+        let a = synth_suspicious_analysis();
+        let r = build_receipt(&a, "evil", 1791846354, 0.92);
+        assert!(r["mitre_count"].as_u64().unwrap() >= 2, "须命中 T1055 等");
+        let shown = r["mitre_shown"].as_array().unwrap();
+        assert!(shown.iter().any(|h| h["technique"].as_str().unwrap() == "T1055"));
+        assert_eq!(r["mitre_note"].as_str().unwrap(), "heuristic candidates; must pass verifier before alerting");
+        let packers = r["packers_shown"].as_array().unwrap();
+        assert!(packers.iter().any(|p| p["name"].as_str().unwrap() == "UPX"));
+        assert_eq!(r["ioc_urls_count"].as_u64().unwrap(), 1);
+        let urls = r["ioc_urls_shown"].as_array().unwrap();
+        assert_eq!(urls.len(), 1);
+    }
+
+    #[test]
+    fn receipt_benign_has_empty_threat_derivations() {
+        // 反向契约: 干净二进制三项为空（防“恒有命中”的假门）。
+        let a = synth_analysis();
+        let r = build_receipt(&a, "ls", 1791846354, 0.92);
+        assert_eq!(r["mitre_count"].as_u64().unwrap(), 0);
+        assert!(r["packers_shown"].as_array().unwrap().is_empty());
+        assert_eq!(r["ioc_urls_count"].as_u64().unwrap(), 0);
     }
 }

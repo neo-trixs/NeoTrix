@@ -118,3 +118,71 @@ allowlist 只读 argv0 九个 + 无元字符 + `>` 仅工作区相对目标（H-
 （`sleep` 工具⑦后走 Ask）；守门：gate 新 regime + Ask 端到端（1 跳停轮不断言 Done）。
 验证：三变异见红（摘默认问/allowlist 恒真/文案含 denied）；全量 996+3 他窗红。
 串联依赖关闭：Ask 先存在（本提交），默认已翻（本提交）—— 顺序一次做对。
+
+---
+
+# 追加（二）：E6–E10 + 新源 + issues 三角测量（2026-10-14）
+
+## §10 本轮落地（E6/E7/E9/E10）
+
+| # | 落点 | 来源机制 | 验证 |
+|---|---|---|---|
+| E6 | `bin/nt_reabin.rs` `build_receipt` + `nt_shield/mod.rs` 门面 | E2 接 verifier：收据加 `mitre_*`/`packers_shown`/`ioc_*`（有界 20/全量/10，同 unknowns/xrefs 纪律）+ 四类型 re-export（补 `SectionInfo`） | bin 3 单测（含正反契约）；修 E0432 一处（re-export 漏 `SectionInfo`） |
+| E7 | `nt_mcp_stdio_session.rs` `execute` 派发审计 | Anthropic Scion「audit trail」+ chrome-relay 审计纪律：调谁（脱敏）、耗时、成败进 `log`；参数值永不进日志 | 既有 fake-server 回归 + 全量绿 |
+| E9 | `approval_workflow.rs` `request_approval_with_ttl` + `sweep_expired` | digital-marketing-pro 单次批准 15 分钟有效（MIT）：`expires_at` 恒 None → `Expired` 变体可达 | 3 新单测（携带/过期/未来+已批准豁免） |
+| E10 | `nt_tui_app.rs` `//` 转义 + help 文案 | claude-code#101927 类（斜杠吞提示词）：行首 `//` 去一斜杠穿透提交；单斜杠行为不变 | 2 新单测（转义可达 rep_tx / 单斜杠仍提示；首版断言错被 apply_key 状态机证伪后修正） |
+
+**验证总账**：`cargo check -p neotrix --lib/--bins` 0 error；
+`cargo test -p neotrix --lib` **13438 passed / 0 failed / 41 ignored**
+（上一轮 13436/38；本人 5 新测试已单点确认在跑且绿，ignored +3 系他窗）；
+`--bin neotrix-reabin` 3/3。另记：中途 lib 曾被他窗 `nt_core_telemetry.rs`
+改动打红（E0277/E0599），本批零触碰，稍后他窗自修复（只报不碰）。
+
+## §11 新源信号与处置
+
+| 来源 | 信号 | 许可 | 处置 |
+|---|---|---|---|
+| Anthropic Scion 工程博文（2026-10-13） | agent 规模源码控制：changeset 日志、派生数据、稀疏检出、语义审批约束、superfans、post-merge 测试 | © Anthropic（方法论文本） | ✅ E7（审计）+ E5/E9 方向验证；其余 design-only |
+| sugarforever/pi-durable-subagents | MIT / TS / 前台-后台子代理、稳定请求 ID、递归 guard、reporter 上报、durable 存储 | MIT | 📋 design-only（hive.rs 有**双份重复** gateway/multi-agent，动一处即分叉；稳定 ID/深度 guard/命名生命周期无活调用点） |
+| indranilbanerjee/digital-marketing-pro | MIT / 882★ / 164 skills / 单次批准记录（hash 匹配+15min） | MIT | ✅ E9（TTL/sweep）；其余 design-only |
+| Calcium-Ion/AstrLink | Apache-2.0 / Go / 本地隐私网关（检测→warn/block/redact→占位恢复）+ 路由/failover | Apache-2.0（⚠️ Core 依赖 AGPL-3.0 RelayKit，设计吸收不受影响） | 📋 design-only（我方 gateway 已有 FallbackChain；缺占位恢复存储、per-agent token 账本） |
+| currentbits/solenta | MIT / JS / 本地记忆服务（假设账本/来源/引用校验）+ Git 纪律（fail-closed worktree、超大 PR 拒收、verify-means-green） | MIT | 📋 design-only（映射经验树/KB 与收工纪律，无干净 Tier1 槽） |
+| BuilderIO/agent-native · AG-UI · CopilotKit Open Intelligent UI（2026-10-09，一手） | 共享动作层（agent 工具 == UI 动作）、类型化 UI 事件、隔离 iframe 生成式 UI、AG-UI 事件协议 | 各自开源许可 | 📋 design-only（见 §12） |
+| openai/codex issues（22k open，取 p1 25 条） | 平台长尾为主；可接见 §13 | — | ✅ E10（一处）；余 ledger |
+| google-gemini/gemini-cli issues（500 open，取 25 条） | 见 §13 | — | ✅ 0 处（两处 verified-absent）；余 ledger |
+| anthropics/claude-code issues（14k open，取 25 条） | 见 §13 | — | ✅ E10（同类）；余 ledger |
+
+## §12 Intelligent UI → NeoTrix 对位（搜全网 + CopilotKit 一手）
+
+对照物：GPT-6 Intelligent UI（闭源，仅 ChatGPT）/ Open Intelligent UI（开源，
+AG-UI + agent 选格式 + 流式 + 隔离 iframe + CDN allowlist）/ AG-UI 事件协议 /
+agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
+
+| 对方机制 | 我方现场 | 判定 |
+|---|---|---|
+| agent 按答案选格式（文本/图/表/工具） | 实录只推字符串；无图表渲染器 | 📋 缺口（渲染器是大工程，无消费者） |
+| 生成中流式呈现 | `Chunk` 流式 + E1 合并绘制 | ✅ 已有（E1 即其 TUI 形态） |
+| 生成代码隔离执行 | `nt_shield_sandbox` + judge | ✅ 已有 |
+| 共享动作层（工具==UI 动作，同校验/权限） | TUI 斜杠命令 vs agent 工具**两套**；TUI 需求审批 vs shield `ApprovalWorkflow`**两套** | 📋 缺口（统一注册表属 Tier4 重构，无干净槽） |
+| 类型化 UI 事件 + 白名单 | `UiEvent` 五变体已是类型化事件协议 | ✅ 已有（E1 记因 + E10 转义补齐表达力） |
+| 内联 picker（"let me pick"） | `NtPicker` 模糊单选 | ✅ 已有 |
+
+## §13 issues 三角测量（75 标题接地，7 项开码核实）
+
+| issue | 我方文件 | 结论 |
+|---|---|---|
+| claude-code#101927 斜杠吞提示词 | `nt_tui_app.rs` `app_key`/`app_slash` | ✅ E10（`//` 转义；单斜杠行为钉住不变） |
+| gemini#29721 原子写破 ro/硬链接 | `safe_applier.rs` 直接写 + 先备份 + 回滚已验真 | ✅ verified-absent（无 temp+rename 即无此类；撕裂写由备份覆盖） |
+| gemini#29702 长文件名 ENAMETOOLONG | 同上（目标目录无 temp 文件；备份失败有错返） | ✅ verified-absent |
+| gemini#29685 shell-flag 守卫旁路 | `nt_shield_sandbox_entry.rs` 直 exec 无 shell 层（`;｜$()` 作字面 argv） | ✅ verified-absent（by construction；`sh -c` 显式调用属调用方意图） |
+| claude-code#101933 null 工具名崩溃 | `nt_qwen_mm.rs` `list_tools`/`decode_call_result` 全链 `and_then`+`unwrap_or`+类型化错误 | ✅ verified-absent |
+| 其余 70 条 | — | 📋 标题级信号、未开码核实，**不当缺陷**（R-GRAN） |
+
+## §14 PR/review 哲学回应（用户原话的工程落点）
+
+“PR 是给人用的；Agent 有 diff 上帝视角，不需要停下来展示”——方向正确，
+但 Anthropic 自己仍保留两样人的东西：**后果性变更的人批**与**意图 review**
+（行 review 让位给意图 review）。本批正是此落点：E5/E9 把“人必须看”
+收敛到后果性动作 + TTL 闸门，其余全部机器可执行（分类器、审计、预算门）。
+`--only` 提交 + 归属自查这类“PR 政治”成本，则是共享工作树的人肉协调税，
+根治靠文件归属约定（AGENTS.md 2026-10-12），不在本批。
