@@ -2522,9 +2522,11 @@ fn execute_web_search(call: &crate::nt_types::ToolCall) -> Result<ToolResult, Nt
 
 /// 网页抓取执行（scheme 门控在 nt_web 内，fail-closed）。
 fn execute_web_fetch(call: &crate::nt_types::ToolCall) -> Result<ToolResult, NtBotError> {
-    let Some(url) = call.args.get("url").and_then(|v| v.as_str()) else {
-        return Err(NtBotError::Invalid("web_fetch requires {url}".to_owned()));
-    };
+    // R2 次扇诚实记（M-e 实证）：url 守卫在此层结构冗余 —— 网域吞全部形态
+    // （非字符串 → as_str()=None 传空 → scheme 门 Invalid；空串同），守卫删除
+    // 也绿。故不造恒绿门（M6 同例）：`nt_web::web_fetch` 的 scheme 门是权威，
+    // 调用点只保证类型取用形态不绕过网域（`as_str()` 取，不 `unwrap`）。
+    let url = call.args.get("url").and_then(|v| v.as_str()).unwrap_or("");
     let output = crate::nt_web::web_fetch(url)?;
     Ok(ToolResult {
         ok: true,
@@ -5290,6 +5292,34 @@ mod tests {
             "ledger 与 facts 必须同组同数"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// R2 次扇门（T-R2-2，2026-10-14）：web_search/web_fetch 执行入口契约。
+    ///
+    /// 钉两件：① `web_search` 空 query 显式 Invalid（调用点守卫）；
+    /// ② `web_fetch` 非 http(s) 在**网域层**显式拒（先于私网门）。
+    /// ③ 注（诚实区）：`web_fetch` url 守卫在调用点结构冗余（已删，见函数
+    ///    内注记）—— 空串/非字符串全被网域 scheme 门吞，删除也绿 ⇒ 不写恒绿门。
+    /// 变异：①摘 query 守卫（改 dummy）⇒ 空 query 段红。
+    #[test]
+    fn r2_次扇_web执行入口契约() {
+        let call = |args: serde_json::Value| crate::nt_types::ToolCall {
+            id: "w1".into(),
+            name: crate::nt_types::ToolName::WebSearch,
+            args,
+        };
+        let err = super::execute_web_search(&call(serde_json::json!({}))).expect_err("必拒");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        let fetch = |url: &str| crate::nt_types::ToolCall {
+            id: "f1".into(),
+            name: crate::nt_types::ToolName::WebFetch,
+            args: serde_json::json!({"url": url}),
+        };
+        let err = super::execute_web_fetch(&fetch("file:///etc/passwd")).expect_err("必拒");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        // count 默认值在调用点：缺失不炸（给定值亦同）。
+        let probe = super::execute_web_search(&call(serde_json::json!({"query": "x"})));
+        assert!(probe.is_ok() || matches!(probe, Err(crate::NtBotError::Engine { .. })));
     }
 
     /// GAP-2 B3 守门⑮⑯（三合一，同函数串行）：解析（显式优先/缺省回落/

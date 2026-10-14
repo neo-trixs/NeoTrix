@@ -245,7 +245,11 @@ M1–M4 ✅ / neobot-dsh 打包+挂载冒烟 ✅ / ②P0-4 ✅ 单飞关闭（20
    到时删除范围：T10（`nt_cost.rs` UsageLedger 全套）+ R11（别名行 + 输出头同步）。
 5. ⏳ **T9 GUI 点亮**（有屏机 `ping` + `get_surfaces`）、**T5 真机**（设备）、
    **④key**（运营）。②P0-4 ✅ 单飞关闭（2026-10-14，用户取消时钟，见 B 节）。
-6. ⏳ **R4b 聊天**：R1 已出，待 R2→R3 链；must-carry（§E）随身。
+6. ⏳ **R4b 聊天**：R1 已出，待 R2→R3 链；must-carry + 设计前置已落
+   `R4B-DESIGN-PRECOND-2026-10-14.md`（状态真源/取消链路/跳旋钮 UX/开工序）。
+7. ✅ **T-R2-2 web_search/fetch 契约门**（2026-10-14 次扇）：调用点空 query
+   拒 + 网域 scheme 拒；fetch url 守卫结构冗余实证（网域吞全形态）⇒ 删守卫
+   留注记不造恒绿门（M6 同例）。变异 M-d 红；M-e 双探针绿后定性冗余。
 7. ✅ **去 DSH 可用验收**（2026-10-14）：现编 `neobot` 默认 bin 跑真轮
    （`run` done + `facts engines` turns=1 unattributed=0；ledger 空系 echo
    无用量不落账，符合既有规则）+ `neocode` 现编冒烟双绿；网关路以单测内
