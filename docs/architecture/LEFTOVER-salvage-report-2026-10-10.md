@@ -31,12 +31,12 @@
 ```
  M Cargo.lock                                 ← 未暂存
  M docs/architecture/CODE-TOPOLOGY.md          ← 未暂存
-D  neotrix-core/src/neotrix/proxy_daemon_wrapper.rs   ← 已暂存（D 在第一列）
+D  neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs   ← 已暂存（D 在第一列）
 ```
 
 | # | 文件 | 状态 | 规模 |
 |---|---|---|---|
-| 1 | `neotrix-core/src/neotrix/proxy_daemon_wrapper.rs` | **已暂存删除** | −22 行 |
+| 1 | `neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs` | **已暂存删除** | −22 行 |
 | 2 | `docs/architecture/CODE-TOPOLOGY.md` | 未暂存 | ±14 行 |
 | 3 | `Cargo.lock` | 未暂存 | +2207 / −79（**170 包增、3 包减**） |
 
@@ -53,7 +53,7 @@ worktree 的 HEAD 提交正是这个模块：
 ```bash
 git ls-tree HEAD -r --name-only | grep proxy_daemon_wrapper
 # → neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs   ← 新位置
-# → neotrix-core/src/neotrix/proxy_daemon_wrapper.rs        ← 旧位置的残留副本
+# → neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs        ← 旧位置的残留副本
 ```
 
 而 `neotrix/mod.rs` 里**已经没有**这个模块的声明：

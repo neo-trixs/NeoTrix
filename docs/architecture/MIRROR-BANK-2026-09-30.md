@@ -136,7 +136,7 @@ rg 统计 types 全仓零调用函数 91 个（生产 89 + 测试 2）。逐个�
 **具体三步**（每步独立可验证、独立可回滚）：
 
 1. **标注**：在 `types/nt_core_bank/mod.rs` 顶部写明「本模块是低层契约库；
-   上层实现在 `neotrix-core/l1_action/nt_core_bank`；新增能力请加到上层」。
+   上层实现在 `neotrix-core/src/l1_action/nt_core_bank`；新增能力请加到上层」。
    成本：1 行注释。收益：消除「该用哪个」的歧义。
 2. **冻结**：把 `types` 侧该簇加入 `nt_mirror_scan` 的观察名单，
    在 CI 里**只报告不失败**（G7：相似度不足以当门），让漂移可见而非隐形。

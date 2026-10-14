@@ -135,7 +135,7 @@ struct 的数据形状字段，无 spec 承诺。
 | dead-everywhere | `is_cloudflare` | `neotrix-core/src/l3_embodiment/nt_shield/proxy_detection/ip_fingerprint.rs:109` |
 | dead-everywhere | `fail_fast` | `neotrix-core/src/l5_cognition/nt_core/capability/nt_act_orch_patterns.rs:363` |
 | dead-everywhere | `detector_enabled` | `neotrix-core/src/l5_cognition/nt_core/capability/nt_core_antidistil/mod.rs:260` |
-| dead-everywhere | `cross_domain` | `neotrix-core/src/l5_cognition/nt_crystal_core/nt_premise_selector.rs:123` |
+| dead-everywhere | `cross_domain` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_premise_selector.rs:123` |
 | dead-everywhere | `thresholds_evolved` | `neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs:612` |
 | dead-everywhere | `backed_up` | `neotrix-core/src/l5_cognition/nt_mind/foundation/guardian.rs:141` |
 | dead-everywhere | `sub_stage_advanced` | `neotrix-core/src/l5_cognition/nt_mind/nt_game/rpg/cultivation.rs:367` |

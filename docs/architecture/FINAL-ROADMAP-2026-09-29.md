@@ -69,7 +69,7 @@
 ### 而我们的 `nt_judge.rs` 正是 admission
 
 **实测确认**（非文档转述）：
-- `neotrix-core/src/l0_substrate/nt_judge.rs:1` 「EVO-02 mu 式 judge-kernel」
+- `neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs:1` 「EVO-02 mu 式 judge-kernel」
 - `nt_judge.rs:6` **「无 I/O、无时钟调用、无线程」**
 - `nt_judge.rs:16-17` `DEFAULT_SENSITIVE_TERMS` + 长度阈值
 - `sessions/handoff-evo-20260926.md:68` 把 **「admission/墓碑/ledger」列为 P0**
@@ -293,7 +293,7 @@
 ### 8.2 交叉发现（§2）的证据
 
 ```bash
-sed -n '1,20p' neotrix-core/src/l0_substrate/nt_judge.rs    # 「无 I/O、无时钟调用、无线程」
+sed -n '1,20p' neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs    # 「无 I/O、无时钟调用、无线程」
 grep -rn "mu 式" --include="*.rs" neotrix-core/src | head   # 2 处
 grep -n "admission" sessions/handoff-evo-20260926.md         # :68 把 admission 列为 P0
 ```

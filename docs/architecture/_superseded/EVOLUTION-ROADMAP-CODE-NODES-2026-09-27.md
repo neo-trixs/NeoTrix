@@ -44,7 +44,7 @@
 
 | | |
 |---|---|
-| **支脉节点（4 份 `CapabilityRegistry`）** | ① `neotrix-core/src/l0_substrate/nt_core_capability_types.rs:533`<br>② `neotrix-core/src/l5_cognition/nt_core/capability/registry.rs:453`<br>③ `neotrix-core/src/neotrix/nt_file_ability/capability.rs:173`<br>④ `neotrix-core/src/neotrix/nt_core_capability_tree/src/registry.rs:53` |
+| **支脉节点（4 份 `CapabilityRegistry`）** | ① `neotrix-core/src/l0_substrate/nt_core_capability_types.rs:533`<br>② `neotrix-core/src/l5_cognition/nt_core/capability/registry.rs:453`<br>③ `neotrix-core/src/l1_action/nt_file_ability/capability.rs:173`<br>④ `neotrix-core/src/neotrix/nt_core_capability_tree/src/registry.rs:53` |
 | **支脉节点（4 份 `ToolRegistry`）** | ① `neotrix-core/src/l1_action/nt_act/tool_registry.rs:85` ← **唯一真实现**（770 行，真实 dispatch + stats）<br>② `neotrix-core/src/l5_cognition/nt_core_gate/nt_tool_registry.rs:11` ← **45 行 stub**<br>③ `neotrix-core/src/l2_perception/nt_world/crawl/agentic_browse.rs:34`（crawl 域局部）<br>④ `crates/neotrix-gateway/src/gate.rs:1273` |
 | **支脉节点（5 份 `SkillRegistry`）** | ① `neotrix-core/src/skill_registry.rs:14`（L3 路由门面）<br>② `crates/neotrix-types/src/core/skill.rs:54`<br>③ `crates/neotrix-types/src/core/skills/mod.rs:25`<br>④ `crates/neotrix-gateway/src/skill_registry.rs:157`<br>⑤ `crates/neotrix-multi-agent/src/skill_registry.rs:157` |
 | **动作** | 保留 ①（`nt_act/tool_registry.rs` + `neotrix-core/src/skill_registry.rs`）。<br>**`nt_core_gate/nt_tool_registry.rs` 整文件删除**（45 行 stub）。<br>③④ 改 `pub use` re-export。② 与 ④⑤ 择一为类型源。 |

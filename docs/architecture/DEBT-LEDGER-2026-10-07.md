@@ -653,7 +653,7 @@ R-SCAN-3 的原文教训：「**陈旧门记录会让下一个 agent 去『修�
 > 同一日的第二轮。**本节修正第 1 轮的一处结论错误**（见 §F-1）—— ⛔ 宁可写下
 > 「我上轮错了」也不让它留在文件里误导下一个窗口。
 > 实测时间：14:29–15:0x。并发状态：worktree 5→3、近 3h 活动 2→**0**（他窗已收工），
-> 但 `neotrix-core/src/l0_substrate/nt_judge.rs` 等仍在被改 ⇒ **本轮不碰 core**。
+> 但 `neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs` 等仍在被改 ⇒ **本轮不碰 core**。
 
 ## §F 第 1 轮结论的修正与新增
 

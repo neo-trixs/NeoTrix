@@ -64,7 +64,7 @@ NeoTrix 若把 4.x 阶段的自进化接上，**同时**接上一道 0.2 的证�
 
 | | |
 |---|---|
-| **支脉节点（4 份 `CapabilityRegistry`，实测仍 4）** | ① `neotrix-core/src/l0_substrate/nt_core_capability_types.rs:533`（`HashMap<Arc<dyn>>`+by_domain/by_layer）<br>② `neotrix-core/src/l5_cognition/nt_core/capability/registry.rs:462`（`Vec<Capability>`+tag_index，**仅自测**）<br>③ `neotrix-core/src/neotrix/nt_file_ability/capability.rs:185`（精简版，**零消费者**）<br>④ `crates/nt-core-capability-tree/src/registry.rs:60`（`IndexMap`+experience_targets，**真典**） |
+| **支脉节点（4 份 `CapabilityRegistry`，实测仍 4）** | ① `neotrix-core/src/l0_substrate/nt_core_capability_types.rs:533`（`HashMap<Arc<dyn>>`+by_domain/by_layer）<br>② `neotrix-core/src/l5_cognition/nt_core/capability/registry.rs:462`（`Vec<Capability>`+tag_index，**仅自测**）<br>③ `neotrix-core/src/l1_action/nt_file_ability/capability.rs:185`（精简版，**零消费者**）<br>④ `crates/nt-core-capability-tree/src/registry.rs:60`（`IndexMap`+experience_targets，**真典**） |
 | **3 份 `ToolRegistry`** | ① `neotrix-core/src/l1_action/nt_act/tool_registry.rs:85` ← **真典**（运行期 `ToolStats`）<br>② `neotrix-core/src/l5_cognition/nt_core_gate/nt_tool_registry.rs:11` ← 🔴 **⛔ NOT a stub，见下方证伪 —— 禁止删除**<br>③ `neotrix-core/src/l2_perception/nt_world/crawl/agentic_browse.rs:34`（`Vec<_ToolAction>`，crawl 域自包含 `:65/:302/:318/:331/:410`） |
 
 > ### 🔴 0.1 修正（2026-09-28 实测证伪）—— **本项曾被标为「45 行 stub，建议整文件删除」，是错的**
@@ -299,7 +299,7 @@ DIR-AUDIT §二已记 3 次（`CapabilityRegistry` 4 份 / `SearchResult` 9 份 
 
 | | |
 |---|---|
-| **支脉节点** | `neotrix-core/src/neotrix/nt_crystal_core/`（**52 文件 / 21,134 行**）<br>**活消费者（L1，6 处）**：`l1_action/nt_dialogue_tui.rs` · `nt_tui_app.rs` · `nt_stdin_human.rs` · `nt_crystal_llm_bridge.rs` · `nt_free_pool.rs` · `nt_core_task_dispatcher/nt_dispatcher_core.rs`<br>JEV 三原语**已接线**：`nt_eval_loop.rs:13` · `nt_jev_agentjev.rs:17` · `nt_jev_calibration.rs:18` · `nt_crystal_dialogue.rs:40` · `nt_crystal_task_fusion.rs:41`<br>决策三原语文件（`nt_jev/` 4,312 行内）：`primitives.rs` 481 行 · `gate.rs` 480 行 · `eval.rs` 569 行 |
+| **支脉节点** | `neotrix-core/src/l5_cognition/nt_crystal_core/`（**52 文件 / 21,134 行**）<br>**活消费者（L1，6 处）**：`l1_action/nt_dialogue_tui.rs` · `nt_tui_app.rs` · `nt_stdin_human.rs` · `nt_crystal_llm_bridge.rs` · `nt_free_pool.rs` · `nt_core_task_dispatcher/nt_dispatcher_core.rs`<br>JEV 三原语**已接线**：`nt_eval_loop.rs:13` · `nt_jev_agentjev.rs:17` · `nt_jev_calibration.rs:18` · `nt_crystal_dialogue.rs:40` · `nt_crystal_task_fusion.rs:41`<br>决策三原语文件（`nt_jev/` 4,312 行内）：`primitives.rs` 481 行 · `gate.rs` 480 行 · `eval.rs` 569 行 |
 | **⛔ 纠正** | DIR-AUDIT §六「三个决策引擎全未接线」**仅对那 3 个成立**。`nt_jev` + `nt_crystal_core` 是**生产活路径**。<br>⇒ **禁止把 `neotrix/` 目录当死代码清理。** 上一轮若照 DIR-AUDIT 读，会误删 52 个文件。 |
 | **动作** | 0.4 脱 stub 的 `UnifiedApiImpl` **应委派到这里**（不是新建路径） |
 

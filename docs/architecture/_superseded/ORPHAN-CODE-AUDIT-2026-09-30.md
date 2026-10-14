@@ -390,7 +390,7 @@ A 类共 **98 棵**孤儿子树。下表每行一棵；子文件逐条列在 §5
 | `neotrix-core/src/l5_cognition/nt_core_gwt/evidence_gating/mod.rs` | 1 | 128 | `NEVER` | 待裁决（先确认 `docs/` 无引用再动） |
 | `neotrix-core/src/l5_cognition/nt_mind/dual_track/mod.rs` | 1 | 113 | `acaf0941` | 待裁决（先确认 `docs/` 无引用再动） |
 | `neotrix-core/src/l5_cognition/nt_mind/jit_harness/mod.rs` | 1 | 116 | `NEVER` | 待裁决（先确认 `docs/` 无引用再动） |
-| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/dao_engine.rs` | 1 | 314 | `b291f3d5` | 待裁决（先确认 `docs/` 无引用再动） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/dao_engine.rs` | 1 | 314 | `b291f3d5` | 待裁决（先确认 `docs/` 无引用再动） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/ethical_intuition.rs` | 1 | 443 | `41f2fc2a` | 待裁决（先确认 `docs/` 无引用再动） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/federation.rs` | 1 | 700 | `41f2fc2a` | 待裁决（先确认 `docs/` 无引用再动） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge_miner.rs` | 1 | 585 | `b291f3d5` | 待裁决（先确认 `docs/` 无引用再动） |
@@ -581,7 +581,7 @@ A 类共 **98 棵**孤儿子树。下表每行一棵；子文件逐条列在 §5
 | `neotrix-core/src/l5_cognition/nt_mind/cross_domain/reason_retrieve_refine.rs` | 661 | A | `git log -S "mod reason_retrieve_refine;"` → 最后一次改动该声明的 commit `477bf669` (2026-09-20) docs: establish documentation standard and cleanup；文件由 `477bf669` (2026-09-20) 落地 | 可删候选（**本任务不删**） |
 | `neotrix-core/src/l5_cognition/nt_mind/dual_track/mod.rs` | 113 | A | `git log -S "mod dual_track;"` → 最后一次改动该声明的 commit `acaf0941` (2026-09-27) refactor(l5): 拆掉 4 个抽取 crate 的空壳门面 (54 个 0 字节模块)；文件由 `477bf669` (2026-09-20) 落地 | 可删候选（**本任务不删**） |
 | `neotrix-core/src/l5_cognition/nt_mind/jit_harness/mod.rs` | 116 | A | `git log -S` 全历史**从未**有过该 `mod` 声明 ⇒ 生下来未接线；文件由 `477bf669` (2026-09-20) 落地 | 可删候选（**本任务不删**） |
-| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/dao_engine.rs` | 314 | A | `git log -S "mod dao_engine;"` → 最后一次改动该声明的 commit `b291f3d5` (2026-08-28) Delete neotrix-core directory；文件由 `12035725` (2026-09-09) 落地 | 可删候选（**本任务不删**） |
+| `neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/dao_engine.rs` | 314 | A | `git log -S "mod dao_engine;"` → 最后一次改动该声明的 commit `b291f3d5` (2026-08-28) Delete neotrix-core directory；文件由 `12035725` (2026-09-09) 落地 | 可删候选（**本任务不删**） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/ethical_intuition.rs` | 443 | A | `git log -S "mod ethical_intuition;"` → 最后一次改动该声明的 commit `41f2fc2a` (2026-08-26) chore: concurrent session changes (nt_act wave3 + skill engine + shield)；文件由 `12035725` (2026-09-09) 落地 | 可删候选（**本任务不删**） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/federation.rs` | 700 | A | `git log -S "mod federation;"` → 最后一次改动该声明的 commit `41f2fc2a` (2026-08-26) chore: concurrent session changes (nt_act wave3 + skill engine + shield)；文件由 `12035725` (2026-09-09) 落地 | 可删候选（**本任务不删**） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge_miner.rs` | 585 | A | `git log -S "mod knowledge_miner;"` → 最后一次改动该声明的 commit `b291f3d5` (2026-08-28) Delete neotrix-core directory；文件由 `12035725` (2026-09-09) 落地 | 可删候选（**本任务不删**） |

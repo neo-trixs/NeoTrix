@@ -11,7 +11,7 @@
 
 | | 主树 | merge-b |
 |---|---|---|
-| `neotrix-core/src/neotrix/proxy_daemon_wrapper.rs` | **已不存在**（回流已完成，只剩 `neotrix/mod.rs`） | 存在（孤儿） |
+| `neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs` | **已不存在**（回流已完成，只剩 `neotrix/mod.rs`） | 存在（孤儿） |
 | `CODE-TOPOLOGY.md` 的 `l5_cognition` | **712**（2026-10-10 重生成，三方核对一致） | 698 |
 
 ⇒ 孤儿在主树**已无对应物**可删；而拓扑文档 cherry-pick 会把刚校准的 712 **倒灌回 698**。

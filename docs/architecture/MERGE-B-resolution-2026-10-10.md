@@ -6,7 +6,7 @@
 
 | # | 改动 | 性质 | 处置 | 提交 |
 |---|---|---|---|---|
-| 1 | `neotrix-core/src/neotrix/proxy_daemon_wrapper.rs`（暂存删除 −22） | 死孤儿副本 | 提交 | `0f9933b6` |
+| 1 | `neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs`（暂存删除 −22） | 死孤儿副本 | 提交 | `0f9933b6` |
 | 2 | `docs/architecture/CODE-TOPOLOGY.md`（重算 7 行） | 生成物，与 #1 同源 | 与 #1 同提交 | `0f9933b6` |
 | 3 | `Cargo.lock`（+2207/−79，+170 包） | **真实缺失的修复** | 单独提交 | `a15fe15c` |
 
@@ -20,7 +20,7 @@
 $ git status --porcelain
  M Cargo.lock
  M docs/architecture/CODE-TOPOLOGY.md
-D  neotrix-core/src/neotrix/proxy_daemon_wrapper.rs      ← D 在第 1 列 = 已暂存
+D  neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs      ← D 在第 1 列 = 已暂存
 ```
 
 `D `（第 1 列）= 已暂存；` M`（第 2 列）= 仅工作区。裸 `git diff` 只比较工作区↔索引，
@@ -31,9 +31,9 @@ D  neotrix-core/src/neotrix/proxy_daemon_wrapper.rs      ← D 在第 1 列 = �
 ```
 $ git ls-tree -r HEAD --name-only | grep proxy_daemon_wrapper
 neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs     ← 活路径
-neotrix-core/src/neotrix/proxy_daemon_wrapper.rs          ← 孤儿
+neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs          ← 孤儿
 
-$ git rev-parse HEAD:neotrix-core/src/neotrix/proxy_daemon_wrapper.rs \
+$ git rev-parse HEAD:neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs \
             HEAD:neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs
 44ee58be5a76440f07659dd5a875b890c2dbcece
 44ee58be5a76440f07659dd5a875b890c2dbcece                    ← 同一 blob
@@ -265,7 +265,7 @@ a4f0... docs/architecture/MERGE-B-resolution-2026-10-10.md
 ```
 0f9933b6 refactor(l0): 补完 proxy_daemon_wrapper 回流 —— 删重复孤儿 + 拓扑重算
  docs/architecture/CODE-TOPOLOGY.md               | 14 +++++++-------
- neotrix-core/src/neotrix/proxy_daemon_wrapper.rs | 22 ----------------------
+ neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs | 22 ----------------------
  2 files changed, 7 insertions(+), 29 deletions(-)
 
 a15fe15c fix(lock): 补回 apps/neobot-desktop 整棵依赖图 —— HEAD 的 Cargo.lock 是坏的
@@ -274,7 +274,7 @@ a15fe15c fix(lock): 补回 apps/neobot-desktop 整棵依赖图 —— HEAD 的 C
 ```
 
 两者均被 `prepare-commit-msg` 钩子放行；删除项按钩子要求携带了
-`DELETION-INTENT: neotrix-core/src/neotrix/proxy_daemon_wrapper.rs` 行
+`DELETION-INTENT: neotrix-core/src/l0_substrate/proxy_daemon_wrapper.rs` 行
 （钩子逻辑：已暂存删除的每个路径，消息里必须有对应 `DELETION-INTENT: <path>` 行）。
 
 **未使用** `-A`，未使用 `--no-verify`。每次提交前均以

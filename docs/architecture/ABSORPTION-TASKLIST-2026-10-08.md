@@ -41,7 +41,7 @@
 
 ### A4. System-1 快速判定路径（laya）
 - **源**：`NandhaKishorM/laya`（Apache，31,520★）非自回归 System-1 决策引擎 typed choice/score
-- **现状**：`neotrix-core/src/l0_substrate/nt_judge.rs` 已有
+- **现状**：`neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs` 已有
   `JudgeVerdict::{admit,archive,skip}` + `ChunkAdmission::judge`
 - **改**：在 `ChunkAdmission` 同级新增 `FastDecision`（typed yes/no/score 三分支），
   不自回归、纯规则打分（沿用 judge 的 max_chars/sensitive_terms 过滤）；

@@ -162,7 +162,7 @@ echo "DONE(advisory)."
 LINKTMP=$(mktemp)
 # ⛔ 后缀剔除用的两个临时文件必须进 trap，否则异常路径会留垃圾
 # （LESSONS-2026-10-08 L11 同族：临时文件生命周期＝门生命周期）。
-trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep"' EXIT
+trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep" "$LINKTMP.outside"' EXIT
 
 # 只取形如 `path/with.ext` 或 `dir/` 的反引号片段；排除 URL、绝对路径
 for d in $ROOTDOCS; do
@@ -174,6 +174,16 @@ for d in $ROOTDOCS; do
   #    （实测 133 条 scripts/* 里绝大多数属此类，文件真存在）。
   #    判据：先取最长前缀（表序即优先级，`plugins` 在 `scripts` 之前），
   #    再从抽取结果里剔除所有「是某个已抽 token 的后缀」者。
+  # ⛔ 2026-10-15 修：**仓外绝对路径**不是仓内死链。
+  #    实测 `skills/des/ui/SKILL.md` 40 条里，成批来自
+  #    `/Users/neo/.agents/skills/des/ui/SKILL.md:95-96` 这类**本机家目录**
+  #    引用 —— `\b` 在 `.agents/` 之后重新起匹配，抽出仓内形态的
+  #    `skills/des/ui/SKILL.md`，而它在仓库里当然不存在。
+  #    判据：抽出前先丢弃**该行含仓外绝对路径前缀**的匹配
+  #    （`/Users/` `/home/` `/root/` `/tmp/` `/opt/` `/var/`）。
+  #    ⛔ 不用「路径存在就放过」——那会把真死链也放过（假绿）。
+  rg -o '/(Users|home|root|tmp|opt|var)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
+    | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
   rg -o '\b(plugins|docs|scripts|crates|skills|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.githooks|\.github)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.raw" || true
 done
@@ -188,6 +198,12 @@ while IFS= read -r p; do
     [ "$longer" = "$p" ] && continue
     case "$longer" in */"$p") drop=1; break ;; esac
   done < "$LINKTMP"
+  # 存在仓外绝对路径（`/Users/.../skills/x.md`）以 `/` 相接 ⇒ $p 是它的尾部
+  if [ "$drop" -eq 0 ] && [ -s "$LINKTMP.outside" ]; then
+    while IFS= read -r outside; do
+      case "$outside" in */"$p") drop=1; break ;; esac
+    done < "$LINKTMP.outside"
+  fi
   [ "$drop" -eq 0 ] && echo "$p" >> "$LINKTMP.keep"
 done < "$LINKTMP"
 mv "$LINKTMP.keep" "$LINKTMP"
@@ -203,6 +219,15 @@ CANDTMP=$(mktemp)
 trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$CANDTMP"' EXIT
 while IFS= read -r p; do
   [ -n "$p" ] || continue
+  # ⓪ **省略号缩写**：`neotrix-core/.../evidence_ledger` /
+  #    `docs/architecture/…` —— 文档里刻意省略中段路径的**简写引用**，
+  #    不是可解析路径（实测该形态命中 20+ 条，且对应文件真在仓库里）。
+  #    判据：token 内含 `...`（或全角 `…`）⇒ 不是具体路径，跳过。
+  #    ⚠️ 不能改成"展开省略号去找"——那要求门猜作者省略了哪一段，
+  #       猜错即产生**假绿**（门说存在、实际路径写错），比红更坏。
+  case "$p" in
+    *...*|*…*) continue ;;
+  esac
   # ① glob 前缀：前缀后无扩展名、且以 - 结尾（sessions/handoff-）
   case "$p" in *-) continue ;; esac
   # ② 纯 glob 片段（含 * 或 ?）

@@ -9,7 +9,7 @@
 * `cargo test -p neotrix --lib` 把约 13.4k 测试链进**一个**二进制：`25 passed; 13424 filtered out; 0.01s`
   的含义是"编了全量、跑了子集、链接代价照付"。`--lib + 过滤器`是日常只跑 25 个的原因。
 * 层体积（`wc -l`）：L5 239741 / L1 168413 / L2 97133 / L4 90285 / L6 75002 / L3 71521 / L0 25670，
-  合计约 76.5 万行，仅 `neotrix-core/src/l*`。入口装配 `bin 24 + entry 31 + pipeline 7 + server 2 = 64` 文件。
+  合计约 76.5 万行，仅 `neotrix-core/src/l0…l6`。入口装配 `bin 24 + entry 31 + pipeline 7 + server 2 = 64` 文件。
 * 构建已治一半：`incremental=false + sccache shim + lld`（133G 增量灾难的实证结论，见 `Cargo.toml [profile.dev]` 长注释）。
   剩下的一半是"单 lib 重链 + 测试不分层"，sccache 够不着。
 
