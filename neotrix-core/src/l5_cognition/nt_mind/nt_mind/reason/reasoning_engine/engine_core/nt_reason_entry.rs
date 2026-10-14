@@ -70,6 +70,8 @@ impl ReasoningEngine {
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap_or_default()
                         .as_secs(),
+                        credit_parent: None,
+                        accountable_plugin: String::new(),
                 };
 
                 // 同步调用 CoT 生成器 (使用 block_on 在当前运行时中执行)
@@ -115,6 +117,8 @@ impl ReasoningEngine {
                     llm_response: Some(last_trace.llm_response.clone()),
                     source: crate::l5_cognition::reasoning_core::TraceSource::LLMDriven,
                     timestamp: last_trace.timestamp as u64,
+                    credit_parent: None,
+                    accountable_plugin: String::new(),
                 }
             } else {
                 // 回退：基于响应质量构建反馈轨迹
@@ -140,6 +144,8 @@ impl ReasoningEngine {
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap_or_default()
                         .as_secs(),
+                        credit_parent: None,
+                        accountable_plugin: String::new(),
                 }
             };
 

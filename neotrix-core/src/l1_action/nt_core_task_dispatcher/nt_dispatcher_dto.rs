@@ -221,6 +221,8 @@ mod tests {
             llm_response: None,
             source: TraceSource::LLMDriven,
             timestamp: 0,
+            credit_parent: None,
+            accountable_plugin: String::new(),
         };
         let local_r = LocalTrace::from_reasoning_trace(&trace);
         assert_eq!(local_r.source, "LLMDriven");
