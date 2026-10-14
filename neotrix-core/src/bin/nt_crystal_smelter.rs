@@ -399,7 +399,7 @@ fn main() {
         cycle_no += 1;
         let r = smelter.run_once(&mut core, &fetch, &llm, &human);
         println!(
-            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{}{}",
+            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}",
             r.cycle,
             r.fetched,
             r.processed,
@@ -427,6 +427,7 @@ fn main() {
             r.reflux_queued,
             r.reflux_pending,
             r.roamed,
+            r.dpo_pairs,
             if r.idle { " 空转" } else { "" },
         );
         match NtInnerLoop::persist(&core) {

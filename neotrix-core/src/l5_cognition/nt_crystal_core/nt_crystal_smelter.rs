@@ -198,6 +198,8 @@ pub struct NtSmelterConfig {
     pub max_reflux_items: usize,
     /// 回流最大深度（≥1 才有意义；钳到 1..=5，防闭环无限自激）。
     pub max_reflux_depth: usize,
+    /// 每轮 DPO 偏好对挖掘上限（E4；0=关闭，钳到 0..=32）。
+    pub dpo_pairs_per_cycle: usize,
     /// 四源枯竭时自主漫游补料（默认开；关了回到空转收口旧语义）。
     /// 注：漫游复用回流队列做去重门，`max_reflux_items=0` 时漫游同步失效。
     pub roam: bool,
@@ -214,6 +216,7 @@ impl Default for NtSmelterConfig {
             newborn_cap: 8,
             max_reflux_items: 6,
             max_reflux_depth: 2,
+            dpo_pairs_per_cycle: 4,
             roam: true,
         }
     }
@@ -231,6 +234,9 @@ impl NtSmelterConfig {
     }
     fn reflux_depth(&self) -> usize {
         self.max_reflux_depth.clamp(1, 5)
+    }
+    fn dpo_cap(&self) -> usize {
+        self.dpo_pairs_per_cycle.clamp(0, 32)
     }
 }
 
@@ -270,6 +276,8 @@ pub struct NtSmelterReport {
     pub reflux_pending: usize,
     /// 本轮漫游补料条数（四源枯竭时按晶体缺口自主找料）。
     pub roamed: usize,
+    /// 本轮挖到的 DPO 偏好对数（E4；同域成功方案 vs 失败教训）。
+    pub dpo_pairs: usize,
 }
 
 // ============================================================================
@@ -431,6 +439,7 @@ impl NtSmelter {
                 reflux_dropped,
                 reflux_pending: self.reflux.len(),
                 roamed: 0,
+                dpo_pairs: 0,
             };
         }
 
@@ -513,6 +522,13 @@ impl NtSmelter {
             }
         }
 
+        // DPO 偏好对（E4）：同域成功方案 vs 失败教训，结算期随熔炼一并挖。
+        let dpo_pairs = crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill::distill_dpo_pairs(
+            core,
+            self.config.dpo_cap(),
+        )
+        .len();
+
         // 漂移：`1 - 平均融合置信`（全失败/空结论 → 漂移 1.0 → Q4，如实告警）。
         let drift = if conf_n == 0 {
             0.0
@@ -542,6 +558,7 @@ impl NtSmelter {
             reflux_dropped,
             reflux_pending: self.reflux.len(),
             roamed,
+            dpo_pairs,
         }
     }
 
@@ -796,7 +813,41 @@ mod tests {
         assert_eq!(c.newborn_cap, 8);
         assert_eq!(c.max_reflux_items, 6);
         assert_eq!(c.max_reflux_depth, 2);
+        assert_eq!(c.dpo_pairs_per_cycle, 4);
         assert!(c.roam);
+    }
+
+    #[test]
+    fn test_dpo_pairs_reported_per_cycle() {
+        // E4：结算期挖 DPO 对并计入报告（同域成功×失败 ⇒ 1 对）。
+        let mut core = CrystalCore::new("smelt-dpo");
+        core.experience.record_success(
+            "支付接入",
+            "调用网关幂等下单",
+            "成功",
+            true,
+            "网关幂等",
+            "pay",
+        );
+        core.experience.record_failure(
+            "重复扣款导致资损事故",
+            "缺少幂等键",
+            "补幂等键",
+            "必须幂等",
+            "pay",
+            0.8,
+        );
+        let fetch = StubFetch::new(vec![item("x", "一定会炸的外部目标内容足够长甲乙")]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r.dpo_pairs, 1);
+        // 关闭后为 0（配置真的控得住）
+        let mut off = NtSmelter::new(NtSmelterConfig {
+            dpo_pairs_per_cycle: 0,
+            ..NtSmelterConfig::default()
+        });
+        let r2 = off.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r2.dpo_pairs, 0);
     }
 
     fn failing_llm() -> StubLlm {

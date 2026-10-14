@@ -725,6 +725,52 @@ impl NtDialogueDistill {
         true
     }
 
+    /// DPO 偏好对挖掘（E4）：**同域**成功方案 vs 失败教训，纯函数。
+    ///
+    /// 纪律（同 `distill_patterns` 口径，不自造第二套门）：
+    /// - 只有**成功且可复用**（`Solution.reusable`）才当 chosen；
+    /// - rejected 必须是真 `Lesson`（失败教训），不拿"没成功"凑数；
+    /// - 两侧正文都要过最短长度门（`NT_DISTILL_MIN_CHARS`），短句无信息量；
+    /// - 同域判定用 `domain` 字符串包含（与 `CrossSource::extract_cross_
+    ///   source_patterns` 的既有口径同形），为空域不配对（防全域乱配）；
+    /// - 结果按 `(domain, chosen)` 排序保证确定性（输入 Vec 序不定）。
+    pub fn distill_dpo_pairs(core: &CrystalCore, cap: usize) -> Vec<(String, String, String)> {
+        if cap == 0 {
+            return Vec::new();
+        }
+        let mut out: Vec<(String, String, String)> = Vec::new();
+        for sol in &core.experience.successes {
+            if !sol.reusable {
+                continue;
+            }
+            let chosen = sol.approach.trim();
+            if chosen.chars().count() < NT_DISTILL_MIN_CHARS {
+                continue;
+            }
+            let domain = sol.domain.trim();
+            if domain.is_empty() {
+                continue;
+            }
+            for lesson in &core.experience.failures {
+                if !lesson.category.trim().eq_ignore_ascii_case(domain) {
+                    continue;
+                }
+                let rejected = lesson.failure_description.trim();
+                if rejected.chars().count() < NT_DISTILL_MIN_CHARS {
+                    continue;
+                }
+                if rejected == chosen {
+                    continue;
+                }
+                out.push((domain.to_string(), chosen.to_string(), rejected.to_string()));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        out.dedup();
+        out.truncate(cap);
+        out
+    }
+
     /// 提炼并落盘（有界、去重、幂等：同文本重复 drive 不产生副本）。
     ///
     /// 涉争暂缓（Toulmin 抗辩纪律，公共论证理论只取设计）：结论命中库内
@@ -1217,6 +1263,80 @@ mod tests {
         assert_eq!(r.skipped_contested, 1);
         assert!(!r.skipped_inconclusive);
         assert_eq!(core.knowledge.patterns.len(), base + 1);
+    }
+
+    #[test]
+    fn test_dpo_pairs_same_domain_only_and_deterministic() {
+        // 同域成功 × 同域失败 = 1 对；跨域不配；不可复用成功不当 chosen。
+        let mut core = CrystalCore::new("dpo");
+        core.experience.record_success(
+            "支付接入",
+            "调用网关幂等下单",
+            "成功",
+            true,
+            "网关幂等",
+            "pay",
+        );
+        core.experience.record_success(
+            "支付接入旧法",
+            "裸调用网关不做幂等",
+            "失败",
+            false,
+            "无幂等",
+            "pay",
+        );
+        core.experience.record_failure(
+            "重复扣款导致资损事故",
+            "缺少幂等键",
+            "补幂等键",
+            "必须幂等",
+            "pay",
+            0.8,
+        );
+        core.experience.record_failure(
+            "慢查询拖垮库表",
+            "没走索引",
+            "加索引",
+            "先看计划",
+            "db",
+            0.6,
+        );
+        let pairs = NtDialogueDistill::distill_dpo_pairs(&core, 10);
+        // db 域失败不与 pay 域成功配对 ⇒ 只有 pay 一对
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, "pay");
+        assert_eq!(pairs[0].1, "调用网关幂等下单");
+        assert_eq!(pairs[0].2, "重复扣款导致资损事故");
+        // 确定性：两次同序
+        let again = NtDialogueDistill::distill_dpo_pairs(&core, 10);
+        assert_eq!(pairs, again);
+        // cap 生效
+        assert!(NtDialogueDistill::distill_dpo_pairs(&core, 0).is_empty());
+    }
+
+    #[test]
+    fn test_dpo_pairs_reject_short_or_empty_domain() {
+        // 短正文与空域都不成对（信息量门，与 distill_patterns 同口径）。
+        let mut core = CrystalCore::new("dpo2");
+        core.experience
+            .record_success("题", "短", "成", true, "p", "pay");
+        core.experience
+            .record_failure("短", "r", "f", "t", "pay", 0.5);
+        assert!(NtDialogueDistill::distill_dpo_pairs(&core, 10).is_empty());
+
+        let mut core2 = CrystalCore::new("dpo3");
+        core2
+            .experience
+            .record_success("题", "足够长的成功方案正文甲乙", "成", true, "p", "");
+        core2.experience.record_failure(
+            "足够长的失败描述丙丁戊己",
+            "r",
+            "f",
+            "t",
+            "pay",
+            0.5,
+        );
+        assert!(NtDialogueDistill::distill_dpo_pairs(&core2, 10).is_empty());
     }
 
     #[test]
