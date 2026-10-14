@@ -753,8 +753,11 @@ Output your result for this subtask only."#,
             .iter()
             .map(|(k, v)| (k.clone(), self.text_to_vector(v, KERNEL_DIM)))
             .collect();
-        let kernel_trace = crate::l1_action::nt_action_facade::ReasoningTrace {
+        let mut kernel_trace = crate::l1_action::nt_action_facade::ReasoningTrace {
             trace_id: format!("cot_{}", uuid::Uuid::new_v4().simple()),
+            // W4 T8 credit 归因字段（零迁移同型；初始未归因，紧随其后 assign_credit）。
+            credit_parent: None,
+            accountable_plugin: String::new(),
             task: sub_task.title.clone(),
             method: ReasoningMethod::Deductive,
             hexagram: neotrix_types::e8_reasoning::ReasoningHexagram::new(
@@ -776,6 +779,18 @@ Output your result for this subtask only."#,
                 .unwrap_or_default()
                 .as_secs(),
         };
+        // W4 T8 credit 归因接线（R-P79 fail-open：Err 只记日志，不阻断主流程）。
+        // parent 取值：本函数无父 trace 上下文（_context 仅文本上下文，无 trace_id；
+        // build_execution_context 只塞 dep_*_output 文本）⇒ 根 None。
+        // plugin 取值：dispatcher 无归属插件 id 字段/配置（Config 亦无）⇒ 传空串
+        // 触发 assign_credit Err，由日志记录，未归因 trace 继续跑。
+        if let Err(e) = kernel_trace.assign_credit(None, "") {
+            log::error!(
+                "[dispatcher] credit assign failed (fail-open, unattributed trace {}): {}",
+                kernel_trace.trace_id,
+                e
+            );
+        }
 
         let cot_gen = self
             .cot_generator
@@ -783,6 +798,18 @@ Output your result for this subtask only."#,
             .ok_or(TaskDispatchError::ConfigError(
                 "CoT generator not initialized".to_string(),
             ))?;
+        // W4 T8 消费前校验（known 集调用点可得者为空 ⇒ 空集 + is_root=true；
+        // Err 记日志继续，不阻断）。
+        {
+            let known: std::collections::HashSet<String> = std::collections::HashSet::new();
+            if let Err(e) = kernel_trace.verify_credit_chain(&known, true) {
+                log::error!(
+                    "[dispatcher] credit verify failed (fail-open, trace {}): {}",
+                    kernel_trace.trace_id,
+                    e
+                );
+            }
+        }
         let cot_output = cot_gen
             .generate_cot(&sub_task.prompt, &kernel_trace, Some(cot_context))
             .await
