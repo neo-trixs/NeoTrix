@@ -737,11 +737,8 @@ fn openai_tool_calls(calls: &[crate::nt_types::ToolCall]) -> Vec<serde_json::Val
                 "type": "function",
                 "function": {
                     "name": call.name.wire_name(),
-                    "arguments": if call.args.is_null() {
-                        "{}".to_owned()
-                    } else {
-                        call.args.to_string()
-                    },
+                    // 附带账收敛：与引擎 `transcript_message` 同源（`wire_arguments`）。
+                    "arguments": call.wire_arguments(),
                 }
             })
         })

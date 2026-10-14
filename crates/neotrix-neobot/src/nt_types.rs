@@ -376,6 +376,23 @@ pub struct ToolCall {
     pub args: serde_json::Value,
 }
 
+impl ToolCall {
+    /// 转发线参数（GAP-1 附带账收敛，2026-10-14）：`null` ⇒ `"{}"`，
+    /// 其余原样 `to_string()`。
+    ///
+    /// 与 `ToolName::wire_name` 同一族（忠实原样）：网关 `openai_tool_calls`
+    /// 与引擎 `transcript_message` 两条转发出**必须同源** —— 此前各写一遍，
+    /// 引擎侧漏了 null 分支，出 `"null"` 字符串（严格端点按对象 schema 拒收，
+    /// 宽松端点静默忍）。改任一分支的形状必须改这里，两处调用方自动跟进。
+    pub fn wire_arguments(&self) -> String {
+        if self.args.is_null() {
+            "{}".to_owned()
+        } else {
+            self.args.to_string()
+        }
+    }
+}
+
 /// 一张要送进模型的图像（base64 data URL 形态）。
 ///
 /// 只在**真的要送**的时候构造：base64 膨胀 4/3，一张 4 MiB 的图会变成约
@@ -554,6 +571,29 @@ mod tests {
         assert_eq!(
             ToolName::Unknown("weird-tool_9".into()).as_str(),
             "unknown_tool"
+        );
+    }
+
+    #[test]
+    fn wire_arguments_null出空对象其余原样() {
+        use super::ToolCall;
+        // GAP-1 附带账收敛锁：null ⇒ "{}"（不是 "null" 字符串），对象原样。
+        // 两条转发出（网关/引擎）同源于此，改形状只改一处。
+        // 变异：分支改成直 `to_string()` ⇒ 首条红。
+        let null_call = ToolCall {
+            id: "c0".into(),
+            name: ToolName::Bash,
+            args: serde_json::Value::Null,
+        };
+        assert_eq!(null_call.wire_arguments(), "{}");
+        let obj_call = ToolCall {
+            id: "c1".into(),
+            name: ToolName::Bash,
+            args: serde_json::json!({"command": "pwd"}),
+        };
+        assert_eq!(
+            obj_call.wire_arguments(),
+            serde_json::json!({"command": "pwd"}).to_string()
         );
     }
 

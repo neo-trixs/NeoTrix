@@ -86,8 +86,9 @@
   9 门全绿（塑形预查/单发中途停/塑形流中途停/路由下沉/路由不换成员重试/守卫/503/双活线）；
   变异 M-B2a1/a2/a3、M-B2b×5、M-B2c1/c2、M-B2c3/4（双活线同红 10.67s/10.71s）
   见红。token 透传行与活线门不可分 gate（同红），注记在门内。
-  未 gate 项（M6 同例，披露不造门）：非流式守卫接线行（hyper 丢 future 行为
-  无本地可观测钩子）、`HopDoneGuard` 落旗（B3）。
+  未 gate 项（M6 同例，披露不造门）：非流式守卫接线行（机制已验：
+  hyper 1.11.1 `in_flight` 所有权 + `poll_catch` 错误即 Shutdown，见附带节；
+  但接线行本身无单测钩子）、`HopDoneGuard` 落旗（B3）。
 - B3 落地 ✅ 2026-10-14（跳级看门统一）：`run_loop` 每跳起
   `spawn_deadline_cancel`（上限 `hop_timeout_secs`：`NEOBOT_HOP_TIMEOUT_SECS`
   优先 1..7200，缺省回 `NEOBOT_TIMEOUT_SECS`）打本轮 token，`HopDoneGuard`
@@ -135,8 +136,15 @@
      ↔ DSH `blocked`（`preStep` reject，`nthProxyTurn` 头）：两边都是政策门
      拒绝，但语义是否同门未对齐，不钉对应。
 
-## 附带发现（不修，记账）：null 参数转发出不对称
-- 网关 `openai_tool_calls`：`args` null ⇒ `"{}"`；`transcript_message`
-  （`nt_http_engine.rs`）：`args.to_string()` ⇒ `"null"` 字符串。
-- 同一调用走两条路出两种形状。未动（超 GAP-1 范围；上游是否挑刺未实证）。
-  后人若收敛，先实证再动手，测试钉 `arguments` 形态。
+## 附带发现（✅ 2026-10-14 收敛）：null 参数转发出不对称
+- 曾：网关 `openai_tool_calls`：`args` null ⇒ `"{}"`；`transcript_message`
+  ⇒ `"null"` 字符串（各写一遍，引擎侧漏分支）。
+- 现：`ToolCall::wire_arguments()` 同源（null⇒`"{}"`，其余 `to_string()`），
+  两处调用方自动跟进（`wire_name` 同族，改形状只改一处）。
+  2 新门（本体 + 转发接线）+ 既有网关空参数门 + M-N1（双红）/M-N2（分红）；
+  全量 1030+0 / 1060+0。
+- hyper 假设转证据（B2c 非流式守卫）：图内 hyper v1.11.1（`cargo tree` 实证，
+  axum 0.8.9 下游）——`Server.in_flight: Pin<Box<Option<S::Future>>>`
+  （`dispatch.rs:49`，handler future 为分发器所有）+ `poll_catch` 任一连接错
+  即 `Dispatched::Shutdown`（`:128-140`，任务结束、分发器连带在途 future 被丢）。
+  ⇒ 对端 RST/FIN ⇒ `CancelOnDrop` 必触发。H1 已验；H2 同构（未逐行读，如实记）。

@@ -397,7 +397,9 @@ fn transcript_message(item: &TranscriptItem) -> serde_json::Value {
                         "type": "function",
                         "function": {
                             "name": call.name.wire_name(),
-                            "arguments": call.args.to_string(),
+                            // 附带账收敛：null 参数走 `wire_arguments` 出 "{}"，
+                            // 不得直 `to_string()`（出 "null" 字符串）。
+                            "arguments": call.wire_arguments(),
                         },
                     })
                 })
@@ -1353,6 +1355,26 @@ mod tests {
         let t = super::transcript_message(&tool);
         assert_eq!(t["tool_call_id"], "c9");
         assert_eq!(t["role"], "tool");
+    }
+
+    /// GAP-1 附带账收敛锁（引擎侧接线）：null 参数转发出必须是 `"{}"`，
+    /// 与网关 `openai_tool_calls` 同形。变异：改回直 `to_string()` ⇒ 红。
+    #[test]
+    fn transcript_null参数出空对象() {
+        use crate::nt_types::{ToolCall, ToolName, TranscriptItem, TranscriptRole};
+        let assistant = TranscriptItem {
+            role: TranscriptRole::Assistant,
+            content: String::new(),
+            tool_calls: vec![crate::nt_types::ToolCall {
+                id: "cn".into(),
+                name: crate::nt_types::ToolName::Bash,
+                args: serde_json::Value::Null,
+            }],
+            tool_call_id: None,
+            image: None,
+        };
+        let a = super::transcript_message(&assistant);
+        assert_eq!(a["tool_calls"][0]["function"]["arguments"], "{}");
     }
 
     /// T11：env 超时口径（默认 120 / 合法取用 / 上 clamp 600 / 非法回默认）。
