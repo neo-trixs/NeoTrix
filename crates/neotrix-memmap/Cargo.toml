@@ -1,0 +1,14 @@
+[package]
+name = "neotrix-memmap"
+version.workspace = true
+edition = "2021"
+description = "NeoTrix memmap2 OUT-OF-LAYER crate — safe wrapper over unsafe mmap syscalls"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+memmap2 = "0.9"
+
+[features]
+default = []
+rkyv-storage = []

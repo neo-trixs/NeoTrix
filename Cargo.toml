@@ -3,6 +3,7 @@ members = [
     "neotrix-core",
     "crates/neotrix-types",
     "crates/neotrix-sysctl",
+    "crates/neotrix-memmap",
     "crates/neotrix-consciousness",
     "crates/neotrix-reasoning",
     "crates/neotrix-gateway",
@@ -40,6 +41,7 @@ ureq = "2"
 neotrix = { version = "0.23.0", path = "neotrix-core" }
 neotrix-types = { version = "0.23.0", path = "crates/neotrix-types" }
 neotrix-sysctl = { version = "0.23.0", path = "crates/neotrix-sysctl" }
+neotrix-memmap = { version = "0.23.0", path = "crates/neotrix-memmap" }
 neotrix-consciousness = { version = "0.23.0", path = "crates/neotrix-consciousness" }
 neotrix-reasoning = { version = "0.23.0", path = "crates/neotrix-reasoning" }
 neotrix-gateway = { version = "0.23.0", path = "crates/neotrix-gateway" }
