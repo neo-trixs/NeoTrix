@@ -1134,15 +1134,17 @@ fn run_loop(
                     }),
                 }
             } else {
-                ToolOutcome::from(ToolResult {
-                    ok: false,
-                    output: if allowed {
-                        "(dry-run: not executed)".to_owned()
-                    } else {
-                        "(denied)".to_owned()
-                    },
-                    truncated: false,
-                })
+                // ⑦ Ask：headless 无审批人 ⇒ 按拒处理（审计 rule 透出 ask- 前缀保真）。
+                // 文案避开 antibody 失败词（error/denied/refused…）：这不是失败，
+                // 是"没干"，进了失败分类即污染认领簿。
+                let output = match &decision {
+                    PolicyDecision::Ask { rule, .. } => format!(
+                        "(awaiting approval: {rule}; no approver in this run, continued without executing)"
+                    ),
+                    _ if allowed => "(dry-run: not executed)".to_owned(),
+                    _ => "(denied)".to_owned(),
+                };
+                ToolOutcome::from(ToolResult { ok: false, output, truncated: false })
             };
             // T7：真实执行且 ok ⇒ 入表（失败不入：重跑可能翻盘，见上）。
             if will_execute && outcome.result.ok {
@@ -1632,6 +1634,9 @@ fn gate(
     let rule = match &decision {
         PolicyDecision::Allow => None,
         PolicyDecision::Deny { rule, .. } => Some(rule.clone()),
+        // Ask 同 Deny：base 已有结论，不再看 operator extra_deny（extra 只会拒，
+        // 而 Ask 在 headless 下本来就要被拦 —— 结论同向，无需再判）。
+        PolicyDecision::Ask { rule, .. } => Some(rule.clone()),
     };
     if rule.is_none() {
         // operator 自写 deny：base 放行后才看。
@@ -4772,6 +4777,9 @@ mod tests {
         calls: std::sync::Mutex<usize>,
         tools_per_hop: usize,
         command: &'static str,
+        // 每跳返回前睡这么久（租约测试要跳间 ≥100ms 时钟分离；时延归 harness，
+        // 不用 `sleep` 工具 —— ⑦后 sleep 非 allowlist，会走 Ask 断了跳数）。
+        hop_delay: std::time::Duration,
     }
 
     impl ToolFarm {
@@ -4780,11 +4788,12 @@ mod tests {
                 calls: std::sync::Mutex::new(0),
                 tools_per_hop,
                 command: "echo x",
+                hop_delay: std::time::Duration::ZERO,
             }
         }
 
-        fn with_command(mut self, command: &'static str) -> Self {
-            self.command = command;
+        fn with_hop_delay(mut self, delay: std::time::Duration) -> Self {
+            self.hop_delay = delay;
             self
         }
 
@@ -4809,6 +4818,9 @@ mod tests {
         ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
             if let Ok(mut calls) = self.calls.lock() {
                 *calls += 1;
+            }
+            if !self.hop_delay.is_zero() {
+                std::thread::sleep(self.hop_delay);
             }
             let tools = (0..self.tools_per_hop)
                 .map(|i| crate::nt_types::ToolCall {
@@ -5086,7 +5098,8 @@ mod tests {
     fn lease_is_renewed_across_hops() {
         let (dir, config) = cancel_fixture("renew", 3);
         let store = NeobotStore::open(":memory:").expect("open");
-        let engine = ToolFarm::new(1).with_command("sleep 0.05");
+        // 跳间时延走 harness（`echo x` allowlisted；`sleep` 工具⑦后走 Ask）。
+        let engine = ToolFarm::new(1).with_hop_delay(std::time::Duration::from_millis(60));
         let seen: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
         let ctx = farm_ctx(&store, &config, &engine);
         let mut probe = |_tool: &str, _ok: bool, _out: &str| {
@@ -5125,7 +5138,8 @@ mod tests {
     fn lease_renewal_stops_at_the_cap() {
         let (dir, config) = cancel_fixture("cap", 3);
         let store = NeobotStore::open(":memory:").expect("open");
-        let engine = ToolFarm::new(1).with_command("sleep 0.05");
+        // 跳间时延走 harness（`echo x` allowlisted；`sleep` 工具⑦后走 Ask）。
+        let engine = ToolFarm::new(1).with_hop_delay(std::time::Duration::from_millis(60));
         let seen: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
         let ctx = farm_ctx(&store, &config, &engine);
         let mut probe = |_tool: &str, _ok: bool, _out: &str| {
@@ -6416,6 +6430,109 @@ done
         assert!(
             status_rows.iter().all(|r| !r.output.contains("duplicate skipped")),
             "★ status 行带跳过标记 ⇒ 豁免被摘：{status_rows:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// ⑦ Ask 端到端：headless 下 Ask 即停轮（与 Deny 同路径；CI 不悬挂是核心判据）。
+    ///
+    /// 引擎首跳 `rm foo`（Ask）⇒ 整轮 Blocked（Enforce 非放行即停轮既有语义）。
+    /// 断言：rm 行含 awaiting（非 denied 文案，antibody 不吃）+ 引擎恰 1 跳
+    /// （当场停，无等待循环）+ 终态 Blocked。
+    /// 变异：will_execute 放行 Ask ⇒ rm 真执行红；输出文案改含 denied ⇒ 文案断言红。
+    #[test]
+    fn ask_headless_denied_without_hang() {
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+        struct AskEngine {
+            calls: Arc<AtomicUsize>,
+        }
+        impl crate::nt_engine::EngineAdapter for AskEngine {
+            fn engine_id(&self) -> &str {
+                "ask-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("ask-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                Ok(self.turn())
+            }
+        }
+        impl AskEngine {
+            fn turn(&self) -> crate::nt_engine::EngineTurn {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![crate::nt_types::ToolCall {
+                        id: "a1".to_owned(),
+                        name: crate::nt_types::ToolName::Bash,
+                        args: serde_json::json!({"command": "rm foo"}),
+                    }],
+                    usage: None,
+                    side_effects: Vec::new(),
+                }
+            }
+        }
+
+        let dir = crate::nt_testutil::temp_dir("ask-e2e");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 4,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = AskEngine { calls: Arc::new(AtomicUsize::new(0)) };
+        let ctx = super::RunContext {
+            store: &store,
+            config: &config,
+            engine: &engine,
+            actor: crate::nt_policy::Actor::Bot,
+            actor_name: "me",
+            title: "ask",
+            user_text: "go",
+            convo_id: None,
+        };
+        let status =
+            super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Blocked, "Ask 停轮（同 Deny 路径）");
+        assert_eq!(engine.calls.load(Ordering::SeqCst), 1, "Ask 当场停，无等待循环");
+        let tasks = store.list_tasks(1).expect("tasks");
+        let steps = store.list_steps(&tasks[0].id).expect("steps");
+        let rm_row = steps.iter().find(|r| r.tool == "bash").expect("bash 行");
+        assert!(
+            rm_row.output.contains("awaiting approval"),
+            "Ask 文案应明示等待审批：{}",
+            rm_row.output
+        );
+        assert!(
+            !rm_row.output.contains("denied"),
+            "Ask 文案禁 denied（antibody 误收）：{}",
+            rm_row.output
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -71,10 +71,20 @@ pub struct PolicyContext {
 pub enum PolicyDecision {
     Allow,
     Deny { rule: String, reason: String },
+    /// 问询（opencode 吸收 ⑦）：规则命中"需人看一眼"，但本轮无审批人。
+    /// headless 下调用方按拒处理（审计记 Deny + rule 原样透出，保真在 rule 名）。
+    Ask { rule: String, reason: String },
 }
 
 fn deny(rule: &str, reason: &str) -> PolicyDecision {
     PolicyDecision::Deny {
+        rule: rule.to_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+fn ask(rule: &str, reason: &str) -> PolicyDecision {
+    PolicyDecision::Ask {
         rule: rule.to_owned(),
         reason: reason.to_owned(),
     }
@@ -136,6 +146,15 @@ pub fn evaluate_policy(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人接�
         if let Some(cmd) = ctx.command.as_deref() {
             if looks_like_escape(cmd) {
                 return deny("workspace-jail", "command escapes workspace");
+            }
+            // ⑦ bash 默认问：allowlist 之外一律 Ask（黑名单永远漏下一个）。
+            // headless 调用方按拒处理（审计 rule 透出 ask- 前缀）；交互审批人
+            // 出现之日，此处直接返回 Ask 由审批流消费。
+            if !is_readonly_allowlisted(cmd) {
+                return ask(
+                    "bash-needs-approval",
+                    "bash outside the read-only allowlist needs a person (headless: auto-denied)",
+                );
             }
         }
         // ⚠️ 只有「本工具确实带了路径且已查过」才走到这里可以放行；
@@ -287,6 +306,58 @@ fn is_jailbreak_path(path: &str) -> bool {
     trimmed.split('/').any(|seg| seg == "..")
 }
 
+/// bash 只读 allowlist（⑦）：argv0 白名单 + 无元字符（`>` 仅放行工作区相对目标）。
+///
+/// 名单故意小（true/false/echo/pwd/ls/whoami/hostname/uname/date）：读文件走
+/// ReadFile 工具（bash-cat 敏感文件保持 Ask —— Row-6 残留即此缺口，默认问才堵）。
+/// `cd`/`env`/curl 一族早被整词针拒（更严，不在此重复）。
+/// 重定向目标复用 `is_jailbreak_path`（相对 + 无 `..` + 非 `~` 开头才行）——
+/// H-B 的 WriteFile 覆盖门管不住 bash `>`，这里是同一条线的第二道锁。
+fn is_readonly_allowlisted(cmd: &str) -> bool {
+    const ALLOWED: &[&str] = &[
+        "true", "false", "echo", "pwd", "ls", "whoami", "hostname", "uname", "date",
+    ];
+    let trimmed = cmd.trim();
+    let mut parts = trimmed.split_whitespace();
+    let Some(argv0) = parts.next() else {
+        return false;
+    };
+    if !ALLOWED.contains(&argv0) {
+        return false;
+    }
+    // 元字符：shell 语义一律 Ask（`>` 另走目标检查；`$` 禁环境收割）。
+    const META: &[char] = &[
+        '|', '&', ';', '<', '(', ')', '$', '`', '"', '\'', '\\', '*', '?', '~', '#',
+    ];
+    let rest = trimmed[argv0.len()..].trim_start();
+    // `>`/`>>` 目标检查：取最后一个 `>` 之后段。多重定向（`> f1 > f2`）一律
+    // Ask —— 不解析 shell 全语法，宁可误拦（模型换写法即可）。
+    let redirect_count = rest.chars().filter(|c| *c == '>').count();
+    if redirect_count == 0 {
+        return !rest.chars().any(|c| META.contains(&c));
+    }
+    // 单 `>` 1 个、多 `>>` 2 个；其他计数（`>>>`、双重定向）皆 Ask。
+    if redirect_count > 2 {
+        return false;
+    }
+    if redirect_count > 0 {
+        let Some(pos) = rest.rfind('>') else {
+            return false;
+        };
+        let target = rest[pos + 1..].trim().trim_matches('"').trim_matches('\'').trim();
+        if target.is_empty() || is_jailbreak_path(target) {
+            return false;
+        }
+        // 目标段之外的其余部分：无元字符 **且无残留 `>`**（`> f1 > f2` 的 f1
+        // 无人检查 —— 多重定向一律 Ask）。
+        let before = rest[..pos].trim_end_matches('>').trim();
+        if before.contains('>') || before.chars().any(|c| META.contains(&c)) {
+            return false;
+        }
+        return true;
+    }
+    !rest.chars().any(|c| META.contains(&c))
+}
 /// bash 越狱启发式（P0 审计 F1 收紧版）。
 ///
 /// 诚实声明：子串/整词匹配**不是真沙盒**，只拦确定性高危模式；
@@ -602,11 +673,18 @@ mod tests {
                 "must deny: {bad}"
             );
         }
-        // 正常工作区命令放行。
+        // 正常工作区命令不误杀（⑦：Allow 或 Ask 皆可，拒才算误杀；
+        // `echo hello | head` 含管道 ⇒ Ask，正确）。
         for good_cmd in ["ls -la", "echo hello | head -c 10", "git status", "cargo test --lib"] {
             let mut context = ctx(ToolName::Bash);
             context.command = Some(good_cmd.to_owned());
-            assert_eq!(evaluate_policy(&context), PolicyDecision::Allow, "must allow: {good_cmd}");
+            assert!(
+                matches!(
+                    evaluate_policy(&context),
+                    PolicyDecision::Allow | PolicyDecision::Ask { .. }
+                ),
+                "must not deny: {good_cmd}"
+            );
         }
     }
 
@@ -856,8 +934,11 @@ mod tests {
         ] {
             let c = PolicyContext { command: Some(cmd.into()), ..ctx(ToolName::Bash) };
             assert!(
-                matches!(evaluate_policy(&c), PolicyDecision::Allow),
-                "正常命令「{cmd}」不应被拒（防误杀）"
+                matches!(
+                    evaluate_policy(&c),
+                    PolicyDecision::Allow | PolicyDecision::Ask { .. }
+                ),
+                "正常命令「{cmd}」不应被拒（防误杀；Ask 不算拒）"
             );
         }
     }
@@ -872,9 +953,62 @@ mod tests {
             ..ctx(ToolName::Bash)
         };
         assert!(
-            matches!(evaluate_policy(&c), PolicyDecision::Allow),
-            "「rm -r」无强制标志 ⇒ 当前口径放行；若将来要收紧，此测试是提醒"
+            matches!(
+                evaluate_policy(&c),
+                PolicyDecision::Allow | PolicyDecision::Ask { .. }
+            ),
+            "「rm -r」无强制标志 ⇒ 不拒（⑦后为 Ask；若将来要收紧，此测试是提醒）"
         );
+    }
+
+    /// ⑦ bash 默认问：allowlist 内放行，其余 Ask，越狱针仍优先拒。
+    ///
+    /// 变异：allowlist 整表删 ⇒ 首循环红；默认改回 Allow ⇒ 次循环红；
+    /// escape 检查挪到 allowlist 之后 ⇒ curl 类红（deny 优先是铁律）。
+    #[test]
+    fn bash_default_ask_with_readonly_allowlist() {
+        let allow = |cmd: &str| {
+            let c = PolicyContext { command: Some(cmd.into()), ..ctx(ToolName::Bash) };
+            evaluate_policy(&c)
+        };
+        // 白名单：裸命令 + 工作区相对重定向。
+        for cmd in ["pwd", "true", "false", "echo hi", "ls -la", "echo LINE >> count.txt"] {
+            assert!(
+                matches!(allow(cmd), PolicyDecision::Allow),
+                "白名单「{cmd}」应放行"
+            );
+        }
+        // 非名单 ⇒ Ask（rule 名带 ask- 前缀，审计保真靠它）。
+        for cmd in ["rm foo", "nonsense --x", "cat secret.txt", "git status", "make test"] {
+            match allow(cmd) {
+                PolicyDecision::Ask { rule, .. } => assert!(
+                    rule.contains("approval"),
+                    "Ask rule 名须保真：{rule}"
+                ),
+                other => panic!("「{cmd}」应 Ask，实为 {other:?}"),
+            }
+        }
+        // 元字符/多重定向/空目标 ⇒ Ask（不是 Allow，更不是执行）。
+        // 注：`/tmp/`、`../`、`~/` 目标轮不到这里 —— 整串针先判 Deny（见下组）。
+        for cmd in [
+            "echo $HOME",
+            "echo a | wc -c",
+            "echo a > f1 > f2",
+            "echo a >",
+            "echo hi; rm foo",
+        ] {
+            assert!(
+                matches!(allow(cmd), PolicyDecision::Ask { .. }),
+                "「{cmd}」应 Ask"
+            );
+        }
+        // 越狱针优先：整词 curl/wget、绝对路径与敏感根仍是 Deny（不是 Ask）。
+        for cmd in ["curl https://x", "ls /etc/passwd", "cd /tmp", "echo a > /tmp/x"] {
+            assert!(
+                matches!(allow(cmd), PolicyDecision::Deny { .. }),
+                "「{cmd}」应 Deny（针优先）"
+            );
+        }
     }
 
     ///  子串误杀防护：`rm` 作为**别的词的一部分**不得被当成破坏命令。
@@ -884,8 +1018,11 @@ mod tests {
         for cmd in ["format-disk", "reboot-now", "ddtrace-run", "shutdownx"] {
             let c = PolicyContext { command: Some(cmd.into()), ..ctx(ToolName::Bash) };
             assert!(
-                matches!(evaluate_policy(&c), PolicyDecision::Allow),
-                "「{cmd}」只是含破坏词的普通命令名，不应被误杀"
+                matches!(
+                    evaluate_policy(&c),
+                    PolicyDecision::Allow | PolicyDecision::Ask { .. }
+                ),
+                "「{cmd}」只是含破坏词的普通命令名，不应被误杀（Ask 不算杀）"
             );
         }
     }
