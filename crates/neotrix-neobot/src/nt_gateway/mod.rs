@@ -65,6 +65,62 @@ struct GatewayState {
 /// R0-1：Bearer 文件环境变量（0600 文件，取首行；密钥永不落库不进日志）。
 pub const GATEWAY_AUTH_FILE_ENV: &str = "NEOBOT_GATEWAY_AUTH_FILE";
 
+/// 掉线即取消的守卫（GAP-2 B2c）：持有 per-request `StopToken`，`Drop` 时置旗。
+///
+/// 非流式 handler 局部持有 ⇒ 客户端断连（hyper 丢弃在途 handler future）即
+/// 取消在途引擎调用（B2a worker 轮询到旗即回 `Cancelled`，见 `run_turn_blocking`
+/// 的 503 映射）；正常走完也在返回时顺带置旗 —— token 随请求丢弃、无人再读，
+/// 无害（与 `spawn_deadline_cancel` 的 done 解耦不同，这里不需要解耦）。
+///
+/// ⛔ 流式端点**不用**它（handler 即时返回，局部守卫会秒杀长流）——改走
+/// `watch_disconnect`（以 SSE 通道存活为掉线判据）。
+struct CancelOnDrop {
+    token: crate::nt_cancel::StopToken,
+}
+
+impl CancelOnDrop {
+    fn watching(token: &crate::nt_cancel::StopToken) -> Self {
+        Self {
+            token: token.clone(),
+        }
+    }
+}
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.token.cancel();
+    }
+}
+
+/// 流式端点掉线看门（GAP-2 B2c）：`tx.is_closed()` = SSE 接收端已丢，即客户端
+/// 断连 ⇒ 置旗并退；`done` 置位（引擎调用结束）即退。20ms 粒度，`is_closed`
+/// 本身是原子读，无锁。
+///
+/// 调用方（`spawn_blocking` 任务）在引擎调用**前**起、调用**后**落并 `join`
+/// （线程随任务走，不泄漏）。返回的 `JoinHandle` 必须被 join —— 悬空 handle
+/// 即悬空线程，lint 拦不住，只能靠这行注释 + 调用点上下两行可读性。
+fn watch_disconnect(
+    tx: &tokio::sync::mpsc::UnboundedSender<
+        std::result::Result<axum::response::sse::Event, std::io::Error>,
+    >,
+    token: &crate::nt_cancel::StopToken,
+    done: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    let tx = tx.clone();
+    let token = token.clone();
+    let done = std::sync::Arc::clone(done);
+    std::thread::spawn(move || loop {
+        if done.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        if tx.is_closed() {
+            token.cancel();
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    })
+}
+
 /// 不鉴权的 bootstrap 面：探活 + 配对建联（配对是发凭证的前置，先锁门等于
 /// 把发钥匙的人关在门外）。
 fn auth_open_path(path: &str) -> bool {
@@ -371,11 +427,14 @@ fn stream_unsupported(endpoint: &str) -> axum::response::Response {
 }
 
 /// 在**同步**上下文里跑一轮（锁在此处 acquire/release，不跨 await）。
+/// `stop`：per-request 取消（B2c：非流式 handler 的 `CancelOnDrop` 守卫在
+/// 客户端断连时置旗；在途 `HttpEngine` worker 轮询到即回 `Cancelled`）。
 fn run_turn_blocking(
     state: &GatewayState,
     model: &str,
     content: &str,
     req: &ChatRequest,
+    stop: &crate::nt_cancel::StopToken,
 ) -> Result<crate::nt_engine::EngineTurn, axum::response::Response> {
     let guard = state.store.lock().map_err(|_| {
         (
@@ -413,13 +472,25 @@ fn run_turn_blocking(
             .into_response());
     }
 
-    engine.run_turn_shaped(content, &req.history, &req.shape()).map_err(|err| {
-        (
-            axum::http::StatusCode::BAD_GATEWAY,
-            axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_turn_failed"}})),
-        )
-            .into_response()
-    })
+    engine
+        .run_turn_shaped_cancellable(content, &req.history, &req.shape(), Some(stop))
+        .map_err(|err| {
+            // B2c：客户端断连取消不是上游错 —— 503 定死了标准码（499 非标准，
+            // 且 `from_u16` 的 `unwrap` 在生产代码禁区），`code` 字段点名。
+            // 实践中调用方已走，分支只活在单测与 B3 未来的看门里。
+            if matches!(err, crate::NtBotError::Cancelled(_)) {
+                return (
+                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"turn_cancelled"}})),
+                )
+                    .into_response();
+            }
+            (
+                axum::http::StatusCode::BAD_GATEWAY,
+                axum::Json(serde_json::json!({"error":{"message": format!("{err}"), "type":"upstream_error", "code":"engine_turn_failed"}})),
+            )
+                .into_response()
+        })
 }
 
 /// `POST /v1/chat/completions` 的 SSE 分支。
@@ -452,6 +523,9 @@ fn stream_chat_completions(
         state.cost_gate.lock().ok().map(|g| g.clone());
     let id = format!("chatcmpl-{}", uuid::Uuid::new_v4().simple());
     let created = chrono::Utc::now().timestamp();
+    // B2c：per-request 取消旗（进阻塞任务）+ 结束旗（看门退出用）。
+    let stop = crate::nt_cancel::StopToken::new();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     // 无界通道：引擎产 delta 的速度可能快于网络写出，阻塞它会拖慢上游。
     let _ = tokio::task::spawn_blocking(move || {
@@ -494,6 +568,8 @@ fn stream_chat_completions(
                 return;
             }
             drop(guard);
+            // B2c：看门随本任务走（引擎调用前起、调用后落；join 防泄漏）。
+            let watcher = watch_disconnect(&tx, &stop, &done);
             let mut on_delta = |delta: &str| {
                 if delta.is_empty() {
                     return;
@@ -504,12 +580,21 @@ fn stream_chat_completions(
                     "model": model, "choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": null}],
                 }));
             };
-            engine.run_turn_stream_shaped(
+            let engine_outcome = engine.run_turn_stream_shaped_cancellable(
                 &content,
                 &req.history,
                 &req.shape(),
                 &mut on_delta,
-            )
+                Some(&stop),
+            );
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = watcher.join();
+            // B2c：唯一置旗方是掉线看门 ⇒ 到这里报 Cancelled 即客户端已走：
+            // 不吐 error 帧（取消不是上游错），费用亦无法计量，直接收。
+            if matches!(&engine_outcome, Err(crate::NtBotError::Cancelled(_))) {
+                return;
+            }
+            engine_outcome
         };
 
         let usage = match &outcome {
@@ -589,7 +674,11 @@ async fn chat_completions(
     }
 
     // ⛔ 锁只在这里持有，且**不跨 await**：本函数此后只有同步调用。
-    let turn = match run_turn_blocking(&state, model, &content, &req) {
+    // B2c：per-request 取消旗 + 掉线守卫（守卫活到响应构造完；断连即 hyper
+    // 丢弃本 future，守卫置旗，在途 worker 回 `Cancelled` → 下方 503 分支）。
+    let stop = crate::nt_cancel::StopToken::new();
+    let _drop_guard = CancelOnDrop::watching(&stop);
+    let turn = match run_turn_blocking(&state, model, &content, &req, &stop) {
         Ok(t) => t,
         Err(e) => return e.into_response(),
     };
@@ -1061,6 +1150,10 @@ fn stream_turn(
     let store = std::sync::Arc::clone(&state.store);
     let turn_id = format!("turn-{}", uuid::Uuid::new_v4().simple());
     let created = chrono::Utc::now().timestamp();
+    // B2c：per-request 取消旗（M3-b abort 经 fetch 中断 → 本响应体丢弃 →
+    // 看门置旗 → 整轮 C1/C2/B1 停）+ 结束旗。
+    let stop = crate::nt_cancel::StopToken::new();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let _ = tokio::task::spawn_blocking(move || {
         let emit = |payload: serde_json::Value| {
@@ -1113,18 +1206,31 @@ fn stream_turn(
             // guard 在这个阻塞作用域内一直持有：整轮循环（租约/审计/账本/工具）都写同
             // 一份 store。这里 `&guard` 靠 deref 收敛成 `&NeobotStore`。
             // ⛔ 不跨 await（整段在 spawn_blocking 内），也不在循环期间再借锁 ⇒ 无死锁。
-            crate::nt_agent::run_local_turn_stream_as(
-                &guard,
-                &cfg,
-                engine.as_ref(),
-                crate::nt_policy::Actor::Person,
-                &actor,
-                &title,
-                &text,
+            // B2c：看门随本任务走；整轮经可取消入口收 `Some(&stop)`（C1/C2/B1 全开）。
+            let watcher = watch_disconnect(&tx, &stop, &done);
+            let ctx = crate::nt_agent::RunContext {
+                store: &guard,
+                config: &cfg,
+                engine: engine.as_ref(),
+                actor: crate::nt_policy::Actor::Person,
+                actor_name: &actor,
+                title: &title,
+                user_text: &text,
+                convo_id: None,
+            };
+            let turn_outcome = crate::nt_agent::run_local_turn_cancellable(
+                &ctx,
+                Some(&mut on_delta),
                 None,
-                &mut on_delta,
-                None,
-            )
+                Some(&stop),
+            );
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let _ = watcher.join();
+            // B2c：同 chat 流式分支——Cancelled 即客户端已走，直接收（不吐 turn.error）。
+            if matches!(&turn_outcome, Err(crate::NtBotError::Cancelled(_))) {
+                return;
+            }
+            turn_outcome
         };
 
         match outcome {
@@ -1886,6 +1992,275 @@ mod tests {
         let ok = turn_input(&serde_json::json!({"text": "x"})).expect("text 必填通过");
         assert_eq!(ok.0, "x");
         assert_eq!(ok.2, "echo", "缺 model 默认 echo");
+    }
+
+    /// GAP-2 B2c 守门⑪：守卫 `Drop` 即置旗（非流式断连取消的唯一钩子）。
+    /// 变异：掏空 `Drop` ⇒ 旗不立而红。
+    #[test]
+    fn cancel_on_drop_置旗() {
+        let token = crate::nt_cancel::StopToken::new();
+        assert!(!token.is_cancelled());
+        {
+            let _guard = CancelOnDrop::watching(&token);
+            assert!(!token.is_cancelled(), "持有期间不许提前置旗");
+        }
+        assert!(token.is_cancelled(), "drop 必须置旗");
+    }
+
+    /// B2c 单测共用：在内存库插桩 `stub` provider，组装无鉴权 `GatewayState`。
+    fn blocking_state_with_stub(base_url: &str) -> (crate::NeobotConfig, GatewayState) {
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_cancel");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+        store
+            .upsert_provider(&crate::nt_provider::Provider {
+                name: "stub".to_owned(),
+                base_url: base_url.to_owned(),
+                key_env: String::new(),
+                model: "stub-model".to_owned(),
+                enabled: true,
+            })
+            .expect("provider");
+        let state = GatewayState {
+            cfg: cfg.clone(),
+            store: std::sync::Arc::new(std::sync::Mutex::new(store)),
+            routes: std::sync::Arc::new(Vec::new()),
+            cost_gate: std::sync::Mutex::new(default_cost_gate()),
+            pairing: std::sync::Mutex::new(crate::nt_pairing::PairingBooth::default()),
+            bearer: None,
+        };
+        (cfg, state)
+    }
+
+    /// GAP-2 B2c 守门⑫：`run_turn_blocking` 遇 `Cancelled` 回 503 + `turn_cancelled`。
+    ///
+    /// 预置旗 ⇒ 引擎建连前即停（`127.0.0.1:1` 恒不可达，双保险）。
+    /// 变异：删 Cancelled 分支 ⇒ 落通用 502 而红。
+    #[test]
+    fn blocking_取消映射503() {
+        let (_cfg, state) = blocking_state_with_stub("http://127.0.0.1:1");
+        let req = ChatRequest {
+            prompt: "hi".to_owned(),
+            system: None,
+            history: Vec::new(),
+            tools: None,
+        };
+        let token = crate::nt_cancel::StopToken::new();
+        token.cancel();
+        let err = run_turn_blocking(&state, "stub", "hi", &req, &token).expect_err("必须停");
+        assert_eq!(
+            err.status(),
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "取消不是上游错，要 503"
+        );
+    }
+
+    /// B2c 活线共用：慢 SSE 桩。读请求 → 200 头 → 每 `interval` 滴真增量 chunk
+    /// → 写失败（对端掉线）即回传掉线时刻 → `[DONE]`。单连接。
+    /// 返回（端口， 服务线程， 掉线时刻接收端）。
+    fn drip_stub(
+        drips: usize,
+        interval_ms: u64,
+    ) -> (
+        u16,
+        std::thread::JoinHandle<()>,
+        std::sync::mpsc::Receiver<std::time::Instant>,
+    ) {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            // 读完头 + 体（与 http 引擎桩同式，此处内联免跨模块）。
+            let mut buf = Vec::<u8>::new();
+            let mut chunk = [0u8; 4096];
+            let header_end: usize = loop {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    return;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break pos + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+            let mut len: usize = 0;
+            for line in head.lines() {
+                if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    len = rest.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut remaining = len.saturating_sub(buf.len().saturating_sub(header_end));
+            while remaining > 0 {
+                let n = stream.read(&mut chunk).unwrap_or(0);
+                if n == 0 {
+                    return;
+                }
+                remaining = remaining.saturating_sub(n);
+            }
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            );
+            let _ = stream.flush();
+            for _ in 0..drips {
+                if stream
+                    .write_all(b"data: {\"choices\":[{\"delta\":{\"content\":\"tok\"}}]}\n\n")
+                    .is_err()
+                {
+                    let _ = tx.send(std::time::Instant::now());
+                    return;
+                }
+                if stream.flush().is_err() {
+                    let _ = tx.send(std::time::Instant::now());
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(interval_ms));
+            }
+            let _ = stream.write_all(b"data: [DONE]\n\n");
+            let _ = stream.flush();
+            // 读完全流仍无掉线：回传此刻（调用方断言它够晚）。
+            let _ = tx.send(std::time::Instant::now());
+        });
+        (port, server, rx)
+    }
+
+    /// B2c 活线共用：起真网关（store 插桩指桩），等监听，回 (addr, server)。
+    async fn live_gateway_with_stub(
+        stub_port: u16,
+    ) -> (
+        std::net::SocketAddr,
+        tokio::task::JoinHandle<Result<(), NtBotError>>,
+    ) {
+        let dir = crate::nt_testutil::temp_dir("nt_gateway_abort");
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir.clone(),
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        let store = crate::open_store(&cfg).expect("store");
+        store
+            .upsert_provider(&crate::nt_provider::Provider {
+                name: "stub".to_owned(),
+                base_url: format!("http://127.0.0.1:{stub_port}"),
+                key_env: String::new(),
+                model: "stub-model".to_owned(),
+                enabled: true,
+            })
+            .expect("provider");
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
+        let addr = probe.local_addr().expect("addr");
+        drop(probe);
+        let server = tokio::spawn(run_server(GatewayConfig {
+            addr: addr.to_string(),
+            cfg,
+            store,
+            cost_gate: None,
+            bearer_token: None,
+        }));
+        let mut ready = false;
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(ready, "服务端未在 1s 内监听 {addr}");
+        (addr, server)
+    }
+
+    /// B2c 活线共用：发 POST，收到首个 `data:` 帧即断连，回断连时刻。
+    fn post_and_drop_on_first_frame(addr: &std::net::SocketAddr, path: &str, body: &str) -> std::time::Instant {
+        use std::io::{Read as _, Write as _};
+        let mut s = std::net::TcpStream::connect(addr).expect("connect");
+        s.set_read_timeout(Some(std::time::Duration::from_secs(15)))
+            .expect("read timeout");
+        let req = format!(
+            "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        s.write_all(req.as_bytes()).expect("write");
+        let mut buf = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let mut saw_frame = false;
+        while std::time::Instant::now() < deadline {
+            match s.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    buf.extend_from_slice(&chunk[..n]);
+                    if String::from_utf8_lossy(&buf).contains("data:") {
+                        saw_frame = true;
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        assert!(saw_frame, "流必须先出帧（否则断连测的是空转）：{:?}", &buf[..buf.len().min(200)]);
+        let at = std::time::Instant::now();
+        let _ = s.shutdown(std::net::Shutdown::Both);
+        drop(s);
+        at
+    }
+
+    /// GAP-2 B2c 守门⑬：chat SSE 中途断连 ⇒ 桩侧 3s 内见掉线（引擎停读）。
+    ///
+    /// 桩滴 200×50ms（=10s 整流）。无 B2c ⇒ 网关读完 10s，桩时戳 ≥10s 而红。
+    /// `flavor = "multi_thread"`：阻塞 socket + 后台桩线程（同 turn 端到端先例）。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn chat_sse_断连桩侧速见掉线() {
+        let (stub_port, stub, dropped_rx) = drip_stub(200, 50);
+        let (addr, server) = live_gateway_with_stub(stub_port).await;
+        let body = serde_json::json!({
+            "model": "stub", "stream": true,
+            "messages": [{"role": "user", "content": "hi"}],
+        })
+        .to_string();
+        let dropped_at = post_and_drop_on_first_frame(&addr, "/v1/chat/completions", &body);
+        let observed = dropped_rx
+            .recv_timeout(std::time::Duration::from_secs(15))
+            .expect("桩必须观测到掉线或读完");
+        assert!(
+            observed.duration_since(dropped_at) < std::time::Duration::from_secs(3),
+            "断连后桩侧 {:?} 才见掉线（整流 10s）：看门/token/逐行停至少一处没接",
+            observed.duration_since(dropped_at)
+        );
+        server.abort();
+        stub.join().expect("stub");
+    }
+
+    /// GAP-2 B2c 守门⑭：`/v1/turn` 整轮中途断连 ⇒ 桩侧 3s 内见掉线。
+    ///
+    /// 即 M3-b abort 的复刻：DSH 掐 fetch，nth 整轮（C1/C2/B1）必须停，
+    /// 而不是跑完再写死连接。无 B2c ⇒ 首跳读完 10s 整流而红。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn turn_断连整轮停且桩侧速见掉线() {
+        let (stub_port, stub, dropped_rx) = drip_stub(200, 50);
+        let (addr, server) = live_gateway_with_stub(stub_port).await;
+        let body = serde_json::json!({"text": "hi", "model": "stub"}).to_string();
+        let dropped_at = post_and_drop_on_first_frame(&addr, "/v1/turn", &body);
+        let observed = dropped_rx
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("桩必须观测到掉线或读完");
+        assert!(
+            observed.duration_since(dropped_at) < std::time::Duration::from_secs(3),
+            "断连后桩侧 {:?} 才见掉线：整轮取消至少一处没接",
+            observed.duration_since(dropped_at)
+        );
+        server.abort();
+        stub.join().expect("stub");
     }
 }
 
