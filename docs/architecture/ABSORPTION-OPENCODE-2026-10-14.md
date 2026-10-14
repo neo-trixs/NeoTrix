@@ -288,3 +288,53 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
 
 五类覆盖对手 75 issue 可接部分的 80%（§13）。新模块评审时逐条过，
 任一“否”即打回——规则前置，这就是本批的“规则推理生成式能力”形态。
+
+---
+
+# 追加（六）：裁决执行 R1/R2/B1/B2/C1（2026-10-14）
+
+> 裁决依据实际代码、按长期最优解；以他窗 `SMELT-...` 编号不 collision 为前提，
+> 本批沿用 R/B/C + E 命名（§15–§21 已建立）。
+
+## §22 执行记录
+
+| ID | 裁决与落地 | 验证 |
+|---|---|---|
+| R1 | ✅ 关：TUI 经**本层 facade 已有 sanctioned 通道**（`nt_action_facade::nt_approval`）同步需求单进 L6 账本；备选（直引 L3 / 上移引擎）按门规则否决 | 映射 7 kinds + 接线（deny 进账）2 单测 |
+| R2 | ✅ 关：multi-agent 835 行全删转 `pub use neotrix_gateway::hive::*`（37 行 diff 全化妆；依赖方向已存在；两侧零外部引用经三轮无截断枚举） | gateway 11/11；multi-agent lib check 绿（其 test-target 红在他窗 coordinator，与本改无关） |
+| B1 | ✅ 关到底：`audit_manifest_drift`（基线文件 data_dir/respawn 在 readiness 无库约束内合法；**永不进启动路径**，诊断专用；整轮成功才推进基线）+ 指纹/漂移原语 | bridge 10/10（含 mock 三测 + NewServer 臂） |
+| B2 | ✅ 关：`gate()` 内 Allow+后果插件名→Ask（extra_deny 之后，Deny 不降级）；动词表真源上收 `neotrix-types`（neobot 不依赖 core，cycle 不可） | matcher 1 + 全量 neobot 1008/0（既有行为零翻转） |
+| C1 | ✅ 关：L5 三 struct 加 serde derives + `/checkpoint` 存 + `/resume` REPLACE 恢复（池模型用 fresh）+ 路径注入变体（单测不碰家目录） | roundtrip/缺席 2 单测；help 棘轮同步到 8 行 |
+| AB-R3 | ✅ 关（上轮）：`NtConfirmState` 空白否决 | 1 单测 |
+
+## §23 本轮自我教训（四条）
+
+- **L3 同名测试重复写入**：一次插入产生两个 `consequential_plugin_matching`
+  （E0428），删后者（M4 锚定）。教训：测试名先 `grep -c` 查存在。
+- **L4 helper 误放函数内**：嵌套 fn 编译但测试够不着（`super::` 解析不到），
+  移模块级。教训：作用域即 API，先想调用点。
+- **L5 首轮基线假阳性**：`audit` 首跑报 NewServer×N——设计要的是静默建库，
+  实现写成了全报。测试抓回后加 `had_baseline` 门。教训：静默建库语义必须进测试。
+- **L6 空白编辑零容忍**：本轮两次发出新旧相同的 edit（一次吞过换行致编译失败）。
+  教训：edit 前默念 diff，成功回执不等于做对——必须回读接缝。
+
+---
+
+# 追加（七）：B1/B2/R动词收敛 + 留置记录（2026-10-14）
+
+## §24 落地与留置
+
+| ID | 结论 | 证据 |
+|---|---|---|
+| B2 | ✅ 关：`gate()` 内 Allow+后果插件名→Ask（extra_deny 之后）；动词表上收 `neotrix-types`（neobot 不依赖 core，cycle 不可——依赖方向裁决） | matcher 1 + neobot 1008/0 零翻转 |
+| B1 | ✅ 关到底：`audit_manifest_drift`（基线文件/整轮成功推进/首轮静默建库） | bridge 10/10（含 NewServer 臂补测） |
+| R动词 | ✅ 关：E5 改调共享 `CONSEQUENTIAL_VERBS`，行为不变（9/9） | neotrix 9/9 |
+| R1/C1 | 📋 **留置未提交**：`nt_crystal_dialogue.rs` 混入他窗 stealthprint WIP（+173 行），`--only` 会夹带——按共享树公约整文件留置；连带 `nt_tui_app.rs`（R1+C1 依赖其 derives）留置。工作树实测全绿（13448/0），待他窗落子后提交 | 本条即记录 |
+| C1 | 代码已齐（derives + `/checkpoint` 存 + `/resume` REPLACE 恢复 + 路径注入 + help 棘轮到 8 行），随上条同批提交 | 工作树已验（roundtrip/缺席） |
+
+## §25 本轮教训（两条）
+
+- **L7 提交前必须看混入**：`git diff` 逐文件过 hunk（本次在 dialogue 抓到 +173 他窗块）。
+  `--only` 按路径取工作树，**同文件无法拆分**——混入文件的唯一安全动作是整文件留置。
+- **L8 重复写入有回声**：同一测试体出现两次（E0428）——edit 成功回执后必须
+  `grep -c` 确认份数，成功≠一次。
