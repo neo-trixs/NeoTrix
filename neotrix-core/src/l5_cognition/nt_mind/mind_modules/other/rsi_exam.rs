@@ -130,6 +130,105 @@ impl VersionHistory {
     }
 }
 
+/// 开放式改进归档 (DGM 熔炼, 有界版)。
+///
+/// Darwin Gödel Machine = 自改代码 + 开放式 archive (经验验证过的改进按
+/// lineage 保留、分支演化)。NeoTrix 约束 (零 I/O 纯规则 + NTS-A07 可回滚增量):
+/// 本结构只做 archive 这一半 —— lineage DAG + held-out 准入, **不碰代码自改写**
+/// (自改写需另立 ADR)。
+///
+/// 准入 = `held_out_gain > 0.0` (DGM 经验主义标准: 只留验证过的改进);
+/// fail-closed: 无 held-out 增益或父指针悬空 ⇒ 拒绝, 不进档。
+/// 生产落点: `RsiCycleReport.parent_cycle` (KB `rsi_exam` cycle 链即 archive 实例)。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ImprovementArchive {
+    /// 按 id 索引的已接受条目。
+    entries: HashMap<String, ArchiveEntry>,
+}
+
+/// 归档条目: 一次被接受的改进及其 lineage 指针。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArchiveEntry {
+    pub id: String,
+    /// 父条目 (None = 根/创始条目)。
+    pub parent: Option<String>,
+    /// held-out 增益 (接受时已校验 > 0.0)。
+    pub held_out_gain: f64,
+    /// 备注 (来源/理由留痕)。
+    pub note: String,
+}
+
+impl ImprovementArchive {
+    /// 提交一条改进: 接受iff 增益>0 且父指针非悬空 (根条目 parent=None 恒可)。
+    /// 同 id 重复提交 ⇒ 拒绝 (幂等: archive 是只增集合, 修订走新 id + 父指针)。
+    pub fn submit(
+        &mut self,
+        id: String,
+        parent: Option<String>,
+        held_out_gain: f64,
+        note: String,
+    ) -> bool {
+        if held_out_gain <= 0.0 || self.entries.contains_key(&id) {
+            return false;
+        }
+        if let Some(ref p) = parent {
+            if !self.entries.contains_key(p) {
+                return false; // 父悬空 ⇒ 拒绝 (lineage 不可断)
+            }
+        }
+        self.entries.insert(
+            id.clone(),
+            ArchiveEntry { id, parent, held_out_gain, note },
+        );
+        true
+    }
+
+    /// 从根到自身的 lineage 链 (含自身); 未知 id ⇒ 空 (不编造)。
+    /// 父悬空 (被 prune 掉) 处截断 —— 链断裂本身即是审计信号。
+    pub fn lineage(&self, id: &str) -> Vec<String> {
+        let mut chain = Vec::new();
+        let mut cur = Some(id.to_string());
+        while let Some(cid) = cur {
+            match self.entries.get(&cid) {
+                Some(e) => {
+                    chain.push(cid.clone());
+                    cur = e.parent.clone();
+                }
+                None => break,
+            }
+            if chain.len() > self.entries.len() + 1 {
+                break; // 环保护 (结构上不应有环, 保底)
+            }
+        }
+        chain.reverse();
+        chain
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// 剪掉增益低于下限的条目 (子孙保留, 父指针悬空由 `lineage` 截断语义承载)。
+    /// 返回移除数。
+    pub fn prune_below(&mut self, min_gain: f64) -> usize {
+        let drop: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.held_out_gain < min_gain)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let n = drop.len();
+        for k in drop {
+            self.entries.remove(&k);
+        }
+        n
+    }
+}
+
 /// RSI-Exam 评测结构: 聚合可见/隐藏集与版本历史。
 #[derive(Debug, Clone, Default)]
 pub struct _RsiExam {
@@ -577,6 +676,49 @@ pub fn classify_gain_level(
     }
 }
 
+/// 挑战者-求解者课程带 (R-Zero 熔炼, 有界版)。
+///
+/// R-Zero 让 Challenger 在 Solver 能力边缘出题、Solver 作答、多数票伪标签训练。
+/// NeoTrix 权重冻结、无训练循环, 取其**课程机制**: 按得分把条目分三带 ——
+/// 高分 retire (已掌握) / 中段 edge (练这里) / 低分 park (太难, 暂存)。
+/// 边缘定义 follow R-Zero "capability frontier": 得分落在 [lo, hi] 即边缘。
+/// 纯函数, 不碰门; fail-closed: 空输入 ⇒ 三带全空。
+/// 生产落点: `nt_rsi_cycle` 按养料 confidence 打印课程行 (只读, 不进判定)。
+#[derive(Debug, Clone, Copy)]
+pub struct ChallengeBand {
+    /// 边缘带下界 (默认 0.4)。
+    pub lo: f64,
+    /// 边缘带上界 (默认 0.7)。
+    pub hi: f64,
+}
+
+impl Default for ChallengeBand {
+    fn default() -> Self {
+        Self { lo: 0.4, hi: 0.7 }
+    }
+}
+
+impl ChallengeBand {
+    /// 三带划分: 返回 (edge_ids, easy_retire_ids, hard_park_ids), 保输入序。
+    /// 边界语义: score > hi ⇒ retire (已掌握); score < lo ⇒ park (太难);
+    /// 其余 ⇒ edge (能力边缘, 练这里)。
+    pub fn select_edge(&self, items: &[(&str, f64)]) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let mut edge = Vec::new();
+        let mut easy = Vec::new();
+        let mut hard = Vec::new();
+        for (id, s) in items {
+            if *s > self.hi {
+                easy.push((*id).to_string());
+            } else if *s < self.lo {
+                hard.push((*id).to_string());
+            } else {
+                edge.push((*id).to_string());
+            }
+        }
+        (edge, easy, hard)
+    }
+}
+
 /// 一次 RSI cycle 的评测报告 (AIDE² incumbent/hidden-eval 同构)。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RsiCycleReport {
@@ -606,6 +748,11 @@ pub struct RsiCycleReport {
     /// `NoGain`, 不破坏旧报告解析 (fail-closed: 无证据 ≠ 高增益)。
     #[serde(default)]
     pub gain_level: GainLevel,
+    /// 父 cycle 报告键 (DGM lineage: 本轮经验注入来自哪一轮 kept 报告)。
+    /// 加法字段, 历史收据缺键时为 None (调用方在 `run_cycle` 之后回填,
+    /// `run_cycle` 本身不识父链)。
+    #[serde(default)]
+    pub parent_cycle: Option<String>,
 }
 
 /// 故障归因结果 — 定位「哪个 harness 模块最可能是本轮问题的来源」。
@@ -1127,6 +1274,8 @@ impl RsiCycle {
                 fault_localization: None,
                 // deferred 无证据 ⇒ NoGain (不强编 TaskGain)。
                 gain_level: GainLevel::NoGain,
+                // deferred 无父链 (调用方只在有结论时回填)。
+                parent_cycle: None,
             };
         }
         // RSI-Anything Predict 环节: 预测筛选 —— 低 confidence 养料在切分前
@@ -1158,6 +1307,7 @@ impl RsiCycle {
                 fault_localization: None,
                 // 预测筛选全滤掉 ⇒ 无可见证据 ⇒ NoGain (非 TaskGain)。
                 gain_level: GainLevel::NoGain,
+                parent_cycle: None,
             };
         }
         let (visible, hidden) = self.split_refs(&filtered);
@@ -1257,6 +1407,8 @@ impl RsiCycle {
             operator_tags,
             fault_localization,
             gain_level,
+            // 父链由调用方回填 (上一轮 kept 报告键); 此处恒 None。
+            parent_cycle: None,
         }
     }
 
@@ -2176,6 +2328,101 @@ mod tests {
         assert!(line.contains("depth=0/8"), "{line}");
         assert!(line.contains("trajectory=no_gain"), "{line}");
         assert!(line.contains("adaptation=none"), "{line}");
+    }
+
+    #[test]
+    fn test_challenge_band_splits_three_bands() {
+        // R-Zero 课程机制: 高分 retire / 中段 edge / 低分 park, 保输入序。
+        let band = ChallengeBand::default(); // [0.4, 0.7]
+        let (edge, easy, hard) = band.select_edge(&[
+            ("e1", 0.9),
+            ("m1", 0.5),
+            ("h1", 0.1),
+            ("m2", 0.4),
+            ("m3", 0.7),
+        ]);
+        assert_eq!(easy, vec!["e1".to_string()]);
+        assert_eq!(
+            edge,
+            vec!["m1".to_string(), "m2".to_string(), "m3".to_string()]
+        );
+        assert_eq!(hard, vec!["h1".to_string()]);
+    }
+
+    #[test]
+    fn test_challenge_band_empty_is_all_empty() {
+        // fail-closed: 空输入 ⇒ 三带全空 (不编课程)。
+        let band = ChallengeBand::default();
+        let (edge, easy, hard) = band.select_edge(&[]);
+        assert!(edge.is_empty() && easy.is_empty() && hard.is_empty());
+    }
+
+    #[test]
+    fn test_challenge_band_boundary_inclusive_edge() {
+        // 边界归属钉死: lo/hi 端点本身算 edge (能力边缘含端点)。
+        let band = ChallengeBand { lo: 0.4, hi: 0.7 };
+        let (edge, easy, hard) = band.select_edge(&[("a", 0.4), ("b", 0.7)]);
+        assert_eq!(edge.len(), 2);
+        assert!(easy.is_empty() && hard.is_empty());
+    }
+
+    #[test]
+    fn test_archive_accepts_root_and_child() {
+        // DGM archive: 根 + 子条目接受, lineage 从根到自身。
+        let mut a = ImprovementArchive::default();
+        assert!(a.is_empty());
+        assert!(a.submit("v1".into(), None, 0.05, "seed".into()));
+        assert!(a.submit("v2".into(), Some("v1".into()), 0.03, "iter".into()));
+        assert_eq!(a.len(), 2);
+        assert_eq!(a.lineage("v2"), vec!["v1".to_string(), "v2".to_string()]);
+    }
+
+    #[test]
+    fn test_archive_rejects_no_gain_dangling_and_dup() {
+        // fail-closed 三连: 零/负增益拒收, 悬空父拒收, 重复 id 拒收。
+        let mut a = ImprovementArchive::default();
+        assert!(!a.submit("z".into(), None, 0.0, "no evidence".into()));
+        assert!(!a.submit("n".into(), None, -0.1, "worse".into()));
+        assert!(!a.submit("orphan".into(), Some("ghost".into()), 0.5, "dangling".into()));
+        assert!(a.is_empty());
+        assert!(a.submit("v1".into(), None, 0.1, "seed".into()));
+        assert!(!a.submit("v1".into(), None, 0.2, "dup".into()));
+        assert_eq!(a.len(), 1);
+    }
+
+    #[test]
+    fn test_archive_lineage_unknown_is_empty_and_prune_truncates() {
+        // 未知 id ⇒ 空链 (不编造); prune 剪掉中间件后链截断 (断裂即审计信号)。
+        let mut a = ImprovementArchive::default();
+        assert!(a.lineage("ghost").is_empty());
+        a.submit("v1".into(), None, 0.05, "s".into());
+        a.submit("v2".into(), Some("v1".into()), 0.01, "weak".into());
+        a.submit("v3".into(), Some("v2".into()), 0.09, "strong".into());
+        assert_eq!(a.prune_below(0.05), 1); // 剪掉 v2 (0.01)
+        assert_eq!(a.len(), 2);
+        assert_eq!(a.lineage("v3"), vec!["v3".to_string()]);
+        assert_eq!(a.lineage("v1"), vec!["v1".to_string()]);
+    }
+
+    #[test]
+    fn test_report_parent_cycle_defaults_none_and_roundtrips() {
+        // 加法字段: run_cycle 产出恒 None (调用方回填); 旧 JSON 缺键可解析。
+        let cycle = RsiCycle::default();
+        let units = mk_units(40, 0.85);
+        let mut report = cycle.run_cycle(&units);
+        assert!(report.kept);
+        assert_eq!(report.parent_cycle, None);
+        report.parent_cycle = Some("cycle_1".to_string());
+        let back: RsiCycleReport =
+            serde_json::from_str(&report.to_json().to_string()).expect("round-trip");
+        assert_eq!(back.parent_cycle, Some("cycle_1".to_string()));
+        let old = r#"{"visible_count":3,"hidden_count":1,"visible_score":0.7,
+            "hidden_score":0.7,"transfer_ratio":1.0,"kept":true,
+            "kept_ids":["a"],"discard_reason":null,"operator_tags":[],
+            "fault_localization":null,"gain_level":"retained_gain"}"#;
+        let old_rep: RsiCycleReport =
+            serde_json::from_str(old).expect("old report must parse");
+        assert_eq!(old_rep.parent_cycle, None);
     }
 
     #[test]

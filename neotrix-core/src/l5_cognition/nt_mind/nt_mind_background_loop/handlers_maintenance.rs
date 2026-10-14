@@ -312,6 +312,9 @@ impl BackgroundLoopHandle {
                 //    原始 KV 重新读, 由 EvidenceTier 封顶, 否则注入环节就成了
                 //    「任意数字直通 kept」的旁路。
                 let mut injected_from_report: Vec<NourishmentUnit> = Vec::new();
+                // DGM lineage 父指针槽 (16-space 作用域, 供 run_cycle 后回填;
+                // best 在内层 block 被 move, 故取值留在内层, 槽声明在外层)。
+                let mut parent_cycle: Option<String> = None;
                 if let Some(kb) = kb {
                     if let Ok(entries) = kb.kv_list("rsi_exam") {
                         // 取时间戳最大的 cycle_{ts} 且 kept=true 的报告
@@ -343,6 +346,9 @@ impl BackgroundLoopHandle {
                                 best = Some((ts, ids));
                             }
                         }
+                        // DGM lineage 父指针 (best 在下行被 move, 故先取入外层槽)。
+                        parent_cycle =
+                            best.as_ref().map(|(ts, _)| format!("cycle_{ts}"));
                         if let Some((ts, ids)) = best {
                             // 回到原始来源重新读养料 (rea_smelt / trendshift)
                             let want: std::collections::HashSet<&str> =
@@ -401,7 +407,9 @@ impl BackgroundLoopHandle {
                         cycle.evaluator.frozen_threshold()
                     );
                 }
-                let report = cycle.run_cycle(&units);
+                let mut report = cycle.run_cycle(&units);
+                // DGM lineage 回填 (与 nt_rsi_cycle bin 同语义)。
+                report.parent_cycle = parent_cycle;
                 // epoch 边界推进: 用哨兵集审计门是否过度接受。
                 // ⚠️ 只在「本轮有 kept/discard 结论」时推进 (deferred 不推进,
                 //    否则"养料不够"会被误记成"门过松")。

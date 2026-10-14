@@ -25,8 +25,8 @@
 
 use neotrix::l5_cognition::nt_mind::mind_modules::other::rsi_exam::{
     nourishment_from_meta_rsi_kv, nourishment_from_rea_smelt_kv,
-    nourishment_from_trendshift_kv, EvaluatorCoevolution, NourishmentKind, NourishmentUnit,
-    RsiCycle,
+    nourishment_from_trendshift_kv, ChallengeBand, EvaluatorCoevolution, NourishmentKind,
+    NourishmentUnit, RsiCycle,
 };
 use rusqlite::Connection;
 
@@ -253,6 +253,9 @@ fn main() {
             best = Some((ts, ids));
         }
     }
+    // DGM lineage: 本轮经验注入来自哪一轮 kept 报告 ⇒ 父指针 (best 在下行被
+    // move, 故先取; cycle_{ts} 裸键重建成立因带后缀 key 从不参与 best 竞选)。
+    let parent_cycle = best.as_ref().map(|(ts, _)| format!("cycle_{ts}"));
     if let Some((ts, ids)) = best {
         let want: std::collections::HashSet<&str> = ids.iter().map(|s| s.as_str()).collect();
         for ns in ["rea_smelt", "trendshift"] {
@@ -302,7 +305,9 @@ fn main() {
     }
 
     // ── 4. 跑 cycle ──
-    let report = cycle.run_cycle(&units);
+    let mut report = cycle.run_cycle(&units);
+    // DGM lineage 回填 (KB cycle 链即 archive 实例; deferred 无父链保持 None)。
+    report.parent_cycle = parent_cycle;
     println!(
         "[rsi-cycle] mix={mix} nourishment={} kept={} gain={} transfer={:.3} visible={:.3} hidden={:?} discard={:?}",
         units.len(),
@@ -322,6 +327,18 @@ fn main() {
             cycle.min_transfer_ratio(),
         )
     );
+    // R-Zero 课程行 (只读审计: 养料 confidence 按挑战带分布; 不进判定)。
+    {
+        let scored: Vec<(&str, f64)> =
+            units.iter().map(|u| (u.id.as_str(), u.confidence)).collect();
+        let (edge, easy, hard) = ChallengeBand::default().select_edge(&scored);
+        println!(
+            "[rsi-cycle] curriculum edge={} retire={} park={}",
+            edge.len(),
+            easy.len(),
+            hard.len()
+        );
+    }
 
     // ── 5. epoch 推进 (非 deferred 才推进, 与 §3.6 同条件) ──
     let deferred = report
