@@ -37,6 +37,12 @@
   `Unknown/Plugin` 回原名），转发出改用它。审计/路由/意图的坍缩语义**不动**。
 - 验收：parse→wire 往返（未知/插件/bash/invoke_capability）+ 转发配平
   （assistant calls 与 tool 结果 id 一一对应）；变异：wire 坍缩 ⇒ 往返红。
+- M3-a 活线联调 ✅ 2026-10-14（`/tmp/e2e-m3a` 沙箱，零外部成本）：
+  真网关（`gateway-http` 现编二进制）+ 本地桩上游 + DSH 形状历史
+  （assistant `tool_calls:[bash/dsh_custom_thing]` + 双 tool 结果）→ 200，
+  桩侧实收：双调用原名保留（含未知名，未坍缩）+ 双结果按 id 配对，零孤儿。
+  relay key 本窗缺（`E2E_RELAY_KEY` 不在环境）故未走真上游；孤儿缺席在桩侧
+  直接可观测（真上游只会复述同一结论），如实记。
 
 ## GAP-2（P2，决策 ✅ 2026-10-14 用户拍板：B 统一下沉做全抢占）
 
