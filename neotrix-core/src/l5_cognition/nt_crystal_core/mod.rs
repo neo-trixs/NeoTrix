@@ -20,6 +20,7 @@ pub mod retention_policy; // 策略进化器 — 自我优化记忆管理
 pub mod crystal_state;       // 统一状态空间 — 晶体 = 系统本身
 pub mod nt_db_awakening; // DB 直达觉醒 — knowledge.db → 晶体意识全链路
 pub mod nt_crystal_task_fusion; // 晶体任务闭环 — 智能拆解 → LLM问答分发 → JEV融合 → 后续任务
+pub mod nt_star_atlas; // 核心晶体星图 — 任务按图索引（星辰/边/路径均有证据双锚）
 pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
 pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多轮收敛
 /// 插件子树（2026-10-09 内核/插件分离）：可热插拔能力的孵化位。
@@ -29,7 +30,7 @@ pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多�
 pub mod plugins;
 
 pub use identity::{CrystalIdentity, Axiom, ValueWeights};
-pub use knowledge::{CrystalKnowledge, Theory, CausalPattern, Contradiction};
+pub use knowledge::{CrystalKnowledge, Theory, CausalPattern, Contradiction, NtInferenceFact, NtInferenceStep, NtForwardChainReport, NtChainStop, NtResolutionReport};
 pub use experience::{CrystalExperience, Episode, Lesson, Solution};
 pub use evolution::{CrystalEvolution, GrowthCycle, CapabilityScores, GrowthPhase};
 pub use engine::CrystalEngine;

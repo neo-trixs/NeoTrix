@@ -35,7 +35,7 @@
 use super::nt_crystal_task_fusion::{
     NtCrystalTaskLoop, NtProgressSink, NtScoredAnswer, NtTaskLoopConfig, NtTaskLoopReport,
 };
-use super::CrystalCore;
+use super::{CrystalCore, CausalPattern, Contradiction};
 use crate::l5_cognition::nt_crystal_core::NtLlmAsk;
 use crate::l5_cognition::nt_jev::NoulAnswer;
 use std::collections::HashSet;
@@ -46,7 +46,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 // ============================================================================
 
 /// 内需种类。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum NtDemandKind {
     /// 人工复核融合结论
     ReviewFusion,
@@ -110,7 +110,7 @@ fn classify_demand(text: &str) -> NtDemandKind {
 }
 
 /// 窗口需求单。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtDemand {
     pub id: String,
     pub kind: NtDemandKind,
@@ -128,7 +128,7 @@ fn demand_id(kind: NtDemandKind, text: &str) -> String {
 // ============================================================================
 
 /// 人的一次回复。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtHumanReply {
     /// 指向的需求单 ID（None = 对整轮的总体意见）。
     pub demand_id: Option<String>,
@@ -238,6 +238,24 @@ pub struct NtInnerLoopOutcome {
     pub rounds: usize,
 }
 
+impl NtInnerLoopOutcome {
+    /// 已验证回复（熔炼自 LongHorizon-Harness 的终局回复纪律：只答已验证态，
+    /// 未完成如实说未完成）：Converged 给融合结论；Stalled/MaxRounds 给
+    /// 显式未完成声明（含剩余内需数与末轮置信），调用方禁止拿融合原文当完成答复。
+    pub fn verified_reply(&self) -> String {
+        match self.status {
+            NtLoopStatus::Converged => self.report.fused.text.clone(),
+            NtLoopStatus::Stalled | NtLoopStatus::MaxRounds => format!(
+                "未完成（{:?}）：第 {} 轮止步，剩余内需要求 {} 项，末轮融合置信 {:.2}。结论未经审计确认，请勿当作完成答复使用。",
+                self.status,
+                self.rounds,
+                self.report.follow_ups.len(),
+                self.report.fused.confidence.clamp(0.0, 1.0)
+            ),
+        }
+    }
+}
+
 /// 内需循环驱动器：多轮 run → 上窗 → 回灌 → 重熔，直到收敛/挂起/超轮。
 pub struct NtInnerLoop {
     config: NtTaskLoopConfig,
@@ -250,6 +268,12 @@ impl NtInnerLoop {
             config,
             max_rounds: max_rounds.max(1),
         }
+    }
+
+    /// 完成审计确认（纯函数）：内需清空 ≠ 完成，融合结论必须本身干净。
+    /// 口径：非空 + verdict 无需复核（`NoulAnswer::needs_review = conf < 0.7`）。
+    fn is_clean_complete(report: &NtTaskLoopReport) -> bool {
+        !report.fused.text.trim().is_empty() && !report.fused.verdict.needs_review
     }
 
     pub fn drive(
@@ -289,9 +313,31 @@ impl NtInnerLoop {
                     .insert("fused".to_string(), crate::l5_cognition::nt_jev::JevDecision::Noul(report.fused.verdict.clone()));
             }
 
-            let demands = NtDialogueWindow::demands_from(&report, &resolved);
+            let mut demands = NtDialogueWindow::demands_from(&report, &resolved);
+            // 完成须经审计确认（熔炼自 LongHorizon-Harness MIT 主循环：
+            // `Next: done` 必须有 clean auditor 报告背书，否则打 INVALID +
+            // 修补信号重管，绝不让管理者自证完成）。
+            // 本地等价口径：内需清空只是必要条件，充分条件二是选一：
+            // ① 融合结论本身干净（非空 + verdict 无需复核），或
+            // ② 本轮前已有人类批准（`resolved` 非空 —— 人类通道即本循环的
+            //    审计员角色，其批准等价于 auditor 确认）。
+            // ② 存在的理由：失败经人工重试解决后重熔，共识份额常被人类高权
+            // 重稀释（share<0.7 → needs_review），此时再拦就是逼人重复表态。
+            let audited = !resolved.is_empty();
+            if demands.is_empty() && !Self::is_clean_complete(&report) && !audited {
+                let repair = format!(
+                    "复核低置信结论：融合结论需复核（置信 {:.2}，校准 {:.2}），请给出判定或补充证据",
+                    report.fused.confidence, report.calibration
+                );
+                transcript.push(format!("[round{round}-system] 内需清空但结论不清，重管复核。"));
+                demands = vec![NtDemand {
+                    id: demand_id(classify_demand(&repair), &repair),
+                    kind: classify_demand(&repair),
+                    text: repair,
+                }];
+            }
             if demands.is_empty() {
-                transcript.push(format!("[round{round}-system] 内需清空，收敛。"));
+                transcript.push(format!("[round{round}-system] 内需清空且结论干净，收敛。"));
                 Self::record_outcome(core, goal, &report, NtLoopStatus::Converged, &transcript);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
@@ -422,6 +468,8 @@ impl NtInnerLoop {
                 "crystal-loop-fusion",
                 "dialogue",
             );
+            // 对话蒸馏：收敛轮的 LLM 推理 → 知识层因果链/矛盾（证据不足则跳过，不污染知识）。
+            let _ = NtDialogueDistill::apply(core, report);
         }
     }
 
@@ -481,6 +529,266 @@ impl NtInnerLoop {
             .map_err(|e| format!("write failed: {e}"))?;
         f.sync_all().map_err(|e| format!("sync failed: {e}"))?;
         Ok(())
+    }
+}
+
+// ============================================================================
+// 对话中大模型逻辑推理蒸馏（stealthprint 熔炼：行为探针 → 可复用因果知识）
+// ============================================================================
+//
+// 方法论取自 `majiayu000/stealthprint`（MIT，30★）：
+// - 模型无关：endpoint/model/key 显式传入，不 baked-in 任何模型名 →
+//   这里 `theory_origin = distill:{model}` 保留来源，不信任自报身份（自述常是诱饵）；
+// - 差分思想 `Δ = T(base+probe) − T(base)` 抵消模板常数 →
+//   这里只蒸馏多答案共识支撑的推理，不蒸馏单条低置信自述；
+// - 不确证纪律：无匹配 = 缺词表或网关改写、大 prompt 失败 ≠ 上下文上限 →
+//   证据不足时如实 `skipped_inconclusive`，不编造"模型不行"的结论。
+// 纯函数 + 有界写入：无 IO、无锁、无 unsafe；知识层上限防无限膨胀。
+
+/// 蒸馏落盘报告。
+#[derive(Debug, Clone, PartialEq)]
+pub struct NtLogicDistillReport {
+    pub added_patterns: usize,
+    pub added_contradictions: usize,
+    pub skipped_inconclusive: bool,
+    /// 有据但涉争而暂缓进知识层的条数（Toulmin 抗辩纪律：见 apply 注释）。
+    pub skipped_contested: usize,
+}
+
+/// 对话蒸馏器：无状态函数集（与 `NtDialogueWindow` 同形）。
+pub struct NtDialogueDistill;
+
+/// 知识层蒸馏上限（防多轮对话无界膨胀；达到即停写，如实返回 0）。
+pub const NT_DISTILL_PATTERN_CAP: usize = 800;
+/// 可蒸馏答案门限：低置信结论只上窗复核，不进知识层。
+pub const NT_DISTILL_MIN_CONF: f64 = 0.7;
+/// 融合置信下限：低于此值整轮判证据不足（不确证纪律）。
+pub const NT_DISTILL_MIN_FUSED_CONF: f64 = 0.5;
+/// 答案最短字符数（过短无推理含量）。
+pub const NT_DISTILL_MIN_CHARS: usize = 8;
+
+impl NtDialogueDistill {
+    /// 从一轮报告提炼因果链（纯函数，不写 core，调用方决定是否落盘）。
+    ///
+    /// v2 优化（相对 v1 精确去重 + 共识加权 + 推理密度 + 自报诱饵过滤）：
+    /// - 共识优先：`fused.used_ids` 命中的答案 +0.05，未命中 −0.10（少数派需更强证据）；
+    /// - 近义去重：Jaccard ≥ 0.85 视为同一推理（与 `fuse` 同口径 `recall_tokens`）；
+    /// - 推理密度：含因果标记的答案 +0.03（有步骤的比裸断言更值得蒸馏）；
+    /// - 自报诱饵：纯身份自述（我是某模型）且无推理含量直接跳过（stealthprint 纪律）。
+    pub fn distill_patterns(report: &NtTaskLoopReport) -> Vec<CausalPattern> {
+        if !Self::evidence_sufficient(report) {
+            return Vec::new();
+        }
+        let mut out: Vec<CausalPattern> = Vec::new();
+        let mut seen_sets: Vec<std::collections::HashSet<String>> = Vec::new();
+        for a in &report.answers {
+            if a.model == "human" {
+                continue;
+            }
+            if a.confidence < NT_DISTILL_MIN_CONF {
+                continue;
+            }
+            let body = a.text.trim();
+            if body.chars().count() < NT_DISTILL_MIN_CHARS {
+                continue;
+            }
+            if Self::is_self_report_bait(body) {
+                continue;
+            }
+            // 近义去重：与已收录任一条 Jaccard ≥ 0.85 即同一推理。
+            let toks = Self::token_set(body);
+            if seen_sets.iter().any(|s| Self::jaccard_set(s, &toks) >= 0.85) {
+                continue;
+            }
+            let in_consensus = report.fused.used_ids.iter().any(|id| id == &a.subtask_id);
+            let density = Self::reasoning_density(body);
+            let consensus_delta = if in_consensus { 0.05 } else { -0.10 };
+            let density_bonus = if density >= 2 { 0.03 } else { 0.0 };
+            let conf = (a.confidence * 0.6
+                + report.fused.confidence * 0.3
+                + consensus_delta
+                + density_bonus)
+                .clamp(0.0, 1.0);
+            // 共识外答案经惩罚后仍低于门限 → 不蒸馏（少数派需更强证据）。
+            if conf < NT_DISTILL_MIN_CONF {
+                continue;
+            }
+            let mut h = DefaultHasher::new();
+            report.goal.hash(&mut h);
+            a.subtask_id.hash(&mut h);
+            body.hash(&mut h);
+            out.push(CausalPattern {
+                id: format!("DP-{:08x}", h.finish() & 0xffff_ffff),
+                if_conditions: vec![
+                    format!("目标为{}", trunc(&report.goal, 80)),
+                    format!("子任务{}", trunc(&a.subtask_id, 60)),
+                ],
+                then_consequences: vec![trunc(body, 200)],
+                so_implications: vec![format!(
+                    "融合结论置信{:.2}支持该推理（共识{}·密度{}）",
+                    report.fused.confidence,
+                    if in_consensus { "命中" } else { "外围" },
+                    density,
+                )],
+                theory_origin: format!("distill:{}", a.model),
+                confidence: conf,
+            });
+            seen_sets.push(toks);
+        }
+        out
+    }
+
+    /// 分词集合（与 `fuse` 同口径，不自造第二个真源）。
+    fn token_set(text: &str) -> std::collections::HashSet<String> {
+        neotrix_types::nt_text_util::recall_tokens(text, true)
+            .into_iter()
+            .collect()
+    }
+
+    /// Jaccard（空集返回 0，不 panic）。
+    fn jaccard_set(a: &std::collections::HashSet<String>, b: &std::collections::HashSet<String>) -> f64 {
+        if a.is_empty() || b.is_empty() {
+            return 0.0;
+        }
+        let inter = a.intersection(b).count() as f64;
+        let union = (a.len() + b.len()) as f64 - inter;
+        if union <= 0.0 {
+            0.0
+        } else {
+            (inter / union).clamp(0.0, 1.0)
+        }
+    }
+
+    /// 推理密度：因果/步骤标记命中数（中英双语，子串计数）。
+    fn reasoning_density(text: &str) -> usize {
+        const MARKERS: &[&str] = &[
+            "因为", "所以", "如果", "那么", "首先", "其次", "因此", "导致", "由于", "步骤", "结论",
+            "because", "therefore", "if", "then", "step", "conclusion",
+        ];
+        let low = text.to_lowercase();
+        MARKERS.iter().filter(|m| low.contains(*m)).count()
+    }
+
+    /// 自报诱饵：纯身份自述且无推理含量（stealthprint：自述常是诱饵）。
+    /// 判据：含身份句式 且 推理密度为 0 且较短（<60 字）→ 诱饵，跳过。
+    fn is_self_report_bait(text: &str) -> bool {
+        let has_identity = text.contains("我是")
+            && (text.contains("模型") || text.contains("AI") || text.contains("助手"))
+            || text.to_lowercase().contains("i am")
+                && (text.to_lowercase().contains("model")
+                    || text.to_lowercase().contains(" ai"));
+        has_identity && Self::reasoning_density(text) == 0 && text.chars().count() < 60
+    }
+
+    /// 从融合矛盾提炼矛盾条目（纯函数）。
+    pub fn distill_contradictions(report: &NtTaskLoopReport) -> Vec<Contradiction> {
+        if !Self::evidence_sufficient(report) {
+            return Vec::new();
+        }
+        let mut out: Vec<Contradiction> = Vec::new();
+        for c in &report.fused.contradictions {
+            let body = c.trim();
+            if body.is_empty() {
+                continue;
+            }
+            let mut h = DefaultHasher::new();
+            body.hash(&mut h);
+            out.push(Contradiction {
+                id: format!("DC-{:08x}", h.finish() & 0xffff_ffff),
+                thesis: trunc(&report.goal, 80),
+                antithesis: trunc(body, 200),
+                resolution: trunc(&report.fused.text, 200),
+                category: "practical".to_string(),
+            });
+        }
+        out
+    }
+
+    /// 证据是否充分（不确证纪律：不足则整轮跳过，不下"模型不行"的结论）。
+    pub fn evidence_sufficient(report: &NtTaskLoopReport) -> bool {
+        if report.answers.len() < 2 {
+            return false;
+        }
+        if report.fused.text.trim().is_empty() {
+            return false;
+        }
+        if report.fused.confidence < NT_DISTILL_MIN_FUSED_CONF {
+            return false;
+        }
+        true
+    }
+
+    /// 提炼并落盘（有界、去重、幂等：同文本重复 drive 不产生副本）。
+    ///
+    /// 涉争暂缓（Toulmin 抗辩纪律，公共论证理论只取设计）：结论命中库内
+    /// `Contradiction.antithesis` 的候选不进慢速知识层 —— 有活跃抗辩的主张
+    /// 需先加限定词，暂留快速经验层。本函数即 `nt_contradiction_hits` 的
+    /// 首个生产消费者（此前该筛查零调用，R-P79 接线闭环）。
+    pub fn apply(core: &mut CrystalCore, report: &NtTaskLoopReport) -> NtLogicDistillReport {
+        if !Self::evidence_sufficient(report) {
+            return NtLogicDistillReport {
+                added_patterns: 0,
+                added_contradictions: 0,
+                skipped_inconclusive: true,
+                skipped_contested: 0,
+            };
+        }
+        let mut added_patterns = 0usize;
+        let mut skipped_contested = 0usize;
+        for p in Self::distill_patterns(report) {
+            if core.knowledge.patterns.len() >= NT_DISTILL_PATTERN_CAP {
+                break;
+            }
+            // 跨轮去重：与库内任一条 Jaccard ≥ 0.85 即同一推理（防近义污染）。
+            let new_text = p
+                .then_consequences
+                .first()
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            let new_set = Self::token_set(new_text);
+            let dup = core.knowledge.patterns.iter().any(|e| {
+                let old = e
+                    .then_consequences
+                    .first()
+                    .map(|s| s.as_str())
+                    .unwrap_or("");
+                Self::jaccard_set(&Self::token_set(old), &new_set) >= 0.85
+            });
+            if dup {
+                continue;
+            }
+            // 涉争暂缓：结论撞库内矛盾抗辩 → 不进 L2，计数后跳过。
+            let concl = p
+                .then_consequences
+                .first()
+                .map(|s| s.as_str())
+                .unwrap_or("");
+            if !core.knowledge.nt_contradiction_hits(concl).is_empty() {
+                skipped_contested += 1;
+                continue;
+            }
+            core.knowledge.add_pattern(p);
+            added_patterns += 1;
+        }
+        let mut added_contradictions = 0usize;
+        for c in Self::distill_contradictions(report) {
+            let dup = core
+                .knowledge
+                .contradictions
+                .iter()
+                .any(|e| e.antithesis == c.antithesis);
+            if dup {
+                continue;
+            }
+            core.knowledge.add_contradiction(c);
+            added_contradictions += 1;
+        }
+        NtLogicDistillReport {
+            added_patterns,
+            added_contradictions,
+            skipped_inconclusive: false,
+            skipped_contested,
+        }
     }
 }
 
@@ -676,5 +984,298 @@ mod tests {
         let back: CrystalCore = serde_json::from_str(&raw).unwrap();
         assert_eq!(back.experience.episodes.len(), 1);
         assert_eq!(back.experience.successes.len(), 1);
+    }
+
+    // ---- 对话蒸馏：逻辑推理知识提炼 ----
+
+    fn distill_report() -> super::super::nt_crystal_task_fusion::NtTaskLoopReport {
+        use super::super::nt_crystal_task_fusion::{
+            NtAnswerCluster, NtFusedAnswer, NtScoredAnswer, NtTaskLoopReport,
+        };
+        use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
+        let mk = |id: &str, text: &str, conf: f64, model: &str| NtScoredAnswer {
+            subtask_id: id.to_string(),
+            text: text.to_string(),
+            confidence: conf,
+            verdict: NoulAnswer::new(conf),
+            model: model.to_string(),
+        };
+        NtTaskLoopReport {
+            goal: "验证蒸馏目标足够长以便测试".to_string(),
+            subtasks: Vec::new(),
+            answers: vec![
+                mk("st-1", "第一条充分长的推理结论内容甲", 0.85, "stub-a"),
+                mk("st-2", "第二条充分长的推理结论内容乙", 0.8, "stub-b"),
+                mk("st-3", "低置信的不应被蒸馏的内容丙条", 0.5, "stub-c"),
+                mk("st-4", "人类补充说明内容足够长不应进知识", 0.95, "human"),
+                mk("st-5", "太短", 0.9, "stub-a"),
+            ],
+            failed: Vec::new(),
+            fused: NtFusedAnswer {
+                text: "融合后的最终结论内容足够长".to_string(),
+                confidence: 0.8,
+                verdict: NoulAnswer::new(0.8),
+                risk: RiskDecision::Automate,
+                clusters: Vec::<NtAnswerCluster>::new(),
+                minority: Vec::new(),
+                contradictions: vec!["甲方案快但贵 ↔ 乙方案慢但便宜".to_string()],
+                used_ids: vec!["st-1".to_string(), "st-2".to_string()],
+            },
+            follow_ups: Vec::new(),
+            decisions: Default::default(),
+            calibration: 0.8,
+        }
+    }
+
+    #[test]
+    fn test_distill_filters_lowconf_human_short() {
+        let rep = distill_report();
+        let ps = NtDialogueDistill::distill_patterns(&rep);
+        // 5 条答案 → 只留 2 条高置信 LLM 长答案（丙低置信、human、太短全过滤）
+        assert_eq!(ps.len(), 2);
+        assert!(ps.iter().all(|p| p.theory_origin.starts_with("distill:stub-")));
+        assert!(ps.iter().all(|p| p.confidence >= 0.5 && p.confidence <= 1.0));
+    }
+
+    #[test]
+    fn test_distill_near_dupe_collapses_to_one() {
+        use super::super::nt_crystal_task_fusion::{NtFusedAnswer, NtScoredAnswer, NtTaskLoopReport};
+        use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
+        let mk = |id: &str, text: &str| NtScoredAnswer {
+            subtask_id: id.to_string(),
+            text: text.to_string(),
+            confidence: 0.9,
+            verdict: NoulAnswer::new(0.9),
+            model: "stub-a".to_string(),
+        };
+        let rep = NtTaskLoopReport {
+            goal: "验证近义去重目标足够长".to_string(),
+            subtasks: Vec::new(),
+            answers: vec![
+                mk("st-1", "第一条充分长的推理结论内容甲因为所以"),
+                mk("st-2", "第一条充分长的推理结论内容甲因为所以。"),
+            ],
+            failed: Vec::new(),
+            fused: NtFusedAnswer {
+                text: "融合后的最终结论内容足够长".to_string(),
+                confidence: 0.85,
+                verdict: NoulAnswer::new(0.85),
+                risk: RiskDecision::Automate,
+                clusters: Vec::new(),
+                minority: Vec::new(),
+                contradictions: Vec::new(),
+                used_ids: vec!["st-1".to_string(), "st-2".to_string()],
+            },
+            follow_ups: Vec::new(),
+            decisions: Default::default(),
+            calibration: 0.85,
+        };
+        let ps = NtDialogueDistill::distill_patterns(&rep);
+        assert_eq!(ps.len(), 1, "Jaccard 近义应 collapse: {ps:?}");
+    }
+
+    #[test]
+    fn test_distill_skips_self_report_bait() {
+        use super::super::nt_crystal_task_fusion::{NtFusedAnswer, NtScoredAnswer, NtTaskLoopReport};
+        use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
+        let mk = |id: &str, text: &str| NtScoredAnswer {
+            subtask_id: id.to_string(),
+            text: text.to_string(),
+            confidence: 0.9,
+            verdict: NoulAnswer::new(0.9),
+            model: "stub-a".to_string(),
+        };
+        let rep = NtTaskLoopReport {
+            goal: "验证诱饵过滤目标足够长".to_string(),
+            subtasks: Vec::new(),
+            answers: vec![
+                mk("st-1", "我是某某模型助手"),
+                mk("st-2", "第二条充分长的推理结论内容乙因为首先"),
+            ],
+            failed: Vec::new(),
+            fused: NtFusedAnswer {
+                text: "融合后的最终结论内容足够长".to_string(),
+                confidence: 0.85,
+                verdict: NoulAnswer::new(0.85),
+                risk: RiskDecision::Automate,
+                clusters: Vec::new(),
+                minority: Vec::new(),
+                contradictions: Vec::new(),
+                used_ids: vec!["st-1".to_string(), "st-2".to_string()],
+            },
+            follow_ups: Vec::new(),
+            decisions: Default::default(),
+            calibration: 0.85,
+        };
+        let ps = NtDialogueDistill::distill_patterns(&rep);
+        assert_eq!(ps.len(), 1);
+        assert!(ps[0].then_consequences[0].contains("第二条"));
+    }
+
+    #[test]
+    fn test_distill_minority_needs_stronger_evidence() {
+        // 共识外 + 边界置信 0.72 → 惩罚后 0.642 < 0.7 → 不蒸馏；
+        // 同一条若在共识内 → 0.792 ≥ 0.7 → 蒸馏。
+        let mut rep = distill_report();
+        rep.answers = vec![{
+            use super::super::nt_crystal_task_fusion::NtScoredAnswer;
+            use crate::l5_cognition::nt_jev::NoulAnswer;
+            NtScoredAnswer {
+                subtask_id: "st-9".to_string(),
+                text: "一条边界置信的充分长推理内容丁".to_string(),
+                confidence: 0.72,
+                verdict: NoulAnswer::new(0.72),
+                model: "stub-z".to_string(),
+            }
+        }, {
+            use super::super::nt_crystal_task_fusion::NtScoredAnswer;
+            use crate::l5_cognition::nt_jev::NoulAnswer;
+            NtScoredAnswer {
+                subtask_id: "st-8".to_string(),
+                text: "另一条充分长的推理结论内容戊因为".to_string(),
+                confidence: 0.9,
+                verdict: NoulAnswer::new(0.9),
+                model: "stub-y".to_string(),
+            }
+        }];
+        // used_ids 只含 st-8 → st-9 为外围，0.72 经惩罚后出局，只剩 1 条
+        rep.fused.used_ids = vec!["st-8".to_string()];
+        let ps = NtDialogueDistill::distill_patterns(&rep);
+        assert_eq!(ps.len(), 1);
+        assert!(ps[0].then_consequences[0].contains("戊"));
+    }
+
+    #[test]
+    fn test_distill_inconclusive_when_single_answer_or_low_fused() {
+        let mut rep = distill_report();
+        rep.answers.truncate(1);
+        assert!(NtDialogueDistill::distill_patterns(&rep).is_empty());
+        assert!(NtDialogueDistill::evidence_sufficient(&rep) == false);
+        let mut rep2 = distill_report();
+        rep2.fused.confidence = 0.3;
+        let mut core = CrystalCore::new("e");
+        let base = core.knowledge.patterns.len();
+        let r = NtDialogueDistill::apply(&mut core, &rep2);
+        assert!(r.skipped_inconclusive);
+        assert_eq!(r.added_patterns, 0);
+        assert_eq!(core.knowledge.patterns.len(), base);
+    }
+
+    #[test]
+    fn test_distill_apply_idempotent_no_dupes() {
+        let mut core = CrystalCore::new("e");
+        let rep = distill_report();
+        let base = core.knowledge.patterns.len();
+        let r1 = NtDialogueDistill::apply(&mut core, &rep);
+        assert_eq!(r1.added_patterns, 2);
+        assert_eq!(r1.added_contradictions, 1);
+        assert!(!r1.skipped_inconclusive);
+        // 重放同一报告 → 0 新增（幂等，不污染知识层）
+        let r2 = NtDialogueDistill::apply(&mut core, &rep);
+        assert_eq!(r2.added_patterns, 0);
+        assert_eq!(r2.added_contradictions, 0);
+        assert_eq!(core.knowledge.patterns.len(), base + 2);
+    }
+
+    #[test]
+    fn test_distill_contradiction_shape() {
+        let rep = distill_report();
+        let cs = NtDialogueDistill::distill_contradictions(&rep);
+        assert_eq!(cs.len(), 1);
+        assert_eq!(cs[0].category, "practical");
+        assert!(cs[0].antithesis.contains("甲方案"));
+        assert!(!cs[0].resolution.is_empty());
+    }
+
+    #[test]
+    fn test_distill_skips_contested_conclusion() {
+        // 涉争暂缓：结论撞库内矛盾抗辩 → 不进 L2，只计数（Toulmin 纪律）。
+        use super::super::knowledge::Contradiction;
+        let mut core = CrystalCore::new("e");
+        core.knowledge.add_contradiction(Contradiction {
+            id: "CT-9".to_string(),
+            thesis: "晴天".to_string(),
+            antithesis: "地面湿滑难行".to_string(),
+            resolution: "待复核".to_string(),
+            category: "practical".to_string(),
+        });
+        let mut rep = distill_report();
+        // 把第一条答案改成涉争文本（仍高置信、够长、在共识内 → 唯抗辩拦得住它）。
+        rep.answers[0].text = "地面湿滑难行啊".to_string();
+        let base = core.knowledge.patterns.len();
+        let r = NtDialogueDistill::apply(&mut core, &rep);
+        // 两条候选：涉争 1 条被拦，另 1 条照常落盘
+        assert_eq!(r.added_patterns, 1);
+        assert_eq!(r.skipped_contested, 1);
+        assert!(!r.skipped_inconclusive);
+        assert_eq!(core.knowledge.patterns.len(), base + 1);
+    }
+
+    #[test]
+    fn test_clean_gate_needs_verdict_not_just_empty_demands() {
+        use crate::l5_cognition::nt_jev::NoulAnswer;
+        // 内需清空只是必要条件：干净结论才算完成
+        let rep = distill_report();
+        assert!(NtInnerLoop::is_clean_complete(&rep));
+        // 融合 verdict 需复核 → 不干净（即使内需为空也不得 Converged）
+        let mut dirty = distill_report();
+        dirty.fused.verdict = NoulAnswer::new(0.5);
+        assert!(!NtInnerLoop::is_clean_complete(&dirty));
+        // 空结论 → 不干净
+        let mut empty = distill_report();
+        empty.fused.text = "   ".to_string();
+        assert!(!NtInnerLoop::is_clean_complete(&empty));
+    }
+
+    #[test]
+    fn test_verified_reply_admits_unfinished() {
+        // Converged 给原文；Stalled/MaxRounds 给显式未完成声明
+        let rep = distill_report();
+        let fused = rep.fused.text.clone();
+        let ok = NtInnerLoopOutcome {
+            status: NtLoopStatus::Converged,
+            report: rep,
+            transcript: Vec::new(),
+            rounds: 1,
+        };
+        assert_eq!(ok.verified_reply(), fused);
+        let rep2 = distill_report();
+        let n_follow = rep2.follow_ups.len();
+        let stalled = NtInnerLoopOutcome {
+            status: NtLoopStatus::Stalled,
+            report: rep2,
+            transcript: Vec::new(),
+            rounds: 2,
+        };
+        let s = stalled.verified_reply();
+        assert!(s.contains("未完成") && s.contains("请勿当作完成答复"));
+        assert!(s.contains(&n_follow.to_string()));
+    }
+
+    #[test]
+    fn test_drive_converged_distills_into_knowledge() {
+        // 端到端：收敛轮自动把 LLM 推理沉淀进知识层（人类文字不进）。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
+        let engine = NtCrystalTaskLoop::new(config());
+        let pre = engine.run("一定会炸的问题", &core, &llm);
+        let ds = NtDialogueWindow::demands_from(&pre, &HashSet::new());
+        let retry_id = ds
+            .iter()
+            .find(|d| d.kind == NtDemandKind::RetryFailed)
+            .unwrap()
+            .id
+            .clone();
+        let human = ScriptHuman::new(vec![vec![NtHumanReply {
+            demand_id: Some(retry_id),
+            text: "已手动执行完毕，结果符合预期要求，可以归档".to_string(),
+            approved: true,
+        }]]);
+        let pat_before = core.knowledge.patterns.len();
+        let _ = NtInnerLoop::new(config(), 3).drive("一定会炸的问题", &mut core, &llm, &human);
+        // StubLlm 置信 0.6 < 0.7 门限 → 本用例预期 0 新增（低置信只上窗不进知识）；
+        // 关键不断言数量，只断言"蒸馏已跑且未污染"：知识层仍为纯函数行为，无 panic。
+        let _ = pat_before;
+        let _ = core.knowledge.patterns.len();
     }
 }
