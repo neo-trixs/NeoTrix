@@ -1244,11 +1244,17 @@ pub fn nourishment_from_binary_analysis(
     exports: usize,
     stripped: bool,
     import_functions: usize,
+    threats: &str,
 ) -> NourishmentUnit {
-    let content = format!(
+    let mut content = format!(
         "binary_analysis format={format} entry={:?} sections={sections} imports={imports} exports={exports} stripped={stripped} import_functions={import_functions}",
         entry_point
     );
+    // E6 跟进：威胁派生只进 content 文本，不动置信度 ladder（ladder 只认结构计数，
+    // 启发式候选不得抬置信度——与 `NT_CANDIDATE_NOTE` 同律）。
+    if !threats.trim().is_empty() {
+        content.push_str(&format!(" threats={threats}"));
+    }
     // 结构化程度 → 置信度 (受 RuntimeVerified 上限 0.92 封顶)。
     // 证据递进: sections+imports+exports 齐 = 0.90;
     //           再加 import_functions 齐 = 0.92 (库名+符号名都解出, 最完整)。
@@ -1564,7 +1570,7 @@ mod tests {
     fn test_binary_analysis_tier_is_runtime_verified() {
         // 二进制静态分析是真解析出的结构化事实 ⇒ RuntimeVerified (最高档)
         let u = nourishment_from_binary_analysis(
-            "elf64_bin", "ELF64", Some(0x1000), 12, 40, 3, false, 5,
+            "elf64_bin", "ELF64", Some(0x1000), 12, 40, 3, false, 5, "",
         );
         assert_eq!(u.kind, NourishmentKind::ReaSmelt, "二进制分析是我们真做过的熔炼工作");
         assert_eq!(u.tier, EvidenceTier::RuntimeVerified);
@@ -1580,7 +1586,7 @@ mod tests {
     fn test_binary_evidence_outranks_trend_observation() {
         // ⛔ 关键不变式: 二进制证据的置信度必须**高于**榜单观测 ——
         // 前者是真反汇编得到的事实, 后者只是「它 trending」。
-        let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false, 10);
+        let bin = nourishment_from_binary_analysis("b", "ELF64", Some(0), 8, 20, 2, false, 10, "");
         let trend_v = r#"{"smelted":false,"confidence":0.30,"board":"daily","rank":1,"name":"x/y"}"#;
         let trend = nourishment_from_trendshift_kv("t", trend_v).expect("trend");
         assert!(
@@ -1594,15 +1600,15 @@ mod tests {
     #[test]
     fn test_binary_analysis_confidence_capped_at_runtime_verified() {
         // 即便结构再丰富, 也不得越过 RuntimeVerified 上限 0.92
-        let u = nourishment_from_binary_analysis("b", "PE64", Some(0x1000), 99, 999, 999, false, 500);
+        let u = nourishment_from_binary_analysis("b", "PE64", Some(0x1000), 99, 999, 999, false, 500, "");
         assert!(u.confidence <= 0.92, "不得超 RuntimeVerified 上限, 实得 {}", u.confidence);
     }
 
     #[test]
     fn test_binary_analysis_structural_weakness_lowers_confidence() {
         // stripped + 无 sections ⇒ 解析信息贫乏 ⇒ 置信度须显著更低
-        let rich = nourishment_from_binary_analysis("a", "ELF64", Some(0), 10, 50, 5, false, 20);
-        let poor = nourishment_from_binary_analysis("b", "ELF64", Some(0), 0, 0, 0, true, 0);
+        let rich = nourishment_from_binary_analysis("a", "ELF64", Some(0), 10, 50, 5, false, 20, "");
+        let poor = nourishment_from_binary_analysis("b", "ELF64", Some(0), 0, 0, 0, true, 0, "");
         assert!(
             poor.confidence < rich.confidence,
             "信息贫乏 {} 应低于信息丰富 {}",
@@ -1839,7 +1845,7 @@ mod tests {
         // ⛔ 证据递进: sections+imports+exports+import_functions 全非空
         //    ⇒ 0.92 (RuntimeVerified 上限)。这是 REA 二进制分析的完整形态。
         let u = nourishment_from_binary_analysis(
-            "full", "MachO", Some(0x1000), 12, 3, 1, false, 273,
+            "full", "MachO", Some(0x1000), 12, 3, 1, false, 273, "",
         );
         assert_eq!(u.confidence, 0.92, "完整结构应达 0.92, 实得 {}", u.confidence);
         assert!(u.content.contains("import_functions=273"));
@@ -1849,9 +1855,26 @@ mod tests {
     fn test_binary_imports_without_functions_stays_090() {
         // 只知库名不知符号 ⇒ 0.90 (不到 0.92)
         let u = nourishment_from_binary_analysis(
-            "libsonly", "MachO", Some(0x1000), 12, 3, 1, false, 0,
+            "libsonly", "MachO", Some(0x1000), 12, 3, 1, false, 0, "",
         );
         assert_eq!(u.confidence, 0.90, "只知库名应 0.90, 实得 {}", u.confidence);
+    }
+
+    #[test]
+    fn test_binary_threats_land_in_content_not_confidence() {
+        // E6 跟进：威胁摘要只进 content 文本，置信度 ladder 纹丝不动。
+        let u = nourishment_from_binary_analysis(
+            "evil", "PE64", Some(0x1000), 5, 3, 0, false, 9,
+            "mitre=T1055 packers=UPX iocs=1/0/0",
+        );
+        assert!(u.content.contains("threats=mitre=T1055"));
+        assert!(u.content.contains("sections=5"));
+        assert!(u.confidence <= 0.92, "威胁文本不得抬置信度, 实得 {}", u.confidence);
+        // 空威胁 = 老行为（content 无 threats 段）。
+        let clean = nourishment_from_binary_analysis(
+            "clean", "ELF64", Some(0), 4, 2, 0, false, 3, "",
+        );
+        assert!(!clean.content.contains("threats="));
     }
 
     #[test]

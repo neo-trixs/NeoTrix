@@ -358,6 +358,8 @@ pub enum NtSlash {
     /// E7 旁问：只记录到显示实录，不进任何会话历史（arm 无 store 句柄，
     /// 结构上不可能污染）。模型旁路待接线。
     Btw,
+    Checkpoint,
+    Resume,
     Unknown,
 }
 
@@ -374,6 +376,8 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/quit" | "/exit" => NtSlash::Quit,
         "/clear" => NtSlash::Clear,
         "/btw" => NtSlash::Btw,
+        "/checkpoint" => NtSlash::Checkpoint,
+        "/resume" => NtSlash::Resume,
         _ => NtSlash::Unknown,
     }
 }
@@ -757,8 +761,40 @@ fn app_key(
     false
 }
 
+/// 检查点默认路径（`~/.neotrix/tui_checkpoint.json`；家目录不可用回退 temp）。
+/// 路径选择 itself 是产品决策（C1）：固定家目录子路径，不读环境变量
+/// （进程级 env 在多线程测试下竞态；调用方要换路径请调 `*_at` 变体）。
+fn default_checkpoint_path() -> std::path::PathBuf {
+    let base = dirs::home_dir().unwrap_or_else(std::env::temp_dir);
+    base.join(".neotrix").join("tui_checkpoint.json")
+}
+
+/// 存检查点：父目录自动建；失败返回 Err（调用方如实报实录，不吞错）。
+fn save_checkpoint_to(state: &NtTuiState, path: &std::path::Path) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("建检查点目录失败: {e}"))?;
+        }
+    }
+    let text =
+        serde_json::to_string_pretty(state).map_err(|e| format!("序列化检查点失败: {e}"))?;
+    std::fs::write(path, text).map_err(|e| format!("写检查点失败: {e}"))?;
+    Ok(())
+}
+
+/// 读检查点：文件缺席/损坏一律 Err（调用方提示，不崩溃）。
+fn load_checkpoint_from(path: &std::path::Path) -> Result<NtTuiState, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("读检查点失败: {e}"))?;
+    serde_json::from_str(&text).map_err(|e| format!("解析检查点失败: {e}"))
+}
+
 /// 斜杠分发（返回 true = 退出）。未知命令记实录一行，不打断。
 fn app_slash(app: &mut NtTuiApp) -> bool {
+    app_slash_at(app, &default_checkpoint_path())
+}
+
+/// 同上，检查点路径可注入（单测用 temp 路径，不碰家目录）。
+fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
     let line = app.state.input.trim().to_string();
     app.state.input.clear();
     app.state.cursor = 0;
@@ -800,6 +836,32 @@ fn app_slash(app: &mut NtTuiApp) -> bool {
                 app.state.transcript.push("用法：/btw <问题>".to_string());
             } else {
                 app.state.transcript.push(format!("[旁问] {q}"));
+            }
+            false
+        }
+        NtSlash::Checkpoint => {
+            match save_checkpoint_to(&app.state, path) {
+                Ok(()) => app
+                    .state
+                    .transcript
+                    .push(format!("检查点已存：{}", path.display())),
+                Err(e) => app.state.transcript.push(format!("存检查点失败：{e}")),
+            }
+            false
+        }
+        NtSlash::Resume => {
+            // REPLACE 语义（C1 裁决）：当前状态整体换成检查点，但池模型候选用
+            // fresh 注入（模型集合会变，陈旧候选不如不要）。如实记实录一行。
+            match load_checkpoint_from(path) {
+                Ok(restored) => {
+                    let pool_models = std::mem::take(&mut app.state.pool_models);
+                    app.state = restored;
+                    app.state.pool_models = pool_models;
+                    app.state
+                        .transcript
+                        .push("已从检查点恢复（当前状态已替换；工作区以实际现状为准）".to_string());
+                }
+                Err(e) => app.state.transcript.push(format!("恢复检查点失败：{e}")),
             }
             false
         }
@@ -1103,7 +1165,7 @@ fn render_status_app(
 /// `test_help_covers_all_slash_variants`）。
 /// 抽离原因与 `picker_window` 同：`ratatui::Frame` 不好构造，文案必须可单测
 /// （codex#53839 类 UI 漂移：文案漏了，命令却活着）。
-fn help_lines() -> [&'static str; 7] {
+fn help_lines() -> [&'static str; 8] {
     [
         "键位（v2 事件驱动）：",
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
@@ -1111,6 +1173,7 @@ fn help_lines() -> [&'static str; 7] {
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2 侧栏 · Alt+P 选模型 · Ctrl+Q 退出",
         "  /help /pool /model /quit /exit /clear /btw · 鼠标滚轮滚动",
         "  /btw <问题> 旁问只进实录，不污染历史",
+        "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
 }
@@ -1216,6 +1279,8 @@ mod tests {
         // E7：/btw 识别；/btwfoo 不得误判（前缀碰撞）
         assert_eq!(dispatch_slash("/btw 旁问什么"), NtSlash::Btw);
         assert_eq!(dispatch_slash("/btw"), NtSlash::Btw);
+        assert_eq!(dispatch_slash("/checkpoint"), NtSlash::Checkpoint);
+        assert_eq!(dispatch_slash("/resume"), NtSlash::Resume);
         assert_eq!(dispatch_slash("/btwfoo"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("/nope"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("plain"), NtSlash::Unknown);
@@ -1228,10 +1293,10 @@ mod tests {
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
-        assert_eq!(help_lines().len(), 7);
+        assert_eq!(help_lines().len(), 8);
     }
 
     #[test]
@@ -1526,6 +1591,50 @@ mod tests {
         let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
         assert!(!quit);
         assert!(app.state.transcript.iter().any(|l| l.contains("未知命令")));
+    }
+
+    fn ckpt_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("nt_tui_ckpt_{}_{}", std::process::id(), tag));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn test_checkpoint_resume_roundtrip() {
+        // C1：存→改→恢复，原文回来；池模型用 fresh（当前值保留，不取文件里旧的）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec!["m1".to_string()]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.transcript.push("t1".to_string());
+        let dir = ckpt_dir("roundtrip");
+        let path = dir.join("ckpt.json");
+        app.state.input = "/checkpoint".to_string();
+        assert!(!app_slash_at(&mut app, &path));
+        assert!(path.exists());
+        app.state.transcript.clear();
+        app.state.pool_models = Vec::new();
+        app.state.input = "/resume".to_string();
+        assert!(!app_slash_at(&mut app, &path));
+        assert!(app.state.transcript.iter().any(|l| l.contains("t1")));
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("实际现状")),
+            "恢复确认必须声明 transcript 非磁盘权威（Codex resume 教训）"
+        );
+        assert!(
+            app.state.pool_models.is_empty(),
+            "恢复不得用文件里陈旧的池模型"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_resume_missing_file_hints_not_crash() {
+        // 缺席文件如实提示，不崩溃，不断轮。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let path = ckpt_dir("missing").join("nope.json");
+        app.state.input = "/resume".to_string();
+        assert!(!app_slash_at(&mut app, &path));
+        assert!(app.state.transcript.iter().any(|l| l.contains("恢复检查点失败")));
     }
 
     /// 脚本问答桩：成功时按块流式吐出，回调 false 即取消错。

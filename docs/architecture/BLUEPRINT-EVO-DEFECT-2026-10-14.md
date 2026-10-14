@@ -86,6 +86,29 @@
 | B1/B2/R动词 | 已提交（`5e3b65246`），当时全绿；现因 HEAD 红不可复验 | 提交时证据有效（bridge 10/10、neobot 1008/0） |
 | 待他窗 | dialogue 落子 → R1/C1/v1-help 原样提交；HEAD 转绿 → headless 测试补跑 | 本文件届时追加 §9 关闭项 |
 
+## §10 晶体核心蓝图补齐（2026-10-14）
+
+> 接 §1–§6（内核通用），本节只写 crystal-core 特有（`l5_cognition/nt_crystal_core/`，
+> 54 文件：内核 14 + plugins 30 + 门面/测试）。开码接地，非转述。
+
+| 域 | 现状（file:line 级） | 吸收映射 | 缺口/建议 |
+|---|---|---|---|
+| 四层本体 | `mod.rs:11-23` 身份/知识/经验/进化四模块 + `CrystalCore` 四合一（194） | — | 无 |
+| 原子存档 | `save()` tmp+rename（pid+seq 防抢）+ 代际轮转 5 代 + `.bak` legacy；`load()` 逐级回退 | 与 RemoveMacAI journaled-undo 同律（先记旧再写） | 无 |
+| 插件契约 | `plugins/nt_plugin.rs` 12 维 trait（能力/分组/apex/配方/溯源/投机/裁切/契约/扇出/配额）+ Registry（登记/配额台账/溯源缺口/组合闭包/投机门）+ `register_all` 30 插件 + fail-closed 全链 | Billy/GPT-5 式“能力声明必须可调用”即其 `capabilities` 条款 | 配额零外部消费者（27 命中全在 nt_plugin.rs 内）→ P1：名录非电网，调 dispatch spine 还是 charter，需主裁决 |
+| 驱动循环 | `NtInnerLoop` 无状态（config+max_rounds）；`drive_with_sink` 内 `resolved: HashSet` 轮内有效，返回即丢；`verified_reply` 学科（Converged 给融合，Stalled 给显式未完成声明） | R1 接其消费的 replies；C1 只覆盖 UI 侧 | **AB-CRY-2**：`resolved` 进 `NtInnerLoopOutcome`（3 构造点 + 2 测试构造点），resume 免重问——spec 已齐，文件正被他窗编辑，10 分钟规则下不动 |
+| 威胁养料 | `nourishment_from_binary_analysis`（计数→文本→置信 ladder，0.92 封顶） | E6 mitig→`threats` 段跟进（本轮已关，只进文本不动 ladder） | 关 |
+| JEV/校准/eval | `nt_jev*`、`nt_eval_loop` 在位，R1 消费方 6 处 | 未动（超出本批接地半径） | 不动 |
+
+## §11 本轮执行记录（2026-10-14 晚-2）
+
+| ID | 结论 |
+|---|---|
+| R1/C1/v1-help/headless/threats | 全可提交（hunk 逐文件确认为本人；`nt_crystal_dialogue.rs` 已干净——他窗 distill 落子时带走了我的 derives，但该文件**此刻正被编辑**，resolved-IDs 不碰） |
+| 配额 | 零消费者实锤（27 命中单文件），P1 设计项：register 名录语义下配额无执行点 |
+| B1-doctor 触发面 | 仍缺产品入口（沿用 §9 结论） |
+| HEAD 红 | `star_atlas` 未跟踪半成品 + 他窗 trait 失配曾致 test 靶红；以 `check --lib` 绿 + 独立 crate 实测为准推进 |
+
 ## §9 同步搜索落点 + 本轮执行（2026-10-14 晚）
 
 > 三路搜索（MCP 漂移 / 审批 TTL / TUI 恢复）与生态共识对照，取可执行子集。

@@ -47,6 +47,7 @@ use ratatui::{
 // ============================================================================
 
 /// TUI 会话状态。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtTuiState {
     pub goal: String,
     pub fused_line: String,
@@ -74,6 +75,7 @@ pub struct NtTuiState {
 }
 
 /// 模型选择器状态（opencode F2 式模糊单）。
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtPicker {
     pub filter: String,
     pub cursor: usize,
@@ -787,15 +789,24 @@ fn render_picker(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &Nt
     f.render_widget(list, popup);
 }
 
+/// v1 帮助文案（纯函数；`render_help` 只做渲染）。
+/// v1 回路（`NtTuiHuman::prompt`）**没有斜杠层**：输入只进 `apply_key` 状态机
+/// 与行协议解析。此表只许出现 v1 真实现的东西（`?`、`/help`、`.` 与行协议），`/pool /model /quit` 等 v2 命令在此无效，
+/// 写进来就是假广告（2026-10-14 实测：v1 help 曾宣称它们）。
+/// 契约见 `test_help_v1_matches_implemented_set`。
+fn help_lines_v1() -> [&'static str; 6] {
+    [
+        "键位（借鉴 Claude Code / opencode）：",
+        "  Enter 提交行 · 空回/Esc 结束本轮 · Ctrl+C/D 结束",
+        "  Up/Down 历史（多行时行内移动）· ←/→/Home/End 光标 · Ctrl+J 换行",
+        "  Ctrl+S 暂存/取回 · Ctrl+O 详情 · F2 侧栏 · Alt+P/F2选模型",
+        "  ? 空输入帮助 · /help 切换本层 · . 结束",
+        "行协议：<id>: 文字批准 · <id>! 文字驳回 · ok/no <id>",
+    ]
+}
+
 fn render_help(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
-    let text = vec![
-        Line::from("键位（借鉴 Claude Code / opencode）："),
-        Line::from("  Enter 提交行 · 空回/Esc 结束本轮 · Ctrl+C/D 结束"),
-        Line::from("  Up/Down 历史（多行时行内移动）· ←/→/Home/End 光标 · Ctrl+J 换行"),
-        Line::from("  Ctrl+S 暂存/取回 · Ctrl+O 详情 · F2 侧栏 · Alt+P/F2选模型"),
-        Line::from("  ? 空输入帮助 · /help 切换本层 · . 结束 · /pool /model /quit"),
-        Line::from("行协议：<id>: 文字批准 · <id>! 文字驳回 · ok/no <id>"),
-    ];
+    let text: Vec<Line> = help_lines_v1().iter().map(|s| Line::from(*s)).collect();
     let p = Paragraph::new(text)
         .block(Block::default().borders(Borders::ALL).title(" 帮助 "))
         .wrap(Wrap { trim: true });
@@ -807,6 +818,23 @@ mod tests {
     use super::*;
     // 2026-10-03 跨域错位收敛（函数内 use，与顶部 import 同一根因）
     use crate::l1_action::nt_action_facade::NtDemandKind;
+
+    #[test]
+    fn test_help_v1_matches_implemented_set() {
+        // v1 回路无斜杠层：文案只许出现 v1 真实现的东西；
+        // `/pool /model /quit /clear /btw /checkpoint /resume` 在此无效，
+        // 出现即假广告（2026-10-14 实测抓回）。
+        let text = help_lines_v1().join("\n");
+        for token in ["?", "/help", ".", "ok/no"] {
+            assert!(text.contains(token), "v1 help 漏了 {token}");
+        }
+        for bad in ["/pool", "/model", "/quit", "/clear", "/btw", "/checkpoint", "/resume"] {
+            assert!(
+                !text.contains(bad),
+                "v1 help 不得宣称未实现的 {bad}"
+            );
+        }
+    }
 
     fn demand(id: &str) -> NtDemand {
         NtDemand {

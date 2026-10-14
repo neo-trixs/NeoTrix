@@ -183,6 +183,41 @@ fn main() {
 
         let total_fns: usize =
             analysis.imports.iter().map(|i| i.functions.len()).sum();
+        // E6 跟进：威胁派生进养料文本（有界：前 5 technique + packer 名 + 三类计数；
+        // 全空即 ""，与无威胁老行为一致）。只进 content，不动置信度。
+        let mut techniques: Vec<String> = analysis
+            .mitre_hits()
+            .iter()
+            .take(5)
+            .map(|h| h.technique_id.clone())
+            .collect();
+        techniques.sort();
+        techniques.dedup();
+        let mut packer_names: Vec<String> = analysis
+            .packer_signals()
+            .iter()
+            .map(|p| p.name.clone())
+            .collect();
+        packer_names.sort();
+        packer_names.dedup();
+        let iocs = analysis.extract_iocs();
+        let threats = if techniques.is_empty()
+            && packer_names.is_empty()
+            && iocs.urls.is_empty()
+            && iocs.ips.is_empty()
+            && iocs.emails.is_empty()
+        {
+            String::new()
+        } else {
+            format!(
+                "mitre={} packers={} iocs={}/{}/{}",
+                techniques.join(","),
+                packer_names.join(","),
+                iocs.urls.len(),
+                iocs.ips.len(),
+                iocs.emails.len()
+            )
+        };
         let unit = nourishment_from_binary_analysis(
             &id,
             &format!("{:?}", analysis.header.format),
@@ -192,6 +227,7 @@ fn main() {
             analysis.exports.len(),
             stripped,
             total_fns,
+            &threats,
         );
 
         println!(

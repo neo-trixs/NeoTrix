@@ -120,6 +120,40 @@ pub(crate) async fn run_headless(
     }
 }
 
+/// headless 帮助文案（纯函数；调用方只做打印，文案契约见文件尾测试）。
+/// C2 同类：已实现命令（`/hooks`、`/path`）曾漏出文案——增命令必须同步加行。
+fn headless_help_lines() -> Vec<&'static str> {
+    vec![
+        "NeoTrix V2 Commands (headless mode):",
+        "  /help /h       - Show this help",
+        "  /status        - Show silicon self status + archive",
+        "  /think         - Run silicon self reflection cycle",
+        "  /evo           - Show full evolution state (motivation + cognitive health)",
+        "  /stats /s      - Show brain statistics",
+        "  /save          - Save brain state",
+        "  /absorb        - Absorb knowledge sources",
+        "  /evolve        - Run SEAL self-evolution loop",
+        "  /skills list   - List loaded skills",
+        "  /skills search <q> [scope] - Search skills (misses are recorded)",
+        "  /skills gaps [n] - Top unfilled capability requests",
+        "  /skills ecc <id> - Load skill from ECC community",
+        "  /mem           - Show memory stats",
+        "  /cortex        - Show cortex report (7维知识链)",
+        "  /recall <q>    - Cortex联想检索",
+        "  /chain <cat>   - 维度链查询 (时间链/文明链/科技链/...)",
+        "  /mine          - Run KnowledgeMiner (git clone repos)",
+        "  /proxy         - Show proxy connectivity status",
+        "  /goal          - 24/7 autonomous goal pursuit (start/status/pause/resume/clear)",
+        "  /avatar        - Avatar management (list/create/status/harvest/evolve)",
+        "  /workflow      - Workflow orchestration (list/demo/run)",
+        "  /mcp           - MCP tool registry (list/status/register/search)",
+        "  /hooks         - List registered hooks",
+        "  /path          - Show hexagram trajectory path",
+        "  /exit /q       - Exit and save",
+        "  <text>         - Intent-routed: recall/absorb/mem auto-dispatch (≥0.8 conf), else reason",
+    ]
+}
+
 async fn handle_command_headless(
     input: &str,
     brain: &mut SelfIteratingBrain,
@@ -146,35 +180,9 @@ async fn handle_command_headless(
 
     match cmd.as_str() {
         "/help" | "/h" => {
-            println!("NeoTrix V2 Commands (headless mode):");
-            println!("  /help /h       - Show this help");
-            println!("  /status        - Show silicon self status + archive");
-            println!("  /think         - Run silicon self reflection cycle");
-            println!(
-                "  /evo           - Show full evolution state (motivation + cognitive health)"
-            );
-            println!("  /stats /s      - Show brain statistics");
-            println!("  /save          - Save brain state");
-            println!("  /absorb        - Absorb knowledge sources");
-            println!("  /evolve        - Run SEAL self-evolution loop");
-            println!("  /skills list   - List loaded skills");
-            println!("  /skills search <q> [scope] - Search skills (misses are recorded)");
-            println!("  /skills gaps [n] - Top unfilled capability requests");
-            println!("  /skills ecc <id> - Load skill from ECC community");
-            println!("  /mem           - Show memory stats");
-            println!("  /cortex        - Show cortex report (7维知识链)");
-            println!("  /recall <q>    - Cortex联想检索");
-            println!("  /chain <cat>   - 维度链查询 (时间链/文明链/科技链/...)");
-            println!("  /mine          - Run KnowledgeMiner (git clone repos)");
-            println!("  /proxy         - Show proxy connectivity status");
-            println!(
-                "  /goal          - 24/7 autonomous goal pursuit (start/status/pause/resume/clear)"
-            );
-            println!("  /avatar        - Avatar management (list/create/status/harvest/evolve)");
-            println!("  /workflow      - Workflow orchestration (list/demo/run)");
-            println!("  /mcp           - MCP tool registry (list/status/register/search)");
-            println!("  /exit /q       - Exit and save");
-            println!("  <text>         - Intent-routed: recall/absorb/mem auto-dispatch (≥0.8 conf), else reason");
+            for line in headless_help_lines() {
+                println!("{line}");
+            }
         }
         "/status" => {
             let mut bridge = neotrix::l5_cognition::nt_mind::nt_mind::reason::thinking_bridge::ThinkingBridge::new(".");
@@ -969,4 +977,24 @@ async fn handle_command_headless(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_headless_help_covers_implemented_commands() {
+        // C2 同类：文案必须覆盖已实现命令；`/hooks`、`/path` 曾漏出（2026-10-14 实测）。
+        // 行数钉死：增命令必须同步加行（有意识更新，而非静默漂移）。
+        let text = headless_help_lines().join("\n");
+        for token in [
+            "/help", "/status", "/think", "/evo", "/stats", "/save", "/absorb", "/evolve",
+            "/skills", "/mem", "/cortex", "/recall", "/chain", "/mine", "/proxy", "/goal",
+            "/avatar", "/workflow", "/mcp", "/hooks", "/path", "/exit",
+        ] {
+            assert!(text.contains(token), "headless help 漏了 {token}");
+        }
+        assert_eq!(headless_help_lines().len(), 27);
+    }
 }
