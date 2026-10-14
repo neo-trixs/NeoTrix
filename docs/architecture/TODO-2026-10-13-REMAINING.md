@@ -84,7 +84,9 @@
 -  blocked：需中继验证预算；`nt_agent.rs` 我方刚提交，需凉。
 - 判据：中继真轮去重行可见 + 成本对比。
 
-### T8. U3/U4 ⏸ 等 lib 绿（diff 已写，未提交；2026-10-14 复查仍红，同四处）
+### T8. U3/U4 ✅ 全闭环（`657f67509` 验证交 + 改名 `d538588fe` 已含迁移）
+- lib 绿后 bin 27 绿 + 双变异 + 沙箱三路径；改名时 U3/U4 代码随文件同迁，
+  另修一次 label 诚实化（变异覆盖）。本项关闭。
 - U3：resolve 翻转（json 主）+ set_preset 改 json 合并（坏文件拒绝覆盖，他人文件不重建）+ 旧 repair 测试反转 + merge 保持测试 + display 加 effective 行。
 - U4：Doctor 主名改 `env`（`doctor` 留可见别名过渡）+ 输出头同步。
 - 阻塞：`neotrix` lib 他窗 credit WIP 四处 E0063（`nt_dispatcher_core.rs:756` + `nt_reason_entry.rs:51/105/121`），bin 测编不过。只报不碰；绿后跑 `cargo test -p neotrix --bin neocli` + 沙箱三路径再交。
@@ -128,13 +130,13 @@
 
 ### 决策简报（把"等什么"压成选择题，勾一个即开工）
 
-1. **社区 triage 口径**：A. 沿用 skill vetting 门（静态扫描、确定性、可审计，SKILL.md P6 既有）做社区提交准入线；B. 另立人工评审。推荐 A（门现成；人工无编制定级标准会漂）。要的：勾 A/B。
-2. **P0-4 对方回音**：对齐包 `1530b30b1` 已发未回。A. 48h 未回即按我方包单飞；B. 继续等。要的：勾 A/B 或给 deadline。
-3. **spike verdict 标准**：建议三段门——①二进制健康（已证：存活/干净 kill/零错文）；②显示点亮（有屏机跑一次 `ping`+`get_surfaces`）；③更新签名（core 绿 + publisher keypair 进 keyvault + `tauri.conf.json` 加 updater 段）。要的：认三段或删段。
-4. **一手 key / 自建端点**：中继抖 + 小模型 tool-loop 病理（T7 轮烧 17k 不收尾）。A. 一手 key（crystal.toml 同管道纪律）；B. 自建端点（工程周）。推荐 A 先行。要的：key 或批 B。
+1. **社区 triage 口径**：用户批 A——沿用 skill vetting 门做准入线（静态扫描确定性可审计）。落字即执行，后续社区提交按此门。
+2. **P0-4 对方回音**：用户批 A——48h 时钟自本提交起（2026-10-14 ~10:40 UTC+8），到期未回按我方包单飞。
+3. **spike verdict 标准**：用户认三段门（①二进制健康已证 ②显示点亮待屏 ③更新签名待 core 绿+keypair+配置）。判据冻结。
+4. **一手 key / 自建端点**：用户批 A 先行——等 key 到（crystal.toml 同管道纪律）；B 自建端点暂不立项。
 5. **T5/T6 skill 确认**：仓内无痕（plugins/skills 无相关、external-absorption 本检出不存在）。要的：指位置或贴内容。
 6. **改名**：neocli→neocode ✅ `d538588fe`（二进制+crate+标识符+兼容三件套）。
-7. **bash 默认问 + Ask 三态**：opencode 吸收项，行为翻转。串联依赖不可反（Ask 先存在再翻默认，反之 CI 悬挂）。要的：批改则开工，否则维持现状。
+7. **bash 默认问 + Ask 三态**：用户已批 ✅ `c55cd15f2`（Ask 先存在+默认已翻一次做对；串联依赖关闭）。
 
 ## 他窗 WIP（不动，只盯）
 

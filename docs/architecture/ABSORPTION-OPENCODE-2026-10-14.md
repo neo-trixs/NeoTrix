@@ -107,3 +107,14 @@ Ask 消费者即 headless ask→deny + G3 复活。顺序不可反（先翻默�
    verifier 才能告警（与 Qu1cksc0pe 自身"candidates, not confirmed"纪律一致）。
 4. **共享工作树**：`git status --porcelain` 766 条他窗改动，本批只碰 5 个 `.rs` 文件
    （`git diff --shortstat` 确认 755 insertions / 5 deletions 全在本批）。
+
+## §6 决策项⑦落地（2026-10-14，用户已批）
+
+`PolicyDecision::Ask{rule,reason}` + bash 默认问 + headless 按拒（审计 rule 透保真）。
+allowlist 只读 argv0 九个 + 无元字符 + `>` 仅工作区相对目标（H-B 写门第二道锁）。
+输出文案避 antibody 失败词；Enforce 非放行即整轮 Blocked 既有语义不变。
+
+旧测试 4 处跟判（Allow→Allow|Ask，意图不误杀不变）；ToolFarm 时延归 harness
+（`sleep` 工具⑦后走 Ask）；守门：gate 新 regime + Ask 端到端（1 跳停轮不断言 Done）。
+验证：三变异见红（摘默认问/allowlist 恒真/文案含 denied）；全量 996+3 他窗红。
+串联依赖关闭：Ask 先存在（本提交），默认已翻（本提交）—— 顺序一次做对。
