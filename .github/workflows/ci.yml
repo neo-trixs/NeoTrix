@@ -205,6 +205,14 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # 2026-10-14 接 T0 烟（EVOLUTION-ARCH H1）：nextest 分层四档的快信号。
+      # 为什么放全量 baseline 之前：T0 约秒级（25 个 nt_plugin），先把
+      # "是不是连烟都冒不出来"摆出来，再付全量 13.4k 的链接+执行代价。
+      # T1/T2 分片与 --strict 基线纪律见 Makefile t1/t2-shard 与 .config/nextest.toml。
+      - name: Install cargo-nextest (test tier runner)
+        run: cargo install cargo-nextest --locked
+      - name: "T0 smoke (nt_plugin, seconds; see Makefile t0)"
+        run: cargo nextest run -P t0 -p neotrix --lib nt_plugin
       # Reports the standing test failures as a countable ledger instead of a
       # bare red line. STRICT as of 2026-09-28: this was advisory because the
       # ledger held 3 failures and a historically flaky filesystem-backed test

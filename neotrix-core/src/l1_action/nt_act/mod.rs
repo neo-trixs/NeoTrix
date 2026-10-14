@@ -29,7 +29,7 @@ pub mod tool_contract;
 pub mod acp_protocol;
 
 // Provider abstraction for model-agnostic LLM routing
-pub mod provider_abstraction;
+pub mod plugins;
 
 // Voice commands
 pub mod nt_act_voice;

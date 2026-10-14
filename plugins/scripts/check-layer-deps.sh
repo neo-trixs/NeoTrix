@@ -216,7 +216,7 @@ if [ ! -f "$BASELINE" ]; then
   mkdir -p "$(dirname "$BASELINE")"
   : > "$BASELINE"
 fi
-BASE_N=$(grep -c . "$BASELINE" 2>/dev/null || echo 0)
+BASE_N=$(grep -c . "$BASELINE" 2>/dev/null || true)
 BASE_N=${BASE_N:-0}
 
 if [ "$UPDATE" -eq 1 ]; then

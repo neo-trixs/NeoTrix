@@ -93,7 +93,7 @@ pub fn failure_classes() -> Vec<FailureClass> {
             id: "F-10",
             name: "共享临时文件竞态 (并发 worker 互相覆盖)",
             phase: "批量管道",
-            evidence_path: "../skills/external-absorption/SKILL.md",
+            evidence_path: "../plugins/skills/external-absorption/SKILL.md",
             evidence_symbol: "_batch_out",
         },
     ]

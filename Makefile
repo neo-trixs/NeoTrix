@@ -493,3 +493,25 @@ check-locked:
 build-lock-selftest:
 	@bash plugins/scripts/ops/nt_worktree_gate_selftest.sh >/dev/null 2>&1 || true
 	@bash plugins/scripts/ops/nt_build_lock.sh --status
+
+# ── 测试分层 T0/T1/T2/T3（2026-10-14，EVOLUTION-ARCH-2026-10-14 H1）─────────
+# 背景：`cargo test -p neotrix --lib` 约 13.4k 测试进一个二进制，
+# `--lib + 过滤器`只跑子集但链接代价照付。拆四档，执行器统一 cargo nextest
+# （本机 0.9.146 实测可用），配置见 .config/nextest.toml。
+# ⛔ T0-T2 retries=0 是刻意：重试掩盖竞态（evm.rs env 竞态曾 6/6 全红），T3 夜跑再开。
+# 全量另有他窗在跑：本地跑 T2 全量前先 `make build-lock` 看状态，CI 用 t2-shard 分片。
+t0:
+	@cargo nextest run -P t0 -p neotrix --lib nt_plugin
+
+t1:
+	@cargo nextest run -P t1 -p neotrix --lib
+
+t2:
+	@cargo nextest run -P t2 --workspace --test '*'
+
+t2-shard:
+	@if [ -z "$(SHARD)" ]; then echo "用法: make t2-shard SHARD=1/4"; exit 1; fi
+	@cargo nextest run -P t2 --workspace --test '*' --partition count:$(SHARD)
+
+t3:
+	@cargo nextest run -P t3 --workspace --run-ignored --features network_tests,integration_tests

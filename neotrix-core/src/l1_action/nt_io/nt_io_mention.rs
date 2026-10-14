@@ -190,7 +190,13 @@ mod tests {
 
     fn test_dir() -> PathBuf {
         let id = TEST_COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("neotrix_mention_test_{id}"));
+        // 2026-10-14: 加 process::id() — nextest 每测试独立进程，计数器归零后
+        // 同名 tempdir 会跨进程碰撞（实测 4 个 mention 测试在 nextest 下必红）。
+        let dir = std::env::temp_dir().join(format!(
+            "neotrix_mention_test_{}_{}",
+            std::process::id(),
+            id
+        ));
         let _ = fs::create_dir_all(&dir);
         dir
     }

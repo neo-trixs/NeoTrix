@@ -1,0 +1,43 @@
+# cargo-nextest 配置 —— 测试分层 T0/T1/T2/T3（2026-10-14）
+
+# 背景：`cargo test -p neotrix --lib` 把约 13.4k 测试链进一个二进制，
+# `--lib + 过滤器`只跑子集但链接代价照付。本文件把"一次全链"拆成四档，
+# 与 Makefile 的 t0/t1/t2/t3 对应。与 Cargo.toml [profile.dev] incremental=false
+# 成对：nextest 的进程级分片 + sccache 的缓存命中是正交加速。
+#
+# 验证：cargo nextest --version（本机 0.9.146 实测可用）
+# 日常：make t0（25 个 nt_plugin，秒级）/ make t1（快单元，<3min 热命中）
+
+[profile.default]
+# 慢测试阈值：超过即标 slow，不失败只报告
+slow-timeout = "60s"
+# 快档不重试：重试掩盖竞态（如 evm.rs env 竞态曾 6/6 全红），夜跑档再开重试
+retries = 0
+# 失败即停只用于 T0 烟，T1/T2 全跑完再看 ledger（与 check-test-baseline 同构）
+fail-fast = false
+# JUnit 供 CI 归档（test-action / coverage job 消费）
+junit = { path = "target/nextest/junit.xml", report-name = "neotrix" }
+
+[profile.t0]
+inherits = "default"
+# T0 烟：常驻绿，秒级。对应 make t0
+# 过滤器见 Makefile（nt_plugin + crystal + capability-tree），此处只定执行策略
+fail-fast = true
+
+[profile.t1]
+inherits = "default"
+# T1 快单元：纯函数、无 IO、无 env、无 sleep。对应 make t1
+# 约定：需 env/socket/sleep/权重的测试一律 #[ignore] + 文档注明夜跑命令
+test-threads = "num-cpus"
+
+[profile.t2]
+inherits = "default"
+# T2 集成：tests/ + 各 crate tests。对应 make t2，CI 用 --partition count:M/N 分片
+test-threads = "num-cpus"
+
+[profile.t3]
+inherits = "default"
+# T3 重/网/忽略：#[ignore] + network_tests/integration_tests feature。夜跑，不挡 PR
+retries = 2
+slow-timeout = "300s"
+test-threads = "num-cpus"

@@ -279,7 +279,7 @@ if [ -s "$LINKTMP" ]; then
   fi
   rm -f "$DEADTMP" "$DEADTMP2"
 fi
-echo "root-doc deadlinks: $DEAD  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || echo 0) path refs across: $ROOTDOCS)"
+echo "root-doc deadlinks: $DEAD  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || true) path refs across: $ROOTDOCS)"
 
 if [ "$STRICT" -eq 1 ] && [ "$DEAD" -gt 0 ]; then
   echo "FAIL(strict): $DEAD dead path reference(s) in root docs."

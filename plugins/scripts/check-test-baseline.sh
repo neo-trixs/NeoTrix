@@ -90,7 +90,7 @@ if [ "$UPDATE" -eq 1 ]; then
     rm -f "$RAW"; exit 2
   fi
   extract_failing "$RAW" > "$BASELINE"
-  echo "baseline updated: $(grep -c . "$BASELINE" || echo 0) failing test(s) -> $BASELINE"
+  echo "baseline updated: $(grep -c . "$BASELINE" || true) failing test(s) -> $BASELINE"
   echo "NOTE: ratchet only downward. Each entry is a real assertion failure that"
   echo "      needs a product decision; this gate does not decide it for you."
   rm -f "$RAW"; exit 0

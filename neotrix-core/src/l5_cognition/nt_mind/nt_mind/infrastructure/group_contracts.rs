@@ -345,7 +345,12 @@ mod tests {
     impl TestDir {
         fn new() -> Self {
             let n = TEST_DIR_COUNTER.fetch_add(1, Ordering::SeqCst);
-            let path = std::env::temp_dir().join(format!("neotrix_test_{}", n));
+            // 2026-10-14: 加 process::id() — 同 nt_io_mention 的 nextest 碰撞修法是同一个根因。
+            let path = std::env::temp_dir().join(format!(
+                "neotrix_test_{}_{}",
+                std::process::id(),
+                n
+            ));
             std::fs::create_dir_all(&path).expect("failed to create temp test directory");
             TestDir { path }
         }

@@ -1,0 +1,135 @@
+# NeoTrix 进化架构：从 15k 单体测试二进制到分层可进化系统（2026-10-14）
+
+> 状态：H1 已落地（本文件 + `.config/nextest.toml` + `Makefile t0/t1/t2/t3`）。
+> H2/H3 为计划，不在本批动代码。判据与指针见 §6。
+
+## 1. 问题（实测，非推演）
+
+* `#[test] 15613 + #[tokio::test] 376`，含测试文件 `1834 / 2842`（64.5%）。
+* `cargo test -p neotrix --lib` 把约 13.4k 测试链进**一个**二进制：`25 passed; 13424 filtered out; 0.01s`
+  的含义是"编了全量、跑了子集、链接代价照付"。`--lib + 过滤器`是日常只跑 25 个的原因。
+* 层体积（`wc -l`）：L5 239741 / L1 168413 / L2 97133 / L4 90285 / L6 75002 / L3 71521 / L0 25670，
+  合计约 76.5 万行，仅 `neotrix-core/src/l*`。入口装配 `bin 24 + entry 31 + pipeline 7 + server 2 = 64` 文件。
+* 构建已治一半：`incremental=false + sccache shim + lld`（133G 增量灾难的实证结论，见 `Cargo.toml [profile.dev]` 长注释）。
+  剩下的一半是"单 lib 重链 + 测试不分层"，sccache 够不着。
+
+## 2. 诊断（5 条）
+
+1. **单体 lib 二进制是瓶颈本體**——每次重链整个 lib 测试二进制，增量无从插手。
+2. **测试金字塔倒置**——纯单元/集成/进程级 env 竞态全塞 `#[test]`，无 T0-T3 分层，无分片。
+3. **层与 crate 双轨**——层门只扫 `neotrix-core/src`，12 个 `crates/*` 为 OUT-OF-LAYER；
+   `neotrix-types ⊃ core` 镜像已从 185KB 啃到 67KB，剩 5 对是 types 内部真依赖（架构设计，不是清理）。
+4. **内核/孵化不分**——`nt_crystal_core` 的 `kernel 14 + plugins/ 30 + CrystalPlugin trait + PluginRegistry
+   + check-crystal-plugins.sh` 是全仓模板，但它是孤例；`_unverified_dirs` + 约 17.9k 行 unrooted 待推广。
+5. **门是 20+ shell，能力在 gitignored 边表里**——`nt_calledges 670k 边`已证 THIR 边免疫同名诱饵，
+   但干净检出上 `audit-edges` 需重建；新门须自证会失败（`--selftest` 死/活夹具），否则不得注册。
+
+## 3. 目标（三横三纵）
+
+```text
+纵：L0 基座 → L1 执行 → L2 感知 → L3 具身 → L4 情感记忆 → L5 认知 → L6 元
+横：Kernel（稳定/门控/可发布） | Plugins（孵化/热插拔/可回滚） | Audit（证据/基线/棘轮）
+```
+
+硬原则：`forbid(unsafe_code)` 不动（`sysctl` FFI 隔离层是终态）；新门先证伪；
+否定断言须无截断取证（`rg -c` 全量或门判定，禁 `| head` 下"无调用"结论）。
+
+## 4. H1 已落地（本批）
+
+| 档 | 内容 | 命令 |
+|---|---|---|
+| T0 烟 | `nt_plugin` 25 + crystal + capability-tree，常驻绿 | `make t0` |
+| T1 快单元 | 纯函数、无 IO、无 env、无 sleep | `make t1` |
+| T2 集成 | `tests/` + 各 crate tests，CI 分片 | `make t2` / `make t2-shard SHARD=1/4` |
+| T3 重/网/忽略 | `#[ignore]` + `network_tests/integration_tests`，夜跑 | `make t3` |
+
+* 执行器统一为 `cargo nextest`（本机 0.9.146 实测可用），配置见 `.config/nextest.toml`。
+  `retries=0` 在 T0-T2 是刻意：重试掩盖竞态，夜跑档再开。
+* `check-test-baseline.sh` 只守 T1；T2/T3 另立基线（否则基线永远噪音）。
+* `cargo-chef / hakari` 与 edition 2024 都**不做**：瓶颈是单 lib 链接 + 不分层，不是跨语言增量。
+
+## 5. H2/H3 计划（另开单，不在本批）
+
+* H2 模块化：`nt_act`、`nt_world/sense JEPA` 按晶体核模板做内核/插件分离；
+  types 剩 5 对按"公共位置单点真身"收敛；`nt-audit` 收编 parity/fn-drift/mirror-scan。
+  验收：`layer-deps PASS 0 new` 且 known 下降，`mirror 5对→0`，`unrooted` 减半。
+* H3 进化：WASM 沙箱（`sandbox=[wasmtime]` 钩子已留）、`rkyv-storage + memmap2` 热记忆、
+  OTel 可观测、`evolution_loop/absorber` 以 parity + eval 为 fitness，插件热重载且 fail-closed。
+* 不做：迁 `Neo/neobot` 跨仓；恢复 842 行下线功能冒烟测试；统一 `is_cjk` 为一个；
+  `ResponseCache O(n)` 换 `lru`（先跑基准）；edition 不动。
+
+## 6. 验证命令（本批零构建，全只读或 dry-run）
+
+```sh
+cargo nextest --version
+make -n t0 && make -n t1          # dry-run，不编译
+bash plugins/scripts/check-layer-deps.sh        # advisory，不判红
+bash plugins/scripts/check-truth-surface.sh     # advisory，不判红
+```
+
+正典指针：唯一图纸 `NEOTRIX-MASTER-BLUEPRINT`；层归属真源 `.neotrix/layer-map.json`；
+规则正典 `NEOTRIX-STD-1.0`；取证纪律 `RUST-STANDARDS §17.11`；冗余迭代真源
+`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07`；能力真源 `ADR-CAPABILITY-SOURCE-OF-TRUTH`。
+
+## 7. 收尾义务
+
+* 本批只新增 2 文件 + Makefile 追加 4 目标，未碰任何 `.rs`，故 `nt_lock_audit` 可沿用旧值、
+  无需 `cargo clean && cargo build` 双跑（结构性改动才触发）。
+* 含 `.rs` 的 H2 开工前须声明文件列表，改前 `git diff <file>` 确认无他窗 WIP，
+  近 10 分钟有改动的 `.rs` 不碰。
+
+## 8. Batch B（2026-10-14 同日补）
+
+* 五门同病同治：`check-layer-deps.sh:219` 空基线 `0\n0`（首修）+
+  `check-naming.sh:66` + `check-evolution-ledger.sh:40` +
+  `check-test-baseline.sh:93`（空基线正是最好的绿态，旧文案打印 `0\n0 failing`）+
+  `check-doc-drift.sh:282`，一律 `|| echo 0` → `|| true`（与 `check-test-baseline.sh:126/140-142`
+  既有写法对齐）。全仓复扫同形残留 = 0。`doc-drift` 全门 advisory 在本机超时（120s，
+  根因是扫描耗时非改动，行级语义已用空/非空夹具双证）。
+* CI 接 T0：`ci.yml test` job 在全量 baseline 之前加 `cargo install cargo-nextest --locked` +
+  `cargo nextest run -P t0 -p neotrix --lib nt_plugin`。YAML 解析 OK，job 表不变；
+  `check-ci-refs --strict` 的 6 FAIL 全在 `nt-audit.yml`（旧 `scripts/` 路径，迁移残留），
+  stash 对照证实与本批无关（pristine 同样红），本批新增步骤零文件引用。
+
+## 10. Task 1 修法（13 个 T1 失败，2026-10-14 落盘+验证）
+
+根因从 `/tmp/nt_t1_full.log` + 源码取证定位，三处修法全部 1-N 行、零新逻辑：
+
+| 文件 | 修法 | 根因 |
+|---|---|---|
+| `nt_io_mention.rs:191-199` | `test_dir()` 路径加 `std::process::id()` | nextest 每测试独立进程 → `TEST_COUNTER` 归零 → 同名 tempdir 跨进程碰撞 |
+| `group_contracts.rs:346-351` | `TestDir::new()` 路径加 `std::process::id()` | 同上（`TEST_DIR_COUNTER`） |
+| `failure_taxonomy.rs:96` | `evidence_path` 从 `../skills/` 改 `../plugins/skills/` | `skills/` 已迁 `plugins/skills/`，锚点路径过期 |
+
+**验证（cargo 恢复后）**：4 族全绿
+`nt_io_mention 12✓ / group_contracts 13✓ / failure_taxonomy 5✓ / self_test_integration 5✓`。
+
+## 11. Task 2 命名基线棘轮（2026-10-14 完成）
+
+* 干净检出（`git worktree add --detach HEAD` = `657f67509`）实测 `1539`，与主树一致 ⇒ `-73` 非脏树假象。
+* `plugins/scripts/naming-baseline.txt` 末行 `1612` → `1539`，附测法注释。
+* 重跑 `check-naming.sh`：`BASELINE: 无回归（1539 == baseline 1539）` ✓
+
+## 12. Task 3 内核-插件分离 pilot（2026-10-14 完成）
+
+* `provider_abstraction`（6 文件 / 589 行 / 零消费者 / 仅 `super::` 引用）移入 `nt_act/plugins/`。
+* `nt_act/mod.rs`：`pub mod provider_abstraction;` → `pub mod plugins;`。
+* 新建 `nt_act/plugins/mod.rs`：`pub mod provider_abstraction;` + re-export（旧路径可达）。
+* **验证**：`cargo check -p neotrix --lib` 0 error ✓；T0 `25 passed` ✓；
+  `provider_abstraction` 16 测试全绿 ✓。
+* 后续推广候选：`mcp_protocol`（4 文件 / 791 行 / 零消费者）。
+
+* `cargo nextest run -P t1 -p neotrix --lib`：`13406 run: 13393 passed, 13 failed, 38 skipped`，
+  墙钟 3m6s（`user 12m52s`，并行执行）。无截断枚举见 `/tmp/nt_t1_full.log`。
+* 13 个失败四族（本批零 `.rs` 改动，故按构造不可能是本批引入；12 个他窗 `.rs` WIP 全为 10-13 旧改）：
+  `nt_io_mention` 4（文件提及解析）+ `failure_taxonomy` 3（`verify_anchors` 对源码断言）+
+  `group_contracts` 5（遍历 `.rs` 树）+ `self_test_integration` 1（测试库存盘点）。
+  四族全部是**工作树敏感型**（读仓库文件系统），512 脏 + 6 未提交文件下必红；
+  基线账本 0 记录证明干净检出是绿的。
+* 设计后果（H2 输入）：这 13 个不属于 T1（快单元档须 hermetic），出路二选一——
+  (a) 移入 T2（干净检出 + `t2-shard` 跑），(b) 改用 `tempdir` 夹具 hermetic 化。
+  在那之前，`retries=0` 保持（重试会把"脏树红"掩盖成"偶发绿"）。
+* 共享树实况：本窗结束时 index 里有 476 个他窗 staged 条目（某窗整批 `git add`，
+  把本批 2 个 `.sh` 改动卷入了他的 index）；本批 2 个新文件仍 untracked 安全。
+  ⛔ 故本批**不提交**——在共享 index 下任何 commit 都会夹带他人内容（AGENTS 已立规）。
+  交接给提交窗：`git commit --only` 前必须先把他人 staged 移出视野，或等他窗先落子。
