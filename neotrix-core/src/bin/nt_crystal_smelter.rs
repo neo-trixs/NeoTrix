@@ -160,6 +160,17 @@ fn hash8(s: &str) -> String {
     format!("{:08x}", h.finish() & 0xffff_ffff)
 }
 
+/// 队行去重 id：`crawl-{url哈希}-{正文哈希}`。
+/// 双哈希的理由（2026-10-14 实测）：HF 桥逐行同 url（`hf-dataset://owner/name`），
+/// 裸 url 哈希会把整库合并成 1 条（3 行 pilot 只吃了 1 行）。正文哈希保证行级唯一，
+/// url 哈希保留来源分组可读性。seen 集只活进程内存，无跨跑迁移问题。
+fn crawl_id(url: &str, body: &str) -> String {
+    if url.trim().is_empty() {
+        return format!("crawl-{}", hash8(body));
+    }
+    format!("crawl-{}-{}", hash8(url), hash8(body))
+}
+
 fn read_crawl_items(root: &std::path::Path) -> Vec<NtExternalItem> {
     let path = root.join("crawl_queue.jsonl");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
@@ -189,11 +200,7 @@ fn read_crawl_items(root: &std::path::Path) -> Vec<NtExternalItem> {
         if body.trim().is_empty() {
             continue;
         }
-        let id = if url.trim().is_empty() {
-            format!("crawl-{}", hash8(&body))
-        } else {
-            format!("crawl-{}", hash8(url))
-        };
+        let id = crawl_id(url, &body);
         out.push(NtExternalItem::new(id, "crawl_queue", domain, body));
     }
     out
@@ -533,5 +540,16 @@ mod tests {
         assert!(read_crawl_items(&root).is_empty());
         assert!(read_kb_jsonl_items(&root, "kb_pattern.jsonl", "kb_pattern").is_empty());
         assert!(read_pending_items(&root).is_empty());
+    }
+
+    #[test]
+    fn test_crawl_id_row_level_unique() {
+        // 回归：HF 桥逐行同 url，裸 url 哈希会把整库合并成 1 条（2026-10-14 实测 3 行只吃 1 行）。
+        let a = crawl_id("hf-dataset://o/n", "甲内容足够长");
+        let b = crawl_id("hf-dataset://o/n", "乙内容足够长");
+        assert_ne!(a, b);
+        assert_eq!(a, crawl_id("hf-dataset://o/n", "甲内容足够长"));
+        // 空 url 回退正文哈希（与旧语义一致）。
+        assert_eq!(crawl_id("", "甲内容足够长"), crawl_id("  ", "甲内容足够长"));
     }
 }
