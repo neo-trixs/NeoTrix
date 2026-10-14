@@ -2,7 +2,7 @@
 
 > **版本**: 1.0.0 | **日期**: 2026-09-21 | **状态**: 可执行 (Executable)
 > **前置产出**: NEOTRIX-PYRAMID-ARCHITECTURE.md / NEOTRIX-REFACTORING-GUIDE.md / ABSORPTION-GRAPHIFY.md / dev-rules R-P230-R-P240
-> **基线**: docs/architecture/TODO.md (2026-09-20) + scripts/check-layer-deps.sh 实测 (2026-09-21)
+> **基线**: docs/architecture/TODO.md (2026-09-20) + plugins/scripts/check-layer-deps.sh 实测 (2026-09-21)
 
 ---
 
@@ -73,7 +73,7 @@
 | nt-lang | PENDING | 未完成审计 |
 | nt_core_capability_tree | PENDING | 未完成审计 |
 
-### 1.2 层依赖基线 (2026-09-21 实测, scripts/check-layer-deps.sh)
+### 1.2 层依赖基线 (2026-09-21 实测, plugins/scripts/check-layer-deps.sh)
 
 | 检查项 | 结果 | 含义 |
 |--------|------|------|
@@ -157,7 +157,7 @@
 
 | 产出 | 落点路径 | 状态 | 下一步 |
 |------|---------|------|--------|
-| plugins/scripts/check-layer-deps.sh | scripts/ (CI ci.yml 第 27 行引用) | 已落地, 实测 FAIL (预期内) | P1 按节点卡消减 |
+| plugins/scripts/check-layer-deps.sh | plugins/scripts/ (CI ci.yml 第 27 行引用) | 已落地, 实测 FAIL (预期内) | P1 按节点卡消减 |
 | 新增 5 个适应度函数设计 | ABSORPTION-GRAPHIFY.md 第 4.1 节 (设计稿) | 设计稿, 未编码 | P1 编码进 nt_core_arch_fitness.rs |
 | Confidence 类型设计 | 同上第 4.4 节 (设计稿) | 设计稿, 未编码 | P1 编码进 nt_core_cross_layer |
 | 增强 pre-commit 设计 | 同上第 4.2 节 (设计稿) | 设计稿, 未安装 | P1 落到 .githooks/ + 文档 |

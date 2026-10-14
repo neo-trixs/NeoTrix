@@ -32,7 +32,7 @@
 | `K1-atomic-leaf` | callee 属 `core/std/alloc/proc_macro/test` **且**边表内出度 0 | 原子单元，无我方逻辑 |
 | `K2-persistent` | callee 命中落盘词表（write/save/persist/store/append/commit/insert/put_/sync_all…） | 需持久化裁决 |
 | `K3-symbol-bound` | 其余：THIR 已解析的 `FnDef(DefId)` 边 | 符号绑定已证，语义不可从边表判定 |
-| `K4-external-decidable` | span 落在 `tests/`/`benches/`/`scripts/`/`.github/` | **已有外部裁决点** |
+| `K4-external-decidable` | span 落在 `tests/`/`benches/`/`plugins/scripts/`/`.github/` | **已有外部裁决点** |
 | `unjudgeable` | 缺 span 等证据不足 | 显式留空，不猜 |
 
 ### 1.2 三条硬纪律（写进 docstring，且有证伪用例守着）

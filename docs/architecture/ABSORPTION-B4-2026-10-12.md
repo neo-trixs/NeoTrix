@@ -69,7 +69,7 @@ LMCache 的**增量在存储维度**：
 
 pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delta_not_in_capability_tuple`）：
 
-1. ⭐ **生命周期脚本白名单是双向棘轮** —— `scripts/generate-coding-agent-install-lock.mjs:336-340`
+1. ⭐ **生命周期脚本白名单是双向棘轮** —— `plugins/scripts/generate-coding-agent-install-lock.mjs:336-340`
    白名单里有一条已不存在的包就 **error**：`allowed install-script package X is no longer present; remove it from the allowlist`。
    **本次逐字核验通过。** 我方无等价物。
 2. 入口即成本契约 + 图预算（`check-entry-graphs.mjs`，**无自测**）；
@@ -108,7 +108,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 ### 2.4 oil-ui ⇒ **早已吸收**（v0.5.2），本次只做对账
 
 `skills/design/ui-direction/SKILL.md:10` 已写明来源 `oil-oil/oil-ui` v0.5.2 / MIT / 2026 oil-oil，
-且 `scripts/build_explorer.py` + `assets/style-explorer.html` + `tests/test_build_explorer.py`
+且 `plugins/scripts/build_explorer.py` + `assets/style-explorer.html` + `tests/test_build_explorer.py`
 是**逐字节引入**、上游 18/18 测试一致；`recommend_once.py`（付费推广）**被明确拒绝**且理由写清了。
 **⇒ 不重复吸收。**
 
@@ -116,7 +116,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 
 | | 上游 | 我方副本 | 差 |
 |---|---|---|---|
-| `scripts/` | 5 | 1 | 缺 `shoot.mjs`、`check_update.py/.sh` |
+| `plugins/scripts/` | 5 | 1 | 缺 `shoot.mjs`、`check_update.py/.sh` |
 | `tests/` | 3 | 1 | 缺 `test_shoot.py`、`test_check_update.py` |
 | `references/` | 12 | 4 | 缺 8 篇 |
 
@@ -235,7 +235,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 
 原建议是「吸 13 条规则 + 5 个假阳性测试，另立脚本」。开码后**该建议的前提是错的**：
 
-- `scripts/shoot.mjs` 实为 **1721 行 / 111 KB**，不是静态 linter —— `lintPage()`(shoot.mjs:567) 是
+- `plugins/scripts/shoot.mjs` 实为 **1721 行 / 111 KB**，不是静态 linter —— `lintPage()`(shoot.mjs:567) 是
   **在浏览器页面内运行**的注入函数（用 `getComputedStyle`、`<canvas>` + `getImageData` 读回颜色）。
   ⇒ 13 条规则**不能**单独抽成一个静态脚本，它依赖 Chrome 注入 + 临时 HTTP 服务这套外壳。
   （子代理给的 `shoot.mjs:567` 引用**已逐字核实为准确**。）
@@ -250,7 +250,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 唯一已完成的是**上游事实核实**（`shoot.mjs` 与 `test_shoot.py`(101,904 B) 均可达、内容属实）。
 
 > ⚠️ 另记一次自己的错：我先按 `shoot.mjs`（根路径）取文件得 404，差点据此写成
-> 「子代理编造了 `shoot.mjs:567`」。实际它在 `scripts/shoot.mjs`。
+> 「子代理编造了 `shoot.mjs:567`」。实际它在 `plugins/scripts/shoot.mjs`。
 > ⇒ **否定断言（「某文件不存在 / 某引用是编造的」）必须用正确路径复验**，
 > 否则就会把一条准确的证据错判成幻觉——这正是 `L1 看签名翻车` 的同类。
 

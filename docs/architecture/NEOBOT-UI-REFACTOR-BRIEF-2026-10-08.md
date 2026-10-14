@@ -2,7 +2,7 @@
 
 > 依据：`ABSORPTION-NEOBOT-ECOSYSTEM-2026-10-08.md`（D 组）+ 本窗实测结论。
 > 范围：`apps/neobot-desktop/neobot-ui/src/neobot-root.tsx`（侧栏 + 转录区 + 输入区）。
-> 纪律：改前先 `stat -f '%Sm'` 查并发；每步 `tsc --noEmit` + `scripts/ui-draft-isolation-shots.cjs` 截图实测；
+> 纪律：改前先 `stat -f '%Sm'` 查并发；每步 `tsc --noEmit` + `plugins/scripts/ui-draft-isolation-shots.cjs` 截图实测；
 > ⛔ 不照搬外部代码（吸收的是设计，代码自研；OpenGhost 渲染器已 MIT vendor 有 PROVENANCE 护栏）。
 
 ## 0. 实测基线（2026-10-08，本窗证据）
@@ -10,7 +10,7 @@
 - `tsc --noEmit` rc=0 / `vite build` 502ms / mock-IPC 草稿分区实测 **rc=0**
   （未读角标可见、A 草稿不串台到 B、切回 A 恢复）。
 - 已落：草稿按会话分区、unread 角标、行折叠「还有 N 行」、openghost 渲染（MIT 合规 vendor）。
-- 可复跑脚本：`neobot-ui/scripts/ui-demo-shots.cjs`、`ui-draft-isolation-shots.cjs`。
+- 可复跑脚本：`neobot-ui/plugins/scripts/ui-demo-shots.cjs`、`ui-draft-isolation-shots.cjs`。
 
 ## 1. 侧栏（sidebar）重构对齐
 

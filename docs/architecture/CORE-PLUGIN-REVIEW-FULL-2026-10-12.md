@@ -81,7 +81,7 @@
 | 技能数 | **50** 条 `skill_index`（9 类） | `skills/index.json` |
 | 缓存 | 进程级 `INDEX_CACHE` | `skill_loader.rs:310-318` |
 | 驻留审计 | **在生产运行** | `nt_mind_skill_engine/skill_quality.rs:257` → `handlers_maintenance.rs:615+` |
-| 空/桩技能 | `external-absorption` 等仅 SKILL.md 无 scripts/ | 符合 SKILL-SPEC，非缺陷 |
+| 空/桩技能 | `external-absorption` 等仅 SKILL.md 无 plugins/scripts/ | 符合 SKILL-SPEC，非缺陷 |
 
 ⇒ **技能体系是四套机制里最健康的**：有加载、有索引、有缓存、有生产审计。
 

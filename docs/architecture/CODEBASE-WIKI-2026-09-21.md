@@ -585,7 +585,7 @@ repo-analyses/
       oxlint-plugins/
       patches/
       relay-assets/
-      scripts/
+      plugins/scripts/
       i18n-translation-source.md
       localization-audit.md
       performance-audit.md
@@ -610,7 +610,7 @@ repo-analyses/
       patches/
       plugins/
       rpc-foundation/
-      scripts/
+      plugins/scripts/
       src/
       web-entry/
       README.md
@@ -684,7 +684,7 @@ repo-analyses/
     AGENTS.md
     CLAUDE.md
     README.md
-scripts/
+plugins/scripts/
 skills/
   architecture-auditor/
     deployment/
@@ -703,7 +703,7 @@ skills/
       SKILL.md
     performance/
       SKILL.md
-    scripts/
+    plugins/scripts/
     tdd/
       SKILL.md
     testing/

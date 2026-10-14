@@ -726,7 +726,7 @@ graph TD
 - 证据：check-doc-drift.sh 初版 `$( )` 内 `case…continue` 在 bash 3.2 报
   syntax error；check-layer-deps.sh 因无此结构一次通过。
 - 缺口：脚本规范未声明 shell 基线。
-- 修正：新增脚本规范——所有 scripts/*.sh 必须 bash-3.2-safe
+- 修正：新增脚本规范——所有 plugins/scripts/*.sh 必须 bash-3.2-safe
   （禁命令替换内 case/continue，优先 rg globs + 临时文件循环），
   `bash -n` 为提交前必跑项。
 - 落点：本条即规范；已重写 doc-drift 并验证通过。

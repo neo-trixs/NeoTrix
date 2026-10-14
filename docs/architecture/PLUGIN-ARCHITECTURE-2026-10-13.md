@@ -65,7 +65,7 @@ source 可解析 / skill 锚点存在 / count 漂移 / 字面量锁定），
 | `config/` | 6 | 6 | **主代码**：`capability_systems.toml` + gitleaks/cliff/license + `plugin-manifest.toml` |
 | `.opencode/` | 3653 | 4 | **插件**：`agent/`(4) + SDK（未跟踪，重建可得） |
 | `skills/` | 373 | 210 | **Skill**：62 SKILL.md，18 域（architecture-auditor/design/absorption/crates/self-iteration/nt_multimodal/config/deploy/nt-locate/docs/pixel-dragons/root/dev-tools/e2e/self-health/assets/productivity） |
-| `scripts/` | 290 | 247 | **脚本**：40 门 + baseline + `ops/`(159 工具) + `probes/`（非空门证明探针，**不可去重**，见 §5） |
+| `plugins/scripts/` | 290 | 247 | **脚本**：40 门 + baseline + `ops/`(159 工具) + `probes/`（非空门证明探针，**不可去重**，见 §5） |
 | `docs/` | 376 | 375 | 文档：正典、标准、吸收记录、索引（architecture/ 248 文件，索引覆盖率 7%，见 §4） |
 | `sessions/` | 141 | 130 | 记忆：handoff-* + 模板 + OPEN-DEFECTS（项目资产，勿归档） |
 | `notes/`/`datasets/`/`models/`权重/`.neotrix/`状态/`.project-map/`/`.cache/`/`target/` | — | 0/忽略 | 生成物或运行时状态：不入库、重建可得，不管 |
@@ -116,7 +116,7 @@ H4 `check-layer-deps.sh:37` / H5 Makefile+CI / H6 脚本互调（待 A2 `$NT_SCR
 | L0–L6 层依赖 | ✅ | `--strict` PASS，violation 0 |
 | 命名 | ✅ | 12 crate 全合规；棘轮 1612→1539 |
 | 孤儿目录 | ✅ | 0 新增（2 已知已基线） |
-| skills/scripts/门 | ✅ | frontmatter **0/53 缺失**（25→0，T4-1）；C1–C6 全绿；双表+探针+元门齐全 |
+| skills/plugins/scripts/门 | ✅ | frontmatter **0/53 缺失**（25→0，T4-1）；C1–C6 全绿；双表+探针+元门齐全 |
 | docs/ 顶层 | ✅ | DOCUMENTATION-MAP v1.0.0 |
 | architecture/ 体量 | ⚠️ | 248 文件，索引覆盖率 **18/245（7%）** ⇒ 不建登记门（首日即恒红）；A 重建 / B 降级导航，待拍板 |
 | truth-surface | ✅ | 1 NEW 系门假阳性（`nt_elf_layout.rs:2268` `#[path]` 显式包含、可编译；门只认同目录 mod.rs），已基线+注因，不修门（改判据需变异链） |
@@ -171,7 +171,7 @@ H4 `check-layer-deps.sh:37` / H5 Makefile+CI / H6 脚本互调（待 A2 `$NT_SCR
 | `neotrix-core/` | **内核**（L0–L6+组装） | cargo 构建；bin/entry 组装 L 层 | ✅ 主架构本体 |
 | `crates/`（12） | **内核构件**（意识4+基底2+插件spine/GUI+工具3+审计1） | neotrix-core 全消费 | ✅ 主架构本体 |
 | `skills/` | **插件族E**（62 SKILL） | `skill_loader.rs` 读 `index.json` | ✅ 清单+门+C6 |
-| `scripts/` | **门+工具**（40 门/159 工具/探针） | CI 52 处引用 / Makefile 53 处引用 | ✅ 双表+门+元门 |
+| `plugins/scripts/` | **门+工具**（40 门/159 工具/探针） | CI 52 处引用 / Makefile 53 处引用 | ✅ 双表+门+元门 |
 | `config/` | **内核配置**（裁决台账+清单） | `capability_inventory_gate.py` 读 toml；门读 manifest | ✅ 主架构配置 |
 | `.opencode/` | **插件族D宿主**（4 agent + SDK） | opencode CLI | ✅ 清单已登记 |
 | `Cargo.toml/lock`/`Makefile`/`clippy/deny` | **构建配置** | cargo/CI | ✅ 主架构配置 |

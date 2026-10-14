@@ -9,7 +9,7 @@
 > **§0 阅读指南**：各节按写入顺序追加，编号有重复（§13/§15/§16 各出现两次，
 > 皆为同日不同批次的追加 artifact）。**不重排**（已有他窗引用风险为零经查，
 > 但重排 churn 收益为负）：阅读按文件顺序，判据以节内日期行为准；
-> 新节从 §21 起顺排。AGENTS.md 路径迁移（`scripts/`→`plugins/scripts/`）
+> 新节从 §21 起顺排。AGENTS.md 路径迁移（`plugins/scripts/`→`plugins/scripts/`）
 > 已同步，本文件命令一律新路径。
 
 ## §1 进化蓝图 · neotrix（内核）
@@ -268,5 +268,5 @@
 | 他窗 `audit/binary_analyzer.rs` +10 头注 | 独立确认双实现格局（审计侧零消费者、生产走 shield 大实现）——与 E2 接地**同构会师**，不碰 |
 | 他窗 `rsi_exam.rs` 大 WIP（VersionHistory/故障定位系） | HOT（10 分钟规则命中），不碰；威胁段契约（我方收据字段）不受影响 |
 | 他窗三处红 | B3/coordinator/star_atlas 仍红（star_atlas 系未跟踪半成品），等修 |
-| AGENTS.md 路径迁移 | `scripts/`→`plugins/scripts/`；本文件命令已是新路径，无需改 |
+| AGENTS.md 路径迁移 | `plugins/scripts/`→`plugins/scripts/`；本文件命令已是新路径，无需改 |
 | 门/榜单/doctor/T0/配额 | 沿用 §11/§17，无新证据不开新口 |

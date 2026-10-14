@@ -248,7 +248,7 @@ stub-boot 跑**生产包**，逐条断言九件事（理由见该文件头）：
 
 | # | 项 | 为什么现在不做 |
 |---|---|---|
-| 1 | 5 道门各写一份剥注释实现 | 应抽成 `scripts/ops/lib/strip-comments.mjs` 共用，但那要动 5 个文件的 import，风险大于本轮收益 |
+| 1 | 5 道门各写一份剥注释实现 | 应抽成 `plugins/scripts/ops/lib/strip-comments.mjs` 共用，但那要动 5 个文件的 import，风险大于本轮收益 |
 | 2 | 真 SSE token 流 | `neobot_send` 走配对核心的 `POST /v1/agents/run`，**那个端点是否支持 SSE 本仓无法验证**。库里**有**真流式（`nt_http_engine::run_turn_stream` + `nt_agent::run_local_turn_stream_as`），但**当前这条发送路径够不着它**。⇒ 按「不可用就不渲染」，先发能证实的生命周期信号。⚠️ `neobot-ui/src/ipc.ts` 早先否掉事件流协议时写的理由是「后端没有可流的东西」——**那句不完全准确**，别照抄 |
 | 3 | vendored 参考树里那份**过时的** `neobot-root.tsx` 副本 | 它调的是**已删除**的 `neobot_convo_messages`。⭐ 但 `nt_api_contract.py`（2026-10-04）已裁决过：冻结树的调用**只报告不当失败** ⇒ 照此办理，`api`/`ui_calls` 两门已按此出 ℹ️。⛔ 不要去删它（那是冻结快照） |
 | 4 | `steps` 没有时间戳/耗时 | 轨迹页因此**不能**显示「何时/多久」。补它要改 `steps` 建表 + `add_step` 签名 + 全部调用点 ⇒ 结构性改动，另立一轮 |

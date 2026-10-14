@@ -107,7 +107,7 @@
 | **验收** | 干净检出 `--strict`=0；注入一条失败测试后 `--strict`=1 且指名该测试 |
 | **回滚** | `git checkout -- plugins/scripts/test-failures-baseline.txt` |
 
-### ⬜ A4 · N-5 claims 数字追溯（`kev/scripts/verify_claims.py`）
+### ⬜ A4 · N-5 claims 数字追溯（`kev/plugins/scripts/verify_claims.py`）
 
 | | |
 |---|---|
@@ -135,7 +135,7 @@
 
 | | |
 |---|---|
-| **支脉节点** | 全部 `scripts/check-*.sh`（**14 个**，本轮新增 `check-ci-refs.sh`）+ `scripts/ops/`（5 sh + 21 py）+ 全部 CI job |
+| **支脉节点** | 全部 `plugins/scripts/check-*.sh`（**14 个**，本轮新增 `check-ci-refs.sh`）+ `plugins/scripts/ops/`（5 sh + 21 py）+ 全部 CI job |
 | **来源教训** | `i-have-adhd` 的发布门**永远无法通过**（"has no blocking findings" 是绝对规则，相邻规则却是比较规则）⇒ *"This is a property of the gate worth deciding on deliberately rather than discovering during a release."* **是跑出来的，不是想出来的** |
 | **本仓同源已发生** | A3 的空 baseline（`--strict` 下零容忍）—— **就是一道没人问过可满足性的门** |
 | **动作** | 新建 `plugins/scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入已知违规确认它红**（非空门证明）**且**确认存在已知合规输入确认它绿**（可满足性证明） |
@@ -156,7 +156,7 @@
 | | |
 |---|---|
 | **为什么最高价值** | 「全清单 11 个自进化仓**无一**证明自己有效」—— 本轮扩到 **30 仓**结论不变，而 kev/Soup 证明**它是可以做到的**。这是唯一能让 NeoTrix **领先而非跟随**的东西 |
-| **支脉节点** | `crates/neotrix-audit/`（纯函数、零 LLM）+ 已有门可挂靠 `scripts/ops/` + `.github/workflows/ci.yml` |
+| **支脉节点** | `crates/neotrix-audit/`（纯函数、零 LLM）+ 已有门可挂靠 `plugins/scripts/ops/` + `.github/workflows/ci.yml` |
 | **四个动作** | **A 预注册**：任何「进化」动作前写下接受的结果+证据+目标 commit+固定模型/接口+**会削弱假设的那个结果**<br>**B 四事实证据**：每条被检索的上下文记 `available`/`retrieved`/`invoked`/`relevant` 四个**独立**事实<br>**C 正面+负面都提交**：变好→推进分支，持平/变差→`git reset`，**两种都记进 `results.tsv`**<br>**D 复杂度判据**：0.001 的提升换 20 行 hack → 不要；换「**删掉** 20 行」→ 要 |
 | **验收** | 一条单测：改记忆规则而不改证伪门 ⇒ 门红 |
 | **⛔ 必须避开的两 shapes** | ① `prime-agent` 的 `AUTO_REFINE_REVIEW_SYSTEM_PROMPT` 只决定「要不要 refine」，**不评估「refine 得好不好」**，而 `RefinementEvent.outcome` 是**模型自己写的自由文本** ⇒ 那是**日志闭环**，不是反馈闭环<br>② `backpass` 只记 "violated" 就删规则 ⇒ **系统性反的**：违反意味着模型**没读到**，不是规则**坏**。删一条规则需 ≥2 会话的 **`harm` 类**负面证据，*"non-compliance never counts, because a rule that was skipped needs reinforcement, not deletion"* |

@@ -130,7 +130,7 @@
 |---|---|---|
 | **M-11** | **判据失去鉴别力 → 显式记录并换代理判据**：作者发现全屏 p99 两侧都钉在 255 ⇒ *"**这不是 bloom 失效**，而是该判据口径不再有鉴别力"*，改用「每帧 render 提交 ≤33.3ms」 | `dsh-use-wallpaper` `technical-notes.md §4` |
 | **M-12** | **限制四段式**：每条限制写 `Retained Item` / `Retention Reason` / `Observation Metric` / `Retirement Trigger` | `Aegis` `docs/current/AEGIS_KNOWN_LIMITATIONS.md` |
-| **M-13** | **主路径配置+断言语义分层**：shadow 判别与 `outcomes` 断言 | `Aegis` `scripts/aegis-shadow.ts` |
+| **M-13** | **主路径配置+断言语义分层**：shadow 判别与 `outcomes` 断言 | `Aegis` `plugins/scripts/aegis-shadow.ts` |
 | **M-14** | **已知失败棘轮 + 归零纪律**：`known-failures.json` **已归零但机制保留** | `dsh-use-wallpaper` `check-known-failures.mjs` |
 
 ### 4.4 ⛔ 本轮明确不吸收
@@ -167,7 +167,7 @@
 | ✅ | A1 CI 幻影门 · A2 未编译代码可见 | — |
 | ✅ | **A3 = N-3** test 账本棘轮 | **已完成**（原文「下一步」作废） |
 | ⬜ **A3** | ~~`check-test-baseline.sh` 账本填充（当前 0 字节）~~ | ⛔ **不要填** —— 填出来的只会是虚构的债（同清单 :77） |
-| ⬜ **A4 = N-5** | ~~`nt_manifest.py` 查数字~~ → **已由 `nt_claims_numbers.py` 落地** | ✅ 本轮完成：`scripts/ops/nt_claims_numbers.py` + 探针 + `claims-numbers.tsv` |
+| ⬜ **A4 = N-5** | ~~`nt_manifest.py` 查数字~~ → **已由 `nt_claims_numbers.py` 落地** | ✅ 本轮完成：`plugins/scripts/ops/nt_claims_numbers.py` + 探针 + `claims-numbers.tsv` |
 | ⬜ **A5 = N-4** | `skill_loader` policy 接线 | ⚠️ **名义已接线**：`visible_to_model` 经 `SkillAudience::admits` 在 `search_skills` 生产生效；但 **`visible_to_user` 生产零路径**（无任何生产代码构造 `SkillAudience::User`，只有 `skill_loader.rs:1410` 测试）⇒ `:123` 注释宣称的「用户 `/` 菜单」面**尚不存在** |
 | ✅ **A6** | **改判 `handoff-evo-20260926.md:68`**：admission 从 P0 降为观察项（依据 §2） | **已执行**（`ad3309ea`，2026-10-06，commit 标题即「执行批次 A 的 A3 + A6」）——本行原写「未动」与仓库事实冲突，2026-10-09 订正 |
 | ⬜ **A7⬛新增** | **`Aegis` 臂中立 veto 契约**（M-1） | 未动 |

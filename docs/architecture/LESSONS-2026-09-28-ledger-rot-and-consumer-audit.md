@@ -601,7 +601,7 @@ msg_0 逐字节一致 —— 到这一步才确认 oracle 本身可信；② 再
 **约束不了暂存区里已经有什么**。
 
 事故实录：我在 `343a346d` 只 add 了自己的 5 个文件，提交里却带上了另一窗口
-暂存区的 `D scripts/ops/nt_evolution_exp.py`（339 行）。从那扇窗看：删除随我的
+暂存区的 `D plugins/scripts/ops/nt_evolution_exp.py`（339 行）。从那扇窗看：删除随我的
 提交落账、working tree 不再提示 pending —— **凭空消失且无迹可寻**。
 
 ⇒ **防复发靠机制不靠纪律**：任何 staged 删除必须在 message 写

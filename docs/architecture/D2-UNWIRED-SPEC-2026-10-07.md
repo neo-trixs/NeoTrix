@@ -21,7 +21,7 @@
 ## 运行命令
 
 ```bash
-python3 /tmp/ntpar_d2/scripts/ops/nt_pending_fields_adjudicate.py --json > /tmp/d2.json
+python3 /tmp/ntpar_d2/plugins/scripts/ops/nt_pending_fields_adjudicate.py --json > /tmp/d2.json
 # 汇总：live-consumer 48 / unwired-spec 9 / dead-everywhere 56 / test-only 5（共 118）
 ```
 

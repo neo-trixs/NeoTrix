@@ -36,7 +36,7 @@
 
 1. **`apps/` 全部 63 个文件仍未入库**（tracked=0）⇒
    干净检出会缺整个桌面 App。`check-untracked-assets.sh` 覆盖 `docs/ crates/`
-   `scripts/ skills/ sessions/ evals/ config/` 与 `neotrix-core/*`，
+   `plugins/scripts/ skills/ sessions/ evals/ config/` 与 `neotrix-core/*`，
    **不含 `apps/`** ⇒ 该门目前不会报它。
    ⇒ **待办**：给该门加 `apps` 覆盖，或给 `apps/` 定单独的入库策略
    （1.3M，含大量多尺寸 PNG 图标，需评估是否该进 git）。

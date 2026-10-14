@@ -2,7 +2,7 @@
 
 > 回答一个问题：**为什么目录架构与「主代码进化之路」不契合，怎么解。**
 > 配套 `EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md`（给节点）。本文给**判据 + 搬砖顺序**。
-> 全部数据 2026-09-28 实测（`find`/`wc`/`grep`/`bash scripts/check-layer-deps.sh`）。
+> 全部数据 2026-09-28 实测（`find`/`wc`/`grep`/`bash plugins/scripts/check-layer-deps.sh`）。
 
 ---
 

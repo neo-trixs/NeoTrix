@@ -97,7 +97,7 @@
 
 | | |
 |---|---|
-| **问题** | `i-have-adhd` 的发布门**永远无法通过**（"no blocking findings" 是绝对规则，相邻规则却是比较规则），**是跑出来才发现的**。本仓 14 个 `check-*.sh` 中**无一记录了非空门证明**（实测 `grep -l "非空门\|non-empty\|注入" scripts/check-*.sh` = 0 命中） |
+| **问题** | `i-have-adhd` 的发布门**永远无法通过**（"no blocking findings" 是绝对规则，相邻规则却是比较规则），**是跑出来才发现的**。本仓 14 个 `check-*.sh` 中**无一记录了非空门证明**（实测 `grep -l "非空门\|non-empty\|注入" plugins/scripts/check-*.sh` = 0 命中） |
 | **动作** | 新建 `plugins/scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入已知违规确认它红**（非空门）**且**确认存在已知合规输入确认它绿**（可满足性） |
 | **验收** | 每道门两条证明；**任何一门缺证明即红** |
 | **已有基础** | 本轮已给 `check-ci-refs` / `check-truth-surface` / `check-test-baseline` 三道门做了非空门证明 |

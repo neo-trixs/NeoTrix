@@ -46,7 +46,7 @@
 | **B-8** | 102 条分层违规 | **按文件聚类**：先做 84 个「单文件单规则」叶子，再看能否改走 `facade`（门已排除 `*facade*`/`*l1_facade*`/`traits.rs` 为官方跨层通道） | 棘轮已就位，**只向下**；调大基线等于藏债 |
 | **B-9** | hh-rlhf 2 条 `[redteam]` | **留作拒答样本**（不删） | 下游过滤会丢掉「拒答模式」这个信息本身 |
 | **B-10** | CI 线程数 | **暂不改 `--test-threads=2`**，再观察数轮 | 4 连绿是强证据，**不是**对间歇性崩溃的证明；改早了 CI 抖动会重新训练所有人忽略它 |
-| **B-11** | 32 个未跟踪 `scripts/ops` | **等 stash 恢复后统一入库**（含活路径 `nt_graph_audit.py`） | 当前工作树里已 0 个未跟踪 scripts/ops，全在 `stash@{0}` |
+| **B-11** | 32 个未跟踪 `plugins/scripts/ops` | **等 stash 恢复后统一入库**（含活路径 `nt_graph_audit.py`） | 当前工作树里已 0 个未跟踪 plugins/scripts/ops，全在 `stash@{0}` |
 | **B-12** | `TextEmbedder` | ⏸️ **独立一轮，暂不动** | 5 个生产调用方；改 `embed` 会**重排全部检索结果**，需先评估影响面 |
 
 ---
@@ -148,7 +148,7 @@ B-11 与 C-2 都卡在这里。
 | 项 | 为什么独立 |
 |---|---|
 | 185 个未核验删除 | 需逐条核验才能提交；全在 `stash@{0}` |
-| 32 个未跟踪 `scripts/ops` | 含活路径 `nt_graph_audit.py`；全在 stash |
+| 32 个未跟踪 `plugins/scripts/ops` | 含活路径 `nt_graph_audit.py`；全在 stash |
 | 5 个陈旧 worktree | 实测全部 dirty ⇒ 删=毁在制品；需先导出内容再删 |
 | `TextEmbedder` 换真实现 | 5 个生产调用方，改 `embed` 会**重排全部检索结果**，须先评估影响面 |
 | `publish gateway` 真实上传 | 加 `dry_run` 是 B-4（低成本）；投 OAuth2+reqwest 是独立工程 |

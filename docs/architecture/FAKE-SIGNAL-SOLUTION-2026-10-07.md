@@ -152,7 +152,7 @@ grep -nE 'compute\([^)]*' <file>   # 看实参是否为字面量 true/false
 
 ```sh
 plugins/scripts/check-fake-signal.sh          # 门
-scripts/probes/check-fake-signal.sh    # 探针：4 条规则各注入一次变异
+plugins/scripts/probes/check-fake-signal.sh    # 探针：4 条规则各注入一次变异
 ```
 注册进 `check-gate-satisfiable` 门表（当前 **22** 个 → 23 个）。
 
@@ -167,7 +167,7 @@ scripts/probes/check-fake-signal.sh    # 探针：4 条规则各注入一次变�
 | # | 任务 | 验收判据 | 风险 |
 |---|---|---|---|
 | **T1** | 新建 `check-fake-signal.sh` + 4 条规则 | 探针 4/4 变异被捕获 | 低（纯新增） |
-| **T2** | 同上 · 探针脚本 | `bash scripts/probes/check-fake-signal.sh` → RC=0 | 低 |
+| **T2** | 同上 · 探针脚本 | `bash plugins/scripts/probes/check-fake-signal.sh` → RC=0 | 低 |
 | **T3** | 注册进 `check-gate-satisfiable` | 门总数 22 → 23，未登记 0 | 低 |
 | **T4** | 建 baseline（存量 5 处已知 + 全仓首扫） | `--strict` RC=0 | 低 |
 | **T5** | 刷新 `DEBT-LEDGER` 的**门矩阵** | ⚠️ 见 §4 的陈旧数字修正 | 低 |

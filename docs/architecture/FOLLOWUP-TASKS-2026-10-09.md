@@ -303,7 +303,7 @@ O1 `LICENSE-EXCEPTIONS` status:void 签署 · O2 5 个 trade 能力的外部权�
 frozen fork 方向 · O6 Aegis 22 skill 是否吸收 · O7 qybaihe/mu 署名链 ·
 O8 FEATURE-MAP §4 六项 · O9 三套层词汇 + `EmotionLabel` 归属 · O10 移动端 PWA ·
 **＋新增 O11**：`nt_game` 真策略选型（见 U1）· **＋O12** `.project-map/` 354M 的
-git-attr/LFS 策略 · **＋O13** SKILL-SPEC 是否强制 `scripts/`（ARIS 是纯 markdown）。
+git-attr/LFS 策略 · **＋O13** SKILL-SPEC 是否强制 `plugins/scripts/`（ARIS 是纯 markdown）。
 
 ### ⛔ **不属本仓 / 不得代劳**（实测确认）
 

@@ -33,7 +33,7 @@ Horizon / ralph-playbook）。**本轮真新增 30 个**，已逐一 `webfetch` 
 | 源 | 主张 | 仓内有测量吗 | 证据 |
 |---|---|---|---|
 | **Soup** | 4GB 卡跑 8B 微调 | **✅ 全场最佳** | 17 份 gate 记录，**连失败的 gate 都当一等行发布**；13 次逐字节相同配置跑出 2.43× 吞吐差（CV 35.3%）并分解为**可加**噪声；预提交决策规则 `4908d52b`；README 自承头条数字**已过期未重测** |
-| **kev** | 小模型做结构化判断 | **✅ 参考实现** | `scripts/verify_claims.py` + `docs/claims.json`：**每个印在文档上的数字都能 CI 追到原始结果文件**，且按印刷精度比对。数据集降级记录（"不能当门用"）。诚实标注 development/test |
+| **kev** | 小模型做结构化判断 | **✅ 参考实现** | `plugins/scripts/verify_claims.py` + `docs/claims.json`：**每个印在文档上的数字都能 CI 追到原始结果文件**，且按印刷精度比对。数据集降级记录（"不能当门用"）。诚实标注 development/test |
 | **i-have-adhd** | 一套响应风格 skill | **✅** | 14 case × 3 trial = 84 行盲评 A/B + 加权 4.045→4.473；**并发布了一次失败的发布门**（"The gate fails on one rule"） |
 | **rrsi** | 递归自我改进 | **✅ 有 OOD 协议** | 每个数字都对照**同一时间窗内未进化的 H₀**（控住 benchmark 漂移）；4 个域 9 行表；**诚实报出 in-dist +6.0 vs OOD +1.8 的 3 倍差距** |
 | **hindsight** | 记忆系统 | **✅ 三层** | 外部 benchmark + 黑盒系统 eval（**且明确标注"不在 PR 上跑"**）+ 成本 eval。judge 与被测模型**必须分开配**，否则测的是自我认同 |
@@ -48,7 +48,7 @@ Horizon / ralph-playbook）。**本轮真新增 30 个**，已逐一 `webfetch` 
 
 > **⇒ 对 NeoTrix 的直接含义（这是本轮最贵的一条）**：
 > `EVOLUTION-ROADMAP-2026-09-28 §0.1` 说「全行业没人证明过自进化有效」，本轮把它从
-> 11 个仓扩到 **30 个仓**，并且找到了**反例的解法**：`kev/scripts/verify_claims.py` 与
+> 11 个仓扩到 **30 个仓**，并且找到了**反例的解法**：`kev/plugins/scripts/verify_claims.py` 与
 > `Soup/benchmarks/gate-*.md`。
 > **差异不是纪律，是「产出证据的机制」** —— 两者都是**把证据做成可执行物**（CI 脚本 /
 > 门记录 + harness JSON 记 `git_sha`），而不是事后整理的报告。
@@ -95,10 +95,10 @@ slow, it makes it **wrong**"* ⇒ 失效键缺失时返回 `"no-skills-dir"` 让
 
 | 源 | 机制 | 为什么可抄 |
 |---|---|---|
-| `kev` `scripts/verify_claims.py` | 印在文档上的数字 → 追到原始结果文件，按**印刷精度**比对。派生量：`macro_mean`（跨路径均值）、`over_requested`（把「已评测题」的准确率折算回「请求的全部题」，**被拒的算错**） | 把 `LESSONS-20260928-verification-must-be-executable` 从散文变成可执行物 |
+| `kev` `plugins/scripts/verify_claims.py` | 印在文档上的数字 → 追到原始结果文件，按**印刷精度**比对。派生量：`macro_mean`（跨路径均值）、`over_requested`（把「已评测题」的准确率折算回「请求的全部题」，**被拒的算错**） | 把 `LESSONS-20260928-verification-must-be-executable` 从散文变成可执行物 |
 | `K-Dense` `tests/_contract/structure.py` | `CHECKS: dict[str, Callable]` + `_meta` 驱动 `subTest(rule=…, skill=…)` ⇒ **加一条规则自动全仓生效**，无需逐 skill 改 | 「接线纪律」本身可审计化 —— 对应 NeoTrix 的「导出 ≠ 调用」 |
 | `K-Dense` `structure.py` | **用 `ast` 解析，从不执行** ⇒ 165 个 skill 的契约能在一个解释器里安全跑完 | 门要能覆盖全仓，前提是不能跑被检代码 |
-| `K-Dense` `_COMMAND_PATH` | 三条正则分三种失败形态，第三条匹配**可执行位置**（`python scripts/x.py` / `./scripts/run.sh`）⇒ 专治"跑命令得到 No such file" | fence 块内无反引号，前两条正则会漏 |
+| `K-Dense` `_COMMAND_PATH` | 三条正则分三种失败形态，第三条匹配**可执行位置**（`python plugins/scripts/x.py` / `./plugins/scripts/run.sh`）⇒ 专治"跑命令得到 No such file" | fence 块内无反引号，前两条正则会漏 |
 | `security-harness` `kb_version()` | 对**知识库本身**做 SHA-256 ⇒ KB 一变，全部缓存失效，**没有版本号要人记得递增** | 比"记得 bump 版本号"强一个量级 |
 | `security-harness` `pr_impact` | `introduced`/`aggravated`/`pre_existing`，**后两者拿不准时必须选 `pre_existing`** —— *"Blocking a merge over code the author never wrote is how a required check gets deleted."* | 决定「该门拦谁」 |
 | `security-harness` `warn` → 报 `success` | *"a warning that blocks a merge is a failure with extra steps"* | 门被删的机制性原因，比技术缺陷更致命 |

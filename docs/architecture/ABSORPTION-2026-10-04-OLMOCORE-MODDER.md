@@ -106,7 +106,7 @@ HF transformers · vLLM · 自家 beta（`generate.chat`）⇒ **三档并列写
 | olmo-core「点号路径配置覆盖」是我方缺口 | ✅ **缺口确认** | ✅ **【实测】**我方**没有**点号路径覆盖：`neobot.rs` 的配置覆盖是 **clap 逐字段声明**（实测 **75 个 CLI 参数**），`split(".")` 类逻辑**不存在**<br>⚠️ 但「该改成点号路径」是 **【推】** —— 且**代价明确**：clap 的类型校验与 `--help` 生成会失去 |
 | olmo-core「Docker 只装依赖不装本包」值得学 | **【推】** | 未查我方是否有对应部署形态 |
 | olmo-core「三门独立」 | ✅ **已有等价物** | 本仓 `check-discarded-inputs` / `nt_lock_audit` / `check-layer-deps` / `neobot-check-typography` **本就是分开的多道门** |
-| olmo-core「冒烟测试做成 skill」 | ✅ **已有等价物** | 本仓 `scripts/` + `Makefile` + `.neotrix/task-index.json` 即「可发现的门集合」 |
+| olmo-core「冒烟测试做成 skill」 | ✅ **已有等价物** | 本仓 `plugins/scripts/` + `Makefile` + `.neotrix/task-index.json` 即「可发现的门集合」 |
 | universal-modder「必填验证栏」 | ✅ **已落地试点** | `REFACTORING-UI-SKILL` 篇已完成分栏（`fd88d509`） |
 | universal-modder「单一权威 + N 入口」 | ⛔ **未查证** | 我方是否有 agent 间内容漂移，本轮未测 |
 | ⭐ universal-modder「扩展须标注『非来源所有』」 | **【推】· 我认为是本轮最高价值的一条** | 它精确命中我今天所有吸收文档的缺陷：**外部结论与我的推断混排**<br>⇒ 已据此做分栏，**并在自查表里把「我可能错的地方」列成可数的几行** |

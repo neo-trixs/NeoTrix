@@ -13,7 +13,7 @@
 |---|---|---|---|
 | root-docs（TODO/AGENTS 引用 config/* 等） | 206 | `config/manicode/*`、`config/mcp/*` | 主树 owner：多为历史设计引用，需逐条判"删引用"或"恢复文件" |
 | absorption-batch（各吸收纪要） | 79 | `config/mcp/plugins/service/api/client/sdk`、`crates/codegen/` | 各批次作者：吸收时记下的外部/规划路径多已漂移 |
-| arch-other | 16 | 旧 `scripts/*` 门路径、`neotrix-core/src/l` 截断 | 迁移 owner：门路径改指 `plugins/scripts/` 即可消大半 |
+| arch-other | 16 | 旧 `plugins/scripts/*` 门路径、`neotrix-core/src/l` 截断 | 迁移 owner：门路径改指 `plugins/scripts/` 即可消大半 |
 | dsh-window（NTH-DSH 系列） | 13 | `config/runtime.ts`、`crates/agent/Cargo.toml` | DSH 窗口：对照 NTH 现状更新或删引用 |
 | neobot-window | 11 | `config/db/`、`macos-app.md` | neobot 窗口 |
 | lessons | 8 | `crates/neotrix-core/`（已改名旧径） | 主树 owner：lessons 是必读件，引用须准 |

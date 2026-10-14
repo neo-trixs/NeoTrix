@@ -151,7 +151,7 @@ CARGO_BUILD_JOBS=2 cargo test -p neotrix --lib -j 2 -- nt_crystal_core --test-th
 | **D-10** | `crates/nt-lang` 无 `[lib]`：加 `[lib]` 还是移出 members | 孤儿（0 个主树 manifest 依赖） |
 | **D-11** | `nt_core_capability_tree` 归属 | ⛔ **是活路径，勿当死代码删** |
 | **D-12** | 5 个内容型 worktree 裁决（`split-mcp-sec-god`/`split-mcp-security`/`nt-act-cleanup-fix`/`resilience-fix`/`typed-memory-fix`） | 交接明说"未获结论" |
-| **D-13** | 32 个未跟踪 `scripts/ops/` 脚本是否全量入库（含活路径 `nt_graph_audit.py`/`nt_cocoons_dedupe_ids.py`） | — |
+| **D-13** | 32 个未跟踪 `plugins/scripts/ops/` 脚本是否全量入库（含活路径 `nt_graph_audit.py`/`nt_cocoons_dedupe_ids.py`） | — |
 | **D-14** | `total_memories` 断言目标值冲突（63,747 / 64,720 / 69,840） | 见 §1 V-5 |
 | **D-15** | 归属裁决：`nt_io_web/api.rs`（7+ 违规，疑并发编辑中）· `apps/neobot-desktop/frontend/`+`gen/` 27 文件 · 6 个脚本硬编码 M-477231~479942（活库真 max `M-065651`） | — |
 | **D-17** | 3 处本地 `Severity` 派生 `Ord` 反向：**与 D-18 冲突**，须先定承重版是否可翻 | — |

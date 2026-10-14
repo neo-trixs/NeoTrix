@@ -15,7 +15,7 @@
 SIM-ID:    SIM-56（回溯补记；登记表唯一）
 任务:      plugins/ 物理迁移（skills+scripts 统一）+ MAS 陷阱 06/05 P0-P1 治理面
 认领/时间盒: Codex 单会话 · 超时（>4h）——已违反 NTS-G02「任务级 ≤4h」，记为缺口 G-56-3
-探针:      `git mv -n` dry-run（skills/ 判 fatal：91 未暂存删除）· `git grep -n '"skills/\|"scripts/'`
+探针:      `git mv -n` dry-run（skills/ 判 fatal：91 未暂存删除）· `git grep -n '"skills/\|"plugins/scripts/'`
           12 轮扫尾 · `ps aux | grep cargo`（他窗 live 构建中）· `find -mmin -10`（归属查）
           · `cargo test -p neotrix --lib nt_plugin/execution_trace` · `bash check-privilege.sh --selftest`
 证据:      389 rename 暂存 + 0 改写 = 断树（实测门报 C1「登记表缺失」）·

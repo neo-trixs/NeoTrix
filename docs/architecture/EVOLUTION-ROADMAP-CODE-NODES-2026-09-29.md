@@ -79,7 +79,7 @@
 | | |
 |---|---|
 | **支脉节点（地基已在）** | `plugins/scripts/ops/nt_manifest.py:58-79` `env_fingerprint()` = sha256(head + sorted dirty + cargo_lock)[:16]<br>`:96-111` `cmd_add`（claim + evidence[] + env）<br>`:141-158` `cmd_stale`（env 漂移 ⇒ 失效，**exit 1**）<br>`:161-194` `cmd_audit`（查 `file:line` 存在**且行号 ≤ 文件长度**）—— **已挂 pre-commit:64-69，阻塞态** |
-| **缺口** | 它验证**引用的位置**，**不验证引用的数字**。`kev/scripts/verify_claims.py` 验证的是后者 |
+| **缺口** | 它验证**引用的位置**，**不验证引用的数字**。`kev/plugins/scripts/verify_claims.py` 验证的是后者 |
 | **本轮已抓到的实证** | 4 处文档数字已错（见 `ABSORPTION-AGENT-ARCH2` §4）：frontmatter 债 32/59 非 41/58；SKILL.md 68 非 67；`registry.rs:466` 非 `:459`；`check-skill-gate.sh:11` 的 58 应为 59。**全是 `nt_manifest.py` 已能覆盖的类型，只是没人在数字上跑它** |
 | **动作** | 扩 `nt_manifest.py`：claim 增加 `printed`（文档里印的字面量）与 `source`（原始结果文件）+ `select`（键过滤）+ `scale`；`audit` 增加「印出的数字能否从 source 按印刷精度复算」<br>**派生量照抄 `kev`**：`macro_mean`（跨路径均值）、`over_requested`（折算回全量，**被拒的算错**） |
 | **验收** | 把 §4 的 4 个错数字写进 claims 后 `nt_manifest.py audit` 必须 `exit 1` 并指名 |
@@ -165,7 +165,7 @@
 
 | | |
 |---|---|
-| **支脉节点** | 全部 `scripts/check-*.sh`（14 个）+ `scripts/ops/`（5 sh + 21 py）+ 13 个 CI job |
+| **支脉节点** | 全部 `plugins/scripts/check-*.sh`（14 个）+ `plugins/scripts/ops/`（5 sh + 21 py）+ 13 个 CI job |
 | **来源教训** | `i-have-adhd` 的发布门绝对规则 *"has no blocking findings"*，而相邻规则是比较规则 ⇒ **"阻断项减半（7→3）仍然失败"**。原文：*"as written, no candidate can ever pass while any blocker survives anywhere in the case set … This is a property of the gate worth deciding on deliberately rather than discovering during a release."* |
 | **同类已发生在本仓** | N-3 的空 baseline（`--strict` 下零容忍）**就是**这种"没人问过可满足性"的门 |
 | **动作** | 新增 `plugins/scripts/check-gate-satisfiable.sh`：对每道 `--strict` 门，**注入一个已知违规并确认它红**（非空门证明），同时**确认存在一个已知合规输入并确认它绿**（可满足性证明） |

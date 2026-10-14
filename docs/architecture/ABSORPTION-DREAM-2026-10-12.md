@@ -48,7 +48,7 @@
 
 | 仓 | 实际是什么 | 真正命中的既有节点 | 判定 |
 |---|---|---|---|
-| `asd-ste100-skill` | 一个把英文改写成 ASD-STE100 受控语言的 **Claude Code skill**，带 `ste-lint.py --baseline N` 棘轮 | `scripts/ops/*` 的 `PASS 0 new` 棘轮文化 + 「零命中只说明配置的检查没发现问题」的自律 | **强化**（已有一致形态） |
+| `asd-ste100-skill` | 一个把英文改写成 ASD-STE100 受控语言的 **Claude Code skill**，带 `ste-lint.py --baseline N` 棘轮 | `plugins/scripts/ops/*` 的 `PASS 0 new` 棘轮文化 + 「零命中只说明配置的检查没发现问题」的自律 | **强化**（已有一致形态） |
 | `peri-fuse` | LLM 可观测服务器（Langfuse 式，embedded Turso + Drizzle） | **① 留存旋钮的诚实写法 ② 基准数字的可复现性标注** | **强化**（本次直接采纳，见 §3.2） |
 | `tester-army/e2e` | e2e 测试框架，核心是**自终结回放缓存** | 「回放只在事后确认时才落盘」+「miss 词表封闭且总是降级到实跑、绝不报错」 | **ledger intake**（BATCH-18 / ts-G4 已记，本次仍未接线 ⇒ 见 §4） |
 

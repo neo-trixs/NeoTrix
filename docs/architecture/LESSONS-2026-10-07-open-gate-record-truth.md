@@ -89,7 +89,7 @@
 
 ## L5 ⭐⭐ 文档里引用的脚本会消失，判定门也查不出来
 
-SKILL.md 长期把 `scripts/kb_batch_absorb.py` 当作「化为已有」的判定脚本。
+SKILL.md 长期把 `plugins/scripts/kb_batch_absorb.py` 当作「化为已有」的判定脚本。
 **实测：不存在**（`absorb_to_capability.py` 同）。
 
 ⇒ 后果不是「脚本没了」，是**自动化降级为人工 grounding**，而文档仍写着

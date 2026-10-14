@@ -30,4 +30,4 @@
 
 - `nt_find --list` 复活（修前 `index not found`），`--audit` 双前缀生效。
 - `session-abort`／`context-compact` 在自然查询下排名第一；`neocode compact --help` 真跑通过。
-- 旧 86 条 `scripts/` 路径 84 条报缺——全系迁移债（他窗条目），本窗只报不改。
+- 旧 86 条 `plugins/scripts/` 路径 84 条报缺——全系迁移债（他窗条目），本窗只报不改。

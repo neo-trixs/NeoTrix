@@ -23,7 +23,7 @@
 
 | 仓 | 自进化主张 | 仓内有测量吗 |
 |---|---|---|
-| **prime-agent** (21k) | Continual Harness `/refine` | **无**。`scripts/evals/short_swe/harness-baselines.json` 比的是**静态** harness（`pi-coding-harness` 22/28），全树**没有 `/refine` 开 vs 关的两臂对照** |
+| **prime-agent** (21k) | Continual Harness `/refine` | **无**。`plugins/scripts/evals/short_swe/harness-baselines.json` 比的是**静态** harness（`pi-coding-harness` 22/28），全树**没有 `/refine` 开 vs 关的两臂对照** |
 | **backpass** (1.2k) | 对 AGENTS.md 做梯度下降 | **无**。自承：*"Causal attribution is genuinely hard. A model can confabulate influence."* |
 | **loopx** (6k) | Reward Memory | **半个**。`loopx reward-memory evaluate` 是 8 例**确定性契约**测试，明说"**does not claim semantic uplift**" |
 | **oh-my-hermes** (3k) | 记忆 + 技能 | **无**。README：*"No measured run has been published yet."* |
@@ -93,7 +93,7 @@ NeoTrix 若把 4.x 阶段的自进化接上，**同时**接上一道 0.2 的证�
 
 | | |
 |---|---|
-| **支脉节点** | 落点：`crates/neotrix-audit/`（纯函数、零 LLM）+ `scripts/test-failures-baseline.txt`（账本已在跑）<br>已有门可挂靠：`scripts/ops/`（15 门）+ `.github/workflows/ci.yml`（13 job） |
+| **支脉节点** | 落点：`crates/neotrix-audit/`（纯函数、零 LLM）+ `plugins/scripts/test-failures-baseline.txt`（账本已在跑）<br>已有门可挂靠：`plugins/scripts/ops/`（15 门）+ `.github/workflows/ci.yml`（13 job） |
 | **动作 A · 预注册** | 任何「进化」动作前写下：接受的结果 + 证据 + 目标 commit + 固定的模型/接口 + **会削弱假设的那个结果** |
 | **动作 B · 四事实证据** | 每条被检索的上下文记四个**独立**事实：`available` / `retrieved` / `invoked` / `relevant`<br>*（原文：*"An offered context bundle estimates the effect of making context available. It estimates the effect of read context only when the worker actually retrieves it."*）* |
 | **动作 C · 正面 + 负面都提交** | 借 `autoresearch`（MIT，96.9k★）：变好→推进分支，持平/变差→`git reset`，**两种都记进 `results.tsv`（tab 分隔）**<br>原文：诚实的负面结果进仓 *"is a good signal, not an embarrassment"* |
@@ -117,7 +117,7 @@ NeoTrix 若把 4.x 阶段的自进化接上，**同时**接上一道 0.2 的证�
 | **支脉节点** | `src-tauri/src/stub.rs:275` `pub struct UnifiedApiImpl;` ← **零状态单元结构体**<br>`:260-273` trait 6 方法 · `:284-304` `impl`，`:289` 返回**字面量**<br>`src-tauri/src/main.rs:52` 导入 · `:387` `:407` 构造（system_state 轮询 + 对话） |
 | **关键发现（降低改造量）** | `UnifiedResponse.metadata`（`stub.rs:292-303`）**已预留** `layers_involved` · `capabilities_used` · `consciousness_state{phi,coherence,gwt_resonance,emotion,attention_focus}` · `confidence: f64`<br>→ **契约已定好，只差填值**，与 L5 意识核类型级吻合 |
 | **动作** | ① `UnifiedApiImpl` 持状态（`Arc<CrystalCore>`，见下方 4.0 的接线说明）<br>② `handle()` 委派真实对话路径，`consciousness_state` 接到 `nt_crystal_core/consciousness.rs`<br>③ `main.rs:52` 换注册源 |
-| **验收** | 桌面发一次对话 → `neotrix audit` 落库 → `scripts/truth-surface-baseline.txt` 保持 0 条 |
+| **验收** | 桌面发一次对话 → `neotrix audit` 落库 → `plugins/scripts/truth-surface-baseline.txt` 保持 0 条 |
 
 ## 0.5 ⛔ 三处「同名不同型」的**第四次**实例（新发现）
 

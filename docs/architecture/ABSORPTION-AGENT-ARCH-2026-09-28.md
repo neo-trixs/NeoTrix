@@ -24,7 +24,7 @@
 - 但 `nt_lock_audit.py` **零对应物**（Rust 生态的 clippy lint 覆盖不到
   块作用域自死锁），**不该重写**
 
-`scripts/ops/` 里 10 个 playwright/faster-whisper 脚本（douyin/deepseek/doubao）
+`plugins/scripts/ops/` 里 10 个 playwright/faster-whisper 脚本（douyin/deepseek/doubao）
 在 Rust 里**没有等价形态**（需 headless Chrome + CDP 拦截 / CTranslate2），
 改写成本远高于收益。
 

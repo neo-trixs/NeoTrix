@@ -35,7 +35,7 @@
 
 | # | 特性 | 来源 | 落点 | 验收 |
 |---|---|---|---|---|
-| 6 | **CI 引用门**：job 指向 git 未跟踪路径即拦 | 本轮自建（`awesome-dsh-plugin` 的事故） | `scripts/check-ci-refs.sh` | 干净 0 / 注入 1，**双向验过** ✅ |
+| 6 | **CI 引用门**：job 指向 git 未跟踪路径即拦 | 本轮自建（`awesome-dsh-plugin` 的事故） | `plugins/scripts/check-ci-refs.sh` | 干净 0 / 注入 1，**双向验过** ✅ |
 | 7 | **拆 5 个恒红幻影门** | 同上 | `ci.yml` 删 4 job + `git rm docs-deploy.yml` | ✅ |
 | 8 | **未编译代码可见**（传递 mod 可达性） | K-Dense 契约测试思路 | `check-truth-surface.sh` class2 + `UNREACHABLE` 类 | 干净 0/0；**212 条首次可见** ✅ |
 | 9 | 三层门证据（散文→harness→JSON 记 git_sha） | `Soup/benchmarks/` | 地基已在 `nt_manifest.py:58-79` `env_fingerprint()` | 🔵 扩到门记录（N-11） |
@@ -90,7 +90,7 @@
 > ⇒ 结论「零消费者」成立，行号与个数不准，**状态保持 ⬜ 不变**。
 > ⚠️ 核查方法教训：`grep visible_` 会命中 `invisible_*` 等子串，曾一度误得「33 个消费者」。
 > **必须用完整函数名 `visible_to_model|visible_to_user` 精确匹配**（对应 R-SCAN-1：先证实现状再改码）。
-| **N-5** | **claims 数字追溯** | `kev/scripts/verify_claims.py` | `scripts/ops/nt_claims_numbers.py` + `scripts/claims-numbers.tsv` | 数字漂移 ⇒ 判红并指名文档 + 实测值 | ✅ **2026-10-06 落地** |
+| **N-5** | **claims 数字追溯** | `kev/plugins/scripts/verify_claims.py` | `plugins/scripts/ops/nt_claims_numbers.py` + `plugins/scripts/claims-numbers.tsv` | 数字漂移 ⇒ 判红并指名文档 + 实测值 | ✅ **2026-10-06 落地** |
 | **N-6** | **`docs/package.json` 裁决** | 本地 | `docs/` 113 跟踪文件 vs vitepress 已删 | 重建或删触发 | ⛔ 需裁决 |
 
 ## 批次 B · 测量面（最高长期价值，~1 周）
@@ -107,7 +107,7 @@
 > **实测 2026-09-29**：`check-gate-satisfiable.sh` 存在，`.github/workflows/ci.yml` 有引用。
 > ⛔ 但注意本仓教训档 `…2026-09-27-scanner-trust`：门记录会腐化，此状态须随改动刷新。
 | **0.2** | **证伪门**（预注册/四事实/正负都提交/复杂度判据） | `harness-engineering` 协议 + `autoresearch` | `crates/neotrix-audit/` | 改记忆规则不改门 ⇒ 红 | 🔵 |
-> **2026-09-29 接线完成**：新增 `scripts/check-evolution-ledger.sh`（账本活性门，
+> **2026-09-29 接线完成**：新增 `plugins/scripts/check-evolution-ledger.sh`（账本活性门，
 > 4 场景双向实测）+ `Makefile` 的 `evolution-gate` / `evolution-exp` 目标。
 > 同时给 bin 补了 **REJECT 退出码 = 1** —— 此前 REJECT 退 0，
 > 导致任何 `set -e` 流程**无法判定判决**（`--help` 报「未知参数」也退 0）。
@@ -268,7 +268,7 @@
 # 闸 1：无并发写入 —— 本轮两次踩中（nt_types.rs 36s / book_to_skill.rs 5s）
 stat -f "%Sm %N" <要改的文件>; git status --porcelain <要改的文件>
 # 闸 2：内存（非 0 禁止起构建）
-sh scripts/ops/nt_mem_gate.sh; echo $?
+sh plugins/scripts/ops/nt_mem_gate.sh; echo $?
 # 闸 3：干净检出可构建（脏树不是合法 oracle）
 git worktree add --detach /tmp/ntx HEAD
 ```
@@ -278,13 +278,13 @@ git worktree add --detach /tmp/ntx HEAD
 ## 第 6 部分 · 复核命令（本文件所有数字的来源）
 
 ```bash
-bash scripts/check-ci-refs.sh --strict; echo $?                      # 0
+bash plugins/scripts/check-ci-refs.sh --strict; echo $?                      # 0
 bash plugins/scripts/check-truth-surface.sh 2>&1 | sed -n '2,3p'            # UNDECLARED:0 UNREACHABLE:0
 grep -rn "pub struct CapabilityRegistry" neotrix-core/src crates | wc -l   # 1
 grep -rn "pub struct ToolRegistry" neotrix-core/src crates | wc -l         # 3
 grep -rn "pub struct SkillRegistry" neotrix-core/src crates | wc -l        # 4
 grep -vc '^#' plugins/scripts/layer-deps-baseline.txt                            # 101
-wc -c scripts/test-failures-baseline.txt                                 # 0  ← N-3
+wc -c plugins/scripts/test-failures-baseline.txt                                 # 0  ← N-3
 grep -c "protocolVersion" neotrix-core/src/agent.rs                      # 0  ← 5.2
 md5 -q .neotrix/capability_registry.json .neotrix/capability_overrides.json  # 相同 ⇒ overlay 从未分叉
 grep -c "impl ComputerBackend for" crates/neotrix-neobot/src/nt_computer.rs # 1 ⇒ 仅 NoopBackend

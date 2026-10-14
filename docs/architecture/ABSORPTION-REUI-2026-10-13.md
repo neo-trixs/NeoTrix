@@ -14,7 +14,7 @@
 |---|---|---|
 | 仓 | `keenthemes/reui` | 用户 URL |
 | ★ / fork | **3.7k** / 157 | 仓库 HTML 页（`webfetch` 实读） |
-| 语言 / 形态 | TypeScript/React：shadcn/ui 生态组件库 + 注册表（`registry/`、`registry-reui/`、`packages/registry/bases`）| 文件树（`app/` `components/` `hooks/` `lib/` `scripts/` `content/docs/`） |
+| 语言 / 形态 | TypeScript/React：shadcn/ui 生态组件库 + 注册表（`registry/`、`registry-reui/`、`packages/registry/bases`）| 文件树（`app/` `components/` `hooks/` `lib/` `plugins/scripts/` `content/docs/`） |
 | pushed_at | **UNKNOWN（未取，非缺席）**：本次只读 HTML，未调 API；⛔ 不写猜测值 | — |
 | **许可** | **MIT** | **三路**：`raw.githubusercontent.com/keenthemes/reui/main/LICENSE.md`（"MIT License, Copyright (c) 2025 Keenthemes Inc"）+ 页脚 `MIT license` + README 徽标与 §License |
 | 定位 | "Design-forward shadcn kit … 1000+ free patterns" / README "1,241 free components … Copy-and-Own" | README |

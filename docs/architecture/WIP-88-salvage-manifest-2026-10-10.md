@@ -80,7 +80,7 @@ tar -xzf .neotrix/worktree-salvage/2026-10-10/untracked-files.tar.gz
 | B | trade-kb 库本体 + 2 bin + 接线 |
 | C | entry 三命令（doctor/plugins/capabilities）+ 接线 |
 | D | capability-tree 四件套 + nt_core_traits |
-| E | scripts/ops 门脚本 + 3 份 baseline + CI workflow + Makefile |
+| E | plugins/scripts/ops 门脚本 + 3 份 baseline + CI workflow + Makefile |
 | F | L0/L1/L2/L4/L5 跨层 19 文件（必须整批，拆开有编译不过的中间态） |
 | G | 层归属表 / 吸收源台账 / skill 文档 / 依赖元数据 |
 

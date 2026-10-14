@@ -55,9 +55,9 @@
 
 我按建议把两道新门登记进 `plugins/scripts/gate-registry.tsv`。实测：
 
-- 元门 `check-gate-satisfiable.sh` 的**发现**口径是 `scripts/check-*.sh` + 字面 `--strict`
+- 元门 `check-gate-satisfiable.sh` 的**发现**口径是 `plugins/scripts/check-*.sh` + 字面 `--strict`
   （`:77-82`），再 `bash <gate> --strict` 探测（`:185`）；
-- 本仓两道门是 `scripts/ops/*.py`、**无** `--strict` ⇒ **登记了也永不被探测**；
+- 本仓两道门是 `plugins/scripts/ops/*.py`、**无** `--strict` ⇒ **登记了也永不被探测**；
 - 且若扩发现范围，`bash <py> --strict` 实测返回 **2** ⇒ 元门会判它「恒红」
   ⇒ 正是该脚本注释里警告的**指控错了对象**。
 

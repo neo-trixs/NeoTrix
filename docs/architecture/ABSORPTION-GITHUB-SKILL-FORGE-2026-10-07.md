@@ -45,10 +45,10 @@ GitHub API 因匿名限流返回 403（未取到 `license.spdx_id`），但 raw 
 
 | Source | Pattern（机制） | NeoTrix 映射节点 | 判定 | 消费者（R-P79） |
 |---|---|---|---|---|
-| forge §Zero-Clone | 不 `git clone`，走 GitHub API 扫仓，产上下文包 | ⛔ 原引用 `scripts/kb_batch_absorb.py` **实测已不存在**（deadlink）⇒ 落点改为 **`webfetch` + raw 路径**（2026-10-07 实测：GitHub API 匿名 403，**raw 全程可用**，故主路径是 raw 非 API） | **强化** | 已在用；本篇把「clone 非必需」升为规范（B10.1） |
+| forge §Zero-Clone | 不 `git clone`，走 GitHub API 扫仓，产上下文包 | ⛔ 原引用 `plugins/scripts/kb_batch_absorb.py` **实测已不存在**（deadlink）⇒ 落点改为 **`webfetch` + raw 路径**（2026-10-07 实测：GitHub API 匿名 403，**raw 全程可用**，故主路径是 raw 非 API） | **强化** | 已在用；本篇把「clone 非必需」升为规范（B10.1） |
 | forge §Lite-RAG | 剔杂物 → 文件树 + README/文档 + **依赖清单**（`requirements.txt`/`package.json`/`pyproject.toml`）→ 单个 `context_bundle.md` | `l2_perception/nt_core_code_search.rs` 的 `context_bundle()` | **强化**（非新增） | 同原语我方已有；**依赖清单这一维是我方缺口** → §3 |
 | forge §镜像加速 | 多组 API 镜像轮换 + 多线程，绕 GitHub 频率限制 | 已有等价路径见 `ABSORPTION-INDEX-user-urls` Cycle 232 条（fake-ip DNS 污染绕行） | **强化** | 已有 |
-| forge §质量初筛 | stars + 活跃度筛掉未写完/坑仓库，低 star 需 `--force` | `scripts/ops/nt_absorption_enrich.py`（已取 `stars/license/archived/pushed_at/language/topics`） | **强化** | 数据已有；⭐ 由「记录」升级为「**默认即 force，不作否决**」 |
+| forge §质量初筛 | stars + 活跃度筛掉未写完/坑仓库，低 star 需 `--force` | `plugins/scripts/ops/nt_absorption_enrich.py`（已取 `stars/license/archived/pushed_at/language/topics`） | **强化** | 数据已有；⭐ 由「记录」升级为「**默认即 force，不作否决**」 |
 | forge 全局 | 「制造技能的技能」= 元技能自我锻造 | `skills/external-absorption/SKILL.md` 本节 | **强化** | 熔炼模式已成为默认路径 |
 
 ⇒ **5 条全部「强化」，零「新增」。**
