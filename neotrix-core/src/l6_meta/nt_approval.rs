@@ -36,6 +36,11 @@ pub fn infer_foreclosures(action: &ActionType) -> Vec<String> {
             {
                 out.push("运行中服务/进程即时中断".into());
             }
+            // 与 GitOperation 分支同口径：shell 里裹 git 破坏性命令同样不可恢复
+            // （test_b3 用 ShellCommand 裹 `git reset --hard`/`git clean -fd` 即此情形）。
+            if c.contains("reset --hard") || c.contains("checkout -- .") || c.contains("clean -fd") {
+                out.push("未提交工作区改动不可恢复".into());
+            }
         }
         ActionType::GitOperation { description } => {
             let d = description.to_lowercase();

@@ -170,3 +170,17 @@ disposition = "deprecated"
 anchor = "neotrix-core/src/l2_perception/nt_world/source/network_access.rs"
 symbol = "NetworkStrategy::Stealth"
 evidence = "2026-10-12 移除 commit 056b39b4f。camofox 外部反检测浏览器引擎（CDP CLI）已删：它是全仓唯一「硬依赖且无降级」的第三方能力引擎（Command::new(\"camofox\") 无 fallback，缺二进制即全盘失败），且模块内两个能力是假实现（_self_healing_dom 只打日志、_verify_bypass_rate 硬编码 0.98）。能力未丢：由自有 NetworkStrategy::Stealth 承接（reqwest + crawl::stealth::Fingerprint::random() 做 UA/语言指纹轮换 + 请求头伪装），配 crawl/stealth.rs（SessionPool/Fingerprint）、crawl/humanize.rs（_Humanizer 拟人化延迟）、crawl_bridge 的四个自有 bridge。棘轮测试「桥接面不含外部浏览器引擎」把 camofox/playwright/browser_automation 列入禁止名单。验证：nt_world 全域 1261 绿（含 stealth 317 绿）。"
+
+[[system]]
+id = "office_op_table"
+disposition = "active"
+anchor = "neotrix-core/src/l1_action/nt_file_ability/nt_office.rs"
+symbol = "pub const OFFICE_OP_TABLE"
+evidence = "L1 office 能力面唯一真源：OFFICE_OP_TABLE 10 op；NtOfficeOp::parse 唯一解析口。完整性由 plugins/scripts/ops/check_office_op_table.py 三判据守住（--selftest 活绿死红双反向PASS）。生产消费者：tree_dispatch dispatch_office（Kv 直通 run_chain）经 ensure_trade_dispatchers 注册，market OFFICE_MANIFEST（Executable）+ seed 三键齐备，nt-crystal-serve capability-call 实测 Executable＋原生实执（本窗）。"
+
+[[system]]
+id = "office_backend_chain"
+disposition = "active"
+anchor = "neotrix-core/src/l1_action/nt_file_ability/nt_office.rs"
+symbol = "pub fn nt_office_run_chain"
+evidence = "NtOfficeBackend trait + NtNativeOfficeBackend（零新依赖）+ run_chain（不支持跳过不记因、全失败报首错、成功带 backend）。tree_dispatch dispatch_office 真实派发已注册（9 测全绿含 office 接线生效＋未知 op fail-closed），晶体 capability-call 同进程实执举证。单测覆 fail-closed。"

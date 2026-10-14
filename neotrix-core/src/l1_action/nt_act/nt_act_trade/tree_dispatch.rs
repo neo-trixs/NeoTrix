@@ -27,9 +27,11 @@ use super::full_cycle::{self, TradeContext};
 use super::quote_negotiation::RequirementConfirmation;
 
 /// 树 id 常量：打点与注册**必须用同一个串**，故只在此定义。
+/// `_TREE_ID_OFFICE` 与 `market::OFFICE_MANIFEST` 的 id 逐字一致（B 窗已验）。
 const _TREE_ID_FULL_CYCLE: &str = "NT-MIND::trade::foreign_trade_full_cycle";
 const _TREE_ID_QUOTE: &str = "NT-MIND::trade::trade_quote_negotiation";
 const _TREE_ID_TRADE_KB: &str = "NT-ACT::nt_act_trade::trade_kb";
+const _TREE_ID_OFFICE: &str = "NT-ACT::nt_file_ability::office";
 
 /// 派发 `foreign_trade_full_cycle`：输入 = `TradeContext`。
 ///
@@ -115,6 +117,49 @@ fn dispatch_trade_kb(
     })
 }
 
+/// 派发 `office`：输入 = `{op, path, kv?}`，Kv 直通原生后端链。
+///
+/// 与 `trade_kb` 同型：**不发明 schema** —— `op` 取自
+/// `nt_office::OFFICE_OP_TABLE` 真源（未知 op 即 `UnsupportedFormat`），
+/// 其余键原样进 `NtOfficeKv`（字符串值，数值由后端按需解析）。
+/// `path` 为文件路径（相对调用方 cwd 或绝对）；`kv` 缺省 `{}`。
+///
+/// `session` 为调用方（agent 轮次）的会话键 ⇒ 金丝雀打点只进该会话窗口。
+/// ⛔ **只在真实执行成功后**打点。
+fn dispatch_office(
+    _id: &str,
+    input: Value,
+    session: &str,
+) -> BoxFuture<'static, Result<Value, String>> {
+    use crate::l1_action::nt_file_ability::{NtNativeOfficeBackend, nt_office_run_chain};
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    let session = session.to_owned();
+    Box::pin(async move {
+        #[derive(serde::Deserialize)]
+        struct OfficeArgs {
+            op: String,
+            path: String,
+            #[serde(default)]
+            kv: BTreeMap<String, String>,
+        }
+        let a: OfficeArgs = serde_json::from_value(input)
+            .map_err(|e| format!("office 参数反序列化失败（要 {{op, path, kv?}}）: {e}"))?;
+        if a.op.trim().is_empty() {
+            return Err("office op 为空".to_string());
+        }
+        if a.path.trim().is_empty() {
+            return Err("office path 为空".to_string());
+        }
+        let native = NtNativeOfficeBackend::new();
+        let out = nt_office_run_chain(&[&native], a.op.trim(), &PathBuf::from(&a.path), &a.kv)
+            .map_err(|e| format!("office 执行失败: {e}"))?;
+        // ✅ 真实执行成功 ⇒ 此时才打点。
+        neotrix_neobot::nt_capability_canary::signal(&session, _TREE_ID_OFFICE);
+        Ok(out)
+    })
+}
+
 /// 注册全部**已具备权威 schema** 的贸易能力派发器。
 ///
 ///幂等：同名覆盖（`dispatch` 表以 `insert` 语义登记）。
@@ -156,10 +201,11 @@ pub fn ensure_trade_dispatchers() {
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
     // 显式标注为 DispatchFn 指针类型：否则数组被推断为首元素的**具体 fn item 类型**
-    let pairs: [(&str, dispatch::DispatchFn); 3] = [
+    let pairs: [(&str, dispatch::DispatchFn); 4] = [
         (_TREE_ID_FULL_CYCLE, dispatch_full_cycle),
         (_TREE_ID_QUOTE, dispatch_quote_negotiation),
         (_TREE_ID_TRADE_KB, dispatch_trade_kb),
+        (_TREE_ID_OFFICE, dispatch_office),
     ];
     for (id, f) in pairs {
         if let Err(e) = dispatch::register_dispatcher(id, f) {
@@ -380,6 +426,57 @@ mod tests {
             .map(|c| c.fired_count)
             .unwrap_or(0);
         assert_eq!(after, before, "⛔ 执行失败不得打点，否则金丝雀奖励失败");
+    }
+
+    /// ⭐ office 接线生效判据：派发面返回 `Some(Ok)` 且载荷带原生后端。
+    ///
+    /// 输入 schema 不发明：`{op, path, kv?}`，`op` 取自 `OFFICE_OP_TABLE` 真源。
+    /// 用 crate 自身源文件做 `doc_info` 目标（`CARGO_MANIFEST_DIR` 绝对路径，
+    /// 永不依赖 cwd；`doc_info` 对任意已分类格式开放）。
+    /// ⛔ **绝不接受** `Ok(None)`（= 没接上）。
+    #[test]
+    fn office派发器接线生效() {
+        let failed = register_tree_dispatchers();
+        assert!(failed.is_empty(), "{failed:?}");
+        let me = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs");
+        assert!(me.is_file(), "自源文件应存在: {}", me.display());
+        let fut = dispatch(
+            _TREE_ID_OFFICE,
+            serde_json::json!({ "op": "doc_info", "path": me.to_string_lossy() }),
+            "test:tree:office",
+        )
+        .expect("派发表可用")
+        .expect("office 注册后必须可派发 —— 这是接线生效的唯一判据");
+        let out = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime")
+            .block_on(fut)
+            .expect("doc_info 应成功");
+        assert_eq!(
+            out.get("backend").and_then(|v| v.as_str()),
+            Some("native"),
+            "应走原生后端且带 backend 标记，实得 {out}"
+        );
+    }
+
+    /// office 未知 op 必须 **Err**（fail-closed），⛔ 绝不空跑成功。
+    #[test]
+    fn office未知op明确失败() {
+        let failed = register_tree_dispatchers();
+        assert!(failed.is_empty(), "{failed:?}");
+        let fut = dispatch(
+            _TREE_ID_OFFICE,
+            serde_json::json!({ "op": "no_such_op", "path": "Cargo.toml" }),
+            "test:tree:office非法op",
+        )
+        .expect("表可用")
+        .expect("已注册");
+        let got = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("runtime")
+            .block_on(fut);
+        assert!(got.is_err(), "未知 op 必须 Err（fail-closed），实得 {got:?}");
     }
 
     /// 未注册的 3 个能力必须仍然返 `None` ⇒ **不得被误接线**。
