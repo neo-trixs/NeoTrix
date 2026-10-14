@@ -204,6 +204,12 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
 - **T1 零消费者节点是最大税**：`ApprovalWorkflow` 全仓零生产调用（仅自测），
   hive.rs 双份重复，E2 派生此前无收据消费者——再加机制不接线等于虚功。
   顺序铁律：**先接线，后增强**（E6 范式）。
+  - **④纠正 trail（2026-10-14，AGENTS.md 新规）**：原判“零生产调用”所依据的
+    grep 曾被截断（limit 20），挑战成立后改用无截断 `rg -c` 重验：
+    `ApprovalWorkflow` 13 命中 = 本文件 11 + `nt_act_human_approval.rs` 2。
+    开行核实：那 2 行是 **`_HumanApprovalWorkflow`（另一类型，前导下划线，
+    doc+struct 定义行）**，子串误撞——L3 `ApprovalWorkflow` 仍零外部引用，
+    **原判维持**，混淆项记此。教训：同名异体必须开行，不看行数。
 - **T2 人只看两样**：后果性动作（E5 动词表 + E9 TTL）与意图（Living Instruction
   式单源真相）。其余（分类、审计、预算、重绘）必须机器可执行、可测。
 
@@ -215,6 +221,17 @@ agent-native 共享动作层 / AgentUI 类型化事件+白名单注册表。
 | R2 | **hive 去重再增强**：gateway/multi-agent 两份同名同函数，定一处真身，另一处转转发/删；之后再加 pi 式稳定 ID/深度/TTL | `crates/*/hive.rs`，Tier2+3 两步，不可反 |
 | R3 | **候选声明强制字段**：收据/finding 无 verifier 签名不得标 confirmed（E6 `mitre_note` 推广） | Tier1 小 |
 | R- | 不做：图表渲染器、共享动作层统一注册表（Tier4+，无消费者） | 记账 |
+
+## §22 本轮执行记录（R1/R2/AB-R3 关，B2/C1 出 spec）
+
+| ID | 结论 | 证据 |
+|---|---|---|
+| R1 | ✅ 关：`NtChannelHuman::prompt` 经**本层 facade**（`nt_action_facade::nt_approval` sanctioned 通道）同步需求单进 L6 账本，人批复 approve/deny 同步记账；UI 消亡保持 pending | `nt_tui_app.rs` + 映射/接线 2 单测；`check --lib` 0 error；lib 66/66 |
+| R2 | ✅ 关：multi-agent 侧 835 行全删，改 `pub use neotrix_gateway::hive::*`（依赖方向已存在，无新增边；37 行 diff 全化妆） | gateway hive 11/11；multi-agent lib check 绿；其 test-target 红**全在**他窗 `coordinator.rs:596-636`（+64 WIP 行引用不存在的 `Parallel`/`parallel_waves`），只报不碰 |
+| AB-R3 | ✅ 关：`NtConfirmState` + `confirm_threats`（空白 verifier 一律 Unconfirmed）+ 门面导出 | 1 单测；收据 `mitre_note` 仍为声明层，强制执行点见 B2/R1 类闸门 |
+| B2 | 📋 spec：接线点 `nt_agent.rs:1713 execute_tool`（同文件 1142 行有“无 approver 则继续执行”的静默降级，顺带记为缺陷类）；需后果动词→L6 submit+TTL，turn-loop 归属待读透 | 不硬上 6.5k 行文件 |
+| C1 | 📋 spec：`NtDemand`/`NtHumanReply` 仅 Debug+Clone（无 Serialize），触发点（自动存 vs `/resume`）+ L5 derive 归属待定 | 不造零读节点 |
+| B1 基线 | 📋 blocked：boot 刻意不做 `tools/list`（`neobot.rs:1218` 注释为证），readiness 刻意无 store——基线持久化须先有 doctor 入口，产品决策项 | 库已在（指纹+漂移+2 单测） |
 
 ## §17 neobot（执行环）
 

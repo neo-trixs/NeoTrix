@@ -201,6 +201,24 @@ pub struct NtLanguageHint {
 pub const NT_CANDIDATE_NOTE: &str =
     "heuristic candidates; must pass verifier before alerting";
 
+/// 确认态原语（AB-R3）：启发式派生默认未确认；确认必须具名 verifier。
+/// 空白 verifier（含全空白）一律退回未确认（fail-closed）。
+/// 告警路径在标 confirmed 前必须持有 `ConfirmedBy`，见吸收账 §R3。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NtConfirmState {
+    Unconfirmed,
+    ConfirmedBy(String),
+}
+
+/// 威胁派生确认门：具名 verifier 才放行确认态。
+pub fn confirm_threats(verifier: &str) -> NtConfirmState {
+    if verifier.trim().is_empty() {
+        NtConfirmState::Unconfirmed
+    } else {
+        NtConfirmState::ConfirmedBy(verifier.trim().to_string())
+    }
+}
+
 impl BinaryAnalysis {
     /// 导入函数名 → MITRE 候选（大小写不敏感子串，全 deterministic）。
     pub fn mitre_hits(&self) -> Vec<NtMitreHit> {
@@ -2285,6 +2303,21 @@ mod tests {
         let a = fixture_analysis();
         let hints = a.language_hints();
         assert!(hints.iter().any(|h| h.language == "rust"));
+    }
+
+    #[test]
+    fn test_confirm_threats_requires_named_verifier() {
+        // AB-R3：空白 verifier 一律退回未确认（fail-closed）；具名才放行。
+        assert_eq!(confirm_threats(""), NtConfirmState::Unconfirmed);
+        assert_eq!(confirm_threats("   "), NtConfirmState::Unconfirmed);
+        assert_eq!(
+            confirm_threats("analyst-li"),
+            NtConfirmState::ConfirmedBy("analyst-li".to_string())
+        );
+        assert_eq!(
+            confirm_threats("  analyst-li  "),
+            NtConfirmState::ConfirmedBy("analyst-li".to_string())
+        );
     }
 
     // ── ELF 真实解析回归 (2026-10-12 实现, 此前全是 vec![] 桩) ──────────

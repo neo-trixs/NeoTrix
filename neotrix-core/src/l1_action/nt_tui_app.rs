@@ -48,7 +48,8 @@ use crate::l1_action::nt_tui_theme as theme;
 //   棘轮数因此不再增长：本文件引用冻结于此，新增直引即违规）。
 // 依据：ADR-nt-crystal-core-layer-adjudication-2026-10-09.md §5 + 本轮追认。
 use crate::l1_action::nt_action_facade::{
-    NtDemand, NtHumanChannel, NtHumanReply, NtLlmAsk, NtProgressSink,
+    NtDemand, NtDemandKind, NtHumanChannel, NtHumanReply, NtLlmAsk, NtProgressSink,
+    nt_approval,
 };
 use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
@@ -280,6 +281,16 @@ impl NtChannelHuman {
     }
 }
 
+/// 需求单 → L6 审批动作映射（R1 纯映射层，可单测）。
+/// 需求单是“请人看一眼”的审查项，无文件/命令语义 ⇒ 一律 `Other`，
+/// 工具名带 kind 标签以便审计检索，原文进 args（审计侧脱敏由引擎负责）。
+fn demand_to_action(demand: &NtDemand) -> nt_approval::ActionType {
+    nt_approval::ActionType::Other {
+        tool: std::format!("demand:{}", demand.kind.tag()),
+        args: demand.text.clone(),
+    }
+}
+
 impl NtHumanChannel for NtChannelHuman {
     fn prompt(&self, window: &str, demands: &[NtDemand]) -> Vec<NtHumanReply> {
         if self
@@ -292,10 +303,43 @@ impl NtHumanChannel for NtChannelHuman {
         {
             return Vec::new();
         }
-        match self.rx.lock() {
+        // R1：需求单同步进 L6 审批引擎账本（经本层 facade 合法通道）。
+        // 两段式加锁：提交段与决策段各持锁一次，中间阻塞等回复时不持锁。
+        // UI 消亡（空回复）→ 保持 pending，不做静默决策（Stalled 语义不变）。
+        let mut submitted: Vec<(String, String)> = Vec::new();
+        if let Ok(mut engine) = nt_approval::global_approval().lock() {
+            for d in demands {
+                let pa = engine.submit(demand_to_action(d));
+                submitted.push((d.id.clone(), pa.id));
+            }
+        } else {
+            log::warn!("approval ledger locked-poisoned; demands not recorded");
+        }
+        let replies = match self.rx.lock() {
             Ok(rx) => rx.recv().unwrap_or_default(),
             Err(_) => Vec::new(),
+        };
+        if let Ok(mut engine) = nt_approval::global_approval().lock() {
+            for r in &replies {
+                let pending_id = match &r.demand_id {
+                    Some(did) => submitted.iter().find(|(id, _)| id == did).map(|(_, pid)| pid),
+                    None => None,
+                };
+                if let Some(pid) = pending_id {
+                    let outcome = if r.approved {
+                        engine.approve(pid)
+                    } else {
+                        engine.deny(pid)
+                    };
+                    if let Err(e) = outcome {
+                        log::warn!("approval ledger decision failed: {e}");
+                    }
+                }
+            }
+        } else {
+            log::warn!("approval ledger locked-poisoned; decisions not recorded");
         }
+        replies
     }
 }
 
@@ -1261,6 +1305,70 @@ mod tests {
         let human = NtChannelHuman::new(ev_tx, rep_rx);
         // UI 端已丢：prompt 不阻塞，直接空（Stalled 语义）
         assert!(human.prompt("w", &[]).is_empty());
+    }
+
+    #[test]
+    fn test_demand_to_action_maps_all_kinds() {
+        // R1 纯映射层：7 种内需全进 Other，工具名带 kind 标签，原文进 args。
+        let kinds = [
+            NtDemandKind::ReviewFusion,
+            NtDemandKind::RecheckLowConf,
+            NtDemandKind::RecheckMinority,
+            NtDemandKind::Adjudicate,
+            NtDemandKind::RetryFailed,
+            NtDemandKind::ConfirmSkipped,
+            NtDemandKind::Other,
+        ];
+        for k in kinds {
+            let d = NtDemand {
+                id: "d".to_string(),
+                kind: k,
+                text: "看一眼".to_string(),
+            };
+            match demand_to_action(&d) {
+                nt_approval::ActionType::Other { tool, args } => {
+                    assert!(tool.starts_with("demand:"), "{tool}");
+                    assert_eq!(args, "看一眼");
+                }
+                _ => panic!("内需必须映射为 Other"),
+            }
+        }
+    }
+
+    #[test]
+    fn test_prompt_records_ledger_decisions() {
+        // R1 接线证明：人批复 deny 必须同步进 L6 账本（marker 跨测隔离）。
+        let (ev_tx, ev_rx) = mpsc::channel::<UiEvent>();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let human = NtChannelHuman::new(ev_tx, rep_rx);
+        let marker = format!("ledger-probe-{}", std::process::id());
+        let demands = vec![NtDemand {
+            id: "dd-1".to_string(),
+            kind: NtDemandKind::Adjudicate,
+            text: marker.clone(),
+        }];
+        let handle = std::thread::spawn(move || human.prompt("目标：G", &demands));
+        let ev = ev_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(matches!(ev, UiEvent::Demands { .. }));
+        rep_tx
+            .send(vec![NtHumanReply {
+                demand_id: Some("dd-1".to_string()),
+                text: String::new(),
+                approved: false,
+            }])
+            .unwrap();
+        let replies = handle.join().unwrap();
+        assert_eq!(replies.len(), 1);
+        let found = nt_approval::global_approval()
+            .lock()
+            .unwrap()
+            .decisions()
+            .iter()
+            .any(|e| {
+                e.decision == nt_approval::ApprovalDecision::Denied
+                    && e.description.contains(&marker)
+            });
+        assert!(found, "deny 必须进 L6 账本");
     }
 
     #[test]
