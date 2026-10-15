@@ -13,7 +13,7 @@
 | `agentplay/v1` session-map schema | ✅ 已接线 `nt_session_map`（四表 JSON 构建；转录解析侧仍 intake，见下行） |
 | 增量重建 + 20k cap | 📋 intake（待增量管线；方向：`nt_memory_cortex_sync::export_delta` 侧） |
 | radial-map + timeline viewer | 📋 intake（待 TUI 图面；方向：`nt_tui_app`） |
-| per-agent parsers→spans→builder | 📋 intake（待统一转录管线） |
+| per-agent parsers→spans→builder | ◐ 已有（`nt-neocode-rules::turns_from_jsonl`＋`parse_line`＋转录校验，文件枚举在 `nt_neocode migrate`） |
 | materialize 只读 SQLite decode | ◐ 已有方向（只读查询范式本仓已有） |
 | 脱敏契约（禁 prompt/tool-IO/command-args） | ◐ 已有方向（NTS-C09 + `redact` 全族） |
 
@@ -40,7 +40,7 @@
 | White-box Memory（可审计四步 + 回滚） | ◐ 已有方向（`nt_memory_snapshot` + write_guard 证据链） |
 | Dream Mode 闲时 consolidate | ◐ 已有方向（`evolution_harness`/transcendent，layer-map 实测消费 12 处） |
 | 难度路由（旗舰 plan + 轻量 exec） | ◐ 已有方向（`estimate_task_difficulty_with_budget`，`attention_head.rs:503`） |
-| per-task token 记账 | ◐ 已有方向（trace 级 `tokens_used` 求和 `trace_evaluation.rs:315`；任务级预算门 intake） |
+| per-task token 记账 | ◐ 已有方向（trace 级 `tokens_used` 求和 `trace_evaluation.rs:315`；任务级预算执法 dispatcher 内 grep `assess_budget|task_budget|budget_gate` 零命中 → 待执法点，不代劳） |
 | Always-on discover→落盘 | ◐ 已有方向（`always_on.rs` `_add_scheduled` + cron_description） |
 | plugin.json（MCP/Tools+Skills/Hooks） | ◐ 已有方向（`nt_capability_market` name/version/license 上架门 `:85-101`；MCP 运行时待立项） |
 
@@ -74,7 +74,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| blast-radius + 缺失联改指令 | 📋 intake（待 impact 分析面；方向：`nt_locate` + blast radius） |
+| blast-radius + 缺失联改指令 | ✅ 已接线 `nt_blast_radius`（边表闭包＋缺失联改）；记忆图适配 `nt_blast_memory`（`Adjacency` 活图源，`composes_from` 声明）代码已落盘，单测待他窗 `nt_tui_app` 缺口修复后跑 |
 | 53 确定性健康探测 + fix-first 队列 | 📋 intake（待健康门立项；禁裸抄 53 条，先校准阈值，6.5.1 教训） |
 | distill 噪声压缩 | ◐ 已有方向（`nt_output_distill` + `token_count` 口径，6.5.3 已认领） |
 | 任务形 MCP（10 工具，图/风险零 LLM） | 📋 intake（待 MCP 工具面） |
@@ -87,17 +87,17 @@
 | 机制 | 判定 |
 |---|---|
 | propose→approve 记忆 | ◐ 已有（`RequiresApproval` + `Hold{scope}` + 证据/审计闭环，`write_guard` 全套） |
-| checkpoint + SQLite resume | 📋 intake（待 durable 执行 ADR；`NtSelfIterate` 内存态是候选宿主但零生产调用，先不碰） |
+| checkpoint + SQLite resume | ◐ 已有方向（内存语义 `nt_checkpoint`＋`nt_resume_journal`；持久委托 `neobot nt_handoff` 契约＋attempts＋重启恢复已活；SQLite 表待排期） |
 | delegate/delegate_background | 📋 intake（待子代理编排面） |
-| skill 名注入 + read_skill 懒加载 | 📋 intake（待 skill 加载器；方向：常驻 1500 token 审计已有 P4） |
-| Obsidian 白名单 R/O + 行引用 | 📋 intake（待知识源白名单） |
+| skill 名注入 + read_skill 懒加载 | ◐ 已有方向（`skill_loader::resolve_skill_name`＋index mtime 缓存已活；真懒读执行待引擎） |
+| Obsidian 白名单 R/O + 行引用 | ✅ 已接线 `read_scoped_text`（`scoped_join` 越狱检查＋文件只读；白名单判定 `nt_workspace::allow_prefix`；home 4 passed） |
 | 单用户本地优先 / archive-delete 语义 | ◐ 已有方向（本地优先是既有立场） |
 
 ## 9 sniffnet（MIT OR Apache-2.0）
 
 | 机制 | 判定 |
 |---|---|
-| capture→parse→manage 管线 / 通知+黑名单 / PCAP 进出 / services 库 / Geo-ASN 富化 | 📋 intake（一句话：新能力面，需 `nt_shield` 流量面 ADR；零逐字取码） |
+| capture→parse→manage 管线 / 通知+黑名单 / PCAP 进出 / services 库 / Geo-ASN 富化 | 📋 intake（全仓无 pcap/libpcap 依赖（workspace grep 零命中）→ 采集层缺失为实证；记录层 `nt_traffic_inspect`＋谓词 `nt_flow_filter` 已接；需 `nt_shield` 流量面 ADR；零逐字取码） |
 | `forbid unsafe` + pedantic + 无 unwrap | ◐ 已有（NTS-A01/C01 即此，强确认，无需新建） |
 
 ## 10 readest（AGPL，设计-only）
@@ -112,7 +112,7 @@
 |---|---|
 | SOUL/IDENTITY/MEMORY.md 三件套 | 📋 intake（待 agent 身份文件规范） |
 | agent_files + forkFrom + per-chatter 分区 | ◐ 已有（通道按 `convo_id` 登记分区，`nt_channel_dispatch.rs:104-199`；fork 语义待立项） |
-| 作用域影 + 分级 key + 懒 mint | 📋 intake（待密钥域；方向：sandbox 规则引擎） |
+| 作用域影 + 分级 key + 懒 mint | ◐ 已有方向（`KeyVault::{set,get,delete,list}` 已活；分级/懒 mint 待 neobot 密钥域） |
 | sandbox hydrate/sync + cron 自任务 | ◐ 已有方向（cron：`always_on.rs` 已有；hydrate 待立项） |
 | DB 真相除 skills-FS / env-only 启动 | ◐ 已有方向（配置外置是既有立场） |
 
@@ -150,7 +150,7 @@
 |---|---|
 | smart normalization | ✅ W-4 `nt_normalize_api_path`（SIM-58） |
 | noise-filter 名单（Recon→tools 共享） | ✅ 已接线 `nt_is_noise_host`（点边界后缀初筛，名单调用方供给；共享上下文仍 intake） |
-| 被动无分四检查 + 证据台账 | 📋 intake（待被动检查项立项；台账方向：`AuditLog` 已有） |
+| 被动无分四检查 + 证据台账 | 📋 intake（全仓无 counterfactual/lineage/parity-drift（shield 内 grep 零命中）→ 待被动检查项立项；台账方向：`AuditLog` 已有） |
 | AI-Bundle + thin-launcher | 📋 intake（待外部工具编排面） |
 | 15 攻击类型 / 108 payloads | ✅ 重构接线（字符串永不取；技术逻辑重构为 `nt_payload_taxonomy`：OWASP API Top 10 公开分类＋严重度＋自写检测提示，零 payload 字符串） |
 

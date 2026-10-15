@@ -65,6 +65,15 @@ impl AgentHome {
         copy_dir_recursive(&self.root, dest)
     }
 
+    /// 作用域内只读（Obsidian 白名单 R/O 熔炼）：`scoped_join` 越狱检查 +
+    /// 文件读取。目录 ⇒ Err（只读文件）；白名单判定由调用方
+    /// （`nt_workspace::allow_prefix` 同源谓词）先行。
+    pub fn read_scoped_text(&self, rel: &str) -> Result<String, NtBotError> {
+        let p = self.scoped_join(rel)?;
+        std::fs::read_to_string(&p)
+            .map_err(|e| NtBotError::Io(format!("read {}: {e}", p.display())))
+    }
+
     /// 作用域内拼接：`rel` 必须相对且不出 root（`..` 越狱/绝对路径 ⇒ `Err`，fail-closed）。
     /// WorkSpace 隔离（PilotDeck/fastclaw 熔炼）的最小执行件：一切 home 内寻址走这里。
     pub fn scoped_join(&self, rel: &str) -> Result<PathBuf, NtBotError> {
@@ -175,6 +184,21 @@ mod tests {
             home.scoped_join("memory/../memory/note.md").is_ok(),
             "合法回绕放行"
         );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn read_scoped_text_reads_inside_and_refuses_outside() {
+        let tmp = std::env::temp_dir().join(format!("agent_home_rd_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let root = make_agent_dir(&tmp);
+        let home = AgentHome::new(&root);
+        assert_eq!(
+            home.read_scoped_text("memory/note.md").unwrap(),
+            "hi\n"
+        );
+        assert!(home.read_scoped_text("../evil").is_err());
+        assert!(home.read_scoped_text("memory").is_err(), "目录不可读");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
