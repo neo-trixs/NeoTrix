@@ -118,7 +118,7 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 | E2b | `compact` bin 子命令 | ✅ DONE（规划态） | `Compact` 子命令接 `plan_compact` 三分支（`nt_neocode.rs:224-243,1297-1314`）；执行器待设计（输出已明示） |
 | E3 | `exec` 委派 | ✅ DONE | 真机委派＋退出码透传验证，已提交 |
 | E5 | permission 规则层 | ✅ DONE | `nt_neocode_permission.rs`，15 测试绿 |
-| E5b | permission bin 接线 | ▶️ PLANNED | 需树绿验 bin；需 E8 配置层先行（防死开关） |
+| E5b | permission bin 接线 | ▶️ 部分（展示 ✅，强制 ⏳） | `permission` 子命令三档照显已在位（2026-10-15 真机验证 rc=0，且自述"只展示不执行"）；强制门待 D10 裁决后定点 |
 | E6 | cost 进 status/live | ✅ DONE | 真机双路径验证，已提交 |
 | E7 | `/btw` | ✅ DONE（分发＋arm） | 模型旁路显式缺席；TUI 行为待 TTY 验 |
 | E8 | keymap 规则层 | ✅ DONE（lib） | 14 测试（更正：前称 15）；bin 接线待树绿 |

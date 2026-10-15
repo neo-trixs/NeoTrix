@@ -1,0 +1,44 @@
+# neocode 真机矩阵（NEOCODE-TTY-MATRIX）
+
+> W3 出口门：逐项贴命令输出，不接受口头打勾。本文件是空表 —— 填一项，贴一段输出。
+> 状态图例：⬜ 未验 · ✅ 通过（贴输出）· ❌ 失败（贴输出＋issue 链）。
+
+## T1 全屏模式（`neocode run --tui`，alternate screen）
+
+| # | 项 | 状态 | 输出 |
+|---|---|---|---|
+| T1-1 | 启动进落地页/聊天屏，退出还原终端（无残留序列） | ⬜ | |
+| T1-2 | 流式 chunk 渲染无撕裂（`coalesce_chunks` 生效） | ⬜ | |
+| T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | |
+| T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | |
+| T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | |
+| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ⬜ | |
+
+## T2 行内模式（`--line`／管道）
+
+| # | 项 | 状态 | 输出 |
+|---|---|---|---|
+| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | |
+| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | |
+| T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ⬜ | |
+
+## T3 窄端（列＜93；行＜24）
+
+| # | 项 | 状态 | 输出 |
+|---|---|---|---|
+| T3-1 | param 行丢弃序 permission→mode→effort→model（`layout_row` 真机对照） | ⬜ | |
+| T3-2 | launchpad 整块丢弃（无半截渲染） | ⬜ | |
+| T3-3 | picker 短端：先藏描述/邻行，再藏 effort 行 | ⬜ | |
+
+## T4 headless（CI 形态）
+
+| # | 项 | 状态 | 输出 |
+|---|---|---|---|
+| T4-1 | `exec --sandbox workspace-write` ask→deny（无静默放行） | ⬜ | |
+| T4-2 | `migrate --dry-run` 零写盘（`strace`/`fs_usage` 抽查一次） | ⬜ | |
+| T4-3 | `--output json` 纯净（`wc -c` 字节数验证，无杂散输出） | ⬜ | |
+
+## 已验证（2026-10-15，非 TTY 真机，`target/debug/neocode`）
+
+- `--help` 15 子命令表 rc=0；`env`（TTY/term/store/backend/skills/config 实检）rc=0；
+- `permission` 三档照显＋"只展示不执行"自述 rc=0。
