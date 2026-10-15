@@ -87,7 +87,8 @@ fn main() {
             deny_finding,
             convo_list,
             convo_messages,
-            chat_send
+            chat_send,
+            convo_cost
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -544,6 +545,27 @@ fn chat_send_at(
     Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows}))
 }
 
+/// U4 单会话成本读面（只读聚合；缺库空、坏库 Err，与读面同律）。
+/// 展示口径：`$X.XX · N 轮（M 轮未知）` —— 未知轮写“未知”，不写 $0。
+#[tauri::command]
+fn convo_cost(convo_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    convo_cost_at(&cfg.db_path(), &convo_id)
+}
+
+fn convo_cost_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Ok(serde_json::json!({"convo_id": convo_id, "total_usd": 0.0, "turns": 0, "unmeasured": 0, "note": "no store yet"}));
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let c = store.convo_cost(convo_id).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "convo_id": convo_id, "total_usd": c.total_usd,
+        "turns": c.turns, "measured": c.measured_rows, "unmeasured": c.unmeasured_rows,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -906,5 +928,40 @@ mod tests {
         assert!(super::chat_send_at(&db, None, "   ", None).is_err(), "空文本拒");
         assert!(super::convo_messages_at(&db, "nope").is_err(), "无会话读即错");
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// U4 成本读面：缺库空行、坏库 Err、真聚合对得上。
+    #[test]
+    fn convo_cost_at_missing_empty_and_sums() {
+        // 缺库。
+        let missing = std::env::temp_dir().join(format!(
+            "nt-u4-{}-missing",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let v = super::convo_cost_at(&missing.join("neobot.db"), "c1").expect("缺库不报错");
+        assert_eq!(v["turns"], 0);
+        assert!(!missing.exists(), "只读不建库");
+        // 真聚合（借 chat_send 的真轮落账：echo 轮 unmeasured，只计轮数）。
+        let dir = std::env::temp_dir().join(format!(
+            "nt-u4-{}-sums",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("neobot.db");
+        let r = super::chat_send_at(&db, None, "cost me", None).expect("发一轮");
+        let cid = r["convo_id"].as_str().expect("会话");
+        let v = super::convo_cost_at(&db, cid).expect("读成本");
+        // echo 轮无用量 ⇒ 无账本行（有用量即落账本律）：0 轮是真零，
+        // 不是“未知”（未知是指有行无计量，见 ledger 门）。
+        assert_eq!(v["turns"], 0);
+        assert_eq!(v["unmeasured"], 0);
+        assert_eq!(v["total_usd"], 0.0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

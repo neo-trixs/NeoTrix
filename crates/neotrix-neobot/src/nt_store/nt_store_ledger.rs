@@ -413,6 +413,43 @@ impl NeobotStore {
             .transpose()?;
         Ok(row)
     }
+
+    /// 单会话成本聚合（U4 模型成本面：只读，无 schema 变更）。
+    ///
+    /// 归因键是 turn 落账行的 `session_id`（=convo_id，见 nt_agent 落账点；
+    /// 无会话的轮（None）不归属任何会话，不摊 —— 摊了就是编数）。
+    /// `measured=false` 的行费用恒 0（永不猜测律），只计行数。
+    pub fn convo_cost(&self, convo_id: &str) -> Result<ConvoCost, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT COUNT(*),
+                    COALESCE(SUM(CASE WHEN measured THEN cost_usd ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN measured THEN 1 ELSE 0 END),0),
+                    COALESCE(SUM(CASE WHEN measured THEN 0 ELSE 1 END),0)
+             FROM ledger WHERE purpose='agent-turn' AND session_id=?1",
+        )?;
+        let row = stmt.query_row(params![convo_id], |r| {
+            Ok(ConvoCost {
+                turns: r.get::<_, i64>(0)?,
+                total_usd: r.get::<_, f64>(1)?,
+                measured_rows: r.get::<_, i64>(2)?,
+                unmeasured_rows: r.get::<_, i64>(3)?,
+            })
+        })?;
+        Ok(row)
+    }
+}
+
+/// 单会话成本行（`convo_cost` 的读视图；只读结构）。
+#[derive(Debug, Clone)]
+pub struct ConvoCost {
+    /// agent-turn 行数（含未计量）。
+    pub turns: i64,
+    /// 已计量费用合计（USD；未计量行恒 0，不混入）。
+    pub total_usd: f64,
+    /// 已计量行数。
+    pub measured_rows: i64,
+    /// 未计量行数（费用未知，不是 0 —— 展示须写“未知 N 轮”而非“$0”）。
+    pub unmeasured_rows: i64,
 }
 
 /// 审批 finding 行（`record_approval_finding` 的读视图；只读结构）。
@@ -628,5 +665,51 @@ mod tests {
         assert_eq!(store.approval_decision_for("f1").expect("读2").expect("有").verdict, "allow_once");
         // 别串台：f2 不受影响。
         assert!(store.approval_decision_for("f2").expect("查f2").is_none());
+    }
+
+    /// 单会话成本聚合（U4）：归因精确（只收本会话 agent-turn）、
+    /// 未计量不混入总额、空会话全零（COALESCE，不炸）。
+    #[test]
+    fn convo_cost_attributes_sums_and_marks_unknown() {
+        use super::LedgerEntry;
+        use crate::nt_store::NeobotStore;
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        let mut turn = |id: &str, convo: Option<&str>, cost: f64, measured: bool| {
+            store
+                .record_ledger(&LedgerEntry {
+                    id: id.to_owned(),
+                    at: "2026-10-16T00:00:00Z".to_owned(),
+                    engine: "http".to_owned(),
+                    model: "m".to_owned(),
+                    actor: "bot".to_owned(),
+                    purpose: "agent-turn".to_owned(),
+                    in_tokens: 10,
+                    out_tokens: 5,
+                    cost_usd: cost,
+                    measured,
+                    status: "ok".to_owned(),
+                    latency_ms: 1,
+                    error: None,
+                    session_id: convo.map(str::to_owned),
+                    key_env: None,
+                })
+                .expect("记账")
+        };
+        turn("t1", Some("cA"), 0.02, true);
+        turn("t2", Some("cA"), 0.03, true);
+        turn("t3", Some("cA"), 9.99, false);
+        turn("t4", Some("cB"), 0.10, true);
+        turn("t5", None, 5.00, true);
+        let a = store.convo_cost("cA").expect("cA 成本");
+        assert_eq!(a.turns, 3);
+        assert!((a.total_usd - 0.05).abs() < 1e-9, "只计已计量：{a:?}");
+        assert_eq!(a.measured_rows, 2);
+        assert_eq!(a.unmeasured_rows, 1, "未计量只计数不混入总额");
+        let b = store.convo_cost("cB").expect("cB 成本");
+        assert!((b.total_usd - 0.10).abs() < 1e-9);
+        assert_eq!(b.turns, 1);
+        let none = store.convo_cost("cZ").expect("空会话");
+        assert_eq!((none.turns, none.measured_rows, none.unmeasured_rows), (0, 0, 0));
+        assert_eq!(none.total_usd, 0.0);
     }
 }

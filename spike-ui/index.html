@@ -91,7 +91,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
     <section class="view" id="view-chat" aria-label="会话">
       <h2>会话</h2>
       <div class="row"><select id="chat-convo" aria-label="选择会话"></select>
-      <button id="chat-new">新会话</button></div>
+      <button id="chat-new">新会话</button><span class="muted" id="chat-cost"></span></div>
       <div id="chat-log" aria-live="polite"></div>
       <div class="row">
         <input id="chat-input" placeholder="输入消息，Enter 发送" aria-label="消息输入">
@@ -309,6 +309,12 @@ async function loadConvos() {
 }
 async function loadMessages(cid) {
   if (!cid) return;
+  // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
+  try {
+    const c = await invoke("convo_cost", { convoId: cid });
+    const unk = c.unmeasured ? "（" + c.unmeasured + " 轮未知）" : "";
+    $("chat-cost").textContent = "$" + Number(c.total_usd).toFixed(4) + " · " + c.turns + " 轮" + unk;
+  } catch (e) { $("chat-cost").textContent = ""; }
   const res = await invoke("convo_messages", { convoId: cid });
   const log = $("chat-log"); log.replaceChildren();
   for (const m of res.messages || []) {
