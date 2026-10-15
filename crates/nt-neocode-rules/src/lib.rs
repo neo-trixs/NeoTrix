@@ -63,6 +63,7 @@
 //! ④配 `--selftest` 双态夹具＋变异证据（G1）。
 
 pub mod nt_neocode_compact;
+pub mod nt_neocode_complete;
 pub mod nt_neocode_config;
 pub mod nt_neocode_agent;
 pub mod nt_neocode_doom;
@@ -100,6 +101,7 @@ pub use nt_neocode_compact::{
     plan_compact, preview, should_compact, CompactDecision, CompactInput,
     DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
 };
+pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
 pub use nt_neocode_config::{
     apply_keymap, apply_preset, load as load_config, managed_hooks_only_effective,
     parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
