@@ -580,13 +580,17 @@ impl NeobotStore {
             [],
         )?;
         // 聊天消息表（会话内问答落库；见 nt_store_messages）。
+        // `seq` 末位追加（读口显式列名 + 按名取，见 messages.rs 注记；
+        // `id` 由 PRIMARY KEY 改为 UNIQUE NOT NULL —— 单表只许一个主键，
+        // 查找语义不变，无 OR REPLACE/ON CONFLICT 依赖旧主键行为）。
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS messages(
-               id TEXT PRIMARY KEY, convo_id TEXT NOT NULL, role TEXT NOT NULL,
+               id TEXT UNIQUE NOT NULL, convo_id TEXT NOT NULL, role TEXT NOT NULL,
                text TEXT NOT NULL, created_at TEXT NOT NULL,
                platform_msg_id TEXT,
                delivery_status TEXT NOT NULL DEFAULT 'pending',
-               compaction_head_seq INTEGER)",
+               compaction_head_seq INTEGER,
+               seq INTEGER PRIMARY KEY AUTOINCREMENT)",
             [],
         )?;
         self.conn.execute(
@@ -594,6 +598,57 @@ impl NeobotStore {
              ON messages(convo_id, created_at)",
             [],
         )?;
+        // （`idx_messages_convo_seq` 见本函数末尾 —— 必须在下面的
+        // 存量重建**之后**建，老库此时尚无 `seq` 列，先建即炸。）;
+        // messages seq 永不回收（2026-10-15）：删会话级联删消息后，
+        // `rowid` 游标仍安全。裸 rowid 表删掉最大行后会复用号段
+        // （删 max 再插 ⇒ 新行拿走旧号 ⇒ 持旧游标的分页漏行），
+        // 唯 `AUTOINCREMENT`（`sqlite_sequence`）永不复用 —— 与
+        // `tool_calls.seq` 同律（该表自建表即 AUTOINCREMENT）。
+        // 存量表无此列 ⇒ 重建一次。幂等：建表语句已有则跳过；
+        // 拷贝按 rowid 序，旧行 seq 依原序 1..N 落号（不编新序）。
+        let has_seq: bool = self
+            .conn
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'",
+                [],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .map(|sql| sql.map(|s| s.contains("AUTOINCREMENT")).unwrap_or(false))
+            .unwrap_or(false);
+        if !has_seq {
+            self.conn.execute_batch(
+                "CREATE TABLE messages_new(
+                   id TEXT UNIQUE NOT NULL, convo_id TEXT NOT NULL, role TEXT NOT NULL,
+                   text TEXT NOT NULL, created_at TEXT NOT NULL,
+                   platform_msg_id TEXT,
+                   delivery_status TEXT NOT NULL DEFAULT 'pending',
+                   compaction_head_seq INTEGER,
+                   seq INTEGER PRIMARY KEY AUTOINCREMENT);
+                 INSERT INTO messages_new(
+                   id,convo_id,role,text,created_at,
+                   platform_msg_id,delivery_status,compaction_head_seq)
+                   SELECT id,convo_id,role,text,created_at,
+                   platform_msg_id,delivery_status,compaction_head_seq
+                   FROM messages ORDER BY rowid;
+                 DROP TABLE messages;
+                 ALTER TABLE messages_new RENAME TO messages;
+                 CREATE INDEX IF NOT EXISTS idx_messages_convo
+                 ON messages(convo_id, created_at);
+                 CREATE INDEX IF NOT EXISTS idx_messages_convo_seq
+                 ON messages(convo_id, seq);",
+            )?;
+        }
+        // 游标分页索引（2026-10-15）：`seq` 是真实列后，`(convo_id, seq)`
+        // 索引终于建得出来（此前 `rowid` 隐式列建索引实测 `no such column`）。
+        // 恰好覆盖 `list_messages_page` 的 WHERE+ORDER（见 messages.rs 注释）。
+        // 位置在此（重建块之后）：老库此时已有 `seq` 列；IF NOT EXISTS 幂等，
+        // 重建块内已建的此处不再重复。
+        self.conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_messages_convo_seq
+             ON messages(convo_id, seq)",
+            [],
+        )?;;
         // ── 工具**调用**侧的落库（配平的另一半；见 nt_store_tool_calls）──────
         //
         // 「工具调用 ↔ 工具结果」这条不变量需要**两侧**同一把钥匙。`steps` 已于

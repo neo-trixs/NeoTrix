@@ -47,11 +47,14 @@ pub struct ChatMessage {
     ///    ① `MAX()+1` 是「先读后写」两步，而**本 crate 零事务** + 双进程共库
     ///       （`neobot_send` 对同一会话分两次写、每次新开连接）⇒ 有窗口，失败形态是**静默错号**；
     ///    ② `ALTER … DEFAULT 0` 会让**全部历史行 seq=0** ⇒ 存量数据上分页第一页就捞光、之后再捞不到。
-    ///    `rowid` 已存在、已是整型、单调，且**代码里对 `messages` 零 DELETE**
-    ///    （实测 2026-10-09：`grep -rn 'DELETE FROM messages'` 只命中本注释，真零）⇒
-    ///    已发号的 rowid 永不回收；`UPDATE` 有 2 处（`mark_latest_delivery` 改
+    ///    `seq` 是 `INTEGER PRIMARY KEY AUTOINCREMENT`（`rowid` 别名，
+    ///    2026-10-15 建表/迁移落定；此前此处写“全 crate 对 messages 零 DELETE”，
+    ///    那是旧实现 —— 删会话不清消息 ⇒ 孤儿行堆积。现唯一删除路径是
+    ///    删会话级联（`delete_conversation`），单行删除入口依然不存在；
+    ///    `sqlite_sequence` 保证**已发号永不回收**（删掉最大行再插，新号仍向前）。
+    ///    `UPDATE` 有 2 处（`mark_latest_delivery` 改
     ///    platform_msg_id/delivery_status、`stamp_compaction_head` 改
-    ///    compaction_head_seq），但 **UPDATE 不改 rowid** ⇒ 仍无重号来源。
+    ///    compaction_head_seq），但 **UPDATE 不改 seq** ⇒ 仍无重号来源。
     pub seq: i64,
     /// 本行若是 compaction 摘要行，则记录该次摘要的首条保留消息 `seq`。
     /// 历史普通消息恒为 `NULL`。
@@ -174,9 +177,9 @@ impl NeobotStore {
         //    （`LIMIT -1` = 不限），那会让调用方的「我只要 20 条」悄悄变成「全给我」。
         let limit = limit.clamp(0, i64::MAX);
         let mut stmt = self.conn.prepare(
-            "SELECT id,convo_id,role,text,created_at,rowid,compaction_head_seq FROM messages
-             WHERE convo_id=?1 AND (?2 IS NULL OR rowid > ?2)
-             ORDER BY rowid ASC LIMIT ?3",
+            "SELECT id,convo_id,role,text,created_at,seq,compaction_head_seq FROM messages
+             WHERE convo_id=?1 AND (?2 IS NULL OR seq > ?2)
+             ORDER BY seq ASC LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![convo_id, after_seq, limit], |r| {
             // ⛔ 2026-10-11 订正（TODO N6.6「ChatMessage 位置元组读行」）：
@@ -187,13 +190,18 @@ impl NeobotStore {
             //
             // 改为**按列名**取：与 SELECT 的书写顺序解耦，列在任何位置都读对。
             // 代价是每行多 7 次列名查找（本 crate 零热点路径，可忽略）。
+            //
+            // ⛔ 2026-10-15：`seq` 列落定后一律读 `seq`，不再读 `rowid` ——
+            // 有 INTEGER PRIMARY KEY 别名时，`SELECT rowid` 的声明列名是别名
+            // （`seq`），按名取 `rowid` 必炸（Invalid column name，实测）。
+            // SQL 层的 `rowid` 关键字仍可用，但读口统一用 `seq`，别留两种口径。
             Ok(ChatMessage {
                 id: r.get("id")?,
                 convo_id: r.get("convo_id")?,
                 role: r.get("role")?,
                 text: r.get("text")?,
                 created_at: r.get("created_at")?,
-                seq: r.get("rowid")?,
+                seq: r.get("seq")?,
                 compaction_head_seq: r.get("compaction_head_seq")?,
             })
         })?;

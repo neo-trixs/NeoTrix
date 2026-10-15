@@ -259,7 +259,19 @@ impl NeobotStore {
             "DELETE FROM steps WHERE task_id IN (SELECT id FROM tasks WHERE conversation_id=?1)",
             params![id],
         )?;
+        // 工具调用行（task 维度：task 删了调用行即孤儿；必须在 tasks 行删除前
+        // 按 task 圈定 —— 先删 tasks 就再也圈不出来了）。
+        self.conn.execute("DELETE FROM tool_calls WHERE task_id IN (SELECT id FROM tasks WHERE conversation_id=?1)", params![id])?;
         self.conn.execute("DELETE FROM tasks WHERE conversation_id=?1", params![id])?;
+        // 消息行（2026-10-15 级联：删会话即清转录，不留不可达孤儿行；
+        // seq 经 AUTOINCREMENT 永不复用，删后游标仍安全，见 migrate 注记）。
+        self.conn.execute("DELETE FROM messages WHERE convo_id=?1", params![id])?;
+        // 附件（行 + 本体文件；文件尽力删，行删即达目的 —— 与
+        // `remove_attachment` 同律，只是按会话批量）。
+        let atts = self.list_attachments(id)?;
+        for att in &atts {
+            self.remove_attachment(&att.id)?;
+        }
         self.conn.execute("DELETE FROM conversation_members WHERE convo_id=?1", params![id])?;
         self.conn.execute("DELETE FROM conversations WHERE id=?1", params![id])?;
         // 侧聊**不随母会话陪葬**：它们是真会话（有自己的历史与任务），
@@ -687,4 +699,146 @@ mod tests {
         assert!(store.mark_conversation_read("nope").is_err());
     }
 
+    /// 删会话级联（2026-10-15）：messages / tool_calls / tasks / steps /
+    /// attachments（行+文件）全清，ledger 审计行保留。裸连直数行，
+    /// 不经 API（孤儿行 API 本来就看不见 —— 经 API 查等于没查）。
+    #[test]
+    fn delete_cascades_everything_belonging_to_convo() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let dir = crate::nt_testutil::temp_dir("convo-cascade");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("store.sqlite");
+        let att_file = dir.join("att.bin");
+        std::fs::write(&att_file, b"attachment body").expect("写附件文件");
+        let count = |table: &str, col: &str, id: &str| -> i64 {
+            let conn = rusqlite::Connection::open(&db).expect("裸连");
+            conn.query_row(
+                &format!("SELECT COUNT(*) FROM {table} WHERE {col}=?1"),
+                rusqlite::params![id],
+                |r| r.get(0),
+            )
+            .expect("计数")
+        };
+        let cid = {
+            let store = NeobotStore::open(db.to_str().expect("utf8")).expect("open");
+            let cid = store
+                .create_conversation("dm", "cascade-me", &[])
+                .expect("建会话");
+            store.append_message(&cid, "user", "m1").expect("消息1");
+            store.append_message(&cid, "assistant", "m2").expect("消息2");
+            store
+                .save_task(&AgentTask {
+                    id: "t-cascade".to_owned(),
+                    title: "t".to_owned(),
+                    status: TaskStatus::Pending,
+                    created_at: "2026-10-15T00:00:00Z".to_owned(),
+                    updated_at: "2026-10-15T00:00:00Z".to_owned(),
+                    claimed_by: None,
+                    claimed_at: None,
+                    visibility: crate::nt_types::default_visibility(),
+                    lease_id: None,
+                    lease_until: None,
+                    attempts: 0,
+                    error: None,
+                    conversation_id: None,
+                })
+                .expect("建任务");
+            store.set_task_conversation("t-cascade", &cid).expect("挂会话");
+            store
+                .record_tool_calls(
+                    "t-cascade",
+                    0,
+                    Some(&cid),
+                    &[ToolCall {
+                        id: "call-1".to_owned(),
+                        name: ToolName::parse("bash"),
+                        args: serde_json::json!({}),
+                    }],
+                )
+                .expect("记调用");
+            store
+                .add_attachment(
+                    &cid,
+                    "file",
+                    "att.bin",
+                    att_file.to_str().expect("utf8"),
+                    15,
+                )
+                .expect("加附件");
+            assert_eq!(count("messages", "convo_id", &cid), 2);
+            assert_eq!(count("tool_calls", "task_id", "t-cascade"), 1);
+            store.delete_conversation(&cid).expect("删会话");
+            assert!(store.get_conversation(&cid).expect("查").is_none());
+            cid
+        };
+        assert_eq!(count("messages", "convo_id", &cid), 0, "消息行清零");
+        assert_eq!(count("tool_calls", "task_id", "t-cascade"), 0, "调用行清零");
+        assert_eq!(count("tasks", "id", "t-cascade"), 0, "任务行清零");
+        assert_eq!(count("attachments", "convo_id", &cid), 0, "附件行清零");
+        assert!(!att_file.exists(), "附件本体文件清掉");
+    }
+
+    /// seq 永不回收（AUTOINCREMENT 的判别式证明：删掉最大号再插，
+    /// 裸 rowid 会回头吃掉旧号，AUTOINCREMENT 向前走）。
+    #[test]
+    fn seq_never_reused_after_deleting_max() {
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        let a = store.create_conversation("dm", "a", &[]).expect("A");
+        store.append_message(&a, "user", "a1").expect("a1");
+        store.append_message(&a, "user", "a2").expect("a2");
+        let b = store.create_conversation("dm", "b", &[]).expect("B");
+        let b1 = store.append_message(&b, "user", "b1").expect("b1");
+        assert_eq!(b1.seq, 3, "内存库从 1 起发号（前置条件）");
+        store.delete_conversation(&b).expect("删掉最大号持有者");
+        let a3 = store.append_message(&a, "user", "a3").expect("a3");
+        assert_eq!(a3.seq, 4, "AUTOINCREMENT：新号向前，不吃掉已删的 3");
+        assert_ne!(a3.seq, b1.seq, "新号不得等于已删行的号");
+    }
+
+    /// 存量表升级（无 seq 列的老库 open 即重建：行全留、序照 rowid、之后单调）。
+    #[test]
+    fn legacy_messages_table_upgrades_preserving_order() {
+        let dir = crate::nt_testutil::temp_dir("msgs-legacy");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("legacy.sqlite");
+        {
+            let conn = rusqlite::Connection::open(&db).expect("裸建老库");
+            conn.execute_batch(
+                "CREATE TABLE conversations(
+                   id TEXT PRIMARY KEY, kind TEXT NOT NULL,
+                   title TEXT NOT NULL, created_at TEXT NOT NULL,
+                   updated_at TEXT NOT NULL, muted INTEGER NOT NULL DEFAULT 0);
+                 INSERT INTO conversations VALUES('c1','dm','t','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',0);
+                 CREATE TABLE messages(
+                   id TEXT PRIMARY KEY, convo_id TEXT NOT NULL, role TEXT NOT NULL,
+                   text TEXT NOT NULL, created_at TEXT NOT NULL,
+                   platform_msg_id TEXT,
+                   delivery_status TEXT NOT NULL DEFAULT 'pending',
+                   compaction_head_seq INTEGER);
+                 INSERT INTO messages VALUES('m1','c1','user','first','2026-01-01T00:00:00Z',NULL,'pending',NULL);
+                 INSERT INTO messages VALUES('m2','c1','assistant','second','2026-01-01T00:00:00Z',NULL,'pending',NULL);",
+            )
+            .expect("老表+两行");
+        }
+        let store = NeobotStore::open(db.to_str().expect("utf8")).expect("open 升级");
+        let msgs = store.list_messages("c1").expect("读存量");
+        assert_eq!(msgs.len(), 2, "存量行全留");
+        assert_eq!(msgs[0].text, "first", "序照 rowid");
+        assert_eq!(msgs[1].text, "second");
+        let m3 = store.append_message("c1", "user", "third").expect("新写");
+        assert!(m3.seq > msgs[1].seq, "升级后发号单调");
+        let sql: String = rusqlite::Connection::open(&db)
+            .expect("裸连2")
+            .query_row(
+                "SELECT sql FROM sqlite_master WHERE name='messages'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("查表结构");
+        assert!(sql.contains("AUTOINCREMENT"), "升级后表带 AUTOINCREMENT");
+        // 二次 open 幂等（重建不重跑，行不翻倍）。
+        drop(store);
+        let store2 = NeobotStore::open(db.to_str().expect("utf8")).expect("二次 open");
+        assert_eq!(store2.list_messages("c1").expect("读").len(), 3, "行不翻倍");
+    }
 }
