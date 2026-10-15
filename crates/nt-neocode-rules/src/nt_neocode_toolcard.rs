@@ -47,10 +47,7 @@ impl ToolKind {
     /// 初始是否展开：工具卡默认展开（内容即证据），思考/摘要默认折叠
     /// （长流不挡路；点头即展开）。
     pub fn starts_expanded(self) -> bool {
-        match self {
-            ToolKind::Thinking | ToolKind::CompactSummary => false,
-            _ => true,
-        }
+        !matches!(self, ToolKind::Thinking | ToolKind::CompactSummary)
     }
 }
 

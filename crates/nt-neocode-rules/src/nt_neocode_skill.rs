@@ -101,7 +101,7 @@ pub fn bundled_shadowed(
 ) -> (bool, Vec<String>) {
     let want = normalize_skill_name(bundled_name);
     let locals: Vec<String> = local_names.iter().map(|s| normalize_skill_name(s)).collect();
-    let replaced = locals.iter().any(|l| *l == want);
+    let replaced = locals.contains(&want);
     let surviving: Vec<String> = bundled_aliases
         .iter()
         .filter(|a| !locals.contains(&normalize_skill_name(a)))
