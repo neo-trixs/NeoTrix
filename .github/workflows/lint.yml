@@ -55,3 +55,17 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
       - run: cargo test --all
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 世界标准对标：本仓有数十个 bash 门脚本（macOS bash 3.2 运行），
+      # 2026-10-15 实测 shellcheck 一次抓出 error 1 + warning 2（含 1 真死变量）。
+      # severity=error 只拦 error（warning 允许带理由豁免，见各脚本内 disable 注释）。
+      - name: Run ShellCheck
+        uses: ludeeus/action-shellcheck@2.0.0
+        with:
+          severity: error
+          scandir: './plugins/scripts'

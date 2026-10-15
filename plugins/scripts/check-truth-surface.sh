@@ -81,6 +81,9 @@ done | sed 's/^/EMPTY /' >> "$CUR"
 # 另有 `hybrid_retrieval/` 是**声明被注释掉**（nt_memory/mod.rs:54，注「内部编译错误
 # 待修复」）—— 那不是"忘了声明"，是"声明了但编译不过"，处置方式不同。
 # **先分类再处置**；盲删会打断活路径（DIR-REMEDY §2.5「导出 ≠ 调用」已错过 3 次）。
+# for-in-find 在含空格文件名下会断裂，但本仓实测 0 个含空格的 .rs，
+# 且 while-read 改写在 bash 3.2 下有 subshell 作用域坑，改写风险 > 收益。
+# shellcheck disable=SC2044
 for mod_rs in $(find $SCAN_ROOTS -type f -name 'mod.rs' 2>/dev/null); do
   dir=$(dirname "$mod_rs")
   for sib in "$dir"/*.rs; do
@@ -88,7 +91,7 @@ for mod_rs in $(find $SCAN_ROOTS -type f -name 'mod.rs' 2>/dev/null); do
     base=$(basename "$sib")
     [ "$base" = "mod.rs" ] && continue
     stem="${base%.rs}"
-    if grep -qE "(^|[^A-Za-z0-9_])mod[[:space:]]+$stem[[:space:]]*[;{]" "$mod_rs" 2>/dev/null; then
+    if grep -qE "(^|[^A-Za-z0-9_])mod[[:space:]]+${stem}[[:space:]]*[;{]" "$mod_rs" 2>/dev/null; then
       continue
     fi
     # #[path = "..."] attributed module pointing at this file

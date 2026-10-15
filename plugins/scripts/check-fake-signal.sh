@@ -32,7 +32,6 @@ if ! cd "$(git rev-parse --show-toplevel 2>/dev/null)"; then
   cd "$(dirname "$0")/../.." || exit 2
 fi
 
-BASELINE="plugins/scripts/fake-signal-baseline.txt"
 STRICT=0
 UPDATE=0          # ⚠️ 必须显式初始化：`set -u` 下未定义变量会直接退出
 for a in "$@"; do

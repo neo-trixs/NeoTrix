@@ -192,6 +192,9 @@ for d in $ROOTDOCS; do
   #    ⚠️ 字符类**必须含 `.`**：`~/.config/x` 抽出的 token 是 `config/x`
   #    （`.` 不在 `[A-Za-z0-9_./-]` 之外的边界处被吃掉）⇒ outside 若只收
   #    `~/config/x` 就与 token 对不上，剔除失效（实测第一版没降数就是这个）。
+  # 这里的 `~` 是故意写死的字面量：它是传给 rg 的**正则文本**
+  # （匹配文档里的 `~/.config/x` 字样），不是 shell 路径，绝不能展开成 $HOME。
+  # shellcheck disable=SC2088
   rg -o '~/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
   # ⛔ 2026-10-15 修（第三处门缺陷）：**URL 内部的路径不是仓内引用**。
