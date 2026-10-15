@@ -198,6 +198,106 @@ pub fn gate_write(path: &str, root: &str, preset: Preset) -> (bool, bool) {
 }
 
 // ============================================================================
+// 两级求值（D3：Claude 序 × OpenCode 表内末胜）
+// ============================================================================
+
+/// 工具调用描述（规则层唯一输入形状）。
+///
+/// `tool` 如 `"Bash"`，`spec` 如 `"git push origin main"`
+///（Bash 形态细节——`VAR=` 剥离/`&&` 逐段——归调用方或 `IfRule`，
+/// 本层只对规整后的 `(tool, spec)` 求值）。
+pub struct ToolCall<'a> {
+    pub tool: &'a str,
+    pub spec: &'a str,
+}
+
+/// ask 有效期（OC-4：`Once`＝本次调用，`Session`＝本会话；
+///
+/// `always` 的会话级语义。`evaluate` 缺省给 `Once` ——
+/// 会话级是 UI 侧的选择（执行面），不是规则的默认。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskScope {
+    Once,
+    Session,
+}
+
+/// 规则裁决。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    Ask(AskScope),
+    Deny,
+}
+
+impl Decision {
+    pub fn denies(self) -> bool {
+        matches!(self, Decision::Deny)
+    }
+
+    /// deny 即隐藏：从模型可见描述中移除
+    ///（CL-1 bare-removal × OC-6 task-deny 同一律的两面；D7 `visible_tools` 消费）。
+    pub fn hidden_from_model(self) -> bool {
+        self.denies()
+    }
+}
+
+/// 规则表（三表；表内顺序即书写序，末胜）。
+///
+/// 跨 crate 复用同一 glob 语义（`nt_neocode_hooks::glob_match`），判据一致。
+pub struct Policy<'a> {
+    pub deny: &'a [&'a str],
+    pub ask: &'a [&'a str],
+    pub allow: &'a [&'a str],
+}
+
+/// 单条规则匹配：`"Tool"` 精确工具名；`"Tool(glob)"` 工具＋参数 glob；
+/// `"*"` 全中。形状非法（如缺右括号）⇒ 不中（fail-closed，不猜）。
+fn rule_matches(rule: &str, call: &ToolCall<'_>) -> bool {
+    let r = rule.trim();
+    if r == "*" {
+        return true;
+    }
+    match r.find('(') {
+        None => r == call.tool,
+        Some(i) => {
+            let tool = r[..i].trim();
+            let rest = &r[i + 1..];
+            let glob = match rest.strip_suffix(')') {
+                Some(g) => g.trim(),
+                None => return false,
+            };
+            tool == call.tool && crate::nt_neocode_hooks::glob_match(glob, call.spec)
+        }
+    }
+}
+
+/// 表内末胜：返回最后一条命中的下标（无命中 ⇒ `None`）。
+///
+/// 末胜而非首胜（OC-1）："*" 通配先行、精确后置的书写习惯才成立；
+/// 首胜会把通配写前的一切精确规则杀死。变异探针见测试。
+fn last_hit(rules: &[&str], call: &ToolCall<'_>) -> Option<usize> {
+    rules.iter().rposition(|r| rule_matches(r, call))
+}
+
+/// 两级求值：L1 跨表 deny＞ask＞allow（CL-1：专度不改序）；
+/// L2 表内末胜（OC-1）。
+///
+/// 三表皆无命中 ⇒ `None` —— 调用方回落 `can_act`/`needs_approval`。
+/// 规则层是**覆盖层**，不是替代层（risk×preset 地基不动）。
+pub fn evaluate(call: &ToolCall<'_>, policy: &Policy<'_>) -> Option<Decision> {
+    if last_hit(policy.deny, call).is_some() {
+        return Some(Decision::Deny);
+    }
+    if last_hit(policy.ask, call).is_some() {
+        return Some(Decision::Ask(AskScope::Once));
+    }
+    if last_hit(policy.allow, call).is_some() {
+        return Some(Decision::Allow);
+    }
+    None
+}
+
+// ============================================================================
 // 测试
 // ============================================================================
 
@@ -346,5 +446,100 @@ mod tests {
             gate_write("/other/a.txt", "/w", Preset::FullAccess),
             (true, false)
         );
+    }
+
+    // ── 两级求值（D3） ───────────────────────────────────────────────
+
+    fn bash(spec: &str) -> ToolCall<'_> {
+        ToolCall { tool: "Bash", spec }
+    }
+
+    #[test]
+    fn deny_beats_specific_allow() {
+        // ★ L1：deny 表命中即拒，哪怕 ask/allow 表有更精确的条
+        // ask 表故意放一条同样命中的规则：顺序反转（ask 先判）即见红
+        let policy = Policy {
+            deny: &["Bash(git push *)"],
+            ask: &["Bash(git *)"],
+            allow: &["Bash"],
+        };
+        assert_eq!(
+            evaluate(&bash("git push origin main"), &policy),
+            Some(Decision::Deny)
+        );
+    }
+
+    #[test]
+    fn last_match_wins_within_list() {
+        // ★ L2：表内末胜（通配先行、精确后置才成立）
+        let rules = ["Bash", "Bash(git *)"];
+        assert_eq!(last_hit(&rules, &bash("git status")), Some(1));
+        // 首胜实现会给出 Some(0) —— 变异探针即改 rposition→position
+        let rules2 = ["*", "Bash"];
+        assert_eq!(last_hit(&rules2, &bash("ls")), Some(1));
+    }
+
+    #[test]
+    fn star_allow_with_deny_exception() {
+        let policy = Policy {
+            deny: &["Bash(rm *)"],
+            ask: &[],
+            allow: &["*"],
+        };
+        assert_eq!(
+            evaluate(&bash("rm -rf /tmp/x"), &policy),
+            Some(Decision::Deny)
+        );
+        assert_eq!(evaluate(&bash("ls"), &policy), Some(Decision::Allow));
+    }
+
+    #[test]
+    fn ask_defaults_to_once_scope() {
+        let policy = Policy {
+            deny: &[],
+            ask: &["Bash"],
+            allow: &[],
+        };
+        assert_eq!(
+            evaluate(&bash("anything"), &policy),
+            Some(Decision::Ask(AskScope::Once)),
+            "会话级 always 是 UI 侧选择，不是规则默认"
+        );
+    }
+
+    #[test]
+    fn no_rule_means_fallback_not_deny() {
+        // ★ 三表皆空 ⇒ None（回落 can_act），不是静默拒
+        let policy = Policy {
+            deny: &[],
+            ask: &[],
+            allow: &[],
+        };
+        assert_eq!(evaluate(&bash("ls"), &policy), None);
+    }
+
+    #[test]
+    fn malformed_rule_never_matches() {
+        let policy = Policy {
+            deny: &["Bash("],
+            ask: &[],
+            allow: &[],
+        };
+        assert_eq!(evaluate(&bash("x"), &policy), None);
+        // 工具名必须精确（@ 别名/标签不认）
+        let policy2 = Policy {
+            deny: &[],
+            ask: &[],
+            allow: &["Stop Task"],
+        };
+        assert_eq!(evaluate(&bash("x"), &policy2), None);
+    }
+
+    #[test]
+    fn deny_means_hidden_from_model() {
+        assert!(Decision::Deny.hidden_from_model());
+        assert!(!Decision::Allow.hidden_from_model());
+        assert!(!Decision::Ask(AskScope::Once).hidden_from_model());
+        assert!(!Decision::Ask(AskScope::Session).hidden_from_model());
     }
 }
