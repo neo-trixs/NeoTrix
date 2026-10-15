@@ -78,6 +78,7 @@ pub mod nt_neocode_img_stage;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_instructions;
 pub mod nt_neocode_keymap;
+pub mod nt_neocode_launchpad;
 pub mod nt_neocode_markdown;
 pub mod nt_neocode_input;
 pub mod nt_neocode_migrate;
@@ -139,6 +140,7 @@ pub use nt_neocode_instructions::{
     assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
 };
 pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
+pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
 pub use nt_neocode_markdown::{
     classify_fence, is_fence, split_inline_code, FenceLang, InlinePart, MdSeg, MdStream,
 };
