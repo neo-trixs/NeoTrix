@@ -118,6 +118,7 @@ fn task_steps(task_id: String) -> Result<serde_json::Value, String> {
     }
     let store = neotrix_neobot::open_store(&cfg).map_err(|e| e.to_string())?;
     let rows = store.list_steps(&task_id).map_err(|e| e.to_string())?;
+    emit_ui(&cfg.data_dir, "tasks", neotrix_neobot::nt_store::UiAction::View, Some("task_steps"));
     let items: Vec<serde_json::Value> = rows
         .iter()
         .map(|r| {
@@ -347,6 +348,9 @@ fn approvals_from(db_path: &std::path::Path, limit: u32) -> Result<serde_json::V
     let path_str = db_path.to_string_lossy().into_owned();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let rows = store.approval_findings(lim).map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "approvals", neotrix_neobot::nt_store::UiAction::View, None);
+    }
     // U3 三态：每条 finding 附最新决议（无 ⇒ 待决；有 ⇒ 决议回显）。
     // N+1 查询（审批队列是人看的量级，不做 join 炫技）。
     let items: Vec<serde_json::Value> = rows
@@ -397,7 +401,24 @@ fn decide_at(db_path: &std::path::Path, finding_id: &str, verdict: &str, note: &
     let store = open_store_at(db_path)?;
     store
         .record_approval_decision(finding_id, verdict, "human", note)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "approvals", neotrix_neobot::nt_store::UiAction::Command, Some(verdict));
+    }
+    Ok(())
+}
+
+/// S2 发射统一口（U7 补全）：库存在即记一条遥测，否则无操作。
+/// best-effort（调用方忽略返回值；遥测失败不得污染主流程）。
+/// `surface` 取 SurfaceOp 的 surface_id 口径（chat/settings/tasks/approvals/memory）。
+fn emit_ui(data_dir: &std::path::Path, surface: &str, action: neotrix_neobot::nt_store::UiAction, detail: Option<&str>) {
+    let db = data_dir.join("neobot.db");
+    if !db.exists() {
+        return;
+    }
+    if let Ok(store) = neotrix_neobot::NeobotStore::open(&db.to_string_lossy().into_owned()) {
+        let _ = store.log_ui_event("human", surface, action, detail);
+    }
 }
 
 /// 纯 helper（可单测）：`db_path` 由调用方给，单测喂临时目录，
@@ -418,6 +439,10 @@ fn read_tasks_from(
     let tasks = store
         .list_tasks(i64::from(limit.min(100)))
         .map_err(|e| e.to_string())?;
+    // U7 发射补全：tasks 读面 view 事件（读成功才记）。
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "tasks", neotrix_neobot::nt_store::UiAction::View, None);
+    }
     serde_json::to_value(&tasks)
         .map(|v| serde_json::json!({"tasks": v}))
         .map_err(|e| e.to_string())
@@ -438,6 +463,9 @@ fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
     match neotrix_neobot::NeobotStore::open(&path_str) {
         Ok(store) => match store.list_all_conversations() {
             Ok(rows) => {
+                if let Some(dir) = db_path.parent() {
+                    emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::View, None);
+                }
                 let items: Vec<serde_json::Value> = rows
                     .iter()
                     .map(|c| {
@@ -469,6 +497,9 @@ fn convo_messages_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_
     let path_str = db_path.to_string_lossy().into_owned();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let rows = store.list_messages(convo_id).map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::View, Some(convo_id));
+    }
     let items: Vec<serde_json::Value> = rows
         .iter()
         .map(|m| serde_json::json!({"id": m.id, "role": m.role, "text": m.text, "seq": m.seq}))
@@ -547,6 +578,9 @@ fn chat_send_at(
         store.append_message(&cid, "assistant", reply.trim()).map_err(|e| e.to_string())?;
         assistant_rows = 1;
     }
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::Command, Some("chat_send"));
+    }
     Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows}))
 }
 
@@ -580,6 +614,7 @@ fn memory_get() -> Result<serde_json::Value, String> {
 
 fn memory_get_at(data_dir: &std::path::Path) -> serde_json::Value {
     let text = neotrix_neobot::nt_memory::read_memory(data_dir);
+    emit_ui(data_dir, "memory", neotrix_neobot::nt_store::UiAction::View, None);
     serde_json::json!({"text": text})
 }
 
@@ -592,6 +627,7 @@ fn memory_set(text: String) -> Result<serde_json::Value, String> {
 
 fn memory_set_at(data_dir: &std::path::Path, text: &str) -> Result<serde_json::Value, String> {
     let added = neotrix_neobot::nt_memory::append_memory(data_dir, text).map_err(|e| e.to_string())?;
+    emit_ui(data_dir, "memory", neotrix_neobot::nt_store::UiAction::Command, Some("memory_set"));
     Ok(serde_json::json!({"recorded": added}))
 }
 
@@ -604,6 +640,7 @@ fn memory_undo() -> Result<serde_json::Value, String> {
 
 fn memory_undo_at(data_dir: &std::path::Path) -> Result<serde_json::Value, String> {
     let undone = neotrix_neobot::nt_memory::memory_undo(data_dir).map_err(|e| e.to_string())?;
+    emit_ui(data_dir, "memory", neotrix_neobot::nt_store::UiAction::Command, Some("memory_undo"));
     Ok(serde_json::json!({"undone": undone.is_some()}))
 }
 
@@ -620,6 +657,7 @@ fn memory_clear_at(data_dir: &std::path::Path, yes: bool) -> Result<serde_json::
         return Err("refusing without yes (destructive)".to_owned());
     }
     std::fs::remove_file(neotrix_neobot::nt_memory::memory_path(data_dir)).map_err(|e| e.to_string())?;
+    emit_ui(data_dir, "memory", neotrix_neobot::nt_store::UiAction::Command, Some("memory_clear"));
     Ok(serde_json::json!({"cleared": true}))
 }
 
@@ -1033,6 +1071,36 @@ mod tests {
         assert!(super::chat_send_at(&db, None, "   ", None).is_err(), "空文本拒");
         assert!(super::convo_messages_at(&db, "nope").is_err(), "无会话读即错");
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// U7 发射覆盖：写读操作落遥测行（读 chat 列表/消息、发一轮均有 view/command 行；
+    /// 缺库路径零发射 —— 发射不得建库）。
+    #[test]
+    fn ui_emission_lands_for_chat_views_and_send() {
+        let dir = u2_db("emission");
+        let db = dir.join("neobot.db");
+        // 缺库读：零发射且不建库。
+        let _ = super::convo_list_at(&db);
+        assert!(!db.exists(), "读面发射不得建库");
+        // 建会话发一轮，再读两次。
+        let r = super::chat_send_at(&db, None, "emit me", None).expect("发");
+        let cid = r["convo_id"].as_str().expect("会话");
+        let _ = super::convo_list_at(&db);
+        let _ = super::convo_messages_at(&db, cid).expect("读消息");
+        let path_str = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path_str).expect("开库验");
+        let rows = store.list_ui_events(Some("chat"), 100).expect("读遥测");
+        let kinds: Vec<&str> = rows.iter().map(|e| match e.detail.as_deref() {
+            Some("chat_send") => "command",
+            _ => match e.action {
+                neotrix_neobot::nt_store::UiAction::View => "view",
+                _ => "other",
+            },
+        }).collect();
+        assert!(kinds.contains(&"command"), "发送有 command 行：{kinds:?}");
+        assert!(kinds.iter().filter(|k| ***k == *"view").count() >= 2, "列表+消息两次 view：{kinds:?}");
+        assert!(rows.iter().all(|e| e.actor == "human"), "actor 恒 human");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// U4 成本读面：缺库空行、坏库 Err、真聚合对得上。
