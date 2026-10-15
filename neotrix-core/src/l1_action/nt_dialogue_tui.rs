@@ -27,6 +27,8 @@
 use crate::l1_action::nt_action_facade::{NtDemand, NtHumanChannel, NtHumanReply};
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
+use nt_neocode_rules::nt_neocode_esc::EscContext;
+use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use std::sync::Mutex;
 
 use crossterm::{
@@ -72,6 +74,21 @@ pub struct NtTuiState {
     pub pool_models: Vec<String>,
     /// 本轮已收集的回复行（`parse_lines` 的输入）。
     pub collected: Vec<String>,
+    /// L11 保持队列（Esc 中断后驻留，不自动重发；空回恰好一次发出）。
+    ///
+    /// 语义镜像 `nt_neocode_rules::HeldQueue`（`take_all` 排空恰好一次 /
+    /// `send_draft` 永不打包 / `take_all_with_draft` 先 held 后草稿），但存
+    /// `Vec<String>` 而非 `HeldQueue`：本状态要进检查点 serde，而 `HeldQueue`
+    /// 无 serde 派生。漂移由 `tests::held_queue_conformance` 锁死。
+    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    #[serde(default)]
+    pub held: Vec<String>,
+    /// L11：当前 turn 是否运行中（运行中 Enter=steer / Tab=排队 / Ctrl+Enter=打断）。
+    ///
+    /// v1 `NtTuiHuman::prompt` 回路恒为 false（阻塞单轮，无并发 turn）；
+    /// 由引擎/App 层经 `set_turn_running` 置位。`#[serde(default)]` 理由同上。
+    #[serde(default)]
+    pub turn_running: bool,
 }
 
 /// 模型选择器状态（opencode F2 式模糊单）。
@@ -144,6 +161,8 @@ impl NtTuiState {
             picker: None,
             pool_models: Vec::new(),
             collected: Vec::new(),
+            held: Vec::new(),
+            turn_running: false,
         }
     }
 
@@ -151,6 +170,29 @@ impl NtTuiState {
     pub fn with_pool_models(mut self, models: Vec<String>) -> Self {
         self.pool_models = models;
         self
+    }
+
+    // -- L11 投递语义（纯状态操作，可测；渲染/引擎只读） --------------------
+
+    /// 保持队列长度（状态行「还有 N 条保持消息」用）。
+    pub fn held_count(&self) -> usize {
+        self.held.len()
+    }
+
+    /// 输入区上方驻留视图（渲染链消费；本文件只给数据，不画）。
+    pub fn held_view(&self) -> &[String] {
+        &self.held
+    }
+
+    /// 运行开关（引擎/App 层在 turn 起停时调用；v1 prompt 回路恒为 false）。
+    pub fn set_turn_running(&mut self, running: bool) {
+        self.turn_running = running;
+    }
+
+    /// 空回取走全部保持消息（按序，队列排空 ⇒ 恰好一次）。
+    /// 镜像 `HeldQueue::take_all`。
+    pub fn drain_held(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.held)
     }
 
     /// 输入字符数（光标运算统一走字符下标）。
@@ -252,6 +294,48 @@ pub enum TuiKeyOutcome {
     Pick(String),
 }
 
+// ============================================================================
+// L11 投递语义（纯函数，可测；`apply_key` 只做薄接线）
+// ============================================================================
+
+/// v1 回路的 `/` 命令表（`delivery_for` 的判定依据）。
+///
+/// v1 只有 `?`（非斜杠）与 `/help`（见 `help_lines_v1` 契约）；其余 `/x` 行在
+/// v1 是普通收集行。运行中按上游规则（`gate::decide` 经命令表区分）：表内 ⇒
+/// `RunCommand`（命令永远是命令），表外 `/word` 形 ⇒ skill 手势 steer。
+pub const DIALOGUE_CMD_TABLE: &[&str] = &["/help"];
+
+/// L11 投递分类（纯函数）：`gate::decide` 的 v1 薄封装。
+///
+/// `is_running` 取自 `state.turn_running`；按键映射：Enter→`Key::Enter`、
+/// Tab→`Key::Tab`、Ctrl+Enter→`Key::CtrlEnter`，其余→`Key::Other`。
+/// 不变量：表内 `/` 命令行永远 `RunCommand`，不 steer。
+pub fn delivery_for(is_running: bool, key: GateKey, input: &str) -> Delivery {
+    gate::decide(is_running, key, input, DIALOGUE_CMD_TABLE)
+}
+
+/// Esc 上下文投影（纯函数）：v1 状态 → `esc_step` 输入。
+///
+/// 无对应层级的一律 false（v1 无图片预览/`/`命令菜单/`@`文件菜单/鼠标选区/
+/// 输入框选区）；`last_esc_ms: None`（双击 rewind 要时钟，`apply_key` 无时钟 ⇒
+/// 该臂 v1 不可达，由调用方经 `esc_step` 另行处理；见 `Rewind` 文档）。
+/// 选择器开时 `queue_selector_open=true`，但该分支由 `apply_key_picker` 先行
+/// 消费（`apply_key` 主臂到不了），此处只做投影真值。
+pub fn esc_context_for(state: &NtTuiState) -> EscContext {
+    EscContext {
+        help_open: state.show_help,
+        image_preview_open: false,
+        command_menu_open: false,
+        file_menu_open: false,
+        input_selection: false,
+        mouse_selection_active: false,
+        queue_selector_open: state.picker.is_some(),
+        turn_running: state.turn_running,
+        input_non_empty: !state.input.trim().is_empty(),
+        last_esc_ms: None,
+    }
+}
+
 /// 纯状态机：按键 → 变异 state，返回是否结束本轮。
 /// 键位（Claude/opencode 对齐）：Enter 提交行；空回结束；Esc 清空→再按结束；
 /// Up/Down 历史；Ctrl+S 暂存；Ctrl+O 详情；F2 侧栏；`?` 空输入帮助。
@@ -266,6 +350,28 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
 
     match (code, ctrl, alt) {
         (KeyCode::Esc, _, _) => {
+            // L11 Esc 阶梯（与 `esc_step` 可达臂对齐；鼠标/选区/菜单层 v1 不存在，
+            // 双击 rewind 要时钟故 v1 不可达）：
+            // help 开 → 先关 help（草稿不动）；运行中 → 打断并保持（不自动重发）；
+            // 非空 → 清空进历史；空 → 结束。
+            if state.show_help {
+                state.show_help = false;
+                return TuiKeyOutcome::Continue;
+            }
+            if state.turn_running {
+                // InterruptAndHold：只有"撤回"的草稿才保持（`HeldQueue::hold`
+                // 的调用方前置条件）；v1 无后端确认通道，Esc 中断即视为撤回信号。
+                // held 驻留输入区上方（`held_view`），此处绝不自动重发。
+                state.turn_running = false;
+                if !state.input.trim().is_empty() {
+                    state.history.push(state.input.clone());
+                    state.held.push(state.input.clone());
+                    state.input.clear();
+                    state.cursor = 0;
+                    state.hist_idx = None;
+                }
+                return TuiKeyOutcome::Continue;
+            }
             if state.input.trim().is_empty() {
                 return TuiKeyOutcome::Finish;
             }
@@ -276,6 +382,7 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
             state.hist_idx = None;
             TuiKeyOutcome::Continue
         }
+        // L11：Ctrl+C/D 结束本轮，但保留队列（上游：「Ctrl+C keeps the queue」）⇒ 不碰 held。
         (KeyCode::Char('c'), true, _) | (KeyCode::Char('d'), true, _) => TuiKeyOutcome::Finish,
         (KeyCode::Char('o'), true, _) => {
             state.show_details = !state.show_details;
@@ -363,28 +470,41 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
             insert_at_cursor(state, '\n');
             TuiKeyOutcome::Continue
         }
-        (KeyCode::Enter, _, _) => {
-            let line = state.input.clone();
-            if line.trim().is_empty() {
-                return TuiKeyOutcome::Finish;
-            }
-            if line.trim() == "?" || line.trim() == "/help" {
-                state.show_help = !state.show_help;
+        (KeyCode::Tab, _, _) => {
+            // L11：运行中 Tab＝排队（QueueFollowUp）：草稿进 held，输入清空，
+            // 本轮不结束；空闲 Tab＝补全层的事（v1 无补全）⇒ Ignore：原样不动。
+            if state.turn_running && !state.input.trim().is_empty() {
+                state.history.push(state.input.clone());
+                state.held.push(state.input.clone());
                 state.input.clear();
                 state.cursor = 0;
                 state.hist_idx = None;
-                return TuiKeyOutcome::Continue;
             }
-            if line.trim() == "." {
-                return TuiKeyOutcome::Finish;
-            }
-            state.history.push(line.clone());
-            state.collected.push(line);
-            state.input.clear();
-            state.cursor = 0;
-            state.hist_idx = None;
             TuiKeyOutcome::Continue
         }
+        (KeyCode::Enter, true, _) => {
+            // L11：运行中 Ctrl+Enter＝打断即发（held 按序＋草稿一起发，队列排空，
+            // 镜像 `HeldQueue::take_all_with_draft`；turn 停但本轮不结束）。
+            // 空闲时 v1 无 turn 可打断 ⇒ 沿用 Enter 提交（单行终端习惯；
+            // 与 `gate` 的 idle-Ignore 有意偏离，见单测）。
+            if state.turn_running {
+                state.turn_running = false;
+                let mut out = std::mem::take(&mut state.held);
+                if !state.input.trim().is_empty() {
+                    state.history.push(state.input.clone());
+                    out.push(state.input.clone());
+                    state.collected.extend(out);
+                    state.input.clear();
+                    state.cursor = 0;
+                    state.hist_idx = None;
+                } else if !out.is_empty() {
+                    state.collected.extend(out);
+                }
+                return TuiKeyOutcome::Continue;
+            }
+            apply_enter_line(state)
+        }
+        (KeyCode::Enter, _, _) => apply_enter_line(state),
         (KeyCode::Backspace, _, _) => {
             if state.cursor > 0 && state.cursor <= state.input_len_chars() {
                 let mut chars: Vec<char> = state.input.chars().collect();
@@ -414,6 +534,41 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
         }
         _ => TuiKeyOutcome::Continue,
     }
+}
+
+/// Enter 提交行（`apply_key` 的 Enter/Ctrl+Enter-空闲共用体；纯状态机可测）。
+///
+/// - 空回：先按序发出全部 held（`drain_held` ⇒ 恰好一次），再结束本轮；
+///   无 held 时与旧行为完全一致（直接结束）。
+/// - `?`/`/help`：切换帮助（命令走命令表，不 steer；运行中亦然）。
+/// - `.`：结束（held 不动：`.` 是结束本轮，不是空回发送）。
+/// - 有草稿：只发草稿，held 原样留下（永不打包；镜像 `HeldQueue::send_draft`）。
+///   运行/空闲在此同宿（v1 的 steer 宿即收集管线；分类差异由 `delivery_for` 锁）。
+fn apply_enter_line(state: &mut NtTuiState) -> TuiKeyOutcome {
+    let line = state.input.clone();
+    if line.trim().is_empty() {
+        let held = state.drain_held();
+        if !held.is_empty() {
+            state.collected.extend(held);
+        }
+        return TuiKeyOutcome::Finish;
+    }
+    if line.trim() == "?" || line.trim() == "/help" {
+        state.show_help = !state.show_help;
+        state.input.clear();
+        state.cursor = 0;
+        state.hist_idx = None;
+        return TuiKeyOutcome::Continue;
+    }
+    if line.trim() == "." {
+        return TuiKeyOutcome::Finish;
+    }
+    state.history.push(line.clone());
+    state.collected.push(line);
+    state.input.clear();
+    state.cursor = 0;
+    state.hist_idx = None;
+    TuiKeyOutcome::Continue
 }
 
 /// 光标处插入字符（字符下标，CJK 安全）。
@@ -1080,5 +1235,361 @@ mod tests {
         let r = apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
         assert_eq!(r, TuiKeyOutcome::Continue);
         assert!(s.picker.is_none());
+    }
+
+    // -- L11 投递语义 ---------------------------------------------------------
+
+    use nt_neocode_rules::HeldQueue;
+    use nt_neocode_rules::nt_neocode_esc::{esc_step, EscAction};
+    use nt_neocode_rules::nt_neocode_gate::SteerKind;
+
+    fn running_state() -> NtTuiState {
+        let mut s = state();
+        s.set_turn_running(true);
+        s
+    }
+
+    #[test]
+    fn test_delivery_for_cmd_always_command() {
+        // 命令永远是命令：运行/空闲的表内 `/help` 都走 RunCommand，不 steer。
+        assert_eq!(
+            delivery_for(true, GateKey::Enter, "/help"),
+            Delivery::RunCommand
+        );
+        assert_eq!(
+            delivery_for(false, GateKey::Enter, "/help"),
+            Delivery::RunCommand
+        );
+        // 运行中：普通文本 steer（PlainText），表外 `/word` 形 steer（SkillGesture）。
+        assert_eq!(
+            delivery_for(true, GateKey::Enter, "plain text"),
+            Delivery::Steer {
+                kind: SteerKind::PlainText
+            }
+        );
+        assert_eq!(
+            delivery_for(true, GateKey::Enter, "/mystery arg"),
+            Delivery::Steer {
+                kind: SteerKind::SkillGesture
+            }
+        );
+        // 空闲 Enter 非命令直发。
+        assert_eq!(
+            delivery_for(false, GateKey::Enter, "hi"),
+            Delivery::SendNow
+        );
+    }
+
+    #[test]
+    fn test_delivery_for_keys_both_modes() {
+        assert_eq!(
+            delivery_for(true, GateKey::Tab, "x"),
+            Delivery::QueueFollowUp
+        );
+        assert_eq!(
+            delivery_for(true, GateKey::CtrlEnter, "x"),
+            Delivery::InterruptAndDeliver
+        );
+        // 空闲 Tab/CtrlEnter 无投递语义（补全层的事，v1 无补全）。
+        assert_eq!(delivery_for(false, GateKey::Tab, "x"), Delivery::Ignore);
+        assert_eq!(
+            delivery_for(false, GateKey::CtrlEnter, "x"),
+            Delivery::Ignore
+        );
+        assert_eq!(delivery_for(false, GateKey::Other, "x"), Delivery::Ignore);
+    }
+
+    #[test]
+    fn test_running_enter_slash_help_still_command() {
+        // 运行中 Enter `/help`：切换帮助，不进收集（命令永远是命令）。
+        let mut s = running_state();
+        type_text(&mut s, "/help");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(s.show_help);
+        assert!(s.collected.is_empty());
+    }
+
+    #[test]
+    fn test_running_enter_plain_steers_to_collect_without_bundling() {
+        // 运行中 Enter 普通文本：steer，宿即收集管线；held 原样留下（永不打包）。
+        let mut s = running_state();
+        s.held = vec!["h1".to_string()];
+        type_text(&mut s, "steer me");
+        assert_eq!(
+            delivery_for(true, GateKey::Enter, "steer me"),
+            Delivery::Steer {
+                kind: SteerKind::PlainText
+            }
+        );
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.collected, vec!["steer me".to_string()]);
+        assert_eq!(s.held, vec!["h1".to_string()]);
+    }
+
+    #[test]
+    fn test_enter_draft_never_bundles_held() {
+        let mut s = state();
+        s.held = vec!["h1".to_string(), "h2".to_string()];
+        type_text(&mut s, "draft");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.collected, vec!["draft".to_string()]);
+        assert_eq!(s.held.len(), 2, "held must stay (never bundled)");
+    }
+
+    #[test]
+    fn test_empty_enter_drains_held_exactly_once() {
+        let mut s = state();
+        s.held = vec!["m1".to_string(), "m2".to_string()];
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Finish
+        );
+        assert_eq!(s.collected, vec!["m1".to_string(), "m2".to_string()]);
+        assert!(s.held.is_empty(), "queue must be drained");
+        // 第二次空回：队列已空，不再重发（恰好一次）。
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Finish
+        );
+        assert_eq!(s.collected.len(), 2);
+    }
+
+    #[test]
+    fn test_tab_queues_when_running_idle_ignores() {
+        let mut s = running_state();
+        type_text(&mut s, "follow-up");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(s.input.is_empty());
+        assert_eq!(s.held, vec!["follow-up".to_string()]);
+        assert!(s.collected.is_empty(), "queued, not delivered");
+        // 空闲 Tab：原样不动（Ignore）。
+        let mut s = state();
+        type_text(&mut s, "abc");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.input, "abc");
+        assert!(s.held.is_empty());
+    }
+
+    #[test]
+    fn test_ctrl_enter_interrupt_delivers_when_running() {
+        // held 按序＋草稿一起发，队列排空，turn 停，本轮不结束。
+        let mut s = running_state();
+        s.held = vec!["h".to_string()];
+        type_text(&mut s, "d");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::CONTROL),
+            TuiKeyOutcome::Continue
+        );
+        assert!(!s.turn_running);
+        assert_eq!(s.collected, vec!["h".to_string(), "d".to_string()]);
+        assert!(s.held.is_empty());
+        assert!(s.input.is_empty());
+        // 空输入 Ctrl+Enter：只发 held，不塞空串。
+        let mut s = running_state();
+        s.held = vec!["h".to_string()];
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::CONTROL),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.collected, vec!["h".to_string()]);
+    }
+
+    #[test]
+    fn test_ctrl_enter_idle_behaves_as_enter() {
+        // 与 `gate` 的 idle-Ignore 有意偏离：v1 单行终端无 turn 可打断，
+        // Ctrl+Enter 沿用 Enter 提交（见 `apply_key` 注释）。
+        let mut s = state();
+        type_text(&mut s, "x");
+        assert_eq!(
+            delivery_for(false, GateKey::CtrlEnter, "x"),
+            Delivery::Ignore
+        );
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::CONTROL),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.collected, vec!["x".to_string()]);
+    }
+
+    #[test]
+    fn test_esc_interrupt_holds_no_resend() {
+        // 中断：turn 停，草稿进 held，collected 为空（不自动重发）。
+        let mut s = running_state();
+        type_text(&mut s, "oops");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(!s.turn_running);
+        assert!(s.input.is_empty());
+        assert_eq!(s.held_view(), &["oops".to_string()][..]);
+        assert!(s.collected.is_empty());
+        // 空回：held 按序发出（恰好一次），再结束本轮。
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Finish
+        );
+        assert_eq!(s.collected, vec!["oops".to_string()]);
+        assert!(s.held.is_empty());
+    }
+
+    #[test]
+    fn test_esc_closes_help_first_keeps_draft() {
+        // help 开时 Esc 先关 help，草稿不动（阶梯第一级）。
+        let mut s = state();
+        type_text(&mut s, "draft");
+        s.show_help = true;
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(!s.show_help);
+        assert_eq!(s.input, "draft");
+    }
+
+    #[test]
+    fn test_ctrl_c_keeps_held() {
+        // Ctrl+C 结束本轮，但保留队列（上游：「Ctrl+C keeps the queue」）。
+        let mut s = state();
+        s.held = vec!["h".to_string()];
+        assert_eq!(
+            apply_key(
+                &mut s,
+                KeyCode::Char('c'),
+                KeyModifiers::CONTROL
+            ),
+            TuiKeyOutcome::Finish
+        );
+        assert_eq!(s.held, vec!["h".to_string()]);
+    }
+
+    #[test]
+    fn test_esc_ladder_matches_rules_crate() {
+        // 投影真值：v1 状态 → `esc_step` 的可达臂与 `apply_key` 一致。
+        let mut s = state();
+        type_text(&mut s, "draft");
+        s.show_help = true;
+        assert_eq!(esc_step(&esc_context_for(&s), 0), EscAction::CloseHelp);
+
+        let mut s = running_state();
+        assert_eq!(
+            esc_step(&esc_context_for(&s), 0),
+            EscAction::InterruptAndHold
+        );
+
+        let mut s = state();
+        type_text(&mut s, "x");
+        assert_eq!(esc_step(&esc_context_for(&s), 0), EscAction::ClearInput);
+
+        let s = state();
+        // 空输入＋无时钟 ⇒ Noop；v1 把"阶梯走完仍无动作"映射为结束本轮。
+        assert_eq!(esc_step(&esc_context_for(&s), 0), EscAction::Noop);
+        let mut s = state();
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE),
+            TuiKeyOutcome::Finish
+        );
+
+        // 选择器开 ⇒ LeaveQueueSelector（投影真值；消费方是 `apply_key_picker`）。
+        let mut s = state();
+        s.pool_models = vec!["m".to_string()];
+        apply_key(&mut s, KeyCode::Char('p'), KeyModifiers::ALT);
+        assert!(esc_context_for(&s).queue_selector_open);
+        assert_eq!(
+            esc_step(&esc_context_for(&s), 0),
+            EscAction::LeaveQueueSelector
+        );
+    }
+
+    #[test]
+    fn test_held_queue_conformance() {
+        // 本文件 `held: Vec<String>` 与 `HeldQueue` 同语义（防第二定义漂移）：
+        // take_all 按序＋恰好一次 / send_draft 永不打包 / take_all_with_draft 先 held 后草稿。
+        let mut q = HeldQueue::new();
+        q.hold(vec!["m1".to_string(), "m2".to_string()]);
+        let mut s = state();
+        s.held = vec!["m1".to_string(), "m2".to_string()];
+        assert_eq!(q.take_all(), s.drain_held());
+        assert_eq!(q.take_all(), s.drain_held());
+        assert!(q.is_empty() && s.held.is_empty());
+
+        let q = {
+            let mut q = HeldQueue::new();
+            q.hold(vec!["h1".to_string(), "h2".to_string()]);
+            q
+        };
+        let (sent, held_n) = q.send_draft("d");
+        let mut s = state();
+        s.held = vec!["h1".to_string(), "h2".to_string()];
+        type_text(&mut s, "d");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(s.collected, vec![sent]);
+        assert_eq!(s.held.len(), held_n);
+
+        let mut q = HeldQueue::new();
+        q.hold(vec!["h".to_string()]);
+        let mut s = running_state();
+        s.held = vec!["h".to_string()];
+        type_text(&mut s, "d");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert_eq!(s.collected, q.take_all_with_draft("d"));
+        assert!(s.held.is_empty());
+    }
+
+    #[test]
+    fn test_checkpoint_without_new_keys_loads_defaults() {
+        // 旧检查点（无 held/turn_running 键）仍可读 ⇒ 默认空/ false。
+        let s = state();
+        let mut map = match serde_json::to_value(&s) {
+            Ok(serde_json::Value::Object(m)) => m,
+            _ => {
+                assert!(false, "state must serialize to object");
+                return;
+            }
+        };
+        let _ = map.remove("held");
+        let _ = map.remove("turn_running");
+        let back: NtTuiState = match serde_json::from_value(serde_json::Value::Object(map)) {
+            Ok(v) => v,
+            Err(e) => {
+                assert!(false, "old checkpoint must load: {e}");
+                return;
+            }
+        };
+        assert!(back.held.is_empty());
+        assert!(!back.turn_running);
+        // 新状态 roundtrip：held 跟着走（v2 检查点天然持久化驻留消息）。
+        let mut s = state();
+        s.held = vec!["h".to_string()];
+        let val = match serde_json::to_value(&s) {
+            Ok(v) => v,
+            Err(_) => {
+                assert!(false, "serialize must succeed");
+                return;
+            }
+        };
+        let back: NtTuiState = match serde_json::from_value(val) {
+            Ok(v) => v,
+            Err(_) => {
+                assert!(false, "roundtrip must load");
+                return;
+            }
+        };
+        assert_eq!(back.held, vec!["h".to_string()]);
     }
 }
