@@ -151,6 +151,22 @@ impl HardwareProfile {
     }
 }
 
+/// Apple P核数探测 — decode 线程数之源（`--threads`）
+///
+/// 上游定调（performance-tuning）：有 GPU 时线程取 4-8，与总核数无关；
+/// Hannecke：线程数不得大于 P 核数，多了反慢。故取 P 核并夹紧 2..=8
+///（M5=4P→4，M4 Max=12P→8）。`sysctl` 不可用时（Linux CI）按总核一半估算。
+fn apple_perf_cores(total_cores: u32) -> u32 {
+    if let Ok(output) = Command::new("sysctl").args(["-n", "hw.perflevel0.physicalcpu"]).output() {
+        if let Ok(n) = String::from_utf8_lossy(&output.stdout).trim().parse::<u32>() {
+            if n >= 2 {
+                return n.min(8);
+            }
+        }
+    }
+    (total_cores / 2).clamp(2, 8)
+}
+
 // ═══════════════════════════════════════════════════════════
 // 多模型管理
 // ═══════════════════════════════════════════════════════════
@@ -321,8 +337,20 @@ pub struct LlamaServerConfig {
     pub load_mode: String,
     /// Batch size for prompt processing (-b)
     pub batch_size: u32,
+    /// Physical micro-batch for Metal compute (-ub) — prefill 并行度
+    ///
+    /// 本机实测（M5 / Qwen3.5-4B-Q6_K / b10621，pp4096）：ub512=683，ub2048=607，
+    /// 大 ub 反慢 ~11%。机理：DeltaNet 混合架构 24/32 层本就是 per-token 循环
+    ///（quant.cpp 同样记录），大 micro-batch 只加 Metal 调度开销、不加并行收益。
+    /// 故全档 512 并用回归锁锁死；Hannecke 的 `-ub 2048` 系纯注意力模型的结论，
+    /// 在本架构上不成立（引用≠证据，见 R-GRAN）。
+    pub ubatch_size: u32,
     /// Threads for CPU inference (-t)
     pub threads: u32,
+    /// Threads for batch/prompt processing (-tb) — prefill 吞吐
+    ///
+    /// 上游例 `--threads 4 --threads-batch 8`；decode 用 P 核数，prefill 用 2x。
+    pub threads_batch: u32,
     /// `--jinja` — 用 GGUF 内嵌的 chat template
     ///
     /// ⚠️ **默认必须是 true。** 缺这个 flag 时 llama-server 退回启发式解析器,
@@ -365,8 +393,10 @@ impl Default for LlamaServerConfig {
             flash_attn: true,     // 实测 +7%
             kv_cache_type: "q4_0".to_string(),  // 实测最优
             load_mode: "mlock".to_string(),     // llama.cpp 0.3.0
-            batch_size: 512,      // 实测最优
-            threads: 8,           // M5 实测最优
+            batch_size: 512,      // 本机 pp4096 实测 b512 更快（729 vs 683），见 compute 注释
+            ubatch_size: 512,     // 实测 ub2048 反慢 ~11%，全档 512 并锁死
+            threads: 4,           // 有 GPU 时 4-8 与核数无关，多于 P 核反慢（旧 8）
+            threads_batch: 8,     // 上游例 --threads 4 --threads-batch 8
             jinja: true,          // 缺了 = 工具调用/思考块全漏
             reasoning: ReasoningMode::Auto,
             no_prefill_assistant: true,  // agent 循环必需
@@ -388,7 +418,9 @@ impl LlamaServerConfig {
             "--n-gpu-layers".to_string(), self.n_gpu_layers.to_string(),
             "--parallel".to_string(), self.parallel.to_string(),
             "--batch-size".to_string(), self.batch_size.to_string(),
+            "--ubatch-size".to_string(), self.ubatch_size.to_string(),
             "--threads".to_string(), self.threads.to_string(),
+            "--threads-batch".to_string(), self.threads_batch.to_string(),
         ];
 
         // ── `--jinja`: 用 GGUF 内嵌 chat template ──
@@ -479,7 +511,11 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
     let n_gpu_layers = if hw.is_apple_silicon { 99 } else { 35 };
     let system_reserved_gb = 4.0;
     let _available_gb = (hw.total_ram_gb as f64 - model_size_gb - system_reserved_gb).max(2.0);
-    let threads = hw.cpu_cores.saturating_sub(2).max(2);
+    // threads：有 GPU 时取 P 核数（夹 2..=8），多于 P 核反慢
+    // （上游 token_generation_performance_tips：-t 4 比 -t 7 快 9.1 vs 8.7；
+    // Hannecke：N 不得大于 P 核数；M5=4P 取 4，M4 Max=12P 取 8）。
+    let threads = if hw.is_apple_silicon { apple_perf_cores(hw.cpu_cores) } else { hw.cpu_cores.saturating_sub(2).max(2) };
+    let threads_batch = if hw.is_apple_silicon { (threads * 2).min(hw.cpu_cores).max(threads) } else { threads };
 
     // ═══════════════════════════════════════════════════════════
     // ctx 预算 (2026-09-28 修正)
@@ -527,13 +563,33 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
         8192   // Small models: can afford more context
     };
 
-    let batch_size = if hw.is_apple_silicon { 512 } else { 256 };
+    // batch/ubatch：全档 b512/ub512（2026-10-15 本机实测，不再分档）。
+    //
+    // 实测（M5 / Qwen3.5-4B-Q6_K / llama.cpp b10621 / ngl99 / fa1，同机同天）：
+    //   pp4096: b512/ub512/t4 =729，b2048/ub512/t4 =683，b2048/ub2048/t4 =607，
+    //           b2048/ub2048/t8 =593，旧档 b512/ub512/t8/q4 =714
+    //   9B-Q4_K_M（2026-10-15 同机同协议，b512/ub512/t4/q4）：pp512=507，
+    //           tg128=14.64，pp4096=266 —— 16G 可跑无 OOM；decode 为 4B 的 ~69%，
+    //           长 prefill ~37%（旧档 9.06 系老构建，已作废）。E2E：E1 工具调用
+    //          （finish=tool_calls+args合法）✅、E2 三轮无400 ✅、E3 无think泄漏 ✅
+    //           （活服务 :8089 实测）；E4 长检因服务中断未跑，挂起 —— 质量档有条件
+    //           转正（仅质量敏感任务），默认不动，E4 补跑前不接生产流量。
+    //   pp512 : 四档 843~864 打平（短 prompt 下 batch 无关）
+    //   tg128 : t4 档 21.1~21.3，t8 档 20.1~21.2（t4 稳定 ≥ t8，+1~6%）
+    // 结论：ub512 最优（大 ub 纯亏 ~11%）；b512 最优（大 b 亏 ~7%）；
+    // KV q8/q4 在 pp/tg 双双打平 → 按质量+显存预算选（见下）。
+    // 机理见字段文档（DeltaNet per-token 循环）。`batch >= ub` 恒成立。
+    let (batch_size, ubatch_size) = (512, 512);
+
+    // KV：≤5GB 用 q8_0（3.2G 权重 + ~2.9G KV@262k 仍充足，质量/速度优于 q4_0，
+    // 上游多份指南的甜点值）；>5GB 回 q4_0 省 30-50% 显存保长 ctx。
+    let kv_cache_type = if model_size_gb <= 5.0 { "q8_0" } else { "q4_0" };
 
     log::info!(
-        "[llama] auto-config: {} | {}GB RAM | {} cores | model {:.1}GB | ctx {} ({}) | gpu {} | threads {} | fa=1 | kv=q4_0 | jinja=1",
+        "[llama] auto-config: {} | {}GB RAM | {} cores | model {:.1}GB | ctx {} ({}) | gpu {} | threads {}/{} | b {}/ub {} | fa=1 | kv={} | jinja=1",
         hw.chip, hw.total_ram_gb, hw.cpu_cores, model_size_gb, ctx_size,
         if hybrid { "hybrid" } else { "dense" },
-        n_gpu_layers, threads
+        n_gpu_layers, threads, threads_batch, batch_size, ubatch_size, kv_cache_type
     );
 
     LlamaServerConfig {
@@ -546,10 +602,12 @@ pub fn compute_optimal_config(model_path: &Path, hw: &HardwareProfile) -> LlamaS
         parallel: 1,
         extra_args: vec![],
         flash_attn: true,          // 实测 +7%
-        kv_cache_type: "q4_0".to_string(),  // 实测最优
+        kv_cache_type: kv_cache_type.to_string(),
         load_mode: "mlock".to_string(),     // llama.cpp 0.3.0
         batch_size,
+        ubatch_size,
         threads,
+        threads_batch,
         jinja: true,               // 缺了 = 工具调用/思考块全漏
         // 混合架构默认关 thinking: 4B 在 agent 负载下有 H5H5H5 式重复倾向
         // (llama.cpp PR #23802 讨论实测), 且 --reasoning off 是唯一可靠开关。
@@ -989,5 +1047,85 @@ mod tests {
         assert!(!is_qwen_hybrid(Path::new("/m/Meta-Llama-3.1-8B.gguf")));
         assert!(!is_qwen_hybrid(Path::new("/m/MiniCPM5-2B.gguf")));
         assert!(!is_qwen_hybrid(Path::new("/m/gemma-4-e4b-it.gguf")));
+    }
+
+    /// 回归锁: 提速档 `--ubatch-size` / `--threads-batch` 必须下发且取实测最优值。
+    ///
+    /// 旧逻辑只发 `-b/--threads`（Apple b512 且从不设 ub）。本机实测钉死
+    /// b512/ub512（pp4096：729 vs b2048/ub2048 的 607），缺任一或悄悄改大即回退。
+    #[test]
+    fn test_ubatch_and_threads_batch_flags_emitted() {
+        let args = LlamaServerConfig::default().to_args();
+        let pos = |f: &str| args.iter().position(|a| a == f)
+            .unwrap_or_else(|| panic!("缺 flag {f}，实际: {args:?}"));
+        let b: u32 = args[pos("--batch-size") + 1].parse().expect("batch 应为数字");
+        let ub: u32 = args[pos("--ubatch-size") + 1].parse().expect("ubatch 应为数字");
+        assert!(b >= ub, "必须 batch({b}) >= ubatch({ub})");
+        assert!(args.iter().any(|a| a == "--threads-batch"), "缺 --threads-batch");
+        // 实测最优，不许悄悄改大（大 b/ub 在本架构上反慢）
+        assert_eq!(b, 512, "默认 batch 应 512（实测），实际 {b}");
+        assert_eq!(ub, 512, "默认 ubatch 应 512（实测），实际 {ub}");
+    }
+
+    /// Apple 线程数来自 P 核探测（2..=8），threads-batch 为其 2x（不超总核）。
+    ///
+    /// 上游 token_generation_performance_tips：-t 4（9.1 tok/s）快于 -t 7（8.7）；
+    /// Hannecke：线程数不得大于 P 核数。HONESTY：精确值与机器有关（本机 M5=4P→4/8），
+    /// 故只锁区间与接线关系，不锁常量（Linux CI 走 fallback 照样绿）。
+    #[test]
+    fn test_apple_threads_from_perf_cores() {
+        let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };
+        let fake = PathBuf::from("/nonexistent/Qwen3.5-9B-fable-Q4_K_M.gguf");
+        let cfg = compute_optimal_config(&fake, &hw);
+        assert!((2..=8).contains(&cfg.threads), "Apple threads 应在 2..=8，实际 {}", cfg.threads);
+        assert_eq!(cfg.threads, apple_perf_cores(10), "threads 必须消费 P 核探测值");
+        assert_eq!(cfg.threads_batch, (cfg.threads * 2).min(10).max(cfg.threads), "threads-batch 应为 2x（不超总核）");
+    }
+
+    /// 9B 档（5~12GB）：batch/ubatch 取实测最优，KV 保守 q4_0 保长 ctx。
+    #[test]
+    fn test_mid_tier_batch_ubatch_kv() {
+        let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };
+        // 不存在路径 → size 回落 7.0GB，正好落 5~12GB 档
+        let fake9b = PathBuf::from("/nonexistent/Qwen3.5-9B-fable-Q4_K_M.gguf");
+        let cfg = compute_optimal_config(&fake9b, &hw);
+        assert_eq!(cfg.batch_size, 512, "9B batch 应 512（实测），实际 {}", cfg.batch_size);
+        assert_eq!(cfg.ubatch_size, 512, "9B ubatch 应 512（实测），实际 {}", cfg.ubatch_size);
+        assert_eq!(cfg.kv_cache_type, "q4_0", "9B KV 应 q4_0，实际 {}", cfg.kv_cache_type);
+    }
+
+    /// 小模型档（≤5GB）：b512/ub512 + KV q8_0（KV 在 pp/tg 双双打平，按质量选）。
+    ///
+    /// 用 1GB 临时文件模拟（不依赖真实权重，CI 可跑）。
+    #[test]
+    fn test_small_model_gets_max_prefill_and_q8() {
+        let dir = std::env::temp_dir();
+        let p = dir.join("Qwen3.5-4B-nt_llama_speed_smoke_1gb.gguf");
+        let f = std::fs::File::create(&p).expect("建临时文件");
+        f.set_len(1024 * 1024 * 1024).expect("截断到 1GB");
+        let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };
+        let cfg = compute_optimal_config(&p, &hw);
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(cfg.batch_size, 512, "小模型 batch 应 512（实测），实际 {}", cfg.batch_size);
+        assert_eq!(cfg.ubatch_size, 512, "小模型 ubatch 应 512（实测），实际 {}", cfg.ubatch_size);
+        assert!(cfg.batch_size >= cfg.ubatch_size, "batch 必须 >= ubatch");
+        assert_eq!(cfg.kv_cache_type, "q8_0", "小模型 KV 应 q8_0，实际 {}", cfg.kv_cache_type);
+        assert_eq!(cfg.ctx_size, 262144, "小模型 ctx 应满血 262144，实际 {}", cfg.ctx_size);
+    }
+
+    /// 回归锁：单槽位（parallel=1）是前缀缓存的前提。
+    ///
+    /// 2026-10-15 本机实测（llama-server + 新 flags）：同前缀第二轮
+    /// prompt_n 812→51，KV 复用自动发生。parallel>1 会把同会话打散到多槽，
+    /// 缓存命中率塌掉，多轮 agent 的 prefill 成本翻倍。单用户场景不许动。
+    #[test]
+    fn test_single_slot_for_prefix_cache() {
+        let hw = HardwareProfile { total_ram_gb: 16, cpu_cores: 10, chip: "Apple M5".into(), is_apple_silicon: true };
+        let fake = PathBuf::from("/nonexistent/Qwen3.5-4B-fable-Q6_K.gguf");
+        let cfg = compute_optimal_config(&fake, &hw);
+        assert_eq!(cfg.parallel, 1, "parallel 必须=1（前缀缓存前提），实际 {}", cfg.parallel);
+        let args = cfg.to_args();
+        let i = args.iter().position(|a| a == "--parallel").expect("缺 --parallel");
+        assert_eq!(args.get(i + 1).map(String::as_str), Some("1"), "--parallel 后应为 1");
     }
 }

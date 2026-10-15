@@ -108,6 +108,22 @@
   仓内未找到消费它的并行 worker 生产点 ⇒ **契约即产出，接线点待并行 spawn 真实落地**
   （与 `nt-unwired-spec` 同型：规格已存在、等待读取方）。
 
+### B4. EfficientThink 防空转（推理预算）— 2026-10-15 intake
+- **源**：`nerkyor/Qwen3.8-27B-Coder390-…-GGUF-NInfer`（卡面 apache-2.0；
+  teacher 名 Opus5.5/GPT6Astra/Grok4.7 未证实；**只取方法思想，零权重零代码复制**；
+  Q8_0 权重 27.1 GiB 已裁决出局：M5 装不下 + GPQA 171 为全系最低）
+- **详见**：`docs/architecture/ABSORPTION-EFFICIENTTHINK-ANTISTALL-2026-10-15.md`
+  （五段式；M1 空转定义 / M2 RLOO 奖励表 / M3 数据过滤）
+- **裁决 2026-10-15**：三子项全部 📋——
+  I1 推理侧早停（2026-10-15 spike 否决：生产模式 reasoning-off 下零重推签名，
+  thinking-on 对照 5456 字 thinking 亦零标记、空终答系预算尺寸问题；NLP 检测器
+  会是死代码 ❌拒；契约层预算守卫如需另开 intake）；
+  I2 JEPA 能量作推理进度信号（`FactoredPredictor::predict` 返回 `(预测, 能量)`，
+  映射成立，但 `train_step` 仍 `JEPA_NOT_WIRED`，与 OPF 同前置，路线图，不可作停机门）；
+  I3 长度感知评分进 eval（M2 奖励表化为 `eval_full.py` 离线分列，Python stdlib）。
+- **验**：I1 签名正反例单测 + 长推理误杀对照；I2 待训练口径；I3 对
+  `ab_next_report` 8 样本先跑出分。本条不验权重（不出库）。
+
 ## C. 设计/文档侧（无代码或低代码）
 
 ### C1. open-design 设计工作区接入评估
