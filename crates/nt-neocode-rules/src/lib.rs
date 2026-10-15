@@ -163,7 +163,8 @@ pub use nt_neocode_instructions::{
     assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
 };
 pub use nt_neocode_theme::{
-    parse_osc11_body, resolve, rgb_is_dark, valid_theme_name, ThemeBase, ThemeSource,
+    bucketize, parse_osc11_body, resolve, rgb_is_dark, valid_theme_name, Semantic, ThemeBase,
+    ThemeSource,
 };
 
 // ── 会话簇 ────────────────────────────────────────────────────────────────

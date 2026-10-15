@@ -102,6 +102,56 @@ pub fn valid_theme_name(name: &str) -> bool {
 }
 
 // ============================================================================
+// 语义色键映射 batch 1（F2：结构色；success/error/warning/diff/syntax 留后批）
+// ============================================================================
+
+/// 我方语义桶（`nt_tui_theme` 函数名的纯侧镜像；渲染时再解）。
+///
+/// 注：`nt_tui_theme` 现无 success/error/warning 色 —— 涉及那三族的 dsh 键
+/// 本批一律 `None`（后批需先给 L1 加语义）。
+/// demand 各 kind 由调用方按 `NtDemandKind` 另解，本表只到桶。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Semantic {
+    Active,
+    Meta,
+    Status,
+    Dim,
+    Cursor,
+    Normal,
+    Selected,
+}
+
+/// dsh-TUI 色键 → 我方语义桶（batch 1：结构色；未知/后批 ⇒ `None`）。
+///
+/// 映射判据（与 `nt_tui_theme` 一色一名注记一致）：
+/// - 体文本 `text` → `Normal`（显式"无样式"，禁散落 `Style::default()` 同律）；
+/// - 弱化系（inactive/inactiveShimmer/subtle）→ `Dim`；
+/// - 品牌/活动/焦点系（accent/accentShimmer/activity/activityShimmer）→ `Active`；
+/// - 选择底 → `Selected`；原生 caret → `Cursor`；
+/// - 状态行/计量系（contextBar×5）→ `Status`；元信息系（toolDot×5）→ `Meta`；
+/// - 边框/许可系（permission/promptBorder 各×2）→ `Active`（焦点语义）；
+/// - 其余（success/error/warning/diff 系/syntax 系/tool 名/tool 卡面/徽章等）
+///   一律 `None`（后批，不猜）。
+pub fn bucketize(dsh_key: &str) -> Option<Semantic> {
+    match dsh_key.trim() {
+        "text" | "inverseText" => Some(Semantic::Normal),
+        "inactive" | "inactiveShimmer" | "subtle" => Some(Semantic::Dim),
+        "accent" | "accentShimmer" | "activity" | "activityShimmer" => Some(Semantic::Active),
+        "selectionBg" => Some(Semantic::Selected),
+        "cursor" => Some(Semantic::Cursor),
+        "contextBarSystem" | "contextBarPrompt" | "contextBarAssistant" | "contextBarThinking"
+        | "contextBarTools" => Some(Semantic::Status),
+        "toolDotExec" | "toolDotRead" | "toolDotWrite" | "toolDotWeb" | "toolDotTask" => {
+            Some(Semantic::Meta)
+        }
+        "permission" | "permissionShimmer" | "promptBorder" | "promptBorderShimmer" => {
+            Some(Semantic::Active)
+        }
+        _ => None,
+    }
+}
+
+// ============================================================================
 // OSC 11 回复解析＋明暗判定（P-OSC11 纯部）
 // ============================================================================
 
@@ -209,6 +259,46 @@ mod tests {
         assert!(!valid_theme_name("a/b"));
         assert!(!valid_theme_name("a\\b"));
         assert!(!valid_theme_name(".."));
+    }
+
+    // ── 语义桶 batch 1（F2） ─────────────────────────────────────────────
+
+    #[test]
+    fn bucketize_structural_keys() {
+        use Semantic as S;
+        // 体文本／弱化／品牌／选择／caret
+        assert_eq!(bucketize("text"), Some(S::Normal));
+        assert_eq!(bucketize("inactive"), Some(S::Dim));
+        assert_eq!(bucketize("subtle"), Some(S::Dim));
+        assert_eq!(bucketize("accent"), Some(S::Active));
+        assert_eq!(bucketize("activityShimmer"), Some(S::Active));
+        assert_eq!(bucketize("selectionBg"), Some(S::Selected));
+        assert_eq!(bucketize("cursor"), Some(S::Cursor));
+        // 计量系／元信息系／边框系
+        assert_eq!(bucketize("contextBarTools"), Some(S::Status));
+        assert_eq!(bucketize("toolDotWeb"), Some(S::Meta));
+        assert_eq!(bucketize("promptBorder"), Some(S::Active));
+        // 空白容忍
+        assert_eq!(bucketize("  accent  "), Some(S::Active));
+    }
+
+    #[test]
+    fn bucketize_defers_rest() {
+        // ★ 后批键一律 None（变异探针：偷映射任一即红；成功/失败/警告语义 L1 缺席，不猜）
+        for k in [
+            "success",
+            "error",
+            "warning",
+            "diffAdded",
+            "syntaxKeyword",
+            "toolNameExec",
+            "toolCardBackground",
+            "mascotBody",
+            "no-such-key",
+            "",
+        ] {
+            assert_eq!(bucketize(k), None, "{k}");
+        }
     }
 
     // ── OSC 11（P-OSC11） ───────────────────────────────────────────────
