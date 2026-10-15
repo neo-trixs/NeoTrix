@@ -28,7 +28,7 @@
 ## L3 · 字符串子串误判 wired（门自身的假阳性反转）
 
 - 现象：修 task-index 后元门 P1 从 15→17 —— 不是改坏了，是旧版把
-  `scripts/X`（`plugins/scripts/X` 的子串）误算 wired。
+  `scripts/<name>`（`plugins/scripts/<name>` 的子串）误算 wired。
 - 根因：`script in ci_text` 子串匹配；旧路径恰是新路径的后缀。
 - 判据：修复"变红"的门，先问"旧绿是不是误判"（`git stash` 式对照或改前输出留档）。
 - 动作：判据修正在交接件留"计数变化解释"，不让后人误回滚。
