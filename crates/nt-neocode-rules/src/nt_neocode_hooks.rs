@@ -34,19 +34,48 @@
 // 事件
 // ============================================================================
 
-/// 钩子事件（上游核心子集 —— 三节律各取代表，不过度建模 30+ 全集）。
+/// 钩子事件（上游全集 —— 三节律＋独立事件；CC-H2 由 10 扩至 28）。
+///
+/// 节律归属严格按上游文档：`StopFailure` 明确记为 per-turn；
+/// `PermissionRequest/Denied`、`PostToolBatch`、子代理/任务/Elicitation 系
+/// 在 agentic loop 内 ⇒ per-tool-call；其余（通知/配置/目录/文件监视/
+/// worktree/模型切换/MessageDisplay/TeammateIdle）是独立 async/顺序/展示事件
+/// ⇒ [`Cadence::Standalone`]（本模块新增，不在上游三节律内，见该变体文档）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HookEvent {
     SessionStart,
     SessionEnd,
+    Setup,
     UserPromptSubmit,
+    UserPromptExpansion,
     Stop,
+    StopFailure,
     PreToolUse,
     PostToolUse,
     PostToolUseFailure,
+    PermissionRequest,
+    PermissionDenied,
+    PostToolBatch,
+    SubagentStart,
+    SubagentStop,
+    TaskCreated,
+    TaskCompleted,
+    Elicitation,
+    ElicitationResult,
     PreCompact,
     PostCompact,
+    PreModelSwitch,
+    PostModelSwitch,
+    MessageDisplay,
     Notification,
+    TeammateIdle,
+    InstructionsLoaded,
+    ConfigChange,
+    CwdChanged,
+    DirectoryAdded,
+    FileChanged,
+    WorktreeCreate,
+    WorktreeRemove,
 }
 
 impl HookEvent {
@@ -55,23 +84,91 @@ impl HookEvent {
         match self {
             HookEvent::SessionStart => "SessionStart",
             HookEvent::SessionEnd => "SessionEnd",
+            HookEvent::Setup => "Setup",
             HookEvent::UserPromptSubmit => "UserPromptSubmit",
+            HookEvent::UserPromptExpansion => "UserPromptExpansion",
             HookEvent::Stop => "Stop",
+            HookEvent::StopFailure => "StopFailure",
             HookEvent::PreToolUse => "PreToolUse",
             HookEvent::PostToolUse => "PostToolUse",
             HookEvent::PostToolUseFailure => "PostToolUseFailure",
+            HookEvent::PermissionRequest => "PermissionRequest",
+            HookEvent::PermissionDenied => "PermissionDenied",
+            HookEvent::PostToolBatch => "PostToolBatch",
+            HookEvent::SubagentStart => "SubagentStart",
+            HookEvent::SubagentStop => "SubagentStop",
+            HookEvent::TaskCreated => "TaskCreated",
+            HookEvent::TaskCompleted => "TaskCompleted",
+            HookEvent::Elicitation => "Elicitation",
+            HookEvent::ElicitationResult => "ElicitationResult",
             HookEvent::PreCompact => "PreCompact",
             HookEvent::PostCompact => "PostCompact",
+            HookEvent::PreModelSwitch => "PreModelSwitch",
+            HookEvent::PostModelSwitch => "PostModelSwitch",
+            HookEvent::MessageDisplay => "MessageDisplay",
             HookEvent::Notification => "Notification",
+            HookEvent::TeammateIdle => "TeammateIdle",
+            HookEvent::InstructionsLoaded => "InstructionsLoaded",
+            HookEvent::ConfigChange => "ConfigChange",
+            HookEvent::CwdChanged => "CwdChanged",
+            HookEvent::DirectoryAdded => "DirectoryAdded",
+            HookEvent::FileChanged => "FileChanged",
+            HookEvent::WorktreeCreate => "WorktreeCreate",
+            HookEvent::WorktreeRemove => "WorktreeRemove",
         }
     }
 
-    /// 节律（三节律，上游原文）。
+    /// 节律（三节律＋独立）。
     pub fn cadence(self) -> Cadence {
         match self {
-            HookEvent::SessionStart | HookEvent::SessionEnd => Cadence::PerSession,
-            HookEvent::UserPromptSubmit | HookEvent::Stop => Cadence::PerTurn,
-            _ => Cadence::PerToolCall,
+            HookEvent::SessionStart | HookEvent::SessionEnd | HookEvent::Setup => {
+                Cadence::PerSession
+            }
+            HookEvent::UserPromptSubmit
+            | HookEvent::UserPromptExpansion
+            | HookEvent::Stop
+            | HookEvent::StopFailure => Cadence::PerTurn,
+            HookEvent::PreToolUse
+            | HookEvent::PostToolUse
+            | HookEvent::PostToolUseFailure
+            | HookEvent::PermissionRequest
+            | HookEvent::PermissionDenied
+            | HookEvent::PostToolBatch
+            | HookEvent::SubagentStart
+            | HookEvent::SubagentStop
+            | HookEvent::TaskCreated
+            | HookEvent::TaskCompleted
+            | HookEvent::Elicitation
+            | HookEvent::ElicitationResult
+            | HookEvent::PreCompact
+            | HookEvent::PostCompact => Cadence::PerToolCall,
+            _ => Cadence::Standalone,
+        }
+    }
+
+    /// matcher 过滤的字段（上游逐事件表；`"none"`＝无 matcher 支持，带了也忽略）。
+    pub fn matcher_field(self) -> &'static str {
+        match self {
+            HookEvent::PreToolUse
+            | HookEvent::PostToolUse
+            | HookEvent::PostToolUseFailure
+            | HookEvent::PermissionRequest
+            | HookEvent::PermissionDenied => "tool_name",
+            HookEvent::SessionStart => "start_kind",
+            HookEvent::Setup => "flag",
+            HookEvent::SessionEnd => "end_reason",
+            HookEvent::Notification => "notification_type",
+            HookEvent::SubagentStart | HookEvent::SubagentStop => "agent_type",
+            HookEvent::PreCompact | HookEvent::PostCompact => "trigger",
+            HookEvent::PreModelSwitch | HookEvent::PostModelSwitch => "to_model",
+            HookEvent::StopFailure => "error_type",
+            HookEvent::ConfigChange => "source",
+            HookEvent::DirectoryAdded => "add_kind",
+            HookEvent::FileChanged => "watch_list",
+            HookEvent::InstructionsLoaded => "load_reason",
+            HookEvent::UserPromptExpansion => "command",
+            HookEvent::Elicitation | HookEvent::ElicitationResult => "server",
+            _ => "none",
         }
     }
 
@@ -80,14 +177,37 @@ impl HookEvent {
         match s.trim() {
             "SessionStart" => Some(HookEvent::SessionStart),
             "SessionEnd" => Some(HookEvent::SessionEnd),
+            "Setup" => Some(HookEvent::Setup),
             "UserPromptSubmit" => Some(HookEvent::UserPromptSubmit),
+            "UserPromptExpansion" => Some(HookEvent::UserPromptExpansion),
             "Stop" => Some(HookEvent::Stop),
+            "StopFailure" => Some(HookEvent::StopFailure),
             "PreToolUse" => Some(HookEvent::PreToolUse),
             "PostToolUse" => Some(HookEvent::PostToolUse),
             "PostToolUseFailure" => Some(HookEvent::PostToolUseFailure),
+            "PermissionRequest" => Some(HookEvent::PermissionRequest),
+            "PermissionDenied" => Some(HookEvent::PermissionDenied),
+            "PostToolBatch" => Some(HookEvent::PostToolBatch),
+            "SubagentStart" => Some(HookEvent::SubagentStart),
+            "SubagentStop" => Some(HookEvent::SubagentStop),
+            "TaskCreated" => Some(HookEvent::TaskCreated),
+            "TaskCompleted" => Some(HookEvent::TaskCompleted),
+            "Elicitation" => Some(HookEvent::Elicitation),
+            "ElicitationResult" => Some(HookEvent::ElicitationResult),
             "PreCompact" => Some(HookEvent::PreCompact),
             "PostCompact" => Some(HookEvent::PostCompact),
+            "PreModelSwitch" => Some(HookEvent::PreModelSwitch),
+            "PostModelSwitch" => Some(HookEvent::PostModelSwitch),
+            "MessageDisplay" => Some(HookEvent::MessageDisplay),
             "Notification" => Some(HookEvent::Notification),
+            "TeammateIdle" => Some(HookEvent::TeammateIdle),
+            "InstructionsLoaded" => Some(HookEvent::InstructionsLoaded),
+            "ConfigChange" => Some(HookEvent::ConfigChange),
+            "CwdChanged" => Some(HookEvent::CwdChanged),
+            "DirectoryAdded" => Some(HookEvent::DirectoryAdded),
+            "FileChanged" => Some(HookEvent::FileChanged),
+            "WorktreeCreate" => Some(HookEvent::WorktreeCreate),
+            "WorktreeRemove" => Some(HookEvent::WorktreeRemove),
             _ => None,
         }
     }
@@ -99,6 +219,11 @@ pub enum Cadence {
     PerSession,
     PerTurn,
     PerToolCall,
+    /// 独立事件（async 顺序/展示型，不在上游三节律内）。
+    ///
+    /// 上游生命周期图把它们画在主循环之外（standalone async／顺序／display-only）。
+    /// 超时/唤醒语义归 `nt_neocode_hook_run` 的逐事件表，本变体只回答"节律归属"。
+    Standalone,
 }
 
 // ============================================================================
@@ -315,6 +440,85 @@ mod tests {
         assert_eq!(HookEvent::parse("  Stop  "), Some(HookEvent::Stop));
         assert_eq!(HookEvent::parse("Nope"), None);
         assert_eq!(HookEvent::parse(""), None);
+    }
+
+    // ── 全集（CC-H2） ────────────────────────────────────────────────
+
+    #[test]
+    fn full_set_names_verbatim_and_parseable() {
+        // 28 事件：名逐字＋parse 往返（抽查新集＋旧集各半）
+        for name in [
+            "Setup",
+            "UserPromptExpansion",
+            "StopFailure",
+            "PermissionRequest",
+            "PermissionDenied",
+            "PostToolBatch",
+            "SubagentStart",
+            "SubagentStop",
+            "TaskCreated",
+            "TaskCompleted",
+            "Elicitation",
+            "ElicitationResult",
+            "PreModelSwitch",
+            "PostModelSwitch",
+            "MessageDisplay",
+            "TeammateIdle",
+            "InstructionsLoaded",
+            "ConfigChange",
+            "CwdChanged",
+            "DirectoryAdded",
+            "FileChanged",
+            "WorktreeCreate",
+            "WorktreeRemove",
+        ] {
+            let e = HookEvent::parse(name).expect("known event");
+            assert_eq!(e.name(), name);
+        }
+    }
+
+    #[test]
+    fn cadence_pins_for_new_events() {
+        use Cadence as C;
+        // 三节律内有明文的归位
+        assert_eq!(HookEvent::StopFailure.cadence(), C::PerTurn);
+        assert_eq!(HookEvent::Setup.cadence(), C::PerSession);
+        assert_eq!(HookEvent::UserPromptExpansion.cadence(), C::PerTurn);
+        assert_eq!(HookEvent::PermissionRequest.cadence(), C::PerToolCall);
+        assert_eq!(HookEvent::PostToolBatch.cadence(), C::PerToolCall);
+        assert_eq!(HookEvent::SubagentStart.cadence(), C::PerToolCall);
+        assert_eq!(HookEvent::TaskCompleted.cadence(), C::PerToolCall);
+        // 主循环之外的一律 Standalone（含原先误归 PerToolCall 的 Notification）
+        for e in [
+            HookEvent::Notification,
+            HookEvent::MessageDisplay,
+            HookEvent::CwdChanged,
+            HookEvent::FileChanged,
+            HookEvent::ConfigChange,
+            HookEvent::PreModelSwitch,
+            HookEvent::PostModelSwitch,
+            HookEvent::TeammateIdle,
+            HookEvent::WorktreeCreate,
+            HookEvent::WorktreeRemove,
+            HookEvent::InstructionsLoaded,
+            HookEvent::DirectoryAdded,
+        ] {
+            assert_eq!(e.cadence(), C::Standalone, "{}", e.name());
+        }
+    }
+
+    #[test]
+    fn matcher_field_table() {
+        assert_eq!(HookEvent::PreToolUse.matcher_field(), "tool_name");
+        assert_eq!(HookEvent::PermissionDenied.matcher_field(), "tool_name");
+        assert_eq!(HookEvent::SessionStart.matcher_field(), "start_kind");
+        assert_eq!(HookEvent::StopFailure.matcher_field(), "error_type");
+        assert_eq!(HookEvent::FileChanged.matcher_field(), "watch_list");
+        assert_eq!(HookEvent::PreModelSwitch.matcher_field(), "to_model");
+        // 无 matcher 支持：带了也忽略
+        assert_eq!(HookEvent::CwdChanged.matcher_field(), "none");
+        assert_eq!(HookEvent::Stop.matcher_field(), "none");
+        assert_eq!(HookEvent::MessageDisplay.matcher_field(), "none");
     }
 
     // ── matcher 三分支 ─────────────────────────────────────────────────
