@@ -139,9 +139,9 @@
 
 | 机制 | 判定 |
 |---|---|
-| When/Prereq/Workflow/Verification 体裁 | 📋 intake（待首个 cyber skill 落地时直接采用此体裁；本地 skill 零 cyber，先不建空 skill） |
+| When/Prereq/Workflow/Verification 体裁 | ✅ 已采用（`scope-guard`＋`bola-check` 均用此体裁） |
 | 渐进披露 frontmatter（30 tok 扫描） | ◐ 已有方向（常驻 1500 token 审计，P4 同源） |
-| 框架钉死 Verification（T-ID+CSF+D3FEND） | 📋 intake（随首个 playbook 落地） |
+| 框架钉死 Verification（T-ID+CSF+D3FEND） | ✅ 已钉死两处（scope-guard RoE＋bola-check OWASP API1；后续 playbook 沿用） |
 | thin-domain-first 贡献律 / 818 体量 | 📋 intake（方法论备注： srov 小域优先） |
 
 ## 15 BurpAPISecuritySuite（MIT，双用→仅授权测试）
