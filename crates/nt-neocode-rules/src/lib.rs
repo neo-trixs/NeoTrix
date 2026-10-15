@@ -64,6 +64,7 @@
 
 pub mod nt_neocode_compact;
 pub mod nt_neocode_config;
+pub mod nt_neocode_doom;
 pub mod nt_neocode_esc;
 pub mod nt_neocode_focus;
 pub mod nt_neocode_gate;
@@ -94,6 +95,7 @@ pub use nt_neocode_config::{
     apply_keymap, apply_preset, load as load_config, parse as parse_config,
     save as save_config, ConfigError, NeocodeConfigFile,
 };
+pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_esc::{
     esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
 };
