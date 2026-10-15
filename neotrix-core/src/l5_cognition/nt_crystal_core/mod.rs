@@ -88,6 +88,8 @@ pub use plugins::{
     nt_traffic_inspect, nt_reading_overlay, nt_checkpoint, nt_campaign, nt_health_probes,
     nt_session_receipt, nt_session_map, nt_figure_verify, nt_cad_handoff, nt_plugin_contract,
     nt_hook_rules, nt_bof_surface, nt_workspace,
+    nt_enforce_mode, nt_playbook, nt_payload_taxonomy, nt_discovery_index,
+    nt_skill_scaffold, nt_session_report, nt_cost_estimate,
 };
 
 #[cfg(test)]

@@ -64,6 +64,14 @@ One slice = one story, numbered for traceability:
   - Given <precondition>, When <action>, Then <observable outcome>.
 - No story without SC; no SC without a number.
 
+## Bug Flow (assess → fix → test, absorbed 2026-10-15)
+
+Bugfix is a story with a reproduction-first gate:
+
+1. **Assess**: reproduce reliably; flaky reproduction = stop (fix the repro, not the code).
+2. **Fix**: minimal slice; no adjacent refactoring in the same slice.
+3. **Test**: regression test named `regression_<issue>` asserting the exact failure; must fail on old code (red proof) and pass on new.
+
 ## When To Use
 
 - Any new feature or function

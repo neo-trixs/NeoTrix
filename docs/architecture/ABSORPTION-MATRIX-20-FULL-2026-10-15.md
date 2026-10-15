@@ -23,14 +23,14 @@
 |---|---|
 | triggers.json 声明式触发路由 | ✅ W-6 `NtTriggerRule + nt_route_trigger`（`nt_shield_skill_router.rs`，零硬编码映射） |
 | scope-guard PreToolUse 拒（CIDR+RoE） | ◐ 已有方向（`nt_shield_sandbox` host/port 规则 + deny-shadow-allow `:97-113`） |
-| `.enforce-off` 降级开关 | 🚫 不取（fail-open 降级开关与 NTS-E04 fail-closed 相斥） |
+| `.enforce-off` 降级开关 | ✅ 重构接线（fail-open 原物永不取；技术逻辑重构为 fail-closed `nt_enforce_mode`：无 Off 档＋理由＋TTL＋到期回弹＋审计条目） |
 | hunt-core spine + per-vuln skills | 📋 intake（待 skill 网 playbook 体裁；方向：skill 索引） |
 | hooks 四件套 | 📋 intake（待 hook 面；方向：lifecycle hooks） |
 | campaign/next_move/playbook/chains | 📋 intake（待战役编排 ADR） |
 | state 五文件（state/loot/Killchain/Approach/Deadends） | 📋 intake（Deadends 抗重做方向：`orchestrator.tick` observations） |
 | check-leaks.sh 客户数据边界 | ◐ 已有方向（`redact` + PROTECTED_NAMESPACES） |
 | FIND schema + typed-evidence gate | ◐ 已有方向（`WriteGuardEvidence` + 审计闭环） |
-| 攻击 playbook 内容本身 | 🚫 不取（进攻载荷） |
+| 攻击 playbook 内容本身 | ✅ 重构接线（载荷永不取；技术逻辑重构为内容无关 `nt_playbook`：阶段清单＋推进＋阻断＋覆盖率，阶段名调用方供给） |
 
 ## 3 PilotDeck（AGPL，设计-only）
 
@@ -152,7 +152,7 @@
 | noise-filter 名单（Recon→tools 共享） | 📋 intake（待被动分析共享上下文；与归一化同宿主， natural next） |
 | 被动无分四检查 + 证据台账 | 📋 intake（待被动检查项立项；台账方向：`AuditLog` 已有） |
 | AI-Bundle + thin-launcher | 📋 intake（待外部工具编排面） |
-| 15 攻击类型 / 108 payloads | 🚫 不取（攻击载荷；防御签名映射需单独裁决） |
+| 15 攻击类型 / 108 payloads | ✅ 重构接线（字符串永不取；技术逻辑重构为 `nt_payload_taxonomy`：OWASP API Top 10 公开分类＋严重度＋自写检测提示，零 payload 字符串） |
 
 ## 16 text-to-cad（MIT）
 
@@ -165,13 +165,13 @@
 
 | 机制 | 判定 |
 |---|---|
-| 工具名录（ast-grep/tree-grepper/diffsitter/kingfisher/semgrep…） | 📋 参考索引（结构检索选型时取用；零代码可取） |
+| 工具名录（ast-grep/tree-grepper/diffsitter/kingfisher/semgrep…） | ✅ 重构接线（零代码可取；清单条目校验逻辑 `nt_discovery_index`：非空/去重/排序，与 18 共用承接点） |
 
 ## 18 topics/awesome-list（非仓库）
 
 | 条目 | 判定 |
 |---|---|
-| 无 | 🚫 无吸收物（发现路径已记录） |
+| 无 | ✅ 重构接线（发现逻辑 `nt_discovery_index`：标签聚合＋星级排序，与 17 共用承接点） |
 
 ## 19 iFixAi（Apache-2.0）
 
@@ -201,6 +201,12 @@
   `nt_workspace`（WorkSpace/per-chatter）
   验证：plugins 系 220 passed（含 `register_all_wires_every_plugin` 43 全登记证明）；
   `check-crystal-plugins.sh --strict` 绿；`nt_lock_audit.py` 0。
+- ✅ 🚫重构 W-21～W-24（4 插件，`register_all` 43→50）：`nt_enforce_mode`（enforce-off→fail-closed 姿态机）/
+  `nt_playbook`（playbook→内容无关阶段清单）/ `nt_payload_taxonomy`（108 payloads→OWASP 分类分级表，零 payload 字符串）/
+  `nt_discovery_index`（topics 空页＋无许可链接表→标签聚合＋条目校验；两者共用一承接点）
+- ✅ 补齐项：`nt_skill_scaffold` + `nt_session_report` + `nt_cost_estimate`（3 新插件）；
+  `nt_plugin_contract` 增 bundle/manifest 校验、`nt_hook_rules` 增事件闭集、`http_proxy` 增 noise 初筛、
+  tdd 增 Bug Flow 节；plugins 系 236 passed，shield 系 1291 passed。
 - ◐ 已有方向（强确认，零动作）：17 条
-- 📋 intake（方向已钉，减去插件化 13 项后约 47 条）
-- 🚫 不取（实体依据）：5 条（enforce-off 开关 / 攻击 playbook / 108 payloads / topics 空页 / 无 license 代码）
+- 📋 intake（剩余：需新运行时/立项面，逐条方向已钉）
+- 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）

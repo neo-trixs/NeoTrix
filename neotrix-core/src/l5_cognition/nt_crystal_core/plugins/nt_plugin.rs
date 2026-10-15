@@ -568,7 +568,7 @@ pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
 /// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
 /// 返回空 Vec = 全部登记成功。
 pub fn register_all_crystal_plugins() -> Vec<String> {
-    let plugs: [&dyn CrystalPlugin; 43] = [
+    let plugs: [&dyn CrystalPlugin; 50] = [
         &super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
         &super::nt_arbitrator::NtArbitratorPlugin,
         &super::nt_archive_train::NtArchiveTrainPlugin,
@@ -612,6 +612,13 @@ pub fn register_all_crystal_plugins() -> Vec<String> {
         &super::nt_hook_rules::NtHookRulesPlugin,
         &super::nt_bof_surface::NtBofSurfacePlugin,
         &super::nt_workspace::NtWorkspacePlugin,
+        &super::nt_enforce_mode::NtEnforceModePlugin,
+        &super::nt_playbook::NtPlaybookPlugin,
+        &super::nt_payload_taxonomy::NtPayloadTaxonomyPlugin,
+        &super::nt_discovery_index::NtDiscoveryIndexPlugin,
+        &super::nt_skill_scaffold::NtSkillScaffoldPlugin,
+        &super::nt_session_report::NtSessionReportPlugin,
+        &super::nt_cost_estimate::NtCostEstimatePlugin,
     ];
     let mut skipped = Vec::new();
     for p in plugs {
@@ -1114,7 +1121,7 @@ mod plugin_registry_tests {
     #[test]
     fn register_all_wires_every_plugin() {
         let mut reg = PluginRegistry::new();
-        let plugs: [&dyn CrystalPlugin; 43] = [
+        let plugs: [&dyn CrystalPlugin; 50] = [
             &super::super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
             &super::super::nt_arbitrator::NtArbitratorPlugin,
             &super::super::nt_archive_train::NtArchiveTrainPlugin,
@@ -1158,12 +1165,19 @@ mod plugin_registry_tests {
             &super::super::nt_hook_rules::NtHookRulesPlugin,
             &super::super::nt_bof_surface::NtBofSurfacePlugin,
             &super::super::nt_workspace::NtWorkspacePlugin,
+            &super::super::nt_enforce_mode::NtEnforceModePlugin,
+            &super::super::nt_playbook::NtPlaybookPlugin,
+            &super::super::nt_payload_taxonomy::NtPayloadTaxonomyPlugin,
+            &super::super::nt_discovery_index::NtDiscoveryIndexPlugin,
+            &super::super::nt_skill_scaffold::NtSkillScaffoldPlugin,
+            &super::super::nt_session_report::NtSessionReportPlugin,
+            &super::super::nt_cost_estimate::NtCostEstimatePlugin,
         ];
         for p in plugs {
             reg.register(p)
                 .unwrap_or_else(|e| panic!("接线失败 {}: {e}", p.plugin_id()));
         }
-        assert_eq!(reg.len(), 43);
+        assert_eq!(reg.len(), 50);
         assert!(reg.composition_problems().is_empty(), "{:?}", reg.composition_problems());
         for id in [
             "nt_traffic_inspect",
@@ -1179,6 +1193,13 @@ mod plugin_registry_tests {
             "nt_hook_rules",
             "nt_bof_surface",
             "nt_workspace",
+            "nt_enforce_mode",
+            "nt_playbook",
+            "nt_payload_taxonomy",
+            "nt_discovery_index",
+            "nt_skill_scaffold",
+            "nt_session_report",
+            "nt_cost_estimate",
         ] {
             assert!(reg.get(id).is_some(), "{id} 必须在注册表");
         }

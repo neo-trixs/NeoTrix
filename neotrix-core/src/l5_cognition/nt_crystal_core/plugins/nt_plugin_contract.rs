@@ -29,6 +29,31 @@ pub fn nt_contract_problems(slug: &str, version: &str) -> Vec<String> {
     out
 }
 
+/// 打包校验（`strict:false` bundle 语义熔炼）：严格包必须自带能力声明；
+/// 非严格包允许空能力（宽松分发）。返回缺项（空 = 健康）。
+pub fn nt_bundle_problems(strict: bool, capabilities: &[String]) -> Vec<String> {
+    if strict && capabilities.is_empty() {
+        return vec!["strict 包无能力声明".to_string()];
+    }
+    Vec::new()
+}
+
+/// 清单校验（PilotDeck `plugin.json` 面熔炼）：name 必填；tools/skills/hooks
+/// 可空（未声明面 = 未提供该面，不是缺陷）。
+pub fn nt_manifest_problems(
+    name: &str,
+    version: &str,
+    tools: &[String],
+    skills: &[String],
+    hooks: &[String],
+) -> Vec<String> {
+    let mut out = nt_contract_problems(name, version);
+    if tools.is_empty() && skills.is_empty() && hooks.is_empty() {
+        out.push("三面全空（tools/skills/hooks 至少声明一面）".to_string());
+    }
+    out
+}
+
 /// 热插拔标记：插件契约。
 pub struct NtPluginContractPlugin;
 
@@ -77,5 +102,15 @@ mod tests {
         assert!(nt_contract_problems("s", "1.0").is_empty());
         assert_eq!(nt_contract_problems("", "1.0").len(), 1);
         assert_eq!(nt_contract_problems("", "").len(), 2);
+    }
+
+    #[test]
+    fn test_bundle_and_manifest() {
+        assert!(nt_bundle_problems(true, &["a".to_string()]).is_empty());
+        assert_eq!(nt_bundle_problems(true, &[]).len(), 1);
+        assert!(nt_bundle_problems(false, &[]).is_empty(), "非严格包允许空能力");
+        assert!(nt_manifest_problems("p", "1.0", &["t".to_string()], &[], &[]).is_empty());
+        assert!(!nt_manifest_problems("p", "1.0", &[], &[], &[]).is_empty(), "三面全空必须报");
+        assert_eq!(nt_manifest_problems("", "", &[], &[], &[]).len(), 3);
     }
 }

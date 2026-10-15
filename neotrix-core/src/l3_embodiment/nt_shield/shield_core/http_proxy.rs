@@ -156,6 +156,22 @@ fn nt_is_uuid_segment(seg: &str) -> bool {
     gi == GROUPS.len() - 1 && count == GROUPS[gi]
 }
 
+/// 噪声主机初筛（Burp `noise-filter` 名单熔炼，2026-10-15，取设计不抄码）。
+/// host 命中任一静态/CDN 后缀（点边界匹配）即噪声；名单由调用方供给
+/// （Recon→tools 共享上下文），本模块零硬编码名单。
+/// 与 `matches` 解耦：本函数是 opt-in 初筛，不进匹配路径（中性不受影响）。
+/// 纯函数，无 unwrap / expect / panic。
+pub fn nt_is_noise_host(host: &str, static_suffixes: &[&str], cdn_suffixes: &[&str]) -> bool {
+    let h = host.trim().to_ascii_lowercase();
+    if h.is_empty() {
+        return false;
+    }
+    static_suffixes
+        .iter()
+        .chain(cdn_suffixes.iter())
+        .any(|s| !s.is_empty() && (h == *s || h.ends_with(&format!(".{s}"))))
+}
+
 /// HTTP 请求摘要（最小解析）
 #[derive(Debug, Clone)]
 pub struct HttpRequest {
@@ -641,5 +657,17 @@ mod tests {
         assert!(rule.matches("/api/users/123", "GET"));
         assert!(!rule.matches("/api/users/abc", "GET"));
         assert!(!rule.matches("/api/orders/123", "GET"));
+    }
+
+    /// 噪声初筛：点边界后缀匹配（反例：子串非后缀、空 host 不判噪）。
+    #[test]
+    fn test_noise_host_suffix_boundary() {
+        let stat = ["static.example.com"];
+        let cdn = ["cdn.example.net"];
+        assert!(nt_is_noise_host("a.static.example.com", &stat, &cdn));
+        assert!(nt_is_noise_host("STATIC.EXAMPLE.COM", &stat, &cdn));
+        assert!(!nt_is_noise_host("notstatic.example.com", &stat, &cdn));
+        assert!(!nt_is_noise_host("", &stat, &cdn));
+        assert!(!nt_is_noise_host("api.example.com", &stat, &cdn));
     }
 }

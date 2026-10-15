@@ -21,6 +21,15 @@ pub struct NtHookRule {
     pub pattern: String,
 }
 
+/// hook 事件词汇表（TORCH 四钩子 + hookify 事件面：闭集，防事件名漂移）。
+pub const NT_HOOK_EVENTS: &[&str] =
+    &["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"];
+
+/// 事件名是否在词汇表内。
+pub fn nt_event_known(event: &str) -> bool {
+    NT_HOOK_EVENTS.contains(&event)
+}
+
 /// hook 求值：同事件规则中首个条件命中的动作；无命中 ⇒ `None`（= Allow，调用方解释）。
 pub fn nt_hook_eval(rules: &[NtHookRule], event: &str, text: &str) -> Option<NtHookAction> {
     rules
@@ -96,5 +105,12 @@ mod tests {
             Some(NtHookAction::Warn)
         );
         assert!(nt_hook_eval(&[], "Stop", "anything").is_none());
+    }
+
+    #[test]
+    fn test_event_vocabulary_is_closed() {
+        assert_eq!(NT_HOOK_EVENTS.len(), 4);
+        assert!(nt_event_known("PreToolUse"));
+        assert!(!nt_event_known("PreExec"), "词汇表外事件必须判红");
     }
 }
