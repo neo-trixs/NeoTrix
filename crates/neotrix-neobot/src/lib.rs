@@ -119,6 +119,9 @@ pub mod nt_routine;
 pub mod nt_routing;
 /// 持久委托契约（durable handoff）：契约 + attempts + 重启恢复，永不自动重跑。
 pub mod nt_handoff;
+/// 声明式 hook 前检（TORCH 四钩子 + hookify 熔炼）：事件域规则表求值，
+/// Warn→Ask / Block→Deny；无命中走既有 gate（执行权留门）。
+pub mod nt_hooks;
 /// 版本绑定的审批队列（review queue）：持久化 + fail-closed 过期拒。
 pub mod nt_review;
 /// 会话级轮次/任务限额（补「无限额 = 失控的账单」缺口）。

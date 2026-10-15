@@ -25,9 +25,9 @@
 | scope-guard PreToolUse 拒（CIDR+RoE） | ◐ 已有方向（`nt_shield_sandbox` host/port 规则 + deny-shadow-allow `:97-113`） |
 | `.enforce-off` 降级开关 | ✅ 重构接线（fail-open 原物永不取；技术逻辑重构为 fail-closed `nt_enforce_mode`：无 Off 档＋理由＋TTL＋到期回弹＋审计条目） |
 | hunt-core spine + per-vuln skills | 📋 intake（待 skill 网 playbook 体裁；方向：skill 索引） |
-| hooks 四件套 | 📋 intake（方向已钉但不可直连：`nt_hook_rules` 在 neotrix-core 而门在 neobot crate，`neotrix-core→neobot` 依赖方向下反向引用成环；交换格式归位，执行权留门） |
+| hooks 四件套 | ✅ 部分接线：交换格式 `nt_hook_rules`（core 侧）＋执行形态 `neobot nt_hooks`（事件域规则表，Warn→Ask/Block→Deny，无命中走既有 gate；hooks 2 passed）；循环头 3 行接入仍 intake（活路径，他窗活跃区，不碰） |
 | campaign/next_move/playbook/chains | ✅ 部分接线：`nt_runbook_tick`（认领→发射→结单）＋`nt_campaign`（deadend/next）＋`nt_playbook`（阶段）；跨目标调度仍 intake |
-| state 五文件（state/loot/Killchain/Approach/Deadends） | 📋 intake（Deadends 抗重做方向：`orchestrator.tick` observations） |
+| state 五文件（state/loot/Killchain/Approach/Deadends） | ✅ 部分接线：`snapshot_json` v1 三表格式（确定性排序＋转义；campaign 4 passed）；文件落盘仍 intake |
 | check-leaks.sh 客户数据边界 | ◐ 已有方向（`redact` + PROTECTED_NAMESPACES） |
 | FIND schema + typed-evidence gate | ◐ 已有方向（`WriteGuardEvidence` + 审计闭环） |
 | 攻击 playbook 内容本身 | ✅ 重构接线（载荷永不取；技术逻辑重构为内容无关 `nt_playbook`：阶段清单＋推进＋阻断＋覆盖率，阶段名调用方供给） |
