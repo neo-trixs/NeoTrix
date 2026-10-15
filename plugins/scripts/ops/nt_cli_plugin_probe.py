@@ -85,7 +85,10 @@ import subprocess
 import sys
 import tempfile
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-15 修：399812d27 搬迁把本脚本从 `scripts/ops/` 挪到 `plugins/scripts/ops/`
+# （深 2 → 深 3），而这行按旧深度写 dirname ⇒ REPO 落到 `plugins/`
+# ⇒ TRUTH（真源 .rs）找不到 ⇒ 门 exit 3「判据无从执行」。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 TRUTH_REL = os.path.join("neotrix-core", "src", "l1_action", "nt_act",
                          "nt_act_dev_tools", "external_cli_plugins.rs")
 TRUTH = os.path.join(REPO, TRUTH_REL)

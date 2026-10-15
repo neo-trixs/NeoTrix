@@ -39,7 +39,10 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# （深 2 层 → 深 3 层），而这行按旧深度写了 3 层 dirname ⇒ REPO 少剥一层落到
+# `plugins/`，于是 INDEX/WF 全指错 ⇒ 元门恒红（恒红的门 = 没有门）。
+# ⚠️ 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 API = os.path.join(REPO, 'apps/neobot-desktop/src/api.rs')
 MAIN = os.path.join(REPO, 'apps/neobot-desktop/src/main.rs')
 # ⭐⭐⭐ 2026-10-04 **修正真源**（⭐⭐ 这是本门最严重的设计缺陷，⭐⭐ 实测才发现）。

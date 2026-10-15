@@ -17,4 +17,6 @@
 #   ⛔ 刻意不加 -e：本壳只有一条 exec，-e 在这里是 no-op（同族三壳一致）。
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-exec python3 "$ROOT/scripts/ops/check_plugin_manifest.py" "$@"
+exec python3 "$ROOT/plugins/scripts/ops/check_plugin_manifest.py"
+# 2026-10-15 修：399812d27 把门脚本搬到 plugins/scripts/ 后，本行的
+# `$ROOT/scripts/ops/...` 成了不存在的路径 ⇒ 门恒退 2（= 恒红的门 = 没有门）。 "$@"

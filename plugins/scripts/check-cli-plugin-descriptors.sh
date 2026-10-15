@@ -19,4 +19,6 @@
 #      与 check-claims-numbers.sh / check-orphan-dirs.sh 同族保持一致。
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-exec python3 "$ROOT/scripts/ops/nt_cli_plugin_probe.py" "$@"
+exec python3 "$ROOT/plugins/scripts/ops/nt_cli_plugin_probe.py"
+# 2026-10-15 修：399812d27 把门脚本搬到 plugins/scripts/ 后，本行的
+# `$ROOT/scripts/ops/...` 成了不存在的路径 ⇒ 门恒退 2（= 恒红的门 = 没有门）。 "$@"
