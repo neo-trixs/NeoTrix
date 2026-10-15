@@ -93,7 +93,7 @@ pub use plugins::{
     nt_incremental_index, nt_radial_layout, nt_blast_radius, nt_jsonrpc,
     nt_resume_journal, nt_skill_loader, nt_flow_filter, nt_reading_session,
     nt_identity_set, nt_suite_select, nt_policy_sequence, nt_coverage_matrix,
-    nt_op_state, nt_dashboard_cards, nt_seed_ledger,
+    nt_op_state, nt_dashboard_cards, nt_seed_ledger, nt_tool_runner,
 };
 
 #[cfg(test)]

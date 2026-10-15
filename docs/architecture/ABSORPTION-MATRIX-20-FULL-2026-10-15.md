@@ -151,7 +151,7 @@
 | smart normalization | ✅ W-4 `nt_normalize_api_path`（SIM-58） |
 | noise-filter 名单（Recon→tools 共享） | ✅ 已接线 `nt_is_noise_host`（点边界后缀初筛，名单调用方供给；共享上下文仍 intake） |
 | 被动无分四检查 + 证据台账 | 📋 intake（全仓无 counterfactual/lineage/parity-drift（shield 内 grep 零命中）→ 待被动检查项立项；台账方向：`AuditLog` 已有） |
-| AI-Bundle + thin-launcher | 📋 intake（待外部工具编排面） |
+| AI-Bundle + thin-launcher | ✅ 已接线 `nt_tool_runner`（白名单门＋限时发射＋审计记录；echo 实跑＋sleep kill 单测；`register_all` 65→66） |
 | 15 攻击类型 / 108 payloads | ✅ 重构接线（字符串永不取；技术逻辑重构为 `nt_payload_taxonomy`：OWASP API Top 10 公开分类＋严重度＋自写检测提示，零 payload 字符串） |
 
 ## 16 text-to-cad（MIT）
