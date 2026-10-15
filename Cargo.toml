@@ -14,6 +14,7 @@ members = [
     "crates/neotrix-neobot",
     "crates/nt-computer-cdp",
     "crates/neotrix-audit",
+    "crates/nt-design-tokens",
 ]
 
 resolver = "2"
