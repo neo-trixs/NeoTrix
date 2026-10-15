@@ -72,6 +72,8 @@ pub mod nt_determinism;
 pub mod nt_dsh_capability;
 /// DSH 会话 copy-out 源端只读解析（R3-a：zstd→JSONL→typed 事件；未知跳过计数）。
 pub mod nt_dsh_session;
+/// DSH 迁移 dry-run 报告器（R3-b：扫 harness 根出清单；零写库，坏项点名）。
+pub mod nt_dsh_report;
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;
