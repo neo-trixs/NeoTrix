@@ -258,8 +258,7 @@ enum Cmd {
     /// T-R4b-4 聊天伴侣（R4b 最小可聊天出口）：发一轮 → SSE 式逐 delta 打印
     /// → Ctrl-C 即取消（本地 StopToken，C1/C2/B1 全链生效，任务落 Cancelled）。
     /// 无 UI、无常驻：对齐 R4a“窄切先拿反馈”先例，桌面壳留 R4c/d。
-    Chat {
-        /// 本轮内容（缺省 "hello neobot"）.
+    Chat {        /// 本轮内容（缺省 "hello neobot"）.
         #[arg(short = 'x', long, default_value = "hello neobot")]
         text: String,
         /// 标题（新会话时用作标题）.
@@ -271,6 +270,38 @@ enum Cmd {
         /// 本跳上限秒（per-turn 覆盖 env；1..7200）.
         #[arg(long)]
         hop_timeout_secs: Option<u64>,
+    },
+    /// DSH 会话迁移 copy-out（R3：scan 干看清单 / run 落库并自带复核 /
+    /// verify 凭边车映射复核；永不动 DSH_HOME 原位，原样即回滚）。
+    Import {
+        #[command(subcommand)]
+        cmd: ImportCmd,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ImportCmd {
+    /// 干看清单（R3-b：会话数/事件数/未知聚合/坏项点名；零写库）。
+    Scan {
+        /// harness 根（`<userData>/harness`，含 `sessions/` 的那级）.
+        #[arg(long)]
+        harness: PathBuf,
+    },
+    /// 落库（R3-c：scan → import → 默认计划复核，一次跑完；边车映射缺省
+    /// `<data_dir>/dsh-import-map.json`）。
+    Run {
+        /// harness 根.
+        #[arg(long)]
+        harness: PathBuf,
+        /// 边车映射文件（缺省数据目录下）.
+        #[arg(long)]
+        map: Option<PathBuf>,
+    },
+    /// 凭映射复核（R3-d：三层抽 + 源↔库比对；只读，需先跑过 `run`）。
+    Verify {
+        /// 边车映射文件（缺省数据目录下）.
+        #[arg(long)]
+        map: Option<PathBuf>,
     },
 }
 
@@ -729,6 +760,11 @@ fn real_main() -> Result<(), NtBotError> {
             hop_timeout_secs,
         ),
         Cmd::Export { out } => cmd_export(out.as_deref()),
+        Cmd::Import { cmd } => match cmd {
+            ImportCmd::Scan { harness } => cmd_import_scan(&harness),
+            ImportCmd::Run { harness, map } => cmd_import_run(&harness, map.as_deref()),
+            ImportCmd::Verify { map } => cmd_import_verify(map.as_deref()),
+        },
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
             cmd_run(&title, &text, &engine, provider.as_deref(), model.as_deref(), convo.as_deref(), stream)
         }
@@ -1063,9 +1099,144 @@ fn cmd_channel_serve(channel: Option<&str>, interval: Option<i64>) -> Result<(),
     }
 }
 
-fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {
-    use neotrix_neobot::export_bundle;
+/// DSH 迁移边车映射缺省位（数据目录下；调用方可 `--map` 覆盖）。
+fn default_import_map() -> Result<std::path::PathBuf, NtBotError> {
     let cfg = load_config()?;
+    Ok(cfg.data_dir.join("dsh-import-map.json"))
+}
+
+fn cmd_import_scan(harness: &std::path::Path) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_dsh_report::scan_harness;
+    let report = scan_harness(harness)?;
+    println!(
+        "neobot import scan ok: {} 会话（可导 {} / 坏 {}），已知事件 {}，未知 {}",
+        report.session_count(),
+        report.ok_count(),
+        report.error_count(),
+        report.total_known_events(),
+        report.total_unknown(),
+    );
+    if !report.unknown_aggregate.is_empty() {
+        let mut unk: Vec<(&String, &usize)> = report.unknown_aggregate.iter().collect();
+        unk.sort_by(|a, b| b.1.cmp(a.1));
+        println!("未知 type 聚合（跳过计数，未进库）：");
+        for (t, n) in unk {
+            println!("  {t}: {n}");
+        }
+    }
+    for (path, msg) in report.errors() {
+        println!("坏项: {}（{msg}）", path.display());
+    }
+    Ok(())
+}
+
+fn cmd_import_run(
+    harness: &std::path::Path,
+    map: Option<&std::path::Path>,
+) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_dsh_import::import_sessions;
+    use neotrix_neobot::nt_dsh_report::scan_harness;
+    use neotrix_neobot::nt_dsh_verify::{SamplePlan, sample_for_verify, verify_sample};
+    let map_path = match map {
+        Some(p) => p.to_path_buf(),
+        None => default_import_map()?,
+    };
+    let scan = scan_harness(harness)?;
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let imp = import_sessions(&scan.entries, &store, &map_path)?;
+    println!(
+        "neobot import run: 清单 {} 会话 → 落库 {} / 已在 {} / 源坏 {} / 失败 {}，消息 {} 条",
+        scan.session_count(),
+        imp.imported_count(),
+        imp.sessions
+            .iter()
+            .filter(|s| s.status == neotrix_neobot::nt_dsh_import::SessionStatus::SkippedAlready)
+            .count(),
+        imp.sessions
+            .iter()
+            .filter(|s| s.status == neotrix_neobot::nt_dsh_import::SessionStatus::SkippedError)
+            .count(),
+        imp.sessions
+            .iter()
+            .filter(|s| s.status == neotrix_neobot::nt_dsh_import::SessionStatus::Failed)
+            .count(),
+        imp.total_messages(),
+    );
+    for s in &imp.sessions {
+        if s.status == neotrix_neobot::nt_dsh_import::SessionStatus::Failed {
+            println!("失败: {}（{}）", s.dsh_id, s.reason.as_deref().unwrap_or("?"));
+        }
+    }
+    // 自带复核（默认计划；不符即红，exit 1）。
+    let plan = SamplePlan::default();
+    let sampled = sample_for_verify(&scan.entries, &imp, &plan);
+    let verify = verify_sample(&sampled, &store)?;
+    println!("复核: 抽 {} 项，不符 {} 项", verify.checked, verify.mismatches.len());
+    for m in &verify.mismatches {
+        println!("不符: {}（{:?}：{}）", m.dsh_id, m.kind, m.detail);
+    }
+    if verify.mismatches.is_empty()
+        && imp
+            .sessions
+            .iter()
+            .all(|s| s.status != neotrix_neobot::nt_dsh_import::SessionStatus::Failed)
+    {
+        Ok(())
+    } else {
+        Err(NtBotError::Invalid(
+            "dsh-import: 有失败或不符项（见上），库与映射保持原样，请处置后重跑".to_owned(),
+        ))
+    }
+}
+
+fn cmd_import_verify(map: Option<&std::path::Path>) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_dsh_import::load_mapped;
+    use neotrix_neobot::nt_dsh_session::parse_session_file;
+    use neotrix_neobot::nt_dsh_verify::{SamplePlan, VerifyCandidate, sample_candidates, verify_sample};
+    let map_path = match map {
+        Some(p) => p.to_path_buf(),
+        None => default_import_map()?,
+    };
+    let mapped = load_mapped(&map_path)?;
+    if mapped.is_empty() {
+        println!("neobot import verify: 映射为空（没导过，无可核）");
+        return Ok(());
+    }
+    // 候选层级自源文件重算（源坏 ⇒ 0/0，复核记 SourceUnreadable，不在这里炸）。
+    let mut cands = Vec::new();
+    for m in &mapped {
+        let (total_lines, unknown_total) = parse_session_file(&m.source_path)
+            .map(|p| (p.total_lines, p.unknown_counts.values().sum()))
+            .unwrap_or((0, 0));
+        cands.push(VerifyCandidate {
+            dsh_id: m.dsh_id.clone(),
+            convo_id: m.convo_id.clone(),
+            source_path: m.source_path.clone(),
+            total_lines,
+            unknown_total,
+        });
+    }
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let plan = SamplePlan::default();
+    let sampled = sample_candidates(&cands, &plan);
+    let verify = verify_sample(&sampled, &store)?;
+    println!("复核: 候选 {} → 抽 {} 项，不符 {} 项", cands.len(), verify.checked, verify.mismatches.len());
+    for m in &verify.mismatches {
+        println!("不符: {}（{:?}：{}）", m.dsh_id, m.kind, m.detail);
+    }
+    if verify.mismatches.is_empty() {
+        Ok(())
+    } else {
+        Err(NtBotError::Invalid(
+            "dsh-import verify: 有不符项（见上），不改库，请核对源与库".to_owned(),
+        ))
+    }
+}
+
+fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {
+    use neotrix_neobot::export_bundle;    let cfg = load_config()?;
     let path = match out {
         Some(p) => p.to_path_buf(),
         None => {
@@ -1087,8 +1258,7 @@ fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {
 }
 
 fn cmd_init() -> Result<(), NtBotError> {    let cfg = load_config()?;
-    let config_path = cfg.data_dir.join("config.json");
-    if !config_path.exists() {
+    let config_path = cfg.data_dir.join("config.json");    if !config_path.exists() {
         let json = serde_json::to_string_pretty(&cfg)?;
         atomic_write(&config_path, json.as_bytes())?;
     }

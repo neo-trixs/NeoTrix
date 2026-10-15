@@ -98,6 +98,34 @@ impl ImportMap {
     }
 }
 
+/// 边车映射的一行只读视图（R3-d `verify` 直驱：不跑导入也能复核）。
+#[derive(Debug, Clone)]
+pub struct MappedSession {
+    pub dsh_id: String,
+    pub convo_id: String,
+    pub source_path: PathBuf,
+}
+
+/// 只读边车映射（不写、不建；文件缺 ⇒ 空集 —— 没导过就没什么可核的，
+/// 不是错；文件坏 ⇒ 显错，与导入同律）。
+pub fn load_mapped(map_path: &Path) -> Result<Vec<MappedSession>, NtBotError> {
+    if !map_path.exists() {
+        return Ok(Vec::new());
+    }
+    let map = ImportMap::load(map_path)?;
+    let mut out: Vec<MappedSession> = map
+        .entries
+        .into_iter()
+        .map(|(dsh_id, e)| MappedSession {
+            dsh_id,
+            convo_id: e.convo_id,
+            source_path: PathBuf::from(e.source_path),
+        })
+        .collect();
+    out.sort_by(|a, b| a.dsh_id.cmp(&b.dsh_id));
+    Ok(out)
+}
+
 /// 单会话导入状态。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionStatus {

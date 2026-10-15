@@ -65,36 +65,32 @@ pub struct Sampled {
     pub strata: Vec<&'static str>,
 }
 
-/// 三层抽样（候选 = 报告中 `Imported` 且有源路径的；返回按 dsh_id 排序，确定性）。
-pub fn sample_for_verify(
-    entries: &[SessionEntry],
-    report: &ImportReport,
-    plan: &SamplePlan,
-) -> Vec<Sampled> {
-    // 候选：导入成功项（dsh_id → entry 找源行数/未知数）。
-    let mut candidates: Vec<(&crate::nt_dsh_import::SessionImport, &SessionEntry)> = report
-        .sessions
-        .iter()
-        .filter(|s| s.status == SessionStatus::Imported && s.convo_id.is_some())
-        .filter_map(|s| {
-            entries
-                .iter()
-                .find(|e| e.session_id == s.dsh_id)
-                .map(|e| (s, e))
-        })
-        .collect();
-    candidates.sort_by(|a, b| a.0.dsh_id.cmp(&b.0.dsh_id));
+/// 采样候选（采样只看这四元组 —— 来源可以是报告+清单，也可以是边车
+/// 映射重读源文件自算，两条路同一函数，防“两套采样各抽各的”）。
+#[derive(Debug, Clone)]
+pub struct VerifyCandidate {
+    pub dsh_id: String,
+    pub convo_id: String,
+    pub source_path: PathBuf,
+    pub total_lines: usize,
+    pub unknown_total: usize,
+}
+
+/// 按候选三层抽样（`sample_for_verify` 的内核；返回按 dsh_id 排序，确定性）。
+pub fn sample_candidates(cands: &[VerifyCandidate], plan: &SamplePlan) -> Vec<Sampled> {
+    let mut sorted = cands.to_vec();
+    sorted.sort_by(|a, b| a.dsh_id.cmp(&b.dsh_id));
 
     let mut picked: Vec<Sampled> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    let mut take = |idx: usize, stratum: &'static str, list: &[(&crate::nt_dsh_import::SessionImport, &SessionEntry)]| {
-        let (s, _) = list[idx];
-        let dsh = s.dsh_id.clone();
+    let mut take = |idx: usize, stratum: &'static str, list: &[VerifyCandidate]| {
+        let c = &list[idx];
+        let dsh = c.dsh_id.clone();
         if seen.insert(dsh.clone()) {
             picked.push(Sampled {
                 dsh_id: dsh,
-                convo_id: s.convo_id.clone().unwrap_or_default(),
-                source_path: s.source_path.clone().unwrap_or_else(|| PathBuf::from("")),
+                convo_id: c.convo_id.clone(),
+                source_path: c.source_path.clone(),
                 strata: vec![stratum],
             });
         } else if let Some(p) = picked.iter_mut().find(|p| p.dsh_id == dsh) {
@@ -105,33 +101,20 @@ pub fn sample_for_verify(
     };
 
     // 最长层。
-    let mut by_len: Vec<(usize, &crate::nt_dsh_import::SessionImport, &SessionEntry)> = candidates
-        .iter()
-        .map(|(s, e)| (e.total_lines, *s, *e))
-        .collect();
-    by_len.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.dsh_id.cmp(&b.1.dsh_id)));
-    let order_len: Vec<(&crate::nt_dsh_import::SessionImport, &SessionEntry)> =
-        by_len.into_iter().map(|(_, s, e)| (s, e)).collect();
-    for i in 0..plan.n_longest.min(order_len.len()) {
-        take(i, "longest", &order_len);
+    let mut by_len = sorted.clone();
+    by_len.sort_by(|a, b| b.total_lines.cmp(&a.total_lines).then(a.dsh_id.cmp(&b.dsh_id)));
+    for i in 0..plan.n_longest.min(by_len.len()) {
+        take(i, "longest", &by_len);
     }
     // 风险层（未知最多）。
-    let mut by_risk: Vec<(usize, &crate::nt_dsh_import::SessionImport, &SessionEntry)> = candidates
-        .iter()
-        .map(|(s, e)| {
-            let u: usize = e.unknown_counts.values().sum();
-            (u, *s, *e)
-        })
-        .collect();
-    by_risk.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.dsh_id.cmp(&b.1.dsh_id)));
-    let order_risk: Vec<(&crate::nt_dsh_import::SessionImport, &SessionEntry)> =
-        by_risk.into_iter().map(|(_, s, e)| (s, e)).collect();
-    for i in 0..plan.n_risky.min(order_risk.len()) {
-        take(i, "risky", &order_risk);
+    let mut by_risk = sorted.clone();
+    by_risk.sort_by(|a, b| b.unknown_total.cmp(&a.unknown_total).then(a.dsh_id.cmp(&b.dsh_id)));
+    for i in 0..plan.n_risky.min(by_risk.len()) {
+        take(i, "risky", &by_risk);
     }
     // 随机层（种子固定）。
     let mut rng = rand::rngs::StdRng::seed_from_u64(plan.seed);
-    let mut order_rand = candidates.clone();
+    let mut order_rand = sorted;
     order_rand.shuffle(&mut rng);
     for i in 0..plan.n_random.min(order_rand.len()) {
         take(i, "random", &order_rand);
@@ -139,6 +122,32 @@ pub fn sample_for_verify(
 
     picked.sort_by(|a, b| a.dsh_id.cmp(&b.dsh_id));
     picked
+}
+
+/// 三层抽样（候选 = 报告中 `Imported` 且有源路径的；返回按 dsh_id 排序，确定性）。
+pub fn sample_for_verify(
+    entries: &[SessionEntry],
+    report: &ImportReport,
+    plan: &SamplePlan,
+) -> Vec<Sampled> {
+    let cands: Vec<VerifyCandidate> = report
+        .sessions
+        .iter()
+        .filter(|s| s.status == SessionStatus::Imported && s.convo_id.is_some())
+        .filter_map(|s| {
+            entries
+                .iter()
+                .find(|e| e.session_id == s.dsh_id)
+                .map(|e| VerifyCandidate {
+                    dsh_id: s.dsh_id.clone(),
+                    convo_id: s.convo_id.clone().unwrap_or_default(),
+                    source_path: s.source_path.clone().unwrap_or_else(|| PathBuf::from("")),
+                    total_lines: e.total_lines,
+                    unknown_total: e.unknown_counts.values().sum(),
+                })
+        })
+        .collect();
+    sample_candidates(&cands, plan)
 }
 
 /// 不符项种类（机器可读；展示串只讲“哪类对不上”，不贴全文 —— 全文进 detail 调查用）。
