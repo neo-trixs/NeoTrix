@@ -1077,4 +1077,129 @@ mod tests {
         let e = NtRoamGuide::suggest(&core, 10, 0.3, false);
         assert_eq!(e.len(), 2);
     }
+
+    // ---------------------------------------------------------------------
+    // E3-P3 R-P79 透传证明：NtSmelter（顶层）必须把校验器送进 NtInnerLoop。
+    //
+    // 与 dialogue.rs 的中间级测试配对：三级链（smelter → NtInnerLoop →
+    // NtCrystalTaskLoop）里叶子级 4 条、中间级 1 条、顶层此前 **0 条**。
+    // 打错顶层任一 `.clone()` ⇒ 整套测试绿而 `--verify` 静默失效。
+    //
+    // 判据分三层，逐层加严：
+    //   ① count > 0            —— 真被调到（打层透传断了就红）
+    //   ② 收到的 (lang,code)    —— 等于围栏内容（打"调到了但内容不对"）
+    //   ③ 失败版 ⇒ 任务进 failed —— 校验失败必须走既有回流，不是被吞掉
+    // 另设阴性对照：LLM 不吐围栏 ⇒ count == 0（排除恒真断言）。
+    // ---------------------------------------------------------------------
+    const CODE_FENCE_ANSWER: &str = "这是解法，先看代码：\n```rust\nfn main() {\n    println!(\"x\");\n}\n```\n再补一句说明文字让它过长度门槛。";
+    const NO_FENCE_ANSWER: &str = "充分长的存量回答内容甲乙丙丁戊己庚辛";
+
+    fn code_llm() -> StubLlm {
+        StubLlm {
+            text: CODE_FENCE_ANSWER.to_string(),
+            conf: 0.8,
+            fail: false,
+        }
+    }
+
+    #[test]
+    fn test_smelter_passes_verifier_down_to_inner_loop() {
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::CountingVerifier;
+
+        // ① 顶层注入 ⇒ 校验器真被调到，且内容与围栏一致。
+        let verify = CountingVerifier::passing();
+        let mut core = CrystalCore::new("smelt-verify");
+        let fetch = StubFetch::new(vec![item("x", CODE_FENCE_ANSWER)]);
+        let r = NtSmelter::new(NtSmelterConfig::default())
+            .with_verifier(verify.clone())
+            .run_once(&mut core, &fetch, &code_llm(), &ApproveHuman);
+        assert!(
+            verify.count() > 0,
+            "smelter 注入校验器却一次都没被调到 ⇒ 顶层透传断了（R-P79：导出≠接入）；report={r:?}"
+        );
+        let calls = verify.calls.lock().unwrap();
+        assert!(
+            calls.iter().any(|(l, c)| l == "rust" && c.contains("fn main")),
+            "收到的 (lang, code) 应等于围栏内容，实际：{:?}",
+            calls
+        );
+        drop(calls);
+        assert_eq!(r.processed, 1, "熔炼本轮应处理 1 条");
+
+        // ② 阴性对照：同配置但 LLM 不吐围栏 ⇒ 一次都不调。
+        let no_fence = CountingVerifier::passing();
+        let mut core2 = CrystalCore::new("smelt-verify-nf");
+        let fetch2 = StubFetch::new(vec![item("y", NO_FENCE_ANSWER)]);
+        let _ = NtSmelter::new(NtSmelterConfig::default())
+            .with_verifier(no_fence.clone())
+            .run_once(
+                &mut core2,
+                &fetch2,
+                &StubLlm {
+                    text: NO_FENCE_ANSWER.to_string(),
+                    conf: 0.8,
+                    fail: false,
+                },
+                &ApproveHuman,
+            );
+        assert_eq!(
+            no_fence.count(),
+            0,
+            "无代码围栏时不应调校验器（`extract_code_block` 返回 None ⇒ 跳过）"
+        );
+    }
+
+    #[test]
+    fn test_smelter_verifier_failure_blocks_success_record() {
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::CountingVerifier;
+
+        // ③ 校验失败必须被**消费**，不是被吞掉。配对比较是唯一可证伪的写法：
+        // 同一份输入 + 同一个 LLM + 同一个人类通道，只换校验器成败。
+        //
+        // ⛔ 判据踩坑记录（2026-10-15 实测）：我最初断言「校验失败 ⇒ converged==0」，
+        // 实测 **fail 轮 converged 也是 1** —— 因为 `ApproveHuman` 把
+        // RetryFailed 需求单**全批准**，`resolved` 非空 ⇒ `audited=true`
+        // ⇒ 内需清空即收敛（`nt_crystal_dialogue.rs` drive 的 ② 条款）。
+        // **收敛 ≠ 完成**：`record_outcome` 对 fail 轮不记 Solution。
+        //
+        // 真正的消费信号是两个（实测 pass → fail）：
+        //   successes      1 → 0   （失败不留成功经验）
+        //   reflux_queued  0 → 3   （失败需求单进回流队列等重试）
+        // 二者任一被吞掉（删掉 `failed.push` / 丢掉 follow_ups）本测试即红。
+        let passing = CountingVerifier::passing();
+        let mut core_ok = CrystalCore::new("smelt-verify-ok");
+        let fetch_ok = StubFetch::new(vec![item("z", CODE_FENCE_ANSWER)]);
+        let r_ok = NtSmelter::new(NtSmelterConfig::default())
+            .with_verifier(passing.clone())
+            .run_once(&mut core_ok, &fetch_ok, &code_llm(), &ApproveHuman);
+        assert!(passing.count() > 0, "通过版也必须真被调到（否则配对无意义）");
+
+        let failing = CountingVerifier::failing("E0425: cannot find value `x`");
+        let mut core_bad = CrystalCore::new("smelt-verify-fail");
+        let fetch_bad = StubFetch::new(vec![item("z", CODE_FENCE_ANSWER)]);
+        let r_bad = NtSmelter::new(NtSmelterConfig::default())
+            .with_verifier(failing.clone())
+            .run_once(&mut core_bad, &fetch_bad, &code_llm(), &ApproveHuman);
+
+        // 配对前提：两轮看到的输入规模必须一致，否则比较无意义。
+        assert_eq!(r_bad.processed, r_ok.processed, "配对前提：处理条数相同");
+        assert!(
+            failing.count() > passing.count(),
+            "失败版应比通过版多调（每轮重试都再校验一次）：pass={} fail={}",
+            passing.count(),
+            failing.count()
+        );
+        assert!(
+            core_ok.experience.successes.len() > core_bad.experience.successes.len(),
+            "校验失败却照样记了成功经验 ⇒ 失败被吞掉（ok={} bad={}）",
+            core_ok.experience.successes.len(),
+            core_bad.experience.successes.len()
+        );
+        assert!(
+            r_bad.reflux_queued > r_ok.reflux_queued,
+            "校验失败的需求单没进回流队列 ⇒ 重试链路断了（ok={} bad={}）",
+            r_ok.reflux_queued,
+            r_bad.reflux_queued
+        );
+    }
 }

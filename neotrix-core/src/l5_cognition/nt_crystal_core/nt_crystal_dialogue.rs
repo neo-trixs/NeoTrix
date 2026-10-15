@@ -1431,4 +1431,80 @@ mod tests {
         let _ = pat_before;
         let _ = core.knowledge.patterns.len();
     }
+
+    // ---------------------------------------------------------------------
+    // E3-P3 R-P79 透传证明：NtInnerLoop（中间级）必须把校验器送到叶子引擎。
+    //
+    // 为什么必须有这条：`with_verifier` 是三级链（smelter → NtInnerLoop →
+    // NtCrystalTaskLoop），叶子级另有 4 条测试，但**中间级零测试**。
+    // 若这里某天打错一个 `.clone()`／字段名，全套测试仍绿而校验器永不
+    // 触发 —— 正是 R-P79「导出 ≠ 接入」要防的形状。
+    //
+    // 判据不是"驱动没崩"，而是**计数器的调用数**：
+    //   ① 注入 ⇒ count > 0 且收到的语言/代码与围栏一致（真被调到）；
+    //   ② 不注入 ⇒ count == 0（阴性对照，证明 ① 不是桩自带的副作用）。
+    // ① 与 ② 合起来才排除"恒真断言"。
+    // ---------------------------------------------------------------------
+
+    /// 会吐带 ```rust 围栏的答案（无围栏 ⇒ `extract_code_block` 返回 None ⇒
+    /// 校验器根本不会被调，故此桩是让透传可观测的必要条件）。
+    struct CodeFenceLlm;
+
+    impl NtLlmAsk for CodeFenceLlm {
+        fn ask(&self, _prompt: &str) -> Result<super::super::nt_crystal_task_fusion::NtLlmReply, NtTaskFusionError> {
+            Ok(super::super::nt_crystal_task_fusion::NtLlmReply {
+                text: "这是解法，先看代码：\n```rust\nfn main() {\n    println!(\"x\");\n}\n```\n再补一句说明文字让它过长度门槛。"
+                    .to_string(),
+                confidence: 0.8,
+                model: "stub-code".to_string(),
+            })
+        }
+    }
+
+    #[test]
+    fn test_inner_loop_passes_verifier_down_to_engine() {
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::CountingVerifier;
+
+        // ① 有围栏 ⇒ 校验器被调用，且拿到的语言/代码与围栏一致。
+        let verify = CountingVerifier::passing();
+        let mut core = CrystalCore::new("e");
+        let _ = NtInnerLoop::new(config(), 1)
+            .with_verifier(Some(verify.clone()))
+            .drive(
+                "一定会炸的问题",
+                &mut core,
+                &CodeFenceLlm,
+                &ScriptHuman::new(vec![]),
+            );
+        assert!(
+            verify.count() > 0,
+            "注入校验器却一次都没被调到 ⇒ 中间级透传断了（R-P79：导出≠接入）"
+        );
+        let calls = verify.calls.lock().unwrap();
+        assert!(
+            calls.iter().any(|(l, c)| l == "rust" && c.contains("fn main")),
+            "收到的 (lang, code) 应等于围栏内容，实际：{:?}",
+            calls
+        );
+        drop(calls);
+
+        // ② 阴性对照：同样注入，但 LLM **不吐围栏** ⇒ 一次都不调。
+        //    这条可证伪：若 `verify_code_answer` 改成无条件调 verifier，
+        //    或透传改成每次都注入，它立刻变红 ⇒ 排除「恒真断言」。
+        let no_fence = CountingVerifier::passing();
+        let mut core2 = CrystalCore::new("e");
+        let _ = NtInnerLoop::new(config(), 1)
+            .with_verifier(Some(no_fence.clone()))
+            .drive(
+                "一定会炸的问题",
+                &mut core2,
+                &StubLlm { fail_on: vec![] },
+                &ScriptHuman::new(vec![]),
+            );
+        assert_eq!(
+            no_fence.count(),
+            0,
+            "无代码围栏时不应调校验器（`extract_code_block` 返回 None ⇒ 跳过）"
+        );
+    }
 }

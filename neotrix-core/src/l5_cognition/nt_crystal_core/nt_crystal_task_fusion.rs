@@ -165,6 +165,52 @@ pub trait NtCodeVerify: Send + Sync {
     fn check(&self, lang: &str, code: &str) -> Result<(), String>;
 }
 
+/// 测试用计数校验器：记录被调次数与收到的语言（供透传测试断言"真的被调到"）。
+///
+/// 为什么住在本文件（trait 定义处）而不是各自测试模块：`NtCodeVerify` 的桩
+/// 必须与 trait 同源，trait 改签名时只有一处需要改，避免两个模块各写一份
+/// 悄悄漂移的副本。`#[cfg(test)]` ⇒ 不进任何生产二进制。
+#[cfg(test)]
+pub(crate) struct CountingVerifier {
+    pub(crate) calls: std::sync::Mutex<Vec<(String, String)>>,
+    /// 非 `Ok` 时返回该消息（模拟编译器报错），`None` = 一律通过。
+    pub(crate) fail_with: Option<String>,
+}
+
+#[cfg(test)]
+impl CountingVerifier {
+    pub(crate) fn passing() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_with: None,
+        })
+    }
+
+    pub(crate) fn failing(msg: &str) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+            fail_with: Some(msg.to_string()),
+        })
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.calls.lock().map(|c| c.len()).unwrap_or(0)
+    }
+}
+
+#[cfg(test)]
+impl NtCodeVerify for CountingVerifier {
+    fn check(&self, lang: &str, code: &str) -> Result<(), String> {
+        if let Ok(mut c) = self.calls.lock() {
+            c.push((lang.to_string(), code.to_string()));
+        }
+        match &self.fail_with {
+            Some(m) => Err(m.clone()),
+            None => Ok(()),
+        }
+    }
+}
+
 /// 从答案文本提取首个围栏代码块（纯函数，无 IO）。
 /// 返回 `(语言, 代码)`；无围栏或围栏无语言即 `("", code)`（未知语言不校验）。
 /// 支持 ```lang / ~~~lang 与 ` ``` ` 闭合；内容保留原样。
