@@ -70,7 +70,7 @@
 
 | 能力 | 唯一主 | 禁区（已备案的第二主/候选） |
 |---|---|---|
-| 权限纯判定 | `nt_neocode_permission` | neobot `nt_policy`/shield-approval 是**执行＋TTL**侧（D10 先读调用点再裁决，不预设结论） |
+| 权限纯判定 | `nt_neocode_permission`（会话 UX 门） | 同站另两门各有主人：neobot `nt_policy`＝agent 回路工具门（ToolName 键，`nt_agent.rs:1138,1705` 活消费）；shield `policy.rs`＝内核动作门（action 串键＋单调收紧＋网络域，`safety_kernel.rs:299-313` 活消费）；`human_approval` 是记录型非裁决器 —— D10 已裁决三者非冗余，见 §4 |
 | skill 解析 | neobot `nt_skills` | 消解归 `nt_neocode_skill`，禁第二解析器 |
 | hook 匹配 | `nt_neocode_hooks` | 执行（派生/HTTP/MCP）禁入 rules crate（CC-H3 纯数据） |
 | 会话真源 | neobot store（convos/messages） | TUI 只持投影（dsh 律）；`last-used/pins` 文件归 sessions 模块 |
@@ -103,7 +103,7 @@
 | D7 | deny-隐藏统一律：permission deny 的工具/子 agent 从模型可见描述中移除（CL-1 × OC-6 同一律的两面） | ▶️ TODO | permission＋agent 画像联动 | 描述快照 diff 单测 |
 | D8 | leader 前缀 token＋`"none"` 禁用＋2000ms 超时（概念采纳；默认**不绑定** leader 键 —— 已发 `Ctrl+X`（dsh 传承：停后台）优先，避撞车；`session_timeline <leader>g` 等动作先进表、无键） | ❓ PROPOSED | `Keymap` 扩展（政策/输入交界，先设计） | 固定键冲突拒绝沿用三拒 |
 | D9 | `--auto`（deny 照拦＋ask 转自动＋输入框弱指示）：§6 Ask 落地后的下一步，需拍板（分类器缺席时 auto＝allowlist 明示放行，其余仍问） | ❓ 待拍板 | Preset 扩展 | 与 W8 同一拍板包 |
-| D10 | 三权限站点裁决：`nt_policy` × shield-approval（含 TTL）× `can_act` —— 先读三处全调用点＋测试，再定执行/判定分工（§6 Ask 为锚，不预设结论） | ❓ 先读码 | 待定 | 读码笔记先行，无笔记不动码 |
+| D10 | 三权限站点裁决 ✅ 已裁决（读码 2026-10-15） | neocode rules 会话门 →（若有后端会话）neobot 工具门 → shield 内核门；Deny 任一处即拒；Ask/RequireConfirmation 走确认链（reason 合并；`RequireConfirmation`≈`Ask(Once)`，reason 载荷差已注记） | 非冗余：三门键不同（ToolName／action 串／risk×preset）、执行点不同、除 neocode 外皆活；W3-B14 只碰 neocode 门，深链归各主；TTL 语义宿主待查（`approval_workflow` 已退役），本裁决不定 TTL |
 | D11 | tui.json/`$schema` 对等：`nt_neocode_config` 加 schema 注释导出（不断 TOML 真源，W7 单源律保留） | ❓ PROPOSED | config 扩展 | schema 漂移即红（由 config 单测生成） |
 
 执行序：P0＝D1→D2→D3→D4→D5→D6（全纯规则零依赖）；P1＝D7→L 系接线（TUI 描述移除＋ask 三态浮层）；P2＝D8/D9/D10/D11＋L2 子会话＋auto 分类器远景。
