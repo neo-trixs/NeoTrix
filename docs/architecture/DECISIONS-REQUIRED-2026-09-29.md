@@ -352,7 +352,7 @@ fork=False  parent=None  created=2026-09-22  license=MIT  stars=313
 
 但 `LICENSE` 首行是 `Copyright (c) 2025 Mario Zechner`（= pi 作者），
 **全部提交作者是 `qybaihe <qybaihe@gmail.com>`**，
-内部 `kyrn/docs/10-rename-to-mu.md` 记载 2026-09-21 从 kyrn 改名
+内部 `kyrn/10-rename-to-mu.md` 记载 2026-09-21 从 kyrn 改名
 ⇒ **代码最多 6 天历史**。README 自称建于 `earendil-works/pi`(110k★) 与
 `AionUi`(33k★) 之上并已署名。
 

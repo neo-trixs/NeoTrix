@@ -1,7 +1,7 @@
 # Lorca ↔ Neobot UI 一致性决策
 
 > 定于 2026-10-10。问题：lorca 的界面是否要和 neobot 重合？组件标签是否保持一致？
-> 依据：lorca `docs/architecture/macos-app.md` + `macos-chat.md` 全文，
+> 依据：lorca `architecture/macos-app.md` + `macos-chat.md` 全文，
 > 对照 neobot 现状逐项判定。⛔ 结论先行，理由在后。
 
 ---

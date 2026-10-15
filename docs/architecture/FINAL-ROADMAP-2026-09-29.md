@@ -51,7 +51,7 @@
 
 ## 2. 🔴 本轮最重要的交叉发现：我们的 `nt_judge` 抄的是 mu 自测**最差**的那个决策点
 
-`qybaihe/mu` 的 `kyrn/docs/08-jev-retrospective.md` 是四轮吸收里**唯一一份公开自己失败数据**的回测报告：
+`qybaihe/mu` 的 `kyrn/08-jev-retrospective.md` 是四轮吸收里**唯一一份公开自己失败数据**的回测报告：
 
 > 「Jev 已有局部正向作用，但当前记录不足以证明整体价值很大或净收益为正。」
 
@@ -129,7 +129,7 @@
 | ID | 机制 | 来源 |
 |---|---|---|
 | **M-11** | **判据失去鉴别力 → 显式记录并换代理判据**：作者发现全屏 p99 两侧都钉在 255 ⇒ *"**这不是 bloom 失效**，而是该判据口径不再有鉴别力"*，改用「每帧 render 提交 ≤33.3ms」 | `dsh-use-wallpaper` `technical-notes.md §4` |
-| **M-12** | **限制四段式**：每条限制写 `Retained Item` / `Retention Reason` / `Observation Metric` / `Retirement Trigger` | `Aegis` `docs/current/AEGIS_KNOWN_LIMITATIONS.md` |
+| **M-12** | **限制四段式**：每条限制写 `Retained Item` / `Retention Reason` / `Observation Metric` / `Retirement Trigger` | `Aegis` `current/AEGIS_KNOWN_LIMITATIONS.md` |
 | **M-13** | **主路径配置+断言语义分层**：shadow 判别与 `outcomes` 断言 | `Aegis` `plugins/scripts/aegis-shadow.ts` |
 | **M-14** | **已知失败棘轮 + 归零纪律**：`known-failures.json` **已归零但机制保留** | `dsh-use-wallpaper` `check-known-failures.mjs` |
 

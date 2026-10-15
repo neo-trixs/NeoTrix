@@ -56,7 +56,7 @@ NeoBot 与 Bops 同属「AI agent 桌面应用」。是否构成 FSL 所指
 ## 1B. 回炉第四批：`arcships/rutis`（MIT · Rust 插件运行时 · 87★）
 
 【实测】`raw` 实拉：`README.md`(205 行) / `docs/development-guide.en.md`(181) /
-`docs/core-features.en.md`(61) / `docs/design-philosophy.en.md`(149) /
+`core-features.en.md`(61) / `design-philosophy.en.md`(149) /
 `crates/rutis-dsh/README.md`(78) / `Cargo.toml`。API 交叉：`license.spdx_id = MIT`。
 
 ⚠️ **记录真伪的一处不一致**（B10.4 要求记）：README 正文写「currently 0.8」，

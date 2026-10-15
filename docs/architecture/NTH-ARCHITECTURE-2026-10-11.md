@@ -427,7 +427,7 @@ NTH 架构落地完成的判据（fail-closed）:
 
 ## §7 参考
 
-- DSH 权威架构契约: `dsh-tauri/deepseek-harness-desktop/docs/specs/plugin.host.md` + `plugin.host.service.md`（本地 vendored 副本在 `.worktrees/*/apps/neobot-desktop/frontend/docs/specs/`）
+- DSH 权威架构契约: `dsh-tauri/deepseek-harness-desktop/specs/plugin.host.md` + `plugin.host.service.md`（本地 vendored 副本在 `.worktrees/*/apps/neobot-desktop/frontend/specs/`）
 - REA 吸收记录: `docs/architecture/ABSORPTION-REA-2026-10-11.md`
 - DSH 逆向笔记: `notes/rea-dogfood-neobot-recon-2026-10-11.md`（gitignored，只在磁盘）
 - neobot 现状: `crates/neotrix-neobot/src/lib.rs` 模块声明 + 设计要点

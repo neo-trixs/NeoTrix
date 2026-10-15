@@ -10,7 +10,7 @@
 
 ## 1. Claude Code CLI 吸收分析（本轮新增，机制级）
 
-> 取源：`docs.anthropic.com/en/docs/claude-code/hooks`＋`/skills` 全文（零克隆）。
+> 取源：`docs.anthropic.com/en/claude-code/hooks`＋`/skills` 全文（零克隆）。
 > Claude Code 本体 proprietary，**只取公开文档的机制形状**，零逐字复制。
 > 每条：机制→原文锚点→判定（新增/强化/不吸）→落点→消费者→风险。
 

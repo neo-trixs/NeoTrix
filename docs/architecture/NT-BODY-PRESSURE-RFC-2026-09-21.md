@@ -3,7 +3,7 @@
 > 日期： 2026-09-21
 > 来源： 真实事故复盘（多 opencode 窗口卡顿治理）
 > 状态： RFC / 待实现
-> 关联正典： `docs/architecture/ARCHITECTURE.md`（L0–L6 分层）、`R-P1`（零 unsafe）、`R-P79`（同会话接到生产）
+> 关联正典： `architecture/ARCHITECTURE.md`（L0–L6 分层）、`R-P1`（零 unsafe）、`R-P79`（同会话接到生产）
 
 ## 1. 事故快照（证据）
 

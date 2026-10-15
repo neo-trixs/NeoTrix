@@ -1187,7 +1187,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
      （key_env/engine/model），非全表排序，代价有界。
   ⚠️ 方法论：「建了索引」≠「索引被用」。本条靠 EXPLAIN 证伪过一次半成品修法
      ——**绿色 ≠ 有效**（LESSONS-2026-10-07 L8）。
-- [x] `nt_channel_serve` worker 无池上限（每消息一线程）；极端并发需补有界池 + 背压。**2026-10-08 P1-1 落地**：`WorkerPool` 限 max=8，满员本批退回同步路径；吸收来源：Captain_Who `docs/architecture/multi-agent.md` → `ABSORPTION-CAPTAIN-WHO-2026-10-08.md` §3。
+- [x] `nt_channel_serve` worker 无池上限（每消息一线程）；极端并发需补有界池 + 背压。**2026-10-08 P1-1 落地**：`WorkerPool` 限 max=8，满员本批退回同步路径；吸收来源：Captain_Who `architecture/multi-agent.md` → `ABSORPTION-CAPTAIN-WHO-2026-10-08.md` §3。
 - [x] `ChatMessage` 读行位置元组 —— ✅ 2026-10-11 已改为**按列名**取。
   原 `r.get(0..6)` 的位置读法有个**不报错的失败形态**：SELECT 是
   `id,convo_id,role,text,created_at,rowid,compaction_head_seq`，一旦有人往中间

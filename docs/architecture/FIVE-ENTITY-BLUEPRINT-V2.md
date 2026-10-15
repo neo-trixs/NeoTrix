@@ -217,7 +217,7 @@ WorkspaceSwitched / WorkspaceAgentAdded / WorkspaceAgentRemoved / AgentStatusCha
 
 - 本文为唯一正典；三份 v1 头部已标注废弃（本轮由作者手工标，见"地位"节）。
 - 编号统一为 **E0–E4**；旧 D/I/W/P 编号冻结，不再新增。
-- `docs/architecture/ARCHITECTURE.md` 补一节"五实体投影"（CrystalState 五投影＋E1 正典表），与其 C4 分层图对齐。
+- `architecture/ARCHITECTURE.md` 补一节"五实体投影"（CrystalState 五投影＋E1 正典表），与其 C4 分层图对齐。
 - 迭代记录走 KB experience-tree（沿用 MAP-ROADMAP-V2 §5 约定）。
 
 ---
@@ -447,7 +447,7 @@ v2 E1.2 与官方定义 6/6 对齐 —— 六维不是自创，是跨厂商收�
 
 ## 附录 B：E4 待插入节（ARCHITECTURE.md 就绪文本）
 
-> E4 执行时将下文插入 `docs/architecture/ARCHITECTURE.md` **§2 分层架构设计之后、§3 统一数据源架构之前**（已核对该文档 12 节结构），原样可用。
+> E4 执行时将下文插入 `architecture/ARCHITECTURE.md` **§2 分层架构设计之后、§3 统一数据源架构之前**（已核对该文档 12 节结构），原样可用。
 
 ```markdown
 ## X. 五实体投影（FIVE-ENTITY-BLUEPRINT-V2 正典）

@@ -107,7 +107,7 @@ GPU 放高频专家、RAM 放全部、CPU 算其余、SSD 放查找表。
 **同族**：把不确定性收敛在生成期。
 
 ### 3.3 AI 可自己安装/启停自己
-`docs/AI_SETUP.md` 供 AI 编码助手照做；另有 **MCP server** 供工具管理自身。
+`AI_SETUP.md` 供 AI 编码助手照做；另有 **MCP server** 供工具管理自身。
 ⇒ 与 open-slide 的「skill 携带硬规则」同族：**规则要机器可读**。
 
 ---

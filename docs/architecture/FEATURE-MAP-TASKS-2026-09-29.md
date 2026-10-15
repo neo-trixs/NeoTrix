@@ -201,7 +201,7 @@
 
 | ID | 特性 | 来源 | 落点 | 验收 | 状态 |
 |---|---|---|---|---|---|
-| **2.0** | 文档说谎纠正 | 本地 | `docs/architecture/ARCHITECTURE.md` §1-§12 已被 §13 推翻（⚠️ 2026-10-09 订正：原写 `ARCHITECTURE.md` 指仓库根，实测该文件**不存在**，真实路径在 `docs/architecture/`） | — | ⬜ |
+| **2.0** | 文档说谎纠正 | 本地 | `architecture/ARCHITECTURE.md` §1-§12 已被 §13 推翻（⚠️ 2026-10-09 订正：原写 `ARCHITECTURE.md` 指仓库根，实测该文件**不存在**，真实路径在 `docs/architecture/`） | — | ⬜ |
 | **2.1e** | **元素寻址 + 三态身份** | `agent-desktop` Apache-2.0 | `nt_io_desktop/` **只有 2 文件** | a11y 树优先，坐标仅 fallback | ⬜ |
 | **2.2e** | **`capture_id`**（坐标绑到计算它的那帧） | `cua-driver` | 同上 | 陈旧即拒**且不回落**（其余 11 仓漂移缓解**全为 0**） | ⬜ |
 | **2.3e** | **`VerificationTier` + 8 态终局** | `OpenAdapt` MIT | 同上 | — | ⬜ |

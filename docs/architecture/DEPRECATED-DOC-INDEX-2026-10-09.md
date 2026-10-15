@@ -24,7 +24,7 @@
 |---|---|
 | `docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` | AGENTS §6.3「⛔ 勿读、勿实现」 |
 | `docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-2026-09-29.md` | 同上（两份同一 commit `b721a277`） |
-| `docs/architecture/ARCHITECTURE.md` §1–§12 | 被**同文件 §13** 推翻 ⇒ 只读 §13 起 |
+| `architecture/ARCHITECTURE.md` §1–§12 | 被**同文件 §13** 推翻 ⇒ 只读 §13 起 |
 
 ## B 类 · 已被带日期的继任者取代
 

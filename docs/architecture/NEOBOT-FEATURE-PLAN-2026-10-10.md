@@ -27,7 +27,7 @@ P0 文档地基（无代码依赖，可立即做）
 
 ## P0 文档地基（本轮做，不依赖任何人）
 
-### P0-1 架构索引 `docs/architecture/README.md`
+### P0-1 架构索引 `architecture/README.md`
 - 内容：唯一入口，按域列出所有 subject 文档（一行一句）。
 - 约束：新增 subject 文档必须先登记到索引（⛔ 未登记的文档视为不存在）。
 - 验收：`ls docs/architecture/*.md` 的每个文件都在索引里出现。

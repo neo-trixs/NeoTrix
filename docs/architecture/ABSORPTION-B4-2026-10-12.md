@@ -1,6 +1,6 @@
 # 外部吸收批次 B4（2026-10-12）：earendil-works/pi · LMCache · goodnight000/api-anything · oil-oil/oil-ui
 
-> 触发：用户粘贴 4 条裸 URL ⇒ 走 `skills/external-absorption/SKILL.md` **URL-only 熔炼模式**。
+> 触发：用户粘贴 4 条裸 URL ⇒ 走 `plugins/skills/external-absorption/SKILL.md` **URL-only 熔炼模式**。
 > 依据 `docs/standards/NEOTRIX-STD-1.0.md` NTS-B10（五段：信号初筛→零克隆取源→熔炼成束→化为已有→落账）。
 > **零 clone**：全部经 GitHub HTML payload + `raw.githubusercontent.com` 取得，0 次 `git clone`。
 > 深度研究落盘：`notes/absorption-2026-10-12-b4-{pi,lmcache,apianything,oilui}.md`（1106 行，四份工件）。
@@ -107,8 +107,8 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 
 ### 2.4 oil-ui ⇒ **早已吸收**（v0.5.2），本次只做对账
 
-`skills/design/ui-direction/SKILL.md:10` 已写明来源 `oil-oil/oil-ui` v0.5.2 / MIT / 2026 oil-oil，
-且 `plugins/scripts/build_explorer.py` + `assets/style-explorer.html` + `tests/test_build_explorer.py`
+`plugins/skills/design/ui-direction/SKILL.md:10` 已写明来源 `oil-oil/oil-ui` v0.5.2 / MIT / 2026 oil-oil，
+且 `plugins/skills/design/ui-direction/scripts/build_explorer.py` + `assets/style-explorer.html` + `tests/test_build_explorer.py`
 是**逐字节引入**、上游 18/18 测试一致；`recommend_once.py`（付费推广）**被明确拒绝**且理由写清了。
 **⇒ 不重复吸收。**
 
@@ -158,7 +158,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 |---|---|
 | `notes/absorption-…-b4-*.md`（4 份）**存活** | `.gitignore:20` 忽略 `notes/` ⇒ `git clean`（不带 `-x`）**不碰**被忽略文件 |
 | `docs/architecture/ABSORPTION-B4-2026-10-12.md`（新建未跟踪）**消失** | 未跟踪文件是 `git clean -fd` 的标准猎物 |
-| `skills/external-absorption/SKILL.md`（已跟踪已修改）**存活** | 已跟踪文件不被 `git clean` 触碰 |
+| `plugins/skills/external-absorption/SKILL.md`（已跟踪已修改）**存活** | 已跟踪文件不被 `git clean` 触碰 |
 | `docs/architecture/` 目录可写、`mtime` 持续变化（11:27） | 目录正常，**不是权限问题**；有他窗在并发写入 |
 
 ⇒ **共享工作树里 `git clean` 会静默吃掉他窗未跟踪的新文件。**
@@ -179,7 +179,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 4 个文件全部 `git add` 进 index（index 是同时躲过 `git clean -fd` 与工作树还原的唯一位置），
 另在 `/tmp/nt_absorb_tmp/` 留 `BACKUP-*.md` 备份。
 
-> ⛔ **执行中发现第二次静默抹除**：`skills/external-absorption/SKILL.md` 的 8 行新增
+> ⛔ **执行中发现第二次静默抹除**：`plugins/skills/external-absorption/SKILL.md` 的 8 行新增
 > 在写入并回读确认（`grep -c` = 8）之后**被整体还原** —— `git diff` 为空、HEAD 与工作树都没有该内容。
 > 该文件是**已跟踪**文件，`git clean` 解释不了；只能是 `checkout --` / `stash` 类操作。
 > ⇒ 与 §4 合并结论：**「未跟踪新建」与「已跟踪未提交」两类产出都会被他窗操作抹掉**，

@@ -1,7 +1,7 @@
 # NeoBot 架构补齐：任务状态机 + 停止语义 + 缺失的 subject
 
 > 立于 2026-10-10。来源：lorca（egoist/lorca，Rust AI teammate 桌面应用）
-> 取其 `docs/architecture/tasks.md` + `stopping.md` 的**设计判断**，⛔ 不是抄实现。
+> 取其 `architecture/tasks.md` + `stopping.md` 的**设计判断**，⛔ 不是抄实现。
 > 状态：**规格文档** —— 后端正在重构，供重构采纳；⛔ 本轮不写 Rust 代码。
 
 ---
@@ -101,7 +101,7 @@ lorca 的 `ARCHITECTURE.md` 是**索引**（16 KiB 封顶），每个 subject �
 `NEOBOT-UI-ARCHITECTURE` 整段过期没人发现）。
 
 规格（⛔ 先立规矩再补文档，否则越补越烂）：
-1. 新建 `docs/architecture/README.md` 作**唯一索引**（先读它）。
+1. 新建 `architecture/README.md` 作**唯一索引**（先读它）。
 2. 新增 subject 文档超过 24 KiB 必须拆。
 3. 加一道 `check-doc-links` 门（断链即红）—— 已有 `check-doc-drift`，
    在它旁边加不断链检查即可，⛔ 不另起新门。

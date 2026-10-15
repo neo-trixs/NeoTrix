@@ -22,7 +22,7 @@ sh plugins/scripts/ops/nt_mem_gate.sh; echo $?         # 非 0 禁止起构建
 | 我要 | 读 |
 |---|---|
 | 动手前的纪律与门 | [`AGENTS.md`](AGENTS.md)（§0 决策树直接给「意图 → 动作 → 判据」） |
-| 架构现状 | [`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) §13 起 |
+| 架构现状 | [`architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md) §13 起 |
 | 唯一图纸 | [`docs/architecture/NEOTRIX-MASTER-BLUEPRINT.md`](docs/architecture/NEOTRIX-MASTER-BLUEPRINT.md) |
 | 唯一排期真源 | [`docs/architecture/FINAL-ROADMAP-2026-09-29.md`](docs/architecture/FINAL-ROADMAP-2026-09-29.md) |
 | 开发规则正典 | [`docs/standards/NEOTRIX-STD-1.0.md`](docs/standards/NEOTRIX-STD-1.0.md) · [`RUST-STANDARDS.md`](RUST-STANDARDS.md) |

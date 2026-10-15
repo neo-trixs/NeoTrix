@@ -147,7 +147,7 @@ market 加了、spine 注册了、CLI 加了，但 `tool_schemas()` **没有**�
 
 | 源 | 范式要点 | 采纳 |
 |---|---|---|
-| MCP 官方架构 `modelcontextprotocol.io/docs/2026-07-28/learn/architecture` | 应用**从所有已连服务器取工具，合成一个 unified tool registry** 给模型 | ✅ 市场 manifest 作唯一合成源 |
+| MCP 官方架构 `modelcontextprotocol.io/docs/architecture` | 应用**从所有已连服务器取工具，合成一个 unified tool registry** 给模型 | ✅ 市场 manifest 作唯一合成源 |
 | AgentRouter `docs.agentrouter.to/integrations/mcp` | 「one capability operation = one tool」；**显式能力工具比 generic `execute` 更可靠**（模型填得更准）；762 个显式工具 + generic 兜底并存 | ✅ **生成显式工具面**，generic 兜底保留 |
 | Kong `konghq.com/blog/engineering/mcp-registry-dynamic-tool-discovery` | **分离 discovery 与 execution**；registry 是「agent 能力的唯一真源」；agent 只配一个 URL | ✅ 市场 = 唯一真源 |
 | Red Hat MCP Gateway | **broker 把多个后端 MCP server 聚成一个统一 surface**；discovery controller 监听注册变化并更新 | ⚠️ 采纳「聚合」形状，不上 Envoy |

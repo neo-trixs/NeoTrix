@@ -25,12 +25,12 @@
 | npm 包 | `rea-agents` |
 | 自述 | "Reverse engineer anything with agents, from app behavior down to native binaries." |
 | 吸收的能力行 | README 能力表第 2 行：**Offline ELF layout** — "Sections, segments, original symbols/relocations and static mitigation candidates" |
-| 上游自述的前置条件 | **"Caller-supplied pwntools on Linux x64"**（`docs/binary-diagnostics.md`：需自带装有 *unchanged pwntools 4.15.0 / pyelftools 0.33 / Unicorn 2.1.2* 的 Python 解释器，经 `REA_PWNTOOLS_PYTHON` 指定） |
+| 上游自述的前置条件 | **"Caller-supplied pwntools on Linux x64"**（`binary-diagnostics.md`：需自带装有 *unchanged pwntools 4.15.0 / pyelftools 0.33 / Unicorn 2.1.2* 的 Python 解释器，经 `REA_PWNTOOLS_PYTHON` 指定） |
 
 ### 1.1 实际读了什么
 
 1. `README.md` —— 能力表（确认吸收范围与「不吸收」范围）。
-2. `docs/binary-diagnostics.md` —— **本能力的行为契约正本**。逐条规定了：
+2. `binary-diagnostics.md` —— **本能力的行为契约正本**。逐条规定了：
    section/segment 布局、符号的 8 种 `st_value` 语义、重名符号保持独立条目、
    `SHN_XINDEX` 不解析、REL/RELA 符号索引 0 **不查表**、RELR 为**派生证据**、
    重定位清单完整性恒为 unknown、运行时加载基址恒为 null、可执行栈缺失时

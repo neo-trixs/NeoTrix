@@ -43,7 +43,7 @@
 
 | 优先 | 模式 | 来源 | 建议落点 |
 |---|---|---|---|
-| 高 | **单调 guard**（guard 返回类型无 allow ⇒ 装载顺序无法把拒绝翻回允许）+ `ToolRestriction` **求交** + 模型可见字段**显式白名单** | deepseek-harness `docs/subsystems/tools.md` | `l5_cognition/nt_core_gate/nt_tool_registry.rs` |
+| 高 | **单调 guard**（guard 返回类型无 allow ⇒ 装载顺序无法把拒绝翻回允许）+ `ToolRestriction` **求交** + 模型可见字段**显式白名单** | deepseek-harness `subsystems/tools.md` | `l5_cognition/nt_core_gate/nt_tool_registry.rs` |
 | 高 | **Context Manifest**（`context_fingerprint` + `resolved_endpoints` + 被排除候选的原因） | aliyun §15.9.5 | `l5_cognition/nt_core_context/` + `.neotrix/context-manifest.json` |
 | 高 | **Skill 六阶段准入**（来源核实/完整性/静态检查/隔离验证/人工评审/内部发布）+ `draft→reviewing→online→offline` 且 **online 版本不可变** | aliyun §15.2.4-6 | 扩展 `check-skill-gate.sh` + `index.json` 加 `status` |
 | 中 | **权威任务状态机**（10 态，每个态显式允许的下一步；WAITING 不是失败、PAUSED 不是结束）+ 预算耗尽要**明确终态**而非悄然截断 | aliyun §4.1.2 | `l5_cognition/nt_core_gate/nt_types.rs` |
@@ -52,7 +52,7 @@
 | 中 | **相关性 ≠ 治理资格**；过滤在分页之前（避免页数泄露不可见资源） | aliyun §15.8.3 | KB 检索与能力发现的排序位约定 |
 | 中 | **增量 4-action 状态机**（SKIP / PARTIAL_UPDATE / ARCHITECTURE_UPDATE / FULL_UPDATE）+ 结构指纹 + 符号丢失门（只允许 1 次定向重试） | Understand-Anything | `.neotrix/graph/` + 增量脚本 |
 | 中 | **有界 handoff 的 fresh-agent 循环**（模型只供数据，脚本由部署拥有；非法报告**让 workflow 失败**而非截断） | deepseek-harness `ralph` | `l5_cognition/nt_agent/` |
-| 中 | **rank + scope 层的 skill 注册表**（nearest layer wins outright，rank 只做层内 tiebreak） | deepseek-harness `docs/subsystems/skills.md` | `skill_registry.rs` + `skill_loader.rs` |
+| 中 | **rank + scope 层的 skill 注册表**（nearest layer wins outright，rank 只做层内 tiebreak） | deepseek-harness `subsystems/skills.md` | `skill_registry.rs` + `skill_loader.rs` |
 | 中 | **Checkpoint 协议**：重活在人工确认之后（logo skill Phase 6 强制停，Phase 7 占 90% 工作量） | logo-design-skill | `plugins/skills/SKILL-SPEC.md` |
 | 低 | **Profile 四文件包** + strict schema + prompt 路径不得逃逸目录 + 策略/偏好正交分离 | Horizon | `skills/*/profiles/<domain>/` |
 | 低 | **规则是循环不是标签** —— 结构性证据探针（词在树里但不在 README；引用也算证据） | awesome-autoresearch | 增补 `nt_locate.py` 的 grep 定点清单 |

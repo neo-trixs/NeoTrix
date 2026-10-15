@@ -48,7 +48,7 @@ REA 静态解析（`nt_reabin --json`，本机实跑，conf 0.92 `runtime_verifi
 
 ### 源 B — `grok-bot-0.18-reconstructed-main`（0.18.0 非官方重构，研究项目）
 
-实际读：`README.md` / `PROVENANCE.md` / `NOTICE.md` / `SECURITY.md` / `package.json` / `docs/ARCHITECTURE.md`。
+实际读：`README.md` / `PROVENANCE.md` / `NOTICE.md` / `SECURITY.md` / `package.json` / `architecture/ARCHITECTURE.md`。
 
 - 上游钉死：`downloads.cursor.com/grokbot/stable/darwin-arm64/0.18.0/Grok_Bot_0.18.0.dmg`（SHA-256 `a253cc…77d203eb`），`app.asar` SHA-256 `666540…d79c1de58`；Windows 安装包亦 LFS 保留。
 - Hybrid 形态：可读 `source/` 编译运行时（electron-main/host/coordinator/local-exec/shared/protocol）+ 保留 checksum-pinned 发货 renderer + 窄 transform（Router 设置 UI）+ 独立 bundle ID + ad-hoc 签名；**上游 updater 默认禁用，Sentry/上报默认关闭**（打包边界守卫 + `reconstructed-updater-guard.test.mjs`）。
@@ -58,7 +58,7 @@ REA 静态解析（`nt_reabin --json`，本机实跑，conf 0.92 `runtime_verifi
 
 ### 源 C — `lorca-cli-v0.1.11`（GPL-3.0-only，Rust CLI + AppKit + Go + Expo）
 
-实际读：`README.md` / `ARCHITECTURE.md` / `docs/architecture/bots.md` / `docs/architecture/runtime.md` / 工作区 `Cargo.toml`。
+实际读：`README.md` / `ARCHITECTURE.md` / `architecture/bots.md` / `architecture/runtime.md` / 工作区 `Cargo.toml`。
 
 - 三进程：App（仅与本地 CLI 说话，localhost websocket，bundle 内自带 CLI 并拉起）→ CLI（keys + agent loop，`127.0.0.1:4862`，prod/dev 双实例 `~/.lorca`/`~/.lorca-dev` + 端口/应用 ID 隔离）→ Relay（axum + SQLite/Postgres，零知识：opaque blobs + 公钥，签名挑战认证）。
 - 身份/设备模型：keypair 身份；Device 记 `os`；桌面 os 即 **Runner**，手机永为 Device 非 Runner；provider 凭证归属账户（DEK 加密 `credentials` blob漫游）；bot 运行于唯一 Runner；跨 Runner turn = 密封 job 信封经 relay，离线等待，5 分钟上限跳过。
@@ -72,7 +72,7 @@ REA 静态解析（`nt_reabin --json`，本机实跑，conf 0.92 `runtime_verifi
 
 ### 源 D — `OpenMausBot-0.1.100`（Apache-2.0，`enterprise/` 另许可，独立开源项目）
 
-实际读：`README.md`（480 行全）/ `docs/decision-model.md`。
+实际读：`README.md`（480 行全）/ `decision-model.md`。
 
 - 双进程：App（React+Tailwind，无自有传输：HTTP 命令 + 单 SSE 流折叠状态）+ Harness（`127.0.0.1:8799`，拥有全部 agent 进程；driver registry + fan-in event bus；permission broker）；transcript/keys/events 落 `~/.openmausbot`。
 - Driver SPI 极小：每 provider 一文件 + 一行注册；未知 driver 降级 `unavailable` 永不炸舰队；BYO engines（ACP CLI / OpenAI-compatible endpoint 零代码接入）；自定义 MCP 零代码接入。

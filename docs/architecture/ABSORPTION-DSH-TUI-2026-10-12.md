@@ -40,7 +40,7 @@ backend）。本仓**已有两个 ratatui 会话应用**：
 | `nt_tui_theme`（共享配色） | `neotrix-core/src/l1_action/nt_tui_theme.rs` | 活 |
 
 ⇒ **照搬 = 制造第三个渲染器**。而「不得复制宿主 Agent/session/tool 服务」恰是上游
-自己架构文档的禁令（`docs/architecture.en.md`：*"Do not duplicate DSH Agent,
+自己架构文档的禁令（`architecture.en.md`：*"Do not duplicate DSH Agent,
 session, or tool services in a component"*）。
 
 **结论**：只吸收上游的**纯规则三层**——输入卫生 / 导入幂等 / 计量语义；
@@ -73,7 +73,7 @@ session, or tool services in a component"*）。
 |---|---|---|---|---|
 | ① | 碎片输入重组 + **证据门控**认领 | README「Keybindings and Mouse」：有界恢复窗（1s，**不因后续输入延长**；64B 上限）；放行**无计时器**、只延迟不丢弃；`no query awaiting an answer means nothing is claimed`；`Unrecognized complete CSI sequences are not inserted as text` | `l1_action/nt_neocli/nt_neocli_input.rs` | **新增落点**（该节点此前为空） |
 | ② | 跨 agent 会话导入的**确定性幂等** | README「Importing conversations」：`one deterministic UUID per source conversation — re-importing skips what is already present`；`Tool results are associated by callId, never guessed from array position`；`harness-injected machine text opens no turn` | `l1_action/nt_neocli/nt_neocli_migrate.rs` | **新增落点** |
-| ③ | ctx 条 + TPS 表 | `docs/architecture.en.md`「Status meters」：largest-remainder 分段着色 + 多级读数；1/8 块 TPS + min/max 火花线 + 速度语义色（≥50 绿 / ≥20 黄 / <20 红） | `l1_action/nt_neocli/nt_neocli_status.rs` | **强化**（原语走既有 `nt-term-viz`） |
+| ③ | ctx 条 + TPS 表 | `architecture.en.md`「Status meters」：largest-remainder 分段着色 + 多级读数；1/8 块 TPS + min/max 火花线 + 速度语义色（≥50 绿 / ≥20 黄 / <20 红） | `l1_action/nt_neocli/nt_neocli_status.rs` | **强化**（原语走既有 `nt-term-viz`） |
 
 **层归属**：三个子模块均在 `l1_action`，与该层既有的人类接口簇同在
 （`nt_stdin_human` / `nt_dialogue_tui` / `nt_tui_app`）。

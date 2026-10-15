@@ -26,13 +26,13 @@
 
 ## 1. 熔炼成束（上下文工件）
 
-| 束 | 来源（main 分支） | 取舍 |
+| 束 | 来源（**上游仓** main 分支；路径相对该仓根，非本仓） | 取舍 |
 |---|---|---|
 | README | `README.md`（12 KB 中文） | 事实：本地优先桌面 AI 助手：对话+文件+终端+内置浏览器+子智能体并行；Skill 安装（GitHub/本地）、MCP、子智能体模板、权限分级、`Thinking…` 流式。 |
-| 系统边界 | `docs/architecture/overview.md`（~7 KB） | Renderer/Main/Core Server 三进程分工：**Renderer 只见类型化 Host API**、Main 持有 OS/Electron 权限、Core Server 持有 Agent 业务+SQLite+多数安全状态机；stdin/stdout 行分隔 JSON-RPC 2.0。 |
-| Agent runtime | `docs/architecture/agent-runtime-and-providers.md`（~头部段） | Provider-neutral Tool 循环 / 上下文容量判断 / **Checkpoint** / Tool 投影 / 取消与 Steering；Provider 只管 wire payload。 |
-| 上下文管理 | `docs/architecture/context-management.md` | 逻辑日志 = `messages + Trace/model-context journal + active compaction head`，所有消费者经 `ContextAssembler` 派生；不原地改、只追加终态事实。 |
-| Multi-Agent | `docs/architecture/multi-agent.md` | **父子树 + Mailbox + Wake + receipt + 事件**；每次真正执行仍交给唯一 Agent Loop；Agent/Turn/Runtime 三概念分离；子会话 observer-only；**先写 SQLite 再发通知**；未知外部副作用绝不自动重放 ⇒ `outcome_unknown`；Turn 不删 Agent，可 `followup_task` 再叫醒。 |
+| 系统边界 | `architecture/overview.md`（~7 KB） | Renderer/Main/Core Server 三进程分工：**Renderer 只见类型化 Host API**、Main 持有 OS/Electron 权限、Core Server 持有 Agent 业务+SQLite+多数安全状态机；stdin/stdout 行分隔 JSON-RPC 2.0。 |
+| Agent runtime | `architecture/agent-runtime-and-providers.md`（~头部段） | Provider-neutral Tool 循环 / 上下文容量判断 / **Checkpoint** / Tool 投影 / 取消与 Steering；Provider 只管 wire payload。 |
+| 上下文管理 | `architecture/context-management.md` | 逻辑日志 = `messages + Trace/model-context journal + active compaction head`，所有消费者经 `ContextAssembler` 派生；不原地改、只追加终态事实。 |
+| Multi-Agent | `architecture/multi-agent.md` | **父子树 + Mailbox + Wake + receipt + 事件**；每次真正执行仍交给唯一 Agent Loop；Agent/Turn/Runtime 三概念分离；子会话 observer-only；**先写 SQLite 再发通知**；未知外部副作用绝不自动重放 ⇒ `outcome_unknown`；Turn 不删 Agent，可 `followup_task` 再叫醒。 |
 
 仓内其余子系统（browser-automation / command-sessions / approval / output archive / storage lifecycle / threat model）本批**登记不读**，待清单触发时取。
 
@@ -48,7 +48,7 @@
 | agent-runtime + context-management | 逻辑日志 = messages + journal + **active compaction head**；不原地改 | `nt_loop_core` compact_context / `maybe_compact_context`（✅ 已接生产，OPEN-DEFECTS #6 封口） | **强化已开始**（已有 budget 门+降级记账；**missing piece = 持久 compaction head**） | ① v1 已落地（2026-10-08）：`enforce_transcript_budget` 驱逐计数 → 账本 `transcript-budget-trim/status='trimmed'`；② 剩件 = 持久 `compaction_head_seq` 列 |
 | agent-runtime | Checkpoint / Tool 投影 / 取消与 Steering | `nt_loop_checkpoint` / `nt_turn_ledger` | 已覆盖 ⇒ **登记，不新增** | — |
 | overview | Renderer/Main/Core Server 信任边界 + JSON-RPC 2.0 行分隔 | neobot `nt_channel_serve` + `nt_cli` envelope | 已覆盖（`nt_cli` 已成束）⇒ **登记，不新增** | — |
-| docs/subsystems/* | Skills/MCP/子智能体模板 | `nt_skills_catalog`/`nt_mcp_client`（neobot 侧已有对应能力） | 已覆盖 ⇒ 登记 | — |
+| subsystems/* | Skills/MCP/子智能体模板 | `nt_skills_catalog`/`nt_mcp_client`（neobot 侧已有对应能力） | 已覆盖 ⇒ 登记 | — |
 
 > ⚠️ 判定纪律（本仓教训）：以上「强化候选 / 新增候选」**未经代码证据即下锤** ⇒ 本轮全部降级为**路线图**，禁止直接改代码。真正开工的每一项必须先 `grep` 现场确认调用点，再立 TODO。
 
