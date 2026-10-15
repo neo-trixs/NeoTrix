@@ -12,30 +12,36 @@
 //! nt_re_doctor                 # 列出全部已注册工具与可用性
 //! nt_re_doctor --target apk    # 只看某个目标的适用工具
 //! nt_re_doctor --verdict       # 只输出「可不可分析」结论（机器可读）
+//! nt_re_doctor --summarize <jadx输出目录>  # 解析反编译结果 ⇒ 类/包/行数
 //! ```
 //!
 //! ## 退出码
 //!
-//! - `0`：`--verdict` 且该目标可分析；或非 verdict 模式（纯报告）
+//! - `0`：`--verdict` 且该目标可分析；或非 verdict 模式（纯报告）；或
+//!   `--summarize` 成功
 //! - `2`：参数错
 //! - `3`：`--verdict` 且该目标**不可分析**（缺工具）—— CI 可用它当门
+//! - `4`：`--summarize` 的输出目录不可用（fail-closed，不报"空 APK"）
 
 use neotrix::l2_perception::nt_world::re::{
-    analyzability_line, probe_report, ReRegistry, ReTarget,
+    analyzability_line, probe_report, summarize_output_dir, ReRegistry, ReTarget,
 };
 
 const USAGE: &str = "\
 用法: nt_re_doctor [--target apk|dotnet|js|il2cpp|network|native] [--verdict]
+     nt_re_doctor --summarize <jadx输出目录>
 
   （无参）      列出全部已注册 RE 工具与本机可用性
   --target T    只看目标形态 T 的适用工具，并给出可分析性结论
   --verdict     只打印结论行（机器可读）；可分析 exit 0，不可分析 exit 3
+  --summarize D 解析 jadx 输出目录 D ⇒ 类/包/行数；成功 exit 0，目录不可用 exit 4
 ";
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut target: Option<ReTarget> = None;
     let mut verdict_only = false;
+    let mut summarize: Option<String> = None;
 
     let mut i = 0;
     while i < argv.len() {
@@ -45,6 +51,15 @@ fn main() {
                 return;
             }
             "--verdict" => verdict_only = true,
+            "--summarize" => {
+                i += 1;
+                let raw = argv.get(i).cloned().unwrap_or_default();
+                if raw.is_empty() {
+                    eprintln!("--summarize 缺目录参数\n{USAGE}");
+                    std::process::exit(2);
+                }
+                summarize = Some(raw);
+            }
             "--target" => {
                 i += 1;
                 let raw = argv.get(i).cloned().unwrap_or_default();
@@ -65,6 +80,37 @@ fn main() {
     }
 
     let reg = ReRegistry::with_defaults();
+
+    // ── 摘要模式：解析 jadx 输出目录（adapter 的生产消费者，R-P79）──
+    // ⛔ 与 --target/--verdict 互斥：摘要回答的是"反编译出了什么"，
+    //    结论模式回答的是"能不能分析"，混在一起输出不可机读。
+    if let Some(dir) = summarize {
+        if target.is_some() || verdict_only {
+            eprintln!("--summarize 不与 --target/--verdict 同用\n{USAGE}");
+            std::process::exit(2);
+        }
+        match summarize_output_dir(std::path::Path::new(&dir)) {
+            Ok(sum) => {
+                println!(
+                    "类 {} 个 · 包 {} 个 · 代码 {} 行",
+                    sum.class_files, sum.packages, sum.total_lines
+                );
+                for pkg in &sum.package_list {
+                    let name = if pkg.is_empty() {
+                        "（默认包）"
+                    } else {
+                        pkg
+                    };
+                    println!("  {name}");
+                }
+                return;
+            }
+            Err(e) => {
+                eprintln!("摘要失败：{e}");
+                std::process::exit(4);
+            }
+        }
+    }
 
     // ── 结论模式：只回答「能不能分析」，供 CI 当门 ──
     if let Some(t) = target {
