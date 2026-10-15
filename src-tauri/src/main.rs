@@ -341,14 +341,27 @@ fn approvals_from(db_path: &std::path::Path, limit: u32) -> Result<serde_json::V
     let path_str = db_path.to_string_lossy().into_owned();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let rows = store.approval_findings(lim).map_err(|e| e.to_string())?;
+    // U3 三态：每条 finding 附最新决议（无 ⇒ 待决；有 ⇒ 决议回显）。
+    // N+1 查询（审批队列是人看的量级，不做 join 炫技）。
     let items: Vec<serde_json::Value> = rows
         .iter()
         .map(|r| {
+            let decision = store
+                .approval_decision_for(&r.finding_id)
+                .ok()
+                .flatten()
+                .map(|d| {
+                    serde_json::json!({
+                        "verdict": d.verdict, "actor": d.actor,
+                        "at": d.at, "note": d.note,
+                    })
+                });
             serde_json::json!({
                 "at": r.at,
                 "finding_id": r.finding_id,
                 "severity": r.severity,
                 "detail": r.detail,
+                "decision": decision,
             })
         })
         .collect();
@@ -821,6 +834,14 @@ mod tests {
         // limit 钳制不断言行数（只验不炸）：超大 limit 按 200 生效仍全出。
         let v2 = super::approvals_from(&db, 99999).expect("大limit");
         assert_eq!(v2["findings"].as_array().map(|a| a.len()), Some(2));
+        // U3 三态：未决为 null，决议后回显（deny 与失败分立：此处只有决议态）。
+        let arr0 = super::approvals_from(&db, 50).expect("读2")["findings"].clone();
+        assert!(arr0.as_array().expect("数组").iter().all(|f| f["decision"].is_null()), "未决全 null");
+        super::decide_at(&db, "f-a", "deny", "too risky").expect("否决a");
+        let arr1 = super::approvals_from(&db, 50).expect("读3")["findings"].clone();
+        let fa = arr1.as_array().expect("数组").iter().find(|f| f["finding_id"] == "f-a").expect("f-a 在");
+        assert_eq!(fa["decision"]["verdict"], "deny", "决议回显");
+        assert_eq!(fa["decision"]["note"], "too risky");
         let _ = std::fs::remove_dir_all(&baddir);
         let _ = std::fs::remove_dir_all(&dir);
     }

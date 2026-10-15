@@ -230,12 +230,19 @@ async function loadApprovals() {
     d.appendChild(el("div", "[" + f.severity + "] " + f.finding_id + " · " + f.at));
     const pre = document.createElement("pre"); pre.className = "payload"; pre.textContent = f.detail || "(无细节)";
     d.appendChild(pre);
-    const row = document.createElement("div"); row.className = "row";
-    const ok = el("button", "单次批准"); ok.className = "primary";
-    ok.onclick = async () => { await invoke("approve_finding", { findingId: f.finding_id }); loadApprovals(); };
-    const no = el("button", "拒绝"); no.className = "danger";
-    no.onclick = async () => { await invoke("deny_finding", { findingId: f.finding_id }); loadApprovals(); };
-    row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    // U3 三态：待决（decision null）才给按钮；已决回显 verdict+actor（deny≠失败，此处只有决议态）。
+    if (f.decision) {
+      const st = el("div", (f.decision.verdict === "deny" ? "✕ 已拒绝" : "✓ 已批准")
+        + " · " + f.decision.actor + " · " + (f.decision.note || "无注记"));
+      st.className = "muted"; d.appendChild(st);
+    } else {
+      const row = document.createElement("div"); row.className = "row";
+      const ok = el("button", "单次批准"); ok.className = "primary";
+      ok.onclick = async () => { await invoke("approve_finding", { findingId: f.finding_id }); loadApprovals(); };
+      const no = el("button", "拒绝"); no.className = "danger";
+      no.onclick = async () => { await invoke("deny_finding", { findingId: f.finding_id }); loadApprovals(); };
+      row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    }
     box.appendChild(d);
   }
 }
