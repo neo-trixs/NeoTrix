@@ -70,6 +70,8 @@ pub mod nt_cost;
 pub mod nt_daemon;
 pub mod nt_determinism;
 pub mod nt_dsh_capability;
+/// DSH 会话 copy-out 源端只读解析（R3-a：zstd→JSONL→typed 事件；未知跳过计数）。
+pub mod nt_dsh_session;
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;
