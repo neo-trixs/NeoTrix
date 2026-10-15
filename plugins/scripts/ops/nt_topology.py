@@ -400,7 +400,7 @@ def _load_layer_map():
     """读 `.neotrix/layer-map.json`；缺失或损坏时返回 {}（不得让生成器崩）。"""
     import json
     from pathlib import Path
-    p = Path(__file__).resolve().parents[2] / ".neotrix" / "layer-map.json"
+    p = Path(__file__).resolve().parents[3] / ".neotrix" / "layer-map.json"
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
@@ -416,7 +416,7 @@ def _ghost_consumers(layer_map):
     """
     import re
     from pathlib import Path
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[3]
     out = []
     def walk(node):
         if isinstance(node, dict):

@@ -49,7 +49,7 @@ jobs:
         # 2026-09-30 修正路径。此前写 `scripts/provenance_check.sh`，该路径**从未存在**
         # （脚本被移到 nt_shield/safety_tools/，但 workflow 与脚本自身 usage 都没跟着改），
         # ⇒ 本 job 在任何干净检出上必然在这里崩掉，二进制永远传不上去。
-        # 这是本仓第三次同族幻影门事故（见 scripts/check-ci-refs.sh 文件头）。
+        # 这是本仓第三次同族幻影门事故（见 plugins/scripts/check-ci-refs.sh 文件头）。
         #
         # 现在该门是 fail-closed 的：清单不存在 ⇒ 明确报错并 exit 1。
         # ⇒ 发布需要先提交

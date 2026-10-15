@@ -62,11 +62,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # 门命令在 workflow 里的出现形态：`bash scripts/x.sh`、`python3 scripts/ops/y.py`
 _GATE_INVOKE_RE = re.compile(
-    r"(?:scripts/[A-Za-z0-9_./-]+\.(?:sh|py|mjs))"
+    # 2026-10-15 迁移勘误：旧式只收 `scripts/…`（10-13 已搬 `plugins/scripts/`）。
+    # `(?:plugins/)?` 可选前缀 + 下游存在性校验：带前缀且存在 ⇒ 真接线；
+    # 裸 `scripts/` ⇒ 磁盘无此物 ⇒ 真幻影。旧写法会对已修正的
+    # `plugins/scripts/…` 切出内层短串，造成 46 个假幻影。
+    r"(?:(?:plugins/)?scripts/[A-Za-z0-9_./-]+\.(?:sh|py|mjs))"
 )
 
 # ── 路径 → 规则 ────────────────────────────────────────────────────────────
@@ -201,8 +205,13 @@ def workflow_gates() -> set[str]:
             text = wf.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for m in _GATE_INVOKE_RE.finditer(text):
-            found.add(m.group(0))
+        # 2026-10-15 勘误：整行注释不参判（否则 release.yml 里记录“某路径从未存在”
+        # 的注释本身会被当成一次引用，造出 1 个假幻影；实测 provenance_check.sh 案）。
+        for ln in text.splitlines():
+            if ln.strip().startswith("#"):
+                continue
+            for m in _GATE_INVOKE_RE.finditer(ln):
+                found.add(m.group(0))
     return found
 
 
@@ -221,7 +230,7 @@ def selfcheck(gates: set[str]) -> tuple[list[str], list[str]]:
     返回 `(errors, notes)`：
     · **error** —— 门在磁盘上不存在（幻影门，`check-ci-refs.sh` 记录的那类事故）；
     · **note** —— 门存在但既无 workflow 也无 Makefile 调用它。
-      【实测 2026-10-09】本仓 **15** 个 `check-*.sh` 属此类，**不是缺陷**：
+      【实测 2026-10-15：22 notes（10-09 为 15，随门增多而涨），**不是缺陷**：
       `check-doc-drift.sh` 走 `Makefile:307/310/406`，`nt_lock_audit.py` 则是
       AGENTS.md「三道闸」规定的**手动**门。⇒ 只提示，不判失败。
       （早先只查 workflow，把 Makefile 接线的门误报成「死门」—— 记录在此，

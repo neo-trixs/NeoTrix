@@ -50,7 +50,7 @@ import sys
 from dataclasses import dataclass, field as dc_field
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 ROOTS = [REPO / "neotrix-core" / "src", REPO / "crates"]
 
 # ⛔ 绝不用 `rg -E`（本机静默返回 0，见 AGENTS.md §4.2）；一律 `rg --no-config`。

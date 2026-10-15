@@ -83,7 +83,7 @@ jobs:
         run: |
           # 版本错配 ⇒ 基线失效 ⇒ 门形同虚设。必须在**扫描之前**验，
           # 否则等于用错版本的规则集去比对基线，结论没有意义。
-          if ! bash scripts/check-gitleaks-version.sh --strict; then
+          if ! bash plugins/scripts/check-gitleaks-version.sh --strict; then
             echo "::error::gitleaks 版本与基线不匹配 —— 基线由特定版本的规则集生成"
             exit 1
           fi
