@@ -95,6 +95,7 @@ pub use plugins::{
     nt_identity_set, nt_suite_select, nt_policy_sequence, nt_coverage_matrix,
     nt_op_state, nt_dashboard_cards, nt_seed_ledger, nt_tool_runner,
     nt_task_queue, nt_threshold_calibrate,
+    nt_runbook, nt_geom3, nt_shared_context,
 };
 
 #[cfg(test)]

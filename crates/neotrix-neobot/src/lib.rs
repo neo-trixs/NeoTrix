@@ -128,6 +128,10 @@ pub mod nt_attention;
 
 /// N6.1 P1：provider 额度**只读**探针（只存原始头，不解析不回填）。
 pub mod nt_quota_probe;
+/// 恢复日志表（durable 落盘宿主）：op 追加 + 完成标记 + 未重放列表。
+pub mod nt_journal_store;
+/// 知识库只读访问（Obsidian 白名单宿主）：`.md` 清单 + 门控读取，无写 API。
+pub mod nt_obsidian_vault;
 pub mod nt_run_facts;
 pub mod nt_run_trace;
 pub mod nt_secret_scan;

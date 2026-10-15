@@ -11,8 +11,8 @@
 | verb-only shell | ✅ W-5 `nt_shell_verb_only`（`redaction.rs`） |
 | path-modes 三档 | ✅ W-5 `NtPathMode`（`redaction.rs`） |
 | `agentplay/v1` session-map schema | ✅ 已接线 `nt_session_map`（四表 JSON 构建；转录解析侧仍 intake，见下行） |
-| 增量重建 + 20k cap | 📋 intake（待增量管线；方向：`nt_memory_cortex_sync::export_delta` 侧） |
-| radial-map + timeline viewer | 📋 intake（待 TUI 图面；方向：`nt_tui_app`） |
+| 增量重建 + 20k cap | ✅ 部分接线：`nt_batch_ranges` 分批＋`admit` 水位门（`nt_incremental_index`）；管线驱动循环仍 intake |
+| radial-map + timeline viewer | ✅ 部分接线：`nt_radial_layout`（均角布局＋分桶＋ASCII 画布）；TUI 渲染循环仍 intake |
 | per-agent parsers→spans→builder | ◐ 已有（`nt-neocode-rules::turns_from_jsonl`＋`parse_line`＋转录校验，文件枚举在 `nt_neocode migrate`） |
 | materialize 只读 SQLite decode | ◐ 已有方向（只读查询范式本仓已有） |
 | 脱敏契约（禁 prompt/tool-IO/command-args） | ◐ 已有方向（NTS-C09 + `redact` 全族） |
@@ -26,7 +26,7 @@
 | `.enforce-off` 降级开关 | ✅ 重构接线（fail-open 原物永不取；技术逻辑重构为 fail-closed `nt_enforce_mode`：无 Off 档＋理由＋TTL＋到期回弹＋审计条目） |
 | hunt-core spine + per-vuln skills | 📋 intake（待 skill 网 playbook 体裁；方向：skill 索引） |
 | hooks 四件套 | 📋 intake（方向已钉但不可直连：`nt_hook_rules` 在 neotrix-core 而门在 neobot crate，`neotrix-core→neobot` 依赖方向下反向引用成环；交换格式归位，执行权留门） |
-| campaign/next_move/playbook/chains | 📋 intake（待战役编排 ADR） |
+| campaign/next_move/playbook/chains | ✅ 部分接线：`nt_runbook_tick`（认领→发射→结单）＋`nt_campaign`（deadend/next）＋`nt_playbook`（阶段）；跨目标调度仍 intake |
 | state 五文件（state/loot/Killchain/Approach/Deadends） | 📋 intake（Deadends 抗重做方向：`orchestrator.tick` observations） |
 | check-leaks.sh 客户数据边界 | ◐ 已有方向（`redact` + PROTECTED_NAMESPACES） |
 | FIND schema + typed-evidence gate | ◐ 已有方向（`WriteGuardEvidence` + 审计闭环） |
@@ -36,7 +36,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| WorkSpace 隔离记忆 | ✅ 部分接线：`scoped_join` 越狱防护落 `neobot nt_agent_home.rs`（相对路径＋词法 `..` 核算，越狱/绝对拒；home 3 passed）；多项目隔离语义仍 intake |
+| WorkSpace 隔离记忆 | ✅ 部分接线：`scoped_join` 越狱防护（home 3 passed）＋`nt_workspace`（作用域键＋隔离检查＋配额 `NtWsQuota` 永不超扣）；多项目配额持久化仍 intake |
 | White-box Memory（可审计四步 + 回滚） | ◐ 已有方向（`nt_memory_snapshot` + write_guard 证据链） |
 | Dream Mode 闲时 consolidate | ◐ 已有方向（`evolution_harness`/transcendent，layer-map 实测消费 12 处） |
 | 难度路由（旗舰 plan + 轻量 exec） | ◐ 已有方向（`estimate_task_difficulty_with_budget`，`attention_head.rs:503`） |
@@ -66,7 +66,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| 三壳路由 / seed-to-SQLite harness / 7 engine viz | 📋 intake（演示 harness 范式，待 dashboard 立项） |
+| 三壳路由 / seed-to-SQLite harness / 7 engine viz | ✅ 部分接线：`nt_dashboard_cards`（阈值卡片）＋`nt_seed_ledger`（播种幂等）；数据源/渲染仍 intake |
 | Aim trace+credit 台账 | ◐ 已有方向（dispatcher credit 归因链 `:758-805`） |
 | 公开营销抓取边界 | ◐ 已有方向（合规边界已有） |
 
@@ -75,7 +75,7 @@
 | 机制 | 判定 |
 |---|---|
 | blast-radius + 缺失联改指令 | ✅ 已接线 `nt_blast_radius`（边表闭包＋缺失联改＋记忆图适配 `nt_blast_memory`，`composes_from` 声明；blast 3 passed） |
-| 53 确定性健康探测 + fix-first 队列 | 📋 intake（待健康门立项；禁裸抄 53 条，先校准阈值，6.5.1 教训） |
+| 53 确定性健康探测 + fix-first 队列 | ✅ 部分接线：`nt_threshold_calibrate`（分位＋有序校验）＋`nt_health_probes`（机制＋3 探针＋队列）；53 全表＋实测数据仍 intake |
 | distill 噪声压缩 | ◐ 已有方向（`nt_output_distill` + `token_count` 口径，6.5.3 已认领） |
 | 任务形 MCP（10 工具，图/风险零 LLM） | 📋 intake（`run_mcp_server` 为 stub（`entry/consciousness.rs:306-309` 自述未实现）→ 运行时缺失为实证；传输校验 `nt_jsonrpc` 已接） |
 | layers 七文档 + SARIF/patch-cov 门 | 📋 intake（待文档-门联动） |
@@ -88,7 +88,7 @@
 |---|---|
 | propose→approve 记忆 | ◐ 已有（`RequiresApproval` + `Hold{scope}` + 证据/审计闭环，`write_guard` 全套） |
 | checkpoint + SQLite resume | ◐ 已有方向（内存语义 `nt_checkpoint`＋`nt_resume_journal`；持久委托 `neobot nt_handoff` 契约＋attempts＋重启恢复已活；SQLite 表待排期） |
-| delegate/delegate_background | 📋 intake（待子代理编排面） |
+| delegate/delegate_background | ✅ 部分接线：`nt_runbook_tick`（认领→发射→结单/超时）；worker 真执行仍 intake |
 | skill 名注入 + read_skill 懒加载 | ◐ 已有方向（`skill_loader::resolve_skill_name`＋index mtime 缓存已活；真懒读执行待引擎） |
 | Obsidian 白名单 R/O + 行引用 | ✅ 已接线 `read_scoped_text`（`scoped_join` 越狱检查＋文件只读；白名单判定 `nt_workspace::allow_prefix`；home 4 passed） |
 | 单用户本地优先 / archive-delete 语义 | ◐ 已有方向（本地优先是既有立场） |
@@ -158,7 +158,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| 装饰模型 + regen / prompt-ref 世界坐标 / snapshot + repair-loop（失败计算≠通过） | 📋 intake（一句话：世界几何管线不存在；repair-loop 哲学（失败≠通过）已为 `NtEvalLoop` 空评估/误校准处理同构，属强确认） |
+| 装饰模型 + regen / prompt-ref 世界坐标 / snapshot + repair-loop（失败计算≠通过） | ✅ 部分接线：`nt_geom3`（平移/缩放/Z 旋转＋点应用＋包围盒变换）＋`nt_cad_handoff`（交接校验）；B-rep 内核仍 intake；repair-loop 哲学已为 `NtEvalLoop` 同构确认 |
 | 12 skills 表 / DFM/DfAM / gcode/dxf/urdf | 📋 intake（待物理模型域立项） |
 
 ## 17 awesome-tree-sitter（LICENSE-UNVERIFIED）
@@ -180,14 +180,14 @@
 | 评审来源标记（独立才可引用） | ✅ W-1 `EvalJudge`（已接线） |
 | 5 支柱权重 + 60% 封顶 | ✅ 已裁决 NO-GO（`ADR-eval-total-score`，待支柱分生产者） |
 | seeded-defect mock（门自证能红） | ◐ 已有（本仓红绿门纪律 + P0 门规同构，强确认） |
-| dry-run 报价 / 双角色 / suite 分级 | ✅ 部分接线：`preview_turn` dry-run 预检落 `neobot nt_budget.rs`（同口径、不建行不消费、无行不报价；预算 10 passed）；双角色/suite 分级仍 intake |
-| Policy Lab 有害序列组合 | 📋 intake（待红队夹具面） |
+| dry-run 报价 / 双角色 / suite 分级 | ✅ 部分接线：`preview_turn`＋`nt_cost_estimate`＋`nt_suite_select`（分级选取）；评估执行＋双角色仍 intake |
+| Policy Lab 有害序列组合 | ✅ 部分接线：`nt_sequence_scan`（禁止对）＋`nt_shortest_harmful`（BFS 最短性构造证明）；夹具面仍 intake |
 
 ## 20 redteam-bofs（按项许可；进攻仓，防御视角）
 
 | 机制 | 判定 |
 |---|---|
-| 26 BOF 枚举面清单 | ✅ 表已接线 `nt_bof_surface`（26 项全收录）；覆盖对账动作 📋 intake（待 shield 检测排期） |
+| 26 BOF 枚举面清单 | ✅ 表已接线 `nt_bof_surface`（26 项全收录）＋`nt_coverage_matrix`（缺口面＋覆盖率）；排期仍 intake |
 | entry.c + beacon.h 规约 / 三 C2 胶 / sync 模式 / USAGE 文档体裁 | 📋 参考（工具链模式，非我方技术栈） |
 
 ## 汇总
@@ -223,6 +223,13 @@
   `nt_task_queue`（入队＋认领＋超时回队）/ `nt_threshold_calibrate`（分位＋有序校验）/
   `shield/bola-check`（防御验证清单，OWASP API1 钉死）＋ index 登记（62→63 skills）；
   另 4 强化：incremental 分批区间、radial ASCII 画布、contract bundle/manifest、hook 事件闭集、http noise 初筛、tdd Bug Flow（见 W-25～W-27 补齐批落位）。
+- ✅ W-51～W-58（`register_all` 68→71＋neobot 2 宿主＋4 强化）：`nt_runbook`（认领→发射→结单执行闭环）/
+  `nt_geom3`（平移/缩放/Z 旋转＋包围盒变换）/ `nt_shared_context`（交换格式＋JSON 转义）/
+  `nt_policy_sequence` 增最短有害路径、`nt_workspace` 增配额永不超扣、
+  `nt_journal_store`（neobot SQLite 恢复表）、`nt_obsidian_vault`（neobot 白名单只读）。
+- ◐ 已有方向（强确认，零动作）：20 条
+- 📋 intake（约 20 条，原因分类见 §原因分析）
+- 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）
 - ◐ 已有方向（强确认，零动作）：17 条
 - 📋 intake（约 35 条，原因分类见 §原因分析）
 - 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）
