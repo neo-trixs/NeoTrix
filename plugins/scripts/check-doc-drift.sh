@@ -206,6 +206,14 @@ for d in $ROOTDOCS; do
   #       「是否 URL 内部」是**结构判据**，不依赖外部清单。
   rg -o 'https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.url" || true
+  # ⛔ 2026-10-15 修（第七处）：**裸域名 URL**（无 scheme）同样内部含路径。
+  #    实测他窗 2026-10-15 新台账写 `` `code.claude.com/docs/en/hooks` ``
+  #    —— 没有 `https://`，故上面那条收不到 ⇒ 抽出 `docs/en/hooks` 判死。
+  #    判据（结构式，非域名白名单）：`<label>.<tld>/<至少一段路径>` 且
+  #    首个 label 不是仓库根名（docs/crates/plugins/skills/…）。
+  rg -o '\b[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
+    | grep -v -E '^(docs|scripts|crates|skills|plugins|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.github|\.githooks)/' \
+    | sort -u >> "$LINKTMP.url" || true
   rg -o '\b(plugins|docs|scripts|crates|skills|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.githooks|\.github)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.raw" || true
 done
