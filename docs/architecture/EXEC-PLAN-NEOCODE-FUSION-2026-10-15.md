@@ -154,7 +154,7 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 - L15 意图路由需 crossterm 类型，放纯 crate 即跨域错位 → 归 W3（tui_app 链）。
 - 他窗真源文档漂移（已修，见下条）：`NEOCLI-MASTER-TASKLIST-2026-10-13.md` 的 `nt-neocli-rules/nt_neocli_*` 路径随改名失效（`d538588fe`）——2026-10-15 已批量校准＋附 §6（N3/N2 状态同步更新）。
 - bin 门 2026-10-15 复核绿：`cargo test -p neotrix --bin neocode` **28 passed / 0 failed**（旧"19"系他窗新增测试致差；含 `doctor_never_fails_closed_loop`，佐证 N3 四维在位）。W3 门开（bin 绿＋三文件内容干净），TTY 真机位仍待架。
-- A 流（CX-X2/P-OSC11/P-PICKER，11 新单测）2026-10-15 主会话接管收尾：bin **39 passed**（28＋11）＋双探针（未知值默认放行红／COLORFGBG 反转红，已还原）✅；**提交挂起**：同文件 index 躺着他窗 `at_stopping_point` 19 行已暂存货，`--only` 取工作树会夹带 ⇒ 等其上岸后干净提交；工作树全量备份在 `/tmp/a_bin_work_backup.patch`（424+/11−，防清扫）。
+- A 流（CX-X2/P-OSC11/P-PICKER，11 新单测）2026-10-15 主会话接管收尾：bin **39 passed**（28＋11）＋双探针（未知值默认放行红／COLORFGBG 反转红，已还原）✅；提交 `6b179a36d`（1 文件 405+/7−，零外来）；landed 认证 39 绿 ✅。另记事故：中途一次 `amend` 卷入他窗 41 已暂存文件（`a5e4e64a1`，内容逐字节系其自有快照，工作树未动；未回滚——动分支/index 代价更大）；新判据：无 pathspec 的 amend 取整个共享 index，共享树下禁 amend。
 
 ## §6 W3 接线 backlog（2026-10-15 代码审计派生；消费矩阵全仓实测）
 
