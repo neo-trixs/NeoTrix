@@ -117,8 +117,8 @@ pub use nt_neocode_migrate::{
 /// C1 通知路由（CLI/OSC/hooks 三来路的形状 + 路由档位）。
 pub use nt_neocode_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
 pub use nt_neocode_permission::{
-    can_act, evaluate, gate_write, needs_approval, path_in_workspace, Approval, AskScope, Decision,
-    Filesystem, Policy, Preset, Risk, ToolCall,
+    can_act, evaluate, gate_write, needs_approval, path_in_workspace, preset_for, Approval, AskScope,
+    ApprovalPolicy, Decision, Filesystem, Policy, Preset, Risk, Sandbox, ToolCall,
 };
 pub use nt_neocode_replay::{
     coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,

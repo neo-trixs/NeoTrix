@@ -297,6 +297,96 @@ pub fn evaluate(call: &ToolCall<'_>, policy: &Policy<'_>) -> Option<Decision> {
     None
 }
 
+/// 沙箱模式（CX-X1：Codex `sandbox_mode`，技术边界——代码**能**做什么）。
+///
+/// 与审批相互正交：沙箱管"能不能"，审批管"问不问"（trust 定审批**不定**沙箱）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sandbox {
+    /// 只读：实现/改动一律走审批外——规划、评审陌生代码。
+    ReadOnly,
+    /// 工作区可写（`[sandbox_workspace_write] network_access` 另钮；
+    /// writable roots 另配）。Landlock 级强制是真边界，词法检查不是。
+    WorkspaceWrite,
+    /// 全开：终端信任模型。仅隔离实验＋`Never` 配对使用。
+    DangerFullAccess,
+}
+
+impl Sandbox {
+    /// `-s/--sandbox` 映射。未知 ⇒ `None`（fail-closed，不猜）。
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "read-only" | "readonly" | "read_only" => Some(Sandbox::ReadOnly),
+            "workspace-write" | "workspace_write" => Some(Sandbox::WorkspaceWrite),
+            "danger-full-access" | "danger_full_access" => Some(Sandbox::DangerFullAccess),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Sandbox::ReadOnly => "read-only",
+            Sandbox::WorkspaceWrite => "workspace-write",
+            Sandbox::DangerFullAccess => "danger-full-access",
+        }
+    }
+}
+
+/// 审批策略（CX-X1：Codex `approval_policy`，问询边界——何时停下问人）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApprovalPolicy {
+    /// 不可信即问（规划/评审默认）。
+    Untrusted,
+    /// 按需问（Auto 预设；本仓 Standard 同律：越界/联网才问）。
+    OnRequest,
+    /// 失败才问（CI 常用）。
+    OnFailure,
+    /// 永不问（headless 下 ask→deny，见 CX-X2；无静默放行）。
+    Never,
+}
+
+impl ApprovalPolicy {
+    /// `-a/--ask-for-approval` 映射。未知 ⇒ `None`（fail-closed）。
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "untrusted" => Some(ApprovalPolicy::Untrusted),
+            "on-request" | "on_request" => Some(ApprovalPolicy::OnRequest),
+            "on-failure" | "on_failure" => Some(ApprovalPolicy::OnFailure),
+            "never" => Some(ApprovalPolicy::Never),
+            _ => None,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ApprovalPolicy::Untrusted => "untrusted",
+            ApprovalPolicy::OnRequest => "on-request",
+            ApprovalPolicy::OnFailure => "on-failure",
+            ApprovalPolicy::Never => "never",
+        }
+    }
+}
+
+/// Auto 预设（Codex 三预设之首）：工作区内自动，越界/联网才问。
+pub fn auto_preset() -> (Sandbox, ApprovalPolicy) {
+    (Sandbox::WorkspaceWrite, ApprovalPolicy::OnRequest)
+}
+
+/// 矩阵→既有三档预设（CX-X4 安全组合表同源）。
+///
+/// - `ReadOnly` ＋任意 ⇒ `Plan`（只读提议）；
+/// - `WorkspaceWrite` ＋任意 ⇒ `Standard`；
+/// - `DangerFullAccess`＋`Never` ⇒ `FullAccess`；
+/// - `DangerFullAccess` 配其他 ⇒ `None`（fail-closed：全开而犹问是自相矛盾的配置，
+///   必须显式改到 `Never`，不许静默按 `FullAccess` 跑）。
+pub fn preset_for(sandbox: Sandbox, policy: ApprovalPolicy) -> Option<Preset> {
+    match (sandbox, policy) {
+        (Sandbox::ReadOnly, _) => Some(Preset::Plan),
+        (Sandbox::WorkspaceWrite, _) => Some(Preset::Standard),
+        (Sandbox::DangerFullAccess, ApprovalPolicy::Never) => Some(Preset::FullAccess),
+        (Sandbox::DangerFullAccess, _) => None,
+    }
+}
+
 // ============================================================================
 // 测试
 // ============================================================================
@@ -541,5 +631,68 @@ mod tests {
         assert!(!Decision::Allow.hidden_from_model());
         assert!(!Decision::Ask(AskScope::Once).hidden_from_model());
         assert!(!Decision::Ask(AskScope::Session).hidden_from_model());
+    }
+
+    // ── 沙箱×审批矩阵（CX-X1） ────────────────────────────────────────
+
+    #[test]
+    fn sandbox_parse_keys_roundtrip() {
+        assert_eq!(Sandbox::parse("workspace-write"), Some(Sandbox::WorkspaceWrite));
+        assert_eq!(Sandbox::parse("READ-ONLY"), Some(Sandbox::ReadOnly));
+        assert_eq!(
+            Sandbox::parse("danger_full_access"),
+            Some(Sandbox::DangerFullAccess)
+        );
+        assert_eq!(Sandbox::parse("ultra"), None);
+        assert_eq!(Sandbox::WorkspaceWrite.key(), "workspace-write");
+    }
+
+    #[test]
+    fn approval_policy_parse_keys_roundtrip() {
+        assert_eq!(
+            ApprovalPolicy::parse("on-request"),
+            Some(ApprovalPolicy::OnRequest)
+        );
+        assert_eq!(
+            ApprovalPolicy::parse("on_failure"),
+            Some(ApprovalPolicy::OnFailure)
+        );
+        assert_eq!(ApprovalPolicy::parse("never"), Some(ApprovalPolicy::Never));
+        assert_eq!(ApprovalPolicy::parse("sometimes"), None);
+    }
+
+    #[test]
+    fn auto_preset_is_workspace_write_on_request() {
+        // ★ Auto 预设：工作区内自动，越界/联网才问
+        assert_eq!(
+            auto_preset(),
+            (Sandbox::WorkspaceWrite, ApprovalPolicy::OnRequest)
+        );
+        assert_eq!(
+            preset_for(Sandbox::WorkspaceWrite, ApprovalPolicy::OnRequest),
+            Some(Preset::Standard)
+        );
+    }
+
+    #[test]
+    fn matrix_maps_all_twelve_cells() {
+        use ApprovalPolicy as A;
+        use Sandbox as S;
+        // read-only 行：一律 Plan
+        for a in [A::Untrusted, A::OnRequest, A::OnFailure, A::Never] {
+            assert_eq!(preset_for(S::ReadOnly, a), Some(Preset::Plan));
+        }
+        // workspace-write 行：一律 Standard
+        for a in [A::Untrusted, A::OnRequest, A::OnFailure, A::Never] {
+            assert_eq!(preset_for(S::WorkspaceWrite, a), Some(Preset::Standard));
+        }
+        // danger 行：只有 +Never 落 FullAccess，其余 ⇒ None（自相矛盾不猜）
+        assert_eq!(
+            preset_for(S::DangerFullAccess, A::Never),
+            Some(Preset::FullAccess)
+        );
+        for a in [A::Untrusted, A::OnRequest, A::OnFailure] {
+            assert_eq!(preset_for(S::DangerFullAccess, a), None);
+        }
     }
 }
