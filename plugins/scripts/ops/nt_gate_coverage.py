@@ -76,6 +76,7 @@ EXEMPT = {
 # ── ② 需要参数 ⇒ 是工具，**不是** CI 阻断项 ──
     'mutation-check': '工具：命令形态是 `nt_mutation_check.py --audit <FILE.rs>`，⭐⭐ **需逐文件传参** ⇒ 无法无参运行 ⇒ 不适合做 CI 阻断',
     'nt-absorb-denylist': '工具：命令形态是 `nt_absorb_denylist.py <清单文件|->`，⭐⭐ **需传清单** ⇒ 同上',
+    'capability-gate': '工具（2026-10-15 登记）：`check-capability-scripts.sh` 无参 exit 2（"无待判文件"，须传文件或 --changed）⇒ 无法无参运行 ⇒ 与上两条同类。`--selftest` 自证有效（1 活过＋3 死红＋零残留）；`--changed` 在树脏时判他窗 WIP 红，故不接 CI（接了即把他人中间态变成全窗红）。改判条件：支持无参全量形态且树干净时 exit 0。',
 
     # ── ③ ⭐⭐ 隐式依赖未声明 —— ⭐⭐ **已于 2026-10-04 清零** ──
     # ⭐⭐⭐ 原来这里有 9 条 `UNDECLARED_DEP` 豁免（9 道 playwright UI 门）。
