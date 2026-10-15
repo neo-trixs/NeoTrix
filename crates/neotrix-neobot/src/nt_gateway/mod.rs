@@ -1113,11 +1113,10 @@ fn turn_input(
         .unwrap_or("desktop")
         .to_owned();
     // T-R4b-3：per-turn 跳上限（可选；缺省/非法都回 None = env 口径）。
-    // 钳制 1..7200 在 RunContext 消费端同界执行（两侧同口径，防漂）。
-    let hop = body
-        .get("hop_timeout_secs")
-        .and_then(|v| v.as_u64())
-        .filter(|secs| *secs >= 1 && *secs <= 7200);
+    // 钳制口径下沉 lib（`clamp_hop_override`）——bin 与门同源，防两处漂移。
+    let hop = crate::nt_turn_assist::clamp_hop_override(
+        body.get("hop_timeout_secs").and_then(|v| v.as_u64()),
+    );
     Ok((text, title, model, actor, hop))
 }
 

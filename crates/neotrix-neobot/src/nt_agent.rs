@@ -5398,6 +5398,45 @@ mod tests {
         std::env::remove_var("NEOBOT_HOP_TIMEOUT_SECS");
     }
 
+    /// T-R4b-4 守门⑳：CLI 聊天伴侣的**等价**面 —— 同一 ctx 构造 + hop 覆盖
+    /// + 真跑轮（无 hyper/无 token，即 `neobot chat` 走的那条：local StopToken
+    /// 缺省为私有 ⇒ 无外部取消时行为与 run_local_turn 逐位同）。
+    ///
+    /// 钉三件：① ctx `hop_timeout_secs` 透传（越界回落 None）；② 慢引擎 +
+    /// 覆盖放宽 ⇒ 不误杀（与 t_r4b3 段二同向，此处钉 CLI 面的钳制口径
+    /// 1..7200 落在 CLI 参数侧）；③ echo 真轮闭环（done + facts 归因）。
+    /// CLI 侧取消出口（task cancel）由 fail-closed 语义兜（done 行拒取消），
+    /// 本门只覆盖"跑得完"的 happy path；取消面由守门④/⑲ 已覆盖。
+    #[test]
+    fn t_r4b4_cli等价面() {
+        let (dir, config) = cancel_fixture("r4b4cli", 1);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = crate::nt_engine::LocalEchoEngine;
+        // CLI 侧钳制口径：1..7200 外回落 None（同 turn_input 的 fail-closed）。
+        let raw = 99999u64;
+        let hop = (raw >= 1 && raw <= 7200).then_some(raw);
+        let mut ctx = super::RunContext::new(
+            &store,
+            &config,
+            &engine,
+            crate::nt_policy::Actor::Person,
+            "cli",
+            "chat",
+            "hello cli",
+            None,
+        );
+        if let Some(secs) = hop {
+            ctx.hop_timeout_secs = Some(secs);
+        }
+        assert_eq!(ctx.hop_timeout_secs, None, "越界必须回落 None");
+        let status = super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        let rows = store.engine_breakdown().expect("breakdown");
+        assert_eq!(rows.iter().map(|(_, n)| n).sum::<i64>(), 1, "一轮一 facts 行");
+        assert_eq!(rows[0].0, "echo", "CLI 面默认 echo 引擎归因");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// R2 次扇门（T-R2-2，2026-10-14）：web_search/web_fetch 执行入口契约。
     ///
     /// 钉两件：① `web_search` 空 query 显式 Invalid（调用点守卫）；

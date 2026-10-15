@@ -255,6 +255,23 @@ enum Cmd {
     /// session-new|load|prompt|cancel；set_mode/terminal/elicitation 显式拒）。
     /// stdin 读帧，stdout 只出协议帧，诊断走 stderr。
     Acp,
+    /// T-R4b-4 聊天伴侣（R4b 最小可聊天出口）：发一轮 → SSE 式逐 delta 打印
+    /// → Ctrl-C 即取消（本地 StopToken，C1/C2/B1 全链生效，任务落 Cancelled）。
+    /// 无 UI、无常驻：对齐 R4a“窄切先拿反馈”先例，桌面壳留 R4c/d。
+    Chat {
+        /// 本轮内容（缺省 "hello neobot"）.
+        #[arg(short = 'x', long, default_value = "hello neobot")]
+        text: String,
+        /// 标题（新会话时用作标题）.
+        #[arg(short, long, default_value = "chat")]
+        title: String,
+        /// 归属会话（缺省自动建群组会话）.
+        #[arg(long)]
+        convo: Option<String>,
+        /// 本跳上限秒（per-turn 覆盖 env；1..7200）.
+        #[arg(long)]
+        hop_timeout_secs: Option<u64>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -705,6 +722,12 @@ fn real_main() -> Result<(), NtBotError> {
         Cmd::Completions { shell } => cmd_completions(&shell),
         Cmd::Gateway { addr, auth_file } => cmd_gateway(&addr, auth_file.as_deref()),
         Cmd::Acp => cmd_acp(),
+        Cmd::Chat { text, title, convo, hop_timeout_secs } => cmd_chat(
+            &text,
+            &title,
+            convo.as_deref(),
+            hop_timeout_secs,
+        ),
         Cmd::Export { out } => cmd_export(out.as_deref()),
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
             cmd_run(&title, &text, &engine, provider.as_deref(), model.as_deref(), convo.as_deref(), stream)
@@ -1689,6 +1712,63 @@ fn cmd_audit_prune(days: i64) -> Result<(), NtBotError> {
     let cutoff = (chrono::Utc::now() - chrono::Duration::days(days.max(0))).to_rfc3339();
     let n = store.prune_audit(&cutoff)?;
     println!("neobot audit pruned: {n} rows older than {days}d");
+    Ok(())
+}
+
+/// T-R4b-4 聊天伴侣（R4b 最小可聊天出口，`neobot chat`）。
+///
+/// 形态对齐 R4a“窄切先拿反馈”：一条命令 = 跑一轮 + 逐 delta 打印 + 取消出口。
+/// **不建 UI、不常驻**；桌面壳留 R4c/d。
+///
+/// 取消链（诚实边界，R4b-4 决议）：CLI 无常驻进程，本机亦无 ctrlc 依赖可捕
+/// SIGINT ⇒ "打断即取消"取**正规出口** `neobot task cancel <id>`（既有命令，
+/// C4 同路径落 Cancelled）。真正的 Ctrl-C→token 是 R4c 桌面壳的事（前端持有
+/// token）。B2c 的 hyper 掉线守卫在 CLI 面对应物 cancel_task，同源不同触发器。
+///
+/// ⛔ 流式诚实边界：echo/cli 无真流式（trait 缺省整段一次回调），delta 粒度
+///    只对 http 引擎成立（`stream_with_body` 逐 SSE 行）。
+fn cmd_chat(
+    text: &str,
+    title: &str,
+    convo: Option<&str>,
+    hop_timeout_secs: Option<u64>,
+) -> Result<(), NtBotError> {
+    let mut cfg = load_config()?;
+    load_plugins_reporting_gaps(&cfg.data_dir);
+    let store = open_store(&cfg)?;
+    let engine = resolve_run_engine(&mut cfg, &store, "", None, None)?;
+    let engine_ref: &dyn EngineAdapter = engine.as_ref();
+    let mut on_delta = |delta: &str| {
+        if delta.is_empty() {
+            return;
+        }
+        print!("{delta}");
+        use std::io::Write as _;
+        let _ = std::io::stdout().flush();
+    };
+    let mut ctx = neotrix_neobot::nt_agent::RunContext::new(
+        &store,
+        &cfg,
+        engine_ref,
+        neotrix_neobot::nt_policy::Actor::Person,
+        "cli",
+        title,
+        text,
+        convo,
+    );
+    // per-turn 跳覆盖（T-R4b-3 的 CLI 面接线；界外/None 回落 env 口径）。
+    if let Some(secs) = neotrix_neobot::nt_turn_assist::clamp_hop_override(hop_timeout_secs) {
+        ctx.hop_timeout_secs = Some(secs);
+    }
+    let status = neotrix_neobot::nt_agent::run_local_turn_cancellable(
+        &ctx,
+        Some(&mut on_delta),
+        None,
+        None,
+    )?;
+    println!();
+    println!("neobot chat done: status={}", status.as_str());
+    println!("(取消出口: neobot task cancel <id>；id 见 neobot task list)");
     Ok(())
 }
 

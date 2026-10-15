@@ -143,6 +143,30 @@ pub fn hop_timeout_secs() -> u64 {
     crate::nt_http_engine::timeout_secs_from_env()
 }
 
+/// T-R4b-3/4 共用的 per-turn 覆盖钳制（1..7200；界外/None 回 `None` = env 口径）。
+///
+/// 下沉为 lib 函数是让 **bin 侧（CLI/网关参数）与门同源**——口径写在 bin 里
+/// 没有单测钩子（2026-10-15 实证：bin 内钳制探针无门可挂，只能诚实下沉）。
+pub fn clamp_hop_override(raw: Option<u64>) -> Option<u64> {
+    raw.filter(|secs| *secs >= 1 && *secs <= 7200)
+}
+
+#[cfg(test)]
+mod hop_override_tests {
+    use super::clamp_hop_override;
+
+    /// 三态：None ⇒ None；界内原样；界外（0/7201）⇒ None（fail-closed 回落）。
+    /// 变异：摘 `filter` ⇒ 界外值被当真值回传，红。
+    #[test]
+    fn clamp_hop_override三态() {
+        assert_eq!(clamp_hop_override(None), None);
+        assert_eq!(clamp_hop_override(Some(1)), Some(1));
+        assert_eq!(clamp_hop_override(Some(7200)), Some(7200));
+        assert_eq!(clamp_hop_override(Some(0)), None);
+        assert_eq!(clamp_hop_override(Some(7201)), None);
+    }
+}
+
 /// 到期打 token 的看门线程（T11）：`limit` 到且 `done` 未置 ⇒ `cancel()`。
 ///
 /// 为什么不用 `run_with_deadline` 包调用点：ACP 的 `emit` 是借用的 `&mut dyn`，
