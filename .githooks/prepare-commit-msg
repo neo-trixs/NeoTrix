@@ -55,9 +55,9 @@ if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
   exit 0
 fi
 
-if [ -f scripts/check-commit-deletions.sh ]; then
+if [ -f plugins/scripts/check-commit-deletions.sh ]; then
   # 显式传消息文件 ⇒ 门读的是**本次**消息（门支持 (a) 号来源）
-  if ! bash scripts/check-commit-deletions.sh "$MSG_FILE"; then
+  if ! bash plugins/scripts/check-commit-deletions.sh "$MSG_FILE"; then
     exit 1
   fi
 fi
