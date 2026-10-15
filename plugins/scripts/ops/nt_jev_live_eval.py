@@ -232,17 +232,23 @@ def selftest():
     # 标答是 account: Login —— 靠理解而非词面 ⇒ 判分器必然退化。
     r_no = evaluate([(q, a, u, opts, 0)], "u")
     assert r_no["degenerate"] == 1 and r_no["acc"] == 1.0 / 3.0, r_no
-    # **CJK 失明**（实测发现，锁死）：keywords() 按空白/标点切分，
-    # 中文整句只成 1 个 token ⇒ 候选与上下文永不相交 ⇒ 词法判分对中文近乎无效。
-    assert len(keywords("我的支付一直失败收不到验证码")) == 1, keywords("我的支付一直失败")
+    # **CJK 失明已解除**（2026-10-15 重测更新，旧结论保留作历史）：
+    # 旧：`nt_keywords` 中文整句只成 1 token ⇒ 候选与上下文永不相交（锁死）。
+    # 新：同二进制（`target/debug/nt_keywords`，`nt_keywords.rs` HEAD 干净）
+    #   对同一句子返回 14 token，含 `支付`/`验证` 等实词 ⇒ 候选“支付网关”
+    #   经 `支付` 相交被正确选中（degenerate=0, acc=1.0）。
+    # 判据：权威分词以 Rust 二进制为准；本断言锁死**当前**行为，
+    # 二进制再变导致本红 ⇒ 重新裁决（断言错/实现错），不得静默改数。
+    assert len(keywords("我的支付一直失败收不到验证码")) == 14, keywords("我的支付一直失败收不到验证码")
+    assert "支付" in keywords("我的支付一直失败收不到验证码")
     r_cjk = evaluate([("问题", "答案", "我的支付一直失败", ["支付网关", "物流延迟"],
                        0)], "u")
-    assert r_cjk["degenerate"] == 1 and r_cjk["acc"] == 0.5, r_cjk
+    assert r_cjk["degenerate"] == 0 and r_cjk["acc"] == 1.0, r_cjk
     # **无词干还原**（实测发现，锁死）：invoice/invoices、refund/refunds
     # 在集合交集里不相等 ⇒ 纯复数差就让判分器归零。
     assert not ({"invoice"} & {"invoices"}), "若将来加了词干还原，此断言需更新"
     print("selftest ok: parse / prefix-align / 歧义返回 None / 零交集按机会水平 / "
-          "非同分不侥幸 / CJK 失明 / 无词干 —— 均已锁定")
+          "非同分不侥幸 / CJK 有信号且判对 / 无词干 —— 均已锁定")
     return 0
 
 

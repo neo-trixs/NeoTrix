@@ -187,7 +187,6 @@ def mine(db_path, limit, offset):
     con.close()
     return out, skipped
 
-
 def selftest():
     con = sqlite3.connect(":memory:")
     con.execute("CREATE VIRTUAL TABLE nodes_fts USING fts5(title,summary,domain)")
@@ -258,4 +257,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

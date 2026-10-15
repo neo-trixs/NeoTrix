@@ -207,7 +207,6 @@ def audit(path, verbose=True, scan_root=None):
                                          for v, rel, ln in literals],
             "fails": fails, "warns": warns}
 
-
 def selftest():
     def mk(i, dom, conns):
         return {"id": i, "domain": dom, "connections": conns, "content": i,

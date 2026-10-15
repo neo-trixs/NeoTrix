@@ -175,8 +175,9 @@ def main(argv):
     ap.add_argument('--db', default=DB)
     ap.add_argument('--verbose', action='store_true')
     ap.add_argument('cmd', nargs='?', default=None)
+    ap.add_argument('--selftest', action='store_true', help='接缝别名（等价 selftest 位置子命令）')
     args = ap.parse_args(argv[1:])
-    if args.cmd == 'selftest':
+    if args.selftest or args.cmd == 'selftest':
         return selftest(args)
     return analyse(args.db, args.verbose)
 

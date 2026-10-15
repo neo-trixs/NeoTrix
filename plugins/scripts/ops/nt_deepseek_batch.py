@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "playwright",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 """DeepSeek 网页自调用批量蒸馏：DOM 发送 + SSE 响应直读（不爬 DOM）。
 用法：python3 scripts/ops/nt_deepseek_batch.py
 输入：datasets/douyin_woniu/transcripts.jsonl
@@ -41,7 +48,27 @@ def parse_sse(text):
     return "".join(base) + "".join(app)
 
 
+def batch_failed(ok, attempted):
+    """全军覆没判定（纯函数）：有任务且一个没成 ⇒ exit 1；其余（部分成/无任务）⇒ 0。"""
+    return attempted > 0 and ok == 0
+
+
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    # L2 语义：parse_sse 提纯样本 + batch_failed 真值表。
+    sample = 'data: {"o": "APPEND", "v": "你好"}\ndata: {"o": "APPEND", "v": "世界"}\n'
+    assert parse_sse(sample) == "你好世界", parse_sse(sample)
+    assert parse_sse("event: ping\n: keep-alive\n") == ""
+    assert batch_failed(0, 0) is False
+    assert batch_failed(1, 3) is False
+    assert batch_failed(0, 3) is True
+    print("selftest ok: L1 smoke + L2 parse_sse/batch_failed 真值表")
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     vs = [json.loads(l) for l in
           open("%s/transcripts.jsonl" % BASE, encoding="utf-8") if l.strip()]
     done_ids = set()
@@ -54,6 +81,7 @@ def main():
     todo = [(i, c) for i, c in enumerate(chunks)
             if i not in done_ids and (want is None or i in want)]
     print("todo-chunks=", len(todo), flush=True)
+    n_ok = 0
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(
             PROFILE, channel="chrome", headless=True)
@@ -114,14 +142,22 @@ def main():
                 fh.write(json.dumps(
                     {"chunk": ci, "ids": [x["id"] for x in chunk],
                      "answer": answer}, ensure_ascii=False) + "\n")
-                fh.write(json.dumps(
-                    {"chunk": ci, "ids": [x["id"] for x in chunk],
-                     "answer": answer}, ensure_ascii=False) + "\n")
+                # 2026-10-15 去重：同一 chunk 曾写两遍（逐字节相同），下游按
+                # chunk 去重虽无害，但行数翻倍污染计数；删第二遍。
                 fh.flush()
                 print("chunk %d done len=%d" % (ci, len(answer)), flush=True)
+                if len(answer) > 0:
+                    n_ok += 1
                 pg.wait_for_timeout(3000)
+        if batch_failed(n_ok, len(todo)):
+            # 全军覆没（答案全空）即失败——此前恒 exit 0。
+            print("FAIL: 全军覆没（%d chunk 零有效答案）" % len(todo),
+                  file=sys.stderr)
+            return 1
         ctx.close()
 
 
 if __name__ == "__main__":
-    main()
+    # main 的返回值即退出码（此前裸调 main()，return 1 会丢失成 exit 0——
+    # 门绿而行为不变，属“报 PASS 却结构上不可能失败”类，2026-10-15 修）。
+    sys.exit(main())

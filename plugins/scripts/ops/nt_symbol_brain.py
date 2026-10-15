@@ -125,7 +125,6 @@ def hexagram_char(wen):
 def resonance(b1, b2):
     return 6 - bin(b1 ^ b2).count("1")
 
-
 def selftest():
     assert len(HEX64) == 64
     assert {b for _, _, b, _, _ in HEX64} == set(range(64)), "全值域覆盖"
@@ -302,4 +301,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

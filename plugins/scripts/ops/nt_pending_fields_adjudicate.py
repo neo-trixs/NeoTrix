@@ -172,7 +172,7 @@ def classify_use(text: str) -> str:
 
 
 def collect_uses(fname: str, decl_path: str) -> list[FieldUse]:
-    """收集该字段在全仓的用法。
+    r"""收集该字段在全仓的用法。
 
     # ⛔⛔ **第一版这个函数产出了大量假阳性**，实测暴露的问题：
     #   字段名 `debug` 命中了 `#[derive(Debug, Clone)]`；
@@ -258,14 +258,26 @@ def adjudicate(only_field: str | None = None) -> list[Verdict]:
         out.append(v)
     return out
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--field", default=None)
     ap.add_argument("--only-class", default=None,
                     help="只显示某一类: live-consumer/unwired-spec/test-only/dead-everywhere")
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     vs = adjudicate(args.field)
     if args.only_class:

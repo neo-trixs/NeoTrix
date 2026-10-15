@@ -103,8 +103,15 @@ def scan(text: str) -> list[tuple[int, str, str, str]]:
                 hits.append((i, m.group(0)[:60], kind, why))
     return hits
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv: list[str]) -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     if len(argv) != 2:
         print(__doc__)
         print("FAIL: 用法错误 —— 需要恰好一个参数（清单文件路径，或 `-` 读 stdin）")

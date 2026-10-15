@@ -1322,7 +1322,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ap.add_argument("paths", nargs="*", help="要扫描的目录/文件 (默认 neotrix-core/src crates/*/src)")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
-    ap.add_argument("--self-test", action="store_true", help="跑内联样本自测 (不读仓库)")
+    ap.add_argument("--self-test", "--selftest", action="store_true", help="跑内联样本自测 (不读仓库；--selftest 为接缝别名）")
     ap.add_argument("--level", choices=LEVELS, action="append",
                     help="只显示该级别 (可重复)")
     ap.add_argument("--rule", action="append", help="只显示该检测器 (可重复)")

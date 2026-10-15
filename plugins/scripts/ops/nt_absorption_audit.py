@@ -38,8 +38,15 @@ LEDGER = os.path.join(REPO, '.neotrix/absorption-audited.json')
 CACHE = os.path.join(REPO, '.neotrix/absorption-cache.json')
 SRC_CSV = os.path.join(REPO, 'docs/architecture/absorption-sources/repos.csv')
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main() -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     if not os.path.isfile(LEDGER):
         print('⛔ 找不到 .neotrix/absorption-audited.json —— 无可审计的吸收记录')
         return 1

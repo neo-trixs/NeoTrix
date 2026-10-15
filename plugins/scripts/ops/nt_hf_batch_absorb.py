@@ -320,7 +320,6 @@ def load_existing_contents():
     d = json.load(open(base.COCOONS, encoding="utf-8"))
     return {m["content"] for c in d["cocoons"].values() for m in c["memories"]}
 
-
 def selftest():
     assert len({s[0] for s in SOURCES}) == len(SOURCES), "源重复"
     for ds, lic, dom, mt, conf, combos in SOURCES:

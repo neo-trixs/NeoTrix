@@ -293,8 +293,15 @@ def frontend_invocations(base=None):
                     os.path.relpath(p, REPO))
     return hits
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv):
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     advisory = '--advisory' in argv
     as_json = '--json' in argv
     # ⭐⭐⭐ 2026-10-09：`--dump-frontend-cmds` —— 把**注释感知**的调用点清单

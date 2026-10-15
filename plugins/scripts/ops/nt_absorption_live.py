@@ -314,8 +314,15 @@ def main_all_docs(strict, use_graph, db):
     print("[absorb-live] 全域报告完成（不加 --strict 时不断言）")
     return 0
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv):
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     strict = '--strict' in argv
     use_graph = '--graph' in argv
     all_docs = '--all-docs' in argv

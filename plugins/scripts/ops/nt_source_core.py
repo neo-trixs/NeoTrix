@@ -73,7 +73,6 @@ DEMO_A = ("火要燃须三角具足（P02）；雨水浸柴=水混入燃料，�
           "（P03），三角缺二故不燃；解法唯取干芯重建三角（P04）："
           "劈芯+松脂+架空通风。结论：不是火怕雨，是三角被水拆了。")
 
-
 def selftest():
     assert len(PRINCIPLES) == 14
     assert len({p[0] for p in PRINCIPLES}) == 14
@@ -156,4 +155,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

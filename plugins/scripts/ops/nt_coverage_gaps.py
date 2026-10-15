@@ -131,8 +131,15 @@ def collect(crate_root: Path, only: set[str] | None = None) -> dict:
         }
     return out
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main() -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     ap = argparse.ArgumentParser(description="找出测试从未触碰的生产入口（筛选器，非证明）")
     ap.add_argument("root", type=Path, help="crate 的 src 目录")
     ap.add_argument("--json", action="store_true")

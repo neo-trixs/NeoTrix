@@ -345,8 +345,8 @@ def main() -> int:
     ap.add_argument("--head", type=int, default=200,
                     help="commits to look at (0 = all). default 200")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--self-test", action="store_true",
-                    help="合成夹具上证明两个指标都有判别力（防空转）")
+    ap.add_argument("--self-test", "--selftest", action="store_true",
+                    help="合成夹具上证明两个指标都有判别力（防空转；--selftest 为接缝别名）")
     a = ap.parse_args()
 
     if a.self_test:

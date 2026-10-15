@@ -6,15 +6,15 @@
 输出统一 {ok, output, evidence}。
 
 能力表（持续补）：
-  locate      scripts/ops/nt_locate.py（定点）
-  synth       scripts/ops/nt_skill_synth.py --selftest（技能合成自检）
+  locate      plugins/scripts/ops/nt_locate.py（定点）
+  synth       plugins/scripts/ops/nt_skill_synth.py --selftest（技能合成自检）
   deeproute   models/training/deep_route.py --selftest（路由自检）
   evals       D5 tasks.json 行数 + baseline 分数（尺子健康）
   probe_json  JSON 文件合法性（通用数据门）
 
 用法:
-  python3 scripts/ops/nt_selfcall.py --task "定位 NtSelfIterate 收敛行" --domain code
-  python3 scripts/ops/nt_selfcall.py --selftest
+  python3 plugins/scripts/ops/nt_selfcall.py --task "定位 NtSelfIterate 收敛行" --domain code
+  python3 plugins/scripts/ops/nt_selfcall.py --selftest
 """
 import argparse
 import json
@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(ROOT, "models", "training"))
 from deep_route import route as deep_pick
 
@@ -38,11 +38,11 @@ def run(cmd, timeout=120):
 
 
 CAPABILITIES = {
-    "locate": lambda a: run([sys.executable, "scripts/ops/nt_locate.py",
+    "locate": lambda a: run([sys.executable, "plugins/scripts/ops/nt_locate.py",
                              "--component", a.get("component", ""),
                              "--source-file", a.get("source_file", ""),
                              "--root", "."]),
-    "synth": lambda a: run([sys.executable, "scripts/ops/nt_skill_synth.py", "--selftest"]),
+    "synth": lambda a: run([sys.executable, "plugins/scripts/ops/nt_skill_synth.py", "--selftest"]),
     "deeproute": lambda a: run([sys.executable, "models/training/deep_route.py", "--selftest"]),
     "evals": lambda a: run([sys.executable, "-c",
         "import json;rows=[json.loads(l) for l in open('evals/gaia_mini/tasks.json',encoding=\"utf-8\") if l.strip()];"

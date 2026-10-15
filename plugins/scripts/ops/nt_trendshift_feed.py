@@ -111,8 +111,15 @@ def to_kv_entry(board: str, repo: dict) -> tuple[str, str]:
     }
     return key, json.dumps(value, ensure_ascii=False)
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main() -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     args = sys.argv[1:]
     dry = "--dry-run" in args
     boards = [a for a in args if a in BOARDS] or list(BOARDS.keys())

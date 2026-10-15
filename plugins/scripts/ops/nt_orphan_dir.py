@@ -175,13 +175,25 @@ def load_baseline() -> set[str]:
         return set()
     return {ln.strip() for ln in _read(BASELINE).splitlines() if ln.strip() and not ln.startswith("#")}
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="检测未挂载的源码目录")
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("--strict", action="store_true", help="有新增孤儿则非零")
     ap.add_argument("--write-baseline", action="store_true", help="重建基线后退出")
     ap.add_argument("--root", default=ROOT)
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     orphans = find_orphans(args.root)
     if args.write_baseline:

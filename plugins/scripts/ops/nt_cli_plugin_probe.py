@@ -547,15 +547,22 @@ def plugins_dir() -> str:
     return os.path.join(os.environ.get("HOME", ""),
                         ".config", "neotrix", "plugins")
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main() -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     ap = argparse.ArgumentParser(
         description="外部 CLI descriptor 探活门（判据真源 = "
                     "external_cli_plugins.rs 的 struct 定义）")
     ap.add_argument("--strict", action="store_true", help="任一失败 exit 1")
     ap.add_argument("--list", action="store_true", help="只列不探活，恒 0")
-    ap.add_argument("--self-test", action="store_true",
-                    help="注入式负向测试（唯一有写面的形态）")
+    ap.add_argument("--self-test", "--selftest", action="store_true",
+                    help="注入式负向测试（唯一有写面的形态；--selftest 为 ADR 接缝别名）")
     a = ap.parse_args()
 
     truth, why = extract_truth()

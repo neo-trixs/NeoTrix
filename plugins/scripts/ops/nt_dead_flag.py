@@ -234,9 +234,18 @@ def load_baseline(path: Path):
         names.add(line.split("|")[0].strip())
     return names
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="检出「声明了默认值却从未被读取」的配置开关")
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("--root", default=".")
     ap.add_argument("--strict", action="store_true", help="对基线外新增非零")
     ap.add_argument("--audit", action="store_true", help="打印读点计数与样例位置")
@@ -245,6 +254,9 @@ def main() -> int:
         help="bool=布尔开关（默认）；numeric=*Config 的数值字段（子系统是否被调度）",
     )
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     root = Path(args.root).resolve()
     if not (root / "neotrix-core").exists() and not (root / "crates").exists():

@@ -51,7 +51,6 @@ VALID_TYPES = {"Fact", "Pattern", "Causal", "Contradiction",
 FAMILY_ANCHOR = re.compile(r"^\[family\]\s+(\S+)")
 RUBRIC_FAMILY = re.compile(r"（族=(\S+)\s")
 
-
 def selftest():
     assert FAMILY_ANCHOR.match("[family] accounting_audit_tax —— MiMo general 域").group(1) \
         == "accounting_audit_tax"

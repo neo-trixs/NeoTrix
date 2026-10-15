@@ -86,7 +86,6 @@ def fetch_one(env_id, dest, force=False):
             time.sleep(0.6 * (k + 1))
     return ("fail", env_id, last)
 
-
 def selftest():
     assert WORKERS <= 16, "别把 HF 打挂"
     assert RESOLVE.endswith("resolve/main")

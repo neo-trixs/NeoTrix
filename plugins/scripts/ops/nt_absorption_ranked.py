@@ -208,9 +208,18 @@ def emit_signals(candidates: list[str], token: str | None, window_days: int) -> 
         signals.append(sig)
     return {"signals": signals, "errors": errors}
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="外部吸收候选源多因子排序")
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("candidates", nargs="?", help="含 URL 的文件；缺省读 stdin")
     ap.add_argument("--top", type=int, default=10, help="输出前 N 名（默认 10）")
     ap.add_argument("--window-days", type=int, default=30, help="观测窗口天数（默认 30）")
@@ -220,6 +229,9 @@ def main(argv: list[str]) -> int:
                     help="声明已核实的源（可重复），其 verified=true")
     ap.add_argument("--explain", action="store_true", help="打印分项")
     args = ap.parse_args(argv)
+    if args.selftest:
+        selftest()
+        return 0
 
     if args.signals_only:
         raw = open(args.signals_only, encoding="utf-8").read()

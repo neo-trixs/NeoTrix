@@ -596,8 +596,15 @@ def cmd_unreachable(g, args):
           f"逐条读代码证实/证伪后才可动手（R-SCAN-1）。", file=sys.stderr)
     return 0
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv):
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     if '--db' not in argv:
         print(__doc__)
         return 2

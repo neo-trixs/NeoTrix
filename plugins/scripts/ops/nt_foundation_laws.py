@@ -1657,7 +1657,6 @@ DEMO5_USES = ["P160", "P161", "P48"]
 DEMO5_A = ("我思立主体（P160），梦蝶泯主客（P161），缘起破主体执（P48）："
            "觉知流无自性而有用。落未济，脑永未完成。")
 
-
 def selftest():
     assert len(LAWS) == 28 and len({p[0] for p in LAWS}) == 28
     assert all(len(p[1]) <= 60 for p in LAWS), "定律超60字"
@@ -2179,4 +2178,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

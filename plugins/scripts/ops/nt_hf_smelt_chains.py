@@ -212,7 +212,6 @@ def _selftest_signature_drift():
     assert not bad, "read_base 签名漂移:\n  " + "\n  ".join(bad)
     return True
 
-
 def selftest():
     assert len(HF_CLUSTERS) == 9 and len(BRAIN_CLUSTERS) == 5 and len(FUSIONS) == 5
     items = [{"url": "hf-dataset://o/n#row0"}, {"url": "hf-dataset://o/n#row1"},
@@ -363,4 +362,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -133,7 +133,6 @@ def push_live(lines):
             fh.write(ln + "\n")
     return len(new), len(existing), backed
 
-
 def selftest():
     m = {"messages": [{"role": "user", "content": "hi"},
                       {"role": "assistant", "content": "hello"}]}
@@ -174,4 +173,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -13,8 +13,8 @@
 
 用法:
   python3 scripts/ops/nt_locate.py --selector ".sidebar > button.primary" --root .
-  python3 scripts/ops/nt_locate.py --component CrystalIterState --source-file handlers_crystal.rs --root .
-  python3 scripts/ops/nt_locate.py --selftest
+  python3 plugins/scripts/ops/nt_locate.py --component RsiCycle --source-file nt_rsi_cycle --root .
+  python3 plugins/scripts/ops/nt_locate.py --selftest
 """
 import argparse
 import json
@@ -256,12 +256,16 @@ def main():
         raise SystemExit(0 if not missing else 1)
 
     if args.selftest:
+        # 锚点（2026-10-15 更新v2）：旧锚 CrystalIterState/handlers_crystal.rs 已随重构
+        # 消失（tree 内零命中）；RsiCycle + 短名 nt_rsi 曾因与 nt_rsi_trend.py 并列 100
+        # 分而翻转（readdir 顺序相关），改用全名 nt_rsi_cycle（100 vs 次名 51）。
+        # 若未来又红 ⇒ 先查锚点是否还在树上（断言错），再查排序（实现错）。
         root = os.getcwd()
-        r = locate(component="CrystalIterState",
-                   source_file="handlers_crystal.rs", root=root)
+        r = locate(component="RsiCycle",
+                   source_file="nt_rsi_cycle", root=root)
         assert r, "selftest: no hits"
         top = r[0]
-        assert top["file"].endswith("handlers_crystal.rs"), top
+        assert top["file"].endswith("nt_rsi_cycle.rs"), top
         assert top["score"] >= 90, top
         print(f"[selftest] OK top={top['file']}:{top['line']} score={top['score']}", flush=True)
         return

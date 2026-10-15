@@ -168,7 +168,6 @@ def cmd_cite(kid, rea_keys, trend_keys):
         print(f"{kid} [{ns}] conf={d.get('confidence')} name={d.get('name')}")
     return 0
 
-
 def selftest():
     """合成数据自验证三层 formatter (不碰 KB; 对标 nt_edit_guard --selftest 惯例)。"""
     r = {"key": "cycle_9", "ts": 9, "kept": True, "transfer": 1.0,

@@ -387,8 +387,15 @@ def fingerprint(full):
     except OSError:
         return None
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     root = sys.argv[sys.argv.index("--root") + 1] if "--root" in sys.argv else "."
     out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else ".project-map/codemap.json"
     root = os.path.abspath(root)

@@ -62,7 +62,6 @@ import time
 COCOONS = os.path.expanduser("~/.neotrix/crystal_core/cocoons.json")
 MID_RE = re.compile(r"^M-\d{6}$")
 
-
 def selftest():
     # 确定性重编号：首次出现保留原 id，其余按稳定序拿新号
     plan = plan_renumber(["M-000001", "M-000001", "M-000002", "M-000001"], 100)

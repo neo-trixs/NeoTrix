@@ -90,6 +90,7 @@
 | **已废止索引** | `docs/architecture/DEPRECATED-DOC-INDEX-2026-10-09.md` — 30+ 份已被取代文档的可检索清单。**读到看着旧的文档先查这里** |
 | 模块拓扑 | `DIR-AUDIT-2026-09-27.md`（16 包依赖图 + 8 类重复类型）· **目录解法** `DIR-REMEDY-2026-09-28.md` · 文档规范 `DOCUMENTATION-MAP.md` · 代码面 `CODE-TOPOLOGY.md` · 缺口诊断 `CAPABILITY-GAP-2026-09-30.md` |
 | 本地模型 | `LOCAL-LLAMA-2026-09-28.md`（权重 gitignored，删了只能重下；启动必须带 `--jinja --reasoning off --ctx-size <N>`，否则 Qwen3.5 系「装完开不了话」） |
+| 语言分工 | `ADR-RUST-PYTHON-SEAM-2026-10-15.md`（**已接受**：Rust 做核 / Python stdlib 做能力脚本 / Shell 只做 30 行内门；新增 bin 须 ≥2 生产调用方证据；Bun/Go/Zig/BAML 均已裁决并附改判条件，不重议） |
 | 待办 | `TODO.md`（顶部人工摘要区）· 事故分诊 `sessions/handoff-disease-list-20260927.md` · ⭐ **冗余/扁平缺陷/跨域错位迭代任务清单 `ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`**（架构门全绿，但 3 条 P0 里 **2 条是「报 PASS 却结构上不可能失败」** ⇒ **先修裁判再清理**） |
 | 任务→工具索引 | `.neotrix/task-index.json`（88 条，`nt_find.py --audit` 校验路径存在） |
 

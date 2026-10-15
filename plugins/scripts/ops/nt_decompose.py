@@ -437,6 +437,10 @@ def cmd_selftest(args):
 
 
 def main(argv):
+    # --selftest 接缝别名：子命令形态（selftest 子命令）要求 argv 结构，
+    # 此处预扫直接进同一 cmd_selftest（tmpdir 取子命令默认值），零行为差异。
+    if "--selftest" in argv:
+        return cmd_selftest(argparse.Namespace(tmpdir="/tmp/nt-decompose-selftest"))
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     sub = ap.add_subparsers(dest='cmd', required=True)
 

@@ -500,8 +500,10 @@ def main(argv):
     ap.add_argument('--list-units', action='store_true',
                     help='list candidate duplicate names worth --units triage')
     ap.add_argument('cmd_positional', nargs='?', default=None)
+    ap.add_argument('--selftest', action='store_true',
+                    help='接缝别名（等价 selftest 位置参数）')
     args = ap.parse_args(argv[1:])
-    if args.cmd_positional == 'selftest':
+    if args.selftest or args.cmd_positional == 'selftest':
         return selftest(args)
     if args.units:
         return selftest_units(args)

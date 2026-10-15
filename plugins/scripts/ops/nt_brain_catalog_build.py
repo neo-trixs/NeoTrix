@@ -196,7 +196,6 @@ def misc_entries():
         "working/causal_graph.json。晶体持本编目，用时按 file:// 直读。"))
     return out
 
-
 def selftest():
     e = entry("file:///x", "T", "C")
     assert set(e) == {"url", "title", "content", "domain"}
@@ -227,4 +226,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

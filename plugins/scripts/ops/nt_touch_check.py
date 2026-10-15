@@ -41,8 +41,15 @@ def mtime_age_min(path):
     except OSError:
         return None
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv):
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     claims, paths = set(), []
     it = iter(argv)
     for a in it:

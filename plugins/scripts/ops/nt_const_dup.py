@@ -362,6 +362,7 @@ pub(crate) const LO_SHU: usize = 15;
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", nargs="?", default="scan")
+    ap.add_argument("--selftest", action="store_true", help="接缝别名（等价 selftest 位置子命令）")
     ap.add_argument("--root", action="append", default=None)
     ap.add_argument("--min-sites", type=int, default=2)
     ap.add_argument("--only-identical", action="store_true")
@@ -370,7 +371,7 @@ def main() -> int:
     ap.add_argument("--json", dest="as_json", action="store_true")
     args = ap.parse_args()
 
-    if args.cmd == "selftest":
+    if args.selftest or args.cmd == "selftest":
         return selftest()
 
     roots = args.root or DEFAULT_ROOTS

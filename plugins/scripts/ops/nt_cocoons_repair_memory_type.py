@@ -95,7 +95,6 @@ def repair(raw, mapping, dry=True):
         return raw, n
     return out, n
 
-
 def selftest():
     # 白名单必须恰是 8 个变体，且不含推理类型名
     assert len(VALID) == 8, sorted(VALID)

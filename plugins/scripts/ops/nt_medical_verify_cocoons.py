@@ -62,7 +62,6 @@ def parse_disease(content):
 def fail(msgs, m):
     msgs.append(m)
 
-
 def selftest():
     """先证伪验收器本身：故意构造坏样本，验收器必须报错（R-SCAN-2：手推≠实证）。"""
     good = {"id": "M-000001", "content": "[profile·synthetic] Flu | x",

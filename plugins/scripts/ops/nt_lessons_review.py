@@ -58,7 +58,6 @@ def detect(commits):
             and not any(is_test_path(f) for f in c["files"])]
     return rework, thin
 
-
 def selftest():
     """合成数据自验证 (不碰 git)。"""
     fake = [

@@ -127,7 +127,6 @@ def cmd_review(args):
         return 1
     return 0
 
-
 def selftest():
     """合成自验证 (系统 tmp，见 nt_edit_guard --selftest 惯例)。"""
     global ROOT

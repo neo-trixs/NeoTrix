@@ -146,9 +146,18 @@ def audit(path: Path) -> dict:
         "note": "e2e_tests 为空 ⇒ 该文件只测 helper，生产入口可能零覆盖（2026-09-29 nt_pdf_ground 即此病）",
     }
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="变异测试：证明测试有效，而非只证明它通过")
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("file", nargs="?", type=Path, help="待检查的 .rs")
     ap.add_argument("--list", action="store_true", help="列出候选变异点")
     ap.add_argument("--audit", action="store_true", help="体检：测试数 / e2e 覆盖")
@@ -161,6 +170,9 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="JSON 输出")
     ap.add_argument("--no-run", action="store_true", help="只做体检不跑变异")
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     if args.audit:
         if not args.file:

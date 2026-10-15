@@ -258,7 +258,6 @@ def _pairwise_linked(g, prem):
                 return True
     return False
 
-
 def selftest():
     # 关键词切分：长度 1 丢弃（对齐 Rust `chars().count() > 1`）
     assert keywords("a bb c") == ["bb"], keywords("a bb c")

@@ -170,7 +170,7 @@ def read(path: str) -> str:
         return f.read()
 
 
-if '--self-test' in sys.argv:
+if '--self-test' in sys.argv or '--selftest' in sys.argv:
     sys.exit(selftest())
 
 print(f'neobot-ui 接线门 · {os.path.relpath(UI, REPO)}')

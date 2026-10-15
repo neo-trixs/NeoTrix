@@ -1525,6 +1525,6 @@ def self_test():
 
 
 if __name__ == "__main__":
-    if "--self-test" in sys.argv:
+    if "--self-test" in sys.argv or "--selftest" in sys.argv:
         sys.exit(self_test())
     sys.exit(main(sys.argv[1:]))

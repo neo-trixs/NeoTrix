@@ -81,7 +81,6 @@ def distill(item, mids, have_titles):
             "domain": "web-mined", "memory_type": "Fact",
             "confidence": 0.8, "connections": [mid] if mid else []}, "ok"
 
-
 def selftest():
     # 夹具 mid 用**活库真实 id**（M-065651）。原写 M-479628：档案期号，活库
     # 从不存在 —— 夹具本身就在演示「把 id 挂进 connections」，用它等于教错。
@@ -164,4 +163,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

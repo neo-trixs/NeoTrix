@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "faster-whisper",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 """faster-whisper 批量转写 media/manifest.jsonl → transcripts.jsonl（断点续跑）。"""
 import json
 import os
@@ -10,6 +17,13 @@ OUT = "%s/transcripts.jsonl" % BASE
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "base"
 
 from faster_whisper import WhisperModel
+
+if "--selftest" in sys.argv[1:]:
+    # L1 smoke（2026-10-15 全链路迁移补齐）：顶层 import 已执行到此
+    # （重依赖缺失会在此行之前抛 ImportError），随后早退，不碰业务。
+    print("selftest ok: L1 smoke (import 通过，早退）")
+    import sys as _sys
+    _sys.exit(0)
 model = WhisperModel(MODEL, device="cpu", compute_type="int8")
 print("model loaded:", MODEL, flush=True)
 

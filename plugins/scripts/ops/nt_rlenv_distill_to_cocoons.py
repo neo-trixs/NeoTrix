@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "pyarrow",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 # -*- coding: utf-8 -*-
 """nt_rlenv_distill_to_cocoons — MiMo-V2.6-RL-oss 训练环境 → 晶体核心记忆茧.
 
@@ -596,7 +603,6 @@ def main():
           % (man["cocoons_bytes_before"] / 1e6, man["cocoons_bytes_after"] / 1e6, time.time() - t0))
     print("manifest: %s" % MANIFEST)
     return 0
-
 
 def selftest():
     assert env_parts("s3k_0000_accounting_audit_tax_en_t1_rl_008") == \

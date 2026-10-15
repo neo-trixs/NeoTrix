@@ -64,7 +64,6 @@ def lit_symbol_mids(path=None):
                          % sorted(want - set(sym)))
     return sym
 
-
 def selftest():
     assert resonance(0b111111, 0b000000) == 0
     assert len(HEX64) == 64
@@ -200,4 +199,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -198,7 +198,6 @@ def splice(path, entries_text):
     tail = data[close + 1:]
     return head + b",\n" + entries_text.encode("utf-8") + b"\n  }" + tail
 
-
 def selftest():
     it = {"url": "hf-dataset://o/n#row0", "title": "hello", "content": "FULL",
           "domain": "hf-rows"}
@@ -327,4 +326,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -553,7 +553,6 @@ def main():
     print("manifest: %s" % MANIFEST)
     return 0
 
-
 def selftest():
     d = {
         "name": "22q11.2 deletion syndrome", "icd10": "Q93.81",

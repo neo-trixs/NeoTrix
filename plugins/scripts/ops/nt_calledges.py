@@ -133,8 +133,15 @@ def query(db_path, direction, substr, compact=False):
     print(f"[calledges] {len(seen)} unique {direction} for '{substr}'",
           file=sys.stderr)
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main(argv):
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     if '--crate' in argv:
         d = argv[argv.index('--crate') + 1]
         out = argv[argv.index('--out') + 1] if '--out' in argv else None

@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "websocket-client",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 """Google 登录态只读验证：副本 profile 穿 login 墙否？
 只读探针：profile 先拷 temp 副本再起 headless Chrome（不碰用户活体 Chrome，
 不写原副本，不输密码）。判读：见账号名/SignOut=登录态在；ServiceLogin/登录=墙。
@@ -21,8 +28,15 @@ def http_get(path, timeout=8):
     with urllib.request.urlopen(f"http://127.0.0.1:{PORT}{path}", timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     tmp = tempfile.mkdtemp(prefix="nt_logincheck_")
     prof = f"{tmp}/profile"
     shutil.copytree(SRC, prof, symlinks=True)

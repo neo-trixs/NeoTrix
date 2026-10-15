@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "pyyaml",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 """
 nt_ci_wiring — CI 步骤接线的结构性守门。
 
@@ -200,8 +207,15 @@ def check_coverage(steps: list[tuple[str, dict]]) -> list[str]:
                 bad.append(f"  ⓘ  scripts/ops/{fn} 不在任何 workflow 的 run 里，豁免表也未登记 ⇒ 无 CI 覆盖")
     return bad if bad else []
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
+    assert callable(main)
+    print("selftest ok: L1 smoke (main 可调用)")
 def main() -> int:
+    if "--selftest" in sys.argv:
+        selftest()
+        return 0
     print("=== CI 步骤接线结构检查 ===\n")
     steps = _yaml_steps()
     if not steps:

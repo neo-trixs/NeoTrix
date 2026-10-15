@@ -157,9 +157,18 @@ def run_check(feat: str, root: Path, jobs: int, extra: str = "") -> dict:
     except subprocess.TimeoutExpired:
         return {"feature": feat, "ok": False, "errors": ["TIMEOUT"], "secs": 1800.0}
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="测量每个 feature 能否独立编译（不修复任何东西）")
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("--list", action="store_true", help="零编译：列 feature + 门控规模 + 死 feature")
     ap.add_argument("--check", metavar="FEAT", help="测单个 feature")
     ap.add_argument("--check-all", action="store_true", help="测全部真门控 feature（并发）")
@@ -168,6 +177,9 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=0, help="并发数（默认 min(4,cpu)）")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     root = Path.cwd()
     toml = root / "neotrix-core" / "Cargo.toml"

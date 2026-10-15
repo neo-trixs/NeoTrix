@@ -37,7 +37,6 @@ REQ = {"id", "content", "memory_type", "domain", "strength", "confidence",
        "connections", "created_at", "last_accessed", "access_count"}
 ANCHOR_RE = re.compile(r"^\[([a-z][a-z0-9:_-]*)[\]·]")
 
-
 def selftest():
     assert len(VALID_TYPES) == 8
     assert not (VALID_TYPES & {"CrossDomain", "Deductive", "Inductive",

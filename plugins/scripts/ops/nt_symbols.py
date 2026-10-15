@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#   "cairosvg",
+# ]
+# ///
+# PEP 723 例外通道（ADR-RUST-PYTHON-SEAM §2）：第三方依赖声明内联，版本不 pin（装前自行 verify）。
 """nt_symbols —— neotrix 符号合集的**单一事实源**校验器 + 渲染器。
 
 # 这道门防什么（2026-10-12 立）
@@ -728,7 +735,6 @@ def _good_registry(rows=1, cols=1):
         "families": [{"id": "abstract", "desc": FAMILIES["abstract"]}],
         "symbols": syms,
     }
-
 
 def selftest():
     """**证明本门判得对**（2026-10-12 立规：新门必须先自证会失败）。

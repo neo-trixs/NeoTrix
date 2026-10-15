@@ -1,5 +1,5 @@
 {
-  "_about": "任务→工具机器索引。解决「日常任务要跑哪个脚本」需全文读 AGENTS.md 的问题。 2026-09-29：check-doc-drift 增加根文档死链档。 2026-09-29：新增 check-untracked-assets（R-EXIST-1 未入库资产门，39→40 条）。 2026-09-29：新增 check-unwrap 生产 panic 棘轮（40→41 条）。\n2026-09-30：新增 check-feature-gates（feature 门控编译门，6 个非默认 feature）。\n2026-09-30：新增 check-silent-failure（静默失败棘轮，44 条基线）。\n2026-09-30：新增 absorb-live（已吸收技术存活率，MAP-TASKS 为单一事实源）。\n2026-10-03：scripts 表补录 build-lock（此前只在 Makefile 有目标，索引未登记 ⇒ 违背「索引是可发现性入口」）。\n2026-10-03：审计「零引用脚本」37 个 ⇒ 其中 34 个已被 excluded 覆盖（刻意排除的采集管道），真正未分类仅 3 个：check-license-js / map-check（两个真门，已登记，且前者 CI 从未运行）/ cargo-clean-locks（危险，已显式排除并写明理由）。 2026-10-14：+session-abort/context-compact（dg-ai-notes F04/M09 熔炼，86→88 条）。",
+  "_about": "任务→工具机器索引。解决「日常任务要跑哪个脚本」需全文读 AGENTS.md 的问题。 2026-09-29：check-doc-drift 增加根文档死链档。 2026-09-29：新增 check-untracked-assets（R-EXIST-1 未入库资产门，39→40 条）。 2026-09-29：新增 check-unwrap 生产 panic 棘轮（40→41 条）。\n2026-09-30：新增 check-feature-gates（feature 门控编译门，6 个非默认 feature）。\n2026-09-30：新增 check-silent-failure（静默失败棘轮，44 条基线）。\n2026-09-30：新增 absorb-live（已吸收技术存活率，MAP-TASKS 为单一事实源）。\n2026-10-03：scripts 表补录 build-lock（此前只在 Makefile 有目标，索引未登记 ⇒ 违背「索引是可发现性入口」）。\n2026-10-03：审计「零引用脚本」37 个 ⇒ 其中 34 个已被 excluded 覆盖（刻意排除的采集管道），真正未分类仅 3 个：check-license-js / map-check（两个真门，已登记，且前者 CI 从未运行）/ cargo-clean-locks（危险，已显式排除并写明理由）。 2026-10-14：+session-abort/context-compact（dg-ai-notes F04/M09 熔炼，86→88 条）。\n2026-10-15：+capability-new/capability-gate/model-download（ADR-RUST-PYTHON-SEAM 落地，88→91 条）。",
   "_schema": {
     "id": "任务意图的稳定 slug（小写连字符）",
     "query": "自然语言触发词数组 —— agent 用它做匹配",
@@ -1453,6 +1453,54 @@
       "read_only": true,
       "when_not": "只做压缩规划与展示，无会话落折执行器；别当成已压缩",
       "spec": "dg-ai-notes M09 规划先行熔炼"
+    },
+    {
+      "id": "capability-new",
+      "query": [
+        "新建脚本",
+        "脚手架",
+        "新能力",
+        "scaffold",
+        "起新脚本",
+        "能力脚本模板"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_capability_new.py --name nt_foo --kind batch|download|gate|probe",
+      "kind": "ops",
+      "read_only": false,
+      "when_not": "已有脚本能改就别新建（先 nt_find 查）；生成后 TODO 纯函数须手写，脚手架只给骨架",
+      "spec": "ADR-RUST-PYTHON-SEAM §3 可执行化"
+    },
+    {
+      "id": "capability-gate",
+      "query": [
+        "脚本合规",
+        "接缝门",
+        "capability gate",
+        "新脚本检查",
+        "selftest门",
+        "退出码规范"
+      ],
+      "tool": "bash plugins/scripts/check-capability-scripts.sh [--changed|文件...]（自证：--selftest）",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "只判新/改动文件，历史54个无自测脚本不在scope（不追溯）；判文件不判人",
+      "spec": "ADR-RUST-PYTHON-SEAM §3"
+    },
+    {
+      "id": "model-download",
+      "query": [
+        "下载模型",
+        "权重下载",
+        "qwen权重",
+        "gguf下载",
+        "mmproj",
+        "HuggingFace下载"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_model_download.py --preset qwen35-9b-q4km [--dry-run]",
+      "kind": "ops",
+      "read_only": false,
+      "when_not": "Rust nt-model-download 同语义（CI/审计口径）；日常拉权重用本脚本，不等链接",
+      "spec": "ADR-RUST-PYTHON-SEAM 前置实证"
     }
   ],
   "excluded": {

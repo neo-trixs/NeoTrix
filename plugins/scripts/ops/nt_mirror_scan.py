@@ -889,8 +889,9 @@ def main(argv):
                     help='只显示重叠度 >= 该值的模块对（默认 0.5）')
     ap.add_argument('--limit', type=int, default=12)
     ap.add_argument('cmd', nargs='?', default=None)
+    ap.add_argument('--selftest', action='store_true', help='接缝别名（等价 selftest 位置子命令）')
     args = ap.parse_args(argv[1:])
-    if args.cmd == 'selftest':
+    if args.selftest or args.cmd == 'selftest':
         return selftest(args)
     return report(args)
 

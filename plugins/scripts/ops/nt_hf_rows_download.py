@@ -124,7 +124,6 @@ def fetch_one(ds_id, rows, offset, out_dir, force):
         time.sleep(1)
     return ("fail: " + last_err, dest)
 
-
 def selftest():
     assert len(FIRST10) == 10 and len(set(FIRST10)) == 10
     u = rows_url("o/n", "default", "train", 0, 100)
@@ -167,4 +166,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

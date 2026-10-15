@@ -52,7 +52,6 @@ def fetch_json(url, timeout=TIMEOUT):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())
 
-
 def selftest():
     assert len(DS_IDS) == len(set(DS_IDS)), "清单有重复项（应先去重）"
     assert all("/" in d for d in DS_IDS), "id 必须是 owner/name"

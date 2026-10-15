@@ -134,7 +134,6 @@ def rebuild_index(out_dir):
         json.dump(index, fh, ensure_ascii=False, indent=1)
     return len(items)
 
-
 def selftest():
     fixture = ('{"id":"o/n","likes":12,"downloads":34,"tags":'
                '["task_categories:text-generation","license:mit"],'
@@ -181,4 +180,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

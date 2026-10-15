@@ -198,18 +198,30 @@ def cmd_audit(data, args):
     print(f"nt_find --audit: {n} tasks, 全部工具路径存在 ✅")
     return 0
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main():
     ap = argparse.ArgumentParser(
         description="按任务意图查工具（替代读 AGENTS.md 全文人肉匹配）",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("words", nargs="*", help="自然语言任务描述，如「死锁」「worktree 磁盘」")
     ap.add_argument("--list", action="store_true", help="列出全部任务")
     ap.add_argument("--gate", action="store_true", help="配合 --list：只列门禁")
     ap.add_argument("--explain", action="store_true", help="显示全部命中 + 禁用条件")
     ap.add_argument("--audit", action="store_true", help="校验索引与磁盘一致")
     args = ap.parse_args()
+    if args.selftest:
+        selftest()
+        return 0
 
     data = load()
     if args.audit:

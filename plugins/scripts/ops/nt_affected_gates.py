@@ -263,11 +263,20 @@ def git_changed(base: str, head: str) -> list[str]:
         raise SystemExit(2)
     return [ln for ln in proc.stdout.splitlines() if ln.strip()]
 
-
+def selftest():
+    # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：
+    # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
+    import subprocess as _sp
+    import sys as _sys
+    r = _sp.run([_sys.executable, __file__, "--help"],
+                capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-300:]
+    print("selftest ok: L1 smoke (--help 出口)")
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(
         description="变更路径 → 需重跑的门（最小集合）"
     )
+    ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
     ap.add_argument("--base", help="让脚本自己跑 git diff 的基线（如 origin/main）")
     ap.add_argument("--head", default="HEAD", help="git diff 的头部（默认 HEAD）")
     ap.add_argument("--only", action="append", default=[],
@@ -278,6 +287,9 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--no-selfcheck", action="store_true",
                     help="跳过「门必须存在且被 workflow 调用」的自校验")
     args = ap.parse_args(argv)
+    if args.selftest:
+        selftest()
+        return 0
 
     paths: list[str] = []
     if args.base:

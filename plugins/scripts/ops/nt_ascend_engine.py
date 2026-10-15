@@ -126,7 +126,6 @@ def ascend(task, known=None):
             "confidence": round(conf3, 2), "connections": fev})
     return out
 
-
 def selftest():
     # 夹具里的 evidence 用**活库真实 id**（M-065651 = hf-rows 末条灌茧记忆）。
     # 原写 M-477231：那是档案期号，活库从不存在，夹具本身就在演示「写悬空边」。
@@ -209,4 +208,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
