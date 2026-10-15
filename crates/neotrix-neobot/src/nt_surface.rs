@@ -492,8 +492,69 @@ pub fn host_bound_needs() -> &'static [&'static str] {
     &["chat", "messages", "runs"]
 }
 
-/// 装配结果（**一次性快照，不缓存**）。
+/// 单表面的机器可调等价物（S1 自有 GUI 路线 L2 协议第一步，2026-10-15）。
 ///
+/// ## 为什么需要它
+///
+/// UI 上的每个操作都必须能说出等价的机器调用（CLI/MCP/IPC）—— 说不出的操作
+/// 就是“只能人点”的操作，而 agent 是本系统的第一用户。`cli_equivalent` 为
+/// `"none:<原因>"` 是合法的（缺口诚实化，不编造不存在的命令），空串是非法的。
+///
+/// ⛔ 与 [`SurfaceSpec`] 是两张表，不是一张：`SurfaceSpec` 管“装配什么”，
+/// `SurfaceOp` 管“装配出来的东西机器怎么调”。合并不了 —— 前者闭合枚举 kinds，
+/// 后者是开放的调用字符串。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceOp {
+    /// 对应 [`SurfaceSpec::id`]（逐字对齐，由门锁死）。
+    pub surface_id: String,
+    /// 等价机器调用（如 `"neobot convo list"`）；无则 `"none:<原因>"`。
+    pub cli_equivalent: String,
+    /// 为何展示（一句话，给解释口与审计用）。
+    pub why_shown: String,
+}
+
+/// 内置四表面的等价调用表（与 [`builtin_specs`] 的四个 id 逐字对齐）。
+///
+/// - `conversations` → `neobot convo list`（`cmd_convo_list` 实存）。
+/// - `memory` → `neobot memory get`（`cmd_memory_get` 实存）。
+/// - `chat` → `none:` —— 转录体**无 CLI 读口**（读经 IPC `neobot_convo_messages`；
+///   这是真缺口，写在此处就是为了让缺口可数，不写就是藏）。
+/// - `trace` → `neobot facts show <id>`（`cmd_run_show` 实存）。
+pub fn surface_ops() -> Vec<SurfaceOp> {
+    vec![
+        SurfaceOp {
+            surface_id: "conversations".to_owned(),
+            cli_equivalent: "neobot convo list".to_owned(),
+            why_shown: "会话是容器的入口：先选会话，后续发送/读取都挂在它下面".to_owned(),
+        },
+        SurfaceOp {
+            surface_id: "memory".to_owned(),
+            cli_equivalent: "neobot memory get".to_owned(),
+            why_shown: "跨会话记忆的唯一可读投影：prompt 注入前人先看一眼".to_owned(),
+        },
+        SurfaceOp {
+            surface_id: "chat".to_owned(),
+            cli_equivalent: "none:CLI无转录读取口（读经IPC neobot_convo_messages）".to_owned(),
+            why_shown: "会话主区：消息流按 rowid 游标正序呈现".to_owned(),
+        },
+        SurfaceOp {
+            surface_id: "trace".to_owned(),
+            cli_equivalent: "neobot facts show <id>".to_owned(),
+            why_shown: "单轮事实：H-D 只读，show 看一轮，diff 对两轮".to_owned(),
+        },
+    ]
+}
+
+/// 按表面 id 取等价调用（无该表面 ⇒ `None`；有表面无调用 ⇒ `Some("none:…")`，
+/// 两者不可混 —— 前者是查无此表，后者是表在而口缺）。
+pub fn surface_cli_equivalent(id: &str) -> Option<String> {
+    surface_ops()
+        .into_iter()
+        .find(|op| op.surface_id == id)
+        .map(|op| op.cli_equivalent)
+}
+
+/// 装配结果（**一次性快照，不缓存**）。
 /// ⛔ 刻意**不缓存**：Captain_Who §4「内存 store 只用于降延迟或失效通知；间隙/重启/丢通知
 /// 必须从持久 snapshot 恢复」同律 ⇒ 缓存一份组件清单必然引入「缓存与真源漂移」这一类缺陷，
 /// 而本仓目前**没有**让这个缺陷可判的机制。每次现装配成本极低（4 条 + 目录扫描）。
@@ -781,5 +842,43 @@ mod tests {
             got.rejections
         );
         assert_eq!(got.rejections.len(), 0, "{:?}", got.rejections);
+    }
+
+    /// S1 门：每个 builtin 表面都有 op 行（ids 逐字对齐；加表面不加 op 即红）。
+    #[test]
+    fn every_builtin_has_op() {
+        let specs = super::builtin_specs();
+        let ops = super::surface_ops();
+        let mut spec_ids: Vec<&str> = specs.iter().map(|s| s.id.as_str()).collect();
+        spec_ids.sort_unstable();
+        let mut op_ids: Vec<&str> = ops.iter().map(|o| o.surface_id.as_str()).collect();
+        op_ids.sort_unstable();
+        assert_eq!(spec_ids, op_ids, "表面与 op 行失配（加表面必须加 op）");
+    }
+
+    /// S1 门：等价调用非空（`"none:<原因>"` 算有交代；纯空串 = 编不出来还藏着）。
+    #[test]
+    fn cli_equivalent_never_blank() {
+        for op in super::surface_ops() {
+            assert!(
+                !op.cli_equivalent.trim().is_empty(),
+                "表面 {} 的等价调用为空（无调用请写 none:<原因>）",
+                op.surface_id
+            );
+            assert!(
+                !op.why_shown.trim().is_empty(),
+                "表面 {} 的展示理由为空",
+                op.surface_id
+            );
+        }
+        assert_eq!(
+            super::surface_cli_equivalent("chat").as_deref(),
+            Some("none:CLI无转录读取口（读经IPC neobot_convo_messages）"),
+            "chat 缺口必须原样可数"
+        );
+        assert!(
+            super::surface_cli_equivalent("no-such-surface").is_none(),
+            "查无此表与表在口缺不可混"
+        );
     }
 }
