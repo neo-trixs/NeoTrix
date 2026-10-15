@@ -209,6 +209,16 @@
   tdd 增 Bug Flow 节；plugins 系 236 passed，shield 系 1291 passed。
 - ✅ W-28～W-30（neobot/neocode 顺延）：`preview_turn` dry-run 预检（budget 10 passed）/
   `scoped_join` 越狱防护（home 3 passed）/ completion-promise 短路（dialogue 25 passed）。
+- ✅ W-31～W-45（新建宿主 15 插件，`register_all` 50→65）：`nt_incremental_index`（增量序号台账）/
+  `nt_radial_layout`（径向布局＋时间分桶）/ `nt_blast_radius`（影响闭包＋缺失联改）/
+  `nt_jsonrpc`（MCP+LSP 传输层校验）/ `nt_resume_journal`（op 日志＋重放）/
+  `nt_skill_loader`（manifest 就绪表）/ `nt_flow_filter`（流谓词）/
+  `nt_reading_session`（位置＋高亮）/ `nt_identity_set`（SOUL 三件套校验）/
+  `nt_suite_select`（分级选取）/ `nt_policy_sequence`（有害对扫描）/
+  `nt_coverage_matrix`（覆盖缺口）/ `nt_op_state`（操作状态机）/
+  `nt_dashboard_cards`（阈值卡片）/ `nt_seed_ledger`（种子幂等）。
+  另 3 强化：figure（bbox 重叠＋网格吸附）、cad（bbox3 合法）、workspace（来源白名单）；
+  首个 cyber skill `shield/scope-guard`（防御性，授权测试限定）＋ index 登记（62 skills）。
 - ◐ 已有方向（强确认，零动作）：17 条
 - 📋 intake（约 35 条，原因分类见 §原因分析）
 - 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）

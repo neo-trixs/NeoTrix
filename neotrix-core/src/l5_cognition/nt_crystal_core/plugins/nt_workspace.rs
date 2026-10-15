@@ -22,6 +22,14 @@ pub fn nt_isolation_ok(scoped_key: &str, current_ws: &str) -> bool {
     }
 }
 
+/// 来源白名单（Obsidian 白名单熔炼）：路径命中任一允许前缀（点边界）⇒ `true`。
+/// 空表 ⇒ 全拒（默认拒绝，白名单语义）。
+pub fn nt_allow_prefix(path: &str, allowed: &[&str]) -> bool {
+    allowed.iter().any(|p| {
+        !p.is_empty() && (path == *p || path.starts_with(&format!("{p}/")))
+    })
+}
+
 /// 热插拔标记：工作区。
 pub struct NtWorkspacePlugin;
 
@@ -36,7 +44,7 @@ impl super::nt_plugin::CrystalPlugin for NtWorkspacePlugin {
         "memory"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["scope_key", "isolation_check"]
+        vec!["scope_key", "isolation_check", "allow_prefix"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -62,5 +70,15 @@ mod tests {
         assert!(!nt_isolation_ok("proj-b/mem", "proj-a"), "跨区读必须判红");
         assert!(!nt_isolation_ok("bare", "proj-a"));
         assert!(!nt_isolation_ok("proj-a/mem", ""));
+    }
+
+    #[test]
+    fn test_allow_prefix_boundary() {
+        let allowed = ["notes", "proj/docs"];
+        assert!(nt_allow_prefix("notes/a.md", &allowed));
+        assert!(nt_allow_prefix("notes", &allowed));
+        assert!(!nt_allow_prefix("notebook/a.md", &allowed), "非点边界不命中");
+        assert!(!nt_allow_prefix("x", &allowed));
+        assert!(!nt_allow_prefix("notes/a.md", &[]), "空表全拒");
     }
 }

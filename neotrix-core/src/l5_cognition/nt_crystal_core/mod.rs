@@ -90,6 +90,10 @@ pub use plugins::{
     nt_hook_rules, nt_bof_surface, nt_workspace,
     nt_enforce_mode, nt_playbook, nt_payload_taxonomy, nt_discovery_index,
     nt_skill_scaffold, nt_session_report, nt_cost_estimate,
+    nt_incremental_index, nt_radial_layout, nt_blast_radius, nt_jsonrpc,
+    nt_resume_journal, nt_skill_loader, nt_flow_filter, nt_reading_session,
+    nt_identity_set, nt_suite_select, nt_policy_sequence, nt_coverage_matrix,
+    nt_op_state, nt_dashboard_cards, nt_seed_ledger,
 };
 
 #[cfg(test)]

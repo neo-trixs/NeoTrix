@@ -28,6 +28,23 @@ pub fn nt_density_ok(node_count: usize, max_nodes: usize) -> bool {
     max_nodes > 0 && node_count <= max_nodes
 }
 
+/// 包围盒重叠：两矩形 `(x0, y0, x1, y1)` 相交（边接触不算重叠）⇒ `true`。
+/// 逆序坐标（x0 > x1）⇒ `false`（非法输入不猜）。
+pub fn nt_bbox_overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
+    if a.0 > a.2 || a.1 > a.3 || b.0 > b.2 || b.1 > b.3 {
+        return false;
+    }
+    a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+}
+
+/// 网格吸附值：网格向下取整（diagram-design 4px 网格口径；floor 语义，负数亦然）。
+pub fn nt_snap_to_grid(v: i32, grid: i32) -> i32 {
+    if grid <= 0 {
+        return v;
+    }
+    v.div_euclid(grid) * grid
+}
+
 /// 热插拔标记：图形校验。
 pub struct NtFigureVerifyPlugin;
 
@@ -42,7 +59,7 @@ impl super::nt_plugin::CrystalPlugin for NtFigureVerifyPlugin {
         "observability"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["connector_check", "density_check"]
+        vec!["connector_check", "density_check", "bbox_overlap", "grid_snap"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -83,5 +100,16 @@ mod tests {
         assert!(nt_density_ok(8, 10));
         assert!(!nt_density_ok(11, 10));
         assert!(!nt_density_ok(0, 0));
+    }
+
+    #[test]
+    fn test_bbox_overlap_and_snap() {
+        assert!(nt_bbox_overlap((0, 0, 4, 4), (2, 2, 6, 6)));
+        assert!(!nt_bbox_overlap((0, 0, 4, 4), (4, 0, 8, 4)), "边接触不算重叠");
+        assert!(!nt_bbox_overlap((5, 5, 1, 1), (0, 0, 9, 9)), "逆序非法");
+        assert_eq!(nt_snap_to_grid(7, 4), 4);
+        assert_eq!(nt_snap_to_grid(8, 4), 8);
+        assert_eq!(nt_snap_to_grid(-3, 4), -4);
+        assert_eq!(nt_snap_to_grid(5, 0), 5);
     }
 }

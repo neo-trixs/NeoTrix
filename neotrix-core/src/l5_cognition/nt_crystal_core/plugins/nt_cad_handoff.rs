@@ -46,6 +46,17 @@ pub fn nt_handoff_valid(target: &str, unit: &str, has_snapshot: bool) -> bool {
     nt_export_supported(target).is_some() && nt_unit_is_mm(unit) && has_snapshot
 }
 
+/// 三维包围盒合法：每轴 min ≤ max（制造前置检查；逆序 ⇒ `false`）。
+pub fn nt_bbox3_valid(min: (f64, f64, f64), max: (f64, f64, f64)) -> bool {
+    min.0 <= max.0 && min.1 <= max.1 && min.2 <= max.2
+        && min.0.is_finite()
+        && max.0.is_finite()
+        && min.1.is_finite()
+        && max.1.is_finite()
+        && min.2.is_finite()
+        && max.2.is_finite()
+}
+
 /// 热插拔标记：CAD 交接。
 pub struct NtCadHandoffPlugin;
 
@@ -60,7 +71,7 @@ impl super::nt_plugin::CrystalPlugin for NtCadHandoffPlugin {
         "integration"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["export_validate", "handoff_record"]
+        vec!["export_validate", "handoff_record", "bbox3_valid"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -91,5 +102,13 @@ mod tests {
         assert!(!nt_handoff_valid("step", "mm", false), "无快照的成功无效");
         assert!(!nt_handoff_valid("step", "cm", true));
         assert!(!nt_handoff_valid("obj", "mm", true));
+    }
+
+    #[test]
+    fn test_bbox3_valid() {
+        assert!(nt_bbox3_valid((0.0, 0.0, 0.0), (10.0, 5.0, 2.0)));
+        assert!(!nt_bbox3_valid((10.0, 0.0, 0.0), (1.0, 5.0, 2.0)), "逆序拒");
+        assert!(!nt_bbox3_valid((0.0, 0.0, 0.0), (f64::INFINITY, 1.0, 1.0)));
+        assert!(!nt_bbox3_valid((f64::NAN, 0.0, 0.0), (1.0, 1.0, 1.0)));
     }
 }
