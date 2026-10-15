@@ -156,7 +156,6 @@ src-tauri/frontend/src
 src-tauri/frontend/src/
 src-tauri/frontend/src/canvas/
 src-tauri/frontend/src/routes/
-src-tauri/src
 src-tauri/src/domain/plugins/
 src-tauri/src/domain/plugins/mcp_extension.rs
 src-tauri/src/ntcode/streaming.rs
