@@ -1,7 +1,7 @@
 # 吸收：`keenthemes/reui`（2026-10-13）
 
 > **入参**：一条裸 URL（无其他信息，走 URL-only 熔炼模式）。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `skills/external-absorption/SKILL.md`。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `plugins/skills/external-absorption/SKILL.md`。
 > **本篇取设计 + 分发形态，⛔ 未取逐字组件代码** —— reui 是 React/TS 组件库，
 > 本仓是 Rust；且本仓当前无前端运行时在位（`src-tauri/`、`neocodex-frontend/` 已删），
 > 抄组件实现只会造零读点。落地形态是「分发与技能形态」。

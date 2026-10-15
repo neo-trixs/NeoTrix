@@ -16,7 +16,7 @@
 | PhlloriLab local-first（数据不出文件夹） | 与本仓"不出仓"令同构 | ✅ 验证既有规则正确 |
 
 ## 本轮交付
-- `crates/neotrix-game/src/nt_behavior.rs`（~200 行＋6 测试）：attach/update/detach、
+- `neotrix-game/src/nt_behavior.rs`（~200 行＋6 测试）：attach/update/detach、
   同名替换、开关、死亡跳过、组件读写；tick 快照防借用冲突（R10）。
 - `main.rs` demo：手写往返 14 行 → `PingPong` Behavior＋`tick` 1 行（R-P79 同会话接线）。
 - 验证：engine **59/59**（53＋6），`--all-targets` 零警告；本地 target（新规矩）。

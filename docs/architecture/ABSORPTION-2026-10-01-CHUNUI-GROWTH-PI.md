@@ -99,7 +99,7 @@ npm error Cannot read properties of null (reading 'matches')
 分布在 4 个文件。
 
 ⇒ 这正是 ChunUI 铁律要防的形态：**「定档」存在但不被强制**，于是各处自由发挥。
-`skills/design/design-core/SKILL.md` 目前**只要求生成 typography scale，缺硬约束**。
+`plugins/skills/design/design-core/SKILL.md` 目前**只要求生成 typography scale，缺硬约束**。
 
 ⚠️ **未落地的原因**：收敛它必须先定哪套是真身（见下节），且该目录属他窗 WIP 区，
 按 AGENTS.md §2「无定点不改」，本轮只测不改。
@@ -219,7 +219,7 @@ npm error Cannot read properties of null (reading 'matches')
    scaffolder 自带 `/create-slide` 与 `/slide-authoring`，
    后者是「1920×1080 画布、type scale、palette、布局规则」的技术参考，
    **agent 写代码前先读它**。
-   ⇦ 我们有 `skills/design/ui-direction/`、`skills/des/**`，
+   ⇦ 我们有 `plugins/skills/design/ui-direction`、`skills/des/**`，
    但本会话反复出现的问题是**规则只写在文档里、没被机器执行**
    （字号 6 档、恒满分判据、弱断言…）⇒ **这条与我们的教训完全对上**。
 2. **约束画布而不是约束内容**：固定 1920×1080，

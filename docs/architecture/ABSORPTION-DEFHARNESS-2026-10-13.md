@@ -2,7 +2,7 @@
 
 > **入参**：一条裸 URL（无其他信息）。
 > **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面
-> `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **本篇取设计 + 判据语义，⛔ 未取任何逐字代码** —— 对方是 Python/TS 仓，
 > 落地形态是「把它的**验证纪律**做成门/工具」，不是移植实现。
 > **零克隆**：README 全文经 webfetch 取，无 `git clone`。

@@ -116,9 +116,9 @@ memory 管理等交互契约。`neobot` 侧 0 测试意味着合并后这些契�
 # 域插件
 for f in src-tauri/src/domain/plugins/*.rs; do printf "%s %s\n" "$(basename $f .rs)" "$(wc -l < $f)"; done | sort -k2 -rn
 # 页面 / store / 测试
-ls src-tauri/frontend/src/routes/*.tsx | grep -v test | wc -l
-ls src-tauri/frontend/src/stores/*.ts | grep -v test | wc -l
-find src-tauri/frontend/src -name '*.test.ts*' | wc -l
+ls src-tauri/src/routes/*.tsx | grep -v test | wc -l
+ls src-tauri/src/stores/*.ts | grep -v test | wc -l
+find src-tauri/src -name '*.test.ts*' | wc -l
 rg -c '#\[test\]|#\[tokio::test\]' src-tauri/src | awk -F: '{s+=$2} END{print s}'
 # 归档可逆性
 git ls-files src-tauri | wc -l

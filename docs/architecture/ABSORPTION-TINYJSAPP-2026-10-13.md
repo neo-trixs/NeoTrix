@@ -1,7 +1,7 @@
 # 吸收：`tarwin/tinyjsapp`（2026-10-13）
 
 > **入参**：裸 URL + 目的（完善 NeoTrix app 界面开发框架）。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10** · `skills/external-absorption/SKILL.md` URL-only 熔炼模式。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10** · `plugins/skills/external-absorption/SKILL.md` URL-only 熔炼模式。
 > **本篇取契约与形态，⛔ 未取逐字实现** —— tinyjs 是 JS 运行时 + 原生 launcher，
 > 本仓是 Rust；txiki/launcher/音频引擎等运行时域无挂载点（见 §4）。
 

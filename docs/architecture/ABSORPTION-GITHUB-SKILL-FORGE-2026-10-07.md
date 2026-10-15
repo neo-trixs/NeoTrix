@@ -1,7 +1,7 @@
 # 吸收：`YuJunZhiXue/github-skill-forge`（2026-10-07）
 
 > **入参**：一条裸 URL（无其他信息）。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面 `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面 `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **本篇 ⛔ 未取任何逐字代码** —— 见 §1 许可判定。
 
 ---
@@ -49,7 +49,7 @@ GitHub API 因匿名限流返回 403（未取到 `license.spdx_id`），但 raw 
 | forge §Lite-RAG | 剔杂物 → 文件树 + README/文档 + **依赖清单**（`requirements.txt`/`package.json`/`pyproject.toml`）→ 单个 `context_bundle.md` | `l2_perception/nt_core_code_search.rs` 的 `context_bundle()` | **强化**（非新增） | 同原语我方已有；**依赖清单这一维是我方缺口** → §3 |
 | forge §镜像加速 | 多组 API 镜像轮换 + 多线程，绕 GitHub 频率限制 | 已有等价路径见 `ABSORPTION-INDEX-user-urls` Cycle 232 条（fake-ip DNS 污染绕行） | **强化** | 已有 |
 | forge §质量初筛 | stars + 活跃度筛掉未写完/坑仓库，低 star 需 `--force` | `plugins/scripts/ops/nt_absorption_enrich.py`（已取 `stars/license/archived/pushed_at/language/topics`） | **强化** | 数据已有；⭐ 由「记录」升级为「**默认即 force，不作否决**」 |
-| forge 全局 | 「制造技能的技能」= 元技能自我锻造 | `skills/external-absorption/SKILL.md` 本节 | **强化** | 熔炼模式已成为默认路径 |
+| forge 全局 | 「制造技能的技能」= 元技能自我锻造 | `plugins/skills/external-absorption/SKILL.md` 本节 | **强化** | 熔炼模式已成为默认路径 |
 
 ⇒ **5 条全部「强化」，零「新增」。**
 ⭐ 这个结果本身就是结论：**我方的零克隆吸收流水线已经建成**，
@@ -99,7 +99,7 @@ forge 在上下文包里除文件树/README 外，还收集 **依赖清单**
 | 文件 | 改什么 |
 |---|---|
 | `docs/standards/NEOTRIX-STD-1.0.md` | **NTS-B10** 增 B10.1 URL-only / B10.2 熔炼化为已有 / B10.3 前置门降级为分流 / B10.4 记录真伪是唯一硬停 |
-| `skills/external-absorption/SKILL.md` | 增「默认路径：URL-only 熔炼模式」+ 裸 URL / 「熔炼」触发词 |
+| `plugins/skills/external-absorption/SKILL.md` | 增「默认路径：URL-only 熔炼模式」+ 裸 URL / 「熔炼」触发词 |
 | `docs/architecture/_superseded/absorption/ABSORPTION-PRECONDITION-GATE-2026-10-03.md` | 增「已被 NTS-B10.3 改判」指针（原文保留，不改写历史） |
 
 ⭐ **保留不动的**：`plugins/scripts/check-license.sh`。

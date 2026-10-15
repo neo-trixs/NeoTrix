@@ -70,7 +70,7 @@
   注册报告（未注册报原因＋hint，不断启动）。
 - `lib.rs` 注册两模块（根目录，层门不扫根文件，零门风险）。
 
-### A3 skill：`skills/nt_multimodal/SKILL.md`＋`index.json`
+### A3 skill：`plugins/skills/nt_multimodal/SKILL.md`＋`index.json`
 
 - 前matter（name/description/version/author/triggers）＋正文（media-first 纪律、
   budgets、save_view 链、confirm-before-commit、落盘 honesty、失败模式表）。
@@ -174,7 +174,7 @@ bash plugins/scripts/check-layer-deps.sh --strict
 ## 7. 许可与署名
 
 - Qwen-MM-Plugins：Apache-2.0（`LICENSE` 11358B 已核）。manifest 描述为转述；
-  每工具注释标了源码出处；`skills/nt_multimodal` index 条目带 `license` 字段。
+  每工具注释标了源码出处；`plugins/skills/nt_multimodal` index 条目带 `license` 字段。
 - 未 vendor 任何上游代码（会话桥接，无复制）。musl 注意：无。
 
 ## 8. 下轮入口

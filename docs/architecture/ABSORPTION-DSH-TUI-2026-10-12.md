@@ -2,7 +2,7 @@
 
 > **入参**：一条裸 URL，附带指令「吸收，构建 neoCLI」。
 > **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面
-> `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **取源方式**：零克隆（`webfetch` 读 raw / 仓库页 HTML），全程 **0 clone**。
 > **本篇 ⛔ 未取任何逐字代码** —— 上游 MIT 许可允许取代码，但三条机制均按本仓
 > 风格重写并以合成夹具重新取证，见 §4。
@@ -169,7 +169,7 @@ test result: FAILED. 13 passed; 5 failed
 ```
 
 ⇒ 探针**成功见红 5 条**（含专设的 `evidence_gate_cannot_be_silently_removed`），
-已还原并复绿（49 passed）。符合 `skills/external-absorption/SKILL.md`
+已还原并复绿（49 passed）。符合 `plugins/skills/external-absorption/SKILL.md`
 「新门必须先证明自己会失败」。
 
 ### 7.2 测试

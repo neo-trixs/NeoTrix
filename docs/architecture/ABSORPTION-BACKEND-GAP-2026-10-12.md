@@ -1,7 +1,7 @@
 # 吸收批次：后端代码补齐（2026-10-12 · Handoff 首落地）
 
 > 规则正典：`docs/standards/NEOTRIX-STD-1.0.md` NTS-B10（B10.1 URL-only 入参 / B10.2 熔炼化为已有 /
-> B10.3 前置门降级为分流 / **B10.4 记录真伪是唯一硬停**）。操作面：`skills/external-absorption/`。
+> B10.3 前置门降级为分流 / **B10.4 记录真伪是唯一硬停**）。操作面：`plugins/skills/external-absorption`。
 >
 > **本批定位**：用户指令「OpenGhost/openmuse/openbot/douchat/DSH 系 吸收**后端代码**，完善补齐
 > neobot 后端最薄的地方」。五个缺口按 `NEOBOT-RUNTIME-ARCH-2026-10-10.md` §3 的价值排序执行，

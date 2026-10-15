@@ -58,7 +58,7 @@
 | `nt-locate` | 有 | 补进 `skill_index` |
 | `nt_multimodal` | 有 | ⛔ **先修幽灵键**（见 T3）再补 |
 | `root/design-patrol` | 有 | ⛔ **先修幽灵键**再补 |
-| `.`（= `skills/SKILL.md` 顶层） | 缺 | 裁决：是否算 skill（AGENTS.md 称顶层为「门面」） |
+| `.`（= `plugins/skills/SKILL.md` 顶层） | 缺 | 裁决：是否算 skill（AGENTS.md 称顶层为「门面」） |
 | `crates/nt-lang` | 缺 | 补 frontmatter 或裁决不接入 |
 | `pixel-dragons` | 缺 | 补 frontmatter 或裁决不接入 |
 
@@ -99,7 +99,7 @@
 ### T4-0 ⛔ **已取证：52 个「缺 license」很可能是假阳性**
 
 实测（2026-10-13）：
-- `grep -n "license" skills/SKILL-SPEC.md` = **0 命中**（规范里没这个字段）
+- `grep -n "license" plugins/skills/SKILL-SPEC.md` = **0 命中**（规范里没这个字段）
 - `grep -rln "^license:" skills/**/SKILL.md` = **0 命中**（全库 52 个 skill **没有一个**有该字段）
 
 ⇒ 门要求一个**规范中不存在、且从未有人使用**的字段。这符合本仓记录的

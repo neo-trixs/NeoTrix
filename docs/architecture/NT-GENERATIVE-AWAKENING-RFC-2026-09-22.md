@@ -51,7 +51,7 @@
 | 觉醒循环 | `.../nt_awaken_loop.rs` | `cycle(轮数, 奖励门, 反思节拍)` → chosen/rejected | 5 单测 |
 | 预测环 | `.../nt_predict_loop.rs` | `observe/surprise/crawl_priorities/push_priorities` | 6 单测（含 temp-db 回环） |
 | HF 桥 | `.../nt_hf_bridge.rs` | URL 解析→rows→`crawl_queue.jsonl` 格式 | 6 fixture 单测 |
-| 生成推理 | `crates/neotrix-decision-engine/src/model/nt_gen_model.rs` | `NtGenEngine::load_dir/generate` | 5 单测（合成权重）+ live（待权重） |
+| 生成推理 | `neotrix-decision-engine/src/model/nt_gen_model.rs` | `NtGenEngine::load_dir/generate` | 5 单测（合成权重）+ live（待权重） |
 | 意识本体 | `.../consciousness.rs` | `remember/recall/connect/reason/reflect/decay/consolidate` + importance + Transcend 门 | 85+ 单测 |
 
 ## 3. 论文 → 代码映射（溯源）

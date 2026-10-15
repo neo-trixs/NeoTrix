@@ -3,7 +3,7 @@
 > **入参**：34 条裸 URL（31 repo + 3 arxiv paper），其中 2 条（open-design、Captain_Who）
 > 为第二轮追加、目标明确为「吸收完善 neobot」。无其他说明文字。
 > **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面
-> `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **⛔ 本批未取任何逐字代码。** 取设计形状，取信号字段，取机制判据。
 > **原始证据矩阵**落 `notes/absorption-2026-10-08-evidence-ALL.md`（过程件，gitignored）。
 

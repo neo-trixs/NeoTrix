@@ -70,7 +70,7 @@ token 存活=36  搬迁=17  死亡=0  导出未接线=5  不可判=4  外部=4
 
 | bug | 症状 | 修 |
 |---|---|---|
-| `find_file` 用 `os.path.isfile` | **目录型落地全被误报 dead** —— `skills/design/ui-direction/` 明明在（commit `8810b0dc` 落地至今） | 目录用 `os.path.isdir` 单独认 |
+| `find_file` 用 `os.path.isfile` | **目录型落地全被误报 dead** —— `plugins/skills/design/ui-direction` 明明在（commit `8810b0dc` 落地至今） | 目录用 `os.path.isdir` 单独认 |
 | 尾斜杠未归一 | 目录修好后仍误报「搬迁」（`skills/x/` vs `skills/x` 只差斜杠） | 比较前 `rstrip('/')` |
 
 ⇒ skill / 门 / 目录型落地是吸收产物的主要形态，原实现对**整类产物**失效。

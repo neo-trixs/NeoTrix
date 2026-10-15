@@ -1,7 +1,7 @@
 # 吸收：`freeall12/computer-use` → neobot computer 能力 + bot app 界面（2026-10-08）
 
 > **入参**：裸 URL + 用户说明「吸收完善 neobot app 对应的能力，对标 grok bot 等吸收的 bot app，完善界面」。
-> **依据**：`NEOTRIX-STD-1.0.md` NTS-B10 · 操作面 `skills/external-absorption/SKILL.md` URL-only 熔炼模式。
+> **依据**：`NEOTRIX-STD-1.0.md` NTS-B10 · 操作面 `plugins/skills/external-absorption/SKILL.md` URL-only 熔炼模式。
 > **取法**：零克隆；取 README 能力矩阵 + `reusable/patterns.md` 的 20 条模式标题/要点；**未取逐字代码**。
 
 ## 0. 信号初筛

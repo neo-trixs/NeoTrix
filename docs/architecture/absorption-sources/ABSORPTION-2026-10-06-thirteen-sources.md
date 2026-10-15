@@ -57,7 +57,7 @@ brycewang   : Creative Commons Attribution-ShareAlike 4.0 International
 
 ### 但前置条件已核实（这是有价值的部分）
 本仓**确实有** skills 机制，且有正式契约：
-- `skills/SKILL-SPEC.md` —— NT-* skill 接口契约
+- `plugins/skills/SKILL-SPEC.md` —— NT-* skill 接口契约
   （源自 Easel 的 `SKILL.md` 模式，2026-09-08 八源批次吸收）
   要求目录形态：`SKILL-SPEC.md` + `references/` + **`scripts/`** + `tests/`
 - 代码侧：`neotrix-types` 的 `skill.rs` / `skill_tree.rs`、

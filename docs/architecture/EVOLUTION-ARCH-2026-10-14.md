@@ -1,6 +1,6 @@
 # NeoTrix 进化架构：从 15k 单体测试二进制到分层可进化系统（2026-10-14）
 
-> 状态：H1 已落地（本文件 + `.config/nextest.toml` + `Makefile t0/t1/t2/t3`）。
+> 状态：H1 已落地（本文件 + `..config/nextest.toml` + `Makefile t0/t1/t2/t3`）。
 > H2/H3 为计划，不在本批动代码。判据与指针见 §6。
 
 ## 1. 问题（实测，非推演）
@@ -43,7 +43,7 @@
 | T2 集成 | `tests/` + 各 crate tests，CI 分片 | `make t2` / `make t2-shard SHARD=1/4` |
 | T3 重/网/忽略 | `#[ignore]` + `network_tests/integration_tests`，夜跑 | `make t3` |
 
-* 执行器统一为 `cargo nextest`（本机 0.9.146 实测可用），配置见 `.config/nextest.toml`。
+* 执行器统一为 `cargo nextest`（本机 0.9.146 实测可用），配置见 `..config/nextest.toml`。
   `retries=0` 在 T0-T2 是刻意：重试掩盖竞态，夜跑档再开。
 * `check-test-baseline.sh` 只守 T1；T2/T3 另立基线（否则基线永远噪音）。
 * `cargo-chef / hakari` 与 edition 2024 都**不做**：瓶颈是单 lib 链接 + 不分层，不是跨语言增量。

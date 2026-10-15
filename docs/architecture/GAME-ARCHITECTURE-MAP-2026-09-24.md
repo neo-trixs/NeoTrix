@@ -69,7 +69,7 @@ neotrix-guixu (bin)
 | `nt_flow.rs` | 388 | Dijkstra 流场 + A* 寻路，动态障碍重算 | — | 11 | ✅ 稳 |
 | `nt_utility.rs` | 111 | 效用决策：打分/门禁/迟滞/fail-open | — | 5 | ✅ 稳 |
 
-**数据资产**：`crates/neotrix-abilities/data/*.ron` (14 表，684K) —— StS 兼容字段完整，供 `towergen`/`query`/`store` 消费。
+**数据资产**：`neotrix-abilities/data/*.ron` (14 表，684K) —— StS 兼容字段完整，供 `towergen`/`query`/`store` 消费。
 
 ---
 
@@ -96,7 +96,7 @@ neotrix-guixu (bin)
 | `games/neotrix-guixu/assets/fonts/pixel-game.ttf` | ~2.0M | fusion-pixel 12px + PingFang SC 补字，3018 glyph，2593 charset 唯一 | FreeType 过、Pillow 渲染过 |
 | `games/neotrix-guixu/assets/fonts/charset.txt` | 2.5K | 2593 码点（源码语料提取） | 唯一性验证 ✅ |
 | `games/neotrix-guixu/assets/icons/icon_master_1024.png` | 684K | 液态玻璃 squircle + 金色「歸」徽，透明底 | icns 生成 ✅ |
-| `crates/neotrix-abilities/data/*.ron` | 684K | 14 表：cards/encounters/keywords/potions/powers/relics + sts_* | serde 反序列化 ✅ |
+| `neotrix-abilities/data/*.ron` | 684K | 14 表：cards/encounters/keywords/potions/powers/relics + sts_* | serde 反序列化 ✅ |
 
 ---
 
@@ -122,8 +122,8 @@ neotrix-guixu (bin)
 
 | Crate | Target Dir | Tests | Warns | Build Time |
 |-------|------------|-------|-------|------------|
-| neotrix-game | `crates/neotrix-game/target` | 59 pass | 0 | ~4s |
-| neotrix-abilities | `crates/neotrix-abilities/target` | 83 pass | 0 | ~6s |
+| neotrix-game | `neotrix-game/target` | 59 pass | 0 | ~4s |
+| neotrix-abilities | `neotrix-abilities/target` | 83 pass | 0 | ~6s |
 | neotrix-guixu | `games/neotrix-guixu/target` | 34 pass | 0 | ~5s |
 
 **SHOT 审计**：`tools/shot_audit.sh` —— title/play 双场景，OOM 重试 3 次。环境高负载下 play 偶发 abort（Metal texture alloc），非代码 bug，基线法确诊。

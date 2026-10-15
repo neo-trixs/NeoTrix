@@ -1,6 +1,6 @@
 # 吸收记录：DSH 生态 12 源批量初筛 + Neobot 重构可行性 verdict（2026-10-13）
 
-- **入参**：用户粘贴 12 URL（10 + 2），`skills/external-absorption/SKILL.md` URL-only 熔炼模式（NTS-B10）
+- **入参**：用户粘贴 12 URL（10 + 2），`plugins/skills/external-absorption/SKILL.md` URL-only 熔炼模式（NTS-B10）
 - **零克隆**：12/12 README `raw.githubusercontent.com` 200（全 main 分支），0 clone
 - **stars 第三方对账**：shields.io JSON 12/12 成功（见 §1）
 - **本会话零代码**：他窗构建曾并行 + R-P79（新增必须同 session 消费者）⇒ 只落记录与 verdict，熔炼实施走路线图

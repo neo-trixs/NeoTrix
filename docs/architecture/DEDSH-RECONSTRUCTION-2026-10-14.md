@@ -20,7 +20,7 @@
 | S3 | Codex CLI（OpenAI，Rust） | `codex-rs/exec` 是 app-server 的薄客户端（JSONRPC：Thread Fork/Resume/Read、审批 elicitation、JSONL 事件处理器）；循环在 server 侧，CLI/TUI 不直跑模型 | https://github.com/openai/codex/blob/main/codex-rs/exec/src/lib.rs |
 | S4 | LiteLLM（AI Gateway） | 网关 = Auth→Hooks→Router→SDK：virtual keys/teams、spend 管理、LB（simple-shuffle/least-busy/usage/latency）、fallback 重试、Redis/Postgres（keys/teams/spend）；SDK 负责 provider 变换 + 流 | https://github.com/BerriAI/litellm/blob/main/ARCHITECTURE.md；https://docs.litellm.ai/docs/proxy/load_balancing |
 | S5 | Langfuse（开源可观测） | traces/evals/costs 自托管（`langfuse/langfuse`）；与 LangSmith 对位，成本约为其 1/10 量级（第三方 2026-07 对比，引述值） | https://github.com/langfuse/langfuse |
-| S6 | CLI 市场 | 四家（Claude/Codex/Gemini/OpenCode）2026-04 已趋同，差在 skills/harness 深度；opencode 另有 `desktop` 包（仓库结构实证） | https://pub.towardsai.net/claude-code-vs-codex-cli-vs-gemini-cli-vs-opencode-the-real-differences-after-convergence-fe71401f3f8e；https://github.com/sst/opencode |
+| S6 | CLI 市场 | 四家（Claude/Codex/Gemini/OpenCode）2026-04 已趋同，差在 skills 与 agent harness 的深度；opencode 另有 `desktop` 包（仓库结构实证） | https://pub.towardsai.net/claude-code-vs-codex-cli-vs-gemini-cli-vs-opencode-the-real-differences-after-convergence-fe71401f3f8e；https://github.com/sst/opencode |
 | S7 | Fowler 绞杀榕 | 外立 facade，先并行后替代，增量 modernize（`StranglerFigApplication`）+ Azure 同构 | https://martinfowler.com/bliki/StranglerFigApplication.html |
 
 ## §2 方法论卡（外部范式 → 我方位置 → 裁决）

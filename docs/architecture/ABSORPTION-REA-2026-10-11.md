@@ -1,7 +1,7 @@
 # 吸收：`morluto/rea`（2026-10-11）
 
 > **入参**：一条裸 URL（无其他信息）。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面 `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（含 B10.1–B10.4）· 操作面 `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **本篇取设计 + 判据语义，⛔ 未取任何逐字代码** —— rea 是 TypeScript 仓，本仓是 Rust；
 > 落地形态是「把它的**闭合纪律**做成 Rust 类型上的不变量」，不是移植实现。
 

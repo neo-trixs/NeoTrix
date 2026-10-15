@@ -3,7 +3,7 @@
 > **入参**：① 用户给出 `https://github.com/canmi21/rfcs` 并问「对 neotrix 记忆能力有什么启发」；
 > ② 用户给出 3 条裸 URL（`danyuchn/asd-ste100-skill` / `KonghaYao/peri-fuse` / `tester-army/e2e`）
 > 并要求「搜索相关信息完善记忆梦境机制 + 审计 neotrix 自身缺陷」。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `plugins/skills/external-absorption/SKILL.md` §URL-only 熔炼模式。
 > **⛔ 本批未取任何逐字代码，未取任何逐字散文。** 只取判据形状、字段形状、工具形状。
 
 ---

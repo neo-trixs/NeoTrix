@@ -44,7 +44,7 @@ per-node authority；visibility 过滤≈viewFor；房间 per-path，规则进�
 |---|---|---|---|
 | 1 | `crates/neotrix-spire/src/nt_tuning.rs`：TierTable/pity/power_gap/soft_cost/on_cost_curve | E、F1 | 3 |
 | 2 | `crates/neotrix-spire/src/nt_net.rs`：Room/validate/apply/viewFor/LoopbackBus/CounterRoom | G、A | 5 |
-| 3 | `crates/neotrix-game/src/nt_juice.rs`：trauma/freeze/tick/shake/trigger（零 macroquad，纯 f32） | F | 5 |
+| 3 | `neotrix-game/src/nt_juice.rs`：trauma/freeze/tick/shake/trigger（零 macroquad，纯 f32） | F | 5 |
 | 4 | `crates/neotrix-game/src/nt_clock.rs`：FixedStepper（acc+螺旋 guard） | B、§12.1 | 4 |
 | 5 | `src/ui.rs`：Anchor 九锚点 + safe_rect；login_buttons/hud/panel_centered 锚点化（数值逐位一致，单测锁定） | D | 3 |
 | 6 | 挂载：`update` 首行 `juice.tick`（顿帧阀，输入先采样不吞键） | F | — |
@@ -52,7 +52,7 @@ per-node authority；visibility 过滤≈viewFor；房间 per-path，规则进�
 | 8 | 挂载：`card_damage` 按伤害分级 trigger（small 无顿帧，击杀恒 large） | F1 | — |
 | 9 | 挂载：SHOT 循环定步长（同场景同帧⇒同画面） | B、§12.1 | — |
 | 10 | `games/neotrix-cards/PLAN.md` + `.logs/2026-09-23-absorption.md` | H | — |
-| 11 | `crates/neotrix-game/design/assets.csv` + `STYLE-FORMULA.md` + `tools/shot_audit.sh`（8 场景审计闭环） | A、H | — |
+| 11 | `neotrix-game/design/assets.csv` + `STYLE-FORMULA.md` + `tools/shot_audit.sh`（8 场景审计闭环） | A、H | — |
 
 验证：spire 57/57 · game 146/146（134+12）· cards check 过 · 新模块零警告（去重还消 4 旧警告）。
 

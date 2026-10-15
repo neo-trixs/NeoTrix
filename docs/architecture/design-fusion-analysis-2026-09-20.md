@@ -730,14 +730,14 @@ Before (碎片化):
   nt_file_ability::pdf_icon_enhance    ← PDF 图标增强 (与 PDF 耦合)
   nt_file_ability::image_super_resolve ← 图像超分 (12 模型)
   nt_media::thumbnail                  ← 缩略图
-  skills/design/ui-skill               ← 5 modes (碎片化)
+  plugins/skills/design/ui-skill               ← 5 modes (碎片化)
 
 After (统一):
   nt_design_visual/                    ← 所有视觉设计的单一入口
     ↑ 调用
     ├── nt_file_ability::image_super_resolve (超分作为后端)
     ├── nt_media::thumbnail (缩略图作为特化)
-    └── skills/design/design-core (组件实现作为消费方)
+    └── plugins/skills/design/design-core (组件实现作为消费方)
 ```
 
 ##### 通用能力矩阵
@@ -885,17 +885,17 @@ Fontpair (发现) → Fontjoy (AI 匹配) → Google Fonts (托管)
 | 6 | `nt_media::thumbnail` | L1 | neotrix-core | 缩略图生成 | visual/export |
 | 7 | `nt_media::video_audit_trail` | L1 | neotrix-core | 视频审计 | visual/validate |
 | 8 | `nt_media::vtuber` | L1 | neotrix-core | 虚拟形象 | visual/generate (3D) |
-| 9 | `skills/design/ui-skill` | — | skills/ | 5 modes UI | design-core (已合并) |
-| 10 | `skills/design/agentic-design-system` | — | skills/ | 3-pass 审计 | design-audit (已合并) |
-| 11 | `skills/design/ui-reasoning` | — | skills/ | 10 维度推理 | design-audit (已合并) |
-| 12 | `skills/design/visual-taste-lab` | — | skills/ | VI-First | design-identity (已合并) |
-| 13 | `skills/design/decantr-design` | — | skills/ | 3 层上下文 | design-identity (已合并) |
-| 14 | `skills/design/knowledge_engine.json` | — | skills/ | 设计知识库 | visual/lib (知识索引) |
-| 15 | `skills/design/review-findings.json` | — | skills/ | 审查发现 | visual/validate |
-| 16 | `skills/design/evidence-atlas.html` | — | skills/ | 证据图谱 | visual/diagram |
-| 17 | `skills/design/neotrix-management-ui.html` | — | skills/ | 管理 UI | design-core (参考) |
+| 9 | `plugins/skills/design/ui-skill` | — | skills/ | 5 modes UI | design-core (已合并) |
+| 10 | `plugins/skills/design/agentic-design-system` | — | skills/ | 3-pass 审计 | design-audit (已合并) |
+| 11 | `plugins/skills/design/ui-reasoning` | — | skills/ | 10 维度推理 | design-audit (已合并) |
+| 12 | `plugins/skills/design/visual-taste-lab` | — | skills/ | VI-First | design-identity (已合并) |
+| 13 | `plugins/skills/design/decantr-design` | — | skills/ | 3 层上下文 | design-identity (已合并) |
+| 14 | `plugins/skills/design/knowledge_engine.json` | — | skills/ | 设计知识库 | visual/lib (知识索引) |
+| 15 | `plugins/skills/design/review-findings.json` | — | skills/ | 审查发现 | visual/validate |
+| 16 | `plugins/skills/design/evidence-atlas.html` | — | skills/ | 证据图谱 | visual/diagram |
+| 17 | `plugins/skills/design/neotrix-management-ui.html` | — | skills/ | 管理 UI | design-core (参考) |
 | 18 | `skills/design/template/preview-ui-v2.html` | — | skills/ | UI 模板 | design-core (模板) |
-| 19 | `skills/design/previews/*` | — | skills/ | 预览文件 | visual/export |
+| 19 | `plugins/skills/design/previews*` | — | skills/ | 预览文件 | visual/export |
 | 20 | `frontend/src/components/DesignModePanel.tsx` | L1 | frontend | 设计模式面板 | design-core (消费方) |
 | 21 | `frontend/src/components/GenUIView.tsx` | L1 | frontend | UI 生成视图 | visual/pipeline (消费方) |
 | 22 | `frontend/src/components/LivePreview.tsx` | L1 | frontend | 实时预览 | visual/pipeline (消费方) |

@@ -47,7 +47,7 @@ neobot::HttpEngine / LocalEchoEngine / CliEngine / …
 
 ## 4. 接入策略
 
-1. 新 module：`crates/neotrix-gateway/src/http_transport.rs` + `nt_gateway` 注册品（feature=on-demand） — 不污染 `neobot` lib；
+1. 新 module：`neotrix-gateway/src/http_transport.rs` + `nt_gateway` 注册品（feature=on-demand） — 不污染 `neobot` lib；
 2. neobot bin 增加 `gateway` 子命令（`serve --addr 127.0.0.1:8080 [--model-map ...]`），透传到 router；
 3. 真实账本/ledger/outbox 仍写 neobot store⇒ 用户侧 IM 与网关视图一致；
 4. CI 门：`check-feature-gates.sh` + `nt_smoke.sh` + 4 端点 curl + 流式 1+错误映射 3 单测。

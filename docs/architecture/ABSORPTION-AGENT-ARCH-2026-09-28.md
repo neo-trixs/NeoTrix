@@ -53,7 +53,7 @@
 | 中 | **增量 4-action 状态机**（SKIP / PARTIAL_UPDATE / ARCHITECTURE_UPDATE / FULL_UPDATE）+ 结构指纹 + 符号丢失门（只允许 1 次定向重试） | Understand-Anything | `.neotrix/graph/` + 增量脚本 |
 | 中 | **有界 handoff 的 fresh-agent 循环**（模型只供数据，脚本由部署拥有；非法报告**让 workflow 失败**而非截断） | deepseek-harness `ralph` | `l5_cognition/nt_agent/` |
 | 中 | **rank + scope 层的 skill 注册表**（nearest layer wins outright，rank 只做层内 tiebreak） | deepseek-harness `docs/subsystems/skills.md` | `skill_registry.rs` + `skill_loader.rs` |
-| 中 | **Checkpoint 协议**：重活在人工确认之后（logo skill Phase 6 强制停，Phase 7 占 90% 工作量） | logo-design-skill | `skills/SKILL-SPEC.md` |
+| 中 | **Checkpoint 协议**：重活在人工确认之后（logo skill Phase 6 强制停，Phase 7 占 90% 工作量） | logo-design-skill | `plugins/skills/SKILL-SPEC.md` |
 | 低 | **Profile 四文件包** + strict schema + prompt 路径不得逃逸目录 + 策略/偏好正交分离 | Horizon | `skills/*/profiles/<domain>/` |
 | 低 | **规则是循环不是标签** —— 结构性证据探针（词在树里但不在 README；引用也算证据） | awesome-autoresearch | 增补 `nt_locate.py` 的 grep 定点清单 |
 | 低 | **反脚手架审查**（一个模板套多个仓库不会让任何一个更完整；共享发布日期是**风险信号不是势头**） | awesome-autoresearch `CONTRIBUTING.md` | `AGENTS.md` 并行公约 |

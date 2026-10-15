@@ -4,7 +4,7 @@
 > `google/adk-recipes`，第三条之后用户追加了 adk-recipes）。
 > **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1 URL-only 入参 / B10.2 熔炼化为已有 /
 > B10.3 前置门降级为分流 / B10.4 记录真伪是唯一硬停）· 操作面
-> `skills/external-absorption/SKILL.md`「URL-only 熔炼模式」。
+> `plugins/skills/external-absorption/SKILL.md`「URL-only 熔炼模式」。
 > **⛔ 本批未取任何逐字代码。** 取的是**机制**（算法/协议/不变量），不是实现。
 > **许可核实主路径 = `raw.githubusercontent.com`**（`git clone` 后读 LICENSE 首行，非 API）。
 

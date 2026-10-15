@@ -11,7 +11,7 @@
 
 ## §1 取源
 
-- skill：opencode（OpenCode V2 概念索引；cli/config/mcp/plugins/service/api/client/sdk 页按需取）。
+- skill：opencode（OpenCode V2 概念索引；cli/mcp/plugins/service/api/client/sdk 页按需取）。
 - 子代理只读接地 ×2（artifact /tmp/opencode-agents-grounding.md 35 行、
   /tmp/opencode-service-grounding.md 29 行）+ 主 agent 开码复核全部"现状"引用。
 

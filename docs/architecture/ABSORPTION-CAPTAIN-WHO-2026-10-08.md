@@ -1,7 +1,7 @@
 # 吸收：`Tiga001/Captain_Who` → neobot（2026-10-08）
 
 > **入参**：裸 URL `https://github.com/Tiga001/Captain_Who`，无其他说明文字。
-> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `skills/external-absorption/SKILL.md`「URL-only 熔炼模式」。
+> **依据**：`NEOTRIX-STD-1.0.md` **NTS-B10**（B10.1–B10.4）· 操作面 `plugins/skills/external-absorption/SKILL.md`「URL-only 熔炼模式」。
 > **取法**：零克隆取源（GitHub API + `raw.githubusercontent.com` + webfetch）；本批**未取逐字代码**，只取设计形状。
 
 ---
