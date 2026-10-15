@@ -69,3 +69,17 @@ jobs:
         with:
           severity: warning
           scandir: './plugins/scripts'
+
+  markdownlint:
+    name: MarkdownLint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 仓调配置 .markdownlint.jsonc（只开真缺陷规则，风格类全关并注理由）。
+      # 范围限定 6 根文档（已验证全净）；docs/architecture/ 等他窗高 churn 区
+      # 待收敛后再扩范围 —— 范围扩大 = 改本 job 的 files 列表，一行事。
+      - uses: DavidAnson/markdownlint-cli2-action@v18
+        with:
+          globs: >-
+            AGENTS.md,README.md,TODO.md,RUST-STANDARDS.md,
+            DOCUMENTATION-MAP.md,CONTRIBUTING.md
