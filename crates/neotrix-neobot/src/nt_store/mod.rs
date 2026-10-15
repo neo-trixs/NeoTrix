@@ -780,7 +780,7 @@ mod nt_store_files;
 mod nt_store_handoff;
 mod nt_store_ledger;
 /// 重导出：审批队列 UI 读 `ApprovalFinding` 具名行（模块私有 ⇒ 必须从此出）。
-pub use nt_store_ledger::ApprovalFinding;
+pub use nt_store_ledger::{ApprovalDecision, ApprovalFinding};
 mod nt_store_antibody;
 mod nt_store_run_facts;
 mod nt_store_messages;

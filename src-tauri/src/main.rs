@@ -82,7 +82,9 @@ fn main() {
             provider_save,
             provider_remove,
             provider_set_enabled,
-            approvals_pending
+            approvals_pending,
+            approve_finding,
+            deny_finding
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -348,6 +350,32 @@ fn approvals_from(db_path: &std::path::Path, limit: u32) -> Result<serde_json::V
         })
         .collect();
     Ok(serde_json::json!({"findings": items}))
+}
+
+/// 批准 finding（open-claude-ui 决策卡熔炼：三阶之“单次批准”。
+/// actor 恒 "human"（点按钮的就是人，不编身份）；note 可空。
+/// 缺库即 Err（写面无“没库也成功”，与读面不对称是刻意的）。
+#[tauri::command]
+fn approve_finding(finding_id: String, note: Option<String>) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    decide_at(&cfg.db_path(), &finding_id, "allow_once", note.as_deref().unwrap_or(""))?;
+    Ok(serde_json::json!({"finding_id": finding_id, "verdict": "allow_once"}))
+}
+
+/// 拒绝 finding（三阶之“拒绝”。deny ≠ 执行失败，分立见 store 注记）。
+#[tauri::command]
+fn deny_finding(finding_id: String, note: Option<String>) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    decide_at(&cfg.db_path(), &finding_id, "deny", note.as_deref().unwrap_or(""))?;
+    Ok(serde_json::json!({"finding_id": finding_id, "verdict": "deny"}))
+}
+
+/// 可单测内核（verdict 闭合 allow_once|deny，其它值 store 层拒）。
+fn decide_at(db_path: &std::path::Path, finding_id: &str, verdict: &str, note: &str) -> Result<(), String> {
+    let store = open_store_at(db_path)?;
+    store
+        .record_approval_decision(finding_id, verdict, "human", note)
+        .map_err(|e| e.to_string())
 }
 
 /// 纯 helper（可单测）：`db_path` 由调用方给，单测喂临时目录，
@@ -664,6 +692,25 @@ mod tests {
         let v2 = super::approvals_from(&db, 99999).expect("大limit");
         assert_eq!(v2["findings"].as_array().map(|a| a.len()), Some(2));
         let _ = std::fs::remove_dir_all(&baddir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 审批决议命令（open-claude-ui 决策卡熔炼）：批/拒落决议行，
+    /// 非法 verdict 与空 finding 即拒；决议读回对得上。
+    #[test]
+    fn decide_at_approves_denies_and_refuses_bad_verdict() {
+        let dir = r4c3_dir("decide");
+        let db = dir.join("neobot.db");
+        super::decide_at(&db, "f-x", "allow_once", "").expect("批准");
+        super::decide_at(&db, "f-x", "deny", "too risky").expect("改拒");
+        let path_str = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path_str).expect("开库验");
+        let d = store.approval_decision_for("f-x").expect("读").expect("有决议");
+        assert_eq!(d.verdict, "deny", "后决议赢");
+        assert_eq!(d.actor, "human");
+        assert_eq!(d.note, "too risky");
+        assert!(super::decide_at(&db, "f-x", "always", "").is_err(), "非法 verdict 拒");
+        assert!(super::decide_at(&db, "", "deny", "").is_err(), "空 finding 拒");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

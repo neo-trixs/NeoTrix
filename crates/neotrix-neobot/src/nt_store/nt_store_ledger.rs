@@ -343,6 +343,76 @@ impl NeobotStore {
         }
         Ok(out)
     }
+
+    /// 记一条审批决议（open-claude-ui 决策卡熔炼：三态之“决议”环节）。
+    ///
+    /// append-only：决议是新行（`purpose='approval-decision'`，
+    /// `session_id`=finding_id，`status`=verdict），**不改** finding 行 ——
+    /// 改写即销毁“当初是什么”的证据。`verdict` 闭合 `allow_once`/`deny`，
+    /// 其它值即拒（自由字符串进决议列等于把状态机开成筛子）。
+    /// `actor` 非空（谁点的必须留名，eleven 第一定律同源）。
+    pub fn record_approval_decision(
+        &self,
+        finding_id: &str,
+        verdict: &str,
+        actor: &str,
+        note: &str,
+    ) -> Result<(), NtBotError> {
+        if finding_id.trim().is_empty() {
+            return Err(NtBotError::Invalid("approval decision needs a finding_id".to_owned()));
+        }
+        if verdict != "allow_once" && verdict != "deny" {
+            return Err(NtBotError::Invalid(format!(
+                "bad approval verdict '{verdict}' (want allow_once|deny)"
+            )));
+        }
+        if actor.trim().is_empty() {
+            return Err(NtBotError::Invalid("approval decision needs an actor".to_owned()));
+        }
+        self.record_ledger(&super::LedgerEntry {
+            id: uuid::Uuid::new_v4().to_string(),
+            at: chrono::Utc::now().to_rfc3339(),
+            engine: "approval".to_owned(),
+            model: String::new(),
+            actor: actor.trim().to_owned(),
+            purpose: "approval-decision".to_owned(),
+            in_tokens: 0,
+            out_tokens: 0,
+            cost_usd: 0.0,
+            measured: false,
+            status: verdict.to_owned(),
+            latency_ms: 0,
+            error: if note.is_empty() { None } else { Some(note.to_owned()) },
+            session_id: Some(finding_id.trim().to_owned()),
+            key_env: None,
+        })
+    }
+
+    /// 取某 finding 的最新决议（无 ⇒ `None` = 待决；多条 ⇒ 到达序最后一条赢，
+    /// 先点的可被后点的覆盖，但旧行留存 —— 覆盖≠删除）。
+    pub fn approval_decision_for(
+        &self,
+        finding_id: &str,
+    ) -> Result<Option<ApprovalDecision>, NtBotError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT at,status,actor,error FROM ledger
+             WHERE purpose='approval-decision' AND session_id=?1
+             ORDER BY rowid DESC LIMIT 1",
+        )?;
+        let row: Option<ApprovalDecision> = stmt
+            .query_map(params![finding_id], |r| {
+                Ok(ApprovalDecision {
+                    at: r.get::<_, String>(0)?,
+                    finding_id: finding_id.to_owned(),
+                    verdict: r.get::<_, String>(1)?,
+                    actor: r.get::<_, String>(2)?,
+                    note: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                })
+            })?
+            .next()
+            .transpose()?;
+        Ok(row)
+    }
 }
 
 /// 审批 finding 行（`record_approval_finding` 的读视图；只读结构）。
@@ -352,6 +422,24 @@ pub struct ApprovalFinding {
     pub finding_id: String,
     pub severity: String,
     pub detail: String,
+}
+
+/// 审批决议（`record_approval_decision` 的读视图；只读结构）。
+///
+/// 决议是**追加**的事件，不是 finding 行的状态改写（ledger append-only；
+/// 生命周期由读口折叠：finding + 其最新决议）。
+/// verdict 闭合两值：`allow_once`（单次批准）| `deny`（拒绝）。
+/// ⛔ 无 `always_allow`（对方卡片的三阶之三）：本仓无会话白名单语义，
+/// 造一个白名单概念去配 UI 等于为按钮发明后端，不干。
+/// ⛔ `deny` ≠ 执行失败：前者是人拒的，后者是跑炸的，审计含义完全不同 ——
+/// 对方组件把两者混进同一 `error` 态，此处分立（分立才有据可查）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalDecision {
+    pub at: String,
+    pub finding_id: String,
+    pub verdict: String,
+    pub actor: String,
+    pub note: String,
 }
 
 #[cfg(test)]
@@ -515,5 +603,30 @@ mod tests {
         assert_eq!(store.approval_findings(1).expect("限1").len(), 1);
         assert!(store.approval_findings(0).expect("0").is_empty(), "limit 0 即空");
         assert!(store.approval_findings(-3).expect("负数").is_empty(), "负数夹到 0");
+    }
+
+    /// 审批决议生命周期（open-claude-ui 决策卡熔炼）：append-only 决议行，
+    /// 最新赢；非法 verdict/空 actor/空 finding 即拒且零落库；
+    /// deny 与执行失败分立（finding 无 error 态，的分立在读口形状里）。
+    #[test]
+    fn approval_decision_lifecycle_latest_wins() {
+        use crate::nt_store::NeobotStore;
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        assert!(store.approval_decision_for("f1").expect("查").is_none(), "未决为 None");
+        assert!(store.record_approval_decision("f1", "maybe", "human", "").is_err(), "非法 verdict 拒");
+        assert!(store.record_approval_decision("f1", "deny", "", "").is_err(), "空 actor 拒");
+        assert!(store.record_approval_decision("", "deny", "human", "").is_err(), "空 finding 拒");
+        assert!(store.approval_decision_for("f1").expect("查2").is_none(), "拒收零落库");
+        store.record_approval_decision("f1", "deny", "human", "too risky").expect("否决");
+        let d = store.approval_decision_for("f1").expect("读").expect("有决议");
+        assert_eq!(d.verdict, "deny");
+        assert_eq!(d.actor, "human");
+        assert_eq!(d.note, "too risky");
+        assert_eq!(d.finding_id, "f1");
+        // 改主意：allow_once 覆盖，旧 deny 行留存（覆盖≠删除）。
+        store.record_approval_decision("f1", "allow_once", "human", "").expect("改批");
+        assert_eq!(store.approval_decision_for("f1").expect("读2").expect("有").verdict, "allow_once");
+        // 别串台：f2 不受影响。
+        assert!(store.approval_decision_for("f2").expect("查f2").is_none());
     }
 }
