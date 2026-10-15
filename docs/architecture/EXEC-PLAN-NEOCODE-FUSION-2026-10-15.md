@@ -146,6 +146,7 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | N3 | `2fad3a38c` 四维拆算印＋4 维度单测（输出逐字节不变） | bin 43 绿 | 删后端项红 |
 | W3-B2a | `40cac1955` config `[rules]` 三表＋求值核泛化（`evaluate_slices`，`evaluate` 瘦身为委托；泄漏版已毙） | crate 378 绿 | 空节恒写红 |
 | F2-batch1 | `fedfa390f` 语义色键映射结构色（`bucketize`＋`Semantic` 七桶；success/error/warning/diff/syntax 留后批） | crate 380 绿 | 偷映射后批键红 |
+| W3-B2b | `046681c39` exec 门装配（`gate_exec`＋`resolve_exec_preset`＋`exec_gate_check`；cmd_exec 注入 cfg/preset；端到端单测：deny 拦在 spawn 前／放行才报启动错） | bin 46 绿 | 拆门调用红（探针已还原） |
 | D10 | SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
 | B/L11 | `4340522ed` 投递语义接线（steer/排队/打断＋held 驻留＋空回恰好一次，15 新单测） | dialogue_tui 30 绿 | drain-clone 红＋turn 取反红（初判失准一次：中断测试走自有路径，改判 ladder 测试后红） |
 
