@@ -1,5 +1,5 @@
 # WEIGHTS-MANIFEST —— models/ 的内容账本
-# 生成: 2026-10-15 16:01:13  机器: iMac-3693
+# 生成: 2026-10-15 17:27:00  机器: iMac-3693
 #
 # models/ 被 .gitignore 的 'models/*' 整条拦着, git 保护不到。
 # 本清单是**唯一**记录「盘上有什么、什么版本、损坏没有」的地方。
@@ -37,7 +37,7 @@
 [I] 15c8b13c7ba07ffdab47c96801946814193f1865b634026453fa4b0d3d54e0a5  models/training/deep_route.py
 [I] 407536896e1761ffff834b5b73915d11a8357b7fe04b822c95023dc03f5ca9d5  models/training/dialogue_cards.jsonl
 [I] e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  models/training/dpo.jsonl
-[I] 2a7df1f72ee3ad0f9029a4bee5e406f541c77ae9324ba184a30bd60770ef4a5f  models/training/eval_full.py
+[I] 9396945cffeddfc466dcfca66761a2b0df361fced8fd8be766a3dc8b4b0c1281  models/training/eval_full.py
 [I] 3106bc5ec2d203f313b52c66fc1c74ef7196269c6cba16ce48fc6a9c2b129a70  models/training/eval_lora.py
 [I] 782441048b4432ac5df08a3319eee01c536df991d42e0deb321865eb09c7afbd  models/training/finetune.py
 [I] 02e68ccbb8d2d5f42eeaa29e67efe924df61dc21fc8c3659dc3a29434ed59ce7  models/training/game_assets_cards.jsonl

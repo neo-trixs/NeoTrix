@@ -27,7 +27,9 @@
 # 退出码: 0 通过 / 1 校验不符或缺文件 / 2 用法错
 set -uo pipefail
 
-REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+# 脚本位于 plugins/scripts/ops/（2026-10 搬迁后深了一级），上三级才是仓根；
+# 曾用 `../..` 错指到 plugins/，裸跑会把清单截断成 0 项（2026-10-15 实测踩坑）。
+REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 MODELS_DIR="$REPO_ROOT/models"
 # 清单放在 docs/ 下而不是 models/ —— 后者被 gitignore 整条拦着, 放进去等于
 # 清单自己也失去版本控制, 而"哪些权重、什么版本"恰恰是最该进版本控制的东西。
