@@ -80,6 +80,26 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+    # L2 语义（真值表）：cfg(test) 块剔除（括号配平）+ 风险分级。
+    import tempfile as _tf
+    import os as _os
+    prod = test_ranges(["fn a() {", "#[cfg(test)]", "mod t {", "fn b() {", "}", "}", "fn c() {"])
+    assert 0 in prod and 6 in prod, prod
+    assert not ({1, 2, 3, 4, 5} & prod), prod
+    assert test_ranges([]) == set()
+    with _tf.TemporaryDirectory() as tmp:
+        p = _os.path.join(tmp, "x.rs")
+        with open(p, "w") as f:
+            f.write('let _a = foo().ok();\nlet _b = std::fs::write(x).ok();\n')
+        hits = audit_file(p)
+        kinds = {h[1] for h in hits}
+        assert kinds == {"plain", "risky"}, hits
+        assert len(hits) == 2, hits
+        t = _os.path.join(tmp, "x_test.rs")
+        with open(t, "w") as f:
+            f.write('let _z = foo(1);\n')
+        assert audit_file(t) == [], "整文件测试模块豁免"
+    print("selftest ok: L2 semantic (test_ranges + audit_file 真值表)")
 def main():
     if "--selftest" in sys.argv:
         selftest()

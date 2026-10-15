@@ -136,10 +136,28 @@ def selftest():
     # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
     import subprocess as _sp
     import sys as _sys
+    import tempfile as _tf
+    import os as _os
     r = _sp.run([_sys.executable, __file__, "--help"],
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
     print("selftest ok: L1 smoke (--help 出口)")
+    # L2 语义（真值表）：注册表解析 + 数字提取双模式。
+    with _tf.TemporaryDirectory() as tmp:
+        reg = _os.path.join(tmp, "reg.tsv")
+        with open(reg, "w") as f:
+            f.write("# comment\n\nonly\tfour\tcols\there\n")
+            f.write("doc.md\tpat\tsrc.rs\tspat\tnote here\n")
+        rows = parse_registry(reg)
+        assert len(rows) == 1 and rows[0]["doc"] == "doc.md", rows
+        assert rows[0]["line"] == 4 and rows[0]["note"] == "note here", rows
+        doc = _os.path.join(tmp, "doc.md")
+        with open(doc, "w") as f:
+            f.write("count is 42 here\nand 7 there\nno digits here\n")
+        assert extract(doc, r"count is (\d+)") == [42]
+        assert extract(doc, "count:\\d+") == [2]
+        assert extract(_os.path.join(tmp, "ghost.md"), r"(\d+)") == []
+    print("selftest ok: L2 semantic (parse_registry + extract 真值表)")
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")

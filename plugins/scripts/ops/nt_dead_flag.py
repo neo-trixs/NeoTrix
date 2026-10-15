@@ -243,6 +243,22 @@ def selftest():
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
     print("selftest ok: L1 smoke (--help 出口)")
+    # L2 语义（真值表）：注释/字符串剥离 + 字段声明与读点计数。
+    import tempfile as _tf
+    stripped = strip_comments_and_strings('let a = 1; // pub ghost: bool,\nlet s = "pub nope: bool";\n')
+    assert "ghost" not in stripped and "nope" not in stripped, stripped
+    assert "let a = 1;" in stripped, stripped
+    with _tf.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "a.rs"
+        p.write_text('pub struct Cfg {\n    pub enabled: bool,\n}\n'
+                     'fn f(c: &Cfg) -> bool {\n    c.enabled\n}\n'
+                     '// pub ghost: bool,\n')
+        fields, reads, decls = scan_once(Path(tmp))
+        names = [f[0] for f in fields]
+        assert names == ["enabled"], names
+        assert decls.get("enabled") == 1 and "ghost" not in decls, decls
+        assert sum(1 for (fp, t) in reads if t == "enabled") >= 1, reads
+    print("selftest ok: L2 semantic (strip + scan_once 真值表)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="检出「声明了默认值却从未被读取」的配置开关")
     ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")

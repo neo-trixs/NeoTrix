@@ -443,6 +443,25 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+    # L2 语义（真值表）：unsafe 形状计数（字符串/注释零误报）+ panic 分桶。
+    import tempfile as _tf
+    import os as _os
+    with _tf.TemporaryDirectory() as tmp:
+        p = _os.path.join(tmp, "a.rs")
+        with open(p, "w") as f:
+            f.write('unsafe fn f() {}\nlet s = "unsafe";\n// unsafe impl X {}\n')
+        rs = [{"path": p}]
+        u = audit_unsafe(rs)
+        assert u["fn"] == 1 and u["impl"] == 0 and u["block"] == 0, u
+        t = _os.path.join(tmp, "tests", "b.rs")
+        _os.makedirs(_os.path.join(tmp, "tests"))
+        with open(t, "w") as f:
+            f.write("let x = foo.unwrap();\n")
+        rs2 = [{"path": p}, {"path": t}]
+        pa = audit_panics(rs2)
+        assert pa["all"]["unwrap"] == 1, pa
+        assert pa["test"]["unwrap"] == 1 and pa["prod"]["unwrap"] == 0, pa
+    print("selftest ok: L2 semantic (audit_unsafe + audit_panics 真值表)")
 def main():
     if "--selftest" in sys.argv:
         selftest()

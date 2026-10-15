@@ -241,6 +241,22 @@ def selftest():
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
     print("selftest ok: L1 smoke (--help 出口)")
+    # L2 语义（真值表）：注释剥离 + 候选抽取 + 三档分级。
+    py_src = '# c1\nx = "neotrix-core/src"\n"""doc\nmore"""\ny = 1  # tail\n'
+    stripped = _strip_comments_and_docs(py_src, False)
+    assert "neotrix-core/src" in stripped and "# c1" not in stripped, stripped
+    assert "doc" not in stripped and "y = 1" in stripped, stripped
+    sh_src = '# c2\necho "https://example.com/x"\nls "docs/a"\n'
+    cands = candidate_paths(sh_src, True)
+    assert "https://example.com/x" not in cands
+    ok, hard, suspect = check("selftest", 'x = "neotrix-core/src"\n', False)
+    assert "neotrix-core/src" in ok, (ok, hard, suspect)
+    ok2, hard2, sus2 = check(
+        "selftest",
+        'a = "neotrix-core/zzz-nope-xyz"\nb = "zzz-nope-abc", "y"\n', False)
+    assert hard2 == ["neotrix-core/zzz-nope-xyz"], (hard2, sus2)
+    assert sus2 == ["zzz-nope-abc"], (hard2, sus2)
+    print("selftest ok: L2 semantic (strip + candidate + 三档分级真值表)")
 def main():
     ap = argparse.ArgumentParser(
         description="扫描面守门：路径不存在 ≠ 该面为空（loud 失败而非静默 0）"

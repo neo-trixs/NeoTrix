@@ -207,6 +207,24 @@ def selftest():
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
     print("selftest ok: L1 smoke (--help 出口)")
+    # L2 语义（真值表）：_tok 分词 + score 五档，无一靠猜。
+    assert _tok("Hello World") >= {"hello", "world"}
+    assert _tok("死锁") == {"死锁"}
+    assert _tok("提交前") == {"提交", "交前"}
+    assert _tok("") == set()
+    e_dead = {"id": "dead-lock", "query": ["死锁检查"]}
+    assert score(e_dead, ["lock"]) == 10          # id 子串档
+    assert score(e_dead, ["dead-lock"]) == 12     # id 分词全中档
+    assert score(e_dead, ["死锁"]) == 10           # 分词全中档压过子串档（5）
+    assert score(e_dead, ["死锁检查"]) == 10       # 精确命中恒走分词档（8 档被覆盖：同串分词必全交）
+    e_gate = {"id": "audit-all", "query": ["audit gate"]}
+    assert score(e_gate, ["gate"]) == 10          # 分词档压过子串档（5）
+    e_sub = {"id": "abc", "query": ["xdef serving"]}
+    assert score(e_sub, ["def"]) == 5             # 纯子串档（分词零交集）
+    e_none = {"id": "abc", "query": ["def"]}
+    assert score(e_none, ["xyzzy"]) == 0          # 零命中
+    assert score(e_none, []) == 0                 # 空查询
+    print("selftest ok: L2 semantic (_tok + score 五档真值表)")
 def main():
     ap = argparse.ArgumentParser(
         description="按任务意图查工具（替代读 AGENTS.md 全文人肉匹配）",

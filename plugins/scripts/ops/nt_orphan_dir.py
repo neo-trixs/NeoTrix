@@ -180,10 +180,33 @@ def selftest():
     # 实跑自身 --help，要求 argparse 出口为 0（真实行为，非结构占位）。
     import subprocess as _sp
     import sys as _sys
+    import tempfile as _tf
     r = _sp.run([_sys.executable, __file__, "--help"],
                 capture_output=True, timeout=60)
     assert r.returncode == 0, r.stderr[-300:]
     print("selftest ok: L1 smoke (--help 出口)")
+    # L2 语义（真值表）：声明提取 + 孤儿判定（含三类排除）。
+    assert _declared_names("pub mod foo;\nmod bar;\n") == {"foo", "bar"}
+    assert _declared_names("fn main() {}\n// mod baz;\n") == set()
+    assert _declared_names("") == set()
+    with _tf.TemporaryDirectory() as tmp:
+        base = os.path.join(tmp, "neotrix-core", "src")
+        os.makedirs(os.path.join(base, "kept"))
+        os.makedirs(os.path.join(base, "orphan"))
+        os.makedirs(os.path.join(base, "empty"))
+        os.makedirs(os.path.join(base, "tests"))
+        with open(os.path.join(base, "mod.rs"), "w") as f:
+            f.write("pub mod kept;\n")
+        for d in ("kept", "orphan"):
+            with open(os.path.join(base, d, "mod.rs"), "w") as f:
+                f.write("")
+            with open(os.path.join(base, d, "a.rs"), "w") as f:
+                f.write("// x\n")
+        with open(os.path.join(base, "tests", "t.rs"), "w") as f:
+            f.write("// x\n")
+        got = find_orphans(tmp)
+        assert len(got) == 1 and got[0][0].endswith("orphan") and got[0][1] == 2, got
+    print("selftest ok: L2 semantic (_declared_names + find_orphans 真值表)")
 def main() -> int:
     ap = argparse.ArgumentParser(description="检测未挂载的源码目录")
     ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")

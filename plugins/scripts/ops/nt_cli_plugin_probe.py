@@ -552,6 +552,16 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+    # L2 语义（真值表）：类型映射四分支 + ANSI 剥离（含孤立 ESC 与越界）。
+    assert type_kind("String") == "string"
+    assert type_kind("  Option<PathBuf>  ") == "optional_string"
+    assert type_kind("Vec<String>") == "string_array"
+    assert type_kind("HashMap<String>") == "opaque"
+    assert strip_ansi("\x1b[32mok\x1b[0m") == "ok"
+    assert strip_ansi("plain") == "plain"
+    assert strip_ansi("\x1blonely") == "lonely"
+    assert strip_ansi("") == ""
+    print("selftest ok: L2 semantic (type_kind + strip_ansi 真值表)")
 def main() -> int:
     if "--selftest" in sys.argv:
         selftest()

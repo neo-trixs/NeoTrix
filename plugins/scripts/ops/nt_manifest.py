@@ -201,6 +201,14 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+    # L2 语义（真值表）：环境指纹结构稳定（值随树变，只锁形状不锁值）。
+    import re as _re
+    fp = env_fingerprint()
+    assert set(fp) == {"head", "dirty_count", "dirty", "cargo_lock", "fingerprint"}, fp
+    assert _re.fullmatch(r"[0-9a-f]{16}", fp["fingerprint"]), fp
+    assert isinstance(fp["dirty_count"], int) and isinstance(fp["dirty"], list)
+    assert isinstance(fp["cargo_lock"], bool)
+    print("selftest ok: L2 semantic (env_fingerprint 形状真值表)")
 def main():
     if "--selftest" in sys.argv:
         selftest()
