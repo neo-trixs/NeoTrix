@@ -52,7 +52,10 @@ use nt_neocode_rules::{
     ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler, ReplyKind, Sandbox,
     TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
-use nt_neocode_rules::{apply_keymap, apply_preset, can_act, load_config, save_config, Keymap, Preset, Risk};
+use nt_neocode_rules::{
+    apply_keymap, apply_preset, can_act, gate_exec, load_config, preset_for, save_config,
+    ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
+};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
 use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
@@ -217,6 +220,8 @@ enum Commands {
         /// 审批策略（CX-X2 Codex 双轴；值透传后端，非法值 fail-closed）
         #[arg(long = "ask-for-approval", short = 'a', value_name = "POLICY")]
         ask_approval: Option<String>,
+        // 规则门（W3-B2b）：`[rules]` deny/ask 即拒（ask 非交互按拒）；
+        // Plan 预设拒执行。基线 approval-Ask 按现状放行。
         /// 使用的后端二进制（默认 `neotrix`，可用 `NEOTRIX_BIN` 覆盖）
         #[arg(long, env = "NEOTRIX_BIN", default_value = "neotrix")]
         backend: String,
@@ -402,6 +407,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             &backend,
             sandbox.as_deref(),
             ask_approval.as_deref(),
+            &load_rules_config(),
+            load_effective_preset().0,
         ),
         Commands::Compact {
             turns,
@@ -766,6 +773,75 @@ fn exec_approval_arg(raw: Option<&str>) -> Result<Option<String>> {
     }
 }
 
+// ============================================================================
+// W3-B2b：exec 门装配（纯判定抽出，可单测；spawn 仍在 cmd_exec）
+// ============================================================================
+
+/// 规则配置文件加载：默认路径＋neocli 兼容回退（与 `load_effective_preset` 同律）。
+///
+/// 缺文件 ⇒ 默认（无规则）；坏文件 ⇒ stderr 警告＋默认（fail-soft ——
+/// 规则是 opt-in 加固层，无规则即无覆盖；`--json` 纯净：警告一律 eprintln）。
+fn load_rules_config() -> NeocodeConfigFile {
+    let home = dirs::home_dir().unwrap_or_default();
+    let text = std::fs::read_to_string(home.join(".config").join("neotrix").join("neocode.toml"))
+        .or_else(|_| {
+            std::fs::read_to_string(home.join(".config").join("neotrix").join("neocli.toml"))
+        })
+        .unwrap_or_default();
+    match nt_neocode_rules::parse_config(&text) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("neocode rules：配置解析失败（{e}），规则表按空处理");
+            NeocodeConfigFile::default()
+        }
+    }
+}
+
+/// exec 预设解析：双旗齐全 → 矩阵映射（自相矛盾即 Err，fail-closed）；
+/// 否则配置有效预设；再否则 Standard（现状延续）。
+fn resolve_exec_preset(
+    sandbox: Option<&str>,
+    approval: Option<&str>,
+    cfg_preset: Option<Preset>,
+) -> Result<Preset> {
+    match (sandbox, approval) {
+        (Some(s), Some(a)) => {
+            let sb = Sandbox::parse(s)
+                .ok_or_else(|| anyhow!("未知 --sandbox {s:?}（上游校验已过，此处兜底）"))?;
+            let ap = ApprovalPolicy::parse(a)
+                .ok_or_else(|| anyhow!("未知 --ask-for-approval {a:?}（上游校验已过，此处兜底）"))?;
+            preset_for(sb, ap).ok_or_else(|| {
+                anyhow!("自相矛盾的组合：{s} ＋ {a}（全开而犹问）；danger-full-access 只配 never")
+            })
+        }
+        _ => Ok(cfg_preset.unwrap_or(Preset::Standard)),
+    }
+}
+
+/// exec 门检查（spawn 前最后一道；纯判定＋可操作错误）。
+fn exec_gate_check(
+    cfg: &NeocodeConfigFile,
+    cfg_preset: Option<Preset>,
+    sandbox: Option<&str>,
+    approval: Option<&str>,
+    backend: &str,
+) -> Result<Preset> {
+    let preset = resolve_exec_preset(sandbox, approval, cfg_preset)?;
+    nt_neocode_rules::gate_exec(cfg, preset, backend).map_err(|r| match r {
+        ExecRefusal::DeniedByRule => anyhow!(
+            "exec 被规则拒绝（tool=Exec）：检查 neocode.toml [rules] deny 表"
+        ),
+        ExecRefusal::NeedsApproval => anyhow!(
+            "exec 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
+        ),
+        ExecRefusal::BlockedByPreset => anyhow!(
+            "当前预设 {} 禁止执行（Plan 只读）：切回 standard 或显式放行旗",
+            preset.key()
+        ),
+    })?;
+    Ok(preset)
+}
+
 /// 单次非交互执行（CI/脚本用）。
 ///
 /// **委派而非直调**：`entry::exec::run_exec` 在 neotrix bin 私有模块里
@@ -781,6 +857,8 @@ fn cmd_exec(
     backend: &str,
     sandbox: Option<&str>,
     approval: Option<&str>,
+    rules_cfg: &NeocodeConfigFile,
+    eff_preset: Option<Preset>,
 ) -> Result<ExitCode> {
     if prompt.map(str::trim).unwrap_or("").is_empty() && file.is_none() && !pipe {
         return Err(anyhow!(
@@ -790,6 +868,17 @@ fn cmd_exec(
     // CX-X2：双轴先验后传 —— 非法值在 spawn 子进程之前拦下。
     let sandbox = exec_sandbox_arg(sandbox)?;
     let approval = exec_approval_arg(approval)?;
+
+    // W3-B2b：规则门（预设地基＋[rules] 覆盖；非交互 Ask 按拒；Plan 预设拒执行）。
+    // 基线 approval-Ask 按现状放行（显式规则 Ask 才拦）——不对称即契约，见单测。
+    // 配置由调用方注入（可测性：单测喂合成 cfg，不读真 HOME）。
+    exec_gate_check(
+        rules_cfg,
+        eff_preset,
+        sandbox.as_deref(),
+        approval.as_deref(),
+        backend,
+    )?;
 
     // E5b 余量：人类路径展示有效预设；`--json` 时绝对静默
     // （后端独占 stdout，机器契约不可污染 —— 上轮验收约束）。
@@ -2366,14 +2455,17 @@ mod tests {
     #[test]
     fn exec_rejects_empty_prompt_source() {
         // E3：三选一缺失 ⇒ 用法错误（必须在 spawn 子进程之前拦下，
-        // 否则会启动后端空转到超时）。
-        assert!(cmd_exec(None, None, false, false, 60, "neotrix", None, None).is_err());
-        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix", None, None).is_err());
+        // 否则会启动后端空转到超时）。门配置空表（本单测只验三选一）。
+        let empty = gate_cfg(&[], &[], &[]);
+        assert!(cmd_exec(None, None, false, false, 60, "neotrix", None, None, &empty, None).is_err());
+        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix", None, None, &empty, None).is_err());
     }
 
     #[test]
     fn exec_missing_backend_errors_cleanly() {
         // 后端不在 ⇒ 可操作错误，不 panic（用一个必定不存在的路径）。
+        // 门配置空表（本单测只验启动错文案）。
+        let empty = gate_cfg(&[], &[], &[]);
         let r = cmd_exec(
             Some("hi"),
             None,
@@ -2382,6 +2474,8 @@ mod tests {
             1,
             "/nonexistent-neotrix-backend-xyz",
             None,
+            None,
+            &empty,
             None,
         );
         assert!(r.is_err(), "missing backend must error, not panic");
@@ -2530,12 +2624,133 @@ mod tests {
     #[test]
     fn cx_x2_exec_rejects_bad_flags_before_spawn() {
         // 非法值在 spawn 子进程之前拦下（后端缺席也不应走到启动）。
+        // 门配置用空表（本单测只验旗校验；门逻辑另有专测）。
+        let empty = gate_cfg(&[], &[], &[]);
         assert!(
-            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", Some("ultra"), None).is_err()
+            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", Some("ultra"), None, &empty, None)
+                .is_err()
         );
         assert!(
-            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", None, Some("sometimes"))
-                .is_err()
+            cmd_exec(
+                Some("hi"),
+                None,
+                false,
+                false,
+                60,
+                "neotrix",
+                None,
+                Some("sometimes"),
+                &empty,
+                None
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn exec_gate_refuses_before_spawn() {
+        // ★ 门装在 spawn 之前：deny 下后端再缺席也到不了启动
+        // （错误是规则拒绝，不是"无法启动后端"）。
+        let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
+        let err = cmd_exec(
+            Some("hi"),
+            None,
+            false,
+            false,
+            60,
+            "definitely-not-a-backend-xyz",
+            None,
+            None,
+            &cfg,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("规则拒绝"), "{err:?}");
+        // 放行路：门过，后端缺席才报启动错（证明门不在 spawn 之后）。
+        let cfg = gate_cfg(&[], &[], &[]);
+        let err = cmd_exec(
+            Some("hi"),
+            None,
+            false,
+            false,
+            60,
+            "definitely-not-a-backend-xyz",
+            None,
+            None,
+            &cfg,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("无法启动后端"), "{err:?}");
+    }
+
+    // ── W3-B2b：exec 门装配 ──
+
+    fn gate_cfg(deny: &[&str], ask: &[&str], allow: &[&str]) -> nt_neocode_rules::NeocodeConfigFile {
+        nt_neocode_rules::NeocodeConfigFile {
+            keymap: Default::default(),
+            preset: None,
+            rules_deny: deny.iter().map(|s| s.to_string()).collect(),
+            rules_ask: ask.iter().map(|s| s.to_string()).collect(),
+            rules_allow: allow.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn resolve_exec_preset_matrix() {
+        // 双旗齐全 → 矩阵映射
+        assert_eq!(
+            resolve_exec_preset(Some("workspace-write"), Some("on-request"), None)
+                .expect("ok")
+                .key(),
+            "standard"
+        );
+        assert_eq!(
+            resolve_exec_preset(Some("read-only"), Some("never"), None)
+                .expect("ok")
+                .key(),
+            "plan"
+        );
+        // 自相矛盾 → Err（fail-closed，不猜）
+        assert!(resolve_exec_preset(Some("danger-full-access"), Some("on-request"), None).is_err());
+        // 单旗/无旗 → 配置回退 → Standard 缺省
+        assert_eq!(
+            resolve_exec_preset(Some("read-only"), None, None)
+                .expect("ok")
+                .key(),
+            "standard"
+        );
+        assert_eq!(
+            resolve_exec_preset(None, None, Some(Preset::Plan))
+                .expect("ok")
+                .key(),
+            "plan"
+        );
+        assert_eq!(
+            resolve_exec_preset(None, None, None).expect("ok").key(),
+            "standard"
+        );
+    }
+
+    #[test]
+    fn exec_gate_check_refuses_with_actionable_errors() {
+        // deny → 规则拒绝（spawn 前；后端再缺席也到不了启动）
+        let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode").unwrap_err();
+        assert!(err.to_string().contains("规则拒绝"), "{err:?}");
+        // ask → 非交互按拒（CX-X2；基线 approval-Ask 不走这里）
+        let cfg = gate_cfg(&[], &["Exec(*)"], &[]);
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode").unwrap_err();
+        assert!(err.to_string().contains("非交互"), "{err:?}");
+        // Plan＋allow → 仍拒（地基锁死；变异探针：去地基即红）
+        let cfg = gate_cfg(&[], &[], &["Exec(*)"]);
+        let err = exec_gate_check(&cfg, Some(Preset::Plan), None, None, "ntcode").unwrap_err();
+        assert!(err.to_string().contains("Plan"), "{err:?}");
+        // 放行路
+        let cfg = gate_cfg(&[], &[], &["Exec(*)"]);
+        assert_eq!(
+            exec_gate_check(&cfg, None, None, None, "ntcode").expect("ok"),
+            Preset::Standard
         );
     }
 
