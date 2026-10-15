@@ -70,6 +70,7 @@ pub mod nt_neocode_esc;
 pub mod nt_neocode_focus;
 pub mod nt_neocode_gate;
 pub mod nt_neocode_held;
+pub mod nt_neocode_hook_run;
 pub mod nt_neocode_hooks;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_instructions;
@@ -111,6 +112,10 @@ pub use nt_neocode_held::HeldQueue;
 pub use nt_neocode_hooks::{
     dedup_handlers, dir_glob_matches, glob_match, match_mcp_tool, mcp_plugin_tool_pattern,
     mcp_tool_pattern, Cadence, HookDecision, HookEvent, IfRule, Matcher,
+};
+pub use nt_neocode_hook_run::{
+    base_timeout_ms, effective_timeout_ms, event_timeout_cap_ms, may_run_untrusted,
+    once_honored_in, session_start_launch_skips_mcp, AsyncMode, HandlerKind, HookSource, OnFailure,
 };
 pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
 pub use nt_neocode_instructions::{
