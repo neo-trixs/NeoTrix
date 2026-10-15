@@ -205,4 +205,70 @@ mod tests {
         };
         assert!(matches!(evaluate_proposal(&nan), ProposalVerdict::Rollback(_)), "非有限数不猜");
     }
+
+    /// S2 第一圈闭环演习（2026-10-15）：记→读→挖→裁全走生产 API。
+    ///
+    /// ⛔ 行为数据是演习合成的（有机流量尚未积累，标明此处）——
+    /// 但行经 `log_ui_event` 生产校验、经 `list_ui_events` 真读、
+    /// 经 `patterns_by_surface`/`most_overridden_surface` 真挖、
+    /// 经 `evaluate_proposal` 真裁。演的是用户，练的是环：
+    /// 环若连合成的退化都逮不住，有机流量来了也白搭。
+    #[test]
+    fn evolution_first_circle_drill() {
+        use crate::nt_store::NeobotStore;
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        // —— 基线期：chat 健康（12v1o≈8%），settings 高否决（12v6o=50%）。
+        for _ in 0..12 {
+            store.log_ui_event("human", "chat", UiAction::View, None).expect("记");
+            store.log_ui_event("human", "settings", UiAction::View, None).expect("记");
+        }
+        store.log_ui_event("human", "chat", UiAction::Override, Some("o1")).expect("记");
+        for i in 0..6 {
+            store.log_ui_event("human", "settings", UiAction::Override, Some(&format!("o{i}"))).expect("记");
+        }
+        // —— 挖：圈出 settings。
+        let mine = || -> (Vec<crate::nt_store::UiEventRow>, Vec<super::SurfacePattern>) {
+            let ev = store.list_ui_events(None, 1000).expect("读");
+            let pats = patterns_by_surface(&ev);
+            (ev, pats)
+        };
+        let (_, pats) = mine();
+        let top = most_overridden_surface(&pats).expect("圈出否决之王");
+        assert_eq!(top.surface_id, "settings");
+        let base = top.override_rate().expect("基线率");
+        assert!((base - 0.5).abs() < 1e-9, "基线 50%");
+        // —— 裁（好改版：否决率 50%→20%，增益 0.3 ≥ 0.1）⇒ Land。
+        let good = Proposal {
+            metric: "override_rate:settings".to_owned(),
+            baseline: Some(base),
+            candidate: Some(0.2),
+            min_gain: 0.1,
+            higher_is_better: false,
+        };
+        assert_eq!(evaluate_proposal(&good), ProposalVerdict::Land, "真增益即落盘");
+        // —— 坏 rollout 演习：又添 8 次否决（改版把 settings 改崩了），
+        // 重挖得率 14/12（一次展示多次否决，率可超 100%，口径一致即可比），
+        // 拿它当“候选”去比基线 50% ⇒ 必须 Rollback。
+        for i in 0..8 {
+            store.log_ui_event("human", "settings", UiAction::Override, Some(&format!("bad{i}"))).expect("记坏");
+        }
+        let (_, pats2) = mine();
+        let top2 = most_overridden_surface(&pats2).expect("仍圈出 settings");
+        assert_eq!(top2.surface_id, "settings");
+        let bad_rate = top2.override_rate().expect("坏率");
+        assert!((bad_rate - 14.0 / 12.0).abs() < 1e-9, "坏率 14/12");
+        let bad = Proposal {
+            metric: "override_rate:settings".to_owned(),
+            baseline: Some(base),
+            candidate: Some(bad_rate),
+            min_gain: 0.1,
+            higher_is_better: false,
+        };
+        match evaluate_proposal(&bad) {
+            ProposalVerdict::Rollback(reason) => {
+                assert!(!reason.is_empty(), "回滚必须写清理由");
+            }
+            ProposalVerdict::Land => panic!("退化改版竟 Land，环瞎了"),
+        }
+    }
 }
