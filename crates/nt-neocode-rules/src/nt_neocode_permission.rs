@@ -387,6 +387,28 @@ pub fn preset_for(sandbox: Sandbox, policy: ApprovalPolicy) -> Option<Preset> {
     }
 }
 
+/// 出工作区路径是否被显式放行（D4：OpenCode `external_directory` 独立键）。
+///
+/// 与工具规则解耦：`path_in_workspace` 管"是不是自家院子"，
+/// 本谓词管"出门要不要另行批条"。`roots` 为空 ⇒ false
+///（工作区外默认禁，调用方须显式给名单）。
+///
+/// `~` 展开只改写法不改归属 —— 调用方展开后再调本函数，
+/// 本函数看到的永远是展开后的绝对词法路径。
+pub fn path_in_allowed_roots(path: &str, roots: &[&str]) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    let p = split_segments(path);
+    roots.iter().any(|root| {
+        if root.is_empty() {
+            return false;
+        }
+        let r = split_segments(root);
+        p.len() >= r.len() && p[..r.len()] == r[..]
+    })
+}
+
 // ============================================================================
 // 测试
 // ============================================================================
@@ -694,5 +716,24 @@ mod tests {
         for a in [A::Untrusted, A::OnRequest, A::OnFailure] {
             assert_eq!(preset_for(S::DangerFullAccess, a), None);
         }
+    }
+
+    // ── 出工作区独立放行（D4） ─────────────────────────────────────────
+
+    #[test]
+    fn external_roots_need_explicit_allow() {
+        // ★ 空名单 ⇒ 工作区外一律禁（默认禁，不是默认放）
+        let empty: &[&str] = &[];
+        assert!(!path_in_allowed_roots("/home/u/projects/x", empty));
+        // 显式名单命中 ⇒ 放行（含 root 自身）
+        let roots = &["/home/u/projects/personal"];
+        assert!(path_in_allowed_roots("/home/u/projects/personal/a.txt", roots));
+        assert!(path_in_allowed_roots("/home/u/projects/personal", roots));
+        // 名单外 ⇒ 禁（含字符串兄弟陷阱）
+        assert!(!path_in_allowed_roots("/home/u/projects/other", roots));
+        assert!(!path_in_allowed_roots("/home/u/projects/personal2/x", roots));
+        // 空路径 ⇒ 禁；空 root 条目跳过
+        assert!(!path_in_allowed_roots("", roots));
+        assert!(!path_in_allowed_roots("/a", &[""]));
     }
 }
