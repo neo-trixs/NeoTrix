@@ -821,3 +821,25 @@ R-SCAN-3 的原文教训：「**陈旧门记录会让下一个 agent 去『修�
 | 3 | 「`codemap.json` 已陈旧（2860 vs 2777）」 | 我拿工具的总量去比一个**不完整**的文件计数；重建后 nt_mapgen 记 `rs_total=2863`，索引本身没问题 |
 
 ⇒ 三次同一形状：**用局部/单次证据下关于整体的断言，没回头查 HEAD 或做反向验证。**
+
+## §B 实测刷新（2026-10-15，蜕皮：只刷新头数字，不重写历史）
+
+> 本节只记**今日门输出**，10-07 的数字原样保留（历史证据）。
+> 全部为他窗 WIP 引入的新债 —— **只记录、不代修**（同文件不并行改）。
+
+| 项 | 今日实测 | 10-07 对照 | 归属 |
+|---|---|---|---|
+| `check-unwrap` NEW | **53**（crystal plugins modules ×多 + neobot ×多） | 0 | 他窗 WIP |
+| `check-unwrap` 基线 | **433**（435 去腐 2 处已删文件；53 条新增**未洗入**） | 514 | 本窗去腐 |
+| `check-naming` | **1535**（基线 1533，**新增 2**） | 1612 | 他窗 WIP（脏树 16 个无前缀文件） |
+| `check-doc-drift` | 账本外 **7~9**（随他窗写作流动） | — | 他窗 HOT 台账 |
+| `check-claims-numbers` | PASS（3 条一致） | — | — |
+| `check-layer-deps` | PASS（0 violation） | — | — |
+| `check-orphan-dirs` | 新增 0 | — | — |
+| `check-executor-registry` | 🔴 RED（`market.rs` 找不到，文件被他窗重构移走） | RC=0 | 他窗重构中 |
+| `check-fake-signal` | findings **18**（15 known + 3 NEW 全在他窗 neocode 文件）/ baseline 15 | 22 | 根因已查明并修复：门内 `cd $(dirname)/..` 落到 plugins/，相对 ROOTS 永远找不到文件 ⇒ `scanned 0` 却双 PASS（结构性哑绿）。已修为 `git rev-parse --show-toplevel`（`72342e7f4`）。本窗另修中踩坑：`A \|\| B` 后接 `/../..` 会作用到整个或表达式 ⇒ 改 if/else。 |
+
+⛔ **本窗拦下的一次洗白**：`check-unwrap.sh --update-baseline`
+会把 53 条新债**连同** 2 处腐肉一起洗进基线（435→486）。
+已回滚，手工只去 2 条腐肉（435→433）。教训：`--update-baseline`
+在有新债时是**洗白通道**，必须先看 diff 再放行。
