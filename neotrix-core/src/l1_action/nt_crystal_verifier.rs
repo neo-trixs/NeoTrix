@@ -159,6 +159,21 @@ fn run_capture(cmd: &str, args: &[String], timeout_secs: u64) -> Result<String, 
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        // 红队加固（2026-10-15 自审）：子进程环境清空。
+        // 攻击形：`compile_error!(concat!(env!("SECRET")))` 会把机密值打进
+        // stderr，而 stderr 会作为失败串回流进 LLM prompt（外部 API）⇒
+        // 编译器报错通道即外泄通道。`env_clear` 后机密根本不在子进程环境里，
+        // `env!` 取不到值（只剩名字，无值可泄）。PATH 只留编译器所在目录
+        // （spawn 用绝对路径，本来就不需要 PATH；留它是防编译器内部按名
+        // 起 helper 时走出受信目录）。
+        .env_clear()
+        .env(
+            "PATH",
+            std::path::Path::new(cmd)
+                .parent()
+                .map(|p| p.as_os_str().to_owned())
+                .unwrap_or_default(),
+        )
         .spawn()
         .map_err(|e| format!("SKIP: 起编译器失败（{cmd}）：{e}"))?;
     let mut stderr_pipe = child.stderr.take();
@@ -265,6 +280,33 @@ mod tests {
         match which_res {
             Err(e) => assert!(e.contains("SKIP"), "缺失必须 SKIP 语义，实际：{e}"),
             Ok(_) => panic!("PATH 为空时不应找到 rustc"),
+        }
+    }
+
+    /// 红队：环境外泄封堵。往本进程环境种 canary，让待校验代码用
+    /// `compile_error!(env!(CANARY))` 去读 —— 若子进程继承环境，编译器会把
+    /// canary **值** 打进报错串，而该串会回流进 LLM prompt（外部 API）即外泄。
+    /// `env_clear` 后 canary 根本不在子进程环境 ⇒ `env!` 先报"未定义"
+    /// （只含变量名），`compile_error!` 没机会展开 ⇒ 值不可能出现在结果里。
+    ///
+    /// 可证伪性：去掉 `.env_clear()` 后本测试必红（报错串含 canary 值）。
+    #[test]
+    fn test_env_canary_never_leaks_into_result() {
+        let canary = "NT_VERIFY_CANARY_zx9q2w7v";
+        let secret = "s3cr3t-v4lu3-9f8e7d6c5b4a";
+        std::env::set_var(canary, secret);
+        let v = CliCodeVerifier::new(VerifierConfig::default());
+        let code = format!(
+            "fn main() {{ compile_error!(env!(\"{canary}\")); }}"
+        );
+        let r = v.check("rust", &code);
+        std::env::remove_var(canary);
+        match r {
+            Err(e) => assert!(
+                !e.contains(secret),
+                "机密值外泄进校验结果（将回流 LLM）：{e}"
+            ),
+            Ok(()) => panic!("compile_error! 未触发 ⇒ 校验器根本没调编译器"),
         }
     }
 }
