@@ -12,7 +12,7 @@
 //! neobot ← core`）⇒ 它不能反过来 `use` 这两个类型（会循环依赖）。
 //! 故 [`nt_core_capability_tree::hub`] 只定义 [`PluginCapabilitySource`] trait，
 //! **本文件提供实现**（`ManifestDirSource`），由晶体宿主在启动时调用
-//! [`nt_core_capability_tree::hub::CapabilityHub::discover`]。
+//! [`nt_core_capability_tree::nt_hub::CapabilityHub::discover`]。
 //!
 //! # 统一调用约定
 //!
@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nt_core_capability_tree::dispatch::BoxFuture;
-use nt_core_capability_tree::hub::{PluginCapabilityEntry, PluginCapabilitySource, PLUGIN_NAMESPACE};
+use nt_core_capability_tree::nt_hub::{PluginCapabilityEntry, PluginCapabilitySource, PLUGIN_NAMESPACE};
 use nt_core_capability_tree::spine::{CapabilityDescriptor, CapabilityExecutor, CapabilityHealth};
 use serde_json::Value;
 
@@ -478,13 +478,13 @@ impl PluginCapabilitySource for ManifestDirSource {
 }
 
 /// 发现 + 登记到脊柱，返回报告（宿主侧据此如实上报）。
-pub fn discover_into_spine(source: &ManifestDirSource) -> nt_core_capability_tree::hub::HubReport {
-    nt_core_capability_tree::hub::CapabilityHub::discover(source)
+pub fn discover_into_spine(source: &ManifestDirSource) -> nt_core_capability_tree::nt_hub::HubReport {
+    nt_core_capability_tree::nt_hub::CapabilityHub::discover(source)
 }
 
 /// 便捷入口：按插件名查已登记能力是否存在（供 HTTP 层回 404）。
 pub fn is_registered(id: &str) -> bool {
-    nt_core_capability_tree::hub::CapabilityHub::contains(id).unwrap_or(false)
+    nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false)
 }
 
 // ─── 测试 ────────────────────────────────────────────────────────────────
@@ -548,6 +548,7 @@ mod tests {
 
     #[test]
     fn 多op缺op时报错并列出已支持() {
+        let _g = guard();
         let e = Engine::Multi {
             command: "cat".into(),
             command_env: None,
@@ -563,6 +564,7 @@ mod tests {
     /// ⛔ 变异证据：让未知 op 回落第一个 op ⇒ 本用例**必须变红**。
     #[test]
     fn 多op未知op不回落() {
+        let _g = guard();
         let e = Engine::Multi {
             command: "cat".into(),
             command_env: None,
@@ -579,6 +581,7 @@ mod tests {
 
     #[test]
     fn 单命令省略op走唯一op且给了别的报错() {
+        let _g = guard();
         let e = Engine::Single { command: "cat".into(), args: vec![] };
         let (sub, _args) = e.route(&serde_json::json!({})).expect("省略 op 应成功");
         assert!(sub.is_empty(), "单命令不追加子命令: {sub:?}");
@@ -592,6 +595,7 @@ mod tests {
 
     #[test]
     fn args缺省为空对象() {
+        let _g = guard();
         let e = Engine::Single { command: "cat".into(), args: vec![] };
         let (_s, args) = e.route(&serde_json::json!({"op": "run"})).expect("ok");
         assert_eq!(args, serde_json::json!({}));
@@ -601,6 +605,7 @@ mod tests {
 
     #[test]
     fn 两种清单格式都能被发现() {
+        let _g = guard();
         let d = tmpdir("both");
         std::fs::create_dir_all(&d).unwrap_or(());
         std::fs::write(d.join("multi.json"), multi_manifest("t_hub_multi", &[("read", "docs read")]))
@@ -625,6 +630,7 @@ mod tests {
 
     #[test]
     fn 坏文件被跳过且被如实报告() {
+        let _g = guard();
         let d = tmpdir("bad");
         std::fs::create_dir_all(&d).unwrap_or(());
         std::fs::write(d.join("good.json"), multi_manifest("t_hub_good", &[("e", "")])).unwrap_or(());
@@ -646,6 +652,7 @@ mod tests {
 
     #[test]
     fn 空ops的多op清单不予登记() {
+        let _g = guard();
         let d = tmpdir("emptyops");
         std::fs::create_dir_all(&d).unwrap_or(());
         std::fs::write(d.join("e.json"), multi_manifest("t_hub_empty", &[])).unwrap_or(());
@@ -658,6 +665,7 @@ mod tests {
 
     #[test]
     fn 目录不存在返回空且不报错() {
+        let _g = guard();
         let src = ManifestDirSource::new("/definitely/not/here/nt_hub_xyz");
         assert!(src.entries().is_empty(), "目录不存在是正常启动态");
         assert!(src.scan_report().is_empty());
@@ -665,6 +673,7 @@ mod tests {
 
     #[test]
     fn 二进制缺失时如实标不健康() {
+        let _g = guard();
         let m = PluginManifest {
             name: "t_hub_nobin".to_owned(),
             command: "definitely_no_such_binary_xyz".to_owned(),
@@ -680,6 +689,7 @@ mod tests {
 
     #[test]
     fn 能力id带插件命名空间且schema声明op() {
+        let _g = guard();
         let m = OpPluginManifest {
             name: "t_hub_schema".into(),
             description: None,
@@ -705,6 +715,73 @@ mod tests {
     /// 这条用例同时锁住 4 个环节：目录发现 → 脊柱登记 → op 路由 → 子进程往返。
     /// 任何一环断掉它都红（而不是「每个零件各有测试都绿 ⇒ 拼起来能跑」——
     /// 那种拼装从未被验证过）。
+    /// T-R2-3 统一测试锁（2026-10-15）：本模块测试**全员首行持 `guard()`**
+    /// （全局脊柱是进程单例，`unregister_namespace` 会连带清兄弟条目 ——
+    /// 历史两次全量红（单跑绿）全是这个形状）。新测试不持锁 ⇒ 本元门红。
+    /// 约定只认**函数体前 8 行**（guard 必须首行附近，后置无意义 —— 置后则
+    /// 前面的代码已在无锁下跑过）。
+    #[test]
+    fn 全员持测试锁_漏锁即红() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/nt_capability_hub.rs");
+        let src = std::fs::read_to_string(&path).expect("读自身源码");
+        // 行状态机：`#[test]` 整行 → 跳注释/属性行 → 首个行首 `fn ` 即测试函数
+        // → 其后 8 个代码行内必须见 guard()。注释/字符串里的 `fn ` 不算
+        // （行首不是 fn）；本元门自身除外（只读文件，不碰脊柱）。
+        let lines: Vec<&str> = src.lines().collect();
+        let mut missing = Vec::new();
+        let mut i = 0;
+        while i < lines.len() {
+            if lines[i].trim() != "#[test]" {
+                i += 1;
+                continue;
+            }
+            let mut j = i + 1;
+            while j < lines.len() {
+                let t = lines[j].trim();
+                if t.is_empty()
+                    || t.starts_with("///")
+                    || t.starts_with("//")
+                    || t.starts_with("#[")
+                {
+                    j += 1;
+                    continue;
+                }
+                break;
+            }
+            if j >= lines.len() {
+                break;
+            }
+            let sig = lines[j].trim().to_owned();
+            if !sig.starts_with("fn ") || sig.contains("全员持测试锁") {
+                i = j + 1;
+                continue;
+            }
+            let mut ok = false;
+            let mut seen = 0;
+            let mut k = j + 1;
+            while k < lines.len() && seen < 8 {
+                let t = lines[k].trim();
+                k += 1;
+                if t.is_empty() || t.starts_with("///") || t.starts_with("//") {
+                    continue;
+                }
+                seen += 1;
+                if t.contains("guard()") {
+                    ok = true;
+                    break;
+                }
+            }
+            if !ok {
+                missing.push(sig.chars().take(40).collect::<String>());
+            }
+            i = j + 1;
+        }
+        assert!(
+            missing.is_empty(),
+            "这些测试没在首行持 guard()（全局脊柱会被兄弟用例干扰）: {missing:?}"
+        );
+    }
     #[test]
     fn 端到端_清单到脊柱到子进程() {
         let _g = guard();
@@ -719,19 +796,19 @@ mod tests {
         let src = ManifestDirSource::new(&d);
 
         // ① 发现 + 登记
-        let report = nt_core_capability_tree::hub::CapabilityHub::discover(&src);
+        let report = nt_core_capability_tree::nt_hub::CapabilityHub::discover(&src);
         assert!(report.is_clean(), "登记应干净: {report:?}");
         assert_eq!(report.registered_count(), 1, "{report:?}");
         let id = "plugin::t_hub_e2e";
 
         // ② 脊柱里确实在（唯一真源口径）
         assert!(
-            nt_core_capability_tree::hub::CapabilityHub::contains(id).unwrap_or(false),
+            nt_core_capability_tree::nt_hub::CapabilityHub::contains(id).unwrap_or(false),
             "⛔ 登记后脊柱里必须查得到"
         );
 
         // ③ 派发：走脊柱门面，子进程往返
-        let fut = nt_core_capability_tree::hub::CapabilityHub::invoke_required(
+        let fut = nt_core_capability_tree::nt_hub::CapabilityHub::invoke_required(
             id,
             serde_json::json!({"op": SINGLE_OP, "args": {"k": "v"}}),
             "test:e2e",
@@ -741,10 +818,10 @@ mod tests {
         assert_eq!(out["k"], "v", "args 必须原样送到子进程 stdin 并拿回");
 
         // ④ 拔除后立刻不可派发（热拔插是真拔，不是标记）
-        nt_core_capability_tree::hub::CapabilityHub::unregister(id, 0).expect("拔除应成功");
+        nt_core_capability_tree::nt_hub::CapabilityHub::unregister(id, 0).expect("拔除应成功");
         assert!(
             matches!(
-                nt_core_capability_tree::hub::CapabilityHub::invoke(
+                nt_core_capability_tree::nt_hub::CapabilityHub::invoke(
                     id,
                     serde_json::json!({"op": SINGLE_OP}),
                     "test:e2e"
@@ -768,13 +845,13 @@ mod tests {
         )
         .unwrap_or(());
         let src = ManifestDirSource::new(&d);
-        let report = nt_core_capability_tree::hub::CapabilityHub::discover(&src);
+        let report = nt_core_capability_tree::nt_hub::CapabilityHub::discover(&src);
         assert!(report.is_clean(), "{report:?}");
         let id = "plugin::t_hub_e2e_multi";
 
         // `--mode=fast` 不是 `cat` 的合法选项 ⇒ 非零退出 ⇒ 必须**如实报错**，
         // 不能被当成成功返回空对象。这同时验证「子命令参数确实传下去了」。
-        let fut = nt_core_capability_tree::hub::CapabilityHub::invoke_required(
+        let fut = nt_core_capability_tree::nt_hub::CapabilityHub::invoke_required(
             id,
             serde_json::json!({"op": "read", "args": {"k": "v"}}),
             "test:e2e",
@@ -783,7 +860,7 @@ mod tests {
         let err = block_on(fut).expect_err("非法子命令必须 Err");
         assert!(err.contains("t_hub_e2e_multi"), "{err}");
 
-        nt_core_capability_tree::hub::CapabilityHub::unregister(id, 0).ok();
+        nt_core_capability_tree::nt_hub::CapabilityHub::unregister(id, 0).ok();
         let _ = std::fs::remove_dir_all(&d);
     }
 
