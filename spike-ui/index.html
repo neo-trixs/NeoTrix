@@ -74,6 +74,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
     <h3>neobot <span class="badge">U1</span></h3>
     <div class="row"><button data-view="tasks">任务</button></div>
     <div class="row"><button data-view="memory">记忆</button></div>
+    <div class="row"><button data-view="diag">诊断</button></div>
     <div class="row"><button data-view="chat">会话</button></div>
     <div class="row"><button data-view="settings">设置</button></div>
     <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
@@ -99,6 +100,11 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
         <button id="memory-clear" class="danger">清空</button>
       </div>
       <p class="muted" id="memory-status"></p>
+    </section>
+    <section class="view" id="view-diag" aria-label="诊断">
+      <h2>诊断（一页看全：库计数 + 插件清单 + 装配裁决）</h2>
+      <div class="row"><button id="diag-refresh">刷新诊断</button></div>
+      <div id="diag-box"></div>
     </section>
     <section class="view" id="view-chat" aria-label="会话">
       <h2>会话</h2>
@@ -149,6 +155,7 @@ const ACTIONS = [
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
   { label: "视图：任务", cli: "读口 tasks_recent（按会话分组展示）", run: () => showView("tasks") },
   { label: "视图：记忆", cli: "读口 memory_get；写口 memory_set/undo/clear", run: () => { showView("memory"); loadMemory(); } },
+  { label: "诊断：刷新", cli: "读口 diagnostics（装配+计数+插件清单）", run: () => { showView("diag"); loadDiag(); } },
   { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
@@ -230,6 +237,22 @@ async function loadTasks() {
 async function loadMemory() {
   const res = await invoke("memory_get");
   $("memory-text").textContent = res.text || "(空)";
+}
+async function loadDiag() {
+  const d = await invoke("diagnostics");
+  const box = $("diag-box"); box.replaceChildren();
+  const db = d.db || {};
+  box.appendChild(el("p", "库：" + (db.exists ? ("tasks " + db.tasks + " / convos " + db.convos + " / ledger " + db.ledger) : (db.note || "无库"))));
+  const pl = el("p", "插件：" + (((d.plugins || []).join(", ")) || "(无)"));
+  box.appendChild(pl);
+  const rej = ((d.assembly || {}).rejections) || [];
+  const h = el("h4", "装配拒绝（" + rej.length + "）"); box.appendChild(h);
+  for (const r of rej) box.appendChild(el("p", r.id + ": " + JSON.stringify(r.reason)));
+  const warns = ((d.assembly || {}).contract_warnings) || [];
+  if (warns.length) {
+    box.appendChild(el("h4", "契约缺口（" + warns.length + "）"));
+    for (const w of warns) box.appendChild(el("p", w));
+  }
 }
 function initMemory() {
   const input = $("memory-input");
@@ -316,6 +339,7 @@ async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
   initChat();
   initMemory();
+  $("diag-refresh").onclick = loadDiag;
   $("pv-save").onclick = async () => {
     await invoke("provider_save", {
       name: $("pv-name").value, baseUrl: $("pv-url").value,

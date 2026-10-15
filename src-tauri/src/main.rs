@@ -92,7 +92,8 @@ fn main() {
             memory_get,
             memory_set,
             memory_undo,
-            memory_clear
+            memory_clear,
+            diagnostics
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -622,6 +623,54 @@ fn memory_clear_at(data_dir: &std::path::Path, yes: bool) -> Result<serde_json::
     Ok(serde_json::json!({"cleared": true}))
 }
 
+/// U6 诊断面：装配快照 + 行数 + 插件清单（一页看全，不跳 CLI）。
+/// 只读：缺库时计数全零、插件空（不建库）；坏插件 manifest 进 rejections，
+/// 不炸整单（错误隔离同律）。
+#[tauri::command]
+fn diagnostics() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(diagnostics_at(&cfg.data_dir))
+}
+
+fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
+    let asm = neotrix_neobot::nt_surface::assemble_with_plugins(
+        data_dir,
+        neotrix_neobot::nt_surface::host_bound_needs(),
+    );
+    let asm_v = serde_json::to_value(&asm).unwrap_or(serde_json::json!({"error": "unserializable"}));
+    if !data_dir.join("neobot.db").exists() {
+        // 无库不建库：计数零、插件清单照读（manifest 是文件，与库无关）。
+        let plugins = neotrix_neobot::nt_plugins::load_dir(data_dir)
+            .map(|ms| ms.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        return serde_json::json!({
+            "db": {"exists": false, "tasks": 0, "convos": 0, "ledger": 0},
+            "plugins": plugins, "assembly": asm_v,
+        });
+    }
+    let counts = (|| {
+        let store = neotrix_neobot::NeobotStore::open(
+            &data_dir.join("neobot.db").to_string_lossy().into_owned(),
+        )
+        .ok()?;
+        let (tasks, convos, ledger) = store.export_counts().ok()?;
+        let plugins = neotrix_neobot::nt_plugins::load_dir(data_dir)
+            .map(|ms| ms.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
+            .unwrap_or_default();
+        Some((tasks, convos, ledger, plugins))
+    })();
+    match counts {
+        Some((tasks, convos, ledger, plugins)) => serde_json::json!({
+            "db": {"exists": true, "tasks": tasks, "convos": convos, "ledger": ledger},
+            "plugins": plugins, "assembly": asm_v,
+        }),
+        None => serde_json::json!({
+            "db": {"exists": true, "note": "unreadable"},
+            "plugins": [], "assembly": asm_v,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1053,6 +1102,39 @@ mod tests {
         assert!(super::memory_get_at(&dir)["text"].as_str().unwrap_or("").contains("一行"), "拒清后行仍在");
         assert_eq!(super::memory_clear_at(&dir, true).expect("确认清")["cleared"], true);
         assert_eq!(super::memory_get_at(&dir)["text"], "", "清后空");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn u6_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-u6-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    /// U6 诊断面：无库零值不建库；坏插件 manifest 进 rejections 不炸整单。
+    #[test]
+    fn diagnostics_at_empty_and_bad_plugin() {
+        let dir = u6_dir("empty");
+        let v = super::diagnostics_at(&dir);
+        assert_eq!(v["db"]["exists"], false);
+        assert_eq!(v["db"]["tasks"], 0);
+        assert!(v["plugins"].as_array().expect("数组").is_empty());
+        assert!(!dir.join("neobot.db").exists(), "诊断不建库");
+        // 坏插件 manifest：rejections 点名，整单仍出。
+        let plugdir = dir.join("plugins");
+        std::fs::create_dir_all(&plugdir).expect("mkdir plugins");
+        std::fs::write(plugdir.join("bad.json"), b"{not json").expect("写坏 manifest");
+        let v2 = super::diagnostics_at(&dir);
+        let rejs = v2["assembly"]["rejections"].as_array().expect("rejections 数组");
+        assert!(!rejs.is_empty(), "坏插件必须进 rejections");
+        assert_eq!(v2["db"]["exists"], false, "坏插件不影响库状态");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
