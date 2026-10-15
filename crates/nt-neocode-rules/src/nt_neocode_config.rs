@@ -22,7 +22,16 @@
 //!
 //! [permissions]
 //! preset = "plan"
+//!
+//! [rules]
+//! deny = ["Bash(rm *)"]
+//! ask = ["Bash(git push *)"]
+//! allow = ["Bash(git status *)"]
 //! ```
+//!
+//! `[rules]` 是 W3-B2 两级求值的表来源（deny＞ask＞allow，表内末胜；
+//! 语义见 `nt_neocode_permission::evaluate`）。缺节 ⇒ 三表全空（回落
+//! `can_act`/`needs_approval`，规则层是覆盖层不是替代层）。
 //!
 //! ## Safety
 //!
@@ -72,6 +81,10 @@ pub struct NeocodeConfigFile {
     pub keymap: HashMap<String, String>,
     /// 预设键（如 `"plan"`），None＝未配置。
     pub preset: Option<String>,
+    /// 规则表（三表，W3-B2；空＝未配置，回落 risk×preset 地基）。
+    pub rules_deny: Vec<String>,
+    pub rules_ask: Vec<String>,
+    pub rules_allow: Vec<String>,
 }
 
 /// 加载。若文件**不存在** ⇒ `Ok(default)`（首跑）；
@@ -112,6 +125,22 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
     {
         out.preset = Some(preset.to_string());
     }
+    if let Some(rules) = v.get("rules").and_then(|t| t.as_table()) {
+        for (key, slot) in [
+            ("deny", &mut out.rules_deny),
+            ("ask", &mut out.rules_ask),
+            ("allow", &mut out.rules_allow),
+        ] {
+            if let Some(arr) = rules.get(key).and_then(|a| a.as_array()) {
+                for item in arr {
+                    // 非字符串值静默跳过（前向兼容：未来值类型不卡旧 reader）
+                    if let Some(s) = item.as_str() {
+                        slot.push(s.to_string());
+                    }
+                }
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -131,6 +160,7 @@ pub fn save(path: &Path, cfg: &NeocodeConfigFile) -> Result<(), ConfigError> {
     let doc = ConfigDoc {
         keymap: keymap.into_iter().collect(),
         permissions: cfg.preset.clone().map(|preset| PermSection { preset }),
+        rules: rules_section(cfg),
     };
     let text = toml::to_string(&doc).map_err(|_| ConfigError::Write {
         path: path.display().to_string(),
@@ -146,6 +176,30 @@ struct ConfigDoc {
     keymap: std::collections::BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     permissions: Option<PermSection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rules: Option<RulesSection>,
+}
+
+/// `[rules]` 节（三表；全空即整节省略，老文件干净）。
+#[derive(serde::Serialize)]
+struct RulesSection {
+    deny: Vec<String>,
+    ask: Vec<String>,
+    allow: Vec<String>,
+}
+
+/// 三表全空 ⇒ `None`（节省略）；任一非空 ⇒ 全带（空表写 `[]`，roundtrip 对齐）。
+fn rules_section(cfg: &NeocodeConfigFile) -> Option<RulesSection> {
+    if cfg.rules_deny.is_empty() && cfg.rules_ask.is_empty() && cfg.rules_allow.is_empty() {
+        return None;
+    }
+    let mut deny = cfg.rules_deny.clone();
+    let mut ask = cfg.rules_ask.clone();
+    let mut allow = cfg.rules_allow.clone();
+    deny.sort();
+    ask.sort();
+    allow.sort();
+    Some(RulesSection { deny, ask, allow })
 }
 
 /// `[permissions]` 节。
@@ -216,6 +270,15 @@ pub fn apply_preset(file: &NeocodeConfigFile) -> (Option<Preset>, Vec<String>) {
             ),
         },
     }
+}
+
+/// 组装求值（W3-B2）：文件三表直接求值（无泄漏版）。
+///
+/// `Policy` 借用视图装不下 owned 的 `Vec<String>`（借用逃不出函数），
+/// 故本函数直调切片版求值核 —— L1/L2 顺序逻辑唯一真身在
+/// [`evaluate_slices`]，此处零重复。
+pub fn evaluate_file(file: &NeocodeConfigFile, call: &super::ToolCall<'_>) -> Option<super::Decision> {
+    super::evaluate_slices(&file.rules_deny, &file.rules_ask, &file.rules_allow, call)
 }
 
 // ============================================================================
@@ -348,5 +411,67 @@ mod tests {
             "config 侧同名项不算：放错文件即无效"
         );
         assert!(!managed_hooks_only_effective(false, false));
+    }
+
+    // ── 规则表（W3-B2a） ──────────────────────────────────────────────
+
+    #[test]
+    fn parse_rules_three_lists() {
+        let cfg = parse(
+            "[rules]\ndeny = [\"Bash(rm *)\"]\nask = [\"Bash(git push *)\"]\nallow = [\"Bash\"]\n",
+        )
+        .expect("parse");
+        assert_eq!(cfg.rules_deny, vec!["Bash(rm *)".to_string()]);
+        assert_eq!(cfg.rules_ask, vec!["Bash(git push *)".to_string()]);
+        assert_eq!(cfg.rules_allow, vec!["Bash".to_string()]);
+    }
+
+    #[test]
+    fn parse_rules_missing_is_empty() {
+        let cfg = parse("[permissions]\npreset = \"plan\"\n").expect("parse");
+        assert!(cfg.rules_deny.is_empty());
+        assert!(cfg.rules_ask.is_empty());
+        assert!(cfg.rules_allow.is_empty());
+    }
+
+    #[test]
+    fn parse_rules_skips_non_string() {
+        let cfg = parse("[rules]\ndeny = [\"Bash(rm *)\", 42]\n").expect("parse");
+        assert_eq!(cfg.rules_deny, vec!["Bash(rm *)".to_string()]);
+    }
+
+    #[test]
+    fn save_roundtrip_with_rules() {
+        let p = tmp_path();
+        let mut cfg = NeocodeConfigFile::default();
+        cfg.rules_deny.push("Bash(rm *)".into());
+        cfg.rules_allow.push("Bash".into());
+        save(&p, &cfg).expect("save");
+        assert_eq!(load(&p).expect("load"), cfg);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn save_omits_empty_rules_section() {
+        // ★ 空表不污染老文件（节省略；变异探针：恒写节即红）
+        let p = tmp_path();
+        save(&p, &NeocodeConfigFile::default()).expect("save");
+        let text = std::fs::read_to_string(&p).expect("read");
+        assert!(!text.contains("[rules]"), "空表不得出现 [rules] 节：{text:?}");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn evaluate_file_end_to_end() {
+        use super::super::{Decision, ToolCall};
+        let mut cfg = NeocodeConfigFile::default();
+        cfg.rules_deny.push("Bash(git push *)".into());
+        cfg.rules_allow.push("Bash".into());
+        let call = ToolCall { tool: "Bash", spec: "git push origin main" };
+        assert_eq!(evaluate_file(&cfg, &call), Some(Decision::Deny));
+        let ls = ToolCall { tool: "Bash", spec: "ls" };
+        assert_eq!(evaluate_file(&cfg, &ls), Some(Decision::Allow));
+        let edit = ToolCall { tool: "Edit", spec: "a.ts" };
+        assert_eq!(evaluate_file(&cfg, &edit), None, "无命中回落 risk×preset");
     }
 }

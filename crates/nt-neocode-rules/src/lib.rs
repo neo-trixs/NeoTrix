@@ -135,9 +135,9 @@ pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_CO
 
 // ── 政策簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_permission::{
-    can_act, evaluate, gate_write, needs_approval, path_in_allowed_roots, path_in_workspace,
-    preset_for, Approval, ApprovalPolicy, AskScope, Decision, Filesystem, Policy, Preset, Risk,
-    Sandbox, ToolCall,
+    can_act, evaluate, evaluate_slices, gate_write, needs_approval, path_in_allowed_roots,
+    path_in_workspace, preset_for, Approval, ApprovalPolicy, AskScope, Decision, Filesystem, Policy,
+    Preset, Risk, Sandbox, ToolCall,
 };
 pub use nt_neocode_hooks::{
     dedup_handlers, dir_glob_matches, glob_match, match_mcp_tool, mcp_plugin_tool_pattern,
@@ -153,7 +153,7 @@ pub use nt_neocode_skill::{
 pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_config::{
-    apply_keymap, apply_preset, load as load_config, managed_hooks_only_effective,
+    apply_keymap, apply_preset, evaluate_file, load as load_config, managed_hooks_only_effective,
     parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
 };
 pub use nt_neocode_retention::{

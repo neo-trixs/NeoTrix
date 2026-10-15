@@ -275,8 +275,31 @@ fn rule_matches(rule: &str, call: &ToolCall<'_>) -> bool {
 ///
 /// 末胜而非首胜（OC-1）："*" 通配先行、精确后置的书写习惯才成立；
 /// 首胜会把通配写前的一切精确规则杀死。变异探针见测试。
-fn last_hit(rules: &[&str], call: &ToolCall<'_>) -> Option<usize> {
-    rules.iter().rposition(|r| rule_matches(r, call))
+/// 泛型 over 条目（`&str` 字面与 owned `String` 同核，零重复）。
+fn last_hit<R: AsRef<str>>(rules: &[R], call: &ToolCall<'_>) -> Option<usize> {
+    rules.iter().rposition(|r| rule_matches(r.as_ref(), call))
+}
+
+/// 两级求值核（切片版）：L1 跨表 deny＞ask＞allow；L2 表内末胜。
+///
+/// [`evaluate`]（`Policy` 借用视图）与 config 文件表（owned `Vec<String>`）
+/// 共用此核 —— 顺序逻辑只有这一处真身。
+pub fn evaluate_slices<D: AsRef<str>, A: AsRef<str>, L: AsRef<str>>(
+    deny: &[D],
+    ask: &[A],
+    allow: &[L],
+    call: &ToolCall<'_>,
+) -> Option<Decision> {
+    if last_hit(deny, call).is_some() {
+        return Some(Decision::Deny);
+    }
+    if last_hit(ask, call).is_some() {
+        return Some(Decision::Ask(AskScope::Once));
+    }
+    if last_hit(allow, call).is_some() {
+        return Some(Decision::Allow);
+    }
+    None
 }
 
 /// 两级求值：L1 跨表 deny＞ask＞allow（CL-1：专度不改序）；
@@ -285,16 +308,7 @@ fn last_hit(rules: &[&str], call: &ToolCall<'_>) -> Option<usize> {
 /// 三表皆无命中 ⇒ `None` —— 调用方回落 `can_act`/`needs_approval`。
 /// 规则层是**覆盖层**，不是替代层（risk×preset 地基不动）。
 pub fn evaluate(call: &ToolCall<'_>, policy: &Policy<'_>) -> Option<Decision> {
-    if last_hit(policy.deny, call).is_some() {
-        return Some(Decision::Deny);
-    }
-    if last_hit(policy.ask, call).is_some() {
-        return Some(Decision::Ask(AskScope::Once));
-    }
-    if last_hit(policy.allow, call).is_some() {
-        return Some(Decision::Allow);
-    }
-    None
+    evaluate_slices(policy.deny, policy.ask, policy.allow, call)
 }
 
 /// 沙箱模式（CX-X1：Codex `sandbox_mode`，技术边界——代码**能**做什么）。
