@@ -33,13 +33,22 @@ use serde_json::Value;
 
 use crate::nt_error::NtBotError;
 
-/// 已知事件类型（R3 票据映射草表覆盖的集合；之外的一律未知）。
+/// 已知事件类型（R3 票据映射草表 + 2026-10-15 大样本实证补齐的载荷型；
+/// 之外的一律未知 —— 未知跳过计数铁律不变）。
 const KNOWN_TYPES: &[&str] = &[
     "session",
+    "session/end-seed",
     "permission/preset",
     "sandbox/mode",
     "approval/policy",
     "model/selection",
+    // 载荷型（neobot-dev 活会话 `session-82197d1c` 实证，2026-10-15）：
+    // `command/run{commandId,name,args}` ↔ `command/done{commandId,kind,text}`
+    // 以 commandId 配平；`agent/inbox/spliced{inserted[]}` 携带消息正文
+    // （`inserted[].role/content[]`，见 [`SplicedMessage`]）。
+    "command/run",
+    "command/done",
+    "agent/inbox/spliced",
 ];
 
 /// 单个 DSH 事件（已知 type；未知的不进此表，进 `unknown_counts`）。
@@ -183,6 +192,175 @@ pub fn parse_session_file(path: &Path) -> Result<ParsedSession, NtBotError> {
     parse_session_bytes(&bytes)
 }
 
+// ── 载荷型事件的类型化视图（R3-c 导入器消费；形状以活会话实证为准） ──
+
+/// `agent/inbox/spliced` 里一条插入消息（`inserted[]` 之一）。
+#[derive(Debug, Clone)]
+pub struct SplicedMessage {
+    /// DSH 侧角色（原样；R3-c 只收 `user`/`assistant`，其余跳过计数）。
+    pub role: String,
+    /// `content[]` 中 `type=="text"` 块的文本按序拼接（`\n` 连接）。
+    pub text: String,
+    /// DSH 侧消息 id（`inserted[].id`；缺 ⇒ 空串，不编）。
+    pub msg_id: String,
+    /// 是否含非文本块（附件/图片等 —— R3 只记引用不搬二进制，见票据非目标）。
+    pub has_non_text: bool,
+}
+
+/// 提取某事件携带的插入消息（非 spliced 事件 ⇒ 空）。
+pub fn spliced_messages(ev: &DshEvent) -> Vec<SplicedMessage> {
+    if ev.etype != "agent/inbox/spliced" {
+        return Vec::new();
+    }
+    let Some(inserted) = ev.data.get("inserted").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in inserted {
+        let role = item
+            .get("role")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let msg_id = item
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let mut texts = Vec::new();
+        let mut has_non_text = false;
+        if let Some(blocks) = item.get("content").and_then(Value::as_array) {
+            for b in blocks {
+                if b.get("type").and_then(Value::as_str) == Some("text") {
+                    if let Some(t) = b.get("text").and_then(Value::as_str) {
+                        texts.push(t.to_owned());
+                    }
+                } else {
+                    has_non_text = true;
+                }
+            }
+        }
+        out.push(SplicedMessage {
+            role,
+            text: texts.join("\n"),
+            msg_id,
+            has_non_text,
+        });
+    }
+    out
+}
+
+/// `command/run`（调用侧；配平键 `command_id`，空白键拒收 —— 空白键与
+/// 任何空白键“配上”，配平即造假，与 `record_tool_calls` 同律）。
+#[derive(Debug, Clone)]
+pub struct CommandRun {
+    pub command_id: String,
+    pub name: String,
+    pub args: String,
+}
+
+/// `command/done`（结果侧；`kind` 如 `success`，`text` 为结果文本）。
+#[derive(Debug, Clone)]
+pub struct CommandDone {
+    pub command_id: String,
+    pub kind: String,
+    pub text: String,
+}
+
+/// 从事件提调用侧（字段缺/键空 ⇒ `None`，由配平计入孤儿，不炸）。
+pub fn command_run_of(ev: &DshEvent) -> Option<CommandRun> {
+    if ev.etype != "command/run" {
+        return None;
+    }
+    let id = ev
+        .data
+        .get("commandId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if id.is_empty() {
+        return None;
+    }
+    Some(CommandRun {
+        command_id: id,
+        name: as_str(ev.data.get("name")).unwrap_or_default(),
+        args: as_str(ev.data.get("args")).unwrap_or_default(),
+    })
+}
+
+/// 从事件提结果侧（同上，键空 ⇒ `None`）。
+pub fn command_done_of(ev: &DshEvent) -> Option<CommandDone> {
+    if ev.etype != "command/done" {
+        return None;
+    }
+    let id = ev
+        .data
+        .get("commandId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if id.is_empty() {
+        return None;
+    }
+    Some(CommandDone {
+        command_id: id,
+        kind: as_str(ev.data.get("kind")).unwrap_or_default(),
+        text: as_str(ev.data.get("text")).unwrap_or_default(),
+    })
+}
+
+/// 配平结果（GAP-1 同语义：调用与结果以 id 双向对齐；孤儿结果
+/// 记 `outcome_unknown`，**不编造调用**；孤儿调用同样只记不补结果）。
+#[derive(Debug, Default)]
+pub struct CommandPairing {
+    /// 配上的调用对（run, done）——按 run 出现序。
+    pub pairs: Vec<(CommandRun, CommandDone)>,
+    /// 有调用无结果的（等结果未落，或会话中途结束）。
+    pub orphan_runs: Vec<CommandRun>,
+    /// 有结果无调用的（调用事件缺失 —— 结果是真的，调用不编）。
+    pub orphan_dones: Vec<CommandDone>,
+}
+
+/// 配平给定事件序列中的命令（纯函数；同 id 多 run 取首个，多 done 取首个，
+/// 多余的各记孤儿 —— 压缩重复键会销毁证据）。
+pub fn pair_commands(events: &[DshEvent]) -> CommandPairing {
+    let mut runs: Vec<CommandRun> = Vec::new();
+    let mut dones: Vec<CommandDone> = Vec::new();
+    for ev in events {
+        if let Some(r) = command_run_of(ev) {
+            runs.push(r);
+        } else if let Some(d) = command_done_of(ev) {
+            dones.push(d);
+        }
+    }
+    let mut out = CommandPairing::default();
+    let mut used_done = vec![false; dones.len()];
+    for r in runs {
+        let mut hit = None;
+        for (i, d) in dones.iter().enumerate() {
+            if !used_done[i] && d.command_id == r.command_id {
+                hit = Some(i);
+                break;
+            }
+        }
+        match hit {
+            Some(i) => {
+                used_done[i] = true;
+                out.pairs.push((r, dones[i].clone()));
+            }
+            None => out.orphan_runs.push(r),
+        }
+    }
+    for (i, d) in dones.into_iter().enumerate() {
+        if !used_done[i] {
+            out.orphan_dones.push(d);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::{parse_jsonl, parse_session_bytes};
@@ -282,5 +460,77 @@ mod tests {
         let parsed = parse_jsonl("").expect("空文本合法");
         assert_eq!(parsed.event_count(), 0);
         assert!(parsed.header.is_none());
+    }
+
+    /// 大样本实证形（`session-82197d1c` 真事件脱敏内嵌：command 配平对 +
+    /// spliced 用户文本 + end-seed 生命周期标记）。
+    const BIG_SAMPLE: &str = concat!(
+        "{\"type\":\"session\",\"version\":4,\"id\":\"sess-big\",\"createdAt\":100,\"cwd\":\"/w\",\"agentPreset\":\"standard\"}\n",
+        "{\"type\":\"permission/preset\",\"seq\":0,\"time\":101,\"data\":{\"preset\":\"workspace-write\"}}\n",
+        "{\"type\":\"session/end-seed\",\"seq\":3,\"time\":102,\"data\":{}}\n",
+        "{\"type\":\"command/run\",\"seq\":4,\"time\":103,\"data\":{\"commandId\":\"cmd-1\",\"name\":\"permission\",\"args\":\" danger-full-access\",\"source\":{\"kind\":\"user\"}}}\n",
+        "{\"type\":\"agent/inbox/spliced\",\"seq\":8,\"time\":104,\"data\":{\"target\":\"next-step\",\"start\":0,\"inserted\":[{\"content\":[{\"type\":\"text\",\"text\":\"The approval policy changed.\"}],\"source\":{\"kind\":\"user-approval\"},\"role\":\"user\",\"id\":\"msg-1\"}]}}\n",
+        "{\"type\":\"command/done\",\"seq\":9,\"time\":105,\"data\":{\"commandId\":\"cmd-1\",\"kind\":\"success\",\"text\":\"preset danger-full-access\"}}\n",
+        "{\"type\":\"command/run\",\"seq\":10,\"time\":106,\"data\":{\"commandId\":\"cmd-2\",\"name\":\"permission\",\"args\":\" read-only\",\"source\":{\"kind\":\"user\"}}}\n",
+        "{\"type\":\"command/done\",\"seq\":11,\"time\":107,\"data\":{\"commandId\":\"cmd-ghost\",\"kind\":\"success\",\"text\":\"无调用的结果\"}}\n",
+    );
+
+    #[test]
+    fn 载荷型事件进已知集_真形解析() {
+        use super::{command_done_of, command_run_of, pair_commands, spliced_messages};
+        let parsed = parse_jsonl(BIG_SAMPLE).expect("大样本形应全解析");
+        assert_eq!(parsed.event_count(), 8, "8 行全已知");
+        assert_eq!(parsed.unknown_total(), 0, "载荷型不再算未知");
+        // spliced 文本原样。
+        let spliced: Vec<_> = parsed
+            .events
+            .iter()
+            .flat_map(spliced_messages)
+            .collect();
+        assert_eq!(spliced.len(), 1, "一条插入消息");
+        assert_eq!(spliced[0].role, "user");
+        assert_eq!(spliced[0].text, "The approval policy changed.");
+        assert_eq!(spliced[0].msg_id, "msg-1");
+        // 非 spliced 事件提消息为空。
+        assert!(spliced_messages(&parsed.events[0]).is_empty());
+        // run/done 提首字段。
+        let run = command_run_of(&parsed.events[3]).expect("run 应提取");
+        assert_eq!(run.command_id, "cmd-1");
+        assert_eq!(run.name, "permission");
+        let done = command_done_of(&parsed.events[5]).expect("done 应提取");
+        assert_eq!(done.kind, "success");
+        // 配平：cmd-1 成对，cmd-2 孤儿调用，cmd-ghost 孤儿结果。
+        let pairing = pair_commands(&parsed.events);
+        assert_eq!(pairing.pairs.len(), 1, "cmd-1 成对");
+        assert_eq!(pairing.pairs[0].0.command_id, "cmd-1");
+        assert_eq!(pairing.pairs[0].1.text, "preset danger-full-access");
+        assert_eq!(pairing.orphan_runs.len(), 1, "cmd-2 无结果");
+        assert_eq!(pairing.orphan_runs[0].command_id, "cmd-2");
+        assert_eq!(pairing.orphan_dones.len(), 1, "cmd-ghost 无调用");
+        assert_eq!(pairing.orphan_dones[0].command_id, "cmd-ghost");
+    }
+
+    #[test]
+    fn 空commandId两边都不认_防假配平() {
+        use super::{command_done_of, command_run_of, parse_jsonl};
+        let text = concat!(
+            "{\"type\":\"command/run\",\"seq\":0,\"data\":{\"commandId\":\"  \",\"name\":\"x\"}}\n",
+            "{\"type\":\"command/done\",\"seq\":1,\"data\":{\"commandId\":\"\",\"kind\":\"success\"}}\n",
+        );
+        let parsed = parse_jsonl(text).expect("空键行仍是已知事件");
+        assert_eq!(parsed.event_count(), 2, "行数在，但提不出来");
+        assert!(command_run_of(&parsed.events[0]).is_none(), "空白键拒收");
+        assert!(command_done_of(&parsed.events[1]).is_none(), "空键拒收");
+    }
+
+    #[test]
+    fn 非文本块标记不丢数() {
+        use super::spliced_messages;
+        let text = "{\"type\":\"agent/inbox/spliced\",\"seq\":0,\"data\":{\"inserted\":[{\"role\":\"user\",\"id\":\"m\",\"content\":[{\"type\":\"image\",\"url\":\"f.png\"}]}]}}\n";
+        let parsed = parse_jsonl(text).expect("图片块行应解析");
+        let msgs = spliced_messages(&parsed.events[0]);
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0].text.is_empty(), "无文本块则文本空");
+        assert!(msgs[0].has_non_text, "非文本块必须标记");
     }
 }

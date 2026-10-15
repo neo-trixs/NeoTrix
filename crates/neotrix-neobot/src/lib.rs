@@ -74,6 +74,8 @@ pub mod nt_dsh_capability;
 pub mod nt_dsh_session;
 /// DSH 迁移 dry-run 报告器（R3-b：扫 harness 根出清单；零写库，坏项点名）。
 pub mod nt_dsh_report;
+/// DSH 会话导入器（R3-c：清单 → conversations/messages；边车幂等，先验后写）。
+pub mod nt_dsh_import;
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;

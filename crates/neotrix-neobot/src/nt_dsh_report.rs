@@ -25,7 +25,7 @@ use crate::nt_dsh_session::parse_session_file;
 use crate::nt_error::NtBotError;
 
 /// 会话文件精确名（实测形；其它文件名不是会话，不认 —— 认了才是误报）。
-const SESSION_FILE_NAME: &str = "session.v4.jsonl.zstd";
+pub(crate) const SESSION_FILE_NAME: &str = "session.v4.jsonl.zstd";
 
 /// 单会话条目（好/坏同表，坏的带 `error`，两边都不丢）。
 #[derive(Debug, Clone)]
