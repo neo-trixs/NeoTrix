@@ -83,6 +83,7 @@ pub mod nt_neocode_notify;
 pub mod nt_neocode_permission;
 pub mod nt_neocode_replay;
 pub mod nt_neocode_retention;
+pub mod nt_neocode_sessions;
 pub mod nt_neocode_skill;
 pub mod nt_neocode_source;
 pub mod nt_neocode_status;
@@ -150,6 +151,7 @@ pub use nt_neocode_replay::{
 pub use nt_neocode_retention::{
     accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
 };
+pub use nt_neocode_sessions::{enterable, filter_sessions, sort_newest_first, LiveState, SessionRow, UNKNOWN_DIR};
 pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
 pub use nt_neocode_skill::{
     bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,
