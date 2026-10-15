@@ -9,6 +9,42 @@ use neotrix_types::shared::Severity;
 use serde::{Deserialize, Serialize};
 
 // ─── moved: mod.rs:27-58 ReviewFinding/SelfReviewReport ───
+/// 处置生命周期（humanize `refine-plan` QA ledger 吸收：answered/applied/
+/// researched/deferred/resolved 五处置态）。本仓既有轴是"判定"
+/// （severity/error-warning），此轴是正交的"处置"：谁认领、以何种方式终结、
+/// 是否还有剩余。新建 finding 恒为 Open（`Default`），流转由消费者显式改写。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FindingDisposition {
+    /// 新建，未认领。
+    Open,
+    /// 已认领，处置中。
+    Acknowledged,
+    /// 已修复/已应用，终结。
+    Resolved,
+    /// 有意推迟（需理由在 message 或关联记录中）。
+    Deferred,
+    /// 驳回（误报/不修），终结。
+    Dismissed,
+}
+
+impl Default for FindingDisposition {
+    fn default() -> Self {
+        Self::Open
+    }
+}
+
+impl fmt::Display for FindingDisposition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Open => write!(f, "open"),
+            Self::Acknowledged => write!(f, "acknowledged"),
+            Self::Resolved => write!(f, "resolved"),
+            Self::Deferred => write!(f, "deferred"),
+            Self::Dismissed => write!(f, "dismissed"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReviewFinding {
     pub severity: Severity,
@@ -16,6 +52,9 @@ pub struct ReviewFinding {
     pub message: String,
     pub file: String,
     pub line: u32,
+    /// 处置状态。`#[serde(default)]`：历史序列化数据缺字段仍可读（Open）。
+    #[serde(default)]
+    pub disposition: FindingDisposition,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,6 +68,16 @@ pub struct SelfReviewReport {
 impl SelfReviewReport {
     pub fn is_pass(&self) -> bool {
         self.failed == 0
+    }
+
+    /// 未终结数（Open + Acknowledged + Deferred；Resolved/Dismissed 已终结）。
+    /// 门消费者可用它判断"是否还有剩余处置"，与判定轴 `is_pass` 正交。
+    pub fn open_count(&self) -> usize {
+        use FindingDisposition as D;
+        self.findings
+            .iter()
+            .filter(|f| matches!(f.disposition, D::Open | D::Acknowledged | D::Deferred))
+            .count()
     }
 
     pub fn summary(&self) -> String {

@@ -49,9 +49,13 @@ impl SkillEngine {
     }
 
     /// Activate a skill by name. Fires HookEvent::SkillLoaded and GWT broadcast.
+    /// 名称先经 renames 表透明改写（claude-plugins-official 语义）：下游看到的
+    /// 永远是 canonical slug；报错保留用户输入以便定位。
     pub fn activate_skill(&mut self, name: &str) -> Result<(), String> {
-        let idx = self.skills.iter().position(|s| s.name == name)
+        let canonical = self.resolve_skill_name(name).to_owned();
+        let idx = self.skills.iter().position(|s| s.name == canonical)
             .ok_or_else(|| format!("Skill '{}' not found", name))?;
+        let name = canonical.as_str();
         if self.skills[idx].active {
             return Err(format!("Skill '{}' is already active", name));
         }
@@ -86,9 +90,12 @@ impl SkillEngine {
     }
 
     /// Deactivate a skill by name. Fires HookEvent::SkillUnloaded.
+    /// 同 activate_skill：先透明改写旧 slug（下游 canonical，报错留原文）。
     pub fn deactivate_skill(&mut self, name: &str) -> Result<(), String> {
-        let idx = self.skills.iter().position(|s| s.name == name)
+        let canonical = self.resolve_skill_name(name).to_owned();
+        let idx = self.skills.iter().position(|s| s.name == canonical)
             .ok_or_else(|| format!("Skill '{}' not found", name))?;
+        let name = canonical.as_str();
         if !self.skills[idx].active {
             return Err(format!("Skill '{}' is not active", name));
         }
@@ -223,6 +230,11 @@ impl SkillEngine {
             category: "procedural".to_string(),
             parent: String::new(),
             verified: false,
+            // KB 记录自带出处：来源即程序性记忆本身，非外部仓库，故无哈希/版本。
+            source: "procedural-memory".to_string(),
+            source_type: "kb-record".to_string(),
+            source_hash: String::new(),
+            version: String::new(),
         }
     }
 
@@ -272,6 +284,9 @@ impl SkillEngine {
     /// 全部逆操作, 完成后把 fiber 转入 Retired 终态。逆操作中的失败按 fiber
     /// 捕获, 不中断其余逆操作, 也不影响其他 fiber。
     pub fn uninstall_skill(&mut self, name: &str) -> Result<Vec<Result<(), String>>, String> {
+        // 旧 slug 透明改写：fiber 注册与 skills 索引都以 canonical slug 为准。
+        let canonical = self.resolve_skill_name(name).to_owned();
+        let name = canonical.as_str();
         if self.fiber_lifecycles.get(name).map(|f| f.state) == Some(FiberLifecycleState::Retired) {
             return Err(format!("skill '{}' fiber already retired", name));
         }

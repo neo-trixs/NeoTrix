@@ -10,6 +10,84 @@ use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use crate::l5_cognition::nt_mind::nt_mind_skill_engine::SkillDocEntry;
+use super::skill_compose::{SkillComposer, SkillRelationship};
+
+/// 路由候选（SkillNet-Fabric `route()` 吸收，SIM-61 R2）：行 = 可比选的 Wiki 条目。
+/// reason 必须 machine-checkable（触发词命中 / 关系边 / 源路径），禁"感觉相关"。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutedSkill {
+    pub name: String,
+    pub path: String,
+    pub score: f64,
+    pub reasons: Vec<String>,
+}
+
+/// 确定性路由：触发词命中播种 + `SkillComposer` 关系扩展一跳。
+/// 无 embedding、无模型（零 I/O 纪律）；向量检索是另一条已存在的生产路径（`retrieve`）。
+pub fn route_with_reasons(
+    query_triggers: &[&str],
+    skills: &[SkillDocEntry],
+    top_k: usize,
+) -> Vec<RoutedSkill> {
+    if query_triggers.is_empty() || skills.is_empty() || top_k == 0 {
+        return Vec::new();
+    }
+    // 1. 播种：触发词命中率。
+    let mut scored: Vec<(usize, f64, Vec<String>)> = Vec::new();
+    for (i, skill) in skills.iter().enumerate() {
+        let hits: Vec<&str> = query_triggers
+            .iter()
+            .copied()
+            .filter(|q| skill.triggers.iter().any(|t| t.eq_ignore_ascii_case(q)))
+            .collect();
+        if hits.is_empty() {
+            continue;
+        }
+        let score = hits.len() as f64 / query_triggers.len().max(1) as f64;
+        let reasons = vec![format!(
+            "trigger match: {} ({}/{})",
+            hits.join(","),
+            hits.len(),
+            query_triggers.len()
+        )];
+        scored.push((i, score, reasons));
+    }
+    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    // 2. 一跳扩展：种子技能的非 Unrelated 邻居（Fabric 图扩展的确定性版）。
+    let seed_ids: Vec<usize> = scored.iter().map(|(i, _, _)| *i).collect();
+    let mut expanded = scored;
+    for sid in &seed_ids {
+        for (j, other) in skills.iter().enumerate() {
+            if *sid == j || expanded.iter().any(|(i, _, _)| *i == j) {
+                continue;
+            }
+            let rel = SkillComposer::compose(&skills[*sid], other);
+            if rel != SkillRelationship::Unrelated {
+                expanded.push((
+                    j,
+                    0.0,
+                    vec![format!(
+                        "relation: {} of '{}'",
+                        rel.label(),
+                        skills[*sid].name
+                    )],
+                ));
+            }
+        }
+    }
+    // 种子优先（score 降序；扩展项 score=0 自然沉底），截断 top_k。
+    expanded.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    expanded
+        .into_iter()
+        .take(top_k)
+        .map(|(i, score, reasons)| RoutedSkill {
+            name: skills[i].name.clone(),
+            path: skills[i].path.to_string_lossy().to_string(),
+            score,
+            reasons,
+        })
+        .collect()
+}
 
 /// 技能检索查询
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -344,5 +422,87 @@ mod tests {
         assert_eq!(_SkillCategory::from_str("code_generation"), Some(_SkillCategory::CodeGeneration));
         assert_eq!(_SkillCategory::from_str("testing"), Some(_SkillCategory::Testing));
         assert_eq!(_SkillCategory::from_str("unknown"), Some(_SkillCategory::General));
+    }
+
+    fn routed_entry(name: &str, category: &str, tools: &[&str], triggers: &[&str]) -> SkillDocEntry {
+        use std::path::Path;
+        let trig = triggers.iter().map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
+        let tools_s = tools.iter().map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
+        let content = format!(
+            "---\nname: {name}\ndescription: {name} helper\ncategory: {category}\ntools: [{tools_s}]\ntriggers: [{trig}]\n---\nBody.\n"
+        );
+        SkillDocEntry::from_content(Path::new("route.md"), &content).expect("fixture parses")
+    }
+
+    #[test]
+    fn test_route_seeds_by_trigger_with_reasons() {
+        let skills = vec![
+            routed_entry("pdf-reader", "data", &["read"], &["pdf"]),
+            routed_entry("csv-check", "data", &["read"], &["csv"]),
+        ];
+        // 同类 + 同工具 + 触发不交叠 ⇒ Substitute：一跳扩展带入 csv-check。
+        let out = route_with_reasons(&["pdf"], &skills, 5);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].name, "pdf-reader");
+        assert!(out[0].reasons.iter().any(|r| r.contains("trigger match: pdf")));
+        assert!(!out[0].path.is_empty(), "源路径指针必填");
+        assert!(out[1].reasons.iter().any(|r| r.contains("substitute of 'pdf-reader'")));
+    }
+
+    #[test]
+    fn test_route_unrelated_stays_out() {
+        // 异类 + 工具/触发皆不交叠 ⇒ Unrelated：不扩展。
+        let skills = vec![
+            routed_entry("pdf-reader", "data", &[], &["pdf"]),
+            routed_entry("midi-play", "music", &[], &["midi"]),
+        ];
+        let out = route_with_reasons(&["pdf"], &skills, 5);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].name, "pdf-reader");
+    }
+
+    #[test]
+    fn test_route_expands_substitute_neighbor() {
+        // 同类 + 共享工具 + 触发不交叠 ⇒ Substitute（规则第一臂优先于 Complement）。
+        let skills = vec![
+            routed_entry("extract", "data", &["rg"], &["parse"]),
+            routed_entry("scrape", "data", &["rg", "fetch"], &["crawl"]),
+        ];
+        let out = route_with_reasons(&["parse"], &skills, 5);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].name, "extract");
+        assert_eq!(out[1].name, "scrape");
+        assert!(
+            out[1].reasons.iter().any(|r| r.contains("relation: substitute of 'extract'")),
+            "扩展理由必须点名关系与源：{:?}",
+            out[1].reasons
+        );
+    }
+
+    #[test]
+    fn test_route_expands_complement_neighbor() {
+        // 同类 + 共享触发 + 工具不交叠 ⇒ Complement（规则第二臂）。
+        let skills = vec![
+            routed_entry("extract", "data", &["rg"], &["parse", "scrape"]),
+            routed_entry("fetchmore", "data", &["fetch"], &["parse"]),
+        ];
+        let out = route_with_reasons(&["scrape"], &skills, 5);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].name, "extract");
+        assert!(
+            out[1].reasons.iter().any(|r| r.contains("relation: complement of 'extract'")),
+            "{:?}",
+            out[1].reasons
+        );
+    }
+
+    #[test]
+    fn test_route_empty_and_top_k() {
+        let skills = vec![routed_entry("a", "general", &[], &["x"])];
+        assert!(route_with_reasons(&[], &skills, 5).is_empty());
+        assert!(route_with_reasons(&["x"], &[], 5).is_empty());
+        assert!(route_with_reasons(&["x"], &skills, 0).is_empty());
+        let out = route_with_reasons(&["x"], &skills, 1);
+        assert_eq!(out.len(), 1);
     }
 }

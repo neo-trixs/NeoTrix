@@ -28,6 +28,21 @@ pub struct SkillDocEntry {
     /// `scripts/selftest.sh` 或 `scripts/selftest.js` 且产结构化 JSON 即 verified;
     /// 缺失 → `unverified` (拒收/标记而非静默加载, 与 R-P16 同构)。
     pub verified: bool,
+    /// 来源 pinning（rakazo `skills-lock.json` 吸收：source/sourceType/computedHash）：
+    /// 外部仓库安装的技能锁定来源与内容哈希；本地手写（无来源）则三者皆空。
+    /// `#[serde(default)]`：历史序列化数据缺字段时仍可读（不破旧缓存）。
+    #[serde(default)]
+    pub source: String,
+    /// 来源类型：`github` | `kb-record` | …（空 = 本地/未知）。
+    #[serde(default)]
+    pub source_type: String,
+    /// 来源内容哈希（sha256 hex）；空 = 未锁定。哈希变化 = 需要重审的信号。
+    #[serde(default)]
+    pub source_hash: String,
+    /// 上游版本（SkillNet `metadata.version` 语义；skills-lock 本无版本字段，
+    /// 有则记录）。版本变化 + 哈希变化 = 需要重审的信号。
+    #[serde(default)]
+    pub version: String,
 }
 
 #[deprecated(note = "Use `SkillDocEntry` instead")]
@@ -57,6 +72,10 @@ impl SkillDocEntry {
         let mut references = Vec::new();
         let mut category = "general".to_string();
         let mut parent = String::new();
+        let mut source = String::new();
+        let mut source_type = String::new();
+        let mut source_hash = String::new();
+        let mut version = String::new();
 
         for line in frontmatter.lines() {
             let line = line.trim();
@@ -81,6 +100,21 @@ impl SkillDocEntry {
                 }
             } else if let Some(val) = line.strip_prefix("parent:") {
                 parent = val.trim().trim_matches('"').trim_matches('\'').to_string();
+            } else if let Some(val) = line.strip_prefix("source:") {
+                source = val.trim().trim_matches('"').trim_matches('\'').to_string();
+            } else if let Some(val) = line
+                .strip_prefix("source_type:")
+                .or_else(|| line.strip_prefix("sourceType:"))
+            {
+                source_type = val.trim().trim_matches('"').trim_matches('\'').to_string();
+            } else if let Some(val) = line
+                .strip_prefix("source_hash:")
+                .or_else(|| line.strip_prefix("computedHash:"))
+                .or_else(|| line.strip_prefix("computed_hash:"))
+            {
+                source_hash = val.trim().trim_matches('"').trim_matches('\'').to_string();
+            } else if let Some(val) = line.strip_prefix("version:") {
+                version = val.trim().trim_matches('"').trim_matches('\'').to_string();
             } else if let Some(val) = line.strip_prefix("priority:") {
                 priority = val.trim().parse::<u8>().unwrap_or(50).min(100);
             }
@@ -108,6 +142,10 @@ impl SkillDocEntry {
             category,
             parent,
             verified,
+            source,
+            source_type,
+            source_hash,
+            version,
         })
     }
 

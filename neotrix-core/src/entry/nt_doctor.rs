@@ -71,6 +71,36 @@ pub fn run_doctor(json: bool) {
         ));
     }
 
+    // 2b. provider 认证账本（NTS-F11 R7' 接线）：过期即 fail（硬红线），
+    // 未登记即 warn（42 条待考证，全 fail 等于天天红——数据齐后升级）。
+    {
+        use neotrix::l1_action::nt_io::nt_io_provider::catalog::provider_catalog as pc;
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let expired = pc::expired_certifications(&today);
+        let uncert = pc::uncertified_providers();
+        if !expired.is_empty() {
+            checks.push(fail(
+                "provider-certs",
+                format!("{} providers 认证过期: {}", expired.len(), expired.join(",")),
+            ));
+        } else if !uncert.is_empty() {
+            let shown: Vec<&str> = uncert.iter().take(5).copied().collect();
+            checks.push(warn_(
+                "provider-certs",
+                format!(
+                    "{} providers 未登记（F11 数据填充中），如 {}",
+                    uncert.len(),
+                    shown.join(",")
+                ),
+            ));
+        } else {
+            checks.push(ok(
+                "provider-certs",
+                "目录内 providers 全部已认证且未过期".to_string(),
+            ));
+        }
+    }
+
     // 3. 状态目录可写。
     let mut state_dir = dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
     state_dir.push(".neotrix");

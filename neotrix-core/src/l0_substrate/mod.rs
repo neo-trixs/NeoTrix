@@ -76,6 +76,10 @@ pub mod nt_core_qtest;
 /// Answer engine
 pub mod nt_core_answer_engine;
 
+/// Tool contract system — coverage semantics, tool shapes, evidence records.
+/// Absorbed from morluto/rea (MIT). See docs/architecture/ABSORPTION-REA-FULL-2026-10-15.md.
+pub mod nt_tool_contract;
+
 /// JSON Lines structured streaming output (migrated from cli/jsonl_stream)
 pub mod nt_core_jsonl;
 

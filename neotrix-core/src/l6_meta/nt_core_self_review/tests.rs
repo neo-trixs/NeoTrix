@@ -1,4 +1,4 @@
-    use super::nt_review_types::{ArchLayer, BlastRisk, ReviewFinding, SelfReviewGate};
+    use super::nt_review_types::{ArchLayer, BlastRisk, FindingDisposition, ReviewFinding, SelfReviewGate};
     use super::scanners::scan_for_pattern_excluding_tests;
     use super::Severity;
     use std::path::Path;
@@ -40,9 +40,31 @@
             message: "test finding".into(),
             file: "test.rs".into(),
             line: 42,
+            disposition: FindingDisposition::Open,
         };
         let s = format!("{}", finding.severity);
         assert_eq!(s, "Error");
+    }
+
+    #[test]
+    fn test_finding_disposition_default_open_and_labels() {
+        // humanize QA ledger 吸收：新建恒 Open；五态标签稳定（门记录比对用）。
+        assert_eq!(FindingDisposition::default(), FindingDisposition::Open);
+        assert_eq!(format!("{}", FindingDisposition::Open), "open");
+        assert_eq!(format!("{}", FindingDisposition::Acknowledged), "acknowledged");
+        assert_eq!(format!("{}", FindingDisposition::Resolved), "resolved");
+        assert_eq!(format!("{}", FindingDisposition::Deferred), "deferred");
+        assert_eq!(format!("{}", FindingDisposition::Dismissed), "dismissed");
+    }
+
+    #[test]
+    fn test_runner_findings_start_open_and_count() {
+        let mut gate = SelfReviewGate::new(false);
+        gate.check(false, Severity::Error, "panic_audit", "m".to_string(), "a.rs".to_string(), 1);
+        let report = gate.report();
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.findings.iter().all(|f| f.disposition == FindingDisposition::Open));
+        assert_eq!(report.open_count(), 1);
     }
 
     #[test]

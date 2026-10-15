@@ -121,6 +121,10 @@ fn test_evomal_poison_scan_blocks_malicious_skill() {
         category: "test".into(),
         parent: String::new(),
         verified: true,
+        source: String::new(),
+        source_type: String::new(),
+        source_hash: String::new(),
+        version: String::new(),
     };
     assert!(
         evomal_poison_scan(&benign).expect("scan should complete"),
@@ -142,6 +146,10 @@ fn test_evomal_poison_scan_blocks_malicious_skill() {
         category: "test".into(),
         parent: String::new(),
         verified: true,
+        source: String::new(),
+        source_type: String::new(),
+        source_hash: String::new(),
+        version: String::new(),
     };
     assert!(
         !evomal_poison_scan(&poisoned).expect("scan should complete"),

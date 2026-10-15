@@ -47,6 +47,12 @@ pub struct CallEvidence {
     pub caller: String,
     pub input_hash: u64,
     pub output_ok: bool,
+    /// 结果覆盖率 — absorbed from morluto/rea (NtCoverage)。
+    /// `output_ok` 只记录成功/失败; 一次"成功但截断/不完整"的调用此前会被
+    /// 记成 `output_ok: true` 而丢失不完整信息。本字段显式保留该未知性。
+    /// 缺省 Unknown (旧记录反序列化回 Unknown, 即诚实值, 非完整声明)。
+    #[serde(default)]
+    pub coverage: NtCoverage,
     pub duration_us: u64,
     pub timestamp: i64,
 }
@@ -63,6 +69,7 @@ fn hash_input(input: &CapInput) -> u64 {
 }
 
 use crate::l0_substrate::nt_core_time::now_secs_i64 as now_secs;
+use crate::l0_substrate::nt_tool_contract::NtCoverage;
 
 /// 守卫 — dispatch 前裁决。返回 Err 即拦截 (语义对齐 GuardChain)。
 pub type GuardFn = Arc<dyn Fn(&str, &CapInput) -> Result<(), String> + Send + Sync>;
@@ -140,6 +147,9 @@ impl NativeBus {
             caller: caller.to_string(),
             input_hash: hash_input(&input),
             output_ok: result.is_ok(),
+            // bus 不观察结果完整性 (capability 返回裸 Result), 故覆盖率恒为
+            // Unknown。绝不写 Complete —— 覆盖率必须被观察, 不能被假设。
+            coverage: NtCoverage::Unknown,
             duration_us: start.elapsed().as_micros() as u64,
             timestamp: now_secs(),
         };
@@ -334,5 +344,47 @@ mod tests {
         assert!(h2.has("x.y"), "克隆共享同一注册表");
         let out = h2.dispatch("x.y", "t", json!(null)).unwrap();
         assert_eq!(out, json!(1));
+    }
+
+    /// REA 接线: dispatch 产出的证据覆盖率恒为 Unknown (bus 不观察结果完整性)。
+    /// output_ok=true 不得被误读为"结果完整" —— 未知≠完整。
+    #[test]
+    fn test_dispatch_evidence_coverage_is_unknown_not_complete() {
+        let mut bus = NativeBus::new();
+        bus.register(closure_capability(
+            "kb.query",
+            "KB 查询",
+            "{}",
+            "{}",
+            true,
+            |_| Ok(json!({ "ok": true })),
+        ))
+        .unwrap();
+        bus.dispatch("kb.query", "t", json!(null)).unwrap();
+        let ev = bus.recent_evidence(1);
+        assert_eq!(ev.len(), 1);
+        assert!(ev[0].output_ok);
+        assert!(ev[0].coverage.is_unknown(), "bus 未观察完整性, 必须 Unknown");
+        assert!(!ev[0].coverage.is_complete());
+    }
+
+    /// REA 接线: coverage 缺省 Unknown —— coverage 字段出现之前的旧 JSON
+    /// 反序列化回 Unknown (诚实值), 且往返序列化保持字段。
+    #[test]
+    fn test_call_evidence_coverage_serde_backward_compat() {
+        let legacy = json!({
+            "capability_id": "kb.query",
+            "caller": "t",
+            "input_hash": 42,
+            "output_ok": true,
+            "duration_us": 7,
+            "timestamp": 1
+        });
+        let rec: CallEvidence = serde_json::from_value(legacy).unwrap();
+        assert!(rec.coverage.is_unknown(), "旧记录必须读回 Unknown, 不能假设 Complete");
+        let roundtrip = serde_json::to_value(&rec).unwrap();
+        assert!(roundtrip.get("coverage").is_some(), "新序列化必须携带 coverage");
+        let back: CallEvidence = serde_json::from_value(roundtrip).unwrap();
+        assert!(back.coverage.is_unknown());
     }
 }

@@ -488,6 +488,28 @@ low"#;
     }
 
     #[test]
+    fn test_skill_entry_provenance_parsed_from_frontmatter() {
+        // rakazo `skills-lock.json` 吸收：source/sourceType/computedHash + version。
+        let content = "---\nname: web-search\ndescription: search the web\nsource: ComposioHQ/composio\nsourceType: github\ncomputedHash: 7a41fbd11708\nversion: \"0.1.1\"\n---\nBody.\n";
+        let entry = SkillDocEntry::from_content(Path::new("SKILL.md"), content).unwrap();
+        assert_eq!(entry.source, "ComposioHQ/composio");
+        assert_eq!(entry.source_type, "github");
+        assert_eq!(entry.source_hash, "7a41fbd11708");
+        assert_eq!(entry.version, "0.1.1");
+    }
+
+    #[test]
+    fn test_skill_entry_provenance_defaults_empty() {
+        // 本地手写 skill 无来源：三者皆空（不编造出处）。
+        let entry =
+            SkillDocEntry::from_content(Path::new("test.md"), sample_skill_content()).unwrap();
+        assert!(entry.source.is_empty());
+        assert!(entry.source_type.is_empty());
+        assert!(entry.source_hash.is_empty());
+        assert!(entry.version.is_empty());
+    }
+
+    #[test]
     fn test_e8_index_build() {
         let dir = setup_temp_dir();
         let skills_dir = dir.path().join("skills");
@@ -1140,6 +1162,10 @@ category: general
                 references: vec![],
                 parent: String::new(),
                 verified: false,
+                source: String::new(),
+                source_type: String::new(),
+                source_hash: String::new(),
+                version: String::new(),
             });
         }
         // Minimal 阶段: 预算 2 → 只暴露 top/high (priority 1,2)
@@ -1539,6 +1565,10 @@ category: general
             category: category.to_string(),
             parent: String::new(),
             verified: false,
+            source: String::new(),
+            source_type: String::new(),
+            source_hash: String::new(),
+            version: String::new(),
         }
     }
 
@@ -1597,6 +1627,10 @@ category: general
             category: "general".into(),
             parent: String::new(),
             verified: false,
+            source: String::new(),
+            source_type: String::new(),
+            source_hash: String::new(),
+            version: String::new(),
         };
         let scores = SkillQualityScorer::evaluate(&short);
         assert!(scores.resident_tokens > 0, "resident tokens must be measured");
@@ -1647,7 +1681,7 @@ category: general
 
     #[test]
     fn prune_semantic_duplicates_keeps_higher_priority() {
-        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_prune_test_", std::process::id())));
+        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_prune_test_{}", std::process::id())));
         let mut a = skill_entry("a", "testing", &["rg", "cargo"], &["test"]);
         a.priority = 50;
         let mut b = skill_entry("b", "testing", &["rg", "cargo", "rustc"], &["check"]);
@@ -1662,7 +1696,7 @@ category: general
 
     #[test]
     fn retire_zero_call_removes_unused_but_keeps_protected() {
-        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_retire_test_", std::process::id())));
+        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_retire_test_{}", std::process::id())));
         eng.skills.push(skill_entry("orphan", "x", &["t"], &["u"]));
         eng.build_index();
         eng.retire_zero_call(&std::collections::HashSet::new());
@@ -1678,7 +1712,7 @@ category: general
 
     #[test]
     fn rebalance_flags_low_success_rate_and_demotes_zero_call() {
-        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_rebal_test_", std::process::id())));
+        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_rebal_test_{}", std::process::id())));
         let mut s = skill_entry("s", "x", &["t"], &["u"]);
         s.priority = 50;
         eng.skills.push(s);
@@ -1704,7 +1738,7 @@ category: general
         );
 
         // 归因存在但零调用 → 降级 priority
-        let mut eng2 = SkillEngine::new(std::env::temp_dir().join(format!("__se_rebal2_test_", std::process::id())));
+        let mut eng2 = SkillEngine::new(std::env::temp_dir().join(format!("__se_rebal2_test_{}", std::process::id())));
         let mut s2 = skill_entry("s2", "x", &["t"], &["u"]);
         s2.priority = 50;
         eng2.skills.push(s2);
@@ -1728,7 +1762,7 @@ category: general
 
     #[test]
     fn record_activation_tracks_usage_evidence() {
-        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_act_test_", std::process::id())));
+        let mut eng = SkillEngine::new(std::env::temp_dir().join(format!("__se_act_test_{}", std::process::id())));
         eng.skills.push(skill_entry("s", "x", &["t"], &["u"]));
         eng.build_index();
         eng.record_activation("s");

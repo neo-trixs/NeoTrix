@@ -296,6 +296,10 @@ pub fn run_project_evolve(
     for s in &report.suggestions {
         println!("{}", s);
     }
+    // SIM-59 接线：活消费面打印 Delta 段（展示层，零判定变更）。
+    for line in report.delta_section().lines() {
+        println!("{}", line);
+    }
     Ok(())
 }
 

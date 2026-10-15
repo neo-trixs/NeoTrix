@@ -398,13 +398,22 @@ impl ShieldEnforcer {
 
     /// Summary of current shield state.
     pub fn summary(&self) -> String {
+        // box 吸收接线：种子集合之外的规则键在此可见（自定义扩展或拼写漂移候选）。
+        // 空时零后缀，既有 `contains` 断言不受影响。
+        let unknown = self.policy.unknown_actions();
+        let unknown_suffix = if unknown.is_empty() {
+            String::new()
+        } else {
+            format!(" unknown_policy_rules={}", unknown.join(","))
+        };
         format!(
-            "ShieldEnforcer: policy={} sandbox={:?} approval={:?} guardrails=max_calls={} perm_chain={}",
+            "ShieldEnforcer: policy={} sandbox={:?} approval={:?} guardrails=max_calls={} perm_chain={}{}",
             self.policy.profile,
             self.sandbox.mode(),
             self.approval.mode(),
             self.guardrails.config.max_tool_calls,
             self.perm_chain.summary(),
+            unknown_suffix,
         )
     }
 }

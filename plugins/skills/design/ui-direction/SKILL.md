@@ -1,6 +1,7 @@
 ---
 name: ui-direction
 description: 多方向界面探索与收敛：方向卡（北极星/调性/生成引擎/首屏骨架）、差异检验、风格对比页生成、独立视觉评审、减法 disciplined 交付。当用户要新界面多方案探索、比较几种视觉方向、评审设计稿、或"不要平均答案"时使用。与 ui-skill（组件/实现五模式）、visual-taste-lab（品牌身份→设计语言）互补：本 skill 只管方向探索与评审，不管组件实现与品牌体系。
+references: [design-direction.md, style-explorer.md, tells.md, visual-language.md, visual-review.md, design-template.md]
 ---
 
 # UI 方向探索与评审
@@ -77,6 +78,8 @@ description: 多方向界面探索与收敛：方向卡（北极星/调性/生�
 - 对照任务+方向检查真实内容/视口/状态；交互走通；用项目现有门禁。
 - **单独做一次减法**：一页一个主角；逐区块删一轮文字，只放回删了影响理解的。
 - 交付文件或预览 + 设计说明（方向/变化/验证/剩余项）；没做的步骤写没做和原因。
+- 设计说明用 `references/design-template.md` 九节模板（awesome-design-md 格式吸收）；
+  不确定的节写"未定 + 原因"，不编造 token。
 
 ## 风格对比页生成器（`scripts/build_explorer.py`）
 

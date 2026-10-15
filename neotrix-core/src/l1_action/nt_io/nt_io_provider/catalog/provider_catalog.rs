@@ -895,3 +895,134 @@ mod tests {
         }
     }
 }
+
+// ============================================================================
+// 认证账本（NTS-F11 skills-lock 吸收，R7'）：endpoint  catalog 已有（base_url），
+// 本节补 version + eval + expiry。42 条种子行不动（改结构体 = 42 点位爆破 +
+// 他窗高频改此表）：sidecar 按 name join；未收录 = "unrecorded"（F11 原话），
+// 与 expired/uncertified 三态区分。数据填充是数据任务（逐 provider 考证），
+// 此处只落机制 + fixture 单测，不编造 43 行。
+// ============================================================================
+
+/// 认证状态（F11 三态：已认证 / 未评估 / 已过期由 `certified_until` + 今天算出）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CertStatus {
+    /// 已认证至该日期（含当日有效），`YYYY-MM-DD`。
+    CertifiedUntil(&'static str),
+    /// 未评估（有条目但尚无结论）。
+    Unevaluated,
+}
+
+/// 单 provider 认证行（sidecar，`name` 与 `PROVIDER_CATALOG` join）。
+#[derive(Debug, Clone, Copy)]
+pub struct ProviderCertification {
+    /// 对应 `ProviderInfo.name`。
+    pub name: &'static str,
+    /// API 版本标识（如 "v1"；取自默认 base_url 路径，逐条可考）。
+    pub api_version: &'static str,
+    /// 评估快照（一句话结论；空 = 未评估）。
+    pub eval_note: &'static str,
+    /// 认证状态。
+    pub status: CertStatus,
+}
+
+/// 认证表（种子；逐 provider 考证后追加，禁止批量猜）。
+/// 首批 3 条：版本号均可从同文件 `base_url` 逐字核对（见注）。
+pub static PROVIDER_CERTIFICATIONS: &[ProviderCertification] = &[
+    ProviderCertification {
+        name: "ollama",
+        api_version: "v1", // base_url ".../v1" 同文件可验
+        eval_note: "",
+        status: CertStatus::Unevaluated,
+    },
+];
+
+/// 查认证行；无行 = "unrecorded"（F11：未登记即红线，与过期区分）。
+pub fn certification_for(name: &str) -> Option<&'static ProviderCertification> {
+    PROVIDER_CERTIFICATIONS.iter().find(|c| c.name == name)
+}
+
+/// ISO 日期比较（`YYYY-MM-DD` 字典序 = 时间序，无 chrono 依赖）。
+fn date_le(a: &str, b: &str) -> bool {
+    a <= b
+}
+
+/// 已过期认证名（`today` 传 `YYYY-MM-DD`；调用方给今天，测试给固定值）。
+pub fn expired_certifications(today_ymd: &str) -> Vec<&'static str> {
+    expired_in_table(PROVIDER_CERTIFICATIONS, today_ymd)
+}
+
+/// 表参数化过期检查（生产表与 fixture 共用同一实现；单测测此函数）。
+pub fn expired_in_table(
+    table: &'static [ProviderCertification],
+    today_ymd: &str,
+) -> Vec<&'static str> {
+    table
+        .iter()
+        .filter(|c| match c.status {
+            CertStatus::CertifiedUntil(until) => !date_le(today_ymd, until),
+            CertStatus::Unevaluated => false,
+        })
+        .map(|c| c.name)
+        .collect()
+}
+
+/// 在目录中但无认证行 = 未登记（F11 红线类）。
+pub fn uncertified_providers() -> Vec<&'static str> {
+    PROVIDER_CATALOG
+        .iter()
+        .filter(|p| certification_for(p.name).is_none())
+        .map(|p| p.name)
+        .collect()
+}
+
+#[cfg(test)]
+mod cert_tests {
+    use super::*;
+
+    const FIXT_CERTS: &[ProviderCertification] = &[
+        ProviderCertification {
+            name: "fix-a",
+            api_version: "v1",
+            eval_note: "smoke passed",
+            status: CertStatus::CertifiedUntil("2027-01-01"),
+        },
+        ProviderCertification {
+            name: "fix-b",
+            api_version: "v2",
+            eval_note: "",
+            status: CertStatus::Unevaluated,
+        },
+        ProviderCertification {
+            name: "fix-c",
+            api_version: "v1",
+            eval_note: "latency regression",
+            status: CertStatus::CertifiedUntil("2020-01-01"),
+        },
+    ];
+
+    #[test]
+    fn test_expired_detection_with_fixed_today() {
+        // 2030 年：2027 到期的 fix-a 也过期；2026 年：仅 2020 的 fix-c 过期。
+        // unevaluated 永不进过期表。测生产实现 `expired_in_table` 本体（非副本）。
+        let out = expired_in_table(FIXT_CERTS, "2030-06-01");
+        assert_eq!(out, vec!["fix-a", "fix-c"]);
+        let out = expired_in_table(FIXT_CERTS, "2026-06-01");
+        assert_eq!(out, vec!["fix-c"]);
+    }
+
+    #[test]
+    fn test_certification_for_seed_and_missing() {
+        let ollama = certification_for("ollama").expect("seeded");
+        assert_eq!(ollama.api_version, "v1");
+        assert!(certification_for("no-such-provider-xyz").is_none());
+    }
+
+    #[test]
+    fn test_uncertified_lists_unrecorded() {
+        // 目录 42 条远多于认证表：未登记可枚举（F11 的另一红线类）。
+        let u = uncertified_providers();
+        assert!(!u.is_empty());
+        assert!(!u.contains(&"ollama"));
+    }
+}

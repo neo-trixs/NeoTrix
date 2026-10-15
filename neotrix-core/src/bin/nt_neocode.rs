@@ -237,6 +237,9 @@ enum Commands {
         /// 强制压缩（绕过自动阈值；显式 /compact 语义）
         #[arg(long)]
         force: bool,
+        /// 已到停止点（DS-Bot 吸收）：写 handoff note 另起 part，不折叠
+        #[arg(long)]
+        at_stopping_point: bool,
     },
 
     /// 环境预检（只读；U4 让路完成：主名 `env`，`doctor` 留可见别名过渡——
@@ -388,7 +391,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             limit,
             keep,
             force,
-        } => cmd_compact(turns, used, limit, keep, force),
+            at_stopping_point,
+        } => cmd_compact(turns, used, limit, keep, force, at_stopping_point),
         Commands::Doctor => cmd_doctor(),
         Commands::Config { action } => match action {
             None => cmd_config(),
@@ -1279,7 +1283,7 @@ fn cmd_live(tps_csv: &str, used: u64, limit: u64) -> Result<ExitCode> {
 // compact —— 会话压缩规划展示（E2b；规划层已绿，执行属会话宿主）
 // ============================================================================
 
-fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool) -> Result<ExitCode> {
+fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool, at_stopping_point: bool) -> Result<ExitCode> {
     // fraction 复用 ContextReadout（与 status 同源，不各算各的）。
     let ro = ContextReadout::new(used, limit);
     let input = CompactInput {
@@ -1288,10 +1292,15 @@ fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool) ->
         keep_recent: keep,
         threshold: DEFAULT_AUTO_THRESHOLD,
         force,
+        at_stopping_point,
     };
     match plan_compact(input) {
         CompactDecision::NoOp { reason } => {
             println!("no compaction ({reason})");
+        }
+        CompactDecision::NewPart { handoff_note } => {
+            println!("new part ({handoff_note})");
+            println!("（停止点：不折叠，handoff note 后另起 part；执行器待设计 U5）");
         }
         CompactDecision::Compact {
             fold_count,
@@ -1976,7 +1985,7 @@ mod tests {
     #[test]
     fn compact_below_threshold_is_ok_noop() {
         // E2b：低占用＋少轮数 ⇒ Ok + 不压（规划层已测，此处只保接线不断）。
-        assert!(cmd_compact(5, 1_000, 20_000, 10, false).is_ok());
+        assert!(cmd_compact(5, 1_000, 20_000, 10, false, false).is_ok());
     }
 
     #[test]
@@ -2077,7 +2086,13 @@ mod tests {
     #[test]
     fn compact_force_is_ok() {
         // force 路径同样 Ok（显式命令不受阈值限）。
-        assert!(cmd_compact(50, 100, 20_000, 10, true).is_ok());
+        assert!(cmd_compact(50, 100, 20_000, 10, true, false).is_ok());
+    }
+
+    #[test]
+    fn compact_stopping_point_is_ok() {
+        // DS-Bot 吸收接线：停止点 CLI 路径 Ok（used/limit 过线 + at_stopping_point）。
+        assert!(cmd_compact(50, 19_000, 20_000, 10, false, true).is_ok());
     }
 
     #[test]

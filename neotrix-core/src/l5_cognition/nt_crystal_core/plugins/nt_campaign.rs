@@ -55,6 +55,51 @@ impl NtCampaignState {
     pub fn deadend_count(&self) -> usize {
         self.deadends.len()
     }
+
+    /// 快照导出（state 文件格式 v1）：loot/deadends/killchain 三表 JSON。
+    /// deadends 排序输出（确定性）；失败（理论不可达）⇒ 空对象。
+    pub fn snapshot_json(&self) -> String {
+        use std::fmt::Write;
+        let mut dead: Vec<&String> = self.deadends.iter().collect();
+        dead.sort();
+        let mut s = String::from("{\"v\":1,\"loot\":[");
+        for (i, l) in self.loot.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            let _ = write!(s, "\"{}\"", nt_json_escape(l));
+        }
+        s.push_str("],\"deadends\":[");
+        for (i, d) in dead.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            let _ = write!(s, "\"{}\"", nt_json_escape(d));
+        }
+        s.push_str("],\"killchain\":[");
+        for (i, k) in self.killchain.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            let _ = write!(s, "\"{}\"", nt_json_escape(k));
+        }
+        s.push_str("]}");
+        s
+    }
+}
+
+/// JSON 字符串转义（与 `nt_shared_context` 同口径；复用而非依赖，避免跨插件调用）。
+fn nt_json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// 热插拔标记：战役状态。
@@ -71,7 +116,7 @@ impl super::nt_plugin::CrystalPlugin for NtCampaignPlugin {
         "reasoning"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["deadend_record", "next_move"]
+        vec!["deadend_record", "next_move", "state_snapshot"]
     }
     fn speculation_safe(&self) -> bool {
         false
@@ -114,5 +159,23 @@ mod tests {
         st.record_killchain("recon");
         st.record_killchain("recon");
         assert_eq!(st.loot_count(), 1);
+    }
+
+    #[test]
+    fn test_snapshot_json_is_deterministic() {
+        let mut st = NtCampaignState::new();
+        st.record_loot("h1");
+        st.record_deadend("b");
+        st.record_deadend("a");
+        st.record_killchain("r\"x");
+        let j = st.snapshot_json();
+        assert!(j.contains("\"v\":1"));
+        assert!(
+            j.contains("\"deadends\":[\"a\",\"b\"]"),
+            "deadends 排序输出：{j}"
+        );
+        assert!(j.contains("r\\\"x"), "引号转义：{j}");
+        let v: serde_json::Value = serde_json::from_str(&j).expect("快照必须是合法 JSON");
+        assert_eq!(v["loot"][0], "h1");
     }
 }

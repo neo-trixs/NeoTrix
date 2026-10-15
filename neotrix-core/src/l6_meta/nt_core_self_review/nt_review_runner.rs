@@ -8,6 +8,7 @@ use regex::Regex;
 use super::nt_review_types::ArchLayer;
 use super::nt_review_types::PatternConfig;
 use super::nt_review_types::PatternMatch;
+use super::nt_review_types::FindingDisposition;
 use super::nt_review_types::ReviewFinding;
 use super::nt_review_types::SelfReviewConfig;
 use super::nt_review_types::SelfReviewGate;
@@ -77,6 +78,8 @@ impl SelfReviewGate {
                 message,
                 file: file.into(),
                 line,
+                // 新建恒 Open（FindingDisposition::default）；流转由消费者改写。
+                disposition: FindingDisposition::default(),
             });
         }
     }

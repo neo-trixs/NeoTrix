@@ -74,6 +74,89 @@ pub struct EvolutionReport {
     pub auto_fixes: u32,            // 自动修复计数
 }
 
+/// Delta 行为（humanize BitLesson `## BitLesson Delta` 吸收，SIM-59）。
+///
+/// 关键重定向记录：SIM 初版目标是 l6 `evolution_loop::CycleResult`，普查证实该类型
+/// **零外部消费者**（`grep evolution_loop::CycleResult` 全仓仅定义处），按 2026-10-09
+/// 纪律改落到**有活消费者**的本 `EvolutionReport`（`entry/consciousness.rs`
+/// `project-evolve` 消费中）。渲染**只用报告已有字段**（issues_fixed/auto_fixes/
+/// new_patterns），不编造 lesson——BitLesson 的 `update` 档无依据（报告不知前态），
+/// 故只保留 none/add 两档（诚实子集）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeltaAction {
+    /// 本轮无产出。
+    None,
+    /// 本轮产出修复或新模式。
+    Add,
+}
+
+impl EvolutionReport {
+    /// 由真实字段推导本轮 Delta 档。
+    pub fn delta_action(&self) -> DeltaAction {
+        if self.issues_fixed == 0 && self.auto_fixes == 0 && self.new_patterns.is_empty() {
+            DeltaAction::None
+        } else {
+            DeltaAction::Add
+        }
+    }
+
+    /// 渲染 `## Delta` 段（stop-gate 可校验的形状）。
+    pub fn delta_section(&self) -> String {
+        let mut s = String::from("## Delta\n");
+        match self.delta_action() {
+            DeltaAction::None => {
+                s.push_str("- Action: none\n- Items: NONE\n");
+            }
+            DeltaAction::Add => {
+                s.push_str("- Action: add\n");
+                s.push_str(&format!("- issues_fixed: {}\n", self.issues_fixed));
+                s.push_str(&format!("- auto_fixes: {}\n", self.auto_fixes));
+                for p in &self.new_patterns {
+                    s.push_str(&format!("- pattern: {}\n", p));
+                }
+            }
+        }
+        s
+    }
+}
+
+/// 校验 `## Delta` 段（BitLesson 三规则的诚实子集）：
+/// none 必须配 NONE 且不得带 pattern 行；add 必须至少带一条内容行。
+/// 返回 Ok(()) 或人类可读的拒因（供 stop-gate 直接展示）。
+pub fn validate_delta_section(section: &str) -> Result<(), String> {
+    if !section.lines().any(|l| l.trim() == "## Delta") {
+        return Err("missing '## Delta' header".to_string());
+    }
+    let action = section
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("- Action:"))
+        .map(str::trim);
+    match action {
+        Some("none") => {
+            if section.lines().any(|l| l.trim().starts_with("- pattern:")) {
+                return Err("Action none must not carry '- pattern:' lines".to_string());
+            }
+            if !section.contains("NONE") {
+                return Err("Action none must declare 'NONE'".to_string());
+            }
+            Ok(())
+        }
+        Some("add") => {
+            let has_content = section.lines().any(|l| {
+                let t = l.trim();
+                t.starts_with("- pattern:")
+                    || t.starts_with("- issues_fixed:")
+                    || t.starts_with("- auto_fixes:")
+            });
+            if !has_content {
+                return Err("Action add must carry at least one content line".to_string());
+            }
+            Ok(())
+        }
+        other => Err(format!("unknown Action '{}', want none|add", other.unwrap_or(""))),
+    }
+}
+
 // ============================================================
 // 独立 ground-truth Auditor (G8 — LongHorizon-Harness 吸收)
 // 三角色异模型: Evidence(地面真值) / Consistency(无副作用) / Governance(治理合规)
@@ -311,5 +394,59 @@ impl EvolutionLoop {
         let mut el = Self::new();
         el.target_dir = Some(target_dir.into());
         el
+    }
+}
+
+#[cfg(test)]
+mod delta_tests {
+    use super::*;
+
+    fn empty_report() -> EvolutionReport {
+        EvolutionReport {
+            cycle: 1,
+            issues_found: vec![],
+            issues_fixed: 0,
+            snapshot: ProjectSnapshot::default(),
+            evolution_score: 0.0,
+            free_energy: 0.0,
+            phi: 0.0,
+            suggestions: vec![],
+            new_patterns: vec![],
+            auto_fixes: 0,
+        }
+    }
+
+    #[test]
+    fn test_empty_report_renders_none_and_validates() {
+        let r = empty_report();
+        assert_eq!(r.delta_action(), DeltaAction::None);
+        let s = r.delta_section();
+        assert!(s.contains("## Delta"));
+        assert!(validate_delta_section(&s).is_ok());
+    }
+
+    #[test]
+    fn test_productive_report_renders_add_and_validates() {
+        let mut r = empty_report();
+        r.issues_fixed = 2;
+        r.new_patterns = vec!["fold-io-errors".to_string()];
+        assert_eq!(r.delta_action(), DeltaAction::Add);
+        let s = r.delta_section();
+        assert!(s.contains("- pattern: fold-io-errors"));
+        assert!(validate_delta_section(&s).is_ok());
+    }
+
+    #[test]
+    fn test_tampered_sections_rejected() {
+        // 缺头
+        assert!(validate_delta_section("- Action: none\n- Items: NONE\n").is_err());
+        // none 带 pattern（自相矛盾）
+        assert!(validate_delta_section("## Delta\n- Action: none\n- pattern: x\n").is_err());
+        // none 不声明 NONE
+        assert!(validate_delta_section("## Delta\n- Action: none\n").is_err());
+        // add 无内容行
+        assert!(validate_delta_section("## Delta\n- Action: add\n").is_err());
+        // 未知档
+        assert!(validate_delta_section("## Delta\n- Action: update\n").is_err());
     }
 }

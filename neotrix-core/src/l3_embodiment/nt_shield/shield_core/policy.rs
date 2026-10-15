@@ -138,6 +138,60 @@ impl ActionPolicy {
         self.rules.insert(action.to_string(), decision);
     }
 
+    /// 已知动作键集合（`ActionPolicy::new` 播种的 12 个默认动作）。
+    /// box 吸收（strands-agents/box `docs/user/policy.md` §troubleshooting）：
+    /// Dogwood 在装载期拒绝"字面量不可能匹配"的惰性规则。本仓词表是**开放**的
+    /// （`/perm set-rule` 自定义动作、`seal_iterate` 等是正式功能，
+    /// `test_add_rule_custom` 锁定），故拒绝语义不移植，只移植**审计**：
+    /// `unknown_actions()` 列出种子集合之外的键，供门/自查发现拼写类漂移
+    ///（如 `file_read` vs `read_file` 双命名并存，见 enforcer `write_action_registry`）。
+    pub const KNOWN_ACTION_KEYS: &'static [&'static str] = &[
+        "read_file",
+        "write_file",
+        "execute_command",
+        "network_request",
+        "read_secrets",
+        "compile_check",
+        "git_push",
+        "git_force_push",
+        "delete_file",
+        "modify_dependency",
+        "access_stealth_browser_auto",
+        "access_tor_network",
+    ];
+
+    /// 受检插入：已知动作写入规则返回 Ok；未知动作**拒绝写入**，Err 里写明
+    /// 候选拼写（box "写出该写的拼写"语义的库内版本）。
+    /// 扩展仍走 `add_rule` / `set_rule_monotonic`（开放词表是功能，不是漏洞）。
+    pub fn try_add_rule(
+        &mut self,
+        action: &str,
+        decision: PolicyDecision,
+    ) -> Result<(), String> {
+        if Self::KNOWN_ACTION_KEYS.contains(&action) {
+            self.rules.insert(action.to_string(), decision);
+            Ok(())
+        } else {
+            Err(format!(
+                "unknown action '{action}'; known: {}",
+                Self::KNOWN_ACTION_KEYS.join(", ")
+            ))
+        }
+    }
+
+    /// 审计：规则表中不在种子集合中的键（自定义扩展或拼写漂移候选）。
+    /// 排序后返回，门记录可直接比对。
+    pub fn unknown_actions(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .rules
+            .keys()
+            .filter(|k| !Self::KNOWN_ACTION_KEYS.contains(&k.as_str()))
+            .cloned()
+            .collect();
+        out.sort();
+        out
+    }
+
     /// 单调收紧规则 (DBX 权限单调性不变量, 吸收 2026-08-19):
     /// 低信任源 (env/config 覆盖层) 只能把规则收紧到更严格 (Allow→Ask/Deny, Ask→Deny),
     /// 永远无法放宽已保存策略 (Deny 不可被覆盖为 Ask/Allow)。返回生效后的决策。
@@ -353,6 +407,39 @@ mod tests {
         let mut p = ActionPolicy::new();
         p.add_rule("custom_action", PolicyDecision::Allow);
         assert!(p.evaluate("custom_action"));
+    }
+
+    #[test]
+    fn test_try_add_rule_known_ok() {
+        let mut p = ActionPolicy::new();
+        assert!(p.try_add_rule("write_file", PolicyDecision::Deny).is_ok());
+        assert_eq!(p.decide("write_file"), PolicyDecision::Deny);
+    }
+
+    #[test]
+    fn test_try_add_rule_unknown_err_names_spelling() {
+        let mut p = ActionPolicy::new();
+        let err = p
+            .try_add_rule("write-file", PolicyDecision::Allow)
+            .unwrap_err();
+        assert!(err.contains("write-file"), "err names the bad key: {err}");
+        assert!(err.contains("write_file"), "err names the spelling to write: {err}");
+        // 拒绝写入：决策保持种子值
+        assert_eq!(p.decide("write_file"), PolicyDecision::RequireConfirmation);
+    }
+
+    #[test]
+    fn test_unknown_actions_empty_on_new() {
+        let p = ActionPolicy::new();
+        assert!(p.unknown_actions().is_empty());
+    }
+
+    #[test]
+    fn test_unknown_actions_lists_custom() {
+        let mut p = ActionPolicy::new();
+        p.add_rule("custom_action", PolicyDecision::Allow);
+        p.add_rule("seal_iterate", PolicyDecision::RequireConfirmation);
+        assert_eq!(p.unknown_actions(), vec!["custom_action", "seal_iterate"]);
     }
 
     #[test]
