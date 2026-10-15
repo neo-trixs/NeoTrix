@@ -162,7 +162,7 @@ echo "DONE(advisory)."
 LINKTMP=$(mktemp)
 # ⛔ 后缀剔除用的两个临时文件必须进 trap，否则异常路径会留垃圾
 # （LESSONS-2026-10-08 L11 同族：临时文件生命周期＝门生命周期）。
-trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep" "$LINKTMP.outside"' EXIT
+trap 'rm -f "$CUR" "$NEW" "$GONE" "$BASE_C" "$LINKTMP" "$LINKTMP.raw" "$LINKTMP.keep" "$LINKTMP.outside" "$LINKTMP.url"' EXIT
 
 # 只取形如 `path/with.ext` 或 `dir/` 的反引号片段；排除 URL、绝对路径
 for d in $ROOTDOCS; do
@@ -184,6 +184,18 @@ for d in $ROOTDOCS; do
   #    ⛔ 不用「路径存在就放过」——那会把真死链也放过（假绿）。
   rg -o '/(Users|home|root|tmp|opt|var)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
+  # ⛔ 2026-10-15 修（第三处门缺陷）：**URL 内部的路径不是仓内引用**。
+  #    实测 `https://github.com/block/goose/blob/main/crates/goose-agent/src/machine.rs`
+  #    被抽成 `crates/goose-agent/src/machine.rs` 判死；同理
+  #    `https://docs.litellm.ai/docs/proxy/load_balancing`、
+  #    `https://raw.githubusercontent.com/…/main/LICENSE`。
+  #    这些是**外部仓库/站点**的路径，本仓当然没有 ⇒ 纯假象。
+  #    判据：先把每个 URL（到空白/反引号为止）整段收进 `$LINKTMP.url`，
+  #    再剔除「是某个 URL 内部片段」的 token。
+  #    ⛔ 不用「域名不在本仓就跳过」——那是白名单，会随域名增减漂移；
+  #       「是否 URL 内部」是**结构判据**，不依赖外部清单。
+  rg -o 'https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+' "$d" 2>/dev/null \
+    | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.url" || true
   rg -o '\b(plugins|docs|scripts|crates|skills|sessions|config|models|neotrix-core|src-tauri|\.neotrix|\.githooks|\.github)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.raw" || true
 done
@@ -203,6 +215,12 @@ while IFS= read -r p; do
     while IFS= read -r outside; do
       case "$outside" in */"$p") drop=1; break ;; esac
     done < "$LINKTMP.outside"
+  fi
+  # URL 内部片段：`https://…/crates/x/y.rs` 含 `crates/x/y.rs` ⇒ 丢
+  if [ "$drop" -eq 0 ] && [ -s "$LINKTMP.url" ]; then
+    while IFS= read -r url; do
+      case "$url" in *"/$p") drop=1; break ;; esac
+    done < "$LINKTMP.url"
   fi
   [ "$drop" -eq 0 ] && echo "$p" >> "$LINKTMP.keep"
 done < "$LINKTMP"
