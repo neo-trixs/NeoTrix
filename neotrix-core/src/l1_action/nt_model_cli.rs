@@ -119,7 +119,7 @@ impl NtModelCliAsk {
             v.push(m.clone());
         }
         v.push("--log-level".to_string());
-        v.push("ERROR".to_string());
+        v.push("error".to_string());
         v.push(clipped);
         v
     }
@@ -144,7 +144,7 @@ impl NtModelCliAsk {
             v.push(m.clone());
         }
         v.push("--log-level".to_string());
-        v.push("ERROR".to_string());
+        v.push("error".to_string());
         v.push(self.prompt_clipped(prompt));
         Some(v)
     }
@@ -469,7 +469,7 @@ mod tests {
         let argv = ask.build_argv("你好");
         assert_eq!(argv[0], "run");
         assert!(argv.contains(&"--log-level".to_string()));
-        assert!(argv.contains(&"ERROR".to_string()));
+        assert!(argv.contains(&"error".to_string()));
         assert_eq!(argv.last().map(String::as_str), Some("你好"));
         assert!(!argv.iter().any(|a| a == "-m"));
     }
