@@ -78,7 +78,10 @@ fn main() {
             updater_sign,
             tasks_recent,
             task_steps,
-            settings_snapshot
+            settings_snapshot,
+            provider_save,
+            provider_remove,
+            provider_set_enabled
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -177,6 +180,105 @@ fn snapshot_from(
         "dsh_api_configured": !cfg.dsh_api_url.is_empty(),
         "providers": providers.iter().map(project_provider).collect::<Vec<_>>(),
     })
+}
+
+// ── R4c-2 设置写面（2026-10-15）：端点增删改。读面不建库，写面建库天经地义
+// （用户点了保存还没有库，建一个才是对的； Rudd 读面的纪律在此不适用）。
+//
+// 安全形（三层，层层独立）：
+// ① 本层回显只出投影（`project_provider`，名 + 在位，永不出值）；
+// ② `upsert_provider` 内 `validate()` 拒 URL 非 http(s) 与明文 key 落盘
+//    （nvapi 事故门）；③ 缺行删/改一律 Err（静默成功等于撒谎）。
+fn open_store_at(db_path: &std::path::Path) -> Result<neotrix_neobot::NeobotStore, String> {
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())
+}
+
+/// 新增/覆盖端点（upsert 语义；非法输入由 store 层 validate 拒收）。
+#[tauri::command]
+fn provider_save(
+    name: String,
+    base_url: String,
+    key_env: String,
+    model: String,
+    enabled: bool,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    provider_save_at(
+        &cfg.db_path(),
+        name.clone(),
+        base_url.clone(),
+        key_env.clone(),
+        model.clone(),
+        enabled,
+    )
+    .map(|_| {
+        project_provider(&neotrix_neobot::nt_provider::Provider {
+            name,
+            base_url,
+            key_env,
+            model,
+            enabled,
+        })
+    })
+}
+
+/// 可单测内核：db 路径调用方给（写面建库天经地义，此处建目录+建库）。
+fn provider_save_at(
+    db_path: &std::path::Path,
+    name: String,
+    base_url: String,
+    key_env: String,
+    model: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let store = open_store_at(db_path)?;
+    store
+        .upsert_provider(&neotrix_neobot::nt_provider::Provider {
+            name,
+            base_url,
+            key_env,
+            model,
+            enabled,
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// 删除端点（无此名即 Err，不静默成功）。
+#[tauri::command]
+fn provider_remove(name: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    provider_remove_at(&cfg.db_path(), &name)?;
+    Ok(serde_json::json!({"removed": name}))
+}
+
+/// 可单测内核。
+fn provider_remove_at(db_path: &std::path::Path, name: &str) -> Result<(), String> {
+    let store = open_store_at(db_path)?;
+    store.remove_provider(name).map_err(|e| e.to_string())
+}
+
+/// 启用/停用端点（无此名即 Err）。
+#[tauri::command]
+fn provider_set_enabled(name: String, enabled: bool) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    provider_set_enabled_at(&cfg.db_path(), &name, enabled)?;
+    Ok(serde_json::json!({"name": name, "enabled": enabled}))
+}
+
+/// 可单测内核。
+fn provider_set_enabled_at(
+    db_path: &std::path::Path,
+    name: &str,
+    enabled: bool,
+) -> Result<(), String> {
+    let store = open_store_at(db_path)?;
+    store
+        .set_provider_enabled(name, enabled)
+        .map_err(|e| e.to_string())
 }
 
 /// 纯 helper（可单测）：`db_path` 由调用方给，单测喂临时目录，
@@ -340,5 +442,94 @@ mod tests {
         assert!(list.is_empty());
         assert!(!db.exists(), "只读路径不得建库");
         assert!(!dir.exists(), "连目录都不该建");
+    }
+
+    fn r4c2_db(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-r4c2-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir.join("neobot.db")
+    }
+
+    /// R4c-2 写面往返：存→读回→停用→删除→删无此名报错（缺行静默成功即红）。
+    #[test]
+    fn provider_write_roundtrip_and_missing_errors() {
+        let db = r4c2_db("roundtrip");
+        super::provider_save_at(
+            &db,
+            "p1".to_owned(),
+            "http://127.0.0.1:9/v1".to_owned(),
+            "NT_R4C2_ABSENT_VAR".to_owned(),
+            "m".to_owned(),
+            true,
+        )
+        .expect("存");
+        // migrate 自举内置 neotrix 端点（store 层既有语义）：按名找 p1，不断总数。
+        let get_p1 = || {
+            super::providers_if_store(&db)
+                .expect("读回")
+                .into_iter()
+                .find(|p| p.name == "p1")
+        };
+        let p1 = get_p1().expect("p1 在");
+        assert!(p1.enabled);
+        super::provider_set_enabled_at(&db, "p1", false).expect("停用");
+        assert!(!get_p1().expect("停用后仍在").enabled);
+        super::provider_remove_at(&db, "p1").expect("删");
+        assert!(get_p1().is_none(), "删后 p1 不在（内置 neotrix 端点不受影响）");
+        assert!(
+            super::provider_remove_at(&db, "p1").is_err(),
+            "删无此名必须报错"
+        );
+        assert!(
+            super::provider_set_enabled_at(&db, "p1", true).is_err(),
+            "改无此名必须报错"
+        );
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// R4c-2 非法拒收：坏 URL 与明文 key 进 key_env 都必须被 validate 拦下
+    /// （nvapi 事故门在 store 层，UI 层只透传错误，不二次判定）。
+    #[test]
+    fn provider_invalid_inputs_refused() {
+        let db = r4c2_db("invalid");
+        assert!(
+            super::provider_save_at(
+                &db,
+                "bad-url".to_owned(),
+                "ftp://x".to_owned(),
+                "SOME_VAR".to_owned(),
+                String::new(),
+                true,
+            )
+            .is_err(),
+            "非 http(s) URL 必须拒"
+        );
+        assert!(
+            super::provider_save_at(
+                &db,
+                "plain-key".to_owned(),
+                "http://127.0.0.1:9/v1".to_owned(),
+                "sk-ant-this-looks-like-a-plaintext-key-12345".to_owned(),
+                String::new(),
+                true,
+            )
+            .is_err(),
+            "明文 key 进 key_env 必须拒（key 永不落盘）"
+        );
+        assert!(
+            super::providers_if_store(&db)
+                .expect("读")
+                .iter()
+                .all(|p| p.name == "neotrix"),
+            "拒收的行不得落库（只剩 migrate 自举的内置端点）"
+        );
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 }
