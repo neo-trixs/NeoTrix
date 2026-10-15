@@ -288,6 +288,11 @@ pub struct NtSmelterReport {
     pub autopilot: bool,
     /// 空心收敛数（诚实缺口观测）：状态 Converged 但融合结论为空的条数。
     pub hollow_converged: usize,
+    /// DPO 同任务对数（P1 质量计数）：本轮对子里同任务优先命中的条数。
+    /// 口径与 `dpo_pairs` 一致（总数，含跨轮重复；`dpo_samples` 才是增量）。
+    pub dpo_same_goal: usize,
+    /// DPO 回退对数（= dpo_pairs − dpo_same_goal）：回退占比飙升 ⇒ 词表漂了。
+    pub dpo_fallback: usize,
 }
 
 // ============================================================================
@@ -486,6 +491,8 @@ impl NtSmelter {
                 dpo_samples: Vec::new(),
                 autopilot: self.autopilot,
                 hollow_converged: 0,
+                dpo_same_goal: 0,
+                dpo_fallback: 0,
             };
         }
 
@@ -585,13 +592,16 @@ impl NtSmelter {
         // 2026-10-15 D 环：此前这里只取 `.len()` 计数，pairs 当场丢弃 ⇒
         // 挖得出、存不下、用不上。现 report 背增量明细（跨轮去重），bin 落盘。
         // `dpo_pairs` 保持总数口径（打点行为零变更），`dpo_samples` 为增量口径。
-        let dpo_all = crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill::distill_dpo_pairs(
+        let ranked = crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill::distill_dpo_pairs_ranked(
             core,
             self.config.dpo_cap(),
         );
-        let dpo_pairs = dpo_all.len();
+        let dpo_pairs = ranked.len();
+        // 质量计数（P1 缺口关闭）：同任务对 vs 回退对。回退占比飙升 ⇒
+        // 词表漂了（成功与失败不再同任务出现），调用方据此告警。
+        let dpo_same_goal = ranked.iter().filter(|(g, _)| *g).count();
         let mut dpo_samples = Vec::new();
-        for (domain, chosen, rejected, prompt) in &dpo_all {
+        for (_, (domain, chosen, rejected, prompt)) in &ranked {
             let k = reflux_key(&format!("{domain}\n{chosen}\n{rejected}\n{prompt}"));
             if self.seen_dpo.contains(&k) {
                 continue;
@@ -641,6 +651,8 @@ impl NtSmelter {
             dpo_samples,
             autopilot: self.autopilot,
             hollow_converged,
+            dpo_same_goal,
+            dpo_fallback: dpo_pairs - dpo_same_goal,
         }
     }
 
@@ -979,6 +991,9 @@ mod tests {
             r_again.dpo_samples.is_empty(),
             "第二轮同对不得重复进增量（落盘会写重）"
         );
+        // P1 质量计数：手写 pay/pay 无 goal 键 ⇒ 0 同任＋1 回退（总数口径）。
+        assert_eq!(r.dpo_same_goal, 0);
+        assert_eq!(r.dpo_fallback, 1);
         // 关闭后为 0（配置真的控得住）
         let mut off = NtSmelter::new(NtSmelterConfig {
             dpo_pairs_per_cycle: 0,
@@ -986,6 +1001,42 @@ mod tests {
         });
         let r2 = off.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
         assert_eq!(r2.dpo_pairs, 0);
+    }
+
+    #[test]
+    fn test_dpo_quality_counters_prefer_same_goal() {
+        // 同任务对进同任计数，回退对进回退计数 —— 回退占比 = 词表健康度。
+        let mut core = CrystalCore::new("smelt-quality");
+        core.experience.record_success(
+            "支付接入目标甲乙",
+            "调用网关幂等下单",
+            "成功",
+            true,
+            "网关幂等",
+            "pay",
+        );
+        let fid = core.experience.record_failure(
+            "本任务的重复扣款事故描述",
+            "缺幂等",
+            "补键",
+            "要幂等",
+            "pay",
+            0.8,
+        );
+        if let Some(l) = core
+            .experience
+            .failures
+            .iter_mut()
+            .find(|l| l.id == fid)
+        {
+            l.goal = "支付接入目标甲乙".to_string();
+        }
+        let fetch = StubFetch::new(vec![item("x", "一定会炸的外部目标内容足够长甲乙")]);
+        let mut smelter = NtSmelter::new(NtSmelterConfig::default());
+        let r = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r.dpo_pairs, 1);
+        assert_eq!(r.dpo_same_goal, 1);
+        assert_eq!(r.dpo_fallback, 0);
     }
 
     fn failing_llm() -> StubLlm {

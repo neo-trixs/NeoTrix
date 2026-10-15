@@ -889,6 +889,18 @@ impl NtDialogueDistill {
         core: &CrystalCore,
         cap: usize,
     ) -> Vec<(String, String, String, String)> {
+        Self::distill_dpo_pairs_ranked(core, cap)
+            .into_iter()
+            .map(|(_, t)| t)
+            .collect()
+    }
+
+    /// 带序 DPO 对（`distill_dpo_pairs` 的同构源）：每对附同任务标记。
+    /// 调用方用它同时拿明细与计数，避免"数一遍、取一遍"两套推导 drift。
+    pub fn distill_dpo_pairs_ranked(
+        core: &CrystalCore,
+        cap: usize,
+    ) -> Vec<(bool, (String, String, String, String))> {
         if cap == 0 {
             return Vec::new();
         }
@@ -921,11 +933,11 @@ impl NtDialogueDistill {
             b.0.cmp(&a.0)
                 .then_with(|| a.1.0.cmp(&b.1.0).then_with(|| a.1.1.cmp(&b.1.1)))
         });
-        let mut out: Vec<(String, String, String, String)> =
-            ranked.into_iter().map(|(_, t)| t).collect();
-        out.dedup();
-        out.truncate(cap);
-        out
+        // 去重键含同任务标记（同三元组不可能异标记 —— 标记由内容确定性导出；
+        // 即使理论上异构，保留两条也比静默丢一条诚实）。
+        ranked.dedup();
+        ranked.truncate(cap);
+        ranked
     }
 
     /// 提炼并落盘（有界、去重、幂等：同文本重复 drive 不产生副本）。

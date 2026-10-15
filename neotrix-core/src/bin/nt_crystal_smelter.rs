@@ -491,7 +491,7 @@ fn main() {
         cycle_no += 1;
         let r = smelter.run_once(&mut core, &fetch, &llm, &human);
         println!(
-            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}{}{}",
+            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}{}{}{}",
             r.cycle,
             r.fetched,
             r.processed,
@@ -521,6 +521,11 @@ fn main() {
             r.roamed,
             r.dpo_pairs,
             if r.autopilot { " 自主" } else { "" },
+            if r.dpo_pairs > 0 {
+                format!("(同任{})", r.dpo_same_goal)
+            } else {
+                String::new()
+            },
             if r.hollow_converged > 0 {
                 format!(" 空心{}", r.hollow_converged)
             } else {
