@@ -807,6 +807,9 @@ pub use nt_store_tasks::LastStep;
 /// 重导出：同 [`LastStep`] 的理由（模块私有 ⇒ 调用点写不出具名类型）—— 配平
 /// 检查要按 `call_id` 双向 join，两侧都得是具名行类型，不能是位置性元组。
 pub use nt_store_tool_calls::ToolCallRow;
+mod nt_store_ui_telemetry;
+/// 重导出：复核/回放消费 `UiEventRow`/`UiAction`（模块私有 ⇒ 具名类型必须从此出）。
+pub use nt_store_ui_telemetry::{UiAction, UiEventRow, UI_TELEMETRY_PURPOSE};
 mod nt_store_upkeep;
 
 impl NeobotStore {

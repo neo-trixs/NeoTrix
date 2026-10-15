@@ -610,8 +610,44 @@ mod tests {
                         continue;
                     }
                 };
-                let mut buf = [0u8; 8192];
-                let _ = stream.read(&mut buf);
+                // ⛔ 必须把请求读完再回（头 + Content-Length 体），否则客户端
+                //    正在写 body 时被 RST 打断 ⇒ ureq 报
+                //    `Error encountered in a header: Invalid argument (os error 22)`
+                //    （`nt_channel_wecom::read_http_request` 同型已实证：
+                //    run1 绿 / run2 红的 flake 根因即此，单次 read 只拿头就关）。
+                //    测试桩代码，生产无此路径。
+                let mut raw: Vec<u8> = Vec::with_capacity(4096);
+                let mut chunk = [0u8; 4096];
+                loop {
+                    match std::io::Read::read(&mut stream, &mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            raw.extend_from_slice(&chunk[..n]);
+                            if let Some(pos) = raw
+                                .windows(4)
+                                .position(|w| w == b"\r\n\r\n")
+                                .map(|i| i + 4)
+                            {
+                                let head = String::from_utf8_lossy(&raw[..pos]);
+                                let want = pos
+                                    + head
+                                        .lines()
+                                        .find_map(|l| {
+                                            l.to_ascii_lowercase()
+                                                .strip_prefix("content-length:")
+                                                .and_then(|v| v.trim().parse::<usize>().ok())
+                                        })
+                                        .unwrap_or(0);
+                                if raw.len() >= want {
+                                    break;
+                                }
+                            }
+                            if raw.len() >= 65536 {
+                                break;
+                            }
+                        }
+                    }
+                }
                 let response = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
