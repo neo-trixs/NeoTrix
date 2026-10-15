@@ -133,7 +133,7 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 |---|---|---|---|
 | N1 | hooks 纯规则 | ✅ DONE | `nt_neocode_hooks.rs`，15 测试绿 |
 | N2 | skill 消解表 | ▶️ 部分落地（消解纯表 ✅，loader 侧未动） | 纯消解 `nt_neocode_skill` 已建（CC-H6）；强化 `skill_loader` 侧改前仍先查他窗占用 |
-| N3 | doctor 深化 | ▶️ 收尾（代码在位已提交，绿证据待补） | `cmd_doctor` 四维只读预检已在位（`nt_neocode.rs:1474-1493`，`doctor_backends/skills/config/profiles`＋bin 内单测）；待树绿复核绿后翻 ✅ |
+| N3 | doctor 深化 | ✅ DONE（四维在位＋维度单测） | `cmd_doctor` 四维只读预检（`nt_neocode.rs`，`doctor_backends/skills/config/profiles` 算印分离＋4 维度单测＋闭环）；`2fad3a38c` |
 | N4 | verify 食谱 | ▶️ PLANNED | 落点待设计；先从 reassemble/doctor 沉淀格式开始 |
 | N5 | modes 映射 | ✅ 收敛（无动作） | E5 已覆盖 |
 
