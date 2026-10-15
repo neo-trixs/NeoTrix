@@ -220,9 +220,15 @@ fn run_streaming(
         .stdout
         .take()
         .ok_or_else(|| "stdout pipe missing".to_string())?;
+    // stderr 同步泵（与 stdout 对称）：一防管道填满死锁，二保诊断。
+    // 背景（2026-10-15 R1 五连挂）：`--log-level ERROR` 大小写被拒时，
+    // 原因全在 stderr，而旧代码失败只报 "empty stream" 把原因丢了 ⇒
+    // 查了三轮才定位。本泵让失败串自带原因。
+    let stderr = child.stderr.take();
     let child = std::sync::Arc::new(std::sync::Mutex::new(child));
     let killer = std::sync::Arc::clone(&child);
     let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let (etx, erx) = std::sync::mpsc::channel::<String>();
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout).lines() {
             match line {
@@ -235,6 +241,33 @@ fn run_streaming(
             }
         }
     });
+    if let Some(errpipe) = stderr {
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(errpipe).lines().flatten() {
+                if etx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    // 排空 stderr（调用点在进程已结束/将结束处）。
+    // 用阻塞 recv 直到发送端 drop（pump 读到 EOF 即退出）—— try_recv 有竞态：
+    // drain 时 pump 线程可能还没读到第一行 ⇒ 漏诊断（本测试曾因此红）。
+    // 2s 上限兜底（进程已死，EOF 必至；压测下极少超过毫秒级）。
+    // 截断 2000 字：防超大输出撑爆上下文；诊断前几行通常已够定位。
+    let drain_stderr = || {
+        let mut out = String::new();
+        while let Ok(l) =
+            erx.recv_timeout(std::time::Duration::from_secs(2))
+        {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&l);
+        }
+        let t: String = out.chars().take(2000).collect();
+        t.trim().to_string()
+    };
     let kill_and_wait = |why: String| -> Result<String, String> {
         if let Ok(mut c) = killer.lock() {
             let _ = c.kill();
@@ -265,10 +298,15 @@ fn run_streaming(
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 if start.elapsed() >= timeout {
-                    return kill_and_wait(format!(
-                        "stream timed out after {}s",
-                        timeout.as_secs()
-                    ));
+                    // 超时也带 stderr 尾（慢模型 dying words 常在其中）。
+                    let tail = drain_stderr();
+                    let mut msg =
+                        format!("stream timed out after {}s", timeout.as_secs());
+                    if !tail.is_empty() {
+                        msg.push_str("; stderr: ");
+                        msg.push_str(&tail);
+                    }
+                    return kill_and_wait(msg);
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -281,7 +319,15 @@ fn run_streaming(
         .map(|s| s.success())
         .unwrap_or(false);
     if !ok && full.trim().is_empty() {
-        return Err("model command failed with empty stream".to_string());
+        // 失败主因大概率在 stderr（如 CLI 参数被拒）—— 旧文案把它丢了，
+        // 五连挂查三轮才定位。本分支是"非零退出＋空输出"的标准死因位。
+        let tail = drain_stderr();
+        if tail.is_empty() {
+            return Err("model command failed with empty stream".to_string());
+        }
+        return Err(format!(
+            "model command failed with empty stream; stderr: {tail}"
+        ));
     }
     let text = strip_ansi(&full).trim().to_string();
     if !text.is_empty() {
@@ -296,7 +342,11 @@ fn run_streaming(
             return Ok(raw_text);
         }
     }
-    Err("empty stream from model command".to_string())
+    let tail = drain_stderr();
+    if tail.is_empty() {
+        return Err("empty stream from model command".to_string());
+    }
+    Err(format!("empty stream from model command; stderr: {tail}"))
 }
 
 /// crate 内复用：跑任意命令并取 stdout（发现源等调用方共用超时可杀语义）。
@@ -587,6 +637,34 @@ mod tests {
             .unwrap();
         assert_eq!(reply.text, "甲乙");
         assert_eq!(*seen.lock().unwrap(), vec!["甲".to_string(), "乙".to_string()]);
+    }
+
+    /// 失败带因：子进程非零退出＋空输出时，stderr 尾必须进 Err 串。
+    ///
+    /// 背景（2026-10-15 R1 五连挂）：`--log-level ERROR` 大小写被拒时原因全在
+    /// stderr，旧文案只报 "empty stream" 把原因丢了 ⇒ 查三轮才定位。
+    /// 可证伪性：删掉 stderr 透传（回退旧文案），本条必红。
+    #[cfg(unix)]
+    #[test]
+    fn test_ask_stream_failure_carries_stderr_cause() {
+        // marker 走 stderr（`>&2` 在引号外）；stdout 保持空 ⇒ 命中
+        // "!ok ＋ 空输出"分支；exit 1 保证 !ok。
+        // 路径说明：模板模式 `ask_stream` 同样走 `run_streaming`（见分发注释）。
+        let script = "printf 'DIAGMARKER_CLI_REJECTED' >&2; exit 1";
+        let ask = NtModelCliAsk::new()
+            .with_command("/bin/sh")
+            .with_argv_template(vec!["-c".to_string(), script.to_string()])
+            .with_timeout(Duration::from_secs(10));
+        let err = ask.ask_stream("prompt", &|_| true).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("DIAGMARKER_CLI_REJECTED"),
+            "stderr 诊断必须进失败串，实际：{msg}"
+        );
+        assert!(
+            msg.contains("empty stream"),
+            "旧文案前缀保留（grep 兼容性），实际：{msg}"
+        );
     }
 
     #[cfg(unix)]
