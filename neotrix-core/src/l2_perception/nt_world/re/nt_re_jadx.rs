@@ -247,8 +247,16 @@ mod tests {
     use super::*;
 
     /// 造一棵假 jadx 输出树（零外部依赖，CI 恒绿）。
+    ///
+    /// ⛔ 目录名必须每调用唯一：多测试并行跑时共享同一目录会互相
+    /// `remove_dir_all`（2026-10-15 实测：llvm-cov 下时序变化致
+    /// `test_summarize_counts` 只扫到 1 个文件而非 3 个）。
+    /// 用进程 id + 原子计数器拼后缀（不用线程 id：同一线程可串行跑多测）。
     fn fake_tree() -> (tempdir_like::Guard, PathBuf) {
-        let base = std::env::temp_dir().join(format!("nt_re_jadx_test_{}", std::process::id()));
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let base =
+            std::env::temp_dir().join(format!("nt_re_jadx_test_{}_{}", std::process::id(), n));
         let _ = std::fs::remove_dir_all(&base);
         let files: &[(&str, &str)] = &[
             (
