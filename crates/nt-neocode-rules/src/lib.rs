@@ -72,6 +72,7 @@ pub mod nt_neocode_gate;
 pub mod nt_neocode_held;
 pub mod nt_neocode_hook_run;
 pub mod nt_neocode_hooks;
+pub mod nt_neocode_img_probe;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_instructions;
 pub mod nt_neocode_keymap;
@@ -116,6 +117,9 @@ pub use nt_neocode_hooks::{
 pub use nt_neocode_hook_run::{
     base_timeout_ms, effective_timeout_ms, event_timeout_cap_ms, may_run_untrusted,
     once_honored_in, session_start_launch_skips_mcp, AsyncMode, HandlerKind, HookSource, OnFailure,
+};
+pub use nt_neocode_img_probe::{
+    cell_geometry_or_default, select_backend, GraphicsBackend, TermCaps,
 };
 pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
 pub use nt_neocode_instructions::{
