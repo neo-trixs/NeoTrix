@@ -208,7 +208,6 @@ neotrix-core/src/l3_embodiment/nt_shield/shield_core/audit.rshas_author_year.e
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/audit.rshas_verifiable_metadata.expect("")	expect
 neotrix-core/src/l3_embodiment/nt_shield/shield_core/tool_inspection_stack.rsdefaultre:regex::Regex::new($pattern).expect(""),	expect
 neotrix-core/src/l3_embodiment/nt_shield/slang_norm.rssearchlast_match=Some((node.professional.clone().expect(""),node.domain.expect("")));	expect
-neotrix-core/src/l4_emotion/nt_memory/evidence_ledger/mod.rsadd_evidence.expect("")	expect
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_historian/nt_evidence_hypothesis.rspropose_hypothesisself.hypotheses.last_mut().expect("")	expect
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb_core.rsinit_fields.expect("")	expect
 neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_absorb_mapper.rskeyword_rules.map(|(pat,br,cap)|(Regex::new(pat).expect(""),*br,*cap))	expect
@@ -288,7 +287,6 @@ neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rssnapshotsletinne
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs<toplevel>panic!(	panic
 neotrix-core/src/l6_meta/nt_meta/auto_inspector/mod.rsrun_cargo.unwrap_or_else(|e|panic!("",args.join(""),e));	panic
 crates/neotrix-gateway/src/hive.rsdelegate_to_best.unwrap()	unwrap
-crates/neotrix-multi-agent/src/hive.rsdelegate_to_best.unwrap()	unwrap
 crates/neotrix-types/src/write_guard_types.rsactive_countlettokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsclearletmuttokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsclear_allletmuttokens=self.tokens.lock().unwrap();	unwrap
