@@ -57,14 +57,20 @@ struct Args {
     molt_apply: bool,
     /// 单轮执行上限（1..=32，缺省 8；内核侧另有 32 硬顶，双保险）。
     molt_max: usize,
+    /// 全自主运行声明（autopilot Phase 1）：true = 操作员显式声明本轮无人值守。
+    /// 默认关。只做 provenance（启动声明＋报告/Episode 标记），不改变收敛/重试/
+    /// 校验/删除任一行为 —— 今天默认就是自动批准跑，不传本 flag 跑得一模一样，
+    /// 区别仅在于账本记不记"这次是声明过的无人值守"。
+    autopilot: bool,
 }
 
 fn usage() -> &'static str {
-    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F] [--verify] [--verify-timeout-secs N] [--molt-apply] [--molt-max N]\n\
+    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F] [--verify] [--verify-timeout-secs N] [--molt-apply] [--molt-max N] [--autopilot]\n\
      --batch 缺省 4（1..=32）；--cycles 缺省 1，0=无限（Ctrl-C 停）；--interval-secs 缺省 30；\n\
      --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。\n\
      --verify 开代码校验（白名单 rust/python，只查语法/类型不执行；默认关）。\n\
-     --molt-apply 把最弱的前 --molt-max（缺省 8）个候选真删（默认关；删前先打 dry-run 数）。"
+     --molt-apply 把最弱的前 --molt-max（缺省 8）个候选真删（默认关；删前先打 dry-run 数）。\n\
+     --autopilot 声明本轮无人值守（默认关；只做标记：启动声明＋报告/Episode 落盘标记，不改变任何行为）。"
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -79,6 +85,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut verify_timeout_secs = 30u64;
     let mut molt_apply = false;
     let mut molt_max = 8usize;
+    let mut autopilot = false;
     let mut i = 1;
     while i < argv.len() {
         match argv[i].as_str() {
@@ -156,6 +163,9 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                     .map_err(|_| "--molt-max 不是数字".to_string())?
                     .clamp(1, 32);
             }
+            "--autopilot" => {
+                autopilot = true;
+            }
             "--verify" => {
                 verify = true;
             }
@@ -189,6 +199,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         verify_timeout_secs,
         molt_apply,
         molt_max,
+        autopilot,
     })
 }
 
@@ -438,6 +449,11 @@ fn main() {
         .with_model(model_name.clone())
         .with_timeout(Duration::from_secs(args.timeout_secs));
     println!("大模型对话通道：{model_name}");
+    if args.autopilot {
+        // autopilot 声明（Phase 1）：只声明、不改变行为。今天默认就是自动批准跑，
+        // 本 flag 的唯一作用是让账本记下"这次是声明过的无人值守"（报告＋Episode 标记）。
+        println!("运行模式：autopilot（操作员显式声明无人值守；行为与默认一致，仅做标记）");
+    }
     let human = NtAutoApproveHuman;
     let fetch = NtFileFetch::new();
 
@@ -450,7 +466,8 @@ fn main() {
         batch_limit: args.batch,
         molt_floor: args.molt_floor,
         ..NtSmelterConfig::default()
-    });
+    })
+    .with_autopilot(args.autopilot);
     if args.verify {
         // P3 生产接线：注入白名单编译器校验器（只查语法/类型，不执行用户代码）。
         let v = std::sync::Arc::new(NtVerifierAdapter(CliCodeVerifier::new(VerifierConfig {
@@ -474,7 +491,7 @@ fn main() {
         cycle_no += 1;
         let r = smelter.run_once(&mut core, &fetch, &llm, &human);
         println!(
-            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}",
+            "[轮{}] 拉取{} 处理{}(回流{}) 收敛{} 挂起{} 超轮{} ＋模式{} ＋矛盾{} 蜕皮{}({}) 新生{} 漂移{}({}) 回流+{}/待{} 漫游{} DPO对{}{}{}",
             r.cycle,
             r.fetched,
             r.processed,
@@ -503,6 +520,7 @@ fn main() {
             r.reflux_pending,
             r.roamed,
             r.dpo_pairs,
+            if r.autopilot { " 自主" } else { "" },
             if r.idle { " 空转" } else { "" },
         );
         // 蜕皮执行（P1 缺口关闭）：--molt-apply 开时，把 dry-run 候选里
@@ -644,6 +662,15 @@ mod tests {
     }
 
     #[test]
+    fn test_parse_autopilot_defaults_off() {
+        // 默认关：不传 flag ⇒ 非 autopilot（行为与今天逐字一致，区别仅无标记）。
+        let a = parse_args(&argv_of(&[])).unwrap();
+        assert!(!a.autopilot);
+        let b = parse_args(&argv_of(&["--autopilot"])).unwrap();
+        assert!(b.autopilot);
+    }
+
+    #[test]
     fn test_parse_rejects_unknown_and_bad_number() {
         assert!(parse_args(&argv_of(&["--nope"])).is_err());
         assert!(parse_args(&argv_of(&["--batch"])).is_err());
@@ -689,5 +716,21 @@ mod tests {
         assert_eq!(a, crawl_id("hf-dataset://o/n", "甲内容足够长"));
         // 空 url 回退正文哈希（与旧语义一致）。
         assert_eq!(crawl_id("", "甲内容足够长"), crawl_id("  ", "甲内容足够长"));
+    }
+
+    #[test]
+    fn test_verifier_adapter_delegates_to_inner() {
+        // 组装层最后一毫米：适配器必须把调用透传给内部校验器。
+        // 若某天有人把 `self.0.check` 改成 `Ok(())`（恒过），本条变红 ——
+        // 否则 --verify 开了也形同虚设（R-P79 导出≠接入的 bin 侧形态）。
+        // 用白名单外语言：不依赖本机编译器，确定性 SKIP。
+        let a = NtVerifierAdapter(CliCodeVerifier::new(VerifierConfig::default()));
+        let r = NtCodeVerify::check(&a, "brainfuck", "+[->+]");
+        assert!(r.is_err());
+        let msg = r.unwrap_err();
+        assert!(
+            msg.contains("SKIP"),
+            "白名单外必须 SKIP 语义，实际：{msg}"
+        );
     }
 }

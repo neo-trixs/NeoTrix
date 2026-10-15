@@ -264,6 +264,10 @@ pub struct NtInnerLoop {
     /// 代码校验器（E3-P1/P3）：`None` = 不校验（默认，行为零变更）；
     /// `Some` 时每轮新建的任务闭环引擎都注入它，校验失败走既有重试回流。
     verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
+    /// 运行模式（autopilot Phase 1）：true = 操作员显式 `--autopilot`。
+    /// 只做 provenance 标记（Episode.autopilot 回填＋报告透传），不改变
+    /// 任何收敛/重试/校验行为 —— 自主的是手，账本更细。
+    autopilot: bool,
     /// 完成承诺（ralph-loop `--completion-promise` 熔炼，2026-10-15）：
     /// `None` = 不启用（默认，行为零变更）；`Some` 时融合结论含该串即提前收敛。
     completion_promise: Option<String>,
@@ -280,6 +284,7 @@ impl NtInnerLoop {
             config,
             max_rounds: max_rounds.max(1),
             verifier: None,
+            autopilot: false,
             completion_promise: None,
         }
     }
@@ -297,6 +302,13 @@ impl NtInnerLoop {
         verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
     ) -> Self {
         self.verifier = verifier;
+        self
+    }
+
+    /// 声明运行模式（autopilot Phase 1）。默认 `false` 行为零变更；
+    /// `true` 时本轮终态 Episode 打 autopilot 标记（落盘可审计）。
+    pub fn with_autopilot(mut self, on: bool) -> Self {
+        self.autopilot = on;
         self
     }
 
@@ -375,7 +387,7 @@ impl NtInnerLoop {
             }
             if demands.is_empty() {
                 transcript.push(format!("[round{round}-system] 内需清空且结论干净，收敛。"));
-                Self::record_outcome(core, goal, &report, NtLoopStatus::Converged, &transcript);
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
                     report,
@@ -391,7 +403,7 @@ impl NtInnerLoop {
                 .is_some_and(|p| nt_promise_met(&report.fused.text, p));
             if promised {
                 transcript.push(format!("[round{round}-system] 承诺兑现，收敛。"));
-                Self::record_outcome(core, goal, &report, NtLoopStatus::Converged, &transcript);
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
                     report,
@@ -408,7 +420,7 @@ impl NtInnerLoop {
             let replies = human.prompt(&window, &demands);
             if replies.is_empty() {
                 transcript.push(format!("[round{round}-system] 人沉默，挂起。"));
-                Self::record_outcome(core, goal, &report, NtLoopStatus::Stalled, &transcript);
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Stalled, &transcript);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Stalled,
                     report,
@@ -466,7 +478,7 @@ impl NtInnerLoop {
             "[system] 达到最大轮次{}，仍有内需未清。",
             self.max_rounds
         ));
-        Self::record_outcome(core, goal, &report, NtLoopStatus::MaxRounds, &transcript);
+        Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::MaxRounds, &transcript);
         NtInnerLoopOutcome {
             status: NtLoopStatus::MaxRounds,
             report,
@@ -483,6 +495,7 @@ impl NtInnerLoop {
         core: &mut CrystalCore,
         goal: &str,
         report: &super::nt_crystal_task_fusion::NtTaskLoopReport,
+        autopilot: bool,
         status: NtLoopStatus,
         transcript: &[String],
     ) {
@@ -512,6 +525,16 @@ impl NtInnerLoop {
             NT_DIALOGUE_DOMAIN,
             report.fused.confidence.clamp(0.0, 1.0),
         );
+        // autopilot 标记回填（Phase 1）：`record_episode` 签名不动（调用方全零变更），
+        // 此处按刚写入条回填 —— 本函数内只调一次 `record_episode`（同步、
+        // `&mut` 独占，无交错可能），故 `last` 即本条；`EP-` 前缀是类型护栏。
+        if autopilot {
+            if let Some(ep) = core.experience.episodes.last_mut() {
+                if ep.id.starts_with("EP-") {
+                    ep.autopilot = true;
+                }
+            }
+        }
         if status == NtLoopStatus::Converged && !report.fused.text.is_empty() {
             core.experience.record_success(
                 trunc(goal, 200),
@@ -1500,6 +1523,45 @@ mod tests {
         assert!(
             pairs.iter().all(|(d, _, _)| d == NT_DIALOGUE_DOMAIN),
             "配出的对必须同域"
+        );
+    }
+
+    #[test]
+    fn test_autopilot_marks_episode_and_defaults_off() {
+        // autopilot Phase 1 标记证明：同一 drive，一次开一次关，
+        // Episode.autopilot 必须一真一假 —— 若标记逻辑断了（如回填被删），
+        // 本条变红；默认关不断言行为差异（行为逐字一致是设计）。
+        let failing = StubLlm {
+            fail_on: vec!["炸".to_string()],
+        };
+        let mut core_on = CrystalCore::new("e");
+        let _ = NtInnerLoop::new(config(), 1)
+            .with_autopilot(true)
+            .drive(
+                "一定会炸的问题",
+                &mut core_on,
+                &failing,
+                &ScriptHuman::new(vec![]),
+            );
+        assert_eq!(core_on.experience.episodes.len(), 1);
+        assert!(
+            core_on.experience.episodes[0].autopilot,
+            "开了 --autopilot 的终态 Episode 必须打标记"
+        );
+
+        let mut core_off = CrystalCore::new("e");
+        let _ = NtInnerLoop::new(config(), 1).drive(
+            "一定会炸的问题",
+            &mut core_off,
+            &StubLlm {
+                fail_on: vec!["炸".to_string()],
+            },
+            &ScriptHuman::new(vec![]),
+        );
+        assert_eq!(core_off.experience.episodes.len(), 1);
+        assert!(
+            !core_off.experience.episodes[0].autopilot,
+            "默认必须无标记（旧 crystal.json 读出也是 false，见 serde default）"
         );
     }
 

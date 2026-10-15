@@ -282,6 +282,9 @@ pub struct NtSmelterReport {
     /// `dpo_pairs` 是总数口径，本字段是增量口径 —— 打点看总数，落盘用增量，
     /// 否则每轮全量 append 会写重复行）。
     pub dpo_samples: Vec<(String, String, String)>,
+    /// 运行模式（autopilot Phase 1）：本轮是否在操作员显式 `--autopilot` 下跑。
+    /// 只做 provenance（打点＋审计），不改变任何语义计数。
+    pub autopilot: bool,
 }
 
 // ============================================================================
@@ -308,6 +311,9 @@ pub struct NtSmelter {
             dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify,
         >,
     >,
+    /// 运行模式（autopilot Phase 1）：透传给每轮 `NtInnerLoop` 做标记。
+    /// 默认 `false` 行为零变更。
+    autopilot: bool,
 }
 
 impl NtSmelter {
@@ -321,6 +327,7 @@ impl NtSmelter {
             healthy: true,
             seen_dpo: HashSet::new(),
             verifier: None,
+            autopilot: false,
         }
     }
 
@@ -344,6 +351,13 @@ impl NtSmelter {
         >,
     ) -> Self {
         self.verifier = Some(verifier);
+        self
+    }
+
+    /// 声明运行模式（autopilot Phase 1）。默认 `false` 行为零变更；
+    /// `true` 时本 smelter 驱动的所有终态 Episode 打标记＋报告透传。
+    pub fn with_autopilot(mut self, on: bool) -> Self {
+        self.autopilot = on;
         self
     }
 
@@ -467,6 +481,7 @@ impl NtSmelter {
                 roamed: 0,
                 dpo_pairs: 0,
                 dpo_samples: Vec::new(),
+                autopilot: self.autopilot,
             };
         }
 
@@ -484,6 +499,7 @@ impl NtSmelter {
         for (goal, _ext_id, depth) in &batch_goals {
             let outcome = NtInnerLoop::new(self.config.task, self.config.rounds())
                 .with_verifier(self.verifier.clone())
+                .with_autopilot(self.autopilot)
                 .drive(goal, core, llm, human);
             processed += 1;
             match outcome.status {
@@ -604,6 +620,7 @@ impl NtSmelter {
             roamed,
             dpo_pairs,
             dpo_samples,
+            autopilot: self.autopilot,
         }
     }
 
@@ -743,6 +760,26 @@ mod tests {
         assert_eq!(r.processed, 0);
         assert_eq!(core.experience.episodes.len(), ep_before);
         assert_eq!(smelter.cycle(), 1);
+    }
+
+    #[test]
+    fn test_smelter_report_carries_autopilot_flag() {
+        // 报告透传：smelter 的声明必须原样出现在每轮报告里（含 idle 轮），
+        // 打点与审计读同一字段。若透传断了，打点显示与 Episode 标记互相矛盾。
+        let mut core = CrystalCore::new("smelt-auto");
+        let fetch = StubFetch::new(vec![item("x", "充分长的外部目标内容甲乙丙丁")]);
+        let llm = StubLlm {
+            text: "充分长的存量回答内容甲乙丙丁".to_string(),
+            conf: 0.8,
+            fail: false,
+        };
+        let r_off =
+            NtSmelter::new(NtSmelterConfig::default()).run_once(&mut core, &fetch, &llm, &ApproveHuman);
+        assert!(!r_off.autopilot);
+        let r_on = NtSmelter::new(NtSmelterConfig::default())
+            .with_autopilot(true)
+            .run_once(&mut core, &fetch, &llm, &ApproveHuman);
+        assert!(r_on.autopilot);
     }
 
     #[test]

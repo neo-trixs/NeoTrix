@@ -13,6 +13,11 @@ pub struct Episode {
     pub domain: String,       // 领域标签
     pub quality: f64,         // 质量评分 0-1
     pub timestamp: String,
+    /// 运行模式标记（autopilot  Phase 1）：true = 操作员显式 `--autopilot`
+    /// 下产出。`#[serde(default)]` 保证旧 crystal.json（无此键）照常读出为 false，
+    /// 不因加字段而拒载历史记忆。
+    #[serde(default)]
+    pub autopilot: bool,
 }
 
 /// 失败教训
@@ -92,6 +97,9 @@ impl CrystalExperience {
             domain: domain.into(),
             quality,
             timestamp: timestamp_now(),
+            // 默认非 autopilot（签名不动，调用方全零变更）；
+            // autopilot 标记由知晓模式的调用方（`record_outcome`）事后按 id 回填。
+            autopilot: false,
         });
         id
     }
@@ -200,4 +208,22 @@ fn timestamp_now() -> String {
         .unwrap_or_default()
         .as_secs();
     format!("{}", secs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_old_episode_json_without_autopilot_loads_as_false() {
+        // 兼容锁：加字段前落盘的 crystal.json 没有 autopilot 键，
+        // `#[serde(default)]` 必须让它读出为 false 而不是拒载。
+        // 若有人去掉 default，本条变红 —— 历史记忆无价，不接受"升级即丢忆"。
+        let old = r#"{"id":"EP-1","context":"c","action":"a","result":"r","reflection":"f","domain":"d","quality":0.5,"timestamp":"0"}"#;
+        let ep: Episode = serde_json::from_str(old).expect("旧形状必须可读");
+        assert!(!ep.autopilot);
+        // 回写带上新键（前向一致）。
+        let back = serde_json::to_string(&ep).expect("序列化");
+        assert!(back.contains("autopilot"));
+    }
 }
