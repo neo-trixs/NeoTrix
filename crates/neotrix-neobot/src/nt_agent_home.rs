@@ -65,6 +65,32 @@ impl AgentHome {
         copy_dir_recursive(&self.root, dest)
     }
 
+    /// 作用域内拼接：`rel` 必须相对且不出 root（`..` 越狱/绝对路径 ⇒ `Err`，fail-closed）。
+    /// WorkSpace 隔离（PilotDeck/fastclaw 熔炼）的最小执行件：一切 home 内寻址走这里。
+    pub fn scoped_join(&self, rel: &str) -> Result<PathBuf, NtBotError> {
+        use std::path::Component;
+        let p = Path::new(rel);
+        if p.is_absolute() {
+            return Err(NtBotError::Invalid(
+                "absolute path outside agent home".into(),
+            ));
+        }
+        let mut depth: i32 = 0;
+        for c in p.components() {
+            match c {
+                Component::ParentDir => {
+                    depth -= 1;
+                    if depth < 0 {
+                        return Err(NtBotError::Invalid("path escapes agent home".into()));
+                    }
+                }
+                Component::Normal(_) => depth += 1,
+                _ => {}
+            }
+        }
+        Ok(self.root.join(p))
+    }
+
     /// import：从 `src` 拷贝回本目录根（覆盖同名文件）。
     pub fn import_from(&self, src: &Path) -> Result<(), NtBotError> {
         copy_dir_recursive(src, &self.root)
@@ -128,6 +154,26 @@ mod tests {
         assert_eq!(
             AgentHome::new(&src).file_manifest(),
             AgentHome::new(&relocated).file_manifest()
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn scoped_join_blocks_escape() {
+        let tmp = std::env::temp_dir().join(format!("agent_home_sc_{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let root = make_agent_dir(&tmp);
+        let home = AgentHome::new(&root);
+        assert_eq!(
+            home.scoped_join("memory/note.md").unwrap(),
+            root.join("memory/note.md")
+        );
+        assert!(home.scoped_join("../evil").is_err(), "越狱必须拒");
+        assert!(home.scoped_join("a/../../evil").is_err());
+        assert!(home.scoped_join("/abs").is_err(), "绝对路径必须拒");
+        assert!(
+            home.scoped_join("memory/../memory/note.md").is_ok(),
+            "合法回绕放行"
         );
         let _ = std::fs::remove_dir_all(&tmp);
     }

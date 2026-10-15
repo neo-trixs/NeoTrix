@@ -264,6 +264,14 @@ pub struct NtInnerLoop {
     /// 代码校验器（E3-P1/P3）：`None` = 不校验（默认，行为零变更）；
     /// `Some` 时每轮新建的任务闭环引擎都注入它，校验失败走既有重试回流。
     verifier: Option<std::sync::Arc<dyn crate::l5_cognition::nt_crystal_core::nt_crystal_task_fusion::NtCodeVerify>>,
+    /// 完成承诺（ralph-loop `--completion-promise` 熔炼，2026-10-15）：
+    /// `None` = 不启用（默认，行为零变更）；`Some` 时融合结论含该串即提前收敛。
+    completion_promise: Option<String>,
+}
+
+/// 承诺命中判定（纯函数）：空承诺永假（空串匹配一切 ⇒ 必须显式给串才有效）。
+pub fn nt_promise_met(fused_text: &str, promise: &str) -> bool {
+    !promise.is_empty() && fused_text.contains(promise)
 }
 
 impl NtInnerLoop {
@@ -272,7 +280,15 @@ impl NtInnerLoop {
             config,
             max_rounds: max_rounds.max(1),
             verifier: None,
+            completion_promise: None,
         }
+    }
+
+    /// 注入完成承诺（ralph-loop 熔炼）。默认 `None` 行为零变更。
+    /// 空串按 `None` 处理（空承诺匹配一切 ⇒ 必须显式给串才有效）。
+    pub fn with_completion_promise(mut self, promise: Option<String>) -> Self {
+        self.completion_promise = promise.filter(|p| !p.is_empty());
+        self
     }
 
     /// 注入代码校验器（E3-P3 生产接线入口）。默认 `None` 行为零变更。
@@ -359,6 +375,22 @@ impl NtInnerLoop {
             }
             if demands.is_empty() {
                 transcript.push(format!("[round{round}-system] 内需清空且结论干净，收敛。"));
+                Self::record_outcome(core, goal, &report, NtLoopStatus::Converged, &transcript);
+                return NtInnerLoopOutcome {
+                    status: NtLoopStatus::Converged,
+                    report,
+                    transcript,
+                    rounds: round,
+                };
+            }
+            // 完成承诺（ralph-loop `--completion-promise`）：融合结论含承诺串即提前收敛，
+            // 纵有未清内需（承诺即模型侧的完成宣告，Stop-hook 同构）。
+            let promised = self
+                .completion_promise
+                .as_ref()
+                .is_some_and(|p| nt_promise_met(&report.fused.text, p));
+            if promised {
+                transcript.push(format!("[round{round}-system] 承诺兑现，收敛。"));
                 Self::record_outcome(core, goal, &report, NtLoopStatus::Converged, &transcript);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
@@ -1034,6 +1066,37 @@ mod tests {
         // 写回：Converged 有结论 → Episode + Solution 各一条
         assert_eq!(core.experience.episodes.len(), 1);
         assert_eq!(core.experience.successes.len(), 1);
+    }
+
+    #[test]
+    fn test_promise_met_needs_nonempty_promise() {
+        assert!(nt_promise_met("stub 完整回答内容", "完整回答"));
+        assert!(!nt_promise_met("stub 完整回答内容", ""), "空承诺永假");
+        assert!(!nt_promise_met("stub 完整回答内容", "不存在"));
+        assert!(!nt_promise_met("", "x"));
+    }
+
+    /// 承诺兑现提前收敛：同输入无承诺时人沉默必挂起（对照），有承诺即第 1 轮收敛。
+    /// 夹具（探针实测）：goal「先设计数据库然后接入支付功能」+ fail ["支付"]
+    /// ⇒ fused 非空（含 stub 回答）且 demands=1 的混合态；全失败夹具 fused 为空，不可用。
+    #[test]
+    fn test_drive_converges_on_promise_despite_demands() {
+        let goal = "先设计数据库然后接入支付功能";
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["支付".to_string()] };
+        let silent = ScriptHuman::new(vec![]);
+        // 对照：无承诺 + 人沉默 ⇒ 挂起（内需未清）。
+        let stalled = NtInnerLoop::new(config(), 3).drive(goal, &mut core, &llm, &silent);
+        assert_eq!(stalled.status, NtLoopStatus::Stalled);
+        // 实验：承诺「完整回答」命中融合结论 ⇒ 第 1 轮收敛（人仍沉默）。
+        let mut core2 = CrystalCore::new("e");
+        let llm2 = StubLlm { fail_on: vec!["支付".to_string()] };
+        let promised = NtInnerLoop::new(config(), 3)
+            .with_completion_promise(Some("完整回答".to_string()))
+            .drive(goal, &mut core2, &llm2, &silent);
+        assert_eq!(promised.status, NtLoopStatus::Converged);
+        assert_eq!(promised.rounds, 1);
+        assert!(promised.transcript.iter().any(|t| t.contains("承诺兑现")));
     }
 
     #[test]

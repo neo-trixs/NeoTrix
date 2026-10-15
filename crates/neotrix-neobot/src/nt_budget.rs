@@ -144,6 +144,32 @@ pub fn admit_turn(store: &NeobotStore, convo_id: &str) -> Result<BudgetDecision,
     Ok(BudgetDecision::Allow)
 }
 
+/// ⭐ **dry-run 预检**（iFixAi `--dry-run` 报价熔炼，2026-10-15）：与 `admit_turn`
+/// 同判定口径，但**不建行、不消费**。无预算行 ⇒ `Ok(None)`（未知不报价：
+/// `admit_turn` 为活性自动补建默认行，预检若跟着编造就是在引用不存在的配额）。
+pub fn preview_turn(
+    store: &NeobotStore,
+    convo_id: &str,
+) -> Result<Option<BudgetDecision>, NtBotError> {
+    let budget = match store.get_convo_budget(convo_id)? {
+        Some(b) => b,
+        None => return Ok(None),
+    };
+    if budget.turns_used >= budget.max_turns {
+        return Ok(Some(BudgetDecision::TurnsExhausted {
+            used: budget.turns_used,
+            max: budget.max_turns,
+        }));
+    }
+    if budget.tasks_used >= budget.max_tasks {
+        return Ok(Some(BudgetDecision::TasksExhausted {
+            used: budget.tasks_used,
+            max: budget.max_tasks,
+        }));
+    }
+    Ok(Some(BudgetDecision::Allow))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,6 +266,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("budget-gate-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -299,6 +326,7 @@ mod tests {
         let dir = crate::nt_testutil::temp_dir("budget-failclosed-test");
         let _ = std::fs::remove_dir_all(&dir);
         let config = crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -334,5 +362,27 @@ mod tests {
             "an unreadable budget must NOT let the turn through (fail-closed)"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// dry-run 预检：同口径、不消费、无行不报价。
+    #[test]
+    fn preview_mirrors_admit_without_consuming() {
+        let s = store();
+        assert_eq!(preview_turn(&s, "ghost").expect("preview"), None);
+        set_convo_budget(&s, "c9", 1, 10).expect("set");
+        assert_eq!(
+            preview_turn(&s, "c9").expect("preview"),
+            Some(BudgetDecision::Allow)
+        );
+        assert_eq!(
+            preview_turn(&s, "c9").expect("preview again"),
+            Some(BudgetDecision::Allow),
+            "预检不得消费额度"
+        );
+        assert_eq!(admit_turn(&s, "c9").expect("admit"), BudgetDecision::Allow);
+        assert_eq!(
+            preview_turn(&s, "c9").expect("exhausted"),
+            Some(BudgetDecision::TurnsExhausted { used: 1, max: 1 })
+        );
     }
 }

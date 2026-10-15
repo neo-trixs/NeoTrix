@@ -25,7 +25,7 @@
 | scope-guard PreToolUse 拒（CIDR+RoE） | ◐ 已有方向（`nt_shield_sandbox` host/port 规则 + deny-shadow-allow `:97-113`） |
 | `.enforce-off` 降级开关 | ✅ 重构接线（fail-open 原物永不取；技术逻辑重构为 fail-closed `nt_enforce_mode`：无 Off 档＋理由＋TTL＋到期回弹＋审计条目） |
 | hunt-core spine + per-vuln skills | 📋 intake（待 skill 网 playbook 体裁；方向：skill 索引） |
-| hooks 四件套 | 📋 intake（待 hook 面；方向：lifecycle hooks） |
+| hooks 四件套 | 📋 intake（方向已钉但不可直连：`nt_hook_rules` 在 neotrix-core 而门在 neobot crate，`neotrix-core→neobot` 依赖方向下反向引用成环；交换格式归位，执行权留门） |
 | campaign/next_move/playbook/chains | 📋 intake（待战役编排 ADR） |
 | state 五文件（state/loot/Killchain/Approach/Deadends） | 📋 intake（Deadends 抗重做方向：`orchestrator.tick` observations） |
 | check-leaks.sh 客户数据边界 | ◐ 已有方向（`redact` + PROTECTED_NAMESPACES） |
@@ -36,13 +36,13 @@
 
 | 机制 | 判定 |
 |---|---|
-| WorkSpace 隔离记忆 | 📋 intake（待多项目隔离 ADR） |
+| WorkSpace 隔离记忆 | ✅ 部分接线：`scoped_join` 越狱防护落 `neobot nt_agent_home.rs`（相对路径＋词法 `..` 核算，越狱/绝对拒；home 3 passed）；多项目隔离语义仍 intake |
 | White-box Memory（可审计四步 + 回滚） | ◐ 已有方向（`nt_memory_snapshot` + write_guard 证据链） |
 | Dream Mode 闲时 consolidate | ◐ 已有方向（`evolution_harness`/transcendent，layer-map 实测消费 12 处） |
 | 难度路由（旗舰 plan + 轻量 exec） | ◐ 已有方向（`estimate_task_difficulty_with_budget`，`attention_head.rs:503`） |
 | per-task token 记账 | ◐ 已有方向（trace 级 `tokens_used` 求和 `trace_evaluation.rs:315`；任务级预算门 intake） |
 | Always-on discover→落盘 | ◐ 已有方向（`always_on.rs` `_add_scheduled` + cron_description） |
-| plugin.json（MCP/Tools+Skills/Hooks） | 📋 intake（待插件契约对齐） |
+| plugin.json（MCP/Tools+Skills/Hooks） | ◐ 已有方向（`nt_capability_market` name/version/license 上架门 `:85-101`；MCP 运行时待立项） |
 
 ## 4 claude-plugins-official（Apache-2.0/单插件各异）
 
@@ -50,7 +50,7 @@
 |---|---|
 | hookify warn/block 分级 | ◐ 已有（`ViolationSeverity::Warning` + `GuardDecision::Denied`，两级齐全） |
 | Stop-hook 有界自循环 | ◐ 已有方向（`NtSelfIterate` max_rounds + patience 收敛） |
-| completion-promise | 📋 intake（`NtSelfIterate::run` 本文件外零生产调用，无文本通道，不硬接） |
+| completion-promise | ✅ 已接线：`NtInnerLoop::with_completion_promise`（None 默认零变更）＋ `nt_promise_met` ＋收敛点 OR 短路；对照（Stalled）/实验（Converged round 1）双单测；dialogue 25 passed |
 | receipts（本地转录 impact，无过度认领） | 📋 intake（待报告模块；"不过度认领"已为 NTS-G17 口径） |
 | session-report / skill-creator / LSP pack | 📋 intake（按 skill 索引逐项认领） |
 | plugin.json + immutable slug + renames | 📋 intake（待插件契约对齐） |
@@ -111,7 +111,7 @@
 | 机制 | 判定 |
 |---|---|
 | SOUL/IDENTITY/MEMORY.md 三件套 | 📋 intake（待 agent 身份文件规范） |
-| agent_files + forkFrom + per-chatter 分区 | 📋 intake（待记忆会话分区；方向：`nt_memory_agent_session`） |
+| agent_files + forkFrom + per-chatter 分区 | ◐ 已有（通道按 `convo_id` 登记分区，`nt_channel_dispatch.rs:104-199`；fork 语义待立项） |
 | 作用域影 + 分级 key + 懒 mint | 📋 intake（待密钥域；方向：sandbox 规则引擎） |
 | sandbox hydrate/sync + cron 自任务 | ◐ 已有方向（cron：`always_on.rs` 已有；hydrate 待立项） |
 | DB 真相除 skills-FS / env-only 启动 | ◐ 已有方向（配置外置是既有立场） |
@@ -180,7 +180,7 @@
 | 评审来源标记（独立才可引用） | ✅ W-1 `EvalJudge`（已接线） |
 | 5 支柱权重 + 60% 封顶 | ✅ 已裁决 NO-GO（`ADR-eval-total-score`，待支柱分生产者） |
 | seeded-defect mock（门自证能红） | ◐ 已有（本仓红绿门纪律 + P0 门规同构，强确认） |
-| dry-run 报价 / 双角色 / suite 分级 | 📋 intake（待成本门/评估流立项） |
+| dry-run 报价 / 双角色 / suite 分级 | ✅ 部分接线：`preview_turn` dry-run 预检落 `neobot nt_budget.rs`（同口径、不建行不消费、无行不报价；预算 10 passed）；双角色/suite 分级仍 intake |
 | Policy Lab 有害序列组合 | 📋 intake（待红队夹具面） |
 
 ## 20 redteam-bofs（按项许可；进攻仓，防御视角）
