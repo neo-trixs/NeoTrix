@@ -62,64 +62,83 @@
 //! 立项检查清单：①单主表 `grep` 有无主人 → ②主人可强化否 → ③须新模块则写簇归属行（D2 五簇）→
 //! ④配 `--selftest` 双态夹具＋变异证据（G1）。
 
-pub mod nt_neocode_compact;
+// ============================================================================
+// 五簇（D2：逻辑分组，零搬目录）—— 新增模块必须写簇归属行（见 D1 立项清单③）。
+// 搬目录是结构性改动，另行窗口，本轮只重排声明。
+// ============================================================================
+
+// ── 输入簇：字节→意图（含布局几何，宿主装配消费） ──────────────────────────
+pub mod nt_neocode_input;
+pub mod nt_neocode_held;
+pub mod nt_neocode_gate;
+pub mod nt_neocode_esc;
+pub mod nt_neocode_undo;
+pub mod nt_neocode_focus;
+pub mod nt_neocode_keymap;
 pub mod nt_neocode_complete;
-pub mod nt_neocode_config;
+pub mod nt_neocode_picker;
+pub mod nt_neocode_launchpad;
+pub mod nt_neocode_sidepanel;
+
+// ── 政策簇：给定画像＋风险→裁决 ────────────────────────────────────────────
+pub mod nt_neocode_permission;
+pub mod nt_neocode_hooks;
+pub mod nt_neocode_hook_run;
+pub mod nt_neocode_skill;
 pub mod nt_neocode_agent;
 pub mod nt_neocode_doom;
-pub mod nt_neocode_esc;
-pub mod nt_neocode_focus;
-pub mod nt_neocode_gate;
-pub mod nt_neocode_held;
-pub mod nt_neocode_hook_run;
-pub mod nt_neocode_hooks;
+pub mod nt_neocode_config;
+pub mod nt_neocode_retention;
+pub mod nt_neocode_instructions;
+pub mod nt_neocode_theme;
+
+// ── 会话簇：确定性 id＋边界 ────────────────────────────────────────────────
+pub mod nt_neocode_source;
+pub mod nt_neocode_migrate;
+pub mod nt_neocode_import_map;
+pub mod nt_neocode_compact;
+pub mod nt_neocode_trajectory;
+pub mod nt_neocode_trace_query;
+pub mod nt_neocode_replay;
+pub mod nt_neocode_truncate;
+pub mod nt_neocode_sessions;
+
+// ── 计量簇：只读投影 ──────────────────────────────────────────────────────
+pub mod nt_neocode_status;
+pub mod nt_neocode_notify;
+pub mod nt_neocode_toolcard;
+pub mod nt_neocode_markdown;
+
+// ── 图像簇：token＋预算（读归 nt_vision，显示归 TUI） ───────────────────────
 pub mod nt_neocode_img_probe;
 pub mod nt_neocode_img_stage;
-pub mod nt_neocode_import_map;
-pub mod nt_neocode_instructions;
-pub mod nt_neocode_keymap;
-pub mod nt_neocode_launchpad;
-pub mod nt_neocode_markdown;
-pub mod nt_neocode_input;
-pub mod nt_neocode_migrate;
-pub mod nt_neocode_notify;
-pub mod nt_neocode_permission;
-pub mod nt_neocode_picker;
-pub mod nt_neocode_replay;
-pub mod nt_neocode_retention;
-pub mod nt_neocode_sessions;
-pub mod nt_neocode_sidepanel;
-pub mod nt_neocode_skill;
-pub mod nt_neocode_source;
-pub mod nt_neocode_status;
-pub mod nt_neocode_theme;
-pub mod nt_neocode_toolcard;
-pub mod nt_neocode_truncate;
-pub mod nt_neocode_trace_query;
-pub mod nt_neocode_trajectory;
-pub mod nt_neocode_undo;
 
-// 常用符号再导出，供 bin 与后续消费者少写一层路径。
-pub use nt_neocode_compact::{
-    plan_compact, preview, should_compact, CompactDecision, CompactInput,
-    DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
-};
-pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
-pub use nt_neocode_config::{
-    apply_keymap, apply_preset, load as load_config, managed_hooks_only_effective,
-    parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
-};
-pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
-pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
-pub use nt_neocode_esc::{
-    esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
-};
-pub use nt_neocode_focus::FocusRing;
+// 常用符号再导出，供 bin 与后续消费者少写一层路径（簇序同上）。
+
+// ── 输入簇 ────────────────────────────────────────────────────────────────
+pub use nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
+pub use nt_neocode_held::HeldQueue;
 pub use nt_neocode_gate::{
     describe, is_command, is_skill_gesture, preview_rewind, rewind_boundary, Delivery, Key,
     RewindPreview, SteerKind,
 };
-pub use nt_neocode_held::HeldQueue;
+pub use nt_neocode_esc::{
+    esc, esc_step, record_esc, EscAction, EscContext, DOUBLE_ESC_MS,
+};
+pub use nt_neocode_undo::{UndoStack, UNDO_CAP};
+pub use nt_neocode_focus::FocusRing;
+pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
+pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
+pub use nt_neocode_picker::{ModelPicker};
+pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
+pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_COLS, SPLIT_MIN_COLS};
+
+// ── 政策簇 ────────────────────────────────────────────────────────────────
+pub use nt_neocode_permission::{
+    can_act, evaluate, gate_write, needs_approval, path_in_allowed_roots, path_in_workspace,
+    preset_for, Approval, ApprovalPolicy, AskScope, Decision, Filesystem, Policy, Preset, Risk,
+    Sandbox, ToolCall,
+};
 pub use nt_neocode_hooks::{
     dedup_handlers, dir_glob_matches, glob_match, match_mcp_tool, mcp_plugin_tool_pattern,
     mcp_tool_pattern, Cadence, HookDecision, HookEvent, IfRule, Matcher,
@@ -128,6 +147,62 @@ pub use nt_neocode_hook_run::{
     base_timeout_ms, effective_timeout_ms, event_timeout_cap_ms, may_run_untrusted,
     once_honored_in, session_start_launch_skips_mcp, AsyncMode, HandlerKind, HookSource, OnFailure,
 };
+pub use nt_neocode_skill::{
+    bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,
+};
+pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
+pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
+pub use nt_neocode_config::{
+    apply_keymap, apply_preset, load as load_config, managed_hooks_only_effective,
+    parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
+};
+pub use nt_neocode_retention::{
+    accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
+};
+pub use nt_neocode_instructions::{
+    assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
+};
+pub use nt_neocode_theme::{resolve, valid_theme_name, ThemeBase, ThemeSource};
+
+// ── 会话簇 ────────────────────────────────────────────────────────────────
+pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
+pub use nt_neocode_migrate::{
+    agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
+    AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
+};
+pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
+pub use nt_neocode_compact::{
+    plan_compact, preview, should_compact, CompactDecision, CompactInput,
+    DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
+};
+pub use nt_neocode_trajectory::{
+    block_row_count, failed_indices, next_failed, prev_failed, project, turn_bounds,
+    ProjectionMode, TimelineBlock, TraceKind, TraceRow,
+};
+pub use nt_neocode_trace_query::{
+    hotspots, sort_hotspots, Hotspot, HotspotSort, Predicate, Query, QueryError,
+};
+pub use nt_neocode_replay::{
+    coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
+};
+pub use nt_neocode_truncate::{
+    render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
+};
+pub use nt_neocode_sessions::{enterable, filter_sessions, sort_newest_first, LiveState, SessionRow, UNKNOWN_DIR};
+
+// ── 计量簇 ────────────────────────────────────────────────────────────────
+pub use nt_neocode_status::{
+    compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
+    TpsLevel, TpsRange,
+};
+/// C1 通知路由（CLI/OSC/hooks 三来路的形状 + 路由档位）。
+pub use nt_neocode_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
+pub use nt_neocode_toolcard::{ToolCard, ToolKind};
+pub use nt_neocode_markdown::{
+    classify_fence, is_fence, split_inline_code, FenceLang, InlinePart, MdSeg, MdStream,
+};
+
+// ── 图像簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_img_probe::{
     cell_geometry_or_default, select_backend, GraphicsBackend, TermCaps,
 };
@@ -136,57 +211,6 @@ pub use nt_neocode_img_stage::{
     INPUT_MAX_MEGAPIXELS, PLUGIN_MAX_BYTES, PLUGIN_MAX_EDGE, PREVIEW_MAX_EDGE, PREVIEW_MAX_PIXELS,
     SIXEL_MAX_BYTES, STALE_AFTER_IMAGES, THUMB_DECODE_EDGE,
 };
-pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
-pub use nt_neocode_instructions::{
-    assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
-};
-pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
-pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
-pub use nt_neocode_markdown::{
-    classify_fence, is_fence, split_inline_code, FenceLang, InlinePart, MdSeg, MdStream,
-};
-pub use nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
-pub use nt_neocode_migrate::{
-    agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
-    AgentKind, ForeignRef, ImportDecision, ImportPlan, Turn,
-};
-/// C1 通知路由（CLI/OSC/hooks 三来路的形状 + 路由档位）。
-pub use nt_neocode_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
-pub use nt_neocode_permission::{
-    can_act, evaluate, gate_write, needs_approval, path_in_allowed_roots, path_in_workspace,
-    preset_for, Approval, ApprovalPolicy, AskScope, Decision, Filesystem, Policy, Preset, Risk,
-    Sandbox, ToolCall,
-};
-pub use nt_neocode_picker::{ModelPicker};
-pub use nt_neocode_replay::{
-    coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
-};
-pub use nt_neocode_retention::{
-    accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
-};
-pub use nt_neocode_sessions::{enterable, filter_sessions, sort_newest_first, LiveState, SessionRow, UNKNOWN_DIR};
-pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_COLS, SPLIT_MIN_COLS};
-pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
-pub use nt_neocode_skill::{
-    bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,
-};
-pub use nt_neocode_status::{
-    compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
-    TpsLevel, TpsRange,
-};
-pub use nt_neocode_theme::{resolve, valid_theme_name, ThemeBase, ThemeSource};
-pub use nt_neocode_toolcard::{ToolCard, ToolKind};
-pub use nt_neocode_truncate::{
-    render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
-};
-pub use nt_neocode_trace_query::{
-    hotspots, sort_hotspots, Hotspot, HotspotSort, Predicate, Query, QueryError,
-};
-pub use nt_neocode_trajectory::{
-    block_row_count, failed_indices, next_failed, prev_failed, project, turn_bounds,
-    ProjectionMode, TimelineBlock, TraceKind, TraceRow,
-};
-pub use nt_neocode_undo::{UndoStack, UNDO_CAP};
 
 /// 吸收版本标记。落账见
 /// `docs/architecture/ABSORPTION-DSH-TUI-2026-10-12.md`。
