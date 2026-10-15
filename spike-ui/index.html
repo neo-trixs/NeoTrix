@@ -73,6 +73,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
   <nav id="sidebar" aria-label="侧栏">
     <h3>neobot <span class="badge">U1</span></h3>
     <div class="row"><button data-view="tasks">任务</button></div>
+    <div class="row"><button data-view="memory">记忆</button></div>
     <div class="row"><button data-view="chat">会话</button></div>
     <div class="row"><button data-view="settings">设置</button></div>
     <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
@@ -85,8 +86,19 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
   </nav>
   <main id="main">
     <section class="view active" id="view-tasks" aria-label="任务">
-      <h2>最近任务</h2><p id="tasks-note" class="muted"></p><ul id="tasks"></ul>
+      <h2>最近任务（按会话分组；任务无父子边，只有归属）</h2><p id="tasks-note" class="muted"></p><div id="tasks"></div>
       <h3>步骤</h3><ul id="steps"></ul>
+    </section>
+    <section class="view" id="view-memory" aria-label="记忆">
+      <h2>长期记忆（本地 MEMORY.md，可读可改可撤；清空需二次确认）</h2>
+      <pre class="payload" id="memory-text" style="max-height:240px"></pre>
+      <div class="row">
+        <input id="memory-input" placeholder="追记一行" aria-label="记忆输入">
+        <button id="memory-add">记住</button>
+        <button id="memory-undo">撤回一版</button>
+        <button id="memory-clear" class="danger">清空</button>
+      </div>
+      <p class="muted" id="memory-status"></p>
     </section>
     <section class="view" id="view-chat" aria-label="会话">
       <h2>会话</h2>
@@ -135,7 +147,8 @@ const ACTIONS = [
   { label: "审批：刷新队列", cli: "读口 approvals_pending", run: () => loadApprovals() },
   { label: "端点：刷新清单", cli: "读口 settings_snapshot.providers", run: () => loadSettings() },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
-  { label: "视图：任务", cli: "UI 视图切换（无状态变更）", run: () => showView("tasks") },
+  { label: "视图：任务", cli: "读口 tasks_recent（按会话分组展示）", run: () => showView("tasks") },
+  { label: "视图：记忆", cli: "读口 memory_get；写口 memory_set/undo/clear", run: () => { showView("memory"); loadMemory(); } },
   { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
@@ -184,19 +197,72 @@ function initPalette() {
 async function loadTasks() {
   const recent = await invoke("tasks_recent", { limit: 20 });
   $("tasks-note").textContent = recent.note || "";
-  const tu = $("tasks"); tu.replaceChildren();
+  // U5 分组：任务无父子边（后端无此关系，不编拓扑线），按归属会话分组即全部真相。
+  const convos = await invoke("convo_list").catch(() => ({ convos: [] }));
+  const titles = {};
+  for (const c of convos.convos || []) titles[c.id] = c.title;
+  const groups = {};
   for (const t of recent.tasks || []) {
-    const li = el("li", "");
-    const btn = el("button", (t.status || "?") + " · " + (t.title || t.id));
-    btn.onclick = async () => {
-      const detail = await invoke("task_steps", { task_id: t.id });
-      const su = $("steps"); su.replaceChildren();
-      for (const s of detail.steps || []) {
-        su.appendChild(el("li", "#" + s.n + " " + s.tool + " " + (s.ok ? "ok" : "FAIL") + ": " + String(s.output).slice(0, 200)));
-      }
-    };
-    li.appendChild(btn); tu.appendChild(li);
+    const key = t.conversation_id || "(未归属)";
+    (groups[key] = groups[key] || []).push(t);
   }
+  const tu = $("tasks"); tu.replaceChildren();
+  for (const [cid, ts] of Object.entries(groups)) {
+    const h = document.createElement("h4");
+    h.textContent = "会话：" + (titles[cid] || cid) + "（" + ts.length + "）";
+    tu.appendChild(h);
+    const ul = document.createElement("ul");
+    for (const t of ts) {
+      const li = el("li", "");
+      const btn = el("button", (t.status || "?") + " · " + (t.title || t.id));
+      btn.onclick = async () => {
+        const detail = await invoke("task_steps", { task_id: t.id });
+        const su = $("steps"); su.replaceChildren();
+        for (const s of detail.steps || []) {
+          su.appendChild(el("li", "#" + s.n + " " + s.tool + " " + (s.ok ? "ok" : "FAIL") + ": " + String(s.output).slice(0, 200)));
+        }
+      };
+      li.appendChild(btn); ul.appendChild(li);
+    }
+    tu.appendChild(ul);
+  }
+}
+async function loadMemory() {
+  const res = await invoke("memory_get");
+  $("memory-text").textContent = res.text || "(空)";
+}
+function initMemory() {
+  const input = $("memory-input");
+  const add = async () => {
+    if (!input.value.trim()) return;
+    const r = await invoke("memory_set", { text: input.value });
+    $("memory-status").textContent = r.recorded ? "已记住" : "已在（去重）";
+    input.value = ""; await loadMemory();
+  };
+  $("memory-add").onclick = add;
+  // 与面板输入框同一 IME 双锁。
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) add();
+  });
+  $("memory-undo").onclick = async () => {
+    const r = await invoke("memory_undo");
+    $("memory-status").textContent = r.undone ? "已撤回一版" : "无可撤";
+    await loadMemory();
+  };
+  // 破坏性二次确认：第一次武装，第二次执行；切出输入即缴械（不留悬空武装）。
+  let armed = false, armTimer = null;
+  const disarm = () => { armed = false; $("memory-clear").textContent = "清空"; if (armTimer) clearTimeout(armTimer); };
+  $("memory-clear").onclick = async () => {
+    if (!armed) {
+      armed = true; $("memory-clear").textContent = "确认清空？再点执行";
+      armTimer = setTimeout(disarm, 8000);
+      return;
+    }
+    disarm();
+    await invoke("memory_clear", { yes: true });
+    $("memory-status").textContent = "已清空";
+    await loadMemory();
+  };
 }
 async function loadSettings() {
   const snap = await invoke("settings_snapshot");
@@ -249,6 +315,7 @@ async function loadApprovals() {
 async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
   initChat();
+  initMemory();
   $("pv-save").onclick = async () => {
     await invoke("provider_save", {
       name: $("pv-name").value, baseUrl: $("pv-url").value,

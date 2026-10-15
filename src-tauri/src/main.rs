@@ -88,7 +88,11 @@ fn main() {
             convo_list,
             convo_messages,
             chat_send,
-            convo_cost
+            convo_cost,
+            memory_get,
+            memory_set,
+            memory_undo,
+            memory_clear
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -566,6 +570,58 @@ fn convo_cost_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_json
     }))
 }
 
+/// U5 记忆面：读全文（缺文件即空串，不是错 —— 没记过不是故障）。
+#[tauri::command]
+fn memory_get() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(memory_get_at(&cfg.data_dir))
+}
+
+fn memory_get_at(data_dir: &std::path::Path) -> serde_json::Value {
+    let text = neotrix_neobot::nt_memory::read_memory(data_dir);
+    serde_json::json!({"text": text})
+}
+
+/// U5 记忆面：追记一行（去重；已在即 false，不报错）。
+#[tauri::command]
+fn memory_set(text: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    memory_set_at(&cfg.data_dir, &text)
+}
+
+fn memory_set_at(data_dir: &std::path::Path, text: &str) -> Result<serde_json::Value, String> {
+    let added = neotrix_neobot::nt_memory::append_memory(data_dir, text).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"recorded": added}))
+}
+
+/// U5 记忆面：撤回一版（无可撤即 "nothing"，不是错）。
+#[tauri::command]
+fn memory_undo() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    memory_undo_at(&cfg.data_dir)
+}
+
+fn memory_undo_at(data_dir: &std::path::Path) -> Result<serde_json::Value, String> {
+    let undone = neotrix_neobot::nt_memory::memory_undo(data_dir).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"undone": undone.is_some()}))
+}
+
+/// U5 记忆面：清空（破坏性：`yes` 非真即拒，与 CLI `--yes` 同律；
+/// UI 侧必须二次确认，见前端 arm-confirm）。
+#[tauri::command]
+fn memory_clear(yes: bool) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    memory_clear_at(&cfg.data_dir, yes)
+}
+
+fn memory_clear_at(data_dir: &std::path::Path, yes: bool) -> Result<serde_json::Value, String> {
+    if !yes {
+        return Err("refusing without yes (destructive)".to_owned());
+    }
+    std::fs::remove_file(neotrix_neobot::nt_memory::memory_path(data_dir)).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"cleared": true}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -962,6 +1018,41 @@ mod tests {
         assert_eq!(v["turns"], 0);
         assert_eq!(v["unmeasured"], 0);
         assert_eq!(v["total_usd"], 0.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn u5_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-u5-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    /// U5 记忆面往返：空读→记→去重→撤回→拒清→确认清（全经 _at 纯径函数）。
+    #[test]
+    fn memory_roundtrip_dedup_undo_guarded_clear() {
+        let dir = u5_dir("roundtrip");
+        assert_eq!(super::memory_get_at(&dir)["text"], "", "没记过即空串");
+        assert_eq!(super::memory_set_at(&dir, "喜欢深色").expect("记")["recorded"], true);
+        assert_eq!(super::memory_set_at(&dir, "喜欢深色").expect("重记")["recorded"], false, "去重不报错");
+        assert!(super::memory_get_at(&dir)["text"].as_str().unwrap_or("").contains("深色"));
+        assert_eq!(super::memory_undo_at(&dir).expect("撤")["undone"], true);
+        assert_eq!(super::memory_get_at(&dir)["text"], "", "撤后空");
+        // undo 语义是版本乒乓（撤前先把当前存进历史）：再撤回到“喜欢深色”，
+        // 不是 None —— “无可撤”仅当前内容已在历史顶端时成立。
+        assert_eq!(super::memory_undo_at(&dir).expect("再撤")["undone"], true);
+        assert!(super::memory_get_at(&dir)["text"].as_str().unwrap_or("").contains("深色"), "乒乓回来");
+        super::memory_set_at(&dir, "一行").expect("记一行");
+        assert!(super::memory_clear_at(&dir, false).is_err(), "无确认拒清");
+        assert!(super::memory_get_at(&dir)["text"].as_str().unwrap_or("").contains("一行"), "拒清后行仍在");
+        assert_eq!(super::memory_clear_at(&dir, true).expect("确认清")["cleared"], true);
+        assert_eq!(super::memory_get_at(&dir)["text"], "", "清后空");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
