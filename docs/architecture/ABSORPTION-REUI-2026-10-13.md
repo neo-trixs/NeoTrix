@@ -54,7 +54,7 @@ reui 的组件本体（Data Grid/Kanban/Gantt 等 27 个自研原语）与本仓
 
 ## 3. R-P79 接线（同 session 生产消费者）
 
-**接线项唯一**：`nt-desktop init` 脚手架产物含 `.agents/skills/nt-desktop/SKILL.md`。
+**接线项唯一**：`nt-desktop init` 脚手架产物含 （mygo 仓）nt-desktop 的 SKILL.md。
 
 - **双源证据**：mygo（`cli.md`：双模板皆带 `mygo-maintenance` skill）+ reui（免费 Agent Skill，
   "search, install, read the real API, adapt by reuse"）——同一形态的两家独立实现，

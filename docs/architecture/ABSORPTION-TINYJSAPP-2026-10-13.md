@@ -49,7 +49,7 @@ tinyjs 与 mygo 同题（快速建桌面应用）但取了另一条路：**JS �
 | README "named operations rather than generic query" | **命名操作、无泛查询**：页面只能调具名 op，不能跑任意 SQL/exec | 在建 `NtDesktopAppManifest.commands`：显式名表，拒绝 glob/`'*'` 通配（`validate_manifest`） | **新增（随框架同 session 落地）** | §3 |
 | README tinyjs.json 全字段 + "root → OS block → env" + 覆盖必通告 | **manifest 三层归一**：`macos/windows/linux` 块 merge + env 覆盖且通告位移 | 同上 manifest：`[os.macos/windows/linux]` + `resolve()`（root→OS→env）+ 位移报告 | **新增（随框架同 session 落地）** | §3 |
 | `template/tinyjs.json` 5 字段真值 + `template/` 形状（src/types/icon/jsconfig/manifest） | **脚手架最小闭合集**：manifest + icon + 前端桩 + 类型产物 | `nt-desktop init` 产物清单：`desktop.toml` + `icon.png` 占位要求 + 前端桩 + `gen-client` 类型产物 + 技能文件 | **新增（随框架同 session 落地）** | §3 |
-| `skill/SKILL.md` 全文（frontmatter/任务索引/命令表/布局/跨平台规则/拇指规则） | **技能文件形状**：触发语 + 按任务索引 + 命令表 + 项目布局 + 只写真实能力 | init 发射的 `.agents/skills/nt-desktop/SKILL.md` 章节形状 | **新增（随框架同 session 落地）** | §3 |
+| `skill/SKILL.md` 全文（frontmatter/任务索引/命令表/布局/跨平台规则/拇指规则） | **技能文件形状**：触发语 + 按任务索引 + 命令表 + 项目布局 + 只写真实能力 | init 发射的 （mygo 仓）nt-desktop 的 SKILL.md 章节形状 | **新增（随框架同 session 落地）** | §3 |
 | SKILL.md "frontend edits swap in place; backend edits restart" | **热重载分裂语义** | `nt-desktop dev` 编排契约（文档层；本框架无 live runtime，不谎称已实现 HMR） | **降级到契约文档** | — |
 | CLAUDE.md "measured fact, not theory" + TODO-verify "only after seeing it work" | **实证粒度纪律** | 本仓 R-GRAN / 变异门（方法论层，已有） | **强化（方法论，无代码）** | — |
 | txiki 运行时/`tjs:*`/launcher/bridge/音频引擎/macOS 专属 API/PipeWire 细节/SQLite-in-backend | 运行时与 OS 域实现 | 无（`updater_signing`/rusqlite 各有归属且独立演进；launcher 无对应物） | **拒绝** | 无（硬接 = 零读点平行模块） |

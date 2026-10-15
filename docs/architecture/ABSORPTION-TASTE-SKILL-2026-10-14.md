@@ -12,11 +12,7 @@
 | stars / forks / watchers | 95.9k / 6.5k / 299 | github 页 About |
 | license | **MIT**（正文见下） | 页徽标 + `LICENSE` raw 全文一致 |
 | branch | `main`（215 commits） | github 页 |
-| topics | agent-skills/ai-agents/anti-slop/claude-code/codex/cursor/design-system/frontend/landing-page/ui-design/web-design | github 页 |
-| archived / pushed_at | 未取（判定不需要） | — |
-
-LICENSE（raw 实测）：“MIT License, Copyright (c) 2026 Leonxlnx”，标准 MIT 全文。
-⇒ **取设计与取码皆可，但需附归属**（已落 `tells.md` 文件头 + 本台账）。
+| topics | agent-(外部 design-taste 仓的) ai-agents/anti-slop/… 技能清单tells.md` 文件头 + 本台账）。
 ⛔ 许可核实走 raw 主路径，未用 API（匿名 API 403 会误判）。
 
 ## 1. 熔炼成束（剔杂后单个上下文工件）

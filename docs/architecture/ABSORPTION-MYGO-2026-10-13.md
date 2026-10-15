@@ -138,7 +138,7 @@ all-or-nothing）同源同构 —— 但本仓此前**没有**「插件名规则
 | `mygo init/dev/build/doctor` CLI 四件套 | `nt-desktop` bin：`init`（web/service 双模板）/`dev`/`build`（stage + 平台 skip-with-note）/`doctor` | bin 即生产面（退出码门） |
 | `mygo.config.ts`（computed config + `mygo.json`） | `NtDesktopAppManifest`（`desktop.toml`）：三层归一（root→`[os.*]`→env，位移必通告）+ 无通配命令 + `deny_unknown_fields` | `init/validate/build/dev` 全链路 |
 | tinyjs `tinyjs.json`（并入吸收 `ABSORPTION-TINYJSAPP-2026-10-13.md`） | manifest 字段对位 + "命名操作无泛查询"（`*` 即错）+ 模板最小闭合集 | 同上 |
-| mygo/reui/tinyjs 三源收敛"脚手架带技能" | `init` 发射 `.agents/skills/nt-desktop/SKILL.md`（只写真实命令，删发射即红） | `init` 闭环测试（当场 validate + 生成） |
+| mygo/reui/tinyjs 三源收敛"脚手架带技能" | `init` 发射 （mygo 仓）nt-desktop 的 SKILL.md（只写真实命令，删发射即红） | `init` 闭环测试（当场 validate + 生成） |
 
 ### 7.2 本轮实测证据（端到端，非"应该能跑"）
 

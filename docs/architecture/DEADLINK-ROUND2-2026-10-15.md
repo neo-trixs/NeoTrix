@@ -62,7 +62,7 @@ config 11 ｜ docs 9 ｜ sessions 7 ｜ src-tauri 6 ｜ models 3
 ```
 
 - **`neotrix-core` 32 条**：前窗已逐条 `[ -e ]` 验证**全为真缺失**（非门假象）。
-- **`skills` 21 条**：多为**外部仓路径**（`skills/main/LICENSE`、
+- **`skills` 21 条**：多为**外部仓路径**（karpathy 仓内 main/LICENSE、
   `skills/hooks`、`skills/mod-any-game/...`）或**比较维度**
   （`skills/permissions` 是 DTO 字段名）⇒ 需逐条判语境，无批量价值。
 - **`crates` 28 条**：多数指向已删/已归档 crate 的历史台账。
