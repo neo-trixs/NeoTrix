@@ -278,6 +278,10 @@ pub struct NtSmelterReport {
     pub roamed: usize,
     /// 本轮挖到的 DPO 偏好对数（E4；同域成功方案 vs 失败教训）。
     pub dpo_pairs: usize,
+    /// 本轮新增 DPO 对明细（E4-D；跨轮去重后的增量，只含本轮首次出现的对；
+    /// `dpo_pairs` 是总数口径，本字段是增量口径 —— 打点看总数，落盘用增量，
+    /// 否则每轮全量 append 会写重复行）。
+    pub dpo_samples: Vec<(String, String, String)>,
 }
 
 // ============================================================================
@@ -295,6 +299,9 @@ pub struct NtSmelter {
     seen_reflux: HashSet<u64>,
     /// 上轮是否健康（有收敛）：门控弱记忆漫游，防全失败自激（见 `suggest`）。
     healthy: bool,
+    /// DPO 跨轮去重集（pair 三元组哈希；有界，满则清零，与 `seen_reflux`
+    /// 同策略 —— 跨轮不清零则每轮全量 append 写重复行，清零策略见 `offer`）。
+    seen_dpo: HashSet<u64>,
     /// 代码校验器（E3-P3）：`None` = 不校验（默认，行为零变更）。
     verifier: Option<
         std::sync::Arc<
@@ -312,6 +319,7 @@ impl NtSmelter {
             reflux: VecDeque::new(),
             seen_reflux: HashSet::new(),
             healthy: true,
+            seen_dpo: HashSet::new(),
             verifier: None,
         }
     }
@@ -458,6 +466,7 @@ impl NtSmelter {
                 reflux_pending: self.reflux.len(),
                 roamed: 0,
                 dpo_pairs: 0,
+                dpo_samples: Vec::new(),
             };
         }
 
@@ -542,11 +551,27 @@ impl NtSmelter {
         }
 
         // DPO 偏好对（E4）：同域成功方案 vs 失败教训，结算期随熔炼一并挖。
-        let dpo_pairs = crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill::distill_dpo_pairs(
+        //
+        // 2026-10-15 D 环：此前这里只取 `.len()` 计数，pairs 当场丢弃 ⇒
+        // 挖得出、存不下、用不上。现 report 背增量明细（跨轮去重），bin 落盘。
+        // `dpo_pairs` 保持总数口径（打点行为零变更），`dpo_samples` 为增量口径。
+        let dpo_all = crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill::distill_dpo_pairs(
             core,
             self.config.dpo_cap(),
-        )
-        .len();
+        );
+        let dpo_pairs = dpo_all.len();
+        let mut dpo_samples = Vec::new();
+        for (domain, chosen, rejected) in &dpo_all {
+            let k = reflux_key(&format!("{domain}\n{chosen}\n{rejected}"));
+            if self.seen_dpo.contains(&k) {
+                continue;
+            }
+            if self.seen_dpo.len() >= NT_REFLUX_SEEN_CAP {
+                self.seen_dpo.clear();
+            }
+            self.seen_dpo.insert(k);
+            dpo_samples.push((domain.clone(), chosen.clone(), rejected.clone()));
+        }
 
         // 漂移：`1 - 平均融合置信`（全失败/空结论 → 漂移 1.0 → Q4，如实告警）。
         let drift = if conf_n == 0 {
@@ -578,6 +603,7 @@ impl NtSmelter {
             reflux_pending: self.reflux.len(),
             roamed,
             dpo_pairs,
+            dpo_samples,
         }
     }
 
@@ -860,6 +886,24 @@ mod tests {
         let mut smelter = NtSmelter::new(NtSmelterConfig::default());
         let r = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
         assert_eq!(r.dpo_pairs, 1);
+        // D 环：report 背增量明细（内容与计数一致，可直接落盘）。
+        assert_eq!(r.dpo_samples.len(), 1);
+        assert_eq!(
+            r.dpo_samples[0],
+            (
+                "pay".to_string(),
+                "调用网关幂等下单".to_string(),
+                "重复扣款导致资损事故".to_string()
+            )
+        );
+        // 增量语义锁：同一 smelter 同一 core 再跑一轮 ⇒ 总数仍 1（口径不变），
+        // 但增量为 0（跨轮去重；否则 bin 每轮 append 写重复行）。
+        let r_again = smelter.run_once(&mut core, &fetch, &failing_llm(), &SilentHuman);
+        assert_eq!(r_again.dpo_pairs, 1);
+        assert!(
+            r_again.dpo_samples.is_empty(),
+            "第二轮同对不得重复进增量（落盘会写重）"
+        );
         // 关闭后为 0（配置真的控得住）
         let mut off = NtSmelter::new(NtSmelterConfig {
             dpo_pairs_per_cycle: 0,

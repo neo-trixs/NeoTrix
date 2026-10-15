@@ -50,21 +50,19 @@ impl NtTrainExport {
 
     /// DPO 行：成功方案（chosen）vs 失败教训（rejected）配对。
     ///
-    /// 配对规则：教训文本提及同域则优先，否则取第一条失败兜底；
-    /// 无失败记录时不产出（DPO 必须有负例）。
+    /// 匹配逻辑单源化（2026-10-15）：与熔炼侧 `NtDialogueDistill::distill_dpo_pairs`
+    /// 共用 `dpo_eligible` 谓词（见该函数注记）—— 此前本函数用"文本包含或首条兜底"，
+    /// 跨域也配对，与熔炼计数口径不一致。现改为同一谓词：同域＋可复用＋双长度门，
+    /// 无失败/无可配对即空（DPO 必须有负例，不臆造）。
+    /// 格式保留完整上下文（problem/result/takeaway），只换匹配内核。
     pub fn dpo_lines(core: &CrystalCore) -> Vec<String> {
+        use super::super::nt_crystal_dialogue::NtDialogueDistill;
         let mut out = Vec::new();
         for sol in core.experience.successes.iter() {
-            let foe = core
-                .experience
-                .failures
-                .iter()
-                .find(|l| {
-                    l.failure_description.contains(sol.domain.as_str())
-                        || l.takeaway.contains(sol.domain.as_str())
-                })
-                .or_else(|| core.experience.failures.first());
-            if let Some(lesson) = foe {
+            for lesson in core.experience.failures.iter() {
+                if !NtDialogueDistill::dpo_eligible(sol, lesson) {
+                    continue;
+                }
                 out.push(
                     serde_json::json!({
                         "chosen": format!("{}: {} → {}", sol.problem, sol.approach, sol.result),
@@ -75,7 +73,21 @@ impl NtTrainExport {
                 );
             }
         }
+        out.sort();
+        out.dedup();
         out
+    }
+
+    /// DPO 增量行（结算期明细格式）：与 `dpo_lines` 同键（chosen/rejected/domain），
+    /// 但输入是已配好的三元组（`distill` 产出），不做二次匹配。
+    /// 用途：smelter 结算期增量落盘；全量导出走 `dpo_lines`（上下文更全）。
+    pub fn dpo_row(domain: &str, chosen: &str, rejected: &str) -> String {
+        serde_json::json!({
+            "chosen": chosen,
+            "rejected": rejected,
+            "domain": domain,
+        })
+        .to_string()
     }
 
     /// 写 JSONL 文件，返回行数
@@ -247,8 +259,8 @@ mod tests {
         let a = c.remember("火则热", MemoryType::Fact, "physics", 0.9);
         let b = c.remember("铁遇火", MemoryType::Fact, "physics", 0.8);
         c.reason(vec![a, b], ReasoningType::Deductive);
-        core.experience.record_success("编译慢", "增量编译", "快了", true, "缓存", "engineering");
-        core.experience.record_failure("构建崩", "内存爆", "加内存", "先看监控", "bug", 0.8);
+        core.experience.record_success("编译慢", "增量编译加速构建", "快了", true, "缓存", "engineering");
+        core.experience.record_failure("构建崩溃内存耗尽事故", "内存爆", "加内存", "先看监控", "engineering", 0.8);
         (core, c)
     }
 
@@ -276,7 +288,8 @@ mod tests {
     fn test_dpo_pairs_when_both_exist() {
         let (core, _) = seeded();
         let dpo = NtTrainExport::dpo_lines(&core);
-        // 成功 1 条 + 失败 1 条（跨类回退配对）→ 1 对
+        // 成功 1 条 + 同域失败 1 条 → 1 对（2026-10-15 起跨域不再兜底配对，
+        // 与熔炼侧 distill 同口径；旧"跨类回退"行为是有意删除的，见函数注记）
         assert_eq!(dpo.len(), 1);
         assert!(dpo[0].contains("\"chosen\"") && dpo[0].contains("\"rejected\""));
     }
@@ -286,6 +299,19 @@ mod tests {
         let (mut core, _) = seeded();
         core.experience.failures.clear();
         assert!(NtTrainExport::dpo_lines(&core).is_empty());
+    }
+
+    #[test]
+    fn test_dpo_rejects_cross_domain_no_fallback() {
+        // 单源证明：跨域失败不再兜底配对（旧行为会返回 1 对错配）。
+        // 本条与 `distill_dpo_pairs` 同谓词：跨域 ⇒ 两边同时为空。
+        use crate::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtDialogueDistill;
+        let (mut core, _) = seeded();
+        for f in core.experience.failures.iter_mut() {
+            f.category = "other-domain-xyz".to_string();
+        }
+        assert!(NtTrainExport::dpo_lines(&core).is_empty());
+        assert!(NtDialogueDistill::distill_dpo_pairs(&core, 10).is_empty());
     }
 
     #[test]

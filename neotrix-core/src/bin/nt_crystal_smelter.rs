@@ -30,7 +30,7 @@ use neotrix::l1_action::nt_crystal_verifier::{CliCodeVerifier, VerifierConfig};
 use neotrix::l5_cognition::nt_crystal_core::NtCodeVerify;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtDemand, NtExternalFetch, NtExternalItem, NtHumanChannel, NtHumanReply,
-    NtInnerLoop, NtSmelter, NtSmelterConfig, NtTaskLoopConfig,
+    NtInnerLoop, NtSmelter, NtSmelterConfig, NtTaskLoopConfig, NtTrainExport,
 };
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -486,6 +486,24 @@ fn main() {
         match NtInnerLoop::persist(&core) {
             Ok(()) => println!("晶体记忆已落盘。"),
             Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
+        }
+        // DPO 增量落盘（E4-D）：本轮新增对 append 到 dpo_pairs.jsonl。
+        // 幂等/去重由内核侧 `seen_dpo` 保证（跨轮不清零则重复写）；
+        // 空轮 `append_jsonl` 直接返回 Ok(0)，此处不分支。
+        // 路径与 crystal.json 同根（`crystal_root`），与 bin 的 HOME 隔离一致。
+        if !r.dpo_samples.is_empty() {
+            let rows: Vec<String> = r
+                .dpo_samples
+                .iter()
+                .map(|(d, c, j)| NtTrainExport::dpo_row(d, c, j))
+                .collect();
+            match NtTrainExport::append_jsonl(
+                &neotrix::l5_cognition::nt_crystal_core::crystal_root().join("dpo_pairs.jsonl"),
+                &rows,
+            ) {
+                Ok(n) => println!("DPO 增量落盘：{n} 对。"),
+                Err(e) => eprintln!("DPO 落盘失败：{e}"),
+            }
         }
         tail = Some((r.stalled, r.max_rounds_hit));
 

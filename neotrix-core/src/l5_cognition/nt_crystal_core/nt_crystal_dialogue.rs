@@ -36,6 +36,7 @@ use super::nt_crystal_task_fusion::{
     NtCrystalTaskLoop, NtProgressSink, NtScoredAnswer, NtTaskLoopConfig, NtTaskLoopReport,
 };
 use super::{CrystalCore, CausalPattern, Contradiction};
+use super::experience::{Lesson, Solution};
 use crate::l5_cognition::nt_crystal_core::NtLlmAsk;
 use crate::l5_cognition::nt_jev::NoulAnswer;
 use std::collections::HashSet;
@@ -476,7 +477,7 @@ impl NtInnerLoop {
             trunc(&tail_rev.join("\n"), 300),
             format!("{status:?}（融合置信 {:.2}）", report.fused.confidence),
             trunc(&reflection, 300),
-            "dialogue",
+            NT_DIALOGUE_DOMAIN,
             report.fused.confidence.clamp(0.0, 1.0),
         );
         if status == NtLoopStatus::Converged && !report.fused.text.is_empty() {
@@ -486,10 +487,32 @@ impl NtInnerLoop {
                 format!("calibration {:.2}", report.calibration),
                 report.fused.confidence >= 0.7,
                 "crystal-loop-fusion",
-                "dialogue",
+                NT_DIALOGUE_DOMAIN,
             );
             // 对话蒸馏：收敛轮的 LLM 推理 → 知识层因果链/矛盾（证据不足则跳过，不污染知识）。
             let _ = NtDialogueDistill::apply(core, report);
+        }
+        // 失败结构化记录（DPO 写侧）：终态报告里挂掉的子任务逐条记 Lesson。
+        //
+        // 为什么必须有这段：此前失败只记 Episode（自由文本），`failures` 表在
+        // 生产恒空 ⇒ `distill_dpo_pairs` 恒返回 []（`DPO对0` 不是"暂时无"而是
+        // "永远无"）⇒ DPO 整条链路生产恒空。2026-10-15 实测断言，非推断。
+        //
+        // category 取 `NT_DIALOGUE_DOMAIN`（与成功侧 domain 同源，见 B）：
+        // 成功与失败必须用同一词表，`distill` 的 `category == domain` 连接
+        // 才接得上。fix 诚实写"未修复"（记录时确实未知修复；重试由回流承载）。
+        if !report.failed.is_empty() {
+            let severity = (1.0 - report.fused.confidence).clamp(0.0, 1.0);
+            for (subtask_id, err) in &report.failed {
+                core.experience.record_failure(
+                    trunc(&format!("{subtask_id}：{err}"), 300),
+                    trunc(&format!("{status:?}（目标：{}）", trunc(goal, 100)), 300),
+                    "未修复（待回流重试）".to_string(),
+                    trunc(&reflection, 300),
+                    NT_DIALOGUE_DOMAIN,
+                    severity,
+                );
+            }
         }
     }
 
@@ -586,6 +609,11 @@ pub const NT_DISTILL_MIN_CONF: f64 = 0.7;
 pub const NT_DISTILL_MIN_FUSED_CONF: f64 = 0.5;
 /// 答案最短字符数（过短无推理含量）。
 pub const NT_DISTILL_MIN_CHARS: usize = 8;
+/// 对话域名字面量单点（DPO 词表统一：成功侧 `Solution.domain` 与失败侧
+/// `Lesson.category` 必须用同一词表，`distill_dpo_pairs` 的
+/// `category == domain` 连接才接得上。此前成功侧手写 "dialogue" 而失败侧
+/// 无写入 ⇒ 生产恒空。2026-10-15 实测断言）。
+pub const NT_DIALOGUE_DOMAIN: &str = "dialogue";
 
 impl NtDialogueDistill {
     /// 从一轮报告提炼因果链（纯函数，不写 core，调用方决定是否落盘）。
@@ -747,35 +775,57 @@ impl NtDialogueDistill {
     /// - 同域判定用 `domain` 字符串包含（与 `CrossSource::extract_cross_
     ///   source_patterns` 的既有口径同形），为空域不配对（防全域乱配）；
     /// - 结果按 `(domain, chosen)` 排序保证确定性（输入 Vec 序不定）。
+    /// DPO 配对谓词（单源）：成功方案与失败教训能否成对。
+    ///
+    /// 为什么抽成公开函数：此前有**两套**配对逻辑 —— `distill_dpo_pairs`
+    /// （严格：同域＋可复用＋双长度门＋确定性）与 `NtTrainExport::dpo_lines`
+    /// （宽松：文本包含或首条兜底，跨域也配）。同一推导有两个真值 ⇒
+    /// 导出的数据与熔炼的计数口径不一致。2026-10-15 收敛为本函数，
+    /// 两处调用，匹配逻辑只有一份。
+    ///
+    /// 条件（与旧严格版逐条一致，行为零变更）：
+    /// 成功可复用 ＋ chosen（approach）≥8 字 ＋ domain 非空 ＋
+    /// 失败 category 与 domain 同域（大小写不敏感）＋ rejected
+    /// （failure_description）≥8 字 ＋ 两者不完全相同。
+    pub fn dpo_eligible(sol: &Solution, lesson: &Lesson) -> bool {
+        if !sol.reusable {
+            return false;
+        }
+        if sol.approach.trim().chars().count() < NT_DISTILL_MIN_CHARS {
+            return false;
+        }
+        let domain = sol.domain.trim();
+        if domain.is_empty() {
+            return false;
+        }
+        if !lesson.category.trim().eq_ignore_ascii_case(domain) {
+            return false;
+        }
+        let rejected = lesson.failure_description.trim();
+        if rejected.chars().count() < NT_DISTILL_MIN_CHARS {
+            return false;
+        }
+        if rejected == sol.approach.trim() {
+            return false;
+        }
+        true
+    }
+
     pub fn distill_dpo_pairs(core: &CrystalCore, cap: usize) -> Vec<(String, String, String)> {
         if cap == 0 {
             return Vec::new();
         }
         let mut out: Vec<(String, String, String)> = Vec::new();
         for sol in &core.experience.successes {
-            if !sol.reusable {
-                continue;
-            }
-            let chosen = sol.approach.trim();
-            if chosen.chars().count() < NT_DISTILL_MIN_CHARS {
-                continue;
-            }
-            let domain = sol.domain.trim();
-            if domain.is_empty() {
-                continue;
-            }
             for lesson in &core.experience.failures {
-                if !lesson.category.trim().eq_ignore_ascii_case(domain) {
+                if !Self::dpo_eligible(sol, lesson) {
                     continue;
                 }
-                let rejected = lesson.failure_description.trim();
-                if rejected.chars().count() < NT_DISTILL_MIN_CHARS {
-                    continue;
-                }
-                if rejected == chosen {
-                    continue;
-                }
-                out.push((domain.to_string(), chosen.to_string(), rejected.to_string()));
+                out.push((
+                    sol.domain.trim().to_string(),
+                    sol.approach.trim().to_string(),
+                    lesson.failure_description.trim().to_string(),
+                ));
             }
         }
         out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
@@ -1325,6 +1375,69 @@ mod tests {
         assert_eq!(pairs, again);
         // cap 生效
         assert!(NtDialogueDistill::distill_dpo_pairs(&core, 0).is_empty());
+    }
+
+    #[test]
+    fn test_production_written_lesson_joins_with_production_success() {
+        // DPO 写侧回归：生产路径写的值必须能连上（不用手写对齐的词表）。
+        //
+        // 背景（2026-10-15 实测）：生产成功侧 domain 硬编码 "dialogue"，
+        // 而生产从不写 Lesson ⇒ `distill` 在生产恒空；旧测试全用手写的
+        // "pay"/"pay" 对齐 ⇒ 绿但证伪不了生产。本条 Separates concerns：
+        // 失败来自真 `drive`（Stalled），成功来自真 `drive`（Converged），
+        // 两轮之间不手写任何对齐值 ⇒ distill 非空才证明写侧+词表真通了。
+        use super::NT_DIALOGUE_DOMAIN;
+
+        // 第一轮：Stalled（LLM 全炸 ⇒ 子任务失败 ⇒ 应记 Lesson）。
+        let mut core = CrystalCore::new("e");
+        let failing_llm = StubLlm {
+            fail_on: vec!["炸".to_string()],
+        };
+        let _ = NtInnerLoop::new(config(), 1).drive(
+            "一定会炸的问题",
+            &mut core,
+            &failing_llm,
+            &ScriptHuman::new(vec![]),
+        );
+        assert!(
+            !core.experience.failures.is_empty(),
+            "Stalled 轮必须记 Lesson（DPO 写侧），否则 distill 生产恒空"
+        );
+        assert!(
+            core.experience
+                .failures
+                .iter()
+                .all(|f| f.category == NT_DIALOGUE_DOMAIN),
+            "Lesson.category 必须与成功侧 domain 同词表"
+        );
+
+        // 第二轮：同一 core 上补一条生产形成功。
+        //
+        // 为什么这里手写 record_success 是可接受的（不是回到"手写对齐"）：
+        // 本测试要锁的是 **连接词表**，而词表现已单源化为 `NT_DIALOGUE_DOMAIN`
+        // 常量 —— 成功侧生产代码（`record_outcome` Converged 分支）与本测试
+        // 用的是**同一个常量**，改常量值两边一起动，连接不断。
+        // 旧测试的问题是两侧各写各的魔法字符串（"pay"/"pay"），与生产值
+        // （"dialogue"）无关。另：Converged 的可复用性依赖 fused 置信，
+        // 用真 drive 驱动到 reusable 成功是不确定的脚手架，不适合当断言。
+        // （真 drive 的收敛路径由 `test_drive_converged_*` 另行覆盖。）
+        core.experience.record_success(
+            "常规问题甲乙丙丁戊己庚辛",
+            "经复核确认有效的解法正文足够长甲乙丙丁",
+            "已验证通过",
+            true,
+            "crystal-loop-fusion",
+            NT_DIALOGUE_DOMAIN,
+        );
+        let pairs = NtDialogueDistill::distill_dpo_pairs(&core, 10);
+        assert!(
+            !pairs.is_empty(),
+            "生产形失败 × 常量词表成功必须配出 DPO 对（写侧+词表已通）"
+        );
+        assert!(
+            pairs.iter().all(|(d, _, _)| d == NT_DIALOGUE_DOMAIN),
+            "配出的对必须同域"
+        );
     }
 
     #[test]
