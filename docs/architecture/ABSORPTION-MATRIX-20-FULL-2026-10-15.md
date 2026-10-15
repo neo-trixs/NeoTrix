@@ -196,9 +196,9 @@
 - ✅ 插件能力 W-8～W-20（13 项，`plugins/` 孵化位 + `register_all` 登记 + `/v1/capabilities` 上报链，SIM-58 扩展批）：
   `nt_traffic_inspect`（sniffnet）/ `nt_reading_overlay`（readest）/ `nt_checkpoint`（pi-durable）/
   `nt_campaign`（TORCH）/ `nt_health_probes`（repowise）/ `nt_session_receipt`（receipts）/
-  `nt_session_map`（agentplay）/ `nt_figure_verify`（diagram-design）/ `nt_cad_handoff`（text-to-cad）/
-  `nt_plugin_contract`（plugin.json）/ `nt_hook_rules`（hookify）/ `nt_bof_surface`（redteam-bofs 防御面）/
-  `nt_workspace`（WorkSpace/per-chatter）
+  `nt_session_map`（agentplay）/ `nt_figure_verify`（连线＋密度＋包围盒＋网格）/ `nt_cad_handoff`（交接＋bbox3）/
+  `nt_plugin_contract`（契约＋bundle＋manifest）/ `nt_hook_rules`（求值＋事件闭集）/ `nt_bof_surface`（redteam-bofs 防御面）/
+  `nt_workspace`（作用域＋来源白名单）
   验证：plugins 系 220 passed（含 `register_all_wires_every_plugin` 43 全登记证明）；
   `check-crystal-plugins.sh --strict` 绿；`nt_lock_audit.py` 0。
 - ✅ 🚫重构 W-21～W-24（4 插件，`register_all` 43→50）：`nt_enforce_mode`（enforce-off→fail-closed 姿态机）/
@@ -209,8 +209,8 @@
   tdd 增 Bug Flow 节；plugins 系 236 passed，shield 系 1291 passed。
 - ✅ W-28～W-30（neobot/neocode 顺延）：`preview_turn` dry-run 预检（budget 10 passed）/
   `scoped_join` 越狱防护（home 3 passed）/ completion-promise 短路（dialogue 25 passed）。
-- ✅ W-31～W-45（新建宿主 15 插件，`register_all` 50→65）：`nt_incremental_index`（增量序号台账）/
-  `nt_radial_layout`（径向布局＋时间分桶）/ `nt_blast_radius`（影响闭包＋缺失联改）/
+- ✅ W-31～W-45（新建宿主 15 插件，`register_all` 50→65）：`nt_incremental_index`（增量序号台账＋分批区间）/
+  `nt_radial_layout`（径向布局＋时间分桶＋ASCII 画布）/ `nt_blast_radius`（影响闭包＋缺失联改＋记忆图适配）/
   `nt_jsonrpc`（MCP+LSP 传输层校验）/ `nt_resume_journal`（op 日志＋重放）/
   `nt_skill_loader`（manifest 就绪表）/ `nt_flow_filter`（流谓词）/
   `nt_reading_session`（位置＋高亮）/ `nt_identity_set`（SOUL 三件套校验）/
@@ -219,6 +219,10 @@
   `nt_dashboard_cards`（阈值卡片）/ `nt_seed_ledger`（种子幂等）。
   另 3 强化：figure（bbox 重叠＋网格吸附）、cad（bbox3 合法）、workspace（来源白名单）；
   首个 cyber skill `shield/scope-guard`（防御性，授权测试限定）＋ index 登记（62 skills）。
+- ✅ W-46～W-50（`register_all` 65→68）：`nt_tool_runner`（thin-launcher：白名单门＋限时发射，echo 实跑＋sleep kill）/
+  `nt_task_queue`（入队＋认领＋超时回队）/ `nt_threshold_calibrate`（分位＋有序校验）/
+  `shield/bola-check`（防御验证清单，OWASP API1 钉死）＋ index 登记（62→63 skills）；
+  另 4 强化：incremental 分批区间、radial ASCII 画布、contract bundle/manifest、hook 事件闭集、http noise 初筛、tdd Bug Flow（见 W-25～W-27 补齐批落位）。
 - ◐ 已有方向（强确认，零动作）：17 条
 - 📋 intake（约 35 条，原因分类见 §原因分析）
 - 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）
@@ -233,7 +237,7 @@
 |---|---|---|
 | 增量重建管线、统一转录管线 | 增量记忆管线程序 | 记忆管线 ADR 立项 |
 | radial-map/timeline、TUI 动效语义 | TUI 图面/交互层 | `nt_tui_app` 图形交互立项 |
-| hunt-core spine、cyber 体裁、framework Verification | 首个 cyber skill | f首个防御 playbook 立项（体裁直接采用，无需重定） |
+| hunt-core spine、cyber 体裁、framework Verification | 首个 cyber skill | 首批 skills 已落地（scope-guard＋bola-check，体裁已用）；spine 执行器待立项 |
 | 战役编排、state 五文件 | 编排运行时 | 战役编排 ADR |
 | dashboard 面（三壳/viz/seed harness） | 观测前端 | dashboard 立项 |
 | impact 分析面（blast-radius） | 反向依赖分析程序 | `nt_locate` 扩展或独立面 |

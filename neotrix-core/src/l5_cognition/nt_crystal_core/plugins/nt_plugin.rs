@@ -568,7 +568,7 @@ pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
 /// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
 /// 返回空 Vec = 全部登记成功。
 pub fn register_all_crystal_plugins() -> Vec<String> {
-    let plugs: [&dyn CrystalPlugin; 66] = [
+    let plugs: [&dyn CrystalPlugin; 68] = [
         &super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
         &super::nt_arbitrator::NtArbitratorPlugin,
         &super::nt_archive_train::NtArchiveTrainPlugin,
@@ -635,6 +635,8 @@ pub fn register_all_crystal_plugins() -> Vec<String> {
         &super::nt_dashboard_cards::NtDashboardCardsPlugin,
         &super::nt_seed_ledger::NtSeedLedgerPlugin,
         &super::nt_tool_runner::NtToolRunnerPlugin,
+        &super::nt_task_queue::NtTaskQueuePlugin,
+        &super::nt_threshold_calibrate::NtThresholdCalibratePlugin,
     ];
     let mut skipped = Vec::new();
     for p in plugs {
@@ -1137,7 +1139,7 @@ mod plugin_registry_tests {
     #[test]
     fn register_all_wires_every_plugin() {
         let mut reg = PluginRegistry::new();
-        let plugs: [&dyn CrystalPlugin; 66] = [
+        let plugs: [&dyn CrystalPlugin; 68] = [
             &super::super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
             &super::super::nt_arbitrator::NtArbitratorPlugin,
             &super::super::nt_archive_train::NtArchiveTrainPlugin,
@@ -1204,12 +1206,14 @@ mod plugin_registry_tests {
             &super::super::nt_dashboard_cards::NtDashboardCardsPlugin,
             &super::super::nt_seed_ledger::NtSeedLedgerPlugin,
             &super::super::nt_tool_runner::NtToolRunnerPlugin,
+            &super::super::nt_task_queue::NtTaskQueuePlugin,
+            &super::super::nt_threshold_calibrate::NtThresholdCalibratePlugin,
         ];
         for p in plugs {
             reg.register(p)
                 .unwrap_or_else(|e| panic!("接线失败 {}: {e}", p.plugin_id()));
         }
-        assert_eq!(reg.len(), 66);
+        assert_eq!(reg.len(), 68);
         assert!(reg.composition_problems().is_empty(), "{:?}", reg.composition_problems());
         for id in [
             "nt_traffic_inspect",
@@ -1248,6 +1252,8 @@ mod plugin_registry_tests {
             "nt_dashboard_cards",
             "nt_seed_ledger",
             "nt_tool_runner",
+            "nt_task_queue",
+            "nt_threshold_calibrate",
         ] {
             assert!(reg.get(id).is_some(), "{id} 必须在注册表");
         }

@@ -44,6 +44,22 @@ impl NtIncrementalIndex {
     }
 }
 
+/// 分批区间：总量按 cap 切 `[start, end)` 半开批（`admit` 的"先截断"即按此切）。
+/// cap 为 0 ⇒ 空（零上限不产出批次）；waterline 起算。
+pub fn nt_batch_ranges(total: u64, cap: u64, waterline: u64) -> Vec<(u64, u64)> {
+    if cap == 0 || waterline >= total {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut cur = waterline;
+    while cur < total {
+        let end = cur.saturating_add(cap).min(total);
+        out.push((cur, end));
+        cur = end;
+    }
+    out
+}
+
 /// 热插拔标记：增量索引。
 pub struct NtIncrementalIndexPlugin;
 
@@ -58,7 +74,7 @@ impl super::nt_plugin::CrystalPlugin for NtIncrementalIndexPlugin {
         "memory"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["seq_admit"]
+        vec!["seq_admit", "batch_ranges"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -89,5 +105,13 @@ mod tests {
         let mut idx = NtIncrementalIndex::new(5);
         assert!(idx.admit(&[1, 9]).is_err(), "超 cap 拒收");
         assert_eq!(idx.waterline(), 0, "拒收不推进水位");
+    }
+
+    #[test]
+    fn test_batch_ranges_cover_exactly() {
+        assert_eq!(nt_batch_ranges(10, 4, 0), vec![(0, 4), (4, 8), (8, 10)]);
+        assert_eq!(nt_batch_ranges(10, 4, 8), vec![(8, 10)]);
+        assert!(nt_batch_ranges(10, 0, 0).is_empty());
+        assert!(nt_batch_ranges(5, 4, 5).is_empty());
     }
 }

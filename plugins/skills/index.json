@@ -884,6 +884,25 @@
             "执行前门控"
           ],
           "dependencies": []
+        },
+        "bola-check": {
+          "description": "BOLA/IDOR 防御验证清单 — 对象级授权验证，仅授权测试",
+          "tags": [
+            "bola",
+            "idor",
+            "api-security",
+            "defensive",
+            "owasp"
+          ],
+          "triggers": [
+            "越权检查",
+            "BOLA",
+            "IDOR",
+            "对象授权"
+          ],
+          "dependencies": [
+            "scope-guard"
+          ]
         }
       }
     }
@@ -1208,6 +1227,11 @@
     "shield/scope-guard": {
       "category": "shield",
       "file": "shield/scope-guard/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "shield/bola-check": {
+      "category": "shield",
+      "file": "shield/bola-check/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     }
   },

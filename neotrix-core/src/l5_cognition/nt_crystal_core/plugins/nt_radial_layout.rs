@@ -44,6 +44,40 @@ pub fn nt_timeline_buckets(events_ms: &[u64], bucket_ms: u64) -> Vec<(u64, usize
     map.into_iter().collect()
 }
 
+/// 并行阅读切分：总量按份均分 `[start, end)` 半开区间；份数为 0 ⇒ 空。
+pub fn nt_split_parallel(total: u64, parts: usize) -> Vec<(u64, u64)> {
+    if parts == 0 || total == 0 {
+        return Vec::new();
+    }
+    let base = total / parts as u64;
+    let rem = (total % parts as u64) as usize;
+    let mut out = Vec::with_capacity(parts);
+    let mut cur = 0u64;
+    for i in 0..parts {
+        let len = base + if i < rem { 1 } else { 0 };
+        out.push((cur, cur + len));
+        cur += len;
+    }
+    out
+}
+
+/// ASCII 画布：径向点光栅化为字符网格（TUI/日志渲染宿主，纯函数）。
+/// `w`/`h` 为 0 ⇒ 空；点按 x/y∈[-1,1] 映射到格，越界钳制；重叠格标 `*` 计数封顶显示 `#`。
+pub fn nt_ascii_canvas(points: &[NtRadialPoint], w: usize, h: usize) -> Vec<String> {
+    if w == 0 || h == 0 || points.is_empty() {
+        return Vec::new();
+    }
+    let mut grid = vec![vec![' '; w]; h];
+    for p in points {
+        let gx = ((p.x + 1.0) / 2.0 * (w as f64 - 1.0)).round() as i64;
+        let gy = ((p.y + 1.0) / 2.0 * (h as f64 - 1.0)).round() as i64;
+        let gx = gx.clamp(0, w as i64 - 1) as usize;
+        let gy = gy.clamp(0, h as i64 - 1) as usize;
+        grid[gy][gx] = if grid[gy][gx] == ' ' { '*' } else { '#' };
+    }
+    grid.into_iter().map(|row| row.into_iter().collect()).collect()
+}
+
 /// 热插拔标记：径向布局。
 pub struct NtRadialLayoutPlugin;
 
@@ -58,7 +92,7 @@ impl super::nt_plugin::CrystalPlugin for NtRadialLayoutPlugin {
         "perception"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["radial_layout", "timeline_buckets"]
+        vec!["radial_layout", "timeline_buckets", "parallel_split", "ascii_canvas"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -91,5 +125,26 @@ mod tests {
         assert_eq!(b, vec![(0, 2), (1, 2), (10, 1)]);
         assert!(nt_timeline_buckets(&[1, 2], 0).is_empty());
         assert!(nt_timeline_buckets(&[], 100).is_empty());
+    }
+
+    #[test]
+    fn test_split_parallel_covers_all() {
+        let parts = nt_split_parallel(10, 3);
+        assert_eq!(parts, vec![(0, 4), (4, 7), (7, 10)]);
+        assert!(nt_split_parallel(10, 0).is_empty());
+        assert!(nt_split_parallel(0, 3).is_empty());
+    }
+
+    #[test]
+    fn test_ascii_canvas_plots_and_clamps() {
+        let pts = nt_radial_layout(4);
+        let canvas = nt_ascii_canvas(&pts, 9, 5);
+        assert_eq!(canvas.len(), 5);
+        assert!(canvas.iter().all(|r| r.chars().count() == 9));
+        let stars: usize =
+            canvas.iter().map(|r| r.chars().filter(|c| *c == '*' || *c == '#').count()).sum();
+        assert_eq!(stars, 4, "4 点各落一格");
+        assert!(nt_ascii_canvas(&pts, 0, 5).is_empty());
+        assert!(nt_ascii_canvas(&[], 9, 5).is_empty());
     }
 }
