@@ -31,6 +31,11 @@ pub struct Lesson {
     pub category: String,     // "bug" | "design" | "process" | "tool"
     pub severity: f64,        // 严重程度 0-1
     pub timestamp: String,
+    /// 产出本教训的目标（`record_outcome` 回填，与成功侧 `problem` 同源
+    /// `trunc(goal, 200)` —— 任务粒度配对的连接键；旧数据无此键读出 ""，
+    /// 只参与同域回退，不误配）。
+    #[serde(default)]
+    pub goal: String,
 }
 
 /// 成功方案
@@ -124,6 +129,9 @@ impl CrystalExperience {
             category: category.into(),
             severity,
             timestamp: timestamp_now(),
+            // 连接键默认值空：不知目标的写入方（`absorb_failure` 等）保持旧行为，
+            // 只参与同域回退；知目标的调用方事后按 id 回填（见 `record_outcome`）。
+            goal: String::new(),
         });
         id
     }

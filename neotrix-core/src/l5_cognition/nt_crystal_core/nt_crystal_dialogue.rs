@@ -558,8 +558,12 @@ impl NtInnerLoop {
         // 才接得上。fix 诚实写"未修复"（记录时确实未知修复；重试由回流承载）。
         if !report.failed.is_empty() {
             let severity = (1.0 - report.fused.confidence).clamp(0.0, 1.0);
+            // 任务粒度连接键回填：成功侧 `problem` 即 `trunc(goal, 200)`，
+            // 此处给同轮失败记同一值 ⇒ `distill` 可做同任务优先配对。
+            // 按返回 id 回填（不用序号/尾部假设，未来加写也不错位）。
+            let goal_key = trunc(goal, 200);
             for (subtask_id, err) in &report.failed {
-                core.experience.record_failure(
+                let fid = core.experience.record_failure(
                     trunc(&format!("{subtask_id}：{err}"), 300),
                     trunc(&format!("{status:?}（目标：{}）", trunc(goal, 100)), 300),
                     "未修复（待回流重试）".to_string(),
@@ -567,6 +571,14 @@ impl NtInnerLoop {
                     NT_DIALOGUE_DOMAIN,
                     severity,
                 );
+                if let Some(l) = core
+                    .experience
+                    .failures
+                    .iter_mut()
+                    .find(|l| l.id == fid)
+                {
+                    l.goal = goal_key.clone();
+                }
             }
         }
     }
@@ -866,24 +878,43 @@ impl NtDialogueDistill {
         true
     }
 
+    /// 同任务判定（任务粒度配对的连接谓词）：成功 `problem` 与失败 `goal`
+    /// 均为 `trunc(goal, 200)` 同源值 ⇒ 相等即同任务。任一为空 ⇒ 不判定
+    /// （旧数据无键，只走同域回退，不误配）。
+    pub fn dpo_same_goal(sol: &Solution, lesson: &Lesson) -> bool {
+        !sol.problem.is_empty() && sol.problem == lesson.goal
+    }
+
     pub fn distill_dpo_pairs(core: &CrystalCore, cap: usize) -> Vec<(String, String, String)> {
         if cap == 0 {
             return Vec::new();
         }
-        let mut out: Vec<(String, String, String)> = Vec::new();
+        // 同任务优先，其次同域（确定性：同任务组内按 domain/chosen 排序）。
+        // 背景：域粒度对子（如 math 成功 × rust 失败）对训练几乎无用 ——
+        // DPO 要求 chosen/rejected 回答同一 prompt。同任务对排前面，
+        // cap 截断时先保高价值对。
+        let mut ranked: Vec<(bool, (String, String, String))> = Vec::new();
         for sol in &core.experience.successes {
             for lesson in &core.experience.failures {
                 if !Self::dpo_eligible(sol, lesson) {
                     continue;
                 }
-                out.push((
-                    sol.domain.trim().to_string(),
-                    sol.approach.trim().to_string(),
-                    lesson.failure_description.trim().to_string(),
+                ranked.push((
+                    Self::dpo_same_goal(sol, lesson),
+                    (
+                        sol.domain.trim().to_string(),
+                        sol.approach.trim().to_string(),
+                        lesson.failure_description.trim().to_string(),
+                    ),
                 ));
             }
         }
-        out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        ranked.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.0.cmp(&b.1.0).then_with(|| a.1.1.cmp(&b.1.1)))
+        });
+        let mut out: Vec<(String, String, String)> =
+            ranked.into_iter().map(|(_, t)| t).collect();
         out.dedup();
         out.truncate(cap);
         out
@@ -1496,6 +1527,13 @@ mod tests {
                 .all(|f| f.category == NT_DIALOGUE_DOMAIN),
             "Lesson.category 必须与成功侧 domain 同词表"
         );
+        // 任务粒度连接键：真 drive 写出的失败必须自带 goal（与成功侧 problem
+        // 同源 `trunc(goal, 200)`）。若回填逻辑被删，本断言变红 ——
+        // 光有词表对齐不够，连接键也必须到货，distill 的同任务优先才有米可配。
+        assert!(
+            core.experience.failures.iter().all(|f| !f.goal.is_empty()),
+            "生产形失败必须带 goal 连接键"
+        );
 
         // 第二轮：同一 core 上补一条生产形成功。
         //
@@ -1563,6 +1601,64 @@ mod tests {
             !core_off.experience.episodes[0].autopilot,
             "默认必须无标记（旧 crystal.json 读出也是 false，见 serde default）"
         );
+    }
+
+    #[test]
+    fn test_dpo_same_goal_outranks_same_domain() {
+        // 任务粒度优先：同一 goal 的失败必须排在同域别 goal 的失败前面 ——
+        // cap 截断时先保高价值对（回答同一 prompt 的 chosen/rejected 才是
+        // 可训练的 DPO 对；域粒度对只是回退）。
+        let mut core = CrystalCore::new("dpo-goal");
+        core.experience.record_success(
+            "支付接入目标甲乙",
+            "调用网关幂等下单",
+            "成功",
+            true,
+            "网关幂等",
+            "pay",
+        );
+        // 别 goal 的失败（同域，但先写入，排序不能靠写入序）。
+        core.experience.record_failure(
+            "别处任务的超时事故描述",
+            "超时",
+            "重试",
+            "加超时",
+            "pay",
+            0.5,
+        );
+        // 同 goal 的失败（后写入，也必须排第一）。
+        let fid = core.experience.record_failure(
+            "本任务的重复扣款事故描述",
+            "缺幂等",
+            "补键",
+            "要幂等",
+            "pay",
+            0.8,
+        );
+        // 生产路径按 id 回填 goal；此处模拟同一回填（不用魔法字符串对齐）。
+        if let Some(l) = core
+            .experience
+            .failures
+            .iter_mut()
+            .find(|l| l.id == fid)
+        {
+            l.goal = "支付接入目标甲乙".to_string();
+        }
+        // 给别 goal 失败一个不同的 goal（非空 ⇒ 参与排序但排后）。
+        for l in core.experience.failures.iter_mut() {
+            if l.id != fid {
+                l.goal = "别处任务目标丙丁".to_string();
+            }
+        }
+        let pairs = NtDialogueDistill::distill_dpo_pairs(&core, 10);
+        assert_eq!(pairs.len(), 2);
+        assert_eq!(pairs[0].2, "本任务的重复扣款事故描述");
+        assert_eq!(pairs[1].2, "别处任务的超时事故描述");
+        // 同任务判定本身：空键不判定。
+        assert!(NtDialogueDistill::dpo_same_goal(
+            &core.experience.successes[0],
+            &core.experience.failures[1]
+        ));
     }
 
     #[test]

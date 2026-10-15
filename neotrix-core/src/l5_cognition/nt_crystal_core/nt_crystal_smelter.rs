@@ -285,6 +285,8 @@ pub struct NtSmelterReport {
     /// 运行模式（autopilot Phase 1）：本轮是否在操作员显式 `--autopilot` 下跑。
     /// 只做 provenance（打点＋审计），不改变任何语义计数。
     pub autopilot: bool,
+    /// 空心收敛数（诚实缺口观测）：状态 Converged 但融合结论为空的条数。
+    pub hollow_converged: usize,
 }
 
 // ============================================================================
@@ -482,6 +484,7 @@ impl NtSmelter {
                 dpo_pairs: 0,
                 dpo_samples: Vec::new(),
                 autopilot: self.autopilot,
+                hollow_converged: 0,
             };
         }
 
@@ -490,6 +493,7 @@ impl NtSmelter {
 
         let mut processed = 0usize;
         let mut converged = 0usize;
+        let mut hollow_converged = 0usize;
         let mut stalled = 0usize;
         let mut max_rounds_hit = 0usize;
         let mut conf_sum = 0.0f64;
@@ -506,6 +510,15 @@ impl NtSmelter {
                 NtLoopStatus::Converged => converged += 1,
                 NtLoopStatus::Stalled => stalled += 1,
                 NtLoopStatus::MaxRounds => max_rounds_hit += 1,
+            }
+            // 空心收敛计数（诚实缺口观测，不改 drive 语义）：状态 Converged
+            // 但融合结论为空 —— 典型是模型全炸＋空文自动批准的组合（2026-10-15
+            // R1 实测：0.00 置信也记 Converged）。计数单列，调用方一眼看出
+            // "收敛数里有多少是空的"；修 drive 语义本身需 owner 定，另单。
+            if matches!(outcome.status, NtLoopStatus::Converged)
+                && outcome.report.fused.text.trim().is_empty()
+            {
+                hollow_converged += 1;
             }
             conf_sum += outcome.report.fused.confidence.clamp(0.0, 1.0);
             conf_n += 1;
@@ -621,6 +634,7 @@ impl NtSmelter {
             dpo_pairs,
             dpo_samples,
             autopilot: self.autopilot,
+            hollow_converged,
         }
     }
 
@@ -760,6 +774,23 @@ mod tests {
         assert_eq!(r.processed, 0);
         assert_eq!(core.experience.episodes.len(), ep_before);
         assert_eq!(smelter.cycle(), 1);
+    }
+
+    #[test]
+    fn test_hollow_converged_counted_separately() {
+        // 空心收敛计数证明：全炸＋空文全批准 ⇒ 状态 Converged 但结论为空。
+        // 这是 2026-10-15 R1 真机形状（0.00 置信也记 Converged）。
+        // 本测试锁的是"看得见"（计数单列），不是"改语义"（仍记 Converged）。
+        // 若未来 drive 语义改成不收敛，本条会变红 —— 那时按新语义重写本条。
+        let mut core = CrystalCore::new("smelt-hollow");
+        let fetch = StubFetch::new(vec![item("x", "一定会炸的外部目标内容足够长甲乙")]);
+        let r = NtSmelter::new(NtSmelterConfig::default())
+            .run_once(&mut core, &fetch, &failing_llm(), &ApproveHuman);
+        assert_eq!(r.converged, 1);
+        assert_eq!(
+            r.hollow_converged, 1,
+            "空结论的收敛必须单计数，否则收敛数虚胖"
+        );
     }
 
     #[test]

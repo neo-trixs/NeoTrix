@@ -57,23 +57,27 @@ impl NtTrainExport {
     /// 格式保留完整上下文（problem/result/takeaway），只换匹配内核。
     pub fn dpo_lines(core: &CrystalCore) -> Vec<String> {
         use super::super::nt_crystal_dialogue::NtDialogueDistill;
-        let mut out = Vec::new();
+        // 与 `distill_dpo_pairs` 同序：同任务优先，其次同域（确定性）。
+        // 排序键用三元组文本（与 distill 的 triple 同构），格式保留完整上下文。
+        let mut ranked: Vec<(bool, String)> = Vec::new();
         for sol in core.experience.successes.iter() {
             for lesson in core.experience.failures.iter() {
                 if !NtDialogueDistill::dpo_eligible(sol, lesson) {
                     continue;
                 }
-                out.push(
+                ranked.push((
+                    NtDialogueDistill::dpo_same_goal(sol, lesson),
                     serde_json::json!({
                         "chosen": format!("{}: {} → {}", sol.problem, sol.approach, sol.result),
                         "rejected": format!("{}: {}", lesson.failure_description, lesson.takeaway),
                         "domain": sol.domain,
                     })
                     .to_string(),
-                );
+                ));
             }
         }
-        out.sort();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        let mut out: Vec<String> = ranked.into_iter().map(|(_, s)| s).collect();
         out.dedup();
         out
     }
