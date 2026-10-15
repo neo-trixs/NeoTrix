@@ -75,7 +75,24 @@ pub fn nt_ascii_canvas(points: &[NtRadialPoint], w: usize, h: usize) -> Vec<Stri
         let gy = gy.clamp(0, h as i64 - 1) as usize;
         grid[gy][gx] = if grid[gy][gx] == ' ' { '*' } else { '#' };
     }
-    grid.into_iter().map(|row| row.into_iter().collect()).collect()
+    grid.into_iter()
+        .map(|row| row.into_iter().collect())
+        .collect()
+}
+
+/// TUI 径向视图（ratatui 宿主）：ASCII 画布行 → `Paragraph` 渲染到指定区域。
+/// 纯组合（布局数学 + 画布均已单测），本函数只做 ratatui 接线。
+pub fn nt_draw_radial(
+    frame: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    points: &[NtRadialPoint],
+) {
+    use ratatui::text::Text;
+    use ratatui::widgets::Paragraph;
+    let w = area.width.max(1) as usize;
+    let h = area.height.max(1) as usize;
+    let lines = nt_ascii_canvas(points, w, h);
+    frame.render_widget(Paragraph::new(Text::from(lines.join("\n"))), area);
 }
 
 /// 热插拔标记：径向布局。
@@ -92,7 +109,13 @@ impl super::nt_plugin::CrystalPlugin for NtRadialLayoutPlugin {
         "perception"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["radial_layout", "timeline_buckets", "parallel_split", "ascii_canvas"]
+        vec![
+            "radial_layout",
+            "timeline_buckets",
+            "parallel_split",
+            "ascii_canvas",
+            "tui_view",
+        ]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -141,10 +164,29 @@ mod tests {
         let canvas = nt_ascii_canvas(&pts, 9, 5);
         assert_eq!(canvas.len(), 5);
         assert!(canvas.iter().all(|r| r.chars().count() == 9));
-        let stars: usize =
-            canvas.iter().map(|r| r.chars().filter(|c| *c == '*' || *c == '#').count()).sum();
+        let stars: usize = canvas
+            .iter()
+            .map(|r| r.chars().filter(|c| *c == '*' || *c == '#').count())
+            .sum();
         assert_eq!(stars, 4, "4 点各落一格");
         assert!(nt_ascii_canvas(&pts, 0, 5).is_empty());
         assert!(nt_ascii_canvas(&[], 9, 5).is_empty());
+    }
+
+    #[test]
+    fn test_tui_view_renders_stars() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let pts = nt_radial_layout(4);
+        let mut term = Terminal::new(TestBackend::new(9, 5)).expect("test backend");
+        term.draw(|f| nt_draw_radial(f, f.area(), &pts))
+            .expect("draw");
+        let buf = term.backend().buffer().clone();
+        let hits = buf
+            .content()
+            .iter()
+            .filter(|c| c.symbol() == "*" || c.symbol() == "#")
+            .count();
+        assert_eq!(hits, 4, "缓冲区的星数必须等于点数");
     }
 }

@@ -12,7 +12,7 @@
 | path-modes 三档 | ✅ W-5 `NtPathMode`（`redaction.rs`） |
 | `agentplay/v1` session-map schema | ✅ 已接线 `nt_session_map`（四表 JSON 构建；转录解析侧仍 intake，见下行） |
 | 增量重建 + 20k cap | ✅ 部分接线：`nt_batch_ranges` 分批＋`admit` 水位门（`nt_incremental_index`）；管线驱动循环仍 intake |
-| radial-map + timeline viewer | ✅ 部分接线：`nt_radial_layout`（均角布局＋分桶＋ASCII 画布）；TUI 渲染循环仍 intake |
+| radial-map + timeline viewer | ✅ 部分接线：`nt_radial_layout`（均角布局＋分桶＋ASCII 画布＋ratatui 视图 TestBackend 断言）；完整 TUI 集成仍 intake |
 | per-agent parsers→spans→builder | ◐ 已有（`nt-neocode-rules::turns_from_jsonl`＋`parse_line`＋转录校验，文件枚举在 `nt_neocode migrate`） |
 | materialize 只读 SQLite decode | ◐ 已有方向（只读查询范式本仓已有） |
 | 脱敏契约（禁 prompt/tool-IO/command-args） | ◐ 已有方向（NTS-C09 + `redact` 全族） |
@@ -88,7 +88,7 @@
 |---|---|
 | propose→approve 记忆 | ◐ 已有（`RequiresApproval` + `Hold{scope}` + 证据/审计闭环，`write_guard` 全套） |
 | checkpoint + SQLite resume | ◐ 已有方向（内存语义 `nt_checkpoint`＋`nt_resume_journal`；持久委托 `neobot nt_handoff` 契约＋attempts＋重启恢复已活；SQLite 表待排期） |
-| delegate/delegate_background | ✅ 部分接线：`nt_runbook_tick`（认领→发射→结单/超时）；worker 真执行仍 intake |
+| delegate/delegate_background | ✅ 部分接线：`nt_runbook_tick`＋`nt_task_queue`（依赖感知认领：未就绪跳过保序）；worker 真执行仍 intake |
 | skill 名注入 + read_skill 懒加载 | ◐ 已有方向（`skill_loader::resolve_skill_name`＋index mtime 缓存已活；真懒读执行待引擎） |
 | Obsidian 白名单 R/O + 行引用 | ✅ 已接线 `read_scoped_text`（`scoped_join` 越狱检查＋文件只读；白名单判定 `nt_workspace::allow_prefix`；home 4 passed） |
 | 单用户本地优先 / archive-delete 语义 | ◐ 已有方向（本地优先是既有立场） |

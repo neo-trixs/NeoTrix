@@ -22,6 +22,8 @@ pub struct NtTask {
     pub claimed_by: Option<String>,
     pub claim_rev: u64,
     pub deadline_rev: u64,
+    /// 依赖（完成后才可认领；空 = 无依赖，行为与旧版一致）。
+    pub deps: Vec<String>,
 }
 
 /// 调度器（rev 为逻辑时钟，调用方递增）。
@@ -38,6 +40,11 @@ impl NtTaskQueue {
 
     /// 入队（重名 ⇒ `false`，不覆盖）。
     pub fn enqueue(&mut self, id: &str) -> bool {
+        self.enqueue_with_deps(id, &[])
+    }
+
+    /// 带依赖入队（依赖指任务 id；悬空依赖永不就绪，由调用方保证闭包）。
+    pub fn enqueue_with_deps(&mut self, id: &str, deps: &[String]) -> bool {
         if id.is_empty() || self.tasks.contains_key(id) {
             return false;
         }
@@ -49,15 +56,34 @@ impl NtTaskQueue {
                 claimed_by: None,
                 claim_rev: 0,
                 deadline_rev: 0,
+                deps: deps.to_vec(),
             },
         );
         self.order.push_back(id.to_string());
         true
     }
 
-    /// 认领首个排队任务（ttl_rev 后过期）；无可认领 ⇒ `None`。
+    /// 依赖是否全完成。
+    fn deps_done(&self, t: &NtTask) -> bool {
+        t.deps.iter().all(|d| {
+            self.tasks
+                .get(d)
+                .is_some_and(|x| x.state == NtTaskState::Done)
+        })
+    }
+
+    /// 认领首个**就绪**排队任务（依赖未全完成者跳过但保留队首序；
+    /// ttl_rev 后过期）；无可认领 ⇒ `None`。无依赖任务行为与旧版一致。
     pub fn claim(&mut self, worker: &str, now_rev: u64, ttl_rev: u64) -> Option<String> {
-        let id = self.order.pop_front()?;
+        let pos = self.order.iter().position(|id| {
+            self.tasks
+                .get(id)
+                .is_some_and(|t| t.state == NtTaskState::Queued && self.deps_done(t))
+        })?;
+        let id = self.order.remove(pos).unwrap_or_default();
+        if id.is_empty() {
+            return None;
+        }
         if let Some(t) = self.tasks.get_mut(&id) {
             t.state = NtTaskState::Claimed;
             t.claimed_by = Some(worker.to_string());
@@ -128,7 +154,7 @@ impl super::nt_plugin::CrystalPlugin for NtTaskQueuePlugin {
         "reasoning"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["task_enqueue", "task_claim", "task_timeout"]
+        vec!["task_enqueue", "task_claim", "task_timeout", "task_deps"]
     }
     fn speculation_safe(&self) -> bool {
         false
@@ -167,5 +193,17 @@ mod tests {
         assert_eq!(q.timeout_tick(5), vec!["t1".to_string()]);
         assert_eq!(q.counts(), (1, 0, 0));
         assert_eq!(q.claim("w2", 5, 5), Some("t1".to_string()), "回队可重认领");
+    }
+
+    #[test]
+    fn test_deps_gate_claim_order() {
+        let mut q = NtTaskQueue::new();
+        q.enqueue("base");
+        q.enqueue_with_deps("top", &["base".to_string()]);
+        // top 在队首也不可认领（base 未完成），跳过取 base。
+        assert_eq!(q.claim("w", 0, 5), Some("base".to_string()));
+        assert_eq!(q.claim("w", 0, 5), None, "依赖未清，top 不可认领");
+        assert!(q.complete("base", "w"));
+        assert_eq!(q.claim("w", 1, 5), Some("top".to_string()));
     }
 }
