@@ -24,7 +24,13 @@
 #   存量走 baseline；--strict 只挡基线外新增（R-SCAN-3 门纪律）。
 #   ⛔ 绝不「为了让门变绿而调大 baseline」⇒ 见 N-1（拆掉的 5 个幻影门）。
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 2
+# ⛔ 2026-10-15 修：原来是 `cd "$(dirname "$0")/.."`（落到 plugins/），
+#    而扫描 ROOTS 是相对路径 `neotrix-core/src` + `crates` ⇒ 在任何调用方式下
+#    都找不到文件 ⇒ `scanned 0` 却 PASS（结构性哑绿：报 PASS 但不可能失败）。
+#    改为与 check-unwrap.sh 同款 `git rev-parse --show-toplevel`。
+if ! cd "$(git rev-parse --show-toplevel 2>/dev/null)"; then
+  cd "$(dirname "$0")/../.." || exit 2
+fi
 
 BASELINE="plugins/scripts/fake-signal-baseline.txt"
 STRICT=0
