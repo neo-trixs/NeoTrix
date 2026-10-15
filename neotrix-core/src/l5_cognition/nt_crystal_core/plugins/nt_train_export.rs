@@ -7,7 +7,7 @@
 //! - pretrain：`{"text": ...}`（全部记忆内容）
 //! - sft：`{"conversations": [...]}`（前提 → 结论，推理链转对话）
 //! - think：`{"conversations": [...]}`（`<think>` 推理痕迹 + 结论）
-//! - dpo：`{"chosen": ..., "rejected": ...}`（同域成功方案 vs 失败教训）
+//! - dpo：`{"prompt": ..., "chosen": ..., "rejected": ...}`（同任务成功方案 vs 失败教训；HF TRL DPO 可直接 ingest）
 //!
 //! 纯函数，无 IO 副作用（写盘由调用方 `write_jsonl` 显式触发）；
 //! 无 unwrap / expect / panic；无 `[]` 索引。
@@ -68,6 +68,7 @@ impl NtTrainExport {
                 ranked.push((
                     NtDialogueDistill::dpo_same_goal(sol, lesson),
                     serde_json::json!({
+                        "prompt": sol.problem,
                         "chosen": format!("{}: {} → {}", sol.problem, sol.approach, sol.result),
                         "rejected": format!("{}: {}", lesson.failure_description, lesson.takeaway),
                         "domain": sol.domain,
@@ -82,11 +83,13 @@ impl NtTrainExport {
         out
     }
 
-    /// DPO 增量行（结算期明细格式）：与 `dpo_lines` 同键（chosen/rejected/domain），
-    /// 但输入是已配好的三元组（`distill` 产出），不做二次匹配。
+    /// DPO 增量行（结算期明细格式）：与 `dpo_lines` 同键
+    /// （prompt/chosen/rejected/domain，HF TRL DPO 可直接 ingest），
+    /// 但输入是已配好的四元组（`distill` 产出），不做二次匹配。
     /// 用途：smelter 结算期增量落盘；全量导出走 `dpo_lines`（上下文更全）。
-    pub fn dpo_row(domain: &str, chosen: &str, rejected: &str) -> String {
+    pub fn dpo_row(domain: &str, chosen: &str, rejected: &str, prompt: &str) -> String {
         serde_json::json!({
+            "prompt": prompt,
             "chosen": chosen,
             "rejected": rejected,
             "domain": domain,
@@ -303,6 +306,21 @@ mod tests {
         let (mut core, _) = seeded();
         core.experience.failures.clear();
         assert!(NtTrainExport::dpo_lines(&core).is_empty());
+    }
+
+    #[test]
+    fn test_dpo_rows_carry_trl_prompt_key() {
+        // 飞轮最后一米：行必须带 prompt 键（HF TRL DPO 要 prompt/chosen/rejected），
+        // 否则产出接不上标准训练器。prompt 即成功侧 problem（与失败侧 goal 同源）。
+        let (core, _) = seeded();
+        for line in NtTrainExport::dpo_lines(&core) {
+            let v: serde_json::Value = serde_json::from_str(&line).expect("行必须是 JSON");
+            assert!(v.get("prompt").and_then(|x| x.as_str()).is_some(), "缺 prompt 键：{line}");
+            assert!(v.get("chosen").is_some() && v.get("rejected").is_some());
+        }
+        let row = NtTrainExport::dpo_row("pay", "chosen正文甲乙丙丁", "rejected正文甲乙丙丁", "目标问题甲乙");
+        let v: serde_json::Value = serde_json::from_str(&row).expect("行必须是 JSON");
+        assert_eq!(v.get("prompt").and_then(|x| x.as_str()), Some("目标问题甲乙"));
     }
 
     #[test]

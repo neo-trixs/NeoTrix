@@ -281,7 +281,8 @@ pub struct NtSmelterReport {
     /// 本轮新增 DPO 对明细（E4-D；跨轮去重后的增量，只含本轮首次出现的对；
     /// `dpo_pairs` 是总数口径，本字段是增量口径 —— 打点看总数，落盘用增量，
     /// 否则每轮全量 append 会写重复行）。
-    pub dpo_samples: Vec<(String, String, String)>,
+    /// 四元组末位 prompt：训练输入形状（HF TRL DPO 三键 prompt/chosen/rejected）。
+    pub dpo_samples: Vec<(String, String, String, String)>,
     /// 运行模式（autopilot Phase 1）：本轮是否在操作员显式 `--autopilot` 下跑。
     /// 只做 provenance（打点＋审计），不改变任何语义计数。
     pub autopilot: bool,
@@ -590,8 +591,8 @@ impl NtSmelter {
         );
         let dpo_pairs = dpo_all.len();
         let mut dpo_samples = Vec::new();
-        for (domain, chosen, rejected) in &dpo_all {
-            let k = reflux_key(&format!("{domain}\n{chosen}\n{rejected}"));
+        for (domain, chosen, rejected, prompt) in &dpo_all {
+            let k = reflux_key(&format!("{domain}\n{chosen}\n{rejected}\n{prompt}"));
             if self.seen_dpo.contains(&k) {
                 continue;
             }
@@ -599,7 +600,12 @@ impl NtSmelter {
                 self.seen_dpo.clear();
             }
             self.seen_dpo.insert(k);
-            dpo_samples.push((domain.clone(), chosen.clone(), rejected.clone()));
+            dpo_samples.push((
+                domain.clone(),
+                chosen.clone(),
+                rejected.clone(),
+                prompt.clone(),
+            ));
         }
 
         // 漂移：`1 - 平均融合置信`（全失败/空结论 → 漂移 1.0 → Q4，如实告警）。
@@ -961,7 +967,8 @@ mod tests {
             (
                 "pay".to_string(),
                 "调用网关幂等下单".to_string(),
-                "重复扣款导致资损事故".to_string()
+                "重复扣款导致资损事故".to_string(),
+                "支付接入".to_string()
             )
         );
         // 增量语义锁：同一 smelter 同一 core 再跑一轮 ⇒ 总数仍 1（口径不变），

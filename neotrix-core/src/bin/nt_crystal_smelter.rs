@@ -568,7 +568,7 @@ fn main() {
             let rows: Vec<String> = r
                 .dpo_samples
                 .iter()
-                .map(|(d, c, j)| NtTrainExport::dpo_row(d, c, j))
+                .map(|(d, c, j, p)| NtTrainExport::dpo_row(d, c, j, p))
                 .collect();
             match NtTrainExport::append_jsonl(
                 &neotrix::l5_cognition::nt_crystal_core::crystal_root().join("dpo_pairs.jsonl"),

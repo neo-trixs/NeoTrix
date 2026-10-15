@@ -885,7 +885,10 @@ impl NtDialogueDistill {
         !sol.problem.is_empty() && sol.problem == lesson.goal
     }
 
-    pub fn distill_dpo_pairs(core: &CrystalCore, cap: usize) -> Vec<(String, String, String)> {
+    pub fn distill_dpo_pairs(
+        core: &CrystalCore,
+        cap: usize,
+    ) -> Vec<(String, String, String, String)> {
         if cap == 0 {
             return Vec::new();
         }
@@ -893,7 +896,11 @@ impl NtDialogueDistill {
         // 背景：域粒度对子（如 math 成功 × rust 失败）对训练几乎无用 ——
         // DPO 要求 chosen/rejected 回答同一 prompt。同任务对排前面，
         // cap 截断时先保高价值对。
-        let mut ranked: Vec<(bool, (String, String, String))> = Vec::new();
+        //
+        // 四元组末位 prompt：即成功侧 `problem`（与失败侧 `goal` 同源）。
+        // 用途：训练输入形状（HF TRL DPO 要 prompt/chosen/rejected 三键；
+        // 此前三元组缺 prompt，产出接不上标准训练器 —— 飞轮断在最后一米）。
+        let mut ranked: Vec<(bool, (String, String, String, String))> = Vec::new();
         for sol in &core.experience.successes {
             for lesson in &core.experience.failures {
                 if !Self::dpo_eligible(sol, lesson) {
@@ -905,6 +912,7 @@ impl NtDialogueDistill {
                         sol.domain.trim().to_string(),
                         sol.approach.trim().to_string(),
                         lesson.failure_description.trim().to_string(),
+                        sol.problem.trim().to_string(),
                     ),
                 ));
             }
@@ -913,7 +921,7 @@ impl NtDialogueDistill {
             b.0.cmp(&a.0)
                 .then_with(|| a.1.0.cmp(&b.1.0).then_with(|| a.1.1.cmp(&b.1.1)))
         });
-        let mut out: Vec<(String, String, String)> =
+        let mut out: Vec<(String, String, String, String)> =
             ranked.into_iter().map(|(_, t)| t).collect();
         out.dedup();
         out.truncate(cap);
@@ -1559,7 +1567,7 @@ mod tests {
             "生产形失败 × 常量词表成功必须配出 DPO 对（写侧+词表已通）"
         );
         assert!(
-            pairs.iter().all(|(d, _, _)| d == NT_DIALOGUE_DOMAIN),
+            pairs.iter().all(|(d, _, _, _)| d == NT_DIALOGUE_DOMAIN),
             "配出的对必须同域"
         );
     }
