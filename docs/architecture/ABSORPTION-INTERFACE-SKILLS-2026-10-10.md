@@ -1,6 +1,6 @@
 # 吸收批次：jakubkrehel/skills（2026-10-10）
 
-- 源：https://github.com/jakubkrehel/skills（MIT，7.7k★，113 commits）
+- 源：https://github.com/jakubkrehel/skills （MIT，7.7k★，113 commits）
 - 方式：URL-only 熔炼；逐 SKILL.md 原文取数（raw 主路径），无克隆
 - 判定：**7 强化 : 0 新增**（六域已于 3.2k★ 期吸收，本轮只做 delta）
 

@@ -54,8 +54,8 @@
 
 | 常见说法 | 实测 |
 |---|---|
-| 「`macroquad` 是候选」 | 0.4.16（2026-07-30），**262 open issues**、**WebGL2-only**、**无 WebGPU 计划**、master 曾编译不过（[issue #1033](https://github.com/not-fl3/macroquad/issues/1033)）；社区实战复盘评「lightly maintained」（[Reddit 2025-12](https://www.reddit.com/r/rust_gamedev/comments/1pc9wyv/)） |
-| 「Phaser 底层是 Pixi」 | ❌ **错**。仅 Phaser 1/2 用 Pixi；**Phaser 3（2018）起自研渲染器**，Phaser 4（2026-04）整个重建（[作者本人回答](https://www.html5gamedevs.com/topic/34261-does-phaser-3-use-pixijs/)） |
+| 「`macroquad` 是候选」 | 0.4.16（2026-07-30），**262 open issues**、**WebGL2-only**、**无 WebGPU 计划**、master 曾编译不过（[issue #1033](https://github.com/not-fl3/macroquad/issues/1033) ）；社区实战复盘评「lightly maintained」（[Reddit 2025-12](https://www.reddit.com/r/rust_gamedev/comments/1pc9wyv/) ） |
+| 「Phaser 底层是 Pixi」 | ❌ **错**。仅 Phaser 1/2 用 Pixi；**Phaser 3（2018）起自研渲染器**，Phaser 4（2026-04）整个重建（[作者本人回答](https://www.html5gamedevs.com/topic/34261-does-phaser-3-use-pixijs/) ） |
 | 「Rust 侧从零引入传输层」 | ⛔ **`axum 0.8` + `features=["ws"]` 已在 `neotrix-core/Cargo.toml:178`**，且 `l1_action/nt_io/nt_io_web/server.rs:207` 已有能跑的 `ws_echo_handler` |
 
 另：`tokio-tungstenite 0.24` 已声明（`:171`）但 `src/` **零引用** ⇒ **死依赖**，要么接上要么移出。
@@ -64,26 +64,26 @@
 
 | 方案 | 2026 现状 | 结论 |
 |---|---|---|
-| **WebSocket + JSON** | axum `ws` 已就位 | ✅ **主力**。单客户端 1,000 msg/s 以内 `tokio::broadcast` 不是瓶颈（[axum-signal 实测](https://github.com/rdcm/axum-signal)） |
-| WebTransport | 2026-03-24 起全浏览器可用，但需 HTTPS；[Widely Available 预计 2028-09](https://web-features-explorer.github.io/web-features-explorer/features/webtransport/)（⛔ 该站已下线，2026-10-15 实测 404；引用保留为吸收时的事实记录） | ⛔ Baseline 未稳 |
+| **WebSocket + JSON** | axum `ws` 已就位 | ✅ **主力**。单客户端 1,000 msg/s 以内 `tokio::broadcast` 不是瓶颈（[axum-signal 实测](https://github.com/rdcm/axum-signal) ） |
+| WebTransport | 2026-03-24 起全浏览器可用，但需 HTTPS；[Widely Available 预计 2028-09](https://web-features-explorer.github.io/web-features-explorer/features/webtransport/) （⛔ 该站已下线，2026-10-15 实测 404；引用保留为吸收时的事实记录） | ⛔ Baseline 未稳 |
 | WebRTC data channel | 需信令 + 打洞 | ❌ 单机不值这个复杂度 |
 
 ⭐ **必须带单调 `rev`**：`broadcast::Sender::send` 在无接收者时**直接丢弃**
 ⇒ 丢帧后客户端无法自愈。且**必须先 `subscribe()` 再发快照**，顺序反了会漏帧
-（模式参考 [agent-of-empires 的 `?since=<seq>`](https://github.com/agent-of-empires/blob/main/src/server/acp_ws.rs)（⛔ 该路径已失效，2026-10-15 实测 404，仓库本身仍在；引用保留为吸收时的事实记录））。
+（模式参考 [agent-of-empires 的 `?since=<seq>`](https://github.com/agent-of-empires/blob/main/src/server/acp_ws.rs) （⛔ 该路径已失效，2026-10-15 实测 404，仓库本身仍在；引用保留为吸收时的事实记录））。
 
 ### 1.3 ⛔ 明确否掉的选项（附依据）
 
 - **Bevy / lightyear**：Bevy **官方维护者自己说** `bevy_ecs` 不适合 server-side
-  （[discussion #21820](https://github.com/bevyengine/bevy/discussions/21820)：「Warp/Tokio 更适合
+  （[discussion #21820](https://github.com/bevyengine/bevy/discussions/21820) ：「Warp/Tokio 更适合
   backend 而不是面向主线程」）。且 `NtGameEnv` 是 `Box<dyn>` + `&mut self` 的回合制模型，
   **引入 Bevy 等于重写游戏子系统**。
 - **任何 Rust 原生渲染后端**（macroquad / ggez / raylib-rs / Piston）：客户端已有浏览器，
   引入等于与「Rust 只做权威逻辑、不要 Rust 侧主循环」**天然冲突**。
 - **Phaser 用于卡牌/棋盘**：① Phaser 4 已 WebGL-only、Canvas 官方废弃
-  （[官方公告](https://phaser.io/news/2026/04/phaser-4-renderer-faster-cleaner-and-built-for-modern-games)）
+  （[官方公告](https://phaser.io/news/2026/04/phaser-4-renderer-faster-cleaner-and-built-for-modern-games) ）
   ② 渲染单元是 Phaser 专属 `RenderNode`，**灌不进**我们的 `Transform2D` 场景图
-  （[v4.0.0 notes](https://github.com/phaserjs/phaser/releases/tag/v4.0.0)）
+  （[v4.0.0 notes](https://github.com/phaserjs/phaser/releases/tag/v4.0.0) ）
   ③ 自带主循环 + 场景管理 + 物理，而这三样 Rust 侧**全有** ⇒ 两个循环打架
   ④ v4.0.0 才 2026-04-10，生态仍在震荡
   ⑤ 它的核心卖点（`SpriteGPULayer` 百万精灵）对我们**几十个实体**的客户端毫无价值。
@@ -97,7 +97,7 @@
 |---|---|---|
 | **卡牌/棋盘/点击**（炉石、杀戮尖塔、Cookie Clicker） | **React + DOM**，需要遮盖排序/粒子时升级 **[react-konva 19.3.0](https://www.npmjs.com/package/react-konva)** | 卡牌有大量文本/可访问性/hover/拖拽 ⇒ DOM 最省事。react-konva 周下载 **2,371,207**、维护至 2026-09，是三者中最健康 |
 | 2D 动作 | **Phaser 4.2** 或 **PixiJS 8.16** | [Phaser 4.2](https://phaser.io/news/2026/07/phaser-4-2-spine-renderer-mesh2d-stencil) 的 `SpriteGPULayer`/`TilemapGPULayer`/`Mesh2D`/`Stencil` 是大量动画的最优；PixiJS 走 WebGPU 一等公民 |
-| 3D | **three.js + R3F 9.6.1** | v10 仍是 alpha、drei 支持 **pending**（[官方 migration](https://r3f.docs.pmnd.rs/next/migration/v10)）⇒ **不要等 v10** |
+| 3D | **three.js + R3F 9.6.1** | v10 仍是 alpha、drei 支持 **pending**（[官方 migration](https://r3f.docs.pmnd.rs/next/migration/v10) ）⇒ **不要等 v10** |
 
 ### 1.5 ⭐ 观测体积实测（决定 schema 形态）
 
@@ -125,7 +125,7 @@ Rust 只送逻辑位置。这是 1,563 → 124 B 的核心原因。
    （GRPO self-play），**不要为了渲染把模型输入弄坏**
 
 具体 schema（2048 / 卡牌各一例）见
-[调研原始报告](https://github.com/muddassarsaleemiqbal/ludo-royale)（同架构项目）
+[调研原始报告](https://github.com/muddassarsaleemiqbal/ludo-royale) （同架构项目）
 与本窗口实测数字。
 
 ### 1.7 同架构可抄的开源项目

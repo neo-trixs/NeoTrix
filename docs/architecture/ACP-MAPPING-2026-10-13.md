@@ -1,7 +1,7 @@
 # ACP 映射表（H5.1）：Agent Client Protocol ↔ neobot 现有面
 
 > 状态：映射成文（2026-10-13），实现按 H5.2 最小闭环起步。
-> 依据：[ACP v2 overview](https://agentclientprotocol.com/protocol/v2/overview)（JSON-RPC 2.0；
+> 依据：[ACP v2 overview](https://agentclientprotocol.com/protocol/v2/overview) （JSON-RPC 2.0；
 > 方法/通知二分；本地 stdio 子进程形态；远端 HTTP/WS 为 WIP）。
 > 纪律：有对位的才列；无对位的写“缺”，不硬凑；未知扩展以下划线开头照抄上游律。
 
