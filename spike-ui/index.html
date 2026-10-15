@@ -2,65 +2,240 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>nt-spike-shell</title>
-<style>body{font-family:system-ui,sans-serif;margin:24px}li{margin:4px 0}.rej{color:#a00}</style>
+<title>neobot shell（U1）</title>
+<style>
+/* U1 壳样式：色值全部来自 nt-design-tokens（nt_color.rs），只用 :root 变量，
+   不许出现变量未收录的 hex（check-token-drift.py 门）：
+   GOLD_500 #D6AC58 / GOLD_700 #C2933F / CHAMPAGNE_300 #F0E3C4 /
+   CREAM_50 #FCFAF3 / INK_900 #262419 / DARK_* 深色档。 */
+:root{
+  --surface:#FCFAF3; --ink:#262419; --accent:#D6AC58; --accent-active:#C2933F;
+  --hairline:#F0E3C4; --hover:#F0E3C4;
+  --radius-panel:10px; --radius-btn:8px;
+  --space-2:8px; --space-4:16px; --space-6:24px;
+}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  margin:0;background:var(--surface);color:var(--ink);font-size:14px}
+#app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:1fr 28px;
+  height:100vh}
+#sidebar{border-right:1px solid var(--hairline);padding:var(--space-4);overflow-y:auto}
+#main{padding:var(--space-4);overflow-y:auto}
+#statusline{grid-column:1/3;border-top:1px solid var(--hairline);
+  padding:4px var(--space-4);font-size:12px;color:var(--ink);opacity:.75}
+button{font:inherit;background:#FCFAF3;border:1px solid var(--hairline);
+  border-radius:var(--radius-btn);padding:4px 10px;cursor:pointer;color:var(--ink)}
+button:hover{background:var(--hover)}
+button.primary{background:#262419;border-color:#262419;color:#FCFAF3}
+button.danger{color:var(--accent-active);border-color:var(--accent-active)}
+button:active{transform:scale(.98)}
+input,select{font:inherit;padding:6px 10px;border:1px solid var(--hairline);
+  border-radius:var(--radius-btn);background:#FCFAF3;color:var(--ink);width:100%}
+.card{border:1px solid var(--hairline);border-radius:var(--radius-panel);
+  padding:var(--space-4);margin-bottom:var(--space-4);background:#FCFAF3}
+.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;
+  border:1px solid var(--accent);color:var(--accent-active);margin-left:6px}
+.muted{opacity:.6;font-size:12px}
+.row{display:flex;gap:var(--space-2);align-items:center;margin:6px 0;flex-wrap:wrap}
+/* 命令面板：Cmd+K 唤起；每个动作带机器等价字幕（S1 doctrine 的 UI 落点）。 */
+#palette-backdrop{position:fixed;inset:0;background:rgba(38,36,25,.25);display:none}
+#palette-backdrop.open{display:block}
+#palette{position:fixed;top:12vh;left:50%;transform:translateX(-50%);width:min(560px,90vw);
+  background:#FCFAF3;border:1px solid var(--accent);border-radius:var(--radius-panel);
+  box-shadow:0 12px 40px rgba(38,36,25,.18);overflow:hidden}
+#palette-list{max-height:320px;overflow-y:auto}
+.palette-item{padding:8px 14px;cursor:pointer}
+.palette-item.active,.palette-item:hover{background:var(--hover)}
+.palette-item .cli{display:block;font-size:11px;opacity:.6;font-family:ui-monospace,monospace}
+.view{display:none}.view.active{display:block}
+pre.payload{background:var(--surface);border:1px solid var(--hairline);
+  border-radius:var(--radius-btn);padding:8px;font-size:12px;overflow-x:auto;max-height:160px}
+.finding{border-left:3px solid var(--accent);padding-left:10px;margin:8px 0}
+@media (prefers-color-scheme:dark){
+  :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
+    --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
+  .card,button,input,select,#palette{background:#242018;color:#F3EFE4}
+  pre.payload{background:#1B1813}
+}
+</style>
 </head>
 <body>
-<h1>nt-spike-shell（R4-0）</h1>
-<p><button id="ping">ping</button> <span id="pong"></span></p>
-<h2>装配面（get_surfaces）</h2>
-<ul id="surfaces"></ul>
-<h2>拒绝项</h2>
-<ul id="rejections" class="rej"></ul>
-<h2>最近任务（R4a 只读伴侣 · tasks_recent）</h2>
-<p id="tasks-note"></p>
-<ul id="tasks"></ul>
-<h2>步骤（task_steps，点击任务查看）</h2>
-<ul id="steps"></ul>
+<div id="app">
+  <nav id="sidebar" aria-label="侧栏">
+    <h3>neobot <span class="badge">U1</span></h3>
+    <div class="row"><button data-view="tasks">任务</button></div>
+    <div class="row"><button data-view="settings">设置</button></div>
+    <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
+    <div class="row"><button data-view="providers">端点</button></div>
+    <p class="muted">⌘K 命令面板 · 每个动作带机器等价</p>
+    <h4>装配面</h4>
+    <ul id="surfaces"></ul>
+    <h4>拒绝项</h4>
+    <ul id="rejections"></ul>
+  </nav>
+  <main id="main">
+    <section class="view active" id="view-tasks" aria-label="任务">
+      <h2>最近任务</h2><p id="tasks-note" class="muted"></p><ul id="tasks"></ul>
+      <h3>步骤</h3><ul id="steps"></ul>
+    </section>
+    <section class="view" id="view-settings" aria-label="设置">
+      <h2>设置快照（只读）</h2><div id="settings-box"></div>
+    </section>
+    <section class="view" id="view-approvals" aria-label="审批">
+      <h2>审批队列</h2><div id="approvals-box"></div>
+    </section>
+    <section class="view" id="view-providers" aria-label="端点">
+      <h2>模型端点</h2><div id="providers-box"></div>
+      <h3>新增 / 覆盖</h3>
+      <div class="row"><input id="pv-name" placeholder="name"></div>
+      <div class="row"><input id="pv-url" placeholder="base_url http(s)://"></div>
+      <div class="row"><input id="pv-key" placeholder="key_env（变量名，永不填值）"></div>
+      <div class="row"><input id="pv-model" placeholder="model"></div>
+      <div class="row"><button class="primary" id="pv-save">保存端点</button></div>
+      <p class="muted">只存变量名，不存密钥值（R4c-2 纪律）。</p>
+    </section>
+  </main>
+  <footer id="statusline"><span id="ping-out">shell 就绪</span></footer>
+</div>
+<div id="palette-backdrop"><div id="palette" role="dialog" aria-label="命令面板">
+  <div class="row" style="padding:8px 14px 0"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）"></div>
+  <div id="palette-list"></div>
+</div></div>
 <script>
+"use strict";
 const invoke = window.__TAURI__?.core?.invoke;
-async function load() {
-  if (!invoke) { document.body.insertAdjacentHTML('beforeend', '<p>非 Tauri 环境：静态预览 only</p>'); return; }
-  document.getElementById('ping').onclick = async () => {
-    document.getElementById('pong').textContent = await invoke('ping');
-  };
-  const asm = await invoke('get_surfaces');
-  const ul = document.getElementById('surfaces');
-  for (const s of asm.surfaces || []) {
-    const li = document.createElement('li');
-    li.textContent = `${s.kind} · ${s.id} · order=${s.order}`;
-    ul.appendChild(li);
+const $ = (id) => document.getElementById(id);
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+// S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
+// 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
+const ACTIONS = [
+  { label: "任务：刷新最近任务", cli: "neobot task list（读口 tasks_recent）", run: () => loadTasks() },
+  { label: "设置：刷新快照", cli: "只读投影（读口 settings_snapshot）", run: () => loadSettings() },
+  { label: "审批：刷新队列", cli: "读口 approvals_pending", run: () => loadApprovals() },
+  { label: "端点：刷新清单", cli: "读口 settings_snapshot.providers", run: () => loadSettings() },
+  { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
+  { label: "视图：任务", cli: "UI 视图切换（无状态变更）", run: () => showView("tasks") },
+  { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
+  { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
+  { label: "视图：端点", cli: "UI 视图切换（无状态变更）", run: () => showView("providers") },
+];
+function showView(name) {
+  for (const s of document.querySelectorAll(".view")) s.classList.toggle("active", s.id === "view-" + name);
+}
+// 命令面板（含 IME 双锁：合成中 Enter 不执行，D-UI-02 铁律）。
+function initPalette() {
+  const bd = $("palette-backdrop"), input = $("palette-input"), list = $("palette-list");
+  let items = ACTIONS, active = 0;
+  const toggle = (open) => { bd.classList.toggle("open", open); if (open) { input.value = ""; render(""); input.focus(); } };
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); toggle(!bd.classList.contains("open")); }
+    if (e.key === "Escape") toggle(false);
+  });
+  bd.addEventListener("click", (e) => { if (e.target === bd) toggle(false); });
+  function render(q) {
+    items = ACTIONS.filter((a) => (a.label + a.cli).toLowerCase().includes(q.toLowerCase()));
+    active = 0; list.replaceChildren();
+    for (const [i, a] of items.entries()) {
+      const d = document.createElement("div");
+      d.className = "palette-item" + (i === active ? " active" : "");
+      const t = document.createElement("div"); t.textContent = a.label; d.appendChild(t);
+      const c = document.createElement("span"); c.className = "cli"; c.textContent = a.cli; d.appendChild(c);
+      d.onclick = () => { toggle(false); a.run(); };
+      d.onmousemove = () => { active = i; refresh(); };
+      list.appendChild(d);
+    }
+    if (!items.length) list.appendChild(el("div", "无匹配动作"));
   }
-  const rj = document.getElementById('rejections');
-  for (const r of asm.rejections || []) {
-    const li = document.createElement('li');
-    li.textContent = `${r.id}: ${r.reason}`;
-    rj.appendChild(li);
+  function refresh() {
+    [...list.children].forEach((d, i) => d.classList.toggle("active", i === active));
   }
-  // R4a 只读伴侣：任务列表 + 点看步骤。全站只用 textContent（不拼接 HTML），
-  // 无任何输入控件能写库 —— “不可发言”是结构保证，不是文案保证。
-  const recent = await invoke('tasks_recent', { limit: 20 });
-  if (recent.note) document.getElementById('tasks-note').textContent = recent.note;
-  const tu = document.getElementById('tasks');
+  input.addEventListener("input", () => render(input.value));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, items.length - 1); refresh(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); refresh(); }
+    // IME 双锁：合成中（isComposing）或 keyCode 229 的 Enter 一律不执行。
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
+      if (items[active]) { toggle(false); items[active].run(); }
+    }
+  });
+}
+async function loadTasks() {
+  const recent = await invoke("tasks_recent", { limit: 20 });
+  $("tasks-note").textContent = recent.note || "";
+  const tu = $("tasks"); tu.replaceChildren();
   for (const t of recent.tasks || []) {
-    const li = document.createElement('li');
-    const btn = document.createElement('button');
-    btn.textContent = `${t.status} · ${t.title || t.id}`;
+    const li = el("li", "");
+    const btn = el("button", (t.status || "?") + " · " + (t.title || t.id));
     btn.onclick = async () => {
-      const detail = await invoke('task_steps', { task_id: t.id });
-      const su = document.getElementById('steps');
-      su.replaceChildren();
+      const detail = await invoke("task_steps", { task_id: t.id });
+      const su = $("steps"); su.replaceChildren();
       for (const s of detail.steps || []) {
-        const sli = document.createElement('li');
-        sli.textContent = `#${s.n} ${s.tool} ${s.ok ? 'ok' : 'FAIL'}: ${String(s.output).slice(0, 200)}`;
-        su.appendChild(sli);
+        su.appendChild(el("li", "#" + s.n + " " + s.tool + " " + (s.ok ? "ok" : "FAIL") + ": " + String(s.output).slice(0, 200)));
       }
     };
-    li.appendChild(btn);
-    tu.appendChild(li);
+    li.appendChild(btn); tu.appendChild(li);
   }
 }
-load();
+async function loadSettings() {
+  const snap = await invoke("settings_snapshot");
+  const box = $("settings-box"); box.replaceChildren();
+  for (const [k, v] of Object.entries(snap)) {
+    if (k === "providers") continue;
+    box.appendChild(el("p", k + ": " + JSON.stringify(v)));
+  }
+  const pb = $("providers-box"); pb.replaceChildren();
+  for (const p of snap.providers || []) {
+    const d = document.createElement("div"); d.className = "card";
+    d.appendChild(el("div", p.name + " · " + (p.enabled ? "启用" : "停用") + " · key " + (p.key_present ? "在位" : "缺失")));
+    d.appendChild(el("div", p.base_url + " · " + (p.model || "模型未定")));
+    const row = document.createElement("div"); row.className = "row";
+    const tgl = el("button", p.enabled ? "停用" : "启用");
+    tgl.onclick = async () => { await invoke("provider_set_enabled", { name: p.name, enabled: !p.enabled }); loadSettings(); };
+    const del = el("button", "删除"); del.className = "danger";
+    del.onclick = async () => { await invoke("provider_remove", { name: p.name }); loadSettings(); };
+    row.appendChild(tgl); row.appendChild(del); d.appendChild(row);
+    pb.appendChild(d);
+  }
+}
+async function loadApprovals() {
+  const res = await invoke("approvals_pending", { limit: 50 });
+  const box = $("approvals-box"); box.replaceChildren();
+  const items = res.findings || [];
+  $("approval-count").textContent = items.length ? String(items.length) : "";
+  if (!items.length) { box.appendChild(el("p", "队列为空（无待决 finding）。")); return; }
+  for (const f of items) {
+    const d = document.createElement("div"); d.className = "card finding";
+    d.appendChild(el("div", "[" + f.severity + "] " + f.finding_id + " · " + f.at));
+    const pre = document.createElement("pre"); pre.className = "payload"; pre.textContent = f.detail || "(无细节)";
+    d.appendChild(pre);
+    const row = document.createElement("div"); row.className = "row";
+    const ok = el("button", "单次批准"); ok.className = "primary";
+    ok.onclick = async () => { await invoke("approve_finding", { findingId: f.finding_id }); loadApprovals(); };
+    const no = el("button", "拒绝"); no.className = "danger";
+    no.onclick = async () => { await invoke("deny_finding", { findingId: f.finding_id }); loadApprovals(); };
+    row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    box.appendChild(d);
+  }
+}
+async function boot() {
+  document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+  $("pv-save").onclick = async () => {
+    await invoke("provider_save", {
+      name: $("pv-name").value, baseUrl: $("pv-url").value,
+      keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: true,
+    });
+    loadSettings();
+  };
+  initPalette();
+  if (!invoke) { $("ping-out").textContent = "非 Tauri 环境：静态预览 only"; return; }
+  const asm = await invoke("get_surfaces");
+  const ul = $("surfaces");
+  for (const s of asm.surfaces || []) ul.appendChild(el("li", s.kind + " · " + s.id));
+  const rj = $("rejections");
+  for (const r of asm.rejections || []) rj.appendChild(el("li", r.id + ": " + JSON.stringify(r.reason)));
+  await loadTasks(); await loadSettings(); await loadApprovals();
+}
+boot();
 </script>
 </body>
 </html>
