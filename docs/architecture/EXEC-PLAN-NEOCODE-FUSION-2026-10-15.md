@@ -173,6 +173,11 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B11 | 输入簇（input/held/gate/esc/undo/focus/keymap/complete/mouse 意图） | 真 TTY 输入环＋覆盖层栈＋选择器（L8/L10–L13/L18） | `nt_dialogue_tui.rs` 链＋`nt_tui_app.rs` 输入环 | 证据门进真输入环（首任务）；`?` 帮助覆盖层；改键持久接线 |
 | W3-B12 | 计量簇（status/notify/toolcard/markdown） | TUI 实录区＋底栏（ctx/TPS/tool 卡/Markdown 投影） | `nt_tui_app.rs` 实录/底栏 | 长会话 O(可见窗)抽查；纯散文透传断言 |
 | W3-B13 | 图像簇＋sessions/sidepanel/launchpad/picker renderer | 预览卡/缩略图/会话屏/分栏/落地页/选择器渲染（I3/I4/L1 屏/L6 分栏/F9 渲染） | `nt_tui_app.rs` 链 | Kitty/Sixel 真机＋文本回退双验（TTY 矩阵落盘） |
+
+并行执行注记（2026-10-15 三流齐发后实测）：
+- C 流（计量头）已撤：他窗 WIP（`nt_tui_app.rs` 未提交 354+/9-）**复用** rules（`context_bar/tps_line/ContextReadout/TpsLevel/TpsRange/tps_sparkline` 均有调用点，`grep` 实证）—— 单主成立，无重复。我方不另写，只待其落盘后跑验证。
+- A 流（bin 链）注意：`nt_neocode.rs` 现有 150+ 未提交改动且 20min 内有 mtime，他窗疑似同文件活跃 —— A 回执时重点核对 `--only` 归属（`git log -S`），夹带即回滚重提。
+- B 流（dialogue_tui 链）：`nt_dialogue_tui.rs` 543+ 未提交，B 自查称全系其 hunk；回执时同上核对。
 | W3-B14 | `can_act` 执行强制（安全相关） | 写路径门控（现仅展示矩阵） | 待 D10 裁决三站点后定点 | D10 先行；本项不等（强制点未定前不硬拦，避免误杀良性命令） |
 
 E5b 核查 note：`Config SetPreset`＋`preset_label_for`（run/exec preamble 展示）疑似部分在位 —— 翻状态前先读 `SetPreset` 执行体＋`preset_label_for` 调用点，确认"展示"还是"强制"（展示≠接线）。
