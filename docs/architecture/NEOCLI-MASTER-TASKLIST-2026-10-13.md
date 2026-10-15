@@ -114,8 +114,8 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 
 | # | 任务 | 状态 | 证据／解阻 |
 |---|---|---|---|
-| E2 | compact 规划层 | ✅ DONE（lib） | `nt_neocode_compact.rs`，10 测试绿；bin 子命令未建（见 E2b） |
-| E2b | `compact` bin 子命令 | ▶️ PLANNED | 需树绿验 bin；纯接线（规划层已备） |
+| E2 | compact 规划层 | ✅ DONE（lib＋bin 规划态） | `nt_neocode_compact.rs` 10 测试绿；bin `Compact` 已建（规划态，执行器待设计，见 E2b） |
+| E2b | `compact` bin 子命令 | ✅ DONE（规划态） | `Compact` 子命令接 `plan_compact` 三分支（`nt_neocode.rs:224-243,1297-1314`）；执行器待设计（输出已明示） |
 | E3 | `exec` 委派 | ✅ DONE | 真机委派＋退出码透传验证，已提交 |
 | E5 | permission 规则层 | ✅ DONE | `nt_neocode_permission.rs`，15 测试绿 |
 | E5b | permission bin 接线 | ▶️ PLANNED | 需树绿验 bin；需 E8 配置层先行（防死开关） |

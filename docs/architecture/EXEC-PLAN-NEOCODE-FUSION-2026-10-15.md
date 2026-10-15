@@ -152,3 +152,27 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 - L15 意图路由需 crossterm 类型，放纯 crate 即跨域错位 → 归 W3（tui_app 链）。
 - 他窗真源文档漂移（已修，见下条）：`NEOCLI-MASTER-TASKLIST-2026-10-13.md` 的 `nt-neocli-rules/nt_neocli_*` 路径随改名失效（`d538588fe`）——2026-10-15 已批量校准＋附 §6（N3/N2 状态同步更新）。
 - bin 门 2026-10-15 复核绿：`cargo test -p neotrix --bin neocode` **28 passed / 0 failed**（旧"19"系他窗新增测试致差；含 `doctor_never_fails_closed_loop`，佐证 N3 四维在位）。W3 门开（bin 绿＋三文件内容干净），TTY 真机位仍待架。
+
+## §6 W3 接线 backlog（2026-10-15 代码审计派生；消费矩阵全仓实测）
+
+> 审计基线：全仓唯一消费者＝`neotrix-core/src/bin/nt_neocode.rs`（14 子命令：Run/MigrateList/Migrate/Status/Live/Reassemble/Rea/Exec/Compact/Config/Session/Show/Delete/SetPreset）；`nt_tui_app`/`nt_dialogue_tui` **零消费** rules crate；`can_act` 仅 doctor 展示矩阵（`nt_neocode.rs:1746-1748`），无执行强制。
+> 排序律：bin 链按"小→大"（CX-X2/E5b 核查 → B2/B8 旗与 enforcement），TUI 链按"输入→渲染"（证据门进真输入环优先，其次计量头，再分栏/预览）。
+
+| # | 模块 | 消费者 | 触达文件 | 验收 |
+|---|---|---|---|---|
+| W3-B1 | E2b 收尾 | —（规划态已在位，执行器 U5 他处） | — | MASTER 已翻 ✅，无动作 |
+| W3-B2 | `evaluate`/`Policy`＋`AskScope` | `exec`/`run` 门控＋config 规则表（新 `[rules]` 节，deny/ask/allow 三表） | `nt_neocode.rs`（门控点）＋`nt_neocode_config.rs`（表解析） | 被拒命令非零退出＋原因行；既有放行流全绿 |
+| W3-B3 | `DoomWatch` | TUI drive 环（有状态处；一次性 bin 不计数 —— 跨调用无记忆，硬接即错位） | `nt_tui_app.rs` drive | 同工具×3 中断提示专测（集成级，mock engine） |
+| W3-B4 | `resolve_primary` | N2-loader 侧＋未来 `/skills` picker（L10） | 待定（先定 N2-loader 结论，D10 联动） | 不先定宿主不动码 |
+| W3-B5 | `filter_sessions/sort/enterable` | `Session/Show/Delete` 子命令（现实现先读码再定是否迁移） | `nt_neocode.rs` Session 系 | 先读码笔记，无笔记不动码 |
+| W3-B6 | `resolve/valid_theme_name` | 未来 `theme` 子命令或 TUI settings（现无消费者，排队） | 待定 | 不为无消费者建子命令（R-P79 反向：无消费不建） |
+| W3-B7 | `managed_hooks_only_effective` | config 加载路（requirements 侧概念先设计） | `nt_neocode_config.rs`＋调用方 | 设计先行（requirements 文件形态未定） |
+| W3-B8 | `Sandbox/ApprovalPolicy`＋`preset_for` | `run/exec --sandbox/-s --ask-for-approval/-a`（CX-X2 同束）＋`preset_label_for` 扩展 | `nt_neocode.rs`（flags＋preamble） | `--sandbox workspace-write` 透传串断言（E3 同律） |
+| W3-B9 | `AskScope::Session`＋`visible_tools` | 审批浮层（会话级 always）＋Task 描述组装 | `nt_dialogue_tui.rs`＋未来 Task 面 | 描述快照 diff（D7 helper 已备） |
+| W3-B10 | hooks 全表＋hook_run 超时表 | hooks 引擎（不存在 —— 派生/HTTP/MCP 执行面需运行时，W4/设计） | — | 表就绪；引擎不等本窗（仍 deferred） |
+| W3-B11 | 输入簇（input/held/gate/esc/undo/focus/keymap/complete/mouse 意图） | 真 TTY 输入环＋覆盖层栈＋选择器（L8/L10–L13/L18） | `nt_dialogue_tui.rs` 链＋`nt_tui_app.rs` 输入环 | 证据门进真输入环（首任务）；`?` 帮助覆盖层；改键持久接线 |
+| W3-B12 | 计量簇（status/notify/toolcard/markdown） | TUI 实录区＋底栏（ctx/TPS/tool 卡/Markdown 投影） | `nt_tui_app.rs` 实录/底栏 | 长会话 O(可见窗)抽查；纯散文透传断言 |
+| W3-B13 | 图像簇＋sessions/sidepanel/launchpad/picker renderer | 预览卡/缩略图/会话屏/分栏/落地页/选择器渲染（I3/I4/L1 屏/L6 分栏/F9 渲染） | `nt_tui_app.rs` 链 | Kitty/Sixel 真机＋文本回退双验（TTY 矩阵落盘） |
+| W3-B14 | `can_act` 执行强制（安全相关） | 写路径门控（现仅展示矩阵） | 待 D10 裁决三站点后定点 | D10 先行；本项不等（强制点未定前不硬拦，避免误杀良性命令） |
+
+E5b 核查 note：`Config SetPreset`＋`preset_label_for`（run/exec preamble 展示）疑似部分在位 —— 翻状态前先读 `SetPreset` 执行体＋`preset_label_for` 调用点，确认"展示"还是"强制"（展示≠接线）。
