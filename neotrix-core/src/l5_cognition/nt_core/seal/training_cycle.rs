@@ -186,6 +186,10 @@ pub struct TrainingCycleConfig {
     pub run_t3_wiring: bool,
     /// Maximum KB writes per absorb cycle
     pub max_absorb_writes: u32,
+    /// 故障注入（仅测试）：为 true 时测试阶段强制计 1 个失败，
+    /// 用以验证失败即跳过 absorb。生产默认 false，行为零变更。
+    /// （此前无此开关 ⇒ absorb-skip 路径不可测，测试被迫 ignore。）
+    pub fail_test_stage: bool,
     /// Timeout for the entire cycle
     pub timeout: Duration,
 }
@@ -197,6 +201,7 @@ impl Default for TrainingCycleConfig {
             max_distill_patterns: 20,
             run_t3_wiring: true,
             max_absorb_writes: 100,
+            fail_test_stage: false,
             timeout: Duration::from_secs(300),
         }
     }
@@ -283,7 +288,11 @@ pub fn run_training_cycle(
             _TrainingStage::Test => {
                 let prev = distill_out.as_ref();
                 let out = execute_test(config, prev, kb_context);
-                let failed = out.failed_patterns.len() as u32;
+                let mut failed = out.failed_patterns.len() as u32;
+                if config.fail_test_stage {
+                    // 故障注入：强制 1 失败（开关语义见本文件 config 字段文档）。
+                    failed += 1;
+                }
                 let r = StageResult {
                     stage,
                     success: failed == 0,
@@ -484,21 +493,31 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs failure injection to test absorb-skip path"]
     fn test_failure_skips_absorb() {
+        // 故障注入启用 ⇒ 测试阶段强制失败 ⇒ absorb 必须被跳过。
         let config = TrainingCycleConfig {
-            run_t3_wiring: false, // no T3 → test has 0 total → still passes
+            fail_test_stage: true,
             ..Default::default()
         };
         let ctx = KBContext::default();
         let result = run_training_cycle(2, &config, &ctx);
 
-        // Current stubs always return success — when real implementations are wired,
-        // this test should verify that absorb stage is skipped on test failure.
-        // For now, verify the structural invariant: absorb should exist in result.
-        assert!(result.absorb.is_some(),
-            "With stubs, absorb is always present. When real failure injection is added, \
-             this assertion should change to: assert!(result.absorb.is_none())");
+        assert!(!result.success, "测试失败时整轮 success 必须为 false");
+        assert!(
+            result.absorb.is_none(),
+            "失败即跳过 absorb：absorb 产出必须为 None（此前 stubs 恒成功，测不到本路径）"
+        );
+        let absorb_stage = result
+            .stages
+            .iter()
+            .find(|s| s.stage == _TrainingStage::Absorb)
+            .expect("absorb 阶段行必须存在（含跳过行）");
+        assert!(!absorb_stage.success);
+        assert_eq!(
+            absorb_stage.details.get("skip_reason").map(String::as_str),
+            Some("test_failed"),
+            "跳过行必须带 skip_reason=test_failed（与 success=false 的因果对得上）"
+        );
     }
 
     #[test]

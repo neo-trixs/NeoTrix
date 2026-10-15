@@ -168,6 +168,71 @@ impl MoltScan {
     }
 }
 
+/// 蜕皮执行面（P1 缺口关闭）：按已批准 id 真删弱条目。
+///
+/// 为什么此前只有 dry-run：`MoltScan` 只报不删是纪律（删除是调用方裁决），
+/// 但"调用方"从不存在 ⇒ 弱记忆只增不减。本结构即缺失的调用方抽象 ——
+/// **纯函数**：调用方传已批准的候选子集，本函数只删这些，其余不动。
+///
+/// 三条 fail-closed 护栏（删错比不删贵一个数量级）：
+/// 1. 空批准集 ⇒ no-op（不删任何东西，不报错）；
+/// 2. 单次删除上限 `NT_MOLT_APPLY_CAP`（默认 32）：超限整批拒绝（不删一半留一半，
+///    部分执行比全拒绝更难审计）；
+/// 3. 按**值 id** 匹配删除（episodes 按 `ep.id`，theories 按 `t.id`），不按 map 键 ——
+///    键/id 偏斜时按错键会删错条目（`knowledge.rs` 有非 id 键的插入路径）。
+#[derive(Debug, Clone, Default)]
+pub struct MoltApplyReport {
+    pub removed_episodes: usize,
+    pub removed_theories: usize,
+    pub kept_candidates: usize,
+}
+
+/// 单次执行上限（防 floor 误配成 1.0 时一键清空；超限整批拒绝）。
+pub const NT_MOLT_APPLY_CAP: usize = 32;
+
+pub struct MoltApply;
+
+impl MoltApply {
+    pub fn apply(
+        episodes: &mut Vec<Episode>,
+        theories: &mut HashMap<String, Theory>,
+        approved: &[MoltCandidate],
+    ) -> MoltApplyReport {
+        if approved.is_empty() {
+            return MoltApplyReport::default();
+        }
+        if approved.len() > NT_MOLT_APPLY_CAP {
+            return MoltApplyReport {
+                kept_candidates: approved.len(),
+                ..MoltApplyReport::default()
+            };
+        }
+        let mut ep_ids = HashSet::new();
+        let mut th_ids = HashSet::new();
+        for c in approved {
+            match c.kind {
+                MoltKind::Episode => {
+                    ep_ids.insert(c.id.clone());
+                }
+                MoltKind::Theory => {
+                    th_ids.insert(c.id.clone());
+                }
+            }
+        }
+        let ep_before = episodes.len();
+        episodes.retain(|ep| !ep_ids.contains(&ep.id));
+        let removed_episodes = ep_before - episodes.len();
+        let th_before = theories.len();
+        theories.retain(|_, t| !th_ids.contains(&t.id));
+        let removed_theories = th_before - theories.len();
+        MoltApplyReport {
+            removed_episodes,
+            removed_theories,
+            kept_candidates: approved.len() - removed_episodes - removed_theories,
+        }
+    }
+}
+
 /// 新生裁决。
 #[derive(Debug, Clone)]
 pub enum NewbornVerdict {
@@ -299,6 +364,71 @@ mod tests {
             neo_trix_mapping: String::new(),
             confidence: c,
         }
+    }
+
+    fn cand(kind: MoltKind, id: &str) -> MoltCandidate {
+        MoltCandidate {
+            kind,
+            id: id.to_string(),
+            label: String::new(),
+            score: 0.0,
+            level: QuantLevel::Q0,
+            reason: String::new(),
+        }
+    }
+
+    #[test]
+    fn test_molt_apply_removes_only_approved() {
+        // 只删批准的：E-weak/T-weak 被批 ⇒ 删；E-good/T-good 未批 ⇒ 留。
+        let mut eps = vec![ep("E-weak", 0.1), ep("E-good", 0.9)];
+        let mut ths = HashMap::from([
+            ("T-weak".to_string(), th("T-weak", 0.1)),
+            ("T-good".to_string(), th("T-good", 0.9)),
+        ]);
+        let r = MoltApply::apply(
+            &mut eps,
+            &mut ths,
+            &[cand(MoltKind::Episode, "E-weak"), cand(MoltKind::Theory, "T-weak")],
+        );
+        assert_eq!(r.removed_episodes, 1);
+        assert_eq!(r.removed_theories, 1);
+        assert_eq!(r.kept_candidates, 0);
+        assert_eq!(eps.len(), 1);
+        assert_eq!(eps[0].id, "E-good");
+        assert_eq!(ths.len(), 1);
+        assert!(ths.values().all(|t| t.id == "T-good"));
+    }
+
+    #[test]
+    fn test_molt_apply_empty_is_noop_and_over_cap_refuses_whole_batch() {
+        // 空批准 ⇒ no-op（连计数都不动，不报错）。
+        let mut eps = vec![ep("E-1", 0.0)];
+        let mut ths = HashMap::new();
+        let r = MoltApply::apply(&mut eps, &mut ths, &[]);
+        assert_eq!(r.removed_episodes, 0);
+        assert_eq!(r.removed_theories, 0);
+        assert_eq!(eps.len(), 1);
+
+        // 超限 ⇒ 整批拒绝（不删一半留一半：部分执行不可审计）。
+        // 33 个批准（cap 32）⇒ 一个都不删，kept 全记。
+        let many: Vec<MoltCandidate> = (0..NT_MOLT_APPLY_CAP + 1)
+            .map(|i| cand(MoltKind::Episode, &format!("E-{i}")))
+            .collect();
+        let r2 = MoltApply::apply(&mut eps, &mut ths, &many);
+        assert_eq!(r2.removed_episodes, 0);
+        assert_eq!(r2.kept_candidates, NT_MOLT_APPLY_CAP + 1);
+        assert_eq!(eps.len(), 1);
+    }
+
+    #[test]
+    fn test_molt_apply_stale_ids_count_as_kept() {
+        // 批准了不存在的 id ⇒ 不删东西，但 kept 记下（调用方可观测到"批了个空"）。
+        let mut eps = vec![ep("E-1", 0.9)];
+        let mut ths = HashMap::new();
+        let r = MoltApply::apply(&mut eps, &mut ths, &[cand(MoltKind::Episode, "E-gone")]);
+        assert_eq!(r.removed_episodes, 0);
+        assert_eq!(r.kept_candidates, 1);
+        assert_eq!(eps.len(), 1);
     }
 
     #[test]

@@ -52,13 +52,19 @@ struct Args {
     verify: bool,
     /// 单次编译超时秒数（E3-P3）。
     verify_timeout_secs: u64,
+    /// 蜕皮执行（P1 缺口关闭）：true 时把 dry-run 候选里最弱的前 N 个真删。
+    /// 默认关（行为零变更：只报不删）。N 由 molt_max 给。
+    molt_apply: bool,
+    /// 单轮执行上限（1..=32，缺省 8；内核侧另有 32 硬顶，双保险）。
+    molt_max: usize,
 }
 
 fn usage() -> &'static str {
-    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F] [--verify] [--verify-timeout-secs N]\n\
+    "用法: nt-crystal-smelter [--model provider/model] [--batch N] [--cycles N] [--interval-secs N] [--max-rounds N] [--timeout-secs N] [--molt-floor F] [--verify] [--verify-timeout-secs N] [--molt-apply] [--molt-max N]\n\
      --batch 缺省 4（1..=32）；--cycles 缺省 1，0=无限（Ctrl-C 停）；--interval-secs 缺省 30；\n\
      --max-rounds 缺省 3；--molt-floor 缺省 0.30（dry-run 只报不删）。\n\
-     --verify 开代码校验（白名单 rust/python，只查语法/类型不执行；默认关）。"
+     --verify 开代码校验（白名单 rust/python，只查语法/类型不执行；默认关）。\n\
+     --molt-apply 把最弱的前 --molt-max（缺省 8）个候选真删（默认关；删前先打 dry-run 数）。"
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
@@ -71,6 +77,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut molt_floor = 0.3f64;
     let mut verify = false;
     let mut verify_timeout_secs = 30u64;
+    let mut molt_apply = false;
+    let mut molt_max = 8usize;
     let mut i = 1;
     while i < argv.len() {
         match argv[i].as_str() {
@@ -136,6 +144,18 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
                     .map_err(|_| "--molt-floor 不是数字".to_string())?
                     .clamp(0.0, 1.0);
             }
+            "--molt-apply" => {
+                molt_apply = true;
+            }
+            "--molt-max" => {
+                i += 1;
+                molt_max = argv
+                    .get(i)
+                    .ok_or_else(|| "--molt-max 缺参数".to_string())?
+                    .parse::<usize>()
+                    .map_err(|_| "--molt-max 不是数字".to_string())?
+                    .clamp(1, 32);
+            }
             "--verify" => {
                 verify = true;
             }
@@ -167,6 +187,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         molt_floor,
         verify,
         verify_timeout_secs,
+        molt_apply,
+        molt_max,
     })
 }
 
@@ -483,6 +505,34 @@ fn main() {
             r.dpo_pairs,
             if r.idle { " 空转" } else { "" },
         );
+        // 蜕皮执行（P1 缺口关闭）：--molt-apply 开时，把 dry-run 候选里
+        // 最弱的前 molt_max 个真删。默认关（行为零变更）。
+        // 批准语义 = 操作员显式传 flag（无人值守也必须显式开，不存在"默认删"）。
+        // 删后落盘（persist 在后），删前打 dry-run 数以便审计。
+        if args.molt_apply {
+            use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::{
+                MoltApply, MoltScan,
+            };
+            let cands = MoltScan::scan(
+                &core.experience.episodes,
+                &core.knowledge.theories,
+                args.molt_floor,
+            );
+            let n = cands.len().min(args.molt_max);
+            let rep = MoltApply::apply(
+                &mut core.experience.episodes,
+                &mut core.knowledge.theories,
+                &cands[..n],
+            );
+            println!(
+                "蜕皮执行：候选{} 批准{} 删Episode{} 删Theory{} 未命中{}。",
+                cands.len(),
+                n,
+                rep.removed_episodes,
+                rep.removed_theories,
+                rep.kept_candidates
+            );
+        }
         match NtInnerLoop::persist(&core) {
             Ok(()) => println!("晶体记忆已落盘。"),
             Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
@@ -568,6 +618,9 @@ mod tests {
             "4",
             "--molt-floor",
             "0.5",
+            "--molt-apply",
+            "--molt-max",
+            "3",
         ]))
         .unwrap();
         assert_eq!(a.batch, 2);
@@ -575,6 +628,19 @@ mod tests {
         assert_eq!(a.interval_secs, 7);
         assert_eq!(a.max_rounds, 4);
         assert!((a.molt_floor - 0.5).abs() < f64::EPSILON);
+        assert!(a.molt_apply);
+        assert_eq!(a.molt_max, 3);
+    }
+
+    #[test]
+    fn test_parse_molt_defaults_off() {
+        // 默认关：不传 flag ⇒ 不删任何东西（行为零变更锁）。
+        let a = parse_args(&argv_of(&[])).unwrap();
+        assert!(!a.molt_apply);
+        assert_eq!(a.molt_max, 8);
+        // 越界钳制（双保险：bin 侧 1..=32，内核侧 32 硬顶）。
+        let b = parse_args(&argv_of(&["--molt-max", "999"])).unwrap();
+        assert_eq!(b.molt_max, 32);
     }
 
     #[test]
