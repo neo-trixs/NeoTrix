@@ -101,6 +101,49 @@ pub fn valid_theme_name(name: &str) -> bool {
     !t.is_empty() && !t.contains('/') && !t.contains('\\') && !t.contains("..")
 }
 
+// ============================================================================
+// OSC 11 回复解析＋明暗判定（P-OSC11 纯部）
+// ============================================================================
+
+/// 解析 OSC 11 回复：`ESC ] 11 ; rgb:RRRR/GGGG/BBBB (ST|BEL)` → `(r,g,b)`。
+///
+/// termbg 同律：查不到就超时回退（超时是执行面的事，本函数只认形状）。
+/// 每通道接受 1–4 位十六进制（右移归一到 8 位）；形不对 ⇒ `None`。
+/// 前导 `ESC ] 11 ;` 与尾部终结符由调用方剥离 —— 本函数只解析 `rgb:…` 体
+/// （调用方在不同读取路径下终结符可能是 ST 也可能是 BEL，分开测比分开错）。
+pub fn parse_osc11_body(body: &str) -> Option<(u8, u8, u8)> {
+    let hex = body.trim().strip_prefix("rgb:")?;
+    let mut parts = hex.split('/');
+    let (r, g, b) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((scale_hex(r)?, scale_hex(g)?, scale_hex(b)?))
+}
+
+/// 1–4 位十六进制归一到 8 位（`f`→255，`ff`→255，`ffff`→255，`7f7f`→127）。
+fn scale_hex(h: &str) -> Option<u8> {
+    if h.is_empty() || h.len() > 4 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    // 归一取高 8 位（1 位展宽：0xF→0xFF；3/4 位右移对齐）
+    Some(match h.len() {
+        1 => (v * 17) as u8,
+        2 => v as u8,
+        3 => (v >> 4) as u8,
+        _ => (v >> 8) as u8, // len==4（>4 上已拒）
+    })
+}
+
+/// 明暗判定（termbg 同律：转 YCbCr 取 Y，Y＞0.5 为亮 ⇒ 不暗）。
+///
+/// `true`＝暗（用 dark 系），`false`＝亮。边界 Y＝0.5 归亮侧（`>` 非 `>=`）。
+pub fn rgb_is_dark(r: u8, g: u8, b: u8) -> bool {
+    let y = (0.299 * r as f64 + 0.587 * g as f64 + 0.114 * b as f64) / 255.0;
+    !(y > 0.5)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,5 +209,48 @@ mod tests {
         assert!(!valid_theme_name("a/b"));
         assert!(!valid_theme_name("a\\b"));
         assert!(!valid_theme_name(".."));
+    }
+
+    // ── OSC 11（P-OSC11） ───────────────────────────────────────────────
+
+    #[test]
+    fn osc11_body_parses_all_widths() {
+        assert_eq!(parse_osc11_body("rgb:ffff/ffff/ffff"), Some((255, 255, 255)));
+        assert_eq!(parse_osc11_body("rgb:0/0/0"), Some((0, 0, 0)));
+        assert_eq!(parse_osc11_body("rgb:f/f/f"), Some((255, 255, 255)));
+        assert_eq!(parse_osc11_body("rgb:ff/ff/ff"), Some((255, 255, 255)));
+        assert_eq!(parse_osc11_body("rgb:7f7f/7f7f/7f7f"), Some((127, 127, 127)));
+        assert_eq!(parse_osc11_body("  rgb:10/20/30  "), Some((0x10, 0x20, 0x30)));
+        // 形不对 ⇒ None（调用方回退，不猜）
+        assert_eq!(parse_osc11_body("rgb:ff/ff"), None);
+        assert_eq!(parse_osc11_body("rgb:ff/ff/ff/00"), None);
+        assert_eq!(parse_osc11_body("rgb:gg/gg/gg"), None);
+        assert_eq!(parse_osc11_body("rgb:fffff/0/0"), None, "5 位拒收");
+        assert_eq!(parse_osc11_body("red"), None);
+        assert_eq!(parse_osc11_body(""), None);
+    }
+
+    #[test]
+    fn luminance_threshold_matches_termbg() {
+        // ★ Y＞0.5 为亮（变异探针：阈值漂移即红；注：u8 输入下 Y 恒不恰等 0.5，
+        // 故不等式方向本身不可探 —— 探的是阈值，不是方向）
+        assert!(rgb_is_dark(0, 0, 0));
+        assert!(!rgb_is_dark(255, 255, 255));
+        assert!(rgb_is_dark(127, 127, 127), "Y=0.498 暗侧");
+        assert!(!rgb_is_dark(128, 128, 128), "Y=0.502 亮侧");
+        assert!(rgb_is_dark(0, 0, 139), "深蓝暗"); // Y≈0.06
+        assert!(!rgb_is_dark(255, 255, 0), "亮黄亮"); // Y≈0.93
+    }
+
+    #[test]
+    fn osc11_roundtrip_into_resolve() {
+        // 解析→判定→主题选择 全链（纯部闭环）
+        let (r, g, b) = parse_osc11_body("rgb:1010/2020/3030").expect("parse");
+        let dark = rgb_is_dark(r, g, b);
+        assert!(dark, "深色终端");
+        assert_eq!(
+            resolve(Some("auto"), None, Some(dark)),
+            (ThemeBase::Dark, ThemeSource::Env)
+        );
     }
 }

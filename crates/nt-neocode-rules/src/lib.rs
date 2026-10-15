@@ -162,7 +162,9 @@ pub use nt_neocode_retention::{
 pub use nt_neocode_instructions::{
     assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
 };
-pub use nt_neocode_theme::{resolve, valid_theme_name, ThemeBase, ThemeSource};
+pub use nt_neocode_theme::{
+    parse_osc11_body, resolve, rgb_is_dark, valid_theme_name, ThemeBase, ThemeSource,
+};
 
 // ── 会话簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
