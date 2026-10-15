@@ -3,6 +3,20 @@
 > W3 出口门：逐项贴命令输出，不接受口头打勾。本文件是空表 —— 填一项，贴一段输出。
 > 状态图例：⬜ 未验 · ✅ 通过（贴输出）· ❌ 失败（贴输出＋issue 链）。
 
+## T0 终端分级（2026-10-15 拼图裁决；测哪端＋不测哪端）
+
+> 来源：ratatui-image 14 端兼容矩阵（QA✔️ 为准）＋termbg 不支持名单。
+
+| 级 | 终端 | 协议 | 动作 |
+|---|---|---|---|
+| 测 | Kitty | Kitty（reference） | I3/I4 主验端 |
+| 测 | Ghostty | Kitty（unicode 占位） | 占位路径必验 |
+| 测 | Foot | Sixel | Sixel 路必验 |
+| 测 | WezTerm | iTerm2（我方回退） | 回退一致性（与 Kitty 同布局） |
+| 不测 | Windows Terminal | 无（termbg 明确不支持 OSC 查询） | 只验文本回退 |
+| 不测 | Alacritty/Konsole | 无图形（ratatui 矩阵 ❌） | 只验文本回退 |
+| 注 | xterm（`-ti 340`） | Sixel（需显式开启） | 可选加测，默认不挡门 |
+
 ## T1 全屏模式（`neocode run --tui`，alternate screen）
 
 | # | 项 | 状态 | 输出 |

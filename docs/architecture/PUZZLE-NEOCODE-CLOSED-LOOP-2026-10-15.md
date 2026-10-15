@@ -67,3 +67,10 @@ G9→D10（读码先行） · G10→W3-B3/B4/B9。
 | 块 | 提交 | 单测 | 探针 |
 |---|---|---|---|
 | P-FUZZ | `8bc43ae3b` 预分段＋ASCII 快径＋字位优先（`nt_neocode_complete` 内重构） | 364→366（等价＋CJK） | 快径分叉红（首版用例饱和掩盖已加固） |
+| P-OSC11 纯部 | `18f6dce32` 回复解析＋Y＞0.5 明暗阈（`nt_neocode_theme`） | →369（解析＋阈值＋全链） | 阈值漂移红（注：u8 下恰等 0.5 不可达，探的是阈值） |
+| P-PICKER env | `b1caa4473` 环境证据组装（`nt_neocode_img_probe`；仅 xterm-kitty 直断，其余运行时 query） | →372 | 复用器一路缺失红 |
+| P-CLIP | 本行即交付（纪律，无代码）：复制后发送即留痕，退出前 wait（arboard 同律）；OSC52 路径已在 L15 内 | — | — |
+| P-EDIT | 设计定稿（L8 输入）：Validator→完整性检查采用；Hinter→延期（`Ctrl+R` 历史已够）；Signal 三态→outcome 已覆盖不引；Vi→随 vim（P2）；Helix→不采用 | — | — |
+| P-IMG-DECIDE | 裁决：解码走既有 `image` 0.25（png/jpeg，neotrix-core 执行面，`Cargo.toml:227` 在位，零新增下载）；rules 侧永不解码（零 I/O 纯度）；Kitty 分块编码手写（base64 0.21 在位）；gif/webp→元数据回退；ratatui-image/viuer 不引依赖（形状已吸） | —（决策；I3/I4 开工前置条件满足） | — |
+| P-MD | 推迟（F6 行投影已够首屏；pulldown 引入意味整窗重解架构，P2） | — | — |
+| P-COMPAT | TTY 矩阵 T0 分级行（见 `NEOCODE-TTY-MATRIX.md`） | —（文档） | — |
