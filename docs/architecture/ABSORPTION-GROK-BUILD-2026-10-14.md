@@ -10,7 +10,7 @@
 | stars/forks | 27.4k / 5.2k | repo 页 About |
 | license | **Apache-2.0**（Copyright 2023-2026 SpaceXAI） | `raw.githubusercontent.com/.../main/LICENSE` 全文 + API `spdx_id` 双源一致 |
 | pushed_at / archived | 2026-09-29 / false | API repo 端点 |
-| 语言/结构 | Rust workspace（`crates/codegen/*` 约 80 个 crate + `prod/mc` + `third_party`） | README 布局表 + API 目录 |
+| 语言/结构 | Rust workspace（xai 仓内 workspace 根 `codegen/`，约 80 个 crate + `prod/mc` + `third_party`） | README 布局表 + API 目录 |
 | 自述定位 | 终端 AI 编程 agent：全屏 TUI + headless/CI + ACP 嵌入编辑器 | README 首段 |
 
 许可结论：Apache-2.0，可取机制（署名 + 改动注记；本账即来源记录，代码注释标出处）。
@@ -19,9 +19,9 @@
 
 | 源文件（raw 主路径） | 大小 | 取到内容 |
 |---|---|---|
-| `crates/codegen/xai-acp-lib/src/message.rs` | 24.6KB | ACP 双边消息枚举：agent 侧 10 方法 / client 侧 11 方法，oneshot 路由，`method_name()` 排他匹配 |
-| `crates/codegen/xai-grok-permission-rules/src/types.rs` | 5.9KB | `Decision` 六变体 + `AccessKind` 十类 + `PermissionRule/ToolFilter/PatternMode` serde 形状 |
-| `crates/codegen/xai-grok-permission-rules/src/gate_preflight.rs` | 11.6KB | 单次 preflight：direct + bash-command gate + shell-file gate，Ask 出处二分，deny>ask>allow 合并 |
+| xai 仓内 codegen/xai-acp-lib/src/message.rs | 24.6KB | ACP 双边消息枚举：agent 侧 10 方法 / client 侧 11 方法，oneshot 路由，`method_name()` 排他匹配 |
+| xai 仓内 codegen/xai-grok-permission-rules/src/types.rs | 5.9KB | `Decision` 六变体 + `AccessKind` 十类 + `PermissionRule/ToolFilter/PatternMode` serde 形状 |
+| xai 仓内 codegen/xai-grok-permission-rules/src/gate_preflight.rs | 11.6KB | 单次 preflight：direct + bash-command gate + shell-file gate，Ask 出处二分，deny>ask>allow 合并 |
 | API 目录 | — | 候选：xai-grok-sandbox / xai-grok-workspace / xai-grok-hooks / xai-sqlite-journal / xai-compaction-transcript（本轮未取，见 §4） |
 
 ## §2 熔炼成束（对照我方现场，不猜）

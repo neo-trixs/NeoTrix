@@ -55,19 +55,19 @@ NeoBot 与 Bops 同属「AI agent 桌面应用」。是否构成 FSL 所指
 
 ## 1B. 回炉第四批：`arcships/rutis`（MIT · Rust 插件运行时 · 87★）
 
-【实测】`raw` 实拉：`README.md`(205 行) / `docs/development-guide.en.md`(181) /
+【实测】`raw` 实拉：`README.md`(205 行) / rutis 仓内 development-guide.en.md（181 行） /
 `core-features.en.md`(61) / `design-philosophy.en.md`(149) /
-`crates/rutis-dsh/README.md`(78) / `Cargo.toml`。API 交叉：`license.spdx_id = MIT`。
+（rutis 仓）rutis-dsh/README.md（78 行） / Cargo.toml。API 交叉：`license.spdx_id = MIT`。
 
 ⚠️ **记录真伪的一处不一致**（B10.4 要求记）：README 正文写「currently 0.8」，
 而 `Cargo.toml` 的 `[workspace.package] version = "0.6.0"`；且
-`docs/development-guide.en.md` 页脚自述「Applies to Rutis 0.3.0. Behavior is based on
+rutis 仓内 development-guide.en.md 页脚自述「Applies to Rutis 0.3.0. Behavior is based on
 repository commit `015d48c`」⇒ **三处版本号互不相同**。本窗取机制，**不取版本号**。
 
 ### 1B.1 为什么这一批比前几批都重
 
 它是**唯一一个与本仓同语言（Rust）、同形态（应用主体框架）、且已被用于跑 DSH 栈**的源
-（`crates/rutis-dsh` 整段是「在 rutis 宿主里跑完整 dsh web 界面」）。
+（（rutis 仓）`crates/rutis-dsh` 整段是「在 rutis 宿主里跑完整 dsh web 界面」）。
 ⇒ 不是对标参考，是**同型可替**。但也正因如此，**采纳必须更克制**。
 
 ### 1B.2 熔炼映射（架构维）

@@ -173,7 +173,7 @@ trigram VSA + bloom）**零生产消费者**，且 `EntityIndex` / `FusionEngine
 2. **schema 落盘 + 每次读校验 + 两级校验**（`draft` / `publish`，后者额外要求
    每个 signal 已连线、每个文件存在）。
 3. ⛔ **秘密隔离靠「放置」而非「拒绝层」**：`rg redact|sanitize|scrub src/` **0 命中**。
-   该仓 `docs/runtime.md` 自承「Pi 的 `cwd` **不是**操作系统安全边界，
+   该仓内 runtime.md 自承「Pi 的 `cwd` **不是**操作系统安全边界，
    启用的 Pi 工具不需 OhMyGame 批准」⇒ 我方**不能**照抄这条，必须自己加
    真正的边界（scrubbed child env / 路径根 allowlist / 代理）。
 

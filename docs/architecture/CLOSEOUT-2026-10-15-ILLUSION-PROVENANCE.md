@@ -41,7 +41,7 @@ config 13 / src-tauri 7 / sessions 7 / models 3`。
 抽样溯源显示两类：
 - **迁移未跟随**（11 条，已本窗修）：`src/l0_substrate/nt_judge.rs` →
   `src/l5_cognition/nt_core_gate/nt_judge.rs` 等，文件真在别处
-- **历史台账引已删物**（如 `crates/codegen/*`）：真已删且无后继，
+- **历史台账引已删物**（如 （xai 仓）workspace 根 `codegen/`）：真已删且无后继，
   属历史吸收记录**本就该保留原文**
 
 来源文档**分散在 100+ 份**（最大簇仅 10 条）⇒ **无自动化价值**，

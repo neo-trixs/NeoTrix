@@ -29,11 +29,11 @@ rea 是个逆向工程 MCP（Ghidra/Hopper/IDA/JADX/pwntools bridge、二进制/
 
 | rea 文档原话 | 出处 |
 |---|---|
-| "The ledger is **conservative by design**. Static Application Graph facts create candidate obligations; they **do not prove** runtime or process behavior." | `docs/reconstruction-obligation-ledgers.md` |
+| "The ledger is **conservative by design**. Static Application Graph facts create candidate obligations; they **do not prove** runtime or process behavior." | rea 仓内 reconstruction-obligation-ledgers.md |
 | "A **green unit test cannot close a `packaged-process` obligation**. A static-only source cannot close a runtime or process claim." | 同上 §Manifest and closure |
-| "`fail`, `unknown`, `unsupported`, `truncated`, and `skipped` **never aggregate to `pass`**." | `docs/reconstruction-readiness.md` §Required stages |
-| "Return complete evidence inline, with artifact/provider identity, source locations, Evidence references, and relevant confidence **and limitations**. **Missing coverage is unknown, not absence.**" | `docs/tool-design.md` §Define the contract |
-| "The verifier must **enumerate the obligation ID** and its result must be present in the input Evidence bundle." | `docs/reconstruction-obligation-ledgers.md` |
+| "`fail`, `unknown`, `unsupported`, `truncated`, and `skipped` **never aggregate to `pass`**." | rea 仓内 reconstruction-readiness.md` §Required stages |
+| "Return complete evidence inline, with artifact/provider identity, source locations, Evidence references, and relevant confidence **and limitations**. **Missing coverage is unknown, not absence.**" | rea 仓内 tool-design.md` §Define the contract |
+| "The verifier must **enumerate the obligation ID** and its result must be present in the input Evidence bundle." | rea 仓内 reconstruction-obligation-ledgers.md |
 
 ⭐⭐ 这五条与本仓 `AGENTS.md` 的门禁纪律**同源同构**（R-SCAN-3「未测量 ≠ 测得为否」、
 `Epistemic::LowerBound`「未解析」、「门必须先证明自己能红」）——但本仓此前只在**文档纪律**层

@@ -29,13 +29,13 @@
 
 | 类型 | crystal_core | nt_mind | 裁决 |
 |---|---|---|---|
-| `Chunk` | `plugins/nt_ctm.rs` | `nt_game/world/tilemap/chunk.rs` | 同名异物（图块 vs 地图块） |
+| `Chunk` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_ctm.rs` | `nt_game/world/tilemap/chunk.rs` | 同名异物（图块 vs 地图块） |
 | `Episode` | `experience.rs` | `nt_game/framework.rs` | 同名异物（经验 vs 游戏框架） |
-| `RateLimiter` | `plugins/nt_arbitrator.rs` | `nt_mind/evolution/goal_loop/types.rs` | 同名异物（仲裁限流 vs 目标循环限流） |
+| `RateLimiter` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_arbitrator.rs` | `nt_mind/evolution/goal_loop/types.rs` | 同名异物（仲裁限流 vs 目标循环限流） |
 | `Trend` | `retention_policy.rs` | `trend_analyzer.rs` | 同名异物（保留趋势 vs 分析趋势） |
-| `GraphEdge`/`GraphNode` | `plugins/nt_knowledge_graph.rs` | `nt_mind/graph_types.rs` | 通用图类型，**需逐字段比较** |
-| `MemoryOrchestrator` | `plugins/nt_memory_orchestrator.rs` | `foundation/memory_bank.rs` | crystal 侧零消费者 ⇒ mind 为 canonical |
-| `RetrievalResult` | `plugins/nt_multi_graph_memory.rs` | `nt_mind_skill_engine/skill_retrieval.rs` | 同名异物（前者零消费者） |
+| `GraphEdge`/`GraphNode` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_knowledge_graph.rs` | `nt_mind/graph_types.rs` | 通用图类型，**需逐字段比较** |
+| `MemoryOrchestrator` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_memory_orchestrator.rs` | `foundation/memory_bank.rs` | crystal 侧零消费者 ⇒ mind 为 canonical |
+| `RetrievalResult` | `neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_multi_graph_memory.rs` | `nt_mind_skill_engine/skill_retrieval.rs` | 同名异物（前者零消费者） |
 
 **裁决分布**：13 保持分离 · 1 可别名 · 2 待逐字段比较。
 
