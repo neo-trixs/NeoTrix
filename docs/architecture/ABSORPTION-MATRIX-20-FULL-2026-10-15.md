@@ -1,0 +1,206 @@
+# 全特征矩阵 — 20 源榨干（2026-10-15，SIM-58 扩展）
+
+> 一条不漏：每源全部机制逐条列出，每条给判定（✅已接线 / ◐已有方向 / 📋intake / 🚫不取）。
+> 判定三问：①活消费者 ②同机制（同名≠同构，T1-1/T1-3） ③跨域可见（D-2）。
+> 进攻载荷永不入仓（防御视角只记检测面）；AGPL/限制性/未验证许可只取设计。
+
+## 1 agentplay（Apache-2.0）
+
+| 机制 | 判定 |
+|---|---|
+| verb-only shell | ✅ W-5 `nt_shell_verb_only`（`redaction.rs`） |
+| path-modes 三档 | ✅ W-5 `NtPathMode`（`redaction.rs`） |
+| `agentplay/v1` session-map schema | 📋 intake（待 session-map 导出面；方向：`nt_memory_pack` 侧） |
+| 增量重建 + 20k cap | 📋 intake（待增量管线；方向：`nt_memory_cortex_sync::export_delta` 侧） |
+| radial-map + timeline viewer | 📋 intake（待 TUI 图面；方向：`nt_tui_app`） |
+| per-agent parsers→spans→builder | 📋 intake（待统一转录管线） |
+| materialize 只读 SQLite decode | ◐ 已有方向（只读查询范式本仓已有） |
+| 脱敏契约（禁 prompt/tool-IO/command-args） | ◐ 已有方向（NTS-C09 + `redact` 全族） |
+
+## 2 TORCH（MIT；进攻仓，防御视角）
+
+| 机制 | 判定 |
+|---|---|
+| triggers.json 声明式触发路由 | ✅ W-6 `NtTriggerRule + nt_route_trigger`（`nt_shield_skill_router.rs`，零硬编码映射） |
+| scope-guard PreToolUse 拒（CIDR+RoE） | ◐ 已有方向（`nt_shield_sandbox` host/port 规则 + deny-shadow-allow `:97-113`） |
+| `.enforce-off` 降级开关 | 🚫 不取（fail-open 降级开关与 NTS-E04 fail-closed 相斥） |
+| hunt-core spine + per-vuln skills | 📋 intake（待 skill 网 playbook 体裁；方向：skill 索引） |
+| hooks 四件套 | 📋 intake（待 hook 面；方向：lifecycle hooks） |
+| campaign/next_move/playbook/chains | 📋 intake（待战役编排 ADR） |
+| state 五文件（state/loot/Killchain/Approach/Deadends） | 📋 intake（Deadends 抗重做方向：`orchestrator.tick` observations） |
+| check-leaks.sh 客户数据边界 | ◐ 已有方向（`redact` + PROTECTED_NAMESPACES） |
+| FIND schema + typed-evidence gate | ◐ 已有方向（`WriteGuardEvidence` + 审计闭环） |
+| 攻击 playbook 内容本身 | 🚫 不取（进攻载荷） |
+
+## 3 PilotDeck（AGPL，设计-only）
+
+| 机制 | 判定 |
+|---|---|
+| WorkSpace 隔离记忆 | 📋 intake（待多项目隔离 ADR） |
+| White-box Memory（可审计四步 + 回滚） | ◐ 已有方向（`nt_memory_snapshot` + write_guard 证据链） |
+| Dream Mode 闲时 consolidate | ◐ 已有方向（`evolution_harness`/transcendent，layer-map 实测消费 12 处） |
+| 难度路由（旗舰 plan + 轻量 exec） | ◐ 已有方向（`estimate_task_difficulty_with_budget`，`attention_head.rs:503`） |
+| per-task token 记账 | ◐ 已有方向（trace 级 `tokens_used` 求和 `trace_evaluation.rs:315`；任务级预算门 intake） |
+| Always-on discover→落盘 | ◐ 已有方向（`always_on.rs` `_add_scheduled` + cron_description） |
+| plugin.json（MCP/Tools+Skills/Hooks） | 📋 intake（待插件契约对齐） |
+
+## 4 claude-plugins-official（Apache-2.0/单插件各异）
+
+| 机制 | 判定 |
+|---|---|
+| hookify warn/block 分级 | ◐ 已有（`ViolationSeverity::Warning` + `GuardDecision::Denied`，两级齐全） |
+| Stop-hook 有界自循环 | ◐ 已有方向（`NtSelfIterate` max_rounds + patience 收敛） |
+| completion-promise | 📋 intake（`NtSelfIterate::run` 本文件外零生产调用，无文本通道，不硬接） |
+| receipts（本地转录 impact，无过度认领） | 📋 intake（待报告模块；"不过度认领"已为 NTS-G17 口径） |
+| session-report / skill-creator / LSP pack | 📋 intake（按 skill 索引逐项认领） |
+| plugin.json + immutable slug + renames | 📋 intake（待插件契约对齐） |
+| strict:false bundle | 📋 intake（待 skill 打包语义裁决） |
+
+## 5 open-claude-ui（MIT）
+
+| 机制 | 判定 |
+|---|---|
+| IME 双互锁 / scroll-pin / 7-stop fade / spring 预设 / 音杆 floor+γ / PanZoom / ToolDecisionCard / backoff | 📋 intake（一句话：Rust TUI 无 web 动效 composer 宿主；语义（防抖/互锁/退避）可供 TUI 交互参考，待 `nt_tui_app` 交互层立项） |
+
+## 6 profound-clone（MIT+商标负担，设计-only）
+
+| 机制 | 判定 |
+|---|---|
+| 三壳路由 / seed-to-SQLite harness / 7 engine viz | 📋 intake（演示 harness 范式，待 dashboard 立项） |
+| Aim trace+credit 台账 | ◐ 已有方向（dispatcher credit 归因链 `:758-805`） |
+| 公开营销抓取边界 | ◐ 已有方向（合规边界已有） |
+
+## 7 repowise（AGPL，设计-only）
+
+| 机制 | 判定 |
+|---|---|
+| blast-radius + 缺失联改指令 | 📋 intake（待 impact 分析面；方向：`nt_locate` + blast radius） |
+| 53 确定性健康探测 + fix-first 队列 | 📋 intake（待健康门立项；禁裸抄 53 条，先校准阈值，6.5.1 教训） |
+| distill 噪声压缩 | ◐ 已有方向（`nt_output_distill` + `token_count` 口径，6.5.3 已认领） |
+| 任务形 MCP（10 工具，图/风险零 LLM） | 📋 intake（待 MCP 工具面） |
+| layers 七文档 + SARIF/patch-cov 门 | 📋 intake（待文档-门联动） |
+| evidence-stamped（measured vs inferred） | 📋 intake（方向已钉：`ConfidenceSource` 加 `Measured` 变体，待首个 measured 生产者出现再加——无生产者不加） |
+| workspace contract-map | ◐ 已有方向（ROUTE_TABLE 活路径，D-5） |
+
+## 8 pi-durable-assistant（MIT）
+
+| 机制 | 判定 |
+|---|---|
+| propose→approve 记忆 | ◐ 已有（`RequiresApproval` + `Hold{scope}` + 证据/审计闭环，`write_guard` 全套） |
+| checkpoint + SQLite resume | 📋 intake（待 durable 执行 ADR；`NtSelfIterate` 内存态是候选宿主但零生产调用，先不碰） |
+| delegate/delegate_background | 📋 intake（待子代理编排面） |
+| skill 名注入 + read_skill 懒加载 | 📋 intake（待 skill 加载器；方向：常驻 1500 token 审计已有 P4） |
+| Obsidian 白名单 R/O + 行引用 | 📋 intake（待知识源白名单） |
+| 单用户本地优先 / archive-delete 语义 | ◐ 已有方向（本地优先是既有立场） |
+
+## 9 sniffnet（MIT OR Apache-2.0）
+
+| 机制 | 判定 |
+|---|---|
+| capture→parse→manage 管线 / 通知+黑名单 / PCAP 进出 / services 库 / Geo-ASN 富化 | 📋 intake（一句话：新能力面，需 `nt_shield` 流量面 ADR；零逐字取码） |
+| `forbid unsafe` + pedantic + 无 unwrap | ◐ 已有（NTS-A01/C01 即此，强确认，无需新建） |
+
+## 10 readest（AGPL，设计-only）
+
+| 机制 | 判定 |
+|---|---|
+| 并行阅读 / Media-Overlays 高亮 / OPDS-Calibre-WebDAV-KOReader 同步 / foliate 管线 / Yomitan 包 / a11y 全套 | 📋 intake（一句话：阅读器面与 `nt_memory_pdf_math_translate` 不同域（解析 vs 阅读体验），待阅读面立项） |
+
+## 11 fastclaw（限制性许可，设计-only）
+
+| 机制 | 判定 |
+|---|---|
+| SOUL/IDENTITY/MEMORY.md 三件套 | 📋 intake（待 agent 身份文件规范） |
+| agent_files + forkFrom + per-chatter 分区 | 📋 intake（待记忆会话分区；方向：`nt_memory_agent_session`） |
+| 作用域影 + 分级 key + 懒 mint | 📋 intake（待密钥域；方向：sandbox 规则引擎） |
+| sandbox hydrate/sync + cron 自任务 | ◐ 已有方向（cron：`always_on.rs` 已有；hydrate 待立项） |
+| DB 真相除 skills-FS / env-only 启动 | ◐ 已有方向（配置外置是既有立场） |
+
+## 12 spec-kit（MIT）
+
+| 机制 | 判定 |
+|---|---|
+| constitution + Phase-1 门 | ✅ W-2 tdd 澄清门（已接线） |
+| `[NEEDS CLARIFICATION]` 不猜标记 | ✅ W-2（已接线） |
+| P1/P2/P3 故事 + FR/SC + Given/When/Then | ✅ W-7 tdd 故事节（本批追加） |
+| 9-article constitution / ≤3 projects 门 | 📋 intake（待 constitution 全文对齐） |
+| bug-assess→fix→test / assess 四段流 | 📋 intake（待 bug 流 skill） |
+
+## 13 diagram-design（MIT）
+
+| 机制 | 判定 |
+|---|---|
+| 品牌 token 入职 + 保真回执 | ✅ W-3 D11（已接线） |
+| 4 旋钮 + 保真台账 / 删除优先 / 密度-强调-网格 | ✅ W-3（已接线） |
+| 6 规则正交连线 + `verify-geometry.py` | 📋 intake（待 SVG 校验工具；PROSE-ONLY 声明永不引用） |
+| 45 类型系统 / 三 extract 脚本 / self_check | 📋 intake（待图类型系统立项） |
+
+## 14 Cybersecurity-Skills（Apache-2.0）
+
+| 机制 | 判定 |
+|---|---|
+| When/Prereq/Workflow/Verification 体裁 | 📋 intake（待首个 cyber skill 落地时直接采用此体裁；本地 skill 零 cyber，先不建空 skill） |
+| 渐进披露 frontmatter（30 tok 扫描） | ◐ 已有方向（常驻 1500 token 审计，P4 同源） |
+| 框架钉死 Verification（T-ID+CSF+D3FEND） | 📋 intake（随首个 playbook 落地） |
+| thin-domain-first 贡献律 / 818 体量 | 📋 intake（方法论备注： srov 小域优先） |
+
+## 15 BurpAPISecuritySuite（MIT，双用→仅授权测试）
+
+| 机制 | 判定 |
+|---|---|
+| smart normalization | ✅ W-4 `nt_normalize_api_path`（SIM-58） |
+| noise-filter 名单（Recon→tools 共享） | 📋 intake（待被动分析共享上下文；与归一化同宿主， natural next） |
+| 被动无分四检查 + 证据台账 | 📋 intake（待被动检查项立项；台账方向：`AuditLog` 已有） |
+| AI-Bundle + thin-launcher | 📋 intake（待外部工具编排面） |
+| 15 攻击类型 / 108 payloads | 🚫 不取（攻击载荷；防御签名映射需单独裁决） |
+
+## 16 text-to-cad（MIT）
+
+| 机制 | 判定 |
+|---|---|
+| 装饰模型 + regen / prompt-ref 世界坐标 / snapshot + repair-loop（失败计算≠通过） | 📋 intake（一句话：世界几何管线不存在；repair-loop 哲学（失败≠通过）已为 `NtEvalLoop` 空评估/误校准处理同构，属强确认） |
+| 12 skills 表 / DFM/DfAM / gcode/dxf/urdf | 📋 intake（待物理模型域立项） |
+
+## 17 awesome-tree-sitter（LICENSE-UNVERIFIED）
+
+| 机制 | 判定 |
+|---|---|
+| 工具名录（ast-grep/tree-grepper/diffsitter/kingfisher/semgrep…） | 📋 参考索引（结构检索选型时取用；零代码可取） |
+
+## 18 topics/awesome-list（非仓库）
+
+| 条目 | 判定 |
+|---|---|
+| 无 | 🚫 无吸收物（发现路径已记录） |
+
+## 19 iFixAi（Apache-2.0）
+
+| 机制 | 判定 |
+|---|---|
+| 评审来源标记（独立才可引用） | ✅ W-1 `EvalJudge`（已接线） |
+| 5 支柱权重 + 60% 封顶 | ✅ 已裁决 NO-GO（`ADR-eval-total-score`，待支柱分生产者） |
+| seeded-defect mock（门自证能红） | ◐ 已有（本仓红绿门纪律 + P0 门规同构，强确认） |
+| dry-run 报价 / 双角色 / suite 分级 | 📋 intake（待成本门/评估流立项） |
+| Policy Lab 有害序列组合 | 📋 intake（待红队夹具面） |
+
+## 20 redteam-bofs（按项许可；进攻仓，防御视角）
+
+| 机制 | 判定 |
+|---|---|
+| 26 BOF 枚举面清单 | 📋 防御参考（枚举面供 shield 检测对账；载荷零入仓） |
+| entry.c + beacon.h 规约 / 三 C2 胶 / sync 模式 / USAGE 文档体裁 | 📋 参考（工具链模式，非我方技术栈） |
+
+## 汇总
+
+- ✅ 已接线：W-1～W-7（7 项：EvalJudge / tdd 澄清门 / D11 / 归一化 / 脱敏双件 / 触发路由 / tdd 故事节）
+- ✅ 插件能力 W-8～W-20（13 项，`plugins/` 孵化位 + `register_all` 登记 + `/v1/capabilities` 上报链，SIM-58 扩展批）：
+  `nt_traffic_inspect`（sniffnet）/ `nt_reading_overlay`（readest）/ `nt_checkpoint`（pi-durable）/
+  `nt_campaign`（TORCH）/ `nt_health_probes`（repowise）/ `nt_session_receipt`（receipts）/
+  `nt_session_map`（agentplay）/ `nt_figure_verify`（diagram-design）/ `nt_cad_handoff`（text-to-cad）/
+  `nt_plugin_contract`（plugin.json）/ `nt_hook_rules`（hookify）/ `nt_bof_surface`（redteam-bofs 防御面）/
+  `nt_workspace`（WorkSpace/per-chatter）
+  验证：plugins 系 220 passed（含 `register_all_wires_every_plugin` 43 全登记证明）；
+  `check-crystal-plugins.sh --strict` 绿；`nt_lock_audit.py` 0。
+- ◐ 已有方向（强确认，零动作）：17 条
+- 📋 intake（方向已钉，减去插件化 13 项后约 47 条）
+- 🚫 不取（实体依据）：5 条（enforce-off 开关 / 攻击 playbook / 108 payloads / topics 空页 / 无 license 代码）

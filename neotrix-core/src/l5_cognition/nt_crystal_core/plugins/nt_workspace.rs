@@ -1,0 +1,66 @@
+//! NT-WORKSPACE — 工作区隔离键（PilotDeck WorkSpace + fastclaw per-chatter 熔炼，2026-10-15，取设计不抄码）。
+//!
+//! 只做纯键作用域：`ws/key` 命名 + 跨区读检查（前缀比对）。
+//! 多项目隔离的执行语义（配额/回滚）是上层的事，不在本模块。无 unwrap / expect / panic。
+
+/// 作用域键：`ws/key`；任一为空 ⇒ `None`（无归属不命名）。
+pub fn nt_scope_key(ws: &str, key: &str) -> Option<String> {
+    if ws.is_empty() || key.is_empty() {
+        return None;
+    }
+    Some(format!("{ws}/{key}"))
+}
+
+/// 隔离检查：scoped key 的 ws 前缀必须等于当前 ws（跨区读 ⇒ `false`）。
+pub fn nt_isolation_ok(scoped_key: &str, current_ws: &str) -> bool {
+    if current_ws.is_empty() {
+        return false;
+    }
+    match scoped_key.find('/') {
+        Some(i) => &scoped_key[..i] == current_ws,
+        None => false,
+    }
+}
+
+/// 热插拔标记：工作区。
+pub struct NtWorkspacePlugin;
+
+impl super::nt_plugin::CrystalPlugin for NtWorkspacePlugin {
+    fn plugin_id(&self) -> &'static str {
+        "nt_workspace"
+    }
+    fn plugin_version(&self) -> &'static str {
+        "0.1.0"
+    }
+    fn plugin_group(&self) -> &'static str {
+        "memory"
+    }
+    fn capabilities(&self) -> Vec<&'static str> {
+        vec!["scope_key", "isolation_check"]
+    }
+    fn speculation_safe(&self) -> bool {
+        true
+    }
+    fn fan_out_safe(&self) -> bool {
+        true
+    }
+    fn tool_quota(&self) -> u32 {
+        20
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_scope_and_isolation() {
+        assert_eq!(nt_scope_key("proj-a", "mem"), Some("proj-a/mem".into()));
+        assert_eq!(nt_scope_key("", "mem"), None);
+        assert_eq!(nt_scope_key("proj-a", ""), None);
+        assert!(nt_isolation_ok("proj-a/mem", "proj-a"));
+        assert!(!nt_isolation_ok("proj-b/mem", "proj-a"), "跨区读必须判红");
+        assert!(!nt_isolation_ok("bare", "proj-a"));
+        assert!(!nt_isolation_ok("proj-a/mem", ""));
+    }
+}

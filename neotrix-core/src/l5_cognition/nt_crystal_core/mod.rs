@@ -85,6 +85,9 @@ pub use plugins::{
     nt_graph_index, nt_hf_bridge, nt_huangji_atlas, nt_jev_agentjev, nt_jev_calibration,
     nt_orchestrator, nt_predict_loop, nt_premise_selector, nt_self_iterate, nt_train_export,
     nt_observability, nt_conversation_budget,
+    nt_traffic_inspect, nt_reading_overlay, nt_checkpoint, nt_campaign, nt_health_probes,
+    nt_session_receipt, nt_session_map, nt_figure_verify, nt_cad_handoff, nt_plugin_contract,
+    nt_hook_rules, nt_bof_surface, nt_workspace,
 };
 
 #[cfg(test)]

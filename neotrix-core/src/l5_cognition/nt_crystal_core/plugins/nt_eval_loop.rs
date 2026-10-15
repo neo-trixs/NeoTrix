@@ -39,6 +39,23 @@ pub enum EvalAction {
     SuggestRecalibration { ece: f64, brier: f64 },
 }
 
+/// 评审来源（iFixAi 吸收 2026-10-15：可引用性 = 独立评审）。
+/// 进程内 `evaluate()` 恒为自评 ⇒ `run()` 恒置 `SelfJudged`（自评不可引用级，
+/// 沿 NTS-G17 narrow/broad 诚实口径：门绿只在窄指标内有效）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum EvalJudge {
+    /// 同体自评：SUT 与评审同一进程/模型，不可引用。
+    SelfJudged,
+    /// 独立评审：异厂商/异进程评审，可引用（`judge` 具名来源）。
+    IndependentJudged { judge: String },
+}
+
+impl Default for EvalJudge {
+    fn default() -> Self {
+        EvalJudge::SelfJudged
+    }
+}
+
 /// 单轮评估报告（含动作与新门限）
 #[derive(Debug, Default)]
 pub struct EvalLoopReport {
@@ -46,6 +63,8 @@ pub struct EvalLoopReport {
     pub accuracy: f64,
     pub ece: f64,
     pub brier: f64,
+    /// 评审来源（见 `EvalJudge`；`run()` 恒为 `SelfJudged`）。
+    pub judge: EvalJudge,
     /// 拒答率（`None` = 未测量；`run` 恒为 `Some`，n==0 时为 None）。
     pub refusal_rate: Option<f64>,
     pub actions: Vec<EvalAction>,
@@ -373,6 +392,25 @@ mod tests {
         // 越界输入被钳
         let rep2 = NtEvalLoop::run(&cs, &ps, "reasoning", 99.0, &mut core);
         assert!(rep2.new_threshold <= THRESHOLD_MAX + 1e-9);
+    }
+
+    /// iFixAi 吸收：进程内评估恒为自评，报告必须诚实标记（不可引用级）。
+    #[test]
+    fn test_run_labels_self_judged() {
+        let pairs: Vec<(EvalCase, EvalPrediction)> = (0..10)
+            .map(|i| noul_case(&format!("c{i}"), true, 0.95))
+            .collect();
+        let (cs, ps) = split(pairs);
+        let mut core = CrystalCore::new("t");
+        let rep = NtEvalLoop::run(&cs, &ps, "reasoning", 0.7, &mut core);
+        assert_eq!(rep.judge, EvalJudge::SelfJudged);
+    }
+
+    #[test]
+    fn test_empty_eval_labels_self_judged() {
+        let mut core = CrystalCore::new("t");
+        let rep = NtEvalLoop::run(&[], &[], "reasoning", 0.7, &mut core);
+        assert_eq!(rep.judge, EvalJudge::SelfJudged);
     }
 
     #[test]

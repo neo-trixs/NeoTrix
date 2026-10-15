@@ -43,7 +43,9 @@ impl _InterceptRule {
                 return false;
             }
         }
-        url.starts_with(&self.match_url)
+        // 归一化后比较（BurpAPISecuritySuite smart normalization 熔炼，2026-10-15）：
+        // 双方同归一化 ⇒ 旧字面前缀规则行为中性，新规则可用 `{id}`/`{uuid}` 模板。
+        nt_normalize_api_path(url).starts_with(&nt_normalize_api_path(&self.match_url))
     }
 }
 
@@ -85,6 +87,73 @@ pub fn _strip_header_values(headers: &[(String, String)]) -> Vec<(String, String
             (k_clean, v_clean)
         })
         .collect()
+}
+
+/// API 路径归一化（BurpAPISecuritySuite `smart normalization` 熔炼，2026-10-15，取设计不抄码）。
+///
+/// `/users/123` → `/users/{id}`；UUID 段 → `{uuid}`；纯数字段 → `{id}`；
+/// 其余段原样保留；query（`?...`）与 fragment（`#...`）剥离后原样拼回。
+/// 纯函数，无 unwrap / expect / panic。
+pub fn nt_normalize_api_path(path: &str) -> String {
+    // 先剥离 query / fragment 尾部（只切首个分隔符）。
+    let mut tail = "";
+    let mut head_end = path.len();
+    for (i, b) in path.bytes().enumerate() {
+        if b == b'?' || b == b'#' {
+            tail = &path[i..];
+            head_end = i;
+            break;
+        }
+    }
+    let head = &path[..head_end];
+    if path.is_empty() {
+        return String::new();
+    }
+    let mut segs: Vec<&str> = Vec::new();
+    for seg in head.split('/') {
+        if seg.is_empty() {
+            segs.push("");
+        } else if nt_is_uuid_segment(seg) {
+            segs.push("{uuid}");
+        } else if seg.bytes().all(|b| b.is_ascii_digit()) {
+            segs.push("{id}");
+        } else {
+            segs.push(seg);
+        }
+    }
+    // split 保留空段 ⇒ 前导/连续/尾随 `/` 全部原样重建（"/"→"/"，"//a"→"//a"）。
+    let mut out = segs.join("/");
+    out.push_str(tail);
+    out
+}
+
+/// UUID 段判定：8-4-4-4-12 十六进制（手写判定，零正则、零分配）。
+fn nt_is_uuid_segment(seg: &str) -> bool {
+    const GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
+    let bytes = seg.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    let mut gi = 0usize;
+    let mut count = 0usize;
+    for &b in bytes {
+        if b == b'-' {
+            if count != GROUPS[gi] {
+                return false;
+            }
+            gi += 1;
+            if gi >= GROUPS.len() {
+                return false;
+            }
+            count = 0;
+        } else {
+            if !b.is_ascii_hexdigit() {
+                return false;
+            }
+            count += 1;
+        }
+    }
+    gi == GROUPS.len() - 1 && count == GROUPS[gi]
 }
 
 /// HTTP 请求摘要（最小解析）
@@ -527,5 +596,50 @@ mod tests {
         let cloned = rule.clone();
         assert_eq!(rule.match_url, cloned.match_url);
         assert_eq!(rule.match_method, cloned.match_method);
+    }
+
+    /// Burp 归一化正例（变红证据的"红"面由下两条中性/反例承担）。
+    #[test]
+    fn test_nt_normalize_api_path() {
+        assert_eq!(nt_normalize_api_path("/users/123"), "/users/{id}");
+        assert_eq!(
+            nt_normalize_api_path("/o/550e8400-e29b-41d4-a716-446655440000/x"),
+            "/o/{uuid}/x"
+        );
+        assert_eq!(nt_normalize_api_path("/api/users"), "/api/users");
+        assert_eq!(nt_normalize_api_path("/"), "/");
+        assert_eq!(nt_normalize_api_path(""), "");
+        assert_eq!(
+            nt_normalize_api_path("/users/123?page=2"),
+            "/users/{id}?page=2"
+        );
+        assert_eq!(nt_normalize_api_path("/a/12b"), "/a/12b");
+        assert_eq!(nt_normalize_api_path("/users/"), "/users/");
+    }
+
+    /// 旧字面前缀规则行为中性：归一化不得破坏既有匹配。
+    #[test]
+    fn test_matches_neutral_for_legacy_prefix_rules() {
+        let rule = _InterceptRule {
+            match_url: "/api/users".to_string(),
+            match_method: None,
+            action: _InterceptAction::Drop,
+        };
+        assert!(rule.matches("/api/users/123", "GET"));
+        assert!(rule.matches("/api/users", "POST"));
+        assert!(!rule.matches("/other/123", "GET"));
+    }
+
+    /// 新能力 + 反例：`{id}` 模板只命中数字段。
+    #[test]
+    fn test_matches_template_id_only_numeric() {
+        let rule = _InterceptRule {
+            match_url: "/api/users/{id}".to_string(),
+            match_method: None,
+            action: _InterceptAction::Drop,
+        };
+        assert!(rule.matches("/api/users/123", "GET"));
+        assert!(!rule.matches("/api/users/abc", "GET"));
+        assert!(!rule.matches("/api/orders/123", "GET"));
     }
 }

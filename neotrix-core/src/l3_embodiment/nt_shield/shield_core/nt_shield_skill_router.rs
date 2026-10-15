@@ -117,6 +117,25 @@ pub fn register_skill_router_self_tests(registry: &mut SelfTestRegistry) {
     registry.register(Box::new(_SkillRouterSelfTest));
 }
 
+/// 触发器规则（TORCH `skills/hunt/triggers.json` 熔炼，2026-10-15，取设计不抄码）。
+/// 事件域 + 子串模式 → 技能名。调用方自带规则表（本模块零硬编码映射，不猜技能归属）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NtTriggerRule {
+    /// 如 `UserPromptSubmit` / `PreToolUse` / `PostToolUse`。
+    pub event: String,
+    /// 子串模式（TORCH 侧为触发短语表）。
+    pub pattern: String,
+    pub skill: String,
+}
+
+/// 触发路由：同事件下首个 pattern 命中的技能名。纯函数，无 unwrap / expect / panic。
+pub fn nt_route_trigger(rules: &[NtTriggerRule], event: &str, text: &str) -> Option<String> {
+    rules
+        .iter()
+        .find(|r| r.event == event && !r.pattern.is_empty() && text.contains(r.pattern.as_str()))
+        .map(|r| r.skill.clone())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,5 +147,45 @@ mod tests {
             "skill router self_test failed: {:?}",
             _SkillRouterSelfTest.self_test().err()
         );
+    }
+
+    fn nt_trigger_table() -> Vec<NtTriggerRule> {
+        vec![
+            NtTriggerRule {
+                event: "UserPromptSubmit".into(),
+                pattern: "sqlmap".into(),
+                skill: "hunt-sqli".into(),
+            },
+            NtTriggerRule {
+                event: "UserPromptSubmit".into(),
+                pattern: "xss".into(),
+                skill: "hunt-xss".into(),
+            },
+            NtTriggerRule {
+                event: "PreToolUse".into(),
+                pattern: "sqlmap".into(),
+                skill: "scope-guard".into(),
+            },
+        ]
+    }
+
+    /// 首个命中 wins；事件不同域不串扰（反例即变红证据）。
+    #[test]
+    fn test_nt_route_trigger_hits_and_scopes_event() {
+        let rules = nt_trigger_table();
+        assert_eq!(
+            nt_route_trigger(&rules, "UserPromptSubmit", "run sqlmap now"),
+            Some("hunt-sqli".into())
+        );
+        assert_eq!(
+            nt_route_trigger(&rules, "PreToolUse", "run sqlmap now"),
+            Some("scope-guard".into())
+        );
+        assert_eq!(
+            nt_route_trigger(&rules, "PostToolUse", "run sqlmap now"),
+            None
+        );
+        assert_eq!(nt_route_trigger(&rules, "UserPromptSubmit", "hello"), None);
+        assert_eq!(nt_route_trigger(&[], "UserPromptSubmit", "sqlmap"), None);
     }
 }

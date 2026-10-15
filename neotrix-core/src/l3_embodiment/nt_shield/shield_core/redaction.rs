@@ -182,6 +182,80 @@ pub fn is_safe(text: &str) -> bool {
     Redactor::new().is_safe(text)
 }
 
+/// 路径脱敏档（agentplay `path-modes` 熔炼，2026-10-15，取设计不抄码）。
+/// 有损单向：仅用于可分享的 session-map 类导出，不用于排障日志。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NtPathMode {
+    /// 去用户家目录前缀（`/home/<u>/`、`/Users/<n>/` → `~/`）。
+    Relative,
+    /// 只留目录：尾段文件名 → `{file}`（已是目录路径则原样）。
+    DirsOnly,
+    /// 逐段哈希（结构保留，内容不可逆；FNV-1a 手写，零依赖）。
+    Hashed,
+}
+
+/// 路径脱敏。纯函数，无 unwrap / expect / panic。
+pub fn nt_apply_path_mode(path: &str, mode: NtPathMode) -> String {
+    match mode {
+        NtPathMode::Relative => nt_strip_home(path),
+        NtPathMode::DirsOnly => {
+            if path.ends_with('/') || path.is_empty() {
+                return path.to_string();
+            }
+            match path.rfind('/') {
+                Some(i) => format!("{}/{{file}}", &path[..i]),
+                None => "{file}".to_string(),
+            }
+        }
+        NtPathMode::Hashed => {
+            let hashed: Vec<String> = path
+                .split('/')
+                .map(|seg| {
+                    if seg.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{:08x}", nt_fnv1a(seg) & 0xffff_ffff)
+                    }
+                })
+                .collect();
+            hashed.join("/")
+        }
+    }
+}
+
+/// 去家目录前缀（与 `home-path` 正则同意图，无正则）。
+fn nt_strip_home(path: &str) -> String {
+    for prefix in ["/home/", "/Users/"] {
+        if let Some(rest) = path.strip_prefix(prefix) {
+            // 跳过用户名段（首个 `/` 之前）。
+            if let Some(i) = rest.find('/') {
+                return format!("~{}", &rest[i..]);
+            }
+            return "~".to_string();
+        }
+    }
+    path.to_string()
+}
+
+/// FNV-1a 64（路径哈希用，零依赖）。
+fn nt_fnv1a(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in s.bytes() {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x1000_0000_01b3);
+    }
+    h
+}
+
+/// Shell 动词保留（agentplay `verb-only` 契约熔炼，2026-10-15）。
+/// 只留首 token（动词），剥全部参数。**有损** —— 仅用于可分享导出；
+/// 排障日志（`redact_docker_args`，见 `nt_shield_sandbox/docker.rs:206`）
+/// 仍用全量命令 + secret 遮蔽，此处不接入（语义不匹配，诚实不硬接）。
+/// 纯函数，无 unwrap / expect / panic。
+pub fn nt_shell_verb_only(cmd: &str) -> String {
+    cmd.split_whitespace().next().unwrap_or("").to_string()
+}
+
 /// JSON 感知脱敏 — 递归替换所有字符串字段值中的 secrets/PII, 保留数值与结构。
 /// 用于结构化落盘 (事件总线 JSONL): 纯文本级 `redact()` 会把 13 位时间戳等
 /// 数字误判为 PII (phone regex \d{10,15}) 替换为 [REDACTED], 破坏 JSON 可解析性。
@@ -272,5 +346,54 @@ mod tests {
         let pk = "-----BEGIN RSA PRIVATE KEY-----\nMIICXAIBAAKBgQC\n-----END RSA PRIVATE KEY-----";
         let out = r.redact(pk);
         assert!(!out.contains("PRIVATE KEY"));
+    }
+
+    /// agentplay 熔炼正例：三档路径脱敏。
+    #[test]
+    fn test_nt_path_mode_relative() {
+        assert_eq!(
+            nt_apply_path_mode("/home/alice/proj/a.rs", NtPathMode::Relative),
+            "~/proj/a.rs"
+        );
+        assert_eq!(
+            nt_apply_path_mode("/Users/bob/x", NtPathMode::Relative),
+            "~/x"
+        );
+        assert_eq!(
+            nt_apply_path_mode("/etc/hosts", NtPathMode::Relative),
+            "/etc/hosts"
+        );
+    }
+
+    #[test]
+    fn test_nt_path_mode_dirs_only() {
+        assert_eq!(
+            nt_apply_path_mode("/a/b/c.rs", NtPathMode::DirsOnly),
+            "/a/b/{file}"
+        );
+        assert_eq!(nt_apply_path_mode("/a/b/", NtPathMode::DirsOnly), "/a/b/");
+        assert_eq!(nt_apply_path_mode("lonely", NtPathMode::DirsOnly), "{file}");
+    }
+
+    /// 哈希档：确定性 + 区分性 + 结构保留（变红证据：不同输入必不同输出）。
+    #[test]
+    fn test_nt_path_mode_hashed() {
+        let a = nt_apply_path_mode("/a/b", NtPathMode::Hashed);
+        let b = nt_apply_path_mode("/a/b", NtPathMode::Hashed);
+        let c = nt_apply_path_mode("/a/c", NtPathMode::Hashed);
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.starts_with('/'));
+        assert_ne!(a, "/a/b");
+    }
+
+    /// verb-only：只留动词（反例：空串与纯空白不断言失败，只返回空串）。
+    #[test]
+    fn test_nt_shell_verb_only() {
+        assert_eq!(nt_shell_verb_only("git commit -m 'msg'"), "git");
+        assert_eq!(nt_shell_verb_only("  docker   run --rm"), "docker");
+        assert_eq!(nt_shell_verb_only("ls"), "ls");
+        assert_eq!(nt_shell_verb_only(""), "");
+        assert_eq!(nt_shell_verb_only("   "), "");
     }
 }

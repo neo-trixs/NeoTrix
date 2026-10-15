@@ -568,7 +568,7 @@ pub fn global_plugin_registry() -> &'static Mutex<PluginRegistry> {
 /// fail-open：单个失败记入返回表，继续登其余（插件缺席 ≠ 服务不可用）；
 /// 返回空 Vec = 全部登记成功。
 pub fn register_all_crystal_plugins() -> Vec<String> {
-    let plugs: [&dyn CrystalPlugin; 30] = [
+    let plugs: [&dyn CrystalPlugin; 43] = [
         &super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
         &super::nt_arbitrator::NtArbitratorPlugin,
         &super::nt_archive_train::NtArchiveTrainPlugin,
@@ -599,6 +599,19 @@ pub fn register_all_crystal_plugins() -> Vec<String> {
         &super::nt_premise_selector::NtPremiseSelectorPlugin,
         &super::nt_self_iterate::NtSelfIteratePlugin,
         &super::nt_train_export::NtTrainExportPlugin,
+        &super::nt_traffic_inspect::NtTrafficInspectPlugin,
+        &super::nt_reading_overlay::NtReadingOverlayPlugin,
+        &super::nt_checkpoint::NtCheckpointPlugin,
+        &super::nt_campaign::NtCampaignPlugin,
+        &super::nt_health_probes::NtHealthProbesPlugin,
+        &super::nt_session_receipt::NtSessionReceiptPlugin,
+        &super::nt_session_map::NtSessionMapPlugin,
+        &super::nt_figure_verify::NtFigureVerifyPlugin,
+        &super::nt_cad_handoff::NtCadHandoffPlugin,
+        &super::nt_plugin_contract::NtPluginContractPlugin,
+        &super::nt_hook_rules::NtHookRulesPlugin,
+        &super::nt_bof_surface::NtBofSurfacePlugin,
+        &super::nt_workspace::NtWorkspacePlugin,
     ];
     let mut skipped = Vec::new();
     for p in plugs {
@@ -1095,5 +1108,79 @@ mod plugin_registry_tests {
         assert_eq!(reg.quota_pressure("z"), QuotaPressure::Exhausted);
         let err = reg.consume_quota("z").unwrap_err();
         assert!(err.contains("exhausted"), "{err}");
+    }
+
+    /// 全量登记接线证明（R-P79）：43 插件零跳过、无重 id、组合闭包健康。
+    #[test]
+    fn register_all_wires_every_plugin() {
+        let mut reg = PluginRegistry::new();
+        let plugs: [&dyn CrystalPlugin; 43] = [
+            &super::super::nt_agent_orchestrator::NtAgentOrchestratorPlugin,
+            &super::super::nt_arbitrator::NtArbitratorPlugin,
+            &super::super::nt_archive_train::NtArchiveTrainPlugin,
+            &super::super::nt_awaken_loop::NtAwakenLoopPlugin,
+            &super::super::nt_cosmo_frames::NtCosmoFramesPlugin,
+            &super::super::nt_cross_source::NtCrossSourcePlugin,
+            &super::super::nt_ctm::NtCtmPlugin,
+            &super::super::nt_developmental_training::NtDevelopmentalTrainingPlugin,
+            &super::super::nt_eval_loop::NtEvalLoopPlugin,
+            &super::super::nt_failure_diagnosis::NtFailureDiagnosisPlugin,
+            &super::super::nt_graph_index::NtGraphIndexPlugin,
+            &super::super::nt_hf_bridge::NtHfBridge,
+            &super::super::nt_huangji_atlas::NtHuangjiAtlasPlugin,
+            &super::super::nt_ingestion::NtIngestionPlugin,
+            &super::super::nt_jev_agentjev::NtJevAgentJev,
+            &super::super::nt_jev_calibration::NtJevCalibrationPlugin,
+            &super::super::nt_knowledge_graph::NtKnowledgeGraphPlugin,
+            &super::super::nt_link_graph_active::NtLinkGraphActivePlugin,
+            &super::super::nt_local_model::NtLocalModel,
+            &super::super::nt_memory_architecture::NtMemoryArchitecturePlugin,
+            &super::super::nt_memory_orchestrator::NtMemoryOrchestratorPlugin,
+            &super::super::nt_meta_cognitive::NtMetaCognitivePlugin,
+            &super::super::nt_meta_metrics::NtMetaMetricsPlugin,
+            &super::super::nt_multi_graph_memory::NtMultiGraphMemoryPlugin,
+            &super::super::nt_observability::NtObservabilityPlugin,
+            &super::super::nt_orchestrator::NtOrchestratorPlugin,
+            &super::super::nt_predict_loop::NtPredictLoopPlugin,
+            &super::super::nt_premise_selector::NtPremiseSelectorPlugin,
+            &super::super::nt_self_iterate::NtSelfIteratePlugin,
+            &super::super::nt_train_export::NtTrainExportPlugin,
+            &super::super::nt_traffic_inspect::NtTrafficInspectPlugin,
+            &super::super::nt_reading_overlay::NtReadingOverlayPlugin,
+            &super::super::nt_checkpoint::NtCheckpointPlugin,
+            &super::super::nt_campaign::NtCampaignPlugin,
+            &super::super::nt_health_probes::NtHealthProbesPlugin,
+            &super::super::nt_session_receipt::NtSessionReceiptPlugin,
+            &super::super::nt_session_map::NtSessionMapPlugin,
+            &super::super::nt_figure_verify::NtFigureVerifyPlugin,
+            &super::super::nt_cad_handoff::NtCadHandoffPlugin,
+            &super::super::nt_plugin_contract::NtPluginContractPlugin,
+            &super::super::nt_hook_rules::NtHookRulesPlugin,
+            &super::super::nt_bof_surface::NtBofSurfacePlugin,
+            &super::super::nt_workspace::NtWorkspacePlugin,
+        ];
+        for p in plugs {
+            reg.register(p)
+                .unwrap_or_else(|e| panic!("接线失败 {}: {e}", p.plugin_id()));
+        }
+        assert_eq!(reg.len(), 43);
+        assert!(reg.composition_problems().is_empty(), "{:?}", reg.composition_problems());
+        for id in [
+            "nt_traffic_inspect",
+            "nt_reading_overlay",
+            "nt_checkpoint",
+            "nt_campaign",
+            "nt_health_probes",
+            "nt_session_receipt",
+            "nt_session_map",
+            "nt_figure_verify",
+            "nt_cad_handoff",
+            "nt_plugin_contract",
+            "nt_hook_rules",
+            "nt_bof_surface",
+            "nt_workspace",
+        ] {
+            assert!(reg.get(id).is_some(), "{id} 必须在注册表");
+        }
     }
 }
