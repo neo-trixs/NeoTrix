@@ -235,7 +235,7 @@ python3 scripts/ops/nt_topology.py   # → 本文件
   - `neotrix-core/src/l3_embodiment/nt_shield/guard/agent_guardrails/mod.rs:65`
   - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_approval/human_approval.rs:24`
 - `Severity` ×5
-  - `neotrix-core/src/l1_action/nt_infra_ai/inspection.rs:15`
+  - `neotrix-core/src/l1_action/nt_infra/ai/nt_inspection.rs:15`
   - `neotrix-core/src/l3_embodiment/nt_shield/vulnerability_pipeline.rs:24`
   - `neotrix-core/src/l3_embodiment/nt_shield/nt_shield_audit/threat_modeler.rs:29`
   - `neotrix-core/src/l3_embodiment/nt_shield/scanners/container_scan/vulnerability.rs:5`

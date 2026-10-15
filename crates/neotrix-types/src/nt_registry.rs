@@ -2,7 +2,9 @@
 //!
 //! # 为什么收在这里
 //! `nt_act_trade::platform_registry::PlatformRegistry`（平台适配器）与
-//! `provider_abstraction::ProviderRegistry`（LLM 提供方）形状逐字相同：
+//! `nt_act::plugins::provider_abstraction::ProviderRegistry`（LLM 提供方，
+//! 真身 `l1_action/nt_act/plugins/provider_abstraction/registry.rs`）
+//! 形状逐字相同：
 //! `items: HashMap<String, A>` + `configs: HashMap<String, C>`，
 //! `register/get/get_config/list` 四件套。分叉只会让"注册-查询"语义漂移
 //! （如一处覆盖一处报错）。故双表机制收至两 crate 共同依赖的上游
