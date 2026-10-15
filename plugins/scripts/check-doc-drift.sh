@@ -184,6 +184,16 @@ for d in $ROOTDOCS; do
   #    ⛔ 不用「路径存在就放过」——那会把真死链也放过（假绿）。
   rg -o '/(Users|home|root|tmp|opt|var)/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
     | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
+  # ⛔ 2026-10-15 修（第六处）：**家目录形态** `~/.config/x` / `~/.neotrix/x`
+  #    同样是仓外路径，但上一条只认**绝对**前缀（`/Users/…`）⇒ 漏掉 `~/`。
+  #    实测 `~/.config/manicode/credentials.json`、`~/.config/neotrix/plugins/*.json`
+  #    被剥成 `config/…` 后判成本仓死链（本仓根本没有 `config/` 目录）。
+  #    判据：把 `~/` 展开成 `~/<后续段>` 收进 outside，后续剔除逻辑即可复用。
+  #    ⚠️ 字符类**必须含 `.`**：`~/.config/x` 抽出的 token 是 `config/x`
+  #    （`.` 不在 `[A-Za-z0-9_./-]` 之外的边界处被吃掉）⇒ outside 若只收
+  #    `~/config/x` 就与 token 对不上，剔除失效（实测第一版没降数就是这个）。
+  rg -o '~/[A-Za-z0-9_./-]+' "$d" 2>/dev/null \
+    | sed 's/[.,;:)]*$//' | sort -u >> "$LINKTMP.outside" || true
   # ⛔ 2026-10-15 修（第三处门缺陷）：**URL 内部的路径不是仓内引用**。
   #    实测 `https://github.com/block/goose/blob/main/crates/goose-agent/src/machine.rs`
   #    被抽成 `crates/goose-agent/src/machine.rs` 判死；同理
@@ -211,9 +221,15 @@ while IFS= read -r p; do
     case "$longer" in */"$p") drop=1; break ;; esac
   done < "$LINKTMP"
   # 存在仓外绝对路径（`/Users/.../skills/x.md`）以 `/` 相接 ⇒ $p 是它的尾部
+  # ⛔ 两种相接形态都要判（实测 `~/.config/x` 抽出的 token 是 `config/x`，
+  #    家目录形态尾部是 `.config/x` —— 中间那个 `.` 让 `*/config/x` **不匹配**）：
+  #      `*/$p`      ⇒ `/Users/neo/.config/x` 对 `config/x`
+  #      `*/.$p`     ⇒ `~/.config/x` 对 `config/x`  ✅ 家目录
   if [ "$drop" -eq 0 ] && [ -s "$LINKTMP.outside" ]; then
     while IFS= read -r outside; do
-      case "$outside" in */"$p") drop=1; break ;; esac
+      case "$outside" in
+        */"$p"|*/."$p") drop=1; break ;;
+      esac
     done < "$LINKTMP.outside"
   fi
   # URL 内部片段：`https://…/crates/x/y.rs` 含 `crates/x/y.rs` ⇒ 丢
@@ -355,6 +371,13 @@ if [ -s "$LINKTMP" ]; then
   rm -f "$DEADTMP" "$DEADTMP2"
 fi
 echo "root-doc deadlinks: $DEAD paths / $MENTIONS mentions  (skipped $SKIPPED intentional '已删' mentions; scanned $(grep -c . "$LINKTMP" 2>/dev/null || true) path refs across: $ROOTDOCS)"
+# ⛔ 2026-10-15 补口径说明：上面那行报的是 **DEAD（棘轮账本口径，不含 known）**，
+#    但本门**实际输出** `known + DEAD` 条死链行。实测两者不等（142 行 vs 90）
+#    ⇒ 人看输出行数会以为比账本多 52 条，从而误判"我又欠了 52"。
+#    两个数都是对的，只是口径不同：known = 已在 doc-drift-baseline.txt 里
+#    **裁决过**的历史债（只报告不阻断），DEAD = 账本外的新增（会被 --strict 拦）。
+#    `check-drift-count.sh` 读的正是 DEAD 那一列。
+echo "  └─ 口径：上面 paths=$DEAD 是**账本外新增**（drift-count 读它）；本门共输出 $((DEAD + KNOWN)) 条（另有 $KNOWN 条在 doc-drift-baseline.txt 里已裁决，只报告不阻断）"
 
 if [ "$STRICT" -eq 1 ] && [ "$DEAD" -gt 0 ]; then
   echo "FAIL(strict): $DEAD dead path reference(s) in root docs."
