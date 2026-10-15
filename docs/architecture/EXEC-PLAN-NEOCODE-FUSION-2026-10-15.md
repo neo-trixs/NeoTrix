@@ -144,6 +144,7 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | clippy | `9bd0f3e30` 修两处 | 363 | — |
 | 审计 | `d28e26599` 事件数 28→33＋全数断言 | →364 | 计数即探针 |
 | N3 | `2fad3a38c` 四维拆算印＋4 维度单测（输出逐字节不变） | bin 43 绿 | 删后端项红 |
+| W3-B2a | `40cac1955` config `[rules]` 三表＋求值核泛化（`evaluate_slices`，`evaluate` 瘦身为委托；泄漏版已毙） | crate 378 绿 | 空节恒写红 |
 | D10 | SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
 | B/L11 | `4340522ed` 投递语义接线（steer/排队/打断＋held 驻留＋空回恰好一次，15 新单测） | dialogue_tui 30 绿 | drain-clone 红＋turn 取反红（初判失准一次：中断测试走自有路径，改判 ladder 测试后红） |
 
