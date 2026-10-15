@@ -20,9 +20,9 @@
 # with --update-baseline once entries are genuinely resolved.
 #
 # Usage:
-#   bash scripts/check-truth-surface.sh              # advisory, always exit 0
-#   bash scripts/check-truth-surface.sh --strict     # exit 1 if any NEW offender
-#   bash scripts/check-truth-surface.sh --update-baseline
+#   bash plugins/scripts/check-truth-surface.sh              # advisory, always exit 0
+#   bash plugins/scripts/check-truth-surface.sh --strict     # exit 1 if any NEW offender
+#   bash plugins/scripts/check-truth-surface.sh --update-baseline
 #
 # Note: bash-3.2-safe style (macOS system bash). `bash -n` before commit.
 
@@ -313,7 +313,7 @@ if [ "$N_GONE" -gt 0 ]; then
     echo
     echo "⛔ 基线已腐烂：$N_GONE 条条目对应的问题**已解决**，却仍留在 $BASELINE 里。"
     echo "   本门此前一直打印 DONE(advisory) ⇒ 报绿而基线早已失效（L8「绿色≠有效」）。"
-    echo "   合法出路：bash scripts/check-truth-surface.sh --update-baseline"
+    echo "   合法出路：bash plugins/scripts/check-truth-surface.sh --update-baseline"
     exit 1
   fi
 fi

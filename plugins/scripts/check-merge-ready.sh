@@ -175,11 +175,20 @@ if [ "$MODE" = "selftest" ]; then
   g=""
   f=""
   for g in "${TIER1_GATES[@]}"; do
-    # 取最后一个 token 当脚本路径；`bash X --strict` / `python3 X` 都成立
-    f="${g##* }"
+    # 取脚本路径：去掉 `bash`/`python3` 前缀与 `--flag` 后缀（如
+    # `python3 plugins/scripts/ops/nt_find.py --audit` 的 `--audit`）。
+    # 旧写法 `f="${g##* }"` 取最后一个 token，对带 flag 的门会取到 `--audit`
+    # 而静默跳过存在性检查（`*` 分支）⇒ 清单腐烂了也发现不了。
+    # 2026-10-15 自审发现，修法：逐 token 扫描，取第一个以 .sh/.py 结尾的。
+    f=""
+    for tok in $g; do
+      case "$tok" in
+        *.sh|*.py) f="$tok"; break ;;
+      esac
+    done
     case "$f" in
       *.sh|*.py) [ -f "$f" ] || { echo "SELFTEST RED: 清单门不存在：$f"; missing=1; } ;;
-      *) : ;; # cargo 等非文件命令跳过存在性检查
+      *) echo "SELFTEST RED: 清单门无脚本路径：$g"; missing=1 ;;
     esac
   done
   [ "$missing" -eq 0 ] || exit 1

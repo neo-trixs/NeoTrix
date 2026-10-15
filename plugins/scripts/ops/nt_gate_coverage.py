@@ -86,17 +86,44 @@ EXEMPT = {
     #    9 道门的 `createRequire` 锚点已改到交付树，⭐⭐ **全部已接进 CI**。
     # ⭐⭐ P4 现在**故意不豁免任何门** ⇒ ⭐⭐ 一旦再出现「依赖未声明」的
     # ⭐⭐ UI 门，它会**当场判红**（⭐⭐ 这道判据的价值就是「逼人真去接」）。
+    # ── ④ 2026-10-15：前端退役 —— 校验 subject 已不存在，不是 advisory ──
+    # d006aff7d「退役 Tauri 旧码，产品线切 Go 版」删掉了整个 apps/。
+    # 以下 15 道门全部以已删的前端为 subject：
+    #   - 11 道 neobot-*.mjs：扫 apps/neobot-desktop/neobot-ui（已删）
+    #   - nt-neobot-ui-wiring：实测 exit=1「自持 UI 目录不存在 —— 无可接线之物」
+    #   - nt-api-contract / nt-feature-viability：实测 exit=1
+    #     「找不到契约表 apps/neobot-desktop/src/api.rs」
+    #   - nt_token_themes：同批 UI 主题门，subject 同源
+    # ⛔ 它们**不能**接进 CI（跑起来就是红：ipc-keys 实测 exit=2「拒绝空过」）。
+    # 豁免 ≠ 放弃：复活条件写死 —— 新仓前端迁回本仓时删掉本节。
+    'neobot-check-contrast': 'retired(d006aff7d)：subject apps/neobot-desktop/neobot-ui 已删，产品线切 Go 版；复活条件：前端迁回本仓',
+    'neobot-check-convo-groups': 'retired(d006aff7d)：同上',
+    'neobot-check-convo-keys': 'retired(d006aff7d)：同上',
+    'neobot-check-ipc-keys': 'retired(d006aff7d)：同上；且实测 exit=2「抽出 0 个 tauri::command —— 拒绝空过」，接进 CI 即红',
+    'neobot-check-markdown': 'retired(d006aff7d)：同上',
+    'neobot-check-msg-copy': 'retired(d006aff7d)：同上',
+    'neobot-check-selfcontained': 'retired(d006aff7d)：同上',
+    'neobot-check-shortcuts': 'retired(d006aff7d)：同上',
+    'neobot-check-theme-persist': 'retired(d006aff7d)：同上',
+    'neobot-msg-virtual': 'retired(d006aff7d)：同上',
+    'neobot-ui-smoke': 'retired(d006aff7d)：同上',
+    'nt-neobot-ui-wiring': 'retired(d006aff7d)：实测 exit=1「自持 UI 目录不存在」；复活条件同上',
+    'nt-api-contract': 'retired(d006aff7d)：实测 exit=1「找不到契约表 apps/neobot-desktop/src/api.rs」；复活条件同上',
+    'nt-feature-viability': 'retired(d006aff7d)：实测 exit=1，同上',
+    'nt_token_themes': 'retired(d006aff7d)：同批 UI 主题门，subject 同源；复活条件同上',
 }
 
 # ⭐⭐ 纯本地、**零浏览器/网络/编译依赖** ⇒ 应该接 CI 的门。
 # ⭐⭐ 本轮实测它们的 rc=0，⭐⭐ ⛔ 但凡有一道不可无参运行，本元门就判红。
+# 2026-10-15 修：删掉 4 个已退役 subject（d006aff7d 删 apps/）——
+#   nt-neobot-ui-wiring（实测 exit=1）/ neobot-check-selfcontained /
+#   neobot-check-ipc-keys（实测 exit=2「拒绝空过」）/ nt-feature-viability
+#   （实测 exit=1「找不到契约表」）。它们已在 EXEMPT ④ 登记 retired，
+#   留在 EXPECT_WIRED 里会让本判据恒红（退役之物永远接不进 CI）。
+#   剩下 2 道是真零依赖且本仓有效的，由 CI 强制。
 EXPECT_WIRED = {
-    'nt-neobot-ui-wiring': '纯 python；只读源码 + dist 文本扫描',
-    'neobot-check-selfcontained': '纯 node；只读 dist 产物文本，⭐⭐ 无浏览器',
-    'neobot-check-ipc-keys': '纯 node；源码级 IPC 键名比对，⭐⭐ 无浏览器',
     'neobot-check-a1-recovery': '纯 node；⭐⭐ 无浏览器（实测 pw=0）',
-    'scan-surface': '纯 python；检查 21 个扫描面存在性',
-    'nt-feature-viability': '纯 python；纯扫描',
+    'scan-surface': '纯 python；检查 22 个扫描面存在性',
 }
 
 fail: list[str] = []
@@ -193,13 +220,24 @@ def main() -> int:
         print('✅ P3 索引指向的脚本均存在')
 
     # ── P4 ⭐⭐ 可运行性：以「依赖未声明」豁免的，依赖必须真的未声明 ──
-    try:
-        with open(os.path.join(UI, 'package.json'), encoding='utf-8') as fh:
-            pkg = json.load(fh)
-        declared = set(pkg.get('dependencies') or {}) | set(pkg.get('devDependencies') or {})
-    except Exception as e:  # noqa: BLE001
-        bad(f'P4 读不到 neobot-ui/package.json：{e} ⇒ 判红')
+    # 2026-10-15 修：UI 已随 d006aff7d 迁出本仓（apps/ 不存在），P4 的读数
+    # subject（apps/neobot-desktop/neobot-ui/package.json）已无。
+    # ⛔ 不造假读数：目录不存在 ⇒ 本判据**跳过并明说**，而不是判红
+    # （判红会逼人给已退役的前端「补 package.json」，那是造假）。
+    # 复活条件：前端迁回本仓时删掉本 guard。
+    ui_exists = os.path.isdir(UI)
+    if not ui_exists:
+        print('⏭️  P4 跳过：neobot-ui 已随产品线迁出本仓（d006aff7d，apps/ 不存在）'
+              '⇒ 无 package.json 可读 ⇒ 本判据无 subject（不是绿，是跳过）')
         declared = set()
+    else:
+        try:
+            with open(os.path.join(UI, 'package.json'), encoding='utf-8') as fh:
+                pkg = json.load(fh)
+            declared = set(pkg.get('dependencies') or {}) | set(pkg.get('devDependencies') or {})
+        except Exception as e:  # noqa: BLE001
+            bad(f'P4 读不到 neobot-ui/package.json：{e} ⇒ 判红')
+            declared = set()
 
     stale = sorted(g for g, why in EXEMPT.items()
                    if 'UNDECLARED_DEP' in why
@@ -213,6 +251,8 @@ def main() -> int:
             f' ⇒ ⭐⭐ 「依赖未声明」不再成立，⭐⭐ 请把这些门接进 CI 并删掉豁免：'
             f'{", ".join(now_stale)}')
         print(f'ℹ️  P4 playwright 已声明 ⇒ {len(now_stale)} 条 UNDECLARED_DEP 豁免已判红')
+    elif not ui_exists:
+        pass  # 跳过态已在上文明说，不再补一句 ✅（说了跳过又说通过 = 自相矛盾）
     else:
         pw_count = sum(1 for g, why in EXEMPT.items() if 'UNDECLARED_DEP' in why)
         print(f'✅ P4 可运行性：{pw_count} 条「依赖未声明」豁免**仍然成立**'
