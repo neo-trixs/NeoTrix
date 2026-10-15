@@ -43,6 +43,9 @@ pub struct SkillEngine {
     /// A5 五维质量门 (SkillNet absorb, R-P79): load_all 时对每个技能跑质量评分,
     /// 记录 "拒绝低质量技能" 统计, 生产检索路径可按需查询。
     pub quality_stats: std::collections::HashMap<String, SkillQualityScores>,
+    /// slug 重命名迁移表 (claude-plugins-official 吸收): old → new。
+    /// 空 = 恒等（零行为变更）；resolve_skill_name 是全部按名查找的 choke point。
+    pub renames: HashMap<String, String>,
 }
 
 impl SkillEngine {
@@ -60,6 +63,7 @@ impl SkillEngine {
             inverse_ledger: InverseLedger::new(),
             fiber_lifecycles: HashMap::new(),
             quality_stats: std::collections::HashMap::new(),
+            renames: HashMap::new(),
         }
     }
 
@@ -365,10 +369,12 @@ impl SkillEngine {
     }
 
     pub fn get_skill(&self, name: &str) -> Option<&SkillDocEntry> {
+        let name = self.resolve_skill_name(name).to_owned();
         self.skills.iter().find(|s| s.name == name)
     }
 
     pub(crate) fn _get_skill_mut(&mut self, name: &str) -> Option<&mut SkillDocEntry> {
+        let name = self.resolve_skill_name(name).to_owned();
         self.skills.iter_mut().find(|s| s.name == name)
     }
 
@@ -476,10 +482,13 @@ pub use skill_attribution::*;
 pub mod prompt_library;
 pub mod skill_compose;
 pub use skill_compose::*;
+pub mod nt_skill_gym;
+pub use nt_skill_gym::*;
 pub mod skill_revert;
 pub use skill_revert::*;
 pub mod skill_scan;
 pub mod skill_activate;
+pub mod nt_skill_renames;
 pub use prompt_library::*;
 pub mod skill_hooks {
     use super::*;
