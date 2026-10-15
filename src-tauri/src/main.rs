@@ -81,7 +81,8 @@ fn main() {
             settings_snapshot,
             provider_save,
             provider_remove,
-            provider_set_enabled
+            provider_set_enabled,
+            approvals_pending
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -315,6 +316,38 @@ fn provider_set_enabled_at(
         Some(&format!("provider_set_enabled {name} {enabled}")),
     );
     Ok(())
+}
+
+/// R4c 审批队列读面（T-R4b-1 回收地基）：读 findings 时间线。
+/// 只读：库不存在 ⇒ 空数组（“没跑过”不是故障）；库坏 ⇒ Err（空与坏必须可区分，
+/// R4a 同律）；limit 缺省 50 上限 200。
+#[tauri::command]
+fn approvals_pending(limit: Option<u32>) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    approvals_from(&cfg.db_path(), limit.unwrap_or(50))
+}
+
+/// 纯 helper（可单测）：缺库空、不建库；坏库 Err；limit 夹到 [0, 200]。
+fn approvals_from(db_path: &std::path::Path, limit: u32) -> Result<serde_json::Value, String> {
+    let lim = limit.min(200) as i64;
+    if !db_path.exists() {
+        return Ok(serde_json::json!({"findings": [], "note": "no store yet"}));
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let rows = store.approval_findings(lim).map_err(|e| e.to_string())?;
+    let items: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "at": r.at,
+                "finding_id": r.finding_id,
+                "severity": r.severity,
+                "detail": r.detail,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({"findings": items}))
 }
 
 /// 纯 helper（可单测）：`db_path` 由调用方给，单测喂临时目录，
@@ -579,5 +612,58 @@ mod tests {
             "拒收的行不得落库（只剩 migrate 自举的内置端点）"
         );
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    fn r4c3_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-r4c3-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    /// R4c 审批读面：缺库空（不建库）/ 坏库 Err / 真行往返（倒序+字段）。
+    #[test]
+    fn approvals_from_missing_empty_corrupt_errors_roundtrip() {
+        // 缺库。
+        let missing = std::env::temp_dir().join(format!(
+            "nt-r4c3-{}-missing",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let v = super::approvals_from(&missing.join("neobot.db"), 50).expect("缺库不报错");
+        assert_eq!(v["findings"].as_array().map(|a| a.len()), Some(0));
+        assert!(!missing.exists(), "只读不建库");
+        // 坏库。
+        let baddir = r4c3_dir("corrupt");
+        let bad = baddir.join("neobot.db");
+        std::fs::write(&bad, b"not a sqlite file").expect("写坏库");
+        assert!(super::approvals_from(&bad, 50).is_err(), "坏库必须 Err（空与坏可区分）");
+        // 真行往返。
+        let dir = r4c3_dir("roundtrip");
+        let db = dir.join("neobot.db");
+        let path_str = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path_str).expect("建库");
+        store.record_approval_finding("f-a", "critical", "rm -rf /").expect("记a");
+        store.record_approval_finding("f-b", "low", "").expect("记b");
+        drop(store);
+        let v = super::approvals_from(&db, 50).expect("读");
+        let arr = v["findings"].as_array().expect("数组");
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["finding_id"], "f-b", "倒序");
+        assert_eq!(arr[1]["severity"], "critical");
+        assert_eq!(arr[1]["detail"], "rm -rf /");
+        // limit 钳制不断言行数（只验不炸）：超大 limit 按 200 生效仍全出。
+        let v2 = super::approvals_from(&db, 99999).expect("大limit");
+        assert_eq!(v2["findings"].as_array().map(|a| a.len()), Some(2));
+        let _ = std::fs::remove_dir_all(&baddir);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

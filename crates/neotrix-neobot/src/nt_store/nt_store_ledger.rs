@@ -313,6 +313,45 @@ impl NeobotStore {
         }
         Ok(out)
     }
+
+    /// 审批 findings 时间线读口（R4c 审批队列 UI 地基，T-R4b-1 回收点）。
+    ///
+    /// 读 `record_approval_finding` 落的行（`purpose='approval-finding'`）：
+    /// severity 存 `status` 列，finding_id 存 `session_id` 列，detail 存 `error` 列。
+    /// 排序用 `rowid DESC`（到达序；`at` 字符串同秒并列不可靠，见 messages.rs 同律，
+    /// 此处不重蹈 task_events 的 `ORDER BY at DESC` —— 那个是既有语义，不动它，
+    /// 新口径用对的）。
+    /// `limit` 夹到非负（禁 `LIMIT -1` 陷阱，同律）。
+    pub fn approval_findings(&self, limit: i64) -> Result<Vec<ApprovalFinding>, NtBotError> {
+        let limit = limit.clamp(0, i64::MAX);
+        let mut stmt = self.conn.prepare(
+            "SELECT at,session_id,status,error FROM ledger
+             WHERE purpose='approval-finding'
+             ORDER BY rowid DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit], |r| {
+            Ok(ApprovalFinding {
+                at: r.get::<_, String>(0)?,
+                finding_id: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                severity: r.get::<_, String>(2)?,
+                detail: r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+}
+
+/// 审批 finding 行（`record_approval_finding` 的读视图；只读结构）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalFinding {
+    pub at: String,
+    pub finding_id: String,
+    pub severity: String,
+    pub detail: String,
 }
 
 #[cfg(test)]
@@ -454,5 +493,27 @@ mod tests {
         assert!(events.iter().any(|(_, kind, _)| kind == "blocker"), "含 blocker");
         // 其他任务不许混入
         assert_eq!(store.task_events("other").expect("other").len(), 0);
+    }
+
+    /// 审批 findings 读口（R4c 地基）：记→读字段保真，倒序，limit 钳制，
+    /// task-event 行不混入（purpose 隔离）。
+    #[test]
+    fn approval_findings_roundtrip_filtered_ordered() {
+        use crate::nt_store::NeobotStore;
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        store.record_approval_finding("f1", "high", "dangerous rm").expect("记1");
+        store.record_approval_finding("f2", "low", "").expect("记2");
+        store.record_task_event("t-9", "progress", "unrelated").expect("无关行");
+        let got = store.approval_findings(100).expect("读");
+        assert_eq!(got.len(), 2, "只收 approval-finding 行");
+        assert_eq!(got[0].finding_id, "f2", "倒序（后记先出）");
+        assert_eq!(got[0].severity, "low");
+        assert_eq!(got[0].detail, "", "空 detail 为空串非 NULL 炸");
+        assert_eq!(got[1].finding_id, "f1");
+        assert_eq!(got[1].severity, "high");
+        assert_eq!(got[1].detail, "dangerous rm");
+        assert_eq!(store.approval_findings(1).expect("限1").len(), 1);
+        assert!(store.approval_findings(0).expect("0").is_empty(), "limit 0 即空");
+        assert!(store.approval_findings(-3).expect("负数").is_empty(), "负数夹到 0");
     }
 }
