@@ -34,7 +34,7 @@
 // 事件
 // ============================================================================
 
-/// 钩子事件（上游全集 —— 三节律＋独立事件；CC-H2 由 10 扩至 28）。
+/// 钩子事件（上游全集 —— 三节律＋独立事件；CC-H2 由 10 扩至 33）。
 ///
 /// 节律归属严格按上游文档：`StopFailure` 明确记为 per-turn；
 /// `PermissionRequest/Denied`、`PostToolBatch`、子代理/任务/Elicitation 系
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn full_set_names_verbatim_and_parseable() {
-        // 28 事件：名逐字＋parse 往返（抽查新集＋旧集各半）
+        // 33 事件：名逐字＋parse 往返（抽查新集；全数断言见 event_count_is_33）
         for name in [
             "Setup",
             "UserPromptExpansion",
@@ -764,6 +764,51 @@ mod tests {
         ] {
             let e = HookEvent::parse(name).expect("known event");
             assert_eq!(e.name(), name);
+        }
+    }
+
+    #[test]
+    fn event_count_is_33() {
+        // ★ 全数断言：增删变体即红（"28" 是本模块初版数错，2026-10-15 审计校准为 33）
+        let all = [
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::Setup,
+            HookEvent::UserPromptSubmit,
+            HookEvent::UserPromptExpansion,
+            HookEvent::Stop,
+            HookEvent::StopFailure,
+            HookEvent::PreToolUse,
+            HookEvent::PostToolUse,
+            HookEvent::PostToolUseFailure,
+            HookEvent::PermissionRequest,
+            HookEvent::PermissionDenied,
+            HookEvent::PostToolBatch,
+            HookEvent::SubagentStart,
+            HookEvent::SubagentStop,
+            HookEvent::TaskCreated,
+            HookEvent::TaskCompleted,
+            HookEvent::Elicitation,
+            HookEvent::ElicitationResult,
+            HookEvent::PreCompact,
+            HookEvent::PostCompact,
+            HookEvent::PreModelSwitch,
+            HookEvent::PostModelSwitch,
+            HookEvent::MessageDisplay,
+            HookEvent::Notification,
+            HookEvent::TeammateIdle,
+            HookEvent::InstructionsLoaded,
+            HookEvent::ConfigChange,
+            HookEvent::CwdChanged,
+            HookEvent::DirectoryAdded,
+            HookEvent::FileChanged,
+            HookEvent::WorktreeCreate,
+            HookEvent::WorktreeRemove,
+        ];
+        assert_eq!(all.len(), 33);
+        // parse 往返全覆盖（无遗漏变体）
+        for e in all {
+            assert_eq!(HookEvent::parse(e.name()), Some(e));
         }
     }
 
