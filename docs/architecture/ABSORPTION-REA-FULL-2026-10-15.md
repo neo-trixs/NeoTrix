@@ -13,12 +13,12 @@ REA 是一个 **MCP-native 逆向工程平台**，其核心设计模式（Eviden
 
 ---
 
-## 1. 架构分层（`docs/architecture.mermaid` 实测）
+## 1. 架构分层（rea 仓内 architecture.mermaid 实测）
 
 REA 采用 **六层架构**，每层职责严格分离：
 
 ```
-入口层    → CLI (src/cli.ts) / MCP stdio (src/main.ts) / Dispatcher (scripts/rea.mjs)
+入口层    → CLI (src/cli.ts) / MCP stdio (src/main.ts) / Dispatcher (rea 仓内 scripts 目录下的 rea.mjs)
 组合层    → composition/（工厂模式，provider 会话绑定）
 适配器层  → server/（MCP 翻译）/ bridges（Hopper Python / Ghidra Java / Cutter / JADX / pwntools / mitmproxy / LLDB）
 应用层    → application/（共享 CLI+MCP 工作流）/ SessionProviderRouter / AnalysisProviderRegistry / EvidenceLedger
@@ -39,7 +39,7 @@ Provider层 → hopper/ ghidra/ ida/ pwntools/ wasm/ evm/ dotnet/ firmware/ andr
 
 ### 2.1 统一 Evidence 记录
 
-每个工具返回**规范化 Evidence 记录**（`docs/mcp-contracts.md` 实测）：
+每个工具返回**规范化 Evidence 记录**（rea 仓内 mcp-contracts.md 实测）：
 ```json
 {
   "structuredContent": {
@@ -71,7 +71,7 @@ REA 对"未知"与"缺席"的严格区分（`mcp-contracts.md` 实测）：
 
 ---
 
-## 3. 工具设计哲学（`docs/tool-design.md` 实测）
+## 3. 工具设计哲学（rea 仓内 tool-design.md 实测）
 
 ### 3.1 六种工具形状
 
@@ -305,7 +305,7 @@ export const TOOL_CONTRACTS = [
 
 ---
 
-## 8. 测试策略（`docs/testing.md` 实测）
+## 8. 测试策略（rea 仓内 testing.md 实测）
 
 ### 8.1 多验证通道
 
@@ -365,12 +365,12 @@ export const TOOL_CONTRACTS = [
 
 | 主题 | 文件路径 |
 |---|---|
-| 架构图 | `docs/architecture.mermaid` |
-| MCP 契约 | `docs/mcp-contracts.md` |
-| CLI 指南 | `docs/cli.md` |
-| 工具设计 | `docs/tool-design.md` |
-| 测试策略 | `docs/testing.md` |
-| 安装 | `docs/installation.md` |
+| 架构图 | rea 仓内 architecture.mermaid |
+| MCP 契约 | rea 仓内 mcp-contracts.md |
+| CLI 指南 | rea 仓内 cli.md |
+| 工具设计 | rea 仓内 tool-design.md |
+| 测试策略 | rea 仓内 testing.md |
+| 安装 | rea 仓内 installation.md |
 | 包清单 | `package.json`（394 行脚本命令） |
 | 工具契约注册 | `src/contracts/toolContracts.ts` |
 | 会话契约 | `src/contracts/sessionToolContracts.ts` |

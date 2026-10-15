@@ -54,5 +54,5 @@
 
 ## 已验证（2026-10-15，非 TTY 真机，`target/debug/neocode`）
 
-- `--help` 15 子命令表 rc=0；`env`（TTY/term/store/backend/skills/config 实检）rc=0；
+- `--help` 15 子命令表 rc=0；`env`（TTY/term/store/backend skills 配置实检）rc=0；
 - `permission` 三档照显＋"只展示不执行"自述 rc=0。

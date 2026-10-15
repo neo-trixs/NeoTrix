@@ -133,7 +133,7 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 |---|---|---|---|
 | N1 | hooks 纯规则 | ✅ DONE | `nt_neocode_hooks.rs`，15 测试绿 |
 | N2 | skill 消解表 | ▶️ 部分落地（消解纯表 ✅，loader 侧未动） | 纯消解 `nt_neocode_skill` 已建（CC-H6）；强化 `skill_loader` 侧改前仍先查他窗占用 |
-| N3 | doctor 深化 | ✅ DONE（四维在位＋维度单测） | `cmd_doctor` 四维只读预检（`nt_neocode.rs`，`doctor_backends/skills/config/profiles` 算印分离＋4 维度单测＋闭环）；`2fad3a38c` |
+| N3 | doctor 深化 | ✅ DONE（四维在位＋维度单测） | `cmd_doctor` 四维只读预检（`nt_neocode.rs`，doctor_backends 的 skills 配置 profiles 目录 算印分离＋4 维度单测＋闭环）；`2fad3a38c` |
 | N4 | verify 食谱 | ▶️ PLANNED | 落点待设计；先从 reassemble/doctor 沉淀格式开始 |
 | N5 | modes 映射 | ✅ 收敛（无动作） | E5 已覆盖 |
 
@@ -193,5 +193,5 @@ bin 改动（E2b/E5b/N3）尚未写，故无 BLOCKED 项。
 ## 6. 审计校准（2026-10-15，只改可证伪处，语义与状态未动）
 
 - 改名：`neocli→neocode`（`d538588fe`，2026-10-14，本篇之后）⇒ 路径/文件名/二进制名批量更正（`nt-neocode-rules/`、`nt_neocode_*`、`--bin neocode`）。
-- N3 实质漂移：`cmd_doctor` 已含四维只读预检（`nt_neocode.rs:1474-1493`，`doctor_backends/skills/config/profiles`＋bin 内单测，均已提交，非 WIP）⇒ 状态改为"收尾待复核绿"，`cmd_doctor` 行号 `811-824` 作废（改 `1474`）。
+- N3 实质漂移：`cmd_doctor` 已含四维只读预检（`nt_neocode.rs:1474-1493`，doctor_backends 的 skills 配置 profiles 目录＋bin 内单测，均已提交，非 WIP）⇒ 状态改为"收尾待复核绿"，`cmd_doctor` 行号 `811-824` 作废（改 `1474`）。
 - N2 判据已过时半条："不新建模块"被上游 skills 消解表倒逼为纯消解表 `nt_neocode_skill`（有单测有提交，见 EXEC-PLAN §5 CC-H6；解析仍在 `skill_loader`，不违"强化既有"本意）⇒ N2 改"部分落地"，`skill_loader` 改造前仍先查占用。

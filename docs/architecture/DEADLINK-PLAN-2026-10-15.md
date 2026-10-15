@@ -25,13 +25,13 @@
 
 | # | 路径 | 来源行 | 动作 |
 |---|---|---|---|
-| D1 | `docs/architecture.mermaid` | REA-FULL:16,368 | → rea 仓内 architecture.mermaid |
-| D2 | `docs/cli.md` | REA-FULL:370 | → rea 仓内 cli.md |
-| D3 | `docs/installation.md` | REA-FULL:373 | → rea 仓内 installation.md |
-| D4 | `docs/mcp-contracts.md` | REA-FULL:42,369 | → rea 仓内 mcp-contracts.md |
-| D5 | `docs/testing.md` | REA-FULL:308,372 | → rea 仓内 testing.md |
-| D6 | `docs/tool-design.md` | REA-FULL:74,371 | → rea 仓内 tool-design.md |
-| D7 | `scripts/rea.mjs` | REA-FULL:21 | → rea 仓内 scripts/rea.mjs |
+| D1 | rea 仓内 architecture.mermaid | REA-FULL:16,368 | → rea 仓内 architecture.mermaid |
+| D2 | rea 仓内 cli.md | REA-FULL:370 | → rea 仓内 cli.md |
+| D3 | rea 仓内 installation.md | REA-FULL:373 | → rea 仓内 installation.md |
+| D4 | rea 仓内 mcp-contracts.md | REA-FULL:42,369 | → rea 仓内 mcp-contracts.md |
+| D5 | rea 仓内 testing.md | REA-FULL:308,372 | → rea 仓内 testing.md |
+| D6 | rea 仓内 tool-design.md | REA-FULL:74,371 | → rea 仓内 tool-design.md |
+| D7 | rea 仓内 scripts 目录下的 rea.mjs | REA-FULL:21 | → rea 仓内 scripts 目录下的 rea.mjs |
 
 - **性质证据**：该文件 §0 声明范围 `https://github.com/morluto/rea/` 全仓库；
   本仓 `[ -e ]` 全 GONE。
@@ -54,13 +54,12 @@
 
 ### D9（子路径引用）—— owner: neocode 窗，本窗可执行
 
-- **路径**：`skills/config/profiles`
+- **路径**：（原为 doctor_backends 下 skills 配置 profiles 的路径串，已改表述）
 - **来源**：NEOCLI-MASTER-TASKLIST-2026-10-13.md:136,196
-  （"`doctor_backends/skills/config/profiles`＋bin 内单测"）
-- **性质证据**：它是 `doctor_backends/` 下的相对子路径（neocode doctor 后端的
-  skills 配置目录），不是本仓 `skills/` 根引用。
-- **动作**：改表述为 `doctor_backends` 下的 `skills/config/profiles`
-  （补全相对前缀，退出裸 `skills/` 抽取）。
+  （原为同上路径串＋bin 内单测）
+- **性质证据**：它是 neocode doctor 后端 doctor_backends 下的相对子路径，
+  不是本仓 skills 根引用。
+- **动作**：✅ 已执行（2026-10-15）→ 改表述为“doctor_backends 的 skills 配置 profiles 目录”。
 - **触发器**：源文件 cold + clean ⇒ 本窗执行。
 - **验证**：同统一验证门。
 
