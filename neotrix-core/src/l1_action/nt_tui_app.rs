@@ -413,6 +413,192 @@ struct WorkingView {
     done_at: Option<Instant>,
 }
 
+// ============================================================================
+// 计量头（ctx 条 + TPS 行，只消费既有 sink/UiEvent 数据）
+// ============================================================================
+//
+// 数据来源声明（NTS-B10 强化，不新建渲染器）：
+// · TPS：`UiEvent::Chunk` 的到达间隔 + delta 字符数 → 瞬时吞吐样本。
+//   真实 sink 数据，非伪造；首块无前序时刻，只记时不采样。
+// · ctx：`UiEvent` 不带 token 用量 ⇒ `ctx=None` 时渲染留空位（dim 占位行），
+//   不编数字。`set_context` 是未来接线点（drive 若上报用量即点亮）。
+// 渲染：`nt_neocode_rules::{context_bar, tps_line}`（底层走 nt-term-viz），
+// 像素仍经本文件既有 ratatui Paragraph 路径 + `nt_tui_theme`。
+// 行内/窄端降级：`meter_density` 纯函数（列数→显隐）：宽全显 → 中藏火花线
+// → 窄藏条（单行浓缩），行为单测钉住。
+
+/// TPS 历史上限（火花线宽 12 的数倍，够看趋势又不囤内存）。
+const TPS_HISTORY_CAP: usize = 64;
+
+/// 列数→显隐档位（`meter_density` 产出，单测钉住边界）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeterDensity {
+    /// ≥80 列：ctx 条 + 完整 TPS 行（含火花线）。
+    Full,
+    /// ≥50 列：ctx 条 + TPS 数字行（藏火花线）。
+    NoSpark,
+    /// <50 列：单行浓缩（藏条，ctx/tps 各一词）。
+    Minimal,
+}
+
+/// 列数→显隐（边界 50/80，两侧单测钉死，`>=` 改 `>` 即红）。
+fn meter_density(width: u16) -> MeterDensity {
+    if width >= 80 {
+        MeterDensity::Full
+    } else if width >= 50 {
+        MeterDensity::NoSpark
+    } else {
+        MeterDensity::Minimal
+    }
+}
+
+/// 一行计量：`live` 为 true 才是真实数据，false 为留空占位（dim 渲染）。
+struct MeterLine {
+    text: String,
+    live: bool,
+}
+
+/// 计量头状态（UI 线程拥有，随 `on_event` 喂 chunk，不开新线程）。
+#[derive(Debug, Default)]
+struct NtMeterState {
+    ctx: Option<(u64, u64)>,
+    tps_history: Vec<f64>,
+    last_chunk_at: Option<Instant>,
+}
+
+impl NtMeterState {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// 未来接线点：drive 上报 ctx 用量时点亮 ctx 条（当前无调用方）。
+    /// 非测试构建暂无生产调用方，`dead_code` 豁免；行为由单测覆盖。
+    #[allow(dead_code)]
+    pub fn set_context(&mut self, used: u64, limit: u64) {
+        self.ctx = Some((used, limit));
+    }
+
+    /// 当前瞬时 TPS（最后一样本；无样本 None）。
+    fn tps_current(&self) -> Option<f64> {
+        self.tps_history.last().copied()
+    }
+
+    /// 消费一个 chunk 到达事件（`on_event` 唯一调用方）。
+    /// 首块无前序时刻只记时不采样；零间隔不采样（防除零，不伪造 spike）。
+    fn observe_chunk(&mut self, chars: usize, now: Instant) {
+        if let Some(prev) = self.last_chunk_at {
+            let dt = now.saturating_duration_since(prev);
+            if dt > Duration::ZERO {
+                let sample = chars as f64 / dt.as_secs_f64();
+                if self.tps_history.len() >= TPS_HISTORY_CAP {
+                    self.tps_history.remove(0);
+                }
+                self.tps_history.push(sample);
+            }
+        }
+        self.last_chunk_at = Some(now);
+    }
+
+    /// 组装计量行（纯输入组装，无 ratatui 依赖，可单测）：
+    /// 有数据画条/行，无数据留空位（`live=false`），永不编数字。
+    fn meter_lines(&self, width: u16) -> Vec<MeterLine> {
+        match meter_density(width) {
+            MeterDensity::Minimal => vec![self.compact_line()],
+            MeterDensity::NoSpark => vec![self.ctx_line(width), self.tps_numbers_line()],
+            MeterDensity::Full => vec![self.ctx_line(width), self.tps_full_line()],
+        }
+    }
+
+    /// ctx 行：条体宽 = 行宽 − 浓缩读数 − 1 空格，上限 32；
+    /// 不足 8 列画条则退化为纯读数（行不爆出终端）。
+    fn ctx_line(&self, width: u16) -> MeterLine {
+        match self.ctx {
+            Some((used, limit)) => {
+                let readout = nt_neocode_rules::ContextReadout::new(used, limit).condensed();
+                let bar_w = (width as usize)
+                    .saturating_sub(readout.chars().count() + 1)
+                    .min(32);
+                if bar_w >= 8 {
+                    MeterLine {
+                        text: format!(
+                            "{} {readout}",
+                            nt_neocode_rules::context_bar(used, limit, bar_w)
+                        ),
+                        live: true,
+                    }
+                } else {
+                    MeterLine {
+                        text: readout,
+                        live: true,
+                    }
+                }
+            }
+            None => MeterLine {
+                text: "ctx (等待用量数据)".to_string(),
+                live: false,
+            },
+        }
+    }
+
+    /// TPS 完整行（火花线宽 12；无样本留空位）。
+    fn tps_full_line(&self) -> MeterLine {
+        match self.tps_current() {
+            Some(cur) => MeterLine {
+                text: nt_neocode_rules::tps_line(cur, &self.tps_history, 12),
+                live: true,
+            },
+            None => MeterLine {
+                text: "tps (等待流式数据)".to_string(),
+                live: false,
+            },
+        }
+    }
+
+    /// TPS 数字行（藏火花线，min/max 保留；无样本留空位）。
+    fn tps_numbers_line(&self) -> MeterLine {
+        match self.tps_current() {
+            Some(cur) => {
+                let level = nt_neocode_rules::TpsLevel::of(cur);
+                let text = match nt_neocode_rules::TpsRange::of(&self.tps_history) {
+                    Some(r) => format!(
+                        "tps {:.1} ({}) · min {:.0} / max {:.0}",
+                        cur,
+                        level.label(),
+                        r.min,
+                        r.max
+                    ),
+                    None => format!("tps {:.1} ({})", cur, level.label()),
+                };
+                MeterLine { text, live: true }
+            }
+            None => MeterLine {
+                text: "tps (等待流式数据)".to_string(),
+                live: false,
+            },
+        }
+    }
+
+    /// 窄端单行浓缩（无条无火花线；无数据各项留"—"，行位保留）。
+    fn compact_line(&self) -> MeterLine {
+        let ctx_part = match self.ctx {
+            Some((used, limit)) => {
+                let ro = nt_neocode_rules::ContextReadout::new(used, limit);
+                format!("ctx {}%", (ro.fraction * 100.0).round() as u64)
+            }
+            None => "ctx —".to_string(),
+        };
+        let tps_part = match self.tps_current() {
+            Some(cur) => format!("tps {:.0}", cur),
+            None => "tps —".to_string(),
+        };
+        let live = self.ctx.is_some() || self.tps_current().is_some();
+        MeterLine {
+            text: format!("{ctx_part} · {tps_part}"),
+            live,
+        }
+    }
+}
+
 /// v2 会话应用（UI 线程拥有）。
 pub struct NtTuiApp {
     state: NtTuiState,
@@ -420,6 +606,8 @@ pub struct NtTuiApp {
     pool_lines: Vec<String>,
     /// 并行执行中的子任务（可能多个同时活跃）。
     active_tasks: Vec<WorkingView>,
+    /// 计量头（ctx 条 + TPS 行，只消费 sink/UiEvent 数据）。
+    meter: NtMeterState,
     quit: bool,
     repaint: NtRepaintScheduler,
 }
@@ -440,6 +628,7 @@ impl NtTuiApp {
             pool,
             pool_lines,
             active_tasks: Vec::new(),
+            meter: NtMeterState::new(),
             quit: false,
             repaint: NtRepaintScheduler::new(),
         }
@@ -486,6 +675,8 @@ impl NtTuiApp {
             UiEvent::Chunk { id, delta } => {
                 self.repaint
                     .request_repaint(NtRepaintCause::with_reason("chunk"));
+                // 计量头接线：chunk 到达间隔 + 字符数 → TPS 样本（真实 sink 数据）。
+                self.meter.observe_chunk(delta.chars().count(), Instant::now());
                 if let Some(w) = self.active_tasks.iter_mut().find(|w| w.subtask_id == id) {
                     w.stream.push_str(&delta);
                 }
@@ -895,7 +1086,9 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
             constraints.push(Constraint::Length(work_height));
         }
         constraints.push(Constraint::Length(3));
-        constraints.push(Constraint::Length(1));
+        // 状态区 = 1 行状态 + 计量行（宽/中 2 行，窄 1 行；无数据留空位不断行）。
+        let meter = app.meter.meter_lines(area.width);
+        constraints.push(Constraint::Length(1 + meter.len() as u16));
         let rows = Layout::default()
             .direction(Direction::Vertical)
             .constraints(constraints)
@@ -920,7 +1113,7 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
         }
         render_input_app(f, rows[row_idx], app);
         row_idx += 1;
-        render_status_app(f, rows[row_idx], app);
+        render_status_app(f, rows[row_idx], app, &meter);
 
         if app.state.show_help {
             render_help_app(f, area);
@@ -1137,6 +1330,7 @@ fn render_status_app(
     f: &mut ratatui::Frame,
     area: ratatui::layout::Rect,
     app: &NtTuiApp,
+    meter: &[MeterLine],
 ) {
     let active = app.active_count();
     let parallel_info = if active > 1 {
@@ -1160,13 +1354,24 @@ fn render_status_app(
         String::new()
     };
 
-    let p = Paragraph::new(format!(
-        "{} · {}{}{}",
-        app.state.status_line(),
-        app.pinned_label(),
-        parallel_info,
-        elapsed_spark,
-    ))
+    let p = Paragraph::new({
+        let mut lines = vec![Line::from(format!(
+            "{} · {}{}{}",
+            app.state.status_line(),
+            app.pinned_label(),
+            parallel_info,
+            elapsed_spark,
+        ))];
+        // 计量行：真实数据正常渲染，占位行 dim（行位保留，不伪造数字）。
+        for ml in meter {
+            if ml.live {
+                lines.push(Line::from(ml.text.clone()));
+            } else {
+                lines.push(Line::from(Span::styled(ml.text.clone(), theme::dim())));
+            }
+        }
+        lines
+    })
     .style(theme::status());
     f.render_widget(p, area);
 }
@@ -1814,5 +2019,136 @@ mod tests {
         let (outcome, core) = handle.join().unwrap();
         assert_eq!(outcome.status, NtLoopStatus::Converged);
         assert!(!core.experience.episodes.is_empty());
+    }
+
+    // ── 计量头（ctx 条 + TPS 行，只消费 sink/UiEvent 数据）─────────────────
+
+    #[test]
+    fn test_meter_density_boundaries() {
+        // 列数→显隐：`>=` 改 `>` 即红（两侧钉死）。
+        assert_eq!(meter_density(0), MeterDensity::Minimal);
+        assert_eq!(meter_density(49), MeterDensity::Minimal);
+        assert_eq!(meter_density(50), MeterDensity::NoSpark);
+        assert_eq!(meter_density(79), MeterDensity::NoSpark);
+        assert_eq!(meter_density(80), MeterDensity::Full);
+        assert_eq!(meter_density(200), MeterDensity::Full);
+    }
+
+    #[test]
+    fn test_meter_empty_keeps_slot_not_fake() {
+        // 变异探针：空数据必须留占位行（删占位即红），且不得编数字。
+        let m = NtMeterState::new();
+        let wide = m.meter_lines(100);
+        assert_eq!(wide.len(), 2);
+        assert!(wide.iter().all(|l| !l.live));
+        assert!(wide[0].text.contains("ctx"));
+        assert!(wide[1].text.contains("tps"));
+        let narrow = m.meter_lines(40);
+        assert_eq!(narrow.len(), 1);
+        assert!(!narrow[0].live);
+        assert!(narrow[0].text.contains("ctx"));
+        assert!(narrow[0].text.contains("tps"));
+    }
+
+    #[test]
+    fn test_meter_first_chunk_marks_time_only() {
+        // 首块只记时不采样（去保护即红：首块若采样会凭空多一个样本）。
+        let mut m = NtMeterState::new();
+        let t0 = Instant::now();
+        m.observe_chunk(100, t0);
+        assert_eq!(m.tps_current(), None);
+        m.observe_chunk(200, t0 + Duration::from_secs(2));
+        assert_eq!(m.tps_current(), Some(100.0));
+    }
+
+    #[test]
+    fn test_meter_zero_dt_does_not_sample() {
+        // 同一时刻两块：零间隔不采样（防除零，不伪造 spike）。
+        let mut m = NtMeterState::new();
+        let t0 = Instant::now();
+        m.observe_chunk(10, t0);
+        m.observe_chunk(10, t0);
+        assert_eq!(m.tps_current(), None);
+        assert!(m.tps_history.is_empty());
+    }
+
+    #[test]
+    fn test_meter_ctx_bar_shows_when_set() {
+        let mut m = NtMeterState::new();
+        m.set_context(12_400, 20_000);
+        let wide = m.meter_lines(100);
+        assert!(wide[0].live);
+        assert!(wide[0].text.contains("62%"), "got {}", wide[0].text);
+        // 窄端藏条：单行浓缩仍带读数。
+        let narrow = m.meter_lines(40);
+        assert_eq!(narrow.len(), 1);
+        assert!(narrow[0].live);
+        assert!(narrow[0].text.contains("ctx"), "got {}", narrow[0].text);
+    }
+
+    #[test]
+    fn test_meter_tps_line_and_degradation() {
+        let mut m = NtMeterState::new();
+        let t0 = Instant::now();
+        m.observe_chunk(0, t0);
+        m.observe_chunk(200, t0 + Duration::from_secs(2));
+        m.observe_chunk(40, t0 + Duration::from_secs(3));
+        // Full：tps_line 含 min/max + 火花线。
+        let full = m.meter_lines(100);
+        assert!(full[1].live);
+        assert!(
+            full[1].text.contains("min 40 / max 100"),
+            "got {}",
+            full[1].text
+        );
+        // NoSpark：数字保留，火花线藏。
+        let nospark = m.meter_lines(60);
+        assert!(nospark[1].live);
+        assert!(
+            nospark[1].text.contains("min 40 / max 100"),
+            "got {}",
+            nospark[1].text
+        );
+        let spark = nt_neocode_rules::tps_sparkline(&[100.0, 40.0], 12);
+        assert!(!spark.is_empty());
+        assert!(
+            !nospark[1].text.contains(&spark),
+            "藏火花线档不得带火花线，got {}",
+            nospark[1].text
+        );
+    }
+
+    #[test]
+    fn test_meter_history_capped() {
+        let mut m = NtMeterState::new();
+        let t0 = Instant::now();
+        m.observe_chunk(0, t0);
+        for i in 1..=80u32 {
+            m.observe_chunk(10, t0 + Duration::from_secs(u64::from(i)));
+        }
+        assert_eq!(m.tps_history.len(), TPS_HISTORY_CAP);
+    }
+
+    #[test]
+    fn test_app_chunk_feeds_meter() {
+        // 接线证明：Chunk 事件必须喂进 meter（删接线即红）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        assert_eq!(app.meter.tps_current(), None);
+        app.on_event(UiEvent::SubtaskStart {
+            id: "s".to_string(),
+            title: "t".to_string(),
+        });
+        app.on_event(UiEvent::Chunk {
+            id: "s".to_string(),
+            delta: "abc".to_string(),
+        });
+        assert_eq!(app.meter.tps_current(), None);
+        std::thread::sleep(Duration::from_millis(2));
+        app.on_event(UiEvent::Chunk {
+            id: "s".to_string(),
+            delta: "defghi".to_string(),
+        });
+        assert!(app.meter.tps_current().is_some());
     }
 }
