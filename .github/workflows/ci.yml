@@ -508,6 +508,13 @@ jobs:
         run: cargo install cargo-llvm-cov --locked
       - name: Generate coverage
         run: cargo llvm-cov --lcov --output-path lcov.info --lib -p neotrix -p neotrix-types
+      # 覆盖率棘轮（2026-10-15 立）：行覆盖只许升不许降。
+      # 基线 74.25%（2026-10-15 实测，neotrix + neotrix-types lib）。
+      # ⛔ 写 74 会红：llvm-cov 0.9.1 的比较在 74.25 处判失败
+      # （73 过 / 74 挂，实测钉边界），故取**实测验证过最紧的 73**。
+      # 抬棘轮 = 改这个数字（须附实测，先钉边界再写值）。
+      - name: Coverage ratchet (lines >= 73)
+        run: cargo llvm-cov --lib -p neotrix -p neotrix-types --fail-under-lines 73 --summary-only
       - name: Upload coverage to artifacts
         uses: actions/upload-artifact@v4
         with:
