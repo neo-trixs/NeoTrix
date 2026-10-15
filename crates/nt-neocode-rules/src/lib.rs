@@ -73,6 +73,7 @@ pub mod nt_neocode_held;
 pub mod nt_neocode_hook_run;
 pub mod nt_neocode_hooks;
 pub mod nt_neocode_img_probe;
+pub mod nt_neocode_img_stage;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_instructions;
 pub mod nt_neocode_keymap;
@@ -120,6 +121,11 @@ pub use nt_neocode_hook_run::{
 };
 pub use nt_neocode_img_probe::{
     cell_geometry_or_default, select_backend, GraphicsBackend, TermCaps,
+};
+pub use nt_neocode_img_stage::{
+    fit_into, is_stale, looks_like_image_token, ZoomLevel, ENCODED_MAX_BYTES, FRAME_MAX_BYTES,
+    INPUT_MAX_MEGAPIXELS, PLUGIN_MAX_BYTES, PLUGIN_MAX_EDGE, PREVIEW_MAX_EDGE, PREVIEW_MAX_PIXELS,
+    SIXEL_MAX_BYTES, STALE_AFTER_IMAGES, THUMB_DECODE_EDGE,
 };
 pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
 pub use nt_neocode_instructions::{
