@@ -50,18 +50,32 @@ pub fn classify_query(fragment: &str) -> QueryKind {
 /// - 分隔符边界命中（`/`,`_`,`-`,`.` 后首字）−5；
 /// - 短径加分：路径越短越靠前（`len` 直接累加）；
 /// - 不中 ⇒ `None`。
+///
+/// P-FUZZ（nucleo 原理熔炼）：调用方侧**预分段一次**（大小写归一在入口做一遍，
+/// 见 [`rank`]）；ASCII 快径（字节运算，与通用路径等价，见 `ascii_equivalence`
+/// 测试）；字位优先（按 grapheme 首码点匹配，`nt_term_viz::graphemes`，零新增依赖）；
+/// 长匹配无需回退（本扫描本就是 O(n) 线性，无矩阵 blowup —— 不适用即不硬套）。
 pub fn fuzzy_score(candidate: &str, query: &str) -> Option<u32> {
-    if query.is_empty() {
-        return Some(candidate.len() as u32);
+    score_prepped(&candidate.to_lowercase(), &query.to_lowercase())
+}
+
+/// 预分段后打分（两入参皆已小写；`rank` 批量复用本核）。
+fn score_prepped(cand_lower: &str, q_lower: &str) -> Option<u32> {
+    if q_lower.is_empty() {
+        return Some(cand_lower.chars().count() as u32);
     }
-    let cand = candidate.to_lowercase();
-    let q: Vec<char> = query.to_lowercase().chars().collect();
-    let c: Vec<char> = cand.chars().collect();
-    // 子序列匹配，记命中位
+    if cand_lower.is_ascii() && q_lower.is_ascii() {
+        return score_ascii(cand_lower.as_bytes(), q_lower.as_bytes());
+    }
+    score_graphemes(cand_lower, q_lower)
+}
+
+/// ASCII 快径（字节运算；与 [`score_graphemes`] 等价，见等价测试）。
+fn score_ascii(cand: &[u8], q: &[u8]) -> Option<u32> {
     let mut hits: Vec<usize> = Vec::new();
     let mut j = 0;
-    for (i, ch) in c.iter().enumerate() {
-        if j < q.len() && *ch == q[j] {
+    for (i, b) in cand.iter().enumerate() {
+        if j < q.len() && *b == q[j] {
             hits.push(i);
             j += 1;
         }
@@ -70,14 +84,43 @@ pub fn fuzzy_score(candidate: &str, query: &str) -> Option<u32> {
         return None;
     }
     let mut score = cand.len() as u32;
-    // 前缀命中
     if hits.first() == Some(&0) {
         score = score.saturating_sub(10);
     }
-    // 边界命中（首命中落在分隔符后）
+    if let Some(&first) = hits.first() {
+        if first > 0 && matches!(cand[first - 1], b'/' | b'_' | b'-' | b'.' | b'\\') {
+            score = score.saturating_sub(5);
+        }
+    }
+    Some(score)
+}
+
+/// 通用路径：按 grapheme 首码点匹配（字位优先），长度按字符数。
+fn score_graphemes(cand_lower: &str, q_lower: &str) -> Option<u32> {
+    // 首码点序列（grapheme 簇只取首码点；ZWJ 序列不拆散计分）
+    let units: Vec<char> = nt_term_viz::graphemes(cand_lower)
+        .filter_map(|g| g.chars().next())
+        .collect();
+    let q: Vec<char> = q_lower.chars().collect();
+    let mut hits: Vec<usize> = Vec::new();
+    let mut j = 0;
+    for (i, ch) in units.iter().enumerate() {
+        if j < q.len() && *ch == q[j] {
+            hits.push(i);
+            j += 1;
+        }
+    }
+    if j != q.len() {
+        return None;
+    }
+    let mut score = units.len() as u32;
+    if hits.first() == Some(&0) {
+        score = score.saturating_sub(10);
+    }
     if let Some(&first) = hits.first() {
         if first > 0 {
-            let prev = c[first - 1];
+            // 边界判定回落字符级（分隔符皆 ASCII，首码点即字符；与 ASCII 路径同集）
+            let prev = units[first - 1];
             if matches!(prev, '/' | '_' | '-' | '.' | '\\') {
                 score = score.saturating_sub(5);
             }
@@ -87,10 +130,14 @@ pub fn fuzzy_score(candidate: &str, query: &str) -> Option<u32> {
 }
 
 /// 排序：有分者按分升序（稳定保序），无分者剔除。
+///
+/// P-FUZZ 预分段：query 只小写一次，各候选只小写一次（n 候选下省 n−1 次重复归一）。
 pub fn rank<'a>(candidates: &[&'a str], query: &str) -> Vec<&'a str> {
+    let q_lower = query.to_lowercase();
     let mut scored: Vec<(u32, usize, &'a str)> = Vec::new();
     for (i, cand) in candidates.iter().enumerate() {
-        if let Some(s) = fuzzy_score(cand, query) {
+        let c_lower = cand.to_lowercase();
+        if let Some(s) = score_prepped(&c_lower, &q_lower) {
             scored.push((s, i, cand));
         }
     }
@@ -138,5 +185,39 @@ mod tests {
     fn empty_query_keeps_all_short_first() {
         let cands = ["long/path/file.ts", "a.ts"];
         assert_eq!(rank(&cands, ""), vec!["a.ts", "long/path/file.ts"]);
+    }
+
+    // ── P-FUZZ 等价＋字位 ──────────────────────────────────────────────
+
+    #[test]
+    fn ascii_fast_path_equals_unicode_path() {
+        // ★ 快径分叉即红：ASCII 下两路必须同分
+        let pairs = [
+            ("src/utils/mentions.ts", "ment"),
+            ("x-mentions", "ment"),
+            ("README.md", "read"),
+            ("mentions-are-long-here", "ment"),
+            ("a", "z"),
+            ("AbC", "abc"),
+        ];
+        for (cand, q) in pairs {
+            let lower_c = cand.to_lowercase();
+            let lower_q = q.to_lowercase();
+            assert_eq!(
+                score_ascii(lower_c.as_bytes(), lower_q.as_bytes()),
+                score_graphemes(&lower_c, &lower_q),
+                "快径与通用路分叉：{cand}/{q}"
+            );
+        }
+    }
+
+    #[test]
+    fn cjk_prefix_orders() {
+        // 字位优先：CJK 同为多字节怀疑对象，前缀仍胜
+        let cands = ["x中文文档", "中文说明"];
+        assert_eq!(rank(&cands, "中文")[0], "中文说明");
+        // 大小写归一（预分段一次，rank 内完成）
+        let cands = ["README.md", "readme.txt"];
+        assert_eq!(rank(&cands, "READ")[0], "README.md");
     }
 }
