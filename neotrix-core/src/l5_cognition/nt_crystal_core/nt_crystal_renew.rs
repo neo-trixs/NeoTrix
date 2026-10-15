@@ -351,6 +351,7 @@ mod tests {
             domain: "d".to_string(),
             quality: q,
             timestamp: "0".to_string(),
+            autopilot: false,
         }
     }
 
