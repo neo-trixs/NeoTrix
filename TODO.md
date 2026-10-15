@@ -1235,6 +1235,14 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 - [ ] 协议翻译网关（OpenAI/Anthropic/Gemini 互译，127.0.0.1）—— 对齐 Magpie。
 - [ ] OTLP 导出、按 key_env 聚合成本的一屏。
 - [ ] 移动端 PWA / LAN 前端（HanaAgent 已验证路径）。
+- [ ] 契约层空转预算守卫（EfficientThink I1-redirect，2026-10-15 intake）：`SYSTEM_PROMPT`
+  （`nt_http_engine.rs:447`）要求每轮先调 `set_turn_status`，但 `stream_with_body` 只查取消旗、
+  无"长文本零工具调用"守卫；spike 已否决 NLP 签名检测（生产模式零重推签名）。
+  验收：预算内零工具调用即 nudge/收束的单测 + 正常长答误杀对照。
+  详见 `ABSORPTION-EFFICIENTTHINK-ANTISTALL-2026-10-15.md §3-I1`。
+- [ ] 会话压缩后端（`neobot_compact_session` 现为 `Pending("compaction backend TBD")`，
+  `nt_command_map.rs:54`；已有 `maybe_compact_context` 记账、`compaction_head_seq`
+  schema、observer-only 投影路线图 P1）。验收：先定后端形状（摘要器位置 + 压缩头语义）。
 
 # 统一进化清单（2026-09-27 重建）
 
