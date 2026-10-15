@@ -16,8 +16,8 @@
 | S08 | `config/plugin-manifest.toml:28` | `count_modules = 6` | 2026-10-15 | `ls modules/` 去 mod.rs 独立复核一致 | ✅ 已验（门在 C5） |
 | S09 | `config/plugin-manifest.toml:70` | `count = 4` | 2026-10-15 | `ls .opencode/agent/*.md` 独立复核一致 | ✅ 已验（门在 C5） |
 | S10 | `nt_affected_gates.py:224` | 无接线门属“门框”非缺陷（示例数） | 2026-10-15 | 按 `selfcheck()` 原口径重测：68 门 / 0 幻影 / **22 notes**（10-09 的 15 已过期，附带修了 ROOT 少算一层、正文注释参判、短串双计三个 bug） | ✅ 已验 |
-| S13 | PEP 723 通道 | `uv run --script` 可解析执行 | 2026-10-15 | `uv 0.13.1` 已装；`--with pyyaml` 通；隔离跑卡在 pypi 下载（TLS EOF，环境网络策略），元数据解析已证（uv 走到取包阶段） | ⏳ 通道声明有效，隔离执行待网络放行（`python3` 直跑不受影响，依赖本机已装） |
-| S11 | `check_tool_entrypoints.py:98` | 方法记忆/梦境层盲区 | 2026-10-12 | 原记录 | ⏳ 待认领 |
-| S12 | `check-layout.sh:139` | check-ignore 读索引行为 | 2026-10-07 | 原记录 | ⏳ 待认领 |
+| S13 | PEP 723 通道 | `uv run --script` 可解析执行 | 2026-10-15 | `uv 0.13.1`；清华镜像源下隔离跑通（装包 + 自测绿）；官方源 TLS 被环境拦截 | ✅ 已验（走镜像源全通） |
+| S11 | `check_tool_entrypoints.py:98` | 方法调用对裸名识别不可见（设计约束） | 2026-10-15 | 重读现行正则确认约束仍成立（`CALL_RE` 仍排前置 `.`） | ✅ 设计约束，非快照 |
+| S12 | `check-layout.sh:139` | check-ignore 读索引行为 | 2026-10-15 | 实测：已入库 AGENTS.md 返 1，忽略路径 target 返 0，与记录一致 | ✅ 已验 |
 
 注：S10 已肉眼可见可疑（门总数变了，其“15 个”分类计数很可能过期）——列为下次横扫优先复核项，不在本批改（改分类计数需读该文件全逻辑）。
