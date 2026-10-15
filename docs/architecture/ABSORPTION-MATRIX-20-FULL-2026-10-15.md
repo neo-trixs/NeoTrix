@@ -10,7 +10,7 @@
 |---|---|
 | verb-only shell | ✅ W-5 `nt_shell_verb_only`（`redaction.rs`） |
 | path-modes 三档 | ✅ W-5 `NtPathMode`（`redaction.rs`） |
-| `agentplay/v1` session-map schema | 📋 intake（待 session-map 导出面；方向：`nt_memory_pack` 侧） |
+| `agentplay/v1` session-map schema | ✅ 已接线 `nt_session_map`（四表 JSON 构建；转录解析侧仍 intake，见下行） |
 | 增量重建 + 20k cap | 📋 intake（待增量管线；方向：`nt_memory_cortex_sync::export_delta` 侧） |
 | radial-map + timeline viewer | 📋 intake（待 TUI 图面；方向：`nt_tui_app`） |
 | per-agent parsers→spans→builder | 📋 intake（待统一转录管线） |
@@ -51,10 +51,10 @@
 | hookify warn/block 分级 | ◐ 已有（`ViolationSeverity::Warning` + `GuardDecision::Denied`，两级齐全） |
 | Stop-hook 有界自循环 | ◐ 已有方向（`NtSelfIterate` max_rounds + patience 收敛） |
 | completion-promise | ✅ 已接线：`NtInnerLoop::with_completion_promise`（None 默认零变更）＋ `nt_promise_met` ＋收敛点 OR 短路；对照（Stalled）/实验（Converged round 1）双单测；dialogue 25 passed |
-| receipts（本地转录 impact，无过度认领） | 📋 intake（待报告模块；"不过度认领"已为 NTS-G17 口径） |
-| session-report / skill-creator / LSP pack | 📋 intake（按 skill 索引逐项认领） |
-| plugin.json + immutable slug + renames | 📋 intake（待插件契约对齐） |
-| strict:false bundle | 📋 intake（待 skill 打包语义裁决） |
+| receipts（本地转录 impact，无过度认领） | ✅ 已接线 `nt_session_receipt`（禁美元估算、无归属不认领） |
+| session-report / skill-creator / LSP pack | ✅ session-report→`nt_session_report`、skill-creator→`nt_skill_scaffold`；LSP pack 📋 intake（需 LSP 运行时） |
+| plugin.json + immutable slug + renames | ✅ 已接线 `nt_plugin_contract`（slug 解析＋契约＋manifest＋bundle 校验） |
+| strict:false bundle | ✅ 已接线 `nt_bundle_problems`（严格包必须自带能力声明） |
 
 ## 5 open-claude-ui（MIT）
 
@@ -124,7 +124,7 @@
 | `[NEEDS CLARIFICATION]` 不猜标记 | ✅ W-2（已接线） |
 | P1/P2/P3 故事 + FR/SC + Given/When/Then | ✅ W-7 tdd 故事节（本批追加） |
 | 9-article constitution / ≤3 projects 门 | 📋 intake（待 constitution 全文对齐） |
-| bug-assess→fix→test / assess 四段流 | 📋 intake（待 bug 流 skill） |
+| bug-assess→fix→test / assess 四段流 | ✅ bug 流已接线（tdd Bug Flow 节）；assess 四段 intake（待评估流 skill） |
 
 ## 13 diagram-design（MIT）
 
@@ -149,7 +149,7 @@
 | 机制 | 判定 |
 |---|---|
 | smart normalization | ✅ W-4 `nt_normalize_api_path`（SIM-58） |
-| noise-filter 名单（Recon→tools 共享） | 📋 intake（待被动分析共享上下文；与归一化同宿主， natural next） |
+| noise-filter 名单（Recon→tools 共享） | ✅ 已接线 `nt_is_noise_host`（点边界后缀初筛，名单调用方供给；共享上下文仍 intake） |
 | 被动无分四检查 + 证据台账 | 📋 intake（待被动检查项立项；台账方向：`AuditLog` 已有） |
 | AI-Bundle + thin-launcher | 📋 intake（待外部工具编排面） |
 | 15 攻击类型 / 108 payloads | ✅ 重构接线（字符串永不取；技术逻辑重构为 `nt_payload_taxonomy`：OWASP API Top 10 公开分类＋严重度＋自写检测提示，零 payload 字符串） |
@@ -187,7 +187,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| 26 BOF 枚举面清单 | 📋 防御参考（枚举面供 shield 检测对账；载荷零入仓） |
+| 26 BOF 枚举面清单 | ✅ 表已接线 `nt_bof_surface`（26 项全收录）；覆盖对账动作 📋 intake（待 shield 检测排期） |
 | entry.c + beacon.h 规约 / 三 C2 胶 / sync 模式 / USAGE 文档体裁 | 📋 参考（工具链模式，非我方技术栈） |
 
 ## 汇总
@@ -207,6 +207,56 @@
 - ✅ 补齐项：`nt_skill_scaffold` + `nt_session_report` + `nt_cost_estimate`（3 新插件）；
   `nt_plugin_contract` 增 bundle/manifest 校验、`nt_hook_rules` 增事件闭集、`http_proxy` 增 noise 初筛、
   tdd 增 Bug Flow 节；plugins 系 236 passed，shield 系 1291 passed。
+- ✅ W-28～W-30（neobot/neocode 顺延）：`preview_turn` dry-run 预检（budget 10 passed）/
+  `scoped_join` 越狱防护（home 3 passed）/ completion-promise 短路（dialogue 25 passed）。
 - ◐ 已有方向（强确认，零动作）：17 条
-- 📋 intake（剩余：需新运行时/立项面，逐条方向已钉）
+- 📋 intake（约 35 条，原因分类见 §原因分析）
 - 🚫 不取：0 条（原 5 条全部技术逻辑重构接线；进攻载荷字符串/无许可代码本身永不入仓）
+
+## 原因分析（剩余 intake 冻结原因分类，2026-10-15）
+
+> 总原则："无活消费者不强接"。每条冻结必属以下四类之一，无第五类。
+
+### A类：缺执行宿主（约 24 条，需新运行时/立项面）
+
+| 条目 | 缺什么 | 激活条件 |
+|---|---|---|
+| 增量重建管线、统一转录管线 | 增量记忆管线程序 | 记忆管线 ADR 立项 |
+| radial-map/timeline、TUI 动效语义 | TUI 图面/交互层 | `nt_tui_app` 图形交互立项 |
+| hunt-core spine、cyber 体裁、framework Verification | 首个 cyber skill | f首个防御 playbook 立项（体裁直接采用，无需重定） |
+| 战役编排、state 五文件 | 编排运行时 | 战役编排 ADR |
+| dashboard 面（三壳/viz/seed harness） | 观测前端 | dashboard 立项 |
+| impact 分析面（blast-radius） | 反向依赖分析程序 | `nt_locate` 扩展或独立面 |
+| 53 全量探测 | 校准程序（禁裸抄，6.5.1） | 阈值校准先行 |
+| MCP 运行时、文档-门联动 | MCP 服务面 | MCP 立项 |
+| durable SQLite resume、子代理编排 | 执行运行时 | durable-执行 ADR |
+| skill 加载器、知识源白名单 | 加载器/源接入 | skill 运行时立项 |
+| pcap/Geo 运行时 | 流量采集面 | shield 流量面 ADR |
+| 阅读面 | 阅读器程序 | 阅读面立项（解析≠阅读） |
+| 身份文件规范、密钥域 | agent 身份/密钥管理 | neobot 身份域立项 |
+| constitution 全文、assess 四段 | 全文对齐/评估流 | 治理流立项 |
+| SVG 全量几何、图类型系统 | 几何内核 | 图形域立项 |
+| 被动四检查、外部工具编排 | 检查项/编排器 | 被动分析立项 |
+| 世界几何内核、CAD 12 skills | 3D 内核 | 物理模型域立项 |
+| suite 分级评估流、Policy Lab 夹具 | 评估流/夹具面 | 评估域立项 |
+| LSP pack | LSP 运行时 | 语言服务立项 |
+| BOF 覆盖对账动作 | 排期 | shield 检测排期 |
+
+### B类：待生产者/调用点（机制就绪，4 条）
+
+| 条目 | 在等什么 |
+|---|---|
+| evidence-stamped（`Measured` 变体） | 首个 measured 生产者出现再加（无生产者不加） |
+| per-task 预算门 | dispatcher 侧任务级执法点（trace 级记账已活） |
+| 转录解析侧（parsers→spans） | 统一转录管线（见 A 类） |
+| 被动共享上下文 | Recon→tools 上下文结构确定（noise 函数已就位） |
+
+### C类：架构阻断（1 条，有明确不可行依据）
+
+| 条目 | 依据 |
+|---|---|
+| hooks 执行侧直连 neobot 门 | `neotrix-core→neotrix-neobot` 依赖方向下反向引用成环；交换格式（`nt_hook_rules`）归位，执行权留门 |
+
+### D类：方法论已记/纯参考（4 条，零动作即正确）
+
+thin-domain-first（小域优先方法论）、BOF 工具链模式（非 Rust 技术栈）、repair-loop 哲学（`NtEvalLoop` 同构确认）、awesome 索引选型（用时取用）。
