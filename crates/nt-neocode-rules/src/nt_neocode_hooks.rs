@@ -358,6 +358,10 @@ pub struct IfRule {
 
 impl IfRule {
     /// 解析 `if` 串。形状非法 ⇒ `None`（调用方 fail-closed）。
+    ///
+    /// CC-H5：`if` 只持**一条**规则 —— glob 含 `&&`/`||` 即 `None`
+    ///（无组合语法；多条件拆 handler。字面 `a || b` 命令请走整串精确，
+    /// 不要塞进 `if`）。
     pub fn parse(s: &str) -> Option<Self> {
         let t = s.trim();
         if t.is_empty() {
@@ -375,6 +379,9 @@ impl IfRule {
                 if tool.is_empty() || glob.is_empty() {
                     return None;
                 }
+                if glob.contains("&&") || glob.contains("||") {
+                    return None;
+                }
                 Some(IfRule {
                     tool,
                     args_glob: Some(glob),
@@ -383,16 +390,233 @@ impl IfRule {
         }
     }
 
-    /// 判定（工具名精确＋参数 glob）。
+    /// 判定（工具名精确＋参数 glob；Bash 走子命令形态表）。
     pub fn matches(&self, tool_name: &str, args: &str) -> bool {
         if self.tool != tool_name {
             return false;
         }
         match &self.args_glob {
             None => true,
-            Some(g) => glob_match(g, args),
+            Some(g) => match_tool_args(&self.tool, g, args),
         }
     }
+}
+
+/// 参数求值：非 Bash 工具沿用整串 glob；Bash 走形态表（CC-H5 上游表逐行）。
+fn match_tool_args(tool: &str, glob: &str, args: &str) -> bool {
+    if tool != "Bash" {
+        return glob_match(glob, args);
+    }
+    match split_shell(args) {
+        // 不可判定 ⇒ 照跑：`if` 是尽力过滤，硬边界归权限系（上游表末行同律）。
+        None => true,
+        Some(units) => {
+            if units.iter().any(|u| glob_match(glob, u)) {
+                return true;
+            }
+            // 上游表末行：pattern 细于"命令名＋*"（如 `git push *`），
+            // 且输入含 `$()`/反引号/`$VAR` ⇒ 照跑（无法静态判定）。
+            // `rm *`（仅命令名＋通配）不算"细"，`echo $(date)` 仍判 false。
+            finer_than_command(glob)
+                && (args.contains("$(") || args.contains('`') || args.contains('$'))
+        }
+    }
+}
+
+/// pattern 是否细于"命令名＋*"（含两词以上，或第二词非裸 `*`）。
+fn finer_than_command(glob: &str) -> bool {
+    let words: Vec<&str> = glob.split_whitespace().collect();
+    match words.as_slice() {
+        [] => false,
+        [_] => false,
+        [_, star] => *star != "*",
+        _ => true,
+    }
+}
+
+/// shell 切分子命令（CC-H5 上游 Bash 表）。
+///
+/// - 首部 `VAR=value` 赋值逐段剥离；
+/// - `&&`/`||`/`;`/`|`/`|&`/`&`/换行顶层切分（引号/`$()`/反引号内不切）；
+/// - `$()`/反引号内容作为附加单元（单层，不递归）；
+/// - 未闭合引号·反引号·括号，或 raw 切分出空段（首尾/连续操作符）⇒ `None`＝不可判定。
+fn split_shell(args: &str) -> Option<Vec<String>> {
+    let mut segs: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut backtick = false;
+    let mut paren: usize = 0;
+    let chars: Vec<char> = args.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_single {
+            if c == '\'' {
+                in_single = false;
+            }
+            cur.push(c);
+            i += 1;
+            continue;
+        }
+        if backtick {
+            if c == '`' {
+                backtick = false;
+            }
+            cur.push(c);
+            i += 1;
+            continue;
+        }
+        match c {
+            '\'' => {
+                in_single = true;
+                cur.push(c);
+            }
+            '"' => {
+                in_double = !in_double;
+                cur.push(c);
+            }
+            '`' => {
+                backtick = true;
+                cur.push(c);
+            }
+            '$' if chars.get(i + 1) == Some(&'(') => {
+                paren += 1;
+                cur.push(c);
+                cur.push('(');
+                i += 1;
+            }
+            '(' if in_double || paren > 0 => {
+                paren += 1;
+                cur.push(c);
+            }
+            ')' => {
+                if paren == 0 {
+                    return None;
+                }
+                paren -= 1;
+                cur.push(c);
+            }
+            '&' | ';' | '|' | '\n' if paren == 0 && !in_double => {
+                // `&&`/`||`/`|&` 吞双字符，语义同一切分
+                if (c == '&' || c == '|') && chars.get(i + 1) == Some(&c) {
+                    i += 1;
+                } else if c == '|' && chars.get(i + 1) == Some(&'&') {
+                    i += 1;
+                }
+                segs.push(std::mem::take(&mut cur));
+                // `&` 背景符单独不成段仍切分（保守：空段即不可判定，见下）
+            }
+            _ => cur.push(c),
+        }
+        i += 1;
+    }
+    if in_single || in_double || backtick || paren > 0 {
+        return None;
+    }
+    segs.push(cur);
+    // raw 空段 ⇒ 不可判定（首尾/连续操作符，如 `npm test &&`）
+    if segs.iter().any(|s| s.trim().is_empty()) {
+        return None;
+    }
+    let mut units: Vec<String> = Vec::new();
+    for seg in &segs {
+        let stripped = strip_leading_assignments(seg);
+        if !stripped.is_empty() {
+            units.push(stripped);
+        }
+        for inner in extract_subst(seg) {
+            if !inner.is_empty() {
+                units.push(inner);
+            }
+        }
+    }
+    Some(units)
+}
+
+/// 剥离首部 `VAR=value` 赋值（逐个，可多个）。
+fn strip_leading_assignments(seg: &str) -> String {
+    let mut rest = seg.trim_start();
+    loop {
+        let token_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let (head, tail) = rest.split_at(token_end);
+        match head.find('=') {
+            Some(eq) if eq > 0 && head[..eq].chars().all(|c| c.is_alphanumeric() || c == '_') => {
+                rest = tail.trim_start();
+            }
+            _ => break,
+        }
+    }
+    rest.trim().to_string()
+}
+
+/// 提取顶层 `$()`/反引号内容（单层）。
+fn extract_subst(seg: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = seg.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '$' && chars.get(i + 1) == Some(&'(') {
+            let mut depth = 0;
+            let mut j = i + 1;
+            while j < chars.len() {
+                if chars[j] == '(' {
+                    depth += 1;
+                } else if chars[j] == ')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            if depth == 0 && j < chars.len() {
+                let inner: String = chars[i + 2..j].iter().collect();
+                let inner = inner.trim().to_string();
+                if !inner.is_empty() {
+                    out.push(inner);
+                }
+                i = j + 1;
+                continue;
+            }
+            break;
+        }
+        if chars[i] == '`' {
+            let mut j = i + 1;
+            while j < chars.len() && chars[j] != '`' {
+                j += 1;
+            }
+            if j < chars.len() {
+                let inner: String = chars[i + 1..j].iter().collect();
+                let inner = inner.trim().to_string();
+                if !inner.is_empty() {
+                    out.push(inner);
+                }
+                i = j + 1;
+                continue;
+            }
+            break;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// 目录 glob 深律（CC-H5）：单段目录形 `X/**` 在 allow 侧（`widen=false`）
+/// 仅匹配 cwd 下该目录；在 deny/ask 侧（`widen=true`）匹配任意深度的同名目录。
+/// `**/X/**` 恒跨深；其他形状回落最小 glob（字面语义，见 `match_mcp_tool` 注记）。
+pub fn dir_glob_matches(pattern: &str, path: &str, widen: bool) -> bool {
+    let p = pattern.trim();
+    if let Some(dir) = p.strip_suffix("/**") {
+        if !dir.is_empty() && !dir.contains('/') && !dir.starts_with("**") && !dir.contains('*') {
+            let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+            if widen {
+                return segs.iter().any(|s| *s == dir);
+            }
+            return segs.first() == Some(&dir);
+        }
+    }
+    glob_match(p, path)
 }
 
 /// 最小 glob：只支持 `*`（任意段，含空）＋字面。全 `*` 恒真。
@@ -659,6 +883,80 @@ mod tests {
             "mcp__*__write*",
             "mcp__github__search_repositories"
         ));
+    }
+
+    // ── if 单规则＋Bash 形态（CC-H5） ──────────────────────────────────
+
+    #[test]
+    fn if_rejects_combinators() {
+        // ★ `if` 只持一条规则：组合符直接拒（fail-closed）
+        assert_eq!(IfRule::parse("Bash(a && b)"), None);
+        assert_eq!(IfRule::parse("Bash(a || b)"), None);
+        assert!(IfRule::parse("Bash(git *)").is_some(), "单条照常");
+    }
+
+    #[test]
+    fn bash_leading_assignments_stripped() {
+        // ★ 首部 VAR= 剥离后再判
+        let r = IfRule::parse("Bash(git *)").expect("parse");
+        assert!(r.matches("Bash", "FOO=bar git push"));
+        assert!(r.matches("Bash", "A=1 B=2 git status"));
+        assert!(!r.matches("Bash", "FOO=bar npm test"));
+    }
+
+    #[test]
+    fn bash_compound_checked_per_subcommand() {
+        // ★ `&&` 逐段：任一段中即中
+        let r = IfRule::parse("Bash(git *)").expect("parse");
+        assert!(r.matches("Bash", "npm test && git push"));
+        assert!(!r.matches("Bash", "npm test && npm run build"));
+        let r2 = IfRule::parse("Bash(npm *)").expect("parse");
+        assert!(r2.matches("Bash", "cd /tmp && npm test"));
+    }
+
+    #[test]
+    fn bash_substitution_contents_checked() {
+        // ★ `$()`/反引号内的命令同样受查
+        let r = IfRule::parse("Bash(rm *)").expect("parse");
+        assert!(r.matches("Bash", "echo $(rm -rf /)"));
+        assert!(!r.matches("Bash", "echo $(date)"), "无子命令命中即不中");
+        let r2 = IfRule::parse("Bash(rm *)").expect("parse");
+        assert!(r2.matches("Bash", "echo `rm -rf /tmp`"));
+    }
+
+    #[test]
+    fn bash_unparsable_runs_anyway() {
+        // ★ 不可判定 ⇒ 照跑（if 是尽力过滤，硬边界归权限系）
+        let r = IfRule::parse("Bash(npm *)").expect("parse");
+        assert!(r.matches("Bash", "npm test &&"), "尾悬操作符");
+        // pattern 细于"命令名＋*"（git push * 两词）＋输入含 $() ⇒ 照跑
+        let fine = IfRule::parse("Bash(git push *)").expect("parse");
+        assert!(fine.matches("Bash", "echo $(date)"));
+        // 反例：`rm *` 仅命令名＋通配，不算"细" ⇒ 同输入判 false
+        let coarse = IfRule::parse("Bash(rm *)").expect("parse");
+        assert!(!coarse.matches("Bash", "echo $(date)"));
+    }
+
+    #[test]
+    fn non_bash_keeps_whole_string_glob() {
+        // 非 Bash 工具沿用旧语义（整串 glob，不切子命令）
+        let r = IfRule::parse("Edit(*.ts)").expect("parse");
+        assert!(r.matches("Edit", "src/a.ts"));
+        assert!(!r.matches("Edit", "src/a.js"));
+    }
+
+    #[test]
+    fn dir_depth_allow_vs_deny() {
+        // ★ 同一形，allow 仅 cwd，deny/ask 跨深
+        assert!(dir_glob_matches("src/**", "src/app.ts", false));
+        assert!(!dir_glob_matches("src/**", "vendor/pkg/src/lib.js", false));
+        assert!(dir_glob_matches("src/**", "vendor/pkg/src/lib.js", true));
+        assert!(dir_glob_matches("src/**", "src/app.ts", true));
+        // `**/` 恒跨深（两侧一致）
+        assert!(dir_glob_matches("**/src/**", "vendor/pkg/src/lib.js", false));
+        // 非目录形回落本 crate 最小 glob：`*` 跨 `/`（与 gitignore 单段语义不同，如实注记）
+        assert!(dir_glob_matches("*.env", ".env", false));
+        assert!(dir_glob_matches("*.env", "sub/.env", false));
     }
 
     // ── matcher 三分支 ─────────────────────────────────────────────────
