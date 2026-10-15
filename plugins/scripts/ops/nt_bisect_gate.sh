@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# rev-list 输出定长 hex 无空格；rm 的 </dev/null 已删。
+# shellcheck disable=SC2207,SC2217
 # nt_bisect_gate.sh — 门首红二分定位器（Anthropic Scion S2-3 熔炼：automated bisect via cheap API）
 #
 # ## 为什么要有这道门
@@ -160,6 +162,7 @@ do_bisect() {
   if [ "$_rc" -ne 0 ]; then
     return 2
   fi
+  # mapfile 改写在 bash 3.2 下可用但收益为零，风险是改动 bisect 核心循环。
   COMMITS=( $(git -C "$REPO" rev-list --reverse "${_good}..${_bad}") )
   _n=${#COMMITS[@]}
   probe_commit "${COMMITS[$((_n - 1))]}"
@@ -198,7 +201,7 @@ selftest_fail() {
   fi
   if [ -n "${MINI_DIR:-}" ] && [ -d "${MINI_DIR:-}" ]; then
     chmod -R u+w "$MINI_DIR" 2>/dev/null
-    rm -r "$MINI_DIR" </dev/null 2>/dev/null
+    rm -r "$MINI_DIR" 2>/dev/null
   fi
   MINI_DIR=""
   REPO="$ROOT"
@@ -281,7 +284,7 @@ TOY_GATE_EOF
   fi
   echo "SELFTEST PASS: worktree 无残留"
   chmod -R u+w "$MINI_DIR" 2>/dev/null
-  rm -r "$MINI_DIR" </dev/null 2>/dev/null
+  rm -r "$MINI_DIR" 2>/dev/null
   MINI_DIR=""
   REPO="$ROOT"
   echo "SELFTEST: all green"

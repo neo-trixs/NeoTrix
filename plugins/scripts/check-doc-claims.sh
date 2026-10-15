@@ -37,7 +37,6 @@ REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
 cd "$REPO_ROOT" || exit 2
 
 # 「零消费者」类短语。中英文引号混排都要覆盖。
-CLAIM_RE='零生产消费者|零调用方|无生产消费者|无生产调用方|未接生产|未被生产|没有任何生产|零外部消费者'
 
 # 允许扫描的文档范围。
 DOC_GLOBS=(docs/architecture/*.md TODO.md)

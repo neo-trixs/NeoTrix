@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# W1/W6 的值虽无读取，但 add_wt 调用本身即副作用，删赋值即删调用。
+# shellcheck disable=SC2034
 # nt_worktree_gate_selftest.sh —— worktree 门（check 子命令）行为自测
 #
 # ============================ 它测什么 ============================
@@ -159,6 +161,7 @@ printf '临时沙箱：%s\n' "$TMPROOT"
 # ==========================================================================
 banner 1 'rc=0：干净 worktree'
 R1=$(make_repo r1) || { echo 'FATAL: make_repo 失败' >&2; exit 1; }
+# 就是副作用（建 worktree）。删赋值即删调用。值不用，调用要留。
 W1=$(add_wt "$R1" wt-clean) || { echo 'FATAL: add_wt 失败' >&2; exit 1; }
 run_gate "$R1" 1024
 expect_rc 0 "$LAST_RC" '干净 worktree 应为 rc=0'

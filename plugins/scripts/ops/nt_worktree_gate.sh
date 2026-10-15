@@ -1,4 +1,6 @@
 #!/bin/sh
+# read 位置参数不可单独删（删掉改变后字段归属），占位即契约。
+# shellcheck disable=SC2034
 # worktree 门：多窗口并行时约束 worktree 的创建与回收，兼磁盘体检。
 #
 # 背景（2026-09-28 实测事故）：22 个 worktree 占 28G，其中 16.6G 是 target
@@ -86,6 +88,8 @@ EOF
     #   必须由人决定怎么处理那些改动，不能由门替人决定。
     main_line=$(probe "$MAIN_WT" 2>/dev/null || true)
     if [ -n "$main_line" ]; then
+        # mp/mh/mbr/mmb/mact 虽无读取，但删掉会改变后字段的归属
+        # （read 按位置分字段）。占位即契约。
         IFS='|' read -r mp mh mbr mdirty mmb mtmb mact <<EOF
 $main_line
 EOF

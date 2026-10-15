@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# try_acquire 的 $* 只用于日志行，调用方本就无参。
+# shellcheck disable=SC2120
 # 跨 worktree 的**重型命令串行锁**。
 #
 # ## 为什么需要它（2026-09-30 实测）
@@ -65,6 +67,8 @@ pid_alive() {
   [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null
 }
 
+# （`echo "cmd: $*"`），调用方本就不需要传参（`until try_acquire`）。
+# 有参调用反而会污染日志语义，故保持无参。
 try_acquire() {
   if mkdir "$LOCK_DIR" 2>/dev/null; then
     echo "$$" > "$LOCK_DIR/pid"

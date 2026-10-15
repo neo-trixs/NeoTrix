@@ -29,11 +29,9 @@ echo "=== NeoTrix API surface inventory (NTS-D10) ==="
 
 # ── 面清单：每项显式声明，且**存在才计入**，不存在必须报出来 ──
 # 格式:  名称|路径|存在时用什么 rg 模式
-SURFACES=(
-  "tauri-commands|neotrix-core/src|#\[tauri::command\]"
-  "axum-routes|neotrix-core/src|\.route\("
-)
-
+# 注：曾有 SURFACES 数组声明面清单，但消费侧全是硬编码调用，
+# 数组零读取（shellcheck SC2034，2026-10-15 实证）⇒ 删数组，
+# 面清单以硬编码调用为准（改调用即改清单，无第二真相源）。
 surface_missing=""
 # 只输出数字到 stdout；诊断一律走 stderr 且**不进管道**。
 # 2026-09-28 首版把诊断 `echo` 在函数里、又被 `$(...)` 捕获 ⇒ 诊断混进返回值，

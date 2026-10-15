@@ -39,7 +39,7 @@ BACKUP_DIR="${NT_WEIGHTS_BACKUP_DIR:-/Users/neo/Downloads/Neo/weights-backup}"
 BACKUP_TAR="$BACKUP_DIR/training-$(date +%Y%m%d).tar.gz"
 
 # 不可再生 = 训练产物。可再生 = 任何可从 HF 重新拉取的权重文件。
-RENEWABLE_EXT='\.(gguf|safetensors|bin|pt|pth)$'
+
 # 训练产物里混着 __pycache__/*.pyc, 那是可再生的编译产物, 不进备份。
 EXCLUDE='--exclude=__pycache__ --exclude=*.pyc --exclude=.DS_Store'
 
@@ -180,6 +180,8 @@ do_status() {
 PROVENANCE=(
   "models/qwen35-4b-uncensored/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf|HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive@c09cdbcdb1fefad6d335809d445621b5f5ba0c6e|ba93c21300854075ab42655bc30dca82c7c6c958f511d1ec9ea2b3e750b4b75f|lfs"
   "models/qwen35-4b-uncensored/mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf|HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive@c09cdbcdb1fefad6d335809d445621b5f5ba0c6e|a1e32e86ea99aa7a56f3dcfe7e63c1d0be9439d31fd07087099f15bc0fda0f22|lfs"
+  "models/qwen35-9b-uncensored/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf|HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive@0a41c68809d375475f954be12ba7c40efa56c2a9|2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5|lfs"
+  "models/qwen35-9b-uncensored/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf|HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive@0a41c68809d375475f954be12ba7c40efa56c2a9|05f662501f8bd45607b079723a3e238a4e888fd085a10a53f4057a0e250f6934|lfs"
   "models/minimind-3/model.safetensors|jingyaogong/minimind-3@f92512d4cd6142fa9acc0d6022375049a8974bf6|3adf69402b5d22e693151cabadc12528f923c4ba6bf343738aaf13f0892162e8|lfs"
   "models/minimind-3/config.json|jingyaogong/minimind-3@f92512d4cd6142fa9acc0d6022375049a8974bf6|c8db3894798ad2218caf6a4c0156141227958904|blob"
   "models/minimind-3/tokenizer.json|jingyaogong/minimind-3@f92512d4cd6142fa9acc0d6022375049a8974bf6|e6ca86c9335a4bbbc1ffda03f479c076d4cdf4ba|blob"

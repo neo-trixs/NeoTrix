@@ -46,7 +46,6 @@ FE="$ROOT/apps/neobot-desktop/neobot-ui/src"
 # 直接 ABORT。⇒ 改为扫描 src/ 下全部 .rs（更抗搬移，且这就是本门要的语义：
 # 「Rust 侧到底有没有这个命令」）。
 CMD_GLOB="$ROOT/apps/neobot-desktop/src"
-CMD_FILES=$(ls "$CMD_GLOB"/*.rs 2>/dev/null || true)
 STRICT=0
 [ "${1:-}" = "--strict" ] && STRICT=1
 

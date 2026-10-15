@@ -5,7 +5,10 @@
 set -uo pipefail
 
 BIN="${BIN:-./target/debug/neotrix-experience}"
-export HOME="$(mktemp -d /tmp/exp-smoke-XXXXXX)"
+# 分开声明与赋值，避免 mktemp 失败被掩盖。
+# shellcheck disable=SC2155
+HOME="$(mktemp -d /tmp/exp-smoke-XXXXXX)"
+export HOME
 trap 'rm -rf "$HOME"' EXIT
 
 pass=0; fail=0

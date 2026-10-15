@@ -1,4 +1,6 @@
 #!/bin/sh
+# NEOBOT_ENGINE=echo 的 echo 是字面量引擎名，不是待执行命令。
+# shellcheck disable=SC2209
 # nt_smoke.sh — NeoBot 桌面壳的**单命令验收门**。
 #
 # ═══════════════════════════════════════════════════════════════════════
@@ -60,16 +62,16 @@ set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd) || exit 9
 cd "$ROOT" || exit 9
 
-APP="$ROOT/apps/neobot-desktop"
-FRONTEND="$APP/frontend"
+# 注：曾有 APP/FRONTEND/CARGO_SERIAL 三行配置，但全仓零读取
+# （shellcheck SC2034，2026-10-15 实证；CARGO_SERIAL 也不是真实 cargo env）
+# ⇒ 已删。冒烟目标以硬编码调用为准。
 
 # 16G 机器 + 多窗口并行是事故根因（AGENTS.md 2026-09-21）。
 # jobs=2 是硬要求，不是保守——单窗口也能提到 8，但别在别人在编译时提。
 CARGO_BUILD_JOBS=2
 export CARGO_BUILD_JOBS
 
-# 一次跑两个 cargo 会自己跟自己抢锁，串行。
-CARGO_SERIAL=1
+
 
 # ─── 临时目录：跑之前建，跑完按结果决定留不留 ───
 # 用 mktemp -d 而不是固定名：并发跑两次不会互删对方的库。
@@ -102,6 +104,7 @@ SMOKE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/neobot-smoke.XXXXXX") || exit 9
 # 必须以 `.neobot` 结尾：壳的 shape 断言（commands.rs::data_dir_is_absolute）
 # 钉死 `dir.ends_with(".neobot")`，命名为 `data` 会让该单测在冒烟下误红。
 NEOBOT_DATA_DIR="$SMOKE_TMP/.neobot"
+# 不是要执行的命令。改成 $(echo) 反而会执行。
 NEOBOT_ENGINE=echo
 export NEOBOT_DATA_DIR NEOBOT_ENGINE
 mkdir -p "$NEOBOT_DATA_DIR"

@@ -67,7 +67,7 @@ esac
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$SCRIPT_DIR/.." && pwd)
-RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; NC=$'\033[0m'
+RED=$'\033[31m'; GRN=$'\033[32m'; NC=$'\033[0m'
 
 command -v cargo >/dev/null 2>&1 || { echo "cargo not found in PATH" >&2; exit 2; }
 git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || {

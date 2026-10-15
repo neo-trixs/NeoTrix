@@ -10,7 +10,6 @@
 
 set -e
 
-FAIL=0
 if [ "${1:-}" = "--strict" ]; then
   STRICT=1
 else

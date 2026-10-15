@@ -1,4 +1,6 @@
 #!/bin/bash
+# STRICT 解析后无读取是有意的：棘轮两模式都判红，--strict 只为接口统一保留。
+# shellcheck disable=SC2034
 # nt_ 前缀规约检查 — 报告式（默认 exit 0），与 check-doc-drift.sh 同风格。
 #
 # 背景（2026-09-28）：AGENTS.md 规定「所有模块名用 nt_ 前缀」，但实测
@@ -45,6 +47,8 @@ SRC="neotrix-core/src"
 STRICT=0
 case "${1:-}" in
   "")          STRICT=0 ;;
+  # 棘轮在两个模式下都判红（见头注），--strict 只为跨门接口统一而保留。
+  # 删掉它则传 --strict 的调用方撞上 `*)` 未知参数 exit 2。
   --strict)    STRICT=1 ;;
   -h|--help)   sed -n '2,20p' "$0"; exit 0 ;;
   *)           echo "unknown arg: $1 (use --strict)" >&2; exit 2 ;;

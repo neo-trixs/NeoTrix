@@ -147,7 +147,6 @@ for tree in $VENDORED; do
   # 旧判据「路径在祖先目录下即跳过」会把**嵌套的独立 vendored 树**吃掉 ——
   # `src/vendor/openghost/` 在 vendored#1 内部，但它是**另一个上游、另一条
   # 授权链**（ANDRETRIPOL/OpenGhost），法务上不可被 dsh-tauri 的记录覆盖。
-  leaf=$(basename "$tree")
   # 判据（2026-09-30 定稿）：**子树若有自己的来源记录，就绝不跳过。**
   # 「有自己的记录」= 存在 VENDOR*.md / PROVENANCE.md（真正的来源记录），
   # 而不是 THIRD_PARTY_NOTICES.md（第三方声明，11 个 packages/dsh-tauri-* 只有这个）。

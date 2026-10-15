@@ -4,7 +4,8 @@
 cd /Users/neo/Downloads/neotrix || exit 9
 F1="neotrix-core/src/l1_action/nt_io/nt_io_browser_engine.rs"
 F2="neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs"
-FILTERS="nt_jev_calibration nt_orchestrator nt_eval_loop nt_jev_agentjev nt_train_export nt_awaken_loop backup_plan"
+# 注：曾有 FILTERS 常量列出被盯模块名，但循环体内从未读取
+# （shellcheck SC2034，2026-10-15 实证）⇒ 已删，被盯文件以 F1/F2 为准。
 LOGDIR="sessions/logs"
 mkdir -p "$LOGDIR"
 M1=$(stat -f %m "$F1"); M2=$(stat -f %m "$F2" 2>/dev/null || echo 0)

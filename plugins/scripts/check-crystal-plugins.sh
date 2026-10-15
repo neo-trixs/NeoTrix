@@ -1,4 +1,6 @@
 #!/bin/bash
+# find/-print0 改写收益为零：本仓实测 0 个含空格的 .rs。
+# shellcheck disable=SC2011
 # Crystal kernel/plugin boundary gate — 2026-10-09 内核/插件分离。
 #
 # 判据（机械）: 内核 = 有生产构造/调用点或被内核使用（顶层保留）；
@@ -78,6 +80,7 @@ check_g2() {
 check_g3() {
   G3_BAD=""
   local m
+  # 本仓实测 0 个含空格的 .rs，且外层已有 `2>/dev/null` 兜底。
   for m in $(ls "$ROOT"/plugins/*.rs 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/\.rs$//'); do
     # `mod`（目录自身）与 `nt_plugin`（契约/注册表，无旧路径）不查兼容层。
     if [ "$m" = "mod" ] || [ "$m" = "nt_plugin" ]; then

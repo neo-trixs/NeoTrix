@@ -19,7 +19,9 @@
 #   - 拿不到证据也判红（不把「跑不出结果」当「没问题」）。
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-cd "$ROOT"
+# ⛔ 2026-10-15 修（shellcheck SC2164）：原来是裸 `cd "$ROOT"`。
+# cd 失败则门在错误目录下扫描 ⇒ 扫不到文件 ⇒ 恒绿（结构性哑绿）。
+cd "$ROOT" || exit 2
 
 echo "能力市场清单门（报告式：演进指标不当阻断）"
 echo

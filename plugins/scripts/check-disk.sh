@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# 同 check-naming.sh：advisory 恒绿是有意设计，--strict 只保留接口兼容。
+# shellcheck disable=SC2034
 # check-disk.sh — 构建产物膨胀 advisory 门
 #
 # ## ⚠️ 本脚本自身在 2026-09-29 制造过一次真实事故，先读这段
@@ -44,13 +46,15 @@
 #      sh scripts/ops/nt_worktree_gate.sh prune
 #
 # 用法：bash scripts/check-disk.sh [--strict]
-#   默认 advisory（恒 exit 0）；--strict 仅当超 WARN 阈值时 exit 1。
+#   默认 advisory（恒 exit 0）；--strict 当前同样恒 exit 0
+#   （阈值阻断逻辑已按头注理由移除，--strict 只保留接口兼容）。
 
 set -uo pipefail
 
 STRICT=0
 for arg in "$@"; do
   case "$arg" in
+    # 有意设计（头注），--strict 只为接口统一保留。删掉则调用方撞 exit 2。
     --strict) STRICT=1 ;;
     -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown arg: $arg" >&2; exit 2 ;;

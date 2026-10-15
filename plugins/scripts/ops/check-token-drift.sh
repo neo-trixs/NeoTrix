@@ -55,7 +55,6 @@ scan_dir() {
         hex="${hit##*:}"
         hex="$(printf '%s' "$hex" | tr 'A-F' 'a-f')"
         front="${hit%:*}"
-        line="${front##*:}"
         file="${front%:*}"
         rel="${file#$ROOT/}"
         if grep -qxF "$hex" "$ALLOW_FILE"; then
