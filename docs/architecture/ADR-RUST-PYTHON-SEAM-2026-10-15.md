@@ -101,3 +101,32 @@
 3. **真红（9 个）**：6 采集脚本 exit 0 改全军覆没 `sys.exit(1)`（纯函数 + 真值表）；`nt_locate` 锚点符号已随重构消失，换 RsiCycle（100 分）；`nt_jev_live_eval` 见 §7.4-2；`nt_iconset` 见 §7.4-1。
 4. 横扫标准放宽一次：只认 rc==0 且输出含 pass/ok 标记（此前误杀 6 个自有 PASS 标记的成熟自测）。放宽本身有据：逐个读过输出，确认非静默 0。
 5. 横扫第二轮 104/108，剩余 4 个逐个关闭：`nt_locate` 锚点与 `nt_rsi_trend.py` 并列 100 分翻转（readdir 顺序相关），换全名 `nt_rsi_cycle`（100 vs 51）连跑三次稳定；`nt_edit_guard`/`nt_plugins`/`nt_sdlc_metrics` 为自有 PASS 标记（`4/4 通过`/`PASS：三子命令`/`SELF-TEST OK`），rc==0 且内容可验，属横扫口径误杀，代码零改。终态：**108/108 自测绿 + 全量门 PASS**。
+
+## 8. 执行规则（2026-10-15 核心建议落地，本节即执行本身）
+
+### 8.1 新能力三步（建议 1 的执行）
+
+1. `nt_find.py` 查有无（Ladder 第②级，禁止重造）。
+2. 无则 `nt_capability_new.py --name nt_x --kind <download|batch|gate|probe>` 生成骨架。
+3. 填 TODO 纯函数 → `python3 <file> --selftest` → 门过 → task-index 登记。
+   跳过任一步的新脚本视为未完成（R-P79：导出 ≠ 接入，生成 ≠ 落地）。
+
+### 8.2 纯函数单测前置（建议 2 的执行）
+
+新增 Rust `[[bin]]` 前，先回答（答不上来就不建 bin）：
+1. 它的单测是纯函数吗？是 ⇒ 先在 Python 镜像里验逻辑（`nt_capability_new --kind probe` 起手，秒级），Rust bin 只做类型化收口。
+2. 它有 ≥2 生产调用方吗（`rg -c` 无截断计数）？无 ⇒ 用 Python 实现（§3.2）。
+3. 反例存档：`nt-model-download` 316 行 5 纯函数单测拖全量链接数分钟 vs Python 镜像 <0.5s（本 ADR 前置实证）。
+
+### 8.3 快照赎回（建议 3 的执行）
+
+凡带日期的硬编码期望（SHA/计数/排名/断言锁死值）必须附三元组：
+`最后实测日期 + 测量台 + 变了找谁`。缺“找谁”的，一律视为无主快照，
+下次变红直接重裁（不断言错/实现错二选一，先找主人）。
+登记表见 `SNAPSHOT-REGISTRY-2026-10-15.md`（机械盘点 + 人工认领）。
+
+### 8.4 选型先算账（建议 4 的执行）
+
+拉模型前先跑 `nt_model_fit.py --weights-gb <N> --context <N> [--reserve-gb <N>]`，
+判据：权重 + KV（按 ~150MB/1K token·9B 量级估，脚本内注明口径）+ 常驻 > 可用 ⇒ 不下。
+账算不过，下载链接再快也是错的（本轮 27B→9B 即此账）。
