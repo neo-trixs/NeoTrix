@@ -88,6 +88,7 @@ pub mod nt_neocode_sidepanel;
 pub mod nt_neocode_skill;
 pub mod nt_neocode_source;
 pub mod nt_neocode_status;
+pub mod nt_neocode_toolcard;
 pub mod nt_neocode_truncate;
 pub mod nt_neocode_trace_query;
 pub mod nt_neocode_trajectory;
@@ -162,6 +163,7 @@ pub use nt_neocode_status::{
     compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
     TpsLevel, TpsRange,
 };
+pub use nt_neocode_toolcard::{ToolCard, ToolKind};
 pub use nt_neocode_truncate::{
     render_segment, truncate_middle, truncate_tail, truncate_tail_cols, SegmentPolicy,
 };
