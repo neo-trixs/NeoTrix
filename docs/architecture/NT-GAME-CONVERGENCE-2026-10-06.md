@@ -65,12 +65,12 @@
 | 方案 | 2026 现状 | 结论 |
 |---|---|---|
 | **WebSocket + JSON** | axum `ws` 已就位 | ✅ **主力**。单客户端 1,000 msg/s 以内 `tokio::broadcast` 不是瓶颈（[axum-signal 实测](https://github.com/rdcm/axum-signal)） |
-| WebTransport | 2026-03-24 起全浏览器可用，但需 HTTPS；[Widely Available 预计 2028-09](https://web-features-explorer.github.io/web-features-explorer/features/webtransport/) | ⛔ Baseline 未稳 |
+| WebTransport | 2026-03-24 起全浏览器可用，但需 HTTPS；[Widely Available 预计 2028-09](https://web-features-explorer.github.io/web-features-explorer/features/webtransport/)（⛔ 该站已下线，2026-10-15 实测 404；引用保留为吸收时的事实记录） | ⛔ Baseline 未稳 |
 | WebRTC data channel | 需信令 + 打洞 | ❌ 单机不值这个复杂度 |
 
 ⭐ **必须带单调 `rev`**：`broadcast::Sender::send` 在无接收者时**直接丢弃**
 ⇒ 丢帧后客户端无法自愈。且**必须先 `subscribe()` 再发快照**，顺序反了会漏帧
-（模式参考 [agent-of-empires 的 `?since=<seq>`](https://github.com/agent-of-empires/blob/main/src/server/acp_ws.rs)）。
+（模式参考 [agent-of-empires 的 `?since=<seq>`](https://github.com/agent-of-empires/blob/main/src/server/acp_ws.rs)（⛔ 该路径已失效，2026-10-15 实测 404，仓库本身仍在；引用保留为吸收时的事实记录））。
 
 ### 1.3 ⛔ 明确否掉的选项（附依据）
 

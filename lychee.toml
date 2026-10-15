@@ -1,0 +1,29 @@
+# lychee 外链检查配置（2026-10-15 立）
+#
+# 用法（手动，不接 CI —— 见下方"为什么不接"）：
+#   lychee --no-progress --config lychee.toml docs/architecture/
+#
+# ## 为什么不接 CI
+# 1. 网络 flake：外链检查依赖外部站点可用性，CI 红会分不清是"我方烂了"
+#    还是"对方挂了"（2026-10-15 实测：npmjs/towardsai 对 bot 403，
+#    web-features-explorer 整站下线 —— 全是对方问题）。
+# 2. lychee 的 CJK 定界盲区：URL 后紧跟中文标点（`（`/`；`）时，
+#    它会把标点当成 URL 的一部分去请求 ⇒ 误报 404。
+#    例：`https://github.com/jakubkrehel/skills（MIT…` 被拼成
+#    `.../skills%EF%BC%88MIT...` 报 404，而真 URL 实测 200。
+#    ⇒ 在 lychee 修好 CJK 定界前，接 CI 等于给误报发工资。
+#
+# ## 已确认的 bot 屏蔽（403 ≠ 腐烂，排除）
+# - towardsai.net：Medium 系，对非浏览器 UA 403
+# - npmjs.com：对部分自动化 UA 403
+exclude = [
+  "https://pub.towardsai.net/.*",
+  "https://towardsai.net/.*",
+  "https://www.npmjs.com/.*",
+]
+
+# 已确认下线的外部站（文档内已逐条标注，不在此排除 ——
+# 排除等于隐藏腐烂；标注保留历史，lychee 照报，人工定期复核）：
+# - web-features-explorer.github.io（整站 404，见 NT-GAME-CONVERGENCE-2026-10-06.md:68）
+max_retries = 0
+timeout = 12
