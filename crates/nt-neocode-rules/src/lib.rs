@@ -44,6 +44,23 @@
 //! ## Safety
 //!
 //! 三个子模块均为纯规则 / 纯格式化：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
+//!
+//! ## 单主表（D1：聚焦冗余的杀虫剂）
+//!
+//! 同一能力只许一个主人。新立项先 `grep` 本表：主人已存在即强化，禁立平行模块。
+//!
+//! | 能力 | 唯一主 | 禁区 |
+//! |---|---|---|
+//! | 权限纯判定 | [`nt_neocode_permission`] | neobot `nt_policy`/shield-approval 是执行＋TTL 侧（D10 裁决中） |
+//! | skill 解析 | neobot `nt_skills` | 消解归 `nt_neocode_skill`（待建，CC-H6），禁第二解析器 |
+//! | hook 匹配 | [`nt_neocode_hooks`] | 执行（派生/HTTP/MCP）禁入本 crate（`nt_neocode_hook_run` 只存纯数据，CC-H3） |
+//! | 会话真源 | neobot store | TUI 只持投影；`last-used/pins` 归 `nt_neocode_sessions`（待建，L1） |
+//! | 计量 | [`nt_neocode_status`]＋L0 `CostTracker` | neobot ledger/quota 在途只读（W7） |
+//! | 主题语义 | L1 `nt_tui_theme` | `nt_neocode_theme`（待建，F1）只做 precedence＋校验纯表，禁改行为 |
+//! | 图片读 | neobot `nt_vision` | 显示归 `nt_neocode_img_stage`（待建，I2）；prompt 永无 base64 |
+//!
+//! 立项检查清单：①单主表 `grep` 有无主人 → ②主人可强化否 → ③须新模块则写簇归属行（D2 五簇）→
+//! ④配 `--selftest` 双态夹具＋变异证据（G1）。
 
 pub mod nt_neocode_compact;
 pub mod nt_neocode_config;
