@@ -400,4 +400,42 @@ mod tests {
         let t = stderr_tail(&long);
         assert!(t.starts_with("…（截断）"), "截断必须标明：{t}");
     }
+
+    /// cargo-mutants 实测漏网（2026-10-15）：`Display::fmt → Ok(default)` 变异
+    /// 存活 ⇒ 错误文案零断言。文案是用户排障的唯一线索，值得一条测试。
+    #[test]
+    fn test_error_display_mentions_kind_and_detail() {
+        let e = JadxError::BadOutputDir {
+            path: "/nope".to_string(),
+            reason: "gone".to_string(),
+        };
+        let s = format!("{e}");
+        assert!(
+            s.contains("/nope") && s.contains("gone"),
+            "BadOutputDir 须带路径+原因：{s}"
+        );
+
+        let e = JadxError::Spawn {
+            binary: "jadx".to_string(),
+            reason: "not found".to_string(),
+        };
+        assert!(format!("{e}").contains("jadx"));
+
+        let e = JadxError::Failed {
+            timed_out: true,
+            detail: "killed".to_string(),
+        };
+        let s = format!("{e}");
+        assert!(
+            s.contains("超时") && s.contains("killed"),
+            "超时与非超时文案必须可区分：{s}"
+        );
+
+        let e = JadxError::Failed {
+            timed_out: false,
+            detail: "rc=1".to_string(),
+        };
+        let s = format!("{e}");
+        assert!(!s.contains("超时") && s.contains("rc=1"));
+    }
 }
