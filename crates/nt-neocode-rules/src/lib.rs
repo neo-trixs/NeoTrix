@@ -83,6 +83,7 @@ pub mod nt_neocode_input;
 pub mod nt_neocode_migrate;
 pub mod nt_neocode_notify;
 pub mod nt_neocode_permission;
+pub mod nt_neocode_picker;
 pub mod nt_neocode_replay;
 pub mod nt_neocode_retention;
 pub mod nt_neocode_sessions;
@@ -153,6 +154,7 @@ pub use nt_neocode_permission::{
     preset_for, Approval, ApprovalPolicy, AskScope, Decision, Filesystem, Policy, Preset, Risk,
     Sandbox, ToolCall,
 };
+pub use nt_neocode_picker::{ModelPicker};
 pub use nt_neocode_replay::{
     coalesce_chunks, fold_long_line, total_delta_len, ChunkEvent, FOLD_LIMIT,
 };
