@@ -117,6 +117,8 @@ pub struct SessionImport {
     pub dsh_id: String,
     pub status: SessionStatus,
     pub convo_id: Option<String>,
+    /// 源会话文件（R3-d 复核重读源用；`failed()` 构造的也带 —— 调用处给）。
+    pub source_path: Option<PathBuf>,
     pub reason: Option<String>,
     pub messages: usize,
     pub skipped_empty: usize,
@@ -164,6 +166,7 @@ pub fn import_sessions(
                 dsh_id: entry.session_id.clone(),
                 status: SessionStatus::SkippedError,
                 convo_id: None,
+                source_path: Some(entry.path.clone()),
                 reason: entry.error.clone(),
                 messages: 0,
                 skipped_empty: 0,
@@ -196,6 +199,7 @@ fn import_one(
                 dsh_id: entry.session_id.clone(),
                 status: SessionStatus::Failed,
                 convo_id: None,
+                source_path: Some(entry.path.clone()),
                 reason: Some(format!("重解析失败: {e}")),
                 messages: 0,
                 skipped_empty: 0,
@@ -220,6 +224,7 @@ fn import_one(
                 dsh_id,
                 status: SessionStatus::SkippedAlready,
                 convo_id: Some(m.convo_id.clone()),
+                source_path: Some(entry.path.clone()),
                 reason: None,
                 messages: 0,
                 skipped_empty: 0,
@@ -234,22 +239,7 @@ fn import_one(
     }
 
     // ── 验证收集（纯内存；此后写阶段只剩 IO 会炸） ──
-    let mut pending: Vec<(String, String)> = Vec::new();
-    let mut skipped_empty = 0usize;
-    let mut skipped_roles = 0usize;
-    for ev in &parsed.events {
-        for msg in spliced_messages(ev) {
-            if msg.role != "user" && msg.role != "assistant" {
-                skipped_roles += 1;
-                continue;
-            }
-            if msg.text.trim().is_empty() {
-                skipped_empty += 1;
-                continue;
-            }
-            pending.push((msg.role, msg.text));
-        }
-    }
+    let (pending, skipped_empty, skipped_roles) = expected_messages(&parsed);
     let pairing = pair_commands(&parsed.events);
     let policies = parsed
         .events
@@ -282,13 +272,13 @@ fn import_one(
         })
         .unwrap_or_else(|| dsh_id.clone());
     if title.trim().is_empty() {
-        return Ok(failed(&dsh_id, "标题为空（无文本/cwd/id，全空会话）"));
+        return Ok(failed(&dsh_id, "标题为空（无文本/cwd/id，全空会话）", &entry.path));
     }
 
     // ── 写库 ──
     let convo_id = match store.create_conversation("dm", &title, &[]) {
         Ok(id) => id,
-        Err(e) => return Ok(failed(&dsh_id, &format!("建会话失败: {e}"))),
+        Err(e) => return Ok(failed(&dsh_id, &format!("建会话失败: {e}"), &entry.path)),
     };
     let mut wrote = 0usize;
     for (role, text) in &pending {
@@ -297,6 +287,7 @@ fn import_one(
                 dsh_id,
                 status: SessionStatus::Failed,
                 convo_id: Some(convo_id),
+                source_path: Some(entry.path.clone()),
                 reason: Some(format!("写第 {wrote} 条消息失败（残缺上报，不删残留）: {e}")),
                 messages: wrote,
                 skipped_empty,
@@ -325,6 +316,7 @@ fn import_one(
         dsh_id,
         status: SessionStatus::Imported,
         convo_id: Some(convo_id),
+        source_path: Some(entry.path.clone()),
         reason: None,
         messages: wrote,
         skipped_empty,
@@ -335,6 +327,32 @@ fn import_one(
         policies,
         model,
     })
+}
+
+/// 期望消息（R3-c 与 R3-d 的唯一共同源 —— 过滤口径改一处两边同变，
+/// 防“导入与复核各算各的”式 drift）。
+///
+/// 返回（(role,text) 按文件序，跳过的空文本数，跳过的非法角色数）。
+pub(crate) fn expected_messages(
+    parsed: &crate::nt_dsh_session::ParsedSession,
+) -> (Vec<(String, String)>, usize, usize) {
+    let mut pending = Vec::new();
+    let mut skipped_empty = 0usize;
+    let mut skipped_roles = 0usize;
+    for ev in &parsed.events {
+        for msg in spliced_messages(ev) {
+            if msg.role != "user" && msg.role != "assistant" {
+                skipped_roles += 1;
+                continue;
+            }
+            if msg.text.trim().is_empty() {
+                skipped_empty += 1;
+                continue;
+            }
+            pending.push((msg.role, msg.text));
+        }
+    }
+    (pending, skipped_empty, skipped_roles)
 }
 
 /// 首条 user 文（标题源；无 user 文 ⇒ `None` 走回落链）。
@@ -353,11 +371,12 @@ fn truncate_chars(s: &str, max: usize) -> String {
     s.chars().take(max).collect()
 }
 
-fn failed(dsh_id: &str, reason: &str) -> SessionImport {
+fn failed(dsh_id: &str, reason: &str, source: &Path) -> SessionImport {
     SessionImport {
         dsh_id: dsh_id.to_owned(),
         status: SessionStatus::Failed,
         convo_id: None,
+        source_path: Some(source.to_owned()),
         reason: Some(reason.to_owned()),
         messages: 0,
         skipped_empty: 0,

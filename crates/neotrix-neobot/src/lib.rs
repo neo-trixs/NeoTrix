@@ -76,6 +76,8 @@ pub mod nt_dsh_session;
 pub mod nt_dsh_report;
 /// DSH 会话导入器（R3-c：清单 → conversations/messages；边车幂等，先验后写）。
 pub mod nt_dsh_import;
+/// DSH 导入抽样复核（R3-d：三层抽 + 源↔库字节比对；零写库，不符即红项）。
+pub mod nt_dsh_verify;
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;
