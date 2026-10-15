@@ -44,6 +44,29 @@ pub fn nt_missing_cochange(blast: &[String], changed: &[String]) -> Vec<String> 
     out
 }
 
+/// 记忆图影响闭包：沿 `Adjacency` 出边 BFS（调用方：记忆影响分析）。
+/// 与边表版同语义，图源为活记忆邻接（`nt_graph_index` 同级互引）。
+pub fn nt_blast_memory(adj: &super::nt_graph_index::Adjacency, changed: &[String]) -> Vec<String> {
+    use std::collections::{HashSet, VecDeque};
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut q: VecDeque<String> = VecDeque::new();
+    for c in changed {
+        if seen.insert(c.clone()) {
+            q.push_back(c.clone());
+        }
+    }
+    while let Some(n) = q.pop_front() {
+        for m in adj.out_neighbors(&n) {
+            if seen.insert(m.clone()) {
+                q.push_back(m.clone());
+            }
+        }
+    }
+    let mut out: Vec<String> = seen.into_iter().collect();
+    out.sort();
+    out
+}
+
 /// 热插拔标记：爆炸半径。
 pub struct NtBlastRadiusPlugin;
 
@@ -57,8 +80,12 @@ impl super::nt_plugin::CrystalPlugin for NtBlastRadiusPlugin {
     fn plugin_group(&self) -> &'static str {
         "perception"
     }
+    /// 组合配方：`blast_memory` 消费 `nt_graph_index::Adjacency`（同级互引实测）。
+    fn composes_from(&self) -> Vec<&'static str> {
+        vec!["nt_graph_index"]
+    }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["blast_radius", "missing_cochange"]
+        vec!["blast_radius", "missing_cochange", "blast_memory"]
     }
     fn speculation_safe(&self) -> bool {
         true
@@ -98,5 +125,36 @@ mod tests {
         assert_eq!(nt_blast_radius(&edges, &["a".to_string()]), vec!["a", "b"]);
         assert!(nt_blast_radius(&[], &["z".to_string()]) == vec!["z"]);
         assert!(nt_blast_radius(&edges, &[]).is_empty());
+    }
+
+    #[test]
+    fn test_blast_memory_uses_live_adjacency() {
+        use crate::l5_cognition::nt_crystal_core::consciousness::{Memory, MemoryType};
+        use std::collections::HashMap;
+        fn nt_mem(id: &str, links: &[&str]) -> Memory {
+            Memory {
+                id: id.to_string(),
+                content: "c".to_string(),
+                memory_type: MemoryType::Fact,
+                domain: "test".to_string(),
+                strength: 1.0,
+                confidence: 1.0,
+                importance: 0.5,
+                connections: links.iter().map(|s| s.to_string()).collect(),
+                created_at: 0,
+                last_accessed: 0,
+                access_count: 0,
+            }
+        }
+        let mut mems = HashMap::new();
+        mems.insert("a".to_string(), nt_mem("a", &["b"]));
+        mems.insert("b".to_string(), nt_mem("b", &["c"]));
+        mems.insert("c".to_string(), nt_mem("c", &[]));
+        let adj = super::super::nt_graph_index::Adjacency::from_memories(&mems);
+        assert_eq!(
+            nt_blast_memory(&adj, &["a".to_string()]),
+            vec!["a", "b", "c"]
+        );
+        assert!(nt_blast_memory(&adj, &[]).is_empty());
     }
 }

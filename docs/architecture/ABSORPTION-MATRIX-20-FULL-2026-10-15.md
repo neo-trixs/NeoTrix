@@ -74,7 +74,7 @@
 
 | 机制 | 判定 |
 |---|---|
-| blast-radius + 缺失联改指令 | ✅ 已接线 `nt_blast_radius`（边表闭包＋缺失联改）；记忆图适配 `nt_blast_memory`（`Adjacency` 活图源，`composes_from` 声明）代码已落盘＋静态核验过（rustfmt 0 diff、签名逐项对齐），单测被他窗 `nt_media/streaming/engine.rs:546`（测试函数名含空格）连带阻断，只报不碰，修好即跑 |
+| blast-radius + 缺失联改指令 | ✅ 已接线 `nt_blast_radius`（边表闭包＋缺失联改＋记忆图适配 `nt_blast_memory`，`composes_from` 声明；blast 3 passed） |
 | 53 确定性健康探测 + fix-first 队列 | 📋 intake（待健康门立项；禁裸抄 53 条，先校准阈值，6.5.1 教训） |
 | distill 噪声压缩 | ◐ 已有方向（`nt_output_distill` + `token_count` 口径，6.5.3 已认领） |
 | 任务形 MCP（10 工具，图/风险零 LLM） | 📋 intake（`run_mcp_server` 为 stub（`entry/consciousness.rs:306-309` 自述未实现）→ 运行时缺失为实证；传输校验 `nt_jsonrpc` 已接） |
