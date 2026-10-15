@@ -132,7 +132,21 @@ fn task_steps(task_id: String) -> Result<serde_json::Value, String> {
 fn settings_snapshot() -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let providers = providers_if_store(&cfg.db_path())?;
-    Ok(snapshot_from(&cfg, &providers))
+    let out = snapshot_from(&cfg, &providers);
+    // S2 遥测发射（best-effort：遥测写失败不得让用户的读失败。
+    // actor 恒 "human" —— 桌面壳暂无用户身份体系，编一个就是造假）。
+    // ⛔ 先判库存在：读面不建库（R4a/R4c-1 纪律），没库即无遥测，不补。
+    if cfg.db_path().exists() {
+        if let Ok(store) = neotrix_neobot::open_store(&cfg) {
+            let _ = store.log_ui_event(
+                "human",
+                "settings",
+                neotrix_neobot::nt_store::UiAction::View,
+                None,
+            );
+        }
+    }
+    Ok(out)
 }
 
 /// 有库才列端点（无库 ⇒ 空 + 前端看 note；open 会建库，读面不建）。
@@ -238,13 +252,21 @@ fn provider_save_at(
     let store = open_store_at(db_path)?;
     store
         .upsert_provider(&neotrix_neobot::nt_provider::Provider {
-            name,
+            name: name.clone(),
             base_url,
             key_env,
             model,
             enabled,
         })
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // S2 发射：写成功才记（command 事件；detail 只记操作+名，无密钥）。
+    let _ = store.log_ui_event(
+        "human",
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("provider_save {name}")),
+    );
+    Ok(())
 }
 
 /// 删除端点（无此名即 Err，不静默成功）。
@@ -258,7 +280,14 @@ fn provider_remove(name: String) -> Result<serde_json::Value, String> {
 /// 可单测内核。
 fn provider_remove_at(db_path: &std::path::Path, name: &str) -> Result<(), String> {
     let store = open_store_at(db_path)?;
-    store.remove_provider(name).map_err(|e| e.to_string())
+    store.remove_provider(name).map_err(|e| e.to_string())?;
+    let _ = store.log_ui_event(
+        "human",
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("provider_remove {name}")),
+    );
+    Ok(())
 }
 
 /// 启用/停用端点（无此名即 Err）。
@@ -278,7 +307,14 @@ fn provider_set_enabled_at(
     let store = open_store_at(db_path)?;
     store
         .set_provider_enabled(name, enabled)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let _ = store.log_ui_event(
+        "human",
+        "settings",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some(&format!("provider_set_enabled {name} {enabled}")),
+    );
+    Ok(())
 }
 
 /// 纯 helper（可单测）：`db_path` 由调用方给，单测喂临时目录，
@@ -483,6 +519,18 @@ mod tests {
         assert!(!get_p1().expect("停用后仍在").enabled);
         super::provider_remove_at(&db, "p1").expect("删");
         assert!(get_p1().is_none(), "删后 p1 不在（内置 neotrix 端点不受影响）");
+        // S2 发射：写操作落遥测（command 事件可查；读面 view 事件需走命令入口，此处不测）。
+        {
+            let store = super::open_store_at(&db).expect("开库读遥测");
+            let cmds: Vec<_> = store
+                .list_ui_events(Some("settings"), 100)
+                .expect("读遥测")
+                .into_iter()
+                .filter(|e| e.action == neotrix_neobot::nt_store::UiAction::Command)
+                .collect();
+            assert!(cmds.iter().any(|e| e.detail.as_deref() == Some("provider_save p1")), "save 有发射：{cmds:?}");
+            assert!(cmds.iter().any(|e| e.detail.as_deref() == Some("provider_remove p1")), "remove 有发射");
+        }
         assert!(
             super::provider_remove_at(&db, "p1").is_err(),
             "删无此名必须报错"

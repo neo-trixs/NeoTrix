@@ -64,6 +64,7 @@ pub mod nt_command_map;
 pub mod nt_cli;
 pub mod nt_computer;
 pub mod nt_config;
+pub mod nt_contract_budget;
 pub mod nt_contract_registry;
 pub mod nt_core;
 pub mod nt_cost;
@@ -152,6 +153,8 @@ pub mod nt_token_guard;
 /// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。
 pub mod nt_tool_evidence;
 pub mod nt_types;
+/// S2 进化环：UI 模式库 + 提案评估机（纯函数，输入为遥测行）。
+pub mod nt_ui_patterns;
 pub mod nt_vision;
 pub mod nt_web;
 pub mod nt_workspace;
