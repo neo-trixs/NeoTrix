@@ -18,13 +18,13 @@
 
 | 上游机制 | 落点 |
 |---|---|
-| 三节律事件（per session / per turn / per tool call，30+ 事件取 10 代表） | `nt-neocli-rules/src/nt_neocli_hooks.rs`：`HookEvent::cadence` |
+| 三节律事件（per session / per turn / per tool call，30+ 事件取 10 代表） | `nt-neocode-rules/src/nt_neocode_hooks.rs`：`HookEvent::cadence` |
 | matcher 三分支（全匹配／精确串含 `\|` 列表／非锚定正则） | `Matcher::classify`（判定表逐条锁死） |
 | `if` 权限规则过滤（`Bash(git *)` 工具名精确＋参数 glob） | `IfRule::matches`（最小 glob，只认 `*`） |
 | exit 0 无输出＝无裁决（沉默≠批准） | `HookDecision::Silent`（`blocks()` 恒 false） |
 | 同 handler 多处定义只跑一次 | `dedup_handlers`（保序去重） |
 
-判定：**新增**（neocli 零钩子基础设施，开码核实）。15 测试绿。
+判定：**新增**（neocode 零钩子基础设施，开码核实）。15 测试绿。
 边界：只建模匹配与裁决语义；进程派生/HTTP/超时/异步属执行面，不在本模块。
 消费者待定（见 §3 H1）。
 
@@ -42,7 +42,7 @@
 上游 `/doctor` 四维：安装健康（重复安装/PATH/坏设置/版本）· 扩展vs上下文成本
 （unused skills＋慢 hooks）· CLAUDE.md 审计（重复/可派生/常驻迁移）·
 权限预批（auto mode＋只读预批）。
-我方基线：`cmd_doctor` 仅 TTY/term/store-presence（`nt_neocli.rs:811-824`）。
+我方基线：`cmd_doctor`（`nt_neocode.rs:1474`；TTY/term/store 起步，四维只读预检已在位，见 §6 N3 注记）。
 判定：**强化**（消费者 `cmd_doctor` 已存在，R-P79 天然满足）。
 → 任务 H3（§3，需树绿验 bin）。
 
@@ -77,7 +77,7 @@ plan＝Plan（`can_act` 拒 Write/Execute）。语义同构，E5 已覆盖。
 |---|---|
 | sandbox 默认 workspace-write | 收敛：与 dsh-TUI 一致，E5 `Standard` 已覆盖 |
 | approval ask/auto | 收敛：与我方 `Approval::Ask/Never` 同构 |
-| `codex exec` 非交互 | 收敛：E3 委派模式已建成（`neocli exec`→`neotrix exec`） |
+| `codex exec` 非交互 | 收敛：E3 委派模式已建成（`neocode exec`→`neotrix exec`） |
 | skills | 收敛：NeoTrix skills 体系存在（N2 只补消解表，不碰加载） |
 
 **结论**：Codex 方向无新任务项；dsh-TUI＋Claude Code 已覆盖其可吸形状。
@@ -88,13 +88,13 @@ Codex app-server 协议深挖记为远景（需 fork/subagent 基础设施先行
 ## 2b. Twigpine/zero 吸收分析（本轮新增，1.7k★ MIT Go）
 
 > 取源：仓库页 README 全文（零克隆）。`zero exec` 流式 JSON＋CI 退出码、
-> 插件四钩子、AGENTS.md 注入上限、cron 留存——多条与 neocli 同构。
+> 插件四钩子、AGENTS.md 注入上限、cron 留存——多条与 neocode 同构。
 
 | # | 上游机制 | 判定 | 落点／状态 |
 |---|---|---|---|
-| Z11 | cron 留存（最新 1000＋原子尾替换＋≥1MiB 脏行跳过＋新超大拒绝） | **新增** | ✅ `nt_neocli_retention.rs`，10 测试绿（本轮） |
+| Z11 | cron 留存（最新 1000＋原子尾替换＋≥1MiB 脏行跳过＋新超大拒绝） | **新增** | ✅ `nt_neocode_retention.rs`，10 测试绿（本轮） |
 | — | 指令注入上限（AGENTS.md 8KiB/件，32KiB 总） | ❓ PROPOSED | 技能加载预算相关；落点待设计（先别塞进现有模块） |
-| — | web_fetch SSRF 防护（拒环回/私网＋解析后拨同一地址＋代理 caveat） | ❓ PROPOSED | 属 nt_shield 域，不归 neocli；记项不建模块 |
+| — | web_fetch SSRF 防护（拒环回/私网＋解析后拨同一地址＋代理 caveat） | ❓ PROPOSED | 属 nt_shield 域，不归 neocode；记项不建模块 |
 | — | `/loop` 定时复述 | ❓ PROPOSED | 需调度器挂载点；先记项 |
 | — | `zero sessions`（inspect/resume/fork/rewind/prune） | 收敛 | E1 会话管理需求侧证据＋1 |
 | — | `zero verify`（探测并跑本地校验） | 收敛 | N4 食谱模式需求侧证据＋1 |
@@ -110,30 +110,30 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 
 ## 3. 完整任务总表
 
-### 3.1 neocli 进化（E 系列）
+### 3.1 neocode 进化（E 系列）
 
 | # | 任务 | 状态 | 证据／解阻 |
 |---|---|---|---|
-| E2 | compact 规划层 | ✅ DONE（lib） | `nt_neocli_compact.rs`，10 测试绿；bin 子命令未建（见 E2b） |
+| E2 | compact 规划层 | ✅ DONE（lib） | `nt_neocode_compact.rs`，10 测试绿；bin 子命令未建（见 E2b） |
 | E2b | `compact` bin 子命令 | ▶️ PLANNED | 需树绿验 bin；纯接线（规划层已备） |
 | E3 | `exec` 委派 | ✅ DONE | 真机委派＋退出码透传验证，已提交 |
-| E5 | permission 规则层 | ✅ DONE | `nt_neocli_permission.rs`，15 测试绿 |
+| E5 | permission 规则层 | ✅ DONE | `nt_neocode_permission.rs`，15 测试绿 |
 | E5b | permission bin 接线 | ▶️ PLANNED | 需树绿验 bin；需 E8 配置层先行（防死开关） |
 | E6 | cost 进 status/live | ✅ DONE | 真机双路径验证，已提交 |
 | E7 | `/btw` | ✅ DONE（分发＋arm） | 模型旁路显式缺席；TUI 行为待 TTY 验 |
 | E8 | keymap 规则层 | ✅ DONE（lib） | 14 测试（更正：前称 15）；bin 接线待树绿 |
 | E9 | trajectory | ⏸️ DEFERRED | 体量大需拆；先时间线后查询；无他窗冲突但缺排期 |
 | E1/E4 | session manager＋migrate 执行 | 🚫 BLOCKED（E4 映射表部分 ✅ DONE，见下） | 待 NeobotStore 稳定（neobot crate 他窗活跃） |
-| E4-map | 导入幂等映射表（first-wins＋确定性序列化） | ✅ DONE | `nt_neocli_import_map.rs`，8 测试绿；`imported_sources()` 直喂 `plan_batch` |
+| E4-map | 导入幂等映射表（first-wins＋确定性序列化） | ✅ DONE | `nt_neocode_import_map.rs`，8 测试绿；`imported_sources()` 直喂 `plan_batch` |
 | E10-13 | 多 backend／插件缝／orchestrator／vim | ❓ P2 远景 | 见路线图 §P2，不排期 |
 
 ### 3.2 本轮新增（N 系列，Claude Code）
 
 | # | 任务 | 状态 | 落点／消费者 |
 |---|---|---|---|
-| N1 | hooks 纯规则 | ✅ DONE | `nt_neocli_hooks.rs`，15 测试绿 |
-| N2 | skill 消解表 | ❓ PROPOSED | 强化 `skill_loader`（改前查他窗占用）；**不新建模块** |
-| N3 | doctor 深化 | ▶️ PLANNED | `cmd_doctor` 存在；四维清单待逐条接；需树绿 |
+| N1 | hooks 纯规则 | ✅ DONE | `nt_neocode_hooks.rs`，15 测试绿 |
+| N2 | skill 消解表 | ▶️ 部分落地（消解纯表 ✅，loader 侧未动） | 纯消解 `nt_neocode_skill` 已建（CC-H6）；强化 `skill_loader` 侧改前仍先查他窗占用 |
+| N3 | doctor 深化 | ▶️ 收尾（代码在位已提交，绿证据待补） | `cmd_doctor` 四维只读预检已在位（`nt_neocode.rs:1474-1493`，`doctor_backends/skills/config/profiles`＋bin 内单测）；待树绿复核绿后翻 ✅ |
 | N4 | verify 食谱 | ▶️ PLANNED | 落点待设计；先从 reassemble/doctor 沉淀格式开始 |
 | N5 | modes 映射 | ✅ 收敛（无动作） | E5 已覆盖 |
 
@@ -141,7 +141,7 @@ Go 实现不可直接复用，只取规则形状（NTS-B10 熔炼）。
 
 | # | 任务 | 状态 | 落点 |
 |---|---|---|---|
-| Z11 | cron 留存纯规则 | ✅ DONE | `nt_neocli_retention.rs`，10 测试绿（本轮） |
+| Z11 | cron 留存纯规则 | ✅ DONE | `nt_neocode_retention.rs`，10 测试绿（本轮） |
 | Z-props | 指令上限／SSRF／scheduling | ❓ PROPOSED×3 | 见 §2b；落点待定，不建模块 |
 
 ### 3.3 L5 合并（Phase 系列）
@@ -184,6 +184,14 @@ bin 改动（E2b/E5b/N3）尚未写，故无 BLOCKED 项。
 
 ## 5. 下一窗口第一动作（按序）
 
-1. 跑 `cargo check -p neotrix --bin neocli`：绿 → 依次做 E2b（compact 子命令，最小）→ N3（doctor 加维）→ E5b；红 → 读错误归属，他窗的即停。
+1. 跑 `cargo check -p neotrix --bin neocode`：绿 → 依次做 E2b（compact 子命令，最小）→ N3（doctor 加维复核绿）→ E5b；红 → 读错误归属，他窗的即停。
 2. N2 开工前：`find skill_loader.rs -mmin -30`＋`rg` 调用点普查，两者干净才动。
 3. 任何提交前：`git status` 确认无他人 WIP 混入 `--only` 路径（共享 index 教训）。
+
+---
+
+## 6. 审计校准（2026-10-15，只改可证伪处，语义与状态未动）
+
+- 改名：`neocli→neocode`（`d538588fe`，2026-10-14，本篇之后）⇒ 路径/文件名/二进制名批量更正（`nt-neocode-rules/`、`nt_neocode_*`、`--bin neocode`）。
+- N3 实质漂移：`cmd_doctor` 已含四维只读预检（`nt_neocode.rs:1474-1493`，`doctor_backends/skills/config/profiles`＋bin 内单测，均已提交，非 WIP）⇒ 状态改为"收尾待复核绿"，`cmd_doctor` 行号 `811-824` 作废（改 `1474`）。
+- N2 判据已过时半条："不新建模块"被上游 skills 消解表倒逼为纯消解表 `nt_neocode_skill`（有单测有提交，见 EXEC-PLAN §5 CC-H6；解析仍在 `skill_loader`，不违"强化既有"本意）⇒ N2 改"部分落地"，`skill_loader` 改造前仍先查占用。

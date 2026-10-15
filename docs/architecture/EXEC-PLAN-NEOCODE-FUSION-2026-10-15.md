@@ -1,0 +1,154 @@
+# 执行 TODO＋实施方案：neocode 融合全量任务（2026-10-15）
+
+> **性质**：`TASKLIST-NEOCODE-TUI-IMAGE-FUSION-2026-10-15.md`（F/L/I/W/G＋CC/CX 共 ~51 项）与 `SMELT-CC-CODEX-OPENCODE-ESSENCE-2026-10-15.md`（D1–D11）的**可执行收口** —— 按依赖排成 5 个波次，每项带触达文件、禁区、验收命令、回滚。每波有入口门＋出口门；任务卡 Yak-shave 零容忍（卡住 30 分钟即拆小或挂起，不硬啃）。
+> 基线（2026-10-15 审计校准）：`nt-neocode-rules` **36 模块**（22 旧＋14 新；`lib.rs` 五簇声明）＋全 re-export；`cargo check/test -p nt-neocode-rules` 双绿（**364 passed**；落账见 §5）；主树 699 处改动（执行窗实测，分支 `feat/multi-agent-absorb-2026-10-08`）⇒ **P0（Wave 0–2）随时可做**（独立 crate 红树可跑），**Wave 3 起以树绿为门**。
+
+---
+
+## §0 执行契约（每任务遵守，不单独立项）
+
+- **TDD**：先写失败单测（红）→ 最小实现（绿）→ 重构；纯规则模块另加**变异探针**（去守卫必红，还原复绿，探针不过夜）。
+- **R-P79**：同一 session 写到生产消费者（下表「消费」列）；只建模不接线＝未完成（Wave 1–2 的"消费"指 crate 内单测＋`lib.rs` re-export，接 bin/TUI 是 Wave 3 的事，如实两段记）。
+- **提交**：一任务一提交，`git commit --only <己文件>`，事后 `git log -S <符号>` 自查归属；回滚＝`git revert <本任务提交>`（单任务单提交才可逆，禁多任务一提交）。
+- **并发**：同文件任务**串行**（下表链式标出）；跨文件可并行，但开工先声明文件列表＋`find <file> -mmin -10` 无他窗 WIP；`stash pop`/`checkout --` 前先喊一声。
+- **禁区全局**：生产 `.rs` 禁 `unsafe`/`unwrap/expect/panic!`；新模块一律 `nt_` 前缀；禁第三渲染器（像素必经 `nt_tui_app`＋`nt-term-viz`＋`nt_tui_theme`）；`check-layer-deps.sh --strict` 零新增。
+
+---
+
+## §1 波次总览
+
+| 波次 | 内容 | 任务数 | 成本 | 入口门 | 出口门 |
+|---|---|---|---|---|---|
+| W0 文档零风险 ✅ | D1 单主表进 `lib.rs` 头注；D2 五簇重排 `pub mod`＋簇头注（零语义改） | 2 | S | 无（纯文档） | ✅ 双绿（268→268；`e7fb7bef0`＋`81749eb9e`） |
+| W1 政策簇纯规则 ✅ | 链 A（permission.rs）：D3→CX-X1→D4；链 B（hooks.rs）：CC-H2→H4→H5；新文件并行：D5/D6/CC-H6/CC-H3(含H10)；config 链：CX-X3（→L18 经核查已存在）；清单行：CC-H7/H8（文档级，随 N3/N4 落码） | 12 | M | W0 出口绿 | ✅ 双绿（268→318；`e443d3cca`→`6700a1157`；每模块变异探针已还原） |
+| W2 会话/图像/输入纯规则 ✅ | 新文件并行：I1/I2＋I5（同文件）、L1/L6/F5/F6/L13/L10-picker/F9/theme；L15-SGR 经核查已存在；L18 经核查已存在；D7 helper 随 D6 | 13 | M | W1 出口绿 | ✅ 双绿（318→363；`7a99ab9d0`→`6a16d2b87`）＋审计补丁 `d28e26599`（→364） |
+| W3 TUI 接线（P1）▶️ 可开工 | 按文件三链：bin 链／dialogue_tui 链／tui_app 链（§3）＋N3/E2b/E5b/CX-X2 | ~20 | L | `cargo check -p neotrix --bin neocode` 绿（2026-10-15 已过，见 §5）＋TTY 真机位；动手前重查 `mmin` | bin 28 ✅＋crate 364＋新增单测全绿；真机表**落盘文件**（逐项命令输出，不接受口头打勾） |
+| W4 决策远景（P2） | D8/D9＋W8 包、D10（先读码）、D11、L2/L9/L17、F7/F8/F10、I6/I8、W5、E10-13 | ~15 | L | 另行排期＋用户拍板件先签字 | 同 W3 |
+
+依赖图（→＝必须先）：`D1→D2`；`D3→CX-X1→D4`；`CC-H2→H4→H5`；`CX-X3→L18`；`D6→D7`；`D5→D3消费`（计数器先行，D3 验收含 doom 触发源）；`W1/W2纯规则→W3同号接线`（如 L1 纯→L1 屏、I2→I3/I4）；`D10读码→D10裁决`；`拍板→D9/ auto /bash翻转类`。
+
+---
+
+## §2 任务执行卡（W0–W2 全量；W3/W4 按链列队，细节执行窗展开）
+
+### W0（顺序执行，同一文件）
+
+| # | 做什么 | 触达文件 | 验收 |
+|---|---|---|---|
+| D1 | `lib.rs` 头注追加单主表 7 行（§SMELT-2）＋立项检查清单 3 行 | `crates/nt-neocode-rules/src/lib.rs`（头注区） | `grep -c "唯一主" lib.rs` ≥7；双绿 |
+| D2 | `pub mod` 按输入/政策/会话/计量/图像五段重排＋簇头注 `// === 簇：输入 ===`；re-export 区同步五段注释（零符号改名） | 同上（48–69＋71–末尾） | `cargo check/test` 双绿；`git diff --stat` 仅本文件 |
+
+### W1-链 A（`nt_neocode_permission.rs`，串行；拥有者单窗认领整链最省）
+
+| # | 做什么 | 关键符号 | 验收（专测名举例） |
+|---|---|---|---|
+| D3 | 两级求值：L1 跨表 deny＞ask＞allow；L2 表内 last-match-wins；ask 三 outcome（once/always-session/reject）；deny→隐藏标记（纯布尔，不碰描述） | `evaluate`（新）＋`AskScope::{Once,Session}` 扩展 `Approval` | `deny_beats_specific_allow`、`last_pattern_wins_within_allow`、`session_always_expires_on_new_session`（语义单测即可）＋变异（反转序必红） |
+| CX-X1 | `Sandbox::{ReadOnly,WorkspaceWrite,DangerFullAccess}`＋`ApprovalPolicy::{Untrusted,OnRequest,OnFailure,Never}`＋Auto 预设组合＋`-s/-a` 映射表（纯）；bash 默认问翻转**不动**（锁 W8，已有 §6 Ask 为准） | `Sandbox/ApprovalPolicy/combo_preset` | 3×4＝12 格全覆盖表测；`never+danger` 高亮断言（文档单测化：注释串） |
+| D4 | `external_directory` 独立谓词（`~` 展开只改写法；工作区外须另行 allow） | `path_is_external_allowed`（新，`path_in_workspace` 旁） | jail 双保险用例沿用＋`~` 展开 2 例 |
+
+### W1-链 B（`nt_neocode_hooks.rs`，串行）
+
+| # | 做什么 | 关键符号 | 验收 |
+|---|---|---|---|
+| CC-H2 | `HookEvent` 10→28（§CC 表全量；`MessageDisplay` 标 `display_only`；`CwdChanged` 标 `no_matcher`）＋`parse` 未知→None | `HookEvent::{StopFailure,PermissionRequest,…}`＋`matcher_field()` | 未知事件 None；`CwdChanged` 带 matcher 被忽略 |
+| CC-H4 | `Matcher::classify` 加 `,` 列表＋`FileChanged/StopFailure` 窄集＋`match_mcp_scoped`（`mcp__memory` 零命中；插件域形） | `Matcher::classify` 扩展 | `mcp__memory` 零命中；`Edit\|Write`≡`Edit, Write` |
+| CC-H5 | `IfRule::matches` 加单规则断言（遇 `&&`/`\|\|` 直接 `None` fail-closed）＋Bash 形态（`VAR=` 剥离／`&&` 逐段／`$()` 内亦查／不可判定照跑＋注记）＋目录深律 | `IfRule::matches` 扩展 | `FOO=bar git push` 中／`echo $(date)` 配 `git push *` 照跑／`git -C . push` 不中（反例即文档） |
+
+### W1-新文件（并行，互不触碰）
+
+| # | 新文件 | 内容 | 消费／验收 |
+|---|---|---|---|
+| D5 | `nt_neocode_doom.rs` | 同工具＋完全相同输入连 3 次→触发（默认 ask；纯计数器，禁自带阻断；`reset_on_differ`） | permission 消费（D3 触发源）；2 次不触发／3 次触发／差一字节重置 |
+| D6 | `nt_neocode_agent.rs` | 画像纯表（mode/permission 画像/model/steps/hidden；build-FullAccess／plan-Plan＋edit·bash ask／explore·scout 只读／隐藏系→compact·status·notify／scout 缓存→migrate·source）＋D7 helper `visible_tools()`（deny 即隐藏） | fixture roundtrip；隐藏快照 diff |
+| CC-H6 | `nt_neocode_skill.rs` | 消解纯表（enterprise＞personal＞project；替 bundled 不替别名；nested 目录限定；plugin 命名空间；归一冲突；解析复用 neobot `nt_skills`，禁第二解析器） | 归一冲突专测；N2 收口行 |
+| CC-H3 | `nt_neocode_hook_run.rs`（含 H10 并入） | handler 五型＋逐事件 timeout 表＋async 旗＋`onFailure`＋`once` 域（skill-only）＋信任/托管策略表＋SessionEnd 1.5s＋launch 跳过 mcp_tool | 超时表单测；执行面零代码（`grep -r "Command::new\|std::process" 本文件` 空） |
+| CX-X3 | `nt_neocode_config.rs` 扩展 | `allow_managed_hooks_only` 生效域谓词（仅 requirements 侧；放错文件即 false） | 放错文件不生效专测 |
+| CC-H7/H8 | 清单行（文档） | H7 四区喂 N3；H8 食谱三段式喂 N4（落点设计注记进对应模块头注，各 5 行内） | 行存在即收（`grep` 行数断言可省，review 目检） |
+
+### W2-新文件（并行）
+
+| # | 新文件 | 内容 | 前置 |
+|---|---|---|---|
+| I1 | `nt_neocode_img_probe.rs` | Kitty/Sixel/回退三分＋cell 几何默认＋multiplexer·无障碍·行内一律回退（纯判定表；真探针留 bin） | 无 |
+| I2＋I5 | `nt_neocode_img_stage.rs`（先 token 机后预算常量，同文件串行） | `[Image #N]` 原子 token 机（caret 步过／整枚移除／128 驱逐 stale）＋预算常量（预览 2048/2M、缩略 384、帧 16MiB、Sixel 4MiB、编码 64MiB/64MP）＋`fit()` 保比 | I1 表（读表不清真探针） |
+| L1 | `nt_neocode_sessions.rs` | 目录/过滤/pin/源页签纯模型（复用 `plan_batch` 同 id；`Unknown directory` 组；手动选择刷新保持） | migrate ✅（既有） |
+| L6 | `nt_neocode_sidepanel.rs` | 纯几何（≥93 列分栏／最小 chat 宽／Alt+Z 缩放／divider 拖宽 clamp） | `nt_surface::SurfaceKind::Sidebar` 对齐注记 |
+| F5 | `nt_neocode_toolcard.rs` | kind→边色/标题/折叠态（`callId` 绑定，禁数组位置） | 无 |
+| F6 | `nt_neocode_markdown.rs` | 事件→span 投影（fenced/headers/lists/quotes/tables/links/着色；散文透传；mermaid/latex 占位分支 F7/F8 留空） | CJK 宽表夹具 |
+| L13 | `nt_neocode_complete.rs` | query 分类（fuzzy／路径形本地读）＋排序（前缀/边界/短径加权） | 无 |
+| L10-picker | `nt_neocode_picker.rs` | provider tabs＋Recently used 去重＋effort 草稿（Enter 生效/Esc 弃；运行中拒绝切换语义） | keymap ✅ |
+| F9 | `nt_neocode_launchpad.rs` | 焦点环＋param 尾段丢弃序（permission→mode→effort→model，permission 永不截断）＋条件槽优先级 | 无 |
+| theme | `nt_neocode_theme.rs` | precedence（ENV＞json＞OSC11＞dark）＋JSON 校验 fail-soft（F1/F2 第一批；70 键映射分批，后续任务） | `nt_tui_theme` 行为零改（对照单测钉住分支） |
+
+### W2-扩展链（串行点）
+
+| # | 做什么 | 触达文件 | 前置 |
+|---|---|---|---|
+| L15-SGR | SGR 鼠标不完整报表 hold（1s/64B；放行无计时、只延迟不丢） | `nt_neocode_input.rs`（input 链；查 `find -mmin` 后动） | 既有 CSI/DA1 门（变异探针沿用） |
+| L18 | 改键持久（`Keymap`↔config 读写；冲突三拒沿用） | `nt_neocode_config.rs` | CX-X3（同文件序） |
+| D7-消费 | 描述移除在 agent 画像侧已备（D6）；bin/TUI 描述过滤留 W3 | —（W2 只验 helper） | D6 |
+
+### W3 三链（入口门：bin 绿＋TTY 位；链内串行，链间可并行＋文件声明）
+
+- **bin 链**（`neotrix-core/src/bin/nt_neocode.rs`）：L1 屏接线→L3 fork 执行→F9 首屏→F11 settle→L14 settings→N3 doctor 加维→E2b/E5b 子命令→CX-X2 `--sandbox` 透传→L4 btw 浮层。
+- **dialogue_tui 链**（`l1_action/nt_dialogue_tui.rs`）：L8 编辑器视口→L11 投递门→L15 鼠标意图→L12 覆盖层栈→L10 picker 渲染→ask 三态浮层（D3 消费）。
+- **tui_app 链**（`l1_action/nt_tui_app.rs`）：L6 分栏→I3 缩略图→I4 预览卡→F5/F6 渲染→L5 trajectory 场景→I7 显示接线→W1/W2/W6→D7 描述过滤→L16 窄端合同。
+- W3 出口：bin 28 ✅（2026-10-15 复核绿，含 `doctor_never_fails_closed_loop`）＋crate 364＋新增单测全绿；真机表**落盘** `docs/architecture/NEOCODE-TTY-MATRIX.md`（全屏/行内/窄宽/图形·文本回退逐项贴命令输出，不接受口头打勾）；`cargo check --all-targets -p neotrix` 在**干净检出**（`git worktree add --detach HEAD`）跑一遍对数（主树 699 改动不可作数）。
+
+### W4（排期＋拍板，不展开卡）
+
+D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）· D10（**读码笔记先行**：三处调用点＋测试，无笔记不动码）· D11 schema 导出 · L2 后台会话 · L9 vim（`apply_key` 冲突评估先行）· L17 光标（探针报告先行）· F7/F8 图表公式 · F10 向导 · I6 画廊 · I8 Qwen-MM（读码先行）· W5 取舍落字 · E10-13 · app-server 深挖。
+
+---
+
+## §3 首动作清单（贴窗执行）
+
+- **W0 ✅ 已执行**（落账 §5）：D1 单提交 → 新模块齐后 D2 一次重排（等价，少一次 churn）。
+- **W1 ✅ 已执行**（落账 §5）：链认领＋新文件并行，每任务红→绿→变异→还原→提交。
+- **W3 开工**（✅ bin 门已过 2026-10-15：`cargo test -p neotrix --bin neocode` 28 passed；`nt_neocode.rs` 内容与 HEAD 一致无他窗 WIP，另两文件 30min 未动 —— 动手前重查 `mmin`，热即停）：`cargo check -p neotrix --bin neocode`（红→读归属，他窗即停）→ 干净检出建全量基线 → 按链取顶 → 真机表**落盘**（`docs/architecture/NEOCODE-TTY-MATRIX.md` 新建，逐项贴命令输出）。
+- **任何提交前**：`git status --porcelain`＋`--only` 路径无他人 WIP＋`git log -S` 自查。
+
+## §4 完成定义（DoD，全局）
+
+单任务 Done ＝ 代码＋单测绿＋变异已还原＋`lib.rs` re-export（纯规则）＋R-P79 消费证据＋文档行打勾（本篇 W 表格内划掉改 ✅，禁另开表）＋提交零夹带。Wave Done ＝表内全 ✅＋出口门输出贴数（`tail -3` 原样）。
+
+## §5 执行落账（2026-10-15 W0–W2；审计 2026-10-15 校准）
+
+> 状态以本节为准（§2 卡片是计划快照）。单测数均为 `cargo test -p nt-neocode-rules --lib` 全量。
+
+| # | 提交 | 单测 | 探针 |
+|---|---|---|---|
+| D1 | `e7fb7bef0` 头注单主表 | 268→268（零语义） | —（文档） |
+| D3 | `e443d3cca` 两级求值 | →275 | 判序反转红＋首胜红（首版测试判力不足已加固，见审计注记） |
+| CX-X1 | `29480520e` 12 格矩阵 | →279 | danger+ask 误映射红 |
+| D4 | `b4d0e4d3e` 出域谓词 | →280 | any/all 反转红 |
+| CC-H2 | `139d5b2c6` 事件 10→**33**（计划写 28 系笔误，本节校准） | →283 | 节律错位红 |
+| CC-H4 | `698e7f823` 窄集/MCP | →287 | 窄集收 `,` 红（首版用例不敏感已加固） |
+| CC-H5 | `b411f25e5` if/Bash/深律 | →294 | 组合符放行红；另修正`*`跨`/`断言错（实现对、断言错） |
+| D5 | `90a76b8cd` doom | →300 | `>` 误判红 |
+| D6 | `e321bd0de` 画像＋D7 helper | →304 | 多藏一像红 |
+| CC-H6 | `d054e5fb9` 消解表 | →311 | rank 换位红 |
+| CC-H3 | `bdcce015d` 运行表（含 H10） | →317 | 超时改值红 |
+| CX-X3 | `6700a1157` 托管谓词 | →318 | config 侧计入红 |
+| I1 | `7a99ab9d0` 探针表 | →322 | 优先级调换红 |
+| I2+I5 | `b76357a56` token/预算 | →327 | 驱逐线改值红 |
+| L1 | `58b68c31f` 目录模型 | →332 | pinned 提权红 |
+| L6 | `00baa8443` 侧栏几何 | →336 | 阈值 92 红；另删不可达分支 |
+| F5 | `a84becb69` 工具卡 | →339 | 默认全展开红 |
+| F6 | `dfb345b52` Markdown 投影 | →346 | 关围栏不复位红 |
+| L13 | `4db7c0d62` 补全排序 | →350 | 前缀加权删除不红→已加同长用例加固 |
+| picker | `b68977a0a` 选择器 | →355 | 不回绕红 |
+| F9 | `72f443388` 落地页布局 | →359 | 最小占位归零红；另重写"先丢后截"为"先截后丢"（与上游律对齐） |
+| theme | `6a16d2b87` 主题选择 | →363 | source 误标红 |
+| D2 | `81749eb9e` 五簇重排 | 363→363（零语义） | —（文档性重排） |
+| clippy | `9bd0f3e30` 修两处 | 363 | — |
+| 审计 | `d28e26599` 事件数 28→33＋全数断言 | →364 | 计数即探针 |
+
+核查结论（免实现）：
+- L15-SGR：`nt_neocode_input.rs:13,63-84,178-201`（SGR hold＋武装门）✅ 已存在；
+- L18：`nt_neocode_config.rs` 解析/保存/应用＋roundtrip ✅ 已存在；
+- D7：`visible_tools` 随 D6 ✅（bin/TUI 描述过滤留 W3）；
+- CC-H7/H8：文档级（随 N3/N4 落码，不硬塞）；
+- L15 意图路由需 crossterm 类型，放纯 crate 即跨域错位 → 归 W3（tui_app 链）。
+- 他窗真源文档漂移（已修，见下条）：`NEOCLI-MASTER-TASKLIST-2026-10-13.md` 的 `nt-neocli-rules/nt_neocli_*` 路径随改名失效（`d538588fe`）——2026-10-15 已批量校准＋附 §6（N3/N2 状态同步更新）。
+- bin 门 2026-10-15 复核绿：`cargo test -p neotrix --bin neocode` **28 passed / 0 failed**（旧"19"系他窗新增测试致差；含 `doctor_never_fails_closed_loop`，佐证 N3 四维在位）。W3 门开（bin 绿＋三文件内容干净），TTY 真机位仍待架。
