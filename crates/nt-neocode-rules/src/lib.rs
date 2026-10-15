@@ -77,6 +77,7 @@ pub mod nt_neocode_img_stage;
 pub mod nt_neocode_import_map;
 pub mod nt_neocode_instructions;
 pub mod nt_neocode_keymap;
+pub mod nt_neocode_markdown;
 pub mod nt_neocode_input;
 pub mod nt_neocode_migrate;
 pub mod nt_neocode_notify;
@@ -135,6 +136,9 @@ pub use nt_neocode_instructions::{
     assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
 };
 pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
+pub use nt_neocode_markdown::{
+    classify_fence, is_fence, split_inline_code, FenceLang, InlinePart, MdSeg, MdStream,
+};
 pub use nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKind, MAX_HELD_BYTES, RECOVERY_WINDOW};
 pub use nt_neocode_migrate::{
     agents_with_conversations, decide, plan_batch, target_conversation_id, validate_turns,
