@@ -274,6 +274,72 @@ impl Matcher {
             Matcher::Regex(_) => None,
         }
     }
+
+    /// 窄集分类（CC-H4）：`FileChanged`/`StopFailure` 的 matcher 只认
+    /// 字母数字/`_`/`|`；`-`/空格/`,` 即走正则分支。
+    ///
+    /// ★ 陷阱：`"Edit, Write"` 在此二事件下是**正则**，不是两选一；
+    /// `".env"`（含点）同样进正则分支 —— 调用方须走正则引擎，不得按列表解。
+    pub fn classify_narrow(pattern: &str) -> Self {
+        let t = pattern.trim();
+        if t.is_empty() || t == "*" {
+            return Matcher::MatchAll;
+        }
+        let narrow = t
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '|'));
+        if narrow {
+            let alts: Vec<String> = t
+                .split('|')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            return Matcher::Exact(alts);
+        }
+        Matcher::Regex(t.to_string())
+    }
+
+    /// 该事件用窄集（上游表：仅 `FileChanged`/`StopFailure`）。
+    pub fn narrow_for_event(event: HookEvent) -> bool {
+        matches!(event, HookEvent::FileChanged | HookEvent::StopFailure)
+    }
+
+    /// 事件感知分类入口（宽/窄二选一）。
+    ///
+    /// 无 matcher 支持的事件（`matcher_field()=="none"`，如 `CwdChanged`）
+    /// 调它也无害，但调用方**应先查字段表并跳过** —— 分类器不替调用方
+    /// 做"该不该判"的决定（判了也无处用）。
+    pub fn classify_for_event(event: HookEvent, pattern: &str) -> Self {
+        if Self::narrow_for_event(event) {
+            Self::classify_narrow(pattern)
+        } else {
+            Self::classify(pattern)
+        }
+    }
+}
+
+/// MCP 工具名模式（CC-H4）：`mcp__<server>__*`。
+///
+/// ★ 裸前缀永不命中：`"mcp__memory"` 是精确串（不含 `.*` 即无通配），
+/// 与任何 `mcp__memory__<tool>` 都不等 —— 必须缀 `.*` 才成集。
+pub fn mcp_tool_pattern(server: &str) -> String {
+    format!("mcp__{server}__*")
+}
+
+/// 插件域工具名模式：`mcp__plugin_<plugin>_<server>__*`。
+///
+/// 裸 server 键对此类工具永不触发（名空间不同，判据见测试）。
+pub fn mcp_plugin_tool_pattern(plugin: &str, server: &str) -> String {
+    format!("mcp__plugin_{plugin}_{server}__*")
+}
+
+/// 用最小 glob 求值 MCP 模式。
+///
+/// ⚠️ 与上游正则一处**明示分歧**：本 glob 的 `.` 是字面点，不是"任意字符"。
+/// 上游例 `mcp__.*__write.*` 在此求值为 false —— 调用方请写 `mcp__*__write*`。
+/// （超集语义是猜测，不做；分歧如实记录在此。）
+pub fn match_mcp_tool(pattern: &str, tool_name: &str) -> bool {
+    glob_match(pattern, tool_name)
 }
 
 // ============================================================================
@@ -519,6 +585,80 @@ mod tests {
         assert_eq!(HookEvent::CwdChanged.matcher_field(), "none");
         assert_eq!(HookEvent::Stop.matcher_field(), "none");
         assert_eq!(HookEvent::MessageDisplay.matcher_field(), "none");
+    }
+
+    // ── 窄集＋MCP（CC-H4） ────────────────────────────────────────────
+
+    #[test]
+    fn narrow_set_only_for_two_events() {
+        assert!(Matcher::narrow_for_event(HookEvent::FileChanged));
+        assert!(Matcher::narrow_for_event(HookEvent::StopFailure));
+        assert!(!Matcher::narrow_for_event(HookEvent::PreToolUse));
+        assert!(!Matcher::narrow_for_event(HookEvent::Notification));
+    }
+
+    #[test]
+    fn comma_list_is_regex_under_narrow() {
+        // ★ 同一串，事件不同走不同分支
+        assert_eq!(
+            Matcher::classify_for_event(HookEvent::PreToolUse, "Edit, Write"),
+            Matcher::Exact(vec!["Edit".to_string(), "Write".to_string()])
+        );
+        assert!(matches!(
+            Matcher::classify_for_event(HookEvent::FileChanged, "Edit, Write"),
+            Matcher::Regex(_)
+        ));
+        // 含点的 watch 名同样进正则（窄集无点）
+        assert!(matches!(
+            Matcher::classify_for_event(HookEvent::FileChanged, ".envrc|.env"),
+            Matcher::Regex(_)
+        ));
+        // 管道分隔在窄集内仍是列表
+        assert_eq!(
+            Matcher::classify_for_event(HookEvent::StopFailure, "rate_limit|overloaded"),
+            Matcher::Exact(vec!["rate_limit".to_string(), "overloaded".to_string()])
+        );
+        // 无空格的逗号同样是正则（探针：窄集收 `,` 即此处见红）
+        assert!(matches!(
+            Matcher::classify_for_event(HookEvent::FileChanged, "Edit,Write"),
+            Matcher::Regex(_)
+        ));
+    }
+
+    #[test]
+    fn bare_mcp_prefix_never_matches() {
+        // ★ 精确串无通配：裸前缀与任何工具都不等
+        assert!(!match_mcp_tool(
+            "mcp__memory",
+            "mcp__memory__create_entities"
+        ));
+        assert!(match_mcp_tool(
+            &mcp_tool_pattern("memory"),
+            "mcp__memory__create_entities"
+        ));
+        assert!(!match_mcp_tool(
+            &mcp_tool_pattern("memory"),
+            "mcp__filesystem__read_file"
+        ));
+        // 插件域：裸 server 键永不触发
+        let scoped = mcp_plugin_tool_pattern("my-plugin", "db");
+        assert_eq!(scoped, "mcp__plugin_my-plugin_db__*");
+        assert!(match_mcp_tool(&scoped, "mcp__plugin_my-plugin_db__query"));
+        assert!(!match_mcp_tool("mcp__db__*", "mcp__plugin_my-plugin_db__query"));
+    }
+
+    #[test]
+    fn dot_is_literal_in_our_glob() {
+        // ★ 与上游正则的明示分歧：`.` 是字面点
+        assert!(
+            !match_mcp_tool("mcp__.*__write.*", "mcp__fs__write_file"),
+            "要是按正则写 pattern，在本 glob 下不中；请写 mcp__*__write*"
+        );
+        assert!(match_mcp_tool("mcp__*__write*", "mcp__fs__write_file"));
+        assert!(!match_mcp_tool(
+            "mcp__*__write*",
+            "mcp__github__search_repositories"
+        ));
     }
 
     // ── matcher 三分支 ─────────────────────────────────────────────────

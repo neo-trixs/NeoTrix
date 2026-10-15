@@ -103,7 +103,10 @@ pub use nt_neocode_gate::{
     RewindPreview, SteerKind,
 };
 pub use nt_neocode_held::HeldQueue;
-pub use nt_neocode_hooks::{dedup_handlers, glob_match, Cadence, HookDecision, HookEvent, IfRule, Matcher};
+pub use nt_neocode_hooks::{
+    dedup_handlers, glob_match, match_mcp_tool, mcp_plugin_tool_pattern, mcp_tool_pattern, Cadence,
+    HookDecision, HookEvent, IfRule, Matcher,
+};
 pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
 pub use nt_neocode_instructions::{
     assemble, assemble_capped, truncate_to_cap, Assembled, PER_FILE_CAP_BYTES, TOTAL_CAP_BYTES,
