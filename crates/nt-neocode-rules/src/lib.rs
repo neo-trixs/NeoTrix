@@ -80,6 +80,7 @@ pub mod nt_neocode_notify;
 pub mod nt_neocode_permission;
 pub mod nt_neocode_replay;
 pub mod nt_neocode_retention;
+pub mod nt_neocode_skill;
 pub mod nt_neocode_source;
 pub mod nt_neocode_status;
 pub mod nt_neocode_truncate;
@@ -135,6 +136,9 @@ pub use nt_neocode_retention::{
     accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
 };
 pub use nt_neocode_source::{parse_line, turns_from_jsonl, LineOutcome, SourceError, Transcript};
+pub use nt_neocode_skill::{
+    bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,
+};
 pub use nt_neocode_status::{
     compact, context_bar, tps_gauge, tps_line, tps_sparkline, ContextLevel, ContextReadout,
     TpsLevel, TpsRange,
