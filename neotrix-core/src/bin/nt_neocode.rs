@@ -46,10 +46,11 @@ use std::process::ExitCode;
 use anyhow::{anyhow, Context, Result};
 use clap::{Parser, Subcommand};
 use nt_neocode_rules::{
-    agents_with_conversations, context_bar, decide, plan_batch, plan_compact,
-    target_conversation_id, turns_from_jsonl, AgentKind, CompactDecision, CompactInput,
-    ContextReadout, FeedOutcome, ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler,
-    ReplyKind, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
+    agents_with_conversations, caps_from_env, context_bar, decide, parse_osc11_body, plan_batch,
+    plan_compact, rgb_is_dark, select_backend, target_conversation_id, turns_from_jsonl, AgentKind,
+    ApprovalPolicy, CompactDecision, CompactInput, ContextReadout, EnvEvidence, FeedOutcome,
+    ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler, ReplyKind, Sandbox,
+    TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
 use nt_neocode_rules::{apply_keymap, apply_preset, can_act, load_config, save_config, Keymap, Preset, Risk};
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
@@ -210,6 +211,12 @@ enum Commands {
         /// 执行超时秒数（透传 `--timeout`）
         #[arg(long, default_value_t = 60)]
         timeout: u64,
+        /// 沙箱模式（CX-X2 Codex 双轴；值透传后端，非法值 fail-closed）
+        #[arg(long, short = 's', value_name = "MODE")]
+        sandbox: Option<String>,
+        /// 审批策略（CX-X2 Codex 双轴；值透传后端，非法值 fail-closed）
+        #[arg(long = "ask-for-approval", short = 'a', value_name = "POLICY")]
+        ask_approval: Option<String>,
         /// 使用的后端二进制（默认 `neotrix`，可用 `NEOTRIX_BIN` 覆盖）
         #[arg(long, env = "NEOTRIX_BIN", default_value = "neotrix")]
         backend: String,
@@ -383,8 +390,19 @@ fn run(cli: Cli) -> Result<ExitCode> {
             pipe,
             json,
             timeout,
+            sandbox,
+            ask_approval,
             backend,
-        } => cmd_exec(prompt.as_deref(), file.as_deref(), pipe, json, timeout, &backend),
+        } => cmd_exec(
+            prompt.as_deref(),
+            file.as_deref(),
+            pipe,
+            json,
+            timeout,
+            &backend,
+            sandbox.as_deref(),
+            ask_approval.as_deref(),
+        ),
         Commands::Compact {
             turns,
             used,
@@ -718,6 +736,36 @@ fn cmd_run(
     Ok(ExitCode::from(code as u8))
 }
 
+/// CX-X2：`--sandbox` 值校验＋规范串透传。未知 ⇒ fail-closed Err（不猜）。
+///
+/// `run` 不同理故不并入：`ntcode` 裸参无沙箱旗，`neotrix run` 的 `--sandbox`
+/// 是另一套值域（`read-only|workspace-write|disabled|docker`，见 `main.rs`），
+/// Codex 值硬塞过去等于误译 —— 只给 exec 加（其后端走 Codex 双轴）。
+fn exec_sandbox_arg(raw: Option<&str>) -> Result<Option<String>> {
+    match raw {
+        None => Ok(None),
+        Some(s) => match Sandbox::parse(s) {
+            Some(m) => Ok(Some(m.key().to_owned())),
+            None => Err(anyhow!(
+                "未知 --sandbox {s:?}；可用：read-only / workspace-write / danger-full-access"
+            )),
+        },
+    }
+}
+
+/// CX-X2：`--ask-for-approval` 值校验＋规范串透传（同上，fail-closed）。
+fn exec_approval_arg(raw: Option<&str>) -> Result<Option<String>> {
+    match raw {
+        None => Ok(None),
+        Some(s) => match ApprovalPolicy::parse(s) {
+            Some(p) => Ok(Some(p.key().to_owned())),
+            None => Err(anyhow!(
+                "未知 --ask-for-approval {s:?}；可用：untrusted / on-request / on-failure / never"
+            )),
+        },
+    }
+}
+
 /// 单次非交互执行（CI/脚本用）。
 ///
 /// **委派而非直调**：`entry::exec::run_exec` 在 neotrix bin 私有模块里
@@ -731,12 +779,17 @@ fn cmd_exec(
     json: bool,
     timeout: u64,
     backend: &str,
+    sandbox: Option<&str>,
+    approval: Option<&str>,
 ) -> Result<ExitCode> {
     if prompt.map(str::trim).unwrap_or("").is_empty() && file.is_none() && !pipe {
         return Err(anyhow!(
             "需要提示词来源三选一：位置参数 PROMPT / --file <path> / --pipe"
         ));
     }
+    // CX-X2：双轴先验后传 —— 非法值在 spawn 子进程之前拦下。
+    let sandbox = exec_sandbox_arg(sandbox)?;
+    let approval = exec_approval_arg(approval)?;
 
     // E5b 余量：人类路径展示有效预设；`--json` 时绝对静默
     // （后端独占 stdout，机器契约不可污染 —— 上轮验收约束）。
@@ -764,6 +817,13 @@ fn cmd_exec(
         child.arg("--json");
     }
     child.arg("--timeout").arg(timeout.to_string());
+    // CX-X2：双轴透传（规范串；缺省即不传，后端走自家默认，不替它选）。
+    if let Some(m) = sandbox.as_deref() {
+        child.arg("--sandbox").arg(m);
+    }
+    if let Some(p) = approval.as_deref() {
+        child.arg("--ask-for-approval").arg(p);
+    }
 
     let status = match child.status() {
         Ok(s) => s,
@@ -1478,6 +1538,25 @@ fn cmd_doctor() -> Result<ExitCode> {
         "  term         {}",
         std::env::var("TERM").unwrap_or_else(|_| "<unset>".to_string())
     );
+    // P-PICKER：env 猜初值＋仍需运行时 query 否（只读展示；判据在 rules）。
+    let (caps, needs_query) = term_caps_from_process_env();
+    println!(
+        "  gfx          backend={:?} kitty={} sixel={} mux={} needs-query={needs_query}",
+        select_backend(&caps),
+        yesno(caps.kitty_ok),
+        yesno(caps.sixel_ok),
+        yesno(caps.multiplexer),
+    );
+    // P-OSC11：背景探测（100ms 超时；unknown 即认输，不猜）。
+    let (bg, bg_src) = query_osc11_background_src(100);
+    println!(
+        "  bg           {} ({bg_src})",
+        match bg {
+            Some(true) => "dark",
+            Some(false) => "light",
+            None => "unknown",
+        }
+    );
     for a in AgentKind::all() {
         let root = resolve_store_root(*a, None).ok();
         let hit = root.as_ref().map(|p| p.exists()).unwrap_or(false);
@@ -1816,6 +1895,138 @@ fn doctor_profiles() {
 }
 
 // ============================================================================
+// P-OSC11 背景探测 I/O 面（执行面；纯部在 nt_neocode_theme）
+// ============================================================================
+
+/// P-OSC11：`COLORFGBG` 回退（`fg;bg` 尾段 16 色号）。
+///
+/// 0–6/8 ⇒ 暗，7/9–15 ⇒ 亮；其余（空/坏形/号段外）⇒ `None`（认输，不猜）。
+fn osc11_dark_from_colorfgbg(raw: &str) -> Option<bool> {
+    match raw.trim().split(';').next_back()?.trim().parse::<u8>() {
+        Ok(0..=6) | Ok(8) => Some(true),
+        Ok(7) | Ok(9..=15) => Some(false),
+        _ => None,
+    }
+}
+
+/// OSC 11 应答体抽取：`ESC ] 11 ; <body> (BEL|ST)` → `<body>`。
+///
+/// 前导与终结符由本层剥离（BEL/ST 两路终结，见 theme 模块注记），
+/// 体解析复用 `parse_osc11_body` —— 本函数只做包衣，不认形状。
+fn osc11_body_from_reply(reply: &str) -> Option<&str> {
+    let after = reply.find("]11;").map(|i| &reply[i + 4..])?;
+    let end = after
+        .find('\x07')
+        .or_else(|| after.find("\x1b\\"))
+        .unwrap_or(after.len());
+    Some(after[..end].trim())
+}
+
+/// 发一次 OSC 11 查询并等应答。非 TTY ⇒ 直接 `None`
+/// （不发查询，不污染管道/CI 日志）；`timeout_ms` 内无完整应答 ⇒ `None`
+/// （调用方走 `COLORFGBG` 回退）。应答体解析复用 `parse_osc11_body`，
+/// 明暗走 `rgb_is_dark`。
+///
+/// 注：stdin 读是阻塞式的 —— 起读线程＋`recv_timeout` 卡上限；
+/// 超时后读线程可能仍堵在 `read` 上，随进程生死（不复用、不 `join`，
+/// 每次调用起新线程）。这是 100ms 级探针的可接受代价，不是常驻泄漏。
+fn try_osc11_query(timeout_ms: u64) -> Option<bool> {
+    use std::time::Duration;
+    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        return None;
+    }
+    // 查询走 stdout（上已判 TTY，不污染管道）；应答从 stdin 读。
+    if std::io::stdout().write_all(b"\x1b]11;?\x1b\\").is_err() {
+        return None;
+    }
+    if std::io::stdout().flush().is_err() {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _ = std::thread::spawn(move || {
+        use std::io::Read;
+        let mut stdin = std::io::stdin();
+        let mut buf = Vec::with_capacity(64);
+        let mut byte = [0u8; 1];
+        loop {
+            if buf.len() > 128 {
+                break;
+            }
+            match stdin.read(&mut byte) {
+                Ok(0) => break,
+                Ok(_) => {
+                    buf.push(byte[0]);
+                    if byte[0] == 0x07 || buf.ends_with(b"\x1b\\") {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+    });
+    let reply = rx.recv_timeout(Duration::from_millis(timeout_ms)).ok()?;
+    let body = osc11_body_from_reply(&reply)?;
+    let (r, g, b) = parse_osc11_body(body)?;
+    Some(rgb_is_dark(r, g, b))
+}
+
+/// P-OSC11 I/O 面（带源标签）：OSC 11 查询 → `COLORFGBG` → 认输。
+///
+/// 源标签供 `env` 展示（调用方可 warn，不猜）。
+fn query_osc11_background_src_with(
+    timeout_ms: u64,
+    colorfgbg: Option<&str>,
+) -> (Option<bool>, &'static str) {
+    if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        // TTY 才发查询（try 内同律复判，此处为标签如实前判；非 TTY 直走回退）。
+        if let Some(dark) = try_osc11_query(timeout_ms) {
+            return (Some(dark), "osc11");
+        }
+    }
+    // C 诗意回退：先查 COLORFGBG，再认输。
+    match colorfgbg.and_then(osc11_dark_from_colorfgbg) {
+        Some(dark) => (Some(dark), "colorfgbg"),
+        None => (None, "fallback"),
+    }
+}
+
+/// P-OSC11 I/O 面：发 OSC 11 查询、`timeout_ms` 超时、C 诗意回退
+/// （先查 `COLORFGBG` 环境，再认输）。
+fn query_osc11_background_src(timeout_ms: u64) -> (Option<bool>, &'static str) {
+    let colorfgbg = std::env::var("COLORFGBG").ok();
+    query_osc11_background_src_with(timeout_ms, colorfgbg.as_deref())
+}
+
+/// 任务指定签名（源标签走 `query_osc11_background_src`）。
+fn query_osc11_background(timeout_ms: u64) -> Option<bool> {
+    query_osc11_background_src(timeout_ms).0
+}
+
+// ============================================================================
+// P-PICKER 环境探针组装（执行面；判据在 nt_neocode_img_probe）
+// ============================================================================
+
+/// `$TMUX` 置位判定：存在且非空 ⇒ 复用器内。空串即未置
+/// （`TMUX=` 的导出残留不算证据，fail-closed 不认）。
+fn tmux_present(var: Option<&std::ffi::OsStr>) -> bool {
+    var.is_some_and(|v| !v.is_empty())
+}
+
+/// P-PICKER：从给定证据组装图形能力初值。判据全在 `caps_from_env` ——
+/// 本层只搬运，不二次猜（并行安全：单测走本函数，不碰进程环境）。
+fn term_caps_from_parts(term: &str, tmux: bool) -> (TermCaps, bool) {
+    caps_from_env(&EnvEvidence { term, tmux })
+}
+
+/// P-PICKER：从进程环境组装（读 `$TERM`/`$TMUX`）。
+fn term_caps_from_process_env() -> (TermCaps, bool) {
+    let term = std::env::var("TERM").unwrap_or_default();
+    let tmux = tmux_present(std::env::var_os("TMUX").as_deref());
+    term_caps_from_parts(&term, tmux)
+}
+
+// ============================================================================
 // 工具
 // ============================================================================
 
@@ -2099,8 +2310,8 @@ mod tests {
     fn exec_rejects_empty_prompt_source() {
         // E3：三选一缺失 ⇒ 用法错误（必须在 spawn 子进程之前拦下，
         // 否则会启动后端空转到超时）。
-        assert!(cmd_exec(None, None, false, false, 60, "neotrix").is_err());
-        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix").is_err());
+        assert!(cmd_exec(None, None, false, false, 60, "neotrix", None, None).is_err());
+        assert!(cmd_exec(Some("  "), None, false, false, 60, "neotrix", None, None).is_err());
     }
 
     #[test]
@@ -2113,6 +2324,8 @@ mod tests {
             false,
             1,
             "/nonexistent-neotrix-backend-xyz",
+            None,
+            None,
         );
         assert!(r.is_err(), "missing backend must error, not panic");
     }
@@ -2190,5 +2403,190 @@ mod tests {
             resolve_store_root(AgentKind::Codex, Some(p)).expect("ok"),
             PathBuf::from("/tmp/whatever")
         );
+    }
+
+    // ── CX-X2：exec --sandbox/-s × --ask-for-approval/-a（Codex 双轴透传） ──
+
+    #[test]
+    fn cx_x2_sandbox_values_passthrough_canonical() {
+        // 值透传：复用 Sandbox::parse；大小写/下划线宽容，透传恒规范形。
+        assert_eq!(
+            exec_sandbox_arg(Some("read-only")).expect("ok"),
+            Some("read-only".to_owned())
+        );
+        assert_eq!(
+            exec_sandbox_arg(Some("READ-ONLY")).expect("ok"),
+            Some("read-only".to_owned())
+        );
+        assert_eq!(
+            exec_sandbox_arg(Some("workspace_write")).expect("ok"),
+            Some("workspace-write".to_owned())
+        );
+        assert_eq!(
+            exec_sandbox_arg(Some("danger-full-access")).expect("ok"),
+            Some("danger-full-access".to_owned())
+        );
+        assert_eq!(exec_sandbox_arg(None).expect("ok"), None);
+    }
+
+    #[test]
+    fn cx_x2_sandbox_unknown_fails_closed() {
+        // 未知值 fail-closed（不猜不回落）。
+        assert!(exec_sandbox_arg(Some("ultra")).is_err());
+        assert!(exec_sandbox_arg(Some("")).is_err());
+        assert!(
+            exec_sandbox_arg(Some("disabled")).is_err(),
+            "本仓 nt_sandbox 的 disabled 非 Codex 档，不收"
+        );
+    }
+
+    #[test]
+    fn cx_x2_approval_values_passthrough_canonical() {
+        assert_eq!(
+            exec_approval_arg(Some("untrusted")).expect("ok"),
+            Some("untrusted".to_owned())
+        );
+        assert_eq!(
+            exec_approval_arg(Some("on-request")).expect("ok"),
+            Some("on-request".to_owned())
+        );
+        assert_eq!(
+            exec_approval_arg(Some("on_failure")).expect("ok"),
+            Some("on-failure".to_owned())
+        );
+        assert_eq!(
+            exec_approval_arg(Some("NEVER")).expect("ok"),
+            Some("never".to_owned())
+        );
+        assert_eq!(exec_approval_arg(None).expect("ok"), None);
+    }
+
+    #[test]
+    fn cx_x2_approval_unknown_fails_closed() {
+        assert!(exec_approval_arg(Some("sometimes")).is_err());
+        assert!(
+            exec_approval_arg(Some("suggest")).is_err(),
+            "neotrix run 的 suggest 非 Codex 档，不收"
+        );
+    }
+
+    #[test]
+    fn cx_x2_exec_rejects_bad_flags_before_spawn() {
+        // 非法值在 spawn 子进程之前拦下（后端缺席也不应走到启动）。
+        assert!(
+            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", Some("ultra"), None).is_err()
+        );
+        assert!(
+            cmd_exec(Some("hi"), None, false, false, 60, "neotrix", None, Some("sometimes"))
+                .is_err()
+        );
+    }
+
+    // ── P-OSC11：背景探测 I/O（查询＋COLORFGBG 回退＋认输） ──
+
+    #[test]
+    fn p_osc11_colorfgbg_fallback_table() {
+        // 16 色尾段：暗 0–6/8，亮 7/9–15；余者认输。
+        assert_eq!(osc11_dark_from_colorfgbg("15;0"), Some(true));
+        assert_eq!(osc11_dark_from_colorfgbg("0;15"), Some(false));
+        assert_eq!(osc11_dark_from_colorfgbg("15;8"), Some(true));
+        assert_eq!(osc11_dark_from_colorfgbg("0;7"), Some(false));
+        assert_eq!(osc11_dark_from_colorfgbg("0"), Some(true), "单段即背景段");
+        assert_eq!(osc11_dark_from_colorfgbg("15"), Some(false));
+        assert_eq!(osc11_dark_from_colorfgbg(""), None);
+        assert_eq!(osc11_dark_from_colorfgbg("15;256"), None, "号段外不猜");
+        assert_eq!(osc11_dark_from_colorfgbg("a;b"), None);
+        assert_eq!(osc11_dark_from_colorfgbg("15;0;extra"), None, "三段形不对");
+    }
+
+    #[test]
+    fn p_osc11_reply_body_extraction() {
+        // BEL 与 ST 两路终结（调用方在不同读取路径下终结符不同，分开认）。
+        assert_eq!(
+            osc11_body_from_reply("\x1b]11;rgb:0000/0000/0000\x07"),
+            Some("rgb:0000/0000/0000")
+        );
+        assert_eq!(
+            osc11_body_from_reply("\x1b]11;rgb:ff/ff/ff\x1b\\"),
+            Some("rgb:ff/ff/ff")
+        );
+        assert_eq!(osc11_body_from_reply("garbage"), None);
+        assert_eq!(osc11_body_from_reply("]11;"), Some(""));
+        // 解析→判定全链（纯部闭环，复用 rules；变异探针：断任一复用即红）。
+        let body = osc11_body_from_reply("\x1b]11;rgb:1010/2020/3030\x07").expect("body");
+        let (r, g, b) = parse_osc11_body(body).expect("parse");
+        assert!(rgb_is_dark(r, g, b), "深色终端");
+    }
+
+    #[test]
+    fn p_osc11_with_variant_covers_fallback_legs() {
+        // 非 TTY 下 OSC 腿恒跳过（测试 harness stdout 非 TTY），回退腿全覆盖，
+        // 全程不碰进程环境（并行安全；env 读取另由单测独占覆盖）。
+        assert_eq!(
+            query_osc11_background_src_with(0, Some("15;0")),
+            (Some(true), "colorfgbg")
+        );
+        assert_eq!(
+            query_osc11_background_src_with(0, Some("0;15")),
+            (Some(false), "colorfgbg")
+        );
+        assert_eq!(query_osc11_background_src_with(0, None), (None, "fallback"));
+        assert_eq!(
+            query_osc11_background_src_with(0, Some("nope")),
+            (None, "fallback")
+        );
+    }
+
+    #[test]
+    fn p_osc11_no_tty_returns_none_without_blocking() {
+        // 超时回退路径：cargo test 下 stdin 非 TTY ⇒ 不发查询直回退。
+        // 本文件内唯一碰 COLORFGBG 进程变量的单测（串行独占，无自 race）。
+        let saved = std::env::var_os("COLORFGBG");
+        std::env::remove_var("COLORFGBG");
+        let t0 = std::time::Instant::now();
+        let got = query_osc11_background(0);
+        let (v, src) = query_osc11_background_src(0);
+        let dt = t0.elapsed();
+        if let Some(val) = saved {
+            std::env::set_var("COLORFGBG", val);
+        }
+        assert_eq!(got, None, "无 TTY＋无 COLORFGBG ⇒ 认输");
+        assert_eq!((v, src), (None, "fallback"));
+        assert!(dt.as_millis() < 1000, "回退路径不得阻塞 {dt:?}");
+    }
+
+    // ── P-PICKER：env 探针组装（搬运层，不二次猜） ──
+
+    #[test]
+    fn p_picker_parts_match_rules_table() {
+        // dumb ⇒ 不 query；复用器三路 ⇒ mux 置位不再 query；
+        // 唯 xterm-kitty 敢 env 直断；余者 query（判据在 rules，本层只搬运）。
+        let (caps, q) = term_caps_from_parts("dumb", false);
+        assert_eq!((caps, q), (TermCaps::fallback(), false));
+        for (term, tmux) in [
+            ("xterm-256color", true),
+            ("screen-256color", false),
+            ("tmux-256color", false),
+        ] {
+            let (caps, q) = term_caps_from_parts(term, tmux);
+            assert!(caps.multiplexer && !q, "{term}");
+            assert_eq!(
+                select_backend(&caps),
+                nt_neocode_rules::GraphicsBackend::TextFallback
+            );
+        }
+        let (caps, q) = term_caps_from_parts("xterm-kitty", false);
+        assert!(caps.kitty_ok && !q);
+        let (caps, q) = term_caps_from_parts("xterm-256color", false);
+        assert!(!caps.kitty_ok && !caps.sixel_ok && q);
+    }
+
+    #[test]
+    fn p_picker_tmux_empty_is_absent() {
+        // ★ 空 TMUX 即未置（变异探针：is_some_and→is_some 即红）。
+        use std::ffi::OsStr;
+        assert!(tmux_present(Some(OsStr::new("/tmp/tmux-1"))));
+        assert!(!tmux_present(Some(OsStr::new(""))), "空串不算证据");
+        assert!(!tmux_present(None));
     }
 }
