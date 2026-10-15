@@ -1,0 +1,24 @@
+# pre-commit 标准钩子（2026-10-15 立，D7 第一步）
+#
+# 范围：只含**标准卫生钩子**（换行/尾空格/YAML/大文件）。
+# 自研门（命名/漂移/插件等）保持 bespoke，暂不接入 —— 接入方式待定
+# （`repo: local` 调度 vs 现状直调 .git/hooks，改切换成本，不在本步）。
+#
+# 生效方式：pip install pre-commit && pre-commit install
+# （只加配置文件，不自动生效；现有没有装框架的窗口不受影响。）
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        # 本仓文档含全角标点与中文，trailing-whitespace 只动行尾 ASCII 空白，安全。
+      - id: end-of-file-fixer
+        # 缺尾换行会导致 git diff 出现 `\ No newline` 噪音（本窗实测踩到）。
+      - id: check-yaml
+        # workflows 与 skill frontmatter 曾因缩进错位红过 CI。
+      - id: check-added-large-files
+        # 权重/模型文件 gitignored 但曾有人尝试入库（LOCAL-LLAMA 有记录）。
+        args: ['--maxkb=2048']
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+        # 统一 LF（macOS/Linux 协作 + bash 3.2 对 CRLF 敏感）。
