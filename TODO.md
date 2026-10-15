@@ -1058,7 +1058,6 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > **🧭 3 项需人工决策**：`sessions/handoff-decision-20260927.md`
 > （双时态 PK 建议删 API / CAD 证据表建议砍到 4 个 / publish_gateway 建议加 dry_run）。
 
-
 > **Batch3 吸收执行 (47 源)**: 四波 21 任务 20/20 闭环 · **交接 Wave 4: 10 任务待做** (🔴P0×3 越层修复/e8_state 合成值/测试抖动加固 · 🟡P1×3 情报工具接线/SEAL C0→C2/补全排序 · ⚪P2×4) → ⚠️ 原引 `docs/absorption-knowledge-base/batch3-2026-08-26-unified-evolution-todo.md`**已随 `477bf669`（文档标准化清理）连同整个 `docs/absorption-knowledge-base/` 删除**。吸收成果的现行落点是 `docs/architecture/ABSORPTION-*.md` 系列（见 AGENTS.md §6）；Wave 4 的 10 项待做若仍有效，需重新归档到 `docs/architecture/` 下 Wave 4 段 + 根 `HANDOFF.md` (2026-08-26 版)
 ---
 
@@ -1253,10 +1252,9 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > 三份文档保留推导过程，本节只保留**去重后的可执行条目**。
 > 每项均带 `file:line`；无定点不改（RUST-STANDARDS §17）。
 
-
 ---
 
-### ✅ 已裁决：**不轮换** `crystal.toml` 的 9 个密钥（2026-09-30 用户决定）
+## ✅ 已裁决：**不轮换** `crystal.toml` 的 9 个密钥（2026-09-30 用户决定）
 
 **原 P0 撤回。** 用户明确决定不轮换。
 
@@ -1372,7 +1370,7 @@ payload 是 `{"task_id","status"}` —— **没有 `channel` 键**。
 ### ✅ 已完成（2026-09-30 核实）恢复可构建性只验了 lib 一条腿（`9bbc9dc2` 漏网）
 
 `cargo check --all-targets` 立即失败：
-```
+```text
 error[E0432]: unresolved import `neotrix::l5_cognition::nt_mind::nt_mind::evolution::experiment`
 error: could not compile `neotrix` (bench "neotrix_benchmarks")
   --> neotrix-core/benches/neotrix_benchmarks.rs:20
@@ -1758,7 +1756,6 @@ do not look like a full prefix match"）—— **工具集身份是缓存身份�
 但根因未除 —— 正解是给所有 HOME 改写点加共享 `Mutex`
 （先例：`agent.rs:506` 的 `TEST_MCP_SERIAL`）。当时因 `cipher.rs` 属他窗在制品未做。
 
-
 <!-- 以下两节的标题已被本节取代, 仅保留其成因分析 -->
 
 ### [已被上节取代] 中途快照 · 57 → 8 例失败（2026-09-28）
@@ -1805,7 +1802,6 @@ do not look like a full prefix match"）—— **工具集身份是缓存身份�
 **账本已棘轮到 8 条**（`plugins/scripts/test-failures-baseline.txt`）。因仍有 flaky，
 CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略它。
 
-
 ### [已被上节取代] 起点记录 · 57 例失败（2026-09-28 实测）
 > ⚠️ 本节结论**已过时**：57 例已于本轮全部处理到 3 例，账本见上节。
 > 此处仅保留**起点数据与成因分析**作为对照，勿据本节判断当前状态。
@@ -1839,12 +1835,11 @@ CI 继续跑**建议模式不拦** —— 会 flap 的门只会训练人忽略�
 `error: test failed, to rerun pass`（测试失败摘要）当成构建错误而拒记账本。
 改为只匹配 `error[E####]` / `error: could not compile`。
 
-
 ## 已知债 · 分层依赖违规（2026-09-28 记账，**未解决**；现 94（84 条在 l*_ 层 + 10 条来自此前逃过检查的 `neotrix/` 第二棵树；另一窗口 2026-09-28 纳入该树，**属覆盖面扩大而非新增债**）
 
 `plugins/scripts/check-layer-deps.sh` 实测 **92 个 file×pattern 违规点**，横跨 11 类：
 
-```
+```text
 L1→L2  L1→L3  L1→L4  L1→L5  L1→L6
 L2→L3  L2→L4  L2→L5
 L3→L4  L3→L5  L3→L6
@@ -1869,7 +1864,6 @@ CI 已改跑 `--strict`。
 ⚠️ **生成基线必须在干净检出上做**。我第一次在脏工作树生成，把另一窗口未提交的
 改动编进了账，导致干净检出上 `--strict` 反而失败 —— 门立刻抓到了这个错误。
 
-
 ## ✅ 已收口 · 「已提交代码引用未入库文件」全家族（2026-09-28）
 
 **症状**：`cargo test` 全绿、`check-truth-surface --strict` 报 0、`ci.yml` YAML 合法 ——
@@ -1890,7 +1884,7 @@ CI 已改跑 `--strict`。
 
 **收口后实测**（全新干净检出，非工作树）：
 
-```
+```text
 cargo check --lib -p neotrix            exit=0
 cargo check -p neotrix     (全部 bins)   exit=0
 cargo test --lib -p neotrix --no-run     exit=0
@@ -2093,7 +2087,7 @@ Symphony 记 token 与 rate limit —— 但**只用于显示，从不用于路�
 
 `CrystalConsciousness::keywords()` 按**空白/标点**切分 ⇒ 中文整句只成 **1 个 token**：
 
-```
+```text
 keywords("我的支付一直失败收不到验证码") -> ['我的支付一直失败收不到验证码']   # 1 个
 keywords("支付网关")                     -> ['支付网关']                      # 永不相交
 ```
@@ -2155,7 +2149,6 @@ keywords("支付网关")                     -> ['支付网关']                
 > 修完基线从 47 收缩到 44。规约取自仓内已有的答案 `nt_channel_serve.rs:278`。
 
 <details><summary>原始清单（点击展开）</summary>
-
 
 | # | 位置 | 失效 | 后果 |
 |---|---|---|---|
@@ -2454,7 +2447,7 @@ AGPL/GPL/SSPL/Elastic/BUSL 全部不在 allow；`deny.yml:24` 只对 `advisories
 | ③ | `check-license.sh` | `ci.yml:71` | **1** | `frontend/LICENSE.details` 命中 deny，而 `ACKNOWLEDGE-2` 已 `status: void` |
 
 ### ① `check-unwrap` 的 5 处 NEW —— **已逐行读现场证实，非扫描器误报**
-```
+```text
 apps/neobot-desktop/src/core.rs:205
 apps/neobot-desktop/src/main.rs:146
 neotrix-core/src/l2_perception/nt_core_code_search.rs:503   ← 系 55dd1989 的行号漂移
@@ -2779,7 +2772,6 @@ iOS/Android **完全没抓**（⇒ 「移动端怎么做差量同步与草稿」
 二者用途不同（前者做用户名存在性探测，后者做登录+URL 路由），
 **不建议强行合并**，但需知悉：新增平台时要决定改哪一处或两处都改。
 
-
 ---
 
 ## 📌 待办 17：`seal/` 有 2 个**孤儿文件**，其中之一我曾「修过」但从未编译
@@ -2842,7 +2834,6 @@ detect("2301.12345")  期望 ArxivPaper,实际 Article
 不留残迹（`git status` 中 `seal/` 干净）。
 `c1b093b0` 里对 `domain_mapper.rs` 的改动**保留在历史中但不生效**，
 如实记录于此。
-
 
 ---
 
@@ -2965,7 +2956,6 @@ pub 符号差异（pub fn/struct/enum/trait/const）: 孤儿独有 0 / 现存独
 ⇒ 下一步建议按 `federation` 那种「同名分叉」模式**逐对比对**，
 确认「孤儿是否有独有内容」后再决定 merge 还是 delete。
 
-
 ---
 
 ## 📌 待办 18 补遗：35 个孤儿全量分类 + 我三次判据自纠（2026-10-04，**本节未提交**）
@@ -3053,7 +3043,6 @@ git 对 pre-commit **传 0 个参数**，而 `git commit --only -m` **不写** `
 （`reasoning_shield.rs` / `asi_compliance.rs`）—— 那两个**不是我的**，
 我未触碰，仅做了归属取证。
 
-
 ---
 
 ## 📌 待办 18 补遗二：孤儿治理**已从「取证」推进到「接入」**（2026-10-04）
@@ -3124,7 +3113,6 @@ ethical_intuition / dao_engine）与 `evolution/`（或 `knowledge/`）下的现
 ⚠️ 但**仍不删**：其一，删除需逐条确认「等价写法」真的等价；
 其二，`RewardSource` 那个路径差异说明现活版已迁移到 `neotrix_types`，
 而孤儿还指向旧路径 ⇒ 若将来有人恢复顶层声明会立刻编译失败（这倒是好事）。
-
 
 ---
 

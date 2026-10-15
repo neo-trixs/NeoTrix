@@ -25,7 +25,7 @@ if let Err(e) = some_operation() {
     tracing::warn!("operation failed: {e}");
 }
 fn do_thing() -> IpcResponse<()> { ... }
-```
+```text
 
 ### Tauri 命令层 — 两种模式
 
@@ -38,7 +38,7 @@ pub async fn my_command() -> IpcResponse<MyData> {
         Err(e) => ipc::err("MY_ERROR", &e.to_string()),
     }
 }
-```
+```text
 
 **模式 B：thiserror + serde tagged enum（Tauri 官方推荐）**
 ```rust
@@ -75,7 +75,7 @@ impl serde::Serialize for AppError {
 pub async fn my_command() -> Result<MyData, AppError> {
     Ok(do_work()?)
 }
-```
+```text
 
 ### Domain 层
 - 使用 `DomainError` 作为内部错误类型
@@ -106,7 +106,7 @@ let data = { let g = self.lock.lock().unwrap(); g.clone() };
 let result = { let g = self.lock.lock().unwrap(); g.compute() };
 drop(guard);  // 显式释放
 some_async_op().await;
-```
+```text
 
 ## 3. 序列化（Serialization）
 
@@ -125,7 +125,7 @@ enum Status { Active, Inactive }  // 序列化为 "Active"
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Status { Active, Inactive }  // 序列化为 "active"
-```
+```text
 
 ## 4. 并发和异步（Concurrency & Async）
 
@@ -149,7 +149,7 @@ async fn process() {
     let file = tokio::fs::read("data.txt").await?;
     other_future().await;
 }
-```
+```text
 
 ## 5. 类型设计（Type Design）
 
@@ -168,7 +168,7 @@ fn process(enabled: bool, status: &str) { ... }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ProcessMode { Enabled, Disabled }
 fn process(mode: ProcessMode, status: &Status) { ... }
-```
+```text
 
 ## 6. 性能（Performance）
 
@@ -189,7 +189,7 @@ let names: Vec<String> = users.iter().map(|u| u.name.clone()).collect();
 let mut items = Vec::with_capacity(1000);
 for i in 0..1000 { items.push(i); }
 let names: Vec<&str> = users.iter().map(|u| u.name.as_str()).collect();
-```
+```text
 
 ## 7. 安全（Security）
 
@@ -209,7 +209,7 @@ tracing::info!("API key: {}", api_key);
 // ✅ 正确
 conn.query_row("SELECT * FROM users WHERE id = ?1", [id], |r| ...);
 tracing::info!("API key loaded, len={}", api_key.len());
-```
+```text
 
 ## 8. 测试（Testing）
 
@@ -237,19 +237,19 @@ tracing::info!("API key loaded, len={}", api_key.len());
 ## 11. 架构规则（Architecture Rules）
 
 ### 依赖方向
-```
+```text
 commands → domain → util
    ↓
   main.rs (注册 + 启动)
-```
+```text
 - **禁止** domain → commands（层级违规，破坏可测试性）
 - **禁止** service → commands（同上）
 - **必须** 共享逻辑提取到 util 层
 
 ### 错误传播链
-```
+```text
 DomainError → AppError → IpcError → IpcResponse<T> → Frontend
-```
+```text
 - 每个领域错误必须实现 `From<XxxError> for AppError`
 - Tauri 命令边界统一转为 `IpcResponse<T>`
 - **禁止** 命令层返回 `Result<T, String>`
@@ -297,14 +297,14 @@ DomainError → AppError → IpcError → IpcResponse<T> → Frontend
 - Tauri 命令边界：将库错误转为 `IpcResponse<T>` 或 `Result<T, AppError>`
 
 ### 模块布局：分层结构
-```
+```text
 src/
 ├── lib.rs          # Crate root - re-exports 公共 API
 ├── config.rs
 ├── domain/         # 业务逻辑层
 ├── infrastructure/ # 基础设施层
 └── util.rs         # 内部工具 (pub(crate))
-```
+```text
 
 ### API 设计：人体工程学参数
 - `impl Into<String>` 降低调用方负担
@@ -399,7 +399,7 @@ src/
 /agent talk <id> <message>        // 系统应自动路由
 /agent background <name> <mode>   // 系统应自动管理
 /board create|move|assign         // 看板管理命令（已删除；状态观测走 API）
-```
+```text
 
 ### 允许的模式
 ```rust
@@ -408,7 +408,7 @@ src/
 // headless: /status /stats /think /evo /mem /cortex /mcp list|status|search
 //           /goal status|history /proxy status /workflow list /exit
 // 自由文本: route_headless() 高置信自动路由（research→/recall，absorption→/absorb，memory→/mem）
-```
+```text
 
 ### 架构要求
 1. **AutoOrchestrator**（`l6_meta::nt_auto_orchestrator`）：意图统一入口，`handle_intent/complete_task/recycle/status/instances/route_headless`

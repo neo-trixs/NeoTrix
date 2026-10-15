@@ -19,7 +19,7 @@ cargo check --features full --lib    # Check with all features enabled
 cargo test --lib -p neotrix          # Run library tests
 cargo clippy --lib -p neotrix -- -D warnings  # Lint
 cargo fmt --check                    # Format check
-```
+```text
 
 ### Desktop App
 
@@ -37,7 +37,7 @@ cargo fmt --check                    # Format check
 cd ~/Downloads/Neo/neobot
 npm --prefix apps/neobot-desktop/frontend install && npm --prefix apps/neobot-desktop/frontend run build
 cargo build -p neobot-desktop
-```
+```text
 
 `cd src-tauri/frontend` 那条命令自 `5c02e738`（2026-09-28 归档 src-tauri）起
 就已失效 —— 留着比删掉更糟：新人照做只会得到一个看不懂的
@@ -63,7 +63,7 @@ cargo build -p neobot-desktop
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
-```
+```text
 feat: add web search integration
 fix: resolve panic on empty session list
 docs: update CLI command reference
@@ -71,7 +71,7 @@ refactor: extract reasoning engine into separate module
 test: add ErrorBoundary component tests
 chore: update dependencies
 ci: add Windows runner to CI matrix
-```
+```text
 
 ## Testing Guidelines
 

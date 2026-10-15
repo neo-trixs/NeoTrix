@@ -55,7 +55,7 @@
 
 ### 2. `docs/` — 文档主目录
 
-```
+```text
 docs/
 （dev-rules.md 已删 → 正典 docs/standards/NEOTRIX-STD-1.0.md）
 ├── api/                      # API 文档 (mdbook)
@@ -74,7 +74,7 @@ docs/
     └── README.md             # ⛔ 2026-09-29 起为空目录占位：原 2 份 09-20 路线图已归档至
                               #    docs/architecture/_superseded/2-PLANS/（git mv，零删除）。
                               #    排期正典是 docs/architecture/FINAL-ROADMAP-2026-09-29.md
-```
+```text
 
 **规则**:
 - `plans/` 文件必须用日期前缀: `2026-09-20-{topic}.md`
@@ -83,7 +83,7 @@ docs/
 
 ### 3. `neotrix-core/` — 核心 crate
 
-```
+```text
 neotrix-core/
 ├── README.md                 # crate 概述
 ├── Cargo.toml
@@ -94,7 +94,7 @@ neotrix-core/
 └── benches/                  # 基准测试
     ├── memory_bench.rs
     └── ...
-```
+```text
 
 **禁止**: `neotrix-core/docs/` 存放研究笔记、分析报告
 
@@ -105,7 +105,7 @@ neotrix-core/
 
 ### 4. `skills/` — Agent 技能系统
 
-```
+```text
 skills/
 ├── SKILL.md                  # 技能系统总览
 ├── SKILL-SPEC.md             # 技能规范
@@ -114,7 +114,7 @@ skills/
 │   ├── SKILL.md              # 领域技能定义
 │   └── {sub-skill}/
 │       └── SKILL.md
-```
+```text
 
 **规则**:
 - 每个技能目录必须有 `SKILL.md`
@@ -123,7 +123,7 @@ skills/
 
 ### 5. `.neotrix/` — 内部运行时数据
 
-```
+```text
 .neotrix/
 ├── knowledge.db              # 知识库 (SQLite)
 ├── pending-absorb.json       # 待吸收队列
@@ -131,19 +131,19 @@ skills/
 ├── experience/               # 会话经验 (自动)
 │   └── session-*.md
 └── agents/                   # Agent 运行时
-```
+```text
 
 **禁止**: 手动编辑 `.neotrix/` 下的 JSON/DB 文件
 
 ### 6. `.opencode/agent/` — Agent 提示词
 
-```
+```text
 .opencode/agent/
 ├── build.md
 ├── debug.md
 ├── nt-core.md
 └── review.md
-```
+```text
 
 **规则**: 每个 agent 一个 md 文件，不超过 100 行
 
@@ -180,14 +180,14 @@ skills/
 
 ## 四、文档生命周期
 
-```
+```text
 创建 → 审核 → 合并 → 归档/删除
 
 1. 创建: 按本标准选择正确位置
 2. 审核: 检查命名、长度、格式
 3. 合并: PR 合并到主分支
 4. 归档: 过期文档移至 git 历史，不保留
-```
+```text
 
 ---
 
