@@ -1565,11 +1565,40 @@ fn cmd_doctor() -> Result<ExitCode> {
     // N3：Claude Code /doctor 四维（安装健康／技能成本／配置审计／权限预批），
     // 落到 neocode 只读预检。每条独立 fail-soft —— 某维查不到只标 unavailable，
     // 不阻断其他维（预检的价值是"全列出来"，不是"全绿才给看"）。
-    doctor_backends();
-    doctor_skills();
-    doctor_config();
-    doctor_profiles();
+    // 形状：`doctor_*` 只算数据（可单测），打印归此处（输出逐字节沿用旧文案）。
+    for (name, hit) in doctor_backends() {
+        println!("  backend {:<9} {}", name, presence_label(hit));
+    }
+    match doctor_skills() {
+        Some(n) => println!("  skills       {n} indexed"),
+        None => println!("  skills       unavailable"),
+    }
+    let (cfg_path, cfg_hit) = doctor_config();
+    println!(
+        "  config       {} ({})",
+        presence_label(cfg_hit),
+        cfg_path.display()
+    );
+    println!("  profiles     {}", join_profiles(&doctor_profiles()));
     Ok(ExitCode::SUCCESS)
+}
+
+/// 在位标签（四维共用；`present/absent` 二值，无第三态）。
+fn presence_label(hit: bool) -> &'static str {
+    if hit {
+        "present"
+    } else {
+        "absent"
+    }
+}
+
+/// 预设名连接：空 ⇒ `(none)`（fail-closed 读侧：无预设即无可切，不默认）。
+fn join_profiles(names: &[String]) -> String {
+    if names.is_empty() {
+        "(none)".to_string()
+    } else {
+        names.join(" / ")
+    }
 }
 
 /// 有效预设标签（供 run/exec 预amble 展示）。
@@ -1848,24 +1877,25 @@ fn yesno(allow: bool) -> &'static str {
 /// N3-1 安装健康：run/exec 委派的后端二进制在 PATH 里找不找得到。
 ///
 /// 发现即报（neocode run 默认 `ntcode`，若缺失则 run 必败 —— 早说比晚说好）。
-fn doctor_backends() {
-    for name in ["ntcode", "neotrix"] {
-        let hit = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-            .map(|d| d.join(name))
-            .any(|p| p.is_file());
-        println!("  backend {:<9} {}", name, if hit { "present" } else { "absent" });
-    }
+/// 返回 [(名, 在位)]（固定两项，顺序稳定，供打印与单测）。
+fn doctor_backends() -> Vec<(&'static str, bool)> {
+    ["ntcode", "neotrix"]
+        .into_iter()
+        .map(|name| {
+            let hit = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+                .map(|d| d.join(name))
+                .any(|p| p.is_file());
+            (name, hit)
+        })
+        .collect()
 }
 
 /// N3-2 技能盘点：数技能（上下文成本代理）。
 ///
-/// 读失败 ⇒ unavailable（不断言原因，loader 内部已分类）。
-fn doctor_skills() {
+/// 读失败 ⇒ `None`（`unavailable`；不断言原因，loader 内部已分类）。
+fn doctor_skills() -> Option<usize> {
     let mut loader = neotrix::skill_loader::SkillLoader::new();
-    match loader.list_skills() {
-        Ok(v) => println!("  skills       {} indexed", v.len()),
-        Err(_) => println!("  skills       unavailable"),
-    }
+    loader.list_skills().ok().map(|v| v.len())
 }
 
 /// N3-3 配置审计：配置文件在不在（不断言有效性）。
@@ -1873,25 +1903,15 @@ fn doctor_skills() {
 /// `NeoTrixConfig::load()` 解析失败静默回默认 ⇒ doctor 若只调 load，
 /// 会把"坏配置"报成"已加载"。故只报**文件存在性**，有效性不判
 /// （判了就是撒谎；有效性校验是配置模块自己的事）。
-fn doctor_config() {
+fn doctor_config() -> (std::path::PathBuf, bool) {
     let p = neotrix::config::NeoTrixConfig::path();
-    println!(
-        "  config       {} ({})",
-        if p.is_file() { "present" } else { "absent" },
-        p.display()
-    );
+    let hit = p.is_file();
+    (p, hit)
 }
 
-/// N3-4 权限预设清单：列出已登记预设名。
-///
-/// 空 ⇒ "(none)"（fail-closed 的读侧：无预设即无可切，不默认）。
-fn doctor_profiles() {
-    let names = neotrix::l6_meta::nt_permission_profiles::list_profiles();
-    if names.is_empty() {
-        println!("  profiles     (none)");
-    } else {
-        println!("  profiles     {}", names.join(" / "));
-    }
+/// N3-4 权限预设清单：已登记预设名（空即无，可单测）。
+fn doctor_profiles() -> Vec<String> {
+    neotrix::l6_meta::nt_permission_profiles::list_profiles()
 }
 
 // ============================================================================
@@ -2204,6 +2224,43 @@ mod tests {
         // N3：预检四维全部 fail-soft ⇒ doctor 永不因某维查不到而 Err。
         // 这是 fail-soft 设计的不变量（"全列出来，不是不全绿就不给看"）。
         assert!(cmd_doctor().is_ok());
+    }
+
+    #[test]
+    fn doctor_backends_covers_both_runners() {
+        // ★ 两后端都在表里（变异探针：删一项即红）
+        let rows = doctor_backends();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].0, "ntcode");
+        assert_eq!(rows[1].0, "neotrix");
+        assert_eq!(presence_label(true), "present");
+        assert_eq!(presence_label(false), "absent");
+    }
+
+    #[test]
+    fn doctor_skills_is_stable_within_process() {
+        // 同进程同 fs 下两次盘点一致（loader 内部已分类，此处只保稳定性）
+        assert_eq!(doctor_skills(), doctor_skills());
+    }
+
+    #[test]
+    fn doctor_config_reports_truthfully() {
+        // 存在性断言与文件系统一致（坏配置不断言有效性，只报存在）
+        let (p, hit) = doctor_config();
+        assert_eq!(p, neotrix::config::NeoTrixConfig::path());
+        assert_eq!(hit, p.is_file());
+    }
+
+    #[test]
+    fn doctor_profiles_list_hygiene() {
+        // 无空名；空表由 join_profiles 显式标 (none)（变异探针：空表吐空串即红）
+        let names = doctor_profiles();
+        assert!(names.iter().all(|n| !n.is_empty()));
+        assert_eq!(join_profiles(&[]), "(none)");
+        assert_eq!(
+            join_profiles(&["a".to_string(), "b".to_string()]),
+            "a / b"
+        );
     }
 
     #[test]
