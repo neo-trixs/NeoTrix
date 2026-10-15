@@ -51,6 +51,15 @@ input,select{font:inherit;padding:6px 10px;border:1px solid var(--hairline);
 pre.payload{background:var(--surface);border:1px solid var(--hairline);
   border-radius:var(--radius-btn);padding:8px;font-size:12px;overflow-x:auto;max-height:160px}
 .finding{border-left:3px solid var(--accent);padding-left:10px;margin:8px 0}
+/* U2 会话气泡：user 18px 有底 vs assistant 零边框透明（D-UI-02 熔炼）。
+   气泡圆角取 token RADIUS_BUBBLE 18px。 */
+#chat-log{max-height:46vh;overflow-y:auto;border:1px solid var(--hairline);
+  border-radius:var(--radius-panel);padding:var(--space-2);margin:8px 0}
+.bubble{border-radius:18px;padding:8px 14px;margin:6px 0;max-width:88%;
+  overflow-wrap:break-word;white-space:pre-wrap}
+.bubble.user{background:var(--hover);margin-left:auto;text-align:left}
+.bubble.assistant{background:transparent;border:1px solid var(--hairline)}
+.bubble .who{font-size:11px;opacity:.6;display:block;margin-bottom:2px}
 @media (prefers-color-scheme:dark){
   :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
     --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
@@ -64,6 +73,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
   <nav id="sidebar" aria-label="侧栏">
     <h3>neobot <span class="badge">U1</span></h3>
     <div class="row"><button data-view="tasks">任务</button></div>
+    <div class="row"><button data-view="chat">会话</button></div>
     <div class="row"><button data-view="settings">设置</button></div>
     <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
     <div class="row"><button data-view="providers">端点</button></div>
@@ -77,6 +87,17 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
     <section class="view active" id="view-tasks" aria-label="任务">
       <h2>最近任务</h2><p id="tasks-note" class="muted"></p><ul id="tasks"></ul>
       <h3>步骤</h3><ul id="steps"></ul>
+    </section>
+    <section class="view" id="view-chat" aria-label="会话">
+      <h2>会话</h2>
+      <div class="row"><select id="chat-convo" aria-label="选择会话"></select>
+      <button id="chat-new">新会话</button></div>
+      <div id="chat-log" aria-live="polite"></div>
+      <div class="row">
+        <input id="chat-input" placeholder="输入消息，Enter 发送" aria-label="消息输入">
+        <button class="primary" id="chat-send">发送</button>
+      </div>
+      <p class="muted" id="chat-status">echo 引擎先行（U4 接模型后 UI 不动）。</p>
     </section>
     <section class="view" id="view-settings" aria-label="设置">
       <h2>设置快照（只读）</h2><div id="settings-box"></div>
@@ -115,6 +136,7 @@ const ACTIONS = [
   { label: "端点：刷新清单", cli: "读口 settings_snapshot.providers", run: () => loadSettings() },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
   { label: "视图：任务", cli: "UI 视图切换（无状态变更）", run: () => showView("tasks") },
+  { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
   { label: "视图：端点", cli: "UI 视图切换（无状态变更）", run: () => showView("providers") },
@@ -219,6 +241,7 @@ async function loadApprovals() {
 }
 async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+  initChat();
   $("pv-save").onclick = async () => {
     await invoke("provider_save", {
       name: $("pv-name").value, baseUrl: $("pv-url").value,
@@ -233,7 +256,64 @@ async function boot() {
   for (const s of asm.surfaces || []) ul.appendChild(el("li", s.kind + " · " + s.id));
   const rj = $("rejections");
   for (const r of asm.rejections || []) rj.appendChild(el("li", r.id + ": " + JSON.stringify(r.reason)));
-  await loadTasks(); await loadSettings(); await loadApprovals();
+  await loadTasks(); await loadSettings(); await loadApprovals(); await loadConvos();
+}
+// U2 会话流：会话列表 → 气泡 → composer 发送。图钉纪律：更新列表前记
+// 是否贴底（容差 40px），贴底才自动滚到底；在上翻阅历史绝不抢夺。
+// composer 输入框同一 IME 双锁（合成中 Enter 不发）。
+let chatPinned = true;
+function initChat() {
+  const log = $("chat-log");
+  log.addEventListener("scroll", () => {
+    chatPinned = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  });
+  const input = $("chat-input");
+  const send = async () => {
+    const text = input.value;
+    if (!text.trim()) return;
+    input.value = "";
+    $("chat-status").textContent = "发送中…";
+    try {
+      const cid = $("chat-convo").value || null;
+      const res = await invoke("chat_send", { convoId: cid, text: text, title: null });
+      $("chat-convo").value = res.convo_id;
+      await loadMessages(res.convo_id);
+      $("chat-status").textContent = "status=" + res.status;
+    } catch (e) {
+      $("chat-status").textContent = "发送失败：" + e;
+    }
+  };
+  $("chat-send").onclick = send;
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) send();
+  });
+  $("chat-new").onclick = async () => { $("chat-convo").value = ""; $("chat-log").replaceChildren(); };
+  $("chat-convo").onchange = async () => { await loadMessages($("chat-convo").value); };
+}
+async function loadConvos() {
+  const res = await invoke("convo_list");
+  const sel = $("chat-convo"); sel.replaceChildren();
+  for (const c of res.convos || []) {
+    const o = document.createElement("option");
+    o.value = c.id; o.textContent = c.title + (c.unread ? " (" + c.unread + " 未读)" : "");
+    sel.appendChild(o);
+  }
+  if (sel.value) await loadMessages(sel.value);
+}
+async function loadMessages(cid) {
+  if (!cid) return;
+  const res = await invoke("convo_messages", { convoId: cid });
+  const log = $("chat-log"); log.replaceChildren();
+  for (const m of res.messages || []) {
+    const d = document.createElement("div");
+    d.className = "bubble " + (m.role === "user" ? "user" : "assistant");
+    const who = document.createElement("span"); who.className = "who";
+    who.textContent = m.role === "user" ? "你" : "助手";
+    d.appendChild(who);
+    const t = document.createElement("div"); t.textContent = m.text; d.appendChild(t);
+    log.appendChild(d);
+  }
+  if (chatPinned) log.scrollTop = log.scrollHeight;
 }
 boot();
 </script>

@@ -84,7 +84,10 @@ fn main() {
             provider_set_enabled,
             approvals_pending,
             approve_finding,
-            deny_finding
+            deny_finding,
+            convo_list,
+            convo_messages,
+            chat_send
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -401,6 +404,133 @@ fn read_tasks_from(
         .map_err(|e| e.to_string())
 }
 
+/// U2 会话流读面：会话列表（投影 id/title/unread/muted；缺库空不建库）。
+#[tauri::command]
+fn convo_list() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(convo_list_at(&cfg.db_path()))
+}
+
+fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
+    if !db_path.exists() {
+        return serde_json::json!({"convos": [], "note": "no store yet"});
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    match neotrix_neobot::NeobotStore::open(&path_str) {
+        Ok(store) => match store.list_all_conversations() {
+            Ok(rows) => {
+                let items: Vec<serde_json::Value> = rows
+                    .iter()
+                    .map(|c| {
+                        serde_json::json!({
+                            "id": c.id, "title": c.title,
+                            "unread": c.unread, "muted": c.muted,
+                        })
+                    })
+                    .collect();
+                serde_json::json!({"convos": items})
+            }
+            Err(e) => serde_json::json!({"convos": [], "note": e.to_string()}),
+        },
+        Err(e) => serde_json::json!({"convos": [], "note": e.to_string()}),
+    }
+}
+
+/// U2 会话流读面：某会话消息（role/text/seq 正序；无会话即 Err）。
+#[tauri::command]
+fn convo_messages(convo_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    convo_messages_at(&cfg.db_path(), &convo_id)
+}
+
+fn convo_messages_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let rows = store.list_messages(convo_id).map_err(|e| e.to_string())?;
+    let items: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|m| serde_json::json!({"id": m.id, "role": m.role, "text": m.text, "seq": m.seq}))
+        .collect();
+    Ok(serde_json::json!({"convo_id": convo_id, "messages": items}))
+}
+
+/// U2 聊天发送：一轮本地 turn（echo 引擎先行 —— 回显链路 proven，
+/// 模型引擎经 U4 provider 接线后替换，UI 不动；见 D-UI-02）。
+/// 缺省建 dm 会话（标题取首 20 字）；空文本即 Err；写面建库天经地义。
+#[tauri::command]
+fn chat_send(
+    convo_id: Option<String>,
+    text: String,
+    title: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    chat_send_at(&cfg.db_path(), convo_id.as_deref(), &text, title.as_deref())
+}
+
+fn chat_send_at(
+    db_path: &std::path::Path,
+    convo_id: Option<&str>,
+    text: &str,
+    title: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    use neotrix_neobot::nt_engine::LocalEchoEngine;
+    use neotrix_neobot::nt_policy::Actor;
+    if text.trim().is_empty() {
+        return Err("chat text is empty".to_owned());
+    }
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let cfg = neotrix_neobot::NeobotConfig::default();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    // 先定会话与标题（确定性 convo_id 回执；标题显式优先，缺省首 20 字）。
+    let t = title
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            let c: String = text.trim().chars().take(20).collect();
+            if c.is_empty() { "chat".to_owned() } else { c }
+        });
+    let cid = match convo_id {
+        Some(id) if !id.trim().is_empty() => id.trim().to_owned(),
+        _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
+    };
+    let engine = LocalEchoEngine;
+    // 先记 user（用户真实发送）；再跑轮收 delta（引擎真实输出）；
+    // 回显非空才记 assistant —— 空回显（Blocked/失败轮）不编造一行“回复”。
+    store.append_message(&cid, "user", text).map_err(|e| e.to_string())?;
+    let mut reply = String::new();
+    let status = {
+        let mut on_delta = |delta: &str| {
+            reply.push_str(delta);
+        };
+        neotrix_neobot::nt_agent::run_local_turn_stream_as(
+            &store,
+            &cfg,
+            &engine,
+            Actor::Person,
+            "desktop",
+            &t,
+            text,
+            Some(&cid),
+            &mut on_delta,
+            None,
+        )
+        .map_err(|e| e.to_string())?
+    };
+    let mut assistant_rows = 0;
+    if !reply.trim().is_empty() {
+        store.append_message(&cid, "assistant", reply.trim()).map_err(|e| e.to_string())?;
+        assistant_rows = 1;
+    }
+    Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -712,5 +842,48 @@ mod tests {
         assert!(super::decide_at(&db, "f-x", "always", "").is_err(), "非法 verdict 拒");
         assert!(super::decide_at(&db, "", "deny", "").is_err(), "空 finding 拒");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn u2_db(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-u2-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir.join("neobot.db")
+    }
+
+    /// U2 聊天往返：发→建会话→user+assistant 落库→列表/消息读回对得上；
+    /// 追发进同一会话；空文本拒收且不建会话。
+    #[test]
+    fn chat_send_roundtrip_appends_and_refuses_empty() {
+        let db = u2_db("roundtrip");
+        let r1 = super::chat_send_at(&db, None, "hello u2", None).expect("首发");
+        let cid = r1["convo_id"].as_str().expect("回执带会话");
+        assert!(!cid.is_empty());
+        let list = super::convo_list_at(&db);
+        let arr = list["convos"].as_array().expect("数组");
+        assert!(arr.iter().any(|c| c["id"] == cid), "列表含新会话");
+        let msgs = super::convo_messages_at(&db, cid).expect("读消息");
+        let roles: Vec<&str> = msgs["messages"].as_array().expect("数组").iter()
+            .map(|m| m["role"].as_str().unwrap_or("?")).collect();
+        assert_eq!(roles.first(), Some(&"user"), "首条是 user");
+        assert!(roles.contains(&"assistant"), "回显 assistant 在");
+        assert!(msgs["messages"].as_array().expect("数组").iter()
+            .any(|m| m["text"].as_str().unwrap_or("").contains("hello u2")), "原文在");
+        // 追发同一会话。
+        let r2 = super::chat_send_at(&db, Some(cid), "again", None).expect("追发");
+        assert_eq!(r2["convo_id"].as_str(), Some(cid), "会话不变");
+        let n2 = super::convo_messages_at(&db, cid).expect("重读")["messages"]
+            .as_array().expect("数组").len();
+        assert!(n2 > roles.len(), "消息增长");
+        // 空文本拒收。
+        assert!(super::chat_send_at(&db, None, "   ", None).is_err(), "空文本拒");
+        assert!(super::convo_messages_at(&db, "nope").is_err(), "无会话读即错");
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 }
