@@ -83,6 +83,52 @@ pub fn cell_geometry_or_default(measured: Option<(u32, u32)>) -> (u32, u32) {
     }
 }
 
+// ============================================================================
+// 环境证据组装（P-PICKER-PROTO：ratatui-image Picker 两阶段之 env 猜）
+// ============================================================================
+
+/// 环境证据（调用方从进程环境读值填入；本函数只判形状，可合成夹具全覆盖）。
+///
+/// ⚠️ 刻意没有 `TERM_PROGRAM` 字段：Ghostty/WezTerm/iTerm.app 一律走运行时
+/// query（env 猜错的代价是像素垃圾）。要加程序名词典，先补"猜错回退"专测。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnvEvidence<'a> {
+    /// `$TERM`。
+    pub term: &'a str,
+    /// `$TMUX` 非空。
+    pub tmux: bool,
+}
+
+/// env 猜结果：`TermCaps` 初值＋是否仍需运行时 query。
+///
+/// 保守律（ratatui-image"先 env 猜，猜不中再 query"同律＋我方收紧）：
+///
+/// - `dumb` ⇒ 全 false 且不再 query（问也白问）；
+/// - 复用器（`$TMUX`／`screen*`／`tmux*`）⇒ `multiplexer` 置位；
+/// - 只有 `TERM == "xterm-kitty"` 才敢 env 直断 Kitty —— Ghostty/WezTerm/iTerm
+///   一律走运行时 query（env 猜错的代价是像素垃圾，保守赢）；
+/// - Sixel 永不 env 直断（foot/mlterm 也不猜，同上理由）；
+/// - 其余 ⇒ 运行时 query（探针执行面，bin 侧；100ms 级超时见 termbg 同律）。
+pub fn caps_from_env(ev: &EnvEvidence<'_>) -> (TermCaps, bool) {
+    let term = ev.term.trim();
+    if term == "dumb" {
+        return (TermCaps::fallback(), false);
+    }
+    let multiplexer =
+        ev.tmux || term.starts_with("screen") || term.starts_with("tmux");
+    if multiplexer {
+        let mut caps = TermCaps::fallback();
+        caps.multiplexer = true;
+        return (caps, false);
+    }
+    if term == "xterm-kitty" {
+        let mut caps = TermCaps::fallback();
+        caps.kitty_ok = true;
+        return (caps, false);
+    }
+    (TermCaps::fallback(), true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +164,42 @@ mod tests {
         assert_eq!(cell_geometry_or_default(None), (8, 16));
         assert_eq!(cell_geometry_or_default(Some((0, 0))), (8, 16), "零几何非法");
         assert_eq!(cell_geometry_or_default(Some((10, 20))), (10, 20));
+    }
+
+    // ── 环境证据（P-PICKER-PROTO） ──────────────────────────────────────
+
+    fn env(term: &str, tmux: bool) -> EnvEvidence<'_> {
+        EnvEvidence { term, tmux }
+    }
+
+    #[test]
+    fn dumb_never_queries() {
+        let (caps, query) = caps_from_env(&env("dumb", false));
+        assert_eq!(caps, TermCaps::fallback());
+        assert!(!query, "哑终端问也白问");
+    }
+
+    #[test]
+    fn multiplexer_forces_fallback_without_query() {
+        // ★ 三路复用器证据（变异探针：删任一路即红）
+        for (term, tmux) in [("xterm-256color", true), ("screen-256color", false), ("tmux-256color", false)] {
+            let (caps, query) = caps_from_env(&env(term, tmux));
+            assert!(caps.multiplexer, "{term}");
+            assert_eq!(select_backend(&caps), GraphicsBackend::TextFallback);
+            assert!(!query, "复用器内不再 query（像素序列不可靠）");
+        }
+    }
+
+    #[test]
+    fn only_xterm_kitty_asserts_kitty() {
+        let (caps, query) = caps_from_env(&env("xterm-kitty", false));
+        assert!(caps.kitty_ok);
+        assert!(!query);
+        // Ghostty/WezTerm/iTerm 一律走运行时 query（env 不猜，像素垃圾代价）
+        for term in ["xterm-ghostty", "wezterm", "xterm-256color", "foot", "mlterm"] {
+            let (caps, query) = caps_from_env(&env(term, false));
+            assert!(!caps.kitty_ok && !caps.sixel_ok, "{term} 不 env 直断");
+            assert!(query, "{term} 需运行时 query");
+        }
     }
 }

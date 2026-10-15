@@ -206,7 +206,7 @@ pub use nt_neocode_markdown::{
 
 // ── 图像簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_img_probe::{
-    cell_geometry_or_default, select_backend, GraphicsBackend, TermCaps,
+    caps_from_env, cell_geometry_or_default, select_backend, EnvEvidence, GraphicsBackend, TermCaps,
 };
 pub use nt_neocode_img_stage::{
     fit_into, is_stale, looks_like_image_token, ZoomLevel, ENCODED_MAX_BYTES, FRAME_MAX_BYTES,
