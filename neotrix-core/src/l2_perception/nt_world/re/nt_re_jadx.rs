@@ -392,6 +392,144 @@ mod tests {
         );
     }
 
+    /// 写一个假 jadx（shell stub）：按参数 `[-d outdir apk]` 行事。
+    /// 真 jadx 不在 CI 机器上，用 stub 测 `run_jadx` 的**分支逻辑**
+    /// （成功/空产出/非零退出/超时四条路）。
+    fn fake_jadx_stub(body: &str) -> (tempdir_like::Guard, PathBuf) {
+        static SEQ2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!("nt_re_jadx_stub_{}", n));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let bin = dir.join("jadx");
+        std::fs::write(&bin, body).expect("write stub");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perm = std::fs::metadata(&bin).expect("meta").permissions();
+            perm.set_mode(0o755);
+            std::fs::set_permissions(&bin, perm).expect("chmod");
+        }
+        (tempdir_like::Guard(dir.clone()), bin)
+    }
+
+    /// cargo-mutants 实测漏网（2026-10-15，7 个全在 run_jadx）：
+    /// `!success || timed_out` 与 `class_files > 0` 的各路变异全部存活 ⇒
+    /// 成功/空产出/失败/超时四条分支零覆盖。以下四条一次补齐。
+    #[test]
+    fn test_run_jadx_success_path() {
+        let (_g, bin) = fake_jadx_stub(
+            "#!/bin/sh\nout=\"$2\"\nmkdir -p \"$out/sources/com/x\"\nprintf 'class A {}\\n' > \"$out/sources/com/x/A.java\"\n",
+        );
+        let apk = std::env::temp_dir().join("nt_re_jadx_fake.apk");
+        let out = std::env::temp_dir().join(format!("nt_re_jadx_o_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&out);
+        let rep = run_jadx(
+            &bin.display().to_string(),
+            &apk,
+            &out,
+            Duration::from_secs(30),
+        )
+        .expect("stub 成功应 Ok");
+        assert_eq!(rep.outdir, out);
+        let sum = summarize_output_dir(&out).expect("应有产出");
+        assert_eq!(sum.class_files, 1);
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn test_run_jadx_empty_output_is_err() {
+        let (_g, bin) = fake_jadx_stub("#!/bin/sh\nmkdir -p \"$2\"\nexit 0\n");
+        let apk = std::env::temp_dir().join("nt_re_jadx_fake.apk");
+        let out = std::env::temp_dir().join(format!(
+            "nt_re_jadx_e_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let err = run_jadx(
+            &bin.display().to_string(),
+            &apk,
+            &out,
+            Duration::from_secs(30),
+        )
+        .expect_err("0 退出但 0 产出必须 Err（fail-closed）");
+        assert!(
+            matches!(
+                err,
+                JadxError::Failed {
+                    timed_out: false,
+                    ..
+                }
+            ),
+            "空产出是失败而非超时：{err:?}"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn test_run_jadx_nonzero_exit_is_err() {
+        let (_g, bin) = fake_jadx_stub("#!/bin/sh\necho boom >&2\nexit 3\n");
+        let apk = std::env::temp_dir().join("nt_re_jadx_fake.apk");
+        let out = std::env::temp_dir().join(format!(
+            "nt_re_jadx_f_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let err = run_jadx(
+            &bin.display().to_string(),
+            &apk,
+            &out,
+            Duration::from_secs(30),
+        )
+        .expect_err("非零退出必须 Err");
+        match err {
+            JadxError::Failed { timed_out, detail } => {
+                assert!(!timed_out);
+                assert!(detail.contains("boom"), "stderr 尾部须随附：{detail}");
+            }
+            other => panic!("应为 Failed，实得 {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn test_run_jadx_timeout_is_err() {
+        let (_g, bin) = fake_jadx_stub("#!/bin/sh\nsleep 60\n");
+        let apk = std::env::temp_dir().join("nt_re_jadx_fake.apk");
+        let out = std::env::temp_dir().join(format!(
+            "nt_re_jadx_t_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        let err = run_jadx(
+            &bin.display().to_string(),
+            &apk,
+            &out,
+            Duration::from_secs(2),
+        )
+        .expect_err("超时必须 Err");
+        assert!(
+            matches!(
+                err,
+                JadxError::Failed {
+                    timed_out: true,
+                    ..
+                }
+            ),
+            "超时须标 timed_out：{err:?}"
+        );
+        let _ = std::fs::remove_dir_all(&out);
+    }
+
     #[test]
     fn test_stderr_tail_marks_truncation() {
         assert_eq!(stderr_tail(""), "（无 stderr）");
