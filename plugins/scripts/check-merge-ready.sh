@@ -63,6 +63,13 @@ esac
 # ============================================================================
 
 TIER1_GATES=(
+  # ⭐ nt_find --audit 必须排**第一**：它校验 task-index.json 里 88 条 tool 的
+  # 路径真实存在。2026-10-15 实测这 88 条**全部**指向不存在的 scripts/...
+  # （399812d27 把 scripts/ 搬到 plugins/scripts/ 时没跟着改）⇒
+  # AGENTS.md「找该跑哪个脚本」路由到的 nt_find.py **每条命令都跑不通**。
+  # 而探测器本身一直是好的（--audit 实测 84 problems / exit 1），
+  # 只是没人跑它。⇒ 修数据 + 把探测器接进本门，双管齐下。
+  "python3 plugins/scripts/ops/nt_find.py --audit"
   "bash plugins/scripts/check-crystal-plugins.sh --strict"
   "bash plugins/scripts/check-layer-deps.sh --strict"
   "bash plugins/scripts/check-naming.sh"
