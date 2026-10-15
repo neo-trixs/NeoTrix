@@ -219,6 +219,19 @@ pub fn apply_preset(file: &NeocodeConfigFile) -> (Option<Preset>, Vec<String>) {
 }
 
 // ============================================================================
+// 托管熔断生效域（CX-X3，纯谓词）
+// ============================================================================
+
+/// `allow_managed_hooks_only` 是否生效（CX-X3）。
+///
+/// 上游语义：**只认 requirements 侧**；配置文件同名项不算 ——
+/// 放错文件（只在 config 侧置位）即不生效，且**不得**因此关闭 requirements 侧。
+/// 本谓词是纯的：两处"置位了吗"由调用方（读两份文件的执行面）给布尔。
+pub fn managed_hooks_only_effective(requirements_set: bool, _config_file_set: bool) -> bool {
+    requirements_set
+}
+
+// ============================================================================
 // 测试（临时路径，无新增依赖）
 // ============================================================================
 
@@ -321,5 +334,19 @@ mod tests {
         assert_eq!(w.len(), 1);
         file.preset = None;
         assert_eq!(apply_preset(&file), (None, vec![]));
+    }
+
+    // ── 托管熔断生效域（CX-X3） ────────────────────────────────────────
+
+    #[test]
+    fn managed_only_follows_requirements_side() {
+        // ★ 只认 requirements 侧：放错文件（仅 config 侧置位）即不生效
+        assert!(managed_hooks_only_effective(true, false));
+        assert!(managed_hooks_only_effective(true, true));
+        assert!(
+            !managed_hooks_only_effective(false, true),
+            "config 侧同名项不算：放错文件即无效"
+        );
+        assert!(!managed_hooks_only_effective(false, false));
     }
 }

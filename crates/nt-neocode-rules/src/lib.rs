@@ -95,8 +95,8 @@ pub use nt_neocode_compact::{
     DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
 };
 pub use nt_neocode_config::{
-    apply_keymap, apply_preset, load as load_config, parse as parse_config,
-    save as save_config, ConfigError, NeocodeConfigFile,
+    apply_keymap, apply_preset, load as load_config, managed_hooks_only_effective,
+    parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
 };
 pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
