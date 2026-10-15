@@ -356,3 +356,9 @@ path = "src/bin/nt_crystal_crawl.rs"
 [[bin]]
 name = "nt-verifier"
 path = "src/bin/nt_verifier.rs"
+
+# 模型权重下载（R-P79：DownloadEngine 的生产接线；HF resolve → 落盘 models/ → LFS oid 校验）。
+# 预设 qwen35-9b-q4km：HauhauCS/Qwen3.5-9B Q4_K_M + mmproj（见 nt_model_download.rs 头注）。
+[[bin]]
+name = "nt-model-download"
+path = "src/bin/nt_model_download.rs"

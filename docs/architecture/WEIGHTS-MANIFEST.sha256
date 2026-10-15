@@ -1,14 +1,14 @@
 # WEIGHTS-MANIFEST —— models/ 的内容账本
-# 生成: 2026-09-28 21:02:27  机器: iMac-3693
+# 生成: 2026-10-15 16:01:13  机器: iMac-3693
 #
 # models/ 被 .gitignore 的 'models/*' 整条拦着, git 保护不到。
 # 本清单是**唯一**记录「盘上有什么、什么版本、损坏没有」的地方。
 #
-# 三类处置（见 plugins/scripts/ops/nt_weights_manifest.sh 文件头）:
+# 三类处置（见 scripts/ops/nt_weights_manifest.sh 文件头）:
 #   [R] 可再生  可从 HF 按下方来源重新下载, 不备份
 #   [I] 不可再生 训练产物, 已 gzip 备份 (verify 不含它们的大小比对)
 #
-# 校验: bash plugins/scripts/ops/nt_weights_manifest.sh verify
+# 校验: bash scripts/ops/nt_weights_manifest.sh verify
 
 # ─── [R] 可再生权重 ───
 # 来源见 docs/architecture/WEIGHTS-INVENTORY-2026-09-28.md
@@ -17,6 +17,10 @@
 [R] 71f32c68cf63a15355a8fc171b7594b3d41870fe0ddb54fc6aefa55f73a4a668  models/minimind-3/tokenizer.json
 [R] ba93c21300854075ab42655bc30dca82c7c6c958f511d1ec9ea2b3e750b4b75f  models/qwen35-4b-uncensored/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q6_K.gguf
 [R] a1e32e86ea99aa7a56f3dcfe7e63c1d0be9439d31fd07087099f15bc0fda0f22  models/qwen35-4b-uncensored/mmproj-Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-BF16.gguf
+[R] 2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5  models/qwen35-9b-uncensored/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf
+[R] 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df  models/qwen35-9b-uncensored/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf.done
+[R] 05f662501f8bd45607b079723a3e238a4e888fd085a10a53f4057a0e250f6934  models/qwen35-9b-uncensored/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf
+[R] 2689367b205c16ce32ed4200942b8b8b1e262dfc70d9bc9fbc77c49699a4f1df  models/qwen35-9b-uncensored/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf.done
 
 # ─── [I] 不可再生训练产物 ───
 [I] 3ab1b6924c22d44e97edb36d027896ba6b1e3e429ca8625f841615f6b1e06146  models/training/ab_kev_agentjev.py

@@ -287,6 +287,22 @@ impl DownloadEngine {
         } else {
             self.config.max_chunk_bytes
         };
+        // 2026-10-15：`remaining == 0 && total_size > 0`（dest 已满长但缺有效 `.done`，
+        // 如手工拷贝/他进程落盘）曾在下一行 panic（`remaining - 1` 下溢，实测 9B 权重触发）。
+        // 处理：信任长度并补 `.done` 后返回 —— 这**不是** 2026-10-02 删掉的那个早退的复活：
+        // 当时预分配把 dest 撑成 total_size（假满长），existing 恒等于 total；
+        // 预分配已删，此处 existing 来自真实 metadata ⇒ 是真满长（引擎自身崩溃只会留下
+        // **半截** dest，因为 merge 是 `File::create` 覆写流式写入，不可能恰好满长）。
+        // panic 永远比信任更糟；内容真伪由调用方校验（如模型 LFS oid），引擎只保证长度。
+        if total_size > 0 && remaining == 0 {
+            eprintln!(
+                "[dl] dest 已满长但缺 .done，信任长度并补标记: {}",
+                dest.display()
+            );
+            write_done_marker(&dest, total_size, &task.url).await;
+            let _ = fs::remove_dir_all(make_dl_tmp_dir(&dest)).await;
+            return Ok(existing);
+        }
         let n_chunks = if total_size > 0 {
             ((remaining - 1) / chunk_size + 1).min(self.config.max_concurrent as u64) as usize
         } else {
@@ -519,6 +535,65 @@ mod p0_regression_tests {
             bytes[..N].iter().enumerate().all(|(i, b)| *b == (i as u32 % 251) as u8),
             "落盘前 {N} 字节与 blob 不符 ⇒ 很可能是零填充而非真实传输（原 P0 的伪装形态）"
         );
+    }
+
+    /// 2026-10-15 回归：dest 已满长但缺有效 `.done`（手工拷贝/他进程落盘）时，
+    /// `:291` 的 `(remaining - 1)` 在 `remaining == 0` 处下溢 panic（9B 权重实测触发）。
+    ///
+    /// 判据：必须返回 `Completed`（信任长度并补 `.done`），而不是 panic；
+    /// 且 dest 内容必须原样保留（不得被截断/覆写）。
+    #[tokio::test]
+    async fn 满长无done标记时不panic且补标记() {
+        use axum::routing::get;
+        use axum::Router;
+
+        const N: usize = 4096;
+        let body: Vec<u8> = (0..N as u32).map(|i| (i as u8).wrapping_mul(7)).collect();
+        let app = Router::new().route(
+            "/blob",
+            get(move || {
+                let b = body.clone();
+                async move { b }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("local_addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        // 预置满长 dest（模拟手工拷贝），刻意不写 `.done`。
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let dest = dir.path().join("blob.bin");
+        let expect: Vec<u8> = (0..N as u32).map(|i| (i as u8).wrapping_mul(7)).collect();
+        std::fs::write(&dest, &expect).expect("seed dest");
+        assert!(!dest.with_extension("done").exists(), "预置 dest 不得带 .done");
+
+        let url = format!("http://{addr}/blob");
+        let status = DownloadEngine::default()
+            .download(&DownloadTask::new(url, &dest))
+            .await;
+        match status {
+            DownloadStatus::Completed { .. } => {}
+            other => panic!("满长无 .done 应信任长度返回 Completed，实际 {other:?}"),
+        }
+        // 内容原样保留。
+        let bytes = std::fs::read(&dest).expect("read dest");
+        assert_eq!(bytes, expect, "满长信任路径不得改写 dest 内容");
+        // `.done` 已补，复跑应走 `is_done` 快捷路径同样成功。
+        assert!(
+            dest.with_extension("done").exists(),
+            "信任长度后必须补 `.done` 标记，否则下次仍走慢路径"
+        );
+        let status2 = DownloadEngine::default()
+            .download(&DownloadTask::new(format!("http://{addr}/blob"), &dest))
+            .await;
+        match status2 {
+            DownloadStatus::Completed { .. } => {}
+            other => panic!("补标记后复跑应经 is_done 直接 Completed，实际 {other:?}"),
+        }
     }
 }
 
