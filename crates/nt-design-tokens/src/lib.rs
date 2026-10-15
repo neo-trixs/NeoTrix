@@ -22,5 +22,7 @@
 
 pub mod nt_color;
 pub mod nt_icon;
+pub mod nt_motion;
+pub mod nt_shape;
 pub mod nt_space;
 pub mod nt_theme;

@@ -5,8 +5,8 @@
 //! - 光核渐变三连：`NUCLEUS_200 → GOLD_500 → GOLD_700`（克制，绝不霓虹；
 //!   Anti-Slop：渐变只许出现在此三连，不许现场配新渐变）。
 //!
-//! GAP（正典未给数，不发明）：type scale、radius 具体值、muted 文本色。
-//! 待设计 P2 落数后补 `nt_type`/`NT_RADIUS_*`/语义项，补时同步加门。
+//! GAP（2026-10-15 部分关闭）：radius 已由 CDS 实证数冻结（见 `nt_shape`）；
+//! type scale、muted 文本色正典仍无数，不发明，待设计 P2 落数后补。
 
 use crate::nt_color::*;
 
