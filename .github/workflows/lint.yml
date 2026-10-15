@@ -67,5 +67,5 @@ jobs:
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@2.0.0
         with:
-          severity: error
+          severity: warning
           scandir: './plugins/scripts'
