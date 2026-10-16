@@ -22,6 +22,11 @@ pub struct ExportReport {
     pub convos: i64,
     pub ledger_rows: i64,
     pub at: String,
+    /// 包内是否含有用户自由内容（MEMORY.md/附件）。
+    /// 此类文件可能含用户自己粘贴的密钥（dsh-market 同律：备份含凭证即警告）。
+    /// 库内 secrets 按构造不可能（key_env 只存变量名，validate 拒明文落盘），
+    /// 故警告只针对用户内容文件 —— 有即 true，调用方必须提示用户自查。
+    pub user_content: bool,
 }
 
 /// 导出 `data_dir` 下全部资产为单 zip。
@@ -75,6 +80,12 @@ pub fn export_bundle(data_dir: &Path, out: &Path) -> Result<ExportReport, NtBotE
     let db_bytes = std::fs::metadata(&db_path)
         .map_err(|e| NtBotError::Io(format!("stat db: {e}")))?
         .len();
+    // 用户自由内容判定（备份前快照存在性；TOCTOU 在此无意义 —— 备份本就是
+    // 尽力而为，行在即真，不在即无，不存在“判定时在、打包时无”的安全语义）。
+    let has_memory = data_dir.join("MEMORY.md").is_file();
+    let has_attachments = std::fs::read_dir(data_dir.join("attachments"))
+        .map(|mut rd| rd.any(|e| e.map(|x| x.path().is_file()).unwrap_or(false)))
+        .unwrap_or(false);
     add_file("neobot.db", &db_path, &mut zip)?;
     add_file("MEMORY.md", &data_dir.join("MEMORY.md"), &mut zip)?;
     add_file("config.json", &data_dir.join("config.json"), &mut zip)?;
@@ -121,6 +132,7 @@ pub fn export_bundle(data_dir: &Path, out: &Path) -> Result<ExportReport, NtBotE
         convos,
         ledger_rows,
         at,
+        user_content: has_memory || has_attachments,
     })
 }
 
@@ -174,5 +186,31 @@ mod tests {
         let err = export_bundle(&dir, &dir.join("b.zip")).expect_err("must fail");
         assert!(err.to_string().contains("neobot init"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 用户内容标记：有 MEMORY.md/附件 ⇒ true；全无 ⇒ false（警告门挂此位）。
+    #[test]
+    fn export_user_content_flag_matches_assets() {
+        // 有记忆即 true。
+        let dir = crate::nt_testutil::temp_dir("export-flag-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("neobot.db");
+        let store = crate::nt_store::NeobotStore::open(db.to_str().expect("utf8")).expect("open");
+        drop(store);
+        std::fs::write(dir.join("MEMORY.md"), "记得买牛奶").expect("写记忆");
+        let rep = export_bundle(&dir, &dir.join("a.zip")).expect("导出");
+        assert!(rep.user_content, "有 MEMORY.md 必须标记");
+        // 全无即 false。
+        let dir2 = crate::nt_testutil::temp_dir("export-flag-test-2");
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(&dir2).expect("mkdir");
+        let db2 = dir2.join("neobot.db");
+        let store2 = crate::nt_store::NeobotStore::open(db2.to_str().expect("utf8")).expect("open2");
+        drop(store2);
+        let rep2 = export_bundle(&dir2, &dir2.join("b.zip")).expect("导出2");
+        assert!(!rep2.user_content, "无用户内容不得标记");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 }

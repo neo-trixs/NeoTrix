@@ -1254,6 +1254,10 @@ fn cmd_export(out: Option<&std::path::Path>) -> Result<(), NtBotError> {
         report.convos,
         report.ledger_rows,
     );
+    // 用户自由内容警告（dsh-market 同律：备份可能含用户粘贴的密钥，自查后再传）。
+    if report.user_content {
+        println!("neobot export 注意：包内含 MEMORY.md/附件（你自己写的内容），转交前请自查是否粘贴过密钥");
+    }
     Ok(())
 }
 
