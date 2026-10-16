@@ -1161,8 +1161,8 @@ mod tests {
         };
         let none = base(None); // 无命格：纯 emotion.pad() 平滑后
         let crystal = base(Some(Destiny::CrystalGuardian)); // (0.0, -0.2, 0.2): arousal 应更低，dominance 更高
-        let silicon = base(Destiny::SiliconEvolver); // (0.1, 0.2, 0.0): valence/arousal 应更高
-        let witness = base(Destiny::ConsciousnessWitness); // (0.0, 0.0, 0.2): dominance 应更高
+        let silicon = base(Some(Destiny::SiliconEvolver)); // (0.1, 0.2, 0.0): valence/arousal 应更高
+        let witness = base(Some(Destiny::ConsciousnessWitness)); // (0.0, 0.0, 0.2): dominance 应更高
 
         // 情绪类别不变
         assert_eq!(crystal.emotion, UserEmotion::Joy);

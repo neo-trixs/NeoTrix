@@ -195,8 +195,8 @@ fn step_fix_broken_edges(
     let tx = conn.transaction()?;
     let affected = tx.execute(
         "DELETE FROM edges
-           WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = e.source_id)
-              OR NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = e.target_id)",
+           WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = edges.source_id)
+              OR NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = edges.target_id)",
         [],
     )?;
     tx.commit()?;
@@ -343,7 +343,7 @@ fn step_prune_embeddings(
     let tx = conn.transaction()?;
     tx.execute(
         "DELETE FROM embeddings
-           WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = e.node_id)",
+           WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = embeddings.node_id)",
         [],
     )?;
     if has_status {
@@ -393,10 +393,11 @@ mod tests {
     #[test]
     fn archives_empty_content_nodes() {
         let mut conn = test_conn();
+        let now = now_secs();
         conn.execute(
             "INSERT INTO nodes (id, node_type, title, content, updated_at)
-             VALUES ('n1', 'Article', 't1', '', 1000), ('n2', 'Article', 't2', '有内容', 1000)",
-            [],
+             VALUES ('n1', 'Article', 't1', '', ?1), ('n2', 'Article', 't2', '有内容', ?1)",
+            params![now],
         )
         .unwrap();
         let report = run_maintenance(&mut conn, &MaintenanceConfig::default());
@@ -435,11 +436,12 @@ mod tests {
     #[test]
     fn dedup_urls_keeps_latest() {
         let mut conn = test_conn();
+        let now = now_secs();
         conn.execute(
             "INSERT INTO nodes (id, node_type, title, content, url, updated_at)
-             VALUES ('n1', 'Article', 't1', 'c1', 'http://a.com', 1000),
-                    ('n2', 'Article', 't2', 'c2', 'http://a.com', 2000)",
-            [],
+             VALUES ('n1', 'Article', 't1', 'c1', 'http://a.com', ?1),
+                    ('n2', 'Article', 't2', 'c2', 'http://a.com', ?2)",
+            [now - 100, now],
         )
         .unwrap();
         let report = run_maintenance(&mut conn, &MaintenanceConfig::default());
