@@ -1159,7 +1159,7 @@ fn run_loop(
                 stopped_at = Some(usize::from(n));
                 break;
             }
-            let (decision, rule) = gate(config, actor, call, store, session, n as usize)?;
+            let (decision, rule, plan_tag) = gate(config, actor, call, store, session, n as usize)?;
             let allowed = matches!(decision, PolicyDecision::Allow);
             // Plan 档：Allow 被改为 Ask（等人工确认），记入 plan 草稿，
             // 收束时写 finding。headless 无审批人 ⇒ 等同拒绝，留可见文案。
@@ -1169,6 +1169,8 @@ fn run_loop(
             // 网关律：先写审计行（无论放行与否），再执行。
             // 崩溃也不丢“谁动了什么”的记录；执行结果只进 steps 行。
             let intent = call.name.intent();
+            // P4：Plan 档审计行带 plan 标签（消费/未批/重放可查；决议-执行对账信号）。
+            let plan_note = plan_tag.as_deref().map(|t| format!(" {t}")).unwrap_or_default();
             let pre_event = AuditEvent::new(
                 actor_name,
                 call.name.as_str(),
@@ -1179,7 +1181,7 @@ fn run_loop(
                 },
                 rule.clone(),
                 &format!(
-                    "task={task_id} intent={intent}{bypass}",
+                    "task={task_id} intent={intent}{bypass}{plan_note}",
                     bypass = if config.policy_mode.bypassed(allowed) {
                         " bypass=1"
                     } else {
@@ -1800,6 +1802,10 @@ fn consumed_plans() -> &'static std::sync::Mutex<std::collections::HashSet<Strin
     CONSUMED.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
 }
 
+/// P4 审计标签（第三返回值；非 Plan 档恒 None）：
+/// - `plan=<id> consumed`：已批首次执行；
+/// - `plan=<id> replay-held`：决议已消费，重放 hold；
+/// - `plan=unapproved held`：无决议 hold（finding 尚在草稿/收束后才有 id）。
 fn gate(
     config: &NeobotConfig,
     actor: Actor,
@@ -1807,7 +1813,7 @@ fn gate(
     store: &NeobotStore,
     convo_id: &str,
     hop: usize,
-) -> Result<(PolicyDecision, Option<String>), NtBotError> {
+) -> Result<(PolicyDecision, Option<String>, Option<String>), NtBotError> {
     let file_path = [
         "path",
         "file",
@@ -1878,6 +1884,9 @@ fn gate(
     let mut decision = evaluate_policy(&ctx);
     // Plan 档：Allow 下不直接执行，需查允许决议。headless 无审批人 ⇒
     // 按既有语义跳过执行并留可见信息（与 Ask 同向）。
+    // P4：消费预留在门放行时（extra_deny/B2 后续若翻成 Deny/Ask，标记已占、
+    // 审计行 decision 列如实为 Deny —— 决议与执行对不上本身即信号，不静默回退）。
+    let mut plan_tag: Option<String> = None;
     if matches!(decision, PolicyDecision::Allow) && config.policy_mode == PolicyMode::Plan {
         // P2 门读库：逐 finding 扫（近 50），不直查单键 —— finding 是整 plan
         // （多调用），门面对的是单调用 ⇒ 匹配 = 同 convo + 调用逐字在明细里 +
@@ -1914,10 +1923,10 @@ fn gate(
                 }
             }
         }
-        match hit {
+        plan_tag = match hit {
             Some(plan_id) => {
                 // 已批 ⇒ 查消费标记：已消费即 hold（重放封死），
-                // 未消费即放行并标记（审计明细 P4 再展开，此处先保单次语义）。
+                // 未消费即放行并标记。
                 let key = format!("{plan_id}\x00{want_name}\x00{want_args}");
                 let spent = consumed_plans()
                     .lock()
@@ -1928,8 +1937,12 @@ fn gate(
                         rule: "plan-consumed".to_string(),
                         reason: "plan 决议已消费，不重放".to_string(),
                     };
-                } else if let Ok(mut m) = consumed_plans().lock() {
-                    m.insert(key);
+                    Some(format!("plan={plan_id} replay-held"))
+                } else {
+                    if let Ok(mut m) = consumed_plans().lock() {
+                        m.insert(key);
+                    }
+                    Some(format!("plan={plan_id} consumed"))
                 }
             }
             None => {
@@ -1937,8 +1950,9 @@ fn gate(
                     rule: "plan-confirm".to_string(),
                     reason: "plan 档需人工确认后执行".to_string(),
                 };
+                Some("plan=unapproved held".to_owned())
             }
-        }
+        };
     }
     let rule = match &decision {
         PolicyDecision::Allow => None,
@@ -1962,6 +1976,7 @@ fn gate(
                     reason,
                 },
                 Some(extra_rule),
+                plan_tag,
             ));
         }
     }
@@ -2003,7 +2018,7 @@ fn gate(
     } else {
         (decision, rule)
     };
-    Ok((decision, rule))
+    Ok((decision, rule, plan_tag))
 }
 
 /// `set_turn_status` 的 reason（status/reason/next_step 三件套；
@@ -7855,6 +7870,21 @@ done
         let steps = store.list_steps(&tasks[0].id).expect("steps4");
         let row = steps.iter().find(|r| r.tool == "bash").expect("bash 行4");
         assert!(!row.output.contains("PLAN-P2-PROBE"), "重放不执行：{}", row.output);
+        // P4：审计行 plan 标签 —— 未批 held / 已批 consumed（带决议 id，对得上）/
+        // 重放 replay-held，三态齐了“决议-执行对不上即信号”才有料可对。
+        let audits = store.list_audit(100).expect("audit");
+        let details: Vec<&str> = audits.iter().map(|a| a.detail.as_str()).collect();
+        assert!(details.iter().any(|d| d.contains("plan=unapproved held")), "未批审计挂 held");
+        assert!(
+            details.iter().any(|d| d.contains(&format!("plan={fid} consumed"))),
+            "已批审计挂 consumed 且带决议 id",
+        );
+        assert!(
+            details.iter().any(|d| d.contains(&format!("plan={fid} replay-held"))),
+            "重放审计挂 replay-held",
+        );
+        // 非 Plan 档无标签（标签是 Plan 专属，不污染其它档审计）。
+        assert!(!details.iter().any(|d| d.contains("bypass=1")), "本轮无 bypass 串味");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
