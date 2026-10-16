@@ -147,6 +147,7 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B2a | `40cac1955` config `[rules]` 三表＋求值核泛化（`evaluate_slices`，`evaluate` 瘦身为委托；泄漏版已毙） | crate 378 绿 | 空节恒写红 |
 | F2-batch1 | `fedfa390f` 语义色键映射结构色（`bucketize`＋`Semantic` 七桶；success/error/warning/diff/syntax 留后批） | crate 380 绿 | 偷映射后批键红 |
 | W3-B2b | `046681c39` exec 门装配（`gate_exec`＋`resolve_exec_preset`＋`exec_gate_check`；cmd_exec 注入 cfg/preset；端到端单测：deny 拦在 spawn 前／放行才报启动错） | bin 46 绿 | 拆门调用红（探针已还原） |
+| W3-B3 | `54cc1813c` exec 门＋glob 尾部星号律＋TUI doom 接线（`DoomWatch`＋`tool_key`；事件循环观测；端到端单测：同键 3 次触发／换标题重置） | bin 46 绿 | 去地基红＋空节恒写红（双探针已还原） |
 | D10 | SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
 | B/L11 | `4340522ed` 投递语义接线（steer/排队/打断＋held 驻留＋空回恰好一次，15 新单测） | dialogue_tui 30 绿 | drain-clone 红＋turn 取反红（初判失准一次：中断测试走自有路径，改判 ladder 测试后红） |
 
