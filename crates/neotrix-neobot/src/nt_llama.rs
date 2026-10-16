@@ -289,8 +289,83 @@ pub fn scan_models() -> Vec<GgufModel> {
 }
 
 /// 自动选择最优模型
+///
+/// 质量否决（DESIGN-selection-quality-veto v1）：登记表（`models/quality_gates.json`）
+/// 里最新 verdict 为 FAIL 的模型被跳过；**缺席记录＝放行**（fail-open，无评测史
+/// 的机器不变砖）；`NEOTRIX_ALLOW_UNVETTED=1` 绕过否决（打 WARN）。显式路径
+/// 指定的模型不走本函数，不受影响。
 pub fn select_best_model() -> Option<GgufModel> {
-    scan_models().into_iter().next()
+    if unvetted_allowed_from(std::env::var("NEOTRIX_ALLOW_UNVETTED").ok().as_deref()) {
+        log::warn!("[llama] NEOTRIX_ALLOW_UNVETTED=1：质量否决已绕过，默认路由不受 verdict 约束");
+        return scan_models().into_iter().next();
+    }
+    let verdicts = load_quality_verdicts();
+    apply_quality_veto(scan_models(), &verdicts).into_iter().next()
+}
+
+/// 逃生口纯判分（可单测，不碰进程 env）：恰为 "1" 才放行。
+pub fn unvetted_allowed_from(val: Option<&str>) -> bool {
+    val.map(|s| s.trim() == "1").unwrap_or(false)
+}
+
+/// 登记表路径纯推导（可单测）：从 manifest dir 上溯至多 3 层找 `models/`。
+pub fn quality_gates_path(manifest_dir: &std::path::Path) -> std::path::PathBuf {
+    let mut cur = Some(manifest_dir);
+    for _ in 0..4 {
+        if let Some(d) = cur {
+            let cand = d.join("models/quality_gates.json");
+            if cand.exists() {
+                return cand;
+            }
+            cur = d.parent();
+        }
+    }
+    manifest_dir.join("models/quality_gates.json")
+}
+
+/// 加载 verdict 登记表 → `[(model_id, verdict)]`。缺失/损坏⇒空表＋WARN（fail-open）。
+pub fn load_quality_verdicts() -> Vec<(String, String)> {
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+    let path = quality_gates_path(std::path::Path::new(&manifest));
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(_) => return Vec::new(),
+    };
+    let v: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!("[llama] quality_gates.json 解析失败，已放行全部模型: {e}");
+            return Vec::new();
+        }
+    };
+    v.as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|r| {
+                    let id = r.get("model_id")?.as_str()?;
+                    let vd = r.get("verdict")?.as_str()?;
+                    Some((id.to_string(), vd.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// 质量否决纯函数：剔除 verdict 为 FAIL 的模型（按 `GgufModel.name` 精确匹配），
+/// 保序（体积降序由调用方保证）。缺席记录的模型保留。
+pub fn apply_quality_veto(
+    models: Vec<GgufModel>,
+    verdicts: &[(String, String)],
+) -> Vec<GgufModel> {
+    let failed: std::collections::HashSet<&str> = verdicts
+        .iter()
+        .filter(|(_, v)| v == "FAIL")
+        .map(|(id, _)| id.as_str())
+        .collect();
+    models
+        .into_iter()
+        .filter(|m| !failed.contains(m.name.as_str()))
+        .collect()
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -958,6 +1033,66 @@ mod tests {
         let live =
             default_max_model_gb_for_ram(HardwareProfile::detect().total_ram_gb as f64);
         assert!(live >= 3.0, "推导值不得击穿下钳: {live}");
+    }
+
+    fn mk_model(name: &str, size_gb: f64) -> GgufModel {
+        GgufModel { path: std::path::PathBuf::from(name), name: name.to_string(), size_gb, param_count: None }
+    }
+
+    #[test]
+    fn veto_skips_recorded_fail() {
+        // 活夹具：9B-FAIL 记录在表 → 被跳过（去掉否决即变红）。
+        let models = vec![mk_model("qwen-9b-q4km", 5.24), mk_model("qwen-4b", 3.6)];
+        let verdicts = vec![("qwen-9b-q4km".to_string(), "FAIL".to_string())];
+        let kept = apply_quality_veto(models, &verdicts);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].name, "qwen-4b");
+    }
+
+    #[test]
+    fn veto_pass_and_empty_keep_all() {
+        // 死夹具：PASS 表／空表 → 与今日行为一致，保序。
+        let models = vec![mk_model("qwen-9b-q4km", 5.24), mk_model("qwen-4b", 3.6)];
+        let kept = apply_quality_veto(models.clone(), &[]);
+        assert_eq!(kept.len(), 2);
+        assert_eq!(kept[0].name, "qwen-9b-q4km");
+        let pass = vec![("qwen-9b-q4km".to_string(), "PASS".to_string())];
+        assert_eq!(apply_quality_veto(models, &pass).len(), 2);
+    }
+
+    #[test]
+    fn veto_missing_verdict_and_escape() {
+        // 缺席 verdict 放行（fail-open 锁死）＋逃生口纯判分（不碰进程 env）。
+        let models = vec![mk_model("unknown-model", 1.0)];
+        let verdicts = vec![("other".to_string(), "FAIL".to_string())];
+        assert_eq!(apply_quality_veto(models, &verdicts).len(), 1);
+        assert!(unvetted_allowed_from(Some("1")));
+        assert!(unvetted_allowed_from(Some(" 1 ")), "首尾空白容忍");
+        assert!(!unvetted_allowed_from(Some("0")));
+        assert!(!unvetted_allowed_from(Some("yes")));
+        assert!(!unvetted_allowed_from(None));
+    }
+
+    #[test]
+    fn quality_gates_path_upwalk() {
+        // 上溯找到 models/quality_gates.json；找不到回退默认拼接。
+        let root = std::env::temp_dir().join(format!("nt_veto_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let manifest = root.join("a/b");
+        std::fs::create_dir_all(root.join("models")).expect("tmpdir");
+        std::fs::write(root.join("models/quality_gates.json"), "[]").expect("seed");
+        assert_eq!(quality_gates_path(&manifest), root.join("models/quality_gates.json"));
+        // 缺表用完全独立的根（上溯 4 层内无 models/quality_gates.json）→ 回退默认拼接。
+        let root2 = std::env::temp_dir().join(format!("nt_veto_bare_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root2);
+        let bare = root2.join("nomodels/deep/x");
+        assert_eq!(
+            quality_gates_path(&bare),
+            bare.join("models/quality_gates.json"),
+            "无表时回退默认拼接"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root2);
     }
 
     #[test]
