@@ -7,10 +7,24 @@
 
 ## 0. 核心结论（一句话）
 
-**neocode 综合 3.0／5：门控与路由层强，执行面多处 display-only。**
+**neocode 综合 3.6／5（2026-10-16 晚补齐后；审计时 3.0）：门控与路由层强，
+执行面 display-only 缺口已关大半。**
 主导缺陷模式只有一条：**判对了、显示了、没执行**（backend 判对但零发射、
 requirements 照显不强制、keymap 照显未进输入环、doom 只观测不中断）。
 补齐顺序即本报告 P0→P3；P0 两项关闭后可达 3.8。
+
+落账（2026-10-16 夜，提交号见行）：
+
+| 项 | 状态 | 提交 |
+|---|---|---|
+| P0-3 熔断＋预算＋用量 | ✅ 关 | `04ffce277`（rules breaker＋drive 轮出口＋BreakerTripped＋park 保连击，三探针红） |
+| P0-2 交互问 | ✅ 关（切片） | `b28696b3d`（TTY 当面 y/N＋note，非 TTY 沿旧路；session-TTL 跨进程宿主仍 open） |
+| P0-1 hooks 引擎 | 📋 DESIGN 关，运行时 open | `dcef31321`（v1 范围＋command 种＋门接线＋验收探针；HTTP/MCP 待依赖裁决） |
+| P1-1a 检查点存取 | ✅ 关（slash 接线归 B11） | `bf87103e7`（save/load＋前向兼容，探针红） |
+| P1-3 Kitty 发射 | ✅ 关 | `d436c74f3`（`img` 子命令＋真机 163 字节 APC 验证） |
+| P1-4 rounds 语义 | ✅ 本就诚实（注记＋单测锁） | `run_argv_shapes` 在位，零代码 |
+| P1-5 迁移执行 | ✅ 本就落地（`execute_import` 写库＋map） | 读码核实，零代码 |
+| P2 doom 促触发 | ✅ 关 | `0ed8d05e3`（连击实录 ⚠，只提示不阻断，探针红） |
 
 ## 1. 七维评分卡
 
@@ -19,9 +33,9 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋CX-X2 双旗＋doom 观测＋permission 展示矩阵（三处站点 D10 已裁非冗余） | Ask→TUI 浮层未接（非交互直接按拒）；模型评审员／熔断／预算帽 roadmap 无消费者 |
 | D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；neobot 侧 `/checkpoint`＋`/resume` 已关 | TUI 状态无落盘（C1 路线图 P1）；`--max-rounds` 被后端忽略（有 note 但未解决）；崩溃终态记录无 |
 | D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门；L13 补全排序；keymap 照显 | 证据门未进真输入环（W3-B11 首任务）；L9 完整 vim 待专用窗；Keymap→TUI 零消费；L10 需 E10 provider |
-| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输已按 spec 修到机证；文本回退卡；TTY 矩阵机器可证全关 | 零发射路径（`nt_kitty_transmit_png` 生产 0 调用）；Sixel 无编码器；F7/F8 诚实占位（非渲染） |
-| D5 | 可观测与用量 | 3 | ctx/TPS 计量头＋`observe_chunk` 全链；`ApprovalAuditEntry` 审计行；doom streak 可读 | 用量字段缺（dscode M3：决策数/token/耗时）；无轮级 ledger；`--json` 纯净已验是亮点 |
-| D6 | 配置与托管 | 2 | `config_schema`＋漂移门；`managed_hooks_only` 照显；`TERM=xterm-kitty` 敢直断其余走 query（保守律对） | **hooks 执行引擎缺席**（W3-B10 deferred）：requirements  enforcement、B7、B6 之后全被它卡成展示级 —— 最弱环 |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示 | TUI 预览窗发射仍缺（I6 联动）；Sixel 无编码器；F7/F8 诚实占位 |
+| D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
+| D6 | 配置与托管 | 2 | `config_schema`＋漂移门；`managed_hooks_only` 照显；`TERM=xterm-kitty` 敢直断其余走 query（保守律对）；hooks DESIGN 已落 | **hooks 执行运行时仍缺（W3-B10）：DESIGN 关，待 Tier3 开码窗** |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
 
 ## 2. 对标矩阵（吸收项目 × 能力）
