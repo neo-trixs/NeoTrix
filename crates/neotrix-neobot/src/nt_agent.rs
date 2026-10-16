@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use chrono::Utc;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::nt_audit::{AuditDecision, AuditEvent};
@@ -1158,7 +1159,7 @@ fn run_loop(
                 stopped_at = Some(usize::from(n));
                 break;
             }
-            let (decision, rule) = gate(config, actor, call)?;
+            let (decision, rule) = gate(config, actor, call, store, session, n as usize)?;
             let allowed = matches!(decision, PolicyDecision::Allow);
             // Plan 档：Allow 被改为 Ask（等人工确认），记入 plan 草稿，
             // 收束时写 finding。headless 无审批人 ⇒ 等同拒绝，留可见文案。
@@ -1476,7 +1477,7 @@ fn run_loop(
             }
             // F2 全梯度停轮（真值表见 `PolicyMode::blocks`；Enforce/Auto 沿旧行为
             // `!allowed` 即停，DryRun/Bypass 永不停，Manual 首 hold 即停）。
-            if config.policy_mode.blocks(allowed, will_execute) {
+            if config.policy_mode.blocks(allowed, asked, will_execute) {
                 current = TurnStatus::Blocked;
                 break;
             }
@@ -1608,23 +1609,16 @@ fn run_loop(
     // Plan 档：收束时若 plan 草稿非空，记 finding（purpose=approval-finding，
     // finding_id=plan_id，detail=plan 明细 JSON）并终态 Waiting（等人工批准）。
     if !plan_draft.is_empty() {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        session.hash(&mut hasher);
-        for (name, args) in &plan_draft {
-            name.hash(&mut hasher);
-            args.hash(&mut hasher);
-        }
-        let plan_id = format!("{:x}", hasher.finish());
-        let plan_id = &plan_id[..16.min(plan_id.len())];
+        // 身份与门侧同源（nt_plan_id；含 convo，不含 hop，见其注释）。
+        let plan_id = nt_plan_id(session, &plan_draft);
         let detail = serde_json::json!({
             "plan_id": plan_id,
+            "convo": session,
             "calls": plan_draft.iter().map(|(name, args)| {
                 serde_json::json!({"name": name, "args": args})
             }).collect::<Vec<_>>(),
         });
-        store.record_approval_finding(plan_id, "info", &detail.to_string())?;
+        store.record_approval_finding(&plan_id, "info", &detail.to_string())?;
         current = TurnStatus::Waiting;
     }
     Ok((current, stopped_at, degraded_tools))
@@ -1777,10 +1771,42 @@ fn is_consequential_plugin(name: &str) -> bool {
     })
 }
 
+/// Plan 身份：`sha256(convo_id + calls[name+args JSON])` 前 16 hex。
+///
+/// 不含 hop —— hop 是轮内跳序号，下一轮序号变了，含 hop 则跨轮永远对不上
+/// （P2 跨轮匹配的结构前提）。finding 侧与门侧同调此函数，不各写一遍。
+fn nt_plan_id(convo_id: &str, calls: &[(String, serde_json::Value)]) -> String {
+    let canonical = serde_json::json!(
+        calls
+            .iter()
+            .map(|(name, args)| serde_json::json!({"name": name, "args": args}))
+            .collect::<Vec<_>>()
+    );
+    let input = format!("{convo_id}{canonical}");
+    let mut hasher = Sha256::new();
+    hasher.update(input.as_bytes());
+    format!("{:x}", hasher.finalize())[..16].to_string()
+}
+
+/// Plan 决议消费标记（进程级；重启即清 —— Q1“重启即失效”的字面落地）。
+///
+/// 键 = `plan_id + \x00 + name + \x00 + argsJSON`：整 plan 一次批，
+/// plan 内每条调用各执行一次 —— 整 plan 只记一个键，则同轮第二条即 hold，
+/// 下一轮“仅执行 plan 内调用”（复数）即落空；只记 plan_id 则重放封不死。
+/// 测试隔离：plan_id 含 convo_id，各用例天然不撞。
+fn consumed_plans() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static CONSUMED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    CONSUMED.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()))
+}
+
 fn gate(
     config: &NeobotConfig,
     actor: Actor,
     call: &crate::nt_types::ToolCall,
+    store: &NeobotStore,
+    convo_id: &str,
+    hop: usize,
 ) -> Result<(PolicyDecision, Option<String>), NtBotError> {
     let file_path = [
         "path",
@@ -1850,13 +1876,69 @@ fn gate(
         in_scratch: in_scratch.unwrap_or(false),
     };
     let mut decision = evaluate_policy(&ctx);
-    // Plan 档：Allow 下不执行，改为 Ask（等人工确认）。headless 无审批人 ⇒
+    // Plan 档：Allow 下不直接执行，需查允许决议。headless 无审批人 ⇒
     // 按既有语义跳过执行并留可见信息（与 Ask 同向）。
     if matches!(decision, PolicyDecision::Allow) && config.policy_mode == PolicyMode::Plan {
-        decision = PolicyDecision::Ask {
-            rule: "plan-confirm".to_string(),
-            reason: "plan 档需人工确认后执行".to_string(),
-        };
+        // P2 门读库：逐 finding 扫（近 50），不直查单键 —— finding 是整 plan
+        // （多调用），门面对的是单调用 ⇒ 匹配 = 同 convo + 调用逐字在明细里 +
+        // 该 plan 有 allow_once 决议。hop 不参身份（见 nt_plan_id）。
+        let _ = hop;
+        let want_name = call.name.as_str().to_owned();
+        let want_args = call.args.clone();
+        let mut hit: Option<String> = None;
+        if let Ok(findings) = store.approval_findings(50) {
+            for f in &findings {
+                let Ok(detail) = serde_json::from_str::<serde_json::Value>(&f.detail)
+                else {
+                    continue;
+                };
+                if detail.get("convo").and_then(|c| c.as_str()) != Some(convo_id) {
+                    continue;
+                }
+                let Some(calls) = detail.get("calls").and_then(|c| c.as_array()) else {
+                    continue;
+                };
+                let inside = calls.iter().any(|c| {
+                    c.get("name").and_then(|n| n.as_str()) == Some(want_name.as_str())
+                        && c.get("args") == Some(&want_args)
+                });
+                if !inside {
+                    continue;
+                }
+                match store.approval_decision_for(&f.finding_id) {
+                    Ok(Some(d)) if d.verdict == "allow_once" => {
+                        hit = Some(f.finding_id.clone());
+                        break;
+                    }
+                    _ => continue,
+                }
+            }
+        }
+        match hit {
+            Some(plan_id) => {
+                // 已批 ⇒ 查消费标记：已消费即 hold（重放封死），
+                // 未消费即放行并标记（审计明细 P4 再展开，此处先保单次语义）。
+                let key = format!("{plan_id}\x00{want_name}\x00{want_args}");
+                let spent = consumed_plans()
+                    .lock()
+                    .map(|m| m.contains(&key))
+                    .unwrap_or(false);
+                if spent {
+                    decision = PolicyDecision::Ask {
+                        rule: "plan-consumed".to_string(),
+                        reason: "plan 决议已消费，不重放".to_string(),
+                    };
+                } else if let Ok(mut m) = consumed_plans().lock() {
+                    m.insert(key);
+                }
+            }
+            None => {
+                decision = PolicyDecision::Ask {
+                    rule: "plan-confirm".to_string(),
+                    reason: "plan 档需人工确认后执行".to_string(),
+                };
+            }
+        }
     }
     let rule = match &decision {
         PolicyDecision::Allow => None,
@@ -7638,5 +7720,141 @@ done
         );
         assert_eq!(st, crate::nt_types::TurnStatus::Blocked, "Enforce 拒即停（旧行为）");
         assert!(out.contains("(denied)"), "Enforce 拒文案：{out}");
+    }
+
+    /// Plan P2 门读库 e2e（单调用 plan，max_steps=1，一轮一跳）：
+    /// Round1 未批 ⇒ 零执行 + finding + Waiting；批 allow_once 后
+    /// Round2 同 convo 同调用 ⇒ 真实执行；plan 外调用 hold；重放 hold。
+    /// 消费键 = plan_id+调用（整 plan 批、每条各执行一次；单条 plan 即一次）。
+    #[test]
+    fn plan_p2_approve_executes_only_inside() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use super::{NeobotConfig, NeobotStore};
+        struct OneCallEngine {
+            calls: Arc<AtomicUsize>,
+            call: crate::nt_types::ToolCall,
+        }
+        impl crate::nt_engine::EngineAdapter for OneCallEngine {
+            fn engine_id(&self) -> &str {
+                "plan-p2-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("plan-p2-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![self.call.clone()],
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![self.call.clone()],
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+        }
+        let dir = crate::nt_testutil::temp_dir("plan-p2");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+        let config = NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: dir.clone(),
+            workspace_dir: dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Plan,
+            human_has_control: false,
+            max_steps: 1,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        config.validate().expect("validate");
+        let store = NeobotStore::open(":memory:").expect("open");
+        let convo = store.create_conversation("group", "plan-p2", &[]).expect("mkconvo");
+        macro_rules! mkctx {
+            ($engine:expr) => {
+                super::RunContext {
+                    store: &store,
+                    config: &config,
+                    engine: $engine,
+                    actor: crate::nt_policy::Actor::Person,
+                    actor_name: "me",
+                    title: "plan-p2",
+                    user_text: "go",
+                    convo_id: Some(convo.as_str()),
+                    hop_timeout_secs: None,
+                }
+            };
+        }
+        let approved_call = crate::nt_types::ToolCall {
+            id: "p1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "echo PLAN-P2-PROBE"}),
+        };
+        // Round1：未批 ⇒ hold + finding + Waiting + 零执行。
+        let engine = OneCallEngine { calls: Arc::new(AtomicUsize::new(0)), call: approved_call.clone() };
+        let ctx = mkctx!(&engine);
+        let st = super::run_local_turn_cancellable(&ctx, None, None, None).expect("r1");
+        assert_eq!(st, crate::nt_types::TurnStatus::Waiting, "Plan 未批等人工");
+        let findings = store.approval_findings(10).expect("findings");
+        assert_eq!(findings.len(), 1, "一轮一 finding：{findings:?}");
+        let tasks = store.list_tasks(1).expect("tasks");
+        let steps = store.list_steps(&tasks[0].id).expect("steps");
+        let row = steps.iter().find(|r| r.tool == "bash").expect("bash 行");
+        assert!(row.output.contains("awaiting approval"), "未批文案等人工：{}", row.output);
+        assert!(!row.output.contains("PLAN-P2-PROBE"), "未批零执行：{}", row.output);
+        // 批 allow_once。
+        let fid = findings[0].finding_id.clone();
+        store.record_approval_decision(&fid, "allow_once", "human", "ok").expect("approve");
+        // Round2：同 convo 同调用 ⇒ 真实执行。
+        let engine2 = OneCallEngine { calls: Arc::new(AtomicUsize::new(0)), call: approved_call.clone() };
+        let ctx2 = mkctx!(&engine2);
+        let _ = super::run_local_turn_cancellable(&ctx2, None, None, None).expect("r2");
+        let tasks = store.list_tasks(1).expect("tasks2");
+        let steps = store.list_steps(&tasks[0].id).expect("steps2");
+        let row = steps.iter().find(|r| r.tool == "bash").expect("bash 行2");
+        assert!(row.output.contains("PLAN-P2-PROBE"), "已批真实执行：{}", row.output);
+        // Round3：plan 外调用 ⇒ hold（不等式：永不搭车）。
+        let outside = crate::nt_types::ToolCall {
+            id: "p9".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "echo PLAN-P2-OUTSIDE"}),
+        };
+        let engine3 = OneCallEngine { calls: Arc::new(AtomicUsize::new(0)), call: outside };
+        let ctx3 = mkctx!(&engine3);
+        let _ = super::run_local_turn_cancellable(&ctx3, None, None, None).expect("r3");
+        let tasks = store.list_tasks(1).expect("tasks3");
+        let steps = store.list_steps(&tasks[0].id).expect("steps3");
+        let row = steps.iter().find(|r| r.tool == "bash").expect("bash 行3");
+        assert!(!row.output.contains("PLAN-P2-OUTSIDE"), "plan 外永不搭车：{}", row.output);
+        assert!(row.output.contains("awaiting approval"), "plan 外 hold：{}", row.output);
+        // Round4：重放已批调用 ⇒ hold（消费标记封死）。
+        let engine4 = OneCallEngine { calls: Arc::new(AtomicUsize::new(0)), call: approved_call.clone() };
+        let ctx4 = mkctx!(&engine4);
+        let _ = super::run_local_turn_cancellable(&ctx4, None, None, None).expect("r4");
+        let tasks = store.list_tasks(1).expect("tasks4");
+        let steps = store.list_steps(&tasks[0].id).expect("steps4");
+        let row = steps.iter().find(|r| r.tool == "bash").expect("bash 行4");
+        assert!(!row.output.contains("PLAN-P2-PROBE"), "重放不执行：{}", row.output);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

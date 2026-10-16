@@ -63,21 +63,26 @@ impl PolicyMode {
         let _ = asked;
         match self {
             Self::Bypass => true,
-            Self::Auto | Self::Enforce => allowed,
+            // Plan：批了即干 —— 门只在“有未消费 allow_once 且逐字一致”时才给
+            // Allow，其它一律 Ask；此处 `allowed` 即“已批” ⇒ 执行。
+            Self::Auto | Self::Enforce | Self::Plan => allowed,
             Self::AcceptEdits => allowed && reversible,
             Self::Manual | Self::DryRun => false,
-            Self::Plan => false,
         }
     }
 
-    /// 本调用不执行时 turn 是否停（`will_execute` 即上式的返回值，回传防复算）。
-    pub fn blocks(self, allowed: bool, will_execute: bool) -> bool {
+    /// 本调用不执行时 turn 是否停（`will_execute` 即上式的返回值，回传防复算；
+    /// `asked` 区分 Plan 的两种 hold：Ask=等批（继续收草稿）vs Deny=拒（停轮）。
+    /// P2 加参：调用方仅 `nt_agent` 一处 + 本文件真值表测试同步改。）。
+    pub fn blocks(self, allowed: bool, asked: bool, will_execute: bool) -> bool {
         match self {
             // Manual：首个 hold 即停（等人工；继续烧 hop 毫无意义）。
             Self::Manual => !will_execute,
             Self::AcceptEdits => !allowed,
             // Auto/Enforce 沿旧行为：拒/问即停（问在 headless 无审批人 ⇒ 按拒停）。
-            Self::Auto | Self::Enforce | Self::Plan => !allowed,
+            Self::Auto | Self::Enforce => !allowed,
+            // Plan：Deny 停（旧路），Ask 不停（继续收草稿，一轮收齐整 plan）。
+            Self::Plan => !allowed && !asked,
             Self::Bypass | Self::DryRun => false,
         }
     }
@@ -354,27 +359,29 @@ mod tests {
         assert!(!M::AcceptEdits.executes(false, false, true), "拒仍拒");
         assert!(M::Bypass.executes(false, false, false), "Bypass 全执行");
         assert!(M::Bypass.executes(false, true, false), "Bypass 连问也执行");
-        // Plan：不执行，hold_reason 为 plan-confirm。
-        assert!(!M::Plan.executes(true, false, true), "Plan 不执行");
+        // Plan：批了即干（门只在已批时给 Allow），hold_reason 为 plan-confirm。
+        assert!(M::Plan.executes(true, false, true), "Plan 已批即执行");
+        assert!(!M::Plan.executes(false, true, true), "Plan 问即不执行");
         assert!(!M::Plan.executes(false, false, true), "Plan 拒即不执行");
-        assert!(M::Plan.blocks(false, false), "Plan 拒即停");
+        assert!(M::Plan.blocks(false, false, false), "Plan 拒即停");
         assert_eq!(M::Plan.hold_reason(), Some("plan-confirm"));
         // bypassed：只有 Bypass + 未放行才打标。
         assert!(M::Bypass.bypassed(false));
         assert!(!M::Bypass.bypassed(true));
         assert!(!M::Auto.bypassed(false));
         assert!(!M::Plan.bypassed(false));
-        // blocks(allowed, will_execute).
-        assert!(M::Manual.blocks(true, false), "Manual 首 hold 即停");
-        assert!(M::Auto.blocks(false, false), "Auto 拒停");
-        assert!(M::Auto.blocks(false, true), "不可能态也停（防复算漂移)");
-        assert!(!M::Auto.blocks(true, true), "Auto 放行不停");
-        assert!(M::AcceptEdits.blocks(false, false), "AcceptEdits 拒停");
-        assert!(!M::AcceptEdits.blocks(true, false), "AcceptEdits hold 不停");
-        assert!(!M::Bypass.blocks(false, true), "Bypass 永不停");
-        assert!(!M::DryRun.blocks(false, false), "DryRun 沿旧行为不停");
-        assert!(M::Plan.blocks(false, false), "Plan 拒即停");
-        assert!(!M::Plan.blocks(true, true), "Plan 放行不停");
+        // blocks(allowed, asked, will_execute).
+        assert!(M::Manual.blocks(true, false, false), "Manual 首 hold 即停");
+        assert!(M::Auto.blocks(false, false, false), "Auto 拒停");
+        assert!(M::Auto.blocks(false, false, true), "不可能态也停（防复算漂移)");
+        assert!(!M::Auto.blocks(true, false, true), "Auto 放行不停");
+        assert!(M::AcceptEdits.blocks(false, false, false), "AcceptEdits 拒停");
+        assert!(!M::AcceptEdits.blocks(true, false, false), "AcceptEdits hold 不停");
+        assert!(!M::Bypass.blocks(false, true, true), "Bypass 永不停");
+        assert!(!M::DryRun.blocks(false, false, false), "DryRun 沿旧行为不停");
+        assert!(M::Plan.blocks(false, false, false), "Plan 拒即停");
+        assert!(!M::Plan.blocks(false, true, false), "Plan 问不停（收草稿）");
+        assert!(!M::Plan.blocks(true, false, true), "Plan 放行不停");
         // hold_reason：等人工的三档有。
         assert_eq!(M::Manual.hold_reason(), Some("manual-confirm"));
         assert!(M::AcceptEdits.hold_reason().is_some());
