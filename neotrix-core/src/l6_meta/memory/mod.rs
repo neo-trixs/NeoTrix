@@ -14,15 +14,13 @@
 //! - 语义上「元观察 / 共鸣编排 / 进化闭环 / 生产接线载体」本就是元层职责。
 //! ⇒ 层归属留 L6 正确，不搬。
 //!
-//! **二、3 个记忆存储模块层归属错位，待迁移/归档（本轮不搬）**
+//! **二、3 个记忆存储模块层归属错位，已删除（2026-10-16，owner 全权审批）**
 //! `nt_memory_experience_tree.rs`(458) / `nt_memory_knowledge_pipeline.rs`(228) /
-//! `nt_memory_wikiskill.rs`(298) —— 它们是**记忆存储**（`Experience` / `NtFailureCapsule` /
-//! `PipelineStage` / `KnowledgeLayer` / `Skill`），不是元能力，语义上属 L4 `nt_memory`。
-//! 且三者**库外引用均为 0**，测试 3/0/0 个。
-//! **为何本轮不搬**：搬动会牵涉各自的数据落盘路径与序列化格式，属独立任务，
-//! 需另行验证兼容性；先在 `layer-map.json` 的 `dead_modules` 字段留证，
-//! 避免下个 agent 重复调查。**注意 `pub use nt_memory_experience_tree::*` 等
-//! 三个 glob 导出使这些类型已进入 `l6_meta::memory` 命名空间**，迁移时需同步。
+//! `nt_memory_wikiskill.rs`(298) —— 记忆存储语义属 L4 `nt_memory`，且
+//! **库外引用为 0**（文件名＋类型名＋glob 三层无截断普查实证，见
+//! `docs/architecture/CHAIN-HEALTH-AUDIT-2026-10-16.md` §2；serde 派生无读写方，
+//! 无数据落盘风险）。删文件＋清 `pub mod`／`pub use`，测试随之 -3。
+//! 原 `layer-map.json dead_modules` 留证条目同步清零（files 8→5，lines 2048→1064）。
 
 pub use crate::l0_substrate::nt_core_traits::CapabilityNode;
 
@@ -30,9 +28,6 @@ pub mod consonance_orchestrator;
 pub mod evolution_harness;
 pub mod meta_observer;
 pub mod transcendent_loop;
-pub mod nt_memory_experience_tree;
-pub mod nt_memory_knowledge_pipeline;
-pub mod nt_memory_wikiskill;
 
 pub use consonance_orchestrator::{
     CapabilityResonance, ConsonanceConfig, ConsonanceOrchestrator, ConsonanceReport,
@@ -40,6 +35,3 @@ pub use consonance_orchestrator::{
 pub use evolution_harness::EvolutionHarness;
 pub use meta_observer::{MetaObservationReport, MetaObserver};
 pub use transcendent_loop::{EvolutionSuggestion, LoopReport, TranscendentLoop};
-pub use nt_memory_experience_tree::*;
-pub use nt_memory_knowledge_pipeline::*;
-pub use nt_memory_wikiskill::*;

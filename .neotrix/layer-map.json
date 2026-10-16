@@ -35,22 +35,17 @@
       "layer": "l6_meta",
       "role": "primary",
       "subroles": {
-        "transcendent(meta 观察/共鸣/进化闭环/生产接线载体)": "l6_meta 保留 —— 元层观察与编排，属 meta 职责",
-        "memory(经验树/知识管线/WikiSkill 三层知识架构)": "⛔ 待迁移至 l4_emotion/nt_memory —— 它们是记忆存储，非元能力"
+        "transcendent(meta 观察/共鸣/进化闭环/生产接线载体)": "l6_meta 保留 —— 元层观察与编排，属 meta 职责"
       },
-      "files": 8,
-      "lines": 2048,
+      "files": 5,
+      "lines": 1064,
       "live_consumers": {
         "l6_meta/healing/nt_core_self_test_integration.rs": "meta_observer（2 处）",
         "l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_transcendent.rs": "evolution_harness（3 处）+ transcendent_loop",
         "l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness/nt_audit.rs": "evolution_harness"
       },
-      "dead_modules": [
-        "nt_memory_experience_tree.rs(458行,3测试,库外0引用)",
-        "nt_memory_knowledge_pipeline.rs(228行,0测试,库外0引用)",
-        "nt_memory_wikiskill.rs(298行,0测试,库外0引用)"
-      ],
-      "note": "2026-09-28 裁决。依据：① 4 个超越层组件自称 `nt_mind::transcendent::` 但物理在 L6 —— 其 doc 写明源自 nt_mind 的超越层，l5/nt_mind 下无同名文件（非重复），而 L5 意识循环（nt_transcendent.rs / nt_audit.rs）**主动消费**它们 12 处，依赖方向是 L6→L5，故层归属留在 L6 正确（meta 观察/共鸣/进化闭环本属元层职责）。② 另 3 个是**记忆存储**（Experience/Capsule/PipelineStage/KnowledgeLayer/Skill），不是元能力，层归属错位，且全部零外部引用 + 0 或 3 个测试 ⇒ 迁移或归档待定，**本轮不擅自搬动**（搬动涉及其 data 路径与序列化格式）。"
+      "dead_modules": [],
+      "note": "2026-09-28 裁决。依据：① 4 个超越层组件自称 `nt_mind::transcendent::` 但物理在 L6 —— 其 doc 写明源自 nt_mind 的超越层，l5/nt_mind 下无同名文件（非重复），而 L5 意识循环（nt_transcendent.rs / nt_audit.rs）**主动消费**它们 12 处，依赖方向是 L6→L5，故层归属留在 L6 正确（meta 观察/共鸣/进化闭环本属元层职责）。② 另 3 个是**记忆存储**（Experience/Capsule/PipelineStage/KnowledgeLayer/Skill），不是元能力，层归属错位，且全部零外部引用 + 0 或 3 个测试 ⇒ 迁移或归档待定，**本轮不擅自搬动**（搬动涉及其 data 路径与序列化格式）。｜ 2026-10-16 移除：上之 3 模块经文件名＋类型名＋glob 三层无截断普查确认零消费（含 staged WIP），serde 派生无读写方，owner 全权审批后删除（984 行），`dead_modules` 清零，files 8→5、lines 2048→1064（减三文件行数和）。"
     },
     "l1_action/nt_capability_bridge": {
       "layer": "l1_action",
