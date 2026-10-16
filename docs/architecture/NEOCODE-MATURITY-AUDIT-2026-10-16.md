@@ -97,6 +97,13 @@ daemon/服务（架构未决策）／web 面板（W5 已裁）／图表渲染器
 模型评审员 LLM 环（allowlist trade 已记）／bash 默认问翻转（用户拍板项，串联 Ask 已关一半）／
 Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃圾）。
 
+### 本轮新增 DESIGN（未开码，阻塞已排除到"待窗"）
+
+- E10 provider 抽象（`DESIGN-NEOCODE-E10-PROVIDER`）：条目形态＋两处接线＋验收探针。
+- B11 输入簇（`DESIGN-NEOCODE-B11-INPUT`）：证据门查询发送点契约＋L9 定序＋已关件确认。
+- 崩溃终态记录（D2 余项）：`catch_unwind`  precedent 仅到 subtask 级；drive 级 panic
+  需全局 hook＋共享 transcript，属进程级副作用设计，记 P1，不 hacking。
+
 ## 4. 方法论记账（本审计自证）
 
 - 否定断言（T2-2 无剪贴板路径、零发射、零调用方）均用无截断枚举，R-GRAN 合规。

@@ -49,7 +49,7 @@
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
 | T4-1 | `exec --sandbox workspace-write` ask→deny（无静默放行） | ✅ 2026-10-16（`/tmp/nt_b3_verify/debug/neocode` 当日构建，隔离 HOME 夹具） | deny 路：`neocode: exec 被规则拒绝（tool=Exec）：检查 neocode.toml [rules] deny 表` rc=1；ask 路：`neocode: exec 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run` rc=1 |
-| T4-2 | `migrate --dry-run` 零写盘（`strace`/`fs_usage` 抽查一次） | ⬜ | |
+| T4-2 | `migrate --dry-run` 零写盘（`strace`/`fs_usage` 抽查一次） | ✅ 2026-10-16（隔离 HOME＋codex 夹具 1 文件 2 轮，新鲜构建复测） | `migrate codex --from FIXTURE --dry-run` → `扫描 1 个文件：待导入 1 个、结构异常 0 个`＋确定性 UUID 行（两次运行同 UUID）；`find` 比对 marker：fakehome／fixture／`~/.neobot`／`~/.config/neotrix` 零新文件。注：macOS 无 strace，以隔离 HOME＋全域 find 为等价抽查 |
 | T4-3 | `--output json` 纯净（`wc -c` 字节数验证，无杂散输出） | ✅ 2026-10-16（deny 路） | `exec --json` stdout `wc -c`＝0；拒绝行走 stderr |
 
 ## 已验证（2026-10-15，非 TTY 真机，`target/debug/neocode`）
