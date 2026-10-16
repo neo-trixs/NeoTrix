@@ -93,7 +93,9 @@ fn main() {
             memory_set,
             memory_undo,
             memory_clear,
-            diagnostics
+            diagnostics,
+            web_search,
+            web_fetch
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -709,6 +711,22 @@ fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
     }
 }
 
+/// 联网搜索（他窗后端已落：SSRF 私网/回环门 + 契约门；本层只透传）。
+/// 空 query 即 Err（store 层判据透传，不二次包装）。
+#[tauri::command]
+fn web_search(query: String, count: Option<u32>) -> Result<serde_json::Value, String> {
+    let out = neotrix_neobot::nt_web::web_search(&query, count.unwrap_or(5) as usize)
+        .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"query": query, "text": out}))
+}
+
+/// 联网抓取（scheme/私网门在 store 层；空结果即 Err，不返回空页）。
+#[tauri::command]
+fn web_fetch(url: String) -> Result<serde_json::Value, String> {
+    let out = neotrix_neobot::nt_web::web_fetch(&url).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"url": url, "text": out}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1204,5 +1222,20 @@ mod tests {
         assert!(!rejs.is_empty(), "坏插件必须进 rejections");
         assert_eq!(v2["db"]["exists"], false, "坏插件不影响库状态");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 联网命令 validation 门（不碰网络：空 query/非法 scheme/私网目标必须
+    /// 在本地即拒；真结果不断言，网络是活的，门只钉 fail-closed 形状）。
+    #[test]
+    fn web_commands_refuse_bad_input_locally() {
+        // 空 query 不出门。
+        assert!(neotrix_neobot::nt_web::web_search("", 5).is_err(), "空 query 拒");
+        assert!(neotrix_neobot::nt_web::web_search("   ", 5).is_err(), "空白 query 拒");
+        // 非 http(s) 不出门。
+        assert!(neotrix_neobot::nt_web::web_fetch("ftp://x").is_err(), "scheme 拒");
+        assert!(neotrix_neobot::nt_web::web_fetch("not-a-url").is_err(), "非 URL 拒");
+        // 回环/私网不出门（SSRF 门，他窗已落，此处只钉形状）。
+        assert!(neotrix_neobot::nt_web::web_fetch("http://127.0.0.1/").is_err(), "回环拒");
+        assert!(neotrix_neobot::nt_web::web_fetch("http://10.0.0.1/").is_err(), "私网拒");
     }
 }

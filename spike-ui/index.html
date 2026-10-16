@@ -75,6 +75,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
     <div class="row"><button data-view="tasks">任务</button></div>
     <div class="row"><button data-view="memory">记忆</button></div>
     <div class="row"><button data-view="diag">诊断</button></div>
+    <div class="row"><button data-view="web">搜索</button></div>
     <div class="row"><button data-view="chat">会话</button></div>
     <div class="row"><button data-view="settings">设置</button></div>
     <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
@@ -105,6 +106,19 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <h2>诊断（一页看全：库计数 + 插件清单 + 装配裁决）</h2>
       <div class="row"><button id="diag-refresh">刷新诊断</button></div>
       <div id="diag-box"></div>
+    </section>
+    <section class="view" id="view-web" aria-label="搜索">
+      <h2>联网搜索 / 抓取（SSRF 门在后端；空输入本地即拒）</h2>
+      <div class="row">
+        <input id="web-q" placeholder="搜索词" aria-label="搜索输入">
+        <button class="primary" id="web-go">搜索</button>
+      </div>
+      <div class="row">
+        <input id="web-url" placeholder="https://…" aria-label="抓取地址">
+        <button id="web-fetch-go">抓取</button>
+      </div>
+      <pre class="payload" id="web-out" style="max-height:320px"></pre>
+      <p class="muted" id="web-status"></p>
     </section>
     <section class="view" id="view-chat" aria-label="会话">
       <h2>会话</h2>
@@ -156,6 +170,7 @@ const ACTIONS = [
   { label: "视图：任务", cli: "读口 tasks_recent（按会话分组展示）", run: () => showView("tasks") },
   { label: "视图：记忆", cli: "读口 memory_get；写口 memory_set/undo/clear", run: () => { showView("memory"); loadMemory(); } },
   { label: "诊断：刷新", cli: "读口 diagnostics（装配+计数+插件清单）", run: () => { showView("diag"); loadDiag(); } },
+  { label: "搜索：聚焦搜索框", cli: "写口 web_search（空输入本地拒）", run: () => { showView("web"); $("web-q").focus(); } },
   { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
@@ -339,6 +354,7 @@ async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
   initChat();
   initMemory();
+  initWeb();
   $("diag-refresh").onclick = loadDiag;
   $("pv-save").onclick = async () => {
     await invoke("provider_save", {
@@ -418,6 +434,36 @@ async function loadMessages(cid) {
     log.appendChild(d);
   }
   if (chatPinned) log.scrollTop = log.scrollHeight;
+}
+// 联网搜索/抓取（与 composer 同一 IME 双锁；busy 态防连击）。
+function initWeb() {
+  const q = $("web-q"), url = $("web-url"), out = $("web-out"), st = $("web-status");
+  let busy = false;
+  const search = async () => {
+    if (busy || !q.value.trim()) return;
+    busy = true; st.textContent = "搜索中…";
+    try {
+      const r = await invoke("web_search", { query: q.value, count: 5 });
+      out.textContent = r.text; st.textContent = "done";
+    } catch (e) { st.textContent = "失败：" + e; }
+    busy = false;
+  };
+  const fetch = async () => {
+    if (busy || !url.value.trim()) return;
+    busy = true; st.textContent = "抓取中…";
+    try {
+      const r = await invoke("web_fetch", { url: url.value });
+      out.textContent = r.text.slice(0, 8000); st.textContent = "done";
+    } catch (e) { st.textContent = "失败：" + e; }
+    busy = false;
+  };
+  $("web-go").onclick = search;
+  $("web-fetch-go").onclick = fetch;
+  const imeEnter = (fn) => (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) fn();
+  };
+  q.addEventListener("keydown", imeEnter(search));
+  url.addEventListener("keydown", imeEnter(fetch));
 }
 boot();
 </script>
