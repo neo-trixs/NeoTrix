@@ -27,6 +27,9 @@
 //! deny = ["Bash(rm *)"]
 //! ask = ["Bash(git push *)"]
 //! allow = ["Bash(git status *)"]
+//!
+//! [hooks.PreToolUse]
+//! "Exec" = [{ command = ["./hook.sh"] }]
 //! ```
 //!
 //! `[rules]` 是 W3-B2 两级求值的表来源（deny＞ask＞allow，表内末胜；
@@ -38,10 +41,11 @@
 //! 无 `unsafe`、无 `unwrap/expect/panic`（生产段，含测试外全部代码）。
 //! 原子写：同目录 tmp＋rename（与本仓 `atomic_write` 同构，不做跨盘 move）。
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use super::{Action, Keymap, Preset};
+use super::nt_neocode_hooks::{HookEvent, Matcher};
 
 // ============================================================================
 // 错误
@@ -85,6 +89,52 @@ pub struct NeocodeConfigFile {
     pub rules_deny: Vec<String>,
     pub rules_ask: Vec<String>,
     pub rules_allow: Vec<String>,
+    /// hook handler 声明（P0-1 v1：command 种；执行序按事件名＋matcher 排序，
+    /// 同 matcher 内数组序保留。HTTP/MCP 种解析期即拒收 —— v1 无执行面，
+    /// 收了等于假承诺，见 DESIGN D2）。
+    pub hooks: Vec<HookHandlerSpec>,
+}
+
+/// hook handler 声明（`[hooks.<Event>]` 下 `"matcher" = [{command, timeout_ms?}]`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HookHandlerSpec {
+    /// 事件（未知事件名解析期拒收，不猜）。
+    pub event: HookEvent,
+    /// matcher 串（求值走 `Matcher::classify_for_event`；正则分支 v1 跳过见下）。
+    pub matcher: String,
+    /// argv 直调（无 shell 层；空即拒收）。
+    pub command: Vec<String>,
+    /// 超时毫秒（None＝走 `effective_timeout_ms` 默认）。
+    pub timeout_ms: Option<u64>,
+}
+
+/// 事件 hook 选路（纯函数）：命中事件＋matcher 的 handler 按序返回；
+/// 第二项＝因"正则分支 v1 无引擎"跳过的条数（调用方注记，不静默）。
+pub fn hook_handlers_for(
+    cfg: &NeocodeConfigFile,
+    event: HookEvent,
+    tool: &str,
+) -> (Vec<HookHandlerSpec>, usize) {
+    let mut out = Vec::new();
+    let mut skipped_regex = 0usize;
+    for h in &cfg.hooks {
+        if h.event != event {
+            continue;
+        }
+        let m = Matcher::classify_for_event(event, &h.matcher);
+        match &m {
+            Matcher::MatchAll => out.push(h.clone()),
+            Matcher::Exact(_) => {
+                if m.matches_exact(tool) == Some(true) {
+                    out.push(h.clone());
+                }
+            }
+            Matcher::Regex(_) => {
+                skipped_regex += 1;
+            }
+        }
+    }
+    (out, skipped_regex)
 }
 
 /// 加载。若文件**不存在** ⇒ `Ok(default)`（首跑）；
@@ -141,6 +191,61 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
             }
         }
     }
+    if let Some(hooks) = v.get("hooks").and_then(|t| t.as_table()) {
+        for (event_name, ev_val) in hooks {
+            // 未知事件／非表／坏 handler 即跳过（前向兼容；执行面见 D6.5 注记律）。
+            let Some(event) = HookEvent::parse(event_name) else {
+                continue;
+            };
+            let Some(mt) = ev_val.as_table() else {
+                continue;
+            };
+            for (matcher, handlers) in mt {
+                let Some(arr) = handlers.as_array() else {
+                    continue;
+                };
+                for h in arr {
+                    let Some(ht) = h.as_table() else {
+                        continue;
+                    };
+                    let command: Vec<String> = ht
+                        .get("command")
+                        .and_then(|c| c.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|i| i.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if command.is_empty() {
+                        continue;
+                    }
+                    // HTTP/MCP 种拒收（v1 无执行面；另见字段注释）。
+                    if ht.contains_key("url") || ht.contains_key("mcp_tool") {
+                        continue;
+                    }
+                    // `if` 条件拒收（v1 无 if 执行面；收了不判等于默许，须跳过）。
+                    if ht.contains_key("if") {
+                        continue;
+                    }
+                    let timeout_ms = ht
+                        .get("timeout_ms")
+                        .and_then(|t| t.as_integer())
+                        .and_then(|n| u64::try_from(n).ok());
+                    out.hooks.push(HookHandlerSpec {
+                        event,
+                        matcher: matcher.clone(),
+                        command,
+                        timeout_ms,
+                    });
+                }
+            }
+        }
+        // 执行序确定化（事件名＋matcher 排序；同 matcher 数组序保留）。
+        out.hooks.sort_by(|a, b| {
+            (a.event.name(), &a.matcher).cmp(&(b.event.name(), &b.matcher))
+        });
+    }
     Ok(out)
 }
 
@@ -161,6 +266,7 @@ pub fn save(path: &Path, cfg: &NeocodeConfigFile) -> Result<(), ConfigError> {
         keymap: keymap.into_iter().collect(),
         permissions: cfg.preset.clone().map(|preset| PermSection { preset }),
         rules: rules_section(cfg),
+        hooks: hooks_section(cfg),
     };
     let text = toml::to_string(&doc).map_err(|_| ConfigError::Write {
         path: path.display().to_string(),
@@ -178,6 +284,8 @@ struct ConfigDoc {
     permissions: Option<PermSection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rules: Option<RulesSection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hooks: Option<BTreeMap<String, BTreeMap<String, Vec<HookHandlerDoc>>>>,
 }
 
 /// `[rules]` 节（三表；全空即整节省略，老文件干净）。
@@ -206,6 +314,35 @@ fn rules_section(cfg: &NeocodeConfigFile) -> Option<RulesSection> {
 #[derive(serde::Serialize)]
 struct PermSection {
     preset: String,
+}
+
+/// `[hooks.<Event>]` 节：事件 → matcher → handler 数组（数组序即执行序）。
+#[derive(serde::Serialize)]
+struct HookHandlerDoc {
+    command: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timeout_ms: Option<u64>,
+}
+
+/// 全空 ⇒ `None`（节省略）；非空按（事件名，matcher）排序（与解析序一致，roundtrip 稳定）。
+fn hooks_section(
+    cfg: &NeocodeConfigFile,
+) -> Option<BTreeMap<String, BTreeMap<String, Vec<HookHandlerDoc>>>> {
+    if cfg.hooks.is_empty() {
+        return None;
+    }
+    let mut out: BTreeMap<String, BTreeMap<String, Vec<HookHandlerDoc>>> = BTreeMap::new();
+    for h in &cfg.hooks {
+        out.entry(h.event.name().to_string())
+            .or_default()
+            .entry(h.matcher.clone())
+            .or_default()
+            .push(HookHandlerDoc {
+                command: h.command.clone(),
+                timeout_ms: h.timeout_ms,
+            });
+    }
+    Some(out)
 }
 
 /// 同目录 tmp＋rename 原子写（与本仓 `atomic_write` 同构）。
@@ -266,7 +403,14 @@ pub fn config_schema() -> String {
          # 例：[rules]\n\
          #   deny = [\"Exec(rm -rf *)\"]\n\
          #   ask = [\"Run(*)\"]\n\
-         #   allow = []\n",
+         #   allow = []\n\
+         \n\
+         # [hooks.<Event>]：事件 → matcher → handler 数组（数组序即执行序）。\n\
+         # handler = { command = [\"argv...\"], timeout_ms = N（可选） }；\n\
+         # matcher 精确串才跑（\"*\" 全配；正则分支 v1 跳过注记）；\n\
+         # HTTP/MCP 种拒收（v1 只有 command 执行面）。\n\
+         # 例：[hooks.PreToolUse]\n\
+         #   \"Exec\" = [{ command = [\"./hook.sh\"] }]\n",
     );
     s
 }
@@ -478,7 +622,7 @@ mod tests {
         // ★ 漂移律：Action 加标签不改模板即红（模板动作行由 Action::all 生成，
         // 本断言钉的是"节结构"，防手写模板漏节）。
         let schema = config_schema();
-        for section in ["[keymap]", "[permissions]", "[rules]"] {
+        for section in ["[keymap]", "[permissions]", "[rules]", "[hooks"] {
             assert!(schema.contains(section), "缺节 {section}");
         }
         for a in Action::all() {
@@ -529,6 +673,95 @@ mod tests {
     fn parse_rules_skips_non_string() {
         let cfg = parse("[rules]\ndeny = [\"Bash(rm *)\", 42]\n").expect("parse");
         assert_eq!(cfg.rules_deny, vec!["Bash(rm *)".to_string()]);
+    }
+
+    // ── hook 表（P0-1 v1） ─────────────────────────────────────────────
+
+    #[test]
+    fn parse_hooks_exact_and_timeout() {
+        let cfg = parse(
+            "[hooks.PreToolUse]\n\"Exec\" = [{ command = [\"./hook.sh\", \"--fast\"], timeout_ms = 5000 }]\n",
+        )
+        .expect("parse");
+        assert_eq!(cfg.hooks.len(), 1);
+        let h = &cfg.hooks[0];
+        assert_eq!(h.event, HookEvent::PreToolUse);
+        assert_eq!(h.matcher, "Exec");
+        assert_eq!(h.command, vec!["./hook.sh".to_string(), "--fast".to_string()]);
+        assert_eq!(h.timeout_ms, Some(5000));
+    }
+
+    #[test]
+    fn parse_hooks_rejects_garbage_shapes() {
+        // ★ 未知事件／空命令／HTTP-MCP 种／`if` 条件／坏超时即拒收（收了等于假承诺）。
+        let cfg = parse(
+            "[hooks.NopeEvent]\n\"Exec\" = [{ command = [\"x\"] }]\n\
+             [hooks.PreToolUse]\n\"Exec\" = [{ command = [] }, { url = \"http://h\" }, { command = [\"ok\"] }, { command = [\"t\"], timeout_ms = -1 }, { command = [\"i\"], if = \"Bash(git *)\" }]\n",
+        )
+        .expect("parse");
+        assert_eq!(cfg.hooks.len(), 2, "只留 ok＋坏超时去值两条");
+        assert!(cfg.hooks.iter().any(|h| h.command == vec!["ok".to_string()]));
+        let t = cfg
+            .hooks
+            .iter()
+            .find(|h| h.command == vec!["t".to_string()])
+            .expect("t");
+        assert_eq!(t.timeout_ms, None, "负超时去值不断整条");
+    }
+
+    #[test]
+    fn hook_handlers_for_matches_exact_and_skips_regex() {
+        // ★ 精确＋全配命中，正则跳过计数（删计数即红；执行面注记靠它）。
+        let mut cfg = NeocodeConfigFile::default();
+        cfg.hooks.push(HookHandlerSpec {
+            event: HookEvent::PreToolUse,
+            matcher: "Exec".to_string(),
+            command: vec!["a".to_string()],
+            timeout_ms: None,
+        });
+        cfg.hooks.push(HookHandlerSpec {
+            event: HookEvent::PreToolUse,
+            matcher: "*".to_string(),
+            command: vec!["b".to_string()],
+            timeout_ms: None,
+        });
+        cfg.hooks.push(HookHandlerSpec {
+            event: HookEvent::PreToolUse,
+            matcher: "Exec.*".to_string(),
+            command: vec!["c".to_string()],
+            timeout_ms: None,
+        });
+        cfg.hooks.push(HookHandlerSpec {
+            event: HookEvent::PostToolUse,
+            matcher: "Exec".to_string(),
+            command: vec!["d".to_string()],
+            timeout_ms: None,
+        });
+        let (hit, skipped) = hook_handlers_for(&cfg, HookEvent::PreToolUse, "Exec");
+        assert_eq!(
+            hit.iter().map(|h| h.command[0].clone()).collect::<Vec<_>>(),
+            vec!["a".to_string(), "b".to_string()]
+        );
+        assert_eq!(skipped, 1, "正则分支须计数");
+        let (hit_run, _) = hook_handlers_for(&cfg, HookEvent::PreToolUse, "Run");
+        assert_eq!(hit_run.len(), 1, "仅全配命中 Run");
+    }
+
+    #[test]
+    fn save_roundtrip_with_hooks() {
+        // ★ 落盘不丢 hook（丢了等于静默吞没，T0-1）。
+        let p = tmp_path();
+        let mut cfg = NeocodeConfigFile::default();
+        cfg.hooks.push(HookHandlerSpec {
+            event: HookEvent::PreToolUse,
+            matcher: "Exec".to_string(),
+            command: vec!["./hook.sh".to_string()],
+            timeout_ms: Some(1000),
+        });
+        save(&p, &cfg).expect("save");
+        let back = parse(&std::fs::read_to_string(&p).expect("read")).expect("reparse");
+        assert_eq!(back.hooks, cfg.hooks);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

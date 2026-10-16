@@ -608,7 +608,8 @@ fn cmd_run(
     }
     // W3-B14：run 门（与 exec 同合成序：预设地基→规则覆盖；spawn 前拦）。
     // run 委派整轮会话（含写）⇒ Plan 下拒；默认 Standard/无规则照常放行。
-    run_gate_check(rules_cfg, eff_preset, backend)?;
+    // P0-1：托管令由进程环境读（生产路；单测走门参直传，不碰 HOME）。
+    run_gate_check(rules_cfg, eff_preset, backend, managed_only_effective())?;
 
     let use_tui = if line {
         false
@@ -850,6 +851,147 @@ fn ask_interactive_allow_with(
     matches!(read_line(), Some(line) if nt_neocode_rules::decide_ask_answer(&line))
 }
 
+/// P0-1 hooks 执行引擎 v1（command 种；HTTP/MCP 待依赖裁决，见 DESIGN D2）。
+///
+/// argv 直调无 shell 层；stdin 传事件 JSON；stdout 首行 JSON 解为裁决；
+/// exit 0＋空输出＝Silent（沉默≠批准，CC 原律）；超时 kill／崩溃／坏输出
+/// 一律 Silent＋stderr 留痕（上游默认 `OnFailure::Continue` 同律）。
+/// stdout 上限 64KiB（超限截断后解析，坏即 Silent —— hook 不是大数据通道）。
+fn run_hook_command(
+    cmd: &[String],
+    event_json: &str,
+    timeout_ms: u64,
+) -> nt_neocode_rules::HookDecision {
+    use nt_neocode_rules::HookDecision;
+    use std::io::{Read, Write};
+    use std::process::Stdio;
+    if cmd.is_empty() {
+        return HookDecision::Silent;
+    }
+    let mut child = match std::process::Command::new(&cmd[0])
+        .args(&cmd[1..])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("neocode hook：启动失败 {}：{e}", cmd[0]);
+            return HookDecision::Silent;
+        }
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(event_json.as_bytes());
+    }
+    let mut out_taken = child.stdout.take();
+    // 标准库无 wait_timeout（`wait-timeout` crate 不新引，零新增依赖）：
+    // 5ms 步进轮询，超时即 kill（轮询步进短，kill 延迟可忽略）。
+    let start = std::time::Instant::now();
+    let timeout = std::time::Duration::from_millis(timeout_ms);
+    let status = loop {
+        match child.try_wait() {
+            Err(e) => {
+                eprintln!("neocode hook：等待失败 {}：{e}", cmd[0]);
+                let _ = child.kill();
+                return HookDecision::Silent;
+            }
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if start.elapsed() >= timeout {
+                    eprintln!("neocode hook：超时 {timeout_ms}ms，已 kill {}", cmd[0]);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return HookDecision::Silent;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+    };
+    if !status.success() {
+        eprintln!("neocode hook：非零退出 {}（{}），按无裁决继续", cmd[0], status);
+        return HookDecision::Silent;
+    }
+    let mut buf = Vec::new();
+    if let Some(ref mut out) = out_taken {
+        let _ = out.take(65536).read_to_end(&mut buf);
+    }
+    let first = String::from_utf8_lossy(&buf);
+    let first = first.lines().next().unwrap_or("").trim();
+    if first.is_empty() {
+        return HookDecision::Silent;
+    }
+    match serde_json::from_str::<serde_json::Value>(first) {
+        Ok(v) => match v.get("decision").and_then(|d| d.as_str()) {
+            Some("allow") => HookDecision::Allow,
+            Some("deny") => HookDecision::Deny {
+                reason: v
+                    .get("reason")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("hook denied")
+                    .to_string(),
+            },
+            other => {
+                eprintln!("neocode hook：未知 decision {other:?}，按无裁决继续");
+                HookDecision::Silent
+            }
+        },
+        Err(e) => {
+            eprintln!("neocode hook：输出非 JSON，按无裁决继续（{e}）");
+            HookDecision::Silent
+        }
+    }
+}
+
+/// B7 托管令生效值（requirements 侧；config display 同律；缺文件即 false）。
+fn managed_only_effective() -> bool {
+    let req_set = std::fs::read_to_string(default_requirements_path())
+        .map(|t| nt_neocode_rules::parse_requirements_flag(&t))
+        .unwrap_or(false);
+    nt_neocode_rules::managed_hooks_only_effective(req_set, false)
+}
+
+/// PreToolUse hook 发射（P0-1 门接线：deny 即拒，原因行带 hook 标识；
+/// managed-only 下非托管源（配置文件即 SettingsFile）跳过＋note；
+/// 正则 matcher 跳过数注记，不静默）。
+fn fire_pre_tool_use_hooks(
+    tool: &str,
+    cfg: &NeocodeConfigFile,
+    managed_only: bool,
+) -> Result<()> {
+    use nt_neocode_rules::{effective_timeout_ms, hook_handlers_for, HandlerKind, HookEvent};
+    let (specs, skipped) =
+        hook_handlers_for(cfg, HookEvent::PreToolUse, tool);
+    if skipped > 0 {
+        eprintln!("neocode hook：{skipped} 个正则 matcher 跳过（v1 无正则引擎）");
+    }
+    for spec in &specs {
+        if managed_only {
+            eprintln!(
+                "  note         hook 跳过 {}（managed-only 托管令下非托管源不跑）",
+                spec.matcher
+            );
+            continue;
+        }
+        let timeout = spec
+            .timeout_ms
+            .unwrap_or(u64::MAX)
+            .min(effective_timeout_ms(HandlerKind::Command, spec.event));
+        let event_json = serde_json::json!({"event": "PreToolUse", "tool": tool}).to_string();
+        match run_hook_command(&spec.command, &event_json, timeout) {
+            nt_neocode_rules::HookDecision::Deny { reason } => {
+                return Err(anyhow!(
+                    "{tool} 被 hook 拒绝（hook=PreToolUse/{}@{}）：{reason}",
+                    spec.matcher,
+                    spec.command.first().map(String::as_str).unwrap_or("?"),
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// 生产读行（一行；错即缺席按拒）。
 fn read_stdin_line() -> Option<String> {
     use std::io::BufRead;
@@ -864,6 +1006,7 @@ fn exec_gate_check(
     approval: Option<&str>,
     backend: &str,
     auto: bool,
+    managed_only: bool,
 ) -> Result<Preset> {
     let preset = resolve_exec_preset(sandbox, approval, cfg_preset)?;
     if auto {
@@ -882,6 +1025,8 @@ fn exec_gate_check(
         if applied {
             println!("  note         auto：规则 ask 转自动放行（tool=Exec）");
         }
+        // P0-1：auto 路同样过 hook（机器可读门，auto 不绕行）。
+        fire_pre_tool_use_hooks("Exec", cfg, managed_only)?;
         return Ok(preset);
     }
     match nt_neocode_rules::gate_exec(cfg, preset, backend) {
@@ -906,7 +1051,10 @@ fn exec_gate_check(
                 ))
             }
         }
-    }
+    }?;
+    // P0-1：PreToolUse hook（规则门之后、spawn 之前；deny 即拒）。
+    fire_pre_tool_use_hooks("Exec", cfg, managed_only)?;
+    Ok(preset)
 }
 
 /// W3-B14：run 门装配（与 `exec_gate_check` 同构；run 无双轴旗，preset 只取 cfg）。
@@ -914,6 +1062,7 @@ fn run_gate_check(
     cfg: &NeocodeConfigFile,
     cfg_preset: Option<Preset>,
     backend: &str,
+    managed_only: bool,
 ) -> Result<Preset> {
     let preset = resolve_exec_preset(None, None, cfg_preset)?;
     match nt_neocode_rules::gate_run(cfg, preset, backend) {
@@ -937,7 +1086,10 @@ fn run_gate_check(
                 ))
             }
         }
-    }
+    }?;
+    // P0-1：PreToolUse hook（规则门之后、委派之前；deny 即拒）。
+    fire_pre_tool_use_hooks("Run", cfg, managed_only)?;
+    Ok(preset)
 }
 
 /// 单次非交互执行（CI/脚本用）。
@@ -971,6 +1123,7 @@ fn cmd_exec(
     // W3-B2b：规则门（预设地基＋[rules] 覆盖；非交互 Ask 按拒；Plan 预设拒执行）。
     // 基线 approval-Ask 按现状放行（显式规则 Ask 才拦）——不对称即契约，见单测。
     // 配置由调用方注入（可测性：单测喂合成 cfg，不读真 HOME）。
+    // P0-1：托管令由进程环境读（生产路；单测走门参直传，不碰 HOME）。
     exec_gate_check(
         rules_cfg,
         eff_preset,
@@ -978,6 +1131,7 @@ fn cmd_exec(
         approval.as_deref(),
         backend,
         auto,
+        managed_only_effective(),
     )?;
 
     // E5b 余量：人类路径展示有效预设；`--json` 时绝对静默
@@ -2898,6 +3052,7 @@ mod tests {
             rules_deny: deny.iter().map(|s| s.to_string()).collect(),
             rules_ask: ask.iter().map(|s| s.to_string()).collect(),
             rules_allow: allow.iter().map(|s| s.to_string()).collect(),
+            hooks: Vec::new(),
         }
     }
 
@@ -2941,20 +3096,20 @@ mod tests {
     fn exec_gate_check_refuses_with_actionable_errors() {
         // deny → 规则拒绝（spawn 前；后端再缺席也到不了启动）
         let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
-        let err = exec_gate_check(&cfg, None, None, None, "ntcode", false).unwrap_err();
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode", false, false).unwrap_err();
         assert!(err.to_string().contains("规则拒绝"), "{err:?}");
         // ask → 非交互按拒（CX-X2；基线 approval-Ask 不走这里）
         let cfg = gate_cfg(&[], &["Exec(*)"], &[]);
-        let err = exec_gate_check(&cfg, None, None, None, "ntcode", false).unwrap_err();
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode", false, false).unwrap_err();
         assert!(err.to_string().contains("非交互"), "{err:?}");
         // Plan＋allow → 仍拒（地基锁死；变异探针：去地基即红）
         let cfg = gate_cfg(&[], &[], &["Exec(*)"]);
-        let err = exec_gate_check(&cfg, Some(Preset::Plan), None, None, "ntcode", false).unwrap_err();
+        let err = exec_gate_check(&cfg, Some(Preset::Plan), None, None, "ntcode", false, false).unwrap_err();
         assert!(err.to_string().contains("Plan"), "{err:?}");
         // 放行路
         let cfg = gate_cfg(&[], &[], &["Exec(*)"]);
         assert_eq!(
-            exec_gate_check(&cfg, None, None, None, "ntcode", false).expect("ok"),
+            exec_gate_check(&cfg, None, None, None, "ntcode", false, false).expect("ok"),
             Preset::Standard
         );
     }
@@ -2963,12 +3118,12 @@ mod tests {
     fn exec_gate_check_auto_turns_ask_into_pass_with_note() {        // ★ D9 接线证明：--auto 下显式 ask 放行（删 auto 分支即红）
         let cfg = gate_cfg(&[], &["Exec(*)"], &[]);
         assert_eq!(
-            exec_gate_check(&cfg, None, None, None, "ntcode", true).expect("auto ok"),
+            exec_gate_check(&cfg, None, None, None, "ntcode", true, false).expect("auto ok"),
             Preset::Standard
         );
         // deny 照拦（auto 也拦）
         let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
-        let err = exec_gate_check(&cfg, None, None, None, "ntcode", true).unwrap_err();
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode", true, false).unwrap_err();
         assert!(err.to_string().contains("规则拒绝"), "{err:?}");
     }
 
@@ -2987,22 +3142,22 @@ mod tests {
     fn run_gate_check_refuses_before_spawn() {
         // ★ B14 接线证明：Plan＋allow 下 run 在 spawn 前被拒（删门调用即红）。
         let cfg = gate_cfg(&[], &[], &["Run(*)"]);
-        let err = run_gate_check(&cfg, Some(Preset::Plan), "auto").unwrap_err();
+        let err = run_gate_check(&cfg, Some(Preset::Plan), "auto", false).unwrap_err();
         assert!(err.to_string().contains("Plan"), "{err:?}");
         // 规则 deny 行（tool=Run）即拒
         let cfg = gate_cfg(&["Run(*)"], &[], &[]);
-        let err = run_gate_check(&cfg, None, "auto").unwrap_err();
+        let err = run_gate_check(&cfg, None, "auto", false).unwrap_err();
         assert!(err.to_string().contains("规则拒绝"), "{err:?}");
         // Exec 行不管 run（不串味）
         let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
         assert_eq!(
-            run_gate_check(&cfg, None, "auto").expect("ok"),
+            run_gate_check(&cfg, None, "auto", false).expect("ok"),
             Preset::Standard
         );
         // 默认放行（无预设无规则 ⇒ Standard）
         let cfg = gate_cfg(&[], &[], &[]);
         assert_eq!(
-            run_gate_check(&cfg, None, "auto").expect("ok"),
+            run_gate_check(&cfg, None, "auto", false).expect("ok"),
             Preset::Standard
         );
     }
@@ -3021,6 +3176,105 @@ mod tests {
         assert!(!ask_interactive_allow_with("Exec", true, &mut ans(Some("n"))));
         assert!(!ask_interactive_allow_with("Exec", true, &mut ans(Some(""))));
         assert!(!ask_interactive_allow_with("Run", true, &mut ans(None)));
+    }
+
+    // ── P0-1 hooks 执行引擎 v1（command 种；unix fixture） ──
+
+    #[cfg(unix)]
+    fn hook_cfg(pairs: &[(&str, &str)]) -> nt_neocode_rules::NeocodeConfigFile {
+        // pairs: (matcher, argv0 payload)；/bin/echo 原样吐出 payload 行。
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        for (matcher, payload) in pairs {
+            cfg.hooks.push(nt_neocode_rules::HookHandlerSpec {
+                event: nt_neocode_rules::HookEvent::PreToolUse,
+                matcher: matcher.to_string(),
+                command: vec!["/bin/echo".to_string(), payload.to_string()],
+                timeout_ms: Some(5000),
+            });
+        }
+        cfg
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_command_maps_exit_and_output() {
+        // ★ 执行语义：allow/deny 解析；空输出沉默；坏 JSON 沉默；非零沉默。
+        use nt_neocode_rules::HookDecision;
+        let allow = run_hook_command(
+            &["/bin/echo".to_string(), r#"{"decision":"allow"}"#.to_string()],
+            "{}",
+            5000,
+        );
+        assert_eq!(allow, HookDecision::Allow);
+        let deny = run_hook_command(
+            &["/bin/echo".to_string(), r#"{"decision":"deny","reason":"nope"}"#.to_string()],
+            "{}",
+            5000,
+        );
+        assert_eq!(deny, HookDecision::Deny { reason: "nope".to_string() });
+        let silent = run_hook_command(&["/bin/echo".to_string()], "{}", 5000);
+        assert_eq!(silent, HookDecision::Silent, "空输出无裁决");
+        let garbage = run_hook_command(
+            &["/bin/echo".to_string(), "hello".to_string()],
+            "{}",
+            5000,
+        );
+        assert_eq!(garbage, HookDecision::Silent, "坏输出不拦（默认 Continue）");
+        let crashed = run_hook_command(&["/bin/false".to_string()], "{}", 5000);
+        assert_eq!(crashed, HookDecision::Silent, "崩溃不拦（默认 Continue）");
+        let missing = run_hook_command(&["/nonexistent-hook-xyz".to_string()], "{}", 5000);
+        assert_eq!(missing, HookDecision::Silent, "起不来不拦");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_command_timeout_kills() {
+        // ★ 超时 kill（sleep 30 配 100ms；删 kill 即睡满 30s 而红——5s 断言）。
+        let t0 = std::time::Instant::now();
+        let out = run_hook_command(&["/bin/sleep".to_string(), "30".to_string()], "{}", 100);
+        assert_eq!(out, nt_neocode_rules::HookDecision::Silent);
+        assert!(
+            t0.elapsed().as_secs() < 5,
+            "超时必须 kill，不得等满 sleep"
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn pre_tool_use_hook_denies_and_respects_managed() {
+        // ★ P0-1 门接线：deny 即拒（带 hook 标识）；managed-only 跳过＋放行；
+        // 无 hook 零行为。
+        let cfg = hook_cfg(&[("Exec", r#"{"decision":"deny","reason":"policy"}"#)]);
+        let err = fire_pre_tool_use_hooks("Exec", &cfg, false).unwrap_err();
+        assert!(err.to_string().contains("hook=PreToolUse/Exec"), "{err:?}");
+        assert!(err.to_string().contains("policy"), "{err:?}");
+        // managed-only：同一 deny hook 跳过 → 放行。
+        assert!(fire_pre_tool_use_hooks("Exec", &cfg, true).is_ok());
+        // 他工具名不触发。
+        assert!(fire_pre_tool_use_hooks("Run", &cfg, false).is_ok());
+        // 空配置零行为。
+        let empty = gate_cfg(&[], &[], &[]);
+        assert!(fire_pre_tool_use_hooks("Exec", &empty, false).is_ok());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn exec_gate_runs_hooks_after_rules() {
+        // ★ P0-1 门接线证明：规则放行＋hook deny ⇒ 整门拒（删 fire 调用即红）；
+        // managed-only 下同一 hook 跳过 ⇒ 放行。
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        cfg.hooks.push(nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::PreToolUse,
+            matcher: "Exec".to_string(),
+            command: vec![
+                "/bin/echo".to_string(),
+                r#"{"decision":"deny","reason":"hook-policy"}"#.to_string(),
+            ],
+            timeout_ms: Some(5000),
+        });
+        let err = exec_gate_check(&cfg, None, None, None, "ntcode", false, false).unwrap_err();
+        assert!(err.to_string().contains("hook-policy"), "{err:?}");
+        assert!(exec_gate_check(&cfg, None, None, None, "ntcode", false, true).is_ok());
     }
 
     // ── P-OSC11：背景探测 I/O（查询＋COLORFGBG 回退＋认输） ──

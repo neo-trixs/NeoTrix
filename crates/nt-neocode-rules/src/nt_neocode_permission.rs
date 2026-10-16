@@ -887,6 +887,7 @@ mod tests {
             rules_deny: deny.iter().map(|s| s.to_string()).collect(),
             rules_ask: ask.iter().map(|s| s.to_string()).collect(),
             rules_allow: allow.iter().map(|s| s.to_string()).collect(),
+            hooks: Vec::new(),
         }
     }
 

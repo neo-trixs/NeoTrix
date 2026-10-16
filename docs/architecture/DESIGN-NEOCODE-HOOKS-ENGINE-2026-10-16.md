@@ -6,18 +6,17 @@
 > 不发明新文件格式：handler 配置宿主为既有 `neocode.toml`（`NeocodeConfigFile` 扩展，
 > 非新文件 —— W3-B7 "不发明文件格式"纪律同样适用）。
 
-## D1 范围（v1 只做 neocode 自有动作）
+## D1 范围（v1 只做门前钩子）
 
 neocode 把工具执行委派给后端子进程（`ntcode`／`neotrix run`），后端工具调用的
-Pre/PostToolUse 我方看不见 —— v1 不跨进程追。引擎 v1 只包**neocode 自有动作**：
+Pre/PostToolUse 我方看不见 —— v1 不跨进程追。引擎 v1 只包**neocode 自有门控点**：
 
-| 事件 | 触发点（已存在） |
+| 事件 | 触发点（已接线） |
 |---|---|
-| `SessionStart`／`SessionEnd` | `run` 启动／结束（含 TUI 与行式） |
-| `UserPromptSubmit`／`Stop` | TUI drive 轮入口／轮止（含 BreakerTripped 止） |
-| `PreToolUse`／`PostToolUse` | `exec`／`run` 的 spawn 前后（matcher 按 tool 名 `Exec`／`Run`，与门控同名） |
+| `PreToolUse` | `exec_gate_check`／`run_gate_check` 规则门之后、spawn／委派之前（matcher 按 tool 名 `Exec`／`Run`，与门控同名；精确串＋全配可跑，正则跳过注记） |
 
-其余 27 事件（v2）：已有纯表，无触发点，不硬接（R-P79 反向）。
+`SessionStart`／`SessionEnd`／`UserPromptSubmit`／`Stop`／`PostToolUse` 有纯表
+无触发点，v2（R-P79 反向：无消费不建）。
 
 ## D2 Handler 种类（v1 仅 command；HTTP／MCP 记 P2）
 
@@ -51,8 +50,9 @@ Pre/PostToolUse 我方看不见 —— v1 不跨进程追。引擎 v1 只包**ne
 "Exec(*)" = [{ command = ["./hook.sh"], timeout_ms = 5000 }]
 ```
 
-matcher 复用 `Matcher::classify` 三分支（精确／`|` 列表／正则）；`if` 复用
-`IfRule`；去重走 `dedup_handlers`。解析进 `NeocodeConfigFile`（config_schema
+matcher 复用 `Matcher::classify` 三分支中的精确＋全配（`"Exec"` 精确、
+`"*"` 全配；正则分支 v1 跳过注记 —— 无正则引擎）；`if` 暂不消费
+（v1 handler 无 `if` 键，配了即解析期跳过；`if` 执行面记 v2）；去重走 `dedup_handlers`。解析进 `NeocodeConfigFile`（config_schema
 漂移门同步加节）。
 
 ## D6 验收（开码时逐条变异探针）
