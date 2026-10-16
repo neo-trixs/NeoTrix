@@ -116,6 +116,7 @@ neotrix-core/src/l5_cognition/nt_mind/nt_mind/knowledge_miner.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind/self_evolver.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/handlers_crystal.rs
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_dual_track.rs
+neotrix-core/src/l6_meta/memory/nt_memory_experience_tree.rs
 neotrix-core/src/l6_meta/nt_core_qtest.rs
 neotrix-core/src/neotrix/nt_core_capability_tree/src/registry.rs
 neotrix-core/src/neotrix/nt_crystal_core/
