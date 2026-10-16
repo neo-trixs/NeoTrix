@@ -149,6 +149,24 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B2b | `046681c39` exec 门装配（`gate_exec`＋`resolve_exec_preset`＋`exec_gate_check`；cmd_exec 注入 cfg/preset；端到端单测：deny 拦在 spawn 前／放行才报启动错） | bin 46 绿 | 拆门调用红（探针已还原） |
 | W3-B3 | `54cc1813c` exec 门＋glob 尾部星号律＋TUI doom 接线（`DoomWatch`＋`tool_key`；事件循环观测；端到端单测：同键 3 次触发／换标题重置） | bin 46 绿 | 去地基红＋空节恒写红（双探针已还原） |
 | D10 | SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
+
+### D10 裁决行（读码笔记，2026-10-16 实取）
+
+**三处调用点**（`grep -n 'can_act\(|gate_exec\(|exec_gate_check\('` 无截断枚举）：
+
+| # | 位置 | 角色 | 判据 |
+|---|---|---|---|
+| 1 | `nt_neocode.rs:1964-1966` `cmd_permission` | **展示**（`can_act` 矩阵打印） | 只展示不拦；"展示≠接线" |
+| 2 | `nt_neocode.rs:822-830` `exec_gate_check` | **执行面**（`gate_exec` 纯函数调用） | 规则裁决唯一入口；`resolve_exec_preset` 先解析预设地基 |
+| 3 | `nt_neocode.rs:875` `cmd_exec` | **调用点**（`exec_gate_check` 注入 cfg/preset/backend） | spawn 前拦截；deny ⇒ 非零退出＋原因行 |
+
+**三门非冗余**：① `can_act`（预设地基，只读展示）；② `gate_exec`（规则覆盖，纯函数）；③ `cmd_exec` 调用点（装配+强制）。三者层位不同：地基→规则→装配，删任一即破链。
+
+**合成序**：`resolve_exec_preset`（地基）→ `gate_exec`（规则覆盖）→ `exec_gate_check`（装配）。Plan+allow 仍拒（规则永不抬地基）；非交互 Ask 按拒（CX-X2）。
+
+**TTL 宿主待查**：`AskScope::Session` 的会话级放行宿主未定——`NtTuiHuman.approved` 已接（W3-B9），但 `gate_exec` 的 `Ask` 决策在 `exec_gate_check` 处直接按拒（非交互），未走 UI 浮层。TTL（Time-To-Live）过期后重问的宿主逻辑待 UI 接线时补。
+
+**测试**：`exec_gate_check_refuses_with_actionable_errors`（bin，3 断言：无预设 deny／Plan deny／allow 放行）；`gate_exec` 纯函数测试（rules crate，含 can_act 矩阵＋规则覆盖序）。
 | B/L11 | `4340522ed` 投递语义接线（steer/排队/打断＋held 驻留＋空回恰好一次，15 新单测） | dialogue_tui 30 绿 | drain-clone 红＋turn 取反红（初判失准一次：中断测试走自有路径，改判 ladder 测试后红） |
 
 核查结论（免实现）：
