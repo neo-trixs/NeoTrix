@@ -214,7 +214,8 @@ pub use nt_neocode_markdown::{
 
 // ── 图像簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_img_probe::{
-    caps_from_env, cell_geometry_or_default, select_backend, EnvEvidence, GraphicsBackend, TermCaps,
+    caps_from_env, cell_geometry_or_default, image_meta, img_preview, png_dims, select_backend,
+    text_fallback_card, EnvEvidence, GraphicsBackend, ImageMeta, ImgPreview, TermCaps,
 };
 pub use nt_neocode_img_stage::{
     fit_into, is_stale, looks_like_image_token, ZoomLevel, ENCODED_MAX_BYTES, FRAME_MAX_BYTES,

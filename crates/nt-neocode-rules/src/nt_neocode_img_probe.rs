@@ -257,6 +257,80 @@ pub fn image_meta(filename: &str, width: u32, height: u32, format: &str) -> Imag
     }
 }
 
+/// PNG 尺寸探针（P1-3：只读 IHDR 宽高，不校验 CRC／完整性 ——
+/// 完整性是渲染终端的事，本函数只回答"是不是 PNG＋多大"）。
+///
+/// 形状：8 字节签名＋`IHDR` 块（长度 13 BE＋`IHDR`＋宽 BE＋高 BE）。
+/// 短于 26 字节／签名错／首块非 IHDR／长度≠13 ⇒ `None`（调用方按非 PNG 报错，不猜）。
+pub fn png_dims(png: &[u8]) -> Option<(u32, u32)> {
+    const SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+    if png.len() < 26 || png[0..8] != SIG[..] {
+        return None;
+    }
+    let len = u32::from_be_bytes([png[8], png[9], png[10], png[11]]);
+    if len != 13 || &png[12..16] != b"IHDR" {
+        return None;
+    }
+    let w = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+    let h = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    Some((w, h))
+}
+
+/// 预览输出（三选一，调用方直接写 stdout）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImgPreview {
+    /// Kitty 帧序列（按序直写，无多余换行）。
+    KittyFrames(Vec<String>),
+    /// 文本回退卡（含未建 Sixel 编码器的注记位）。
+    TextCard(String),
+    /// 非 PNG 输入（调用方按用法错返回，不静默）。
+    NotPng,
+}
+
+/// 图片预览路由（P1-3：`nt_kitty_transmit_png` 首个生产消费者）。
+///
+/// - `Kitty` ⇒ 发射帧；`TextFallback` ⇒ 回退卡；
+/// - `Sixel` ⇒ 回退卡＋注记（编码器未建，不冒充发射）；
+/// - 非 PNG ⇒ `NotPng`。
+///
+/// # 示例
+///
+/// ```
+/// use nt_neocode_rules::nt_neocode_img_probe::{img_preview, GraphicsBackend, ImgPreview};
+/// let png = [
+///     0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A,
+///     0, 0, 0, 13, b'I', b'H', b'D', b'R',
+///     0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0,
+/// ];
+/// let out = img_preview(GraphicsBackend::Kitty, "a.png", &png, 7);
+/// assert!(matches!(out, ImgPreview::KittyFrames(ref f) if f.len() == 1 && f[0].contains("i=7")), "{out:?}");
+/// ```
+pub fn img_preview(
+    backend: GraphicsBackend,
+    filename: &str,
+    png: &[u8],
+    image_id: u32,
+) -> ImgPreview {
+    let Some((w, h)) = png_dims(png) else {
+        return ImgPreview::NotPng;
+    };
+    match backend {
+        GraphicsBackend::Kitty => ImgPreview::KittyFrames(
+            super::nt_neocode_kitty::nt_kitty_transmit_png(png, image_id),
+        ),
+        GraphicsBackend::TextFallback => {
+            ImgPreview::TextCard(text_fallback_card(&image_meta(filename, w, h, "PNG"), 40))
+        }
+        GraphicsBackend::Sixel => ImgPreview::TextCard(format!(
+            "{}\n(sixel 注记：编码器未建，按文本回退)",
+            text_fallback_card(&image_meta(filename, w, h, "PNG"), 40)
+        )),
+    }
+}
+
 #[cfg(test)]
 mod fallback_tests {
     use super::*;
@@ -287,5 +361,52 @@ mod fallback_tests {
         assert_eq!(m.width, 100);
         assert_eq!(m.height, 200);
         assert_eq!(m.format, "RGB");
+    }
+
+    fn tiny_png(w: u32, h: u32) -> Vec<u8> {
+        let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        v.extend_from_slice(&13u32.to_be_bytes());
+        v.extend_from_slice(b"IHDR");
+        v.extend_from_slice(&w.to_be_bytes());
+        v.extend_from_slice(&h.to_be_bytes());
+        v.extend_from_slice(&[8, 6, 0, 0, 0]);
+        v
+    }
+
+    #[test]
+    fn png_dims_reads_ihdr() {
+        assert_eq!(png_dims(&tiny_png(2, 3)), Some((2, 3)));
+        // 坏签名／截断／非 IHDR／零尺寸 ⇒ None（不猜）。
+        assert_eq!(png_dims(b"not a png at all.............."), None);
+        assert_eq!(png_dims(&tiny_png(2, 3)[..10]), None);
+        let mut bad = tiny_png(2, 3);
+        bad[12..16].copy_from_slice(b"IDAT");
+        assert_eq!(png_dims(&bad), None);
+        assert_eq!(png_dims(&tiny_png(0, 3)), None);
+    }
+
+    #[test]
+    fn img_preview_routes_by_backend() {
+        // ★ P1-3 接线证明：Kitty 发射／回退成卡／Sixel 注记／非 PNG 拒。
+        let png = tiny_png(2, 3);
+        let out = img_preview(GraphicsBackend::Kitty, "a.png", &png, 7);
+        assert!(
+            matches!(out, ImgPreview::KittyFrames(ref f) if f[0].contains("i=7")),
+            "kitty 应发射: {out:?}"
+        );
+        let out = img_preview(GraphicsBackend::TextFallback, "a.png", &png, 7);
+        assert!(
+            matches!(out, ImgPreview::TextCard(ref c) if c.contains("a.png") && c.contains("2×3")),
+            "回退应成卡: {out:?}"
+        );
+        let out = img_preview(GraphicsBackend::Sixel, "a.png", &png, 7);
+        assert!(
+            matches!(out, ImgPreview::TextCard(ref c) if c.contains("sixel 注记")),
+            "sixel 无编码器，只注记: {out:?}"
+        );
+        assert_eq!(
+            img_preview(GraphicsBackend::Kitty, "a.png", b"junk", 7),
+            ImgPreview::NotPng
+        );
     }
 }

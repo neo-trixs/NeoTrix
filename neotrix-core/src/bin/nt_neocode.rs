@@ -286,6 +286,12 @@ enum Commands {
     },
     /// 发一条通知（C1：hooks/OSC 之外的人工/CLI 触发口）。
     Notify(NotifyArgs),
+    /// 图片预览（P1-3）：Kitty 终端发射图形序列，其余终端文本回退卡；
+    /// 非 PNG 即用法错（退出码 2），不静默。
+    Img {
+        /// PNG 图片路径。
+        path: PathBuf,
+    },
 }
 
 /// `session` 子命令动作。
@@ -432,6 +438,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         },
         Commands::Permission => cmd_permission(),
         Commands::Notify(args) => cmd_notify(&args.title, &args.body, &args.source, &args.target),
+        Commands::Img { path } => cmd_img_show(&path),
         Commands::Session { action } => match action {
             None | Some(SessionAction::List) => cmd_session_list(),
             Some(SessionAction::Show { id }) => cmd_session_show(&id),
@@ -2047,6 +2054,43 @@ fn cmd_notify(title: &str, body: &str, source: &str, target: &str) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
+/// 图片预览（P1-3：`nt_kitty_transmit_png` 首个生产消费者）。
+///
+/// 路由：`select_backend` 判 Kitty 即发射帧序列（stdout 直写，无多余换行）；
+/// 其余后端打印文本回退卡；非 PNG 即用法错。image_id 固定 0（终端分配，
+/// 单次预览无复用需求；复用场景由未来 TUI 预览器显式命名）。
+fn cmd_img_show(path: &std::path::Path) -> Result<ExitCode> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| anyhow!("读图片失败 {}：{e}", path.display()))?;
+    let (caps, _) = term_caps_from_process_env();
+    let backend = nt_neocode_rules::select_backend(&caps);
+    let filename = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.png".to_string());
+    match nt_neocode_rules::img_preview(backend, &filename, &bytes, 0) {
+        nt_neocode_rules::ImgPreview::KittyFrames(frames) => {
+            use std::io::Write;
+            let mut out = std::io::stdout().lock();
+            for f in &frames {
+                out.write_all(f.as_bytes())
+                    .map_err(|e| anyhow!("写图形序列失败：{e}"))?;
+            }
+            out.flush().map_err(|e| anyhow!("刷 stdout 失败：{e}"))?;
+        }
+        nt_neocode_rules::ImgPreview::TextCard(card) => {
+            println!("{card}");
+        }
+        nt_neocode_rules::ImgPreview::NotPng => {
+            return Err(anyhow!(
+                "非 PNG 输入 {}：img show 只接受 PNG（未知格式不猜）",
+                path.display()
+            ));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 /// macOS 态发射台（`osascript`）；其他平台显式不支持（fail-closed，
 /// 不伪造"已发送"）。unix-only：`Command` 无窗口，不影响主体平台验证。
 fn launch_desktop_notice(notice: &nt_neocode_rules::Notice) -> Result<()> {
@@ -2326,6 +2370,19 @@ mod tests {
         // tui 不加旗（neotrix run 缺省即交互）。
         let (argv, _) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
         assert_eq!(argv, vec!["run", "g"]);
+    }
+
+    #[test]
+    fn img_show_refuses_missing_and_non_png() {
+        // ★ P1-3 接线证明：缺文件／非 PNG 即错（只读进程环境不写，并行安全）。
+        let missing = std::path::Path::new("/nonexistent-dir-xyz/a.png");
+        let err = cmd_img_show(missing).unwrap_err();
+        assert!(err.to_string().contains("读图片失败"), "{err:?}");
+        let junk = std::env::temp_dir().join(format!("nt_img_{}.txt", std::process::id()));
+        std::fs::write(&junk, b"hello not png").expect("fixture");
+        let err = cmd_img_show(&junk).unwrap_err();
+        assert!(err.to_string().contains("非 PNG"), "{err:?}");
+        let _ = std::fs::remove_file(&junk);
     }
 
     #[test]
