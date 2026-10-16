@@ -30,7 +30,7 @@ use std::collections::HashMap;
 // 动作
 // ============================================================================
 
-/// 可改键的动作（dsh-TUI 可改集＋OpenCode 命令面板的交集）。
+/// 可改键的动作（dsh-TUI 可改集＋OpenCode 命令面板的交集＋D8 会话导航）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
     Paste,
@@ -43,6 +43,14 @@ pub enum Action {
     Help,
     CommandPalette,
     ModelPicker,
+    /// D8：`<leader>+Down` 穿父子会话（进表，无默认键）。
+    SessionDown,
+    /// D8：`<leader>+Up` 穿父子会话（进表，无默认键）。
+    SessionUp,
+    /// D8：`<leader>+Left` 穿父子会话（进表，无默认键）。
+    SessionLeft,
+    /// D8：`<leader>+Right` 穿父子会话（进表，无默认键）。
+    SessionRight,
 }
 
 impl Action {
@@ -59,6 +67,10 @@ impl Action {
             Action::Help => "help",
             Action::CommandPalette => "command-palette",
             Action::ModelPicker => "model-picker",
+            Action::SessionDown => "session-down",
+            Action::SessionUp => "session-up",
+            Action::SessionLeft => "session-left",
+            Action::SessionRight => "session-right",
         }
     }
 
@@ -75,6 +87,20 @@ impl Action {
             Action::Help,
             Action::CommandPalette,
             Action::ModelPicker,
+            Action::SessionDown,
+            Action::SessionUp,
+            Action::SessionLeft,
+            Action::SessionRight,
+        ]
+    }
+
+    /// leader 序列动作（D8：`<leader>+方向` 穿父子会话；默认无键）。
+    pub fn leader_nav() -> &'static [Action] {
+        &[
+            Action::SessionDown,
+            Action::SessionUp,
+            Action::SessionLeft,
+            Action::SessionRight,
         ]
     }
 }
@@ -94,7 +120,13 @@ pub static FIXED_COMBOS: &[&str] = &[
     "enter", "tab", "esc", "ctrl+c", "ctrl+enter", "shift+tab", "up", "down", "left", "right",
     "home", "end", "backspace", "delete", "ctrl+u", "ctrl+k", "ctrl+w", "ctrl+a", "ctrl+e",
     "alt+up",
+    // D8：`Ctrl+X` 是 dsh 传承的"停后台"键（已发，优先）—— leader 前缀与
+    // 任何改键都不得占用它，避撞车。
+    "ctrl+x",
 ];
+
+/// leader 前缀超时（D8 上游 `2000ms`）。
+pub const LEADER_TIMEOUT_MS: u64 = 2000;
 
 /// 是否固定键（规范化后比较）。
 pub fn is_fixed(combo: &str) -> bool {
@@ -145,9 +177,14 @@ pub enum RemapError {
 }
 
 /// 键表：combo → action。
+///
+/// D8 leader 前缀：`leader` 为 `None` 即默认态（不绑定，不与已发 `Ctrl+X`
+/// 撞车）；`"none"` 显式禁用同样回到 `None`。前缀只存形状，超时/which-key
+/// 是 TUI 执行面的事（见 [`LEADER_TIMEOUT_MS`]）。
 #[derive(Clone, Debug)]
 pub struct Keymap {
     bindings: HashMap<String, Action>,
+    leader: Option<String>,
 }
 
 impl Default for Keymap {
@@ -183,7 +220,44 @@ impl Keymap {
         for (combo, action) in pairs {
             bindings.insert(normalize(combo), *action);
         }
-        Self { bindings }
+        Self { bindings, leader: None }
+    }
+
+    /// leader 前缀（`None`＝默认不绑定）。
+    pub fn leader(&self) -> Option<&str> {
+        self.leader.as_deref()
+    }
+
+    /// 设 leader 前缀。判据：
+    /// - `None`／`"none"`（大小写空白不敏感）⇒ 清除，`Ok`；
+    /// - 形状非法 ⇒ `InvalidCombo`；撞固定键（含 `ctrl+x`）⇒ `FixedKey`；
+    /// - 合法 ⇒ 存入并返回 `Ok(())`。
+    pub fn set_leader(&mut self, combo: Option<&str>) -> Result<(), RemapError> {
+        let raw = match combo {
+            None => return Ok(self.leader = None),
+            Some(s) => s,
+        };
+        let n = normalize(raw);
+        if n == "none" {
+            self.leader = None;
+            return Ok(());
+        }
+        if !is_valid_combo(&n) {
+            return Err(RemapError::InvalidCombo { combo: n });
+        }
+        if is_fixed(&n) {
+            return Err(RemapError::FixedKey { combo: n });
+        }
+        self.leader = Some(n);
+        Ok(())
+    }
+
+    /// 动作当前绑定的组合（`None`＝进表无键，供 UI 显示）。
+    pub fn binding_of(&self, action: Action) -> Option<String> {
+        self.bindings
+            .iter()
+            .find(|(_, a)| **a == action)
+            .map(|(combo, _)| combo.clone())
     }
 
     /// 查组合对应的动作。未知组合 ⇒ `None`（调用方走默认行为）。
@@ -287,19 +361,91 @@ mod tests {
         }
     }
 
+    // ── D8 leader 前缀 ───────────────────────────────────────────────
+
+    #[test]
+    fn leader_defaults_unbound() {
+        // 默认不绑定（避与已发 Ctrl+X 撞车）
+        let map = Keymap::defaults();
+        assert_eq!(map.leader(), None);
+    }
+
+    #[test]
+    fn leader_set_clear_and_none_disables() {
+        let mut map = Keymap::defaults();
+        assert!(map.set_leader(Some("ctrl+q")).is_ok());
+        assert_eq!(map.leader(), Some("ctrl+q"));
+        // "none" 显式禁用（大小写空白不敏感）
+        assert!(map.set_leader(Some("  NONE ")).is_ok());
+        assert_eq!(map.leader(), None);
+        // None 同样清除
+        assert!(map.set_leader(Some("ctrl+q")).is_ok());
+        assert!(map.set_leader(None).is_ok());
+        assert_eq!(map.leader(), None);
+    }
+
+    #[test]
+    fn leader_refuses_fixed_ctrl_x() {
+        // ★ dsh 已发 Ctrl+X（停后台）优先：leader 不得占用（变异探针：去固定即红）
+        let mut map = Keymap::defaults();
+        match map.set_leader(Some("ctrl+x")) {
+            Err(RemapError::FixedKey { combo }) => assert_eq!(combo, "ctrl+x"),
+            other => panic!("expected FixedKey, got {other:?}"),
+        }
+        assert_eq!(map.leader(), None, "拒绝后 leader 不动");
+        // 普通改键同样不得占用
+        match map.remap("Ctrl+X", Action::Paste) {
+            Err(RemapError::FixedKey { .. }) => {}
+            other => panic!("expected FixedKey, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn leader_rejects_invalid_shape() {
+        let mut map = Keymap::defaults();
+        assert!(matches!(
+            map.set_leader(Some("ctrl+")),
+            Err(RemapError::InvalidCombo { .. })
+        ));
+        assert_eq!(map.leader(), None);
+    }
+
+    #[test]
+    fn leader_timeout_is_upstream_2000ms() {
+        assert_eq!(LEADER_TIMEOUT_MS, 2000);
+    }
+
+    #[test]
+    fn binding_of_reports_bound_and_unbound() {
+        let map = Keymap::defaults();
+        assert_eq!(map.binding_of(Action::Paste).as_deref(), Some("ctrl+v"));
+        for a in Action::leader_nav() {
+            assert_eq!(map.binding_of(*a), None, "{} 进表无键", a.label());
+        }
+    }
+
     // ── 默认表 ─────────────────────────────────────────────────────────
 
     #[test]
     fn defaults_have_no_internal_conflict() {
-        // 默认表自身不得有重复占用（否则出厂即坏）
+        // 默认表自身不得有重复占用（否则出厂即坏）。
+        // D8 后：默认绑定 10 个非导航动作；4 个会话导航动作进表无键。
         let map = Keymap::defaults();
-        assert_eq!(map.len(), Action::all().len());
+        assert_eq!(map.len(), Action::all().len() - Action::leader_nav().len());
         for a in Action::all() {
-            assert!(
-                map.bindings.values().any(|v| v == a),
-                "{} missing from defaults",
-                a.label()
-            );
+            if Action::leader_nav().contains(a) {
+                assert!(
+                    map.binding_of(*a).is_none(),
+                    "{} must enter table unbound",
+                    a.label()
+                );
+            } else {
+                assert!(
+                    map.bindings.values().any(|v| v == a),
+                    "{} missing from defaults",
+                    a.label()
+                );
+            }
         }
     }
 
@@ -355,7 +501,8 @@ mod tests {
     fn remap_same_action_same_combo_is_idempotent() {
         let mut map = Keymap::defaults();
         assert!(map.remap("ctrl+v", Action::Paste).is_ok());
-        assert_eq!(map.len(), Action::all().len(), "no duplicate entry");
+        // 幂等：条目数不变（10 默认绑定；4 导航动作进表无键，不占条目）
+        assert_eq!(map.len(), Action::all().len() - Action::leader_nav().len(), "no duplicate entry");
     }
 
     #[test]
@@ -380,7 +527,9 @@ mod tests {
     fn action_labels_are_stable() {
         assert_eq!(Action::Paste.label(), "paste");
         assert_eq!(Action::SidePanel.label(), "side-panel");
+        assert_eq!(Action::SessionDown.label(), "session-down");
         // 动作数锁定：加动作必须同步改 defaults＋此断言（防静默遗漏）
-        assert_eq!(Action::all().len(), 10);
+        // D8 后 14（10 默认绑定＋4 会话导航进表无键）
+        assert_eq!(Action::all().len(), 14);
     }
 }

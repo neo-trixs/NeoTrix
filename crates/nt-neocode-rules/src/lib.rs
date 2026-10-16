@@ -128,7 +128,7 @@ pub use nt_neocode_esc::{
 };
 pub use nt_neocode_undo::{UndoStack, UNDO_CAP};
 pub use nt_neocode_focus::FocusRing;
-pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError};
+pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError, LEADER_TIMEOUT_MS};
 pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
 pub use nt_neocode_picker::{ModelPicker};
 pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
