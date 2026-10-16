@@ -125,6 +125,23 @@ def score(answer, a_pairs, b_vals):
     return hits, len(detail), detail
 
 
+def aggregate_samples(details):
+    """多样本聚合（pass@k 纪律，GRAM intake 落地）：PASS 当且仅当每样本全中。
+
+    details 为每样本的明细 dict 列表。空列表 ⇒ (0, 0, False)（无证据即 FAIL）。
+    返回 (每针脚命中样本数, 样本数, 是否PASS)。
+    """
+    if not details:
+        return {}, 0, False
+    per_needle = {}
+    for d in details:
+        for k, v in d.items():
+            per_needle.setdefault(k, []).append(1 if v else 0)
+    counts = {k: sum(v) for k, v in per_needle.items()}
+    passed = all(all(v) for v in per_needle.values())
+    return counts, len(details), passed
+
+
 def _post(endpoint, payload, timeout):
     req = urllib.request.Request(
         endpoint.rstrip("/") + "/v1/chat/completions",
@@ -165,7 +182,7 @@ def fit_haystack(endpoint, tok_min, tok_max, timeout=300):
     return segs, best[1]
 
 
-def cmd_run(endpoint, tok_min, tok_max):
+def cmd_run(endpoint, tok_min, tok_max, samples=1):
     segs, a_pairs, b_vals = None, None, None
     base, _, _ = build_haystack(1100)
     # 先按 1100 段试水，超带则二进制裁
@@ -178,25 +195,32 @@ def cmd_run(endpoint, tok_min, tok_max):
     segs, a_pairs, b_vals = build_haystack(len(segs))
     hay = haystack_text(segs)
     ntok = tokenize(endpoint, hay)
-    out = {"hay_tokens": ntok, "n_seg": len(segs), "qs": []}
-    for q in (QA, QB):
-        body = {"messages": [{"role": "user", "content": hay + "\n\n" + q}],
-                "temperature": 0, "max_tokens": 512}
-        resp = _post(endpoint, body, timeout=1200)
-        ans = resp["choices"][0]["message"]["content"]
-        out["qs"].append({"q": q[:60], "answer": ans,
-                          "prompt_tokens": resp.get("usage", {}).get("prompt_tokens"),
-                          "finish": resp["choices"][0].get("finish_reason")})
-    joined = "\n".join(q["answer"] for q in out["qs"])
-    hits, total, detail = score(joined, a_pairs, b_vals)
-    out.update({"hits": hits, "total": total, "detail": detail,
-                "verdict": "PASS" if hits == total else "FAIL"})
+    out = {"hay_tokens": ntok, "n_seg": len(segs), "samples": samples, "qs": []}
+    all_details = []
+    for s in range(max(1, samples)):
+        pair_answers = []
+        for q in (QA, QB):
+            body = {"messages": [{"role": "user", "content": hay + "\n\n" + q}],
+                    "temperature": 0, "max_tokens": 512}
+            resp = _post(endpoint, body, timeout=1200)
+            ans = resp["choices"][0]["message"]["content"]
+            pair_answers.append(ans)
+            out["qs"].append({"sample": s, "q": q[:60], "answer": ans,
+                              "prompt_tokens": resp.get("usage", {}).get("prompt_tokens"),
+                              "finish": resp["choices"][0].get("finish_reason")})
+        joined = "\n".join(pair_answers)
+        _, _, detail = score(joined, a_pairs, b_vals)
+        all_details.append(detail)
+    counts, n, passed = aggregate_samples(all_details)
+    out.update({"per_needle_hits": counts, "hits": sum(counts.values()),
+                "total": len(counts) * n if n else 0,
+                "verdict": "PASS" if passed else "FAIL"})
     with open("models/training/e4_last.json", "w") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    for k, v in detail.items():
-        print(("HIT  " if v else "MISS ") + k)
-    print(f"E4-VERDICT: {out['verdict']} ({hits}/{total}) @ {ntok} hay-tokens")
-    return 0 if out["verdict"] == "PASS" else 1
+    for k in sorted(counts):
+        print(f"{counts[k]}/{n} {k}")
+    print(f"E4-VERDICT: {out['verdict']} ({out['hits']}/{out['total']}) @ {ntok} hay-tokens x{n}")
+    return 0 if passed else 1
 
 
 def cmd_selftest():
@@ -218,7 +242,17 @@ def cmd_selftest():
     assert h < t, "错答案必须 FAIL"
     # 4) 干扰值与答案值不交（构造期 assert 已保，此处复核口径）
     assert len({v for _, v in a_pairs} | set(b_vals)) == 12
-    print("selftest ok: 确定性 + 落点 + scorer双向 + 值域不交")
+    # 5) pass@k 聚合：全样本全中才 PASS；一样本一针脚 miss 即 FAIL；空即 FAIL
+    full = {f"k{i}": True for i in range(12)}
+    c, n, ok = aggregate_samples([dict(full), dict(full)])
+    assert ok and n == 2 and all(v == 2 for v in c.values())
+    bad1 = dict(full)
+    bad1["k3"] = False
+    c, n, ok = aggregate_samples([dict(full), bad1])
+    assert not ok and c["k3"] == 1 and n == 2
+    c, n, ok = aggregate_samples([])
+    assert (c, n, ok) == ({}, 0, False)
+    print("selftest ok: 确定性 + 落点 + scorer双向 + 值域不交 + pass@k聚合三向")
     return 0
 
 
@@ -229,11 +263,13 @@ def main(argv):
     ap.add_argument("--endpoint", default="http://127.0.0.1:8089")
     ap.add_argument("--tokens-min", type=int, default=TOK_MIN_DEFAULT)
     ap.add_argument("--tokens-max", type=int, default=TOK_MAX_DEFAULT)
+    ap.add_argument("--samples", type=int, default=1,
+                    help="pass@k 采样数（每样本 QA+QB 各一问；PASS 须每样本 12/12）")
     a = ap.parse_args(argv)
     if a.selftest:
         return cmd_selftest()
     if a.run:
-        return cmd_run(a.endpoint, a.tokens_min, a.tokens_max)
+        return cmd_run(a.endpoint, a.tokens_min, a.tokens_max, a.samples)
     ap.print_help()
     return 2
 

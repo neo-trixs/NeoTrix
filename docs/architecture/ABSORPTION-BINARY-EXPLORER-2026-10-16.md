@@ -19,7 +19,7 @@
 |---|---|---|
 | Core/UI 硬切分＋单遍不可变 | facade 纪律＋不可变审计台账＋`check-layer-deps` | 强确认 · 零动作 |
 | 越界返空不崩 | 禁 unwrap/expect/panic＋`?` 传播（R-P 硬律） | 强确认 · 零动作 |
-| 分级规则＋每项解释 | tripwire（owner/signal/date）＋门记录＋provenance | 确认 · 零动作 |
+| 分级规则＋每项解释 | 方法论 homolog：`nt_rsi_trend.py` tripwire 告警规则＋门记录（更正：非类型化 “owner＋signal＋date” 子系统）＋provenance | 确认 · 零动作 |
 | 零依赖零外调 | ADR 接缝（stdlib）＋最小依赖（Ladder ⑤） | 确认 · 方法论 |
 
 ## §2 接线

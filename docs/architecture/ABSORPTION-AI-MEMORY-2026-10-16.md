@@ -30,7 +30,7 @@
 | typed 脱敏边界＋per-repo 捕获规则 | `shield_core::redaction::redact_secrets`（`docker.rs:206` 日志边界调用） | 强确认 · 零动作 |
 | R2 无回归证明锁默认＋dream 永不删源 | 新门 `--selftest` 活/死双夹具＋“报 PASS 却不可能失败先修裁判” | 强确认 · 零动作（方法论同构） |
 | 单 writer＋读池＋429 背压＋幂等/completion marker | SDB 四件套（outbox＋state＋audit＋typed Reject） | 强确认 · 零动作 |
-| 闭集枚举＋未知坍缩 | tripwire owner/signal/date 三元＋NTS-B04 阈值 | 确认 · 零动作（未知信号处理口径一致） |
+| 闭集枚举＋未知坍缩 | 方法论 homolog：`nt_rsi_trend.py:83-205` 停滞/背离 tripwire（advisory 告警规则；更正：非 “owner＋signal＋date” 类型化子系统，初版误作代码节点引用，特此纠正） | 确认 · 方法论 |
 | 实测数字＋purge 语义明示＋审计全 mutation | NTS-F 系＋门记录带时间戳纪律 | 强确认 · 零动作 |
 
 ## §2 接线

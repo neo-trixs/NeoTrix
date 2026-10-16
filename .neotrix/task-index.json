@@ -1517,6 +1517,23 @@
       "read_only": true,
       "when_not": "估算非测量；要精确看llama.cpp实际KV行；只算内存不算速度",
       "spec": "ADR-RUST-PYTHON-SEAM §8.4"
+    },
+    {
+      "id": "handoff-attest",
+      "query": [
+        "交接",
+        "handoff",
+        "宣誓",
+        "attest",
+        "交接被改",
+        "TAMPERED",
+        "收工交接验证"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_handoff_attest.py verify <file>",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "不用它判交接内容对错 —— 只答自宣誓后是否被改；内容对错走人工复核",
+      "spec": "docs/architecture/ABSORPTION-BATCH-SKG-2026-10-16.md §1 交接行"
     }
   ],
   "excluded": {

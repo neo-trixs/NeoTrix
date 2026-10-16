@@ -24,7 +24,7 @@
 | 单 trace | session 日志单线＋门记录 | 确认 · 方法论 |
 | 保守聚合（双多数＋最低置信） | nt_jev 校准＋PageRank trust damping | 确认 · 方法论（聚合保守化已有同源） |
 | dismiss/fold/reopen 一等终态 | campaign deadends＋ReviewFinding 五态 | 强确认 · 零动作 |
-| identifier→证据映射 | tripwire 三元＋`nt_locate` 选择器 | 确认 · 零动作 |
+| identifier→证据映射 | 方法论 homolog：`nt_rsi_trend.py` tripwire 规则＋`nt_locate` 选择器（更正：非类型化子系统引用） | 确认 · 零动作 |
 | 缺失遥测单列假设 | 变异 silent bins 重审（非默空） | 确认 · 零动作 |
 
 ## §2 接线
