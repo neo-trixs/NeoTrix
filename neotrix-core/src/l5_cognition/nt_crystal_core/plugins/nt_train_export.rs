@@ -18,6 +18,15 @@ use super::super::CrystalCore;
 /// 训练数据导出器（纯函数集）
 pub struct NtTrainExport;
 
+/// DPO 回灌行（import 侧结构化行；与 `NtTrainExport::dpo_row` 落盘格式对应）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NtDpoRow {
+    pub prompt: String,
+    pub chosen: String,
+    pub rejected: String,
+    pub domain: String,
+}
+
 impl NtTrainExport {
     /// 预训练行：全部记忆内容（去空去重由调用方按需做，这里保真）
     pub fn pretrain_lines(consciousness: &CrystalConsciousness) -> Vec<String> {
@@ -95,6 +104,46 @@ impl NtTrainExport {
             "domain": domain,
         })
         .to_string()
+    }
+
+    /// DPO 回灌行（import 侧骨架，2026-10-16）：`dpo_row` 落盘格式的结构化回读。
+    ///
+    /// 背景：export 侧（`dpo_lines`/`dpo_row`）早已落地，真机 R1 已产出对；
+    /// import 侧（训完模型评测回灌）此前"等首个真实训完模型再建"。现先行骨架：
+    /// 纯解析＋计数，无 IO、无模型依赖 —— 真模型一到直接接 `append_jsonl` 产出，
+    /// 不预建训练器、不猜评测口径。
+    /// 空串/空白串一律拒（`trim` 后空即 Err；防"空格 prompt"混进训练集）。
+    /// 单行解析：JSON 必须含 prompt/chosen/rejected/domain 四键且 trim 后非空。
+    pub fn parse_dpo_row(line: &str) -> Result<NtDpoRow, String> {
+        let v: serde_json::Value =
+            serde_json::from_str(line).map_err(|e| format!("dpo行非JSON: {e}"))?;
+        let get = |k: &str| {
+            v.get(k)
+                .and_then(|x| x.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string())
+                .ok_or_else(|| format!("dpo行缺键或空: {k}"))
+        };
+        Ok(NtDpoRow {
+            prompt: get("prompt")?,
+            chosen: get("chosen")?,
+            rejected: get("rejected")?,
+            domain: get("domain")?,
+        })
+    }
+
+    /// 批量解析：返回（有效行，跳过数）。调用方据跳过数告警（落盘腐坏可见）。
+    pub fn parse_dpo_lines(lines: &[String]) -> (Vec<NtDpoRow>, usize) {
+        let mut ok = Vec::new();
+        let mut skipped = 0usize;
+        for line in lines {
+            match Self::parse_dpo_row(line) {
+                Ok(r) => ok.push(r),
+                Err(_) => skipped += 1,
+            }
+        }
+        (ok, skipped)
     }
 
     /// 写 JSONL 文件，返回行数
@@ -373,6 +422,31 @@ mod tests {
         c.memories.get_mut(&cid).unwrap().created_at = fresh_ts;
         assert_eq!(NtTrainExport::sft_lines_since(&c, fresh_ts).len(), 1);
         assert_eq!(NtTrainExport::think_lines_since(&c, fresh_ts).len(), 1);
+    }
+
+    #[test]
+    fn test_dpo_import_roundtrip_and_rejects() {
+        // import 骨架：dpo_row 落盘格式必须能解析回来；坏行必须拒并计数。
+        // 可证伪性：删掉 trim 检查（空格 prompt 放行），第二组断言必红。
+        let good = NtTrainExport::dpo_row("pay", "chosen正文甲乙丙丁", "rejected正文甲乙丙丁", "目标问题甲乙");
+        let row = NtTrainExport::parse_dpo_row(&good).expect("好行必须过");
+        assert_eq!(row.prompt, "目标问题甲乙");
+        assert_eq!(row.domain, "pay");
+        // 坏行：缺键／空串／空白串／非 JSON
+        let bads = vec![
+            "{\"prompt\":\"x\",\"chosen\":\"y\",\"rejected\":\"z\"}".to_string(),
+            "{\"prompt\":\"  \",\"chosen\":\"y\",\"rejected\":\"z\",\"domain\":\"d\"}".to_string(),
+            "{\"prompt\":\"x\",\"chosen\":\"\",\"rejected\":\"z\",\"domain\":\"d\"}".to_string(),
+            "not json at all".to_string(),
+        ];
+        for b in &bads {
+            assert!(NtTrainExport::parse_dpo_row(b).is_err(), "坏行必须拒：{b}");
+        }
+        let mut mixed = vec![good];
+        mixed.extend(bads);
+        let (ok, skipped) = NtTrainExport::parse_dpo_lines(&mixed);
+        assert_eq!(ok.len(), 1);
+        assert_eq!(skipped, 4);
     }
 
     #[test]
