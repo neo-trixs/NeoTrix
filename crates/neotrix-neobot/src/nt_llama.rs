@@ -297,10 +297,101 @@ pub fn scan_models() -> Vec<GgufModel> {
 pub fn select_best_model() -> Option<GgufModel> {
     if unvetted_allowed_from(std::env::var("NEOTRIX_ALLOW_UNVETTED").ok().as_deref()) {
         log::warn!("[llama] NEOTRIX_ALLOW_UNVETTED=1：质量否决已绕过，默认路由不受 verdict 约束");
-        return scan_models().into_iter().next();
+        let best = scan_models().into_iter().next();
+        log_selection(&best, &[], true);
+        return best;
     }
     let verdicts = load_quality_verdicts();
-    apply_quality_veto(scan_models(), &verdicts).into_iter().next()
+    let ranked = scan_models();
+    let vetoed: Vec<String> = {
+        let failed: std::collections::HashSet<&str> = verdicts
+            .iter()
+            .filter(|(_, v)| v == "FAIL")
+            .map(|(id, _)| id.as_str())
+            .collect();
+        ranked
+            .iter()
+            .filter(|m| failed.contains(m.name.as_str()))
+            .map(|m| m.name.clone())
+            .collect()
+    };
+    let best = apply_quality_veto(ranked, &verdicts).into_iter().next();
+    log_selection(&best, &vetoed, false);
+    best
+}
+
+/// 选择决策日志（Altitude：目标背后的目标是默认路由可审计）。
+///
+/// 追加式 JSONL（`models/selection_log.jsonl`，models 整目录 gitignored，
+/// 永不入库）；单文件超 1MiB 即轮转为 `.old`（单代）。I/O 全 fail-open：
+/// 记账失败不得影响选型。条目只含决策事实（模型名/体积/被否决名单/是否绕过），
+/// 无 prompt 无权重无密钥。
+pub fn selection_log_path() -> std::path::PathBuf {
+    if let Ok(dir) = std::env::var("NEOTRIX_SELECTION_LOG_DIR") {
+        return std::path::PathBuf::from(dir).join("selection_log.jsonl");
+    }
+    quality_gates_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR")))
+        .parent()
+        .map(|d| d.join("selection_log.jsonl"))
+        .unwrap_or_else(|| std::path::PathBuf::from("selection_log.jsonl"))
+}
+
+pub fn log_selection(best: &Option<GgufModel>, vetoed: &[String], bypass: bool) {
+    let _ = log_selection_inner(
+        &selection_log_path(),
+        best,
+        vetoed,
+        bypass,
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+}
+
+fn log_selection_inner(
+    path: &std::path::Path,
+    best: &Option<GgufModel>,
+    vetoed: &[String],
+    bypass: bool,
+    now_secs: u64,
+) -> std::io::Result<()> {
+    const MAX_BYTES: u64 = 1024 * 1024;
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.len() >= MAX_BYTES {
+            let old = path.with_extension("jsonl.old");
+            let _ = std::fs::remove_file(&old);
+            std::fs::rename(path, &old)?;
+        }
+    }
+    let mut line = format!(
+        "{{\"ts\":{now_secs},\"bypass\":{bypass}",
+    );
+    match best {
+        Some(m) => {
+            let _ = std::fmt::Write::write_fmt(
+                &mut line,
+                format_args!(
+                    ",\"best\":{{\"name\":\"{}\",\"size_gb\":{:.2}}}",
+                    m.name.replace('"', "'"),
+                    m.size_gb
+                ),
+            );
+        }
+        None => line.push_str(",\"best\":null"),
+    }
+    line.push_str(",\"vetoed\":[");
+    for (i, v) in vetoed.iter().enumerate() {
+        if i > 0 {
+            line.push(',');
+        }
+        let _ = std::fmt::Write::write_fmt(&mut line, format_args!("\"{}\"", v.replace('"', "'")));
+    }
+    line.push_str("]}\n");
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    f.write_all(line.as_bytes())?;
+    Ok(())
 }
 
 /// 逃生口纯判分（可单测，不碰进程 env）：恰为 "1" 才放行。
@@ -1088,6 +1179,56 @@ mod tests {
         );
         assert_eq!(explicit_gates_path(Some("  ")), None);
         assert_eq!(explicit_gates_path(None), None);
+    }
+
+    #[test]
+    fn selection_log_roundtrip_and_rotation() {
+        // 决策日志：两行可解析＋字段齐＋超 1MiB 轮转（单代 .old）。
+        let dir = std::env::temp_dir().join(format!("nt_sellog_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let p = dir.join("selection_log.jsonl");
+        let m = GgufModel {
+            path: std::path::PathBuf::from("qwen-9b"),
+            name: "qwen-9b".to_string(),
+            size_gb: 5.24,
+            param_count: None,
+        };
+        log_selection_inner(&p, &Some(m), &["bad-9b".to_string()], false, 1700000000).expect("写行");
+        log_selection_inner(&p, &None, &[], true, 1700000001).expect("写行");
+        let text = std::fs::read_to_string(&p).expect("回读");
+        eprintln!("SELLOG-TEXT[{text}]");
+        assert_eq!(text.lines().count(), 2);
+        for line in text.lines() {
+            let v: serde_json::Value = serde_json::from_str(line).expect("行必须是合法 JSON");
+            assert!(v.get("ts").is_some() && v.get("bypass").is_some() && v.get("vetoed").is_some());
+        }
+        let first: serde_json::Value = serde_json::from_str(&text.lines().next().unwrap()).expect("首行合法 JSON");
+        assert_eq!(first.get("best").and_then(|b| b.get("name")).and_then(|n| n.as_str()), Some("qwen-9b"));
+        let size_gb: f64 = first
+            .get("best")
+            .and_then(|b| b.get("size_gb"))
+            .and_then(|s| s.as_f64())
+            .unwrap_or(0.0);
+        assert!((size_gb - 5.24).abs() < 1e-9);
+        let second: serde_json::Value = serde_json::from_str(&text.lines().nth(1).unwrap()).expect("二行合法 JSON");
+        assert!(second.get("best").is_none() || second["best"].is_null());
+        assert!(second.get("bypass").and_then(|b| b.as_bool()).unwrap_or(false));
+        // 轮转：预填超限 → 下一次写轮转旧文件并重开。
+        std::fs::write(&p, vec![b'x'; 1024 * 1024 + 8]).expect("seed");
+        log_selection_inner(&p, &None, &[], false, 1).expect("轮转写");
+        assert!(p.with_extension("jsonl.old").exists(), "超限必须轮转");
+        assert!(std::fs::read_to_string(&p).expect("读新").lines().count() == 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn selection_log_path_default_name() {
+        // 默认路径文件名恒定（目录随 manifest 上溯；不断言目录本身，换机构建即变）。
+        assert_eq!(
+            selection_log_path().file_name().and_then(|s| s.to_str()),
+            Some("selection_log.jsonl")
+        );
     }
 
     #[test]
