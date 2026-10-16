@@ -6,13 +6,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::nt_error::NtBotError;
 
-/// 策略模式（执行/演练两档）.
+/// 策略模式（F2 全梯度，2026-10-16；D-UI-04 五档为终局，后端分期跟上）。
+///
+/// turn-loop 语义三元组（`executes` / `blocks` / `hold_reason` 是唯一真源，
+/// `nt_agent` 两门只调它们，不复述条件 —— 条件散两处即漂移）：
+/// - Manual：全 hold 等人工（headless 无审批人 ⇒ 首调用即 Block 停轮，不烧 hop）；
+/// - AcceptEdits：可逆（ReadOnly/Reversible）执行、不可逆 hold 等人工，deny 才停轮；
+/// - Auto：现 Enforce 原样（放行即执行，拒/问即停轮）；
+/// - Bypass：全执行、永不停轮（审计如实记原裁决 + `bypass=1`，不洗白）；
+/// - DryRun：影子（记行不执行，永不停轮；R9 计数器的测量位）；
+/// - Enforce：旧名（行为恒等于 Auto；配置文件/环境变量旧值零迁移）。
+/// Plan 无变体 —— turn-loop 尚无 plan 确认流，变体即“为按钮发明后端”；
+/// UI 五档照画，Plan 置灰并写原因（`grade_list` 末项，D-UI-04 同律）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum PolicyMode {
     #[default]
     Enforce,
     DryRun,
+    Manual,
+    AcceptEdits,
+    Auto,
+    Bypass,
 }
 
 impl PolicyMode {
@@ -20,8 +35,84 @@ impl PolicyMode {
         match self {
             Self::Enforce => "enforce",
             Self::DryRun => "dry_run",
+            Self::Manual => "manual",
+            Self::AcceptEdits => "accept_edits",
+            Self::Auto => "auto",
+            Self::Bypass => "bypass",
         }
     }
+
+    /// 与 `as_str` 互逆（环境变量/手工改配置的解析口；未知串即 None，不猜）。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "enforce" => Some(Self::Enforce),
+            "dry_run" => Some(Self::DryRun),
+            "manual" => Some(Self::Manual),
+            "accept_edits" => Some(Self::AcceptEdits),
+            "auto" => Some(Self::Auto),
+            "bypass" => Some(Self::Bypass),
+            _ => None,
+        }
+    }
+
+    /// 本调用是否真实执行（`asked` = 网关判 Ask；`reversible` = 可逆类）。
+    pub fn executes(self, allowed: bool, asked: bool, reversible: bool) -> bool {
+        let _ = asked;
+        match self {
+            Self::Bypass => true,
+            Self::Auto | Self::Enforce => allowed,
+            Self::AcceptEdits => allowed && reversible,
+            Self::Manual | Self::DryRun => false,
+        }
+    }
+
+    /// 本调用不执行时 turn 是否停（`will_execute` 即上式的返回值，回传防复算）。
+    pub fn blocks(self, allowed: bool, will_execute: bool) -> bool {
+        match self {
+            // Manual：首个 hold 即停（等人工；继续烧 hop 毫无意义）。
+            Self::Manual => !will_execute,
+            Self::AcceptEdits => !allowed,
+            // Auto/Enforce 沿旧行为：拒/问即停（问在 headless 无审批人 ⇒ 按拒停）。
+            Self::Auto | Self::Enforce => !allowed,
+            Self::Bypass | Self::DryRun => false,
+        }
+    }
+
+    /// hold 住的原因（Some 即“等人工”文案；None 即 dry-run/denied 原文案）。
+    pub fn hold_reason(self) -> Option<&'static str> {
+        match self {
+            Self::Manual => Some("manual-confirm"),
+            Self::AcceptEdits => Some("accept-edits: irreversible needs human accept"),
+            _ => None,
+        }
+    }
+
+    /// Bypass 越放行（policy 未放行但档位强制执行 ⇒ 审计行必须带 `bypass=1`，
+    /// 否则审计与 steps 对不上：审计写 Deny，steps 却有执行输出）。
+    pub fn bypassed(self, allowed: bool) -> bool {
+        self == Self::Bypass && !allowed
+    }
+
+    /// UI 五档位表（D-UI-04：全画出来，不可用的置灰写原因，不撒谎）。
+    /// 后端变体 6 个中的 5 个 + Plan（无变体，available=false）。
+    pub fn grade_list() -> Vec<PolicyGrade> {
+        vec![
+            PolicyGrade { id: "manual", label: "Manual（逐叫确认）", available: true, reason: "" },
+            PolicyGrade { id: "accept_edits", label: "AcceptEdits（可逆直行）", available: true, reason: "" },
+            PolicyGrade { id: "plan", label: "Plan（先审后干）", available: false, reason: "turn-loop 无 plan 确认流（F2 分期，流程先行）" },
+            PolicyGrade { id: "auto", label: "Auto（放行即干）", available: true, reason: "" },
+            PolicyGrade { id: "bypass", label: "Bypass（全放行，审计留痕）", available: true, reason: "" },
+        ]
+    }
+}
+
+/// 一档（`reason` 空即用；`snapshot_from` 原样投影，前端按此置灰）。
+#[derive(Debug, Clone)]
+pub struct PolicyGrade {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub available: bool,
+    pub reason: &'static str,
 }
 
 /// 本地引擎选择（可换引擎注册表本地版）.
@@ -134,13 +225,9 @@ impl NeobotConfig {
             }
         }
         if let Ok(mode) = std::env::var("NEOBOT_POLICY") {
-            cfg.policy_mode = match mode.trim() {
-                "dry_run" => PolicyMode::DryRun,
-                "enforce" => PolicyMode::Enforce,
-                other => {
-                    return Err(NtBotError::Invalid(format!("unknown NEOBOT_POLICY '{other}'")));
-                }
-            };
+            cfg.policy_mode = PolicyMode::parse(&mode).ok_or_else(|| {
+                NtBotError::Invalid(format!("unknown NEOBOT_POLICY '{}'", mode.trim()))
+            })?;
         }
         if let Ok(engine) = std::env::var("NEOBOT_ENGINE") {
             let trimmed = engine.trim();
@@ -241,5 +328,57 @@ mod tests {
         assert!(cfg.validate().is_err());
         cfg.write_budget = super::default_write_budget();
         assert!(cfg.validate().is_ok());
+    }
+
+    /// F2 梯度真值表（全组合；改语义先改这里，门只消费不复述）。
+    #[test]
+    fn grade_truth_table() {
+        use super::PolicyMode as M;
+        // executes(allowed, asked, reversible).
+        for m in [M::Auto, M::Enforce] {
+            assert!(m.executes(true, false, true), "{m:?} 放行即执行");
+            assert!(m.executes(true, false, false), "{m:?} 不看可逆");
+            assert!(!m.executes(false, true, true), "{m:?} 问即不执行");
+            assert!(!m.executes(false, false, true), "{m:?} 拒即不执行");
+        }
+        assert!(!M::Manual.executes(true, false, true), "Manual 全 hold");
+        assert!(!M::DryRun.executes(true, false, true), "DryRun 影子");
+        assert!(M::AcceptEdits.executes(true, false, true), "可逆直行");
+        assert!(!M::AcceptEdits.executes(true, false, false), "不可逆 hold");
+        assert!(!M::AcceptEdits.executes(false, false, true), "拒仍拒");
+        assert!(M::Bypass.executes(false, false, false), "Bypass 全执行");
+        assert!(M::Bypass.executes(false, true, false), "Bypass 连问也执行");
+        // bypassed：只有 Bypass + 未放行才打标（放行走正常执行，不打标）。
+        assert!(M::Bypass.bypassed(false));
+        assert!(!M::Bypass.bypassed(true));
+        assert!(!M::Auto.bypassed(false));
+        // blocks(allowed, will_execute).
+        assert!(M::Manual.blocks(true, false), "Manual 首 hold 即停");
+        assert!(M::Auto.blocks(false, false), "Auto 拒停");
+        assert!(M::Auto.blocks(false, true), "不可能态也停（防复算漂移)");
+        assert!(!M::Auto.blocks(true, true), "Auto 放行不停");
+        assert!(M::AcceptEdits.blocks(false, false), "AcceptEdits 拒停");
+        assert!(!M::AcceptEdits.blocks(true, false), "AcceptEdits hold 不停");
+        assert!(!M::Bypass.blocks(false, true), "Bypass 永不停");
+        assert!(!M::DryRun.blocks(false, false), "DryRun 沿旧行为不停");
+        // hold_reason：只有等人工的两档有。
+        assert_eq!(M::Manual.hold_reason(), Some("manual-confirm"));
+        assert!(M::AcceptEdits.hold_reason().is_some());
+        assert_eq!(M::Auto.hold_reason(), None);
+        assert_eq!(M::Bypass.hold_reason(), None);
+        assert_eq!(M::DryRun.hold_reason(), None);
+        // parse/as_str 互逆；未知串不猜。
+        for m in [M::Enforce, M::DryRun, M::Manual, M::AcceptEdits, M::Auto, M::Bypass] {
+            assert_eq!(M::parse(m.as_str()), Some(m), "{m:?} 往返");
+        }
+        assert_eq!(M::parse("plan"), None, "Plan 无变体，不猜");
+        assert_eq!(M::parse("ENFORCE"), None, "大小写不猜");
+        // 五档表：5 项，恰 1 灰（Plan），灰项带原因。
+        let grades = M::grade_list();
+        assert_eq!(grades.len(), 5);
+        let gray: Vec<_> = grades.iter().filter(|g| !g.available).collect();
+        assert_eq!(gray.len(), 1);
+        assert_eq!(gray[0].id, "plan");
+        assert!(!gray[0].reason.is_empty(), "置灰必须写原因");
     }
 }

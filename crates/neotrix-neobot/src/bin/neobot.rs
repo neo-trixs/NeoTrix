@@ -1333,10 +1333,7 @@ fn cmd_doctor() -> Result<(), NtBotError> {
     println!(
         "neobot doctor ok: data={} policy={} engine={} tasks={} recovered={} claims_swept={} control={} routines={}",
         cfg.data_dir.to_string_lossy(),
-        match cfg.policy_mode {
-            PolicyMode::Enforce => "enforce",
-            PolicyMode::DryRun => "dry_run",
-        },
+        cfg.policy_mode.as_str(),
         engine_info,
         tasks.len(),
         recovered,

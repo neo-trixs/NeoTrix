@@ -1148,16 +1148,35 @@ fn run_loop(
                     AuditDecision::Deny
                 },
                 rule.clone(),
-                &format!("task={task_id} intent={intent}"),
+                &format!(
+                    "task={task_id} intent={intent}{bypass}",
+                    bypass = if config.policy_mode.bypassed(allowed) {
+                        " bypass=1"
+                    } else {
+                        ""
+                    },
+                ),
             );
             store.record_audit(&pre_event)?;
-            // ── 影子层（Vibe-Trading 式按可逆性分流）**只测不施** ──
+            // ── 影子层（Vibe-Trading 式按可逆性分流）──
             //
-            // `will_execute` 是原 `if` 条件的**原样提取**，不改短路顺序、不改
-            // 分支归属；提出来只为让下面能如实区分「测了耗时」与「压根没跑」
+            // F2 注：可逆类不再纯影子 —— AcceptEdits 档拿它当执行门
+            // （可逆直行/不可逆 hold）。影子记账（耗时/超时策略）语义不变，
+            // 只是 `rev_class` 的计算点上移（门也要读，复用同一份）。
+            //
+            // `will_execute` 是门条件的**唯一计算点**（`PolicyMode::executes`
+            // 真值表见 `nt_config`；此处不复述条件，防两处漂移）。提出来只为
+            // 让下面能如实区分「测了耗时」与「压根没跑」
             // （被拒/dry-run 的 elapsed 若记 0，会把一次**没执行**混进耗时分布）。
-            let will_execute =
-                allowed && config.policy_mode == crate::nt_config::PolicyMode::Enforce;
+            // F2 全梯度：可逆类提前算（`executes` 要它；纯 match 无副作用，
+            // 下面的影子记账复用同一份，不重复算）。
+            let rev_class = reversibility_of(&call.name);
+            let asked = matches!(decision, PolicyDecision::Ask { .. });
+            let reversible = matches!(
+                rev_class,
+                NeobotReversibility::ReadOnly | NeobotReversibility::Reversible
+            );
+            let will_execute = config.policy_mode.executes(allowed, asked, reversible);
             // T7 P0-5 同调用去重：同轮同名同参第二次起跳过执行，复用上次输出。
             // 键用 `{:?}` 而非 `as_str` —— `Plugin("bash")` 与 `Bash` 的 as_str
             // 都是 "bash"，误判即把插件调用当成内建复用（错路）。
@@ -1172,7 +1191,6 @@ fn run_loop(
             } else {
                 seen_calls.get(&dup_key).cloned()
             };
-            let rev_class = reversibility_of(&call.name);
             let rev_timeout_ms = enforced_timeout_ms(&call.name);
             let rev_started = std::time::Instant::now();
             // dry-run: 记录但不执行. 执行错误转失败结果 (模型可见, 可换路),
@@ -1266,11 +1284,19 @@ fn run_loop(
                 // ⑦ Ask：headless 无审批人 ⇒ 按拒处理（审计 rule 透出 ask- 前缀保真）。
                 // 文案避开 antibody 失败词（error/denied/refused…）：这不是失败，
                 // 是"没干"，进了失败分类即污染认领簿。
+                // F2：放行但被档位 hold 住（Manual 全 hold / AcceptEdits 不可逆 hold）
+                // 文案也是 awaiting（等人工），不是 dry-run —— dry-run 是影子测量，
+                // hold 是等确认，两件不同的事实。
                 let output = match &decision {
                     PolicyDecision::Ask { rule, .. } => format!(
                         "(awaiting approval: {rule}; no approver in this run, continued without executing)"
                     ),
-                    _ if allowed => "(dry-run: not executed)".to_owned(),
+                    _ if allowed => match config.policy_mode.hold_reason() {
+                        Some(reason) => format!(
+                            "(awaiting approval: {reason}; no approver in this run, continued without executing)"
+                        ),
+                        None => "(dry-run: not executed)".to_owned(),
+                    },
                     _ => "(denied)".to_owned(),
                 };
                 ToolOutcome::from(ToolResult { ok: false, output, truncated: false })
@@ -1419,7 +1445,9 @@ fn run_loop(
                     }
                 }
             }
-            if !allowed && config.policy_mode == PolicyMode::Enforce {
+            // F2 全梯度停轮（真值表见 `PolicyMode::blocks`；Enforce/Auto 沿旧行为
+            // `!allowed` 即停，DryRun/Bypass 永不停，Manual 首 hold 即停）。
+            if config.policy_mode.blocks(allowed, will_execute) {
                 current = TurnStatus::Blocked;
                 break;
             }
@@ -7389,5 +7417,167 @@ done
             rm_row.output
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// F2 三档 loop 级行为（门自证会失败：新档不断言真值表，而断言真实 turn）。
+    /// - Manual：放行的读调用也 hold（manual-confirm 文案）+ 首 hold 即停轮；
+    /// - AcceptEdits：放行的读调用真实执行（读到文件内容）+ 不停轮；
+    /// - Bypass：`deny tool:bash` 的调用照样执行（echo 输出落 steps）+ 不停轮；
+    /// - 对照 Enforce：同一拒调用文案 "(denied)" + 停轮（旧行为锁死）。
+    #[test]
+    fn grade_loop_effects_manual_accept_bypass() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use super::{NeobotConfig, NeobotStore};
+        struct OneCallEngine {
+            calls: Arc<AtomicUsize>,
+            call: crate::nt_types::ToolCall,
+        }
+        impl crate::nt_engine::EngineAdapter for OneCallEngine {
+            fn engine_id(&self) -> &str {
+                "one-call-engine"
+            }
+            fn probe(&self) -> Result<String, crate::NtBotError> {
+                Ok("one-call-engine".to_owned())
+            }
+            fn run_turn(
+                &self,
+                _prompt: &str,
+                _inbox: &[String],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![self.call.clone()],
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+            fn run_turn_with_history(
+                &self,
+                _prompt: &str,
+                _history: &[crate::nt_types::TranscriptItem],
+            ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Ok(crate::nt_engine::EngineTurn {
+                    assistant_text: String::new(),
+                    status: crate::nt_types::TurnStatus::Continue,
+                    tool_calls: vec![self.call.clone()],
+                    usage: None,
+                    side_effects: Vec::new(),
+                })
+            }
+        }
+        fn cfg_for(
+            dir: &std::path::Path,
+            mode: crate::nt_config::PolicyMode,
+            extra_deny: Vec<String>,
+        ) -> NeobotConfig {
+            let c = NeobotConfig {
+                dsh_api_url: String::new(),
+                data_dir: dir.to_owned(),
+                workspace_dir: dir.join("workspace"),
+                policy_mode: mode,
+                human_has_control: false,
+                max_steps: 4,
+                engine: crate::nt_config::EngineKind::Echo,
+                computer_allow: Vec::new(),
+                computer_hosts: Vec::new(),
+                extra_deny,
+                write_budget: crate::nt_config::default_write_budget(),
+            };
+            c.validate().expect("validate");
+            c
+        }
+        fn run_one(
+            tag: &str,
+            mode: crate::nt_config::PolicyMode,
+            call: crate::nt_types::ToolCall,
+            extra_deny: Vec<String>,
+            seed_file: Option<(&str, &str)>,
+        ) -> (crate::nt_types::TurnStatus, String) {
+            let dir = crate::nt_testutil::temp_dir(tag);
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
+            if let Some((name, body)) = seed_file {
+                std::fs::write(dir.join("workspace").join(name), body).expect("seed");
+            }
+            let config = cfg_for(&dir, mode, extra_deny);
+            let store = NeobotStore::open(":memory:").expect("open");
+            let engine = OneCallEngine { calls: Arc::new(AtomicUsize::new(0)), call };
+            let tool_name = engine.call.name.as_str().to_owned();
+            let ctx = super::RunContext {
+                store: &store,
+                config: &config,
+                engine: &engine,
+                actor: crate::nt_policy::Actor::Person,
+                actor_name: "me",
+                title: tag,
+                user_text: "go",
+                convo_id: None,
+                hop_timeout_secs: None,
+            };
+            let status =
+                super::run_local_turn_cancellable(&ctx, None, None, None).expect("run");
+            let tasks = store.list_tasks(1).expect("tasks");
+            let steps = store.list_steps(&tasks[0].id).expect("steps");
+            let row = steps.iter().find(|r| r.tool == tool_name).expect("工具行");
+            let out = row.output.clone();
+            let _ = std::fs::remove_dir_all(&dir);
+            (status, out)
+        }
+        let read_call = || crate::nt_types::ToolCall {
+            id: "r1".to_owned(),
+            name: crate::nt_types::ToolName::ReadFile,
+            args: serde_json::json!({"path": "hello.txt"}),
+        };
+        let bash_call = || crate::nt_types::ToolCall {
+            id: "b1".to_owned(),
+            name: crate::nt_types::ToolName::Bash,
+            args: serde_json::json!({"command": "echo f2-probe"}),
+        };
+        // Manual：放行的读也 hold。
+        let (st, out) = run_one(
+            "grade-manual",
+            crate::nt_config::PolicyMode::Manual,
+            read_call(),
+            Vec::new(),
+            Some(("hello.txt", "MANUAL-SEED")),
+        );
+        assert_eq!(st, crate::nt_types::TurnStatus::Blocked, "Manual 首 hold 即停");
+        assert!(out.contains("manual-confirm"), "Manual 文案等人工：{out}");
+        assert!(!out.contains("MANUAL-SEED"), "Manual 不得读到内容：{out}");
+        // AcceptEdits：放行的读真实执行。
+        let (st, out) = run_one(
+            "grade-accept",
+            crate::nt_config::PolicyMode::AcceptEdits,
+            read_call(),
+            Vec::new(),
+            Some(("hello.txt", "ACCEPT-SEED")),
+        );
+        assert_ne!(st, crate::nt_types::TurnStatus::Blocked, "AcceptEdits 放行不停");
+        assert!(out.contains("ACCEPT-SEED"), "AcceptEdits 读到真实内容：{out}");
+        // Bypass：拒调用照执行（echo 无害，输出即执行证据）。
+        let (st, out) = run_one(
+            "grade-bypass",
+            crate::nt_config::PolicyMode::Bypass,
+            bash_call(),
+            vec!["deny tool:bash".to_owned()],
+            None,
+        );
+        assert_ne!(st, crate::nt_types::TurnStatus::Blocked, "Bypass 永不停轮");
+        assert!(out.contains("f2-probe"), "Bypass 真实执行拒调用：{out}");
+        assert!(!out.contains("(denied)"), "Bypass 无 denied 文案：{out}");
+        // 对照 Enforce：同一拒调用拒绝 + 停轮（旧行为锁死）。
+        let (st, out) = run_one(
+            "grade-enforce",
+            crate::nt_config::PolicyMode::Enforce,
+            bash_call(),
+            vec!["deny tool:bash".to_owned()],
+            None,
+        );
+        assert_eq!(st, crate::nt_types::TurnStatus::Blocked, "Enforce 拒即停（旧行为）");
+        assert!(out.contains("(denied)"), "Enforce 拒文案：{out}");
     }
 }

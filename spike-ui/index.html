@@ -321,8 +321,21 @@ async function loadSettings() {
   const snap = await invoke("settings_snapshot");
   const box = $("settings-box"); box.replaceChildren();
   for (const [k, v] of Object.entries(snap)) {
-    if (k === "providers") continue;
+    if (k === "providers" || k === "policy_grades") continue;
     box.appendChild(el("p", k + ": " + JSON.stringify(v)));
+  }
+  // F2 五档（D-UI-04：全画出来，不可用的置灰写原因，不撒谎）。
+  const grades = el("div", "权限梯度："); box.appendChild(grades);
+  for (const g of snap.policy_grades || []) {
+    const row = document.createElement("div"); row.className = "row";
+    const tag = el("span", (g.available ? "● " : "○ ") + g.label);
+    if (!g.available) { tag.style.opacity = "0.45"; tag.title = g.reason; }
+    row.appendChild(tag);
+    if (!g.available) row.appendChild(el("span", "（" + g.reason + "）"));
+    if (g.id === snap.policy_mode) row.appendChild(el("span", " ← 当前"));
+    // 旧名 enforce 行为恒等于 auto（F2 别名，零迁移）；快照原样出旧名，此处只做显示归位。
+    if (snap.policy_mode === "enforce" && g.id === "auto") row.appendChild(el("span", " ← 当前（enforce 别名）"));
+    box.appendChild(row);
   }
   const pb = $("providers-box"); pb.replaceChildren();
   for (const p of snap.providers || []) {

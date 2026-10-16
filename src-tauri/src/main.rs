@@ -197,6 +197,14 @@ fn snapshot_from(
 ) -> serde_json::Value {
     serde_json::json!({
         "policy_mode": cfg.policy_mode.as_str(),
+        // F2 五档位表（D-UI-04：全画出来，Plan 置灰写原因；键集固定，见形状门）。
+        "policy_grades": neotrix_neobot::nt_config::PolicyMode::grade_list()
+            .iter()
+            .map(|g| serde_json::json!({
+                "id": g.id, "label": g.label,
+                "available": g.available, "reason": g.reason,
+            }))
+            .collect::<Vec<_>>(),
         "human_has_control": cfg.human_has_control,
         "max_steps": cfg.max_steps,
         "engine": format!("{:?}", cfg.engine),
@@ -857,6 +865,7 @@ mod tests {
                 "extra_deny",
                 "human_has_control",
                 "max_steps",
+                "policy_grades",
                 "policy_mode",
                 "providers",
                 "write_budget",
