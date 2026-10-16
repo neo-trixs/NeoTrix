@@ -32,6 +32,20 @@ pub struct CrossSessionMemory {
     use_kb: bool,
 }
 
+/// 使用加固有效期（ai-memory access-reinforcement＋mem0 生产式熔炼，己方表述）：
+///
+/// 有效期 ＝ last_accessed ＋ 单位×ln(1＋min(access,255))。零访问行为不变
+/// （ln1＝0）；255 钳与 pruner 的 `MAX_BOOSTED_ACCESS` 同源（防无界增长）。
+/// 节流/breadth 不在此处：批驱逐无运行时事件流，单机无多身份维度——缺的不是
+/// 公式，是事件与身份，记 intake 不强加（见 ABSORPTION-GAPFILL 缺口表）。
+const REINFORCE_UNIT_MICROS: u64 = 3_600_000_000; // 1h
+
+pub fn reinforced_last_accessed(last_accessed: u64, access_count: u64) -> u64 {
+    let capped = access_count.min(255);
+    last_accessed
+        .saturating_add((REINFORCE_UNIT_MICROS as f64 * (1.0 + capped as f64).ln()) as u64)
+}
+
 impl CrossSessionMemory {
     pub fn new(storage_path: PathBuf) -> Self {
         CrossSessionMemory {
@@ -159,9 +173,19 @@ impl CrossSessionMemory {
         if self.store.len() <= self.max_entries {
             return;
         }
+        // 使用加固排序（ai-memory/mem0 熔炼）：高频条目以有效期参排，
+        // 而非裸 last_accessed —— 常用但稍久的条目不再被从未用的新条目挤掉。
         let entries: Vec<String> = self.store.keys().cloned().collect();
         let mut sorted: Vec<(String, u64, u64)> = entries.iter()
-            .filter_map(|k| self.store.get(k).map(|e| (k.clone(), e.last_accessed, e.created_at)))
+            .filter_map(|k| {
+                self.store.get(k).map(|e| {
+                    (
+                        k.clone(),
+                        reinforced_last_accessed(e.last_accessed, e.access_count),
+                        e.created_at,
+                    )
+                })
+            })
             .collect();
         sorted.sort_by(|(_, la, ca): &(_, u64, u64), (_, lb, cb): &(_, u64, u64)| {
             match la.cmp(lb) {
@@ -336,6 +360,37 @@ mod tests {
         let parts: Vec<&str> = key.split('_').collect();
         assert_eq!(parts.len(), 2);
         let _: u64 = parts[1].parse().expect("timestamp should be numeric");
+    }
+
+    #[test]
+    fn reinforced_retention_math() {
+        // 零访问恒等；255 钳；单调。
+        assert_eq!(reinforced_last_accessed(1000, 0), 1000);
+        assert_eq!(
+            reinforced_last_accessed(1000, 255),
+            reinforced_last_accessed(1000, 1_000_000)
+        );
+        assert!(reinforced_last_accessed(1000, 10) > reinforced_last_accessed(1000, 1));
+    }
+
+    #[test]
+    fn frequently_recalled_old_entry_survives() {
+        // 高频旧条目（access 加固小时级）挤掉未用新条目，而非被挤掉。
+        let path = temp_path();
+        let mut mem = CrossSessionMemory::new(path.clone());
+        mem.max_entries = 3;
+        mem.remember("old-hot", "v", MemoryCategory::Principle);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        mem.remember("b", "v", MemoryCategory::Principle);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        mem.remember("c", "v", MemoryCategory::Principle);
+        mem.recall("old-hot");
+        mem.recall("old-hot");
+        mem.remember("d", "v", MemoryCategory::Principle);
+        assert_eq!(mem.len(), 3);
+        assert!(mem.recall("old-hot").is_some(), "高频旧条目应存活");
+        assert!(mem.recall("b").is_none(), "未用条目应被挤掉");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
