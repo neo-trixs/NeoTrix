@@ -11,8 +11,9 @@ use super::stream_buffer::ConsciousnessStream;
 use super::volition::{ActionCandidate, VolitionEngine};
 use crate::l5_cognition::vsa_tag::{VsaOrigin, VsaSelfCategory, VsaTagged};
 use crate::l4_emotion::nt_feel::affective_interface::{
-    AffectiveInterface, UserAffectSnapshot, UserEmotion,
+    AffectEvidence, AffectiveInterface, UserAffectSnapshot, UserEmotion,
 };
+use neotrix_types::core::self_model::Destiny;
 use crate::l5_cognition::l1_facade::emotion_state::{EmotionDimension, EmotionEngine, EmotionReport};
 use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase;
 
@@ -70,6 +71,13 @@ pub struct ConsciousnessRuntime {
     /// 人类情感交互界面 — 感知用户情绪/关系阶段/共情策略, 供数字人前端消费;
     /// 由 Second Brain 经 KB 持久化跨 session 恢复。
     pub affective: AffectiveInterface,
+    /// 最近一次情感观测的置信度/证据等级/命格（P2 链条在意识核心的落点）：
+    /// `observe_user_affect` 只做记录，不改变既有 OCC 映射数值（零行为变更）——
+    /// 意识体从此“记得上一次情感判断有多可信、出自何种证据、行于何种命格”，
+    /// 供后续门（如低置信抑制/命格审计）消费；此前三字段产出即丢。
+    pub last_affect_confidence: f64,
+    pub last_affect_evidence: Option<AffectEvidence>,
+    pub last_affect_destiny: Option<Destiny>,
     /// 知识库句柄 — 意识核心主动查询记忆/知识，而非仅被动接收共振字符串。
     pub kb: Option<std::sync::Arc<KnowledgeBase>>,
     /// 最近一次 tick 从 KB 注入的意识条目 (title, score)。
@@ -158,6 +166,9 @@ impl ConsciousnessRuntime {
             critic: InnerCritic::new(),
             emotion_engine: EmotionEngine::default(),
             affective: AffectiveInterface::new(),
+            last_affect_confidence: 0.0,
+            last_affect_evidence: None,
+            last_affect_destiny: None,
             kb: None,
             last_kb_injections: Vec::new(),
             last_bubble_bill: None,
@@ -420,6 +431,10 @@ impl ConsciousnessRuntime {
     /// 意识影响: 将用户情感快照经 OCC 事件评估映射为自身六维情绪变化 —
     /// 用户情绪经由意识核心转化为代理自己的情绪基调, 使代理"感受"到对话对象。
     pub fn observe_user_affect(&mut self, affect: &UserAffectSnapshot) {
+        // P2 落点记录：置信度/证据/命格进运行时自省面（不参与下述 OCC 映射数值）。
+        self.last_affect_confidence = affect.confidence.clamp(0.0, 1.0);
+        self.last_affect_evidence = Some(affect.evidence);
+        self.last_affect_destiny = affect.destiny;
         let novelty = affect.arousal;
         let goal_conduciveness = affect.valence;
         let coping = affect.dominance;
@@ -883,6 +898,27 @@ mod tests {
         let report2 = cr.emotion_engine.report();
         assert!(report2.joy > 0.5);
         assert_eq!(cr.affective().user.history.len(), 0);
+    }
+
+    #[test]
+    fn test_affect_confidence_evidence_destiny_recorded() {
+        use crate::l4_emotion::nt_feel::affective_interface::{AffectEvidence, UserAffectModel};
+        use neotrix_types::core::self_model::Destiny;
+        // 新 runtime 三字段为零值（未观测即无断言）。
+        let mut cr = ConsciousnessRuntime::new();
+        assert_eq!(cr.last_affect_confidence, 0.0);
+        assert_eq!(cr.last_affect_evidence, None);
+        assert_eq!(cr.last_affect_destiny, None);
+        // 端到端：识别→快照→运行时记录（不断言旧 OCC 映射数值，只断言新记录面）。
+        let mut model = UserAffectModel::default();
+        model.set_destiny(Destiny::CrystalGuardian);
+        let snap = model.detect_from_text("我很难过，真的很难受", None);
+        assert_eq!(snap.evidence, AffectEvidence::Lexicon);
+        assert!(snap.confidence > 0.0);
+        cr.observe_user_affect(&snap);
+        assert!((cr.last_affect_confidence - snap.confidence).abs() < 1e-12);
+        assert_eq!(cr.last_affect_evidence, Some(AffectEvidence::Lexicon));
+        assert_eq!(cr.last_affect_destiny, Some(Destiny::CrystalGuardian));
     }
 
     #[test]
