@@ -148,7 +148,11 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | F2-batch1 | `fedfa390f` 语义色键映射结构色（`bucketize`＋`Semantic` 七桶；success/error/warning/diff/syntax 留后批） | crate 380 绿 | 偷映射后批键红 |
 | W3-B2b | `046681c39` exec 门装配（`gate_exec`＋`resolve_exec_preset`＋`exec_gate_check`；cmd_exec 注入 cfg/preset；端到端单测：deny 拦在 spawn 前／放行才报启动错） | bin 46 绿 | 拆门调用红（探针已还原） |
 | W3-B3 | `54cc1813c` exec 门＋glob 尾部星号律＋TUI doom 接线（`DoomWatch`＋`tool_key`；事件循环观测；端到端单测：同键 3 次触发／换标题重置） | bin 46 绿 | 去地基红＋空节恒写红（双探针已还原） |
-| D10 | SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
+| W3-B5 | `4db494526` sessions 列表接线（`SessionRow`＋`sort_newest_first`；RFC3339→u64 `parse_ts`，失败置 0） | bin 46 绿 | 字段错配红（workspace/model/last_active 型错，修映射后绿） |
+| W3-B9 | `4db494526` 会话级 always 审批浮层（`NtTuiHuman.approved` 跨轮记忆＋`filter_approved` 纯函数；Task 描述组装标"未来面"不硬造） | dialogue_tui 31 绿（含 `filter_approved` 单测） | —（纯加法，无删线探针；删过滤即单测红由断言保证） |
+| W3-B12 | 计量渲染已在位（`meter` 全链＋`meter_lines` 三档＋`observe_chunk` 接线；本轮零代码，只验不断言外事） | tui_app 计量系单测在位 | —（免实现） |
+| W3-B13 | `7df590d47`＋`7e57f0a45` Kitty 协议编码（`kitty_header/chunk`＋手写 base64，RFC4648 向量）＋文本回退卡（`image_meta/text_fallback_card`）；TUI 预览卡渲染待 TTY 矩阵 | rules 390＋3 doctest 绿 | doctest 缺 import 红→补后绿 |
+| D10 | `f0c81ee9b` SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
 
 ### D10 裁决行（读码笔记，2026-10-16 实取）
 
