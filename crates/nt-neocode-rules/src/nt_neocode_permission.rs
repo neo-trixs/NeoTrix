@@ -516,6 +516,18 @@ pub fn gate_exec_auto(
     }
 }
 
+/// 交互式 ask 应答判定（P0-2：可交互 TTY 下 `NeedsApproval` 的当面裁决）。
+///
+/// 纯字符判定：`y`／`yes`（大小写不敏感，前后空白容忍）→ 放行一次；
+/// 其余一切（含空行）→ 拒绝。默认拒绝即 fail-closed；
+/// EOF 缺席由调用方按拒绝处理（`Option` 层，不进本函数）。
+pub fn decide_ask_answer(line: &str) -> bool {
+    matches!(
+        line.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    )
+}
+
 /// run 门判定（W3-B14：与 `gate_exec` 同合成序，tool 名换 `Run`）。
 ///
 /// run 委派整轮 agent 会话（含写操作）⇒ 地基同为 `Risk::Execute`。
@@ -986,5 +998,20 @@ mod tests {
         );
         let cfg = cfg_with(&[], &[], &[]);
         assert_eq!(gate_run(&cfg, Preset::Standard, "auto"), Ok(()));
+    }
+
+    #[test]
+    fn decide_ask_answer_yes_means_once() {
+        // ★ P0-2：仅 y/yes 放行一次（改默认放行即红；加词即红）。
+        for yes in ["y", "Y", "yes", "YES", "  y  ", "Yes"] {
+            assert!(decide_ask_answer(yes), "{yes:?}");
+        }
+        for no in ["", "n", "no", "N", "yess", "yy", "1", "批准", "是"] {
+            assert!(!decide_ask_answer(no), "{no:?}");
+        }
+        // ★ 近 miss 全拒（变异探针：allow 集加词即红——本表即探针网）。
+        for near in ["yeah", "yep", "yes!", "y/n", "aye", "ok"] {
+            assert!(!decide_ask_answer(near), "{near:?}");
+        }
     }
 }

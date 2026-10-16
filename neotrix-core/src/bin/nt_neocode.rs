@@ -828,6 +828,27 @@ fn resolve_exec_preset(
     }
 }
 
+/// P0-2：可交互 TTY 下 ask 当面问（stdin 行式 y/N，allow-once＋note；
+/// 非 TTY 沿旧路按拒，CX-X2 不变）。`tty` 与读行皆注入供单测
+/// （生产传真 stdin/stdout 双 TTY＋真 stdin 读行）。
+fn ask_interactive_allow_with(
+    tool: &str,
+    tty: bool,
+    read_line: &mut dyn FnMut() -> Option<String>,
+) -> bool {
+    if !tty {
+        return false;
+    }
+    println!("neocode: {tool} 需要审批（[rules] ask 表命中）：批准执行一次？[y/N]");
+    matches!(read_line(), Some(line) if nt_neocode_rules::decide_ask_answer(&line))
+}
+
+/// 生产读行（一行；错即缺席按拒）。
+fn read_stdin_line() -> Option<String> {
+    use std::io::BufRead;
+    std::io::stdin().lock().lines().next().and_then(|r| r.ok())
+}
+
 /// exec 门检查（spawn 前最后一道；纯判定＋可操作错误）。
 fn exec_gate_check(
     cfg: &NeocodeConfigFile,
@@ -856,19 +877,29 @@ fn exec_gate_check(
         }
         return Ok(preset);
     }
-    nt_neocode_rules::gate_exec(cfg, preset, backend).map_err(|r| match r {
-        ExecRefusal::DeniedByRule => anyhow!(
+    match nt_neocode_rules::gate_exec(cfg, preset, backend) {
+        Ok(()) => Ok(preset),
+        Err(ExecRefusal::DeniedByRule) => Err(anyhow!(
             "exec 被规则拒绝（tool=Exec）：检查 neocode.toml [rules] deny 表"
-        ),
-        ExecRefusal::NeedsApproval => anyhow!(
-            "exec 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
-        ),
-        ExecRefusal::BlockedByPreset => anyhow!(
+        )),
+        Err(ExecRefusal::BlockedByPreset) => Err(anyhow!(
             "当前预设 {} 禁止执行（Plan 只读）：切回 standard 或显式放行旗",
             preset.key()
-        ),
-    })?;
-    Ok(preset)
+        )),
+        Err(ExecRefusal::NeedsApproval) => {
+            // P0-2：可交互 TTY 当面问一次（放行必须打 note，不打即静默提权）；
+            // 非 TTY 沿旧路按拒（CX-X2）。
+            let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+            if ask_interactive_allow_with("Exec", tty, &mut read_stdin_line) {
+                println!("  note         交互批准：规则 ask 当面放行一次（tool=Exec；仅本调用）");
+                Ok(preset)
+            } else {
+                Err(anyhow!(
+                    "exec 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
+                ))
+            }
+        }
+    }
 }
 
 /// W3-B14：run 门装配（与 `exec_gate_check` 同构；run 无双轴旗，preset 只取 cfg）。
@@ -878,19 +909,28 @@ fn run_gate_check(
     backend: &str,
 ) -> Result<Preset> {
     let preset = resolve_exec_preset(None, None, cfg_preset)?;
-    nt_neocode_rules::gate_run(cfg, preset, backend).map_err(|r| match r {
-        ExecRefusal::DeniedByRule => anyhow!(
+    match nt_neocode_rules::gate_run(cfg, preset, backend) {
+        Ok(()) => Ok(preset),
+        Err(ExecRefusal::DeniedByRule) => Err(anyhow!(
             "run 被规则拒绝（tool=Run）：检查 neocode.toml [rules] deny 表"
-        ),
-        ExecRefusal::NeedsApproval => anyhow!(
-            "run 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
-        ),
-        ExecRefusal::BlockedByPreset => anyhow!(
+        )),
+        Err(ExecRefusal::BlockedByPreset) => Err(anyhow!(
             "当前预设 {} 禁止整轮运行（Plan 只读）：切回 standard",
             preset.key()
-        ),
-    })?;
-    Ok(preset)
+        )),
+        Err(ExecRefusal::NeedsApproval) => {
+            // P0-2：与 exec 同构（当面问一次＋note；非 TTY 按拒）。
+            let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+            if ask_interactive_allow_with("Run", tty, &mut read_stdin_line) {
+                println!("  note         交互批准：规则 ask 当面放行一次（tool=Run；仅本调用）");
+                Ok(preset)
+            } else {
+                Err(anyhow!(
+                    "run 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
+                ))
+            }
+        }
+    }
 }
 
 /// 单次非交互执行（CI/脚本用）。
@@ -2908,6 +2948,22 @@ mod tests {
             run_gate_check(&cfg, None, "auto").expect("ok"),
             Preset::Standard
         );
+    }
+
+    #[test]
+    fn ask_interactive_allow_matrix() {
+        // ★ P0-2 接线证明：非 TTY 恒拒（读行再肯定也拒；变异探针：去 tty 门即红）；
+        // TTY 下 y 放行一次、其余拒、EOF 缺席拒（变异探针：默认放行即红）。
+        fn ans(s: Option<&str>) -> impl FnMut() -> Option<String> {
+            let v = s.map(str::to_string);
+            move || v.clone()
+        }
+        assert!(!ask_interactive_allow_with("Exec", false, &mut ans(Some("y"))));
+        assert!(ask_interactive_allow_with("Exec", true, &mut ans(Some("y"))));
+        assert!(ask_interactive_allow_with("Exec", true, &mut ans(Some("YES"))));
+        assert!(!ask_interactive_allow_with("Exec", true, &mut ans(Some("n"))));
+        assert!(!ask_interactive_allow_with("Exec", true, &mut ans(Some(""))));
+        assert!(!ask_interactive_allow_with("Run", true, &mut ans(None)));
     }
 
     // ── P-OSC11：背景探测 I/O（查询＋COLORFGBG 回退＋认输） ──
