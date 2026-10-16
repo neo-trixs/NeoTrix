@@ -1,0 +1,35 @@
+{
+ "hay_tokens": 97358,
+ "n_seg": 3100,
+ "qs": [
+  {
+   "q": "Below is a registry log. List ALL eight dispatch codes as `K",
+   "answer": "QUORBLE 52185\nFLINTEX 59186\nVOMBRAL 58434\nZENTHIC 56720\nPLOCKER 58974\nDRUVANE 54857\nSKALMIR 57275\nWREETH 52853",
+   "prompt_tokens": 97435,
+   "finish": "stop"
+  },
+  {
+   "q": "Below is a registry log. List ALL values for dispatch code S",
+   "answer": "SIGNAL 51614\nSIGNAL 59609\nSIGNAL 58623\nSIGNAL 52853",
+   "prompt_tokens": 97398,
+   "finish": "stop"
+  }
+ ],
+ "hits": 11,
+ "total": 12,
+ "detail": {
+  "A:QUORBLE": true,
+  "A:FLINTEX": true,
+  "A:VOMBRAL": true,
+  "A:ZENTHIC": true,
+  "A:PLOCKER": true,
+  "A:DRUVANE": true,
+  "A:SKALMIR": true,
+  "A:WREETH": true,
+  "B:SIGNAL:51614": true,
+  "B:SIGNAL:59609": true,
+  "B:SIGNAL:58623": true,
+  "B:SIGNAL:53778": false
+ },
+ "verdict": "FAIL"
+}
