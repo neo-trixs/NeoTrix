@@ -1811,10 +1811,40 @@ fn cmd_config() -> Result<ExitCode> {
         src
     );
     println!("  keymap       {} bindings", map.len());
+    // B7：托管开关展示（requirements 侧；config 侧同名项不算，只读不执行 ——
+    // 强制待 hooks 引擎 B10，本行只照显"托管令在不在"）。
+    let req_path = default_requirements_path();
+    let req_set = std::fs::read_to_string(&req_path)
+        .map(|t| nt_neocode_rules::parse_requirements_flag(&t))
+        .unwrap_or(false);
+    println!("  {}", managed_only_line(req_set, &req_path));
     for w in kwarns.iter().chain(pwarns.iter()) {
         println!("  warn         {w}");
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// 托管 requirements 文件路径（B7 文件形态；与 `default_config_path` 同目录，
+/// 文件名 `requirements.toml`，Codex 兼容名；缺文件即无托管令）。
+fn default_requirements_path() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".config")
+        .join("neotrix")
+        .join("requirements.toml")
+}
+
+/// 托管开关展示行（B7 纯部：`config` 子命令消费本行；缺文件/未置位即 off）。
+fn managed_only_line(req_set: bool, req_path: &std::path::Path) -> String {
+    format!(
+        "managed-only {}（{}）",
+        if nt_neocode_rules::managed_hooks_only_effective(req_set, false) {
+            "on"
+        } else {
+            "off"
+        },
+        req_path.display()
+    )
 }
 
 fn cmd_config_set_preset(path: &std::path::Path, name: &str) -> Result<ExitCode> {
@@ -2833,8 +2863,7 @@ mod tests {
     }
 
     #[test]
-    fn exec_gate_check_auto_turns_ask_into_pass_with_note() {
-        // ★ D9 接线证明：--auto 下显式 ask 放行（删 auto 分支即红）
+    fn exec_gate_check_auto_turns_ask_into_pass_with_note() {        // ★ D9 接线证明：--auto 下显式 ask 放行（删 auto 分支即红）
         let cfg = gate_cfg(&[], &["Exec(*)"], &[]);
         assert_eq!(
             exec_gate_check(&cfg, None, None, None, "ntcode", true).expect("auto ok"),
@@ -2844,6 +2873,17 @@ mod tests {
         let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
         let err = exec_gate_check(&cfg, None, None, None, "ntcode", true).unwrap_err();
         assert!(err.to_string().contains("规则拒绝"), "{err:?}");
+    }
+
+    #[test]
+    fn managed_only_line_tracks_requirements_side() {
+        // ★ B7 显示接线证明：requirements 置位即 on；config 侧不算（本行只读 req_set）
+        let p = std::path::Path::new("/nonexistent-requirements.toml");
+        let on = managed_only_line(true, p);
+        assert!(on.contains("on"), "got: {on}");
+        assert!(on.contains("requirements.toml"), "带路径备查，got: {on}");
+        let off = managed_only_line(false, p);
+        assert!(off.contains("off"), "got: {off}");
     }
 
     #[test]

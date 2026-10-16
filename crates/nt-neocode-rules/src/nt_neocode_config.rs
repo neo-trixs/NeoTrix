@@ -332,11 +332,27 @@ pub fn evaluate_file(file: &NeocodeConfigFile, call: &super::ToolCall<'_>) -> Op
 
 /// `allow_managed_hooks_only` 是否生效（CX-X3）。
 ///
-/// 上游语义：**只认 requirements 侧**；配置文件同名项不算 ——
-/// 放错文件（只在 config 侧置位）即不生效，且**不得**因此关闭 requirements 侧。
-/// 本谓词是纯的：两处"置位了吗"由调用方（读两份文件的执行面）给布尔。
+/// 上游语义（openai/codex `docs/config.md` Lifecycle hooks 实证，2026-10-16）：
+/// 管理员在 `requirements.toml` 顶层置 `allow_managed_hooks_only = true`；
+/// 放 `config.toml` 里**不生效**。本谓词是纯的：两处"置位了吗"由调用方
+/// （读两份文件的执行面）给布尔。
 pub fn managed_hooks_only_effective(requirements_set: bool, _config_file_set: bool) -> bool {
     requirements_set
+}
+
+/// 解析 requirements 文件中的托管开关（B7 文件形态）。
+///
+/// 形态（Codex 兼容）：TOML 顶层 `allow_managed_hooks_only = true`。
+/// 缺键／非布尔／坏 TOML ⇒ `false`（fail-closed：读不出托管令即当无令，
+/// 不猜；坏文件由调用方另行 warning，本函数只答布尔）。
+pub fn parse_requirements_flag(text: &str) -> bool {
+    let v: toml::Value = match toml::from_str(text) {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
+    v.get("allow_managed_hooks_only")
+        .and_then(|b| b.as_bool())
+        .unwrap_or(false)
 }
 
 // ============================================================================
@@ -445,6 +461,17 @@ mod tests {
     }
 
     // ── 托管熔断生效域（CX-X3） ────────────────────────────────────────
+
+    #[test]
+    fn requirements_flag_top_level_bool_only() {
+        // ★ B7 文件形态：顶层 bool 真即置位；缺键/非布尔/坏文件即 false
+        assert!(parse_requirements_flag("allow_managed_hooks_only = true\n"));
+        assert!(!parse_requirements_flag(""));
+        assert!(!parse_requirements_flag("allow_managed_hooks_only = false\n"));
+        assert!(!parse_requirements_flag("allow_managed_hooks_only = \"yes\"\n"));
+        assert!(!parse_requirements_flag("[hooks]\nallow_managed_hooks_only = true\n"), "须顶层，节内不算");
+        assert!(!parse_requirements_flag("not toml [[[\n"));
+    }
 
     #[test]
     fn schema_covers_all_action_labels() {

@@ -260,8 +260,13 @@ pub fn is_official_converged(name: &str, existing: &[ResolvedSkill]) -> bool {
 /// 输家不丢（调用方可继续扫 `candidates`，静默吞输家等于丢线索）。
 /// 未命中返回 `None`（大小写沿用 `load_skill` 的精确相等，不扩 scope）。
 pub fn resolve_skill_name<'a>(name: &str, skills: &'a [ResolvedSkill]) -> Option<&'a ResolvedSkill> {
-    let mut candidates: Vec<&'a ResolvedSkill> =
-        skills.iter().filter(|s| s.name == name).collect();
+    // B4 宿主：名归一走 rules 单主（Claude 律：大小写/空白不敏感），
+    // 质量序（official/admission/category）留本地 —— 两表各管一维，不重复。
+    let want = nt_neocode_rules::normalize_skill_name(name);
+    let mut candidates: Vec<&'a ResolvedSkill> = skills
+        .iter()
+        .filter(|s| nt_neocode_rules::normalize_skill_name(&s.name) == want)
+        .collect();
     if candidates.is_empty() {
         return None;
     }
@@ -1334,8 +1339,9 @@ mod tests {
         let pool = vec![b, a];
         let winner = resolve_skill_name("dup", &pool).expect("winner");
         assert_eq!(winner.category, "a");
-        // 未命中即 None（大小写不扩 scope，沿用 load_skill 精确相等）。
-        assert!(resolve_skill_name("DUP", &skills).is_none());
+        // 名归一走 rules 单主（B4：Claude 律大小写/空白不敏感；旧精确相等已退役）。
+        assert!(resolve_skill_name("DUP", &skills).is_some(), "大小写归一命中");
+        assert!(resolve_skill_name("  dup ", &skills).is_some(), "空白归一命中");
         assert!(resolve_skill_name("dup", &[]).is_none());
     }
 
