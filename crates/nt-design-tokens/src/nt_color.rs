@@ -52,6 +52,34 @@ pub const DARK_GOLD: &str = "#E7D2A0";
 /// 深色 gold rgb。
 pub const DARK_GOLD_RGB: (u8, u8, u8) = (231, 210, 160);
 
+/// Claude CDS 陶土橙（品牌强调/选中态；neobot 主金 GOLD_500 保留品牌核心，
+/// 两者并存不互替：GOLD 走主品牌 CTA，CLAY 走 CDS 兼容的选中/模型矩阵强调）。
+pub const CLAY_600: &str = "#D97757";
+/// 陶土橙 rgb。
+pub const CLAY_600_RGB: (u8, u8, u8) = (217, 119, 87);
+
+/// CDS 四层表面阶梯（Surface 0..3，明度递增；浅色档 top-down，深色档 bottom-up，
+/// 与主表面 CREAM_50/DARK_CANVAS 并存，供 CDS 风格面板/卡片消费）。
+pub const SURFACE_0: &str = "#0B0B0A";
+pub const SURFACE_0_RGB: (u8, u8, u8) = (11, 11, 10);
+pub const SURFACE_1: &str = "#14130E";
+pub const SURFACE_1_RGB: (u8, u8, u8) = (20, 19, 14);
+pub const SURFACE_2: &str = "#1E1C16";
+pub const SURFACE_2_RGB: (u8, u8, u8) = (30, 28, 22);
+pub const SURFACE_3: &str = "#2A271F";
+pub const SURFACE_3_RGB: (u8, u8, u8) = (42, 39, 31);
+
+/// CDS 浅色档表面阶梯（与 SURFACE_0..3 镜像；LIGHT 档 surface 槽位沿用 CREAM_50，
+/// SURFACE_0L..3L 仅做 CDS 风格卡片层级消费）。
+pub const SURFACE_0L: &str = "#F5F5F3";
+pub const SURFACE_0L_RGB: (u8, u8, u8) = (245, 245, 243);
+pub const SURFACE_1L: &str = "#EDECE5";
+pub const SURFACE_1L_RGB: (u8, u8, u8) = (237, 236, 229);
+pub const SURFACE_2L: &str = "#E5E4DA";
+pub const SURFACE_2L_RGB: (u8, u8, u8) = (229, 228, 218);
+pub const SURFACE_3L: &str = "#D9D8CD";
+pub const SURFACE_3L_RGB: (u8, u8, u8) = (217, 216, 205);
+
 /// 全部 primitive hex（L1 门的比对全集；加色必须同步进此表，否则门即红）。
 pub const ALL_PRIMITIVES: &[&str] = &[
     GOLD_500,
@@ -65,6 +93,15 @@ pub const ALL_PRIMITIVES: &[&str] = &[
     DARK_HAIRLINE,
     DARK_INK,
     DARK_GOLD,
+    CLAY_600,
+    SURFACE_0,
+    SURFACE_1,
+    SURFACE_2,
+    SURFACE_3,
+    SURFACE_0L,
+    SURFACE_1L,
+    SURFACE_2L,
+    SURFACE_3L,
 ];
 
 #[cfg(test)]
@@ -86,6 +123,15 @@ mod tests {
             (DARK_HAIRLINE, DARK_HAIRLINE_RGB),
             (DARK_INK, DARK_INK_RGB),
             (DARK_GOLD, DARK_GOLD_RGB),
+            (CLAY_600, CLAY_600_RGB),
+            (SURFACE_0, SURFACE_0_RGB),
+            (SURFACE_1, SURFACE_1_RGB),
+            (SURFACE_2, SURFACE_2_RGB),
+            (SURFACE_3, SURFACE_3_RGB),
+            (SURFACE_0L, SURFACE_0L_RGB),
+            (SURFACE_1L, SURFACE_1L_RGB),
+            (SURFACE_2L, SURFACE_2L_RGB),
+            (SURFACE_3L, SURFACE_3L_RGB),
         ] {
             let h = hex.strip_prefix('#').expect("hex 形");
             let (r, g, b) = (
@@ -95,6 +141,6 @@ mod tests {
             );
             assert_eq!((r, g, b), rgb, "hex↔rgb 失配：{hex}");
         }
-        assert_eq!(ALL_PRIMITIVES.len(), 11, "加色必须同步此数");
+        assert_eq!(ALL_PRIMITIVES.len(), 20, "加色必须同步此数");
     }
 }

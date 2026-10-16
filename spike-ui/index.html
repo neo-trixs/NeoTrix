@@ -418,10 +418,15 @@ async function boot() {
 // 是否贴底（容差 40px），贴底才自动滚到底；在上翻阅历史绝不抢夺。
 // composer 输入框同一 IME 双锁（合成中 Enter 不发）。
 let chatPinned = true;
+// 用户手动上滚后，150ms 内不被新流式 Token 强制拉底（CDS 熔炼：scroll pinning cooldown）。
+// 冷却过期后，若视口已贴底，下一帧 delta/done 会自动滚到底；在上翻阅历史绝不抢夺。
+let scrollPinLockedUntil = 0;
 function initChat() {
   const log = $("chat-log");
   log.addEventListener("scroll", () => {
-    chatPinned = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    chatPinned = atBottom;
+    if (!atBottom) scrollPinLockedUntil = Date.now() + 150;
   });
   const input = $("chat-input");
   let flightId = null;
@@ -435,7 +440,7 @@ function initChat() {
       if (flightId && p.convo_id !== flightId) return;
       streamBuf += (p.delta || "");
       const b = $("chat-stream");
-      if (b) { b.textContent = streamBuf; if (chatPinned) log.scrollTop = log.scrollHeight; }
+      if (b) { b.textContent = streamBuf; if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight; }
     });
     await listen("chat-done", async (e) => {
       const p = e.payload || {};
@@ -464,7 +469,7 @@ function initChat() {
       const b = document.createElement("div");
       b.className = "bubble assistant"; b.id = "chat-stream"; b.textContent = "";
       log.appendChild(b);
-      if (chatPinned) log.scrollTop = log.scrollHeight;
+      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
       $("chat-cancel").disabled = false;
       $("chat-status").textContent = "流式中…（可取消）";
     } catch (e) {
@@ -557,7 +562,7 @@ async function loadMessages(cid) {
     const t = document.createElement("div"); t.textContent = m.text; d.appendChild(t);
     log.appendChild(d);
   }
-  if (chatPinned) log.scrollTop = log.scrollHeight;
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
 }
 // 联网搜索/抓取（与 composer 同一 IME 双锁；busy 态防连击）。
 function initWeb() {

@@ -17,8 +17,10 @@ pub struct Theme {
     pub surface: &'static str,
     /// 主文本。
     pub ink: &'static str,
-    /// 唯一强调（CTA/高亮）。
+    /// 唯一强调（CTA/高亮；neobot 品牌金）。
     pub accent: &'static str,
+    /// CDS 陶土橙强调（模型矩阵选中态等；与 `accent` 并存不互替）。
+    pub clay_accent: &'static str,
     /// 激活/按下。
     pub accent_active: &'static str,
     /// 细线/分隔。
@@ -32,6 +34,7 @@ pub const LIGHT: Theme = Theme {
     surface: CREAM_50,
     ink: INK_900,
     accent: GOLD_500,
+    clay_accent: CLAY_600,
     accent_active: GOLD_700,
     hairline: CHAMPAGNE_300,
     hover: CHAMPAGNE_300,
@@ -42,6 +45,7 @@ pub const DARK: Theme = Theme {
     surface: DARK_CANVAS,
     ink: DARK_INK,
     accent: DARK_GOLD,
+    clay_accent: CLAY_600,
     accent_active: GOLD_500,
     hairline: DARK_HAIRLINE,
     hover: DARK_SURFACE,
@@ -82,6 +86,7 @@ mod tests {
                 theme.surface,
                 theme.ink,
                 theme.accent,
+                theme.clay_accent,
                 theme.accent_active,
                 theme.hairline,
                 theme.hover,
