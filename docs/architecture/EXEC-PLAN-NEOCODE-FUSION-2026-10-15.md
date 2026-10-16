@@ -153,6 +153,12 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B12 | 计量渲染已在位（`meter` 全链＋`meter_lines` 三档＋`observe_chunk` 接线；本轮零代码，只验不断言外事） | tui_app 计量系单测在位 | —（免实现） |
 | W3-B13 | `7df590d47`＋`7e57f0a45` Kitty 协议编码（`kitty_header/chunk`＋手写 base64，RFC4648 向量）＋文本回退卡（`image_meta/text_fallback_card`）；TUI 预览卡渲染待 TTY 矩阵 | rules 390＋3 doctest 绿 | doctest 缺 import 红→补后绿 |
 | D10 | `f0c81ee9b` SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
+| W3-B8 | 双旗已在位（`--sandbox/-s`＋`--ask-for-approval/-a`：值校验＋规范串透传＋preamble；CX-X2 单测在位），零代码 | bin 47 绿（既有 CX-X2 系单测） | —（免实现） |
+| E5b | 核查结论：`SetPreset`=写（neobot config.json `permissions.preset`，fail-closed）≠展示；`preset_label_for`=展示（坏文件静默回落） | 既有 `preset_label_for_paths` 单测 | —（免实现） |
+| W3-B14 | `3f05898c9` run 门执行强制（`gate_run`＋`run_gate_check`；与 exec 同合成序；tool 名隔离，Exec 行不管 run） | rules 392＋3／bin 47 绿 | 删函数 5 处同红＋调序双拒红（双探针已还原） |
+| W3-B4 | 仍 BLOCKED：`resolve_primary` 纯部已绿，N2-loader 侧（`SkillLoader::ResolvedSkill`）与 `SkillCandidate` 两套类型，宿主未定 | — | 不先定宿主不动码 |
+| W3-B7 | 仍 deferred：`managed_hooks_only_effective` 纯谓词已绿，零调用方，requirements 文件形态未定 | — | 不发明文件格式 |
+| W3-B11 | 待专用设计窗：help 覆盖层＋picker 已在位；缺 `Keymap`→TUI 接线（`apply_keymap` 纯部已绿，dialogue_tui 零消费） | — | 输入环改动面大，不在 5 分钟节点做 |
 
 ### D10 裁决行（读码笔记，2026-10-16 实取）
 
