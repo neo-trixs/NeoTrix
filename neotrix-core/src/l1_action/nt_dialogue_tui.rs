@@ -350,7 +350,7 @@ pub enum TuiKeyOutcome {
 /// v1 只有 `?`（非斜杠）与 `/help`（见 `help_lines_v1` 契约）；其余 `/x` 行在
 /// v1 是普通收集行。运行中按上游规则（`gate::decide` 经命令表区分）：表内 ⇒
 /// `RunCommand`（命令永远是命令），表外 `/word` 形 ⇒ skill 手势 steer。
-pub const DIALOGUE_CMD_TABLE: &[&str] = &["/help", "/vim"];
+pub const DIALOGUE_CMD_TABLE: &[&str] = &["/help", "/vim", "/checkpoint", "/resume"];
 
 /// L11 投递分类（纯函数）：`gate::decide` 的 v1 薄封装。
 ///
@@ -597,6 +597,18 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
 ///   无 held 时与旧行为完全一致（直接结束）。
 /// - `?`/`/help`：切换帮助（命令走命令表，不 steer；运行中亦然）。
 /// - `.`：结束（held 不动：`.` 是结束本轮，不是空回发送）。
+/// slash 路径参数（P1-1b 纯部）：`/cmd <path>` 取 path；
+/// 裸 `/cmd` 取 `None`（调用方走默认／报用法）。
+fn checkpoint_arg_path(line: &str) -> Option<std::path::PathBuf> {
+    let (_, rest) = line.trim().split_once(char::is_whitespace)?;
+    let p = rest.trim();
+    if p.is_empty() {
+        None
+    } else {
+        Some(std::path::PathBuf::from(p))
+    }
+}
+
 /// - 有草稿：只发草稿，held 原样留下（永不打包；镜像 `HeldQueue::send_draft`）。
 ///   运行/空闲在此同宿（v1 的 steer 宿即收集管线；分类差异由 `delivery_for` 锁）。
 fn apply_enter_line(state: &mut NtTuiState) -> TuiKeyOutcome {
@@ -628,6 +640,44 @@ fn apply_enter_line(state: &mut NtTuiState) -> TuiKeyOutcome {
             state.cursor = 0;
             state.hist_idx = None;
         }
+        return TuiKeyOutcome::Continue;
+    }
+    // P1-1b `/checkpoint [path]` 存档：缺省写当前目录默认名；成功／失败皆实录留痕。
+    if line.trim() == "/checkpoint" || line.trim().starts_with("/checkpoint ") {
+        let path = checkpoint_arg_path(&line)
+            .unwrap_or_else(|| std::path::PathBuf::from(format!("neocode-tui{}", NtTuiState::CHECKPOINT_SUFFIX)));
+        let note = match state.save_checkpoint(&path) {
+            Ok(()) => format!("检查点已存 {}", path.display()),
+            Err(e) => format!("检查点存档失败：{e}"),
+        };
+        state.transcript.push(note);
+        state.input.clear();
+        state.cursor = 0;
+        state.hist_idx = None;
+        return TuiKeyOutcome::Continue;
+    }
+    // P1-1b `/resume <path>` 恢复：整体替换状态（vim 回关态）；失败保旧态＋留痕。
+    if line.trim() == "/resume" || line.trim().starts_with("/resume ") {
+        match checkpoint_arg_path(&line) {
+            None => {
+                state.transcript.push("用法：/resume <path>".to_string());
+            }
+            Some(path) => match NtTuiState::load_checkpoint(&path) {
+                Ok(mut loaded) => {
+                    loaded.input.clear();
+                    loaded.cursor = 0;
+                    loaded.hist_idx = None;
+                    loaded.transcript.push(format!("已从 {} 恢复", path.display()));
+                    *state = loaded;
+                }
+                Err(e) => {
+                    state.transcript.push(format!("检查点恢复失败：{e}"));
+                }
+            },
+        }
+        state.input.clear();
+        state.cursor = 0;
+        state.hist_idx = None;
         return TuiKeyOutcome::Continue;
     }
     if line.trim() == "." {
@@ -1128,13 +1178,15 @@ fn render_picker(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &Nt
 /// 与行协议解析。此表只许出现 v1 真实现的东西（`?`、`/help`、`.` 与行协议），`/pool /model /quit` 等 v2 命令在此无效，
 /// 写进来就是假广告（2026-10-14 实测：v1 help 曾宣称它们）。
 /// 契约见 `test_help_v1_matches_implemented_set`。
-fn help_lines_v1() -> [&'static str; 6] {
+fn help_lines_v1() -> [&'static str; 8] {
     [
         "键位（借鉴 Claude Code / opencode）：",
         "  Enter 提交行 · 空回/Esc 结束本轮 · Ctrl+C/D 结束",
         "  Up/Down 历史（多行时行内移动）· ←/→/Home/End 光标 · Ctrl+J 换行",
         "  Ctrl+S 暂存/取回 · Ctrl+O 详情 · F2 侧栏 · Alt+P/F2选模型",
         "  ? 空输入帮助 · /help 切换本层 · . 结束",
+        "  /vim 会话 vim 开关",
+        "  /checkpoint [path] 存档 · /resume <path> 恢复",
         "行协议：<id>: 文字批准 · <id>! 文字驳回 · ok/no <id>",
     ]
 }
@@ -1160,13 +1212,13 @@ mod tests {
     #[test]
     fn test_help_v1_matches_implemented_set() {
         // v1 回路无斜杠层：文案只许出现 v1 真实现的东西；
-        // `/pool /model /quit /clear /btw /checkpoint /resume` 在此无效，
-        // 出现即假广告（2026-10-14 实测抓回）。
+        // `/pool /model /quit /clear /btw` 在此无效，出现即假广告（2026-10-14 实测抓回）。
+        // `/checkpoint /resume` 自 P1-1b 起真实现，文案必须出现（缺即假缺席）。
         let text = help_lines_v1().join("\n");
-        for token in ["?", "/help", ".", "ok/no"] {
+        for token in ["?", "/help", ".", "ok/no", "/vim", "/checkpoint", "/resume"] {
             assert!(text.contains(token), "v1 help 漏了 {token}");
         }
-        for bad in ["/pool", "/model", "/quit", "/clear", "/btw", "/checkpoint", "/resume"] {
+        for bad in ["/pool", "/model", "/quit", "/clear", "/btw"] {
             assert!(
                 !text.contains(bad),
                 "v1 help 不得宣称未实现的 {bad}"
@@ -1569,6 +1621,80 @@ mod tests {
         assert_eq!(back.goal, "G");
         assert!(back.held.is_empty() && back.keymap_line.is_empty() && !back.turn_running);
         let _ = std::fs::remove_file(&p);
+    }
+
+    // ── P1-1b：slash 存取 ─────────────────────────────────────────────
+
+    #[test]
+    fn checkpoint_arg_path_parses() {
+        // ★ 纯部：裸命令取 None（调用方走默认／报用法），带参取 path。
+        assert_eq!(checkpoint_arg_path("/checkpoint"), None);
+        assert_eq!(checkpoint_arg_path("/resume"), None);
+        assert_eq!(checkpoint_arg_path("/resume   "), None);
+        assert_eq!(
+            checkpoint_arg_path("/checkpoint /tmp/a.json"),
+            Some(std::path::PathBuf::from("/tmp/a.json"))
+        );
+        assert_eq!(
+            checkpoint_arg_path("/resume  spaced name.json "),
+            Some(std::path::PathBuf::from("spaced name.json"))
+        );
+    }
+
+    #[test]
+    fn slash_checkpoint_saves_and_notes() {
+        // ★ `/checkpoint <path>` 存档＋实录留痕，不进收集。
+        let mut s = state();
+        s.history = vec!["hh".to_string()];
+        let p = ckpt_path("slash");
+        type_text(&mut s, &format!("/checkpoint {}", p.display()));
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(s.collected.is_empty(), "命令不进收集");
+        assert!(s.transcript.iter().any(|t| t.contains("检查点已存")));
+        let back = NtTuiState::load_checkpoint(&p).expect("load");
+        assert_eq!(back.history, vec!["hh".to_string()]);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn slash_resume_restores_state() {
+        // ★ `/resume <path>` 整体替换（含 goal/history），输入清空，留恢复痕。
+        let mut s1 = state();
+        s1.history = vec!["keep-me".to_string()];
+        let p = ckpt_path("resumefrom");
+        s1.save_checkpoint(&p).expect("save");
+        let mut s2 = state();
+        type_text(&mut s2, &format!("/resume {}", p.display()));
+        assert_eq!(
+            apply_key(&mut s2, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s2.history, vec!["keep-me".to_string()]);
+        assert!(s2.input.is_empty());
+        assert!(s2.transcript.iter().any(|t| t.contains("已从") && t.contains("恢复")));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn slash_resume_missing_keeps_state_and_notes() {
+        // ★ 缺文件／缺参：保旧态＋留痕，不炸。
+        let mut s = state();
+        type_text(&mut s, "/resume /nonexistent-xyz.json");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(s.transcript.iter().any(|t| t.contains("恢复失败")));
+        let mut s2 = state();
+        type_text(&mut s2, "/resume");
+        assert_eq!(
+            apply_key(&mut s2, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert!(s2.transcript.iter().any(|t| t.contains("用法")));
     }
 
     #[test]
