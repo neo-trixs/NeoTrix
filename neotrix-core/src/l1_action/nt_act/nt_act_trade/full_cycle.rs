@@ -705,9 +705,60 @@ impl Default for TradeResult {
     }
 }
 
+/// 阶段处理器注册表（SIM-66 框架）：`TradePhase → 处理函数`。
+///
+/// 设计（Solidus 可替换状态机熔炼，BSD）：注册表是整机的**唯一扩展点**；
+/// 默认空表 = 现状（各段无逻辑，只推进状态机）；后续每段实逻辑以独立
+/// micro-SIM 落子注册，`execute_trade_full_cycle` 本体不再膨胀。
+/// `run` 返 `None` = 该段未实现（调用方维持现状推进，禁静默谎报已执行）。
+pub type PhaseFn = fn(&mut TradeStateMachine) -> Result<(), String>;
+
+#[derive(Default)]
+pub struct PhaseRegistry {
+    handlers: HashMap<TradePhase, PhaseFn>,
+}
+
+impl PhaseRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 注册一段实逻辑（同段覆盖；micro-SIM 落子点）。
+    pub fn register(&mut self, phase: TradePhase, handler: PhaseFn) {
+        self.handlers.insert(phase, handler);
+    }
+
+    /// 已注册段数（空表 = 全脚手架，诚实可数）。
+    pub fn len(&self) -> usize {
+        self.handlers.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.handlers.is_empty()
+    }
+
+    /// 执行已注册段；`None` = 未实现，调用方按现状推进。
+    pub fn run(
+        &self,
+        machine: &mut TradeStateMachine,
+        phase: TradePhase,
+    ) -> Option<Result<(), String>> {
+        self.handlers.get(&phase).map(|f| f(machine))
+    }
+}
+
 /// Entry point for the Keystone capability
 pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     let mut machine = TradeStateMachine::new(context);
+    // SIM-66：默认空注册表 ⇒ 行为与现状逐字节一致（各段只推进）。
+    let registry = PhaseRegistry::new();
+    let run_phase = |machine: &mut TradeStateMachine, phase: TradePhase| {
+        if let Some(outcome) = registry.run(machine, phase) {
+            if let Err(e) = outcome {
+                log::warn!("[full_cycle] 阶段 {phase:?} 处理失败: {e}");
+            }
+        }
+    };
 
     // ⚠️⚠️ **本函数当前是阶段脚手架，不是贸易引擎**（2026-10-06 实测）。
     //
@@ -723,6 +774,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 1: Customer Acquisition
     machine.current_phase = TradePhase::Ft01CustomerDevelopment;
+    run_phase(&mut machine, TradePhase::Ft01CustomerDevelopment);
     // ... execute FT01 logic
     if let Err(e) = machine.advance(TradePhase::Ft02RequirementConfirmation) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -731,6 +783,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 2: Quotation & Negotiation (delegates to sub-skill)
     machine.current_phase = TradePhase::Ft03DetailedQuotation;
+    run_phase(&mut machine, TradePhase::Ft03DetailedQuotation);
     // ... execute FT03 logic (uses trade_quote_negotiation)
     if let Err(e) = machine.advance(TradePhase::Ft04NegotiationObjectionHandling) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -739,6 +792,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 3: Contract & Payment (delegates to sub-skill)
     machine.current_phase = TradePhase::Ft05ContractReviewSigning;
+    run_phase(&mut machine, TradePhase::Ft05ContractReviewSigning);
     // ... execute FT05 logic (uses trade_finance_compliance)
     if let Err(e) = machine.advance(TradePhase::Ft06PaymentCollection) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -747,6 +801,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 4: Production (delegates to sub-skill)
     machine.current_phase = TradePhase::Ft07ProductionOrderMaterialPrep;
+    run_phase(&mut machine, TradePhase::Ft07ProductionOrderMaterialPrep);
     // ... execute FT07 logic (uses trade_production_logistics)
     if let Err(e) = machine.advance(TradePhase::Ft08ProductionTrackingAlerting) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -759,6 +814,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 5: Logistics (delegates to sub-skill)
     machine.current_phase = TradePhase::Ft10InspectionCertification;
+    run_phase(&mut machine, TradePhase::Ft10InspectionCertification);
     // ... execute FT10 logic (uses trade_production_logistics)
     if let Err(e) = machine.advance(TradePhase::Ft11BookingPackingList) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -775,6 +831,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 6: Settlement (delegates to sub-skill)
     machine.current_phase = TradePhase::Ft14FinalPaymentCollection;
+    run_phase(&mut machine, TradePhase::Ft14FinalPaymentCollection);
     // ... execute FT14 logic (uses trade_finance_compliance)
     if let Err(e) = machine.advance(TradePhase::Ft15SettlementVerification) {
                 log::warn!("[full_cycle] 阶段推进失败: {e}");
@@ -787,6 +844,7 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
 
     // Phase 7: Review
     machine.current_phase = TradePhase::Ft17OrderReviewExperienceAbsorption;
+    run_phase(&mut machine, TradePhase::Ft17OrderReviewExperienceAbsorption);
     // ... execute FT17 logic
 
     machine.partial_result
@@ -994,5 +1052,95 @@ mod tests {
     fn test_trade_phase_to_str() {
         assert_eq!(TradePhase::Ft01CustomerDevelopment.to_str(), "FT01");
         assert_eq!(TradePhase::Ft17OrderReviewExperienceAbsorption.to_str(), "FT17");
+    }
+
+    fn registry_test_ctx() -> TradeContext {
+        TradeContext {
+            buyer_profile: BuyerProfile {
+                buyer_id: "b".into(),
+                company: "c".into(),
+                country: "US".into(),
+                industry: "t".into(),
+                scale: "SME".into(),
+                decision_maker: None,
+                contact: None,
+                credit_score: None,
+                history_orders: vec![],
+            },
+            inquiry: InquiryDetail {
+                inquiry_id: "i".into(),
+                product: "w".into(),
+                specs: HashMap::new(),
+                qty: 1,
+                deadline: "2026-12-31".into(),
+                destination: "US".into(),
+                intent_level: IntentLevel::Low,
+            },
+            product_spec: ProductSpec::default(),
+            company_policy: CompanyPolicy {
+                payment_terms: vec![],
+                risk_control: RiskControl {
+                    max_credit_days: 0,
+                    min_deposit_ratio: 0.0,
+                    forbidden_countries: vec![],
+                    forbidden_products: vec![],
+                },
+                authorization_matrix: HashMap::new(),
+            },
+            market_env: MarketEnvironment {
+                fx_rates: HashMap::new(),
+                freight_rates: HashMap::new(),
+                regulations: vec![],
+                shipping_lines: vec![],
+            },
+        }
+    }
+
+    /// SIM-66：默认空表 17 段全 `None`（未实现段诚实可数，不静默谎报）。
+    #[test]
+    fn test_phase_registry_empty_means_unimplemented() {
+        let reg = PhaseRegistry::new();
+        assert!(reg.is_empty());
+        assert_eq!(reg.len(), 0);
+        let mut machine = TradeStateMachine::new(registry_test_ctx());
+        for phase in TradePhase::all() {
+            assert!(
+                reg.run(&mut machine, phase).is_none(),
+                "{phase:?} 空表应返 None"
+            );
+        }
+    }
+
+    /// SIM-66：注册段生效且错误透传（调用方 warn 路径的契约：Some 即执行过）。
+    #[test]
+    fn test_phase_registry_handler_effect_and_error() {
+        fn flag_ft01(machine: &mut TradeStateMachine) -> Result<(), String> {
+            machine._add_risk(RiskAlert {
+                alert_id: "r1".into(),
+                phase: TradePhase::Ft01CustomerDevelopment,
+                level: RiskLevel::Info,
+                message: "m".into(),
+                suggested_action: "a".into(),
+            });
+            Ok(())
+        }
+        fn fail_ft02(_machine: &mut TradeStateMachine) -> Result<(), String> {
+            Err("boom".into())
+        }
+        let mut reg = PhaseRegistry::new();
+        reg.register(TradePhase::Ft01CustomerDevelopment, flag_ft01);
+        reg.register(TradePhase::Ft02RequirementConfirmation, fail_ft02);
+        assert_eq!(reg.len(), 2);
+        let mut machine = TradeStateMachine::new(registry_test_ctx());
+        assert!(reg
+            .run(&mut machine, TradePhase::Ft01CustomerDevelopment)
+            .expect("已注册段应执行")
+            .is_ok());
+        assert_eq!(machine.risk_flags.len(), 1);
+        let err = reg
+            .run(&mut machine, TradePhase::Ft02RequirementConfirmation)
+            .expect("已注册段应执行");
+        assert!(err.is_err());
+        assert!(reg.run(&mut machine, TradePhase::Ft03DetailedQuotation).is_none());
     }
 }

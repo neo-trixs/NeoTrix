@@ -126,7 +126,11 @@ pub struct AppState {
     pub api_token: Option<String>,
     pub rate_limiter: Arc<Mutex<RateWindow>>,
     /// 数字人管线 — /ws 文本消息经其情感化回复 (affective interface 生产消费者, R-P36)。
-    pub digital_human: Arc<Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline>>,
+    pub digital_human:
+        Arc<Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline>>,
     /// LLM 网关实例 — 由 server 启动时创建并存入 state, api 路由复用 (R-P36)。
     pub gateway: Option<Arc<crate::l1_action::nt_io::nt_io_provider::gateway::GatewayV2>>,
+    /// 贸易域持久层（SIM-67）。core 自持，neobot 网关无法直调（core→neobot 单向）。
+    pub trade_store:
+        Option<Arc<Mutex<crate::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore>>>,
 }

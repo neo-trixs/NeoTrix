@@ -197,6 +197,62 @@ pub fn ensure_trade_dispatchers() {
     });
 }
 
+/// 贸易 MCP 工具清单项（SIM-64 框架）：名 + 描述 + 能力 id + 输入 schema。
+///
+/// `input_schema` 诚实三态：`SelfDescribing`（Rust 类型即 schema，不发明 JSON）、
+/// `Passthrough`（原样透传给工具后端）、`Pending`（待补，缺口显式，不静默）。
+/// 清单与 `register_tree_dispatchers` **同源**（同文件 4 id），新增派发器须同 PR 加行。
+#[derive(Debug, Clone)]
+pub struct TradeToolManifest {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub capability_id: &'static str,
+    pub input_schema: TradeToolSchema,
+}
+
+/// 清单输入 schema 的诚实标记。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TradeToolSchema {
+    /// Rust 类型自描述（serde）：`TradeContext` / 报价三元组，不另造 JSON。
+    SelfDescribing(&'static str),
+    /// 原样透传（trade_kb 的 tool input / office 的 `{op, path, kv?}`）。
+    Passthrough(&'static str),
+    /// 待补（缺口显式；宣称 MCP 就绪前须清零）。
+    Pending,
+}
+
+/// 贸易 MCP 工具清单（4 条，与注册表一一对应）。
+pub fn trade_tool_manifests() -> Vec<TradeToolManifest> {
+    vec![
+        TradeToolManifest {
+            name: "foreign_trade_full_cycle",
+            description: "外贸全链路执行（FT01–FT17状态机）",
+            capability_id: _TREE_ID_FULL_CYCLE,
+            input_schema: TradeToolSchema::SelfDescribing("TradeContext"),
+        },
+        TradeToolManifest {
+            name: "trade_quote_negotiation",
+            description: "报价谈判执行",
+            capability_id: _TREE_ID_QUOTE,
+            input_schema: TradeToolSchema::SelfDescribing(
+                "{requirement: RequirementConfirmation, product_spec, market_env}",
+            ),
+        },
+        TradeToolManifest {
+            name: "trade_kb",
+            description: "外贸知识库检索（SQLite 真后端）",
+            capability_id: _TREE_ID_TRADE_KB,
+            input_schema: TradeToolSchema::Passthrough("TradeKbTool::input_schema"),
+        },
+        TradeToolManifest {
+            name: "office",
+            description: "文档链执行（原生后端）",
+            capability_id: _TREE_ID_OFFICE,
+            input_schema: TradeToolSchema::Passthrough("{op, path, kv?}"),
+        },
+    ]
+}
+
 /// 注册全部派发器（**幂等由调用方保证**；对外推荐用 [`ensure_trade_dispatchers`]）。
 pub fn register_tree_dispatchers() -> Vec<String> {
     let mut failed = Vec::new();
@@ -477,6 +533,40 @@ mod tests {
             .expect("runtime")
             .block_on(fut);
         assert!(got.is_err(), "未知 op 必须 Err（fail-closed），实得 {got:?}");
+    }
+
+    /// SIM-64：清单与注册表一一对应（新增派发器漏加行即红）。
+    #[test]
+    fn 工具清单与注册表同源() {
+        let manifests = trade_tool_manifests();
+        assert_eq!(manifests.len(), 4, "清单须与 4 派发器一一对应");
+        let mut names = std::collections::HashSet::new();
+        for m in &manifests {
+            assert!(!m.description.is_empty());
+            assert!(
+                m.capability_id.starts_with("NT-"),
+                "能力 id 须为树 id：{}",
+                m.capability_id
+            );
+            assert!(names.insert(m.name), "工具名重复：{}", m.name);
+            assert!(
+                !matches!(m.input_schema, TradeToolSchema::Pending),
+                "当前 4 条 schema 皆有出处，不许挂 Pending：{}",
+                m.name
+            );
+        }
+        // 清单 id 必须全在注册器 pairs 里（改注册器不改清单即红）。
+        let failed = register_tree_dispatchers();
+        assert!(failed.is_empty(), "{failed:?}");
+        for m in &manifests {
+            assert!(
+                dispatch(m.capability_id, Value::Null, "test:tree:清单对位")
+                    .expect("派发表可用")
+                    .is_some(),
+                "清单 id 必须可派发：{}",
+                m.capability_id
+            );
+        }
     }
 
     /// 未注册的 3 个能力必须仍然返 `None` ⇒ **不得被误接线**。

@@ -18,6 +18,8 @@ pub mod nt_trade_documents;
 pub mod nt_trade_email;
 pub mod nt_trade_pipeline;
 pub mod nt_trade_supplier_mgmt;
+pub mod nt_trade_ledger;
+pub mod nt_trade_store;
 pub mod nt_trade_tasks;
 pub mod orchestrator;
 pub mod orchestrator_v2;

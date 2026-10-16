@@ -279,6 +279,10 @@ pub struct EventPayload {
     pub event: TradeEvent,
     /// 可选的上下文标签
     pub tags: Vec<String>,
+    /// 幂等键（Comp AI `idempotencyKey` 语义熔炼，MIT 设计）：
+    /// `publish_once` 去重用；`None` = 未声明（普通 `publish` 路径不受影响）。
+    #[serde(default)]
+    pub idempotency_key: Option<String>,
 }
 
 impl EventPayload {
@@ -291,7 +295,14 @@ impl EventPayload {
             timestamp: Utc::now(),
             event,
             tags: Vec::new(),
+            idempotency_key: None,
         }
+    }
+
+    /// 携带幂等键（空串会被 `publish_once` 拒绝，这里不提前判，只存）。
+    pub fn with_idempotency_key(mut self, key: impl Into<String>) -> Self {
+        self.idempotency_key = Some(key.into());
+        self
     }
 
     /// 添加标签
@@ -372,6 +383,8 @@ pub struct TradeEventBus {
     event_history: RwLock<Vec<EventPayload>>,
     /// 事件历史容量上限
     max_history: usize,
+    /// 幂等键 → 事件负载 ID（`publish_once` 去重表，与历史同界）。
+    seen_keys: RwLock<HashMap<String, String>>,
 }
 
 impl TradeEventBus {
@@ -382,6 +395,7 @@ impl TradeEventBus {
             global_subscribers: RwLock::new(Vec::new()),
             event_history: RwLock::new(Vec::new()),
             max_history: 1000,
+            seen_keys: RwLock::new(HashMap::new()),
         }
     }
 
@@ -392,7 +406,41 @@ impl TradeEventBus {
             global_subscribers: RwLock::new(Vec::new()),
             event_history: RwLock::new(Vec::new()),
             max_history: capacity,
+            seen_keys: RwLock::new(HashMap::new()),
         }
+    }
+
+    /// 幂等发布（Comp AI `lockIdempotencyKey` 语义熔炼，MIT 设计）：
+    /// 同一非空 `key` 第二次调用返回**第一次**的负载 + `false`（重放不断言错），
+    /// 不再派发、不再记历史。空键 ⇒ `Err`（fail-closed）。
+    /// 去重表与历史同界：历史被挤掉的负载若命中旧键，按新事件重发（诚实：返回 `true`）。
+    pub async fn publish_once(
+        &self,
+        key: &str,
+        event: TradeEvent,
+    ) -> Result<(EventPayload, bool), String> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err("幂等键为空，拒绝受理".to_owned());
+        }
+        if let Some(id) = self.seen_keys.read().await.get(key).cloned() {
+            let history = self.event_history.read().await;
+            if let Some(p) = history.iter().find(|p| p.id == id).cloned() {
+                return Ok((p, false));
+            }
+            // 历史已挤掉该负载：按新事件处理（下方继续）。
+        }
+        let payload = EventPayload::new(event).with_idempotency_key(key);
+        self.dispatch_sync(&payload).await;
+        self.record_history(payload.clone()).await;
+        let mut seen = self.seen_keys.write().await;
+        if seen.len() >= self.max_history {
+            if let Some(old) = seen.keys().next().cloned() {
+                seen.remove(&old);
+            }
+        }
+        seen.insert(key.to_owned(), payload.id.clone());
+        Ok((payload, true))
     }
 
     /// 发布事件（同步处理器）
@@ -635,6 +683,15 @@ impl EventBusHandle {
     /// 发布事件
     pub async fn publish(&self, event: TradeEvent) -> EventPayload {
         self.bus.publish(event).await
+    }
+
+    /// 幂等发布（`TradeEventBus::publish_once` 直通，同 key 重放返回首载荷）。
+    pub async fn publish_once(
+        &self,
+        key: &str,
+        event: TradeEvent,
+    ) -> Result<(EventPayload, bool), String> {
+        self.bus.publish_once(key, event).await
     }
 
     /// 异步发布事件
@@ -1012,5 +1069,48 @@ mod tests {
 
         assert_eq!(counter.load(Ordering::SeqCst), 1);
         assert_eq!(handle.history().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_publish_once_replay_returns_first() {
+        let bus = Arc::new(TradeEventBus::new());
+        let counter = Arc::new(AtomicUsize::new(0));
+        bus.subscribe(
+            EventType::Order,
+            Box::new(TestHandler {
+                name: "once".into(),
+                count: counter.clone(),
+            }),
+        )
+        .await;
+
+        let evt = || TradeEvent::OrderCreated {
+            order_id: "O1".into(),
+            buyer_id: "B1".into(),
+        };
+        let (first, inserted) = bus.publish_once("k-1", evt()).await.expect("首发应过");
+        assert!(inserted);
+        assert_eq!(first.idempotency_key.as_deref(), Some("k-1"));
+
+        // 重放：返回同一负载，不再派发、不再记历史。
+        let (replay, inserted2) = bus.publish_once("k-1", evt()).await.expect("重放应过");
+        assert!(!inserted2);
+        assert_eq!(replay.id, first.id);
+        assert_eq!(counter.load(Ordering::SeqCst), 1);
+        assert_eq!(bus.history().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn test_publish_once_keys_independent_and_empty_rejected() {
+        let bus = Arc::new(TradeEventBus::new());
+        let evt = || TradeEvent::Custom {
+            event_name: "e".into(),
+            data: HashMap::new(),
+        };
+        let (_, a) = bus.publish_once("ka", evt()).await.expect("ka");
+        let (_, b) = bus.publish_once("kb", evt()).await.expect("kb");
+        assert!(a && b);
+        assert_eq!(bus.history().await.len(), 2);
+        assert!(bus.publish_once("  ", evt()).await.is_err());
     }
 }

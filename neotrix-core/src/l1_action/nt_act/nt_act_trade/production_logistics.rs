@@ -10,6 +10,7 @@ use nt_core_capability_tree::{
     CapabilityNode, CapabilityTreeRegistry, Domain, NodeLayer,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 // ── SSOT imports: 底层类型统一从 trade_core 引用 ──
 use super::trade_core::{MilestoneStatus, ScheduleDeviation};
@@ -98,6 +99,19 @@ pub enum SupplierOrderStatus {
     PartialShipped,
     Completed,
     Delayed,
+}
+
+/// 收货计价行（ERP 收货重估语义熔炼，Lambda ERP Stock Ledger Apache-2.0 设计）：
+/// 每收一批货，该物料的移动平均成本重估一次。`prev_*` 为期初（无期初即首收），
+/// `new_avg_cost` 为重估后账面均价。纯数据，不持有库存表（库存表是 Tier 4 整表事）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoodsReceiptLine {
+    pub item_id: String,
+    pub received_qty: f64,
+    pub unit_cost: f64,
+    pub prev_avg_cost: f64,
+    pub prev_qty: f64,
+    pub new_avg_cost: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -528,6 +542,27 @@ impl LogisticsEngine {
         product_spec: &super::full_cycle::ProductSpec,
         _booking: &BookingConfirmation,
     ) -> CustomsDeclaration {
+        // 零行为变更委托：税率 0 ⇒ 税额恒 0，与历史输出逐字段一致。
+        Self::declare_customs_with_duty(contract, product_spec, _booking, 0.0)
+    }
+
+    /// 带关税的报关（价外税口径，`nt_vat_on` 熔炼）：
+    /// `tax_amount = total_value * duty_rate`；非法税率 warn + 按 0 税继续
+    /// （fail-soft，不把整单报关打回——税率错是配置问题，不是单证问题）。
+    pub fn declare_customs_with_duty(
+        contract: &super::full_cycle::Contract,
+        product_spec: &super::full_cycle::ProductSpec,
+        _booking: &BookingConfirmation,
+        duty_rate: f64,
+    ) -> CustomsDeclaration {
+        let tax_amount =
+            match super::nt_trade_ledger::nt_vat_on(contract.price, duty_rate) {
+                Ok(t) => t,
+                Err(e) => {
+                    log::warn!("[logistics] 非法关税率（按 0 税继续）: {e}");
+                    0.0
+                }
+            };
         CustomsDeclaration {
             declaration_id: format!("CUST-{}", uuid::Uuid::new_v4().simple()),
             customs_code: "01".into(),
@@ -544,8 +579,38 @@ impl LogisticsEngine {
             status: CustomsStatus::Submitted,
             clearance_time: None,
             risk_level: RiskLevel::Low,
-            tax_amount: 0.0,
+            tax_amount,
         }
+    }
+
+    /// 收货计价（解封 `nt_moving_average` 的真消费者）：
+    /// 对供应商订单的每一行，按期初均价/数量重估出新的账面均价。
+    /// `opening` 为 `item_id → (期初均价, 期初数量)`；缺项按首收处理。
+    /// 空订单 ⇒ 空向量；任一行数量/成本非法 ⇒ 整批 `Err`（fail-closed，
+    /// 部分重估比不估更坏——账会永远对不上）。
+    pub fn receive_goods(
+        order: &SupplierOrder,
+        opening: &HashMap<String, (f64, f64)>,
+    ) -> Result<Vec<GoodsReceiptLine>, String> {
+        let mut lines = Vec::with_capacity(order.items.len());
+        for item in &order.items {
+            let (prev_avg, prev_qty) = opening.get(&item.item_id).copied().unwrap_or((0.0, 0.0));
+            let new_avg = super::nt_trade_ledger::nt_moving_average(
+                prev_avg,
+                prev_qty,
+                item.unit_price,
+                item.qty,
+            )?;
+            lines.push(GoodsReceiptLine {
+                item_id: item.item_id.clone(),
+                received_qty: item.qty,
+                unit_cost: item.unit_price,
+                prev_avg_cost: prev_avg,
+                prev_qty,
+                new_avg_cost: new_avg,
+            });
+        }
+        Ok(lines)
     }
 
     pub fn issue_bill_of_lading(
@@ -670,6 +735,129 @@ pub fn register_production_logistics_capability(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_receive_goods_first_receipt_takes_unit_price() {
+        let order = SupplierOrder {
+            order_id: "SO-1".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: 10.0,
+                unit_price: 50.0,
+            }],
+            order_date: "2026-01-01".into(),
+            promised_date: "2026-02-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+        let opening = std::collections::HashMap::new();
+        let lines = LogisticsEngine::receive_goods(&order, &opening).expect("首收应过");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].new_avg_cost, 50.0);
+        assert_eq!(lines[0].prev_qty, 0.0);
+    }
+
+    #[test]
+    fn test_receive_goods_revalues_moving_average() {
+        let order = SupplierOrder {
+            order_id: "SO-2".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: 10.0,
+                unit_price: 70.0,
+            }],
+            order_date: "2026-03-01".into(),
+            promised_date: "2026-04-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+        let mut opening = std::collections::HashMap::new();
+        opening.insert("VALVE-01".to_string(), (50.0, 10.0));
+        let lines = LogisticsEngine::receive_goods(&order, &opening).expect("重估应过");
+        assert!((lines[0].new_avg_cost - 60.0).abs() < 1e-9);
+        assert_eq!(lines[0].prev_avg_cost, 50.0);
+    }
+
+    #[test]
+    fn test_receive_goods_bad_line_fails_closed() {
+        let order = SupplierOrder {
+            order_id: "SO-3".into(),
+            supplier: "S".into(),
+            items: vec![SupplierOrderItem {
+                item_id: "VALVE-01".into(),
+                qty: -5.0,
+                unit_price: 50.0,
+            }],
+            order_date: "2026-01-01".into(),
+            promised_date: "2026-02-01".into(),
+            status: SupplierOrderStatus::Confirmed,
+        };
+        let opening = std::collections::HashMap::new();
+        assert!(LogisticsEngine::receive_goods(&order, &opening).is_err());
+    }
+
+    #[test]
+    fn test_declare_customs_with_duty_and_delegation() {
+        use super::super::full_cycle::{Contract, ContractItem, PackagingSpec, ProductSpec};
+        let contract = Contract {
+            contract_id: "CONTRACT-9".into(),
+            pi_number: "PI-9".into(),
+            parties: ("Seller".into(), "Buyer".into()),
+            items: vec![ContractItem {
+                product: "Widget".into(),
+                qty: 1000,
+                unit_price: 50.0,
+                ..Default::default()
+            }],
+            price: 50000.0,
+            incoterms: "FOB Shanghai".into(),
+            payment_terms: "T/T".into(),
+            delivery_date: "2026-03-01".into(),
+            ..Default::default()
+        };
+        let spec = ProductSpec {
+            spec_id: "s".into(),
+            product_type: super::super::full_cycle::ProductType::Machinery,
+            bom: vec![],
+            routing: vec![],
+            packaging: PackagingSpec {
+                package_type: "carton".into(),
+                dimensions_cm: (30.0, 20.0, 15.0),
+                gross_weight_kg: 10.0,
+                net_weight_kg: 8.0,
+                marks: vec![],
+            },
+            certifications: vec![],
+            hs_code: "8471".into(),
+            tax_refund_rate: 0.13,
+        };
+        let booking = BookingConfirmation {
+            booking_id: "BK-9".into(),
+            booking_ref: "SO009".into(),
+            vessel: "V".into(),
+            voyage: "V1".into(),
+            port_of_loading: "Shanghai".into(),
+            port_of_discharge: "LA".into(),
+            eto: "2026-01-15".into(),
+            eta: "2026-02-20".into(),
+            container_no: None,
+            container_type: "40HQ".into(),
+            packing_list: PackingList {
+                items: vec![],
+                total_ctns: 1,
+                total_cbm: 1.0,
+                total_gross_kg: 10.0,
+                total_net_kg: 8.0,
+            },
+            status: BookingStatus::Confirmed,
+        };
+        let d = LogisticsEngine::declare_customs_with_duty(&contract, &spec, &booking, 0.1);
+        assert!((d.tax_amount - 5000.0).abs() < 0.01);
+        // 旧口径委托：税额恒 0，与历史一致。
+        let d0 = LogisticsEngine::declare_customs(&contract, &spec, &booking);
+        assert_eq!(d0.tax_amount, 0.0);
+        assert_eq!(d0.total_value, d.total_value);
+    }
 
     #[test]
     fn test_production_order_creation() {

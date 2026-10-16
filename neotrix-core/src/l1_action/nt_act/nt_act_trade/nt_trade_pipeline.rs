@@ -335,6 +335,31 @@ impl TradePipelineEngine {
         Ok(self.deals.get(deal_id).unwrap())
     }
 
+    /// 批量推进商机阶段（gr8r `colDoneAll`/`bulkSet` + Lambda `batch_update_documents`
+    /// 熔炼：前者无 LICENSE 只取设计，后者 Apache-2.0 已验）：
+    /// 逐单独立推进，单失败不回滚其余（best-effort per-item）；
+    /// 上限 200 单/批（与 Lambda 同口径），超限整批拒绝（fail-closed）。
+    /// 返回 `(推进成功 id, [(失败 id, 原因)])`。
+    pub fn bulk_advance(
+        &mut self,
+        deal_ids: &[String],
+        operator_id: &str,
+        note: &Option<String>,
+    ) -> Result<(Vec<String>, Vec<(String, String)>), String> {
+        if deal_ids.len() > 200 {
+            return Err(format!("批量上限 200 单，实得 {}", deal_ids.len()));
+        }
+        let mut ok = Vec::with_capacity(deal_ids.len());
+        let mut failed = Vec::new();
+        for id in deal_ids {
+            match self.advance_stage(id, operator_id, note.clone()) {
+                Ok(_) => ok.push(id.clone()),
+                Err(e) => failed.push((id.clone(), e)),
+            }
+        }
+        Ok((ok, failed))
+    }
+
     /// 标记商机成交
     pub fn mark_won(
         &mut self,
@@ -549,5 +574,55 @@ mod tests {
         engine.create_deal("Deal 3", "C2", "COMP2", 30_000.0, "USD", "s1");
         let deals = engine.customer_deals("C1");
         assert_eq!(deals.len(), 2);
+    }
+
+    #[test]
+    fn test_bulk_advance_all_ok() {
+        let mut engine = TradePipelineEngine::new();
+        let a = engine
+            .create_deal("A", "C1", "COMP1", 10_000.0, "USD", "s1")
+            .id
+            .clone();
+        let b = engine
+            .create_deal("B", "C1", "COMP1", 20_000.0, "USD", "s1")
+            .id
+            .clone();
+        let note = Some("批量跟进".to_string());
+        let (ok, failed) = engine
+            .bulk_advance(&[a.clone(), b.clone()], "s1", &note)
+            .expect("批量应过");
+        assert_eq!(ok, vec![a, b]);
+        assert!(failed.is_empty());
+        for id in &ok {
+            let d = engine.deals.get(id).expect("商机应在");
+            assert_eq!(d.stage, DealStage::Contacted);
+            assert_eq!(d.stage_history.len(), 1);
+            assert_eq!(d.stage_history[0].note, note);
+        }
+    }
+
+    #[test]
+    fn test_bulk_advance_partial_failure() {
+        let mut engine = TradePipelineEngine::new();
+        let a = engine
+            .create_deal("A", "C1", "COMP1", 10_000.0, "USD", "s1")
+            .id
+            .clone();
+        let ids = vec![a.clone(), "DEAL-NOPE".to_string()];
+        let (ok, failed) = engine
+            .bulk_advance(&ids, "s1", &None)
+            .expect("部分失败仍整体 Ok");
+        assert_eq!(ok, vec![a]);
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, "DEAL-NOPE");
+    }
+
+    #[test]
+    fn test_bulk_advance_over_cap_rejected() {
+        let mut engine = TradePipelineEngine::new();
+        let ids: Vec<String> = (0..201).map(|i| format!("D-{i}")).collect();
+        assert!(engine.bulk_advance(&ids, "s1", &None).is_err());
+        let (ok, failed) = engine.bulk_advance(&[], "s1", &None).expect("空批应过");
+        assert!(ok.is_empty() && failed.is_empty());
     }
 }

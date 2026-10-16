@@ -2,20 +2,66 @@ use axum::{
     extract::{Path, Query, State},
     response::{
         sse::{Event, KeepAlive, Sse},
-        Json,
-        IntoResponse,
+        IntoResponse, Json,
     },
 };
 use futures::stream::{self, Stream};
-use tokio_stream::wrappers::ReceiverStream;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use tokio_stream::wrappers::ReceiverStream;
 
-
-use super::{AgentStatus, BrainStats, DiffBlock, FileNode, PermissionRequest, ProjectInfo, ProviderConfigPayload, SessionInfo};
+use super::{
+    AgentStatus, BrainStats, DiffBlock, FileNode, PermissionRequest, ProjectInfo,
+    ProviderConfigPayload, SessionInfo,
+};
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::{CustomerGrade, CustomerStatus};
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_dashboard::TradeDashboardEngine;
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::TradePipelineEngine;
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_store::{CustomerListFilter, TradeStore};
 use crate::l1_action::nt_core_llm::LlmProvider;
+
+// ─── Trade read 查询参数（SIM-67） ─────────────────────────────
+
+#[derive(Debug, Deserialize)]
+pub struct CustomerListQuery {
+    pub name_keyword: Option<String>,
+    pub country: Option<String>,
+    pub grade: Option<String>,
+    pub status: Option<String>,
+    pub owner_id: Option<String>,
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+fn query_to_customer_filter(q: &CustomerListQuery) -> CustomerListFilter {
+    CustomerListFilter {
+        name_keyword: q.name_keyword.clone(),
+        country: q.country.clone(),
+        grade: q.grade.as_deref().map(|s| match s {
+            "A" => CustomerGrade::A,
+            "B" => CustomerGrade::B,
+            "C" => CustomerGrade::C,
+            _ => CustomerGrade::D,
+        }),
+        status: q.status.as_deref().map(|s| match s {
+            "Lead" => CustomerStatus::Lead,
+            "Contacted" => CustomerStatus::Contacted,
+            "Interested" => CustomerStatus::Interested,
+            "Inquiring" => CustomerStatus::Inquiring,
+            "Quoted" => CustomerStatus::Quoted,
+            "Won" => CustomerStatus::Won,
+            "Dormant" => CustomerStatus::Dormant,
+            "Lost" => CustomerStatus::Lost,
+            _ => CustomerStatus::Lead,
+        }),
+        owner_id: q.owner_id.clone(),
+        limit: q.limit.unwrap_or(20),
+        offset: q.offset.unwrap_or(0),
+    }
+}
 
 // ─── Helpers ────────────────────────────────────────────────
 
@@ -44,7 +90,9 @@ fn read_provider_config() -> Result<serde_json::Value, String> {
     serde_json::from_str(&content).map_err(|e| format!("Parse error: {}", e))
 }
 
-fn payload_to_provider_config(payload: &ProviderConfigPayload) -> crate::l1_action::nt_io::nt_io_provider::ProviderConfig {
+fn payload_to_provider_config(
+    payload: &ProviderConfigPayload,
+) -> crate::l1_action::nt_io::nt_io_provider::ProviderConfig {
     let provider_type = match payload.id.to_lowercase().as_str() {
         "openai" => crate::l1_action::nt_io::nt_io_provider::LlmProviderType::OpenAI,
         "anthropic" => crate::l1_action::nt_io::nt_io_provider::LlmProviderType::Anthropic,
@@ -86,13 +134,21 @@ fn parse_git_diff(diff_str: &str) -> Vec<DiffBlock> {
     for line in diff_str.lines() {
         if let Some(stripped) = line.strip_prefix("+") {
             if !stripped.starts_with("+") {
-                blocks.push(DiffBlock { r#type: "added".into(), content: stripped.to_string(), line_start: 0 });
+                blocks.push(DiffBlock {
+                    r#type: "added".into(),
+                    content: stripped.to_string(),
+                    line_start: 0,
+                });
                 continue;
             }
         }
         if let Some(stripped) = line.strip_prefix("-") {
             if !stripped.starts_with("-") {
-                blocks.push(DiffBlock { r#type: "removed".into(), content: stripped.to_string(), line_start: 0 });
+                blocks.push(DiffBlock {
+                    r#type: "removed".into(),
+                    content: stripped.to_string(),
+                    line_start: 0,
+                });
                 continue;
             }
         }
@@ -103,7 +159,11 @@ fn parse_git_diff(diff_str: &str) -> Vec<DiffBlock> {
             && !line.starts_with("@@")
             && !line.starts_with("\\ ")
         {
-            blocks.push(DiffBlock { r#type: "unchanged".into(), content: line.to_string(), line_start: 0 });
+            blocks.push(DiffBlock {
+                r#type: "unchanged".into(),
+                content: line.to_string(),
+                line_start: 0,
+            });
         }
     }
     blocks
@@ -113,13 +173,12 @@ fn parse_git_diff(diff_str: &str) -> Vec<DiffBlock> {
 
 type AppState = super::AppState;
 
-pub async fn brain_stats_handler(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
+pub async fn brain_stats_handler(State(state): State<AppState>) -> Json<serde_json::Value> {
     let brain = state.brain.lock().unwrap_or_else(|e| e.into_inner());
     let bank = state.bank.lock().unwrap_or_else(|e| e.into_inner());
     let cv = brain.capability_vector();
-    let cap_sum = cv.typography() + cv.grid() + cv.color() + cv.accessibility() + cv.compound_composition();
+    let cap_sum =
+        cv.typography() + cv.grid() + cv.color() + cv.accessibility() + cv.compound_composition();
     json_ok(BrainStats {
         iteration: 0,
         absorb_count: brain.total_absorb_count(),
@@ -127,9 +186,7 @@ pub async fn brain_stats_handler(
         memory_count: bank.memories().len(),
         engine_active: false,
         capability_vector: cv.arr().to_vec(),
-        dimension_names: (0..cv.total_dim())
-            .map(|i| format!("dim_{}", i))
-            .collect(),
+        dimension_names: (0..cv.total_dim()).map(|i| format!("dim_{}", i)).collect(),
     })
 }
 
@@ -149,11 +206,9 @@ pub async fn absorb_source_handler(
         "cortexui" => crate::l1_action::nt_action_facade::KnowledgeSource::CortexUI,
         "agenticds" => crate::l1_action::nt_action_facade::KnowledgeSource::AgenticDS,
         "designphilosophy" => crate::l1_action::nt_action_facade::KnowledgeSource::DesignPhilosophy,
-        _ => {
-            return Err(json_err(
-                "Unknown source. Options: HeroUI, BaseUI, ArcUI, CortexUI, AgenticDS, DesignPhilosophy",
-            ))
-        }
+        _ => return Err(json_err(
+            "Unknown source. Options: HeroUI, BaseUI, ArcUI, CortexUI, AgenticDS, DesignPhilosophy",
+        )),
     };
     let mut brain = state.brain.lock().unwrap_or_else(|e| e.into_inner());
     brain.absorb(source);
@@ -167,9 +222,7 @@ pub struct SearchQuery {
     q: String,
 }
 
-pub async fn search_knowledge_handler(
-    Query(query): Query<SearchQuery>,
-) -> Json<serde_json::Value> {
+pub async fn search_knowledge_handler(Query(query): Query<SearchQuery>) -> Json<serde_json::Value> {
     let path = dirs::config_dir()
         .unwrap_or_else(|| std::path::PathBuf::from("."))
         .join("neotrix")
@@ -206,20 +259,22 @@ pub struct ReasonBody {
     prompt: String,
 }
 
-pub async fn reason_handler(
-    Json(body): Json<ReasonBody>,
-) -> Json<serde_json::Value> {
+pub async fn reason_handler(Json(body): Json<ReasonBody>) -> Json<serde_json::Value> {
     let config = match read_provider_config() {
         Ok(cfg) => cfg,
-        Err(e) => return json_ok(serde_json::json!({
-            "success": false, "output": format!("Config error: {}", e)
-        })),
+        Err(e) => {
+            return json_ok(serde_json::json!({
+                "success": false, "output": format!("Config error: {}", e)
+            }))
+        }
     };
     let payload: ProviderConfigPayload = match serde_json::from_value(config) {
         Ok(p) => p,
-        Err(e) => return json_ok(serde_json::json!({
-            "success": false, "output": format!("Parse error: {}", e)
-        })),
+        Err(e) => {
+            return json_ok(serde_json::json!({
+                "success": false, "output": format!("Parse error: {}", e)
+            }))
+        }
     };
     let provider_config = payload_to_provider_config(&payload);
     let provider = crate::l1_action::nt_io::nt_io_provider::create_provider(provider_config);
@@ -236,9 +291,7 @@ pub async fn reason_handler(
 
 // ─── Session Handlers ───────────────────────────────────────
 
-pub async fn session_list_handler(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
+pub async fn session_list_handler(State(state): State<AppState>) -> Json<serde_json::Value> {
     let sessions = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
     json_ok(sessions.clone())
 }
@@ -345,7 +398,10 @@ pub async fn session_import_handler(
         .and_then(|v| v.as_u64())
         .unwrap_or(0);
     if version != 1 {
-        return Err(json_err(&format!("Unsupported format version: {}", version)));
+        return Err(json_err(&format!(
+            "Unsupported format version: {}",
+            version
+        )));
     }
     let sessions_arr = value
         .get("sessions")
@@ -385,9 +441,7 @@ pub async fn session_import_handler(
 
 // ─── Agent Handlers ─────────────────────────────────────────
 
-pub async fn agent_status_handler(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
+pub async fn agent_status_handler(State(state): State<AppState>) -> Json<serde_json::Value> {
     let mut status = state
         .agent_running
         .lock()
@@ -412,7 +466,10 @@ pub async fn agent_start_handler(
     State(state): State<AppState>,
     Json(body): Json<AgentStartBody>,
 ) -> Json<serde_json::Value> {
-    let mut running = state.agent_running.lock().unwrap_or_else(|e| e.into_inner());
+    let mut running = state
+        .agent_running
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     *running = AgentStatus {
         running: true,
         current_task: Some(body.prompt),
@@ -424,10 +481,11 @@ pub async fn agent_start_handler(
     json_ok(serde_json::json!({"started": true}))
 }
 
-pub async fn agent_stop_handler(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
-    let mut running = state.agent_running.lock().unwrap_or_else(|e| e.into_inner());
+pub async fn agent_stop_handler(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let mut running = state
+        .agent_running
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
     *running = AgentStatus {
         running: false,
         current_task: None,
@@ -462,7 +520,8 @@ pub async fn agent_reason_stream_handler(
         let payload: ProviderConfigPayload = match serde_json::from_value(config) {
             Ok(p) => p,
             Err(e) => {
-                let _ = tx.send(serde_json::json!({"error": format!("Config parse: {}", e)}).to_string());
+                let _ = tx
+                    .send(serde_json::json!({"error": format!("Config parse: {}", e)}).to_string());
                 return;
             }
         };
@@ -473,7 +532,8 @@ pub async fn agent_reason_stream_handler(
 
         match provider.complete(&request).await {
             Ok(response) => {
-                let _ = tx.send(serde_json::json!({"token": response.content, "done": true}).to_string());
+                let _ = tx
+                    .send(serde_json::json!({"token": response.content, "done": true}).to_string());
             }
             Err(e) => {
                 let _ = tx.send(serde_json::json!({"error": format!("{}", e)}).to_string());
@@ -502,7 +562,11 @@ fn default_depth() -> u32 {
     3
 }
 
-fn read_dir_inner(dir: &std::path::Path, depth: u32, max_depth: u32) -> Result<Vec<FileNode>, String> {
+fn read_dir_inner(
+    dir: &std::path::Path,
+    depth: u32,
+    max_depth: u32,
+) -> Result<Vec<FileNode>, String> {
     if depth > max_depth {
         return Ok(Vec::new());
     }
@@ -576,9 +640,7 @@ pub struct DetectQuery {
     path: String,
 }
 
-pub async fn detect_project_handler(
-    Query(query): Query<DetectQuery>,
-) -> Json<serde_json::Value> {
+pub async fn detect_project_handler(Query(query): Query<DetectQuery>) -> Json<serde_json::Value> {
     let dir = std::path::Path::new(&query.path);
     let name = dir
         .file_name()
@@ -625,9 +687,7 @@ pub struct DiffFileQuery {
     path: String,
 }
 
-pub async fn diff_file_handler(
-    Query(query): Query<DiffFileQuery>,
-) -> Json<serde_json::Value> {
+pub async fn diff_file_handler(Query(query): Query<DiffFileQuery>) -> Json<serde_json::Value> {
     match run_git_cmd(&["diff", "HEAD", "--", &query.path]) {
         Ok(s) => json_ok(parse_git_diff(&s)),
         Err(e) => json_ok(serde_json::json!({"error": e})),
@@ -636,9 +696,7 @@ pub async fn diff_file_handler(
 
 // ─── Permission Handlers ────────────────────────────────────
 
-pub async fn pending_permissions_handler(
-    State(state): State<AppState>,
-) -> Json<serde_json::Value> {
+pub async fn pending_permissions_handler(State(state): State<AppState>) -> Json<serde_json::Value> {
     let perms = state
         .pending_permissions
         .lock()
@@ -658,9 +716,7 @@ pub async fn permission_request_handler(
 ) -> Json<serde_json::Value> {
     let id = format!(
         "perm-{}",
-        state
-            .permission_counter
-            .fetch_add(1, Ordering::SeqCst)
+        state.permission_counter.fetch_add(1, Ordering::SeqCst)
     );
     let req = PermissionRequest {
         id: id.clone(),
@@ -752,9 +808,7 @@ pub struct CliCommandBody {
     command: String,
 }
 
-pub async fn cli_command_handler(
-    Json(body): Json<CliCommandBody>,
-) -> Json<serde_json::Value> {
+pub async fn cli_command_handler(Json(body): Json<CliCommandBody>) -> Json<serde_json::Value> {
     let output = tokio::process::Command::new("sh")
         .arg("-c")
         .arg(&body.command)
@@ -774,7 +828,6 @@ pub async fn cli_command_handler(
         Err(e) => json_ok(serde_json::json!({"error": e.to_string()})),
     }
 }
-
 
 // ─── Session Share (通用能力: 从 server/http.rs 拆解融合) ──────────
 
@@ -822,7 +875,10 @@ pub async fn share_create_handler(
     Json(req): Json<ShareCreateRequest>,
 ) -> Json<Result<ShareCreateResponse, String>> {
     // SessionStore removed (cli::tui module deleted) — return error
-    Json(Err(format!("Session sharing unavailable: session store removed for '{}'", req.name)))
+    Json(Err(format!(
+        "Session sharing unavailable: session store removed for '{}'",
+        req.name
+    )))
 }
 
 // ─── H5 远程聊天页 (通用能力: 从 server/h5.rs 拆解融合) ──────────
@@ -890,16 +946,24 @@ pub async fn h5_page() -> axum::response::Html<&'static str> {
 /// CORS 中间件头
 pub fn cors_headers() -> axum::http::HeaderMap {
     let mut h = axum::http::HeaderMap::new();
-    h.insert("Access-Control-Allow-Origin", axum::http::HeaderValue::from_static("*"));
-    h.insert("Access-Control-Allow-Methods", axum::http::HeaderValue::from_static("GET,POST,OPTIONS"));
-    h.insert("Access-Control-Allow-Headers", axum::http::HeaderValue::from_static("Authorization,Content-Type"));
+    h.insert(
+        "Access-Control-Allow-Origin",
+        axum::http::HeaderValue::from_static("*"),
+    );
+    h.insert(
+        "Access-Control-Allow-Methods",
+        axum::http::HeaderValue::from_static("GET,POST,OPTIONS"),
+    );
+    h.insert(
+        "Access-Control-Allow-Headers",
+        axum::http::HeaderValue::from_static("Authorization,Content-Type"),
+    );
     h
 }
 
 /// ────────────────────────────────────────────────────────────────
 /// OpenAI 兼容 API (/v1/) — 标准化供外部消费
 /// ────────────────────────────────────────────────────────────────
-
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -997,7 +1061,7 @@ pub async fn openai_chat_completions(
 ) -> impl IntoResponse {
     // 验证模型是否在 gateway 中可用
     let gateway = state.gateway.clone();
-    
+
     let gateway = match gateway {
         Some(g) => g,
         None => {
@@ -1007,7 +1071,8 @@ pub async fn openai_chat_completions(
                     "type": "server_error",
                     "code": "gateway_unavailable"
                 }
-            })).into_response();
+            }))
+            .into_response();
         }
     };
 
@@ -1017,11 +1082,12 @@ pub async fn openai_chat_completions(
         // 匹配 "provider/model" 格式或直接匹配模型名
         p.split('/').next_back().unwrap_or(p) == req.model.as_str() || *p == req.model
     });
-    
+
     if !model_available {
         // 尝试按前缀匹配
         let prefix_match = providers.iter().find(|p| {
-            req.model.starts_with(&format!("{}/", p.split('/').next().unwrap_or(p)))
+            req.model
+                .starts_with(&format!("{}/", p.split('/').next().unwrap_or(p)))
         });
         if prefix_match.is_none() {
             return Json(serde_json::json!({
@@ -1030,21 +1096,26 @@ pub async fn openai_chat_completions(
                     "type": "invalid_request_error",
                     "code": "model_not_found"
                 }
-            })).into_response();
+            }))
+            .into_response();
         }
     }
 
     // 转换消息格式
-    let messages: Vec<crate::l1_action::nt_io::nt_io_provider::Message> = req.messages.into_iter().map(|m| {
-        let role = match m.role.as_str() {
-            "system" => crate::l1_action::nt_core_llm::Role::System,
-            "user" => crate::l1_action::nt_core_llm::Role::User,
-            "assistant" => crate::l1_action::nt_core_llm::Role::Assistant,
-            "tool" => crate::l1_action::nt_core_llm::Role::Tool,
-            _ => crate::l1_action::nt_core_llm::Role::User,
-        };
-        crate::l1_action::nt_io::nt_io_provider::Message::new(role, m.content.as_str())
-    }).collect();
+    let messages: Vec<crate::l1_action::nt_io::nt_io_provider::Message> = req
+        .messages
+        .into_iter()
+        .map(|m| {
+            let role = match m.role.as_str() {
+                "system" => crate::l1_action::nt_core_llm::Role::System,
+                "user" => crate::l1_action::nt_core_llm::Role::User,
+                "assistant" => crate::l1_action::nt_core_llm::Role::Assistant,
+                "tool" => crate::l1_action::nt_core_llm::Role::Tool,
+                _ => crate::l1_action::nt_core_llm::Role::User,
+            };
+            crate::l1_action::nt_io::nt_io_provider::Message::new(role, m.content.as_str())
+        })
+        .collect();
 
     // 构建请求
     let llm_request = crate::l1_action::nt_core_llm::LlmRequest {
@@ -1067,7 +1138,7 @@ pub async fn openai_chat_completions(
         // 流式响应 - 简化实现避免 async_stream 宏问题
         let gateway_clone = gateway.clone();
         let (tx, rx) = tokio::sync::mpsc::channel(64);
-        
+
         tokio::spawn(async move {
             let mut stream_rx = match gateway_clone.stream_complete(&llm_request).await {
                 Ok(rx) => rx,
@@ -1076,9 +1147,9 @@ pub async fn openai_chat_completions(
                     return;
                 }
             };
-            
+
             let mut first = true;
-            
+
             while let Some(chunk) = stream_rx.recv().await {
                 match chunk {
                     Ok(resp) => {
@@ -1088,20 +1159,23 @@ pub async fn openai_chat_completions(
                             "delta": {},
                             "finish_reason": null
                         });
-                        
+
                         if first {
                             choice_delta["delta"]["role"] = serde_json::json!("assistant");
                             first = false;
                         }
-                        
+
                         if !resp.content.is_empty() {
                             choice_delta["delta"]["content"] = serde_json::json!(resp.content);
                         }
-                        
+
                         if resp.finish_reason != crate::l1_action::nt_core_llm::FinishReason::Stop {
-                            choice_delta["finish_reason"] = serde_json::json!(format!("{:?}", resp.finish_reason).to_lowercase());
+                            choice_delta["finish_reason"] =
+                                serde_json::json!(
+                                    format!("{:?}", resp.finish_reason).to_lowercase()
+                                );
                         }
-                        
+
                         let chunk = serde_json::json!({
                             "id": chunk_id,
                             "object": "chat.completion.chunk",
@@ -1109,8 +1183,12 @@ pub async fn openai_chat_completions(
                             "model": req.model.clone(),
                             "choices": [choice_delta]
                         });
-                        
-                        if tx.send(Ok(Event::default().data(chunk.to_string()))).await.is_err() {
+
+                        if tx
+                            .send(Ok(Event::default().data(chunk.to_string())))
+                            .await
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -1120,11 +1198,11 @@ pub async fn openai_chat_completions(
                     }
                 }
             }
-            
+
             // 发送结束标记
             let _ = tx.send(Ok(Event::default().data("[DONE]"))).await;
         });
-        
+
         Sse::new(ReceiverStream::new(rx))
             .keep_alive(KeepAlive::new())
             .into_response()
@@ -1171,45 +1249,45 @@ pub async fn openai_chat_completions(
                 };
                 Json(response).into_response()
             }
-            Err(e) => {
-                Json(serde_json::json!({
-                    "error": {
-                        "message": format!("LLM call failed: {}", e),
-                        "type": "server_error",
-                        "code": "llm_error"
-                    }
-                })).into_response()
-            }
+            Err(e) => Json(serde_json::json!({
+                "error": {
+                    "message": format!("LLM call failed: {}", e),
+                    "type": "server_error",
+                    "code": "llm_error"
+                }
+            }))
+            .into_response(),
         }
     }
 }
 
 /// GET /v1/models — 列出可用模型 (OpenAI 兼容)
-pub async fn openai_list_models(
-    State(state): State<AppState>,
-) -> Json<OpenAIModelList> {
+pub async fn openai_list_models(State(state): State<AppState>) -> Json<OpenAIModelList> {
     let gateway = state.gateway.clone();
-    
+
     let models = match gateway {
         Some(g) => {
             let providers = g.providers();
-            providers.into_iter().map(|name: String| {
-                let (owned_by, _model_id) = if let Some((prov, model)) = name.split_once('/') {
-                    (prov, model)
-                } else {
-                    ("neotrix", name.as_str())
-                };
-                OpenAIModel {
-                    id: name.clone(),
-                    object: "model".to_string(),
-                    created: chrono::Utc::now().timestamp(),
-                    owned_by: owned_by.to_string(),
-                }
-            }).collect()
+            providers
+                .into_iter()
+                .map(|name: String| {
+                    let (owned_by, _model_id) = if let Some((prov, model)) = name.split_once('/') {
+                        (prov, model)
+                    } else {
+                        ("neotrix", name.as_str())
+                    };
+                    OpenAIModel {
+                        id: name.clone(),
+                        object: "model".to_string(),
+                        created: chrono::Utc::now().timestamp(),
+                        owned_by: owned_by.to_string(),
+                    }
+                })
+                .collect()
         }
         None => Vec::new(),
     };
-    
+
     Json(OpenAIModelList {
         object: "list".to_string(),
         data: models,
@@ -1224,7 +1302,7 @@ pub async fn openai_get_model(
     // {*model} 捕获含前导斜杠: "/llm7/codestral-latest" → "llm7/codestral-latest"
     let model = raw.trim_start_matches('/').to_string();
     let gateway = state.gateway.clone();
-    
+
     match gateway {
         Some(g) => {
             if g.providers().contains(&model) {
@@ -1239,7 +1317,8 @@ pub async fn openai_get_model(
                     object: "model".to_string(),
                     created: chrono::Utc::now().timestamp(),
                     owned_by,
-                }).into_response()
+                })
+                .into_response()
             } else {
                 (
                     axum::http::StatusCode::NOT_FOUND,
@@ -1249,22 +1328,219 @@ pub async fn openai_get_model(
                             "type": "invalid_request_error",
                             "code": "model_not_found"
                         }
-                    }))
-                ).into_response()
+                    })),
+                )
+                    .into_response()
             }
         }
-        None => {
-            (
-                axum::http::StatusCode::SERVICE_UNAVAILABLE,
-                Json(serde_json::json!({
-                    "error": {
-                        "message": "No LLM gateway available",
-                        "type": "server_error",
-                        "code": "gateway_unavailable"
-                    }
-                }))
-            ).into_response()
-        }
+        None => (
+            axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "error": {
+                    "message": "No LLM gateway available",
+                    "type": "server_error",
+                    "code": "gateway_unavailable"
+                }
+            })),
+        )
+            .into_response(),
     }
 }
 
+// ─── Trade read handlers (SIM-67) ─────────────────────────────
+// core 自持，neobot 网关无法直调（core→neobot 单向墙）。
+
+fn trade_store(state: &AppState) -> Option<Arc<Mutex<TradeStore>>> {
+    state.trade_store.clone()
+}
+
+/// GET /v1/trade/customers — 按条件分页查客户
+pub async fn trade_list_customers(
+    State(state): State<AppState>,
+    Query(params): Query<CustomerListQuery>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+    let filter = query_to_customer_filter(&params);
+    match store.query_customers(&filter) {
+        Ok(items) => Json(serde_json::json!({
+            "items": items,
+            "total": items.len(),
+            "page": params.offset.unwrap_or(0) / params.limit.unwrap_or(20).max(1),
+            "page_size": params.limit.unwrap_or(20),
+        }))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/customers/{id} — 取单个客户档
+pub async fn trade_get_customer(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+    match store.get_customer(&id) {
+        Ok(Some(profile)) => Json(profile).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("customer '{}' not found", id)})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/customers/duplicates — 按公司名+国家查重
+pub async fn trade_find_duplicates(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+    let company = match params.get("company") {
+        Some(c) if !c.is_empty() => c.clone(),
+        _ => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "company query param required"})),
+            )
+                .into_response()
+        }
+    };
+    let country = params.get("country").cloned().unwrap_or_default();
+    match store.find_duplicates(&company, &country) {
+        Ok(items) => {
+            Json(serde_json::json!({"items": items, "total": items.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/pipeline — 销售管道视图（空态诚实，无数据不印零）
+pub async fn trade_pipeline_view(State(state): State<AppState>) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+    let deals = match store.list_deals(None) {
+        Ok(d) => d,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let mut engine = TradePipelineEngine::new();
+    for deal in &deals {
+        let _ = engine.create_deal(
+            &deal.title,
+            &deal.customer_id,
+            &deal.company_id,
+            deal.expected_amount,
+            &deal.currency,
+            &deal.owner_id,
+        );
+    }
+    let view = engine.pipeline_view();
+    Json(serde_json::json!({
+        "stages": view.stages,
+        "total_deals": view.total_deals,
+        "total_amount": view.total_amount,
+        "total_weighted": view.total_weighted,
+        "win_rate_overall": view.win_rate_overall,
+    }))
+    .into_response()
+}
+
+/// GET /v1/trade/dashboard — 综合看板（空态诚实）
+pub async fn trade_dashboard(State(state): State<AppState>) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+    // 空态：无数据时不印零
+    let engine = TradeDashboardEngine::new();
+    let dashboard = engine.generate_dashboard();
+    Json(serde_json::json!({
+        "generated_at": dashboard.generated_at,
+        "sales_funnel": dashboard.sales_funnel,
+        "revenue_trend": dashboard.revenue_trend,
+        "customer_analytics": dashboard.customer_analytics,
+        "product_analytics": dashboard.product_analytics,
+        "logistics_metrics": dashboard.logistics_metrics,
+        "kpi_summary": dashboard.kpi_summary,
+    }))
+    .into_response()
+}

@@ -9,7 +9,7 @@ use axum::{
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
-use super::{api, AgentStatus, SessionInfo, AppState};
+use super::{api, AgentStatus, AppState, SessionInfo};
 
 const FRONTEND_HTML: &str = include_str!("frontend.html");
 
@@ -89,10 +89,14 @@ async fn rate_limit_middleware(
             .unwrap_or_else(|e| e.into_inner())
             .allow();
         if !allowed {
-            return (StatusCode::TOO_MANY_REQUESTS, axum::response::Json(serde_json::json!({
-                "error": "rate_limited",
-                "message": "Too many requests, please retry later"
-            }))).into_response();
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                axum::response::Json(serde_json::json!({
+                    "error": "rate_limited",
+                    "message": "Too many requests, please retry later"
+                })),
+            )
+                .into_response();
         }
     }
     next.run(req).await
@@ -103,18 +107,21 @@ pub fn build_router(state: AppState) -> Router {
         // Brain
         .route("/api/brain/stats", get(api::brain_stats_handler))
         .route("/api/brain/absorb", post(api::absorb_source_handler))
-        .route("/api/brain/knowledge/search", get(api::search_knowledge_handler))
+        .route(
+            "/api/brain/knowledge/search",
+            get(api::search_knowledge_handler),
+        )
         .route("/api/brain/reason", post(api::reason_handler))
         // Sessions
-        .route("/api/sessions", get(api::session_list_handler).post(api::session_create_handler))
+        .route(
+            "/api/sessions",
+            get(api::session_list_handler).post(api::session_create_handler),
+        )
         .route(
             "/api/sessions/{id}/switch",
             post(api::session_switch_handler),
         )
-        .route(
-            "/api/sessions/{id}",
-            delete(api::session_delete_handler),
-        )
+        .route("/api/sessions/{id}", delete(api::session_delete_handler))
         .route("/api/sessions/{id}/fork", post(api::session_fork_handler))
         .route(
             "/api/sessions/{id}/export",
@@ -122,10 +129,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/api/sessions/import", post(api::session_import_handler))
         // Agent
-        .route(
-            "/api/agent/status",
-            get(api::agent_status_handler),
-        )
+        .route("/api/agent/status", get(api::agent_status_handler))
         .route("/api/agent/start", post(api::agent_start_handler))
         .route("/api/agent/stop", post(api::agent_stop_handler))
         .route(
@@ -134,7 +138,10 @@ pub fn build_router(state: AppState) -> Router {
         )
         // Project
         .route("/api/project/tree", get(api::file_tree_handler))
-        .route("/api/project/file", get(api::read_file_handler).post(api::write_file_handler))
+        .route(
+            "/api/project/file",
+            get(api::read_file_handler).post(api::write_file_handler),
+        )
         .route("/api/project/detect", get(api::detect_project_handler))
         // Diff
         .route("/api/diff/staged", get(api::diff_staged_handler))
@@ -158,21 +165,12 @@ pub fn build_router(state: AppState) -> Router {
             post(api::permission_deny_handler),
         )
         // MCP / provider
-        .route(
-            "/api/mcp/test-provider",
-            post(api::test_provider_handler),
-        )
-        .route(
-            "/api/mcp/save-provider",
-            post(api::save_provider_handler),
-        )
+        .route("/api/mcp/test-provider", post(api::test_provider_handler))
+        .route("/api/mcp/save-provider", post(api::save_provider_handler))
         .route("/api/mcp/command", post(api::cli_command_handler))
         // Session share (从 server/http.rs 融合)
         .route("/api/sessions/share", post(api::share_create_handler))
-        .route(
-            "/api/sessions/share/{token}",
-            get(api::share_get_handler),
-        )
+        .route("/api/sessions/share/{token}", get(api::share_get_handler))
         // H5 远程聊天 (从 server/h5.rs 融合)
         .route("/chat", get(api::h5_page))
         // WebSocket echo (从 server/http.rs ws_handler 融合)
@@ -183,6 +181,15 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/chat/completions", post(api::openai_chat_completions))
         .route("/v1/models", get(api::openai_list_models))
         .route("/v1/models/{*model}", get(api::openai_get_model))
+        // SIM-67 贸易读子集（SIM-68 接线点）：core 自持，neobot 网关无法直调
+        .route("/v1/trade/customers", get(api::trade_list_customers))
+        .route("/v1/trade/customers/{id}", get(api::trade_get_customer))
+        .route(
+            "/v1/trade/customers/duplicates",
+            get(api::trade_find_duplicates),
+        )
+        .route("/v1/trade/pipeline", get(api::trade_pipeline_view))
+        .route("/v1/trade/dashboard", get(api::trade_dashboard))
         // Frontend + fallback
         .route("/", get(handle_frontend))
         .route("/openapi.yaml", get(handle_openapi))
@@ -210,11 +217,8 @@ pub async fn ws_echo_handler(
     ws.on_upgrade(move |socket| ws_echo_loop(socket, state))
 }
 
-async fn ws_echo_loop(
-    socket: axum::extract::ws::WebSocket,
-    state: AppState,
-) {
-    use axum::extract::ws::{Message};
+async fn ws_echo_loop(socket: axum::extract::ws::WebSocket, state: AppState) {
+    use axum::extract::ws::Message;
     use futures::{SinkExt, StreamExt};
     let (mut sender, mut receiver) = socket.split();
     while let Some(msg) = receiver.next().await {
@@ -229,7 +233,9 @@ async fn ws_echo_loop(
 
 /// 文本消息 → 数字人情感化回复; 非 `{type:'text'}` JSON 回落 echo。
 fn handle_ws_text(
-    digital_human: &std::sync::Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline>,
+    digital_human: &std::sync::Mutex<
+        crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline,
+    >,
     text: &str,
 ) -> String {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(text) {
@@ -260,7 +266,6 @@ pub async fn start_server_with(
     brain: Box<dyn crate::l0_substrate::nt_core_traits::BrainProvider>,
     bank: crate::l1_action::nt_core_bank::bank::ReasoningBank,
 ) {
-
     // Read api_token from config.toml
     let api_token = std::env::var("NEOTRIX_API_TOKEN").ok().or_else(|| {
         let config_path = dirs::home_dir()
@@ -268,20 +273,22 @@ pub async fn start_server_with(
             .join(".config")
             .join("neotrix")
             .join("config.toml");
-        std::fs::read_to_string(&config_path).ok().and_then(|content| {
-            content.lines().find_map(|line| {
-                if line.trim().starts_with("api_token") {
-                    let parts: Vec<&str> = line.splitn(2, '=').collect();
-                    if parts.len() == 2 {
-                        Some(parts[1].trim().trim_matches('"').to_string())
+        std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|content| {
+                content.lines().find_map(|line| {
+                    if line.trim().starts_with("api_token") {
+                        let parts: Vec<&str> = line.splitn(2, '=').collect();
+                        if parts.len() == 2 {
+                            Some(parts[1].trim().trim_matches('"').to_string())
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     }
-                } else {
-                    None
-                }
+                })
             })
-        })
     });
 
     // 零信任绑定策略：无 API token 时只绑定回环地址（127.0.0.1），
@@ -314,6 +321,10 @@ pub async fn start_server_with(
             ),
         )),
         gateway: None,
+        trade_store: Some(Arc::new(Mutex::new(
+            crate::l1_action::nt_act::nt_act_trade::nt_trade_store::TradeStore::open_memory()
+                .expect("trade store open"),
+        ))),
     };
 
     // Initialize LLM gateway and store in state
@@ -329,7 +340,9 @@ pub async fn start_server_with(
     }
 
     // Merge EWHR API routes if KB can be opened
-    if let Some(ewhr_state) = crate::l1_action::nt_action_facade::EvidenceApiState::try_open_default() {
+    if let Some(ewhr_state) =
+        crate::l1_action::nt_action_facade::EvidenceApiState::try_open_default()
+    {
         let ewhr_router = crate::l1_action::nt_action_facade::build_ewhr_router(ewhr_state);
         app = app.merge(ewhr_router);
     }
@@ -337,7 +350,10 @@ pub async fn start_server_with(
     // Auth middleware on ALL API routes (含 merge 进来的 KB/EWHR 路由)。
     // 必须在 merge 之后套用——axum 的 route_layer 只作用于当前 router 的路由，
     // 先套再 merge 会导致 KB/EWHR 路由无鉴权（C-1 修复）。
-    app = app.route_layer(middleware::from_fn_with_state(state.clone(), auth_middleware));
+    app = app.route_layer(middleware::from_fn_with_state(
+        state.clone(),
+        auth_middleware,
+    ));
 
     let addr = format!("{}:{}", bind_host, port);
     let listener = match tokio::net::TcpListener::bind(&addr).await {
@@ -365,7 +381,8 @@ pub async fn start_server_with(
 mod tests {
     use super::*;
 
-    fn test_pipe() -> std::sync::Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline> {
+    fn test_pipe(
+    ) -> std::sync::Mutex<crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline> {
         std::sync::Mutex::new(
             crate::l1_action::nt_io::nt_io_digital_human::DigitalHumanPipeline::new(
                 crate::l1_action::nt_io::nt_io_digital_human::PersonaConfig::default(),
@@ -394,7 +411,10 @@ mod tests {
     #[test]
     fn test_ws_echo_fallback() {
         let pipe = test_pipe();
-        assert_eq!(handle_ws_text(&pipe, "plain message"), "echo: plain message");
+        assert_eq!(
+            handle_ws_text(&pipe, "plain message"),
+            "echo: plain message"
+        );
         assert_eq!(
             handle_ws_text(&pipe, r#"{"type":"other","content":"x"}"#),
             r#"echo: {"type":"other","content":"x"}"#

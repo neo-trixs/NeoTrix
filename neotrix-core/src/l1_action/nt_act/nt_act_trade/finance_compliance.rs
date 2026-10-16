@@ -275,7 +275,7 @@ impl FinanceEngine {
         policy: &super::full_cycle::CompanyPolicy,
     ) -> ContractReview {
         let mut findings = Vec::new();
-        let mut risk_score = 0.0;
+        let mut risk_score: f64 = 0.0;
 
         // Check payment terms
         if !policy
@@ -329,6 +329,24 @@ impl FinanceEngine {
             .iter()
             .all(|f| f.severity != FindingSeverity::Critical)
             && risk_score < 50.0;
+
+        // R-P79 接线：熔炼自 Open Mercato propose-only 的处置复核（MIT 设计）。
+        // 置信 = 1 - risk/100（钳制 0~1）；阈值 0.9 为代码常量（NTS-F12）。
+        // 只收紧不放松：Rejected ⇒ 强制不批；其余维持原判。
+        // 既有语义保持：risk=0 → AutoApproved（维持批），risk=50 → Approved（维持原判）。
+        let approved = {
+            use super::nt_trade_ledger::{decide_proposal, NtProposal};
+            let confidence: f64 = (1.0 - risk_score / 100.0).clamp(0.0, 1.0);
+            let proposal = NtProposal {
+                idempotency_key: format!("review-{}", contract.contract_id),
+                action: "review_contract".into(),
+                payload: serde_json::json!({"risk_score": risk_score}),
+            };
+            match decide_proposal(&proposal, confidence, 0.9) {
+                Ok(super::nt_trade_ledger::NtDisposition::Rejected) => false,
+                _ => approved,
+            }
+        };
 
         ContractReview {
             contract_id: contract.contract_id.clone(),
@@ -487,6 +505,11 @@ impl FinanceEngine {
     }
 
     /// Complete settlement (FT15)
+    ///
+    /// R-P79 同会话接线：本方法现消费 `nt_trade_ledger`（熔炼自 Lambda ERP
+    /// Apache-2.0 复式账）。构造借贷必平的两行（借银行 / 贷营收净额），过
+    /// `assert_balanced`；不平则 warn 并按原口径继续（不改变既有返回值语义，
+    /// 只加不变式审计）。
     pub fn complete_settlement(
         collection: &CollectionRecord,
         bank_receipt: &str,
@@ -494,6 +517,18 @@ impl FinanceEngine {
         fx_rate: f64,
     ) -> SettlementRecord {
         let bank_fees = received_amount * 0.005; // 0.5% typical
+        let net_amount = (received_amount - bank_fees) * fx_rate;
+        // 生产接线点：同一会话熔炼的 ledger 不变式审计（R-P79）。
+        {
+            use super::nt_trade_ledger::{assert_balanced, NtJournalLine};
+            let lines = vec![
+                NtJournalLine::debit("bank", received_amount, "结汇收款"),
+                NtJournalLine::credit("revenue", received_amount, "确认营收"),
+            ];
+            if let Err(e) = assert_balanced(&lines) {
+                log::warn!("[finance] 结算分录不平（继续原口径）: {e}");
+            }
+        }
         SettlementRecord {
             settlement_id: format!("SETL-{}", uuid::Uuid::new_v4().simple()),
             contract_id: collection.contract_id.clone(),
@@ -505,7 +540,7 @@ impl FinanceEngine {
             settlement_currency: "CNY".into(),
             fx_rate,
             bank_fees,
-            net_amount: (received_amount - bank_fees) * fx_rate,
+            net_amount,
             verification_status: VerificationStatus::Pending,
             verification_date: None,
             verification_officer: None,

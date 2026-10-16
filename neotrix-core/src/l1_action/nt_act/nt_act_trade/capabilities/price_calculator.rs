@@ -148,9 +148,20 @@ impl PriceCalculator {
         // 利润
         let profit = total_cost * margin;
 
-        // 税
+        // 税（R-P79 接线：熔炼自 Lambda ERP Tax engine 的 `nt_vat_on`，
+        // 数学与原内联式一致，非法税率 fail-closed 为 0 税并 warn，
+        // 不改变既有报价语义，只收敛税口径到一处）。
         let tax = if self.config.tax_inclusive {
-            (total_cost + profit) * self.config.tax_rate
+            match super::super::nt_trade_ledger::nt_vat_on(
+                total_cost + profit,
+                self.config.tax_rate,
+            ) {
+                Ok(t) => t,
+                Err(e) => {
+                    log::warn!("[price] 非法税率（按 0 税继续）: {e}");
+                    0.0
+                }
+            }
         } else {
             0.0
         };
