@@ -33,6 +33,11 @@ goal（含代码意图）──▶ suggest（既有）
 ## 2. 分阶段
 
 - **P0（本文）**：设计＋挂载点＋威胁模型。验收：owner（shield 窗）书面同意执行面方案。
+  - 2026-10-16 补验收形态（上条原文不动）：按签字分级制
+    （`docs/architecture/GOV-SIGNOFF-TIERS-2026-10-16.md`）定档执行；
+    本执行面属 A 档（默认关＋三列齐＋变异自证），已登记
+    `.neotrix/signoff-registry.json#verify-exec-20261015`（2026-10-15T16:30+08:00
+    起算，72h 无反对自动生效；旧验收无 SLA 会无限 limbo，故补此形态）。
 - **P1（纯，可独立合）**：围栏抽取纯函数＋`NtCodeVerify` trait＋默认实现＋
   `dispatch` 接线（失败进 `failed`）＋单测（抽取/路由/回流三组）。
   估算 +120 行。验收：`cargo test nt_crystal_task_fusion` 全绿＋行为零变更

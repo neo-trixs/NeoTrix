@@ -276,7 +276,82 @@ def main() -> int:
     else:
         print(f'✅ ⭐⭐ {len(EXPECT_WIRED)} 道「零依赖门」全部已接 CI')
 
+    # ── P6 签字态（签字分级制 GOV-SIGNOFF-TIERS）：登记处本身可判定 ──
+    check_signoffs()
+
     return report()
+
+
+def check_signoffs() -> None:
+    """P6：`.neotrix/signoff-registry.json` 的每条登记必须自洽。
+
+    判据（与分级制 §三逐条对应，每条都能独立判红）：
+    - 登记缺字段 / tier 非法 / 时间戳不可解析 ⇒ 红（登记腐坏比没有登记更危险：
+      后人会以为"有人在走流程"）。
+    - `signed` 缺 `decided_by`/`decided_at` ⇒ 红（空勾选＝无签字）。
+    - `signed` 的决定人与申请人同一字符串 ⇒ 红（自签无效；身份由提交签名保证，
+      此处只做字符串级分权检查）。
+    - B 档 `pending` 超 72h 且非 `escalated` ⇒ 红（必须升级，不是自动过）。
+    - A 档 `pending` 超 72h ⇒ 打印自动生效（不判红 —— 这就是懒共识在工作）。
+    时间源用本机 now（UTC）；`requested_at` 须带时区（naive 时间一律判红，
+    避免"72 小时"因时区漂移）。
+    """
+    import datetime
+    reg_path = os.path.join(REPO, '.neotrix', 'signoff-registry.json')
+    try:
+        with open(reg_path, encoding='utf-8') as fh:
+            items = json.load(fh)
+    except Exception as e:  # noqa: BLE001
+        bad(f'P6 登记处不可读 {reg_path}：{e} ⇒ 判红（签字态无真源＝无签字）')
+        return
+    if not isinstance(items, list):
+        bad('P6 登记处顶层不是数组 ⇒ 判红')
+        return
+    now = datetime.datetime.now(datetime.timezone.utc)
+    auto_ok = 0
+    fail_before = len(fail)
+    for it in items:
+        if not isinstance(it, dict):
+            bad('P6 登记条目不是对象 ⇒ 判红')
+            continue
+        gid = it.get('id', '?')
+        tier = it.get('tier')
+        status = it.get('status')
+        if tier not in ('A', 'B'):
+            bad(f'P6 {gid} tier 非法（{tier!r}，只认 A/B）⇒ 判红')
+            continue
+        if status not in ('pending', 'signed', 'rejected', 'escalated'):
+            bad(f'P6 {gid} status 非法（{status!r}）⇒ 判红')
+            continue
+        try:
+            req = datetime.datetime.fromisoformat(str(it.get('requested_at')))
+            if req.tzinfo is None:
+                raise ValueError('naive datetime')
+        except Exception:  # noqa: BLE001
+            bad(f'P6 {gid} requested_at 不可解析或无时区 ⇒ 判红')
+            continue
+        if not it.get('requested_by'):
+            bad(f'P6 {gid} 缺 requested_by（分权无从判定）⇒ 判红')
+            continue
+        if status == 'signed':
+            if not it.get('decided_by') or not it.get('decided_at'):
+                bad(f'P6 {gid} 空勾选（缺 decided_by/decided_at）＝无签字 ⇒ 判红')
+            elif it.get('decided_by') == it.get('requested_by'):
+                bad(f'P6 {gid} 自签无效 ⇒ 判红')
+            continue
+        if status in ('rejected', 'escalated'):
+            continue
+        # pending
+        overdue = (now - req).total_seconds() > 72 * 3600
+        if tier == 'B' and overdue:
+            bad(f'P6 {gid} B 档 pending 超 72h 未升级 ⇒ 判红（必须升级，不是自动过）')
+        elif tier == 'A' and overdue:
+            print(f'⏭️  P6 {gid} A 档 pending 超 72h ⇒ 自动生效（懒共识，落账 {req}＋72h）')
+            auto_ok += 1
+    if not items:
+        return
+    if len(fail) == fail_before:
+        print('✅ P6 签字态：登记自洽，无到期未决')
 
 
 def report() -> int:

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "verify-exec-20261015",
+    "tier": "A",
+    "requested_at": "2026-10-15T16:30:00+08:00",
+    "packet": "docs/architecture/SHIELD-REVIEW-REQUEST-code-verify-2026-10-15.md",
+    "evidence_cmd": "cargo test -p neotrix --bin nt-verifier",
+    "status": "pending",
+    "decided_at": null,
+    "decided_by": null,
+    "note": "首单。到期 2026-10-18T16:30+08:00；到期前反对即转B。",
+    "requested_by": "E3-P2/P3 implementation window (author of nt_crystal_verifier.rs; see git log -S CliCodeVerifier)"
+  }
+]
