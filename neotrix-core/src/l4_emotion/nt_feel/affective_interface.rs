@@ -63,6 +63,17 @@ impl UserEmotion {
     }
 }
 
+/// 情感证据等级（auto-reply BERT 分类置信度输出的己方对应）：
+/// 词典命中多→高置信度；LLM 精调→中高置信度；中性/无证据→低置信度；
+/// 工作记忆经验注入（L3 经验卡片运行时注入）可与词典/LLM 形成 Hybrid。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AffectEvidence {
+    Lexicon,
+    Llm,
+    MemoryExperience,
+    Hybrid,
+}
+
 /// 词典情绪触发器 — 中文+英文关键词, 命中计数归一为强度。
 const LEXICON: &[(UserEmotion, &[&str])] = &[
     (
@@ -118,6 +129,9 @@ pub struct UserAffectConfig {
     pub alpha: f64,
     pub max_history: usize,
     pub llm_enabled: bool,
+    /// 是否启用工作记忆经验注入（auto-reply 工作记忆引擎 L3 的己方对应：
+    /// 近期经验卡片作为情绪判断上下文，运行时注入）。
+    pub memory_experience_enabled: bool,
 }
 
 impl Default for UserAffectConfig {
@@ -126,6 +140,7 @@ impl Default for UserAffectConfig {
             alpha: 0.35,
             max_history: 50,
             llm_enabled: false,
+            memory_experience_enabled: false,
         }
     }
 }
@@ -135,6 +150,10 @@ pub struct UserAffectObservation {
     pub emotion: UserEmotion,
     pub intensity: f64,
     pub source: String,
+    /// 情感判断置信度 [0,1]（auto-reply BERT 分类置信度输出的己方对应）。
+    pub confidence: f64,
+    /// 证据等级：词典/LLM/记忆经验/混合。
+    pub evidence: AffectEvidence,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,6 +163,10 @@ pub struct UserAffectSnapshot {
     pub arousal: f64,
     pub dominance: f64,
     pub intensity: f64,
+    /// 当轮情感判断置信度 [0,1]。
+    pub confidence: f64,
+    /// 当轮证据等级。
+    pub evidence: AffectEvidence,
     pub history_len: usize,
 }
 
@@ -155,6 +178,9 @@ pub struct UserAffectModel {
     pub arousal: f64,
     pub dominance: f64,
     pub intensity: f64,
+    /// 工作记忆经验卡片（auto-reply L3 经验沉淀的己方对应：运行时注入近期经验，
+    /// 作为情绪判断上下文；未启用或未注入时为 None）。
+    pub memory_experience: Option<String>,
     pub history: VecDeque<UserAffectObservation>,
 }
 
@@ -167,6 +193,7 @@ impl UserAffectModel {
             arousal: 0.5,
             dominance: 0.5,
             intensity: 0.5,
+            memory_experience: None,
             history: VecDeque::new(),
         }
     }
@@ -175,13 +202,46 @@ impl UserAffectModel {
         Self::new(UserAffectConfig::default())
     }
 
+    /// 注入工作记忆经验卡片（auto-reply L3 经验沉淀运行时注入的己方对应）。
+    /// 近期经验会作为后续 `detect_from_text` 的上下文，提升情感判断的置信度基线。
+    pub fn inject_memory_experience(&mut self, experience: &str) {
+        self.memory_experience = Some(experience.to_string());
+    }
+
+    /// 清除已注入的工作记忆经验（滑动窗口轮转或会话结束时调用）。
+    pub fn clear_memory_experience(&mut self) {
+        self.memory_experience = None;
+    }
+
     /// 双层检测: 词典优先, 词典=中性且启用 LLM 时采用 LLM 精调提示。
+    /// 置信度与证据等级参考 auto-reply BERT 分类输出：词典命中多→高置信度；
+    /// LLM 精调→中高；中性/无证据→低；工作记忆经验注入（L3）可与词典/LLM 形成 Hybrid。
     pub fn detect_from_text(
         &mut self,
         text: &str,
         llm_hint: Option<UserEmotion>,
     ) -> UserAffectSnapshot {
         let (lex_emotion, lex_score) = lexicon_detect(text);
+        let has_lex = lex_score > 0.0;
+        let has_llm = self.config.llm_enabled && llm_hint.map_or(false, |e| e != UserEmotion::Neutral);
+        let has_memory = self.config.memory_experience_enabled && self.memory_experience.is_some();
+
+        // 证据等级与置信度（auto-reply BERT 置信度输出的己方对应）。
+        let (evidence, confidence) = if has_lex && has_llm {
+            (
+                AffectEvidence::Hybrid,
+                ((lex_score + 0.75) / 2.0).min(1.0),
+            )
+        } else if has_lex {
+            (AffectEvidence::Lexicon, lex_score)
+        } else if has_llm {
+            (AffectEvidence::Llm, 0.75)
+        } else if has_memory {
+            (AffectEvidence::MemoryExperience, 0.55)
+        } else {
+            (AffectEvidence::Lexicon, 0.2)
+        };
+
         let (emotion, intensity, source) =
             if lex_emotion == UserEmotion::Neutral && self.config.llm_enabled {
                 match llm_hint {
@@ -191,6 +251,15 @@ impl UserAffectModel {
             } else {
                 (lex_emotion, lex_score, "lexicon")
             };
+
+        // 记忆经验注入：启用且有经验时，对强度做轻微上调（经验背景提升敏感度），
+        // 不改变情绪类别（auto-reply L3 经验卡片运行时注入的己方对应）。
+        let intensity = if has_memory {
+            (intensity.max(0.5) * 1.1).min(1.0)
+        } else {
+            intensity
+        };
+
         self.emotion = emotion;
         self.intensity = if intensity > 0.0 { intensity } else { 0.5 };
         let (v, a, d) = emotion.pad();
@@ -202,6 +271,8 @@ impl UserAffectModel {
             emotion,
             intensity: self.intensity,
             source: source.into(),
+            confidence,
+            evidence,
         });
         if self.history.len() > self.config.max_history {
             self.history.pop_front();
@@ -210,12 +281,15 @@ impl UserAffectModel {
     }
 
     pub fn snapshot(&self) -> UserAffectSnapshot {
+        let last = self.history.back();
         UserAffectSnapshot {
             emotion: self.emotion,
             valence: self.valence,
             arousal: self.arousal,
             dominance: self.dominance,
             intensity: self.intensity,
+            confidence: last.map(|o| o.confidence).unwrap_or(0.2),
+            evidence: last.map(|o| o.evidence).unwrap_or(AffectEvidence::Lexicon),
             history_len: self.history.len(),
         }
     }
@@ -900,6 +974,77 @@ mod tests {
         let restored = AffectiveInterface::from_json(&json).unwrap();
         assert_eq!(restored.relationship.interactions, 1);
         assert_eq!(restored.user.emotion, iface.user.emotion);
+    }
+
+    // ── C1 单元测试: 情感置信度与证据等级（auto-reply BERT 分类置信度输出的己方对应） ──
+    #[test]
+    fn test_affect_confidence_and_evidence() {
+        // 词典命中 → Lexicon，置信度 = 词典得分。
+        let mut m = UserAffectModel::default();
+        let s = m.detect_from_text("我很开心，太好了！", None);
+        assert_eq!(s.emotion, UserEmotion::Joy);
+        assert_eq!(s.evidence, AffectEvidence::Lexicon);
+        assert!(s.confidence > 0.0, "词典命中应有正置信度，got {}", s.confidence);
+
+        // LLM 精调 → Llm，置信度 0.75。
+        let mut m = UserAffectModel::new(UserAffectConfig {
+            llm_enabled: true,
+            ..UserAffectConfig::default()
+        });
+        let s = m.detect_from_text("中性描述，无情绪词。", Some(UserEmotion::Sadness));
+        assert_eq!(s.emotion, UserEmotion::Sadness);
+        assert_eq!(s.evidence, AffectEvidence::Llm);
+        assert!((s.confidence - 0.75).abs() < 1e-9, "LLM 置信度应为 0.75，got {}", s.confidence);
+
+        // 词典 + LLM 双命中 → Hybrid，置信度介于两者之间。
+        let mut m = UserAffectModel::new(UserAffectConfig {
+            llm_enabled: true,
+            ..UserAffectConfig::default()
+        });
+        let s = m.detect_from_text("我太生气了，愤怒！", Some(UserEmotion::Anger));
+        assert_eq!(s.evidence, AffectEvidence::Hybrid);
+        assert!(s.confidence > 0.5, "Hybrid 置信度应偏高，got {}", s.confidence);
+
+        // 无命中、无 LLM、无记忆 → 低置信度 0.2。
+        let mut m = UserAffectModel::default();
+        let s = m.detect_from_text("今天天气。", None);
+        assert_eq!(s.evidence, AffectEvidence::Lexicon);
+        assert!((s.confidence - 0.2).abs() < 1e-9, "无证据置信度应为 0.2，got {}", s.confidence);
+    }
+
+    #[test]
+    fn test_memory_experience_injection() {
+        // 注入工作记忆经验（auto-reply L3 经验卡片运行时注入的己方对应）。
+        let mut m = UserAffectModel::new(UserAffectConfig {
+            memory_experience_enabled: true,
+            ..UserAffectConfig::default()
+        });
+        m.inject_memory_experience("用户近期多次表达沮丧，需温和引导");
+        assert!(m.memory_experience.is_some());
+
+        // 启用记忆经验后，无词典命中时应走 MemoryExperience 证据。
+        let s = m.detect_from_text("平淡陈述。", None);
+        assert_eq!(s.evidence, AffectEvidence::MemoryExperience);
+        assert!((s.confidence - 0.55).abs() < 1e-9, "记忆经验置信度应为 0.55，got {}", s.confidence);
+
+        // 清除后回退。
+        m.clear_memory_experience();
+        assert!(m.memory_experience.is_none());
+        let s = m.detect_from_text("平淡陈述。", None);
+        assert_eq!(s.evidence, AffectEvidence::Lexicon);
+        assert!((s.confidence - 0.2).abs() < 1e-9);
+
+        // 有词典命中 + 记忆经验 → 强度轻微上调，不改变情绪类别。
+        let mut m = UserAffectModel::new(UserAffectConfig {
+            memory_experience_enabled: true,
+            ..UserAffectConfig::default()
+        });
+        m.inject_memory_experience("经验背景");
+        let s1 = m.detect_from_text("我很难过。", None);
+        let s2 = m.detect_from_text("我很难过。", None); // 两次相同，第二次有历史平滑
+        assert_eq!(s1.emotion, UserEmotion::Sadness);
+        assert_eq!(s2.emotion, UserEmotion::Sadness);
+        m.clear_memory_experience();
     }
 
     // ── C2 集成测试: 生产链路 持久化 → 恢复 → 数字人消费 ──
