@@ -308,6 +308,12 @@ pub fn unvetted_allowed_from(val: Option<&str>) -> bool {
     val.map(|s| s.trim() == "1").unwrap_or(false)
 }
 
+/// 显式登记表路径纯判定：非空即采用（存在性由调用方复核）。
+pub fn explicit_gates_path(val: Option<&str>) -> Option<std::path::PathBuf> {
+    val.filter(|s| !s.trim().is_empty())
+        .map(|s| std::path::PathBuf::from(s))
+}
+
 /// 登记表路径纯推导（可单测）：从 manifest dir 上溯至多 3 层找 `models/`。
 pub fn quality_gates_path(manifest_dir: &std::path::Path) -> std::path::PathBuf {
     let mut cur = Some(manifest_dir);
@@ -324,9 +330,14 @@ pub fn quality_gates_path(manifest_dir: &std::path::Path) -> std::path::PathBuf 
 }
 
 /// 加载 verdict 登记表 → `[(model_id, verdict)]`。缺失/损坏⇒空表＋WARN（fail-open）。
+///
+/// 路径优先级：`NEOTRIX_QUALITY_GATES` 显式路径 ＞ 编译期 manifest 上溯
+/// （`env!` 烘焙，运行期 `cargo run` 的 `CARGO_MANIFEST_DIR` 指向的是顶层被运行包，
+/// 不可用——2026-10-16 真机验证抓到）。
 pub fn load_quality_verdicts() -> Vec<(String, String)> {
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    let path = quality_gates_path(std::path::Path::new(&manifest));
+    let path = explicit_gates_path(std::env::var("NEOTRIX_QUALITY_GATES").ok().as_deref())
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| quality_gates_path(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))));
     let text = match std::fs::read_to_string(&path) {
         Ok(t) => t,
         Err(_) => return Vec::new(),
@@ -1071,6 +1082,12 @@ mod tests {
         assert!(!unvetted_allowed_from(Some("0")));
         assert!(!unvetted_allowed_from(Some("yes")));
         assert!(!unvetted_allowed_from(None));
+        assert_eq!(
+            explicit_gates_path(Some("/x/gates.json")),
+            Some(std::path::PathBuf::from("/x/gates.json"))
+        );
+        assert_eq!(explicit_gates_path(Some("  ")), None);
+        assert_eq!(explicit_gates_path(None), None);
     }
 
     #[test]
