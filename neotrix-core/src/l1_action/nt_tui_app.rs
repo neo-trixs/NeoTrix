@@ -693,9 +693,16 @@ impl NtTuiApp {
                     done_at: None,
                 });
                 // DoomWatch（探针靶：删本行即 test_app_doom_watch 红）
-                self.doom
+                let doom_trip = self.doom
                     .observe(&tool_key(&id, &title, "start"), "start");
                 self.state.transcript.push(format!("▶ {id} {title}"));
+                // P2 doom 促触发：连击达限只提示不阻断（纯观测纪律；删分支即下测红）。
+                if doom_trip {
+                    self.state.transcript.push(format!(
+                        "⚠ 同一调用×{}（doom）：{id} {title} 疑似重复执行，请确认是否继续",
+                        self.doom.streak()
+                    ));
+                }
             }
             UiEvent::Chunk { id, delta } => {
                 self.repaint
@@ -2200,6 +2207,32 @@ mod tests {
             title: "rollback".to_string(),
         });
         assert_eq!(app.doom.streak(), 1, "换 title 即重置");
+    }
+
+    #[test]
+    fn test_app_doom_trip_warns_in_transcript() {
+        // ★ P2 doom 促触发：第三次同键 SubtaskStart 后实录出现 ⚠ 提示行；
+        // 两次则无（删提示分支即红；阻断不在此——纯观测纪律）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        for _ in 0..2 {
+            app.on_event(UiEvent::SubtaskStart {
+                id: "T1".to_string(),
+                title: "deploy".to_string(),
+            });
+        }
+        assert!(
+            !app.state.transcript.iter().any(|t| t.contains("doom")),
+            "两次不提示"
+        );
+        app.on_event(UiEvent::SubtaskStart {
+            id: "T1".to_string(),
+            title: "deploy".to_string(),
+        });
+        assert!(
+            app.state.transcript.iter().any(|t| t.contains("doom") && t.contains("T1")),
+            "三次须提示"
+        );
     }
 
     #[test]
