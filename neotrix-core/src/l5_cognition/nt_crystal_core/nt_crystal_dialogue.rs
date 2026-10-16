@@ -278,6 +278,39 @@ pub fn nt_promise_met(fused_text: &str, promise: &str) -> bool {
     !promise.is_empty() && fused_text.contains(promise)
 }
 
+/// park 快照（L2 后台会话：挂起不结束，切回续跑）。
+///
+/// 四元组即 `run_rounds` 的全部跨轮状态 —— 轮内 `report` 每轮重建，
+/// 不进快照（重跑首轮即新现场；"park 不冻结世界，只冻结立场"）。
+#[derive(Debug, Clone)]
+pub struct ParkedLoop {
+    /// 已批准的需求单 id（续跑不再上窗）。
+    pub resolved: HashSet<String>,
+    /// 人类文字回灌（下轮重熔时再 extend 进 report）。
+    pub extra: Vec<NtScoredAnswer>,
+    /// 对话实录（续跑追加，不重写）。
+    pub transcript: Vec<String>,
+    /// 已跑轮数（续跑从 `rounds_done + 1` 起编号）。
+    pub rounds_done: usize,
+}
+
+impl ParkedLoop {
+    /// park（调用方在任意轮间快照；空集即新会话同义）。
+    pub fn park(
+        resolved: HashSet<String>,
+        extra: Vec<NtScoredAnswer>,
+        transcript: Vec<String>,
+        rounds_done: usize,
+    ) -> Self {
+        Self {
+            resolved,
+            extra,
+            transcript,
+            rounds_done,
+        }
+    }
+}
+
 impl NtInnerLoop {
     pub fn new(config: NtTaskLoopConfig, max_rounds: usize) -> Self {
         Self {
@@ -352,12 +385,62 @@ impl NtInnerLoop {
         human: &dyn NtHumanChannel,
         sink: Option<&dyn NtProgressSink>,
     ) -> NtInnerLoopOutcome {
-        let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
-        let mut extra: Vec<NtScoredAnswer> = Vec::new();
-        let mut resolved: HashSet<String> = HashSet::new();
-        let mut transcript: Vec<String> = Vec::new();
+        self.run_rounds(
+            goal,
+            core,
+            llm,
+            human,
+            sink,
+            HashSet::new(),
+            Vec::new(),
+            Vec::new(),
+            0,
+        )
+    }
 
-        for round in 1..=self.max_rounds {
+    /// 续跑已 park 的会话（L2：切回续跑；`park` 的逆操作）。
+    ///
+    /// 语义与新跑完全一致，只是起点不是空集 —— 轮号、transcript、resolved、
+    /// extra 全部沿用快照。`rounds_done >= max_rounds` 时循环体零轮，
+    /// 走既有超轮尾（最后一轮现场＋MaxRounds），不伪造收敛。
+    pub fn drive_parked(
+        &self,
+        goal: &str,
+        core: &mut CrystalCore,
+        llm: &dyn NtLlmAsk,
+        human: &dyn NtHumanChannel,
+        sink: Option<&dyn NtProgressSink>,
+        parked: ParkedLoop,
+    ) -> NtInnerLoopOutcome {
+        self.run_rounds(
+            goal,
+            core,
+            llm,
+            human,
+            sink,
+            parked.resolved,
+            parked.extra,
+            parked.transcript,
+            parked.rounds_done,
+        )
+    }
+
+    /// 轮循环（`drive_with_sink` 与 `drive_parked` 的共享体；行为零变更）。
+    fn run_rounds(
+        &self,
+        goal: &str,
+        core: &mut CrystalCore,
+        llm: &dyn NtLlmAsk,
+        human: &dyn NtHumanChannel,
+        sink: Option<&dyn NtProgressSink>,
+        mut resolved: HashSet<String>,
+        mut extra: Vec<NtScoredAnswer>,
+        mut transcript: Vec<String>,
+        start_round: usize,
+    ) -> NtInnerLoopOutcome {
+        let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
+
+        for round in (start_round + 1)..=self.max_rounds.max(1) {
             let mut report = engine.run_with_sink_parallel(goal, core, llm, sink);
             if !extra.is_empty() {
                 report.answers.extend(extra.iter().cloned());
@@ -1200,6 +1283,26 @@ mod tests {
         let outcome = NtInnerLoop::new(config(), 3).drive("一定会炸的问题", &mut core, &llm, &human);
         assert_eq!(outcome.status, NtLoopStatus::MaxRounds);
         assert_eq!(outcome.rounds, 3);
+    }
+
+    #[test]
+    fn test_drive_parked_resumes_with_snapshot() {
+        // ★ L2 接线证明：park 快照（transcript＋轮号＋resolved）被续跑沿用；
+        // 删续跑调用（改回 drive）即 transcript[0] 断言红。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec![] };
+        let human = ScriptHuman::new(vec![]);
+        let parked = ParkedLoop::park(
+            HashSet::new(),
+            Vec::new(),
+            vec!["[round1-system] 旧实录".to_string()],
+            1,
+        );
+        let outcome =
+            NtInnerLoop::new(config(), 3).drive_parked("目标", &mut core, &llm, &human, None, parked);
+        assert_eq!(outcome.transcript[0], "[round1-system] 旧实录");
+        assert!(outcome.rounds >= 2, "轮号从快照后续起，got {}", outcome.rounds);
+        // stub 语义下干净收敛；状态本身由引擎语义定，本测只锁 park 机制。
     }
 
     #[test]
