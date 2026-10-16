@@ -77,7 +77,9 @@
   1. ✅ 已执行（本轮）：修 `make project-map` 断链——改调 `nt_mapgen.py`，`make` exit 0，
      `codemap.json` 时间戳新鲜。`structure/modules/functions` 三 txt 仍缺，
      view 系目标保持 fallback，txt 重建另立 intake。
-  2. skill score 接 CI 阈值（当前 score 无消费者，R-P79 记 intake；阈值待 owner 拍板，误伤即回退）。
+  2. ✅ 已关闭（owner 拍板 2026-10-16）：保持 advisory，不接 CI。
+     score 无消费者状态维持（R-P79）；阈值缺 owner 背书前任何接线都是误伤门。
+     将来重议条件：warnings 清零 trend 出现或 owner 改判。
   3. ✅ 已执行（本轮）：prune 重验活体测试——自建 throwaway worktree（detached，干净，
      快照确认无他窗 worktree），`prune --force` 走完全路径删除之，`worktree list` 归零，
      exit 0。竞态分支（scan 净→执行脏）因不可确定性触发，未覆盖——方向 fail-safe，
