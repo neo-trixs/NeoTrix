@@ -30,7 +30,7 @@
 //! 4 个无许可仓（`openbot`/`OpenGhost`/`douchat`/`dshfind`）本轮未取逐字代码。
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::nt_error::NtBotError;
 
@@ -353,6 +353,121 @@ pub fn register_one(m: PluginManifest) -> Result<(), NtBotError> {
     Ok(())
 }
 
+/// F1 quarantine（2026-10-16）：坏插件隔离 = 文件移动。
+/// `plugins/<stem>.json` ⇄ `plugins/disabled/<stem>.json`。
+/// 子目录天然被 `load_dir` 忽略（非递归读 + 只认顶层 .json），故隔离无需
+/// 新状态表 —— 文件位置即状态。`stem` 是文件名（安装 id），不是 manifest
+/// 内 `name` 字段（两者可不同；按文件操作才不会认错对象）。
+fn quarantine_paths(data_dir: &Path, stem: &str) -> Result<(PathBuf, PathBuf), NtBotError> {
+    let s = stem.trim();
+    if s.is_empty() {
+        return Err(NtBotError::Invalid("plugin name is empty".to_owned()));
+    }
+    if s.contains('/') || s.contains('\\') || s.contains("..") {
+        return Err(NtBotError::Invalid(format!("bad plugin name '{stem}'")));
+    }
+    if !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' || c == '@') {
+        return Err(NtBotError::Invalid(format!("bad plugin name '{stem}'")));
+    }
+    let live = data_dir.join("plugins").join(format!("{s}.json"));
+    let dead = data_dir.join("plugins").join("disabled").join(format!("{s}.json"));
+    Ok((live, dead))
+}
+
+/// 按 manifest 内 `name` 反查文件 stem（展示名→文件名；坏文件跳过，
+/// 由诊断 rejections 点名 —— 查找不为坏文件背书）。
+fn resolve_stem_by_name(data_dir: &Path, name: &str) -> Result<Option<String>, NtBotError> {
+    let dir = data_dir.join("plugins");
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(v) => v,
+        Err(_) => return Ok(None),
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let Ok(m) = serde_json::from_str::<PluginManifest>(&text) else {
+            continue;
+        };
+        if m.name == name {
+            if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                return Ok(Some(stem.to_owned()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// 隔离插件（live → disabled）。已隔离/无此文件即 Err（状态显式，不静默成功）。
+/// 入参可以是文件名 stem，也可以是 manifest 内展示名：
+/// 先按文件名直连（字符集校验），无此文件再按展示名扫描定位
+/// （展示名可含空格，只做比较不进路径；定位到的文件 stem 再过一次校验）。
+pub fn disable_plugin(data_dir: &Path, stem: &str) -> Result<(), NtBotError> {
+    if let Ok((live, dead)) = quarantine_paths(data_dir, stem) {
+        if live.is_file() {
+            return quarantine_move(&live, &dead, stem);
+        }
+        if dead.is_file() {
+            return Err(NtBotError::Store(format!("plugin '{stem}' already disabled")));
+        }
+    }
+    let Some(found) = resolve_stem_by_name(data_dir, stem.trim())? else {
+        return Err(NtBotError::Store(format!("no such plugin '{stem}'")));
+    };
+    let (live, dead) = quarantine_paths(data_dir, &found)?;
+    if !live.is_file() {
+        return Err(NtBotError::Store(format!("no such plugin '{stem}'")));
+    }
+    quarantine_move(&live, &dead, stem)
+}
+
+/// 文件移动（隔离/恢复的公共尾巴；目标目录按需建）。
+fn quarantine_move(live: &Path, dead: &Path, stem: &str) -> Result<(), NtBotError> {
+    if let Some(parent) = dead.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| NtBotError::Io(format!("mkdir disabled: {e}")))?;
+    }
+    std::fs::rename(live, dead)
+        .map_err(|e| NtBotError::Io(format!("quarantine '{stem}': {e}")))?;
+    Ok(())
+}
+
+/// 恢复插件（disabled → live）。不在隔离区即 Err。
+pub fn enable_plugin(data_dir: &Path, stem: &str) -> Result<(), NtBotError> {
+    let (live, dead) = quarantine_paths(data_dir, stem)?;
+    if !dead.is_file() {
+        if live.is_file() {
+            return Err(NtBotError::Store(format!("plugin '{stem}' already enabled")));
+        }
+        return Err(NtBotError::Store(format!("no such plugin '{stem}'")));
+    }
+    std::fs::rename(&dead, &live)
+        .map_err(|e| NtBotError::Io(format!("unquarantine '{stem}': {e}")))?;
+    Ok(())
+}
+
+/// 已隔离清单（文件 stem 列表；目录缺席即空）。
+pub fn list_disabled(data_dir: &Path) -> Vec<String> {
+    let dir = data_dir.join("plugins").join("disabled");
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) == Some("json") {
+            if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                out.push(stem.to_owned());
+            }
+        }
+    }
+    out.sort();
+    out
+}
 /// 把 `PluginManifest` 转换为 `CapabilityContract` (NTH-A1)。
 ///
 /// 转换规则:
@@ -1220,5 +1335,46 @@ mod tests {
         let (enable, keep) = plan_recovery(&blamed, &available);
         assert_eq!(enable, vec!["good_b".to_string()]);
         assert_eq!(keep, vec!["bad_a".to_string()]);
+    }
+
+    /// F1 隔离往返：disable 移走→load_dir 看不见→enable 移回→读回；
+    /// 路径穿越与空名即拒；重复状态切换即错（不静默成功）。
+    #[test]
+    fn quarantine_roundtrip_and_refusals() {
+        use super::{disable_plugin, enable_plugin, list_disabled, load_dir};
+        let dir = crate::nt_testutil::temp_dir("plugin-quarantine");
+        let plugdir = dir.join("plugins");
+        std::fs::create_dir_all(&plugdir).expect("mkdir");
+        std::fs::write(
+            plugdir.join("good.json"),
+            r#"{"name":"good","description":"ok","command":"/bin/true","args":[]}"#,
+        )
+        .expect("写 manifest");
+        assert_eq!(load_dir(&dir).expect("读").len(), 1);
+        assert!(list_disabled(&dir).is_empty());
+        disable_plugin(&dir, "good").expect("隔离");
+        assert!(load_dir(&dir).expect("重读").is_empty(), "隔离后不可见");
+        assert_eq!(list_disabled(&dir), vec!["good".to_owned()]);
+        assert!(disable_plugin(&dir, "good").is_err(), "重复隔离即错");
+        assert!(disable_plugin(&dir, "ghost").is_err(), "无此文件即错");
+        enable_plugin(&dir, "good").expect("恢复");
+        assert_eq!(load_dir(&dir).expect("读回").len(), 1);
+        assert!(enable_plugin(&dir, "good").is_err(), "重复恢复即错");
+        assert!(enable_plugin(&dir, "ghost").is_err(), "无此隔离即错");
+        // 路径穿越与空名。
+        for bad in ["", "  ", "../x", "a/b", "a\\b", "evil;rm", "with space"] {
+            assert!(disable_plugin(&dir, bad).is_err(), "拒收名：{bad:?}");
+            assert!(enable_plugin(&dir, bad).is_err(), "拒收名：{bad:?}");
+        }
+        // 展示名 ≠ 文件名：UI 传展示名，照样定位到文件。
+        std::fs::write(
+            plugdir.join("file-x.json"),
+            r#"{"name":"My Display Plugin","description":"d","command":"/bin/true","args":[]}"#,
+        )
+        .expect("写展示名 manifest");
+        disable_plugin(&dir, "My Display Plugin").expect("展示名定位隔离");
+        assert_eq!(list_disabled(&dir), vec!["file-x".to_owned()], "按文件进隔离区");
+        enable_plugin(&dir, "file-x").expect("按 stem 恢复");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

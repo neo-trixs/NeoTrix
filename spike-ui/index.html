@@ -260,6 +260,21 @@ async function loadDiag() {
   box.appendChild(el("p", "库：" + (db.exists ? ("tasks " + db.tasks + " / convos " + db.convos + " / ledger " + db.ledger) : (db.note || "无库"))));
   const pl = el("p", "插件：" + (((d.plugins || []).join(", ")) || "(无)"));
   box.appendChild(pl);
+  // F1 隔离操作： live 插件可隔离，disabled 可恢复（与 CLI 同语义）。
+  for (const name of d.plugins || []) {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(el("span", name));
+    const q = el("button", "隔离"); q.className = "danger";
+    q.onclick = async () => { await invoke("plugin_disable", { name }); loadDiag(); };
+    row.appendChild(q); box.appendChild(row);
+  }
+  for (const name of d.disabled || []) {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(el("span", name + "（已隔离）"));
+    const back = el("button", "恢复");
+    back.onclick = async () => { await invoke("plugin_enable", { name }); loadDiag(); };
+    row.appendChild(back); box.appendChild(row);
+  }
   const rej = ((d.assembly || {}).rejections) || [];
   const h = el("h4", "装配拒绝（" + rej.length + "）"); box.appendChild(h);
   for (const r of rej) box.appendChild(el("p", r.id + ": " + JSON.stringify(r.reason)));

@@ -167,6 +167,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: MemoryCmd,
     },
+    /// 插件隔离（坏插件移入 disabled/，恢复移回；文件位置即状态）.
+    Plugin {
+        #[command(subcommand)]
+        cmd: PluginCmd,
+    },
     /// 成员管理 (单管理员座位).
     Member {
         #[command(subcommand)]
@@ -355,6 +360,19 @@ enum TaskCmd {
     Retry { id: String },
     Rename { id: String, title: String },
     Rm { id: String },
+}
+
+/// 插件隔离（F1）：list 看存活+隔离两表；disable/enable 搬文件。
+#[derive(Debug, Subcommand)]
+enum PluginCmd {
+    /// 存活插件（data_dir/plugins/*.json 的 manifest 名）。
+    List,
+    /// 隔离进 disabled/（已隔离/无此文件即错）。
+    Disable { name: String },
+    /// 从 disabled/ 恢复（不在隔离区即错）。
+    Enable { name: String },
+    /// 已隔离清单。
+    Disabled,
 }
 
 #[derive(Debug, Subcommand)]
@@ -760,6 +778,12 @@ fn real_main() -> Result<(), NtBotError> {
             hop_timeout_secs,
         ),
         Cmd::Export { out } => cmd_export(out.as_deref()),
+        Cmd::Plugin { cmd } => match cmd {
+            PluginCmd::List => cmd_plugin_list(),
+            PluginCmd::Disable { name } => cmd_plugin_disable(&name),
+            PluginCmd::Enable { name } => cmd_plugin_enable(&name),
+            PluginCmd::Disabled => cmd_plugin_disabled(),
+        },
         Cmd::Import { cmd } => match cmd {
             ImportCmd::Scan { harness } => cmd_import_scan(&harness),
             ImportCmd::Run { harness, map } => cmd_import_run(&harness, map.as_deref()),
@@ -1681,6 +1705,53 @@ fn cli_actor() -> (Actor, String) {
         }
     }
     (Actor::Person, trimmed.to_owned())
+}
+
+/// `neobot plugin list/disable/enable/disabled`（F1 隔离的 CLI 面；
+/// 与 Tauri 诊断页按钮同语义，S1 双口径）。
+fn cmd_plugin_list() -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_plugins;
+    let cfg = load_config()?;
+    let mut names: Vec<String> = nt_plugins::load_dir(&cfg.data_dir)
+        .map(|ms| ms.iter().map(|m| m.name.clone()).collect())
+        .unwrap_or_default();
+    names.sort();
+    for n in &names {
+        println!("plugin: {n}");
+    }
+    let dead = nt_plugins::list_disabled(&cfg.data_dir);
+    for n in &dead {
+        println!("plugin(disabled): {n}");
+    }
+    if names.is_empty() && dead.is_empty() {
+        println!("no plugins");
+    }
+    Ok(())
+}
+
+fn cmd_plugin_disable(name: &str) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_plugins;
+    let cfg = load_config()?;
+    nt_plugins::disable_plugin(&cfg.data_dir, name)?;
+    println!("neobot plugin disabled: {name}");
+    Ok(())
+}
+
+fn cmd_plugin_enable(name: &str) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_plugins;
+    let cfg = load_config()?;
+    nt_plugins::enable_plugin(&cfg.data_dir, name)?;
+    println!("neobot plugin enabled: {name}");
+    Ok(())
+}
+
+fn cmd_plugin_disabled() -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_plugins;
+    let cfg = load_config()?;
+    for n in nt_plugins::list_disabled(&cfg.data_dir) {
+        println!("plugin(disabled): {n}");
+    }
+    Ok(())
 }
 
 fn cmd_task_list() -> Result<(), NtBotError> {

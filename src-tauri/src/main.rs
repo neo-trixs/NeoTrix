@@ -89,6 +89,8 @@ fn main() {
             convo_messages,
             chat_send,
             convo_cost,
+            plugin_disable,
+            plugin_enable,
             memory_get,
             memory_set,
             memory_undo,
@@ -330,6 +332,23 @@ fn provider_set_enabled_at(
         Some(&format!("provider_set_enabled {name} {enabled}")),
     );
     Ok(())
+}
+
+/// F1 插件隔离命令（与 CLI `neobot plugin` 同语义；缺库/缺目录不建不报错，
+/// 无此插件即 Err —— 隔离动作不可静默成功）。
+#[tauri::command]
+fn plugin_disable(name: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    neotrix_neobot::nt_plugins::disable_plugin(&cfg.data_dir, &name).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"disabled": name}))
+}
+
+/// F1 插件恢复命令（同上）。
+#[tauri::command]
+fn plugin_enable(name: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    neotrix_neobot::nt_plugins::enable_plugin(&cfg.data_dir, &name).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"enabled": name}))
 }
 
 /// R4c 审批队列读面（T-R4b-1 回收地基）：读 findings 时间线。
@@ -685,7 +704,9 @@ fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
             .unwrap_or_default();
         return serde_json::json!({
             "db": {"exists": false, "tasks": 0, "convos": 0, "ledger": 0},
-            "plugins": plugins, "assembly": asm_v,
+            "plugins": plugins,
+            "disabled": neotrix_neobot::nt_plugins::list_disabled(data_dir),
+            "assembly": asm_v,
         });
     }
     let counts = (|| {
@@ -702,7 +723,9 @@ fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
     match counts {
         Some((tasks, convos, ledger, plugins)) => serde_json::json!({
             "db": {"exists": true, "tasks": tasks, "convos": convos, "ledger": ledger},
-            "plugins": plugins, "assembly": asm_v,
+            "plugins": plugins,
+            "disabled": neotrix_neobot::nt_plugins::list_disabled(data_dir),
+            "assembly": asm_v,
         }),
         None => serde_json::json!({
             "db": {"exists": true, "note": "unreadable"},
