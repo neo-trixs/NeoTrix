@@ -3625,6 +3625,56 @@ mod tests {
         }
     }
 
+    /// R2 能力契约化⑥入口形（2026-10-16）：DSH 桥缺参门。
+    ///
+    /// 钉：`dsh_file_read` 缺 path / `dsh_file_write` 缺 path / 缺 content
+    /// 即 Invalid，`dsh_capability_post` 之前 —— 无连接文件、无 Harness 也
+    /// 照拒（连“未发布”错误都到不了，更不触网）。桥 parity 大门仍待 Harness
+    /// 录制体（非我资产），此处只钉入口拒否形。
+    /// 变异：缺参改透传空串 ⇒ 不再 Invalid（进 capability_post 得他错）⇒ 红。
+    #[test]
+    fn r2_dsh_bridge_entry_refuses_missing_args() {
+        use crate::nt_engine::LocalEchoEngine;
+        use crate::nt_types::{ToolCall, ToolName};
+        let store = NeobotStore::open(":memory:").expect("open");
+        let dir = crate::nt_testutil::temp_dir("r2-dsh-entry");
+        let config = NeobotConfig {
+            data_dir: dir.clone(),
+            workspace_dir: dir.clone(),
+            ..NeobotConfig::default()
+        };
+        let engine = LocalEchoEngine;
+        let stop = crate::nt_cancel::StopToken::new();
+        let mut n = 0usize;
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "t",
+            workspace: &dir,
+        };
+        let mk = |name: ToolName, args: serde_json::Value| ToolCall {
+            name,
+            args,
+            id: "dx".to_owned(),
+        };
+        let err = super::dsh_file_read_fn(&config, &engine, &mk(ToolName::DshFileRead, serde_json::json!({})), &mut n, &sink, &stop)
+            .expect_err("read 缺 path 必拒");
+        assert!(err.to_string().contains("requires {path}"), "{err}");
+        let err = super::dsh_file_write_fn(&config, &engine, &mk(ToolName::DshFileWrite, serde_json::json!({})), &mut n, &sink, &stop)
+            .expect_err("write 缺 path 必拒");
+        assert!(err.to_string().contains("requires {path}"), "{err}");
+        let err = super::dsh_file_write_fn(
+            &config,
+            &engine,
+            &mk(ToolName::DshFileWrite, serde_json::json!({"path": "a.txt"})),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("write 缺 content 必拒");
+        assert!(err.to_string().contains("requires {content}"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn computer_act_receipt_lands_in_ledger_with_three_state_semantics() {
         use crate::nt_computer::{parse_computer_call, ComputerBackend as _, NoopBackend};
