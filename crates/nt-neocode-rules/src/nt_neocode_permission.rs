@@ -198,6 +198,36 @@ pub fn gate_write(path: &str, root: &str, preset: Preset) -> (bool, bool) {
 }
 
 // ============================================================================
+// --auto 消解（D9：deny 照拦＋ask 转自动＋无规则仍问）
+// ============================================================================
+
+/// `--auto` 下一条规则裁决的去向。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoOutcome {
+    /// 放行（allow 明示，或 ask 转自动 —— 调用方打 note 备查）。
+    Pass,
+    /// 仍问（无规则命中：分类器缺席时 auto 只认 allowlist，其余仍问）。
+    StillAsk,
+    /// 照拦（deny）。
+    Block,
+}
+
+/// 消解单条裁决（D9 纯部）。
+///
+/// - `None`（三表皆无命中）⇒ `StillAsk`（分类器缺席时 auto＝allowlist
+///   明示放行，其余仍问 —— 不猜）；
+/// - `Ask` ⇒ `Pass`（ask 转自动；调用方有义务打 note）；
+/// - `Allow` ⇒ `Pass`；`Deny` ⇒ `Block`（deny 照拦，与 auto 无关）。
+pub fn resolve_auto(decision: Option<Decision>) -> AutoOutcome {
+    match decision {
+        None => AutoOutcome::StillAsk,
+        Some(Decision::Ask(_)) => AutoOutcome::Pass,
+        Some(Decision::Allow) => AutoOutcome::Pass,
+        Some(Decision::Deny) => AutoOutcome::Block,
+    }
+}
+
+// ============================================================================
 // 两级求值（D3：Claude 序 × OpenCode 表内末胜）
 // ============================================================================
 
@@ -462,6 +492,27 @@ pub fn gate_exec(
         Some(Decision::Deny) => Err(ExecRefusal::DeniedByRule),
         Some(Decision::Ask(_)) => Err(ExecRefusal::NeedsApproval),
         _ => Ok(()),
+    }
+}
+
+/// `--auto` 下的 exec 门（D9：deny 照拦＋ask 转自动＋无规则按基线放行）。
+///
+/// 返回 `Ok(auto_applied)`：`true`＝显式 ask 被转自动（调用方必须打 note；
+/// 不打 note 的 auto 等于静默提权）。`false`＝allow/无规则放行（与非 auto 同）。
+/// 地基拒与规则 deny 与 auto 无关，照拦。
+pub fn gate_exec_auto(
+    cfg: &crate::nt_neocode_config::NeocodeConfigFile,
+    preset: Preset,
+    backend: &str,
+) -> Result<bool, ExecRefusal> {
+    if !can_act(Risk::Execute, preset) {
+        return Err(ExecRefusal::BlockedByPreset);
+    }
+    let call = ToolCall { tool: "Exec", spec: backend };
+    match crate::nt_neocode_config::evaluate_file(cfg, &call) {
+        Some(Decision::Deny) => Err(ExecRefusal::DeniedByRule),
+        Some(Decision::Ask(_)) => Ok(true),
+        _ => Ok(false),
     }
 }
 
@@ -878,9 +929,49 @@ mod tests {
         );
     }
 
+    // ── --auto 消解（D9） ─────────────────────────────────────────────
+
     #[test]
-    fn gate_run_rules_cover() {
-        // Exec 行不管 run（tool 名不同，各管各的，不串味）
+    fn gate_exec_auto_ask_passes_with_flag() {
+        // ask 转自动：Ok(true)＝调用方必须打 note
+        let cfg = cfg_with(&[], &["Exec(*)"], &[]);
+        assert_eq!(gate_exec_auto(&cfg, Preset::Standard, "ntcode"), Ok(true));
+        // allow/无规则：Ok(false)（与非 auto 同）
+        let cfg = cfg_with(&[], &[], &["Exec(*)"]);
+        assert_eq!(gate_exec_auto(&cfg, Preset::Standard, "ntcode"), Ok(false));
+        // deny 照拦（与 auto 无关）
+        let cfg = cfg_with(&["Exec(*)"], &[], &[]);
+        assert_eq!(
+            gate_exec_auto(&cfg, Preset::Standard, "ntcode"),
+            Err(ExecRefusal::DeniedByRule)
+        );
+        // 地基照拦
+        let cfg = cfg_with(&[], &["Exec(*)"], &[]);
+        assert_eq!(
+            gate_exec_auto(&cfg, Preset::Plan, "ntcode"),
+            Err(ExecRefusal::BlockedByPreset)
+        );
+    }
+
+    #[test]
+    fn resolve_auto_four_ways() {        // 无规则 ⇒ 仍问（分类器缺席不猜；变异探针：改 StillAsk 即红）
+        assert_eq!(resolve_auto(None), AutoOutcome::StillAsk);
+        // 显式 ask ⇒ 转自动放行
+        assert_eq!(
+            resolve_auto(Some(Decision::Ask(AskScope::Once))),
+            AutoOutcome::Pass
+        );
+        assert_eq!(
+            resolve_auto(Some(Decision::Ask(AskScope::Session))),
+            AutoOutcome::Pass
+        );
+        // allow ⇒ 放行；deny ⇒ 照拦
+        assert_eq!(resolve_auto(Some(Decision::Allow)), AutoOutcome::Pass);
+        assert_eq!(resolve_auto(Some(Decision::Deny)), AutoOutcome::Block);
+    }
+
+    #[test]
+    fn gate_run_rules_cover() {        // Exec 行不管 run（tool 名不同，各管各的，不串味）
         let cfg = cfg_with(&["Exec(*)"], &[], &[]);
         assert_eq!(gate_run(&cfg, Preset::Standard, "auto"), Ok(()));
         let cfg = cfg_with(&["Run(*)"], &[], &[]);
