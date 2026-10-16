@@ -112,6 +112,7 @@ pub mod nt_neocode_markdown;
 // ── 图像簇：token＋预算（读归 nt_vision，显示归 TUI） ───────────────────────
 pub mod nt_neocode_img_probe;
 pub mod nt_neocode_wizard;
+pub mod nt_neocode_cursor;
 pub mod nt_neocode_kitty;
 pub mod nt_neocode_img_stage;
 
