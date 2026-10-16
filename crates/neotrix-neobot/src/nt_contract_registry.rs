@@ -322,6 +322,71 @@ pub fn gap_summaries() -> Vec<String> {
 
 /// 注册 DSH 能力契约（M4：DSH 能力面）。
 ///
+/// HTTP 引擎实际供给的内置工具契约（OpenUI 吸收 2026-10-16）。
+///
+/// 动机（OpenUI Lang 机制熔炼）：“规格是唯一的源，提示由规格生成”
+/// （`generateSystemPrompt(library)`）。我方现状是**两本账**：
+/// `nt_http_engine::tool_schemas()` 手写字面量（实际供给，模型真读）与
+/// 本注册表（只审计 DSH 对 + 插件 + MCP，核心 15 工具零登记 ——
+/// `CapabilityKind::Builtin` 的文档写着 bash/read/write 却无一条登记）。
+/// 本函数把实际供给逐字登记进来（description/input_schema 与字面量逐字一致，
+/// authority 统一 `ControlledReplay`：全部在 jail + 策略门约束的 turn 运行时
+/// 内执行 —— 见 `nt_policy::evaluate_policy` + 执行层 jail；`set_turn_status` /
+/// `sidebar_open` 无世界写但同样只在该运行时内生效，故同律，不单列）。
+/// 不含：`dsh_file_read/write`（已有登记，描述不同源，不覆盖）、
+/// `capability_invoke`（description 内嵌**实时**市场 id 清单，静态快照即撒谎）。
+/// 幂等（同名替换），`ensure_builtin_tool_contracts` 包一次。
+pub fn register_builtin_tool_contracts() {
+    let builtin = |name: &str, description: &str, schema: serde_json::Value| CapabilityContract {
+        name: name.to_owned(),
+        kind: CapabilityKind::Builtin,
+        input_schema: Some(schema),
+        authority: crate::nt_plugins::ProcessAuthority::ControlledReplay,
+        description: Some(description.to_owned()),
+        schema_version: 1,
+    };
+    for c in [
+        builtin("bash", "在 workspace 内执行 shell(唯一世界动作入口；`neobot task/audit/routine/skill/ledger` 等子命令走这里)",
+            serde_json::json!({"type": "object", "properties": {"command": {"type": "string", "description": "shell 命令"}}, "required": ["command"]})),
+        builtin("set_turn_status", "终态协议信号, 防沉默即完成误判（status 必填；reason 写清为什么停）",
+            serde_json::json!({"type": "object", "properties": {"status": {"type": "string", "enum": ["done", "continue", "needs_clarification", "blocked", "waiting"]}, "reason": {"type": "string"}, "next_step": {"type": "string"}}, "required": ["status"]})),
+        builtin("read_file", "读 workspace 内文件(512KiB 上限)",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]})),
+        builtin("write_file", "写 workspace 内文件(2MiB 上限)",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]})),
+        builtin("edit_file", "精确一次匹配编辑(多/零匹配拒绝)",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"}}, "required": ["path", "old", "new"]})),
+        builtin("computer_act", "受控 computer 动作(网关 allowlist 门控, 无后端时诚实失败)",
+            serde_json::json!({"type": "object", "properties": {"action": {"type": "string", "enum": ["navigate", "click", "type", "key", "scroll", "screenshot", "read_file", "write_file", "list_files"]}, "target": {"type": "string"}, "text": {"type": "string"}}, "required": ["action"]})),
+        builtin("web_search", "联网搜索（Bing → Wikipedia 回退；证据行返回；count 缺省 5 上限 10）。新闻类直接传中文热点词（如“今日要闻”），勿改写，改写会丢热点直连。",
+            serde_json::json!({"type": "object", "properties": {"query": {"type": "string", "description": "搜索关键词（新闻类保留热点词）"}, "count": {"type": "integer", "description": "条数 1-10"}}, "required": ["query"]})),
+        builtin("web_fetch", "抓取网页正文（只允许 http/https；4000 字截断）",
+            serde_json::json!({"type": "object", "properties": {"url": {"type": "string", "description": "http(s) 地址"}}, "required": ["url"]})),
+        builtin("read_image", "真正**看**一张 workspace 内的图片（png/jpeg/gif/webp，按魔数判型，4MiB 上限）。图片会作为多模态部件随下一轮请求抵达你，你能直接描述画面。文本文件用 read_file，别用这个。",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string", "description": "workspace 内相对路径（如 attachments/shot.png）"}}, "required": ["path"]})),
+        builtin("qwen_media_info", "先查媒体/文档元数据（ffprobe 读头，不解码整片，秒回）。视频/音频**先调这个**再看别处：拿 codec/fps/旋转/VFR 标志，否则时间戳算错。NIfTI 会给 shape/dtype/spacing/orientation。",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string", "description": "workspace 内相对路径"}, "raw": {"type": "boolean", "description": "返回原始 JSON（默认 false=人读摘要）"}}, "required": ["path"]})),
+        builtin("qwen_read_video", "抽视频帧（fps=0 按片长自动选采样率；预算 small/normal/large 控分辨率）。抽出的帧会作为图像部件随下一轮抵达你。**先调 qwen_media_info** 再调它。",
+            serde_json::json!({"type": "object", "properties": {"video_path": {"type": "string", "description": "workspace 内相对路径"}, "fps": {"type": "number", "description": "采样率；0=自动（默认）"}, "budget": {"type": "string", "enum": ["small", "normal", "large"], "description": "分辨率预算（默认 normal）"}, "start_time": {"type": "number", "description": "窗口起（秒）"}, "end_time": {"type": "number", "description": "窗口止（秒）"}}, "required": ["video_path"]})),
+        builtin("qwen_visualize", "把任意文件渲染成图给你看：PDF/SVG 页、CSV/XLSX 表、代码高亮、DrawIO、字幕、NIfTI 体（本地只读，非诊断用途）、GIS、3D、notebook、LaTeX。**看文档/数据/代码用这个**，别只 read_file 读文本。",
+            serde_json::json!({"type": "object", "properties": {"file_path": {"type": "string", "description": "workspace 内相对路径"}, "pages": {"type": "string", "description": "页码范围，如 \"1-5\""}, "budget": {"type": "string", "enum": ["small", "normal", "large"], "description": "分辨率预算（默认 large）"}, "max_pages": {"type": "integer", "description": "页数上限（默认 20）"}}, "required": ["file_path"]})),
+        builtin("qwen_save_view", "把文档页/视频帧**落盘**成 workspace 内 .neotrix-mm/ 下的图片文件（不直接回显图像）。要随后放大、标注或细看某几页/某几帧时用这个，再用 read_image 读产出的文件。",
+            serde_json::json!({"type": "object", "properties": {"file_path": {"type": "string", "description": "workspace 内相对路径（源）"}, "pages": {"type": "string", "description": "页码范围，如 \"1,4,7\""}, "times": {"type": "array", "items": {"type": "number"}, "description": "视频时间点（秒）"}}, "required": ["file_path"]})),
+        builtin("pdf_ground_text", "在 **PDF** 里按词/短语定位，返回页码 + 0-1000 归一化坐标框（y 已翻成图像坐标系，可直接换算像素裁剪）。想「指出这句话在第几页哪个位置」「把含某个词的区域裁出来」先用它，别自己猜坐标。**只对有文字层的 PDF 有效**：扫描件/文字转轮廓的 PDF 会明确说没有文字层，那种情况改用 qwen_visualize 看图。",
+            serde_json::json!({"type": "object", "properties": {"path": {"type": "string", "description": "workspace 内的 .pdf 相对路径"}, "query": {"type": "string", "description": "要找的词或短语（大小写不敏感，跨 Tj 拆字也能匹配）"}, "max_pages": {"type": "integer", "description": "扫描页数上限（默认 40）"}}, "required": ["path", "query"]})),
+        builtin("sidebar_open", "让界面在侧边栏打开文件/页签（只是提议，界面可拒；workspace 外的路径会被网关拒）",
+            serde_json::json!({"type": "object", "properties": {"topic": {"type": "string", "enum": ["files", "changes", "tasks", "chat"], "description": "要打开的页签"}, "path": {"type": "string", "description": "workspace 内相对路径（topic=files 时必填）"}}, "required": ["topic"]})),
+    ] {
+        register(c);
+    }
+}
+
+/// 内置契约登记包一次（`tool_schemas` 每请求调，登记幂等但 15 次替换是浪费；
+/// 进程级一次即够 —— 登记内容是编译期常量，不随请求变）。
+pub fn ensure_builtin_tool_contracts() {
+    static ONCE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    ONCE.get_or_init(register_builtin_tool_contracts);
+}
 /// DSH 暴露的每个能力端点都必须有契约（入参/出参/错误），进本注册表。
 /// 缺能力就显式失败，绝不含糊降级。
 ///

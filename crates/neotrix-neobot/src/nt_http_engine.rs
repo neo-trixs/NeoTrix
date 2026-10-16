@@ -585,6 +585,10 @@ fn paired_crystal_dispatchable() -> Vec<String> {
 }
 
 fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Value> {
+    // OpenUI 吸收：规格是唯一的源 —— 实际供给的字面量在此，契约镜像进
+    // 注册表（`ensure_builtin_tool_contracts`，幂等包一次；审计面即消费方，
+    // gap_summaries 从此覆盖核心工具，不再只审 DSH 对与插件）。
+    crate::nt_contract_registry::ensure_builtin_tool_contracts();
     let offer_qwen_mm = qwen_mm_mounted();
     let mut tools = vec![
         serde_json::json!({"type": "function", "function": {
@@ -2677,5 +2681,60 @@ mod tests {
         assert_eq!(partials[0].name, "bash");
         assert_eq!(partials[0].arguments, "{\"command\":\"echo hi\"}");
         assert_eq!(partials[1].name, "read_file");
+    }
+
+    /// OpenUI 吸收门：实际供给（`tool_schemas` 字面量名）⊆ 契约注册表。
+    /// 加 HTTP 工具不登记 ⇒ 本门变红（规格与供给分叉，OpenUI 律）。
+    /// 动态项 `capability_invoke`（描述内嵌实时市场 id）除外 —— 静态快照即撒谎，
+    /// 见 `register_builtin_tool_contracts` 注释。
+    #[test]
+    fn tool_schemas_covered_by_contract_registry() {
+        use super::tool_schemas;
+        crate::nt_contract_registry::ensure_builtin_tool_contracts();
+        // dsh 对由网关启动路径登记（`nt_gateway`），单测里显式补上 ——
+        // 门断言的是“启动后全覆盖”，不是“谁先调”。
+        crate::nt_contract_registry::register_dsh_capability_contracts();
+        for offered in [false, true] {
+            let names: Vec<String> = tool_schemas(offered, offered)
+                .iter()
+                .filter_map(|v| {
+                    v.get("function")?.get("name")?.as_str().map(str::to_owned)
+                })
+                .collect();
+            assert!(!names.is_empty(), "供给表非空");
+            for n in &names {
+                if n == "capability_invoke" {
+                    continue;
+                }
+                let c = crate::nt_contract_registry::lookup(n)
+                    .unwrap_or_else(|| panic!("HTTP 工具 '{n}' 无契约登记"));
+                assert!(
+                    c.description.as_deref().map(str::trim).unwrap_or("").len() > 0,
+                    "'{n}' 描述缺失"
+                );
+                assert!(c.input_schema.is_some(), "'{n}' 入参缺失");
+                assert!(c.authority.is_declared(), "'{n}' 权威未声明");
+                assert_eq!(
+                    crate::nt_contract_registry::audit_contract(&c)
+                        .gaps
+                        .iter()
+                        .filter(|g| g.blocking)
+                        .count(),
+                    0,
+                    "'{n}' 有 blocking 缺口"
+                );
+            }
+        }
+        // 登记 descriptions 与字面量逐字一致（抽 bash：漂移即两本账）。
+        let bash_lit = tool_schemas(false, false)
+            .into_iter()
+            .find(|v| v.get("function").and_then(|f| f.get("name")).and_then(|n| n.as_str()) == Some("bash"))
+            .expect("bash 在供给表");
+        let bash_reg = crate::nt_contract_registry::lookup("bash").expect("bash 已登记");
+        assert_eq!(
+            bash_lit.get("function").and_then(|f| f.get("description")).and_then(|d| d.as_str()),
+            bash_reg.description.as_deref(),
+            "bash 描述漂移"
+        );
     }
 }
