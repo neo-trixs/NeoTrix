@@ -153,43 +153,58 @@ pub(crate) async fn merge_chunks(tmp_dir: &Path, dest: &Path, n_chunks: usize) -
     Ok(())
 }
 
+/// Canonical `.done` marker path — **append** style: `<dest>.done`.
+///
+/// 2026-10-15 与 Python `nt_model_download.py::done_marker` 统一后的唯一口径
+/// （跨语言契约，见 ADR-RUST-PYTHON-SEAM §3）。曾用 `with_extension("done")`
+/// （`a.gguf`→`a.done`）：同目录下 `a.gguf` 与 `a.bin` 会撞到同一个 `a.done` ——
+/// 追加式永不碰撞。读侧仍兼容旧形态（见 `is_done`）。
+pub fn done_marker_path(dest: &Path) -> PathBuf {
+    match dest.file_name().and_then(|s| s.to_str()) {
+        Some(name) if !name.is_empty() => dest.with_file_name(format!("{name}.done")),
+        _ => dest.with_extension("done"),
+    }
+}
+
 /// Write a .done marker file alongside the download.
-pub(crate) async fn write_done_marker(
-    dest: &Path,
-    total_size: u64,
-    url: &str,
-) {
-    let done_marker = dest.with_extension("done");
+///
+/// 内容约定（跨语言契约，与 Python `mark_done` 同字节）：文件内容恰为 `ok`
+/// （读侧 `trim` 后比对，换行容忍）。曾经的 `size=`/`url=`/`timestamp=` 元数据已删 ——
+/// 长度权威来自 HEAD + dest metadata，内容真伪由调用方校验（如模型 LFS oid），
+/// marker 只回答“下载器 declara 完成”，不携带可被伪造的断言。
+pub(crate) async fn write_done_marker(dest: &Path) {
+    let done_marker = done_marker_path(dest);
     // 2026-10-02：原 `let _ =` 丢弃 ⇒ marker 写失败时 `is_done()` 返回 `None`
     // ⇒ **下次重下整个媒体文件**，而用户只看到「下载完成了」。
     // 范式抄**同目录** `engine.rs:108-110`（同一 streaming 模块）。
     // ⛔ 不 return Err：内容已下完，不该因 marker 写失败把整次下载判为失败。
-    if let Err(e) = fs::write(
-        &done_marker,
-        format!(
-            "size={}\nurl={}\ntimestamp={}\n",
-            total_size,
-            url,
-            SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs()
-        ),
-    )
-        .await
-    {
+    if let Err(e) = fs::write(&done_marker, "ok\n").await {
         eprintln!("[dl] .done marker 落盘失败 {}（下次将重下整个文件）: {e}", done_marker.display());
     }
 }
 
 /// Check if a .done marker indicates the file is already complete.
+///
+/// 双口径（过渡期）：新口径 `<dest>.done` 内容 `trim == "ok"`（与 Python 同约，
+/// 存在即Completion；写标记只发生在整文件落盘之后，见写侧注记）；旧口径
+/// `stem.done` + `size=` 行继续识别，待线上旧标记自然过期后删第二段。
 pub(crate) async fn is_done(dest: &Path) -> Option<u64> {
-    let done_marker = dest.with_extension("done");
-    if !dest.exists() || !done_marker.exists() {
+    if !dest.exists() {
+        return None;
+    }
+    if let Ok(content) = fs::read_to_string(done_marker_path(dest)).await {
+        if content.trim() == "ok" {
+            if let Ok(meta) = fs::metadata(dest).await {
+                return Some(meta.len());
+            }
+        }
+    }
+    let legacy = dest.with_extension("done");
+    if !legacy.exists() {
         return None;
     }
     let meta = fs::metadata(dest).await.ok()?;
-    let content = fs::read_to_string(&done_marker).await.ok()?;
+    let content = fs::read_to_string(&legacy).await.ok()?;
     let done_size = content
         .lines()
         .find(|l| l.starts_with("size="))

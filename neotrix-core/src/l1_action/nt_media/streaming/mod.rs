@@ -55,7 +55,7 @@ pub mod alt;
 pub mod pipeline;
 pub mod engine;
 pub use types::{AggregateProgress, DownloadProgressSnapshot, DownloadStatus, DownloadConfig, DownloadTask, PipelineConfig, PipelineProgress, PipelineStatus, PipelineHandle, TaskHandle, PipelineError};
-pub use dl_fs::{check_disk_space, cleanup_stale_temps, detect_filename};
+pub use dl_fs::{check_disk_space, cleanup_stale_temps, detect_filename, done_marker_path};
 pub use resilience::{RetryPolicy, StallDetector};
 pub use http::{compute_sha256, verify_sha256};
 pub use alt::check_aria2c_health;

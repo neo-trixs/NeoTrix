@@ -21,7 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
-use neotrix::l1_action::nt_media::{DownloadConfig, DownloadEngine, DownloadStatus, DownloadTask};
+use neotrix::l1_action::nt_media::{done_marker_path, DownloadConfig, DownloadEngine, DownloadStatus, DownloadTask};
 
 // ── 9B 预设（2026-10-15 实测 HF tree 口径） ──
 
@@ -194,9 +194,10 @@ async fn main() {
         let url = hf_resolve_url(&args.repo, &args.revision, &job.filename);
         let dest = dest_for(&args.out, job, multi);
         if args.force {
-            // 真重下：删权重本体 + 引擎 `.done`（`with_extension("done")` 口径，
-            // 与 `write_done_marker` 同源；只删标记不删权重的话满长文件会被信任长度直接跳过）。
+            // 真重下：删权重本体 + 新口径标记 + 旧口径残留（迁移期两种都清）。
+            // 只删标记不删权重的话，满长文件会被信任长度直接跳过（2026-10-15 修正）。
             let _ = std::fs::remove_file(&dest);
+            let _ = std::fs::remove_file(done_marker_path(&dest));
             let _ = std::fs::remove_file(dest.with_extension("done"));
         }
         println!("[nt-model-download] {} -> {}", url, dest.display());

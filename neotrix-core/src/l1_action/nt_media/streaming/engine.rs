@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc;
 use super::types::{AggregateProgress, DownloadConfig, DownloadProgressSnapshot, DownloadStatus, DownloadTask};
-use super::dl_fs::{check_disk_space, detect_filename, is_done, make_dl_tmp_dir, merge_chunks, write_done_marker};
+use super::dl_fs::{check_disk_space, detect_filename, done_marker_path, is_done, make_dl_tmp_dir, merge_chunks, write_done_marker};
 use super::parallel::http_chunk_download;
 use super::{record_mirror_speed, resolve_mirror};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -299,7 +299,7 @@ impl DownloadEngine {
                 "[dl] dest 已满长但缺 .done，信任长度并补标记: {}",
                 dest.display()
             );
-            write_done_marker(&dest, total_size, &task.url).await;
+            write_done_marker(&dest).await;
             let _ = fs::remove_dir_all(make_dl_tmp_dir(&dest)).await;
             return Ok(existing);
         }
@@ -432,7 +432,7 @@ impl DownloadEngine {
         }
 
         // Write .done marker + cleanup tmp
-        write_done_marker(&dest, total_size, &task.url).await;
+        write_done_marker(&dest).await;
         let _ = fs::remove_dir_all(&tmp_dir).await;
 
         eprintln!(
@@ -569,7 +569,8 @@ mod p0_regression_tests {
         let dest = dir.path().join("blob.bin");
         let expect: Vec<u8> = (0..N as u32).map(|i| (i as u8).wrapping_mul(7)).collect();
         std::fs::write(&dest, &expect).expect("seed dest");
-        assert!(!dest.with_extension("done").exists(), "预置 dest 不得带 .done");
+        assert!(!done_marker_path(&dest).exists(), "预置 dest 不得带 .done");
+        assert!(!dest.with_extension("done").exists(), "预置 dest 不得带旧口径标记");
 
         let url = format!("http://{addr}/blob");
         let status = DownloadEngine::default()
@@ -584,8 +585,8 @@ mod p0_regression_tests {
         assert_eq!(bytes, expect, "满长信任路径不得改写 dest 内容");
         // `.done` 已补，复跑应走 `is_done` 快捷路径同样成功。
         assert!(
-            dest.with_extension("done").exists(),
-            "信任长度后必须补 `.done` 标记，否则下次仍走慢路径"
+            done_marker_path(&dest).exists(),
+            "信任长度后必须补新口径 `.done` 标记，否则下次仍走慢路径"
         );
         let status2 = DownloadEngine::default()
             .download(&DownloadTask::new(format!("http://{addr}/blob"), &dest))
@@ -593,6 +594,46 @@ mod p0_regression_tests {
         match status2 {
             DownloadStatus::Completed { .. } => {}
             other => panic!("补标记后复跑应经 is_done 直接 Completed，实际 {other:?}"),
+        }
+    }
+
+    /// 2026-10-15 口径统一：新口径 `<dest>.done`（内容 `ok`，与 Python 同约）必须被
+    /// `is_done` 认出 —— 且认出发生在任何网络 I/O 之前（指向拒连端口也应 Completed）。
+    #[tokio::test]
+    async fn 新口径标记免网络直接完成() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let dest = dir.path().join("blob.bin");
+        let bytes = vec![7u8; 1024];
+        std::fs::write(&dest, &bytes).expect("seed dest");
+        std::fs::write(done_marker_path(&dest), "ok\n").expect("seed marker");
+        // 127.0.0.1:1 恒拒连 —— 若实现敢碰网络，此调用必失败而非 Completed。
+        // 非 HF 地址不触发镜像探测（直接返回原 URL），dest 有 stem 不触发文件名探测，
+        // is_done 在 head_size 之前 ⇒ 全程零网络。
+        let status = DownloadEngine::default()
+            .download(&DownloadTask::new("http://127.0.0.1:1/blob", &dest))
+            .await;
+        match status {
+            DownloadStatus::Completed { .. } => {}
+            other => panic!("新口径标记应免网络直接 Completed，实际 {other:?}"),
+        }
+        assert_eq!(std::fs::read(&dest).expect("read dest"), bytes);
+    }
+
+    /// 旧口径 `stem.done`（`size=` 行）过渡兼容：认出并 Completed，不强制重下。
+    #[tokio::test]
+    async fn 旧口径标记过渡兼容() {
+        let dir = tempfile::tempdir().expect("tmpdir");
+        let dest = dir.path().join("blob.bin");
+        let bytes = vec![9u8; 2048];
+        std::fs::write(&dest, &bytes).expect("seed dest");
+        std::fs::write(dest.with_extension("done"), "size=2048\nurl=x\n").expect("seed legacy");
+        assert!(!done_marker_path(&dest).exists());
+        let status = DownloadEngine::default()
+            .download(&DownloadTask::new("http://127.0.0.1:1/blob", &dest))
+            .await;
+        match status {
+            DownloadStatus::Completed { .. } => {}
+            other => panic!("旧口径标记应过渡兼容 Completed，实际 {other:?}"),
         }
     }
 }

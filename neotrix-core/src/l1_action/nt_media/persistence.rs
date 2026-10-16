@@ -677,7 +677,9 @@ impl DownloadStore {
 // ═══════════════════════════════════════════════════════════════════════════
 
 pub fn check_resume(_url: &str, output: &Path) -> Option<u64> {
-    let done_marker = output.with_extension("done");
+    // 2026-10-15：标记路径收敛到 `dl_fs::done_marker_path`（唯一口径 `<dest>.done`），
+    // 语义不变（存在性 resume 启发），内容校验归 `streaming::is_done`。
+    let done_marker = super::streaming::dl_fs::done_marker_path(output);
 
     let file_size = std::fs::metadata(output).ok().map(|m| m.len()).unwrap_or(0);
     let has_done = done_marker.exists();
@@ -697,13 +699,13 @@ pub fn check_resume(_url: &str, output: &Path) -> Option<u64> {
 }
 
 pub fn mark_done(output: &Path) -> Result<(), String> {
-    let done_marker = output.with_extension("done");
-    std::fs::write(&done_marker, "").map_err(|e| format!("write done marker: {}", e))
+    let done_marker = super::streaming::dl_fs::done_marker_path(output);
+    // 内容写 `ok`（而非空串）：与 Python `mark_done` 同字节，跨工具互认。
+    std::fs::write(&done_marker, "ok\n").map_err(|e| format!("write done marker: {}", e))
 }
 
 pub fn is_done(output: &Path) -> bool {
-    let done_marker = output.with_extension("done");
-    done_marker.exists()
+    super::streaming::dl_fs::done_marker_path(output).exists()
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

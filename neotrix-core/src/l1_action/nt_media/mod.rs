@@ -29,7 +29,7 @@ pub use router::{MediaRoute, TransportType, UrlScheme};
 pub use hls::{M3u8Manifest, MasterPlaylist, MediaPlaylist, parse_m3u8, select_variant, to_download_urls};
 pub use streaming::{
     AggregateProgress, check_aria2c_health, check_disk_space, cleanup_stale_temps, compute_sha256,
-    ChunkDownloadStatus, DownloadConfig, DownloadEngine, DownloadProgressSnapshot, DownloadStatus,
+    ChunkDownloadStatus, done_marker_path, DownloadConfig, DownloadEngine, DownloadProgressSnapshot, DownloadStatus,
     DownloadTask, detect_filename, PipelineConfig, PipelineError, PipelineHandle, PipelineProgress,
     PipelineStatus, record_mirror_speed, ranked_mirrors, resolve_mirror, RetryPolicy,
     StallDetector, StreamingPipeline, TaskHandle, verify_sha256,
