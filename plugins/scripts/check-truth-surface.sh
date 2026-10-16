@@ -23,21 +23,62 @@
 #   bash plugins/scripts/check-truth-surface.sh              # advisory, always exit 0
 #   bash plugins/scripts/check-truth-surface.sh --strict     # exit 1 if any NEW offender
 #   bash plugins/scripts/check-truth-surface.sh --update-baseline
+#   bash plugins/scripts/check-truth-surface.sh --selftest  # synthetic crate tree (/tmp+trap)
+#
+# Env overrides (selftest/isolated rigs; defaults = production scan):
+#   TRUTH_SCAN_ROOTS / TRUTH_BASELINE. Default output identical when unset.
 #
 # Note: bash-3.2-safe style (macOS system bash). `bash -n` before commit.
 
 set -uo pipefail
 
-BASELINE="plugins/scripts/truth-surface-baseline.txt"
+BASELINE="${TRUTH_BASELINE:-plugins/scripts/truth-surface-baseline.txt}"
 STRICT=0
 UPDATE=0
+SELFTEST=0
 for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
     --update-baseline) UPDATE=1 ;;
+    --selftest) SELFTEST=1 ;;
     *) echo "unknown arg: $arg" >&2; exit 2 ;;
   esac
 done
+
+if [ "$SELFTEST" = "1" ]; then
+  # 新门自证（T3MP3ST every-script 纪律）：合成 crate 树（/tmp＋trap），
+  # 三类各一活夹具＋干净树死夹具。CI×6 调用的门无自证即裸奔。
+  T=$(mktemp -d /tmp/nt-truth-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp" >&2; exit 1; }
+  trap 'rm -rf "$T"' EXIT
+  SELF_ABS="$(pwd)/plugins/scripts/check-truth-surface.sh"
+  mkdir -p "$T/neotrix-core/src"
+  # 注意：UNDECLARED  detector 只扫含 mod.rs 的目录，故夹具用 mod.rs；
+  # orphan 只存在、不声明（声明了就不叫 UNDECLARED——本轮首版即写错，实锤）。
+  printf 'pub mod empty;\n' > "$T/neotrix-core/src/mod.rs"
+  : > "$T/neotrix-core/src/empty.rs"
+  printf 'pub fn o() {}\n' > "$T/neotrix-core/src/orphan.rs"
+  printf 'dead-bytes' > "$T/neotrix-core/src/blob.o"
+  cd "$T" || exit 1
+  git init -q . 2>/dev/null || { echo "SELFTEST FAIL: git init" >&2; exit 1; }
+  git add neotrix-core/src/blob.o 2>/dev/null || { echo "SELFTEST FAIL: git add" >&2; exit 1; }
+  P=0; F=0
+  # orphan.rs 未被声明 ⇒ UNDECLARED 必发（附带 UNREACHABLE，同根因，不 assert 避免过拟合）。
+  out=$(TRUTH_SCAN_ROOTS="$T/neotrix-core/src" TRUTH_BASELINE="$T/base.txt" bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out" | grep -q "^EMPTY " \
+     && printf '%s' "$out" | grep -q "^UNDECLARED " \
+     && printf '%s' "$out" | grep -q "^TRACKED "; then P=$((P + 1)); echo "  ✅ 三类活夹具全发"; else F=$((F + 1)); echo "  ❌ 三类活夹具全发(rc=$rc)"; fi
+  TRUTH_SCAN_ROOTS="$T/neotrix-core/src" TRUTH_BASELINE="$T/base.txt" bash "$SELF_ABS" --strict >/dev/null 2>&1; rc=$?
+  if [ "$rc" = "1" ]; then P=$((P + 1)); echo "  ✅ strict必红"; else F=$((F + 1)); echo "  ❌ strict必红(rc=$rc)"; fi
+  rm "$T/neotrix-core/src/empty.rs" "$T/neotrix-core/src/orphan.rs" "$T/neotrix-core/src/blob.o" "$T/neotrix-core/src/mod.rs"
+  git rm -q --cached neotrix-core/src/blob.o 2>/dev/null || true
+  # 干净态用 lib.rs（crate target root，自可达）；mod.rs 单树无 root 会全 UNREACHABLE。
+  printf 'pub fn lib() {}\n' > "$T/neotrix-core/src/lib.rs"
+  out2=$(TRUTH_SCAN_ROOTS="$T/neotrix-core/src" TRUTH_BASELINE="$T/base.txt" bash "$SELF_ABS" --strict 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out2" | grep -q "DONE"; then P=$((P + 1)); echo "  ✅ 干净树strict绿"; else F=$((F + 1)); echo "  ❌ 干净树strict绿(rc=$rc)"; fi
+  echo "[truth-surface] selftest: $P 通过 / $F 失败"
+  trap - EXIT; rm -rf "$T"
+  [ "$F" = "0" ] && exit 0 || exit 1
+fi
 
 # Roots to scan. Excludes target/, .worktrees/ (stale full copies), thirdparty/.
 #
@@ -47,7 +88,7 @@ done
 #   - `src-tauri/src`→ 桌面端随 5c02e738 归档（599 files），现由 crates/neotrix-neobot
 # 两行此前靠下游的 `[ -d "$root" ] || continue` 静默兜住 ⇒ **不报错**，
 # 但也**不告知少扫了哪两个面**。静默少扫与「扫过且干净」在报告上无法区分。
-SCAN_ROOTS="neotrix-core/src crates"
+SCAN_ROOTS="${TRUTH_SCAN_ROOTS:-neotrix-core/src crates}"
 TRACK_GLOBS='\.(rlib|so|dylib|a|o|wasm)$|^\.neotrix/.*\.(db|sqlite|sqlite3)$'
 
 CUR=$(mktemp)

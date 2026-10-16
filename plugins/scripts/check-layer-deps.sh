@@ -12,6 +12,10 @@
 #   bash scripts/check-layer-deps.sh              # advisory: report, never fail
 #   bash scripts/check-layer-deps.sh --strict     # fail on NEW violations only
 #   bash scripts/check-layer-deps.sh --update-baseline
+#   bash scripts/check-layer-deps.sh --selftest   # synthetic L-tree (/tmp+trap)
+#
+# Env overrides (selftest/isolated rigs; defaults = production scan):
+#   LAYER_SRC / LAYER_BASELINE. Default output identical when unset.
 #
 # Why a baseline (2026-09-28):
 #   The gate had no ratchet, so it failed unconditionally: 148 pre-existing
@@ -33,10 +37,11 @@
 
 set -uo pipefail
 
-SRC="neotrix-core/src"
-BASELINE="plugins/scripts/layer-deps-baseline.txt"
+SRC="${LAYER_SRC:-neotrix-core/src}"
+BASELINE="${LAYER_BASELINE:-plugins/scripts/layer-deps-baseline.txt}"
 STRICT=0
 UPDATE=0
+SELFTEST=0
 
 # 2026-10-11 修：原 `case "${1:-}"` **只读第一个参数** ⇒ `--strict --update-baseline`
 # 会让第二个被**静默忽略**，而本脚本第 239 行自己的提示恰恰让人
@@ -48,11 +53,39 @@ while [ $# -gt 0 ]; do
     "")                shift ;;
     --strict)          STRICT=1 ;;
     --update-baseline) UPDATE=1 ;;
+    --selftest)        SELFTEST=1 ;;
     -h|--help)         sed -n '2,30p' "$0"; exit 0 ;;
-    *) echo "unknown arg: $1 (use --strict | --update-baseline)" >&2; exit 2 ;;
+    *) echo "unknown arg: $1 (use --strict | --update-baseline | --selftest)" >&2; exit 2 ;;
   esac
   shift
 done
+
+if [ "$SELFTEST" = "1" ]; then
+  # 新门自证（T3MP3ST every-script 纪律）：合成 L 树（/tmp＋trap）。
+  # 活：L1 引 L2 必 VIOLATION（advisory 列名／strict 红）；死：干净树 PASS。
+  # CI×4 调用的门无自证即裸奔。
+  T=$(mktemp -d /tmp/nt-layer-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp" >&2; exit 1; }
+  trap 'rm -rf "$T"' EXIT
+  SELF_ABS="$(pwd)/plugins/scripts/check-layer-deps.sh"
+  mkdir -p "$T/src/l1_action" "$T/src/l2_perception"
+  printf 'use crate::l2_perception::x;\npub fn a() {}\n' > "$T/src/l1_action/a.rs"
+  printf 'pub fn x() {}\n' > "$T/src/l2_perception/x.rs"
+  # 基线预置一条无关条目：迫使门走 comm 新旧比对分支（基线空时门走另一条
+  # 短路分支，comm 反转类变异测不到——本轮实锤探针失明一次）。
+  printf 'zz_dummy\tzz_file\n' > "$T/base.txt"
+  P=0; F=0
+  out=$(LAYER_SRC="$T/src" LAYER_BASELINE="$T/base.txt" bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out" | grep -q "VIOLATION: L1(action) must not reference l2_perception" \
+     && printf '%s' "$out" | grep -A5 "NEW layer violations" | grep -q "a.rs"; then P=$((P + 1)); echo "  ✅ L1引L2必报（含NEW清单点名）"; else F=$((F + 1)); echo "  ❌ L1引L2必报(rc=$rc)"; fi
+  LAYER_SRC="$T/src" LAYER_BASELINE="$T/base.txt" bash "$SELF_ABS" --strict >/dev/null 2>&1; rc=$?
+  if [ "$rc" = "1" ]; then P=$((P + 1)); echo "  ✅ strict必红"; else F=$((F + 1)); echo "  ❌ strict必红(rc=$rc)"; fi
+  printf 'pub fn a() {}\n' > "$T/src/l1_action/a.rs"
+  out2=$(LAYER_SRC="$T/src" LAYER_BASELINE="$T/base.txt" bash "$SELF_ABS" --strict 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out2" | grep -q "no layer violations"; then P=$((P + 1)); echo "  ✅ 干净树strict绿"; else F=$((F + 1)); echo "  ❌ 干净树strict绿(rc=$rc)"; fi
+  echo "[layer-deps] selftest: $P 通过 / $F 失败"
+  trap - EXIT; rm -rf "$T"
+  [ "$F" = "0" ] && exit 0 || exit 1
+fi
 
 command -v rg >/dev/null 2>&1 || { echo "rg (ripgrep) not found in PATH" >&2; exit 2; }
 [ -d "$SRC" ] || { echo "source dir not found: $SRC (run from repo root)" >&2; exit 2; }
