@@ -191,6 +191,7 @@ cmd_prune() {
         #      · worktree 脏 ⇒ 才真有可能丢未提交改动，此时 mtime 判据才有意义。
         #    故改为：脏 → 先走 mtime 判据 + patch 兜底；干净 → 跳过 mtime 直通双闸。
         #    这让门更**准确**（去掉误报），不是放松（脏 worktree 的保护完全不变）。
+        _was_clean=0
         if [ "$_dirty" != "0" ]; then
             _hot=$(find "$d" -name '*.rs' -newermt '-3 hours' 2>/dev/null | wc -l | tr -d ' ')
             if [ "$_hot" != "0" ]; then
@@ -198,12 +199,24 @@ cmd_prune() {
             fi
             say "  💾 $_name 有 $_dirty 处未提交改动 ⇒ 先兜底"
             salvage_one "$d" || continue
+        else
+            _was_clean=1
         fi
         if [ "$_merged" = "0" ]; then
             say "  ⏭  $_name HEAD($_h) 未含于任何分支，跳过"; continue
         fi
         if [ "$FORCE" != "--force" ]; then
             say "  🖋  $_name 可删（双闸通过）。加 --force 才实际执行"; continue
+        fi
+        # disktree 熔炼：执行前重验（scan 与执行间的 TOCTOU，他窗可能在此间写入）。
+        # 只对 scan 时干净的 worktree 重验：它在本轮未走 patch 兜底，新脏必须拦；
+        # 脏→已兜底的不重验（patch 已落盘，删之可恢复），保持原流程。
+        # 方向是 fail-safe 的：只会多跳过、永不多删。
+        if [ "${_was_clean:-0}" = "1" ]; then
+            _redirty=$(git -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+            if [ "$_redirty" != "0" ]; then
+                say "  ⏭  $_name 在执行前变脏($_redirty 处) ⇒ 疑似他窗写入，跳过（下轮清）"; continue
+            fi
         fi
         git worktree remove --force "$d" 2>&1 | sed 's|^|     |'
     done

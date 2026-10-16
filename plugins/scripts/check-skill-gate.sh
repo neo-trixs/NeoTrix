@@ -35,24 +35,108 @@ set -euo pipefail
 
 STRICT=0
 ADOPT=0
+SARIF=0
+SELFTEST=0
 INDEX="plugins/skills/index.json"
 for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
     --adopt) ADOPT=1 ;;
+    --sarif) SARIF=1 ;;
+    --selftest) SELFTEST=1 ;;
     *) INDEX="$arg" ;;
   esac
 done
+
+GATE_SELF="$0"
+export GATE_SELF
+if [ "$SELFTEST" = "1" ]; then
+  # 新门自证（T3MP3ST every-script---selftest 熔炼）：合成脏/净两夹具，脏必须判出，
+  # 净必须放行，否则本门自身失效（报 PASS 却结构上不可能失败比报错更危险）。
+  python3 - <<'PYEOF'
+import json, os, subprocess, sys, tempfile
+gate = os.environ.get("GATE_SELF", "plugins/scripts/check-skill-gate.sh")
+fails = []
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + ("" if cond else f" — {detail}"))
+    if not cond:
+        fails.append(name)
+def run(args, idx):
+    return subprocess.run(["bash", gate] + args + [idx], capture_output=True, text=True)
+with tempfile.TemporaryDirectory() as td:
+    # 脏/净夹具必须分属不同 tempdir：门对 skills_root（index 所在目录）做整树
+    # SKILL.md 死链扫描，同目录会交叉污染（实测已抓到一次，见下）。
+    idx = os.path.join(td, "index.json")
+    os.makedirs(os.path.join(td, "some"))
+    with open(os.path.join(td, "some", "SKILL.md"), "w", encoding="utf-8") as f:
+        f.write("# t\n[x](nope.md)\n")
+    with open(idx, "w", encoding="utf-8") as f:
+        json.dump({"categories": {"c1": {"skills": {
+            "bad": {"description": "", "triggers": ["x"], "exclusions": ["e"], "output_contract": "o", "license": "MIT"},
+            "ghost": {"description": "d", "triggers": ["x"], "exclusions": ["e"], "output_contract": "o", "license": "MIT"}}}},
+            "skill_index": {"c1/bad": {"file": "some/SKILL.md"}, "c1/ghost": {"file": "missing/SKILL.md"}}}, f)
+    p = run([], idx)
+    check("dirty-advisory-rc0", p.returncode == 0, f"rc={p.returncode}")
+    check("dirty-has-findings", "gate findings" in p.stdout and " 0 gate findings" not in p.stdout,
+          p.stdout.splitlines()[0] if p.stdout else "empty")
+    p = run(["--strict"], idx)
+    check("dirty-strict-rc1", p.returncode == 1, f"rc={p.returncode}")
+    p = run(["--sarif"], idx)
+    try:
+        doc = json.loads(p.stdout)
+        rids = {(r.get("ruleId"), r.get("level")) for r in doc["runs"][0]["results"]}
+        score = doc["runs"][0]["properties"]["skillGateScore"]
+    except Exception as e:  # noqa: BLE001 — 夹具自证：解析失败即门失效
+        rids, score = set(), None
+        check("dirty-sarif-json", False, str(e))
+    else:
+        check("dirty-sarif-json", True)
+    check("dirty-sarif-has-errors",
+          ("empty-description", "error") in rids and ("missing-file", "error") in rids
+          and ("broken-link", "error") in rids, str(sorted(rids)))
+    check("dirty-score-lt-100", isinstance(score, int) and score < 100, str(score))
+with tempfile.TemporaryDirectory() as td2:
+    idx2 = os.path.join(td2, "index2.json")
+    os.makedirs(os.path.join(td2, "ok"))
+    with open(os.path.join(td2, "ok", "SKILL.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: ok\ndescription: fine\n---\n# ok\n")
+    with open(idx2, "w", encoding="utf-8") as f:
+        json.dump({"categories": {"c1": {"skills": {
+            "ok": {"description": "d", "triggers": ["x"], "exclusions": ["e"], "output_contract": "o", "license": "MIT"}}}},
+            "skill_index": {"c1/ok": {"file": "ok/SKILL.md"}}}, f)
+    p = run([], idx2)
+    check("clean-advisory-rc0", p.returncode == 0, f"rc={p.returncode}")
+    check("clean-zero-findings", "0 gate findings" in p.stdout,
+          p.stdout.splitlines()[0] if p.stdout else "empty")
+    p = run(["--strict"], idx2)
+    check("clean-strict-rc0", p.returncode == 0, f"rc={p.returncode}")
+    p = run(["--sarif"], idx2)
+    try:
+        doc2 = json.loads(p.stdout)
+        r2 = doc2["runs"][0]["results"]
+        s2 = doc2["runs"][0]["properties"]["skillGateScore"]
+    except Exception as e:  # noqa: BLE001
+        r2, s2 = None, None
+        check("clean-sarif-json", False, str(e))
+    else:
+        check("clean-sarif-json", True)
+    check("clean-sarif-empty-score-100", r2 == [] and s2 == 100, f"results={r2} score={s2}")
+print("selftest: ALL PASS" if not fails else f"selftest: {len(fails)} FAILURES")
+sys.exit(1 if fails else 0)
+PYEOF
+  exit $?
+fi
 
 if [ ! -f "$INDEX" ]; then
   echo "skill-gate: index not found: $INDEX"
   exit 2
 fi
 
-python3 - "$INDEX" "$STRICT" "$ADOPT" <<'PYEOF'
+python3 - "$INDEX" "$STRICT" "$ADOPT" "$SARIF" <<'PYEOF'
 import json, os, re, sys
 
 index_path, strict, adopt_only = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
+sarif = sys.argv[4] == "1"
 with open(index_path) as f:
     index = json.load(f)
 
@@ -160,35 +244,104 @@ for _md in _glob.glob(os.path.join(skills_root, "**", "SKILL.md"), recursive=Tru
             BROKEN_LINKS.append(
                 f"{os.path.relpath(_md, skills_root)} -> {_t}")
 
-print(f"skill-gate: {total} skills, {three_part} three-part complete, "
-      f"{len(fails)} gate findings, {len(LIC_MISSING)} missing license(advisory)")
-print(f"skill-gate: file-side — {len(NO_FILE)} index-path missing, "
-      f"{len(FM_MISSING)}/{total} SKILL.md without frontmatter (advisory), "
-      f"{len(FM_FIELD_MISSING)} frontmatter incomplete, "
-      f"{len(BROKEN_LINKS)} broken doc links")
-for line in fails[:20]:
-    print("  " + line)
-if len(fails) > 20:
-    print(f"  ... and {len(fails) - 20} more")
-if FM_MISSING:
-    _fm_ex = ", ".join(FM_MISSING[:3])
-    print(f"  advisory: {len(FM_MISSING)} SKILL.md lack frontmatter ⇒ "
-          f"在 Agent Skills 规范的 agent 里不可自动发现 (e.g. {_fm_ex})")
-if BROKEN_LINKS:
-    _bl_ex = "; ".join(BROKEN_LINKS[:5])
-    print(f"  FAIL: {len(BROKEN_LINKS)} SKILL.md 内的相对链接指向不存在的路径 (e.g. {_bl_ex})")
-    print("       ⇒ 导航腐烂：照着点进去才发现目录不存在。路径不存在 ≠ 该面为空。")
-if NO_FILE:
-    _nf_ex = ", ".join(NO_FILE[:3])
-    print(f"  FAIL: {len(NO_FILE)} index entries point to missing files "
-          f"(e.g. {_nf_ex})")
-if LIC_MISSING:
-    _lic_ex = ", ".join(LIC_MISSING[:3])
-    print(f"  advisory: {len(LIC_MISSING)} skills lack license field "
-          f"(e.g. {_lic_ex})")
+# ---- AIG 熔炼（skill-scan 三档 verdict＋SARIF＋score）：additive，不改默认输出与退出码 ----
+# verdict 映射（AIG T01–T09 思想＋其 Critical-100/High-40/Medium-25/Low-10 扣分表）：
+#   error（=High，-40）：FAIL 类（描述/触发器/字段缺失）＋文件缺失＋死链
+#   warning（=Medium，-25）：GATE 类（三段式不全）
+#   note（=Low，-10）：license 缺失、frontmatter 缺失（存量 advisory）
+SARIF_RULES = {
+    "empty-description": "index description 为空",
+    "empty-triggers": "index triggers 为空",
+    "missing-contract": "缺 exclusions/output_contract（三段式不全）",
+    "frontmatter-fields": "frontmatter 缺必填字段",
+    "adopt-frontmatter": "新接入缺 frontmatter（--adopt）",
+    "missing-file": "index 指向的文件不存在",
+    "broken-link": "SKILL.md 内相对链接死链",
+    "missing-frontmatter": "SKILL.md 缺 frontmatter（存量 advisory）",
+    "missing-license": "缺 license 字段（advisory）",
+}
+_sarif_results = []
+def _sres(_rule, _level, _msg, _uri):
+    _sarif_results.append({
+        "ruleId": _rule, "level": _level,
+        "message": {"text": _msg},
+        "locations": [{"physicalLocation": {"artifactLocation": {"uri": _uri}}}],
+    })
+for _f in fails:
+    _lbl, _, _what = _f.partition(": ")
+    if "empty description" in _what:
+        _sres("empty-description", "error", _f, index_path)
+    elif "empty triggers" in _what:
+        _sres("empty-triggers", "error", _f, index_path)
+    elif _what.startswith("GATE missing"):
+        _sres("missing-contract", "warning", _f, index_path)
+    elif "frontmatter missing fields" in _what:
+        _sres("frontmatter-fields", "error", _f, index_path)
+    elif "ADOPT no-frontmatter" in _what:
+        _sres("adopt-frontmatter", "error", _f, index_path)
+    else:
+        _sres("missing-contract", "warning", _f, index_path)
+for _l in NO_FILE:
+    _uri = ((index.get("skill_index", {}).get(_l, {}) or {}).get("file")) or _l
+    _sres("missing-file", "error", f"{_l}: index entry points to missing file", _uri)
+for _b in BROKEN_LINKS:
+    _sres("broken-link", "error", _b, _b.split(" -> ")[0])
+for _l in FM_MISSING:
+    _sres("missing-frontmatter", "note", f"{_l}: SKILL.md without frontmatter", _l)
+for _l in LIC_MISSING:
+    _sres("missing-license", "note", f"{_l}: skill lacks license field", index_path)
+_n_err = sum(1 for _r in _sarif_results if _r["level"] == "error")
+_n_warn = sum(1 for _r in _sarif_results if _r["level"] == "warning")
+_n_note = sum(1 for _r in _sarif_results if _r["level"] == "note")
+_sarif_score = max(0, 100 - 40 * _n_err - 25 * _n_warn - 10 * _n_note)
+_sarif_doc = {
+    "version": "2.1.0",
+    "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json",
+    "runs": [{
+        "tool": {"driver": {"name": "skill-gate", "version": "1",
+                 "rules": [{"id": _k, "shortDescription": {"text": _v}}
+                           for _k, _v in SARIF_RULES.items()]}},
+        "results": _sarif_results,
+        "properties": {"skillGateScore": _sarif_score,
+                       "summary": {"skills": total, "threePartComplete": three_part,
+                                   "errors": _n_err, "warnings": _n_warn, "notes": _n_note}},
+    }],
+}
+
+if sarif:
+    print(json.dumps(_sarif_doc, ensure_ascii=False, indent=2))
+else:
+    print(f"skill-gate: {total} skills, {three_part} three-part complete, "
+          f"{len(fails)} gate findings, {len(LIC_MISSING)} missing license(advisory)")
+    print(f"skill-gate: file-side — {len(NO_FILE)} index-path missing, "
+          f"{len(FM_MISSING)}/{total} SKILL.md without frontmatter (advisory), "
+          f"{len(FM_FIELD_MISSING)} frontmatter incomplete, "
+          f"{len(BROKEN_LINKS)} broken doc links")
+    for line in fails[:20]:
+        print("  " + line)
+    if len(fails) > 20:
+        print(f"  ... and {len(fails) - 20} more")
+    if FM_MISSING:
+        _fm_ex = ", ".join(FM_MISSING[:3])
+        print(f"  advisory: {len(FM_MISSING)} SKILL.md lack frontmatter ⇒ "
+              f"在 Agent Skills 规范的 agent 里不可自动发现 (e.g. {_fm_ex})")
+    if BROKEN_LINKS:
+        _bl_ex = "; ".join(BROKEN_LINKS[:5])
+        print(f"  FAIL: {len(BROKEN_LINKS)} SKILL.md 内的相对链接指向不存在的路径 (e.g. {_bl_ex})")
+        print("       ⇒ 导航腐烂：照着点进去才发现目录不存在。路径不存在 ≠ 该面为空。")
+    if NO_FILE:
+        _nf_ex = ", ".join(NO_FILE[:3])
+        print(f"  FAIL: {len(NO_FILE)} index entries point to missing files "
+              f"(e.g. {_nf_ex})")
+    if LIC_MISSING:
+        _lic_ex = ", ".join(LIC_MISSING[:3])
+        print(f"  advisory: {len(LIC_MISSING)} skills lack license field "
+              f"(e.g. {_lic_ex})")
 
 if strict and fails:
-    print("skill-gate: STRICT mode → failing")
+    if not sarif:
+        print("skill-gate: STRICT mode → failing")
     sys.exit(1)
-print("skill-gate: OK" if not fails else "skill-gate: advisory only (use --strict to enforce)")
+if not sarif:
+    print("skill-gate: OK" if not fails else "skill-gate: advisory only (use --strict to enforce)")
 PYEOF
