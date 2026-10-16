@@ -1,0 +1,552 @@
+//! # nt_neocode_vim —— vim 输入模式纯状态机（L9 第一阶段）
+//!
+//! ## 范围
+//!
+//! TASKLIST L9：`/vim` 会话级；INSERT/NORMAL 徽；`hjkl0^$wb xX d+ u iIaA oO /`；
+//! Esc 归 NORMAL；NORMAL 下 `Ctrl+C`／`dd` 清稿；撤销栈复用 [`UndoStack`]（cap 100）。
+//!
+//! 本模块只管**纯编辑语义**（行缓冲＋光标＋模式＋撤销）：TUI 的 `apply_key`
+//! 在 vim 开时先把键喂给本机，再按 [`VimOutcome`] 行事 —— 行为门（按键生效）
+//! 是 TUI 接线腿，本文件不碰 crossterm 不碰渲染。
+//!
+//! ## 诚实边界
+//!
+//! - 词＝空白分隔（`w`／`b`）；多字节 CJK 按 `char` 计（调用方保证字符下标）；
+//! - `/` 只报 [`VimOutcome::NeedSearch`]（搜索提示条是 UI 的事，本机不开提示条）；
+//! - `p` 粘贴未列入 L9 清单 ⇒ 不实现（不发明键）；
+//! - 撤销只记**变更前快照**（`x/X/dd` 系），光标移动不进栈。
+//!
+//! ## Safety
+//!
+//! 纯数据＋纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）.
+
+use super::nt_neocode_undo::{UndoStack, UNDO_CAP};
+
+/// vim 模式（`/vim` 会话级开关由调用方持有，本机只记当前态）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VimMode {
+    Insert,
+    Normal,
+}
+
+/// 喂给本机的抽象键（调用方把 crossterm `KeyCode` 翻译成它 —— 翻译表是
+/// TUI 腿的事，本机不认 `KeyCode`，跨域不错位）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VimKey {
+    Char(char),
+    Esc,
+    Enter,
+    Backspace,
+    CtrlC,
+}
+
+/// 本机一次喂键的结果。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VimOutcome {
+    /// 继续（光标/模式/缓冲已按语义更新）。
+    Continue,
+    /// `/`：需要搜索串（调用方开提示条）。
+    NeedSearch,
+    /// NORMAL 下 `Ctrl+C`：清稿（调用方清空输入）。
+    ClearDraft,
+    /// INSERT 下 Enter：提交（调用方收拢本轮输入）。
+    Submit,
+}
+
+/// 快照（撤销栈条目：变更前整缓冲＋光标）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VimSnapshot {
+    pub lines: Vec<String>,
+    pub row: usize,
+    pub col: usize,
+}
+
+/// vim 行缓冲。
+#[derive(Clone, Debug)]
+pub struct VimBuffer {
+    lines: Vec<String>,
+    row: usize,
+    col: usize,
+    mode: VimMode,
+    /// `d` 已按一半（等 motion；他键即散）。
+    pending_d: bool,
+    undo: UndoStack<VimSnapshot>,
+}
+
+impl Default for VimBuffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VimBuffer {
+    /// 空缓冲（单空行；INSERT 态 —— 打开即打字）。
+    pub fn new() -> Self {
+        Self {
+            lines: vec![String::new()],
+            row: 0,
+            col: 0,
+            mode: VimMode::Insert,
+            pending_d: false,
+            undo: UndoStack::new(UNDO_CAP),
+        }
+    }
+
+    /// 从既有草稿建缓冲（INSERT 态，光标置尾）。
+    pub fn from_text(text: &str) -> Self {
+        let mut lines: Vec<String> = text.split('\n').map(|s| s.to_string()).collect();
+        if lines.is_empty() {
+            lines.push(String::new());
+        }
+        let row = lines.len() - 1;
+        let col = lines[row].chars().count();
+        Self {
+            lines,
+            row,
+            col,
+            mode: VimMode::Insert,
+            pending_d: false,
+            undo: UndoStack::new(UNDO_CAP),
+        }
+    }
+
+    pub fn mode(&self) -> VimMode {
+        self.mode
+    }
+
+    pub fn lines(&self) -> &[String] {
+        &self.lines
+    }
+
+    pub fn cursor(&self) -> (usize, usize) {
+        (self.row, self.col)
+    }
+
+    /// 切 NORMAL（`/vim` 开后的 Esc 语义由调用方调本函数；纯切换，无其他副作用）。
+    pub fn to_normal(&mut self) {
+        self.mode = VimMode::Normal;
+        self.pending_d = false;
+        self.clamp_cursor();
+    }
+
+    /// 切 INSERT。
+    pub fn to_insert(&mut self) {
+        self.mode = VimMode::Insert;
+        self.pending_d = false;
+    }
+
+    /// 撤销深度（供 UI 徽／测试）。
+    pub fn undo_depth(&self) -> usize {
+        self.undo.len()
+    }
+
+    fn snapshot(&self) -> VimSnapshot {
+        VimSnapshot {
+            lines: self.lines.clone(),
+            row: self.row,
+            col: self.col,
+        }
+    }
+
+    fn checkpoint(&mut self) {
+        self.undo.push(self.snapshot());
+    }
+
+    fn line_len(&self, row: usize) -> usize {
+        self.lines.get(row).map(|l| l.chars().count()).unwrap_or(0)
+    }
+
+    fn clamp_cursor(&mut self) {
+        if self.lines.is_empty() {
+            self.lines.push(String::new());
+        }
+        self.row = self.row.min(self.lines.len() - 1);
+        self.col = self.col.min(self.line_len(self.row));
+    }
+
+    fn remove_char_at(&mut self, row: usize, col: usize) {
+        if let Some(line) = self.lines.get_mut(row) {
+            let chars: Vec<char> = line.chars().collect();
+            if col < chars.len() {
+                let rest: String = chars[col + 1..].iter().collect();
+                let head: String = chars[..col].iter().collect();
+                *line = format!("{head}{rest}");
+            }
+        }
+    }
+
+    fn is_word_char(c: char) -> bool {
+        !c.is_whitespace()
+    }
+
+    fn word_forward(&self, row: usize, col: usize) -> (usize, usize) {
+        let chars: Vec<char> = self.lines.get(row).map(|l| l.chars().collect()).unwrap_or_default();
+        let mut c = col;
+        // 跳过当前词剩余
+        while c < chars.len() && Self::is_word_char(chars[c]) {
+            c += 1;
+        }
+        // 跳过空白到下词头
+        while c < chars.len() && !Self::is_word_char(chars[c]) {
+            c += 1;
+        }
+        if c >= chars.len() {
+            // 行尾：下行行首（有下行），否则行尾
+            if row + 1 < self.lines.len() {
+                return (row + 1, 0);
+            }
+            return (row, chars.len());
+        }
+        (row, c)
+    }
+
+    fn word_backward(&self, row: usize, col: usize) -> (usize, usize) {
+        let chars: Vec<char> = self.lines.get(row).map(|l| l.chars().collect()).unwrap_or_default();
+        if col == 0 {
+            if row > 0 {
+                let prev = self.line_len(row - 1);
+                return (row - 1, prev);
+            }
+            return (row, 0);
+        }
+        let mut c = col - 1;
+        // 跳过空白到上词尾
+        while c > 0 && !Self::is_word_char(chars[c]) {
+            c -= 1;
+        }
+        // 跳到词头
+        while c > 0 && Self::is_word_char(chars[c - 1]) {
+            c -= 1;
+        }
+        (row, c)
+    }
+
+    fn line_head_nonblank(&self, row: usize) -> usize {
+        self.lines
+            .get(row)
+            .map(|l| l.chars().take_while(|c| c.is_whitespace()).count())
+            .unwrap_or(0)
+    }
+
+    fn delete_line(&mut self) {
+        self.checkpoint();
+        if self.lines.len() <= 1 {
+            self.lines = vec![String::new()];
+        } else {
+            self.lines.remove(self.row);
+        }
+        self.clamp_cursor();
+    }
+
+    /// 喂键（NORMAL／INSERT 分流；返回值只报"调用方要做什么"，状态已就地更新）。
+    pub fn feed(&mut self, key: VimKey) -> VimOutcome {
+        match self.mode {
+            VimMode::Insert => self.feed_insert(key),
+            VimMode::Normal => self.feed_normal(key),
+        }
+    }
+
+    fn feed_insert(&mut self, key: VimKey) -> VimOutcome {
+        match key {
+            VimKey::Esc => {
+                self.to_normal();
+                VimOutcome::Continue
+            }
+            VimKey::Enter => VimOutcome::Submit,
+            VimKey::Backspace => {
+                // 行首退格：拼上一行（空缓冲不动）
+                if self.col > 0 {
+                    self.checkpoint();
+                    if let Some(line) = self.lines.get_mut(self.row) {
+                        let chars: Vec<char> = line.chars().collect();
+                        let head: String = chars[..self.col - 1].iter().collect();
+                        let rest: String = chars[self.col..].iter().collect();
+                        *line = format!("{head}{rest}");
+                    }
+                    self.col -= 1;
+                } else if self.row > 0 {
+                    self.checkpoint();
+                    let cur = self.lines.remove(self.row);
+                    self.row -= 1;
+                    self.col = self.line_len(self.row);
+                    if let Some(prev) = self.lines.get_mut(self.row) {
+                        prev.push_str(&cur);
+                    }
+                }
+                VimOutcome::Continue
+            }
+            VimKey::Char(c) => {
+                self.checkpoint();
+                if let Some(line) = self.lines.get_mut(self.row) {
+                    let chars: Vec<char> = line.chars().collect();
+                    let head: String = chars[..self.col.min(chars.len())].iter().collect();
+                    let rest: String = chars[self.col.min(chars.len())..].iter().collect();
+                    *line = format!("{head}{c}{rest}");
+                }
+                self.col += 1;
+                VimOutcome::Continue
+            }
+            VimKey::CtrlC => VimOutcome::Continue,
+        }
+    }
+
+    fn feed_normal(&mut self, key: VimKey) -> VimOutcome {
+        // `d` 序列：只认 dd/dw/db/d$/d0，其余键即散
+        if self.pending_d {
+            self.pending_d = false;
+            match key {
+                VimKey::Char('d') => {
+                    self.delete_line();
+                    return VimOutcome::Continue;
+                }
+                VimKey::Char('w') => {
+                    let (r, c) = self.word_forward(self.row, self.col);
+                    self.checkpoint();
+                    // 删到目标（同行段；跨行退化为删到行尾）
+                    if r == self.row {
+                        if let Some(line) = self.lines.get_mut(self.row) {
+                            let chars: Vec<char> = line.chars().collect();
+                            let head: String = chars[..self.col.min(chars.len())].iter().collect();
+                            let rest: String = chars[c.min(chars.len())..].iter().collect();
+                            *line = format!("{head}{rest}");
+                        }
+                    } else if let Some(line) = self.lines.get_mut(self.row) {
+                        let chars: Vec<char> = line.chars().collect();
+                        let head: String = chars[..self.col.min(chars.len())].iter().collect();
+                        *line = head;
+                    }
+                    self.clamp_cursor();
+                    return VimOutcome::Continue;
+                }
+                VimKey::Char('b') => {
+                    let (r, c) = self.word_backward(self.row, self.col);
+                    self.checkpoint();
+                    if r == self.row {
+                        if let Some(line) = self.lines.get_mut(self.row) {
+                            let chars: Vec<char> = line.chars().collect();
+                            let head: String = chars[..c.min(chars.len())].iter().collect();
+                            let rest: String = chars[self.col.min(chars.len())..].iter().collect();
+                            *line = format!("{head}{rest}");
+                        }
+                        self.col = c;
+                    }
+                    self.clamp_cursor();
+                    return VimOutcome::Continue;
+                }
+                VimKey::Char('$') => {
+                    self.checkpoint();
+                    if let Some(line) = self.lines.get_mut(self.row) {
+                        let chars: Vec<char> = line.chars().collect();
+                        let head: String = chars[..self.col.min(chars.len())].iter().collect();
+                        *line = head;
+                    }
+                    self.clamp_cursor();
+                    return VimOutcome::Continue;
+                }
+                VimKey::Char('0') => {
+                    self.checkpoint();
+                    if let Some(line) = self.lines.get_mut(self.row) {
+                        let chars: Vec<char> = line.chars().collect();
+                        let rest: String = chars[self.col.min(chars.len())..].iter().collect();
+                        *line = rest;
+                    }
+                    self.col = 0;
+                    return VimOutcome::Continue;
+                }
+                _ => return VimOutcome::Continue,
+            }
+        }
+        match key {
+            VimKey::Esc => {
+                self.clamp_cursor();
+                VimOutcome::Continue
+            }
+            VimKey::CtrlC => VimOutcome::ClearDraft,
+            VimKey::Enter => VimOutcome::Submit,
+            VimKey::Backspace | VimKey::Char('h') => {
+                self.col = self.col.saturating_sub(1);
+                VimOutcome::Continue
+            }
+            VimKey::Char('l') => {
+                self.col = (self.col + 1).min(self.line_len(self.row));
+                VimOutcome::Continue
+            }
+            VimKey::Char('j') => {
+                if self.row + 1 < self.lines.len() {
+                    self.row += 1;
+                    self.clamp_cursor();
+                }
+                VimOutcome::Continue
+            }
+            VimKey::Char('k') => {
+                self.row = self.row.saturating_sub(1);
+                self.clamp_cursor();
+                VimOutcome::Continue
+            }
+            VimKey::Char('0') => {
+                self.col = 0;
+                VimOutcome::Continue
+            }
+            VimKey::Char('^') => {
+                self.col = self.line_head_nonblank(self.row);
+                VimOutcome::Continue
+            }
+            VimKey::Char('$') => {
+                self.col = self.line_len(self.row);
+                VimOutcome::Continue
+            }
+            VimKey::Char('w') => {
+                let (r, c) = self.word_forward(self.row, self.col);
+                self.row = r;
+                self.col = c;
+                VimOutcome::Continue
+            }
+            VimKey::Char('b') => {
+                let (r, c) = self.word_backward(self.row, self.col);
+                self.row = r;
+                self.col = c;
+                VimOutcome::Continue
+            }
+            VimKey::Char('x') => {
+                self.checkpoint();
+                self.remove_char_at(self.row, self.col);
+                self.clamp_cursor();
+                VimOutcome::Continue
+            }
+            VimKey::Char('X') => {
+                if self.col > 0 {
+                    self.checkpoint();
+                    self.col -= 1;
+                    self.remove_char_at(self.row, self.col);
+                }
+                VimOutcome::Continue
+            }
+            VimKey::Char('d') => {
+                self.pending_d = true;
+                VimOutcome::Continue
+            }
+            VimKey::Char('u') => {
+                if let Some(snap) = self.undo.undo() {
+                    self.lines = snap.lines;
+                    self.row = snap.row;
+                    self.col = snap.col;
+                    self.clamp_cursor();
+                }
+                VimOutcome::Continue
+            }
+            VimKey::Char('i') => {
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('a') => {
+                self.col = (self.col + 1).min(self.line_len(self.row));
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('I') => {
+                self.col = self.line_head_nonblank(self.row);
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('A') => {
+                self.col = self.line_len(self.row);
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('o') => {
+                self.checkpoint();
+                self.lines.insert(self.row + 1, String::new());
+                self.row += 1;
+                self.col = 0;
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('O') => {
+                self.checkpoint();
+                self.lines.insert(self.row, String::new());
+                self.col = 0;
+                self.to_insert();
+                VimOutcome::Continue
+            }
+            VimKey::Char('/') => VimOutcome::NeedSearch,
+            VimKey::Char(_) => VimOutcome::Continue,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn buf(text: &str) -> VimBuffer {
+        let mut b = VimBuffer::from_text(text);
+        b.to_normal();
+        b.row = 0;
+        b.col = 0;
+        b
+    }
+
+    #[test]
+    fn motions_hjkl_clamp() {
+        let mut b = buf("ab\ncdef");
+        assert_eq!(b.feed(VimKey::Char('l')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 1));
+        assert_eq!(b.feed(VimKey::Char('j')), VimOutcome::Continue);
+        // 下行超长列钳制
+        assert_eq!(b.cursor(), (1, 1));
+        assert_eq!(b.feed(VimKey::Char('k')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 1));
+        assert_eq!(b.feed(VimKey::Char('h')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 0));
+    }
+
+    #[test]
+    fn motions_line_and_word() {
+        let mut b = buf("  hello world");
+        assert_eq!(b.feed(VimKey::Char('$')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 13));
+        assert_eq!(b.feed(VimKey::Char('0')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 0));
+        assert_eq!(b.feed(VimKey::Char('^')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 2));
+        assert_eq!(b.feed(VimKey::Char('w')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 8));
+        assert_eq!(b.feed(VimKey::Char('b')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 2));
+    }
+
+    #[test]
+    fn operators_x_dd_and_undo() {
+        // ★ x 改字进撤销栈（变异探针：去 checkpoint 即红）
+        let mut b = buf("abc");
+        assert_eq!(b.feed(VimKey::Char('x')), VimOutcome::Continue);
+        assert_eq!(b.lines(), &["bc".to_string()]);
+        assert_eq!(b.feed(VimKey::Char('u')), VimOutcome::Continue);
+        assert_eq!(b.lines(), &["abc".to_string()]);
+        // dd 单行即清稿（TASKLIST 清稿语义）
+        assert_eq!(b.feed(VimKey::Char('d')), VimOutcome::Continue);
+        assert_eq!(b.feed(VimKey::Char('d')), VimOutcome::Continue);
+        assert_eq!(b.lines(), &[String::new()]);
+        // d 后跟他键即散（`dx` 非法，vim 本体也是 beep 不动）
+        let mut b2 = buf("abc");
+        assert_eq!(b2.feed(VimKey::Char('d')), VimOutcome::Continue);
+        assert_eq!(b2.feed(VimKey::Char('x')), VimOutcome::Continue);
+        assert_eq!(b2.lines(), &["abc".to_string()], "d 已散，x 非 motion 不动");
+    }
+
+    #[test]
+    fn insert_variants_and_esc() {
+        let mut b = buf("hi");
+        assert_eq!(b.feed(VimKey::Char('A')), VimOutcome::Continue);
+        assert_eq!(b.mode(), VimMode::Insert);
+        assert_eq!(b.cursor(), (0, 2));
+        assert_eq!(b.feed(VimKey::Char('!')), VimOutcome::Continue);
+        assert_eq!(b.lines(), &["hi!".to_string()]);
+        assert_eq!(b.feed(VimKey::Esc), VimOutcome::Continue);
+        assert_eq!(b.mode(), VimMode::Normal);
+        // NORMAL Ctrl+C 报清稿（调用方清空；本机不动缓冲）
+        assert_eq!(b.feed(VimKey::CtrlC), VimOutcome::ClearDraft);
+        // `/` 报需搜索
+        assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+    }
+}

@@ -113,6 +113,7 @@ pub mod nt_neocode_markdown;
 pub mod nt_neocode_img_probe;
 pub mod nt_neocode_wizard;
 pub mod nt_neocode_cursor;
+pub mod nt_neocode_vim;
 pub mod nt_neocode_kitty;
 pub mod nt_neocode_img_stage;
 
@@ -130,7 +131,7 @@ pub use nt_neocode_esc::{
 };
 pub use nt_neocode_undo::{UndoStack, UNDO_CAP};
 pub use nt_neocode_focus::FocusRing;
-pub use nt_neocode_keymap::{is_fixed, is_valid_combo, normalize, Action, Keymap, RemapError, LEADER_TIMEOUT_MS};
+pub use nt_neocode_keymap::{is_fixed, is_valid_combo, keymap_help_line, normalize, Action, Keymap, RemapError, LEADER_TIMEOUT_MS};
 pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
 pub use nt_neocode_picker::{ModelPicker};
 pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
@@ -157,7 +158,7 @@ pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, Agent
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_config::{
     apply_keymap, apply_preset, config_schema, evaluate_file, load as load_config, managed_hooks_only_effective,
-    parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
+    parse as parse_config, parse_requirements_flag, save as save_config, ConfigError, NeocodeConfigFile,
 };
 pub use nt_neocode_retention::{
     accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,
