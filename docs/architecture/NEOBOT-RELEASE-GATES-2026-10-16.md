@@ -10,7 +10,7 @@
 |---|---|---|---|
 | R0 地基 | 未鉴权 401 + 门框架可录制 + DSH_HOME map 落文档 | ✅ 关 | — |
 | R1 推理收口 | 审计证 100% 轮经 nth + 等效回放电池 | ✅ 关（7 天窗口依用户令取消） | — |
-| R2 能力 | 每能力一扇等价门；缺契约调用 fail-closed | ▶️ 脑侧关（read/write/edit/set_turn_status/web/computer/pdf/qwen/capability/dsh 缺参门全落，`nt_agent.rs` R2 系列）；**根治关**（hub 重命名合流 `b7717d4a4` + 元门 `全员持测试锁_漏锁即红` 13/13 绿，2026-10-16 复验）；桥侧 parity 待 Harness 录制体（非我资产） | `NEOBOT_CAP_<name>` 开关随 parity 门落 |
+| R2 能力 | 每能力一扇等价门；缺契约调用 fail-closed | ✅ 脑侧关 + **桥替换关**（2026-10-16：`dsh_file_*` 经 Harness 整条删除，本地直读重建 `NEOBOT_DSH_HOME` + jail/预算同律；`nt_dsh_capability` 模块删，8+2 测试随行为同删，往返/越界/缺件/未设根门新立）；**根治关**（hub `b7717d4a4` + 元门 13/13）；会话真实抽样待 DSH_HOME 料 | 桥 parity 门不再立项（对比对象无生产消费者） |
 | R3 迁移 | dry-run 报告 + 会话回放一致；默认 D3-B | ✅ 工具关（`neobot import scan/run/verify`，`nt_dsh_session`/`nt_dsh_import`） | 回放抽样待真实 DSH_HOME 料 |
 | R4a 只读伴侣 | UI 等价门 + 真机验收 | ✅ 开工（tasks_recent/task_steps + viewer） | 录屏用例待设备 |
 | R4b 聊天 | 同上 | ▶️ 后端齐（wait 端点/跳旋钮/流式取消/Plan P1–P4 本窗落） | 录屏用例待设备 |

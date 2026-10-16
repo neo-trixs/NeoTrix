@@ -58,6 +58,9 @@
 
 - ✅ 已交付：file 首扇真门（真录制 2026-10-13）；会话 import 往返门（合成夹具，
   格式与真样本一字对齐，`nt_dsh_import` 四门）。
-- ⏳ 待料：桥 capability（file.read/write 经 Harness）parity —— 入口拒否形已钉
-  （`r2_dsh_bridge_entry_refuses_missing_args`），happy-path 回放待本契约的料；
-  会话真实抽样待 DSH_HOME 料（`scan_harness` 根已就绪）。
+- ✅ 2026-10-16 路线变更：DSH 文件桥（`dsh_file_read/write` 经 Harness 能力端点）
+  **整条替换为本地直读**（`NEOBOT_DSH_HOME` + `nt_workspace::{read_text,write_text}`，
+  jail/预算同律；`nt_dsh_capability` 模块删除）。此后桥 parity 门不再立项 ——
+  对比对象（Harness 端点行为）已无生产消费者；等价性由重建门担保
+  （未设根/越界/缺文件/超限/往返，见 `nt_agent.rs` DSH 门）。
+  本契约第 2–4 节仍管 file 首扇与会话抽样的录制格式。
