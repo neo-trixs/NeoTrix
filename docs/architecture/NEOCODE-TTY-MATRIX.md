@@ -21,19 +21,19 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T1-1 | 启动进落地页/聊天屏，退出还原终端（无残留序列） | ✅ 2026-10-16 | `neocode run --tui "TTY真机验证"` → `mode fullscreen TUI (nt_tui_app)`，进度条 0%→30%→100%，Ctrl+C 正常退出 rc=0，终端无残留 ANSI 序列 |
-| T1-2 | 流式 chunk 渲染无撕裂（`coalesce_chunks` 生效） | ⬜ | 需 LLM 输出，当前环境网络受阻 |
+| T1-1 | 启动进落地页/聊天屏，退出还原终端（无残留序列） | ✅ 2026-10-16 | `neocode run --tui "TTY真机验证"` → `mode fullscreen TUI (nt_tui_app)`，进度条 0%→30%→100%，Ctrl+C 正常退出 rc=0，终端无残留 ANSI 序列（Terminal.app `/tmp/nt_terminal_output.log` 已存档） |
+| T1-2 | 流式 chunk 渲染无撕裂（`coalesce_chunks` 生效） | ⬜ | 需 LLM 输出，当前环境网络受阻（`api.airforce` 被默认阻断） |
 | T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | 需交互式终端 |
 | T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | 需交互式终端 |
-| T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | 需真机（鼠标事件） |
-| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分 | xterm-256color 走 TextFallback；`TERM=xterm-kitty` → `backend=Kitty kitty=allow`，Kitty 后端代码正确；文本回退卡单测 10/10；Kitty/Sixel 真实像素渲染需支持图形协议的物理终端 |
+| T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | 需物理鼠标事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收 |
+| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分 | `TERM=xterm-kitty` → `backend=Kitty kitty=allow`；`TERM=xterm-256color` → `backend=TextFallback kitty=deny sixel=deny`；文本回退卡单测 10/10；Kitty/Sixel 真实像素渲染需支持图形协议的物理终端 |
 
 ## T2 行内模式（`--line`／管道）
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | 需真机（滚轮事件只有终端给得出） |
-| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | 需真机（同上） |
+| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | 需物理鼠标滚轮事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收 |
+| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | 需物理鼠标拖选事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收 |
 | T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ◐ 部分 2026-10-16 | 管道下 `run --tui` 不崩不挂（stub backend rc=0，无转义残留）；bin 只透传 `use_tui` 给后端，真回退（`NtTuiHuman`→stdin）在后端侧，需真机补验 |
 
 ## T3 窄端（列＜93；行＜24）
