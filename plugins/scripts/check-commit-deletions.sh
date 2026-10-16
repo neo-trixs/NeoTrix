@@ -36,6 +36,39 @@
 # · 路径含空格/制表符时用 NUL 分隔处理，不做字面拆分。
 set -uo pipefail
 
+if [ "${1:-}" = "--selftest" ]; then
+  # 新门自证（T3MP3ST every-script 纪律）：隔离仓库（/tmp＋trap，不碰共享树）。
+  # 活：未声明删除必红且点名；死：已声明／无删除必绿。hook×5 调用的门无自证即裸奔。
+  T=$(mktemp -d /tmp/nt-del-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp"; exit 1; }
+  trap 'rm -rf "$T"' EXIT
+  SELF_ABS="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+  P=0; F=0
+  ok() { P=$((P + 1)); echo "  ✅ $1"; }
+  no() { F=$((F + 1)); echo "  ❌ $1"; }
+  # ⛔ 不用子 shell 包 cd：子 shell 内 P/F 自增传不回父 shell，
+  #   会全 ✅ 却 "0 通过 / 0 失败"（本轮实锤）。自证后直接 exit，无需 cd 回。
+  cd "$T" || { echo "SELFTEST FAIL: cd"; exit 1; }
+  git init -q . && git config user.email t@t && git config user.name t
+  echo x > keep.txt && echo y > gone.txt
+  git add . && git commit -qm init
+  # 死1：无删除即 PASS（rc=0）
+  if bash "$SELF_ABS" msg0.txt >/dev/null 2>&1; then ok "无删除放行"; else no "无删除放行"; fi
+  git rm -q gone.txt
+  printf 'subject\n' > msg-nodecl.txt
+  printf 'subject\nDELETION-INTENT: gone.txt\n' > msg-decl.txt
+  printf 'subject\nDELETION-INTENT: other.txt\n' > msg-wrong.txt
+  # 活1：未声明必红（rc=1）且点名文件
+  out=$(bash "$SELF_ABS" msg-nodecl.txt 2>&1); rc=$?
+  if [ "$rc" = "1" ] && printf '%s' "$out" | grep -q "gone.txt"; then ok "未声明必红且点名"; else no "未声明必红且点名(rc=$rc)"; fi
+  # 活2：声明错路径≠声明（精确匹配，防子串蒙混）
+  if bash "$SELF_ABS" msg-wrong.txt >/dev/null 2>&1; then no "错路径声明应红"; else ok "错路径声明应红"; fi
+  # 死2：正确声明即 PASS
+  if bash "$SELF_ABS" msg-decl.txt >/dev/null 2>&1; then ok "已声明放行"; else no "已声明放行"; fi
+  echo "[deletions] selftest: $P 通过 / $F 失败"
+  trap - EXIT; rm -rf "$T"
+  [ "$F" = "0" ] && exit 0 || exit 1
+fi
+
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "[deletions] ERROR: 不在 git 仓库内"; exit 2
 }

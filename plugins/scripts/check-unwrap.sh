@@ -33,6 +33,7 @@
 #   bash scripts/check-unwrap.sh                    # advisory: report, never fail
 #   bash scripts/check-unwrap.sh --strict          # exit 1 on new violations
 #   bash scripts/check-unwrap.sh --update-baseline # rewrite the baseline
+#   bash scripts/check-unwrap.sh --selftest        # synthetic repo: prod hit + cfg/literal exclusions + clean tree
 # Exit: 0 pass / 1 new violations (--strict) / 2 bad usage.
 
 set -uo pipefail
@@ -41,12 +42,43 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null)" || {
 
 STRICT=0
 UPDATE=0
+SELFTEST=0
 case "${1:-}" in
   "") ;;
   --strict)          STRICT=1 ;;
   --update-baseline) UPDATE=1 ;;
-  *) echo "unknown arg: $1 (use --strict | --update-baseline)" >&2; exit 2 ;;
+  --selftest)        SELFTEST=1 ;;
+  *) echo "unknown arg: $1 (use --strict | --update-baseline | --selftest)" >&2; exit 2 ;;
 esac
+
+if [ "$SELFTEST" = "1" ]; then
+  # 新门自证（T3MP3ST every-script 纪律）：隔离仓库（/tmp＋trap）＋真 stripper。
+  # 活：生产 unwrap 必 NEW（advisory 列名／strict 红）；死：cfg 块＋字符串
+  # 字面量＋干净树必不 NEW。CI×5 调用的门无自证即裸奔。
+  # ⛔ stripper 必须从真仓拷（degraded 版不剥字符串，lit 夹具必假红）。
+  T=$(mktemp -d /tmp/nt-unwrap-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp" >&2; exit 1; }
+  trap 'rm -rf "$T"' EXIT
+  SELF_ABS="$(pwd)/plugins/scripts/check-unwrap.sh"
+  mkdir -p "$T/src" "$T/plugins/scripts/ops"
+  cp "plugins/scripts/ops/nt_topology.py" "$T/plugins/scripts/ops/" || { echo "SELFTEST FAIL: 拷 stripper" >&2; exit 1; }
+  printf 'fn f(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/prod.rs"
+  printf '#[cfg(test)]\nmod t {\n    fn g(o: Option<i32>) -> i32 {\n        o.unwrap()\n    }\n}\n' > "$T/src/mod_in_test.rs"
+  printf 'const S: &str = r#"let x = v.unwrap();"#;\nfn h() -> &str {\n    S\n}\n' > "$T/src/lit.rs"
+  cd "$T" || exit 1
+  git init -q . 2>/dev/null || { echo "SELFTEST FAIL: git init" >&2; exit 1; }
+  P=0; F=0
+  out=$(bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out" | grep -q "NEW violations: 1" \
+     && printf '%s' "$out" | grep -q "prod.rs"; then P=$((P + 1)); echo "  ✅ 生产unwrap恰报1条"; else F=$((F + 1)); echo "  ❌ 生产unwrap恰报1条(rc=$rc)"; fi
+  bash "$SELF_ABS" --strict >/dev/null 2>&1; rc=$?
+  if [ "$rc" = "1" ]; then P=$((P + 1)); echo "  ✅ strict必红"; else F=$((F + 1)); echo "  ❌ strict必红(rc=$rc)"; fi
+  rm "$T/src/prod.rs"
+  out2=$(bash "$SELF_ABS" --strict 2>&1); rc=$?
+  if [ "$rc" = "0" ] && printf '%s' "$out2" | grep -q "0 new"; then P=$((P + 1)); echo "  ✅ 干净树strict绿"; else F=$((F + 1)); echo "  ❌ 干净树strict绿(rc=$rc)"; fi
+  echo "[unwrap] selftest: $P 通过 / $F 失败"
+  trap - EXIT; rm -rf "$T"
+  [ "$F" = "0" ] && exit 0 || exit 1
+fi
 
 BASELINE="plugins/scripts/unwrap-baseline.txt"
 
