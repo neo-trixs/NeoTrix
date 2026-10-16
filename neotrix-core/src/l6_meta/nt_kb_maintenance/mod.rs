@@ -631,6 +631,110 @@ mod tests {
         assert!(!has_status_column(&conn).expect("PRAGMA 可读"));
     }
 
+    /// 生产形 schema 快照（2026-10-16 自真库 `sqlite_master` 原样导出；
+    /// 真库现状：无 status 列、无 embeddings 表。漂移时人工同步本串）。
+    const PROD_SHAPE_DDL: &str = "CREATE TABLE nodes (
+    id TEXT PRIMARY KEY,
+    node_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT,
+    content TEXT,
+    url TEXT,
+    domain TEXT,
+    language TEXT DEFAULT 'en',
+    confidence REAL DEFAULT 1.0,
+    importance REAL DEFAULT 0.5,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    access_count INTEGER DEFAULT 0,
+    metadata TEXT,
+    data_tier TEXT NOT NULL DEFAULT 'core',
+    temporal TEXT,
+    supersedes TEXT,
+    source_episode TEXT,
+    tier TEXT NOT NULL DEFAULT 'warm'
+, img_hash TEXT, recall_weight REAL DEFAULT 1.0, norm_title TEXT, parent_id TEXT, cluster_id TEXT, valid_start_time INTEGER DEFAULT 0, valid_end_time INTEGER DEFAULT 0, transaction_time INTEGER NOT NULL DEFAULT 0, depth INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE edges (
+    id TEXT PRIMARY KEY,
+    source_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    target_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,
+    relation_type TEXT NOT NULL,
+    weight REAL DEFAULT 1.0,
+    description TEXT,
+    created_at INTEGER NOT NULL,
+    metadata TEXT,
+    valid_from INTEGER DEFAULT 0,
+    valid_until INTEGER DEFAULT 0,
+    superseded_by TEXT
+, updated_at INTEGER, valid_start_time INTEGER, valid_end_time INTEGER, transaction_time INTEGER NOT NULL DEFAULT 0);";
+
+    #[test]
+    fn daemon_path_e2e_on_file_db_with_prod_shape() {
+        // daemon 路径证明：文件连接＋默认配置（dry_run=false，在内存合成库
+        // 之外）。覆盖 status 列迁移＋五步＋embeddings 缺表守卫在真库形态下
+        // 的互作。库落 /tmp 隔离，跑后删除；断言失败残留即调试物。
+        let db = std::env::temp_dir()
+            .join(format!("nt_kb_e2e_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&db);
+        let mut conn = Connection::open(&db).expect("建隔离库");
+        // 断边正因为"曾经关着 FK 写进去"才存在：复刻该条件，否则 ghost 边插不进。
+        conn.execute_batch("PRAGMA foreign_keys=OFF").expect("关FK");
+        conn.execute_batch(PROD_SHAPE_DDL).expect("建真库形态表");
+        let now = now_secs();
+        conn.execute(
+            "INSERT INTO nodes (id,node_type,title,content,created_at,updated_at)
+             VALUES ('e1','Article','te','',?1,?1)",
+            [&now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nodes (id,node_type,title,content,url,created_at,updated_at)
+             VALUES ('d1','Article','t','c','https://x/y',?1,1000)",
+            [&now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nodes (id,node_type,title,content,url,created_at,updated_at)
+             VALUES ('d2','Article','t','c','https://x/y',?1,?1)",
+            [&now],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO nodes (id,node_type,title,content,created_at,updated_at,access_count)
+             VALUES ('o1','Article','t','c',1,1,0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO edges (id,source_id,target_id,relation_type,created_at)
+             VALUES ('x1','o1','ghost','rel',?1)",
+            [&now],
+        )
+        .unwrap();
+        let report = run_maintenance(&mut conn, &MaintenanceConfig::default());
+        assert!(report.errors.is_empty(), "daemon 路径应零错误: {:?}", report.errors);
+        assert_eq!(report.archived_empty_nodes, 1);
+        assert_eq!(report.fixed_broken_edges, 1);
+        assert_eq!(report.deduped_urls, 1);
+        assert_eq!(report.archived_decay_nodes, 1);
+        assert_eq!(report.pruned_embeddings, 0);
+        assert!(has_status_column(&conn).expect("迁移后 status 列应存在"));
+        // 落盘持久：重开验证 e1/o1 已归档（文件库与 :memory: 语义一致）。
+        drop(conn);
+        let conn2 = Connection::open(&db).expect("重开隔离库");
+        let n: i64 = conn2
+            .query_row(
+                "SELECT COUNT(*) FROM nodes WHERE status='archived'
+                 AND id IN ('e1','o1')",
+                [],
+                |r| r.get(0),
+            )
+            .expect("重读归档态");
+        assert_eq!(n, 2, "e1/o1 应持久归档");
+        drop(conn2);
+        std::fs::remove_file(&db).ok();
+    }
+
     #[test]
     fn dry_run_without_embeddings_table_is_clean() {
         // 真库现状（2026-10-16 实测 7.27G／861k nodes）：无 embeddings 表。
