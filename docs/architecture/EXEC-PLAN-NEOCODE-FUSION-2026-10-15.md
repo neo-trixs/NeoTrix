@@ -190,6 +190,11 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | I6 | 并入 I4 预览层（caret-peek modal／stale 取消皆需 TUI 预览窗） | — | 不单独排期（上游原话）；待 TUI 预览窗 |
 | L2 | 结构评估即交付：`drive`／`drive_with_sink` 逐调用建 `resolved`／`extra`／`transcript`（`nt_crystal_dialogue.rs:357` 起局部量），park/续跑需跨调用持久化 | — | drive 改造（大），待专用窗；不停留半截状态机 |
 | W5 | 书面不做（neocode 域）：`neobot:panel` 在 neocode bin＋TUI 双零消费（全仓唯一命中是另一 bin 的 `JudgePanel` 打印行）；终端前端不建 web 面板消费 | 无截断 grep | R-P79 反向：无消费者不建；后人重挖看本行 |
+| B4 | `36119a4de` 技能名归一走 rules 单主（`resolve_skill_name` 名匹配委派 `normalize_skill_name`；质量序留本地） | lib 单测绿 | 精确相等回退红（已还原） |
+| B7 | `36119a4de` requirements 形态（Codex 接地：顶层 `allow_managed_hooks_only`）＋`parse_requirements_flag`＋`config` 托管展示行 | rules＋bin 48 绿 | 节内也算红（已还原） |
+| B11 | `99002af67` 改键显示接线（`keymap_help_line`＋`with_keymap`＋help 贴行＋ntcode 配置注入） | rules 21／dialogue 34 绿 | 占位符改红＋默认表回退红（双探针已还原） |
+| L9 | `fd5d12920`＋`30f179421` vim 纯机＋TUI 门（`/vim` 开关＋vim 门＋回写＋徽＋Esc 回退一格） | rules 4／dialogue 34 绿 | 去 checkpoint 红＋门短路红（双探针已还原） |
+| L2 | `e5dcd0d27` park 续跑（`ParkedLoop`＋`drive_parked`＋循环抽取，行为零变更） | dialogue 28 绿 | 丢快照红（已还原） |
 | E10 | provider 抽象（L10 内核 picker 先行条件），P2 | — | 今不动（L10 联动） |
 | E11/E12 | 总表无定义（两文档零命中） | grep 实证 | 不造项；出现定义再排期 |
 | E13 | 远景（L9 引用） | — | 同 L9 专用窗 |

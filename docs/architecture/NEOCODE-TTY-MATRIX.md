@@ -32,9 +32,9 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | |
-| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | |
-| T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ⬜ | |
+| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | 需真机（滚轮事件只有终端给得出） |
+| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | 需真机（同上） |
+| T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ◐ 部分 2026-10-16 | 管道下 `run --tui` 不崩不挂（stub backend rc=0，无转义残留）；bin 只透传 `use_tui` 给后端，真回退（`NtTuiHuman`→stdin）在后端侧，需真机补验 |
 
 ## T3 窄端（列＜93；行＜24）
 
@@ -48,9 +48,9 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T4-1 | `exec --sandbox workspace-write` ask→deny（无静默放行） | ⬜ | |
+| T4-1 | `exec --sandbox workspace-write` ask→deny（无静默放行） | ✅ 2026-10-16（`/tmp/nt_b3_verify/debug/neocode` 当日构建，隔离 HOME 夹具） | deny 路：`neocode: exec 被规则拒绝（tool=Exec）：检查 neocode.toml [rules] deny 表` rc=1；ask 路：`neocode: exec 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run` rc=1 |
 | T4-2 | `migrate --dry-run` 零写盘（`strace`/`fs_usage` 抽查一次） | ⬜ | |
-| T4-3 | `--output json` 纯净（`wc -c` 字节数验证，无杂散输出） | ⬜ | |
+| T4-3 | `--output json` 纯净（`wc -c` 字节数验证，无杂散输出） | ✅ 2026-10-16（deny 路） | `exec --json` stdout `wc -c`＝0；拒绝行走 stderr |
 
 ## 已验证（2026-10-15，非 TTY 真机，`target/debug/neocode`）
 
