@@ -16,6 +16,20 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT" || exit 2
 BASEFILE="plugins/scripts/shfmt-baseline.txt"
 
+# 工具版本钉（gitleaks-version 门同构，2026-10-16 熔炼）：
+# shfmt 3.14 重排 heredoc（上游 #1403 等）——基线若按旧版测量，新版会把
+# "工具变了"误报成"新增分叉"。基线头注记测量版本，错配只 WARN 不判红
+# （棘轮口径不变）。老基线无头注即祖父放过，由 --update-baseline 补钉。
+tool_version() { shfmt --version 2>/dev/null | awk '{print $NF}'; }
+check_tool_version() {
+  # $1=基线文件 $2=当前版本；恒返回 0（只报告，不阻断）。
+  _bv=$(grep -E '^# tool:' "$1" 2>/dev/null | head -1 | awk '{print $NF}')
+  if [ -n "$_bv" ] && [ "$_bv" != "$2" ]; then
+    echo "⚠️  基线按 shfmt ${_bv} 测量，当前 ${2}（3.14 heredoc 重排类变更可致误报，见头注）"
+  fi
+  return 0
+}
+
 if [ "${1:-}" = "--selftest" ]; then
   T=$(mktemp -d)
   trap 'rm -rf "$T"' EXIT
@@ -45,6 +59,24 @@ if [ "${1:-}" = "--selftest" ]; then
     echo "SELFTEST FAIL"
     exit 1
   fi
+  # 版本钉：头注不扰动棘轮语义；错配必 WARN（活）/一致必静默（死）
+  printf '# tool: shfmt 9.9.9\n%s\n' "$T/bad.sh" >"$T/base.txt"
+  if grep -vE '^\s*(#|$)' "$T/base.txt" | grep -qxF "$T/bad.sh"; then
+    echo "SELFTEST PASS: 头注不扰动基线语义"
+  else
+    echo "SELFTEST FAIL: 头注扰动基线"
+    exit 1
+  fi
+  if check_tool_version "$T/base.txt" "3.14.1" | grep -q "基线按"; then
+    echo "SELFTEST PASS: 版本错配必 WARN"
+  else
+    echo "SELFTEST FAIL: 错配未 WARN"
+    exit 1
+  fi
+  if check_tool_version "$T/base.txt" "9.9.9" | grep -q "基线按"; then
+    echo "SELFTEST FAIL: 一致误 WARN"
+    exit 1
+  else echo "SELFTEST PASS: 一致静默"; fi
   echo "SELFTEST ALL PASS"
   exit 0
 fi
@@ -53,14 +85,19 @@ command -v shfmt >/dev/null 2>&1 || {
   echo "SKIP: 本机无 shfmt（brew install shfmt），无法判定 ⇒ 不拦" >&2
   exit 0
 }
+# 版本钉比对（只 WARN 不判红；恒返回 0 不影响棘轮退出码）。
+check_tool_version "$BASEFILE" "$(tool_version)"
 if [ ! -f "$BASEFILE" ]; then
   echo "门无法判定：缺 $BASEFILE" >&2
   exit 2
 fi
 
 if [ "${1:-}" = "--update-baseline" ]; then
-  # SC2046 理由见文件头注记。
-  find plugins/scripts -name "*.sh" -not -path "*node_modules*" -print0 2>/dev/null | xargs -0 shfmt -l -i 2 -ci 2>/dev/null | sort >"$BASEFILE.tmp"
+  # SC2046 理由见文件头注记。头注先行：BASE_C 剥除 `#` 行，棘轮不受扰。
+  {
+    echo "# tool: shfmt $(tool_version)（--update-baseline 测量时版本）"
+    find plugins/scripts -name "*.sh" -not -path "*node_modules*" -print0 2>/dev/null | xargs -0 shfmt -l -i 2 -ci 2>/dev/null | sort
+  } >"$BASEFILE.tmp"
   mv "$BASEFILE.tmp" "$BASEFILE"
   echo "shfmt baseline updated: $(grep -c . "$BASEFILE") entries"
   exit 0

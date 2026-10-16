@@ -7,10 +7,18 @@
 # - sindresorhus/awesome 治理机制（inclusion 规则 + lint 门禁）
 # - repowise PR Bot 哲学：绿则静默，有问题才列清单
 #
-# 用法: check-skill-gate.sh [--strict] [--adopt] [skills/index.json]
+# 用法: check-skill-gate.sh [--strict] [--adopt] [--when] [skills/index.json]
 #   默认 advisory 模式：只报告，exit 0（不挡现有存量）。
 #   --strict：门禁项任一失败即 exit 1（供 CI 新 skill 增量门）。
 #   --adopt：只查**待接入**的 SKILL.md（frontmatter 缺失），供新 skill 增量门用。
+#   --when：增查文件侧 description 缺 when 从句（note 级 advisory，默认关闭保字节稳定）。
+#
+# 2026-10-16 升级（knowledge-work-plugins 熔炼，官方 task-management 实证）：
+# 上游 description 范式 = [what 一句能力]＋[when 触发从句]（"Reference this
+# when the user asks..."）＋ user-invocable 字段。平台文档亦定：description
+# 必须同时说明 what＋when，否则 agent 无法自动发现。门增 note 级检查描述有无
+# when 标记（中英双语启发式，误报方向为多报，note 级可接受）；user-invocable
+# 字段我方 schema 暂无（index 用 triggers/exclusions 约束），记 intake 不硬加。
 #
 # 2026-09-28 升级：门此前**只看 index.json，看不见磁盘上真实存在的 SKILL.md**。
 # 而真正有判别力的门在文件侧：frontmatter（官方 Agent Skills 规范的发现依据）
@@ -36,6 +44,7 @@ set -euo pipefail
 STRICT=0
 ADOPT=0
 SARIF=0
+WHEN=0
 SELFTEST=0
 INDEX="plugins/skills/index.json"
 for arg in "$@"; do
@@ -43,6 +52,7 @@ for arg in "$@"; do
     --strict) STRICT=1 ;;
     --adopt) ADOPT=1 ;;
     --sarif) SARIF=1 ;;
+    --when) WHEN=1 ;;
     --selftest) SELFTEST=1 ;;
     *) INDEX="$arg" ;;
   esac
@@ -121,6 +131,45 @@ with tempfile.TemporaryDirectory() as td2:
     else:
         check("clean-sarif-json", True)
     check("clean-sarif-empty-score-100", r2 == [] and s2 == 100, f"results={r2} score={s2}")
+    # --when 熔炼（knowledge-work-plugins，description what＋when 范式）：
+    # fixture 描述 "fine" 无 when 标记 ⇒ note 必发、score 90；默认路径零扰动另验。
+    p = run(["--when"], idx2)
+    check("when-note-fires", "lacks when-clause" in p.stdout,
+          p.stdout.splitlines()[0] if p.stdout else "empty")
+    p = run(["--when", "--sarif"], idx2)
+    try:
+        doc3 = json.loads(p.stdout)
+        r3 = {(r.get("ruleId"), r.get("level")) for r in doc3["runs"][0]["results"]}
+        s3 = doc3["runs"][0]["properties"]["skillGateScore"]
+    except Exception as e:  # noqa: BLE001
+        r3, s3 = set(), None
+        check("when-sarif-json", False, str(e))
+    else:
+        check("when-sarif-json", True)
+    check("when-sarif-note-score-90", ("missing-when", "note") in r3 and s3 == 90,
+          f"rids={sorted(r3)} score={s3}")
+with tempfile.TemporaryDirectory() as td3:
+    # 死夹具：描述带 when 从句 ⇒ --when 下零 note、score 100。
+    idx3 = os.path.join(td3, "index3.json")
+    os.makedirs(os.path.join(td3, "ww"))
+    with open(os.path.join(td3, "ww", "SKILL.md"), "w", encoding="utf-8") as f:
+        f.write("---\nname: ww\ndescription: Does X. Reference this when the user asks about X.\n---\n# ww\n")
+    with open(idx3, "w", encoding="utf-8") as f:
+        json.dump({"categories": {"c1": {"skills": {
+            "ww": {"description": "d", "triggers": ["x"], "exclusions": ["e"], "output_contract": "o", "license": "MIT"}}}},
+            "skill_index": {"c1/ww": {"file": "ww/SKILL.md"}}}, f)
+    p = run(["--when", "--sarif"], idx3)
+    try:
+        doc4 = json.loads(p.stdout)
+        r4 = {(r.get("ruleId"), r.get("level")) for r in doc4["runs"][0]["results"]}
+        s4 = doc4["runs"][0]["properties"]["skillGateScore"]
+    except Exception as e:  # noqa: BLE001
+        r4, s4 = set(), None
+        check("when-clean-sarif-json", False, str(e))
+    else:
+        check("when-clean-sarif-json", True)
+    check("when-clean-score-100", ("missing-when", "note") not in r4 and s4 == 100,
+          f"rids={sorted(r4)} score={s4}")
 print("selftest: ALL PASS" if not fails else f"selftest: {len(fails)} FAILURES")
 sys.exit(1 if fails else 0)
 PYEOF
@@ -132,11 +181,12 @@ if [ ! -f "$INDEX" ]; then
   exit 2
 fi
 
-python3 - "$INDEX" "$STRICT" "$ADOPT" "$SARIF" <<'PYEOF'
+python3 - "$INDEX" "$STRICT" "$ADOPT" "$SARIF" "$WHEN" <<'PYEOF'
 import json, os, re, sys
 
 index_path, strict, adopt_only = sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1"
 sarif = sys.argv[4] == "1"
+when_only = sys.argv[5] == "1" if len(sys.argv) > 5 else False
 with open(index_path) as f:
     index = json.load(f)
 
@@ -146,6 +196,16 @@ FM_MISSING = []       # SKILL.md 缺 frontmatter
 FM_FIELD_MISSING = [] # frontmatter 有但缺必填字段
 NO_FILE = []          # index 指向的 SKILL.md 不存在
 BROKEN_LINKS = []     # SKILL.md 内的相对链接指向不存在的路径
+NO_WHEN = []          # --when 下：文件侧 description 缺 when 从句（note 级）
+
+# description when 标记（knowledge-work-plugins task-management 实证）：
+# 上游范式 "… Reference this when the user asks …"。中英启发式，误报方向为
+# 多报（note 级可接受）；空描述不重复记（index 侧已 FAIL）。
+WHEN_RE = re.compile(
+    r"when\b|whenever|if (the )?user|user asks?|user wants?|"
+    r"reference this when|use this when|asks? (about|for|to)|"
+    r"当用户|当你|如果你|如果用户|需要|遇到|用于|适用|在.+时",
+    re.IGNORECASE)
 
 # ---- 文件侧 frontmatter 解析（不引第三方依赖，容忍 YAML 不完整）----
 FM_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
@@ -216,6 +276,10 @@ for cat_name, cat in index.get("categories", {}).items():
             absent = [k for k in REQUIRED_FM if not fields.get(k)]
             if absent:
                 FM_FIELD_MISSING.append(f"{label}: {','.join(absent)}")
+            elif when_only:
+                _fd = (fields.get("description") or "").strip()
+                if _fd and not WHEN_RE.search(_fd):
+                    NO_WHEN.append(f"{label}: file description lacks when-clause")
 
 # frontmatter 缺失属**存量欠账**，advisory；--adopt 只在"新接入"语境报错。
 if adopt_only:
@@ -260,6 +324,9 @@ SARIF_RULES = {
     "missing-frontmatter": "SKILL.md 缺 frontmatter（存量 advisory）",
     "missing-license": "缺 license 字段（advisory）",
 }
+if when_only:
+    # --when 开启时才注册规则：默认 --sarif 输出逐字节稳定（规则表不膨胀）。
+    SARIF_RULES["missing-when"] = "文件侧 description 缺 when 从句（--when advisory）"
 _sarif_results = []
 def _sres(_rule, _level, _msg, _uri):
     _sarif_results.append({
@@ -290,6 +357,8 @@ for _l in FM_MISSING:
     _sres("missing-frontmatter", "note", f"{_l}: SKILL.md without frontmatter", _l)
 for _l in LIC_MISSING:
     _sres("missing-license", "note", f"{_l}: skill lacks license field", index_path)
+for _l in NO_WHEN:
+    _sres("missing-when", "note", f"{_l}: file description lacks when-clause", _l)
 _n_err = sum(1 for _r in _sarif_results if _r["level"] == "error")
 _n_warn = sum(1 for _r in _sarif_results if _r["level"] == "warning")
 _n_note = sum(1 for _r in _sarif_results if _r["level"] == "note")
@@ -337,6 +406,10 @@ else:
         _lic_ex = ", ".join(LIC_MISSING[:3])
         print(f"  advisory: {len(LIC_MISSING)} skills lack license field "
               f"(e.g. {_lic_ex})")
+    if NO_WHEN:
+        _when_ex = ", ".join(NO_WHEN[:3])
+        print(f"  advisory: {len(NO_WHEN)} SKILL.md descriptions lack when-clause "
+              f"(--when; e.g. {_when_ex})")
 
 if strict and fails:
     if not sarif:

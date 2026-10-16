@@ -1,3 +1,4 @@
+# tool: shfmt 3.14.1（--update-baseline 测量时版本）
 plugins/scripts/check-agent-config.sh
 plugins/scripts/check-api-surface.sh
 plugins/scripts/check-arch-rules.sh
@@ -41,7 +42,6 @@ plugins/scripts/check-unwrap.sh
 plugins/scripts/experience-smoke.sh
 plugins/scripts/git-safe-reset.sh
 plugins/scripts/map-check.sh
-plugins/scripts/ops/check-token-drift.sh
 plugins/scripts/ops/neobot-check-market.sh
 plugins/scripts/ops/neobot_gui_e2e.sh
 plugins/scripts/ops/nt-handoff-hygiene.sh
