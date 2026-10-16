@@ -875,6 +875,12 @@ fn run_loop(
         std::collections::HashMap::new();
     // H-C：终局返工已用次数（上限 1 —— 无上限 = 模型永远交不出合格报告时烧穿 max_steps）。
     let mut rework_used = false;
+    // 契约空转预算（EfficientThink I1-redirect，2026-10-15 intake）：轮级策略量，
+    // 入轮读一次（轮内 env 翻转不改变行为）。超预算零调用轮推收束（上限 2/轮，
+    // 每推耗一跳，受 max_steps 兜底）；usage 缺失判分放行（fail-open）。
+    // 细则与误杀对照见 `nt_contract_budget`。
+    let contract_budget = crate::nt_contract_budget::contract_budget_tokens_from_env();
+    let mut contract_nudges: u8 = 0;
     // 本轮文件改动账（侧边栏「本轮文件」视角；写/改/读都记账）。
     let sink = crate::nt_changes::ChangeSink {
         store,
@@ -1048,6 +1054,29 @@ fn run_loop(
         });
         // 引擎自带 tool_calls 为空时按纯回复处理.
         if turn.tool_calls.is_empty() {
+            // 契约预算守卫：长文本零调用轮不直接按 Done 打断 —— 推收束再给一跳。
+            // 只拦"超预算且零调用"（按契约应调未调）；短轮/缺 usage 原样走旧路。
+            let completed = turn.usage.as_ref().map(|u| u.completion_tokens.max(0));
+            if contract_nudges < crate::nt_contract_budget::MAX_CONTRACT_NUDGES_PER_ROUND
+                && crate::nt_contract_budget::contract_budget_verdict(
+                    completed,
+                    false,
+                    contract_budget,
+                ) == crate::nt_contract_budget::ContractBudgetVerdict::OverBudgetNoCall
+            {
+                contract_nudges += 1;
+                history.push(TranscriptItem {
+                    role: TranscriptRole::User,
+                    content: crate::nt_contract_budget::contract_nudge_message(
+                        completed.unwrap_or(0),
+                        contract_budget,
+                    ),
+                    tool_calls: Vec::new(),
+                    tool_call_id: None,
+                    image: None,
+                });
+                continue;
+            }
             store.add_step(task_id, i64::from(n), "reply", true, &turn.assistant_text)?;
             record_output_governance(store, task_id, i64::from(n), &turn.assistant_text)?;
             current = turn.status;
@@ -5141,6 +5170,153 @@ mod tests {
         assert!(!marker.ok, "ok 必须是 0");
         assert!(marker.output.contains("web_search"), "{}", marker.output);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 契约预算守卫接线（EfficientThink I1-redirect，2026-10-15 intake）：
+    /// 超预算零调用轮必须多耗一跳（收束），而不是按 Done 打断；短轮不许多一跳。
+    ///
+    /// `StallFarm` 首跳 5000 tokens 零调用（超默认预算 4096）→ 触发收束；
+    /// 次跳起短文本 → 正常结束。`max_steps=5` 保证末跳提醒（n+1==steps）
+    /// 永不触发，于是 `calls==2` 当且仅当本守卫推了收束。
+    struct StallFarm {
+        calls: std::sync::Mutex<usize>,
+    }
+
+    impl crate::nt_engine::EngineAdapter for StallFarm {
+        fn engine_id(&self) -> &str {
+            "stall-farm"
+        }
+
+        fn probe(&self) -> Result<String, crate::NtBotError> {
+            Ok("stall-farm".to_owned())
+        }
+
+        fn run_turn(
+            &self,
+            _prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            Err(crate::NtBotError::Invalid(
+                "stall-farm: run_turn must not be called (loop uses cancellable)".to_owned(),
+            ))
+        }
+
+        fn run_turn_with_history_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[crate::nt_types::TranscriptItem],
+            _stop: Option<&super::StopToken>,
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            let mut calls = self.calls.lock().unwrap_or_else(|e| e.into_inner());
+            *calls += 1;
+            let n = *calls;
+            let (text, completion) = if n == 1 {
+                ("stall-long-no-call", 5000)
+            } else {
+                ("short", 10)
+            };
+            Ok(crate::nt_engine::EngineTurn {
+                assistant_text: text.to_owned(),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: Some(crate::nt_types::TokenUsage {
+                    prompt_tokens: 10,
+                    completion_tokens: completion,
+                    cost_usd: 0.0,
+                }),
+                side_effects: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn contract_nudge_consumes_one_extra_hop() {
+        let prev = std::env::var("NEOBOT_CONTRACT_BUDGET_TOKENS").ok();
+        std::env::remove_var("NEOBOT_CONTRACT_BUDGET_TOKENS");
+        let (dir, config) = cancel_fixture("stallnudge", 5);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = StallFarm {
+            calls: std::sync::Mutex::new(0),
+        };
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        let calls = engine.calls.lock().map(|n| *n).unwrap_or(0);
+        match prev.clone() {
+            Some(v) => std::env::set_var("NEOBOT_CONTRACT_BUDGET_TOKENS", v),
+            None => std::env::remove_var("NEOBOT_CONTRACT_BUDGET_TOKENS"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        assert_eq!(
+            calls, 2,
+            "超预算零调用轮必须推收束再跑一跳（无守卫则 1 跳即断）"
+        );
+    }
+
+    /// 误杀对照（循环级）：短无调用轮不许多耗一跳。
+    struct ShortFarm {
+        calls: std::sync::Mutex<usize>,
+    }
+
+    impl crate::nt_engine::EngineAdapter for ShortFarm {
+        fn engine_id(&self) -> &str {
+            "short-farm"
+        }
+
+        fn probe(&self) -> Result<String, crate::NtBotError> {
+            Ok("short-farm".to_owned())
+        }
+
+        fn run_turn(
+            &self,
+            _prompt: &str,
+            _inbox: &[String],
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            Err(crate::NtBotError::Invalid(
+                "short-farm: run_turn must not be called (loop uses cancellable)".to_owned(),
+            ))
+        }
+
+        fn run_turn_with_history_cancellable(
+            &self,
+            _prompt: &str,
+            _history: &[crate::nt_types::TranscriptItem],
+            _stop: Option<&super::StopToken>,
+        ) -> Result<crate::nt_engine::EngineTurn, crate::NtBotError> {
+            if let Ok(mut calls) = self.calls.lock() {
+                *calls += 1;
+            }
+            Ok(crate::nt_engine::EngineTurn {
+                assistant_text: "short".to_owned(),
+                status: crate::nt_types::TurnStatus::Done,
+                tool_calls: Vec::new(),
+                usage: Some(crate::nt_types::TokenUsage {
+                    prompt_tokens: 10,
+                    completion_tokens: 10,
+                    cost_usd: 0.0,
+                }),
+                side_effects: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn contract_short_no_call_does_not_nudge() {
+        let prev = std::env::var("NEOBOT_CONTRACT_BUDGET_TOKENS").ok();
+        std::env::remove_var("NEOBOT_CONTRACT_BUDGET_TOKENS");
+        let (dir, config) = cancel_fixture("stallshort", 5);
+        let store = NeobotStore::open(":memory:").expect("open");
+        let engine = ShortFarm {
+            calls: std::sync::Mutex::new(0),
+        };
+        let status = super::run_local_turn(&store, &config, &engine, "t", "go").expect("run");
+        let calls = engine.calls.lock().map(|n| *n).unwrap_or(0);
+        match prev.clone() {
+            Some(v) => std::env::set_var("NEOBOT_CONTRACT_BUDGET_TOKENS", v),
+            None => std::env::remove_var("NEOBOT_CONTRACT_BUDGET_TOKENS"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(status, crate::nt_types::TurnStatus::Done);
+        assert_eq!(calls, 1, "短无调用轮不得多耗一跳");
     }
 
     /// GAP-2 B1 守门④：在途 `Cancelled` 走 C1 同语义（`Waiting` + 任务 `Cancelled`），
