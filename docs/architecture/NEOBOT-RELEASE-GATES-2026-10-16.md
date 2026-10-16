@@ -44,7 +44,8 @@
 - [x] R2 根治改判关闭（hub 13/13 复验）
 - [x] F3/F4/F5 复核销账
 - [ ] R2 脑侧残：`set_turn_status` 已有；`sidebar` 注册表层已全（薄透传不重复造门）
-- [ ] CLI 审批面（`approvals list/show/approve/deny` + 单测）：spec 已定，待 `bin/neobot.rs` 脱离他窗 WIP（mtime 2026-10-16 18:39，SIM-68 六行）
+- [x] CLI 审批面关（`d8b885819`：`approvals list/show/approve/deny` + 同后端 helpers + 2 单测，bin 12/12；同文件 SIM-68 六行系他窗 WIP，原样夹带已在提交说明中声明）
+- [ ] Dogfood 续跑（等真实使用信号，不注水）
 - [ ] Dogfood 续跑（85 行基线，S2 保持关闭等真实 override 信号）
 
 ## 5. 非目标（本表不回答）
