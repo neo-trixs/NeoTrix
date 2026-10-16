@@ -739,6 +739,14 @@ enum ConvoCmd {
     Archive { id: String },
     /// 解归档.
     Unarchive { id: String },
+    /// 全文搜消息（FTS5 trigram，中英文子串；`--convo` 限会话，归档也在内）。
+    Search {
+        query: String,
+        #[arg(long)]
+        convo: Option<String>,
+        #[arg(long, default_value_t = 20)]
+        limit: i64,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -954,6 +962,9 @@ fn real_main() -> Result<(), NtBotError> {
             ConvoCmd::Unpin { id } => cmd_convo_pin(&id, false),
             ConvoCmd::Archive { id } => cmd_convo_archive(&id, true),
             ConvoCmd::Unarchive { id } => cmd_convo_archive(&id, false),
+            ConvoCmd::Search { query, convo, limit } => {
+                cmd_convo_search(&query, convo.as_deref(), limit)
+            }
         },
         Cmd::Attach { cmd } => match cmd {
             AttachCmd::Add { convo, path } => cmd_attach_add(&convo, &path),
@@ -3069,6 +3080,24 @@ fn cmd_convo_pin(id: &str, pinned: bool) -> Result<(), NtBotError> {
         "neobot convo {id} {}",
         if pinned { "pinned" } else { "unpinned" }
     );
+    Ok(())
+}
+
+/// `neobot convo search <query>`（全文搜消息；归档会话也在内，行内标归档）。
+fn cmd_convo_search(query: &str, convo: Option<&str>, limit: i64) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let hits = store.search_messages(query, convo, limit)?;
+    if hits.is_empty() {
+        println!("neobot convo search: no hits for '{query}'");
+        return Ok(());
+    }
+    for h in &hits {
+        println!(
+            "{} [{}] {} seq={}: {}",
+            h.convo_id, h.role, h.convo_title, h.seq, h.snippet,
+        );
+    }
     Ok(())
 }
 

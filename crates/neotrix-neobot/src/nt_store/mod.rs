@@ -655,7 +655,68 @@ impl NeobotStore {
             "CREATE INDEX IF NOT EXISTS idx_messages_convo_seq
              ON messages(convo_id, seq)",
             [],
-        )?;;
+        )?;
+        // ── 全文搜索（qqcli-rs 熔炼 2026-10-16：`index` 建索引 + `search` 查全部消息）
+        //
+        // FTS5 外部内容表：`content='messages'` + `content_rowid='seq'`。
+        // `seq` 是 AUTOINCREMENT 永不复用 ⇒ 外部内容行号稳定（删会话级联删消息
+        // 后号段不回收，与游标安全同律）。`convo_id UNINDEXED`：只存不搜，
+        // 搜只搜 `text`（会话过滤走 JOIN 回表，不走 FTS 列）。
+        // 分词 `trigram`（非 unicode61）：中文按字切（unicode61 把连续 CJK
+        // 当一个 token，中英文混排查不动）；英文子串同样可查，代价是索引略大 ——
+        // 消息量级下可忽略。UPDATE 触发器不需要：唯二 UPDATE（platform_msg_id/
+        // delivery_status、compaction_head_seq）都不碰 `text`/`convo_id`
+        // （见 messages.rs），索引列只增只删。
+        // 缺 FTS5 编译选项的构建 ⇒ 跳过（search_* 报“不可用”，open 不炸；
+        // `bundled` 构建恒带 FTS5，分支只为异构建保命）。
+        // 幂等：VIRTUAL TABLE/TRIGGER 全 `IF NOT EXISTS`；回填只在
+        // “本轮新建 FTS 表且消息非空”时跑一次（`rebuild` 全量，此后触发器
+        // 接管增量）。⛔ 不用 `COUNT(*) FROM messages_fts` 判空 —— 外部内容表
+        // 的 COUNT 读穿到底表（恒等于消息数），实测永远判不满；
+        // 表存在性（sqlite_master）才是可靠的一次性信号。
+        let fts5: bool = self
+            .conn
+            .query_row(
+                "SELECT sqlite_compileoption_used('ENABLE_FTS5')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        let fts_fresh: bool = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('table','trigger')
+                 AND name IN ('messages_fts','messages_fts_ai','messages_fts_ad')",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map(|n| n == 0)
+            .unwrap_or(false);
+        if fts5 {
+            self.conn.execute_batch(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+                   text, convo_id UNINDEXED,
+                   content='messages', content_rowid='seq', tokenize='trigram');
+                 CREATE TRIGGER IF NOT EXISTS messages_fts_ai AFTER INSERT ON messages BEGIN
+                   INSERT INTO messages_fts(rowid, text, convo_id)
+                   VALUES (new.seq, new.text, new.convo_id);
+                 END;
+                 CREATE TRIGGER IF NOT EXISTS messages_fts_ad AFTER DELETE ON messages BEGIN
+                   INSERT INTO messages_fts(messages_fts, rowid, text, convo_id)
+                   VALUES ('delete', old.seq, old.text, old.convo_id);
+                 END;",
+            )?;
+            if fts_fresh {
+                let msg_rows: i64 = self
+                    .conn
+                    .query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0))
+                    .unwrap_or(0);
+                if msg_rows > 0 {
+                    self.conn
+                        .execute_batch("INSERT INTO messages_fts(messages_fts) VALUES('rebuild')")?;
+                }
+            }
+        }
         // ── 工具**调用**侧的落库（配平的另一半；见 nt_store_tool_calls）──────
         //
         // 「工具调用 ↔ 工具结果」这条不变量需要**两侧**同一把钥匙。`steps` 已于

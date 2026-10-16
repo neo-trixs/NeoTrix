@@ -61,6 +61,16 @@ pub struct ChatMessage {
     pub compaction_head_seq: Option<i64>,
 }
 
+/// 全文搜索命中（`search_messages` 行；FTS5 snippet 高亮 `«»`，省略 `…`）。
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SearchHit {
+    pub convo_id: String,
+    pub convo_title: String,
+    pub role: String,
+    pub seq: i64,
+    pub snippet: String,
+}
+
 /// 单条消息文本上限（字符数）。见模块头 ③。
 pub const MESSAGE_MAX_CHARS: usize = 100_000;
 
@@ -140,6 +150,74 @@ impl NeobotStore {
     ///    分页能力走新增的 `list_messages_page`，本函数行为**逐字不变**。
     pub fn list_messages(&self, convo_id: &str) -> Result<Vec<ChatMessage>, NtBotError> {
         self.list_messages_page(convo_id, None, i64::MAX)
+    }
+
+    /// 全文搜索全部会话的消息（qqcli-rs `search` 同形；FTS5 trigram，中英文子串可查）。
+    ///
+    /// * 空/全符号 query 即 Err（编不出 MATCH，不猜）。
+    /// * `convo` —— `Some` 即限本会话（归档也在内：找旧东西不因归档失明）；
+    ///   `None` 查全部（含归档，行内标 `convo_title`，调用方自显）。
+    /// * FTS 表缺席（异构建无 FTS5）⇒ Err“不可用”，不回退 LIKE
+    ///   （LIKE 回退即两种召回语义，调用方无法解释结果差异）。
+    pub fn search_messages(
+        &self,
+        query: &str,
+        convo: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<SearchHit>, NtBotError> {
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|t| t.replace('"', ""))
+            .filter(|t| !t.is_empty())
+            .map(|t| format!("\"{t}\""))
+            .collect();
+        if terms.is_empty() {
+            return Err(NtBotError::Invalid(
+                "search query is empty".to_owned(),
+            ));
+        }
+        let matched = terms.join(" AND ");
+        let limit = limit.clamp(1, 50);
+        // 两条明 SQL（`? IS NULL` 的把戏在 NULL 语义下会漏行，见 ui_telemetry
+        // 同律注释；别名也不用 —— `snippet()`/`MATCH` 认表真名，不认别名）。
+        let sql = if convo.is_some() {
+            "SELECT m.convo_id, c.title, m.role, m.seq,
+               snippet(messages_fts, 0, '\u{00ab}', '\u{00bb}', '\u{2026}', 24)
+             FROM messages_fts
+             JOIN messages m ON m.seq = messages_fts.rowid
+             JOIN conversations c ON c.id = m.convo_id
+             WHERE messages_fts MATCH ?1 AND m.convo_id = ?2
+             ORDER BY rank LIMIT ?3"
+        } else {
+            "SELECT m.convo_id, c.title, m.role, m.seq,
+               snippet(messages_fts, 0, '\u{00ab}', '\u{00bb}', '\u{2026}', 24)
+             FROM messages_fts
+             JOIN messages m ON m.seq = messages_fts.rowid
+             JOIN conversations c ON c.id = m.convo_id
+             WHERE messages_fts MATCH ?1
+             ORDER BY rank LIMIT ?2"
+        };
+        let mut stmt = self.conn.prepare(sql).map_err(|e| {
+            NtBotError::Store(format!("message search unavailable (no fts index): {e}"))
+        })?;
+        let map_row = |r: &rusqlite::Row<'_>| {
+            Ok(SearchHit {
+                convo_id: r.get::<_, String>(0)?,
+                convo_title: r.get::<_, String>(1)?,
+                role: r.get::<_, String>(2)?,
+                seq: r.get::<_, i64>(3)?,
+                snippet: r.get::<_, String>(4)?,
+            })
+        };
+        let rows = match convo {
+            Some(cid) => stmt
+                .query_map(rusqlite::params![matched, cid, limit], map_row)
+                .map_err(|e| NtBotError::Store(format!("message search failed: {e}")))?,
+            None => stmt
+                .query_map(rusqlite::params![matched, limit], map_row)
+                .map_err(|e| NtBotError::Store(format!("message search failed: {e}")))?,
+        };
+        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
     /// 读一个会话的消息**一页**（按 `seq` 正序，可游标续读）。
@@ -419,5 +497,66 @@ mod tests {
         let list = s.list_conversations().expect("列表");
         assert_eq!(list[0].id, c1, "刚说话的会话必须在顶部");
         assert_eq!(list[1].id, c2);
+    }
+
+    /// 全文搜索：中英文子串命中、会话限定、无结果空、空 query 拒、
+    /// 特殊字符不炸、删会话级联清索引。
+    #[test]
+    fn 全文搜索命中过滤与级联() {
+        let s = open();
+        let c1 = convo_with_member(&s);
+        let c2 = convo_with_member(&s);
+        s.append_message(&c1, "user", "今晚吃红烧肉配可乐鸡翅吗").expect("写");
+        s.append_message(&c1, "assistant", "好呀记得买全套").expect("写");
+        s.append_message(&c2, "user", "hello world from rust").expect("写");
+        // 中文子串（trigram 按字切）。
+        let hits = s.search_messages("红烧肉", None, 20).expect("搜");
+        assert_eq!(hits.len(), 1, "中文命中：{hits:?}");
+        assert!(hits[0].snippet.contains("红烧"), "高亮：{}", hits[0].snippet);
+        // 英文子串。
+        let hits = s.search_messages("wor", None, 20).expect("搜");
+        assert_eq!(hits.len(), 1, "英文子串命中：{hits:?}");
+        assert_eq!(hits[0].convo_id, c2);
+        // 会话限定：c2 里没有红烧肉。
+        let hits = s.search_messages("红烧肉", Some(&c2), 20).expect("搜");
+        assert!(hits.is_empty(), "限会话过滤：{hits:?}");
+        // 多词 AND（trigram 短词（<3 字）直查零行是 FTS 特性，测 3 字词）。
+        let hits = s.search_messages("红烧肉 可乐鸡", None, 20).expect("搜");
+        assert_eq!(hits.len(), 1, "多词 AND：{hits:?}");
+        // 无结果空，不错。
+        assert!(s.search_messages("不存在的词xyz", None, 20).expect("搜").is_empty());
+        // 空 query 与纯符号拒。
+        assert!(s.search_messages("   ", None, 20).is_err(), "空拒");
+        assert!(s.search_messages("\"", None, 20).is_err(), "纯符号拒");
+        // FTS5 注入字符不炸（当普通字查）。
+        let _ = s.search_messages("可乐鸡* OR (全套)", None, 20).expect("特殊字符不炸");
+        // 删会话级联清索引。
+        s.delete_conversation(&c1).expect("删");
+        assert!(s.search_messages("红烧肉", None, 20).expect("搜").is_empty(), "级联清索引");
+    }
+
+    /// 存量回填：删空索引后重开库，rebuild 把旧行找回来（迁移分支证明）。
+    #[test]
+    fn 存量重开回填索引() {
+        let dir = crate::nt_testutil::temp_dir("neobot-fts-backfill");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = dir.join("neobot.db");
+        let path = db.to_string_lossy().into_owned();
+        let s = NeobotStore::open(&path).expect("开库");
+        let c = convo_with_member(&s);
+        s.append_message(&c, "user", "回填探测藏宝图").expect("写");
+        assert_eq!(s.search_messages("藏宝图", None, 20).expect("搜").len(), 1);
+        // 模拟迁移前旧库：删表 + 删触发器（旧库本就没有），重开即“新建”。
+        s.conn
+            .execute_batch("DROP TABLE messages_fts; DROP TRIGGER messages_fts_ai; DROP TRIGGER messages_fts_ad;")
+            .expect("回退到迁移前");
+        drop(s);
+        // 重开库 ⇒ 回填分支跑 rebuild。
+        let s2 = NeobotStore::open(&path).expect("重开");
+        let hits = s2.search_messages("藏宝图", None, 20).expect("搜");
+        assert_eq!(hits.len(), 1, "回填找回：{hits:?}");
+        drop(s2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
