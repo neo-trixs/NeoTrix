@@ -79,19 +79,47 @@ pub enum AffectEvidence {
 const LEXICON: &[(UserEmotion, &[&str])] = &[
     (
         UserEmotion::Joy,
-        &["开心", "高兴", "太好了", "谢谢", "棒", "喜欢", "好棒", "happy", "great", "love", "thank", "amazing"],
+        &[
+            "开心",
+            "高兴",
+            "太好了",
+            "谢谢",
+            "棒",
+            "喜欢",
+            "好棒",
+            "happy",
+            "great",
+            "love",
+            "thank",
+            "amazing",
+        ],
     ),
     (
         UserEmotion::Sadness,
-        &["难过", "伤心", "失望", "抱歉", "难受", "沮丧", "sad", "sorry", "unhappy", "depressed"],
+        &[
+            "难过",
+            "伤心",
+            "失望",
+            "抱歉",
+            "难受",
+            "沮丧",
+            "sad",
+            "sorry",
+            "unhappy",
+            "depressed",
+        ],
     ),
     (
         UserEmotion::Anger,
-        &["生气", "愤怒", "讨厌", "烦死", "气死", "angry", "mad", "furious", "hate"],
+        &[
+            "生气", "愤怒", "讨厌", "烦死", "气死", "angry", "mad", "furious", "hate",
+        ],
     ),
     (
         UserEmotion::Fear,
-        &["害怕", "担心", "紧张", "慌", "恐惧", "afraid", "scared", "worried", "nervous"],
+        &[
+            "害怕", "担心", "紧张", "慌", "恐惧", "afraid", "scared", "worried", "nervous",
+        ],
     ),
     (
         UserEmotion::Trust,
@@ -103,11 +131,27 @@ const LEXICON: &[(UserEmotion, &[&str])] = &[
     ),
     (
         UserEmotion::Surprise,
-        &["哇", "天哪", "竟然", "意外", "惊喜", "wow", "unexpected", "surprise"],
+        &[
+            "哇",
+            "天哪",
+            "竟然",
+            "意外",
+            "惊喜",
+            "wow",
+            "unexpected",
+            "surprise",
+        ],
     ),
     (
         UserEmotion::Anticipation,
-        &["期待", "盼望", "准备出发", "hoping", "looking forward", "expect"],
+        &[
+            "期待",
+            "盼望",
+            "准备出发",
+            "hoping",
+            "looking forward",
+            "expect",
+        ],
     ),
 ];
 
@@ -237,15 +281,13 @@ impl UserAffectModel {
     ) -> UserAffectSnapshot {
         let (lex_emotion, lex_score) = lexicon_detect(text);
         let has_lex = lex_score > 0.0;
-        let has_llm = self.config.llm_enabled && llm_hint.map_or(false, |e| e != UserEmotion::Neutral);
+        let has_llm =
+            self.config.llm_enabled && llm_hint.map_or(false, |e| e != UserEmotion::Neutral);
         let has_memory = self.config.memory_experience_enabled && self.memory_experience.is_some();
 
         // 证据等级与置信度（auto-reply BERT 置信度输出的己方对应）。
         let (evidence, confidence) = if has_lex && has_llm {
-            (
-                AffectEvidence::Hybrid,
-                ((lex_score + 0.75) / 2.0).min(1.0),
-            )
+            (AffectEvidence::Hybrid, ((lex_score + 0.75) / 2.0).min(1.0))
         } else if has_lex {
             (AffectEvidence::Lexicon, lex_score)
         } else if has_llm {
@@ -276,11 +318,22 @@ impl UserAffectModel {
 
         self.emotion = emotion;
         self.intensity = if intensity > 0.0 { intensity } else { 0.5 };
-        let (v, a, d) = emotion.pad();
+        // 情绪 PAD 基座。
+        let (mut v, mut a, mut d) = emotion.pad();
+        // 命格情感基调偏移（affect_bias）：不同命格对同一用户情绪有不同的 PAD 基调，
+        // 调节共情强度与韵律；不改变情绪类别（emotion 不变，identiy 保留）。
+        if let Some(destiny) = self.destiny {
+            let (bv, ba, bd) = destiny.template().affect_bias;
+            v = (v + bv).max(0.0).min(1.0);
+            a = (a + ba).max(0.0).min(1.0);
+            d = (d + bd).max(0.0).min(1.0);
+        }
         let alpha = self.config.alpha;
         self.valence = (alpha * v + (1.0 - alpha) * self.valence).max(0.0).min(1.0);
         self.arousal = (alpha * a + (1.0 - alpha) * self.arousal).max(0.0).min(1.0);
-        self.dominance = (alpha * d + (1.0 - alpha) * self.dominance).max(0.0).min(1.0);
+        self.dominance = (alpha * d + (1.0 - alpha) * self.dominance)
+            .max(0.0)
+            .min(1.0);
         self.history.push_back(UserAffectObservation {
             emotion,
             intensity: self.intensity,
@@ -745,8 +798,11 @@ impl AffectiveInterface {
     ) -> AffectiveReadout {
         let snapshot = self.user.detect_from_text(text, llm_hint);
         let (disclosed, depth) = estimate_disclosure(text);
-        self.relationship.on_turn(disclosed, depth, snapshot.valence);
-        let intent = self.strategy.select_intent(snapshot.emotion, self.relationship.stage);
+        self.relationship
+            .on_turn(disclosed, depth, snapshot.valence);
+        let intent = self
+            .strategy
+            .select_intent(snapshot.emotion, self.relationship.stage);
         let mirror = RhythmProfile::from_user(snapshot.emotion, snapshot.valence, snapshot.arousal);
         let rhythm = match guide {
             GuideMode::Auto | GuideMode::Mirror => mirror,
@@ -760,7 +816,9 @@ impl AffectiveInterface {
             None
         };
         let followup = if snapshot.emotion != UserEmotion::Neutral {
-            self.strategy.open_question(snapshot.emotion).map(|s| s.to_string())
+            self.strategy
+                .open_question(snapshot.emotion)
+                .map(|s| s.to_string())
         } else {
             None
         };
@@ -822,7 +880,11 @@ pub fn estimate_disclosure(text: &str) -> (bool, f64) {
     let has_personal = personal.iter().any(|p| lower.contains(p));
     // CJK 无空格: 空白词数恒为 1, 需按字符折算字数 (≈2 字/词) 否则披露深度被严重低估。
     let whitespace_words = text.split_whitespace().count();
-    let cjk_units = text.chars().filter(|c| !c.is_whitespace()).count().div_ceil(2);
+    let cjk_units = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .count()
+        .div_ceil(2);
     let words = whitespace_words.max(cjk_units);
     let length_depth = (words as f64 / 40.0).min(0.4);
     let depth = (0.2 + length_depth) * if has_personal { 1.0 } else { 0.4 };
@@ -941,7 +1003,10 @@ mod tests {
         let joy = RhythmProfile::from_user(UserEmotion::Joy, 0.8, 0.7);
         assert!(joy.text_cadence_ms < RhythmProfile::calm().text_cadence_ms);
         let blended = sad.guide_toward(RhythmProfile::calm(), 0.5);
-        assert!((blended.voice_rate - 0.5 * (sad.voice_rate + RhythmProfile::calm().voice_rate)).abs() < 1e-6);
+        assert!(
+            (blended.voice_rate - 0.5 * (sad.voice_rate + RhythmProfile::calm().voice_rate)).abs()
+                < 1e-6
+        );
     }
 
     #[test]
@@ -999,7 +1064,11 @@ mod tests {
         let s = m.detect_from_text("我很开心，太好了！", None);
         assert_eq!(s.emotion, UserEmotion::Joy);
         assert_eq!(s.evidence, AffectEvidence::Lexicon);
-        assert!(s.confidence > 0.0, "词典命中应有正置信度，got {}", s.confidence);
+        assert!(
+            s.confidence > 0.0,
+            "词典命中应有正置信度，got {}",
+            s.confidence
+        );
 
         // LLM 精调 → Llm，置信度 0.75。
         let mut m = UserAffectModel::new(UserAffectConfig {
@@ -1009,7 +1078,11 @@ mod tests {
         let s = m.detect_from_text("中性描述，无情绪词。", Some(UserEmotion::Sadness));
         assert_eq!(s.emotion, UserEmotion::Sadness);
         assert_eq!(s.evidence, AffectEvidence::Llm);
-        assert!((s.confidence - 0.75).abs() < 1e-9, "LLM 置信度应为 0.75，got {}", s.confidence);
+        assert!(
+            (s.confidence - 0.75).abs() < 1e-9,
+            "LLM 置信度应为 0.75，got {}",
+            s.confidence
+        );
 
         // 词典 + LLM 双命中 → Hybrid，置信度介于两者之间。
         let mut m = UserAffectModel::new(UserAffectConfig {
@@ -1018,13 +1091,21 @@ mod tests {
         });
         let s = m.detect_from_text("我太生气了，愤怒！", Some(UserEmotion::Anger));
         assert_eq!(s.evidence, AffectEvidence::Hybrid);
-        assert!(s.confidence > 0.5, "Hybrid 置信度应偏高，got {}", s.confidence);
+        assert!(
+            s.confidence > 0.5,
+            "Hybrid 置信度应偏高，got {}",
+            s.confidence
+        );
 
         // 无命中、无 LLM、无记忆 → 低置信度 0.2。
         let mut m = UserAffectModel::default();
         let s = m.detect_from_text("今天天气。", None);
         assert_eq!(s.evidence, AffectEvidence::Lexicon);
-        assert!((s.confidence - 0.2).abs() < 1e-9, "无证据置信度应为 0.2，got {}", s.confidence);
+        assert!(
+            (s.confidence - 0.2).abs() < 1e-9,
+            "无证据置信度应为 0.2，got {}",
+            s.confidence
+        );
     }
 
     #[test]
@@ -1040,7 +1121,11 @@ mod tests {
         // 启用记忆经验后，无词典命中时应走 MemoryExperience 证据。
         let s = m.detect_from_text("平淡陈述。", None);
         assert_eq!(s.evidence, AffectEvidence::MemoryExperience);
-        assert!((s.confidence - 0.55).abs() < 1e-9, "记忆经验置信度应为 0.55，got {}", s.confidence);
+        assert!(
+            (s.confidence - 0.55).abs() < 1e-9,
+            "记忆经验置信度应为 0.55，got {}",
+            s.confidence
+        );
 
         // 清除后回退。
         m.clear_memory_experience();
@@ -1060,6 +1145,84 @@ mod tests {
         assert_eq!(s1.emotion, UserEmotion::Sadness);
         assert_eq!(s2.emotion, UserEmotion::Sadness);
         m.clear_memory_experience();
+    }
+
+    // ── 命格情感基调偏移（affect_bias）：同一文本，不同命格产出不同 PAD，
+    // 但情绪类别不变（不改变识别结果，仅调节共情强度与韵律） ──
+    #[test]
+    fn test_destiny_affect_bias_pad() {
+        let text = "我很开心，太好了！"; // UserEmotion::Joy, pad = (0.8, 0.7, 0.7)
+        let base = |d: Option<Destiny>| {
+            let mut m = UserAffectModel::default();
+            if let Some(d) = d {
+                m.set_destiny(d);
+            }
+            m.detect_from_text(text, None)
+        };
+        let none = base(None); // 无命格：纯 emotion.pad() 平滑后
+        let crystal = base(Some(Destiny::CrystalGuardian)); // (0.0, -0.2, 0.2): arousal 应更低，dominance 更高
+        let silicon = base(Destiny::SiliconEvolver); // (0.1, 0.2, 0.0): valence/arousal 应更高
+        let witness = base(Destiny::ConsciousnessWitness); // (0.0, 0.0, 0.2): dominance 应更高
+
+        // 情绪类别不变
+        assert_eq!(crystal.emotion, UserEmotion::Joy);
+        assert_eq!(silicon.emotion, UserEmotion::Joy);
+        assert_eq!(witness.emotion, UserEmotion::Joy);
+
+        // CrystalGuardian: arousal 降低，dominance 提升
+        assert!(
+            crystal.arousal < none.arousal,
+            "守护者 arousal 应更冷静: {} vs {}",
+            crystal.arousal,
+            none.arousal
+        );
+        assert!(
+            crystal.dominance > none.dominance,
+            "守护者 dominance 应更坚定: {} vs {}",
+            crystal.dominance,
+            none.dominance
+        );
+
+        // SiliconEvolver: valence/arousal 提升（进取积极）
+        assert!(
+            silicon.valence > none.valence,
+            "进化者 valence 应更高: {} vs {}",
+            silicon.valence,
+            none.valence
+        );
+        assert!(
+            silicon.arousal > none.arousal,
+            "进化者 arousal 应更高: {} vs {}",
+            silicon.arousal,
+            none.arousal
+        );
+
+        // ConsciousnessWitness: dominance 提升
+        assert!(
+            witness.dominance > none.dominance,
+            "见证者 dominance 应更高: {} vs {}",
+            witness.dominance,
+            none.dominance
+        );
+
+        // PAD 值域始终在 [0,1]
+        for s in [&crystal, &silicon, &witness] {
+            assert!(
+                (0.0..=1.0).contains(&s.valence),
+                "valence 值域: {}",
+                s.valence
+            );
+            assert!(
+                (0.0..=1.0).contains(&s.arousal),
+                "arousal 值域: {}",
+                s.arousal
+            );
+            assert!(
+                (0.0..=1.0).contains(&s.dominance),
+                "dominance 值域: {}",
+                s.dominance
+            );
+        }
     }
 
     // ── C2 集成测试: 生产链路 持久化 → 恢复 → 数字人消费 ──
@@ -1101,7 +1264,10 @@ mod tests {
         // 5) 连续性: 关系阶段/交互数/用户情绪跨 session 保持。
         assert_eq!(restored.relationship.stage, iface.relationship.stage);
         assert_eq!(restored.relationship.interactions, 8);
-        assert_eq!(restored.relationship.disclosures, iface.relationship.disclosures);
+        assert_eq!(
+            restored.relationship.disclosures,
+            iface.relationship.disclosures
+        );
         assert_eq!(restored.user.emotion, iface.user.emotion);
 
         // 6) 数字人生产消费: 恢复的 interface 驱动情感化回复/表情/韵律。
@@ -1114,7 +1280,9 @@ mod tests {
         assert_eq!(pipe.affective.relationship.interactions, 9); // 恢复后继续计数
         assert!(resp.animation.contains("frown") || resp.animation.contains("tilt"));
         assert!(
-            resp.tts_text.contains("理解") || resp.tts_text.contains("陪") || resp.tts_text.contains("谢谢")
+            resp.tts_text.contains("理解")
+                || resp.tts_text.contains("陪")
+                || resp.tts_text.contains("谢谢")
         );
         assert!(resp.tts_text.contains("我"));
     }
