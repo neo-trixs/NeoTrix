@@ -424,6 +424,48 @@ pub fn path_in_allowed_roots(path: &str, roots: &[&str]) -> bool {
 }
 
 // ============================================================================
+// exec 门（W3-B2b：预设地基 → 规则覆盖；非交互 Ask 按拒）
+// ============================================================================
+
+/// exec 拒绝原因（三态，调用方翻译成可操作文案）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecRefusal {
+    /// 规则 deny 表命中。
+    DeniedByRule,
+    /// 规则 ask 表命中 —— 非交互按拒绝处理（CX-X2 同律）。
+    ///
+    /// 注意与基线 approval-Ask 的不对称：基线 Ask（无显式规则）在 headless
+    /// 按现状放行（不断历史行为）；只有**显式规则**的 Ask 才拦。
+    /// 不对称即契约，见测试。
+    NeedsApproval,
+    /// 预设地基拒（Plan 下一切 Execute 不行，与审批无关）。
+    BlockedByPreset,
+}
+
+/// exec 门判定（纯函数；I/O 与 spawn 归调用方）。
+///
+/// 顺序锁死：先预设地基（`can_act`），后规则覆盖 ——
+///
+/// 规则 Allow 永不抬高地基（Plan＋allow 仍拒）；
+///
+/// 地基与规则都放行才 `Ok`。
+pub fn gate_exec(
+    cfg: &crate::nt_neocode_config::NeocodeConfigFile,
+    preset: Preset,
+    backend: &str,
+) -> Result<(), ExecRefusal> {
+    if !can_act(Risk::Execute, preset) {
+        return Err(ExecRefusal::BlockedByPreset);
+    }
+    let call = ToolCall { tool: "Exec", spec: backend };
+    match crate::nt_neocode_config::evaluate_file(cfg, &call) {
+        Some(Decision::Deny) => Err(ExecRefusal::DeniedByRule),
+        Some(Decision::Ask(_)) => Err(ExecRefusal::NeedsApproval),
+        _ => Ok(()),
+    }
+}
+
+// ============================================================================
 // 测试
 // ============================================================================
 
@@ -749,5 +791,53 @@ mod tests {
         // 空路径 ⇒ 禁；空 root 条目跳过
         assert!(!path_in_allowed_roots("", roots));
         assert!(!path_in_allowed_roots("/a", &[""]));
+    }
+
+    // ── exec 门（W3-B2b） ──────────────────────────────────────────────
+
+    fn cfg_with(deny: &[&str], ask: &[&str], allow: &[&str]) -> super::super::NeocodeConfigFile {
+        use super::super::NeocodeConfigFile;
+        NeocodeConfigFile {
+            keymap: Default::default(),
+            preset: None,
+            rules_deny: deny.iter().map(|s| s.to_string()).collect(),
+            rules_ask: ask.iter().map(|s| s.to_string()).collect(),
+            rules_allow: allow.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn gate_exec_preset_floor_first() {
+        // ★ 地基先行：Plan＋allow 仍拒（规则 Allow 永不抬高地基；变异探针：调序即红）
+        let cfg = cfg_with(&[], &[], &["Exec(*)"]);
+        assert_eq!(
+            gate_exec(&cfg, Preset::Plan, "ntcode"),
+            Err(ExecRefusal::BlockedByPreset)
+        );
+        // 地基＋规则双拒 ⇒ 地基（顺序锁）
+        let cfg = cfg_with(&["Exec(*)"], &[], &["Exec(*)"]);
+        assert_eq!(
+            gate_exec(&cfg, Preset::Plan, "ntcode"),
+            Err(ExecRefusal::BlockedByPreset)
+        );
+    }
+
+    #[test]
+    fn gate_exec_rules_cover() {
+        let cfg = cfg_with(&["Exec(ntcode *)"], &[], &["Exec(*)"]);
+        assert_eq!(
+            gate_exec(&cfg, Preset::Standard, "ntcode"),
+            Err(ExecRefusal::DeniedByRule)
+        );
+        let cfg = cfg_with(&[], &["Exec(*)"], &[]);
+        assert_eq!(
+            gate_exec(&cfg, Preset::Standard, "ntcode"),
+            Err(ExecRefusal::NeedsApproval),
+            "显式规则 Ask 在 exec 按拒（CX-X2）；基线 approval-Ask 不走这里"
+        );
+        let cfg = cfg_with(&[], &[], &["Exec(*)"]);
+        assert_eq!(gate_exec(&cfg, Preset::Standard, "ntcode"), Ok(()));
+        let cfg = cfg_with(&[], &[], &[]);
+        assert_eq!(gate_exec(&cfg, Preset::FullAccess, "ntcode"), Ok(()));
     }
 }

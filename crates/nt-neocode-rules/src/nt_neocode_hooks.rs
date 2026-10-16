@@ -623,9 +623,20 @@ pub fn dir_glob_matches(pattern: &str, path: &str, widen: bool) -> bool {
 ///
 /// ⚠️ 刻意不支持 `?`/`[...]` —— 上游 `if` 例全用 `*`，超集语义是猜测。
 /// 公开以便调用方复用同一 glob 语义（判据一致性）。
+///
+/// 上游通配表同律（W3-B2b 补齐）：尾部 `" *"`（空格＋星，且是全文唯一通配）
+/// 时，裸命令亦中 —— `"ls *"` 命中 `"ls"`。无此条时用户得写两条规则
+/// （`"Exec(ntcode)"`＋`"Exec(ntcode *)"`）才盖得住裸调，必有人漏写。
 pub fn glob_match(pattern: &str, text: &str) -> bool {
     if pattern == "*" {
         return true;
+    }
+    if pattern.matches('*').count() == 1 {
+        if let Some(prefix) = pattern.strip_suffix(" *") {
+            if prefix == text {
+                return true;
+            }
+        }
     }
     // 切 `*` 为字面段，要求按序出现（首段锚头、尾段锚尾由空段语义自然给出）
     let mut rest = text;
@@ -1106,6 +1117,11 @@ mod tests {
         // 无通配 = 精确
         assert!(glob_match("git", "git"));
         assert!(!glob_match("git", "gitx"));
+        // 尾部" *"（唯一通配）命中裸命令（上游通配表同律，W3-B2b）
+        assert!(glob_match("ls *", "ls"));
+        assert!(glob_match("git *", "git"));
+        // 多通配不享此律
+        assert!(!glob_match("* --help *", "npm --help"));
     }
 
     // ── 裁决 ───────────────────────────────────────────────────────────
