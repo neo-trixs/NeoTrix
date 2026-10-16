@@ -688,7 +688,10 @@ fn memory_clear_at(data_dir: &std::path::Path, yes: bool) -> Result<serde_json::
 #[tauri::command]
 fn diagnostics() -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    Ok(diagnostics_at(&cfg.data_dir))
+    let v = diagnostics_at(&cfg.data_dir);
+    // U7 发射补全：诊断页 view（成功才记；surface "diag" 与 spike-ui data-view 同口径）。
+    emit_ui(&cfg.data_dir, "diag", neotrix_neobot::nt_store::UiAction::View, None);
+    Ok(v)
 }
 
 fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
@@ -740,6 +743,11 @@ fn diagnostics_at(data_dir: &std::path::Path) -> serde_json::Value {
 fn web_search(query: String, count: Option<u32>) -> Result<serde_json::Value, String> {
     let out = neotrix_neobot::nt_web::web_search(&query, count.unwrap_or(5) as usize)
         .map_err(|e| e.to_string())?;
+    // U7 发射补全：联网执行面 Command（成功才记；query 内容不进 detail，
+    // 遥测记“用过”，不记“搜过什么”；surface "web" 与 data-view 同口径）。
+    if let Ok(cfg) = neotrix_neobot::load_config() {
+        emit_ui(&cfg.data_dir, "web", neotrix_neobot::nt_store::UiAction::Command, Some("web_search"));
+    }
     Ok(serde_json::json!({"query": query, "text": out}))
 }
 
@@ -747,6 +755,10 @@ fn web_search(query: String, count: Option<u32>) -> Result<serde_json::Value, St
 #[tauri::command]
 fn web_fetch(url: String) -> Result<serde_json::Value, String> {
     let out = neotrix_neobot::nt_web::web_fetch(&url).map_err(|e| e.to_string())?;
+    // U7 发射补全：同 web_search（URL 不进 detail，只记动作名）。
+    if let Ok(cfg) = neotrix_neobot::load_config() {
+        emit_ui(&cfg.data_dir, "web", neotrix_neobot::nt_store::UiAction::Command, Some("web_fetch"));
+    }
     Ok(serde_json::json!({"url": url, "text": out}))
 }
 
