@@ -162,6 +162,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: SkillCmd,
     },
+    /// 进化环状态（只读：遥测模式 + 否决之王 + 首改门态；Land 仍手动）。
+    Evolve {
+        #[command(subcommand)]
+        cmd: EvolveCmd,
+    },
     /// 跨会话记忆 (MEMORY.md， prompt 注入参考).
     Memory {
         #[command(subcommand)]
@@ -537,6 +542,13 @@ enum SkillCmd {
     Show { name: String },
 }
 
+/// 进化环状态（S2 只读面：模式是算出来的，不落库；首改需否决信号，零否决即门关）。
+#[derive(Debug, Subcommand)]
+enum EvolveCmd {
+    /// 遥测模式 + 否决之王 + 首改门态（缺库即 0 行，不是错）。
+    Status,
+}
+
 #[derive(Debug, Subcommand)]
 enum MemoryCmd {
     /// 记一行事实（去重；密钥行拒绝）.
@@ -906,6 +918,9 @@ fn real_main() -> Result<(), NtBotError> {
             SkillCmd::List => cmd_skill_list(),
             SkillCmd::Install { path } => cmd_skill_install(&path),
             SkillCmd::Show { name } => cmd_skill_show(&name),
+        },
+        Cmd::Evolve { cmd } => match cmd {
+            EvolveCmd::Status => cmd_evolve_status(),
         },
         Cmd::Memory { cmd } => match cmd {
             MemoryCmd::Set { text } => cmd_memory_set(&text),
@@ -2852,6 +2867,54 @@ fn cmd_skill_install(path: &std::path::Path) -> Result<(), NtBotError> {
     Ok(())
 }
 
+/// `neobot evolve status`（S2 只读眼；写面是 Land，必须人手执行，不在本命令）。
+fn cmd_evolve_status() -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_ui_patterns::{
+        MIN_SAMPLES, most_overridden_surface, patterns_by_surface,
+    };
+    let cfg = load_config()?;
+    if !cfg.db_path().exists() {
+        println!("neobot evolve: no store yet (0 events)");
+        return Ok(());
+    }
+    let store = open_store(&cfg)?;
+    print!("{evolve_out}", evolve_out = evolve_status_text(&store)?);
+    Ok(())
+}
+
+/// 可单测内核（`store` 调用方给；无库分支在调用方，不在此）。
+fn evolve_status_text(
+    store: &neotrix_neobot::NeobotStore,
+) -> Result<String, NtBotError> {
+    use neotrix_neobot::nt_ui_patterns::{
+        MIN_SAMPLES, most_overridden_surface, patterns_by_surface,
+    };
+    let events = store.list_ui_events(None, 10_000)?;
+    let pats = patterns_by_surface(&events);
+    let mut out = format!("neobot evolve: {} event(s)\n", events.len());
+    for p in &pats {
+        match p.override_rate() {
+            Some(r) => out.push_str(&format!(
+                "  surface={} views={} overrides={} rate={:.1}%\n",
+                p.surface_id, p.views, p.overrides,
+                r * 100.0
+            )),
+            None => out.push_str(&format!(
+                "  surface={} views={} overrides={} rate=insufficient(<{MIN_SAMPLES})\n",
+                p.surface_id, p.views, p.overrides
+            )),
+        }
+    }
+    match most_overridden_surface(&pats) {
+        Some(k) if k.overrides > 0 => out.push_str(&format!(
+            "neobot evolve: king={} overrides={} (reproducible signal: file proposal)\n",
+            k.surface_id, k.overrides
+        )),
+        _ => out.push_str("neobot evolve: gate=CLOSED (no override signal; first-change needs overrides>0)\n"),
+    }
+    Ok(out)
+}
+
 fn cmd_skill_show(name: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let (skills, _) = neotrix_neobot::nt_skills::scan_skills(&cfg.data_dir);
@@ -3759,5 +3822,27 @@ mod tests {
         assert_eq!(effects.len(), 1);
         assert_eq!(effects[0].kind, "reply");
         assert_eq!(effects[0].payload["status"], "done");
+    }
+
+    /// evolve status 可单测内核：空库零行即关；满样本 + 否决即 king 行；
+    /// 全零否决不断言 king（并列字典序 artifact 不是信号）。
+    #[test]
+    fn evolve_status_text_empty_closed_and_king_on_signal() {
+        use super::evolve_status_text;
+        use neotrix_neobot::nt_store::UiAction;
+        let store = neotrix_neobot::NeobotStore::open(":memory:").expect("open");
+        let out = evolve_status_text(&store).expect("text");
+        assert!(out.contains("0 event(s)"), "空库：{out}");
+        assert!(out.contains("gate=CLOSED"), "空库关门：{out}");
+        for _ in 0..10 {
+            store.log_ui_event("human", "chat", UiAction::View, None).expect("view");
+        }
+        store.log_ui_event("human", "chat", UiAction::Override, None).expect("o1");
+        store.log_ui_event("human", "chat", UiAction::Override, None).expect("o2");
+        let out2 = evolve_status_text(&store).expect("text2");
+        assert!(out2.contains("views=10 overrides=2"), "计数：{out2}");
+        assert!(out2.contains("rate=20.0%"), "否决率：{out2}");
+        assert!(out2.contains("king=chat"), "信号即 king：{out2}");
+        assert!(!out2.contains("gate=CLOSED"), "有信号不开门关：{out2}");
     }
 }
