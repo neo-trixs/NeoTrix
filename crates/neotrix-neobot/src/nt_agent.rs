@@ -524,6 +524,26 @@ pub fn run_local_turn_stream_as(
     on_delta: DeltaCallback<'_>,
     on_step: Option<StepCallback<'_>>,
 ) -> Result<TurnStatus, NtBotError> {
+    run_local_turn_stream_as_with_stop(
+        store, config, engine, actor, actor_name, title, user_text, convo_id, on_delta,
+        on_step, None,
+    )
+}
+
+/// 流式具名版**带停止令牌**（桌面壳流式 + 取消用；`stop=None` 与上者逐位等价）。
+pub fn run_local_turn_stream_as_with_stop(
+    store: &NeobotStore,
+    config: &NeobotConfig,
+    engine: &dyn EngineAdapter,
+    actor: Actor,
+    actor_name: &str,
+    title: &str,
+    user_text: &str,
+    convo_id: Option<&str>,
+    on_delta: DeltaCallback<'_>,
+    on_step: Option<StepCallback<'_>>,
+    stop: Option<&crate::nt_cancel::StopToken>,
+) -> Result<TurnStatus, NtBotError> {
     let ctx = RunContext {
         store,
         config,
@@ -535,7 +555,7 @@ pub fn run_local_turn_stream_as(
         convo_id,
         hop_timeout_secs: None,
     };
-    run_local_turn_cancellable(&ctx, Some(on_delta), on_step, None)
+    run_local_turn_cancellable(&ctx, Some(on_delta), on_step, stop)
 }
 
 /// **带停止令牌**的跑轮入口（切片 C1/C2/C3 用）。

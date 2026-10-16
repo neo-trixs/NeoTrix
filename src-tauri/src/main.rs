@@ -6,6 +6,8 @@
 // 3. 更新签名验签（ updater_signing ）—— ✅ 已接线（core lib 绿后）。
 #![forbid(unsafe_code)]
 
+use tauri::Emitter as _;
+
 /// 装配面 DTO（与 `nt_surface::AssembledSurfaces` 同形，前端直接渲染）。
 #[tauri::command]
 fn get_surfaces() -> Result<serde_json::Value, String> {
@@ -88,6 +90,8 @@ fn main() {
             convo_list,
             convo_messages,
             chat_send,
+            chat_send_stream,
+            chat_cancel,
             convo_cost,
             plugin_disable,
             plugin_enable,
@@ -469,6 +473,48 @@ fn decide_at(db_path: &std::path::Path, finding_id: &str, verdict: &str, note: &
 /// S2 发射统一口（U7 补全）：库存在即记一条遥测，否则无操作。
 /// best-effort（调用方忽略返回值；遥测失败不得污染主流程）。
 /// `surface` 取 SurfaceOp 的 surface_id 口径（chat/settings/tasks/approvals/memory）。
+/// 流式取消注册表（一轮一枚，按 convo 登记；`nt_cancel` 载体律：本表是调度侧）。
+///
+/// 表里留着的都是在飞的轮：线程结束（正常/取消/失败）即摘除。
+/// `cancel` 打中已结束的轮返回 false —— 不谎报“停了某轮”。
+fn stop_tokens(
+) -> &'static std::sync::Mutex<std::collections::HashMap<String, neotrix_neobot::nt_cancel::StopToken>> {
+    static REG: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, neotrix_neobot::nt_cancel::StopToken>>,
+    > = std::sync::OnceLock::new();
+    REG.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+/// 登记本轮令牌（同 convo 重发即替换旧枚；旧枚无人再持即自然失效）。
+fn register_stop(convo_id: &str) -> neotrix_neobot::nt_cancel::StopToken {
+    let token = neotrix_neobot::nt_cancel::StopToken::new();
+    if let Ok(mut m) = stop_tokens().lock() {
+        m.insert(convo_id.to_owned(), token.clone());
+    }
+    token
+}
+
+/// 摘除（线程收尾调；锁毒即放弃摘除 —— 表里多留一枚死令牌，
+/// 下次同 convo 登记即覆盖，不影响正确性）。
+fn take_stop(convo_id: &str) {
+    if let Ok(mut m) = stop_tokens().lock() {
+        m.remove(convo_id);
+    }
+}
+
+/// 取消在飞的轮（命中即置位返回 true；无此轮返回 false）。
+fn cancel_stop(convo_id: &str) -> bool {
+    stop_tokens()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(convo_id).cloned())
+        .map(|t| {
+            t.cancel();
+            true
+        })
+        .unwrap_or(false)
+}
+
 fn emit_ui(data_dir: &std::path::Path, surface: &str, action: neotrix_neobot::nt_store::UiAction, detail: Option<&str>) {
     let db = data_dir.join("neobot.db");
     if !db.exists() {
@@ -585,16 +631,31 @@ fn chat_send_at(
     text: &str,
     title: Option<&str>,
 ) -> Result<serde_json::Value, String> {
-    use neotrix_neobot::nt_engine::LocalEchoEngine;
-    use neotrix_neobot::nt_policy::Actor;
     if text.trim().is_empty() {
         return Err("chat text is empty".to_owned());
     }
     if let Some(parent) = db_path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    // 同步段（建会话 + 记 user）；跑轮段走 `finish_turn_at`（与流式同一条路，
+    // 回执同形；delta 在此被收集丢弃 —— 同步命令不需要中途文本）。
+    let (cid, t) = prepare_convo_at(db_path, convo_id, text, title)?;
+    let mut drop_delta = |_: &str| {};
+    finish_turn_at(db_path, &cid, &t, text, None, &mut drop_delta)
+}
+
+/// 建会话 + 记 user（同步快段；流式命令先调它拿 cid 再起线程跑轮）。
+/// 返回 `(cid, title)`；空文本即 Err（跑轮前拦，不建空会话）。
+fn prepare_convo_at(
+    db_path: &std::path::Path,
+    convo_id: Option<&str>,
+    text: &str,
+    title: Option<&str>,
+) -> Result<(String, String), String> {
+    if text.trim().is_empty() {
+        return Err("chat text is empty".to_owned());
+    }
     let path_str = db_path.to_string_lossy().into_owned();
-    let cfg = neotrix_neobot::NeobotConfig::default();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     // 先定会话与标题（确定性 convo_id 回执；标题显式优先，缺省首 20 字）。
     let t = title
@@ -609,38 +670,118 @@ fn chat_send_at(
         Some(id) if !id.trim().is_empty() => id.trim().to_owned(),
         _ => store.create_conversation("dm", &t, &[]).map_err(|e| e.to_string())?,
     };
-    let engine = LocalEchoEngine;
-    // 先记 user（用户真实发送）；再跑轮收 delta（引擎真实输出）；
-    // 回显非空才记 assistant —— 空回显（Blocked/失败轮）不编造一行“回复”。
+    // 先记 user（用户真实发送）。
     store.append_message(&cid, "user", text).map_err(|e| e.to_string())?;
+    Ok((cid, t))
+}
+
+/// 跑轮段（同步命令与流式线程的同一条路；调用方自开库 —— `store` 非 Send，
+/// 不跨线程传，线程内按 `db_path` 另开连接）。
+/// 回执与旧 `chat_send_at` 同形 `{convo_id, status, assistant_rows}`。
+/// 回显非空才记 assistant —— 空回显（Blocked/失败轮）不编造一行“回复”。
+fn finish_turn_at(
+    db_path: &std::path::Path,
+    cid: &str,
+    title: &str,
+    text: &str,
+    stop: Option<neotrix_neobot::nt_cancel::StopToken>,
+    on_delta: &mut dyn FnMut(&str),
+) -> Result<serde_json::Value, String> {
+    use neotrix_neobot::nt_engine::LocalEchoEngine;
+    use neotrix_neobot::nt_policy::Actor;
+    let path_str = db_path.to_string_lossy().into_owned();
+    let cfg = neotrix_neobot::NeobotConfig::default();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let engine = LocalEchoEngine;
     let mut reply = String::new();
     let status = {
-        let mut on_delta = |delta: &str| {
+        let mut tap = |delta: &str| {
             reply.push_str(delta);
+            on_delta(delta);
         };
-        neotrix_neobot::nt_agent::run_local_turn_stream_as(
+        neotrix_neobot::nt_agent::run_local_turn_stream_as_with_stop(
             &store,
             &cfg,
             &engine,
             Actor::Person,
             "desktop",
-            &t,
+            title,
             text,
-            Some(&cid),
-            &mut on_delta,
+            Some(cid),
+            &mut tap,
             None,
+            stop.as_ref(),
         )
         .map_err(|e| e.to_string())?
     };
     let mut assistant_rows = 0;
     if !reply.trim().is_empty() {
-        store.append_message(&cid, "assistant", reply.trim()).map_err(|e| e.to_string())?;
+        store.append_message(cid, "assistant", reply.trim()).map_err(|e| e.to_string())?;
         assistant_rows = 1;
     }
     if let Some(dir) = db_path.parent() {
         emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::Command, Some("chat_send"));
     }
     Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows}))
+}
+
+/// U2 流式发送（R4b 壳兑现）：同步段建会话记 user 即回执，跑轮段进线程，
+/// 逐 delta 推 `chat-delta` 事件，收尾推 `chat-done`（成功/失败都推 ——
+/// 前端不靠“没消息”猜结果）。取消走 `chat_cancel`（同 convo 登记令牌）。
+/// OpenUI 流式纪律熔炼：错误压到结束（`chat-done` 才结算），中途只追加文本。
+#[tauri::command]
+fn chat_send_stream(
+    app: tauri::AppHandle,
+    convo_id: Option<String>,
+    text: String,
+    title: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let db_path = cfg.db_path();
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let (cid, t) = prepare_convo_at(&db_path, convo_id.as_deref(), &text, title.as_deref())?;
+    let token = register_stop(&cid);
+    let cid_thread = cid.clone();
+    let db_thread = db_path.clone();
+    std::thread::spawn(move || {
+        let cid_emit = cid_thread.clone();
+        let app_emit = app.clone();
+        let mut push = |delta: &str| {
+            let _ = app_emit.emit(
+                "chat-delta",
+                serde_json::json!({"convo_id": cid_emit, "delta": delta}),
+            );
+        };
+        let done = finish_turn_at(
+            &db_thread,
+            &cid_thread,
+            &t,
+            &text,
+            Some(token),
+            &mut push,
+        );
+        take_stop(&cid_thread);
+        match done {
+            Ok(v) => {
+                let _ = app.emit("chat-done", v);
+            }
+            Err(e) => {
+                let _ = app.emit(
+                    "chat-done",
+                    serde_json::json!({"convo_id": cid_thread, "error": e}),
+                );
+            }
+        }
+    });
+    Ok(serde_json::json!({"convo_id": cid, "started": true}))
+}
+
+/// U2 取消在飞的轮（同 convo 登记令牌置位；无在飞即 `cancelled: false`）。
+#[tauri::command]
+fn chat_cancel(convo_id: String) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({"convo_id": convo_id, "cancelled": cancel_stop(&convo_id)}))
 }
 
 /// U4 单会话成本读面（只读聚合；缺库空、坏库 Err，与读面同律）。
@@ -1137,6 +1278,40 @@ mod tests {
 
     /// U2 聊天往返：发→建会话→user+assistant 落库→列表/消息读回对得上；
     /// 追发进同一会话；空文本拒收且不建会话。
+    #[test]
+    /// 流式注册表语义：登记→命中→摘除；打空枪即 false；同 convo 重登记覆盖旧枚。
+    #[test]
+    fn stop_registry_hit_remove_and_replace() {
+        let t1 = super::register_stop("c1");
+        assert!(!t1.is_cancelled());
+        assert!(super::cancel_stop("c1"), "在飞即命中");
+        assert!(t1.is_cancelled(), "置位可见");
+        assert!(!super::cancel_stop("ghost"), "打空枪即 false");
+        super::take_stop("c1");
+        assert!(!super::cancel_stop("c1"), "摘除后打不中");
+        // 重登记覆盖：旧枚置位不影响新枚。
+        let t2 = super::register_stop("c1");
+        t1.cancel();
+        assert!(!t2.is_cancelled(), "旧枚不污染新枚");
+        super::take_stop("c1");
+    }
+
+    /// prepare 建会话记 user（空文本拒；追发复用会话；用户行先行）。
+    #[test]
+    fn prepare_convo_creates_and_refuses_empty() {
+        let db = u2_db("prepare");
+        let (cid, t) = super::prepare_convo_at(&db, None, "hello prep", None).expect("建");
+        assert!(!cid.is_empty() && !t.is_empty());
+        let msgs = super::convo_messages_at(&db, &cid).expect("读");
+        let roles: Vec<&str> = msgs["messages"].as_array().expect("数组").iter()
+            .map(|m| m["role"].as_str().unwrap_or("?")).collect();
+        assert_eq!(roles, vec!["user"], "跑轮前只有 user 行");
+        let (cid2, _) = super::prepare_convo_at(&db, Some(&cid), "again", None).expect("追发");
+        assert_eq!(cid, cid2);
+        assert!(super::prepare_convo_at(&db, None, "   ", None).is_err(), "空文本拒");
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
     #[test]
     fn chat_send_roundtrip_appends_and_refuses_empty() {
         let db = u2_db("roundtrip");

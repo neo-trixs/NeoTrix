@@ -130,6 +130,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <div class="row">
         <input id="chat-input" placeholder="输入消息，Enter 发送" aria-label="消息输入">
         <button class="primary" id="chat-send">发送</button>
+        <button id="chat-cancel" disabled>取消</button>
       </div>
       <p class="muted" id="chat-status">echo 引擎先行（U4 接模型后 UI 不动）。</p>
     </section>
@@ -174,6 +175,8 @@ const ACTIONS = [
   { label: "诊断：刷新", cli: "读口 diagnostics（装配+计数+插件清单）", run: () => { showView("diag"); loadDiag(); } },
   { label: "搜索：聚焦搜索框", cli: "写口 web_search（空输入本地拒）", run: () => { showView("web"); $("web-q").focus(); } },
   { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
+  { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => { showView("chat"); $("chat-input").focus(); } },
+  { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
   { label: "视图：端点", cli: "UI 视图切换（无状态变更）", run: () => showView("providers") },
@@ -417,22 +420,62 @@ function initChat() {
     chatPinned = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
   });
   const input = $("chat-input");
+  let flightId = null;
+  let streamBuf = "";
+  const listen = window.__TAURI__?.event?.listen;
+  const ensureStream = async () => {
+    if (ensureStream.done || !listen) return;
+    ensureStream.done = true;
+    await listen("chat-delta", (e) => {
+      const p = e.payload || {};
+      if (flightId && p.convo_id !== flightId) return;
+      streamBuf += (p.delta || "");
+      const b = $("chat-stream");
+      if (b) { b.textContent = streamBuf; if (chatPinned) log.scrollTop = log.scrollHeight; }
+    });
+    await listen("chat-done", async (e) => {
+      const p = e.payload || {};
+      if (flightId && p.convo_id !== flightId) return;
+      flightId = null;
+      $("chat-cancel").disabled = true;
+      if (p.error) { $("chat-status").textContent = "失败：" + p.error; return; }
+      await loadConvos();
+      $("chat-convo").value = p.convo_id;
+      await loadMessages(p.convo_id);
+      $("chat-status").textContent = "status=" + (p.status || "?");
+    });
+  };
   const send = async () => {
     const text = input.value;
-    if (!text.trim()) return;
+    if (!text.trim() || flightId) return;
     input.value = "";
+    await ensureStream();
     $("chat-status").textContent = "发送中…";
     try {
       const cid = $("chat-convo").value || null;
-      const res = await invoke("chat_send", { convoId: cid, text: text, title: null });
+      const res = await invoke("chat_send_stream", { convoId: cid, text: text, title: null });
+      flightId = res.convo_id;
+      streamBuf = "";
       $("chat-convo").value = res.convo_id;
-      await loadMessages(res.convo_id);
-      $("chat-status").textContent = "status=" + res.status;
+      const b = document.createElement("div");
+      b.className = "bubble assistant"; b.id = "chat-stream"; b.textContent = "";
+      log.appendChild(b);
+      if (chatPinned) log.scrollTop = log.scrollHeight;
+      $("chat-cancel").disabled = false;
+      $("chat-status").textContent = "流式中…（可取消）";
     } catch (e) {
       $("chat-status").textContent = "发送失败：" + e;
     }
   };
+  window.cancelFlight = async () => {
+    if (!flightId) return;
+    try {
+      const r = await invoke("chat_cancel", { convoId: flightId });
+      $("chat-status").textContent = r.cancelled ? "已请求取消…" : "无在飞轮";
+    } catch (e) { $("chat-status").textContent = "取消失败：" + e; }
+  };
   $("chat-send").onclick = send;
+  $("chat-cancel").onclick = () => window.cancelFlight();
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) send();
   });
