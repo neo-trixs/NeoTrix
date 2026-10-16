@@ -3591,6 +3591,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// R2 能力契约化⑤（2026-10-16）：qwen 多媒体入口视觉门。
+    ///
+    /// 钉：无视觉引擎（`LocalEchoEngine`，`vision_capable=false` 既判锁定）
+    /// 调任一 qwen 工具 → `Denied{no-vision-engine}`，不解析参数、不 spawn
+    /// 子进程（视觉检查在最前，见函数体顺序）。纯本地；变异：视觉检查删 ⇒
+    /// 不再是 no-vision-engine 拒（进 launch/模型面）⇒ 本门红。
+    #[test]
+    fn r2_qwen_entry_refuses_without_vision_engine() {
+        use crate::nt_engine::LocalEchoEngine;
+        use crate::nt_types::{ToolCall, ToolName};
+        let engine = LocalEchoEngine;
+        let stop = crate::nt_cancel::StopToken::new();
+        let config = NeobotConfig::default();
+        for name in [
+            ToolName::QwenMediaInfo,
+            ToolName::QwenReadVideo,
+            ToolName::QwenVisualize,
+        ] {
+            let call = ToolCall {
+                name,
+                args: serde_json::json!({}),
+                id: "qx".to_owned(),
+            };
+            let err =
+                super::execute_qwen_mm(&config, &engine, &call, &stop).expect_err("无视觉必拒");
+            match &err {
+                crate::NtBotError::Denied { rule, .. } => {
+                    assert_eq!(rule, "no-vision-engine", "{err}")
+                }
+                other => panic!("要 Deny 不要其它：{other}"),
+            }
+        }
+    }
+
     #[test]
     fn computer_act_receipt_lands_in_ledger_with_three_state_semantics() {
         use crate::nt_computer::{parse_computer_call, ComputerBackend as _, NoopBackend};
