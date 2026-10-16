@@ -394,45 +394,38 @@ pub fn ensure_builtin_tool_contracts() {
 /// - `dsh_file_read`：读 DSH 工作区文件
 /// - `dsh_file_write`：写 DSH 工作区文件
 pub fn register_dsh_capability_contracts() {
-    // dsh_file_read: 读文件
+    // dsh_file_read: 读文件（描述/入参与 HTTP 供给字面量逐字一致 ——
+    // parity 门钉死，改一处另一处即红；authority 保持 ExternalService，
+    // 这是对的：DSH 侧是真实外部边界）。
     register(CapabilityContract {
         name: "dsh_file_read".to_owned(),
         kind: CapabilityKind::Builtin,
         input_schema: Some(serde_json::json!({
             "type": "object",
             "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "文件路径（相对 DSH 工作区）"
-                }
+                "path": {"type": "string"}
             },
             "required": ["path"]
         })),
         authority: ProcessAuthority::ExternalService,
-        description: Some("Read a file from DSH workspace via /api/capability/file.read".to_owned()),
+        description: Some("读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；未发布连接文件时显式失败，不臆造内容）。workspace 本地文件用 read_file。".to_owned()),
         schema_version: 1,
     });
 
-    // dsh_file_write: 写文件
+    // dsh_file_write: 写文件（同上逐字一致律）。
     register(CapabilityContract {
         name: "dsh_file_write".to_owned(),
         kind: CapabilityKind::Builtin,
         input_schema: Some(serde_json::json!({
             "type": "object",
             "properties": {
-                "path": {
-                    "type": "string",
-                    "description": "文件路径（相对 DSH 工作区）"
-                },
-                "content": {
-                    "type": "string",
-                    "description": "文件内容"
-                }
+                "path": {"type": "string"},
+                "content": {"type": "string"}
             },
             "required": ["path", "content"]
         })),
         authority: ProcessAuthority::ExternalService,
-        description: Some("Write a file to DSH workspace via /api/capability/file.write".to_owned()),
+        description: Some("写 DSH 工作区文件（相对路径，512KiB 上限；未发布连接文件时显式失败）。".to_owned()),
         schema_version: 1,
     });
 }

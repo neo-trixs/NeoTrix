@@ -2755,6 +2755,34 @@ mod tests {
             bash_reg.description.as_deref(),
             "bash 描述漂移"
         );
+        // 全量逐字对账（P2 生成式单源的前置门：registry 任一条描述/schema
+        // 与供给字面量不一致即红；动态项 capability_invoke 除外）。
+        let lits: std::collections::HashMap<String, serde_json::Value> = tool_schemas(true, true)
+            .into_iter()
+            .filter_map(|v| {
+                let f = v.get("function")?;
+                let n = f.get("name")?.as_str()?.to_owned();
+                Some((n, v))
+            })
+            .collect();
+        for (name, lit) in &lits {
+            if name == "capability_invoke" {
+                continue;
+            }
+            let reg = crate::nt_contract_registry::lookup(name)
+                .unwrap_or_else(|| panic!("'{name}' 无登记（覆盖门已保，此处防回归）"));
+            let lf = lit.get("function").expect("function 形");
+            assert_eq!(
+                lf.get("description").and_then(|d| d.as_str()),
+                reg.description.as_deref(),
+                "'{name}' 描述漂移"
+            );
+            assert_eq!(
+                lf.get("parameters"),
+                reg.input_schema.as_ref(),
+                "'{name}' 入参漂移"
+            );
+        }
     }
 
     /// skills_context 进 system（OpenUI 库→提示熔炼的消费点证明）：
