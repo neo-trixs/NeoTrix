@@ -29,6 +29,7 @@ use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
+use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
 use nt_neocode_rules::{keymap_help_line, Keymap};
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -95,6 +96,10 @@ pub struct NtTuiState {
     /// `#[serde(default)]`：旧检查点无此键仍可读。
     #[serde(default)]
     pub keymap_line: String,
+    /// L9 vim 缓冲（`/vim` 会话级开关；None＝关）。
+    /// `#[serde(skip)]`：vim 态是会话瞬态，检查点不持久化（恢复即 INSERT 关态）。
+    #[serde(skip)]
+    pub vim: Option<VimBuffer>,
 }
 
 /// 模型选择器状态（opencode F2 式模糊单）。
@@ -170,6 +175,7 @@ impl NtTuiState {
             held: Vec::new(),
             turn_running: false,
             keymap_line: String::new(),
+            vim: None,
         }
     }
 
@@ -232,8 +238,9 @@ impl NtTuiState {
     }
 
     /// 底栏 status line（Claude 式）：轮次·内需·置信·模型·已收集·键位。
+    /// L9：vim 开时尾缀模式徽（INSERT/NORMAL）。
     pub fn status_line(&self) -> String {
-        format!(
+        let mut s = format!(
             "第{}轮 · 内需{} · 已收集{} · {} · {} · Enter提交 空回结束 Esc结束 Ctrl+O详情 F2侧栏 ?帮助",
             self.round_no,
             self.demands.len(),
@@ -248,7 +255,14 @@ impl NtTuiState {
             } else {
                 self.pool_line.clone()
             }
-        )
+        );
+        if let Some(v) = self.vim.as_ref() {
+            s.push_str(match v.mode() {
+                nt_neocode_rules::nt_neocode_vim::VimMode::Insert => " · VIM:INSERT",
+                nt_neocode_rules::nt_neocode_vim::VimMode::Normal => " · VIM:NORMAL",
+            });
+        }
+        s
     }
 
     /// 侧栏行（opencode 式折叠区 meanings）：结论 / 内需单 / 池。
@@ -316,7 +330,7 @@ pub enum TuiKeyOutcome {
 /// v1 只有 `?`（非斜杠）与 `/help`（见 `help_lines_v1` 契约）；其余 `/x` 行在
 /// v1 是普通收集行。运行中按上游规则（`gate::decide` 经命令表区分）：表内 ⇒
 /// `RunCommand`（命令永远是命令），表外 `/word` 形 ⇒ skill 手势 steer。
-pub const DIALOGUE_CMD_TABLE: &[&str] = &["/help"];
+pub const DIALOGUE_CMD_TABLE: &[&str] = &["/help", "/vim"];
 
 /// L11 投递分类（纯函数）：`gate::decide` 的 v1 薄封装。
 ///
@@ -359,6 +373,14 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
     // 选择器开时：按键只喂选择器，不漏进输入框
     if state.picker.is_some() {
         return apply_key_picker(state, code, ctrl);
+    }
+
+    // L9 vim 门：开时可翻译键走 vim 机；修饰组合键回落正常臂
+    // （Ctrl+O 详情等在 vim 下照常用）；未翻译键同样回落。
+    if state.vim.is_some() {
+        if let Some(out) = apply_key_vim(state, code, ctrl, alt) {
+            return out;
+        }
     }
 
     match (code, ctrl, alt) {
@@ -573,6 +595,21 @@ fn apply_enter_line(state: &mut NtTuiState) -> TuiKeyOutcome {
         state.hist_idx = None;
         return TuiKeyOutcome::Continue;
     }
+    // L9 `/vim` 会话级开关：开＝空缓冲（INSERT 态；命令文本本身不进缓冲）；
+    // 关＝回写输入。命令走命令表（永不 steer）。
+    if line.trim() == "/vim" {
+        if state.vim.is_some() {
+            sync_vim_to_input(state);
+            state.vim = None;
+            state.hist_idx = None;
+        } else {
+            state.vim = Some(VimBuffer::from_text(""));
+            state.input.clear();
+            state.cursor = 0;
+            state.hist_idx = None;
+        }
+        return TuiKeyOutcome::Continue;
+    }
     if line.trim() == "." {
         return TuiKeyOutcome::Finish;
     }
@@ -643,6 +680,68 @@ fn move_cursor_row(state: &mut NtTuiState, up: bool) -> bool {
     state.cursor = pos + new_col;
     state.hist_idx = None;
     true
+}
+
+/// L9 vim 接线（`apply_key` 的 vim 门调用；纯状态操作，可测）。
+///
+/// 翻译：Esc/Enter/Backspace 直通；`Ctrl+C` 直通；无修饰字符直通；
+/// 其余（Ctrl/Alt 组合、功能键、方向键）⇒ `None` 回落正常臂。
+/// 结果映射：`Continue`→回写输入；`NeedSearch`→回写＋忽略（搜索条待 UI，
+/// 文档级缺口）；`ClearDraft`→清稿（vim 保持开）；`Submit`→走既有
+/// `apply_enter_line`（与正常 Enter 同宿）。
+fn apply_key_vim(
+    state: &mut NtTuiState,
+    code: KeyCode,
+    ctrl: bool,
+    alt: bool,
+) -> Option<TuiKeyOutcome> {
+    let vk = match (code, ctrl, alt) {
+        (KeyCode::Esc, _, _) => VimKey::Esc,
+        (KeyCode::Enter, _, _) => VimKey::Enter,
+        (KeyCode::Backspace, _, _) => VimKey::Backspace,
+        (KeyCode::Char('c'), true, _) => VimKey::CtrlC,
+        (KeyCode::Char(c), false, false) => VimKey::Char(c),
+        _ => return None,
+    };
+    let vim = match state.vim.as_mut() {
+        Some(v) => v,
+        None => return None,
+    };
+    match vim.feed(vk) {
+        VimOutcome::Continue | VimOutcome::NeedSearch => {
+            sync_vim_to_input(state);
+            Some(TuiKeyOutcome::Continue)
+        }
+        VimOutcome::ClearDraft => {
+            state.input.clear();
+            state.cursor = 0;
+            state.hist_idx = None;
+            Some(TuiKeyOutcome::Continue)
+        }
+        VimOutcome::Submit => Some(apply_enter_line(state)),
+    }
+}
+
+/// vim 缓冲→输入框回写（行 join＋字符光标换算，CJK 安全）。
+fn sync_vim_to_input(state: &mut NtTuiState) {
+    let (lines, row, col) = match state.vim.as_ref() {
+        Some(v) => {
+            let (r, c) = v.cursor();
+            (v.lines().to_vec(), r, c)
+        }
+        None => return,
+    };
+    let mut off = 0;
+    for (i, l) in lines.iter().enumerate() {
+        if i == row {
+            off += col.min(l.chars().count());
+            break;
+        }
+        off += l.chars().count() + 1;
+    }
+    state.input = lines.join("\n");
+    state.cursor = off.min(state.input.chars().count());
+    state.hist_idx = None;
 }
 
 /// 选择器按键（打开时独占）：过滤/移动/确认/关闭。
@@ -1224,8 +1323,51 @@ mod tests {
     }
 
     #[test]
-    fn test_cursor_edit() {
+    fn test_vim_toggle_type_esc_x() {
+        // ★ L9 接线证明：`/vim` 开→打字进 vim 缓冲→Esc 切 NORMAL→x 删字→回写输入
         let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(s.vim.is_some(), "/vim 开");
+        assert!(s.status_line().contains("VIM:INSERT"), "徽跟随，got: {}", s.status_line());
+        type_text(&mut s, "abc");
+        assert_eq!(s.input, "abc");
+        // Esc → NORMAL（vim 门消费，不走 Esc 阶梯清空）
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        assert!(s.status_line().contains("VIM:NORMAL"));
+        assert_eq!(s.input, "abc", "Esc 不清空草稿");
+        // h 回一格，x 删字
+        apply_key(&mut s, KeyCode::Char('h'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('x'), KeyModifiers::NONE);
+        assert_eq!(s.input, "ac", "got: {}", s.input);
+        // 修饰组合键回落正常臂（Ctrl+O 详情在 vim 下照常用）
+        apply_key(&mut s, KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert!(s.vim.is_some(), "回落不关 vim");
+    }
+
+    #[test]
+    fn test_vim_toggle_off_writes_back() {
+        // 关：空缓冲开→打字→`/vim` 行→Enter→Submit 命中命令臂→回写＋关
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(s.vim.is_some());
+        type_text(&mut s, "hi");
+        // 清空缓冲再输命令：dd 删整行（单行即清）
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('d'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('d'), KeyModifiers::NONE);
+        assert_eq!(s.input, "", "dd 清稿，got: {}", s.input);
+        // NORMAL 下打字不进缓冲：先 i 回 INSERT 再输命令
+        apply_key(&mut s, KeyCode::Char('i'), KeyModifiers::NONE);
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(s.vim.is_none(), "/vim 关");
+        assert_eq!(s.input, "/vim", "命令臂消费前回写内容，got: {}", s.input);
+    }
+
+    #[test]
+    fn test_cursor_edit() {        let mut s = state();
         type_text(&mut s, "abc");
         assert_eq!(s.cursor, 3);
         apply_key(&mut s, KeyCode::Left, KeyModifiers::NONE);

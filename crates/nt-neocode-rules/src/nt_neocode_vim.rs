@@ -122,13 +122,13 @@ impl VimBuffer {
         (self.row, self.col)
     }
 
-    /// 切 NORMAL（`/vim` 开后的 Esc 语义由调用方调本函数；纯切换，无其他副作用）。
+    /// 切 NORMAL（真 vim 律：Esc 回退一格，非首列时）。
     pub fn to_normal(&mut self) {
         self.mode = VimMode::Normal;
         self.pending_d = false;
         self.clamp_cursor();
+        self.col = self.col.saturating_sub(1);
     }
-
     /// 切 INSERT。
     pub fn to_insert(&mut self) {
         self.mode = VimMode::Insert;
