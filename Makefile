@@ -124,9 +124,13 @@ build-shanhai:
 # ═══════════════════════════════════════════════════════════
 
 # 生成项目结构映射
+# 2026-10-16 修复断链：原 `skills/dev-tools/project-map/map-project.sh` 已不存在
+# （make project-map 直接 Error 127），改调现存权威生成器 nt_mapgen.py
+#（输出 .project-map/codemap.json＋增量缓存；structure/modules/functions 三 txt
+# 仍缺失——project-view 等目标保持原 fallback 提示，txt 重建另立 intake，不在本修内）。
 project-map:
 	@echo "[MAKEFILE] 生成项目结构全景视图..."
-	@bash skills/dev-tools/project-map/map-project.sh
+	@python3 plugins/scripts/ops/nt_mapgen.py
 	@echo "✅ 项目映射已生成: .project-map/"
 
 # ── 审计工具前置：调用边表（2026-09-30 新增）────────────────────────────

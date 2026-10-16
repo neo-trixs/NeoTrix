@@ -74,10 +74,14 @@
 
 - **P0（本轮已做）**：1a＋1b。门自证从此有第三个独立源（T3MP3ST）背书；skill 门首次机读化。
 - **P1（下窗，5 项内）**：
-  1. 修 `make project-map` 断链（`map-project.sh` 缺失，`.project-map/` 是 00:29 旧快照）——
-     aider repomap 互证了地图的价值，断链即地图死亡。判据：`make project-map` 能跑＋产物时间戳新。
+  1. ✅ 已执行（本轮）：修 `make project-map` 断链——改调 `nt_mapgen.py`，`make` exit 0，
+     `codemap.json` 时间戳新鲜。`structure/modules/functions` 三 txt 仍缺，
+     view 系目标保持 fallback，txt 重建另立 intake。
   2. skill score 接 CI 阈值（当前 score 无消费者，R-P79 记 intake；阈值待 owner 拍板，误伤即回退）。
-  3. prune 重验补合成夹具自证（隔离台上建假 worktree，脏/净两态）。
+  3. ✅ 已执行（本轮）：prune 重验活体测试——自建 throwaway worktree（detached，干净，
+     快照确认无他窗 worktree），`prune --force` 走完全路径删除之，`worktree list` 归零，
+     exit 0。竞态分支（scan 净→执行脏）因不可确定性触发，未覆盖——方向 fail-safe，
+     代码已复核，如实记录。
   4. pre-scan 层（charset/`.pyc`）等 skill 门首个误报样本再议，不预建。
   5. prompt overlays／站点级规则／daemon scheduled 触发：各等首个真实用例，intake 不过期。
 - **P2（路线图）**：跨卷字节归因（无投影面不做）；MCP 贸易面（等网关落地）；doc 技能 source-available
