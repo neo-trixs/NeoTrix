@@ -23,6 +23,36 @@
 # · 只读，无副作用，不改任何 ref。
 set -uo pipefail
 
+if [ "${1:-}" = "--selftest" ]; then
+  # 新门自证（T3MP3ST every-script 纪律）：隔离仓库（/tmp＋trap）＋基线钉范围。
+  # 活：基线后未声明删除必红且点名提交；死：已声明／无删除必绿。hook×2 门无自证即裸奔。
+  T=$(mktemp -d /tmp/nt-pushdel-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp" >&2; exit 1; }
+  trap 'rm -rf "$T"' EXIT
+  SELF_ABS="$(pwd)/plugins/scripts/check-push-deletions.sh"
+  cd "$T" || exit 1
+  git init -q . && git config user.email t@t && git config user.name t
+  echo a > a.txt && git add . && git commit -qm base
+  A=$(git rev-parse HEAD)
+  echo b > b.txt && git add . && git commit -qm "add b"
+  git rm -q b.txt && git commit -qm "del b without declaration"
+  echo c > c.txt && git add . && git commit -qm "add c"
+  git rm -q c.txt && git commit -qm "del c" -m "DELETION-INTENT: c.txt"
+  P=0; F=0
+  # 活：基线=base ⇒ B 未声明必红
+  out=$(NT_PUSH_DELETIONS_BASE="$A" bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "1" ] && printf '%s' "$out" | grep -q "b.txt"; then P=$((P + 1)); echo "  ✅ 未声明必红且点名"; else F=$((F + 1)); echo "  ❌ 未声明必红且点名(rc=$rc)"; fi
+  # 死：基线移到 B 之后 ⇒ 仅 C（已声明）⇒ 绿
+  B=$(git rev-list --reverse A..HEAD 2>/dev/null | head -1)
+  out2=$(NT_PUSH_DELETIONS_BASE="$B" bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "0" ]; then P=$((P + 1)); echo "  ✅ 已声明范围绿"; else F=$((F + 1)); echo "  ❌ 已声明范围绿(rc=$rc)"; fi
+  # 死2：基线=HEAD ⇒ 空范围 ⇒ PASS（空即无事，不红）
+  out3=$(NT_PUSH_DELETIONS_BASE="$(git rev-parse HEAD)" bash "$SELF_ABS" 2>&1); rc=$?
+  if [ "$rc" = "0" ]; then P=$((P + 1)); echo "  ✅ 空范围绿"; else F=$((F + 1)); echo "  ❌ 空范围绿(rc=$rc)"; fi
+  echo "[push-deletions] selftest: $P 通过 / $F 失败"
+  trap - EXIT; rm -rf "$T"
+  [ "$F" = "0" ] && exit 0 || exit 1
+fi
+
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || {
   echo "[push-deletions] ERROR: 不在 git 仓库内"; exit 2
 }
