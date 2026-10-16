@@ -10,6 +10,7 @@ pub mod coordination;
 pub mod memory;
 pub mod healing;
 pub mod evolution;
+pub mod nt_kb_maintenance;
 /// L1 Facade
 pub mod l1_facade;
 
