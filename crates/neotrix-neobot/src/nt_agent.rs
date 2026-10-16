@@ -3545,6 +3545,52 @@ mod tests {
         }
     }
 
+    /// R2 能力契约化⑤（2026-10-16）：`pdf_ground_text` 入口三态门。
+    ///
+    /// 钉：缺 path → Invalid；越狱路径 → Denied（workspace-jail）；
+    /// 非 .pdf → ok=false 指引（不读文件 —— 后缀检查在 metadata/解析之前，
+    /// 零内容触达）。纯本地；变异：后缀检查后移 ⇒ 非 pdf 走进解析器而红；
+    /// jail 检查删 ⇒ 越狱臂不再 Deny 而红。
+    #[test]
+    fn r2_pdf_entry_refuses_before_reading() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let dir = crate::nt_testutil::temp_dir("r2-pdf-entry");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let config = NeobotConfig {
+            workspace_dir: dir.clone(),
+            ..NeobotConfig::default()
+        };
+        let call = |args: serde_json::Value| ToolCall {
+            name: ToolName::PdfGroundText,
+            args,
+            id: "px".to_owned(),
+        };
+        let err = super::execute_pdf_ground_text(
+            &config,
+            &call(serde_json::json!({})),
+        )
+        .expect_err("缺 path 必拒");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        for p in ["/etc/passwd", "../outside.pdf", "~/x.pdf"] {
+            let err = super::execute_pdf_ground_text(
+                &config,
+                &call(serde_json::json!({"path": p, "query": "q"})),
+            )
+            .expect_err("越狱必拦");
+            assert!(matches!(err, crate::NtBotError::Denied { .. }), "p={p}: {err}");
+        }
+        // 非 pdf：不读内容，直接指引（连文件都不必存在）。
+        let res = super::execute_pdf_ground_text(
+            &config,
+            &call(serde_json::json!({"path": "note.txt", "query": "q"})),
+        )
+        .expect("非 pdf 走指引分支");
+        assert!(!res.ok, "非 pdf 不得 ok");
+        assert!(res.output.contains("不是 .pdf"), "指引文案：{}", res.output);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn computer_act_receipt_lands_in_ledger_with_three_state_semantics() {
         use crate::nt_computer::{parse_computer_call, ComputerBackend as _, NoopBackend};
