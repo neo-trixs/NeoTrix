@@ -49,3 +49,65 @@
   旧单测全过（22 绿），新记录面另起单测（默认零值＋端到端）。
 - 判据：进化步必须同时满足 ① 活生产调用方（R-P79）② 旧行为数值不变
   ③ 新面有独立可证伪测试。三者缺一即退回 DESIGN。
+
+## L7 变异须辨断言方向（force-match vs blinding）
+
+- "去掉守卫必红"只对"应发"断言成立。skill-gate `--when` 的 live 断言
+  （无 when 描述必发 note）用 blinding 变异（WHEN_RE 不可能匹配）反而全发、
+  自证全绿——探针失明。正确变异是 force-match（恒成立 ⇒ 永不发），live 双红、
+  dead 保持绿。先问"我的断言测的是存在还是缺席"，再设计变异。
+- 实证：`check-skill-gate.sh` force-match 变异 `MUTANT_RC=1`（2 FAIL）；
+  blinding 版 `MUTANT_RC=0` 全绿（错探针，已纠正）。
+
+## L8 shell `$var` 紧跟非 ASCII 必 brace（macOS bash 3.2）
+
+- `set -u` 下 `$var` 紧跟全角字符会被解析进变量名而 crash（`_label（` 读成
+  `label（` ⇒ unbound）。绿跑从未走进该分支（拒绝分支只在变异时触发），
+  bug 潜伏——变异探针实锤。修法：紧跟非 ASCII 一律 `${var}`；
+  全仓 `grep -P '\$[A-Za-z_]\w*[^\x00-\x7F]'` 复扫（本轮仅两处）。
+- 实证：one-liner `sh -c 'set -u; _label=x; echo "a $_label（b）"'` 复现；
+  变异（去 symlink 守卫）首跑 crash、brace 化后重跑干净红 10/2。
+
+## L9 自证计数禁子 shell 包 cd
+
+- `ok/no` 计数器在 `( cd …; … )` 子 shell 内自增传不回父 shell ⇒ 全 ✅
+  却 "0 通过 / 0 失败"。自证先证出了自证的错。修法：不用子 shell 包
+  （自证后直接 exit，无需 cd 回），注释注记。
+- 实证：`check-commit-deletions.sh --selftest` 修前 0/0、修后 4/4。
+
+## L10 超时门先分段计时＋"已修 O(n)"须复测＋静默失能最坏
+
+- `check-dead-config-flag` 超时 RC=124（>240s）：连抓三错——strip（0.8s）、
+  difflib（0ms/call）、跨表求和（1.1s）全无辜，真凶是第四 suspect
+  （逐字段全仓正则 ~0.9s/个）。手推≠实证，分段计时是唯一准绳。
+- scan_once 的 O(n) 修是真的，但主循环 O(候选×全仓）原样保留——
+  修了一半的复杂度等于没修。修法：语料一次＋宏倒排，240s→4.2s。
+- 基线路径搬迁后不存在，`load_baseline` 静默返空集 ⇒ 677 条裁决永不生效、
+  门空转报新增。超时至少人人可见；静默失能是"报 PASS 却不可能失败"同族。
+  路径类 Moves 必须 grep 全仓同步硬编码。
+
+## L11 夹具三律：同义＋预置＋保真
+
+- 同义：夹具声明与断言必须同义。truth 自证夹具声明了 `orphan` 又断言它
+  未声明——自证首跑即红，修夹具不是修门。
+- 预置：基线空时门走短路分支，comm 反转类变异测不到。layer 自证基线预置
+  无关条目迫使门走比对分支，重跑干净红。
+- 保真：stripper 夹具必须拷真品。unwrap 自证用 degraded 版（不剥字符串）
+  则 `r#"..."#` 夹具必假红；`cp nt_topology.py` 进隔离仓。
+- 实证：三门自证 3/3＋3/3＋3/3，三变异干净红。
+
+## L12 删除声明整行精确匹配（`grep -qx`）
+
+- 删除门判据是整行精确匹配，尾随注释即失配。本轮首提因
+  `DELETION-INTENT: <path>  # 注释` 被 `.git/hooks/prepare-commit-msg:5`
+  拦，去注释一次过。门有效，判据须知：声明行后无附言。
+- 实证：`a6c4de512` 落账记录。
+
+## L13 认领禁批量＋删文件协议补 rg
+
+- `--update-baseline` 全量扫会把他窗新鲜债一起洗白（本轮 12 条里 10 条
+  他窗）。只认领自己的行（备份＋排序＋diff＋重跑），余红留给主人。
+- `git rm` 后必 `rg <文件名> docs/ sessions/`：历史引用走基线认领
+  （不改字），新引用才改字。本轮删除门漏了这一环，drift 门补上
+  （12→10）。
+- 实证：`6006113c5`（基线 diff 仅 +1 行，重跑 12→10）。
