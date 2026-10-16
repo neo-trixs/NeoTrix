@@ -1,0 +1,89 @@
+# neocode 完整成熟度审计（2026-10-16）
+
+> 方法：source-comparison 对比矩阵＋全仓 grep 实证（无截断）。
+> 数字均为快照：`rules 413 lib`（今测）、`tui_app 34`（今测，含 doom＋双 mouse）、
+> `bin 49`／`dialogue 34`／`crystal 28`／`skill_loader 33`（2026-10-16 台账值）。
+> 评分 1–5：1 缺位／2 展示级／3 可用（有缺口）／4 强／5 对标领先。
+
+## 0. 核心结论（一句话）
+
+**neocode 综合 3.0／5：门控与路由层强，执行面多处 display-only。**
+主导缺陷模式只有一条：**判对了、显示了、没执行**（backend 判对但零发射、
+requirements 照显不强制、keymap 照显未进输入环、doom 只观测不中断）。
+补齐顺序即本报告 P0→P3；P0 两项关闭后可达 3.8。
+
+## 1. 七维评分卡
+
+| # | 维度 | 分 | 证据（现状） | 最大缺口 |
+|---|---|---|---|---|
+| D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋CX-X2 双旗＋doom 观测＋permission 展示矩阵（三处站点 D10 已裁非冗余） | Ask→TUI 浮层未接（非交互直接按拒）；模型评审员／熔断／预算帽 roadmap 无消费者 |
+| D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；neobot 侧 `/checkpoint`＋`/resume` 已关 | TUI 状态无落盘（C1 路线图 P1）；`--max-rounds` 被后端忽略（有 note 但未解决）；崩溃终态记录无 |
+| D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门；L13 补全排序；keymap 照显 | 证据门未进真输入环（W3-B11 首任务）；L9 完整 vim 待专用窗；Keymap→TUI 零消费；L10 需 E10 provider |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输已按 spec 修到机证；文本回退卡；TTY 矩阵机器可证全关 | 零发射路径（`nt_kitty_transmit_png` 生产 0 调用）；Sixel 无编码器；F7/F8 诚实占位（非渲染） |
+| D5 | 可观测与用量 | 3 | ctx/TPS 计量头＋`observe_chunk` 全链；`ApprovalAuditEntry` 审计行；doom streak 可读 | 用量字段缺（dscode M3：决策数/token/耗时）；无轮级 ledger；`--json` 纯净已验是亮点 |
+| D6 | 配置与托管 | 2 | `config_schema`＋漂移门；`managed_hooks_only` 照显；`TERM=xterm-kitty` 敢直断其余走 query（保守律对） | **hooks 执行引擎缺席**（W3-B10 deferred）：requirements  enforcement、B7、B6 之后全被它卡成展示级 —— 最弱环 |
+| D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
+
+## 2. 对标矩阵（吸收项目 × 能力）
+
+| 能力 | dscode 995★ | dsh-TUI 4.3k★ | OpenCode 213k★ | CC/Codex 系 | Pi 731★ | neocode 现状 | 差 |
+|---|---|---|---|---|---|---|---|
+| 逐调用审批 | 模型评审员 per-call allow | — | ask once/always/reject | plan 模式＋TTL | auto approval | allowlist＋`--auto`＋D9 note | 无模型审（trade 已记，不判劣） |
+| 熔断 | 3 连拒取消 run | — | — | — | — | 只记总量，无连击 | **P0-3** |
+| 用量账本 | `/review-usage` 决策/token/耗时 | — | 成本表方法论 | — | — | 审计行无用量字段；但 meter 有 TPS/chunk 可喂 | **P0-3（可喂，不造零读点）** |
+| 预算帽 | 20＋100／轮转人工 | token 机＋预算 I2/I5 | MCP 1MiB 拒派发 | — | — | 规则有预算表，drive 轮出口未接 | **P0-3（打包）** |
+| 会话锁 | 读不取写锁＋0600 sidecar | — | — | 计时器重置 issue | 任消息分支 | `held_by_other`＋`enterable` 已认领 | ✅ 持平 |
+| 凭据拦截 | 像凭据转人工 | — | 后果动词表 | — | — | `redact_assigned_secrets`＋Deny 已认领 | ✅ 持平 |
+| 输入证据门 | — | 6 分支认领律 | — | — | — | 纯部绿，未进 TUI 真环 | **P1-2 首任务** |
+| 确定性导入 | — | UUIDv5＋`\u{1f}` | — | — | — | migrate 规划＋幂等绿；执行段待真 existing | P1（B5 系） |
+| 计量头 | — | ctx 条＋TPS 1/8 块 | — | — | — | ctx/TPS＋合并绘制＋火花线 | ✅ 持平偏强 |
+| headless | `npm run doctor` | — | `-p`/print＋CI 语义 | — | print 模式 | `exec --json` stdout 0 字节已验 | ✅ 持平 |
+| ask 非交互 | 失败转人工 | — | ask→deny 消费者形态 | — | — | exec 非交互按拒（CX-X2） | ✅ 持平 |
+| 图形传输 | — | 预算＋回退律 | — | — | — | 选路＋回退＋Kitty 传输机证；零发射 | **P1-3** |
+| 终端分级 | — | — | — | — | — | ratatui-image 14 端矩阵＋T0 分级＋保守 query 律 | ✅ 对标领先 |
+| 流式呈现 | — | — | 流式＋中断 | turning 中断 | — | Chunk＋合并绘制＋steer/打断＋held | ✅ 持平 |
+| 检查点恢复 | — | — | — | checkpoint Lunar 模式 | worktree 侧栏 | neobot L5 已关；TUI 未落盘 | **P1-1** |
+| 完成定义 | auditor 背书才 done | — | 意图 review | — | — | doom 只观测；done 无背书门 | P2（doom 促触发） |
+| 服务形态 | 常驻 | 插件主机 | daemon＋API | — | loopback 默认 | 文件即真源；无 daemon（未决策） | 记账（架构决策先行） |
+| 跨端动作层 | — | 禁止复制宿主服务 | 共享动作层 Tier4 | — | — | TUI 命令 vs agent 工具两套（已记 Tier4） | 不做（已裁） |
+
+## 3. 缺陷总表（按优先级，验收标准＋量级）
+
+### P0（结构项，不做则 D6/D1 永远展示级）
+
+| ID | 缺陷 | 对标 | 验收 | 量级 |
+|---|---|---|---|---|
+| P0-1 | hooks 执行引擎缺席（W3-B10／B10）：derive/HTTP/MCP 执行面无运行时；`managed_hooks_only` 照显不强制 | OpenCode service 轨（daemon 未定同理记账）；CC-H3 运行表已有超时律可复用 | `requirements.toml` 置 `allow_managed_hooks_only` 后，非托管 hook 被拒＋原因行；单测：托管放行／非托管拒／坏文件 fail-closed；变异：摘执行调用红 | Tier3（运行时，需设计窗；先出 DESIGN 再码） |
+| P0-2 | Ask→TUI 浮层未接（D10 TTL 宿主）：交互式 TUI 里 Ask 同样按拒，与 W3-B9 的 `approved` 记忆断裂 | dscode M1 转人工位（我方对应位是 TUI 浮层）；OpenCode ask 三态 | TUI 中 Ask 弹浮层，allow_once 记 `approved`，TTL 过期重问；单测：浮层 allow→放行／deny→拒／过期→重问；变异：断浮层调用红 | Tier2（D10 三站点已定点，UI 接线） |
+| P0-3 | 熔断＋预算＋用量三件套未接（dscode M2/M3/M6，打包同一 drive 轮出口） | dscode auto-review Model and cost 章 | 连 3 deny 取消本轮 run＋原因行；每轮评审计数超 20 转人工；审计行含决策数/token/耗时（**从 `NtMeterState` 现成数据喂，不造零读点**）；变异：计数器摘除红 | Tier2（需 drive 改动窗；M3 字段今可加，M2/M6 与 drive 窗同批） |
+
+### P1（功能闭环，本季度）
+
+| ID | 缺陷 | 验收 | 量级 |
+|---|---|---|---|
+| P1-1 | TUI 状态无落盘（C1 neocode 侧）：`NtTuiApp` 实录＋需求＋定点落盘＋`/resume` | LongHorizon 每轮独立账＋resume；neobot L5 `/checkpoint` 同构（derives＋REPLACE＋路径注入＋help 棘轮） | Tier2（抄 L5 范式） |
+| P1-2 | W3-B11 输入簇：证据门进真输入环（首任务）＋Keymap→TUI 接线＋L9 vim 完整机（专用窗） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
+| P1-3 | Kitty 零发射：`nt_kitty_transmit_png` 生产 0 调用 | 最小闭环二选一：① TUI 预览卡渲染器（backend=Kitty 发射，否则回退卡——回退卡已存在）；② `neocode img show <png>`（读字节→backend 路由→发射／回退，二者单测＋真机各一）。有消费者才算关，R-P79 | Tier2（①需 I6 预览窗联动；②独立可先行） |
+| P1-4 | `--max-rounds` 被后端忽略（有 note 但语义悬空） | 二选一并落文：透传后端支持值，或删旗（删旗需 D11 schema 同步＋漂移门）；不留第三状态 | Tier1 |
+| P1-5 | migrate 执行段（B5 系）：`existing` 传空＋源侧内容枚举未接 | dsh-TUI 确定性律端到端：重导入跳过已存在（UUIDv5 审计）；单测＋一次真仓演练 | Tier2 |
+
+### P2（补强，按需）
+
+- E10 provider 抽象 → L10 picker tabs/effort（联动，不单做）。
+- F7/F8 真渲染（mermaid/latex 需 I6 TUI 预览窗；占位已诚实，不谎画）。
+- Sixel 编码器（仅当 Foot/mlterm 真用户出现；选路已预留位）。
+- doom 促触发（观测→中断提示端到端，mock engine；W3-B3 原验收）。
+- plan 输出例外口（OpenCode Tier-2 票：跨 neobot gate＋can_act，需设计写位）。
+- T1-2 流式撕裂／T1-3 Esc／T1-4 分栏／T1-5／T4-2：真机五格（LLM＋物理终端到位即关）。
+
+### 明确不做（已裁决，不重议）
+
+daemon/服务（架构未决策）／web 面板（W5 已裁）／图表渲染器＋共享动作层（Tier4）／
+模型评审员 LLM 环（allowlist trade 已记）／bash 默认问翻转（用户拍板项，串联 Ask 已关一半）／
+Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃圾）。
+
+## 4. 方法论记账（本审计自证）
+
+- 否定断言（T2-2 无剪贴板路径、零发射、零调用方）均用无截断枚举，R-GRAN 合规。
+- 数字皆快照＋日期；干净检出可复跑（`cargo test -p nt-neocode-rules --lib` 今测 413）。
+- 引用外部量化（dscode 995★／dsh 4.3k★／OpenCode 213k★／Pi 731★／kitty spec／terminfo 二分）只用其机制与分类，不用其性能数字（PROSE-ONLY 纪律）。
