@@ -136,7 +136,7 @@ pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_CO
 
 // ── 政策簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_permission::{
-    can_act, evaluate, evaluate_slices, gate_exec, gate_write, needs_approval, path_in_allowed_roots,
+    can_act, evaluate, evaluate_slices, gate_exec, gate_run, gate_write, needs_approval, path_in_allowed_roots,
     path_in_workspace, preset_for, Approval, ApprovalPolicy, AskScope, Decision, ExecRefusal,
     Filesystem, Policy, Preset, Risk, Sandbox, ToolCall,
 };

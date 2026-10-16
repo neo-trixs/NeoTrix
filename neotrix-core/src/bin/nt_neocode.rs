@@ -53,7 +53,7 @@ use nt_neocode_rules::{
     TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
 use nt_neocode_rules::{
-    apply_keymap, apply_preset, can_act, gate_exec, load_config, preset_for, save_config,
+    apply_keymap, apply_preset, can_act, gate_exec, gate_run, load_config, preset_for, save_config,
     ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
 };
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
@@ -363,7 +363,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             resume,
             output_format,
             bare,
-        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), &output_format, bare),
+        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), &output_format, bare, &load_rules_config(), load_effective_preset().0),
         Commands::MigrateList { agent, from } => {
             let kind = parse_agent(&agent)?;
             cmd_migrate_list(kind, from.as_deref())
@@ -582,6 +582,8 @@ fn cmd_run(
     resume: Option<&str>,
     output_format: &str,
     bare: bool,
+    rules_cfg: &NeocodeConfigFile,
+    eff_preset: Option<Preset>,
 ) -> Result<ExitCode> {
     if goal.trim().is_empty() {
         return Err(anyhow!("目标不能为空"));
@@ -592,6 +594,9 @@ fn cmd_run(
             "未知输出格式 {output_format:?}；可用：text / json"
         ));
     }
+    // W3-B14：run 门（与 exec 同合成序：预设地基→规则覆盖；spawn 前拦）。
+    // run 委派整轮会话（含写）⇒ Plan 下拒；默认 Standard/无规则照常放行。
+    run_gate_check(rules_cfg, eff_preset, backend)?;
 
     let use_tui = if line {
         false
@@ -836,6 +841,28 @@ fn exec_gate_check(
         ),
         ExecRefusal::BlockedByPreset => anyhow!(
             "当前预设 {} 禁止执行（Plan 只读）：切回 standard 或显式放行旗",
+            preset.key()
+        ),
+    })?;
+    Ok(preset)
+}
+
+/// W3-B14：run 门装配（与 `exec_gate_check` 同构；run 无双轴旗，preset 只取 cfg）。
+fn run_gate_check(
+    cfg: &NeocodeConfigFile,
+    cfg_preset: Option<Preset>,
+    backend: &str,
+) -> Result<Preset> {
+    let preset = resolve_exec_preset(None, None, cfg_preset)?;
+    nt_neocode_rules::gate_run(cfg, preset, backend).map_err(|r| match r {
+        ExecRefusal::DeniedByRule => anyhow!(
+            "run 被规则拒绝（tool=Run）：检查 neocode.toml [rules] deny 表"
+        ),
+        ExecRefusal::NeedsApproval => anyhow!(
+            "run 需要审批：非交互按拒绝处理（CX-X2）；删改 [rules] ask 表或改用可交互 run"
+        ),
+        ExecRefusal::BlockedByPreset => anyhow!(
+            "当前预设 {} 禁止整轮运行（Plan 只读）：切回 standard",
             preset.key()
         ),
     })?;
@@ -2771,6 +2798,30 @@ mod tests {
         let cfg = gate_cfg(&[], &[], &["Exec(*)"]);
         assert_eq!(
             exec_gate_check(&cfg, None, None, None, "ntcode").expect("ok"),
+            Preset::Standard
+        );
+    }
+
+    #[test]
+    fn run_gate_check_refuses_before_spawn() {
+        // ★ B14 接线证明：Plan＋allow 下 run 在 spawn 前被拒（删门调用即红）。
+        let cfg = gate_cfg(&[], &[], &["Run(*)"]);
+        let err = run_gate_check(&cfg, Some(Preset::Plan), "auto").unwrap_err();
+        assert!(err.to_string().contains("Plan"), "{err:?}");
+        // 规则 deny 行（tool=Run）即拒
+        let cfg = gate_cfg(&["Run(*)"], &[], &[]);
+        let err = run_gate_check(&cfg, None, "auto").unwrap_err();
+        assert!(err.to_string().contains("规则拒绝"), "{err:?}");
+        // Exec 行不管 run（不串味）
+        let cfg = gate_cfg(&["Exec(*)"], &[], &[]);
+        assert_eq!(
+            run_gate_check(&cfg, None, "auto").expect("ok"),
+            Preset::Standard
+        );
+        // 默认放行（无预设无规则 ⇒ Standard）
+        let cfg = gate_cfg(&[], &[], &[]);
+        assert_eq!(
+            run_gate_check(&cfg, None, "auto").expect("ok"),
             Preset::Standard
         );
     }

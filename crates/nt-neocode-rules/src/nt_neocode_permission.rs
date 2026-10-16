@@ -465,6 +465,27 @@ pub fn gate_exec(
     }
 }
 
+/// run 门判定（W3-B14：与 `gate_exec` 同合成序，tool 名换 `Run`）。
+///
+/// run 委派整轮 agent 会话（含写操作）⇒ 地基同为 `Risk::Execute`。
+/// 规则表按 tool 名匹配：`[rules]` 里写给 `Exec` 的行**不**管 `run`
+///（两工具名不同，各管各的 —— 调用方写规则时按名写，不串味）。
+pub fn gate_run(
+    cfg: &crate::nt_neocode_config::NeocodeConfigFile,
+    preset: Preset,
+    backend: &str,
+) -> Result<(), ExecRefusal> {
+    if !can_act(Risk::Execute, preset) {
+        return Err(ExecRefusal::BlockedByPreset);
+    }
+    let call = ToolCall { tool: "Run", spec: backend };
+    match crate::nt_neocode_config::evaluate_file(cfg, &call) {
+        Some(Decision::Deny) => Err(ExecRefusal::DeniedByRule),
+        Some(Decision::Ask(_)) => Err(ExecRefusal::NeedsApproval),
+        _ => Ok(()),
+    }
+}
+
 // ============================================================================
 // 测试
 // ============================================================================
@@ -836,8 +857,43 @@ mod tests {
             "显式规则 Ask 在 exec 按拒（CX-X2）；基线 approval-Ask 不走这里"
         );
         let cfg = cfg_with(&[], &[], &["Exec(*)"]);
-        assert_eq!(gate_exec(&cfg, Preset::Standard, "ntcode"), Ok(()));
+        assert_eq!(gate_exec(&cfg, Preset::FullAccess, "ntcode"), Ok(()));
         let cfg = cfg_with(&[], &[], &[]);
         assert_eq!(gate_exec(&cfg, Preset::FullAccess, "ntcode"), Ok(()));
+    }
+
+    #[test]
+    fn gate_run_preset_floor_first() {
+        // ★ 地基先行：Plan＋allow 仍拒（与 gate_exec 同律；变异探针：调序即红）
+        let cfg = cfg_with(&[], &[], &["Run(*)"]);
+        assert_eq!(
+            gate_run(&cfg, Preset::Plan, "auto"),
+            Err(ExecRefusal::BlockedByPreset)
+        );
+        // 地基＋规则双拒 ⇒ 地基（顺序锁；调序则报 DeniedByRule，即红）
+        let cfg = cfg_with(&["Run(*)"], &[], &["Run(*)"]);
+        assert_eq!(
+            gate_run(&cfg, Preset::Plan, "auto"),
+            Err(ExecRefusal::BlockedByPreset)
+        );
+    }
+
+    #[test]
+    fn gate_run_rules_cover() {
+        // Exec 行不管 run（tool 名不同，各管各的，不串味）
+        let cfg = cfg_with(&["Exec(*)"], &[], &[]);
+        assert_eq!(gate_run(&cfg, Preset::Standard, "auto"), Ok(()));
+        let cfg = cfg_with(&["Run(*)"], &[], &[]);
+        assert_eq!(
+            gate_run(&cfg, Preset::Standard, "auto"),
+            Err(ExecRefusal::DeniedByRule)
+        );
+        let cfg = cfg_with(&[], &["Run(*)"], &[]);
+        assert_eq!(
+            gate_run(&cfg, Preset::Standard, "auto"),
+            Err(ExecRefusal::NeedsApproval)
+        );
+        let cfg = cfg_with(&[], &[], &[]);
+        assert_eq!(gate_run(&cfg, Preset::Standard, "auto"), Ok(()));
     }
 }
