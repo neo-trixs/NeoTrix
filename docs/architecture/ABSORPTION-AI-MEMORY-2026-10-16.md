@@ -23,7 +23,7 @@
 
 | Pattern（出处） | NeoTrix 映射 | 判定 |
 |---|---|---|
-| 使用减速衰减（`σ·log(1+access)`＋节流＋全读路径加固） | `decay_forgetting/curves.rs:9-31`（纯时间 Ebbinghaus/指数，无 access 项；`access_count` 仅 SQL 回退排序） | **最高价值 intake** · 未接线（激活条件＝先做校准实验，而非加第 5 信号；T1-3 纪律。注意与 ScaleMAS 案区分：彼为结构引用权重≈关系信号已覆盖，此为行为使用信号确未覆盖） |
+| 使用减速衰减（`σ·log(1+access)`＋节流＋全读路径加固） | `pruner.rs:32-40`（`log2(1+n)` 延 half-life，活消费）＋`curves.rs:9-31` 纯时间曲线 | **强确认＋收敛补强** · 本窗已加 `MAX_BOOSTED_ACCESS=255` 计数钳（mem0 生产证据；旧 10 以下用例零行为变化） |
 | belief 默认 ranking-inert（0.0＋R2 门） | `SmartVectorScorer` 已调 4 信号融合（`nt_scoring.rs:295`） | 强确认 · 零动作（未校准项不进融合器——我方纪律与之同构） |
 | markdown 真源＋派生索引可重建 | KB SQLite（单向；无“从 md 重建”故事）＋sessions/handoff-*.md（人写交接） | ledger-intake（KB 导出/重建故事；触发＝耐久审计需要时） |
 | claim-once typed 交接＋旧 baton 过期 | sessions 交接约定（文档级 `[ref#N]`＋归属纪律，无类型化认领） | ledger-intake（触发＝多 agent 回合出现生产者时；共享树归属污染是弱信号，非立案依据） |
@@ -35,5 +35,8 @@
 
 ## §2 接线
 
-无（8 确认＋3 intake；唯一高价值项 access-reinforcement 经判定需校准先行，
-故意不接线——接线在此等于稀释已调权重）。
+- `nt_llama` 无关；本窗：`skill_registry.rs` D1 弃权门（t01 落地）＋
+  `pruner.rs` 计数钳（t02 收敛）。
+- 纠正记录：初版 §1 曾写“curves 无 access 项”——实为只读了 `curves.rs` 未读
+  调用方 `pruner.rs`（R-GRAN-1 读函数体≠读调用点，再犯一次），特此书面纠正，
+  不删原判。剩余 access 方向（全读路径加固/节流）仍为 intake，待生产者。

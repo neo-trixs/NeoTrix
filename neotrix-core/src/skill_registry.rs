@@ -103,6 +103,31 @@ pub struct ExecutionContext {
     pub available_tools: Vec<String>,
 }
 
+/// D1 弱匹配弃权门（JEV7 intake 落地）。
+///
+/// 分制 grounding（`nt_route_features::score_by_features`）：动词命中 +30，
+/// 域命中 +20。40 以下 = 单特征命中而已，绑定即“错名”风险。
+///
+/// - 最高分 < `ROUTE_MIN_SCORE`（40.0）→ 弃权；
+/// - 最高分 < 60 且 首尾分差 < `ROUTE_MIN_MARGIN`（20.0）→ 同档硬币 → 弃权。
+/// 弃权 ≠ 静默：下层（触发→Agent→DirectLlm）继续，只是不把弱 skill 绑上
+///（fail-open：错名贵过无名）。
+///
+/// 外部依据：modiqo use_skill/bypass/ambiguous 三态；router.py gate .30 /
+/// fits .40 / margin .15（50 样本 tfl 实测）；hussi9 置信 <0.8 沉默。
+/// 阈值入码：改数必附重跑证据（本函数单测即证据位）。
+pub fn route_d1_admit(top_score: f64, second_score: f64) -> bool {
+    const ROUTE_MIN_SCORE: f64 = 40.0;
+    const ROUTE_STRONG_SCORE: f64 = 60.0;
+    const ROUTE_MIN_MARGIN: f64 = 20.0;
+    if top_score < ROUTE_MIN_SCORE {
+        return false;
+    }
+    if top_score < ROUTE_STRONG_SCORE && top_score - second_score < ROUTE_MIN_MARGIN {
+        return false;
+    }
+    true
+}
 /// 三层路由（活路径版）：Layer-3 Skill 触发 → Layer-2 Agent 能力 → DirectLlm。
 /// Layer-1 静态兜底暂由 orchestrator 侧处理（静态表在死目录，待模块归属裁决）。
 /// D1 深特征预遍：特征非空时先按特征匹配排序取首（替代整句 contains），
@@ -136,7 +161,19 @@ pub fn route_entity_aware(
             b.0.partial_cmp(&a.0)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        if let Some((_, skill)) = scored.into_iter().next() {
+        // D1 弃权门：弱匹配不绑 skill（下层继续）。首尾分差取排序后前二。
+        let mut picked: Option<ResolvedSkill> = None;
+        if scored.len() >= 2 {
+            let (top, second) = (scored[0].0, scored[1].0);
+            if route_d1_admit(top, second) {
+                picked = scored.into_iter().next().map(|(_, s)| s);
+            }
+        } else if let Some((top, _)) = scored.first() {
+            if route_d1_admit(*top, 0.0) {
+                picked = scored.into_iter().next().map(|(_, s)| s);
+            }
+        }
+        if let Some(skill) = picked {
             let mut wanted = skill.tags.clone();
             wanted.push(skill.name.clone());
             wanted.extend(feats.domains.clone());
@@ -177,6 +214,19 @@ pub fn route_entity_aware(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_route_d1_admit_gate() {
+        // 单特征命中（20/30）→ 弃权；双特征（≥40）→ 过；同档硬币 → 弃权。
+        assert!(!route_d1_admit(20.0, 0.0));
+        assert!(!route_d1_admit(30.0, 0.0));
+        assert!(route_d1_admit(40.0, 0.0));
+        assert!(route_d1_admit(50.0, 20.0));
+        assert!(!route_d1_admit(50.0, 40.0), "分差 10 < 20 且 top < 60：硬币");
+        assert!(route_d1_admit(60.0, 40.0), "分差恰 20：放行");
+        assert!(route_d1_admit(80.0, 70.0), "top ≥ 60 确定：放行");
+        assert!(!route_d1_admit(0.0, 0.0));
+    }
 
     #[test]
     fn test_match_trigger_empty() {

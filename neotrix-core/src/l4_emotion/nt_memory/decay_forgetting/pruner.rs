@@ -25,13 +25,19 @@ impl Default for DecayPruneConfig {
     }
 }
 
+/// 单条目 access 计数上限（mem0-lifecycle 生产证据：防无界整数增长；
+/// 255 次使用后 86 天无访问照样过期，不朽条目不允许）。
+pub const MAX_BOOSTED_ACCESS: u32 = 255;
+
 /// Compute retention for an entry given its age and access count.
 ///
 /// Access count boosts retention: each access resets part of the decay.
-/// The effective half-life is extended by `log2(1 + access_count)` hours.
+/// The effective half-life is extended by `log2(1 + access_count)` hours
+/// （计数钳在 [`MAX_BOOSTED_ACCESS`]，超限不再加权）。
 pub fn compute_retention(age_hours: f64, access_count: u32, config: &DecayPruneConfig) -> f64 {
-    let boost = if access_count > 0 {
-        (1.0 + access_count as f64).log2()
+    let capped = access_count.min(MAX_BOOSTED_ACCESS);
+    let boost = if capped > 0 {
+        (1.0 + capped as f64).log2()
     } else {
         0.0
     };
@@ -204,6 +210,18 @@ mod tests {
         let r_no_access = compute_retention(48.0, 0, &config);
         let r_many_access = compute_retention(48.0, 10, &config);
         assert!(r_many_access > r_no_access);
+    }
+
+    #[test]
+    fn access_count_capped_at_255() {
+        let config = DecayPruneConfig {
+            half_life_hours: 24.0,
+            min_retention: 0.0,
+        };
+        let r_cap = compute_retention(48.0, 255, &config);
+        let r_huge = compute_retention(48.0, 1_000_000, &config);
+        assert!((r_cap - r_huge).abs() < 1e-12, "超限计数不再加权");
+        assert!(compute_retention(48.0, 254, &config) < r_cap);
     }
 
     #[test]
