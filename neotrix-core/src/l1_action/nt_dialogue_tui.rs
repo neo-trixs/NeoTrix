@@ -102,6 +102,26 @@ pub struct NtTuiState {
     pub vim: Option<VimBuffer>,
 }
 
+impl NtTuiState {
+    /// 检查点文件名后缀（P1-1a：调用方拼会话目录＋本后缀；读老文件靠 `#[serde(default)]` 前向兼容）。
+    pub const CHECKPOINT_SUFFIX: &str = ".tui-checkpoint.json";
+
+    /// 落检查点（JSON pretty；`/` 触发点与恢复命令归 W3-B11 输入环，本函数只管字节）。
+    pub fn save_checkpoint(&self, path: &std::path::Path) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| format!("检查点序列化失败：{e}"))?;
+        std::fs::write(path, json).map_err(|e| format!("检查点落盘失败：{e}"))?;
+        Ok(())
+    }
+
+    /// 读检查点（缺文件／坏 JSON 即 Err，不 panic；vim 态恢复为关）。
+    pub fn load_checkpoint(path: &std::path::Path) -> Result<Self, String> {
+        let raw =
+            std::fs::read_to_string(path).map_err(|e| format!("检查点读取失败：{e}"))?;
+        serde_json::from_str(&raw).map_err(|e| format!("检查点解析失败：{e}"))
+    }
+}
+
 /// 模型选择器状态（opencode F2 式模糊单）。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtPicker {
@@ -1496,6 +1516,59 @@ mod tests {
         // 空 approved ⇒ 全量
         let all = filter_approved(&[d1, d2], &HashSet::new());
         assert_eq!(all.len(), 2);
+    }
+
+    // ── P1-1a：检查点存取 ─────────────────────────────────────────────
+
+    fn ckpt_path(tag: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "nt_tui_ckpt_{}_{tag}.json",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn checkpoint_round_trip_preserves_state() {
+        // ★ P1-1a 接线证明：存→读恒等（删任一字段持久化即红；vim 恢复为关）。
+        let mut s = state();
+        s.history = vec!["h1".to_string()];
+        s.collected = vec!["c1".to_string()];
+        s.transcript = vec!["t1".to_string()];
+        s.scroll = 7;
+        s.held = vec!["held-1".to_string()];
+        s.keymap_line = "keys".to_string();
+        let p = ckpt_path("roundtrip");
+        s.save_checkpoint(&p).expect("save");
+        let back = NtTuiState::load_checkpoint(&p).expect("load");
+        assert_eq!(back.goal, s.goal);
+        assert_eq!(back.history, vec!["h1".to_string()]);
+        assert_eq!(back.collected, vec!["c1".to_string()]);
+        assert_eq!(back.transcript, vec!["t1".to_string()]);
+        assert_eq!(back.scroll, 7);
+        assert_eq!(back.held, vec!["held-1".to_string()]);
+        assert_eq!(back.keymap_line, "keys");
+        assert!(back.vim.is_none(), "vim 态不持久化");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn checkpoint_missing_file_is_err_not_panic() {
+        // ★ 缺文件即 Err（本函数永不 panic；调用方按失败提示）。
+        let p = ckpt_path("missing");
+        let _ = std::fs::remove_file(&p);
+        assert!(NtTuiState::load_checkpoint(&p).is_err());
+    }
+
+    #[test]
+    fn checkpoint_old_file_without_new_keys_still_loads() {
+        // ★ 前向兼容：老检查点无 held/keymap_line/turn_running 键仍可读（serde default）。
+        let p = ckpt_path("oldkeys");
+        std::fs::write(&p, r#"{"goal":"G","fused_line":"","transcript":[],"demands":[],"pool_line":"","round_no":1,"input":"","cursor":0,"scroll":0,"history":[],"hist_idx":null,"stash":null,"show_sidebar":false,"show_details":false,"show_help":false,"picker":null,"pool_models":[],"collected":[]}"#)
+            .expect("fixture");
+        let back = NtTuiState::load_checkpoint(&p).expect("old keys load");
+        assert_eq!(back.goal, "G");
+        assert!(back.held.is_empty() && back.keymap_line.is_empty() && !back.turn_running);
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]
