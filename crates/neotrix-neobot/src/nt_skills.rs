@@ -169,6 +169,18 @@ pub fn skills_context_line(skills: &[Skill]) -> Option<String> {
     Some(format!("可用技能（仅指令参考，不扩展能力）：{}", names.join("；")))
 }
 
+/// 配置数据目录的技能行（引擎装配用；一行调用。`memory_for_config` 同构）。
+/// 空（无技能）⇒ None，调用方不拼接。细则取用途径写进行内：模型读不到
+/// data_dir（workspace jail），只能经 bash `neobot skill show <名>` 按需取 ——
+/// 这是 jail 决定的，不是文案选择。
+pub fn skills_for_config(cfg: &crate::nt_config::NeobotConfig) -> Option<String> {
+    let (skills, _) = scan_skills(&cfg.data_dir);
+    let line = skills_context_line(&skills)?;
+    Some(format!(
+        "{line}。细则用 bash 跑 `neobot skill show <名>` 取，不要臆造用法。"
+    ))
+}
+
 fn dir_lossy(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -262,5 +274,33 @@ mod tests {
         assert!(skills.is_empty() && skipped == 0);
         assert!(skills_context_line(&skills).is_none());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// skills_for_config：空即 None；有包即索引行（含名 + 描述 + 按需取用途径）。
+    #[test]
+    fn skills_for_config_empty_none_and_index() {
+        use super::skills_for_config;
+        let mkcfg = |data_dir: std::path::PathBuf| crate::nt_config::NeobotConfig {
+            dsh_api_url: String::new(),
+            data_dir: data_dir.clone(),
+            workspace_dir: data_dir.join("workspace"),
+            policy_mode: crate::nt_config::PolicyMode::Enforce,
+            human_has_control: false,
+            max_steps: 4,
+            engine: crate::nt_config::EngineKind::Echo,
+            computer_allow: Vec::new(),
+            computer_hosts: Vec::new(),
+            extra_deny: Vec::new(),
+            write_budget: crate::nt_config::default_write_budget(),
+        };
+        let empty = tmp_root("cfg-empty");
+        assert!(skills_for_config(&mkcfg(empty.clone())).is_none(), "无技能不拼接");
+        let data = tmp_root("cfg-full");
+        write_pkg(&data.join("skills"), "alpha", "# alpha\n\nDoes A.\n");
+        let line = skills_for_config(&mkcfg(data.clone())).expect("有包即行");
+        assert!(line.contains("alpha") && line.contains("Does A."), "名+描述：{line}");
+        assert!(line.contains("neobot skill show"), "按需取用途径：{line}");
+        let _ = std::fs::remove_dir_all(&empty);
+        let _ = std::fs::remove_dir_all(&data);
     }
 }

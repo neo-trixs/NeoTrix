@@ -1383,7 +1383,11 @@ fn resolve_engine(
             model: http.model,
         };
         let memory = neotrix_neobot::nt_memory::memory_for_config(&cfg);
-        Ok(Box::new(HttpEngine::from_env()?.with_memory_context(memory)))
+        Ok(Box::new(
+            HttpEngine::from_env()?
+                .with_memory_context(memory)
+                .with_skills_context(neotrix_neobot::nt_skills::skills_for_config(&cfg)),
+        ))
     } else if trimmed.is_empty() || trimmed == "echo" {
         Ok(Box::new(LocalEchoEngine))
     } else if trimmed == "opencode" {
@@ -1606,7 +1610,11 @@ fn resolve_run_engine(
             if let Some(http) = neotrix_neobot::core_engine(store)? {
                 let memory = neotrix_neobot::nt_memory::memory_for_config(cfg);
                 eprintln!("neobot: soul online, routing via crystal core");
-                Box::new(http.with_memory_context(memory))
+                Box::new(
+                    http.with_memory_context(memory).with_skills_context(
+                        neotrix_neobot::nt_skills::skills_for_config(cfg),
+                    ),
+                )
             } else if let Ok(Some(pair)) = store.get_core_pair() {
                 if pair.via == "cli" {
                     match OpencodeEngine::new(&pair.model) {

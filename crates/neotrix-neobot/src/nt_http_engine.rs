@@ -95,6 +95,9 @@ pub struct HttpEngine {
     offer_computer: bool,
     /// 跨会话个人记忆（`MEMORY.md` 全文；None/空则不注入）。
     memory_context: Option<String>,
+    /// 可用技能索引（`nt_skills::skills_for_config`；None/空则不注入；
+    /// OpenUI 库→提示熔炼：注册表有什么，提示就说什么）。
+    skills_context: Option<String>,
     /// 本引擎取 key 的环境变量名（落账本口径；永不存 key 值）。
     key_env_name: String,
 }
@@ -107,6 +110,7 @@ impl std::fmt::Debug for HttpEngine {
             .field("model", &self.config.model)
             .field("offer_computer", &self.offer_computer)
             .field("memory_context", &self.memory_context.as_ref().map(|_| "[set]"))
+            .field("skills_context", &self.skills_context.as_ref().map(|_| "[set]"))
             .field("api_key", &"[redacted]")
             .finish()
     }
@@ -120,6 +124,7 @@ impl HttpEngine {
             api_key,
             offer_computer: false,
             memory_context: None,
+            skills_context: None,
             key_env_name: String::new(),
         })
     }
@@ -133,6 +138,12 @@ impl HttpEngine {
     /// 注入跨会话记忆（`MEMORY.md` 全文；调用方从配置数据目录读）。
     pub fn with_memory_context(mut self, memory: Option<String>) -> Self {
         self.memory_context = memory.filter(|m| !m.trim().is_empty());
+        self
+    }
+
+    /// 注入可用技能索引（`nt_skills::skills_for_config`；调用方从配置数据目录读）。
+    pub fn with_skills_context(mut self, skills: Option<String>) -> Self {
+        self.skills_context = skills.filter(|m| !m.trim().is_empty());
         self
     }
 
@@ -152,6 +163,7 @@ impl HttpEngine {
             api_key,
             offer_computer: offer,
             memory_context: None,
+            skills_context: None,
             key_env_name: String::new(),
         })
     }
@@ -172,6 +184,7 @@ impl HttpEngine {
             api_key: api_key.to_owned(),
             offer_computer: false,
             memory_context: None,
+            skills_context: None,
             key_env_name: String::new(),
         }
     }
@@ -234,6 +247,12 @@ impl HttpEngine {
         if let Some(memory) = self.memory_context.as_deref() {
             system.push_str("\n\n");
             system.push_str(memory);
+        }
+        // 技能索引（OpenUI 库→提示熔炼：与 memory 同构的调用方注入；
+        // 空即不拼，`with_skills_context` 已过滤）。
+        if let Some(skills) = self.skills_context.as_deref() {
+            system.push_str("\n\n");
+            system.push_str(skills);
         }
         // 调用方自带的 system 走**追加**：nth 的加固 system（含
         // `harden_system_prompt` 防线与工具说明）留在前面，不被替换掉。
@@ -2736,5 +2755,40 @@ mod tests {
             bash_reg.description.as_deref(),
             "bash 描述漂移"
         );
+    }
+
+    /// skills_context 进 system（OpenUI 库→提示熔炼的消费点证明）：
+    /// 置了即 system 含索引行，未置即无（memory 同构，不断旧行为）。
+    #[test]
+    fn chat_body_carries_skills_context() {
+        use super::HttpEngine;
+        let shape = crate::nt_engine::CallerShape::default();
+        let plain = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine");
+        let body = plain.chat_body("hi", &[], false, &shape);
+        let sys = body
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(!sys.contains("可用技能"), "未置不拼");
+        let with = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine")
+            .with_skills_context(Some("可用技能（仅指令参考，不扩展能力）：alpha（Does A.）。".to_owned()));
+        let body2 = with.chat_body("hi", &[], false, &shape);
+        let sys2 = body2
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(sys2.contains("alpha") && sys2.contains("Does A."), "置了即拼");
+        // 空串被 with_ 过滤（不断旧行为：空记忆同律）。
+        let blank = HttpEngine::new(test_config("http://127.0.0.1:9"), String::new())
+            .expect("engine")
+            .with_skills_context(Some("   ".to_owned()));
+        let body3 = blank.chat_body("hi", &[], false, &shape);
+        let sys3 = body3
+            .get("messages").and_then(|m| m.get(0))
+            .and_then(|m| m.get("content")).and_then(|c| c.as_str())
+            .expect("system 首条");
+        assert!(!sys3.contains("可用技能"), "空白不拼");
     }
 }
