@@ -5797,13 +5797,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// R2 次扇门（T-R2-2，2026-10-14）：web_search/web_fetch 执行入口契约。
+    /// R2 次扇门（T-R2-2，2026-10-14；2026-10-16 补空串/缺参两臂）：
+    /// web_search/web_fetch 执行入口契约。
     ///
-    /// 钉两件：① `web_search` 空 query 显式 Invalid（调用点守卫）；
-    /// ② `web_fetch` 非 http(s) 在**网域层**显式拒（先于私网门）。
-    /// ③ 注（诚实区）：`web_fetch` url 守卫在调用点结构冗余（已删，见函数
+    /// 钉四件：① `web_search` 缺 query 显式 Invalid（调用点守卫）；
+    /// ② `web_fetch` 非 http(s) 在**网域层**显式拒（先于私网门）；
+    /// ③ `web_search` 空串/纯空白 query 显式 Invalid（穿过调用点、死在网域
+    ///    trim 检查，零联网 —— 空字符串不触发缺键守卫，此臂才封得住）；
+    /// ④ `web_fetch` 缺 url/非字符串 url 显式 Invalid（`unwrap_or("")` 进
+    ///    scheme 门，同 ② 纪律：调用点不造恒绿门）。
+    /// ⑤ 注（诚实区）：`web_fetch` url 守卫在调用点结构冗余（已删，见函数
     ///    内注记）—— 空串/非字符串全被网域 scheme 门吞，删除也绿 ⇒ 不写恒绿门。
-    /// 变异：①摘 query 守卫（改 dummy）⇒ 空 query 段红。
+    /// 变异：①摘 query 守卫（改 dummy）⇒ 空 query 段红；
+    /// ② fetch `unwrap_or("")` 改默认 URL ⇒ ④两臂不再 Invalid 而红；
+    /// ③ search 调用点给空 query 垫默认值 ⇒ ③两臂不再 Invalid 而红
+    /// （坏态下会烧一次联网，但红是确定的：断言只认 Invalid）。
     #[test]
     fn r2_次扇_web执行入口契约() {
         let call = |args: serde_json::Value| crate::nt_types::ToolCall {
@@ -5813,12 +5821,34 @@ mod tests {
         };
         let err = super::execute_web_search(&call(serde_json::json!({}))).expect_err("必拒");
         assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        // ③：空串/纯空白穿过调用点守卫（Some("")），网域 trim 检查拒，零联网。
+        for q in ["", "   ", "\t\n "] {
+            let err =
+                super::execute_web_search(&call(serde_json::json!({"query": q})))
+                    .expect_err("空 query 必拒");
+            assert!(matches!(err, crate::NtBotError::Invalid(_)), "q={q:?}: {err}");
+        }
         let fetch = |url: &str| crate::nt_types::ToolCall {
             id: "f1".into(),
             name: crate::nt_types::ToolName::WebFetch,
             args: serde_json::json!({"url": url}),
         };
         let err = super::execute_web_fetch(&fetch("file:///etc/passwd")).expect_err("必拒");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        // ④：缺 url / 非字符串 url → "" → scheme 门拒，零联网。
+        let missing = crate::nt_types::ToolCall {
+            id: "f2".into(),
+            name: crate::nt_types::ToolName::WebFetch,
+            args: serde_json::json!({}),
+        };
+        let err = super::execute_web_fetch(&missing).expect_err("缺 url 必拒");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        let non_string = crate::nt_types::ToolCall {
+            id: "f3".into(),
+            name: crate::nt_types::ToolName::WebFetch,
+            args: serde_json::json!({"url": 123}),
+        };
+        let err = super::execute_web_fetch(&non_string).expect_err("非串 url 必拒");
         assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
         // ⛔ 无 probe 行：联网结果不可控 ⇒ 「ok 或 Engine」两分支都放行等于
         // 恒真断言（假门，2026-10-15 自查拆除）。count 默认值钉在
