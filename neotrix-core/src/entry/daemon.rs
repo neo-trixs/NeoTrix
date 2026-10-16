@@ -95,8 +95,19 @@ pub fn run_daemon(profile: &str) {
 
                 // 心跳任务: 每 60s 写入时间戳
                 let heartbeat_clone = heartbeat.clone();
+                // KB 维护触发（owner 授权本窗自选最优解）：`NEOTRIX_KB_MAINTAIN_EVERY_TICKS`
+                // 设为 N＞0 时，每 N 个心跳 tick 跑一次 `run_maintenance`；
+                // 默认 0＝关闭，零行为变更（fail-safe：未配置即不碰 KB）。
+                // 用独立原生连接（`open_raw_conn`，失败给 None），不借用 bg 的 KB 句柄；
+                // 维护本身 fail-open（分步事务＋errors 上报），失败只 warn 不阻断。
+                let kb_maintain_every: u64 =
+                    std::env::var("NEOTRIX_KB_MAINTAIN_EVERY_TICKS")
+                        .ok()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(0);
                 let heartbeat_task = tokio::spawn(async move {
                     let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
+                    let mut ticks_since_maintain: u64 = 0;
                     loop {
                         ticker.tick().await;
                         let ts = std::time::SystemTime::now()
@@ -111,6 +122,42 @@ pub fn run_daemon(profile: &str) {
                             &heartbeat_clone,
                             format!("{}\n{}", ts, std::process::id()),
                         ) { log::warn!("[daemon 心跳] 心跳落盘失败（外部看门狗会看到进程活着但心跳停更）: {e}"); }
+                        ticks_since_maintain += 1;
+                        if neotrix::l6_meta::nt_kb_maintenance::maintenance_due(
+                            ticks_since_maintain,
+                            kb_maintain_every,
+                        ) {
+                            ticks_since_maintain = 0;
+                            match neotrix::l0_substrate::nt_core_kb_primitives::open_raw_conn()
+                            {
+                                Some(mut conn) => {
+                                    let rep =
+                                        neotrix::l6_meta::nt_kb_maintenance::run_maintenance(
+                                            &mut conn,
+                                            &neotrix::l6_meta::nt_kb_maintenance::MaintenanceConfig::default(),
+                                        );
+                                    if rep.errors.is_empty() {
+                                        log::info!(
+                                            "[daemon KB维护] changes={}（空归档{}＋断边{}＋去重{}＋decay{}＋嵌入{}）",
+                                            rep.total_changes(),
+                                            rep.archived_empty_nodes,
+                                            rep.fixed_broken_edges,
+                                            rep.deduped_urls,
+                                            rep.archived_decay_nodes,
+                                            rep.pruned_embeddings,
+                                        );
+                                    } else {
+                                        log::warn!(
+                                            "[daemon KB维护] errors={:?}",
+                                            rep.errors
+                                        );
+                                    }
+                                }
+                                None => {
+                                    log::warn!("[daemon KB维护] 默认 KB 打不开，跳过本轮");
+                                }
+                            }
+                        }
                     }
                 });
 

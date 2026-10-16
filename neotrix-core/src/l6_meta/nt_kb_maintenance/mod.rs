@@ -45,6 +45,13 @@ impl Default for MaintenanceConfig {
     }
 }
 
+/// 维护触发判据（纯函数，可单测）：自上次运行已过 `ticks_elapsed` 个心跳 tick，
+/// 当且仅当周期已配置（`every_ticks > 0`）且周期到达时返回 true。
+/// `every_ticks == 0`＝未配置＝永不触发（默认关闭，零行为变更）。
+pub fn maintenance_due(ticks_elapsed: u64, every_ticks: u64) -> bool {
+    every_ticks > 0 && ticks_elapsed >= every_ticks
+}
+
 /// 节点 metadata 中的 pinned 标记（解构后）。
 #[derive(Debug, Clone, Default, Deserialize)]
 struct NodeMeta {
@@ -564,6 +571,16 @@ mod tests {
             .query_row("SELECT COUNT(*) FROM embeddings", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn maintenance_due_gating() {
+        assert!(!maintenance_due(0, 0), "未配置必须永不触发");
+        assert!(!maintenance_due(1_000_000, 0), "再久未配置也不触发");
+        assert!(!maintenance_due(0, 60), "刚运行过不得触发");
+        assert!(!maintenance_due(59, 60), "周期未到不得触发");
+        assert!(maintenance_due(60, 60), "周期到达触发");
+        assert!(maintenance_due(61, 60), "超周期触发（调用方负责重置计数）");
     }
 
     #[test]

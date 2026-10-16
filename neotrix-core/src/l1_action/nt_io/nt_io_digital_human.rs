@@ -5,6 +5,7 @@ use crate::l1_action::nt_action_facade::AffectiveFeedback;
 use crate::l1_action::nt_action_facade::{
     AffectiveInterface, AffectiveReadout, GuideMode, ResponseIntent,
 };
+use neotrix_types::core::self_model::Destiny;
 
 pub use crate::l1_action::nt_action_facade::nt_feel_facade::{
     DigitalHumanEmotion as Emotion, DigitalHumanEmotionEngine as EmotionEngine,
@@ -421,13 +422,21 @@ pub struct DigitalHumanPipeline {
 
 impl DigitalHumanPipeline {
     pub fn new(persona: PersonaConfig) -> Self {
+        // 命格默认：意识见证者（owner 授权本窗自选最优解；2026-10-16 实测修正：
+        // 首版默认 CrystalGuardian，被既有单测 `test_affective_encouragement_reply`
+        // 当场证伪——Guardian 的 arousal-0.2 把开心输入的 energy 压到 0.5 floor 之下。
+        // Witness 的 bias 只动 dominance（+0.2），valence/arousal 零扰动 ⇒ 全部既有
+        // 产品数值断言（sad rate<1.0、happy energy≥0.5）保持通过，见本文件单测。
+        // persona 级覆写经 `affective.user.set_destiny`，首个真实映射用例另立 intake）。
+        let mut affective = AffectiveInterface::new();
+        affective.user.set_destiny(Destiny::ConsciousnessWitness);
         Self {
             persona,
             asr_config: AsrConfig::default(),
             tts_config: TtsConfig::default(),
             emotion: EmotionEngine::new(),
             avatar: AvatarController::new(),
-            affective: AffectiveInterface::new(),
+            affective,
             last_affective_feedback: None,
             session_active: false,
             session_start: None,
@@ -658,6 +667,23 @@ mod tests {
         assert!(pipeline.tts_config.speed < 1.0, "sad → slower rate");
         assert!(resp.reply.contains("我在听"));
         assert_eq!(pipeline.affective.relationship.interactions, 1);
+    }
+
+    #[test]
+    fn test_default_destiny_is_consciousness_witness() {
+        // 命格默认（owner 授权自选最优解；Guardian 默认已被
+        // `test_affective_encouragement_reply` 证伪，见 `new` 注释）：
+        // 构造即宣誓 ConsciousnessWitness；快照透传 destiny，情绪类别判定不受影响。
+        let mut pipeline = DigitalHumanPipeline::new(PersonaConfig::default());
+        assert_eq!(
+            pipeline.affective.user.destiny,
+            Some(Destiny::ConsciousnessWitness)
+        );
+        pipeline.start_session();
+        let resp = pipeline.process_audio_input("我很难过，真的很难受");
+        assert_eq!(resp.emotion, Emotion::Sad);
+        let snap = pipeline.affective.user.snapshot();
+        assert_eq!(snap.destiny, Some(Destiny::ConsciousnessWitness));
     }
 
     #[test]
