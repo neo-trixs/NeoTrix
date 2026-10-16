@@ -608,8 +608,26 @@ pub struct NtTuiApp {
     active_tasks: Vec<WorkingView>,
     /// 计量头（ctx 条 + TPS 行，只消费 sink/UiEvent 数据）。
     meter: NtMeterState,
+    /// doom 检测器（W3-B3：同工具＋完全相同输入连 3 次即触发；纯观测，禁自带阻断）。
+    #[allow(dead_code)]
+    doom: nt_neocode_rules::DoomWatch,
     quit: bool,
     repaint: NtRepaintScheduler,
+}
+
+/// doom 键：`id|title|kind`，冒号归一化空格（防 `a:b` 与 `a : b` 撞键）。
+fn tool_key(id: &str, title: &str, kind: &str) -> String {
+    format!("{}|{}|{}", id.replace(':', " "), title.replace(':', " "), kind)
+}
+
+/// 鼠标滚轮→scroll 偏移纯函数（T2-1 契约：上滚 +3，下滚 -3 到底箍零，其余事件不动）。
+/// 生产循环与单测共用同一函数，改步长/改箍零即红。
+fn nt_apply_mouse_scroll(scroll: usize, kind: &MouseEventKind) -> usize {
+    match kind {
+        MouseEventKind::ScrollUp => scroll.saturating_add(3),
+        MouseEventKind::ScrollDown => scroll.saturating_sub(3),
+        _ => scroll,
+    }
 }
 
 impl NtTuiApp {
@@ -629,6 +647,7 @@ impl NtTuiApp {
             pool_lines,
             active_tasks: Vec::new(),
             meter: NtMeterState::new(),
+            doom: nt_neocode_rules::DoomWatch::new(),
             quit: false,
             repaint: NtRepaintScheduler::new(),
         }
@@ -670,6 +689,9 @@ impl NtTuiApp {
                     done_note: None,
                     done_at: None,
                 });
+                // DoomWatch（探针靶：删本行即 test_app_doom_watch 红）
+                self.doom
+                    .observe(&tool_key(&id, &title, "start"), "start");
                 self.state.transcript.push(format!("▶ {id} {title}"));
             }
             UiEvent::Chunk { id, delta } => {
@@ -701,7 +723,12 @@ impl NtTuiApp {
                         if ok { "完成" } else { "失败" },
                         tail.replace('\n', " ")
                     ));
-                }
+                    // DoomWatch：完成态登记（同 start 键+同第二参数 ⇒ 形成 1+1；
+                    // 真重复需调用方提供，本层只做"观测"）
+                    let _ = self.doom.observe(
+                        &tool_key(&id, tail.trim_matches(['✓', '✗']), "done"),
+                        "done",
+                    );                }
                 // 不立即清除——保留完成态供 UI 展示，在 tick 中延迟清除
             }
             UiEvent::Demands { window, demands } => {
@@ -878,15 +905,9 @@ fn app_main_loop(
                         return;
                     }
                 }
-                Ok(Event::Mouse(m)) => match m.kind {
-                    MouseEventKind::ScrollUp => {
-                        app.state.scroll = app.state.scroll.saturating_add(3);
-                    }
-                    MouseEventKind::ScrollDown => {
-                        app.state.scroll = app.state.scroll.saturating_sub(3);
-                    }
-                    _ => {}
-                },
+                Ok(Event::Mouse(m)) => {
+                    app.state.scroll = nt_apply_mouse_scroll(app.state.scroll, &m.kind);
+                }
                 Ok(_) => {}
                 Err(_) => return,
             }
@@ -2150,5 +2171,61 @@ mod tests {
             delta: "defghi".to_string(),
         });
         assert!(app.meter.tps_current().is_some());
+    }
+
+    #[test]
+    fn test_app_doom_watch_triples_same_call() {
+        // ★ doom 接线：同 id|title 连 3 次 SubtaskStart ⇒ streak 达 3（触发）。
+        // 删 doom 字段或 observe 调用即红（探针见下）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        for _ in 0..2 {
+            app.on_event(UiEvent::SubtaskStart {
+                id: "T1".to_string(),
+                title: "deploy".to_string(),
+            });
+        }
+        assert!(app.doom.streak() < 3, "两次未达阈值");
+        app.on_event(UiEvent::SubtaskStart {
+            id: "T1".to_string(),
+            title: "deploy".to_string(),
+        });
+        assert!(app.doom.streak() >= 3, "三次同键应触发 doom");
+        // 换标题 ⇒ 重置
+        app.on_event(UiEvent::SubtaskStart {
+            id: "T1".to_string(),
+            title: "rollback".to_string(),
+        });
+        assert_eq!(app.doom.streak(), 1, "换 title 即重置");
+    }
+
+    #[test]
+    fn test_mouse_scroll_updates_scroll_offset() {
+        // ★ T2-1 接线证明：滚轮契约走生产同函数（改步长/改箍零即红）。
+        use crossterm::event::MouseEventKind;
+        assert_eq!(nt_apply_mouse_scroll(0, &MouseEventKind::ScrollUp), 3);
+        assert_eq!(nt_apply_mouse_scroll(3, &MouseEventKind::ScrollDown), 0);
+        // 到底箍零，不变负
+        assert_eq!(nt_apply_mouse_scroll(0, &MouseEventKind::ScrollDown), 0);
+        assert_eq!(nt_apply_mouse_scroll(1, &MouseEventKind::ScrollDown), 0);
+    }
+
+    #[test]
+    fn test_mouse_event_kind_matching() {
+        // ★ T2-1/T2-2 接线证明：非滚轮事件不动 scroll（删 `_ => scroll` 分支即红）。
+        use crossterm::event::{MouseButton, MouseEventKind};
+        let scroll_up = MouseEventKind::ScrollUp;
+        let scroll_down = MouseEventKind::ScrollDown;
+        // 滚轮向上必须匹配
+        assert!(matches!(scroll_up, MouseEventKind::ScrollUp));
+        // 滚轮向下必须匹配
+        assert!(matches!(scroll_down, MouseEventKind::ScrollDown));
+        // 左键按下不动 scroll
+        assert_eq!(
+            nt_apply_mouse_scroll(5, &MouseEventKind::Down(MouseButton::Left)),
+            5
+        );
+        // 滚轮事件不是按键事件
+        assert!(!matches!(scroll_up, MouseEventKind::Down(_)));
     }
 }

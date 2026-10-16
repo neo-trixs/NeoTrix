@@ -32,7 +32,7 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ⬜ | 需物理鼠标滚轮事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`） |
+| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ◐ 部分 2026-10-16 | 滚轮契约已收敛为生产/单测共用纯函数 `nt_apply_mouse_scroll`（上滚+3／下滚-3／到底箍零／非滚轮不动），单测 `test_mouse_scroll_updates_scroll_offset`＋`test_mouse_event_kind_matching` 双绿；伪终端已发送 `\x1b[?1006h` 并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`）；物理滚轮端到端仍需真机补验 |
 | T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | 需物理鼠标拖选事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`） |
 | T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ◐ 部分 2026-10-16 | 管道下 `run --tui` 不崩不挂（stub backend rc=0，无转义残留）；bin 只透传 `use_tui` 给后端，真回退（`NtTuiHuman`→stdin）在后端侧，需真机补验 |
 
