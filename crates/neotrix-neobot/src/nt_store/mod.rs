@@ -40,6 +40,10 @@ pub struct Conversation {
     pub parent_id: Option<String>,
     /// `chat`（顶层，主列表可见）| `sidebar`（侧聊，只在侧边栏可见）。
     pub origin: String,
+    /// 钉选（主列表置顶；R3 survey 缺口 2026-10-16 落地，不塞进 muted 语义）。
+    pub pinned: bool,
+    /// 归档（主列表隐藏，`--all`/备份恢复可见；删除不动，归档不是删）。
+    pub archived: bool,
 }
 
 /// 晶体核心配对行（`core_pair` 单行表；灵魂嵌入状态：配对即嵌入，删除即摘除）。
@@ -415,7 +419,8 @@ impl NeobotStore {
               CREATE TABLE IF NOT EXISTS conversations(
                 id TEXT PRIMARY KEY, kind TEXT NOT NULL,
                 title TEXT NOT NULL, created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL, muted INTEGER NOT NULL DEFAULT 0);
+                updated_at TEXT NOT NULL, muted INTEGER NOT NULL DEFAULT 0,
+                pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0);
               CREATE TABLE IF NOT EXISTS conversation_members(
                 convo_id TEXT NOT NULL, member_id TEXT NOT NULL,
                 PRIMARY KEY (convo_id, member_id));
@@ -545,6 +550,8 @@ impl NeobotStore {
             "ALTER TABLE conversations ADD COLUMN muted INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE conversations ADD COLUMN parent_id TEXT",
             "ALTER TABLE conversations ADD COLUMN origin TEXT NOT NULL DEFAULT 'chat'",
+            "ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE core_pair ADD COLUMN via TEXT NOT NULL DEFAULT 'http'",
             "ALTER TABLE core_pair ADD COLUMN token_env TEXT NOT NULL DEFAULT 'CRYSTAL_TOKEN'",
             // ⛔ 存量库补列：`CREATE TABLE IF NOT EXISTS` 对**已有表静默跳过**，

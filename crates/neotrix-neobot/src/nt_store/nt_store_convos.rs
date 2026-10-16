@@ -20,6 +20,9 @@ struct ConvoRow {
     unread: i64,
     parent_id: Option<String>,
     origin: String,
+    // ⛔ 追加只能放末尾（`mod.rs` 同律：读行按位置取列，中间插列错位）。
+    pinned: i64,
+    archived: i64,
 }
 
 /// 行 → `ConvoRow`（提成自由函数才能在 `params![p]` / `params![]` 两条分支上
@@ -36,6 +39,8 @@ fn conversation_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ConvoRow> {
         unread: r.get::<_, i64>(7)?,
         parent_id: r.get::<_, Option<String>>(8)?,
         origin: r.get::<_, String>(9)?,
+        pinned: r.get::<_, i64>(10)?,
+        archived: r.get::<_, i64>(11)?,
     })
 }
 
@@ -89,8 +94,10 @@ impl NeobotStore {
     ///
     /// **只列 `origin='chat'`**：侧聊（`origin='sidebar'`）是侧边栏的私事，
     /// 混进主列表会把对话栏弄得像开了几十个群。侧聊走 `list_side_threads`。
+    /// **归档不进主列表**（`archived=0`；归档是“收起来”，不是“删掉”，
+    /// 看归档走 `--all`/备份恢复）；**钉选置顶**（`pinned DESC` 在前）。
     pub fn list_conversations(&self) -> Result<Vec<Conversation>, NtBotError> {
-        self.list_conversations_where("c.origin='chat'", None)
+        self.list_conversations_where("c.origin='chat' AND c.archived=0", None)
     }
 
     /// 全部会话（不过滤 origin；导入 / 备份恢复 / doctor 用）。
@@ -120,8 +127,8 @@ impl NeobotStore {
                COALESCE((SELECT MAX(t.created_at) FROM tasks t WHERE t.conversation_id=c.id), (SELECT MAX(m.created_at) FROM messages m WHERE m.convo_id=c.id), c.created_at),
                (SELECT COUNT(*) FROM tasks t WHERE t.conversation_id=c.id
                  AND t.created_at > COALESCE((SELECT last_read_at FROM read_marks WHERE convo_id=c.id), c.created_at)),
-               c.parent_id, c.origin
-              FROM conversations c WHERE {filter} ORDER BY 7 DESC, c.created_at DESC"
+               c.parent_id, c.origin, c.pinned, c.archived
+              FROM conversations c WHERE {filter} ORDER BY c.pinned DESC, 7 DESC, c.created_at DESC"
         );
         let mut stmt = self.conn.prepare(&sql)?;
         let mut out = Vec::new();
@@ -145,6 +152,8 @@ impl NeobotStore {
                 unread,
                 parent_id,
                 origin,
+                pinned,
+                archived,
             } = row;
             let members = self.conversation_members(&id)?;
             out.push(Conversation {
@@ -159,6 +168,8 @@ impl NeobotStore {
                 unread,
                 parent_id,
                 origin,
+                pinned: pinned != 0,
+                archived: archived != 0,
             });
         }
         Ok(out)
@@ -186,6 +197,36 @@ impl NeobotStore {
         let n = self.conn.execute(
             "UPDATE conversations SET muted=?1, updated_at=?2 WHERE id=?3",
             params![i64::from(muted), now, id],
+        )?;
+        if n == 0 {
+            return Err(NtBotError::Store(format!("no such conversation '{id}'")));
+        }
+        Ok(())
+    }
+
+    /// 钉选开关（主列表置顶；与 muted 正交，各管各的）。
+    pub fn set_conversation_pinned(&self, id: &str, pinned: bool) -> Result<(), NtBotError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let n = self.conn.execute(
+            "UPDATE conversations SET pinned=?1, updated_at=?2 WHERE id=?3",
+            params![i64::from(pinned), now, id],
+        )?;
+        if n == 0 {
+            return Err(NtBotError::Store(format!("no such conversation '{id}'")));
+        }
+        Ok(())
+    }
+
+    /// 归档开关（主列表隐藏；归档 ≠ 删除，`list_all` 照见）。
+    pub fn set_conversation_archived(
+        &self,
+        id: &str,
+        archived: bool,
+    ) -> Result<(), NtBotError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        let n = self.conn.execute(
+            "UPDATE conversations SET archived=?1, updated_at=?2 WHERE id=?3",
+            params![i64::from(archived), now, id],
         )?;
         if n == 0 {
             return Err(NtBotError::Store(format!("no such conversation '{id}'")));
@@ -840,5 +881,37 @@ mod tests {
         drop(store);
         let store2 = NeobotStore::open(db.to_str().expect("utf8")).expect("二次 open");
         assert_eq!(store2.list_messages("c1").expect("读").len(), 3, "行不翻倍");
+    }
+
+    /// 钉选/归档往返：pin 置顶主列表、archive 藏主列表见全量、
+    /// 恢复回得来、无此会话即错（不静默成功）。
+    #[test]
+    fn pin_archive_roundtrip_and_visibility() {
+        let store = NeobotStore::open(":memory:").expect("open");
+        let a = store.create_conversation("dm", "A", &[]).expect("建 A");
+        let b = store.create_conversation("dm", "B", &[]).expect("建 B");
+        // 缺省全不钉不归。
+        for c in store.list_conversations().expect("list") {
+            assert!(!c.pinned && !c.archived, "缺省关");
+        }
+        // 钉 B ⇒ 主列表首位是 B（后建本就靠前？不靠“恰好”，钉 A 再验反转）。
+        store.set_conversation_pinned(&b, true).expect("钉 B");
+        assert_eq!(store.list_conversations().expect("list")[0].id, b);
+        store.set_conversation_pinned(&a, true).expect("钉 A");
+        store.set_conversation_pinned(&b, false).expect("解 B");
+        assert_eq!(store.list_conversations().expect("list")[0].id, a, "钉 A 置顶");
+        // 归档 A ⇒ 主列表无 A，全量有 A。
+        store.set_conversation_archived(&a, true).expect("归档 A");
+        assert!(store.list_conversations().expect("list").iter().all(|c| c.id != a), "归档藏主列表");
+        let all = store.list_all_conversations().expect("all");
+        assert!(all.iter().any(|c| c.id == a && c.archived), "归档全量可见且标 archived");
+        // 按 id 取不受归档影响（续聊不断）。
+        assert_eq!(store.get_conversation(&a).expect("get").map(|c| c.id), Some(a.clone()));
+        // 恢复：解归档回主列表。
+        store.set_conversation_archived(&a, false).expect("解归档");
+        assert!(store.list_conversations().expect("list").iter().any(|c| c.id == a));
+        // 无此会话即错。
+        assert!(store.set_conversation_pinned("ghost", true).is_err());
+        assert!(store.set_conversation_archived("ghost", true).is_err());
     }
 }

@@ -668,8 +668,9 @@ fn run_local_turn_inner(
     // 会话归属：指定即用（不存在则报错，不静默建）；缺省自动建群组会话。
     let convo_id = match convo_id {
         Some(id) => {
-            let found = store.list_conversations()?.into_iter().find(|c| c.id == id);
-            let Some(convo) = found else {
+            // 按 id 取（`get_conversation` 走全量，不过滤归档 —— 归档是“主列表
+            // 不展示”，不是“不许续聊”；用主列表查会把归档会话判成不存在）。
+            let Some(convo) = store.get_conversation(id)? else {
                 return Err(NtBotError::Store(format!("no such conversation '{id}'")));
             };
             // 自动标题：占位名会话 + 用户首条有效输入 → 取首行片段命名（仅一次；

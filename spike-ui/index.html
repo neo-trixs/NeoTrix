@@ -124,6 +124,8 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <h2>会话</h2>
       <div class="row"><select id="chat-convo" aria-label="选择会话"></select>
       <button id="chat-new">新会话</button><span class="muted" id="chat-cost"></span></div>
+      <div class="row"><button id="chat-pin">钉选/解钉</button>
+      <button id="chat-archive">归档/解归档</button><span class="muted" id="chat-flag"></span></div>
       <div id="chat-log" aria-live="polite"></div>
       <div class="row">
         <input id="chat-input" placeholder="输入消息，Enter 发送" aria-label="消息输入">
@@ -430,6 +432,22 @@ function initChat() {
     if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) send();
   });
   $("chat-new").onclick = async () => { $("chat-convo").value = ""; $("chat-log").replaceChildren(); };
+  const flagOf = () => {
+    const o = $("chat-convo").selectedOptions[0];
+    return { pinned: o?.dataset.pinned === "1", archived: o?.dataset.archived === "1" };
+  };
+  $("chat-pin").onclick = async () => {
+    const id = $("chat-convo").value; if (!id) return;
+    const r = await invoke("convo_pin", { id, pinned: !flagOf().pinned }).catch((e) => ({ error: String(e) }));
+    $("chat-flag").textContent = r.error ? ("失败：" + r.error) : ("已" + (!flagOf().pinned ? "钉选" : "解钉"));
+    await loadConvos();
+  };
+  $("chat-archive").onclick = async () => {
+    const id = $("chat-convo").value; if (!id) return;
+    const r = await invoke("convo_archive", { id, archived: !flagOf().archived }).catch((e) => ({ error: String(e) }));
+    $("chat-flag").textContent = r.error ? ("失败：" + r.error) : ("已" + (!flagOf().archived ? "归档" : "解归档"));
+    await loadConvos();
+  };
   $("chat-convo").onchange = async () => { await loadMessages($("chat-convo").value); };
 }
 async function loadConvos() {
@@ -437,7 +455,12 @@ async function loadConvos() {
   const sel = $("chat-convo"); sel.replaceChildren();
   for (const c of res.convos || []) {
     const o = document.createElement("option");
-    o.value = c.id; o.textContent = c.title + (c.unread ? " (" + c.unread + " 未读)" : "");
+    o.value = c.id;
+    o.textContent = (c.pinned ? "📌 " : "") + c.title
+      + (c.archived ? "（归档）" : "")
+      + (c.unread ? " (" + c.unread + " 未读)" : "");
+    o.dataset.pinned = c.pinned ? "1" : "";
+    o.dataset.archived = c.archived ? "1" : "";
     sel.appendChild(o);
   }
   if (sel.value) await loadMessages(sel.value);

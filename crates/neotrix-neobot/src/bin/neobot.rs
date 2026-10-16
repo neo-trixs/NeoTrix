@@ -692,7 +692,12 @@ enum ControlCmd {
 }
 
 #[derive(Debug, Subcommand)]
-enum ConvoCmd {    List,
+enum ConvoCmd {
+    /// 列会话（缺省藏归档；`--all` 看全量含归档）.
+    List {
+        #[arg(long)]
+        all: bool,
+    },
     /// 建群组（成员逗号分隔，须已登记）.
     Group {
         #[arg(long)] title: String,
@@ -712,6 +717,14 @@ enum ConvoCmd {    List,
     Members { id: String },
     AddMember { id: String, member: String },
     RmMember { id: String, member: String },
+    /// 钉选（主列表置顶）.
+    Pin { id: String },
+    /// 解钉.
+    Unpin { id: String },
+    /// 归档（主列表隐藏，list --all 可见）.
+    Archive { id: String },
+    /// 解归档.
+    Unarchive { id: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -911,7 +924,7 @@ fn real_main() -> Result<(), NtBotError> {
             ControlCmd::Status => cmd_control_status(),
         },
         Cmd::Convo { cmd } => match cmd {
-            ConvoCmd::List => cmd_convo_list(),
+            ConvoCmd::List { all } => cmd_convo_list(all),
             ConvoCmd::Group { title, members } => cmd_convo_group(&title, &members),
             ConvoCmd::Dm { peer, me } => cmd_convo_dm(&peer, &me),
             ConvoCmd::Rename { id, title } => cmd_convo_rename(&id, &title),
@@ -919,6 +932,10 @@ fn real_main() -> Result<(), NtBotError> {
             ConvoCmd::Members { id } => cmd_convo_members(&id),
             ConvoCmd::AddMember { id, member } => cmd_convo_add_member(&id, &member),
             ConvoCmd::RmMember { id, member } => cmd_convo_rm_member(&id, &member),
+            ConvoCmd::Pin { id } => cmd_convo_pin(&id, true),
+            ConvoCmd::Unpin { id } => cmd_convo_pin(&id, false),
+            ConvoCmd::Archive { id } => cmd_convo_archive(&id, true),
+            ConvoCmd::Unarchive { id } => cmd_convo_archive(&id, false),
         },
         Cmd::Attach { cmd } => match cmd {
             AttachCmd::Add { convo, path } => cmd_attach_add(&convo, &path),
@@ -2926,12 +2943,17 @@ fn cmd_control_status() -> Result<(), NtBotError> {
     Ok(())
 }
 
-fn cmd_convo_list() -> Result<(), NtBotError> {
+fn cmd_convo_list(all: bool) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
-    for c in store.list_conversations()? {
+    let convos = if all {
+        store.list_all_conversations()?
+    } else {
+        store.list_conversations()?
+    };
+    for c in &convos {
         println!(
-            "{} [{}] {} members={} tasks={} active={}{}",
+            "{} [{}] {} members={} tasks={} active={}{}{}{}",
             c.id,
             c.kind,
             c.title,
@@ -2943,8 +2965,34 @@ fn cmd_convo_list() -> Result<(), NtBotError> {
             // ⛔ 刻意**不**改行为（静音会话不跑轮）——那是产品决策，不是接线；
             //    且在无任何会话被静音时两种口径等价，先做零风险的那个。
             if c.muted { " [静音]" } else { "" },
+            if c.pinned { " [置顶]" } else { "" },
+            if c.archived { " [归档]" } else { "" },
         );
     }
+    Ok(())
+}
+
+/// `neobot convo pin/unpin`（R3 survey 缺口：钉选置顶主列表）。
+fn cmd_convo_pin(id: &str, pinned: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    store.set_conversation_pinned(id, pinned)?;
+    println!(
+        "neobot convo {id} {}",
+        if pinned { "pinned" } else { "unpinned" }
+    );
+    Ok(())
+}
+
+/// `neobot convo archive/unarchive`（归档藏主列表，不删；`list --all` 可见）。
+fn cmd_convo_archive(id: &str, archived: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    store.set_conversation_archived(id, archived)?;
+    println!(
+        "neobot convo {id} {}",
+        if archived { "archived" } else { "unarchived" }
+    );
     Ok(())
 }
 

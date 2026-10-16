@@ -91,6 +91,8 @@ fn main() {
             convo_cost,
             plugin_disable,
             plugin_enable,
+            convo_pin,
+            convo_archive,
             memory_get,
             memory_set,
             memory_undo,
@@ -359,6 +361,33 @@ fn plugin_enable(name: String) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({"enabled": name}))
 }
 
+/// 会话钉选/归档（与 CLI `neobot convo pin/archive` 同语义；无此会话即 Err）。
+/// 读库开库（读到才写；缺库 Err，不建空库骗成功）。
+#[tauri::command]
+fn convo_pin(id: String, pinned: bool) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    if !cfg.db_path().exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let path_str = cfg.db_path().to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    store.set_conversation_pinned(&id, pinned).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"id": id, "pinned": pinned}))
+}
+
+/// 会话归档开关（同上）。
+#[tauri::command]
+fn convo_archive(id: String, archived: bool) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    if !cfg.db_path().exists() {
+        return Err("no store yet (neobot has not run here)".to_owned());
+    }
+    let path_str = cfg.db_path().to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    store.set_conversation_archived(&id, archived).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({"id": id, "archived": archived}))
+}
+
 /// R4c 审批队列读面（T-R4b-1 回收地基）：读 findings 时间线。
 /// 只读：库不存在 ⇒ 空数组（“没跑过”不是故障）；库坏 ⇒ Err（空与坏必须可区分，
 /// R4a 同律）；limit 缺省 50 上限 200。
@@ -477,7 +506,7 @@ fn read_tasks_from(
         .map_err(|e| e.to_string())
 }
 
-/// U2 会话流读面：会话列表（投影 id/title/unread/muted；缺库空不建库）。
+/// U2 会话流读面：会话列表（投影 id/title/unread/muted/pinned/archived；缺库空不建库）。
 #[tauri::command]
 fn convo_list() -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
@@ -501,6 +530,7 @@ fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
                         serde_json::json!({
                             "id": c.id, "title": c.title,
                             "unread": c.unread, "muted": c.muted,
+                            "pinned": c.pinned, "archived": c.archived,
                         })
                     })
                     .collect();
