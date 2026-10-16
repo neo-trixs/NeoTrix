@@ -209,8 +209,7 @@ struct PermSection {
 }
 
 /// 同目录 tmp＋rename 原子写（与本仓 `atomic_write` 同构）。
-fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    use std::sync::atomic::{AtomicU64, Ordering};
+fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {    use std::sync::atomic::{AtomicU64, Ordering};
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(dir)?;
@@ -224,6 +223,52 @@ fn atomic_write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::write(&tmp, data)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
+}
+
+// ============================================================================
+// schema 导出（D11：tui.json/`$schema` 对等；TOML 仍是真源）
+// ============================================================================
+
+/// 配置 schema（注释模板；TOML 仍是唯一真源，本函数只做文档导出）。
+///
+/// 漂移律：模板内动作标签由 [`Action::all`] 生成 —— 加动作不改模板
+/// 即编译仍过但单测红（`schema_covers_all_action_labels`），改模板才绿。
+/// 调用方（`neocode config --schema` 之类）原样打印即可。
+pub fn config_schema() -> String {
+    let mut actions: Vec<&str> = Action::all().iter().map(|a| a.label()).collect();
+    actions.sort();
+    let mut s = String::from(
+        "# neocode.toml schema（D11 导出；本文件是注释模板，真源仍是 TOML 解析）\n\
+         # 全部节可选；未知键/非字符串值静默跳过（前向兼容）。\n\
+         \n\
+         # [keymap]：combo → action label（可改键见 keymap 规则；固定键不可占）。\n\
+         # combo 形如 \"ctrl+y\"；label 取值：\n",
+    );
+    for label in &actions {
+        s.push_str(&format!("#   - \"{label}\"\n"));
+    }
+    s.push_str(
+        "# 例：[keymap]\n\
+         #   \"ctrl+y\" = \"paste\"\n\
+         \n\
+         #\n",
+    );
+    s.push_str(
+        "# [permissions]：preset 取值 standard / plan / full-access。\n\
+         # 例：[permissions]\n\
+         #   preset = \"plan\"\n\
+         \n\
+         #\n",
+    );
+    s.push_str(
+        "# [rules]：deny/ask/allow 三表（表内末胜；跨表 deny＞ask＞allow）。\n\
+         # 条目形如 \"Exec(ntcode *)\" / \"Run(*)\"（tool 名隔离，不串味）。\n\
+         # 例：[rules]\n\
+         #   deny = [\"Exec(rm -rf *)\"]\n\
+         #   ask = [\"Run(*)\"]\n\
+         #   allow = []\n",
+    );
+    s
 }
 
 // ============================================================================
@@ -400,6 +445,25 @@ mod tests {
     }
 
     // ── 托管熔断生效域（CX-X3） ────────────────────────────────────────
+
+    #[test]
+    fn schema_covers_all_action_labels() {
+        // ★ 漂移律：Action 加标签不改模板即红（模板动作行由 Action::all 生成，
+        // 本断言钉的是"节结构"，防手写模板漏节）。
+        let schema = config_schema();
+        for section in ["[keymap]", "[permissions]", "[rules]"] {
+            assert!(schema.contains(section), "缺节 {section}");
+        }
+        for a in Action::all() {
+            assert!(
+                schema.contains(a.label()),
+                "缺动作标签 {}",
+                a.label()
+            );
+        }
+        assert!(schema.contains("standard"), "缺 preset 取值");
+        assert!(schema.contains("deny"), "缺规则表");
+    }
 
     #[test]
     fn managed_only_follows_requirements_side() {

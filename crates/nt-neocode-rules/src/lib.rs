@@ -154,7 +154,7 @@ pub use nt_neocode_skill::{
 pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_config::{
-    apply_keymap, apply_preset, evaluate_file, load as load_config, managed_hooks_only_effective,
+    apply_keymap, apply_preset, config_schema, evaluate_file, load as load_config, managed_hooks_only_effective,
     parse as parse_config, save as save_config, ConfigError, NeocodeConfigFile,
 };
 pub use nt_neocode_retention::{
