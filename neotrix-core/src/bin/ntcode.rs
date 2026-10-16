@@ -485,8 +485,15 @@ fn main() {
             Err((e, core_back)) => {
                 core = core_back;
                 eprintln!("TUI 启动失败（{e}），回退行式。");
-                let tui_human =
-                    NtTuiHuman::new(pool_lines.first().cloned().unwrap_or_default());
+                // B11：改键持久接线（配置文件→TUI；缺/坏文件即默认表，不挡回退）。
+                let keymap = dirs::home_dir()
+                    .map(|h| h.join(".config").join("neotrix").join("neocode.toml"))
+                    .and_then(|p| std::fs::read_to_string(p).ok())
+                    .and_then(|t| nt_neocode_rules::parse_config(&t).ok())
+                    .map(|f| nt_neocode_rules::apply_keymap(&nt_neocode_rules::Keymap::defaults(), &f).0)
+                    .unwrap_or_else(nt_neocode_rules::Keymap::defaults);
+                let tui_human = NtTuiHuman::new(pool_lines.first().cloned().unwrap_or_default())
+                    .with_keymap(keymap);
                 NtInnerLoop::new(config, args.max_rounds).drive(
                     &args.goal,
                     &mut core,

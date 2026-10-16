@@ -29,6 +29,7 @@ use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
+use nt_neocode_rules::{keymap_help_line, Keymap};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -90,6 +91,10 @@ pub struct NtTuiState {
     /// 由引擎/App 层经 `set_turn_running` 置位。`#[serde(default)]` 理由同上。
     #[serde(default)]
     pub turn_running: bool,
+    /// B11 改键一览行（`keymap_help_line` 产出；空＝默认静态 help，不贴）。
+    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    #[serde(default)]
+    pub keymap_line: String,
 }
 
 /// 模型选择器状态（opencode F2 式模糊单）。
@@ -164,7 +169,14 @@ impl NtTuiState {
             collected: Vec::new(),
             held: Vec::new(),
             turn_running: false,
+            keymap_line: String::new(),
         }
+    }
+
+    /// B11 改键一览注入（help 覆盖层消费；空串＝不贴行）。
+    pub fn with_keymap_line(mut self, line: String) -> Self {
+        self.keymap_line = line;
+        self
     }
 
     /// 注入池模型（选择器/`/pool` 数据源；App 层调用）。
@@ -707,6 +719,8 @@ pub struct NtTuiHuman {
     history: Mutex<Vec<String>>,
     calls: Mutex<usize>,
     approved: Mutex<HashSet<String>>,
+    /// B11 改键表（配置文件应用后注入；默认表即默认行为）。
+    keymap: Keymap,
 }
 
 impl NtTuiHuman {
@@ -716,7 +730,19 @@ impl NtTuiHuman {
             history: Mutex::new(Vec::new()),
             calls: Mutex::new(0),
             approved: Mutex::new(HashSet::new()),
+            keymap: Keymap::defaults(),
         }
+    }
+
+    /// B11：注入改键表（`apply_keymap` 产物；help 一览行即时跟随）。
+    pub fn with_keymap(mut self, keymap: Keymap) -> Self {
+        self.keymap = keymap;
+        self
+    }
+
+    /// B11：help 一览行（`prompt` 消费本缝；可探：改默认表即红）。
+    fn help_keymap_line(&self) -> String {
+        keymap_help_line(&self.keymap)
     }
 }
 
@@ -756,6 +782,8 @@ impl NtHumanChannel for NtTuiHuman {
         };
         let visible = filter_approved(demands, &approved_now);
         let mut state = NtTuiState::new(window, &visible, self.pool_line.clone(), round_no, history);
+        // B11：改键一览行进状态（help 覆盖层消费；配置文件改键即时可见）。
+        state.keymap_line = self.help_keymap_line();
 
         // 建终端；任何一步失败 → 回退 stdin 行式（管道/CI 安全）。
         let build: std::io::Result<Terminal<CrosstermBackend<std::io::Stdout>>> = (|| {
@@ -831,7 +859,7 @@ fn draw(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, state: &NtTu
         render_status(f, rows[2], state);
 
         if state.show_help {
-            render_help(f, area);
+            render_help(f, area, state);
         }
         if state.picker.is_some() {
             render_picker(f, area, state);
@@ -992,8 +1020,12 @@ fn help_lines_v1() -> [&'static str; 6] {
     ]
 }
 
-fn render_help(f: &mut ratatui::Frame, area: ratatui::layout::Rect) {
-    let text: Vec<Line> = help_lines_v1().iter().map(|s| Line::from(*s)).collect();
+fn render_help(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &NtTuiState) {
+    let mut text: Vec<Line> = help_lines_v1().iter().map(|s| Line::from(*s)).collect();
+    // B11：改键一览行（有即贴；改键即时可见，静态文案不动）。
+    if !state.keymap_line.trim().is_empty() {
+        text.push(Line::from(format!("改键：{}", state.keymap_line)));
+    }
     let p = Paragraph::new(text)
         .block(Block::default().borders(Borders::ALL).title(" 帮助 "))
         .wrap(Wrap { trim: true });
@@ -1282,8 +1314,29 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_approved_session_always() {
-        // 会话级 always：同 id 批准后不再上窗。
+    fn test_with_keymap_feeds_help_line() {
+        // ★ B11 接线证明：with_keymap 的表决定 help 一览行（删注入即红）
+        use nt_neocode_rules::Keymap;
+        let human = NtTuiHuman::new("pool").with_keymap({
+            let mut m = Keymap::defaults();
+            // 区分性注入：解绑默认 paste 键＋另绑（默认表无 ctrl+y，
+            // 探针回默认表即红）
+            m.unbind("ctrl+v");
+            m.remap("ctrl+y", nt_neocode_rules::Action::Paste).expect("remap");
+            m
+        });
+        let line = human.help_keymap_line();
+        assert!(line.contains("paste=ctrl+y"), "注入表生效，got: {line}");
+        assert!(!line.contains("ctrl+v"), "默认键已解绑，got: {line}");
+        // 默认态：keymap_line 空（静态 help 不动）
+        let s = state();
+        assert!(s.keymap_line.is_empty());
+        let s2 = state().with_keymap_line(line.clone());
+        assert!(s2.keymap_line.contains("paste=ctrl+y"));
+    }
+
+    #[test]
+    fn test_filter_approved_session_always() {        // 会话级 always：同 id 批准后不再上窗。
         let d1 = NtDemand {
             id: "k-0000aaaa".to_string(),
             kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,

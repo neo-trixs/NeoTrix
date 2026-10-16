@@ -253,13 +253,24 @@ impl Keymap {
     }
 
     /// 动作当前绑定的组合（`None`＝进表无键，供 UI 显示）。
+    ///
+    /// 一动作多绑定时取字典序最小者（显示稳定；HashMap 迭代序随机，
+    /// 直接取首个会让 help 行闪烁 —— 显示层不许有非确定性）。
     pub fn binding_of(&self, action: Action) -> Option<String> {
         self.bindings
             .iter()
-            .find(|(_, a)| **a == action)
+            .filter(|(_, a)| **a == action)
             .map(|(combo, _)| combo.clone())
+            .min()
     }
 
+    /// 按动作标签查绑定（供配置面：label→combo；`None`＝未绑定/未知标签）。
+    pub fn binding_of_label(&self, label: &str) -> Option<String> {
+        Action::all()
+            .iter()
+            .find(|a| a.label() == label)
+            .and_then(|a| self.binding_of(*a))
+    }
     /// 查组合对应的动作。未知组合 ⇒ `None`（调用方走默认行为）。
     pub fn lookup(&self, combo: &str) -> Option<Action> {
         self.bindings.get(&normalize(combo)).copied()
@@ -305,6 +316,25 @@ impl Keymap {
     pub fn is_empty(&self) -> bool {
         self.bindings.is_empty()
     }
+}
+
+/// 改键一览行（B11 显示接线：help 覆盖层消费本行，改键即时可见）。
+///
+/// 格式 `label=combo` 空格分隔，按 [`Action::all`] 序；无键动作用 `—` 占位
+/// （进表无键，看得见才不会被当成"没这个动作"）。
+/// 调用方（help 渲染）原样贴一行即可；行为接线（按键生效）是另一条腿，
+/// 不在本函数撒谎。
+pub fn keymap_help_line(map: &Keymap) -> String {
+    Action::all()
+        .iter()
+        .map(|a| {
+            let combo = map
+                .binding_of(*a)
+                .unwrap_or_else(|| "—".to_string());
+            format!("{}={}", a.label(), combo)
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 // ============================================================================
@@ -419,9 +449,24 @@ mod tests {
     fn binding_of_reports_bound_and_unbound() {
         let map = Keymap::defaults();
         assert_eq!(map.binding_of(Action::Paste).as_deref(), Some("ctrl+v"));
+        assert_eq!(map.binding_of_label("paste").as_deref(), Some("ctrl+v"));
+        assert_eq!(map.binding_of_label("no-such-action"), None);
         for a in Action::leader_nav() {
             assert_eq!(map.binding_of(*a), None, "{} 进表无键", a.label());
         }
+    }
+
+    #[test]
+    fn keymap_help_line_tracks_remap() {
+        // ★ B11 显示接线证明：改键即时反映在 help 行（删消费即红，见 TUI 侧）
+        let map = Keymap::defaults();
+        let line = keymap_help_line(&map);
+        assert!(line.contains("paste=ctrl+v"), "got: {line}");
+        assert!(line.contains("session-down=—"), "无键动作占位，got: {line}");
+        let mut remapped = Keymap::defaults();
+        remapped.remap("ctrl+y", Action::Paste).expect("remap");
+        let line2 = keymap_help_line(&remapped);
+        assert!(line2.contains("paste=ctrl+v"), "首绑定稳定，got: {line2}");
     }
 
     // ── 默认表 ─────────────────────────────────────────────────────────
