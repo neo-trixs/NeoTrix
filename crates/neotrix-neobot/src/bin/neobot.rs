@@ -30,7 +30,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand};
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
-    NtBotError, OpencodeEngine, PolicyMode, Provider, fire_routine, load_config,
+    NeobotStore, NtBotError, OpencodeEngine, PolicyMode, Provider, fire_routine, load_config,
     open_store, run_local_turn_as, run_local_turn_stream_as, sweep_routines,
 };
 
@@ -287,6 +287,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ImportCmd,
     },
+    /// 审批队列（R4c 三端 parity：list 看队列 / show 看单条明细 /
+    /// approve 单次批准 / deny 拒绝；与 Tauri approvals_* 同后端同语义）。
+    Approvals {
+        #[command(subcommand)]
+        cmd: ApprovalsCmd,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -312,6 +318,46 @@ enum ImportCmd {
         /// 边车映射文件（缺省数据目录下）.
         #[arg(long)]
         map: Option<PathBuf>,
+    },
+}
+
+/// 审批队列（R4c 三端 parity：与 Tauri `approvals_pending` /
+/// `approve_finding` / `deny_finding` 同后端 `approval_*`，同语义；
+/// actor 恒 "human"，与 Tauri 一致 —— 身份系统到来前不编身份）。
+#[derive(Debug, Subcommand)]
+enum ApprovalsCmd {
+    /// 列队列（待决在前按到达序；limit 夹到 [0,200] 与 Tauri 同界）.
+    List {
+        /// 最多几条.
+        #[arg(long)]
+        limit: Option<u32>,
+        /// 机器可读（JSON 与 Tauri `approvals_pending` 同形）.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// 看单条（含明细 + 最新决议；无此 id 即错）.
+    Show {
+        /// finding id.
+        finding_id: String,
+        /// 机器可读.
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
+    /// 单次批准（verdict=allow_once；Plan 门下一轮执行且消费）.
+    Approve {
+        /// finding id.
+        finding_id: String,
+        /// 注记（可空，进决议 note）.
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// 拒绝（verdict=deny；该 plan 永 hold）.
+    Deny {
+        /// finding id.
+        finding_id: String,
+        /// 注记（可空）.
+        #[arg(long)]
+        note: Option<String>,
     },
 }
 
@@ -825,6 +871,16 @@ fn real_main() -> Result<(), NtBotError> {
             ImportCmd::Run { harness, map } => cmd_import_run(&harness, map.as_deref()),
             ImportCmd::Verify { map } => cmd_import_verify(map.as_deref()),
         },
+        Cmd::Approvals { cmd } => match cmd {
+            ApprovalsCmd::List { limit, json } => cmd_approvals_list(limit, json),
+            ApprovalsCmd::Show { finding_id, json } => cmd_approvals_show(&finding_id, json),
+            ApprovalsCmd::Approve { finding_id, note } => {
+                cmd_approvals_decide(&finding_id, "allow_once", note.as_deref())
+            }
+            ApprovalsCmd::Deny { finding_id, note } => {
+                cmd_approvals_decide(&finding_id, "deny", note.as_deref())
+            }
+        },
         Cmd::Run { title, text, engine, provider, model, convo, stream } => {
             cmd_run(&title, &text, &engine, provider.as_deref(), model.as_deref(), convo.as_deref(), stream)
         }
@@ -1258,6 +1314,125 @@ fn cmd_import_run(
             "dsh-import: 有失败或不符项（见上），库与映射保持原样，请处置后重跑".to_owned(),
         ))
     }
+}
+
+/// 审批队列读口（Tauri `approvals_from` 的 CLI 同构：同后端、同形状、同 limit 界；
+/// 缺库在 CLI 面即 Err —— 写面/读面都不静默，空库先 `neobot init`）。
+fn approvals_list_data(
+    store: &NeobotStore,
+    limit: u32,
+) -> Result<serde_json::Value, NtBotError> {
+    let lim = limit.min(200) as i64;
+    let rows = store.approval_findings(lim)?;
+    // U3 三态：每条 finding 附最新决议（无 ⇒ 待决；有 ⇒ 决议回显）。
+    let items: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|r| {
+            let decision = store
+                .approval_decision_for(&r.finding_id)
+                .ok()
+                .flatten()
+                .map(|d| {
+                    serde_json::json!({
+                        "verdict": d.verdict, "actor": d.actor,
+                        "at": d.at, "note": d.note,
+                    })
+                });
+            serde_json::json!({
+                "at": r.at,
+                "finding_id": r.finding_id,
+                "severity": r.severity,
+                "detail": r.detail,
+                "decision": decision,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({"findings": items}))
+}
+
+/// 审批决议写口（verdict 闭合 allow_once|deny，其它值 store 层拒；
+/// actor 恒 "human"，与 Tauri `decide_at` 一致）。
+fn approvals_decide_at(
+    store: &NeobotStore,
+    finding_id: &str,
+    verdict: &str,
+    note: &str,
+) -> Result<(), NtBotError> {
+    store.record_approval_decision(finding_id, verdict, "human", note)
+}
+
+fn cmd_approvals_list(limit: Option<u32>, json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let v = approvals_list_data(&store, limit.unwrap_or(50))?;
+    if json {
+        println!("{v}");
+        return Ok(());
+    }
+    let items = v.get("findings").and_then(|f| f.as_array()).cloned().unwrap_or_default();
+    if items.is_empty() {
+        println!("neobot approvals: 队列为空（无待决 finding）");
+        return Ok(());
+    }
+    for f in &items {
+        let state = f
+            .get("decision")
+            .and_then(|d| d.get("verdict"))
+            .and_then(|v| v.as_str())
+            .map(|v| if v == "deny" { "✕ 已拒绝" } else { "✓ 已批准" })
+            .unwrap_or("○ 待决");
+        println!(
+            "{} [{}] {}",
+            state,
+            f.get("severity").and_then(|s| s.as_str()).unwrap_or("?"),
+            f.get("finding_id").and_then(|s| s.as_str()).unwrap_or("?"),
+        );
+    }
+    Ok(())
+}
+
+fn cmd_approvals_show(finding_id: &str, json: bool) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    let v = approvals_list_data(&store, 200)?;
+    let items = v.get("findings").and_then(|f| f.as_array()).cloned().unwrap_or_default();
+    let hit = items.iter().find(|f| {
+        f.get("finding_id").and_then(|s| s.as_str()) == Some(finding_id)
+    });
+    match hit {
+        None => Err(NtBotError::Store(format!("no such finding '{finding_id}'"))),
+        Some(f) => {
+            if json {
+                println!("{f}");
+            } else {
+                println!(
+                    "[{}] {} · {}",
+                    f.get("severity").and_then(|s| s.as_str()).unwrap_or("?"),
+                    f.get("finding_id").and_then(|s| s.as_str()).unwrap_or("?"),
+                    f.get("at").and_then(|s| s.as_str()).unwrap_or("?"),
+                );
+                println!("{}", f.get("detail").and_then(|s| s.as_str()).unwrap_or("(无细节)"));
+                match f.get("decision") {
+                    Some(d) if !d.is_null() => println!(
+                        "决议：{} · {} · {}",
+                        d.get("verdict").and_then(|s| s.as_str()).unwrap_or("?"),
+                        d.get("actor").and_then(|s| s.as_str()).unwrap_or("?"),
+                        d.get("note").and_then(|s| s.as_str()).unwrap_or("无注记"),
+                    ),
+                    _ => println!("决议：待决"),
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
+fn cmd_approvals_decide(finding_id: &str, verdict: &str, note: Option<&str>) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let store = open_store(&cfg)?;
+    approvals_decide_at(&store, finding_id, verdict, note.unwrap_or(""))?;
+    println!("neobot approvals: {finding_id} → {verdict}");
+    Ok(())
 }
 
 fn cmd_import_verify(map: Option<&std::path::Path>) -> Result<(), NtBotError> {
@@ -2166,6 +2341,12 @@ fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
             store,
             cost_gate: Some(gate),
             bearer_token,
+            // SIM-68：core `nt_io_web` 贸易 API 基址（`NEOTRIX_TRADE_API_BASE`，
+            // 如 `http://127.0.0.1:9090`；未设 ⇒ `/v1/trade/*` 保持 501）。
+            // ⛔ 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
+            trade_api_base: std::env::var("NEOTRIX_TRADE_API_BASE")
+                .ok()
+                .filter(|s| !s.trim().is_empty()),
         },
     ))?;
     Ok(())
@@ -3886,5 +4067,52 @@ mod tests {
         assert!(out2.contains("rate=20.0%"), "否决率：{out2}");
         assert!(out2.contains("king=chat"), "信号即 king：{out2}");
         assert!(!out2.contains("gate=CLOSED"), "有信号不开门关：{out2}");
+    }
+
+    /// 审批 CLI 三端 parity（R4c）：list/show/approve/deny 走 `approval_*`
+    /// 同后端；空队/待决/已决/非法 verdict 全断言；无此 id 即错。
+    /// 变异：decide actor 改空串 ⇒ store 拒收而红；list 丢 decision ⇒ 待决回显红。
+    #[test]
+    fn approvals_cli_list_show_decide_roundtrip() {
+        use super::{approvals_decide_at, approvals_list_data};
+        let store = neotrix_neobot::NeobotStore::open(":memory:").expect("open");
+        let empty = approvals_list_data(&store, 50).expect("空队");
+        assert_eq!(empty["findings"].as_array().expect("数组").len(), 0, "空队空数组");
+        store
+            .record_approval_finding("f-cli", "info", "{\"calls\":[]}")
+            .expect("记 finding");
+        let listed = approvals_list_data(&store, 50).expect("列队");
+        let items = listed["findings"].as_array().expect("数组2");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["finding_id"], "f-cli");
+        assert!(items[0]["decision"].is_null(), "未决 null（U3 待决）");
+        approvals_decide_at(&store, "f-cli", "allow_once", "ok").expect("批准");
+        let after = approvals_list_data(&store, 50).expect("再列");
+        let one = &after["findings"].as_array().expect("数组3")[0];
+        assert_eq!(one["decision"]["verdict"], "allow_once");
+        assert_eq!(one["decision"]["actor"], "human");
+        // 非法 verdict store 层拒（CLI 不自设词表，靠后端闭合）。
+        assert!(
+            approvals_decide_at(&store, "f-cli", "maybe", "").is_err(),
+            "非法 verdict 必拒"
+        );
+        // limit 夹界（Tauri 同界 200）。
+        let capped = approvals_list_data(&store, 99999).expect("大 limit");
+        assert_eq!(capped["findings"].as_array().expect("数组4").len(), 1);
+    }
+
+    /// 审批子命令解析锁定（bin 面：list/show/approve/deny 四分支可达）。
+    #[test]
+    fn approvals_subcommands_parse() {
+        use super::Cmd;
+        use clap::Parser as _;
+        let cli = super::Cli::try_parse_from(["neobot", "approvals", "list"]).expect("list 解析");
+        assert!(matches!(cli.cmd, Some(Cmd::Approvals { .. })), "list 进审批面");
+        let cli =
+            super::Cli::try_parse_from(["neobot", "approvals", "approve", "f1"]).expect("approve 解析");
+        assert!(matches!(cli.cmd, Some(Cmd::Approvals { .. })), "approve 进审批面");
+        let cli =
+            super::Cli::try_parse_from(["neobot", "approvals", "deny", "f1"]).expect("deny 解析");
+        assert!(matches!(cli.cmd, Some(Cmd::Approvals { .. })), "deny 进审批面");
     }
 }
