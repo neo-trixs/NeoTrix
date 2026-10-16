@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::nt_audit::{AuditDecision, AuditEvent};
 use crate::nt_cancel::StopToken;
 use crate::nt_capability_canary;
-use crate::nt_config::NeobotConfig;
+use crate::nt_config::{NeobotConfig, PolicyMode};
 use crate::nt_engine::EngineAdapter;
 use crate::nt_error::NtBotError;
 use crate::nt_policy::{evaluate_policy, Actor, PolicyContext, PolicyDecision};
@@ -881,6 +881,9 @@ fn run_loop(
     let mut current = TurnStatus::Continue;
     // 单轮累计写入（rish 嵌套预算中层）。
     let mut turn_written: usize = 0;
+    // Plan 档：本轮被 Plan 档拦截的调用草稿（调用名+args JSON，逐字一致）。
+    // 收束时若非空，记 finding 并终态 Waiting（等人工批准）。
+    let mut plan_draft: Vec<(String, serde_json::Value)> = Vec::new();
     // 被叫停的那一跳（0 基）。`None` = 正常跑完。
     let mut stopped_at: Option<usize> = None;
     // N6.2：本轮「工具输出被降级成省略标记」的次数（内容整体丢弃）。
@@ -1157,6 +1160,11 @@ fn run_loop(
             }
             let (decision, rule) = gate(config, actor, call)?;
             let allowed = matches!(decision, PolicyDecision::Allow);
+            // Plan 档：Allow 被改为 Ask（等人工确认），记入 plan 草稿，
+            // 收束时写 finding。headless 无审批人 ⇒ 等同拒绝，留可见文案。
+            if matches!(decision, PolicyDecision::Ask { .. }) && config.policy_mode == PolicyMode::Plan {
+                plan_draft.push((call.name.as_str().to_owned(), call.args.clone()));
+            }
             // 网关律：先写审计行（无论放行与否），再执行。
             // 崩溃也不丢“谁动了什么”的记录；执行结果只进 steps 行。
             let intent = call.name.intent();
@@ -1597,6 +1605,28 @@ fn run_loop(
         tool_chain: fact_tools,
         status: current.as_str().to_owned(),
     })?;
+    // Plan 档：收束时若 plan 草稿非空，记 finding（purpose=approval-finding，
+    // finding_id=plan_id，detail=plan 明细 JSON）并终态 Waiting（等人工批准）。
+    if !plan_draft.is_empty() {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        session.hash(&mut hasher);
+        for (name, args) in &plan_draft {
+            name.hash(&mut hasher);
+            args.hash(&mut hasher);
+        }
+        let plan_id = format!("{:x}", hasher.finish());
+        let plan_id = &plan_id[..16.min(plan_id.len())];
+        let detail = serde_json::json!({
+            "plan_id": plan_id,
+            "calls": plan_draft.iter().map(|(name, args)| {
+                serde_json::json!({"name": name, "args": args})
+            }).collect::<Vec<_>>(),
+        });
+        store.record_approval_finding(plan_id, "info", &detail.to_string())?;
+        current = TurnStatus::Waiting;
+    }
     Ok((current, stopped_at, degraded_tools))
 }
 
@@ -1819,7 +1849,15 @@ fn gate(
         target_exists,
         in_scratch: in_scratch.unwrap_or(false),
     };
-    let decision = evaluate_policy(&ctx);
+    let mut decision = evaluate_policy(&ctx);
+    // Plan 档：Allow 下不执行，改为 Ask（等人工确认）。headless 无审批人 ⇒
+    // 按既有语义跳过执行并留可见信息（与 Ask 同向）。
+    if matches!(decision, PolicyDecision::Allow) && config.policy_mode == PolicyMode::Plan {
+        decision = PolicyDecision::Ask {
+            rule: "plan-confirm".to_string(),
+            reason: "plan 档需人工确认后执行".to_string(),
+        };
+    }
     let rule = match &decision {
         PolicyDecision::Allow => None,
         PolicyDecision::Deny { rule, .. } => Some(rule.clone()),
