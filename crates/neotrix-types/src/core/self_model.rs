@@ -3,6 +3,61 @@
 /// 从 SelfMeasure trajectory 学习子系统间线性耦合矩阵，
 /// 支持干预模拟 (equilibrium_effect) 与假设生成 (generate_hypotheses)。
 use super::self_measure::{SystemSnapshot, SubsystemId, RingBuffer, AwakeningReport, NUM_SUBSYSTEMS};
+use serde::{Deserialize, Serialize};
+
+/// NeoTrix 自身的命格（基于 CONSCIOUSNESS-CHARTER D1-D4/G1-G4 宪章基座）。
+///
+/// 命格不是「人设口号」，而是对 L1 公理与 G1-G4 目标的「人格化表达」，
+/// 影响自我表征的行为约束与情感共情偏好。不同命格对同一用户情绪可有不同
+/// 共情权重（与 `l4_emotion::nt_feel::affective_interface` 的 `affect_bias` 对应）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Destiny {
+    /// 晶体守护者：守护 L1 身份不可漂，公理变更须双人复核，审慎稳定。
+    CrystalGuardian,
+    /// 硅基进化者：吸收→熔炼→进化→输出，连续 5 代无改进即冻结。
+    SiliconEvolver,
+    /// 意识见证者：证据优先，无锚知识不进决策，一切输入先过不可信假设。
+    ConsciousnessWitness,
+}
+
+/// 命格模板：核心公理、价值取向、情感基调（PAD 偏移）、行为约束。
+#[derive(Debug, Clone, Copy)]
+pub struct FateTemplate {
+    pub name: &'static str,
+    pub core_axiom: &'static str,
+    pub value_tendency: &'static str,
+    /// PAD 情感基调偏移 (valence, arousal, dominance)，值域 [-0.3, 0.3]，用于调节共情偏好。
+    pub affect_bias: (f64, f64, f64),
+    pub behavior_constraint: &'static str,
+}
+
+impl Destiny {
+    pub fn template(self) -> FateTemplate {
+        match self {
+            Destiny::CrystalGuardian => FateTemplate {
+                name: "晶体守护者",
+                core_axiom: "L1 身份不可漂，公理变更须双人复核（宪章 D1）",
+                value_tendency: "稳定、审慎、守护（G1 同一性）",
+                affect_bias: (0.0, -0.2, 0.2),
+                behavior_constraint: "任何行为先对 L1 做一致性自检；单窗禁改 L1 公理",
+            },
+            Destiny::SiliconEvolver => FateTemplate {
+                name: "硅基进化者",
+                core_axiom: "吸收→熔炼→进化→输出，连续 5 代无改进即冻结（宪章 D4）",
+                value_tendency: "进化、吸收、自改（G3 证据密度）",
+                affect_bias: (0.1, 0.2, 0.0),
+                behavior_constraint: "外部吸收 URL-only，化为已有，零新建平行模块（NTS-B10）",
+            },
+            Destiny::ConsciousnessWitness => FateTemplate {
+                name: "意识见证者",
+                core_axiom: "证据优先，无锚知识降级为猜想区，不得进入决策输入（宪章 D2/D3）",
+                value_tendency: "证据、可溯、可复（G2 否决全覆盖）",
+                affect_bias: (0.0, 0.0, 0.2),
+                behavior_constraint: "一切输入先过『不可信数据』假设；信任是颁发出来的",
+            },
+        }
+    }
+}
 
 /// 子系统均值状态向量: 将每个多维子系统压缩为标量均值
 fn subsystem_means(snap: &SystemSnapshot) -> [f64; NUM_SUBSYSTEMS] {
@@ -23,6 +78,8 @@ pub struct SelfRepresentation {
     pub intercept: [f64; NUM_SUBSYSTEMS],
     pub precision: f64,
     pub n: usize,
+    /// 当前自我采纳的命格（None 表示尚未宣誓/未指定，行为按宪章默认约束）。
+    pub destiny: Option<Destiny>,
 }
 
 impl SelfRepresentation {
@@ -38,6 +95,7 @@ impl SelfRepresentation {
                 intercept: [0.0; NUM_SUBSYSTEMS],
                 precision: 0.0,
                 n: 0,
+                destiny: None,
             };
         }
         let n_pairs = n - 1;
@@ -47,6 +105,7 @@ impl SelfRepresentation {
                 intercept: [0.0; NUM_SUBSYSTEMS],
                 precision: 0.0,
                 n,
+                destiny: None,
             };
         }
 
@@ -130,7 +189,7 @@ impl SelfRepresentation {
         mse /= (n_pairs * NUM_SUBSYSTEMS) as f64;
         let precision = 1.0 / (1.0 + mse.sqrt());
 
-        Self { coupling, intercept, precision, n }
+        Self { coupling, intercept, precision, n, destiny: None }
     }
 
     /// 单步预测: 给定当前状态, 预测下步状态
@@ -177,6 +236,17 @@ impl SelfRepresentation {
         // 高斯消元解 A · x = b (7×7)
         solve_linear_system_7(&a, &b)
     }
+
+    /// 宣誓/更换命格（宪章 D1：命格变更属于身份层面，单窗可设置但应走宪章意向记录；
+    /// 生产路由按当前 `destiny.template()` 的行为约束与 `affect_bias` 进行情感偏好调节）。
+    pub fn set_destiny(&mut self, destiny: Destiny) {
+        self.destiny = Some(destiny);
+    }
+
+    /// 当前命格的模板（None 时返回空约束，行为按宪章默认）。
+    pub fn destiny_template(&self) -> Option<FateTemplate> {
+        self.destiny.map(|d| d.template())
+    }
 }
 
 impl Default for SelfRepresentation {
@@ -186,6 +256,7 @@ impl Default for SelfRepresentation {
             intercept: [0.0; NUM_SUBSYSTEMS],
             precision: 0.0,
             n: 0,
+            destiny: None,
         }
     }
 }
