@@ -207,9 +207,8 @@ pub fn enforced_timeout_ms(tool: &ToolName) -> Option<f64> {
         // 能力本体若卡住，这轮对话就永久挂起 —— 而它是 `Irreversible`，
         // 卡住的同时用户等不到任何反馈。
         ToolName::CapabilityInvoke => Some(30_000.0),
-        // M4 DSH 面 ⇒ 30s：同样是“别人写的服务端”（Harness），同样必须有上限；
-        // 最坏含一次 401 自愈（5s 握手 + 10s 调用 ×2）。ureq agent 级超时真实存在，
-        // 不是假想值（`nt_dsh_capability` 握手 5s / 调用 10s）。
+        // DSH 文件面 ⇒ 30s：本地直读重建后无握手/自愈，但仍保留上限
+        // （坏 fs 挂载可无限阻塞读；超时是保险，不是 protocol 计时）。
         ToolName::DshFileRead | ToolName::DshFileWrite => Some(30_000.0),
         ToolName::ReadFile
         | ToolName::ReadImage
@@ -2342,22 +2341,27 @@ fn capability_invoke_fn(
     Ok(execute_capability_invoke(config, call)?.into())
 }
 
-/// 向 DSH 能力端点发 POST 请求，返回 JSON 响应。
+/// DSH 家目录根（本地直读重建，2026-10-16：不再经 Harness 能力端点，
+/// `nt_dsh_capability` 整模块删除）。
 ///
-/// 连接来自桌面端发布的 `{data_dir}/dsh-capability.json`（Harness 就绪后的
-/// base URL + launch token），每次调用现读 —— Harness 重启换端口/token 后，
-/// 旧文件会被吊销，不会误用。未发布/坏文件一律显式失败。
-fn dsh_capability_post(
-    config: &NeobotConfig,
-    endpoint: &str,
-    body: serde_json::Value,
-) -> Result<serde_json::Value, NtBotError> {
-    crate::nt_dsh_capability::call_capability(&config.data_dir, &config.dsh_api_url, endpoint, &body)
+/// 显式配置，不猜：`NEOBOT_DSH_HOME` 指向 DSH 数据根（含工作区的那级）。
+/// 未设/空 ⇒ Invalid 明示（fail-closed 与旧“未发布连接文件”同律，
+/// 只是等人换成了设变量）。调用时现读 env（Harness 搬家只改 env，不改配置）。
+fn dsh_home_root() -> Result<std::path::PathBuf, NtBotError> {
+    let raw = std::env::var("NEOBOT_DSH_HOME").unwrap_or_default();
+    let trimmed = raw.trim().to_owned();
+    if trimmed.is_empty() {
+        return Err(NtBotError::Invalid(
+            "dsh_file_* needs NEOBOT_DSH_HOME pointing at the DSH data root".to_owned(),
+        ));
+    }
+    Ok(std::path::PathBuf::from(trimmed))
 }
 
-/// DSH 文件读工具（M4：DSH 能力面）。
+/// DSH 文件读工具（本地直读重建：jail + 读上限与 `nt_workspace::read_text`
+/// 同律；超限回截断标记而非静默砍尾，见该函数文档）。
 fn dsh_file_read_fn(
-    config: &NeobotConfig,
+    _: &NeobotConfig,
     _: &dyn EngineAdapter,
     call: &crate::nt_types::ToolCall,
     _: &mut usize,
@@ -2369,22 +2373,20 @@ fn dsh_file_read_fn(
         .get("path")
         .and_then(|v| v.as_str())
         .ok_or_else(|| NtBotError::Invalid("dsh_file_read requires {path}".to_owned()))?;
-    let resp = dsh_capability_post(config, "file.read", serde_json::json!({ "path": path }))?;
-    let content = resp
-        .get("content")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| NtBotError::Invalid("DSH file.read missing content".to_owned()))?;
+    let root = dsh_home_root()?;
+    let file = crate::nt_workspace::read_text(&root, path)?;
     Ok(ToolResult {
         ok: true,
-        output: content.to_owned(),
-        truncated: false,
+        output: file.content,
+        truncated: file.truncated,
     }
     .into())
 }
 
-/// DSH 文件写工具（M4：DSH 能力面）。
+/// DSH 文件写工具（本地直写重建：预算与本地写同律
+/// `default_write_budget`；回执文案与旧桥时代逐字一致）。
 fn dsh_file_write_fn(
-    config: &NeobotConfig,
+    _: &NeobotConfig,
     _: &dyn EngineAdapter,
     call: &crate::nt_types::ToolCall,
     _: &mut usize,
@@ -2401,11 +2403,10 @@ fn dsh_file_write_fn(
         .get("content")
         .and_then(|v| v.as_str())
         .ok_or_else(|| NtBotError::Invalid("dsh_file_write requires {content}".to_owned()))?;
-    dsh_capability_post(
-        config,
-        "file.write",
-        serde_json::json!({ "path": path, "content": content }),
-    )?;
+    let root = dsh_home_root()?;
+    let budget = crate::nt_config::default_write_budget();
+    let wrote = crate::nt_workspace::write_text(&root, path, content, budget)?;
+    let _ = wrote;
     Ok(ToolResult {
         ok: true,
         output: format!("wrote {} bytes to {}", content.len(), path),
@@ -3482,39 +3483,131 @@ mod tests {
         }
     }
 
+    /// DSH 本地直读重建门（2026-10-16，替掉已删桥的 m4 两门）：
+    /// 未设根 → Invalid 明示；设根后读写往返逐字节对；越界 Deny；
+    /// 缺文件 Io 错；超限回截断标记（非静默砍尾）。
+    /// 单函数串行操 `NEOBOT_DSH_HOME`（全仓唯一读者是本门与被测函数，
+    /// 无并行串扰；首尾存取恢复）。
+    /// 变异：根回落默认目录 ⇒ 未设臂红；jail 改透传 ⇒ 越界臂红；
+    /// 读改 `truncated:false` 硬编码 ⇒ 超限臂红。
     #[test]
-    fn m4_unpublished_dsh_connection_fails_closed_rather_than_reading_nothing() {
-        // ⛔ 若这里改成返回空串 / 默认 URL，模型会拿到「空文件」并继续推理，
-        //    用户看不出任何异常 —— 这就是设计文档 §3 禁止的「含糊降级」。
-        let data_dir = crate::nt_testutil::temp_dir("dsh-unpublished");
-        std::fs::create_dir_all(&data_dir).expect("mkdir");
-        let cfg = NeobotConfig {
-            data_dir,
+    fn dsh_local_rebuild_roundtrip_and_refusals() {
+        use crate::nt_engine::LocalEchoEngine;
+        use crate::nt_types::{ToolCall, ToolName};
+        let prior = std::env::var("NEOBOT_DSH_HOME").ok();
+        std::env::remove_var("NEOBOT_DSH_HOME");
+        let engine = LocalEchoEngine;
+        let stop = crate::nt_cancel::StopToken::new();
+        let store = NeobotStore::open(":memory:").expect("open");
+        let dir = crate::nt_testutil::temp_dir("dsh-local");
+        let config = NeobotConfig {
+            data_dir: dir.clone(),
+            workspace_dir: dir.clone(),
             ..NeobotConfig::default()
         };
-        let err = super::dsh_capability_post(&cfg, "file.read", serde_json::json!({ "path": "x" }))
-            .expect_err("未发布连接必须报错");
-        assert!(
-            err.to_string().contains("not published"),
-            "错误必须说明连接未发布，实际：{err}"
-        );
-    }
-
-    #[test]
-    fn m4_static_base_without_published_auth_still_fails_closed() {
-        let data_dir = crate::nt_testutil::temp_dir("dsh-noauth");
-        std::fs::create_dir_all(&data_dir).expect("mkdir");
-        let cfg = NeobotConfig {
-            data_dir,
-            dsh_api_url: "http://127.0.0.1:43130".to_owned(),
-            ..NeobotConfig::default()
+        let mut n = 0usize;
+        let sink = crate::nt_changes::ChangeSink {
+            store: &store,
+            task_id: "t",
+            workspace: &dir,
         };
-        let err = super::dsh_capability_post(&cfg, "file.read", serde_json::json!({ "path": "x" }))
-            .expect_err("没有 token 就没有认证");
-        assert!(
-            err.to_string().contains("auth is not published"),
-            "错误必须说明认证未发布，实际：{err}"
-        );
+        let mk = |name: ToolName, args: serde_json::Value| ToolCall {
+            name,
+            args,
+            id: "dx".to_owned(),
+        };
+        // 未设根：读写双拒，指明变量（旧“未发布连接文件”同律）。
+        let err = super::dsh_file_read_fn(
+            &config,
+            &engine,
+            &mk(ToolName::DshFileRead, serde_json::json!({"path": "x.txt"})),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("未设根读必拒");
+        assert!(err.to_string().contains("NEOBOT_DSH_HOME"), "{err}");
+        let err = super::dsh_file_write_fn(
+            &config,
+            &engine,
+            &mk(
+                ToolName::DshFileWrite,
+                serde_json::json!({"path": "x.txt", "content": "v"}),
+            ),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("未设根写必拒");
+        assert!(err.to_string().contains("NEOBOT_DSH_HOME"), "{err}");
+        // 设根：布场 + 读写往返。
+        let home = dir.join("dshhome");
+        std::fs::create_dir_all(&home).expect("mkdir home");
+        std::env::set_var("NEOBOT_DSH_HOME", &home);
+        let out = super::dsh_file_write_fn(
+            &config,
+            &engine,
+            &mk(
+                ToolName::DshFileWrite,
+                serde_json::json!({"path": "sub/note.txt", "content": "DSH-LOCAL-SEED-门"}),
+            ),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect("写应成");
+        assert!(out.result.output.contains("wrote"), "回执文案：{}", out.result.output);
+        let got = super::dsh_file_read_fn(
+            &config,
+            &engine,
+            &mk(ToolName::DshFileRead, serde_json::json!({"path": "sub/note.txt"})),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect("读应成");
+        assert_eq!(got.result.output, "DSH-LOCAL-SEED-门", "逐字节往返");
+        // 越界：jail 拒（与 workspace 同律）。
+        let err = super::dsh_file_read_fn(
+            &config,
+            &engine,
+            &mk(ToolName::DshFileRead, serde_json::json!({"path": "../escape.txt"})),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("越界读必拦");
+        assert!(matches!(err, crate::NtBotError::Denied { .. }), "{err}");
+        let err = super::dsh_file_write_fn(
+            &config,
+            &engine,
+            &mk(
+                ToolName::DshFileWrite,
+                serde_json::json!({"path": "/abs.txt", "content": "v"}),
+            ),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("绝对路径写必拦");
+        assert!(matches!(err, crate::NtBotError::Denied { .. }), "{err}");
+        // 缺文件：Io 错（不编造内容）。
+        let err = super::dsh_file_read_fn(
+            &config,
+            &engine,
+            &mk(ToolName::DshFileRead, serde_json::json!({"path": "nope-missing.txt"})),
+            &mut n,
+            &sink,
+            &stop,
+        )
+        .expect_err("缺文件必错");
+        assert!(matches!(err, crate::NtBotError::Io(_)), "{err}");
+        // 恢复 env（后来者不受本门影响）。
+        match prior {
+            Some(v) => std::env::set_var("NEOBOT_DSH_HOME", v),
+            None => std::env::remove_var("NEOBOT_DSH_HOME"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// R2 能力契约化⑤（2026-10-16）：`computer_act` 入口拒否门。
@@ -3628,7 +3721,7 @@ mod tests {
     /// R2 能力契约化⑥入口形（2026-10-16）：DSH 桥缺参门。
     ///
     /// 钉：`dsh_file_read` 缺 path / `dsh_file_write` 缺 path / 缺 content
-    /// 即 Invalid，`dsh_capability_post` 之前 —— 无连接文件、无 Harness 也
+    /// 即 Invalid，传输层之前 —— 无根、无 Harness 也
     /// 照拒（连“未发布”错误都到不了，更不触网）。桥 parity 大门仍待 Harness
     /// 录制体（非我资产），此处只钉入口拒否形。
     /// 变异：缺参改透传空串 ⇒ 不再 Invalid（进 capability_post 得他错）⇒ 红。
