@@ -40,6 +40,9 @@
 
 - [x] Plan P1–P4（批→门→审→显，全链 e2e）
 - [x] R2 脑侧：web / computer / pdf / qwen / dsh 缺参（本窗落）
+- [x] 发布三令：录制契约（`PARITY-RECORDING-CONTRACT`）/ R4c 用例规约（`R4C-SCREEN-CASES`，A1–A4/B1–B3/C1–C3）/ R4d 翻转令（`R4D-FLIP-ORDER`，三查+逃生舱）
+- [x] R2 根治改判关闭（hub 13/13 复验）
+- [x] F3/F4/F5 复核销账
 - [ ] R2 脑侧残：`set_turn_status` 已有；`sidebar` 注册表层已全（薄透传不重复造门）
 - [ ] CLI 审批面（`approvals list/show/approve/deny` + 单测）：spec 已定，待 `bin/neobot.rs` 脱离他窗 WIP（mtime 2026-10-16 18:39，SIM-68 六行）
 - [ ] Dogfood 续跑（85 行基线，S2 保持关闭等真实 override 信号）
