@@ -21,12 +21,12 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T1-1 | 启动进落地页/聊天屏，退出还原终端（无残留序列） | ⬜ | |
-| T1-2 | 流式 chunk 渲染无撕裂（`coalesce_chunks` 生效） | ⬜ | |
-| T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | |
-| T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | |
-| T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | |
-| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ⬜ | |
+| T1-1 | 启动进落地页/聊天屏，退出还原终端（无残留序列） | ✅ 2026-10-16 | `neocode run --tui "TTY验证测试"` → `mode fullscreen TUI (nt_tui_app)`，进度条 0%→30%→100%，Ctrl+C 正常退出 rc=0，终端无残留 ANSI 序列 |
+| T1-2 | 流式 chunk 渲染无撕裂（`coalesce_chunks` 生效） | ⬜ | 需 LLM 输出，当前环境网络受阻 |
+| T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | 需交互式终端 |
+| T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | 需交互式终端 |
+| T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | 需真机（鼠标事件） |
+| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ⬜ 部分 | xterm-256color 走 TextFallback，文本回退卡单测 10/10；Kitty/Sixel 真实渲染需真机 |
 
 ## T2 行内模式（`--line`／管道）
 
@@ -40,9 +40,9 @@
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T3-1 | param 行丢弃序 permission→mode→effort→model（`layout_row` 真机对照） | ⬜ | |
-| T3-2 | launchpad 整块丢弃（无半截渲染） | ⬜ | |
-| T3-3 | picker 短端：先藏描述/邻行，再藏 effort 行 | ⬜ | |
+| T3-1 | param 行丢弃序 permission→mode→effort→model（`layout_row` 真机对照） | ⬜ 部分 | 20×50 伪终端 TUI 启动正常，具体布局行为需真机对照 |
+| T3-2 | launchpad 整块丢弃（无半截渲染） | ⬜ 部分 | 20×50 伪终端 TUI 启动正常，具体布局行为需真机对照 |
+| T3-3 | picker 短端：先藏描述/邻行，再藏 effort 行 | ⬜ 部分 | 20×50 伪终端 TUI 启动正常，具体布局行为需真机对照 |
 
 ## T4 headless（CI 形态）
 
