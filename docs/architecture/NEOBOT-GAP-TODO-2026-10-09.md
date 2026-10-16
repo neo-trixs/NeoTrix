@@ -215,3 +215,16 @@ meta: rs_total=2890  rs_indexed=2890  rs_with_symbols=2888
 「层外代码」规模，比第二棵树大一个量级 ⇒ 缺口已**转移**，不是消失。
 
 **复跑**：`python3 plugins/scripts/ops/nt_mapgen.py && python3 plugins/scripts/ops/nt_topology.py`
+
+---
+
+## 9. 2026-10-16 复核（F3/F4/F5 销账，历史行不动）
+
+- F3 ✅ 关闭：`nt_surface` 有生产调用方（`nt_assembly_audit` contracts 维度、
+  `bin/neobot.rs:1531` 收口注记、`nt_contract_registry` 注释链、`lib.rs` 重导出），
+  `check_tool_entrypoints.py` PASS（0 跑轮点反向链缺装载）。“只有测试调用方”证否。
+- F4 ✅ 关闭：`get_dsh_theme` 在全仓 `.rs` 零命中（注册点 `lib.rs:81`/`api.rs:316`
+  已不存在）；仅剩脚本桩（主题持久门自检）与任务索引文档提及，非泄漏。
+- F5 / §7-#1 ✅ 关闭：`FRONTEND_DIST` 只剩本文档提及，代码常量已删（他人已删，
+  本窗 `rg` 取证零代码命中，不重复删）。
+- F1/F2（本表 §5）仍 📋：S3 组件注册化未做，非本窗本轮范围。
