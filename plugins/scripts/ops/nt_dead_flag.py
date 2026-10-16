@@ -162,7 +162,26 @@ def scan_once(root: Path, want: str = "bool"):
     return fields, read_counts, name_decls
 
 
-def locate_read_sites(root: Path, field: str, limit: int = 3, only_file: Path | None = None):
+def build_corpus(root: Path) -> dict:
+    """一次性剥离全仓 .rs（2026-10-16 性能修）。
+
+    根因：`locate_macro_arg_reads` 对每个候选字段重读＋重剥离全仓 2942 文件
+    （实测 ~1.5s/字段 × 百级候选 ⇒ 门超时 RC=124）。scan_once 的 O(n) 修
+    只管了索引，不管逐字段复查的 O(候选×全仓）。语料一次建成、处处复用；
+    locate_* 保留无语料回退路径（selftest 等价断言覆盖一致性）。
+    """
+    corpus = {}
+    for path in iter_rs_files(root):
+        try:
+            corpus[path] = strip_comments_and_strings(
+                path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    return corpus
+
+
+def locate_read_sites(root: Path, field: str, limit: int = 3, only_file: Path | None = None,
+                      _corpus: dict | None = None):
     """零读点字段的定位复查（本应为空；有则说明索引口径需修正）。
 
     ⚠️ `only_file` 必须按**声明所在文件**限定：首版全仓复查，
@@ -172,6 +191,20 @@ def locate_read_sites(root: Path, field: str, limit: int = 3, only_file: Path | 
     """
     pat = re.compile(r"\.\s*" + re.escape(field) + r"\b")
     hits = []
+    if _corpus is not None:
+        # 语料直查：only_file 精确命中；无时遍历语料（不重读盘）。
+        # 键即 walk 路径，与 only_file（同源 walk 产物）可比。
+        paths = [only_file] if only_file is not None else list(_corpus)
+        for path in paths:
+            code = _corpus.get(path)
+            if code is None:
+                continue
+            for idx, line in enumerate(code.split("\n"), start=1):
+                if pat.search(line):
+                    hits.append(f"{path}:{idx}")
+                    if len(hits) >= limit:
+                        return hits
+        return hits
     for path in iter_rs_files(root):
         if only_file is not None and path != only_file:
             continue
@@ -187,7 +220,30 @@ def locate_read_sites(root: Path, field: str, limit: int = 3, only_file: Path | 
     return hits
 
 
-def locate_macro_arg_reads(root: Path, field: str, limit: int = 3):
+_RE_MACRO_ARG = re.compile(
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*!\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*"
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*[,)]")
+
+
+def build_macro_index(corpus: dict) -> dict:
+    """宏实参倒排一次建成（2026-10-16 性能修第二刀）。
+
+    根因：`locate_macro_arg_reads` 对每候选字段全仓逐行正则（实测 ~0.9s/字段
+    × 百级 unique 候选 ⇒ 主循环超时）。语料已在内存，倒排一次 O(全仓），
+    逐字段降为 O(1) 查表。只认同款强形态（宏名!(ident, FIELD, …)）。
+    """
+    index: dict[str, list] = {}
+    for path, code in corpus.items():
+        for idx, line in enumerate(code.split("\n"), start=1):
+            m = _RE_MACRO_ARG.search(line)
+            if m:
+                index.setdefault(m.group(2), []).append(f"{path}:{idx}")
+    return index
+
+
+def locate_macro_arg_reads(root: Path, field: str, limit: int = 3,
+                           _corpus: dict | None = None,
+                           _macro_index: dict | None = None):
     """二次复查（跨文件）：字段名以**宏实参**形式出现的读点。
 
     ⭐ 2026-10-07 新增 —— 本门第 ⑤ 类盲区「宏间接」的修复。
@@ -210,11 +266,20 @@ def locate_macro_arg_reads(root: Path, field: str, limit: int = 3):
     pat = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\s*!\(\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*"
                      + re.escape(field) + r"\s*[,)]")
     hits = []
-    for path in iter_rs_files(root):
-        try:
-            code = strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            continue
+    if _macro_index is not None:
+        # 倒排查表 O(1)：build_macro_index 一次建成，主循环逐字段只查表。
+        return list(_macro_index.get(field, [])[:limit])
+    if _corpus is not None:
+        items = list(_corpus.items())
+    else:
+        items = []
+        for path in iter_rs_files(root):
+            try:
+                code = strip_comments_and_strings(path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                continue
+            items.append((path, code))
+    for path, code in items:
         for idx, line in enumerate(code.split("\n"), start=1):
             if pat.search(line):
                 hits.append(f"{path}:{idx}")
@@ -259,6 +324,30 @@ def selftest():
         assert decls.get("enabled") == 1 and "ghost" not in decls, decls
         assert sum(1 for (fp, t) in reads if t == "enabled") >= 1, reads
     print("selftest ok: L2 semantic (strip + scan_once 真值表)")
+    # L3 语料等价（2026-10-16 性能修）：_corpus 直查与重扫同命中，否则优化改语义。
+    with _tf.TemporaryDirectory() as tmp2:
+        q = Path(tmp2) / "b.rs"
+        q.write_text('pub struct Cfg {\n    pub on: bool,\n}\n'
+                     'fn g(c: &Cfg) -> bool {\n    c.on\n}\n')
+        corp = build_corpus(Path(tmp2))
+        assert (locate_read_sites(Path(tmp2), "on", _corpus=corp)
+                == locate_read_sites(Path(tmp2), "on")), "corpus等价违反"
+        assert (locate_macro_arg_reads(Path(tmp2), "on", _corpus=corp)
+                == locate_macro_arg_reads(Path(tmp2), "on")), "macro语料等价违反"
+    print("selftest ok: L3 corpus （语料直查≡重扫）")
+    # L4 倒排等价：查表 ≡ 逐行扫（否则第二刀改语义）；另备一条宏实参真命中。
+    with _tf.TemporaryDirectory() as tmp3:
+        r = Path(tmp3) / "c.rs"
+        r.write_text('pub struct Cfg {\n    pub tick: bool,\n}\n'
+                     'fn h(c: &Cfg) -> bool {\n'
+                     '    spawn_handler!(c, tick, |x| x)\n}\n')
+        corp3 = build_corpus(Path(tmp3))
+        midx3 = build_macro_index(corp3)
+        direct = locate_macro_arg_reads(Path(tmp3), "tick")
+        assert direct, "L4 夹具宏行应命中直接扫"
+        assert (locate_macro_arg_reads(Path(tmp3), "tick", _macro_index=midx3)
+                == direct), "倒排语义违反"
+    print("selftest ok: L4 macro-index （查表≡逐扫）")
 def main() -> int:
     ap = argparse.ArgumentParser(description="检出「声明了默认值却从未被读取」的配置开关")
     ap.add_argument("--selftest", action="store_true", help="L1 自测（ADR 接缝契约）")
@@ -279,10 +368,18 @@ def main() -> int:
         print(f"dead-flag: 无法在 {root} 下识别 NeoTrix 布局 ⇒ 门自身无法判定", file=sys.stderr)
         return 2
 
-    baseline_path = root / "scripts" / "dead-flag-baseline.txt"
+    # 2026-10-16 修：399812d27 把门脚本搬到 plugins/scripts/ 后基线实际位于
+    # plugins/scripts/dead-flag-baseline.txt；旧 `scripts/` 路径不存在，
+    # load_baseline 静默返回空集 ⇒ 833 条裁决账本**从不生效**（门空转报新增）。
+    # 与包装器 2026-10-15 修的是同一搬迁事故的另一半。
+    baseline_path = root / "plugins" / "scripts" / "dead-flag-baseline.txt"
     baseline = load_baseline(baseline_path)
 
     fields, read_counts, name_decls = scan_once(root, args.types)
+    # 2026-10-16：语料一次建成，locate_* 复查不再逐字段重扫全仓（RC=124 根因）。
+    corpus = build_corpus(root)
+    # 宏实参倒排一次建成（第二刀：逐字段全仓正则 ~0.9s/个，主循环仍超时）。
+    macro_index = build_macro_index(corpus)
 
     def _reads(name, decl_path):
         own = read_counts.get((str(decl_path), name), 0)
@@ -305,10 +402,13 @@ def main() -> int:
             reads = own
         if reads == 0:
             # 二次复查：确认真的零读点（防止索引口径错误导致误报）
-            if not locate_read_sites(root, name, limit=1, only_file=decl_path):
+            if not locate_read_sites(root, name, limit=1, only_file=decl_path,
+                                      _corpus=corpus):
                 # 二次复查 ②（2026-10-07）：宏实参读点 —— 见 locate_macro_arg_reads。
                 # 仅字段名**全仓唯一**时才跨文件查，防同名不同符号互相救活。
-                if name_decls.get(name, 0) == 1 and locate_macro_arg_reads(root, name, limit=1):
+                if name_decls.get(name, 0) == 1 and locate_macro_arg_reads(
+                        root, name, limit=1, _corpus=corpus,
+                        _macro_index=macro_index):
                     if args.audit:
                         print(f"  活{name}: 1 读点(宏实参)")
                     continue
