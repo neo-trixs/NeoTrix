@@ -70,7 +70,6 @@ pub mod nt_core;
 pub mod nt_cost;
 pub mod nt_daemon;
 pub mod nt_determinism;
-pub mod nt_dsh_capability;
 /// DSH 会话 copy-out 源端只读解析（R3-a：zstd→JSONL→typed 事件；未知跳过计数）。
 pub mod nt_dsh_session;
 /// DSH 迁移 dry-run 报告器（R3-b：扫 harness 根出清单；零写库，坏项点名）。
@@ -152,6 +151,9 @@ mod nt_testutil;
 pub mod nt_token_guard;
 /// 工具执行的权威证据缓冲 (NTH-A3) —— core 侧 `evidence_ledger` 的 pull 载体。
 pub mod nt_tool_evidence;
+/// 贸易网关路由表框架（SIM-63）：`/v1/trade/*` 方法+路径→市场类目唯一源；
+/// 纯数据，axum 挂载是实现阶段事。
+pub mod nt_trade_routes;
 pub mod nt_types;
 /// S2 进化环：UI 模式库 + 提案评估机（纯函数，输入为遥测行）。
 pub mod nt_ui_patterns;
