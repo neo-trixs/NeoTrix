@@ -58,3 +58,4 @@ plugins/scripts/check-fanout.sh	injectable	bash plugins/scripts/check-fanout.sh 
 plugins/scripts/check-state-hygiene.sh	injectable	bash plugins/scripts/check-state-hygiene.sh --selftest	0	2026-10-14 补登记（自证四类违规判红；本窗实测rc=0复核通过）。
 plugins/scripts/check-path-rewrite-safety.sh	opaque	—	—	2026-10-15 立门 = 批量改路径的事后校验（双前缀/吞斜杠/正典指针/新增路径存在性）。四判据在干净 worktree 死/活两态各自实测判红（损坏 exit 1、正常 exit 0）。opaque 理由：探针需写工作树 .md 改动，在共享树下探针自身即污染（R-P16/并行纪律冲突），故不固化探针；判据有效性以干净检出实测为准（见门头注释）。
 plugins/scripts/check-shfmt.sh	opaque	—	—	2026-10-15 立门 = shfmt格式棘轮（85冻结）。--selftest 死/活两态实测通过（坏文件抓到/好文件放过）。opaque理由：自动注入需向共享树写坏格式探针文件，探针自身即污染且可能与他窗构建碰撞；有效性以 --selftest 为准。
+plugins/scripts/check-markdownlint.sh	opaque	—	—	2026-10-16 立门 = markdownlint计数棘轮（6根文档基线0）。--selftest 死/活两态实测通过（含PIPESTYLE/SIGPIPE坑修复实证）。opaque理由：同 shfmt 门（探针需写树）。
