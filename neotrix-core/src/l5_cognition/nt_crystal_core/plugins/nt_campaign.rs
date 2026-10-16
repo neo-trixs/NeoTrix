@@ -56,6 +56,12 @@ impl NtCampaignState {
         self.deadends.len()
     }
 
+    /// 快照落盘（state 文件执行件）：`snapshot_json` 写入 `path`（覆写）。
+    /// 父目录不存在 ⇒ Err（不建目录：路径归属是调用方的决定）。
+    pub fn write_snapshot(&self, path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::write(path, self.snapshot_json())
+    }
+
     /// 快照导出（state 文件格式 v1）：loot/deadends/killchain 三表 JSON。
     /// deadends 排序输出（确定性）；失败（理论不可达）⇒ 空对象。
     pub fn snapshot_json(&self) -> String {
@@ -116,7 +122,7 @@ impl super::nt_plugin::CrystalPlugin for NtCampaignPlugin {
         "reasoning"
     }
     fn capabilities(&self) -> Vec<&'static str> {
-        vec!["deadend_record", "next_move", "state_snapshot"]
+        vec!["deadend_record", "next_move", "state_snapshot", "state_write"]
     }
     fn speculation_safe(&self) -> bool {
         false
@@ -177,5 +183,25 @@ mod tests {
         assert!(j.contains("r\\\"x"), "引号转义：{j}");
         let v: serde_json::Value = serde_json::from_str(&j).expect("快照必须是合法 JSON");
         assert_eq!(v["loot"][0], "h1");
+    }
+
+    #[test]
+    fn test_write_snapshot_roundtrip() {
+        let mut st = NtCampaignState::new();
+        st.record_loot("h1");
+        let dir = std::env::temp_dir().join(format!(
+            "nt_campaign_{}_{}",
+            std::process::id(),
+            "snap"
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let p = dir.join("state.json");
+        // 父目录不存在 ⇒ 拒写（路径归属调用方）。
+        assert!(st.write_snapshot(&p).is_err());
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        st.write_snapshot(&p).expect("落盘");
+        let back = std::fs::read_to_string(&p).expect("回读");
+        assert_eq!(back, st.snapshot_json());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
