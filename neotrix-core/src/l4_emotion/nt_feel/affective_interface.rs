@@ -17,6 +17,7 @@
 
 use std::collections::VecDeque;
 
+use neotrix_types::core::self_model::Destiny;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -167,6 +168,9 @@ pub struct UserAffectSnapshot {
     pub confidence: f64,
     /// 当轮证据等级。
     pub evidence: AffectEvidence,
+    /// 当前采用的命格（供消费方按 `destiny.template().affect_bias` 调节共情响应；
+    /// 不改变识别结果，仅传递命格信息）。
+    pub destiny: Option<Destiny>,
     pub history_len: usize,
 }
 
@@ -181,6 +185,9 @@ pub struct UserAffectModel {
     /// 工作记忆经验卡片（auto-reply L3 经验沉淀的己方对应：运行时注入近期经验，
     /// 作为情绪判断上下文；未启用或未注入时为 None）。
     pub memory_experience: Option<String>,
+    /// 当前采用的命格（None 表示尚未宣誓，行为按宪章默认约束；消费方按
+    /// `destiny.template().affect_bias` 调节共情响应）。
+    pub destiny: Option<Destiny>,
     pub history: VecDeque<UserAffectObservation>,
 }
 
@@ -194,6 +201,7 @@ impl UserAffectModel {
             dominance: 0.5,
             intensity: 0.5,
             memory_experience: None,
+            destiny: None,
             history: VecDeque::new(),
         }
     }
@@ -211,6 +219,12 @@ impl UserAffectModel {
     /// 清除已注入的工作记忆经验（滑动窗口轮转或会话结束时调用）。
     pub fn clear_memory_experience(&mut self) {
         self.memory_experience = None;
+    }
+
+    /// 宣誓/更换命格（宪章 D1：命格变更属于身份层面；生产路由按当前命格的
+    /// 行为约束与 `affect_bias` 进行情感偏好调节）。
+    pub fn set_destiny(&mut self, destiny: Destiny) {
+        self.destiny = Some(destiny);
     }
 
     /// 双层检测: 词典优先, 词典=中性且启用 LLM 时采用 LLM 精调提示。
@@ -290,6 +304,7 @@ impl UserAffectModel {
             intensity: self.intensity,
             confidence: last.map(|o| o.confidence).unwrap_or(0.2),
             evidence: last.map(|o| o.evidence).unwrap_or(AffectEvidence::Lexicon),
+            destiny: self.destiny,
             history_len: self.history.len(),
         }
     }
