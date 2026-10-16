@@ -3517,6 +3517,34 @@ mod tests {
         );
     }
 
+    /// R2 能力契约化⑤（2026-10-16）：`computer_act` 入口拒否门。
+    ///
+    /// 钉：未知/缺失/非串 `action` 在 `execute_computer` 即 Invalid，
+    /// 解析层之后、后端派发之前 —— 垃圾动作永不抵达后端（Noop 也不见）。
+    /// 纯本地（零后端、零副作用）；变异：parse 改 fallback 默认动作 ⇒
+    /// 不再 Invalid（进 Noop 得 Engine 错）⇒ 本门红。
+    #[test]
+    fn r2_computer_entry_refuses_unknown_action() {
+        use crate::nt_types::{ToolCall, ToolName};
+        let call = |args: serde_json::Value| ToolCall {
+            name: ToolName::ComputerAct,
+            args,
+            id: "cx".to_owned(),
+        };
+        for args in [
+            serde_json::json!({"action": "nuke", "target": "#go"}),
+            serde_json::json!({}),
+            serde_json::json!({"action": 123}),
+            serde_json::json!({"action": "  "}),
+        ] {
+            let err = super::execute_computer(&call(args.clone())).expect_err("非法动作必拒");
+            assert!(
+                matches!(err, crate::NtBotError::Invalid(_)),
+                "args={args}: {err}"
+            );
+        }
+    }
+
     #[test]
     fn computer_act_receipt_lands_in_ledger_with_three_state_semantics() {
         use crate::nt_computer::{parse_computer_call, ComputerBackend as _, NoopBackend};
