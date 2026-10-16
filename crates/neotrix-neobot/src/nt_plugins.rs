@@ -306,10 +306,34 @@ fn reg() -> &'static std::sync::RwLock<Vec<PluginManifest>> {
     REGISTERED.get_or_init(|| std::sync::RwLock::new(Vec::new()))
 }
 
+/// SafeMode 判定（纯函数，可单测）：`Some("1"/"true"/"yes")` 即隔离启动
+///（大小写/空白宽容；其余一律正常启动 —— 启动模式不猜，含糊即正常）。
+pub fn safe_mode_from_env(var: Option<&str>) -> bool {
+    matches!(
+        var.map(str::trim).map(|s| s.to_ascii_lowercase()).as_deref(),
+        Some("1") | Some("true") | Some("yes")
+    )
+}
+
+/// 本进程是否隔离启动（读一次环境；CLI/桌面壳/turn-runner 统一走这里，
+/// 不各写各的 env 名 —— 入口分散即有人绕过）。
+pub fn is_safe_mode() -> bool {
+    safe_mode_from_env(std::env::var("NEOBOT_SAFE_MODE").ok().as_deref())
+}
+
 /// 以 data_dir/plugins 为源填充全局表；闭包不持有其内容一份。
 ///
 /// 2026-10-11 NTH-A1: 同时上报到 `nt_contract_registry`。
 pub fn init(data_dir: &Path) -> Result<(), NtBotError> {
+    // SafeMode（F1 隔离启动，2026-10-16）：`NEOBOT_SAFE_MODE=1` 时不读目录、
+    // 不注册（注册表保持空 ⇒ 插件调用自然“查无此插件”，无需第二道门；
+    // 文件原样不动 —— 隔离启动不是隔离动作，不搬文件）。
+    // ⛔ 只清零读取，不清空注册表：SafeMode 是启动时环境（进程级），
+    // 中途开关不被支持（与 `NEOBOT_POLICY` 同律）；清空会误伤同进程早先的
+    // 正常装载（测试并行即炸），保持“没读过”就是最诚实的空。
+    if is_safe_mode() {
+        return Ok(());
+    }
     let loaded = load_dir(data_dir)?;
     let contracts: Vec<_> = loaded.iter().map(capability_contract_of).collect();
     let mut all = reg()
@@ -1375,6 +1399,37 @@ mod tests {
         disable_plugin(&dir, "My Display Plugin").expect("展示名定位隔离");
         assert_eq!(list_disabled(&dir), vec!["file-x".to_owned()], "按文件进隔离区");
         enable_plugin(&dir, "file-x").expect("按 stem 恢复");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// SafeMode：纯判定矩阵 + init 跳读证明（坏目录在正常态必 Err，
+    /// 安全态直接 Ok —— 证明“没读过”，且注册表零触碰）。
+    #[test]
+    fn safe_mode_gate_and_init_skip() {
+        use super::{init, safe_mode_from_env};
+        for yes in ["1", "true", "TRUE", " yes ", "Yes"] {
+            assert!(safe_mode_from_env(Some(yes)), "隔离：{yes:?}");
+        }
+        for no in [None, Some(""), Some("0"), Some("false"), Some("2"), Some("on")] {
+            assert!(!safe_mode_from_env(no), "正常：{no:?}");
+        }
+        // 坏目录（plugins 是文件不是目录）：正常 init 必 Err。
+        let dir = crate::nt_testutil::temp_dir("plugin-safemode");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join("plugins"), "not-a-dir").expect("seed file");
+        assert!(init(&dir).is_err(), "坏目录正常态必 Err");
+        // 同一坏目录 + 安全 env ⇒ Ok（读都没读；env 用完即还，
+        // 本进程仅本用例碰 NEOBOT_SAFE_MODE，无并行竞态）。
+        let prev = std::env::var_os("NEOBOT_SAFE_MODE");
+        std::env::set_var("NEOBOT_SAFE_MODE", "1");
+        let r = init(&dir);
+        match prev {
+            Some(v) => std::env::set_var("NEOBOT_SAFE_MODE", v),
+            None => std::env::remove_var("NEOBOT_SAFE_MODE"),
+        }
+        assert!(r.is_ok(), "安全态跳读即 Ok");
+        assert!(!super::is_safe_mode(), "env 已归还");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

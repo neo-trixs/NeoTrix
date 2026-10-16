@@ -262,6 +262,11 @@ async function loadDiag() {
   box.appendChild(el("p", "库：" + (db.exists ? ("tasks " + db.tasks + " / convos " + db.convos + " / ledger " + db.ledger) : (db.note || "无库"))));
   const pl = el("p", "插件：" + (((d.plugins || []).join(", ")) || "(无)"));
   box.appendChild(pl);
+  // SafeMode 可观测：快照如实记本轮是否隔离启动（空列表≠安全态，两事实不可合并）。
+  if ((d.assembly || {}).safe_mode) {
+    const sm = el("p", "⚠️ SafeMode：本轮未读插件目录（NEOBOT_SAFE_MODE=1）");
+    box.appendChild(sm);
+  }
   // F1 隔离操作： live 插件可隔离，disabled 可恢复（与 CLI 同语义）。
   for (const name of d.plugins || []) {
     const row = document.createElement("div"); row.className = "row";

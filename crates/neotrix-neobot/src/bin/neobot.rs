@@ -1348,7 +1348,7 @@ fn cmd_doctor() -> Result<(), NtBotError> {
     let holder = store.control_holder()?;
     let routines = store.list_routines()?;
     println!(
-        "neobot doctor ok: data={} policy={} engine={} tasks={} recovered={} claims_swept={} control={} routines={}",
+        "neobot doctor ok: data={} policy={} engine={} tasks={} recovered={} claims_swept={} control={} routines={} safe_mode={} plugins_live={} plugins_disabled={}",
         cfg.data_dir.to_string_lossy(),
         cfg.policy_mode.as_str(),
         engine_info,
@@ -1357,6 +1357,10 @@ fn cmd_doctor() -> Result<(), NtBotError> {
         swept,
         holder.as_deref().unwrap_or("-"),
         routines.len(),
+        // F1 隔离 profile 可观测：安全态 + 存活/隔离插件数同行（逃生依据）。
+        neotrix_neobot::nt_plugins::is_safe_mode(),
+        neotrix_neobot::nt_plugins::load_dir(&cfg.data_dir).map(|ms| ms.len()).unwrap_or(0),
+        neotrix_neobot::nt_plugins::list_disabled(&cfg.data_dir).len(),
     );
     Ok(())
 }

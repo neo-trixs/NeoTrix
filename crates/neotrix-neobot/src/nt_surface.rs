@@ -475,6 +475,9 @@ pub fn assemble_with_plugins(
         rejections: std::mem::take(&mut rejects),
         plugin_surfaces: 0,
         contract_warnings,
+        // SafeMode 可观测：快照如实记“本轮未读插件”，界面凭此打标，
+        // 不靠“插件列表为空”猜（空列表也可能是真没装，两种事实不可合并）。
+        safe_mode: crate::nt_plugins::is_safe_mode(),
     }
 }
 
@@ -580,6 +583,10 @@ pub struct AssembledSurfaces {
     /// `serde(default)`：旧版本序列化的装配快照（无此键）仍可反序列化。
     #[serde(default)]
     pub contract_warnings: Vec<String>,
+    /// SafeMode 启动（`NEOBOT_SAFE_MODE=1`）：插件目录未读、注册表为空。
+    /// `serde(default)` 同上（旧快照无此键 ⇒ false，不编造安全态）。
+    #[serde(default)]
+    pub safe_mode: bool,
 }
 
 #[cfg(test)]
