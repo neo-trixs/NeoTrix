@@ -590,6 +590,7 @@ fn main() {
         NtLoopStatus::Converged => 0,
         NtLoopStatus::Stalled => 2,
         NtLoopStatus::MaxRounds => 3,
+        NtLoopStatus::BreakerTripped => 4,
     });
 }
 

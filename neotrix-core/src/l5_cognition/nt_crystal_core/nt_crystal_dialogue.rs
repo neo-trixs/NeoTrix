@@ -39,6 +39,7 @@ use super::{CrystalCore, CausalPattern, Contradiction};
 use super::experience::{Lesson, Solution};
 use crate::l5_cognition::nt_crystal_core::NtLlmAsk;
 use crate::l5_cognition::nt_jev::NoulAnswer;
+use nt_neocode_rules::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -227,6 +228,29 @@ pub enum NtLoopStatus {
     Stalled,
     /// 达到最大轮次仍有内需。
     MaxRounds,
+    /// 熔断：连续 [`TRIP_LIMIT`](nt_neocode_rules::nt_neocode_breaker::TRIP_LIMIT)
+    /// 轮整轮零批准（dscode M2 同律），取消本轮 run。
+    BreakerTripped,
+}
+
+/// 单轮 run 用量账本（dscode M3 对位；字段全部由轮循环实喂，零零读点）。
+///
+/// 语义：`prompts`＝human.prompt 调用次；`demands_shown`＝呈递内需项次
+/// （预算截断后口径）；`replies`/`approvals`/`rejections`＝人回计数。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NtRunUsage {
+    /// 已跑轮数（含本轮）。
+    pub rounds: usize,
+    /// human.prompt 调用次数。
+    pub prompts: usize,
+    /// 呈递内需项次。
+    pub demands_shown: usize,
+    /// 人回条数。
+    pub replies: usize,
+    /// 其中批准。
+    pub approvals: usize,
+    /// 其中驳回（无文字驳回＋有文字未批准皆计）。
+    pub rejections: usize,
 }
 
 /// 内需循环产出。
@@ -237,6 +261,8 @@ pub struct NtInnerLoopOutcome {
     /// 人机对话实录（窗口原文 + 人 reply 摘要）。
     pub transcript: Vec<String>,
     pub rounds: usize,
+    /// 用量账本（随终态一起交付，调用方可直接落账）。
+    pub usage: NtRunUsage,
 }
 
 impl NtInnerLoopOutcome {
@@ -246,7 +272,7 @@ impl NtInnerLoopOutcome {
     pub fn verified_reply(&self) -> String {
         match self.status {
             NtLoopStatus::Converged => self.report.fused.text.clone(),
-            NtLoopStatus::Stalled | NtLoopStatus::MaxRounds => format!(
+            NtLoopStatus::Stalled | NtLoopStatus::MaxRounds | NtLoopStatus::BreakerTripped => format!(
                 "未完成（{:?}）：第 {} 轮止步，剩余内需要求 {} 项，末轮融合置信 {:.2}。结论未经审计确认，请勿当作完成答复使用。",
                 self.status,
                 self.rounds,
@@ -292,6 +318,12 @@ pub struct ParkedLoop {
     pub transcript: Vec<String>,
     /// 已跑轮数（续跑从 `rounds_done + 1` 起编号）。
     pub rounds_done: usize,
+    /// 熔断连击（续跑照单全收；park 洗连击即防线作废）。
+    pub breaker_streak: u32,
+    /// 用量账本（续跑累加，run 总量口径）。
+    pub usage: NtRunUsage,
+    /// 预算顺延内需（上轮超预算未呈递项，下轮优先呈递）。
+    pub carry: Vec<NtDemand>,
 }
 
 impl ParkedLoop {
@@ -301,12 +333,18 @@ impl ParkedLoop {
         extra: Vec<NtScoredAnswer>,
         transcript: Vec<String>,
         rounds_done: usize,
+        breaker_streak: u32,
+        usage: NtRunUsage,
+        carry: Vec<NtDemand>,
     ) -> Self {
         Self {
             resolved,
             extra,
             transcript,
             rounds_done,
+            breaker_streak,
+            usage,
+            carry,
         }
     }
 }
@@ -395,6 +433,9 @@ impl NtInnerLoop {
             Vec::new(),
             Vec::new(),
             0,
+            NtBreaker::new(),
+            NtRunUsage::default(),
+            Vec::new(),
         )
     }
 
@@ -422,6 +463,9 @@ impl NtInnerLoop {
             parked.extra,
             parked.transcript,
             parked.rounds_done,
+            NtBreaker::resume(parked.breaker_streak),
+            parked.usage,
+            parked.carry,
         )
     }
 
@@ -437,10 +481,14 @@ impl NtInnerLoop {
         mut extra: Vec<NtScoredAnswer>,
         mut transcript: Vec<String>,
         start_round: usize,
+        mut breaker: NtBreaker,
+        mut usage: NtRunUsage,
+        mut carry: Vec<NtDemand>,
     ) -> NtInnerLoopOutcome {
         let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
 
         for round in (start_round + 1)..=self.max_rounds.max(1) {
+            usage.rounds += 1;
             let mut report = engine.run_with_sink_parallel(goal, core, llm, sink);
             if !extra.is_empty() {
                 report.answers.extend(extra.iter().cloned());
@@ -453,7 +501,9 @@ impl NtInnerLoop {
                     .insert("fused".to_string(), crate::l5_cognition::nt_jev::JevDecision::Noul(report.fused.verdict.clone()));
             }
 
-            let mut demands = NtDialogueWindow::demands_from(&report, &resolved);
+            let mut demands = std::mem::take(&mut carry);
+            // 预算顺延（上轮超预算未呈递项优先呈递，先进先出）。
+            demands.extend(NtDialogueWindow::demands_from(&report, &resolved));
             // 完成须经审计确认（熔炼自 LongHorizon-Harness MIT 主循环：
             // `Next: done` 必须有 clean auditor 报告背书，否则打 INVALID +
             // 修补信号重管，绝不让管理者自证完成）。
@@ -476,6 +526,7 @@ impl NtInnerLoop {
                     report,
                     transcript,
                     rounds: round,
+                    usage: usage.clone(),
                 };
             }
             // 完成承诺（ralph-loop `--completion-promise`）：融合结论含承诺串即提前收敛，
@@ -492,14 +543,28 @@ impl NtInnerLoop {
                     report,
                     transcript,
                     rounds: round,
+                    usage: usage.clone(),
                 };
             }
 
             let window = NtDialogueWindow::render(&report, &demands);
+            // 单轮评审预算（dscode M6 同律）：超限截断呈递，余项顺延下轮＋实录留痕。
+            let (show, defer) = split_demands_for_round(demands.len());
+            if defer > 0 {
+                carry.extend(demands.drain(show..));
+                transcript.push(format!(
+                    "[round{round}-system] 内需{}项超单轮评审预算{}，{}项顺延下轮（不丢）。",
+                    show + defer,
+                    DEMANDS_PER_ROUND_CAP,
+                    defer
+                ));
+            }
+            usage.demands_shown += show;
             transcript.push(format!(
                 "[round{round}-system] 内需{}项已上窗。",
                 demands.len()
             ));
+            usage.prompts += 1;
             let replies = human.prompt(&window, &demands);
             if replies.is_empty() {
                 transcript.push(format!("[round{round}-system] 人沉默，挂起。"));
@@ -509,10 +574,17 @@ impl NtInnerLoop {
                     report,
                     transcript,
                     rounds: round,
+                    usage: usage.clone(),
                 };
             }
 
             for r in &replies {
+                usage.replies += 1;
+                if r.approved {
+                    usage.approvals += 1;
+                } else {
+                    usage.rejections += 1;
+                }
                 transcript.push(format!(
                     "[round{round}-human] {}：{}",
                     r.demand_id.as_deref().unwrap_or("总体"),
@@ -546,6 +618,22 @@ impl NtInnerLoop {
                     });
                 }
             }
+            // 熔断（dscode M2 同律）：整轮零批准记一次连击，连 3 取消本轮 run；
+            // 沉默轮已在上游按 Stalled 返回，不进计数（沉默≠驳回）。
+            if breaker.observe(replies.iter().all(|r| !r.approved)) {
+                transcript.push(format!(
+                    "[round{round}-system] 整轮零批准，连拒{}轮达熔断限，取消本轮 run。",
+                    breaker.streak()
+                ));
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::BreakerTripped, &transcript);
+                return NtInnerLoopOutcome {
+                    status: NtLoopStatus::BreakerTripped,
+                    report,
+                    transcript,
+                    rounds: round,
+                    usage: usage.clone(),
+                };
+            }
         }
 
         // 超轮：返回最后一轮现场（内需仍在， transcript 留痕）
@@ -567,6 +655,7 @@ impl NtInnerLoop {
             report,
             transcript,
             rounds: self.max_rounds,
+            usage,
         }
     }
 
@@ -1271,18 +1360,102 @@ mod tests {
 
     #[test]
     fn test_drive_max_rounds_when_never_resolved() {
+        // 改判记录（2026-10-16 熔断上线）：整轮连拒×3 今走 BreakerTripped，
+        // 不再打满 MaxRounds；本测改走非连击 pattern 锁 MaxRounds 仍可达：
+        // 拒→批（无 id，只清连击不清单）→拒→拒，4 轮耗尽。
         let mut core = CrystalCore::new("e");
         let llm = StubLlm { fail_on: vec!["炸".to_string()] };
-        // 每轮都给新文字但从不带 demand_id → 需求单永不清 → 打满轮次
+        // 注意 ScriptHuman 用 pop 取脚本：vec 尾即第 1 轮。
+        let human = ScriptHuman::new(vec![
+            vec![NtHumanReply { demand_id: None, text: "第四轮补充说明文字足够长".to_string(), approved: false }],
+            vec![NtHumanReply { demand_id: None, text: "第三轮补充说明文字足够长".to_string(), approved: false }],
+            vec![NtHumanReply { demand_id: None, text: "第二轮补充说明但批准".to_string(), approved: true }],
+            vec![NtHumanReply { demand_id: None, text: "第一轮补充说明文字足够长".to_string(), approved: false }],
+        ]);
+        let outcome = NtInnerLoop::new(config(), 4).drive("一定会炸的问题", &mut core, &llm, &human);
+        assert_eq!(outcome.status, NtLoopStatus::MaxRounds);
+        assert_eq!(outcome.rounds, 4);
+        assert_eq!(outcome.usage.prompts, 4);
+        assert_eq!(outcome.usage.approvals, 1);
+        assert_eq!(outcome.usage.rejections, 3);
+    }
+
+    #[test]
+    fn test_drive_breaker_trips_on_three_consecutive_rejections() {
+        // ★ P0-3 接线证明：连 3 轮整轮零批准 → BreakerTripped（dscode M2 同律）；
+        // 删 observe 调用即本测走 MaxRounds 而红。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
         let human = ScriptHuman::new(vec![
             vec![NtHumanReply { demand_id: None, text: "第一轮补充说明文字足够长".to_string(), approved: false }],
             vec![NtHumanReply { demand_id: None, text: "第二轮补充说明文字足够长".to_string(), approved: false }],
             vec![NtHumanReply { demand_id: None, text: "第三轮补充说明文字足够长".to_string(), approved: false }],
         ]);
-        // 注意 ScriptHuman 用 pop 取脚本：逆序压入
-        let outcome = NtInnerLoop::new(config(), 3).drive("一定会炸的问题", &mut core, &llm, &human);
-        assert_eq!(outcome.status, NtLoopStatus::MaxRounds);
+        let outcome = NtInnerLoop::new(config(), 5).drive("一定会炸的问题", &mut core, &llm, &human);
+        assert_eq!(outcome.status, NtLoopStatus::BreakerTripped);
         assert_eq!(outcome.rounds, 3);
+        assert!(outcome.transcript.iter().any(|t| t.contains("熔断")), "实录须留痕");
+        assert_eq!(outcome.usage.prompts, 3);
+        assert_eq!(outcome.usage.approvals, 0);
+        assert_eq!(outcome.usage.rejections, 3);
+        assert!(outcome.usage.demands_shown >= 3, "每轮至少呈递 1 项");
+        // 未完成声明口径与 Stalled/MaxRounds 同律。
+        let v = outcome.verified_reply();
+        assert!(v.contains("未完成") && v.contains("请勿当作完成答复"));
+    }
+
+    #[test]
+    fn test_drive_breaker_streak_survives_park() {
+        // ★ park 不洗连击：快照带走 streak=2，续跑一次拒即跳闸。
+        // goal 须触发 stub 失败（"炸"），否则续跑轮干净收敛到不了 prompt。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
+        let human = ScriptHuman::new(vec![
+            vec![NtHumanReply { demand_id: None, text: "续跑首轮补充说明足够长".to_string(), approved: false }],
+        ]);
+        let parked = ParkedLoop::park(
+            HashSet::new(),
+            Vec::new(),
+            vec!["[round1-system] 旧实录".to_string()],
+            1,
+            2,
+            NtRunUsage::default(),
+            Vec::new(),
+        );
+        let outcome =
+            NtInnerLoop::new(config(), 3).drive_parked("一定会炸的问题", &mut core, &llm, &human, None, parked);
+        assert_eq!(outcome.status, NtLoopStatus::BreakerTripped);
+        assert_eq!(outcome.rounds, 2);
+    }
+
+    #[test]
+    fn test_drive_budget_defers_excess_demands() {
+        // ★ P0-3 预算：上轮顺延 25 项 → 本轮呈递 20，5 项再顺延＋实录留痕（不丢）。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec![] };
+        let silent = ScriptHuman::new(vec![]);
+        let kind = classify_demand("人工复核融合结论后推进：X");
+        let carry: Vec<NtDemand> = (0..25)
+            .map(|i| {
+                let text = format!("顺延内需第{i}项内容足够长");
+                NtDemand { id: demand_id(kind, &text), kind, text }
+            })
+            .collect();
+        let parked = ParkedLoop::park(
+            HashSet::new(),
+            Vec::new(),
+            Vec::new(),
+            1,
+            0,
+            NtRunUsage::default(),
+            carry,
+        );
+        let outcome =
+            NtInnerLoop::new(config(), 3).drive_parked("目标", &mut core, &llm, &silent, None, parked);
+        assert_eq!(outcome.status, NtLoopStatus::Stalled);
+        assert!(outcome.transcript.iter().any(|t| t.contains("顺延")), "预算截断须留痕");
+        assert_eq!(outcome.usage.demands_shown, 20);
+        assert_eq!(outcome.usage.prompts, 1);
     }
 
     #[test]
@@ -1297,6 +1470,9 @@ mod tests {
             Vec::new(),
             vec!["[round1-system] 旧实录".to_string()],
             1,
+            0,
+            NtRunUsage::default(),
+            Vec::new(),
         );
         let outcome =
             NtInnerLoop::new(config(), 3).drive_parked("目标", &mut core, &llm, &human, None, parked);
@@ -1847,6 +2023,7 @@ mod tests {
             report: rep,
             transcript: Vec::new(),
             rounds: 1,
+            usage: NtRunUsage::default(),
         };
         assert_eq!(ok.verified_reply(), fused);
         let rep2 = distill_report();
@@ -1856,6 +2033,7 @@ mod tests {
             report: rep2,
             transcript: Vec::new(),
             rounds: 2,
+            usage: NtRunUsage::default(),
         };
         let s = stalled.verified_reply();
         assert!(s.contains("未完成") && s.contains("请勿当作完成答复"));

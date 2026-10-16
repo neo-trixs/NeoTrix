@@ -116,6 +116,7 @@ pub mod nt_neocode_cursor;
 pub mod nt_neocode_vim;
 pub mod nt_neocode_kitty;
 pub mod nt_neocode_img_stage;
+pub mod nt_neocode_breaker;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径（簇序同上）。
 
@@ -139,7 +140,7 @@ pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_CO
 
 // ── 政策簇 ────────────────────────────────────────────────────────────────
 pub use nt_neocode_permission::{
-    can_act, evaluate, evaluate_slices, gate_exec, gate_exec_auto, gate_run, gate_write, needs_approval, path_in_allowed_roots,
+    can_act, decide_ask_answer, evaluate, evaluate_slices, gate_exec, gate_exec_auto, gate_run, gate_write, needs_approval, path_in_allowed_roots,
     path_in_workspace, preset_for, resolve_auto, Approval, ApprovalPolicy, AskScope, AutoOutcome, Decision, ExecRefusal,
     Filesystem, Policy, Preset, Risk, Sandbox, ToolCall,
 };
@@ -156,6 +157,7 @@ pub use nt_neocode_skill::{
 };
 pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, AgentMode, AgentProfile};
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
+pub use nt_neocode_breaker::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP, TRIP_LIMIT};
 pub use nt_neocode_config::{
     apply_keymap, apply_preset, config_schema, evaluate_file, load as load_config, managed_hooks_only_effective,
     parse as parse_config, parse_requirements_flag, save as save_config, ConfigError, NeocodeConfigFile,
