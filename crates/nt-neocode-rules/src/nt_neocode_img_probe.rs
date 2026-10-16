@@ -203,3 +203,89 @@ mod tests {
         }
     }
 }
+
+// ============================================================================
+// 文本回退元数据卡（图形路全败时的降级渲染）
+// ============================================================================
+
+/// 图像元数据（调用方从文件头探测填入；本函数只格式化）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImageMeta {
+    /// 文件名（含扩展名）。
+    pub filename: String,
+    /// 像素宽。
+    pub width: u32,
+    /// 像素高。
+    pub height: u32,
+    /// 像素格式（如 "RGBA"、"RGB"）。
+    pub format: String,
+}
+
+/// 文本回退卡（多行字符串，布局占位与图形路同高）。
+///
+/// 回退不是"不显示"，是"显示元数据"——文件名/尺寸/格式三要素齐全，
+/// 用户至少知道"这里有一张图，多大，什么格式"。
+///
+/// # 示例
+///
+/// ```
+/// use nt_neocode_rules::nt_neocode_img_probe::{image_meta, text_fallback_card};
+/// let meta = image_meta("photo.png", 1920, 1080, "RGBA");
+/// let card = text_fallback_card(&meta, 40);
+/// assert!(card.contains("photo.png"));
+/// assert!(card.contains("1920×1080"));
+/// ```
+pub fn text_fallback_card(meta: &ImageMeta, max_width: u16) -> String {
+    let w = max_width as usize;
+    let border: String = format!("┌{}┐", "─".repeat(w.saturating_sub(2)));
+    let blank = format!("│{:width$}│", "", width = w.saturating_sub(2));
+    let size_line = format!("{}×{}", meta.width, meta.height);
+    let size = format!("│ {:<width$} │", size_line, width = w.saturating_sub(4));
+    let fmt = format!("│ {:<width$} │", meta.format, width = w.saturating_sub(4));
+    let name = format!("│ {:<width$} │", meta.filename, width = w.saturating_sub(4));
+    let bottom = format!("└{}┘", "─".repeat(w.saturating_sub(2)));
+    format!("{border}\n{name}\n{size}\n{fmt}\n{blank}\n{bottom}")
+}
+
+/// 构造 `ImageMeta`（调用方探测后填入）。
+pub fn image_meta(filename: &str, width: u32, height: u32, format: &str) -> ImageMeta {
+    ImageMeta {
+        filename: filename.to_string(),
+        width,
+        height,
+        format: format.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod fallback_tests {
+    use super::*;
+
+    #[test]
+    fn text_fallback_card_contains_all_fields() {
+        let meta = image_meta("photo.png", 1920, 1080, "RGBA");
+        let card = text_fallback_card(&meta, 40);
+        assert!(card.contains("photo.png"), "got: {card}");
+        assert!(card.contains("1920"), "got: {card}");
+        assert!(card.contains("1080"), "got: {card}");
+        assert!(card.contains("RGBA"), "got: {card}");
+    }
+
+    #[test]
+    fn text_fallback_card_respects_max_width() {
+        let meta = image_meta("a.png", 10, 10, "RGB");
+        let card = text_fallback_card(&meta, 20);
+        for line in card.lines() {
+            assert!(line.chars().count() <= 21, "line too wide: {line}");
+        }
+    }
+
+    #[test]
+    fn image_meta_fields() {
+        let m = image_meta("x.jpg", 100, 200, "RGB");
+        assert_eq!(m.filename, "x.jpg");
+        assert_eq!(m.width, 100);
+        assert_eq!(m.height, 200);
+        assert_eq!(m.format, "RGB");
+    }
+}

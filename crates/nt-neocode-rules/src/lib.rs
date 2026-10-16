@@ -111,6 +111,7 @@ pub mod nt_neocode_markdown;
 
 // ── 图像簇：token＋预算（读归 nt_vision，显示归 TUI） ───────────────────────
 pub mod nt_neocode_img_probe;
+pub mod nt_neocode_kitty;
 pub mod nt_neocode_img_stage;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径（簇序同上）。
