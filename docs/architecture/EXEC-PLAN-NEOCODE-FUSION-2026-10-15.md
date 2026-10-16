@@ -159,6 +159,41 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B4 | 仍 BLOCKED：`resolve_primary` 纯部已绿，N2-loader 侧（`SkillLoader::ResolvedSkill`）与 `SkillCandidate` 两套类型，宿主未定 | — | 不先定宿主不动码 |
 | W3-B7 | 仍 deferred：`managed_hooks_only_effective` 纯谓词已绿，零调用方，requirements 文件形态未定 | — | 不发明文件格式 |
 | W3-B11 | 待专用设计窗：help 覆盖层＋picker 已在位；缺 `Keymap`→TUI 接线（`apply_keymap` 纯部已绿，dialogue_tui 零消费） | — | 输入环改动面大，不在 5 分钟节点做 |
+| D8 | `002b1db9b` leader 前缀＋`none` 禁用＋2000ms 超时＋`ctrl+x` 入固定键；4 会话导航动作进表无键 | rules 20 绿 | 摘 `ctrl+x` 红（已还原） |
+| D9 | `890d86637` `--auto` 旗（`resolve_auto`＋`gate_exec_auto`：deny 照拦＋ask 转自动＋note；无规则按基线） | rules＋bin 48 绿 | auto 分支短路红（已还原；首版注释探针无效已重打） |
+| F7/F8 | `55b93d6c7` mermaid/latex 占位行（检出即占位，不谎画） | rules 4 绿 | 谎画字样红（已还原） |
+| F10 | `65295a802` 首次向导状态机（4 步＋跳过不记录＋`/setup` 重跑） | rules 3 绿 | 跳过记录红（已还原） |
+| D11 | `5e16636b5` `config_schema` 导出＋漂移测试（三节＋全 Action 标签覆盖） | rules 17 绿 | 缺节红（已还原；首版探针打偏例行已重打） |
+| L9 | 冲突评估即交付（零代码）：vim NORMAL 与 `apply_key` 8 处冲突＋1 结构需求，`UndoStack` 可复用（见下） | — | 评估先行已交；状态机扩展待专用窗 |
+
+### L9 冲突评估（2026-10-16 实读 `apply_key` 全臂）
+
+| vim 需求 | 现状占用 | 结论 |
+|---|---|---|
+| Esc 回 NORMAL | Esc 阶梯（help→打断→清稿→结束） | 冲突：须按 vim 模式分叉 |
+| `hjkl` 移动 | `Char(c)` 进输入 | 冲突：NORMAL 下须模式门拦截 |
+| `0^$wb` 跳词 | 同上（字符进输入） | 冲突：同上 |
+| `xX` 删除 | 同上 | 冲突：同上 |
+| `d+motion`/`dd` | 无序列缓冲（`apply_key` 逐键无状态，picker 除外） | 结构需求：`NtTuiState` 加 pending 键＋vim 模式旗 |
+| `u` 撤销 | 同 Char 冲突 | 冲突；复用点确认：`UndoStack`＋`UNDO_CAP` 已在 rules（`lib.rs:130`） |
+| `iIaA/oO` 进插入 | 同 Char 冲突 | 冲突：模式切换点 |
+| `/` 搜索 | 同 Char 冲突 | 冲突 |
+| `Ctrl+C` 清稿 | `Finish`（L11） | 冲突：Finish vs 清稿 |
+| `?` | help（空输入） | 可保留，无冲突 |
+
+**结论**：9 冲突＋1 结构（模式旗＋pending 键），动 `apply_key` 主 match＋30 单测 ⇒ 专用设计窗，不在 5 分钟节点做。
+
+| W4 项 | 状态（2026-10-16） | 验证 | 探针/备注 |
+|---|---|---|---|
+| L17 | `64c591421` 光标策略纯部（`cursor_shown` 500ms 阈＋`clamp_cursor_row` 视口钳制；探针报告见 `nt_neocode_cursor.rs` 头注：crossterm 0.29 命令式有／声明式无） | rules＋2 单测 | `<=` 反转红（已还原）；真机形状归 TTY 矩阵 |
+| I8 | 读码完成：`nt_qwen_mm.rs` image 落盘律在位（14 单测）；neocode 侧无 MCP 执行面 | — | 免实现（neocode bin 只做委派，不直调 MCP） |
+| I6 | 并入 I4 预览层（caret-peek modal／stale 取消皆需 TUI 预览窗） | — | 不单独排期（上游原话）；待 TUI 预览窗 |
+| L2 | 结构评估即交付：`drive`／`drive_with_sink` 逐调用建 `resolved`／`extra`／`transcript`（`nt_crystal_dialogue.rs:357` 起局部量），park/续跑需跨调用持久化 | — | drive 改造（大），待专用窗；不停留半截状态机 |
+| W5 | 书面不做（neocode 域）：`neobot:panel` 在 neocode bin＋TUI 双零消费（全仓唯一命中是另一 bin 的 `JudgePanel` 打印行）；终端前端不建 web 面板消费 | 无截断 grep | R-P79 反向：无消费者不建；后人重挖看本行 |
+| E10 | provider 抽象（L10 内核 picker 先行条件），P2 | — | 今不动（L10 联动） |
+| E11/E12 | 总表无定义（两文档零命中） | grep 实证 | 不造项；出现定义再排期 |
+| E13 | 远景（L9 引用） | — | 同 L9 专用窗 |
+| app-server | 总表已裁（P2 清单原话） | — | 零动作 |
 
 ### D10 裁决行（读码笔记，2026-10-16 实取）
 
