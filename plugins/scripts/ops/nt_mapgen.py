@@ -392,6 +392,96 @@ def selftest():
     # main 可调用 + 模块加载无异常（能跑到本函数即证接线有效）。
     assert callable(main)
     print("selftest ok: L1 smoke (main 可调用)")
+    # L2 legacy-txt（2026-10-16）：合成微型树，断言三 txt 落盘＋内容正确；
+    # 空树不断言失败（只验不崩），错内容必须红（新面自证会失败）。
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, "neotrix-core", "src", "m"))
+        with open(os.path.join(td, "neotrix-core", "src", "m", "a.rs"), "w", encoding="utf-8") as fh:
+            fh.write("pub struct Foo;\nfn hidden() {}\n#[cfg(test)]\nmod tests {}\n")
+        with open(os.path.join(td, "neotrix-core", "src", "m", "b.rs"), "w", encoding="utf-8") as fh:
+            fh.write("// empty\n")
+        files = [
+            {"path": "neotrix-core/src/m/a.rs", "lang": "rs", "items": [
+                {"name": "Foo", "kind": "struct", "vis": "pub"},
+                {"name": "hidden", "kind": "fn", "vis": ""},
+                {"name": "tests", "kind": "mod", "vis": ""},
+            ]},
+            {"path": "neotrix-core/src/m/b.rs", "lang": "rs", "items": []},
+        ]
+        out = os.path.join(td, ".project-map", "codemap.json")
+        write_legacy_txt(out, files, td)
+        base = os.path.join(td, ".project-map")
+        assert os.path.isfile(os.path.join(base, "structure.txt")), "structure.txt 缺失"
+        assert os.path.isfile(os.path.join(base, "modules.txt")), "modules.txt 缺失"
+        assert os.path.isfile(os.path.join(base, "functions.txt")), "functions.txt 缺失"
+        mods = open(os.path.join(base, "modules.txt"), encoding="utf-8").read()
+        assert "### m/a.rs" in mods, "modules 缺文件头"
+        assert "  - struct Foo\n" in mods, "modules 缺公开项"
+        assert "hidden" not in mods, "modules 泄漏非公开项"
+        assert "(无公开接口)" in mods, "空文件应标无公开接口"
+        funcs = open(os.path.join(base, "functions.txt"), encoding="utf-8").read()
+        assert "#### m/a.rs" in funcs, "functions 缺文件头"
+        assert "hidden" not in funcs, "functions 只收 pub fn"
+    print("selftest ok: L2 legacy-txt (三 txt 落盘＋内容)")
+def write_legacy_txt(out_json_path, files, root):
+    """生成历史 map-project.sh 的三 txt（structure/modules/functions），供
+    Makefile project-view/modules/functions/search 目标消费。
+
+    语义对齐（差异如实记）：structure.txt 走同款 find 排除集
+    （target/.git/node_modules/.project-map/.neotrix），路径记为 `.` 起始；
+    modules/functions 只覆盖 `neotrix-core/src/**/*.rs`，条目取 codemap 已抽取
+    的 items（`vis` 以 pub 开头即收，含 pub(crate)——比旧 grep 更全，有意为之）：
+    modules 取 fn/struct/enum/trait/mod 前 10，functions 只取 fn 前 20；
+    行式为 `  - {kind} {name}`（旧版为源码行原文，此处为归一化 v2 式）。
+    全程只写不读失败即 warn 返回，永不破坏 codemap.json 主产物。
+    """
+    d = os.path.dirname(os.path.abspath(out_json_path))
+    try:
+        os.makedirs(d, exist_ok=True)
+        skip = {"target", ".git", "node_modules", ".project-map", ".neotrix"}
+        dirs = set()
+        for dirpath, dirnames, _ in os.walk(root):
+            dirnames[:] = sorted(x for x in dirnames if x not in skip and not x.startswith("."))
+            rel = os.path.relpath(dirpath, root)
+            dirs.add("." if rel == "." else "./" + rel)
+        with open(os.path.join(d, "structure.txt"), "w", encoding="utf-8") as fh:
+            for x in sorted(dirs):
+                fh.write(x + "\n")
+        rs = sorted(
+            (f for f in files if f.get("lang") == "rs" and f.get("path", "").startswith("neotrix-core/src/")),
+            key=lambda f: f["path"],
+        )
+        with open(os.path.join(d, "modules.txt"), "w", encoding="utf-8") as fh:
+            for f in rs:
+                rel = f["path"][len("neotrix-core/src/"):]
+                fh.write(f"\n### {rel}\n\n")
+                shown = 0
+                for it in f.get("items", []):
+                    if it.get("kind") in ("fn", "struct", "enum", "trait", "mod") and str(
+                        it.get("vis", "")
+                    ).startswith("pub"):
+                        fh.write(f"  - {it['kind']} {it['name']}\n")
+                        shown += 1
+                        if shown >= 10:
+                            break
+                if shown == 0:
+                    fh.write("  (无公开接口)\n")
+        with open(os.path.join(d, "functions.txt"), "w", encoding="utf-8") as fh:
+            for f in rs:
+                rel = f["path"][len("neotrix-core/src/"):]
+                fh.write(f"\n#### {rel}\n\n")
+                shown = 0
+                for it in f.get("items", []):
+                    if it.get("kind") == "fn" and str(it.get("vis", "")).startswith("pub"):
+                        fh.write(f"  - {it['name']}\n")
+                        shown += 1
+                        if shown >= 20:
+                            break
+    except OSError as e:
+        print(f"[mapgen] legacy txt 生成跳过（不影响 codemap.json）: {e}")
+
+
 def main():
     if "--selftest" in sys.argv:
         selftest()
@@ -514,6 +604,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1, sort_keys=False)
+    write_legacy_txt(out, files, root)
     # 不可变基座：本次全部条目覆盖写（不对旧缓存打补丁）⇒ 幂等，中断无害。
     save_cache(out, new_cache, cache)
     print(f"[mapgen] {len(files)} files -> {out}  "
