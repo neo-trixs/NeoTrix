@@ -43,6 +43,7 @@ pub enum KittyFormat {
 /// # 示例
 ///
 /// ```
+/// use nt_neocode_rules::nt_neocode_kitty::{kitty_header, KittyFormat};
 /// let header = kitty_header(100, 50, KittyFormat::Rgba, 0);
 /// assert!(header.starts_with("\x1b_P"));
 /// assert!(header.ends_with("\x1b\\"));
@@ -69,6 +70,7 @@ pub fn kitty_header(width: u32, height: u32, format: KittyFormat, chunk_id: u32)
 /// # 示例
 ///
 /// ```
+/// use nt_neocode_rules::nt_neocode_kitty::kitty_chunk;
 /// let chunk = kitty_chunk(&[0u8; 16], 0, false);
 /// assert!(chunk.starts_with("\x1b_P"));
 /// assert!(chunk.contains("m=0"));
