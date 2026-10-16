@@ -713,6 +713,52 @@ fn prepare_convo_at(
     Ok((cid, t))
 }
 
+/// 聊天引擎解析（U2 模型替换：echo 缺省零行为变化；`NEOBOT_ENGINE=http`
+/// 走 HTTP（记忆/技能上下文同 CLI run 口径注入）；`opencode` 走本机 CLI。
+/// 未知值即 Err（静默回落 echo 等于对配置撒谎）。
+fn resolve_chat_engine(
+    data_dir: &std::path::Path,
+) -> Result<
+    (
+        neotrix_neobot::NeobotConfig,
+        Box<dyn neotrix_neobot::nt_engine::EngineAdapter>,
+    ),
+    String,
+> {
+    use neotrix_neobot::nt_engine::{EngineAdapter, LocalEchoEngine};
+    let cfg = neotrix_neobot::NeobotConfig::default();
+    match std::env::var("NEOBOT_ENGINE").unwrap_or_default().trim() {
+        "" | "echo" => Ok((cfg, Box::new(LocalEchoEngine))),
+        "http" => {
+            let engine = neotrix_neobot::nt_http_engine::HttpEngine::from_env()
+                .map_err(|e| e.to_string())?;
+            let memory = neotrix_neobot::nt_memory::memory_block(data_dir);
+            let (skills, _) = neotrix_neobot::nt_skills::scan_skills(data_dir);
+            let engine = engine
+                .with_memory_context(memory)
+                .with_skills_context(neotrix_neobot::nt_skills::skills_context_line(&skills));
+            let b: Box<dyn EngineAdapter> = Box::new(engine);
+            Ok((cfg, b))
+        }
+        "opencode" => {
+            let model = std::env::var("NEOBOT_MODEL")
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            let model = if model.is_empty() {
+                neotrix_neobot::nt_engine::DEFAULT_ZEN_MODEL.to_owned()
+            } else {
+                model
+            };
+            let engine = neotrix_neobot::nt_engine::OpencodeEngine::new(&model)
+                .map_err(|e| e.to_string())?;
+            let b: Box<dyn EngineAdapter> = Box::new(engine);
+            Ok((cfg, b))
+        }
+        other => Err(format!("unknown NEOBOT_ENGINE '{other}' (echo|http|opencode)")),
+    }
+}
+
 /// 跑轮段（同步命令与流式线程的同一条路；调用方自开库 —— `store` 非 Send，
 /// 不跨线程传，线程内按 `db_path` 另开连接）。
 /// 回执与旧 `chat_send_at` 同形 `{convo_id, status, assistant_rows}`。
@@ -725,12 +771,12 @@ fn finish_turn_at(
     stop: Option<neotrix_neobot::nt_cancel::StopToken>,
     on_delta: &mut dyn FnMut(&str),
 ) -> Result<serde_json::Value, String> {
-    use neotrix_neobot::nt_engine::LocalEchoEngine;
+    use neotrix_neobot::nt_engine::EngineAdapter as _;
     use neotrix_neobot::nt_policy::Actor;
     let path_str = db_path.to_string_lossy().into_owned();
-    let cfg = neotrix_neobot::NeobotConfig::default();
+    let data_dir = db_path.parent().unwrap_or(std::path::Path::new(".")).to_owned();
+    let (cfg, engine) = resolve_chat_engine(&data_dir)?;
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
-    let engine = LocalEchoEngine;
     let mut reply = String::new();
     let status = {
         let mut tap = |delta: &str| {
@@ -740,7 +786,7 @@ fn finish_turn_at(
         neotrix_neobot::nt_agent::run_local_turn_stream_as_with_stop(
             &store,
             &cfg,
-            &engine,
+            engine.as_ref(),
             Actor::Person,
             "desktop",
             title,
@@ -760,7 +806,7 @@ fn finish_turn_at(
     if let Some(dir) = db_path.parent() {
         emit_ui(dir, "chat", neotrix_neobot::nt_store::UiAction::Command, Some("chat_send"));
     }
-    Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows}))
+    Ok(serde_json::json!({"convo_id": cid, "status": status.as_str(), "assistant_rows": assistant_rows, "engine": engine.engine_id()}))
 }
 
 /// U2 流式发送（R4b 壳兑现）：同步段建会话记 user 即回执，跑轮段进线程，
@@ -1363,6 +1409,42 @@ mod tests {
         let v3 = super::convo_search_at(&db, "不存在xyz", None, 20);
         assert!(v3["hits"].as_array().expect("数组").is_empty());
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
+    }
+
+    /// 引擎解析：缺省 echo（零行为变化）；未知值 Err；http 缺模型配置即 Err。
+    /// env 读写即还（本进程仅本用例碰这三个变量）。
+    #[test]
+    fn resolve_chat_engine_defaults_and_refusals() {
+        use neotrix_neobot::nt_engine::EngineAdapter as _;
+        let dir = u2_db("engine");
+        let parent = dir.parent().expect("parent").to_owned();
+        let prev_engine = std::env::var_os("NEOBOT_ENGINE");
+        let prev_model = std::env::var_os("NEOBOT_MODEL");
+        let prev_base = std::env::var_os("NEOBOT_BASE_URL");
+        std::env::remove_var("NEOBOT_ENGINE");
+        let (cfg_d, eng_d) = super::resolve_chat_engine(&parent).expect("缺省 echo");
+        assert_eq!(eng_d.engine_id(), "echo");
+        let _ = cfg_d;
+        std::env::set_var("NEOBOT_ENGINE", "bogus");
+        assert!(super::resolve_chat_engine(&parent).is_err(), "未知值拒");
+        // http 坏 base 即 Err（不断言具体文案，只断失败形状；
+        // base 用非法值而非删 MODEL —— 后者在配了 MODEL 的机器上会真连）。
+        std::env::set_var("NEOBOT_ENGINE", "http");
+        std::env::set_var("NEOBOT_BASE_URL", "bogus://unreachable");
+        assert!(super::resolve_chat_engine(&parent).is_err(), "http 坏 base 拒");
+        match prev_engine {
+            Some(v) => std::env::set_var("NEOBOT_ENGINE", v),
+            None => std::env::remove_var("NEOBOT_ENGINE"),
+        }
+        match prev_model {
+            Some(v) => std::env::set_var("NEOBOT_MODEL", v),
+            None => std::env::remove_var("NEOBOT_MODEL"),
+        }
+        match prev_base {
+            Some(v) => std::env::set_var("NEOBOT_BASE_URL", v),
+            None => std::env::remove_var("NEOBOT_BASE_URL"),
+        }
+        let _ = std::fs::remove_dir_all(&parent);
     }
 
     /// prepare 建会话记 user（空文本拒；追发复用会话；用户行先行）。

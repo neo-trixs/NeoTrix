@@ -446,7 +446,7 @@ function initChat() {
       await loadConvos();
       $("chat-convo").value = p.convo_id;
       await loadMessages(p.convo_id);
-      $("chat-status").textContent = "status=" + (p.status || "?");
+      $("chat-status").textContent = "status=" + (p.status || "?") + " · engine=" + (p.engine || "?");
     });
   };
   const send = async () => {

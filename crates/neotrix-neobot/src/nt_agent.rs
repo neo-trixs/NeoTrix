@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::nt_audit::{AuditDecision, AuditEvent};
 use crate::nt_cancel::StopToken;
 use crate::nt_capability_canary;
-use crate::nt_config::{NeobotConfig, PolicyMode};
+use crate::nt_config::NeobotConfig;
 use crate::nt_engine::EngineAdapter;
 use crate::nt_error::NtBotError;
 use crate::nt_policy::{evaluate_policy, Actor, PolicyContext, PolicyDecision};
