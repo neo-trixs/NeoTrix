@@ -31,7 +31,7 @@ use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
 use nt_neocode_rules::{keymap_help_line, Keymap};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use crossterm::{
@@ -881,13 +881,31 @@ fn filter_approved(demands: &[NtDemand], approved: &HashSet<String>) -> Vec<NtDe
 
 /// TUI 人类通道：与 stdin 行式同协议（`NtStdinHuman::parse_lines`），只换皮肤。
 ///
-/// 会话级 always（`AskScope::Session`）：`approved` 跨轮记忆已批准的 demand id，
-/// 同 id 不再上窗 —— UI 侧的会话级放行，执行面仍以 gate 为准。
+/// 会话级 always 批准 TTL（E9 同律：单次批准 15 分钟有效，过期重问）。
+/// 进程内宿主（跨进程持久化未定格式前不发明文件，D10 余项仍 open）。
+pub const APPROVAL_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// 批准集合清扫（纯函数）：剔除 `now - TTL` 之前的批准，返回存活 id。
+/// 调用方传 `Instant::now()`；单测喂合成时间（时间可注入，不碰时钟）。
+pub fn sweep_approved(
+    approved_at: &std::collections::HashMap<String, std::time::Instant>,
+    now: std::time::Instant,
+) -> std::collections::HashSet<String> {
+    approved_at
+        .iter()
+        .filter(|(_, t)| now.duration_since(**t) < APPROVAL_TTL)
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
+/// 会话级 always（`AskScope::Session`）：`approved_at` 跨轮记忆已批准的 demand id
+/// （带批准时刻，TTL 过期重问），同 id 未过期不再上窗 —— UI 侧的会话级放行，
+/// 执行面仍以 gate 为准。
 pub struct NtTuiHuman {
     pool_line: String,
     history: Mutex<Vec<String>>,
     calls: Mutex<usize>,
-    approved: Mutex<HashSet<String>>,
+    approved_at: Mutex<HashMap<String, std::time::Instant>>,
     /// B11 改键表（配置文件应用后注入；默认表即默认行为）。
     keymap: Keymap,
 }
@@ -898,7 +916,7 @@ impl NtTuiHuman {
             pool_line: pool_line.into(),
             history: Mutex::new(Vec::new()),
             calls: Mutex::new(0),
-            approved: Mutex::new(HashSet::new()),
+            approved_at: Mutex::new(HashMap::new()),
             keymap: Keymap::defaults(),
         }
     }
@@ -912,6 +930,28 @@ impl NtTuiHuman {
     /// B11：help 一览行（`prompt` 消费本缝；可探：改默认表即红）。
     fn help_keymap_line(&self) -> String {
         keymap_help_line(&self.keymap)
+    }
+
+    /// 存活批准集（TTL 清扫后；`prompt` 上窗前调用 —— 删清扫即下测红）。
+    fn live_approved(&self) -> HashSet<String> {
+        match self.approved_at.lock() {
+            Ok(a) => sweep_approved(&a, std::time::Instant::now()),
+            Err(_) => HashSet::new(),
+        }
+    }
+
+    /// 记录批准时刻（TTL 起算；`prompt` 回灌调用 —— 删记录即批准永不上窗而红）。
+    fn record_approvals(&self, replies: &[NtHumanReply]) {
+        if let Ok(mut a) = self.approved_at.lock() {
+            let now = std::time::Instant::now();
+            for r in replies {
+                if r.approved {
+                    if let Some(id) = &r.demand_id {
+                        a.insert(id.clone(), now);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -944,11 +984,8 @@ impl NtHumanChannel for NtTuiHuman {
             Ok(h) => h.clone(),
             Err(_) => Vec::new(),
         };
-        // 会话级 always：已批准的 demand 不再上窗（同 id 不再问）。
-        let approved_now = match self.approved.lock() {
-            Ok(a) => a.clone(),
-            Err(_) => HashSet::new(),
-        };
+        // 会话级 always＋TTL：过期批准先清扫，未过期 id 不再上窗。
+        let approved_now = self.live_approved();
         let visible = filter_approved(demands, &approved_now);
         let mut state = NtTuiState::new(window, &visible, self.pool_line.clone(), round_no, history);
         // B11：改键一览行进状态（help 覆盖层消费；配置文件改键即时可见）。
@@ -987,16 +1024,8 @@ impl NtHumanChannel for NtTuiHuman {
             *h = state.history.clone();
         }
         let replies = NtStdinHuman::parse_lines(&state.collected);
-        // 会话级 always：批准的 demand id 入集合，后续轮不再上窗。
-        if let Ok(mut a) = self.approved.lock() {
-            for r in &replies {
-                if r.approved {
-                    if let Some(id) = &r.demand_id {
-                        a.insert(id.clone());
-                    }
-                }
-            }
-        }
+        // 会话级 always：批准记时刻（TTL 起算），后续轮先清扫再上窗。
+        self.record_approvals(&replies);
         replies
     }
 }
@@ -1568,6 +1597,61 @@ mod tests {
         // 空 approved ⇒ 全量
         let all = filter_approved(&[d1, d2], &HashSet::new());
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn sweep_approved_prunes_expired() {
+        // ★ TTL 接线证明：15min 外批准被清扫（删清扫调用即过期 id 仍藏身而红）。
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let mut m = HashMap::new();
+        m.insert("fresh".to_string(), t0 + Duration::from_secs(13 * 60));
+        m.insert("old".to_string(), t0);
+        // now = t0+16min：fresh 3 分钟活，old 16 分钟死。
+        let now = t0 + Duration::from_secs(16 * 60);
+        let live = sweep_approved(&m, now);
+        assert!(live.contains("fresh"), "3 分钟批准须活");
+        assert!(!live.contains("old"), "16 分钟批准须过期重问");
+        // 边界内全活（now 不得早于任何批准时刻，否则 duration_since panic）。
+        let live2 = sweep_approved(&m, t0 + Duration::from_secs(14 * 60));
+        assert!(live2.contains("fresh") && live2.contains("old"));
+    }
+
+    #[test]
+    fn live_approved_wires_sweep_into_prompt_path() {
+        // ★ 接线证明：`prompt` 上窗前走 `live_approved`（删清扫调用即过期 id 藏身而红）。
+        use std::time::{Duration, Instant};
+        let human = NtTuiHuman::new("pool");
+        let now = Instant::now();
+        let stale = now
+            .checked_sub(APPROVAL_TTL + Duration::from_secs(60))
+            .expect("机器启动不足 16 分钟测不了过期");
+        if let Ok(mut a) = human.approved_at.lock() {
+            a.insert("fresh-id".to_string(), now);
+            a.insert("stale-id".to_string(), stale);
+        }
+        let live = human.live_approved();
+        assert!(live.contains("fresh-id"));
+        assert!(!live.contains("stale-id"), "过期批准须重上窗");
+    }
+
+    #[test]
+    fn record_approvals_feeds_live_set() {
+        // ★ 接线证明：`prompt` 回灌走 `record_approvals`（删记录即批准永不上窗而红）。
+        let human = NtTuiHuman::new("pool");
+        human.record_approvals(&[NtHumanReply {
+            demand_id: Some("k-1".to_string()),
+            text: String::new(),
+            approved: true,
+        }]);
+        assert!(human.live_approved().contains("k-1"));
+        // 未批准不入集。
+        human.record_approvals(&[NtHumanReply {
+            demand_id: Some("k-2".to_string()),
+            text: "驳回".to_string(),
+            approved: false,
+        }]);
+        assert!(!human.live_approved().contains("k-2"));
     }
 
     // ── P1-1a：检查点存取 ─────────────────────────────────────────────
