@@ -14,10 +14,12 @@
 ## 用法
 
 ```sh
-sh scripts/ops/nt_worktree_gate.sh check              # 体检 + 分类（只读）
-sh scripts/ops/nt_worktree_gate.sh clean              # 清 target（零风险）
+sh scripts/ops/nt_worktree_gate.sh check              # 体检 + 分类（只读；含兜底 patch 存量/龄报告）
+sh scripts/ops/nt_worktree_gate.sh clean              # 清 target（零风险；三守卫：根下/symlink/挂载）
+sh scripts/ops/nt_worktree_gate.sh clean --dry-run    # 只报告删什么，不删（T3MP3ST 熔炼）
 sh scripts/ops/nt_worktree_gate.sh prune              # 干跑：报告哪些可删
 sh scripts/ops/nt_worktree_gate.sh prune --force      # 实删（须双闸 + 兜底）
+sh scripts/ops/nt_worktree_gate.sh selftest           # 合成夹具 12 断言（/tmp，trap 回收）
 ```
 
 ## 退出码
@@ -79,6 +81,24 @@ sh scripts/ops/nt_worktree_gate.sh prune --force      # 实删（须双闸 + 兜
 ```
 
 回放：`git -C <worktree> apply --3way <name>.patch`
+
+`check` 每次报告存量个数/体积/超 7 天数（TTL-at-creation 熔炼，只报告不自动删 ——
+patch 是他窗安全网，自动删即制造 343a346d 类事故；超期由人认领后自行删除）。
+
+## 熔炼来源（2026-10-16）
+
+- `tobi/disktree`（MIT，removal.rs 全文）：只删扫描根下＋symlink 拒绝＋挂载边界停删
+  ⇒ `clean_one` 三守卫；执行前重验（此前已补）已有；trash-first≈我方 patch 兜底同构。
+- T3MP3ST（AGPL 只取设计）：every-script `--self-test` ⇒ 本门 `selftest`；
+  `update --dry-run` ⇒ `clean --dry-run`。
+- supervisor idle-TTL ⇒ 兜底 patch 龄报告（只读，不自动删）。
+- 不熔：跨卷字节归因（prune 无字节投影面，硬加即注水）；cargo-sweep 式
+  incremental 快删（本仓 `incremental=false`＋sccache，`target/debug/incremental`
+  实测 0M，熔了无物可清）；`clean --dry-run` 有 cargo 在跑时同样让位（单一路
+  径，保守）。
+- 附带修复（变异探针实锤）：macOS `/bin/sh`（bash 3.2）`set -u` 下 `$var` 紧跟
+  全角字符会被解析进变量名而 crash ⇒ 本脚本 `$var` 后凡紧跟非 ASCII 一律
+  `${var}` 花括号式（全仓同型扫描仅此文件两处，已修）。
 
 ## 环境变量
 

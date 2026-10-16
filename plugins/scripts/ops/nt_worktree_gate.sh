@@ -113,6 +113,17 @@ EOF
     if [ "$tot_tmb" -ge "$TARGET_WARN_MB" ]; then
         say "[worktree-gate] ♻️  target 累计 ${tot_tmb}M ≥ ${TARGET_WARN_MB}M ⇒ 零风险可回收：sh $0 clean"
     fi
+    # TTL-at-creation 熔炼（2026-10-16，supervisor idle-TTL 同源）：兜底 patch 带龄报告。
+    # 只报告、不自动删——patch 是他窗安全网，自动删即制造 343a346d 类事故。
+    # 超 7 天未认领的由人认领后自行删除。
+    if [ -d "$SALVAGE_ROOT" ]; then
+        _svg_n=$(find "$SALVAGE_ROOT" -name '*.patch' 2>/dev/null | wc -l | tr -d ' ')
+        _svg_mb=$(du -sm "$SALVAGE_ROOT" 2>/dev/null | cut -f1); _svg_mb=${_svg_mb:-0}
+        _svg_old=$(find "$SALVAGE_ROOT" -name '*.patch' -mtime +7 2>/dev/null | wc -l | tr -d ' ')
+        if [ "$_svg_n" != "0" ]; then
+            say "[worktree-gate] 💾 兜底 patch 存量：$_svg_n 个 / ${_svg_mb}M（超7天未认领 $_svg_old 个，认领后自行删除）"
+        fi
+    fi
 
     # ⭐⭐ 退出码：**两条判据都报完再定，且「脏」优先于「体积」**。
     # ⛔⛔ 旧实现是 `体积 ⇒ exit 3` **先命中并 return**，于是脏判据的
@@ -129,24 +140,71 @@ EOF
 }
 
 cmd_clean() {
-    say "[worktree-gate] mode=clean —— 仅删 target（生成物，已 gitignore）"
+    # ⚠️ 派发器是 `cmd_clean "${2:-}"` —— flag 已被传成**函数内的 $1**（同 prune）。
+    DRY=${1:-}   # set -u 下必须显式兜底
+    if [ "$DRY" = "--dry-run" ]; then
+        say "[worktree-gate] mode=clean --dry-run —— 只报告删什么，不删（T3MP3ST 熔炼）"
+    else
+        say "[worktree-gate] mode=clean —— 仅删 target（生成物，已 gitignore）"
+    fi
     # 有 cargo 在跑时不碰（R-DISK-4）
     if pgrep -x cargo >/dev/null 2>&1 || pgrep -x rustc >/dev/null 2>&1; then
         say "[worktree-gate] ⛔ 检测到 cargo/rustc 在运行 ⇒ 让位（R-DISK-4）"; exit 2
     fi
     freed=0
     for d in $(list_worktrees); do
-        [ -d "$d/target" ] || continue
-        mb=$(du -sm "$d/target" 2>/dev/null | cut -f1)
-        rm -rf "$d/target" && { say "  ✅ 清 $d/target (${mb}M)"; freed=$((freed + mb)); }
+        # 体积先量（实删后路径即消失，事后 du 量不到；set -u 下空值会炸算术）。
+        [ -e "$d/target" ] || [ -L "$d/target" ] || continue
+        mb=$(du -sm "$d/target" 2>/dev/null | cut -f1); mb=${mb:-0}
+        clean_one "$d" "$d/target" "$DRY" || continue
+        freed=$((freed + mb))
     done
-    say "[worktree-gate] 释放 ${freed}M"
+    if [ "$DRY" = "--dry-run" ]; then
+        say "[worktree-gate] dry-run 计 ${freed}M 可回收（未动）"
+    else
+        say "[worktree-gate] 释放 ${freed}M"
+    fi
     # R-DISK-3：复验脏文件计数未变
     say "[worktree-gate] 复验各 worktree 脏文件计数："
     for d in $(list_worktrees); do
         say "  $(basename "$d"): $(git -C "$d" status --porcelain 2>/dev/null | wc -l | tr -d ' ') 处"
     done
     exit 0
+}
+
+# disktree 熔炼（2026-10-16，MIT）：删除守卫三件。
+#   ① 只删扫描根下（路径前缀校验，防注入/错配）；
+#   ② 拒绝 symlink（target 若是链接，rm -rf 会杀到别处去）；
+#   ③ 挂载边界停删（device 不一致即跨卷，拒绝）。
+# 任一不过即跳过并给理由（blocked+reason 即 disktree Plan 语义）；方向 fail-safe：
+# 只会多跳过、永不多删。$1=worktree 根，$2=待删 target（显式传参，守卫才可证伪），
+# $3=--dry-run 或空。返回 0=已删或已报告。
+clean_one() {
+    _cd=$1; _ct=$2; _cdry=${3:-}
+    # 不存在（且非断链）即无事，静默过
+    if [ ! -e "$_ct" ] && [ ! -L "$_ct" ]; then return 1; fi
+    case "$_ct" in
+        "$_cd"/*) ;;
+        *) say "  ⛔ $_ct 不在 $_cd 之下 ⇒ 拒绝（根下守卫）"; return 1 ;;
+    esac
+    case "$_ct" in
+        *"..") say "  ⛔ $_ct 含 .. ⇒ 拒绝（根下守卫）"; return 1 ;;
+        *"/../"*) say "  ⛔ $_ct 含 .. ⇒ 拒绝（根下守卫）"; return 1 ;;
+    esac
+    if [ -L "$_ct" ]; then
+        say "  ⛔ $_ct 是 symlink ⇒ 拒绝（链接守卫）"; return 1
+    fi
+    _dev_wt=$(stat -f %d "$_cd" 2>/dev/null || stat -c %d "$_cd" 2>/dev/null || echo "?")
+    _dev_t=$(stat -f %d "$_ct" 2>/dev/null || stat -c %d "$_ct" 2>/dev/null || echo "!")
+    if [ "$_dev_wt" != "$_dev_t" ]; then
+        say "  ⛔ ${_ct} 与 worktree 跨卷（dev ${_dev_wt} vs ${_dev_t}）⇒ 拒绝（挂载守卫）"; return 1
+    fi
+    _cmb=$(du -sm "$_ct" 2>/dev/null | cut -f1)
+    if [ "$_cdry" = "--dry-run" ]; then
+        say "  🖋  可清 $_ct (${_cmb}M，dry-run 未动)"; return 0
+    fi
+    rm -rf "$_ct" && { say "  ✅ 清 $_ct (${_cmb}M)"; return 0; }
+    return 1
 }
 
 salvage_one() {
@@ -225,9 +283,64 @@ cmd_prune() {
     exit 0
 }
 
+# T3MP3ST 熔炼（2026-10-16）：every-script --self-test。
+# 合成夹具（/tmp＋trap 回收，不碰共享树），断言 clean_one 的行为语义：
+#   真目录→可删（dry-run 不动、实删消失）；symlink／根外／断链→拒绝且不动别处。
+# SQUEEZE §1b  awaited 的「--selftest 式合成夹具」即此（先覆盖 clean 面；
+# prune 实删路径仍待隔离台，维持原判如实记）。
+cmd_selftest() {
+    say "[worktree-gate] mode=selftest —— 合成夹具（/tmp，trap 回收）"
+    _fx=$(mktemp -d /tmp/nt-wt-selftest-XXXXXX) || { say "FAIL: mktemp 失败"; exit 1; }
+    trap 'rm -rf "$_fx"' EXIT
+    _pass=0; _fail=0
+    _assert() {
+        # $1=标签 $2=条件命令…（用 "$@" 重跑）
+        _label=$1; shift
+        if "$@" >/dev/null 2>&1; then _pass=$((_pass + 1)); say "  ✅ $_label";
+        else _fail=$((_fail + 1)); say "  ❌ $_label"; fi
+    }
+    _assert_not() {
+        _label=$1; shift
+        # ⛔ 必须用 ${_label} 花括号式：macOS /bin/sh 是 bash 3.2，
+        #   `set -u` 下 `$var` 紧跟全角字符会被解析进变量名（如 `$_label（`
+        #   读成 `label（` ⇒ unbound crash；2026-10-16 变异探针实锤——绿跑从未
+        #   走进此分支，bug 潜伏，mutant 一跑即炸。
+        if "$@" >/dev/null 2>&1; then _fail=$((_fail + 1)); say "  ❌ ${_label}（应拒绝却放行）";
+        else _pass=$((_pass + 1)); say "  ✅ ${_label}"; fi
+    }
+    mkdir -p "$_fx/wt/target" "$_fx/elsewhere"
+    echo x > "$_fx/wt/target/f.o"
+    echo y > "$_fx/elsewhere/f.o"
+    # 1. 真目录 dry-run：放行＋不动
+    _assert "真目录dry-run放行" clean_one "$_fx/wt" "$_fx/wt/target" "--dry-run"
+    _assert "dry-run未动文件" test -f "$_fx/wt/target/f.o"
+    # 2. 真目录实删：放行＋消失
+    _assert "真目录实删放行" clean_one "$_fx/wt" "$_fx/wt/target" ""
+    _assert_not "实删后目录消失" test -d "$_fx/wt/target"
+    # 3. symlink 拒绝：链接在，别处不动
+    mkdir -p "$_fx/wt2" && ln -s "$_fx/elsewhere" "$_fx/wt2/target"
+    _assert_not "symlink拒绝" clean_one "$_fx/wt2" "$_fx/wt2/target" ""
+    _assert "symlink别处不动" test -f "$_fx/elsewhere/f.o"
+    _assert "symlink本身不动" test -L "$_fx/wt2/target"
+    # 4. 根外拒绝：显式错配对（根 A＋目标 B）必须拦
+    mkdir -p "$_fx/other/target" && echo z > "$_fx/other/target/f.o"
+    _assert_not "根外拒绝" clean_one "$_fx/wt" "$_fx/other/target" ""
+    _assert "根外别处不动" test -f "$_fx/other/target/f.o"
+    # 4b. .. 穿透拒绝
+    _assert_not "点点拒绝" clean_one "$_fx/wt" "$_fx/wt/../other/target" ""
+    _assert "点点别处不动" test -f "$_fx/other/target/f.o"
+    # 5. 不存在静默跳过（返回非 0，调用方 continue）
+    _assert_not "不存在跳过" clean_one "$_fx/nonexist" "$_fx/nonexist/target" ""
+    trap - EXIT
+    rm -rf "$_fx"
+    say "[worktree-gate] selftest: $_pass 通过 / $_fail 失败"
+    [ "$_fail" = "0" ]
+}
+
 case "$CMD" in
     check) cmd_check ;;
-    clean) cmd_clean ;;
+    clean) cmd_clean "${2:-}" ;;
     prune) cmd_prune "${2:-}" ;;
-    *) say "用法: sh $0 {check|clean|prune [--force]}"; exit 1 ;;
+    selftest) cmd_selftest ;;
+    *) say "用法: sh $0 {check|clean [--dry-run]|prune [--force]|selftest}"; exit 1 ;;
 esac
