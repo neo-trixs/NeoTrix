@@ -113,12 +113,28 @@ fn ensure_status_column(conn: &mut Connection) -> bool {
     }
 }
 
+/// 只读检测 `nodes.status` 列是否存在（dry_run 用：PRAGMA 不写盘）。
+fn has_status_column(conn: &Connection) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare("PRAGMA table_info(nodes)")?;
+    let cols = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    for c in cols {
+        if c? == "status" {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// 执行 KB 维护（五步幂等，fail-open）。
 pub fn run_maintenance(conn: &mut Connection, config: &MaintenanceConfig) -> MaintenanceReport {
     let mut report = MaintenanceReport::default();
 
-    // 第 0 步：确保 status 列。缺失则归档步骤跳过并 WARN。
-    let has_status = ensure_status_column(conn);
+    // 第 0 步：确保 status 列。dry_run 下只读检测（ALTER 是写操作，预检不得改 schema）。
+    let has_status = if config.dry_run {
+        has_status_column(conn).unwrap_or(false)
+    } else {
+        ensure_status_column(conn)
+    };
 
     // 第 1 步：空内容节点归档。
     if let Err(e) = step_archive_empty_content(conn, config, &mut report, has_status) {
@@ -317,12 +333,29 @@ fn step_decay_archive(
 
 // ── 第 5 步：嵌入清理 ─────────────────────────────────────────────────
 
+/// 只读检测表是否存在（缺表环境用：查 sqlite_master，不写盘）。
+/// 真库现状（2026-10-16）：无 embeddings 表，dry_run 不得因此报噪音错误。
+fn has_table(conn: &Connection, table: &str) -> bool {
+    conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+        params![table],
+        |r| r.get::<_, i64>(0),
+    )
+    .map(|n| n > 0)
+    .unwrap_or(false)
+}
+
 fn step_prune_embeddings(
     conn: &mut Connection,
     config: &MaintenanceConfig,
     report: &mut MaintenanceReport,
     has_status: bool,
 ) -> rusqlite::Result<()> {
+    // 无 embeddings 表（如真库）直接记 0 返回，不碰 sqlite_master 之外任何东西。
+    if !has_table(conn, "embeddings") {
+        report.pruned_embeddings = 0;
+        return Ok(());
+    }
     let count1: i64 = conn.query_row(
         "SELECT COUNT(*) FROM embeddings e
            WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = e.node_id)",
@@ -581,6 +614,53 @@ mod tests {
         assert!(!maintenance_due(59, 60), "周期未到不得触发");
         assert!(maintenance_due(60, 60), "周期到达触发");
         assert!(maintenance_due(61, 60), "超周期触发（调用方负责重置计数）");
+    }
+
+    #[test]
+    fn dry_run_creates_no_schema_change() {
+        // dry_run 不得改 schema：无 status 列的库跑完仍无该列（此前版本会 ALTER）。
+        let mut conn = test_conn();
+        let report = run_maintenance(
+            &mut conn,
+            &MaintenanceConfig {
+                dry_run: true,
+                ..Default::default()
+            },
+        );
+        assert!(report.errors.is_empty());
+        assert!(!has_status_column(&conn).expect("PRAGMA 可读"));
+    }
+
+    #[test]
+    fn dry_run_without_embeddings_table_is_clean() {
+        // 真库现状（2026-10-16 实测 7.27G／861k nodes）：无 embeddings 表。
+        // dry_run 不得报 spurious 错误——fail-open 会吞错继续，但门噪音不可接受。
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE nodes (
+                id TEXT PRIMARY KEY, node_type TEXT NOT NULL, title TEXT NOT NULL,
+                content TEXT, url TEXT, updated_at INTEGER NOT NULL,
+                access_count INTEGER DEFAULT 0, metadata TEXT, tier TEXT NOT NULL DEFAULT 'warm'
+            );
+            CREATE TABLE edges (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL, target_id TEXT NOT NULL,
+                relation_type TEXT NOT NULL
+            );",
+        )
+        .unwrap();
+        let report = run_maintenance(
+            &mut conn,
+            &MaintenanceConfig {
+                dry_run: true,
+                ..Default::default()
+            },
+        );
+        assert!(
+            report.errors.is_empty(),
+            "缺 embeddings 表的 dry_run 应零错误: {:?}",
+            report.errors
+        );
+        assert_eq!(report.pruned_embeddings, 0);
     }
 
     #[test]
