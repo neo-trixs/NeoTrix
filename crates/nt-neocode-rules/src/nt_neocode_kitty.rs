@@ -1,93 +1,96 @@
 //! # nt_neocode_kitty —— Kitty 图形协议编码（W3-B13，图像簇）
 //!
-//! ## 吸收来源
+//! ## 吸收来源（2026-10-16 外部复核）
 //!
-//! Kitty 图形协议（MIT，2026-10-15 实取）：终端↔应用间传输像素图像的
-//! 控制序列协议。核心：DCS（Device Control String）`\x1b_P ... \x1b\\`
-//! 封装 key=value 对，图像数据 base64 编码分块传输。
+//! - Kitty 官方协议文档（`sw.kovidgoyal.net/kitty/graphics-protocol/`）：
+//!   图形转义是 APC（`ESC _ G … ESC \`），控制部为逗号分隔 `k=v`，载荷为
+//!   base64；首帧带全量控制、后续帧只带 `m`；分块 ≤4096 字节、非末块 4 对齐。
+//! - kitty `tools/tui/graphics/command_test.go::test_chunked_payload`：
+//!   编码→分帧→重组→解码→比对原载荷（本模块 round-trip 测试与之同构）。
+//! - Ghostty `graphics_command.zig` 解析器测试、terminfo.dev「parser
+//!   correctness vs rendering correctness」二分：无头环境能证到传输正确性；
+//!   光子级像素渲染仍需 Kitty 类真机（TTY 矩阵 T6 如实标注，不冒充）。
+//!
+//! ## 2026-10-16 勘误（外部复核挖出的真 bug）
+//!
+//! 旧版三处违 spec：误用 DCS 帧（`ESC _ P` —— 那是 Sixel 的帧形）＋
+//! 自造 `data=` 键（协议无此键，载荷在 `;` 之后）＋按原始字节分块
+//! （base64 后单帧超 4096）。已按上源重写；旧 API（`kitty_header`／
+//! `kitty_chunk`／`chunk_count`／`KittyFormat`）零生产调用方，整体替换不留死码。
 //!
 //! ## 熔炼判断
 //!
-//! 本模块只编码（纯字节生成），不发送（I/O 归 bin 执行面）。
-//! 编码正确性可单测钉住；真机渲染效果归 TTY 矩阵（16 格等实际 TTY）。
+//! 本模块只编码（纯字节生成），不发送（I/O 归未来预览渲染器；
+//! 无消费者不硬接 —— dscode 吸收同例：`ABSORPTION-DSCODE-2026-10-16.md`）。
+//! 编码正确性单测钉住；真机渲染效果归 TTY 矩阵。
 //!
 //! ## Safety
 //!
 //! 纯数据＋纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
-/// Kitty DCS 起始序列（ESC + `_`）。
-const DCS_START: &str = "\x1b_P";
-/// Kitty DCS 终止序列（ESC + `\`）。
-const DCS_END: &str = "\x1b\\";
-/// 数据块大小上限（Kitty 协议规定 ≤4096 字节/块）。
-const CHUNK_SIZE: usize = 4096;
+/// Kitty APC 起始（`ESC _ G`）。
+const APC_START: &str = "\x1b_G";
+/// APC 终止（ST：`ESC \`）。
+const APC_END: &str = "\x1b\\";
+/// 单帧载荷上限（协议规定 ≤4096 字节；4096 本身 4 对齐）。
+const PAYLOAD_LIMIT: usize = 4096;
 
-/// 图像像素格式。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KittyFormat {
-    /// RGBA（f=32）。
-    Rgba,
-    /// RGB（f=24）。
-    Rgb,
-}
-
-/// Kitty 传输头（DCS 控制序列）。
+/// PNG 直传＋显示（`a=T,f=100`），按协议分帧。
 ///
-/// 参数：
-/// - `width`、`height`：图像尺寸（像素）。
-/// - `format`：像素格式。
-/// - `chunk_id`：分块 ID（首块 0，后续递增；单块传 0）。
+/// - `png`：完整 PNG 文件字节（调用方保证 PNG 合法；空输入产单空帧，不陷阱）。
+/// - `image_id`：图像 id（`i=`；0 由终端分配，>0 显式命名）。
 ///
-/// 返回完整 DCS 头序列（含终止符）。
+/// 返回按序帧序列：首帧带全量控制（`a=T,f=100,i=,m=`），后续帧只带 `m=`。
+/// 载荷先整体 base64 再切分：单帧 ≤4096 字符，非末帧为 4 的倍数。
 ///
 /// # 示例
 ///
 /// ```
-/// use nt_neocode_rules::nt_neocode_kitty::{kitty_header, KittyFormat};
-/// let header = kitty_header(100, 50, KittyFormat::Rgba, 0);
-/// assert!(header.starts_with("\x1b_P"));
-/// assert!(header.ends_with("\x1b\\"));
+/// use nt_neocode_rules::nt_neocode_kitty::nt_kitty_transmit_png;
+/// let frames = nt_kitty_transmit_png(b"fakepng", 7);
+/// assert_eq!(frames.len(), 1);
+/// assert!(frames[0].starts_with("\x1b_G"));
+/// assert!(frames[0].ends_with("\x1b\\"));
+/// assert!(frames[0].contains("a=T"));
+/// assert!(frames[0].contains("f=100"));
+/// assert!(frames[0].contains("m=0"));
 /// ```
-pub fn kitty_header(width: u32, height: u32, format: KittyFormat, chunk_id: u32) -> String {
-    let f = match format {
-        KittyFormat::Rgba => 32,
-        KittyFormat::Rgb => 24,
-    };
-    format!(
-        "{DCS_START}f={f},a=T,s={width},v={height},i={chunk_id}{DCS_END}"
-    )
-}
-
-/// Kitty 数据块（base64 编码 + DCS 封装）。
-///
-/// 参数：
-/// - `data`：原始像素字节（调用方保证 ≤CHUNK_SIZE）。
-/// - `chunk_id`：分块 ID（0=首块，后续递增）。
-/// - `more`：是否还有后续块（`m=1` 表示有，`m=0` 表示末块）。
-///
-/// 返回完整 DCS 数据序列（含终止符）。
-///
-/// # 示例
-///
-/// ```
-/// use nt_neocode_rules::nt_neocode_kitty::kitty_chunk;
-/// let chunk = kitty_chunk(&[0u8; 16], 0, false);
-/// assert!(chunk.starts_with("\x1b_P"));
-/// assert!(chunk.contains("m=0"));
-/// ```
-pub fn kitty_chunk(data: &[u8], chunk_id: u32, more: bool) -> String {
-    let m = if more { 1 } else { 0 };
-    let encoded = base64_encode(data);
-    format!("{DCS_START}f=32,a=T,m={m},i={chunk_id},data={encoded}{DCS_END}")
-}
-
-/// 计算总块数（向上取整）。
-pub fn chunk_count(data_len: usize) -> usize {
-    if data_len == 0 {
-        1
+pub fn nt_kitty_transmit_png(png: &[u8], image_id: u32) -> Vec<String> {
+    let encoded = base64_encode(png);
+    let mut chunks: Vec<&str> = Vec::new();
+    if encoded.is_empty() {
+        chunks.push("");
     } else {
-        (data_len + CHUNK_SIZE - 1) / CHUNK_SIZE
+        let mut rest = encoded.as_str();
+        while !rest.is_empty() {
+            let take = rest.len().min(PAYLOAD_LIMIT);
+            // 非末帧必须 4 对齐（base64 量子）；末帧可余。
+            // PAYLOAD_LIMIT 为 4 的倍数 ⇒ 非末帧 take 恒 4096，对齐为恒等；
+            // 取模写法把不变量钉在代码里（改 LIMIT 即此处先红）。
+            let mut n = take;
+            if take != rest.len() {
+                n = take - take % 4;
+                if n == 0 {
+                    n = take;
+                }
+            }
+            chunks.push(&rest[..n]);
+            rest = &rest[n..];
+        }
     }
+    let total = chunks.len();
+    chunks
+        .iter()
+        .enumerate()
+        .map(|(idx, payload)| {
+            let m = if idx + 1 == total { 0 } else { 1 };
+            if idx == 0 {
+                format!("{APC_START}a=T,f=100,i={image_id},m={m};{payload}{APC_END}")
+            } else {
+                format!("{APC_START}m={m};{payload}{APC_END}")
+            }
+        })
+        .collect()
 }
 
 // ============================================================================
@@ -124,40 +127,99 @@ fn base64_encode(input: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn kitty_header_format() {
-        let h = kitty_header(100, 50, KittyFormat::Rgba, 0);
-        assert!(h.starts_with("\x1b_P"));
-        assert!(h.contains("f=32"));
-        assert!(h.contains("s=100"));
-        assert!(h.contains("v=50"));
-        assert!(h.contains("i=0"));
-        assert!(h.ends_with("\x1b\\"));
+    /// 测试专用 base64 解码（与编码器独立手写；生产段无解码需求，不进生产）。
+    fn base64_decode(input: &str) -> Vec<u8> {
+        let val = |c: u8| -> u32 {
+            match c {
+                b'A'..=b'Z' => (c - b'A') as u32,
+                b'a'..=b'z' => (c - b'a' + 26) as u32,
+                b'0'..=b'9' => (c - b'0' + 52) as u32,
+                b'+' => 62,
+                b'/' => 63,
+                _ => 0,
+            }
+        };
+        let bytes = input.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+        for quad in bytes.chunks(4) {
+            let pad = quad.iter().filter(|&&c| c == b'=').count();
+            let n = (val(quad[0]) << 18)
+                | (val(*quad.get(1).unwrap_or(&b'A')) << 12)
+                | (val(*quad.get(2).unwrap_or(&b'A')) << 6)
+                | val(*quad.get(3).unwrap_or(&b'A'));
+            out.push((n >> 16) as u8);
+            if pad < 2 {
+                out.push((n >> 8) as u8);
+            }
+            if pad < 1 {
+                out.push(n as u8);
+            }
+        }
+        out
+    }
+
+    /// 拆一帧 →（控制部， 载荷）。帧形不对即 panic（测试段允许）。
+    fn split_frame(frame: &str) -> (String, String) {
+        assert!(frame.starts_with(APC_START), "非 APC 起始: {frame:?}");
+        assert!(frame.ends_with(APC_END), "非 ST 终止: {frame:?}");
+        let inner = &frame[APC_START.len()..frame.len() - APC_END.len()];
+        let (ctl, payload) = inner.split_once(';').expect("缺 ; 分隔");
+        (ctl.to_string(), payload.to_string())
     }
 
     #[test]
-    fn kitty_header_rgb() {
-        let h = kitty_header(200, 100, KittyFormat::Rgb, 1);
-        assert!(h.contains("f=24"));
-        assert!(h.contains("i=1"));
+    fn transmit_single_frame_shape() {
+        let frames = nt_kitty_transmit_png(b"fakepng", 7);
+        assert_eq!(frames.len(), 1);
+        let (ctl, payload) = split_frame(&frames[0]);
+        assert!(ctl.contains("a=T"), "ctl={ctl}");
+        assert!(ctl.contains("f=100"), "ctl={ctl}");
+        assert!(ctl.contains("i=7"), "ctl={ctl}");
+        assert!(ctl.contains("m=0"), "ctl={ctl}");
+        assert_eq!(base64_decode(&payload), b"fakepng");
     }
 
     #[test]
-    fn kitty_chunk_flags() {
-        let c0 = kitty_chunk(&[0u8; 10], 0, true);
-        assert!(c0.contains("m=1"));
-        let c1 = kitty_chunk(&[0u8; 10], 1, false);
-        assert!(c1.contains("m=0"));
-        assert!(c1.contains("i=1"));
+    fn transmit_chunks_obey_limits() {
+        // 9000 原始字节 → base64 12000 字符 → 4096＋4096＋3808 三帧。
+        let png = vec![0x42u8; 9000];
+        let frames = nt_kitty_transmit_png(&png, 3);
+        assert_eq!(frames.len(), 3);
+        let mut chain = String::new();
+        for (idx, f) in frames.iter().enumerate() {
+            let (ctl, payload) = split_frame(f);
+            assert!(payload.len() <= PAYLOAD_LIMIT, "帧{idx}超限");
+            if idx == 0 {
+                assert!(ctl.contains("a=T") && ctl.contains("f=100"), "首帧全量控制: {ctl}");
+                assert!(ctl.contains("m=1"), "首帧 m=1: {ctl}");
+            } else {
+                // ★ 后续帧只带 m（变异探针：多带任一键即红）
+                assert_eq!(ctl, if idx + 1 == frames.len() { "m=0" } else { "m=1" }, "续帧超带: {ctl}");
+            }
+            if idx + 1 != frames.len() {
+                assert_eq!(payload.len() % 4, 0, "非末帧须 4 对齐");
+            }
+            chain.push_str(&payload);
+        }
+        assert_eq!(base64_decode(&chain), png, "重组解码须还原原字节");
     }
 
     #[test]
-    fn chunk_count_ceil() {
-        assert_eq!(chunk_count(0), 1);
-        assert_eq!(chunk_count(1), 1);
-        assert_eq!(chunk_count(4096), 1);
-        assert_eq!(chunk_count(4097), 2);
-        assert_eq!(chunk_count(8192), 2);
+    fn transmit_round_trip_matches_kitty_pattern() {
+        // 同构 kitty test_chunked_payload：边界长度全覆盖往返。
+        for len in [0usize, 1, 2, 3, 100, 3000, 3072, 3073, 4096, 9000, 12345] {
+            let png: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+            let frames = nt_kitty_transmit_png(&png, 1);
+            let mut chain = String::new();
+            for (idx, f) in frames.iter().enumerate() {
+                let (ctl, payload) = split_frame(f);
+                let last = idx + 1 == frames.len();
+                assert!(ctl.contains(if last { "m=0" } else { "m=1" }), "len={len} 帧{idx}: {ctl}");
+                assert!(payload.len() <= PAYLOAD_LIMIT, "len={len} 帧{idx}超限");
+                chain.push_str(&payload);
+            }
+            assert_eq!(base64_decode(&chain), png, "len={len} 往返失真");
+        }
     }
 
     #[test]
@@ -170,5 +232,13 @@ mod tests {
         assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
         assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
         assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn base64_decode_round_trip() {
+        // 解码器自证：编码→解码恒等（与上游实现独立）。
+        for s in [b"".as_slice(), b"a", b"ab", b"abc", b"hello world", &[0u8, 255, 16, 32]] {
+            assert_eq!(base64_decode(&base64_encode(s)), s);
+        }
     }
 }

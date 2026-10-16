@@ -62,7 +62,8 @@ use std::time::{Duration, Instant};
 
 use crossterm::{
     event::{
-        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyModifiers, MouseEventKind,
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyModifiers, MouseEvent,
+        MouseEventKind,
     },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
@@ -620,10 +621,12 @@ fn tool_key(id: &str, title: &str, kind: &str) -> String {
     format!("{}|{}|{}", id.replace(':', " "), title.replace(':', " "), kind)
 }
 
-/// 鼠标滚轮→scroll 偏移纯函数（T2-1 契约：上滚 +3，下滚 -3 到底箍零，其余事件不动）。
-/// 生产循环与单测共用同一函数，改步长/改箍零即红。
-fn nt_apply_mouse_scroll(scroll: usize, kind: &MouseEventKind) -> usize {
-    match kind {
+/// 鼠标事件→scroll 偏移纯函数（T2-1/T2-2 契约）。
+/// 滚轮：上滚 +3，下滚 -3 到底箍零；点按/拖拽/移动/抬起一律不动
+/// （选择与点按归终端，TUI 不二次消费 —— T2-2 的代码证据）。
+/// 生产循环与单测共用同一函数（传真 `MouseEvent`），改步长/改箍零/多动任一分支即红。
+fn nt_apply_mouse_event(scroll: usize, ev: &MouseEvent) -> usize {
+    match ev.kind {
         MouseEventKind::ScrollUp => scroll.saturating_add(3),
         MouseEventKind::ScrollDown => scroll.saturating_sub(3),
         _ => scroll,
@@ -906,7 +909,7 @@ fn app_main_loop(
                     }
                 }
                 Ok(Event::Mouse(m)) => {
-                    app.state.scroll = nt_apply_mouse_scroll(app.state.scroll, &m.kind);
+                    app.state.scroll = nt_apply_mouse_event(app.state.scroll, &m);
                 }
                 Ok(_) => {}
                 Err(_) => return,
@@ -2201,31 +2204,48 @@ mod tests {
 
     #[test]
     fn test_mouse_scroll_updates_scroll_offset() {
-        // ★ T2-1 接线证明：滚轮契约走生产同函数（改步长/改箍零即红）。
-        use crossterm::event::MouseEventKind;
-        assert_eq!(nt_apply_mouse_scroll(0, &MouseEventKind::ScrollUp), 3);
-        assert_eq!(nt_apply_mouse_scroll(3, &MouseEventKind::ScrollDown), 0);
+        // ★ T2-1 接线证明：滚轮契约走生产同函数，传真 MouseEvent
+        // （改步长/改箍零即红；变异证据见交接）。
+        use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
+        fn mev(kind: MouseEventKind) -> MouseEvent {
+            MouseEvent { kind, column: 30, row: 12, modifiers: KeyModifiers::NONE }
+        }
+        assert_eq!(nt_apply_mouse_event(0, &mev(MouseEventKind::ScrollUp)), 3);
+        assert_eq!(nt_apply_mouse_event(3, &mev(MouseEventKind::ScrollDown)), 0);
         // 到底箍零，不变负
-        assert_eq!(nt_apply_mouse_scroll(0, &MouseEventKind::ScrollDown), 0);
-        assert_eq!(nt_apply_mouse_scroll(1, &MouseEventKind::ScrollDown), 0);
+        assert_eq!(nt_apply_mouse_event(0, &mev(MouseEventKind::ScrollDown)), 0);
+        assert_eq!(nt_apply_mouse_event(1, &mev(MouseEventKind::ScrollDown)), 0);
+        // 修饰键不改变滚轮语义（坐标/修饰只管命中，不改步长）
+        let mut with_shift = mev(MouseEventKind::ScrollDown);
+        with_shift.modifiers = KeyModifiers::SHIFT;
+        assert_eq!(nt_apply_mouse_event(5, &with_shift), 2);
     }
 
     #[test]
     fn test_mouse_event_kind_matching() {
-        // ★ T2-1/T2-2 接线证明：非滚轮事件不动 scroll（删 `_ => scroll` 分支即红）。
-        use crossterm::event::{MouseButton, MouseEventKind};
+        // ★ T2-1/T2-2 接线证明：真 MouseEvent 直达生产函数。
+        // 按下/拖拽/抬起/移动一律不动 scroll（选择归终端的代码证据；
+        // 另见 grep：鼠标臂无剪贴板写路径）。
+        use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
         let scroll_up = MouseEventKind::ScrollUp;
         let scroll_down = MouseEventKind::ScrollDown;
         // 滚轮向上必须匹配
         assert!(matches!(scroll_up, MouseEventKind::ScrollUp));
         // 滚轮向下必须匹配
         assert!(matches!(scroll_down, MouseEventKind::ScrollDown));
-        // 左键按下不动 scroll
-        assert_eq!(
-            nt_apply_mouse_scroll(5, &MouseEventKind::Down(MouseButton::Left)),
-            5
-        );
         // 滚轮事件不是按键事件
         assert!(!matches!(scroll_up, MouseEventKind::Down(_)));
+        // T2-2：左键按下/拖拽/抬起/移动不动 scroll（坐标任取两组）
+        for (col, row) in [(10, 5), (100, 40)] {
+            for kind in [
+                MouseEventKind::Down(MouseButton::Left),
+                MouseEventKind::Drag(MouseButton::Left),
+                MouseEventKind::Up(MouseButton::Left),
+                MouseEventKind::Moved,
+            ] {
+                let ev = MouseEvent { kind, column: col, row, modifiers: KeyModifiers::NONE };
+                assert_eq!(nt_apply_mouse_event(5, &ev), 5, "kind={kind:?}");
+            }
+        }
     }
 }

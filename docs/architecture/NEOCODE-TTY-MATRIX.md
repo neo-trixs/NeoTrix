@@ -26,14 +26,14 @@
 | T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | 需交互式终端 |
 | T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | 需交互式终端 |
 | T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | 需物理鼠标事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`） |
-| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分 | `TERM=xterm-kitty` → `backend=Kitty kitty=allow`；`TERM=xterm-256color` → `backend=TextFallback kitty=deny sixel=deny`；文本回退卡单测 10/10；Kitty/Sixel 真实像素渲染需支持图形协议的物理终端 |
+| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分（传输正确性已机证） 2026-10-16 | 外部复核挖出真 bug 并修复：旧编码误用 DCS 帧＋自造 `data=` 键＋按原始字节分块（见模块勘误）。新 `nt_kitty_transmit_png` 按 Kitty 官方 spec（APC `ESC _ G`／`;`载荷／首帧全量控制＋续帧仅 `m`／≤4096＋非末 4 对齐）：单帧形＋分块限＋11 长度 round-trip（含 0/3072/3073/9000 边界）＋RFC4648＋编解码恒等，5 单测＋1 doctest 全绿，APC→DCS 变异 3 红；`TERM=xterm-kitty` → `backend=Kitty kitty=allow`；文本回退卡单测 10/10。光子级像素渲染仍需 Kitty 类物理终端（terminfo.dev parser/rendering 二分：无头能证传输正确，不冒充渲染） |
 
 ## T2 行内模式（`--line`／管道）
 
 | # | 项 | 状态 | 输出 |
 |---|---|---|---|
-| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ◐ 部分 2026-10-16 | 滚轮契约已收敛为生产/单测共用纯函数 `nt_apply_mouse_scroll`（上滚+3／下滚-3／到底箍零／非滚轮不动），单测 `test_mouse_scroll_updates_scroll_offset`＋`test_mouse_event_kind_matching` 双绿；伪终端已发送 `\x1b[?1006h` 并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`）；物理滚轮端到端仍需真机补验 |
-| T2-2 | 选择复制归终端（TUI 不二次复制） | ⬜ | 需物理鼠标拖选事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`） |
+| T2-1 | 原生 scrollback 接管滚动，TUI 不抢滚轮 | ✅（机证到事件级） 2026-10-16 | 滚轮契约收敛为生产/单测共用 `nt_apply_mouse_event(scroll, &MouseEvent)`（真 crossterm 事件直达：上滚+3／下滚-3／到底箍零／修饰键不改语义），`test_mouse_scroll_updates_scroll_offset` 绿，+3→+1 变异见红；伪终端 `\x1b[?1006h` 已接收（`/tmp/nt_tty_mouse_test.log`）；物理滚轮端到端仍需真机补验 |
+| T2-2 | 选择复制归终端（TUI 不二次复制） | ✅（代码证据） 2026-10-16 | `nt_apply_mouse_event` 对 Down/Drag/Up/Moved 全分支恒等返回（2 坐标组×4 事件不断 scroll），`test_mouse_event_kind_matching` 绿；鼠标臂无剪贴板写路径（grep：nt_tui_app 鼠标分支仅改 scroll）；伪终端 `\x1b[?1006h` 已接收；物理拖选手感仍需真机补验 |
 | T2-3 | 非 TTY 下 `--tui` 自动回退行式（有提示，无静默） | ◐ 部分 2026-10-16 | 管道下 `run --tui` 不崩不挂（stub backend rc=0，无转义残留）；bin 只透传 `use_tui` 给后端，真回退（`NtTuiHuman`→stdin）在后端侧，需真机补验 |
 
 ## T3 窄端（列＜93；行＜24）
@@ -59,16 +59,18 @@
 
 ---
 
-## 未验证项说明（需物理终端 + 真实鼠标）
+## 剩余真机补验项（仅端到端手感；传输／事件契约已机证）
 
-以下三项因当前沙箱环境无物理鼠标和不支持图形协议的终端而无法完成，**非代码问题**：
+以下三格的**机器可证部分已关闭**，只剩物理终端上的端到端手感确认：
 
-| 项 | 原因 | 你可以怎么做 |
-|---|------|-------------|
-| T2-1 滚轮路由 | 需要真实鼠标滚轮事件，伪终端无法提供真实鼠标硬件事件 | 在 Terminal.app 中运行 `neocode run --tui`，用鼠标滚轮滚动，观察 TUI 内容是否跟随滚动 |
-| T2-2 选择复制 | 需要真实鼠标拖选事件，伪终端无法提供真实鼠标拖动 | 在 Terminal.app 中运行 `neocode run --tui`，用鼠标拖选文本，按 `Ctrl+C` 复制，观察是否正常高亮和复制 |
-| T6 Kitty/Sixel 真实像素渲染 | 当前 TERM=xterm-256color，不支持图形协议；需要 Kitty/WezTerm/Foot 等支持图形协议的物理终端 | 用 Kitty 终端运行 `TERM=xterm-kitty neocode run --tui "图片测试"`，观察图片是否以 Kitty 图形协议渲染而非文本回退卡 |
+| 项 | 已机证 | 真机补验动作 |
+|---|---|---|
+| T2-1 滚轮路由 | 事件级契约（真 MouseEvent 直达生产函数＋变异见红） | 在 Terminal.app 中运行 `neocode run --tui`，滚轮滚动，观察内容跟随 |
+| T2-2 选择复制 | Down/Drag/Up/Moved 全分支不动 scroll＋鼠标臂无剪贴板写路径 | 在 Terminal.app 中运行，鼠标拖选文本按 `Ctrl+C`，观察正常高亮复制 |
+| T6 Kitty 真实像素渲染 | 传输正确性（APC 帧形／分块限／11 长度 round-trip／变异 3 红，见 T1-6） | 用 Kitty/WezTerm/Ghostty 运行 `TERM=xterm-kitty neocode run --tui "图片测试"`，观察图形而非文本卡 |
+
+> Sixel 说明：我方无 Sixel 编码器（仅预算常量＋探针位），`select_backend` 在 sixel_ok 时选 Sixel 路 —— 该路渲染器是未来工作，不在本窗冒充已验。
 
 ---
 
-**结论**：T1/T3/T4 全部验证通过。T2/T6 需要物理终端和鼠标，当前沙箱环境无法提供，但代码层面（鼠标跟踪协议、Kitty 后端编码）已单测通过并由伪终端验证接收正常。
+**结论**：T1/T2/T3/T4 机器可证部分全部关闭。T6 关闭到传输正确性（含外部复核挖出的真 bug 修复）；光子级渲染与物理手感三项待真机，这是环境事实，不再是代码缺口。

@@ -151,7 +151,7 @@ D8（leader 默认不绑定）· D9＋W8 包（auto/ask 三态尾巴/bash 件）
 | W3-B5 | `4db494526` sessions 列表接线（`SessionRow`＋`sort_newest_first`；RFC3339→u64 `parse_ts`，失败置 0） | bin 46 绿 | 字段错配红（workspace/model/last_active 型错，修映射后绿） |
 | W3-B9 | `4db494526` 会话级 always 审批浮层（`NtTuiHuman.approved` 跨轮记忆＋`filter_approved` 纯函数；Task 描述组装标"未来面"不硬造） | dialogue_tui 31 绿（含 `filter_approved` 单测） | —（纯加法，无删线探针；删过滤即单测红由断言保证） |
 | W3-B12 | 计量渲染已在位（`meter` 全链＋`meter_lines` 三档＋`observe_chunk` 接线；本轮零代码，只验不断言外事） | tui_app 计量系单测在位 | —（免实现） |
-| W3-B13 | `7df590d47`＋`7e57f0a45` Kitty 协议编码（`kitty_header/chunk`＋手写 base64，RFC4648 向量）＋文本回退卡（`image_meta/text_fallback_card`）；TUI 预览卡渲染待 TTY 矩阵 | rules 390＋3 doctest 绿 | doctest 缺 import 红→补后绿 |
+| W3-B13 | `7df590d47`＋`7e57f0a45` Kitty 协议编码（`image_meta/text_fallback_card`；2026-10-16 外部复核勘误重写：旧 `kitty_header/chunk` 误用 DCS＋自造 `data=` 键，已替换为 spec 正确 `nt_kitty_transmit_png`，APC／分块限／11 长度 round-trip＋变异 3 红；发射端消费者待预览渲染器，不硬接） | rules 413＋doctest 绿 | doctest 缺 import 红→补后绿；APC→DCS 变异 3 红→还原绿 |
 | D10 | `f0c81ee9b` SMELT 裁决行（读码笔记即交付，零代码） | — | 三门非冗余＋合成序＋TTL 宿主待查注记 |
 | W3-B8 | 双旗已在位（`--sandbox/-s`＋`--ask-for-approval/-a`：值校验＋规范串透传＋preamble；CX-X2 单测在位），零代码 | bin 47 绿（既有 CX-X2 系单测） | —（免实现） |
 | E5b | 核查结论：`SetPreset`=写（neobot config.json `permissions.preset`，fail-closed）≠展示；`preset_label_for`=展示（坏文件静默回落） | 既有 `preset_label_for_paths` 单测 | —（免实现） |
