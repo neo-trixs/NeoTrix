@@ -124,6 +124,9 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <h2>会话</h2>
       <div class="row"><select id="chat-convo" aria-label="选择会话"></select>
       <button id="chat-new">新会话</button><span class="muted" id="chat-cost"></span></div>
+      <div class="row"><input id="chat-search" placeholder="搜全部消息" aria-label="搜索消息">
+      <button id="chat-search-go">搜索</button></div>
+      <div id="chat-hits"></div>
       <div class="row"><button id="chat-pin">钉选/解钉</button>
       <button id="chat-archive">归档/解归档</button><span class="muted" id="chat-flag"></span></div>
       <div id="chat-log" aria-live="polite"></div>
@@ -177,6 +180,7 @@ const ACTIONS = [
   { label: "视图：会话", cli: "读口 convo_list + convo_messages", run: () => { showView("chat"); loadConvos(); } },
   { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => { showView("chat"); $("chat-input").focus(); } },
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
+  { label: "会话：搜消息", cli: "读口 convo_search", run: () => { showView("chat"); $("chat-search").focus(); } },
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
   { label: "视图：端点", cli: "UI 视图切换（无状态变更）", run: () => showView("providers") },
@@ -480,6 +484,26 @@ function initChat() {
     if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) send();
   });
   $("chat-new").onclick = async () => { $("chat-convo").value = ""; $("chat-log").replaceChildren(); };
+  const doSearch = async () => {
+    const q = $("chat-search").value;
+    if (!q.trim()) return;
+    let res;
+    try { res = await invoke("convo_search", { query: q, convoId: null, limit: 20 }); }
+    catch (e) { $("chat-hits").textContent = "搜索失败：" + e; return; }
+    const box = $("chat-hits"); box.replaceChildren();
+    for (const h of res.hits || []) {
+      const row = document.createElement("div"); row.className = "row";
+      const t = el("span", h.convo_title + " [" + h.role + "] " + h.snippet);
+      t.style.cursor = "pointer"; t.title = "跳到该会话";
+      t.onclick = async () => { await loadConvos(); $("chat-convo").value = h.convo_id; await loadMessages(h.convo_id); };
+      row.appendChild(t); box.appendChild(row);
+    }
+    if (!(res.hits || []).length) box.appendChild(el("span", "无命中"));
+  };
+  $("chat-search-go").onclick = doSearch;
+  $("chat-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) doSearch();
+  });
   const flagOf = () => {
     const o = $("chat-convo").selectedOptions[0];
     return { pinned: o?.dataset.pinned === "1", archived: o?.dataset.archived === "1" };

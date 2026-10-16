@@ -97,6 +97,7 @@ fn main() {
             plugin_enable,
             convo_pin,
             convo_archive,
+            convo_search,
             memory_get,
             memory_set,
             memory_undo,
@@ -377,6 +378,43 @@ fn convo_pin(id: String, pinned: bool) -> Result<serde_json::Value, String> {
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     store.set_conversation_pinned(&id, pinned).map_err(|e| e.to_string())?;
     Ok(serde_json::json!({"id": id, "pinned": pinned}))
+}
+
+/// 全文搜消息（与 CLI `neobot convo search` 同语义；缺库即空数组不建库；
+/// 归档会话在内 —— 找旧东西不因归档失明，前端按需标）。
+#[tauri::command]
+fn convo_search(
+    query: String,
+    convo_id: Option<String>,
+    limit: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(convo_search_at(
+        &cfg.db_path(),
+        &query,
+        convo_id.as_deref(),
+        limit.unwrap_or(20),
+    ))
+}
+
+fn convo_search_at(
+    db_path: &std::path::Path,
+    query: &str,
+    convo_id: Option<&str>,
+    limit: u32,
+) -> serde_json::Value {
+    if !db_path.exists() {
+        return serde_json::json!({"hits": [], "note": "no store yet"});
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let hits = (|| {
+        let store = neotrix_neobot::NeobotStore::open(&path_str).ok()?;
+        store
+            .search_messages(query, convo_id, i64::from(limit.min(50)))
+            .ok()
+    })()
+    .unwrap_or_default();
+    serde_json::json!({"hits": hits})
 }
 
 /// 会话归档开关（同上）。
@@ -1294,6 +1332,32 @@ mod tests {
         t1.cancel();
         assert!(!t2.is_cancelled(), "旧枚不污染新枚");
         super::take_stop("c1");
+    }
+
+    /// convo_search 缺库即空（读面不建库）；有库按 query 命中。
+    #[test]
+    fn convo_search_missing_empty_and_hits() {
+        let missing = u2_db("search-missing");
+        let v = super::convo_search_at(
+            &missing,
+            "什么",
+            None,
+            20,
+        );
+        assert!(v["hits"].as_array().expect("数组").is_empty());
+        assert!(v["note"].is_string(), "缺库注记");
+        let db = u2_db("search-hit");
+        let path = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path).expect("开库");
+        let cid = store.create_conversation("dm", "搜索靶", &[]).expect("建会话");
+        store.append_message(&cid, "user", "藏宝图在灯塔下").expect("写");
+        let v2 = super::convo_search_at(&db, "藏宝图", None, 20);
+        let hits = v2["hits"].as_array().expect("数组");
+        assert_eq!(hits.len(), 1, "命中：{v2}");
+        assert_eq!(hits[0]["convo_id"].as_str(), Some(cid.as_str()));
+        let v3 = super::convo_search_at(&db, "不存在xyz", None, 20);
+        assert!(v3["hits"].as_array().expect("数组").is_empty());
+        let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 
     /// prepare 建会话记 user（空文本拒；追发复用会话；用户行先行）。
