@@ -374,8 +374,27 @@ async function loadApprovals() {
   for (const f of items) {
     const d = document.createElement("div"); d.className = "card finding";
     d.appendChild(el("div", "[" + f.severity + "] " + f.finding_id + " · " + f.at));
-    const pre = document.createElement("pre"); pre.className = "payload"; pre.textContent = f.detail || "(无细节)";
-    d.appendChild(pre);
+    // P3 行内展开：plan 明细 JSON（plan_id/convo/calls）逐条渲染调用名+参数；
+    // 非 plan 细节（旧行/它源）原样 <pre> 回落 —— 渲染失败永不丢信息。
+    let expanded = false;
+    try {
+      const detail = JSON.parse(f.detail || "");
+      if (detail && Array.isArray(detail.calls)) {
+        expanded = true;
+        d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id)
+          + " · " + detail.calls.length + " 条调用"));
+        for (const c of detail.calls) {
+          const row = document.createElement("div"); row.className = "row";
+          row.appendChild(el("code", (c && c.name) || "?"));
+          row.appendChild(el("span", JSON.stringify((c && c.args) || {})));
+          d.appendChild(row);
+        }
+      }
+    } catch (_) { /* 非 JSON 即原文，回落 */ }
+    if (!expanded) {
+      const pre = document.createElement("pre"); pre.className = "payload"; pre.textContent = f.detail || "(无细节)";
+      d.appendChild(pre);
+    }
     // U3 三态：待决（decision null）才给按钮；已决回显 verdict+actor（deny≠失败，此处只有决议态）。
     if (f.decision) {
       const st = el("div", (f.decision.verdict === "deny" ? "✕ 已拒绝" : "✓ 已批准")
