@@ -437,6 +437,30 @@ impl NeobotStore {
         })?;
         Ok(row)
     }
+
+    /// 上下文水位（`convo_cost` 的姊妹读口：转录修剪 + 工具降级行数）。
+    ///
+    /// 修剪/降级是“上下文满了”的**已发生证据**（`enforce_transcript_budget` /
+    /// 降级折叠落账），不是预测 —— “满前指示”诚实版只能给这个：
+    /// 没发生过即 0，不编“还剩百分之几”（分母在模型侧，不在本库）。
+    pub fn convo_context_marks(
+        &self,
+        convo_id: &str,
+    ) -> Result<(i64, i64), NtBotError> {
+        let trims: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM ledger
+             WHERE purpose='transcript-budget-trim' AND session_id=?1",
+            params![convo_id],
+            |r| r.get(0),
+        )?;
+        let degraded: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM ledger
+             WHERE purpose='tool-output-degrade' AND session_id=?1",
+            params![convo_id],
+            |r| r.get(0),
+        )?;
+        Ok((trims, degraded))
+    }
 }
 
 /// 单会话成本行（`convo_cost` 的读视图；只读结构）。
@@ -711,5 +735,42 @@ mod tests {
         let none = store.convo_cost("cZ").expect("空会话");
         assert_eq!((none.turns, none.measured_rows, none.unmeasured_rows), (0, 0, 0));
         assert_eq!(none.total_usd, 0.0);
+    }
+
+    /// 上下文水位：修剪/降级按会话计数，无关会话不串台，无行即零。
+    #[test]
+    fn convo_context_marks_counts_trims_and_degrades() {
+        use super::LedgerEntry;
+        use crate::nt_store::NeobotStore;
+        let store = NeobotStore::open(":memory:").expect("内存库");
+        let mut mark = |id: &str, purpose: &str, convo: Option<&str>| {
+            store
+                .record_ledger(&LedgerEntry {
+                    id: id.to_owned(),
+                    at: "2026-10-16T00:00:00Z".to_owned(),
+                    engine: "agent".to_owned(),
+                    model: "m".to_owned(),
+                    actor: "bot".to_owned(),
+                    purpose: purpose.to_owned(),
+                    in_tokens: 0,
+                    out_tokens: 0,
+                    cost_usd: 0.0,
+                    measured: false,
+                    status: "ok".to_owned(),
+                    latency_ms: 0,
+                    error: None,
+                    session_id: convo.map(str::to_owned),
+                    key_env: None,
+                })
+                .expect("记账")
+        };
+        mark("m1", "transcript-budget-trim", Some("cA"));
+        mark("m2", "transcript-budget-trim", Some("cA"));
+        mark("m3", "tool-output-degrade", Some("cA"));
+        mark("m4", "transcript-budget-trim", Some("cB"));
+        mark("m5", "transcript-budget-trim", None);
+        assert_eq!(store.convo_context_marks("cA").expect("cA"), (2, 1));
+        assert_eq!(store.convo_context_marks("cB").expect("cB"), (1, 0));
+        assert_eq!(store.convo_context_marks("ghost").expect("无行"), (0, 0));
     }
 }

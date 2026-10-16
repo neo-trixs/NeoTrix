@@ -837,9 +837,14 @@ fn convo_cost_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_json
     let path_str = db_path.to_string_lossy().into_owned();
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let c = store.convo_cost(convo_id).map_err(|e| e.to_string())?;
+    // 上下文水位同出（修剪/降级是“满过”的已发生证据；零即没满过，不预测）。
+    let (trims, degraded) = store
+        .convo_context_marks(convo_id)
+        .map_err(|e| e.to_string())?;
     Ok(serde_json::json!({
         "convo_id": convo_id, "total_usd": c.total_usd,
         "turns": c.turns, "measured": c.measured_rows, "unmeasured": c.unmeasured_rows,
+        "trims": trims, "degraded": degraded,
     }))
 }
 
