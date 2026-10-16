@@ -29,6 +29,7 @@ use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
+use std::collections::HashSet;
 use std::sync::Mutex;
 
 use crossterm::{
@@ -688,11 +689,24 @@ fn apply_key_picker(state: &mut NtTuiState, code: KeyCode, ctrl: bool) -> TuiKey
 // 终端人类通道（TUI 形态）
 // ============================================================================
 
+/// 会话级 always 过滤：已批准的 demand id 不再上窗。
+fn filter_approved(demands: &[NtDemand], approved: &HashSet<String>) -> Vec<NtDemand> {
+    demands
+        .iter()
+        .filter(|d| !approved.contains(&d.id))
+        .cloned()
+        .collect()
+}
+
 /// TUI 人类通道：与 stdin 行式同协议（`NtStdinHuman::parse_lines`），只换皮肤。
+///
+/// 会话级 always（`AskScope::Session`）：`approved` 跨轮记忆已批准的 demand id，
+/// 同 id 不再上窗 —— UI 侧的会话级放行，执行面仍以 gate 为准。
 pub struct NtTuiHuman {
     pool_line: String,
     history: Mutex<Vec<String>>,
     calls: Mutex<usize>,
+    approved: Mutex<HashSet<String>>,
 }
 
 impl NtTuiHuman {
@@ -701,6 +715,7 @@ impl NtTuiHuman {
             pool_line: pool_line.into(),
             history: Mutex::new(Vec::new()),
             calls: Mutex::new(0),
+            approved: Mutex::new(HashSet::new()),
         }
     }
 }
@@ -734,7 +749,13 @@ impl NtHumanChannel for NtTuiHuman {
             Ok(h) => h.clone(),
             Err(_) => Vec::new(),
         };
-        let mut state = NtTuiState::new(window, demands, self.pool_line.clone(), round_no, history);
+        // 会话级 always：已批准的 demand 不再上窗（同 id 不再问）。
+        let approved_now = match self.approved.lock() {
+            Ok(a) => a.clone(),
+            Err(_) => HashSet::new(),
+        };
+        let visible = filter_approved(demands, &approved_now);
+        let mut state = NtTuiState::new(window, &visible, self.pool_line.clone(), round_no, history);
 
         // 建终端；任何一步失败 → 回退 stdin 行式（管道/CI 安全）。
         let build: std::io::Result<Terminal<CrosstermBackend<std::io::Stdout>>> = (|| {
@@ -768,7 +789,18 @@ impl NtHumanChannel for NtTuiHuman {
         if let Ok(mut h) = self.history.lock() {
             *h = state.history.clone();
         }
-        NtStdinHuman::parse_lines(&state.collected)
+        let replies = NtStdinHuman::parse_lines(&state.collected);
+        // 会话级 always：批准的 demand id 入集合，后续轮不再上窗。
+        if let Ok(mut a) = self.approved.lock() {
+            for r in &replies {
+                if r.approved {
+                    if let Some(id) = &r.demand_id {
+                        a.insert(id.clone());
+                    }
+                }
+            }
+        }
+        replies
     }
 }
 
@@ -1247,6 +1279,28 @@ mod tests {
         let mut s = state();
         s.set_turn_running(true);
         s
+    }
+
+    #[test]
+    fn test_filter_approved_session_always() {
+        // 会话级 always：同 id 批准后不再上窗。
+        let d1 = NtDemand {
+            id: "k-0000aaaa".to_string(),
+            kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
+            text: "复核".to_string(),
+        };
+        let d2 = NtDemand {
+            id: "k-1111bbbb".to_string(),
+            kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
+            text: "复核2".to_string(),
+        };
+        let approved: HashSet<String> = ["k-0000aaaa".to_string()].into_iter().collect();
+        let visible = filter_approved(&[d1.clone(), d2.clone()], &approved);
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, "k-1111bbbb");
+        // 空 approved ⇒ 全量
+        let all = filter_approved(&[d1, d2], &HashSet::new());
+        assert_eq!(all.len(), 2);
     }
 
     #[test]

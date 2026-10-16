@@ -1307,10 +1307,31 @@ fn cmd_session_list() -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
     println!("本地会话（{} 个，只读）：", convos.len());
-    for convo in &convos {
-        println!("  {} {} {}", convo.id, convo.kind, convo.title);
+    let mut rows: Vec<nt_neocode_rules::SessionRow> = convos
+        .iter()
+        .map(|c| nt_neocode_rules::SessionRow {
+            id: c.id.clone(),
+            title: c.title.clone(),
+            workspace: String::new(),
+            model: String::new(),
+            live: nt_neocode_rules::LiveState::Idle,
+            last_active: parse_ts(&c.last_active),
+            pinned: false,
+            held_by_other: false,
+        })
+        .collect();
+    nt_neocode_rules::sort_newest_first(&mut rows);
+    for row in &rows {
+        println!("  {} {} {}", row.id, row.workspace, row.title);
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// RFC3339 → 秒级时间戳；解析失败 ⇒ 0（排到末尾，不猜）。
+fn parse_ts(s: &str) -> u64 {
+    chrono::DateTime::parse_from_rfc3339(s)
+        .map(|dt| dt.timestamp() as u64)
+        .unwrap_or(0)
 }
 
 /// id 解析：全写命中即用；否则唯一前缀；0 个/多个一律显式失败（不猜）。
