@@ -67,12 +67,29 @@ pub fn llamacpp_port() -> u16 {
     port_from_url(&llamacpp_base_url()).unwrap_or(8080)
 }
 
-/// 本地模型体积上限 (GB) —— 超过则不纳入模型池 (装不进本机内存)
+/// 本地模型体积上限 (GiB，与扫描口径 `metadata.len()/1024³` 同单位）。
+/// 超过则不纳入模型池 UI（装不进本机内存）。
+///
+/// 推导式默认值（2026-10-16，替代硬编码 5.0）：`total_ram − 9.0`，下钳 3.0。
+/// 预算线：4.0 系统保留（macOS 常驻）＋ 3.0 并发构建余量（rustc 全量链接峰值）
+/// ＋ 2.0 服务开销（KV 缓存＋计算缓冲，混合架构 @q4_0 实测量级）。
+/// env `NEOTRIX_MAX_MODEL_GB` 仍优先（显式指定压过推导）。
+///
+/// 口径诚实注记：本数只回答“装得下”，不回答“质量放行”—— 9B 质量门（E4 长检，
+/// 2026-10-16 实测 11/12 FAIL 未过）归选型层（`select_best_model` 系，另立
+/// intake），不许塞进内存数里伪装成已放行。
 pub fn default_max_model_gb() -> f64 {
     std::env::var("NEOTRIX_MAX_MODEL_GB")
         .ok()
         .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(5.0)
+        .unwrap_or_else(|| {
+            default_max_model_gb_for_ram(HardwareProfile::detect().total_ram_gb as f64)
+        })
+}
+
+/// 纯函数（可确定性单测）：内存推导上限。
+pub fn default_max_model_gb_for_ram(total_ram_gb: f64) -> f64 {
+    (total_ram_gb - 9.0).max(3.0)
 }
 
 
@@ -929,6 +946,18 @@ mod tests {
             assert!(model.size_gb > 0.0, "selected model must have positive size");
         }
         // None is acceptable if no local models exist.
+    }
+
+    #[test]
+    fn default_max_model_gb_derivation() {
+        // 纯函数：三档边界全确定（16 进制浮点精确值，无容差）。
+        assert_eq!(default_max_model_gb_for_ram(16.0), 7.0);
+        assert_eq!(default_max_model_gb_for_ram(32.0), 23.0);
+        assert_eq!(default_max_model_gb_for_ram(8.0), 3.0, "小内存下钳保池非空");
+        // 本机真值不断言具体数（换机器即变），只断言下界。
+        let live =
+            default_max_model_gb_for_ram(HardwareProfile::detect().total_ram_gb as f64);
+        assert!(live >= 3.0, "推导值不得击穿下钳: {live}");
     }
 
     #[test]
