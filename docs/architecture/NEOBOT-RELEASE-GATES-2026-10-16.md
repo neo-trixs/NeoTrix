@@ -23,7 +23,7 @@
 
 | 门 | 本窗可执行验证 |
 |---|---|
-| G-UNIT | `cargo test -p neotrix-neobot --lib`（本窗 1130+0，干净检出口径以 CI 为准，主树有他窗 WIP 时不照抄数字） |
+| G-UNIT | `cargo test -p neotrix-neobot --lib`（本窗 1131+0，干净检出口径以 CI 为准，主树有他窗 WIP 时不照抄数字） |
 | G-MUT | 新门自带变异叙述（本窗 R2/Plan 门注释内均有“改 X ⇒ 红”；`--selftest` 模板见 AGENTS.md 新门立规） |
 | G-LIVE | 传输/鉴权改动才触发；本窗零触碰 |
 | G-DOOR | 等价门框架（R0 已交）；R2 脑侧门逐扇落 |
