@@ -408,7 +408,7 @@ pub fn register_dsh_capability_contracts() {
             "required": ["path"]
         })),
         authority: ProcessAuthority::ExternalService,
-        description: Some("读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；未发布连接文件时显式失败，不臆造内容）。workspace 本地文件用 read_file。".to_owned()),
+        description: Some("读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；本地直读，需设 NEOBOT_DSH_HOME，未设/越界显式失败，不臆造内容）。workspace 本地文件用 read_file。".to_owned()),
         schema_version: 1,
     });
 
@@ -425,7 +425,7 @@ pub fn register_dsh_capability_contracts() {
             "required": ["path", "content"]
         })),
         authority: ProcessAuthority::ExternalService,
-        description: Some("写 DSH 工作区文件（相对路径，512KiB 上限；未发布连接文件时显式失败）。".to_owned()),
+        description: Some("写 DSH 工作区文件（相对路径，512KiB 上限；本地直写，需设 NEOBOT_DSH_HOME，未设/越界显式失败）。".to_owned()),
         schema_version: 1,
     });
 }

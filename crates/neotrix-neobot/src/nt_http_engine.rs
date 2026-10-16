@@ -650,18 +650,19 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
                 "new": {"type": "string"},
             }, "required": ["path", "old", "new"]},
         }}),
-        // DSH 工作区面（M4）：与 computer_act 同律，无连接文件时执行期诚实失败，
-        // 不在 schema 期隐藏（隐藏了模型才真会臆造路径）。
+        // DSH 工作区面（本地直读重建，2026-10-16）：与 computer_act 同律，
+        // 未设 NEOBOT_DSH_HOME 时执行期诚实失败，不在 schema 期隐藏
+        // （隐藏了模型才真会臆造路径）。
         serde_json::json!({"type": "function", "function": {
             "name": "dsh_file_read",
-            "description": "读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；未发布连接文件时显式失败，不臆造内容）。workspace 本地文件用 read_file。",
+            "description": "读 DSH 工作区文件（相对路径，jail 到 DSH_HOME；本地直读，需设 NEOBOT_DSH_HOME，未设/越界显式失败，不臆造内容）。workspace 本地文件用 read_file。",
             "parameters": {"type": "object", "properties": {
                 "path": {"type": "string"},
             }, "required": ["path"]},
         }}),
         serde_json::json!({"type": "function", "function": {
             "name": "dsh_file_write",
-            "description": "写 DSH 工作区文件（相对路径，512KiB 上限；未发布连接文件时显式失败）。",
+            "description": "写 DSH 工作区文件（相对路径，512KiB 上限；本地直写，需设 NEOBOT_DSH_HOME，未设/越界显式失败）。",
             "parameters": {"type": "object", "properties": {
                 "path": {"type": "string"},
                 "content": {"type": "string"},
