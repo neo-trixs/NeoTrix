@@ -378,6 +378,8 @@ enum PluginCmd {
     Enable { name: String },
     /// 已隔离清单。
     Disabled,
+    /// 安装（本地 .json manifest → plugins/；解析失败/重名即错）。
+    Install { path: PathBuf },
 }
 
 #[derive(Debug, Subcommand)]
@@ -808,6 +810,7 @@ fn real_main() -> Result<(), NtBotError> {
             PluginCmd::Disable { name } => cmd_plugin_disable(&name),
             PluginCmd::Enable { name } => cmd_plugin_enable(&name),
             PluginCmd::Disabled => cmd_plugin_disabled(),
+            PluginCmd::Install { path } => cmd_plugin_install(&path),
         },
         Cmd::Import { cmd } => match cmd {
             ImportCmd::Scan { harness } => cmd_import_scan(&harness),
@@ -1783,6 +1786,16 @@ fn cmd_plugin_enable(name: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     nt_plugins::enable_plugin(&cfg.data_dir, name)?;
     println!("neobot plugin enabled: {name}");
+    Ok(())
+}
+
+/// `neobot plugin install <file.json>`（F1 安装对称：skill 有 install，
+/// 插件此前只有隔离 —— 装与卸不对称即半吊子）。
+fn cmd_plugin_install(path: &std::path::Path) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_plugins;
+    let cfg = load_config()?;
+    let m = nt_plugins::install_plugin(&cfg.data_dir, path)?;
+    println!("neobot plugin '{}' installed", m.name);
     Ok(())
 }
 

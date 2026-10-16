@@ -474,6 +474,68 @@ pub fn enable_plugin(data_dir: &Path, stem: &str) -> Result<(), NtBotError> {
     Ok(())
 }
 
+/// 安装：单个 manifest 文件 → plugins 根（`install_skill` 同构；插件是文件不是目录）。
+/// 拒绝：源非 .json 文件、清单解析失败、同 stem 已存在（含隔离区 ——
+/// 隔离中的同名包先恢复再装，不静默覆盖）、源已在 plugins 根内部（自己装自己）。
+/// 目标文件名 = 源文件 stem（隔离/恢复按文件认，不按 manifest 内 name）。
+pub fn install_plugin(data_dir: &Path, src: &Path) -> Result<PluginManifest, NtBotError> {
+    if !src.is_file() {
+        return Err(NtBotError::Invalid(format!(
+            "plugin source '{}' is not a file",
+            src.display()
+        )));
+    }
+    if src.extension().and_then(|e| e.to_str()) != Some("json") {
+        return Err(NtBotError::Invalid(format!(
+            "plugin source '{}' is not a .json manifest",
+            src.display()
+        )));
+    }
+    let text = std::fs::read_to_string(src).map_err(|e| {
+        NtBotError::Invalid(format!("plugin source unreadable '{}': {e}", src.display()))
+    })?;
+    let manifest: PluginManifest = serde_json::from_str(&text).map_err(|e| {
+        NtBotError::Invalid(format!("plugin manifest parse failed '{}': {e}", src.display()))
+    })?;
+    let stem = src
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| NtBotError::Invalid("plugin source has no file stem".to_owned()))?;
+    // stem 进路径前先过隔离字符集（与 quarantine_paths 同律，不在路径里才发现坏名）。
+    let (live, dead) = quarantine_paths(data_dir, stem)?;
+    let _ = manifest;
+    if live.is_file() || dead.is_file() {
+        return Err(NtBotError::Store(format!(
+            "plugin '{stem}' already installed (live or disabled)"
+        )));
+    }
+    let root = data_dir.join("plugins");
+    if src.starts_with(&root) {
+        return Err(NtBotError::Invalid(
+            "plugin source is already inside plugins dir".to_owned(),
+        ));
+    }
+    std::fs::create_dir_all(&root)
+        .map_err(|e| NtBotError::Io(format!("mkdir plugins: {e}")))?;
+    std::fs::copy(src, &live)
+        .map_err(|e| NtBotError::Io(format!("install '{stem}': {e}")))?;
+    load_single(&live)
+}
+
+/// 读单个已安装 manifest（安装成功后读回验证；坏文件不猜，直接 Err）。
+fn load_single(path: &Path) -> Result<PluginManifest, NtBotError> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        NtBotError::Invalid(format!("plugin file unreadable '{}': {e}", path.display()))
+    })?;
+    serde_json::from_str::<PluginManifest>(&text).map_err(|e| {
+        NtBotError::Invalid(format!(
+            "plugin manifest parse failed '{}': {e}",
+            path.display()
+        ))
+    })
+}
+
 /// 已隔离清单（文件 stem 列表；目录缺席即空）。
 pub fn list_disabled(data_dir: &Path) -> Vec<String> {
     let dir = data_dir.join("plugins").join("disabled");
@@ -1399,6 +1461,43 @@ mod tests {
         disable_plugin(&dir, "My Display Plugin").expect("展示名定位隔离");
         assert_eq!(list_disabled(&dir), vec!["file-x".to_owned()], "按文件进隔离区");
         enable_plugin(&dir, "file-x").expect("按 stem 恢复");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// install：好包落盘可见；坏包/非 json/重名（含隔离区）/自装即错。
+    #[test]
+    fn install_roundtrip_and_refusals() {
+        use super::{disable_plugin, install_plugin, load_dir};
+        let dir = crate::nt_testutil::temp_dir("plugin-install");
+        let _ = std::fs::remove_dir_all(&dir);
+        let srcdir = dir.join("src");
+        std::fs::create_dir_all(&srcdir).expect("mkdir");
+        let good = srcdir.join("tool-a.json");
+        std::fs::write(
+            &good,
+            r#"{"name":"tool-a","description":"d","command":"/bin/true","args":[]}"#,
+        )
+        .expect("seed");
+        let m = install_plugin(&dir, &good).expect("安装");
+        assert_eq!(m.name, "tool-a");
+        assert_eq!(load_dir(&dir).expect("读").len(), 1, "装完可见");
+        assert!(install_plugin(&dir, &good).is_err(), "重复安装即错");
+        disable_plugin(&dir, "tool-a").expect("隔离");
+        assert!(install_plugin(&dir, &good).is_err(), "隔离区重名即错");
+        let bad = srcdir.join("bad.json");
+        std::fs::write(&bad, "{not json").expect("seed");
+        assert!(install_plugin(&dir, &bad).is_err(), "坏包即错");
+        let txt = srcdir.join("note.txt");
+        std::fs::write(&txt, "hi").expect("seed");
+        assert!(install_plugin(&dir, &txt).is_err(), "非 json 即错");
+        assert!(install_plugin(&dir, &srcdir).is_err(), "目录即错");
+        let live_again = dir.join("plugins").join("other.json");
+        std::fs::write(
+            &live_again,
+            r#"{"name":"other","description":"d","command":"/bin/true","args":[]}"#,
+        )
+        .expect("seed");
+        assert!(install_plugin(&dir, &live_again).is_err(), "自装即错");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
