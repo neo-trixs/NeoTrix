@@ -33,7 +33,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 |---|---|---|---|---|
 | D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记）；session-TTL 跨进程宿主 |
 | D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 |
-| D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门；L13 补全排序；keymap 照显 | 证据门未进真输入环（W3-B11 首任务）；L9 完整 vim 待专用窗；Keymap→TUI 零消费；L10 需 E10 provider |
+| D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显 | 证据门未进真输入环（W3-B11 首任务）；Keymap→TUI 零消费；L10 需 E10 provider |
 | D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示 | TUI 预览窗发射仍缺（I6 联动）；Sixel 无编码器；F7/F8 诚实占位 |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
 | D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中 | HTTP/MCP 投递、27 无触发点事件（v2）；跨进程 TTL 文件宿主 |
