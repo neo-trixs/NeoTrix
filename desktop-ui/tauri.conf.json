@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "identifier": "com.neotrix.spike",
   "build": {
-    "frontendDist": "../prototype",
+    "frontendDist": "./prototype",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "",
     "beforeBuildCommand": ""
@@ -14,8 +14,10 @@
     "windows": [
       {
         "title": "nt-spike-shell",
-        "width": 900,
-        "height": 650
+        "width": 1440,
+        "height": 900,
+        "minWidth": 720,
+        "minHeight": 520
       }
     ],
     "security": {
