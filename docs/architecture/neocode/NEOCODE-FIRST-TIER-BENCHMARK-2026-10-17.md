@@ -111,6 +111,7 @@
 **T8 v2 死字段去留**（小）
 - 现状：`nt_tui_app.rs` `reassembler` 字段构造后从未被喂（`.reassembler` 全零引用）。
 - 二选一：删字段＋`shortcut:` 注（B11 触发器到时再建缝）或接 `feed`（＝提前建 B11 缝，违 B11 DESIGN §B1 纪律）⇒ 建议**删**。
+- ✅ **落地记（2026-10-17，提交 `9548eba3d`）**——按建议**删**（4+/6−，仅 `nt_tui_app.rs` 一文件）：import＋字段（含旧 doc 注）＋构造三处删净；原址留 `shortcut:` 注（回访点＝B11 DESIGN §B1 触发器「首个 TUI 内查询发送点」到时按 `nt_neocode_input::InputReassembler` 重缝，契约指 `DESIGN-NEOCODE-B11-INPUT-2026-10-16.md`）。验证：干净检出隔离树全量 `--lib`＝**14027/0/41 ignored**（两跑：`2ee3af976`+文件 93.85s；**提交态 `9548eba3d` 复验 66.49s**，均 exit 0）。
 
 **T9 布局与补全四件**（`complete`（L13 纯部 `4db7c0d62`）＋`launchpad`＋`sidepanel`＋`focus` → v2）
 - 对标：分栏、命令板、`@` 补全排序。建议与 T4 同窗（同动 v2 布局/键位）。量级 Tier2–3。

@@ -194,3 +194,20 @@
   - [x] 文档/代码分提交（代码 `552ab6832`；文档为本段提交）
   - [x] 未抬分：七维评分不动，重估交下一轮独立审计
   - [ ] 验证树收工 prune（本段提交后立即执行）
+
+### 追加段 6（2026-10-17 晚二 · T8 死字段清理）
+
+- **代码**：`neotrix-core/src/l1_action/nt_tui_app.rs`（提交 `9548eba3d`，仅此一文件，4+/6−）：`reassembler` 三处删净（import／字段＋旧 doc 注／构造）；原址留 `shortcut:` 注（回访点＝B11 DESIGN §B1 触发器「首个 TUI 内查询发送点」；重缝契约指 `DESIGN-NEOCODE-B11-INPUT-2026-10-16.md`）。
+- **裁定依据**：T8 二选一中「删」——接 `feed` ＝提前建 B11 缝，违 B11 DESIGN §B1 纪律（触发器未到不造缝）。
+- **验证**（干净检出隔离树，全量 `--lib` 两跑，均 exit 0）：
+  - ① `2ee3af976`＋本文件副本 → **14027/0/41 ignored**（93.85s）；
+  - ② **提交态 `9548eba3d` 复验** → **14027/0/41 ignored**（66.49s）——提交时上游已漂移两步（父＝`cee4b3450` ≠ 验证树起点 `2ee3af976`）故补跑；已核他窗两枚提交所碰 `.rs` 仅 `nt_act_dev_tools/git_hook.rs`／`nt_world/source/osint_bridge.rs`，与本文件无关。
+  - 主树定向 `nt_tui_app` 40/0。
+- **锁审计**：本段改 `.rs` ⇒ 提交后**重跑** `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
+- **归属**：提交前 `git diff` 核该文件仅 T8 三处改动（他窗 WIP 未扫入）；`git log -S "reassembler 字段曾构造未喂"` 唯一指向 `9548eba3d`；`show --stat` 仅本文件。
+- **T3 侦察增补**（只读，供 DESIGN）：会话折叠对象的真身＝`ParkedLoop`（`nt_crystal_dialogue.rs:392`：resolved/extra/**transcript**/rounds_done/breaker_streak/usage/carry＝run_rounds 全部跨轮状态；轮内 report 每轮重建、「park 不冻结世界，只冻结立场」）；模型调用**无累积消息列表**（逐 subtask `st.question`＋domain，不读 transcript）⇒ 折叠对象只能是**会话轮记录**而非模型上下文；两个既有执行器定位：`addressable_store::compact(keep_recent)`（L4，观测 §id 化）＋`nt_core_gwt::compaction::CompactionPipeline`（L5，管目标历史——bin 内仅有注释提及，无实消费，设计时须一并裁）。`transcript` 对逻辑只写不读（除 `record_outcome` 取尾 3 行进 Episode）⇒ 折叠删头不影响续跑逻辑判据，验收焦点＝park 快照/显示无损。
+- **收工自查（本段）**：
+  - [x] `--only` 取工作树内容：提交前核该文件仅本窗改动
+  - [x] 文档/代码分提交（代码 `9548eba3d`；文档为本段提交）
+  - [x] 未抬分：七维评分不动，重估交下一轮独立审计
+  - [x] 验证树 `nt-verify-t8` 已收（gate 双闸：clean ✓＋已含于分支 ✓；定点 `git worktree remove`，未全局 `--force`——他窗 `meta-verify-1017` 脏(22 处) 门判「在用」已跳过）
