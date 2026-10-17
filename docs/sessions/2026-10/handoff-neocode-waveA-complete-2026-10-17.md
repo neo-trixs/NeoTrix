@@ -204,7 +204,7 @@
   - ② **提交态 `9548eba3d` 复验** → **14027/0/41 ignored**（66.49s）——提交时上游已漂移两步（父＝`cee4b3450` ≠ 验证树起点 `2ee3af976`）故补跑；已核他窗两枚提交所碰 `.rs` 仅 `nt_act_dev_tools/git_hook.rs`／`nt_world/source/osint_bridge.rs`，与本文件无关。
   - 主树定向 `nt_tui_app` 40/0。
 - **锁审计**：本段改 `.rs` ⇒ 提交后**重跑** `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
-- **归属**：提交前 `git diff` 核该文件仅 T8 三处改动（他窗 WIP 未扫入）；`git log -S "reassembler 字段曾构造未喂"` 唯一指向 `9548eba3d`；`show --stat` 仅本文件。
+- **归属**：提交前 `git diff` 核该文件仅 T8 三处改动（他窗 WIP 未扫入）；`git log -S "证据门输入重组器字段曾构造未喂"`（及 `-S "shortcut: 证据门输入重组器字段"`）唯一指向 `9548eba3d`；`show --stat` 仅本文件。⚠️ 勘误：初稿引串「reassembler 字段曾构造未喂」不精确——该连续串**不在** `9548eba3d`（代码注释原文是「证据门输入重组器字段曾构造未喂」），引串反而只命中本 handoff 自身（自指假判据）；正确判据＝代码注释原文。
 - **T3 侦察增补**（只读，供 DESIGN）：会话折叠对象的真身＝`ParkedLoop`（`nt_crystal_dialogue.rs:392`：resolved/extra/**transcript**/rounds_done/breaker_streak/usage/carry＝run_rounds 全部跨轮状态；轮内 report 每轮重建、「park 不冻结世界，只冻结立场」）；模型调用**无累积消息列表**（逐 subtask `st.question`＋domain，不读 transcript）⇒ 折叠对象只能是**会话轮记录**而非模型上下文；两个既有执行器定位：`addressable_store::compact(keep_recent)`（L4，观测 §id 化）＋`nt_core_gwt::compaction::CompactionPipeline`（L5，管目标历史——bin 内仅有注释提及，无实消费，设计时须一并裁）。`transcript` 对逻辑只写不读（除 `record_outcome` 取尾 3 行进 Episode）⇒ 折叠删头不影响续跑逻辑判据，验收焦点＝park 快照/显示无损。
 - **收工自查（本段）**：
   - [x] `--only` 取工作树内容：提交前核该文件仅本窗改动
