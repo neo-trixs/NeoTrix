@@ -49,6 +49,11 @@ pub struct GatewayConfig {
     /// R0-1 网关鉴权：`Some(t)` 直接用；`None` ⇒ 看 `NEOBOT_GATEWAY_AUTH_FILE`；
     /// 都没有 = 不开鉴权（默认兼容；生产必配，见启动 warn）。
     pub bearer_token: Option<String>,
+    /// SIM-68/69 贸易代理：core `nt_io_web` 贸易 API 基址（bin 读
+    /// `NEOTRIX_TRADE_API_BASE`，如 `http://127.0.0.1:9090`）。
+    /// `Some` ⇒ `/v1/trade/*` 透传到 core；`None` ⇒ 该前缀显式 501。
+    /// ⛔ 跨进程 HTTP，不是 crate 依赖 ⇒ 不违反 core→neobot 单向约束。
+    pub trade_api_base: Option<String>,
 }
 
 struct GatewayState {
@@ -60,7 +65,20 @@ struct GatewayState {
     pairing: std::sync::Mutex<crate::nt_pairing::PairingBooth>,
     /// R0-1 鉴权 Bearer（`None` = 不开鉴权；值永不进日志）。
     bearer: Option<String>,
+    /// SIM-68/69 贸易代理（`None` = 未配 `trade_api_base` ⇒ `/v1/trade/*` 501）。
+    trade: Option<TradeProxy>,
 }
+
+/// 贸易代理上游（core `nt_io_web`；跨进程 HTTP，不引新 crate 依赖）。
+struct TradeProxy {
+    /// 上游基址（已去尾斜杠），如 `http://127.0.0.1:9090`。
+    base: String,
+    /// 共享 ureq agent（连接复用；超时见 `TRADE_PROXY_TIMEOUT`）。
+    agent: ureq::Agent,
+}
+
+/// 贸易代理上游超时（连接/读写合并上限）。
+const TRADE_PROXY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// R0-1：Bearer 文件环境变量（0600 文件，取首行；密钥永不落库不进日志）。
 pub const GATEWAY_AUTH_FILE_ENV: &str = "NEOBOT_GATEWAY_AUTH_FILE";
@@ -248,6 +266,16 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
         // R0-1：显式值优先，否则看 env；配错（文件不可读/空）直接起不来，
         // 不带病上线。值只进内存，永不进日志。
         bearer: resolve_gateway_bearer(conf.bearer_token)?,
+        // SIM-68/69：贸易上游（配了才代理；空串视同未配，保持 501 显式）。
+        trade: conf
+            .trade_api_base
+            .filter(|b| !b.trim().is_empty())
+            .map(|b| TradeProxy {
+                base: b.trim().trim_end_matches('/').to_string(),
+                agent: ureq::AgentBuilder::new()
+                    .timeout(TRADE_PROXY_TIMEOUT)
+                    .build(),
+            }),
     });
     if state.bearer.is_some() {
         eprintln!("[nt_gateway] auth: Bearer ON (/health + /pair/* open)");
@@ -256,6 +284,12 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
             "[nt_gateway] WARN: auth OFF (set {} for production)",
             GATEWAY_AUTH_FILE_ENV
         );
+    }
+    match state.trade.as_ref() {
+        Some(t) => eprintln!("[nt_gateway] trade proxy: {} -> /v1/trade/*", t.base),
+        None => eprintln!(
+            "[nt_gateway] trade proxy OFF (/v1/trade/* -> 501; set NEOTRIX_TRADE_API_BASE)"
+        ),
     }
 
     let app = Router::new()
@@ -293,6 +327,11 @@ pub async fn run_server(conf: GatewayConfig) -> Result<(), NtBotError> {
             "/pair/approve",
             axum::routing::post(pair_approve_handler),
         )
+        // SIM-68/69：贸易 API 透传 core（`/trade` 页面不代理，仍由 core 直服）。
+        .route(
+            "/v1/trade/{*rest}",
+            axum::routing::any(trade_proxy_handler),
+        )
         // R0-1：整路由鉴权层（open 面在门内放行，见 `bearer_gate`）。
         .route_layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -321,6 +360,98 @@ async fn models_handler(
         axum::http::StatusCode::OK,
         axum::Json(serde_json::json!({"object":"list","data":(*state.routes).clone()})),
     )
+}
+
+/// SIM-68/69：`/v1/trade/*` → core `nt_io_web` 透传代理。
+///
+/// · 未配 `trade_api_base` ⇒ **501**（显式「未接线」，不伪装成 404 死路）。
+/// · 方法/路径参数/query 原样透传；上游状态码与体原样回传
+///   （400/422 是业务语义，不许吞成 200 或网关故障）。
+/// · 阻塞的 ureq 调用进 `spawn_blocking`；连接层失败 ⇒ 502。
+async fn trade_proxy_handler(
+    axum::extract::State(state): axum::extract::State<std::sync::Arc<GatewayState>>,
+    method: axum::http::Method,
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> axum::response::Response {
+    let Some(proxy) = state.trade.as_ref() else {
+        return (
+            axum::http::StatusCode::NOT_IMPLEMENTED,
+            axum::Json(serde_json::json!({
+                "error": "trade proxy not configured (set NEOTRIX_TRADE_API_BASE)"
+            })),
+        )
+            .into_response();
+    };
+    let target = uri
+        .path_and_query()
+        .map(|pq| pq.as_str())
+        .unwrap_or_else(|| uri.path());
+    let url = format!("{}{}", proxy.base, target);
+    let method_str = method.as_str().to_owned();
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let agent = proxy.agent.clone();
+    let payload = body.to_vec();
+    let upstream = tokio::task::spawn_blocking(move || {
+        let req = agent.request(&method_str, &url);
+        let req = match content_type.as_deref() {
+            Some(ct) => req.set("content-type", ct),
+            None => req,
+        };
+        if payload.is_empty() {
+            req.call()
+        } else {
+            req.send_bytes(&payload)
+        }
+    })
+    .await;
+    match upstream {
+        Ok(Ok(resp)) => {
+            let status = resp.status();
+            let ct = resp.header("content-type").map(str::to_owned);
+            let body = resp.into_string().unwrap_or_default();
+            proxy_passthrough(status, ct.as_deref(), body)
+        }
+        // ureq 把 4xx/5xx 归为 `Error::Status`：状态码与体必须原样回传。
+        Ok(Err(ureq::Error::Status(status, resp))) => {
+            let ct = resp.header("content-type").map(str::to_owned);
+            let body = resp.into_string().unwrap_or_default();
+            proxy_passthrough(status, ct.as_deref(), body)
+        }
+        Ok(Err(ureq::Error::Transport(e))) => (
+            axum::http::StatusCode::BAD_GATEWAY,
+            axum::Json(serde_json::json!({"error": format!("trade upstream unreachable: {e}")})),
+        )
+            .into_response(),
+        Err(join) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            axum::Json(serde_json::json!({"error": format!("trade proxy join error: {join}")})),
+        )
+            .into_response(),
+    }
+}
+
+/// 上游状态与体原样回传（content-type 缺省 `application/json`）。
+fn proxy_passthrough(
+    status: u16,
+    content_type: Option<&str>,
+    body: String,
+) -> axum::response::Response {
+    let code = axum::http::StatusCode::from_u16(status)
+        .unwrap_or(axum::http::StatusCode::BAD_GATEWAY);
+    (
+        code,
+        [(
+            axum::http::header::CONTENT_TYPE,
+            content_type.unwrap_or("application/json"),
+        )],
+        body,
+    )
+        .into_response()
 }
 
 /// `POST /pair/start` —— 签发 6 位配对码（5min TTL，内存；同一时刻只存在一个）。
@@ -1602,6 +1733,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: Some("test-bearer-1".to_owned()),
+            trade_api_base: None,
         }));
         for _ in 0..50 {
             if std::net::TcpStream::connect(addr).is_ok() {
@@ -1680,6 +1812,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: Some("test-bearer-1".to_owned()),
+            trade_api_base: None,
         }));
         for _ in 0..50 {
             if std::net::TcpStream::connect(addr).is_ok() {
@@ -1799,6 +1932,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: None,
+            trade_api_base: None,
         }));
         // 等 listener 起来（最多 ~50 × 20ms）。
         let mut ready = false;
@@ -1914,6 +2048,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: None,
+            trade_api_base: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
@@ -2019,6 +2154,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: None,
+            trade_api_base: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
@@ -2123,6 +2259,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: None,
+            trade_api_base: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
@@ -2372,6 +2509,7 @@ mod tests {
             store,
             cost_gate: None,
             bearer_token: None,
+            trade_api_base: None,
         }));
         let mut ready = false;
         for _ in 0..50 {
