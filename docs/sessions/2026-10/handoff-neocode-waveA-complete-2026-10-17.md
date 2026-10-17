@@ -127,3 +127,41 @@
 1. **`cargo check --all-targets -p neotrix`**：HEAD 本身不编译（他窗 `l6_meta/nt_core_self` 5 文件 WIP 残留），属他窗 P0（跑三道闸）。
 2. **release 侧全局 panic hook**（C-1 另一半）：`panic = "abort"` 下到不了 drive 级边界；计划表记 shortcut 待 release 真机验证后回访。
 3. **`nt_neocode.rs`**：他窗热文件（5 min 内有改动），本窗未碰；B-2/B-3 已由该窗完成并验证。
+
+---
+
+## 追加段 3（2026-10-17 深夜）：缺口补齐（A 余项 / B-if / C 宿主）＋ B-2 勘误
+
+### 本段提交
+
+| commit | 内容 | 验证 |
+|---|---|---|
+| `ab0b3ebdb` | **C：跨进程批准档案（P0-2b 余项）**——`nt_dialogue_tui.rs`：`ApprovalFile`（serde_json、缺键前向兼容、P1-1a 检查点同律）＋`load/save`（临时件+rename 原子、**并档防互吞**、写前清过期、坏档/缺档 fail-closed）＋`approved_at` Instant→SystemTime（墙钟）＋`with_approval_file`；`ntcode.rs` 接线 `~/.config/neotrix/neocode-tui.approvals.json` | lib `nt_dialogue_tui` **70/0**（主树+隔离树）；`cargo check --bin ntcode` 过；探针 ×2 红（摘并档／摘落档），逐字节还原 |
+| `ef50a56ad` | **B-if：hooks `if` 执行面（v2 缩项）**——spec 携带 `if_rule`＋解析拒坏形状（fail-closed）＋`HookHandlerDoc` 回写（roundtrip 不丢）＋`IfRule Display`＋bin 发射期判定（`tool_args` 穿透：Run=goal／Exec=prompt；file/pipe 空串口径已注释） | rules **426/0**（主树+隔离树）；bin `neocode` **63/0** 全套（含端到端新测）；探针 ×3 红（入表／回写／发射门），逐字节还原 |
+| （A 拆分记录） | **release 侧 panic hook**（C-1 另一半＝「仍阻塞项 2」的答案）：本窗实现（`install_crash_hook` OnceLock 幂等＋`crash_note` 纯函数＋drive 双序言接线＋子进程测）被 `0ed31f130`（他窗）扫入——**其 commit message 只提 test_persist，未提本实现**；本窗补 test-id 修复 `2f973795d`（2+/6-） | 子进程实测 `[nt-crash]` 标记＋`STATUS=Crashed`；探针 ×2 红（摘 note／摘装机）；模块 35/0；双态 md5 一致 |
+
+### B-2 勘误（过报纠正，原判不删）
+
+- `94c4879ec` 打勾的「B-2 证据门进真输入环 ✅」**属过报**：`cmd_reassemble` 是 **取证口**（CLI 逐字节喂入），`InputReassembler` 六分支是**纯部契约**——两者皆非「真环」接线。
+- 真环判据＝`DESIGN-NEOCODE-B11-INPUT-2026-10-16.md` §B1：**触发器＝首个 TUI 内查询发送点（Kitty query／键盘协议 query）**；今日两处发送点（doctor OSC11 已定「不动」、鼠标跟踪走 crossterm 鼠标事件）皆非触发器。**此前不造缝（R-P79 反向）**。
+- ⇒ B-2 实态：**open（设计性 defer）**；计划表 B-2 已加同文勘误（原 ✅ 行保留）。
+
+### 缺口终判（2026-10-17 深夜）
+
+| 项（release4 口径） | 终判 | 判据 |
+|---|---|---|
+| 4. 崩溃终态记录 | ✅ 闭（release 侧） | `0ed31f130`＋`2f973795d`；durable transcript 跨 abort 仍 D10-open（如实记，不冒充已闭） |
+| 5. 跨进程 TTL 文件宿主 | ✅ 闭 | `ab0b3ebdb`（格式复用检查点同律，未发明新格式类） |
+| 1.(if 部分) hooks `if` 执行面 | ✅ 闭 | `ef50a56ad` |
+| 1.(余) HTTP/MCP 投递＋27 无触发点事件 | 记账 | 依赖裁决／R-P79 反向（无触发点，不造缝） |
+| 2. 证据门进真输入环 | **defer（设计性）** | B11 DESIGN §B1 触发器未至 |
+| 3. TUI 预览窗发射 | **defer（P2）** | I6「并入 I4／不单独排期」与 P1-3①「需 I6 联动」互为前置；②（img show）已闭 |
+| 6. E10 effort ／ 7. L9 专用窗 | 记账（不变） | 无执行面／门已测 |
+
+### 收工自查（本段）
+
+- [x] 探针零停留：A×2／C×2／B×3 全在隔离树 `/private/tmp/nt_gap_probe`，还原后 md5 与主树三方对齐
+- [x] 归属自查：`ab0b3ebdb`／`ef50a56ad` `git log -S` 唯一指向本窗；A 的跨窗拆分已书面记录
+- [x] lock audit 重跑（B 提交后 @1792238xxx）= 0 可疑（未沿用旧值）
+- [x] `--only` 按「工作树内容」取 diff：两笔提交前逐文件 `git diff` 核过无他窗 WIP
+- [x] 自评不抬分：评分行留 release4 原文，重估交给下一轮审计（自评抬分须独立验证）

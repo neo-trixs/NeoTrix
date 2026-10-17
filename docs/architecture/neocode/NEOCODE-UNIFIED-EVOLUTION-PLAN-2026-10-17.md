@@ -133,6 +133,8 @@
 
 **状态**：✅ 2026-10-17（他窗实现：`cmd_reassemble` arm 证据门 + `InputReassembler` 六分支；`test_evidence_gate_arm_claim_release` 绿；bin 套件 59/0 核验）。
 
+⚠️ **2026-10-17 深夜勘误（waveA 窗自查，原判不删）**：上条 ✅ 属**过报**——`cmd_reassemble` 是 `reassemble` **取证口**（CLI 逐字节喂入＋`--awaiting`），`InputReassembler` 六分支是**纯部契约**；两者皆非「真输入环」接线。真环判据按 `docs/architecture/design/DESIGN-NEOCODE-B11-INPUT-2026-10-16.md` §B1：**触发器＝首个 TUI 内查询发送点（Kitty query／键盘协议 query）；今日两处发送点（doctor OSC11 已定「不动」、鼠标跟踪走 crossterm 鼠标事件）皆非触发器 ⇒ 此前不造缝（R-P79 反向）**。B-2 实态：**open（设计性 defer，触发器未至；非可开码缺口）**。
+
 #### B-3：P1-3② `neocode img show <png>` 发射/回退闭环
 **缺陷**：`nt_kitty_transmit_png` 生产 0 调用（Kitty 零发射，P1-3 已关传输正确性但无消费者，R-P79 反向）。
 
@@ -224,6 +226,8 @@
 **量级**：记账（v2，不在本波开码）。
 
 **状态**：✅ 2026-10-17（记账闭：`if` 键解析期跳过 + `parse_hooks_rejects_garbage_shapes` 测已锁；v2 范围（HTTP/MCP、27 无触发点事件）已记 `docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md`）。
+
+**2026-10-17 深夜更新（waveA 窗）**：`if` 执行面已从记账**升为实现**（`ef50a56ad`：spec 携带 `if_rule`＋解析拒坏形状＋`HookHandlerDoc` 回写 roundtrip＋bin 发射期判定 `IfRule::matches`，`tool_args` 穿透 Run=goal／Exec=prompt；rules 426/0＋bin 63/0 全绿；探针 ×3 红）。余：HTTP/MCP 投递（依赖裁决）、27 无触发点事件（R-P79 反向）**仍记账**。
 
 ### Wave D：环境事实（非代码缺口，如实记账）
 

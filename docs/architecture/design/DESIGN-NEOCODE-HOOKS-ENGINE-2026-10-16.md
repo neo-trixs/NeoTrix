@@ -51,8 +51,8 @@ Pre/PostToolUse 我方看不见 —— v1 不跨进程追。引擎 v1 只包**ne
 ```
 
 matcher 复用 `Matcher::classify` 三分支中的精确＋全配（`"Exec"` 精确、
-`"*"` 全配；正则分支 v1 跳过注记 —— 无正则引擎）；`if` 暂不消费
-（v1 handler 无 `if` 键，配了即解析期跳过；`if` 执行面记 v2）；去重走 `dedup_handlers`。解析进 `NeocodeConfigFile`（config_schema
+`"*"` 全配；正则分支 v1 跳过注记 —— 无正则引擎）；`if` 执行面已立
+（2026-10-17：spec 携带 `IfRule`＋发射期判定 `matches`，形状非法仍解析期跳过；`ef50a56ad`）；去重走 `dedup_handlers`。解析进 `NeocodeConfigFile`（config_schema
 漂移门同步加节）。
 
 ## D6 验收（开码时逐条变异探针）
