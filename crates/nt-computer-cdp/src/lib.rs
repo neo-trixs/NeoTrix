@@ -20,6 +20,7 @@
 use std::sync::Arc;
 
 use chromiumoxide::{Browser, BrowserConfig as CdpConfig, Page};
+use chromiumoxide::browser::HeadlessMode;
 use futures::StreamExt;
 use neotrix_neobot::nt_computer::CdpTransport;
 use neotrix_neobot::nt_error::NtBotError;
@@ -56,10 +57,13 @@ impl CoreCdpTransport {
 
         // ⛔ 不得调用 .disable_default_args()：它会去掉 chromiumoxide 依赖的
         // --remote-debugging-port，导致 Chrome 启动但无 CDP 端口可连，
-        // Browser::launch 永远 hang（2026-10-17 活体实测）。保留默认参数
-        // 让 chromiumoxide 自行分配调试端口；no_sandbox / launch_timeout 仍生效。
+        // Browser::launch 永远 hang（2026-10-17 活体实测）。Chrome 155 在 macOS
+        // 无显示环境下需 --headless=new，故显式设置 HeadlessMode::New。
+        // no_sandbox / launch_timeout 仍生效；port 缺省 0 由 OS 分配，
+        // chromiumoxide 从 Chrome stderr 解析 DevTools URL（ws_url_from_output）。
         let mut builder = CdpConfig::builder()
             .chrome_executable(chrome_path())
+            .headless_mode(HeadlessMode::New)
             .no_sandbox()
             .launch_timeout(std::time::Duration::from_secs(60));
         let cfg = builder
@@ -102,6 +106,7 @@ impl CoreCdpTransport {
         let (browser, handler, page) = runtime.block_on(async {
             let cfg = CdpConfig::builder()
                 .chrome_executable(chrome_path())
+                .headless_mode(HeadlessMode::New)
                 .no_sandbox()
                 .launch_timeout(std::time::Duration::from_secs(60))
                 .build()
