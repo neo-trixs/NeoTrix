@@ -27,6 +27,7 @@
 // （L1 越过 L2–L4），且本行在 3 个文件里逐字节重复。现经 **L1 自己的 facade** 转出
 // —— `AGENTS.md` §4.2：「改跨层引用唯一合法通道是消费方自己那层的 facade」。
 use crate::l1_action::nt_action_facade::{NtLlmAsk, NtLlmReply, NtTaskFusionError};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -38,6 +39,16 @@ pub struct NtModelCliAsk {
     /// 模板 + prompt（单个 argv 追加）即完整命令。
     argv_template: Option<Vec<String>>,
     model: Option<String>,
+    /// 按 domain 选模型的映射表：domain → 模型名（如 "pay" → "deepseek-coder"）。
+    /// 匹配时优先命中 domain，其次落回全局 `model`，再落回 CLI 默认。
+    /// 这是"晶核主导，模型按需调用"的调度入口。
+    domain_models: HashMap<String, String>,
+    /// 模型上下文窗口大小（字符数，估算口径：CJK 1 字 1 token，ASCII 4 字符 1 token）。
+    /// `Some(n)` 时 `max_prompt_chars` 自动按 `input_ratio` 计算，预留剩余给模型输出；
+    /// `None` 时沿用显式设置的 `max_prompt_chars`（默认 12_000）。
+    context_window: Option<usize>,
+    /// 输入占上下文窗口的比例（0.0..=1.0），其余留给模型输出。默认 0.75。
+    input_ratio: f64,
     workdir: Option<PathBuf>,
     timeout: Duration,
     max_prompt_chars: usize,
@@ -50,6 +61,9 @@ impl NtModelCliAsk {
             command: "opencode".to_string(),
             argv_template: None,
             model: None,
+            domain_models: HashMap::new(),
+            context_window: None,
+            input_ratio: 0.75,
             workdir: None,
             timeout: Duration::from_secs(300),
             max_prompt_chars: 12_000,
@@ -69,6 +83,23 @@ impl NtModelCliAsk {
 
     pub fn with_model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// 注册 domain → 模型名映射（多次调用可注册多个 domain）。
+    pub fn with_domain_model(mut self, domain: impl Into<String>, model: impl Into<String>) -> Self {
+        self.domain_models.insert(domain.into(), model.into());
+        self
+    }
+
+    /// 设置模型上下文窗口大小，并自动按 `input_ratio` 计算 `max_prompt_chars`。
+    /// 预留 (1 - input_ratio) 给模型输出，避免输入撑爆窗口导致截断或溢出。
+    pub fn with_context_window(mut self, window_chars: usize, input_ratio: Option<f64>) -> Self {
+        self.context_window = Some(window_chars);
+        if let Some(r) = input_ratio {
+            self.input_ratio = r.clamp(0.1, 0.95);
+        }
+        self.max_prompt_chars = (window_chars as f64 * self.input_ratio) as usize;
         self
     }
 
@@ -93,6 +124,14 @@ impl NtModelCliAsk {
             .unwrap_or_else(|| "opencode-default".to_string())
     }
 
+    /// 给定 domain 选模型：domain_models 命中 > 全局 model > 无（CLI 默认）。
+    pub fn model_for_domain(&self, domain: &str) -> Option<String> {
+        self.domain_models
+            .get(domain)
+            .cloned()
+            .or_else(|| self.model.clone())
+    }
+
     fn prompt_clipped(&self, prompt: &str) -> String {
         if prompt.chars().count() <= self.max_prompt_chars {
             return prompt.to_string();
@@ -101,8 +140,13 @@ impl NtModelCliAsk {
         format!("{t}\n…[prompt clipped to {} chars]", self.max_prompt_chars)
     }
 
-    /// 组装完整 argv（含 prompt 作最后一个参数）。
+    /// 组装完整 argv（含 prompt 作最后一个参数），使用 `self.model`。
     fn build_argv(&self, prompt: &str) -> Vec<String> {
+        self.build_argv_with_model(prompt, self.model.as_deref())
+    }
+
+    /// 组装完整 argv，使用指定 model（None = 无 -m 参数，CLI 默认）。
+    fn build_argv_with_model(&self, prompt: &str, model: Option<&str>) -> Vec<String> {
         let clipped = self.prompt_clipped(prompt);
         if let Some(t) = &self.argv_template {
             let mut v = t.clone();
@@ -114,9 +158,9 @@ impl NtModelCliAsk {
             v.push("--dir".to_string());
             v.push(dir.to_string_lossy().into_owned());
         }
-        if let Some(m) = &self.model {
+        if let Some(m) = model {
             v.push("-m".to_string());
-            v.push(m.clone());
+            v.push(m.to_string());
         }
         v.push("--log-level".to_string());
         v.push("error".to_string());
@@ -129,8 +173,19 @@ impl NtModelCliAsk {
         capture_model_command(&self.command, &argv, self.timeout)
     }
 
-    /// 流式 argv：在标准参数前插入 `--format json`（模板模式下不适用，回退整包）。
+    /// 带指定 model 的单次问答（供 ask_with_domain 使用）。
+    fn run_once_with_model(&self, prompt: &str, model: Option<&str>) -> Result<String, String> {
+        let argv = self.build_argv_with_model(prompt, model);
+        capture_model_command(&self.command, &argv, self.timeout)
+    }
+
+    /// 流式 argv（含 prompt 作最后一个参数），使用 `self.model`。
     fn build_stream_argv(&self, prompt: &str) -> Option<Vec<String>> {
+        self.build_stream_argv_with_model(prompt, self.model.as_deref())
+    }
+
+    /// 组装流式 argv，使用指定 model。
+    fn build_stream_argv_with_model(&self, prompt: &str, model: Option<&str>) -> Option<Vec<String>> {
         if self.argv_template.is_some() {
             return None;
         }
@@ -139,9 +194,9 @@ impl NtModelCliAsk {
             v.push("--dir".to_string());
             v.push(dir.to_string_lossy().into_owned());
         }
-        if let Some(m) = &self.model {
+        if let Some(m) = model {
             v.push("-m".to_string());
-            v.push(m.clone());
+            v.push(m.to_string());
         }
         v.push("--log-level".to_string());
         v.push("error".to_string());
@@ -467,6 +522,39 @@ fn confidence_for_text(text: &str, base: f64) -> f64 {
     c.clamp(0.0, 1.0)
 }
 
+/// 记忆剪枝：按重要性分数选取最高分条目，使总字符数不超过预算。
+///
+/// 用于在构造 LLM Prompt 时把多条记忆压入有限上下文窗口：
+/// - 按 score 降序贪心选取，每条内容的字符数累计不超过 `budget_chars`
+/// - 保留入围条目的相对出现顺序（稳定）
+/// - 空内容或负分条目直接丢弃
+pub fn prune_memories_to_budget(
+    memories: &[(String, f64)],
+    budget_chars: usize,
+) -> Vec<String> {
+    let mut indexed: Vec<(usize, &str, f64)> = memories
+        .iter()
+        .enumerate()
+        .filter(|(_, (content, _))| !content.trim().is_empty())
+        .filter(|(_, (_, score))| *score > 0.0)
+        .map(|(i, (content, score))| (i, content.as_str(), *score))
+        .collect();
+    indexed.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+
+    let mut selected: Vec<(usize, String)> = Vec::new();
+    let mut used = 0usize;
+    for (idx, content, _score) in indexed {
+        let len = content.chars().count();
+        if used + len <= budget_chars {
+            selected.push((idx, content.to_string()));
+            used += len;
+        }
+    }
+    // 恢复原始相对顺序
+    selected.sort_by_key(|(idx, _)| *idx);
+    selected.into_iter().map(|(_, content)| content).collect()
+}
+
 impl NtLlmAsk for NtModelCliAsk {
     fn ask(&self, prompt: &str) -> Result<NtLlmReply, NtTaskFusionError> {
         let text = self
@@ -505,6 +593,55 @@ impl NtLlmAsk for NtModelCliAsk {
             text,
             confidence,
             model: self.model_name(),
+        })
+    }
+
+    /// 带 domain 的问答：按 domain_models 选模型，落回全局 model，再落回 CLI 默认。
+    fn ask_with_domain(
+        &self,
+        prompt: &str,
+        domain: &str,
+    ) -> Result<NtLlmReply, NtTaskFusionError> {
+        let model = self.model_for_domain(domain);
+        let model_name = model.clone().unwrap_or_else(|| "opencode-default".to_string());
+        let text = self
+            .run_once_with_model(prompt, model.as_deref())
+            .map_err(NtTaskFusionError::Llm)?;
+        let confidence = confidence_for_text(&text, self.base_confidence);
+        Ok(NtLlmReply {
+            text,
+            confidence,
+            model: model_name,
+        })
+    }
+
+    /// 带 domain 的流式问答：按 domain_models 选模型。
+    fn ask_stream_with_domain(
+        &self,
+        prompt: &str,
+        domain: &str,
+        on_chunk: &dyn Fn(&str) -> bool,
+    ) -> Result<NtLlmReply, NtTaskFusionError> {
+        let model = self.model_for_domain(domain);
+        let model_name = model.clone().unwrap_or_else(|| "opencode-default".to_string());
+        let argv = match self.build_stream_argv_with_model(prompt, model.as_deref()) {
+            Some(v) => v,
+            None => {
+                let mut v = self
+                    .argv_template
+                    .clone()
+                    .unwrap_or_default();
+                v.push(self.prompt_clipped(prompt));
+                v
+            }
+        };
+        let text = run_streaming(&self.command, &argv, self.timeout, on_chunk)
+            .map_err(NtTaskFusionError::Llm)?;
+        let confidence = confidence_for_text(&text, self.base_confidence);
+        Ok(NtLlmReply {
+            text,
+            confidence,
+            model: model_name,
         })
     }
 }
@@ -696,6 +833,127 @@ mod tests {
         // 模板模式返回 None（回退整包）
         let t = NtModelCliAsk::new().with_argv_template(vec!["x".to_string()]);
         assert!(t.build_stream_argv("p").is_none());
+    }
+
+    /// 多模型按 domain 路由：domain_models 命中优先，其次全局 model，再落回默认。
+    #[test]
+    fn test_model_for_domain_routing() {
+        let ask = NtModelCliAsk::new()
+            .with_model("global-model")
+            .with_domain_model("pay", "pay-model")
+            .with_domain_model("math", "math-model");
+        assert_eq!(ask.model_for_domain("pay"), Some("pay-model".to_string()));
+        assert_eq!(ask.model_for_domain("math"), Some("math-model".to_string()));
+        // 未注册 domain 落回全局 model
+        assert_eq!(ask.model_for_domain("unknown"), Some("global-model".to_string()));
+        // 无 domain_models 和无全局 model → None（CLI 默认）
+        assert_eq!(NtModelCliAsk::new().model_for_domain("any"), None);
+    }
+
+    /// ask_with_domain 选 model，结果在 reply.model 里可见。
+    #[cfg(unix)]
+    #[test]
+    fn test_ask_with_domain_uses_domain_model() {
+        let ask = NtModelCliAsk::new()
+            .with_command("/bin/echo")
+            .with_argv_template(vec![])
+            .with_domain_model("pay", "echo-pay");
+        let reply = ask
+            .ask_with_domain("透传验证内容足够长", "pay")
+            .unwrap();
+        assert!(reply.text.contains("透传验证内容足够长"));
+        assert_eq!(reply.model, "echo-pay");
+    }
+
+    /// ask_with_domain 未注册 domain 落回全局 model。
+    #[cfg(unix)]
+    #[test]
+    fn test_ask_with_domain_falls_back_to_global() {
+        let ask = NtModelCliAsk::new()
+            .with_command("/bin/echo")
+            .with_argv_template(vec![])
+            .with_model("global-echo");
+        let reply = ask
+            .ask_with_domain("透传验证内容足够长", "unknown-domain")
+            .unwrap();
+        assert_eq!(reply.model, "global-echo");
+    }
+
+    /// ask_stream_with_domain 选 model，结果在 reply.model 里可见。
+    #[cfg(unix)]
+    #[test]
+    fn test_ask_stream_with_domain_uses_domain_model() {
+        let ask = NtModelCliAsk::new()
+            .with_command("/bin/echo")
+            .with_argv_template(vec![])
+            .with_domain_model("math", "echo-math");
+        let seen = std::sync::Mutex::new(Vec::new());
+        let reply = ask
+            .ask_stream_with_domain(
+                "透传内容足够长",
+                "math",
+                &|c| {
+                    seen.lock().unwrap().push(c.to_string());
+                    true
+                },
+            )
+            .unwrap();
+        assert!(reply.text.contains("透传内容足够长"));
+        assert_eq!(reply.model, "echo-math");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    /// 动态上下文预算：设置 context_window 后，max_prompt_chars 自动按 input_ratio 计算。
+    #[test]
+    fn test_context_window_auto_sets_max_prompt_chars() {
+        // 32k 窗口，0.75 比例 → 24000 字符预算
+        let ask = NtModelCliAsk::new().with_context_window(32_000, Some(0.75));
+        assert_eq!(ask.context_window, Some(32_000));
+        assert_eq!(ask.max_prompt_chars, 24_000);
+
+        // 自定义比例 0.5 → 一半给输入
+        let ask2 = NtModelCliAsk::new().with_context_window(16_000, Some(0.5));
+        assert_eq!(ask2.max_prompt_chars, 8_000);
+
+        // 无 context_window 时保留默认 12_000
+        let ask3 = NtModelCliAsk::new();
+        assert_eq!(ask3.context_window, None);
+        assert_eq!(ask3.max_prompt_chars, 12_000);
+    }
+
+    /// 记忆剪枝：按分数选取，总字符不超预算，保留相对顺序。
+    #[test]
+    fn test_prune_memories_to_budget() {
+        let memories = vec![
+            ("低分冗长内容".repeat(50).to_string(), 0.1),   // ~250 chars, low score
+            ("高分短内容".to_string(), 0.9),                   // 6 chars, high score
+            ("中分中等内容".repeat(20).to_string(), 0.5),     // ~120 chars, mid score
+            ("".to_string(), 0.9),                              // 空，应被丢弃
+            ("负分内容".to_string(), -0.5),                     // 负分，应被丢弃
+        ];
+        let budget = 100;
+        let result = prune_memories_to_budget(&memories, budget);
+
+        // 高分（6 chars）+ 中分（~120 chars）= 126 > 100，只能选高分
+        // 实际上：高分 6 chars → used=6; 中分 120 chars → 6+120=126 > 100 跳过; 低分 250 chars → 跳过
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0], "高分短内容");
+
+        // 预算充裕：全选（按原始顺序：低分冗长、高分短、中分中等）
+        let result2 = prune_memories_to_budget(&memories, 10_000);
+        assert_eq!(result2.len(), 3); // 3 条非空正分
+        assert_eq!(result2[0], "低分冗长内容".repeat(50));    // 原始顺序第 1
+        assert_eq!(result2[1], "高分短内容");                 // 原始顺序第 2
+        assert_eq!(result2[2], "中分中等内容".repeat(20));   // 原始顺序第 3
+    }
+
+    /// 剪枝边界：预算正好等于一条内容的长度。
+    #[test]
+    fn test_prune_memories_exact_budget() {
+        let memories = vec![("abc".to_string(), 0.5), ("defgh".to_string(), 0.8)];
+        let result = prune_memories_to_budget(&memories, 3);
+        // defgh(5) > 3 跳过; abc(3) <= 3 选中
+        assert_eq!(result, vec!["abc"]);
     }
 }
 
