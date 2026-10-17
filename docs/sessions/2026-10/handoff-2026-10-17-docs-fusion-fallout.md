@@ -334,7 +334,7 @@ ACP 链 `cmd_acp→(裸)serve_stdio→(var.)run_prompt_blocking→(self.)run_tur
 - session `sess_20261017_docs_fusion_fallout` · cycle `docs-fusion-fallout-2026-10-17` · 8 entries（rule×3 / defect×2 / pattern×2 / insight×1）。
 - 路径实测：`neotrix-experience absorb <file>` **rc=0**；吸收审计 8/8 `decision=written`；检索验证 `query --kw "双向夹带"` / `--kw "棘轮型格式门"` 均命中（长值经 NTZ1 透明压缩，读取侧自动解压）。
 - 附带产物：自动维度蒸馏触发（未蒸馏分支 742 ≥ 阈值 60）——聚合 4 条原始经验为 1 条能力模式（`meta_cognition` 提升，写 `.neotrix/capability_registry.json`）+ 1 条意识体维度 insight。
-- `pending-absorb.json` **留交**（协议件）：若 daemon 起，幂等重吸（重复 session_id 拒绝且 exit 0）→ `close` → 自动删。
+- `pending-absorb.json` **勘正（原写「留交」，本档收尾内即失效——E6 同款分钟级案例）**：23:00 写入后，**23:04 实测已 ABSENT**（无 .bak 残留、父目录 mtime 23:01；消费者未可归因——同期多窗收尾活动密集，勿猜）。⇒ 单槽文件在多窗条件下可被覆盖/清除，「直吸」确认为可靠落库路径（本节首两行即其证据）；若曾为某 Mind 循环消费，幂等语义下无坏后果。
 - 通道级实测（已作为 experience defect 条目落库）：**daemon 未运行**（launchctl 仅 llama / absorb-loop[Python 晶体吸收] / spark-x25），且 Oct-14 声称已沉淀的 `sess_20261014_crystal_inference` 现况 pending 文件 ABSENT + KB 零行 ⇒「只写 pending 靠后台消费」当前会搁浅 ⇒ 收尾直吸（CLI 官方直写径）为落库主路径。
 
 ### 14.2 勘正 1：§13.3 git 版本号（从未为真的笔误，行内改 + 此处记档）
