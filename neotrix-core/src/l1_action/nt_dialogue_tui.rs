@@ -1572,6 +1572,160 @@ mod tests {
         assert_eq!(s.input, "/vim", "命令臂消费前回写内容，got: {}", s.input);
     }
 
+    // ── L9：vim TUI 门 30 测联动（经 apply_key，门臂可达臂全部钉死） ──
+    // 门短路探针：去掉 `if state.vim.is_some() { apply_key_vim … }` 即相应测红。
+
+    #[test]
+    fn test_vim_insert_typing_updates_input() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert!(s.vim.is_some());
+        assert!(s.status_line().contains("VIM:INSERT"));
+        type_text(&mut s, "hello");
+        assert_eq!(s.input, "hello");
+    }
+
+    #[test]
+    fn test_vim_esc_to_normal_keeps_input() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        assert!(s.status_line().contains("VIM:NORMAL"));
+        assert_eq!(s.input, "abc", "Esc 不清空草稿");
+    }
+
+    #[test]
+    fn test_vim_normal_h_l_move_cursor_input_unchanged() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('l'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('l'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('h'), KeyModifiers::NONE);
+        assert_eq!(s.input, "abc", "移动不改文本");
+        assert!(s.status_line().contains("VIM:NORMAL"));
+    }
+
+    #[test]
+    fn test_vim_normal_x_deletes_char() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('h'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('x'), KeyModifiers::NONE);
+        assert_eq!(s.input, "ac", "x 删光标后字符");
+    }
+
+
+    #[test]
+    fn test_vim_normal_dd_deletes_line() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "line1");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('d'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('d'), KeyModifiers::NONE);
+        assert_eq!(s.input, "", "dd 删整行");
+    }
+
+
+    #[test]
+    fn test_vim_normal_u_undo_restore() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('h'), KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('x'), KeyModifiers::NONE);
+        assert_eq!(s.input, "ac");
+        apply_key(&mut s, KeyCode::Char('u'), KeyModifiers::NONE);
+        assert_eq!(s.input, "abc", "u 撤销恢复");
+    }
+
+
+    #[test]
+    fn test_vim_normal_i_back_to_insert() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('i'), KeyModifiers::NONE);
+        assert!(s.status_line().contains("VIM:INSERT"));
+        type_text(&mut s, "d");
+        assert_eq!(s.input, "abdc", "i 在光标前插入（vim 语义，光标位于末尾字符前）");
+    }
+
+
+    #[test]
+    fn test_vim_ctrl_c_clears_draft() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert_eq!(s.input, "", "Ctrl+C 清稿");
+    }
+
+    #[test]
+    fn test_vim_slash_passthrough_adds_char() {
+        // ★ 诚实边界：`/` 报 NeedSearch，TUI 门不开搜索提示条（UI 的事），
+        // 该按键被 vim 门消费并同步，输入保持原样（不伪造搜索，不插入 '/'）。
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('/'), KeyModifiers::NONE);
+        assert_eq!(s.input, "abc", "NeedSearch 被消费，输入不变");
+    }
+
+
+    #[test]
+    fn test_vim_enter_submits_line() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "ok retry-1");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.collected, vec!["ok retry-1".to_string()]);
+    }
+
+    #[test]
+    fn test_vim_off_char_types_normally() {
+        // vim 未开时 Char 走普通输入臂，不被 vim 门误吞
+        let mut s = state();
+        apply_key(&mut s, KeyCode::Char('x'), KeyModifiers::NONE);
+        assert_eq!(s.input, "x");
+        assert!(s.vim.is_none());
+    }
+
+    #[test]
+    fn test_vim_normal_a_appends_after_cursor() {
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "ab");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('a'), KeyModifiers::NONE);
+        type_text(&mut s, "d");
+        assert_eq!(s.input, "abd", "a 在当前字符后插入");
+    }
+
     // ── E10 picker provider 维 ─────────────────────────────────────────
 
     #[test]
