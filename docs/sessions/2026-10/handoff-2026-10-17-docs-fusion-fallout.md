@@ -247,3 +247,43 @@ rc=0（无管道复测——zsh `${PIPESTATUS[0]}` 空值坑二踩后改法，�
 `git status` 中 desktop-ui 他窗 3 文件原样（WIP 零扰）。
 
 **边界**：本回合零 `.rs` 改动（无需重跑 `nt_lock_audit`）；worktree 零新增；他窗 WIP 零触碰。
+
+## 12. 续篇三：重审回评 + check_tool_entrypoints 方法跳盲区修复（同日 22:00–22:20）
+
+**触发**：用户「还有要修复的么，重新审计后给出核心建议」。全部现存门现跑取新鲜 rc
+（不沿用旧记录）；对存量红按「工作区 vs 干净检出 @HEAD」双口径取证（仓规：数字只信干净检出）。
+
+**本窗修复（042e37d34）**：`neobot-plugin-load` 判红根因反转——装载点早在
+`crates/neotrix-neobot/src/bin/neobot.rs::cmd_acp`（调 `load_plugins_reporting_gaps`）；
+判红实为 `check_tool_entrypoints.py` 分析盲区：反向边只从裸名调用建（CALL_RE 排除 `.`），
+ACP 链 `cmd_acp→(裸)serve_stdio→(var.)run_prompt_blocking→(self.)run_turn_inner`
+全程点号调用 ⇒ 反向链断裂。修法＝补「方法跳反向边」：只进 reverse、唯一名解析、
+只命中 is_method（自由函数同名不算数）。**变异证据**：新增夹具对（有/无装载方法链）
+修前 selftest 红（`turn_m` 被误报）、修后正负对照均判对；实跑 rc=1→0
+（21 跑轮点全绿，含 run_turn_inner）。
+
+**重审结果（2026-10-17 22:0x，全部现跑）**：
+
+| 项 | 现态 | 处置 |
+|---|---|---|
+| neobot-plugin-load | 修复 042e37d34 + rc=0 | **本日退场** |
+| truth-surface-10-new | 工作区 rc=0（他窗 WIP）；干净检出 @HEAD rc=1 仍原 10 条 | 待他窗落库复核 |
+| mcp-bridge-liveness | rc=0（他窗工作区登记豁免；检查器未提交） | 待落库退场 |
+| layer-map-ghosts | rc=1 仍红（两 GHOST 源文件已不在磁盘） | 待随 l6_meta 重构并修 |
+| supply-chain-evals-verdict | 无变化 | 待用户 |
+| agent-config-3-plan-docs | rc=1 仍 **3** 件（吸收实现那份**未**离场；截断输出曾误导，复跑纠正） | 待作者补节 |
+| plugin-manifest-argv-drift | py rc=0、壳 `"$@"` 已补（他窗工作区）；toml 亦 WIP | 待落库退场 |
+| agents-md-sync-claim | 他窗工作区已修（`grep 'todo sync'` 零命中） | 待落库退场 |
+| molt-policy-batch2 / icons-spiral-stale-out | 无变化 | 开放 |
+
+**观察项**：① trade 窗 `20e90546a`（询价单 RFQ）已把 `nt_trade_inquiry.rs` 随 mod.rs
+一并落库 ⇒ 早前 `UNCOMMITTED_DEP` 警告自行解除；② 该提交注明 `nt_evolution_sources.rs`
+（进化窗 WIP）断 `--test` 编译（E0308）⇒ 他窗在途中间态；③ 他窗临时 worktree
+`/tmp/.../nt-verify-t3`（detached @d164596d2）与 `.worktrees/meta-verify-1017` 均非本窗；
+④ 本窗临时检出 `/tmp/nt-truth-head` 已即时 `git worktree remove`（rc=0）零残留；
+⑤ `check_tool_entrypoints.py` 只走 CI 直跑（nt-audit.yml），**未进 gate-registry** ⇒
+元门 Q2 覆盖不到；是否做 `check-*.sh` 壳并入元门留待下窗裁量（语义注意：该 py 默认即
+严格模式，壳须消化 `--strict` 参数）。
+
+**本窗边界**：改动＝`check_tool_entrypoints.py`（042e37d34）+ TODO.yml/handoff 簿记；
+无 `.rs` 改动（无需重跑 `nt_lock_audit`）；他窗 WIP 零触碰；worktree 零新增（临时检出即开即收）。

@@ -4,29 +4,21 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: "2026-10-17"
-  total_items: 10
+  total_items: 9
   conflicts: 0
   context: "蜕皮制（DOCUMENTATION-MAP.md §四）运行中：首批 21 条于 2026-10-17 退场
-    （069d6bba9）；同日 molt-ci-wiring 退场（2d4eff123）。同日另收 4 条实测缺陷
-    （plugin-manifest 壳 / truth-surface 10 条 / agent-config 3 份 / AGENTS.md 声称）
-    + 清理回合 1 条（icons-spiral-stale-out）。当前 10 条中 9 条带可复现证据；
-    molt-policy-batch2 为协议扩展点。"
+    （069d6bba9）；同日 molt-ci-wiring 退场（2d4eff123）；neobot-plugin-load 当日退场
+    ——判红根因实为 check_tool_entrypoints 方法跳盲区（装载点早在位），修于 042e37d34、
+    复核 21 跑轮点全绿。现余 9 条：plugin-manifest / agents-md / mcp-liveness 三条他窗
+    『工作区已修』待落库；truth-surface 五文件他窗清理在途（干净检出 @HEAD 仍红 10 条）；
+    layer-map-ghosts 待随 l6_meta 重构落库并修；agent-config 3 份文档缺节待补；
+    supply-chain 待用户裁决；molt-policy-batch2 为协议扩展点；icons-spiral-stale-out
+    为他窗交付物一行路径缺陷。"
 items:
-  - id: neobot-plugin-load
-    title: "nt_acp.rs::run_turn_inner 反向链缺插件装载点（check_tool_entrypoints 判红）"
-    priority: high
-    status: pending
-    created: "2026-10-17"
-    updated: "2026-10-17"
-    session: null
-    files:
-      - crates/neotrix-neobot/src/nt_acp.rs
-    evidence: "python3 plugins/scripts/ops/check_tool_entrypoints.py（2026-10-17 实测 rc=1；
-      修法：调用方先 nt_plugins::init_and_audit(&cfg.data_dir)）"
   - id: truth-surface-10-new
-    title: "truth-surface 10 条 NEW（已提交，非在途）：nt_store_backend.rs + l6_meta/nt_core_self
+    title: "truth-surface 10 条 NEW（@HEAD 仍红）：nt_store_backend.rs + l6_meta/nt_core_self
       {decider,evolution_sources,observer,orient}.rs 各双报 UNDECLARED+UNREACHABLE
-      ——补 mod 声明或分类处置（⛔ 勿盲删：先问它能编译吗）"
+      ——他窗清理在途（staged 删除 + mod 重定向，未落库）；落库即复核"
     priority: high
     status: pending
     created: "2026-10-17"
@@ -38,11 +30,13 @@ items:
       - neotrix-core/src/l6_meta/nt_core_self/nt_evolution_sources.rs
       - neotrix-core/src/l6_meta/nt_core_self/nt_observer.rs
       - neotrix-core/src/l6_meta/nt_core_self/nt_orient.rs
-    evidence: "bash plugins/scripts/check-truth-surface.sh --strict（2026-10-17 实测 rc=1：
-      UNDECLARED:5 UNREACHABLE:5；五文件 git status 全空 = 已提交 ⇒ 回归非在途）"
+    evidence: "2026-10-17 22:0x 双跑：工作区 rc=0（他窗未落库 WIP 修复）；干净检出 @HEAD
+      rc=1 仍是原 10 条（UNDECLARED:5 UNREACHABLE:5）⇒ 落库前 CI 级仍红。
+      注：trade 侧曾报 UNCOMMITTED_DEP（nt_trade_inquiry.rs）已随 20e90546a 清零
+      （该提交含 mod.rs + 文件本体）。"
   - id: mcp-bridge-liveness
     title: "nt_mcp_bridge 的 manifest_drifted / audit_manifest_drift 生产调用数为零
-      （check_capability_liveness 判红）——处置二选一：接入生产或 ALLOW 登记"
+      （check_capability_liveness 判红）——他窗已按 ALLOW 登记处置（工作区），待落库"
     priority: medium
     status: pending
     created: "2026-10-17"
@@ -50,7 +44,8 @@ items:
     session: null
     files:
       - crates/neotrix-neobot/src/nt_mcp_bridge.rs
-    evidence: "python3 plugins/scripts/ops/check_capability_liveness.py（2026-10-17 实测 rc=1）"
+    evidence: "2026-10-17 22:0x 复核 rc=0：他窗已在工作区登记豁免（含理由）；该检查器
+      本身为未提交 WIP ⇒ 落库后本项退场"
   - id: layer-map-ghosts
     title: "check_layer_map_consumers 判红：消费者表 2 条 GHOST
       （l6_meta/evolution/evolution_loop 两文件已不存在）——改指现址或删条"
@@ -61,7 +56,8 @@ items:
     session: null
     files:
       - plugins/scripts/ops/check_layer_map_consumers.py
-    evidence: "python3 plugins/scripts/ops/check_layer_map_consumers.py（2026-10-17 实测 rc=1）"
+    evidence: "2026-10-17 22:0x 复核 rc=1 仍红；两 GHOST 源文件已不在磁盘；l6_meta/evolution
+      正被他窗重构（staged 删除在途）⇒ 建议随该窗重构落库时同步改指或删条；本窗未动"
   - id: supply-chain-evals-verdict
     title: "裁决 supply-chain/ 与 evals/ 去留：均在 check-layout ALLOW 登记、
       全仓无脚本/CI 读者（cargo-vet 配置 / GAIA-mini 数据）——待用户结论"
@@ -90,9 +86,8 @@ items:
     evidence: "bash plugins/scripts/check-agent-config.sh --strict（2026-10-17 实测 rc=1；
       棘轮管辖 3 件 = 全部 3 条 C4 判红）"
   - id: plugin-manifest-argv-drift
-    title: "check-plugin-manifest.sh 壳 exec 丢 \"$@\"（修复文本漂进注释）⇒ 元门 Q2
-      结构上不可能失败；且 py --strict 存量 2 条 C5 计数漂移（crystal_kernel 68→73 /
-      skills 63→64）"
+    title: "check-plugin-manifest.sh 壳 exec 丢 \"$@\"（元门 Q2 曾结构上不可能失败）
+      + C5 计数漂移——他窗已工作区修复（补 \"$@\" 含说明、漂移清零），待落库"
     priority: medium
     status: pending
     created: "2026-10-17"
@@ -101,11 +96,13 @@ items:
     files:
       - plugins/scripts/check-plugin-manifest.sh
       - plugins/scripts/ops/check_plugin_manifest.py
-    evidence: "2026-10-17 实测：bash 壳 --strict rc=0 而 python3 直跑 rc=1（2 finding）；
-      ⛔ 修复顺序：①先清漂移 ②再补 \"$@\"（反序会让元门判该门恒红、CI 挂）"
+      - config/plugin-manifest.toml
+    evidence: "2026-10-17 22:0x 复核：python3 --strict rc=0（crystal_kernel 73 / skills 64
+      已对齐）；壳 \"$@\" 已补（他窗 21:50 工作区改动）；config/plugin-manifest.toml 亦
+      未提交 ⇒ 两件落库后本项退场"
   - id: agents-md-sync-claim
-    title: "AGENTS.md 仍称 TODO.yml『由 neotrix todo sync 生成』（该命令早已随 kanban 删除，
-      属 §9.2 修正族）——待该文件他窗 WIP 落定后改现状表述"
+    title: "AGENTS.md 的『由 neotrix todo sync 生成』假声称——他窗已工作区改为
+      『唯一任务数据源；蜕皮制维护』（21:50，未提交），待落库后退场"
     priority: low
     status: pending
     created: "2026-10-17"
@@ -113,8 +110,8 @@ items:
     session: null
     files:
       - AGENTS.md
-    evidence: "2026-10-17 21:29+ 实测：grep -n 'todo sync' AGENTS.md 命中第 94 行；
-      当时文件为他窗未提交 WIP（mtime 21:29）⇒ 本窗不碰"
+    evidence: "2026-10-17 21:29 首次实测（第 94 行假声称）；22:0x 复核：他窗工作区已修，
+      grep 'todo sync' 零命中；文件仍未提交 ⇒ 落库后本项退场"
   - id: molt-policy-batch2
     title: "蜕皮策略第二批：roadmap/followup 类将来的动作文件（须逐文件立判据后再进策略表，
       见 nt_molt.py 头注边界）"
