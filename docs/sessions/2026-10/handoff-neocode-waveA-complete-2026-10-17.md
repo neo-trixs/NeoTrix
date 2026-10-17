@@ -254,3 +254,25 @@
   - [x] 文档/代码分提交（设计 `fd360c210`／代码 `8fb84654e`；本段文档为第三提交）
   - [x] 未抬分：七维评分不动，重估交下一轮独立审计
   - [x] 验证树 `nt-verify-t2` 收（gate 双闸＋定点 `git worktree remove`）
+
+### 追加段 9（2026-10-17 晚四 · T5 skill 消解运行时落地）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T5-SKILL-2026-10-17.md`（提交 `2c7cda421`）——§T5-1 侦察三事实（注入缝＝`NtHumanReply.text`→drive `NtScoredAnswer{conf:0.95, model:"human"}`「最高权重选民直接参与重熔」；消解缝＝`scan_legacy`「首见即胜」＋工作区源 stale 字面量 `"skills"` 断链；手势零消费）；§T5-2 裁决（消解宿主＝skill_loader legacy 合并；注入宿主＝v2 斜杠层手势臂；零新造通道）；§T5-6 defer（`bundled_shadowed` 无 alias 域不接；索引路径单索引边界；模型「直插当轮 prompt」本架构不可行——走重熔＝语义最近可行解）。
+- **代码**（提交 `aa0727e15`，三文件 +587/−28）：
+  - `neotrix-core/src/skill_loader.rs`：`scan_legacy` 重构——`scan_legacy_from`（可注入核）＋跨源同名 `resolve_primary` scope 消解（Personal＞Project＞Synced，同 rank 首见；源内去重不变；输出扫描序）＋stale 字面量修 `WORKSPACE_SKILLS_DIR`＋`menu_skills()`（索引用户面→legacy 回退）＋`skill_source_label()`；4 新测试（shadow 胜／同 rank 首见＋归一／异名并存＋序／label）＋`test_scan_legacy` 升级（「有工作区目录却零发现＝断链」锁 + 路径存在性）；
+  - `neotrix-core/src/l1_action/nt_tui_app.rs`：`NtSlash::Skills`＋`SLASH_COMMANDS` 表（逐项同步锁测试）＋`NtSkillBrief`/`with_skills`（构造期注入，不入 checkpoint）＋`skills_menu_lines`（纯函数）＋`app_slash_skill`（手势臂：`is_skill_gesture`→归一匹配→读 `SKILL.md`→`正文(+补充)`→rep_tx；未命中→技能提示；非手势形逐字节落回既有臂）＋Enter 臂先过手势＋help 两行；8 新测试＋1 既有测试**有意识细化**（`test_single_slash_unknown_still_hints`：手势形→「未找到技能」、非手势形→原「未知命令」双分支）；
+  - `neotrix-core/src/bin/ntcode.rs`：`nt_t5_menu_skills()`（`menu_skills`＋`skill_source_label`→`NtSkillBrief`）→`run_tui_session` 新参→`.with_skills()`（TUI 不引 loader 类型——层界）。
+- **验证**（干净检出隔离树 `nt-verify-t5`）：
+  - ① `--detach c201e196c`＋三文件副本（md5 三查：`352eb7d8…`/`53675c47…`/`968eb5af…`）：全量 `--lib`＝**14069/0/41**（68.82s）；模块 `nt_tui_app::tests` 51／`skill_loader::tests` 37；bin `ntcode`＝9/0；
+  - ② **提交态复验**（树先 `git checkout -- .` 清树，再 `checkout aa0727e15`；md5 三查＝基线）：**14069/0/41**（68.99s）；
+  - ③ 探针①（`Some(w) => winners.push(w)`→`push(i)`，即回退首见即胜）⇒ `test_scan_legacy_from_shadow_personal_beats_project` **红**（`left: proj/…` vs `right: personal/…`）→ `cp` 还原（md5 复核）；探针②（python 摘 `rep_tx.send` 块）⇒ `test_app_slash_skill_injects_content` **红**（`注入回复已送达通道: Empty`）→ `cp` 还原（md5 复核）→ 两靶测试复绿；主树零残留。
+- **锁审计**：改 `.rs` ⇒ 重跑 `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
+- **归属**：`show --stat aa0727e15` 仅本 3 文件（设计 `2c7cda421` 另提交）；`-S "fn scan_legacy_from"`／`-S "fn app_slash_skill"` 唯一指向 `aa0727e15`；提交 blob md5 与隔离树/基线三查一致。
+- **他窗共存注记**：提交期间他窗推进 `d5ba0c54d`（handoff phase3）／`91c00f419`（勘正）等 ⇒ 提交态复验按先例执行（上 ②）；主树他窗 WIP（`nt_store_messages`/`desktop-ui`/`nt-design-tokens`）未碰。
+- **收工自查（本段）**：
+  - [x] 探针红后立即还原＋md5 核对，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核 3 文件 diff 仅 T5 内容
+  - [x] 文档/代码分提交（设计 `2c7cda421`／代码 `aa0727e15`；本段文档为第三提交）
+  - [x] 未抬分：七维评分数字不动（§2 仅把 T5 从「仍存缺口」移入 ✅ 标注）；重估交下一轮独立审计
+  - [x] 验证树 `nt-verify-t5` 收（双闸＋定点 `git worktree remove`）；顺手替 **T2 遗留树** `nt-verify-t2` 一并收掉（双闸：clean ✓＋已含于分支 ✓）⇒ gate 报 `worktree=0`
+- **下一步**：T6 观测线三件（CLI vs 面板**先裁**）；T4（agent 运行时）／T7（MCP 挂载裁决）／T9／T10（他窗协调）仍开。

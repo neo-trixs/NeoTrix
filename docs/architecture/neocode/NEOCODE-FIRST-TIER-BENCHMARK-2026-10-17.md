@@ -30,7 +30,7 @@
 | D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗（既定 defer） |
 | D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产（**T6**） |
 | D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
-| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents/skill 运行时（**T4/T5**）；rewind **T2 ✅**（`8fb84654e`） |
+| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents 运行时（**T4**）；rewind **T2 ✅**（`8fb84654e`）；skill **T5 ✅**（`aa0727e15`） |
 
 ## 3. 生产消费矩阵（本报告核心取证）
 
@@ -52,7 +52,7 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
-**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。
 
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
 
@@ -111,6 +111,11 @@
 - 对标：CC skills（7 级消解＋调用注入）。
 - 现状：7 级消解纯表已落；`skill_loader` 只接 `normalize_skill_name`；`gate::is_skill_gesture` 已识别手势。
 - 验收：同名 shadow 消解正确＋手势/命令→注入；探针红。量级 Tier2–3。
+- ✅ **落地记（2026-10-17 晚四，代码 `aa0727e15`；DESIGN `2c7cda421`）**——「注入无模型缝」缺口按「**已设计的人文字通道**」结案（`NtHumanReply.text`→drive `extra.push(NtScoredAnswer{conf 0.95, model:"human"})`「人的文字＝最高权重选民，直接参与重熔」——`nt_crystal_dialogue.rs` 现场；零新造通道）：
+  - **消解（半 1）**：`skill_loader` legacy 多源合并改 `resolve_primary` scope 消解（**Personal＞Project＞Synced**，替「首见即胜」）；顺手修 `scan_legacy` stale 字面量 `"skills"`→`WORKSPACE_SKILLS_DIR`（搬迁断链且旧测试 vacuous；新 `test_scan_legacy` 以「有工作区目录却零发现＝断链」锁回归）；新增 `scan_legacy_from`（可注入核，测试用临时源）/`menu_skills`（索引用户面→legacy 回退）/`skill_source_label`。`bundled_shadowed` **不接**（loader 无 alias 域，硬接＝发明字段；改判条件见 DESIGN §T5-6）。
+  - **手势→注入（半 2）**：v2 斜杠层新增 `/skills` 菜单＋`/名 [补充]` 手势臂（`is_skill_gesture` 消费；`SLASH_COMMANDS` 表＋同步锁测试防漂移）：命中→读 `SKILL.md` 组文（正文＋补充）→`NtHumanReply{demand_id:None, approved:true}`→rep_tx（重熔可见）；未命中→技能提示；**非手势形→原「未知命令」零变更**（既有 `test_single_slash_unknown_still_hints` 有意识细化：手势形走技能提示、非手势形保留原断言）。bin `ntcode` 侧 `menu_skills`→`NtSkillBrief` 构造期注入（TUI 不引 loader 类型——层界）。
+  - **验证**：隔离树 `nt-verify-t5`（`--detach c201e196c`＋三文件副本）全量 `--lib`＝**14069/0/41**（68.82s）；**提交态复验**（树 checkout `aa0727e15`）＝**14069/0/41**（68.99s）；探针①（摘 scope 取胜⇒shadow 测试红 `left: proj` vs `right: personal`）／②（摘 `rep_tx.send`⇒通道 `Empty`）→逐字节还原绿（md5 三查 `352eb7d8…`/`53675c47…`/`968eb5af…`）；`-S`（`fn scan_legacy_from`/`fn app_slash_skill`）唯一指向 `aa0727e15`；bin `ntcode` 测试 9/0。
+  - **不做清单**（如实）：注入**不直插当轮已发 prompt**（本架构一轮一经运行；走重熔＝语义最近可行解）；不落 checkpoint／不进 T2 镜像（瞬态手势，非批次呈递）；索引路径**单索引边界**（跨源遮挡不合成，见 DESIGN §T5-6）；Plugin 命名空间手势（`/plugin:name`，字符集不含 `:`）随列表面扩展再裁。
 
 ### P1
 
