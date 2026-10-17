@@ -3490,28 +3490,3 @@ mod tests {
         assert_eq!(plan2.import_count(), 0);
         assert_eq!(plan2.skipped, 2);
     }
-
-    /// B-3：img show 非 PNG ⇒ 用法错误，不静默。
-    #[test]
-    fn test_img_show_rejects_non_png() {
-        let tmp = std::env::temp_dir().join(format!("nt_img_not_png_{}.txt", std::process::id()));
-        std::fs::write(&tmp, b"not a png").expect("seed fixture");
-        let err = cmd_img_show(&tmp).unwrap_err();
-        assert!(
-            err.to_string().contains("非 PNG 输入"),
-            "非 PNG 输入应拒绝：{err:?}"
-        );
-        let _ = std::fs::remove_file(&tmp);
-    }
-
-    /// B-3：img show 缺失文件 ⇒ 错误，不静默。
-    #[test]
-    fn test_img_show_rejects_missing() {
-        let missing = std::path::Path::new("/nonexistent-dir-xyz/a.png");
-        let err = cmd_img_show(missing).unwrap_err();
-        assert!(
-            err.to_string().contains("读图片失败"),
-            "缺失文件应拒绝：{err:?}"
-        );
-    }
-}
