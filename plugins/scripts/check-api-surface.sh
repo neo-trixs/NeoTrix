@@ -77,7 +77,7 @@ else
 fi
 
 # ── 桌面端去向说明：把「为什么 tauri=0」讲清楚，而不是留一个裸 0 ──
-if [ ! -d "src-tauri" ] && [ ! -d "apps/neobot-desktop" ]; then
+if [ ! -d "desktop-ui" ] && [ ! -d "apps/neobot-desktop" ]; then
   echo "Note: 桌面端不在本仓（5c02e738 归档 599 files）⇒ tauri-commands=0 是**事实**不是扫描失败。"
   echo "      现由 crates/neotrix-neobot 承接；本仓只余 Axum 面。"
 fi

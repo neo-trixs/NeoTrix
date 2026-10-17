@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "identifier": "com.neotrix.spike",
   "build": {
-    "frontendDist": "../spike-ui",
+    "frontendDist": "../prototype",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "",
     "beforeBuildCommand": ""

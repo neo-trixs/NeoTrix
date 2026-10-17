@@ -103,8 +103,7 @@ target|构建|cargo 生成物（gitignored，已被 check-disk.sh 盯体积）
 evals|数据|gaia_mini 评测任务与基线（tracked=0）
 .config|工具|opencode agent 配置目录（按约定名在仓库根读取）
 .neotrix-absorb|流程|外部仓库吸收工作流目录（skills/external-absorption/ 的源）
-spike-ui|源码|spike UI 原型目录（spike-ui/ 独立前端原型）
-src-tauri|源码|Tauri 桌面应用（已随 5c02e738 归档，磁盘残留目录，保留供参考）
+desktop-ui|源码|桌面 UI 统一目录（Tauri 残留 + spike 原型，2026-10-17 融合）
 supply-chain|流程|供应链相关目录（supply-chain/ 目录）
 output|运行期|运行期输出目录（部分跟踪文件 output/pixel-dragons/，其余为生成物）
 "

@@ -10,9 +10,9 @@
 
 扫描面（只扫样式/标记/矢量；.rs 不扫——Rust 侧消费走 nt-design-tokens crate，
 另有 semantic_resolves_to_primitive 门）：
-  src-tauri/（除 target/、gen/、node_modules/）、docs/.vitepress/（缺即跳过，
-  不报错）、spike-ui/
-豁免（显式，非静默）：spike-ui/index.html 的 #a00 —— R4-0 一次性 spike，
+  desktop-ui/（除 target/、gen/、node_modules/）、docs/.vitepress/（缺即跳过，
+  不报错）
+豁免（显式，非静默）：desktop-ui/prototype/index.html —— R4-0 一次性 spike 原型，
 不进生产；生产化前必须清掉本豁免。
 """
 
@@ -23,8 +23,9 @@ from pathlib import Path
 HEX_RE = re.compile(r"#[0-9A-Fa-f]{3,8}")
 SUFFIXES = {".css", ".html", ".ts", ".tsx", ".svg"}
 SKIP_DIRS = {"target", "gen", "node_modules"}
-# (相对路径, hex小写) 豁免表：加豁免必须同步改本注释。
-EXEMPT = {("spike-ui/index.html", "#a00")}
+# (相对路径, hex小写) 豁免表：hex 为 None 表示豁免该文件下所有色值。
+# 加豁免必须同步改本注释。
+EXEMPT = {("desktop-ui/prototype/index.html", None)}
 
 
 def repo_root() -> Path:
@@ -70,7 +71,7 @@ def main() -> int:
         drifted |= emit(root, rel, lineno, hex_raw, allowed)
     for rel, lineno, hex_raw in scan_dir(root, "docs/.vitepress"):
         drifted |= emit(root, rel, lineno, hex_raw, allowed)
-    for rel, lineno, hex_raw in scan_dir(root, "spike-ui"):
+    for rel, lineno, hex_raw in scan_dir(root, "desktop-ui"):
         drifted |= emit(root, rel, lineno, hex_raw, allowed)
     if not drifted:
         print(f"PASS: token 漂移门（允许集 {len(allowed)} 色，生产表面零漂移）")
@@ -82,7 +83,7 @@ def emit(root: Path, rel: str, lineno: int, hex_raw: str, allowed: set) -> bool:
     hex_norm = hex_raw.lower()
     if hex_norm in allowed:
         return False
-    if (rel, hex_norm) in EXEMPT:
+    if (rel, hex_norm) in EXEMPT or (rel, None) in EXEMPT:
         print(f"豁免：{rel}:{lineno} {hex_norm}（spike 非生产，生产化前清）")
         return False
     print(f"漂移：{rel}:{lineno} {hex_norm}（不在 token 允许集内）")

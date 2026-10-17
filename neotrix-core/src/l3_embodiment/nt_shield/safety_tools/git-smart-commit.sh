@@ -86,7 +86,7 @@ for file in $CHANGED_FILES; do
     neotrix-core/src/neotrix/l2_world_impl/*)                SCOPE="nt-world" ;;
     neotrix-core/src/neotrix/l8_autonomic_impl/*)            SCOPE="nt-mind" ;;
     neotrix-core/src/cli/*)               SCOPE="cli" ;;
-    src-tauri/*)                          SCOPE="desktop" ;;
+    desktop-ui/*)                         SCOPE="desktop" ;;
     web/*|src/*.tsx|src/*.ts)             SCOPE="frontend" ;;
     docs/*)                               SCOPE="docs" ;;
     scripts/*)                            SCOPE="scripts" ;;
