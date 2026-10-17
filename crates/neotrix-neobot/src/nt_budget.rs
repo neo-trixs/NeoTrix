@@ -277,9 +277,9 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
+            trade_api_url: String::new(),
             ui_mode: crate::nt_config::UIMode::default(),
         };
-        let convo = s
         let convo = s
             .create_conversation("group", "budget-gate", &[])
             .expect("convo");
@@ -339,9 +339,9 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
+            trade_api_url: String::new(),
             ui_mode: crate::nt_config::UIMode::default(),
         };
-        let convo = s
         let convo = s
             .create_conversation("group", "fail-closed", &[])
             .expect("convo");

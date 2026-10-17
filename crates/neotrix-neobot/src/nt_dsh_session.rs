@@ -581,7 +581,7 @@ mod tests {
             spliced.iter().map(|m| m.text.as_str()).collect::<Vec<_>>()
         );
         assert_eq!(spliced[0].role, "user");
-        assert_eq!(spliced[0].msg_id, "");
+        assert!(!spliced[0].msg_id.is_empty(), "msg_id 应非空：{:?}", spliced[0].msg_id);
         assert!(spliced[0].text.contains("approval policy changed"));
 
         // 命令配对：3 对（cmd-1/2/3 均成对），无孤儿

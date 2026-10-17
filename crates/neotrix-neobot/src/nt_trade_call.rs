@@ -20,7 +20,7 @@ use crate::NeobotConfig;
 pub(crate) const TRADE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// 解析后端基址：配置优先，环境变量兜底；都没有 ⇒ 诚实失败。
-fn trade_base(config: &NeobotConfig) -> Result<String, NtBotError> {
+pub fn trade_base(config: &NeobotConfig) -> Result<String, NtBotError> {
     let from_cfg = config.trade_api_url.trim();
     let base = if !from_cfg.is_empty() {
         from_cfg.to_owned()
@@ -39,7 +39,7 @@ fn trade_base(config: &NeobotConfig) -> Result<String, NtBotError> {
 }
 
 /// 执行 `trade_call`：`{method, path, body?}` → core → 原样回体。
-pub(crate) fn execute_trade_call(
+pub fn execute_trade_call(
     config: &NeobotConfig,
     call: &ToolCall,
 ) -> Result<ToolResult, NtBotError> {

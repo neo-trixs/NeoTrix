@@ -1356,7 +1356,7 @@ mod tests {
             extra_deny: Vec::new(),
             ui_mode: crate::nt_config::UIMode::default(),
             write_budget: crate::nt_config::default_write_budget(),
-            ui_mode: crate::nt_config::UIMode::default(),
+            trade_api_url: String::new(),
         }
     }
 

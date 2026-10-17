@@ -28,11 +28,14 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use ureq;
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
     NeobotStore, NtBotError, OpencodeEngine, PolicyMode, Provider, fire_routine, load_config,
     open_store, run_local_turn_as, run_local_turn_stream_as, sweep_routines,
 };
+use neotrix_neobot::nt_trade_call::{execute_trade_call, trade_base};
+use neotrix_neobot::nt_types::{ToolCall, ToolResult};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -3123,6 +3126,73 @@ fn evolve_status_text(
     Ok(out)
 }
 
+/// `neobot evolve proposals` — 列出待执行的进化建议（按评分降序）。
+fn cmd_evolve_proposals(min_score: f64, limit: usize) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let base = neotrix_neobot::nt_trade_call::trade_base(&cfg)?;
+
+    let client = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .build();
+
+    let resp = client
+        .get(&format!("{base}/v1/trade/evolution/proposals?min_score={min_score}&limit={limit}"))
+        .call()
+        .map_err(|e| NtBotError::Io(format!("trade proposal request: {e}")))?
+        .into_string()
+        .map_err(|e| NtBotError::Io(format!("trade proposal read: {e}")))?;
+
+    println!("{resp}");
+    Ok(())
+}
+
+/// `neobot evolve execute <id>` — 执行指定的进化建议（需要依赖已完成）。
+fn cmd_evolve_execute(id: &str, success: bool, minutes: f64) -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let base = neotrix_neobot::nt_trade_call::trade_base(&cfg)?;
+
+    let client = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .build();
+
+    let body = serde_json::json!({
+        "id": id,
+        "success": success,
+        "minutes": minutes,
+    });
+
+    let resp = client
+        .post(&format!("{base}/v1/trade/evolution/execute"))
+        .send_json(body)
+        .map_err(|e| NtBotError::Io(format!("trade execute request: {e}")))?
+        .into_string()
+        .map_err(|e| NtBotError::Io(format!("trade execute read: {e}")))?;
+
+    println!("{resp}");
+    Ok(())
+}
+
+/// `neobot evolve feedback` — 查看反馈闭环摘要（成功率、平均影响、来源信誉度等）。
+fn cmd_evolve_feedback() -> Result<(), NtBotError> {
+    let cfg = load_config()?;
+    let base = neotrix_neobot::nt_trade_call::trade_base(&cfg)?;
+
+    let client = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .build();
+
+    let resp = client
+        .post(&format!("{base}/v1/trade/evolution/feedback"))
+        .send_json(serde_json::json!({}))
+        .map_err(|e| NtBotError::Io(format!("trade feedback request: {e}")))?
+        .into_string()
+        .map_err(|e| NtBotError::Io(format!("trade feedback read: {e}")))?;
+
+    println!("{resp}");
+    Ok(())
+}
+
+/// `neobot skill show <name>` — 显示技能详情（名称/路径/描述）。
 fn cmd_skill_show(name: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let (skills, _) = neotrix_neobot::nt_skills::scan_skills(&cfg.data_dir);
