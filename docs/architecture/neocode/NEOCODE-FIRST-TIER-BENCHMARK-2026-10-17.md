@@ -86,6 +86,14 @@
 - 现状：`plan_compact` 决策纯部已绿；bin `cmd_compact` 输出自述「执行器待设计：本命令只规划不改状态」。
 - 定题：谁折叠（会话宿主＝ntcode drive？）、checkpoint 落地、handoff note、失败回退、与 park/resume 的关系。
 - 验收：跨阈值自动折叠＋续跑无损（turn 保留策略测试）。量级 Tier3（设计先行）。
+- ✅ **落地记（2026-10-17 晚二，提交 `26528d0aa`；DESIGN `c0bafd461`）**——「执行器待设计」自述**已失效**（bin 已同步更新）：
+  - **执行点**：drive `run_rounds` 循环体尾（轮尾、用量记账后）；折叠对象＝**会话轮记录**（`transcript`）——本架构模型调用逐 subtask 组 prompt、无累积消息列表 ⇒ CC 式上下文压缩无对应物（DESIGN §T3-1/2）。
+  - **触发源**：fraction＝**轮预算占用率** `rounds_done/max_rounds`（口径诚实声明，非模型上下文占用；真实窗通路实测不存在——`with_context_window` 零生产消费，防发明默认窗）。
+  - **纯部**：`count_rounds`（连续同轮算一组）＋`fold_transcript`（切点＝第 to_remove+1 个轮组起始；checkpoint 单条 `[compacted] …` 替换式更新；只折轮行、`[system]` 等非轮行保留；越界全折轮行；无轮行 no-op 不注入假 checkpoint）；不编造被折内容（文本由规划层 `Turn::Compaction` 直出）。
+  - **默认开零行为变更**：`compact_keep=DEFAULT_KEEP_RECENT=10`——现有调用轮数 n∈{1,3,4,5}、smelter clamp(1,10) 恒不触发折叠。
+  - **不变量**：逻辑判据字段（resolved/extra/carry/rounds_done）零接触 ⇒ park/resume 无损（transcript 对逻辑只写不读；`record_outcome` 取尾 3 行不受折头影响）。
+  - **验证**：隔离树 `nt-verify-t3`（`--detach d164596d2`＋4 文件副本）全量 `--lib`＝**14038/0/41 ignored**（70.05s）；**提交态复验**（树 checkout `26528d0aa`，含漂移两提交）＝**14044/0/41 ignored**（71.29s）；rules＝**432/0**；`--bins` 编译过；探针（摘轮尾折叠调用）⇒ `test_compact_folds_old_rounds_past_threshold` **红**（checkpoint 实折 0 条 vs 期望 1 条）→ 逐字节还原，md5＝`f29b70ed…`＝基线。
+  - **不做清单**（如实）：NewPart/handoff note 执行器不建（自动路径 `at_stopping_point=false` 不产此分支；显式 /compact 触发点＝v2 `dispatch_slash` 未接——随 T2 会话宿主一并）；失败回退不建（纯内存无 I/O，DESIGN §T3-6）；bin `cmd_compact` 仍只规划（CLI 无会话句柄，自述已同步）。
 
 **T4 agent 运行时**（Tab 切／`@` 唤／steps 计）
 - 对标：OpenCode agents 全页（Tab 切主、`@` 唤子、steps 上限、deny 即移出 Task 描述）。

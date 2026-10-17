@@ -211,3 +211,24 @@
   - [x] 文档/代码分提交（代码 `9548eba3d`；文档为本段提交）
   - [x] 未抬分：七维评分不动，重估交下一轮独立审计
   - [x] 验证树 `nt-verify-t8` 已收（gate 双闸：clean ✓＋已含于分支 ✓；定点 `git worktree remove`，未全局 `--force`——他窗 `meta-verify-1017` 脏(22 处) 门判「在用」已跳过）
+
+### 追加段 7（2026-10-17 晚二 · T3 会话折叠执行器落地）
+
+- **代码**（提交 `26528d0aa`，4 文件，+381/−7）：
+  - `crates/nt-neocode-rules/src/nt_neocode_compact.rs`：应用纯部 `count_rounds`/`fold_transcript`（切点＝第 to_remove+1 个轮组起始、checkpoint 单条替换式、非轮行保留；+6 测试）；
+  - `crates/nt-neocode-rules/src/lib.rs`：导出两函数；
+  - `neotrix-core/src/l5_cognition/nt_crystal_core/nt_crystal_dialogue.rs`：drive 集成——import／`NtInnerLoop.compact_keep`（默认 `DEFAULT_KEEP_RECENT`）＋`with_compact_keep`（`.max(1)`）／`run_rounds` 轮尾折叠块（fraction=轮预算占用率过 `DEFAULT_AUTO_THRESHOLD`；`to_remove=count_rounds−keep_count`；`Turn::Compaction` 文本直出、他形 fail-closed）／+3 测试（跨阈值折叠／阈下零变更／折叠+park→resume 与不折叠对照等价）；
+  - `neotrix-core/src/bin/nt_neocode.rs`：`cmd_compact` 自述三处更新（子命令 doc＋NewPart/Compact 两分支 println；「执行器待设计 U5」→「已在 drive 内落地 T3」）。
+- **设计对齐**：`DESIGN-NEOCODE-T3-COMPACT-2026-10-17.md`（`c0bafd461`）§T3-5 契约逐条落点；§T3-7 不做清单（NewPart defer／无回滚／bin 只规划）如实执行。
+- **验证**（干净检出隔离树 `nt-verify-t3`）：
+  - ① `--detach d164596d2`＋4 文件副本：全量 `--lib`＝**14038/0/41 ignored**（70.05s）；rules＝**432/0**；`--bins` 编译过；
+  - ② **提交态复验**（树 checkout `26528d0aa`，clean ✓）：**14044/0/41 ignored**（71.29s）——提交时上游漂移两步（trade RFQ `20e90546a`＋闸脚本 `042e37d34`，+6 测试即其带入）；已核漂移文件（`nt_act_trade/*`、`check_tool_entrypoints.py`）与本次 4 文件零交集，仍按 T8 先例补跑；
+  - ③ 探针：摘 `run_rounds` 轮尾 `fold_transcript` 调用 ⇒ `test_compact_folds_old_rounds_past_threshold` **红**（`left: 0, right: 1`，实录完整未折）→ 逐字节还原，md5＝`f29b70ed…`＝基线；主树探针零残留（rg 复核）。
+- **锁审计**：改 `.rs` ⇒ 重跑 `nt_lock_audit.py`＝0 可疑（未沿用旧值）。
+- **归属**：`show --stat` 仅本 4 文件；`-S` 引串取文件真实原文（`fold_transcript`／`compact_keep`／`drive 内自动折叠已落地 T3`）三查均唯一指向 `26528d0aa`；`--only` 提交前后均核 4 文件仅本窗改动（他窗 WIP 未扫入）。
+- **踩坑记录（方法论）**：提交态复验首跑 `git checkout --detach` 因树内 4 个本地修改**静默未切换**（「Please commit your changes... Aborting」，命令链仍在旧态继续跑——Result 看似复验实为**同内容重跑**）⇒ 「复验」前必须先 `git checkout -- <文件>` 清树，且核 `rev-parse HEAD`＋`status --porcelain` 双判据，缺一即假复验。
+- **收工自查（本段）**：
+  - [x] 探针红后立即还原＋md5 核对，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核 4 文件仅本窗改动
+  - [x] 文档/代码分提交（代码 `26528d0aa`；文档为本段提交）
+  - [x] 验证树 `nt-verify-t3` 收（gate 双闸：clean ✓＋已含于分支 ✓；定点 `git worktree remove`）
