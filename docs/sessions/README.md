@@ -240,6 +240,7 @@
 | `handoff-2026-10-17-context-budget.md` | Handoff — 动态上下文预算 + 多模型域路由（2026-10-17） | 2026-10-17 | 2K |
 | `handoff-2026-10-17-cross-node-evolution.md` | Handoff — 跨节点统一进化层实施（2026-10-17） | 2026-10-17 | 4K |
 | `handoff-2026-10-17-crystal-first.md` | Handoff — 晶核先试，减少第三方 LLM 非必要调用（2026-10-17） | 2026-10-17 | 2K |
+| `handoff-2026-10-17-docs-fusion-fallout.md` | Handoff — docs fusion fallout 收口（2026-10-17） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-memory-jev.md` | Handoff — 记忆检索升级 + jev 路由优化（2026-10-17） | 2026-10-17 | 2K |
 | `handoff-2026-10-17-trade-web-evolution-cli.md` | Handoff — 贸易侧收口 + 进化 CLI 接线提交（2026-10-17） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-unified-evolution.md` | Handoff — 跨节点统一进化建议系统（l6_meta/nt_core_self 单源整合） | 2026-10-17 | 6K |
