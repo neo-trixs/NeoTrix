@@ -276,3 +276,23 @@
   - [x] 未抬分：七维评分数字不动（§2 仅把 T5 从「仍存缺口」移入 ✅ 标注）；重估交下一轮独立审计
   - [x] 验证树 `nt-verify-t5` 收（双闸＋定点 `git worktree remove`）；顺手替 **T2 遗留树** `nt-verify-t2` 一并收掉（双闸：clean ✓＋已含于分支 ✓）⇒ gate 报 `worktree=0`
 - **下一步**：T6 观测线三件（CLI vs 面板**先裁**）；T4（agent 运行时）／T7（MCP 挂载裁决）／T9／T10（他窗协调）仍开。
+
+### 追加段 10（2026-10-18 · T6 观测线三件接生产）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T6-TRACE-2026-10-18.md`（提交 `b150b706c`）——§T6-1 侦察四事实（① 数据源三候选＝wire 转录／neobot runs／外族 JSONL，**键差在「有没有真时戳」**；② 三纯部零消费无截断核证（`rg -c`）；③ wire `replay` 静默丢坏行＋`record` 无大小门；④ ⛔ `duration_ms` 生产端两处硬编码 0＝**未测占位**——模块自述「硬填 0 会让 `>10s` 谓词撒谎」）；§T6-2 裁决（产物＝**CLI**（面板宿主 v2 TUI 无会话文件意识）；数据源＝**wire 转录**；retention 接 wire `record`/`replay` 两路径）；§T6-3 映射表全量写死；§T6-6 defer（`filter_lines`/`retain_tail` 宿主形状不符**不硬套**；附件线外存储；`nt_run_trace` 消费＝跨子系统独立任务）。
+- **代码**（提交 `8883d75d3`，两文件 +723/−21）：
+  - `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/wire.rs`：`sessions_dir()` 公开（单一路径公式，CLI 共用）；`replay()` 留存跳过（`should_skip_line`：脏行/≥1MiB 遗留行跳过＋计数＋`log::warn`，替旧静默 `.ok()`）；`record()` 拒写 ≥1MiB 新事件（`accept_record`；内存 `events` 仍持有＝**有意不对称**，告警明示）；`events_to_rows()`（纯函数 1:1 保序：秒→ms、无时戳行继承前序、turn=用户消息开轮、`0→None` 耗时、`!success`/`system:*error*`⇒failed）；3 新测试；
+  - `neotrix-core/src/bin/nt_neocode.rs`：`Commands::Trace{id,query,sort,wallclock,idle_ms}`＋`cmd_trace`（`dir` 注入可测）＋`trace_report`（时间线／`--sort` 热点视图／失败点页脚＋命中标记）＋`sessions_report`＋`trace_id_ok`（字符集门防穿越）＋`event_detail`；6 新测试。
+- **验证**（干净检出隔离树 `nt-verify-t6`）：
+  - ① `--detach c36866179`＋两文件副本（md5：`186e0c1f…`/`a0b7369e…`）：全量 `--lib`＝**14072/0/41**（71.47s；含新增 3，基线 14069）；bin `neocode`＝**69/0**（含新增 6，基线 63）；
+  - ② **真机冒烟**：`trace` 列 30 会话；`trace test-agent` 3994 行/1996 轮、失败点 `行 2287, 2290, 2297, 2299`；`--sort count` 抓到 `[error] system:provider_error`×2／`[tool] shell`×2；`trace nope-xyz`→rc 1（显路径）；`--query 裸词`→rc 2；
+  - ③ **探针 P1–P4**（DESIGN §T6-7）：P1 映射 `!success`→`false` ⇒ `t6_events_to_rows…` 红；P2 摘 `should_skip_line` 分支 ⇒ `t6_replay_skips…` 红；P3 `accept_record` 门→`if false` ⇒ `t6_record_rejects…` 红；P4 摘失败页脚 ⇒ `t6_trace_report_timeline…` 红——逐一 `cp` 还原（md5 复核）→ 复绿（lib 5/5、bin 6/6）。
+- **锁审计**：改 `.rs` ⇒ 重跑 `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
+- **归属**：`show --stat 8883d75d3` 仅 2 文件；`-S "fn events_to_rows"`／`-S "fn cmd_trace"` 唯一指向 `8883d75d3`；提交 blob md5 与隔离树基线一致。
+- **收工自查（本段）**：
+  - [x] 探针 4 个全部「真会失败」验证（红）后还原＋md5 核对，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核 2 文件 diff（hunk 逐条对账仅 T6 内容）
+  - [x] 文档/代码分提交（设计 `b150b706c`／代码 `8883d75d3`；本段文档为第三提交）
+  - [x] 未抬分：D5 行仅加 `T6 ✅`（`8883d75d3`）标注＋§3 时效注增量（§2/§3 快照未动）
+  - [x] 验证树 `nt-verify-t6` 收（双闸：clean ✓＋已含于分支 ✓ ⇒ `git worktree remove`）⇒ gate 报 `worktree=0`
+- **下一步**：T4（agent 运行时，Tab 键位冲突裁决进 DESIGN）／T7（MCP 挂载裁决，走依赖裁决路径）／T9（布局四件，建议与 T4 同窗）／T10（`check-layout.sh` 注记避他窗 WIP）。

@@ -28,7 +28,7 @@
 | D2 | 会话与长任务 | 3 | **3.5** | 崩溃终态行（`0ed31f130`） | 持久 transcript 跨 abort（仍开）；压缩执行器 T3 ✅（`26528d0aa`） |
 | D3 | 输入与编辑 | 3 | 3 | keymap 已入 v1＋ntcode 配置应用（v2 未接） | 证据门进真环（触发器未到）；v2 死字段（**T8**） |
 | D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗（既定 defer） |
-| D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产（**T6**） |
+| D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产 **T6 ✅**（`8883d75d3`） |
 | D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
 | D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents 运行时（**T4**）；rewind **T2 ✅**（`8fb84654e`）；skill **T5 ✅**（`aa0727e15`） |
 
@@ -52,7 +52,7 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
-**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。
 
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
 
@@ -121,6 +121,13 @@
 
 **T6 观测线三件接生产**（`trajectory`＋`trace_query`＋`retention`）
 - 对标：长会话可观测（时间线／失败跳转／转录清理）。产物：`neocode trace` CLI 或 TUI 面板（二选一先裁）。量级 Tier2。
+- ✅ **落地记（2026-10-18，代码 `8883d75d3`；DESIGN `b150b706c`）**——「CLI vs 面板」裁 **CLI**（面板宿主须有会话文件意识，v2 TUI 无；改判条件在 DESIGN §T6-2）：
+  - **数据源裁决**（三候选实测）：**wire 转录**（`<data_dir>/neocodex/sessions/*.jsonl`；消息真时戳（秒）＋`ToolCall.success` 真标志；desktop app 生产写入、`resume_session()` 生产读回）＞ neobot runs 表（`nt_run_trace` 零消费且 **`steps` 无逐步时戳**——接它＝编造时间）＞ 外族 JSONL（`Turn` 无时戳字段）⇒ 选 wire（`>10s`／墙钟／热点时间档**只有它有不撒谎的数据**）。
+  - **映射**（`wire.rs::events_to_rows` 纯函数，1:1 保序）：`t_ms`＝自身时戳秒→ms、无时戳行（ToolCall/GoalUpdate/ModeChange）继承前序（运行时钟，不插值）；`turn`＝用户消息开轮；⛔ **`duration_ms`：生产端两处硬编码 0＝未测占位 ⇒ `0→None`**（模块自述「硬填 0 会让 `>10s` 谓词撒谎」；真实测量接入后 `>0→Some` 自动生效）；`failed`＝`!success` 或 `system:*error*`（`provider_error` 真命中）；`tokens` 恒 `None`（wire 无此数据，`tok>` 永不命中＝诚实）。
+  - **retention 接线（读/写两路径成对）**：`replay` 脏行/≥1MiB 遗留行**跳过＋计数告警**（替旧静默 `.ok()`——「没看见」与「有意略过」不再混同）；`record` ≥1MiB 新事件**拒落盘**（上游 zero「new records rejected」）⇒ 本文件此后永不含超大行。`filter_lines`/`retain_tail`(N=1000) **defer**（近邻＝`nt_memory::push_revision` 的 N=20 手写裁剪，硬套＝改语义；改判条件见 DESIGN §T6-6）。
+  - **CLI（真机实测）**：`trace` 列 30 会话；`trace <id>` 时间线（真机 3994 行／1996 轮）；`--query` 命中标 `»`＋计数（错→exit 2）；`--sort` 热点（真机抓到 `[error] system:provider_error`×2）；失败点页脚（真机 `失败点 4 处：行 2287, 2290, 2297, 2299`）；id 字符集门防路径穿越；无此会话（exit 1）与「存在但无事件」两种处境分报。
+  - **验证**：隔离树 `nt-verify-t6`（`--detach c36866179`＋2 文件副本）全量 `--lib`＝**14072/0/41**（含新增 3；基线 14069）、bin `neocode`＝**69/0**（含新增 6；基线 63）；探针 P1–P4（摘 failed 映射／摘 replay 跳过／摘 record 拒写／摘失败页脚）全红→逐字节还原绿（md5 `186e0c1f…`/`a0b7369e…`）；`-S`（`fn events_to_rows`/`fn cmd_trace`）唯一指向 `8883d75d3`。
+  - **不做清单**（如实）：`nt_run_trace`（neobot 轨迹读口）消费＝跨子系统独立任务；TUI 面板 defer；附件（≥1MiB）线外存储 defer（改判条件在 DESIGN §T6-6）。
 
 **T7 MCP/ACP 挂载裁决**（设计先行）
 - 现状：neotrix 已有基建——`nt_mcp_bridge`（mcp.json 热插拔＋`McpStdioSession` 真握手＋默认 deny）与 `nt_acp`（ACP 最小闭环），均只挂 neobot 侧；neocode/ntcode 工具面未挂。
