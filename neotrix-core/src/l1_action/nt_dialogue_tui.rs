@@ -1130,6 +1130,12 @@ pub struct NtTuiHuman {
     keymap: Keymap,
 }
 
+/// B-1：Ask 浮层核心判定（纯函数，可测试）。
+/// `y`/`yes`（大小写不敏感，前后空白容忍）→ true（批准一次）；其余一切 → false（默认拒绝，fail-closed）。
+fn ask_float_decide(input: &str) -> bool {
+    nt_neocode_rules::decide_ask_answer(input)
+}
+
 impl NtTuiHuman {
     pub fn new(pool_line: impl Into<String>) -> Self {
         Self {
@@ -1181,7 +1187,7 @@ impl NtTuiHuman {
             return false;
         }
         println!();
-        println!("══ Ask 浮层 · 执行审批 ════════════════════════════════════════════════════");
+        println!("══ Ask 浮层 · 执行审批 ══════════════════════════════════════════════════════");
         println!("需求单：{}", demand.id);
         println!("类型：{}", demand.kind.label());
         println!("内容：{}", demand.text);
@@ -2181,6 +2187,28 @@ mod tests {
             approved: false,
         }]);
         assert!(!human.live_approved().contains("k-2"));
+    }
+
+    // ── B-1：Ask 浮层核心判定 ──────────────────────────────────────────
+
+    #[test]
+    fn ask_float_decide_yes_means_approve() {
+        // ★ B-1 接线证明：y/yes 各种形式均放行（删 decide_ask_answer 调用即红）。
+        assert!(ask_float_decide("y"), "小写 y 应批准");
+        assert!(ask_float_decide("Y"), "大写 Y 应批准");
+        assert!(ask_float_decide("yes"), "小写 yes 应批准");
+        assert!(ask_float_decide("Yes"), "大写 Yes 应批准");
+        assert!(ask_float_decide("  YES  "), "前后空白容忍应批准");
+    }
+
+    #[test]
+    fn ask_float_decide_non_yes_means_reject() {
+        // ★ B-1 接线证明：非 yes 均拒绝（fail-closed）。
+        assert!(!ask_float_decide("n"), "n 应拒绝");
+        assert!(!ask_float_decide("no"), "no 应拒绝");
+        assert!(!ask_float_decide(""), "空行应拒绝");
+        assert!(!ask_float_decide("maybe"), "maybe 应拒绝");
+        assert!(!ask_float_decide("1"), "数字应拒绝");
     }
 
     // ── P1-1a：检查点存取 ─────────────────────────────────────────────
