@@ -175,7 +175,6 @@ pub fn reversibility_of(tool: &ToolName) -> NeobotReversibility {
         //   标签，进而在超时策略里享受更宽的窗口）—— 与 `Unknown(_)` 同理：
         //   **认不出来就按不可逆**。
         ToolName::CapabilityInvoke
-        | ToolName::TradeCall
         | ToolName::Bash
         | ToolName::ComputerAct
         | ToolName::QwenSaveView => {
@@ -208,7 +207,7 @@ pub fn enforced_timeout_ms(tool: &ToolName) -> Option<f64> {
         // 能力本体若卡住，这轮对话就永久挂起 —— 而它是 `Irreversible`，
         // 卡住的同时用户等不到任何反馈。
         ToolName::CapabilityInvoke
-        | ToolName::TradeCall => Some(30_000.0),
+        => Some(30_000.0),
         // DSH 文件面 ⇒ 30s：本地直读重建后无握手/自愈，但仍保留上限
         // （坏 fs 挂载可无限阻塞读；超时是保险，不是 protocol 计时）。
         ToolName::DshFileRead | ToolName::DshFileWrite => Some(30_000.0),
@@ -3852,7 +3851,7 @@ mod tests {
         let _ = std::fs::create_dir_all(dir.join("workspace"));
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -3894,7 +3893,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -3959,7 +3958,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -4030,7 +4029,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -4703,7 +4702,7 @@ mod tests {
 
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -4759,7 +4758,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -4891,7 +4890,7 @@ mod tests {
         .expect("write");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -4981,7 +4980,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -5059,7 +5058,7 @@ mod tests {
         std::fs::write(workspace.join("shot.png"), &png).expect("write png");
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: workspace,
@@ -5199,7 +5198,7 @@ mod tests {
         .expect("write pdf");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: workspace,
@@ -5352,7 +5351,7 @@ mod tests {
         std::fs::write(attachments.join("shot.png"), &PNG_HEAD).expect("write png");
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -5513,7 +5512,7 @@ mod tests {
         std::fs::create_dir_all(&workspace).expect("mkdir workspace");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: workspace,
@@ -6616,7 +6615,7 @@ done
         std::fs::write(&script, QWEN_FAKE_SERVER).expect("write fake server");
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: workspace.clone(),
@@ -6762,7 +6761,7 @@ done
         assert!(st.status.success(), "ffmpeg fixture failed");
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: workspace,
@@ -7192,7 +7191,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -7343,7 +7342,7 @@ done
             std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
             let config = NeobotConfig {
                 dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
                 data_dir: dir.clone(),
                 workspace_dir: dir.join("workspace"),
@@ -7471,7 +7470,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -7600,7 +7599,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -7736,7 +7735,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -7859,7 +7858,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
@@ -7963,7 +7962,7 @@ done
         ) -> NeobotConfig {
             let c = NeobotConfig {
                 dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
                 data_dir: dir.to_owned(),
                 workspace_dir: dir.join("workspace"),
@@ -8124,7 +8123,7 @@ done
         std::fs::create_dir_all(dir.join("workspace")).expect("mkdir");
         let config = NeobotConfig {
             dsh_api_url: String::new(),
-            trade_api_url: String::new(),
+
 
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
