@@ -35,7 +35,9 @@
 - **只看本仓源码**。仓外 crate 若直接调 `run_local_turn_*`，本门看不见 ⇒
   对外契约靠 `run_local_turn_cancellable` 的文档注释（API 装载契约）。
 - **只认名字能静态解析的调用**。经函数指针 / trait 对象间接调用的路径无法追。
-  仓内当前无此形态；若将来出现，须在本文件登记豁免并写明理由。
+  方法跳（`self.foo()` 类）按**唯一方法名**建反向边（2026-10-17），同名不可
+  判定时不建边（宁漏不误）。仓内当前无函数指针 / trait 对象派发形态；若将来
+  出现，须在本文件登记豁免并写明理由。
 - **不做跨 crate 的完整调用图**：`neotrix-core` 与 `neotrix-neobot` 分开扫描，
   仅按函数名匹配。
 
@@ -43,6 +45,8 @@
 
 `--selftest` 在合成夹具上跑一遍：夹具里放一个**有跑轮、无装载**的入口，
 本门必须报红；再放一个有装载的，必须放行。⇒ 门不是恒绿装饰。
+2026-10-17 加**方法式调用链**夹具一对（有/无装载各一）：裸名夹具全绿也
+暴露不了方法跳盲区——修前该对夹具必红（变异证据），修后正负对照均判对。
 """
 
 from __future__ import annotations
@@ -100,9 +104,11 @@ CALL_RE = re.compile(
 # `nt_core_hcube/dream_consolidation.rs`（650 行）生产调用方为零，而活性门
 # 因为「方法一律跳过」判它 PASS —— **报 PASS 却结构上不可能失败**。
 #
-# ⛔ 本组**只喂活性门**（`Unit.method_calls`），不并入 `Unit.calls`：
-# `calls` 参与本文件的可达性传播（入口门），并进去等于给那个门加边、
-# 可能把它的 FAIL 悄悄变成 PASS。两条判据必须各自独立可审计。
+# ⛔ 本组**不并入 `Unit.calls`**：`calls` 参与可达性传播（入口门 edges）与下行
+# 装载证据（guarded()），并进去等于给那两个方向加边、可能把 FAIL 悄悄变成
+# PASS。方法跳的可见性改走**独立反向边**（analyse()「方法调用反向边」，只进
+# reverse；2026-10-17 实测：ACP 链全程点号调用 ⇒ 反向链断裂、装载点在位也
+# 判红）。两条判据（入口门 / 活性门）必须各自独立可审计。
 # 前置**只排数字**（排掉 `1.5` 这类浮点），不能排字母 —— 否则 `pool.reap()`
 # 的前置字符是 `l`，整条被吞，`reap`/`can_spawn`/`is_complete` 这些**确实有
 # 生产调用方**的方法会被误报成死的（2026-10-12 实测门自身缺陷，靠 --selftest 抓到）。
@@ -306,6 +312,36 @@ def analyse(units: list[Unit]) -> tuple[list[Unit], list[Unit]]:
             edges.setdefault(idx[u], set()).add(idx[target])
             reverse.setdefault(idx[target], set()).add(idx[u])
 
+    # ── 方法调用反向边（2026-10-17 修）──────────────────────────────────
+    # 背景（ACP 实测形态）：`cmd_acp →(裸) serve_stdio →(var.)→
+    # run_prompt_blocking →(self.)→ run_turn_inner` 全程点号调用；方法调用被
+    # CALL_RE 排除（见 METHOD_CALL_RE 注）⇒ 反向链在每个方法跳断裂、
+    # `run_turn_inner` 结构性判红，而上游装载点（`cmd_acp` 的
+    # `load_plugins_reporting_gaps`）其实在位。⇒ covered() 的上游攀爬需要方法边。
+    # 认可范围（保守，防假 PASS）：
+    #   ① 只进 reverse（作「上游装载证据」），不进 edges —— edges 喂可达性传播
+    #      与 guarded()（下行装载证据）；不并入的理由同 2026-10-12 注。
+    #   ② 名字解析必须无歧义（全树唯一，或同 crate 唯一）才建边 —— 同名误连会
+    #      把不相干调用方接成「装载过的上游」。
+    #   ③ 方法语法只命中方法定义（is_method）—— 自由函数同名不算数。
+    def resolve_method(u: Unit, mname: str) -> Unit | None:
+        cands = [c for c in defs.get(mname, []) if c.is_method]
+        if not cands:
+            return None
+        if len(cands) == 1:
+            return cands[0]
+        same_crate = [c for c in cands if c.crate == u.crate]
+        return same_crate[0] if len(same_crate) == 1 else None
+
+    for u in units:
+        for mname in u.method_calls:
+            if mname in GENERIC_NAMES or mname in CALL_NOISE:
+                continue
+            target = resolve_method(u, mname)
+            if target is None or target.name in GENERIC_NAMES:
+                continue
+            reverse.setdefault(idx[target], set()).add(idx[u])
+
     # 「可达 turn」**向下**传播到定点。必须是传播：否则新增一个「直调
     # on_inbound 却不装载」的入口会漏报（on_inbound 已被别的装载点覆盖着）。
     reach = {idx[u] for u in units if any(c in TURN_FNS for c in u.calls)}
@@ -409,6 +445,46 @@ fn dispatch_no_load() {
     run_local_turn_as();
 }
 """,
+    # 夹具 3：**方法式调用链** + 上游装载 → 必须放行（2026-10-17 加）。
+    # 形态固化自 ACP 实测链：cmd_acp →(裸) serve_stdio →(var.)→
+    # run_prompt_blocking →(self.)→ run_turn_inner。修前：方法调用不建反向边
+    # ⇒ 上游装载点不可见 ⇒ 误报（变异证据）。
+    "fixture_ok_method_chain.rs": """
+struct AgentOk;
+impl AgentOk {
+    fn turn_m(&self) {
+        run_local_turn_cancellable();
+    }
+    fn prompt_m(&self) {
+        self.turn_m();
+    }
+}
+fn serve_m(agent: &AgentOk) {
+    agent.prompt_m();
+}
+fn cmd_entry_method() {
+    load_plugins_reporting_gaps();
+    serve_m(&AgentOk);
+}
+""",
+    # 夹具 4：方法式调用链 + **无装载** → 必须报红（负对照：防方法边过宽）
+    "fixture_bad_method_chain.rs": """
+struct AgentNoLoadM;
+impl AgentNoLoadM {
+    fn turn_x(&self) {
+        run_local_turn_as();
+    }
+    fn prompt_x(&self) {
+        self.turn_x();
+    }
+}
+fn serve_x(agent: &AgentNoLoadM) {
+    agent.prompt_x();
+}
+fn cmd_entry_no_load_method() {
+    serve_x(&AgentNoLoadM);
+}
+""",
 }
 
 
@@ -425,6 +501,14 @@ def run_selftest() -> int:
         problems.append(f"有装载的链路被误报: {over} => 门过严")
     if "dispatch" not in ok_names:
         problems.append("合法链路未进放行集 => 门逻辑异常")
+    # 方法式链夹具（2026-10-17）：修前必红（盲区证明），修后正/负对照均判对
+    meth_over = sorted(bad_names & {"turn_m", "prompt_m", "serve_m", "cmd_entry_method"})
+    if meth_over:
+        problems.append(f"方法式链（有装载）被误报: {meth_over} => 方法跳反向边缺失")
+    if "turn_m" not in ok_names:
+        problems.append("方法式链（有装载）未进放行集 => 方法跳反向边缺失")
+    if "turn_x" not in bad_names:
+        problems.append("方法式链（无装载）未被报红 => 方法跳负对照失效")
     if problems:
         print("[entrypoints] SELFTEST FAIL —— 门不能可靠地区分「有装载/无装载」：")
         for p in problems:
