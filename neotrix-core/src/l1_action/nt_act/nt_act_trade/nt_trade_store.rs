@@ -22,6 +22,9 @@ use super::finance_compliance::{PaymentProof, PaymentStatus};
 use super::production_logistics::{
     ShipmentEvent, ShipmentRecord, ShipmentStatus, derive_shipment_status,
 };
+use super::nt_trade_purchase::{
+    PrDecision, PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
+};
 
 /// 客户列表过滤（网关 `GET /v1/trade/customers` 查询面直供）。
 #[derive(Debug, Clone, Default)]
@@ -82,7 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 3;
+pub const TRADE_SCHEMA_VERSION: i64 = 4;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -114,6 +117,22 @@ const TRADE_SCHEMA_V3: &str = "CREATE TABLE IF NOT EXISTS trade_payments (
 );
 CREATE INDEX IF NOT EXISTS idx_payments_contract ON trade_payments(contract_id);
 CREATE INDEX IF NOT EXISTS idx_payments_status ON trade_payments(status);";
+
+/// V4 增量：采购申请单台账（采购部流程 step8 提交 / step9 确认退回 / step10 合同；
+/// 状态列存 JSON 字符串（与 V2/V3 同律），审批级别由 `required_tier()` 推导不入库）。
+const TRADE_SCHEMA_V4: &str = "CREATE TABLE IF NOT EXISTS trade_purchase_requests (
+    id TEXT PRIMARY KEY,
+    pi_ref TEXT NOT NULL DEFAULT '',
+    supplier_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '\"Submitted\"',
+    total_amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    is_new_supplier INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    request_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_requests_status ON trade_purchase_requests(status);
+CREATE INDEX IF NOT EXISTS idx_purchase_requests_supplier ON trade_purchase_requests(supplier_id);";
 
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
@@ -153,6 +172,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v2: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V3)
                 .map_err(|e| format!("migrate trade db v3: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V4)
+                .map_err(|e| format!("migrate trade db v4: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -656,6 +677,126 @@ impl TradeStore {
         self.record_payment_entry(&proof)?;
         Ok(proof)
     }
+
+    // ============================================================
+    // 采购申请单（采购部流程 step8→step9→step10，V4 增量）
+    // ============================================================
+
+    /// 落申请单（按 `id` 幂等覆盖；step8 提交与后续决策共用此口）。
+    pub fn upsert_purchase_request(&mut self, pr: &PurchaseRequest) -> Result<(), String> {
+        let status = serde_json::to_string(&pr.status).map_err(|e| format!("status: {e}"))?;
+        let doc = serde_json::to_string(pr).map_err(|e| format!("purchase request: {e}"))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_purchase_requests
+                (id, pi_ref, supplier_id, status, total_amount,
+                 currency, is_new_supplier, updated_at, request_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET
+                pi_ref=excluded.pi_ref, supplier_id=excluded.supplier_id,
+                status=excluded.status, total_amount=excluded.total_amount,
+                currency=excluded.currency, is_new_supplier=excluded.is_new_supplier,
+                updated_at=excluded.updated_at, request_json=excluded.request_json",
+            params![
+                pr.id,
+                pr.pi_ref,
+                pr.supplier_id.as_deref().unwrap_or_default(),
+                status,
+                pr.total_amount,
+                pr.currency,
+                pr.is_new_supplier as i64,
+                pr.updated_at as i64,
+                doc,
+            ],
+        )
+        .map_err(|e| format!("upsert purchase request: {e}"))?;
+        Ok(())
+    }
+
+    /// 取单。
+    pub fn get_purchase_request(&mut self, id: &str) -> Result<Option<PurchaseRequest>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT request_json FROM trade_purchase_requests WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![id], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(doc) => {
+                let doc = doc.map_err(|e| format!("row: {e}"))?;
+                Ok(Some(
+                    serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?,
+                ))
+            }
+        }
+    }
+
+    /// 列单（`status` 可选过滤；按更新时间倒序）。
+    pub fn list_purchase_requests(
+        &mut self,
+        status: Option<PurchaseRequestStatus>,
+    ) -> Result<Vec<PurchaseRequest>, String> {
+        let want = status
+            .as_ref()
+            .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
+            .transpose()?;
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT request_json FROM trade_purchase_requests
+                 WHERE (?1 IS NULL OR status = ?1)
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![want], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// step9 决策（仅 `Submitted` 可决策；确认/退回留痕后落库）。
+    pub fn decide_purchase_request(
+        &mut self,
+        id: &str,
+        outcome: PrDecisionOutcome,
+        decided_by: &str,
+        note: Option<String>,
+    ) -> Result<PurchaseRequest, String> {
+        let mut pr = self
+            .get_purchase_request(id)
+            .map_err(|e| format!("get purchase request: {e}"))?
+            .ok_or_else(|| format!("purchase request {id} not found"))?;
+        if pr.status != PurchaseRequestStatus::Submitted {
+            return Err(format!(
+                "purchase request {id} cannot be decided in status {}",
+                pr.status.as_str()
+            ));
+        }
+        pr.status = match outcome {
+            PrDecisionOutcome::Confirmed => PurchaseRequestStatus::Confirmed,
+            PrDecisionOutcome::Rejected => PurchaseRequestStatus::Rejected,
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        pr.decisions.push(PrDecision {
+            outcome,
+            decided_by: decided_by.to_string(),
+            decided_at: now,
+            note,
+        });
+        pr.updated_at = now;
+        self.upsert_purchase_request(&pr)?;
+        Ok(pr)
+    }
 }
 
 /// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
@@ -768,5 +909,76 @@ mod tests {
         let got = store.get_customer(&profile.id).expect("get 客户").expect("客户存在");
         assert_eq!(got.id, profile.id);
         assert!(store.get_customer("NOPE").expect("无此客户").is_none());
+    }
+
+    #[test]
+    fn purchase_request_roundtrip_and_decision_gate() {
+        use super::super::nt_trade_purchase::{
+            PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        assert_eq!(
+            store.schema_version().expect("版本"),
+            TRADE_SCHEMA_VERSION,
+            "V4 迁移落账"
+        );
+        let now = 1_760_000_000u64;
+        let pr = PurchaseRequest {
+            id: "PR-001".into(),
+            pi_ref: "PI-2026-001".into(),
+            inquiry_id: Some("INQ-1".into()),
+            supplier_id: None,
+            is_new_supplier: false,
+            items: Vec::new(),
+            total_amount: 12_000.0,
+            currency: "CNY".into(),
+            status: PurchaseRequestStatus::Submitted,
+            decisions: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        store.upsert_purchase_request(&pr).expect("upsert 申请单");
+        let got = store
+            .get_purchase_request("PR-001")
+            .expect("get")
+            .expect("存在");
+        assert_eq!(got.pi_ref, "PI-2026-001");
+        assert_eq!(got.status, PurchaseRequestStatus::Submitted);
+
+        // step9：确认一次 → Confirmed；同一单再决策（非 Submitted）必拒。
+        let decided = store
+            .decide_purchase_request(
+                "PR-001",
+                PrDecisionOutcome::Confirmed,
+                "buyer-01",
+                Some("与 PI 一致".into()),
+            )
+            .expect("决策");
+        assert_eq!(decided.status, PurchaseRequestStatus::Confirmed);
+        assert_eq!(decided.decisions.len(), 1);
+        assert_eq!(decided.decisions[0].outcome, PrDecisionOutcome::Confirmed);
+        assert!(store
+            .decide_purchase_request("PR-001", PrDecisionOutcome::Rejected, "buyer-02", None)
+            .is_err());
+        // 状态过滤与全量列表。
+        assert_eq!(
+            store
+                .list_purchase_requests(Some(PurchaseRequestStatus::Confirmed))
+                .expect("list confirmed")
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .list_purchase_requests(Some(PurchaseRequestStatus::Submitted))
+                .expect("list submitted")
+                .len(),
+            0
+        );
+        assert_eq!(store.list_purchase_requests(None).expect("list all").len(), 1);
+        // 缺单决策必拒。
+        assert!(store
+            .decide_purchase_request("NOPE", PrDecisionOutcome::Confirmed, "x", None)
+            .is_err());
     }
 }

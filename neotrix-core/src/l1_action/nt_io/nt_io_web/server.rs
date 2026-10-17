@@ -100,6 +100,17 @@ paths:
   /v1/trade/evolution/feedback:
     post:
       summary: Submit execution feedback, update scoring weights
+  /v1/trade/purchase-requests:
+    get:
+      summary: List purchase requests (step9 queue, status optional filter)
+    post:
+      summary: Submit purchase request (step8, PI-consistent)
+  /v1/trade/purchase-requests/{id}:
+    get:
+      summary: Get purchase request (decisions + derived approval tier)
+  /v1/trade/purchase-requests/{id}/decide:
+    post:
+      summary: Confirm/reject purchase request (step9, Submitted only)
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -345,6 +356,23 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/evolution/feedback",
             post(api::trade_evolution_feedback),
+        )
+        // 采购部流程：申请单（step8 提交 → step9 确认/退回；V4 台账）
+        .route(
+            "/v1/trade/purchase-requests",
+            get(api::trade_list_purchase_requests),
+        )
+        .route(
+            "/v1/trade/purchase-requests",
+            post(api::trade_create_purchase_request),
+        )
+        .route(
+            "/v1/trade/purchase-requests/{id}",
+            get(api::trade_get_purchase_request),
+        )
+        .route(
+            "/v1/trade/purchase-requests/{id}/decide",
+            post(api::trade_decide_purchase_request),
         )
         // Frontend + fallback
         .route("/", get(handle_frontend))
@@ -607,6 +635,9 @@ mod tests {
             "/v1/trade/evolution/proposals",
             "/v1/trade/evolution/execute",
             "/v1/trade/evolution/feedback",
+            "/v1/trade/purchase-requests",
+            "/v1/trade/purchase-requests/{id}",
+            "/v1/trade/purchase-requests/{id}/decide",
         ] {
             assert!(
                 OPENAPI_YAML.contains(path),

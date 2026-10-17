@@ -3313,3 +3313,286 @@ pub async fn trade_evolution_feedback(
     }))
     .into_response()
 }
+
+/// 采购申请单 JSON 面（status 用稳定字符串；required_tier 为服务端推导，不信客户端）。
+fn purchase_request_to_json(
+    pr: &crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::PurchaseRequest,
+) -> serde_json::Value {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::ApprovalTier;
+    serde_json::json!({
+        "id": pr.id,
+        "pi_ref": pr.pi_ref,
+        "inquiry_id": pr.inquiry_id,
+        "supplier_id": pr.supplier_id,
+        "is_new_supplier": pr.is_new_supplier,
+        "items": pr.items.iter().map(|it| serde_json::json!({
+            "name": it.name,
+            "spec": it.spec,
+            "quantity": it.quantity,
+            "unit": it.unit,
+        })).collect::<Vec<_>>(),
+        "total_amount": pr.total_amount,
+        "currency": pr.currency,
+        "status": pr.status.as_str(),
+        "required_tier": match pr.required_tier() {
+            ApprovalTier::ProcurementManager => "ProcurementManager",
+            ApprovalTier::GeneralManager => "GeneralManager",
+        },
+        "decisions": pr.decisions.iter().map(|d| serde_json::json!({
+            "outcome": d.outcome.as_str(),
+            "decided_by": d.decided_by,
+            "decided_at": d.decided_at,
+            "note": d.note,
+        })).collect::<Vec<_>>(),
+        "created_at": pr.created_at,
+        "updated_at": pr.updated_at,
+    })
+}
+
+/// POST /v1/trade/purchase-requests — 提交采购申请单（流程 step8：当日 12:00 前给采购；
+/// 内容必须与 PI 保持一致 ⇒ `pi_ref` 必填）。
+pub async fn trade_create_purchase_request(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::{
+        PurchaseRequest, PurchaseRequestItem, PurchaseRequestStatus,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let pi_ref = body
+        .get("pi_ref")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if pi_ref.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "pi_ref required (step8: 《采购申请单》内容必须与 PI 保持一致)"
+            })),
+        )
+            .into_response();
+    }
+    let items: Vec<PurchaseRequestItem> = body
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|it| PurchaseRequestItem {
+                    name: it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    spec: it.get("spec").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    quantity: it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    unit: it.get("unit").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let pr = PurchaseRequest {
+        id: format!(
+            "PR-{}",
+            body.get("id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        ),
+        pi_ref,
+        inquiry_id: body.get("inquiry_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        supplier_id: body.get("supplier_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        is_new_supplier: body
+            .get("is_new_supplier")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        items,
+        total_amount: body.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        currency: body
+            .get("currency")
+            .and_then(|v| v.as_str())
+            .unwrap_or("CNY")
+            .to_string(),
+        status: PurchaseRequestStatus::Submitted,
+        decisions: Vec::new(),
+        created_at: now,
+        updated_at: now,
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_purchase_request(&pr) {
+        Ok(()) => Json(purchase_request_to_json(&pr)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/purchase-requests — 列申请单（`?status=` 可选过滤；step9 待办队列）。
+pub async fn trade_list_purchase_requests(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::PurchaseRequestStatus;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = match params.get("status") {
+        None => None,
+        Some(s) => match PurchaseRequestStatus::parse(s) {
+            Ok(st) => Some(st),
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response()
+            }
+        },
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_purchase_requests(status) {
+        Ok(items) => {
+            let docs: Vec<serde_json::Value> = items.iter().map(purchase_request_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/purchase-requests/{id} — 取单（含决策史与推导审批级别）。
+pub async fn trade_get_purchase_request(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_purchase_request(&id) {
+        Ok(Some(pr)) => Json(purchase_request_to_json(&pr)).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("purchase request {id} not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-requests/{id}/decide — step9 确认/退回（仅 Submitted 可决策；
+/// 审批级别由 `required_tier` 提示，实际审批人等级由 UI/流程把关）。
+pub async fn trade_decide_purchase_request(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::PrDecisionOutcome;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let outcome = match PrDecisionOutcome::parse(
+        body.get("outcome").and_then(|v| v.as_str()).unwrap_or(""),
+    ) {
+        Ok(o) => o,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let decided_by = body
+        .get("decided_by")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let note = body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.decide_purchase_request(&id, outcome, &decided_by, note) {
+        Ok(pr) => Json(purchase_request_to_json(&pr)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
