@@ -140,6 +140,91 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - rakazo 的 `GlassSurface`（Liquid Glass）在 Web 端无对应实现，用 fallback fill 替代
 - rakazo 的 `ThreadComposer` 有 mention/slash 命令系统，neobot 当前未实现（产品需求触发时再熔炼）
 
+## neobot 1:1 对标 rakazo（同会话续段，2026-10-17 深夜 → 10-18 凌晨）
+
+### 对标方法与取证（判据：对标物 = 运行中的演示，不是它的内部 app）
+- 对标物 = **rakazo.com 首页产品演示**（`apps/www/src/components/ProductDemo.tsx` + `demo.ts`）。确认法：用户截图里的字符串（Chief of Staff / Inbox Manager / Sales Outbound / Morning sweep / Reply Zero）与 `demo.ts` 逐字对上。
+- 两套真源冲突处的裁决（**用户气泡**）：app 内 `ChatShot` fixture 是深色 `bg-chat-user`（#22242b），www 演示与用户截图是**奶油 #f1f1ef + 墨字 #1a1a1a** ⇒ 依演示/截图（与「对标物 = 演示」一致）。
+- 源码深度解析（非关键词猜）：浅克隆 `/tmp/rakazo-src`（Apache-2.0，走 `raw.githubusercontent.com` 核实），`pnpm install` 需覆盖仓库 `engine-strict`（要求 node `^22.22.2 || ^24 || >=26`，本机 25.9.0）⇒ `--config.engine-strict=false`；随后**两套 dev server 同时起**：www Astro `:4321`（对标页）、web Vite `:5173`（真组件交叉核对）。
+- 零依赖 CDP 抓取器 `/tmp/cdp-grab.mjs`（Node 25 内建 WebSocket；`--wait/--w/--h/--scale/--eval/--evals`、`window.__cdpClip` 裁剪）+ 逐元素样式探针 ⇒ 演示页 **185 条 `product-demo` 规则**全量 dump、全部 keyframes、全部 `data-shape-family`/`data-eye-pattern` 动画规则。
+- 有机头像 = 逐值移植 `packages/core/src/avatar-shape.ts`（10 模板含 3 个参数化 circle-wave + square-root 超椭圆；seed 相位 xScale/yScale/shear；1–2 遍平滑；cubic-bezier 闭合路径）+ `packages/ui-web/src/styles.css` 的 morph/眼动关键帧（双眼 rect `x=-14/7 y=-12 w7 h24 rx3.5`、填色=主题背景、整体 `rotate((seed%9)-4)`）。
+
+### 设计语言落地（逐值，非估看）
+| 维度 | 演示原值 | neobot |
+|---|---|---|
+| 三栏 | `296px minmax(0,1fr) 340px` | 同（1180/1000/760 三档） |
+| 令牌 | panel `#0b0b0c` / line `#1b1b1d` / line-2 `#232326` / copy `#dfdfe2` / muted `#85858a` / cream `#f1f1ef` | 同值 |
+| 气泡 | radius 18 / padding 11 16 / 15px / `max-width min(78%,520px)` | 同 |
+| 卡片 | radius 18 / padding 14 18 | 同 |
+| composer | 胶囊 radius 999 底 `#131315` + 32px 奶油发送 | 同 |
+| 搜索 | radius 10 / 底 `#171719` / padding 8 11 / 13.5px | 同 |
+| 头像行 | gap 11 / radius 11 / padding 10 / 头像 38 | 同 |
+| 右栏 | 底 `#0a0a0b` / 左边框 `#141416` / padding 17 20 | 同 |
+| 接管层 | 底 `#050506` / 条边框 `#171719` / 桌面宽度 `min(100cqw,158cqh)` | 同 |
+| 字体 | Geist Variable（SIL OFL 1.1） | 同（woff2 两片 + latin-ext unicode-range + OFL 文本进仓） |
+| 打字指示 | WorkingIndicator 三点脉冲 1100ms（延迟 0/367/734ms） | 同（**不采用**演示的“文字气泡”假态） |
+
+- 明色主题 = 派生变体（槽位名不变）。唯一非机械推导处：**奶油槽位在浅底反相落成墨色**（`--panel-cream:#1A1A1A` / ink `#FAFAF8`），否则浅色下用户与机器人气泡同色不可辨。
+- 功能不丢：其余视图改挂**右栏模式**（电脑/例行/任务/审批/记忆/诊断/搜索/录屏/设置；供应商端点并入设置），侧栏导航行切面板（2 列紧凑网格）。面板标题与屏幕标签随当前会话动态（演示 `Inbox Manager's computer` 同款）。
+- 端口化风险控制：旧类名（`.card*`/`.msg-row`/`.time-sep`/`.working-dots`/`.palette-item .cli` 等）在新 JS 里保留并映射到新设计语言，避免大改 JS 时同时改结构。
+
+### 真接线（R-P79：导出 ≠ 接入）
+| 新面 | 落点 | 验证 |
+|---|---|---|
+| `routines_list` / `routine_register` / `routine_remove` | 右栏「例行」段读写真 store（`nt_store_routines`），间隔地板 900s、同名拒 | 桌面 crate 单测 3 条 |
+| `open_local_terminal` | 接管层「打开本机终端」= 真接管语义：在 cwd 拉起本机 Terminal。⛔ **不是远控通道**（不建反向连接、不注入输入） | 单测只判 `resolve_terminal_dir`（不存在的目录拒 / 空白落回 cwd）；**spawn 路径不进单测**（会真拉起 Terminal） |
+| 会话列表投影 | `convo_list_at` 增 `last_at` / `task_count` / `preview`（换行压空格、120 字截断加 `…`）；`nt_store_messages` 增 `last_message_snippet` | 单测 2 条：预览取最后一条且缺会话不报错 / 投影带 preview+last_at |
+| 迷你桌面 | 壁纸+双窗+dock 为**装饰**（演示同形）；右窗「最近任务」标题行填**真** `tasks_recent`，空数据 ⇒ 只剩壁纸+dock（演示空闲态同形） | 截图 + 巡检 |
+
+### 验证（本段实做）
+| 检查 | 结果 |
+|---|---|
+| `cd desktop-ui && cargo test` | **24 passed, 0 failed**（含本段新增 2 条） |
+| `cargo test -p neotrix-neobot --lib nt_store_messages` | 12 passed |
+| `node --check`（抽取 script 段） | JS 语法 OK；CSS 花括号平衡 = 0 |
+| 无头 Chrome + mock 桥逐视图截图 | 电脑/例行/任务/审批/记忆/诊断/搜索/录屏/设置/接管/命令面板/浅色 **全实景核验** |
+| 全交互脚本巡检（两轮 20+10 步：九模式轮转 / 搜索跳转 / 接管+开终端 / 命令面板执行 / 钉选归档 / 记忆写撤清 / 审批拒 / 任务步骤展开） | **JS 异常 0**，逐条断言返回期望值 |
+| CSS 选择器 ↔ 运行期 DOM 对账（自写脚本：遍历 DOM 收真实类名 vs 选择器位置提取） | 抓出并修 **3 处真错配**：命令面板容器缺 class（`.palette*` 全不命中 ⇒ 渲染成全宽底栏）、命中行缺 `.hit-title/.hit-text`；另删 **20 条**已验证无产出者的死规则（`.pcard*`/`.switch*`/`.message`/`.sel`/`.sr-pill`/`.ipc`/`.card-line`…）。⚠️ 首版文本池判据有假阴（双编码 JSON）⇒ 只有运行期 DOM 版结论可用 |
+| 仓内现存缺陷（非本段引入，顺手修） | `desktop-ui/src/main.rs` 里 `stop_registry_hit_remove_and_replace` 头顶**两个 `#[test]`**（同一测试跑两遍）+ 一条错位文档注释（本属 `chat_send_roundtrip_...`）⇒ 归位 |
+
+### 勘误（不删原判，就地纠正）—— 并给出根因
+- 本会话早先据「双窗口截图比对通过」得出的结论**作废**：那次比对的两张图**都是空白窗**，"通过" 是**假 PASS**。
+- **根因（本轮实测定位）**：本机进程**没有屏幕录制权限** ⇒ `screencapture` 只会产出黑图（`screencapture -x /tmp/full-screen.png` 全黑），窗口捕获直接报 `could not create image from window`。判据：`CGWindowListCopyWindowInfo` 能列出窗口（6 个在屏窗口，含 `nt-spike-shell #3888`），但像素取不到 ⇒ **不是"没有窗口"，是"看不见窗口"**。⇒ 任何"截图看起来对"的结论在本机都必须先证明**截图非黑**。
+- 推论：**双 UI 活体对拍（像素/录屏级）在本机不可做**，需授权屏幕录制或换机；本轮的替代取证见下。
+
+### 真机（release app）运行取证
+无头 Chrome 只能证明**前端本身**；证明**真 app 跑的是这份前端**用了三条可复核证据：
+| 证据 | 实测 |
+|---|---|
+| 二进制内嵌了新前端与资产 | `strings nt-spike-shell`：`desktop-wallpaper.webp` ×1、`geist-latin-wght-normal.woff2` ×1、`open_local_terminal` ×5（前端文本被 brotli 压进包，故按**资产文件名 + 命令名**取证） |
+| 真 app 启动即执行新前端 `boot()` | 真库 `~/.neobot/neobot.db` `ledger`（`engine='ui'`）在 `16:12:53Z`（= 本机 00:12:53，与启动同秒）一次落下 7 行：`chat / tasks / routine / tasks / settings / chat / approvals`；其中**`routine` 表面旧前端根本不存在** ⇒ 只可能来自新前端 |
+| 窗口真的在屏 | `CGWindowListCopyWindowInfo`：`nt-spike-shell` window #3888（启动后从 900×650 改为演示同形的 1440×900，见下） |
+
+### 本轮同时改的配置
+- `desktop-ui/tauri.conf.json`：`frontendDist` 由 `../prototype` 修成 `./prototype`（`92bcce88c` 目录合并后遗留的坏路径，不改则打包不进前端）；窗口 `900×650` → **`1440×900`**（演示三栏在 1000px 以下会退化成抽屉面板，默认窗口必须落在三栏档位）+ `minWidth 720 / minHeight 520`。
+
+### S0 token 漂移门：从「豁免」到「零漂移」（本段收口）
+- 门契约（读源码核实）：允许集 = `crates/nt-design-tokens/src/nt_color.rs` 里出现的**任意** hex（含注释）；扫描面 `desktop-ui/` + `docs/.vitepress/`；当前 **无豁免**（原型 2026-10-17 生产化 ⇒ 上一段已把豁免清掉并写下\"其 rakazo 色值已登记进 nt_color.rs\"，但**登记只做了一半**）。
+- 本轮实测：门报 **63 行漂移 / 42 个唯一色**（都是原型里的桌面壳槽位 + 接管层/迷你桌面 + dock 渐变 + botColors 余项）。⇒ 按门契约\"加色必须登记\"补齐：
+  - `nt_color.rs` 新增 **41 常量 + 41 个 RGB 三元组**（`NEOBOT_SHELL_DARK_*` 14 / `NEOBOT_SHELL_LIGHT_*` 8 / `NEOBOT_STAGE_*`·`NEOBOT_WINDOW_*` 10 / `NEOBOT_DOCK_*`·`NEOBOT_ROUTINE_ICON` 5 / `RAKAZO_BOT_3|4|6|7` 4）；三处同步（常量 / `ALL_PRIMITIVES` / `hex_rgb_pairs_agree` 测试），自检数 **51 → 92**（`cargo test -p nt-design-tokens` 9 passed）。
+  - 原型 `.dock-icon` 的 `#fff` 归一为 `#FFFFFF`（字形不同会让已登记值假漂移——门比的是**字面 hex**）。
+  - 结果：`check-token-drift.py` → `PASS: token 漂移门（允许集 92 色，生产表面零漂移）`。
+- 提醒下一个窗口：门是**字面比对**，`#FFF`/`#fff`/`#FFFFFF` 三形互不相等；改动色值要么在原型里用已登记字形，要么在 `nt_color.rs` 里同步。
+
+### 本段提交（3 个，`git log -S` 归属自查通过；均未卷进他窗文件）
+| commit | 文件 | 内容 |
+|---|---|---|
+| `248494757` | `desktop-ui/prototype/index.html`（+1959/-474）· `prototype/assets/`（4 文件：壁纸 + Geist×2 + OFL）· `tauri.conf.json` | 前端 1:1 对标演示 + 打包路径修 + 窗口 1440×900 |
+| `1095cc810` | `desktop-ui/src/main.rs` · `crates/neotrix-neobot/src/nt_store/nt_store_messages.rs` | 列表投影 + 例行读写口 + 真接管终端 + 仓内既有缺陷修复 |
+| `8e82a9f07` | `crates/nt-design-tokens/src/nt_color.rs` · `plugins/scripts/ops/check-token-drift.py` | 41 槽位登记 + S0 门清豁免＋收敛扫描面 |
+
+### 遗留 / 故意捷径
+- `attach-btn`（附件）无写口：点击只 toast「附件写口未接入」（shortcut: neobot 附件管线接线后再开）。
+- 接管层**画面**是演示语义（非实时远控）；真接管走 `open_local_terminal`。若产品要真远控，需接 VNC/WebRTC 通道（未接线、未冒充已接）。
+- 流式回复 >100KB 仍有 O(n²) 重渲染（shortcut: 卡顿报告出现时加节流）。
+- rakazo 的 mention/slash 命令、`GlassSurface`（Liquid Glass）未熔炼（产品需求触发再谈）。
+- **双 UI 活体对拍（nth vs dsh 录屏级用例 A1–C3）本段未做**：本段只完成 neobot 面的 1:1 设计落地。
+
 ## S2
 等真实 override 信号，不注水。
 
