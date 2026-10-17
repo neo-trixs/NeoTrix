@@ -448,7 +448,11 @@ impl NtCrystalTaskLoop {
         // L3 成功经验：可复用 Solution 命中 → Deterministic 直给候选
         for sol in &core.experience.successes {
             let text = format!("{} {}", sol.problem, sol.approach);
-            let j = jaccard(&goal_kws, &keywords(&text));
+            let mem_kws = keywords(&text);
+            if mem_kws.is_disjoint(&goal_kws) {
+                continue;
+            }
+            let j = jaccard(&goal_kws, &mem_kws);
             if j > 0.0 {
                 let score = j * 0.7 + if sol.reusable { 0.3 } else { 0.0 };
                 let det = sol.reusable && score >= 0.3;
@@ -468,7 +472,11 @@ impl NtCrystalTaskLoop {
         // L2 理论：core_claim 命中 → Reasoning 候选
         for theory in core.knowledge.theories.values() {
             let text = format!("{} {}", theory.name, theory.core_claim);
-            let j = jaccard(&goal_kws, &keywords(&text));
+            let mem_kws = keywords(&text);
+            if mem_kws.is_disjoint(&goal_kws) {
+                continue;
+            }
+            let j = jaccard(&goal_kws, &mem_kws);
             if j > 0.0 {
                 cands.push(Candidate {
                     title: truncate_chars(&theory.name, 24),
@@ -489,7 +497,11 @@ impl NtCrystalTaskLoop {
                 continue;
             }
             let text = format!("{} {}", ep.context, ep.reflection);
-            let j = jaccard(&goal_kws, &keywords(&text));
+            let mem_kws = keywords(&text);
+            if mem_kws.is_disjoint(&goal_kws) {
+                continue;
+            }
+            let j = jaccard(&goal_kws, &mem_kws);
             if j > 0.0 {
                 cands.push(Candidate {
                     title: truncate_chars(&ep.context, 24),
@@ -1445,7 +1457,7 @@ mod tests {
                     local_draft: None,
                     draft_confidence: 0.0,
                 };
-                let (route, decision) = route_choice(&c);
+                let (route, decision) = route_choice(&c, 0.6);
                 assert_eq!(route, NtSubtaskRoute::Reasoning);
                 NtCrystalSubtask {
                     id: format!("st-{}", i + 1),
