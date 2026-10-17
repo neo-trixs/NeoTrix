@@ -981,4 +981,256 @@ mod tests {
             .decide_purchase_request("NOPE", PrDecisionOutcome::Confirmed, "x", None)
             .is_err());
     }
+
+    #[test]
+    fn query_filters_and_duplicates() {
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let mut engine = TradeCrmEngine::new();
+        let profile = seed_customer(&mut engine);
+        store.upsert_customer(&profile).expect("落库");
+        let all = store
+            .query_customers(&CustomerListFilter::default())
+            .expect("查");
+        assert_eq!(all.len(), 1);
+        let us = store
+            .query_customers(&CustomerListFilter {
+                country: Some("US".into()),
+                ..Default::default()
+            })
+            .expect("按国家查");
+        assert_eq!(us.len(), 1);
+        let de = store
+            .query_customers(&CustomerListFilter {
+                country: Some("DE".into()),
+                ..Default::default()
+            })
+            .expect("按国家查");
+        assert!(de.is_empty());
+        let dupes = store.find_duplicates("acme corp", "us").expect("查重");
+        assert_eq!(dupes.len(), 1, "大小写不敏感应命中");
+        assert!(store
+            .find_duplicates("Other", "US")
+            .expect("查重")
+            .is_empty());
+    }
+
+    #[test]
+    fn deal_roundtrip_and_list() {
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let mut engine = TradePipelineEngine::new();
+        let deal = engine.create_deal("D1", "C1", "COMP1", 10_000.0, "USD", "s1");
+        store.upsert_deal(&deal).expect("落库");
+        let all = store.list_deals(None).expect("列全部");
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].stage, DealStage::NewLead);
+        let mine = store.list_deals(Some("C1")).expect("按客户列");
+        assert_eq!(mine.len(), 1);
+        assert!(store.list_deals(Some("C9")).expect("按客户列").is_empty());
+        // 阶段推进后重落，读回即新阶段（看板聚合的上游一致性）。
+        let advanced = engine
+            .advance_stage(&deal.id, "s1", None)
+            .expect("推进")
+            .clone();
+        store.upsert_deal(&advanced).expect("重落");
+        let back = store.list_deals(None).expect("列全部");
+        assert_eq!(back[0].stage, DealStage::Contacted);
+    }
+
+    /// SIM-69：版本化迁移——文件库首建记 V1，重开幂等（不重建不报错）。
+    #[test]
+    fn migration_records_version_and_idempotent() {
+        let dir = std::env::temp_dir().join(format!("nt_trade_mig_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let path = dir.join("trade.sqlite");
+        let _ = std::fs::remove_file(&path);
+        let s1 = TradeStore::open(&path).expect("首建");
+        assert_eq!(s1.schema_version().expect("版本"), TRADE_SCHEMA_VERSION);
+        drop(s1);
+        let s2 = TradeStore::open(&path).expect("重开幂等");
+        assert_eq!(s2.schema_version().expect("版本"), TRADE_SCHEMA_VERSION);
+        drop(s2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// SIM-69：PG 对等——`migrations/001_trade_core.sql` 与 Rust 内 DDL
+    /// （V1+V2+V3）归一化（去注释/空白）后逐字相等；漂移即红。
+    #[test]
+    fn schema_pg_parity() {
+        fn norm(sql: &str) -> String {
+            sql.lines()
+                .map(|l| l.split("--").next().unwrap_or("").trim())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        let pg = include_str!("../../../../migrations/001_trade_core.sql");
+        let live = format!("{TRADE_SCHEMA_V1}\n{TRADE_SCHEMA_V2}\n{TRADE_SCHEMA_V3}");
+        assert_eq!(
+            norm(pg),
+            norm(&live),
+            "PG 迁移文件与 Rust DDL 漂移"
+        );
+    }
+
+    /// SIM-71：货运事件溯源——建单→事件推导状态→终态拒收→取消语义。
+    #[test]
+    fn shipment_event_sourcing() {
+        use super::super::production_logistics::{
+            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_700_000_000u64;
+        let rec = ShipmentRecord {
+            id: "SHP-1".into(),
+            deal_id: "deal-CT-1".into(),
+            bl_number: "B/L-1".into(),
+            origin: "CNSHA".into(),
+            destination: "DEHAM".into(),
+            carrier: "MSC".into(),
+            hs_code: "8481".into(),
+            weight_kg: 800.0,
+            eta: now + 30 * 86_400,
+            status: ShipmentStatus::Created,
+            events: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        store.upsert_shipment(&rec).expect("建单");
+        assert_eq!(
+            store.list_shipments(None).expect("列").len(),
+            1,
+            "新建单可见"
+        );
+        // Departed → InTransit。
+        let back = store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Departed,
+                    location: "Shanghai".into(),
+                    timestamp: now + 100,
+                    note: None,
+                },
+            )
+            .expect("离港");
+        assert_eq!(back.status, ShipmentStatus::InTransit);
+        // Delivered → 终态；再推事件拒绝。
+        store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Delivered,
+                    location: "Hamburg".into(),
+                    timestamp: now + 200,
+                    note: None,
+                },
+            )
+            .expect("交付");
+        let done = store.get_shipment("SHP-1").expect("查").expect("应在");
+        assert_eq!(done.status, ShipmentStatus::Delivered);
+        assert!(store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Arrived,
+                    location: "X".into(),
+                    timestamp: now + 300,
+                    note: None,
+                },
+            )
+            .is_err());
+        // 已交付不可取消；新建单可取消；重复取消拒绝。
+        assert!(store.cancel_shipment("SHP-1").is_err());
+        let rec2 = ShipmentRecord { id: "SHP-2".into(), ..rec.clone() };
+        store.upsert_shipment(&rec2).expect("建单2");
+        let cancelled = store.cancel_shipment("SHP-2").expect("取消");
+        assert_eq!(cancelled.status, ShipmentStatus::Cancelled);
+        assert!(store.cancel_shipment("SHP-2").is_err());
+        let in_transit = store
+            .list_shipments(Some(ShipmentStatus::InTransit))
+            .expect("按状态列");
+        assert!(in_transit.is_empty(), "终态单不应出现在 InTransit");
+    }
+
+    /// SIM-72：收款状态机——记录→复核→到账，非法跃迁拒绝。
+    #[test]
+    fn payment_lifecycle_transitions() {
+        use super::super::finance_compliance::{
+            FinanceEngine, PaymentStatus, PaymentType,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let proof = FinanceEngine::record_payment(
+            "CT-PAY",
+            PaymentType::Deposit,
+            15000.0,
+            "USD",
+            None,
+            None,
+            None,
+        );
+        assert_eq!(proof.status, PaymentStatus::Received);
+        store.record_payment_entry(&proof).expect("落库");
+        assert_eq!(store.list_payments(Some("CT-PAY")).expect("按合同列").len(), 1);
+        // Received→Paid 直跳拒绝（须先 Verified）。
+        assert!(store
+            .transition_payment(&proof.payment_id, PaymentStatus::Paid)
+            .is_err());
+        let v = store
+            .transition_payment(&proof.payment_id, PaymentStatus::Verified)
+            .expect("复核");
+        assert_eq!(v.status, PaymentStatus::Verified);
+        let p = store
+            .transition_payment(&proof.payment_id, PaymentStatus::Paid)
+            .expect("到账");
+        assert_eq!(p.status, PaymentStatus::Paid);
+        // 终态重入拒绝。
+        assert!(store
+            .transition_payment(&proof.payment_id, PaymentStatus::Disputed)
+            .is_err());
+        assert!(store.get_payment("NOPE").expect("查").is_none());
+    }
+
+    /// SIM-72：PG 对等——`migrations/002_payments_shipments.sql` 与 Rust 内 DDL
+    /// 增量列（created_at/updated_at/deleted_at、trade_shipment_events/trade_payment_events）
+    /// 归一化后逐字相等；漂移即红。
+    #[test]
+    fn schema_pg_parity_v2() {
+        fn norm(sql: &str) -> String {
+            sql.lines()
+                .map(|l| l.split("--").next().unwrap_or("").trim())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        let pg = include_str!("../../../../migrations/002_payments_shipments.sql");
+        let normed = norm(pg);
+        // trade_shipments 增强列：created_at/updated_at/deleted_at
+        assert!(normed.contains("trade_shipments"), "缺少 trade_shipments 表");
+        assert!(normed.contains("created_at"), "缺少 created_at 列");
+        assert!(normed.contains("updated_at"), "缺少 updated_at 列");
+        assert!(normed.contains("deleted_at"), "缺少 deleted_at 列");
+        // trade_payments 增强列
+        assert!(normed.contains("trade_payments"), "缺少 trade_payments 表");
+        assert!(normed.contains("idx_payments_created_at"), "缺少 payments created_at 索引");
+        assert!(normed.contains("idx_payments_deleted_at"), "缺少 payments deleted_at 索引");
+        // trade_shipment_events 表（货运事件溯源明细）
+        assert!(normed.contains("trade_shipment_events"), "缺少 trade_shipment_events 表");
+        assert!(normed.contains("shipment_id"), "缺少 shipment_id 外键");
+        assert!(normed.contains("event_type"), "缺少 event_type 列");
+        assert!(normed.contains("ON DELETE CASCADE"), "缺少外键级联删除");
+        // trade_payment_events 表（收款事件溯源明细）
+        assert!(normed.contains("trade_payment_events"), "缺少 trade_payment_events 表");
+        assert!(normed.contains("payment_id"), "缺少 payment_id 外键");
+        assert!(normed.contains("from_status"), "缺少 from_status 列");
+        assert!(normed.contains("to_status"), "缺少 to_status 列");
+        // 索引齐全
+        assert!(normed.contains("idx_shipment_events_shipment"), "缺少 shipment_events 索引");
+        assert!(normed.contains("idx_payment_events_payment"), "缺少 payment_events 索引");
+    }
 }

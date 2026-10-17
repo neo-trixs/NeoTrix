@@ -119,6 +119,7 @@ PROSE_PATHS = {
     # nt_scan_surface 修后真扫 21 面，剩 3 缺失里这 3 个是「长得像面但不是面」：
     "scripts": "nt_mapgen.py 的 area 标签（`if area in (\"scripts\", \"plugins\")`），是区域名不是路径；顶层 scripts/ 已随 399812d27 搬进 plugins/",
     "skills": "同上（`if area in (\"docs\", \"sessions\", \"skills\", \"workflows\")` 的区域名）；顶层 skills/ 同样已搬进 plugins/",
+    "sessions": "nt_mapgen.py ROOT_AREAS 的面名/区域名；实际扫描根为 docs/sessions（2026-10-17 熔炼后顶层不再有 sessions/），非扫描目标",
     "scripts/check-truth-surface.sh": "check-truth-surface.sh 自身 echo/用法注释里的旧路径写法（真身 plugins/scripts/check-truth-surface.sh）；注释修后本条自然消失，先登记防误报",
     "html": "lang/ext 映射值（nt_mapgen.py LANGS）",
     "json": "lang/ext 映射值",
