@@ -287,3 +287,35 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - `cargo check -p neotrix-neobot --bins`：通过（3 告警均为既有未用导入）
 - `nt_lock_audit.py`：0 可疑
 - 代码提交：`11e639768`；本文 + 章：`1c4f6bf2a`（`git commit --only` + `git log -S` 归属自查）。
+
+---
+
+## 补充二（2026-10-18）：侧栏去标签墙 —— 对标 rakazo 的用户行 Popover
+
+### 问题与对标取证
+- 问题：侧栏底部 8 个模式入口以 2×4 网格常驻，视觉噪音大（截图 `/tmp` 临时件，不入库）。
+- 对标 `apps/www/src/components/ProductDemo.tsx`：`PanelMode` 仅 3 种（`computer` 默认 / 面板头 gear→`settings` / 例行区→`routine`），**无常驻模式列表**。
+- 对标 `apps/web/src/pages/Shell.tsx`：次级目的地（Board / Artifacts / Settings / Usage / Logout）全收在**底部用户行的 `Popover side="top" align="start"`** 里，条目为 icon+label 的 ghost 菜单项。
+- ⇒ 参考产品的模式入口是「按需弹出」而非「常驻标签墙」；入口数量不减，只改渐进披露。
+
+### 改法（仅前端，`desktop-ui/prototype/index.html`）
+- 删除 `.sb-nav` / `.nav-row` 网格；新增：
+  - `.sb-menu-wrap`（`position:relative`，保留原 `border-top`）+ `.sb-menu`（`role="menu"`，在用户行上方 6px，`z-index:30`，12px 圆角，`box-shadow 0 18px 48px rgba(0,0,0,.28)`，`[hidden]{display:none}` 显式兜底）。
+  - `.menu-row` 沿用原 nav-row 视觉；`.menu-sep` 分四组：电脑｜任务/审批/记忆｜搜索/录屏/诊断｜设置。
+- `#sb-user` 由 `div` 改 `<button>`：`aria-haspopup="menu"` / `aria-expanded` / `aria-controls`，右端 `chevron-up`（展开时旋转 180°）；Esc、外部点击关闭；选模式后自动收起并 `setPanel(mode,true)`。
+- `setPanel` 高亮目标改 `#sb-menu .menu-row`；`aria-pressed` 语义收紧为**电脑面板专属**（`wantOpen && panelMode==="computer"`）。
+- 显示器按钮对齐 demo `toggleComputer`：已在电脑面板 ⇒ 收起；否则切回电脑面板（原为「切换当前模式」）。
+- 左上代理名点击对齐 demo `name-btn → openSettings`（原为 togglePanel）；`title/aria-label` 同步为「设置」。
+
+### 验证
+- harness 状态断言 8 项全过：初始 `hidden=true` 且 `nav-row=0` → 开（`aria-expanded=true`，菜单 315×279 位于用户行上方）→ 选「任务」（模式=tasks、菜单收、active=tasks、显示器未按下）→ 显示器切回电脑（pressed=true）→ 再点收起 → Esc 关 → 外部点击关。
+- 回归巡游：tour1（21 步）/ tour2 / tour3 / attach **零 JS 错误**（`面板开合` 步骤仍为 `true→false`，语义未破）。
+- WebKit 深/浅两版目视核对（菜单开合、分组线、高亮、chevron 旋转）。
+- 真窗取证：`screencapture -x -o -l 4193` → 2880×1710、非黑；标题 **neobot**；侧栏底部仅用户行，标签墙消失。
+- 门：`check-token-drift.py` PASS（92 色零漂移，新 CSS 全 `var()`/rgba）；release 构建 13.31s 通过；未改 Rust ⟹ 不重跑 Rust 测试。
+
+### 勘误（就地纠正，不删原判）
+- 上文「有意的超集差异」中「侧栏底部保留九模式导航网格（真入口）」**已被本节取代**：入口仍为 9 个（电脑/任务/审批/记忆/诊断/搜索/录屏/设置 + 面板头 gear），但改为用户行 Popover 按需展开。
+
+### 并发瞬态（照 L3 记录，不据此改码）
+- 首次 `cargo build --release` 报 5 个 `E0277/E0605/E0609`（均位于 neotrix lib），**同一命令立即复跑 exit 0**；当时他窗正在同工作树编辑（`git status` 唯一非本会话 `.rs` 改动为 `nt_trade_store.rs`）。按「并发下编译错误可能是中间态」处理，未据此修改任何代码。
