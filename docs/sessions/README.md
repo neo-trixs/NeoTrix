@@ -242,6 +242,12 @@
 | `handoff-2026-10-17-crystal-first.md` | Handoff — 晶核先试，减少第三方 LLM 非必要调用（2026-10-17） | 2026-10-17 | 2K |
 | `handoff-2026-10-17-docs-fusion-fallout.md` | Handoff — docs fusion fallout 收口（2026-10-17） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-memory-jev.md` | Handoff — 记忆检索升级 + jev 路由优化（2026-10-17） | 2026-10-17 | 2K |
+| `handoff-2026-10-17-neocode-c1-c2-bin.md` | Handoff 交接 — neocode C-1/C-2/A-1b/B-3 bin 侧 + C-2 lib 协作 | 2026-10-17 | 8K |
+| `handoff-2026-10-17-nt-icons.md` | Handoff — neotrix 统一图标集（nt-icons，13 枚） | 2026-10-17 | 8K |
+| `handoff-2026-10-17-phase3-consumer-wiring.md` | Handoff — PLAN-CROSS-NODE-EVOLUTION Phase 3 生产消费者接线 + 门进 CI（2026-10-17 夜） | 2026-10-17 | 16K |
+| `handoff-2026-10-17-plan-cross-node-phase0-3.md` | Handoff — PLAN-CROSS-NODE-EVOLUTION Phase 0–3 全量实施（2026-10-17） | 2026-10-17 | 12K |
+| `handoff-2026-10-17-trade-procurement-complete.md` | NeoTrix 会话交接 — 贸易采购 MVP 全面收工（2026-10-17） | 2026-10-17 | 8K |
+| `handoff-2026-10-17-trade-procurement-gateway.md` | NeoTrix 会话交接 — 贸易采购 MVP + 网关贸易代理（2026-10-17） | 2026-10-17 | 8K |
 | `handoff-2026-10-17-trade-web-evolution-cli.md` | Handoff — 贸易侧收口 + 进化 CLI 接线提交（2026-10-17） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-unified-evolution.md` | Handoff — 跨节点统一进化建议系统（l6_meta/nt_core_self 单源整合） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-wave-a.md` | Handoff — Wave A 纯规则实施（2026-10-17） | 2026-10-17 | 4K |
@@ -311,7 +317,7 @@
 | `handoff-evo-20260926.md` | NeoTrix 统一进化迭代（2026-09-26，34 源吸收 → 路线 → 版本 → 归档 → 清单） | 2026-09-26 | 19K |
 | `handoff-evo-t1-t2-2026-10-14.md` | Handoff: E7 B3 沙箱对照测试 + 架构蓝图（2026-10-14） | 2026-10-14 | 1K |
 | `handoff-evolution-20260929.md` | 收尾交接 —— 进化实验接线 + L1 备件清理（2026-09-29） | 2026-09-29 | 5K |
-| `handoff-evolution-loop-wiring-20261017.md` | 交接：`evolution_loop` 接线诊断（2026-10-17 17:30 实测） | 2026-10-17 | 4K |
+| `handoff-evolution-loop-wiring-2026-10-17.md` | 交接：`evolution_loop` 接线诊断（2026-10-17 17:30 实测） | 2026-10-17 | 8K |
 | `handoff-exec-chain-2026-10-16.md` | Handoff — 执行链收尾（2026-10-16 上午） | 2026-10-16 | 5K |
 | `handoff-f1f2f3-dogfood-2026-10-16.md` | Handoff：F1/F2/F3 + dogfood（2026-10-16 上午） | 2026-10-16 | 3K |
 | `handoff-fiveentity-20260923.md` | Handoff：五实体蓝图窗（fiveentity，2026-09-23） | 2026-09-23 | 7K |
