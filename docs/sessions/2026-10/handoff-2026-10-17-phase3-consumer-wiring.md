@@ -1,5 +1,7 @@
 # Handoff — PLAN-CROSS-NODE-EVOLUTION Phase 3 生产消费者接线 + 门进 CI（2026-10-17 夜）
 
+> ⚠️ 本文已在 **§9 续作段（2026-10-17 夜深）**收尾：§5 五项全部处置；元门恒红四清（10 提交）+ 两跑干净检出核验（35/35 门登记；恒红 14→10→6；未登记 0；探针失败 0；超时 0）。剩余 6 条恒红逐门定性见 §9.3 分类表。接手请先读 §9。
+
 ## 1. 会话标识
 
 - 窗口：opencode-deepseek（共享主树，**同窗续作**——上段见 `handoff-2026-10-17-plan-cross-node-phase0-3.md`）
@@ -146,3 +148,78 @@
 - `nt_worktree_gate.sh check` exit code：**0**
 - 提交前跑过：`cargo test -p neotrix --lib` 全量 ✅（14027/0/41）+ 目标跑 33/23 ✅
 - 门红：两条**均非本窗**——`check-ci-refs.sh --strict`（lint.yml 两 action 未登记）、`check-agent-config.sh --strict`（门内硬编码旧路径，他窗迁移遗留）。本窗引入部分：`check-layer-deps --strict` PASS 0 违规、`nt_lock_audit` 0、5×门 selftest rc=0。
+
+---
+
+## 9. 续作段（同窗，2026-10-17 夜深）：§5 五项收尾 + 前置条件修复（9 提交）
+
+> 指令链：「你直接做，自动修复前置条件，按照核心建议执行」→「执行核心建议，直到解决后续所有问题」。
+> 原判一律不删；勘误以 §9.4 追加形式给出。
+
+### 9.1 §5 五项状态
+
+| §5 项 | 状态 | 证据 |
+|---|---|---|
+| 1. CI 干净检出复核 | ✅ | `.worktrees/meta-verify-1017`（detached @ `d69ff9df8`，净树、无 `--allow-dirty`、`--strict`）全量元门——数字见 §9.3 |
+| 2. `check-agent-config.sh` 门内路径修复 | ✅ | `400836a4d`（cd 改 `git rev-parse` 自定位 + `scripts/`→`plugins/scripts/`）+ `e19740821`（C4 补齐 9 节）；`--strict` rc=0（工件存量 69 / 基线 66 / 棘轮 3） |
+| 3. `plugin-manifest.toml` 2 条 C5 漂移 | ✅ | `2b8a61d49`（晶体 68→73 / skills 63→64 / gate 57→58）；壳 `"$@"` 转发修复在 `400836a4d`；`--strict` rc=0、`--selftest` 5/5 判红 |
+| 4. `nt_evolution_sources.rs` 声明 | ✅ | `a93670a1f`：声明 + 3 处编译修复（未用导入 / u64→i64 同单位 / `&str`→`String`）；3 单测**首次真实运行**全绿；另三桩（decider/observer/orient）真身在 `evolution_loop/` ⇒ 删 |
+| 5. 孵化位升级（可选） | ⏭ 未触发 | 触发面未变（neobot 循环改类型 / 反向迁移 / 盾牌调度均无变化） |
+
+### 9.2 本段提交（10 个，均 `--only` 显式路径 + 事后 `git log -S` 归属自查）
+
+| hash | 内容 |
+|---|---|
+| `400836a4d` | 门族/探针修复包（41 文件）：迁移后门径（cd 落 `plugins/`）＋ 全角括号类（`$var）`⇒`${var}`，~28 处）＋ 4 探针缺陷（executor-registry / claims-numbers 注入面失配 + fail-closed；cli-descriptors / plugin-manifest 壳吞 `--strict`）＋ 元门登记修正（capability 行改「逐判据变异探针」`probes/nt_capability_inventory.sh`；merge-ready 补登 opaque） |
+| `916c52621` | `external-inputs.json` 登记 lint.yml 两 action（§3.7 红①归零） |
+| `55d19e59b` | crystal：rustdoc 链接改指现址 + `check-crystal-plugins.sh` SELFTEST 初始化 |
+| `a93670a1f` | `nt_core_self`：删 3 顶层桩（DELETION-INTENT×3）+ `nt_evolution_sources` 声明与修复 |
+| `1f0e72dc1` | neobot：`nt_store_backend` 登记（`mod` + `pub use`；SIM-65 记录「3 单测全绿」至此刻才真实成立） |
+| `e19740821` | `docs/plans/` 2 份补 9 节（agent-config 判绿；第 3 份 trade 路线图属他窗未跟踪 WIP，补节已写入工作区、随其落库） |
+| `7ccacd37f` | molt：TODO 退场 5 条 + AGENTS.md（task-index 88→94、todo-sync 假声称修正）——⚠️ 实测卷入他窗 hunk，见 §9.4-1 |
+| `2b8a61d49` | plugin-manifest 计数对齐（§5.3） |
+| `5b8147eb1` | `draw_spiral_icon.py` OUT 自定位（TODO `icons-spiral-stale-out`；沙箱实跑产出与落库件**逐字节一致**） |
+| `4abeb51f1` | 元门恒红四清：探针残渣 cleanup 链 + `check-layout.sh` 文件侧跳 worktree `.git` + `check-license-js.sh` UI 退役 ⓔ 语义 + `plugin-manifest.toml` gate 58→59（详见 §9.4-5） |
+
+### 9.3 元门终局核验（两跑：run#1 @ `d69ff9df8`，四清后 run#2 @ `4abeb51f1`）
+
+**run#1**（`.worktrees/meta-verify-1017`，净树、无 `--allow-dirty`、`--strict`；22:39:21→22:42:24；rc=1；日志 `/tmp/meta_final.log`）：门总数 **35** / 已登记 **35** / 登记表独有行已探针 **8** / 幽灵行 **0** / **未登记 0** / opaque **9** / **恒红 10** / **超时 0** / **探针失败 0**。
+**对照修复前**（C1 之前他窗记录）：未登记 1→**0**（merge-ready 补登）；探针失败 15→**0**；恒红 14→**10**。
+
+**run#2**（@ `4abeb51f1`，含四清 + 他窗 `0b1f9dfd1` TODO 补正；rc=1；日志 `/tmp/meta_final2.log`）：门总数 **35** / 已登记 **35** / 独有行已探针 **8** / 幽灵行 **0** / **未登记 0** / opaque **9** / **恒红 6**（10→6）/ **超时 0** / **探针失败 0**。四清四门（cli-descriptors / layout / license-js / plugin-manifest）Q2=0 全绿；`todo-molt` 随他窗提交转绿；`drift-count` Q1=1（探针注入有效）。
+
+**恒红分类表（run#1 的 10 门，逐门取证后定性；剩余 6 门＝run#2 仍红者）**：
+
+| # | 门 | 定性（证据） | 处置 |
+|---|---|---|---|
+| 1 | `check-cli-plugin-descriptors.sh` | **环境残渣**：`~/.config/neotrix/plugins` 存在但 0 个 *.json ⇒ C6「空门」判红；py 门 C7 明示「目录不存在（CI runner 常态）⇒ advisory 绿」 | ✅ 清残渣（rmdir，非仓库改动）→ run#2 绿 |
+| 2 | `check-layout.sh` | **双环境 artifact**：① worktree 的 `.git` 是**文件**（主检出是目录、目录循环已跳）⇒ 被文件循环收进 VIOL；② license-js 探针 `rm -rf` 只删叶子 ⇒ `apps/…/node_modules` 空壳父链残留 | ✅ `4abeb51f1`：门文件侧同跳 `.git` + 探针 cleanup 链 + 清残渣 → run#2 绿 |
+| 3 | `check-plugin-manifest.sh` | **计数漂移**：写 58 / 实 59（`check-tool-entrypoints.sh` 并入后；wt/已提交/主树三口径均 59） | ✅ `4abeb51f1` 改 59（PASS 28 records）→ run#2 绿 |
+| 4 | `check-doc-claims.sh` | **既定设计（非缺陷）**：默认空跑**故意不绿**；CI 以 `DOC_CLAIMS_ALLOW_EMPTY=1` 跑（docs-fusion 窗 2026-10-17 决议；`ci.yml:139-140` + `handoff-docs-fusion-fallout.md`） | ☐ 登记性例外（元门裸跑口径必红）；可选后续：登记表支持 per-gate env |
+| 5 | `check-doc-drift.sh` | **存量真债**：root-doc 死链新增 **93**（账本外）+ 780 mentions；module-doc 面已绿（NEW 0）；`DEADLINK-PLAN-2026-10-15.md` 的按链索引（D1–D9：路径→来源→性质→owner→动作→验证门→关闭判据）覆盖 10-15 面，93 条系其后 misc/ 重组漂移 | ☐ 未清：按 DEADLINK-PLAN 同法重开批次（非单会话面） |
+| 6 | `check-drift-count.sh` | **从属项**：读 doc-drift「死链新增 93 > 账本 0」 | ☐ 随 #5 |
+| 7 | `check-fake-signal.sh` | **4 新**（baseline 15 全命中）：`kitty_ok`=条件赋值（TERM 判定，R4 启发式误报）；`sixel_ok`=恒 false（全仓无 sixel 探针）；`skill_loader.ready`=注册即 true（定义型）；`nt_verifier.build_ok`=无生产构造者（子系统未接线） | ☐ 未清：1 误报 + 3 真；归属 neocode / crystal / core_self 窗；⛔ 禁 `--update-baseline`（全量重导出会掩盖真缺陷） |
+| 8 | `check-silent-failure.sh` | **15 新**（baseline 43：34 命中 / 9 陈旧）：shield 写密钥弃 Result ×4（keyvault/vault）、neobot `nt_acp` ×1、`nt_media` set_len ×1、crystal ×3、nt_mind self_iterating kv_set ×6 | ☐ 未清：逐站判「补观察 vs deliberate+理由入账」；归属各子系统窗 |
+| 9 | `check-todo-molt.sh` | **他窗在途**：committed 态 `total_items 4` vs 实 3（`7ccacd37f` 卷入后未同步） | ✅ 他窗 `0b1f9dfd1` 已提交（3→2 + icons 退场）→ run#2 绿 |
+| 10 | `check-unwrap.sh` | **119 新**（baseline 429；49 条集中于两新文件：`nt_neocode` 25 / `nt_trade_store` 24；crystal 模块 ~34 / `io_web` 9 / neobot 8 / 散项） | ☐ 未清：多窗在役代码按文件归属整改；⛔ 禁扫式入账 |
+
+> **另一处「绿≠有效」**：`check-license-js.sh` 在 run#1 的绿**靠 wt 残渣 node_modules 撑出**（UI 树 10-10 已退役 ⇒ 真洁检出必 E-FAIL）；已由 `4abeb51f1` 修为 UI 缺 ⇒ ⓔ「不适用」（重建 UI 树即自动恢复 A–F 判据；四态实跑验证）。
+
+### 9.4 实录与勘误（原判不删，追加纠正）
+
+1. **⚠️ C7 卷入他窗 hunk（实测案例）**：`7ccacd37f` 以 `--only TODO.yml AGENTS.md` 提交时，他窗（layer-map 窗）对 `TODO.yml` 的 `layer-map-ghosts` 删条**已在工作树** ⇒ 随本提交入库（`git show` 实测该提交删 6 条 id，含 `layer-map-ghosts`；他窗已在 TODO context 书面记录「删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正 4→3）」并补正在途）。与已记录的「`--only` 取工作树内容 ⇒ 同文件无法排除他窗 hunk」机制一致——此为第一手复现。
+2. **§3.7 两条「非本窗红」勘误**：① ci-refs 红已由 `916c52621` 归零；② agent-config 的 7 红根因＝门内迁移遗留 `cd`（非他窗改动本身），已由 `400836a4d` + C4 补节归零（`--strict` rc=0）。
+3. **shfmt/markdownlint 窗（他窗，在途）**：正在对 `plugins/scripts/**.sh` 做 shfmt 重排并新增 `check-shfmt.sh` / `check-markdownlint.sh` 门与 `shfmt-baseline.txt` 基线；本窗 C1 的探针文件在其重排面内（纯风格、语义零变）。
+4. **门记录（终局重跑，2026-10-17 22:40）**：`nt_lock_audit.py` 0 可疑（rc=0）；`check-truth-surface.sh` 主树 `EMPTY:0 UNDECLARED:0 UNREACHABLE:0 TRACKED:0 UNCOMMITTED_DEP:0`（rc=0）；`nt_molt.py --check` 对退场后 TODO rc=0（退场当时）。
+5. **元门恒红四清 + license-js「绿≠有效」实录（`4abeb51f1`，第 10 提交，4 文件 +20/−2）**：run#1 的 10 条恒红逐门取证后拆为五类——3 条**核验环境 artifact**（家目录空 `plugins/` 目录 ⇒ cli-descriptors C6 空门红；**worktree 的 `.git` 是文件**⇒ 被 layout 文件循环收进 VIOL；license-js 探针 `rm -rf` 只删叶子 ⇒ `apps/…/node_modules` 空壳父链被 layout 判 VIOL）＋ 1 条**计数漂移**（plugin-manifest 写 58 / 实 59）＋ 1 条**绿≠有效**（license-js run#1 的绿靠残渣 node_modules 撑出；UI 树 10-10 `d006aff7d` 已退役 ⇒ 真洁检出必 E-FAIL）＋ 1 条他窗在途（todo-molt，随后由他窗 `0b1f9dfd1` 提交 3→2 + icons 退场）。修复：门侧 2 处（layout 文件循环同跳 `.git`；license-js UI 缺 ⇒ ⓔ「不适用」exit 0，**UI 在而依赖缺 ⇒ E 仍 FAIL**）＋ 探针侧 1 处（cleanup 自下而上 rmdir 空目录）＋ 计数 1 处；另清环境残渣 2 处（`~/.config/neotrix/plugins` 空目录、wt 的 `apps/` 空壳链）。**变异证据**：layout 合成文件违规判红→清后复绿；license-js 四态实跑（UI 缺=0 / UI 在 NM 缺=1 / 注入=红 / 零残留）；探针实跑 `PROBE-OK` 且 `apps/` 零残留；plugin-manifest `--strict` PASS（28 records）。
+6. **「元门运行环境性红」类教训（本段第一手）**：① 门读 `$HOME`（cli-descriptors live 探活、其登记表自述 CI 恒走 C7）⇒ 本机态会制造红/绿，与「门记录须带核实时间戳」同族；② **worktree 是元门核验的常用运行环境**，而 worktree 的 `.git` 是**文件**（主检出是目录）⇒ 任何「扫根目录」的门须**两侧同跳**（目录循环跳 `.git/` 不够，文件循环也要跳 `.git`）——run#1 的 layout 红有一半由此而来；③ **探针注入面选在仓库内固定路径**（license-js 的 `apps/…`）时，cleanup 必须回收**整条新建目录链**，否则残渣会被别的门（layout）判违规——「探针不得留残留」的实测案例（21:01 残渣存活至次日核验）。
+7. **他窗动态（本段落账时观察，均非本窗改动）**：`8fb84654e`（neocode T2 双击 Esc 回退接线）+ `fd360c210`（T2 rewind 设计）+ `0b1f9dfd1`（TODO §13 收口 + icons 退场 + total_items 3→2）已入库；主树 12 处未提交中 11 处为他窗在途（desktop-ui ×3+assets / nt_store_messages / nt_color / io_web api+server / check-token-drift.py / trade 路线图 / cdp attest），1 处为本窗（本交接文件本身，随本提交落库）。
+
+### 9.5 收工自查（本段）
+
+- `nt_worktree_gate.sh` 终态：**worktree=1**（`.worktrees/nt-verify-t2` ＝**他窗** neocode-T2 的，净树 @ `8fb84654e`，见下条）；本窗 `meta-verify-1017` 已 prune 收掉 ✓。主树 11 处未提交＝**10 处他窗在途**（`.neotrix/capability_registry.json` 经验蒸馏写入 / nt_store_messages / nt_color / desktop-ui ×3+assets / cdp attest / check-token-drift.py / trade 路线图）＋本交接文件本身（随本提交落库）。
+- ⚠️ **`prune --force` 跨窗误删实录**：该模式语义＝「全清所有可删 wt」（实测无单目标参数），把**他窗** `nt-verify-t2` 一并移除（当时净树 @ `8fb84654e`，**零未提交工作丢失**——双闸设计保证）。已即刻恢复：`git worktree add --detach .worktrees/nt-verify-t2 8fb84654e`（同路径、同 commit、净树；他窗构建缓存**未**恢复，target 从 2555M → 0）。教训：check 的「近3h有改动 ⇒ 勿删」警告与 prune --force 不联动——跨窗场景**先看 dry-run 名单是否含他窗 wt**，含则做「恢复待命」。
+- `clean` 让位：终态检测到 cargo/rustc 在跑（主树 trade 窗 `cargo test -p neotrix --lib nt_act_trade`）⇒ R-DISK-4 正确拒绝清 target（主树 target 6595M 只报告）。
+- 门记录（收工重跑，23:0x）：`nt_lock_audit.py` 0 可疑（rc=0）；`nt_molt.py --check` OK（TODO 2 条在账，rc=0）。
+- 未提交去向：本段 10 提交 ＋ 本交接（含 `.attest`）入库后，本窗未提交＝**0**。
+- 印章：见 sidecar `<本文件>.attest`（stamp 于 **2026-10-17 23:04**；本文此后任何改动须重 stamp）。
