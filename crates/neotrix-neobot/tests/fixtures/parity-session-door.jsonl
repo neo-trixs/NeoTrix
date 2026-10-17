@@ -1,0 +1,38 @@
+{"type":"session","version":4,"id":"session-32205e3a-0c24-49e1-9a47-253df0770ccd","createdAt":1791704081243,"cwd":"/PLACEHOLDER/deepseek-harness/default-workspace","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":0,"time":1791704081244,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1791704081244,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1791704081244,"data":{"policy":"ask"}}
+{"type":"session/end-seed","seq":3,"time":1791708434583,"data":{}}
+{"type":"session","version":4,"id":"session-32b155ce-506a-4ab0-a7a7-5992eab61972","createdAt":1791704080976,"cwd":"/PLACEHOLDER/deepseek-harness/default-workspace","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":0,"time":1791704080978,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1791704080978,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1791704080978,"data":{"policy":"ask"}}
+{"type":"session","version":4,"id":"session-3999886f-514a-4774-a8fd-e35e5665e3a4","createdAt":1791704079835,"cwd":"/PLACEHOLDER/deepseek-harness/default-workspace","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":0,"time":1791704079836,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1791704079837,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1791704079837,"data":{"policy":"ask"}}
+{"type":"session","version":4,"id":"session-82197d1c-3f5c-4679-b56a-6337a12fae0d","createdAt":1791693139667,"cwd":"/PLACEHOLDER/deepseek-harness/default-workspace","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":0,"time":1791693139674,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1791693139675,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1791693139675,"data":{"policy":"ask"}}
+{"type":"session/end-seed","seq":3,"time":1791696608068,"data":{}}
+{"type":"command/run","seq":4,"time":1791702166402,"data":{"commandId":"cmd-1fd5dabb-1","name":"permission","args":" danger-full-access","source":{"kind":"user"}}}
+{"type":"permission/preset","seq":5,"time":1791702166404,"data":{"preset":"danger-full-access"}}
+{"type":"sandbox/mode","seq":6,"time":1791702166404,"data":{"mode":"danger-full-access"}}
+{"type":"approval/policy","seq":7,"time":1791702166404,"data":{"policy":"never"}}
+{"type":"agent/inbox/spliced","seq":8,"time":1791702166405,"data":{"target":"next-step","start":0,"inserted":[{"content":[{"type":"text","text":"The approval policy changed from \"ask\" to \"never\" (changed by the user)."}],"source":{"kind":"user-approval"},"role":"user","id":"125cd4f4-b580-4484-ab5a-a8b7d4bd92c9"}]}}
+{"type":"command/done","seq":9,"time":1791702166406,"data":{"commandId":"cmd-1fd5dabb-1","kind":"success","text":"preset danger-full-access"}}
+{"type":"command/run","seq":10,"time":1791704071498,"data":{"commandId":"cmd-1fd5dabb-2","name":"permission","args":" read-only","source":{"kind":"user"}}}
+{"type":"permission/preset","seq":11,"time":1791704071498,"data":{"preset":"read-only"}}
+{"type":"sandbox/mode","seq":12,"time":1791704071498,"data":{"mode":"read-only"}}
+{"type":"approval/policy","seq":13,"time":1791704071499,"data":{"policy":"ask"}}
+{"type":"agent/inbox/spliced","seq":14,"time":1791704071499,"data":{"target":"next-step","start":1,"inserted":[{"content":[{"type":"text","text":"The approval policy changed from \"never\" to \"ask\" (changed by the user)."}],"source":{"kind":"user-approval"},"role":"user","id":"cad2927d-7a15-4fbb-9fb6-e89de6f5f152"}]}}
+{"type":"command/done","seq":15,"time":1791704071499,"data":{"commandId":"cmd-1fd5dabb-2","kind":"success","text":"preset read-only"}}
+{"type":"command/run","seq":16,"time":1791704074851,"data":{"commandId":"cmd-1fd5dabb-3","name":"permission","args":" workspace-write","source":{"kind":"user"}}}
+{"type":"permission/preset","seq":17,"time":1791704074851,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":18,"time":1791704074851,"data":{"mode":"workspace-write"}}
+{"type":"command/done","seq":19,"time":1791704074851,"data":{"commandId":"cmd-1fd5dabb-3","kind":"success","text":"preset workspace-write"}}
+{"type":"session","version":4,"id":"session-97600e2d-23e6-4cae-bb1e-5dcbb84c3b8a","createdAt":1791704080710,"cwd":"/PLACEHOLDER/deepseek-harness/default-workspace","isSeeded":false,"delegationDepth":0,"agentPreset":"standard"}
+{"type":"permission/preset","seq":0,"time":1791704080711,"data":{"preset":"workspace-write"}}
+{"type":"sandbox/mode","seq":1,"time":1791704080711,"data":{"mode":"workspace-write"}}
+{"type":"approval/policy","seq":2,"time":1791704080711,"data":{"policy":"ask"}}

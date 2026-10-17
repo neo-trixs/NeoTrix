@@ -1,0 +1,84 @@
+{
+  "door": "session-parity-v1",
+  "recorded_at": "2026-10-17",
+  "harness": "deepseek-harness default-workspace (v4 sessions)",
+  "sampling": "recent N + longest N + random N (N=all, 5 sessions total)",
+  "sessions": [
+    {
+      "dsh_id": "session-32205e3a-0c24-49e1-9a47-253df0770ccd",
+      "cwd": "/PLACEHOLDER/deepseek-harness/default-workspace",
+      "agentPreset": "standard",
+      "total_lines": 5,
+      "messages": 0,
+      "skipped_empty": 0,
+      "skipped_roles": 0,
+      "commands_paired": 0,
+      "commands_orphan_run": 0,
+      "commands_orphan_done": 0,
+      "policies": 1,
+      "model": null
+    },
+    {
+      "dsh_id": "session-32b155ce-506a-4ab0-a7a7-5992eab61972",
+      "cwd": "/PLACEHOLDER/deepseek-harness/default-workspace",
+      "agentPreset": "standard",
+      "total_lines": 4,
+      "messages": 0,
+      "skipped_empty": 0,
+      "skipped_roles": 0,
+      "commands_paired": 0,
+      "commands_orphan_run": 0,
+      "commands_orphan_done": 0,
+      "policies": 1,
+      "model": null
+    },
+    {
+      "dsh_id": "session-3999886f-514a-4774-a8fd-e35e5665e3a4",
+      "cwd": "/PLACEHOLDER/deepseek-harness/default-workspace",
+      "agentPreset": "standard",
+      "total_lines": 4,
+      "messages": 0,
+      "skipped_empty": 0,
+      "skipped_roles": 0,
+      "commands_paired": 0,
+      "commands_orphan_run": 0,
+      "commands_orphan_done": 0,
+      "policies": 1,
+      "model": null
+    },
+    {
+      "dsh_id": "session-82197d1c-3f5c-4679-b56a-6337a12fae0d",
+      "cwd": "/PLACEHOLDER/deepseek-harness/default-workspace",
+      "agentPreset": "standard",
+      "total_lines": 21,
+      "messages": 2,
+      "skipped_empty": 0,
+      "skipped_roles": 0,
+      "commands_paired": 3,
+      "commands_orphan_run": 0,
+      "commands_orphan_done": 0,
+      "policies": 3,
+      "model": null
+    },
+    {
+      "dsh_id": "session-97600e2d-23e6-4cae-bb1e-5dcbb84c3b8a",
+      "cwd": "/PLACEHOLDER/deepseek-harness/default-workspace",
+      "agentPreset": "standard",
+      "total_lines": 4,
+      "messages": 0,
+      "skipped_empty": 0,
+      "skipped_roles": 0,
+      "commands_paired": 0,
+      "commands_orphan_run": 0,
+      "commands_orphan_done": 0,
+      "policies": 1,
+      "model": null
+    }
+  ],
+  "totals": {
+    "total_lines": 38,
+    "messages": 2,
+    "commands_paired": 3,
+    "policies": 7
+  }
+}

@@ -533,4 +533,81 @@ mod tests {
         assert!(msgs[0].text.is_empty(), "无文本块则文本空");
         assert!(msgs[0].has_non_text, "非文本块必须标记");
     }
+
+    /// R3 抽样门：真会话夹符（脱敏 cwd 后）可被 parse_session_bytes 全解析，
+    /// 未知 type 为零，命令配对与 spliced 消息与期望报告一致。
+    /// 夹具：`tests/fixtures/parity-session-door.jsonl`（5 个会话，38 行）
+    /// + `tests/fixtures/parity-session-door.expect.json`（期望报告）。
+    #[test]
+    fn 真会话夹符_R3抽样_脱敏后可解析() {
+        use super::{pair_commands, parse_session_bytes, spliced_messages};
+
+        let jsonl = include_str!("../tests/fixtures/parity-session-door.jsonl");
+        let compressed =
+            zstd::encode_all(jsonl.as_bytes(), 0).expect("测试内压缩应成功");
+        let parsed = parse_session_bytes(&compressed).expect("真会话夹符应全解析");
+
+        // 总行数：5+4+4+21+4 = 38
+        assert_eq!(
+            parsed.total_lines, 38,
+            "总行数应等于 5 个会话行数之和：{:?}",
+            parsed.total_lines
+        );
+        assert_eq!(
+            parsed.unknown_total(), 0,
+            "全部已知 type，无未知：{:?}",
+            parsed.unknown_counts
+        );
+
+        // Header 取首个 session 事件，cwd 应被脱敏
+        let header = parsed.header.expect("首行 session 头必须被提取");
+        assert_eq!(header.version, Some(4));
+        assert_eq!(
+            header.cwd.as_deref(),
+            Some("/PLACEHOLDER/deepseek-harness/default-workspace"),
+            "cwd 应被脱敏为占位：{:?}",
+            header.cwd
+        );
+
+        // spliced 消息：只有 session-82197d1c 有 2 条 user 消息
+        let spliced: Vec<_> = parsed
+            .events
+            .iter()
+            .flat_map(spliced_messages)
+            .collect();
+        assert_eq!(
+            spliced.len(), 2,
+            "两条 spliced 消息：{:?}",
+            spliced.iter().map(|m| m.text.as_str()).collect::<Vec<_>>()
+        );
+        assert_eq!(spliced[0].role, "user");
+        assert_eq!(spliced[0].msg_id, "");
+        assert!(spliced[0].text.contains("approval policy changed"));
+
+        // 命令配对：3 对（cmd-1/2/3 均成对），无孤儿
+        let pairing = pair_commands(&parsed.events);
+        assert_eq!(
+            pairing.pairs.len(), 3,
+            "3 个命令成对：{:?}",
+            pairing.pairs.iter().map(|(r, d)| (r.command_id.as_str(), d.command_id.as_str())).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            pairing.orphan_runs.len(), 0,
+            "无孤儿调用：{:?}",
+            pairing.orphan_runs
+        );
+        assert_eq!(
+            pairing.orphan_dones.len(), 0,
+            "无孤儿结果：{:?}",
+            pairing.orphan_dones
+        );
+
+        // policies：1+1+1+3+1 = 7
+        let policies = parsed
+            .events
+            .iter()
+            .filter(|e| e.etype == "approval/policy")
+            .count();
+        assert_eq!(policies, 7, "approval/policy 计数应为 7：{}", policies);
+    }
 }
