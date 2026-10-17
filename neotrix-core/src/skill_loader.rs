@@ -666,33 +666,75 @@ impl SkillLoader {
     }
 
     /// Fallback: scan filesystem without index (legacy compatibility).
+    ///
+    /// T5（`DESIGN-NEOCODE-T5-SKILL-2026-10-17.md` §T5-2）：跨源同名按
+    /// [`nt_neocode_rules::SkillScope`] 消解（`resolve_primary` 单主——
+    /// Personal＞Project＞Synced），不再「首见即胜」；同 rank 取先扫者
+    /// （与纯表语义一致）。工作区源用 `WORKSPACE_SKILLS_DIR` 收敛点
+    /// （旧字面量 `"skills"` 是搬迁后的断链，零命中；2026-10-17 修）。
     pub fn scan_legacy() -> Vec<ResolvedSkill> {
-        let mut skills = Vec::new();
-        let mut seen = HashSet::new();
+        let mut sources: Vec<(nt_neocode_rules::SkillScope, PathBuf)> = Vec::new();
 
-        // Workspace skills/
-        let ws = Path::new("skills");
+        // Workspace skills/（收敛点：WORKSPACE_SKILLS_DIR）→ Project
+        let ws = PathBuf::from(WORKSPACE_SKILLS_DIR);
         if ws.exists() {
-            Self::scan_dir_legacy(ws, &mut seen, &mut skills);
+            sources.push((nt_neocode_rules::SkillScope::Project, ws));
         }
 
-        // ~/.neotrix/skills/
+        // ~/.neotrix/skills/ → Personal
         if let Ok(home) = std::env::var("HOME") {
-            let home_dir = PathBuf::from(&home).join(".neotrix").join("skills");
-            if home_dir.exists() {
-                Self::scan_dir_legacy(&home_dir, &mut seen, &mut skills);
+            let personal = PathBuf::from(&home).join(".neotrix").join("skills");
+            if personal.exists() {
+                sources.push((nt_neocode_rules::SkillScope::Personal, personal));
+            }
+            // ~/.agents/skills/ → Synced
+            let agents = PathBuf::from(&home).join(".agents").join("skills");
+            if agents.exists() {
+                sources.push((nt_neocode_rules::SkillScope::Synced, agents));
             }
         }
 
-        // ~/.agents/skills/
-        if let Ok(home) = std::env::var("HOME") {
-            let agents_dir = PathBuf::from(&home).join(".agents").join("skills");
-            if agents_dir.exists() {
-                Self::scan_dir_legacy(&agents_dir, &mut seen, &mut skills);
+        Self::scan_legacy_from(&sources)
+    }
+
+    /// `scan_legacy` 的可注入核：调用方给显式源（测试用临时目录）。
+    ///
+    /// 源内首见即胜（`scan_dir_legacy` 内去重不变）；跨源同名走
+    /// `resolve_primary` 消解（rank 小者胜；同 rank 先扫者胜）；输出保持
+    /// 扫描序（确定性）。rank=None（Plugin）在 legacy 三源中不出现，防御性
+    /// 保底＝该候选自己。
+    pub fn scan_legacy_from(
+        sources: &[(nt_neocode_rules::SkillScope, PathBuf)],
+    ) -> Vec<ResolvedSkill> {
+        let mut all: Vec<(nt_neocode_rules::SkillScope, ResolvedSkill)> = Vec::new();
+        for (scope, dir) in sources {
+            let mut seen = HashSet::new();
+            let mut skills = Vec::new();
+            Self::scan_dir_legacy(dir, &mut seen, &mut skills);
+            all.extend(skills.into_iter().map(|s| (*scope, s)));
+        }
+        let cands: Vec<nt_neocode_rules::SkillCandidate<'_>> = all
+            .iter()
+            .map(|(scope, s)| nt_neocode_rules::SkillCandidate {
+                scope: *scope,
+                name: &s.name,
+            })
+            .collect();
+        let mut winners: Vec<usize> = Vec::new();
+        let mut decided: HashSet<String> = HashSet::new();
+        for (i, (_, s)) in all.iter().enumerate() {
+            let norm = nt_neocode_rules::normalize_skill_name(&s.name);
+            if decided.contains(&norm) {
+                continue;
+            }
+            decided.insert(norm);
+            match nt_neocode_rules::resolve_primary(&cands, &s.name) {
+                Some(w) => winners.push(w),
+                None => winners.push(i),
             }
         }
-
-        skills
+        winners.sort_unstable();
+        winners.into_iter().map(|i| all[i].1.clone()).collect()
     }
 
     // -- Private helpers --
@@ -969,6 +1011,37 @@ pub fn list_visible_to_user() -> Result<Vec<ResolvedSkill>, String> {
     SkillLoader::new().list_visible_to_user()
 }
 
+/// T5 菜单清单（`DESIGN-NEOCODE-T5-SKILL-2026-10-17.md` §T5-2）：索引路径优先
+/// （`user_invocable` 面）；索引缺席或空 ⇒ legacy 扫描回退（与
+/// `agent::skills::discover_all` 同律），仍按 `user_invocable` 过滤（legacy 默认
+/// true，语义一致）。返回 `Vec` 不返回 `Result`：菜单是展示面，取不到＝空菜单
+/// （调用方展示引导行），不是错误。
+pub fn menu_skills() -> Vec<ResolvedSkill> {
+    match SkillLoader::new().list_visible_to_user() {
+        Ok(v) if !v.is_empty() => v,
+        _ => SkillLoader::scan_legacy()
+            .into_iter()
+            .filter(|s| s.invocation.visible_to_user())
+            .collect(),
+    }
+}
+
+/// 技能来源标签（T5 §T5-3）：路径 → `project`/`personal`/`synced`（三历史源）。
+/// 其余来源（临时目录、`with_dirs` 自定义）⇒ `None`（不猜，不谎标）。
+pub fn skill_source_label(path: &Path) -> Option<&'static str> {
+    let s = path.to_string_lossy();
+    if s.starts_with(WORKSPACE_SKILLS_DIR) {
+        return Some("project");
+    }
+    if s.contains(".neotrix/skills") {
+        return Some("personal");
+    }
+    if s.contains(".agents/skills") {
+        return Some("synced");
+    }
+    None
+}
+
 /// Convenience function: search skills using default loader.
 pub fn search_skills(filter: &SkillFilter) -> Result<Vec<SearchResult>, String> {
     SkillLoader::new().search_skills(filter)
@@ -1007,8 +1080,106 @@ mod tests {
     #[test]
     fn test_scan_legacy() {
         let skills = SkillLoader::scan_legacy();
-        // At least the workspace skills should be found
-        assert!(!skills.is_empty() || !Path::new("skills").exists());
+        // 机器无关不变量：返回的每条路径真实存在（源目录缺席 ⇒ 空表，不炸）。
+        for s in &skills {
+            assert!(s.path.exists(), "返回了不存在的路径: {}", s.path.display());
+        }
+        // 本仓语境（plugins/skills 在）：工作区技能应可被发现。
+        // （旧断言 `!exists("skills")` vacuous；stale 字面量回归时本断言红。）
+        if Path::new(WORKSPACE_SKILLS_DIR).exists() {
+            assert!(!skills.is_empty(), "有工作区技能目录却零发现＝断链");
+        }
+    }
+
+    /// T5 测试夹具：造一个具名技能目录，返回 SKILL.md 路径。
+    fn t5_mk_skill(dir: &Path, name: &str, body: &str) -> PathBuf {
+        let d = dir.join(name);
+        std::fs::create_dir_all(&d).expect("mkdir skill");
+        let md = d.join("SKILL.md");
+        std::fs::write(&md, body).expect("write SKILL.md");
+        md
+    }
+
+    #[test]
+    fn test_scan_legacy_from_shadow_personal_beats_project() {
+        // T5 §T5-7 探针①：摘 scope 消解（回退首见即胜）⇒ 本断言红。
+        use nt_neocode_rules::SkillScope;
+        let base = std::env::temp_dir().join(format!("nt_t5_shadow_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let proj = base.join("proj");
+        let personal = base.join("personal");
+        let agents = base.join("agents");
+        let proj_md = t5_mk_skill(&proj, "demo", "# demo\nproject 版");
+        let pers_md = t5_mk_skill(&personal, "demo", "# demo\npersonal 版");
+        let synced_md = t5_mk_skill(&agents, "demo", "# demo\nsynced 版");
+        let sources = vec![
+            (SkillScope::Project, proj),
+            (SkillScope::Personal, personal),
+            (SkillScope::Synced, agents),
+        ];
+        let skills = SkillLoader::scan_legacy_from(&sources);
+        assert_eq!(skills.len(), 1, "三个同名源只留胜者");
+        assert_eq!(
+            skills[0].path, pers_md,
+            "Personal(rank 1) 压 Project(2)/Synced(4)"
+        );
+        assert_ne!(skills[0].path, proj_md);
+        assert_ne!(skills[0].path, synced_md);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_scan_legacy_from_same_rank_first_wins_after_normalize() {
+        // 同 rank：首见胜；名归一后同名（"De Mo" vs "demo"）只留一。
+        use nt_neocode_rules::SkillScope;
+        let base = std::env::temp_dir().join(format!("nt_t5_rank_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let a = t5_mk_skill(&base.join("a"), "De Mo", "# De Mo\nA 版");
+        let b = t5_mk_skill(&base.join("b"), "demo", "# demo\nB 版");
+        let sources = vec![
+            (SkillScope::Project, base.join("a")),
+            (SkillScope::Project, base.join("b")),
+        ];
+        let skills = SkillLoader::scan_legacy_from(&sources);
+        assert_eq!(skills.len(), 1, "归一等同名只留一（同 rank 先见胜）");
+        assert_eq!(skills[0].path, a);
+        assert_ne!(skills[0].path, b);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_scan_legacy_from_distinct_names_kept() {
+        use nt_neocode_rules::SkillScope;
+        let base = std::env::temp_dir().join(format!("nt_t5_keep_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let x = t5_mk_skill(&base.join("p"), "alpha", "# alpha\n");
+        let y = t5_mk_skill(&base.join("q"), "beta", "# beta\n");
+        let sources = vec![
+            (SkillScope::Project, base.join("p")),
+            (SkillScope::Synced, base.join("q")),
+        ];
+        let skills = SkillLoader::scan_legacy_from(&sources);
+        let paths: Vec<PathBuf> = skills.iter().map(|s| s.path.clone()).collect();
+        assert_eq!(skills.len(), 2, "异名不互吞");
+        assert!(paths.contains(&x) && paths.contains(&y));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_skill_source_label() {
+        assert_eq!(
+            skill_source_label(Path::new("plugins/skills/demo/SKILL.md")),
+            Some("project")
+        );
+        assert_eq!(
+            skill_source_label(Path::new("/home/u/.neotrix/skills/demo/SKILL.md")),
+            Some("personal")
+        );
+        assert_eq!(
+            skill_source_label(Path::new("/home/u/.agents/skills/demo/SKILL.md")),
+            Some("synced")
+        );
+        assert_eq!(skill_source_label(Path::new("/tmp/other/SKILL.md")), None);
     }
 
     #[test]

@@ -378,8 +378,20 @@ pub enum NtSlash {
     Btw,
     Checkpoint,
     Resume,
+    /// T5 技能清单：`/skills` 列出可注入技能（`user_invocable` 面）。
+    Skills,
     Unknown,
 }
+
+/// 斜杠命令表（T5：手势判定与命令分发的**单一事实源**）。
+///
+/// `is_skill_gesture` 以「不在本表 ⇒ `/名` 即技能手势」判定，故本表与
+/// [`dispatch_slash`] 的 arm **必须同步**——`test_slash_commands_table_sync`
+/// 逐项锁定（漏一即红）；help 文案同步见 `test_help_covers_all_slash_variants`。
+pub const SLASH_COMMANDS: &[&str] = &[
+    "/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "/checkpoint", "/resume",
+    "/skills",
+];
 
 /// 纯函数：`/` 行分发（未知命令回 Unknown，App 层提示）。
 pub fn dispatch_slash(line: &str) -> NtSlash {
@@ -396,6 +408,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/btw" => NtSlash::Btw,
         "/checkpoint" => NtSlash::Checkpoint,
         "/resume" => NtSlash::Resume,
+        "/skills" => NtSlash::Skills,
         _ => NtSlash::Unknown,
     }
 }
@@ -608,10 +621,27 @@ impl NtMeterState {
 }
 
 /// v2 会话应用（UI 线程拥有）。
+/// T5 技能简报：TUI 只消费这份数据（不引 `skill_loader` 类型——层界）。
+///
+/// 由 bin 侧从 `skill_loader::menu_skills()` 转换（`scope` 走
+/// `skill_loader::skill_source_label`；取不到即 `None`，不猜）。
+#[derive(Debug, Clone)]
+pub struct NtSkillBrief {
+    pub name: String,
+    pub description: String,
+    pub path: std::path::PathBuf,
+    /// 来源标签：`project`/`personal`/`synced`（可缺席）。
+    pub scope: Option<String>,
+}
+
 pub struct NtTuiApp {
     state: NtTuiState,
     pool: Arc<NtFreePoolAsk>,
     pool_lines: Vec<String>,
+    /// T5 技能清单（`/skills` 菜单与 `/名` 手势注入用；bin 侧
+    /// `skill_loader::menu_skills()` 构造注入——构造期 fresh，与池模型同律；
+    /// 瞬态，不进 checkpoint）。
+    skills: Vec<NtSkillBrief>,
     /// 并行执行中的子任务（可能多个同时活跃）。
     active_tasks: Vec<WorkingView>,
     /// 计量头（ctx 条 + TPS 行，只消费 sink/UiEvent 数据）。
@@ -670,6 +700,7 @@ impl NtTuiApp {
             state,
             pool,
             pool_lines,
+            skills: Vec::new(),
             active_tasks: Vec::new(),
             meter: NtMeterState::new(),
             doom: nt_neocode_rules::DoomWatch::new(),
@@ -680,6 +711,13 @@ impl NtTuiApp {
             quit: false,
             repaint: NtRepaintScheduler::new(),
         }
+    }
+
+    /// T5：注入技能清单（`/skills` 菜单与 `/名` 手势注入用）。
+    /// 与池模型注入同律：构造期 fresh 注入；不入 checkpoint（瞬态）。
+    pub fn with_skills(mut self, skills: Vec<NtSkillBrief>) -> Self {
+        self.skills = skills;
+        self
     }
 
     /// 是否仍需绘制（主循环空闲跳帧用）。
@@ -886,13 +924,15 @@ pub fn run_tui_session(
     history: Vec<String>,
     config: NtTaskLoopConfig,
     max_rounds: usize,
+    skills: Vec<NtSkillBrief>,
 ) -> Result<(NtInnerLoopOutcome, CrystalCore), (String, CrystalCore)> {
     let (ev_tx, ev_rx) = mpsc::channel::<UiEvent>();
     let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
     let cancel = Arc::new(AtomicBool::new(false));
 
     // 先建终端：失败则晶体原样奉还，调用方回退行式（工作线程尚未启动）。
-    let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history);
+    // T5：技能清单构造期注入（`/skills` 菜单与 `/名` 手势注入用）。
+    let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history).with_skills(skills);
     let term = build_terminal();
     let mut terminal = match term {
         Ok(t) => t,
@@ -1072,7 +1112,12 @@ fn app_key(
             app.state.hist_idx = None;
         }
     } else if code == KeyCode::Enter && app.state.input.trim_start().starts_with('/') {
-        // 斜杠命令（Enter 且行首 `/`）：App 层截获，不进通用收集
+        // 斜杠命令（Enter 且行首 `/`）：App 层截获，不进通用收集。
+        // T5：先过技能手势（非命令表的 `/名`）——注入或未命中提示；
+        // 命令表成员/非法形逐字节落回 app_slash（既有臂零变更）。
+        if app_slash_skill(app, rep_tx) {
+            return false;
+        }
         return app_slash(app);
     }
     match apply_key(&mut app.state, code, mods) {
@@ -1190,6 +1235,12 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             }
             false
         }
+        NtSlash::Skills => {
+            for l in skills_menu_lines(&app.skills) {
+                app.state.transcript.push(l);
+            }
+            false
+        }
         NtSlash::Unknown => {
             app.state
                 .transcript
@@ -1197,6 +1248,97 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             false
         }
     }
+}
+
+/// T5 `/skills` 菜单行（纯函数，可单测）。
+fn skills_menu_lines(skills: &[NtSkillBrief]) -> Vec<String> {
+    if skills.is_empty() {
+        return vec![
+            "（未发现技能：plugins/skills 或 ~/.neotrix/skills 下无 SKILL.md）".to_string(),
+        ];
+    }
+    let mut out = vec![format!(
+        "可用技能（{}）：输入 `/技能名 [补充]` 注入为本轮回复。",
+        skills.len()
+    )];
+    for s in skills {
+        let desc = if s.description.is_empty() {
+            "（无描述）"
+        } else {
+            s.description.as_str()
+        };
+        let scope = s
+            .scope
+            .as_deref()
+            .map(|l| format!("（{l}）"))
+            .unwrap_or_default();
+        out.push(fold_long_line(&format!("  /{} — {desc}{scope}", s.name)));
+    }
+    out
+}
+
+/// T5 技能手势（`DESIGN-NEOCODE-T5-SKILL-2026-10-17.md` §T5-2/§T5-4）：
+/// `/名 [补充]`（非命令表成员）→ 按名消解（归一匹配注入清单）→ 读 SKILL.md
+/// → 组文（正文＋补充）注入回复通道（drive 侧＝最高权重文本选民，重熔可见）。
+///
+/// true＝已按手势消费（含未命中/读失败提示行）；false＝非手势，交 [`app_slash`]
+/// （命令表成员与非法形逐字节落回既有臂，行为零变更）。
+fn app_slash_skill(app: &mut NtTuiApp, rep_tx: &mpsc::Sender<Vec<NtHumanReply>>) -> bool {
+    let line = app.state.input.trim().to_string();
+    if !nt_neocode_rules::is_skill_gesture(&line, SLASH_COMMANDS) {
+        return false;
+    }
+    // Enter 已消费该行（与 app_slash 同律：截获即清输入）。
+    app.state.input.clear();
+    app.state.cursor = 0;
+    app.state.hist_idx = None;
+    let first = line.split_whitespace().next().unwrap_or("");
+    let name = first.trim_start_matches('/');
+    let args = line[first.len()..].trim();
+    let want = nt_neocode_rules::normalize_skill_name(name);
+    let hit = app
+        .skills
+        .iter()
+        .find(|s| nt_neocode_rules::normalize_skill_name(&s.name) == want)
+        .cloned();
+    let Some(skill) = hit else {
+        app.state.transcript.push(format!(
+            "未找到技能「{name}」——/skills 查看可用技能，/help 查看命令"
+        ));
+        return true;
+    };
+    let content = match std::fs::read_to_string(&skill.path) {
+        Ok(c) => c,
+        Err(e) => {
+            app.state
+                .transcript
+                .push(format!("读取技能失败「{}」：{e}", skill.name));
+            return true;
+        }
+    };
+    let text = if args.is_empty() {
+        content
+    } else {
+        format!("{content}\n\n{args}")
+    };
+    // 语义注记（DESIGN §T5-5）：`approved: true` ＝「总体意见」形态——通道无
+    // 「中性注入」变体；投 false 会误记驳回票污染熔断计数（整轮零批准连 3 熔断）。
+    let _ = rep_tx.send(vec![NtHumanReply {
+        demand_id: None,
+        text,
+        approved: true,
+    }]);
+    let scope = skill
+        .scope
+        .as_deref()
+        .map(|l| format!("（{l}）"))
+        .unwrap_or_default();
+    // 实录行只报事实（注入已送达通道）；正文不在实录复读（用户刚输入过）。
+    app.state.transcript.push(fold_long_line(&format!(
+        "已注入技能「{}」{scope}：随本轮回复送达引擎",
+        skill.name
+    )));
+    true
 }
 
 fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &NtTuiApp) {
@@ -1566,8 +1708,8 @@ fn help_lines() -> [&'static str; 8] {
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
         "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移",
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2 侧栏 · Alt+P 选模型 · Ctrl+Q 退出",
-        "  /help /pool /model /quit /exit /clear /btw · 鼠标滚轮滚动",
-        "  /btw <问题> 旁问只进实录，不污染历史",
+        "  /help /pool /model /quit /exit /clear /btw /skills · 鼠标滚轮滚动",
+        "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复",
         "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
@@ -1706,10 +1848,205 @@ mod tests {
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
         assert_eq!(help_lines().len(), 8);
+    }
+
+    #[test]
+    fn test_slash_commands_table_sync() {
+        // T5：命令表与 dispatch_slash 实现同步（漏一即红）。
+        assert_eq!(dispatch_slash("/skills"), NtSlash::Skills);
+        for c in SLASH_COMMANDS {
+            assert_ne!(
+                dispatch_slash(c),
+                NtSlash::Unknown,
+                "表含 {c} 但 dispatch 未实现"
+            );
+        }
+    }
+
+    #[test]
+    fn test_skill_gesture_excludes_command_table() {
+        // 手势判定边界：命令表成员一律非手势；非法形非手势（规则单主）。
+        for c in SLASH_COMMANDS {
+            assert!(
+                !nt_neocode_rules::is_skill_gesture(c, SLASH_COMMANDS),
+                "{c} 不应是手势"
+            );
+        }
+        assert!(nt_neocode_rules::is_skill_gesture(
+            "/demo 补充",
+            SLASH_COMMANDS
+        ));
+        assert!(nt_neocode_rules::is_skill_gesture("/a-b_c", SLASH_COMMANDS));
+        assert!(!nt_neocode_rules::is_skill_gesture("/", SLASH_COMMANDS));
+        assert!(!nt_neocode_rules::is_skill_gesture("/demo!", SLASH_COMMANDS));
+        assert!(!nt_neocode_rules::is_skill_gesture("demo", SLASH_COMMANDS));
+    }
+
+    /// T5 测试夹具：造一个可注入 brief（真文件在临时目录；测试自清）。
+    fn t5_brief(dir: &std::path::Path, name: &str, body: &str) -> NtSkillBrief {
+        let d = dir.join(name);
+        std::fs::create_dir_all(&d).expect("mkdir");
+        let path = d.join("SKILL.md");
+        std::fs::write(&path, body).expect("write");
+        NtSkillBrief {
+            name: name.to_string(),
+            description: "演示技能".to_string(),
+            path,
+            scope: Some("project".to_string()),
+        }
+    }
+
+    #[test]
+    fn test_app_slash_skill_injects_content() {
+        // ★ T5 探针②：摘 rep_tx.send ⇒ 通道空 ⇒ 本测试红。
+        let base = std::env::temp_dir().join(format!("nt_t5_tui_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let brief = t5_brief(&base, "demo", "SKILL-DEMO-正文");
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app =
+            NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_skills(vec![brief]);
+        app.state.input = "/demo 追加要求".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let quit = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(!quit);
+        let batch = rep_rx.try_recv().expect("注入回复已送达通道");
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].demand_id, None);
+        assert!(batch[0].approved);
+        assert!(
+            batch[0].text.contains("SKILL-DEMO-正文"),
+            "技能正文在注入文本内"
+        );
+        assert!(batch[0].text.contains("追加要求"), "补充在注入文本内");
+        assert!(app.state.input.is_empty(), "手势已消费输入");
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("已注入技能")),
+            "实录报事实"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_app_slash_skill_miss_hints_without_send() {
+        // 未命中：提示 + 通道零发送；不得落成「未知命令」。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "/nosuch".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(rep_rx.try_recv().is_err(), "未命中不发送");
+        assert!(app.state.transcript.iter().any(|l| l.contains("未找到技能")));
+        assert!(!app.state.transcript.iter().any(|l| l.contains("未知命令")));
+    }
+
+    #[test]
+    fn test_app_slash_skill_normalized_match() {
+        // 归一：brief "De Mo" ← `/demo` 命中（rules 归一名单主）。
+        let base = std::env::temp_dir().join(format!("nt_t5_norm_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let brief = t5_brief(&base, "De Mo", "归一正文");
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app =
+            NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_skills(vec![brief]);
+        app.state.input = "/demo".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        let batch = rep_rx.try_recv().expect("归一命中");
+        assert!(batch[0].text.contains("归一正文"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_skills_menu_lines() {
+        // 空菜单＝引导行；非空＝头＋逐条（含 scope 标签）。
+        let empty = skills_menu_lines(&[]);
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0].contains("未发现技能"));
+        let briefs = vec![NtSkillBrief {
+            name: "demo".to_string(),
+            description: "演示技能".to_string(),
+            path: std::path::PathBuf::from("/nonexistent/SKILL.md"),
+            scope: Some("personal".to_string()),
+        }];
+        let lines = skills_menu_lines(&briefs);
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].contains("可用技能（1）"));
+        assert!(lines[1].contains("/demo"));
+        assert!(lines[1].contains("演示技能"));
+        assert!(lines[1].contains("personal"));
+    }
+
+    #[test]
+    fn test_app_slash_skills_lists_menu() {
+        let base = std::env::temp_dir().join(format!("nt_t5_menu_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let brief = t5_brief(&base, "demo", "x");
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app =
+            NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_skills(vec![brief]);
+        app.state.input = "/skills".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(rep_rx.try_recv().is_err(), "清单不注入");
+        assert!(app.state.transcript.iter().any(|l| l.contains("可用技能")));
+        assert!(app.state.transcript.iter().any(|l| l.contains("/demo")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_app_slash_known_command_still_works() {
+        // 回归：命令表成员走既有臂（/help ⇒ show_help；零注入）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.state.input = "/help".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let _ = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(app.state.show_help, "既有臂零变更");
+        assert!(rep_rx.try_recv().is_err());
     }
 
     #[test]
@@ -2120,15 +2457,44 @@ mod tests {
 
     #[test]
     fn test_single_slash_unknown_still_hints() {
-        // 反向契约：单斜杠未知命令保持原行为（提示，不提交）。
+        // 反向契约：单斜杠未知行保持「截获提示、不提交」原行为（vs `//` 转义提交）。
+        // T5 细化（有意识更新，DESIGN-NEOCODE-T5-SKILL-2026-10-17 §T5-5）：手势形
+        // `/名` 走技能提示（未命中＝未找到技能）；非手势形落原「未知命令」。
         let pool = Arc::new(NtFreePoolAsk::new(vec![]));
         let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
-        app.state.input = "/nope".to_string();
-        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let cancel = Arc::new(AtomicBool::new(false));
-        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
+
+        app.state.input = "/nope".to_string();
+        let quit = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
         assert!(!quit);
-        assert!(app.state.transcript.iter().any(|l| l.contains("未知命令")));
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("未找到技能")),
+            "手势形未命中 ⇒ 技能提示（T5 契约）"
+        );
+
+        app.state.input = "/n!ope".to_string();
+        let quit = app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Enter,
+            KeyModifiers::empty(),
+            0,
+        );
+        assert!(!quit);
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("未知命令")),
+            "非手势形未知 ⇒ 原「未知命令」提示"
+        );
+        assert!(rep_rx.try_recv().is_err(), "两条都只提示不提交");
     }
 
     fn demand1(id: &str) -> NtDemand {

@@ -241,6 +241,27 @@ fn rt_sources() -> Option<Vec<std::sync::Arc<dyn ModelSource>>> {
     }
 }
 
+/// T5：构 `/skills` 菜单与 `/名` 手势注入用的技能简报（bin 侧转换——
+/// TUI 不引 `skill_loader` 类型，层界见 `DESIGN-NEOCODE-T5-SKILL-2026-10-17.md`
+/// §T5-5）。
+///
+/// `menu_skills()` ＝索引用户面→legacy 回退（`user_invocable` 过滤）；
+/// 取不到＝空清单（`/skills` 显示引导行，不报错、不挡启动）。
+fn nt_t5_menu_skills() -> Vec<neotrix::l1_action::nt_tui_app::NtSkillBrief> {
+    neotrix::skill_loader::menu_skills()
+        .into_iter()
+        .map(|s| {
+            let scope = neotrix::skill_loader::skill_source_label(&s.path).map(|l| l.to_string());
+            neotrix::l1_action::nt_tui_app::NtSkillBrief {
+                name: s.name,
+                description: s.description,
+                path: s.path,
+                scope,
+            }
+        })
+        .collect()
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     if argv.iter().any(|a| a == "--help" || a == "-h") {
@@ -502,6 +523,7 @@ fn main() {
             history,
             config,
             args.max_rounds,
+            nt_t5_menu_skills(),
         ) {
             Ok((outcome, core_back)) => {
                 core = core_back;
