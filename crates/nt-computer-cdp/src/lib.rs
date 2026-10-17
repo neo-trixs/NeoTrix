@@ -54,11 +54,14 @@ impl CoreCdpTransport {
             .build()
             .map_err(|e| NtBotError::Io(format!("cdp runtime: {e}")))?;
 
+        // ⛔ 不得调用 .disable_default_args()：它会去掉 chromiumoxide 依赖的
+        // --remote-debugging-port，导致 Chrome 启动但无 CDP 端口可连，
+        // Browser::launch 永远 hang（2026-10-17 活体实测）。保留默认参数
+        // 让 chromiumoxide 自行分配调试端口；no_sandbox / launch_timeout 仍生效。
         let mut builder = CdpConfig::builder()
             .chrome_executable(chrome_path())
             .no_sandbox()
-            .launch_timeout(std::time::Duration::from_secs(60))
-            .disable_default_args();
+            .launch_timeout(std::time::Duration::from_secs(60));
         let cfg = builder
             .build()
             .map_err(|e| NtBotError::Io(format!("cdp config: {e}")))?;
@@ -101,7 +104,6 @@ impl CoreCdpTransport {
                 .chrome_executable(chrome_path())
                 .no_sandbox()
                 .launch_timeout(std::time::Duration::from_secs(60))
-                .disable_default_args()
                 .build()
                 .map_err(|e| NtBotError::Io(format!("cdp config: {e}")))?;
             let (browser, handler) = Browser::launch(cfg)
