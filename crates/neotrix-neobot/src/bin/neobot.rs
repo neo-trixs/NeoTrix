@@ -3454,28 +3454,6 @@ fn cmd_convo_rm_member(id: &str, member: &str) -> Result<(), NtBotError> {
     Ok(())
 }
 
-/// 附件 50MB 上限.
-const ATTACH_MAX_BYTES: u64 = 50 * 1024 * 1024;
-
-fn sanitize_filename(name: &str) -> String {
-    let clean: String = name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let trimmed = clean.trim().trim_start_matches('.');
-    if trimmed.is_empty() {
-        "file".to_owned()
-    } else {
-        trimmed.to_owned()
-    }
-}
-
 fn cmd_attach_add(convo: &str, src: &str) -> Result<(), NtBotError> {
     let cfg = load_config()?;
     let store = open_store(&cfg)?;
@@ -3486,7 +3464,7 @@ fn cmd_attach_add(convo: &str, src: &str) -> Result<(), NtBotError> {
     if !meta.is_file() {
         return Err(NtBotError::Invalid(format!("'{src}' is not a file")));
     }
-    if meta.len() > ATTACH_MAX_BYTES {
+    if meta.len() > neotrix_neobot::ATTACH_MAX_BYTES {
         return Err(NtBotError::Invalid(format!(
             "file exceeds 50MB ({} bytes)",
             meta.len()
@@ -3496,7 +3474,7 @@ fn cmd_attach_add(convo: &str, src: &str) -> Result<(), NtBotError> {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("file");
-    let safe = sanitize_filename(name);
+    let safe = neotrix_neobot::sanitize_filename(name);
     let dest_name = format!("{}-{safe}", uuid::Uuid::new_v4());
     let dest_dir = cfg.data_dir.join("attachments");
     std::fs::create_dir_all(&dest_dir)?;

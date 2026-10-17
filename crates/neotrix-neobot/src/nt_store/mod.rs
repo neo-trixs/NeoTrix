@@ -845,6 +845,7 @@ pub use nt_store_channels::{
 };
 mod nt_store_convos;
 mod nt_store_files;
+pub use nt_store_files::{sanitize_filename, ATTACH_MAX_BYTES};
 mod nt_store_handoff;
 mod nt_store_ledger;
 /// 重导出：审批队列 UI 读 `ApprovalFinding` 具名行（模块私有 ⇒ 必须从此出）。

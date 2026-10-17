@@ -209,6 +209,17 @@ svg{display:block}
 
 /* ── 输入条：胶囊壳 8px 10px 8px 16px + 32px 奶油发送（逐值） ──────── */
 .composer{padding:14px 20px 20px;background:var(--panel)}
+/* 附件托盘：本会话库存（与 CLI `neobot attach` 同源），空则不占位。 */
+.attach-tray{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px 8px}
+.attach-chip{
+  display:inline-flex;align-items:center;gap:6px;max-width:260px;
+  border:1px solid var(--panel-line-2);border-radius:999px;background:var(--panel-2);
+  padding:3px 4px 3px 10px;color:var(--panel-copy);font-size:12px;
+}
+.attach-chip .chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
+.attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
+.attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
 .input-shell{
   display:flex;align-items:flex-end;gap:12px;border:1px solid var(--panel-line-2);
   border-radius:999px;background:var(--shell-bg);padding:8px 10px 8px 16px;
@@ -298,7 +309,7 @@ svg{display:block}
 .quiet{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;border-radius:11px;padding:10px;color:var(--panel-muted);font-size:14.5px;transition:background .15s,color .15s;text-align:left}
 .quiet:hover{background:var(--row-hover);color:var(--panel-copy)}
 .quiet svg{width:15px;height:15px;color:var(--panel-muted-2);flex:none}
-.empty-routines{padding:18px 10px 4px;color:var(--panel-muted-2);font-size:14px;text-align:center}
+.empty-routines{padding:10px 2px 4px;color:var(--panel-muted-2);font-size:13.5px}
 .ghost-btn{display:inline-block;margin-top:16px;border:1px solid var(--panel-line-2);border-radius:11px;padding:9px 18px;color:var(--panel-copy);font-size:14px;transition:background .15s}
 .ghost-btn:hover{background:var(--row-hover)}
 .field{display:flex;flex-direction:column;gap:8px;margin-top:18px;font-size:14px;color:var(--panel-muted)}
@@ -449,15 +460,20 @@ pre.payload.short{max-height:180px}
 .quiet-btn{color:var(--panel-muted);font-size:13px;padding:4px 8px;border-radius:8px}
 .quiet-btn:hover{background:var(--row-hover);color:var(--panel-copy)}
 
-@media (max-width:1180px){.frame{grid-template-columns:256px minmax(0,1fr) 300px}}
+@media (max-width:1180px){
+  .frame{grid-template-columns:256px minmax(0,1fr) 300px}
+  .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}
+}
 @media (max-width:1000px){
   .frame{grid-template-columns:256px minmax(0,1fr)}
+  /* collapsed 规则在基础层是 (0,2,0)，会压过这里的 .frame(0,1,0) ⇒ 同特异性显式写回。 */
+  .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}
   .panel{position:fixed;top:0;right:0;bottom:0;width:340px;z-index:40;box-shadow:-24px 0 60px rgba(0,0,0,.45);display:none}
   .frame:not(.panel-collapsed) .panel{display:flex}
 }
 @media (max-width:760px){
   .sidebar{display:none}
-  .frame{grid-template-columns:minmax(0,1fr)}
+  .frame, .frame.panel-collapsed{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 </head>
@@ -524,8 +540,9 @@ pre.payload.short{max-height:180px}
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
     </div>
     <div class="composer">
+      <div class="attach-tray" id="attach-tray" hidden></div>
       <div class="input-shell">
-        <button class="attach" id="attach-btn" title="附件（写口未接）" aria-label="附件"><span data-ic="plus"></span></button>
+        <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
         <textarea id="chat-input" rows="1" placeholder="给 neobot 发消息…" aria-label="消息输入"></textarea>
         <button class="send" id="chat-send" aria-label="发送" disabled><span data-ic="arrow-up"></span></button>
         <button class="send stop-mode" id="chat-cancel" aria-label="停止" hidden><span data-ic="stop"></span></button>
@@ -994,6 +1011,11 @@ function showView(name) { setPanel(name, true); }
 function togglePanel() {
   const collapsed = $("app").classList.contains("panel-collapsed");
   setPanel(panelMode, collapsed);
+}
+// 窄窗（≤1000px）面板退化为覆盖层：展开会盖住作曲家发送键，故首帧与变窄时自动收起。
+function syncPanelTier() {
+  if (!window.matchMedia || !window.matchMedia("(max-width:1000px)").matches) return;
+  if (!$("app").classList.contains("panel-collapsed")) setPanel(panelMode, false);
 }
 async function loadTasks() {
   const recent = await invoke("tasks_recent", { limit: 20 });
@@ -1617,6 +1639,7 @@ async function refreshConvoList() {
 async function loadConvos() {
   await refreshConvoList();
   if (activeConvo) await loadMessages(activeConvo).catch(() => {});
+  else { renderThreadEmpty(); refreshAttachTray(); }
   syncTopbar();
 }
 function syncTopbar() {
@@ -1629,6 +1652,39 @@ function syncTopbar() {
   const t = $("panel-title");
   if (t && panelMode === "computer") t.textContent = panelTitleText();
   applyRecLabels();
+}
+// ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
+function fmtSize(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+async function refreshAttachTray() {
+  const box = $("attach-tray");
+  if (!box) return;
+  if (!invoke || !activeConvo) { box.hidden = true; box.replaceChildren(); return; }
+  let rows = [];
+  try { rows = (await invoke("attachment_list", { convoId: activeConvo })).attachments || []; }
+  catch (e) { rows = []; }
+  box.replaceChildren();
+  box.hidden = !rows.length;
+  for (const a of rows) {
+    const chip = document.createElement("span"); chip.className = "attach-chip";
+    const nm = document.createElement("span"); nm.className = "chip-name"; nm.textContent = a.name;
+    nm.title = a.name;
+    const sz = document.createElement("span"); sz.className = "chip-size"; sz.textContent = fmtSize(a.size);
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "chip-x"; x.title = "移除附件";
+    x.setAttribute("aria-label", "移除 " + a.name);
+    x.innerHTML = iconSVG("x", 12);
+    x.onclick = async () => {
+      try { await invoke("attachment_remove", { id: a.id }); await refreshAttachTray(); toast("已移除 " + a.name, "success"); }
+      catch (e) { toast("移除失败：" + e, "error"); }
+    };
+    chip.appendChild(nm); chip.appendChild(sz); chip.appendChild(x);
+    box.appendChild(chip);
+  }
 }
 // 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
 function appendMessageRow(log, m) {
@@ -1667,7 +1723,7 @@ function renderThreadEmpty() {
   log.replaceChildren(box);
 }
 async function loadMessages(cid) {
-  if (!cid) { renderThreadEmpty(); return; }
+  if (!cid) { renderThreadEmpty(); refreshAttachTray(); return; }
   // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
   try {
     const c = await invoke("convo_cost", { convoId: cid });
@@ -1692,6 +1748,7 @@ async function loadMessages(cid) {
   }
   if (!(res.messages || []).length) renderThreadEmpty();
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  refreshAttachTray();
 }
 // U2 会话流：图钉纪律：更新列表前记是否贴底（容差 40px），
 // 贴底才自动滚到底；在上翻阅历史绝不抢夺。composer 输入框同一 IME 双锁。
@@ -1729,18 +1786,32 @@ function initChat() {
   const ensureStream = async () => {
     if (ensureStream.done || !listen) return;
     ensureStream.done = true;
+    // 合帧刷新：delta 可能逐 token 到达，逐条全量 innerHTML 重渲染是 O(n²)；
+    // 攒进 streamBuf 后每帧（≤60fps）只渲染一次。窗口隐藏时 rAF 会停，退回 16ms 定时器。
+    let streamFlushQueued = false;
+    const flushStream = () => {
+      streamFlushQueued = false;
+      const b = $("chat-stream");
+      if (!b) return;
+      // 流式实时 markdown（未闭合代码块按段落展示，闭合即刻成块；escHtml 先行保 XSS 安全）。
+      const bubble = b.querySelector(".bubble") || b;
+      bubble.classList.remove("typing");
+      bubble.innerHTML = renderMarkdown(streamBuf);
+      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+    };
+    const queueStreamFlush = () => {
+      if (streamFlushQueued) return;
+      streamFlushQueued = true;
+      const raf = (document.hidden || !window.requestAnimationFrame)
+        ? ((fn) => setTimeout(fn, 16))
+        : window.requestAnimationFrame.bind(window);
+      raf(flushStream);
+    };
     await listen("chat-delta", (e) => {
       const p = e.payload || {};
       if (flightId && p.convo_id !== flightId) return;
       streamBuf += (p.delta || "");
-      const b = $("chat-stream");
-      if (b) {
-        // 流式实时 markdown（未闭合代码块按段落展示，闭合即刻成块；escHtml 先行保 XSS 安全）。
-        const bubble = b.querySelector(".bubble") || b;
-        bubble.classList.remove("typing");
-        bubble.innerHTML = renderMarkdown(streamBuf);
-        if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
-      }
+      queueStreamFlush();
     });
     await listen("chat-done", async (e) => {
       const p = e.payload || {};
@@ -1811,7 +1882,22 @@ function initChat() {
       send();
     }
   });
-  $("attach-btn").onclick = () => toast("附件写口未接入（shortcut: neobot 附件管线接线后再开）", "info");
+  $("attach-btn").onclick = async () => {
+    if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
+    try {
+      const r = await invoke("attachment_add", { convoId: activeConvo || null });
+      if (r.cancelled) return;
+      if (r.convo_id && r.convo_id !== activeConvo) {
+        // 空库时后端按文件名建了会话：切过去并载入（空线程 + 新托盘）。
+        activeConvo = r.convo_id;
+        await refreshConvoList();
+        syncTopbar();
+        await loadMessages(activeConvo).catch(() => {});
+      }
+      await refreshAttachTray();
+      toast("已附加 " + r.name, "success");
+    } catch (e) { toast("附件失败：" + e, "error"); }
+  };
   $("chat-search-toggle").onclick = () => toggleSearch();
   const doSearch = async () => {
     const q = $("chat-search").value;
@@ -2019,6 +2105,10 @@ async function boot() {
   syncTopbar();
   renderDesktop($("mini-desk"), false);
   setPanel("computer", true);
+  // 面板在 ≤1000px 是覆盖层（fixed 340）：默认展开会盖住发送键 ⇒ 窄窗首帧/变窄时自动收起。
+  // ⛔ 必须排在上面的 setPanel(..., true) 之后（否则被重新打开）。只单向收起，不自动弹出。
+  syncPanelTier();
+  window.addEventListener("resize", syncPanelTier);
   if (!invoke) {
     $("ping-out").textContent = "非 Tauri 环境：静态预览 only";
     renderThreadEmpty();

@@ -74,9 +74,42 @@ impl NeobotStore {
     }
 }
 
+/// 附件上限：50MB（CLI `neobot attach` 与桌面壳共用同一口径，防两侧漂移）。
+pub const ATTACH_MAX_BYTES: u64 = 50 * 1024 * 1024;
+
+/// 文件名净化：保留字母数字与 `.`/`-`/`_`/空格，其余换成 `_`；
+/// 前导点剥掉，净化后为空回退 `"file"`（CLI 与桌面壳共用）。
+pub fn sanitize_filename(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' ') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = clean.trim().trim_start_matches('.');
+    if trimmed.is_empty() {
+        "file".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::nt_store::NeobotStore;
+
+    #[test]
+    fn sanitize_filename_shapes() {
+        use crate::nt_store::sanitize_filename;
+        assert_eq!(sanitize_filename("a b.PNG"), "a b.PNG");
+        assert_eq!(sanitize_filename("../etc/passwd"), "_etc_passwd");
+        assert_eq!(sanitize_filename(""), "file");
+        assert_eq!(sanitize_filename("..."), "file");
+    }
 
     #[test]
     fn attachment_crud_and_classify() {

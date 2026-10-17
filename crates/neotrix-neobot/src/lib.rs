@@ -270,9 +270,9 @@ pub use nt_surface::{
     SurfaceKind, SurfaceRejection, SurfaceRegistry, SurfaceSpec, Trust, HOST_VERSION,
 };
 pub use nt_store::{
-    classify_attachment, Attachment, BotRow, ChannelRow, Conversation, CorePair, FileChange,
-    FileChangeView, LedgerActorSum, LedgerEntry, LedgerSum, NeobotStore, PathTally,
-    PendingDelivery, QuotaLimit, QuotaWindow, CLAIM_TTL_SECS,
+    classify_attachment, sanitize_filename, Attachment, BotRow, ChannelRow, Conversation, CorePair,
+    FileChange, FileChangeView, LedgerActorSum, LedgerEntry, LedgerSum, NeobotStore, PathTally,
+    PendingDelivery, QuotaLimit, QuotaWindow, ATTACH_MAX_BYTES, CLAIM_TTL_SECS,
 };
 pub use nt_types::{
     AgentTask, TaskStatus, TokenUsage, ToolCall, ToolName, ToolResult, TranscriptItem,

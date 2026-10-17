@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 use tauri::Emitter as _;
+use tauri_plugin_dialog::DialogExt as _;
 
 use neotrix_neobot::nt_screen_record::ScreenRecorder;
 
@@ -88,6 +89,7 @@ fn main() {
         .expect("screen recorder init failed");
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(screen_recorder)
         .invoke_handler(tauri::generate_handler![
             get_surfaces,
@@ -130,6 +132,9 @@ fn main() {
             routines_list,
             routine_register,
             routine_remove,
+            attachment_add,
+            attachment_list,
+            attachment_remove,
             open_local_terminal,
         ])
         .run(tauri::generate_context!())
@@ -1165,6 +1170,144 @@ fn screen_record_is_recording(state: tauri::State<'_, ScreenRecorder>) -> Result
     Ok(serde_json::json!({"recording": state.is_recording()}))
 }
 
+// ── 附件（作曲家 + 号）：与 CLI `neobot attach` 同源语义 ──
+// 选文件走原生对话框（tauri-plugin-dialog，Rust 侧调用，不经 JS 权限面）；
+// 本体拷进 `<data_dir>/attachments/`，行落 `attachments` 表（convo 外键）。
+#[tauri::command]
+async fn attachment_add(
+    app: tauri::AppHandle,
+    convo_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog().file().blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("attachment_add: 选择器线程失败: {e}"))?;
+    let Some(fp) = picked else {
+        return Ok(serde_json::json!({"cancelled": true}));
+    };
+    let src = fp
+        .into_path()
+        .map_err(|e| format!("attachment_add: 只接受本机路径: {e}"))?;
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    attachment_add_file(&cfg.data_dir, &cfg.db_path(), convo_id.as_deref(), &src)
+}
+
+/// 纯 helper（可单测）：校验 → 落盘 → 登行。`convo_id` 缺省按文件名建会话
+/// （与 `chat_send_stream`「首条消息建会话」同律，空库也能用附件按钮）。
+fn attachment_add_file(
+    data_dir: &std::path::Path,
+    db_path: &std::path::Path,
+    convo_id: Option<&str>,
+    src: &std::path::Path,
+) -> Result<serde_json::Value, String> {
+    let meta = std::fs::metadata(src).map_err(|e| format!("attachment_add: 读不到源文件: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("attachment_add: 不是文件: {}", src.display()));
+    }
+    if meta.len() > neotrix_neobot::ATTACH_MAX_BYTES {
+        return Err(format!("attachment_add: 超过 50MB（{} 字节）", meta.len()));
+    }
+    let raw = src.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let safe = neotrix_neobot::sanitize_filename(raw);
+    let kind = neotrix_neobot::classify_attachment(&safe).to_owned();
+    if let Some(parent) = db_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let store = open_store_at(db_path)?;
+    let cid = match convo_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(id) => id.to_owned(),
+        None => {
+            let title: String = safe.chars().take(24).collect();
+            store
+                .create_conversation("dm", &title, &[])
+                .map_err(|e| format!("attachment_add: 建会话失败: {e}"))?
+        }
+    };
+    let dest_dir = data_dir.join("attachments");
+    std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dest = dest_dir.join(format!("{nanos}-{safe}"));
+    std::fs::copy(src, &dest).map_err(|e| format!("attachment_add: 拷贝失败: {e}"))?;
+    let id = store
+        .add_attachment(&cid, &kind, &safe, &dest.to_string_lossy(), meta.len() as i64)
+        .map_err(|e| format!("attachment_add: 入库失败: {e}"))?;
+    emit_ui(
+        data_dir,
+        "files",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some("attachment_add"),
+    );
+    Ok(serde_json::json!({
+        "id": id, "convo_id": cid, "name": safe, "kind": kind, "size": meta.len(),
+    }))
+}
+
+/// 只读：缺库返回空列（⛔ 不建库，与 R4a/R4c-1 同律）。
+#[tauri::command]
+fn attachment_list(convo_id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    attachment_list_at(&cfg.data_dir, &cfg.db_path(), &convo_id)
+}
+
+fn attachment_list_at(
+    data_dir: &std::path::Path,
+    db_path: &std::path::Path,
+    convo_id: &str,
+) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Ok(serde_json::json!({"attachments": []}));
+    }
+    let store = open_store_at(db_path)?;
+    let rows = store.list_attachments(convo_id).map_err(|e| e.to_string())?;
+    let items: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|a| {
+            serde_json::json!({
+                "id": a.id, "name": a.name, "kind": a.kind, "size": a.size, "created_at": a.created_at,
+            })
+        })
+        .collect();
+    emit_ui(
+        data_dir,
+        "files",
+        neotrix_neobot::nt_store::UiAction::View,
+        Some("attachment_list"),
+    );
+    Ok(serde_json::json!({"attachments": items}))
+}
+
+/// 删行 + 尽力删文件（与 CLI `neobot attach rm` 同源；文件删失败不挡行删除）。
+#[tauri::command]
+fn attachment_remove(id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    attachment_remove_at(&cfg.data_dir, &cfg.db_path(), &id)
+}
+
+fn attachment_remove_at(
+    data_dir: &std::path::Path,
+    db_path: &std::path::Path,
+    id: &str,
+) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
+        return Err(format!("attachment_remove: 无此附件: {id}"));
+    }
+    let store = open_store_at(db_path)?;
+    store
+        .remove_attachment(id)
+        .map_err(|e| format!("attachment_remove: {e}"))?;
+    emit_ui(
+        data_dir,
+        "files",
+        neotrix_neobot::nt_store::UiAction::Command,
+        Some("attachment_remove"),
+    );
+    Ok(serde_json::json!({"removed": true, "id": id}))
+}
+
 /// 交接真动作（演示 takeover 的本地落点）：在给定/当前工作目录拉起本机终端，
 /// 用户自己接手执行。⛔ 不是远控通道：不建反向连接、不注入输入。
 #[tauri::command]
@@ -2010,5 +2153,77 @@ mod tests {
         assert_eq!(p3.chars().count(), 121, "120 字 + 省略号");
         assert!(p3.ends_with('…'), "截断带省略号");
         let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    fn attach_tmp(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-attach-{}-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0),
+            tag
+        ));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    /// 附件往返：净化名 + 类型 + 拷贝落盘 + 外键拒 + 目录拒 + 50MB 上限 + 删除。
+    #[test]
+    fn attachment_roundtrip_and_caps() {
+        let dir = attach_tmp("rt");
+        let data_dir = dir.join("data");
+        let db = data_dir.join("neobot.db");
+        let src = dir.join("a b;c.txt");
+        std::fs::write(&src, b"hello").expect("write src");
+        let v = super::attachment_add_file(&data_dir, &db, None, &src).expect("add");
+        assert_eq!(v["kind"].as_str(), Some("text"), "扩展名判型");
+        assert_eq!(v["name"].as_str(), Some("a b_c.txt"), "非法字符净化");
+        assert_eq!(v["size"].as_i64(), Some(5));
+        let cid = v["convo_id"].as_str().expect("cid").to_owned();
+        let store = neotrix_neobot::NeobotStore::open(&db.to_string_lossy()).expect("开库");
+        let rows = store.list_attachments(&cid).expect("list");
+        assert_eq!(rows.len(), 1, "行已落库");
+        let copied = std::path::Path::new(&rows[0].path);
+        assert!(copied.is_file(), "本体拷进 attachments/");
+        assert_eq!(std::fs::read(copied).expect("read"), b"hello");
+        assert_eq!(
+            copied.parent().and_then(|p| p.file_name()),
+            Some(std::ffi::OsStr::new("attachments")),
+            "落盘目录 = data_dir/attachments"
+        );
+        // 显式 convo 缺失即拒（store 外键检查）。
+        let other = dir.join("b.txt");
+        std::fs::write(&other, b"x").expect("w");
+        assert!(
+            super::attachment_add_file(&data_dir, &db, Some("no-such-convo"), &other).is_err(),
+            "不存在的会话不得登行"
+        );
+        // 目录不是文件。
+        assert!(super::attachment_add_file(&data_dir, &db, Some(&cid), &dir).is_err());
+        // 超限：稀疏文件 set_len（不真写 50MB）。
+        let big = dir.join("big.bin");
+        let f = std::fs::File::create(&big).expect("create big");
+        f.set_len(neotrix_neobot::ATTACH_MAX_BYTES + 1).expect("set_len");
+        assert!(
+            super::attachment_add_file(&data_dir, &db, Some(&cid), &big).is_err(),
+            "超过 50MB 必须拒"
+        );
+        // 删除往返：行没了 + 文件没了 + 再删报错。
+        super::attachment_remove_at(&data_dir, &db, &rows[0].id).expect("remove");
+        assert!(!copied.exists(), "文件随行删除");
+        assert!(super::attachment_remove_at(&data_dir, &db, &rows[0].id).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 只读纪律：缺库 ⇒ 空列表且不建库（与 R4a/R4c-1 同律）。
+    #[test]
+    fn attachment_list_missing_store_is_empty_without_creating() {
+        let dir = attach_tmp("missing");
+        let db = dir.join("neobot.db");
+        let v = super::attachment_list_at(&dir, &db, "c1").expect("缺库不报错");
+        assert!(v["attachments"].as_array().expect("数组").is_empty());
+        assert!(!db.exists(), "只读路径不得建库");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
