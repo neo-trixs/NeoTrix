@@ -13,7 +13,7 @@ meta:
     agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST
     死因实锤=8c5b4f7fd 熔炼删除未同步；rg 复核无替代消费者⇒按实删条，8297bb7de；
     主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正 4→3）。现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。
-    icons-spiral-stale-out 同日退场（他窗 5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:5x 新收 1 条：absorb-loop-failsoft（吸收时实测 launchd 常年 exit 1，证据 §9.6 / KB E7）。"
+    icons-spiral-stale-out 同日退场（他窗 5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:4x 新收 1 条：absorb-loop-failsoft（吸收时实测 launchd 常年 exit 1，证据 §9.6 / KB E7）。"
 items:
   - id: supply-chain-evals-verdict
     title: "裁决 supply-chain/ 与 evals/ 去留：均在 check-layout ALLOW 登记、
