@@ -265,6 +265,26 @@ jobs:
           done
           echo "parity vectors: OK"
 
+      # ── 跨节点进化计划 门 1–5（2026-10-17，PLAN-CROSS-NODE-EVOLUTION §门设计）──
+      # 五道门各判一个模块的关键不变量（判据=模块单测全绿且 passed>=MIN，
+      # 防测试被删；具体不变量断言在被判模块的单测内），脚本各自带
+      # --selftest 合成夹具（死态×2 必须判红 + 活态判绿）。
+      # 已登记 plugins/scripts/gate-registry.tsv（injectable，Q1b 探针=--selftest）。
+      - name: "Cross-node evolution gates 1-5 (selftest: dead/live fixtures, no cargo)"
+        run: |
+          set -euo pipefail
+          for g in event-runtime cas-store ontology goal review-pipeline; do
+            echo "=== check-$g --selftest ==="
+            bash "plugins/scripts/check-$g.sh" --selftest
+          done
+      - name: "Cross-node evolution gates 1-5 (real: module invariants)"
+        run: |
+          set -euo pipefail
+          for g in event-runtime cas-store ontology goal review-pipeline; do
+            echo "=== check-$g ==="
+            bash "plugins/scripts/check-$g.sh"
+          done
+
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
   # 为什么单开一个 job 而不是塞进 `test`：
   #   `test` job 用 `cargo test --lib -p neotrix`，`--lib` **不编译 `tests/`**
