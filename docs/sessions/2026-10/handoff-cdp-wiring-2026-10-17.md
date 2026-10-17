@@ -191,6 +191,7 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - 本会话早先据「双窗口截图比对通过」得出的结论**作废**：那次比对的两张图**都是空白窗**，"通过" 是**假 PASS**。
 - **根因（本轮实测定位）**：本机进程**没有屏幕录制权限** ⇒ `screencapture` 只会产出黑图（`screencapture -x /tmp/full-screen.png` 全黑），窗口捕获直接报 `could not create image from window`。判据：`CGWindowListCopyWindowInfo` 能列出窗口（6 个在屏窗口，含 `nt-spike-shell #3888`），但像素取不到 ⇒ **不是"没有窗口"，是"看不见窗口"**。⇒ 任何"截图看起来对"的结论在本机都必须先证明**截图非黑**。
 - 推论：**双 UI 活体对拍（像素/录屏级）在本机不可做**，需授权屏幕录制或换机；本轮的替代取证见下。
+  - ⚠️ **2026-10-18 就地纠正（不删原判）**：该推论的前提已不成立 —— 同日重试 `screencapture -x -o -l 4090` **成功**（2880×1710，采样像素非黑：`(255,255,254)/(174,174,178)/(247,247,242)`）。即屏幕录制权限当时要么未授权生效、要么被系统撤销后恢复；**「本机不可做」只能作为当日快照，不能当长期结论**。真窗单机取证自此可行（见文末「补充」）；双 UI 对拍仍缺第二路 UI 源。
 
 ### 真机（release app）运行取证
 无头 Chrome 只能证明**前端本身**；证明**真 app 跑的是这份前端**用了三条可复核证据：
@@ -219,9 +220,9 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 | `8e82a9f07` | `crates/nt-design-tokens/src/nt_color.rs` · `plugins/scripts/ops/check-token-drift.py` | 41 槽位登记 + S0 门清豁免＋收敛扫描面 |
 
 ### 遗留 / 故意捷径
-- `attach-btn`（附件）无写口：点击只 toast「附件写口未接入」（shortcut: neobot 附件管线接线后再开）。
+- `attach-btn`（附件）无写口：点击只 toast「附件写口未接入」（shortcut: neobot 附件管线接线后再开）。✅ **2026-10-18 已闭环**（后端 3 命令 + 原生选择器 + 前端托盘，见文末「补充」）。
 - 接管层**画面**是演示语义（非实时远控）；真接管走 `open_local_terminal`。若产品要真远控，需接 VNC/WebRTC 通道（未接线、未冒充已接）。
-- 流式回复 >100KB 仍有 O(n²) 重渲染（shortcut: 卡顿报告出现时加节流）。
+- 流式回复 >100KB 仍有 O(n²) 重渲染（shortcut: 卡顿报告出现时加节流）。✅ **2026-10-18 已修**：rAF 合帧（隐藏窗退 `setTimeout(16)`）。
 - rakazo 的 mention/slash 命令、`GlassSurface`（Liquid Glass）未熔炼（产品需求触发再谈）。
 - **双 UI 活体对拍（nth vs dsh 录屏级用例 A1–C3）本段未做**：本段只完成 neobot 面的 1:1 设计落地。
 
@@ -242,3 +243,47 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - [x] `nt_lock_audit.py` 重跑：0 suspicious
 - [x] 每片 `git log -S` 归属自查通过
 - [x] `nt_handoff_attest.py stamp` —— 已执行
+
+---
+
+## 补充（2026-10-18）：附件接线 + 引擎级验证 + 响应式真 bug
+
+### 真窗取证（上文勘误落地）
+- `screencapture -x -o -l 4090` **成功**：2880×1710（2×，窗口 1440×855），采样非黑。真窗 `#4090` 标题 **neobot**（`tauri.conf.json` `title` 已改；`productName`/二进制名保持 `nt-spike-shell` 不动，避免打包路径漂移）。
+- 真窗可见：新三栏壳 + 有机头像（含双眼）+ 右侧「电脑」面板（迷你桌面含真实 `tasks_recent` 标题）+ 冷启动空态「开始一段对话」+ 作曲家 + 导航网格；系统外观=浅色 ⇒ 真窗呈现浅色变体。
+- 真机 boot 遥测（`~/.neobot/neobot.db` ledger，`engine='ui'`）：一次 10 行，含 **`files|view|attachment_list`** ⇒ 新增附件读口在真 app 已注册并被前端调用。
+
+### 附件按钮闭环（R-P79 同会话接生产）
+- lib 上移共享原语：`nt_store::sanitize_filename` + `ATTACH_MAX_BYTES`（50MB），`lib.rs` 再导出；CLI `neobot attach` 改用库版本（删除 bin 内私有副本），两侧不再各写一套。
+- desktop-ui 新命令：`attachment_add`（`tauri-plugin-dialog` 原生选择器，**Rust 侧** `app.dialog().file().blocking_pick_file()`，不开 JS 权限面；`convo_id` 缺省按文件名建会话，空库可用）/ `attachment_list`（缺库返回空且**不建库**）/ `attachment_remove`（删行 + 尽力删文件）。本体拷 `<data_dir>/attachments/<nanos>-<safe>`。
+- 前端：作曲家上方 `.attach-tray` chips（名/大小/×），换会话/发送完成自动刷新；点 + 调 `attachment_add`，新会话自动切过去；空托盘不占位。
+- 验证：desktop-ui `cargo test` **25 passed**（新增往返/上限/外键拒/目录拒/删除 + 缺库只读 2 条）；lib `nt_store_files` **2 passed**；harness 状态化 mock 实测 chips 渲染 + 点 × 删除后剩 1 枚。
+
+### 流式 O(n²) 修掉
+- 原：每条 delta 全量 `innerHTML = renderMarkdown(streamBuf)`。现：delta 只累加，`requestAnimationFrame` 合帧（`document.hidden` 时退 `setTimeout(16)`，避免隐藏窗 rAF 暂停导致不刷新）。
+
+### 响应式/空态：3 个真 bug（harness 档位验证抓出）
+| # | 现象 | 根因 | 修法 |
+|---|---|---|---|
+| 1 | 空库冷启动线程区**全空白** | `loadConvos()` 无 activeConvo 时无人调 `renderThreadEmpty()` | else 分支补空态渲染 |
+| 2 | ≤1000px 面板覆盖层默认展开，盖住发送键 | boot 里 `setPanel("computer", true)` 在窄窗也执行 | `syncPanelTier()` 排其后：窄窗首帧/变窄自动收起（单向，不自动弹） |
+| 3 | 740 档主列被挤成 296px（顶栏截断、名称省略） | `.frame.panel-collapsed`(0,2,0) 压过媒体查询 `.frame`(0,1,0) | 1180/1000/760 三档显式写回 `.frame.panel-collapsed` 模板 |
+- 另：`.empty-routines` 由居中改左对齐（与「例行」「新建 routine」同轴）。
+
+### 引擎级验证（真实应用 = WKWebView）
+- Playwright **WebKit 26.5**（webkit-2336）1296×771 / 740×600 深色 + 1296 浅色：与 Chromium 结构一致、**零 JS 错误**（错误叠层法：`error`/`unhandledrejection` 直接画到页面底部，截图可见）。
+- 交互巡游回归：21 步 + tour2 + tour3 **零 JS 错误**（顺手修了巡游脚本两处陈旧选择器 `sb-new`/`memory-save` → `btn-new-convo`/`memory-add`，属脚本而非应用缺陷）。
+
+### 对照合成
+- `/tmp/compare-target-vs-mine.png`（不入库）：结构/配色/面板头/屏幕卡/例行/作曲家/气泡一致。**有意的超集差异**：真窗无演示的假 macOS 窗框；顶栏保留搜索/钉/归档（真实功能）；侧栏底部保留九模式导航网格（真入口）。两侧头像均为「有机形状 + 两粒竖眼」。
+
+### 未做 / 边界
+- 真窗内**点击**附件按钮无法自动化（未给辅助功能权限，未尝试弹权限框）；助手侧以「后端单测 + harness 状态化交互 + 真机 boot 遥测」三段取证。
+- 深色**真窗**截图需改系统外观（未动用户系统设置）；深色变体以 WebKit/Chromium harness 取证。
+- 双 UI 活体对拍（A1–C3）仍缺第二路 UI 源，未做。
+
+### 门与提交
+- `check-token-drift.py`：PASS（92 色，零漂移；新 CSS 全 `var()`）
+- `cargo check -p neotrix-neobot --bins`：通过（3 告警均为既有未用导入）
+- `nt_lock_audit.py`：0 可疑
+- 代码提交：`11e639768`；本文 + 章：`<DOC_COMMIT>`（`git commit --only` + `git log -S` 归属自查）。
