@@ -55,6 +55,9 @@ use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
 use nt_neocode_rules::nt_neocode_input::InputReassembler;
+use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
+use nt_neocode_rules::nt_neocode_replay::fold_long_line;
+use nt_neocode_rules::nt_neocode_truncate::truncate_middle;
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -703,13 +706,15 @@ impl NtTuiApp {
                 // DoomWatch（探针靶：删本行即 test_app_doom_watch 红）
                 let doom_trip = self.doom
                     .observe(&tool_key(&id, &title, "start"), "start");
-                self.state.transcript.push(format!("▶ {id} {title}"));
+                // 长行**入档即折**（replay::fold_long_line：>1000 字符截 1000 +
+                // `… N chars folded`；全链只折这一层，渲染层不重复折防二次折叠）。
+                self.state.transcript.push(fold_long_line(&format!("▶ {id} {title}")));
                 // P2 doom 促触发：连击达限只提示不阻断（纯观测纪律；删分支即下测红）。
                 if doom_trip {
-                    self.state.transcript.push(format!(
+                    self.state.transcript.push(fold_long_line(&format!(
                         "⚠ 同一调用×{}（doom）：{id} {title} 疑似重复执行，请确认是否继续",
                         self.doom.streak()
-                    ));
+                    )));
                 }
             }
             UiEvent::Chunk { id, delta } => {
@@ -754,7 +759,7 @@ impl NtTuiApp {
                     .request_repaint(NtRepaintCause::with_reason("demands"));
                 self.active_tasks.clear();
                 for line in window.lines() {
-                    self.state.transcript.push(line.to_string());
+                    self.state.transcript.push(fold_long_line(line));
                 }
                 self.state.demands = demands;
                 self.state.scroll = 0;
@@ -1076,7 +1081,7 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             if q.is_empty() {
                 app.state.transcript.push("用法：/btw <问题>".to_string());
             } else {
-                app.state.transcript.push(format!("[旁问] {q}"));
+                app.state.transcript.push(fold_long_line(&format!("[旁问] {q}")));
             }
             false
         }
@@ -1164,23 +1169,79 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
     });
 }
 
+/// 实录行投影（纯函数，可单测）：md 围栏态**从第 0 行全量推进**，仅样式化
+/// 可见段（`scroll..`）。
+///
+/// 为什么全量喂：围栏态跨行（[`MdStream`] 是状态机）。只喂可见段会让
+/// 可见段里以代码正身开头的行被当成散文（样式错位）—— 该行为由
+/// `test_transcript_lines_fence_state_spans_skipped_prefix` 钉住。
+///
+/// 形状 → 样式映射（F6 接线）：围栏线 `dim`（框线弱化）、围栏内代码行与
+/// 行内码 `meta`（机器内容色系）、其余散文原样。mermaid/latex 占位替换
+/// （F7/F8）是 P2：需要缓冲围栏内容数行数，此处只分类不替换 —— 不谎画。
+///
+/// shortcut: 每帧 O(全文) 重扫；若长会话重绘成瓶颈，改为按
+/// `transcript.len()` 增量缓存围栏态。回访点：长会话 perf 预算项出现时。
+fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> {
+    let mut md = MdStream::new();
+    let mut out = Vec::with_capacity(transcript.len().saturating_sub(scroll));
+    for (i, l) in transcript.iter().enumerate() {
+        let seg = md.feed_line(l);
+        let in_fence = md.in_fence();
+        if i < scroll {
+            continue;
+        }
+        out.push(md_line(l, &seg, in_fence));
+    }
+    out
+}
+
+/// md 段 → ratatui 行（纯函数；配色取 `nt_tui_theme` 语义色）。
+fn md_line(raw: &str, seg: &MdSeg, in_fence: bool) -> Line<'static> {
+    match seg {
+        MdSeg::Fence { .. } => Line::from(Span::styled(raw.to_string(), theme::dim())),
+        // 围栏内整行是代码正身：不按行内码切分（切了反而错）。
+        MdSeg::Prose(_) if in_fence => Line::from(Span::styled(raw.to_string(), theme::meta())),
+        MdSeg::Prose(parts) => Line::from(
+            parts
+                .iter()
+                .map(|p| match p {
+                    InlinePart::Text(t) => Span::raw(t.clone()),
+                    InlinePart::Code(c) => Span::styled(c.clone(), theme::meta()),
+                })
+                .collect::<Vec<Span<'static>>>(),
+        ),
+    }
+}
+
+/// 实录块标题（纯函数）：目标串过宽时**中部**截断 —— 上游「标题过宽先缩
+/// 中部」契约（[`truncate_middle`]；只保头会让结尾信息不可见）。
+///
+/// 预算按**字符**近似列宽（标题是元信息区）；正文行级截断另有
+/// `fold_long_line` 在**入档处**执行（此处不重复折叠，防二次折叠改变内容）。
+fn transcript_title(goal: &str, scroll: usize, width: u16) -> String {
+    let suffix = if scroll > 0 {
+        format!("（上滚{scroll}） ")
+    } else {
+        " ".to_string()
+    };
+    let fixed = " 实录 · ";
+    // 固定文案 + 滚动后缀 + 边框角 2 列。
+    let reserved = fixed.chars().count() + suffix.chars().count() + 2;
+    let budget = (width as usize).saturating_sub(reserved);
+    format!("{fixed}{}{suffix}", truncate_middle(goal, budget))
+}
+
 fn render_transcript_app(
     f: &mut ratatui::Frame,
     area: ratatui::layout::Rect,
     app: &NtTuiApp,
 ) {
-    let items: Vec<ListItem> = app
-        .state
-        .transcript
-        .iter()
-        .skip(app.state.scroll)
-        .map(|l| ListItem::new(Line::from(l.clone())))
+    let items: Vec<ListItem> = transcript_lines(&app.state.transcript, app.state.scroll)
+        .into_iter()
+        .map(|l| ListItem::new(l))
         .collect();
-    let title = if app.state.scroll > 0 {
-        format!(" 实录 · {}（上滚{}） ", app.state.goal, app.state.scroll)
-    } else {
-        format!(" 实录 · {} ", app.state.goal)
-    };
+    let title = transcript_title(&app.state.goal, app.state.scroll, area.width);
     let list = List::new(items).block(Block::default().borders(Borders::ALL).title(title));
     f.render_widget(list, area);
 }
@@ -1814,6 +1875,85 @@ mod tests {
         let causes = app.take_repaint_causes();
         assert_eq!(causes.len(), 1);
         assert_eq!(causes[0].reason, "chunk");
+    }
+
+    /// ★ F6 接线证明：实录 md 投影（围栏线 dim / 围栏内代码行 meta /
+    /// 行内码 meta）。把 `transcript_lines` 换回裸 `Line::from(l.clone())` 即红。
+    #[test]
+    fn test_transcript_lines_md_shapes() {
+        let t: Vec<String> = vec![
+            "开场".to_string(),
+            "```rust".to_string(),
+            "let x = 1;".to_string(),
+            "```".to_string(),
+            "含 `code` 的散文".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0);
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0].spans[0].style, theme::normal());
+        assert_eq!(lines[1].spans[0].style, theme::dim()); // 开栏线
+        assert_eq!(lines[2].spans[0].style, theme::meta()); // 围栏内代码正身
+        assert_eq!(lines[3].spans[0].style, theme::dim()); // 收栏线
+        // 行内码切成 Text/Code/Text 三段，Code 段 meta。
+        assert_eq!(lines[4].spans.len(), 3);
+        assert_eq!(lines[4].spans[1].content.as_ref(), "code");
+        assert_eq!(lines[4].spans[1].style, theme::meta());
+    }
+
+    /// ★ 探针靶：围栏态必须从第 0 行全量推进。把 `transcript_lines` 的
+    /// feed 改成只喂可见段（`.skip(scroll)`）本测必红：可见的 "b" 会按
+    /// 散文渲染（normal）而非代码（meta）。
+    #[test]
+    fn test_transcript_lines_fence_state_spans_skipped_prefix() {
+        let t: Vec<String> = vec!["```".to_string(), "a".to_string(), "b".to_string()];
+        let lines = transcript_lines(&t, 2);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].spans[0].style, theme::meta());
+    }
+
+    /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
+    #[test]
+    fn test_transcript_fold_long_window_line() {
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let long = format!("{}END", "x".repeat(1500));
+        app.on_event(UiEvent::Demands {
+            window: long.clone(),
+            demands: vec![],
+        });
+        assert!(app
+            .state
+            .transcript
+            .iter()
+            .any(|l| l.contains("chars folded")));
+        assert!(!app
+            .state
+            .transcript
+            .iter()
+            .any(|l| l.chars().count() == long.chars().count()));
+        // 短行原样（fold 无副作用）。
+        app.on_event(UiEvent::Demands {
+            window: "短行".to_string(),
+            demands: vec![],
+        });
+        assert!(app.state.transcript.iter().any(|l| l == "短行"));
+    }
+
+    /// ★ 探针靶：标题中部截断（删 `transcript_title` 里的 truncate_middle 即红）。
+    #[test]
+    fn test_transcript_title_middle_truncates() {
+        let g = "很长的目标".repeat(40); // 200 字符
+        let t = transcript_title(&g, 0, 40);
+        assert!(t.chars().count() <= 40);
+        assert!(t.contains('…'));
+        assert!(t.contains("实录"));
+        // 短目标原文保留 + 上滚后缀。
+        let t2 = transcript_title("短目标", 3, 80);
+        assert!(t2.contains("短目标"));
+        assert!(t2.contains("（上滚3）"));
+        // 零预算不 panic、不吐目标内容（只留固定文案）。
+        let t3 = transcript_title(&g, 0, 0);
+        assert!(t3.chars().count() <= 8);
     }
 
     #[test]
