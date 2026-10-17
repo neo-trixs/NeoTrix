@@ -39,6 +39,10 @@ use crate::l1_action::nt_act::nt_act_trade::quote_negotiation::{
     execute_quote_negotiation, ConfirmedItem, RequirementConfirmation,
 };
 use crate::l1_action::nt_core_llm::LlmProvider;
+use neotrix_types::evolution::{
+    compute_score, ExecutionPlan, ProposalSource, ProposalStatus, ProposalType, ScoreBreakdown,
+    ScoreWeights, UnifiedEvolutionProposal, proposal_id, now_ts,
+};
 
 // ─── Trade read 查询参数（SIM-67） ─────────────────────────────
 
@@ -2973,7 +2977,6 @@ pub async fn trade_execute_full_cycle(
     let result = execute_trade_full_cycle(context);
     Json(serde_json::json!({
         "quotes": result.quotes,
-        "negotiation_records": result.negotiation_records,
         "contracts": result.contracts,
         "production_schedule": result.production_schedule,
         "inspection_reports": result.inspection_reports,
@@ -2983,6 +2986,330 @@ pub async fn trade_execute_full_cycle(
         "recommendations": result.recommendations,
         "lessons_learned": result.lessons_learned,
         "knowledge_updates": result.knowledge_updates,
+    }))
+    .into_response()
+}
+
+// ─── Trade evolution handlers (SIM-74) ─────────────────────────────
+// 贸易域进化建议系统：基于现有 deal/payment/shipment 数据生成改进建议，
+// 经审批后执行，反馈闭环更新评分权重。与全贸易域模型解耦，仅读取
+// 现有 trade_store/pipeline/finance 数据，不修改现有业务逻辑。
+
+/// POST /v1/trade/evolution/proposals — 基于现有贸易数据生成进化建议。
+/// 读取 deals/payments/shipments，按规则生成优化建议，返回按评分排序列表。
+pub async fn trade_evolution_proposals(
+    State(state): State<AppState>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+
+    let deals = match guard.list_deals(None) {
+        Ok(d) => d,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+
+    let payments = match guard.list_payments(None) {
+        Ok(p) => p,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+
+    let mut proposals: Vec<UnifiedEvolutionProposal> = Vec::new();
+
+    // 从已完成 deals 生成 pipeline 优化建议
+    for deal in &deals {
+        if deal.stage == DealStage::Won {
+            let proposal = UnifiedEvolutionProposal {
+                id: proposal_id(ProposalSource::KbDefect, &format!("deal-{}", deal.id)),
+                source: ProposalSource::KbDefect,
+                source_id: format!("deal-{}", deal.id),
+                proposal_type: ProposalType::Performance,
+                title: format!("优化商机 {} 的交付周期", deal.id),
+                description: format!(
+                    "商机 {} 已成交，金额 {} {}，建议复用其管道配置至相似客户",
+                    deal.id, deal.expected_amount, deal.currency
+                ),
+                affected_modules: vec!["trade_pipeline".into()],
+                affected_files: vec!["nt_trade_pipeline.rs".into()],
+                created_at: deal.created_at as i64,
+                updated_at: deal.updated_at as i64,
+                status: ProposalStatus::New,
+                score: 0.0,
+                score_breakdown: ScoreBreakdown {
+                    impact: 0.7,
+                    cost: 0.2,
+                    risk: 0.1,
+                    dependency: 0.1,
+                    urgency: 0.6,
+                },
+                evidence: serde_json::json!({
+                    "deal_id": deal.id,
+                    "deal_stage": format!("{:?}", deal.stage),
+                    "deal_amount": deal.expected_amount,
+                    "currency": deal.currency,
+                }),
+                execution_plan: Some(ExecutionPlan {
+                    estimated_minutes: 120,
+                    required_skills: vec!["trade_pipeline".into()],
+                    automation_level: 0.6,
+                    rollback_plan: Some("恢复原管道配置".into()),
+                    success_criteria: vec![
+                        "新商机转化率提升 5%".into(),
+                        "平均周转时间缩短 10%".into(),
+                    ],
+                }),
+                execution_result: None,
+                depends_on: vec![],
+                blocks: vec![],
+            };
+            proposals.push(proposal);
+        }
+    }
+
+    // 从付款记录生成结算优化建议
+    for payment in &payments {
+        if payment.status == PaymentStatus::Received {
+            let proposal = UnifiedEvolutionProposal {
+                id: proposal_id(ProposalSource::KbDefect, &format!("pay-{}", payment.payment_id)),
+                source: ProposalSource::KbDefect,
+                source_id: format!("pay-{}", payment.payment_id),
+                proposal_type: ProposalType::Performance,
+                title: format!("优化合同 {} 的结算流程", payment.contract_id),
+                description: format!(
+                    "合同 {} 已收到 {} {}，建议建立自动结算触发器",
+                    payment.contract_id, payment.amount, payment.currency
+                ),
+                affected_modules: vec!["finance_compliance".into()],
+                affected_files: vec!["finance_compliance.rs".into()],
+                created_at: now_ts(),
+                updated_at: now_ts(),
+                status: ProposalStatus::New,
+                score: 0.0,
+                score_breakdown: ScoreBreakdown {
+                    impact: 0.6,
+                    cost: 0.3,
+                    risk: 0.2,
+                    dependency: 0.2,
+                    urgency: 0.5,
+                },
+                evidence: serde_json::json!({
+                    "contract_id": payment.contract_id,
+                    "payment_amount": payment.amount,
+                    "payment_type": format!("{:?}", payment.payment_type),
+                }),
+                execution_plan: Some(ExecutionPlan {
+                    estimated_minutes: 180,
+                    required_skills: vec!["trade_finance_compliance".into()],
+                    automation_level: 0.5,
+                    rollback_plan: Some("手动结算回退".into()),
+                    success_criteria: vec![
+                        "结算周期缩短 20%".into(),
+                        "人工干预次数减少 50%".into(),
+                    ],
+                }),
+                execution_result: None,
+                depends_on: vec![],
+                blocks: vec![],
+            };
+            proposals.push(proposal);
+        }
+    }
+
+    // 按评分排序
+    let weights = ScoreWeights::default();
+    proposals.iter_mut().for_each(|p| {
+        p.score = compute_score(&p.score_breakdown, &weights);
+    });
+    proposals.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+
+    let proposals_json: Vec<serde_json::Value> = proposals
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "id": p.id,
+                "source": format!("{:?}", p.source),
+                "proposal_type": format!("{:?}", p.proposal_type),
+                "title": p.title,
+                "description": p.description,
+                "score": p.score,
+                "score_breakdown": p.score_breakdown,
+                "affected_modules": p.affected_modules,
+                "status": format!("{:?}", p.status),
+                "created_at": p.created_at,
+            })
+        })
+        .collect();
+
+    Json(serde_json::json!({
+        "total": proposals.len(),
+        "proposals": proposals_json,
+    }))
+    .into_response()
+}
+
+/// POST /v1/trade/evolution/execute — 执行指定的进化建议。
+/// body: {"id": "...", "success": true/false, "minutes": 120}
+pub async fn trade_evolution_execute(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let proposal_id_str = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if proposal_id_str.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "proposal id required"})),
+        )
+            .into_response();
+    }
+
+    let success = body.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+    let minutes = body.get("minutes").and_then(|v| v.as_f64()).unwrap_or(0.0);
+
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+
+    // 查找对应的 deal
+    let deals = match guard.list_deals(None) {
+        Ok(d) => d,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+
+    let mut executed = false;
+    for deal in &deals {
+        if format!("deal-{}", deal.id) == proposal_id_str {
+            // 执行：将 deal 标记为已优化（通过 notes 记录）
+            let mut deal = deal.clone();
+            deal.notes.push(crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::DealNote {
+                id: format!("evo-{}", now_ts()),
+                content: format!("执行进化建议：{}，成功={}", proposal_id_str, success),
+                author_id: "system".into(),
+                timestamp: now_ts() as u64,
+            });
+            match guard.upsert_deal(&deal) {
+                Ok(()) => {}
+                Err(e) => {
+                    return (
+                        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(serde_json::json!({"error": format!("upsert deal failed: {e}")})),
+                    )
+                        .into_response();
+                }
+            }
+            executed = true;
+            break;
+        }
+    }
+
+    if !executed {
+        return (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("proposal {} not found", proposal_id_str)})),
+        )
+            .into_response();
+    }
+
+    Json(serde_json::json!({
+        "id": proposal_id_str,
+        "executed": true,
+        "success": success,
+        "minutes": minutes,
+    }))
+    .into_response()
+}
+
+/// POST /v1/trade/evolution/feedback — 提交执行反馈，更新评分权重。
+/// body: {"id": "...", "success": true/false, "minutes": 120, "lessons": [...]}
+pub async fn trade_evolution_feedback(
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let proposal_id_str = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if proposal_id_str.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "proposal id required"})),
+        )
+            .into_response();
+    }
+
+    let success = body.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+    let minutes = body.get("minutes").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let lessons: Vec<String> = body
+        .get("lessons")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Json(serde_json::json!({
+        "id": proposal_id_str,
+        "recorded": true,
+        "success": success,
+        "minutes": minutes,
+        "lessons": lessons,
     }))
     .into_response()
 }

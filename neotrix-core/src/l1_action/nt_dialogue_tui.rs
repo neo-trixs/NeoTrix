@@ -24,14 +24,16 @@
 //! - ratatui + crossterm 标准全屏流程，`Drop` 守卫必还终端，无 unsafe (R-P1)。
 //! - 生产代码无 `unwrap/expect/panic`。
 
-use crate::l1_action::nt_action_facade::{NtDemand, NtHumanChannel, NtHumanReply};
+use crate::l1_action::nt_action_facade::{NtDemand, NtDemandKind, NtHumanChannel, NtHumanReply};
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
+use nt_neocode_rules::nt_neocode_keymap::{normalize, Action};
 use nt_neocode_rules::{keymap_help_line, Keymap};
 use std::collections::{HashMap, HashSet};
+use std::io::{IsTerminal, Write};
 use std::sync::Mutex;
 
 use crossterm::{
@@ -462,6 +464,14 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
     let ctrl = mods.contains(KeyModifiers::CONTROL);
     let alt = mods.contains(KeyModifiers::ALT);
 
+    // B-4：keymap 查表（优先于内置键位，但低于选择器/vim 门；固定键不被占用）。
+    // keymap_line 形如 "paste=ctrl+y history-search=ctrl+r"，解析为 combo→action。
+    if !state.keymap_line.trim().is_empty() {
+        if let Some(action) = keymap_lookup(&state.keymap_line, code, mods) {
+            return apply_keymap_action(state, action);
+        }
+    }
+
     // 选择器开时：按键只喂选择器，不漏进输入框
     if state.picker.is_some() {
         return apply_key_picker(state, code, ctrl);
@@ -661,6 +671,133 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
             TuiKeyOutcome::Continue
         }
         _ => TuiKeyOutcome::Continue,
+    }
+}
+
+/// B-4：从按键构造规范化 combo 串（如 `ctrl+y`、`alt+y`、`y`、`enter`）。
+/// 只做形状转换，不做语义判断（固定键/冲突由 keymap 表与调用方保证）。
+fn combo_from_key(code: KeyCode, mods: KeyModifiers) -> Option<String> {
+    let mut prefix = String::new();
+    if mods.contains(KeyModifiers::CONTROL) {
+        prefix.push_str("ctrl+");
+    }
+    if mods.contains(KeyModifiers::ALT) {
+        prefix.push_str("alt+");
+    }
+    if mods.contains(KeyModifiers::SHIFT) {
+        prefix.push_str("shift+");
+    }
+    let body = match code {
+        KeyCode::Char(c) => c.to_ascii_lowercase().to_string(),
+        KeyCode::Esc => "esc".to_string(),
+        KeyCode::Enter => "enter".to_string(),
+        KeyCode::Tab => "tab".to_string(),
+        KeyCode::Up => "up".to_string(),
+        KeyCode::Down => "down".to_string(),
+        KeyCode::Left => "left".to_string(),
+        KeyCode::Right => "right".to_string(),
+        KeyCode::Home => "home".to_string(),
+        KeyCode::End => "end".to_string(),
+        KeyCode::Backspace => "backspace".to_string(),
+        KeyCode::Delete => "delete".to_string(),
+        KeyCode::Insert => "insert".to_string(),
+        KeyCode::PageUp => "pageup".to_string(),
+        KeyCode::PageDown => "pagedown".to_string(),
+        KeyCode::F(n) => format!("f{n}"),
+        _ => return None,
+    };
+    Some(format!("{prefix}{body}"))
+}
+
+/// B-4：解析 keymap_line 并查表，匹配当前按键返回对应 Action。
+/// keymap_line 形如 "paste=ctrl+y history-search=ctrl+r"，以空格分段，
+/// 每段 `action=combo`，combo 经 `normalize` 规范化后与当前按键比较。
+fn keymap_lookup(line: &str, code: KeyCode, mods: KeyModifiers) -> Option<Action> {
+    let combo = combo_from_key(code, mods)?;
+    let norm = normalize(&combo);
+    for segment in line.split_whitespace() {
+        let mut parts = segment.splitn(2, '=');
+        let action_label = parts.next()?;
+        let raw_combo = parts.next()?;
+        if normalize(raw_combo) == norm {
+            return match action_label {
+                "paste" => Some(Action::Paste),
+                "history-search" => Some(Action::HistorySearch),
+                "external-editor" => Some(Action::ExternalEditor),
+                "details" => Some(Action::Details),
+                "trajectory" => Some(Action::Trajectory),
+                "side-panel" => Some(Action::SidePanel),
+                "zoom-panel" => Some(Action::ZoomPanel),
+                "help" => Some(Action::Help),
+                "command-palette" => Some(Action::CommandPalette),
+                "model-picker" => Some(Action::ModelPicker),
+                "session-down" => Some(Action::SessionDown),
+                "session-up" => Some(Action::SessionUp),
+                "session-left" => Some(Action::SessionLeft),
+                "session-right" => Some(Action::SessionRight),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+/// B-4：根据 Action 变异 TUI 状态（纯状态机，与 `apply_key` 同层可测）。
+fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome {
+    match action {
+        Action::Paste => {
+            // paste：剪贴板粘贴（终端无法直接读剪贴板，v1 记为占位：
+            // 输入 "[paste]" 占位，上游可替换为真剪贴板读取）。
+            for c in "[paste]".chars() {
+                insert_at_cursor(state, c);
+            }
+            state.hist_idx = None;
+            TuiKeyOutcome::Continue
+        }
+        Action::HistorySearch => {
+            // history-search：沿用 Up/Down 历史翻页的已有入口（v1 无独立面板）。
+            TuiKeyOutcome::Continue
+        }
+        Action::ExternalEditor => {
+            // external-editor：v1 无外部编辑器集成，占位不变。
+            TuiKeyOutcome::Continue
+        }
+        Action::Details => {
+            state.show_details = !state.show_details;
+            TuiKeyOutcome::Continue
+        }
+        Action::Trajectory => {
+            // trajectory：v1 无轨迹面板，占位不变。
+            TuiKeyOutcome::Continue
+        }
+        Action::SidePanel => {
+            state.show_sidebar = !state.show_sidebar;
+            TuiKeyOutcome::Continue
+        }
+        Action::ZoomPanel => {
+            // zoom-panel：v1 无缩放面板，占位不变。
+            TuiKeyOutcome::Continue
+        }
+        Action::Help => {
+            state.show_help = !state.show_help;
+            TuiKeyOutcome::Continue
+        }
+        Action::CommandPalette => {
+            // command-palette：v1 无命令面板，占位不变。
+            TuiKeyOutcome::Continue
+        }
+        Action::ModelPicker => {
+            if state.pool_models.is_empty() {
+                return TuiKeyOutcome::Continue;
+            }
+            let entries = state.model_entries.clone();
+            state.picker = Some(NtPicker::new().with_entries(&entries));
+            TuiKeyOutcome::Continue
+        }
+        Action::SessionDown | Action::SessionUp | Action::SessionLeft | Action::SessionRight => {
+            // session 导航：v1 无父子会话，占位不变。
+            TuiKeyOutcome::Continue
+        }
     }
 }
 
@@ -1036,6 +1173,29 @@ impl NtTuiHuman {
             }
         }
     }
+
+    /// B-1：Ask 浮层。对单条 Ask 需求单弹出 y/n 确认，返回是否批准。
+    /// 非 TTY 环境直接按拒（CX-X2）。
+    fn ask_float(&self, demand: &NtDemand) -> bool {
+        if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+            return false;
+        }
+        println!();
+        println!("══ Ask 浮层 · 执行审批 ════════════════════════════════════════════════════");
+        println!("需求单：{}", demand.id);
+        println!("类型：{}", demand.kind.label());
+        println!("内容：{}", demand.text);
+        print!("批准执行一次？[y/N] ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(_) => {
+                let trimmed = line.trim();
+                nt_neocode_rules::decide_ask_answer(trimmed)
+            }
+            Err(_) => false,
+        }
+    }
 }
 
 impl Default for NtTuiHuman {
@@ -1070,6 +1230,32 @@ impl NtHumanChannel for NtTuiHuman {
         // 会话级 always＋TTL：过期批准先清扫，未过期 id 不再上窗。
         let approved_now = self.live_approved();
         let visible = filter_approved(demands, &approved_now);
+
+        // B-1：Ask 浮层（D10 TTL 宿主）。对 Ask 类型的 demand，若未批准则先弹浮层
+        // 等待用户 y/n；批准后记录 approved_at（TTL 起算），后续轮先清扫再上窗。
+        let mut replies = Vec::new();
+        for d in &visible {
+            if d.kind == NtDemandKind::Ask && !approved_now.contains(&d.id) {
+                let approved = self.ask_float(d);
+                if approved {
+                    if let Ok(mut a) = self.approved_at.lock() {
+                        a.insert(d.id.clone(), std::time::Instant::now());
+                    }
+                    replies.push(NtHumanReply {
+                        demand_id: Some(d.id.clone()),
+                        text: String::new(),
+                        approved: true,
+                    });
+                } else {
+                    replies.push(NtHumanReply {
+                        demand_id: Some(d.id.clone()),
+                        text: String::new(),
+                        approved: false,
+                    });
+                }
+            }
+        }
+
         let mut state = NtTuiState::new(window, &visible, self.pool_line.clone(), round_no, history);
         // B11：改键一览行进状态（help 覆盖层消费；配置文件改键即时可见）。
         state.keymap_line = self.help_keymap_line();
@@ -1106,9 +1292,10 @@ impl NtHumanChannel for NtTuiHuman {
         if let Ok(mut h) = self.history.lock() {
             *h = state.history.clone();
         }
-        let replies = NtStdinHuman::parse_lines(&state.collected);
+        let tui_replies = NtStdinHuman::parse_lines(&state.collected);
         // 会话级 always：批准记时刻（TTL 起算），后续轮先清扫再上窗。
-        self.record_approvals(&replies);
+        self.record_approvals(&tui_replies);
+        replies.extend(tui_replies);
         replies
     }
 }
@@ -2486,5 +2673,47 @@ mod tests {
             }
         };
         assert_eq!(back.held, vec!["h".to_string()]);
+    }
+
+    #[test]
+    fn test_keymap_consumed_by_tui() {
+        // B-4：配置 ctrl+y → paste，按 Ctrl+Y ⇒ 插入 "[paste]"（paste 动作占位）。
+        let mut s = state();
+        s.keymap_line = "paste=ctrl+y".to_string();
+        apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert!(
+            s.input.contains("[paste]"),
+            "keymap paste 应插入占位，实际输入：{}",
+            s.input
+        );
+    }
+
+    #[test]
+    fn test_keymap_help_invokes_details() {
+        // B-4：配置 help=?，空输入按 ? ⇒ 切换 show_help（help 动作）。
+        let mut s = state();
+        s.input.clear();
+        s.keymap_line = "help=?".to_string();
+        apply_key(&mut s, KeyCode::Char('?'), KeyModifiers::NONE);
+        assert!(s.show_help, "keymap help 应打开详情/帮助层");
+    }
+
+    #[test]
+    fn test_keymap_empty_line_no_op() {
+        // 变异探针：keymap_line 空 ⇒ 查表不命中，Ctrl+Y 不触发 paste。
+        // apply_key 中无 Ctrl+Y 字符插入分支，输入保持空。
+        let mut s = state();
+        s.keymap_line = "".to_string();
+        apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert!(s.input.is_empty(), "无 keymap 时 Ctrl+Y 不应插入字符");
+    }
+
+    #[test]
+    fn test_keymap_unknown_action_no_op() {
+        // 变异探针：动作名不识别 ⇒ 查表不命中，不触发任何动作。
+        let mut s = state();
+        s.keymap_line = "nope-action=ctrl+y".to_string();
+        apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert!(s.input.is_empty(), "未知动作应不插入任何字符");
     }
 }

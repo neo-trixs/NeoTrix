@@ -46,7 +46,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 pub const CONSCIOUSNESS_EVENTBUS_CRITICAL: f64 = 0.2;
 
 use crate::l0_substrate::nt_core_dispatch::Dispatcher;
-use crate::l0_substrate::nt_core_event::CoreEvent;
+pub use crate::l0_substrate::nt_core_event::CoreEvent;
 
 /// 事件溯源信封 (D4 — maka 'Log is the Runtime' / buzz 事件日志 + 身份 + receipts)
 /// 落盘时包裹在 CoreEvent 之外, 提供可重建事件链的溯源字段 (全局 seq + 来源身份 + 时间戳),

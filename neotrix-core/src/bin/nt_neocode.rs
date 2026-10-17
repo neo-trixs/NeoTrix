@@ -2632,6 +2632,41 @@ mod tests {
         );
     }
 
+    /// B-2 证据门：arm→同类型补全 Claimed→tail 交还→窗口界 Released 原样重放；
+    /// 无等待查询的补全 Unclaimed。
+    #[test]
+    fn test_evidence_gate_arm_claim_release() {
+        // 1. 无等待查询 ⇒ 补全序列不得被认领（Unclaimed）。
+        let out = reassemble("1b5b3f36313b3463", &[], 0, true);
+        assert!(
+            matches!(out, FeedOutcome::Unclaimed { .. }),
+            "无查询时必须 Unclaimed: {out:?}"
+        );
+
+        // 2. 有等待查询 + 补全匹配 ⇒ Claimed，tail 交还。
+        let out = reassemble("1b5b3f36313b3463", &["DA1".to_string()], 0, true);
+        assert!(matches!(out, FeedOutcome::Claimed { kind: ReplyKind::PrimaryDeviceAttributes, .. }),
+            "有查询时必须 Claimed: {out:?}");
+
+        // 3. 窗口界：先喂部分 CSI（Incomplete → Held，held=4 字节）；
+        //    再喂剩余 2 字节 CSI（held 总长 6 ≤ 64，补全完整 CSI ⇒ Claimed）。
+        let mut r2 = InputReassembler::new();
+        r2.arm(true);
+        r2.note_query(ReplyKind::PrimaryDeviceAttributes);
+        let out3 = r2.feed(&[0x1b, 0x5b, 0x3f, 0x36], 0); // "1b5b3f36" 部分 CSI
+        assert!(matches!(out3, FeedOutcome::Held), "部分 CSI 应 Held: {out3:?}");
+        let out4 = r2.feed(&[0x34, 0x63], 0); // 剩余 "3463"，held 总长 6 ≤ 64
+        assert!(matches!(out4, FeedOutcome::Claimed { kind: ReplyKind::PrimaryDeviceAttributes, tail } if tail.is_empty()),
+            "补全完整 CSI 应 Claimed 且无多余尾随: {out4:?}");
+
+        // 5. arm=false 时，即使有查询也不得 Claimed。
+        let out5 = reassemble("1b5b3f36313b3463", &["DA1".to_string()], 0, false);
+        assert!(
+            !matches!(out5, FeedOutcome::Claimed { .. }),
+            "未武装时不得 Claimed: {out5:?}"
+        );
+    }
+
     /// 错误类型 ⇒ 用法错误而不是 panic。
     #[test]
     fn unknown_query_kind_errors_cleanly() {

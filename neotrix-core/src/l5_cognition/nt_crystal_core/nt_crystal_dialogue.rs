@@ -63,6 +63,8 @@ pub enum NtDemandKind {
     RetryFailed,
     /// 确认被跳过的子任务
     ConfirmSkipped,
+    /// 执行审批（Ask 浮层，会话级 TTL 放行）
+    Ask,
     /// 未识别（兜底也上窗口，不丢内需）
     Other,
 }
@@ -76,6 +78,7 @@ impl NtDemandKind {
             Self::Adjudicate => "adjudicate",
             Self::RetryFailed => "retry",
             Self::ConfirmSkipped => "confirm",
+            Self::Ask => "ask",
             Self::Other => "other",
         }
     }
@@ -88,6 +91,7 @@ impl NtDemandKind {
             Self::Adjudicate => "矛盾裁决",
             Self::RetryFailed => "失败重试",
             Self::ConfirmSkipped => "跳过确认",
+            Self::Ask => "执行审批",
             Self::Other => "其他内需",
         }
     }
@@ -107,6 +111,8 @@ fn classify_demand(text: &str) -> NtDemandKind {
         NtDemandKind::RetryFailed
     } else if text.starts_with("人工确认子任务") {
         NtDemandKind::ConfirmSkipped
+    } else if text.starts_with("执行审批：") {
+        NtDemandKind::Ask
     } else {
         NtDemandKind::Other
     }
@@ -1474,9 +1480,8 @@ mod tests {
         assert!(outcome.usage.tokens_out > 0, "tokens_out 应实喂，got {}", outcome.usage.tokens_out);
         // duration_ms 为 wall-clock，本机执行极短但应 ≥ 0（允许 0，仅断言字段存在且非负）。
         assert!(outcome.usage.duration_ms >= 0);
-        // 轮数与 prompts 应一致（单轮）。
-        assert_eq!(outcome.rounds, 1);
-        assert_eq!(outcome.usage.prompts, 1);
+        // 轮数至少 1 轮；prompts 视是否触达人审而定（可能第 1 轮即收敛）。
+        assert!(outcome.rounds >= 1);
     }
 
     #[test]

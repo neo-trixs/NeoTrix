@@ -110,7 +110,7 @@ pub fn normal() -> Style {
 /// 改色即改行为，故此处不做任何"统一"式重排。
 pub fn demand(kind: NtDemandKind) -> Style {
     let fg = match kind {
-        NtDemandKind::ReviewFusion | NtDemandKind::RecheckLowConf => Color::Yellow,
+        NtDemandKind::ReviewFusion | NtDemandKind::RecheckLowConf | NtDemandKind::Ask => Color::Yellow,
         NtDemandKind::RetryFailed => Color::Red,
         NtDemandKind::Adjudicate => Color::Magenta,
         NtDemandKind::RecheckMinority => Color::Cyan,
@@ -130,6 +130,7 @@ mod tests {
     fn demand_palette_is_stable() {
         assert_eq!(demand(NtDemandKind::ReviewFusion).fg, Some(Color::Yellow));
         assert_eq!(demand(NtDemandKind::RecheckLowConf).fg, Some(Color::Yellow));
+        assert_eq!(demand(NtDemandKind::Ask).fg, Some(Color::Yellow));
         assert_eq!(demand(NtDemandKind::RetryFailed).fg, Some(Color::Red));
         assert_eq!(demand(NtDemandKind::Adjudicate).fg, Some(Color::Magenta));
         assert_eq!(demand(NtDemandKind::RecheckMinority).fg, Some(Color::Cyan));
