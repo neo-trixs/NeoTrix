@@ -260,3 +260,15 @@
 - **target clean 项闭环**：cargo/rustc 正跑 ⇒ 门自身判「让位（R-DISK-4）」rc=2；磁盘 192G 空闲（56% used）无压力 ⇒ 以工具判定缓行，无动作。
 - **他窗动态（观察，非本窗动作）**：`.worktrees/nt-verify-t4` 近 3h 有 .rs 改动且含未提交（gate check rc=4 之源）；本窗未建任何 worktree。
 - 印章：§9.9 追加后已重 stamp（见 sidecar）。
+
+### 9.10 会话吸收（第四轮 E14–E17）＋终局建议（2026-10-18 07:04 实测）
+
+- **吸收**：session `sess_1792278120_c9df40a9` · cycle `final-closure-2026-10-18` · 4 条 4 域（rule NT-META 越域调用判别 / pattern NT-IO 调度器生产双证 / rule NT-META 提交血缘 / insight NT-REPAIR 安全闸让位）→ 分支 `_0_b90e3e` `_1_c480cc` `_2_784042` `_3_d1fc15`（`list --cycle` 核对 4/4）。
+- **下游**：即时 promote 6 条高信号 → experience_targets；REA→RSI 收据 `smelt_final-closure-2026-10-18_1792278120` written=4 conf=0.45；observation chunk 735 tokens；field **v322→v323**；route **117→121 条 0 幽灵**；hub `total_entries=827`、last_updated=1792278236。
+- **终局建议（下一窗口/用户直接可用）**：
+  1. **推送让 CI 跑全量**：分支 `feat/multi-agent-absorb-2026-10-08` 停着 4+ 窗提交（本地）；CI 是干净检出全量的唯一裁判。推送前先确认他窗 WIP 已收（当前 6 处脏全属他窗）。
+  2. **唯一在账 TODO**：`molt-policy-batch2`（协议扩展点），下次蜕皮周期处理（`nt_molt.py --apply`）。
+  3. **t4 worktree**（`.worktrees/nt-verify-t4`）属他窗：静默 ≥3h 后由持有者或 `nt_worktree_prune_one.sh` 定向回收；⛔ 手删目录。
+  4. **主 target 回收**：cargo 空闲时 `sh plugins/scripts/ops/nt_worktree_gate.sh clean`（自带三守卫）；被 R-DISK-4 拒时按 E17 记归因缓行，⛔ 绕闸。
+  5. **防幻影纪律（E11）延续**：关键动作当轮硬验（`git cat-file -t` / `ls` 实况 / 前后计数）；本窗提交 `efcd2cffa`/`759e30269`/`d612d155b` + 本条 §9.10 提交均可独立复核。
+- 印章：§9.10 追加后已重 stamp（见 sidecar）。
