@@ -797,6 +797,29 @@ impl TradeStore {
         self.upsert_purchase_request(&pr)?;
         Ok(pr)
     }
+
+    /// step10 合同回填：将 Confirmed 的申请单标记为 Contracted（合同已制作，下游履约）。
+    /// 仅 Confirmed 可进入 Contracted（状态机守卫）。
+    pub fn mark_contracted(&mut self, id: &str) -> Result<PurchaseRequest, String> {
+        let mut pr = self
+            .get_purchase_request(id)
+            .map_err(|e| format!("get purchase request: {e}"))?
+            .ok_or_else(|| format!("purchase request {id} not found"))?;
+        if pr.status != PurchaseRequestStatus::Confirmed {
+            return Err(format!(
+                "purchase request {id} cannot be contracted in status {}",
+                pr.status.as_str()
+            ));
+        }
+        pr.status = PurchaseRequestStatus::Contracted;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        pr.updated_at = now;
+        self.upsert_purchase_request(&pr)?;
+        Ok(pr)
+    }
 }
 
 /// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
@@ -980,6 +1003,72 @@ mod tests {
         assert!(store
             .decide_purchase_request("NOPE", PrDecisionOutcome::Confirmed, "x", None)
             .is_err());
+    }
+
+    /// step10 合同回填：Confirmed → Contracted；非 Confirmed 状态拒绝。
+    #[test]
+    fn purchase_request_contract_mark() {
+        use super::super::nt_trade_purchase::{
+            PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let pr = PurchaseRequest {
+            id: "PR-CONTRACT".into(),
+            pi_ref: "PI-2026-002".into(),
+            inquiry_id: None,
+            supplier_id: None,
+            is_new_supplier: false,
+            items: Vec::new(),
+            total_amount: 8_000.0,
+            currency: "CNY".into(),
+            status: PurchaseRequestStatus::Submitted,
+            decisions: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        store.upsert_purchase_request(&pr).expect("落库");
+        // 决策确认 → Confirmed
+        store
+            .decide_purchase_request(
+                "PR-CONTRACT",
+                PrDecisionOutcome::Confirmed,
+                "buyer-01",
+                None,
+            )
+            .expect("决策");
+        assert_eq!(
+            store
+                .get_purchase_request("PR-CONTRACT")
+                .expect("get")
+                .expect("存在")
+                .status,
+            PurchaseRequestStatus::Confirmed
+        );
+        // step10 合同回填 → Contracted
+        let contracted = store.mark_contracted("PR-CONTRACT").expect("回填");
+        assert_eq!(contracted.status, PurchaseRequestStatus::Contracted);
+        // 已 Contracted 不能再回填
+        assert!(store.mark_contracted("PR-CONTRACT").is_err());
+        // Submitted 状态不可直接回填
+        let pr2 = PurchaseRequest {
+            id: "PR-NO".into(),
+            pi_ref: "PI-2026-003".into(),
+            inquiry_id: None,
+            supplier_id: None,
+            is_new_supplier: false,
+            items: Vec::new(),
+            total_amount: 1_000.0,
+            currency: "CNY".into(),
+            status: PurchaseRequestStatus::Submitted,
+            decisions: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        store.upsert_purchase_request(&pr2).expect("落库");
+        assert!(store.mark_contracted("PR-NO").is_err());
+        // 不存在的单
+        assert!(store.mark_contracted("NOPE").is_err());
     }
 
     #[test]
