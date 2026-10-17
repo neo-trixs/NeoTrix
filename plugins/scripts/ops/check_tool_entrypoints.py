@@ -520,6 +520,9 @@ def run_selftest() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="工具执行入口的插件装载门")
+    # --strict 与默认同义（本门缺省即严格：判红 rc=1）。仅为元门口径存在 ——
+    # check-*.sh 壳会被 check-gate-satisfiable.sh 以 `bash <gate> --strict` 调用。
+    ap.add_argument("--strict", action="store_true", help="兼容元门口径（与默认同义）")
     ap.add_argument("--selftest", action="store_true", help="在合成夹具上自测本门能否失败")
     args = ap.parse_args()
 
