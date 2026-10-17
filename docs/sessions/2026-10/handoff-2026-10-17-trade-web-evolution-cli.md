@@ -50,6 +50,17 @@
 - [x] 门记录带时间戳；改 .rs 后 `nt_lock_audit` 已重跑
 - [x] 他窗 WIP 未触碰（10 分钟规则核对过 mtime）
 
+## 追加（同日 17:2x–17:3x）：采购申请单 MVP 已落地（原「悬置 1」由此消解）
+
+- `6fd9afb5d` feat(trade)：采购申请单 MVP — 领域模型 + V4 台账 + 4 端点（采购部流程 step8→step9）
+  （`nt_trade_purchase.rs` 状态机 + `required_tier()` 审批推导；store V3→V4 幂等迁移；`migrations/003`；api.rs 4 处理器；server.rs 路由 + OpenAPI + 测试扩展）
+- `8094171b9` feat(neobot)：trade 路由表 v6 — 补 4 条 PR 路由（执行器侧 allowlist 闭环；计数 27→31）
+- 门记录补：`cargo check -p neotrix-neobot --lib` 绿（28.11s）；`nt_trade_routes` 4/4 过；
+  `cargo check -p neotrix --lib` 6 错（仍全属他窗：E0583×4 模块搬迁 + evolution_feedback E0277/E0308）；
+  `cargo test -p neotrix --lib --no-run` 8 错（前述 6 + 他窗同文件测试码 E0599×2）；**本窗口文件两档均 0 错**；
+  `nt_lock_audit` 复跑 0 可疑（17:3x）
+- 余项（未开工）：采购泳道看板 UI、供应商准入审批单实体（step9 总经理签核落地）、合同回填 `Contracted`、store 被删测试恢复、server.rs 英文 OpenAPI 全量盘点
+
 ## 交接章
 
-待 `nt_handoff_attest.py stamp` 留章。
+已 stamp（sidecar `<file>.attest`；追加段落后重 stamp，digest 以 sidecar 为准）。
