@@ -156,3 +156,65 @@
 - [x] `git commit --only <显式路径>`；提交后 `git log -S 'nt_molt.py --check'` 自查归属（仅本窗两笔）
 - [x] `nt_handoff_attest.py stamp <本文件>` 重留章（§9 追加后）；`verify` 复核
 - [x] 门记录全部为**改后实跑**（§9.3 带命令与 rc；未沿用任何旧值）
+
+## 10. 续篇二：蜕皮门进元门主循环 + 卫生索引对齐（同日 21:30–22:50）
+
+### 10.1 交付（提交 `2d4eff123` + `6768a89f8`）
+
+- `plugins/scripts/check-todo-molt.sh`（新，23 行）：蜕皮门薄封装。**动因**：元门
+  （`check-gate-satisfiable.sh`）的发现口径 = `plugins/scripts/check-*.sh` + 字面
+  `--strict`；§9 登记的 registry 行直指 `ops/nt_molt.py` ⇒ **主循环永不覆盖**
+  （只有 Q1b「登记表独有行」可探针、且没有 Q2 恒红检查）。壳同 claims-numbers 谱系
+  （纯 exec、含 `"$@"`）。
+- `nt_molt.py`：加 `--strict`（与 `--check` 同义，门基建调用口径）。
+- `gate-registry.tsv`：行改指封装；note 附修正记录（含「原来为何不可见」）。
+- `.github/workflows/ci.yml`：Todo-molt 探针（`--selftest`）+ 门（`--strict`）两步。
+- `docs/sessions/README.md`：补 6 行新索引（他窗本日新交接）+ 1 行随文件改名（4K→8K）。
+- TODO.yml：**molt-ci-wiring 完成退场**（本提交即证据；.githooks 1.6 段与两个
+  git-hook.sh 副本此前已含蜕皮段，激活与否是部署选择、非该条目遗留）。
+
+### 10.2 新发现四条（全部进 TODO.yml，带复现命令）
+
+1. `check-plugin-manifest.sh:20` `exec` **丢 `"$@"`**（2026-10-15 的修复文本漂进注释
+   第 22 行）⇒ 经壳 `--strict` rc=0 而直跑 py rc=1（2 条 C5 计数漂移：crystal_kernel
+   68→73 / skills 63→64）⇒ **该门元门 Q2 结构上不可能失败**（本仓立规打击的形态）。
+   ⛔ 修复顺序：①先清漂移 ②再补 `"$@"`（反序会让元门判其恒红、CI 挂）。
+2. `check-truth-surface.sh --strict` rc=1：**10 条 NEW 全为已提交回归**（五文件
+   `git status` 全空）——`nt_store_backend.rs` + `l6_meta/nt_core_self/{decider,
+   evolution_sources,observer,orient}.rs` 各 UNDECLARED+UNREACHABLE。
+3. `check-agent-config.sh --strict` rc=1：C4 判红 3 份新计划文档缺节（棘轮管辖 3 件
+   = 全部 3 条；其一 `2026-10-17-trade-procurement-evolution-roadmap.md` 尚为未跟踪）。
+4. `AGENTS.md` 仍称「由 `neotrix todo sync` 生成」——**写作时该文件为他窗未提交
+   WIP（mtime 21:29）⇒ 本窗不碰**，已进 TODO 待 WIP 落定后再改现状表述。
+
+### 10.3 门（本续篇改后实跑，全带命令与 rc）
+
+- 元门**全口径单门**：`check-gate-satisfiable.sh --strict --only todo-molt --allow-dirty`
+  ⇒ `Q2=0 Q1=0 / 已登记 1 / 未登记 0 / 恒红 0 / 探针失败 0 / rc=0`
+  （此前该门只在 Q1b 半口径被探针）。
+- `check-todo-molt.sh --strict` rc=0（`9 条在账`）；`--selftest` rc=0；
+  `nt_molt.py --strict` rc=0（别名）；`check-layout --strict` rc=0；
+  ci.yml YAML 解析 OK；`check-claims-numbers.sh --strict` rc=0（registry 文案未踩）。
+- `check-ci-refs.sh`：我的 2 条 run-script 告警**随提交消除**（余 2 条 lint.yml
+  actions 未登记 = 他窗域 advisory）。
+- `nt-handoff-hygiene.sh` **PASS**（263 份逐份对齐；此前 FAIL：磁盘 263 ≠ 索引 257）。
+- 测量注：zsh 下 `${PIPESTATUS[0]}` 不存在（本窗第一次测量拿到空值）⇒ rc 测量一律
+  **无管道**（同 AGENTS.md「管道 `$?` 是最后一个命令的」铁律）。
+
+### 10.4 未处理
+
+- 10.2 四条（均已进 TODO.yml，附复现命令与顺序约束）。
+- ci.yml 引用 lint.yml 的 2 条 actions 未登记 external-inputs.json（他窗域 advisory）。
+- `desktop-ui/prototype/index.html.bak` 遗留备份（卫生门 WARN；非本窗文件不动）。
+- `docs/plans/2026-10-17-trade-procurement-evolution-roadmap.md` 未跟踪（他窗在途）。
+
+### 10.5 收工自查（模板 §8）
+
+- [x] `--only` 提交两笔（`2d4eff123` 5 文件 + `6768a89f8` 1 文件）+ 本续篇提交；
+      提交后 `git log -S 'check-todo-molt.sh'` 归属自查仅本窗
+- [x] 本人未碰他窗 WIP：提交前逐文件 diff 复核（ci.yml / registry / README 均 clean
+      起始）；AGENTS.md（21:29 WIP）明确不碰
+- [x] 门记录为改后实跑（10.3 全带命令与 rc；未沿用 §9 旧值）
+- [x] `nt_handoff_attest.py stamp` 重留章 + `verify`（§10 追加后）
+- [x] worktree 零新增（本续篇全部只读命令 + /tmp 拷贝；未跑元门全量、未跑 cargo）
+- [x] 本续篇零 `.rs` 改动 ⇒ 无需重跑 `nt_lock_audit`（门记录纪律：只改非 .rs 可沿用）
