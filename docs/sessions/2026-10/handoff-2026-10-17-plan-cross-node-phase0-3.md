@@ -1,5 +1,8 @@
 # Handoff — PLAN-CROSS-NODE-EVOLUTION Phase 0–3 全量实施（2026-10-17）
 
+> **更新（2026-10-17 夜，同窗续作）**：§5 的第 1/2/3 项均已落地（各行标 ✅，含提交与证据）。
+> 本次续作的完整验证/取证：`docs/sessions/2026-10/handoff-2026-10-17-phase3-consumer-wiring.md`。
+
 ## 1. 会话标识
 
 - 窗口：opencode-deepseek（共享主树，**无独立 worktree**）
@@ -70,9 +73,14 @@
 
 ## 5. 下一步（按优先级排序）
 
-1. **evolution_loop 接线**（他窗域）：`evolution_loop/` + `nt_evaluation_engine.rs` + `nt_evolution_scheduler.rs` 仍 parked。本会话 18:2x 探针实测（声明三处 `pub mod` 后）剩 **10 处错误**：缺 serde 导入（scheduler:180）、E0116 inherent impl on `neotrix_types::ScoreBreakdown`（evaluation_engine:163，需 wq 自由函数/扩展 trait）、`automation_level_from_proposal` 缺失（:128）、字段 `automation_level` 缺失（:144）、`update_execution_result` 缺失（actor:80/96，pool 需补）、`&String→Value`（observer:45）、`clamp` 歧义（orient:118）、E0382 moved `id` ≥1。完整表 + 修法：`docs/sessions/2026-10/handoff-evolution-loop-wiring-2026-10-17.md`。接线后删 `mod.rs` 顶部 parked 注释；保留 `EvaluationResult` 不进扁平重导出。
-2. **Phase 3 生产消费者接线**（本会话刻意未接热路径，避免碰他窗活跃文件）：3b → `nt_io_agent_loop` 每 turn 工作区；3c → agent_loop/observer；3d → `l3_embodiment/nt_shield`。当前模块已 pub + 有测 + 3a 已有真实接缝（`plugins_from_dsh_cordis`）。
-3. **门 1–5 进 CI**：未加 `.github/workflows/ci.yml` 步骤、未登记 `gate-registry.tsv`（元门只扫 `--strict` 门，本批非 `--strict` 故不在其扫描域）。如需收紧：加 CI 步骤即可。
+1. ✅ **已完成（2026-10-17 夜，本窗）evolution_loop 接线**：提交 **`42fa7a455`**（9 文件，+71/−44）——三处 `pub mod` 声明 + 平面 26 行占位删除 + `mod.rs` parked 注释删除 + 上述 10 条（探针转实跑后含连带）全修 + 3 处 born-broken 测试修复。验证：全量 `cargo test -p neotrix --lib` **14014 passed / 0 failed / 41 ignored**；`nt_lock_audit.py` 0；`check-layer-deps.sh --strict` PASS。命名裁决：`nt_evaluation_engine.rs`（无 `l`）与 `nt_evolution_scheduler.rs`（有 `l`）为不同文件，均保留。诊断文档已置「已解决」：`docs/sessions/2026-10/handoff-evolution-loop-wiring-2026-10-17.md`。
+2. ✅ **已完成（2026-10-17 夜，本窗）Phase 3 生产消费者接线**（4 处接缝 + 9 个新测试，见续作交接）：
+   - **3b**：`AgentLoop` 每 turn 建临时工作区（成功 commit / 失败 discard）+ 文件类工具成功记变更（`nt_loop_core.rs` 三包装 + `nt_loop_step.rs` 挂钩）；
+   - **3b-2**：`evolution_loop/nt_actor.rs` 每次建议执行建实验工作区（`affected_files` 记预期变更，验证通过 commit / 失败 discard；观测 `Actor::last_experiment()`）；跨层经 `l6_meta/l1_facade.rs`（消费方本层门面）新增两条 re-export；
+   - **3c**：`AgentLoop::begin_turn` drain `SessionMailbox` 并注入 `[session-bridge]` 消息（`drain_for` 消费语义：移出+标记，防重复注入）；
+   - **3d**：`Sandbox::execute` Local 臂经 `exec_via_platform(current_platform())` 隔离（桩平台 `NotSupported` ⇒ 回退 `exec_local`，行为零变更；明确拒绝不回退；注入式假平台证明活路径可达）。
+   - ⚠️ **plan 命名消费者落空取证**（`AgentLoop` 零生产实例化 / `nt_core_observer` 是 PRM 观测器 / `guard.rs` 是权限闸非执行面 / `nt_shield_sandbox_entry` 自身零消费者）详见续作交接 §3.6——接线为「孵化位接线」，生产触发待真实循环/调度落地。
+3. ✅ **已完成（2026-10-17 夜，本窗）门 1–5 进 CI**：`.github/workflows/ci.yml` test job 加两步（`--selftest` 合成夹具 + 实跑，5 门循环）；5 条登记 `plugins/scripts/gate-registry.tsv`（`injectable`，Q1b 探针=`--selftest`，本窗 5×rc=0 实测）。元门全量跑因他窗 WIP 脏树被拒（门自身要求干净树），本地以「探针等价」（逐门 selftest rc=0 + 行格式核验）替代；CI 干净检出上由元门复核。
 4. `plugin-manifest.toml` 剩余 2 条 C5 漂移（非本窗）：`crystal_kernel_plugins.count_top_level` 68→实测 73、`skills.count` 63→实测 64 —— 属对应改动窗口的责任。
 5. `nt_evolution_sources.rs` 仍未声明（零引用）。
 
