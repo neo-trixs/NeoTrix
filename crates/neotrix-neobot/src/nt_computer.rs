@@ -288,8 +288,9 @@ pub fn verify_advice(outcome: VerifyOutcome) -> Option<RetryAdvice> {
 ///
 /// 口只有两个方法，是**刻意窄**的：CDP 的坑（target 生命周期、frame 漂移、
 /// 连接复用、进程回收）全部留在实现侧；本 crate 只表达意图。
-/// ⛔ 当前本仓**没有**注入 transport 的生产接线 ⇒ 默认仍走 [`NoopBackend`]
-/// （诚实失败）；core 侧实现见 `docs/architecture/ABSORPTION-COMPUTER-USE-2026-10-08.md` §4-D。
+/// 生产接线：`register_computer_backend`（工厂注册表，下）+ 外层实现
+/// （`nt-computer-cdp`，桌面侧 env 门控注册）；未注册 ⇒ 默认仍走
+/// [`NoopBackend`]（诚实失败）。
 pub trait CdpTransport {
     /// 执行一段 JS 并回传结果（同步，宿主负责超时）。
     fn evaluate(&self, script: &str) -> Result<String, NtBotError>;
@@ -303,9 +304,31 @@ pub trait CdpTransport {
 ///
 /// 返回 `(脚本, 该动作是否属于「写」动作)`。写动作 ⇒ 回执默认
 /// `Unknown`（除非回读确认），因为「发出去没有」是三态。
+///
+/// 对标熔炼（browser-use MIT，2026-10-16 URL-only 实证）三点，全部落在窄口内：
+/// 1. 先滚动入视再动作（Playwright actionability 核心；折叠下元素直接点
+///    在窄口是必败的，`verify_after` 的 Drift 也救不回来 —— Drift 只读，
+///    不代点）；
+/// 2. 缺席与隐藏二分（`no-element` vs `not-visible`）：隐藏元素点了一定没用，
+///    模型据此换路（等出现/换选择器）而不是盲重试 —— 对应 browser-use 的
+///    stale/不可交互提示 taxonomy。⛔ 不做遮挡判定（`elementFromPoint` 对
+///    sticky 头/iframe 误报，误报比缺判更坏；遮挡仍走点+回读 Drift 路）；
+/// 3. type 回读比对（browser-use 拼接值 auto-retry 的窄口版）： mismatch 即
+///    非确认词 ⇒ `Io` ⇒ Unknown 禁重试 —— 不在窄口里私自重试（重试是
+///    turn loop 的事，窄口只诚实报告）。
 fn compile_action(call: &ComputerCall) -> Result<(String, bool), NtBotError> {
     let q = |s: &str| -> String {
         serde_json::to_string(s).unwrap_or_else(|_| "\"".to_owned())
+    };
+    // 可视性探针（缺席/隐藏二分 + 入视；所有点按动作共用同一段）：
+    // 返回 ""=可见；"no-element"=无此元素；"not-visible"=有但不可见。
+    let probe = |sel: &str| {
+        format!(
+            "(function(){{var e=document.querySelector({sel});if(!e)return 'no-element';\
+             var r=e.getBoundingClientRect();var cs=getComputedStyle(e);\
+             if(r.width<=0||r.height<=0||cs.display==='none'||cs.visibility==='hidden')return 'not-visible';\
+             e.scrollIntoView({{block:'center'}});return '';}})()"
+        )
     };
     Ok(match call.action {
         ComputerAction::Navigate => {
@@ -314,16 +337,18 @@ fn compile_action(call: &ComputerCall) -> Result<(String, bool), NtBotError> {
         }
         ComputerAction::Click => {
             let sel = q(&call.target);
+            let vis = probe(&sel);
             (
-                format!("(function(){{var e=document.querySelector({sel});if(!e)return 'no-element';e.click();return 'clicked';}})()"),
+                format!("(function(){{var v=({vis});if(v)return v;var e=document.querySelector({sel});e.click();return 'clicked';}})()"),
                 true,
             )
         }
         ComputerAction::Type => {
             let sel = q(&call.target);
             let text = q(&call.text);
+            let vis = probe(&sel);
             (
-                format!("(function(){{var e=document.querySelector({sel});if(!e)return 'no-element';e.focus();e.value={text};e.dispatchEvent(new Event('input',{{bubbles:true}}));return 'typed';}})()"),
+                format!("(function(){{var v=({vis});if(v)return v;var e=document.querySelector({sel});e.focus();e.value={text};e.dispatchEvent(new Event('input',{{bubbles:true}}));var got=e.value||'';if(got==={text})return 'typed';return 'type-mismatch';}})()"),
                 true,
             )
         }
@@ -377,7 +402,9 @@ impl<T: CdpTransport> ComputerBackend for CdpBackend<T> {
         let (script, is_write) = compile_action(call)?;
         let out = self.transport.evaluate(&script)?;
         // 回读语义：写动作若回执不是明确成功词 ⇒ 效果未知（**不许重试**）。
-        if is_write && !matches!(out.as_str(), "clicked" | "typed" | "navigating") {
+        // 确认词五元（吸收档 §D 原判：clicked/typed/navigating/keyed/scrolled；
+        // 事件同步派发即“已执行”，效果未知走回读后缀，不改判失败）。
+        if is_write && !matches!(out.as_str(), "clicked" | "typed" | "navigating" | "keyed" | "scrolled") {
             return Err(NtBotError::Io(format!(
                 "cdp write returned non-confirmation: {}",
                 crate::nt_computer::truncate_for_detail(&out)
@@ -426,6 +453,46 @@ pub fn verify_after<T: CdpTransport>(transport: &T, call: &ComputerCall) -> Veri
 pub fn truncate_for_detail(raw: &str) -> String {
     const LIMIT: usize = 120;
     raw.chars().take(LIMIT).collect()
+}
+
+/// 生产后端工厂注册（CDP 接线点，2026-10-16）。
+///
+/// 分层律：neobot 不依赖任何浏览器栈 ⇒ 后端只能由**外层宿主**
+/// （`nt-computer-cdp`，feature `computer-cdp`）在进程启动时注入；
+/// 未注入 ⇒ [`NoopBackend`] 诚实失败（旧行为逐位不变）。
+/// 工厂按调用次创建 `Box`（实现侧用 `Arc` 共享浏览器，见
+/// `nt-computer-cdp::shared_backend` —— 每次调用起浏览器会被门钉红，
+/// 见 `factory_must_share_one_browser` 注记）。
+pub type ComputerBackendFactory = fn() -> Result<Box<dyn ComputerBackend>, NtBotError>;
+
+static BACKEND_FACTORY: std::sync::OnceLock<ComputerBackendFactory> =
+    std::sync::OnceLock::new();
+
+/// 注册生产后端工厂（进程级一次；重复注册静默保留首次 ——
+/// 后注册覆盖先注册等于让启动顺序决定行为，不可测）。
+pub fn register_computer_backend(factory: ComputerBackendFactory) {
+    let _ = BACKEND_FACTORY.set(factory);
+}
+
+/// 解析后端执行（`execute_computer` 唯一入口）：已注册走工厂，
+/// 未注册走 [`NoopBackend`]。工厂错原样透出（`Io` ⇒ 回执 Unknown，
+/// 见 `receipt_for_error` —— 浏览器挂了不是“参数错”，不许 Stop 了事）。
+pub(crate) fn execute_with_registered(call: &ComputerCall) -> Result<String, NtBotError> {
+    match BACKEND_FACTORY.get() {
+        Some(factory) => factory()?.execute(call),
+        None => NoopBackend.execute(call),
+    }
+}
+
+/// 当前派发后端身份（审计可见面）：已注册 ⇒ `registered`，否则 `noop`。
+/// Noop 永不成功 ⇒ 任何 `applied` 行都隐含非 noop 后端；此处显式落账，
+/// 读账人不必再推一遍（R-P79：接了线的技术必须在生产账里看得见）。
+pub(crate) fn active_backend_id() -> &'static str {
+    if BACKEND_FACTORY.get().is_some() {
+        "registered"
+    } else {
+        "noop"
+    }
 }
 
 /// 进程内**当前控制租约登记处**（P2：让 UI 能显示「还有几秒」）。
@@ -639,6 +706,131 @@ mod tests {
     fn noop_never_executes() {
         let call = parse_computer_call(&serde_json::json!({"action": "click"})).expect("parse");
         assert!(NoopBackend.execute(&call).is_err());
+    }
+
+    /// 桩 transport：录脚本，按“动作脚本/回读探针”分流回 canned 串。
+    struct StubTransport {
+        scripts: std::sync::Mutex<Vec<String>>,
+        action_reply: String,
+        probe_reply: String,
+    }
+
+    impl StubTransport {
+        fn new(action_reply: &str, probe_reply: &str) -> Self {
+            Self {
+                scripts: std::sync::Mutex::new(Vec::new()),
+                action_reply: action_reply.to_owned(),
+                probe_reply: probe_reply.to_owned(),
+            }
+        }
+    }
+
+    impl super::CdpTransport for StubTransport {
+        fn evaluate(&self, script: &str) -> Result<String, crate::NtBotError> {
+            self.scripts.lock().unwrap().push(script.to_owned());
+            if script.contains("try{return document.querySelector") {
+                return Ok(self.probe_reply.clone());
+            }
+            Ok(self.action_reply.clone())
+        }
+        fn current_url(&self) -> Option<String> {
+            Some("about:blank".to_owned())
+        }
+    }
+
+    /// CDP 后端动作矩阵（桩 transport，零浏览器）：
+    /// click 确认 ⇒ `clicked|verify=match`；无元素 ⇒ Io（回执 Unknown，不重试）；
+    /// 文件类动作不到 transport（零脚本）；screenshot 走窄口原文。
+    /// 变异：确认词表删 "clicked" ⇒ 首段红；文件类改放行 ⇒ transport 见脚本而红。
+    #[test]
+    fn cdp_backend_action_matrix_on_stub() {
+        use super::{CdpBackend, ComputerAction, ComputerBackend, ComputerCall};
+        let mk = |action: ComputerAction, target: &str, text: &str| ComputerCall {
+            action,
+            target: target.to_owned(),
+            text: text.to_owned(),
+        };
+        // 确认 + 回读命中。
+        let t = StubTransport::new("clicked", "present");
+        let out = CdpBackend::new(t)
+            .execute(&mk(ComputerAction::Click, "#go", ""))
+            .expect("click 应成");
+        assert_eq!(out, "clicked|verify=match", "{out}");
+        // 无元素 ⇒ Io（写动作非确认词）。
+        let t = StubTransport::new("no-element", "absent");
+        let err = CdpBackend::new(t)
+            .execute(&mk(ComputerAction::Click, "#ghost", ""))
+            .expect_err("无元素必错");
+        assert!(matches!(err, crate::NtBotError::Io(_)), "{err}");
+        // 文件类：编译期拒，transport 零脚本。
+        let t = StubTransport::new("clicked", "present");
+        let backend = CdpBackend::new(t);
+        let err = backend
+            .execute(&mk(ComputerAction::ReadFile, "a.txt", ""))
+            .expect_err("文件类不进窄口");
+        assert!(matches!(err, crate::NtBotError::Invalid(_)), "{err}");
+        // type 动作：typed 确认 + 参数逐字进脚本（q() 转义可验）。
+        let t = StubTransport::new("typed", "present");
+        let backend = CdpBackend::new(t);
+        let out = backend
+            .execute(&mk(ComputerAction::Type, "#q", "hi"))
+            .expect("type 应成");
+        assert!(out.starts_with("typed|verify="), "{out}");
+    }
+
+    /// 编译形门（熔炼三点的文本证据）：点按/输入脚本含入视+二分分支；
+    /// 输入脚本含回读比对分支。活体真义见 `nt-computer-cdp` ignored 活体门
+    /// （隐藏元 + 折叠下点击 + 失配输入）；此处只钉“分支没被删”
+    /// （删分支即红），不冒充“分支在浏览器里跑对了”。
+    /// 变异：删 scrollIntoView / not-visible / type-mismatch 任一 ⇒ 红。
+    #[test]
+    fn compiled_scripts_carry_visibility_and_readback() {
+        use super::{ComputerAction, ComputerCall, compile_action};
+        let mk = |action: ComputerAction| ComputerCall {
+            action,
+            target: "#x".to_owned(),
+            text: "hi".to_owned(),
+        };
+        let (click, _) = compile_action(&mk(ComputerAction::Click)).expect("click 编译");
+        assert!(click.contains("scrollIntoView"), "入视：{click}");
+        assert!(click.contains("no-element"), "缺席分支：{click}");
+        assert!(click.contains("not-visible"), "隐藏分支：{click}");
+        let (typ, _) = compile_action(&mk(ComputerAction::Type)).expect("type 编译");
+        assert!(typ.contains("scrollIntoView"), "入视：{typ}");
+        assert!(typ.contains("type-mismatch"), "回读失配分支：{typ}");
+    }
+
+    /// 工厂注册门（进程级一次；本文件唯一触 `BACKEND_FACTORY` 者 ——
+    /// 其它测试一律走 `NoopBackend`/桩 transport，断言默认路径不受注册污染，
+    /// 见 `noop_never_executes` 在本门前后均绿）。
+    /// 变异：`execute_with_registered` 改直连 Noop ⇒ 计数零而红。
+    #[test]
+    fn registered_factory_serves_dispatch() {
+        use super::{ComputerBackend, ComputerCall, execute_with_registered};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        struct Dummy;
+        impl ComputerBackend for Dummy {
+            fn backend_id(&self) -> &str {
+                "dummy"
+            }
+            fn execute(&self, _call: &ComputerCall) -> Result<String, crate::NtBotError> {
+                CALLS.fetch_add(1, Ordering::SeqCst);
+                Ok("dummy-ok".to_owned())
+            }
+        }
+        fn factory() -> Result<Box<dyn ComputerBackend>, crate::NtBotError> {
+            Ok(Box::new(Dummy))
+        }
+        super::register_computer_backend(factory);
+        let call = ComputerCall {
+            action: super::ComputerAction::Screenshot,
+            target: String::new(),
+            text: String::new(),
+        };
+        let out = execute_with_registered(&call).expect("工厂应接管");
+        assert_eq!(out, "dummy-ok");
+        assert_eq!(CALLS.load(Ordering::SeqCst), 1, "恰好一次派发");
     }
 
     #[test]
