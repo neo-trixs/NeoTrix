@@ -1,259 +1,78 @@
+# NeoTrix 唯一任务数据源 —— 蜕皮制（DOCUMENTATION-MAP.md §四）
+# 规则：只存未完成项；完成即退场（证据在 commit 与交接件）。
+# 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
+# 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
-  generated_at: "2026-09-20T16:00:00"
-  total_items: 22
+  updated_at: "2026-10-17"
+  total_items: 6
   conflicts: 0
-  context: "编译修复 + 能力树 C1→C2 推进。cargo check -p neotrix --lib 有 4 个 error 需先修复。"
+  context: "蜕皮制落地（2026-10-17，DOCUMENTATION-MAP.md §四）：旧 21 条一次性退场 =
+    6 条测试夹具（parent/blockable/child 等，created 含非法月份 13）+ 15 条 30 天零活动
+    且无 session 归属的条目；现行 6 条中 3 条有当日实测红门证据（evidence 字段给了复现命令）。
+    旧文件声称的生成器 `neotrix todo sync` 早已随 kanban 删除，本次一并修掉三处死声称。"
 items:
-  # ── 旧任务 (保留) ─────────────────────────────────────────────
-  - id: task-2
-    title: parent
-    priority: high
-    status: in_progress
-    session: null
-    session_name: task-2 parent
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: ses_1787882307_4
-    files: []
-    depends_on:
-      - task-1
-    blocked_by:
-      - task-1
-    potential_conflict: false
-  - id: task-1
-    title: blockable
-    priority: high
-    status: in_progress
-    session: null
-    session_name: task-1 blockable
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: null
-    files: []
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-  - id: task-3
-    title: child
+  - id: neobot-plugin-load
+    title: "nt_acp.rs::run_turn_inner 反向链缺插件装载点（check_tool_entrypoints 判红）"
     priority: high
     status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
     session: null
-    session_name: task-3 child
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: null
-    files: []
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-  - id: task-4
-    title: test
-    priority: high
-    status: pending
-    session: null
-    session_name: task-4 test
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: null
-    files: []
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-  - id: task-5
-    title: move_test
-    priority: high
-    status: pending
-    session: null
-    session_name: task-5 move_test
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: null
-    files: []
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-  - id: task-6
-    title: json_test
-    priority: high
-    status: pending
-    session: null
-    session_name: task-6 json_test
-    created: "2026-13-02T01:58:00"
-    updated: "2026-13-02T01:58:00"
-    subagent: null
-    files: []
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-  # ── 统一数据源架构 — 新任务 (2026-09-20) ──────────────────────
-  - id: ds-1
-    title: "cargo check --all-targets 验证测试编译"
-    priority: high
-    status: pending
-    session: null
-    created: "2026-09-20T15:30:00"
-    updated: "2026-09-20T15:30:00"
-    subagent: null
     files:
-      - "neotrix-core/src/**/*.rs"
-    depends_on: []
-    blocked_by: []
-    potential_conflict: false
-    notes: "运行 cargo check --all-targets -p neotrix，修复 test-only unused import 错误"
-  - id: ds-2
-    title: "检查 UnifiedEngine 集成 crawl_bridge 和 subscription_source"
-    priority: high
-    status: pending
-    session: null
-    created: "2026-09-20T15:30:00"
-    updated: "2026-09-20T15:30:00"
-    subagent: null
-    files:
-      - "neotrix-core/src/l2_perception/nt_world/source/unified_engine.rs"
-      - "neotrix-core/src/l2_perception/nt_world/source/crawl_bridge.rs"
-      - "neotrix-core/src/l2_perception/nt_world/source/subscription_source.rs"
-    depends_on:
-      - ds-1
-    blocked_by: []
-    potential_conflict: false
-    notes: "补充 with_crawl_sources() 和 with_subscription_sources() 方法"
-  - id: ds-3
-    title: "审查桥接层函数命名一致性"
+      - crates/neotrix-neobot/src/nt_acp.rs
+    evidence: "python3 plugins/scripts/ops/check_tool_entrypoints.py（2026-10-17 实测 rc=1；
+      修法：调用方先 nt_plugins::init_and_audit(&cfg.data_dir)）"
+  - id: mcp-bridge-liveness
+    title: "nt_mcp_bridge 的 manifest_drifted / audit_manifest_drift 生产调用数为零
+      （check_capability_liveness 判红）——处置二选一：接入生产或 ALLOW 登记"
     priority: medium
     status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
     session: null
-    created: "2026-09-20T15:30:00"
-    updated: "2026-09-20T15:30:00"
-    subagent: null
     files:
-      - "neotrix-core/src/l2_perception/nt_world/source/*_bridge.rs"
-    depends_on:
-      - ds-2
-    blocked_by: []
-    potential_conflict: false
-    notes: "统一为 bridge_all_*() 或 create_*_bridges()"
-  - id: ds-4
-    title: "补充 UnifiedEngine 测试覆盖"
+      - crates/neotrix-neobot/src/nt_mcp_bridge.rs
+    evidence: "python3 plugins/scripts/ops/check_capability_liveness.py（2026-10-17 实测 rc=1）"
+  - id: layer-map-ghosts
+    title: "check_layer_map_consumers 判红：消费者表 2 条 GHOST
+      （l6_meta/evolution/evolution_loop 两文件已不存在）——改指现址或删条"
     priority: medium
     status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
     session: null
-    created: "2026-09-20T15:30:00"
-    updated: "2026-09-20T15:30:00"
-    subagent: null
     files:
-      - "neotrix-core/src/l2_perception/nt_world/source/unified_engine.rs"
-    depends_on:
-      - ds-1
-    blocked_by: []
-    potential_conflict: false
-    notes: "补充 test_search_by_domains / test_health_check / test_engine_stats / test_registry_find"
-  - id: ds-5
-    title: "更新架构文档模块数量和桥接状态"
+      - plugins/scripts/ops/check_layer_map_consumers.py
+    evidence: "python3 plugins/scripts/ops/check_layer_map_consumers.py（2026-10-17 实测 rc=1）"
+  - id: supply-chain-evals-verdict
+    title: "裁决 supply-chain/ 与 evals/ 去留：均在 check-layout ALLOW 登记、
+      全仓无脚本/CI 读者（cargo-vet 配置 / GAIA-mini 数据）——待用户结论"
+    priority: medium
+    status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
+    session: null
+    files:
+      - supply-chain/
+      - evals/
+    evidence: "check-layout.sh ALLOW 清单已登记；全仓 grep 无脚本/CI 读者（2026-10-17 实测）"
+  - id: molt-ci-wiring
+    title: "nt_molt.py 接入 CI 与 .githooks 激活核查（今天只接了活 pre-commit；ci.yml 属他窗
+      WIP 未动）"
     priority: low
     status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
     session: null
-    created: "2026-09-20T15:30:00"
-    updated: "2026-09-20T15:30:00"
-    subagent: null
     files:
-      - "docs/architecture/NEOTRIX-FULL-ARCHITECTURE.md"
-      - "docs/architecture/ARCHITECTURE.md"
-      - "docs/architecture/DATAFLOW.md"
-    depends_on:
-      - ds-2
-      - ds-3
-    blocked_by: []
-    potential_conflict: false
-    notes: "更新模块数量: media=25, intel=12, osint=25, llm=35, crawl=5"
-  # ── 编译修复 (2026-09-20) ──────────────────────────────────────
-  - id: cf-1
-    title: "删除 unused import HealthChecker"
-    priority: high
+      - plugins/scripts/pre-commit-naming-check.sh
+    evidence: "活 pre-commit 已加蜕皮段；CI 与 .githooks 链路未接（见交接件）"
+  - id: molt-policy-batch2
+    title: "蜕皮策略第二批：roadmap/followup 类将来的动作文件（须逐文件立判据后再进策略表，
+      见 nt_molt.py 头注边界）"
+    priority: low
     status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    files:
-      - "neotrix-core/src/l0_substrate/nt_core_platform/agent_registry.rs"
-    notes: "第14行删除 use super::health::HealthChecker"
-  - id: cf-2
-    title: "删除 unused import DiscoveryExtractor"
-    priority: high
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    files:
-      - "neotrix-core/src/l2_perception/nt_world/crawl/classifier.rs"
-    notes: "第5行删除 use super::discover::DiscoveryExtractor"
-  - id: cf-3
-    title: "修复 PersonalitySnapshot 缺少 tick 字段"
-    priority: high
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    files:
-      - "neotrix-core/src/l5_cognition/nt_mind/**/*.rs"
-    notes: "搜索 PersonalitySnapshot struct，删除初始化中的 tick 或在 struct 中添加"
-  - id: cf-4
-    title: "修复 unused variable base"
-    priority: high
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "改为 _base 或删除"
-  - id: cf-5
-    title: "测试编译验证"
-    priority: high
-    status: pending
-    depends_on:
-      - cf-1
-      - cf-2
-      - cf-3
-      - cf-4
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "cargo check -p neotrix --lib && cargo test -p neotrix --lib"
-  # ── 能力树 C1→C2 (2026-09-20) ─────────────────────────────────
-  - id: ct-1
-    title: "nt_memory 域 C2 推进"
-    priority: medium
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "entity_linking/consolidation/distillation 等 7 模块集成测试通过"
-  - id: ct-2
-    title: "nt_shield 域 C2 推进"
-    priority: medium
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "llm_scanner/red_team/secret_scanner 等 6 模块集成测试通过"
-  - id: ct-3
-    title: "nt_meta/nt_core 域 C2 推进"
-    priority: medium
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "prompt_manager/context_router/coordinator 等 6 模块集成测试通过"
-  - id: ct-4
-    title: "healing/governance 域 C2 推进"
-    priority: medium
-    status: pending
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    notes: "self_healing/predictive_maintenance/enforcement 等 4 模块集成测试通过"
-  - id: ct-5
-    title: "更新能力树 roadmap.rs"
-    priority: medium
-    status: pending
-    depends_on:
-      - ct-1
-      - ct-2
-      - ct-3
-      - ct-4
-    created: "2026-09-20T16:00:00"
-    updated: "2026-09-20T16:00:00"
-    files:
-      - "nt_core_capability_tree/src/roadmap.rs"
-    notes: "41 模块 C1→C2"
-conflicts: []
-subagents: {}
+    created: "2026-10-17"
+    updated: "2026-10-17"
+    session: null
+    evidence: "DOCUMENTATION-MAP.md §四「第二批扩展点」"

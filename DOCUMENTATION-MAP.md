@@ -15,10 +15,8 @@
 | `CHANGELOG.md` | 版本变更记录 (Keep a Changelog) | Owner |
 | `CONTRIBUTING.md` | 贡献指南 | Owner |
 | `LICENSE` | 许可证 | Owner |
-| `TODO.yml` | **唯一任务清单** (机器可读，由 neotrix todo sync 生成) | 所有会话 |
-| `TODO.yml` | 任务机器可读格式。**由 `neotrix todo sync` 生成，禁止手改** —— `git_hook.rs:58-61` 提交时自动重新生成；被两个 pre-commit 钩子消费（`git_hook.rs:25-49`、`safety_tools/git-hook.sh:9`），**不可删** |
+| `TODO.yml` | **唯一任务数据源**（机器可读）。⛔ **不是生成物**：旧声称的生成器 `neotrix todo sync` 已随 kanban 删除（2026-10-17 实测，`entry/todo.rs` 返回 Err），三处死声称已修。校验与退场：`plugins/scripts/ops/nt_molt.py`（pre-commit 接线）。完成条目**即退场**，见 §四「时态模型」 | 所有会话 |
 | `Makefile` | 构建命令 | Owner |
-| `README.md` | 项目入口，500 字以内概述 | Owner |
 | `RUST-STANDARDS.md` | Rust 编码标准正典 | Owner |
 | `AGENTS.md` | Agent 守则（指针守恒） | 所有会话 |
 | `results.tsv` | **进化实验账本** —— 由 `nt_evolution_exp.rs` 写入、`plugins/scripts/check-evolution-ledger.sh` 消费。⛔ 不是临时文件，勿删 | 进化系统 |
@@ -180,7 +178,7 @@ skills/
 | 设计方案 | `YYYY-MM-DD-{topic}.md` | `2026-09-20-memory-distillation.md` |
 | 路线图 | `ROADMAP-{scope}.md` | `ROADMAP-ARCHITECTURE-FUSION.md` |
 | 分析报告 | `{topic}-analysis.md` | `gap-analysis.md` |
-| 任务清单 | `TODO.yml`（**唯一权威**，由 neotrix todo sync 生成，禁止手改） | 根目录唯一 |
+| 任务清单 | `TODO.yml`（**唯一权威**，蜕皮制：只存未完成项，完成即退场；校验 `plugins/scripts/ops/nt_molt.py`） | 根目录唯一 |
 | 交接文档 | `docs/sessions/handoff-*.md`（**已入库**，`.gitignore` 白名单） | 每轮一份 |
 | API 文档 | `{module}.md` | `memory.md`, `security.md` |
 | 技能定义 | `SKILL.md` | 每个技能目录 |
@@ -199,19 +197,37 @@ skills/
 | 5 | `.neotrix/` 手动创建文件 | 运行时自动管理 |
 | 6 | 创建无日期前缀的方案文件 | 无法追踪时间线 |
 | 7 | 创建超过 500 行的单个 md | 应拆分为多个文件 |
+| 8 | 将来时载体保留已完成条目（`done` 状态、`[x]` 积压） | 追加式积压 = 混乱与冗余；完成即退场，证据在 commit 与交接件（见 §四） |
 
 ---
 
-## 四、文档生命周期
+## 四、文档生命周期 —— 时态模型与「蜕皮」（2026-10-17 立）
 
-```text
-创建 → 审核 → 合并 → 归档/删除
+> 每份被追踪的文件都处于一个**时态**；「时态最优」= 每种时态只承载它的专属职责。
+> 长期只追加不清理，会让一份文件同时混装三个时态 ⇒ 混乱与冗余。
+> 缘起（2026-10-17 实测）：`TODO.yml` 停留在一个月前的快照、混着测试夹具与死声称
+> （声称的生成器 `neotrix todo sync` 早已删除），而没有任何门发现。
 
-1. 创建: 按本标准选择正确位置
-2. 审核: 检查命名、长度、格式
-3. 合并: PR 合并到主分支
-4. 归档: 过期文档移至 git 历史，不保留
-```text
+| 时态 | 职责 | 载体（例） | 最优形态 | 强制机制 |
+|------|------|-----------|----------|----------|
+| **过去** | 证据 / 史实 | git 历史 · `docs/sessions/` · `_superseded/` · `CHANGELOG.md` · `LESSONS-*` | 冻结、完整、不参与主动扫描 | 交接卫生门；`_superseded/` 已从扫描面排除 |
+| **现在** | 事实 / 规则 / 指针 | `AGENTS.md` · `README.md` · 本文档 · `docs/standards/` | 零陈腐、指针可验证、无重复行 | check-doc-drift / check-doc-claims / AGENTS 守卫 |
+| **将来** | 待办 / 计划 | `TODO.yml` · `roadmap/` · `followup/` | **只含未完成项**；完成即退场 | **蜕皮门 `nt_molt.py`**（活 pre-commit 接线；见下） |
+
+**蜕皮（molt）规则**：
+
+1. 完成 / 取消 / 被取代的条目**不得**留在将来时载体里。证据在完成它的
+   commit 与交接件里 —— git 历史即归档，文件里不留"尸体"。
+2. **实时执行点**：提交 `TODO.yml` 时由 `nt_molt.py --check` 校验（活 pre-commit
+   = `plugins/scripts/pre-commit-naming-check.sh` 已接蜕皮段）。违规时**不自动改写**：
+   拒绝提交并给出 `--apply` 修法（hook 不替人做提交决策）。
+3. 文件**不得谎称自己不存在的机制**（"由 X 生成"「被 Y 消费」）—— 机制死掉
+   当天就修声称，或降级为死的证据。本条的 2026-10-17 实例：`neotrix todo sync`
+   已删，三处仍以它为据，全部修正。
+4. **第二批扩展点**：`roadmap/` `followup/` 类的"将来的动作文件"策略同属于本模型，
+   但须**逐文件立判据**后再进 `nt_molt.py` 策略表 —— 判据一宽就成误报机器。
+   报告/地图类文件（状态是内容本身，如 `FEATURE-MAP-TASKS`）除外，
+   它们的陈腐由 check-doc-drift 管路径、check-doc-claims 管断言。
 
 ---
 
@@ -224,7 +240,7 @@ skills/
 - [ ] 读取 `DOCUMENTATION-MAP.md` 了解文档标准
 - [ ] 不在禁止位置创建文件
 - [ ] 文件命名符合第二节规范
-- [ ] 完成任务后更新 `TODO.yml` 状态
+- [ ] 完成任务后让其从 `TODO.yml` **退场**（蜕皮：删除条目或 `nt_molt.py --apply`；⛔ 不写 done 状态、不留在文件里）
 
 ---
 

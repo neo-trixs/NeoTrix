@@ -54,6 +54,27 @@ fi
 #   且 `--no-verify` **不**跳过它（实测 rc=1 拦住）⇒ 顺带关掉了绕过口。
 # 详见 .githooks/prepare-commit-msg 头注的实测表。
 
+# ---------- 1.6) TODO.yml 蜕皮门（2026-10-17，协议见 DOCUMENTATION-MAP.md §四）----------
+# 判据：本次提交包含 TODO.yml 时，检查**将要入库的那份内容**（`git show :TODO.yml`
+# = index 版本；`--only` 流程下钩子看到的 index 即临时 index —— 2026-10-17 实测：
+# 733cda78c 用 --only 且未列 TODO.md 时，prepare-commit-msg 看不到已暂存的删除；
+# d33cac297 把 TODO.md 列入后立刻被拦、要求 DELETION-INTENT 声明）。
+# 规则本体与修法：plugins/scripts/ops/nt_molt.py 头注；此处只做「拒绝 + 给修法」，
+# ⛔ 不自动改写（hook 不替人做提交决策）。活链路（pre-commit-naming-check.sh ⑤ 段）
+# 内已接同一判据。
+if git diff --cached --name-only --diff-filter=ACM | grep -qx "TODO.yml"; then
+  _molt_tmp="${TMPDIR:-/tmp}/nt_molt_githooks.$$"
+  if git show ":TODO.yml" > "$_molt_tmp" 2>/dev/null; then
+    if ! python3 plugins/scripts/ops/nt_molt.py --check --file "$_molt_tmp"; then
+      echo -e "\033[0;31m❌ TODO.yml 蜕皮门未过：完成/取消条目须退场（⛔ 不写 done 状态留尸体）\033[0m"
+      echo -e "\033[1;33m   修法：python3 plugins/scripts/ops/nt_molt.py --apply 后重新 git add TODO.yml\033[0m"
+      rm -f "$_molt_tmp"
+      exit 1
+    fi
+  fi
+  rm -f "$_molt_tmp"
+fi
+
 # ---------- 2) P0 编译卡点 ----------
 # 仅当本次提交触及 Rust 源码时才跑, 避免纯文档/脚本提交被当前红构建卡死。
 # --tests 覆盖 lib + 测试目标, 能拦住 "lib 绿但测试编译红" 的回归

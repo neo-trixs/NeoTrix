@@ -12,11 +12,10 @@ run:
 	@echo "📋 健康状态: cat /tmp/neotrix_daemon.health"
 	@plugins/skills/dev-tools/daemon-monitor/daemon-monitor.sh status
 
-# 同步 TODO（单次）
+# TODO 蜕皮校验（唯一任务源 = TODO.yml；⛔ 无生成器 —— 旧 `neotrix todo sync` 随 kanban 移除）
 sync-todo:
-	@echo "[MAKEFILE] 运行 TODO 同步..."
-	@neotrix todo sync
-	@echo "[MAKEFILE] 同步完成"
+	@echo "[MAKEFILE] TODO.yml 为蜕皮制：只存未完成项（协议：DOCUMENTATION-MAP.md §四）"
+	@python3 plugins/scripts/ops/nt_molt.py --check
 
 # 监控模式（由既有 hotreload/daemon self-tick 覆盖；此目标仅提示）
 watch-todo:
@@ -27,12 +26,12 @@ daemon-todo:
 	@echo "[MAKEFILE] TODO 守护已并入 neotrix daemon self-tick（sync_todos.py --daemon 废弃）"
 	@neotrix daemon --evolve &
 
-# 安装 Git hook
+# 安装 Git hook（本仓活链路：pre-commit = 命名门 + TODO.yml 蜕皮门）
 install-hook:
-	@echo "[MAKEFILE] 安装 Git post-commit hook..."
-	@chmod +x plugins/skills/dev-tools/git-hook/git-hook.sh
-	@ln -sf ../../../plugins/skills/dev-tools/git-hook/git-hook.sh .git/hooks/post-commit
-	@echo "[MAKEFILE] Hook 安装完成"
+	@echo "[MAKEFILE] 安装 Git pre-commit hook（命名门 + 蜕皮门）..."
+	@chmod +x plugins/scripts/pre-commit-naming-check.sh
+	@ln -sf ../../plugins/scripts/pre-commit-naming-check.sh .git/hooks/pre-commit
+	@echo "[MAKEFILE] Hook 安装完成（2026-10-17 修：旧版装 post-commit 且相对路径多一级，属死链路）"
 
 # 安装 launchd 服务（macOS）
 # 模板中的 @NEOTRIX_HOME@ / @NEOTRIX_ROOT@ 在安装时替换（launchd 不展开 $HOME）。

@@ -25,6 +25,10 @@
 #   ② ⭐⭐ **既有文件被修改** ⇒ ⭐⭐ **放行**（⭐⭐ 只报不改），
 #      ⭐⭐ 因为**债已在基线里**，⭐⭐⭐ 拦着不让人修债是倒置的
 #   ③ ⭐⭐ `.clamp()` 防护保持原样
+#   ④ ⭐ 2026-10-12 **`--only` 绕过 index 探测器**（告警不阻断，见实现处注释）
+#   ⑤ ⭐⭐ 2026-10-17 **TODO.yml 蜕皮门**：本次提交若包含 TODO.yml，其内容必须过
+#      `nt_molt.py --check`（只存未完成项；⛔ 不写 done。协议：DOCUMENTATION-MAP.md §四）。
+#      ⛔ 不自动改写 —— 拒绝提交并给出 `--apply` 修法（hook 不替人做提交决策）。
 set -euo pipefail
 
 RED='\033[0;31m'
@@ -33,6 +37,26 @@ NC='\033[0m'
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+
+# ── ⑤ TODO.yml 蜕皮门（2026-10-17）───────────────────────────────────────
+# 判据：本次提交**包含** TODO.yml 时，检查**将要入库的那份内容**
+# （`git show :TODO.yml` = index 版本；`--only` 流程下钩子看到的 index
+#   就是临时 index —— 2026-10-17 实测：733cda78c 用 --only 且未列 TODO.md 时，
+#   prepare-commit-msg 看不到已暂存的删除；d33cac297 列入后立刻被拦要求声明）。
+# 规则本体与修法：见 `plugins/scripts/ops/nt_molt.py` 头注 / DOCUMENTATION-MAP §四。
+staged_todo=$(git diff --cached --name-only --diff-filter=ACM -- TODO.yml || true)
+if [ -n "$staged_todo" ]; then
+    todo_tmp="${TMPDIR:-/tmp}/nt_molt_precommit.$$"
+    if git show ":TODO.yml" > "$todo_tmp" 2>/dev/null; then
+        if ! python3 plugins/scripts/ops/nt_molt.py --check --file "$todo_tmp"; then
+            echo -e "${RED}⛔ TODO.yml 蜕皮门未过：完成/取消的条目须退场（⛔ 不写 done 状态留尸体）。${NC}"
+            echo -e "${YELLOW}   修法：python3 plugins/scripts/ops/nt_molt.py --apply 后重新 git add TODO.yml。${NC}"
+            rm -f "$todo_tmp"
+            exit 1
+        fi
+    fi
+    rm -f "$todo_tmp"
+fi
 
 staged_rs=$(git diff --cached --name-only --diff-filter=ACM -- '*.rs' || true)
 [ -z "$staged_rs" ] && exit 0
