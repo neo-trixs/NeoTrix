@@ -173,6 +173,40 @@ pub struct NeobotConfig {
     /// 空 = 贸易工具不可用（fail-closed，执行期诚实失败，不在 schema 期隐藏）。
     #[serde(default)]
     pub trade_api_url: String,
+    /// UI 接线模式（R4d 查三：开关双向实测）。
+    /// `nth` = 本地 nth 界面执行（不依赖 DSH/Chrome，零 Harness 请求）；
+    /// `dsh` = DSH 代理界面（走 DSH 侧；DSH 不可用时诚实失败）。
+    /// 缺省 `nth`，与 R4d 查三“三次全通才签字”同律。
+    #[serde(default)]
+    pub ui_mode: UIMode,
+}
+
+/// UI 接线模式（R4d 翻转令查三）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UIMode {
+    /// 本地 nth 界面：本地执行，不走 DSH/Chrome，零 Harness 请求（R4d 查一预期）。
+    #[default]
+    Nth,
+    /// DSH 代理界面：走 DSH 侧；DSH 不可用时诚实失败（R4d 查三“关不断流”需 DSH 就绪）。
+    Dsh,
+}
+
+impl UIMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Nth => "nth",
+            Self::Dsh => "dsh",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim() {
+            "nth" => Some(Self::Nth),
+            "dsh" => Some(Self::Dsh),
+            _ => None,
+        }
+    }
 }
 
 /// 写预算（三界嵌套：单次写 ≤ 单轮累计 ≤ 单任务累计）。
@@ -207,6 +241,7 @@ impl Default for NeobotConfig {
             write_budget: default_write_budget(),
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: UIMode::default(),
         }
     }
 }
@@ -229,6 +264,7 @@ impl NeobotConfig {
             write_budget: default_write_budget(),
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: UIMode::default(),
         })
     }
 
@@ -248,6 +284,11 @@ impl NeobotConfig {
         if let Ok(mode) = std::env::var("NEOBOT_POLICY") {
             cfg.policy_mode = PolicyMode::parse(&mode).ok_or_else(|| {
                 NtBotError::Invalid(format!("unknown NEOBOT_POLICY '{}'", mode.trim()))
+            })?;
+        }
+        if let Ok(ui) = std::env::var("NEOBOT_UI") {
+            cfg.ui_mode = UIMode::parse(&ui).ok_or_else(|| {
+                NtBotError::Invalid(format!("unknown NEOBOT_UI '{}' (期望 nth/dsh)", ui.trim()))
             })?;
         }
         if let Ok(engine) = std::env::var("NEOBOT_ENGINE") {
@@ -337,6 +378,7 @@ mod tests {
             write_budget: super::default_write_budget(),
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: super::UIMode::default(),
         };
         assert!(cfg.validate().is_err());
         cfg.max_steps = 33;

@@ -1816,6 +1816,26 @@ fn gate(
     convo_id: &str,
     hop: usize,
 ) -> Result<(PolicyDecision, Option<String>, Option<String>), NtBotError> {
+    // R4d 查一：NEOBOT_UI=nth 时，DSH 面工具不得进入审计/执行（零 Harness 请求）。
+    // DSH 工具仅在 dsh 模式下通过；nth 模式下走本地直读（nt_workspace），
+    // 不触碰 Harness 能力端点，audit 表零 dsh_* 行。
+    if config.ui_mode == crate::nt_config::UIMode::Nth {
+        match call.name {
+            crate::nt_types::ToolName::DshFileRead
+            | crate::nt_types::ToolName::DshFileWrite
+            | crate::nt_types::ToolName::CapabilityInvoke => {
+                return Ok((
+                    PolicyDecision::Deny {
+                        rule: "ui-mode-nth".to_string(),
+                        reason: "DSH-face tool disabled under NEOBOT_UI=nth (zero Harness requests)".to_string(),
+                    },
+                    Some("ui-mode-nth".to_string()),
+                    None,
+                ));
+            }
+            _ => {}
+        }
+    }
     let file_path = [
         "path",
         "file",
