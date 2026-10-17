@@ -11,9 +11,11 @@
 扫描面（只扫样式/标记/矢量；.rs 不扫——Rust 侧消费走 nt-design-tokens crate，
 另有 semantic_resolves_to_primitive 门）：
   desktop-ui/（除 target/、gen/、node_modules/）、docs/.vitepress/（缺即跳过，
-  不报错）
-豁免（显式，非静默）：desktop-ui/prototype/index.html —— R4-0 一次性 spike 原型，
-不进生产；生产化前必须清掉本豁免。
+  不报错）。⚠️ 2026-10-17 目录改名后 src-tauri 已死、扫描面收敛到 desktop-ui；
+  新增生产表面目录必须同步进 main()。
+豁免（显式，非静默）：（当前无 —— desktop-ui/prototype/index.html 2026-10-17
+已生产化（Tauri frontendDist），其 rakazo 色值已登记进 nt_color.rs，豁免已清。
+再新增豁免必须写明原因与回访条件。）
 """
 
 import re
@@ -25,7 +27,7 @@ SUFFIXES = {".css", ".html", ".ts", ".tsx", ".svg"}
 SKIP_DIRS = {"target", "gen", "node_modules"}
 # (相对路径, hex小写) 豁免表：hex 为 None 表示豁免该文件下所有色值。
 # 加豁免必须同步改本注释。
-EXEMPT = {("desktop-ui/prototype/index.html", None)}
+EXEMPT = set()
 
 
 def repo_root() -> Path:
@@ -67,8 +69,6 @@ def main() -> int:
         print("FAIL: 允许集为空（nt_color.rs 无色值？门自检失败）")
         return 2
     drifted = False
-    for rel, lineno, hex_raw in scan_dir(root, "src-tauri"):
-        drifted |= emit(root, rel, lineno, hex_raw, allowed)
     for rel, lineno, hex_raw in scan_dir(root, "docs/.vitepress"):
         drifted |= emit(root, rel, lineno, hex_raw, allowed)
     for rel, lineno, hex_raw in scan_dir(root, "desktop-ui"):
