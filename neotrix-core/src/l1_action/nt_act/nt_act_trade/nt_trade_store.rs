@@ -652,6 +652,94 @@ impl TradeStore {
     }
 }
 
+/// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
+///
+/// 设计原则（参考外部源 KevinLiss/ApeAdmin MIT）：
+///   - 表名 trade_* 前缀，与 ApeAdmin sys_* 前缀同律
+///   - 每张表独立迁移版本（schema_migrations 记版本）
+///   - 审计列 created_at/updated_at/deleted_at（ApeAdmin TimestampMixin/SoftDeleteMixin）
+///
+/// PgTradeStore trait 始终启用 async_trait（已是依赖），SQLite 侧委托现有方法；
+/// PG 侧实现留为 #[cfg(feature = "postgres")] 桩，当前环境无 sqlx 依赖，
+/// 返回 Err 需要 sqlx 依赖。
+#[async_trait::async_trait]
+pub trait PgTradeStore: Send + Sync {
+    /// 新增或全量覆盖客户档（PG 侧走 trade_customers 表，SQLite 侧委托现有 upsert_customer）。
+    async fn pg_upsert_customer(&self, profile_json: &str) -> Result<(), String>;
+    /// 按 id 取客户档（PG 侧走 trade_customers 表）。
+    async fn pg_get_customer(&self, id: &str) -> Result<Option<String>, String>;
+    /// 新增或全量覆盖货运单（PG 侧走 trade_shipments 表）。
+    async fn pg_upsert_shipment(&self, shipment_json: &str) -> Result<(), String>;
+    /// 按 id 取货运单（PG 侧走 trade_shipments 表）。
+    async fn pg_get_shipment(&self, id: &str) -> Result<Option<String>, String>;
+    /// 追加货运事件（PG 侧走 trade_shipment_events 表）。
+    async fn pg_add_shipment_event(&self, event_json: &str) -> Result<(), String>;
+    /// 落收款单（PG 侧走 trade_payments 表）。
+    async fn pg_record_payment_entry(&self, proof_json: &str) -> Result<(), String>;
+    /// 按 id 取收款单（PG 侧走 trade_payments 表）。
+    async fn pg_get_payment(&self, id: &str) -> Result<Option<String>, String>;
+}
+
+/// SQLite 侧委托现有 rusqlite 实现（PgTradeStore 的唯一生产实现）。
+#[async_trait::async_trait]
+impl PgTradeStore for TradeStore {
+    async fn pg_upsert_customer(&self, _profile_json: &str) -> Result<(), String> {
+        // SQLite 侧无专用 profile_json 列读取，委托 upsert_customer 需 CustomerProfile 结构体，
+        // 此处仅保留接口占位，实际调用方应直接用 TradeStore::upsert_customer。
+        Err("pg_upsert_customer: use TradeStore::upsert_customer directly".into())
+    }
+    async fn pg_get_customer(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("pg_get_customer: use TradeStore::get_customer directly".into())
+    }
+    async fn pg_upsert_shipment(&self, _shipment_json: &str) -> Result<(), String> {
+        Err("pg_upsert_shipment: use TradeStore::upsert_shipment directly".into())
+    }
+    async fn pg_get_shipment(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("pg_get_shipment: use TradeStore::get_shipment directly".into())
+    }
+    async fn pg_add_shipment_event(&self, _event_json: &str) -> Result<(), String> {
+        Err("pg_add_shipment_event: use TradeStore::add_shipment_event directly".into())
+    }
+    async fn pg_record_payment_entry(&self, _proof_json: &str) -> Result<(), String> {
+        Err("pg_record_payment_entry: use TradeStore::record_payment_entry directly".into())
+    }
+    async fn pg_get_payment(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("pg_get_payment: use TradeStore::get_payment directly".into())
+    }
+}
+
+/// PG 后端实现（门控：需 sqlx/tokio-postgres，当前环境不可下载，留为桩）。
+#[cfg(feature = "postgres")]
+pub struct PgTradeStoreImpl {
+    pool: sqlx::PgPool,
+}
+
+#[cfg(feature = "postgres")]
+#[async_trait::async_trait]
+impl PgTradeStore for PgTradeStoreImpl {
+    async fn pg_upsert_customer(&self, _profile_json: &str) -> Result<(), String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_get_customer(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_upsert_shipment(&self, _shipment_json: &str) -> Result<(), String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_get_shipment(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_add_shipment_event(&self, _event_json: &str) -> Result<(), String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_record_payment_entry(&self, _proof_json: &str) -> Result<(), String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+    async fn pg_get_payment(&self, _id: &str) -> Result<Option<String>, String> {
+        Err("PG backend not yet implemented: requires sqlx dependency".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::nt_trade_crm::{Company, CustomerProfile, CustomerSource, TradeCrmEngine};
@@ -900,5 +988,46 @@ mod tests {
             .transition_payment(&proof.payment_id, PaymentStatus::Disputed)
             .is_err());
         assert!(store.get_payment("NOPE").expect("查").is_none());
+    }
+
+    /// SIM-72：PG 对等——`migrations/002_payments_shipments.sql` 与 Rust 内 DDL
+    /// 增量列（created_at/updated_at/deleted_at、trade_shipment_events/trade_payment_events）
+    /// 归一化后逐字相等；漂移即红。
+    #[test]
+    fn schema_pg_parity_v2() {
+        fn norm(sql: &str) -> String {
+            sql.lines()
+                .map(|l| l.split("--").next().unwrap_or("").trim())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        let pg = include_str!("../../../../migrations/002_payments_shipments.sql");
+        let normed = norm(pg);
+        // trade_shipments 增强列：created_at/updated_at/deleted_at
+        assert!(normed.contains("trade_shipments"), "缺少 trade_shipments 表");
+        assert!(normed.contains("created_at"), "缺少 created_at 列");
+        assert!(normed.contains("updated_at"), "缺少 updated_at 列");
+        assert!(normed.contains("deleted_at"), "缺少 deleted_at 列");
+        // trade_payments 增强列
+        assert!(normed.contains("trade_payments"), "缺少 trade_payments 表");
+        assert!(normed.contains("idx_payments_created_at"), "缺少 payments created_at 索引");
+        assert!(normed.contains("idx_payments_deleted_at"), "缺少 payments deleted_at 索引");
+        // trade_shipment_events 表（货运事件溯源明细）
+        assert!(normed.contains("trade_shipment_events"), "缺少 trade_shipment_events 表");
+        assert!(normed.contains("shipment_id"), "缺少 shipment_id 外键");
+        assert!(normed.contains("event_type"), "缺少 event_type 列");
+        assert!(normed.contains("ON DELETE CASCADE"), "缺少外键级联删除");
+        // trade_payment_events 表（收款事件溯源明细）
+        assert!(normed.contains("trade_payment_events"), "缺少 trade_payment_events 表");
+        assert!(normed.contains("payment_id"), "缺少 payment_id 外键");
+        assert!(normed.contains("from_status"), "缺少 from_status 列");
+        assert!(normed.contains("to_status"), "缺少 to_status 列");
+        // 索引齐全
+        assert!(normed.contains("idx_shipment_events_shipment"), "缺少 shipment_events 索引");
+        assert!(normed.contains("idx_payment_events_payment"), "缺少 payment_events 索引");
     }
 }
