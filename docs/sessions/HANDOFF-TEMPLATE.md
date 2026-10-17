@@ -46,7 +46,7 @@
 
 ## 8. 收工自查（2026-09-28 起**必填**，空着视为交接未完成）
 
-收工是**自己的义务**，不是接手者的义务。以下三项逐条回答，不得留空：
+收工是**自己的义务**，不是接手者的义务。以下各项逐条回答，不得留空：
 
 ### 8.1 worktree 去向
 
@@ -81,3 +81,10 @@
 - `sh scripts/ops/nt_worktree_gate.sh check` 的 exit code：`<0/3/4>`
 - 提交前是否跑过 `cargo xl` / `cargo check -p neotrix --lib`：☐ 是 ☐ 否
 - 若有门红（如分层门 `N new`），写清是「他窗 WIP」还是「本会话引入」：
+
+### 8.4 记录硬核验（2026-10-18 增；源自「幻影执行段」实况，依据见当期 handoff §9.8）
+
+- ☐ **关键动作当轮硬验，⛔ 不以过程输出为证**——提交后 `git cat-file -t <hash>`（对象库不认退出码）；落盘后 `ls -la` 文件实况；数量项做前后计数对照（如 `sqlite3 … COUNT(*)`）。依据：2026-10-18 晨一整段「rc=0 / PASS / 提交成功」全为幻影，三声称提交号 cat-file 全灭。
+- ☐ **时间戳实测**——一切「HH:MM / 日期」用 `date` 现取，⛔ 不凭印象写（E8：自写「23:5x」实为 23:44）。
+- ☐ **三载体对账**——TODO.yml（`nt_molt.py --check`）/ session 工单 / 交接件状态表，核到「零已完成滞留」才算收尾（E9）。
+- ☐ **重章**——本文此后任何改动：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp <file>` 并 `verify <file>` 得 rc=0（sidecar=`<file>.attest`）。

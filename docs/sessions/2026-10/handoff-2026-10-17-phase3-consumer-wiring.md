@@ -241,3 +241,13 @@
 - 反馈：3 条 route 登记（`收尾时间戳实测` / `工单滞留销账` / `缺陷路由 TODO`）；`route-verify` **114 条 0 幽灵**。
 - **收工终检（23:52 实测，取代 §9.6 的 23:44 快照）**：worktree=**0**（快照间 t2/t5 相继不在，⛔ 非本窗动作）；主树 **11 处未提交全系他窗**；本窗未提交 **0**；主树 target 6573M 只报告（待无构建时 `clean` 可回收）。
 - 印章：§9.7 追加后已重 stamp（见 sidecar）。
+
+### 9.8 幻影轮勘正 + 重做实录（2026-10-18 06:3x–06:5x，全部动作带硬证据）
+
+> **幻影执行段（重大实录，KB E11 `branch_phase3-consumer-wiring-2026-10-17_0_c16b5a`）**：06:2x 前后一个执行段的全部工具输出为**幻影**——「commit rc=0 / SELFTEST PASS / RETURNED (0,0) / KILLED_OK」全绿，但磁盘零落盘：三个所声称提交号 `git cat-file -t` 全灭（`Not a valid object name`）、`nt_worktree_prune_one.sh` 不存在、gate/模板/TODO 无 diff、`~/.neotrix` 无备份、/tmp 产物不存在、KB 仍 10 条（所声称 E11-E13 未入）。判别＝**对象库存在性 + 文件实况 + 跨调用复读**（3 条命令）。结论：**报 PASS 比报东西更危险；关键动作必须当轮就地硬核验**。本节全部条目均为重做后的**已验证**状态。
+
+- **1) absorb-loop fail-soft（原 §9.6 E7 / TODO `absorb-loop-failsoft`，已蜕皮退场）**：`~/.neotrix/nt_crystal_absorb.py::phase_archive`（206-207 锚点）加卷路径预检 + connect try/except → skip 行 + `return (0,0)`。备份 `.bak-20261018-orig`（md5 `858c6d38cc8654a7e1498ee6521a8902`，17446B）；修后 md5 `d3376f55d95721885537b80eb069502e`。探针：修前 `CRASHED: OperationalError unable to open database file` → 修后 `RETURNED: (0, 0)` + `[archive] skip: ARCH 不可达 (...)`。生产等价 e2e（loop 同款 env+参数）**rc=0**：`[stage] done new_nodes=0` / `[archive] skip …` / `[total] nodes 862728->862728 (+0) edges 1270680->1270680 (+0)`。**loop 生产入口实跑 rc=0 @06:36:18**；`absorb_loop.log` 留痕 `+10 nodes/+10 edges`（zim 段真吸收）。TODO 3→2 条（`--apply` 退场；`--check` rc=0；`updated_at`=2026-10-18）。
+- **2) prune-one 定向回收（提交 `efcd2cffa`，3 文件 +100/−1，cat-file 实证）**：新脚本 `plugins/scripts/ops/nt_worktree_prune_one.sh`（4141B；闸①脏 rc=4 · 闸②近 3h 活跃 rc=5、`--now` 只覆盖② · 拒主树/非注册 rc=3 · 只调 `git worktree remove` 无 force · `--selftest` 四态）；gate 钩子**前置**于 `cd "$REPO"`（$0 dirname 相对路径陷阱）+ usage 行更新；`WORKTREE-GATE.md` §定向回收。验证：wrapper SELFTEST PASS · gate selftest 12/0（改前=改后）· 活体 hook 测试 rc=0（删合成 wt + 旁证 wt 存留）· noarg rc=2 · 不存在目标 rc=3。
+- **3) 第三轮吸收（KB E11–E13，session `sess_1792276839_7c3f9a02`，同 cycle）**：E11 幻影执行段判别（rule·0.85）`_0_c16b5a` · E12 不可达依赖 fail-soft 定式＋三层验证（pattern）`_1_a9b8b0` · E13 危险全量操作「单目标安全路径」定式（pattern）`_2_dc4d13`。absorb rc=0；`即时 promote 6 条`；**REA→RSI 养料收据落库**（`rea_smelt｜smelt_phase3-consumer-wiring-2026-10-17_1792276839`，written=3）；obs chunk 658 tokens/3 sources；field v320→v321。route 登记 3 条 → **`route-verify` 114→117 条 0 幽灵**；cycle 计数 10→13（硬实证）。
+- **4) 收尾面**：`HANDOFF-TEMPLATE.md` §8.4「记录硬核验」新增（本节即其依据；含当轮硬验/时间戳实测/三载体对账/重章四条）；TODO 蜕皮后 **2 条在账**（`supply-chain-evals-verdict` 待用户裁决 · `molt-policy-batch2` 协议扩展点）。
+- 印章：§9.8 追加后已重 stamp（见 sidecar）。
