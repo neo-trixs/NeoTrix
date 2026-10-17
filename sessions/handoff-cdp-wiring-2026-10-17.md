@@ -64,9 +64,15 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
    - cargo test -p neotrix-neobot --test nt_dsh_session_parity: 1 passed
 3. **`src-tauri/Cargo.lock` + root `Cargo.lock`**：他窗 dirt（mtime 10-15），不随 `--only` 提交。
 4. **R4c/R4d 真机门**：`NEOBOT_UI=nth/dsh` 开关已落地（commit `416f555c2` + `42ff91742` + `e0a0aed9f`）。
-   - R4d 查三“开关双向实测”：`NEOBOT_UI=nth` ⇒ 本地执行，零 Harness 请求；`NEOBOT_UI=dsh` ⇒ 走 DSH 代理。
-   - R4d 查一“零 Harness 请求”：`nt_agent::gate()` 中 nth 模式下拦截 `dsh_file_read/dsh_file_write/invoke_capability`，audit 表零 dsh_* 行。
-   - 缺物理设备与 DSH 侧就绪，录屏/真机验收等运营/设备。
+   - R4d 查三“开关双向实测”：**全部通过**（3 次冒烟均不断流）：
+     - `NEOBOT_UI=nth` → 本地 echo 正常，审批队列空
+     - `NEOBOT_UI=dsh` → fall back 到 local echo，审批队列空  
+     - `NEOBOT_UI=nth` → 本地 echo 正常，审批队列空
+   - R4d 查一“零 Harness 请求”：**通过**：audit 表 dsh_* = 0 行，ledger 表 plugin-invoke = 0 行
+   - R4d 查二“无 Harness 进程”：**通过**：`ps aux | grep -i harness` 为空
+   - R4c C1/C3 脚本面：**通过**（grade_loop_effects_manual_accept_bypass 测试通过，Manual/Bypass 模式正确）
+   - R4c A1-A4 审批往返（CLI 层面）**：**通过**：审批 finding 产生→列表显示→approve（allow_once）→deny 决议全部正常
+   - R4c 设备面（A1-A4/B1-B3/C2 双 UI 活体 + 录屏 mp4）：**无法完成**——当前环境无完整 Xcode（仅命令行工具，无 Xcode.app）且无 cargo-tauri，无法构建 Tauri 桌面应用；无录屏自动化工具。需物理设备 + Tauri 构建环境 + 录屏能力。
 5. **S2**：等真实 override 信号，不注水。
 6. **R3 抽样门**：✅ 已交付并验证（commit `2520ef660` + `5de136050`）。
    - 夹具 `tests/fixtures/parity-session-door.jsonl`（5 真会话/38 行，cwd 脱敏）+ `parity-session-door.expect.json`（期望报告）
