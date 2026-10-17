@@ -40,7 +40,11 @@ use super::{CrystalCore, CausalPattern, Contradiction};
 use super::experience::{Lesson, Solution};
 use crate::l5_cognition::nt_crystal_core::NtLlmAsk;
 use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
-use nt_neocode_rules::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP};
+use nt_neocode_rules::{
+    count_rounds, fold_transcript, plan_compact, split_demands_for_round, CompactDecision,
+    CompactInput, NtBreaker, Turn, DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
+    DEMANDS_PER_ROUND_CAP,
+};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
@@ -374,6 +378,11 @@ pub struct NtInnerLoop {
     /// 完成承诺（ralph-loop `--completion-promise` 熔炼，2026-10-15）：
     /// `None` = 不启用（默认，行为零变更）；`Some` 时融合结论含该串即提前收敛。
     completion_promise: Option<String>,
+    /// 会话折叠保留轮数（T3，DESIGN-NEOCODE-T3-COMPACT-2026-10-17）：
+    /// 每轮尾按轮预算占用率（rounds_done/max_rounds）过阈值后滑窗折叠最旧轮组，
+    /// 只保最新此数（默认 `DEFAULT_KEEP_RECENT`=10）。只动实录（transcript），
+    /// 逻辑判据字段零接触；触发条件见 DESIGN §T3-4/§T3-5。
+    compact_keep: usize,
 }
 
 /// 承诺命中判定（纯函数）：空承诺永假（空串匹配一切 ⇒ 必须显式给串才有效）。
@@ -452,7 +461,15 @@ impl NtInnerLoop {
             verifier: None,
             autopilot: false,
             completion_promise: None,
+            compact_keep: DEFAULT_KEEP_RECENT,
         }
+    }
+
+    /// 注入会话折叠保留轮数（T3，DESIGN-NEOCODE-T3-COMPACT-2026-10-17）。
+    /// 测试缝＋未来 host 旋钮；`keep=0` 会折到空 ⇒ 强制下限 1。
+    pub fn with_compact_keep(mut self, keep: usize) -> Self {
+        self.compact_keep = keep.max(1);
+        self
     }
 
     /// 注入完成承诺（ralph-loop 熔炼）。默认 `None` 行为零变更。
@@ -830,6 +847,34 @@ impl NtInnerLoop {
             usage.tokens_out += estimate_tokens(&report.fused.text);
             total_duration_ms += round_start.elapsed().as_millis() as u64;
             usage.duration_ms = total_duration_ms;
+
+            // T3 会话轮记录折叠（DESIGN-NEOCODE-T3-COMPACT-2026-10-17 §T3-5）：
+            // fraction＝轮预算占用率（口径声明见 DESIGN §T3-3；非模型上下文占用——
+            // 本架构模型调用逐 subtask 组 prompt，无累积消息列表）。只动实录（transcript），
+            // 逻辑判据字段（resolved/extra/carry/rounds_done）零接触 ⇒ park/resume 无损。
+            // 探针靶：摘本块 ⇒ test_compact_folds_old_rounds_past_threshold 红。
+            let decision = plan_compact(CompactInput {
+                turn_count: round,
+                fraction: round as f64 / self.max_rounds as f64,
+                keep_recent: self.compact_keep,
+                threshold: DEFAULT_AUTO_THRESHOLD,
+                force: false,
+                at_stopping_point: false,
+            });
+            if let CompactDecision::Compact {
+                keep_count,
+                checkpoint,
+                ..
+            } = decision
+            {
+                // 规划层 Compact 恒产 Turn::Compaction（不编造摘要）；他形 fail-closed 不折。
+                if let Turn::Compaction(text) = checkpoint {
+                    let to_remove = count_rounds(&transcript).saturating_sub(keep_count);
+                    if to_remove > 0 {
+                        transcript = fold_transcript(&transcript, to_remove, &text);
+                    }
+                }
+            }
         }
 
         // 超轮：返回最后一轮现场（内需仍在， transcript 留痕）
@@ -2567,5 +2612,175 @@ mod tests {
             0,
             "无代码围栏时不应调校验器（`extract_code_block` 返回 None ⇒ 跳过）"
         );
+    }
+
+    // ── T3 会话轮记录折叠（DESIGN-NEOCODE-T3-COMPACT-2026-10-17）────────
+
+    /// 组装 ScriptHuman：按轮序给出（None=该轮沉默）；内部反转（pop 尾=首轮）。
+    fn script(start_round: usize, per_round: &[Option<bool>]) -> ScriptHuman {
+        let mut v: Vec<Vec<NtHumanReply>> = per_round
+            .iter()
+            .enumerate()
+            .map(|(i, r)| match r {
+                Some(approved) => vec![NtHumanReply {
+                    demand_id: None,
+                    text: format!("第{}轮补充说明文字足够长", start_round + i),
+                    approved: *approved,
+                }],
+                None => Vec::new(),
+            })
+            .collect();
+        v.reverse();
+        ScriptHuman::new(v)
+    }
+
+    #[test]
+    fn test_compact_folds_old_rounds_past_threshold() {
+        // ★ T3 接线证明（探针靶）：摘 run_rounds 循环尾的 plan_compact/fold 块 ⇒ 本测红。
+        // 4 轮跑满（max_rounds=4）；keep=1 ⇒ 第 4 轮尾 fraction=4/4≥0.85 且
+        // present=4>1 ⇒ 折最旧 3 组（round1-3），只留 round4 + 一条 checkpoint。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
+        // 拒/批交替防熔断（连拒 3 才 trip）。
+        let human = script(
+            1,
+            &[Some(false), Some(true), Some(false), Some(true)],
+        );
+        let outcome = NtInnerLoop::new(config(), 4)
+            .with_compact_keep(1)
+            .drive("一定会炸的问题", &mut core, &llm, &human);
+        assert_eq!(outcome.status, NtLoopStatus::MaxRounds);
+        assert_eq!(outcome.rounds, 4);
+        let compacted: Vec<&String> = outcome
+            .transcript
+            .iter()
+            .filter(|l| l.starts_with("[compacted]"))
+            .collect();
+        assert_eq!(
+            compacted.len(),
+            1,
+            "至多一条 checkpoint，实录：{:?}",
+            outcome.transcript
+        );
+        assert!(
+            compacted[0].contains("3"),
+            "累计折数=4-1=3，checkpoint：{}",
+            compacted[0]
+        );
+        assert!(
+            !outcome.transcript.iter().any(|l| l.starts_with("[round1-")),
+            "最旧轮应已折：{:?}",
+            outcome.transcript
+        );
+        assert!(
+            outcome.transcript.iter().any(|l| l.starts_with("[round4-")),
+            "最新轮应保留：{:?}",
+            outcome.transcript
+        );
+    }
+
+    #[test]
+    fn test_compact_below_threshold_keeps_transcript_unchanged() {
+        // 默认 keep=10：4 轮 ≤ keep ⇒ nothing-to-fold（既有规模零行为变更）。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
+        let human = script(
+            1,
+            &[Some(false), Some(true), Some(false), Some(true)],
+        );
+        let outcome =
+            NtInnerLoop::new(config(), 4).drive("一定会炸的问题", &mut core, &llm, &human);
+        assert_eq!(outcome.status, NtLoopStatus::MaxRounds);
+        assert!(
+            outcome.transcript.iter().all(|l| !l.starts_with("[compacted]")),
+            "阈下不得注入 checkpoint：{:?}",
+            outcome.transcript
+        );
+        assert!(
+            outcome.transcript.iter().any(|l| l.starts_with("[round1-")),
+            "原始实录完整保留：{:?}",
+            outcome.transcript
+        );
+    }
+
+    #[test]
+    fn test_compact_fold_then_park_resume_is_lossless() {
+        // ★ T3 验收：跨阈值自动折叠＋续跑无损。
+        // keep=1、max_rounds=7：轮 1-6 全跑（第 6 轮尾 fraction=6/7≥0.85 ⇒ 折 round1-5），
+        // 轮 7 沉默 ⇒ Stalled（快照携带折叠后实录）；续跑 max_rounds=9 继续滑窗；
+        // 对照（同脚本不折叠）逻辑判据一致 ⇒ 「折叠只动实录」得证。
+        let goal = "一定会炸的问题";
+        let llm = StubLlm { fail_on: vec!["炸".to_string()] };
+        let drive_script = || script(1, &[Some(false), Some(true), Some(false), Some(true), Some(false), Some(true), None]);
+        let resume_script = || script(8, &[Some(false), Some(true)]);
+
+        // —— 折叠组 ——
+        let mut core = CrystalCore::new("e");
+        let stalled = NtInnerLoop::new(config(), 7)
+            .with_compact_keep(1)
+            .drive(goal, &mut core, &llm, &drive_script());
+        assert_eq!(stalled.status, NtLoopStatus::Stalled);
+        assert_eq!(stalled.rounds, 7);
+        let parked = stalled.parked.expect("Stalled 应产 park 快照");
+        assert_eq!(
+            parked
+                .transcript
+                .iter()
+                .filter(|l| l.starts_with("[compacted]"))
+                .count(),
+            1,
+            "快照携带折叠后实录：{:?}",
+            parked.transcript
+        );
+        assert!(
+            !parked.transcript.iter().any(|l| l.starts_with("[round1-")),
+            "快照里最旧轮已折：{:?}",
+            parked.transcript
+        );
+        let resumed = NtInnerLoop::new(config(), 9)
+            .with_compact_keep(1)
+            .drive_parked(goal, &mut core, &llm, &resume_script(), None, parked);
+        assert_eq!(resumed.status, NtLoopStatus::MaxRounds);
+        assert_eq!(resumed.rounds, 9, "续跑轮号从 rounds_done+1 起");
+        let cp: Vec<&String> = resumed
+            .transcript
+            .iter()
+            .filter(|l| l.starts_with("[compacted]"))
+            .collect();
+        assert_eq!(cp.len(), 1, "head 至多一条：{:?}", resumed.transcript);
+        assert!(cp[0].contains("8"), "累计折数=9-1=8，checkpoint：{}", cp[0]);
+        assert!(
+            !resumed.transcript.iter().any(|l| l.starts_with("[round8-")),
+            "轮 8 在轮 9 尾被滑窗折掉：{:?}",
+            resumed.transcript
+        );
+        assert!(resumed.transcript.iter().any(|l| l.starts_with("[round9-")));
+
+        // —— 对照组（不折叠：默认 keep=10）——
+        let mut core_c = CrystalCore::new("e");
+        let stalled_c =
+            NtInnerLoop::new(config(), 7).drive(goal, &mut core_c, &llm, &drive_script());
+        assert_eq!(stalled_c.status, NtLoopStatus::Stalled);
+        let parked_c = stalled_c.parked.expect("Stalled 应产 park 快照");
+        assert!(
+            parked_c.transcript.iter().all(|l| !l.starts_with("[compacted]")),
+            "对照组不得折叠"
+        );
+        let resumed_c = NtInnerLoop::new(config(), 9).drive_parked(
+            goal,
+            &mut core_c,
+            &llm,
+            &resume_script(),
+            None,
+            parked_c,
+        );
+
+        // —— 无损核心断言：逻辑判据与用量与对照一致 ——
+        assert_eq!(resumed.status, resumed_c.status);
+        assert_eq!(resumed.rounds, resumed_c.rounds);
+        assert_eq!(resumed.usage.prompts, resumed_c.usage.prompts);
+        assert_eq!(resumed.usage.replies, resumed_c.usage.replies);
+        assert_eq!(resumed.usage.approvals, resumed_c.usage.approvals);
+        assert_eq!(resumed.usage.rejections, resumed_c.usage.rejections);
     }
 }

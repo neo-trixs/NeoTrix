@@ -170,6 +170,81 @@ pub fn preview(input: CompactInput) -> String {
 }
 
 // ============================================================================
+// 应用（executor 纯部）
+// ============================================================================
+//
+// 契约与不变量见 `docs/architecture/design/DESIGN-NEOCODE-T3-COMPACT-2026-10-17.md`
+// §T3-5：折叠对象＝会话轮记录（行格式 `[round{N}-…`）；checkpoint 行至多一条
+// `[compacted] …`（替换式更新）；只折轮行、`[system]` 等非轮行不参与计数与折叠；
+// 不编造被折内容（文本仍由规划层 `Turn::Compaction` 直出）；纯函数无 I/O。
+
+/// 解析轮行前缀 `[round{N}-`，返回轮号。非轮行（`[compacted]`/`[system]`…）⇒ `None`。
+fn round_of(line: &str) -> Option<u64> {
+    let rest = line.strip_prefix("[round")?;
+    let digits_len = rest.find('-')?;
+    let (digits, _) = rest.split_at(digits_len);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// 实录中现存的轮组数（**连续同轮行**算一组；轮按序推进，故与「折到第几轮」同构）。
+pub fn count_rounds(lines: &[String]) -> usize {
+    let mut n = 0usize;
+    let mut last: Option<u64> = None;
+    for line in lines {
+        if let Some(r) = round_of(line) {
+            if last != Some(r) {
+                n += 1;
+                last = Some(r);
+            }
+        }
+    }
+    n
+}
+
+/// 折叠实录头部最旧的 `to_remove` 个轮组为 head 处一条 `[compacted]` 行。
+///
+/// - 头部既有 checkpoint 行（如有）随折叠一并被替换 ⇒ 结果**至多一条** `[compacted]`。
+/// - 切点＝第 `to_remove + 1` 个轮组的起始行；非轮行（如 `[system]` 尾行）不折。
+/// - 调用点保证 `to_remove < count_rounds(lines)`（`to_remove = present − keep`，
+///   `keep ≥ 1`）；越界按「全折轮行、保留非轮行」处理，不 panic。
+/// - `to_remove == 0` 或实录无轮行 ⇒ 原样返回（幂等）。
+pub fn fold_transcript(lines: &[String], to_remove: usize, checkpoint_text: &str) -> Vec<String> {
+    if to_remove == 0 {
+        return lines.to_vec();
+    }
+    let groups = count_rounds(lines);
+    if groups == 0 {
+        return lines.to_vec();
+    }
+    let target = to_remove.min(groups);
+    let mut seen = 0usize;
+    let mut last: Option<u64> = None;
+    let mut last_round_end = 0usize;
+    let mut cut: Option<usize> = None;
+    for (idx, line) in lines.iter().enumerate() {
+        if let Some(r) = round_of(line) {
+            last_round_end = idx + 1;
+            if last != Some(r) {
+                last = Some(r);
+                seen += 1;
+                if seen == target + 1 {
+                    cut = Some(idx);
+                    break;
+                }
+            }
+        }
+    }
+    let cut = cut.unwrap_or(last_round_end);
+    let mut out = Vec::with_capacity(lines.len().saturating_sub(cut) + 1);
+    out.push(format!("[compacted] {checkpoint_text}"));
+    out.extend(lines[cut..].iter().cloned());
+    out
+}
+
+// ============================================================================
 // 测试
 // ============================================================================
 
@@ -330,5 +405,87 @@ mod tests {
             }
             other => panic!("expected Compact, got {other:?}"),
         }
+    }
+
+    // ── 应用（count_rounds / fold_transcript，T3 executor 纯部）─────────
+
+    fn lines(xs: &[&str]) -> Vec<String> {
+        xs.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn count_rounds_counts_consecutive_groups() {
+        let t = lines(&[
+            "[round1-system] 内需1项已上窗。",
+            "[round1-human] 总体：批准",
+            "[round2-system] 人沉默，挂起。",
+            "[system] 达到最大轮次3，仍有内需未清。",
+        ]);
+        assert_eq!(count_rounds(&t), 2, "连续同轮算一组；[system] 非轮行不计");
+        assert_eq!(count_rounds(&[]), 0);
+        assert_eq!(count_rounds(&lines(&["[compacted] x", "[system] y"])), 0);
+    }
+
+    #[test]
+    fn fold_transcript_replaces_oldest_groups_with_checkpoint() {
+        let t = lines(&[
+            "[round1-system] a",
+            "[round1-human] 总体：批准",
+            "[round2-system] b",
+            "[round3-system] c",
+            "[round3-human] 总体：批准",
+        ]);
+        let out = fold_transcript(&t, 1, "compacted 1 turns, kept latest 2");
+        assert_eq!(out[0], "[compacted] compacted 1 turns, kept latest 2");
+        assert_eq!(
+            &out[1..],
+            &lines(&[
+                "[round2-system] b",
+                "[round3-system] c",
+                "[round3-human] 总体：批准"
+            ])[..],
+            "round1 组（含人 reply 行）整体入折"
+        );
+    }
+
+    #[test]
+    fn fold_transcript_replaces_existing_checkpoint_to_single_line() {
+        let t = lines(&[
+            "[compacted] compacted 1 turns, kept latest 2",
+            "[round2-system] b",
+            "[round3-system] c",
+        ]);
+        let out = fold_transcript(&t, 1, "compacted 2 turns, kept latest 1");
+        assert_eq!(
+            out.iter().filter(|l| l.starts_with("[compacted]")).count(),
+            1,
+            "head 至多一条 checkpoint（替换式更新）"
+        );
+        assert_eq!(out[0], "[compacted] compacted 2 turns, kept latest 1");
+        assert_eq!(&out[1..], &lines(&["[round3-system] c"])[..]);
+    }
+
+    #[test]
+    fn fold_transcript_is_pure_and_zero_is_noop() {
+        let t = lines(&["[round1-system] a", "[round2-system] b"]);
+        assert_eq!(fold_transcript(&t, 0, "c"), t, "to_remove=0 ⇒ 原样");
+        assert_eq!(
+            fold_transcript(&t, 1, "c1"),
+            fold_transcript(&t, 1, "c1"),
+            "同输入同输出（幂等）"
+        );
+    }
+
+    #[test]
+    fn fold_transcript_overfold_keeps_system_lines() {
+        let t = lines(&["[round1-system] a", "[system] 尾"]);
+        let out = fold_transcript(&t, 9, "c");
+        assert_eq!(out, lines(&["[compacted] c", "[system] 尾"]), "越界全折轮行，非轮行保留");
+    }
+
+    #[test]
+    fn fold_transcript_without_rounds_is_noop() {
+        let t = lines(&["[system] 尾"]);
+        assert_eq!(fold_transcript(&t, 3, "c"), t, "无轮行不动（不注入假 checkpoint）");
     }
 }

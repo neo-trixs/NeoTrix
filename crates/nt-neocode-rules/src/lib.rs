@@ -181,8 +181,8 @@ pub use nt_neocode_migrate::{
 };
 pub use nt_neocode_import_map::{ImportMap, RecordOutcome};
 pub use nt_neocode_compact::{
-    plan_compact, preview, should_compact, CompactDecision, CompactInput,
-    DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
+    count_rounds, fold_transcript, plan_compact, preview, should_compact, CompactDecision,
+    CompactInput, DEFAULT_AUTO_THRESHOLD, DEFAULT_KEEP_RECENT,
 };
 pub use nt_neocode_trajectory::{
     block_row_count, failed_indices, next_failed, prev_failed, project, turn_bounds,

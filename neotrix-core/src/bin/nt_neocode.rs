@@ -240,9 +240,11 @@ enum Commands {
     /// 会话压缩规划：算该不该压、压多少（E2b）
     ///
     /// 规划层（`plan_compact`/`preview`）在 nt-neocode-rules 已绿；
-    /// 本子命令只做接线＋展示。⛔ 会话落折执行器尚无：
+    /// 本子命令只做接线＋展示（无会话句柄 ⇒ 只规划不改状态）。
+    /// 会话轮折叠执行器已于 T3 在 drive 内落地（`run_rounds` 轮尾自动处理，
+    /// fraction＝轮预算占用率；见 DESIGN-NEOCODE-T3-COMPACT-2026-10-17）。
     /// `CompactionPipeline`（core gwt）管的是目标历史裁剪，不是会话轮折叠，
-    /// 名字同不等于语义同 —— 此前注释指错了路，已更正。执行器待设计（U5）。
+    /// 名字同不等于语义同 —— 此前注释指错了路，已更正。
     Compact {
         /// 当前轮数
         #[arg(long)]
@@ -1793,7 +1795,7 @@ fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool, at
         }
         CompactDecision::NewPart { handoff_note } => {
             println!("new part ({handoff_note})");
-            println!("（停止点：不折叠，handoff note 后另起 part；执行器待设计 U5）");
+            println!("（停止点：不折叠，handoff note 后另起 part；自动路径不产此分支，见 DESIGN-NEOCODE-T3-COMPACT-2026-10-17 §T3-6）");
         }
         CompactDecision::Compact {
             fold_count,
@@ -1802,7 +1804,7 @@ fn cmd_compact(turns: usize, used: u64, limit: u64, keep: usize, force: bool, at
         } => {
             println!("will fold {fold_count} turns, keep latest {keep_count}");
             println!("checkpoint: {checkpoint:?}");
-            println!("（执行器待设计：本命令只规划不改状态；core 的 CompactionPipeline 管目标历史，不管会话折叠）");
+            println!("（本命令只规划不改状态：CLI 无会话句柄；drive 内自动折叠已落地 T3 —— fraction＝轮预算占用率，见 DESIGN-NEOCODE-T3-COMPACT-2026-10-17）");
         }
     }
     Ok(ExitCode::SUCCESS)
