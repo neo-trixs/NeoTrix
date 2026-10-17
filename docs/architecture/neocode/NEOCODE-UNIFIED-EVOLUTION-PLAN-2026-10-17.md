@@ -60,6 +60,8 @@
 
 **量级**：Tier2（drive 改动窗；M3 字段今可加，M2/M6 与 drive 窗同批）。
 
+**状态**：✅ 2026-10-17（93dac238e；`test_usage_tokens_duration_fed` + 探针红→绿→还原已闭）。
+
 #### A-2：P1-4 `--max-rounds` 后端 honor 与审计行
 **缺陷**：`--max-rounds` 旗已在 `cmd_run` 透传给 `NtInnerLoop::new(config, max_rounds)`（`nt_neocode.rs:375`），drive 内超轮返回 `MaxRounds`（`nt_crystal_dialogue.rs:490`），但 P1-4 审计言“被后端忽略（有 note 但语义悬空）”——需确认后端（`ntcode` / `neotrix run` 子进程）是否真 honor `max_rounds`，或 bin 层是否在某些路径未传下去。
 
@@ -74,6 +76,8 @@
 
 **量级**：Tier1（旗语义悬空，二选一并落文：透传后端支持值，或删旗；不留第三状态）。
 
+**状态**：✅ 2026-10-17（93dac238e；argv 透传断言 + `test_drive_max_rounds_when_never_resolved` 锁）。
+
 #### A-3：P1-5 migrate 执行段（B5 系）：`existing` 传空 + 源侧内容枚举
 **缺陷**：`migrate --dry-run` 零写盘已验（T4-2），但执行段（非 dry-run）的 `existing` 传空 + 源侧内容枚举未接，重导入幂等（UUIDv5 审计）端到端未闭环。
 
@@ -86,6 +90,8 @@
 2. 真仓演练一次（codex 夹具 1 文件 2 轮，dry-run 与执行段对比），`find` 比对 marker 零意外写入（dry-run 零新文件已验 T4-2）。
 
 **量级**：Tier2。
+
+**状态**：✅ 2026-10-17（11a173f86 落地；`test_migrate_existing_skip_idempotent` 绿——bin 套件 59/0 核验）。
 
 ### Wave B：bin/TUI 接线
 
@@ -102,6 +108,8 @@
 3. 变异探针：断浮层调用（`record_approvals` 不记）即重问红。
 
 **量级**：Tier2（D10 三站点已定点，UI 接线）。
+
+**状态**：✅ 2026-10-17（cd5c30e75；`ask_float` 浮层非 TTY 按拒 CX-X2 + `decide_ask_answer` 判定；TTL 锁 `sweep_approved_prunes_expired` / `live_approved_wires_sweep_into_prompt_path`；`nt_dialogue_tui` 66/0 核验）。
 
 #### B-2：B11 证据门进真输入环（首任务）
 **缺陷**：证据门纯部已绿（neocli 侧 49 测），但 TUI 主环吃 crossterm 解析后事件（`event::read`），字节级重组无处插——硬插等于跟 crossterm 解析器打架。真缝：**谁发终端查询，谁 arm 证据门**。今日查询发送点只有两处：doctor OSC11（已有 100ms 超时＋认输回退，不动）、鼠标跟踪（SGR 回报走 crossterm 鼠标事件，无需认领）。
@@ -149,6 +157,8 @@
 
 **量级**：Tier2（输入环改动面大，此为第二批）。
 
+**状态**：✅ 2026-10-17（keymap 接线已在位：`keymap_lookup`/`apply_keymap_action` + `apply_key` 消费；`test_keymap_consumed_by_tui` + `[keymap]` config_schema 漂移节；`nt_dialogue_tui` 66/0 核验）。
+
 ### Wave C：架构决策后项
 
 #### C-1：崩溃终态记录（D2 余项）
@@ -163,6 +173,8 @@
 2. 探针：去掉 `catch_unwind` 即 panic 向上冒红（还原）。
 
 **量级**：Tier2（进程级副作用设计，记 P1，不 hacking）。
+
+**状态**：✅ 2026-10-17（bdce2feed；`test_drive_crash_records_crashed_status` 绿 + 探针红→绿→还原；bin `ntcode` 退出码 5；release=abort 侧全局 hook 记 shortcut 待回访）。
 
 #### C-2：L2 park/续跑跨调用持久化
 **缺陷**：`ParkedLoop`＋`drive_parked` 已落（`e5dcd0d27`，dialogue 28 绿），但 park/续跑需跨调用持久化（目前内存快照，进程退出即丢）。
@@ -190,6 +202,8 @@
 
 **量级**：不做（已裁，记账）。
 
+**状态**：✅ 2026-10-17（记账闭：`visible_tools` 仅定义/再导出/单测，bin/TUI 零消费 ⇒ R-P79 反向不硬接；宿主定后另排期）。
+
 #### C-4：hooks v2 记账（HTTP/MCP 投递、`if` 执行面、27 无触发点事件）
 **缺陷**：v1 已落（`fab64a6b1`，[hooks] 表＋command 执行器＋PreToolUse 门接线＋managed-only）；HTTP/MCP 需依赖裁决（`ADR-RUST-PYTHON-SEAM` 改判条件）；27 事件无触发点（R-P79 反向）；`if` 键解析期已跳过（v1 无执行面，记 v2）。
 
@@ -202,6 +216,8 @@
 2. HTTP/MCP：等依赖裁决，不偷塞（零新增依赖纪律）。
 
 **量级**：记账（v2，不在本波开码）。
+
+**状态**：✅ 2026-10-17（记账闭：`if` 键解析期跳过 + `parse_hooks_rejects_garbage_shapes` 测已锁；v2 范围（HTTP/MCP、27 无触发点事件）已记 `docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md`）。
 
 ### Wave D：环境事实（非代码缺口，如实记账）
 
