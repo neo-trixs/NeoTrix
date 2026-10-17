@@ -251,3 +251,12 @@
 - **3) 第三轮吸收（KB E11–E13，session `sess_1792276839_7c3f9a02`，同 cycle）**：E11 幻影执行段判别（rule·0.85）`_0_c16b5a` · E12 不可达依赖 fail-soft 定式＋三层验证（pattern）`_1_a9b8b0` · E13 危险全量操作「单目标安全路径」定式（pattern）`_2_dc4d13`。absorb rc=0；`即时 promote 6 条`；**REA→RSI 养料收据落库**（`rea_smelt｜smelt_phase3-consumer-wiring-2026-10-17_1792276839`，written=3）；obs chunk 658 tokens/3 sources；field v320→v321。route 登记 3 条 → **`route-verify` 114→117 条 0 幽灵**；cycle 计数 10→13（硬实证）。
 - **4) 收尾面**：`HANDOFF-TEMPLATE.md` §8.4「记录硬核验」新增（本节即其依据；含当轮硬验/时间戳实测/三载体对账/重章四条）；TODO 蜕皮后 **2 条在账**（`supply-chain-evals-verdict` 待用户裁决 · `molt-policy-batch2` 协议扩展点）。
 - 印章：§9.8 追加后已重 stamp（见 sidecar）。
+
+### 9.9 全案闭环：用户裁决 + 收口终检（2026-10-18 06:52 实测）
+
+- **裁决落实（最后一项 TODO 退场）**：`supply-chain-evals-verdict`——用户 2026-10-18 裁决 **保留两目录**（`supply-chain/` 84K cargo-vet 三配置 + `evals/` 20K GAIA-mini；惰性小件/零风险；check-layout 登记维持）。TODO 2→1 条（`--apply` 退场；`--check` rc=0），**此后仅余 `molt-policy-batch2`**。
+- **生产闭环双证（absorb-loop 修复在 launchd 真环境生效）**：`launchctl print` → **last exit code = 0**（历史常年 1）；修复后 launchd tick 再度成功：`[total] nodes 862738->862745 (+7) edges 1270690->1270697 (+7)`，`[archive] skip` 行按预期出现。
+- **受影响门复核**：`check-plugin-manifest` **PASS（28 记录 0 发现）**；`check-capability-manifests` rc=0（warn 层）；`check-capability-scripts` 定向探测 `nt_worktree_prune_one.sh` 报 C1「须 nt_*.py」——经核为**越域调用、非缺陷**：门头注自述 scope=「新/改动的 `nt_*.py`」能力脚本契约；同族对照 `nt_worktree_gate.sh` 同判 C1；post-ADR 仍持续新增 ops .sh（`check-token-drift.sh` 先例）⇒ 无需动作。
+- **target clean 项闭环**：cargo/rustc 正跑 ⇒ 门自身判「让位（R-DISK-4）」rc=2；磁盘 192G 空闲（56% used）无压力 ⇒ 以工具判定缓行，无动作。
+- **他窗动态（观察，非本窗动作）**：`.worktrees/nt-verify-t4` 近 3h 有 .rs 改动且含未提交（gate check rc=4 之源）；本窗未建任何 worktree。
+- 印章：§9.9 追加后已重 stamp（见 sidecar）。

@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-18'
-  total_items: 2
+  total_items: 1
   conflicts: 0
   context: 蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -13,19 +13,9 @@ meta:
     4→3）。现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。 icons-spiral-stale-out 同日退场（他窗
     5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:4x 新收 1 条：absorb-loop-failsoft（吸收时实测 launchd 常年 exit
     1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价 e2e rc=0；loop
-    入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。
+    入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
+    登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。
 items:
-- id: supply-chain-evals-verdict
-  title: 裁决 supply-chain/ 与 evals/ 去留：均在 check-layout ALLOW 登记、 全仓无脚本/CI 读者（cargo-vet 配置 / GAIA-mini 数据）——待用户结论
-  priority: medium
-  status: pending
-  created: '2026-10-17'
-  updated: '2026-10-17'
-  session: null
-  files:
-  - supply-chain/
-  - evals/
-  evidence: check-layout.sh ALLOW 清单已登记；全仓 grep 无脚本/CI 读者（2026-10-17 实测）
 - id: molt-policy-batch2
   title: 蜕皮策略第二批：roadmap/followup 类将来的动作文件（须逐文件立判据后再进策略表， 见 nt_molt.py 头注边界）
   priority: low
