@@ -272,3 +272,13 @@
   4. **主 target 回收**：cargo 空闲时 `sh plugins/scripts/ops/nt_worktree_gate.sh clean`（自带三守卫）；被 R-DISK-4 拒时按 E17 记归因缓行，⛔ 绕闸。
   5. **防幻影纪律（E11）延续**：关键动作当轮硬验（`git cat-file -t` / `ls` 实况 / 前后计数）；本窗提交 `efcd2cffa`/`759e30269`/`d612d155b` + 本条 §9.10 提交均可独立复核。
 - 印章：§9.10 追加后已重 stamp（见 sidecar）。
+
+### 9.11 核心建议执行：推送 + 干净检出全量门 + 两红定性 + TODO 清零（2026-10-18 07:13 实测）
+
+- **推送**：`3c0a7fdf5..e08eea046`（1280 提交）上远端；`git ls-remote` 复核远端头=本地。⚠️ **CI 触发事实**：全部 workflow 只在 `main`（push/PR）或手动 dispatch 触发，feature 分支 push **不跑 CI** ⇒ 以「干净检出 + nt-audit 门集」等价执行（AGENTS：数字只信干净检出）。
+- **干净检出全量门（`git worktree add --detach` @ 新 HEAD，主树零污染）**：forbid-coverage / layer-deps / tool-entrypoints / capability-liveness / unwired-ratchet / table-oracle **6/6 全绿**；注入 `type Table` 夹具实测 rc=1 ⇒ 收窄后 table-oracle 仍可失败；夹具即删、worktree 零脏后移除。
+- **红门 1 定性（table-oracle 5 命中）**：5/5 = 新 `HubReport::registered_count()`（44218e614，10-13）合法 API 与测试断言，与已删 `dispatch::Table` 无关（「同名 ≠ 同一符号」）。修法=**收窄命中集**（`registered_count` 移出；Table 复活仍被 `type Table` / `fn table()` / `dispatch::dispatch(` 捕获），docstring 记证据+日期；基线恒 0 未动。提交 `ec6ae3bb7`。
+- **红门 2 定性（unwired 191>157）**：**假增长**。`git grep -c` 于基线提交 `399812d27` 实测=191，逐文件对照 HEAD **delta=0** ⇒ 157 为迁移前失真旧值；门迁 `plugins/scripts/ops` 后因 `parents[2]` 空转（2026-10-17 修复）未暴露。基线数真 157→191（文件内附命令+证据），selftest PASS；真实欠债 171 / 非欠债 20。
+- **molt-policy-batch2 处置（逐文件评估）**：`roadmap/` 目录不存在；`followup/` 5 件——`10-06`/`10-09` 为被后续取代的时点快照；`10-14` 两件为「报告+开放项」混合体（各 1 条未完成项，无机器可判状态列）；`10-16` 为带入口条件的延期票据（prose）⇒ **无一达到「逐文件立判据」所需结构 ⇒ 不登记策略表**（判据一宽即误报机器）。重评条件：出现带机器可读状态列（YAML/表格 status）的 roadmap/followup 文件。TODO 经 `--apply` 退场 ⇒ **0 条在账**。
+- **未闭环项（非本窗可控）**：t4 worktree 仍活跃（近 180min 3012 个 .rs 变动 + 3 脏）⇒ prune-one 双闸必拒，归持有者；主 target 回收仍由 R-DISK-4 让位（cargo 在跑）。
+- 印章：§9.11 追加后已重 stamp（见 sidecar）。

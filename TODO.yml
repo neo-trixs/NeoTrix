@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-18'
-  total_items: 1
+  total_items: 0
   conflicts: 0
   context: 蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -14,13 +14,6 @@ meta:
     5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。本窗（phase3）23:4x 新收 1 条：absorb-loop-failsoft（吸收时实测 launchd 常年 exit
     1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价 e2e rc=0；loop
     入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
-    登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。
-items:
-- id: molt-policy-batch2
-  title: 蜕皮策略第二批：roadmap/followup 类将来的动作文件（须逐文件立判据后再进策略表， 见 nt_molt.py 头注边界）
-  priority: low
-  status: pending
-  created: '2026-10-17'
-  updated: '2026-10-17'
-  session: null
-  evidence: DOCUMENTATION-MAP.md §四「第二批扩展点」
+    登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。2026-10-18 终局：molt-policy-batch2 逐文件评估 followup/
+    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。
+items: []
