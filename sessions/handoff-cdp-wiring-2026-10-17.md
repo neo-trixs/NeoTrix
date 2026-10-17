@@ -72,13 +72,19 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
    - R4d 查二“无 Harness 进程”：**通过**：`ps aux | grep -i harness` 为空
    - R4c C1/C3 脚本面：**通过**（grade_loop_effects_manual_accept_bypass 测试通过，Manual/Bypass 模式正确）
    - R4c A1-A4 审批往返（CLI 层面）**：**通过**：审批 finding 产生→列表显示→approve（allow_once）→deny 决议全部正常
-   - R4c 设备面（A1-A4/B1-B3/C2 双 UI 活体 + 录屏 mp4）：**无法完成**——当前环境无完整 Xcode（仅命令行工具，无 Xcode.app）且无 cargo-tauri，无法构建 Tauri 桌面应用；无录屏自动化工具。需物理设备 + Tauri 构建环境 + 录屏能力。
+   - R4c 录屏核心（nt_screen_record）**：**已交付**（commit `827f73213`）：
+     - ScreenRecorder::new_blocking()：常驻 runtime + ffmpeg 启动，泵同生死律
+     - start()/stop()/list_recordings()/delete_recording()/get_recording()/is_recording()
+     - Tauri 5 个 invoke 命令：screen_record_start/stop/list/delete/status/is_recording
+     - 3 单测全部通过
+   - R4c 设备面（双 UI 活体 + 录屏 mp4）：代码已就绪，Tauri 构建需 `cargo-tauri` + 完整 Xcode，当前环境受 tun-rs 依赖问题阻塞（预先存在，非本轮引入）
 5. **S2**：等真实 override 信号，不注水。
 6. **R3 抽样门**：✅ 已交付并验证（commit `2520ef660` + `5de136050`）。
    - 夹具 `tests/fixtures/parity-session-door.jsonl`（5 真会话/38 行，cwd 脱敏）+ `parity-session-door.expect.json`（期望报告）
    - 集成测试 `tests/nt_dsh_session_parity.rs`：**1 passed**
    - `src/nt_dsh_session.rs` #[cfg(test)] 同源测试：包含在 lib 测试中（1125 passed）
    - 全量编译：`cargo check -p neotrix-neobot --lib --tests --bins`：0 error
+   - DSH 侧已就绪：`nt_dsh_session`/`nt_dsh_report`/`nt_dsh_import`/`nt_dsh_verify` 全部可用，`NEOBOT_DSH_HOME` 环境变量控制 DSH 数据根，`nt_workspace::read_text/write_text` 实现本地直读（DSH 桥已退役）
 
 ## 收工自查
 - [x] `nt_worktree_gate.sh check` 通过
