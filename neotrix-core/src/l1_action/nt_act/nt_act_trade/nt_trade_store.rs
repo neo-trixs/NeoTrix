@@ -25,6 +25,10 @@ use super::production_logistics::{
 use super::nt_trade_purchase::{
     PrDecision, PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
 };
+use super::nt_trade_inquiry::{
+    ComparisonResult, InquiryItem, InquiryStatus, PurchaseInquiry, SupplierQuote,
+    COMPARISON_THRESHOLD,
+};
 use super::nt_trade_purchase_order::{PurchaseOrder, PurchaseOrderStatus};
 
 /// 客户列表过滤（网关 `GET /v1/trade/customers` 查询面直供）。
@@ -86,7 +90,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 5;
+pub const TRADE_SCHEMA_VERSION: i64 = 6;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -155,6 +159,41 @@ CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON trade_purchase_orders(s
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON trade_purchase_orders(supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_request ON trade_purchase_orders(purchase_request_id);";
 
+/// V6 增量：询价单与供应报价台账（采购部流程 step1→step6，比价门槛 2 万）；
+/// 状态列存 JSON 字符串，行项目/报价另存 JSON。
+const TRADE_SCHEMA_V6: &str = "CREATE TABLE IF NOT EXISTS trade_purchase_inquiries (
+    id TEXT PRIMARY KEY,
+    customer_inquiry_no TEXT NOT NULL DEFAULT '',
+    customer_name TEXT NOT NULL DEFAULT '',
+    estimated_amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    bid_deadline INTEGER NOT NULL DEFAULT 0,
+    reply_deadline INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT '\"Draft\"',
+    purchase_request_id TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    note TEXT,
+    inquiry_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_inquiries_status ON trade_purchase_inquiries(status);
+CREATE INDEX IF NOT EXISTS idx_purchase_inquiries_customer ON trade_purchase_inquiries(customer_name);
+
+CREATE TABLE IF NOT EXISTS trade_supplier_quotes (
+    id TEXT PRIMARY KEY,
+    inquiry_id TEXT NOT NULL DEFAULT '',
+    supplier_id TEXT NOT NULL DEFAULT '',
+    supplier_name TEXT NOT NULL DEFAULT '',
+    total_amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    lead_time_days INTEGER,
+    validity_days INTEGER,
+    created_at INTEGER NOT NULL DEFAULT 0,
+    quote_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_quotes_inquiry ON trade_supplier_quotes(inquiry_id);
+CREATE INDEX IF NOT EXISTS idx_supplier_quotes_supplier ON trade_supplier_quotes(supplier_id);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -197,6 +236,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v4: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V5)
                 .map_err(|e| format!("migrate trade db v5: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V6)
+                .map_err(|e| format!("migrate trade db v6: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -1078,6 +1119,241 @@ impl TradeStore {
         proof.purchase_order_id = Some(po_id.to_string());
         self.record_payment_entry(&proof)?;
         Ok(())
+    }
+
+    // ============================================================
+    // 询价单与供应商报价（采购部流程 step1→step6，比价门槛 2 万）
+    // ============================================================
+
+    /// 落询价单（按 `id` 幂等覆盖）。
+    pub fn upsert_purchase_inquiry(&mut self, inv: &PurchaseInquiry) -> Result<(), String> {
+        let status = serde_json::to_string(&inv.status).map_err(|e| format!("status: {e}"))?;
+        let doc = serde_json::to_string(inv).map_err(|e| format!("inquiry: {e}"))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_purchase_inquiries
+                (id, customer_inquiry_no, customer_name, estimated_amount,
+                 currency, bid_deadline, reply_deadline, status,
+                 purchase_request_id, created_at, updated_at, note, inquiry_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(id) DO UPDATE SET
+                customer_inquiry_no=excluded.customer_inquiry_no,
+                customer_name=excluded.customer_name,
+                estimated_amount=excluded.estimated_amount,
+                currency=excluded.currency,
+                bid_deadline=excluded.bid_deadline,
+                reply_deadline=excluded.reply_deadline,
+                status=excluded.status,
+                purchase_request_id=excluded.purchase_request_id,
+                created_at=excluded.created_at,
+                updated_at=excluded.updated_at,
+                note=excluded.note,
+                inquiry_json=excluded.inquiry_json",
+            params![
+                inv.id,
+                inv.customer_inquiry_no.as_deref().unwrap_or_default(),
+                inv.customer_name,
+                inv.estimated_amount,
+                inv.currency,
+                inv.bid_deadline.map(|v| v as i64),
+                inv.reply_deadline.map(|v| v as i64),
+                status,
+                inv.purchase_request_id.as_deref().unwrap_or_default(),
+                inv.created_at as i64,
+                inv.updated_at as i64,
+                inv.note.as_deref().unwrap_or_default(),
+                doc,
+            ],
+        )
+        .map_err(|e| format!("upsert purchase inquiry: {e}"))?;
+        Ok(())
+    }
+
+    /// 取询价单。
+    pub fn get_purchase_inquiry(&mut self, id: &str) -> Result<Option<PurchaseInquiry>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT inquiry_json FROM trade_purchase_inquiries WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![id], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(doc) => {
+                let doc = doc.map_err(|e| format!("row: {e}"))?;
+                Ok(Some(
+                    serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?,
+                ))
+            }
+        }
+    }
+
+    /// 列询价单（`status` 可选过滤；按更新时间倒序）。
+    pub fn list_purchase_inquiries(
+        &mut self,
+        status: Option<InquiryStatus>,
+    ) -> Result<Vec<PurchaseInquiry>, String> {
+        let want = status
+            .as_ref()
+            .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
+            .transpose()?;
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT inquiry_json FROM trade_purchase_inquiries
+                 WHERE (?1 IS NULL OR status = ?1)
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![want], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// 发出询价单：Draft → Sent。
+    pub fn send_purchase_inquiry(&mut self, id: &str) -> Result<PurchaseInquiry, String> {
+        let mut inv = self
+            .get_purchase_inquiry(id)
+            .map_err(|e| format!("get inquiry: {e}"))?
+            .ok_or_else(|| format!("inquiry {id} not found"))?;
+        if inv.status != InquiryStatus::Draft {
+            return Err(format!(
+                "inquiry {id} cannot be sent in status {}",
+                inv.status.as_str()
+            ));
+        }
+        inv.status = InquiryStatus::Sent;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        inv.updated_at = now;
+        self.upsert_purchase_inquiry(&inv)?;
+        Ok(inv)
+    }
+
+    /// 落供应商报价（幂等按 id 覆盖）。
+    pub fn upsert_supplier_quote(&mut self, quote: &SupplierQuote) -> Result<(), String> {
+        let doc = serde_json::to_string(quote).map_err(|e| format!("quote: {e}"))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_supplier_quotes
+                (id, inquiry_id, supplier_id, supplier_name,
+                 total_amount, currency, lead_time_days, validity_days, created_at, quote_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+             ON CONFLICT(id) DO UPDATE SET
+                inquiry_id=excluded.inquiry_id,
+                supplier_id=excluded.supplier_id,
+                supplier_name=excluded.supplier_name,
+                total_amount=excluded.total_amount,
+                currency=excluded.currency,
+                lead_time_days=excluded.lead_time_days,
+                validity_days=excluded.validity_days,
+                created_at=excluded.created_at,
+                quote_json=excluded.quote_json",
+            params![
+                quote.id,
+                quote.inquiry_id,
+                quote.supplier_id,
+                quote.supplier_name,
+                quote.total_amount,
+                quote.currency,
+                quote.lead_time_days.map(|v| v as i64),
+                quote.validity_days.map(|v| v as i64),
+                quote.created_at as i64,
+                doc,
+            ],
+        )
+        .map_err(|e| format!("upsert supplier quote: {e}"))?;
+        Ok(())
+    }
+
+    /// 记录供应商报价（Sent/Quoted → Quoted；幂等按 id 覆盖，并入询价单）。
+    pub fn record_supplier_quote(&mut self, quote: &SupplierQuote) -> Result<(), String> {
+        // 将报价并入询价单（若询价单存在）
+        if let Ok(Some(mut inv)) = self.get_purchase_inquiry(&quote.inquiry_id) {
+            if inv.status == InquiryStatus::Draft {
+                inv.status = InquiryStatus::Sent;
+            }
+            if !inv.quotes.iter().any(|q| q.id == quote.id) {
+                inv.quotes.push(quote.clone());
+            }
+            if inv.status == InquiryStatus::Sent && !inv.quotes.is_empty() {
+                inv.status = InquiryStatus::Quoted;
+            }
+            inv.updated_at = quote.created_at;
+            self.upsert_purchase_inquiry(&inv)?;
+        }
+        Ok(())
+    }
+
+    /// 比价并授单：Quoted → Compared，填充 comparison 结果；若不满足比价门槛则拒绝。
+    pub fn compare_and_award(
+        &mut self,
+        inquiry_id: &str,
+    ) -> Result<(PurchaseInquiry, ComparisonResult), String> {
+        let mut inv = self
+            .get_purchase_inquiry(inquiry_id)
+            .map_err(|e| format!("get inquiry: {e}"))?
+            .ok_or_else(|| format!("inquiry {inquiry_id} not found"))?;
+        if inv.status != InquiryStatus::Quoted {
+            return Err(format!(
+                "inquiry {inquiry_id} cannot be compared in status {}",
+                inv.status.as_str()
+            ));
+        }
+        let comparison = inv
+            .compute_comparison()
+            .ok_or_else(|| format!("inquiry {inquiry_id} has no quotes"))?;
+        if inv.requires_comparison() && !comparison.meets_comparison_threshold {
+            return Err(format!(
+                "inquiry {inquiry_id} requires comparison (amount ≥ {}) but only {} quote(s)",
+                COMPARISON_THRESHOLD, inv.quotes.len()
+            ));
+        }
+        inv.status = InquiryStatus::Compared;
+        inv.comparison = Some(comparison.clone());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        inv.updated_at = now;
+        self.upsert_purchase_inquiry(&inv)?;
+        Ok((inv, comparison))
+    }
+
+    /// 授单：Compared → Awarded，并写入关联的采购申请单 ID。
+    pub fn award_inquiry(
+        &mut self,
+        inquiry_id: &str,
+        purchase_request_id: &str,
+    ) -> Result<PurchaseInquiry, String> {
+        let mut inv = self
+            .get_purchase_inquiry(inquiry_id)
+            .map_err(|e| format!("get inquiry: {e}"))?
+            .ok_or_else(|| format!("inquiry {inquiry_id} not found"))?;
+        if inv.status != InquiryStatus::Compared {
+            return Err(format!(
+                "inquiry {inquiry_id} cannot be awarded in status {}",
+                inv.status.as_str()
+            ));
+        }
+        inv.purchase_request_id = Some(purchase_request_id.to_string());
+        inv.status = InquiryStatus::Awarded;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        inv.updated_at = now;
+        self.upsert_purchase_inquiry(&inv)?;
+        Ok(inv)
     }
 }
 
