@@ -80,6 +80,13 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
   .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
   .status-dot.green{background:#4CAF50}.status-dot.red{background:#E53935}
   .status-dot.yellow{background:#FFC107}.status-dot.gray{background:#9E9E9E}
+  /* markdown 渲染元素（助手气泡内）：行内码/代码块/链接/列表 */
+  .bubble a{color:var(--accent-active)}
+  .bubble code{font-family:ui-monospace,monospace;font-size:12px;
+    background:var(--hover);border-radius:4px;padding:1px 4px}
+  .bubble pre.payload{margin:6px 0;max-height:240px}
+  .bubble pre code{background:transparent;padding:0;font-size:12px}
+  .bubble ul{margin:4px 0;padding-left:20px}
 @media (prefers-color-scheme:dark){
   :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
     --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
@@ -210,6 +217,60 @@ function toast(msg, type = "info") {
   c.appendChild(t);
   setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 300); }, 3000);
 }
+// ── 迷你 markdown 渲染（零依赖、CSP 安全）：先整体转义 HTML，再做块级/行内替换。
+// 支持模型输出常见子集：```代码块 / `行内码` / **粗** / *斜* / [链接] / #标题 / - 列表。
+// XSS 门：唯一 innerHTML 注入点 = 渲染产物（输入已 escHtml）。
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function mdInline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0001" + (codes.length - 1) + "\u0001"; });
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>');
+  s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => "<code>" + codes[+i] + "</code>");
+  return s;
+}
+function renderMarkdown(text) {
+  const lines = escHtml(text || "").split("\n");
+  const out = []; let inCode = false, codeBuf = [], listBuf = [];
+  const flushList = () => {
+    if (listBuf.length) { out.push("<ul>" + listBuf.map((li) => "<li>" + mdInline(li) + "</li>").join("") + "</ul>\n"); listBuf = []; }
+  };
+  for (const line of lines) {
+    if (inCode) {
+      if (/^\s*```/.test(line)) { out.push("<pre class='payload'><code>" + codeBuf.join("\n") + "</code></pre>\n"); codeBuf = []; inCode = false; }
+      else codeBuf.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) { flushList(); inCode = true; continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushList(); out.push("<strong>" + mdInline(h[2]) + "</strong>\n"); continue; }
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (li) { listBuf.push(li[1]); continue; }
+    flushList();
+    out.push(mdInline(line) + "\n");
+  }
+  if (inCode && codeBuf.length) out.push("<pre class='payload'><code>" + codeBuf.join("\n") + "</code></pre>\n");
+  flushList();
+  return out.join("");
+}
+// 链接点击：Tauri opener 插件在位则外开；否则复制到剪贴板（不劫持 webview 导航）。
+document.addEventListener("click", (e) => {
+  const a = e.target.closest ? e.target.closest("a[href]") : null;
+  if (!a) return;
+  e.preventDefault();
+  const url = a.getAttribute("href") || "";
+  const opener = window.__TAURI__ && window.__TAURI__.opener && window.__TAURI__.opener.openUrl;
+  if (opener) { opener(url).catch(() => toast("打开失败：" + url, "error")); return; }
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(
+      () => toast("链接已复制：" + url, "info"),
+      () => toast(url, "info"));
+  } else { toast(url, "info"); }
+});
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
@@ -734,7 +795,11 @@ async function loadMessages(cid) {
     const who = document.createElement("span"); who.className = "who";
     who.textContent = m.role === "user" ? "你" : "助手";
     d.appendChild(who);
-    const t = document.createElement("div"); t.textContent = m.text; d.appendChild(t);
+    const t = document.createElement("div");
+    // 助手回复渲染 markdown（流式期仍是纯文本，收尾重载即美颜）；用户消息恒纯文本。
+    if (m.role === "assistant") t.innerHTML = renderMarkdown(m.text);
+    else t.textContent = m.text;
+    d.appendChild(t);
     log.appendChild(d);
   }
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
