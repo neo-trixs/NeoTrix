@@ -60,6 +60,26 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
 .bubble.user{background:var(--hover);margin-left:auto;text-align:left}
 .bubble.assistant{background:transparent;border:1px solid var(--hairline)}
 .bubble .who{font-size:11px;opacity:.6;display:block;margin-bottom:2px}
+  /* Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。 */
+  #toast-container{position:fixed;bottom:40px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px}
+  .toast{padding:10px 16px;border-radius:var(--radius-btn);font-size:13px;
+    box-shadow:0 4px 16px rgba(38,36,25,.15);animation:toast-in .2s ease-out;
+    max-width:320px;word-break:break-word}
+  .toast.success{background:#262419;color:#FCFAF3}
+  .toast.error{background:#C2933F;color:#FCFAF3}
+  .toast.info{background:#FCFAF3;color:#262419;border:1px solid var(--hairline)}
+  @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  /* 卡片 hover 提升 */
+  .card{transition:box-shadow .15s ease,transform .15s ease}
+  .card:hover{box-shadow:0 2px 8px rgba(38,36,25,.08)}
+  /* 加载旋转器 */
+  .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--hairline);
+    border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  /* 状态指示灯 */
+  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+  .status-dot.green{background:#4CAF50}.status-dot.red{background:#E53935}
+  .status-dot.yellow{background:#FFC107}.status-dot.gray{background:#9E9E9E}
 @media (prefers-color-scheme:dark){
   :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
     --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
@@ -80,6 +100,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
     <div class="row"><button data-view="settings">设置</button></div>
     <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
     <div class="row"><button data-view="providers">端点</button></div>
+    <div class="row"><button data-view="screenrec">录屏</button></div>
     <p class="muted">⌘K 命令面板 · 每个动作带机器等价</p>
     <h4>装配面</h4>
     <ul id="surfaces"></ul>
@@ -153,8 +174,24 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <div class="row"><button class="primary" id="pv-save">保存端点</button></div>
       <p class="muted">只存变量名，不存密钥值（R4c-2 纪律）。</p>
     </section>
+    <section class="view" id="view-screenrec" aria-label="录屏">
+      <h2>屏幕录制（ffmpeg 后端，R4c）</h2>
+      <div class="row">
+        <button class="primary" id="sr-start">开始录制</button>
+        <button class="danger" id="sr-stop">停止录制</button>
+        <span class="muted" id="sr-status">就绪</span>
+      </div>
+      <div class="row">
+        <button id="sr-refresh">刷新列表</button>
+        <span class="muted" id="sr-recording">录制中：否</span>
+      </div>
+      <div id="sr-list"></div>
+    </section>
   </main>
-  <footer id="statusline"><span id="ping-out">shell 就绪</span></footer>
+  <footer id="statusline">
+  <span id="ping-out">shell 就绪</span>
+  <span style="margin-left:auto" id="sr-status-bar"></span>
+</footer>
 </div>
 <div id="palette-backdrop"><div id="palette" role="dialog" aria-label="命令面板">
   <div class="row" style="padding:8px 14px 0"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）"></div>
@@ -164,6 +201,15 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
 "use strict";
 const invoke = window.__TAURI__?.core?.invoke;
 const $ = (id) => document.getElementById(id);
+// Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。
+function toast(msg, type = "info") {
+  const c = $("toast-container");
+  const t = document.createElement("div");
+  t.className = "toast " + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 300); }, 3000);
+}
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
@@ -184,6 +230,7 @@ const ACTIONS = [
   { label: "视图：设置", cli: "UI 视图切换（无状态变更）", run: () => showView("settings") },
   { label: "视图：审批", cli: "UI 视图切换（无状态变更）", run: () => showView("approvals") },
   { label: "视图：端点", cli: "UI 视图切换（无状态变更）", run: () => showView("providers") },
+  { label: "视图：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop", run: () => { showView("screenrec"); loadScreenRecordings(); } },
 ];
 function showView(name) {
   for (const s of document.querySelectorAll(".view")) s.classList.toggle("active", s.id === "view-" + name);
@@ -411,6 +458,59 @@ async function loadApprovals() {
     box.appendChild(d);
   }
 }
+// ── R4c 录屏面：start/stop/list/delete/status（后端已落，UI 此处接线）。
+async function loadScreenRecordings() {
+  const res = await invoke("screen_record_list");
+  const box = $("sr-list"); box.replaceChildren();
+  const items = res.recordings || [];
+  if (!items.length) { box.appendChild(el("p", "暂无录制。")); return; }
+  for (const r of items) {
+    const d = document.createElement("div"); d.className = "card";
+    d.appendChild(el("div", r.id + " · " + (r.status || "?") + " · " + (r.duration_ms || 0) + "ms · " + (r.bytes || 0) + " bytes"));
+    d.appendChild(el("div", r.path || ""));
+    const row = document.createElement("div"); row.className = "row";
+    const del = el("button", "删除"); del.className = "danger";
+    del.onclick = async () => {
+      await invoke("screen_record_delete", { id: r.id });
+      await loadScreenRecordings();
+    };
+    row.appendChild(del);
+    d.appendChild(row);
+    box.appendChild(d);
+  }
+}
+function initScreenRec() {
+  $("sr-start").onclick = async () => {
+    $("sr-status").textContent = "录制中…";
+    try {
+      const r = await invoke("screen_record_start");
+      $("sr-status").textContent = "已开始：" + r.id;
+      $("sr-recording").textContent = "录制中：是";
+      toast("录屏已开始：" + r.id, "success");
+      await loadScreenRecordings();
+    } catch (e) { $("sr-status").textContent = "开始失败：" + e; toast("开始失败：" + e, "error"); }
+  };
+  $("sr-stop").onclick = async () => {
+    $("sr-status").textContent = "停止中…";
+    try {
+      const r = await invoke("screen_record_stop");
+      $("sr-status").textContent = "已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)";
+      $("sr-recording").textContent = "录制中：否";
+      toast("录屏已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)", "success");
+      await loadScreenRecordings();
+    } catch (e) { $("sr-status").textContent = "停止失败：" + e; toast("停止失败：" + e, "error"); }
+  };
+  $("sr-refresh").onclick = async () => {
+    try {
+      const r = await invoke("screen_record_is_recording");
+      $("sr-recording").textContent = "录制中：" + (r.recording ? "是" : "否");
+      const sb = $("sr-status-bar");
+      if (sb) sb.textContent = r.recording ? "🔴 录制中" : "";
+      await loadScreenRecordings();
+    } catch (e) { $("sr-status").textContent = "刷新失败：" + e; }
+  };
+}
+
 async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
   initChat();
@@ -432,6 +532,7 @@ async function boot() {
   const rj = $("rejections");
   for (const r of asm.rejections || []) rj.appendChild(el("li", r.id + ": " + JSON.stringify(r.reason)));
   await loadTasks(); await loadSettings(); await loadApprovals(); await loadConvos();
+  initScreenRec(); await loadScreenRecordings();
 }
 // U2 会话流：会话列表 → 气泡 → composer 发送。图钉纪律：更新列表前记
 // 是否贴底（容差 40px），贴底才自动滚到底；在上翻阅历史绝不抢夺。
@@ -615,5 +716,6 @@ function initWeb() {
 }
 boot();
 </script>
+<div id="toast-container"></div>
 </body>
 </html>
