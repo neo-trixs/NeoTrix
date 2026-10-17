@@ -3874,6 +3874,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -3917,6 +3918,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -3983,6 +3985,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -4055,6 +4058,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -4729,6 +4733,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -4786,6 +4791,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -4919,6 +4925,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -5010,6 +5017,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -5089,6 +5097,7 @@ mod tests {
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -5230,6 +5239,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -5384,6 +5394,7 @@ mod tests {
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -5546,6 +5557,7 @@ mod tests {
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -6650,6 +6662,7 @@ done
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -6797,6 +6810,7 @@ done
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -7228,6 +7242,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -7380,6 +7395,7 @@ done
             let config = NeobotConfig {
                 dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
                 data_dir: dir.clone(),
@@ -7509,6 +7525,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -7639,6 +7656,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -7776,6 +7794,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -7900,6 +7919,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),
@@ -8005,6 +8025,7 @@ done
             let c = NeobotConfig {
                 dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
                 data_dir: dir.to_owned(),
@@ -8167,6 +8188,7 @@ done
         let config = NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
 
 
             data_dir: dir.clone(),

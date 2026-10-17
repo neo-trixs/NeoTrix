@@ -2309,6 +2309,7 @@ mod tests {
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
             trade_api_url: String::new(),
+            ui_mode: crate::nt_config::UIMode::default(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,
@@ -2320,6 +2321,7 @@ mod tests {
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
         };
+        config.validate().expect("validate");
         config.validate().expect("validate");
         let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         let mut status = None;
