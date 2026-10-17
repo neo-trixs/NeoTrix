@@ -189,6 +189,8 @@
 
 **量级**：Tier2。
 
+**状态**：✅ 2026-10-17（`d046c7e99`；serde 派生 + persist/load + parked 终态字段；隔离工作树 533 过。两窗贡献同 commit。）
+
 #### C-3：plan 输出例外口（OpenCode Tier-2 票：跨 neobot gate＋can_act，需设计写位）
 **缺陷**：`resolve_primary` 纯部已绿，N2-loader 侧（`SkillLoader::ResolvedSkill`）与 `SkillCandidate` 两套类型，宿主未定；plan 输出例外口需设计写位。
 

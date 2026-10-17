@@ -72,6 +72,7 @@
 | `cd5c30e75` | B-1 Ask 浮层判定纯函数化 + 接线测试 | `nt_dialogue_tui.rs` +29 |
 | `bdce2feed` | **C-1 崩溃终态**（drive 双入口 catch_unwind → `NtLoopStatus::Crashed`） | 他窗代提交本窗工作树 C-1 三文件（作者 openhands；git 元数据不可分窗——AGENTS.md 已知限制）。内容核验=本窗实现（探针/测试均为本窗） |
 | `9b61f6745` | 计划表打勾 A-1/A-2/A-3、B-1/B-4、C-1、C-3/C-4 | 归属自查：`git log -S "记账闭"` 唯一指向本提交 |
+| `d046c7e99` | **C-2 park 持久化 lib 侧**（serde 派生 + persist/load + parked 终态字段） | 本窗 serde 助攻 + 他窗 persist/load/parked 字段/测试联合提交；隔离工作树 533 过验证 |
 
 ### 本段验证记录（均在隔离工作树 `/private/tmp/nt_c1_verify` 执行）
 
@@ -90,7 +91,7 @@
 
 1. **C-1 只覆盖 unwind 构建**：release `panic = "abort"` 下 panic 到不了该边界；进程级全局 hook 是 C-1 另一半，`shortcut:` 已留痕待回访（计划表 C-1 状态行注明）。
 2. **`nt_neocode.rs` 曾 HEAD 级语法红**：`8c5b4f7fd`（他窗）引入 img show 测试块重复 + 游离 `}`（2704 行）⇒ `bin neocode` 全构建红；他窗 `4b9b18231` 已修（去重+删游离括号）。本窗隔离树曾用等价补丁跑通验证（补丁未出隔离树）。
-3. **C-2 被他窗接管（同文件竞写）**：本窗开始 C-2 serde 时发现他窗已同文件实现 persist/read_back/serde/带测；本窗重复测试已撤除，避免同名 fn 双定义。现存**未提交**两行 `NtRunUsage`（dialogue:251）/`NtScoredAnswer`（task_fusion:301）serde 派生=本窗助攻（对窗 ParkedLoop derive 编译必需）。**接手者：他窗 C-2 提交若未含 `nt_crystal_task_fusion.rs`，须补提该行，否则 lib 编译红。**
+3. **C-2 已入库（`d046c7e99`）**：本窗 serde 派生（`NtRunUsage`/`NtScoredAnswer`）+ 他窗 persist/load/parked 字段/测试联合提交；隔离工作树 533 过验证，内容已核。两窗贡献同 commit（`--only` 限制下不可分）。
 4. **stash 盘点**：6 条全非本窗（trade-core/neobot R3×2/skill_registry/外部前端 IPC/2026-09-28 全量备份），一律未动。
 5. B-2/B-3 属他窗 lane（`nt_neocode.rs` 热文件），本窗只读核验未改。
 
@@ -101,4 +102,4 @@
 - [x] 未碰他窗热文件（C-2 冲突处主动撤让；`nt_neocode.rs` 零修改）
 - [x] lock audit 重跑 @17:54 = 0 可疑（未沿用旧值）
 - [x] 重复测试（本窗误建）已撤除
-- [ ] worktree prune 与联合构建收尾 → 完成后本行更新
+- [x] worktree prune（0 余）+ 联合构建收尾（C-2 已入库 `d046c7e99`）
