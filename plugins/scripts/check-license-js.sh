@@ -74,6 +74,15 @@ done
 DENY='AGPL|GPL|SSPL|BUSL|Business Source|Elastic-2\.0|Elastic License|PolyForm Noncommercial|Commons Clause|CC-BY-NC|NonCommercial|No Commercial Use|UNLICENSED|NOASSERTION'
 
 # ── 枚举 ────────────────────────────────────────────────────────────
+if [ ! -d "$UI" ]; then
+  # ⓔ UI 树整棵不存在 ⇒ 本仓已无此资产（2026-10-10 d006aff7d 退役 Tauri，
+  #    产品线切独立仓 /Users/neo/neobot Go）⇒「不适用」而非「没扫成」。
+  #    ⛔ 与 E 的分工：E 管「UI 在、依赖没装」；本条管「UI 根本不在」。
+  #    重建 $UI 目录即自动恢复 A–F 全判据（探针注入同路径 ⇒ Q1 每次实跑）。
+  #    2026-10-17 立：此前裸跑靠 wt 残渣里的 node_modules 才绿 —— 「绿≠有效」实测案例。
+  echo "ⓔ $UI 不存在（Tauri 已退役 ⇒ 本门不适用；重建该目录即自动恢复）。"
+  exit 0
+fi
 if [ ! -d "$NM" ]; then
   # ⛔ E：不是「通过」，是「没扫成」。exit 0 会让门永远绿。
   echo "⛔ $NM 不存在 ⇒ **没扫成**，不是「没有问题」。"

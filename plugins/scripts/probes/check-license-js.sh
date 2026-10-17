@@ -11,7 +11,13 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../..
 
 P="apps/neobot-desktop/neobot-ui/node_modules/.probe-license-js"
 
-cleanup() { rm -rf "$P"; }
+cleanup() {
+  rm -rf "$P"
+  # 2026-10-17 修：rm -rf 只删叶子 ⇒ 空壳父链（apps/neobot-desktop/neobot-ui/…）残留，
+  # 会被 check-layout 判 VIOL（元门在 wt 里实测见 21:01 残留）。自下而上 rmdir 空目录，非空即停。
+  d="$(dirname "$P")"
+  while [ "$d" != "." ] && [ "$d" != "/" ] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
+}
 trap cleanup EXIT                       # ⛔ 必须有，且必须在注入之前
 
 # ⛔ 探针目录**必须落在 node_modules 内**才能被门枚举到；

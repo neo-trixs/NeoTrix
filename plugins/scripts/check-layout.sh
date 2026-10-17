@@ -181,6 +181,9 @@ IGN=""   # 被 gitignore 排除的项（单列报告，不隐藏）
 # ⭐ 点开头项一并收集（原为 `for f in *` ⇒ dot 文件永远看不见，见上方更正）
 for f in * .*; do
   [ -f "$f" ] || continue
+  # 2026-10-17 修：worktree 里 `.git` 是**文件**（主检出的 .git 是目录 ⇒ 下方目录循环已跳）。
+  # 元门在 worktree 里跑时它会被收进 VIOL（实测 .worktrees/meta-verify-1017）⇒ 文件侧同跳。
+  [ "$f" = ".git" ] && continue
   if is_git_ignored "$f"; then IGN="$IGN$f"$'\n'; continue; fi
   echo "$f" >> "$CUR"
 done
