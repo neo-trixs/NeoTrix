@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" role="img" aria-label="gwt">
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="24">
+      <stop offset="0%" stop-color="#F0E3C4"/>
+      <stop offset="55%" stop-color="#D6AC58"/>
+      <stop offset="100%" stop-color="#C2933F"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#gold)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 8.5 12 A 3.5 3.5 0 1 1 15.5 12 A 3.5 3.5 0 1 1 8.5 12"/>
+    <path d="M 10.52 8.83 A 9 3.5 -25 1 1 13.48 15.17 A 9 3.5 -25 1 1 10.52 8.83"/>
+    <circle cx="17.3" cy="7.05" r="1.5" fill="#D6AC58" stroke="none"/>
+  </g>
+</svg>
