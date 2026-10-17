@@ -254,6 +254,8 @@ pub struct NtSmelterReport {
     pub max_rounds_hit: usize,
     /// 熔断跳闸数（P0-3：连拒 run 取消不计入挂起，单列）。
     pub breaker_tripped: usize,
+    /// 崩溃终态数（C-1：drive 内 panic 被边界记 `Crashed`，单列 —— 稳定性证据）。
+    pub crashed: usize,
     /// 本轮知识层增量（drive 内蒸馏已落内存，此处按差值诚实计量）。
     pub added_patterns: usize,
     pub added_contradictions: usize,
@@ -477,6 +479,7 @@ impl NtSmelter {
                 stalled: 0,
                 max_rounds_hit: 0,
                 breaker_tripped: 0,
+                crashed: 0,
                 added_patterns: 0,
                 added_contradictions: 0,
                 molt_candidates: 0,
@@ -508,6 +511,7 @@ impl NtSmelter {
         let mut stalled = 0usize;
         let mut max_rounds_hit = 0usize;
         let mut breaker_tripped = 0usize;
+        let mut crashed = 0usize;
         let mut conf_sum = 0.0f64;
         let mut conf_n = 0usize;
         let mut goals: Vec<String> = Vec::new();
@@ -523,6 +527,7 @@ impl NtSmelter {
                 NtLoopStatus::Stalled => stalled += 1,
                 NtLoopStatus::MaxRounds => max_rounds_hit += 1,
                 NtLoopStatus::BreakerTripped => breaker_tripped += 1,
+                NtLoopStatus::Crashed => crashed += 1,
             }
             // 空心收敛计数（诚实缺口观测，不改 drive 语义）：状态 Converged
             // 但融合结论为空 —— 典型是模型全炸＋空文自动批准的组合（2026-10-15
@@ -640,6 +645,7 @@ impl NtSmelter {
             stalled,
             max_rounds_hit,
             breaker_tripped,
+            crashed,
             added_patterns,
             added_contradictions,
             molt_candidates: molts.len(),
@@ -854,7 +860,10 @@ mod tests {
         assert!(!r.idle);
         assert_eq!(r.fetched, 2);
         assert_eq!(r.processed, 2);
-        assert_eq!(r.converged + r.stalled + r.max_rounds_hit + r.breaker_tripped, 2);
+        assert_eq!(
+            r.converged + r.stalled + r.max_rounds_hit + r.breaker_tripped + r.crashed,
+            2
+        );
         // 每条 drive 都记 Episode（任何终态都记）。
         assert!(core.experience.episodes.len() >= 2);
         // ack 收到两条真实 id。

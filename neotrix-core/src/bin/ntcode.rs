@@ -8,7 +8,7 @@
 //! 内需摆上本终端 → 你回车回复 → 回灌重熔 → 收敛/挂起/超轮。
 //! 模型选择回到池子：`--model` 定点，否则发现 opencode 免费档进池轮转调用。
 //! 形态：TTY 下默认全屏 TUI（借鉴 Claude Code / opencode），管道/CI 或 `--line` 走行式。
-//! 退出码：0 收敛 / 2 人沉默挂起 / 3 打满轮次 / 1 参数错误。
+//! 退出码：0 收敛 / 2 人沉默挂起 / 3 打满轮次 / 4 熔断 / 5 崩溃 / 1 参数错误。
 
 use neotrix::l1_action::nt_dialogue_tui::NtTuiHuman;
 use neotrix::l1_action::nt_free_pool::NtFreePoolAsk;
@@ -591,6 +591,7 @@ fn main() {
         NtLoopStatus::Stalled => 2,
         NtLoopStatus::MaxRounds => 3,
         NtLoopStatus::BreakerTripped => 4,
+        NtLoopStatus::Crashed => 5,
     });
 }
 

@@ -33,12 +33,13 @@
 //! - 生产代码无 `unwrap/expect/panic`。
 
 use super::nt_crystal_task_fusion::{
-    NtCrystalTaskLoop, NtProgressSink, NtScoredAnswer, NtTaskLoopConfig, NtTaskLoopReport,
+    NtCrystalTaskLoop, NtFusedAnswer, NtProgressSink, NtScoredAnswer, NtTaskLoopConfig,
+    NtTaskLoopReport,
 };
 use super::{CrystalCore, CausalPattern, Contradiction};
 use super::experience::{Lesson, Solution};
 use crate::l5_cognition::nt_crystal_core::NtLlmAsk;
-use crate::l5_cognition::nt_jev::NoulAnswer;
+use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
 use nt_neocode_rules::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -238,6 +239,9 @@ pub enum NtLoopStatus {
     /// 熔断：连续 [`TRIP_LIMIT`](nt_neocode_rules::nt_neocode_breaker::TRIP_LIMIT)
     /// 轮整轮零批准（dscode M2 同律），取消本轮 run。
     BreakerTripped,
+    /// 崩溃终态（C-1）：drive 内 panic 被外层边界捕获，本轮终止。
+    /// 晶体原样奉还、实录留痕；报告为空壳（无伪造结论）。
+    Crashed,
 }
 
 /// 单轮 run 用量账本（dscode M3 对位；字段全部由轮循环实喂，零零读点）。
@@ -272,6 +276,17 @@ fn estimate_tokens(text: &str) -> u64 {
     text.chars().count().saturating_div(4) as u64
 }
 
+/// panic 负载 → 可读摘要（`panic!` 的两种标准负载；其余给占位符，不丢事件）。
+fn panic_summary(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else {
+        "非字符串 panic 负载".to_string()
+    }
+}
+
 /// 内需循环产出。
 #[derive(Debug, Clone)]
 pub struct NtInnerLoopOutcome {
@@ -291,6 +306,8 @@ impl NtInnerLoopOutcome {
     pub fn verified_reply(&self) -> String {
         match self.status {
             NtLoopStatus::Converged => self.report.fused.text.clone(),
+            // 崩溃终态（C-1）：无融合结论可给，指向实录留痕。
+            NtLoopStatus::Crashed => "执行崩溃（Crashed）：drive 内 panic，本轮终止，未产出可审计结论（详见实录末条）。请勿当作完成答复使用。".to_string(),
             NtLoopStatus::Stalled | NtLoopStatus::MaxRounds | NtLoopStatus::BreakerTripped => format!(
                 "未完成（{:?}）：第 {} 轮止步，剩余内需要求 {} 项，末轮融合置信 {:.2}。结论未经审计确认，请勿当作完成答复使用。",
                 self.status,
@@ -434,6 +451,12 @@ impl NtInnerLoop {
     }
 
     /// 带进度接收器的驱动（TUI 工作相实时渲染 + Esc 取消走这里）。
+    ///
+    /// C-1 崩溃终态边界：drive 内 panic（unwind 构建）不向上炸，转
+    /// [`NtLoopStatus::Crashed`] 终态 + 实录留痕。⛔ release 为 `panic = "abort"`
+    /// （根 Cargo.toml `[profile.release]`），该构建下 panic 直接终止进程、
+    /// 到不了本边界 —— 进程级留痕（全局 hook）是 C-1 另一半：
+    /// shortcut: release 侧 panic hook 未做 + 待 release 真机验证后回访（计划 §C-1）。
     pub fn drive_with_sink(
         &self,
         goal: &str,
@@ -442,20 +465,26 @@ impl NtInnerLoop {
         human: &dyn NtHumanChannel,
         sink: Option<&dyn NtProgressSink>,
     ) -> NtInnerLoopOutcome {
-        self.run_rounds(
-            goal,
-            core,
-            llm,
-            human,
-            sink,
-            HashSet::new(),
-            Vec::new(),
-            Vec::new(),
-            0,
-            NtBreaker::new(),
-            NtRunUsage::default(),
-            Vec::new(),
-        )
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.run_rounds(
+                goal,
+                core,
+                llm,
+                human,
+                sink,
+                HashSet::new(),
+                Vec::new(),
+                Vec::new(),
+                0,
+                NtBreaker::new(),
+                NtRunUsage::default(),
+                Vec::new(),
+            )
+        }));
+        match result {
+            Ok(outcome) => outcome,
+            Err(payload) => Self::crashed_outcome(goal, &panic_summary(payload.as_ref())),
+        }
     }
 
     /// 续跑已 park 的会话（L2：切回续跑；`park` 的逆操作）。
@@ -472,20 +501,63 @@ impl NtInnerLoop {
         sink: Option<&dyn NtProgressSink>,
         parked: ParkedLoop,
     ) -> NtInnerLoopOutcome {
-        self.run_rounds(
-            goal,
-            core,
-            llm,
-            human,
-            sink,
-            parked.resolved,
-            parked.extra,
-            parked.transcript,
-            parked.rounds_done,
-            NtBreaker::resume(parked.breaker_streak),
-            parked.usage,
-            parked.carry,
-        )
+        // C-1 崩溃终态边界（同 `drive_with_sink`，含快照解包）。
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.run_rounds(
+                goal,
+                core,
+                llm,
+                human,
+                sink,
+                parked.resolved,
+                parked.extra,
+                parked.transcript,
+                parked.rounds_done,
+                NtBreaker::resume(parked.breaker_streak),
+                parked.usage,
+                parked.carry,
+            )
+        }));
+        match result {
+            Ok(outcome) => outcome,
+            Err(payload) => Self::crashed_outcome(goal, &panic_summary(payload.as_ref())),
+        }
+    }
+
+    /// 崩溃终态构造（C-1）：drive 内 panic 不向上炸。
+    ///
+    /// - 终态 `Crashed` + 实录留痕（panic 摘要为唯一实录条）；`verified_reply`
+    ///   走未完成声明（调用方禁止当完成答复）。
+    /// - **晶体原样奉还**：不写 Episode／不伪造融合结论 —— 崩溃现场状态是否
+    ///   可信由调用方裁决，drive 不替它表态。
+    /// - 报告为空壳（0 子任务/0 答案/置信 0.0；risk 取 `HumanReview` ——
+    ///   崩溃必须留给人看）。
+    fn crashed_outcome(goal: &str, msg: &str) -> NtInnerLoopOutcome {
+        NtInnerLoopOutcome {
+            status: NtLoopStatus::Crashed,
+            report: NtTaskLoopReport {
+                goal: goal.to_string(),
+                subtasks: Vec::new(),
+                answers: Vec::new(),
+                failed: Vec::new(),
+                fused: NtFusedAnswer {
+                    text: String::new(),
+                    confidence: 0.0,
+                    verdict: NoulAnswer::new(0.0),
+                    risk: RiskDecision::HumanReview,
+                    clusters: Vec::new(),
+                    minority: Vec::new(),
+                    contradictions: Vec::new(),
+                    used_ids: Vec::new(),
+                },
+                follow_ups: Vec::new(),
+                decisions: Default::default(),
+                calibration: 0.0,
+            },
+            transcript: vec![format!("[system] drive 内 panic（Crashed）：{msg}")],
+            rounds: 0,
+            usage: NtRunUsage::default(),
+        }
     }
 
     /// 轮循环（`drive_with_sink` 与 `drive_parked` 的共享体；行为零变更）。
@@ -1506,6 +1578,63 @@ mod tests {
             NtInnerLoop::new(config(), 3).drive_parked("一定会炸的问题", &mut core, &llm, &human, None, parked);
         assert_eq!(outcome.status, NtLoopStatus::BreakerTripped);
         assert_eq!(outcome.rounds, 2);
+    }
+
+    /// C-1：drive 内 panic（主线程首个注入点）⇒ `Crashed` 终态 + 实录留痕；
+    /// 晶体原样奉还（崩溃路径不写 Episode、不伪造结论）。
+    #[test]
+    fn test_drive_crash_records_crashed_status() {
+        // 主线程注入点两处同文案（先触先炸）：① sink 子任务启动回调
+        // （Reasoning 路由走 dispatch 主线）；② human.prompt（兜底路由）。
+        // 子任务线程内的 panic 会被 subtask 级 catch_unwind 吞（另单语义），
+        // 故注入点必须选主线程路径。
+        struct PanicSink;
+        impl NtProgressSink for PanicSink {
+            fn on_subtask_start(&self, _subtask_id: &str, _title: &str) {
+                panic!("测试注入 panic");
+            }
+            fn on_answer_chunk(&self, _subtask_id: &str, _delta: &str) {
+                panic!("测试注入 panic");
+            }
+            fn on_subtask_done(&self, _subtask_id: &str, _success: bool) {
+                panic!("测试注入 panic");
+            }
+            fn cancelled(&self) -> bool {
+                panic!("测试注入 panic");
+            }
+        }
+        struct PanicHuman;
+        impl NtHumanChannel for PanicHuman {
+            fn prompt(&self, _window: &str, _demands: &[NtDemand]) -> Vec<NtHumanReply> {
+                panic!("测试注入 panic");
+            }
+        }
+
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec![] };
+        let episodes_before = core.experience.episodes.len();
+        let outcome = NtInnerLoop::new(config(), 3).drive_with_sink(
+            "崩溃终态测试目标",
+            &mut core,
+            &llm,
+            &PanicHuman,
+            Some(&PanicSink),
+        );
+        assert_eq!(outcome.status, NtLoopStatus::Crashed);
+        assert!(
+            outcome
+                .transcript
+                .iter()
+                .any(|l| l.contains("测试注入 panic")),
+            "transcript 应含 panic 信息：{:?}",
+            outcome.transcript
+        );
+        // 晶体原样奉还：崩溃路径不写 Episode。
+        assert_eq!(core.experience.episodes.len(), episodes_before);
+        // 空壳报告：无伪造结论，risk 交给人类审。
+        assert!(outcome.report.fused.text.is_empty());
+        assert_eq!(outcome.report.fused.risk, RiskDecision::HumanReview);
+        assert_eq!(outcome.rounds, 0);
     }
 
     #[test]
