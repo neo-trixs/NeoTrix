@@ -60,3 +60,45 @@
 - [x] 错误未留在工作树（B-2 失败测试已移除）
 - [x] 归属自查（git log -S 全部指向本窗）
 - [x] lock audit 0 + 全相关测试绿
+
+---
+
+## 追加段（2026-10-17 下午—晚）：Wave B/C 续作
+
+### 本段提交
+
+| commit | 内容 | 备注 |
+|---|---|---|
+| `cd5c30e75` | B-1 Ask 浮层判定纯函数化 + 接线测试 | `nt_dialogue_tui.rs` +29 |
+| `bdce2feed` | **C-1 崩溃终态**（drive 双入口 catch_unwind → `NtLoopStatus::Crashed`） | 他窗代提交本窗工作树 C-1 三文件（作者 openhands；git 元数据不可分窗——AGENTS.md 已知限制）。内容核验=本窗实现（探针/测试均为本窗） |
+| `9b61f6745` | 计划表打勾 A-1/A-2/A-3、B-1/B-4、C-1、C-3/C-4 | 归属自查：`git log -S "记账闭"` 唯一指向本提交 |
+
+### 本段验证记录（均在隔离工作树 `/private/tmp/nt_c1_verify` 执行）
+
+| 检查项 | 命令 | 结果 |
+|---|---|---|
+| B-1/B-4 债务 | `cargo test --lib -- nt_dialogue_tui` | ✅ 66/0 |
+| C-1 崩溃测试 | `cargo test --lib -- test_drive_crash_records_crashed_status` | ✅ 绿 |
+| C-1 探针 | 摘 `drive_with_sink` catch_unwind | ✅ 红（panic 上冒）→ 还原 md5 逐字节一致 → 绿 |
+| C-1 bin | `cargo test --bin ntcode` | ✅ 7/0（退出码 5 编译面） |
+| A-3 幂等 | `cargo test --bin neocode` | ✅ 59/0（含 test_migrate_existing_skip_idempotent） |
+| nt_crystal 回归 | `cargo test --lib -- nt_crystal` | ✅ 532 过 / 3 红（红者=他窗 nt_cross_node_evolution 自带 fail，与本窗无关） |
+| 联合 C-2 | `cargo test --lib -- nt_crystal`（复制他窗 C-2 态） | ⏳ 进行中（日志 /tmp/nt_joint_c2.log） |
+| lock audit | `nt_lock_audit.py` @17:54 | ✅ 0 可疑 |
+
+### 接手必读事实（本段）
+
+1. **C-1 只覆盖 unwind 构建**：release `panic = "abort"` 下 panic 到不了该边界；进程级全局 hook 是 C-1 另一半，`shortcut:` 已留痕待回访（计划表 C-1 状态行注明）。
+2. **`nt_neocode.rs` 曾 HEAD 级语法红**：`8c5b4f7fd`（他窗）引入 img show 测试块重复 + 游离 `}`（2704 行）⇒ `bin neocode` 全构建红；他窗 `4b9b18231` 已修（去重+删游离括号）。本窗隔离树曾用等价补丁跑通验证（补丁未出隔离树）。
+3. **C-2 被他窗接管（同文件竞写）**：本窗开始 C-2 serde 时发现他窗已同文件实现 persist/read_back/serde/带测；本窗重复测试已撤除，避免同名 fn 双定义。现存**未提交**两行 `NtRunUsage`（dialogue:251）/`NtScoredAnswer`（task_fusion:301）serde 派生=本窗助攻（对窗 ParkedLoop derive 编译必需）。**接手者：他窗 C-2 提交若未含 `nt_crystal_task_fusion.rs`，须补提该行，否则 lib 编译红。**
+4. **stash 盘点**：6 条全非本窗（trade-core/neobot R3×2/skill_registry/外部前端 IPC/2026-09-28 全量备份），一律未动。
+5. B-2/B-3 属他窗 lane（`nt_neocode.rs` 热文件），本窗只读核验未改。
+
+### 收工自查（本段）
+
+- [x] 我改的 `.rs` 全部归属确定（C-1→bdce2feed 内容一致；打勾提交 9b61f6745 归属自查干净）
+- [x] 探针未过夜：C-1 探针只在隔离工作树，还原后 md5 逐字节一致；无探针入主树
+- [x] 未碰他窗热文件（C-2 冲突处主动撤让；`nt_neocode.rs` 零修改）
+- [x] lock audit 重跑 @17:54 = 0 可疑（未沿用旧值）
+- [x] 重复测试（本窗误建）已撤除
+- [ ] worktree prune 与联合构建收尾 → 完成后本行更新
