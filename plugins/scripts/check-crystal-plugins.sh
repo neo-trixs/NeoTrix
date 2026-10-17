@@ -25,6 +25,8 @@ set -e
 
 ROOT="${CRYSTAL_CORE_ROOT:-neotrix-core/src/l5_cognition/nt_crystal_core}"
 FAIL=0
+SELFTEST=0   # 2026-10-17 修：未初始化时 L104 的 `[ "$SELFTEST" -eq 1 ]` 报
+             # `[: : integer expression expected` 噪声（跑真树也打一行到 stderr）
 if [ "${1:-}" = "--selftest" ]; then
   SELFTEST=1
 elif [ "${1:-}" = "--strict" ]; then

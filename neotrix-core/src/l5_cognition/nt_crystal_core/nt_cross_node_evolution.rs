@@ -3,8 +3,8 @@
 //! 基于现有组件构建跨节点统一进化：
 //! - [`CrystalEvolution`](super::evolution::CrystalEvolution) — 单节点本地进化引擎（L4 进化层）
 //! - [`CrystalEngine`](super::engine::CrystalEngine) — 单节点 fuse+evolve 执行器
-//! - [`PeerState`](super::plugins::nt_core::capability::group_evolve::PeerState) — 节点状态
-//! - [`ConsensusProposal`](super::plugins::nt_core::capability::group_evolve::ConsensusProposal) — 进化提案
+//! - [`PeerState`](crate::l5_cognition::nt_core::capability::group_evolve::PeerState) — 节点状态的**语义参考**（本层用 [`NodeEvolutionState`] / [`NodeRole`]，本地可测）
+//! - [`ConsensusProposal`](crate::l5_cognition::nt_core::capability::group_evolve::ConsensusProposal) — 进化提案的**语义参考**（本层用 [`EvolutionProposal`] / [`ConsensusState`]）
 //!
 //! 设计原则：
 //! - 纯 Rust，无网络依赖，内存可测；各节点通过 [`NodeSync`] 交换状态摘要
