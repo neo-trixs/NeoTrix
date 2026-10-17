@@ -326,14 +326,22 @@ async function loadDiag() {
     const row = document.createElement("div"); row.className = "row";
     row.appendChild(el("span", name));
     const q = el("button", "隔离"); q.className = "danger";
-    q.onclick = async () => { await invoke("plugin_disable", { name }); loadDiag(); };
+    q.onclick = async () => {
+      try { await invoke("plugin_disable", { name }); toast("已隔离插件：" + name, "success"); }
+      catch (e) { toast("隔离失败：" + e, "error"); }
+      loadDiag();
+    };
     row.appendChild(q); box.appendChild(row);
   }
   for (const name of d.disabled || []) {
     const row = document.createElement("div"); row.className = "row";
     row.appendChild(el("span", name + "（已隔离）"));
     const back = el("button", "恢复");
-    back.onclick = async () => { await invoke("plugin_enable", { name }); loadDiag(); };
+    back.onclick = async () => {
+      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
+      catch (e) { toast("恢复失败：" + e, "error"); }
+      loadDiag();
+    };
     row.appendChild(back); box.appendChild(row);
   }
   const rej = ((d.assembly || {}).rejections) || [];
@@ -349,9 +357,13 @@ function initMemory() {
   const input = $("memory-input");
   const add = async () => {
     if (!input.value.trim()) return;
-    const r = await invoke("memory_set", { text: input.value });
-    $("memory-status").textContent = r.recorded ? "已记住" : "已在（去重）";
-    input.value = ""; await loadMemory();
+    try {
+      const r = await invoke("memory_set", { text: input.value });
+      const msg = r.recorded ? "已记住" : "已在（去重）";
+      $("memory-status").textContent = msg;
+      toast(msg, r.recorded ? "success" : "info");
+      input.value = ""; await loadMemory();
+    } catch (e) { toast("记忆写入失败：" + e, "error"); }
   };
   $("memory-add").onclick = add;
   // 与面板输入框同一 IME 双锁。
@@ -359,9 +371,13 @@ function initMemory() {
     if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) add();
   });
   $("memory-undo").onclick = async () => {
-    const r = await invoke("memory_undo");
-    $("memory-status").textContent = r.undone ? "已撤回一版" : "无可撤";
-    await loadMemory();
+    try {
+      const r = await invoke("memory_undo");
+      const msg = r.undone ? "已撤回一版" : "无可撤";
+      $("memory-status").textContent = msg;
+      toast(msg, "info");
+      await loadMemory();
+    } catch (e) { toast("撤回失败：" + e, "error"); }
   };
   // 破坏性二次确认：第一次武装，第二次执行；切出输入即缴械（不留悬空武装）。
   let armed = false, armTimer = null;
@@ -373,9 +389,12 @@ function initMemory() {
       return;
     }
     disarm();
-    await invoke("memory_clear", { yes: true });
-    $("memory-status").textContent = "已清空";
-    await loadMemory();
+    try {
+      await invoke("memory_clear", { yes: true });
+      $("memory-status").textContent = "已清空";
+      toast("记忆已清空", "success");
+      await loadMemory();
+    } catch (e) { toast("清空失败：" + e, "error"); }
   };
 }
 async function loadSettings() {
@@ -415,9 +434,17 @@ async function loadSettings() {
     d.appendChild(el("div", p.base_url + " · " + (p.model || "模型未定")));
     const row = document.createElement("div"); row.className = "row";
     const tgl = el("button", p.enabled ? "停用" : "启用");
-    tgl.onclick = async () => { await invoke("provider_set_enabled", { name: p.name, enabled: !p.enabled }); loadSettings(); };
+    tgl.onclick = async () => {
+      try { await invoke("provider_set_enabled", { name: p.name, enabled: !p.enabled }); toast((p.enabled ? "已停用：" : "已启用：") + p.name, "success"); }
+      catch (e) { toast("切换失败：" + e, "error"); }
+      loadSettings();
+    };
     const del = el("button", "删除"); del.className = "danger";
-    del.onclick = async () => { await invoke("provider_remove", { name: p.name }); loadSettings(); };
+    del.onclick = async () => {
+      try { await invoke("provider_remove", { name: p.name }); toast("已删除端点：" + p.name, "success"); }
+      catch (e) { toast("删除失败：" + e, "error"); }
+      loadSettings();
+    };
     row.appendChild(tgl); row.appendChild(del); d.appendChild(row);
     pb.appendChild(d);
   }
@@ -460,9 +487,17 @@ async function loadApprovals() {
     } else {
       const row = document.createElement("div"); row.className = "row";
       const ok = el("button", "单次批准"); ok.className = "primary";
-      ok.onclick = async () => { await invoke("approve_finding", { findingId: f.finding_id }); loadApprovals(); };
+      ok.onclick = async () => {
+        try { await invoke("approve_finding", { findingId: f.finding_id }); toast("已批准：" + f.finding_id, "success"); }
+        catch (e) { toast("批准失败：" + e, "error"); }
+        loadApprovals();
+      };
       const no = el("button", "拒绝"); no.className = "danger";
-      no.onclick = async () => { await invoke("deny_finding", { findingId: f.finding_id }); loadApprovals(); };
+      no.onclick = async () => {
+        try { await invoke("deny_finding", { findingId: f.finding_id }); toast("已拒绝：" + f.finding_id, "info"); }
+        catch (e) { toast("拒绝失败：" + e, "error"); }
+        loadApprovals();
+      };
       row.appendChild(ok); row.appendChild(no); d.appendChild(row);
     }
     box.appendChild(d);
@@ -528,11 +563,15 @@ async function boot() {
   initWeb();
   $("diag-refresh").onclick = loadDiag;
   $("pv-save").onclick = async () => {
-    await invoke("provider_save", {
-      name: $("pv-name").value, baseUrl: $("pv-url").value,
-      keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: true,
-    });
-    loadSettings();
+    try {
+      await invoke("provider_save", {
+        name: $("pv-name").value, baseUrl: $("pv-url").value,
+        keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: true,
+      });
+      toast("已保存端点：" + $("pv-name").value, "success");
+      $("pv-name").value = ""; $("pv-url").value = ""; $("pv-key").value = ""; $("pv-model").value = "";
+      loadSettings();
+    } catch (e) { toast("保存失败：" + e, "error"); }
   };
   initPalette();
   if (!invoke) { $("ping-out").textContent = "非 Tauri 环境：静态预览 only"; return; }
@@ -645,14 +684,20 @@ function initChat() {
   };
   $("chat-pin").onclick = async () => {
     const id = $("chat-convo").value; if (!id) return;
-    const r = await invoke("convo_pin", { id, pinned: !flagOf().pinned }).catch((e) => ({ error: String(e) }));
-    $("chat-flag").textContent = r.error ? ("失败：" + r.error) : ("已" + (!flagOf().pinned ? "钉选" : "解钉"));
+    const wasPinned = flagOf().pinned;
+    const r = await invoke("convo_pin", { id, pinned: !wasPinned }).catch((e) => ({ error: String(e) }));
+    const msg = r.error ? ("失败：" + r.error) : ("已" + (wasPinned ? "解钉" : "钉选"));
+    $("chat-flag").textContent = msg;
+    toast(msg, r.error ? "error" : "success");
     await loadConvos();
   };
   $("chat-archive").onclick = async () => {
     const id = $("chat-convo").value; if (!id) return;
-    const r = await invoke("convo_archive", { id, archived: !flagOf().archived }).catch((e) => ({ error: String(e) }));
-    $("chat-flag").textContent = r.error ? ("失败：" + r.error) : ("已" + (!flagOf().archived ? "归档" : "解归档"));
+    const wasArchived = flagOf().archived;
+    const r = await invoke("convo_archive", { id, archived: !wasArchived }).catch((e) => ({ error: String(e) }));
+    const msg = r.error ? ("失败：" + r.error) : ("已" + (wasArchived ? "解归档" : "归档"));
+    $("chat-flag").textContent = msg;
+    toast(msg, r.error ? "error" : "success");
     await loadConvos();
   };
   $("chat-convo").onchange = async () => { await loadMessages($("chat-convo").value); };
