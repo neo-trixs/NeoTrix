@@ -1769,14 +1769,10 @@ mod tests {
         }
 
         let exe = std::env::current_exe().expect("测试二进制路径");
-        let test_id = format!(
-            "{}::test_crash_hook_notes_panic_before_termination",
-            module_path!()
-        );
+        // 过滤器用本测唯一名（子串过滤免 crate 前缀差异；`--exact` 要全路径易漂）。
         let run = |mode: &str| {
             std::process::Command::new(&exe)
-                .arg("--exact")
-                .arg(&test_id)
+                .arg("test_crash_hook_notes_panic_before_termination")
                 .arg("--nocapture")
                 .env(ENV_MODE, mode)
                 .output()
