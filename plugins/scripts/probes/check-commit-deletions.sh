@@ -15,8 +15,8 @@
 # 探针依赖仓库某个具体文件存活，就是给自己埋一颗地雷。
 # ⇒ 自造文件：探针只依赖 git 本身，不依赖任何仓库文件的历史存亡。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
 PROBE_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/nt-delprobe.XXXXXX") || exit 2
 PROBE_WT="$PROBE_ROOT/wt"
@@ -51,19 +51,19 @@ git rm -q "$PROBE_FILE"
 # 先确认 index 状态，否则下面两条断言可能在「无删除」上空转。
 idx_del=$(git diff --cached --name-status --diff-filter=D | wc -l | tr -d ' ')
 [ "$idx_del" -ge 1 ] || {
-  echo "PROBE-BROKEN: 探针自检失败 —— index 里没有删除（=$idx_del），门无从测起" >&2
+  echo "PROBE-BROKEN: 探针自检失败 —— index 里没有删除（=${idx_del}），门无从测起" >&2
   exit 2
 }
 
 printf 'probe: 未声明的删除\n' > "$PROBE_ROOT/msg1"
 rc=0
-bash scripts/check-commit-deletions.sh "$PROBE_ROOT/msg1" >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-commit-deletions.sh "$PROBE_ROOT/msg1" >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-commit-deletions(未声明)" "$rc"
 
 # 同一删除，补声明 ⇒ 必须绿（验豁免不是「永远红」）
 printf 'probe: 已声明的删除\nDELETION-INTENT: %s   # 探针注入\n' "$PROBE_FILE" > "$PROBE_ROOT/msg2"
 rc=0
-bash scripts/check-commit-deletions.sh "$PROBE_ROOT/msg2" >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-commit-deletions.sh "$PROBE_ROOT/msg2" >/dev/null 2>&1 || rc=$?
 [ "$rc" = "0" ] || { echo "  ❌ 补声明后门仍红 ⇒ 豁免逻辑坏了"; exit 1; }
 echo "  ✅ 补声明后门转绿（豁免生效，非恒红）"
 

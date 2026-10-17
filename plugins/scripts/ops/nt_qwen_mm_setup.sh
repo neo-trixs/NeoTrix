@@ -34,7 +34,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 do_clone() {
   if [ -d "$SRC/.git" ]; then
-    log "src 已存在（$SRC），跳过 clone（用 update 更新）"
+    log "src 已存在（${SRC}），跳过 clone（用 update 更新）"
     return 0
   fi
   log "sparse-checkout core 源（48 py / ~1M，只要源不要字体资产）…"

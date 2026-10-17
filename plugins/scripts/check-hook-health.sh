@@ -49,7 +49,7 @@ fi
 
 HOOK_FILE="${HOOK_FILE:-$HOOK}"
 HOOK_ROOT="${HOOK_ROOT:-$ROOT}"
-[ -f "$HOOK_FILE" ] || { echo "ERROR: hook 文件不存在: $HOOK_FILE（门自身无法判定）"; exit 2; }
+[ -f "$HOOK_FILE" ] || { echo "ERROR: hook 文件不存在: ${HOOK_FILE}（门自身无法判定）"; exit 2; }
 
 FAIL=0
 # G1：守卫目标

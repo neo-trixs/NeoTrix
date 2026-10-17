@@ -65,7 +65,7 @@ run_checks() {
     # ⚠️ 收尾正则必须容 `],`（Rust 字段尾逗号）而非只认 `];`——只认分号会让
     #    awk 扫到文件末尾，块内混入别处内容 ⇒ 判据自身失效。
   if [ ! -f "$g" ]; then
-    echo "G1: FAIL guardrails.rs 不存在（$GUARDRAILS）"
+    echo "G1: FAIL guardrails.rs 不存在（${GUARDRAILS}）"
     fails=$((fails+1))
   else
     local block
@@ -104,7 +104,7 @@ run_checks() {
 
   # G3 上下文隔离真实存在 + 返回 None + 有测试
   if [ ! -f "$p" ]; then
-    echo "G3: FAIL payload_guard.rs 不存在（$PAYLOAD_GUARD）"
+    echo "G3: FAIL payload_guard.rs 不存在（${PAYLOAD_GUARD}）"
     fails=$((fails+1))
   elif ! grep -q 'pub fn sandbox_block' "$p" 2>/dev/null; then
     echo "G3: FAIL sandbox_block 不存在（外部内容无隔离）"
@@ -184,7 +184,7 @@ EOF
     echo "  ✅ 夹具A: 空清单 ⇒ G1 判红（世界A执行裁决 G1红/G2绿/G3绿 rc=1）"
     pass_n=$((pass_n+1))
   else
-    echo "  ❌ 夹具A 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+    echo "  ❌ 夹具A 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0
   fi
 
   # —— 世界B：网关 Warning（仅 G2 违规，G1/G3 健康）——
@@ -241,7 +241,7 @@ EOF
     echo "  ✅ 夹具B: Warning 级 ⇒ G2 判红（世界B执行裁决 G1绿/G2红/G3绿 rc=1）"
     pass_n=$((pass_n+1))
   else
-    echo "  ❌ 夹具B 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+    echo "  ❌ 夹具B 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0
   fi
 
   # —— 世界C：无隔离（仅 G3 违规，G1/G2 健康）——
@@ -284,7 +284,7 @@ EOF
     echo "  ✅ 夹具C: 无隔离 ⇒ G3 判红（世界C执行裁决 G1绿/G2绿/G3红 rc=1）"
     pass_n=$((pass_n+1))
   else
-    echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0
+    echo "  ❌ 夹具C 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0
   fi
 
   echo "=== SELFTEST 结论 ==="

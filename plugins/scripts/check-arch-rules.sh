@@ -53,7 +53,7 @@ fail() { echo "FAIL: $*"; FAIL=1; }
 if [ ! -f "$RULES" ]; then
   fail "规则源不存在: $RULES"
 elif [ ! -f "$BASELINE" ]; then
-  fail "豁免基线不存在: $BASELINE（①A 裁定要求每条违反都登记）"
+  fail "豁免基线不存在: ${BASELINE}（①A 裁定要求每条违反都登记）"
 elif ! grep -qE '^[A-Z]' "$RULES"; then
   # 防"空文件永远绿"：规则源必须真有条目
   fail "规则源无实际条目（空判据 ⇒ 门形同虚设）"

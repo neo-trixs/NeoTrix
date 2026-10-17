@@ -32,7 +32,9 @@
 #          插口：schema 到位 ⇒ 写路径 ⇒ 门立刻验它真的到位。**不发明 schema**。
 #      (g) 仅报告不判红：声称已变为 Executable、却仍列在阻塞表里（提示该划掉）。
 set -uo pipefail
-cd "$(dirname "$0")/.." || exit 2
+# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而下方
+#    MANIFEST/DISPATCH 是仓库根相对路径 ⇒ 与本门探针配对的任何运行方式都找不到文件。
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 
 MANIFEST="crates/nt-core-capability-tree/src/market.rs"
 DISPATCH="neotrix-core/src/l1_action/nt_act/nt_act_trade/tree_dispatch.rs"
@@ -144,7 +146,7 @@ while IFS=$'\t' read -r id kind; do
       fi
       ;;
     *)
-      echo "  ❌ 未知 executability: $kind（$id）"
+      echo "  ❌ 未知 executability: ${kind}（${id}）"
       fail=1
       ;;
   esac

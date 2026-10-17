@@ -53,7 +53,7 @@ run_checks() {
   local fails=0
 
   if [ ! -f "$p" ]; then
-    echo "G1: FAIL nt_plugin.rs 不存在（$PLUGIN_RS）"
+    echo "G1: FAIL nt_plugin.rs 不存在（${PLUGIN_RS}）"
     fails=$((fails+1))
   elif ! grep -qE "fn payload_contract\(&self\) -> &'static str" "$p" 2>/dev/null; then
     echo "G1: FAIL CrystalPlugin::payload_contract(&self) 未定义（契约通信缺失）"
@@ -103,23 +103,23 @@ if [ "$SELFTEST" -eq 1 ]; then
   # 夹具A：契约方法缺失 ⇒ G1 必须报
   printf 'pub struct PluginRegistry;\n' > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具A: 无 payload_contract ⇒ G1 判红" || { echo "  ❌ 夹具A 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具A: 无 payload_contract ⇒ G1 判红" || { echo "  ❌ 夹具A 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具B：审计查询缺失 ⇒ G2 必须报
   printf "pub trait T { fn payload_contract(&self) -> &'static str { \"\" } }\n" > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G2: FAIL' && echo "  ✅ 夹具B: 无 payload_contract_map ⇒ G2 判红" || { echo "  ❌ 夹具B 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G2: FAIL' && echo "  ✅ 夹具B: 无 payload_contract_map ⇒ G2 判红" || { echo "  ❌ 夹具B 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具C：投射机制缺失 ⇒ G3 必须报
   printf "pub trait T { fn payload_contract(&self) -> &'static str { \"\" } }\npub fn payload_contract_map() {}\n" > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G3: FAIL' && echo "  ✅ 夹具C: 无 pruned_toolset ⇒ G3 判红" || { echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G3: FAIL' && echo "  ✅ 夹具C: 无 pruned_toolset ⇒ G3 判红" || { echo "  ❌ 夹具C 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具D：G1-G3 全有但缺对话预算文件 ⇒ G4 必须报
   # （夹具只建 PLUGIN_RS，BUDGET_RS 天然缺失 —— 恰为"预算模块被删"现场）
   printf "pub trait T { fn payload_contract(&self) -> &'static str { \"\" } }\npub fn payload_contract_map() {}\npub fn pruned_toolset() {}\n" > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G4: FAIL' && echo "  ✅ 夹具D: 缺 nt_conversation_budget ⇒ G4 判红" || { echo "  ❌ 夹具D 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G4: FAIL' && echo "  ✅ 夹具D: 缺 nt_conversation_budget ⇒ G4 判红" || { echo "  ❌ 夹具D 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   echo "=== SELFTEST 结论 ==="
   if [ "$ok_all" -eq 1 ]; then

@@ -55,7 +55,7 @@ if [ ! -f "$LEDGER" ]; then
     echo "ledger created: deadlinks_max=$dead undoc_max=$undoc"
     exit 0
   fi
-  echo "ERROR: 账本缺失 $LEDGER（先 --update-baseline 建账）"
+  echo "ERROR: 账本缺失 ${LEDGER}（先 --update-baseline 建账）"
   exit 2
 fi
 # shellcheck disable=SC1090

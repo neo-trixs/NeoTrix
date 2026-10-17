@@ -6,8 +6,8 @@
 #   （volcengine/OpenViking，AGPL-3.0，且曾被 absorption-cache 回退静默隐藏）。
 #   注入一个「假想的高危」不如注入一个「真发生过的」。
 set -uo pipefail                       # ⛔ 不用 -e（断言要自己控制流）
-cd "$(dirname "$0")/../.." || exit 2  # ⛔ 必须先 cd 到仓库根
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2  # ⛔ 必须先 cd 到仓库根
+. plugins/scripts/probes/_lib.sh
 
 P="apps/neobot-desktop/neobot-ui/node_modules/.probe-license-js"
 
@@ -23,5 +23,5 @@ inject_agpl_probe_pkg() {
 
 inject_agpl_probe_pkg "$P" || { echo "PROBE-FAIL: 注入失败" >&2; exit 2; }
 rc=0
-bash scripts/check-license-js.sh --strict >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-license-js.sh --strict >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-license-js" "$rc"

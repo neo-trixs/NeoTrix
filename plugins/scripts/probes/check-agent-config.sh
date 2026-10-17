@@ -15,8 +15,8 @@
 #   —— 正是 gate-registry.tsv 里 check-unwrap / check-silent-failure
 #   两条 note 记录的历史教训。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
 GATE="check-agent-config"
 PROBE_PLAN="docs/plans/2999-01-01-probe-missing-sections.md"
@@ -58,7 +58,7 @@ probe
 INNER
 
 rc=0
-out=$(bash scripts/$GATE.sh --strict 2>&1) || rc=$?
+out=$(bash plugins/scripts/$GATE.sh --strict 2>&1) || rc=$?
 assert_gate_red "$GATE (注入 #1: 缺节工件)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$PROBE_PLAN"; then
@@ -91,7 +91,7 @@ p.write_text(''.join(lines), encoding='utf-8')
 PY
 
 rc=0
-out=$(bash scripts/$GATE.sh --strict 2>&1) || rc=$?
+out=$(bash plugins/scripts/$GATE.sh --strict 2>&1) || rc=$?
 assert_gate_red "$GATE (注入 #2: 引用完整性)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$AGENT"; then

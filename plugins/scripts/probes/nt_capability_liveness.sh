@@ -19,10 +19,10 @@
 #
 # ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的豁免项变化而红）。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/check_capability_liveness.py"
+GATE="plugins/scripts/ops/check_capability_liveness.py"
 INJ="neotrix-core/src/sleep.rs"
 FUNC="nt_probe_dead_liveness"
 
@@ -35,7 +35,7 @@ trap cleanup EXIT
 python3 "$GATE" >/dev/null 2>&1
 BASE_RC=$?
 if [ "$BASE_RC" -ne 0 ]; then
-  PROBE_FAIL "注入前门就是红的（rc=$BASE_RC）⇒ 无法区分「注入生效」与「本来就红」；先清违反或先修门"
+  PROBE_FAIL "注入前门就是红的（rc=${BASE_RC}）⇒ 无法区分「注入生效」与「本来就红」；先清违反或先修门"
 fi
 
 # ── 注入：一个零生产调用方的 pub fn ────────────────────────────────────
@@ -56,6 +56,6 @@ echo "PROBE-OK: 门指名了注入的死函数 $FUNC"
 cleanup
 python3 "$GATE" >/dev/null 2>&1
 POST_RC=$?
-[ "$POST_RC" -eq 0 ] || PROBE_FAIL "cleanup 后门仍红（rc=$POST_RC）⇒ 探针污染了仓库"
+[ "$POST_RC" -eq 0 ] || PROBE_FAIL "cleanup 后门仍红（rc=${POST_RC}）⇒ 探针污染了仓库"
 [ -e "$INJ" ] && PROBE_FAIL "注入文件未被清理: $INJ"
 echo "PROBE-OK: cleanup 后门恢复绿，注入文件已清除，探针无残留"

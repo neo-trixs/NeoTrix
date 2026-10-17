@@ -12,8 +12,8 @@
 # ⚠️ 断言必须**指名注入文件**：只判 rc 的话，门若因别处残留而红就会自证循环
 #    （gate-registry.tsv 里 check-unwrap / check-silent-failure 的历史教训）。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
 PROBE_REL="neotrix-core/src/l6_meta/nt_probe_deadflag.rs"
 MARK="nt_probe_dead_flag_never_read"
@@ -33,7 +33,7 @@ pub struct NtProbeDeadFlag {
 }
 EOF
 
-out=$(bash scripts/check-dead-config-flag.sh --strict --types bool 2>&1)
+out=$(bash plugins/scripts/check-dead-config-flag.sh --strict --types bool 2>&1)
 if echo "$out" | grep -qF "$PROBE_REL"; then
   echo "PASS: 门指名报出 $PROBE_REL"
   exit 0

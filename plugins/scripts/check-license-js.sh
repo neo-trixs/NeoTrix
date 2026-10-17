@@ -51,7 +51,9 @@
 # 退出码：0 = PASS，1 = FAIL，2 = 用法错。
 set -uo pipefail   # ⛔ 不用 -e：断言要自己控制流（`scripts/probes/_lib.sh` 的教训）
 
-cd "$(dirname "$0")/.." || exit 2
+# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/，而 UI/NM/BASE
+#    是仓库根相对路径 ⇒ 扫描在错误 cwd 下进行（CI 与探针都受影响）。
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 
 UI="apps/neobot-desktop/neobot-ui"
 NM="$UI/node_modules"

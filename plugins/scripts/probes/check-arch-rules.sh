@@ -5,8 +5,8 @@
 # ⛔ 探针必须自身不硬编码任何"当前应绿"的事实 —— 它只断言"注入后变红"。
 # ⛔ 清理用 trap，保证即使断言失败也不留脏状态。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
 R=".neotrix/arch-rules.tsv"
 BAK_R="$R.probe.bak"
@@ -34,7 +34,7 @@ cp "$R" "$BAK_R"
 printf 'R_PROBE\t\tneotrix-core/src/l6_meta/coordination/nt_arch_rules.rs\n' >> "$R"
 
 rc=0
-bash scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-arch-rules(空 falsifiable_by)" "$rc"
 
 # 还原后再验基线腐化也能被抓（注入②）
@@ -43,7 +43,7 @@ cp "$BAK_B" "$BAK_BB"
 printf 'R_DOES_NOT_EXIST\n' >> "$BAK_B"
 
 rc=0
-bash scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-arch-rules(基线腐化)" "$rc"
 
 # ── 注入③：第三份层名清单 ⇒ 违反 R2（裁定 ②B 的"层名只定义一次"）──
@@ -70,7 +70,7 @@ PYINJ
 [ $? -eq 0 ] || PROBE_FAIL "注入③失败（锚点缺失）"
 
 rc=0
-bash scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-arch-rules(第三份层名清单)" "$rc"
 
 cleanup_runner
@@ -78,7 +78,7 @@ cleanup_runner
 # 还原后门应恢复绿（证明探针不是"永远红"）
 cp "$BAK_BB" "$BAK_B"
 rc=0
-bash scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-arch-rules.sh >/dev/null 2>&1 || rc=$?
 if [ "$rc" -ne 0 ]; then
   echo "PROBE-BROKEN: 清理后门仍红 rc=$rc ⇒ 注入破坏了仓库或门本身有假红" >&2
   exit 2

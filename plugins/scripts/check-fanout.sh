@@ -73,7 +73,7 @@ run_checks() {
 
   # G1 注册表非空
   if [ ! -f "$p" ]; then
-    echo "G1: FAIL nt_plugin.rs 不存在（$PLUGIN_RS）"
+    echo "G1: FAIL nt_plugin.rs 不存在（${PLUGIN_RS}）"
     fails=$((fails+1))
   elif ! grep -q "pub struct PluginRegistry" "$p" 2>/dev/null; then
     echo "G1: FAIL PluginRegistry 未定义"
@@ -175,22 +175,22 @@ if [ "$SELFTEST" -eq 1 ]; then
   # 夹具A：fan_out_safe_ids 缺失 ⇒ G2 必须报
   printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\n' > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G2: FAIL' && echo "  ✅ 夹具A: 缺 fan_out_safe_ids ⇒ G2 判红" || { echo "  ❌ 夹具A 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G2: FAIL' && echo "  ✅ 夹具A: 缺 fan_out_safe_ids ⇒ G2 判红" || { echo "  ❌ 夹具A 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具B：fan_out_safe 字段缺失 ⇒ G3 必须报
   printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\npub fn fan_out_safe_ids(&self) -> Vec<String> { vec![] }\n' > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G3: FAIL' && echo "  ✅ 夹具B: 缺 fan_out_safe 字段 ⇒ G3 判红" || { echo "  ❌ 夹具B 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G3: FAIL' && echo "  ✅ 夹具B: 缺 fan_out_safe 字段 ⇒ G3 判红" || { echo "  ❌ 夹具B 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具C：PluginRegistry 缺失 ⇒ G1 必须报
   printf '// empty\n' > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具C: 缺 PluginRegistry ⇒ G1 判红" || { echo "  ❌ 夹具C 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G1: FAIL' && echo "  ✅ 夹具C: 缺 PluginRegistry ⇒ G1 判红" || { echo "  ❌ 夹具C 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   # 夹具D：G1-G3 全有但缺配额 ⇒ G4 必须报
   printf 'pub struct PluginRegistry { order: Vec<String>, map: HashMap<String, PluginRecord> }\npub fn fan_out_safe_ids(&self) -> Vec<String> { vec![] }\npub fan_out_safe: bool,\n' > "$TMP/$PLUGIN_RS"
   out="$(run_checks "$TMP")"; rc=$?
-  echo "$out" | grep -q '^G4: FAIL' && echo "  ✅ 夹具D: 缺 tool_quota/consume_quota ⇒ G4 判红" || { echo "  ❌ 夹具D 未判红（rc=$rc）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
+  echo "$out" | grep -q '^G4: FAIL' && echo "  ✅ 夹具D: 缺 tool_quota/consume_quota ⇒ G4 判红" || { echo "  ❌ 夹具D 未判红（rc=${rc}）"; echo "$out" | sed 's/^/     /'; ok_all=0; }
 
   echo "=== SELFTEST 结论 ==="
   if [ "$ok_all" -eq 1 ]; then

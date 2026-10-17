@@ -7,16 +7,16 @@
 #    恒红的门本来就会红。**必须断言它指名了本次注入的文件**，
 #    否则这个探针是自证循环。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
-TARGET="scripts/nt_probe_unwrap.rs"
+TARGET="plugins/scripts/nt_probe_unwrap.rs"
 
 cleanup() { rm -f "$TARGET"; }
 trap cleanup EXIT
 
 inject_unwrap_rs "$TARGET"
-out=$(bash scripts/check-unwrap.sh --strict 2>&1); rc=$?
+out=$(bash plugins/scripts/check-unwrap.sh --strict 2>&1); rc=$?
 printf '%s\n' "$out" | grep -q "nt_probe_unwrap.rs" \
-  || PROBE_FAIL "门红了但没指名注入文件（rc=$rc）—— 本门本就恒红，此断言才排除自证循环"
+  || PROBE_FAIL "门红了但没指名注入文件（rc=${rc}）—— 本门本就恒红，此断言才排除自证循环"
 assert_gate_red "check-unwrap" "$rc"

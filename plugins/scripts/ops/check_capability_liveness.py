@@ -76,6 +76,19 @@ ALLOW: dict[str, str] = {
     "list_server_tools": "P3 桥已接线，但启动路径**刻意不做 tools/list 握手**（每 server 要\n"
                          "spawn 进程）⇒ input_schema 留 None 是诚实的已知缺口，取到即接入",
     "init_mcp_bridge": "MCP 桥整体未接线：待产品决定是否接频道/工具生态",
+    # ── MCP 工具级漂移（2026-10-17 活性门修复后浮出：本门曾因 parents[2]
+    #    落到 plugins/ 而**假绿**，这两条是修复后现形的「零生产调用」）──
+    "audit_manifest_drift": "工具级漂移诊断**专用**：模块内三处注释（函数文档 / audit_config_drift "
+                            "文档 / nt_assembly_audit::readiness 第 5 段）明确「永不进启动路径」"
+                            "（启动不做 tools/list 握手）、逐 server spawn「慢且有副作用，只能人触发」、"
+                            "整轮成功才推进基线 ⇒ 与 startup-path 的 config 版（audit_config_drift，"
+                            "已接 readiness）刻意分流。`neobot doctor` 目前是单行摘要（cmd_doctor），"
+                            "无 spawn/无基线推进语义 ⇒ 接线（doctor --deep 或独立 diag 子命令）"
+                            "属产品决策；接入前视为有意留白",
+    "manifest_drifted": "指纹级漂移判定**原语**，与 `audit_manifest_drift` 同族（工具级 ⇒ "
+                        "诊断专用，同上）。`audit_manifest_drift` 内联了同义比较"
+                        "（`b.fingerprint != fp`，而 `fp = manifest_fingerprint(&tools)`）"
+                        "⇒ 接线时以本原语替换该处即可（已留迁移指针）",
     # ── 记忆/梦境层（2026-10-12 审计）──
     "should_retain": "**两套留存判据并存，刻意只用一套**：`should_retain` 是"
                      "「曲线+台账+置信」三合一判据，而生产检索走的是"

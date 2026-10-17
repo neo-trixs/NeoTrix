@@ -28,7 +28,9 @@
 # 退出： 0 = 记录一致；1 = FAIL（有树缺来源记录 / 低报条款 / 命中 deny）
 
 set -u
-cd "$(dirname "$0")/.." || exit 2
+# ⛔ 2026-10-17 修：`cd "$(dirname "$0")/.."` 在迁移后落到 plugins/（本门由 CI 直调 +
+#    Makefile 引用），全部扫描目标都是仓库根相对路径。
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../.." && pwd))" || exit 2
 FAIL=0
 
 # 非许可、禁止 vendoring 的标识（大小写不敏感按字面 rg）

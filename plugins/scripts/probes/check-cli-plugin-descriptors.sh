@@ -13,10 +13,10 @@
 # ⚠️ 断言前先钉**注入前是绿的**（可满足性）：否则「门恒红」会被
 #    当成「注入成功」而通过 —— 那正是恒红门骗过元门的路径。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/check-cli-plugin-descriptors.sh"
+GATE="plugins/scripts/check-cli-plugin-descriptors.sh"
 BAD_NAME="nt_probe_bad_command.json"
 OK_NAME="nt_probe_ok.json"
 
@@ -33,7 +33,7 @@ JSON
 out=$(NEOTRIX_PLUGINS_DIR="$FIXTURE" bash "$GATE" --strict 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
-  echo "PROBE-BROKEN: 注入**前**门就红了（exit=$rc）⇒ 拿恒红状态当注入效果" >&2
+  echo "PROBE-BROKEN: 注入**前**门就红了（exit=${rc}）⇒ 拿恒红状态当注入效果" >&2
   echo "$out" | tail -5 >&2
   exit 2
 fi

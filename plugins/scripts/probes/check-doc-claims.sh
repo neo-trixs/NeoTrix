@@ -22,8 +22,8 @@
 #      「找不到候选」与「门是假门」被刻意混成同一个失败，因为二者在
 #      「本探针无法证明门可信」这件事上等价（宁缺勿错，本仓门纪律）。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
 GATE="check-doc-claims.sh"
 T="TODO.yml"
@@ -84,7 +84,7 @@ for m in "${CANDS[@]}"; do
   restore
   printf '\n%s\n' "| 99 | \`$m\` 零生产消费者 | 探针 | — |" >> "$T"
   rc=0
-  out=$(bash "scripts/$GATE" 2>&1) || rc=$?
+  out=$(bash "plugins/scripts/$GATE" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "$m"; then
     CHOSEN="$m"; break
   fi
@@ -100,7 +100,7 @@ echo "  自选注入符号: ${CHOSEN}（试了 $TRIED 个候选）"
 # ── 正式断言（在干净状态上重注入一次，rc 单独测）──────────────────
 rc=0
 printf '\n%s\n' "| 99 | \`$CHOSEN\` 零生产消费者 | 探针 | — |" >> "$T"
-out=$(bash "scripts/$GATE" 2>&1) || rc=$?
+out=$(bash "plugins/scripts/$GATE" 2>&1) || rc=$?
 assert_gate_red "$GATE (注入自选符号 $CHOSEN)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$CHOSEN"; then

@@ -14,10 +14,10 @@
 #
 # ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的 ADR 变红）。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/check_adr_landing.py"
+GATE="plugins/scripts/ops/check_adr_landing.py"
 INJ="docs/adr/9999-probe.md"
 
 [ -e "$INJ" ] && PROBE_FAIL "注入目标已存在（脏树？）: $INJ"
@@ -29,7 +29,7 @@ trap cleanup EXIT
 python3 "$GATE" >/dev/null 2>&1
 BASE_RC=$?
 if [ "$BASE_RC" -ne 0 ]; then
-  PROBE_FAIL "注入前门就是红的（rc=$BASE_RC）⇒ 本探针无法区分「注入生效」与「本来就红」；先修门或先清违反"
+  PROBE_FAIL "注入前门就是红的（rc=${BASE_RC}）⇒ 本探针无法区分「注入生效」与「本来就红」；先修门或先清违反"
 fi
 
 # ── 注入 #1：landed 但无 commits 条目 ──────────────────────────────────
@@ -80,5 +80,5 @@ echo "PROBE-OK: 门指名了注入的 ADR（landed + 验不到的 hash）"
 cleanup
 python3 "$GATE" >/dev/null 2>&1
 POST_RC=$?
-[ "$POST_RC" -eq 0 ] || PROBE_FAIL "cleanup 后门仍红（rc=$POST_RC）⇒ 探针污染了仓库"
+[ "$POST_RC" -eq 0 ] || PROBE_FAIL "cleanup 后门仍红（rc=${POST_RC}）⇒ 探针污染了仓库"
 echo "PROBE-OK: cleanup 后门恢复绿，探针无残留"

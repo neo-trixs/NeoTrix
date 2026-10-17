@@ -39,7 +39,7 @@ if [ "$SELFTEST" -eq 1 ]; then
   judge "test result: ok. $((MIN_TESTS-1)) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out" \
     && { echo "SELFTEST FAIL: 死态（数量不足）被判绿"; exit 1; }
   judge "test result: ok. $MIN_TESTS passed; 0 failed; 0 ignored; 0 measured; 0 filtered out" \
-    || { echo "SELFTEST FAIL: 活态被判红（$JUDGE_MSG）"; exit 1; }
+    || { echo "SELFTEST FAIL: 活态被判红（${JUDGE_MSG}）"; exit 1; }
   echo "SELFTEST PASS: 死态×2 判红 + 活态判绿"
   exit 0
 fi

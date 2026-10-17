@@ -106,7 +106,7 @@ run_single_gate() {
             echo "TRUSTED_PASS  $gate  ($(cat "${logfile%.log}.summary" 2>/dev/null | tr '\n' ' '))"
             return 0
         fi
-        echo "FLAKY_GATE  $gate  首跑绿、复跑红（rc2=$rc2）⇒ 门自身非确定，⛔ 本报告不可采信，先修门"
+        echo "FLAKY_GATE  $gate  首跑绿、复跑红（rc2=${rc2}）⇒ 门自身非确定，⛔ 本报告不可采信，先修门"
         return $GATE_RC_REAL_RED
     fi
 
@@ -117,7 +117,7 @@ run_single_gate() {
         echo "FLAKY_ENV  $gate  首跑红、复跑绿 ⇒ 大概率并发/环境干扰（R-9.3：⛔ 不要因此改代码）；详见 $logfile"
         return 0
     fi
-    echo "TRUSTED_RED  $gate  两次独立运行均红（rc=$rc1/$rc_redo）⇒ 真红"
+    echo "TRUSTED_RED  $gate  两次独立运行均红（rc=${rc1}/${rc_redo}）⇒ 真红"
     printf '  摘要: %s\n' "$(cat "${logfile%.log}.summary" 2>/dev/null | tr '\n' ' ')"
     return $GATE_RC_REAL_RED
 }

@@ -12,11 +12,11 @@
 # ⚠️ 探针改的是**探针自己的备份副本**…不，它改的是真实注册表/文档，
 #    故必须靠 trap 逐字节还原 —— 还原后与起始校验和比对（见下）。
 set -uo pipefail
-cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/nt_claims_numbers.py"
-REG="scripts/claims-numbers.tsv"
+GATE="plugins/scripts/ops/nt_claims_numbers.py"
+REG="plugins/scripts/claims-numbers.tsv"
 DOC="AGENTS.md"
 
 cp "$REG" "$REG.probe.bak"
@@ -36,14 +36,20 @@ trap cleanup EXIT
 # ⛔⛔ **不得硬编码那个数字**（2026-10-06 实测踩到）：初版写死「（82 条索引…）」，
 #    结果真源一变（82→83）前置断言就失败 ⇒ 探针自己成了又一个陈旧数字。
 #    ⇒ 先从文档里**读出**当前值，再 +1 注入漂移。
-python3 - "$DOC" <<'PY'
+python3 - "$DOC" <<'PY' || PROBE_FAIL "注入 #1 python 失败 ⇒ 未注入（防「门没红」的假诊断；fail-closed）"
 import sys, pathlib, re
 p = pathlib.Path(sys.argv[1])
 s = p.read_text(encoding='utf-8')
-m = re.search(r"（(\d+) 条索引", s)
-assert m, "probe precondition failed: AGENTS.md 里找不到「N 条索引」"
+# ⚠️ 2026-10-17 修：旧 pattern「（(\d+) 条索引」与注册表 doc_pattern
+#    `task-index\.json\D{0,40}（(\d+) 条` **不同形** ⇒ 命中不到；而 bash 侧
+#    曾不检查 python 的 rc ⇒ 在**未注入**的树上继续跑门 ⇒ 报「门没红」的
+#    假诊断。⇒ 与注册表**同形**正则取左起首个命中。
+#    ⚠️「（NN 条」在文档里出现两次（L18 无 task-index 前缀 / L95 有），
+#    朴素整串 replace 会改到另一处 ⇒ 只改**命中跨度内的数字本身**。
+m = re.search(r"task-index\.json\D{0,40}（(\d+) 条", s)
+assert m, "probe precondition failed: AGENTS.md 里找不到 task-index.json（N 条 的声明"
 cur = int(m.group(1))
-p.write_text(s.replace(m.group(0), f"（{cur + 9177} 条索引"), encoding='utf-8')
+p.write_text(s[:m.start(1)] + str(cur + 9177) + s[m.end(1):], encoding='utf-8')
 print(f"  （注入漂移：{cur} → {cur + 9177}）")
 PY
 
@@ -59,7 +65,7 @@ fi
 cp "$DOC.probe.bak" "$DOC"
 
 # ── 注入 #2：断言空转（防空转机制自身的判别力）────────────────────
-python3 - "$REG" <<'PY'
+python3 - "$REG" <<'PY' || PROBE_FAIL "注入 #2 python 失败 ⇒ 未注入（断言空转测试无效）"
 import sys, pathlib
 p = pathlib.Path(sys.argv[1])
 lines = p.read_text(encoding='utf-8').split('\n')

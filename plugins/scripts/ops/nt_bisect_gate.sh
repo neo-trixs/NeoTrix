@@ -113,7 +113,7 @@ probe_commit() {
     return 1
   fi
   echo "probe $_short INCONCLUSIVE(exit=$_rc)"
-  echo "探针在 $_short 未能跑起来（exit=$_rc），中止（fail-closed）。门输出头 20 行：" >&2
+  echo "探针在 $_short 未能跑起来（exit=${_rc}），中止（fail-closed）。门输出头 20 行：" >&2
   sed -n '1,20p' "$_log" >&2
   rm -f "$_log"
   return 2
