@@ -75,6 +75,10 @@ pub struct NtTuiState {
     pub picker: Option<NtPicker>,
     /// 选择器候选（TUI App 注入池模型；空 = 选择器打不开）。
     pub pool_models: Vec<String>,
+    /// E10 条目（provider/effort 元数据）；空 ⇒ 退化单列（无 tabs）。
+    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    #[serde(default)]
+    pub model_entries: Vec<nt_neocode_rules::NtModelEntry>,
     /// 本轮已收集的回复行（`parse_lines` 的输入）。
     pub collected: Vec<String>,
     /// L11 保持队列（Esc 中断后驻留，不自动重发；空回恰好一次发出）。
@@ -191,6 +195,7 @@ impl NtTuiState {
             show_help: false,
             picker: None,
             pool_models: Vec::new(),
+            model_entries: Vec::new(),
             collected: Vec::new(),
             held: Vec::new(),
             turn_running: false,
@@ -208,6 +213,12 @@ impl NtTuiState {
     /// 注入池模型（选择器/`/pool` 数据源；App 层调用）。
     pub fn with_pool_models(mut self, models: Vec<String>) -> Self {
         self.pool_models = models;
+        self
+    }
+
+    /// E10：注入条目（provider/effort 元数据）；空 ⇒ 退化单列。
+    pub fn with_model_entries(mut self, entries: Vec<nt_neocode_rules::NtModelEntry>) -> Self {
+        self.model_entries = entries;
         self
     }
 
@@ -1704,6 +1715,27 @@ mod tests {
         let back = NtTuiState::load_checkpoint(&p).expect("old keys load");
         assert_eq!(back.goal, "G");
         assert!(back.held.is_empty() && back.keymap_line.is_empty() && !back.turn_running);
+        assert!(back.model_entries.is_empty(), "旧文件无 entries 键 => 默认空 (serde default)");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn checkpoint_roundtrip_model_entries() {
+        // * E10 接线证明：entries 进出检查点逐字一致；删字段即红。
+        use nt_neocode_rules::NtModelEntry;
+        let mut s = state();
+        s.model_entries = vec![
+            NtModelEntry {
+                id: "mimo-free".to_string(),
+                provider: "mimo".to_string(),
+                efforts: vec!["low".to_string(), "high".to_string()],
+            },
+            NtModelEntry::from_id("spark-free".to_string()),
+        ];
+        let p = ckpt_path("entries");
+        s.save_checkpoint(&p).expect("save");
+        let back = NtTuiState::load_checkpoint(&p).expect("load");
+        assert_eq!(back.model_entries, s.model_entries);
         let _ = std::fs::remove_file(&p);
     }
 

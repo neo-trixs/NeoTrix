@@ -18,6 +18,27 @@
 //!
 //! 纯数据＋纯函数：无 `unsafe`、无 I/O、无 `unwrap/expect/panic`（生产段）。
 
+/// 模型条目（E10 provider 抽象的最小形态）：id 为旧 `model_ids` 串原样（扁平契约冻结）；
+/// provider 显式填（**不从 id 前缀猜**——`cli-free×2` 含后缀，前缀切会错）；
+/// efforts 空 ⇒ 该后端无 effort 档。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NtModelEntry {
+    pub id: String,
+    pub provider: String,
+    pub efforts: Vec<String>,
+}
+
+impl NtModelEntry {
+    /// 无元数据回退：provider="local"，efforts=[]（老调用方行为零变）。
+    pub fn from_id(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            provider: "local".to_string(),
+            efforts: Vec::new(),
+        }
+    }
+}
+
 /// 模型选择器状态。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelPicker {
@@ -110,6 +131,20 @@ impl ModelPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entry_from_id_defaults_local_no_guess() {
+        // ★ E10 纪律：from_id 只给 local 兜底，绝不从前缀猜 provider
+        //（"cli-free×2" 含 ×2 后缀，前缀切会错——正例即钉死）。
+        let e = NtModelEntry::from_id("cli-free×2");
+        assert_eq!(e.provider, "local");
+        assert!(e.efforts.is_empty());
+        assert_eq!(e.id, "cli-free×2");
+        // serde roundtrip（检查点消费前证明）。
+        let json = serde_json::to_string(&e).expect("ser");
+        let back: NtModelEntry = serde_json::from_str(&json).expect("de");
+        assert_eq!(back, e);
+    }
 
     fn picker() -> ModelPicker {
         ModelPicker::new(

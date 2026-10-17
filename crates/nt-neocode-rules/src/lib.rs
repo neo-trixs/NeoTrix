@@ -134,7 +134,7 @@ pub use nt_neocode_undo::{UndoStack, UNDO_CAP};
 pub use nt_neocode_focus::FocusRing;
 pub use nt_neocode_keymap::{is_fixed, is_valid_combo, keymap_help_line, normalize, Action, Keymap, RemapError, LEADER_TIMEOUT_MS};
 pub use nt_neocode_complete::{classify_query, fuzzy_score, rank, QueryKind};
-pub use nt_neocode_picker::{ModelPicker};
+pub use nt_neocode_picker::{ModelPicker, NtModelEntry};
 pub use nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
 pub use nt_neocode_sidepanel::{split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_COLS, SPLIT_MIN_COLS};
 

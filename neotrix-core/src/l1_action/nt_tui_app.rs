@@ -644,6 +644,7 @@ impl NtTuiApp {
         let mut state = NtTuiState::new("", &[], String::new(), 1, history);
         state.goal = goal;
         state.pool_models = models;
+        state = state.with_model_entries(pool.model_entries().to_vec());
         Self {
             state,
             pool,
@@ -1797,6 +1798,22 @@ mod tests {
         app.apply_pick("m1".to_string());
         assert_eq!(pool.pinned().as_deref(), Some("m1"));
         assert!(app.state.transcript.iter().any(|l| l.contains("m1")));
+    }
+
+    #[test]
+    fn test_app_state_carries_model_entries() {
+        // ★ E10 接线证明：NtTuiApp::new 把 pool 条目注入 state（删注入行即红）。
+        use nt_neocode_rules::NtModelEntry;
+        let entries = vec![NtModelEntry::from_id("m1")];
+        let pool = Arc::new(
+            NtFreePoolAsk::new(vec!["m1".to_string()]).with_entries(entries.clone()),
+        );
+        let app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        assert_eq!(app.state.model_entries, entries);
+        // 裸池 ⇒ 空（退化单列契约）。
+        let bare = Arc::new(NtFreePoolAsk::new(vec!["m2".to_string()]));
+        let app2 = NtTuiApp::new("g".to_string(), bare, vec![], vec![]);
+        assert!(app2.state.model_entries.is_empty());
     }
 
     #[test]

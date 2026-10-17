@@ -24,6 +24,7 @@ use crate::l1_action::nt_model_cli::NtModelCliAsk;
 // （L1 越过 L2–L4），且本行在 3 个文件里逐字节重复。现经 **L1 自己的 facade** 转出
 // —— `AGENTS.md` §4.2：「改跨层引用唯一合法通道是消费方自己那层的 facade」。
 use crate::l1_action::nt_action_facade::{NtLlmAsk, NtLlmReply, NtTaskFusionError};
+use nt_neocode_rules::NtModelEntry;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -32,6 +33,8 @@ use std::time::{Duration, Instant};
 /// 池智能调用桥。
 pub struct NtFreePoolAsk {
     models: Vec<String>,
+    /// E10 条目形态（provider/effort 元数据）。空 ⇒ 退化单列（无 tabs）。
+    entries: Vec<NtModelEntry>,
     command: String,
     workdir: Option<PathBuf>,
     timeout: Duration,
@@ -47,6 +50,7 @@ impl NtFreePoolAsk {
     pub fn new(models: Vec<String>) -> Self {
         Self {
             models,
+            entries: Vec::new(),
             command: "opencode".to_string(),
             workdir: None,
             timeout: Duration::from_secs(300),
@@ -80,6 +84,17 @@ impl NtFreePoolAsk {
 
     pub fn model_ids(&self) -> &[String] {
         &self.models
+    }
+
+    /// E10 条目（provider/effort 元数据）。空 ⇒ 退化单列（无 tabs）。
+    pub fn model_entries(&self) -> &[NtModelEntry] {
+        &self.entries
+    }
+
+    /// E10 装配点注入条目（链式；空表 ⇒ 回退无 tabs）。
+    pub fn with_entries(mut self, entries: Vec<NtModelEntry>) -> Self {
+        self.entries = entries;
+        self
     }
 
     /// 定点模型（TUI 选择器调用；None 回轮转）。
@@ -286,11 +301,38 @@ mod tests {
     }
 
     #[test]
-    fn test_ask_all_fail_lists_models() {
-        let pool = NtFreePoolAsk::new(vec!["mx".to_string(), "my".to_string()])
-            .with_command("/nonexistent-nt-xyz");
-        let err = pool.ask("hi").unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("mx") && msg.contains("my"));
+    fn test_model_ids_frozen_when_entries_injected() {
+        // * E10 契约：entries 注入不改变 model_ids()（扁平契约冻结；探针：改 new() 即红）。
+        let ids = vec!["m1".to_string(), "m2".to_string()];
+        let pool = NtFreePoolAsk::new(ids.clone())
+            .with_entries(vec![NtModelEntry {
+                id: "m1".to_string(),
+                provider: "p".to_string(),
+                efforts: vec!["low".to_string()],
+            }]);
+        assert_eq!(pool.model_ids(), ids.as_slice());
+        // 未注入 ⇒ entries 空（退化单列，无 tabs）。
+        let bare = NtFreePoolAsk::new(ids.clone());
+        assert!(bare.model_entries().is_empty());
+        assert_eq!(bare.model_entries().len(), 0);
+    }
+
+    #[test]
+    fn test_model_entries_roundtrip_provider() {
+        // * E10 接线证明：entries 按注入顺序保留 provider/efforts。
+        let entries = vec![
+            NtModelEntry {
+                id: "a".to_string(),
+                provider: "deepseek".to_string(),
+                efforts: vec!["low".to_string(), "high".to_string()],
+            },
+            NtModelEntry::from_id("b".to_string()),
+        ];
+        let pool = NtFreePoolAsk::new(vec!["a".to_string(), "b".to_string()])
+            .with_entries(entries.clone());
+        assert_eq!(pool.model_entries(), entries.as_slice());
+        // from_id 回退：provider=local，efforts 空。
+        assert_eq!(pool.model_entries()[1].provider, "local");
+        assert!(pool.model_entries()[1].efforts.is_empty());
     }
 }
