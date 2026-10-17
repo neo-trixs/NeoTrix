@@ -3509,12 +3509,116 @@ pub async fn trade_compare_inquiry(
             let mut json = purchase_inquiry_to_json(&inv);
             if let Some(obj) = json.as_object_mut() {
                 obj.insert("comparison".to_string(), serde_json::json!(comparison));
+                // P1-2：新供应商自动触发准入审批。若推荐供应商非 AVL 成员（ID 不以 "AVL_" 开头），需走准入审批。
+                let recommended_supplier_id = comparison.recommended_supplier_id.as_str();
+                let needs_onboarding = !recommended_supplier_id.starts_with("AVL_");
+                obj.insert(
+                    "needs_onboarding".to_string(),
+                    serde_json::json!(needs_onboarding),
+                );
+                obj.insert(
+                    "onboarding_reason".to_string(),
+                    serde_json::json!(if needs_onboarding {
+                        format!("新供应商 {} 需签核《供应商准入资格审批单》至总经理", recommended_supplier_id)
+                    } else {
+                        "供应商已在 AVL 清单中，可直接授单".to_string()
+                    }),
+                );
             }
             Json(json).into_response()
         }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/auto-award — 自动比价 + 授单（P1-2）。
+/// 比价通过后自动授单；若推荐供应商需准入审批，返回 needs_onboarding=true 供前端触发审批流。
+pub async fn trade_auto_award_inquiry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let purchase_request_id = body
+        .get("purchase_request_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if purchase_request_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "purchase_request_id required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    // 第一步：比价
+    let (inv, comparison) = match guard.compare_and_award(&id) {
+        Ok(result) => result,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("compare failed: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    if !comparison.meets_comparison_threshold {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "comparison threshold not met",
+                "reason": comparison.reason
+            })),
+        )
+            .into_response();
+    }
+    // 第二步：授单
+    match guard.award_inquiry(&id, &purchase_request_id) {
+        Ok(awarded_inv) => {
+            let mut json = purchase_inquiry_to_json(&awarded_inv);
+            if let Some(obj) = json.as_object_mut() {
+                obj.insert("comparison".to_string(), serde_json::json!(comparison));
+                let recommended_supplier_id = comparison.recommended_supplier_id.as_str();
+                let needs_onboarding = !recommended_supplier_id.starts_with("AVL_");
+                obj.insert(
+                    "needs_onboarding".to_string(),
+                    serde_json::json!(needs_onboarding),
+                );
+                if needs_onboarding {
+                    obj.insert(
+                        "onboarding_reason".to_string(),
+                        serde_json::json!(format!("新供应商 {} 已授单，但需签核《供应商准入资格审批单》至总经理", recommended_supplier_id)),
+                    );
+                }
+            }
+            Json(json).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": format!("award failed: {e}")})),
         )
             .into_response(),
     }

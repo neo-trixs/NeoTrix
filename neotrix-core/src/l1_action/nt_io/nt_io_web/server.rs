@@ -151,6 +151,9 @@ paths:
   /v1/trade/inquiries/{id}/award:
     post:
       summary: Award inquiry (Compared → Awarded, write PR ID)
+  /v1/trade/inquiries/{id}/auto-award:
+    post:
+      summary: Auto compare + award (P1-2), triggers supplier onboarding if new
   /v1/trade/inventory/replenishment:
     get:
       summary: Smart replenishment suggestions (P1-1)
@@ -402,6 +405,11 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/inquiries/{id}/award",
             post(api::trade_award_inquiry),
+        )
+        // P1-2 供应商比价自动化：自动比价 + 授单 + 新供应商自动触发准入审批。
+        .route(
+            "/v1/trade/inquiries/{id}/auto-award",
+            post(api::trade_auto_award_inquiry),
         )
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
@@ -724,6 +732,7 @@ mod tests {
             "/v1/trade/inquiries/{id}/quotes",
             "/v1/trade/inquiries/{id}/compare",
             "/v1/trade/inquiries/{id}/award",
+            "/v1/trade/inquiries/{id}/auto-award",
             "/v1/trade/inventory/replenishment",
             "/v1/trade/contracts/{id}/payments",
             "/v1/trade/payments/{id}/verify",
