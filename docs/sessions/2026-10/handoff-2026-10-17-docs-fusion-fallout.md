@@ -58,6 +58,8 @@
 
 ## 8. 经验教训（本会话吸收）
 
+> 完整教训已沉淀到 `docs/architecture/lessons/LESSONS-2026-10-17-plugins-migration-and-shared-branch.md`（L1–L5）。
+
 ### 8.1 `git commit --amend` 在共享分支上的危险（⭐ 最严重）
 **事故**：分支被 he 窗 forward 后，我误用 `git commit --amend --only <file>`，导致我的 1 行改动被卷进了他窗的提交 `f2437d3b1`。
 **根因**：`--amend` 基于**当前 HEAD**，而共享分支上 HEAD 随时可能被 he 窗 forward。amend 前未确认 HEAD 归属。
