@@ -88,6 +88,9 @@ pub struct CapabilitiesInfo {
     ///    本字段是「**哪些能力本体在晶体侧真有实现**」——
     ///    薄进程靠它决定要不要把 `capability_invoke` 摆上桌。
     pub dispatchable_now: Vec<String>,
+    /// 热插拔插件能力 id（服务端 `/capabilities` 的 `plugins_dispatchable`）。
+    /// 与 `dispatchable_now` 并进：模型看得见的能力 = 两者之并。
+    pub plugins_dispatchable: Vec<String>,
 }
 
 impl Default for CapabilitiesInfo {
@@ -97,6 +100,7 @@ impl Default for CapabilitiesInfo {
             tool_count: 0,
             model: String::new(),
             dispatchable_now: Vec::new(),
+            plugins_dispatchable: Vec::new(),
         }
     }
 }
@@ -136,6 +140,15 @@ pub fn parse_capabilities(value: &serde_json::Value) -> CapabilitiesInfo {
         tool_count,
         model,
         dispatchable_now,
+        plugins_dispatchable: value
+            .get("plugins_dispatchable")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 

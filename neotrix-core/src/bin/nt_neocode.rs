@@ -42,6 +42,7 @@ use std::collections::HashSet;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use uuid::Uuid;
 
 use anyhow::{anyhow, Context, Result};
 use clap::{Parser, Subcommand};
@@ -3389,5 +3390,39 @@ mod tests {
         assert!(tmux_present(Some(OsStr::new("/tmp/tmux-1"))));
         assert!(!tmux_present(Some(OsStr::new(""))), "空串不算证据");
         assert!(!tmux_present(None));
+    }
+
+    #[test]
+    fn test_migrate_existing_skip_idempotent() {
+        // 同一源文件重导入，第二次 existing 非空 ⇒ 跳过已存在（UUIDv5 审计）。
+        let ref1 = ForeignRef {
+            agent: AgentKind::Codex,
+            source_id: "session-abc".to_string(),
+            cwd: None,
+            title: None,
+        };
+        let ref2 = ForeignRef {
+            agent: AgentKind::Codex,
+            source_id: "session-def".to_string(),
+            cwd: None,
+            title: None,
+        };
+
+        // 第一次：existing 为空，两个都应导入
+        let plan1 = plan_batch(&[ref1.clone(), ref2.clone()], &HashSet::new());
+        assert_eq!(plan1.import_count(), 2);
+        assert_eq!(plan1.skipped, 0);
+
+        // 收集第一次的 target_id 到 existing 集合
+        let existing: std::collections::HashSet<Uuid> = plan1
+            .items
+            .iter()
+            .map(|r| target_conversation_id(r.agent, &r.source_id))
+            .collect();
+
+        // 第二次：existing 非空，两个都应跳过
+        let plan2 = plan_batch(&[ref1, ref2], &existing);
+        assert_eq!(plan2.import_count(), 0);
+        assert_eq!(plan2.skipped, 2);
     }
 }
