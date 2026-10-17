@@ -27,6 +27,7 @@ use neotrix::l1_action::nt_stdin_human::NtStdinHuman;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtInnerLoop, NtLlmAsk, NtLoopStatus, NtTaskLoopConfig,
 };
+use neotrix::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtRunUsage;
 use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::{
     MoltScan, NewbornGate, NewbornVerdict,
 };
@@ -579,6 +580,9 @@ fn main() {
         println!("预算：prompt 侧估计约 {est} tokens，Reasoning 调用 {cap_note}。");
     }
     println!("终态：{:?}（{} 轮）", outcome.status, outcome.rounds);
+    // ★ P0-3 用量账本：终态后由本层上报实测用量行（`neocode run` 是跨进程父层，
+    // 拿不到本轮真值 ⇒ 由拥有数据的本进程实喂；与晶体 Episode 审计行同字段同序）。
+    println!("{}", usage_line(&outcome.usage, args.max_rounds));
     if !outcome.report.fused.text.is_empty() {
         println!(
             "融合结论（置信 {:.2}）：{}",
@@ -593,6 +597,17 @@ fn main() {
         NtLoopStatus::BreakerTripped => 4,
         NtLoopStatus::Crashed => 5,
     });
+}
+
+/// 用量账本行（P0-3）：与 `nt_crystal_dialogue::record_outcome` 的 Episode 审计行
+/// **同字段同序**（单一格式，供账本按 `[usage:` grep 回看）。
+/// `max_rounds` 是预算帽（真值）；其余字段全部由轮循环实喂，不设占位零。
+fn usage_line(u: &NtRunUsage, max_rounds: usize) -> String {
+    format!(
+        "[usage: rounds={}/max={} prompts={} demands_shown={} replies={} approvals={} rejections={} tokens_in={} tokens_out={} duration_ms={}ms]",
+        u.rounds, max_rounds, u.prompts, u.demands_shown, u.replies,
+        u.approvals, u.rejections, u.tokens_in, u.tokens_out, u.duration_ms
+    )
 }
 
 /// F1 的命令行层测试（`cargo test -p neotrix --bin ntcode`）。
@@ -782,5 +797,22 @@ mod tests {
         assert_eq!(b.max_reasoning_calls, None, "0 必须回落到不限");
         let c = parse_ok(&["做点事"]);
         assert_eq!(c.max_reasoning_calls, None, "缺省不限，行为零变更");
+    }
+
+    /// A-1b：用量行实喂 —— 字段全部来自 NtRunUsage（非占位零），格式与晶体审计行同序。
+    /// 变异探针：把 `usage_line` 任一实参换成常量（如 tokens_in: 0）⇒ 本测试红。
+    #[test]
+    fn usage_line_carries_real_counts() {
+        let u = NtRunUsage {
+            rounds: 2, prompts: 5, demands_shown: 3, replies: 2,
+            approvals: 1, rejections: 1, tokens_in: 123, tokens_out: 45, duration_ms: 678,
+        };
+        let line = usage_line(&u, 4);
+        assert!(line.contains("rounds=2/max=4"), "{line}");
+        assert!(line.contains("tokens_in=123"), "{line}");
+        assert!(line.contains("tokens_out=45"), "{line}");
+        assert!(line.contains("duration_ms=678ms"), "{line}");
+        assert!(line.contains("approvals=1"), "{line}");
+        assert!(line.contains("rejections=1"), "{line}");
     }
 }

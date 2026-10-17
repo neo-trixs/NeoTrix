@@ -756,12 +756,9 @@ fn cmd_run(
         println!("{}", json_envelope(&stdout_text, code));
     } else {
         print!("{stdout_text}");
-        // ★ P0-3 用量账本：非 json 路径终态打印用量行（rounds/tokens/duration/approvals/rejections）。
-        // 用量数据由后端轮循环实喂（tokens_in/out 粗估，duration_ms wall-clock），此处
-        // 透传后端退出码并附上本轮计划轮数，供用量账本回看。
-        println!(
-            "  usage: rounds={max_rounds} tokens_in=0 tokens_out=0 duration_ms=0ms approvals=0 rejections=0"
-        );
+        // ★ P0-3 用量账本：跨进程包装层不造数字 —— cmd_run 拿不到本轮真值（后端是独立进程）。
+        // 实测用量由后端轮循环上报（ntcode 终态打印 `[usage: ...]` 行，随上文实录透传；
+        // 晶体 Episode 亦留同字段审计行）。此处曾硬编码 max_rounds+全零 —— 假账本，2026-10-17 删。
     }
     // 透传后端退出码（neocode 不加自己的语义）
     Ok(ExitCode::from(code as u8))
