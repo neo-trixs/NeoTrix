@@ -54,9 +54,12 @@ use crate::l1_action::nt_action_facade::{
 use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
+use nt_neocode_rules::nt_neocode_esc::DOUBLE_ESC_MS;
+use nt_neocode_rules::nt_neocode_gate::preview_rewind;
 use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
 use nt_neocode_rules::nt_neocode_replay::fold_long_line;
 use nt_neocode_rules::nt_neocode_truncate::truncate_middle;
+use nt_neocode_rules::nt_neocode_undo::UndoStack;
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -616,6 +619,16 @@ pub struct NtTuiApp {
     /// doom 检测器（W3-B3：同工具＋完全相同输入连 3 次即触发；纯观测，禁自带阻断）。
     #[allow(dead_code)]
     doom: nt_neocode_rules::DoomWatch,
+    /// T2 回合镜像（瞬态；DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-3）：已呈递
+    /// 用户消息（raw `collected` 行，`ok/no` 前缀原文可无损重发）＋各回合首条
+    /// 消息下标（`UiEvent::Demands` 窗＝轮边界）。回合真身仍归 drive——T3 §T3-8，
+    /// 此处只镜像不篡；不进 checkpoint（恢复即重建为空）。
+    messages: Vec<String>,
+    turn_starts: Vec<usize>,
+    /// 呈递批次栈（撤一步＝`undo()`；cap `UNDO_CAP`）。
+    undo: UndoStack<Vec<String>>,
+    /// 双击 Esc 时钟（monotonic ms；None＝从未按过）。
+    last_esc_ms: Option<u64>,
     // shortcut: 证据门输入重组器字段曾构造未喂（死字段）⇒ 2026-10-17 删除。
     // 回访点：B11 DESIGN §B1 触发器（首个 TUI 内查询发送点：Kitty query／键盘
     // 协议 query）出现时，按 `nt_neocode_input::InputReassembler` 重新建缝
@@ -660,6 +673,10 @@ impl NtTuiApp {
             active_tasks: Vec::new(),
             meter: NtMeterState::new(),
             doom: nt_neocode_rules::DoomWatch::new(),
+            messages: Vec::new(),
+            turn_starts: Vec::new(),
+            undo: UndoStack::default(),
+            last_esc_ms: None,
             quit: false,
             repaint: NtRepaintScheduler::new(),
         }
@@ -756,6 +773,9 @@ impl NtTuiApp {
                 self.repaint
                     .request_repaint(NtRepaintCause::with_reason("demands"));
                 self.active_tasks.clear();
+                // T2 回合镜像：新窗＝新轮起点（drive 每轮呈一窗；只镜像不篡，
+                // DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-3）。
+                self.turn_starts.push(self.messages.len());
                 for line in window.lines() {
                     self.state.transcript.push(fold_long_line(line));
                 }
@@ -793,13 +813,56 @@ impl NtTuiApp {
     }
 
     /// 结束本轮输入：解析已收集行发回工作线程。
+    /// T2：非空呈递同时入回合镜像（raw 行保真——`ok/no` 前缀原文可无损重发；
+    /// 空回＝Stalled 语义不入镜像。DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-3）。
     fn finish_input(&mut self, rep_tx: &mpsc::Sender<Vec<NtHumanReply>>) -> bool {
-        let replies = NtStdinHuman::parse_lines(&self.state.collected);
-        self.state.collected.clear();
+        let raw = std::mem::take(&mut self.state.collected);
+        let replies = NtStdinHuman::parse_lines(&raw);
+        if !raw.is_empty() {
+            self.messages.extend(raw.clone());
+            self.undo.push(raw);
+        }
         self.state.cursor = 0;
         self.state.hist_idx = None;
         let _ = rep_tx.send(replies);
         false
+    }
+
+    /// T2 双击回退：撤销最近一次呈递（批次回填输入区）。
+    /// true＝已消费（含提示行）；false＝无声落回原臂（未呈递过）。
+    /// 探针靶：摘 `app_key` 内本函数调用块 ⇒ `test_double_esc_rewinds_last_send` 红。
+    fn try_rewind(&mut self) -> bool {
+        if self.messages.is_empty() {
+            return false;
+        }
+        let idx = self.messages.len() - 1;
+        let Some(p) = preview_rewind(idx, &self.turn_starts) else {
+            // CC 同款硬限制：不能回退到首条消息之前（首轮不可撤）。
+            self.state
+                .transcript
+                .push("⋯ 已到最早一轮，不能继续回退（不能回退到首条消息之前）".to_string());
+            return true;
+        };
+        let Some(batch) = self.undo.undo() else {
+            // 镜像超上限（UNDO_CAP）后仍推进边界，但文本不可回填——如实报。
+            self.state
+                .transcript
+                .push("⋯ 回退记录超上限，消息文本未回填".to_string());
+            return true;
+        };
+        let keep = self.messages.len().saturating_sub(batch.len());
+        self.messages.truncate(keep);
+        self.turn_starts.retain(|&s| s < self.messages.len());
+        self.state.input = batch.join("\n");
+        self.state.cursor = self.state.input.chars().count();
+        self.state.hist_idx = None;
+        self.state.transcript.push(format!(
+            "⋯ 已回退：重放 {} 条历史、丢弃 {} 回合（{} 条消息已回填输入区）",
+            p.replayed,
+            p.dropped_turns,
+            batch.len()
+        ));
+        true
     }
 
     fn apply_pick(&mut self, model: String) {
@@ -895,6 +958,8 @@ fn app_main_loop(
     rep_tx: mpsc::Sender<Vec<NtHumanReply>>,
     cancel: &Arc<AtomicBool>,
 ) {
+    // T2：双击时钟基准（monotonic，跨 loop 单调）。
+    let t0 = Instant::now();
     loop {
         // 0. 重绘轮转：上一轮 causes → prev，本轮按 outstanding 重算 delay。
         app.repaint.begin_pass();
@@ -921,7 +986,8 @@ fn app_main_loop(
             input_event = true;
             match event::read() {
                 Ok(Event::Key(k)) => {
-                    if app_key(app, &rep_tx, cancel, k.code, k.modifiers) {
+                    let now_ms = t0.elapsed().as_millis() as u64;
+                    if app_key(app, &rep_tx, cancel, k.code, k.modifiers, now_ms) {
                         cancel.store(true, Ordering::SeqCst);
                         return;
                     }
@@ -941,18 +1007,33 @@ fn app_main_loop(
 }
 
 /// 单按键分发（返回 true = 要求退出进程循环）。
-/// 顺序：工作相中断 > 选择器/斜杠 > 通用状态机。
+/// 顺序：双击回退（仅双击消费）> 工作相中断 > 选择器/斜杠 > 通用状态机。
 fn app_key(
     app: &mut NtTuiApp,
     rep_tx: &mpsc::Sender<Vec<NtHumanReply>>,
     cancel: &Arc<AtomicBool>,
     code: KeyCode,
     mods: KeyModifiers,
+    now_ms: u64,
 ) -> bool {
     // Ctrl+Q 退出（Claude 无此键，取 tmux/通用习惯；文档声明）
     if code == KeyCode::Char('q') && mods.contains(KeyModifiers::CONTROL) {
         app.quit = true;
         return true;
+    }
+    // T2 双击 Esc＝回退（DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-2）：
+    // 仅「双击 ∧ 输入为空 ∧ 可回退」时消费；否则逐字节落回原臂（单击零变更＝
+    // 不互吞）。第一击须为非终态臂（清稿/关选择器/取消）才可达；空输入直接
+    // 双击结构性不可达（首击＝既有 Finish 终态）——矩阵与改判条件见设计。
+    // 探针靶：摘本块 ⇒ test_double_esc_rewinds_last_send 红。
+    if code == KeyCode::Esc {
+        let dbl = app
+            .last_esc_ms
+            .is_some_and(|prev| now_ms.saturating_sub(prev) < DOUBLE_ESC_MS);
+        app.last_esc_ms = Some(now_ms);
+        if dbl && app.state.input.trim().is_empty() && app.try_rewind() {
+            return false;
+        }
     }
     // 工作相中断：无内需（等 drive 回包）时的 Esc/空回 = 取消当前问答，
     // 不是结束整轮（结束整轮走 Stalled 语义，留给 Input 相）。
@@ -2014,7 +2095,7 @@ mod tests {
         app.state.cursor = 8;
         let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let cancel = Arc::new(AtomicBool::new(false));
-        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
         assert!(!quit);
         assert!(
             !app.state.transcript.iter().any(|l| l.contains("未知命令")),
@@ -2030,7 +2111,7 @@ mod tests {
             kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
             text: "复核".to_string(),
         }];
-        let quit2 = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        let quit2 = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
         assert!(!quit2);
         rep_rx
             .recv_timeout(Duration::from_secs(2))
@@ -2045,9 +2126,123 @@ mod tests {
         app.state.input = "/nope".to_string();
         let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
         let cancel = Arc::new(AtomicBool::new(false));
-        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty());
+        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
         assert!(!quit);
         assert!(app.state.transcript.iter().any(|l| l.contains("未知命令")));
+    }
+
+    fn demand1(id: &str) -> NtDemand {
+        NtDemand {
+            id: id.to_string(),
+            kind: crate::l1_action::nt_action_facade::NtDemandKind::ReviewFusion,
+            text: "复核".to_string(),
+        }
+    }
+
+    /// T2 用例公共：一窗一呈递（Demands 开轮 → 键入 → Enter 收集 → 空回提交）。
+    fn submit_line(
+        app: &mut NtTuiApp,
+        rep_tx: &mpsc::Sender<Vec<NtHumanReply>>,
+        cancel: &Arc<AtomicBool>,
+        window: &str,
+        line: &str,
+        t: u64,
+    ) {
+        app.on_event(UiEvent::Demands {
+            window: window.to_string(),
+            demands: vec![demand1(window)],
+        });
+        app.state.input = line.to_string();
+        app.state.cursor = line.chars().count();
+        app_key(app, rep_tx, cancel, KeyCode::Enter, KeyModifiers::empty(), t);
+        app_key(app, rep_tx, cancel, KeyCode::Enter, KeyModifiers::empty(), t + 1);
+    }
+
+    #[test]
+    fn test_double_esc_rewinds_last_send() {
+        // ★ T2 接线证明（探针靶）：摘 app_key 双击臂 ⇒ 本测红。
+        // 真实流形态：两轮各呈递一窗 → 起稿 → 首击清稿（非终态）→
+        // 快速第二击 ⇒ 回退第二批次（回填输入区、实录出回退行）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        submit_line(&mut app, &rep_tx, &cancel, "w1", "第一条", 0);
+        submit_line(&mut app, &rep_tx, &cancel, "w2", "第二条", 2);
+        assert_eq!(app.messages, vec!["第一条".to_string(), "第二条".to_string()]);
+        assert_eq!(app.turn_starts, vec![0, 1]);
+        assert_eq!(app.undo.len(), 2);
+        app.state.input = "草稿".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 10);
+        assert_eq!(app.state.input, "", "首击＝清稿（既有非终态臂）");
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 100);
+        assert_eq!(app.state.input, "第二条", "批次应回填输入区");
+        assert_eq!(app.messages, vec!["第一条".to_string()]);
+        assert_eq!(app.turn_starts, vec![0]);
+        assert_eq!(app.undo.len(), 1);
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("已回退")),
+            "实录应有回退行，实得 {:?}",
+            app.state.transcript
+        );
+    }
+
+    #[test]
+    fn test_double_esc_at_boundary_refuses() {
+        // 撤到边界：首轮不可回退（CC 硬限制）——拒绝提示且镜像/输入不动。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        submit_line(&mut app, &rep_tx, &cancel, "w1", "唯一一条", 0);
+        app.state.input = "草稿".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 10);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 100);
+        assert_eq!(app.state.input, "", "边界拒绝不得回填");
+        assert_eq!(app.messages, vec!["唯一一条".to_string()], "镜像不得被裁");
+        assert_eq!(app.undo.len(), 1, "栈不得弹出");
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("不能继续回退")),
+            "应有边界拒绝提示，实得 {:?}",
+            app.state.transcript
+        );
+    }
+
+    #[test]
+    fn test_esc_single_press_arms_unchanged() {
+        // 不互吞：单击臂全数原样。① 窗口外第二击≠回退；② 有窗空输入单击＝
+        // Finish 空回（既有终态语义原样）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        submit_line(&mut app, &rep_tx, &cancel, "w1", "m1", 0);
+        app.state.input = "草稿".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 10);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 510);
+        assert!(
+            !app.state.transcript.iter().any(|l| l.contains("已回退")),
+            "窗口外不得触发回退，实得 {:?}",
+            app.state.transcript
+        );
+        assert_eq!(app.messages, vec!["m1".to_string()], "窗口外镜像不动");
+        // ② 另起一例：有窗 + 空输入单击 = Finish（空回发出）
+        let mut app2 = NtTuiApp::new(
+            "g".to_string(),
+            Arc::new(NtFreePoolAsk::new(vec![])),
+            vec![],
+            vec![],
+        );
+        let (rep_tx2, rep_rx2) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel2 = Arc::new(AtomicBool::new(false));
+        app2.on_event(UiEvent::Demands {
+            window: "w1".to_string(),
+            demands: vec![demand1("w1")],
+        });
+        let quit = app_key(&mut app2, &rep_tx2, &cancel2, KeyCode::Esc, KeyModifiers::empty(), 0);
+        assert!(!quit);
+        let empty = rep_rx2.try_recv().expect("空回应发出（Finish 语义原样）");
+        assert!(empty.is_empty(), "空回应为空 Vec，实得 {:?}", empty);
     }
 
     fn ckpt_dir(tag: &str) -> std::path::PathBuf {
