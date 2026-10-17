@@ -3,7 +3,7 @@
 //! 会话卡片（广告项目/工作空间/最近话题）+ 持久邮箱 + 重试去重 + 有限预算
 //! （消息丢失/双处理/唤醒循环有界）。
 //! 消费面：`list_sessions` / `read_session` / `send_session` / `reply_session`
-//! 语义落在 `SessionMailbox`（`read_for` / `send` / `reply`）与 `SessionCard`。
+//! 语义落在 `SessionMailbox`（`read_for` / `drain_for` / `send` / `reply`）与 `SessionCard`。
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -94,6 +94,23 @@ impl SessionMailbox {
             .collect()
     }
 
+    /// 取走指定会话的待处理消息（消费语义：移出邮箱并标记已处理，防重复注入）。
+    /// 3c 接线：`AgentLoop::begin_turn` 在每 turn 进入前用它 drain 本会话消息。
+    pub fn drain_for(&mut self, session_id: &str) -> Vec<SessionMessage> {
+        let mut taken = Vec::new();
+        let mut kept = Vec::new();
+        for m in self.messages.drain(..) {
+            if m.to == session_id && !self.dedup.get(&m.id).copied().unwrap_or(false) {
+                self.dedup.insert(m.id.clone(), true);
+                taken.push(m);
+            } else {
+                kept.push(m);
+            }
+        }
+        self.messages = kept;
+        taken
+    }
+
     /// 标记已处理（去重）
     pub fn mark_processed(&mut self, msg_id: &str) {
         self.dedup.insert(msg_id.to_string(), true);
@@ -168,6 +185,18 @@ mod tests {
         mb.send(test_msg("c", "d")).unwrap();
         assert_eq!(mb.read_for("b").len(), 1);
         assert_eq!(mb.read_for("x").len(), 0);
+    }
+
+    #[test]
+    fn drain_for_consumes_and_dedups() {
+        let mut mb = SessionMailbox::new();
+        mb.send(test_msg("a", "b")).unwrap();
+        mb.send(test_msg("c", "d")).unwrap();
+        let taken = mb.drain_for("b");
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].from, "a");
+        assert_eq!(mb.message_count(), 1, "消息应被移出邮箱");
+        assert!(mb.drain_for("b").is_empty(), "重复 drain 不应再取到");
     }
 
     #[test]

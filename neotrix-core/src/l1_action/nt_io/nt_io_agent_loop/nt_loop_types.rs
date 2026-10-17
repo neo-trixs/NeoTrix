@@ -6,9 +6,11 @@
 
 use std::sync::Arc;
 
+use crate::l1_action::nt_io::nt_ephemeral_workspace::EphemeralWorkspace;
 use crate::l1_action::nt_io::nt_io_multimodal_transform::MultimodalTransform;
 use crate::l1_action::nt_io::nt_io_output_style::{GovernanceReport, OutputStyleId, OutputStyleRegistry};
 use crate::l1_action::nt_io::nt_io_provider::types::{LlmProvider, Message, Usage};
+use crate::l1_action::nt_io::nt_session_bridge::SessionMailbox;
 use crate::l0_substrate::nt_core_traits::{NativeTool, PropagationGuardLike, SecretScanner};
 
 /// P1-B2 双相 compaction 阈值: 超过预算 90% 触发 LLM 摘要压缩 (OpenCode 40K 双相模式, E10)。
@@ -76,4 +78,14 @@ pub struct AgentLoop {
     /// ⇒ `execute_tools` 的 tick 只推进**本会话**窗口，
     /// 不再与其他会话互相 reset。
     pub(crate) canary_session: String,
+    /// 本 turn 的临时工作区（3b 接线，layerfs 语义）：
+    /// turn 进入创建（fork 自 `main`）→ 文件类工具成功时记 mutations →
+    /// 收束按成败 commit（immutable）/discard（不持久化）。
+    pub(crate) workspace: Option<EphemeralWorkspace>,
+    /// 最近一次 turn 收束后的工作区（观测杠杆：`is_committed` / `mutation_count`）。
+    pub(crate) last_workspace: Option<EphemeralWorkspace>,
+    /// turn 序号（单调递增；工作区 id / commit label 用）。
+    pub(crate) turn_seq: u64,
+    /// 跨会话邮箱（3c 接线）：`Some` 时 turn 进入先取走发给本会话的消息注入对话。
+    pub(crate) session_mailbox: Option<SessionMailbox>,
 }

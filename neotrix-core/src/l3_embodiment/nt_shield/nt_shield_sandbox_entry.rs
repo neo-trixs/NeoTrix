@@ -1,5 +1,9 @@
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use crate::l0_substrate::nt_platform::{
+    current_platform, ExitStatus as PlatformExitStatus, FsAccess, Pid, Platform, PlatformError,
+    Signal, SandboxConfig as PlatformSandboxConfig,
+};
 use crate::l3_embodiment::l1_facade::{L1Error, L1Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,10 +60,65 @@ impl Sandbox {
         }
     }
 
+    /// 3d 接线（PLAN-CROSS-NODE-EVOLUTION §3d）：经 `Platform` 隔离执行。
+    ///
+    /// `platform` 注入只为测试与未来替换；生产传 `current_platform()`。
+    /// - 桩平台（本阶段各平台全为桩）`fork` 返回 `NotSupported` ⇒ `None` ⇒ 调用方
+    ///   回退 `exec_local`；真实实现（Linux clone3+seccomp / macOS seatbelt）落地后
+    ///   **不改消费方**即自动走隔离。
+    /// - `Some(Err(e))`：平台明确拒绝（PermissionDenied / ResourceExhausted 等）
+    ///   **不回退**裸执行 —— 隔离失效比执行失败更糟。
+    /// - 已知限制：`Platform` 面（fork/exec/signal/wait）未定义管道，隔离路径
+    ///   stdout/stderr 为空、仅退出码如实传递；输出捕获待真实实现落地时一并扩展。
+    pub fn exec_via_platform(
+        platform: &dyn Platform,
+        cmd: &str,
+    ) -> Option<Result<_SandboxResult, PlatformError>> {
+        let (program, args) = Self::split_command(cmd);
+        if program.is_empty() {
+            return Some(Ok(_SandboxResult {
+                stdout: String::new(),
+                stderr: "empty command".into(),
+                exit_code: -1,
+            }));
+        }
+        let config = PlatformSandboxConfig {
+            network: false,
+            filesystem: FsAccess::Workspace,
+            process_limit: 16,
+            memory_limit_mb: 512,
+        };
+        let pid = match platform.fork(&config) {
+            Ok(pid) => pid,
+            Err(PlatformError::NotSupported) => return None, // 桩平台 ⇒ 回退
+            Err(e) => return Some(Err(e)),
+        };
+        if let Err(e) = platform.exec(pid, program, &args) {
+            // 已 fork 的进程不悬挂：尽力 kill（失败即弃）。
+            let _ = platform.signal(pid, Signal::Sigkill);
+            return Some(Err(e));
+        }
+        Some(platform.wait(pid).map(|st: PlatformExitStatus| _SandboxResult {
+            stdout: String::new(),
+            stderr: String::new(),
+            exit_code: if st.signaled { -1 } else { st.code },
+        }))
+    }
+
     /// Execute a command in the sandbox without shell injection
     pub fn execute(&self, cmd: &str) -> _SandboxResult {
         match self.mode {
-            SandboxMode::Local => self.exec_local(cmd),
+            // 3d 接线：Local 模式优先经 Platform 隔离执行；桩平台 NotSupported ⇒ 回退
+            // `exec_local`（行为与接线前一致，见 `exec_via_platform`）。
+            SandboxMode::Local => match Self::exec_via_platform(current_platform(), cmd) {
+                Some(Ok(r)) => r,
+                Some(Err(e)) => _SandboxResult {
+                    stdout: String::new(),
+                    stderr: format!("platform isolation: {:?}", e),
+                    exit_code: -1,
+                },
+                None => self.exec_local(cmd),
+            },
             SandboxMode::Docker => self.exec_docker(cmd),
             SandboxMode::Wasm => self.exec_wasm(cmd),
             SandboxMode::Remote => _SandboxResult {
@@ -429,5 +488,82 @@ mod tests {
         let result = s.execute("echo sandbox_test");
         assert_eq!(result.exit_code, 0);
         assert!(result.stdout.trim().contains("sandbox_test"));
+    }
+
+    // ── 3d 接线：Platform 隔离执行接缝（可注入，死/活两态都判） ──
+
+    /// 与生产桩同态：全部 NotSupported。
+    struct StubPlatform;
+    impl Platform for StubPlatform {
+        fn fork(&self, _config: &PlatformSandboxConfig) -> Result<Pid, PlatformError> {
+            Err(PlatformError::NotSupported)
+        }
+        fn exec(&self, _pid: Pid, _path: &str, _args: &[&str]) -> Result<(), PlatformError> {
+            Err(PlatformError::NotSupported)
+        }
+        fn signal(&self, _pid: Pid, _sig: Signal) -> Result<(), PlatformError> {
+            Err(PlatformError::NotSupported)
+        }
+        fn wait(&self, _pid: Pid) -> Result<PlatformExitStatus, PlatformError> {
+            Err(PlatformError::NotSupported)
+        }
+    }
+
+    /// 活态假实现：fork/exec/wait 全成功（证明隔离路径可达）。
+    struct FakePlatform;
+    impl Platform for FakePlatform {
+        fn fork(&self, _config: &PlatformSandboxConfig) -> Result<Pid, PlatformError> {
+            Ok(Pid(42))
+        }
+        fn exec(&self, _pid: Pid, _path: &str, _args: &[&str]) -> Result<(), PlatformError> {
+            Ok(())
+        }
+        fn signal(&self, _pid: Pid, _sig: Signal) -> Result<(), PlatformError> {
+            Ok(())
+        }
+        fn wait(&self, _pid: Pid) -> Result<PlatformExitStatus, PlatformError> {
+            Ok(PlatformExitStatus {
+                code: 7,
+                signaled: false,
+            })
+        }
+    }
+
+    #[test]
+    fn stub_platform_falls_back_to_local() {
+        // 死态：桩平台 ⇒ None ⇒ execute() 回退 exec_local（接线不改变行为）。
+        assert!(Sandbox::exec_via_platform(&StubPlatform, "echo hi").is_none());
+    }
+
+    #[test]
+    fn fake_platform_runs_isolated() {
+        // 活态：fork/exec/wait 成功 ⇒ Some(Ok)，退出码来自平台。
+        let r = Sandbox::exec_via_platform(&FakePlatform, "echo hi")
+            .expect("应命中隔离路径（Some）")
+            .expect("fake 平台应成功");
+        assert_eq!(r.exit_code, 7);
+    }
+
+    #[test]
+    fn denial_does_not_fall_back() {
+        // 明确拒绝 ⇒ Some(Err)，不回退裸执行（隔离失效比执行失败更糟）。
+        struct DenyPlatform;
+        impl Platform for DenyPlatform {
+            fn fork(&self, _config: &PlatformSandboxConfig) -> Result<Pid, PlatformError> {
+                Err(PlatformError::PermissionDenied)
+            }
+            fn exec(&self, _pid: Pid, _path: &str, _args: &[&str]) -> Result<(), PlatformError> {
+                Err(PlatformError::NotSupported)
+            }
+            fn signal(&self, _pid: Pid, _sig: Signal) -> Result<(), PlatformError> {
+                Err(PlatformError::NotSupported)
+            }
+            fn wait(&self, _pid: Pid) -> Result<PlatformExitStatus, PlatformError> {
+                Err(PlatformError::NotSupported)
+            }
+        }
+        let r = Sandbox::exec_via_platform(&DenyPlatform, "echo hi")
+            .expect("应返回 Some（不触发回退）");
+        assert_eq!(r.unwrap_err(), PlatformError::PermissionDenied);
     }
 }

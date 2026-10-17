@@ -4,3 +4,6 @@
 //! 单一事实源仍在 L1，此处仅 re-export 保持跨层引用集中可审计。
 
 pub use crate::l1_action::nt_act::nt_act_cleanup::shared::*;
+// 3b 接线（PLAN-CROSS-NODE-EVOLUTION §3b）：进化循环实验工作区。
+pub use crate::l1_action::nt_action_facade::LayerStack;
+pub use crate::l1_action::nt_io::nt_ephemeral_workspace::EphemeralWorkspace;

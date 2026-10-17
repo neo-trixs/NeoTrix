@@ -49,6 +49,30 @@ impl NativeTool for MockCalc {
     }
 }
 
+/// 3b 测试用：文件类工具（名字含 "write"，命中文件类判据 write/create/edit/patch/diff）。
+pub(super) struct MockWriter;
+
+impl NativeTool for MockWriter {
+    fn id(&self) -> &str {
+        "write_file"
+    }
+    fn description(&self) -> &str {
+        "Mock file writer"
+    }
+    fn input_schema(&self) -> Value {
+        serde_json::json!({"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}})
+    }
+    fn capability_tags(&self) -> Vec<&'static str> {
+        vec!["fs"]
+    }
+    fn execute(&self, _args: &Value) -> Result<ToolOutput, String> {
+        Ok(ToolOutput {
+            success: true,
+            content: "written".to_string(),
+        })
+    }
+}
+
 fn tool_def(id: &str) -> ToolDef {
     ToolDef {
         name: id.to_string(),
@@ -200,6 +224,82 @@ async fn test_tool_hook_fires_with_name_and_success() {
     let out = loop_.turn("compute").await.expect("turn ok");
     assert_eq!(out, "done");
     assert_eq!(seen.lock().unwrap().as_slice(), &[("calc".to_string(), true)]);
+}
+
+#[tokio::test]
+async fn test_turn_commits_ephemeral_workspace_with_file_mutations() {
+    // 3b 接线：成功的 turn ⇒ 工作区 commit；文件类工具成功 ⇒ 记 1 条变更。
+    let (llm, _seen) = backend_with(vec![
+        (
+            "".into(),
+            FinishReason::Tool,
+            vec![tool_call("write_file", "c1", r#"{"path":"src/a.rs","content":"x"}"#)],
+        ),
+        ("done".into(), FinishReason::Stop, vec![]),
+    ]);
+    let mut loop_ = AgentLoop::new(llm, "mock", "sys")
+        .with_tools(vec![Box::new(MockWriter)])
+        .with_max_tool_rounds(4);
+    let out = loop_.turn("write a file").await.expect("turn ok");
+    assert_eq!(out, "done");
+    let ws = loop_.last_workspace().expect("turn 收束后应有工作区");
+    assert!(ws.is_committed(), "成功 turn 应 commit 工作区");
+    assert_eq!(ws.mutation_count(), 1, "write_file 成功应记 1 条变更");
+}
+
+#[tokio::test]
+async fn test_turn_discards_ephemeral_workspace_on_error() {
+    // 3b 接线：turn 以 Err 结束（round 上限）⇒ 工作区 discard，不 commit。
+    let (llm, _seen) = backend_with(vec![(
+        "".into(),
+        FinishReason::Tool,
+        vec![tool_call("calc", "c1", r#"{"expr":"1+1"}"#)],
+    )]);
+    let calc = MockCalc {
+        calls: Arc::new(Mutex::new(Vec::new())),
+    };
+    let mut loop_ = AgentLoop::new(llm, "mock", "sys")
+        .with_tools(vec![Box::new(calc)])
+        .with_max_tool_rounds(1);
+    assert!(loop_.turn("loop forever").await.is_err());
+    let ws = loop_.last_workspace().expect("turn 收束后应有工作区");
+    assert!(!ws.is_committed(), "失败 turn 不应 commit 工作区");
+}
+
+#[tokio::test]
+async fn test_turn_drains_session_mailbox_into_conversation() {
+    // 3c 接线：发给本会话的消息在 turn 进入时 drain 并注入对话（一次性）。
+    use crate::l1_action::nt_io::nt_session_bridge::{
+        DeliveryMode, MessageBudget, SessionMailbox, SessionMessage,
+    };
+    let (llm, _seen) = backend_with(vec![("ok".into(), FinishReason::Stop, vec![])]);
+    let mut mailbox = SessionMailbox::new();
+    mailbox
+        .send(SessionMessage {
+            id: "m1".into(),
+            from: "session-a".into(),
+            to: neotrix_neobot::nt_capability_canary::DEFAULT_SESSION.to_owned(),
+            content: "hello from a".into(),
+            delivery_mode: DeliveryMode::Queue,
+            timestamp_ms: 0,
+            budget: MessageBudget::default(),
+        })
+        .expect("send ok");
+    let mut loop_ = AgentLoop::new(llm, "mock", "sys").with_session_mailbox(mailbox);
+    let out = loop_.turn("q").await.expect("turn ok");
+    assert_eq!(out, "ok");
+    // System + 注入消息 + User + Assistant
+    assert_eq!(loop_.history_len(), 4);
+    assert!(
+        loop_
+            .history()
+            .iter()
+            .any(|m| m.content.contains("[session-bridge]") && m.content.contains("hello from a")),
+        "跨会话消息应注入对话"
+    );
+    // 再跑一轮：消息已被消费，不应重复注入。
+    let _ = loop_.turn("q2").await.expect("turn ok");
+    assert_eq!(loop_.history_len(), 6);
 }
 
 #[tokio::test]

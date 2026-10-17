@@ -7,9 +7,11 @@
 use std::sync::Arc;
 
 use super::nt_loop_types::{AgentLoop, ToolInvocation};
+use crate::l1_action::nt_io::nt_ephemeral_workspace::EphemeralWorkspace;
 use crate::l1_action::nt_io::nt_io_multimodal_transform::MultimodalTransform;
 use crate::l1_action::nt_io::nt_io_output_style::{GovernanceReport, OutputStyleId};
 use crate::l1_action::nt_io::nt_io_provider::types::{LlmProvider, Message, Role, Usage};
+use crate::l1_action::nt_io::nt_session_bridge::SessionMailbox;
 use crate::l0_substrate::nt_core_traits::{NativeTool, PropagationGuardLike, SecretScanner};
 
 impl AgentLoop {
@@ -40,7 +42,29 @@ impl AgentLoop {
             secret_scanner: None,
             last_governance: None,
             canary_session: neotrix_neobot::nt_capability_canary::DEFAULT_SESSION.to_owned(),
+            workspace: None,
+            last_workspace: None,
+            turn_seq: 0,
+            session_mailbox: None,
         }
+    }
+
+    /// 装上跨会话邮箱（3c 接线，dscode session bridge 语义）：
+    /// turn 进入先取走发给本会话（`canary_session` 键）的消息注入对话。
+    pub fn with_session_mailbox(mut self, mailbox: SessionMailbox) -> Self {
+        self.session_mailbox = Some(mailbox);
+        self
+    }
+
+    /// 本循环邮箱的可变访问（发消息 / 观测；未接线时 `None`）。
+    pub fn session_mailbox_mut(&mut self) -> Option<&mut SessionMailbox> {
+        self.session_mailbox.as_mut()
+    }
+
+    /// 最近一次 turn 收束后的临时工作区（3b 观测杠杆：
+    /// `is_committed()` 判成败、`mutation_count()` 看文件类变更数）。
+    pub fn last_workspace(&self) -> Option<&EphemeralWorkspace> {
+        self.last_workspace.as_ref()
     }
 
     /// 会话窗口起点（金丝雀观察窗口归零），真会话路径专用。

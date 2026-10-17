@@ -346,6 +346,9 @@ impl AgentLoop {
                 }
                 Err(e) => format!("TOOL_ERROR: {}", e),
             };
+            // 3b: 文件类工具成功 ⇒ 记入本 turn 工作区（工作区生命周期见 nt_loop_core::begin_turn）。
+            let tool_ok = matches!(&result, Ok(ToolOutput { success: true, .. }));
+            self.record_workspace_mutation(&call.name, &args, tool_ok);
             // 完整输出进 tool_log 供审计, 回填历史经 trim_tool_output 截断。
             let history_content = self.trim_tool_output(&content);
             let invocation = ToolInvocation {
@@ -362,6 +365,34 @@ impl AgentLoop {
         }
         self.trim_history();
         Ok(())
+    }
+
+    /// 3b 接线：文件类工具（名字含 write/create/edit/patch/diff，判据与
+    /// [`Self::action_type_for_tool`] 同源）成功时，把目标路径记入本 turn 的
+    /// 临时工作区；未接线（`workspace: None`，如未走 `turn*` 包装）时为 no-op。
+    /// 路径取 args 的 `path`/`file_path`/`file`/`filename`，取不到以工具名兜底。
+    pub(crate) fn record_workspace_mutation(&mut self, tool_name: &str, args: &Value, ok: bool) {
+        if !ok {
+            return;
+        }
+        let n = tool_name.to_lowercase();
+        let is_file_op = n.contains("write")
+            || n.contains("create")
+            || n.contains("edit")
+            || n.contains("patch")
+            || n.contains("diff");
+        if !is_file_op {
+            return;
+        }
+        let Some(ws) = self.workspace.as_mut() else {
+            return;
+        };
+        let path = ["path", "file_path", "file", "filename"]
+            .iter()
+            .find_map(|k| args.get(*k).and_then(|v| v.as_str()))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| tool_name.to_string());
+        ws.record_mutation(&path, None, None);
     }
 
     pub(crate) fn call_tool(&self, name: &str, args: &Value) -> Result<ToolOutput, String> {

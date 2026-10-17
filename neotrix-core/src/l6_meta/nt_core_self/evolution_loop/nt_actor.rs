@@ -4,6 +4,7 @@
 //! `EvolutionNodeAdapter`（跨节点执行器），将 `Queued` 状态的建议分发执行，
 //! 并将 `ExecutionResult` 回写到建议池与反馈闭环。
 
+use crate::l6_meta::l1_facade::{EphemeralWorkspace, LayerStack};
 use crate::l6_meta::nt_core_self::nt_evolution_feedback::{
     apply_execution_result, ExecutionFeedback, FeedbackLoop,
 };
@@ -21,6 +22,9 @@ pub struct Actor {
     /// node_id -> 适配器
     adapters: HashMap<String, Arc<dyn EvolutionNodeAdapter>>,
     feedback: FeedbackLoop,
+    /// 最近一次建议执行的**实验工作区**（3b 接线，layerfs 语义；
+    /// `is_committed()` = 验证通过，`mutation_count()` = 预期变更数）。
+    last_experiment: Option<EphemeralWorkspace>,
 }
 
 impl Actor {
@@ -29,6 +33,7 @@ impl Actor {
             scheduler: EvolutionScheduler::new(),
             adapters: HashMap::new(),
             feedback: FeedbackLoop::new(),
+            last_experiment: None,
         }
     }
 
@@ -94,8 +99,18 @@ impl Actor {
                 continue;
             };
 
+            // 3b 接线：每次执行建实验工作区（fork 自 main），把该建议的
+            // `affected_files` 记为**预期变更**（scope 记录；真实 hash 待执行器
+            // 有真实文件面时补），按验证成败 commit / discard。
+            let mut experiment = Self::experiment_workspace(&proposal);
             let result = adapter.execute_proposal(&proposal);
             let ok = adapter.verify_result(&result);
+            if ok {
+                experiment.commit(&proposal_id);
+            } else {
+                experiment.discard();
+            }
+            self.last_experiment = Some(experiment);
             self.scheduler.mark_completed(&proposal_id, ok);
             pool.update_execution_result(&proposal_id, result.clone());
             self.feedback.record_execution(
@@ -127,6 +142,27 @@ impl Actor {
     /// 获取反馈引擎（供外部读取历史与信誉度）
     pub fn feedback(&self) -> &FeedbackLoop {
         &self.feedback
+    }
+
+    /// 最近一次执行的实验工作区（3b 观测杠杆；未执行过为 `None`；
+    /// 无匹配适配器而跳过的轮次不建实验）。返回最近一条。
+    pub fn last_experiment(&self) -> Option<&EphemeralWorkspace> {
+        self.last_experiment.as_ref()
+    }
+
+    /// 3b 接线（PLAN-CROSS-NODE-EVOLUTION §3b）：为一条建议的一次执行建实验工作区。
+    /// `affected_files` 记为该实验的预期变更（scope 记录，尚无真实 hash）；
+    /// 执行后由 [`Actor::act_round`] 按验证成败 commit / discard。
+    fn experiment_workspace(proposal: &UnifiedEvolutionProposal) -> EphemeralWorkspace {
+        let mut ws = EphemeralWorkspace::new(
+            &format!("exp-{}", proposal.id),
+            LayerStack::new("main"),
+            "main",
+        );
+        for f in &proposal.affected_files {
+            ws.record_mutation(f, None, None);
+        }
+        ws
     }
 }
 
@@ -234,5 +270,36 @@ mod tests {
         let actor = Actor::new();
         // max_concurrent 默认 5
         assert_eq!(actor.scheduler_stats().max_concurrent, 5);
+    }
+
+    #[test]
+    fn test_actor_experiment_workspace_commits_on_success() {
+        // 3b 接线：验证通过 ⇒ 实验工作区 commit，预期变更数 = affected_files 数。
+        let mut actor = Actor::new();
+        actor.register_adapter("neotrix-core".into(), Arc::new(CoreNodeAdapter::new()));
+        let mut pool = crate::l6_meta::nt_core_self::nt_unified_evolution::EvolutionProposalPool::new();
+        let mut p = make_queued_proposal("neotrix-core", 0.8);
+        p.affected_files = vec!["src/a.rs".into(), "src/b.rs".into()];
+        let id = p.id.clone();
+        actor.enqueue(p);
+        actor.act_round(&mut pool);
+        assert_eq!(pool.get(&id).unwrap().status, ProposalStatus::Completed);
+        let ws = actor.last_experiment().expect("执行后应有实验工作区");
+        assert!(ws.is_committed(), "验证通过 ⇒ 实验 commit");
+        assert_eq!(ws.mutation_count(), 2, "affected_files 应记为预期变更");
+    }
+
+    #[test]
+    fn test_actor_experiment_workspace_discards_on_failed_verification() {
+        // 3b 接线：验证失败 ⇒ 实验工作区 discard（不持久化）。
+        let mut actor = Actor::new();
+        actor.register_adapter("neotrix-neobot".into(), Arc::new(NeobotNodeAdapter::new()));
+        let mut pool = crate::l6_meta::nt_core_self::nt_unified_evolution::EvolutionProposalPool::new();
+        // BugFix 在 neobot 适配器上不可执行 ⇒ verify 失败。
+        let p = make_queued_proposal("neotrix-neobot", 0.9);
+        actor.enqueue(p);
+        actor.act_round(&mut pool);
+        let ws = actor.last_experiment().expect("执行后应有实验工作区");
+        assert!(!ws.is_committed(), "验证失败 ⇒ 实验不 commit");
     }
 }

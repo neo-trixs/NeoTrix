@@ -7,12 +7,52 @@ use serde_json::Value;
 
 use super::nt_loop_types::{AgentLoop, ToolInvocation};
 use crate::l0_substrate::nt_core_traits::ToolOutput;
+use crate::l1_action::nt_io::nt_ephemeral_workspace::EphemeralWorkspace;
 use crate::l1_action::nt_io::nt_io_provider::types::{FinishReason, LlmError, Message, Role, ToolCallInfo};
-use crate::l1_action::nt_action_facade::PendingAction;
+use crate::l1_action::nt_action_facade::{LayerStack, PendingAction};
 
 impl AgentLoop {
     /// 执行一轮对话：用户输入 → (可能的多次工具调用) → 最终回答。
+    ///
+    /// 3b/3c 接线（PLAN-CROSS-NODE-EVOLUTION §3b/§3c，2026-10-17）：
+    /// 进入前建每 turn 临时工作区 + 注入跨会话邮箱入站消息；
+    /// 结束时按成败 commit/discard 工作区。循环体见 [`turn_inner`]（行为零变更）。
     pub async fn turn(&mut self, user_input: &str) -> Result<String, LlmError> {
+        self.begin_turn();
+        let result = self.turn_inner(user_input).await;
+        self.finish_turn_workspace(result.is_ok());
+        result
+    }
+
+    /// turn 进入（3b/3c）：新临时工作区 + 邮箱入站消息注入（先于本轮用户输入）。
+    fn begin_turn(&mut self) {
+        self.turn_seq += 1;
+        let id = format!("turn-{}", self.turn_seq);
+        let stack = LayerStack::new("main");
+        self.workspace = Some(EphemeralWorkspace::new(&id, stack, "main"));
+        if let Some(mailbox) = self.session_mailbox.as_mut() {
+            let inbox = mailbox.drain_for(&self.canary_session);
+            for m in inbox {
+                let text = format!("[session-bridge] 来自会话 {} 的消息: {}", m.from, m.content);
+                self.messages.push(Message::new(Role::User, &text));
+            }
+        }
+    }
+
+    /// turn 收束（3b）：成功 ⇒ commit（immutable Commit），失败 ⇒ discard（不持久化）。
+    fn finish_turn_workspace(&mut self, ok: bool) {
+        let Some(mut ws) = self.workspace.take() else {
+            return;
+        };
+        if ok {
+            ws.commit(&format!("turn-{}", self.turn_seq));
+        } else {
+            ws.discard();
+        }
+        self.last_workspace = Some(ws);
+    }
+
+    async fn turn_inner(&mut self, user_input: &str) -> Result<String, LlmError> {
         let user_input = if let Some(stage) = &self.multimodal {
             // 多模态→文本降维 (pi-deepseek-vision 模式): 目标模型保持 text-only。
             // 意图感知 (agent-vision-toolkit 吸收): 把当前任务意图传给视觉层。
@@ -60,7 +100,25 @@ impl AgentLoop {
     /// 流式对话轮：与 [`turn`] 相同决策循环，但 LLM 响应经 `stream_complete`
     /// 逐 chunk 推送。`on_token` 返回 `false` 可取消当前生成；
     /// `on_tool` 在每次工具执行后回调（携带调用信息与结果）。
+    ///
+    /// 3b/3c 接线与 [`turn`] 同：每 turn 一个临时工作区 + 邮箱入站 drain。
     pub async fn turn_stream<F, G>(
+        &mut self,
+        user_input: &str,
+        on_token: F,
+        on_tool: G,
+    ) -> Result<String, LlmError>
+    where
+        F: FnMut(&str) -> bool + Send + Sync,
+        G: FnMut(&ToolCallInfo, &ToolOutput) + Send + Sync,
+    {
+        self.begin_turn();
+        let result = self.turn_stream_inner(user_input, on_token, on_tool).await;
+        self.finish_turn_workspace(result.is_ok());
+        result
+    }
+
+    async fn turn_stream_inner<F, G>(
         &mut self,
         user_input: &str,
         mut on_token: F,
@@ -148,6 +206,9 @@ impl AgentLoop {
                             }
                             Err(e) => format!("TOOL_ERROR: {}", e),
                         };
+                        // 3b: 文件类工具成功 ⇒ 记入本 turn 工作区。
+                        let tool_ok = matches!(&result, Ok(ToolOutput { success: true, .. }));
+                        self.record_workspace_mutation(&call.name, &args, tool_ok);
                         let invocation = ToolInvocation {
                             name: call.name.clone(),
                             arguments: call.arguments.clone(),
@@ -192,7 +253,29 @@ impl AgentLoop {
     ///
     /// 向后兼容：旧入口 [`turn_stream`] 保持原签名且**不**启用审批门槛（无 on_approval
     /// 时保持现状），本方法供需要审批交互的调用方（如 TUI）使用。
+    /// 3b/3c 接线与 [`turn`] 同：每 turn 一个临时工作区 + 邮箱入站 drain。
     pub async fn turn_stream_with_approval<F, G, H>(
+        &mut self,
+        user_input: &str,
+        on_token: F,
+        on_tool_start: G,
+        on_tool: H,
+        on_approval: Option<Box<dyn Fn(&PendingAction) -> bool + Send>>,
+    ) -> Result<String, LlmError>
+    where
+        F: FnMut(&str) -> bool + Send + Sync,
+        G: FnMut(&str, &str) -> bool + Send + Sync,
+        H: FnMut(&str, &str, &str, u64, bool) -> bool + Send + Sync,
+    {
+        self.begin_turn();
+        let result = self
+            .turn_stream_with_approval_inner(user_input, on_token, on_tool_start, on_tool, on_approval)
+            .await;
+        self.finish_turn_workspace(result.is_ok());
+        result
+    }
+
+    async fn turn_stream_with_approval_inner<F, G, H>(
         &mut self,
         user_input: &str,
         mut on_token: F,
@@ -317,6 +400,8 @@ impl AgentLoop {
                             cancelled = true;
                             break;
                         }
+                        // 3b: 文件类工具成功 ⇒ 记入本 turn 工作区。
+                        self.record_workspace_mutation(&name, &args, success);
                         let invocation = ToolInvocation {
                             name: name.clone(),
                             arguments: args_str.clone(),
