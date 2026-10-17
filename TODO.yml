@@ -4,12 +4,13 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: "2026-10-17"
-  total_items: 9
+  total_items: 10
   conflicts: 0
   context: "蜕皮制（DOCUMENTATION-MAP.md §四）运行中：首批 21 条于 2026-10-17 退场
     （069d6bba9）；同日 molt-ci-wiring 退场（2d4eff123）。同日另收 4 条实测缺陷
-    （plugin-manifest 壳 / truth-surface 10 条 / agent-config 3 份 / AGENTS.md 声称）。
-    当前 9 条中 8 条带可复现证据；molt-policy-batch2 为协议扩展点。"
+    （plugin-manifest 壳 / truth-surface 10 条 / agent-config 3 份 / AGENTS.md 声称）
+    + 清理回合 1 条（icons-spiral-stale-out）。当前 10 条中 9 条带可复现证据；
+    molt-policy-batch2 为协议扩展点。"
 items:
   - id: neobot-plugin-load
     title: "nt_acp.rs::run_turn_inner 反向链缺插件装载点（check_tool_entrypoints 判红）"
@@ -123,3 +124,15 @@ items:
     updated: "2026-10-17"
     session: null
     evidence: "DOCUMENTATION-MAP.md §四「第二批扩展点」"
+  - id: icons-spiral-stale-out
+    title: "neobot-spiral/README.md 声称可复现（python3 draw_spiral_icon.py），但脚本 OUT
+      指向不存在的根 skills/（实际应为 plugins/skills/）——重跑会新建非法根目录并写错位置"
+    priority: low
+    status: pending
+    created: "2026-10-17"
+    updated: "2026-10-17"
+    session: null
+    files:
+      - plugins/skills/assets/icons/neobot-spiral/draw_spiral_icon.py
+    evidence: "2026-10-17 清理回合实测：第 16 行 OUT=/Users/neo/Downloads/neotrix/skills/assets/icons/neobot-spiral
+      （根 skills/ 不存在）；第 183 行 os.makedirs(OUT, exist_ok=True) ⇒ 重跑会创建错误路径"

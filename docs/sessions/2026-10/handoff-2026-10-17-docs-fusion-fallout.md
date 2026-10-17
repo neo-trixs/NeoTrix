@@ -205,7 +205,7 @@
 
 - 10.2 四条（均已进 TODO.yml，附复现命令与顺序约束）。
 - ci.yml 引用 lint.yml 的 2 条 actions 未登记 external-inputs.json（他窗域 advisory）。
-- `desktop-ui/prototype/index.html.bak` 遗留备份（卫生门 WARN；非本窗文件不动）。
+- `desktop-ui/prototype/index.html.bak` 遗留备份（卫生门 WARN；非本窗文件不动）。**[→ §11 已处置：`cmp` 证 == HEAD，删除]**
 - `docs/plans/2026-10-17-trade-procurement-evolution-roadmap.md` 未跟踪（他窗在途）。
 
 ### 10.5 收工自查（模板 §8）
@@ -218,3 +218,32 @@
 - [x] `nt_handoff_attest.py stamp` 重留章 + `verify`（§10 追加后）
 - [x] worktree 零新增（本续篇全部只读命令 + /tmp 拷贝；未跑元门全量、未跑 cargo）
 - [x] 本续篇零 `.rs` 改动 ⇒ 无需重跑 `nt_lock_audit`（门记录纪律：只改非 .rs 可沿用）
+
+---
+
+## 11. 无效文件清理（被动回合「清理无效的文件，保持干净」）
+
+**方法**：全树垃圾模式扫描 → 逐项取证（跟踪态 / 忽略规则 / 引用 / 内容冗余性）→
+只删可证无效者。**全部对象 untracked/gitignored ⇒ 零 git 影响、跟踪区零扰动。**
+
+| 类 | 量 | 取证判据 | 处置 |
+|---|---|---|---|
+| `.DS_Store` | 17 | 全未跟踪 + `.gitignore:15`；「tracked 96/14 vs 磁盘 97/15」差值恰为其中 2 个（dragon/spiral 两目录） | `find -name .DS_Store` 逐行 `rm -v` |
+| `desktop-ui/prototype/index.html.bak` | 1 | `git show HEAD:desktop-ui/prototype/index.html \| cmp - <bak>` **通过** ⇒ 与 HEAD 逐字节相同（完全冗余，git 可随时恢复）+ `.gitignore:213 *.bak` | 删除；卫生门判据 4 WARN 随之消除（§10.4 首条已处置） |
+| `assets/icons/` 下 9 空目录（neobot / neotrix-core / neotrix / nt-act / nt-io / nt-memory / nt-mind / nt-shield / nt-world） | 9 | 0 文件达 4 天（mtime Oct 13 17:02）；`git log --all -- 路径` 空 ⇒ **历史从未跟踪**；全树无别处副本；spiral README 曾注「旧图标集删除是他窗 WIP」，但实测 0 文件、无档、porcelain 无待删态 ⇒ 删壳零内容损失 | `rmdir -v`（自带非空保护） |
+
+**有意保留（非垃圾）**：`.neotrix/tmp_fix_probes.py`（他窗在途，20:56 改）、
+`docs/plans/2026-10-17-trade-procurement-evolution-roadmap.md` 与 `nt_trade_inquiry.rs`
+（他窗在途）、`datasets/*/profile/**` 内空目录（浏览器 profile 运行态；全树其余空目录仅此一域）、
+`desktop-ui/target/**/*.bak`（构建缓存内部生成物，target 域不碰）。
+
+**顺带登记**：`neobot-spiral/README.md` 声称可复现（「复现：`python3 draw_spiral_icon.py`」），
+但脚本第 16 行 `OUT` 指向**不存在的根 `skills/`**、第 183 行 `os.makedirs(OUT, exist_ok=True)`
+⇒ 重跑会新建非法根目录并写错位置 ⇒ 已入 TODO.yml `icons-spiral-stale-out`（本窗不越域修他窗交付物）。
+
+**验证（改后实跑）**：`.DS_Store` 残留 `0`；`git clean -nd` 仅剩 3 个他窗在途文件；
+`nt-handoff-hygiene.sh` **PASS**（判据 4「无遗留备份文件」；263 份对齐）；`check-layout.sh --strict`
+rc=0（无管道复测——zsh `${PIPESTATUS[0]}` 空值坑二踩后改法，同 §10.3 测量注）；
+`git status` 中 desktop-ui 他窗 3 文件原样（WIP 零扰）。
+
+**边界**：本回合零 `.rs` 改动（无需重跑 `nt_lock_audit`）；worktree 零新增；他窗 WIP 零触碰。
