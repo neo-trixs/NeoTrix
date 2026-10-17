@@ -52,6 +52,8 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。
+
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
 
 ## 4. 后续任务 T1–T10
@@ -63,11 +65,21 @@
 - 现状：v2 全走 ratatui `Paragraph` 纯文本段落路径，零 md/卡片渲染；四纯部就绪。
 - ⚠️ 先读后裁：v2「合并绘制」是**重绘节流**，与 `replay::coalesce_chunks`（流式块合并）职责不同；接入前定点二者关系（消费或归并），⛔ 不留双实现。
 - 验收：渲染臂单测＋真机一格；探针摘接线变红。量级 Tier2。
+- ✅ **落地记（2026-10-17，提交 `552ab6832`）**——四部分档，非全接：
+  - **已接 3**：① `markdown`→`transcript_lines`/`md_line`（围栏态**从第 0 行全量推进**——只喂可见段会让代码行退化为散文，探针 `:1912` 实测；围栏线 dim、围栏内代码/行内码 meta；F7/F8 占位替换仍 P2，不谎画）；② `replay::fold_long_line`→**入档处**四处（`▶`/doom/窗口行/`[旁问]`；>1000 字符截断＋`… N chars folded`；全链只折一层防二次折叠）；③ `truncate::truncate_middle`→实录块标题（上游「标题过宽先缩中部」契约）。
+  - **记 defer**（接不进去的诚实理由）：`coalesce_chunks`＝v2 以 `push_str` **到达时**已合并、「逐 chunk 重放」路径不存在 ⇒ 无触发点（R-P79 反向）；`toolcard`＝种类属**数据源**（drive subtask 无 kind，按内容猜＝谎画）⇒ 待 T4 类型化事件；`render_segment`/permission 永不截断＝v2 无权限段承载位 ⇒ 随 T4 权限显示一并裁。
+  - 「合并绘制」勘定：v2 节流（重绘调度）与 `coalesce_chunks`（流式块合并）职责不同 ⇒ 不改、不并（防双实现）。
+  - 验证：主树因子窗 trade WIP 结构性不可编译 ⇒ 按「只信干净检出」在 `git worktree add --detach d33cac297`＋本文件副本上跑全量 `--lib`＝**14027/0**；探针 ×4 均在精确断言处红后逐字节还原（md5 `7ec510…`）。
+  - 残留（如实记）：真机一格未做（本窗无交互终端；渲染已由纯函数测试钉住，日常使用验收留后）；v1 回退路径样式未接（v1 实录渲染独立）。
 
 **T2 Rewind/撤销闭环**（`UndoStack`＋`esc` 阶梯＋`gate::preview_rewind`/`rewind_boundary`）
 - 对标：CC Esc-Esc 回退、OpenCode `/undo`。
 - 现状：v2 的 Esc 仅「取消/中断」；`UndoStack`/`rewind_boundary` 全零消费；v1 有 esc 阶梯与 steer 分类可参照。
 - 验收：撤一步／撤到边界／Esc 阶梯与既有取消语义不互吞；探针红。量级 Tier2。
+- 🔎 **侦察记（2026-10-17，未改码）**——两半前置分离：
+  - **对话级 rewind**：`rewind_boundary`/`preview_rewind` 需**消息索引＋回合起点**模型；`NtTuiState` 只有平铺 `transcript: Vec<String>`（显示行）＋`history`（已提交输入）＋`round_no`（计数）——**无消息/回合承载位**，硬接只能猜 ⇒ 与 **T3 会话宿主（turn 模型）同前置**：先裁「谁持回合」，再一并接 rewind 与自动压缩。
+  - **Esc 双击 arm**（`DOUBLE_ESC_MS`）：需调用方时钟；`apply_key` 无时钟（该臂在 v1 亦不可达，注释已声明），v2 主循环有时钟但**动作无模型可施** ⇒ 随模型一并接。
+  - **勘误（本表原文口径）**：`UndoStack` 非「全零消费」——已被 `nt_neocode_vim` 纯机消费、**v1** `/vim` 可达；**v2 不可达**（`rg vim nt_tui_app.rs` 零命中，v2 无 /vim 路由）。原表述按「neotrix-core 直连」口径成立，按「模块有无活消费」口径不成立（R-GRAN：断言粒度）。
 
 **T3 自动压缩执行器（U5）**——先 DESIGN 再码
 - 对标：CC auto-compact／Codex compaction。

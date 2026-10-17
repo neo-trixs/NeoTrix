@@ -174,3 +174,23 @@
 - 七维重评：D1 **4.5**／D2 **3.5**／D6 **3.5**／D7 **3.5**（各 +0.5），D3/D4/D5 持平；算术平均 3.29→3.57（口径声明在文档 §6，未追认审计头注 3.7 的未公开权重）。
 - 任务 **T1–T10** 全带「对标／积木／触达／验收／量级」；无新建模块。建议下一窗从 **T1（渲染四件套）或 T2（rewind 闭环）** 起步。
 - 本段仅文档改动（无 `.rs`）；lock audit 沿用 0（改动面已核）。
+
+### 追加段 5（2026-10-17 晚二 · T1 第一刀落地）
+
+- **代码**：`neotrix-core/src/l1_action/nt_tui_app.rs`（提交 `552ab6832`，仅此一文件，156+/16-）：
+  - `markdown`→`transcript_lines`/`md_line`：围栏态从第 0 行全量推进；围栏线 dim、围栏内代码/行内码 meta；F7/F8 占位替换仍 P2（不谎画）。
+  - `replay::fold_long_line`→**入档处**四处（`▶`/doom/窗口行/`[旁问]`）；全链只折一层。
+  - `truncate::truncate_middle`→实录块标题。新增测试 4（md 形状 ×2／fold／标题）。
+- **defer 记账**（理由进 benchmark 文档 T1 落地记）：`coalesce_chunks`（到达即并、无重放缝）、`toolcard`（drive 无 kind，待 T4）、`render_segment`（无权限段承载位）。
+- **T2 侦察定罪**（未改码）：rewind 两半均卡「消息/回合模型」＝T3 同前置；`undo` 经 vim 仅 v1 可达（v2 无 /vim 路由）——原「全零消费」已勘误（benchmark 文档 T2 侦察记）。
+- **探针**（×4，均在精确断言处红后逐字节还原，零停留）：fence 态 `:1912`（Style::new vs cyan）／fold `:1924`（chars folded 缺）／标题 `:1948`（宽超 40）／md 形状 `:1895`（围栏 dim 缺）。还原后 md5 `7ec5103974a6303543406e2b62e0c222` 与基线、验证树三方一致。
+- **验证**：主树因子窗 trade WIP（`nt_trade_store.rs` 引用其重构中的 production_logistics/finance_compliance，E0432/E0433×3）结构性不可编译 ⇒ 干净检出纪律：`git worktree add --detach d33cac297`＋本文件副本 → 全量 `--lib`＝**14027/0/41 ignored**（67.57s，exit 0）。验证树 `/…/T/nt-verify-ttui` 用后即收。
+- **工具异常留痕**（一次，未再复现）：首轮探针编辑报 replacement 成功但文件 md5 未变（写入 no-op）。流程已改「每次编辑后先 md5 核对再起编译」；其后三次探针正常。⛔ 若再现：编辑写入不可全信，必须逐次哈希核对。
+- **锁审计**：本段改 `.rs` ⇒ 提交后**重跑** `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
+- **归属**：`git log -S "fold_long_line(" -- <file>` 唯一指向 `552ab6832`；`show --stat` 仅本文件。
+- **收工自查（本段）**：
+  - [x] 探针零停留；还原后 md5 逐字节=基线
+  - [x] `--only` 取工作树内容：提交前 `git diff` 核该文件仅本窗改动（他窗 WIP 未扫入）
+  - [x] 文档/代码分提交（代码 `552ab6832`；文档为本段提交）
+  - [x] 未抬分：七维评分不动，重估交下一轮独立审计
+  - [ ] 验证树收工 prune（本段提交后立即执行）
