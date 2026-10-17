@@ -233,3 +233,11 @@
 - **新缺陷（转交，⛔ 非本窗修）**：`com.neotrix.absorb-loop`（launchd, 30min）长期 exit 1 —— `nt_crystal_absorb.py` `phase_archive` 裸连 `ARCH=/Volumes/NeoTrixBrain/…db?mode=ro`（卷未挂载即 `sqlite3.OperationalError: unable to open database file`；`absorb_loop.log` 累计 **2248** 条该错误，2026-10-17 23:15:56 仍在崩）；同文件 zim 阶段有 per-file try/except（fail-soft 先例），archive 阶段无保护；`nt_absorb_loop.py` 只设 `NT_ABSORB_STATE`/`NT_CAUSAL_JSON` 不设 `NT_ARCHIVE_DB` ⇒「scheduled loop 消费本地 staged 副本」的注释承诺未对 archive 兑现。两脚本**仅存于 `~/.neotrix/`（仓内无正本）**。修向：archive 阶段 fail-soft（跳过+标注）或 loop 补 stage 兜底。
 - **收工复查（23:44 快照，对 §9.5 终态的更新）**：worktree=**2**（他窗 `nt-verify-t5` 新增：`c201e196c`、3 处未提交在途、cargo 正活跃 ⇒ `clean` 依 R-DISK-4 让位、未执行；`nt-verify-t2` 为他窗恢复态、净树）；主树 **14 处未提交全系他窗**；本窗未提交 **0**；主树 target 6573M 只报告。
 - 印章：本节追加后已重 stamp（见 sidecar `.attest`）。
+
+### 9.7 第二轮吸收（收尾流程自身的增量经验）+ 收工终检
+
+- 第一轮（§9.6）吸收 7 条主体经验；本轮吸收收尾流程自身产生的 **3 条增量**：**E8** 收尾文案时间戳须 `date` 实测（自写「23:5x」实为 23:44；勘正走完「原处勘正→重章→提交」全程：`d5ba0c54d → 910708eee → 91c00f419`）· **E9** 收尾三载体对账（TODO.yml / session 工单 / 交接件——session 工单是唯一滞留源：8 条终态 3 done / 5 stale-open，逐条销账至 0 open）· **E10** 吸收捕获的缺陷同小时路由唯一任务源（E7 → TODO `absorb-loop-failsoft`，molt rc=0）。
+- 落盘：`session_id=sess_1792252372_6eff664f`（同 cycle）· **3/3 写入** · 2 条即时 promote · field v318→v319。
+- 反馈：3 条 route 登记（`收尾时间戳实测` / `工单滞留销账` / `缺陷路由 TODO`）；`route-verify` **114 条 0 幽灵**。
+- **收工终检（23:52 实测，取代 §9.6 的 23:44 快照）**：worktree=**0**（快照间 t2/t5 相继不在，⛔ 非本窗动作）；主树 **11 处未提交全系他窗**；本窗未提交 **0**；主树 target 6573M 只报告（待无构建时 `clean` 可回收）。
+- 印章：§9.7 追加后已重 stamp（见 sidecar）。
