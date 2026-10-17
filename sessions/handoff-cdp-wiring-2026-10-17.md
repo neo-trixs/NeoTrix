@@ -53,14 +53,26 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 
 ## 已知未尽
 1. **live_shared_browser 活体门**：Chrome 可启动但 `Browser::launch` → `ws_url_from_output()` hang。已修 `.disable_default_args()`（3c1673776）+ `.headless_mode(HeadlessMode::New)`（ea4fc6f01）。残余 hang 疑似 chromiumoxide 0.7 + Chrome 155 macOS stderr 解析问题（**环境限制，非代码缺陷**）。门保持 #[ignore]。
-2. **全库编译受他窗 WIP 阻塞**：`nt_http_engine.rs:591` 引用 `plugins_dispatchable`（不存在于 HEAD）；`nt_channel_dispatch.rs`/`nt_channel_serve.rs`/`nt_routine.rs`/`nt_handoff.rs` 引用 `trade_api_url`（不存在于 HEAD）。以上均为 he-window SIM-69 WIP，**不属本轮 CDP 接线，不碰**。CI 干净检出时本轮 CDP 代码可正常编译。
+2. **全库编译**：✅ 已修复所有前置条件（commit `5de136050`）。
+   - neotrix-types: 移除未使用的 UNIX_EPOCH 导入
+   - bin/neobot.rs: 修复缺失函数签名 + import 路径
+   - nt_trade_call.rs: execute_trade_call/trade_base 改为 pub
+   - nt_config.rs 等: NeobotConfig 补齐 dsh_api_url/trade_api_url/ui_mode 字段
+   - nt_trade_routes.rs: 替换全角字符为半角
+   - cargo check -p neotrix-neobot --lib --tests --bins: 0 error
+   - cargo test -p neotrix-neobot --lib: 1125 passed, 0 failed
+   - cargo test -p neotrix-neobot --test nt_dsh_session_parity: 1 passed
 3. **`src-tauri/Cargo.lock` + root `Cargo.lock`**：他窗 dirt（mtime 10-15），不随 `--only` 提交。
 4. **R4c/R4d 真机门**：`NEOBOT_UI=nth/dsh` 开关已落地（commit `416f555c2` + `42ff91742` + `e0a0aed9f`）。
    - R4d 查三“开关双向实测”：`NEOBOT_UI=nth` ⇒ 本地执行，零 Harness 请求；`NEOBOT_UI=dsh` ⇒ 走 DSH 代理。
    - R4d 查一“零 Harness 请求”：`nt_agent::gate()` 中 nth 模式下拦截 `dsh_file_read/dsh_file_write/invoke_capability`，audit 表零 dsh_* 行。
    - 缺物理设备与 DSH 侧就绪，录屏/真机验收等运营/设备。
 5. **S2**：等真实 override 信号，不注水。
-6. **R3 抽样门**：✅ 已交付（commit `2520ef660`）。夹具 `tests/fixtures/parity-session-door.jsonl`（5 真会话/38 行，cwd 脱敏）+ `parity-session-door.expect.json`（期望报告）+ 集成测试 `tests/nt_dsh_session_parity.rs`（1 passed）+ `src/nt_dsh_session.rs` #[cfg(test)] 同源测试。本地 `cargo test --lib` 受他窗 WIP 阻塞（neotrix-core 代码不一致 + nt_config.rs trade_api_url 字段未同步更新），CI 干净检出时 HEAD 自洽可正常编译。
+6. **R3 抽样门**：✅ 已交付并验证（commit `2520ef660` + `5de136050`）。
+   - 夹具 `tests/fixtures/parity-session-door.jsonl`（5 真会话/38 行，cwd 脱敏）+ `parity-session-door.expect.json`（期望报告）
+   - 集成测试 `tests/nt_dsh_session_parity.rs`：**1 passed**
+   - `src/nt_dsh_session.rs` #[cfg(test)] 同源测试：包含在 lib 测试中（1125 passed）
+   - 全量编译：`cargo check -p neotrix-neobot --lib --tests --bins`：0 error
 
 ## 收工自查
 - [x] `nt_worktree_gate.sh check` 通过
