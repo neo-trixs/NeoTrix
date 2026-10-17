@@ -18,11 +18,9 @@
         "l5_cognition/nt_crystal_core/plugins/nt_self_iterate.rs:18",
         "l3_embodiment/nt_shield/shield_core/guard.rs:16",
         "l3_embodiment/nt_shield/shield_core/safety_kernel.rs:12",
-        "l6_meta/evolving_evaluator.rs:13",
-        "l6_meta/evolution/evolution_loop/absorber.rs:7",
-        "l6_meta/evolution/evolution_loop/loop_runner.rs:14"
+        "l6_meta/evolving_evaluator.rs:13"
       ],
-      "note": "决策三原语（primitives.rs 481 行 / gate.rs 480 / eval.rs 569）。⛔ 同上，勿删。2026-09-30 第二棵树 B 方案回流：原路径 neotrix/nt_jev 已搬至 l5_cognition/nt_jev（内容零改动，14 文件/4312 行实测不变）。live_consumers 由 5 条补全为 12 条（2026-09-30 rg 全量普查，30 处引用跨 l3/l5/l6 + 晶体核）。⛔ 其 2 处 l3_embodiment→l5 消费是既存架构边，已棘轮进 layer-deps-baseline。"
+      "note": "决策三原语（primitives.rs 481 行 / gate.rs 480 / eval.rs 569）。⛔ 同上，勿删。2026-09-30 第二棵树 B 方案回流：原路径 neotrix/nt_jev 已搬至 l5_cognition/nt_jev（内容零改动，14 文件/4312 行实测不变）。live_consumers 由 5 条补全为 12 条（2026-09-30 rg 全量普查，30 处引用跨 l3/l5/l6 + 晶体核）。⛔ 其 2 处 l3_embodiment→l5 消费是既存架构边，已棘轮进 layer-deps-baseline。｜ 2026-10-17：删 2 条 GHOST（evolution_loop/{absorber,loop_runner}.rs 已随 8c5b4f7fd 熔炼删除并记 DELETION-INTENT、本表未同步；rg 复核无替代消费者）。"
     },
     "l0_substrate/ffi": {
       "layer": "l0_substrate",
