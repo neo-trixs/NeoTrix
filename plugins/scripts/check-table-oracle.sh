@@ -40,6 +40,16 @@
 #      并进变量名 ⇒ `并登记进 $BASELINE；` 报 `BASELINE?: unbound variable`。
 #      ⇒ 本门所有变量展开一律写 `${...}`。
 #
+# ── 2026-10-18 判据收窄（带证据；不是基线调整）──────────────────────
+#   原 SYMS 含裸 `registered_count`。新统一枢纽 `CapabilityHub`（44218e614，
+#   2026-10-13）**合法**定义 `HubReport::registered_count()`；本门实测 5 处
+#   命中全部是 HubReport API 与测试断言（`nt_hub.rs:154/384/426/566` +
+#   `neotrix-neobot/src/nt_capability_hub.rs:801`），与已删的 `dispatch::Table`
+#   无关 —— 「同名 ≠ 同一符号」（AGENTS §4.2）。故该符号移出命中集。
+#   Table 复活必带定义 `type Table` / `fn table()` 或调用 `dispatch::dispatch(`
+#   / `sync_spine_into_dispatch` 之一 ⇒ 仍会红。收窄后注入 `type Table`
+#   夹具实测 rc=1（2026-10-18，干净 checkout `e08eea046` 后复验）。
+#
 # ⚠️ **本门已知的洞（如实记账，别当它不存在）**：
 #   ① 「`#[cfg(test)]` 在前即测试代码」是**行序启发式**。若某文件把
 #      `#[cfg(test)] mod` 写在**末尾**而生产代码在其**之后**，该生产命中会被
@@ -55,7 +65,7 @@ BASELINE="$(dirname "$0")/table-oracle-baseline.txt"
 DEF="crates/nt-core-capability-tree/src/dispatch.rs"   # 定义处，排除
 ROOTS="neotrix-core/src crates"
 
-SYMS='dispatch::dispatch\(|registered_count|sync_spine_into_dispatch|type Table|fn table\(\)'
+SYMS='dispatch::dispatch\(|sync_spine_into_dispatch|type Table|fn table\(\)'
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 : > "$TMP/hits"
