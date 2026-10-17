@@ -61,6 +61,14 @@
 - 禁止事项：不要跑 `cargo check --all-targets` 全量（共享树）；用 `cargo check -p neotrix --lib` / `--bin`。
 - 风险提示：dialogue.rs 由 co-window `d046c7e99` 先行提交 lib 侧 C-2；本会话 bin 侧 `0ed31f130` 依赖其 `ParkedLoop::persist/load` 与 `parked` 字段——已验证 green。attributed to me via `git log -S "validate_resume_park_exists_ok_and_missing_err"` / `park_flags_parse`。
 
+## 7.5 经验吸收（本会话）
+
+1. **并发编辑碰撞**：dialogue.rs 被两窗同时编辑；`--only` 提交取工作树内容，attributed to 先提交者。lib C-2 由 co-window `d046c7e99` 先行，本会话 bin 侧 `0ed31f130` 依赖其 API。教训：文件归属约定（`-mmin -10`）需在开工前声明。
+2. **缓存假阳性**：`nt_trade_supplier_onboarding.rs` E0502 在 revert 后 check 仍绿 —— 是缓存失效 artifact，非真 bug。教训：门记录必须带核实时间戳，改 .rs 必须重跑。
+3. **测试 misplaced**：ntcode.rs park_flags_parse 测试最初被追加到 mod tests 外（top-level），`parse_ok` 不可达。教训：追加测试必须确认在 mod tests 内。
+4. **并发 duplicate**：nt_neocode.rs 测试被追加两次（mod tests 内 + top-level），导致 E0428。教训：追加前先 grep 同名 fn。
+5. **`--only` 提交后必须 `git log -S` 自查归属**：本会话所有提交均做了自查，C-2 attributions 全部指向本会话 commit（除 dialogue.rs lib 侧被 co-window 先行）。
+
 ## 8. 收工自查
 
 ### 8.1 worktree 去向
