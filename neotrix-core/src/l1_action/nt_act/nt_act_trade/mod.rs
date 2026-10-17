@@ -21,6 +21,7 @@ pub mod nt_trade_supplier_mgmt;
 pub mod nt_trade_supplier_onboarding;
 pub mod nt_trade_ledger;
 pub mod nt_trade_inquiry;
+pub mod nt_trade_inventory;
 pub mod nt_trade_purchase;
 pub mod nt_trade_purchase_order;
 pub mod nt_trade_store;

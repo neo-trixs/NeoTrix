@@ -90,7 +90,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 6;
+pub const TRADE_SCHEMA_VERSION: i64 = 7;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -194,6 +194,22 @@ CREATE TABLE IF NOT EXISTS trade_supplier_quotes (
 CREATE INDEX IF NOT EXISTS idx_supplier_quotes_inquiry ON trade_supplier_quotes(inquiry_id);
 CREATE INDEX IF NOT EXISTS idx_supplier_quotes_supplier ON trade_supplier_quotes(supplier_id);";
 
+/// V7 增量：库存台账（trade_inventory，P1-1 智能补货建议的数据基础）。
+const TRADE_SCHEMA_V7: &str = "CREATE TABLE IF NOT EXISTS trade_inventory (
+    product_id TEXT PRIMARY KEY,
+    product_name TEXT NOT NULL DEFAULT '',
+    spec TEXT NOT NULL DEFAULT '',
+    unit TEXT NOT NULL DEFAULT '',
+    current_stock REAL NOT NULL DEFAULT 0,
+    safety_stock REAL NOT NULL DEFAULT 0,
+    reorder_point REAL NOT NULL DEFAULT 0,
+    avg_daily_sales REAL NOT NULL DEFAULT 0,
+    lead_time_days INTEGER NOT NULL DEFAULT 0,
+    last_updated INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_stock ON trade_inventory(current_stock);
+CREATE INDEX IF NOT EXISTS idx_inventory_reorder ON trade_inventory(reorder_point);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -238,6 +254,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v5: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V6)
                 .map_err(|e| format!("migrate trade db v6: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V7)
+                .map_err(|e| format!("migrate trade db v7: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -1355,6 +1373,107 @@ impl TradeStore {
         self.upsert_purchase_inquiry(&inv)?;
         Ok(inv)
     }
+
+    // ============================================================
+    // 库存台账（P1-1 智能补货建议的数据基础）
+    // ============================================================
+
+    /// 营库存（按 product_id 幂等覆盖）。
+    pub fn upsert_inventory(&mut self, inv: &crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory) -> Result<(), String> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_inventory
+                (product_id, product_name, spec, unit, current_stock, safety_stock,
+                 reorder_point, avg_daily_sales, lead_time_days, last_updated)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+             ON CONFLICT(product_id) DO UPDATE SET
+                product_name=excluded.product_name,
+                spec=excluded.spec,
+                unit=excluded.unit,
+                current_stock=excluded.current_stock,
+                safety_stock=excluded.safety_stock,
+                reorder_point=excluded.reorder_point,
+                avg_daily_sales=excluded.avg_daily_sales,
+                lead_time_days=excluded.lead_time_days,
+                last_updated=excluded.last_updated",
+            params![
+                inv.product_id,
+                inv.product_name,
+                inv.spec.as_deref().unwrap_or_default(),
+                inv.unit.as_deref().unwrap_or_default(),
+                inv.current_stock,
+                inv.safety_stock,
+                inv.reorder_point,
+                inv.avg_daily_sales,
+                inv.lead_time_days as i64,
+                inv.last_updated as i64,
+            ],
+        )
+        .map_err(|e| format!("upsert inventory: {e}"))?;
+        Ok(())
+    }
+
+    /// 取库存记录。
+    pub fn get_inventory(&mut self, product_id: &str) -> Result<Option<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT product_name, spec, unit, current_stock, safety_stock, reorder_point, avg_daily_sales, lead_time_days, last_updated FROM trade_inventory WHERE product_id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![product_id], |row| {
+                Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory {
+                    product_id: product_id.to_string(),
+                    product_name: row.get(0)?,
+                    spec: row.get::<_, Option<String>>(1)?.map(|s| s.to_string()),
+                    unit: row.get::<_, Option<String>>(2)?.map(|s| s.to_string()),
+                    current_stock: row.get(3)?,
+                    safety_stock: row.get(4)?,
+                    reorder_point: row.get(5)?,
+                    avg_daily_sales: row.get(6)?,
+                    lead_time_days: row.get::<_, i64>(7)? as u32,
+                    last_updated: row.get(8)?,
+                })
+            })
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(inv) => Ok(Some(inv.map_err(|e| format!("row: {e}"))?)),
+        }
+    }
+
+    /// 列库存（`low_stock_only` 为 true 时仅返回 current_stock <= reorder_point 的记录）。
+    pub fn list_inventory(&mut self, low_stock_only: bool) -> Result<Vec<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>, String> {
+        let conn = self.conn.lock().unwrap();
+        let query = if low_stock_only {
+            "SELECT product_id, product_name, spec, unit, current_stock, safety_stock, reorder_point, avg_daily_sales, lead_time_days, last_updated FROM trade_inventory WHERE current_stock <= reorder_point ORDER BY current_stock ASC"
+        } else {
+            "SELECT product_id, product_name, spec, unit, current_stock, safety_stock, reorder_point, avg_daily_sales, lead_time_days, last_updated FROM trade_inventory ORDER BY product_id"
+        };
+        let mut stmt = conn
+            .prepare(query)
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory {
+                    product_id: row.get(0)?,
+                    product_name: row.get(1)?,
+                    spec: row.get::<_, Option<String>>(2)?.map(|s| s.to_string()),
+                    unit: row.get::<_, Option<String>>(3)?.map(|s| s.to_string()),
+                    current_stock: row.get(4)?,
+                    safety_stock: row.get(5)?,
+                    reorder_point: row.get(6)?,
+                    avg_daily_sales: row.get(7)?,
+                    lead_time_days: row.get::<_, i64>(8)? as u32,
+                    last_updated: row.get(9)?,
+                })
+            })
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for inv in rows {
+            out.push(inv.map_err(|e| format!("row: {e}"))?);
+        }
+        Ok(out)
+    }
 }
 
 /// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
@@ -2123,5 +2242,94 @@ mod tests {
         assert_eq!(pos.len(), 1);
         assert_eq!(pos[0].id, "PO-LINK");
         assert_eq!(pos[0].status, PurchaseOrderStatus::Confirmed);
+    }
+
+    /// 库存台账：upsert/get/list（含低库存过滤）。
+    #[test]
+    fn inventory_upsert_get_list() {
+        use super::super::nt_trade_inventory::Inventory;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let inv = Inventory {
+            product_id: "P-INV-001".into(),
+            product_name: "阀门 DN50".into(),
+            spec: Some("ISO 9001".into()),
+            unit: Some("台".into()),
+            current_stock: 15.0,
+            safety_stock: 10.0,
+            reorder_point: 20.0,
+            avg_daily_sales: 5.0,
+            lead_time_days: 5,
+            last_updated: now,
+        };
+        store.upsert_inventory(&inv).expect("落库库存");
+        let got = store
+            .get_inventory("P-INV-001")
+            .expect("get")
+            .expect("存在");
+        assert_eq!(got.current_stock, 15.0);
+        assert_eq!(got.product_name, "阀门 DN50");
+        assert_eq!(got.lead_time_days, 5);
+        assert!(store.get_inventory("P-999").expect("get").is_none());
+
+        // 低库存过滤：15 <= 20，应返回
+        let low = store.list_inventory(true).expect("列低库存");
+        assert_eq!(low.len(), 1);
+        assert_eq!(low[0].product_id, "P-INV-001");
+
+        // 全量列表：1 条
+        let all = store.list_inventory(false).expect("列全量");
+        assert_eq!(all.len(), 1);
+    }
+
+    /// 库存补货建议与 store 联动：低库存 → 推荐采购量。
+    #[test]
+    fn inventory_replenishment_with_store() {
+        use super::super::nt_trade_inventory::{Inventory, InventoryEngine};
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        // 库存已耗尽
+        store
+            .upsert_inventory(&Inventory {
+                product_id: "P-CRIT".into(),
+                product_name: "紧缺阀门".into(),
+                spec: None,
+                unit: Some("台".into()),
+                current_stock: 0.0,
+                safety_stock: 10.0,
+                reorder_point: 20.0,
+                avg_daily_sales: 10.0,
+                lead_time_days: 3,
+                last_updated: now,
+            })
+            .expect("落库");
+        // 库存充足，不应出现在建议中
+        store
+            .upsert_inventory(&Inventory {
+                product_id: "P-OK".into(),
+                product_name: "充足阀门".into(),
+                spec: None,
+                unit: Some("台".into()),
+                current_stock: 100.0,
+                safety_stock: 10.0,
+                reorder_point: 20.0,
+                avg_daily_sales: 5.0,
+                lead_time_days: 5,
+                last_updated: now,
+            })
+            .expect("落库");
+
+        let low = store.list_inventory(true).expect("列低库存");
+        assert_eq!(low.len(), 1);
+        assert_eq!(low[0].product_id, "P-CRIT");
+
+        let mut engine = InventoryEngine::new();
+        for inv in &low {
+            engine.upsert_inventory(&[inv.clone()]);
+        }
+        let recs = engine.calculate_replenishment(now);
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].urgency, "critical");
+        assert_eq!(recs[0].recommended_qty, 40.0);
     }
 }
