@@ -114,10 +114,16 @@ pub struct NtCrystalSubtask {
     pub route: NtSubtaskRoute,
     pub route_decision: JevDecision,
     pub confidence: f64,
-    /// 来源：`Solution:<id>` / `Theory:<id>` / `Episode:<id>` / `fallback:split`。
+    /// 来源：`Solution:<id>` / `Theory:<id>` / `Episode:<id>` / `Star:<id>` / `fallback:split`。
     pub provenance: String,
     /// Deterministic 子任务的本地直给答案（晶体经验原文）。
     pub local_answer: Option<String>,
+    /// 晶核基于本地记忆为 Reasoning 子任务生成的草案（"晶核先试"）。
+    /// 若 `Some` 且 `local_confidence >= config.local_draft_threshold`，
+    /// dispatch 直接用草案，不再调用第三方 LLM —— 降低非必要模型调用。
+    pub local_draft: Option<String>,
+    /// 草案置信度 0.0..=1.0，由 provenance 命中记忆的质量分数导出。
+    pub local_confidence: f64,
 }
 
 /// LLM 单次问答回复。
@@ -337,6 +343,10 @@ pub struct NtTaskLoopConfig {
     /// 插入星辰候选（provenance `Star:<id>`，证据双锚随附）。
     /// 默认 false（行为零变更）；`ntcode` bin 生产接线置 true。
     pub star_guidance: bool,
+    /// 晶核先试阈值：Reasoning 子任务若 `local_confidence >=` 本值，
+    /// 直接用晶核草案，不再调用第三方 LLM（0.0=全部本地优先，1.0=全部调 LLM）。
+    /// 默认 0.6，与 NoulAnswer 可信阈值同量级。
+    pub local_draft_threshold: f64,
     /// Reasoning 调用预算：单轮内最多发起几次 LLM 问答（`None`=不限）。
     /// 熔炼自 Loop Engineering 的预算纪律（turns/tokens/cost 必有上限）：
     /// Deterministic 直给零开销不受影响；超限者记 `failed`（`budget-deferred`），
@@ -358,6 +368,7 @@ impl Default for NtTaskLoopConfig {
             max_concurrent: 0,
             overlap_threshold: 0.6,
             star_guidance: false,
+            local_draft_threshold: 0.6,
             max_reasoning_calls: None,
         }
     }
@@ -381,6 +392,10 @@ struct Candidate {
     provenance: String,
     deterministic: bool,
     local_answer: Option<String>,
+    /// 晶核基于本地记忆为本候选生成的草案（"晶核先试"）。
+    local_draft: Option<String>,
+    /// 草案置信度 0.0..=1.0。
+    draft_confidence: f64,
 }
 
 impl NtCrystalTaskLoop {
@@ -444,6 +459,8 @@ impl NtCrystalTaskLoop {
                     provenance: format!("Solution:{}", sol.id),
                     deterministic: det,
                     local_answer: Some(sol.approach.clone()),
+                    local_draft: Some(sol.approach.clone()),
+                    draft_confidence: score.clamp(0.0, 1.0),
                 });
             }
         }
@@ -460,6 +477,8 @@ impl NtCrystalTaskLoop {
                     provenance: format!("Theory:{}", theory.id),
                     deterministic: false,
                     local_answer: None,
+                    local_draft: Some(theory.core_claim.clone()),
+                    draft_confidence: (j * theory.confidence.clamp(0.0, 1.0)).clamp(0.0, 1.0),
                 });
             }
         }
@@ -479,6 +498,8 @@ impl NtCrystalTaskLoop {
                     provenance: format!("Episode:{}", ep.id),
                     deterministic: false,
                     local_answer: None,
+                    local_draft: Some(format!("{} → {}", ep.action, ep.result)),
+                    draft_confidence: ep.quality.clamp(0.0, 1.0),
                 });
             }
         }
@@ -505,6 +526,8 @@ impl NtCrystalTaskLoop {
                     provenance: format!("Star:{}", hit.id),
                     deterministic: false,
                     local_answer: None,
+                    local_draft: Some(format!("{} {}", hit.tool, hit.file)),
+                    draft_confidence: (0.15 + 0.45 * hit.norm.clamp(0.0, 1.0)).clamp(0.0, 1.0),
                 });
             }
         }
@@ -521,6 +544,8 @@ impl NtCrystalTaskLoop {
                         provenance: "fallback:split".to_string(),
                         deterministic: false,
                         local_answer: None,
+                        local_draft: None,
+                        draft_confidence: 0.0,
                     });
                 }
             } else {
@@ -531,6 +556,8 @@ impl NtCrystalTaskLoop {
                     provenance: "fallback:single".to_string(),
                     deterministic: false,
                     local_answer: None,
+                    local_draft: None,
+                    draft_confidence: 0.0,
                 });
             }
         }
@@ -558,6 +585,8 @@ impl NtCrystalTaskLoop {
                     route_decision: decision,
                     provenance: c.provenance,
                     local_answer: c.local_answer,
+                    local_draft: c.local_draft,
+                    local_confidence: c.draft_confidence,
                 }
             })
             .collect()
@@ -603,6 +632,26 @@ impl NtCrystalTaskLoop {
                     }
                 },
                 NtSubtaskRoute::Reasoning => {
+                    // 晶核先试：本地草案置信达标则直给，不调第三方 LLM
+                    if let Some(draft) = &st.local_draft {
+                        if st.local_confidence >= self.config.local_draft_threshold {
+                            if let Some(s) = sink {
+                                s.on_subtask_start(&st.id, &st.title);
+                            }
+                            let conf = st.local_confidence.clamp(0.0, 1.0);
+                            answers.push(NtScoredAnswer {
+                                subtask_id: st.id.clone(),
+                                text: draft.clone(),
+                                confidence: conf,
+                                verdict: NoulAnswer::new(conf),
+                                model: "crystal-memory".to_string(),
+                            });
+                            if let Some(s) = sink {
+                                s.on_subtask_done(&st.id, true);
+                            }
+                            continue;
+                        }
+                    }
                     if self
                         .config
                         .max_reasoning_calls
@@ -812,6 +861,31 @@ impl NtCrystalTaskLoop {
         let mut to_run: Vec<(usize, &NtCrystalSubtask)> = Vec::new();
         let mut queued_kws: Vec<HashSet<String>> = Vec::new(); // 已排队子任务的关键词
         for (i, st) in reasoning.iter().enumerate() {
+            // 晶核先试：本地草案置信达标则直给，不调第三方 LLM
+            if let Some(draft) = &st.local_draft {
+                if st.local_confidence >= self.config.local_draft_threshold {
+                    if let Some(s) = sink {
+                        s.on_subtask_start(&st.id, &st.title);
+                    }
+                    let conf = st.local_confidence.clamp(0.0, 1.0);
+                    answers.push(NtScoredAnswer {
+                        subtask_id: st.id.clone(),
+                        text: draft.clone(),
+                        confidence: conf,
+                        verdict: NoulAnswer::new(conf),
+                        model: "crystal-memory".to_string(),
+                    });
+                    if let Some(s) = sink {
+                        s.on_subtask_done(&st.id, true);
+                    }
+                    shared.post(super::Discovery {
+                        text: draft.clone(),
+                        source_id: st.id.clone(),
+                        confidence: conf,
+                    });
+                    continue;
+                }
+            }
             let q_kws = super::SharedMind::keywords_of(&st.question);
             // 双向重叠检测
             let overlaps = if overlap_threshold > 0.0 {
@@ -1346,6 +1420,8 @@ mod tests {
                     provenance: "test".to_string(),
                     deterministic: false,
                     local_answer: None,
+                    local_draft: None,
+                    draft_confidence: 0.0,
                 };
                 let (route, decision) = route_choice(&c);
                 assert_eq!(route, NtSubtaskRoute::Reasoning);
@@ -1358,6 +1434,8 @@ mod tests {
                     route_decision: decision,
                     provenance: c.provenance,
                     local_answer: c.local_answer,
+                    local_draft: c.local_draft,
+                    local_confidence: c.draft_confidence,
                 }
             })
             .collect()
@@ -1476,6 +1554,82 @@ mod tests {
         assert!(answers.iter().any(|a| a.model == "crystal-memory"));
     }
 
+    /// "晶核先试"：Reasoning 子任务若本地草案置信达标（≥阈值），
+    /// dispatch 直接直给，不调第三方 LLM。
+    #[test]
+    fn test_local_draft_prevents_llm_call_when_confident() {
+        let subs = vec![NtCrystalSubtask {
+            id: "st-1".to_string(),
+            title: "支付接入".to_string(),
+            question: "如何接入支付功能".to_string(),
+            route: NtSubtaskRoute::Reasoning,
+            route_decision: JevDecision::Noul(NoulAnswer::new(0.6)),
+            confidence: 0.6,
+            provenance: "Solution:pay".to_string(),
+            local_answer: None,
+            local_draft: Some("调用支付网关SDK并做幂等下单".to_string()),
+            local_confidence: 0.8,
+        }];
+        let eng = engine(); // 阈值默认 0.6，0.8 >= 0.6 → 直给
+        let llm = StubAsk::new();
+        let (answers, failed) = eng.dispatch(&subs, &llm, None);
+        assert!(failed.is_empty());
+        assert_eq!(llm.calls.lock().unwrap().len(), 0, "置信达标时不应调第三方 LLM");
+        assert!(
+            answers.iter().any(|a| a.text.contains("调用支付网关SDK")),
+            "应使用本地草案，实际：{:?}",
+            answers.iter().map(|a| a.text.as_str()).collect::<Vec<_>>()
+        );
+        assert!(answers.iter().any(|a| a.model == "crystal-memory"));
+    }
+
+    /// 阈值可配：设置为 1.0 时即使有草案（置信 0.8）也应调 LLM。
+    #[test]
+    fn test_local_draft_threshold_configurable() {
+        let subs = vec![NtCrystalSubtask {
+            id: "st-1".to_string(),
+            title: "支付接入".to_string(),
+            question: "如何接入支付功能".to_string(),
+            route: NtSubtaskRoute::Reasoning,
+            route_decision: JevDecision::Noul(NoulAnswer::new(0.6)),
+            confidence: 0.6,
+            provenance: "Solution:pay".to_string(),
+            local_answer: None,
+            local_draft: Some("调用支付网关SDK并做幂等下单".to_string()),
+            local_confidence: 0.8,
+        }];
+        let eng = NtCrystalTaskLoop::new(NtTaskLoopConfig {
+            local_draft_threshold: 1.0,
+            ..NtTaskLoopConfig::default()
+        }); // 0.8 < 1.0 → 不直给，走 LLM
+        let llm = StubAsk::new();
+        let (_answers, failed) = eng.dispatch(&subs, &llm, None);
+        assert!(failed.is_empty());
+        assert_ne!(
+            llm.calls.lock().unwrap().len(),
+            0,
+            "阈值 1.0 时应仍调用 LLM"
+        );
+    }
+
+    /// 兜底盲切草案为 None、置信 0，低于任何正阈值 → 仍调 LLM。
+    #[test]
+    fn test_local_draft_none_still_calls_llm() {
+        let core = CrystalCore::new("empty");
+        let eng = engine();
+        let subs = eng.suggest("先设计数据库然后接入支付功能", &core);
+        assert!(!subs.is_empty());
+        assert!(subs.iter().all(|s| s.local_draft.is_none() && s.local_confidence == 0.0));
+        let llm = StubAsk::new();
+        let (_answers, failed) = eng.dispatch(&subs, &llm, None);
+        assert!(failed.is_empty());
+        let reasoning_count = subs
+            .iter()
+            .filter(|s| s.route == NtSubtaskRoute::Reasoning)
+            .count();
+        assert_eq!(llm.calls.lock().unwrap().len(), reasoning_count, "无草案应仍调 LLM");
+    }
+
     #[test]
     fn test_dispatch_failure_recorded_not_fatal() {
         let subs = vec![NtCrystalSubtask {
@@ -1487,6 +1641,8 @@ mod tests {
             confidence: 0.9,
             provenance: "test".to_string(),
             local_answer: None,
+            local_draft: None,
+            local_confidence: 0.0,
         }];
         let mut llm = StubAsk::new();
         llm.fail_on.push("会炸".to_string());
@@ -1733,6 +1889,8 @@ mod tests {
             confidence: 0.8,
             provenance: "test".into(),
             local_answer: None,
+            local_draft: None,
+            local_confidence: 0.0,
         }
     }
 
@@ -1751,6 +1909,8 @@ mod tests {
                 confidence: 0.8,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -1761,6 +1921,8 @@ mod tests {
                 confidence: 0.7,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
         ];
         let llm = ScriptParallelAsk::new(vec![
@@ -1795,6 +1957,8 @@ mod tests {
                 confidence: 0.9,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -1805,6 +1969,8 @@ mod tests {
                 confidence: 0.8,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
         ];
         let llm = ScriptParallelAsk::new(vec![
@@ -1835,6 +2001,8 @@ mod tests {
                 confidence: 0.9,
                 provenance: "Solution:1".into(),
                 local_answer: Some("经验方案：按步骤执行".into()),
+                local_draft: Some("经验方案：按步骤执行".into()),
+                local_confidence: 0.9,
             },
             NtCrystalSubtask {
                 id: "reason-1".into(),
@@ -1845,6 +2013,8 @@ mod tests {
                 confidence: 0.8,
                 provenance: "Theory:1".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
         ];
         let llm = ScriptParallelAsk::new(vec!["最佳方案是方案甲".into()]);
@@ -1906,6 +2076,8 @@ mod tests {
                 confidence: 0.8,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -1916,6 +2088,8 @@ mod tests {
                 confidence: 0.7,
                 provenance: "test".into(),
                 local_answer: None,
+                local_draft: None,
+                local_confidence: 0.0,
             },
         ];
         let shared = SharedMind::new();
