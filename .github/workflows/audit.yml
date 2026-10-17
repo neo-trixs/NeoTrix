@@ -11,10 +11,19 @@ on:
     paths:
       - 'Cargo.lock'
       - 'Cargo.toml'
+  # 2026-10-18 补：加手动触发，让「门能不能变绿」本身可验证
+  # （同 ci.yml 2026-10-02 的同款理由）。
+  workflow_dispatch:
 
 jobs:
   audit:
     runs-on: ubuntu-latest
+    # 2026-10-18：audit-check 的 token 为必填（README：push/PR 失败即败本
+    # job；schedule 用它建 issue；checks 由它创建）⇒ 显式授权。
+    permissions:
+      contents: read
+      issues: write
+      checks: write
     steps:
       - uses: actions/checkout@v4
       # 2026-09-30 修正。此前写 `rustsec/audit-action@v2.0.0` ——
@@ -28,6 +37,12 @@ jobs:
         # 同类事故的兜底：所有 uses: 的 name/ref/commit 已在
         # neotrix-core/.../nt_shield/provenance/external-inputs.json 登记，
         # 由 plugins/scripts/check-ci-refs.sh 离线核对（未登记的 uses: 即离线失败）。
+      # 2026-10-18 二次修正（承接 09-30 的仓库名修复）：with: 里**没有
+      # token**（action.yml 必填），且 `allow-warnings` 并非合法输入
+      # （action.yml 只认 token/ignore/working-directory）⇒ 每次运行都在
+      # 「Input required and not supplied: token」处失败，**审计从未真正
+      # 执行**。证据：run 39077812627（2026-10-17T23:07:54Z，本分支 5 连败
+      # 之一；main 上 21-28 同因）。
       - uses: rustsec/audit-check@v2.0.0
         with:
-          allow-warnings: true
+          token: ${{ secrets.GITHUB_TOKEN }}

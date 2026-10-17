@@ -9,6 +9,8 @@ on:
       - '**/Cargo.lock'
   pull_request:
     branches: [main]
+  # 2026-10-18 补：手动触发入口（同 ci.yml 2026-10-02 理由——让门可自行验证）。
+  workflow_dispatch:
 
 jobs:
   security_audit:
