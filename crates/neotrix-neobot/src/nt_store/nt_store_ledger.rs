@@ -197,14 +197,16 @@ impl NeobotStore {
         Ok(n)
     }
 
-    /// 最近的 `computer_act` 回执（倒序）：`(at, action, status, advice, sent)`。
+    /// 最近的 `computer_act` 回执（倒序）：
+    /// `(at, action, status, advice, sent, verify, backend)`。
     ///
     /// `status` ∈ applied/outcome_unknown/failed；`advice` ∈ retry/change_auth/stop/ask_human。
-    /// UI 的「这个动作到底发出去没有」看的就是这里。
+    /// UI 的「这个动作到底发出去没有」看的就是这里；`backend`（`registered`/`noop`，
+    /// 缺 ⇒ `""` 不猜）回答「谁执行的」。
     pub fn computer_receipts(
         &self,
         limit: i64,
-    ) -> Result<Vec<(String, String, String, String, bool, String)>, NtBotError> {
+    ) -> Result<Vec<(String, String, String, String, bool, String, String)>, NtBotError> {
         let mut stmt = self.conn.prepare(
             "SELECT at, status, error FROM ledger
              WHERE purpose='computer-act'
@@ -234,7 +236,14 @@ impl NeobotStore {
                 .nth(1)
                 .map(|s| s.trim_end_matches([']', '\n', ' ']).trim().to_owned())
                 .unwrap_or_default();
-            Ok((at, action, status, advice, sent, verify))
+            // 派发后端身份；老行无此键 ⇒ 空串（**不猜**）。
+            let backend = detail
+                .split("backend=")
+                .nth(1)
+                .and_then(|s| s.split_whitespace().next())
+                .map(|s| s.trim_end_matches([']', '\n', ' ']).trim().to_owned())
+                .unwrap_or_default();
+            Ok((at, action, status, advice, sent, verify, backend))
         })?;
         let mut out = Vec::new();
         for row in rows {
@@ -621,6 +630,7 @@ mod tests {
         assert_eq!(rows[0].2, "failed");
         assert_eq!(rows[0].3, "stop");
         assert!(!rows[0].4, "sent=false 必须如实读出");
+        assert_eq!(rows[0].6, "", "老行无 backend 键 ⇒ 空串不猜");
         assert_eq!(store.computer_receipts(5).expect("read2").len(), 1, "别的 purpose 不混进来");
     }
 
