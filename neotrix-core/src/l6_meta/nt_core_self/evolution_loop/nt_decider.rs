@@ -3,7 +3,7 @@
 //! 集成 `EvaluationEngine`，对 `Evaluated` 状态的建议计算最终得分，并按阈值
 //! 决定：AutoExecute / ManualReview / AutoReject / NeedsMoreInfo。
 
-use crate::l6_meta::nt_core_self::evaluation_engine::{
+use crate::l6_meta::nt_core_self::nt_evaluation_engine::{
     EvaluationAction, EvaluationEngine, EvaluationEngineConfig,
 };
 use crate::l6_meta::nt_core_self::nt_unified_evolution::{

@@ -11,6 +11,7 @@
 //! 权重可配置，支持不同环境（开发/生产/关键基础设施）的不同策略。
 
 use crate::l6_meta::nt_core_self::nt_unified_evolution::*;
+use serde::{Deserialize, Serialize};
 
 /// 评估引擎配置
 #[derive(Debug, Clone, Serialize, Deserialize)]

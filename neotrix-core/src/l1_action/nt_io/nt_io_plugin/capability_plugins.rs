@@ -207,6 +207,15 @@ pub fn builtin_capability_plugins() -> Vec<Box<dyn Plugin>> {
     out
 }
 
+/// 从 DSH `cordis.patch.yml` 适配出可加载插件批次（grok-bots-dsh 熔炼；
+/// `plugin-market install` 类流程的适配入口）。产物直接交给
+/// `PluginRegistry::load_batch`（capability = `desktop_shell`）。
+pub fn plugins_from_dsh_cordis(yml: &str, plugin_name: &str) -> Result<Vec<Box<dyn Plugin>>, String> {
+    let adapted = super::nt_dsh_adapter::DshPluginAdapter::from_cordis_patch(yml, plugin_name)?;
+    let plugin = adapted.to_desktop_plugin()?;
+    Ok(vec![Box::new(plugin) as Box<dyn Plugin>])
+}
+
 /// 从 registry 取出 capability 匹配的真实 `Arc<dyn ModelSource>` 句柄。
 ///
 /// 消费方（`UnifiedModelPool` 等）据此驱动 discovery，而不再自行 `new` source
@@ -338,5 +347,20 @@ mod tests {
         assert!(!providers_only.is_empty());
         reg.load_batch(providers_only).await.unwrap();
         assert!(model_sources_from_registry(&reg).await.is_empty());
+    }
+
+    /// DSH cordis.patch.yml → 适配 → load_batch 的生产接入判据：
+    /// 适配产物必须能真实进入 registry 并返回其名。
+    #[tokio::test]
+    async fn dsh_cordis_adapter_loads_into_registry() {
+        let yml = r#"
+dsh-agent-preset:
+  - name: market-bot
+    persona: "market bot"
+"#;
+        let plugins = plugins_from_dsh_cordis(yml, "market-bot").unwrap();
+        let reg = super::super::registry::PluginRegistry::new();
+        let names = reg.load_batch(plugins).await.unwrap();
+        assert_eq!(names, vec!["market-bot"]);
     }
 }

@@ -45,15 +45,16 @@ fn generate_diagram(path: &Path, _focus: Option<&str>) -> Result<String, String>
     let nodes_json = serde_json::to_string(&nodes).map_err(|e| e.to_string())?;
     let edges_json = serde_json::to_string(&edges).map_err(|e| e.to_string())?;
 
-    Ok(format!(r#"<!DOCTYPE html>
+    // 用占位符替换而不是 format!：JS 里大量 `{}` 无需逐一转义。
+    let template = r##"<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Architecture Diagram</title>
 <script src="https://d3js.org/d3.v7.min.js"></script>
-<style>body{{margin:0;font-family:system-ui}} .node{{cursor:pointer}} .node:hover{{opacity:0.8}}</style>
+<style>body{margin:0;font-family:system-ui} .node{cursor:pointer} .node:hover{opacity:0.8}</style>
 </head><body>
 <svg id="graph" width="100%" height="100vh"></svg>
 <script>
-const nodes = {nodes_json};
-const links = {edges_json};
+const nodes = __NODES__;
+const links = __EDGES__;
 const svg = d3.select("#graph");
 const simulation = d3.forceSimulation(nodes)
     .force("link", d3.forceLink(links).id(d => d.id).distance(100))
@@ -75,7 +76,11 @@ const node = svg.append("g").attr("stroke", "#fff").attr("stroke-width", 1.5)
 const label = svg.append("g").selectAll("text").data(nodes).join("text")
     .text(d => d.id).attr("font-size", 10).attr("fill", "#333");
 </script>
-</body></html>"#))
+</body></html>"##;
+
+    Ok(template
+        .replace("__NODES__", &nodes_json)
+        .replace("__EDGES__", &edges_json))
 }
 
 fn collect_rs_files(

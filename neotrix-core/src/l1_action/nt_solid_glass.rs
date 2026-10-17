@@ -37,16 +37,22 @@ pub enum GlyphState {
     Error,
 }
 
-impl StatusGlyph {
-    pub fn render(&self) -> String {
-        let symbol = match self.state {
+impl GlyphState {
+    /// 状态的 ASCII/Unicode 符号表示
+    pub fn render(&self) -> &'static str {
+        match self {
             GlyphState::Thinking => "◌◌◌",
             GlyphState::Working => "●●○",
             GlyphState::Waiting => "◐◐◐",
             GlyphState::Done => "●●●",
             GlyphState::Error => "✕✕✕",
-        };
-        format!("{} {}", symbol, self.label)
+        }
+    }
+}
+
+impl StatusGlyph {
+    pub fn render(&self) -> String {
+        format!("{} {}", self.state.render(), self.label)
     }
 }
 

@@ -42,6 +42,8 @@ pub mod nt_io_desktop;
 // Infrastructure — 会话/日志/缓存/推理
 // ============================================================================
 pub mod nt_io_session_recovery;
+/// 每 turn 临时工作区（layerfs 熔炼：fork → mutations → commit/discard）
+pub mod nt_ephemeral_workspace;
 pub mod nt_io_logging;
 pub mod nt_io_inference;
 
@@ -49,6 +51,8 @@ pub mod nt_io_inference;
 // Messaging — 消息通道与通知
 // ============================================================================
 pub mod nt_io_messaging;
+/// 跨会话通信与桥接（dscode 熔炼：卡片 + 持久邮箱 + 去重/预算）
+pub mod nt_session_bridge;
 pub mod nt_io_mention;
 pub mod nt_io_avatar_channel;
 pub mod nt_io_user_avatar;

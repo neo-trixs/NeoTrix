@@ -227,7 +227,7 @@ pub fn apply_execution_result(
     pool: &mut crate::l6_meta::nt_core_self::nt_unified_evolution::EvolutionProposalPool,
     feedback: &ExecutionFeedback,
 ) {
-    if let Some(proposal) = pool.proposals.get_mut(&feedback.proposal_id) {
+    if let Some(proposal) = pool.proposals.iter_mut().find(|p| p.id == feedback.proposal_id) {
         proposal.execution_result = Some(ExecutionResult {
             status: if feedback.actual_success {
                 ExecutionResultStatus::Success
@@ -238,7 +238,7 @@ pub fn apply_execution_result(
             completed_at: Some(feedback.timestamp),
             actual_minutes: Some(feedback.execution_minutes),
             log_summary: format!("执行完成，成功：{}，影响：{:.2}", feedback.actual_success, feedback.actual_impact),
-            verification_passed: Some(feedback.actual_success > 0.5),
+            verification_passed: Some(feedback.actual_success),
             verification_details: Some(format!("实际影响：{:.2}，成本：{:.2}", feedback.actual_impact, feedback.actual_cost)),
             error: if feedback.actual_success {
                 None

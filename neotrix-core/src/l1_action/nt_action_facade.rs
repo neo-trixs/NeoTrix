@@ -141,6 +141,7 @@ pub use crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_api::{
 pub use crate::l4_emotion::nt_memory::nt_memory_kb::nt_memory_geo::query_bbox_with_cold;
 pub use crate::l4_emotion::nt_memory::nt_memory_lead;
 pub use crate::l4_emotion::nt_memory::nt_memory_lead::{InteractionType, LeadStage};
+pub use crate::l4_emotion::nt_memory::nt_layer_stack::{CheckpointId, LayerStack};
 
 // ─── L1→L2 跨层引用收敛 ──────────────────────────────────────────────────────
 // ⚠️ 模块型与类型型引用**都要查**（L4 子批与上上批各踩过一次 `E0432`）。

@@ -20,6 +20,18 @@ impl EvolutionProposalPool {
     pub fn add(&mut self, p: UnifiedEvolutionProposal) {
         self.proposals.push(p);
     }
+    /// 提交建议（同 id 去重：已存在则替换）—— 对齐 evolution_loop 消费面的 API。
+    pub fn submit(&mut self, p: UnifiedEvolutionProposal) {
+        if let Some(existing) = self.proposals.iter_mut().find(|x| x.id == p.id) {
+            *existing = p;
+        } else {
+            self.proposals.push(p);
+        }
+    }
+    /// 按 id 查询建议。
+    pub fn get(&self, id: &ProposalId) -> Option<&UnifiedEvolutionProposal> {
+        self.proposals.iter().find(|p| p.id == *id)
+    }
     pub fn statuses(&self) -> Vec<ProposalStatus> {
         self.proposals.iter().map(|p| p.status.clone()).collect()
     }

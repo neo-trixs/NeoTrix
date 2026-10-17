@@ -19,6 +19,10 @@ pub mod nt_node_adapter;
 pub mod nt_observer;
 pub mod nt_orient;
 pub mod nt_unified_evolution;
+// ⚠️ `evolution_loop/`、`nt_evaluation_engine.rs`、`nt_evolution_scheduler.rs` 是
+// 「跨节点统一进化系统」的**未接线**实现（2026-10-17 17:27 实测：接线后有 12 处编译错误，
+// 缺 `EvolutionProposalPool::submit/update_execution_result` 等）。接线前保持 parked，
+// 不要在未修复前声明为 `pub mod`。诊断清单见 docs/sessions/2026-10/handoff-evolution-loop-wiring-20261017.md。
 pub mod pilot_steering;
 pub mod reasoning_strategy;
 pub mod seal;
@@ -106,7 +110,9 @@ pub use nt_capability_constellation::{
     Promotion, SelfEvolver,
 };
 pub use nt_decider::{DecideResult, Decider};
-pub use nt_evolution_engine::{EvaluationAction, EvaluationEngine, EvaluationResult};
+// `EvaluationResult` 不在扁平重导出里：与 `trace_evaluation::EvaluationResult`（上方 92 行）
+// 同名冲突；两个类型都可经各自模块路径访问（`nt_core_self::nt_evolution_engine::EvaluationResult`）。
+pub use nt_evolution_engine::{EvaluationAction, EvaluationEngine};
 pub use nt_evolution_feedback::{apply_execution_result, ExecutionFeedback, FeedbackLoop, FeedbackSummary};
 pub use nt_human_approval::{
     ApprovalConfig, ApprovalRequest, ApprovalResult, ApprovalStats, ApprovalStatus,

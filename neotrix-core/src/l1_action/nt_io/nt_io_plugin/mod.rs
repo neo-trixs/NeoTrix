@@ -7,6 +7,8 @@ pub mod builtin;
 pub mod plugin_system;
 pub mod capability_plugins;
 pub mod nt_desktop_shell;
+/// DSH 插件适配（grok-bots 熔炼：cordis.patch.yml → NtDesktopPlugin）
+pub mod nt_dsh_adapter;
 #[cfg(feature = "sandbox")]
 pub mod wasm;
 
