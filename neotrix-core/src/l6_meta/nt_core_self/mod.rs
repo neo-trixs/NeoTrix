@@ -19,6 +19,7 @@ pub mod nt_node_adapter;
 pub mod nt_unified_evolution;
 pub mod evolution_loop;
 pub mod nt_evolution_scheduler;
+pub mod nt_evolution_sources;
 pub mod pilot_steering;
 pub mod reasoning_strategy;
 pub mod seal;

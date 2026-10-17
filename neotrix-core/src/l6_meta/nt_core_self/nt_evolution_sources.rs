@@ -13,8 +13,10 @@
 //! 3. 计算初始 ScoreBreakdown（基于该领域的域知识）
 //! 4. 返回可提交到 EvolutionProposalPool 的建议
 
-use crate::l6_meta::nt_core_self::unified_evolution::*;
-use serde_json::Value;
+// 来源信号真身位置：`nt_governance` / `nt_ui_patterns` 在 `neotrix-neobot` crate
+// （core 依赖 neobot，见 neotrix-core/Cargo.toml [dependencies]；同层先例：
+// `nt_provenance.rs` 引 `neotrix_neobot::nt_determinism`）。
+use crate::l6_meta::nt_core_self::nt_unified_evolution::*;
 
 // ============================================================================
 // 1. KB 缺陷适配器 (KbDefect -> UnifiedEvolutionProposal)
@@ -263,8 +265,8 @@ pub fn adapt_skill_candidate(
         description: candidate.description.clone(),
         affected_modules: vec!["neotrix-neobot".into()],
         affected_files: vec![],
-        created_at: candidate.last_evaluated.unwrap_or(now_ts()),
-        updated_at: candidate.last_evaluated.unwrap_or(now_ts()),
+        created_at: candidate.last_evaluated.map(|t| t as i64).unwrap_or_else(now_ts),
+        updated_at: candidate.last_evaluated.map(|t| t as i64).unwrap_or_else(now_ts),
         status: match candidate.maturity {
             crate::l6_meta::coordination::skill_evolution::SkillMaturity::Candidate => ProposalStatus::New,
             crate::l6_meta::coordination::skill_evolution::SkillMaturity::Provisional => ProposalStatus::Evaluated,
@@ -298,7 +300,7 @@ pub fn adapt_skill_candidate(
 // ============================================================================
 
 /// 将 UI 模式分析结果转换为进化建议
-pub fn adapt_ui_pattern(pattern: &crate::l6_meta::nt_ui_patterns::SurfacePattern) -> UnifiedEvolutionProposal {
+pub fn adapt_ui_pattern(pattern: &neotrix_neobot::nt_ui_patterns::SurfacePattern) -> UnifiedEvolutionProposal {
     let override_rate = pattern.override_rate().unwrap_or(0.0);
     
     UnifiedEvolutionProposal {
@@ -345,7 +347,7 @@ pub fn adapt_ui_pattern(pattern: &crate::l6_meta::nt_ui_patterns::SurfacePattern
 // ============================================================================
 
 /// 将治理审计结果转换为进化建议
-pub fn adapt_governance_report(report: &crate::l6_meta::nt_core_self::nt_governance::GovernanceReport) -> Vec<UnifiedEvolutionProposal> {
+pub fn adapt_governance_report(report: &neotrix_neobot::nt_governance::GovernanceReport) -> Vec<UnifiedEvolutionProposal> {
     report.rule_results.iter().filter(|r| !r.passed).map(|rule_result| {
         UnifiedEvolutionProposal {
             id: proposal_id(ProposalSource::GovernanceAlert, &format!("gov-{}", rule_result.rule_id)),
@@ -380,7 +382,7 @@ pub fn adapt_governance_report(report: &crate::l6_meta::nt_core_self::nt_governa
 }
 
 /// 将 AI smell 转换为进化建议
-pub fn adapt_ai_smell(smell: &crate::l6_meta::nt_core_self::nt_governance::AiSmell) -> UnifiedEvolutionProposal {
+pub fn adapt_ai_smell(smell: &neotrix_neobot::nt_governance::AiSmell) -> UnifiedEvolutionProposal {
     UnifiedEvolutionProposal {
         id: proposal_id(ProposalSource::GovernanceAlert, &format!("ai-smell-{}-{}", smell.pattern_id, smell.matched)),
         source: ProposalSource::GovernanceAlert,
@@ -431,7 +433,7 @@ pub fn adapt_external_absorption(
         source_id: source_name.to_string(),
         proposal_type: ProposalType::NewFeature,
         title: format!("外部吸收：{}", source_name),
-        description,
+        description: description.to_string(),
         affected_modules: vec!["neotrix-core".into()],
         affected_files: vec![],
         created_at: now_ts(),
