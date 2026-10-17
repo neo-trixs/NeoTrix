@@ -146,6 +146,10 @@ red
 
 # Root directory guard: only whitelisted files allowed (R-P111)
 # Archived directories - should not be re-created
+# 生成物目录（无跟踪源码，纯运行期产出）
+mutants.out/
+mutants.out.old/
+output/
 output/*
 outputs/
 # 手绘像素龙图集入库: 教程提炼的画龙能力 + 4 张成品, 需版本控制

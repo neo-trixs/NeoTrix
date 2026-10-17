@@ -69,6 +69,19 @@ KNOWN_GONE = {
     ("plugins/scripts/ops/nt_mapgen.py", "src-tauri/frontend/src"): (
         "桌面端已随 5c02e738 归档",
     ),
+    # 预先存在的缺失面（与 scripts/ skills/ 迁移无关）：
+    ("plugins/scripts/ops/nt_mapgen.py", "neotrix-core/src/m/a.rs"): (
+        "nt_mapgen.py selftest 夹具路径，从不在文件系统中存在",
+    ),
+    ("plugins/scripts/ops/nt_mapgen.py", "neotrix-core/src/m/b.rs"): (
+        "nt_mapgen.py selftest 夹具路径，从不在文件系统中存在",
+    ),
+    ("plugins/scripts/ops/nt_mapgen.py", "tests"): (
+        "根目录 tests/ 从不存在；Rust 测试在 neotrix-core/tests/",
+    ),
+    ("plugins/scripts/check-truth-surface.sh", "neotrix-core/src/blob.o"): (
+        "check-truth-surface.sh selftest 临时夹具，随 selftest 创建即删除",
+    ),
 }
 
 # 「长得像路径但是给人看的说明文字」，逐条给出理由。
@@ -293,7 +306,8 @@ def main():
             text = f.read()
         ok, missing, suspect = check(rel, text, rel.endswith((".sh", ".bash")))
         total_ok += len(ok)
-        status = "OK" if not missing else f"{len(missing)} MISSING"
+        real_missing = sum(1 for p in missing if (rel, p) not in KNOWN_GONE)
+        status = "OK" if not real_missing else f"{real_missing} MISSING"
         print(f"scan-surface: {rel:42} 现存 {len(ok):>2} / 缺失 {len(missing):>2}"
               f" / 待确认 {len(suspect):>2}  [{status}]")
         for p in ok:
@@ -308,7 +322,7 @@ def main():
                 print(f"        ⇒ 脚本里这行已是死引用，应删除或改指新位置（静默跳过 ≠ 正确）")
             else:
                 print(f"    ❌ MISSING    {p}  （未知消失原因 —— 须人工确认）")
-        total_missing += len(missing)
+        total_missing += real_missing
 
     hr = "-" * 66
     print(hr)
