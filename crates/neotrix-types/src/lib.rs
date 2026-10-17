@@ -16,6 +16,7 @@ pub mod nt_skill_frontmatter;
 pub mod nt_text_util;
 pub mod search_backend;
 pub mod write_guard_types;
+pub mod evolution;
 pub use core::self_measure;
 pub use nt_cost_policy::CostPolicy;
 pub use core::self_model;
@@ -83,6 +84,13 @@ pub use core::shared_types as shared;
 
 // Re-export unified error type
 pub use nt_error::{NtError, NtResult, NeoTrixResult};
+
+// Re-export unified evolution types
+pub use evolution::{
+    compute_score, ExecutionResult, ExecutionResultStatus, ExecutionPlan,
+    ProposalSource, ProposalStatus, ProposalType, ScoreBreakdown, ScoreWeights,
+    UnifiedEvolutionProposal, proposal_id, now_ts,
+};
 
 // Re-export unified consciousness types
 pub use core::nt_core_gwt::unified_consciousness::{

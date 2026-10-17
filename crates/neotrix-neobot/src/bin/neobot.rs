@@ -34,7 +34,6 @@ use neotrix_neobot::{
     NeobotStore, NtBotError, OpencodeEngine, PolicyMode, Provider, fire_routine, load_config,
     open_store, run_local_turn_as, run_local_turn_stream_as, sweep_routines,
 };
-use neotrix_neobot::nt_trade_call::{execute_trade_call, trade_base};
 use neotrix_neobot::nt_types::{ToolCall, ToolResult};
 
 #[derive(Debug, Parser)]
@@ -598,6 +597,23 @@ enum SkillCmd {
 enum EvolveCmd {
     /// 遥测模式 + 否决之王 + 首改门态（缺库即 0 行，不是错）。
     Status,
+    /// 列出待执行的进化建议（HTTP 转 core `/v1/trade/evolution/proposals`，按评分降序）。
+    Proposals {
+        #[arg(long, default_value_t = 0.0)]
+        min_score: f64,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// 执行指定进化建议（HTTP 转 core `/v1/trade/evolution/execute`；默认成功，`--failed` 标记失败）。
+    Execute {
+        id: String,
+        #[arg(long, default_value_t = false)]
+        failed: bool,
+        #[arg(long, default_value_t = 0.0)]
+        minutes: f64,
+    },
+    /// 反馈闭环摘要（HTTP 转 core `/v1/trade/evolution/feedback`）。
+    Feedback,
 }
 
 #[derive(Debug, Subcommand)]
@@ -994,6 +1010,9 @@ fn real_main() -> Result<(), NtBotError> {
         },
         Cmd::Evolve { cmd } => match cmd {
             EvolveCmd::Status => cmd_evolve_status(),
+            EvolveCmd::Proposals { min_score, limit } => cmd_evolve_proposals(min_score, limit),
+            EvolveCmd::Execute { id, failed, minutes } => cmd_evolve_execute(&id, !failed, minutes),
+            EvolveCmd::Feedback => cmd_evolve_feedback(),
         },
         Cmd::Memory { cmd } => match cmd {
             MemoryCmd::Set { text } => cmd_memory_set(&text),
