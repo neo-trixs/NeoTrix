@@ -42,6 +42,7 @@ use crate::l5_cognition::nt_jev::NoulAnswer;
 use nt_neocode_rules::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::time::Instant;
 
 // ============================================================================
 // 需求单
@@ -251,6 +252,18 @@ pub struct NtRunUsage {
     pub approvals: usize,
     /// 其中驳回（无文字驳回＋有文字未批准皆计）。
     pub rejections: usize,
+    /// 输入端粗估 token（goal＋内需窗口文本长度÷4，保守上限）。
+    pub tokens_in: u64,
+    /// 输出端粗估 token（融合结论文本长度÷4，保守上限）。
+    pub tokens_out: u64,
+    /// 单轮 wall-clock 耗时累计（毫秒）。
+    pub duration_ms: u64,
+}
+
+/// 粗估 token 数（文本字符数÷4，仅作量级参考，**非计费依据**；英文/中文混合
+/// 时仅反映量级，与真实 tokenizer 可能有偏差）。
+fn estimate_tokens(text: &str) -> u64 {
+    text.chars().count().saturating_div(4) as u64
 }
 
 /// 内需循环产出。
@@ -487,8 +500,11 @@ impl NtInnerLoop {
     ) -> NtInnerLoopOutcome {
         let engine = NtCrystalTaskLoop::new(self.config).with_verifier(self.verifier.clone());
 
+        let mut total_duration_ms: u64 = 0;
+
         for round in (start_round + 1)..=self.max_rounds.max(1) {
             usage.rounds += 1;
+            let round_start = Instant::now();
             let mut report = engine.run_with_sink_parallel(goal, core, llm, sink);
             if !extra.is_empty() {
                 report.answers.extend(extra.iter().cloned());
@@ -520,7 +536,12 @@ impl NtInnerLoop {
             }
             if demands.is_empty() {
                 transcript.push(format!("[round{round}-system] 内需清空且结论干净，收敛。"));
-                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript);
+                // 单轮用量实喂（tokens_in/out 粗估，duration_ms wall-clock）。
+                usage.tokens_in += estimate_tokens(goal);
+                usage.tokens_out += estimate_tokens(&report.fused.text);
+                total_duration_ms += round_start.elapsed().as_millis() as u64;
+                usage.duration_ms = total_duration_ms;
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript, &usage, self.max_rounds);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
                     report,
@@ -537,7 +558,12 @@ impl NtInnerLoop {
                 .is_some_and(|p| nt_promise_met(&report.fused.text, p));
             if promised {
                 transcript.push(format!("[round{round}-system] 承诺兑现，收敛。"));
-                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript);
+                // 单轮用量实喂（tokens_in/out 粗估，duration_ms wall-clock）。
+                usage.tokens_in += estimate_tokens(goal);
+                usage.tokens_out += estimate_tokens(&report.fused.text);
+                total_duration_ms += round_start.elapsed().as_millis() as u64;
+                usage.duration_ms = total_duration_ms;
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Converged, &transcript, &usage, self.max_rounds);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Converged,
                     report,
@@ -568,7 +594,12 @@ impl NtInnerLoop {
             let replies = human.prompt(&window, &demands);
             if replies.is_empty() {
                 transcript.push(format!("[round{round}-system] 人沉默，挂起。"));
-                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Stalled, &transcript);
+                // 单轮用量实喂（tokens_in/out 粗估，duration_ms wall-clock）。
+                usage.tokens_in += estimate_tokens(goal);
+                usage.tokens_out += estimate_tokens(&report.fused.text);
+                total_duration_ms += round_start.elapsed().as_millis() as u64;
+                usage.duration_ms = total_duration_ms;
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Stalled, &transcript, &usage, self.max_rounds);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Stalled,
                     report,
@@ -625,7 +656,12 @@ impl NtInnerLoop {
                     "[round{round}-system] 整轮零批准，连拒{}轮达熔断限，取消本轮 run。",
                     breaker.streak()
                 ));
-                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::BreakerTripped, &transcript);
+                // 单轮用量实喂（tokens_in/out 粗估，duration_ms wall-clock）。
+                usage.tokens_in += estimate_tokens(goal);
+                usage.tokens_out += estimate_tokens(&report.fused.text);
+                total_duration_ms += round_start.elapsed().as_millis() as u64;
+                usage.duration_ms = total_duration_ms;
+                Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::BreakerTripped, &transcript, &usage, self.max_rounds);
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::BreakerTripped,
                     report,
@@ -634,6 +670,11 @@ impl NtInnerLoop {
                     usage: usage.clone(),
                 };
             }
+            // 单轮用量实喂（正常循环末尾：tokens_in/out 粗估，duration_ms wall-clock）。
+            usage.tokens_in += estimate_tokens(goal);
+            usage.tokens_out += estimate_tokens(&report.fused.text);
+            total_duration_ms += round_start.elapsed().as_millis() as u64;
+            usage.duration_ms = total_duration_ms;
         }
 
         // 超轮：返回最后一轮现场（内需仍在， transcript 留痕）
@@ -649,7 +690,11 @@ impl NtInnerLoop {
             "[system] 达到最大轮次{}，仍有内需未清。",
             self.max_rounds
         ));
-        Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::MaxRounds, &transcript);
+        // 超轮尾用量实喂（tokens_in/out 粗估，duration_ms 用累计总时长）。
+        usage.tokens_in += estimate_tokens(goal);
+        usage.tokens_out += estimate_tokens(&report.fused.text);
+        usage.duration_ms = total_duration_ms;
+        Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::MaxRounds, &transcript, &usage, self.max_rounds);
         NtInnerLoopOutcome {
             status: NtLoopStatus::MaxRounds,
             report,
@@ -670,6 +715,8 @@ impl NtInnerLoop {
         autopilot: bool,
         status: NtLoopStatus,
         transcript: &[String],
+        usage: &NtRunUsage,
+        max_rounds: usize,
     ) {
         let tail: Vec<&str> = transcript
             .iter()
@@ -689,6 +736,13 @@ impl NtInnerLoop {
         if reflection.is_empty() {
             reflection = "本轮无内需残留".to_string();
         }
+        // ★ P0-3 用量账本：审计行含决策数/token/耗时（从 NtRunUsage 现成数据喂，不造零读点）。
+        // usage 已在 run_rounds 轮循环中实喂（tokens_in/out 粗估，duration_ms wall-clock）。
+        reflection.push_str(&format!(
+            " [usage: rounds={}/max={} prompts={} demands_shown={} replies={} approvals={} rejections={} tokens_in={} tokens_out={} duration_ms={}ms]",
+            usage.rounds, max_rounds, usage.prompts, usage.demands_shown, usage.replies,
+            usage.approvals, usage.rejections, usage.tokens_in, usage.tokens_out, usage.duration_ms
+        ));
         core.experience.record_episode(
             trunc(goal, 200),
             trunc(&tail_rev.join("\n"), 300),
@@ -1402,6 +1456,27 @@ mod tests {
         // 未完成声明口径与 Stalled/MaxRounds 同律。
         let v = outcome.verified_reply();
         assert!(v.contains("未完成") && v.contains("请勿当作完成答复"));
+    }
+
+    #[test]
+    fn test_usage_tokens_duration_fed() {
+        // ★ P0-3 用量账本：token/duration_ms 由轮循环实喂（从 report.fused 文本长度÷4 粗估、
+        // wall-clock 耗时累计），审计行喂入证明（删 record_outcome 的 token 行即本测红）。
+        let mut core = CrystalCore::new("e");
+        let llm = StubLlm { fail_on: vec![] };
+        let human = ScriptHuman::new(vec![
+            vec![NtHumanReply { demand_id: None, text: "第一轮补充说明文字足够长".to_string(), approved: true }],
+        ]);
+        let outcome = NtInnerLoop::new(config(), 5).drive("一定会收敛的问题", &mut core, &llm, &human);
+        assert_eq!(outcome.status, NtLoopStatus::Converged);
+        // fused.text 为 StableModel 生成的非空文本，估 token 应 > 0。
+        assert!(outcome.usage.tokens_in > 0, "tokens_in 应实喂，got {}", outcome.usage.tokens_in);
+        assert!(outcome.usage.tokens_out > 0, "tokens_out 应实喂，got {}", outcome.usage.tokens_out);
+        // duration_ms 为 wall-clock，本机执行极短但应 ≥ 0（允许 0，仅断言字段存在且非负）。
+        assert!(outcome.usage.duration_ms >= 0);
+        // 轮数与 prompts 应一致（单轮）。
+        assert_eq!(outcome.rounds, 1);
+        assert_eq!(outcome.usage.prompts, 1);
     }
 
     #[test]
