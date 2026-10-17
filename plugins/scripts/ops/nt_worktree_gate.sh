@@ -20,6 +20,13 @@
 set -u
 
 REPO=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "ERROR: 非 git 仓库"; exit 1; }
+# prune-one：定向回收子命令（2026-10-18 增）——委托 nt_worktree_prune_one.sh。
+# ⚠️ $0 解析必须在 cd "$REPO" 之前（相对路径调用时 cd 后 dirname 会错位）。
+if [ "${1:-check}" = "prune-one" ]; then
+  _sd=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
+  shift
+  exec sh "$_sd/nt_worktree_prune_one.sh" "$@"
+fi
 cd "$REPO" || exit 1
 
 CMD=${1:-check}
@@ -342,5 +349,5 @@ case "$CMD" in
     clean) cmd_clean "${2:-}" ;;
     prune) cmd_prune "${2:-}" ;;
     selftest) cmd_selftest ;;
-    *) say "用法: sh $0 {check|clean [--dry-run]|prune [--force]|selftest}"; exit 1 ;;
+    *) say "用法: sh $0 {check|clean [--dry-run]|prune [--force]|prune-one <path> [--now]|selftest}"; exit 1 ;;
 esac

@@ -19,8 +19,26 @@ sh scripts/ops/nt_worktree_gate.sh clean              # 清 target（零风险�
 sh scripts/ops/nt_worktree_gate.sh clean --dry-run    # 只报告删什么，不删（T3MP3ST 熔炼）
 sh scripts/ops/nt_worktree_gate.sh prune              # 干跑：报告哪些可删
 sh scripts/ops/nt_worktree_gate.sh prune --force      # 实删（须双闸 + 兜底）
+sh scripts/ops/nt_worktree_gate.sh prune-one <path> [--now]   # 定向回收**单个**（2026-10-18 增；见下节）
 sh scripts/ops/nt_worktree_gate.sh selftest           # 合成夹具 12 断言（/tmp，trap 回收）
 ```
+
+## 定向回收（prune-one，2026-10-18 增）
+
+**背景**：`prune --force` 是**全量**语义（无单目标参数），跨窗并行时容易把别的窗口的活动
+worktree 一并收走。`prune-one <path> [--now]` 补齐「只删这一个」的安全路径——委托同目录的
+`nt_worktree_prune_one.sh`，闸门按 R-DISK-2/5 收紧：
+
+| 闸 | 判据 | 违反时 |
+|---|---|---|
+| ① dirty=0 | `git status --porcelain` 非空即拒 | rc=4（先 patch/提交，或走 gate 兜底流程） |
+| ② 静默 ≥3h | 180 分钟内有任何文件变动即拒 | rc=5（收工后再来，或显式 `--now`） |
+
+- `--now` **只覆盖闸②**（用于刚建的合成/自窗 worktree），**不覆盖闸①**，也挡不住脏。
+- 删除动作只调 `git worktree remove`（**无** `--force`）——git 自带脏树拒删兜底。
+- 非本仓注册 worktree / 主树 / 不存在 → rc=3；删除失败 → rc=6。
+- 脚本自带 `--selftest` 合成夹具：活跃闸、脏闸、定向性（留旁证 worktree）、不存在目标
+  四态断言，活态须删对、死态须拒。
 
 ## 退出码
 
