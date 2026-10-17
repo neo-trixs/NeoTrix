@@ -77,3 +77,82 @@
 ### 8.4 共享工作树并发
 **现象**：本会话期间 he 窗持续提交（`f2437d3b1`、`94c4879ec` 等）、新建/删除 untracked 文件，导致门状态随时变化。
 **教训**：门 red 先确认差异是否来自他窗文件（`comm` 差异定位）；只提交/修复自己的文件；`git status` 是唯一真相。
+
+---
+
+## 9. 续篇：TODO.yml「蜕皮制」落地（同日晚 20:00–21:30，承接 §4 的后续窗口，工作树同上）
+
+> 用户指令（本轮）：文件要**实时蜕皮**清理旧数据、避免追加造成混乱冗余、实现**每个时态的最优性**。
+> 直接承接本件 §4「下一优先」：check_tool_entrypoints / check_capability_liveness 真红 —— 已转为
+> TODO.yml 三条带证据条目（`neobot-plugin-load` / `mcp-bridge-liveness` / `layer-map-ghosts`）。
+
+### 9.1 交付（提交 `069d6bba9` + `a59ad5e93`）
+
+- **引擎** `plugins/scripts/ops/nt_molt.py`（397 行）：`--check`（只读，默认）/ `--apply` /
+  `--selftest`（合成夹具，死态×7 判红 + 活态判绿 + apply 回绿，不写工作树）。
+  判据 R1 只存未完成项（done/completed/cancelled 残留即红 —— 完成即退场，git 历史即归档）·
+  R2 meta.total_items 与实数一致 · R3 id 唯一 · R4 日期可解析；陈旧>30d 仅 advisory（`NT_MOLT_STALE_DAYS`）。
+  ⛔ 不是任务生成器：`neotrix todo sync` 已随 kanban 删除（`entry/todo.rs` 实测返回 Err）
+  ⇒ TODO.yml = **手维护 + 蜕皮门强制**（生成器复活已被证伪，勿重建）。
+- **首次蜕皮**：旧 21 条全量退场 —— 6 条测试夹具（created 含非法月份 `2026-13-02`，旧 R4 正是
+  冲着它们立的）+ 15 条 30 天零活动且无 session 归属的 9 月条目；现行 6 条中 3 条带当日实测
+  红门证据（evidence 字段含复现命令）。
+- **接线（活）**：`plugins/scripts/pre-commit-naming-check.sh` ⑤ 段 —— 提交含 TODO.yml 时校验
+  **将要入库的 index 版本**（`git show :TODO.yml`）；违规拒绝提交并给 `--apply` 修法，⛔ 不自动改写。
+  实测（**拷贝 index** 到 /tmp 注入死态，零触碰共享暂存区）：done 残留 rc=1 / 好版本 rc=0。
+  `.githooks/pre-commit` 1.6 段同判据（设计链，`core.hooksPath` 未激活）。
+- **协议**：`DOCUMENTATION-MAP.md` §四 重写为**时态模型**（past/present/future × 职责 × 载体 ×
+  最优形态 × 强制机制）+ 4 条蜕皮规则 + 第二批扩展点（roadmap/followup 类须逐文件立判据）；
+  §三 加「禁止 done 积压」行；§五 checklist 改「完成后从 TODO.yml 退场」。§四 重写时顺带清掉
+  该节遗留的孤立 `text` 残片（旧 code fence 消化不净）。
+- **死声称修**（「谎称自己不存在的机制」类，共 6 处）：`check-layout.sh` ALLOW 文案 ·
+  `Makefile` sync-todo/install-hook（相对路径多一级 + 装错阶段 post-commit → pre-commit）·
+  两副本 `git-hook.sh`（重写为 nt_molt 薄封装，逐字节一致）· `git_hook.rs`（pre_commit 调用
+  正典门；顺带修 install() 用 no-main-direct.sh **覆盖真实活链路**的脚枪）· `SKILL.md` ·
+  `osint_bridge.rs:642` 的 ds-2/ds-4 死引用。
+- **登记**：`gate-registry.tsv`（injectable，probe=`python3 plugins/scripts/ops/nt_molt.py --selftest`，
+  rc=0）+ `task-index.json` `todo-molt`（93→94，_about 记账）；`nt_find.py --audit` 94 条工具路径全在。
+
+### 9.2 勘误（书面纠正，不删原判）
+
+- **`733cda78c` 提交消息含假声称**：「TODO.yml 成为唯一任务数据源，**由 neotrix todo sync 生成，
+  禁止手改**」—— 生成器**不存在**（随 kanban 移除，实测 `entry/todo.rs` 返回 Err）。正确表述：
+  TODO.yml 为手维护 + `nt_molt.py` 蜕皮门校验（本续篇交付）。该提交已深入历史无法 amend，
+  以此书面纠正；其遗留的 6 处死声称（文件内）已全部修毕。TODO.md 的**整文件退场**由后续
+  `d33cac297`（38 行残桩删除，带 DELETION-INTENT）完成。
+- **§3 门红归因复核**：`check-doc-claims.sh` 默认空跑 FAIL 为**既有已文档化状态**（本件 §3：
+  「默认空跑仍 FAIL，守住'空跑不绿'；CI 用 DOC_CLAIMS_ALLOW_EMPTY=1」）。本续篇另测：
+  `DOC_CLAIMS_ALLOW_EMPTY=1` 下 rc=0 PASS；且我的文件（TODO.yml 等）**零触发短语**
+  （实测 grep），0 处来自 `docs/architecture/**` 59 行触发短语在 basename 去重规则下全被跳过
+  ⇒ **与蜕皮改动无关**。⚠️ 他窗 20:56 仍在该门 probe 上工作，未触碰同文件。
+
+### 9.3 门（本续篇最终实跑，含命令与 rc）
+
+- `python3 plugins/scripts/ops/nt_molt.py --selftest` rc=0 · `--check` rc=0（6 条在账）
+- pre-commit 蜕皮段双态实测：坏 rc=1 / 好 rc=0（拷贝 index，共享暂存区零触碰）
+- `check-layout.sh --strict` rc=0 · `check-markdownlint` 0（基线 0）· `check-doc-drift` rc=0
+- `check-unwrap` rc=0（无新增生产 panic；我文件不在其 recommendations 列表内）
+- `nt_find.py --audit` rc=0（94 条）· `cargo check -p neotrix --lib` rc=0（42 条既有 warning，无我的）
+- `DOC_CLAIMS_ALLOW_EMPTY=1 check-doc-claims` rc=0（默认口径 rc=1 = §3 既有空跑门）
+- ⚠️ `check-gate-satisfiable` rc=4 **拒跑**（脏树设计使然：本门会写 tracked 文件再还原，共享工作树
+  无法区分他窗 WIP 与注入工件）⇒ 我的 registry 行满足性由 probe 命令**直接实测**支撑
+  （`--selftest` rc=0，与全表同格式）；整表核查留给干净检出/CI。
+
+### 9.4 未处理（下一窗口）
+
+- TODO.yml 现存 6 条的推进（3 条门红有 evidence 复现命令；`molt-ci-wiring` 待 ci.yml 接线，
+  该文件属他窗 WIP 本会话未动；`molt-policy-batch2` = 第二批策略扩展）。
+- `check-doc-claims` 空跑门：修抽取或立白名单（⚠️ 他窗正在其 probe 上工作，勿并行改同文件）。
+- 卫生门 `nt-handoff-hygiene.sh`：他窗新交接（本日晚间又有多份）README 索引行补齐。
+- `check-gate-satisfiable` 整表核查：干净检出或 CI。
+
+### 9.5 收工自查（模板 §8）
+
+- [x] `nt_worktree_gate.sh check` 已跑：rc=4 —— 2 个**他窗** worktree（`nt-verify-t8` /
+  `.worktrees/meta-verify-1017`）带近 3h 在途改动（门判「勿删」）；**本窗零 worktree**
+  （全部验证用 /tmp 拷贝 index 完成），主树我方文件全数入库（`git status` grep 为空）
+- [x] 本人未碰他窗文件：两笔提交（`069d6bba9` 9 文件 + `a59ad5e93` 5 文件）提交前逐文件复核
+  diff，提交后 `git show --stat` 核对文件表
+- [x] `git commit --only <显式路径>`；提交后 `git log -S 'nt_molt.py --check'` 自查归属（仅本窗两笔）
+- [x] `nt_handoff_attest.py stamp <本文件>` 重留章（§9 追加后）；`verify` 复核
+- [x] 门记录全部为**改后实跑**（§9.3 带命令与 rc；未沿用任何旧值）
