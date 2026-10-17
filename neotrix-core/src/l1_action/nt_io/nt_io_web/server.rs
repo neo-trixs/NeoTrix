@@ -24,73 +24,82 @@ info:
 paths:
   /v1/trade/customers:
     get:
-      summary: 按名/国家/等级/状态分页查客户
+      summary: Query customers by name/country/grade/status
     post:
-      summary: 建客户档案（公司+来源+业务员）
+      summary: Create customer profile (company+source+salesperson)
   /v1/trade/customers/{id}:
     get:
-      summary: 取单个客户档
+      summary: Get single customer record
   /v1/trade/customers/duplicates:
     get:
-      summary: 按公司名+国家查重
+      summary: Duplicate check by company name+country
   /v1/trade/customers/{id}/contacts:
     post:
-      summary: 给客户加联系人
+      summary: Add contact to customer
   /v1/trade/customers/{id}/interactions:
     post:
-      summary: 记一次客户交互
+      summary: Record a customer interaction
   /v1/trade/pipeline:
     get:
-      summary: 销售管道视图
+      summary: Sales pipeline view
   /v1/trade/dashboard:
     get:
-      summary: 综合看板（空态诚实，无数据不印零）
+      summary: Comprehensive dashboard (empty state honest, no fake zeros)
   /v1/trade/quotes:
     post:
-      summary: 报价谈判执行
+      summary: Quote negotiation execution
   /v1/trade/contracts/review:
     post:
-      summary: 合同合规评审（含处置复核门）
+      summary: Contract compliance review (with disposition review gate)
   /v1/trade/contracts/approve:
     post:
-      summary: 合同批准执行（先复核，不通过不执行）
+      summary: Contract approval execution (review first, not executed without approval)
   /v1/trade/inspections/plan:
     post:
-      summary: AQL 抽样方案（批量+水平+AQL→样本量/Ac/Re）
+      summary: AQL sampling plan (batch+level+AQL->sample size/Ac/Re)
   /v1/trade/logistics/ports:
     get:
-      summary: 港口主数据检索（UN/LOCODE）
+      summary: Port master data lookup (UN/LOCODE)
   /v1/trade/shipments:
     get:
-      summary: 列货运单（status 可选过滤）
+      summary: List shipments (status optional filter)
     post:
-      summary: 建货运单（空事件为 Created）
+      summary: Create shipment (empty event = Created)
   /v1/trade/shipments/{id}:
     get:
-      summary: 取货运单（含推导状态与事件史）
+      summary: Get shipment (with inferred status and event history)
   /v1/trade/shipments/{id}/events:
     post:
-      summary: 追加货运事件（终态拒收）
+      summary: Add shipment event (terminal state rejection)
   /v1/trade/shipments/{id}/cancel:
     post:
-      summary: 取消货运单（已交付/重复取消拒绝）
+      summary: Cancel shipment (delivered/repeated cancellation rejected)
   /v1/trade/contracts/{id}/payments:
     get:
-      summary: 列合同收款单
+      summary: List contract payments
     post:
-      summary: 记收款（引擎复核，Critical 拒收）
+      summary: Record payment (engine review, Critical rejected)
   /v1/trade/payments/{id}/verify:
     post:
-      summary: 收款复核（Received→Verified）
+      summary: Payment verification (Received->Verified)
   /v1/trade/payments/{id}/paid:
     post:
-      summary: 收款到账（Verified→Paid）
+      summary: Payment payment received (Verified->Paid)
   /v1/trade/contracts/{id}/settlement/preview:
     post:
-      summary: 结算试算（纯算不落库，汇率调用方给）
+      summary: Settlement estimate (pure calculation, no persistence, exchange rate caller provided)
   /v1/trade/full_cycle/execute:
     post:
-      summary: 外贸全链路执行（17 阶段，返回 lessons_learned / knowledge_updates）
+      summary: Foreign trade full cycle execution (17 phases, returns lessons_learned / knowledge_updates)
+  /v1/trade/evolution/proposals:
+    get:
+      summary: Generate trade evolution proposals (based on existing deals/payments/shipments)
+  /v1/trade/evolution/execute:
+    post:
+      summary: Execute specified evolution proposal (update deal/payment status)
+  /v1/trade/evolution/feedback:
+    post:
+      summary: Submit execution feedback, update scoring weights
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -323,6 +332,19 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/full_cycle/execute",
             post(api::trade_execute_full_cycle),
+        )
+        // SIM-74：贸易进化建议系统（跨节点统一进化建议接口）
+        .route(
+            "/v1/trade/evolution/proposals",
+            get(api::trade_evolution_proposals),
+        )
+        .route(
+            "/v1/trade/evolution/execute",
+            post(api::trade_evolution_execute),
+        )
+        .route(
+            "/v1/trade/evolution/feedback",
+            post(api::trade_evolution_feedback),
         )
         // Frontend + fallback
         .route("/", get(handle_frontend))
@@ -582,6 +604,9 @@ mod tests {
             "/v1/trade/payments/{id}/paid",
             "/v1/trade/contracts/{id}/settlement/preview",
             "/v1/trade/full_cycle/execute",
+            "/v1/trade/evolution/proposals",
+            "/v1/trade/evolution/execute",
+            "/v1/trade/evolution/feedback",
         ] {
             assert!(
                 OPENAPI_YAML.contains(path),
