@@ -16,6 +16,8 @@
   --primary:#1A1A1A; --primary-foreground:#F1F1EF; --secondary:#F0F0ED;
   --accent:#EAEAE6; --accent-foreground:#1A1A1A; --link:#2563EB;
   --success:#228B3B; --warning:#B7791F; --destructive:#DC2626;
+  /* rakazo 聊天身份色 */
+  --chat-user:#22242B; --chat-user-foreground:#ECECEE;
   /* 兼容旧变量 */
   --surface:var(--background); --ink:var(--foreground); --hairline:var(--border);
   --hover:var(--muted);
@@ -84,14 +86,22 @@ pre.payload{background:var(--background);border:1px solid var(--border);
 .finding{border-left:3px solid var(--border);padding-left:12px;margin:8px 0}
 /* U2 会话气泡：user 18px 有底 vs assistant 零边框透明（D-UI-02 熔炼）。
    气泡圆角取 token RADIUS_BUBBLE 18px。 */
-/* rakazo 消息气泡：user 有底 vs assistant 透明卡片 */
+/* rakazo 消息气泡：user 有底 vs assistant 透明卡片，带头像标识 */
 #chat-log{flex:1;overflow-y:auto;border:1px solid var(--border);
   border-radius:var(--radius-card);padding:var(--space-2);margin:8px 0;
   display:flex;flex-direction:column;gap:8px}
-.bubble{border-radius:var(--radius-card);padding:12px 16px;max-width:88%;
+.msg{display:flex;gap:8px;align-items:flex-start;max-width:92%}
+.msg.user{margin-left:auto;flex-direction:row-reverse}
+.avatar{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;
+  justify-content:center;font-size:12px;font-weight:600;flex-shrink:0}
+.avatar.user{background:var(--chat-user,#22242B);color:var(--chat-user-foreground,#ECECEE)}
+.avatar.assistant{background:var(--muted);color:var(--muted-foreground)}
+.bubble{border-radius:var(--radius-card);padding:10px 14px;max-width:88%;
   overflow-wrap:break-word;white-space:pre-wrap;line-height:1.5;font-size:var(--font-body)}
 .bubble.user{background:var(--muted);margin-left:auto;text-align:left}
 .bubble.assistant{background:transparent;border:1px solid var(--border)}
+.msg-meta{font-size:var(--font-tiny);opacity:.55;margin-top:4px}
+.msg-meta.user{text-align:right}
 .bubble .who{font-size:11px;opacity:.6;display:block;margin-bottom:2px}
   /* Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。 */
   #toast-container{position:fixed;bottom:40px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px}
@@ -145,6 +155,7 @@ pre.payload{background:var(--background);border:1px solid var(--border);
     --primary:#F1F1EF; --primary-foreground:#0B0C0E; --secondary:#18191E;
     --accent:#1A1B20; --accent-foreground:#ECECEE; --link:#3B82F6;
     --success:#4ECB71; --warning:#E9C46A; --destructive:#EF4444;
+    --chat-user:#22242B; --chat-user-foreground:#ECECEE;
   }
   .card,button,input,select,#palette{background:var(--card);color:var(--foreground)}
   button.primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
@@ -810,7 +821,9 @@ function initChat() {
       const b = $("chat-stream");
       if (b) {
         // 流式实时 markdown（未闭合代码块按段落展示，闭合即刻成块；escHtml 先行保 XSS 安全）。
-        b.innerHTML = renderMarkdown(streamBuf);
+        // 只写入 .bubble 子元素，保留 .avatar 不被覆盖。
+        const bubble = b.querySelector(".bubble") || b;
+        bubble.innerHTML = renderMarkdown(streamBuf);
         if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
       }
     });
@@ -840,8 +853,15 @@ function initChat() {
       streamBuf = "";
       $("chat-convo").value = res.convo_id;
       const b = document.createElement("div");
-      b.className = "bubble assistant"; b.id = "chat-stream";
-      b.appendChild(workingIndicator());
+      b.className = "msg assistant"; b.id = "chat-stream";
+      const av = document.createElement("div");
+      av.className = "avatar assistant";
+      av.textContent = "N";
+      b.appendChild(av);
+      const bubble = document.createElement("div");
+      bubble.className = "bubble assistant";
+      bubble.appendChild(workingIndicator());
+      b.appendChild(bubble);
       log.appendChild(b);
       if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
       $("chat-cancel").disabled = false;
@@ -935,15 +955,26 @@ async function loadMessages(cid) {
   const log = $("chat-log"); log.replaceChildren();
   for (const m of res.messages || []) {
     const d = document.createElement("div");
-    d.className = "bubble " + (m.role === "user" ? "user" : "assistant");
+    d.className = "msg " + (m.role === "user" ? "user" : "assistant");
+    // rakazo BotAvatar：首字母头像
+    const av = document.createElement("div");
+    av.className = "avatar " + m.role;
+    av.textContent = m.role === "user" ? "U" : "N";
+    d.appendChild(av);
+    const bubble = document.createElement("div");
+    bubble.className = "bubble " + m.role;
     const who = document.createElement("span"); who.className = "who";
     who.textContent = m.role === "user" ? "你" : "助手";
-    d.appendChild(who);
+    bubble.appendChild(who);
     const t = document.createElement("div");
     // 助手回复渲染 markdown（流式期仍是纯文本，收尾重载即美颜）；用户消息恒纯文本。
     if (m.role === "assistant") t.innerHTML = renderMarkdown(m.text);
     else t.textContent = m.text;
-    d.appendChild(t);
+    bubble.appendChild(t);
+    d.appendChild(bubble);
+    const meta = document.createElement("div"); meta.className = "msg-meta " + m.role;
+    meta.textContent = m.role === "user" ? "用户" : "neobot";
+    d.appendChild(meta);
     // 复制按钮：整条消息原文（模型回复常是代码/命令，复制是高频动作）。
     const cp = document.createElement("button");
     cp.textContent = "复制"; cp.className = "copy-btn"; cp.title = "复制消息全文";
