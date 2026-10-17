@@ -30,7 +30,7 @@
 | D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗（既定 defer） |
 | D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产 **T6 ✅**（`8883d75d3`） |
 | D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
-| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents 运行时（**T4**）；rewind **T2 ✅**（`8fb84654e`）；skill **T5 ✅**（`aa0727e15`） |
+| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents 运行时 **T4 ✅**（`092af6443`）；rewind **T2 ✅**（`8fb84654e`）；skill **T5 ✅**（`aa0727e15`） |
 
 ## 3. 生产消费矩阵（本报告核心取证）
 
@@ -52,7 +52,7 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
-**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。**`092af6443` 再增量**：`agent`（8 画像表）转**已接**（Tab 切主（键位三作用域裁决）＋`@` 唤子会话（独立 drive 线程＋终态回灌）＋生效 preset 门（Ask 需求单自动驳回）＋steps 取小；T4 落地记）。
 
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
 
@@ -106,6 +106,13 @@
 - 现状：8 画像纯表＋`nt_permission_profiles` 只接「画像→权限」半段；TUI 零消费。
 - ⚠️ 键位冲突：Tab 已被模型 picker 作用域占用（v2 `Tab切`）⇒ 键位裁决进 DESIGN。
 - 验收：Tab 切换改变生效 preset＋`@` 唤起子会话＋steps 上限截断；探针红。量级 Tier3。
+- ✅ **落地记（2026-10-18，代码 `092af6443`；DESIGN `4b6c9385b`）**——「TUI 零消费」自述**已失效**（8 画像表首个生产消费建立）：
+  - **Tab 键位裁决**：三作用域表（picker 开＝provider 切＞`turn_running`∧草稿＝L11 排队＞**其余（v2 实际＝空闲）＝切主 agent**）——空闲态由「Ignore」**有意识改判**（`primary_next` build↔plan 环回；`state.active_agent` 落检查点 `#[serde(default)]`）。⚠️ 侦察追加事实：`set_turn_running` 生产**零置位** ⇒ v2 排队臂结构性不可达（零接触保留）——改的恰是无语义槽位。既有测试 `test_tab_queues_when_running_idle_ignores` 按新契约改判（运行+草稿半段零变更）。
+  - **生效 preset 的活消费点**（drive 无工具执行面 ⇒ 唯一真实语义位）：`Ask`（执行审批）需求单准入门——`gate_demands` 纯函数＋`NtAgentGate{Arc<AtomicU8>}` 跨线程（UI Tab 后幂等写／工作线程 prompt 读，越界 fail-closed 取 `Plan`）：`!can_act(Risk::Execute, 画像.preset)` ⇒ **不进人面、直接驳回**（理由含 preset 键）＋`UiEvent::Note` 留痕；全拦短路不阻塞、不发空窗；**账本口径**：被拦单不进账本（账本＝「人审了什么」，不冒充人的决定）；子会话同律（其画像自身 preset）。
+  - **`@` 唤子会话**：消费纪律表（`@@` 转义去一穿透／合法唤起消费秒起／已知·不可唤起消费＋提示防误发／**未知名逐字节落回**——`//` 纪律同律「消费 ≠ 吞文本」）；子会话＝独立 `NtInnerLoop` 新线程（own `CrystalCore`＋own `NtChannelHuman`（带自身画像门）；**无 sink**＝流式不并网，defer）；终态经 `mpsc<NtAgentDone>` 回灌父 `rep_tx`（`NtHumanReply{demand_id:None, approved:true}`＝「总体意见」0.95 权重参与重熔，**零新造通道**；前缀 `[@名 子会话 status｜n 轮]`）；活跃期 UI 人应答路由子口（`reply_target`），终态/失联回父（失联如实回灌「勿当完成」）；子会话**不发** `UiEvent::Finished`（父专属退出信号）；结果不进 T2 镜像。
+  - **steps 截断**：`effective_steps(画像, CLI 上限)` **取小**（None⇒仅 CLI；OC-7「上限非目标」）；接点＝子会话 `NtInnerLoop::new(config, …)`；内置全 None ⇒ 现行为零变更；主会话暂不接（主画像全 None，defer）。
+  - **验证**：隔离树 `nt-verify-t4`（`--detach efcd2cffa`＋三文件副本）全量 `--lib`＝**14081/0/41**（66.65s；基线 14072＋新 9）、rules＝**438/0**（＋6）、bin `neocode`＝**69/0**（未动）；探针 P1–P4（gate 判据／Tab 循环体／steps 取小／可唤起校验）全红→逐字节还原（md5 三查）→还原字节复跑全绿；`git show 092af6443:<file>|md5`＝工作树 md5（提交字节＝已验证字节）；`-S` 五符号唯一指向 `092af6443`；改 `.rs` 后 `nt_lock_audit.py`＝0 可疑。
+  - **不做清单**（如实）：子会话流式不并网（`UiEvent` 无会话来源标签）；`<leader>+↓/→/←/↑` 父子穿行不建（单子会话无第二焦点）；deny 即移出 Task 描述不接（v2 无 Task 工具面）；主会话 steps 不接；`@` 补全菜单不建；当前主 agent 不常显渲染（实录留痕替代）。改判条件见 DESIGN §T4-7。
 
 **T5 skill 消解运行时**
 - 对标：CC skills（7 级消解＋调用注入）。

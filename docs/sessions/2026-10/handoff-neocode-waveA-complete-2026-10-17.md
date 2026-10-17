@@ -296,3 +296,24 @@
   - [x] 未抬分：D5 行仅加 `T6 ✅`（`8883d75d3`）标注＋§3 时效注增量（§2/§3 快照未动）
   - [x] 验证树 `nt-verify-t6` 收（双闸：clean ✓＋已含于分支 ✓ ⇒ `git worktree remove`）⇒ gate 报 `worktree=0`
 - **下一步**：T4（agent 运行时，Tab 键位冲突裁决进 DESIGN）／T7（MCP 挂载裁决，走依赖裁决路径）／T9（布局四件，建议与 T4 同窗）／T10（`check-layout.sh` 注记避他窗 WIP）。
+
+### 追加段 11（2026-10-18 · T4 agent 运行时落地）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T4-AGENTS-2026-10-18.md`（提交 `4b6c9385b`）——§T4-1 侦察六事实（① 8 画像零生产消费；② Tab 三作用域＋**`set_turn_running` 生产零置位**（排队臂 v2 结构性不可达）；③ 驱动/通道桥＝`NtChannelHuman::prompt`；④ 诉求单体系（`Ask`＝唯一「可放行执行」语义位）；⑤ 子会话宿主不存在（`UiEvent::Finished` 父专属）；⑥ 画像字段已备）；§T4-2 Tab 三作用域表（空闲态由 Ignore **有意识改判**为切主）；§T4-3 生效点裁决（`Ask` 准入门＋跨线程 `NtAgentGate`＋子会话同律＋**账本口径「不冒充人的决定」**）；§T4-4 `@` 消费纪律表＋回灌语义；§T4-5 steps 取小；§T4-7 defer 六条＋改判条件；§T4-9 验证记录（已填）。
+- **代码**（提交 `092af6443`，三文件 +837/−16）：
+  - `crates/nt-neocode-rules/src/nt_neocode_agent.rs`：`primary_profiles`／`primary_next`（环回＋fail-closed `Option`）／`invocable_profiles`／`invocable_agent`／`parse_agent_invocation`／`effective_steps`（取小）／`builtin_index`／`builtin_at`；＋6 测试。
+  - `neotrix-core/src/l1_action/nt_dialogue_tui.rs`：`NtTuiState.active_agent`（`#[serde(default)]` 旧档兼容）；Tab 空闲臂改判（`primary_next`＋实录留痕「…主 agent → plan（预设 plan）…」）；既有 `test_tab_queues_when_running_idle_ignores` 按新契约改判为 `…cycles_agent`（运行+草稿半段零变更）；＋1 循环测试。
+  - `neotrix-core/src/l1_action/nt_tui_app.rs`：`NtAgentGate`（`AtomicU8`）；`NtChannelHuman.with_agent_gate`＋`prompt` 准入门（全拦**短路不阻塞**、不发空窗；被拦单**不进账本**）；`gate_demands` 纯函数；`UiEvent::Note`（仅实录，永不触发退出）；`@@`/`@` Enter 截获臂（紧贴 `//` 臂，`//` 注释按 R-P16 补回）；`app_agent_invoke`；`NtAgentTask/Done/Spawner`＋`with_agent_gate`／`with_agent_spawner`（`NtTuiApp::new` 签名不动——T5 先例）；`finish_input`／`app_slash_skill` 路由（`reply_target`＝子会话活跃优先）；`poll_agent_tasks`（主环每拍；失联如实回灌「勿当完成」）；`run_tui_session` 装配（门＋spawner 闭包＝真子线程 drive）；＋8 测试。bin `ntcode` **零改动**。
+- **验证**（干净检出隔离树 `nt-verify-t4`）：
+  - ① `--detach efcd2cffa`＋三文件副本（md5 `2ca12647…`/`10f1e429…`/`212c7879…`）：全量 `--lib`＝**14081/0/41**（66.65s；基线 14072＋新 9 对账成立）；rules＝**438/0**（基线 432＋6）；bin `neocode`＝**69/0**（未动）；
+  - ② **探针 P1–P4**（DESIGN §T4-8）：P1 摘 `can_act` 判据 ⇒ `nt_tui_app` **57/2 红**；P2 摘 Tab 循环体 ⇒ `nt_dialogue_tui` **69/2 红**；P3 摘取小 ⇒ rules 红；P4 摘可唤起校验 ⇒ 未知名穿透红——逐一 `cp` 还原（md5 三查与主树一致）→ **还原字节复跑**全量 `--lib` 14081/0＋rules 438/0；
+  - ③ 提交态对账：`git show 092af6443:<file> | md5` ＝工作树三文件 md5（**提交字节＝已验证字节**）；`show --stat` 仅三文件。
+- **锁审计**：改 `.rs` ⇒ 重跑 `nt_lock_audit.py`＝**0 可疑**（未沿用）。
+- **归属**：`-S "fn app_agent_invoke"`／`"fn gate_demands"`／`"pub struct NtAgentGate"`／`"pub fn primary_next"`／`"pub fn effective_steps"` 五查唯一指向 `092af6443`。
+- **收工自查（本段）**：
+  - [x] 探针 4 个「真会失败」（红）验证后还原＋md5 核对，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核三文件 diff（374+ 行全属 T4 内容）
+  - [x] 文档/代码分提交（代码 `092af6443`／设计 `4b6c9385b`；本段文档为第三提交）
+  - [x] 未抬分：D7 行仅加 `T4 ✅`（`092af6443`）标注＋§3 时效注增量（§2/§3 快照未动）
+  - [x] 验证树 `nt-verify-t4` 收（提交态 checkout → status 空 → `prune-one --now`）⇒ gate 报 `worktree=0`
+- **下一步**：T7（MCP 挂载裁决，走依赖/信任门裁决路径）／T9（布局四件——complete 纯部 L13 已落未接，建议下一窗口）／T10（`check-layout.sh` 注记避他窗 WIP）。

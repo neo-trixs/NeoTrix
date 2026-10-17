@@ -91,4 +91,9 @@
 
 ## §T4-9 验证记录
 
-（落地后填：隔离树全量 `--lib`／bin ＋探针红→逐字节还原＋`-S` 归属自查。）
+- **提交**：代码 `092af6443`（三文件 +837/−16）／本 DESIGN `4b6c9385b`。
+- **隔离树** `nt-verify-t4`（`--detach efcd2cffa`＋三文件副本，md5 `2ca12647…`／`10f1e429…`／`212c7879…`）：
+  - rules `--lib`＝**438/0**（旧 432＋新 6）；全量 `--lib`＝**14081/0/41 ignored**（66.65s；基线 14072＋新 9＝14081 对账成立）；bin `neocode`＝**69/0**（未动，基线同）。
+  - **探针 P1–P4 全红→逐字节还原**：P1（`gate_demands` 摘 `!can_act(Risk::Execute, preset)` 判据）⇒ `nt_tui_app` **57/2 红**（门纯函数＋channel 两测）；P2（Tab 循环体 `if false`）⇒ `nt_dialogue_tui` **69/2 红**；P3（`effective_steps` 摘取小）⇒ rules 测试红；P4（`profile_named` 判据改 `true`＝恒消费）⇒ 未知名穿透测试红。逐一 `cp` 还原，md5 与主树三查一致；**还原字节复跑**全量 `--lib`＝**14081/0/41**＋rules＝**438/0**。
+- **提交态对账**：`git show 092af6443:<file> | md5` 与工作树三文件逐字节相等（提交字节＝已验证字节）；`show --stat` 仅三文件；`-S`（`fn app_agent_invoke`／`fn gate_demands`／`pub struct NtAgentGate`／`pub fn primary_next`／`pub fn effective_steps`）五查唯一指向 `092af6443`。
+- **锁审计**：改 `.rs` ⇒ 重跑 `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
