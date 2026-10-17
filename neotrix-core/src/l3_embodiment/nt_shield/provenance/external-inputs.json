@@ -141,6 +141,24 @@
       "commit": "a26af69be951a213d495a4c3e4e4022e16d87065",
       "tarball_bytes": 1569541,
       "purpose": "CI check job: 装 Python（neobot 前端工具链）。2026-10-06 补记：此前 uses 里用了但本清单无记录 ⇒ check-ci-refs.sh 恒红。commit/sha256 按本文件 _comment 的离线可复现流程实测（非编造）"
+    },
+    {
+      "name": "DavidAnson/markdownlint-cli2-action",
+      "kind": "github-action",
+      "version": "v18",
+      "sha256": "9ddb6197a2254f873ba0ea9ff4ff7b782641bb508c3d6846c26dd5fa0253179b",
+      "commit": "eb5ca3ab411449c66620fe7f1b3c9e10547144b0",
+      "tarball_bytes": 509510,
+      "purpose": "markdownlint-cli2：Markdown 文档 lint（用于 lint）。2026-10-17 补记：lint.yml 在用但本清单无记录 ⇒ check-ci-refs.sh 恒红；ls-remote 复核 ref→commit 一致，sha256/bytes 按 _comment 流程实测（非编造）"
+    },
+    {
+      "name": "ludeeus/action-shellcheck",
+      "kind": "github-action",
+      "version": "2.0.0",
+      "sha256": "757f889a3f3e9924106dd23b6b92dc76eb966026ac7e21732d22078e9f4fd958",
+      "commit": "00cae500b08a931fb5698e11e79bfbd38e612a38",
+      "tarball_bytes": 6344,
+      "purpose": "ShellCheck：shell 脚本静态检查（用于 lint）。2026-10-17 补记：同上（lint.yml 在用、此前未登记）；ls-remote 复核过 ref→commit"
     }
   ]
 }
