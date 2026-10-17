@@ -27,6 +27,7 @@
 use crate::l1_action::nt_action_facade::{NtDemand, NtDemandKind, NtHumanChannel, NtHumanReply};
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
+use nt_neocode_rules::nt_neocode_agent::primary_next;
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
@@ -98,6 +99,13 @@ pub struct NtTuiState {
     /// 由引擎/App 层经 `set_turn_running` 置位。`#[serde(default)]` 理由同上。
     #[serde(default)]
     pub turn_running: bool,
+    /// T4：生效主 agent 名（Tab 空闲循环切换；空串＝回表首的缺省态）。
+    ///
+    /// 由 App 层经 `primary_next` 置位；跨线程「生效门」镜像见
+    /// `nt_tui_app::NtAgentGate`（工作线程读它做需求单准入）。
+    /// `#[serde(default)]`：旧检查点无此键仍可读（空串＝缺省）。
+    #[serde(default)]
+    pub active_agent: String,
     /// B11 改键一览行（`keymap_help_line` 产出；空＝默认静态 help，不贴）。
     /// `#[serde(default)]`：旧检查点无此键仍可读。
     #[serde(default)]
@@ -262,6 +270,7 @@ impl NtTuiState {
             collected: Vec::new(),
             held: Vec::new(),
             turn_running: false,
+            active_agent: String::new(),
             keymap_line: String::new(),
             vim: None,
         }
@@ -610,13 +619,29 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
         }
         (KeyCode::Tab, _, _) => {
             // L11：运行中 Tab＝排队（QueueFollowUp）：草稿进 held，输入清空，
-            // 本轮不结束；空闲 Tab＝补全层的事（v1 无补全）⇒ Ignore：原样不动。
+            // 本轮不结束。
             if state.turn_running && !state.input.trim().is_empty() {
                 state.history.push(state.input.clone());
                 state.held.push(state.input.clone());
                 state.input.clear();
                 state.cursor = 0;
                 state.hist_idx = None;
+            } else {
+                // T4：其余（v2 实际＝空闲）Tab＝「切主 agent」（OpenCode Tab 切主；
+                // DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-2——旧「空闲 Ignore」
+                // 由此有意识改判）。只写 active_agent，永不碰草稿；
+                // 未知/空当前名回表首（fail-closed）。探针靶：摘 primary_next
+                // 调用 ⇒ test_tab_idle_cycles_primary_agent 红。
+                if let Some(next) = primary_next(&state.active_agent) {
+                    if next.name != state.active_agent {
+                        state.active_agent = next.name.to_string();
+                        state.transcript.push(format!(
+                            "…主 agent → {}（预设 {}）…",
+                            next.name,
+                            next.preset.key()
+                        ));
+                    }
+                }
             }
             TuiKeyOutcome::Continue
         }
@@ -2648,7 +2673,7 @@ mod tests {
     }
 
     #[test]
-    fn test_tab_queues_when_running_idle_ignores() {
+    fn test_tab_queues_when_running_idle_cycles_agent() {
         let mut s = running_state();
         type_text(&mut s, "follow-up");
         assert_eq!(
@@ -2658,15 +2683,45 @@ mod tests {
         assert!(s.input.is_empty());
         assert_eq!(s.held, vec!["follow-up".to_string()]);
         assert!(s.collected.is_empty(), "queued, not delivered");
-        // 空闲 Tab：原样不动（Ignore）。
+        // 空闲 Tab（2026-10-18 T4 改判：旧「原样不动（Ignore）」→ 切主 agent；
+        // 见 DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-2/§T4-6-1）。
         let mut s = state();
         type_text(&mut s, "abc");
         assert_eq!(
             apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
             TuiKeyOutcome::Continue
         );
-        assert_eq!(s.input, "abc");
+        assert_eq!(s.input, "abc", "切 agent 不碰草稿");
         assert!(s.held.is_empty());
+        assert_eq!(s.active_agent, "build", "空名回表首（缺省物化）");
+    }
+
+    #[test]
+    fn test_tab_idle_cycles_primary_agent() {
+        // ★ T4 探针 P2：摘空闲臂 primary_next 调用 ⇒ 本测试红。
+        let mut s = state();
+        assert!(s.active_agent.is_empty(), "缺省＝空（有效值由表回退）");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.active_agent, "build");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.active_agent, "plan");
+        assert_eq!(
+            apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE),
+            TuiKeyOutcome::Continue
+        );
+        assert_eq!(s.active_agent, "build", "环回");
+        // 只写 active_agent：草稿/收集/held 零接触。
+        assert!(s.input.is_empty() && s.collected.is_empty() && s.held.is_empty());
+        assert!(
+            s.transcript.iter().any(|l| l.contains("主 agent → plan")),
+            "切换留痕实录"
+        );
     }
 
     #[test]

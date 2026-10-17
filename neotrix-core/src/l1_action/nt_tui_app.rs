@@ -54,15 +54,20 @@ use crate::l1_action::nt_action_facade::{
 use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
+use nt_neocode_rules::nt_neocode_agent::{
+    builtin_at, builtin_index, effective_steps, invocable_agent, invocable_profiles,
+    parse_agent_invocation, profile_named, AgentProfile,
+};
 use nt_neocode_rules::nt_neocode_esc::DOUBLE_ESC_MS;
 use nt_neocode_rules::nt_neocode_gate::preview_rewind;
 use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
+use nt_neocode_rules::nt_neocode_permission::{can_act, Preset, Risk};
 use nt_neocode_rules::nt_neocode_replay::fold_long_line;
 use nt_neocode_rules::nt_neocode_truncate::truncate_middle;
 use nt_neocode_rules::nt_neocode_undo::UndoStack;
 use std::collections::HashMap;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU8, Ordering},
     mpsc, Arc, Mutex,
 };
 use std::time::{Duration, Instant};
@@ -93,6 +98,8 @@ pub enum UiEvent {
     Chunk { id: String, delta: String },
     SubtaskDone { id: String, ok: bool },
     Demands { window: String, demands: Vec<NtDemand> },
+    /// T4：人面留痕（生效门拦截等；纯文本入实录，永不触发 UI 退出）。
+    Note { text: String },
     /// drive 终态（core 经工作线程 join 交还，不走事件）。
     Finished { outcome: NtInnerLoopOutcome },
 }
@@ -270,11 +277,46 @@ impl NtRepaintScheduler {
     }
 }
 
+/// T4：跨线程「生效主 agent」门（DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-3）。
+///
+/// 值＝`builtin_profiles()` 表下标：UI 线程在 Tab 后幂等写（`builtin_index`），
+/// 工作线程 prompt 时读（需求单准入门）。越界读 ⇒ `None` ⇒ 调用方取最严
+/// （`Preset::Plan`，fail-closed）。
+pub struct NtAgentGate {
+    idx: AtomicU8,
+}
+
+impl NtAgentGate {
+    /// 建门（u8＝表下标；`builtin_index` 产出）。
+    pub fn new(idx: u8) -> Self {
+        Self {
+            idx: AtomicU8::new(idx),
+        }
+    }
+
+    /// 写下标（UI 线程）。
+    pub fn set(&self, idx: u8) {
+        self.idx.store(idx, Ordering::SeqCst);
+    }
+
+    /// 读下标（工作线程）。
+    pub fn get(&self) -> u8 {
+        self.idx.load(Ordering::SeqCst)
+    }
+
+    /// 读生效画像；越界 ⇒ `None`（调用方 fail-closed）。
+    pub fn profile(&self) -> Option<AgentProfile> {
+        builtin_at(self.get())
+    }
+}
+
 /// 通道式人类通道：prompt 把需求单发给 UI 线程，阻塞等回复。
 /// UI 消亡（对端挂）→ 返回空（Stalled 语义，不断轮）。
 pub struct NtChannelHuman {
     tx: mpsc::Sender<UiEvent>,
     rx: Mutex<mpsc::Receiver<Vec<NtHumanReply>>>,
+    /// T4：生效画像门（None＝未接线，零变更——legacy/测试路径原行为）。
+    agent_gate: Option<Arc<NtAgentGate>>,
 }
 
 impl NtChannelHuman {
@@ -285,8 +327,40 @@ impl NtChannelHuman {
         Self {
             tx,
             rx: Mutex::new(rx),
+            agent_gate: None,
         }
     }
+
+    /// T4：装生效画像门（需求单准入；构造期注入——DESIGN §T4-3）。
+    pub fn with_agent_gate(mut self, gate: Arc<NtAgentGate>) -> Self {
+        self.agent_gate = Some(gate);
+        self
+    }
+}
+
+/// T4：需求单过「生效 preset」门（纯函数，可测；DESIGN §T4-3）。
+///
+/// 判据：`Ask`（执行审批）∧ `!can_act(Risk::Execute, preset)` ⇒ 不进人面，
+/// 直接生成驳回回复（变更全拒画像不得经人放行执行）。其余种类/画像原样可见。
+/// 返回（可见需求单，自动驳回回复——`demand_id` 带 id 供 drive 归位）。
+fn gate_demands(preset: Preset, demands: &[NtDemand]) -> (Vec<NtDemand>, Vec<NtHumanReply>) {
+    let mut visible = Vec::new();
+    let mut auto = Vec::new();
+    for d in demands {
+        if d.kind == NtDemandKind::Ask && !can_act(Risk::Execute, preset) {
+            auto.push(NtHumanReply {
+                demand_id: Some(d.id.clone()),
+                text: format!(
+                    "生效画像（{}）执行审批自动驳回：变更全拒画像不得放行执行（门拦截，非人决定）",
+                    preset.key()
+                ),
+                approved: false,
+            });
+        } else {
+            visible.push(d.clone());
+        }
+    }
+    (visible, auto)
 }
 
 /// 需求单 → L6 审批动作映射（R1 纯映射层，可单测）。
@@ -301,11 +375,39 @@ fn demand_to_action(demand: &NtDemand) -> nt_approval::ActionType {
 
 impl NtHumanChannel for NtChannelHuman {
     fn prompt(&self, window: &str, demands: &[NtDemand]) -> Vec<NtHumanReply> {
+        // T4：生效画像门（未装门＝原行为零变更；DESIGN-NEOCODE-T4-AGENTS-2026-10-18
+        // §T4-3）。被拦的 Ask 单不进人面、也不进账本——账本语义＝「人审了
+        // 什么」；自动驳回留痕走 Note＋drive 侧实录，不冒充人的决定。
+        let mut auto: Vec<NtHumanReply> = Vec::new();
+        let visible: Vec<NtDemand> = match &self.agent_gate {
+            Some(g) => {
+                // 越界读 fail-closed 取最严（Preset::Plan）。
+                let preset = g.profile().map(|p| p.preset).unwrap_or(Preset::Plan);
+                let (v, a) = gate_demands(preset, demands);
+                if !a.is_empty() {
+                    let _ = self.tx.send(UiEvent::Note {
+                        text: format!(
+                            "┊ 生效门（预设 {}）：{} 项执行审批自动驳回",
+                            preset.key(),
+                            a.len()
+                        ),
+                    });
+                }
+                auto = a;
+                v
+            }
+            None => demands.to_vec(),
+        };
+        // 全被拦：不阻塞等人、不发空 Demands（驳回直接回给 drive，驱动其
+        // 轮进）。未装门时空窗仍走原路径（零变更）。
+        if !auto.is_empty() && visible.is_empty() {
+            return auto;
+        }
         if self
             .tx
             .send(UiEvent::Demands {
                 window: window.to_string(),
-                demands: demands.to_vec(),
+                demands: visible.clone(),
             })
             .is_err()
         {
@@ -316,7 +418,7 @@ impl NtHumanChannel for NtChannelHuman {
         // UI 消亡（空回复）→ 保持 pending，不做静默决策（Stalled 语义不变）。
         let mut submitted: Vec<(String, String)> = Vec::new();
         if let Ok(mut engine) = nt_approval::global_approval().lock() {
-            for d in demands {
+            for d in &visible {
                 let pa = engine.submit(demand_to_action(d));
                 submitted.push((d.id.clone(), pa.id));
             }
@@ -332,7 +434,9 @@ impl NtHumanChannel for NtChannelHuman {
         } else {
             log::warn!("approval ledger locked-poisoned; decisions not recorded");
         }
-        replies
+        // 自动驳回回复排在人的回复之后（drive 侧按 demand_id 归位，序无关）。
+        auto.extend(replies);
+        auto
     }
 }
 
@@ -634,6 +738,37 @@ pub struct NtSkillBrief {
     pub scope: Option<String>,
 }
 
+/// T4：子会话任务句柄（`@` 唤起产出；DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-4）。
+pub struct NtAgentTask {
+    /// 子 agent 名。
+    pub name: String,
+    /// 目标原文（回显用）。
+    pub goal: String,
+    /// 生效步数上限（`effective_steps` 产出，回显用）。
+    pub steps_cap: usize,
+    /// 子会话的人应答口（活跃期间 UI 输入路由到这）。
+    pub rep_tx: mpsc::Sender<Vec<NtHumanReply>>,
+    /// 子会话终态（drive 完成后单发；线程亡无终态 ⇒ 通道断＝失联）。
+    pub done_rx: mpsc::Receiver<NtAgentDone>,
+}
+
+/// T4：子会话终态。
+#[derive(Debug, Clone)]
+pub struct NtAgentDone {
+    /// 子 agent 名。
+    pub name: String,
+    /// 终态名（`NtLoopStatus` 的 Debug 形；免引枚举保解耦）。
+    pub status: String,
+    /// 已用轮数。
+    pub rounds: usize,
+    /// `verified_reply()` 原文（未完成态＝显式未完成声明）。
+    pub answer: String,
+}
+
+/// T4：子会话启动器（宿主 `run_tui_session` 构造期装配——持有 ask/config/
+/// 步数上限/事件口；测试可注入假件）。
+pub type NtAgentSpawner = Box<dyn Fn(&AgentProfile, &str) -> NtAgentTask>;
+
 pub struct NtTuiApp {
     state: NtTuiState,
     pool: Arc<NtFreePoolAsk>,
@@ -665,6 +800,13 @@ pub struct NtTuiApp {
     // （arm/note_query/clear_query/feed 契约见 DESIGN-NEOCODE-B11-INPUT-2026-10-16.md）。
     quit: bool,
     repaint: NtRepaintScheduler,
+    /// T4：生效主 agent 门（None＝未接线；Tab 后由 `app_key` 幂等同步。
+    /// 不进检查点——`state.active_agent` 才是持久真源，门是它的跨线程镜像）。
+    agent_gate: Option<Arc<NtAgentGate>>,
+    /// T4：子会话启动器（None＝未接线；`@` 唤起时用——DESIGN §T4-4）。
+    agent_spawner: Option<NtAgentSpawner>,
+    /// T4：活跃子会话语境（输入路由＋终态回灌；瞬态不进档）。
+    agent_tasks: Vec<NtAgentTask>,
 }
 
 /// doom 键：`id|title|kind`，冒号归一化空格（防 `a:b` 与 `a : b` 撞键）。
@@ -710,6 +852,9 @@ impl NtTuiApp {
             last_esc_ms: None,
             quit: false,
             repaint: NtRepaintScheduler::new(),
+            agent_gate: None,
+            agent_spawner: None,
+            agent_tasks: Vec::new(),
         }
     }
 
@@ -717,6 +862,19 @@ impl NtTuiApp {
     /// 与池模型注入同律：构造期 fresh 注入；不入 checkpoint（瞬态）。
     pub fn with_skills(mut self, skills: Vec<NtSkillBrief>) -> Self {
         self.skills = skills;
+        self
+    }
+
+    /// T4：装生效主 agent 门（Tab 切主后工作线程可见——协同 `app_key` 幂等
+    /// 同步；DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-2/§T4-3）。
+    pub fn with_agent_gate(mut self, gate: Arc<NtAgentGate>) -> Self {
+        self.agent_gate = Some(gate);
+        self
+    }
+
+    /// T4：装子会话启动器（`@` 唤子用；DESIGN §T4-4）。
+    pub fn with_agent_spawner(mut self, spawner: NtAgentSpawner) -> Self {
+        self.agent_spawner = Some(spawner);
         self
     }
 
@@ -820,6 +978,12 @@ impl NtTuiApp {
                 self.state.demands = demands;
                 self.state.scroll = 0;
             }
+            UiEvent::Note { text } => {
+                // T4：人面留痕（生效门拦截等）——只入实录，永不触发退出。
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("note"));
+                self.state.transcript.push(fold_long_line(&text));
+            }
             UiEvent::Finished { .. } => {
                 // 终态由主循环直接处理，core 经工作线程 join 交还。
             }
@@ -862,8 +1026,82 @@ impl NtTuiApp {
         }
         self.state.cursor = 0;
         self.state.hist_idx = None;
-        let _ = rep_tx.send(replies);
+        // T4：子会话活跃 ⇒ 人应答优先走子会话口（焦点＝子会话；§T4-4 路由）。
+        let _ = self.reply_target(rep_tx).send(replies);
         false
+    }
+
+    /// T4：人应答路由口——活跃子会话优先，否则父（DESIGN §T4-4「路由」）。
+    fn reply_target<'a>(
+        &'a self,
+        parent: &'a mpsc::Sender<Vec<NtHumanReply>>,
+    ) -> &'a mpsc::Sender<Vec<NtHumanReply>> {
+        match self.agent_tasks.first() {
+            Some(t) => &t.rep_tx,
+            None => parent,
+        }
+    }
+
+    /// T4：唤起子会话（DESIGN §T4-4）。spawner 未接线 ⇒ 如实提示，不静默。
+    fn spawn_agent_session(&mut self, profile: &AgentProfile, goal: &str) {
+        let Some(spawner) = &self.agent_spawner else {
+            self.state
+                .transcript
+                .push("…@子会话未接线（本会话未装配 spawner）…".to_string());
+            return;
+        };
+        let task = spawner(profile, goal);
+        self.repaint
+            .request_repaint(NtRepaintCause::with_reason("agent-spawn"));
+        self.state.transcript.push(fold_long_line(&format!(
+            "…@{} 子会话启动（预设 {}·步骤上限 {}）：{}",
+            task.name,
+            profile.preset.key(),
+            task.steps_cap,
+            task.goal
+        )));
+        self.agent_tasks.push(task);
+    }
+
+    /// T4：轮询子会话终态（主环每拍调用；DESIGN §T4-4「结果回灌」）：
+    /// 终态经父 `rep_tx` 回灌为「总体意见」形态回复（`demand_id:None`＋
+    /// `approved:true`——纯文字语义：0.95 权重参与重熔，零新造通道）；
+    /// 线程亡无终态（通道断）⇒ 如实回灌「失联，勿当完成」。结果**不进** T2
+    /// 镜像（`messages` 只镜像人手呈递——撤一步不许撤子会话）。
+    fn poll_agent_tasks(&mut self, parent_rep_tx: &mpsc::Sender<Vec<NtHumanReply>>) {
+        let mut done: Vec<(usize, NtAgentDone)> = Vec::new();
+        for (i, t) in self.agent_tasks.iter().enumerate() {
+            match t.done_rx.try_recv() {
+                Ok(d) => done.push((i, d)),
+                Err(mpsc::TryRecvError::Disconnected) => done.push((
+                    i,
+                    NtAgentDone {
+                        name: t.name.clone(),
+                        status: "ChannelLost".to_string(),
+                        rounds: 0,
+                        answer: "子会话失联（线程亡未留终态，勿当完成答复使用）".to_string(),
+                    },
+                )),
+                Err(mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        for (i, d) in done.into_iter().rev() {
+            // 任务移除＝路由回父（rep_tx 随句柄析构）。
+            self.agent_tasks.remove(i);
+            self.state.transcript.push(fold_long_line(&format!(
+                "…@{} 子会话 {}（{} 轮）：{}",
+                d.name, d.status, d.rounds, d.answer
+            )));
+            let text = format!(
+                "[@{} 子会话 {}｜{} 轮] {}",
+                d.name, d.status, d.rounds, d.answer
+            );
+            let _ = parent_rep_tx.send(vec![NtHumanReply {
+                demand_id: None,
+                text,
+                approved: true,
+            }]);
+        }
     }
 
     /// T2 双击回退：撤销最近一次呈递（批次回填输入区）。
@@ -930,9 +1168,56 @@ pub fn run_tui_session(
     let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
     let cancel = Arc::new(AtomicBool::new(false));
 
+    // T4：生效门（UI 写 / 工作线程读——DESIGN-NEOCODE-T4-AGENTS-2026-10-18
+    // §T4-2/§T4-3；0＝表首 build，与 `active_agent` 空串缺省一致）。
+    let agent_gate = Arc::new(NtAgentGate::new(0));
+    // T4：子会话启动器（持有 ask/config/轮上限/事件口；子会话独立
+    // `NtInnerLoop`＋自己的通道与画像门；无 sink＝流式不并网，见 §T4-7-1）。
+    let spawner_ask = ask.clone();
+    let spawner_ev = ev_tx.clone();
+    let agent_spawner: NtAgentSpawner =
+        Box::new(move |profile: &AgentProfile, goal_text: &str| {
+            let (child_rep_tx, child_rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+            let (done_tx, done_rx) = mpsc::channel::<NtAgentDone>();
+            let name = profile.name.to_string();
+            let goal_owned = goal_text.to_string();
+            let steps_cap = effective_steps(profile, max_rounds);
+            let child_gate = Arc::new(NtAgentGate::new(
+                builtin_index(profile.name).unwrap_or(0),
+            ));
+            let child_ask = spawner_ask.clone();
+            let child_ev = spawner_ev.clone();
+            let child_name = name.clone();
+            let child_goal = goal_owned.clone();
+            std::thread::spawn(move || {
+                let mut core = CrystalCore::new(format!("nt-agent-{child_name}"));
+                let human =
+                    NtChannelHuman::new(child_ev, child_rep_rx).with_agent_gate(child_gate);
+                let engine = NtInnerLoop::new(config, steps_cap);
+                let outcome = engine.drive(&child_goal, &mut core, &*child_ask, &human);
+                let _ = done_tx.send(NtAgentDone {
+                    name: child_name.clone(),
+                    status: format!("{:?}", outcome.status),
+                    rounds: outcome.rounds,
+                    answer: outcome.verified_reply(),
+                });
+            });
+            NtAgentTask {
+                name,
+                goal: goal_owned,
+                steps_cap,
+                rep_tx: child_rep_tx,
+                done_rx,
+            }
+        });
+
     // 先建终端：失败则晶体原样奉还，调用方回退行式（工作线程尚未启动）。
     // T5：技能清单构造期注入（`/skills` 菜单与 `/名` 手势注入用）。
-    let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history).with_skills(skills);
+    // T4：门与启动器同批注入（`NtTuiApp::new` 签名不动——T5 先例）。
+    let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history)
+        .with_skills(skills)
+        .with_agent_gate(agent_gate.clone())
+        .with_agent_spawner(agent_spawner);
     let term = build_terminal();
     let mut terminal = match term {
         Ok(t) => t,
@@ -943,10 +1228,11 @@ pub fn run_tui_session(
     // 工作线程：drive 全程（含 prompt 阻塞等 UI 回复）。
     let worker_ev = ev_tx.clone();
     let worker_cancel = cancel.clone();
+    let worker_gate = agent_gate.clone(); // T4：工作线程读同一生效门。
     let goal_worker = goal.clone();
     let worker = std::thread::spawn(move || {
         let mut core = core;
-        let human = NtChannelHuman::new(worker_ev.clone(), rep_rx);
+        let human = NtChannelHuman::new(worker_ev.clone(), rep_rx).with_agent_gate(worker_gate);
         let sink = NtUiSink::new(worker_ev.clone(), worker_cancel);
         let engine = NtInnerLoop::new(config, max_rounds);
         let outcome =
@@ -1016,6 +1302,8 @@ fn app_main_loop(
         }
         // 1b. 清理超时完成态
         app.tick_cleanup();
+        // 1c. T4：子会话终态轮询（回灌父应答口＋实录；DESIGN §T4-4）。
+        app.poll_agent_tasks(&rep_tx);
         if app.quit {
             cancel.store(true, Ordering::SeqCst);
             return;
@@ -1099,10 +1387,27 @@ fn app_key(
         if let TuiKeyOutcome::Pick(m) = apply_key(&mut app.state, code, mods) { app.apply_pick(m) }
         return false;
     }
-    // 双斜杠转义（claude-code#101927 类问题：以 `/命令名` 开头的提示词
-    // 即使关闭斜杠命令也会被吞）。行首 `//` 表示字面文本：去掉一个 `/`
-    // 后穿透走正常提交流程，原文可达模型。单斜杠行为不变。
-    if code == KeyCode::Enter && app.state.input.trim_start().starts_with("//") {
+    // T4：`@` 唤子会话（DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-4）——
+    // `@@` 转义臂（`//` 同律：字面 @ 去一穿透，不吞文本）；`@…` 尝唤起，
+    // 未消费（未知名/空名）逐字节落回通用收集，行为零变更。
+    if code == KeyCode::Enter && app.state.input.trim_start().starts_with("@@") {
+        if let Some(byte_pos) = app.state.input.find("@@") {
+            let char_pos = app.state.input[..byte_pos].chars().count();
+            app.state.input.remove(byte_pos);
+            if app.state.cursor > char_pos {
+                app.state.cursor = app.state.cursor.saturating_sub(1);
+            }
+            app.state.hist_idx = None;
+        }
+    } else if code == KeyCode::Enter && app.state.input.trim_start().starts_with('@') {
+        if app_agent_invoke(app) {
+            return false;
+        }
+    } else if code == KeyCode::Enter && app.state.input.trim_start().starts_with("//") {
+        // 双斜杠转义（claude-code#101927 类问题：以 `/命令名` 开头的提示词
+        // 即使关闭斜杠命令也会被吞）。行首 `//` 表示字面文本：去掉一个 `/`
+        // 后穿透走正常提交流程，原文可达模型。单斜杠行为不变。
+        // （T4 的 `@@` 转义臂与本臂同律；上方序：`@@` > `@` > `//` > `/`。）
         if let Some(byte_pos) = app.state.input.find("//") {
             let char_pos = app.state.input[..byte_pos].chars().count();
             app.state.input.remove(byte_pos);
@@ -1127,7 +1432,63 @@ fn app_key(
         }
         TuiKeyOutcome::Continue => {}
     }
+    // T4：Tab 循环后幂等同步生效门（每键一次，值变才写；空名不写——缺省
+    // build 由门初值承担；DESIGN §T4-2/§T4-3）。探针靶：摘本块 ⇒ 门测试
+    // 仍绿（门由显式 set 测），本块由「Tab→门」端到端测试锁定。
+    if let Some(gate) = &app.agent_gate {
+        if let Some(idx) = builtin_index(&app.state.active_agent) {
+            if gate.get() != idx {
+                gate.set(idx);
+            }
+        }
+    }
     false
+}
+
+/// T4 `@` 唤起子会话（App 层 Enter 截获；DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-4）。
+///
+/// 消费纪律（消费 ≠ 吞文本）：
+/// - `@<可唤起名> <目标>`（非空）⇒ 消费：起子会话；
+/// - `@<可唤起名>`（空目标）/`@<已知名·不可唤起>` ⇒ 消费＋用法提示（意图已明）；
+/// - `@<未知名>`/空名 ⇒ **false 逐字节落回**（不吞用户文本——`//` 纪律同律）。
+///
+/// 探针靶：摘 `invocable_agent` 校验（改恒消费）⇒ 未知名穿透测试红。
+fn app_agent_invoke(app: &mut NtTuiApp) -> bool {
+    let line = app.state.input.clone();
+    let Some((name, goal)) = parse_agent_invocation(&line) else {
+        return false; // 空名（`@` / `@ x`）：不是唤起形。
+    };
+    let Some(profile) = invocable_agent(name) else {
+        if profile_named(name).is_some() {
+            // 已知但不可唤起（主画像/隐藏系）：意图明确 ⇒ 消费＋提示防误发。
+            app.state.transcript.push(format!(
+                "@{name} 不是可唤起的子 agent（可用：{}；主 agent 用 Tab 切）",
+                invocable_names()
+            ));
+            app.clear_input();
+            return true;
+        }
+        return false; // 未知名：落回提交流程（错拼也让模型消化）。
+    };
+    if goal.is_empty() {
+        app.state
+            .transcript
+            .push(format!("@{name} 需要目标文本：@{name} <你的问题>"));
+        app.clear_input();
+        return true;
+    }
+    app.spawn_agent_session(&profile, goal);
+    app.clear_input();
+    true
+}
+
+/// 可唤起子 agent 名列表（提示行用；表驱动＝单一事实源）。
+fn invocable_names() -> String {
+    invocable_profiles()
+        .iter()
+        .map(|p| p.name)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// 检查点默认路径（`~/.neotrix/tui_checkpoint.json`；家目录不可用回退 temp）。
@@ -1323,7 +1684,8 @@ fn app_slash_skill(app: &mut NtTuiApp, rep_tx: &mpsc::Sender<Vec<NtHumanReply>>)
     };
     // 语义注记（DESIGN §T5-5）：`approved: true` ＝「总体意见」形态——通道无
     // 「中性注入」变体；投 false 会误记驳回票污染熔断计数（整轮零批准连 3 熔断）。
-    let _ = rep_tx.send(vec![NtHumanReply {
+    // T4：路由口同 finish_input（子会话活跃 ⇒ 注入落子会话焦点）。
+    let _ = app.reply_target(rep_tx).send(vec![NtHumanReply {
         demand_id: None,
         text,
         approved: true,
@@ -3022,5 +3384,264 @@ mod tests {
                 assert_eq!(nt_apply_mouse_event(5, &ev), 5, "kind={kind:?}");
             }
         }
+    }
+
+    // ── T4：agent 运行时（DESIGN-NEOCODE-T4-AGENTS-2026-10-18）────────────
+
+    fn t4_demand(id: &str, kind: NtDemandKind) -> NtDemand {
+        NtDemand {
+            id: id.to_string(),
+            kind,
+            text: format!("{id} 正文"),
+        }
+    }
+
+    struct T4FakeSpawn {
+        log: mpsc::Receiver<(String, String, usize)>,
+        child_rx: mpsc::Receiver<mpsc::Receiver<Vec<NtHumanReply>>>,
+        done_tx_rx: mpsc::Receiver<mpsc::Sender<NtAgentDone>>,
+    }
+
+    /// 假启动器：不拉真线程；把「参数日志/子口收端/终态发端」全数交出供测。
+    fn t4_fake_spawner() -> (NtAgentSpawner, T4FakeSpawn) {
+        let (log_tx, log) = mpsc::channel::<(String, String, usize)>();
+        let (crx_tx, child_rx) = mpsc::channel::<mpsc::Receiver<Vec<NtHumanReply>>>();
+        let (dtx_tx, done_tx_rx) = mpsc::channel::<mpsc::Sender<NtAgentDone>>();
+        let spawner: NtAgentSpawner = Box::new(move |p: &AgentProfile, goal: &str| {
+            let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+            let (done_tx, done_rx) = mpsc::channel::<NtAgentDone>();
+            let _ = log_tx.send((p.name.to_string(), goal.to_string(), 7));
+            let _ = crx_tx.send(rep_rx);
+            let _ = dtx_tx.send(done_tx);
+            NtAgentTask {
+                name: p.name.to_string(),
+                goal: goal.to_string(),
+                steps_cap: 7,
+                rep_tx,
+                done_rx,
+            }
+        });
+        (
+            spawner,
+            T4FakeSpawn {
+                log,
+                child_rx,
+                done_tx_rx,
+            },
+        )
+    }
+
+    fn t4_app(spawner: NtAgentSpawner) -> NtTuiApp {
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_agent_spawner(spawner)
+    }
+
+    #[test]
+    fn test_gate_demands_plan_rejects_ask_only() {
+        // ★ T4 探针 P1（纯函数面）：摘 !can_act 判据（改恒放行）⇒ 本测试红。
+        let demands = vec![
+            t4_demand("a1", NtDemandKind::Ask),
+            t4_demand("r1", NtDemandKind::ReviewFusion),
+        ];
+        let (visible, auto) = gate_demands(Preset::Plan, &demands);
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].id, "r1", "审查项照常上人面");
+        assert_eq!(auto.len(), 1);
+        assert_eq!(auto[0].demand_id.as_deref(), Some("a1"));
+        assert!(!auto[0].approved, "执行审批被门驳回");
+        assert!(auto[0].text.contains("plan"), "理由含 preset 键");
+        // FullAccess：原样可见，零拦截。
+        let (visible, auto) = gate_demands(Preset::FullAccess, &demands);
+        assert_eq!(visible.len(), 2);
+        assert!(auto.is_empty());
+    }
+
+    #[test]
+    fn test_channel_gate_shortcircuits_plan_ask() {
+        // ★ T4 探针 P1（通道面）：摘 prompt 门分支 ⇒ 本测试阻塞或红。
+        let (tx, rx_ev) = mpsc::channel::<UiEvent>();
+        let (_rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let plan_idx = builtin_index("plan").expect("plan 在表内");
+        let ch = NtChannelHuman::new(tx, rep_rx)
+            .with_agent_gate(Arc::new(NtAgentGate::new(plan_idx)));
+        let replies = ch.prompt("窗", &[t4_demand("a1", NtDemandKind::Ask)]);
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0].demand_id.as_deref(), Some("a1"));
+        assert!(!replies[0].approved, "plan 门驳回执行审批");
+        match rx_ev.try_recv() {
+            Ok(UiEvent::Note { text }) => assert!(text.contains("自动驳回"), "Note 留痕"),
+            _ => panic!("应发 Note 留痕（不静默）"),
+        }
+        assert!(rx_ev.try_recv().is_err(), "不得发空 Demands（防清屏）");
+    }
+
+    #[test]
+    fn test_channel_gate_fullaccess_still_asks_human() {
+        // 非最严画像半段：照常上人面、由人决定（零变更）。
+        let (tx, rx_ev) = mpsc::channel::<UiEvent>();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let build_idx = builtin_index("build").expect("build 在表内");
+        let ch = NtChannelHuman::new(tx, rep_rx)
+            .with_agent_gate(Arc::new(NtAgentGate::new(build_idx)));
+        rep_tx
+            .send(vec![NtHumanReply {
+                demand_id: Some("a1".to_string()),
+                text: "准".to_string(),
+                approved: true,
+            }])
+            .expect("预投回复");
+        let replies = ch.prompt("窗", &[t4_demand("a1", NtDemandKind::Ask)]);
+        assert_eq!(replies.len(), 1);
+        assert!(replies[0].approved, "build 门照常由人批准");
+        match rx_ev.try_recv() {
+            Ok(UiEvent::Demands { demands, .. }) => {
+                assert_eq!(demands.len(), 1, "单未被人面门拦")
+            }
+            _ => panic!("应发 Demands"),
+        }
+    }
+
+    #[test]
+    fn test_agent_invocation_spawns_and_routes() {
+        // ★ T4：`@explore 目标` ⇒ 消费＋起子会话＋实录；子会话活跃期呈递路由子口。
+        let (spawner, fake) = t4_fake_spawner();
+        let mut app = t4_app(spawner);
+        app.state.input = "@explore 查 A".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let quit = app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
+        assert!(!quit);
+        assert_eq!(app.agent_tasks.len(), 1);
+        assert!(app.state.input.is_empty(), "唤起即清输入");
+        let (name, goal, cap) = fake.log.try_recv().expect("启动器被调用");
+        assert_eq!((name.as_str(), goal.as_str(), cap), ("explore", "查 A", 7));
+        assert!(
+            app.state
+                .transcript
+                .iter()
+                .any(|l| l.contains("@explore 子会话启动")),
+            "实录留痕"
+        );
+        // 路由：子会话活跃 ⇒ 人手呈递走子口，父口零串扰。
+        app.state.collected = vec!["子会话的答复".to_string()];
+        app.finish_input(&rep_tx);
+        let child_rep_rx = fake.child_rx.try_recv().expect("子口收端已交出");
+        let batch = child_rep_rx.try_recv().expect("子口收到呈递");
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].text, "子会话的答复");
+        assert!(rep_rx.try_recv().is_err(), "父口未被串扰");
+    }
+
+    #[test]
+    fn test_agent_invocation_unknown_passes_through() {
+        // ★ T4 探针 P4：摘 invocable_agent 校验（改恒消费）⇒ 本测试红。
+        let (spawner, fake) = t4_fake_spawner();
+        let mut app = t4_app(spawner);
+        app.state.input = "@nope 查 B".to_string();
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
+        assert!(app.agent_tasks.is_empty(), "未知名不起会话");
+        assert_eq!(
+            app.state.collected,
+            vec!["@nope 查 B".to_string()],
+            "逐字节落回提交流程（不吞文本）"
+        );
+        assert!(fake.log.try_recv().is_err());
+    }
+
+    #[test]
+    fn test_agent_escape_and_known_noninvocable_and_empty_goal() {
+        let (spawner, fake) = t4_fake_spawner();
+        let mut app = t4_app(spawner);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        // `@@` 转义：字面 @ 去一穿透（`//` 同律）。
+        app.state.input = "@@hi".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
+        assert_eq!(app.state.collected, vec!["@hi".to_string()]);
+        app.state.collected.clear(); // 相位隔离（前一相位已入收集）。
+        // 已知但不可唤起（主 agent）：消费＋提示防误发。
+        app.state.input = "@build 干活".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1);
+        assert!(app.state.collected.is_empty(), "已知名不落回");
+        assert!(app.agent_tasks.is_empty());
+        assert!(
+            app.state
+                .transcript
+                .iter()
+                .any(|l| l.contains("不是可唤起的子 agent"))
+        );
+        // 空目标：消费＋用法提示。
+        app.state.input = "@explore".to_string();
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 2);
+        assert!(app.state.transcript.iter().any(|l| l.contains("需要目标文本")));
+        assert!(fake.log.try_recv().is_err(), "三次皆未起会话");
+    }
+
+    #[test]
+    fn test_agent_task_done_feeds_parent_reply() {
+        // ★ T4：终态回灌父应答口（总体意见形态）；任务移除＝路由回父。
+        let (spawner, fake) = t4_fake_spawner();
+        let mut app = t4_app(spawner);
+        app.state.input = "@explore 查 C".to_string();
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 0);
+        let _child_rep_rx = fake.child_rx.try_recv().expect("子口");
+        let done_tx = fake.done_tx_rx.try_recv().expect("终态发端");
+        // 未发终态：poll 不动。
+        app.poll_agent_tasks(&rep_tx);
+        assert_eq!(app.agent_tasks.len(), 1, "空轮询不误判");
+        assert!(rep_rx.try_recv().is_err(), "未终态不回灌");
+        done_tx
+            .send(NtAgentDone {
+                name: "explore".to_string(),
+                status: "Converged".to_string(),
+                rounds: 2,
+                answer: "结论 X".to_string(),
+            })
+            .expect("发终态");
+        app.poll_agent_tasks(&rep_tx);
+        assert!(app.agent_tasks.is_empty(), "终态后任务移除（路由回父）");
+        let batch = rep_rx.try_recv().expect("父口收到回灌");
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].demand_id, None);
+        assert!(batch[0].approved, "总体意见形态");
+        assert!(batch[0].text.contains("[@explore 子会话 Converged｜2 轮]"));
+        assert!(batch[0].text.contains("结论 X"));
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("子会话 Converged")),
+            "实录留痕"
+        );
+    }
+
+    #[test]
+    fn test_agent_gate_syncs_from_tab_and_reads_preset() {
+        // ★ T4：Tab 循环 → 门同步（端到端半段）；越界 fail-closed＝None。
+        let (spawner, _fake) = t4_fake_spawner();
+        let gate = Arc::new(NtAgentGate::new(0));
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![])
+            .with_agent_spawner(spawner)
+            .with_agent_gate(gate.clone());
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        assert_eq!(gate.get(), 0);
+        // 第一 Tab：空名 → build（缺省物化）；门保持 0。
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Tab, KeyModifiers::empty(), 0);
+        assert_eq!(app.state.active_agent, "build");
+        assert_eq!(gate.get(), 0);
+        // 第二 Tab：→ plan；门同步 1（工作线程将读到 Plan 画像）。
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Tab, KeyModifiers::empty(), 1);
+        assert_eq!(app.state.active_agent, "plan");
+        assert_eq!(gate.get(), 1);
+        assert_eq!(
+            gate.profile().expect("plan 在表内").name,
+            "plan",
+            "门读到 plan 画像"
+        );
+        // 越界 fail-closed：None（prompt 门处取最严 Preset::Plan）。
+        assert!(NtAgentGate::new(200).profile().is_none());
     }
 }
