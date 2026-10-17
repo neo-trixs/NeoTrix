@@ -126,12 +126,19 @@ impl NtTuiState {
     }
 }
 
-/// 模型选择器状态（opencode F2 式模糊单）。
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// 模型选择器状态（opencode F2 式模糊单；E10 加 provider 维）。
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct NtPicker {
     pub filter: String,
     pub cursor: usize,
     pub selected: usize,
+    /// E10 provider tabs（空＝无维，直列模型——扁平契约不变）。
+    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    #[serde(default)]
+    pub providers: Vec<String>,
+    /// 当前 provider tab 下标（`providers` 非空时才消费）。
+    #[serde(default)]
+    pub provider_idx: usize,
 }
 
 impl NtPicker {
@@ -140,12 +147,66 @@ impl NtPicker {
             filter: String::new(),
             cursor: 0,
             selected: 0,
+            providers: Vec::new(),
+            provider_idx: 0,
+        }
+    }
+
+    /// E10：开选择器时按条目装配 tabs（provider 数 ≤1 或全 local ⇒ 无 tabs）。
+    pub fn with_entries(mut self, entries: &[nt_neocode_rules::NtModelEntry]) -> Self {
+        let mut providers: Vec<String> = Vec::new();
+        for e in entries {
+            let known_local = e.provider == "local";
+            if !known_local && !providers.contains(&e.provider) {
+                providers.push(e.provider.clone());
+            }
+        }
+        self.providers = providers;
+        self
+    }
+
+    /// 当前 tab 的 provider 名（无 tabs ⇒ `None`）。
+    pub fn active_provider(&self) -> Option<&str> {
+        self.providers.get(self.provider_idx).map(String::as_str)
+    }
+
+    /// 下一/上一 tab（回绕；无 tabs 空操作）。
+    pub fn next_provider(&mut self) {
+        if !self.providers.is_empty() {
+            self.provider_idx = (self.provider_idx + 1) % self.providers.len();
+        }
+    }
+
+    pub fn prev_provider(&mut self) {
+        if !self.providers.is_empty() {
+            self.provider_idx =
+                (self.provider_idx + self.providers.len() - 1) % self.providers.len();
         }
     }
 
     /// 过滤后候选（空 query 全量；大小写不敏感子串；保序）。
+    /// 无 tabs ⇒ 与旧扁平行为逐字一致（契约冻结）。
     pub fn items(&self, models: &[String]) -> Vec<String> {
         picker_filter(models, &self.filter)
+    }
+
+    /// E10 带维候选：先按当前 provider tab 圈定 id，再走模糊过滤。
+    /// 无 tabs ⇒ 退化为 `items`（同一次 query 过滤）。
+    pub fn items_scoped(
+        &self,
+        models: &[String],
+        entries: &[nt_neocode_rules::NtModelEntry],
+    ) -> Vec<String> {
+        let Some(prov) = self.active_provider() else {
+            return self.items(models);
+        };
+        let scoped: Vec<String> = entries
+            .iter()
+            .filter(|e| e.provider == prov)
+            .map(|e| e.id.clone())
+            .filter(|id| models.contains(id))
+            .collect();
+        picker_filter(&scoped, &self.filter)
     }
 }
 
@@ -469,11 +530,12 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
             TuiKeyOutcome::Continue
         }
         (KeyCode::Char('p'), _, true) => {
-            // Alt+P 模型选择器（Claude 式；池空则打不开）
+            // Alt+P 模型选择器（Claude 式；池空则打不开；E10 带维装配）
             if state.pool_models.is_empty() {
                 return TuiKeyOutcome::Continue;
             }
-            state.picker = Some(NtPicker::new());
+            let entries = state.model_entries.clone();
+            state.picker = Some(NtPicker::new().with_entries(&entries));
             TuiKeyOutcome::Continue
         }
         (KeyCode::F(2), _, _) => {
@@ -831,10 +893,20 @@ fn apply_key_picker(state: &mut NtTuiState, code: KeyCode, ctrl: bool) -> TuiKey
         Some(p) => p,
         None => return TuiKeyOutcome::Continue,
     };
-    let items = picker.items(&state.pool_models);
+    let items = picker.items_scoped(&state.pool_models, &state.model_entries);
     match (code, ctrl) {
         (KeyCode::Esc, _) => {
             state.picker = None;
+            TuiKeyOutcome::Continue
+        }
+        (KeyCode::Tab, _) => {
+            picker.next_provider();
+            picker.selected = 0;
+            TuiKeyOutcome::Continue
+        }
+        (KeyCode::BackTab, _) => {
+            picker.prev_provider();
+            picker.selected = 0;
             TuiKeyOutcome::Continue
         }
         (KeyCode::Enter, _) => {
@@ -1173,7 +1245,7 @@ fn render_picker(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &Nt
         Some(p) => p,
         None => return,
     };
-    let items_all = picker.items(&state.pool_models);
+    let items_all = picker.items_scoped(&state.pool_models, &state.model_entries);
     let show: Vec<ListItem> = items_all
         .iter()
         .enumerate()
@@ -1198,6 +1270,28 @@ fn render_picker(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &Nt
         })
         .collect();
     let w = area.width.saturating_sub(20).max(40);
+    // E10：有 tabs 时标题带 provider 行（Tab/BackTab 切换，即时可见）。
+    let title = if picker.providers.is_empty() {
+        format!(" 模型（{}）· 输入过滤 · Enter定点 · Esc关闭 ", picker.filter)
+    } else {
+        let tabs: Vec<String> = picker
+            .providers
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                if i == picker.provider_idx {
+                    format!("[{p}]")
+                } else {
+                    p.clone()
+                }
+            })
+            .collect();
+        format!(
+            " 模型（{}）· Tab切 {} · Enter定点 · Esc关闭 ",
+            picker.filter,
+            tabs.join(" ")
+        )
+    };
     let h = (items_all.len().min(10) + 4)
         .min(area.height.saturating_sub(4).max(6) as usize)
         .max(6) as u16;
@@ -1208,7 +1302,7 @@ fn render_picker(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &Nt
     let list = List::new(show).block(
         Block::default()
             .borders(Borders::ALL)
-            .title(format!(" 模型（{}）· 输入过滤 · Enter定点 · Esc关闭 ", picker.filter)),
+            .title(title),
     );
     f.render_widget(list, popup);
 }
@@ -1476,6 +1570,89 @@ mod tests {
         apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
         assert!(s.vim.is_none(), "/vim 关");
         assert_eq!(s.input, "/vim", "命令臂消费前回写内容，got: {}", s.input);
+    }
+
+    // ── E10 picker provider 维 ─────────────────────────────────────────
+
+    #[test]
+    fn picker_tabs_scope_and_wrap() {
+        // ★ provider 维：Tab 圈定当前家模型；BackTab 回绕；无 tabs 逐字扁平（探针红色）。
+        use nt_neocode_rules::NtModelEntry;
+        let models = vec![
+            "ds-v3".to_string(),
+            "ds-r1".to_string(),
+            "mi-free".to_string(),
+        ];
+        let entries = vec![
+            NtModelEntry {
+                id: "ds-v3".into(),
+                provider: "deepseek".into(),
+                efforts: vec![],
+            },
+            NtModelEntry {
+                id: "ds-r1".into(),
+                provider: "deepseek".into(),
+                efforts: vec![],
+            },
+            NtModelEntry {
+                id: "mi-free".into(),
+                provider: "mimo".into(),
+                efforts: vec![],
+            },
+        ];
+        let mut p = NtPicker::new().with_entries(&entries);
+        assert_eq!(p.providers, vec!["deepseek".to_string(), "mimo".to_string()]);
+        assert_eq!(p.active_provider(), Some("deepseek"));
+        assert_eq!(p.items_scoped(&models, &entries), vec![
+            "ds-v3".to_string(),
+            "ds-r1".to_string()
+        ]);
+        p.next_provider();
+        assert_eq!(p.active_provider(), Some("mimo"));
+        assert_eq!(p.items_scoped(&models, &entries), vec!["mi-free".to_string()]);
+        p.next_provider(); // 回绕
+        assert_eq!(p.active_provider(), Some("deepseek"));
+        p.prev_provider();
+        assert_eq!(p.active_provider(), Some("mimo"), "BackTab 回绕");
+        // 模糊过滤叠加在 tab 圈定之上（切回 deepseek 再滤）。
+        p.next_provider();
+        p.filter = "r1".into();
+        assert_eq!(p.items_scoped(&models, &entries), vec!["ds-r1".to_string()]);
+        // 无 tabs ⇒ 扁平契约不变。
+        let flat = NtPicker::new();
+        assert_eq!(flat.items_scoped(&models, &entries), flat.items(&models));
+    }
+
+    #[test]
+    fn picker_local_only_entries_have_no_tabs() {
+        // ★ 全 local / 无条目 ⇒ providers 空（旧池零行为变化；合成 tabs 即红）。
+        use nt_neocode_rules::NtModelEntry;
+        let entries = vec![
+            NtModelEntry::from_id("m1"),
+            NtModelEntry {
+                id: "m2".into(),
+                provider: "local".into(),
+                efforts: vec![],
+            },
+        ];
+        let p = NtPicker::new().with_entries(&entries);
+        assert!(p.providers.is_empty());
+        assert_eq!(p.active_provider(), None);
+    }
+
+    #[test]
+    fn picker_serde_roundtrip_with_tabs() {
+        // ★ 检查点前向兼容：新键（providers/provider_idx）进出逐字一致。
+        let mut p = NtPicker::new();
+        p.providers = vec!["a".to_string(), "b".to_string()];
+        p.provider_idx = 1;
+        let json = serde_json::to_string(&p).expect("ser");
+        let back: NtPicker = serde_json::from_str(&json).expect("de");
+        assert_eq!(back, p);
+        // 旧形状（无新键）仍可读。
+        let old: NtPicker = serde_json::from_str(r#"{"filter":"","cursor":0,"selected":0}"#)
+            .expect("old shape");
+        assert!(old.providers.is_empty() && old.provider_idx == 0);
     }
 
     #[test]

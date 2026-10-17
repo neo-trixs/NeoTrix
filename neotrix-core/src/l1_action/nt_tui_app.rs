@@ -1047,7 +1047,8 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             if app.state.pool_models.is_empty() {
                 app.state.transcript.push("池中无模型可切换。".to_string());
             } else {
-                app.state.picker = Some(NtPicker::new());
+                app.state.picker =
+                    Some(NtPicker::new().with_entries(&app.state.model_entries));
             }
             false
         }
@@ -1459,7 +1460,7 @@ fn render_picker_app(
         Some(p) => p,
         None => return,
     };
-    let items_all = picker.items(&app.state.pool_models);
+    let items_all = picker.items_scoped(&app.state.pool_models, &app.state.model_entries);
     let sel = picker.selected.min(items_all.len().saturating_sub(1));
     // ⚠️ 2026-10-05 修功能缺陷：候选 >10 时选中项**不可见但可被 Enter 选中**。
     //
@@ -1504,8 +1505,26 @@ fn render_picker_app(
     } else {
         String::new()
     };
+    // E10：有 tabs 时标题带 provider 行（与 dialogue 渲染同律，即时可见）。
+    let tabs_part = if picker.providers.is_empty() {
+        String::new()
+    } else {
+        let tabs: Vec<String> = picker
+            .providers
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                if i == picker.provider_idx {
+                    format!("[{p}]")
+                } else {
+                    p.clone()
+                }
+            })
+            .collect();
+        format!(" · Tab切 {}", tabs.join(" "))
+    };
     let list = List::new(show).block(Block::default().borders(Borders::ALL).title(format!(
-        " 模型（{}）{pos} · 输入过滤 · Enter定点 · Esc关闭 ",
+        " 模型（{}）{pos}{tabs_part} · 输入过滤 · Enter定点 · Esc关闭 ",
         picker.filter
     )));
     f.render_widget(list, popup);
