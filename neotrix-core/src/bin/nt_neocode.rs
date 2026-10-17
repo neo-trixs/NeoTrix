@@ -63,6 +63,15 @@ use neotrix::l3_embodiment::nt_shield::BinaryAnalyzer;
 // E6：cost 显示复用既有 `CostTracker::status_line`（L0 全局单例）。
 // 不重造计量 —— 只做 display 层接线（R-P42 强化正例）。
 use neotrix::l0_substrate::nt_cost_tracker::COST_TRACKER;
+// T6：观测线接生产 —— `trace` 消费 trajectory＋trace_query＋wire 转录
+// （映射在 wire.rs；本文件只做 CLI 渲染与 I/O）。
+use neotrix::l1_action::nt_io::nt_io_neocodex::wire::{
+    events_to_rows, sessions_dir, WireEvent, WireSession,
+};
+use nt_neocode_rules::{
+    failed_indices, fold_long_line, hotspots, sort_hotspots, HotspotSort, ProjectionMode, Query,
+    TraceKind, TraceRow,
+};
 
 #[derive(Parser)]
 #[command(
@@ -301,6 +310,26 @@ enum Commands {
         /// PNG 图片路径。
         path: PathBuf,
     },
+    /// 轨迹视图（T6）：neocodex 会话转录 → 时间线／失败点／热点（只读）。
+    ///
+    /// 裸 `trace` = 列出可用会话；`trace <id>` = 视图。
+    /// 数据源＝`<data_dir>/neocodex/sessions/<id>.jsonl`（与桌面 app 同源）。
+    Trace {
+        /// 会话 id（缺省＝列出可用会话）。
+        id: Option<String>,
+        /// 查询谓词（`tool: kind: turn: err: >Ns|>Nms tok>N[k|m]`，空白分隔 AND 叠加）。
+        #[arg(long)]
+        query: Option<String>,
+        /// 切热点视图并排序（count|span|recency|time|tokens）。
+        #[arg(long)]
+        sort: Option<String>,
+        /// 墙钟投影（默认等分；块间间隔＝相邻首行时戳差）。
+        #[arg(long)]
+        wallclock: bool,
+        /// 塌陷空闲阈值 ms（优先于 --wallclock；间隔超此值计入塌陷）。
+        #[arg(long)]
+        idle_ms: Option<u64>,
+    },
 }
 
 /// `session` 子命令动作。
@@ -477,6 +506,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
             Some(SessionAction::Show { id }) => cmd_session_show(&id),
             Some(SessionAction::Delete { id, yes }) => cmd_session_delete(&id, yes),
         },
+        Commands::Trace { id, query, sort, wallclock, idle_ms } => cmd_trace(
+            id.as_deref(),
+            query.as_deref(),
+            sort.as_deref(),
+            wallclock,
+            idle_ms,
+            &sessions_dir(),
+        ),
     }
 }
 
@@ -1730,6 +1767,240 @@ fn cmd_session_delete(id: &str, yes: bool) -> Result<ExitCode> {
         .map_err(|e| anyhow::anyhow!("删除失败：{e:#}"))?;
     println!("已删除 {convo_id}（{count} 条消息随会话清除）。");
     Ok(ExitCode::SUCCESS)
+}
+
+// ============================================================================
+// trace —— 观测线接生产（T6：trajectory＋trace_query 的 CLI 消费面）
+// 口径全文＝`docs/architecture/design/DESIGN-NEOCODE-T6-TRACE-2026-10-18.md`
+// ============================================================================
+
+/// `trace` 会话 id 字符集门：仅字母数字/`-`/`_`（防路径穿越；`..`、`/` 一律拒）。
+/// 生产会话 id（`neotrix-session`、`s-<ms>`）均合规。
+fn trace_id_ok(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// mtime → 时刻串（UTC；不引时区依赖）。
+fn fmt_mtime(t: std::time::SystemTime) -> String {
+    let dt = chrono::DateTime::<chrono::Utc>::from(t);
+    dt.format("%Y-%m-%d %H:%M").to_string()
+}
+
+/// `trace`（无 id）：目录内 `*.jsonl` 按 mtime 降序；空/不存在 ⇒ 显式一行（含路径）。
+fn sessions_report(dir: &std::path::Path) -> String {
+    let mut rows: Vec<(String, u64, std::time::SystemTime)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Some(id) = p.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let meta = e.metadata().ok();
+            let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let mtime = meta
+                .and_then(|m| m.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            rows.push((id.to_string(), bytes, mtime));
+        }
+    }
+    if rows.is_empty() {
+        return format!(
+            "无会话：{} 下没有 *.jsonl（跑一次 neocode 会话后再试）。\n",
+            dir.display()
+        );
+    }
+    rows.sort_by(|a, b| b.2.cmp(&a.2));
+    let mut out = format!("neocode 会话（{} 个，只读）：\n", rows.len());
+    for (id, bytes, mtime) in &rows {
+        out.push_str(&format!("  {id}  {bytes}B  {}\n", fmt_mtime(*mtime)));
+    }
+    out
+}
+
+/// 行 detail：事件摘要首行（工具＝`$ args`；失败工具附 `⇒ result` 首行）。
+/// 与 `rows` 按 idx 对齐（`events_to_rows` 1:1 保序 —— 见 wire.rs）。
+fn event_detail(ev: &WireEvent, failed: bool) -> String {
+    let head = |s: &str| s.lines().next().unwrap_or("").trim().to_string();
+    match ev {
+        WireEvent::UserMessage { content, .. } => format!("用户：{}", head(content)),
+        WireEvent::AgentMessage { content, .. } => head(content),
+        WireEvent::ToolCall { args, result, .. } => {
+            if failed {
+                format!("$ {} ⇒ {}", head(args), head(result))
+            } else {
+                format!("$ {}", head(args))
+            }
+        }
+        WireEvent::SystemEvent { kind, detail, .. } => format!("{kind}: {}", head(detail)),
+        WireEvent::GoalUpdate { id, state, .. } => format!("{id} → {state}"),
+        WireEvent::ModeChange { from, to } => format!("{from:?} → {to:?}"),
+        WireEvent::SessionMeta { name, .. } => name.clone(),
+        WireEvent::SideChatMessage { content, role, .. } => format!("[{role}] {}", head(content)),
+    }
+}
+
+/// 行 kind 短名（CLI 列）。
+fn trace_kind_str(k: TraceKind) -> &'static str {
+    match k {
+        TraceKind::Tool => "tool",
+        TraceKind::Llm => "llm",
+        TraceKind::Decision => "decision",
+        TraceKind::Error => "error",
+        TraceKind::Other => "other",
+    }
+}
+
+/// `trace <id>` 渲染（纯函数：出可打印文本；用法错＝`Err` ⇒ caller 翻 exit 2）。
+fn trace_report(
+    id: &str,
+    events: &[WireEvent],
+    rows: &[TraceRow],
+    query: Option<&str>,
+    sort: Option<&str>,
+    wallclock: bool,
+    idle_ms: Option<u64>,
+) -> std::result::Result<String, String> {
+    if rows.is_empty() {
+        return Ok(format!(
+            "会话「{id}」存在但 replay 无事件（空会话；或行全被留存语义跳过——见日志）。\n"
+        ));
+    }
+    let q = match query {
+        Some(s) => Some(Query::parse(s).map_err(|e| format!("查询语法错误：{e:?}"))?),
+        None => None,
+    };
+    let matched: Option<Vec<usize>> = q.as_ref().map(|qq| qq.filter(rows));
+
+    // --sort ⇒ 热点视图（对 query 过滤后的行聚合）。
+    if let Some(s) = sort {
+        let st = match s {
+            "count" => HotspotSort::Count,
+            "span" => HotspotSort::Span,
+            "recency" => HotspotSort::Recency,
+            "time" => HotspotSort::Time,
+            "tokens" => HotspotSort::Tokens,
+            other => {
+                return Err(format!(
+                    "非法排序档「{other}」（count|span|recency|time|tokens）"
+                ))
+            }
+        };
+        let subset: Vec<TraceRow> = match &matched {
+            Some(idx) => idx.iter().map(|&i| rows[i].clone()).collect(),
+            None => rows.to_vec(),
+        };
+        let hs = sort_hotspots(hotspots(&subset), st);
+        let mut out = format!("热点（{} 组，sort={s}；依据 {} 行）：\n", hs.len(), subset.len());
+        for h in &hs {
+            out.push_str(&format!(
+                "  {:>4} 次  span {}ms  [{}] {}  共 {}ms / {} tok\n",
+                h.count,
+                h.span_ms,
+                trace_kind_str(h.kind),
+                h.label,
+                h.total_ms,
+                h.total_tokens
+            ));
+        }
+        out.push_str("（耗时/token 合计为已知行之和；未知不计——无数据字段合计恒 0，非「瞬间完成」。）\n");
+        return Ok(out);
+    }
+
+    // 时间线（块＝轮）。
+    let mode = match idle_ms {
+        Some(ms) => ProjectionMode::CollapsedIdle { idle_threshold_ms: ms },
+        None if wallclock => ProjectionMode::WallClock,
+        None => ProjectionMode::Equal,
+    };
+    let blocks = nt_neocode_rules::project(rows, mode);
+    let mut out = format!("会话「{id}」：{} 行，{} 轮（只读）\n", rows.len(), blocks.len());
+    if !matches!(mode, ProjectionMode::Equal) {
+        out.push_str("（墙钟＝事件自带时戳；工具/目标/模式行无时戳，继承前序）\n");
+    }
+    let mut idx = 0usize;
+    for b in &blocks {
+        let gap = if matches!(mode, ProjectionMode::Equal) || b.gap_before_ms == 0 {
+            String::new()
+        } else {
+            format!("，距上 {}ms", b.gap_before_ms)
+        };
+        out.push_str(&format!("── 轮 {}（{} 行{}）\n", b.turn, b.rows.len(), gap));
+        if let ProjectionMode::CollapsedIdle { .. } = mode {
+            if b.idle_collapsed_ms > 0 {
+                out.push_str(&format!("   （塌陷空闲 {}ms）\n", b.idle_collapsed_ms));
+            }
+        }
+        for r in &b.rows {
+            let mark = match &matched {
+                Some(m) if m.contains(&idx) => "»",
+                _ => " ",
+            };
+            let dur = r.duration_ms.map(|d| format!(" {d}ms")).unwrap_or_default();
+            let fail = if r.failed { " ✗" } else { "" };
+            let detail = events
+                .get(idx)
+                .map(|e| fold_long_line(&event_detail(e, r.failed)))
+                .unwrap_or_default();
+            out.push_str(&format!(
+                "  {mark}{idx:>4} [{}] {}{dur}{fail}  {detail}\n",
+                trace_kind_str(r.kind),
+                r.label
+            ));
+            idx += 1;
+        }
+    }
+    let fails = failed_indices(rows);
+    if fails.is_empty() {
+        out.push_str("失败点 0 处。\n");
+    } else {
+        let list: Vec<String> = fails.iter().map(|i| i.to_string()).collect();
+        out.push_str(&format!("失败点 {} 处：行 {}\n", fails.len(), list.join(", ")));
+    }
+    if let Some(m) = &matched {
+        out.push_str(&format!("命中 {}/{} 行。\n", m.len(), rows.len()));
+    }
+    Ok(out)
+}
+
+/// `trace` 入口：`dir` 注入（主路径传 [`sessions_dir`]，测试传临时目录）。
+fn cmd_trace(
+    id: Option<&str>,
+    query: Option<&str>,
+    sort: Option<&str>,
+    wallclock: bool,
+    idle_ms: Option<u64>,
+    dir: &std::path::Path,
+) -> Result<ExitCode> {
+    let Some(id) = id else {
+        print!("{}", sessions_report(dir));
+        return Ok(ExitCode::SUCCESS);
+    };
+    if !trace_id_ok(id) {
+        eprintln!("会话 id「{id}」须只含字母数字/`-`/`_`（防路径穿越）。");
+        return Ok(ExitCode::from(2));
+    }
+    let path = dir.join(format!("{id}.jsonl"));
+    if !path.exists() {
+        return Err(anyhow!(
+            "无此会话「{id}」（不带 id 运行 `trace` 列出全部；目录：{}）",
+            dir.display()
+        ));
+    }
+    let events = WireSession::replay(&path);
+    let rows = events_to_rows(&events);
+    match trace_report(id, &events, &rows, query, sort, wallclock, idle_ms) {
+        Ok(text) => {
+            print!("{text}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Err(msg) => {
+            eprintln!("用法错误：{msg}");
+            Ok(ExitCode::from(2))
+        }
+    }
 }
 
 // ============================================================================
@@ -3619,4 +3890,130 @@ mod tests {
         assert!(validate_park_backend(BackendShape::Bare, None, Some("/tmp/r.json")).is_ok());
         assert!(validate_park_backend(BackendShape::NeotrixRun, Some("/tmp/p.json"), None).is_err());
         assert!(validate_park_backend(BackendShape::NeotrixRun, None, None).is_ok());
+    }
+
+    // ── T6：trace 视图（P4 靶）────────────────────────────────────────
+
+    fn t6_fixture_events() -> Vec<WireEvent> {
+        vec![
+            WireEvent::UserMessage {
+                content: "跑测试".into(),
+                timestamp: 100,
+                attachments: None,
+            },
+            WireEvent::ToolCall {
+                name: "shell".into(),
+                args: "cargo test".into(),
+                result: "exit 101".into(),
+                duration_ms: 0,
+                success: false,
+            },
+            WireEvent::AgentMessage {
+                content: "失败了".into(),
+                timestamp: 110,
+            },
+        ]
+    }
+
+    #[test]
+    fn t6_trace_report_timeline_and_failure_footer() {
+        let events = t6_fixture_events();
+        let rows = events_to_rows(&events);
+        let text = trace_report("s1", &events, &rows, None, None, false, None).unwrap();
+        assert!(text.contains("── 轮 0（3 行）"), "时间线块头: {text}");
+        assert!(text.contains('✗'), "失败标记: {text}");
+        assert!(text.contains("失败点 1 处：行 1"), "失败点页脚（P4 靶）: {text}");
+        assert!(text.contains("$ cargo test"), "工具 detail: {text}");
+    }
+
+    #[test]
+    fn t6_trace_report_query_marks_and_counts() {
+        let events = t6_fixture_events();
+        let rows = events_to_rows(&events);
+        let text = trace_report("s1", &events, &rows, Some("err:"), None, false, None).unwrap();
+        assert!(text.contains('»'), "命中行就地标记: {text}");
+        assert!(text.contains("命中 1/3 行"), "命中计数: {text}");
+        let text2 =
+            trace_report("s1", &events, &rows, Some("kind:tool turn:0"), None, false, None).unwrap();
+        assert!(text2.contains("命中 1/3 行"), "谓词叠加: {text2}");
+    }
+
+    #[test]
+    fn t6_trace_report_usage_errors() {
+        let events = t6_fixture_events();
+        let rows = events_to_rows(&events);
+        assert!(
+            trace_report("s1", &events, &rows, Some("裸词"), None, false, None).is_err(),
+            "裸词 ⇒ 用法错（UnknownPrefix，不猜含义）"
+        );
+        assert!(
+            trace_report("s1", &events, &rows, None, Some("bogus"), false, None).is_err(),
+            "非法排序档 ⇒ 用法错"
+        );
+    }
+
+    #[test]
+    fn t6_trace_report_hotspots_and_wallclock() {
+        let events = t6_fixture_events();
+        let rows = events_to_rows(&events);
+        let text = trace_report("s1", &events, &rows, None, Some("count"), false, None).unwrap();
+        assert!(text.contains("热点（"), "{text}");
+        assert!(text.contains("[tool] shell"), "{text}");
+        // 墙钟投影：第二块与首块间隔＝时戳差（400-110=290s）。
+        let mut events2 = t6_fixture_events();
+        events2.push(WireEvent::UserMessage {
+            content: "again".into(),
+            timestamp: 400,
+            attachments: None,
+        });
+        let rows2 = events_to_rows(&events2);
+        let w = trace_report("s1", &events2, &rows2, None, None, true, None).unwrap();
+        assert!(w.contains("距上 290000ms"), "墙钟间隔: {w}");
+    }
+
+    #[test]
+    fn t6_trace_empty_session_vs_missing() {
+        // 「存在但无事件」与「文件不存在」是两种处境（不混）。
+        let events: Vec<WireEvent> = Vec::new();
+        let rows = events_to_rows(&events);
+        let text = trace_report("s1", &events, &rows, None, None, false, None).unwrap();
+        assert!(text.contains("存在但 replay 无事件"), "{text}");
+
+        let dir = std::env::temp_dir().join(format!("neocode_t6_miss_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let err = cmd_trace(Some("nope"), None, None, false, None, &dir).unwrap_err();
+        assert!(err.to_string().contains("无此会话"), "{err:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn t6_trace_id_gate_and_sessions_report() {
+        assert!(trace_id_ok("neotrix-session"));
+        assert!(trace_id_ok("s-1750000000000"));
+        assert!(!trace_id_ok("../etc/passwd"));
+        assert!(!trace_id_ok("a/b"));
+        assert!(!trace_id_ok(""));
+        assert!(!trace_id_ok("会话"));
+        let dir = std::env::temp_dir().join(format!("neocode_t6_list_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = sessions_report(&dir);
+        assert!(text.contains("无会话"), "{text}");
+        assert!(text.contains(&dir.display().to_string()), "含目录路径: {text}");
+        // 经 `record()` 落一个真会话文件 ⇒ 列表出现 id；视图可读。
+        let mut s = WireSession {
+            session_id: "s1".into(),
+            events: Vec::new(),
+            path: dir.join("s1.jsonl"),
+        };
+        s.record(WireEvent::UserMessage {
+            content: "hi".into(),
+            timestamp: 1,
+            attachments: None,
+        });
+        let text2 = sessions_report(&dir);
+        assert!(text2.contains("s1"), "{text2}");
+        assert!(cmd_trace(Some("s1"), None, None, false, None, &dir).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
