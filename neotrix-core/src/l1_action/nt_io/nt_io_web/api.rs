@@ -1673,6 +1673,7 @@ pub async fn trade_dashboard(State(state): State<AppState>) -> axum::response::R
         "product_analytics": dashboard.product_analytics,
         "logistics_metrics": dashboard.logistics_metrics,
         "kpi_summary": dashboard.kpi_summary,
+        "procurement": dashboard.procurement,
     }))
     .into_response()
 }

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use super::nt_trade_pipeline::DealStage;
+use super::nt_trade_purchase::{ApprovalTier, PurchaseRequest, PurchaseRequestStatus};
 use super::nt_trade_store::{CustomerListFilter, TradeStore};
 use super::production_logistics::{ShipmentEventType, ShipmentRecord};
 
@@ -166,6 +167,8 @@ pub struct TradeDashboard {
     pub logistics_metrics: LogisticsMetrics,
     /// 关键指标摘要
     pub kpi_summary: KpiSummary,
+    /// 采购申请单指标（采购部流程 step9 待办视角）
+    pub procurement: PurchaseRequestMetrics,
 }
 
 /// KPI 摘要
@@ -180,6 +183,21 @@ pub struct KpiSummary {
     pub pending_shipments: u32,
 }
 
+/// 采购申请单指标（采购部流程 step8→step9 视角；计数型 KPI 空库即 0，是事实非伪数）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PurchaseRequestMetrics {
+    /// step9 待决策单数（status=Submitted）
+    pub pending_decisions: u32,
+    /// 待决策中需总经理级审批者（≥6W 或新供应商）
+    pub pending_gm_approval: u32,
+    /// 已确认（通知跟单制作合同）
+    pub confirmed: u32,
+    /// 已退回
+    pub rejected: u32,
+    /// 已制作合同（下游回填）
+    pub contracted: u32,
+}
+
 // ============================================================
 // 7. 看板引擎
 // ============================================================
@@ -192,6 +210,8 @@ pub struct TradeDashboardEngine {
     customers: Vec<DashboardCustomer>,
     /// 货运数据（SIM-71：事件溯源真源，物流指标不再恒零）。
     shipments: Vec<ShipmentRecord>,
+    /// 采购申请单（采购部流程；step9 待办指标真源）。
+    purchase_requests: Vec<PurchaseRequest>,
 }
 
 #[derive(Debug, Clone)]
@@ -230,6 +250,7 @@ impl TradeDashboardEngine {
             orders: Vec::new(),
             customers: Vec::new(),
             shipments: Vec::new(),
+            purchase_requests: Vec::new(),
         }
     }
 
@@ -286,6 +307,7 @@ impl TradeDashboardEngine {
             })
             .collect();
         self.shipments = store.list_shipments(None)?;
+        self.purchase_requests = store.list_purchase_requests(None)?;
         Ok(())
     }
 
@@ -298,6 +320,7 @@ impl TradeDashboardEngine {
         let product_analytics = self.calculate_product_analytics();
         let logistics_metrics = self.calculate_logistics_metrics();
         let kpi_summary = self.calculate_kpi();
+        let procurement = self.calculate_purchase_request_metrics();
         TradeDashboard {
             generated_at: now,
             sales_funnel,
@@ -306,7 +329,33 @@ impl TradeDashboardEngine {
             product_analytics,
             logistics_metrics,
             kpi_summary,
+            procurement,
         }
+    }
+
+    /// 采购申请单指标：step9 待办 + 总经理级分流（≥6W 或新供应商）。
+    fn calculate_purchase_request_metrics(&self) -> PurchaseRequestMetrics {
+        let mut metrics = PurchaseRequestMetrics {
+            pending_decisions: 0,
+            pending_gm_approval: 0,
+            confirmed: 0,
+            rejected: 0,
+            contracted: 0,
+        };
+        for pr in &self.purchase_requests {
+            match pr.status {
+                PurchaseRequestStatus::Submitted => {
+                    metrics.pending_decisions += 1;
+                    if pr.required_tier() == ApprovalTier::GeneralManager {
+                        metrics.pending_gm_approval += 1;
+                    }
+                }
+                PurchaseRequestStatus::Confirmed => metrics.confirmed += 1,
+                PurchaseRequestStatus::Rejected => metrics.rejected += 1,
+                PurchaseRequestStatus::Contracted => metrics.contracted += 1,
+            }
+        }
+        metrics
     }
 
     /// 漏斗按商机真实阶段分组计数（无 `×3`/`×2` 伪数；转化率 = 次段/本段）。
@@ -703,6 +752,56 @@ mod tests {
         assert!((done.amount - 9_500.0).abs() < 1e-6);
         // 未成交商机进管道值。
         assert!((dashboard.kpi_summary.pipeline_value_usd - 4_000.0).abs() < 1e-6);
+    }
+
+    /// v6 采购申请单：step9 待办指标来自 store 真数据（含总经理级分流）。
+    #[test]
+    fn test_procurement_metrics_from_store() {
+        use super::super::nt_trade_purchase::{PurchaseRequest, PurchaseRequestStatus};
+        use super::super::nt_trade_store::TradeStore;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let mk = |id: &str, amount: f64, new_supplier: bool, status: PurchaseRequestStatus| {
+            PurchaseRequest {
+                id: id.into(),
+                pi_ref: format!("PI-{id}"),
+                inquiry_id: None,
+                supplier_id: None,
+                is_new_supplier: new_supplier,
+                items: Vec::new(),
+                total_amount: amount,
+                currency: "CNY".into(),
+                status,
+                decisions: Vec::new(),
+                created_at: now,
+                updated_at: now,
+            }
+        };
+        store
+            .upsert_purchase_request(&mk("PR-A", 70_000.0, false, PurchaseRequestStatus::Submitted))
+            .expect("落库");
+        store
+            .upsert_purchase_request(&mk("PR-B", 5_000.0, false, PurchaseRequestStatus::Submitted))
+            .expect("落库");
+        store
+            .upsert_purchase_request(&mk("PR-C", 5_000.0, true, PurchaseRequestStatus::Submitted))
+            .expect("落库");
+        store
+            .upsert_purchase_request(&mk("PR-D", 5_000.0, false, PurchaseRequestStatus::Confirmed))
+            .expect("落库");
+        store
+            .upsert_purchase_request(&mk("PR-E", 5_000.0, false, PurchaseRequestStatus::Rejected))
+            .expect("落库");
+
+        let mut engine = TradeDashboardEngine::new();
+        engine.load_from_store(&mut store).expect("反射");
+        let dashboard = engine.generate_dashboard();
+        assert_eq!(dashboard.procurement.pending_decisions, 3);
+        // ≥6W 一单（PR-A）+ 新供应商一单（PR-C）⇒ 总经理级待办 2。
+        assert_eq!(dashboard.procurement.pending_gm_approval, 2);
+        assert_eq!(dashboard.procurement.confirmed, 1);
+        assert_eq!(dashboard.procurement.rejected, 1);
+        assert_eq!(dashboard.procurement.contracted, 0);
     }
 
     /// SIM-71：物流指标真算——准时交付率/平均时效/延误数来自货运事件。
