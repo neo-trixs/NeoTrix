@@ -87,6 +87,10 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
   .bubble pre.payload{margin:6px 0;max-height:240px}
   .bubble pre code{background:transparent;padding:0;font-size:12px}
   .bubble ul{margin:4px 0;padding-left:20px}
+  .copy-btn{font-size:11px;padding:1px 8px;margin-top:4px;opacity:.35;
+    border-color:transparent;background:transparent}
+  .bubble:hover .copy-btn{opacity:.8}
+  .step-item{margin:6px 0;list-style:none}
 @media (prefers-color-scheme:dark){
   :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
     --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
@@ -355,11 +359,35 @@ async function loadTasks() {
       const li = el("li", "");
       const btn = el("button", (t.status || "?") + " · " + (t.title || t.id));
       btn.onclick = async () => {
-        const detail = await invoke("task_steps", { task_id: t.id });
-        const su = $("steps"); su.replaceChildren();
-        for (const s of detail.steps || []) {
-          su.appendChild(el("li", "#" + s.n + " " + s.tool + " " + (s.ok ? "ok" : "FAIL") + ": " + String(s.output).slice(0, 200)));
-        }
+        const su = $("steps");
+        su.replaceChildren(el("li", "加载中…"));
+        try {
+          const detail = await invoke("task_steps", { task_id: t.id });
+          su.replaceChildren();
+          for (const s of detail.steps || []) {
+            const li = document.createElement("li"); li.className = "step-item";
+            const head = document.createElement("div"); head.className = "row";
+            const dot = document.createElement("span");
+            dot.className = "status-dot " + (s.ok ? "green" : "red");
+            head.appendChild(dot);
+            head.appendChild(el("span", "#" + s.n + " " + s.tool));
+            li.appendChild(head);
+            if (s.output) {
+              const pre = document.createElement("pre"); pre.className = "payload";
+              pre.textContent = String(s.output).slice(0, 2000);
+              pre.style.display = "none";
+              const tgl = el("button", "展开输出");
+              tgl.onclick = () => {
+                const open = pre.style.display !== "none";
+                pre.style.display = open ? "none" : "block";
+                tgl.textContent = open ? "展开输出" : "收起输出";
+              };
+              li.appendChild(tgl); li.appendChild(pre);
+            }
+            su.appendChild(li);
+          }
+          if (!(detail.steps || []).length) su.appendChild(el("li", "（无步骤记录）"));
+        } catch (e) { su.replaceChildren(el("li", "加载失败：" + e)); }
       };
       li.appendChild(btn); ul.appendChild(li);
     }
@@ -800,6 +828,15 @@ async function loadMessages(cid) {
     if (m.role === "assistant") t.innerHTML = renderMarkdown(m.text);
     else t.textContent = m.text;
     d.appendChild(t);
+    // 复制按钮：整条消息原文（模型回复常是代码/命令，复制是高频动作）。
+    const cp = document.createElement("button");
+    cp.textContent = "复制"; cp.className = "copy-btn"; cp.title = "复制消息全文";
+    cp.onclick = () => {
+      const done = () => toast("已复制", "success");
+      if (navigator.clipboard) navigator.clipboard.writeText(m.text).then(done, () => toast("复制失败", "error"));
+      else toast("剪贴板不可用", "error");
+    };
+    d.appendChild(cp);
     log.appendChild(d);
   }
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
