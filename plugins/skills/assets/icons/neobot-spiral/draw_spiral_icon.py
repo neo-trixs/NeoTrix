@@ -13,7 +13,9 @@ import math
 import os
 from PIL import Image, ImageDraw, ImageFilter
 
-OUT = "/Users/neo/Downloads/neotrix/skills/assets/icons/neobot-spiral"
+# 2026-10-17 修：原为迁移前硬编码绝对路径（…/neotrix/skills/…，现址 plugins/skills/）⇒
+# 重跑会新建非法根目录 skills/ 并写错位置；改自定位（写到脚本所在目录，抗再次迁移）。
+OUT = os.path.dirname(os.path.abspath(__file__))
 
 S_TOTAL, PAD, F = 1024, 64, 896
 NE = 4.8
