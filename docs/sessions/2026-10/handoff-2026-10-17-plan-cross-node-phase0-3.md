@@ -45,7 +45,7 @@
 - `evolution_loop/nt_decider.rs`：`evaluation_engine` → `nt_evaluation_engine`（命名取 `nt_` 前缀：仓规优先）。
 - `nt_evaluation_engine.rs`：补 `use serde::{Deserialize, Serialize};`（parked，随接线显现）。
 - `nt_core_self/mod.rs`：`EvaluationResult` 与 `trace_evaluation::EvaluationResult` 同名冲突（E0252）→ 移出扁平重导出（两类型仍可经各模块路径访问）；顶部加 parked ⚠️ 注释。
-- `nt_act_trade/nt_trade_supplier_onboarding.rs`（**他窗 untracked 文件，代修**）：2×E0502 —— `let now = self.current_timestamp();` 提升到 `requests.get_mut(id)` 借用前（`approve_onboarding`/`reject_onboarding`）。⛔ 未随我提交（非我文件）；他窗提交时带上，若被重写请保留此修复否则树复红。
+- `nt_act_trade/nt_trade_supplier_onboarding.rs`（**他窗 untracked 文件，代修**）：2×E0502 —— `let now = self.current_timestamp();` 提升到 `requests.get_mut(id)` 借用前（`approve_onboarding`/`reject_onboarding`）。本会话代修后**已随他窗提交 `ec665f824` 入库**（18:30）；若该文件日后重写，注意保留此修复否则树复红。
 
 ### 3.5 验证记录（2026-10-17 18:2x–18:4x 实测）
 
@@ -109,7 +109,7 @@
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
 | 本会话全部 24 个路径（见 `8617f5d2d`） | Phase 3 + 门 1–5 + 断点修复 + 诊断文档 | ✅ `git commit --only`（`8617f5d2d`） |
-| `nt_act_trade/nt_trade_supplier_onboarding.rs` | 代修 2×E0502 | ☐ 属他窗 untracked 文件，**留其提交时带上**（已在 §3.4 书面留痕） |
+| `nt_act_trade/nt_trade_supplier_onboarding.rs` | 代修 2×E0502 | ✅ 已随他窗提交 `ec665f824` 入库（代修内容在其内） |
 | 其余 9 处（DOCUMENTATION-MAP.md / ntcode.rs / nt_neocode.rs / tauri / spike-ui 等） | 非本会话 | ☐ 他窗在途，未触碰 |
 
 ### 8.3 门状态
