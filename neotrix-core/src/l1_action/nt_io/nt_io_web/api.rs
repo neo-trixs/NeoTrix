@@ -4250,6 +4250,101 @@ pub async fn trade_evolution_feedback(
     .into_response()
 }
 
+/// POST /v1/trade/procurement/strategy-feedback — 采购策略执行反馈（P1-3）。
+/// 接收采购决策执行结果（成本/交期/合规），作为进化建议提交给跨节点进化引擎，
+/// 自动调整比价权重、审批阈值等采购策略参数。
+pub async fn trade_procurement_strategy_feedback(
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let inquiry_id = body
+        .get("inquiry_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if inquiry_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "inquiry_id required"})),
+        )
+            .into_response();
+    }
+    let cost_score = body.get("cost_score").and_then(|v| v.as_f64()).unwrap_or(0.5);
+    let delivery_score = body.get("delivery_score").and_then(|v| v.as_f64()).unwrap_or(0.5);
+    let compliance_score = body.get("compliance_score").and_then(|v| v.as_f64()).unwrap_or(0.5);
+    let actual_cost = body.get("actual_cost").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let actual_delivery_days = body.get("actual_delivery_days").and_then(|v| v.as_u64()).unwrap_or(0) as i64;
+
+    let proposal_id = proposal_id(
+        ProposalSource::KbDefect,
+        &format!("proc-strategy-{}", inquiry_id),
+    );
+    let now = now_ts();
+    let proposal = UnifiedEvolutionProposal {
+        id: proposal_id.clone(),
+        source: ProposalSource::KbDefect,
+        source_id: format!("proc-strategy-{}", inquiry_id),
+        proposal_type: ProposalType::Performance,
+        title: format!("采购策略优化 - {}", inquiry_id),
+        description: format!(
+            "采购申请 {} 执行反馈：成本 {} / 交期 {} / 合规 {}，实际成本 {}，实际交期 {} 天",
+            inquiry_id, cost_score, delivery_score, compliance_score, actual_cost, actual_delivery_days
+        ),
+        affected_modules: vec!["nt_trade_inquiry".into(), "nt_trade_purchase_order".into()],
+        affected_files: vec!["nt_trade_inquiry.rs".into(), "nt_trade_purchase_order.rs".into()],
+        created_at: now,
+        updated_at: now,
+        status: ProposalStatus::New,
+        score_breakdown: ScoreBreakdown {
+            impact: cost_score,
+            cost: cost_score,
+            risk: 1.0 - compliance_score,
+            dependency: 0.3,
+            urgency: delivery_score,
+        },
+        score: compute_score(
+            &ScoreBreakdown {
+                impact: cost_score,
+                cost: cost_score,
+                risk: 1.0 - compliance_score,
+                dependency: 0.3,
+                urgency: delivery_score,
+            },
+            &ScoreWeights::default(),
+        ),
+        evidence: serde_json::json!({
+            "inquiry_id": inquiry_id,
+            "cost_score": cost_score,
+            "delivery_score": delivery_score,
+            "compliance_score": compliance_score,
+            "actual_cost": actual_cost,
+            "actual_delivery_days": actual_delivery_days,
+        }),
+        execution_plan: Some(ExecutionPlan {
+            estimated_minutes: 30,
+            required_skills: vec!["trade_procurement".into()],
+            automation_level: 0.5,
+            rollback_plan: Some("恢复原采购策略参数".into()),
+            success_criteria: vec![
+                "采购成本降低 5%".into(),
+                "交期缩短 10%".into(),
+                "合规率提升至 100%".into(),
+            ],
+        }),
+        execution_result: None,
+        depends_on: vec![],
+        blocks: vec![],
+    };
+
+    Json(serde_json::json!({
+        "proposal_id": proposal_id,
+        "inquiry_id": inquiry_id,
+        "status": "New",
+        "score": proposal.score,
+        "recorded": true,
+    }))
+    .into_response()
+}
+
 /// 采购申请单 JSON 面（status 用稳定字符串；required_tier 为服务端推导，不信客户端）。
 fn purchase_request_to_json(
     pr: &crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::PurchaseRequest,

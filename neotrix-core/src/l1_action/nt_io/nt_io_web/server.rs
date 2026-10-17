@@ -111,6 +111,9 @@ paths:
   /v1/trade/purchase-requests/{id}/decide:
     post:
       summary: Confirm/reject purchase request (step9, Submitted only)
+  /v1/trade/procurement/strategy-feedback:
+    post:
+      summary: 采购策略执行反馈（P1-3 进化引擎自演进）
   /v1/trade/purchase-orders:
     get:
       summary: List purchase orders (optional status filter)
@@ -410,6 +413,11 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/inquiries/{id}/auto-award",
             post(api::trade_auto_award_inquiry),
+        )
+        // P1-3 进化引擎驱动采购策略自演进：采购策略执行反馈。
+        .route(
+            "/v1/trade/procurement/strategy-feedback",
+            post(api::trade_procurement_strategy_feedback),
         )
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
@@ -745,6 +753,7 @@ mod tests {
             "/v1/trade/purchase-requests",
             "/v1/trade/purchase-requests/{id}",
             "/v1/trade/purchase-requests/{id}/decide",
+            "/v1/trade/procurement/strategy-feedback",
         ] {
             assert!(
                 OPENAPI_YAML.contains(path),
