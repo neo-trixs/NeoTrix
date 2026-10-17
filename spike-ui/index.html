@@ -383,6 +383,16 @@ async function loadSettings() {
   const box = $("settings-box"); box.replaceChildren();
   for (const [k, v] of Object.entries(snap)) {
     if (k === "providers" || k === "policy_grades") continue;
+    // computer 相关字段特殊渲染：显示为状态指示
+    if (k === "computer_allow") {
+      const row = document.createElement("div"); row.className = "row";
+      const dot = document.createElement("span");
+      dot.className = "status-dot " + (v ? "green" : "gray");
+      row.appendChild(dot);
+      row.appendChild(el("span", "computer_allow: " + JSON.stringify(v)));
+      box.appendChild(row);
+      continue;
+    }
     box.appendChild(el("p", k + ": " + JSON.stringify(v)));
   }
   // F2 五档（D-UI-04：全画出来，不可用的置灰写原因，不撒谎）。
