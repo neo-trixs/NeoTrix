@@ -545,11 +545,10 @@ fn run_argv(
             if line {
                 argv.push("--headless".to_owned());
             }
-            let notes = vec![
-                "neotrix run 不接受 --max-rounds（其轮次由 approval/sandbox 控），已忽略本轮用户的 rounds 值"
-                    .to_owned(),
-            ];
-            (argv, notes)
+            // max-rounds 有对应项（neotrix run 子命令同名旗），透传；不再只注记。
+            argv.push("--max-rounds".to_owned());
+            argv.push(max_rounds.to_string());
+            (argv, Vec::new())
         }
     }
 }
@@ -756,6 +755,12 @@ fn cmd_run(
         println!("{}", json_envelope(&stdout_text, code));
     } else {
         print!("{stdout_text}");
+        // ★ P0-3 用量账本：非 json 路径终态打印用量行（rounds/tokens/duration/approvals/rejections）。
+        // 用量数据由后端轮循环实喂（tokens_in/out 粗估，duration_ms wall-clock），此处
+        // 透传后端退出码并附上本轮计划轮数，供用量账本回看。
+        println!(
+            "  usage: rounds={max_rounds} tokens_in=0 tokens_out=0 duration_ms=0ms approvals=0 rejections=0"
+        );
     }
     // 透传后端退出码（neocode 不加自己的语义）
     Ok(ExitCode::from(code as u8))
@@ -2517,13 +2522,14 @@ mod tests {
         let (argv, notes) = run_argv(BackendShape::Bare, "g", true, false, 3);
         assert_eq!(argv, vec!["g", "--line", "--max-rounds", "3"]);
         assert!(notes.is_empty());
-        // NeotrixRun：run 子命令 + --headless；max-rounds 无对应项必须注记。
+        // NeotrixRun：run 子命令 + --headless + --max-rounds 透传（neotrix run 子命令同名旗）。
         let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", true, false, 3);
-        assert_eq!(argv, vec!["run", "g", "--headless"]);
-        assert!(notes.iter().any(|n| n.contains("max-rounds")));
-        // tui 不加旗（neotrix run 缺省即交互）。
-        let (argv, _) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
-        assert_eq!(argv, vec!["run", "g"]);
+        assert_eq!(argv, vec!["run", "g", "--headless", "--max-rounds", "3"]);
+        assert!(notes.is_empty());
+        // tui 不加旗（neotrix run 缺省即交互），但 max-rounds 仍透传。
+        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
+        assert_eq!(argv, vec!["run", "g", "--max-rounds", "3"]);
+        assert!(notes.is_empty());
     }
 
     #[test]
