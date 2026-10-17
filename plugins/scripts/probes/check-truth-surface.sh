@@ -2,7 +2,7 @@
 # 非空门证明：check-truth-surface
 # 契约：注入一个已知违规 → 跑门 → 断言门变红 → 清理。
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd) )" || exit 2
 . plugins/scripts/probes/_lib.sh
 
 T="neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/zz_probe_undeclared.rs"

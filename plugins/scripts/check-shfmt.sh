@@ -95,7 +95,7 @@ fi
 if [ "${1:-}" = "--update-baseline" ]; then
   # SC2046 理由见文件头注记。头注先行：BASE_C 剥除 `#` 行，棘轮不受扰。
   {
-    echo "# tool: shfmt $(tool_version)（--update-baseline 测量时版本）"
+    echo "# tool: shfmt $(tool_version)"
     find plugins/scripts -name "*.sh" -not -path "*node_modules*" -print0 2>/dev/null | xargs -0 shfmt -l -i 2 -ci 2>/dev/null | sort
   } >"$BASEFILE.tmp"
   mv "$BASEFILE.tmp" "$BASEFILE"

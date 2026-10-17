@@ -12,7 +12,7 @@
 # ⚠️ 台账含大量注释，⛔ 不用 toml 库回写（会丢注释）⇒ 逐字段文本替换；
 #    每次注入后按 sha256 还原校验，探针失败也不留脏状态（trap）。
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd))" || exit 2
+cd "$(git rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/../../.." && pwd) )" || exit 2
 . plugins/scripts/probes/_lib.sh
 
 GATE="plugins/scripts/ops/capability_inventory_gate.py"
@@ -40,7 +40,7 @@ restore_ledger() {
   fi
 }
 
-inject() {  # $1 = kind（disp|evidence|symbol）
+inject() { # $1 = kind（disp|evidence|symbol）
   python3 - "$LEDGER" "$1" <<'PY' || PROBE_FAIL "注入失败（fail-closed，未注入则后续「门没红」不可信）: $1"
 import pathlib
 import re
@@ -61,7 +61,7 @@ p.write_text(s[:m.start()] + repl + s[m.end():], encoding='utf-8')
 PY
 }
 
-run_and_assert() {  # $1 = kind；$2 = 期望报错子串
+run_and_assert() { # $1 = kind；$2 = 期望报错子串
   local kind="$1" want="$2" out rc
   inject "$kind"
   out=$(python3 "$GATE" 2>&1)
@@ -79,9 +79,9 @@ run_and_assert() {  # $1 = kind；$2 = 期望报错子串
   restore_ledger
 }
 
-run_and_assert disp     "不在闭集内"
+run_and_assert disp "不在闭集内"
 run_and_assert evidence "缺 evidence"
-run_and_assert symbol   "锚点漂移"
+run_and_assert symbol "锚点漂移"
 
 echo "PROBE-OK: capability_inventory 三判据注入全部按预期变红并指名（每次还原 sha256 一致）"
 exit 0

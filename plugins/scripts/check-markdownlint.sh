@@ -19,8 +19,8 @@ CONFIG=".markdownlint.jsonc"
 if [ "${1:-}" = "--selftest" ]; then
   T=$(mktemp -d)
   trap 'rm -rf "$T"' EXIT
-  printf '# T\n\n```\nx\n```\n' > "$T/bad.md"
-  printf '# T\n\n```text\nx\n```\n' > "$T/good.md"
+  printf '# T\n\n```\nx\n```\n' >"$T/bad.md"
+  printf '# T\n\n```text\nx\n```\n' >"$T/good.md"
   # 活：无语言围栏必须被抓到
   # ⛔ 不用 `| grep -q` 直接判：grep 提前关管道致 markdownlint SIGPIPE，
   #   输出刷不出 ⇒ 永远 FAIL（2026-10-16 实测踩中）。先落变量再判。
@@ -28,12 +28,14 @@ if [ "${1:-}" = "--selftest" ]; then
   if printf '%s' "$out_bad" | grep -q "MD040"; then
     echo "SELFTEST PASS: 无语言围栏被抓到"
   else
-    echo "SELFTEST FAIL: 无语言围栏没被抓到"; exit 1
+    echo "SELFTEST FAIL: 无语言围栏没被抓到"
+    exit 1
   fi
   # 死：有语言围栏必须放过（用裸默认 config 跑，验证规则本身有效）
   out_good=$(markdownlint --config /dev/null "$T/good.md" 2>&1 || true)
   if printf '%s' "$out_good" | grep -q "MD040"; then
-    echo "SELFTEST FAIL: 好文件被误杀"; exit 1
+    echo "SELFTEST FAIL: 好文件被误杀"
+    exit 1
   fi
   echo "SELFTEST PASS: 好文件放过"
   echo "SELFTEST ALL PASS"
@@ -49,7 +51,7 @@ CUR=$(mktemp)
 trap 'rm -f "$CUR"' EXIT
 # 只扫固定范围（与 CI job 同范围，保持一致；扩范围 = 改两处）：
 # 6 根文档。docs/architecture 待收敛后由人工扩（见路线图 D3）。
-markdownlint --config "$CONFIG" AGENTS.md README.md RUST-STANDARDS.md DOCUMENTATION-MAP.md CONTRIBUTING.md > "$CUR" 2>&1 || true
+markdownlint --config "$CONFIG" AGENTS.md README.md RUST-STANDARDS.md DOCUMENTATION-MAP.md CONTRIBUTING.md >"$CUR" 2>&1 || true
 COUNT=$(grep -c "error" "$CUR" 2>/dev/null || true)
 COUNT=${COUNT:-0}
 BASE=$(grep -vE '^\s*(#|$)' "$BASEFILE" 2>/dev/null | tail -1 | tr -d '[:space:]')

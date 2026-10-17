@@ -1,4 +1,4 @@
-# tool: shfmt 3.14.1（--update-baseline 测量时版本）
+# tool: shfmt 3.14.1
 plugins/scripts/check-agent-config.sh
 plugins/scripts/check-api-surface.sh
 plugins/scripts/check-arch-rules.sh
