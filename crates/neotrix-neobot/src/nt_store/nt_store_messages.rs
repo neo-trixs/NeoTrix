@@ -23,7 +23,7 @@
 //! （见 `list_conversations_where`）。只写消息不碰任务时，
 //! 会话必须照样浮到列表顶部 —— 否则「刚说完话，会话沉底」。
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::nt_error::NtBotError;
 use crate::nt_store::NeobotStore;
@@ -150,6 +150,28 @@ impl NeobotStore {
     ///    分页能力走新增的 `list_messages_page`，本函数行为**逐字不变**。
     pub fn list_messages(&self, convo_id: &str) -> Result<Vec<ChatMessage>, NtBotError> {
         self.list_messages_page(convo_id, None, i64::MAX)
+    }
+
+    /// 侧栏预览：某会话**最后一条**消息的原文（无消息或会话不存在 ⇒ `Ok(None)`）。
+    ///
+    /// 与 `list_messages` 的分工：那是「整段转录」，这是「一行预览」。
+    /// ⛔ 刻意不走 `list_messages(&id)?.last()`：那会把整段历史读进内存再只留
+    /// 最后一条 —— 预览是随侧栏列表**逐会话**调用的，N 个会话 × 全量消息
+    /// 是纯浪费（本地 SQLite 每次都是全表扫 + Vec 物化）。
+    /// 按 `seq DESC LIMIT 1` 取 —— `seq` 是行号全序（见 `ChatMessage::seq`
+    /// 注释里为什么 `created_at` 不能当游标）。
+    /// 会话不存在返回 `Ok(None)` 而非 Err：预览缺失不是故障，
+    /// 与 `list_messages`（读「不存在的会话」必须报错）是两种合约，别混。
+    pub fn last_message_snippet(&self, convo_id: &str) -> Result<Option<String>, NtBotError> {
+        let text: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT text FROM messages WHERE convo_id=?1 ORDER BY seq DESC LIMIT 1",
+                params![convo_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(text)
     }
 
     /// 全文搜索全部会话的消息（qqcli-rs `search` 同形；FTS5 trigram，中英文子串可查）。
@@ -558,5 +580,36 @@ mod tests {
         assert_eq!(hits.len(), 1, "回填找回：{hits:?}");
         drop(s2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 侧栏预览：取**最后一条**（按 seq，不是按创建时间）；无消息/无会话都是 None。
+    #[test]
+    fn 预览取最后一条且缺会话不报错() {
+        let s = open();
+        let c = convo_with_member(&s);
+        // ① 无消息 ⇒ None（不是 Err —— 新会话没说过话是正常态）。
+        assert_eq!(s.last_message_snippet(&c).expect("空会话"), None);
+        // ② 不存在的会话 ⇒ None（与 list_messages 的 Err 合约不同，此处刻意测差异）。
+        assert_eq!(s.last_message_snippet("no-such-convo").expect("缺会话"), None);
+        // ③ 写了多条 ⇒ 取最后写的那条。
+        s.append_message(&c, "user", "第一条").expect("写");
+        s.append_message(&c, "assistant", "第二条").expect("写");
+        s.append_message(&c, "user", "最后一条").expect("写");
+        assert_eq!(
+            s.last_message_snippet(&c).expect("读").as_deref(),
+            Some("最后一条")
+        );
+        // ④ `created_at` 并列时按 seq 取最后（并列行批量灌入，最后一行赢）。
+        let c2 = {
+            s.upsert_member("neo2", "human").expect("成员");
+            s.create_conversation("group", "t2", &["neo2".into()]).expect("会话")
+        };
+        let tied = "2026-02-02T00:00:00Z";
+        let _ = seed_tied_rows(&s, &c2, tied, 5);
+        assert_eq!(
+            s.last_message_snippet(&c2).expect("读").as_deref(),
+            Some("m4"),
+            "并列 created_at 时 seq 决定最后一条"
+        );
     }
 }

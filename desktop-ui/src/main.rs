@@ -127,6 +127,10 @@ fn main() {
             screen_record_delete,
             screen_record_status,
             screen_record_is_recording,
+            routines_list,
+            routine_register,
+            routine_remove,
+            open_local_terminal,
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -633,10 +637,27 @@ fn convo_list_at(db_path: &std::path::Path) -> serde_json::Value {
                 let items: Vec<serde_json::Value> = rows
                     .iter()
                     .map(|c| {
+                        // 侧栏预览：最后一条消息的原文（换行压成空格；超 120 字符截断加省略号）。
+                        // 预览取不到（无消息/读失败）⇒ 空串，不挡整列 —— 列表是主，预览是注。
+                        let preview = store
+                            .last_message_snippet(&c.id)
+                            .ok()
+                            .flatten()
+                            .map(|t| {
+                                let flat = t.replace(['\n', '\r'], " ");
+                                let mut s: String = flat.chars().take(120).collect();
+                                if flat.chars().count() > 120 {
+                                    s.push('…');
+                                }
+                                s
+                            })
+                            .unwrap_or_default();
                         serde_json::json!({
                             "id": c.id, "title": c.title,
                             "unread": c.unread, "muted": c.muted,
                             "pinned": c.pinned, "archived": c.archived,
+                            "last_at": c.last_active, "task_count": c.task_count,
+                            "preview": preview,
                         })
                     })
                     .collect();
@@ -667,7 +688,7 @@ fn convo_messages_at(db_path: &std::path::Path, convo_id: &str) -> Result<serde_
     }
     let items: Vec<serde_json::Value> = rows
         .iter()
-        .map(|m| serde_json::json!({"id": m.id, "role": m.role, "text": m.text, "seq": m.seq}))
+        .map(|m| serde_json::json!({"id": m.id, "role": m.role, "text": m.text, "seq": m.seq, "at": m.created_at}))
         .collect();
     Ok(serde_json::json!({"convo_id": convo_id, "messages": items}))
 }
@@ -793,7 +814,6 @@ fn finish_turn_at(
     stop: Option<neotrix_neobot::nt_cancel::StopToken>,
     on_delta: &mut dyn FnMut(&str),
 ) -> Result<serde_json::Value, String> {
-    use neotrix_neobot::nt_engine::EngineAdapter as _;
     use neotrix_neobot::nt_policy::Actor;
     let path_str = db_path.to_string_lossy().into_owned();
     let data_dir = db_path.parent().unwrap_or(std::path::Path::new(".")).to_owned();
@@ -1145,6 +1165,144 @@ fn screen_record_is_recording(state: tauri::State<'_, ScreenRecorder>) -> Result
     Ok(serde_json::json!({"recording": state.is_recording()}))
 }
 
+/// 交接真动作（演示 takeover 的本地落点）：在给定/当前工作目录拉起本机终端，
+/// 用户自己接手执行。⛔ 不是远控通道：不建反向连接、不注入输入。
+#[tauri::command]
+fn open_local_terminal(cwd: Option<String>) -> Result<serde_json::Value, String> {
+    let dir = resolve_terminal_dir(cwd)?;
+    if let Ok(cfg) = neotrix_neobot::load_config() {
+        emit_ui(
+            &cfg.data_dir,
+            "terminal",
+            neotrix_neobot::nt_store::UiAction::Command,
+            Some("open_local_terminal"),
+        );
+    }
+    open_terminal_at(&dir)
+}
+
+/// 目标目录裁决（纯函数、可单测）：显式 cwd 必须是存在的目录；空白/缺省落回进程 cwd。
+/// ⛔ 单独拆出来是为了让测试碰不到 spawn —— 会真的拉起 Terminal 的东西不进单测。
+fn resolve_terminal_dir(cwd: Option<String>) -> Result<std::path::PathBuf, String> {
+    let dir = match cwd.as_deref().map(str::trim) {
+        Some(c) if !c.is_empty() => std::path::PathBuf::from(c),
+        _ => std::env::current_dir()
+            .map_err(|e| format!("open_local_terminal: 取工作目录失败: {e}"))?,
+    };
+    if !dir.is_dir() {
+        return Err(format!("open_local_terminal: 不是目录: {}", dir.display()));
+    }
+    Ok(dir)
+}
+
+/// 平台分支独立成纯函数（`#[cfg]` 互斥分支里塞 env 读取会让「校验」不可单测）。
+#[cfg(target_os = "macos")]
+fn open_terminal_at(dir: &std::path::Path) -> Result<serde_json::Value, String> {
+    std::process::Command::new("open")
+        .arg("-a")
+        .arg("Terminal")
+        .arg(dir)
+        .spawn()
+        .map_err(|e| format!("open_local_terminal: 拉起 Terminal 失败: {e}"))?;
+    Ok(serde_json::json!({"opened": true, "cwd": dir.to_string_lossy()}))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_terminal_at(dir: &std::path::Path) -> Result<serde_json::Value, String> {
+    Err(format!(
+        "open_local_terminal: 仅 macOS 已接线（cwd={}）",
+        dir.display()
+    ))
+}
+
+/// U8 例行读面：routines 清单（缺库空 + note，不建库；只调 `list_routines` 读接口）。
+#[tauri::command]
+fn routines_list() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    Ok(routines_list_at(&cfg.db_path()))
+}
+
+/// 纯 helper（可单测）：`db_path` 由调用方给，不碰进程环境。
+fn routines_list_at(db_path: &std::path::Path) -> serde_json::Value {
+    if !db_path.exists() {
+        return serde_json::json!({"routines": [], "note": "no store yet (neobot has not run here)"});
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    match neotrix_neobot::NeobotStore::open(&path_str) {
+        Ok(store) => match store.list_routines() {
+            Ok(rows) => {
+                if let Some(dir) = db_path.parent() {
+                    emit_ui(dir, "routine", neotrix_neobot::nt_store::UiAction::View, None);
+                }
+                let items: Vec<serde_json::Value> = rows.iter().map(routine_json).collect();
+                serde_json::json!({"routines": items})
+            }
+            Err(e) => serde_json::json!({"routines": [], "note": e.to_string()}),
+        },
+        Err(e) => serde_json::json!({"routines": [], "note": e.to_string()}),
+    }
+}
+
+/// `Routine` 无 Serialize —— 手写投影（字段增减即编译红，防静默丢列）。
+fn routine_json(r: &neotrix_neobot::nt_routine::Routine) -> serde_json::Value {
+    serde_json::json!({
+        "name": r.name,
+        "interval_secs": r.interval_secs,
+        "instruction": r.instruction,
+        "owner": r.owner,
+        "failures": r.failures,
+        "disabled": r.disabled,
+        "next_run_at": r.next_run_at,
+        "last_run_at": r.last_run_at,
+        "last_error": r.last_error,
+    })
+}
+
+/// U8 例行写面：注册（同名存在拒 / interval < 15min 拒 / instruction 超 2000 字拒
+/// —— 三条校验全在 store 层，此处不重写一份规则，只搬错误）。
+#[tauri::command]
+fn routine_register(
+    name: String,
+    interval_secs: i64,
+    instruction: String,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    routine_register_at(&cfg.db_path(), &name, interval_secs, &instruction)
+}
+
+fn routine_register_at(
+    db_path: &std::path::Path,
+    name: &str,
+    interval_secs: i64,
+    instruction: &str,
+) -> Result<serde_json::Value, String> {
+    let store = open_store_at(db_path)?;
+    let now = neotrix_neobot::nt_routine::now_epoch();
+    store
+        .register_routine(name, interval_secs, instruction, "ui", now)
+        .map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "routine", neotrix_neobot::nt_store::UiAction::Command, Some(name));
+    }
+    Ok(serde_json::json!({"registered": name}))
+}
+
+/// U8 例行写面：删除（不存在即 Err —— 删一个不存在的例行是操作错误，不是 no-op）。
+#[tauri::command]
+fn routine_remove(name: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    routine_remove_at(&cfg.db_path(), &name)
+}
+
+fn routine_remove_at(db_path: &std::path::Path, name: &str) -> Result<serde_json::Value, String> {
+    let store = open_store_at(db_path)?;
+    store.remove_routine(name).map_err(|e| e.to_string())?;
+    if let Some(dir) = db_path.parent() {
+        emit_ui(dir, "routine", neotrix_neobot::nt_store::UiAction::Command, Some(name));
+    }
+    Ok(serde_json::json!({"removed": name}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1480,9 +1638,6 @@ mod tests {
         dir.join("neobot.db")
     }
 
-    /// U2 聊天往返：发→建会话→user+assistant 落库→列表/消息读回对得上；
-    /// 追发进同一会话；空文本拒收且不建会话。
-    #[test]
     /// 流式注册表语义：登记→命中→摘除；打空枪即 false；同 convo 重登记覆盖旧枚。
     #[test]
     fn stop_registry_hit_remove_and_replace() {
@@ -1578,6 +1733,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(db.parent().expect("parent"));
     }
 
+    /// U2 聊天往返：发→建会话→user+assistant 落库→列表/消息读回对得上；
+    /// 追发进同一会话；空文本拒收且不建会话。
     #[test]
     fn chat_send_roundtrip_appends_and_refuses_empty() {
         let db = u2_db("roundtrip");
@@ -1752,5 +1909,106 @@ mod tests {
         // 回环/私网不出门（SSRF 门，他窗已落，此处只钉形状）。
         assert!(neotrix_neobot::nt_web::web_fetch("http://127.0.0.1/").is_err(), "回环拒");
         assert!(neotrix_neobot::nt_web::web_fetch("http://10.0.0.1/").is_err(), "私网拒");
+    }
+
+    /// U8 例行读面：缺库 ⇒ 空 + note 且不建库（与 tasks_recent 同纪律）。
+    #[test]
+    fn routines_list_missing_store_is_empty_without_creating() {
+        let db = u2_db("routines-missing");
+        assert!(!db.exists());
+        let v = super::routines_list_at(&db);
+        assert_eq!(v["routines"].as_array().map(|a| a.len()), Some(0));
+        assert!(v["note"].as_str().is_some(), "空必须有原因");
+        assert!(!db.exists(), "只读路径不得建库");
+    }
+
+    /// U8 例行写面往返：注册 → 列表可见（投影字段齐）→ 同名拒 → <15min 拒 → 删除后消失。
+    #[test]
+    fn routine_register_list_remove_roundtrip_with_refusals() {
+        let db = u2_db("routines-roundtrip");
+        let parent = db.parent().expect("parent").to_owned();
+        super::routine_register_at(&db, "晨扫", 3600, "把收件箱例行清一遍").expect("注册");
+        let v = super::routines_list_at(&db);
+        let arr = v["routines"].as_array().expect("数组");
+        assert_eq!(arr.len(), 1, "注册后列表一条：{v}");
+        assert_eq!(arr[0]["name"].as_str(), Some("晨扫"));
+        assert_eq!(arr[0]["interval_secs"].as_i64(), Some(3600));
+        assert_eq!(arr[0]["disabled"].as_i64(), Some(0));
+        assert_eq!(arr[0]["instruction"].as_str(), Some("把收件箱例行清一遍"));
+        assert!(arr[0]["next_run_at"].as_i64().unwrap_or(0) > 0, "注册即到期（next_run_at>0）");
+        assert!(arr[0]["owner"].as_str().is_some(), "owner 有行");
+        // 同名拒（store 层判定，此处只钉错误传播形状）。
+        assert!(super::routine_register_at(&db, "晨扫", 3600, "再注册一次").is_err(), "同名拒");
+        // 15min 地板（MIN_INTERVAL_SECS=900）。
+        assert!(super::routine_register_at(&db, "太密", 60, "每分").is_err(), "低于地板拒");
+        // 空名拒。
+        assert!(super::routine_register_at(&db, "  ", 3600, "x").is_err(), "空名拒");
+        // 删除往返。
+        super::routine_remove_at(&db, "晨扫").expect("删除");
+        let after = super::routines_list_at(&db);
+        assert!(after["routines"].as_array().expect("数组").is_empty(), "删后空");
+        // 删不存在的即 Err（不是 no-op）。
+        assert!(super::routine_remove_at(&db, "晨扫").is_err(), "再删拒");
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    /// 接管真动作的门：⛔ 只在 `resolve_terminal_dir` 上判定，绝不 spawn
+    /// （`open_terminal_at` 会真拉起 Terminal，物理上不属单测范围）。
+    #[test]
+    fn resolve_terminal_dir_refuses_bad_targets() {
+        let err = super::resolve_terminal_dir(Some("/definitely/not/a/dir".into()))
+            .expect_err("不存在的目录必须拒");
+        assert!(err.contains("不是目录"), "错误形状：{err}");
+        // 空白/缺省落回进程 cwd（测试进程的 cwd 必是存在的目录）。
+        let blank = super::resolve_terminal_dir(Some("   ".into())).expect("空白落回 cwd");
+        assert!(blank.is_dir(), "落回的目标必须是目录：{}", blank.display());
+        let none = super::resolve_terminal_dir(None).expect("缺省落回 cwd");
+        assert_eq!(none, blank, "空白与缺省同一条路");
+    }
+
+    /// 侧栏投影扩展：convo_list 带 preview（最后一条消息原文，换行压空格）
+    /// 与 last_at（会话最后活跃时间，取 messages 的 max）。
+    #[test]
+    fn convo_list_projection_carries_preview_and_last_at() {
+        let db = u2_db("convo-preview");
+        let parent = db.parent().expect("parent").to_owned();
+        let path = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path).expect("开库");
+        let cid = store.create_conversation("dm", "预览靶", &[]).expect("建会话");
+        store.append_message(&cid, "user", "第一行\n第二行").expect("写");
+        store.append_message(&cid, "assistant", "  最新回话  ").expect("写");
+        let v = super::convo_list_at(&db);
+        let row = v["convos"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .find(|c| c["id"].as_str() == Some(cid.as_str()))
+            .expect("会话在列表");
+        assert_eq!(row["preview"].as_str(), Some("最新回话"), "preview=最后一条原文（写入即 trim）");
+        assert!(row["last_at"].as_str().map(|s| !s.is_empty()).unwrap_or(false), "last_at 有值");
+        // 换行压空格：再发一条带换行的，preview 不含换行。
+        store.append_message(&cid, "user", "alpha\nbeta").expect("写");
+        let v2 = super::convo_list_at(&db);
+        let row2 = v2["convos"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .find(|c| c["id"].as_str() == Some(cid.as_str()))
+            .expect("会话在列表");
+        assert_eq!(row2["preview"].as_str(), Some("alpha beta"), "换行压成空格");
+        // 超 120 字符截断加省略号。
+        let long = "字".repeat(200);
+        store.append_message(&cid, "user", &long).expect("写");
+        let v3 = super::convo_list_at(&db);
+        let p3 = v3["convos"]
+            .as_array()
+            .expect("数组")
+            .iter()
+            .find(|c| c["id"].as_str() == Some(cid.as_str()))
+            .and_then(|c| c["preview"].as_str().map(str::to_owned))
+            .expect("preview");
+        assert_eq!(p3.chars().count(), 121, "120 字 + 省略号");
+        assert!(p3.ends_with('…'), "截断带省略号");
+        let _ = std::fs::remove_dir_all(&parent);
     }
 }
