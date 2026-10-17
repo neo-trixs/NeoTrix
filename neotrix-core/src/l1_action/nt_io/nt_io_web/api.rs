@@ -3114,6 +3114,460 @@ pub async fn trade_cancel_purchase_order(
     }
 }
 
+/// 采购询价单 JSON 面。
+fn purchase_inquiry_to_json(
+    inv: &crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::PurchaseInquiry,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": inv.id,
+        "customer_inquiry_no": inv.customer_inquiry_no,
+        "customer_name": inv.customer_name,
+        "items": inv.items.iter().map(|it| serde_json::json!({
+            "name": it.name,
+            "spec": it.spec,
+            "quantity": it.quantity,
+            "unit": it.unit,
+            "target_price": it.target_price,
+            "currency": it.currency,
+        })).collect::<Vec<_>>(),
+        "estimated_amount": inv.estimated_amount,
+        "currency": inv.currency,
+        "bid_deadline": inv.bid_deadline,
+        "reply_deadline": inv.reply_deadline,
+        "status": inv.status.as_str(),
+        "quotes": inv.quotes.iter().map(|q| serde_json::json!({
+            "id": q.id,
+            "supplier_id": q.supplier_id,
+            "supplier_name": q.supplier_name,
+            "items": q.items.iter().map(|it| serde_json::json!({
+                "inquiry_item_index": it.inquiry_item_index,
+                "unit_price": it.unit_price,
+                "total_price": it.total_price,
+                "note": it.note,
+            })).collect::<Vec<_>>(),
+            "total_amount": q.total_amount,
+            "currency": q.currency,
+            "lead_time_days": q.lead_time_days,
+            "validity_days": q.validity_days,
+            "note": q.note,
+            "created_at": q.created_at,
+        })).collect::<Vec<_>>(),
+        "comparison": inv.comparison.as_ref().map(|c| serde_json::json!({
+            "recommended_supplier_id": c.recommended_supplier_id,
+            "recommended_supplier_name": c.recommended_supplier_name,
+            "recommended_total_amount": c.recommended_total_amount,
+            "quote_count": c.quote_count,
+            "meets_comparison_threshold": c.meets_comparison_threshold,
+            "reason": c.reason,
+        })),
+        "purchase_request_id": inv.purchase_request_id,
+        "created_at": inv.created_at,
+        "updated_at": inv.updated_at,
+        "note": inv.note,
+        "requires_comparison": inv.requires_comparison(),
+        "meets_comparison_threshold": inv.meets_comparison_threshold(),
+        "can_award": inv.can_award(),
+        "comparison_threshold": crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::COMPARISON_THRESHOLD,
+    })
+}
+
+/// POST /v1/trade/inquiries — 创建询价单（Draft 状态）。
+pub async fn trade_create_inquiry(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::{
+        InquiryItem, InquiryStatus, PurchaseInquiry,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let items: Vec<InquiryItem> = body
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|it| InquiryItem {
+                    name: it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    spec: it.get("spec").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    quantity: it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    unit: it.get("unit").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    target_price: it.get("target_price").and_then(|v| v.as_f64()),
+                    currency: it.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let estimated_amount: f64 = items.iter().map(|it| it.target_price.unwrap_or(0.0) * it.quantity).sum();
+    let mut inv = PurchaseInquiry {
+        id: format!(
+            "INQ-{}",
+            body.get("id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        ),
+        customer_inquiry_no: body
+            .get("customer_inquiry_no")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        customer_name: body
+            .get("customer_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        items,
+        estimated_amount,
+        currency: body.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
+        bid_deadline: body.get("bid_deadline").and_then(|v| v.as_u64()),
+        reply_deadline: body.get("reply_deadline").and_then(|v| v.as_u64()),
+        status: InquiryStatus::Draft,
+        quotes: Vec::new(),
+        comparison: None,
+        purchase_request_id: None,
+        created_at: now,
+        updated_at: now,
+        note: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_purchase_inquiry(&inv) {
+        Ok(()) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/inquiries — 列询价单（`status` 可选过滤）。
+pub async fn trade_list_inquiries(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::InquiryStatus;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = match params.get("status") {
+        None => None,
+        Some(s) => match InquiryStatus::parse(s) {
+            Ok(st) => Some(st),
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response()
+            }
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_purchase_inquiries(status) {
+        Ok(invs) => {
+            let docs: Vec<serde_json::Value> = invs.iter().map(purchase_inquiry_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/inquiries/{id} — 取询价单。
+pub async fn trade_get_inquiry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_purchase_inquiry(&id) {
+        Ok(Some(inv)) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("inquiry '{id}' not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/send — Draft → Sent。
+pub async fn trade_send_inquiry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.send_purchase_inquiry(&id) {
+        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/quotes — 记录供应商报价。
+pub async fn trade_record_supplier_quote(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::{
+        SupplierQuote, SupplierQuoteItem,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let items: Vec<SupplierQuoteItem> = body
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|it| SupplierQuoteItem {
+                    inquiry_item_index: it
+                        .get("inquiry_item_index")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as usize,
+                    unit_price: it.get("unit_price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    total_price: it.get("total_price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    note: it.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let total_amount: f64 = items.iter().map(|it| it.total_price).sum();
+    let quote = SupplierQuote {
+        id: format!(
+            "QUOTE-{}-{}",
+            id,
+            body.get("supplier_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unknown")
+        ),
+        inquiry_id: id.clone(),
+        supplier_id: body
+            .get("supplier_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        supplier_name: body
+            .get("supplier_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        items,
+        total_amount,
+        currency: body.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
+        lead_time_days: body.get("lead_time_days").and_then(|v| v.as_u64()).map(|v| v as u32),
+        validity_days: body.get("validity_days").and_then(|v| v.as_u64()).map(|v| v as u32),
+        note: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        created_at: now,
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.record_supplier_quote(&quote) {
+        Ok(()) => Json(purchase_inquiry_to_json(
+            &guard.get_purchase_inquiry(&id).expect("inquiry exists").expect("exists"),
+        ))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/compare — 比价（Quoted → Compared）。
+pub async fn trade_compare_inquiry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.compare_and_award(&id) {
+        Ok((inv, comparison)) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            if let Some(obj) = json.as_object_mut() {
+                obj.insert("comparison".to_string(), serde_json::json!(comparison));
+            }
+            Json(json).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/award — 授单（Compared → Awarded）。
+pub async fn trade_award_inquiry(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let purchase_request_id = body
+        .get("purchase_request_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if purchase_request_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "purchase_request_id required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.award_inquiry(&id, &purchase_request_id) {
+        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
 // ─── Trade payment handlers (SIM-72 收款闭环) ────────────────────
 // 记录→复核→到账（Medusa 收单生命周期熔炼）；金额>0 由引擎复核门把守。
 

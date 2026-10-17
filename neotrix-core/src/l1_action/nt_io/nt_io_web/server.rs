@@ -131,6 +131,26 @@ paths:
   /v1/trade/purchase-orders/{id}/cancel:
     post:
       summary: Cancel purchase order
+  /v1/trade/inquiries:
+    get:
+      summary: List purchase inquiries (optional status filter)
+    post:
+      summary: Create purchase inquiry (Draft, step1)
+  /v1/trade/inquiries/{id}:
+    get:
+      summary: Get purchase inquiry
+  /v1/trade/inquiries/{id}/send:
+    post:
+      summary: Send inquiry (Draft → Sent)
+  /v1/trade/inquiries/{id}/quotes:
+    post:
+      summary: Record supplier quote (Sent/Quoted → Quoted)
+  /v1/trade/inquiries/{id}/compare:
+    post:
+      summary: Compare quotes (Quoted → Compared, comparison threshold 20k)
+  /v1/trade/inquiries/{id}/award:
+    post:
+      summary: Award inquiry (Compared → Awarded, write PR ID)
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -357,6 +377,23 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/purchase-orders/{id}/cancel",
             post(api::trade_cancel_purchase_order),
+        )
+        // SIM-74 采购询价单：创建/列表/明细/发出/报价/比价/授单（step1→step6，比价门槛 2 万）。
+        .route("/v1/trade/inquiries", get(api::trade_list_inquiries))
+        .route("/v1/trade/inquiries", post(api::trade_create_inquiry))
+        .route("/v1/trade/inquiries/{id}", get(api::trade_get_inquiry))
+        .route("/v1/trade/inquiries/{id}/send", post(api::trade_send_inquiry))
+        .route(
+            "/v1/trade/inquiries/{id}/quotes",
+            post(api::trade_record_supplier_quote),
+        )
+        .route(
+            "/v1/trade/inquiries/{id}/compare",
+            post(api::trade_compare_inquiry),
+        )
+        .route(
+            "/v1/trade/inquiries/{id}/award",
+            post(api::trade_award_inquiry),
         )
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
@@ -673,6 +710,12 @@ mod tests {
             "/v1/trade/purchase-orders/{id}/confirm",
             "/v1/trade/purchase-orders/{id}/receive",
             "/v1/trade/purchase-orders/{id}/cancel",
+            "/v1/trade/inquiries",
+            "/v1/trade/inquiries/{id}",
+            "/v1/trade/inquiries/{id}/send",
+            "/v1/trade/inquiries/{id}/quotes",
+            "/v1/trade/inquiries/{id}/compare",
+            "/v1/trade/inquiries/{id}/award",
             "/v1/trade/contracts/{id}/payments",
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",
