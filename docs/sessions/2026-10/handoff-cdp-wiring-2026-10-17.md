@@ -67,6 +67,37 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 | R4c 录屏核心 `nt_screen_record` | ✅ 已交付 | ScreenRecorder + 3 单测通过；Tauri 5 个 invoke 命令（screen_record_start/stop/list/delete/status/is_recording）已恢复到 src-tauri/src/main.rs |
 | R4c 设备面（双 UI 活体 + 录屏 mp4） | Tauri 桌面 app 已构建成功（release，无签名），录屏 invoke 命令已恢复，可直接使用 | src-tauri/src/main.rs 已恢复录屏命令，`nt_screen_record.rs` 代码完整 |
 
+## 桌面 UI 构建完善（同会话续段，2026-10-17 下午）
+`spike-ui/index.html` 单文件前端完善（后端 invoke 已有，此段只动前端；6 commit）：
+
+| commit | 内容 |
+|---|---|
+| `3b706a283` | 流式 markdown 实时渲染 + TurnStatus 中文显示（done→完成/blocked→被拦） |
+| `925684919` | 消息复制按钮 + 任务步骤展开（状态灯/输出折叠） |
+| `90f214c60` | 聊天 markdown 渲染（零依赖 CSP 安全：escHtml 先行；XSS 10 案含 `javascript:` 恶链不匹配验证） |
+| `a746625b9` | toast 全面接入（记忆/审批/端点/插件/会话钉选归档） |
+| `36c3ea681` | 设置页 computer_allow 状态指示灯 |
+| `aaa212f63` | 录屏面接线（start/stop/list/delete/status）+ toast 通知 + 视觉提升 |
+
+### 关键实现
+- **录屏面**：`screen_record_*` 5 命令全部接进 UI（侧栏「录屏」视图 + 状态栏 🔴 录制中指示）。
+- **markdown 渲染**：`renderMarkdown` 先 `escHtml` 再块级/行内替换（唯一 innerHTML 注入点=渲染产物）；链接 `https?://` 白名单不匹配 `javascript:`；点击委托：Tauri opener 在有则外开，否则复制剪贴板。
+- **流式 markdown**：chat-delta 逐 delta `innerHTML = renderMarkdown(buf)`（未闭合代码块按段落展示，闭合即成块）。
+- **验证方式**：headless Chrome + mock Tauri 桥（fixture 覆盖全部 invoke）逐视图截图 —— 任务分组/录屏列表/toast 弹出/markdown 粗体代码块列表链接/审批 plan 展开，全部实景核验；`node --check` JS 语法门 + `HTMLParser` 解析门通过。
+
+### 此段验证
+| 检查 | 结果 |
+|---|---|
+| `node --check`（抽取 script 段） | JS 语法 OK |
+| `html.parser` 解析 | HTML OK |
+| markdown XSS 10 案（node 行为测试） | 10/10 PASS（含 `<script>` 转义、恶链不匹配） |
+| headless Chrome 逐视图截图 | 任务/录屏/会话/设置/审批/⌘K 面板全部正确渲染 |
+| 交互流（开始录制→toast） | toast「录屏已开始」实景可见 |
+
+### 遗留（此段未做）
+- `src-tauri` release 重构建被 he-window WIP 阻塞（`nt_core_self/mod.rs` 引用已删除的 nt_decider/nt_observer/nt_orient/nt_evolution_engine 四模块）——**是他窗进行中的重构，非本段引入**；UI 是 `frontendDist` 静态文件，`cargo build` 恢复后即生效，无需改前端。
+- 流式 markdown 对超长回复（>100KB）有 O(n²) 重渲染代价，当前量级无感，未做节流（shortcut: 超长回复卡顿报告出现时回访加 requestAnimationFrame 节流）。
+
 ## S2
 等真实 override 信号，不注水。
 
