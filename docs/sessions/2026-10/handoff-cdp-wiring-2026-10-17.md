@@ -286,4 +286,4 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - `check-token-drift.py`：PASS（92 色，零漂移；新 CSS 全 `var()`）
 - `cargo check -p neotrix-neobot --bins`：通过（3 告警均为既有未用导入）
 - `nt_lock_audit.py`：0 可疑
-- 代码提交：`11e639768`；本文 + 章：`<DOC_COMMIT>`（`git commit --only` + `git log -S` 归属自查）。
+- 代码提交：`11e639768`；本文 + 章：`1c4f6bf2a`（`git commit --only` + `git log -S` 归属自查）。
