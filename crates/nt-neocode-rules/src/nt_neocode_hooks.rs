@@ -402,6 +402,16 @@ impl IfRule {
     }
 }
 
+impl std::fmt::Display for IfRule {
+    /// 回写形态 `Tool` 或 `Tool(glob)`（config save roundtrip 用；解析逆式见 `parse`）。
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.args_glob {
+            None => write!(f, "{}", self.tool),
+            Some(g) => write!(f, "{}({g})", self.tool),
+        }
+    }
+}
+
 /// 参数求值：非 Bash 工具沿用整串 glob；Bash 走形态表（CC-H5 上游表逐行）。
 fn match_tool_args(tool: &str, glob: &str, args: &str) -> bool {
     if tool != "Bash" {

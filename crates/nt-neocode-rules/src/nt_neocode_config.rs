@@ -45,7 +45,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use super::{Action, Keymap, Preset};
-use super::nt_neocode_hooks::{HookEvent, Matcher};
+use super::nt_neocode_hooks::{HookEvent, IfRule, Matcher};
 
 // ============================================================================
 // 错误
@@ -102,6 +102,9 @@ pub struct HookHandlerSpec {
     pub event: HookEvent,
     /// matcher 串（求值走 `Matcher::classify_for_event`；正则分支 v1 跳过见下）。
     pub matcher: String,
+    /// `if` 条件（`ToolName(args-glob)`；None＝无条件）。发射期以工具名＋参数求值
+    /// （[`IfRule::matches`]）；形状非法者解析期跳过（不入表，fail-closed）。
+    pub if_rule: Option<IfRule>,
     /// argv 直调（无 shell 层；空即拒收）。
     pub command: Vec<String>,
     /// 超时毫秒（None＝走 `effective_timeout_ms` 默认）。
@@ -224,10 +227,16 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
                     if ht.contains_key("url") || ht.contains_key("mcp_tool") {
                         continue;
                     }
-                    // `if` 条件拒收（v1 无 if 执行面；收了不判等于默许，须跳过）。
-                    if ht.contains_key("if") {
-                        continue;
-                    }
+                    // `if` 条件（执行面：发射期以工具名＋参数判定，见 [`IfRule::matches`]）。
+                    // 形状非法 ⇒ 跳过该 handler（与 v1「有 if 即整条跳过」同向 fail-closed；
+                    // 静默跳过与未知事件名同律——解析期无注记通道，不假称已告警）。
+                    let if_rule = match ht.get("if") {
+                        None => None,
+                        Some(v) => match v.as_str().and_then(IfRule::parse) {
+                            Some(r) => Some(r),
+                            None => continue,
+                        },
+                    };
                     let timeout_ms = ht
                         .get("timeout_ms")
                         .and_then(|t| t.as_integer())
@@ -235,6 +244,7 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
                     out.hooks.push(HookHandlerSpec {
                         event,
                         matcher: matcher.clone(),
+                        if_rule,
                         command,
                         timeout_ms,
                     });
@@ -320,6 +330,9 @@ struct PermSection {
 #[derive(serde::Serialize)]
 struct HookHandlerDoc {
     command: Vec<String>,
+    /// `if` 条件回写（`IfRule::to_string()` 逆式；None 省略键）。
+    #[serde(rename = "if", skip_serializing_if = "Option::is_none")]
+    if_rule: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     timeout_ms: Option<u64>,
 }
@@ -339,6 +352,7 @@ fn hooks_section(
             .or_default()
             .push(HookHandlerDoc {
                 command: h.command.clone(),
+                if_rule: h.if_rule.as_ref().map(|r| r.to_string()),
                 timeout_ms: h.timeout_ms,
             });
     }
@@ -693,13 +707,14 @@ mod tests {
 
     #[test]
     fn parse_hooks_rejects_garbage_shapes() {
-        // ★ 未知事件／空命令／HTTP-MCP 种／`if` 条件／坏超时即拒收（收了等于假承诺）。
+        // ★ 未知事件／空命令／HTTP-MCP 种／坏形状 `if`／坏超时即拒收（收了等于假承诺）；
+        // 合法 `if` 随表入 spec（v2 缩小：执行面已立，见 parse_carries_if_rule_and_skips_malformed）。
         let cfg = parse(
             "[hooks.NopeEvent]\n\"Exec\" = [{ command = [\"x\"] }]\n\
-             [hooks.PreToolUse]\n\"Exec\" = [{ command = [] }, { url = \"http://h\" }, { command = [\"ok\"] }, { command = [\"t\"], timeout_ms = -1 }, { command = [\"i\"], if = \"Bash(git *)\" }]\n",
+             [hooks.PreToolUse]\n\"Exec\" = [{ command = [] }, { url = \"http://h\" }, { command = [\"ok\"] }, { command = [\"t\"], timeout_ms = -1 }, { command = [\"i\"], if = \"Bash(git * && ls)\" }]\n",
         )
         .expect("parse");
-        assert_eq!(cfg.hooks.len(), 2, "只留 ok＋坏超时去值两条");
+        assert_eq!(cfg.hooks.len(), 2, "只留 ok＋坏超时去值两条（坏形状 if 仍拒）");
         assert!(cfg.hooks.iter().any(|h| h.command == vec!["ok".to_string()]));
         let t = cfg
             .hooks
@@ -717,24 +732,28 @@ mod tests {
             event: HookEvent::PreToolUse,
             matcher: "Exec".to_string(),
             command: vec!["a".to_string()],
+            if_rule: None,
             timeout_ms: None,
         });
         cfg.hooks.push(HookHandlerSpec {
             event: HookEvent::PreToolUse,
             matcher: "*".to_string(),
             command: vec!["b".to_string()],
+            if_rule: None,
             timeout_ms: None,
         });
         cfg.hooks.push(HookHandlerSpec {
             event: HookEvent::PreToolUse,
             matcher: "Exec.*".to_string(),
             command: vec!["c".to_string()],
+            if_rule: None,
             timeout_ms: None,
         });
         cfg.hooks.push(HookHandlerSpec {
             event: HookEvent::PostToolUse,
             matcher: "Exec".to_string(),
             command: vec!["d".to_string()],
+            if_rule: None,
             timeout_ms: None,
         });
         let (hit, skipped) = hook_handlers_for(&cfg, HookEvent::PreToolUse, "Exec");
@@ -748,13 +767,36 @@ mod tests {
     }
 
     #[test]
+    fn parse_carries_if_rule_and_skips_malformed() {
+        // ★ if 执行面解析（v2 缩小）：合法 if 随表入 spec；形状非法跳过（fail-closed，
+        // 与 v1「有 if 即整条跳过」同向但更窄）；非字符串 if 同拒。
+        let cfg = parse(
+            "[hooks.PreToolUse]\n\
+             \"Exec\" = [{ command = [\"./a.sh\"], \"if\" = \"Exec(git *)\" }]\n\
+             \"Run\" = [{ command = [\"./b.sh\"], \"if\" = \"Run(a && b)\" }]\n\
+             \"*\" = [{ command = [\"./c.sh\"], \"if\" = 123 }]\n",
+        )
+        .expect("parse");
+        assert_eq!(cfg.hooks.len(), 1, "仅合法 if 入表");
+        let h = &cfg.hooks[0];
+        assert_eq!(h.matcher, "Exec");
+        let r = h.if_rule.as_ref().expect("if 须随解析入 spec");
+        assert_eq!(r.tool, "Exec");
+        assert_eq!(r.args_glob.as_deref(), Some("git *"));
+    }
+
+    #[test]
     fn save_roundtrip_with_hooks() {
-        // ★ 落盘不丢 hook（丢了等于静默吞没，T0-1）。
+        // ★ 落盘不丢 hook（含 if 条件 roundtrip；丢了等于静默吞没，T0-1）。
         let p = tmp_path();
         let mut cfg = NeocodeConfigFile::default();
         cfg.hooks.push(HookHandlerSpec {
             event: HookEvent::PreToolUse,
             matcher: "Exec".to_string(),
+            if_rule: Some(IfRule {
+                tool: "Exec".into(),
+                args_glob: Some("git *".into()),
+            }),
             command: vec!["./hook.sh".to_string()],
             timeout_ms: Some(1000),
         });
