@@ -25,6 +25,7 @@ pub mod nt_crystal_renew; // 晶体更新 — 蜕皮 / 新生 / 量子化漂移�
 pub mod nt_shared_mind; // 并行子任务共享上下文 — 实时发现共享 + 重叠检测
 pub mod nt_crystal_dialogue; // 对话窗口 + 内需循环 — 人机回灌多轮收敛
 pub mod nt_crystal_smelter; // 外部源 × 大模型对话 → 晶体熔炼连续回路 — 不停拉取 + 不停对话 + 熔炼
+pub mod nt_cross_node_evolution; // 跨节点统一进化层 — 单节点 evolve + 跨节点共识 + 状态同步
 /// 插件子树（2026-10-09 内核/插件分离）：可热插拔能力的孵化位。
 /// 判据 — 内核 = 有生产构造/调用点或被内核使用；插件 = 两者皆无。
 /// 方向律 — 内核文件禁止引用 `plugins::`（门强制）；插件可引用内核。
