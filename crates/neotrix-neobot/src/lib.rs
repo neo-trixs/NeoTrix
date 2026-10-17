@@ -78,6 +78,10 @@ pub mod nt_dsh_report;
 pub mod nt_dsh_import;
 /// DSH 导入抽样复核（R3-d：三层抽 + 源↔库字节比对；零写库，不符即红项）。
 pub mod nt_dsh_verify;
+
+/// 屏幕录制核心（R4c 录屏门）：ffmpeg 驱动，与 `nt-computer-cdp` 的泵同生死律同源。
+pub mod nt_screen_record;
+
 #[cfg(feature = "gateway-http")]
 pub mod nt_gateway;
 pub mod nt_effect_key;

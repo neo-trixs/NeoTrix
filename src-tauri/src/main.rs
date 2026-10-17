@@ -8,6 +8,8 @@
 
 use tauri::Emitter as _;
 
+use neotrix_neobot::nt_screen_record::ScreenRecorder;
+
 /// 装配面 DTO（与 `nt_surface::AssembledSurfaces` 同形，前端直接渲染）。
 #[tauri::command]
 fn get_surfaces() -> Result<serde_json::Value, String> {
@@ -81,6 +83,9 @@ fn main() {
         }
     }
     tauri::Builder::default()
+        .manage(
+            ScreenRecorder::new_blocking().map_err(|e| e.to_string())?,
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_surfaces,
@@ -113,7 +118,12 @@ fn main() {
             memory_clear,
             diagnostics,
             web_search,
-            web_fetch
+            web_fetch,
+            screen_record_start,
+            screen_record_stop,
+            screen_record_list,
+            screen_record_delete,
+            screen_record_status,
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
@@ -1037,6 +1047,99 @@ fn web_fetch(url: String) -> Result<serde_json::Value, String> {
         emit_ui(&cfg.data_dir, "web", neotrix_neobot::nt_store::UiAction::Command, Some("web_fetch"));
     }
     Ok(serde_json::json!({"url": url, "text": out}))
+}
+
+/// R4c 录屏门：开始录制。
+#[tauri::command]
+fn screen_record_start(state: tauri::State<'_, ScreenRecorder>) -> Result<serde_json::Value, String> {
+    let entry = state.start().map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "id": entry.id,
+        "path": entry.path.to_string_lossy(),
+        "bytes": entry.bytes,
+        "duration_ms": entry.duration_ms,
+        "fps": entry.fps,
+        "status": format!("{:?}", entry.status),
+        "error": entry.error,
+        "created_at_ms": entry.created_at_ms,
+    }))
+}
+
+/// R4c 录屏门：停止录制。
+#[tauri::command]
+fn screen_record_stop(state: tauri::State<'_, ScreenRecorder>) -> Result<serde_json::Value, String> {
+    let entry = state.stop().map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "id": entry.id,
+        "path": entry.path.to_string_lossy(),
+        "bytes": entry.bytes,
+        "duration_ms": entry.duration_ms,
+        "fps": entry.fps,
+        "status": format!("{:?}", entry.status),
+        "error": entry.error,
+        "created_at_ms": entry.created_at_ms,
+    }))
+}
+
+/// R4c 录屏门：列出所有录制。
+#[tauri::command]
+fn screen_record_list(state: tauri::State<'_, ScreenRecorder>) -> Result<serde_json::Value, String> {
+    let entries = state.list_recordings().map_err(|e| e.to_string())?;
+    let items: Vec<serde_json::Value> = entries
+        .iter()
+        .map(|e| {
+            serde_json::json!({
+                "id": e.id,
+                "path": e.path.to_string_lossy(),
+                "bytes": e.bytes,
+                "duration_ms": e.duration_ms,
+                "fps": e.fps,
+                "status": format!("{:?}", e.status),
+                "error": e.error,
+                "created_at_ms": e.created_at_ms,
+            })
+        })
+        .collect();
+    Ok(serde_json::json!({"recordings": items}))
+}
+
+/// R4c 录屏门：删除录制。
+#[tauri::command]
+fn screen_record_delete(
+    state: tauri::State<'_, ScreenRecorder>,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    let entry = state.delete_recording(&id).map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "id": entry.id,
+        "status": format!("{:?}", entry.status),
+        "error": entry.error,
+    }))
+}
+
+/// R4c 录屏门：查询单条录制状态。
+#[tauri::command]
+fn screen_record_status(
+    state: tauri::State<'_, ScreenRecorder>,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    let entry = state.get_recording(&id).ok_or_else(|| format!("screen_record: 找不到录制 {id}"))?;
+    Ok(serde_json::json!({
+        "id": entry.id,
+        "path": entry.path.to_string_lossy(),
+        "bytes": entry.bytes,
+        "duration_ms": entry.duration_ms,
+        "fps": entry.fps,
+        "status": format!("{:?}", entry.status),
+        "error": entry.error,
+        "created_at_ms": entry.created_at_ms,
+    }))
+}
+
+/// R4c 录屏门：查询是否有录制在进行。
+#[tauri::command]
+fn screen_record_is_recording(state: tauri::State<'_, ScreenRecorder>) -> Result<serde_json::Value, String> {
+    Ok(serde_json::json!({"recording": state.is_recording()}))
 }
 
 #[cfg(test)]
