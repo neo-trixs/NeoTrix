@@ -1102,18 +1102,91 @@ fn filter_approved(demands: &[NtDemand], approved: &HashSet<String>) -> Vec<NtDe
 /// TUI 人类通道：与 stdin 行式同协议（`NtStdinHuman::parse_lines`），只换皮肤。
 ///
 /// 会话级 always 批准 TTL（E9 同律：单次批准 15 分钟有效，过期重问）。
-/// 进程内宿主（跨进程持久化未定格式前不发明文件，D10 余项仍 open）。
+/// 宿主两态：进程内内存 ＋ 可选跨进程档案（[`NtTuiHuman::with_approval_file`]；
+/// 档案与 P1-1a 检查点同律——调用方给路径、serde_json、缺键前向兼容）。
+/// 时间口径 `SystemTime`（跨进程要墙钟；15min TTL 内容忍轻微时钟漂移）。
 pub const APPROVAL_TTL: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
+/// 批准档案文件名后缀（调用方拼目录＋本后缀；与 `CHECKPOINT_SUFFIX` 同族）。
+pub const APPROVAL_FILE_SUFFIX: &str = ".approvals.json";
+
+/// 批准档案磁盘形态（私有）：id → Unix 秒。
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+struct ApprovalFile {
+    /// `#[serde(default)]`：缺键/空文件仍可读（前向兼容）。
+    #[serde(default)]
+    approved: std::collections::BTreeMap<String, u64>,
+}
+
+/// 读批准档案（fail-closed）：缺文件/坏 JSON ⇒ 空集（宁可重问，不放行来路不明批准）。
+fn load_approval_file(path: &std::path::Path) -> HashMap<String, std::time::SystemTime> {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return HashMap::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<ApprovalFile>(&raw) else {
+        return HashMap::new();
+    };
+    parsed
+        .approved
+        .into_iter()
+        .map(|(id, secs)| {
+            (
+                id,
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs),
+            )
+        })
+        .collect()
+}
+
+/// 写批准档案（原子：临时件＋rename 同目录替换）。
+///
+/// 并档再写：先读回磁盘现有（含他进程新批）再并入内存——防两进程互吞；
+/// 并发窗口仍在：末写胜，丢批准＝重问＝fail-closed 方向（如实，不假称加锁）。
+/// 写前清过期：TTL 外条目不落档（防旧批复活）。
+fn save_approval_file(
+    path: &std::path::Path,
+    memory: &HashMap<String, std::time::SystemTime>,
+) -> std::io::Result<()> {
+    let now = std::time::SystemTime::now();
+    let mut merged = load_approval_file(path);
+    for (id, t) in memory {
+        merged
+            .entry(id.clone())
+            .and_modify(|cur| {
+                if *t > *cur {
+                    *cur = *t;
+                }
+            })
+            .or_insert(*t);
+    }
+    let approved: std::collections::BTreeMap<String, u64> = merged
+        .into_iter()
+        .filter(|(_, t)| matches!(now.duration_since(*t), Ok(d) if d < APPROVAL_TTL))
+        .filter_map(|(id, t)| {
+            t.duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|d| (id, d.as_secs()))
+        })
+        .collect();
+    let json = serde_json::to_string_pretty(&ApprovalFile { approved })
+        .map_err(std::io::Error::other)?;
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, json)?;
+    std::fs::rename(&tmp, path)
+}
+
 /// 批准集合清扫（纯函数）：剔除 `now - TTL` 之前的批准，返回存活 id。
-/// 调用方传 `Instant::now()`；单测喂合成时间（时间可注入，不碰时钟）。
+/// 单测喂合成时间（时间可注入，不碰真实时钟）。
+/// 未来戳（时钟回拨/错档）按过期处理——重问＝fail-closed 方向。
 pub fn sweep_approved(
-    approved_at: &std::collections::HashMap<String, std::time::Instant>,
-    now: std::time::Instant,
+    approved_at: &std::collections::HashMap<String, std::time::SystemTime>,
+    now: std::time::SystemTime,
 ) -> std::collections::HashSet<String> {
     approved_at
         .iter()
-        .filter(|(_, t)| now.duration_since(**t) < APPROVAL_TTL)
+        .filter(|(_, t)| matches!(now.duration_since(**t), Ok(d) if d < APPROVAL_TTL))
         .map(|(id, _)| id.clone())
         .collect()
 }
@@ -1125,7 +1198,9 @@ pub struct NtTuiHuman {
     pool_line: String,
     history: Mutex<Vec<String>>,
     calls: Mutex<usize>,
-    approved_at: Mutex<HashMap<String, std::time::Instant>>,
+    approved_at: Mutex<HashMap<String, std::time::SystemTime>>,
+    /// 跨进程批准档案路径（None＝纯进程内，v1 行为不变）。
+    approval_file: Option<std::path::PathBuf>,
     /// B11 改键表（配置文件应用后注入；默认表即默认行为）。
     keymap: Keymap,
 }
@@ -1143,6 +1218,7 @@ impl NtTuiHuman {
             history: Mutex::new(Vec::new()),
             calls: Mutex::new(0),
             approved_at: Mutex::new(HashMap::new()),
+            approval_file: None,
             keymap: Keymap::defaults(),
         }
     }
@@ -1153,29 +1229,52 @@ impl NtTuiHuman {
         self
     }
 
+    /// 挂跨进程批准档案（P0-2b 余项）：带路径 ⇒ 批准跨进程存活（TTL 内），
+    /// None ⇒ 纯进程内（v1 行为）。路径由调用方给——`APPROVAL_FILE_SUFFIX`
+    /// 拼目录，不发明位置、不碰家目录 env（P1-1a 检查点同律）。
+    pub fn with_approval_file(mut self, path: Option<impl Into<std::path::PathBuf>>) -> Self {
+        self.approval_file = path.map(Into::into);
+        self
+    }
+
     /// B11：help 一览行（`prompt` 消费本缝；可探：改默认表即红）。
     fn help_keymap_line(&self) -> String {
         keymap_help_line(&self.keymap)
     }
 
-    /// 存活批准集（TTL 清扫后；`prompt` 上窗前调用 —— 删清扫即下测红）。
+    /// 存活批准集（TTL 清扫后；`prompt` 上窗前调用 —— 删清扫/并档即下测红）。
+    /// 进程内存 ∪ 跨进程档案（含他进程新批；并回内存以随下一次落档）。
     fn live_approved(&self) -> HashSet<String> {
-        match self.approved_at.lock() {
-            Ok(a) => sweep_approved(&a, std::time::Instant::now()),
-            Err(_) => HashSet::new(),
+        let Ok(mut a) = self.approved_at.lock() else {
+            return HashSet::new();
+        };
+        if let Some(path) = &self.approval_file {
+            for (id, t) in load_approval_file(path) {
+                a.entry(id).or_insert(t);
+            }
         }
+        sweep_approved(&a, std::time::SystemTime::now())
     }
 
     /// 记录批准时刻（TTL 起算；`prompt` 回灌调用 —— 删记录即批准永不上窗而红）。
+    /// 挂了档案即落档（并档＋清过期；写失败不阻塞——进程内仍有效）。
     fn record_approvals(&self, replies: &[NtHumanReply]) {
-        if let Ok(mut a) = self.approved_at.lock() {
-            let now = std::time::Instant::now();
-            for r in replies {
-                if r.approved {
-                    if let Some(id) = &r.demand_id {
-                        a.insert(id.clone(), now);
-                    }
+        let Ok(mut a) = self.approved_at.lock() else {
+            return;
+        };
+        let now = std::time::SystemTime::now();
+        let mut recorded = false;
+        for r in replies {
+            if r.approved {
+                if let Some(id) = &r.demand_id {
+                    a.insert(id.clone(), now);
+                    recorded = true;
                 }
+            }
+        }
+        if recorded {
+            if let Some(path) = &self.approval_file {
+                let _ = save_approval_file(path, &a);
             }
         }
     }
@@ -1245,7 +1344,10 @@ impl NtHumanChannel for NtTuiHuman {
                 let approved = self.ask_float(d);
                 if approved {
                     if let Ok(mut a) = self.approved_at.lock() {
-                        a.insert(d.id.clone(), std::time::Instant::now());
+                        a.insert(d.id.clone(), std::time::SystemTime::now());
+                        if let Some(path) = &self.approval_file {
+                            let _ = save_approval_file(path, &a);
+                        }
                     }
                     replies.push(NtHumanReply {
                         demand_id: Some(d.id.clone()),
@@ -2137,8 +2239,8 @@ mod tests {
     #[test]
     fn sweep_approved_prunes_expired() {
         // ★ TTL 接线证明：15min 外批准被清扫（删清扫调用即过期 id 仍藏身而红）。
-        use std::time::{Duration, Instant};
-        let t0 = Instant::now();
+        use std::time::{Duration, SystemTime};
+        let t0 = SystemTime::now();
         let mut m = HashMap::new();
         m.insert("fresh".to_string(), t0 + Duration::from_secs(13 * 60));
         m.insert("old".to_string(), t0);
@@ -2147,7 +2249,7 @@ mod tests {
         let live = sweep_approved(&m, now);
         assert!(live.contains("fresh"), "3 分钟批准须活");
         assert!(!live.contains("old"), "16 分钟批准须过期重问");
-        // 边界内全活（now 不得早于任何批准时刻，否则 duration_since panic）。
+        // 边界内全活；未来戳（时钟回拨）按过期处理（fail-closed，不再 panic）。
         let live2 = sweep_approved(&m, t0 + Duration::from_secs(14 * 60));
         assert!(live2.contains("fresh") && live2.contains("old"));
     }
@@ -2155,12 +2257,12 @@ mod tests {
     #[test]
     fn live_approved_wires_sweep_into_prompt_path() {
         // ★ 接线证明：`prompt` 上窗前走 `live_approved`（删清扫调用即过期 id 藏身而红）。
-        use std::time::{Duration, Instant};
+        use std::time::{Duration, SystemTime};
         let human = NtTuiHuman::new("pool");
-        let now = Instant::now();
+        let now = SystemTime::now();
         let stale = now
             .checked_sub(APPROVAL_TTL + Duration::from_secs(60))
-            .expect("机器启动不足 16 分钟测不了过期");
+            .expect("墙钟距 epoch 不足 16 分钟测不了过期");
         if let Ok(mut a) = human.approved_at.lock() {
             a.insert("fresh-id".to_string(), now);
             a.insert("stale-id".to_string(), stale);
@@ -2187,6 +2289,78 @@ mod tests {
             approved: false,
         }]);
         assert!(!human.live_approved().contains("k-2"));
+    }
+
+    // ── C：跨进程批准档案（P0-2b 余项） ────────────────────────────────
+
+    /// 档案跨进程：A 进程落批 → B 进程（新 human、同路径、空内存）上窗前即感知。
+    #[test]
+    fn approval_file_spans_processes() {
+        let dir = std::env::temp_dir().join(format!("nt_ttl_a_{}", std::process::id()));
+        let path = dir.join(format!("neocode-tui{}", APPROVAL_FILE_SUFFIX));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let id = "k-xprocess".to_string();
+        // 模拟 A 进程：落一条批准（record 即落档）。
+        NtTuiHuman::new("pool")
+            .with_approval_file(Some(&path))
+            .record_approvals(&[NtHumanReply {
+                demand_id: Some(id.clone()),
+                text: String::new(),
+                approved: true,
+            }]);
+        // 模拟 B 进程：全新 human、空内存、同档案。
+        let b = NtTuiHuman::new("pool").with_approval_file(Some(&path));
+        assert!(
+            b.live_approved().contains(&id),
+            "跨进程档案须被上窗前清扫感知（删并档即红）"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 档案 fail-closed：坏 JSON ⇒ 空集（不 panic、不放行）。
+    #[test]
+    fn approval_file_corrupt_reads_empty() {
+        let path = std::env::temp_dir().join(format!("nt_ttl_bad_{}.json", std::process::id()));
+        std::fs::write(&path, "{ 坏档").expect("写坏档");
+        assert!(load_approval_file(&path).is_empty());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// 档内过期条目：写前清（TTL 外不落档、不复活）。
+    #[test]
+    fn approval_file_ttl_prunes_on_write() {
+        let dir = std::env::temp_dir().join(format!("nt_ttl_c_{}", std::process::id()));
+        let path = dir.join(format!("neocode-tui{}", APPROVAL_FILE_SUFFIX));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let mut m = HashMap::new();
+        m.insert(
+            "旧批".to_string(),
+            std::time::SystemTime::now() - APPROVAL_TTL - std::time::Duration::from_secs(60),
+        );
+        save_approval_file(&path, &m).expect("落档");
+        assert!(load_approval_file(&path).is_empty(), "写前清过期：旧批不得落档");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 并档：写前读回磁盘现有，不吞他进程条目（内存 {我批} ＋ 档内 {他批} ⇒ 档含二者）。
+    #[test]
+    fn approval_file_merge_keeps_foreign_entries() {
+        let dir = std::env::temp_dir().join(format!("nt_ttl_d_{}", std::process::id()));
+        let path = dir.join(format!("neocode-tui{}", APPROVAL_FILE_SUFFIX));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        let now = std::time::SystemTime::now();
+        let mut foreign = HashMap::new();
+        foreign.insert("他批".to_string(), now);
+        save_approval_file(&path, &foreign).expect("他进程先落档");
+        let mut mine = HashMap::new();
+        mine.insert("我批".to_string(), now);
+        save_approval_file(&path, &mine).expect("本进程落档");
+        let back = load_approval_file(&path);
+        assert!(
+            back.contains_key("我批") && back.contains_key("他批"),
+            "并档不吞他方：{back:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ── B-1：Ask 浮层核心判定 ──────────────────────────────────────────

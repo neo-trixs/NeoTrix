@@ -517,8 +517,16 @@ fn main() {
                     .and_then(|t| nt_neocode_rules::parse_config(&t).ok())
                     .map(|f| nt_neocode_rules::apply_keymap(&nt_neocode_rules::Keymap::defaults(), &f).0)
                     .unwrap_or_else(nt_neocode_rules::Keymap::defaults);
+                // P0-2b 余项：批准跨进程档案挂 `~/.config/neotrix` 同族目录
+                // （无家目录即 None＝纯进程内，v1 行为不变）。
                 let tui_human = NtTuiHuman::new(pool_lines.first().cloned().unwrap_or_default())
-                    .with_keymap(keymap);
+                    .with_keymap(keymap)
+                    .with_approval_file(dirs::home_dir().map(|h| {
+                        h.join(".config").join("neotrix").join(format!(
+                            "neocode-tui{}",
+                            neotrix::l1_action::nt_dialogue_tui::APPROVAL_FILE_SUFFIX
+                        ))
+                    }));
                 NtInnerLoop::new(config, args.max_rounds).drive(
                     &args.goal,
                     &mut core,
