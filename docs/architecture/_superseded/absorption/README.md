@@ -40,7 +40,7 @@
 | `ABSORPTION-BATCH-TRENDSHIFT-2026-10-08.md` | 4,246 | 零引用 |
 | `ABSORPTION-MULTICA-2026-10-08.md` | 4,180 | 零引用 |
 | `ABSORPTION-WAKU-HERDR-2026-10-03.md` | 8,120 | 零引用 |
-| `ABSORPTION-ROUND13.md` | 2,354 | 仅被 `sessions/` 引用（handoff 已自带正文） |
+| `ABSORPTION-ROUND13.md` | 2,354 | 仅被 `docs/sessions/` 引用（handoff 已自带正文） |
 
 ## ⛔ 明确未动的一份
 

@@ -10,7 +10,7 @@
 
 | 模式 | 内容 | 移植点 |
 |---|---|---|
-| 会话/消息/草稿三键 | `ntos_sessions/msgs/drafts_v1` + 读写容错（parse 失败回默认，绝不崩） | 前端 store 照抄 |
+| 会话/消息/草稿三键 | `ntos_docs/sessions/msgs/drafts_v1` + 读写容错（parse 失败回默认，绝不崩） | 前端 store 照抄 |
 | AI 队友 | `NtTeammate{job/model/temp/joinAll}` + `@全体` + 8 字名钳制 + 非法条目过滤 | 多人格同聊（OpenExecutive 思想的本地版） |
 | 提示词库 | builder 式 starter（规划/报告/周报/总结/翻译/生图），可增删替硬编码 chips | 前端 chips 换掉 |
 | **任务中心** | `NtTask{status/targetId/mateNames快照/tokens}` + 重试（原输入+目标回退）+ 上限 50 + **重启 running→cancelled（防卡死）** | ActivityLog 直接用 |

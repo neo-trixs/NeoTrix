@@ -8,7 +8,7 @@
 技能必须 grounded 在真实存在的调用点上，自带离线校验，不许 hallucinate 接口。
 落点：`scripts/ops/nt_skill_synth.py` —— 输入代码文件 → 输出 SKILL.md（含 triggers）+
 index.json 条目片段 + gate 自检（对齐 Rust `gate_skill` 三段式：triggers/exclusions/output_contract）。
-`--selftest` 过；实测 `deep_route.py` 合成成功（sessions/synth_probe/）。
+`--selftest` 过；实测 `deep_route.py` 合成成功（docs/sessions/synth_probe/）。
 
 ## License
 

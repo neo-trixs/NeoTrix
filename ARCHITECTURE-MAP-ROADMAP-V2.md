@@ -101,7 +101,7 @@ nt_core_aware 4 / nt_meta 3 / healing 3 / 其余 17 个各 1-2。
 
 - `l5_cognition/lib.rs` 式的「目录模块旁挂 lib.rs」副本 (已随本次清掉 1 处;
   机制上仍可能再生, 故门禁只查 `mod` 绑定, 不查此类副本)。
-- `sessions/` 80 个文件 / 8.2 MB, 而 `DOCUMENTATION-MAP.md` §一.1 规定根目录
+- `docs/sessions/` 80 个文件 / 8.2 MB, 而 `DOCUMENTATION-MAP.md` §一.1 规定根目录
   `TODO.md` 是唯一任务清单、§三.3 禁止每会话独立 TODO —— 规范自身被绕过 80 次。
 - `DOCUMENTATION-MAP.md` §三.7 禁 >500 行的 md, 实测 67 个超限 (排除 node_modules)。
   这两条都说明**规范缺少强制点**; 门禁化 (退出码) 才是解药, 与 §11.2 同理。
@@ -136,7 +136,7 @@ nt_core_aware 4 / nt_meta 3 / healing 3 / 其余 17 个各 1-2。
 - 50 个失败测试（需独立一轮 triage）
 - `--test-threads=4` 时 SIGSEGV（pre-existing 并发问题，CI 暂用 2 线程）
 - `ExtractConfig`/`EmailConfig`/`PlatformRegistry` 三处双定义
-- `sessions/` 80 文件与 67 个超 500 行 md 绕过 `DOCUMENTATION-MAP.md` —— 规范缺强制点
+- `docs/sessions/` 80 文件与 67 个超 500 行 md 绕过 `DOCUMENTATION-MAP.md` —— 规范缺强制点
 
 ### 安全网
 

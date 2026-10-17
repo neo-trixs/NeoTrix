@@ -39,7 +39,7 @@ reuse_depth    = Σuse_count / |helpers|                  （辅指标，调用�
    （`nt_infra_agent_card.rs:372`）、skill load 路径各加一行 `record_use(id)`。
    注意与 D1 同点位——两针同打一次，避免重复改。
 3. **周报**：`nt_reporter.sh` 加一行 `report-reuse`（读 KB 聚合，周环比），
-   输出 `sessions/report-reuse.md`。
+   输出 `docs/sessions/report-reuse.md`。
 
 ## 5. 验证
 

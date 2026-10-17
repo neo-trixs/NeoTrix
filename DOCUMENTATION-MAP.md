@@ -36,7 +36,7 @@
 | `docs/architecture/ABSORPTION-DSH-SIDEBAR-IM.md` | NeoBot 吸收正典记录（+12 模块 / IPC 97）；**neobot 改动的台账落点** | Owner |
 | `docs/architecture/LESSONS-2026-09-27-scanner-trust.md` | 经验沉淀：扫描器告警 / 门记录腐化 / 并发写入 | Owner |
 | `docs/architecture/LESSONS-20260929-checked-is-not-verified.md` | 经验沉淀：「我推演过」≠「我验证过」/ 能力断言看签名必翻车 / 提方案前先查自有 / 删入口≠删覆盖 / fixture 自造 / 授权≠免记账 | Owner |
-| `sessions/HANDOFF-TEMPLATE.md` | 交接模板（**已入库**，`AGENTS.md` 引用） | 所有会话 |
+| `docs/sessions/HANDOFF-TEMPLATE.md` | 交接模板（**已入库**，`AGENTS.md` 引用） | 所有会话 |
 | ~~`FUSION-ARCHITECTURE.md`~~ | ✅ **已于 2026-09-29 删除**（未跟踪文件，其"下一步"含已被证伪的"解决预存编译错误"） | — |
 | `DOCUMENTATION-MAP.md` | 本文档 | Owner |
 
@@ -62,10 +62,34 @@ docs/
 │   ├── SUMMARY.md
 │   ├── README.md
 │   └── {module}.md
-├── architecture/             # 架构文档
-│   ├── ARCHITECTURE.md       # 目录结构与分类标准
-│   ├── DATAFLOW.md           # 数据流
-│   └── NEOTRIX-FULL-ARCHITECTURE.md
+├── architecture/             # 架构文档（按主题子目录）
+│   ├── absorption/           # 外部吸收记录 (ABSORPTION-*.md)
+│   ├── adrs/                 # 架构决策记录 (ADR-*.md)
+│   ├── audit/                # 审计报告 (AUDIT-*/GARBAGE-AUDIT/DEADCODE-* 等)
+│   ├── batch/                # 批量修复清单 (BATCH-*)
+│   ├── core/                 # 架构核心文档 (ARCHITECTURE.md/CODEBASE-WIKI/CORE-* 等)
+│   ├── decision/             # 决策记录 (DECISION-*/R4c-* 等)
+│   ├── design/               # 设计文档 (DESIGN-*)
+│   ├── directory/            # 目录结构审计 (DIR-*/ORPHAN-*)
+│   ├── emergence/            # EMERGENCE-*
+│   ├── evolution/            # EVOLUTION-*
+│   ├── execution/            # 执行计划 (EXEC-*)
+│   ├── five-entity/          # 五元体系 (FIVE-*)
+│   ├── followup/             # FOLLOWUP-*
+│   ├── game/                 # GAME-*
+│   ├── governance/           # 治理 (GOV-*/CONSCIOUSNESS-* 等)
+│   ├── iteration/            # ITERATION-*
+│   ├── layer/                # 层级依赖 (LAYER-*)
+│   ├── lessons/              # 教训总结 (LESSONS-*)
+│   ├── misc/                 # 无法进一步分类的杂项（单文件主题）
+│   ├── neobot/               # NEOBOT-*
+│   ├── neocode/              # NEOCODE-*
+│   ├── neocli/               # NEOCLI-*
+│   ├── plan/                 # 计划/待办 (PLAN-*/TODO-*)
+│   ├── plugin/               # PLUGIN-*
+│   ├── retired/              # 已废止文档 (DEPRECATED-*)
+│   ├── roadmap/              # 路线图 (ROADMAP-*/BLUEPRINT-*)
+│   └── sim/                  # SIM-*
 ├── plans/                    # 设计方案 (日期前缀)
 │   ├── YYYY-MM-DD-{topic}.md
 │   └── 2026-09-22-wsd-wiki-index.md  # 外部挂载：WSD 企业 Wiki 索引（实体 /Users/neo/Downloads/wsd/wiki/docs/，19 篇，不复制内容进仓）
@@ -157,7 +181,7 @@ skills/
 | 路线图 | `ROADMAP-{scope}.md` | `ROADMAP-ARCHITECTURE-FUSION.md` |
 | 分析报告 | `{topic}-analysis.md` | `gap-analysis.md` |
 | 任务清单 | `TODO.md`（**唯一权威**，末节为统一进化清单） | 根目录唯一 |
-| 交接文档 | `sessions/handoff-*.md`（**已入库**，`.gitignore` 白名单） | 每轮一份 |
+| 交接文档 | `docs/sessions/handoff-*.md`（**已入库**，`.gitignore` 白名单） | 每轮一份 |
 | API 文档 | `{module}.md` | `memory.md`, `security.md` |
 | 技能定义 | `SKILL.md` | 每个技能目录 |
 | 变更日志 | `CHANGELOG.md` | 根目录 + 子 crate |

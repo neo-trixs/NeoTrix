@@ -319,7 +319,7 @@
 
 - 基线 HEAD `8a11227a`；9 worktree 全合入（diff 0）；脏树 ~1087（多窗 churn，不代他人合）。
 - 版本：workspace 0.21.0 一致；`NeoBot@0.21.0` / `NeoTrix@0.22.0` 双产品线并存（见 ARCHITECTURE.md §14）。
-- 清单：`sessions/handoff-global-todo-20260926.md` §8；§39 见 `sessions/handoff-S39-20260926.md`。
+- 清单：`docs/sessions/handoff-global-todo-20260926.md` §8；§39 见 `docs/sessions/handoff-S39-20260926.md`。
 - 活体：soul 双端 online（tools=9）；`:8149` Down 按门拉起（blocked）；App 待目视。
 
 ---
