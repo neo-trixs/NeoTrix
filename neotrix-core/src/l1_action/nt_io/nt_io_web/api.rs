@@ -4428,3 +4428,77 @@ pub async fn trade_decide_purchase_request(
             .into_response(),
     }
 }
+
+/// 采购补货建议 JSON 面。
+fn replenishment_to_json(
+    rec: &crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::ReplenishmentRecommendation,
+) -> serde_json::Value {
+    serde_json::json!({
+        "product_id": rec.product_id,
+        "product_name": rec.product_name,
+        "spec": rec.spec,
+        "current_stock": rec.current_stock,
+        "safety_stock": rec.safety_stock,
+        "avg_daily_sales": rec.avg_daily_sales,
+        "lead_time_days": rec.lead_time_days,
+        "stockout_date": rec.stockout_date,
+        "recommended_qty": rec.recommended_qty,
+        "reason": rec.reason,
+        "urgency": rec.urgency,
+    })
+}
+
+/// GET /v1/trade/inventory/replenishment — 智能补货建议（P1-1）。
+pub async fn trade_get_replenishment_suggestions(
+    State(state): State<AppState>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::{
+        Inventory, InventoryEngine,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let inventories: Vec<Inventory> = match guard.list_inventory(false) {
+        Ok(invs) => invs,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let mut engine = InventoryEngine::new();
+    if !inventories.is_empty() {
+        engine.upsert_inventory(&inventories);
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let recs = engine.calculate_replenishment(now);
+    let docs: Vec<serde_json::Value> = recs.iter().map(replenishment_to_json).collect();
+    Json(serde_json::json!({
+        "items": docs,
+        "total": docs.len(),
+        "generated_at": now,
+    }))
+    .into_response()
+}

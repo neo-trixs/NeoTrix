@@ -151,6 +151,9 @@ paths:
   /v1/trade/inquiries/{id}/award:
     post:
       summary: Award inquiry (Compared → Awarded, write PR ID)
+  /v1/trade/inventory/replenishment:
+    get:
+      summary: Smart replenishment suggestions (P1-1)
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -377,6 +380,11 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/purchase-orders/{id}/cancel",
             post(api::trade_cancel_purchase_order),
+        )
+        // P1-1 智能补货建议：基于库存 + 日均销量计算补货量。
+        .route(
+            "/v1/trade/inventory/replenishment",
+            get(api::trade_get_replenishment_suggestions),
         )
         // SIM-74 采购询价单：创建/列表/明细/发出/报价/比价/授单（step1→step6，比价门槛 2 万）。
         .route("/v1/trade/inquiries", get(api::trade_list_inquiries))
@@ -716,6 +724,7 @@ mod tests {
             "/v1/trade/inquiries/{id}/quotes",
             "/v1/trade/inquiries/{id}/compare",
             "/v1/trade/inquiries/{id}/award",
+            "/v1/trade/inventory/replenishment",
             "/v1/trade/contracts/{id}/payments",
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",
