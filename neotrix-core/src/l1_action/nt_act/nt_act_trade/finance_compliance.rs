@@ -55,6 +55,8 @@ pub struct PaymentProof {
     pub bank_reference: Option<String>,
     pub lc_number: Option<String>,
     pub risk_flags: Vec<RiskFlag>,
+    /// 关联采购订单 ID（可选；P0-3 采购-货运-付款关联）
+    pub purchase_order_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -413,6 +415,7 @@ impl FinanceEngine {
             bank_reference: bank_ref,
             lc_number,
             risk_flags,
+            purchase_order_id: None,
         }
     }
 

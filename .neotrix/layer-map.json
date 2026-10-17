@@ -85,6 +85,20 @@
       "lines": 666,
       "note": "⚠️ 实测引用了 l5_cognition（:6 use Dispatcher）与 l3_embodiment（:111 redact）⇒ 登记为 l0 后门**应当报违规**。这正是盲区的代价：此前门看不见。登记它是为了让违规显形，不是为了让它变绿。 [2026-09-30 B 方案回流：→ l0_substrate/nt_core_event_bus。4 处既存违规已记账。裁决=不修：:337/:407 读的 eventbus_critical 只是 _ConsciousnessThresholds 的一个字段（另两个 warn_quality/critical_quality 是意识层专用），为它把整个常量下沉 L0 会拖 2 个无关阈值进 L0 = 过度工程；:6 Dispatcher 与 :111 redact_json_line 是真实调用。]"
     },
+    "l1_action/nt_act/nt_act_trade": {
+      "layer": "l1_action",
+      "role": "primary",
+      "files": 73,
+      "lines": 24907,
+      "live_consumers": [
+        "neotrix-core/src/l1_action/nt_io/nt_io_web/api.rs",
+        "neotrix-core/src/l1_action/nt_io/nt_io_web/server.rs",
+        "crates/neotrix-neobot/src/bin/neobot.rs",
+        "crates/neotrix-neobot/src/nt_trade_call.rs",
+        "crates/neotrix-neobot/src/nt_trade_routes.rs"
+      ],
+      "note": "贸易域：商机管道（Deal）、采购申请单（PurchaseRequest，V4 台账）、供应商准入（Onboarding）、收款/货运（V2/V3）、看板、合同解析。2026-10-17 新增 nt_trade_purchase（采购申请单状态机+required_tier 审批推导）、nt_trade_supplier_onboarding（供应商准入审批单）、store V4 迁移（3→4）。API：POST/GET /v1/trade/purchase-requests + {id}/decide；网关 /v1/trade/* 透传 core。跨节点进化引擎消费 trade 事件作为 evolve 协议输入。"
+    },
     "entry": {
       "layer": "n/a-assembler",
       "role": "assembler",

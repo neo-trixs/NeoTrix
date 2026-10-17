@@ -25,6 +25,7 @@ use super::production_logistics::{
 use super::nt_trade_purchase::{
     PrDecision, PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
 };
+use super::nt_trade_purchase_order::{PurchaseOrder, PurchaseOrderStatus};
 
 /// 客户列表过滤（网关 `GET /v1/trade/customers` 查询面直供）。
 #[derive(Debug, Clone, Default)]
@@ -85,7 +86,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 4;
+pub const TRADE_SCHEMA_VERSION: i64 = 5;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -134,6 +135,26 @@ const TRADE_SCHEMA_V4: &str = "CREATE TABLE IF NOT EXISTS trade_purchase_request
 CREATE INDEX IF NOT EXISTS idx_purchase_requests_status ON trade_purchase_requests(status);
 CREATE INDEX IF NOT EXISTS idx_purchase_requests_supplier ON trade_purchase_requests(supplier_id);";
 
+/// V5 增量：采购订单台账（采购部流程 step9→step12，PO 生命周期 Draft→Sent→Confirmed→PartiallyReceived→Received→Cancelled；
+/// 状态列存 JSON 字符串，行项目另存 JSON，总金额入库便于查询与审计）。
+const TRADE_SCHEMA_V5: &str = "CREATE TABLE IF NOT EXISTS trade_purchase_orders (
+    id TEXT PRIMARY KEY,
+    purchase_request_id TEXT NOT NULL DEFAULT '',
+    contract_id TEXT NOT NULL DEFAULT '',
+    supplier_id TEXT NOT NULL DEFAULT '',
+    supplier_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '\"Draft\"',
+    total_amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    note TEXT,
+    order_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON trade_purchase_orders(status);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier ON trade_purchase_orders(supplier_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_orders_request ON trade_purchase_orders(purchase_request_id);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -174,6 +195,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v3: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V4)
                 .map_err(|e| format!("migrate trade db v4: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V5)
+                .map_err(|e| format!("migrate trade db v5: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -820,6 +843,242 @@ impl TradeStore {
         self.upsert_purchase_request(&pr)?;
         Ok(pr)
     }
+
+    // ============================================================
+    // 采购订单（采购部流程 step9→step12，PO 生命周期）\n    // ============================================================
+
+    /// 落 PO（按 `id` 幂等覆盖；合同制作后由下游调用）。
+    pub fn upsert_purchase_order(&mut self, po: &PurchaseOrder) -> Result<(), String> {
+        let status = serde_json::to_string(&po.status).map_err(|e| format!("status: {e}"))?;
+        let doc = serde_json::to_string(po).map_err(|e| format!("purchase order: {e}"))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_purchase_orders
+                (id, purchase_request_id, contract_id, supplier_id, supplier_name,
+                 status, total_amount, currency, created_at, updated_at, note, order_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
+             ON CONFLICT(id) DO UPDATE SET
+                purchase_request_id=excluded.purchase_request_id,
+                contract_id=excluded.contract_id,
+                supplier_id=excluded.supplier_id,
+                supplier_name=excluded.supplier_name,
+                status=excluded.status,
+                total_amount=excluded.total_amount,
+                currency=excluded.currency,
+                created_at=excluded.created_at,
+                updated_at=excluded.updated_at,
+                note=excluded.note,
+                order_json=excluded.order_json",
+            params![
+                po.id,
+                po.purchase_request_id.as_deref().unwrap_or_default(),
+                po.contract_id.as_deref().unwrap_or_default(),
+                po.supplier_id,
+                po.supplier_name,
+                status,
+                po.total_amount,
+                po.currency,
+                po.created_at as i64,
+                po.updated_at as i64,
+                po.note.as_deref().unwrap_or_default(),
+                doc,
+            ],
+        )
+        .map_err(|e| format!("upsert purchase order: {e}"))?;
+        Ok(())
+    }
+
+    /// 取 PO。
+    pub fn get_purchase_order(&mut self, id: &str) -> Result<Option<PurchaseOrder>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT order_json FROM trade_purchase_orders WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![id], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(doc) => {
+                let doc = doc.map_err(|e| format!("row: {e}"))?;
+                Ok(Some(
+                    serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?,
+                ))
+            }
+        }
+    }
+
+    /// 列 PO（`status` 可选过滤；按更新时间倒序）。
+    pub fn list_purchase_orders(
+        &mut self,
+        status: Option<PurchaseOrderStatus>,
+    ) -> Result<Vec<PurchaseOrder>, String> {
+        let want = status
+            .as_ref()
+            .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
+            .transpose()?;
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT order_json FROM trade_purchase_orders
+                 WHERE (?1 IS NULL OR status = ?1)
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![want], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// 发出 PO：Draft → Sent（仅草稿可发出）。
+    pub fn send_purchase_order(&mut self, id: &str) -> Result<PurchaseOrder, String> {
+        let mut po = self
+            .get_purchase_order(id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .ok_or_else(|| format!("purchase order {id} not found"))?;
+        if po.status != PurchaseOrderStatus::Draft {
+            return Err(format!(
+                "purchase order {id} cannot be sent in status {}",
+                po.status.as_str()
+            ));
+        }
+        po.status = PurchaseOrderStatus::Sent;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        po.updated_at = now;
+        self.upsert_purchase_order(&po)?;
+        Ok(po)
+    }
+
+    /// 供应商确认：Sent → Confirmed（仅已发出可确认）。
+    pub fn confirm_purchase_order(&mut self, id: &str) -> Result<PurchaseOrder, String> {
+        let mut po = self
+            .get_purchase_order(id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .ok_or_else(|| format!("purchase order {id} not found"))?;
+        if po.status != PurchaseOrderStatus::Sent {
+            return Err(format!(
+                "purchase order {id} cannot be confirmed in status {}",
+                po.status.as_str()
+            ));
+        }
+        po.status = PurchaseOrderStatus::Confirmed;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        po.updated_at = now;
+        self.upsert_purchase_order(&po)?;
+        Ok(po)
+    }
+
+    /// 收货：Confirmed/PartiallyReceived → 部分/全部收货（行项目级更新）。
+    pub fn receive_purchase_order(
+        &mut self,
+        id: &str,
+        item_index: usize,
+        received_qty: f64,
+    ) -> Result<PurchaseOrder, String> {
+        let mut po = self
+            .get_purchase_order(id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .ok_or_else(|| format!("purchase order {id} not found"))?;
+        if !matches!(
+            po.status,
+            PurchaseOrderStatus::Confirmed | PurchaseOrderStatus::PartiallyReceived
+        ) {
+            return Err(format!(
+                "purchase order {id} cannot receive in status {}",
+                po.status.as_str()
+            ));
+        }
+        if item_index >= po.items.len() {
+            return Err(format!("purchase order {id} item index {item_index} out of range"));
+        }
+        let item = &mut po.items[item_index];
+        item.received_quantity += received_qty;
+        po.status = if po.is_fully_received() {
+            PurchaseOrderStatus::Received
+        } else {
+            PurchaseOrderStatus::PartiallyReceived
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        po.updated_at = now;
+        self.upsert_purchase_order(&po)?;
+        Ok(po)
+    }
+
+    /// 取消：非终态 → Cancelled（终态）。
+    pub fn cancel_purchase_order(&mut self, id: &str) -> Result<PurchaseOrder, String> {
+        let mut po = self
+            .get_purchase_order(id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .ok_or_else(|| format!("purchase order {id} not found"))?;
+        if po.status.is_terminal() {
+            return Err(format!(
+                "purchase order {id} is already terminal ({})",
+                po.status.as_str()
+            ));
+        }
+        po.status = PurchaseOrderStatus::Cancelled;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        po.updated_at = now;
+        self.upsert_purchase_order(&po)?;
+        Ok(po)
+    }
+
+    // ============================================================
+    // 采购-货运-付款关联（P0-3）
+    // ============================================================
+
+    /// 将出货单关联到采购订单（P0-3 货运关联）。
+    pub fn associate_shipment_with_purchase_order(
+        &mut self,
+        shipment_id: &str,
+        po_id: &str,
+    ) -> Result<ShipmentRecord, String> {
+        let mut shipment = self
+            .get_shipment(shipment_id)
+            .map_err(|e| format!("get shipment: {e}"))?
+            .ok_or_else(|| format!("shipment {shipment_id} not found"))?;
+        shipment.purchase_order_id = Some(po_id.to_string());
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        shipment.updated_at = now;
+        self.upsert_shipment(&shipment)?;
+        Ok(shipment)
+    }
+
+    /// 将收款单关联到采购订单（P0-3 付款关联）。
+    pub fn associate_payment_with_purchase_order(
+        &mut self,
+        payment_id: &str,
+        po_id: &str,
+    ) -> Result<(), String> {
+        let mut proof = self
+            .get_payment(payment_id)
+            .map_err(|e| format!("get payment: {e}"))?
+            .ok_or_else(|| format!("payment {payment_id} not found"))?;
+        proof.purchase_order_id = Some(po_id.to_string());
+        self.record_payment_entry(&proof)?;
+        Ok(())
+    }
 }
 
 /// 贸易域持久层抽象：SQLite（当前生产）与 Postgres（V4 迁移目标）共用接口。
@@ -1186,6 +1445,7 @@ mod tests {
             events: Vec::new(),
             created_at: now,
             updated_at: now,
+            purchase_order_id: None,
         };
         store.upsert_shipment(&rec).expect("建单");
         assert_eq!(
@@ -1321,5 +1581,271 @@ mod tests {
         // 索引齐全
         assert!(normed.contains("idx_shipment_events_shipment"), "缺少 shipment_events 索引");
         assert!(normed.contains("idx_payment_events_payment"), "缺少 payment_events 索引");
+    }
+
+    /// PO 状态机：Draft→Sent→Confirmed→部分收货→全部收货；终态拒绝变更。
+    #[test]
+    fn purchase_order_lifecycle() {
+        use super::super::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let po = PurchaseOrder {
+            id: "PO-001".into(),
+            purchase_request_id: Some("PR-001".into()),
+            contract_id: Some("CT-001".into()),
+            supplier_id: "SUP-001".into(),
+            supplier_name: "Acme Valves".into(),
+            items: vec![PurchaseOrderItem {
+                name: "阀门 DN50".into(),
+                spec: Some("ISO 9001".into()),
+                quantity: 10.0,
+                received_quantity: 0.0,
+                unit: Some("台".into()),
+                unit_price: 1200.0,
+                currency: "CNY".into(),
+            }],
+            total_amount: 12_000.0,
+            currency: "CNY".into(),
+            status: PurchaseOrderStatus::Draft,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        store.upsert_purchase_order(&po).expect("落库 PO");
+        let got = store
+            .get_purchase_order("PO-001")
+            .expect("get")
+            .expect("存在");
+        assert_eq!(got.status, PurchaseOrderStatus::Draft);
+
+        // Draft → Sent
+        let sent = store.send_purchase_order("PO-001").expect("发出");
+        assert_eq!(sent.status, PurchaseOrderStatus::Sent);
+
+        // Sent → Confirmed
+        let confirmed = store.confirm_purchase_order("PO-001").expect("确认");
+        assert_eq!(confirmed.status, PurchaseOrderStatus::Confirmed);
+
+        // 部分收货 → PartiallyReceived
+        let partial = store
+            .receive_purchase_order("PO-001", 0, 4.0)
+            .expect("部分收货");
+        assert_eq!(partial.status, PurchaseOrderStatus::PartiallyReceived);
+        assert_eq!(partial.items[0].received_quantity, 4.0);
+
+        // 全部收货 → Received
+        let full = store.receive_purchase_order("PO-001", 0, 6.0).expect("全部收货");
+        assert_eq!(full.status, PurchaseOrderStatus::Received);
+        assert_eq!(full.items[0].received_quantity, 10.0);
+
+        // 已终态，再收货必拒
+        assert!(store.receive_purchase_order("PO-001", 0, 1.0).is_err());
+        // 已终态，取消必拒
+        assert!(store.cancel_purchase_order("PO-001").is_err());
+        // 缺单操作必拒
+        assert!(store.send_purchase_order("NOPE").is_err());
+        assert!(store.confirm_purchase_order("NOPE").is_err());
+        assert!(store.cancel_purchase_order("NOPE").is_err());
+
+        // 状态过滤
+        assert_eq!(
+            store
+                .list_purchase_orders(Some(PurchaseOrderStatus::Received))
+                .expect("list received")
+                .len(),
+            1
+        );
+        assert_eq!(
+            store.list_purchase_orders(None).expect("list all").len(),
+            1
+        );
+    }
+
+    /// PO 取消：非终态→Cancelled（终态）；已终态不可再取消。
+    #[test]
+    fn purchase_order_cancel() {
+        use super::super::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let po = PurchaseOrder {
+            id: "PO-CANCEL".into(),
+            purchase_request_id: None,
+            contract_id: None,
+            supplier_id: "SUP-002".into(),
+            supplier_name: "Demo Supplier".into(),
+            items: vec![PurchaseOrderItem {
+                name: "管件".into(),
+                spec: None,
+                quantity: 5.0,
+                received_quantity: 0.0,
+                unit: Some("个".into()),
+                unit_price: 100.0,
+                currency: "CNY".into(),
+            }],
+            total_amount: 500.0,
+            currency: "CNY".into(),
+            status: PurchaseOrderStatus::Draft,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        store.upsert_purchase_order(&po).expect("落库 PO");
+        let cancelled = store.cancel_purchase_order("PO-CANCEL").expect("取消");
+        assert_eq!(cancelled.status, PurchaseOrderStatus::Cancelled);
+        // 再次取消必拒
+        assert!(store.cancel_purchase_order("PO-CANCEL").is_err());
+        // 已终态不可发出/确认/收货
+        assert!(store.send_purchase_order("PO-CANCEL").is_err());
+        assert!(store.confirm_purchase_order("PO-CANCEL").is_err());
+        assert!(store.receive_purchase_order("PO-CANCEL", 0, 1.0).is_err());
+    }
+
+    /// 状态机守卫：非法跃迁必须拒绝。
+    #[test]
+    fn purchase_order_guard_rejects_invalid_transition() {
+        use super::super::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let po = PurchaseOrder {
+            id: "PO-GUARD".into(),
+            purchase_request_id: None,
+            contract_id: None,
+            supplier_id: "SUP-003".into(),
+            supplier_name: "Guard Supplier".into(),
+            items: vec![PurchaseOrderItem {
+                name: "测试品".into(),
+                spec: None,
+                quantity: 1.0,
+                received_quantity: 0.0,
+                unit: Some("个".into()),
+                unit_price: 1.0,
+                currency: "CNY".into(),
+            }],
+            total_amount: 1.0,
+            currency: "CNY".into(),
+            status: PurchaseOrderStatus::Draft,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        store.upsert_purchase_order(&po).expect("落库 PO");
+
+        // Draft 不能直接 Confirmed（需经 Sent）
+        assert!(store.confirm_purchase_order("PO-GUARD").is_err());
+        // Draft 不能收货
+        assert!(store.receive_purchase_order("PO-GUARD", 0, 1.0).is_err());
+
+        // Draft → Sent → 已发出不能再发出
+        store.send_purchase_order("PO-GUARD").expect("发出");
+        assert!(store.send_purchase_order("PO-GUARD").is_err());
+
+        // Sent → 已取消（合法），再确认必拒
+        store.cancel_purchase_order("PO-GUARD").expect("取消");
+        assert!(store.confirm_purchase_order("PO-GUARD").is_err());
+    }
+
+    /// P0-3：采购-货运-付款关联 - PO 关联出货单与收款单。
+    #[test]
+    fn purchase_order_shipment_payment_link() {
+        use super::super::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        use super::super::production_logistics::{
+            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+        };
+        use super::super::finance_compliance::{
+            PaymentProof, PaymentStatus, PaymentType,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+
+        // 创建 PO（Confirmed 状态，可收货）
+        let po = PurchaseOrder {
+            id: "PO-LINK".into(),
+            purchase_request_id: Some("PR-LINK".into()),
+            contract_id: Some("CT-LINK".into()),
+            supplier_id: "SUP-LINK".into(),
+            supplier_name: "Link Supplier".into(),
+            items: vec![PurchaseOrderItem {
+                name: "测试品".into(),
+                spec: None,
+                quantity: 5.0,
+                received_quantity: 0.0,
+                unit: Some("个".into()),
+                unit_price: 100.0,
+                currency: "CNY".into(),
+            }],
+            total_amount: 500.0,
+            currency: "CNY".into(),
+            status: PurchaseOrderStatus::Confirmed,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        store.upsert_purchase_order(&po).expect("落库 PO");
+
+        // 先建立出货单，再关联 PO
+        let shipment = ShipmentRecord {
+            id: "SHP-LINK".into(),
+            deal_id: "deal-LINK".into(),
+            bl_number: "BL-LINK".into(),
+            origin: "CNSHA".into(),
+            destination: "DEHAM".into(),
+            carrier: "MSC".into(),
+            hs_code: "8481".into(),
+            weight_kg: 100.0,
+            eta: now + 30 * 86_400,
+            status: ShipmentStatus::Created,
+            events: Vec::new(),
+            created_at: now,
+            updated_at: now,
+            purchase_order_id: None,
+        };
+        store.upsert_shipment(&shipment).expect("建出货单");
+        // 关联出货单到 PO
+        let linked = store
+            .associate_shipment_with_purchase_order("SHP-LINK", "PO-LINK")
+            .expect("关联出货单");
+        assert_eq!(
+            linked.purchase_order_id.as_deref(),
+            Some("PO-LINK")
+        );
+        // 验证出货单确实被更新了 purchase_order_id
+        let shipment_again = store.get_shipment("SHP-LINK").expect("get 出货单");
+        assert_eq!(
+            shipment_again.expect("存在").purchase_order_id.as_deref(),
+            Some("PO-LINK")
+        );
+
+        // 关联收款单
+        let proof = PaymentProof {
+            payment_id: "PAY-LINK".into(),
+            contract_id: "CT-LINK".into(),
+            payment_type: PaymentType::Deposit,
+            amount: 500.0,
+            currency: "CNY".into(),
+            status: PaymentStatus::Received,
+            received_date: Some("2026-10-17".into()),
+            bank_slip: None,
+            bank_reference: None,
+            lc_number: None,
+            risk_flags: Vec::new(),
+            purchase_order_id: None,
+        };
+        store.record_payment_entry(&proof).expect("落收款");
+        store.associate_payment_with_purchase_order("PAY-LINK", "PO-LINK")
+            .expect("关联收款");
+
+        // 验证 PO 可通过关联找到（列表过滤由 store 层支持）
+        let pos = store.list_purchase_orders(None).expect("列 PO");
+        assert_eq!(pos.len(), 1);
+        assert_eq!(pos[0].id, "PO-LINK");
+        assert_eq!(pos[0].status, PurchaseOrderStatus::Confirmed);
     }
 }

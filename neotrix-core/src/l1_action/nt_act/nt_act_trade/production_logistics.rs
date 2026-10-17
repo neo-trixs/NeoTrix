@@ -887,6 +887,8 @@ pub struct ShipmentRecord {
     pub events: Vec<ShipmentEvent>,
     pub created_at: u64,
     pub updated_at: u64,
+    /// 关联采购订单 ID（可选；P0-3 采购-货运-付款关联）
+    pub purchase_order_id: Option<String>,
 }
 
 /// 由事件推导状态（空事件 ⇒ Created；末事件决定；纯函数可单测）。

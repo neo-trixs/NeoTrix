@@ -831,6 +831,7 @@ mod tests {
             events: Vec::new(),
             created_at: now - 10 * DAY_SECS,
             updated_at: now - 10 * DAY_SECS,
+            purchase_order_id: None,
         };
         store.upsert_shipment(&a).expect("建单");
         for (t, ts) in [

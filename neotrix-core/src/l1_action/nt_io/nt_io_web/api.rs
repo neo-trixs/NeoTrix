@@ -2526,6 +2526,7 @@ pub async fn trade_create_shipment(
         events: Vec::new(),
         created_at: now,
         updated_at: now,
+        purchase_order_id: body.get("purchase_order_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
     };
     let mut guard = match store.lock() {
         Ok(g) => g,
@@ -2729,6 +2730,382 @@ pub async fn trade_cancel_shipment(
     };
     match guard.cancel_shipment(&id) {
         Ok(rec) => Json(shipment_to_json(&rec)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// 采购订单 JSON 面。
+fn purchase_order_to_json(
+    po: &crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase_order::PurchaseOrder,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": po.id,
+        "purchase_request_id": po.purchase_request_id,
+        "contract_id": po.contract_id,
+        "supplier_id": po.supplier_id,
+        "supplier_name": po.supplier_name,
+        "items": po.items.iter().map(|it| serde_json::json!({
+            "name": it.name,
+            "spec": it.spec,
+            "quantity": it.quantity,
+            "received_quantity": it.received_quantity,
+            "unit": it.unit,
+            "unit_price": it.unit_price,
+            "currency": it.currency,
+        })).collect::<Vec<_>>(),
+        "total_amount": po.total_amount,
+        "currency": po.currency,
+        "status": po.status.as_str(),
+        "created_at": po.created_at,
+        "updated_at": po.updated_at,
+        "note": po.note,
+        "is_fully_received": po.is_fully_received(),
+        "is_partially_received": po.is_partially_received(),
+        "status_matches_progress": po.status_matches_progress(),
+    })
+}
+
+/// POST /v1/trade/purchase-orders — 创建采购订单（Draft 状态）。
+pub async fn trade_create_purchase_order(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase_order::{
+        PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let items: Vec<PurchaseOrderItem> = body
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .map(|it| PurchaseOrderItem {
+                    name: it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    spec: it.get("spec").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    quantity: it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    received_quantity: it
+                        .get("received_quantity")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0),
+                    unit: it.get("unit").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    unit_price: it.get("unit_price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    currency: it.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut po = PurchaseOrder {
+        id: format!(
+            "PO-{}",
+            body.get("id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        ),
+        purchase_request_id: body
+            .get("purchase_request_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        contract_id: body
+            .get("contract_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        supplier_id: body
+            .get("supplier_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        supplier_name: body
+            .get("supplier_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        items,
+        total_amount: body.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        currency: body.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
+        status: PurchaseOrderStatus::Draft,
+        created_at: now,
+        updated_at: now,
+        note: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    };
+    // 重复字段 supplier_id（上面已赋值一次），保留一次即可
+    po.supplier_id = body
+        .get("supplier_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_purchase_order(&po) {
+        Ok(()) => Json(purchase_order_to_json(&po)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/purchase-orders — 列 PO（`status` 可选过滤）。
+pub async fn trade_list_purchase_orders(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase_order::PurchaseOrderStatus;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = match params.get("status") {
+        None => None,
+        Some(s) => match PurchaseOrderStatus::parse(s) {
+            Ok(st) => Some(st),
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response()
+            }
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_purchase_orders(status) {
+        Ok(pos) => {
+            let docs: Vec<serde_json::Value> =
+                pos.iter().map(purchase_order_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/purchase-orders/{id} — 取 PO。
+pub async fn trade_get_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_purchase_order(&id) {
+        Ok(Some(po)) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("purchase order '{id}' not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/send — Draft → Sent。
+pub async fn trade_send_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.send_purchase_order(&id) {
+        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/confirm — Sent → Confirmed。
+pub async fn trade_confirm_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.confirm_purchase_order(&id) {
+        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/receive — 收货（Confirmed/PartiallyReceived → 部分/全部）。
+pub async fn trade_receive_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let item_index = body
+        .get("item_index")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0) as usize;
+    let received_qty = body
+        .get("received_quantity")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.receive_purchase_order(&id, item_index, received_qty) {
+        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/cancel — 取消（非终态 → Cancelled）。
+pub async fn trade_cancel_purchase_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.cancel_purchase_order(&id) {
+        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),

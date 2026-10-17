@@ -111,6 +111,26 @@ paths:
   /v1/trade/purchase-requests/{id}/decide:
     post:
       summary: Confirm/reject purchase request (step9, Submitted only)
+  /v1/trade/purchase-orders:
+    get:
+      summary: List purchase orders (optional status filter)
+    post:
+      summary: Create purchase order (Draft)
+  /v1/trade/purchase-orders/{id}:
+    get:
+      summary: Get purchase order
+  /v1/trade/purchase-orders/{id}/send:
+    post:
+      summary: Send purchase order (Draft → Sent)
+  /v1/trade/purchase-orders/{id}/confirm:
+    post:
+      summary: Confirm purchase order (Sent → Confirmed)
+  /v1/trade/purchase-orders/{id}/receive:
+    post:
+      summary: Receive purchase order items
+  /v1/trade/purchase-orders/{id}/cancel:
+    post:
+      summary: Cancel purchase order
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -317,6 +337,26 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/shipments/{id}/cancel",
             post(api::trade_cancel_shipment),
+        )
+        // SIM-73 采购订单：创建/列表/明细/发出/确认/收货/取消。
+        .route("/v1/trade/purchase-orders", get(api::trade_list_purchase_orders))
+        .route("/v1/trade/purchase-orders", post(api::trade_create_purchase_order))
+        .route("/v1/trade/purchase-orders/{id}", get(api::trade_get_purchase_order))
+        .route(
+            "/v1/trade/purchase-orders/{id}/send",
+            post(api::trade_send_purchase_order),
+        )
+        .route(
+            "/v1/trade/purchase-orders/{id}/confirm",
+            post(api::trade_confirm_purchase_order),
+        )
+        .route(
+            "/v1/trade/purchase-orders/{id}/receive",
+            post(api::trade_receive_purchase_order),
+        )
+        .route(
+            "/v1/trade/purchase-orders/{id}/cancel",
+            post(api::trade_cancel_purchase_order),
         )
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
@@ -627,6 +667,12 @@ mod tests {
             "/v1/trade/shipments/{id}",
             "/v1/trade/shipments/{id}/events",
             "/v1/trade/shipments/{id}/cancel",
+            "/v1/trade/purchase-orders",
+            "/v1/trade/purchase-orders/{id}",
+            "/v1/trade/purchase-orders/{id}/send",
+            "/v1/trade/purchase-orders/{id}/confirm",
+            "/v1/trade/purchase-orders/{id}/receive",
+            "/v1/trade/purchase-orders/{id}/cancel",
             "/v1/trade/contracts/{id}/payments",
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",
