@@ -43,6 +43,7 @@ use crate::l5_cognition::nt_jev::{NoulAnswer, RiskDecision};
 use nt_neocode_rules::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP};
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::Write;
 use std::time::Instant;
 
 // ============================================================================
@@ -288,6 +289,42 @@ fn panic_summary(payload: &(dyn std::any::Any + Send)) -> String {
     }
 }
 
+/// C-1 release 侧装机幂等旗（`set_hook` 是进程级副作用，单点收口）。
+static CRASH_HOOK_INSTALLED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+/// 崩溃标记行（纯函数）：hook 与子进程测试共用同一格式。
+fn crash_note(summary: &str, location: &str) -> String {
+    format!("[nt-crash] {summary} @ {location}")
+}
+
+/// 进程级崩溃留痕（C-1 release 侧另一半，幂等）。
+///
+/// release 构建 `panic = "abort"`（根 Cargo.toml `[profile.release]`）：
+/// drive 的 `catch_unwind` 边界到不了，进程直接终止。本 hook 在 abort 前把
+/// panic 摘要 + 位置以 `[nt-crash]` 标记行写 stderr（可检索），再链回原 hook
+/// （默认行为不丢，harness/EPIPE 等既有 hook 不受影响）。
+/// EPIPE 与 neotrix `main.rs` 同律：Broken pipe 是正常退出语义，不报崩溃标记。
+/// 生产接线：`drive_with_sink`/`drive_parked` 序言；bin 如需更早装机可自行调用。
+/// 局限（如实）：abort 后无进程可写，abort 态 transcript/持久文件留痕属跨进程
+/// 宿主（D10 未定格式项），未发明。
+pub fn install_crash_hook() {
+    CRASH_HOOK_INSTALLED.get_or_init(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let summary = panic_summary(info.payload());
+            if !summary.contains("Broken pipe") {
+                let location = match info.location() {
+                    Some(l) => format!("{}:{}", l.file(), l.line()),
+                    None => "位置未知".to_string(),
+                };
+                // hook 内不得再 panic：写失败（stderr 关闭等）即丢弃。
+                let _ = writeln!(std::io::stderr(), "{}", crash_note(&summary, &location));
+            }
+            prev(info);
+        }));
+    });
+}
+
 /// 内需循环产出。
 #[derive(Debug, Clone)]
 pub struct NtInnerLoopOutcome {
@@ -475,10 +512,11 @@ impl NtInnerLoop {
     /// 带进度接收器的驱动（TUI 工作相实时渲染 + Esc 取消走这里）。
     ///
     /// C-1 崩溃终态边界：drive 内 panic（unwind 构建）不向上炸，转
-    /// [`NtLoopStatus::Crashed`] 终态 + 实录留痕。⛔ release 为 `panic = "abort"`
+    /// [`NtLoopStatus::Crashed`] 终态 + 实录留痕。release 为 `panic = "abort"`
     /// （根 Cargo.toml `[profile.release]`），该构建下 panic 直接终止进程、
-    /// 到不了本边界 —— 进程级留痕（全局 hook）是 C-1 另一半：
-    /// shortcut: release 侧 panic hook 未做 + 待 release 真机验证后回访（计划 §C-1）。
+    /// 到不了本边界 —— 序言装 [`install_crash_hook`]（`[nt-crash]` 标记行
+    /// 先于 abort 落 stderr）；abort 后已无进程可写，abort 态持久留痕属
+    /// D10 未定格式项，未发明。
     pub fn drive_with_sink(
         &self,
         goal: &str,
@@ -487,6 +525,7 @@ impl NtInnerLoop {
         human: &dyn NtHumanChannel,
         sink: Option<&dyn NtProgressSink>,
     ) -> NtInnerLoopOutcome {
+        install_crash_hook();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_rounds(
                 goal,
@@ -524,6 +563,7 @@ impl NtInnerLoop {
         parked: ParkedLoop,
     ) -> NtInnerLoopOutcome {
         // C-1 崩溃终态边界（同 `drive_with_sink`，含快照解包）。
+        install_crash_hook();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.run_rounds(
                 goal,
@@ -1673,6 +1713,94 @@ mod tests {
         assert!(outcome.report.fused.text.is_empty());
         assert_eq!(outcome.report.fused.risk, RiskDecision::HumanReview);
         assert_eq!(outcome.rounds, 0);
+    }
+
+    /// C-1 release 侧：`install_crash_hook` 在 panic 时打 `[nt-crash]` 标记行；
+    /// `drive_with_sink` 序言自动装机（生产接线）。
+    ///
+    /// 子进程模式：`set_hook` 是进程级副作用，进程内装机污染整个测试进程的
+    /// 输出 ⇒ 只在本二进制受控子进程里装机与断言（`--exact` 重入 + env 分支）。
+    /// 探针：删 hook 写行 ⇒ direct 段红；删序言装机 ⇒ drive 段红（不得过夜）。
+    #[test]
+    fn test_crash_hook_notes_panic_before_termination() {
+        const ENV_MODE: &str = "NT_CRASH_HOOK_TEST_MODE";
+        match std::env::var(ENV_MODE).as_deref() {
+            Ok("direct") => {
+                // 直测 hook 本体（不经过 drive）。
+                install_crash_hook();
+                panic!("hook 直测注入");
+            }
+            Ok("drive") => {
+                // 直测生产接线：只靠 drive 序言装机，不手动 install。
+                struct PanicHuman;
+                impl NtHumanChannel for PanicHuman {
+                    fn prompt(&self, _window: &str, _demands: &[NtDemand]) -> Vec<NtHumanReply> {
+                        panic!("hook 子进程注入");
+                    }
+                }
+                struct PanicSink;
+                impl NtProgressSink for PanicSink {
+                    fn on_subtask_start(&self, _subtask_id: &str, _title: &str) {
+                        panic!("hook 子进程注入");
+                    }
+                    fn on_answer_chunk(&self, _subtask_id: &str, _delta: &str) {
+                        panic!("hook 子进程注入");
+                    }
+                    fn on_subtask_done(&self, _subtask_id: &str, _success: bool) {
+                        panic!("hook 子进程注入");
+                    }
+                    fn cancelled(&self) -> bool {
+                        panic!("hook 子进程注入");
+                    }
+                }
+                let mut core = CrystalCore::new("e");
+                let llm = StubLlm { fail_on: vec![] };
+                let outcome = NtInnerLoop::new(config(), 3).drive_with_sink(
+                    "崩溃留痕测试目标",
+                    &mut core,
+                    &llm,
+                    &PanicHuman,
+                    Some(&PanicSink),
+                );
+                println!("STATUS={:?}", outcome.status);
+                return;
+            }
+            _ => {}
+        }
+
+        let exe = std::env::current_exe().expect("测试二进制路径");
+        let test_id = format!(
+            "{}::test_crash_hook_notes_panic_before_termination",
+            module_path!()
+        );
+        let run = |mode: &str| {
+            std::process::Command::new(&exe)
+                .arg("--exact")
+                .arg(&test_id)
+                .arg("--nocapture")
+                .env(ENV_MODE, mode)
+                .output()
+                .expect("子进程应可启动")
+        };
+
+        let direct = run("direct");
+        let direct_err = String::from_utf8_lossy(&direct.stderr);
+        assert!(
+            direct_err.contains("[nt-crash] hook 直测注入"),
+            "hook 本体应先于终止打标记行（stderr）：{direct_err}"
+        );
+
+        let drive = run("drive");
+        let drive_err = String::from_utf8_lossy(&drive.stderr);
+        let drive_out = String::from_utf8_lossy(&drive.stdout);
+        assert!(
+            drive_err.contains("[nt-crash] hook 子进程注入"),
+            "drive 序言应装机（缺此标记行=生产接线丢失）：{drive_err}"
+        );
+        assert!(
+            drive_out.contains("STATUS=Crashed"),
+            "drive 边界应抓停并报 Crashed：{drive_out}"
+        );
     }
 
     #[test]

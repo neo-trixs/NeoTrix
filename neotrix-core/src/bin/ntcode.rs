@@ -27,7 +27,7 @@ use neotrix::l1_action::nt_stdin_human::NtStdinHuman;
 use neotrix::l5_cognition::nt_crystal_core::{
     CrystalCore, NtInnerLoop, NtLlmAsk, NtLoopStatus, NtTaskLoopConfig,
 };
-use neotrix::l5_cognition::nt_crystal_core::nt_crystal_dialogue::NtRunUsage;
+use neotrix::l5_cognition::nt_crystal_core::nt_crystal_dialogue::{NtRunUsage, ParkedLoop};
 use neotrix::l5_cognition::nt_crystal_core::nt_crystal_renew::{
     MoltScan, NewbornGate, NewbornVerdict,
 };
@@ -60,6 +60,10 @@ struct Args {
     /// 透传给外部 CLI 插件的启动参数（F1）：按出现顺序累积、重复可给多次，
     /// 追加在 descriptor 的 `args` 之后。⛔ 只对 `--agent` 路径生效。
     agent_args: Vec<String>,
+    /// C-2：挂起（Stalled）快照落盘路径（路径注入，不碰家目录 env）。
+    park_file: Option<PathBuf>,
+    /// C-2：从快照续跑（drive_parked；载入失败 fail-fast）。
+    resume_park: Option<PathBuf>,
 }
 
 fn usage() -> &'static str {
@@ -88,6 +92,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     let mut line = false;
     let mut agent: Option<String> = None;
     let mut agent_args: Vec<String> = Vec::new();
+    let mut park_file: Option<PathBuf> = None;
+    let mut resume_park: Option<PathBuf> = None;
 
     let mut i = 1;
     while i < argv.len() {
@@ -98,6 +104,22 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             }
             "--line" => {
                 line = true;
+            }
+            "--park-file" => {
+                i += 1;
+                park_file = Some(PathBuf::from(
+                    argv.get(i)
+                        .ok_or_else(|| "--park-file 缺参数".to_string())?
+                        .clone(),
+                ));
+            }
+            "--resume-park" => {
+                i += 1;
+                resume_park = Some(PathBuf::from(
+                    argv.get(i)
+                        .ok_or_else(|| "--resume-park 缺参数".to_string())?
+                        .clone(),
+                ));
             }
             "--model" => {
                 i += 1;
@@ -199,6 +221,8 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
         max_reasoning_calls,
         agent,
         agent_args,
+        park_file,
+        resume_park,
     })
 }
 
@@ -503,6 +527,32 @@ fn main() {
                 )
             }
         }
+    } else if let Some(park_path) = args.resume_park.as_deref() {
+        // C-2：从 park 快照续跑（drive_parked）—— 载入失败即 fail-fast，不做“假装续上”的空轮。
+        if use_tui {
+            println!("park：续跑走行式（TUI×续跑合成未做，shortcut）。");
+        }
+        match ParkedLoop::load(park_path) {
+            Ok(parked) => {
+                println!(
+                    "park：从快照续跑 {park_path:?}（rounds_done={} breaker_streak={}）",
+                    parked.rounds_done, parked.breaker_streak
+                );
+                let human = NtStdinHuman::new();
+                NtInnerLoop::new(config, args.max_rounds).drive_parked(
+                    &args.goal,
+                    &mut core,
+                    ask.as_ref(),
+                    &human,
+                    None,
+                    parked,
+                )
+            }
+            Err(e) => {
+                eprintln!("park：快照读取失败 {park_path:?}：{e}");
+                std::process::exit(1);
+            }
+        }
     } else {
         let human = NtStdinHuman::new();
         NtInnerLoop::new(config, args.max_rounds).drive(&args.goal, &mut core, ask.as_ref(), &human)
@@ -512,6 +562,13 @@ fn main() {
     match NtInnerLoop::persist(&core) {
         Ok(()) => println!("晶体记忆已落盘。"),
         Err(e) => eprintln!("晶体记忆落盘失败：{e}"),
+    }
+    // C-2：挂起快照落盘（显式路径注入；失败如实打印，不改退出码）。
+    if let (Some(path), Some(parked)) = (&args.park_file, &outcome.parked) {
+        match parked.persist(path) {
+            Ok(()) => println!("park：挂起快照已落盘 {path:?}（--resume-park <path> 续跑）"),
+            Err(e) => eprintln!("park：快照落盘失败 {path:?}：{e}"),
+        }
     }
 
     // 晶体更新 advisory（dry-run 只报不删，不改退出码）：
@@ -814,5 +871,15 @@ mod tests {
         assert!(line.contains("duration_ms=678ms"), "{line}");
         assert!(line.contains("approvals=1"), "{line}");
         assert!(line.contains("rejections=1"), "{line}");
+    }
+
+    /// C-2：park 旗解析。
+    #[test]
+    fn park_flags_parse() {
+        let a = parse_ok(&["做点事", "--park-file", "/tmp/park.json", "--resume-park", "/tmp/resume.json"]);
+        assert_eq!(a.park_file, Some(PathBuf::from("/tmp/park.json")));
+        assert_eq!(a.resume_park, Some(PathBuf::from("/tmp/resume.json")));
+        let b = parse_ok(&["做点事", "--line"]);
+        assert!(b.park_file.is_none() && b.resume_park.is_none());
     }
 }

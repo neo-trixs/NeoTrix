@@ -108,6 +108,12 @@ enum Commands {
         /// 续指定会话（G1）：id 全写或唯一前缀。语义同上。
         #[arg(long, conflicts_with = "cont")]
         resume: Option<String>,
+        /// C-2：挂起（Stalled）快照落盘路径，透传 ntcode（裸参后端）。
+        #[arg(long = "park-file")]
+        park_file: Option<String>,
+        /// C-2：从 park 快照续跑，透传 ntcode（裸参后端，须存在）。
+        #[arg(long = "resume-park")]
+        resume_park: Option<String>,
         /// 输出格式（G2）：`text` 原样透传；`json` 收拢为信封。
         /// `json` 与 TUI 互斥（TUI 要 tty，收拢要管道）。
         #[arg(long, default_value = "text")]
@@ -359,6 +365,28 @@ fn main() -> ExitCode {
     }
 }
 
+/// C-2：续跑快照存在性校验（fail-fast；假续跑比不续跑更坏）。纯路径检查，易单测。
+fn validate_resume_park(resume_park: Option<&str>) -> Result<()> {
+    if let Some(p) = resume_park {
+        if !std::path::Path::new(p).exists() {
+            return Err(anyhow!("--resume-park 快照不存在：{p}"));
+        }
+    }
+    Ok(())
+}
+
+/// C-2：park 旗仅 ntcode（裸参）后端支持——`neotrix run` 无对应旗，fail-closed，不静默丢。
+fn validate_park_backend(shape: BackendShape, park_file: Option<&str>, resume_park: Option<&str>) -> Result<()> {
+    if park_file.is_some() || resume_park.is_some() {
+        match shape {
+            BackendShape::Bare => Ok(()),
+            BackendShape::NeotrixRun => Err(anyhow!("--park-file/--resume-park 仅 ntcode 后端支持")),
+        }
+    } else {
+        Ok(())
+    }
+}
+
 fn run(cli: Cli) -> Result<ExitCode> {
     // 用法错误 → 2。`AgentKind::parse` 失败在这一层翻成 clap 风格错误。
     let cmd = cli.command.ok_or_else(|| anyhow!("缺少子命令"))?;
@@ -373,7 +401,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             resume,
             output_format,
             bare,
-        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), &output_format, bare, &load_rules_config(), load_effective_preset().0),
+            park_file,
+            resume_park,
+        } => cmd_run(&goal, line, tui, max_rounds, &backend, cont, resume.as_deref(), park_file.as_deref(), resume_park.as_deref(), &output_format, bare, &load_rules_config(), load_effective_preset().0),
         Commands::MigrateList { agent, from } => {
             let kind = parse_agent(&agent)?;
             cmd_migrate_list(kind, from.as_deref())
@@ -527,6 +557,8 @@ fn run_argv(
     line: bool,
     tui: bool,
     max_rounds: usize,
+    park_file: Option<&str>,
+    resume_park: Option<&str>,
 ) -> (Vec<String>, Vec<String>) {
     match shape {
         BackendShape::Bare => {
@@ -539,6 +571,14 @@ fn run_argv(
             }
             argv.push("--max-rounds".to_owned());
             argv.push(max_rounds.to_string());
+            if let Some(p) = park_file {
+                argv.push("--park-file".to_owned());
+                argv.push(p.to_owned());
+            }
+            if let Some(p) = resume_park {
+                argv.push("--resume-park".to_owned());
+                argv.push(p.to_owned());
+            }
             (argv, Vec::new())
         }
         BackendShape::NeotrixRun => {
@@ -592,6 +632,8 @@ fn cmd_run(
     backend: &str,
     cont: bool,
     resume: Option<&str>,
+    park_file: Option<&str>,
+    resume_park: Option<&str>,
     output_format: &str,
     bare: bool,
     rules_cfg: &NeocodeConfigFile,
@@ -669,6 +711,14 @@ fn cmd_run(
     // U1：后端解析（auto→在位者；显式值原样直调+存在性检查）。
     // 解析在播报之前 —— 失败的是“找不到后端”，播报“发往某后端”再失败等于撒谎。
     let (backend_bin, shape) = resolve_run_backend(backend)?;
+    // C-2：park 旗仅 ntcode（裸参）后端支持；`neotrix run` 无对应旗 ⇒ fail-closed，不静默丢。
+    if (park_file.is_some() || resume_park.is_some()) && !matches!(shape, BackendShape::Bare) {
+        return Err(anyhow!("--park-file/--resume-park 仅 ntcode 后端支持"));
+    }
+    // C-2：续跑快照须先存在（假续跑比不续跑更坏）。
+    if let Err(e) = validate_resume_park(resume_park) {
+        return Err(e);
+    }
     // 现状播报（ctx 条此时还没有真实占用 ⇒ 0/0 = 无信息，读数为 0%）
     println!(
         "neocode run → {backend_bin}：goal={goal:?} tui={use_tui} max_rounds={max_rounds}"
@@ -699,7 +749,7 @@ fn cmd_run(
     if continued.is_some() && use_tui {
         println!("  note         TUI 模式只注入上下文，不回写结果");
     }
-    let (argv, notes) = run_argv(shape, prompt, line, tui, max_rounds);
+    let (argv, notes) = run_argv(shape, prompt, line, tui, max_rounds, park_file, resume_park);
     for note in &notes {
         println!("  note         {note}");
     }
@@ -2517,15 +2567,15 @@ mod tests {
     #[test]
     fn run_argv_shapes() {
         // Bare：裸参原样（ntcode 接口）。
-        let (argv, notes) = run_argv(BackendShape::Bare, "g", true, false, 3);
+        let (argv, notes) = run_argv(BackendShape::Bare, "g", true, false, 3, None, None);
         assert_eq!(argv, vec!["g", "--line", "--max-rounds", "3"]);
         assert!(notes.is_empty());
         // NeotrixRun：run 子命令 + --headless + --max-rounds 透传（neotrix run 子命令同名旗）。
-        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", true, false, 3);
+        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", true, false, 3, None, None);
         assert_eq!(argv, vec!["run", "g", "--headless", "--max-rounds", "3"]);
         assert!(notes.is_empty());
         // tui 不加旗（neotrix run 缺省即交互），但 max-rounds 仍透传。
-        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3);
+        let (argv, notes) = run_argv(BackendShape::NeotrixRun, "g", false, true, 3, None, None);
         assert_eq!(argv, vec!["run", "g", "--max-rounds", "3"]);
         assert!(notes.is_empty());
     }
@@ -3486,4 +3536,50 @@ mod tests {
         let plan2 = plan_batch(&[ref1, ref2], &existing);
         assert_eq!(plan2.import_count(), 0);
         assert_eq!(plan2.skipped, 2);
+    }
+
+    /// C-2：park 旗透传到 ntcode argv（Bare 形态）。
+    #[test]
+    fn run_argv_passes_park_flags() {
+        let (argv, _) = run_argv(
+            BackendShape::Bare,
+            "g",
+            false,
+            false,
+            3,
+            Some("/tmp/park.json"),
+            Some("/tmp/resume.json"),
+        );
+        assert_eq!(
+            argv,
+            vec![
+                "g",
+                "--max-rounds",
+                "3",
+                "--park-file",
+                "/tmp/park.json",
+                "--resume-park",
+                "/tmp/resume.json",
+            ]
+        );
+    }
+
+    /// C-2：续跑快照存在性校验。
+    #[test]
+    fn validate_resume_park_exists_ok_and_missing_err() {
+        let tmp = std::env::temp_dir().join(format!("nt_park_valid_{}.json", std::process::id()));
+        std::fs::write(&tmp, "{}").expect("seed fixture");
+        assert!(validate_resume_park(Some(tmp.to_str().unwrap())).is_ok());
+        assert!(validate_resume_park(Some("/no/such/park-file.json")).is_err());
+        assert!(validate_resume_park(None).is_ok());
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    /// C-2：park 旗仅 ntcode 后端支持。
+    #[test]
+    fn validate_park_backend_bare_only() {
+        assert!(validate_park_backend(BackendShape::Bare, Some("/tmp/p.json"), None).is_ok());
+        assert!(validate_park_backend(BackendShape::Bare, None, Some("/tmp/r.json")).is_ok());
+        assert!(validate_park_backend(BackendShape::NeotrixRun, Some("/tmp/p.json"), None).is_err());
+        assert!(validate_park_backend(BackendShape::NeotrixRun, None, None).is_ok());
     }
