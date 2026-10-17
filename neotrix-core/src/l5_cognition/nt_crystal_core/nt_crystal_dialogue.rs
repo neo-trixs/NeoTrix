@@ -248,7 +248,8 @@ pub enum NtLoopStatus {
 ///
 /// 语义：`prompts`＝human.prompt 调用次；`demands_shown`＝呈递内需项次
 /// （预算截断后口径）；`replies`/`approvals`/`rejections`＝人回计数。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct NtRunUsage {
     /// 已跑轮数（含本轮）。
     pub rounds: usize,
@@ -297,6 +298,9 @@ pub struct NtInnerLoopOutcome {
     pub rounds: usize,
     /// 用量账本（随终态一起交付，调用方可直接落账）。
     pub usage: NtRunUsage,
+    /// C-2 挂起快照：`Stalled`（人沉默挂起）时给全量续跑四元组，调用方可显式落盘；
+    /// 其余终态 `None`（崩溃/熔断/超轮不产 park —— 语义见 `ParkedLoop` 文档）。
+    pub parked: Option<ParkedLoop>,
 }
 
 impl NtInnerLoopOutcome {
@@ -344,7 +348,10 @@ pub fn nt_promise_met(fused_text: &str, promise: &str) -> bool {
 ///
 /// 四元组即 `run_rounds` 的全部跨轮状态 —— 轮内 `report` 每轮重建，
 /// 不进快照（重跑首轮即新现场；"park 不冻结世界，只冻结立场"）。
-#[derive(Debug, Clone)]
+///
+/// C-2 serde：`#[serde(default)]` ⇒ 缺键老文件仍读（新增字段向后兼容）。
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ParkedLoop {
     /// 已批准的需求单 id（续跑不再上窗）。
     pub resolved: HashSet<String>,
@@ -382,6 +389,21 @@ impl ParkedLoop {
             usage,
             carry,
         }
+    }
+
+    /// 落盘（C-2：显式触发；调用方管路径与父目录 —— 路径注入，不碰家目录 env，
+    /// 避免多进程对一个共享路径的竞态）。
+    pub fn persist(&self, path: &std::path::Path) -> std::io::Result<()> {
+        let json = serde_json::to_string_pretty(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(path, json)
+    }
+
+    /// 读回（C-2：缺键走 `serde(default)`；坏 JSON ⇒ Err，不猜）。
+    pub fn load(path: &std::path::Path) -> std::io::Result<Self> {
+        let raw = std::fs::read_to_string(path)?;
+        serde_json::from_str(&raw)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
 }
 
@@ -557,6 +579,7 @@ impl NtInnerLoop {
             transcript: vec![format!("[system] drive 内 panic（Crashed）：{msg}")],
             rounds: 0,
             usage: NtRunUsage::default(),
+            parked: None,
         }
     }
 
@@ -626,6 +649,7 @@ impl NtInnerLoop {
                     transcript,
                     rounds: round,
                     usage: usage.clone(),
+                    parked: None,
                 };
             }
             // 完成承诺（ralph-loop `--completion-promise`）：融合结论含承诺串即提前收敛，
@@ -648,6 +672,7 @@ impl NtInnerLoop {
                     transcript,
                     rounds: round,
                     usage: usage.clone(),
+                    parked: None,
                 };
             }
 
@@ -678,12 +703,23 @@ impl NtInnerLoop {
                 total_duration_ms += round_start.elapsed().as_millis() as u64;
                 usage.duration_ms = total_duration_ms;
                 Self::record_outcome(core, goal, &report, self.autopilot, NtLoopStatus::Stalled, &transcript, &usage, self.max_rounds);
+                // C-2：挂起即产快照（全量跨轮状态），调用方（bin）可显式落盘。
+                // 原 transcript/usage 进快照，outcome 持副本（两者都是终态交付物）。
                 return NtInnerLoopOutcome {
                     status: NtLoopStatus::Stalled,
                     report,
-                    transcript,
+                    transcript: transcript.clone(),
                     rounds: round,
                     usage: usage.clone(),
+                    parked: Some(ParkedLoop::park(
+                        resolved,
+                        extra,
+                        transcript,
+                        round,
+                        breaker.streak(),
+                        usage,
+                        carry,
+                    )),
                 };
             }
 
@@ -746,6 +782,7 @@ impl NtInnerLoop {
                     transcript,
                     rounds: round,
                     usage: usage.clone(),
+                    parked: None,
                 };
             }
             // 单轮用量实喂（正常循环末尾：tokens_in/out 粗估，duration_ms wall-clock）。
@@ -779,6 +816,7 @@ impl NtInnerLoop {
             transcript,
             rounds: self.max_rounds,
             usage,
+            parked: None,
         }
     }
 
@@ -1667,6 +1705,59 @@ mod tests {
         assert_eq!(outcome.usage.prompts, 1);
     }
 
+    /// C-2：ParkedLoop serde 逐字一致 roundtrip + 缺键老文件仍读（serde(default)）。
+    /// 探针1：把 `ParkedLoop` 任一字段从序列化里去掉（如给字段打 serde(skip)）⇒ 本测试红；
+    /// 探针2：删 struct 上的 `#[serde(default)]` ⇒ 缺键用例红。
+    #[test]
+    fn test_parked_loop_serde_roundtrip() {
+        let p = ParkedLoop::park(
+            ["d1".to_string()].into_iter().collect(),
+            vec![NtScoredAnswer {
+                subtask_id: "st1".into(),
+                text: "答案".into(),
+                confidence: 0.9,
+                verdict: NoulAnswer::new(0.9),
+                model: "m".into(),
+            }],
+            vec!["[round1-system] 实录".into()],
+            2,
+            1,
+            NtRunUsage {
+                rounds: 2,
+                prompts: 5,
+                demands_shown: 3,
+                replies: 2,
+                approvals: 1,
+                rejections: 1,
+                tokens_in: 123,
+                tokens_out: 45,
+                duration_ms: 678,
+            },
+            vec![NtDemand {
+                id: "d2".into(),
+                kind: NtDemandKind::ReviewFusion,
+                text: "待呈递".into(),
+            }],
+        );
+        let j1 = serde_json::to_string(&p).expect("序列化");
+        let back: ParkedLoop = serde_json::from_str(&j1).expect("反序列化");
+        let j2 = serde_json::to_string(&back).expect("再序列化");
+        assert_eq!(j1, j2, "roundtrip 应逐字一致");
+        assert_eq!(back.rounds_done, 2);
+        assert_eq!(back.breaker_streak, 1);
+        assert_eq!(back.usage.tokens_in, 123);
+        assert_eq!(back.carry.len(), 1);
+        assert_eq!(back.transcript.len(), 1);
+        assert_eq!(back.extra.len(), 1);
+        assert!(back.resolved.contains("d1"));
+        // 缺键老文件（如 v0 只写了 rounds_done）仍读 —— 其余字段走默认。
+        let partial: ParkedLoop = serde_json::from_str(r#"{"rounds_done": 3}"#)
+            .expect("缺键老文件应可读（serde(default)）");
+        assert_eq!(partial.rounds_done, 3);
+        assert!(partial.resolved.is_empty() && partial.extra.is_empty());
+        assert!(partial.transcript.is_empty() && partial.carry.is_empty());
+    }
+
     #[test]
     fn test_drive_parked_resumes_with_snapshot() {
         // ★ L2 接线证明：park 快照（transcript＋轮号＋resolved）被续跑沿用；
@@ -2233,6 +2324,7 @@ mod tests {
             transcript: Vec::new(),
             rounds: 1,
             usage: NtRunUsage::default(),
+            parked: None,
         };
         assert_eq!(ok.verified_reply(), fused);
         let rep2 = distill_report();
@@ -2243,6 +2335,7 @@ mod tests {
             transcript: Vec::new(),
             rounds: 2,
             usage: NtRunUsage::default(),
+            parked: None,
         };
         let s = stalled.verified_reply();
         assert!(s.contains("未完成") && s.contains("请勿当作完成答复"));

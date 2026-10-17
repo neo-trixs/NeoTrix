@@ -298,7 +298,7 @@ pub enum NtTaskFusionError {
 }
 
 /// 带评分的单条答案（J2：verdict 为 JEV Noul）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct NtScoredAnswer {
     pub subtask_id: String,
     pub text: String,
