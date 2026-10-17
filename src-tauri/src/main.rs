@@ -82,11 +82,13 @@ fn main() {
             Err(e) => eprintln!("neobot-desktop: cdp backend not registered: {e}"),
         }
     }
+
+    let screen_recorder = ScreenRecorder::new_blocking()
+        .map_err(|e| e.to_string())
+        .expect("screen recorder init failed");
+
     tauri::Builder::default()
-        .manage(
-            ScreenRecorder::new_blocking().map_err(|e| e.to_string())?,
-        )
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(screen_recorder)
         .invoke_handler(tauri::generate_handler![
             get_surfaces,
             ping,
@@ -124,6 +126,7 @@ fn main() {
             screen_record_list,
             screen_record_delete,
             screen_record_status,
+            screen_record_is_recording,
         ])
         .run(tauri::generate_context!())
         .expect("spike shell failed to run");
