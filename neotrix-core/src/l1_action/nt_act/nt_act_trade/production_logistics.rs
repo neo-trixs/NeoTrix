@@ -469,17 +469,51 @@ impl ProductionEngine {
         }
     }
 
+    /// FT09：质量检验——基于 AQL 抽样方案（ISO 2859-1）计算样本量与允收/拒收数，
+    /// 并按实测缺陷数判定 Pass/Fail。
+    ///
+    /// `aql_level` 检验水平（S1-S4, GI, GII, GIII）；`aql` 可接受质量限（0.65/1.0/1.5/2.5/4.0/6.5）；
+    /// `defects_found` 实测缺陷数。`lot_qty` 从生产订单 BOM 总量推导。
     pub fn perform_inspection(
         order: &ProductionOrder,
         aql_level: &str,
+        aql: f64,
+        defects_found: u32,
     ) -> InspectionReport {
+        let level = AqlLevel::parse(aql_level).unwrap_or(AqlLevel::GII);
+        let lot_qty: u64 = order
+            .bom
+            .iter()
+            .map(|b| b.required_qty as u64)
+            .sum();
+        let plan = aql_plan(lot_qty, level, aql).unwrap_or_else(|_| AqlPlan {
+            code_letter: 'A',
+            sample_size: 2,
+            accept: 0,
+            reject: 1,
+            aql,
+            level: level.as_str().to_string(),
+        });
+        let result = if aql_decide(&plan, defects_found) == "ACCEPT" {
+            InspectionResult::Pass
+        } else {
+            InspectionResult::Fail
+        };
         InspectionReport {
             inspection_id: format!("INSP-{}", uuid::Uuid::new_v4().simple()),
             production_order_id: order.production_order_id.clone(),
-            aql_level: aql_level.into(),
-            sample_size: 80,
-            result: InspectionResult::Pass,
-            defects: Vec::new(),
+            aql_level: format!("{} x{}", level.as_str(), aql),
+            sample_size: plan.sample_size,
+            result,
+            defects: (0..defects_found.min(plan.sample_size))
+                .map(|i| Defect {
+                    code: format!("D{:03}", i + 1),
+                    description: format!("缺陷 {:03}", i + 1),
+                    severity: DefectSeverity::Minor,
+                    location: "抽样点".into(),
+                    qty: 1,
+                })
+                .collect(),
             measurements: Vec::new(),
             photos: Vec::new(),
             inspector: "QC Team".into(),
@@ -1304,7 +1338,14 @@ mod tests {
         let spec = ProductSpec {
             spec_id: "test".into(),
             product_type: super::super::full_cycle::ProductType::Machinery,
-            bom: vec![],
+            bom: vec![BomItem {
+                item_id: "widget-1".into(),
+                name: "Widget".into(),
+                qty: 100.0,
+                unit: "PCS".into(),
+                supplier: None,
+                lead_time_days: 7,
+            }],
             routing: vec![],
             packaging: PackagingSpec {
                 package_type: "carton".into(),
@@ -1319,9 +1360,17 @@ mod tests {
         };
 
         let order = ProductionEngine::create_production_order("CONTRACT-1", &spec);
-        let inspection = ProductionEngine::perform_inspection(&order, "AQL 2.5");
-        assert_eq!(inspection.aql_level, "AQL 2.5");
+        // GII × qty=100 → 表 A 行 (91-150, GII 列) → code letter 'F', sample_size 20；
+        // Table II-A F×2.5 → Ac1 Re2；0 缺陷 → Pass；9 缺陷 > Ac1 → Fail
+        let inspection =
+            ProductionEngine::perform_inspection(&order, "GII", 2.5, 0);
+        assert_eq!(inspection.aql_level, "GII x2.5");
+        assert_eq!(inspection.sample_size, 20);
         assert!(matches!(inspection.result, InspectionResult::Pass));
+        // 2 缺陷 > Ac1 → Fail
+        let inspection_fail = ProductionEngine::perform_inspection(&order, "GII", 2.5, 2);
+        assert!(matches!(inspection_fail.result, InspectionResult::Fail));
+        assert_eq!(inspection_fail.defects.len(), 2);
     }
 
     #[test]

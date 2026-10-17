@@ -170,6 +170,12 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             summary: "结算试算（纯算不落库，汇率调用方给）",
         },
         TradeRoute {
+            method: "POST",
+            path: "/v1/trade/full_cycle/execute",
+            category: "trade/full-cycle",
+            summary: "外贸全链路执行（17 阶段，返回 lessons_learned / knowledge_updates）",
+        },
+        TradeRoute {
             method: "GET",
             path: "/v1/trade/dashboard",
             category: "trade/full-cycle",
@@ -210,7 +216,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 23, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 24, "增删路由须同 SIM 更新计数");
     }
 
     #[test]

@@ -26,8 +26,8 @@ use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::{
 };
 use crate::l1_action::nt_act::nt_act_trade::nt_trade_store::{CustomerListFilter, TradeStore};
 use crate::l1_action::nt_act::nt_act_trade::full_cycle::{
-    CompanyPolicy, Contract, ContractItem, IntentLevel, MarketEnvironment, PackagingSpec,
-    ProductSpec, RiskControl,
+    CompanyPolicy, Contract, ContractItem, execute_trade_full_cycle, IntentLevel,
+    MarketEnvironment, PackagingSpec, ProductSpec, RiskControl, TradeContext, TradeResult,
 };
 use crate::l1_action::nt_act::nt_act_trade::finance_compliance::FinanceEngine;
 use crate::l1_action::nt_act::nt_act_trade::finance_compliance::{PaymentStatus, PaymentType};
@@ -2950,6 +2950,39 @@ pub async fn trade_settlement_preview(
         "bank_fees_unmodeled": fees,
         "net_usd": net,
         "settled_cny": settled,
+    }))
+    .into_response()
+}
+
+// ─── Trade full cycle execution (SIM-73 FT17) ────────────────────
+// 执行外贸全链路 17 阶段（FT01–FT17），返回包含 lessons_learned 和 knowledge_updates
+// 的完整 TradeResult。FT11/12/13 保持诚实缺席（无卖方起运港数据源）。
+pub async fn trade_execute_full_cycle(
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let context: TradeContext = match serde_json::from_value(body) {
+        Ok(c) => c,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("TradeContext 解析失败: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let result = execute_trade_full_cycle(context);
+    Json(serde_json::json!({
+        "quotes": result.quotes,
+        "negotiation_records": result.negotiation_records,
+        "contracts": result.contracts,
+        "production_schedule": result.production_schedule,
+        "inspection_reports": result.inspection_reports,
+        "logistics_docs": result.logistics_docs,
+        "finance_docs": result.finance_docs,
+        "risk_alerts": result.risk_alerts,
+        "recommendations": result.recommendations,
+        "lessons_learned": result.lessons_learned,
+        "knowledge_updates": result.knowledge_updates,
     }))
     .into_response()
 }

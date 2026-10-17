@@ -451,11 +451,41 @@ impl TradeDashboardEngine {
         }
     }
 
+    /// 产品分析（SIM-73）：从商机真实数据聚合——按客户（product 代理）汇总，
+    /// 无商机即全零（诚实空态）。
     fn calculate_product_analytics(&self) -> ProductAnalytics {
+        // 按客户聚合：每个客户视为一个“产品线”
+        let mut product_map: std::collections::HashMap<String, (u64, f64)> =
+            std::collections::HashMap::new();
+        for order in &self.orders {
+            if order.stage == "Won" {
+                let entry = product_map.entry(order.customer_id.clone()).or_insert((0, 0.0));
+                entry.0 += 1;
+                entry.1 += order.amount_usd;
+            }
+        }
+        let mut rankings: Vec<ProductRanking> = product_map
+            .into_iter()
+            .enumerate()
+            .map(|(rank, (customer_id, (total_sold, revenue_usd)))| ProductRanking {
+                product_id: customer_id.clone(),
+                product_name: format!("客户 {}", customer_id),
+                total_sold,
+                revenue_usd,
+                avg_margin: 0.0, // 成本数据未建模，保持 0（诚实空态）
+                rank: (rank + 1) as u32,
+            })
+            .collect();
+        rankings.sort_by(|a, b| b.revenue_usd.partial_cmp(&a.revenue_usd).unwrap_or(std::cmp::Ordering::Equal));
+        for (i, r) in rankings.iter_mut().enumerate() {
+            r.rank = (i + 1) as u32;
+        }
+        let total_products = rankings.len() as u32;
+        let active_products = rankings.iter().filter(|r| r.total_sold > 0).count() as u32;
         ProductAnalytics {
-            total_products: 0,
-            active_products: 0,
-            top_products: Vec::new(),
+            total_products,
+            active_products,
+            top_products: rankings,
             avg_margin: 0.0,
         }
     }

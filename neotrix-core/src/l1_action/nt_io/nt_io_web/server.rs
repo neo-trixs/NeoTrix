@@ -15,7 +15,7 @@ const FRONTEND_HTML: &str = include_str!("frontend.html");
 
 /// OpenAPI 3.0 规范 — 单一事实源在 docs/7-REFERENCE/openapi.yaml (R-P83),
 /// 构建期嵌入, 服务端 /openapi.yaml 直接提供 (不再只有静态文档)。
-/// SIM-72：贸易面 23 条路径如实登记（方法+一句话；`openapi_lists_all_trade_routes`
+/// SIM-73：贸易面 24 条路径如实登记（方法+一句话；`openapi_lists_all_trade_routes`
 /// 钉住漂移——加路由不加文档即红）。
 const OPENAPI_YAML: &str = r#"openapi: "3.0.3"
 info:
@@ -88,6 +88,9 @@ paths:
   /v1/trade/contracts/{id}/settlement/preview:
     post:
       summary: 结算试算（纯算不落库，汇率调用方给）
+  /v1/trade/full_cycle/execute:
+    post:
+      summary: 外贸全链路执行（17 阶段，返回 lessons_learned / knowledge_updates）
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -315,6 +318,11 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/v1/trade/contracts/{id}/settlement/preview",
             post(api::trade_settlement_preview),
+        )
+        // SIM-73 FT17：外贸全链路执行（17 阶段，返回 lessons_learned / knowledge_updates）
+        .route(
+            "/v1/trade/full_cycle/execute",
+            post(api::trade_execute_full_cycle),
         )
         // Frontend + fallback
         .route("/", get(handle_frontend))
@@ -573,6 +581,7 @@ mod tests {
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",
             "/v1/trade/contracts/{id}/settlement/preview",
+            "/v1/trade/full_cycle/execute",
         ] {
             assert!(
                 OPENAPI_YAML.contains(path),

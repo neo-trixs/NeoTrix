@@ -124,6 +124,9 @@ pub struct NtCrystalSubtask {
     pub local_draft: Option<String>,
     /// 草案置信度 0.0..=1.0，由 provenance 命中记忆的质量分数导出。
     pub local_confidence: f64,
+    /// 子任务领域标签（来自命中的 Solution/Theory/Episode 的 domain），
+    /// 供 `NtLlmAsk::ask_with_domain` 按 domain 选模型。空字符串 = 未知，走默认模型。
+    pub domain: String,
 }
 
 /// LLM 单次问答回复。
@@ -140,6 +143,16 @@ pub struct NtLlmReply {
 pub trait NtLlmAsk: Send + Sync {
     fn ask(&self, prompt: &str) -> Result<NtLlmReply, NtTaskFusionError>;
 
+    /// 带 domain 的问答：实现类可根据 domain 选不同模型（"晶核主导，模型按需调用"）。
+    /// 默认回退到 `ask`，忽略 domain —— 现有实现无需改动即可继续工作。
+    fn ask_with_domain(
+        &self,
+        prompt: &str,
+        _domain: &str,
+    ) -> Result<NtLlmReply, NtTaskFusionError> {
+        self.ask(prompt)
+    }
+
     /// 流式问答：逐块回调，返回 false 即取消。
     /// 默认实现 = 非流式 ask + 全文一次回调（行为与 ask 一致）。
     fn ask_stream(
@@ -150,6 +163,16 @@ pub trait NtLlmAsk: Send + Sync {
         let reply = self.ask(prompt)?;
         let _ = on_chunk(&reply.text);
         Ok(reply)
+    }
+
+    /// 带 domain 的流式问答：默认回退到 `ask_stream`，忽略 domain。
+    fn ask_stream_with_domain(
+        &self,
+        prompt: &str,
+        _domain: &str,
+        on_chunk: &dyn Fn(&str) -> bool,
+    ) -> Result<NtLlmReply, NtTaskFusionError> {
+        self.ask_stream(prompt, on_chunk)
     }
 }
 
@@ -396,6 +419,8 @@ struct Candidate {
     local_draft: Option<String>,
     /// 草案置信度 0.0..=1.0。
     draft_confidence: f64,
+    /// 领域标签（来源解的所属域）。
+    domain: String,
 }
 
 impl NtCrystalTaskLoop {
@@ -465,6 +490,7 @@ impl NtCrystalTaskLoop {
                     local_answer: Some(sol.approach.clone()),
                     local_draft: Some(sol.approach.clone()),
                     draft_confidence: score.clamp(0.0, 1.0),
+                    domain: sol.domain.clone(),
                 });
             }
         }
@@ -487,6 +513,7 @@ impl NtCrystalTaskLoop {
                     local_answer: None,
                     local_draft: Some(theory.core_claim.clone()),
                     draft_confidence: (j * theory.confidence.clamp(0.0, 1.0)).clamp(0.0, 1.0),
+                    domain: String::new(),
                 });
             }
         }
@@ -512,6 +539,7 @@ impl NtCrystalTaskLoop {
                     local_answer: None,
                     local_draft: Some(format!("{} → {}", ep.action, ep.result)),
                     draft_confidence: ep.quality.clamp(0.0, 1.0),
+                    domain: ep.domain.clone(),
                 });
             }
         }
@@ -540,6 +568,7 @@ impl NtCrystalTaskLoop {
                     local_answer: None,
                     local_draft: Some(format!("{} {}", hit.tool, hit.file)),
                     draft_confidence: (0.15 + 0.45 * hit.norm.clamp(0.0, 1.0)).clamp(0.0, 1.0),
+                    domain: String::new(),
                 });
             }
         }
@@ -558,6 +587,7 @@ impl NtCrystalTaskLoop {
                         local_answer: None,
                         local_draft: None,
                         draft_confidence: 0.0,
+                        domain: String::new(),
                     });
                 }
             } else {
@@ -570,6 +600,7 @@ impl NtCrystalTaskLoop {
                     local_answer: None,
                     local_draft: None,
                     draft_confidence: 0.0,
+                    domain: String::new(),
                 });
             }
         }
@@ -599,6 +630,7 @@ impl NtCrystalTaskLoop {
                     local_answer: c.local_answer,
                     local_draft: c.local_draft,
                     local_confidence: c.draft_confidence,
+                    domain: c.domain.clone(),
                 }
             })
             .collect()
@@ -680,7 +712,8 @@ impl NtCrystalTaskLoop {
                     if let Some(s) = sink {
                         s.on_subtask_start(&st.id, &st.title);
                     }
-                    let stream_result = llm.ask_stream(&st.question, &|chunk| {
+                    let stream_result =
+                        llm.ask_stream_with_domain(&st.question, &st.domain, &|chunk| {
                         if let Some(s) = sink {
                             s.on_answer_chunk(&st.id, chunk);
                             !s.cancelled()
@@ -994,7 +1027,7 @@ impl NtCrystalTaskLoop {
                             )
                         };
 
-                        llm.ask_stream(&enhanced_question, &|chunk| {
+                        llm.ask_stream_with_domain(&enhanced_question, &st.domain, &|chunk| {
                             if let Some(s) = sink_ref {
                                 s.on_answer_chunk(&st.id, chunk);
                                 !s.cancelled()
@@ -1456,6 +1489,7 @@ mod tests {
                     local_answer: None,
                     local_draft: None,
                     draft_confidence: 0.0,
+                    domain: String::new(),
                 };
                 let (route, decision) = route_choice(&c, 0.6);
                 assert_eq!(route, NtSubtaskRoute::Reasoning);
@@ -1470,6 +1504,7 @@ mod tests {
                     local_answer: c.local_answer,
                     local_draft: c.local_draft,
                     local_confidence: c.draft_confidence,
+                    domain: c.domain.clone(),
                 }
             })
             .collect()
@@ -1603,6 +1638,7 @@ mod tests {
             local_answer: None,
             local_draft: Some("调用支付网关SDK并做幂等下单".to_string()),
             local_confidence: 0.8,
+            domain: String::new(),
         }];
         let eng = engine(); // 阈值默认 0.6，0.8 >= 0.6 → 直给
         let llm = StubAsk::new();
@@ -1631,6 +1667,7 @@ mod tests {
             local_answer: None,
             local_draft: Some("调用支付网关SDK并做幂等下单".to_string()),
             local_confidence: 0.8,
+            domain: String::new(),
         }];
         let eng = NtCrystalTaskLoop::new(NtTaskLoopConfig {
             local_draft_threshold: 1.0,
@@ -1677,6 +1714,7 @@ mod tests {
             local_answer: None,
             local_draft: None,
             local_confidence: 0.0,
+            domain: String::new(),
         }];
         let mut llm = StubAsk::new();
         llm.fail_on.push("会炸".to_string());
@@ -1925,6 +1963,7 @@ mod tests {
             local_answer: None,
             local_draft: None,
             local_confidence: 0.0,
+            domain: String::new(),
         }
     }
 
@@ -1945,6 +1984,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -1957,6 +1997,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
         ];
         let llm = ScriptParallelAsk::new(vec![
@@ -1993,6 +2034,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -2005,6 +2047,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
         ];
         let llm = ScriptParallelAsk::new(vec![
@@ -2037,6 +2080,7 @@ mod tests {
                 local_answer: Some("经验方案：按步骤执行".into()),
                 local_draft: Some("经验方案：按步骤执行".into()),
                 local_confidence: 0.9,
+                domain: String::new(),
             },
             NtCrystalSubtask {
                 id: "reason-1".into(),
@@ -2049,6 +2093,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
         ];
         let llm = ScriptParallelAsk::new(vec!["最佳方案是方案甲".into()]);
@@ -2112,6 +2157,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
             NtCrystalSubtask {
                 id: "st-2".into(),
@@ -2124,6 +2170,7 @@ mod tests {
                 local_answer: None,
                 local_draft: None,
                 local_confidence: 0.0,
+                domain: String::new(),
             },
         ];
         let shared = SharedMind::new();
