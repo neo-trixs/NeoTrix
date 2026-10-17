@@ -1,0 +1,132 @@
+# neocode 第一梯队对标与后续任务（2026-10-17）
+
+> 方法：生产消费矩阵（无截断枚举，复跑命令见 §6）＋ 对 `NEOCODE-MATURITY-AUDIT-2026-10-16.md` 逐维重评 ＋ 对标（第一梯队共性口径 ＋ 审计已吸收项目矩阵）。
+> 本文是**补充性文档**：不改审计原文；逐维重评以本表为准、可复算。数字均为快照。
+
+## 0. 一分钟结论
+
+- **门控/审批/计量层 = 第一梯队级**（部分领先：跨进程 TTL 审批宿主、hooks `if` 执行面、managed-only 强制）。
+- **断层在「纯部 → 生产」一段**：rules 41 模块中 **16 个零消费者、7 个部分消费**——主导缺陷模式从「判对了、显示了、没执行」升级为 **「纯部齐全、生产未接」**。
+- 七维重评：D1 **4.5**／D2 **3.5**／D3 **3**／D4 **3**／D5 **4**／D6 **3.5**／D7 **3.5**；逐维算术平均 **3.29 → 3.57**（口径声明见 §6）。
+- 后续任务 = **T1–T10**（§4），按「有现成积木 × 第一梯队落差」排序；**无一项需要新建模块**。
+- 发布建议线（供拍板）：P0 五项中 ≥3 落地 ＋ T8/T10 清完，其余有书面 defer 理由。
+
+## 1. 本周增量（10-16 夜 → 10-17，均已提交）
+
+| 项 | 提交 | 效果 | 对应维 |
+|---|---|---|---|
+| release 侧崩溃终态（A） | `0ed31f130`＋`2f973795d` | 全局 panic hook＋`[nt-crash]` 标记行；链式前钩；"Broken pipe" 除外 | D2 |
+| 跨进程 TTL 审批宿主（C） | `ab0b3ebdb` | `ApprovalFile` 磁盘宿主（tmp+rename、并档防互吞、过期剪除、时钟回拨 fail-closed） | D1/D6 |
+| hooks `if` 执行面（B-if） | `ef50a56ad` | `if_rule` 解析携带＋配置往返不丢＋fire 门真过滤（malformed fail-closed） | D6/D7 |
+| 记账（E） | `664ddfdba` | B-2 过报勘误＋defer 判据落文 | — |
+
+## 2. 七维重评（2026-10-17）
+
+| # | 维度 | 10-16 | 10-17 | 增量证据 | 仍存缺口（任务号见 §4） |
+|---|---|---|---|---|---|
+| D1 | 执行门控与审批 | 4 | **4.5** | 跨进程 TTL 宿主（`ab0b3ebdb`）＋`if` 门（`ef50a56ad`） | HTTP/MCP 投递（依赖裁决）；模型评审员（已裁不判劣） |
+| D2 | 会话与长任务 | 3 | **3.5** | 崩溃终态行（`0ed31f130`） | 持久 transcript 跨 abort（仍开）；压缩执行器（**T3**） |
+| D3 | 输入与编辑 | 3 | 3 | keymap 已入 v1＋ntcode 配置应用（v2 未接） | 证据门进真环（触发器未到）；v2 死字段（**T8**） |
+| D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗（既定 defer） |
+| D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产（**T6**） |
+| D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
+| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents/skill/rewind 运行时（**T4/T5/T2**） |
+
+## 3. 生产消费矩阵（本报告核心取证）
+
+消费者全景（7 文件；枚举：`rg -ln "nt_neocode_rules" neotrix-core/src --glob '*.rs'`）：
+
+| 消费者 | 消费什么 |
+|---|---|
+| `bin/nt_neocode.rs` | config/permission/hooks/hook_run/migrate/source/import_map/sessions/status/notify/img_probe/kitty/input（reassemble 取证口）/compact（**仅显示**） |
+| `bin/ntcode.rs` | config（`apply_keymap` 等） |
+| `l1_action/nt_tui_app.rs`（v2，主 TUI） | status 计量头／`DoomWatch`／`NtModelEntry`／input（**仅构造、从未被喂——死字段**） |
+| `l1_action/nt_dialogue_tui.rs`（v1，回退） | esc／gate（steer）／vim 完整机／keymap／picker；held 为**语义镜像**（有意不直连，serde 原因，有文档注） |
+| `l5_cognition/…/nt_crystal_dialogue.rs` | breaker（熔断） |
+| `skill_loader.rs` | skill（仅 `normalize_skill_name`） |
+| `l6_meta/nt_permission_profiles.rs` | agent（仅 `builtin_profiles` → 权限画像映射） |
+
+41 模块三桶：
+
+- **零消费者（16）**：`undo` `focus` `launchpad` `sidepanel` `complete` `replay` `truncate` `toolcard` `markdown` `img_stage` `trajectory` `trace_query` `retention` `wizard` `instructions` `cursor`。
+- **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
+- **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
+
+另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
+
+## 4. 后续任务 T1–T10
+
+### P0（纯部现成 → 接入即对齐第一梯队）
+
+**T1 转录渲染四件套**（`markdown`＋`toolcard`＋`truncate`＋`replay` → v2 绘制管线）
+- 对标：CC/OpenCode 的工具调用卡片、代码围栏、长行折叠（第一梯队共性）。
+- 现状：v2 全走 ratatui `Paragraph` 纯文本段落路径，零 md/卡片渲染；四纯部就绪。
+- ⚠️ 先读后裁：v2「合并绘制」是**重绘节流**，与 `replay::coalesce_chunks`（流式块合并）职责不同；接入前定点二者关系（消费或归并），⛔ 不留双实现。
+- 验收：渲染臂单测＋真机一格；探针摘接线变红。量级 Tier2。
+
+**T2 Rewind/撤销闭环**（`UndoStack`＋`esc` 阶梯＋`gate::preview_rewind`/`rewind_boundary`）
+- 对标：CC Esc-Esc 回退、OpenCode `/undo`。
+- 现状：v2 的 Esc 仅「取消/中断」；`UndoStack`/`rewind_boundary` 全零消费；v1 有 esc 阶梯与 steer 分类可参照。
+- 验收：撤一步／撤到边界／Esc 阶梯与既有取消语义不互吞；探针红。量级 Tier2。
+
+**T3 自动压缩执行器（U5）**——先 DESIGN 再码
+- 对标：CC auto-compact／Codex compaction。
+- 现状：`plan_compact` 决策纯部已绿；bin `cmd_compact` 输出自述「执行器待设计：本命令只规划不改状态」。
+- 定题：谁折叠（会话宿主＝ntcode drive？）、checkpoint 落地、handoff note、失败回退、与 park/resume 的关系。
+- 验收：跨阈值自动折叠＋续跑无损（turn 保留策略测试）。量级 Tier3（设计先行）。
+
+**T4 agent 运行时**（Tab 切／`@` 唤／steps 计）
+- 对标：OpenCode agents 全页（Tab 切主、`@` 唤子、steps 上限、deny 即移出 Task 描述）。
+- 现状：8 画像纯表＋`nt_permission_profiles` 只接「画像→权限」半段；TUI 零消费。
+- ⚠️ 键位冲突：Tab 已被模型 picker 作用域占用（v2 `Tab切`）⇒ 键位裁决进 DESIGN。
+- 验收：Tab 切换改变生效 preset＋`@` 唤起子会话＋steps 上限截断；探针红。量级 Tier3。
+
+**T5 skill 消解运行时**
+- 对标：CC skills（7 级消解＋调用注入）。
+- 现状：7 级消解纯表已落；`skill_loader` 只接 `normalize_skill_name`；`gate::is_skill_gesture` 已识别手势。
+- 验收：同名 shadow 消解正确＋手势/命令→注入；探针红。量级 Tier2–3。
+
+### P1
+
+**T6 观测线三件接生产**（`trajectory`＋`trace_query`＋`retention`）
+- 对标：长会话可观测（时间线／失败跳转／转录清理）。产物：`neocode trace` CLI 或 TUI 面板（二选一先裁）。量级 Tier2。
+
+**T7 MCP/ACP 挂载裁决**（设计先行）
+- 现状：neotrix 已有基建——`nt_mcp_bridge`（mcp.json 热插拔＋`McpStdioSession` 真握手＋默认 deny）与 `nt_acp`（ACP 最小闭环），均只挂 neobot 侧；neocode/ntcode 工具面未挂。
+- 对标：第一梯队共性 MCP；此为生态位复用（NTS-B10），非从零工程。
+- 先决：依赖/信任门裁决（沿 `ADR-RUST-PYTHON-SEAM` 改判条件路径）。量级 Tier3（设计）。
+
+**T8 v2 死字段去留**（小）
+- 现状：`nt_tui_app.rs` `reassembler` 字段构造后从未被喂（`.reassembler` 全零引用）。
+- 二选一：删字段＋`shortcut:` 注（B11 触发器到时再建缝）或接 `feed`（＝提前建 B11 缝，违 B11 DESIGN §B1 纪律）⇒ 建议**删**。
+
+**T9 布局与补全四件**（`complete`（L13 纯部 `4db7c0d62`）＋`launchpad`＋`sidepanel`＋`focus` → v2）
+- 对标：分栏、命令板、`@` 补全排序。建议与 T4 同窗（同动 v2 布局/键位）。量级 Tier2–3。
+
+### P2
+
+**T10 `nt-neocli-rules` 退役裁决**
+- 证据已备（§3 末）；动作：删或归档＋`check-layout.sh` 过时注记修正（该注释仍称其属「12 成员」，与现 15 成员清单不符；⚠️ 改该文件先避他窗 WIP）＋`doc-drift-baseline` 死路径清理。量级 Tier1（有据可裁）。
+
+## 5. 既定关口（不动，条件触发）
+
+- B11 证据门真环：触发器＝首个 TUI 内查询发送点（`DESIGN-NEOCODE-B11-INPUT-2026-10-16.md` §B1）；未到不造缝。
+- I6 预览窗：P2 排期；`img_stage` 纯部正是为它备的（与 T1 联动评审）。
+- HTTP/MCP 投递＋27 无触发点事件：依赖裁决／R-P79 反向。
+- daemon、web 面板、图表渲染器、模型评审员：承接审计「明确不做」。
+
+## 6. 口径与复跑
+
+- 消费矩阵复跑：
+
+  ```sh
+  rg -ln "nt_neocode_rules" neotrix-core/src --glob '*.rs'   # 消费者全景（应 7 文件）
+  for m in undo focus launchpad sidepanel complete replay truncate toolcard \
+           markdown img_stage trajectory trace_query retention wizard \
+           instructions cursor; do echo "== $m"; rg -l "nt_neocode_$m" neotrix-core/src --glob '*.rs'; done
+  ```
+
+- neocli 孤儿复跑：`rg -n "nt-neocli-rules" --glob '**/Cargo.toml' .`（仅自身）＋ root `Cargo.toml [workspace] members`（15 成员）＋`rg -n neocli Cargo.lock`（零）。
+- 七维算术平均：10-16 为 (4+3+3+3+4+3+3)/7≈3.29；10-17 为 (4.5+3.5+3+3+4+3.5+3.5)/7≈3.57。与审计头注 3.7 的加权口径不可直接比（其权重未公开，本表不追认也不推翻）；逐维变化以 §2 为准。
+- 外部对标口径：第一梯队/吸收项目的能力主张取自本仓已落账证据（审计 §2 矩阵＋吸收文档），**未对上游做当日复核**；只用机制级引用，不用性能数字（PROSE-ONLY 纪律）。
+- 本矩阵为 2026-10-17 快照；改 `.rs` 后须复跑（R-P16 近亲：结论必须可复算）。
