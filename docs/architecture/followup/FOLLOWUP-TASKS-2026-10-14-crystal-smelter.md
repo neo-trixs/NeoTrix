@@ -1,7 +1,7 @@
 # 后续任务 + 实施方案评测 — 晶体熔炼回路（2026-10-14）
 
 > 承接：`251d57b5f`（熔炼内核+bin）· `2ad66cd99`（回流+漫游）·
-> `docs/sessions/handoff-2026-10-14-crystal-smelter.md` §5 · TODO.md 末节同名清单。
+> `docs/sessions/2026-10/handoff-2026-10-14-crystal-smelter.md` §5 · TODO.md 末节同名清单。
 > 规则沿用 `FOLLOWUP-TASKS-2026-10-09.md`：每条给验证命令；未实测标未测并写明代价。
 
 ---
@@ -83,7 +83,7 @@
 | **G1** | `SKILL.md` 仿痕核对 2 行代交 | `git log --all --oneline -- plugins/skills/design/ui-direction/SKILL.md` 非空 **且** 内容含"仿痕核对"（他窗入库自然带走） | ⛔ 等待中（文件属他窗未入库，本窗不代交；若遭 `git clean` 丢失，用本窗 tells.md＋台账行文重建，内容有备份） |
 | **G2** | F3 生产者真网重跑 | `nt-crystal-crawl https://<公网>/ --domain D` CRAWL_EXIT=0 且队列行数增加 | ⛔ 环境阻塞（沙箱 DNS 全污染，见第一部分 F3 行；换有公网的机器或等沙箱放行） |
 | **G3** | 他窗 2 红门转绿确认（gateway-http/wecom-channel） | 下次 `check-feature-gates.sh --quick` 全绿 | 🟡 半闭环（2026-10-14 复验：`wecom-channel` 业主已修好，`cargo check` 绿；`gateway-http` 仍红——`neobot.rs` OTel 反向依赖无新提交，仍归业主，不碰） |
-| **G4** | 本窗交接件入库 | `docs/sessions/handoff-2026-10-14-absorb-smoke.md` 已提交 | ⏳ 随本批同交 |
+| **G4** | 本窗交接件入库 | `docs/sessions/2026-10/handoff-2026-10-14-absorb-smoke.md` 已提交 | ⏳ 随本批同交 |
 
 ## 第四部分 · 第二批实施方案评测
 

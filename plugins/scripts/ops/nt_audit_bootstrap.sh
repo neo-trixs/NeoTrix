@@ -27,7 +27,8 @@
 #   bash scripts/ops/nt_audit_bootstrap.sh --list       # 列出 member 与将产出的文件
 set -uo pipefail
 
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$REPO" || exit 2
 OUT_DIR=".project-map"
 EDGE_DIR="$OUT_DIR"
@@ -89,8 +90,8 @@ if [ -n "${LIST_ONLY:-}" ]; then
   exit 0
 fi
 
-if [ ! -f scripts/ops/nt_calledges.py ]; then
-  echo "missing scripts/ops/nt_calledges.py — cannot bootstrap" >&2
+if [ ! -f plugins/scripts/ops/nt_calledges.py ]; then
+  echo "missing plugins/scripts/ops/nt_calledges.py — cannot bootstrap" >&2
   exit 2
 fi
 
@@ -120,7 +121,7 @@ if [ "$SCOPE" = "full" ]; then
     i=$((i + 1))
     name="$(basename "$d")"
     echo "[bootstrap] ($i) $name"
-    python3 scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl"
+    python3 plugins/scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl"
     [ -f "$EDGE_DIR/edges-$name.jsonl" ] && cat "$EDGE_DIR/edges-$name.jsonl" >> "$EDGE_DIR/edges-all.jsonl.part"
   done
   mv "$EDGE_DIR/edges-all.jsonl.part" "$EDGE_DIR/edges-all.jsonl"
@@ -135,7 +136,7 @@ ok=0; fail=0
 while read -r d; do
   name="$(basename "$d")"
   printf '  %-34s ' "$name"
-  if python3 scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl" 2>"$EDGE_DIR/.last-err"; then
+  if python3 plugins/scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl" 2>"$EDGE_DIR/.last-err"; then
     lines=$(grep -c '' "$EDGE_DIR/edges-$name.jsonl" 2>/dev/null || echo 0)
     echo "ok ($lines edges)"
     ok=$((ok + 1))

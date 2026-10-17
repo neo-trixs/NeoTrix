@@ -436,7 +436,7 @@ src/
 > 来源：一次会话内定位并根除 8 条卡死/内存爆炸根因（`chunk_planner` 无限循环、
 > `DeferredLoader` 自死锁、KB 搜索二次加锁、RISE 守卫活到函数尾、架构守卫二次方空转、
 > 3 处"测试/审计路径里再起 cargo"、sidecar 3G 常驻）。每条都有 file:line 实证。
-> 完整分诊表见 `docs/sessions/handoff-disease-list-20260927.md`。
+> 完整分诊表见 `docs/sessions/2026-09/handoff-disease-list-20260927.md`。
 
 ### 17.1 锁与循环（最高频事故源）
 

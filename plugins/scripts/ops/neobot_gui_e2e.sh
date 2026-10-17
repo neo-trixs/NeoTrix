@@ -18,7 +18,8 @@
 # ⛔ 任一不满足 ⇒ **明确报错退出**，⛔ 绝不把「测不了」说成「测过了」。
 
 set -uo pipefail
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$REPO" || exit 2
 BIN="target/debug/neobot-desktop"
 LOG="${TMPDIR:-/tmp}/neobot_gui_e2e.log"

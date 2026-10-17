@@ -72,7 +72,7 @@
 - `neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs:1` 「EVO-02 mu 式 judge-kernel」
 - `nt_judge.rs:6` **「无 I/O、无时钟调用、无线程」**
 - `nt_judge.rs:16-17` `DEFAULT_SENSITIVE_TERMS` + 长度阈值
-- `docs/sessions/handoff-evo-20260926.md:68` 把 **「admission/墓碑/ledger」列为 P0**
+- `docs/sessions/2026-09/handoff-evo-20260926.md:68` 把 **「admission/墓碑/ledger」列为 P0**
 
 ⇒ **我们抄的是一个「消耗 54% 判断输入、收益为零」的决策点。**
 
@@ -295,7 +295,7 @@
 ```bash
 sed -n '1,20p' neotrix-core/src/l5_cognition/nt_core_gate/nt_judge.rs    # 「无 I/O、无时钟调用、无线程」
 grep -rn "mu 式" --include="*.rs" neotrix-core/src | head   # 2 处
-grep -n "admission" docs/sessions/handoff-evo-20260926.md         # :68 把 admission 列为 P0
+grep -n "admission" docs/sessions/2026-09/handoff-evo-20260926.md         # :68 把 admission 列为 P0
 ```
 
 ### 8.3 已有门

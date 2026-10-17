@@ -212,7 +212,7 @@ cargo test -p neotrix --test response_cache_parity
 成因链：我在自己工作树加了 3 条索引条目并验证 `nt_find` 能命中；提交前另一窗口
 同时改写该文件（加 `nt-callgraph-impact` 等），`git commit --only <path>` 取的是
 **工作树状态** ⇒ 我提交了他们的内容，而我的 3 条丢失。
-⇒ 与 `docs/sessions/handoff-commit-only-20260929.md` 记录的是**不同**事故：
+⇒ 与 `docs/sessions/2026-09/handoff-commit-only-2026-09-29.md` 记录的是**不同**事故：
 那次是暂存区核对与提交不原子，这次是**共享单文件本身被并发改写**。
 ⇒ 教训：`--only` 只隔离「哪些文件」，**不隔离「文件里是什么」**；
 共享索引文件（task-index / baseline / layer-map）提交前必须

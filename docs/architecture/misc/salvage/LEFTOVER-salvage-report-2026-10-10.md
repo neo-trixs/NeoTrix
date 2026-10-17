@@ -102,7 +102,7 @@ grep -c 'name = "wry"' .worktrees/merge-b/Cargo.lock      # → 1   脏 lock 里
 | 证据 | 内容 |
 |---|---|
 | 提交本身 | HEAD `1a48ecd33` 标题即「第二棵树第 1/8 模块回流」，与改动 1/2 同主题 |
-| 他窗交接件 | `docs/sessions/handoff-secondtree-reflow-20260930.md:172` 记录<br>`.worktrees/merge-b  1a48ecd3  脏3  4784M  近3h: YES  ⛔ 他窗在用` —— **「脏3」与实测 3 条完全吻合** |
+| 他窗交接件 | `docs/sessions/2026-09/handoff-secondtree-reflow-20260930.md:172` 记录<br>`.worktrees/merge-b  1a48ecd3  脏3  4784M  近3h: YES  ⛔ 他窗在用` —— **「脏3」与实测 3 条完全吻合** |
 | 交接件同页 | 该文件第 83 行：本会话「他窗 3 个 worktree（… `.worktrees/merge-b` …）**未碰**」⇒ 这 3 处改动不是该交接件作者留下的 |
 | mtime 时序 | `Cargo.lock` 09-30 13:09:32 → `CODE-TOPOLOGY.md` 13:12:06 → 提交 13:12:36，**同一会话内连续动作** |
 | 并发检查 | mtime 距今 10 天（今天 2026-10-10），**不存在「秒级正在写入」** ⇒ 非活跃他窗（AGENTS.md §3） |

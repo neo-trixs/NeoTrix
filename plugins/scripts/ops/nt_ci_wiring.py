@@ -47,10 +47,11 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 WF = os.path.join(ROOT, ".github", "workflows")
-OPS = os.path.join(ROOT, "scripts", "ops")
-COVERAGE = os.path.join(ROOT, "scripts", "ops", "nt_gate_coverage.py")
+OPS = os.path.join(ROOT, "plugins", "scripts", "ops")
+COVERAGE = os.path.join(ROOT, "plugins", "scripts", "ops", "nt_gate_coverage.py")
 
 # `run:` 里出现这些标记 ⇒ 该步骤**读取** dist 或与构建产物相关
 _DIST_MARKERS = ("dist", "UI_DIST", "frontendDist", "neobot-ui/dist", "/dist/")

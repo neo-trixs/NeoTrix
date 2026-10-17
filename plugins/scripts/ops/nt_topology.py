@@ -33,7 +33,8 @@ import re
 import sys
 from collections import defaultdict
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 CM = os.path.join(ROOT, ".project-map", "codemap.json")
 OUT = os.path.join(ROOT, "docs", "architecture", "CODE-TOPOLOGY.md")
 

@@ -41,8 +41,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
-BASELINE = REPO / "scripts" / "unwired-spec-baseline.txt"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 parents[2] 落到 plugins/，本门曾空转/假绿）
+REPO = Path(__file__).resolve().parents[3]
+BASELINE = REPO / "plugins" / "scripts" / "unwired-spec-baseline.txt"
 NONDEBT = REPO / ".neotrix" / "unwired-spec-nondebt.tsv"
 MARKER = "nt-unwired-spec"
 SCAN = ("crates", "neotrix-core")

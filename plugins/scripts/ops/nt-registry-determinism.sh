@@ -24,7 +24,8 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SRC="$ROOT/.neotrix/capability_registry.json"
 BIN="$ROOT/target/debug/neotrix-capability"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/nt-registry-det.XXXXXX")"

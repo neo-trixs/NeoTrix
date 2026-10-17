@@ -48,7 +48,7 @@
 | `neotrix-core/src/l5_cognition/nt_core_consciousness/consciousness_runtime.rs` | 探针输出新增 `digest` 字段（**测试内**，非生产路径） | 是 |
 | `docs/architecture/ABSORPTION-MIU2D-RA2-2026-10-05.md` | 新建吸收文档 | 是 |
 | `docs/architecture/absorption-sources/{repos.csv,LICENSES.md}` | 新增来源与许可裁决 | 是 |
-| `docs/sessions/handoff-2026-10-05-miu2d-ra2.md` | 本文件 | 是 |
+| `docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md` | 本文件 | 是 |
 
 ⛔ **与本会话无关的他人改动（同树共存，勿混入提交）**：
 `neotrix-core/src/l1_action/nt_io_mention.rs`、`l6_meta/nt_meta/eval_engine/llm_judge.rs`、
@@ -134,12 +134,12 @@
 | `…/nt_core_consciousness/consciousness_runtime.rs` | 探针输出 `digest` | ☑ patch 兜底 |
 | `docs/architecture/ABSORPTION-MIU2D-RA2-2026-10-05.md` | 吸收文档 | ☑ 本文件树内新增（git 已可见） |
 | `docs/architecture/absorption-sources/{repos.csv,LICENSES.md}` | 来源 + 许可裁决 | ☑ 同上 |
-| `docs/sessions/handoff-2026-10-05-miu2d-ra2.md` | 本交接 | ☑ 同上 |
+| `docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md` | 本交接 | ☑ 同上 |
 
 **patch 单一入口**：`.neotrix/patches/2026-10-05-miu2d-ra2-determinism.patch`
 （769 行，覆盖上述前 6 个代码文件；已 `git apply --check --reverse` 验证与工作树一致）。
 ⚠️ 三份 `docs/` 文件是**新增未跟踪**文件，**不在**该 patch 内（patch 只覆盖 tracked diff + 1 个新代码文件）
-⇒ 提交时需 `git add docs/architecture/ABSORPTION-MIU2D-RA2-2026-10-05.md docs/architecture/absorption-sources/ docs/sessions/handoff-2026-10-05-miu2d-ra2.md`。
+⇒ 提交时需 `git add docs/architecture/ABSORPTION-MIU2D-RA2-2026-10-05.md docs/architecture/absorption-sources/ docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md`。
 ⚠️ `.neotrix/patches/` 是否 gitignored 需接手者确认；若被忽略则另寻兜底。
 
 ### 8.3 门状态

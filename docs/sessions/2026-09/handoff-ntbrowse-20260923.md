@@ -18,7 +18,7 @@
 
 1. **入库 `cargo check`**（含 CDP）：树一直被他窗破坏 + 构建锁排队；后台循环已死（8 轮耗尽），需重起。唯一我们文件的错（E0004）已修。
 2. **重编二进制 + 活体验证**：排在 1 之后。
-3. **browser 窗口 3 处缺参**：已喊话 `docs/sessions/handoff-to-browser-window.md`，**不代修**。
+3. **browser 窗口 3 处缺参**：已喊话 `docs/sessions/2026-09/handoff-to-browser-window.md`，**不代修**。
 4. **能力树 bud**：注册表老 schema，CLI 拒绝写入。
 5. **P2**：确认门 / a11y 快照 / vision 兜底 / 按域记忆 / daemon 化 / 密码全自动续期（需 owner 拍板才存密码）。
 6. **9/29 token 过期**：改文件即恢复。

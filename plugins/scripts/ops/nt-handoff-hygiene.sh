@@ -13,7 +13,8 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 
 # ⛔ 不用 `2>/dev/null` 吞 stderr —— 零命中要先确认退出码是 1 而非 2
@@ -27,13 +28,16 @@ ok()   { printf '%s  OK:%s %s\n' "$GRN" "$RST" "$*"; }
 
 note "══════ 交接文档卫生门 ══════"
 
-# ── 判据 1：docs/sessions/*.md 与 README 索引必须逐份对齐（本门的主判据）──────
+# ── 判据 1：docs/sessions 下全部 .md（递归，含月目录）与 README 索引必须逐份对齐（本门的主判据）──
 if [ ! -f docs/sessions/README.md ]; then
   bad "缺 docs/sessions/README.md（索引入口）"
 else
   actual_list=$(mktemp); listed_list=$(mktemp)
   trap 'rm -f "$actual_list" "$listed_list"' EXIT
-  find sessions -maxdepth 1 -name '*.md' \
+  # 2026-10-17 熔炼：目录迁至 docs/sessions/（含 2025-09/2026-09/2026-10 月子目录）⇒ 递归扫
+  #（原 `find sessions -maxdepth 1` 随迁移整体失效）；判据语义不变：
+  # 磁盘上除 README/OPEN-DEFECTS 外的全部 .md ↔ README 表格行逐份对齐。
+  find docs/sessions -name '*.md' \
     ! -name 'README.md' ! -name 'OPEN-DEFECTS.md' -exec basename {} \; \
     | LC_ALL=C sort > "$actual_list"
   # 索引里的条目：表格行首为 `| \`handoff-xxx.md\`` 或 `| \`HANDOFF-xxx.md\``

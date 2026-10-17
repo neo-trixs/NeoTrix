@@ -73,7 +73,7 @@
 
 **本会话只改了**：`nt_store/{mod,messages,tool_calls}.rs`、`nt_self_forge.rs`、
 `neotrix-core/src/bin/experience{,.rs /exp_absorb.rs}`、`nt_channel_wecom.rs`、
-（新文件）`docs/sessions/handoff-2026-10-09-p6-absorb-wecom.md`。
+（新文件）`docs/sessions/2026-10/handoff-2026-10-09-p6-absorb-wecom.md`。
 
 ## 5. 下一步（按优先级）
 
@@ -147,7 +147,7 @@
 | `crates/neotrix-neobot/src/nt_self_forge.rs`、`neotrix-core/src/bin/experience.rs`、`.../exp_absorb.rs` | `absorb-node --url` 接线 | ☑ 已提交 `b51dbedc`（已推） |
 | `crates/neotrix-neobot/src/nt_channel_wecom.rs` | 删死字段 | ☑ 已提交 `2e7767ca`（已推） |
 | `crates/neotrix-neobot/src/nt_mcp_bridge.rs` | 补入库修 P0 断检出 | ☑ 已提交 `14ca6f1c`（已推） |
-| `docs/sessions/handoff-2026-10-09-p6-absorb-wecom.md` | 本文件 | ☑ 本笔提交 |
+| `docs/sessions/2026-10/handoff-2026-10-09-p6-absorb-wecom.md` | 本文件 | ☑ 本笔提交 |
 
 `git status` 里剩下的 44 处**逐条归他方在途**（见 §4 表），本会话：
 ☐ 未 `git add` 任何一个 → **明确声明不代提交**（理由：对方会话 PID 73901 仍在写，

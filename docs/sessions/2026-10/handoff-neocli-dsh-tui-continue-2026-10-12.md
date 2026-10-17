@@ -3,7 +3,7 @@
 ## 0. 触发
 
 用户粘贴裸 URL `https://github.com/ccch1mneyyy/dsh-TUI`。
-本会话前段已吸收该仓 3 条机制（见 `docs/sessions/handoff-neocli-dsh-tui-2026-10-12.md`），
+本会话前段已吸收该仓 3 条机制（见 `docs/sessions/2026-10/handoff-neocli-dsh-tui-2026-10-12.md`），
 ⇒ 按 NTS-B10.1 走 URL-only 熔炼模式，但动作是**差量对账**而非重吸。
 
 ## 1. 本次做完的

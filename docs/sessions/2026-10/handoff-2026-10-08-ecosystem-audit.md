@@ -66,7 +66,7 @@
 | `docs/architecture/CODE-TOPOLOGY.md` | topology 刷新 | 同上 |
 | `docs/architecture/ABSORPTION-NEOBOT-ECOSYSTEM-2026-10-08.md` | 新建（本批落账） | 同上 |
 | `docs/sessions/OPEN-DEFECTS.md` | 台账刷新 | 同上 |
-| `docs/sessions/handoff-2026-10-08-ecosystem-audit.md` | 本文件 | 同上 |
+| `docs/sessions/2026-10/handoff-2026-10-08-ecosystem-audit.md` | 本文件 | 同上 |
 | 其余 ~70 个 M/MM | 他窗 WIP | ☐ 本窗未动、不提交 |
 
 ## 6. 给接手会话的话

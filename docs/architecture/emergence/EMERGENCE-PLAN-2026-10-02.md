@@ -101,7 +101,7 @@ criterion_scores.push(CriterionScore {
 - **不用 `debug_assert!` 承载涌现判据**：release 会被编译掉
   ⇒ 涌现证据必须是**运行时常驻**的（`capability_bootstrap_tests` 已改成 `?` 传播）。
 - **不在共享工作树里做批量机械改写**：见
-  `docs/sessions/handoff-20261003-my-overwrite-incident.md`（我自己犯过，代价是覆盖他窗 9 个 WIP）。
+  `docs/sessions/2026-10/handoff-20261003-my-overwrite-incident.md`（我自己犯过，代价是覆盖他窗 9 个 WIP）。
 
 ## 六、本计划自身的失效条件（先写怎么算错）
 

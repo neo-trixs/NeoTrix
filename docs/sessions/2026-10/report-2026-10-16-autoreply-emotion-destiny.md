@@ -12,8 +12,8 @@
 | `dad5033cf` | 情感置信度 + 证据等级 + 工作记忆经验注入 | `neotrix-core/src/l4_emotion/nt_feel/affective_interface.rs` | 15 绿（新增 test_affect_confidence_and_evidence / test_memory_experience_injection），lock audit 0 |
 | `a2d95b789` | NeoTrix 自身命格 Destiny + FateTemplate | `crates/neotrix-types/src/core/self_model.rs` | 6 绿，lock audit 0 |
 | `d5d0af50a` | 命格接入 affective_interface（affect_bias 调节共情） | `neotrix-core/src/l4_emotion/nt_feel/affective_interface.rs` | 15 绿，lock audit 0 |
-| — | 收工 handoff（含 §8 收工自查） | `docs/sessions/handoff-2026-10-16-autoreply-emotion-destiny.md` | 待 stamp |
-| — | 迭代总结报告 | `docs/sessions/report-2026-10-16-autoreply-emotion-destiny.md` | — |
+| — | 收工 handoff（含 §8 收工自查） | `docs/sessions/2026-10/handoff-2026-10-16-autoreply-emotion-destiny.md` | 待 stamp |
+| — | 迭代总结报告 | `docs/sessions/2026-10/report-2026-10-16-autoreply-emotion-destiny.md` | — |
 
 ## 三、auto-reply 熔炼判定（NTS-B10）
 

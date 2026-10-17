@@ -57,6 +57,6 @@
 
 ## 5. 落盘与回执
 
-- 本文件 `docs/sessions/handoff-p04-desktop-alignment-2026-10-13.md`（白名单，可入库）。
+- 本文件 `docs/sessions/2026-10/handoff-p04-desktop-alignment-2026-10-13.md`（白名单，可入库）。
 - 请回复格式（跟帖或口头转我窗都行）：`T1-A/T2-A(映射放X)/T3-A/T4-A + §3 表确认`。
 - 我方联系上下文：本窗持有 M4/R0-1/P0 全链证据，`git log -S` 可自查任一符号归属。

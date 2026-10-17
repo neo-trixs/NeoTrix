@@ -51,7 +51,7 @@ fi
 
 # --- M2 advisory A: foreign-code loaders (WARN only, never FAIL) ---
 echo "--- advisory A: foreign-code loader patterns ---"
-A_HITS=$(rg -l --no-messages -g '*.py' -g '*.rs' -g '!docs/*' -g '!sessions/*' -g '!target/*' -e 'trust_remote_code' -e 'torch\.load\(' -e 'pickle\.loads?\(' -e 'marshal\.loads?\(' . 2>/dev/null | head -20)
+A_HITS=$(rg -l --no-messages -g '*.py' -g '*.rs' -g '!docs/*' -g '!docs/sessions/*' -g '!target/*' -e 'trust_remote_code' -e 'torch\.load\(' -e 'pickle\.loads?\(' -e 'marshal\.loads?\(' . 2>/dev/null | head -20)
 if [ -z "$A_HITS" ]; then
   echo "advisory-clean A: no loader patterns."
 else
@@ -61,7 +61,7 @@ fi
 
 # --- M2 advisory B: license hygiene (WARN only, never FAIL) ---
 echo "--- advisory B: license hygiene ---"
-B_HITS=$(rg -l --no-messages -g '!docs/*' -g '!sessions/*' -g '!target/*' -g '!Cargo.lock' -e 'Multica License' -e 'BSL-1\.1' -e 'FSL-' -e 'PolyForm' -e 'Commons Clause' . 2>/dev/null | head -20)
+B_HITS=$(rg -l --no-messages -g '!docs/*' -g '!docs/sessions/*' -g '!target/*' -g '!Cargo.lock' -e 'Multica License' -e 'BSL-1\.1' -e 'FSL-' -e 'PolyForm' -e 'Commons Clause' . 2>/dev/null | head -20)
 if [ -z "$B_HITS" ]; then
   echo "advisory-clean B1: no custom-license markers in code."
 else

@@ -65,7 +65,7 @@
 `bin/experience/exp_absorb.rs`、`nt_channel_dispatch.rs`、`nt_channel_serve.rs`、`nt_core.rs`、
 `nt_routine.rs`、`scripts/ops/check_tool_entrypoints.py` + untracked 的
 `LaurentMazare-ocaml-torch/`、`huggingface-transformers/`、`langchain-ai-langchain/`、
-`sonos-tract/`、`main.go`、他的 `docs/sessions/handoff-rsi-rea-cycle-2026-10-12.md`。
+`sonos-tract/`、`main.go`、他的 `docs/sessions/2026-10/handoff-rsi-rea-cycle-2026-10-12.md`。
 
 ## 5. 下一步（按优先级排序）
 
@@ -138,7 +138,7 @@ clone/main.go、他窗交接 1 份。终跑时本窗 `nt_agent.rs` 已被他窗 
 | `crates/neotrix-neobot/src/bin/neobot.rs` | cmd_run 装配审计接线 | ☑ 已入库（**他窗 `f4bfa1444` 扫入**，L9） |
 | `crates/neotrix-neobot/src/nt_agent.rs` | authority + loop 接线 + 2 测试 + 他窗装载契约 doc（混合定格） | ✅ 已入库（**他窗 `4aeb464d3` 扫入**，L9 第三次；`git log -S 'record_tool_evidence'` 归属实证） |
 | `docs/architecture/NTH-ARCHITECTURE-2026-10-11.md` | 设计+§3.5 勘误 | ☑ 随本交接入批 3 |
-| `docs/sessions/handoff-nth-2026-10-12.md` | 本交接（§8 必填已全填） | ☑ 批 3 自身 |
+| `docs/sessions/2026-10/handoff-nth-2026-10-12.md` | 本交接（§8 必填已全填） | ☑ 批 3 自身 |
 | `.neotrix/patches/2026-10-12-nth-architecture.patch`（2183 行） | 上表快照 | 磁盘兜底（`.neotrix/patches/` 在 `.gitignore:100`，**不入库**）；08:16 reverse-check OK，nt_agent 部分因他窗后续编辑现已预期失效（§7） |
 
 **他窗产物（本窗不动、不代答去向）**：`entry/dialog.rs`、`l1_action/nt_capability_bridge.rs`、

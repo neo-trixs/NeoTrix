@@ -6,7 +6,7 @@
 - 日期：2026-09-29
 - worktree：`.worktrees/merge-test`（detached，收工时已 `prune`）
 - 交付分支：**`f_merged_ratchet` @ `54e48f2e`**
-- 相关交接：`docs/sessions/handoff-20260928-ratchet-final.md`、`docs/sessions/handoff-20260928-merge-readiness.md`
+- 相关交接：`docs/sessions/2026-09/handoff-20260928-ratchet-final.md`、`docs/sessions/2026-09/handoff-20260928-merge-readiness.md`
 
 ## 2. 目标（一句话）
 

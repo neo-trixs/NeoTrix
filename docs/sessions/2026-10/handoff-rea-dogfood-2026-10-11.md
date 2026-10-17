@@ -51,7 +51,7 @@
 | `crates/neotrix-neobot/src/nt_self_forge.rs` | forge 权威/schema 申报 | ✅ |
 | `crates/neotrix-neobot/src/bin/neobot.rs` | `cmd_run` 接 `init_and_audit`（真生产入口） | ✅ |
 | `notes/rea-dogfood-neobot-recon-2026-10-11.md` | 取证 + 重构实录（notes/ gitignored，只在磁盘） | ➖ |
-| `docs/sessions/handoff-rea-dogfood-2026-10-11.md` | 本文件 | ✅ |
+| `docs/sessions/2026-10/handoff-rea-dogfood-2026-10-11.md` | 本文件 | ✅ |
 
 ## 4.5 第三轮续作（input_schema 执行层, 已进 `a23618de8`）
 

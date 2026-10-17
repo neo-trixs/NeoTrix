@@ -106,7 +106,7 @@ KnowledgeMiner clone 产物（`langchain-ai-langchain/`、`sonos-tract/`、`hugg
 | `neotrix-core/src/l4_emotion/nt_memory/evidence_ledger/mod.rs` | 吸收 rea 保守闭合语义（+1,027） | ☑ 已提交（`0a3e80678`） |
 | `neotrix-core/src/l5_cognition/nt_mind/nt_mind/experience_tree/mod.rs` | G3 生产接线（+147） | ☑ 已提交（`0a3e80678`） |
 | `docs/architecture/ABSORPTION-REA-2026-10-11.md` | 吸收记录 | ☑ 已提交（`0a3e80678`） |
-| `docs/sessions/handoff-rea-absorb-2026-10-11.md` | 本交接 | ☑ 已提交（`0a3e80678`），本轮更新随跟进提交走 |
+| `docs/sessions/2026-10/handoff-rea-absorb-2026-10-11.md` | 本交接 | ☑ 已提交（`0a3e80678`），本轮更新随跟进提交走 |
 | `crates/neotrix-neobot/src/nt_store/nt_store_messages.rs` | **非本会话改动** | 他窗负责，本会话未碰 |
 | 根目录 5 个 clone 产物 + `main.go` | **非本会话改动** | 他窗 KnowledgeMiner，本会话未碰 |
 

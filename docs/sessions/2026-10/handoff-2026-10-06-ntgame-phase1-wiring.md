@@ -115,7 +115,7 @@ RC=0
 | `nt_game/builtin/hex_tictactoe.rs` | `outcome()`/`phi` 实现 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
 | `nt_game/builtin/game_2048.rs` | `outcome()`/`phi` 实现 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
 | `nt_mind_background_loop/handlers_game.rs` | 接线 + 6 条测试 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
-| `docs/sessions/handoff-2026-10-06-ntgame-phase1-wiring.md` | 本文件 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
+| `docs/sessions/2026-10/handoff-2026-10-06-ntgame-phase1-wiring.md` | 本文件 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
 | `docs/architecture/NT-GAME-CONVERGENCE-2026-10-06.md` | 追加 D1–D6 裁决 | ☑ `git commit --only` 已提交（`3fdd1a0f`） |
 
 > 他窗改动（`nt_judge.rs`、两个 `.neotrix/*.json`、未跟踪的 patch/db）**不在上表**，本会话未碰，保持其原状。

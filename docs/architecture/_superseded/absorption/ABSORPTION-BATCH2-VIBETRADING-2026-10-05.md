@@ -194,4 +194,4 @@
 
 ---
 
-*本轮全部改动未提交。文件清单与收工自查见 `docs/sessions/handoff-2026-10-05-miu2d-ra2.md` 的追加节。*
+*本轮全部改动未提交。文件清单与收工自查见 `docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md` 的追加节。*

@@ -94,11 +94,10 @@ ALLOW_DIRS="
 .worktrees|运行期|worktree 目录（已 gitignore，允许存在）
 config|构建|真配置：cliff.toml / .gitleaks.toml / .env.example（根配置已收敛到本目录）
 crates|源码|workspace 12 个 crate（neotrix-audit / -consciousness / -gateway / -multi-agent / -neobot / -reasoning / -sysctl / -types / nt-computer-cdp / nt-core-capability-tree / nt-neocli-rules / nt-term-viz；2026-10-13 实测，旧注"9个"已过期。注：apps/ 空目录已于同日 rmdir，其 ALLOW 行同步删除——重建 apps/ 会被本门判 VIOL，需重新声明）
-docs|文档|文档主目录（architecture/ 标准 / plans/ 方案 / adr/ 决策 / standards/ 规范 / api/）
+docs|文档|文档主目录（architecture/ 标准 / plans/ 方案 / adr/ 决策 / standards/ 规范 / api/；sessions/ 交接索引已并入，docs/notes/ 本地笔记由 .gitignore 排除）
 models|数据|模型权重 + 训练脚本（gitignored，删了只能重下）
 neotrix-core|源码|核心 crate，L0–L6 七层 + neotrix/ 第二棵树
 plugins|插件|统一插件树：plugins/scripts（41 个 check-*.sh + ops/ 工具 + 双表）+ plugins/skills（62 SKILL.md，skill_loader.rs 读 CWD）；2026-10-13 物理迁移后统一为 plugins/，不再区分 scripts/skills
-sessions|过程|交接件 handoff-*.md（.gitignore 白名单放行）
 target|构建|cargo 生成物（gitignored，已被 check-disk.sh 盯体积）
 .cache|运行期|nt_feature_matrix.json 等工具缓存（tracked=0，允许存在）
 evals|数据|gaia_mini 评测任务与基线（tracked=0）
@@ -124,21 +123,18 @@ output|运行期|运行期输出目录（部分跟踪文件 output/pixel-dragons
   #   src-tauri/ 仍在归档区未回流 ⇒ 本表对其保持空。
 RESIDUAL_KNOWN=""
 
-# ── 门只管「版本控制管的东西」（2026-10-07 定）─────────────────────
-# 实测误报：根目录 `notes/` 被 `.gitignore:20`（首版提交即存在的规则）
-# 明确忽略、`git ls-files notes` = 0 tracked，门却按**文件系统**扫描
-# 把它算成「新增违规」，`--strict` 恒红。而仓库自己的台账已判定
-# 「工作区产物 ⛔ 非代码缺陷」（DEBT-LEDGER-2026-10-07.md）。
-# ⇒ 恒红的门比没有门更坏（同文件 :30-31）。错的是门，不是 notes/。
+# ── 门只管「版本控制管的东西」（2026-10-07 定；2026-10-17 熔炼后重锚定）──
+# 根目录 `notes/` 已随 `sessions/` → `docs/sessions/` 迁移而废止：
+# 会话笔记现位于 `docs/notes/`（`.gitignore` 已重锚定为 `docs/notes/`，0 tracked）。
+# 本门按 git untracked + 排除 gitignore 的口径扫描（同
+# `check-untracked-assets.sh`），故被 .gitignore 排除的目录不计入布局违规。
+# ⇒ 把 git 拒绝管辖的目录判成布局违规，语义是错的：账本棘轮会把
+# 「工作区垃圾」永久记成「布局债」（恒红的门比没有门更坏）。
 #
-# ⛔ 口径（为什么不反过来「把 notes/ 记账成债」）：本门约束的是
+# ⛔ 口径（为什么不反过来「把 docs/notes/ 记账成债」）：本门约束的是
 # **入库物**（DOCUMENTATION-MAP:39「根目录禁止放会话笔记/分析报告」
 # 的真实意图 = 别让评审/PR 里出现这种东西）。`.gitignore` 已经
-# 声明「此处 git 不管」，把 git 拒绝管辖的目录判成布局违规，
-# 语义是错的：账本棘轮会把「工作区垃圾」永久记成「布局债」。
-# 同仓 `check-untracked-assets.sh` 用的就是
-# `git ls-files --others --exclude-standard`（= 排除 gitignore），
-# 本门与之口径一致，不是新发明。
+# 声明「此处 git 不管」，语义上应由 .gitignore 负责，门不应重复判红。
 #
 # ⚠️ 本门因此**看不见**这一手：「新建根目录 + 同一提交把它写进
 # .gitignore」⇒ 两者都 git 不管 ⇒ 不报。诚实的说法是：那笔

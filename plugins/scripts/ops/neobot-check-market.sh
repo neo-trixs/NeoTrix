@@ -18,7 +18,8 @@
 #       ③ 反向一致：金丝雀主张接线的，能力树里必须有
 #   - 拿不到证据也判红（不把「跑不出结果」当「没问题」）。
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 # ⛔ 2026-10-15 修（shellcheck SC2164）：原来是裸 `cd "$ROOT"`。
 # cd 失败则门在错误目录下扫描 ⇒ 扫不到文件 ⇒ 恒绿（结构性哑绿）。
 cd "$ROOT" || exit 2

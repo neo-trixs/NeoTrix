@@ -70,7 +70,7 @@ REA 熔炼万物（吸收管线 cmd_absorb 成功）
 | `neotrix-core/src/bin/experience/exp_absorb.rs` | REA→RSI 收据生产端（+26） |
 | `neotrix-core/src/l1_action/nt_capability_bridge.rs` | 路由表关键词（+5） |
 | `scripts/ops/nt_trendshift_feed.py` | **新增**：四榜抓取 → KB `trendshift` ns（+167） |
-| `docs/sessions/handoff-rsi-rea-cycle-2026-10-12.md` | 本文件（+97） |
+| `docs/sessions/2026-10/handoff-rsi-rea-cycle-2026-10-12.md` | 本文件（+97） |
 
 ⚠️ 主树另有他窗改动（`neobot.rs`/`nt_gateway/mod.rs`/`nt_routine.rs`、`dialog.rs`、`check_capability_liveness.py`、5 个 clone 目录、`main.go`）——**非本会话，未动、未提交、未删**。
 

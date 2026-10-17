@@ -165,7 +165,7 @@ msg1 的 `es/s/ss`、msg2 的 `ee/se/psk`、msg3 的 `s/se` 与 nonce 自增。
 | `cargo test -p neotrix --lib` | 12194 passed / 0 failed / 41 ignored |
 | `cargo check -p neotrix --features ios-bridge` | Finished，0 error |
 | `check-layer-deps.sh --strict` | PASS 0 new / 8 known |
-| 交接 | `docs/sessions/handoff-20260929-b2-noise-final.md` |
+| 交接 | `docs/sessions/2026-09/handoff-20260929-b2-noise-final.md` |
 
 ### 遗留项已闭环（2026-09-29 追加）
 

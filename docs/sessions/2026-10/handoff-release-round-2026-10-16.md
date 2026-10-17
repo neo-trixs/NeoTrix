@@ -1,6 +1,6 @@
 # Handoff：发布矩阵 + R4c/d 执行单 + CLI 审批面（2026-10-16 夜）
 
-前篇：`docs/sessions/handoff-plan-p2p4-r2-gates-2026-10-16.md`（Plan P1–P4 + R2 四扇门）。
+前篇：`docs/sessions/2026-10/handoff-plan-p2p4-r2-gates-2026-10-16.md`（Plan P1–P4 + R2 四扇门）。
 
 ## 1. 本轮提交（归属 `git log -S` 全自查）
 

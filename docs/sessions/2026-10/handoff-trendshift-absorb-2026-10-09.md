@@ -67,7 +67,7 @@ docs/architecture/ABSORPTION-TRENDSHIFT-2026-10-09.md      (新增)
 docs/architecture/CAPABILITY-SOURCE-OF-TRUTH-TODO-2026-10-09.md
 docs/architecture/absorption-sources/repos.csv
 docs/architecture/absorption-sources/trendshift-boards.csv
-docs/sessions/handoff-trendshift-absorb-2026-10-09.md          (新增)
+docs/sessions/2026-10/handoff-trendshift-absorb-2026-10-09.md          (新增)
 ```
 
 ⛔ **他窗改动，勿一起提交**：`crates/nt-core-capability-tree/src/evolution.rs`、

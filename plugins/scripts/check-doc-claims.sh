@@ -38,10 +38,12 @@ cd "$REPO_ROOT" || exit 2
 
 # 「零消费者」类短语。中英文引号混排都要覆盖。
 
-# 允许扫描的文档范围。
-DOC_GLOBS=(docs/architecture/*.md TODO.md)
+# 允许扫描的文档范围。docs/architecture/ 已按子目录拆分（2026-10 熔炼），
+# 因此用 find 递归；否则 glob 只匹配根级，门会结构性失明（报 PASS 却不扫子目录）。
+# 文件名均不含空格，可安全按字拆分。
+DOC_GLOBS=($(find docs/architecture -name '*.md' -type f | LC_ALL=C sort) TODO.md)
 if [ "${DOC_CLAIMS_SESSIONS:-0}" = "1" ]; then
-  DOC_GLOBS+=(docs/sessions/handoff-*.md)
+  DOC_GLOBS+=($(find docs/sessions -name 'handoff-*.md' -type f | LC_ALL=C sort))
 fi
 
 fail=0

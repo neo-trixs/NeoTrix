@@ -156,7 +156,7 @@
 - 自有回归警告 0 新增；他人 warning 位未碰（本次全量仅 1 warning，无他人项可 park 计数）
 
 ### 任务 3 每批一提交 ✅（本批：证据提交，自有归属）
-- 精确 stage 单路径 `docs/sessions/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁绿（doc-drift advisory 仅提示他人 `nt_memory_svaf_gate.rs`，未拦截）
+- 精确 stage 单路径 `docs/sessions/2026-09/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁绿（doc-drift advisory 仅提示他人 `nt_memory_svaf_gate.rs`，未拦截）
 
 ## 提交列表（本轮2新增）
 - `（本提交）docs(loop): 长循环本轮2证据（前端rebuild上线+扫荡277绿，HEAD 3b3fa10c，自有归属）`
@@ -204,7 +204,7 @@
 
 ### 任务 3 每批一提交 ✅（无修批→空真零提交＋证据批 1 提交，自有归属）
 - 修批提交：0 批（check 零新错＋三批零失败，故无代码改动；符合“每修完一批提交一次”空真）
-- 证据批：精确 stage 单路径 `docs/sessions/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁待验
+- 证据批：精确 stage 单路径 `docs/sessions/2026-09/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁待验
 
 ## 提交列表（本轮3新增）
 - `（本提交）docs(loop): 长循环本轮3证据（check零错+285绿，HEAD 5e7af5f5，自有归属）`
@@ -244,7 +244,7 @@
 
 ### 任务 3 每批一提交 ✅（无修批→空真零提交＋证据批 1 提交，自有归属）
 - 修批提交：0 批（check 零新错＋两批零失败，故无代码改动；符合“每修完一批提交一次”空真）
-- 证据批：精确 stage 单路径 `docs/sessions/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁待验
+- 证据批：精确 stage 单路径 `docs/sessions/2026-09/handoff-loop-20260927.md`（-f），无 --no-verify，hook 门禁待验
 
 ## 提交列表（本轮4新增）
 - `（本提交）docs(loop): 长循环本轮4证据（check零错+277绿，HEAD 24b19713，自有归属）`

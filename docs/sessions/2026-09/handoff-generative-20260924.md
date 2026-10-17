@@ -5,7 +5,7 @@
 - 窗口：generative-awaken（Colab/浏览器/方法论 spikes 同窗）
 - 分支：`feat/capability-absorb-20260828`，dirty ~1039 文件（多窗共建）
 - 交接时间：2026-09-24 10:50
-- 前序 handoff：`docs/sessions/handoff-generative-awaken-kev-ab.md`（过程流水，本文件是给新对话的定格）
+- 前序 handoff：`docs/sessions/2026-09/handoff-generative-awaken-kev-ab.md`（过程流水，本文件是给新对话的定格）
 
 ## 2. 目标（一句话）
 
@@ -168,7 +168,7 @@ GitHub 技术搜完：MLX LoRA（P0，venv 就绪，~7–8×，待权重转换+f
 
 ## 15. 新对话交接提示词（直接粘贴开场）
 
-> 读 `docs/sessions/handoff-generative-20260924.md` §10 起 + `docs/sessions/logs/` 最新 done，接手生成式觉醒窗。
+> 读 `docs/sessions/2026-09/handoff-generative-20260924.md` §10 起 + `docs/sessions/logs/` 最新 done，接手生成式觉醒窗。
 > 当前铁律：不开全量预训练；门控看 acc+brier+ece+延迟；改码前 `nt_locate.py` 定点；共享文件只尾部追加。
 > 首件事：跑 `cargo xl` 看树绿没绿，再按 §11 缺口表挑活干。长任务一律门控脚本 + reporter，不许裸跑。
 
@@ -305,7 +305,7 @@ GitHub 技术搜完：MLX LoRA（P0，venv 就绪，~7–8×，待权重转换+f
 
 ## 17. 收官交接（2026-09-25 21:57，本窗结束，新对话从此接）
 
-> 新对话开场白：读 `docs/sessions/handoff-generative-20260924.md` §16 起 + `docs/sessions/logs/` 最新 done，接手生成式觉醒窗。
+> 新对话开场白：读 `docs/sessions/2026-09/handoff-generative-20260924.md` §16 起 + `docs/sessions/logs/` 最新 done，接手生成式觉醒窗。
 > 铁律：不开全量预训练；门控看 acc+brier+ece+延迟；改码前 `nt_locate.py` 定点；共享文件只尾部追加；
 > 跑动的门不可改；无明令不 commit。
 

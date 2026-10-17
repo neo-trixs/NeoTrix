@@ -170,7 +170,7 @@ R12 成本纪律 eval 独立 binary；训练类禁在 16G 日间跑。
 | EVO-10 | RL＋仿真 | GRPO 小跑＋评估器各一 | L4/L5 | P3＋独占 | ⬜ |
 | EVO-11 | 证明门＋语义网关 | 影子报告＋路由计量 | Shield | P3 | ⬜ |
 | EVO-12 | 情报＋ICL 基准 | profile 简报＋paired-gap 集 | 感知 | P3 | ⬜ |
-| G-03 | §39 | 已落盘 docs/sessions/handoff-S39-20260926.md | 本窗 | — | ✅ |
+| G-03 | §39 | 已落盘 docs/sessions/2026-09/handoff-S39-20260926.md | 本窗 | — | ✅ |
 | G-04 | nt_act_cleanup | check 零错零警告＋单测 35/35（见§6） | wt-cleanup | — | ✅ |
 | G-05 | ntcode 残 | skill_evolution 已修（他人）；mapper 他窗迁移中→不动 | 点名窗 | — | 🟨（2/4 已定，余等落地） |
 | VER | v0.22.0 bump | 独占窗口执行 | Owner | 夜间＋停服 | ⬜ |
@@ -193,7 +193,7 @@ PARK（P-01~P-05）不动。
   EVO-02 `neotrix-core/src/l0_substrate/nt_judge.rs`（388 行，6 单测）＋mod 2 行：
   `cargo check -p neotrix --lib` → EXIT:0；`cargo test -p neotrix --lib -- nt_dspy nt_judge` → **12/12**。
 - 新文件生产区无 unwrap/expect/panic/unsafe（awk 隔离 test mod 后 rg 验证；nt_dspy 仅命中首行 forbid，已摘）。
-- EVO-04 spec：`docs/sessions/handoff-EVO04-browse-20260926.md`（三步，归属 browser 窗，零引擎改动）。
+- EVO-04 spec：`docs/sessions/2026-09/handoff-EVO04-browse-20260926.md`（三步，归属 browser 窗，零引擎改动）。
 - 门控未执行：P1（EVO-05~08，Phase2 窗口排队）/ P2（EVO-09~12，条件未到）/
   G-01 sidecar（禁直起，等门）/ G-02 App 目视（等你在屏）/ G-10·G-11（等决议）/ VER bump（独占窗口）。
 

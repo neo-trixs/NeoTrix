@@ -125,4 +125,4 @@ git commit --only \
 | 吸收台账（四批全记录） | `docs/architecture/ABSORPTION-COMMIT-GATE-2026-10-09.md` |
 | **后续建议 TODO（P0–P3）** | `docs/architecture/ROADMAP-ABSORPTION-NEXT-2026-10-09.md` |
 | **经验归档（L1–L7）** | `docs/architecture/LESSONS-2026-10-09-refusing-delivery.md` |
-| 前批交接 | `docs/sessions/handoff-search-miss-2026-10-09.md`、`…-quantum-sharing-…`、`…-commit-gate-…` |
+| 前批交接 | `docs/sessions/2026-10/handoff-search-miss-2026-10-09.md`、`…-quantum-sharing-…`、`…-commit-gate-…` |

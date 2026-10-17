@@ -137,7 +137,7 @@ jobs:
         # （豁免只覆盖 checked==0 分支）。探针仍证明非空转。
         env:
           DOC_CLAIMS_ALLOW_EMPTY: "1"
-        run: bash plugins/scripts/check-doc-claims.sh
+        run: DOC_CLAIMS_ALLOW_EMPTY=1 bash plugins/scripts/check-doc-claims.sh
       # 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
       # 立门理由（本仓「门写了没跑」同族的**反向**形态 ——
       #   「**配置在改，配置无门**」，本仓自 2026-10-04 起已实证 7 次同类）：
@@ -464,7 +464,7 @@ jobs:
         run: bash plugins/scripts/ops/nt-registry-determinism.sh
 
       # 交接索引一致性门（2026-10-06 新增）
-      # 「docs/sessions/README.md 是 70+ 份交接的唯一索引」这句话一旦失准，
+      # 「docs/sessions/README.md 是交接唯一索引（现 256 份，由 nt-handoff-hygiene.sh 逐份对账）」这句话一旦失准，
       # 它就比没有索引更糟—— 人会信它，然后找不到刚写的交接。
       # 建门动机：该请求 2026-10-06 被提三遍，而人工盘点**连续两轮**
       # 漏掉「自己刚写的交接」（习惯是先更新索引、后写交接 ⇒ 自己那份晚一步）。

@@ -59,7 +59,8 @@
 
 set -u
 
-ROOT=$(cd "$(dirname "$0")/../.." && pwd) || exit 9
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT=$(cd "$(dirname "$0")/../../.." && pwd) || exit 9
 cd "$ROOT" || exit 9
 
 # 注：曾有 APP/FRONTEND/CARGO_SERIAL 三行配置，但全仓零读取
@@ -171,7 +172,7 @@ summarise() {
 }
 
 # ─── 内存门：报告 + 尊重 ───
-GATE="sh $ROOT/scripts/ops/nt_mem_gate.sh"
+GATE="sh $ROOT/plugins/scripts/ops/nt_mem_gate.sh"
 echo "──────────────────────────────────────────────────────────────"
 echo "[smoke] 0/5 内存门"
 $GATE

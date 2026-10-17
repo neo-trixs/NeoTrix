@@ -200,4 +200,4 @@ SipHash 的**相对序强相关**，不是均匀随机置换。⇒ 文档里写�
 
 ---
 
-*本轮全部改动未提交。文件清单见 `docs/sessions/handoff-2026-10-05-miu2d-ra2.md`。*
+*本轮全部改动未提交。文件清单见 `docs/sessions/2026-10/handoff-2026-10-05-miu2d-ra2.md`。*

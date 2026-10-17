@@ -45,7 +45,7 @@
 
 - 并行会话将 `crates/neotrix-spire/` 移入 `crates/_archive/` 并删 members 行，
   未留字条；本会话构建全断。已恢复（目录归位＋成员加回，76 复绿），
-  详见 `docs/sessions/handoff-spire-restore-20260923.md`。
+  详见 `docs/sessions/2026-09/handoff-spire-restore-20260923.md`。
 - 教训：`purge-round17` 备份曾因 `../../` 落错进 `crates/_archive/`（已归位
   `_archive/`）；未被 git 跟踪的目录，移动即失联——大搬移前先喊一声。
 

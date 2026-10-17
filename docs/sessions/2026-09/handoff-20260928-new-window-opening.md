@@ -6,8 +6,8 @@
 
 | 顺序 | 文档 | 作用 |
 |---|---|---|
-| 1 | `docs/sessions/handoff-consolidate-all-windows-20260928.md` | 另一窗口的汇总总览，含**三条硬约束**（内存闸/禁并发构建/禁 `git add -A`） |
-| 2 | `docs/sessions/handoff-20260928-consolidated.md` | 我这份，含 **§2 勘误表（7 条已被证伪的台账前提，动手前必读）** + T1~T10 执行顺序 + **§4 九个坑** |
+| 1 | `docs/sessions/2026-09/handoff-consolidate-all-windows-20260928.md` | 另一窗口的汇总总览，含**三条硬约束**（内存闸/禁并发构建/禁 `git add -A`） |
+| 2 | `docs/sessions/2026-09/handoff-20260928-consolidated.md` | 我这份，含 **§2 勘误表（7 条已被证伪的台账前提，动手前必读）** + T1~T10 执行顺序 + **§4 九个坑** |
 | 3 | `docs/architecture/LESSONS-20260928-fresh-checkout.md` | 方法论教训 10 条，元教训在最后 |
 | 4 | 其余 6 份 `docs/sessions/handoff-*.md` | 其他领域的债（neobot / crystal / cocoons / hf-batch / medical / test-debt），**按需查阅**，不必通读 |
 

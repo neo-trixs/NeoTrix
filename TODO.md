@@ -444,8 +444,8 @@
 
 > ## 🔖 剩余任务总入口（2026-09-29 · B-2 Noise / 分层棘轮窗口 · **最新**）
 >
-> **交接件**：`docs/sessions/handoff-20260928-ratchet-final.md`（棘轮+B-1）、
-> `docs/sessions/handoff-20260928-merge-readiness.md`（合并探测）、
+> **交接件**：`docs/sessions/2026-09/handoff-20260928-ratchet-final.md`（棘轮+B-1）、
+> `docs/sessions/2026-09/handoff-20260928-merge-readiness.md`（合并探测）、
 > `docs/architecture/B2-NOISE-IK-RESOLUTION-20260928.md`（B-2 根因与落地证据）
 >
 > **当前状态一句话**：分层棘轮 **102 → 8**、`PASS 0 new`；B-1 双时间已落地；
@@ -462,7 +462,7 @@
 | ~~5~~ | ~~更新 `DECISIONS-2026-09-28.md` 的 B-2 状态~~ | 文档 | ✅ **已完成**（含订正「`es` 角色接反」这个被证伪的首因诊断） |
 | ~~3~~ | ~~提交 B-2 重写 + 文档~~ | 提交 | ✅ **已完成**：`a9d00624`（代码）+ `54e48f2e`（文档），P0 门通过，未用 `--no-verify` |
 | ~~4~~ | ~~整合 `f_merged_ratchet` 到干净分支~~ | 集成 | ✅ **已完成**：`f_merged_ratchet@64838ca3` |
-| ~~8~~ | ~~把 `f_integrated` 快进进主干~~ | 集成 | ✅ **已完成**（2026-09-29）：主干 `feat/capability-absorb-20260828` 已快进到 `df0273e2`。分层门 **PASS 0 new / 8 known**、全量 **12194 passed / 0 failed**、他窗 59 个脏文件 **0 个被波及**。明细见 `docs/sessions/handoff-20260929-b2-noise-final.md` §9.4 |
+| ~~8~~ | ~~把 `f_integrated` 快进进主干~~ | 集成 | ✅ **已完成**（2026-09-29）：主干 `feat/capability-absorb-20260828` 已快进到 `df0273e2`。分层门 **PASS 0 new / 8 known**、全量 **12194 passed / 0 failed**、他窗 59 个脏文件 **0 个被波及**。明细见 `docs/sessions/2026-09/handoff-20260929-b2-noise-final.md` §9.4 |
 | ~~9~~ | ~~收掉本会话的 2 处 worktree~~ | 收工 | ✅ **已完成**（2026-09-29）：根因不在时机、在门的判据 —— mtime 启发式分不清「他窗在写」与「我刚做完」。已修为「脏才看 mtime」（干净+已并入分支 ⇒ 可证无损），并**造真实反例自测**确认脏 worktree 保护未放松。3 支冗余分支（`f_merged_ratchet`/`f_integrated`/`fix/bitemporal-and-layer-ratchet`）已用 `git branch -d` 删除 |
 | ~~10~~ | ~~`noise_handshake` 接到生产（R-P79）~~ | 实现 | ✅ **已完成**（2026-09-29）：新增 `protocol/noise_ik.rs` —— C1 SANS-IO 协议引擎，作为 `noise_handshake` 的唯一生产消费者。分层方向合法（C1→C0），`noise_ik` 10 测试全绿，全量 **12207 passed / 0 failed**。⚠️ 接线时测试抓到我自己写死的错误断言（见下），已改为断言正确性质 |
 | 6 | 经验吸收：`neotrix-experience absorb` 把 L23–L26 入 KB | 收尾 | **待办** |
@@ -674,7 +674,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 
 > ## 🔖 剩余任务总入口（2026-09-28 收口 · DSH/neobot 窗口）
 >
-> **完整交接件**：`docs/sessions/handoff-neobot-absorption-20260928.md` —— ⛔ **该文件从未入库**
+> **完整交接件**：`docs/sessions/2026-09/handoff-neobot-absorption-20260928.md` —— ⛔ **该文件从未入库**
 > （2026-09-29 核实 `git log --all` 零命中，磁盘上也没有）。**「先读它再动手」已不可执行。**
 > 恢复途径（2026-09-29 三处逐一核实，**全部落空**）：
 > (a) `/tmp/nt-backup-20260928` —— **目录已不存在**（`/tmp` 被系统清理）；
@@ -971,7 +971,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > **11493 绿 / 51 红**（起点 10113/125）。8 条卡死/内存根因全部除根并加三道闸；
 > 21+25+27 = **73 处生产缺陷**已修（安全洞 5、解析/数据 11、逻辑 25、stub 补实现 9、
 > 环境依赖去抖动 6、契约对齐 12、并发/治理 5）。详见
-> `docs/sessions/handoff-disease-list-20260927.md`（含 125 条分诊全表与 file:line）。
+> `docs/sessions/2026-09/handoff-disease-list-20260927.md`（含 125 条分诊全表与 file:line）。
 >
 > **待办（按性质分组，非按模块）**
 > - 🔴 **B 类·需设计裁决**（不可一行改，先定方向）：
@@ -990,7 +990,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 >   ~~`nt_feel::writing_style`（2）~~ —— **已由 cycle `audit0927b` 修掉，非环境问题**：
 >   runtime_monitor 是**真死锁**（monitor 持 metrics 守卫调 check_thresholds，后者再
 >   锁同一把，std Mutex 不可重入）；writing_style 是该 1,241 LOC 模块**从未被 mod 声明**，
->   从未编译，接上即 0 error 0 warning。详见 `docs/sessions/handoff-disease-list-20260927.md` §10。
+>   从未编译，接上即 0 error 0 warning。详见 `docs/sessions/2026-09/handoff-disease-list-20260927.md` §10。
 >   仍待处理：`l6_meta::nt_core_aware`（4）、`nt_core_observer_error`（2）、
 >   `nt_feel::cognitive_bridge::feedback`（2）
 > - 🔴 **P0·本线遗留（cycle `audit0927`/`audit0927b`，按建议顺序接手）**：
@@ -1054,8 +1054,8 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 >   **首次构建会自动更新 Cargo.lock**（离线可解，`--locked` 构建会失败，需注意）。
 >
 > **📋 剩余 51 条待修**：全量 11493 绿 / 51 红，逐条根因见
-> `docs/sessions/handoff-disease-list-20260927.md` §9（P 17 / S 27 / U 4 / E 3，含 file:line）。
-> **🧭 3 项需人工决策**：`docs/sessions/handoff-decision-20260927.md`
+> `docs/sessions/2026-09/handoff-disease-list-20260927.md` §9（P 17 / S 27 / U 4 / E 3，含 file:line）。
+> **🧭 3 项需人工决策**：`docs/sessions/2026-09/handoff-decision-20260927.md`
 > （双时态 PK 建议删 API / CAD 证据表建议砍到 4 个 / publish_gateway 建议加 dry_run）。
 
 > **Batch3 吸收执行 (47 源)**: 四波 21 任务 20/20 闭环 · **交接 Wave 4: 10 任务待做** (🔴P0×3 越层修复/e8_state 合成值/测试抖动加固 · 🟡P1×3 情报工具接线/SEAL C0→C2/补全排序 · ⚪P2×4) → ⚠️ 原引 `docs/absorption-knowledge-base/batch3-2026-08-26-unified-evolution-todo.md`**已随 `477bf669`（文档标准化清理）连同整个 `docs/absorption-knowledge-base/` 删除**。吸收成果的现行落点是 `docs/architecture/ABSORPTION-*.md` 系列（见 AGENTS.md §6）；Wave 4 的 10 项待做若仍有效，需重新归档到 `docs/architecture/` 下 Wave 4 段 + 根 `HANDOFF.md` (2026-08-26 版)
@@ -1063,7 +1063,7 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 
 # neobot 长期进化 TODO（2026-10-08 拍板最优解，本 session 裁决）
 
-> 决策来源：`docs/sessions/im-stop-design-2026-10-07.md` / `edit-of-design-2026-10-07.md` / `compact-context-budget-2026-10-07.md` / `neobot-usage-quota-design-2026-10-07.md` 各文件「拍板」节。
+> 决策来源：`docs/sessions/2026-10/im-stop-design-2026-10-07.md` / `edit-of-design-2026-10-07.md` / `compact-context-budget-2026-10-07.md` / `neobot-usage-quota-design-2026-10-07.md` 各文件「拍板」节。
 > 执行纪律：每个 § 一个 PR；`#![forbid(unsafe_code)]`、零 unsafe、模块 nt_ 前缀；改完跑 `nt_lock_audit`。
 
 ## N1 · IM `/stop` 兑现（架构级，主人已拍板：worker 池）
@@ -1202,11 +1202,11 @@ git -C ~/Downloads/Neo/neobot log --oneline -- apps/neobot-desktop/tests/nt_smok
 > 压缩预算门/降级记账 · N4 路由组 Quota + ledger 两列 + `quota` CLI + `quota_windows` 快照 +
 > `quota_limits` 人工上限 · N6.1 P0 · N6.2 degraded 记账 · N6.3 P0 设计文档。
 > 收口时基线：`neotrix-neobot --lib` **606 绿**、`nt_lock_audit` 0 处、`nt_smoke.sh` 全绿。
-> ✅ **2026-10-08 对账**：本轮改动已提交（`5d19d81b` IM /stop worker + 占位流式编辑 / `19d18ef9` 路由组 Quota + 额度窗口 / `bbeabfb8` 蒸馏死循环+压缩预算门 / nt_store 全量现身 git log 并清洁）。原收工交接见 `docs/sessions/handoff-2026-10-08-neobot-n1-n6.md`。
+> ✅ **2026-10-08 对账**：本轮改动已提交（`5d19d81b` IM /stop worker + 占位流式编辑 / `19d18ef9` 路由组 Quota + 额度窗口 / `bbeabfb8` 蒸馏死循环+压缩预算门 / nt_store 全量现身 git log 并清洁）。原收工交接见 `docs/sessions/2026-10/handoff-2026-10-08-neobot-n1-n6.md`。
 
 ## N7 · CLI 命令面扫描轮（2026-10-08 下午，neotrix + neobot）
 
-> 决策来源：本会话扫描报告 —— neotrix 32 子命令面 / neobot 23 子命令面，发现 9 项（N-1/N-2/B-1…B-5）。交接：`docs/sessions/handoff-2026-10-08-cli-neobot-scan.md`。基线：`neotrix-neobot --lib` **609 绿**（+3 新）、bin 单测 **9 绿**、neotrix bin **41 绿**、`nt_lock_audit` 0、neobot clippy `--no-deps --all-targets` 0 error。
+> 决策来源：本会话扫描报告 —— neotrix 32 子命令面 / neobot 23 子命令面，发现 9 项（N-1/N-2/B-1…B-5）。交接：`docs/sessions/2026-10/handoff-2026-10-08-cli-neobot-scan.md`。基线：`neotrix-neobot --lib` **609 绿**（+3 新）、bin 单测 **9 绿**、neotrix bin **41 绿**、`nt_lock_audit` 0、neobot clippy `--no-deps --all-targets` 0 error。
 
 ### ✅ 已修（本轮落地，已验证）
 - **N-1** `neotrix completions bash | head` EPIPE panic ⇒ 改为先生成到 `Vec<u8>` 再写 stdout（`entry/status.rs`），EPIPE→`exit(0)`、其它错→`exit(1)`。
@@ -1390,7 +1390,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
 
 ## 🆕 2026-09-28 单窗口汇总修复（架构侧吸收轮）
 
-> **唯一汇总入口**：`docs/sessions/handoff-consolidate-all-windows-20260928.md`
+> **唯一汇总入口**：`docs/sessions/2026-09/handoff-consolidate-all-windows-20260928.md`
 > **吸收源清单**（483 仓 + 436 条榜单排名 + 许可台账 + 5 论文）：`docs/architecture/absorption-sources/`
 > **路线图 / 裁决表 / 目录解法 / 任务清单 / 经验**：
 > `EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` · `OWNERSHIP.md` · `DIR-REMEDY-2026-09-28.md` ·
@@ -1740,7 +1740,7 @@ do not look like a full prefix match"）—— **工具集身份是缓存身份�
 ## ✅ 收口 · 单元测试 57 → 3 例失败（2026-09-28，**已无 flaky**）
 
 账本已棘轮到 3 条（`plugins/scripts/test-failures-baseline.txt`）。剩余 3 条**均需产品判断或
-阶段级工程**，精确诊断见 `docs/sessions/handoff-test-debt-20260928.md`：
+阶段级工程**，精确诊断见 `docs/sessions/2026-09/handoff-test-debt-20260928.md`：
 
 | 测试 | 性质 |
 |---|---|
@@ -2049,7 +2049,7 @@ Symphony 记 token 与 rate limit —— 但**只用于显示，从不用于路�
 
 ## 晶体核心 · 12 个 HF 数据集吸收 + 判别力实测（2026-09-28 第 5 次会话）
 
-> 统一交接：`docs/sessions/handoff-crystal-consolidate-20260928.md`。**建议由单窗口收口**，
+> 统一交接：`docs/sessions/2026-09/handoff-crystal-consolidate-20260928.md`。**建议由单窗口收口**，
 > 下列 ⬜ 项分散在数据侧（已完成待验）与 Rust 侧（未编译）两处，混着做容易互相踩。
 
 ### ✅ 数据侧（已完成并实测，勿重做）
@@ -3364,7 +3364,7 @@ note: candidate #2 is defined in an impl for the type `run::BackgroundLoopHandle
 > 物理校验→智能体→评估回流→虚实迁移）。吸收判据：逐层开码 grounding，有活调用点
 > 才判强化，无对应物记 design-only 不硬接（R-P79 同会话生产接线）。
 
-### ✅ 已落地（`251d57b5f` + 本节后续 1 笔，见 `docs/sessions/handoff-2026-10-14-crystal-smelter.md`）
+### ✅ 已落地（`251d57b5f` + 本节后续 1 笔，见 `docs/sessions/2026-10/handoff-2026-10-14-crystal-smelter.md`）
 
 - 内核 `nt_crystal_smelter.rs`：`NtSmelter{run_once,drive}` + `NtSmelterConfig/Report`
   + `NtExternalFetch/NtExternalItem`（7 单测）→ 回流 `NtRefluxItem`（follow_ups 有界

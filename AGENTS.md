@@ -40,14 +40,14 @@
 - **`#![forbid(unsafe_code)]`** —— 永不加 `unsafe`。生产代码禁 `unwrap`/`expect`/`panic!`，错误用 `?` 传播。
 - **R-P16** 编辑后**必须重读文件**验证落盘；禁整文件覆写他人内容。**R-P79** 外部技术**必须同会话接到生产可用**（导出 ≠ 接入）。
 - **捷径留痕**：故意走的捷径写 `shortcut: <事>+何时回访` 注释，防"以后"变"永不"。
-- **提交用 `git commit --only <我的文件...>`** —— 共享 index 下「暂存区核对」与「提交」**不原子**。⛔ pre-commit 门防不了；`--only` 也挡不住别人把你扫进他的 commit ⇒ **提交后必须 `git log -S` 自查归属**。补救见 `docs/sessions/handoff-commit-only-2026-09-29.md`。
+- **提交用 `git commit --only <我的文件...>`** —— 共享 index 下「暂存区核对」与「提交」**不原子**。⛔ pre-commit 门防不了；`--only` 也挡不住别人把你扫进他的 commit ⇒ **提交后必须 `git log -S` 自查归属**。补救见 `docs/sessions/2026-09/handoff-commit-only-2026-09-29.md`。
   - ⚠️ **`--only` 取的是这些路径的「工作树」内容，无视 index**（2026-10-12 实测：用 `hash-object`+`update-index` 把 index 换成「HEAD + 仅我的 hunk」想排除同文件里他人的 WIP，被 `--only` 彻底绕过，他人 83 行随提交进入）⇒ **共享工作树里 `--only` 无法排除同文件的他人 hunk**；要真拆分必须先把他人的 WIP 移出工作树。`plugins/scripts/pre-commit-naming-check.sh` 会在「index 与工作树不一致」时告警。
 - **新门必须先证明自己会失败**（2026-10-12 立规）—— 依据：同日一个新门自身失效**三次**，其中一次是「摘掉被拦的接线它仍 PASS」，即项目已记录的「**报 PASS 却结构上不可能失败**」。判据：① 新门配 `--selftest` 合成夹具（死/活两态都必须判对）；② 改判据的测试须有变异证据（去掉守卫 ⇒ 见红）。⛔ 报 PASS 比报东西更危险。
 - **同文件不要两个窗口并行改**（2026-10-12 立规）—— 「提交夹带他人 WIP」这一类**无法可靠自动化**：实测 8 个近期提交作者**全是 `openhands`**，git 元数据分不出窗口 ⇒「这处改动是谁写的」不可判定，任何据此的钩子都会退化成「静默通过」的门。⇒ 靠约定：改前 `git diff <file>` 确认无他人 WIP；要提交的文件若含非本会话改动，**要么移出工作树要么说明**，⛔ 别在 index 上做拆分再指望 `--only` 生效（见上条）。
   - **文件归属约定（最省事的根治，2026-10-12 补充）**：开工前先声明要动的文件列表；⛔ 不碰不在自己列表里、且**近 10 分钟内有改动**的 `.rs`（判据 `find <file> -mmin -10`）。同日实测两次归属错乱：一次 `--only` 把他窗 83 行卷进我的提交，一次**反向他把我的改动卷进他的提交**（`--only` 取工作树内容 ⇒ 谁先提交谁带走全部）。
   - ⛔ **变异探针不得在工作树里停留**：他窗随时可能提交，探针会被提交进主干（2026-10-12 实测：`cmd_print` 的装载调用一度被探针注释取代）。还原后**立刻提交**。
 - **R-GRAN 否定断言须无截断取证**（2026-10-12 立规）—— 依据：用 `rg … | head -N` 枚举调用点，前 N 行被同文件测试占满，生产调用点被截掉，却据此写下「无生产调用方 ⇒ 不可达」并写进报告与交接文档，后被证伪。**截断的 grep 只能支持「存在某调用点」，不能支持「不存在」这类关于整体的断言**；否定断言用无截断枚举或 `rg -c` 计数，并优先用门（如 `check_tool_entrypoints.py`）判定。
-- **收工义务**（违反即阻塞）—— ① `nt_worktree_gate.sh check`；② 自己开的 worktree 走 `prune` 收掉；③ 写 `docs/sessions/handoff-<窗口>.md`，模板 §8「收工自查」**必填**；④ 「他窗/环境问题」类归因若被证伪，须在原记录处书面纠正、不删原判（2026-10-14 实测：错误归因差点埋掉真 bug）。依据 2026-09-28 实测 22 worktree 占 28G、**850 处未提交改动不在任何提交里**。⑤ 交接 stamp：`docs/sessions/handoff-<窗口>.md` 写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` 留章（改后重 stamp；防无声篡改）。
+- **收工义务**（违反即阻塞）—— ① `nt_worktree_gate.sh check`；② 自己开的 worktree 走 `prune` 收掉；③ 写 `docs/sessions/<YYYY-MM>/handoff-<窗口>.md`（2026-10-17 熔炼后：交接写入当月子目录），模板 §8「收工自查」**必填**；④ 「他窗/环境问题」类归因若被证伪，须在原记录处书面纠正、不删原判（2026-10-14 实测：错误归因差点埋掉真 bug）。依据 2026-09-28 实测 22 worktree 占 28G、**850 处未提交改动不在任何提交里**。⑤ 交接 stamp：`docs/sessions/<YYYY-MM>/handoff-<窗口>.md` 写完即 `python3 plugins/scripts/ops/nt_handoff_attest.py stamp` 留章（改后重 stamp；防无声篡改）。
 - **并行**：同一工作区只留 **1 个 watcher**；⛔ 禁多窗口同时跑 `--all-targets`/`--test` 全量构建。`stash pop`/`checkout --` 前**先喊一声**。
 - **R-SCAN 扫描器告警 ≠ 缺陷**：扫描告警**先读现场证实/证伪再动代码**（`nt_lock_audit` 12 条里 2/3 是误报）；**裸 grep 命中不构成证据**，本仓把禁词**当数据持有**（`nt_meta/scanner.rs` 扫禁词、`nt_laws.rs` 夹具），注释/字符串里的命中全是误报 ⇒ 判据走 `nt_topology.py` 或 `nt_locate --component`，**grep 只找候选行，不下结论**；**手推 ≠ 实证**，须喂真实代码形态跑；**门记录必须带核实时间戳**，改 `.rs` 必须重跑。
 - ⛔ **新门先审有无写操作再干跑**：判别标准是除 `du`/`df`/`ps`/`git status` 等只读命令外不得有写操作——反引号在 bash 里不是排版，2026-09-29 实测因此删掉 115.2 GiB 且当时有 4 个他窗 cargo 在构建（详见 `LESSONS-2026-09-24.md` §五 R36–R46）。
@@ -91,12 +91,12 @@
 | 模块拓扑 | `DIR-AUDIT-2026-09-27.md`（16 包依赖图 + 8 类重复类型）· **目录解法** `DIR-REMEDY-2026-09-28.md` · 文档规范 `DOCUMENTATION-MAP.md` · 代码面 `CODE-TOPOLOGY.md` · 缺口诊断 `CAPABILITY-GAP-2026-09-30.md` |
 | 本地模型 | `LOCAL-LLAMA-2026-09-28.md`（权重 gitignored，删了只能重下；启动必须带 `--jinja --reasoning off --ctx-size <N>`，否则 Qwen3.5 系「装完开不了话」） |
 | 语言分工 | `ADR-RUST-PYTHON-SEAM-2026-10-15.md`（**已接受**：Rust 做核 / Python stdlib 做能力脚本 / Shell 只做 30 行内门；新增 bin 须 ≥2 生产调用方证据；Bun/Go/Zig/BAML 均已裁决并附改判条件，不重议） |
-| 待办 | `TODO.md`（顶部人工摘要区）· 事故分诊 `docs/sessions/handoff-disease-list-20260927.md` · ⭐ **冗余/扁平缺陷/跨域错位迭代任务清单 `ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`**（架构门全绿，但 3 条 P0 里 **2 条是「报 PASS 却结构上不可能失败」** ⇒ **先修裁判再清理**） |
+| 待办 | `TODO.md`（顶部人工摘要区）· 事故分诊 `docs/sessions/2026-09/handoff-disease-list-20260927.md` · ⭐ **冗余/扁平缺陷/跨域错位迭代任务清单 `ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`**（架构门全绿，但 3 条 P0 里 **2 条是「报 PASS 却结构上不可能失败」** ⇒ **先修裁判再清理**） |
 | 任务→工具索引 | `.neotrix/task-index.json`（88 条，`nt_find.py --audit` 校验路径存在） |
 
 **承接前必读（省数小时）**——模板 `docs/sessions/HANDOFF-TEMPLATE.md`：
-- `docs/sessions/handoff-20260928-new-window-opening.md` —— 必读顺序 + 三条硬约束 + **「主工作树不是可信地面真相」**。
-- `docs/sessions/handoff-20260928-consolidated.md` —— ⛔ **动手前必读其 §2 勘误表**：4.1/2.1/2.2/5.2/4.4 的台账前提均已被实测证伪，照原文做会重造已存在的东西或「修」已正确工作的机制。
-- `docs/sessions/handoff-20260928-algo-extraction.md` —— 目录/算法改造交接（含「反查消费者须一并 grep `.github/workflows/`」的方法论教训）。
+- `docs/sessions/2026-09/handoff-20260928-new-window-opening.md` —— 必读顺序 + 三条硬约束 + **「主工作树不是可信地面真相」**。
+- `docs/sessions/2026-09/handoff-20260928-consolidated.md` —— ⛔ **动手前必读其 §2 勘误表**：4.1/2.1/2.2/5.2/4.4 的台账前提均已被实测证伪，照原文做会重造已存在的东西或「修」已正确工作的机制。
+- `docs/sessions/2026-09/handoff-20260928-algo-extraction.md` —— 目录/算法改造交接（含「反查消费者须一并 grep `.github/workflows/`」的方法论教训）。
 
 ⛔ **勿读勿实现**：`ARCHITECTURE.md` §1–§12（被 §13 推翻）· 已废止的 `EVOLUTION-ROADMAP-*` · 根 `dev-rules.md`（已删；正典 `docs/standards/NEOTRIX-STD-1.0.md`，**删除等价性已实证**，勿重跑）· `ARCHITECTURE-MAP-ROADMAP-V2.md` §1–§7 的 308 行死数据（已移入 `_superseded/ARCHITECTURE-MAP-ROADMAP-V2-deathsnap-2026-09-19.md`，更新规则 R-P199）。

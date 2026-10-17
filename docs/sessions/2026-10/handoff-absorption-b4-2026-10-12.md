@@ -79,7 +79,7 @@
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
 | `docs/architecture/ABSORPTION-B4-2026-10-12.md` | 新建，批次结论 + §5 执行结果 + §7 预演结论 | ☑ **已提交 `0aa0f2715`**（+ `495a62255` 补记 §7） |
-| `docs/sessions/handoff-absorption-b4-2026-10-12.md` | 本文件 | ☑ **已提交 `0aa0f2715`**（+ 本次收尾订正） |
+| `docs/sessions/2026-10/handoff-absorption-b4-2026-10-12.md` | 本文件 | ☑ **已提交 `0aa0f2715`**（+ 本次收尾订正） |
 | `skills/external-absorption/SKILL.md` | **+10 行** ⭐ 经验 | ☑ **已提交 `0aa0f2715`** |
 | `scripts/ops/nt_security_wiring.py` | +`stale_verdict()` +`--fail-on-stale` +4 条 selftest | ☑ **已提交 `0aa0f2715`** |
 | `neotrix-core/src/bin/experience/exp_absorb.rs` | **`.rs`** +41：`absorb-node → rea_smelt` 接线 | ☑ **已提交 `0aa0f2715`** |

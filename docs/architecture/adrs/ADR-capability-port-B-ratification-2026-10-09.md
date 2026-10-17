@@ -2,7 +2,7 @@
 
 - 日期：2026-10-09
 - 裁决人：owner 授权（"最大权限完整梳理"）—— 关闭 FOLLOWUP O3。
-- 背景：`docs/sessions/handoff-2026-10-06-capability-invoke.md` §3.1（A/B/C 三选一）、
+- 背景：`docs/sessions/2026-10/handoff-2026-10-06-capability-invoke.md` §3.1（A/B/C 三选一）、
   `docs/sessions/OPEN-DEFECTS.md:29`、`:62`。
 
 ## 裁决：B（执行端口 + 注册）即现实现，A/C 否决

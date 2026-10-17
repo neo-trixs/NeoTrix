@@ -1,6 +1,6 @@
 # handoff — 债务清账 / CI 真跑 / 三道裁决（窗口收工件）
 
-> 交接件：`docs/sessions/handoff-2026-10-07-debt-ci-and-adjudication.md`
+> 交接件：`docs/sessions/2026-10/handoff-2026-10-07-debt-ci-and-adjudication.md`
 > 分支：`feat/capability-absorb-20260828` · 收工时 HEAD：`c301a08d`
 > 性质：本窗口**全程在主树工作，未开任何 worktree**，未提交改动 **0 处**。
 

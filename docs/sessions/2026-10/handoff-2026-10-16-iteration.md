@@ -16,7 +16,7 @@
 - [x] selection 决策日志 JSONL（fail-open，1MiB 轮转） — `58be37c39`：`nt_llama.rs` 追加 `log_selection`（24 绿，lock 0，断言已修正）
 - [x] KB 维护钩子 DESIGN（缺口补齐，有活落点） — `61a3bef11`：`KB-MAINTENANCE-HOOK-DESIGN-2026-10-16.md`（DESIGN-ONLY，不动 `.rs`）
 - [x] xssearch 熔炼判定（MIT，化为已有，零接线） — `816ef762d`：`ABSORPTION-XSSEARCH-2026-10-16.md`
-- [x] 迭代总结报告 — `docs/sessions/report-2026-10-16-iteration.md`
+- [x] 迭代总结报告 — `docs/sessions/2026-10/report-2026-10-16-iteration.md`
 
 ## 4. 正在改的文件（关键！逐个列）
 

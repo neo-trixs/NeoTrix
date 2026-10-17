@@ -4,7 +4,7 @@
 > **新鲜克隆跑不了任何 cargo 命令**，而 `cargo test`、`check-truth-surface --strict`、
 > CI YAML 校验**全部显示绿**。本文只写能跨项目复用的部分 ——
 > 具体的 file:line 证据在 `DIR-AUDIT-2026-09-27.md §六/§七` 与
-> `docs/sessions/handoff-20260928-consolidated.md`。
+> `docs/sessions/2026-09/handoff-20260928-consolidated.md`。
 
 ## 1. 最重要的一条：本地信号不可信，干净检出才是地面真相
 

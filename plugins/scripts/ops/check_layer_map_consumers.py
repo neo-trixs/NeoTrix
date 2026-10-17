@@ -45,7 +45,8 @@ def collect_consumers(node, out: list[str]) -> None:
 
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[2]
+    # 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 parents[2] 落到 plugins/，本门曾空转/假绿）
+    root = Path(__file__).resolve().parents[3]
     lm = root / ".neotrix" / "layer-map.json"
     if not lm.exists():
         print(f"layer-map:缺失 {lm} ⇒ 门自身无法判定", file=sys.stderr)

@@ -51,7 +51,8 @@ import shutil
 import sys
 import tempfile
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 FACADE = "neotrix-core/src/l1_action/nt_action_facade.rs"
 BASELINE = "plugins/scripts/layer-deps-baseline.txt"
 

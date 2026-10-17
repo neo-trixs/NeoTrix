@@ -109,8 +109,8 @@
 
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
-| `docs/sessions/handoff-secondtree-reflow-20260930.md` | 本会话早期交接 | ☑ `git add` 已提交（本笔） |
-| `docs/sessions/handoff-20260930-second-tree-final.md` | 本交接 | ☑ `git add` 已提交（本笔） |
+| `docs/sessions/2026-09/handoff-secondtree-reflow-20260930.md` | 本会话早期交接 | ☑ `git add` 已提交（本笔） |
+| `docs/sessions/2026-09/handoff-20260930-second-tree-final.md` | 本交接 | ☑ `git add` 已提交（本笔） |
 | `apps/neobot-desktop/frontend/**` | 大量增删改 | ⛔ **他窗**，非我碰，不代管 |
 | `.neotrix/capability_registry.json` | — | ⛔ 他窗 |
 | `Cargo.lock` | — | ⛔ 他窗 |

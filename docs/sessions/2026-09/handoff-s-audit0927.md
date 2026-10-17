@@ -56,7 +56,7 @@
 | `scripts/check-truth-surface.sh` + `truth-surface-baseline.txt` | 新增，已接 CI |
 | `scripts/ops/nt_lock_audit.py` | 已扩展跨函数扫描，selftest 2 正 2 负 |
 | `ARCHITECTURE-MAP-ROADMAP-V2.md` / `docs/architecture/ARCHITECTURE.md` / `TODO.md` | 已刷新 |
-| `docs/sessions/handoff-disease-list-20260927.md` §10 | 已追加交叉核对（该文件属并行线，用 `git add -f`） |
+| `docs/sessions/2026-09/handoff-disease-list-20260927.md` §10 | 已追加交叉核对（该文件属并行线，用 `git add -f`） |
 
 ## 5. 下一步（按优先级排序）
 

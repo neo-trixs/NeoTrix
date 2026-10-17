@@ -1,7 +1,7 @@
 # `edit_of` 真正生效的设计稿（2026-10-07）
 
 只读调研，未改任何生产代码、未 git commit。依据：
-`docs/sessions/im-slash-commands-audit-2026-10-07.md` §2、`nt_channel_dispatch.rs`、`nt_store/mod.rs`、`nt_store_messages.rs`、`nt_channel_telegram.rs`。
+`docs/sessions/2026-10/im-slash-commands-audit-2026-10-07.md` §2、`nt_channel_dispatch.rs`、`nt_store/mod.rs`、`nt_store_messages.rs`、`nt_channel_telegram.rs`。
 
 ---
 

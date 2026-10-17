@@ -3,7 +3,7 @@
 > 只写设计，不改生产代码、不 git commit。
 > 与既有材料关系：`docs/plans/2026-09-29-im-stop-worker-pool-plan.md`（任务级实施计划）、
 > `docs/architecture/DESIGN-CHANNEL-DISPATCH.md` §11/§13（判据与形态）、
-> `docs/sessions/im-slash-commands-audit-2026-10-07.md` §1（现状审计）。
+> `docs/sessions/2026-10/im-slash-commands-audit-2026-10-07.md` §1（现状审计）。
 > 本文件是「为什么 → 改什么 → 分几步 → 怎么验收」的架构师视角设计，供主人拍板。
 
 ---

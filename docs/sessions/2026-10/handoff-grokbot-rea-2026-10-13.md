@@ -43,7 +43,7 @@
 | 文件 | 性质 | 状态 |
 |---|---|---|
 | `docs/architecture/ABSORPTION-GROKBOT-2026-10-13.md` | 新吸收记录 | untracked，仅本会话 |
-| `docs/sessions/handoff-grokbot-rea-2026-10-13.md` | 本交接 | untracked，仅本会话 |
+| `docs/sessions/2026-10/handoff-grokbot-rea-2026-10-13.md` | 本交接 | untracked，仅本会话 |
 | `~/.neotrix/knowledge.db`（repo 外） | 3 rea_smelt 收据 | 已写，已 sqlite 复核 |
 | `package.json`（repo 根，untracked，他窗） | Grok Bot 0.70.2 内容，不在 HEAD | **未碰**（09:38 他窗产物，`git log` 无归属） |
 | 他窗 30+ 项 M/D（`nt_reabin.rs`/`binary_analyzer.rs` 等 4 个 30min 内 `.rs`） | 他窗 WIP | **未碰未提交** |
@@ -83,7 +83,7 @@
 | 文件 | 内容 | 去向 |
 |---|---|---|
 | `docs/architecture/ABSORPTION-GROKBOT-2026-10-13.md` | 吸收记录 | ☑ 留工作树（接手实施后随代码同批处理） |
-| `docs/sessions/handoff-grokbot-rea-2026-10-13.md` | 本交接 | ☑ 留工作树 |
+| `docs/sessions/2026-10/handoff-grokbot-rea-2026-10-13.md` | 本交接 | ☑ 留工作树 |
 | KB 3 收据 | rea_smelt | ☑ 已落库（repo 外，不占工作树） |
 | 他窗 30+ 项 | 非本会话 | 他窗负责，未碰 |
 

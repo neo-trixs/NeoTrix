@@ -145,7 +145,7 @@ Codewhale 能这么写，是因为它**只有一个 profile** + per-project over
 | 撤回错误的单调合并 + 2 条契约锁（`nt_permission_profiles.rs`） | `.neotrix/patches/2026-10-05-contract-locks-monotonic-revert.patch` + 分支 `backup/nt-v5-5b058ce8` |
 | 三个无效 CLI flag 的诚实告警（`main.rs`） | `.neotrix/patches/2026-10-05-honest-flag-warning.patch` + 同分支 |
 
-落地命令见 `docs/sessions/handoff-2026-10-05-authorization-audit-and-inert-defenses.md` §8.2。
+落地命令见 `docs/sessions/2026-10/handoff-2026-10-05-authorization-audit-and-inert-defenses.md` §8.2。
 ⚠️ **不要用 `git cherry-pick` 整体应用** —— 共享工作树暂存区里有他窗的改动与删除。
 
 ### ⭐⭐ 本会话最该被继承的三条经验
@@ -175,7 +175,7 @@ Codewhale 能这么写，是因为它**只有一个 profile** + per-project over
 
 ### 第 10 项已由用户裁决并实现（`96056d65`）
 **方案 A**：允许档位改变全局审批模式，但必须**显式确认 + 留痕**。
-落地要点（详见 `docs/sessions/handoff-2026-10-05-authorization-audit-and-inert-defenses.md`）：
+落地要点（详见 `docs/sessions/2026-10/handoff-2026-10-05-authorization-audit-and-inert-defenses.md`）：
 · `plan_profile_switch`（**纯查询**）⇒ 调用方先看副作用再决定要不要问用户
 · `switch_profile_with_audit(name, actor)`，**空 actor 被拒**
 · ⭐ **匿名 `switch_profile` 在会改模式的档位上直接 `Err`**

@@ -88,7 +88,7 @@
 - 成因：`git commit --only <path>` 取的是**工作树状态**。我加完条目并验证
   `nt_find` 能命中；提交前另一窗口并发改写该文件（加 `nt-callgraph-impact` 等）
   ⇒ 我提交了他们的内容。
-- 与 `docs/sessions/handoff-commit-only-20260929.md` 是**不同**事故：那次是「暂存区核对与
+- 与 `docs/sessions/2026-09/handoff-commit-only-2026-09-29.md` 是**不同**事故：那次是「暂存区核对与
   提交不原子」，这次是「**共享单文件本身被并发改写**」。
 - ⇒ **教训**：`--only` 隔离「哪些文件」，**不隔离「文件里是什么」**。
 - ⇒ 共享单文件（`task-index.json` / baseline / `layer-map.json`）提交前必须：

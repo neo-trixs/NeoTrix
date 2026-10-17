@@ -38,26 +38,26 @@
 
 ## 2. 十一 handoff（一句话状态）
 
-1. `docs/sessions/handoff-generative-20260924.md`（597 行，止于§38）—— 生成式觉醒全量交接，§34 护栏/§35 devUrl/§36 App 包/§37 合体已落，§38 删库已执行，§39 缺失（见§4）。
-2. `docs/sessions/handoff-loop-20250925.md` —— 采矿 43 轮 + 抖音 62 视频收官，watcher5 持锁，勿双开。
-3. `docs/sessions/handoff-generative-awaken-kev-ab.md` —— A/B AgentJev>kev，verify3 54 passed，战略转向不拼参数。
-4. `docs/sessions/handoff-spire-restore-20260923.md` —— spire 归档恢复，动 members/搬目录先喊。
-5. `docs/sessions/handoff-fiveentity-20260923.md` —— 五实体蓝图 V3 + 8 commits + FINAL GATE 绿，禁他窗改状态格。
-6. `docs/sessions/handoff-cleanup-puremac-absorb.md` —— PureMac `nt_act_cleanup` 7 文件落盘未经编译（见§3）。
-7. `docs/sessions/handoff-ntbrowse-20260923.md` —— 自研浏览器内核 39 单测 + Lingee 收割，待 check/重编；browser 窗 3 缺参不代修。
-8. `docs/sessions/handoff-to-browser-window.md` —— 喊话 browser 窗补 1646/1949/2040 三缺参，不代修。
-9. `docs/sessions/handoff-ntcode-tauri-api.md:186-190` —— ntcode 后端 9 commands 完成；已知预存 4 项中 1 已修，残 3（见§6）。
-10. `docs/sessions/handoff-s001.md` —— 批量吸收→EQ→M1-M7 关窗，entry 4 行 hunk 待合，禁推远程。
-11. `docs/sessions/handoff-s000.md` —— main.rs 巨石拆分起手，AssetForge 双发 131 passed。
+1. `docs/sessions/2026-09/handoff-generative-20260924.md`（597 行，止于§38）—— 生成式觉醒全量交接，§34 护栏/§35 devUrl/§36 App 包/§37 合体已落，§38 删库已执行，§39 缺失（见§4）。
+2. `docs/sessions/2025-09/handoff-loop-20250925.md` —— 采矿 43 轮 + 抖音 62 视频收官，watcher5 持锁，勿双开。
+3. `docs/sessions/2026-09/handoff-generative-awaken-kev-ab.md` —— A/B AgentJev>kev，verify3 54 passed，战略转向不拼参数。
+4. `docs/sessions/2026-09/handoff-spire-restore-20260923.md` —— spire 归档恢复，动 members/搬目录先喊。
+5. `docs/sessions/2026-09/handoff-fiveentity-20260923.md` —— 五实体蓝图 V3 + 8 commits + FINAL GATE 绿，禁他窗改状态格。
+6. `docs/sessions/2026-09/handoff-cleanup-puremac-absorb.md` —— PureMac `nt_act_cleanup` 7 文件落盘未经编译（见§3）。
+7. `docs/sessions/2026-09/handoff-ntbrowse-20260923.md` —— 自研浏览器内核 39 单测 + Lingee 收割，待 check/重编；browser 窗 3 缺参不代修。
+8. `docs/sessions/2026-09/handoff-to-browser-window.md` —— 喊话 browser 窗补 1646/1949/2040 三缺参，不代修。
+9. `docs/sessions/2026-09/handoff-ntcode-tauri-api.md:186-190` —— ntcode 后端 9 commands 完成；已知预存 4 项中 1 已修，残 3（见§6）。
+10. `docs/sessions/2026-09/handoff-s001.md` —— 批量吸收→EQ→M1-M7 关窗，entry 4 行 hunk 待合，禁推远程。
+11. `docs/sessions/2026-09/handoff-s000.md` —— main.rs 巨石拆分起手，AssetForge 双发 131 passed。
 
-## 3. 清理窗 §5（docs/sessions/handoff-cleanup-puremac-absorb.md:45-54）
+## 3. 清理窗 §5（docs/sessions/2026-09/handoff-cleanup-puremac-absorb.md:45-54）
 
 - 口令：`CARGO_BUILD_JOBS=2 cargo check -p neotrix --lib` / `cargo test -p neotrix --lib -- nt_act_cleanup`（等可构建窗口）。
 - 预期风险 4 类（非实测）：clippy pedantic / deny(warnings) / IsTerminal 版本 / 未用 import。
 - 验证后：`target/debug/neotrix clean --dry-run --json` 再定提交（仅自有路径）。
 - 状态：待解决（未跑，无 cargo 槽争用下排队）。
 
-## 4. 生成式窗 §34–38＋§39（docs/sessions/handoff-generative-20260924.md:550-597）
+## 4. 生成式窗 §34–38＋§39（docs/sessions/2026-09/handoff-generative-20260924.md:550-597）
 
 - §34:550-560 空白屏＋启动护栏 —— 已完成（护栏）；回传待用户（被§35 替代）。
 - §35:562-570 devUrl 魔咒 —— 已完成（两件套结论）。
@@ -126,5 +126,5 @@
 ## 9. 本次动作记录
 
 - 只读侦察 3 lane（队列/脏树/四端）＋主区复核 EXECUTION-QUEUE.md 全文；零 cargo、零改码、零提交。
-- 落盘本文件 1 个（`?? docs/sessions/handoff-global-todo-20260926.md`），待重读验证。
+- 落盘本文件 1 个（`?? docs/sessions/2026-09/handoff-global-todo-20260926.md`），待重读验证。
 - 下一步：等 owner 逐项点名（建议首点 G-03 §39 → G-04 cleanup → G-05 ntcode → G-09 EQ 状态格）。

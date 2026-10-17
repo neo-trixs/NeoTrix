@@ -158,7 +158,7 @@ SIGSEGV 未复现。**但仍不能断言已根除** —— 修前 3 跑 2 崩，
 
 ## L7 ⭐⭐⭐ 共享 index 会竞争 —— 我**知道这条规则仍然踩了两次**（后续又 3 次，合计 5 次；**已解**）
 
-`docs/sessions/handoff-20260928-consolidated.md` §5 与 §4.5 都写明了
+`docs/sessions/2026-09/handoff-20260928-consolidated.md` §5 与 §4.5 都写明了
 「共享暂存区风险：他窗 `git add` 后我 `git diff --cached` 会出现不是我暂存的文件」。
 
 **第一次**：`d5edd461` 只想提 14 个文件，commit 出来 **14 个里有 2 个不是我暂存的**

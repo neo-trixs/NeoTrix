@@ -100,7 +100,7 @@
 | `apps/neobot-desktop/src/{commands,lib,api}.rs` | +32 行 | ☑ **`33130651`** |
 | `apps/neobot-desktop/neobot-ui/src/neobot-root.tsx` | +58/−1 | ☑ **`33130651`** |
 | `docs/architecture/{NEOBOT-HOST-FRAMEWORK,ABSORPTION-HOST-FRAMEWORK}-2026-10-09.md` | 新增 330 行 | ☑ **`33130651`** |
-| `docs/sessions/handoff-2026-10-09-neobot-host-framework.md` | 本文件 | ☑ **`33130651`** |
+| `docs/sessions/2026-10/handoff-2026-10-09-neobot-host-framework.md` | 本文件 | ☑ **`33130651`** |
 
 ⚠️ **提交时必须用 `git commit --only <显式路径>`** —— 共享 index 下 `-A` 会把他窗在途改动一起扫进去。
 ⇒ **本窗已实测发生一次**（我的 `lib.rs` 两行被 `a60bfa2d` 卷走）。

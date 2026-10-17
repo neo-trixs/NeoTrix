@@ -28,7 +28,8 @@ set -euo pipefail
 # ⚠️ 支持 `NT_REPO_ROOT` 覆盖：本门自己的单元测试要在**临时仓库**里跑，
 #    否则会在真实仓库上误测（2026-10-06 首次自测就踩了这个：门 `cd` 到本仓，
 #    于是「测试新仓库」实际测的是本仓未提交改动 ⇒ 三个场景结论全错）。
-ROOT="${NT_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 2 级落到 plugins/，本脚本曾空转/误判）
+ROOT="${NT_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 cd "$ROOT"
 REF="${1:-HEAD}"
 

@@ -180,7 +180,7 @@ keywords("支付网关")                     -> ['支付网关']                
 | 1 | ~~`Yootta/World-SimReady-Home` 授权~~ | **已关闭（2026-09-28 用户指令移除该任务）**。处置见 §3 矩阵「跳过（强制）· 401」—— 那是**已做的决定**，不再是待办 |
 | 2 | **32 个未跟踪的 `scripts/ops/` 脚本** | 整个目录未入库（含 `nt_graph_audit.py` / `nt_cocoons_dedupe_ids.py` 等活路径）。本会话**只提交了自己那 6 个**，未扫他人文件。是否全量入库待决 |
 | 3 | hh-rlhf 红队策略 | 2 条已打 `[redteam]`。下游过滤，还是当拒答样本留用？ |
-| 4 | 8 个测试失败 | **已全部登记在册**（`docs/sessions/handoff-test-debt-20260928.md` + `TODO.md` + `scripts/test-failures-baseline.txt`），本会话实测与账本**逐条吻合** ⇒ **非新增债，不必重查** |
+| 4 | 8 个测试失败 | **已全部登记在册**（`docs/sessions/2026-09/handoff-test-debt-20260928.md` + `TODO.md` + `scripts/test-failures-baseline.txt`），本会话实测与账本**逐条吻合** ⇒ **非新增债，不必重查** |
 | 5 | 修 `keywords()` 的 CJK 失明 / 无词干 | 跨模块影响，建议独立一轮，优先级高于 judge |
 
 ## 6. 本会话产生的未提交文件汇总

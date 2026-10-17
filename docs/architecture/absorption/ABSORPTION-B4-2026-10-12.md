@@ -262,7 +262,7 @@ pi 的可偷的不是运行时，是**门纪律**（已写入节点 `absorb_delt
 
 ## 6. ⭐ 能力缺口评测：按「万物熔炼 → RSI 进化」这条主干逐环节对账
 
-> 定位（`docs/sessions/handoff-rsi-rea-cycle-2026-10-12.md:10-11`）：
+> 定位（`docs/sessions/2026-10/handoff-rsi-rea-cycle-2026-10-12.md:10-11`）：
 > **REA 熔炼万物 → 养料喂 RSI → RSI 强化 harness → 更强 REA**。
 > 本节按这条链的**每个环节**问一句：**这一环缺不缺能力？**
 

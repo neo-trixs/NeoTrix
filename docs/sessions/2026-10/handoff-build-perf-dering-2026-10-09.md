@@ -90,7 +90,7 @@
 
 - 裁决全案：`docs/architecture/ADR-nt-crystal-core-layer-adjudication-2026-10-09.md`
   （含 B/D 否决证据、E 解环清单、§8 存疑项补全、§9 S2 落地与自我推翻）
-- 缓存/耗时取证：`docs/sessions/handoff-build-cache-opt-2026-10-09.md`
+- 缓存/耗时取证：`docs/sessions/2026-10/handoff-build-cache-opt-2026-10-09.md`
 - 构建配置不变量：AGENTS.md §4.3（`incremental=false` 与 sccache **必须成对**）
 - sccache 降级 shim：`scripts/ops/nt_sccache_shim.sh`（无 sccache 时裸调 rustc）
 

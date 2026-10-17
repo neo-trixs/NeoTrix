@@ -48,7 +48,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # 复用同族门的解析器（测试模块剔除、调用点识别），避免两份实现漂移。
 from check_tool_entrypoints import SCAN_ROOTS, TURN_FNS, collect  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 parents[2] 落到 plugins/，本门曾空转/假绿）
+REPO = Path(__file__).resolve().parents[3]
 
 # 重点盯的能力模块：后缀即模块名（相对 src/）。
 WATCHED_MODULES = (

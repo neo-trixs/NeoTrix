@@ -52,7 +52,8 @@ import re
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+# 2026-10-17 修：迁 plugins/scripts/ops 后根目录深一层（原 parents[2] 落到 plugins/，本门曾空转/假绿）
+REPO = Path(__file__).resolve().parents[3]
 
 # 跑轮函数：调用它们即代表「本函数（或其下游）会执行工具」。
 TURN_FNS = (

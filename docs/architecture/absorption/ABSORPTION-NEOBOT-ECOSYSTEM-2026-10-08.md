@@ -67,7 +67,7 @@
 
 ## 2. 本批「化为已有」已落地的部分（本会话）
 
-吸收对照中**反向**发现并修复了 neobot 本体的 3 个真缺陷（详见 `docs/sessions/handoff-2026-10-08-ecosystem-audit.md`）：
+吸收对照中**反向**发现并修复了 neobot 本体的 3 个真缺陷（详见 `docs/sessions/2026-10/handoff-2026-10-08-ecosystem-audit.md`）：
 
 1. **自治梯度 L3 结构上不可达**（openbot「per-agent 健康→自治」对照 `run.rs` 时发现）：
    `_LoopReadyScore` 降权后满分 65，而 `_autonomy_tier` 阈值仍是降权前的 80/50

@@ -59,7 +59,7 @@ Cargo.toml + neotrix-core/Cargo.toml        # 新增 serde_yaml
 ## 2. 📋 剩余 51 条待修（有完整根因）
 
 全量基线：**11493 绿 / 51 红**（`cargo test -p neotrix --lib --no-fail-fast -- --test-threads=1`）。
-逐条根因 + file:line + 最小修法：**`docs/sessions/handoff-disease-list-20260927.md` §9**
+逐条根因 + file:line + 最小修法：**`docs/sessions/2026-09/handoff-disease-list-20260927.md` §9**
 （分布：P 生产 bug 17 / S 契约漂移 27 / U 未接线 stub 4 / E 环境依赖 3）。
 
 **建议的下一批顺序**（都是低风险高回报）：
@@ -98,7 +98,7 @@ Cargo.toml + neotrix-core/Cargo.toml        # 新增 serde_yaml
 
 ## 4. 🧭 需人工决策（技术决策书已备好）
 
-`docs/sessions/handoff-decision-20260927.md` —— 三项都不是一行能改的，各含事实/代价/推荐：
+`docs/sessions/2026-09/handoff-decision-20260927.md` —— 三项都不是一行能改的，各含事实/代价/推荐：
 1. **双时态节点 PK** → 推荐**删 `nodes_as_of`/`node_history`**（零生产调用方，
    为它重建 5 张表不值）；附带发现 `SCHEMA_VERSION=10` 与代码里 v11 迁移漂移
 2. **CAD 接线证据表** → 推荐**砍到真实 4 个**。关键不是测试红，而是
@@ -128,4 +128,4 @@ Cargo.toml + neotrix-core/Cargo.toml        # 新增 serde_yaml
 - 规则（含强制工具）：`RUST-STANDARDS.md` §17，共 **35 条**，分锁/构建/卡死判别/Git/
   修 bug 判据/字节安全/编译期七族
 - 三道闸（阻塞项）：`AGENTS.md` → `nt_mem_gate.sh` / `nt_lock_audit.py` / `nt_sidecar.sh`
-- 事故与分诊全表：`docs/sessions/handoff-disease-list-20260927.md`（§1 8 条根因、§9 51 条待修）
+- 事故与分诊全表：`docs/sessions/2026-09/handoff-disease-list-20260927.md`（§1 8 条根因、§9 51 条待修）
