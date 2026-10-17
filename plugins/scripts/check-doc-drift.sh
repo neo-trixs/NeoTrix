@@ -43,7 +43,7 @@
 #
 # ⚠️ **两种提及必须区分**（2026-09-29 实测踩到）：
 #   · 「指示去读」—— 路径该存在，不存在 = 坏链 ⇒ 报。
-#   · 「告知已删」—— 路径**故意**不存在。`TODO.md` 的「已废止」清单、
+#   · 「告知已删」—— 路径**故意**不存在。`TODO.yml` 的「已废止」清单、
 #     `RUST-STANDANCES.md` 的「已完全删除」记录、`CONTRIBUTING.md` 对一条
 #     失效命令的说明，都是这类。它们若被门判红，会逼人去删真实历史 ——
 #     **恒红的门比没有门更坏**（它训练人忽略红色）。
@@ -68,7 +68,7 @@ MODDOC_BASE="${MODDOC_BASE:-plugins/scripts/doc-drift-module-docs-baseline.txt}"
 # ⚠️ 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
 #    死链**结构性不可见**（审计实测）。现默认纳入 `docs/architecture/**/*.md`。
 #    仍可用 ROOTDOCS=... 覆盖。
-ROOTDOCS="${ROOTDOCS:-AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.md $(find docs/architecture -name '*.md' -not -path '*/_superseded/*' 2>/dev/null | tr '\n' ' ')}"
+ROOTDOCS="${ROOTDOCS:-AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.yml $(find docs/architecture -name '*.md' -not -path '*/_superseded/*' 2>/dev/null | tr '\n' ' ')}"
 # 2026-10-14 `_superseded/` 除外：已废止归档（见 DEPRECATED-DOC-INDEX）是冻结的
 # 历史证据，不是"让下一个 agent 去读"的指示；其实测 40 条死链全是归档诚实
 # 记录，修它们等于篡改考古。门只扫现行文档（G14：历史事实不动）。
@@ -289,7 +289,7 @@ while IFS= read -r p; do
   #    另一段路径**（`core/skills/mod.rs:25` ⇒ 抽出 `skills/mod.rs`）。
   #    判据：从根文档反查是否有 `<某段>/<base>` 形式的更长路径命中真实文件。
   #    ⚠️ rg 默认带 `文件:行:` 前缀，必须 --no-filename 只取内容，否则会把
-  #    `TODO.md:ops/nt_ipc_keys.py` 当成路径而误判（实测踩过）。
+  #    `TODO.yml:ops/nt_ipc_keys.py` 当成路径而误判（实测踩过）。
   if [ ! -e "$p" ]; then
     base="${p##*/}"
     if [ -n "$base" ] && [ "$base" != "$p" ]; then
@@ -344,7 +344,7 @@ if [ -s "$LINKTMP" ]; then
       ctx=$(sed -n "${lo},$((ln+3))p" "$d" 2>/dev/null)
       # ⑤ 探针注入点（2026-10-06）：本门判据是「文档让下一个 agent 去读一个
       #    真实存在的路径」。但**探针注入文件按设计只在探针运行期间存在**
-      #    （TODO.md 记载的 check-silent-failure / check-unwrap 落点即如此），
+      #    （TODO.yml 记载的 check-silent-failure / check-unwrap 落点即如此），
       #    文档记下那个路径是在描述**注入契约**，不是在下指示。
       #    ⛔ 判据必须窄，双条件缺一不可：
       #       (a) 上下文提到探针/probe；(b) 路径本身形如 nt_probe_*.rs。

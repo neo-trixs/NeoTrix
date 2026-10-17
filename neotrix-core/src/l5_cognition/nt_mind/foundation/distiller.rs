@@ -411,7 +411,7 @@ impl SessionDistiller {
         content.push_str("- Follow existing code conventions (snake_case for Rust, camelCase for TS)\n");
         content.push_str("- Run `cargo check --lib` after each change\n");
         content.push_str("- Keep tests passing; add tests for new functionality\n");
-        content.push_str("- Update TODO.md when completing items\n");
+        content.push_str("- Update TODO.yml when completing items\n");
 
         let mut file = std::fs::File::create(&self.agents_path)
             .map_err(|e| format!("Failed to write {}: {}", self.agents_path.display(), e))?;

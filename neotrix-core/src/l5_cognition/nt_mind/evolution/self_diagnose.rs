@@ -202,7 +202,7 @@ impl SelfDiagnose {
                 severity: 2,
                 file: None,
                 description: format!("TODO 残留: {} 处 (阈值={})", snap.todo_count, TODO_LEFTOVERS_THRESHOLD),
-                suggestion: "清理已完成 TODO,将未完成转移至 TODO.md".into(),
+                suggestion: "清理已完成 TODO,将未完成转移至 TODO.yml".into(),
                 auto_fixable: false,
                 cycle_discovered: cycle,
             });
@@ -317,7 +317,7 @@ impl SelfDiagnose {
             IssueType::TodoLeftovers => {
                 ActionPlan::HumanDecision {
                     reason: format!("{} 个 TODO 需要人工判定哪些已完成", TODO_LEFTOVERS_THRESHOLD),
-                    options: vec!["标记为已完成".into(), "保留在 TODO.md".into(), "删除".into()],
+                    options: vec!["标记为已完成".into(), "保留在 TODO.yml".into(), "删除".into()],
                 }
             }
             _ => ActionPlan::HumanDecision {

@@ -49,7 +49,7 @@ CUR=$(mktemp)
 trap 'rm -f "$CUR"' EXIT
 # 只扫固定范围（与 CI job 同范围，保持一致；扩范围 = 改两处）：
 # 6 根文档。docs/architecture 待收敛后由人工扩（见路线图 D3）。
-markdownlint --config "$CONFIG" AGENTS.md README.md TODO.md RUST-STANDARDS.md DOCUMENTATION-MAP.md CONTRIBUTING.md > "$CUR" 2>&1 || true
+markdownlint --config "$CONFIG" AGENTS.md README.md RUST-STANDARDS.md DOCUMENTATION-MAP.md CONTRIBUTING.md > "$CUR" 2>&1 || true
 COUNT=$(grep -c "error" "$CUR" 2>/dev/null || true)
 COUNT=${COUNT:-0}
 BASE=$(grep -vE '^\s*(#|$)' "$BASEFILE" 2>/dev/null | tail -1 | tr -d '[:space:]')

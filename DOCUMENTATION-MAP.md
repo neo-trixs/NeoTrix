@@ -15,7 +15,7 @@
 | `CHANGELOG.md` | 版本变更记录 (Keep a Changelog) | Owner |
 | `CONTRIBUTING.md` | 贡献指南 | Owner |
 | `LICENSE` | 许可证 | Owner |
-| `TODO.md` | **唯一任务清单** (结构化) | 所有会话 |
+| `TODO.yml` | **唯一任务清单** (机器可读，由 neotrix todo sync 生成) | 所有会话 |
 | `TODO.yml` | 任务机器可读格式。**由 `neotrix todo sync` 生成，禁止手改** —— `git_hook.rs:58-61` 提交时自动重新生成；被两个 pre-commit 钩子消费（`git_hook.rs:25-49`、`safety_tools/git-hook.sh:9`），**不可删** |
 | `Makefile` | 构建命令 | Owner |
 | `README.md` | 项目入口，500 字以内概述 | Owner |
@@ -23,19 +23,19 @@
 | `AGENTS.md` | Agent 守则（指针守恒） | 所有会话 |
 | `results.tsv` | **进化实验账本** —— 由 `nt_evolution_exp.rs` 写入、`plugins/scripts/check-evolution-ledger.sh` 消费。⛔ 不是临时文件，勿删 | 进化系统 |
 | `ARCHITECTURE-MAP-ROADMAP-V2.md` | 模块台账 —— **2026-09-29 拆分后只留 §11 起的事实对账层**（可再生实测值）。§1–§7 的 308 行死数据已移入 `docs/architecture/_superseded/ARCHITECTURE-MAP-ROADMAP-V2-deathsnap-2026-09-19.md`。更新规则 **R-P199**，口径仅限 `neotrix-core` 的 L1–L6；`neotrix-neobot` 不占 L 层故不进 | Owner |
-| `docs/architecture/NEOTRIX-MASTER-BLUEPRINT.md` | **唯一图纸入口**（D-00~D-15） | Owner |
-| `docs/architecture/DIR-AUDIT-2026-09-27.md` | 目录架构审计（16 包依赖图 + 8 类重复类型）。**§六需加限定**：`nt_jev` 是活路径，勿当死代码 | Owner |
-| `docs/architecture/DIR-REMEDY-2026-09-28.md` | **目录架构解法** —— 第二棵树 `neotrix/` 层归属显式化 + 唯一裁决表 | Owner |
-| `docs/architecture/ABSORPTION-EXTERNAL-2026-09-27.md` | 外部吸收（trendshift 1041 仓 + 22 指定源） | Owner |
-| `docs/architecture/EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` | **正典**：进化路线的 file:line 支脉定位（109 仓 + trendshift 385 仓 + 5 arXiv；含 §执行状态 实测复核） | Owner |
+| `docs/architecture/core/NEOTRIX-MASTER-BLUEPRINT.md` | **唯一图纸入口**（D-00~D-15） | Owner |
+| `docs/architecture/misc/directory/DIR-AUDIT-2026-09-27.md` | 目录架构审计（16 包依赖图 + 8 类重复类型）。**§六需加限定**：`nt_jev` 是活路径，勿当死代码 | Owner |
+| `docs/architecture/misc/directory/DIR-REMEDY-2026-09-28.md` | **目录架构解法** —— 第二棵树 `neotrix/` 层归属显式化 + 唯一裁决表 | Owner |
+| `docs/architecture/absorption/ABSORPTION-EXTERNAL-2026-09-27.md` | 外部吸收（trendshift 1041 仓 + 22 指定源） | Owner |
+| `docs/architecture/evolution/EVOLUTION-ROADMAP-CODE-NODES-2026-09-28.md` | **正典**：进化路线的 file:line 支脉定位（109 仓 + trendshift 385 仓 + 5 arXiv；含 §执行状态 实测复核） | Owner |
 | `docs/architecture/_superseded/EVOLUTION-ROADMAP-CODE-NODES-2026-09-27.md` | ⛔ 已归档，被 09-28 版取代（0.1/0.2/0.3 原始论证仍有效） | — |
-| `docs/architecture/OWNERSHIP.md` | **唯一裁决表** —— 每条以**构造点**取证（非 `mod` 声明）；含 4 处「同名不同型」判定 | Owner |
-| `docs/architecture/BATCH-FIX-CHECKLIST-2026-09-28.md` | **批量修复任务清单** A/B/C/D/E 五组 + 三道闸 + 回滚规程 | Owner |
-| `docs/architecture/LESSONS-2026-09-28-measurement-and-dedup.md` | 经验沉淀：测量台纪律 / 机器读 ledger / worktree index / 同名非重复 | Owner |
+| `docs/architecture/misc/misc/OWNERSHIP.md` | **唯一裁决表** —— 每条以**构造点**取证（非 `mod` 声明）；含 4 处「同名不同型」判定 | Owner |
+| `docs/architecture/misc/batch/BATCH-FIX-CHECKLIST-2026-09-28.md` | **批量修复任务清单** A/B/C/D/E 五组 + 三道闸 + 回滚规程 | Owner |
+| `docs/architecture/lessons/LESSONS-2026-09-28-measurement-and-dedup.md` | 经验沉淀：测量台纪律 / 机器读 ledger / worktree index / 同名非重复 | Owner |
 | `docs/architecture/absorption-sources/` | **吸收源清单** —— 483 仓 CSV + 436 条榜单排名 + 许可台账 + 5 论文；复核任何结论从这里开始 | Owner |
-| `docs/architecture/ABSORPTION-DSH-SIDEBAR-IM.md` | NeoBot 吸收正典记录（+12 模块 / IPC 97）；**neobot 改动的台账落点** | Owner |
-| `docs/architecture/LESSONS-2026-09-27-scanner-trust.md` | 经验沉淀：扫描器告警 / 门记录腐化 / 并发写入 | Owner |
-| `docs/architecture/LESSONS-20260929-checked-is-not-verified.md` | 经验沉淀：「我推演过」≠「我验证过」/ 能力断言看签名必翻车 / 提方案前先查自有 / 删入口≠删覆盖 / fixture 自造 / 授权≠免记账 | Owner |
+| `docs/architecture/absorption/ABSORPTION-DSH-SIDEBAR-IM.md` | NeoBot 吸收正典记录（+12 模块 / IPC 97）；**neobot 改动的台账落点** | Owner |
+| `docs/architecture/lessons/LESSONS-2026-09-27-scanner-trust.md` | 经验沉淀：扫描器告警 / 门记录腐化 / 并发写入 | Owner |
+| `docs/architecture/lessons/LESSONS-20260929-checked-is-not-verified.md` | 经验沉淀：「我推演过」≠「我验证过」/ 能力断言看签名必翻车 / 提方案前先查自有 / 删入口≠删覆盖 / fixture 自造 / 授权≠免记账 | Owner |
 | `docs/sessions/HANDOFF-TEMPLATE.md` | 交接模板（**已入库**，`AGENTS.md` 引用） | 所有会话 |
 | ~~`FUSION-ARCHITECTURE.md`~~ | ✅ **已于 2026-09-29 删除**（未跟踪文件，其"下一步"含已被证伪的"解决预存编译错误"） | — |
 | `DOCUMENTATION-MAP.md` | 本文档 | Owner |
@@ -180,7 +180,7 @@ skills/
 | 设计方案 | `YYYY-MM-DD-{topic}.md` | `2026-09-20-memory-distillation.md` |
 | 路线图 | `ROADMAP-{scope}.md` | `ROADMAP-ARCHITECTURE-FUSION.md` |
 | 分析报告 | `{topic}-analysis.md` | `gap-analysis.md` |
-| 任务清单 | `TODO.md`（**唯一权威**，末节为统一进化清单） | 根目录唯一 |
+| 任务清单 | `TODO.yml`（**唯一权威**，由 neotrix todo sync 生成，禁止手改） | 根目录唯一 |
 | 交接文档 | `docs/sessions/handoff-*.md`（**已入库**，`.gitignore` 白名单） | 每轮一份 |
 | API 文档 | `{module}.md` | `memory.md`, `security.md` |
 | 技能定义 | `SKILL.md` | 每个技能目录 |
@@ -194,7 +194,7 @@ skills/
 |---|------|------|
 | 1 | 根目录创建临时 md 文件 | 污染项目结构 |
 | 2 | `neotrix-core/docs/` 放研究笔记 | 应放 `docs/plans/` 或删除 |
-| 3 | 每个会话创建独立 TODO 文件 | 必须使用根目录 `TODO.md` |
+| 3 | 每个会话创建独立 TODO 文件 | 必须使用根目录 `TODO.yml` |
 | 4 | `skills/` 放非技能文件 | 破坏技能系统结构 |
 | 5 | `.neotrix/` 手动创建文件 | 运行时自动管理 |
 | 6 | 创建无日期前缀的方案文件 | 无法追踪时间线 |
@@ -219,12 +219,12 @@ skills/
 
 新会话开始时检查:
 
-- [ ] 读取 `TODO.md` 了解当前任务
+- [ ] 读取 `TODO.yml` 了解当前任务
 - [ ] 读取 `docs/standards/NEOTRIX-STD-1.0.md` 了解开发规则（正典；旧 `dev-rules.md` 已于 2026-09-29 删除）
 - [ ] 读取 `DOCUMENTATION-MAP.md` 了解文档标准
 - [ ] 不在禁止位置创建文件
 - [ ] 文件命名符合第二节规范
-- [ ] 完成任务后更新 `TODO.md` 状态
+- [ ] 完成任务后更新 `TODO.yml` 状态
 
 ---
 

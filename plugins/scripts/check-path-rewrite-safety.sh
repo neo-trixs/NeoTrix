@@ -37,7 +37,7 @@ cd "$ROOT" || exit 2
 SCOPE="--unified=0"
 [ "${1:-}" = "--staged" ] && SCOPE="--cached --unified=0"
 
-ROOTDOCS="AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.md"
+ROOTDOCS="AGENTS.md README.md DOCUMENTATION-MAP.md CONTRIBUTING.md RUST-STANDARDS.md TODO.yml"
 DIFFTMP=$(mktemp)
 trap 'rm -f "$DIFFTMP"' EXIT
 

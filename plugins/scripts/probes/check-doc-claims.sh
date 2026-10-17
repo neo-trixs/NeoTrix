@@ -26,16 +26,16 @@ cd "$(dirname "$0")/../.." || exit 2
 . scripts/probes/_lib.sh
 
 GATE="check-doc-claims.sh"
-T="TODO.md"
+T="TODO.yml"
 
 [ -f "$T.probe.bak" ] || cp "$T" "$T.probe.bak"
 # 起始校验和：用于末尾比对「还原是否逐字节一致」。
 # ⛔⛔ 不能用 `git diff --quiet` 当判据 —— 那是问「相对 HEAD 有没有 diff」，
-#    本轮实测：TODO.md 有本窗口自己的 3 处正当订正注释，探针立刻假失败 rc=1。
+#    本轮实测：TODO.yml 有本窗口自己的 3 处正当订正注释，探针立刻假失败 rc=1。
 #    ⇒ 分不清「我的改动」与「探针残留」，正是本仓反复吃的那类错。
 SUM0=$(shasum -a 256 "$T" | cut -d' ' -f1)
 # ⛔ 必须用 cp 不用 mv：mv 会**消耗** .bak，第二次 restore 就失败
-#    （实测第一轮选符号 + 第二轮正式断言共调 2 次 ⇒ 残留 2 行进 TODO.md）
+#    （实测第一轮选符号 + 第二轮正式断言共调 2 次 ⇒ 残留 2 行进 TODO.yml）
 restore() { cp "$T.probe.bak" "$T"; }
 cleanup() { restore; rm -f "$T.probe.tmp" "$T.probe.bak"; }
 trap cleanup EXIT
@@ -111,8 +111,8 @@ else
 fi
 restore
 
-# ── 字节安全：探针必须能把 TODO.md 还原到**逐字节**一致 ─────────────
-#   旧版用 `grep -v > tmp` 只删注入行会改变字节（实测把 TODO.md 弄出 diff）。
+# ── 字节安全：探针必须能把 TODO.yml 还原到**逐字节**一致 ─────────────
+#   旧版用 `grep -v > tmp` 只删注入行会改变字节（实测把 TODO.yml 弄出 diff）。
 SUM1=$(shasum -a 256 "$T" | cut -d' ' -f1)
 if [ "$SUM0" != "$SUM1" ]; then
   echo "  ❌ 探针跑完 ${T} 与探针开始时不一致 ⇒ 还原不是字节安全的" >&2

@@ -1,7 +1,7 @@
 //! Git Hook — Git 钩子工具
 //!
 //! 移植自 skills/dev-tools/git-hook/git-hook.sh
-//! 支持 pre-commit 钩子，检查 TODO.md 和 TODO.yml 同步
+//! 支持 pre-commit 钩子，检查 TODO.yml 同步
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,10 +21,9 @@ impl GitHook {
 
     /// 执行 pre-commit 钩子
     pub fn pre_commit(&self) -> Result<String, String> {
-        let todo_md = self.root.join("TODO.md");
         let todo_yml = self.root.join("TODO.yml");
 
-        // 检查 TODO.md 和 TODO.yml 是否同时被修改但不同步
+        // 检查 TODO.yml 是否被修改
         let output = Command::new("git")
             .args(["diff", "--cached", "--name-only"])
             .current_dir(&self.root)
@@ -33,42 +32,28 @@ impl GitHook {
 
         if output.status.success() {
             let changed_files = String::from_utf8_lossy(&output.stdout);
-            if (changed_files.contains("TODO.md") || changed_files.contains("TODO.yml"))
-                && todo_md.exists() && todo_yml.exists() {
-                    // 简单校验：TODO.md 的 [ ] 数量与 TODO.yml 的 pending 总量大致对齐
-                    let todo_content = fs::read_to_string(&todo_md)
-                        .map_err(|e| format!("Failed to read TODO.md: {}", e))?;
-                    let yml_content = fs::read_to_string(&todo_yml)
-                        .map_err(|e| format!("Failed to read TODO.yml: {}", e))?;
+            if changed_files.contains("TODO.yml") && todo_yml.exists() {
+                // 运行同步
+                let output = Command::new("neotrix")
+                    .args(["todo", "sync"])
+                    .current_dir(&self.root)
+                    .output()
+                    .ok();
 
-                    let todo_count = todo_content.matches("[ ]").count();
-                    let pending_count = yml_content.matches("status: pending").count();
-
-                    if todo_count > 0 && pending_count == 0 {
-                        return Ok(format!(
-                            "[GIT-HOOK] 警告：TODO.md 有 {} 项待办，但 TODO.yml 无 pending 项\n\
-                             [GIT-HOOK] 请先运行 `neotrix todo sync` 同步后再提交",
-                            todo_count
-                        ));
+                if let Some(output) = output {
+                    if output.status.success() {
+                        Ok("同步完成".to_string())
+                    } else {
+                        Ok("同步失败（静默跳过）".to_string())
                     }
+                } else {
+                    Ok("neotrix 未安装（静默跳过）".to_string())
                 }
-        }
-
-        // 运行同步
-        let output = Command::new("neotrix")
-            .args(["todo", "sync"])
-            .current_dir(&self.root)
-            .output()
-            .ok();
-
-        if let Some(output) = output {
-            if output.status.success() {
-                Ok("同步完成".to_string())
             } else {
-                Ok("同步失败（静默跳过）".to_string())
+                Ok("无变更".to_string())
             }
         } else {
-            Ok("neotrix 未安装（静默跳过）".to_string())
+            Err("Failed to run git diff".to_string())
         }
     }
 
