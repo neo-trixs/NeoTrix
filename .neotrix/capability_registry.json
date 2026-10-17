@@ -285,6 +285,14 @@
       "promoted_at": 1791452113,
       "rationale": "经验 '子代理派发连续 3 次被 cancel 时不要重试，直接切主 agent 手工取证（skill 兜底协议），四字段模式与 artifact 不变' 命中能力标签 'failure_recovery' 于域 Meta, 应强化对应能力节点 | ⛔ 未命中已注册能力（路由标签 'failure_recovery' 无提供者）",
       "signal": 0.7
+    },
+    {
+      "domain": "NT-META",
+      "capability": "consciousness::meta_cognition",
+      "action": "awakening_note",
+      "rationale": "[蒸馏-NT-META] 聚合 4 条经验的模式: 「--only 提交」双向夹带实证与不变量勘误：`git commit --only` 取的是工作树内容而非 index —— ① 本窗同文件在途编辑会被他窗后提者卷走（实测：本窗 TOD",
+      "signal": 0.76,
+      "promoted_at": 1792249213
     }
   ],
   "nodes": [
