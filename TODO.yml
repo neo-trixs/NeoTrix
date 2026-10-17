@@ -6,10 +6,10 @@ meta:
   updated_at: "2026-10-17"
   total_items: 6
   conflicts: 0
-  context: "蜕皮制落地（2026-10-17，DOCUMENTATION-MAP.md §四）：旧 21 条一次性退场 =
-    6 条测试夹具（parent/blockable/child 等，created 含非法月份 13）+ 15 条 30 天零活动
-    且无 session 归属的条目；现行 6 条中 3 条有当日实测红门证据（evidence 字段给了复现命令）。
-    旧文件声称的生成器 `neotrix todo sync` 早已随 kanban 删除，本次一并修掉三处死声称。"
+  context: "蜕皮制（DOCUMENTATION-MAP.md §四）运行中：首批 21 条于 2026-10-17 退场（提交
+    069d6bba9）；同日 molt-ci-wiring 完成退场（元门主循环 Q0/Q2/Q1 全口径 + ci.yml 两步，
+    证据=其提交）。当前 6 条中 5 条带可复现证据（见各 evidence）；molt-policy-batch2
+    为协议扩展点、无门可复现。"
 items:
   - id: neobot-plugin-load
     title: "nt_acp.rs::run_turn_inner 反向链缺插件装载点（check_tool_entrypoints 判红）"
@@ -56,17 +56,20 @@ items:
       - supply-chain/
       - evals/
     evidence: "check-layout.sh ALLOW 清单已登记；全仓 grep 无脚本/CI 读者（2026-10-17 实测）"
-  - id: molt-ci-wiring
-    title: "nt_molt.py 接入 CI 与 .githooks 激活核查（今天只接了活 pre-commit；ci.yml 属他窗
-      WIP 未动）"
-    priority: low
+  - id: plugin-manifest-argv-drift
+    title: "check-plugin-manifest.sh 壳 exec 丢 \"$@\"（修复文本漂进注释）⇒ 元门 Q2
+      结构上不可能失败；且 py --strict 存量 2 条 C5 计数漂移（crystal_kernel 68→73 /
+      skills 63→64）"
+    priority: medium
     status: pending
     created: "2026-10-17"
     updated: "2026-10-17"
     session: null
     files:
-      - plugins/scripts/pre-commit-naming-check.sh
-    evidence: "活 pre-commit 已加蜕皮段；CI 与 .githooks 链路未接（见交接件）"
+      - plugins/scripts/check-plugin-manifest.sh
+      - plugins/scripts/ops/check_plugin_manifest.py
+    evidence: "2026-10-17 实测：bash 壳 --strict rc=0 而 python3 直跑 rc=1（2 finding）；
+      ⛔ 修复顺序：①先清漂移 ②再补 \"$@\"（反序会让元门判该门恒红、CI 挂）"
   - id: molt-policy-batch2
     title: "蜕皮策略第二批：roadmap/followup 类将来的动作文件（须逐文件立判据后再进策略表，
       见 nt_molt.py 头注边界）"

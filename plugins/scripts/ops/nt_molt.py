@@ -47,6 +47,7 @@
 ## 退出码
 
     --check:   0 = 通过；1 = 有违规；2 = 环境/用法错（含 PyYAML 缺失、文件不存在）
+    --strict:  与 --check 同义（供元门 Q2 / CI 调用；advisory 不阻断）
     --apply:   0 = 蜕皮完成（或无事可做）；1 = 有 --apply 修不了的违规（需人工）
     --selftest: 0 = 全部夹具按预期（死判死、活判活）；2 = 任一夹具判错
 """
@@ -377,6 +378,8 @@ def selftest() -> int:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="蜕皮引擎（TODO.yml 时态最优校验）")
     ap.add_argument("--check", action="store_true", help="只读校验（默认）")
+    ap.add_argument("--strict", action="store_true",
+                    help="与 --check 同义（门基建口径：元门 Q2 / CI；违规即 exit 1，advisory 不阻断）")
     ap.add_argument("--apply", action="store_true", help="执行蜕皮：终结态条目退场")
     ap.add_argument("--selftest", action="store_true", help="合成夹具自测（供门注册表探针）")
     ap.add_argument("--file", default=None, help="目标文件（默认 <仓库根>/TODO.yml）")

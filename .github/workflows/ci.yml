@@ -170,6 +170,19 @@ jobs:
       #   plugins/scripts/probes/nt_claims_numbers.sh 覆盖**两种**失败模式实证。
       - name: "Claims-numbers gate (docs asserting numbers the code refutes)"
         run: bash plugins/scripts/check-claims-numbers.sh --strict
+      # 2026-10-17：TODO.yml 蜕皮门（DOCUMENTATION-MAP.md §四 时态模型）。
+      # 立门理由：TODO 载体长期「只追加不蜕皮」——首次实测 21 条里 6 条测试
+      #   夹具（含月份 13 的非法日期，无门发现）+ 15 条 30 天零活动；且全文件
+      #   声称由早已删除的 `neotrix todo sync` 维护。协议：完成项**退场**
+      #   （git 历史即归档），提交时拦截（pre-commit ⑤ 段校验 index 版本）+ CI 复判。
+      # 逻辑在 plugins/scripts/ops/nt_molt.py；check-todo-molt.sh 是元门发现
+      #   口径（check-*.sh + 字面 --strict）所需的壳（同 claims-numbers 谱系；
+      #   2026-10-17 实测：登记行直指 ops/*.py 时主循环永不覆盖）。
+      # 判读顺序同下：先探针（证明门非空）再门（真判）。
+      - name: "Todo-molt probe (synthetic fixtures: 7 dead states must each redden; never writes the worktree)"
+        run: bash plugins/scripts/check-todo-molt.sh --selftest
+      - name: "Todo-molt gate (TODO.yml keeps only open items; done residue must molt out)"
+        run: bash plugins/scripts/check-todo-molt.sh --strict
 
       # ── 记忆层两道门（2026-10-12，ADR-0006）────────────────────────────
       # 判读顺序刻意是 **先探针（证明门非空）再门（真判）**：
