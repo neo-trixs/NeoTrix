@@ -592,7 +592,9 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
+            ui_mode: crate::nt_config::UIMode::default(),
         };
+        let engine = crate::nt_engine::LocalEchoEngine;
         let engine = crate::nt_engine::LocalEchoEngine;
         let (status, report) = fire_handoff(&s, &cfg, &engine, &h.id, 101).expect("fire");
         assert_eq!(status, crate::nt_types::TurnStatus::Done);

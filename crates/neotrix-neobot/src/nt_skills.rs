@@ -292,7 +292,9 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
+            ui_mode: crate::nt_config::UIMode::default(),
         };
+        let empty = tmp_root("cfg-empty");
         let empty = tmp_root("cfg-empty");
         assert!(skills_for_config(&mkcfg(empty.clone())).is_none(), "无技能不拼接");
         let data = tmp_root("cfg-full");

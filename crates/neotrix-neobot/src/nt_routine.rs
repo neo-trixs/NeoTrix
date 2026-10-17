@@ -398,7 +398,9 @@ mod tests {
             computer_hosts: Vec::new(),
             extra_deny: Vec::new(),
             write_budget: crate::nt_config::default_write_budget(),
+            ui_mode: crate::nt_config::UIMode::default(),
         };
+        let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         (config, store)
     }
