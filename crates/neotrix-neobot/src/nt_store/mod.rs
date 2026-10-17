@@ -850,6 +850,9 @@ mod nt_store_ledger;
 /// 重导出：审批队列 UI 读 `ApprovalFinding` 具名行（模块私有 ⇒ 必须从此出）。
 pub use nt_store_ledger::{ApprovalDecision, ApprovalFinding, ConvoCost};
 mod nt_store_antibody;
+mod nt_store_backend;
+/// SIM-65：存储后端选择器；`from_url` 为唯一分派入口（现仅 SQLite。迁移是 SIM-65b 事）。
+pub use nt_store_backend::NtDbBackend;
 mod nt_store_run_facts;
 mod nt_store_messages;
 pub use nt_store_messages::{ChatMessage, MESSAGE_MAX_CHARS};
