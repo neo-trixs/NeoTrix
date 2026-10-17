@@ -25,12 +25,12 @@
 | # | 维度 | 10-16 | 10-17 | 增量证据 | 仍存缺口（任务号见 §4） |
 |---|---|---|---|---|---|
 | D1 | 执行门控与审批 | 4 | **4.5** | 跨进程 TTL 宿主（`ab0b3ebdb`）＋`if` 门（`ef50a56ad`） | HTTP/MCP 投递（依赖裁决）；模型评审员（已裁不判劣） |
-| D2 | 会话与长任务 | 3 | **3.5** | 崩溃终态行（`0ed31f130`） | 持久 transcript 跨 abort（仍开）；压缩执行器（**T3**） |
+| D2 | 会话与长任务 | 3 | **3.5** | 崩溃终态行（`0ed31f130`） | 持久 transcript 跨 abort（仍开）；压缩执行器 T3 ✅（`26528d0aa`） |
 | D3 | 输入与编辑 | 3 | 3 | keymap 已入 v1＋ntcode 配置应用（v2 未接） | 证据门进真环（触发器未到）；v2 死字段（**T8**） |
 | D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗（既定 defer） |
 | D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产（**T6**） |
 | D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
-| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents/skill/rewind 运行时（**T4/T5/T2**） |
+| D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents/skill 运行时（**T4/T5**）；rewind **T2 ✅**（`8fb84654e`） |
 
 ## 3. 生产消费矩阵（本报告核心取证）
 
@@ -52,7 +52,7 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
-**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。
 
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
 
@@ -80,6 +80,12 @@
   - **对话级 rewind**：`rewind_boundary`/`preview_rewind` 需**消息索引＋回合起点**模型；`NtTuiState` 只有平铺 `transcript: Vec<String>`（显示行）＋`history`（已提交输入）＋`round_no`（计数）——**无消息/回合承载位**，硬接只能猜 ⇒ 与 **T3 会话宿主（turn 模型）同前置**：先裁「谁持回合」，再一并接 rewind 与自动压缩。
   - **Esc 双击 arm**（`DOUBLE_ESC_MS`）：需调用方时钟；`apply_key` 无时钟（该臂在 v1 亦不可达，注释已声明），v2 主循环有时钟但**动作无模型可施** ⇒ 随模型一并接。
   - **勘误（本表原文口径）**：`UndoStack` 非「全零消费」——已被 `nt_neocode_vim` 纯机消费、**v1** `/vim` 可达；**v2 不可达**（`rg vim nt_tui_app.rs` 零命中，v2 无 /vim 路由）。原表述按「neotrix-core 直连」口径成立，按「模块有无活消费」口径不成立（R-GRAN：断言粒度）。
+- ✅ **落地记（2026-10-17 晚三，代码 `8fb84654e`；DESIGN `fd360c210`）**——「无承载位」缺口按「UI 侧回合镜像」结案（回合真身仍归 drive，T3 §T3-8；本窗只镜像不篡）：
+  - **模型**（v2 私有瞬态，不进 checkpoint）：`messages`（已呈递 raw 行——`ok/no` 前缀原文保真，`parse_lines` 无损重发）＋`turn_starts`（`UiEvent::Demands` 窗＝轮界，与 drive 每轮一一对应）＋`undo: UndoStack<Vec<String>>`（呈递批次）＋`last_esc_ms`（双击时钟，主循环 `t0.elapsed()` 供）。
+  - **接线**：`app_key` 新增双击臂（**先于既有各臂的加法臂**）：仅「双击 ∧ 输入空 ∧ 可回退」消费，否则逐字节落回原臂 ⇒ **单击全臂零变更＝验收「不互吞」的形式化**。`try_rewind`：`preview_rewind` 算边界＋`undo()` 弹批次回填输入区；首轮不可退＝CC 硬限制（拒绝提示、镜像/输入不动）。实录出真实数字行（replayed/dropped_turns 直出）。
+  - **可达性矩阵写死**（设计 §T2-2）：主路径＝「稿件双击」（首击＝清稿非终态 → 快速第二击 ⇒ 回退）；空输入直接双击**结构性不可达**（首击＝既有 `Finish` 空回终态）⇒ `esc_step` 统一路由 **defer**（改判条件：若定裁「空 Esc 改 Noop、结束轮走 Ctrl+C/D」可升级）。⛔ 未动任何既有终态臂。
+  - **验证**：隔离树 `nt-verify-t2`（`--detach 0b1f9dfd1`＋单文件副本）全量 `--lib`＝**14057/0/41 ignored**；**提交态复验**（树 checkout `8fb84654e`，含他窗漂移两提交）＝**14057/0/41 ignored**（70.56s）；模块 `nt_tui_app::tests` 43/43；探针（摘双击臂）⇒ `test_double_esc_rewinds_last_send` **红**（`left: ""` vs `right: "第二条"`）→ 逐字节还原，md5＝`73f74610…`＝基线；提交 blob md5 三查一致；`-S`（`fn try_rewind`/测试名）唯一指向 `8fb84654e`。
+  - **不做清单**（如实）：drive 重放/fork 不建（一轮一经运行不可撤回、本架构无会话 fork；回退只回填输入区，重发走正常通道）；显示实录不回滚（运行记录，回滚它＝用户失现场）；镜像不进 checkpoint（`/resume` 重建为空，与 vim 态同处理）；`held` 不接（v2 零消费，R-P79）；多行批次以 `\n` 拼接回填（文本零改，渲染多行表现留观）。
 
 **T3 自动压缩执行器（U5）**——先 DESIGN 再码
 - 对标：CC auto-compact／Codex compaction。

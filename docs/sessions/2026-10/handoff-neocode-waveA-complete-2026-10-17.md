@@ -232,3 +232,25 @@
   - [x] `--only` 取工作树内容：提交前核 4 文件仅本窗改动
   - [x] 文档/代码分提交（代码 `26528d0aa`；文档为本段提交）
   - [x] 验证树 `nt-verify-t3` 收（gate 双闸：clean ✓＋已含于分支 ✓；定点 `git worktree remove`）
+
+### 追加段 8（2026-10-17 晚三 · T2 Rewind/撤销闭环落地）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T2-REWIND-2026-10-17.md`（提交 `fd360c210`）——§T2-2 裁决＝双击臂为「先于既有各臂的**加法臂**」（单击零变更＝验收「不互吞」的形式化）；可达性矩阵写死（主路径＝稿件双击：首击清稿非终态→快速第二击回退；**空输入直接双击结构性不可达**——首击＝既有 `Finish` 空回终态）；§T2-6 defer＝`esc_step` 统一路由（空 Esc 槽位冲突；改判条件＝若定裁「空 Esc 改 Noop、结束轮走 Ctrl+C/D」可升级）。
+- **代码**（提交 `8fb84654e`，仅 `neotrix-core/src/l1_action/nt_tui_app.rs`，+202/−7）：
+  - 字段四（瞬态，不进 checkpoint）：`messages`（已呈递 raw 行，`ok/no` 前缀原文保真）＋`turn_starts`（`UiEvent::Demands` 窗＝轮界）＋`undo: UndoStack<Vec<String>>`（呈递批次）＋`last_esc_ms`（双击时钟）；
+  - `finish_input`：`std::mem::take(collected)` 后非空入镜像；`on_event(Demands)`：推轮界；
+  - `app_key(…, now_ms)`：新增双击臂（`DOUBLE_ESC_MS` 同式判定＋`last_esc_ms` 每次 Esc 记录）＋ `try_rewind`（`preview_rewind` 算边界 → `undo()` 弹批次回填输入区 → 实录出 replayed/dropped_turns 真实数字行；首轮拒绝＝CC 硬限制）；主循环 `t0.elapsed()` 供钟；
+  - 3 测试（成功／边界拒绝／不互吞：窗口外不触＋有窗空输入 Finish 原样）＋探针靶注两处。
+- **验证**（干净检出隔离树 `nt-verify-t2`）：
+  - ① `--detach 0b1f9dfd1`＋单文件副本：全量 `--lib`＝**14057/0/41 ignored**（69.83s）；模块 `nt_tui_app::tests`＝**43/43**；
+  - ② **提交态复验**（树先 `checkout -- <文件>` 清树，再 `checkout 8fb84654e`；双核 `rev-parse HEAD`＝`8fb84654e…`＋`status --porcelain` 空）：**14057/0/41 ignored**（70.56s）；
+  - ③ 探针：摘 `app_key` 双击臂 ⇒ `test_double_esc_rewinds_last_send` **红**（`left: ""` vs `right: "第二条"`）→ 逐字节还原（md5＝`73f74610b72fa25fcd84639a0b62be2d`＝基线）；主树零残留（rg 复核「探针：本块被摘」不在主树）。
+- **锁审计**：改 `.rs` ⇒ 提交后重跑 `nt_lock_audit.py`＝**0 可疑**（未沿用旧值）。
+- **归属**：`git show --stat` 仅本文件（设计文档另提交）；`-S "fn try_rewind"`／`-S "test_double_esc_rewinds_last_send"` 唯一指向 `8fb84654e`；提交 blob md5＝`73f74610…` 与隔离树/基线三查一致。
+- **他窗共存注记**：提交期间他窗插入 `edbe82558`（trade RFQ API）／`f2c0382a0`（gate-registry）两提交 ⇒ 按 T8/T3 先例补提交态复验（上 ②，全绿）；主树 `api.rs`（trade，+64 未提交 WIP，`list_inventory` 中间态）使主树 test 构建暂红——**非本窗文件，未碰**（隔离树验证的依据即此）。
+- **收工自查（本段）**：
+  - [x] 探针红后立即还原＋md5 核对，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核该文件 diff 仅 T2 内容（+202/−7 逐行属本窗）
+  - [x] 文档/代码分提交（设计 `fd360c210`／代码 `8fb84654e`；本段文档为第三提交）
+  - [x] 未抬分：七维评分不动，重估交下一轮独立审计
+  - [x] 验证树 `nt-verify-t2` 收（gate 双闸＋定点 `git worktree remove`）
