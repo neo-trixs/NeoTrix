@@ -131,6 +131,8 @@
 
 **量级**：Tier2–3（输入环改动面大，分三批；此为首批）。
 
+**状态**：✅ 2026-10-17（他窗实现：`cmd_reassemble` arm 证据门 + `InputReassembler` 六分支；`test_evidence_gate_arm_claim_release` 绿；bin 套件 59/0 核验）。
+
 #### B-3：P1-3② `neocode img show <png>` 发射/回退闭环
 **缺陷**：`nt_kitty_transmit_png` 生产 0 调用（Kitty 零发射，P1-3 已关传输正确性但无消费者，R-P79 反向）。
 
@@ -144,6 +146,8 @@
 3. 真机：`TERM=xterm-kitty neocode img show <png>` 观察 APC 输出（TTY 矩阵 T1-6 补验）。
 
 **量级**：Tier2（①需 I6 预览窗联动；②独立可先行——选②先做，闭环 R-P79）。
+
+**状态**：✅ 2026-10-17（他窗实现：`cmd_img_show` Kitty 帧发射 / 文本回退卡 / 非 PNG 拒绝；`test_img_show_rejects_non_png`/`test_img_show_rejects_missing` 绿；bin 套件 59/0 核验）。
 
 #### B-4：Keymap→TUI 消费
 **缺陷**：`apply_keymap` 纯部已绿（B11 `99002af67`），但 `nt_dialogue_tui.rs` 零消费（help 覆盖层＋picker 已在位，缺 Keymap→TUI 接线）。

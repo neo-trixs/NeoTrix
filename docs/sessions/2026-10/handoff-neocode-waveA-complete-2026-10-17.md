@@ -103,3 +103,27 @@
 - [x] lock audit 重跑 @17:54 = 0 可疑（未沿用旧值）
 - [x] 重复测试（本窗误建）已撤除
 - [x] worktree prune（0 余）+ 联合构建收尾（C-2 已入库 `d046c7e99`）
+
+---
+
+## 最终状态（2026-10-17 晚收工）
+
+### 计划表全项状态
+
+| 任务 | 状态 | 归属 |
+|---|---|---|
+| A-1/A-2/A-3 | ✅ | 本窗 `93dac238e` / `11a173f86` |
+| B-1 | ✅ | 本窗 `cd5c30e75` |
+| B-2 证据门进输入环 | ✅ | 他窗实现（`cmd_reassemble` arm + `InputReassembler`；59/0 核验） |
+| B-3 img show 闭环 | ✅ | 他窗实现（`cmd_img_show` Kitty/文本回退；59/0 核验） |
+| B-4 Keymap→TUI | ✅ | 接线已在位（66/0 核验） |
+| C-1 崩溃终态 | ✅ | `bdce2feed`（他窗代提交本窗三文件） |
+| C-2 park 持久化 | ✅ | `d046c7e99`（两窗贡献同 commit） |
+| C-3 plan 输出例外口 | ✅ 记账 | 零消费实证，不硬接 |
+| C-4 hooks v2 | ✅ 记账 | v2 范围已记设计文档 |
+
+### 仍阻塞项（非本窗可解）
+
+1. **`cargo check --all-targets -p neotrix`**：HEAD 本身不编译（他窗 `l6_meta/nt_core_self` 5 文件 WIP 残留），属他窗 P0（跑三道闸）。
+2. **release 侧全局 panic hook**（C-1 另一半）：`panic = "abort"` 下到不了 drive 级边界；计划表记 shortcut 待 release 真机验证后回访。
+3. **`nt_neocode.rs`**：他窗热文件（5 min 内有改动），本窗未碰；B-2/B-3 已由该窗完成并验证。
