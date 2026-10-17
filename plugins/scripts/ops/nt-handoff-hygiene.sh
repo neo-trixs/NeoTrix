@@ -27,9 +27,9 @@ ok()   { printf '%s  OK:%s %s\n' "$GRN" "$RST" "$*"; }
 
 note "══════ 交接文档卫生门 ══════"
 
-# ── 判据 1：sessions/*.md 与 README 索引必须逐份对齐（本门的主判据）──────
-if [ ! -f sessions/README.md ]; then
-  bad "缺 sessions/README.md（索引入口）"
+# ── 判据 1：docs/sessions/*.md 与 README 索引必须逐份对齐（本门的主判据）──────
+if [ ! -f docs/sessions/README.md ]; then
+  bad "缺 docs/sessions/README.md（索引入口）"
 else
   actual_list=$(mktemp); listed_list=$(mktemp)
   trap 'rm -f "$actual_list" "$listed_list"' EXIT
@@ -37,7 +37,7 @@ else
     ! -name 'README.md' ! -name 'OPEN-DEFECTS.md' -exec basename {} \; \
     | LC_ALL=C sort > "$actual_list"
   # 索引里的条目：表格行首为 `| \`handoff-xxx.md\`` 或 `| \`HANDOFF-xxx.md\``
-  grep -oE '^\| `[A-Za-z0-9_.-]+\.md`' sessions/README.md \
+  grep -oE '^\| `[A-Za-z0-9_.-]+\.md`' docs/sessions/README.md \
     | sed -E 's/^\| `([^`]+)`$/\1/' | LC_ALL=C sort -u > "$listed_list"
   a=$(wc -l < "$actual_list" | tr -d ' '); l=$(wc -l < "$listed_list" | tr -d ' ')
   if [ "$a" != "$l" ]; then
@@ -52,9 +52,9 @@ else
 fi
 
 # ── 判据 2：OPEN-DEFECTS.md 必须存在（缺陷单一入口）────────────────────
-[ -f sessions/OPEN-DEFECTS.md ] \
+[ -f docs/sessions/OPEN-DEFECTS.md ] \
   && ok "OPEN-DEFECTS.md 在（缺陷单一入口）" \
-  || bad "缺 sessions/OPEN-DEFECTS.md ⇒ 缺陷会退回散落正文、随窗口沉底"
+  || bad "缺 docs/sessions/OPEN-DEFECTS.md ⇒ 缺陷会退回散落正文、随窗口沉底"
 
 # ── 判据 3：无界增长：target/debug/incremental ──────────────────────────
 # 这条**只报阈值**不当阻断（照「演进指标不当阻断」的纪律）：它会随正常编辑

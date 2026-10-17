@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn test_analyze_single_package() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_analyze_single_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_analyze_single_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -365,7 +365,7 @@ tokio = { version = "1", features = ["full"] }
 
     #[test]
     fn test_workspace_members() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_workspace_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_workspace_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let root_toml = r#"
 [package]
@@ -398,7 +398,7 @@ serde = "1"
 
     #[test]
     fn test_find_package() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_find_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_find_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -418,7 +418,7 @@ version = "2.0.0"
 
     #[test]
     fn test_dependency_graph() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_depgraph_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_depgraph_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let root_toml = r#"
 [package]
@@ -463,7 +463,7 @@ version = "0.1.0"
 
     #[test]
     fn test_detect_cycles() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_cycles_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_cycles_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let root_toml = r#"
 [package]
@@ -509,7 +509,7 @@ a = { path = "../a" }
 
     #[test]
     fn test_stats() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_stats_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_stats_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -535,7 +535,7 @@ tokio = { version = "1", optional = true }
 
     #[test]
     fn test_features_parsing() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_features_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_features_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -561,7 +561,7 @@ extra = ["dep::extra_dep"]
 
     #[test]
     fn test_optional_dependency() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_optional_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_optional_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -584,7 +584,7 @@ serde = { version = "1", optional = true }
 
     #[test]
     fn test_git_dependency() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_gitdep_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_gitdep_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,
@@ -608,7 +608,7 @@ my_lib = { git = "https://github.com/user/my_lib.git", branch = "main" }
 
     #[test]
     fn test_dependency_graph_non_existent() {
-        let dir = std::env::temp_dir().join(format!("neotrix_test_dep_nonexist_", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("neotrix_test_dep_nonexist_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         create_temp_toml(
             &dir,

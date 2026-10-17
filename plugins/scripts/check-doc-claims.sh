@@ -13,7 +13,7 @@
 #   · 只检查**可机器判定**的断言：文档里点名了具体文件/模块路径，且该路径可 grep。
 #   · 「某项未验证」「某门待跑」等**时点性**断言不在本门范围 —— 那类只能靠
 #     复核流程，本门判不了。
-#   · 历史交接件（sessions/handoff-*.md）默认**豁免**：它们是时点记录，
+#   · 历史交接件（docs/sessions/handoff-*.md）默认**豁免**：它们是时点记录，
 #     改写等于篡改历史。豁免可用 DOC_CLAIMS_SESSIONS=1 打开。
 #
 # 退出码：0 = 无被反驳的断言；1 = 有（CI 会红）；2 = 用法/环境错。
@@ -41,7 +41,7 @@ cd "$REPO_ROOT" || exit 2
 # 允许扫描的文档范围。
 DOC_GLOBS=(docs/architecture/*.md TODO.md)
 if [ "${DOC_CLAIMS_SESSIONS:-0}" = "1" ]; then
-  DOC_GLOBS+=(sessions/handoff-*.md)
+  DOC_GLOBS+=(docs/sessions/handoff-*.md)
 fi
 
 fail=0

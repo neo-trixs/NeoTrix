@@ -23,6 +23,7 @@ pub mod nt_memory_kb;
 pub mod nt_memory_openknowledge;
 pub mod selective_memory;
 pub mod addressable_store;
+pub mod nt_layer_stack;
 
 /// Memory Consolidation — short-term promotion, working memory, TTL cache (R-P117, R-P118, R-MEM09).
 pub mod consolidation;

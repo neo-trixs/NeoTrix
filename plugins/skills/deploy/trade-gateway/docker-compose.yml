@@ -1,0 +1,80 @@
+# trade-gateway 编排：网关（server 面）+ 例行守护（worker 面）+ 数据卷
+#
+# 拓扑对标：
+# - Medusa `server + worker` / Saleor `api + worker + scheduler`：本仓对应
+#   `gateway` + `routine daemon`（15min 兜底轮询地板，见 bin/neobot.rs RoutineCmd）。
+# - Bagisto 单容器 supervisor：本仓 dev 可用 `profiles: [dev]` 的单服务形态，
+#   生产必须 gateway/worker 分开（网关可水平扩，daemon 单实例防双跑）。
+# - ERPNext `bench new-site` 首次建站：本仓对应首次启动自动建库（SQLite），
+#   无需 seed 脚本；生产永不自动 seed（与 medusa-docker 同律）。
+#
+# 启动：
+#   1. cp .env.example .env && chmod 600 .env secrets/*（token 文件须 0600，
+#      网关启动时会告警宽权限，见 nt_gateway::load_bearer_file）
+#   2. docker compose -f plugins/skills/deploy/trade-gateway/docker-compose.yml up -d --build
+#   3. curl http://localhost:8080/health  # {"ok":true}
+#
+# ⛔ 未在本机实跑（无 docker，2026-10-16）。首跑者先 `docker compose config`
+# 验证渲染，再 up，并把结果贴进 README 首构建记录。
+
+name: neotrix-trade
+
+services:
+  gateway:
+    build:
+      context: ../../../..
+      dockerfile: plugins/skills/deploy/trade-gateway/Dockerfile
+    image: neotrix-trade-gateway:latest
+    container_name: neotrix-trade-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    environment:
+      NEOBOT_DATA_DIR: /data
+      # Bearer 鉴权：文件路径形态（token 本身永不进 env/argv，见 bin/neobot.rs Gateway）。
+      NEOBOT_GATEWAY_AUTH_FILE: /run/secrets/gateway_bearer
+      # 贸易后端（core nt_io_web）：网关代理 + agent trade_call 同读此值；
+      # 空 = 贸易面 501/诚实失败（SIM-69）。单机联调填 host.docker.internal:PORT。
+      NEOTRIX_TRADE_API_BASE: ${NEOTRIX_TRADE_API_BASE:-}
+    env_file:
+      - .env
+    secrets:
+      - gateway_bearer
+    volumes:
+      # SQLite 库 + 插件清单 + 配对亭内存快照全落此卷（删卷 = 删库，备份即拷卷）。
+      - trade_data:/data
+    networks:
+      - trade_net
+    # ⛔ 刻意无 healthcheck：slim 镜像无 curl/wget，`--help` 探针只能证明
+    # 二进制存在、证明不了在服务。就绪判据 = 宿主机 `curl /health`（见 README）。
+
+  worker:
+    image: neotrix-trade-gateway:latest
+    container_name: neotrix-trade-worker
+    restart: unless-stopped
+    # worker 面：同一镜像，只换 command（Medusa workerMode 同构）。
+    # poll-secs 地板 900（15min），见 RoutineCmd::Daemon。
+    command: ["routine", "daemon", "--engine", "echo", "--poll-secs", "900"]
+    environment:
+      NEOBOT_DATA_DIR: /data
+    env_file:
+      - .env
+    volumes:
+      - trade_data:/data
+    networks:
+      - trade_net
+    depends_on:
+      gateway:
+        condition: service_started
+
+volumes:
+  trade_data:
+    name: neotrix-trade-data
+
+networks:
+  trade_net:
+    name: neotrix-trade-net
+
+secrets:
+  gateway_bearer:
+    file: ./secrets/gateway_bearer.txt

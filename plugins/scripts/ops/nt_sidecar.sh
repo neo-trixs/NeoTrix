@@ -8,7 +8,7 @@ cd /Users/neo/Downloads/neotrix || exit 1
 case "${1:-status}" in
   start)
     sh scripts/ops/nt_mem_gate.sh || exit 2
-    nohup sh sessions/logs/sidecar_gate.sh >/dev/null 2>&1 &
+    nohup sh docs/sessions/logs/sidecar_gate.sh >/dev/null 2>&1 &
     echo "[sidecar] gate launched, polling :8149/health (up to ~10min)"
     ;;
   stop)

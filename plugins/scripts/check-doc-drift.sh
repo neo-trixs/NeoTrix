@@ -256,7 +256,7 @@ mv "$LINKTMP.keep" "$LINKTMP"
 [ -f "$LINKTMP" ] && sort -u "$LINKTMP" -o "$LINKTMP"
 
 # ── 剔除三类**非路径** token（2026-09-29 实测踩到，见下）────────────────
-#   ① glob 前缀：  sessions/handoff-<窗口>.md  被截成 sessions/handoff-
+#   ① glob 前缀：  docs/sessions/handoff-<窗口>.md  被截成 docs/sessions/handoff-
 #   ② 行号引用：  core/skills/mod.rs:25 被截成 skills/mod.rs（子串）
 #   ③ 通配文档：  `LESSONS-*.md` / `docs/2-PLANS/` 这类不是具体文件
 #   ⛔ 不剔除的话门会恒红，而恒红的门比没有门更坏（它训练人忽略红色）。
@@ -273,7 +273,7 @@ while IFS= read -r p; do
   case "$p" in
     *...*|*…*) continue ;;
   esac
-  # ① glob 前缀：前缀后无扩展名、且以 - 结尾（sessions/handoff-）
+  # ① glob 前缀：前缀后无扩展名、且以 - 结尾（docs/sessions/handoff-）
   case "$p" in *-) continue ;; esac
   # ② 纯 glob 片段（含 * 或 ?）
   case "$p" in *'*'*|*'?'*) continue ;; esac

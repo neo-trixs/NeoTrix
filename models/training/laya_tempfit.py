@@ -5,7 +5,7 @@
 ECE 0.246 偏高。用我方 jev_kev.jsonl 600 行做 temperature scaling：
 p_T = sigmoid(logit(p)/T)，网格搜 T 最小化 NLL，上报 ECE/Brier 前后对比。
 用法: python3 models/training/laya_tempfit.py [--n 600]
-产出: models/training/laya_temps.json + sessions/logs/laya_tempfit.done
+产出: models/training/laya_temps.json + docs/sessions/logs/laya_tempfit.done
 """
 import argparse
 import json

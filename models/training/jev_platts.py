@@ -12,7 +12,7 @@
     a>=0.05；logit 截断 ±6；p 截断 1e-6；NLL 截断 1e-9）
 用法: python3 models/training/jev_platts.py [--n 1130] [--port 8149]
 产出: models/training/jev_calib_rows.jsonl + models/training/jev_platts.json
-      + sessions/logs/jev_platts.done（门控脚本写）
+      + docs/sessions/logs/jev_platts.done（门控脚本写）
 """
 import argparse
 import json

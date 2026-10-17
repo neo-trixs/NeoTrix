@@ -91,6 +91,8 @@ pub mod proxy_daemon_wrapper;
 #[cfg(feature = "ios-bridge")]
 pub mod ffi;
 pub mod nt_core_event_bus;
+pub mod nt_core_event_runtime;
+pub mod nt_cas;
 // 2026-10-03 从 `l5_cognition/nt_core_dispatch.rs` **下沉**到基座。
 // 依据：该模块**零 use、纯 std、完全自包含**，且它的消费者
 // （`nt_core_event_bus` / 原 `nt_io_mcp_bridge`，后者已于 2026-10-10 删除）**都不在 L5**

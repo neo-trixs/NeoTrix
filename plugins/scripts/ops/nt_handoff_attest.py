@@ -9,7 +9,7 @@
 设计（planning-with-files 宣誓熔炼，己方表述）：
   digest 是普通本地 SHA-256 值，不是签名：能换文件＋换章者即可伪造。
   本门只回答“自宣誓后是否被改”，不回答“宣誓时内容是否对”。
-  stale 信号（自宣誓后的流逝天数＋sessions/ 新增交接数）只读 git，不写盘。
+  stale 信号（自宣誓后的流逝天数＋docs/sessions/ 新增交接数）只读 git，不写盘。
   退出码：0＝OK；1＝TAMPERED/NO-STAMP/用法错；--selftest 断言失败即抛。
 """
 import hashlib

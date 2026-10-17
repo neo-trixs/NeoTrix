@@ -6,7 +6,7 @@ brier/ece_bin/summarize），门控铁律：赢换门，输吸方法论。
 kev 不重跑（历史 ab4：acc=0.512 brier=0.307 ece=0.160 conf=0.673；AgentJev ref：
 acc=0.575 brier=0.327 ece=0.211 conf=0.725），只跑 Laya 新臂 + 复测 AgentJev 现状。
 用法: python3 models/training/ab_threeway.py [--n 80] [--seed 13]
-产出: models/training/ab_threeway_report.md + sessions/logs/ab5.done
+产出: models/training/ab_threeway_report.md + docs/sessions/logs/ab5.done
 """
 import json
 import os

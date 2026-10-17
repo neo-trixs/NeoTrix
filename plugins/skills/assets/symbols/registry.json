@@ -1,0 +1,1406 @@
+{
+  "$schema": "neotrix.symbols/1",
+  "meta": {
+    "collection": "nt-sym",
+    "version": "1.0.0",
+    "created": "2026-10-12",
+    "source_kind": "用户提供的 12×12 手绘符号网格图（位图，无矢量源、无署名）",
+    "redraw_policy": "**几何重绘，不是描摹复刻**。按源图的构图意图，用 NeoTrix 单线制重新构造；因此每个符号都是可登记的原创矢量，而非第三方图形的复制。",
+    "unit": 24,
+    "stroke": 1.6,
+    "cap": "round",
+    "join": "round",
+    "live": [1.5, 22.5],
+    "grid": { "rows": 12, "cols": 12 },
+    "style_spec": "对齐 des/icon-design 硬规则：24×24 构造网格 / 1.6px hairline / round 连接 / gold 阶 token。合集与 docs 品牌图标因此同尺同重，可并排使用。",
+    "palette": {
+      "stroke": "url(#gold)",
+      "gradient": ["#F0E3C4", "#D6AC58", "#C2933F"],
+      "surface": "#FCFAF3",
+      "muted_ink": "#8A7B57"
+    },
+    "license": "本文件与 dist/ 下全部矢量为本项目原创几何重绘，随仓许可发布；**不含**源图的任何像素或位图数据。",
+    "provenance_caveat": "源图为无署名手绘合集，混合了炼金 / 行星占星 / 几何密印 / 文字变体 / 器物简笔等来源。除少数有标准 Unicode 码位者外，**逐格逐一考据不可行** —— 故绝大多数 identity 留空。",
+    "identity_discipline": "`form`（几何构成描述）描述的是**我画了什么**，永远可自证；`identity`（考据名）是**外部事实**，必须有 `source` 才许填。「我不认得」是合法状态，编一个像样的名字不是。"
+  },
+
+  "families": [
+    { "id": "alchemy", "desc": "炼金/相性符号（金属、元素、汞硫盐一系）" },
+    { "id": "astral", "desc": "行星/占星/天文符号" },
+    { "id": "sigil", "desc": "几何密印（点阵连线、叠圆、织格）" },
+    { "id": "script", "desc": "字母/数字/文字形变体" },
+    { "id": "organic", "desc": "有机/曲线构成（螺旋、涡、波、卷）" },
+    { "id": "object", "desc": "器物/具象简笔（器、箭、封、笔、轮）" },
+    { "id": "abstract", "desc": "抽象几何（无外部名可考）" }
+  ],
+
+  "symbols": [
+    { "id": "nt-sym-001", "cell": "r01c01", "family": "organic",
+      "form": "开口涡卷：主线自右上入，逆时针内卷约两圈，尾端右下外扬",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M20 6 C14 2 7 4 6 10 C5 16 11 20 16 18 C20 16 21 11 18 8" },
+        { "p": "line", "x1": 18, "y1": 8, "x2": 21, "y2": 7 }
+      ] },
+
+    { "id": "nt-sym-002", "cell": "r01c02", "family": "alchemy",
+      "form": "圆环顶上生两只外张弯角（角根起于环上沿），圆心一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 13, "r": 7 },
+        { "p": "path", "d": "M8.3 7.6 C6 5 5 2.5 7.5 2" },
+        { "p": "path", "d": "M15.7 7.6 C18 5 19 2.5 16.5 2" },
+        { "p": "dot", "cx": 12, "cy": 13, "r": 1.2 }
+      ] },
+
+    { "id": "nt-sym-003", "cell": "r01c03", "family": "sigil",
+      "form": "上下对顶双三角（沙漏），一条竖线自上而下贯穿并在两头出头",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 6 L20 6 L12 13 Z" },
+        { "p": "path", "d": "M4 18 L20 18 L12 11 Z" },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 }
+      ] },
+
+    { "id": "nt-sym-004", "cell": "r01c04", "family": "alchemy",
+      "form": "正三角内一道横杠，三角下方另置一条独立底座横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[7, 15], [17, 15], [12, 6]], "close": true },
+        { "p": "line", "x1": 9.5, "y1": 11, "x2": 14.5, "y2": 11 },
+        { "p": "line", "x1": 5, "y1": 18, "x2": 19, "y2": 18 }
+      ] },
+
+    { "id": "nt-sym-005", "cell": "r01c05", "family": "abstract",
+      "form": "一根竖线配三条自上而下递长的横杠（权杖/阶梯）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 7, "y1": 7, "x2": 17, "y2": 7 },
+        { "p": "line", "x1": 9, "y1": 12, "x2": 15, "y2": 12 },
+        { "p": "line", "x1": 5, "y1": 17, "x2": 19, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-006", "cell": "r01c06", "family": "alchemy",
+      "form": "X 形对角交叉，四个端点中上下两端各带一个外翻小钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 5, "y1": 6, "x2": 19, "y2": 18 },
+        { "p": "line", "x1": 19, "y1": 6, "x2": 5, "y2": 18 },
+        { "p": "path", "d": "M5 6 C3.5 4 4.5 2 7 3" },
+        { "p": "path", "d": "M19 18 C20.5 20 19.5 22 17 21" }
+      ] },
+
+    { "id": "nt-sym-007", "cell": "r01c07", "family": "sigil",
+      "form": "上方两条长短不一的横杠，下方一个 X 形底座",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 7, "y1": 4, "x2": 17, "y2": 4 },
+        { "p": "line", "x1": 6, "y1": 9, "x2": 18, "y2": 9 },
+        { "p": "line", "x1": 7, "y1": 21, "x2": 17, "y2": 14 },
+        { "p": "line", "x1": 17, "y1": 21, "x2": 7, "y2": 14 }
+      ] },
+
+    { "id": "nt-sym-008", "cell": "r01c08", "family": "sigil",
+      "form": "三圆同高交叠成花：中央一圆，两侧两圆各向外穿出一瓣",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 4.5 },
+        { "p": "circle", "cx": 6.5, "cy": 12, "r": 4.5 },
+        { "p": "circle", "cx": 17.5, "cy": 12, "r": 4.5 }
+      ] },
+
+    { "id": "nt-sym-009", "cell": "r01c09", "family": "organic",
+      "form": "大开口圆弧（C），右下端拖出一段短钩尾",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M19 6 C15 3 8 4 5.5 9 C3 14 6 19 12 19.5 C16 20 19 17.5 19.5 14" },
+        { "p": "line", "x1": 19.5, "y1": 14, "x2": 22, "y2": 16 }
+      ] },
+
+    { "id": "nt-sym-010", "cell": "r01c10", "family": "sigil",
+      "form": "五角星，线连式（十段折线自相交，非实心五边形）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "close": true, "pts": [[12, 3], [14.23, 8.93], [20.56, 9.22], [15.61, 13.17], [17.29, 19.28], [12, 15.8], [6.71, 19.28], [8.39, 13.17], [3.44, 9.22], [9.77, 8.93]] }
+      ] },
+
+    { "id": "nt-sym-011", "cell": "r01c11", "family": "organic",
+      "form": "两条横置 S 叠合：上条自左入，下条左右镜像（双涡）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 7 C7 3 10 5 11 8 C12 11 14 13 17 11 C19 10 20 8 21 7" },
+        { "p": "path", "d": "M21 16 C18 12 15 14 14 17 C13 20 11 22 8 20 C6 19 5 17 4 16" }
+      ] },
+
+    { "id": "nt-sym-012", "cell": "r01c12", "family": "sigil",
+      "form": "四向长尖星轮廓 + 中央一枚菱形内芯",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 3 L15 9 L21 12 L15 15 L12 21 L9 15 L3 12 L9 9 Z" },
+        { "p": "poly", "pts": [[12, 7], [17, 12], [12, 17], [7, 12]], "close": true }
+      ] },
+
+    { "id": "nt-sym-013", "cell": "r02c01", "family": "sigil",
+      "form": "左右两枚对顶三角相向（蝴蝶结 / M 形），中间留缝",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 6], [11, 12], [4, 18]], "close": true },
+        { "p": "poly", "pts": [[20, 6], [13, 12], [20, 18]], "close": true }
+      ] },
+
+    { "id": "nt-sym-014", "cell": "r02c02", "family": "sigil",
+      "form": "六向星芒：一条竖轴加两条对角轴贯穿中心",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 4, "y1": 7.5, "x2": 20, "y2": 16.5 },
+        { "p": "line", "x1": 4, "y1": 16.5, "x2": 20, "y2": 7.5 }
+      ] },
+
+    { "id": "nt-sym-015", "cell": "r02c03", "family": "organic",
+      "form": "两枚相背的新月弧并置（左弧凸向左、右弧凸向右）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M10 4 A8 8 0 0 0 10 20 A5.5 8 0 0 1 10 4 Z" },
+        { "p": "path", "d": "M15 4 A8 8 0 0 0 15 20 A5.5 8 0 0 1 15 4 Z" }
+      ] },
+
+    { "id": "nt-sym-016", "cell": "r02c04", "family": "sigil",
+      "form": "对角 X 形，其上下各生一片尖端朝外的椭圆叶",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 5, "y1": 5, "x2": 19, "y2": 19 },
+        { "p": "line", "x1": 19, "y1": 5, "x2": 5, "y2": 19 },
+        { "p": "path", "d": "M12 9 A3 3 0 0 1 12 3 A3 3 0 0 0 12 9 Z" },
+        { "p": "path", "d": "M12 15 A3 3 0 0 1 12 21 A3 3 0 0 0 12 15 Z" }
+      ] },
+
+    { "id": "nt-sym-017", "cell": "r02c05", "family": "script",
+      "form": "双字符并置：左侧 Z 形折线，右侧一段开口小弧，下方一条共用长横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 6], [10, 6], [4, 17], [10, 17]], "close": true },
+        { "p": "arc", "cx": 16, "cy": 11.5, "r": 3.5, "a0": 300, "a1": 60 },
+        { "p": "line", "x1": 3, "y1": 20, "x2": 21, "y2": 20 }
+      ] },
+
+    { "id": "nt-sym-018", "cell": "r02c06", "family": "alchemy",
+      "form": "正三角内壁中央置一点（点不触边）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 4], [20, 18], [4, 18]], "close": true },
+        { "p": "dot", "cx": 12, "cy": 13, "r": 1.3 }
+      ] },
+
+    { "id": "nt-sym-019", "cell": "r02c07", "family": "abstract",
+      "form": "井字格：三竖四横中的三竖两横均贯通（#）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 7, "y1": 4, "x2": 7, "y2": 20 },
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 20 },
+        { "p": "line", "x1": 17, "y1": 4, "x2": 17, "y2": 20 },
+        { "p": "line", "x1": 4, "y1": 10, "x2": 20, "y2": 10 },
+        { "p": "line", "x1": 4, "y1": 15, "x2": 20, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-020", "cell": "r02c08", "family": "sigil",
+      "form": "三圆品字位：上二下一，下圆居中偏下",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 8, "cy": 8, "r": 3.5 },
+        { "p": "circle", "cx": 16, "cy": 8, "r": 3.5 },
+        { "p": "circle", "cx": 12, "cy": 16, "r": 3.5 }
+      ] },
+
+    { "id": "nt-sym-021", "cell": "r02c09", "family": "abstract",
+      "form": "双立柱加两条横梁：上横贯穿全宽出头，下横仅连接两柱",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 7, "y1": 4, "x2": 7, "y2": 20 },
+        { "p": "line", "x1": 17, "y1": 4, "x2": 17, "y2": 20 },
+        { "p": "line", "x1": 3, "y1": 12, "x2": 21, "y2": 12 },
+        { "p": "line", "x1": 7, "y1": 16, "x2": 17, "y2": 16 }
+      ] },
+
+    { "id": "nt-sym-022", "cell": "r02c10", "family": "organic",
+      "form": "三条等距并列的正弦波，波峰波谷数一致",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M3 7 C5.5 4 8 10 10.5 7 C13 4 15.5 10 18 7 C19.5 5.5 20.5 6 21 6.8" },
+        { "p": "path", "d": "M3 12 C5.5 9 8 15 10.5 12 C13 9 15.5 15 18 12 C19.5 10.5 20.5 11 21 11.8" },
+        { "p": "path", "d": "M3 17 C5.5 14 8 20 10.5 17 C13 14 15.5 20 18 17 C19.5 15.5 20.5 16 21 16.8" }
+      ] },
+
+    { "id": "nt-sym-023", "cell": "r02c11", "family": "alchemy",
+      "form": "山形三角上方浮一条三峰波浪线（浪与山不相接）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 9], [20, 19], [4, 19]], "close": true },
+        { "p": "path", "d": "M5 8 C7 5 9 11 11 8 C13 5 15 11 17 8 C18.5 6 19.5 7 20.5 6.5" }
+      ] },
+
+    { "id": "nt-sym-024", "cell": "r02c12", "family": "sigil",
+      "form": "两个等大方框沿右下对角错位相叠（交叠区呈矩形）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 7], [15, 7], [15, 17], [4, 17]], "close": true },
+        { "p": "poly", "pts": [[9, 11], [21, 11], [21, 21], [9, 21]], "close": true }
+      ] },
+
+    { "id": "nt-sym-025", "cell": "r03c01", "family": "organic",
+      "form": "三段 w 形双谷弧自上而下等距叠置",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M3 6 C5 3 6.5 9 9 6 C11.5 3 13 9 15.5 6 C17 4.5 18 5 19 5.5" },
+        { "p": "path", "d": "M3 12 C5 9 6.5 15 9 12 C11.5 9 13 15 15.5 12 C17 10.5 18 11 19 11.5" },
+        { "p": "path", "d": "M3 18 C5 15 6.5 21 9 18 C11.5 15 13 21 15.5 18 C17 16.5 18 17 19 17.5" }
+      ] },
+
+    { "id": "nt-sym-026", "cell": "r03c02", "family": "alchemy",
+      "form": "圆内一条贯通的十字，两端触圆内壁",
+      "identity": { "name": "圆中十字", "unicode": "⊕",
+                    "source": "Unicode U+2295（码位可考）；作『地』解属中世纪相法沿用，非码位自带" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8 },
+        { "p": "line", "x1": 12, "y1": 7, "x2": 12, "y2": 17 },
+        { "p": "line", "x1": 7, "y1": 12, "x2": 17, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-027", "cell": "r03c03", "family": "sigil",
+      "form": "正菱形轮廓内一短竖（竖两端不触菱形上下尖）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [21, 12], [12, 21], [3, 12]], "close": true },
+        { "p": "line", "x1": 12, "y1": 7, "x2": 12, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-028", "cell": "r03c04", "family": "organic",
+      "form": "连续锯齿折线，自左下起四齿上行，末端收成斜钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M3 15 L7 7 L11 15 L15 7 L19 15 L21.5 11" }
+      ] },
+
+    { "id": "nt-sym-029", "cell": "r03c05", "family": "sigil",
+      "form": "圆 + 一条自左上贯入、自右下贯出的对角长线",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 7.5 },
+        { "p": "line", "x1": 5, "y1": 5, "x2": 19, "y2": 19 }
+      ] },
+
+    { "id": "nt-sym-030", "cell": "r03c06", "family": "script",
+      "form": "四个小字符自左至右交替：问号、叹号、问号、叹号",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M3.5 6 C3.5 3 7.5 3 7.5 6 C7.5 8.5 5.5 8.5 5.5 11" },
+        { "p": "dot", "cx": 5.5, "cy": 14, "r": 0.9 },
+        { "p": "line", "x1": 10, "y1": 4, "x2": 10, "y2": 11 },
+        { "p": "dot", "cx": 10, "cy": 14, "r": 0.9 },
+        { "p": "path", "d": "M14.5 6 C14.5 3 18.5 3 18.5 6 C18.5 8.5 16.5 8.5 16.5 11" },
+        { "p": "dot", "cx": 16.5, "cy": 14, "r": 0.9 },
+        { "p": "line", "x1": 20.5, "y1": 4, "x2": 20.5, "y2": 11 },
+        { "p": "dot", "cx": 20.5, "cy": 14, "r": 0.9 }
+      ] },
+
+    { "id": "nt-sym-031", "cell": "r03c07", "family": "abstract",
+      "form": "不规则实心墨块（全合集唯一非单线图元，笔触涂抹状）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "fill": "solid",
+          "d": "M7 5 C10 3 16 4 18 7 C20 10 19 17 16 19 C13 21 7 19 6 15 C5 11 4 7 7 5 Z" }
+      ] },
+
+    { "id": "nt-sym-032", "cell": "r03c08", "family": "alchemy",
+      "form": "顶部开口的杯形双弧（杯口敞开），底接一根中竖向下",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 4 C6 11 9 13 12 13 C15 13 18 11 18 4" },
+        { "p": "line", "x1": 12, "y1": 13, "x2": 12, "y2": 21 }
+      ] },
+
+    { "id": "nt-sym-033", "cell": "r03c09", "family": "organic",
+      "form": "三层横置扁椭圆自上而下叠置，层间距相等",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 7 A8 3 0 1 0 20 7 A8 3 0 1 0 4 7 Z" },
+        { "p": "path", "d": "M4 12 A8 3 0 1 0 20 12 A8 3 0 1 0 4 12 Z" },
+        { "p": "path", "d": "M4 17 A8 3 0 1 0 20 17 A8 3 0 1 0 4 17 Z" }
+      ] },
+
+    { "id": "nt-sym-034", "cell": "r03c10", "family": "abstract",
+      "form": "上半圆扇面内置三道竖齿，底沿一道横线封口",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 12, "cy": 17, "r": 8, "a0": 180, "a1": 360 },
+        { "p": "line", "x1": 10, "y1": 17, "x2": 10, "y2": 11 },
+        { "p": "line", "x1": 12, "y1": 17, "x2": 12, "y2": 10 },
+        { "p": "line", "x1": 14, "y1": 17, "x2": 14, "y2": 11 },
+        { "p": "line", "x1": 4, "y1": 17, "x2": 20, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-035", "cell": "r03c11", "family": "object",
+      "form": "锤形简笔：长横梁居上，中竖作柄，柄底加宽托与短座",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 4, "y1": 7, "x2": 20, "y2": 7 },
+        { "p": "line", "x1": 12, "y1": 7, "x2": 12, "y2": 17 },
+        { "p": "line", "x1": 8, "y1": 20, "x2": 16, "y2": 20 },
+        { "p": "line", "x1": 9, "y1": 17, "x2": 15, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-036", "cell": "r03c12", "family": "organic",
+      "form": "盾/叶形闭合轮廓（上尖下圆），内一竖自上尖贯到近底",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 3 C17 7 19 12 19 15 C19 19 15.5 21 12 21 C8.5 21 5 19 5 15 C5 12 7 7 12 3 Z" },
+        { "p": "line", "x1": 12, "y1": 6, "x2": 12, "y2": 18 }
+      ] },
+
+    { "id": "nt-sym-037", "cell": "r04c01", "family": "sigil",
+      "form": "六臂星芒（竖轴 + 横轴 + 两条对角轴），右上臂外侧另加一道副线成加粗感",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 4, "y1": 12, "x2": 20, "y2": 12 },
+        { "p": "line", "x1": 5, "y1": 19, "x2": 19, "y2": 5 },
+        { "p": "line", "x1": 5, "y1": 5, "x2": 19, "y2": 19 },
+        { "p": "line", "x1": 16, "y1": 4, "x2": 21, "y2": 9 }
+      ] },
+
+    { "id": "nt-sym-038", "cell": "r04c02", "family": "script",
+      "form": "两枚希腊 Ω 形并排：各为上半拱 + 两侧下垂短脚，脚端向外挑",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 7.5, "cy": 11, "r": 3.5, "a0": 180, "a1": 360 },
+        { "p": "line", "x1": 4, "y1": 11, "x2": 4, "y2": 14 },
+        { "p": "line", "x1": 4, "y1": 14, "x2": 2, "y2": 14 },
+        { "p": "line", "x1": 11, "y1": 11, "x2": 11, "y2": 14 },
+        { "p": "arc", "cx": 16.5, "cy": 11, "r": 3.5, "a0": 180, "a1": 360 },
+        { "p": "line", "x1": 13, "y1": 11, "x2": 13, "y2": 14 },
+        { "p": "line", "x1": 20, "y1": 11, "x2": 20, "y2": 14 },
+        { "p": "line", "x1": 20, "y1": 14, "x2": 22, "y2": 14 }
+      ] },
+
+    { "id": "nt-sym-039", "cell": "r04c03", "family": "organic",
+      "form": "平面阿基米德螺：自外向内收三圈，圈距渐缩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M20 12 C20 16.4 16.4 20 12 20 C6.5 20 3 16.5 3 12 C3 7 6.5 4 10.5 4 C14.5 4 17 7 17 10.5 C17 14 14.5 16 11.5 16 C8.5 16 6.5 14 6.5 11.5 C6.5 9 8 7.5 10 7.5" }
+      ] },
+
+    { "id": "nt-sym-040", "cell": "r04c04", "family": "abstract",
+      "form": "书签/旗牌形：方框上沿中央开一个 V 形缺口",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M5 21 L5 5 L9.5 9 L12 5 L14.5 9 L19 5 L19 21 Z" }
+      ] },
+
+    { "id": "nt-sym-041", "cell": "r04c05", "family": "sigil",
+      "form": "十字与对角 X 双重贯穿全幅，中心套一枚小方框",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 3, "y1": 12, "x2": 21, "y2": 12 },
+        { "p": "line", "x1": 5, "y1": 5, "x2": 19, "y2": 19 },
+        { "p": "line", "x1": 19, "y1": 5, "x2": 5, "y2": 19 },
+        { "p": "poly", "pts": [[9, 9], [15, 9], [15, 15], [9, 15]], "close": true }
+      ] },
+
+    { "id": "nt-sym-042", "cell": "r04c06", "family": "script",
+      "form": "曲尾希腊 σ：上端小钩、中段长弧外凸、尾端右挑",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M18 5 C14 3 8 5 7 10 C6 15 10 19 15 19 C19 19 21.5 16 20.5 12" }
+      ] },
+
+    { "id": "nt-sym-043", "cell": "r04c07", "family": "sigil",
+      "form": "两枚三角错位并列，顶点不等高、底边不等长",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 9], [10, 5], [10, 18]], "close": true },
+        { "p": "poly", "pts": [[14, 7], [20, 4], [20, 19]], "close": true }
+      ] },
+
+    { "id": "nt-sym-044", "cell": "r04c08", "family": "abstract",
+      "form": "圆内三道等距横线（线段两端均不触圆）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8 },
+        { "p": "line", "x1": 8, "y1": 9, "x2": 16, "y2": 9 },
+        { "p": "line", "x1": 8, "y1": 12, "x2": 16, "y2": 12 },
+        { "p": "line", "x1": 8, "y1": 15, "x2": 16, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-045", "cell": "r04c09", "family": "organic",
+      "form": "S 形龙身：上端顶一枚小钩，尾端甩出一枚实心圆点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 8 C9 4 13 5 13 9 C13 12 9 13 8 16 C7 19 11 21 15 19 C18 17.5 19 15 21 15" },
+        { "p": "dot", "cx": 21, "cy": 15, "r": 1.1 }
+      ] },
+
+    { "id": "nt-sym-046", "cell": "r04c10", "family": "astral",
+      "form": "两道 Z 形折线作闪电简形，左上一道、右下一道，首尾错位相接",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M5 3 L12 3 L6 12 L12 12" },
+        { "p": "path", "d": "M13 12 L20 12 L14 21 L20 21" }
+      ] },
+
+    { "id": "nt-sym-047", "cell": "r04c11", "family": "script",
+      "form": "B 形骨架（竖笔 + 两个外凸半圆腹），右下拖出一段尾钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 21 L6 3 L12 3 C16 3 16 11 12 11 L6 11 M12 11 C16.5 11 16.5 21 12 21 L6 21" },
+        { "p": "path", "d": "M12 21 C17 21 20 18 21 15" }
+      ] },
+
+    { "id": "nt-sym-048", "cell": "r04c12", "family": "sigil",
+      "form": "圆内两段相向弧交叠成透镜，上弧凸上、下弧凸下",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8 },
+        { "p": "arc", "cx": 12, "cy": 7, "r": 5, "a0": 0, "a1": 180 },
+        { "p": "arc", "cx": 12, "cy": 17, "r": 5, "a0": 180, "a1": 360 }
+      ] },
+
+    { "id": "nt-sym-049", "cell": "r05c01", "family": "abstract",
+      "form": "旗形：竖杆 + 顶横 + 自顶横右端垂下的斜边",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 21, "x2": 6, "y2": 4 },
+        { "p": "line", "x1": 6, "y1": 4, "x2": 19, "y2": 4 },
+        { "p": "line", "x1": 19, "y1": 4, "x2": 14, "y2": 9 }
+      ] },
+
+    { "id": "nt-sym-050", "cell": "r05c02", "family": "sigil",
+      "form": "正菱形轮廓 + 中心一枚实心点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [21, 12], [12, 21], [3, 12]], "close": true },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.4 }
+      ] },
+
+    { "id": "nt-sym-051", "cell": "r05c03", "family": "script",
+      "form": "木字骨架：一竖一横为主干，自交点向下张出一对斜撇捺",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 4, "y1": 9, "x2": 20, "y2": 9 },
+        { "p": "path", "d": "M12 12 C9 16 7 18 4.5 19.5" },
+        { "p": "path", "d": "M12 12 C15 16 17 18 19.5 19.5" }
+      ] },
+
+    { "id": "nt-sym-052", "cell": "r05c04", "family": "script",
+      "form": "书法体 n：竖笔起笔带钩，拱弧收笔处拖出一段长尾",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M7 20 L7 6 C7 4 10 4 10 6 L10 16 C10 19 14 20 16 17 C18 14 19 11 21 10" }
+      ] },
+
+    { "id": "nt-sym-053", "cell": "r05c05", "family": "sigil",
+      "form": "倒三角（底边朝上、尖端朝下）+ 三角下一横，尖端竖线继续下出头",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[5, 6], [19, 6], [12, 16]], "close": true },
+        { "p": "line", "x1": 12, "y1": 16, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 7, "y1": 19, "x2": 17, "y2": 19 }
+      ] },
+
+    { "id": "nt-sym-054", "cell": "r05c06", "family": "organic",
+      "form": "双叶对生：两片尖端分别指向左右上方，共用一根下垂梗",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 15 C7 15 4 11 4 7 C9 7 12 10 12 15 Z" },
+        { "p": "path", "d": "M12 15 C17 15 20 11 20 7 C15 7 12 10 12 15 Z" },
+        { "p": "line", "x1": 12, "y1": 15, "x2": 12, "y2": 21 }
+      ] },
+
+    { "id": "nt-sym-055", "cell": "r05c07", "family": "sigil",
+      "form": "M 形双峰（左右低、中峰高），中峰顶端套一枚倒扣三角",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 20 L4 10 L9 17 L12 7 L15 17 L20 10 L20 20" },
+        { "p": "poly", "pts": [[12, 7], [14.5, 4], [9.5, 4]], "close": true }
+      ] },
+
+    { "id": "nt-sym-056", "cell": "r05c08", "family": "sigil",
+      "form": "正菱形 + 中心实心点，菱形底尖拖出一段小钩尾",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [21, 12], [12, 21], [3, 12]], "close": true },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.2 },
+        { "p": "path", "d": "M12 21 C13 22 14.5 21.5 15 20" }
+      ] },
+
+    { "id": "nt-sym-057", "cell": "r05c09", "family": "sigil",
+      "form": "人形：X 形躯干，顶端托一枚小圆头",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 7, "y1": 8, "x2": 17, "y2": 20 },
+        { "p": "line", "x1": 17, "y1": 8, "x2": 7, "y2": 20 },
+        { "p": "circle", "cx": 12, "cy": 5.5, "r": 2.2 }
+      ] },
+
+    { "id": "nt-sym-058", "cell": "r05c10", "family": "sigil",
+      "form": "中圆环两侧各伸一只外张弧钩，环内上下各置一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 5.5 },
+        { "p": "path", "d": "M6.5 9 C3.5 8 2 6 2.5 4" },
+        { "p": "path", "d": "M17.5 9 C20.5 8 22 6 21.5 4" },
+        { "p": "dot", "cx": 12, "cy": 8, "r": 1 },
+        { "p": "dot", "cx": 12, "cy": 16, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-059", "cell": "r05c11", "family": "alchemy",
+      "form": "正三角上方浮一条孤拱弧（拱与三角不相接）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 12, "cy": 8, "r": 5.5, "a0": 180, "a1": 360 },
+        { "p": "poly", "pts": [[12, 11], [20, 21], [4, 21]], "close": true }
+      ] },
+
+    { "id": "nt-sym-060", "cell": "r05c12", "family": "organic",
+      "form": "树枝：一根中轴，左右各生三枚斜向上的短叶",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 2, "x2": 12, "y2": 22 },
+        { "p": "path", "d": "M12 7 C9.5 6 8 4 7.5 2" },
+        { "p": "path", "d": "M12 7 C14.5 6 16 4 16.5 2" },
+        { "p": "path", "d": "M12 12 C9 11 7 9 6.5 6.5" },
+        { "p": "path", "d": "M12 12 C15 11 17 9 17.5 6.5" },
+        { "p": "path", "d": "M12 17 C9.5 16 8 14 7.5 12" },
+        { "p": "path", "d": "M12 17 C14.5 16 16 14 16.5 12" }
+      ] },
+
+    { "id": "nt-sym-061", "cell": "r06c01", "family": "sigil",
+      "form": "上下对顶三角构成的沙漏，四个角各外伸一只短脚",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M7 6 L17 6 L12 12 L17 18 L7 18 L12 12 Z" },
+        { "p": "line", "x1": 7, "y1": 6, "x2": 4, "y2": 4 },
+        { "p": "line", "x1": 17, "y1": 6, "x2": 20, "y2": 4 },
+        { "p": "line", "x1": 7, "y1": 18, "x2": 4, "y2": 20 },
+        { "p": "line", "x1": 17, "y1": 18, "x2": 20, "y2": 20 }
+      ] },
+
+    { "id": "nt-sym-062", "cell": "r06c02", "family": "abstract",
+      "form": "竖笔 + 自竖顶左下的斜笔 + 中段横，整体读作『4』形，另加一条贯穿长横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 14, "y1": 3, "x2": 14, "y2": 21 },
+        { "p": "line", "x1": 14, "y1": 3, "x2": 5, "y2": 14 },
+        { "p": "line", "x1": 5, "y1": 14, "x2": 18, "y2": 14 },
+        { "p": "line", "x1": 3, "y1": 18, "x2": 21, "y2": 18 }
+      ] },
+
+    { "id": "nt-sym-063", "cell": "r06c03", "family": "sigil",
+      "form": "对角 X 形，四个端点各缀一枚实心点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 6, "x2": 18, "y2": 18 },
+        { "p": "line", "x1": 18, "y1": 6, "x2": 6, "y2": 18 },
+        { "p": "dot", "cx": 6, "cy": 6, "r": 1 },
+        { "p": "dot", "cx": 18, "cy": 6, "r": 1 },
+        { "p": "dot", "cx": 6, "cy": 18, "r": 1 },
+        { "p": "dot", "cx": 18, "cy": 18, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-064", "cell": "r06c04", "family": "abstract",
+      "form": "一对相向大括号弧，中间嵌三道等距短横（齿梳）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 15, "cy": 12, "r": 6.5, "a0": 60, "a1": 300 },
+        { "p": "arc", "cx": 9, "cy": 12, "r": 6.5, "a0": 240, "a1": 120 },
+        { "p": "line", "x1": 10, "y1": 9, "x2": 14, "y2": 9 },
+        { "p": "line", "x1": 10, "y1": 12, "x2": 14, "y2": 12 },
+        { "p": "line", "x1": 10, "y1": 15, "x2": 14, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-065", "cell": "r06c05", "family": "sigil",
+      "form": "一条长横之下并列四个等距小 X（鱼骨/织网）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 3, "y1": 8, "x2": 21, "y2": 8 },
+        { "p": "line", "x1": 4.2, "y1": 10, "x2": 7.8, "y2": 14 },
+        { "p": "line", "x1": 7.8, "y1": 10, "x2": 4.2, "y2": 14 },
+        { "p": "line", "x1": 8.7, "y1": 10, "x2": 12.3, "y2": 14 },
+        { "p": "line", "x1": 12.3, "y1": 10, "x2": 8.7, "y2": 14 },
+        { "p": "line", "x1": 13.2, "y1": 10, "x2": 16.8, "y2": 14 },
+        { "p": "line", "x1": 16.8, "y1": 10, "x2": 13.2, "y2": 14 },
+        { "p": "line", "x1": 17.7, "y1": 10, "x2": 21, "y2": 14 }
+      ] },
+
+    { "id": "nt-sym-066", "cell": "r06c06", "family": "astral",
+      "form": "圆内一枚 X，圆外上下各挑一只小钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 6.5 },
+        { "p": "line", "x1": 8.5, "y1": 8.5, "x2": 15.5, "y2": 15.5 },
+        { "p": "line", "x1": 15.5, "y1": 8.5, "x2": 8.5, "y2": 15.5 },
+        { "p": "path", "d": "M9 4 C9 2 12 2 12 4" },
+        { "p": "path", "d": "M12 20 C12 22 15 22 15 20" }
+      ] },
+
+    { "id": "nt-sym-067", "cell": "r06c07", "family": "abstract",
+      "form": "一根横杆，右段挑起一枚实心三角旗",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 3, "y1": 12, "x2": 21, "y2": 12 },
+        { "p": "path", "fill": "solid", "d": "M13 12 L20 6 L20 18 Z" }
+      ] },
+
+    { "id": "nt-sym-068", "cell": "r06c08", "family": "script",
+      "form": "竖笔为骨、右接外凸半圆成 D 形，腹内一道短横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 3, "x2": 6, "y2": 21 },
+        { "p": "path", "d": "M6 3 C17 3 17 21 6 21" },
+        { "p": "line", "x1": 10, "y1": 12, "x2": 14, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-069", "cell": "r06c09", "family": "abstract",
+      "form": "四道等距竖线，右侧接一列等距短横齿（栅栏）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 4, "y1": 4, "x2": 4, "y2": 20 },
+        { "p": "line", "x1": 8, "y1": 4, "x2": 8, "y2": 20 },
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 20 },
+        { "p": "line", "x1": 16, "y1": 4, "x2": 16, "y2": 20 },
+        { "p": "line", "x1": 16, "y1": 7, "x2": 21, "y2": 7 },
+        { "p": "line", "x1": 16, "y1": 10, "x2": 21, "y2": 10 },
+        { "p": "line", "x1": 16, "y1": 13, "x2": 21, "y2": 13 },
+        { "p": "line", "x1": 16, "y1": 16, "x2": 21, "y2": 16 }
+      ] },
+
+    { "id": "nt-sym-070", "cell": "r06c10", "family": "sigil",
+      "form": "方框内切一枚圆（圆与框四边均留空隙）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 4], [20, 4], [20, 20], [4, 20]], "close": true },
+        { "p": "circle", "cx": 12, "cy": 12, "r": 4.5 }
+      ] },
+
+    { "id": "nt-sym-071", "cell": "r06c11", "family": "script",
+      "form": "阿拉伯数字 2 的骨架（上弧 + 斜落 + 底横），右上角缀两点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 7 C6 3 14 3 14 7 C14 11 8 13 6 18 L16 18" },
+        { "p": "dot", "cx": 18, "cy": 6, "r": 0.9 },
+        { "p": "dot", "cx": 21, "cy": 6, "r": 0.9 }
+      ] },
+
+    { "id": "nt-sym-072", "cell": "r06c12", "family": "abstract",
+      "form": "双竖 + 一条自左下至右上的斜（N 的镜像），另加两条贯穿横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 5, "y1": 20, "x2": 5, "y2": 4 },
+        { "p": "line", "x1": 19, "y1": 20, "x2": 19, "y2": 4 },
+        { "p": "line", "x1": 5, "y1": 20, "x2": 19, "y2": 4 },
+        { "p": "line", "x1": 3, "y1": 9, "x2": 21, "y2": 9 },
+        { "p": "line", "x1": 3, "y1": 15, "x2": 21, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-073", "cell": "r07c01", "family": "sigil",
+      "form": "四叶形：四枚圆叶绕中心等距交叠成四瓣",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 7, "r": 3.5 },
+        { "p": "circle", "cx": 17, "cy": 12, "r": 3.5 },
+        { "p": "circle", "cx": 12, "cy": 17, "r": 3.5 },
+        { "p": "circle", "cx": 7, "cy": 12, "r": 3.5 }
+      ] },
+
+    { "id": "nt-sym-074", "cell": "r07c02", "family": "sigil",
+      "form": "中圆外接四向等长短刺（上右下左各一），刺与圆之间留空隙",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 6 },
+        { "p": "line", "x1": 12, "y1": 6, "x2": 12, "y2": 2.5 },
+        { "p": "line", "x1": 12, "y1": 18, "x2": 12, "y2": 21.5 },
+        { "p": "line", "x1": 6, "y1": 12, "x2": 2.5, "y2": 12 },
+        { "p": "line", "x1": 18, "y1": 12, "x2": 21.5, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-075", "cell": "r07c03", "family": "abstract",
+      "form": "一根中竖，左右各一只方括号相对而立（形如 [|]）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 20 },
+        { "p": "path", "d": "M9 4 L4 4 L4 20 L9 20" },
+        { "p": "path", "d": "M15 4 L20 4 L20 20 L15 20" }
+      ] },
+
+    { "id": "nt-sym-076", "cell": "r07c04", "family": "sigil",
+      "form": "同心双圆（靶心），内外径比约 1:2",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8.5 },
+        { "p": "circle", "cx": 12, "cy": 12, "r": 4 }
+      ] },
+
+    { "id": "nt-sym-077", "cell": "r07c05", "family": "abstract",
+      "form": "两枚左向尖括号上下错位，左侧另置一枚实心点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M21 5 L13 9 L21 13" },
+        { "p": "path", "d": "M21 14 L13 18 L21 22" },
+        { "p": "dot", "cx": 8, "cy": 8, "r": 1.1 }
+      ] },
+
+    { "id": "nt-sym-078", "cell": "r07c06", "family": "abstract",
+      "form": "尖端朝右的正三角，腔内一道竖",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M5 4 L19 12 L5 20 Z" },
+        { "p": "line", "x1": 10, "y1": 7, "x2": 10, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-079", "cell": "r07c07", "family": "sigil",
+      "form": "中圆顶生两只外张弯角，圆左右各缀一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 14, "r": 6 },
+        { "p": "path", "d": "M8.5 9.5 C6.5 6 6 4 8 3" },
+        { "p": "path", "d": "M15.5 9.5 C17.5 6 18 4 16 3" },
+        { "p": "dot", "cx": 5.5, "cy": 14, "r": 0.9 },
+        { "p": "dot", "cx": 18.5, "cy": 14, "r": 0.9 }
+      ] },
+
+    { "id": "nt-sym-080", "cell": "r07c08", "family": "sigil",
+      "form": "圆内接 X，另有一道斜杠自左下贯到右上穿出圆外",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 7.5 },
+        { "p": "line", "x1": 8, "y1": 8, "x2": 16, "y2": 16 },
+        { "p": "line", "x1": 16, "y1": 8, "x2": 8, "y2": 16 },
+        { "p": "line", "x1": 4, "y1": 16, "x2": 20, "y2": 8 }
+      ] },
+
+    { "id": "nt-sym-081", "cell": "r07c09", "family": "sigil",
+      "form": "八向细星芒：竖横两轴加两条短对角，线细而等长",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 2.5, "x2": 12, "y2": 21.5 },
+        { "p": "line", "x1": 2.5, "y1": 12, "x2": 21.5, "y2": 12 },
+        { "p": "line", "x1": 6.5, "y1": 6.5, "x2": 17.5, "y2": 17.5 },
+        { "p": "line", "x1": 17.5, "y1": 6.5, "x2": 6.5, "y2": 17.5 }
+      ] },
+
+    { "id": "nt-sym-082", "cell": "r07c10", "family": "organic",
+      "form": "紧螺旋：比 r04c03 更密，收三圈后骤停",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M19 12 C19 15.8 15.8 19 12 19 C7.5 19 4.5 16 4.5 12 C4.5 8 7.5 5 11 5 C14 5 16 7 16 9.5 C16 12 14 13.5 11.5 13.5 C9.5 13.5 8 12.3 8 10.8 C8 9.5 9 8.5 10.2 8.5" }
+      ] },
+
+    { "id": "nt-sym-083", "cell": "r07c11", "family": "abstract",
+      "form": "正三角 + 一道自左上贯到右下的斜杠（出框）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 4 L20 19 L4 19 Z" },
+        { "p": "line", "x1": 5, "y1": 7, "x2": 19, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-084", "cell": "r07c12", "family": "sigil",
+      "form": "沙漏轮廓内接一枚 X（X 顶点恰落在腰线）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 5 L18 5 L12 12 L18 19 L6 19 L12 12 Z" },
+        { "p": "line", "x1": 8.5, "y1": 8.5, "x2": 15.5, "y2": 15.5 },
+        { "p": "line", "x1": 15.5, "y1": 8.5, "x2": 8.5, "y2": 15.5 }
+      ] },
+
+    { "id": "nt-sym-085", "cell": "r08c01", "family": "sigil",
+      "form": "一条中横，上下各挑一枚三角且两三角错位共顶点（折带/蝴蝶结）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 3, "y1": 12, "x2": 21, "y2": 12 },
+        { "p": "path", "d": "M6 12 L10 5 L14 12 Z" },
+        { "p": "path", "d": "M10 12 L14 19 L18 12 Z" }
+      ] },
+
+    { "id": "nt-sym-086", "cell": "r08c02", "family": "abstract",
+      "form": "两枚小空心圆上悬，左低右高、等径",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 7, "cy": 8, "r": 2.5 },
+        { "p": "circle", "cx": 16.5, "cy": 6, "r": 2.5 }
+      ] },
+
+    { "id": "nt-sym-087", "cell": "r08c03", "family": "sigil",
+      "form": "中圆 + 一条自左下贯入、自右上贯出的斜长线，右上端线上缀一枚实心点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 6.5 },
+        { "p": "line", "x1": 3.5, "y1": 18.5, "x2": 18, "y2": 4 },
+        { "p": "dot", "cx": 18, "cy": 7, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-088", "cell": "r08c04", "family": "sigil",
+      "form": "方框内画满对角交叉（框中 X），线均触框",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 4], [20, 4], [20, 20], [4, 20]], "close": true },
+        { "p": "line", "x1": 4, "y1": 4, "x2": 20, "y2": 20 },
+        { "p": "line", "x1": 20, "y1": 4, "x2": 4, "y2": 20 }
+      ] },
+
+    { "id": "nt-sym-089", "cell": "r08c05", "family": "script",
+      "form": "三叉竖骨（中竖最长）自一条横梁下垂，末端三叉收束",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 6, "x2": 6, "y2": 13 },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 18, "y1": 6, "x2": 18, "y2": 13 },
+        { "p": "line", "x1": 4, "y1": 10, "x2": 20, "y2": 10 }
+      ] },
+
+    { "id": "nt-sym-090", "cell": "r08c06", "family": "script",
+      "form": "字母 W 骨架：两谷一峰，起笔收笔等高",
+      "identity": { "name": "字母 W", "unicode": "W",
+                    "source": "Unicode U+0057 LATIN CAPITAL LETTER W（码位可考）" },
+      "confidence": "high",
+      "geometry": [
+        { "p": "path", "d": "M4 5 L8 19 L12 9 L16 19 L20 5" }
+      ] },
+
+    { "id": "nt-sym-091", "cell": "r08c07", "family": "sigil",
+      "form": "圆 + 自左上贯到右下的斜杠 + 圆心实心点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 7 },
+        { "p": "line", "x1": 6, "y1": 6, "x2": 18, "y2": 18 },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.4 }
+      ] },
+
+    { "id": "nt-sym-092", "cell": "r08c08", "family": "abstract",
+      "form": "正三角内切三横一竖的网格（山峰）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 3 L21 19 L3 19 Z" },
+        { "p": "line", "x1": 6.5, "y1": 15, "x2": 17.5, "y2": 15 },
+        { "p": "line", "x1": 8.5, "y1": 11, "x2": 15.5, "y2": 11 },
+        { "p": "line", "x1": 12, "y1": 7, "x2": 12, "y2": 19 }
+      ] },
+
+    { "id": "nt-sym-093", "cell": "r08c09", "family": "astral",
+      "form": "太阳：中心小圆 + 八道等长射线（竖横四斜各二）",
+      "identity": { "name": "带芒太阳", "unicode": "☼",
+                    "source": "Unicode U+263C WHITE SUN WITH RAYS（码位可考）；本图变体为八芒，通行为十二芒" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 3.5 },
+        { "p": "line", "x1": 12, "y1": 8.5, "x2": 12, "y2": 5 },
+        { "p": "line", "x1": 12, "y1": 15.5, "x2": 12, "y2": 19 },
+        { "p": "line", "x1": 8.5, "y1": 12, "x2": 5, "y2": 12 },
+        { "p": "line", "x1": 15.5, "y1": 12, "x2": 19, "y2": 12 },
+        { "p": "line", "x1": 9.5, "y1": 9.5, "x2": 7, "y2": 7 },
+        { "p": "line", "x1": 14.5, "y1": 9.5, "x2": 17, "y2": 7 },
+        { "p": "line", "x1": 9.5, "y1": 14.5, "x2": 7, "y2": 17 },
+        { "p": "line", "x1": 14.5, "y1": 14.5, "x2": 17, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-094", "cell": "r08c10", "family": "astral",
+      "form": "双环横置相叠（∞ 形），左右环心各含一点",
+      "identity": { "name": "无穷号", "unicode": "∞",
+                    "source": "Unicode U+221E INFINITY（码位可考）；本图变体为双环交叠，通行为交叉曲线" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "path", "d": "M4 12 A4 3 0 1 0 12 12 A4 3 0 1 0 4 12 Z" },
+        { "p": "path", "d": "M12 12 A4 3 0 1 0 20 12 A4 3 0 1 0 12 12 Z" },
+        { "p": "dot", "cx": 8, "cy": 12, "r": 1 },
+        { "p": "dot", "cx": 16, "cy": 12, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-095", "cell": "r08c11", "family": "abstract",
+      "form": "圆内三道等距斜向平行条纹（球体剖面）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8 },
+        { "p": "line", "x1": 6, "y1": 16, "x2": 13, "y2": 9 },
+        { "p": "line", "x1": 8, "y1": 18, "x2": 16, "y2": 10 },
+        { "p": "line", "x1": 10, "y1": 20, "x2": 18, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-096", "cell": "r08c12", "family": "astral",
+      "form": "中圆外接四个箭头的循环轨道，箭头首尾相衔不接圆",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 4.5 },
+        { "p": "line", "x1": 12, "y1": 8, "x2": 12, "y2": 4 },
+        { "p": "path", "d": "M9.5 6.5 L12 4 L14.5 6.5" },
+        { "p": "line", "x1": 12, "y1": 16, "x2": 12, "y2": 20 },
+        { "p": "path", "d": "M9.5 17.5 L12 20 L14.5 17.5" },
+        { "p": "line", "x1": 8, "y1": 12, "x2": 4, "y2": 12 },
+        { "p": "path", "d": "M6.5 9.5 L4 12 L6.5 14.5" },
+        { "p": "line", "x1": 16, "y1": 12, "x2": 20, "y2": 12 },
+        { "p": "path", "d": "M17.5 9.5 L20 12 L17.5 14.5" }
+      ] },
+
+    { "id": "nt-sym-097", "cell": "r09c01", "family": "abstract",
+      "form": "倒三角（底边朝上、尖端朝下），腔内一道上凸弧",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 6 L20 6 L12 19 Z" },
+        { "p": "path", "d": "M8 10 C10 14 14 14 16 10" }
+      ] },
+
+    { "id": "nt-sym-098", "cell": "r09c02", "family": "abstract",
+      "form": "¥ 形骨架：上部 Y 收束成一点，下部一竖贯到底，两道横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M7 4 L12 11 L17 4 M12 11 L12 21" },
+        { "p": "line", "x1": 5, "y1": 13, "x2": 19, "y2": 13 },
+        { "p": "line", "x1": 7, "y1": 17, "x2": 17, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-099", "cell": "r09c03", "family": "sigil",
+      "form": "正三角内置一枚圆，圆与三边均留空隙",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M12 3 L21 18 L3 18 Z" },
+        { "p": "circle", "cx": 12, "cy": 13, "r": 2.5 }
+      ] },
+
+    { "id": "nt-sym-100", "cell": "r09c04", "family": "sigil",
+      "form": "双圆相扣成 H 形，中以短竖相连，两圆外上角各挑一只小钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 8, "cy": 12, "r": 4.5 },
+        { "p": "circle", "cx": 16, "cy": 12, "r": 4.5 },
+        { "p": "line", "x1": 12, "y1": 9, "x2": 12, "y2": 15 },
+        { "p": "path", "d": "M3.5 10 C2 8 2.5 6 4 5.5" },
+        { "p": "path", "d": "M20.5 10 C22 8 21.5 6 20 5.5" }
+      ] },
+
+    { "id": "nt-sym-101", "cell": "r09c05", "family": "sigil",
+      "form": "方框 + 框心实心点，框外四向各伸一枚短刺",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[6, 6], [18, 6], [18, 18], [6, 18]], "close": true },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.4 },
+        { "p": "line", "x1": 12, "y1": 6, "x2": 12, "y2": 3 },
+        { "p": "line", "x1": 12, "y1": 18, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 6, "y1": 12, "x2": 3, "y2": 12 },
+        { "p": "line", "x1": 18, "y1": 12, "x2": 21, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-102", "cell": "r09c06", "family": "sigil",
+      "form": "两枚对顶三角交叠成六芒星，正中一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [20.5, 16.5], [3.5, 16.5]], "close": true },
+        { "p": "poly", "pts": [[12, 21], [3.5, 7.5], [20.5, 7.5]], "close": true },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.3 }
+      ] },
+
+    { "id": "nt-sym-103", "cell": "r09c07", "family": "sigil",
+      "form": "五角星轮廓（凸角五边形，不自相交，与 r01c10 的线连式不同）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [20.6, 9.8], [16.6, 20], [7.4, 20], [3.4, 9.8]], "close": true }
+      ] },
+
+    { "id": "nt-sym-104", "cell": "r09c08", "family": "abstract",
+      "form": "‡ 形：一根长竖配两道等长短横，竖在上下两端均出头",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 6, "y1": 8, "x2": 18, "y2": 8 },
+        { "p": "line", "x1": 6, "y1": 15, "x2": 18, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-105", "cell": "r09c09", "family": "script",
+      "form": "Ω 骨架（拱 + 双脚向左右外挑），正下方并置两点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M5 16 L5 13 C5 7 8 4 12 4 C16 4 19 7 19 13 L19 16 L21.5 16" },
+        { "p": "line", "x1": 5, "y1": 16, "x2": 2.5, "y2": 16 },
+        { "p": "dot", "cx": 9, "cy": 20, "r": 1 },
+        { "p": "dot", "cx": 15, "cy": 20, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-106", "cell": "r09c10", "family": "script",
+      "form": "Ж 形：X 骨架配两条贯穿全宽的横",
+      "identity": { "name": "西里尔字母 Ж", "unicode": "Ж",
+                    "source": "Unicode U+0416 CYRILLIC CAPITAL LETTER ZHE（码位可考）" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "line", "x1": 5, "y1": 4, "x2": 19, "y2": 20 },
+        { "p": "line", "x1": 19, "y1": 4, "x2": 5, "y2": 20 },
+        { "p": "line", "x1": 3, "y1": 9, "x2": 21, "y2": 9 },
+        { "p": "line", "x1": 3, "y1": 15, "x2": 21, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-107", "cell": "r09c11", "family": "script",
+      "form": "圆内嵌一段开口 C 弧（C 口朝右）",
+      "identity": { "name": "版权号", "unicode": "©",
+                    "source": "Unicode U+00A9 COPYRIGHT SIGN（码位可考）；本图内 C 为开口弧，非闭合" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 9.5 },
+        { "p": "arc", "cx": 12, "cy": 12, "r": 5.5, "a0": 50, "a1": 310 }
+      ] },
+
+    { "id": "nt-sym-108", "cell": "r09c12", "family": "abstract",
+      "form": "竖笔下接两条短横，底端分作两支向外叉开的脚",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 14 },
+        { "p": "line", "x1": 6, "y1": 8, "x2": 18, "y2": 8 },
+        { "p": "line", "x1": 7, "y1": 14, "x2": 17, "y2": 14 },
+        { "p": "line", "x1": 8, "y1": 21, "x2": 12, "y2": 14 },
+        { "p": "line", "x1": 16, "y1": 21, "x2": 12, "y2": 14 }
+      ] },
+
+    { "id": "nt-sym-109", "cell": "r10c01", "family": "sigil",
+      "form": "方形螺旋：三匝直角回折，中心留一小方白（迷宫）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M20 4 L4 4 L4 20 L20 20 L20 8 L8 8 L8 16 L16 16 L16 12 L12 12" }
+      ] },
+
+    { "id": "nt-sym-110", "cell": "r10c02", "family": "object",
+      "form": "一支右指箭头，箭尖抵近一根独立竖线",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 3, "y1": 12, "x2": 18, "y2": 12 },
+        { "p": "path", "d": "M14 7 L19 12 L14 17" },
+        { "p": "line", "x1": 21, "y1": 5, "x2": 21, "y2": 19 }
+      ] },
+
+    { "id": "nt-sym-111", "cell": "r10c03", "family": "sigil",
+      "form": "正菱形 + 底尖垂挂一枚小圆（铃/坠）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [21, 12], [12, 21], [3, 12]], "close": true },
+        { "p": "circle", "cx": 12, "cy": 18.5, "r": 2.5 }
+      ] },
+
+    { "id": "nt-sym-112", "cell": "r10c04", "family": "astral",
+      "form": "中圆下方垂一竖，竖端再缀一点（♀ 的圆-竖-点变体）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 9, "r": 5.5 },
+        { "p": "line", "x1": 12, "y1": 14.5, "x2": 12, "y2": 19 },
+        { "p": "dot", "cx": 12, "cy": 21, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-113", "cell": "r10c05", "family": "sigil",
+      "form": "沙漏轮廓 + 上下各一枚实心点（点悬在沙漏之外）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M7 5 L17 5 L12 12 L17 19 L7 19 L12 12 Z" },
+        { "p": "dot", "cx": 12, "cy": 3, "r": 1 },
+        { "p": "dot", "cx": 12, "cy": 21.5, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-114", "cell": "r10c06", "family": "abstract",
+      "form": "Λ 形主干（两叉自下收于一点），两叉端各外挑一只小钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 20, "x2": 12, "y2": 5 },
+        { "p": "line", "x1": 18, "y1": 20, "x2": 12, "y2": 5 },
+        { "p": "path", "d": "M6 20 C4 18 5 16 7 17" },
+        { "p": "path", "d": "M18 20 C20 18 19 16 17 17" }
+      ] },
+
+    { "id": "nt-sym-115", "cell": "r10c07", "family": "object",
+      "form": "V 形谷，上方密排五道等距齿梳（扇/梳）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 6 L12 20 L20 6" },
+        { "p": "line", "x1": 6, "y1": 3, "x2": 6, "y2": 9.5 },
+        { "p": "line", "x1": 9, "y1": 3, "x2": 9, "y2": 14.75 },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 20 },
+        { "p": "line", "x1": 15, "y1": 3, "x2": 15, "y2": 14.75 },
+        { "p": "line", "x1": 18, "y1": 3, "x2": 18, "y2": 9.5 }
+      ] },
+
+    { "id": "nt-sym-116", "cell": "r10c08", "family": "object",
+      "form": "轮：外圆 + 六根等角辐条 + 轮心一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8.5 },
+        { "p": "line", "x1": 14.5, "y1": 12, "x2": 19, "y2": 12 },
+        { "p": "line", "x1": 13.25, "y1": 14.17, "x2": 15.5, "y2": 18.06 },
+        { "p": "line", "x1": 10.75, "y1": 14.17, "x2": 8.5, "y2": 18.06 },
+        { "p": "line", "x1": 9.5, "y1": 12, "x2": 5, "y2": 12 },
+        { "p": "line", "x1": 10.75, "y1": 9.83, "x2": 8.5, "y2": 5.94 },
+        { "p": "line", "x1": 13.25, "y1": 9.83, "x2": 15.5, "y2": 5.94 },
+        { "p": "dot", "cx": 12, "cy": 12, "r": 1.2 }
+      ] },
+
+    { "id": "nt-sym-117", "cell": "r10c09", "family": "astral",
+      "form": "两道 Z 形折线上下嵌套（上折向右、下折向左）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M5 4 L13 4 L8 11 L16 11" },
+        { "p": "path", "d": "M6 14 L14 14 L9 21 L17 21" }
+      ] },
+
+    { "id": "nt-sym-118", "cell": "r10c10", "family": "script",
+      "form": "Ψ 骨架 + 一道中横，横上方中竖顶端缀一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 7, "x2": 6, "y2": 14 },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 18, "y1": 7, "x2": 18, "y2": 14 },
+        { "p": "line", "x1": 4, "y1": 9, "x2": 20, "y2": 9 },
+        { "p": "dot", "cx": 12, "cy": 5.5, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-119", "cell": "r10c11", "family": "sigil",
+      "form": "X 骨架内套三线（两横一竖），横竖均收在内、不外出头",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 7, "x2": 18, "y2": 17 },
+        { "p": "line", "x1": 18, "y1": 7, "x2": 6, "y2": 17 },
+        { "p": "line", "x1": 7, "y1": 9, "x2": 17, "y2": 9 },
+        { "p": "line", "x1": 7, "y1": 15, "x2": 17, "y2": 15 },
+        { "p": "line", "x1": 12, "y1": 7, "x2": 12, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-120", "cell": "r10c12", "family": "abstract",
+      "form": "Y 骨架（两叉收于一点后中竖贯到底）+ 一道中横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 4 L12 11 L18 4 M12 11 L12 21" },
+        { "p": "line", "x1": 5, "y1": 14, "x2": 19, "y2": 14 }
+      ] },
+
+    { "id": "nt-sym-121", "cell": "r11c01", "family": "object",
+      "form": "盾/书形：方框上沿开一口成凹，两侧下端内收成圆",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 5 L4 17 C4 19.5 6 21 8 21 L16 21 C18 21 20 19.5 20 17 L20 5 L12 9 Z" }
+      ] },
+
+    { "id": "nt-sym-122", "cell": "r11c02", "family": "sigil",
+      "form": "Y 骨架 + 三枚实心点（顶一、底二）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 5 L12 13 L18 5 M12 13 L12 20" },
+        { "p": "dot", "cx": 9, "cy": 20, "r": 0.9 },
+        { "p": "dot", "cx": 15, "cy": 20, "r": 0.9 },
+        { "p": "dot", "cx": 12, "cy": 2.5, "r": 1 }
+      ] },
+
+    { "id": "nt-sym-123", "cell": "r11c03", "family": "script",
+      "form": "ℒ 形卷曲：竖笔左立带底横，顶端向右外卷并回勾",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M7 21 L7 7 C7 3.5 11 2.5 13 5 C14.5 7 13 10 10.5 10" }
+      ] },
+
+    { "id": "nt-sym-124", "cell": "r11c04", "family": "object",
+      "form": "天平：长横梁 + 中柱 + 两端各挂一只弧底吊盘 + 底座横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 3, "y1": 6, "x2": 21, "y2": 6 },
+        { "p": "line", "x1": 12, "y1": 6, "x2": 12, "y2": 16 },
+        { "p": "arc", "cx": 8, "cy": 11, "r": 3, "a0": 0, "a1": 180 },
+        { "p": "arc", "cx": 16, "cy": 11, "r": 3, "a0": 0, "a1": 180 },
+        { "p": "line", "x1": 8, "y1": 17, "x2": 16, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-125", "cell": "r11c05", "family": "sigil",
+      "form": "四枚菱形上下左右相咬，中心四尖交于一点（织格）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[12, 3], [17, 8], [12, 13], [7, 8]], "close": true },
+        { "p": "poly", "pts": [[12, 11], [17, 16], [12, 21], [7, 16]], "close": true },
+        { "p": "poly", "pts": [[7, 8], [12, 13], [7, 18], [2, 13]], "close": true },
+        { "p": "poly", "pts": [[17, 8], [22, 13], [17, 18], [12, 13]], "close": true }
+      ] },
+
+    { "id": "nt-sym-126", "cell": "r11c06", "family": "script",
+      "form": "Ω 带双足：上半拱 + 两侧下垂短脚，脚端向外挑",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 12, "cy": 13, "r": 6, "a0": 180, "a1": 360 },
+        { "p": "line", "x1": 6, "y1": 13, "x2": 6, "y2": 17 },
+        { "p": "line", "x1": 6, "y1": 17, "x2": 4, "y2": 17 },
+        { "p": "line", "x1": 18, "y1": 13, "x2": 18, "y2": 17 },
+        { "p": "line", "x1": 18, "y1": 17, "x2": 20, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-127", "cell": "r11c07", "family": "alchemy",
+      "form": "正三角 + 顶部孤拱弧 + 腔内一道横",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 12, "cy": 8, "r": 5.5, "a0": 180, "a1": 360 },
+        { "p": "poly", "pts": [[12, 11], [20, 20], [4, 20]], "close": true },
+        { "p": "line", "x1": 8, "y1": 16, "x2": 16, "y2": 16 }
+      ] },
+
+    { "id": "nt-sym-128", "cell": "r11c08", "family": "script",
+      "form": "上小整环 + 下大弧环上下相衔，右下拖出一段尾钩",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 7, "r": 3.5 },
+        { "p": "arc", "cx": 12, "cy": 16, "r": 5, "a0": 0, "a1": 270 },
+        { "p": "path", "d": "M17 16 C20 16 21.5 14 22 12" }
+      ] },
+
+    { "id": "nt-sym-129", "cell": "r11c09", "family": "abstract",
+      "form": "两个大 X 并列，底端由一条贯穿长横封口",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 5, "y1": 5, "x2": 13, "y2": 19 },
+        { "p": "line", "x1": 13, "y1": 5, "x2": 5, "y2": 19 },
+        { "p": "line", "x1": 11, "y1": 5, "x2": 19, "y2": 19 },
+        { "p": "line", "x1": 19, "y1": 5, "x2": 11, "y2": 19 },
+        { "p": "line", "x1": 4, "y1": 19, "x2": 20, "y2": 19 }
+      ] },
+
+    { "id": "nt-sym-130", "cell": "r11c10", "family": "abstract",
+      "form": "直角折线构成的 S（三段横竖交替），末端带一小竖勾",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M18 4 L18 11 L6 11 L6 18 L18 18 L18 21" }
+      ] },
+
+    { "id": "nt-sym-131", "cell": "r11c11", "family": "organic",
+      "form": "两道双峰波浪上下并列，左上与右下各缀一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 9 C8 5 10 13 14 9 C17 6 19 8 21 9" },
+        { "p": "path", "d": "M4 16 C8 12 10 20 14 16 C17 13 19 15 21 16" },
+        { "p": "dot", "cx": 7, "cy": 5, "r": 0.9 },
+        { "p": "dot", "cx": 17, "cy": 20, "r": 0.9 }
+      ] },
+
+    { "id": "nt-sym-132", "cell": "r11c12", "family": "abstract",
+      "form": "双叉自上收于一点后再向下分两足，中竖贯到底（骨架形）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M6 5 L12 12 L6 19 M18 5 L12 12 L18 19 M12 12 L12 20" }
+      ] },
+
+    { "id": "nt-sym-133", "cell": "r12c01", "family": "script",
+      "form": "圆内嵌一枚大写 A（A 有横杠）",
+      "identity": { "name": "带圈字母 A", "unicode": "Ⓐ",
+                    "source": "Unicode U+24B6 CIRCLED LATIN CAPITAL LETTER A（码位可考）" },
+      "confidence": "high",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 12, "r": 8.5 },
+        { "p": "path", "d": "M8 17 L12 7 L16 17 M9.8 13.5 L14.2 13.5" }
+      ] },
+
+    { "id": "nt-sym-134", "cell": "r12c02", "family": "abstract",
+      "form": "‡ 形：一竖配一横，竖下端分作两支叉脚（较 r09c08 多一横少一横）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 15 },
+        { "p": "line", "x1": 7, "y1": 9, "x2": 17, "y2": 9 },
+        { "p": "line", "x1": 4, "y1": 21, "x2": 12, "y2": 15 },
+        { "p": "line", "x1": 20, "y1": 21, "x2": 12, "y2": 15 }
+      ] },
+
+    { "id": "nt-sym-135", "cell": "r12c03", "family": "object",
+      "form": "信封：矩形 + 内一道自两上角交于中点的封口折线",
+      "identity": { "name": "信封", "unicode": "✉",
+                    "source": "Unicode U+2709 ENVELOPE（码位可考）" },
+      "confidence": "high",
+      "geometry": [
+        { "p": "poly", "pts": [[3, 6], [21, 6], [21, 18], [3, 18]], "close": true },
+        { "p": "path", "d": "M3 6 L12 14 L21 6" }
+      ] },
+
+    { "id": "nt-sym-136", "cell": "r12c04", "family": "sigil",
+      "form": "面具：Ψ 骨架 + 两只实心眼 + 一道上弯弧口",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 6, "x2": 6, "y2": 13 },
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 18, "y1": 6, "x2": 18, "y2": 13 },
+        { "p": "dot", "cx": 9, "cy": 9, "r": 1.2 },
+        { "p": "dot", "cx": 15, "cy": 9, "r": 1.2 },
+        { "p": "path", "d": "M8 16 C10 18.5 14 18.5 16 16" }
+      ] },
+
+    { "id": "nt-sym-137", "cell": "r12c05", "family": "script",
+      "form": "三叉戟 Ψ：中竖贯底，两侧短叉顶端外卷上翘",
+      "identity": { "name": "希腊字母 Ψ", "unicode": "Ψ",
+                    "source": "Unicode U+03A8 GREEK CAPITAL LETTER PSI（码位可考）；本图两叉顶端外卷，通行为平头" },
+      "confidence": "medium",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 8, "x2": 6, "y2": 14 },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 18, "y1": 8, "x2": 18, "y2": 14 },
+        { "p": "path", "d": "M6 8 C4 8 4 4 7 4" },
+        { "p": "path", "d": "M18 8 C20 8 20 4 17 4" }
+      ] },
+
+    { "id": "nt-sym-138", "cell": "r12c06", "family": "script",
+      "form": "MW 连写骨架：中竖一落后接两个 V 形折返",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "path", "d": "M4 5 L4 19 L8 5 L12 19 L16 5 L20 19" }
+      ] },
+
+    { "id": "nt-sym-139", "cell": "r12c07", "family": "sigil",
+      "form": "方框 + 框心小圆，框上沿外竖一枚刻度线",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[5, 6], [19, 6], [19, 19], [5, 19]], "close": true },
+        { "p": "circle", "cx": 12, "cy": 12.5, "r": 3 },
+        { "p": "line", "x1": 12, "y1": 3, "x2": 12, "y2": 6 }
+      ] },
+
+    { "id": "nt-sym-140", "cell": "r12c08", "family": "sigil",
+      "form": "整圆下方垂两支外撇短足（环带足）",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "circle", "cx": 12, "cy": 11, "r": 6 },
+        { "p": "line", "x1": 7.5, "y1": 16, "x2": 5, "y2": 21 },
+        { "p": "line", "x1": 16.5, "y1": 16, "x2": 19, "y2": 21 }
+      ] },
+
+    { "id": "nt-sym-141", "cell": "r12c09", "family": "object",
+      "form": "笔尖：斜置菱形自左下指向右上，腔内一道分隔斜线",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "poly", "pts": [[4, 20], [13, 4], [17, 8], [8, 20]], "close": true },
+        { "p": "line", "x1": 12, "y1": 8, "x2": 16, "y2": 12 }
+      ] },
+
+    { "id": "nt-sym-142", "cell": "r12c10", "family": "alchemy",
+      "form": "正三角 + 顶部孤拱弧 + 腔内两道平行斜纹",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "arc", "cx": 12, "cy": 8, "r": 5, "a0": 180, "a1": 360 },
+        { "p": "poly", "pts": [[12, 11], [20, 21], [4, 21]], "close": true },
+        { "p": "line", "x1": 9, "y1": 14, "x2": 15, "y2": 19 },
+        { "p": "line", "x1": 13, "y1": 12, "x2": 17, "y2": 17 }
+      ] },
+
+    { "id": "nt-sym-143", "cell": "r12c11", "family": "sigil",
+      "form": "两枚三角顶点对顶点相接成蝴蝶结",
+      "identity": { "name": "蝴蝶结号", "unicode": "⋈",
+                    "source": "Unicode U+22C8 BOWTIE（码位可考）" },
+      "confidence": "high",
+      "geometry": [
+        { "p": "path", "d": "M5 6 L12 12 L5 18 Z" },
+        { "p": "path", "d": "M19 6 L12 12 L19 18 Z" }
+      ] },
+
+    { "id": "nt-sym-144", "cell": "r12c12", "family": "abstract",
+      "form": "Ψ 骨架配两道贯穿横，顶端（中竖出头处）缀一点",
+      "identity": null, "confidence": "unattributed",
+      "geometry": [
+        { "p": "line", "x1": 6, "y1": 7, "x2": 6, "y2": 14 },
+        { "p": "line", "x1": 12, "y1": 4, "x2": 12, "y2": 21 },
+        { "p": "line", "x1": 18, "y1": 7, "x2": 18, "y2": 14 },
+        { "p": "line", "x1": 4, "y1": 9, "x2": 20, "y2": 9 },
+        { "p": "line", "x1": 4, "y1": 14, "x2": 20, "y2": 14 },
+        { "p": "dot", "cx": 12, "cy": 2.5, "r": 1 }
+      ] }
+  ]
+}

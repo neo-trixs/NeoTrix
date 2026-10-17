@@ -2656,8 +2656,13 @@ mod tests {
         let out3 = r2.feed(&[0x1b, 0x5b, 0x3f, 0x36], 0); // "1b5b3f36" 部分 CSI
         assert!(matches!(out3, FeedOutcome::Held), "部分 CSI 应 Held: {out3:?}");
         let out4 = r2.feed(&[0x34, 0x63], 0); // 剩余 "3463"，held 总长 6 ≤ 64
-        assert!(matches!(out4, FeedOutcome::Claimed { kind: ReplyKind::PrimaryDeviceAttributes, tail } if tail.is_empty()),
-            "补全完整 CSI 应 Claimed 且无多余尾随: {out4:?}");
+        match &out4 {
+            FeedOutcome::Claimed { kind, tail } => {
+                assert_eq!(*kind, ReplyKind::PrimaryDeviceAttributes, "Claimed kind 应为 PrimaryDeviceAttributes: {out4:?}");
+                assert!(tail.is_empty(), "Claimed tail 应为空: {out4:?}");
+            }
+            other => panic!("补全完整 CSI 应 Claimed: {other:?}"),
+        }
 
         // 5. arm=false 时，即使有查询也不得 Claimed。
         let out5 = reassemble("1b5b3f36313b3463", &["DA1".to_string()], 0, false);
@@ -2672,6 +2677,31 @@ mod tests {
     fn unknown_query_kind_errors_cleanly() {
         assert!(parse_reply_kind("NOPE").is_err());
     }
+
+    /// B-3：img show 非 PNG ⇒ 用法错误，不静默。
+    #[test]
+    fn test_img_show_rejects_non_png() {
+        let tmp = std::env::temp_dir().join(format!("nt_img_not_png_{}.txt", std::process::id()));
+        std::fs::write(&tmp, b"not a png").expect("seed fixture");
+        let err = cmd_img_show(&tmp).unwrap_err();
+        assert!(
+            err.to_string().contains("非 PNG 输入"),
+            "非 PNG 输入应拒绝：{err:?}"
+        );
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    /// B-3：img show 缺失文件 ⇒ 错误，不静默。
+    #[test]
+    fn test_img_show_rejects_missing() {
+        let missing = std::path::Path::new("/nonexistent-dir-xyz/a.png");
+        let err = cmd_img_show(missing).unwrap_err();
+        assert!(
+            err.to_string().contains("读图片失败"),
+            "缺失文件应拒绝：{err:?}"
+        );
+    }
+}
 
     #[test]
     fn agent_parse_rejects_unknown_and_underscore_forms() {
@@ -3459,5 +3489,29 @@ mod tests {
         let plan2 = plan_batch(&[ref1, ref2], &existing);
         assert_eq!(plan2.import_count(), 0);
         assert_eq!(plan2.skipped, 2);
+    }
+
+    /// B-3：img show 非 PNG ⇒ 用法错误，不静默。
+    #[test]
+    fn test_img_show_rejects_non_png() {
+        let tmp = std::env::temp_dir().join(format!("nt_img_not_png_{}.txt", std::process::id()));
+        std::fs::write(&tmp, b"not a png").expect("seed fixture");
+        let err = cmd_img_show(&tmp).unwrap_err();
+        assert!(
+            err.to_string().contains("非 PNG 输入"),
+            "非 PNG 输入应拒绝：{err:?}"
+        );
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    /// B-3：img show 缺失文件 ⇒ 错误，不静默。
+    #[test]
+    fn test_img_show_rejects_missing() {
+        let missing = std::path::Path::new("/nonexistent-dir-xyz/a.png");
+        let err = cmd_img_show(missing).unwrap_err();
+        assert!(
+            err.to_string().contains("读图片失败"),
+            "缺失文件应拒绝：{err:?}"
+        );
     }
 }

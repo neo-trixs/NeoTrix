@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""D2 复用率周报（只读 KB → sessions/report-reuse.md）.
+"""D2 复用率周报（只读 KB → docs/sessions/report-reuse.md）.
 
 用法: python3 scripts/ops/nt_reuse_report.py
 口径见 docs/plans/2026-09-24-d2-reuse-metric.md §3。
@@ -10,7 +10,7 @@ import sqlite3
 import sys
 
 KB = "/Users/neo/.neotrix/knowledge.db"
-OUT = "sessions/report-reuse.md"
+OUT = "docs/sessions/report-reuse.md"
 
 def selftest():
     # L1 smoke（2026-10-15 全链路迁移补齐；语义断言为后续 L2 工作）：

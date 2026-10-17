@@ -311,14 +311,14 @@ max_connections = 10
 
     #[test]
     fn test_indexer_invalid_config() {
-        let tmp = std::env::temp_dir().join(format!("nonexistent_artifacts.json_", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("nonexistent_artifacts.json_{}", std::process::id()));
         let mut indexer = ArtifactIndexer::new(&tmp);
         assert!(indexer.build().is_err());
     }
 
     #[test]
     fn test_indexer_with_valid_config() {
-        let tmp_dir = std::env::temp_dir().join(format!("neotrix_test_artifacts_", std::process::id()));
+        let tmp_dir = std::env::temp_dir().join(format!("neotrix_test_artifacts_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
 
         let sql_path = tmp_dir.join("schema.sql");
@@ -391,7 +391,7 @@ max_connections = 10
 
     #[test]
     fn test_build_from_file_integration() {
-        let tmp_dir = std::env::temp_dir().join(format!("neotrix_test_build_", std::process::id()));
+        let tmp_dir = std::env::temp_dir().join(format!("neotrix_test_build_{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp_dir);
 
         let sql_file = tmp_dir.join("schema.sql");

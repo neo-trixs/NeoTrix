@@ -211,6 +211,138 @@ pub fn route_entity_aware(
     EntityRouteDecision::DirectLlm
 }
 
+// ─── 插件市场索引（grok-bots index.json 格式对位）─────────────────────────
+
+/// 插件市场索引（grok-bots index.json 格式对位）
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PluginMarketIndex {
+    pub format: u32,
+    pub title: String,
+    pub description: String,
+    #[serde(default)]
+    pub metadata: MarketMetadata,
+    #[serde(default)]
+    pub plugins: Vec<MarketPlugin>,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct MarketMetadata {
+    #[serde(default)]
+    pub categories: std::collections::HashMap<String, CategoryMeta>,
+    #[serde(default)]
+    pub labels: std::collections::HashMap<String, LabelMeta>,
+    #[serde(default)]
+    pub sort_keys: std::collections::HashMap<String, SortKeyMeta>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CategoryMeta { pub title: String }
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct LabelMeta { pub title: String }
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SortKeyMeta { pub title: String, #[serde(default)] pub order: String }
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct MarketPlugin {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub author: String,
+    #[serde(default)]
+    pub homepage: Option<String>,
+    #[serde(default)]
+    pub repository: Option<RepositoryMeta>,
+    #[serde(default)]
+    pub metadata: std::collections::HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub dist_tags: DistTags,
+    #[serde(default)]
+    pub versions: Vec<PluginVersion>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct RepositoryMeta {
+    pub url: String,
+    pub directory: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+pub struct DistTags { #[serde(default)] pub latest: Option<String> }
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PluginVersion {
+    pub version: String,
+    #[serde(default)]
+    pub engines: Option<Engines>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Engines {
+    #[serde(default)]
+    pub dsh: Option<String>,
+}
+
+/// 从 JSON 字符串解析市场索引
+pub fn parse_market_index(json: &str) -> Result<PluginMarketIndex, serde_json::Error> {
+    serde_json::from_str(json)
+}
+
+/// 按分类过滤插件
+pub fn filter_by_category<'a>(idx: &'a PluginMarketIndex, cat: &str) -> Vec<&'a MarketPlugin> {
+    idx.plugins.iter()
+        .filter(|p| p.metadata.get("category")
+            .and_then(|v| v.as_str()) == Some(cat))
+        .collect()
+}
+
+#[cfg(test)]
+mod market_tests {
+    use super::*;
+
+    const MOCK_INDEX: &str = r#"{
+        "format": 1,
+        "title": "Test Market",
+        "description": "test",
+        "metadata": {
+            "categories": {"engineering": {"title": "Engineering"}},
+            "labels": {},
+            "sort_keys": {"skills": {"title": "Skills", "order": "desc"}}
+        },
+        "plugins": [{
+            "name": "test-plugin",
+            "title": "Test Plugin",
+            "description": "A test",
+            "author": "tester",
+            "repository": {"url": "https://example.com", "directory": "bots/test"},
+            "metadata": {"category": "engineering", "labels": ["grok-bot"]},
+            "dist-tags": {"latest": "0.1.0"},
+            "versions": [{"version": "0.1.0", "engines": {"dsh": "*"}}]
+        }]
+    }"#;
+
+    #[test]
+    fn parse_valid_index() {
+        let idx = parse_market_index(MOCK_INDEX).unwrap();
+        assert_eq!(idx.format, 1);
+        assert_eq!(idx.plugins.len(), 1);
+        assert_eq!(idx.plugins[0].name, "test-plugin");
+    }
+
+    #[test]
+    fn filter_by_category_works() {
+        let idx = parse_market_index(MOCK_INDEX).unwrap();
+        let eng = filter_by_category(&idx, "engineering");
+        assert_eq!(eng.len(), 1);
+        let empty = filter_by_category(&idx, "nonexistent");
+        assert_eq!(empty.len(), 0);
+    }
+
+    #[test]
+    fn invalid_json_returns_err() {
+        assert!(parse_market_index("not json").is_err());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

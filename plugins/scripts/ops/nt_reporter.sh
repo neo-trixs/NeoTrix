@@ -1,9 +1,9 @@
 #!/bin/sh
-# 汇报器：轮询任务 .done，写 sessions/report-<task>.md + macOS 通知。
+# 汇报器：轮询任务 .done，写 docs/sessions/report-<task>.md + macOS 通知。
 # 一律落地项目目录，不落 /tmp（重启会丢）。
 ROOT="/Users/neo/Downloads/neotrix"
 cd "$ROOT" || exit 9
-LOG="$ROOT/sessions/logs"
+LOG="$ROOT/docs/sessions/logs"
 MARK="$LOG/reporter_reported.txt"
 mkdir -p "$LOG"
 touch "$MARK"
@@ -51,7 +51,7 @@ while true; do
         echo "# $label — SUCCESS"
         echo "- time: $(date '+%F %T')"
         echo "- exit: 0"
-      } > "$ROOT/sessions/report-$task.md"
+      } > "$ROOT/docs/sessions/report-$task.md"
       notify "$label" "SUCCESS exit:0"
       echo "report $task OK" >> "$LOG/reporter.log"
     else
@@ -63,7 +63,7 @@ while true; do
         echo '```'
         tail -n 15 "$LOG/$task.log" 2>/dev/null || tail -n 15 "$LOG/${task}3.log" 2>/dev/null
         echo '```'
-      } > "$ROOT/sessions/report-$task.md"
+      } > "$ROOT/docs/sessions/report-$task.md"
       notify "$label" "FAILED exit:$ec"
       echo "report $task FAIL:$ec" >> "$LOG/reporter.log"
     fi

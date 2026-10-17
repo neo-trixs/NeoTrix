@@ -82,7 +82,7 @@ REGISTRY = os.path.join(REPO, "plugins", "scripts", "claims-numbers.tsv")
 #   任意路径，就会有人登记「README.md 里写 2026」这种不可复算的断言，
 #   门变成永绿摆设（= 没有门）。故源头必须是**台账/源码**。
 ALLOWED_PREFIX = ("plugins/scripts/", "scripts/", "neotrix-core/", "crates/", "docs/architecture/",
-                  "docs/plans/", "docs/standards/", "sessions/", ".neotrix/",
+                  "docs/plans/", "docs/standards/", "docs/sessions/", ".neotrix/",
                   ".github/", "AGENTS.md", "TODO.md",
                   "REVIEW.md", "README.md", "Makefile", "Cargo.toml")
 

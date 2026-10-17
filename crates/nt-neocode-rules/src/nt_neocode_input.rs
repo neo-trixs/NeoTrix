@@ -378,7 +378,7 @@ impl InputReassembler {
                 }
             }
             CsiShape::Complete { kind, len } => {
-                if self.pending.contains(&kind) {
+                if self.armed && self.pending.contains(&kind) {
                     // ★ 证据充分：类型匹配的查询正在等待 ⇒ 认领。
                     let (_seq, tail) = self.split_off(len);
                     FeedOutcome::Claimed { kind, tail }

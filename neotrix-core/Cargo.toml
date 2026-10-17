@@ -100,6 +100,10 @@ path = "src/bin/nt_desktop.rs"
 name = "nt-train-export"
 path = "src/bin/nt_train_export.rs"
 
+[[bin]]
+name = "nt-arch-diagram"
+path = "src/bin/nt_arch_diagram.rs"
+
 [dependencies]
 neotrix-types = { workspace = true }
 # 终端面板/对齐原语（宽度感知，修中文错位）
@@ -112,7 +116,7 @@ neotrix-multi-agent = { workspace = true }
 nt_core_capability_tree = { workspace = true }
 # neoCLI 纯规则（输入重组/导入幂等/计量/门控，独立可验证，不经过 neobot）
 nt-neocode-rules = { workspace = true }
-neotrix-neobot = { workspace = true }
+neotrix-neobot = { workspace = true, features = ["gateway-http"] }
 # Bops 审批审计直出标准 findings schema（B1，2026-10-14）：ApprovalEngine 每次
 # record_decision 同步转一份 AuditFinding，Bops 工单时间线直接消费 JSON。
 neotrix-audit = { workspace = true }
@@ -246,6 +250,7 @@ criterion = { version = "0.5", features = ["html_reports"] }
 assert_cmd = "2"
 predicates = "3"
 tokio = { version = "1", features = ["macros", "rt"] }
+neotrix-neobot = { workspace = true, features = ["gateway-http"] }
 
 [build-dependencies]
 uniffi = { version = "0.28", features = ["build"] }

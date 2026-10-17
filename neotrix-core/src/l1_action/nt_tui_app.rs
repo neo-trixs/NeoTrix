@@ -54,6 +54,8 @@ use crate::l1_action::nt_action_facade::{
 use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
+use nt_neocode_rules::nt_neocode_input::InputReassembler;
+use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Mutex,
@@ -612,6 +614,10 @@ pub struct NtTuiApp {
     /// doom 检测器（W3-B3：同工具＋完全相同输入连 3 次即触发；纯观测，禁自带阻断）。
     #[allow(dead_code)]
     doom: nt_neocode_rules::DoomWatch,
+    /// B-2：证据门输入重组器。查询发送点（Kitty/DA1/DA2/DSR 等）在发序列前
+    /// 调用 `arm(查询种)` + `note_query(kind)`；答复到达后 `clear_query(kind)`；
+    /// 输入字节经 `feed()` 做证据门判定（Claimed/Released/Unclaimed/PassThrough）。
+    reassembler: InputReassembler,
     quit: bool,
     repaint: NtRepaintScheduler,
 }
@@ -652,6 +658,7 @@ impl NtTuiApp {
             active_tasks: Vec::new(),
             meter: NtMeterState::new(),
             doom: nt_neocode_rules::DoomWatch::new(),
+            reassembler: InputReassembler::new(),
             quit: false,
             repaint: NtRepaintScheduler::new(),
         }

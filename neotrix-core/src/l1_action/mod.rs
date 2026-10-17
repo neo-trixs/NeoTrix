@@ -35,6 +35,8 @@ pub mod nt_stdin_human; // 终端里的人 → 晶体 NtHumanChannel（窗口回
 pub mod nt_dialogue_tui; // 对话终端 TUI 形态 → 晶体 NtHumanChannel（借鉴 Claude/opencode）
 pub mod nt_tui_app; // v2 事件驱动会话应用（工作线程 + 实时渲染 + Esc 取消）
 pub mod nt_tui_theme; // TUI 配色集中点（v1+v2 共用；走 nt_action_facade 以免新增层违规）
+pub mod nt_openui; // OpenUI 生成式 UI 渲染（open-intelligent-ui 熔炼）
+pub mod nt_solid_glass; // Solid Glass 设计系统（solid-glass 熔炼）
 // 2026-10-13：nt_neocli 13 纯规则模块已抽成独立 crate `nt-neocli-rules`
 //（仿 nt-term-viz 先例；验证永久脱离主树红绿）。消费者见 bin/nt_neocli.rs。
 // 2026-10-14 改名：crate → `nt-neocode-rules`，消费者 → bin/nt_neocode.rs。
