@@ -1589,7 +1589,7 @@ error: could not compile `neotrix` (bench "neotrix_benchmarks")
       ⛔ **移动它反而会让 unsafe 暴露面变大**（把它挪进层内 = 暴露给层门与更多代码路径）。
       已在 `.neotrix/layer-map.json` 写入 `_out_of_layer_crates_2026-10-11` 显式声明，防重复提出。
 - [ ] **D-2** `nt-lang` 孤儿：5 文件/273 行、**只有 `[[bin]]` 无 `[lib]`**、**0 个主树 manifest 依赖** → 删或补 `[lib]`+消费者
-- [ ] **D-3** 纠正 `ARCHITECTURE.md:97`（称 `nt_computer/` 是「计算集群」；**实测是 fs/process trait**，`screenshot()` 默认 `None`，neobot 侧 `NoopBackend` 唯一后端）
+- [ ] **D-3** 纠正 `ARCHITECTURE.md:97`（称 `nt_computer/` 是「计算集群」；**实测是 fs/process trait**，`screenshot()` 默认 `None`，neobot 侧 `NoopBackend` 唯一后端）—— 2026-10-16 部分过期：`NoopBackend` 不再唯一（`CdpBackend` + 工厂注册 + Tauri 叶子接线已落，`nt_computer.rs`）；`ARCHITECTURE.md` §1–§12 本身已废止待修，修时连带更新
 - [ ] **D-4** `nt_file_ability` / `ffi` 层归属（解码层，同 S-3/S-4）
 
 ### ⏳ E 组 · 能力补齐

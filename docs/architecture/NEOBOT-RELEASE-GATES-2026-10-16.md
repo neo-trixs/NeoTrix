@@ -40,6 +40,7 @@
 
 - [x] Plan P1–P4（批→门→审→显，全链 e2e）
 - [x] R2 脑侧：web / computer / pdf / qwen / dsh 缺参（本窗落）
+- [x] computer 真后端接线（2026-10-16 夜）：`CdpTransport` 口早有，`nt-computer-cdp` 传输早有，差的只是生产注入——已补工厂注册表（默认 Noop 逐位不变）+ 传输单例（同浏览器复用）+ Tauri 叶子注册（env 双门）；CLI 因包环禁令恒走 Noop（诚实，另见吸收档 §D owner 判据）
 - [x] 发布三令：录制契约（`PARITY-RECORDING-CONTRACT`）/ R4c 用例规约（`R4C-SCREEN-CASES`，A1–A4/B1–B3/C1–C3）/ R4d 翻转令（`R4D-FLIP-ORDER`，三查+逃生舱）
 - [x] R2 根治改判关闭（hub 13/13 复验）
 - [x] F3/F4/F5 复核销账
