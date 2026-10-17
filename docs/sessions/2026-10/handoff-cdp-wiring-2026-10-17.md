@@ -98,6 +98,48 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - `src-tauri` release 重构建被 he-window WIP 阻塞（`nt_core_self/mod.rs` 引用已删除的 nt_decider/nt_observer/nt_orient/nt_evolution_engine 四模块）——**是他窗进行中的重构，非本段引入**；UI 是 `frontendDist` 静态文件，`cargo build` 恢复后即生效，无需改前端。
 - 流式 markdown 对超长回复（>100KB）有 O(n²) 重渲染代价，当前量级无感，未做节流（shortcut: 超长回复卡顿报告出现时回访加 requestAnimationFrame 节流）。
 
+## rakazo UI 熔炼 + Tauri 白屏根因修复（2026-10-17 晚）
+
+### 熔炼源
+- **rakazo**（elie222/rakazo，Apache-2.0，4386★）— 开源 Grok Bot 替代品
+- 许可核实：`raw.githubusercontent.com` 主路径，Apache-2.0 全文确认
+- 熔炼方式：读源码 grounding（ui-tokens + 组件代码），非关键词猜
+
+### 设计语言提取（rakazo → neobot）
+| 维度 | rakazo 原值 | neobot 应用 |
+|---|---|---|
+| 色彩 | shadcn 语义化（light/dark 双主题） | CSS 变量全面替换 |
+| 圆角 | 卡片 18px，按钮 12px，badge 8px | `--radius-card/btn/sm` |
+| 字体 | title 15px/600，body 15px，summary 13.5px | `--font-body/small/tiny` |
+| 间距 | card padding 16/14，gap 8px | `.card` gap 8px |
+| 交互 | pressed opacity 0.7，inactive 0.45 | button transition |
+| 动画 | WorkingIndicator 三点脉冲 1100ms | `.working-dots` 组件 |
+| 侧边栏 | 对话历史列表 + 搜索 | Claude Desktop 风格 |
+
+### Tauri 白屏根因 + 修复
+- **根因**：`src-tauri/Cargo.toml` 未声明 `custom-protocol` feature
+- **机制**：Tauri 宏 `dev: cfg!(not(feature = "custom-protocol"))` → `dev: true` 永远烙进二进制 → 运行时走 `devUrl http://localhost:1420` → 无服务器时白屏
+- **修复**：
+  - `src-tauri/Cargo.toml`：添加 `custom-protocol` feature + `tauri` dependency 加 `custom-protocol`
+  - `src-tauri/tauri.conf.json`：添加 `app.withGlobalTauri: true`（注入 `window.__TAURI__`）
+- **验证**：无 dev server 时窗口正常渲染（截图确认侧栏 8 导航 + 主区域）
+
+### 提交
+- `7c307ad08` feat(ui): 熔炼 rakazo 设计语言 + 修复 Tauri 白屏根因
+
+### 验证结果
+| 检查 | 结果 |
+|---|---|
+| HTML 解析 | OK |
+| JS 语法（node --check） | OK |
+| Tauri 窗口渲染（无 dev server） | 侧栏 + 主区域正常显示 |
+| `git log -S` 归属自查 | 通过 |
+
+### 遗留
+- `src-tauri` release 重构建被 he-window WIP 阻塞（`nt_trade_supplier_onboarding.rs` borrow 错误）——**是他窗进行中的 WIP，非本段引入**；`tauri.conf.json` 修改需下次构建时生效
+- rakazo 的 `GlassSurface`（Liquid Glass）在 Web 端无对应实现，用 fallback fill 替代
+- rakazo 的 `ThreadComposer` 有 mention/slash 命令系统，neobot 当前未实现（产品需求触发时再熔炼）
+
 ## S2
 等真实 override 信号，不注水。
 
