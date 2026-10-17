@@ -26,7 +26,7 @@ pub struct TradeRoute {
     pub summary: &'static str,
 }
 
-/// 冻结路由表 v6(31 条;增删改须同 SIM 更新,防契约漂移)。
+/// 冻结路由表 v7(48 条;增删改须同 SIM 更新,防契约漂移)。
 /// v2 对齐 core `nt_io_web` 实现(SIM-69):删 4 条 core 不存在的占位
 /// (`POST customers/contacts`、`POST customers/interactions`、
 /// `POST tasks`、`GET tasks/{id}`——异步任务编排属 full_cycle 微 SIM,
@@ -36,6 +36,11 @@ pub struct TradeRoute {
 /// v4 加 5 条货运台账(SIM-71 事件溯源:建单/列表/明细/事件/取消)。
 /// v5 加 5 条收款闭环(SIM-72:记录/列表/复核/到账/结算试算)。
 /// v6 加 4 条采购申请单(采购部流程 step8/9:提交/列表/明细/决策)。
+/// v7 加 17 条采购订单/询价单/补货/策略反馈(P0-2/P0-3/P0-1/P1-1):
+///   purchase-orders ×7 (create/list/get/send/confirm/receive/cancel)
+///   inquiries ×8 (create/list/get/send/quotes/compare/award/auto-award)
+///   inventory/replenishment ×1 (P1-1 智能补货建议)
+///   procurement/strategy-feedback ×1 (P1-3 进化引擎策略反馈)
 pub fn trade_routes() -> Vec<TradeRoute> {
     vec![
         TradeRoute {
@@ -218,6 +223,110 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             category: "trade/full-cycle",
             summary: "采购确认/退回(step9,仅 Submitted 可决策)",
         },
+        // P0-2 采购订单(PO)状态机 ×7
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders",
+            category: "trade/full-cycle",
+            summary: "建采购订单(Draft)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/purchase-orders",
+            category: "trade/full-cycle",
+            summary: "列采购订单(status 可选过滤)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/purchase-orders/{id}",
+            category: "trade/full-cycle",
+            summary: "取采购订单明细",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/send",
+            category: "trade/full-cycle",
+            summary: "发出采购订单(Draft → Sent)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/confirm",
+            category: "trade/full-cycle",
+            summary: "确认采购订单(Sent → Confirmed)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/receive",
+            category: "trade/full-cycle",
+            summary: "采购订单收货(Confirmed/PartiallyReceived → 部分/全部)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/cancel",
+            category: "trade/full-cycle",
+            summary: "取消采购订单(非终态 → Cancelled)",
+        },
+        // P0-1 询价单(PR) ×9 (create/list/get/send/quotes/compare/award/auto-award)
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries",
+            category: "trade/full-cycle",
+            summary: "建询价单(Draft, step1)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/inquiries",
+            category: "trade/full-cycle",
+            summary: "列询价单(status 可选过滤)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/inquiries/{id}",
+            category: "trade/full-cycle",
+            summary: "取询价单明细",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/send",
+            category: "trade/full-cycle",
+            summary: "发出询价单(Draft → Sent)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/quotes",
+            category: "trade/full-cycle",
+            summary: "记录供应商报价(Sent/Quoted → Quoted)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/compare",
+            category: "trade/full-cycle",
+            summary: "比价(Quoted → Compared, 2 万门槛)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/award",
+            category: "trade/full-cycle",
+            summary: "授单(Compared → Awarded, 写 PR ID)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/auto-award",
+            category: "trade/full-cycle",
+            summary: "自动比价+授单(P1-2，新供应商触发准入审批)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inventory/replenishment",
+            category: "trade/logistics",
+            summary: "智能补货建议(P1-1，基于库存+日均销量)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/procurement/strategy-feedback",
+            category: "trade/full-cycle",
+            summary: "采购策略执行反馈(P1-3，驱动策略自演进)",
+        },
         TradeRoute {
             method: "GET",
             path: "/v1/trade/dashboard",
@@ -259,7 +368,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 31, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 48, "增删路由须同 SIM 更新计数");
     }
 
     #[test]
@@ -321,6 +430,32 @@ mod tests {
         assert!(match_route("GET", "/v1/trade/purchase-requests").is_some());
         assert!(match_route("POST", "/v1/trade/purchase-requests/PR-1/decide").is_some());
         assert!(match_route("POST", "/v1/trade/purchase-requests/PR-1").is_none());
+        // P0-2 采购订单(PO)模板匹配
+        assert!(match_route("POST", "/v1/trade/purchase-orders").is_some());
+        assert!(match_route("GET", "/v1/trade/purchase-orders").is_some());
+        assert!(match_route("GET", "/v1/trade/purchase-orders/PO-1").is_some());
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/send").is_some());
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/confirm").is_some());
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/receive").is_some());
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/cancel").is_some());
+        // P0-1 询价单(INQ)模板匹配
+        assert!(match_route("POST", "/v1/trade/inquiries").is_some());
+        assert!(match_route("GET", "/v1/trade/inquiries").is_some());
+        assert!(match_route("GET", "/v1/trade/inquiries/INQ-1").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/send").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/quotes").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/compare").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/award").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/auto-award").is_some());
+        // P1-1 补货建议模板匹配
+        assert!(match_route("POST", "/v1/trade/inventory/replenishment").is_some());
+        // P1-3 策略反馈模板匹配
+        assert!(match_route("POST", "/v1/trade/procurement/strategy-feedback").is_some());
+        // 方法错配/未知路径拒绝
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1").is_none());
+        assert!(match_route("GET", "/v1/trade/inquiries/INQ-1/decide").is_none());
+        assert!(match_route("POST", "/v1/trade/dashboard").is_none());
+        assert!(match_route("GET", "/v1/trade/nope").is_none());
         // 方法错配/未知路径拒绝。
         assert!(match_route("POST", "/v1/trade/dashboard").is_none());
         assert!(match_route("GET", "/v1/trade/nope").is_none());
