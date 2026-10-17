@@ -1,8 +1,10 @@
 # DESIGN：E10 provider 抽象＋L10 picker 接线（neocode 选择器立体化）
 
-> 状态：DESIGN（未开码）。前置：rules `ModelPicker`（provider tabs＋effort 草稿，
-> 状态机已绿）／TUI `NtPicker`（扁平模糊单选，在位）／`NtFreePoolAsk`
-> （扁平 `models: Vec<String>`，`model_ids()` 唯一出口）。
+> 状态：**落地（2026-10-17，`4e1101f21`＋`8e69e904e`）**——条目形态、池装配、
+> state 接线、picker provider 维（Tab/BackTab 圈定＋作用域过滤＋标题 tabs＋
+> serde 前向兼容）全部在库；扁平契约冻结由单测钉死。
+> **effort 草稿未接**：无执行面（改了何处 eff？无处落）——接了即假承诺，
+> 待 effort 存档槽位出现（E5 非目标注记仍有效）。
 
 ## E1 现状断层（实测）
 

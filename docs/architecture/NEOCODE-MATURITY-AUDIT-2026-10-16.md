@@ -84,7 +84,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 
 ### P2（补强，按需）
 
-- E10 provider 抽象 → L10 picker tabs/effort（联动，不单做）。
+- ~~E10 provider 抽象~~ → **落地 2026-10-17**（`4e1101f21`＋`8e69e904e`；provider 维可用，effort 待执行面）。
 - F7/F8 真渲染（mermaid/latex 需 I6 TUI 预览窗；占位已诚实，不谎画）。
 - Sixel 编码器（仅当 Foot/mlterm 真用户出现；选路已预留位）。
 - doom 促触发（观测→中断提示端到端，mock engine；W3-B3 原验收）。
@@ -97,11 +97,18 @@ daemon/服务（架构未决策）／web 面板（W5 已裁）／图表渲染器
 模型评审员 LLM 环（allowlist trade 已记）／bash 默认问翻转（用户拍板项，串联 Ask 已关一半）／
 Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃圾）。
 
-### 本轮新增 DESIGN（未开码，阻塞已排除到"待窗"）
+### DESIGN→落地（2026-10-17）
 
-- E10 provider 抽象（`DESIGN-NEOCODE-E10-PROVIDER`）：条目形态＋两处接线＋验收探针。
+- E10 provider 抽象 **落地（`4e1101f21`＋`8e69e904e`）**：`NtModelEntry`（rules，serde）
+  ＋`with_entries`/`model_entries` 装配＋state 扁平冻结（`model_ids()` 逐字不变）
+  ＋picker provider 维（Tab/BackTab 回绕圈定、作用域过滤、标题即时可见、
+  serde default 前向兼容）。**effort 草稿未接**（无执行面，接了即假承诺），
+  E10 收口条件不变。探针 4 枚全红（entries 空池合成、注入行、tab 回绕、作用域）。
+
+### 其余 DESIGN（未开码）
+
 - B11 输入簇（`DESIGN-NEOCODE-B11-INPUT`）：证据门查询发送点契约＋L9 定序＋已关件确认。
-- 崩溃终态记录（D2 余项）：`catch_unwind`  precedent 仅到 subtask 级；drive 级 panic
+- 崩溃终态记录（D2 余项）：`catch_unwind` precedent 仅到 subtask 级；drive 级 panic
   需全局 hook＋共享 transcript，属进程级副作用设计，记 P1，不 hacking。
 
 ## 4. 方法论记账（本审计自证）
