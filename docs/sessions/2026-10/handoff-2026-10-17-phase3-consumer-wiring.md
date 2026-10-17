@@ -223,3 +223,12 @@
 - 门记录（收工重跑，23:0x）：`nt_lock_audit.py` 0 可疑（rc=0）；`nt_molt.py --check` OK（TODO 2 条在账，rc=0）。
 - 未提交去向：本段 10 提交 ＋ 本交接（含 `.attest`）入库后，本窗未提交＝**0**。
 - 印章：见 sidecar `<本文件>.attest`（stamp 于 **2026-10-17 23:04**；本文此后任何改动须重 stamp）。
+
+### 9.6 经验吸收（experience-tree 五阶段，同窗续，2026-10-17 23:3x）
+
+- **通道判定**：Rust 侧 pending 消费者未常驻（launchctl 无 Rust daemon job；他窗 docs-fusion 今日已吸收「pending 通道空转」同题条目）⇒ 走 CLI 直落（协议流程表 MUST 步骤 `neotrix-experience absorb`），**不投** `pending-absorb.json` 槽（防双吸重试回路）。
+- **落盘**：`session_id=sess_1792251566_b04a8f15` · `cycle=phase3-consumer-wiring-2026-10-17` · **7/7 写入**（0 冗余过滤 / 0 质量门拒绝）· 4 条高信号即时 promote → `experience_targets` · 自动蒸馏触发但无满足组（min_group=3）· observation chunk 0（1111 tokens / 7 sources）· field v316→v317。原始输出存证 `/tmp/absorb_phase3.out`。
+- **7 条目**（均带 file:line 级 evidence）：E1 prune --force 全量语义误删（NT-REPAIR，录 §9.5）；E2 worktree `.git` 是文件 ⇒ 扫根门的文件/目录两侧同跳（NT-META）；E3 探针残渣空壳链（NT-META）；E4 退役资产 ⓔ 语义·「绿≠有效」实测（NT-META）；E5 恒红先分类再断言·四类处置法（NT-META，录 §9.3 表）；E6 stamp 义务链（NT-META）；E7 absorb-loop 长期退出 1（NT-REPAIR，新缺陷，见下）。
+- **反馈**：6 条 route 登记（`worktree prune 误删` / `探针残渣` / `绿≠有效` / `元门恒红分类` / `交接 stamp 重 stamp` / `absorb-loop 退出 1`）；`route-verify` 111 条 **0 幽灵**；检索回放 E1/E4 双命中；`close` 0 快照（会话未开快照，履行式 rc=0）。
+- **新缺陷（转交，⛔ 非本窗修）**：`com.neotrix.absorb-loop`（launchd, 30min）长期 exit 1 —— `nt_crystal_absorb.py` `phase_archive` 裸连 `ARCH=/Volumes/NeoTrixBrain/…db?mode=ro`（卷未挂载即 `sqlite3.OperationalError: unable to open database file`；`absorb_loop.log` 累计 **2248** 条该错误，2026-10-17 23:15:56 仍在崩）；同文件 zim 阶段有 per-file try/except（fail-soft 先例），archive 阶段无保护；`nt_absorb_loop.py` 只设 `NT_ABSORB_STATE`/`NT_CAUSAL_JSON` 不设 `NT_ARCHIVE_DB` ⇒「scheduled loop 消费本地 staged 副本」的注释承诺未对 archive 兑现。两脚本**仅存于 `~/.neotrix/`（仓内无正本）**。修向：archive 阶段 fail-soft（跳过+标注）或 loop 补 stage 兜底。
+- 印章：本节追加后已重 stamp（见 sidecar `.attest`）。
