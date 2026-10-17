@@ -11,6 +11,9 @@ license = "MIT"
 [dependencies]
 neotrix = { path = "../neotrix-core", features = ["desktop"] }
 neotrix-neobot = { path = "../crates/neotrix-neobot" }
+# computer 真后端传输（CDP）：叶子直连，不经 neobot 包（包环禁令见接线记录）；
+# 注册仍是 env 门控（`NEOBOT_COMPUTER_CDP=1`），默认二进制不启动浏览器。
+nt-computer-cdp = { version = "0.23.0", path = "../crates/nt-computer-cdp" }
 tauri = { version = "2", features = [] }
 tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }

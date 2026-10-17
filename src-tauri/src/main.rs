@@ -71,6 +71,15 @@ fn updater_sign(
 }
 
 fn main() {
+    // computer 真后端（CDP）：叶子注册进 neobot 工厂表（`NEOBOT_COMPUTER_CDP=1`
+    // 门内；失败即打日志继续 Noop —— 桌面启动不因浏览器缺席而死，
+    // 无头 CI 更不该死；真缺后端时调用方收诚实失败）。
+    if std::env::var("NEOBOT_COMPUTER_CDP").as_deref() == Ok("1") {
+        match nt_computer_cdp::register() {
+            Ok(()) => eprintln!("neobot-desktop: computer backend = cdp"),
+            Err(e) => eprintln!("neobot-desktop: cdp backend not registered: {e}"),
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
