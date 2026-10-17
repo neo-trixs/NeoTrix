@@ -698,7 +698,11 @@ function initChat() {
       if (flightId && p.convo_id !== flightId) return;
       streamBuf += (p.delta || "");
       const b = $("chat-stream");
-      if (b) { b.textContent = streamBuf; if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight; }
+      if (b) {
+        // 流式实时 markdown（未闭合代码块按段落展示，闭合即刻成块；escHtml 先行保 XSS 安全）。
+        b.innerHTML = renderMarkdown(streamBuf);
+        if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+      }
     });
     await listen("chat-done", async (e) => {
       const p = e.payload || {};
@@ -709,7 +713,8 @@ function initChat() {
       await loadConvos();
       $("chat-convo").value = p.convo_id;
       await loadMessages(p.convo_id);
-      $("chat-status").textContent = "status=" + (p.status || "?") + " · engine=" + (p.engine || "?");
+      const STATUS_CN = { done: "完成", continue: "继续", needs_clarification: "需澄清", blocked: "被拦（安全策略）", waiting: "等待中" };
+      $("chat-status").textContent = (STATUS_CN[p.status] || ("status=" + (p.status || "?"))) + " · engine=" + (p.engine || "?");
     });
   };
   const send = async () => {
