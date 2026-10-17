@@ -317,3 +317,14 @@
   - [x] 未抬分：D7 行仅加 `T4 ✅`（`092af6443`）标注＋§3 时效注增量（§2/§3 快照未动）
   - [x] 验证树 `nt-verify-t4` 收（提交态 checkout → status 空 → `prune-one --now`）⇒ gate 报 `worktree=0`
 - **下一步**：T7（MCP 挂载裁决，走依赖/信任门裁决路径）／T9（布局四件——complete 纯部 L13 已落未接，建议下一窗口）／T10（`check-layout.sh` 注记避他窗 WIP）。
+
+### 追加段 12（2026-10-18 · T7 MCP/ACP 挂载裁决落地＝设计先行）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T7-MCP-2026-10-18.md`（提交 `4c3c35d92`）——侦察八事实：① 活环唯一＝neobot `execute_tool`＋`DispatchSpine` 单脊（能力市场同源）；② neobot 启动三挂载点（`init_mcp_bridge`＝P3 规格接线＋**刻意不做 tools/list 握手**／`readiness` 顺序后置防假报／`serve_stdio(AcpAgent)` 内循环真轮＋四件诚实边界）；③ `configured_absent` 反向缺口显形门（2026-10-12 教训在册）；④ core 侧构造面**零派发**（`ToolOrchestrator.call` 仅测试在调——四处在册注释）；⑤ 2026-09-29「无人类可执行链」裁决；⑥ 护栏十项；⑦ neocode/ntcode `rg -c` **rc=1 零引用**＋`run/exec` 委派后端（间接继承线）；⑧ 自托管 stdio server 先例（`neobot trade … --stdio`）。
+- **裁决**（六候选全「不挂」含一条已间接）：drive 直挂＝结构性无处（无工具面）；`run/exec`＝已间接；ntcode TUI 同 drive；作 MCP server／作 ACP server／作 ACP client＝零需求证据。**信任门口径十项冻结**（默认 deny／唯一 mcp.json 入口／1 MiB fail-closed／脱敏五键／超时＋串行锁／双漂移／反向缺口显形／`risk_level`＋`required_permission` 接 T4 预设门同律／无人类执行链／stdio 默认＋SSE 单独立裁决）。**依赖门**：零依赖增量 ⇒ 不触发 ADR 改判；白名单五节点（`nt_mcp_bridge`／`McpStdioSession`／`McpSessionTool`／`agent::tool`／`nt_assembly_audit`）；未来新 bin ⇒ §3.2 门先行。被否候选三（诊断子命令／SSE 直挂／`/mcp call` 复活）。
+- **交付形态**：设计类（零代码）——挂载判据全部定死，未来实现窗只需套用；改判条件挂五个触发事件（DESIGN §T7-7）。
+- **收工自查（本段）**：
+  - [x] 全部「事实」为 2026-10-18 实测＋可复跑命令在册（§T7-9）；引用按符号名（行号仅快照锚点）
+  - [x] 零 `.rs` 改动 ⇒ 无锁审计/隔离树/探针义务（设计类，DESIGN §T7-8 在册）
+  - [x] 设计/文档分提交（设计 `4c3c35d92`；本段文档为文档提交）
+- **下一步**：T9（布局四件——complete 纯部 L13 已落未接）／T10（`check-layout.sh` 注记避他窗 WIP）。

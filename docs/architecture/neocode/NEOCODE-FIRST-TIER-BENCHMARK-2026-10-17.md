@@ -140,6 +140,11 @@
 - 现状：neotrix 已有基建——`nt_mcp_bridge`（mcp.json 热插拔＋`McpStdioSession` 真握手＋默认 deny）与 `nt_acp`（ACP 最小闭环），均只挂 neobot 侧；neocode/ntcode 工具面未挂。
 - 对标：第一梯队共性 MCP；此为生态位复用（NTS-B10），非从零工程。
 - 先决：依赖/信任门裁决（沿 `ADR-RUST-PYTHON-SEAM` 改判条件路径）。量级 Tier3（设计）。
+- ✅ **落地记（2026-10-18，设计类：DESIGN `4c3c35d92`／零代码）**——「均只挂 neobot 侧」**精确化**：「活执行环唯一＝neobot `execute_tool`＋单脊（在册）；core 侧＝构造面**零派发**（`ToolOrchestrator.call` 仅测试在调——四处注释在册）＋`entry/dialog.rs` 一处注册；neocode/ntcode 双 bin **零引用**（`rg -c` rc=1 实测）；`run/exec` 委派后端＝间接继承线」。六候选挂载**全「不挂」**（含一条已间接）：
+  - **裁决**：① drive 直挂 MCP 客户端＝不挂（结构性无处：无工具面，注入缝与派发环俱无）；② `run/exec`＝已间接（委派 `ntcode`/`neotrix` 后端继承）；③ ntcode TUI＝同 ①；④ 作 MCP server／⑤ 作 ACP server／⑥ 作 ACP client＝零需求证据。逐条改判条件挂五个触发事件（DESIGN §T7-7）。
+  - **信任门口径十项冻结**（未来挂载窗逐条套用，只可紧不可松）：默认 deny／mcp.json 唯一入口／1 MiB fail-closed／脱敏五键／超时＋串行锁／config＋manifest 双漂移／`configured_absent` 显形／`risk_level`＋`required_permission`（接 T4 预设门同律）／无人类执行链（2026-09-29 裁决）／stdio 默认（SSE 单独立裁决）。
+  - **依赖门**：零依赖增量 ⇒ 不触发 ADR 改判；白名单五节点（`nt_mcp_bridge`／`McpStdioSession`／`McpSessionTool`／`agent::tool`／`nt_assembly_audit`；禁平行适配器 R-P42）；未来新 bin ⇒ ADR §3.2「≥2 生产调用方」门先行。
+  - **被否候选三**（防重造）：neocode `mcp` 诊断子命令（信息零新增＝平行第二面）／SSE 直挂（新信任面无证据）／人类 `/mcp call` 复活（逆向 2026-09-29 裁决）。
 
 **T8 v2 死字段去留**（小）
 - 现状：`nt_tui_app.rs` `reassembler` 字段构造后从未被喂（`.reassembler` 全零引用）。
