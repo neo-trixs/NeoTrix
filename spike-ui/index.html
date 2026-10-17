@@ -9,114 +9,166 @@
    GOLD_500 #D6AC58 / GOLD_700 #C2933F / CHAMPAGNE_300 #F0E3C4 /
    CREAM_50 #FCFAF3 / INK_900 #262419 / DARK_* 深色档。 */
 :root{
-  --surface:#FCFAF3; --ink:#262419; --accent:#D6AC58; --accent-active:#C2933F;
-  --hairline:#F0E3C4; --hover:#F0E3C4;
-  --radius-panel:10px; --radius-btn:8px;
+  /* rakazo 语义化色彩 token（light） */
+  --background:#FAFAF8; --foreground:#1A1A1A; --card:#FFFFFF; --card-foreground:#1A1A1A;
+  --muted:#F0F0ED; --muted-foreground:#6C6C70; --border:#F0F0ED; --input:#EAEAE6;
+  --sidebar:#ECECE9; --sidebar-foreground:#1A1A1A; --sidebar-border:#E8E8E4;
+  --primary:#1A1A1A; --primary-foreground:#F1F1EF; --secondary:#F0F0ED;
+  --accent:#EAEAE6; --accent-foreground:#1A1A1A; --link:#2563EB;
+  --success:#228B3B; --warning:#B7791F; --destructive:#DC2626;
+  /* 兼容旧变量 */
+  --surface:var(--background); --ink:var(--foreground); --hairline:var(--border);
+  --hover:var(--muted);
+  /* rakazo 圆角系统 */
+  --radius-card:18px; --radius-btn:12px; --radius-sm:8px;
   --space-2:8px; --space-4:16px; --space-6:24px;
+  /* rakazo 字体系统 */
+  --font-body:15px; --font-small:13px; --font-tiny:12px;
 }
 *{box-sizing:border-box}
 body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
   margin:0;background:var(--surface);color:var(--ink);font-size:14px}
 #app{display:grid;grid-template-columns:220px 1fr;grid-template-rows:1fr 28px;
   height:100vh}
-#sidebar{border-right:1px solid var(--hairline);padding:var(--space-4);overflow-y:auto}
+#sidebar{border-right:1px solid var(--sidebar-border);padding:var(--space-4);overflow-y:auto;
+  display:flex;flex-direction:column;gap:var(--space-2);background:var(--sidebar)}
+.sidebar-header{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
+.sidebar-header h3{margin:0;font-size:var(--font-body)}
+.sidebar-search input{padding:10px 14px;font-size:var(--font-small);min-height:48px}
+.convo-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px;margin:var(--space-2) 0}
+.convo-item{padding:10px 12px;border-radius:var(--radius-btn);cursor:pointer;
+  font-size:var(--font-small);line-height:1.4;transition:background .12s ease}
+.convo-item:hover{background:var(--muted)}
+.convo-item.active{background:var(--muted);font-weight:500}
+.convo-item .convo-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.convo-item .convo-time{display:block;font-size:var(--font-tiny);opacity:.55;margin-top:2px}
+.sidebar-footer{margin-top:auto;padding-top:var(--space-2);border-top:1px solid var(--sidebar-border)}
 #main{padding:var(--space-4);overflow-y:auto}
 #statusline{grid-column:1/3;border-top:1px solid var(--hairline);
   padding:4px var(--space-4);font-size:12px;color:var(--ink);opacity:.75}
-button{font:inherit;background:#FCFAF3;border:1px solid var(--hairline);
-  border-radius:var(--radius-btn);padding:4px 10px;cursor:pointer;color:var(--ink)}
-button:hover{background:var(--hover)}
-button.primary{background:#262419;border-color:#262419;color:#FCFAF3}
-button.danger{color:var(--accent-active);border-color:var(--accent-active)}
-button:active{transform:scale(.98)}
-input,select{font:inherit;padding:6px 10px;border:1px solid var(--hairline);
-  border-radius:var(--radius-btn);background:#FCFAF3;color:var(--ink);width:100%}
-.card{border:1px solid var(--hairline);border-radius:var(--radius-panel);
-  padding:var(--space-4);margin-bottom:var(--space-4);background:#FCFAF3}
-.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;
-  border:1px solid var(--accent);color:var(--accent-active);margin-left:6px}
-.muted{opacity:.6;font-size:12px}
+/* rakazo 按钮系统：12px 圆角，minHeight 48px（主要操作），pressed opacity 0.7 */
+button{font:inherit;background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius-btn);padding:10px 16px;cursor:pointer;color:var(--foreground);
+  font-size:var(--font-body);min-height:48px;display:inline-flex;align-items:center;justify-content:center;
+  transition:opacity .12s ease,background .12s ease}
+button:hover{background:var(--muted)}
+button:active{opacity:.7;transform:scale(.98)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
+button.danger{color:var(--destructive);border-color:var(--destructive)}
+input,select{font:inherit;padding:10px 14px;border:1px solid var(--border);
+  border-radius:var(--radius-btn);background:var(--input);color:var(--foreground);width:100%;
+  font-size:var(--font-body);min-height:48px}
+/* rakazo 卡片系统：18px 圆角，16/14 padding，gap 8 */
+.card{border:1px solid var(--border);border-radius:var(--radius-card);
+  padding:14px 16px;margin-bottom:var(--space-2);background:var(--card);
+  display:flex;flex-direction:column;gap:8px}
+.badge{display:inline-flex;align-items:center;justify-content:center;
+  min-width:28px;height:28px;padding:0 6px;border-radius:var(--radius-sm);
+  border:1px solid var(--border);color:var(--muted-foreground);font-size:var(--font-tiny);font-weight:600}
+.muted{opacity:.6;font-size:var(--font-small)}
 .row{display:flex;gap:var(--space-2);align-items:center;margin:6px 0;flex-wrap:wrap}
 /* 命令面板：Cmd+K 唤起；每个动作带机器等价字幕（S1 doctrine 的 UI 落点）。 */
 #palette-backdrop{position:fixed;inset:0;background:rgba(38,36,25,.25);display:none}
 #palette-backdrop.open{display:block}
 #palette{position:fixed;top:12vh;left:50%;transform:translateX(-50%);width:min(560px,90vw);
-  background:#FCFAF3;border:1px solid var(--accent);border-radius:var(--radius-panel);
+  background:var(--card);border:1px solid var(--border);border-radius:var(--radius-card);
   box-shadow:0 12px 40px rgba(38,36,25,.18);overflow:hidden}
 #palette-list{max-height:320px;overflow-y:auto}
 .palette-item{padding:8px 14px;cursor:pointer}
 .palette-item.active,.palette-item:hover{background:var(--hover)}
 .palette-item .cli{display:block;font-size:11px;opacity:.6;font-family:ui-monospace,monospace}
 .view{display:none}.view.active{display:block}
-pre.payload{background:var(--surface);border:1px solid var(--hairline);
-  border-radius:var(--radius-btn);padding:8px;font-size:12px;overflow-x:auto;max-height:160px}
-.finding{border-left:3px solid var(--accent);padding-left:10px;margin:8px 0}
+pre.payload{background:var(--background);border:1px solid var(--border);
+  border-radius:var(--radius-btn);padding:12px;font-size:var(--font-small);overflow-x:auto;max-height:200px}
+.finding{border-left:3px solid var(--border);padding-left:12px;margin:8px 0}
 /* U2 会话气泡：user 18px 有底 vs assistant 零边框透明（D-UI-02 熔炼）。
    气泡圆角取 token RADIUS_BUBBLE 18px。 */
-#chat-log{max-height:46vh;overflow-y:auto;border:1px solid var(--hairline);
-  border-radius:var(--radius-panel);padding:var(--space-2);margin:8px 0}
-.bubble{border-radius:18px;padding:8px 14px;margin:6px 0;max-width:88%;
-  overflow-wrap:break-word;white-space:pre-wrap}
-.bubble.user{background:var(--hover);margin-left:auto;text-align:left}
-.bubble.assistant{background:transparent;border:1px solid var(--hairline)}
+/* rakazo 消息气泡：user 有底 vs assistant 透明卡片 */
+#chat-log{flex:1;overflow-y:auto;border:1px solid var(--border);
+  border-radius:var(--radius-card);padding:var(--space-2);margin:8px 0;
+  display:flex;flex-direction:column;gap:8px}
+.bubble{border-radius:var(--radius-card);padding:12px 16px;max-width:88%;
+  overflow-wrap:break-word;white-space:pre-wrap;line-height:1.5;font-size:var(--font-body)}
+.bubble.user{background:var(--muted);margin-left:auto;text-align:left}
+.bubble.assistant{background:transparent;border:1px solid var(--border)}
 .bubble .who{font-size:11px;opacity:.6;display:block;margin-bottom:2px}
   /* Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。 */
   #toast-container{position:fixed;bottom:40px;right:16px;z-index:9999;display:flex;flex-direction:column;gap:8px}
-  .toast{padding:10px 16px;border-radius:var(--radius-btn);font-size:13px;
+  .toast{padding:12px 16px;border-radius:var(--radius-btn);font-size:var(--font-small);
     box-shadow:0 4px 16px rgba(38,36,25,.15);animation:toast-in .2s ease-out;
     max-width:320px;word-break:break-word}
-  .toast.success{background:#262419;color:#FCFAF3}
-  .toast.error{background:#C2933F;color:#FCFAF3}
-  .toast.info{background:#FCFAF3;color:#262419;border:1px solid var(--hairline)}
+  .toast.success{background:var(--success);color:#FFFFFF}
+  .toast.error{background:var(--destructive);color:#FFFFFF}
+  .toast.info{background:var(--card);color:var(--foreground);border:1px solid var(--border)}
   @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
   /* 卡片 hover 提升 */
-  .card{transition:box-shadow .15s ease,transform .15s ease}
-  .card:hover{box-shadow:0 2px 8px rgba(38,36,25,.08)}
+  .card{transition:box-shadow .15s ease,transform .15s ease,border-color .15s ease}
+  .card:hover{box-shadow:0 2px 8px rgba(38,36,25,.08);border-color:var(--border)}
   /* 加载旋转器 */
   .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--hairline);
     border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
-  /* 状态指示灯 */
-  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
-  .status-dot.green{background:#4CAF50}.status-dot.red{background:#E53935}
-  .status-dot.yellow{background:#FFC107}.status-dot.gray{background:#9E9E9E}
+  /* rakazo WorkingIndicator：三点脉冲（1100ms 循环） */
+  .working-dots{display:inline-flex;gap:4px;align-items:center;height:16px}
+  .working-dots .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);
+    animation:dot-pulse 1100ms ease-in-out infinite}
+  .working-dots .dot:nth-child(2){animation-delay:183ms}
+  .working-dots .dot:nth-child(3){animation-delay:366ms}
+  @keyframes dot-pulse{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1.15)}}
+  /* rakazo 状态指示灯：语义化颜色 */
+  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .status-dot.green{background:var(--success)}.status-dot.red{background:var(--destructive)}
+  .status-dot.yellow{background:var(--warning)}.status-dot.gray{background:var(--muted-foreground)}
   /* markdown 渲染元素（助手气泡内）：行内码/代码块/链接/列表 */
-  .bubble a{color:var(--accent-active)}
-  .bubble code{font-family:ui-monospace,monospace;font-size:12px;
-    background:var(--hover);border-radius:4px;padding:1px 4px}
+  .bubble a{color:var(--link)}
+  .bubble code{font-family:ui-monospace,monospace;font-size:var(--font-small);
+    background:var(--muted);border-radius:4px;padding:2px 6px}
   .bubble pre.payload{margin:6px 0;max-height:240px}
-  .bubble pre code{background:transparent;padding:0;font-size:12px}
+  .bubble pre code{background:transparent;padding:0;font-size:var(--font-small)}
   .bubble ul{margin:4px 0;padding-left:20px}
   .copy-btn{font-size:11px;padding:1px 8px;margin-top:4px;opacity:.35;
     border-color:transparent;background:transparent}
   .bubble:hover .copy-btn{opacity:.8}
   .step-item{margin:6px 0;list-style:none}
+  /* rakazo composer 区域 */
+  .composer{display:flex;gap:var(--space-2);align-items:center;padding:var(--space-2);
+    border-top:1px solid var(--border);margin-top:var(--space-2)}
+  .composer input{flex:1;min-height:48px}
+  .composer button{min-width:80px}
 @media (prefers-color-scheme:dark){
-  :root{--surface:#1B1813;--ink:#F3EFE4;--accent:#E7D2A0;
-    --accent-active:#D6AC58;--hairline:#3A3324;--hover:#242018}
-  .card,button,input,select,#palette{background:#242018;color:#F3EFE4}
-  pre.payload{background:#1B1813}
+  :root{
+    /* rakazo 语义化色彩 token（dark） */
+    --background:#0B0C0E; --foreground:#ECECEE; --card:#141518; --card-foreground:#ECECEE;
+    --muted:#141518; --muted-foreground:#85858A; --border:#1E2026; --input:#18191E;
+    --sidebar:#111215; --sidebar-foreground:#ECECEE; --sidebar-border:#1C1D22;
+    --primary:#F1F1EF; --primary-foreground:#0B0C0E; --secondary:#18191E;
+    --accent:#1A1B20; --accent-foreground:#ECECEE; --link:#3B82F6;
+    --success:#4ECB71; --warning:#E9C46A; --destructive:#EF4444;
+  }
+  .card,button,input,select,#palette{background:var(--card);color:var(--foreground)}
+  button.primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+  pre.payload{background:var(--background)}
 }
 </style>
 </head>
 <body>
 <div id="app">
   <nav id="sidebar" aria-label="侧栏">
-    <h3>neobot <span class="badge">U1</span></h3>
-    <div class="row"><button data-view="tasks">任务</button></div>
-    <div class="row"><button data-view="memory">记忆</button></div>
-    <div class="row"><button data-view="diag">诊断</button></div>
-    <div class="row"><button data-view="web">搜索</button></div>
-    <div class="row"><button data-view="chat">会话</button></div>
-    <div class="row"><button data-view="settings">设置</button></div>
-    <div class="row"><button data-view="approvals">审批 <span class="badge" id="approval-count"></span></button></div>
-    <div class="row"><button data-view="providers">端点</button></div>
-    <div class="row"><button data-view="screenrec">录屏</button></div>
-    <p class="muted">⌘K 命令面板 · 每个动作带机器等价</p>
-    <h4>装配面</h4>
-    <ul id="surfaces"></ul>
-    <h4>拒绝项</h4>
-    <ul id="rejections"></ul>
+    <div class="sidebar-header">
+      <h3>neobot <span class="badge">U1</span></h3>
+      <button id="btn-new-convo" class="primary" title="新建对话">+ 新对话</button>
+    </div>
+    <div class="sidebar-search">
+      <input id="sidebar-search" placeholder="搜索对话…" aria-label="搜索对话">
+    </div>
+    <div id="convo-list" class="convo-list" role="list" aria-label="对话历史"></div>
+    <div class="sidebar-footer">
+      <div class="row"><button data-view="tasks">任务</button></div>
+      <div class="row"><button data-view="diag">诊断</button></div>
+      <div class="row"><button data-view="settings">设置</button></div>
+      <p class="muted">⌘K 命令面板 · 每个动作带机器等价</p>
+    </div>
   </nav>
   <main id="main">
     <section class="view active" id="view-tasks" aria-label="任务">
@@ -162,7 +214,7 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
       <div class="row"><button id="chat-pin">钉选/解钉</button>
       <button id="chat-archive">归档/解归档</button><span class="muted" id="chat-flag"></span></div>
       <div id="chat-log" aria-live="polite"></div>
-      <div class="row">
+      <div class="composer">
         <input id="chat-input" placeholder="输入消息，Enter 发送" aria-label="消息输入">
         <button class="primary" id="chat-send">发送</button>
         <button id="chat-cancel" disabled>取消</button>
@@ -212,6 +264,18 @@ pre.payload{background:var(--surface);border:1px solid var(--hairline);
 "use strict";
 const invoke = window.__TAURI__?.core?.invoke;
 const $ = (id) => document.getElementById(id);
+// rakazo WorkingIndicator：三点脉冲动画（1100ms 循环）
+function workingIndicator() {
+  const w = document.createElement("span");
+  w.className = "working-dots";
+  w.setAttribute("aria-label", "正在处理");
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement("span");
+    d.className = "dot";
+    w.appendChild(d);
+  }
+  return w;
+}
 // Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。
 function toast(msg, type = "info") {
   const c = $("toast-container");
@@ -645,6 +709,48 @@ function initScreenRec() {
   };
 }
 
+// ── 对话历史列表（Claude Desktop 风格侧边栏）
+let convoListCache = [];
+function renderConvoList(filter = "") {
+  const box = $("convo-list");
+  if (!box) return;
+  box.replaceChildren();
+  const q = filter.toLowerCase();
+  const items = convoListCache.filter((c) => !q || c.title.toLowerCase().includes(q));
+  if (!items.length) {
+    box.appendChild(el("p", convoListCache.length ? "无匹配对话" : "暂无对话"));
+    return;
+  }
+  for (const c of items) {
+    const d = document.createElement("div");
+    d.className = "convo-item" + (c.id === ($("chat-convo")?.value || "") ? " active" : "");
+    d.setAttribute("role", "listitem");
+    const title = document.createElement("span");
+    title.className = "convo-title";
+    title.textContent = (c.pinned ? "📌 " : "") + c.title + (c.archived ? "（归档）" : "");
+    d.appendChild(title);
+    const time = document.createElement("span");
+    time.className = "convo-time";
+    time.textContent = c.unread ? c.unread + " 条未读" : "";
+    d.appendChild(time);
+    d.onclick = async () => {
+      showView("chat");
+      $("chat-convo").value = c.id;
+      await loadMessages(c.id);
+      renderConvoList($("sidebar-search")?.value || "");
+    };
+    box.appendChild(d);
+  }
+}
+async function refreshConvoList() {
+  if (!invoke) return;
+  try {
+    const res = await invoke("convo_list");
+    convoListCache = res.convos || [];
+    renderConvoList($("sidebar-search")?.value || "");
+  } catch (e) { /* 静默失败：列表保持旧值 */ }
+}
+
 async function boot() {
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => showView(b.dataset.view); });
   initChat();
@@ -662,13 +768,17 @@ async function boot() {
       loadSettings();
     } catch (e) { toast("保存失败：" + e, "error"); }
   };
+  // 侧边栏：新建对话 + 搜索
+  $("btn-new-convo").onclick = async () => {
+    $("chat-convo").value = "";
+    $("chat-log").replaceChildren();
+    $("chat-status").textContent = "新对话已创建，输入消息开始。";
+    renderConvoList($("sidebar-search")?.value || "");
+  };
+  $("sidebar-search").addEventListener("input", (e) => renderConvoList(e.target.value));
   initPalette();
   if (!invoke) { $("ping-out").textContent = "非 Tauri 环境：静态预览 only"; return; }
-  const asm = await invoke("get_surfaces");
-  const ul = $("surfaces");
-  for (const s of asm.surfaces || []) ul.appendChild(el("li", s.kind + " · " + s.id));
-  const rj = $("rejections");
-  for (const r of asm.rejections || []) rj.appendChild(el("li", r.id + ": " + JSON.stringify(r.reason)));
+  await refreshConvoList();
   await loadTasks(); await loadSettings(); await loadApprovals(); await loadConvos();
   initScreenRec(); await loadScreenRecordings();
 }
@@ -730,7 +840,8 @@ function initChat() {
       streamBuf = "";
       $("chat-convo").value = res.convo_id;
       const b = document.createElement("div");
-      b.className = "bubble assistant"; b.id = "chat-stream"; b.textContent = "";
+      b.className = "bubble assistant"; b.id = "chat-stream";
+      b.appendChild(workingIndicator());
       log.appendChild(b);
       if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
       $("chat-cancel").disabled = false;
