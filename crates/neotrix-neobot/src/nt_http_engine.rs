@@ -668,6 +668,17 @@ fn tool_schemas(offer_computer: bool, offer_vision: bool) -> Vec<serde_json::Val
                 "content": {"type": "string"},
             }, "required": ["path", "content"]},
         }}),
+        // SIM-69 贸易工具（MCP 注册：跨进程 HTTP，执行器侧路由表 allowlist；
+        // 未设后端执行期诚实失败，不在 schema 期隐藏。approve 真执行，须用户确认）。
+        serde_json::json!({"type": "function", "function": {
+            "name": "trade_call",
+            "description": "调用贸易后端（core nt_io_web）的贸易 API：建档/查档/报价/合同评审与批准执行。path 须命中贸易路由表（未知路径直接拒绝）；未设 NEOTRIX_TRADE_API_BASE（或 trade_api_url）时显式失败，不臆造数据。approve 会真实执行（落 Won 商机），调用前须经用户确认。",
+            "parameters": {"type": "object", "properties": {
+                "method": {"type": "string", "enum": ["GET", "POST"], "description": "HTTP 方法（须与该 path 在路由表中的方法一致）"},
+                "path": {"type": "string", "description": "贸易 API 路径，如 /v1/trade/customers、/v1/trade/customers/{客户id}/contacts、/v1/trade/contracts/approve（id 填实值）"},
+                "body": {"type": "object", "description": "POST 请求体（GET 忽略）"},
+            }, "required": ["method", "path"]},
+        }}),
     ];
     if offer_computer {
         tools.push(serde_json::json!({"type": "function", "function": {
@@ -2297,6 +2308,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let config = crate::nt_config::NeobotConfig {
             dsh_api_url: String::new(),
+            trade_api_url: String::new(),
             data_dir: dir.clone(),
             workspace_dir: dir.join("workspace"),
             policy_mode: crate::nt_config::PolicyMode::Enforce,

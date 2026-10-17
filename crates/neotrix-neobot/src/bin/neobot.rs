@@ -818,6 +818,9 @@ fn main() {
 
 fn real_main() -> Result<(), NtBotError> {
     let cli = Cli::parse();
+    // computer 真后端不在 CLI 接线：`neobot` bin 与 lib 同包，
+    // 依赖传输 crate 即造包环（cargo 已拒，见接线记录）。
+    // 真后端由桌面侧（Tauri，叶子）注册；CLI 恒走 Noop 诚实失败。
     // `-p` 是独立入口（与子命令互斥，结构上就是两条路）：优先判定。
     if let Some(prompt) = cli.prompt {
         let text = if prompt.trim().is_empty() {

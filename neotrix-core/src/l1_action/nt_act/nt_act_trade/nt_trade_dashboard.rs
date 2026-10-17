@@ -13,6 +13,25 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use super::nt_trade_pipeline::DealStage;
+use super::nt_trade_store::{CustomerListFilter, TradeStore};
+use super::production_logistics::{ShipmentEventType, ShipmentRecord};
+
+/// 天秒数（MTD/活跃窗口口径）。
+const DAY_SECS: u64 = 86_400;
+/// 月窗口 30 天（MTD 近似；无财务月结数据源，注释见 `calculate_kpi`）。
+const MONTH_SECS: u64 = 30 * DAY_SECS;
+/// 活跃窗口 90 天（有单或 90 天内联系过即活跃）。
+const ACTIVE_SECS: u64 = 90 * DAY_SECS;
+
+/// 枚举转展示名（序列化字符串；失败记 Unknown，不编造）。
+fn json_name<T: Serialize>(v: &T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|j| j.as_str().map(|s| s.to_owned()))
+        .unwrap_or_else(|| "Unknown".to_string())
+}
+
 // ============================================================
 // 1. 销售漏斗
 // ============================================================
@@ -171,6 +190,8 @@ pub struct TradeDashboardEngine {
     orders: Vec<DashboardOrder>,
     /// 客户数据
     customers: Vec<DashboardCustomer>,
+    /// 货运数据（SIM-71：事件溯源真源，物流指标不再恒零）。
+    shipments: Vec<ShipmentRecord>,
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +200,8 @@ pub struct DashboardOrder {
     customer_id: String,
     amount_usd: f64,
     status: String,
+    /// 商机阶段（`DealStage` JSON 名，如 `"Won"`；漏斗/KPI 按此分组）。
+    stage: String,
     created_at: u64,
 }
 
@@ -190,6 +213,9 @@ pub struct DashboardCustomer {
     source: String,
     total_revenue: f64,
     created_at: u64,
+    order_count: u32,
+    last_contact_at: Option<u64>,
+    status: String,
 }
 
 impl Default for TradeDashboardEngine {
@@ -203,6 +229,7 @@ impl TradeDashboardEngine {
         Self {
             orders: Vec::new(),
             customers: Vec::new(),
+            shipments: Vec::new(),
         }
     }
 
@@ -214,6 +241,52 @@ impl TradeDashboardEngine {
     /// 加载客户数据
     pub fn load_customers(&mut self, customers: Vec<DashboardCustomer>) {
         self.customers = customers;
+    }
+
+    /// 从 `TradeStore` 载入真数据（看板 store 反射，SIM-69）。
+    /// 客户全量（分页上限 100，超限看板只反映前 100——诚实截断见测试）；
+    /// 商机全量，`Won` 记 Completed（`actual_amount` 缺失回落 expected）。
+    pub fn load_from_store(&mut self, store: &mut TradeStore) -> Result<(), String> {
+        let profiles = store.query_customers(&CustomerListFilter {
+            limit: 100,
+            ..Default::default()
+        })?;
+        self.customers = profiles
+            .into_iter()
+            .map(|p| DashboardCustomer {
+                customer_id: p.id,
+                country: p.company.country,
+                grade: json_name(&p.grade),
+                source: json_name(&p.source),
+                total_revenue: p.total_revenue,
+                created_at: p.created_at,
+                order_count: p.order_count,
+                last_contact_at: p.last_contact_at,
+                status: json_name(&p.status),
+            })
+            .collect();
+        let deals = store.list_deals(None)?;
+        self.orders = deals
+            .into_iter()
+            .map(|d| {
+                let status = match d.stage {
+                    DealStage::Won => "Completed",
+                    DealStage::Lost => "Lost",
+                    _ => "Open",
+                }
+                .to_string();
+                DashboardOrder {
+                    order_id: d.id,
+                    customer_id: d.customer_id,
+                    amount_usd: d.actual_amount.unwrap_or(d.expected_amount),
+                    status,
+                    stage: json_name(&d.stage),
+                    created_at: d.created_at,
+                }
+            })
+            .collect();
+        self.shipments = store.list_shipments(None)?;
+        Ok(())
     }
 
     /// 生成看板
@@ -236,19 +309,69 @@ impl TradeDashboardEngine {
         }
     }
 
+    /// 漏斗按商机真实阶段分组计数（无 `×3`/`×2` 伪数；转化率 = 次段/本段）。
     fn calculate_funnel(&self) -> SalesFunnel {
-        let total = self.orders.len() as u32;
-        let won = self.orders.iter().filter(|o| o.status == "Completed").count() as u32;
-        let conversion = if total > 0 { won as f64 / total as f64 } else { 0.0 };
+        let count = |stages: &[&str]| {
+            self.orders
+                .iter()
+                .filter(|o| stages.contains(&o.stage.as_str()))
+                .count() as u32
+        };
+        let sum = |stages: &[&str]| {
+            self.orders
+                .iter()
+                .filter(|o| stages.contains(&o.stage.as_str()))
+                .map(|o| o.amount_usd)
+                .sum::<f64>()
+        };
+        let inquiry = count(&["NewLead", "Contacted"]);
+        let quoted = count(&["RequirementConfirmed", "Quoted", "Negotiating"]);
+        let contracting = count(&["Contracting"]);
+        let won = count(&["Won"]);
+        let lost = count(&["Lost"]);
+        let conv = |from: u32, to: u32| {
+            if from > 0 {
+                to as f64 / from as f64
+            } else {
+                0.0
+            }
+        };
         SalesFunnel {
             stages: vec![
-                FunnelStage { stage: "询盘".into(), count: total * 3, amount: 0.0, conversion_rate: 0.5 },
-                FunnelStage { stage: "报价".into(), count: total * 2, amount: 0.0, conversion_rate: 0.6 },
-                FunnelStage { stage: "成交".into(), count: won, amount: self.orders.iter().map(|o| o.amount_usd).sum(), conversion_rate: 1.0 },
+                FunnelStage {
+                    stage: "询盘".into(),
+                    count: inquiry,
+                    amount: sum(&["NewLead", "Contacted"]),
+                    conversion_rate: conv(inquiry, quoted),
+                },
+                FunnelStage {
+                    stage: "报价".into(),
+                    count: quoted,
+                    amount: sum(&["RequirementConfirmed", "Quoted", "Negotiating"]),
+                    conversion_rate: conv(quoted, contracting),
+                },
+                FunnelStage {
+                    stage: "合同".into(),
+                    count: contracting,
+                    amount: sum(&["Contracting"]),
+                    conversion_rate: conv(contracting, won),
+                },
+                FunnelStage {
+                    stage: "成交".into(),
+                    count: won,
+                    amount: sum(&["Won"]),
+                    conversion_rate: 1.0,
+                },
+                FunnelStage {
+                    stage: "流失".into(),
+                    count: lost,
+                    amount: 0.0,
+                    conversion_rate: 0.0,
+                },
             ],
-            total_inquiries: total * 3,
+            total_inquiries: inquiry,
             total_converted: won,
-            overall_conversion_rate: conversion,
+            overall_conversion_rate: conv(inquiry, won),
         }
     }
 
@@ -270,8 +393,7 @@ impl TradeDashboardEngine {
         }
     }
 
-    fn calculate_customer_analytics(&self) -> CustomerAnalytics {
-        let mut region_map: HashMap<String, (u32, f64)> = HashMap::new();
+    fn calculate_customer_analytics(&self) -> CustomerAnalytics {        let mut region_map: HashMap<String, (u32, f64)> = HashMap::new();
         let mut grade_map: HashMap<String, u32> = HashMap::new();
         let mut source_map: HashMap<String, u32> = HashMap::new();
         for c in &self.customers {
@@ -282,6 +404,28 @@ impl TradeDashboardEngine {
             *source_map.entry(c.source.clone()).or_insert(0) += 1;
         }
         let total = self.customers.len() as f64;
+        let now = self.current_timestamp();
+        // 活跃 = 有单，或 90 天内联系过；流失 = 状态 Lost；本月新增按 created_at。
+        let active = self
+            .customers
+            .iter()
+            .filter(|c| {
+                c.order_count > 0
+                    || c.last_contact_at
+                        .map(|t| now.saturating_sub(t) <= ACTIVE_SECS)
+                        .unwrap_or(false)
+            })
+            .count() as u64;
+        let new_month = self
+            .customers
+            .iter()
+            .filter(|c| now.saturating_sub(c.created_at) <= MONTH_SECS)
+            .count() as u32;
+        let churned = self
+            .customers
+            .iter()
+            .filter(|c| c.status == "Lost")
+            .count() as u32;
         let regions: Vec<RegionDistribution> = region_map
             .into_iter()
             .map(|(region, (count, revenue))| RegionDistribution {
@@ -293,9 +437,9 @@ impl TradeDashboardEngine {
             .collect();
         CustomerAnalytics {
             total_customers: self.customers.len() as u64,
-            active_customers: self.customers.len() as u64,
-            new_customers_this_month: 0,
-            churned_customers: 0,
+            active_customers: active,
+            new_customers_this_month: new_month,
+            churned_customers: churned,
             avg_lifetime_value: if total > 0.0 {
                 self.customers.iter().map(|c| c.total_revenue).sum::<f64>() / total
             } else {
@@ -316,24 +460,123 @@ impl TradeDashboardEngine {
         }
     }
 
+    /// 物流指标（SIM-71 事件溯源真算）：总量/延误/准时率/平均时效来自货运事件；
+    /// 无事件即全零（诚实空态）；清关耗时只计“有到港且有放行”的单。
     fn calculate_logistics_metrics(&self) -> LogisticsMetrics {
+        let now = self.current_timestamp();
+        let total = self.shipments.len() as u32;
+        let is_open = |s: &ShipmentRecord| {
+            !matches!(
+                s.status,
+                super::production_logistics::ShipmentStatus::Delivered
+                    | super::production_logistics::ShipmentStatus::Cancelled
+            )
+        };
+        let delayed = self
+            .shipments
+            .iter()
+            .filter(|s| s.eta > 0 && now > s.eta && is_open(s))
+            .count() as u32;
+        let delivered: Vec<&ShipmentRecord> = self
+            .shipments
+            .iter()
+            .filter(|s| {
+                s.status == super::production_logistics::ShipmentStatus::Delivered
+            })
+            .collect();
+        let lead_days: Vec<f64> = delivered
+            .iter()
+            .filter_map(|s| {
+                s.events
+                    .iter()
+                    .filter(|e| e.event_type == ShipmentEventType::Delivered)
+                    .map(|e| e.timestamp)
+                    .max()
+                    .map(|t| t.saturating_sub(s.created_at) as f64 / DAY_SECS as f64)
+            })
+            .collect();
+        let with_eta: Vec<&&ShipmentRecord> =
+            delivered.iter().filter(|s| s.eta > 0).collect();
+        let on_time = with_eta
+            .iter()
+            .filter(|s| {
+                s.events
+                    .iter()
+                    .filter(|e| e.event_type == ShipmentEventType::Delivered)
+                    .map(|e| e.timestamp)
+                    .max()
+                    .map(|t| t <= s.eta)
+                    .unwrap_or(false)
+            })
+            .count() as u32;
+        // 清关：同单内“放行 − 其前最近到港”，缺任一端即跳过该单。
+        let mut clearance_days = Vec::new();
+        for s in &self.shipments {
+            let mut arrived: Option<u64> = None;
+            for e in &s.events {
+                match e.event_type {
+                    ShipmentEventType::Arrived => arrived = Some(e.timestamp),
+                    ShipmentEventType::Cleared => {
+                        if let Some(a) = arrived {
+                            clearance_days.push(e.timestamp.saturating_sub(a) as f64 / DAY_SECS as f64);
+                        }
+                        arrived = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let avg = |v: &[f64]| {
+            if v.is_empty() {
+                0.0
+            } else {
+                v.iter().sum::<f64>() / v.len() as f64
+            }
+        };
         LogisticsMetrics {
-            avg_lead_time_days: 0.0,
-            on_time_delivery_rate: 0.0,
-            avg_customs_clearance_days: 0.0,
-            total_shipments: 0,
-            delayed_shipments: 0,
+            avg_lead_time_days: avg(&lead_days),
+            on_time_delivery_rate: if with_eta.is_empty() {
+                0.0
+            } else {
+                on_time as f64 / with_eta.len() as f64
+            },
+            avg_customs_clearance_days: avg(&clearance_days),
+            total_shipments: total,
+            delayed_shipments: delayed,
         }
     }
 
+    /// KPI：MTD 取近 30 天窗口（无财务月结源，注释口径）；
+    /// `pending_shipments`/`overdue_tasks` 恒 0——无发货/任务数据源，
+    /// 有数才印数（表 v2 任务编排已下架，见 `nt_trade_routes`）。
     fn calculate_kpi(&self) -> KpiSummary {
+        let now = self.current_timestamp();
+        let recent = |ts: u64| now.saturating_sub(ts) <= MONTH_SECS;
+        let won_recent: Vec<&DashboardOrder> = self
+            .orders
+            .iter()
+            .filter(|o| o.stage == "Won" && recent(o.created_at))
+            .collect();
         KpiSummary {
-            mtd_revenue_usd: self.orders.iter().map(|o| o.amount_usd).sum(),
-            mtd_orders: self.orders.len() as u32,
-            mtd_new_customers: self.customers.len() as u32,
-            pipeline_value_usd: 0.0,
+            mtd_revenue_usd: won_recent.iter().map(|o| o.amount_usd).sum(),
+            mtd_orders: won_recent.len() as u32,
+            mtd_new_customers: self
+                .customers
+                .iter()
+                .filter(|c| recent(c.created_at))
+                .count() as u32,
+            pipeline_value_usd: self
+                .orders
+                .iter()
+                .filter(|o| o.stage != "Won" && o.stage != "Lost")
+                .map(|o| o.amount_usd)
+                .sum(),
             overdue_tasks: 0,
-            pending_quotes: 0,
+            pending_quotes: self
+                .orders
+                .iter()
+                .filter(|o| o.stage == "Quoted" || o.stage == "Negotiating")
+                .count() as u32,
             pending_shipments: 0,
         }
     }
@@ -365,6 +608,9 @@ mod tests {
                 source: "Alibaba".into(),
                 total_revenue: 50_000.0,
                 created_at: 0,
+                order_count: 2,
+                last_contact_at: None,
+                status: "Won".into(),
             },
             DashboardCustomer {
                 customer_id: "C2".into(),
@@ -373,10 +619,142 @@ mod tests {
                 source: "LinkedIn".into(),
                 total_revenue: 20_000.0,
                 created_at: 0,
+                order_count: 0,
+                last_contact_at: None,
+                status: "Lead".into(),
             },
         ]);
         let dashboard = engine.generate_dashboard();
         assert_eq!(dashboard.customer_analytics.total_customers, 2);
+        // 有单者活跃、无单无联系者不活跃（诚实活跃口径）。
+        assert_eq!(dashboard.customer_analytics.active_customers, 1);
         assert!(dashboard.kpi_summary.mtd_revenue_usd >= 0.0);
+    }
+
+    /// SIM-69：store 反射——客户/商机真数据进看板，漏斗无伪数。
+    #[test]
+    fn test_load_from_store_reflects_deals() {
+        use super::super::nt_trade_crm::{Company, CustomerSource, TradeCrmEngine};
+        use super::super::nt_trade_pipeline::TradePipelineEngine;
+        use super::super::nt_trade_store::TradeStore;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let mut crm = TradeCrmEngine::new();
+        let mut company = Company::default();
+        company.id = "COMP-9".into();
+        company.name = "Board Corp".into();
+        company.country = "US".into();
+        let profile = crm.create_customer(company, CustomerSource::Website, "s9");
+        store.upsert_customer(&profile).expect("落库");
+        let mut pipe = TradePipelineEngine::new();
+        let won = {
+            let mut d = pipe.create_deal("Won deal", &profile.id, "COMP-9", 10_000.0, "USD", "s9");
+            d.stage = super::super::nt_trade_pipeline::DealStage::Won;
+            d.actual_amount = Some(9_500.0);
+            d
+        };
+        store.upsert_deal(&won).expect("落库");
+        let open = pipe.create_deal("Open deal", &profile.id, "COMP-9", 4_000.0, "USD", "s9");
+        store.upsert_deal(&open).expect("落库");
+
+        let mut engine = TradeDashboardEngine::new();
+        engine.load_from_store(&mut store).expect("反射");
+        let dashboard = engine.generate_dashboard();
+        assert_eq!(dashboard.customer_analytics.total_customers, 1);
+        // 漏斗：询盘 1（NewLead）、成交 1（Won 9_500），无 ×3 伪数。
+        assert_eq!(dashboard.sales_funnel.total_inquiries, 1);
+        assert_eq!(dashboard.sales_funnel.total_converted, 1);
+        let done = dashboard
+            .sales_funnel
+            .stages
+            .iter()
+            .find(|s| s.stage == "成交")
+            .expect("成交段");
+        assert_eq!(done.count, 1);
+        assert!((done.amount - 9_500.0).abs() < 1e-6);
+        // 未成交商机进管道值。
+        assert!((dashboard.kpi_summary.pipeline_value_usd - 4_000.0).abs() < 1e-6);
+    }
+
+    /// SIM-71：物流指标真算——准时交付率/平均时效/延误数来自货运事件。
+    #[test]
+    fn test_logistics_metrics_from_shipment_events() {
+        use super::super::production_logistics::{
+            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+        };
+        use super::super::nt_trade_store::TradeStore;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_secs();
+        // 单 A：10 天前建，ETA 明天，已交付（准时）。
+        let a = ShipmentRecord {
+            id: "SHP-A".into(),
+            deal_id: "d1".into(),
+            bl_number: "BL-A".into(),
+            origin: "CNSHA".into(),
+            destination: "DEHAM".into(),
+            carrier: "MSC".into(),
+            hs_code: "8481".into(),
+            weight_kg: 100.0,
+            eta: now + DAY_SECS,
+            status: ShipmentStatus::Created,
+            events: Vec::new(),
+            created_at: now - 10 * DAY_SECS,
+            updated_at: now - 10 * DAY_SECS,
+        };
+        store.upsert_shipment(&a).expect("建单");
+        for (t, ts) in [
+            (ShipmentEventType::Departed, now - 9 * DAY_SECS),
+            (ShipmentEventType::Arrived, now - 2 * DAY_SECS),
+            (ShipmentEventType::Cleared, now - 2 * DAY_SECS + 3600),
+            (ShipmentEventType::Delivered, now - DAY_SECS),
+        ] {
+            store
+                .add_shipment_event(
+                    "SHP-A",
+                    ShipmentEvent {
+                        event_type: t,
+                        location: "port".into(),
+                        timestamp: ts,
+                        note: None,
+                    },
+                )
+                .expect("事件");
+        }
+        // 单 B：ETA 已过仍在途（延误）。
+        let b = ShipmentRecord {
+            id: "SHP-B".into(),
+            eta: now - DAY_SECS,
+            status: ShipmentStatus::Created,
+            events: Vec::new(),
+            created_at: now - 5 * DAY_SECS,
+            updated_at: now - 5 * DAY_SECS,
+            ..a.clone()
+        };
+        store.upsert_shipment(&b).expect("建单");
+        store
+            .add_shipment_event(
+                "SHP-B",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Departed,
+                    location: "Shanghai".into(),
+                    timestamp: now - 4 * DAY_SECS,
+                    note: None,
+                },
+            )
+            .expect("事件");
+
+        let mut engine = TradeDashboardEngine::new();
+        engine.load_from_store(&mut store).expect("反射");
+        let m = engine.calculate_logistics_metrics();
+        assert_eq!(m.total_shipments, 2);
+        assert_eq!(m.delayed_shipments, 1, "B 已过 ETA 且未交付");
+        assert!((m.on_time_delivery_rate - 1.0).abs() < 1e-6, "A 准时");
+        assert!((m.avg_lead_time_days - 9.0).abs() < 1e-6, "A 建单→交付 9 天");
+        assert!(
+            (m.avg_customs_clearance_days - 3600.0 / 86_400.0).abs() < 1e-9,
+            "A 到港→放行 1 小时"
+        );
     }
 }

@@ -169,6 +169,10 @@ pub struct NeobotConfig {
     /// DSH 能力端点 base URL（M4）。空 = DSH 能力不可用（fail-closed）。
     #[serde(default)]
     pub dsh_api_url: String,
+    /// 贸易后端 base URL（core `nt_io_web`，如 `http://127.0.0.1:3000`）。
+    /// 空 = 贸易工具不可用（fail-closed，执行期诚实失败，不在 schema 期隐藏）。
+    #[serde(default)]
+    pub trade_api_url: String,
 }
 
 /// 写预算（三界嵌套：单次写 ≤ 单轮累计 ≤ 单任务累计）。
@@ -202,6 +206,7 @@ impl Default for NeobotConfig {
             extra_deny: Vec::new(),
             write_budget: default_write_budget(),
             dsh_api_url: String::new(),
+            trade_api_url: String::new(),
         }
     }
 }
@@ -223,13 +228,18 @@ impl NeobotConfig {
             extra_deny: Vec::new(),
             write_budget: default_write_budget(),
             dsh_api_url: String::new(),
+            trade_api_url: String::new(),
         })
     }
 
     /// 环境变量覆盖: `NEOBOT_DATA_DIR` / `NEOBOT_POLICY` / `NEOBOT_ENGINE`.
     pub fn from_env() -> Result<Self, NtBotError> {
         let mut cfg = Self::default_local()?;
-        if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
+        if let Ok(url) = std::env::var("NEOTRIX_TRADE_API_BASE") {
+            if !url.trim().is_empty() {
+                cfg.trade_api_url = url.trim().to_owned();
+            }
+        }        if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
             if !dir.trim().is_empty() {
                 cfg.data_dir = PathBuf::from(dir.trim());
                 cfg.workspace_dir = cfg.data_dir.join("workspace");
@@ -326,6 +336,7 @@ mod tests {
             extra_deny: Vec::new(),
             write_budget: super::default_write_budget(),
             dsh_api_url: String::new(),
+            trade_api_url: String::new(),
         };
         assert!(cfg.validate().is_err());
         cfg.max_steps = 33;

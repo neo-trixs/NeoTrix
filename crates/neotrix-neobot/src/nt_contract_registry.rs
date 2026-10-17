@@ -376,6 +376,11 @@ pub fn register_builtin_tool_contracts() {
             serde_json::json!({"type": "object", "properties": {"path": {"type": "string", "description": "workspace 内的 .pdf 相对路径"}, "query": {"type": "string", "description": "要找的词或短语（大小写不敏感，跨 Tj 拆字也能匹配）"}, "max_pages": {"type": "integer", "description": "扫描页数上限（默认 40）"}}, "required": ["path", "query"]})),
         builtin("sidebar_open", "让界面在侧边栏打开文件/页签（只是提议，界面可拒；workspace 外的路径会被网关拒）",
             serde_json::json!({"type": "object", "properties": {"topic": {"type": "string", "enum": ["files", "changes", "tasks", "chat"], "description": "要打开的页签"}, "path": {"type": "string", "description": "workspace 内相对路径（topic=files 时必填）"}}, "required": ["topic"]})),
+        // SIM-69 贸易工具（与 tool_schemas 字面量逐字一致，门钉死；跨进程 HTTP
+        // 但 authority 同 web_fetch 取 ControlledReplay：调用经 turn 运行时 +
+        // 策略门约束，路由表 allowlist 在执行器内）。
+        builtin("trade_call", "调用贸易后端（core nt_io_web）的贸易 API：建档/查档/报价/合同评审与批准执行。path 须命中贸易路由表（未知路径直接拒绝）；未设 NEOTRIX_TRADE_API_BASE（或 trade_api_url）时显式失败，不臆造数据。approve 会真实执行（落 Won 商机），调用前须经用户确认。",
+            serde_json::json!({"type": "object", "properties": {"method": {"type": "string", "enum": ["GET", "POST"], "description": "HTTP 方法（须与该 path 在路由表中的方法一致）"}, "path": {"type": "string", "description": "贸易 API 路径，如 /v1/trade/customers、/v1/trade/customers/{客户id}/contacts、/v1/trade/contracts/approve（id 填实值）"}, "body": {"type": "object", "description": "POST 请求体（GET 忽略）"}}, "required": ["method", "path"]})),
     ] {
         register(c);
     }

@@ -67,6 +67,22 @@ pub enum PaymentType {
     Other,
 }
 
+impl PaymentType {
+    /// 解析（HTTP 收款口径；未知即 Other，不拒绝——类型不影响金额账）。
+    pub fn parse(s: &str) -> Self {
+        match s.trim() {
+            "Deposit" | "deposit" => PaymentType::Deposit,
+            "Balance" | "balance" => PaymentType::Balance,
+            "LetterOfCredit" | "letter_of_credit" => PaymentType::LetterOfCredit,
+            "DocumentaryCollection" | "documentary_collection" => {
+                PaymentType::DocumentaryCollection
+            }
+            "AdvancePayment" | "advance_payment" => PaymentType::AdvancePayment,
+            _ => PaymentType::Other,
+        }
+    }
+}
+
 impl std::fmt::Display for PaymentType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

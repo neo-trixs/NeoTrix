@@ -248,6 +248,12 @@ pub enum ToolName {
     DshFileRead,
     /// DSH 工作区写（M4；与本地 `WriteFile` 同效果类）。
     DshFileWrite,
+    /// 贸易后端调用（SIM-69；core `nt_io_web` 的 HTTP 代理工具）。
+    ///
+    /// 路由表（`nt_trade_routes`）是执行器侧 allowlist —— policy 纯函数不嵌表，
+    /// 未知路径在 `execute_trade_call` 直接拒绝（与 `CapabilityInvoke` 的
+    /// 市场门同位置）。写操作（approve 落单）由 core 复核门把守。
+    TradeCall,
     /// 运行时注册的插件（从 data_dir/plugins/*.json 发现）。
     Plugin(String),
     Unknown(String),
@@ -274,6 +280,7 @@ impl ToolName {
             Self::CapabilityInvoke => "invoke_capability",
             Self::DshFileRead => "dsh_file_read",
             Self::DshFileWrite => "dsh_file_write",
+            Self::TradeCall => "trade_call",
             Self::Plugin(name) => name.as_str(),
             Self::Unknown(_) => "unknown_tool",
         }
@@ -327,6 +334,8 @@ impl ToolName {
             // TOOL_ROUTES 里能执行 ≠ 名字表认得，E2E 实测抓到的最后一米。
             "dsh_file_read" => Self::DshFileRead,
             "dsh_file_write" => Self::DshFileWrite,
+            // SIM-69 贸易工具（只收裸名，不收别名；未知路径执行器侧拒绝）。
+            "trade_call" => Self::TradeCall,
             _ => {
                 if crate::nt_plugins::is_registered(raw) {
                     return Self::Plugin(raw.to_owned());
@@ -360,6 +369,9 @@ impl ToolName {
             // DSH 面与本地文件同效果类（政策/审计按“改变了什么”归类）。
             Self::DshFileRead => "read_file",
             Self::DshFileWrite => "write_file",
+            // 贸易调用：远端执行、读写不定 —— intent 即机制名（与
+            // `invoke_capability` 同律，不谎报读写任一侧）。
+            Self::TradeCall => "trade_call",
             Self::Plugin(_) => "plugin",
             Self::Unknown(_) => "unknown_tool",
         }
@@ -504,6 +516,15 @@ mod tests {
         assert_eq!(ToolName::DshFileWrite.as_str(), "dsh_file_write");
         assert_eq!(ToolName::DshFileRead.intent(), "read_file");
         assert_eq!(ToolName::DshFileWrite.intent(), "write_file");
+    }
+
+    #[test]
+    fn trade_call_names_wire_every_layer() {
+        // SIM-69 同律锁：裸名闭合，无别名（别名会拓宽调用面，路由表门只认裸形）。
+        assert_eq!(ToolName::parse("trade_call"), ToolName::TradeCall);
+        assert_eq!(ToolName::TradeCall.as_str(), "trade_call");
+        assert_eq!(ToolName::TradeCall.wire_name(), "trade_call");
+        assert_eq!(ToolName::TradeCall.intent(), "trade_call");
     }
 
     #[test]

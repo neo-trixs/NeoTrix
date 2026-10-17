@@ -17,10 +17,27 @@ use super::{
     AgentStatus, BrainStats, DiffBlock, FileNode, PermissionRequest, ProjectInfo,
     ProviderConfigPayload, SessionInfo,
 };
-use crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::{CustomerGrade, CustomerStatus};
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::{
+    Contact, CustomerGrade, CustomerStatus, InteractionRecord, InteractionType,
+};
 use crate::l1_action::nt_act::nt_act_trade::nt_trade_dashboard::TradeDashboardEngine;
-use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::TradePipelineEngine;
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::{
+    Deal, DealStage, DealNote, StageChange, TradePipelineEngine,
+};
 use crate::l1_action::nt_act::nt_act_trade::nt_trade_store::{CustomerListFilter, TradeStore};
+use crate::l1_action::nt_act::nt_act_trade::full_cycle::{
+    CompanyPolicy, Contract, ContractItem, IntentLevel, MarketEnvironment, PackagingSpec,
+    ProductSpec, RiskControl,
+};
+use crate::l1_action::nt_act::nt_act_trade::finance_compliance::FinanceEngine;
+use crate::l1_action::nt_act::nt_act_trade::finance_compliance::{PaymentStatus, PaymentType};
+use crate::l1_action::nt_act::nt_act_trade::trade_core::{settle_amount, RiskLevel as CoreRiskLevel};
+use crate::l1_action::nt_act::nt_act_trade::production_logistics::{
+    aql_decide, aql_plan, lookup_ports, AqlLevel,
+};
+use crate::l1_action::nt_act::nt_act_trade::quote_negotiation::{
+    execute_quote_negotiation, ConfirmedItem, RequirementConfirmation,
+};
 use crate::l1_action::nt_core_llm::LlmProvider;
 
 // ─── Trade read 查询参数（SIM-67） ─────────────────────────────
@@ -943,6 +960,107 @@ pub async fn h5_page() -> axum::response::Html<&'static str> {
     axum::response::Html(H5_PAGE)
 }
 
+/// GET /trade — 贸易控制台（SIM-70，web-first 落地）。
+///
+/// 纯静态页（无构建步骤）：所有读写直调本源 `/v1/trade/*`，空态诚实
+/// （无数据即空表/零，不印假数）；写操作（approve）按钮旁有执行警告。
+const TRADE_CONSOLE_HTML: &str = r##"<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeoTrix 贸易控制台</title>
+<style>body{font-family:system-ui,sans-serif;max-width:960px;margin:0 auto;padding:16px;color:#222}
+section{border:1px solid #ddd;border-radius:8px;padding:12px;margin:12px 0}
+h2{margin:0 0 8px;font-size:16px}label{display:block;margin:6px 0 2px;font-size:13px}
+input,textarea,select{width:100%;box-sizing:border-box;padding:6px;font-size:13px}
+textarea{height:110px;font-family:monospace}button{margin-top:8px;padding:6px 14px}
+pre{background:#f6f6f6;padding:8px;overflow:auto;font-size:12px;max-height:320px}
+.warn{color:#a00;font-size:12px}.kpi{display:flex;gap:12px;flex-wrap:wrap}
+.kpi div{border:1px solid #ddd;border-radius:6px;padding:8px 12px;min-width:120px}
+.kpi b{display:block;font-size:18px}</style></head><body>
+<h1>NeoTrix 贸易控制台</h1>
+<p>直调本源 <code>/v1/trade/*</code>。写操作（尤其 approve）会真实执行，调用前请确认。</p>
+
+<section><h2>看板 KPI</h2><button onclick="get('/v1/trade/dashboard',showKpi)">刷新看板</button><div class="kpi" id="kpis"></div><pre id="dash"></pre></section>
+
+<section><h2>客户列表</h2>
+<label>名/国家/等级/状态（空=不过滤）</label>
+<input id="q_name" placeholder="name_keyword">
+<input id="q_country" placeholder="country">
+<button onclick="get('/v1/trade/customers?'+q('name_keyword',v('q_name'))+q('country',v('q_country')),j=>showTo('o0',j))">查询</button>
+<pre id="o0"></pre></section>
+
+<section><h2>新建客户</h2>
+<textarea id="b_customer">{"company_name":"ACME Valves","country":"DE","owner_id":"u1","source":"Website"}</textarea>
+<button onclick="post('/v1/trade/customers',v('b_customer'),j=>showTo('o1',j))">创建</button><pre id="o1"></pre></section>
+
+<section><h2>客户明细 / 加联系人 / 记交互</h2>
+<label>客户 id</label><input id="cid" placeholder="粘贴新建返回的 id">
+<button onclick="get('/v1/trade/customers/'+v('cid'),j=>showTo('o2',j))">明细</button>
+<textarea id="b_contact">{"name":"Li","emails":["li@example.com"],"is_primary":true}</textarea>
+<button onclick="post('/v1/trade/customers/'+v('cid')+'/contacts',v('b_contact'),j=>showTo('o2',j))">加联系人</button>
+<textarea id="b_inter">{"type":"Meeting","direction":"outbound","summary":"首轮需求沟通","operator_id":"u1"}</textarea>
+<button onclick="post('/v1/trade/customers/'+v('cid')+'/interactions',v('b_inter'),j=>showTo('o2',j))">记交互</button>
+<pre id="o2"></pre></section>
+
+<section><h2>查重</h2><input id="dup" placeholder="公司名">
+<button onclick="get('/v1/trade/customers/duplicates?company='+encodeURIComponent(v('dup')),j=>showTo('o3',j))">查重</button><pre id="o3"></pre></section>
+
+<section><h2>销售管道</h2><button onclick="get('/v1/trade/pipeline',j=>showTo('o4',j))">刷新管道</button><pre id="o4"></pre></section>
+
+<section><h2>报价谈判</h2>
+<textarea id="b_quote">{"confirmed":true,"confirmed_items":[{"item":"ball valve","spec":"DN50","qty":100,"unit":"PCS"}],"intent_level":"High","spec_id":"spec-1","product_type":"Machinery","hs_code":"8481","tax_refund_rate":0.13}</textarea>
+<button onclick="post('/v1/trade/quotes',v('b_quote'),j=>showTo('o5',j))">执行报价</button><pre id="o5"></pre></section>
+
+<section><h2>合同评审 / 批准执行</h2>
+<textarea id="b_contract">{"contract_id":"CT-001","seller":"ACME Valves","buyer":"BuyerCo","price":50000.0,"payment_terms":"T/T 30% deposit, balance before shipment","min_deposit_ratio":0.3,"customer":"","salesperson":"u1","delivery_date":"2026-12-01","approver":"boss"}</textarea>
+<button onclick="post('/v1/trade/contracts/review',v('b_contract'),j=>showTo('o6',j))">评审（只看不执行）</button>
+<p class="warn">批准会真实落单（Won 商机），调用前须经客户确认。</p>
+<button onclick="post('/v1/trade/contracts/approve',v('b_contract'),j=>showTo('o6',j))">批准执行</button><pre id="o6"></pre></section>
+
+<section><h2>货运台账</h2>
+<textarea id="b_ship">{"deal_id":"","origin":"CNSHA","destination":"DEHAM","carrier":"MSC","hs_code":"8481","weight_kg":800.0}</textarea>
+<button onclick="post('/v1/trade/shipments',v('b_ship'),j=>showTo('o9',j))">建单</button>
+<label>货运单 id</label><input id="sid" placeholder="粘贴建单返回的 id">
+<button onclick="get('/v1/trade/shipments/'+v('sid'),j=>showTo('o9',j))">明细</button>
+<button onclick="get('/v1/trade/shipments',j=>showTo('o9',j))">列表</button>
+<textarea id="b_ev">{"event_type":"Departed","location":"Shanghai"}</textarea>
+<button onclick="post('/v1/trade/shipments/'+v('sid')+'/events',v('b_ev'),j=>showTo('o9',j))">加事件（Departed/Arrived/CustomsHold/Cleared/Delivered）</button>
+<button onclick="post('/v1/trade/shipments/'+v('sid')+'/cancel','{}',j=>showTo('o9',j))">取消</button>
+<pre id="o9"></pre></section>
+
+<section><h2>收款与结算</h2>
+<textarea id="b_pay">{"payment_type":"Deposit","amount":15000.0,"currency":"USD"}</textarea>
+<label>合同 id（收款挂哪个合同）</label><input id="paycid" placeholder="如 CT-001">
+<button onclick="post('/v1/trade/contracts/'+v('paycid')+'/payments',v('b_pay'),j=>showTo('o10',j))">记收款</button>
+<button onclick="get('/v1/trade/contracts/'+v('paycid')+'/payments',j=>showTo('o10',j))">列收款单</button>
+<label>收款单 id（复核/到账）</label><input id="pid" placeholder="粘贴 payment_id">
+<button onclick="post('/v1/trade/payments/'+v('pid')+'/verify','{}',j=>showTo('o10',j))">复核</button>
+<button onclick="post('/v1/trade/payments/'+v('pid')+'/paid','{}',j=>showTo('o10',j))">到账</button>
+<textarea id="b_settle">{"expected_total":50000.0,"fx_rate":7.2}</textarea>
+<button onclick="post('/v1/trade/contracts/'+v('paycid')+'/settlement/preview',v('b_settle'),j=>showTo('o10',j))">结算试算</button>
+<pre id="o10"></pre></section>
+
+<section><h2>AQL 抽样方案</h2>
+<textarea id="b_aql">{"lot_qty":2400,"level":"GII","aql":2.5}</textarea>
+<button onclick="post('/v1/trade/inspections/plan',v('b_aql'),j=>showTo('o7',j))">算方案</button><pre id="o7"></pre></section>
+
+<section><h2>港口检索</h2><input id="portq" placeholder="如 Hamburg / CNSHA / NL（空=全表）">
+<button onclick="get('/v1/trade/logistics/ports?q='+encodeURIComponent(v('portq')),j=>showTo('o8',j))">检索</button><pre id="o8"></pre></section>
+
+<script>
+function v(id){return document.getElementById(id).value;}
+function q(k,val){return val?('&'+k+'='+encodeURIComponent(val)):'';}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
+async function get(url,cb){try{const r=await fetch(url);const j=await r.json();cb({s:r.status,j:j});}catch(e){cb({s:0,j:{error:String(e)}});}}
+async function post(url,body,cb){try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:body});const j=await r.json();cb({s:r.status,j:j});}catch(e){cb({s:0,j:{error:String(e)}});}}
+function showTo(id,r){const el=document.getElementById(id);if(el)el.innerHTML='HTTP '+r.s+'\n'+esc(JSON.stringify(r.j,null,2));}
+function showKpi(r){showTo('dash',r);const k=document.getElementById('kpis');const c=(r&&r.j&&r.j.kpi_summary)||{};k.innerHTML=['mtd_revenue_usd','mtd_orders','pipeline_value_usd','pending_quotes'].map(x=>'<div>'+x+'<b>'+esc(String(c[x]??'—'))+'</b></div>').join('');}
+</script></body></html>"##;
+
+/// GET /trade — 贸易控制台页
+pub async fn trade_console_page() -> axum::response::Html<&'static str> {
+    axum::response::Html(TRADE_CONSOLE_HTML)
+}
+
 /// CORS 中间件头
 pub fn cors_headers() -> axum::http::HeaderMap {
     let mut h = axum::http::HeaderMap::new();
@@ -1369,7 +1487,7 @@ pub async fn trade_list_customers(
                 .into_response()
         }
     };
-    let store = store
+    let mut store = store
         .lock()
         .map_err(|e| format!("store lock poisoned: {e}"))
         .unwrap();
@@ -1405,7 +1523,7 @@ pub async fn trade_get_customer(
                 .into_response()
         }
     };
-    let store = store
+    let mut store = store
         .lock()
         .map_err(|e| format!("store lock poisoned: {e}"))
         .unwrap();
@@ -1439,7 +1557,7 @@ pub async fn trade_find_duplicates(
                 .into_response()
         }
     };
-    let store = store
+    let mut store = store
         .lock()
         .map_err(|e| format!("store lock poisoned: {e}"))
         .unwrap();
@@ -1478,7 +1596,7 @@ pub async fn trade_pipeline_view(State(state): State<AppState>) -> axum::respons
                 .into_response()
         }
     };
-    let store = store
+    let mut store = store
         .lock()
         .map_err(|e| format!("store lock poisoned: {e}"))
         .unwrap();
@@ -1526,12 +1644,22 @@ pub async fn trade_dashboard(State(state): State<AppState>) -> axum::response::R
                 .into_response()
         }
     };
-    let store = store
+    let mut store = store
         .lock()
         .map_err(|e| format!("store lock poisoned: {e}"))
         .unwrap();
-    // 空态：无数据时不印零
-    let engine = TradeDashboardEngine::new();
+    // SIM-69 看板 store 反射：真客户/真商机进引擎（空库即空看板，不印零）。
+    let mut engine = TradeDashboardEngine::new();
+    match engine.load_from_store(&mut store) {
+        Ok(()) => {}
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    }
     let dashboard = engine.generate_dashboard();
     Json(serde_json::json!({
         "generated_at": dashboard.generated_at,
@@ -1541,6 +1669,1287 @@ pub async fn trade_dashboard(State(state): State<AppState>) -> axum::response::R
         "product_analytics": dashboard.product_analytics,
         "logistics_metrics": dashboard.logistics_metrics,
         "kpi_summary": dashboard.kpi_summary,
+    }))
+    .into_response()
+}
+
+// ─── Trade write handlers (SIM-68) ─────────────────────────────
+// core 自持，neobot 网关无法直调（core→neobot 单向墙）。写端点直接
+// 操作 trade_store，不走 neobot review_queue（跨进程不可达）。
+// 合同审核返回 `approved` 标志，不自动执行合同，人工确认后再执行——
+// 这是可接受的第一阶段。
+
+/// POST /v1/trade/customers — 创建客户档案。
+pub async fn trade_create_customer(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+
+    let company_name = body
+        .get("company_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let country = body
+        .get("country")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let owner_id = body
+        .get("owner_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let source = body
+        .get("source")
+        .and_then(|v| v.as_str())
+        .unwrap_or("Offline")
+        .to_string();
+
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::{
+        Company, CustomerSource,
+    };
+    let mut company = Company::default();
+    company.id = uuid::Uuid::new_v4().to_string();
+    company.name = company_name;
+    company.country = country;
+
+    let source_enum = match source.as_str() {
+        "Alibaba" => CustomerSource::Alibaba,
+        "Website" => CustomerSource::Website,
+        "Exhibition" => CustomerSource::Exhibition,
+        "Google" => CustomerSource::Google,
+        "LinkedIn" => CustomerSource::LinkedIn,
+        "CustomsData" => CustomerSource::CustomsData,
+        "Referral" => CustomerSource::Referral,
+        "ColdOutreach" => CustomerSource::ColdOutreach,
+        "Offline" => CustomerSource::Offline,
+        s => CustomerSource::OtherPlatform(s.to_string()),
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("time: {e}"))
+        .unwrap_or_default()
+        .as_secs();
+
+    let profile = crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::CustomerProfile {
+        id: company.id.clone(),
+        company,
+        contacts: Vec::new(),
+        grade: crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::CustomerGrade::D,
+        source: source_enum,
+        status: crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::CustomerStatus::Lead,
+        owner_id,
+        total_revenue: 0.0,
+        order_count: 0,
+        last_contact_at: None,
+        last_order_at: None,
+        avg_payment_days: None,
+        credit_limit: None,
+        preferred_terms: None,
+        preferred_payment: None,
+        purchased_categories: Vec::new(),
+        interactions: Vec::new(),
+        notes: Vec::new(),
+        tags: Vec::new(),
+        created_at: now,
+        updated_at: now,
+    };
+
+    match store.upsert_customer(&profile) {
+        Ok(()) => {}
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    }
+
+    Json(serde_json::json!({
+        "id": profile.id,
+        "company_name": profile.company.name,
+        "country": profile.company.country,
+        "grade": profile.grade,
+        "status": profile.status,
+        "source": profile.source,
+        "owner_id": profile.owner_id,
+    }))
+    .into_response()
+}
+
+/// POST /v1/trade/customers/{id}/contacts — 添加联系人。
+pub async fn trade_add_contact(
+    State(state): State<AppState>,
+    Path(customer_id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+
+    let name = body
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let emails: Vec<String> = body
+        .get("emails")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let phones: Vec<String> = body
+        .get("phones")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let whatsapp = body.get("whatsapp").and_then(|v| v.as_str()).map(|s| s.to_string());
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("time: {e}"))
+        .unwrap_or_default()
+        .as_secs();
+
+    let contact = Contact {
+        id: uuid::Uuid::new_v4().to_string(),
+        company_id: customer_id.clone(),
+        name,
+        title: body.get("title").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        department: body.get("department").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        emails,
+        phones,
+        whatsapp,
+        skype: body.get("skype").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        linkedin: body.get("linkedin").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        wechat: body.get("wechat").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        is_primary: body.get("is_primary").and_then(|v| v.as_bool()).unwrap_or(false),
+        language: body.get("language").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        timezone: body.get("timezone").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        notes: body.get("notes").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        created_at: now,
+        updated_at: now,
+    };
+
+    match store.add_contact(&customer_id, contact) {
+        Ok(c) => Json(serde_json::json!({
+            "id": c.id,
+            "customer_id": customer_id,
+            "name": c.name,
+        }))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/customers/{id}/interactions — 记录客户交互。
+pub async fn trade_record_interaction(
+    State(state): State<AppState>,
+    Path(customer_id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut store = store
+        .lock()
+        .map_err(|e| format!("store lock poisoned: {e}"))
+        .unwrap();
+
+    let interaction_type = match body.get("type").and_then(|v| v.as_str()) {
+        Some("Email") => InteractionType::Email,
+        Some("Phone") => InteractionType::Phone,
+        Some("WhatsApp") => InteractionType::WhatsApp,
+        Some("Meeting") => InteractionType::Meeting,
+        Some("VideoCall") => InteractionType::VideoCall,
+        Some("Inquiry") => InteractionType::Inquiry,
+        Some("Quotation") => InteractionType::Quotation,
+        Some("Contract") => InteractionType::Contract,
+        Some("System") => InteractionType::System,
+        _ => InteractionType::Email,
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| format!("time: {e}"))
+        .unwrap_or_default()
+        .as_secs();
+
+    let interaction = InteractionRecord {
+        id: uuid::Uuid::new_v4().to_string(),
+        interaction_type,
+        direction: body
+            .get("direction")
+            .and_then(|v| v.as_str())
+            .unwrap_or("outbound")
+            .to_string(),
+        summary: body
+            .get("summary")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        content: body.get("content").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        contact_id: body.get("contact_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        related_id: body.get("related_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        operator_id: body
+            .get("operator_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        timestamp: body
+            .get("timestamp")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(now),
+        attachments: Vec::new(),
+    };
+
+    match store.record_interaction(&customer_id, interaction) {
+        Ok(()) => Json(serde_json::json!({
+            "customer_id": customer_id,
+            "status": "recorded",
+        }))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/quotes — 报价谈判（不持久化，仅返回计算结果）。
+pub async fn trade_create_quote(
+    State(_state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::{
+        full_cycle, quote_negotiation,
+    };
+    let requirement = RequirementConfirmation {
+        confirmed: body.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false),
+        confirmed_items: body
+            .get("confirmed_items")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        Some(ConfirmedItem {
+                            item: item.get("item")?.as_str()?.to_string(),
+                            spec: item.get("spec")?.as_str()?.to_string(),
+                            qty: item.get("qty")?.as_u64()?,
+                            unit: item.get("unit")?.as_str()?.to_string(),
+                            note: item.get("note")?.as_str().map(|s| s.to_string()),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        pending_clarifications: body
+            .get("pending_clarifications")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        intent_level: match body.get("intent_level").and_then(|v| v.as_str()) {
+            Some("High") => quote_negotiation::IntentLevel::High,
+            Some("Confirmed") => quote_negotiation::IntentLevel::Confirmed,
+            Some("Medium") => quote_negotiation::IntentLevel::Medium,
+            _ => quote_negotiation::IntentLevel::Low,
+        },
+        risk_flags: body
+            .get("risk_flags")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+
+    let product_spec = ProductSpec {
+        spec_id: body
+            .get("spec_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        product_type: match body.get("product_type").and_then(|v| v.as_str()) {
+            Some("Machinery") => full_cycle::ProductType::Machinery,
+            Some("Textile") => full_cycle::ProductType::Textile,
+            Some("Food") => full_cycle::ProductType::Food,
+            Some("Chemical") => full_cycle::ProductType::Chemical,
+            Some("Electronics") => full_cycle::ProductType::Electronics,
+            _ => full_cycle::ProductType::Other,
+        },
+        bom: Vec::new(),
+        routing: Vec::new(),
+        packaging: full_cycle::PackagingSpec::default(),
+        certifications: Vec::new(),
+        hs_code: body
+            .get("hs_code")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        tax_refund_rate: body
+            .get("tax_refund_rate")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0),
+    };
+
+    let market_env = MarketEnvironment {
+        fx_rates: body
+            .get("fx_rates")
+            .and_then(|v| v.as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_f64().map(|f| (k.clone(), f)))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        freight_rates: body
+            .get("freight_rates")
+            .and_then(|v| v.as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_f64().map(|f| (k.clone(), f)))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        regulations: body
+            .get("regulations")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        shipping_lines: body
+            .get("shipping_lines")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+
+    let (quotes, _records) = execute_quote_negotiation(requirement, product_spec, market_env);
+
+    Json(serde_json::json!({
+        "quotes": quotes.iter().map(|q| serde_json::json!({
+            "quote_id": q.quote_id,
+            "version": q.version,
+            "incoterms": q.incoterms,
+            "unit_price": q.unit_price,
+            "total": q.total,
+            "currency": q.currency,
+            "validity_days": q.validity_days,
+            "risk_flag": q.risk_flag,
+        })).collect::<Vec<_>>(),
+    }))
+    .into_response()
+}
+
+/// 从宽松 JSON 体解析合同 + 公司政策（review 与 approve 共用；缺字段即空串/零值，
+/// 由 `FinanceEngine::review_contract` 按规则打分，不在此处捏造默认值）。
+fn parse_trade_contract(body: &serde_json::Value) -> (Contract, CompanyPolicy) {
+    let contract = Contract {
+        contract_id: body
+            .get("contract_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        pi_number: body
+            .get("pi_number")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        parties: (
+            body.get("seller")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            body.get("buyer")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        ),
+        items: body
+            .get("items")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| {
+                        Some(ContractItem {
+                            product: item.get("product")?.as_str()?.to_string(),
+                            qty: item.get("qty")?.as_u64()?,
+                            unit_price: item.get("unit_price")?.as_f64()?,
+                            serial: item.get("serial")?.as_str().map(|s| s.to_string()),
+                            model: item.get("model")?.as_str().map(|s| s.to_string()),
+                            diameter: item.get("diameter")?.as_str().map(|s| s.to_string()),
+                            config_raw: item.get("config_raw")?.as_str().map(|s| s.to_string()),
+                            unit: item.get("unit")?.as_str().map(|s| s.to_string()),
+                            total_price: item.get("total_price")?.as_f64(),
+                            unit_weight: item.get("unit_weight")?.as_f64(),
+                            total_weight: item.get("total_weight")?.as_f64(),
+                            config: None,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        price: body.get("price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        incoterms: body
+            .get("incoterms")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        payment_terms: body
+            .get("payment_terms")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        delivery_date: body
+            .get("delivery_date")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        salesperson: body.get("salesperson").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        country: body.get("country").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        customer: body.get("customer").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        order_folder: body.get("order_folder").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        order_no: body.get("order_no").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        contract_date: body.get("contract_date").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        seller_name: body.get("seller_name").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        buyer_name: body.get("buyer_name").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        shipping: body.get("shipping").and_then(|v| v.as_f64()),
+        has_packing: body.get("has_packing").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        has_shipping: body.get("has_shipping").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        has_tax: body.get("has_tax").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        exec_std: body.get("exec_std").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        packing_req: body.get("packing_req").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        other_req: body.get("other_req").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        remarks: body.get("remarks").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        template_type: body.get("template_type").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    };
+
+    let company_policy = CompanyPolicy {
+        payment_terms: body
+            .get("payment_terms")
+            .and_then(|v| v.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        risk_control: RiskControl {
+            max_credit_days: body
+                .get("max_credit_days")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32,
+            min_deposit_ratio: body
+                .get("min_deposit_ratio")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0),
+            forbidden_countries: body
+                .get("forbidden_countries")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            forbidden_products: body
+                .get("forbidden_products")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        },
+        authorization_matrix: body
+            .get("authorization_matrix")
+            .and_then(|v| v.as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    (contract, company_policy)
+}
+
+/// POST /v1/trade/contracts/review — 合同合规审核（返回审核结果，不自动执行）。
+pub async fn trade_review_contract(
+    State(_state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let (contract, company_policy) = parse_trade_contract(&body);
+
+    let review = FinanceEngine::review_contract(&contract, &company_policy);
+
+    Json(serde_json::json!({
+        "contract_id": review.contract_id,
+        "reviewed": review.reviewed,
+        "review_date": review.review_date,
+        "reviewer": review.reviewer,
+        "risk_score": review.risk_score,
+        "approved": review.approved,
+        "conditions": review.conditions,
+        "findings": review.findings.iter().map(|f| serde_json::json!({
+            "clause": f.clause,
+            "issue": f.issue,
+            "severity": format!("{:?}", f.severity),
+            "recommendation": f.recommendation,
+        })).collect::<Vec<_>>(),
+    }))
+    .into_response()
+}
+
+/// POST /v1/trade/contracts/approve — 合同批准执行（先复核，不通过不执行）。
+///
+/// 语义：同一份体先过 `FinanceEngine::review_contract`；`approved == false`
+/// ⇒ 422 + findings，**不写库**；通过 ⇒ 落一条 `Won` 商机（执行痕迹），
+/// 商机 id 由 `contract_id` 确定性派生（`deal-{contract_id}`），重放不翻倍。
+pub async fn trade_approve_contract(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let (contract, company_policy) = parse_trade_contract(&body);
+    let review = FinanceEngine::review_contract(&contract, &company_policy);
+    if !review.approved {
+        return (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({
+                "approved": false,
+                "contract_id": review.contract_id,
+                "risk_score": review.risk_score,
+                "conditions": review.conditions,
+                "findings": review.findings.iter().map(|f| serde_json::json!({
+                    "clause": f.clause,
+                    "issue": f.issue,
+                    "severity": format!("{:?}", f.severity),
+                    "recommendation": f.recommendation,
+                })).collect::<Vec<_>>(),
+            })),
+        )
+            .into_response();
+    }
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let approver = body
+        .get("approver")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let (seller, buyer) = contract.parties.clone();
+    let mut deal = Deal {
+        id: format!("deal-{}", contract.contract_id),
+        title: format!("{seller} -> {buyer} {}", contract.contract_id),
+        customer_id: contract.customer.clone().unwrap_or_default(),
+        company_id: String::new(),
+        inquiry_id: None,
+        quote_id: None,
+        order_id: contract.order_no.clone(),
+        stage: DealStage::Won,
+        expected_amount: contract.price,
+        actual_amount: Some(contract.price),
+        win_rate: 1.0,
+        weighted_amount: 0.0,
+        // Deal 金额口径即 USD（结构体注释）；合同体无币种字段，不虚构换算。
+        currency: "USD".to_string(),
+        owner_id: contract.salesperson.clone().unwrap_or_default(),
+        expected_close_date: None,
+        actual_close_date: None,
+        loss_reason: None,
+        stage_history: vec![StageChange {
+            from: DealStage::Contracting,
+            to: DealStage::Won,
+            changed_at: now,
+            changed_by: approver.clone(),
+            note: Some(format!("reviewed by {}", review.reviewer)),
+        }],
+        notes: vec![DealNote {
+            id: format!("note-{}-{now}", contract.contract_id),
+            content: format!(
+                "contract {} approved (risk {:.2}), executed by {approver}",
+                contract.contract_id, review.risk_score
+            ),
+            author_id: approver.clone(),
+            timestamp: now,
+        }],
+        tags: vec!["contract-approved".to_string()],
+        created_at: now,
+        updated_at: now,
+    };
+    deal.calculate_weighted();
+
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_deal(&deal) {
+        Ok(()) => {}
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    }
+
+    Json(serde_json::json!({
+        "approved": true,
+        "contract_id": review.contract_id,
+        "deal_id": deal.id,
+        "actual_amount": deal.actual_amount,
+        "weighted_amount": deal.weighted_amount,
+        "approver": approver,
+        "reviewer": review.reviewer,
+        "conditions": review.conditions,
+    }))
+    .into_response()
+}
+
+/// POST /v1/trade/inspections/plan — AQL 抽样方案（ISO 2859-1，SIM-70 熔炼）。
+///
+/// 只算方案不判结论：`{lot_qty, level?, aql?, defects_found?}` → 代码字母 +
+/// 样本量 + Ac/Re；给了 `defects_found` 才附结论。档外 AQL/非法批量 400。
+pub async fn trade_inspection_plan(Json(body): Json<serde_json::Value>) -> axum::response::Response {
+    let lot_qty = body.get("lot_qty").and_then(|v| v.as_u64()).unwrap_or(0);
+    let level = match AqlLevel::parse(
+        body.get("level").and_then(|v| v.as_str()).unwrap_or("GII"),
+    ) {
+        Ok(l) => l,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let aql = body.get("aql").and_then(|v| v.as_f64()).unwrap_or(2.5);
+    let plan = match aql_plan(lot_qty, level, aql) {
+        Ok(p) => p,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let decision = body
+        .get("defects_found")
+        .and_then(|v| v.as_u64())
+        .map(|d| aql_decide(&plan, d as u32));
+    let mut out = serde_json::json!({
+        "code_letter": plan.code_letter.to_string(),
+        "sample_size": plan.sample_size,
+        "accept": plan.accept,
+        "reject": plan.reject,
+        "aql": plan.aql,
+        "level": plan.level,
+    });
+    if let Some(d) = decision {
+        out["decision"] = serde_json::json!(d);
+    }
+    Json(out).into_response()
+}
+
+/// GET /v1/trade/logistics/ports — 港口主数据检索（UN/LOCODE，`?q=` 子串）。
+pub async fn trade_list_ports(
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    let q = params.get("q").cloned().unwrap_or_default();
+    let items: Vec<serde_json::Value> = lookup_ports(&q)
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "locode": p.locode,
+                "name": p.name,
+                "country": p.country,
+            })
+        })
+        .collect();
+    Json(serde_json::json!({"items": items, "total": items.len()})).into_response()
+}
+
+// ─── Trade shipment handlers (SIM-71 事件溯源) ─────────────────
+// 建单→事件推导状态→终态拒收→显式取消；状态只读不写（无 PUT status）。
+
+fn shipment_to_json(s: &crate::l1_action::nt_act::nt_act_trade::production_logistics::ShipmentRecord) -> serde_json::Value {
+    serde_json::json!({
+        "id": s.id,
+        "deal_id": s.deal_id,
+        "bl_number": s.bl_number,
+        "origin": s.origin,
+        "destination": s.destination,
+        "carrier": s.carrier,
+        "hs_code": s.hs_code,
+        "weight_kg": s.weight_kg,
+        "eta": s.eta,
+        "status": s.status.as_str(),
+        "events": s.events.iter().map(|e| serde_json::json!({
+            "event_type": e.event_type.as_str(),
+            "location": e.location,
+            "timestamp": e.timestamp,
+            "note": e.note,
+        })).collect::<Vec<_>>(),
+        "created_at": s.created_at,
+        "updated_at": s.updated_at,
+    })
+}
+
+/// POST /v1/trade/shipments — 建货运单（空事件 ⇒ Created）。
+pub async fn trade_create_shipment(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::production_logistics::{
+        ShipmentRecord, ShipmentStatus,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let rec = ShipmentRecord {
+        id: format!(
+            "SHP-{}",
+            body.get("id")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string())
+        ),
+        deal_id: body.get("deal_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        bl_number: body.get("bl_number").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        origin: body.get("origin").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        destination: body.get("destination").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        carrier: body.get("carrier").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        hs_code: body.get("hs_code").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        weight_kg: body.get("weight_kg").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        eta: body.get("eta").and_then(|v| v.as_u64()).unwrap_or(0),
+        status: ShipmentStatus::Created,
+        events: Vec::new(),
+        created_at: now,
+        updated_at: now,
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_shipment(&rec) {
+        Ok(()) => Json(shipment_to_json(&rec)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/shipments — 列货运单（`?status=` 可选过滤）。
+pub async fn trade_list_shipments(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::production_logistics::ShipmentStatus;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = match params.get("status") {
+        None => None,
+        Some(s) => match ShipmentStatus::parse(s) {
+            Ok(st) => Some(st),
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response()
+            }
+        },
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_shipments(status) {
+        Ok(items) => {
+            let docs: Vec<serde_json::Value> = items.iter().map(shipment_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/shipments/{id} — 取单（含推导状态与事件史）。
+pub async fn trade_get_shipment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_shipment(&id) {
+        Ok(Some(rec)) => Json(shipment_to_json(&rec)).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("shipment '{id}' not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/shipments/{id}/events — 追加事件（终态拒收）。
+pub async fn trade_add_shipment_event(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::production_logistics::{
+        ShipmentEvent, ShipmentEventType,
+    };
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let event_type = match body
+        .get("event_type")
+        .and_then(|v| v.as_str())
+        .map(ShipmentEventType::parse)
+    {
+        Some(Ok(t)) => t,
+        _ => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "event_type required (Departed/Arrived/CustomsHold/Cleared/Delivered)"})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let event = ShipmentEvent {
+        event_type,
+        location: body.get("location").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        timestamp: body.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(now),
+        note: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.add_shipment_event(&id, event) {
+        Ok(rec) => Json(shipment_to_json(&rec)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/shipments/{id}/cancel — 取消（已交付/重复取消拒绝）。
+pub async fn trade_cancel_shipment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.cancel_shipment(&id) {
+        Ok(rec) => Json(shipment_to_json(&rec)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+// ─── Trade payment handlers (SIM-72 收款闭环) ────────────────────
+// 记录→复核→到账（Medusa 收单生命周期熔炼）；金额>0 由引擎复核门把守。
+
+fn payment_to_json(
+    p: &crate::l1_action::nt_act::nt_act_trade::finance_compliance::PaymentProof,
+) -> serde_json::Value {
+    serde_json::json!({
+        "payment_id": p.payment_id,
+        "contract_id": p.contract_id,
+        "payment_type": format!("{}", p.payment_type),
+        "amount": p.amount,
+        "currency": p.currency,
+        "status": format!("{}", p.status),
+        "received_date": p.received_date,
+        "bank_reference": p.bank_reference,
+        "lc_number": p.lc_number,
+        "risk_flags": p.risk_flags.iter().map(|f| f.code.clone()).collect::<Vec<_>>(),
+    })
+}
+
+macro_rules! trade_store_arc {
+    ($state:expr) => {{
+        match trade_store($state) {
+            Some(s) => s,
+            None => {
+                return (
+                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    Json(serde_json::json!({"error": "trade store unavailable"})),
+                )
+                    .into_response()
+            }
+        }
+    }};
+}
+
+/// POST /v1/trade/contracts/{id}/payments — 记收款（引擎复核；Critical 拒收）。
+pub async fn trade_record_payment(
+    State(state): State<AppState>,
+    Path(contract_id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let proof = FinanceEngine::record_payment(
+        &contract_id,
+        PaymentType::parse(body.get("payment_type").and_then(|v| v.as_str()).unwrap_or("")),
+        body.get("amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        body.get("currency").and_then(|v| v.as_str()).unwrap_or("USD"),
+        body.get("bank_slip").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        body.get("bank_reference").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        body.get("lc_number").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    );
+    if proof.risk_flags.iter().any(|f| f.level == CoreRiskLevel::Critical) {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "payment blocked by risk gate",
+                "risk_flags": proof.risk_flags.iter().map(|f| f.code.clone()).collect::<Vec<_>>(),
+            })),
+        )
+            .into_response();
+    }
+    match guard.record_payment_entry(&proof) {
+        Ok(()) => Json(payment_to_json(&proof)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/contracts/{id}/payments — 列合同收款单。
+pub async fn trade_list_payments(
+    State(state): State<AppState>,
+    Path(contract_id): Path<String>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_payments(Some(&contract_id)) {
+        Ok(items) => {
+            let docs: Vec<serde_json::Value> = items.iter().map(payment_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/payments/{id}/verify — 收款复核（Received→Verified）。
+pub async fn trade_verify_payment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.transition_payment(&id, PaymentStatus::Verified) {
+        Ok(p) => Json(payment_to_json(&p)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/payments/{id}/paid — 收款到账（Verified→Paid）。
+pub async fn trade_mark_payment_paid(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.transition_payment(&id, PaymentStatus::Paid) {
+        Ok(p) => Json(payment_to_json(&p)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/contracts/{id}/settlement/preview — 结算试算（纯算不落库）。
+///
+/// 体：`{expected_total, fx_rate}`（汇率无源，调用方显式给，不猜）；
+/// 已收 = Verified+Paid 之和；分录平衡审计同结算法。
+pub async fn trade_settlement_preview(
+    State(state): State<AppState>,
+    Path(contract_id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let expected = body.get("expected_total").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let fx = match body.get("fx_rate").and_then(|v| v.as_f64()) {
+        Some(f) if f > 0.0 => f,
+        _ => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "fx_rate required (> 0)"})),
+            )
+                .into_response()
+        }
+    };
+    let proofs = match guard.list_payments(Some(&contract_id)) {
+        Ok(p) => p,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    let collected: f64 = proofs
+        .iter()
+        .filter(|p| p.status == PaymentStatus::Verified || p.status == PaymentStatus::Paid)
+        .map(|p| p.amount)
+        .sum();
+    let (fees, net, settled) = settle_amount(collected, fx, 0.0);
+    Json(serde_json::json!({
+        "contract_id": contract_id,
+        "expected_total": expected,
+        "collected": collected,
+        "outstanding": expected - collected,
+        "fx_rate": fx,
+        "bank_fees_unmodeled": fees,
+        "net_usd": net,
+        "settled_cny": settled,
     }))
     .into_response()
 }

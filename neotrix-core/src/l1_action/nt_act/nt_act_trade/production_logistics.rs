@@ -690,11 +690,17 @@ impl LogisticsEngine {
     }
 
     /// Instance method: track shipment
+    ///
+    /// ⛔ SIM-71 注记：本遗留入口无事件数据源，返回值是占位（legacy orchestrator
+    /// FT20 路径）。真跟踪走事件溯源：`derive_shipment_status`（纯推导）+
+    /// `TradeStore::{upsert_shipment,add_shipment_event}` + HTTP
+    /// `/v1/trade/shipments*`。本函数保持不动以不断遗留调用方。
     pub fn track_shipment(&self) -> Result<String, String> {
         // In production, this would call tracking API
         Ok("Shipment in transit".into())
     }
 }
+
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CargoInfo {
@@ -730,6 +736,371 @@ pub fn register_production_logistics_capability(
     );
     registry.register(node.clone())?;
     Ok(node)
+}
+
+// ============================================================
+// 11. 货运事件溯源（SIM-71 熔炼；货运台账真源）
+// ============================================================
+//
+// 熔炼自 `ShahinHasanov90/cargo-tracking-api`（Apache-2.0，2026-10-17 以
+// `raw.githubusercontent.com` 验许可全文，见吸收 ledger）：事件类型
+// （Departed/Arrived/CustomsHold/Cleared/Delivered）＋状态机
+// （Created/InTransit/CustomsHold/Cleared/Delivered/Cancelled）＋
+// 里程碑 `{timestamp, location, event_type, notes}` 形状。本实现为
+// Rust 重写（字段名按本仓惯例），状态推导为纯函数（末事件决定）。
+//
+// ⛔ 状态只从事件推导，不接受调用方直写（直写通道是状态谎报之源；
+// 上游 `PUT status` 本实现不设 —— 取消走显式 `cancel`，其余皆由事件到）。
+// 终态（Delivered/Cancelled）后拒收新事件（fail-closed）。
+
+/// 货运事件类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShipmentEventType {
+    Departed,
+    Arrived,
+    CustomsHold,
+    Cleared,
+    Delivered,
+}
+
+impl ShipmentEventType {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim() {
+            "Departed" | "departed" => Ok(ShipmentEventType::Departed),
+            "Arrived" | "arrived" => Ok(ShipmentEventType::Arrived),
+            "CustomsHold" | "customs_hold" => Ok(ShipmentEventType::CustomsHold),
+            "Cleared" | "cleared" => Ok(ShipmentEventType::Cleared),
+            "Delivered" | "delivered" => Ok(ShipmentEventType::Delivered),
+            _ => Err(format!(
+                "unknown shipment event '{s}' (Departed/Arrived/CustomsHold/Cleared/Delivered)"
+            )),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ShipmentEventType::Departed => "Departed",
+            ShipmentEventType::Arrived => "Arrived",
+            ShipmentEventType::CustomsHold => "CustomsHold",
+            ShipmentEventType::Cleared => "Cleared",
+            ShipmentEventType::Delivered => "Delivered",
+        }
+    }
+}
+
+/// 货运状态（终态 Delivered/Cancelled 只进不出）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShipmentStatus {
+    Created,
+    InTransit,
+    CustomsHold,
+    Cleared,
+    Delivered,
+    Cancelled,
+}
+
+impl ShipmentStatus {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim() {
+            "Created" | "created" => Ok(ShipmentStatus::Created),
+            "InTransit" | "in_transit" => Ok(ShipmentStatus::InTransit),
+            "CustomsHold" | "customs_hold" => Ok(ShipmentStatus::CustomsHold),
+            "Cleared" | "cleared" => Ok(ShipmentStatus::Cleared),
+            "Delivered" | "delivered" => Ok(ShipmentStatus::Delivered),
+            "Cancelled" | "cancelled" => Ok(ShipmentStatus::Cancelled),
+            _ => Err(format!("unknown shipment status '{s}'")),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ShipmentStatus::Created => "Created",
+            ShipmentStatus::InTransit => "InTransit",
+            ShipmentStatus::CustomsHold => "CustomsHold",
+            ShipmentStatus::Cleared => "Cleared",
+            ShipmentStatus::Delivered => "Delivered",
+            ShipmentStatus::Cancelled => "Cancelled",
+        }
+    }
+
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, ShipmentStatus::Delivered | ShipmentStatus::Cancelled)
+    }
+}
+
+/// 单个货运事件（里程碑）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShipmentEvent {
+    pub event_type: ShipmentEventType,
+    pub location: String,
+    pub timestamp: u64,
+    pub note: Option<String>,
+}
+
+/// 货运台账记录（事件溯源：状态是推导值，`store` 落库时同步）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShipmentRecord {
+    pub id: String,
+    pub deal_id: String,
+    pub bl_number: String,
+    pub origin: String,
+    pub destination: String,
+    pub carrier: String,
+    pub hs_code: String,
+    pub weight_kg: f64,
+    pub eta: u64,
+    pub status: ShipmentStatus,
+    pub events: Vec<ShipmentEvent>,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+/// 由事件推导状态（空事件 ⇒ Created；末事件决定；纯函数可单测）。
+pub fn derive_shipment_status(events: &[ShipmentEvent]) -> ShipmentStatus {
+    match events.last() {
+        None => ShipmentStatus::Created,
+        Some(e) => match e.event_type {
+            ShipmentEventType::Departed | ShipmentEventType::Arrived => {
+                ShipmentStatus::InTransit
+            }
+            ShipmentEventType::CustomsHold => ShipmentStatus::CustomsHold,
+            ShipmentEventType::Cleared => ShipmentStatus::Cleared,
+            ShipmentEventType::Delivered => ShipmentStatus::Delivered,
+        },
+    }
+}
+
+// ============================================================
+// 9. AQL 抽样方案（FT09 真输入；SIM-70 熔炼）
+// ============================================================
+//
+// 熔炼自 `drmcoder/garment-aql-calculator`（MIT，2026-10-17 以
+// `raw.githubusercontent.com` 验许可，见吸收 ledger）：ISO 2859-1
+// Table A（批量→代码字母）+ Table II-A（字母+AQL→Ac/Re），表值与
+// 上游一致（上游已按 QIMA 对过；抽查 GII×2400→K/125/7/8 相符）。
+// 本实现为 Rust 重写（非逐字移植），判据语义逐条有测试。
+//
+// ⛔ 只算方案（抽多少、允收几个），不判结论 —— 结论要实测缺陷数
+// （`aql_decide` 需调用方传入）。FT09 仍缺席（无测量输入），
+// 方案经 `POST /v1/trade/inspections/plan` 直接供给检验员。
+
+/// 检验水平（默认 GII 常规检验；S 系为破坏性/昂贵检验专用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AqlLevel {
+    S1,
+    S2,
+    S3,
+    S4,
+    GI,
+    GII,
+    GIII,
+}
+
+impl AqlLevel {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_uppercase().as_str() {
+            "S1" => Ok(AqlLevel::S1),
+            "S2" => Ok(AqlLevel::S2),
+            "S3" => Ok(AqlLevel::S3),
+            "S4" => Ok(AqlLevel::S4),
+            "GI" => Ok(AqlLevel::GI),
+            "GII" => Ok(AqlLevel::GII),
+            "GIII" => Ok(AqlLevel::GIII),
+            _ => Err(format!(
+                "unknown inspection level '{s}' (S1-S4, GI, GII, GIII)"
+            )),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AqlLevel::S1 => "S1",
+            AqlLevel::S2 => "S2",
+            AqlLevel::S3 => "S3",
+            AqlLevel::S4 => "S4",
+            AqlLevel::GI => "GI",
+            AqlLevel::GII => "GII",
+            AqlLevel::GIII => "GIII",
+        }
+    }
+}
+
+/// 允许的 AQL 值（ISO 2859-1 常用档；档外拒绝，不猜最接近档）。
+pub const VALID_AQLS: [f64; 6] = [0.65, 1.0, 1.5, 2.5, 4.0, 6.5];
+
+/// 抽样方案。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AqlPlan {
+    pub code_letter: char,
+    pub sample_size: u32,
+    pub accept: u32,
+    pub reject: u32,
+    pub aql: f64,
+    pub level: String,
+}
+
+/// 批量 + 检验水平 → 代码字母（Table A；批量 < 2 拒绝）。
+pub fn aql_code_letter(lot_qty: u64, level: AqlLevel) -> Result<char, String> {
+    if lot_qty < 2 {
+        return Err("lot quantity must be >= 2".into());
+    }
+    // [min, max, S1, S2, S3, S4, GI, GII, GIII]
+    const ROWS: [(u64, u64, [char; 7]); 15] = [
+        (2, 8, ['A', 'A', 'A', 'A', 'A', 'A', 'B']),
+        (9, 15, ['A', 'A', 'A', 'A', 'A', 'B', 'C']),
+        (16, 25, ['A', 'A', 'B', 'B', 'B', 'C', 'D']),
+        (26, 50, ['A', 'B', 'B', 'C', 'C', 'D', 'E']),
+        (51, 90, ['B', 'B', 'C', 'C', 'C', 'E', 'F']),
+        (91, 150, ['B', 'B', 'C', 'D', 'D', 'F', 'G']),
+        (151, 280, ['B', 'C', 'D', 'E', 'E', 'G', 'H']),
+        (281, 500, ['B', 'C', 'D', 'E', 'F', 'H', 'J']),
+        (501, 1200, ['C', 'C', 'E', 'F', 'G', 'J', 'K']),
+        (1201, 3200, ['C', 'D', 'E', 'G', 'H', 'K', 'L']),
+        (3201, 10000, ['C', 'D', 'F', 'G', 'J', 'L', 'M']),
+        (10001, 35000, ['C', 'D', 'F', 'H', 'K', 'M', 'N']),
+        (35001, 150000, ['D', 'E', 'G', 'J', 'L', 'N', 'P']),
+        (150001, 500000, ['D', 'E', 'G', 'J', 'M', 'P', 'Q']),
+        (500001, u64::MAX, ['D', 'E', 'H', 'K', 'N', 'Q', 'R']),
+    ];
+    let col = match level {
+        AqlLevel::S1 => 0,
+        AqlLevel::S2 => 1,
+        AqlLevel::S3 => 2,
+        AqlLevel::S4 => 3,
+        AqlLevel::GI => 4,
+        AqlLevel::GII => 5,
+        AqlLevel::GIII => 6,
+    };
+    ROWS
+        .iter()
+        .find(|(lo, hi, _)| lot_qty >= *lo && lot_qty <= *hi)
+        .map(|(_, _, letters)| letters[col])
+        .ok_or_else(|| "lot quantity out of supported range".to_string())
+}
+
+fn aql_index(aql: f64) -> Result<usize, String> {
+    VALID_AQLS
+        .iter()
+        .position(|v| *v == aql)
+        .ok_or_else(|| format!("unsupported AQL {aql} (use one of 0.65, 1.0, 1.5, 2.5, 4.0, 6.5)"))
+}
+
+/// 代码字母 + AQL → 样本量 + Ac/Re（Table II-A）。
+pub fn aql_plan(lot_qty: u64, level: AqlLevel, aql: f64) -> Result<AqlPlan, String> {
+    let letter = aql_code_letter(lot_qty, level)?;
+    let sample_size = match letter {
+        'A' => 2,
+        'B' => 3,
+        'C' => 5,
+        'D' => 8,
+        'E' => 13,
+        'F' => 20,
+        'G' => 32,
+        'H' => 50,
+        'J' => 80,
+        'K' => 125,
+        'L' => 200,
+        'M' => 315,
+        'N' => 500,
+        'P' => 800,
+        'Q' => 1250,
+        'R' => 2000,
+        _ => return Err(format!("unknown code letter {letter}")),
+    };
+    // 每行按 VALID_AQLS 顺序：[Ac, Re] × 6。
+    const TABLE_B: [[(u32, u32); 6]; 16] = [
+        [(0, 1), (0, 1), (0, 1), (0, 1), (0, 1), (0, 1)], // A
+        [(0, 1), (0, 1), (0, 1), (0, 1), (0, 1), (0, 1)], // B
+        [(0, 1), (0, 1), (0, 1), (0, 1), (0, 1), (0, 1)], // C
+        [(0, 1), (0, 1), (0, 1), (0, 1), (0, 1), (1, 2)], // D
+        [(0, 1), (0, 1), (0, 1), (0, 1), (1, 2), (2, 3)], // E
+        [(0, 1), (0, 1), (0, 1), (1, 2), (2, 3), (3, 4)], // F
+        [(0, 1), (0, 1), (1, 2), (2, 3), (3, 4), (5, 6)], // G
+        [(0, 1), (1, 2), (2, 3), (3, 4), (5, 6), (7, 8)], // H
+        [(1, 2), (2, 3), (3, 4), (5, 6), (7, 8), (10, 11)], // J
+        [(2, 3), (3, 4), (5, 6), (7, 8), (10, 11), (14, 15)], // K
+        [(3, 4), (5, 6), (7, 8), (10, 11), (14, 15), (21, 22)], // L
+        [(5, 6), (7, 8), (10, 11), (14, 15), (21, 22), (21, 22)], // M
+        [(7, 8), (10, 11), (14, 15), (21, 22), (21, 22), (21, 22)], // N
+        [(10, 11), (14, 15), (21, 22), (21, 22), (21, 22), (21, 22)], // P
+        [(14, 15), (21, 22), (21, 22), (21, 22), (21, 22), (21, 22)], // Q
+        [(21, 22), (21, 22), (21, 22), (21, 22), (21, 22), (21, 22)], // R
+    ];
+    const LETTERS: [char; 16] = [
+        'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 'N', 'P', 'Q', 'R',
+    ];
+    let row = LETTERS
+        .iter()
+        .position(|l| *l == letter)
+        .ok_or_else(|| format!("unknown code letter {letter}"))?;
+    let (accept, reject) = TABLE_B[row][aql_index(aql)?];
+    Ok(AqlPlan {
+        code_letter: letter,
+        sample_size,
+        accept,
+        reject,
+        aql,
+        level: level.as_str().to_string(),
+    })
+}
+
+/// 实测缺陷数判结论（`defects <= accept` 允收，否则拒收）。
+pub fn aql_decide(plan: &AqlPlan, defects_found: u32) -> &'static str {
+    if defects_found <= plan.accept {
+        "ACCEPT"
+    } else {
+        "REJECT"
+    }
+}
+
+// ============================================================
+// 10. 港口主数据（FT11-13 输入；SIM-70 事实表）
+// ============================================================
+//
+// UN/LOCODE 事实（2026-10-17 多源交叉：networkzone/searates/ship4wd
+// 均一致；代码本身是 UNECE 公布的事实标识，无许可负担，来源记 ledger）。
+// 本表只覆盖主流干线港 —— 冷门港查不到即空结果（不编造代码）。
+
+/// 海港（UN/LOCODE 五字码）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SeaPort {
+    pub locode: &'static str,
+    pub name: &'static str,
+    pub country: &'static str,
+}
+
+/// 主流干线港（装货港默认以上海系为主，目的港按需查）。
+pub const SEA_PORTS: &[SeaPort] = &[
+    SeaPort { locode: "CNSHA", name: "Shanghai", country: "CN" },
+    SeaPort { locode: "CNNGB", name: "Ningbo-Zhoushan", country: "CN" },
+    SeaPort { locode: "CNSZX", name: "Shenzhen", country: "CN" },
+    SeaPort { locode: "CNTAO", name: "Qingdao", country: "CN" },
+    SeaPort { locode: "CNCAN", name: "Guangzhou", country: "CN" },
+    SeaPort { locode: "CNXMN", name: "Xiamen", country: "CN" },
+    SeaPort { locode: "HKHKG", name: "Hong Kong", country: "HK" },
+    SeaPort { locode: "SGSIN", name: "Singapore", country: "SG" },
+    SeaPort { locode: "KRPUS", name: "Busan", country: "KR" },
+    SeaPort { locode: "NLRTM", name: "Rotterdam", country: "NL" },
+    SeaPort { locode: "DEHAM", name: "Hamburg", country: "DE" },
+    SeaPort { locode: "USLAX", name: "Los Angeles", country: "US" },
+    SeaPort { locode: "USNYC", name: "New York", country: "US" },
+    SeaPort { locode: "AEJEA", name: "Jebel Ali", country: "AE" },
+];
+
+/// 港口检索（代码/名/国家子串，大小写不敏感；空串返全表）。
+pub fn lookup_ports(query: &str) -> Vec<&'static SeaPort> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return SEA_PORTS.iter().collect();
+    }
+    SEA_PORTS
+        .iter()
+        .filter(|p| {
+            p.locode.to_lowercase().contains(&q)
+                || p.name.to_lowercase().contains(&q)
+                || p.country.to_lowercase().contains(&q)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1187,5 +1558,42 @@ mod tests {
         assert_eq!(order.bom.len(), 2);
         assert!(order.bom.iter().all(|b| b.status == MaterialStatus::Pending));
         assert_eq!(order.bom[0].supplier, Some("A".into()));
+    }
+
+    /// SIM-70 AQL：表值抽查（上游 README 例 + 标准边界），档外拒绝。
+    #[test]
+    fn test_aql_plan_reference_vectors() {
+        // 上游 README 例：GII × 2400 → K / 125 / Ac7 Re8。
+        let p = super::aql_plan(2400, super::AqlLevel::GII, 2.5).expect("plan");
+        assert_eq!(p.code_letter, 'K');
+        assert_eq!(p.sample_size, 125);
+        assert_eq!((p.accept, p.reject), (7, 8));
+        // 标准边界：GII × 50000 → N / 500；N + 2.5 → Ac21 Re22。
+        let q = super::aql_plan(50000, super::AqlLevel::GII, 2.5).expect("plan");
+        assert_eq!((q.code_letter, q.sample_size, q.accept, q.reject), ('N', 500, 21, 22));
+        // 小批量 GI × 10 → A / 2 / Ac0 Re1。
+        let r = super::aql_plan(10, super::AqlLevel::GI, 1.0).expect("plan");
+        assert_eq!((r.code_letter, r.sample_size, r.accept, r.reject), ('A', 2, 0, 1));
+        // 档外 AQL 拒绝（不猜最接近档）。
+        assert!(super::aql_plan(1000, super::AqlLevel::GII, 3.0).is_err());
+        // 批量 < 2 拒绝。
+        assert!(super::aql_plan(1, super::AqlLevel::GII, 2.5).is_err());
+        // 未知水平拒绝。
+        assert!(super::AqlLevel::parse("GX").is_err());
+        // 结论：5 ≤ 7 允收，8 ≥ 8 拒收（上游 decision 语义）。
+        assert_eq!(super::aql_decide(&p, 5), "ACCEPT");
+        assert_eq!(super::aql_decide(&p, 8), "REJECT");
+    }
+
+    /// SIM-70 港口：代码/名/国家命中，冷门返回空（不编造）。
+    #[test]
+    fn test_lookup_ports() {
+        let sha = super::lookup_ports("cnsha");
+        assert_eq!(sha.len(), 1);
+        assert_eq!(sha[0].name, "Shanghai");
+        assert!(!super::lookup_ports("Hamburg").is_empty());
+        assert!(!super::lookup_ports("NL").is_empty());
+        assert_eq!(super::lookup_ports("").len(), super::SEA_PORTS.len());
+        assert!(super::lookup_ports("ZZZZZ-nowhere").is_empty());
     }
 }

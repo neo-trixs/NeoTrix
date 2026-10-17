@@ -154,6 +154,8 @@ pub mod nt_tool_evidence;
 /// 贸易网关路由表框架（SIM-63）：`/v1/trade/*` 方法+路径→市场类目唯一源；
 /// 纯数据，axum 挂载是实现阶段事。
 pub mod nt_trade_routes;
+/// `trade_call` agent 工具执行面（SIM-69）：模型→路由表 allowlist→core HTTP。
+pub mod nt_trade_call;
 pub mod nt_types;
 /// S2 进化环：UI 模式库 + 提案评估机（纯函数，输入为遥测行）。
 pub mod nt_ui_patterns;

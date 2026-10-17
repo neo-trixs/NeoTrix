@@ -15,11 +15,79 @@ const FRONTEND_HTML: &str = include_str!("frontend.html");
 
 /// OpenAPI 3.0 规范 — 单一事实源在 docs/7-REFERENCE/openapi.yaml (R-P83),
 /// 构建期嵌入, 服务端 /openapi.yaml 直接提供 (不再只有静态文档)。
+/// SIM-72：贸易面 23 条路径如实登记（方法+一句话；`openapi_lists_all_trade_routes`
+/// 钉住漂移——加路由不加文档即红）。
 const OPENAPI_YAML: &str = r#"openapi: "3.0.3"
 info:
   title: NeoTrix API
   version: "0.21.0"
-paths: {}
+paths:
+  /v1/trade/customers:
+    get:
+      summary: 按名/国家/等级/状态分页查客户
+    post:
+      summary: 建客户档案（公司+来源+业务员）
+  /v1/trade/customers/{id}:
+    get:
+      summary: 取单个客户档
+  /v1/trade/customers/duplicates:
+    get:
+      summary: 按公司名+国家查重
+  /v1/trade/customers/{id}/contacts:
+    post:
+      summary: 给客户加联系人
+  /v1/trade/customers/{id}/interactions:
+    post:
+      summary: 记一次客户交互
+  /v1/trade/pipeline:
+    get:
+      summary: 销售管道视图
+  /v1/trade/dashboard:
+    get:
+      summary: 综合看板（空态诚实，无数据不印零）
+  /v1/trade/quotes:
+    post:
+      summary: 报价谈判执行
+  /v1/trade/contracts/review:
+    post:
+      summary: 合同合规评审（含处置复核门）
+  /v1/trade/contracts/approve:
+    post:
+      summary: 合同批准执行（先复核，不通过不执行）
+  /v1/trade/inspections/plan:
+    post:
+      summary: AQL 抽样方案（批量+水平+AQL→样本量/Ac/Re）
+  /v1/trade/logistics/ports:
+    get:
+      summary: 港口主数据检索（UN/LOCODE）
+  /v1/trade/shipments:
+    get:
+      summary: 列货运单（status 可选过滤）
+    post:
+      summary: 建货运单（空事件为 Created）
+  /v1/trade/shipments/{id}:
+    get:
+      summary: 取货运单（含推导状态与事件史）
+  /v1/trade/shipments/{id}/events:
+    post:
+      summary: 追加货运事件（终态拒收）
+  /v1/trade/shipments/{id}/cancel:
+    post:
+      summary: 取消货运单（已交付/重复取消拒绝）
+  /v1/trade/contracts/{id}/payments:
+    get:
+      summary: 列合同收款单
+    post:
+      summary: 记收款（引擎复核，Critical 拒收）
+  /v1/trade/payments/{id}/verify:
+    post:
+      summary: 收款复核（Received→Verified）
+  /v1/trade/payments/{id}/paid:
+    post:
+      summary: 收款到账（Verified→Paid）
+  /v1/trade/contracts/{id}/settlement/preview:
+    post:
+      summary: 结算试算（纯算不落库，汇率调用方给）
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -42,10 +110,13 @@ pub async fn handle_openapi() -> impl IntoResponse {
 }
 
 pub async fn not_found_handler() -> impl IntoResponse {
-    axum::response::Json(serde_json::json!({
-        "error": "not_found",
-        "message": "Endpoint not found"
-    }))
+    (
+        axum::http::StatusCode::NOT_FOUND,
+        axum::response::Json(serde_json::json!({
+            "error": "not_found",
+            "message": "Endpoint not found"
+        })),
+    )
 }
 
 /// API Token 认证中间件 (F1)。
@@ -190,8 +261,64 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/v1/trade/pipeline", get(api::trade_pipeline_view))
         .route("/v1/trade/dashboard", get(api::trade_dashboard))
+        // SIM-68 贸易写子集：POST 端点直接操作 trade_store（core 自持，neobot 网关无法直调）
+        .route("/v1/trade/customers", post(api::trade_create_customer))
+        .route(
+            "/v1/trade/customers/{id}/contacts",
+            post(api::trade_add_contact),
+        )
+        .route(
+            "/v1/trade/customers/{id}/interactions",
+            post(api::trade_record_interaction),
+        )
+        .route("/v1/trade/quotes", post(api::trade_create_quote))
+        .route(
+            "/v1/trade/contracts/review",
+            post(api::trade_review_contract),
+        )
+        .route(
+            "/v1/trade/contracts/approve",
+            post(api::trade_approve_contract),
+        )
+        // SIM-70 参照面：AQL 抽样方案 + 港口主数据（检验员/订舱直接消费）。
+        .route("/v1/trade/inspections/plan", post(api::trade_inspection_plan))
+        .route("/v1/trade/logistics/ports", get(api::trade_list_ports))
+        // SIM-71 货运台账：建单/列表/明细/事件/取消（状态只推导不直写）。
+        .route("/v1/trade/shipments", get(api::trade_list_shipments))
+        .route("/v1/trade/shipments", post(api::trade_create_shipment))
+        .route("/v1/trade/shipments/{id}", get(api::trade_get_shipment))
+        .route(
+            "/v1/trade/shipments/{id}/events",
+            post(api::trade_add_shipment_event),
+        )
+        .route(
+            "/v1/trade/shipments/{id}/cancel",
+            post(api::trade_cancel_shipment),
+        )
+        // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
+        .route(
+            "/v1/trade/contracts/{id}/payments",
+            get(api::trade_list_payments),
+        )
+        .route(
+            "/v1/trade/contracts/{id}/payments",
+            post(api::trade_record_payment),
+        )
+        .route(
+            "/v1/trade/payments/{id}/verify",
+            post(api::trade_verify_payment),
+        )
+        .route(
+            "/v1/trade/payments/{id}/paid",
+            post(api::trade_mark_payment_paid),
+        )
+        .route(
+            "/v1/trade/contracts/{id}/settlement/preview",
+            post(api::trade_settlement_preview),
+        )
         // Frontend + fallback
         .route("/", get(handle_frontend))
+        .route("/trade", get(api::trade_console_page))
         .route("/openapi.yaml", get(handle_openapi))
         .route("/openapi.json", get(handle_openapi))
         .fallback(not_found_handler)
@@ -419,5 +546,38 @@ mod tests {
             handle_ws_text(&pipe, r#"{"type":"other","content":"x"}"#),
             r#"echo: {"type":"other","content":"x"}"#
         );
+    }
+
+    /// SIM-72：OpenAPI 贸易路径漂移门——23 条路由路径必须全部登记在册。
+    /// 加路由不加文档即红（文档撒谎比缺文档更坏）。
+    #[test]
+    fn openapi_lists_all_trade_routes() {
+        for path in [
+            "/v1/trade/customers",
+            "/v1/trade/customers/{id}",
+            "/v1/trade/customers/duplicates",
+            "/v1/trade/customers/{id}/contacts",
+            "/v1/trade/customers/{id}/interactions",
+            "/v1/trade/pipeline",
+            "/v1/trade/dashboard",
+            "/v1/trade/quotes",
+            "/v1/trade/contracts/review",
+            "/v1/trade/contracts/approve",
+            "/v1/trade/inspections/plan",
+            "/v1/trade/logistics/ports",
+            "/v1/trade/shipments",
+            "/v1/trade/shipments/{id}",
+            "/v1/trade/shipments/{id}/events",
+            "/v1/trade/shipments/{id}/cancel",
+            "/v1/trade/contracts/{id}/payments",
+            "/v1/trade/payments/{id}/verify",
+            "/v1/trade/payments/{id}/paid",
+            "/v1/trade/contracts/{id}/settlement/preview",
+        ] {
+            assert!(
+                OPENAPI_YAML.contains(path),
+                "OpenAPI 缺贸易路径：{path}"
+            );
+        }
     }
 }

@@ -575,7 +575,7 @@ impl NtCrystalTaskLoop {
             .into_iter()
             .enumerate()
             .map(|(i, c)| {
-                let (route, decision) = route_choice(&c);
+                let (route, decision) = route_choice(&c, self.config.local_draft_threshold);
                 NtCrystalSubtask {
                     id: format!("st-{}", i + 1),
                     title: c.title,
@@ -1235,7 +1235,29 @@ impl NtCrystalTaskLoop {
 // ============================================================================
 
 /// 候选 → JEV Choice 路由：概率由晶体命中强度推导，胶着自动弃权。
-fn route_choice(c: &Candidate) -> (NtSubtaskRoute, JevDecision) {
+/// 晶核先试：若本地草案置信 >= threshold，直接 Deterministic，不再将子任务
+/// 抽签送给第三方 LLM —— 这是减少非必要模型调用的核心闸门。
+fn route_choice(c: &Candidate, local_draft_threshold: f64) -> (NtSubtaskRoute, JevDecision) {
+    // 晶核先试：本地草案置信达标，直接 Deterministic，probability 接近 1。
+    if let Some(draft) = &c.local_draft {
+        if !draft.trim().is_empty() && c.draft_confidence >= local_draft_threshold {
+            let mut probs = HashMap::new();
+            probs.insert("reasoning".to_string(), 0.05);
+            probs.insert("deterministic".to_string(), 0.90);
+            probs.insert("skip".to_string(), 0.05);
+            let decision = abstain_if_contested(JevDecision::Choice(ChoiceAnswer::new(
+                "deterministic".to_string(),
+                probs,
+            )));
+            let route = if is_abstained(&decision) {
+                NtSubtaskRoute::Skip
+            } else {
+                NtSubtaskRoute::Deterministic
+            };
+            return (route, decision);
+        }
+    }
+
     let (pr, pd, ps) = if c.deterministic {
         (0.25, 0.70, 0.05)
     } else if c.score >= 0.5 {

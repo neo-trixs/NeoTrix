@@ -1,19 +1,26 @@
-//! TradeStore — 贸易域 SQLite 持久化（SIM-67 框架）。
+//! TradeStore — 贸易域 SQLite 持久化（SIM-67 框架，SIM-68/69/71 兑现）。
 //!
 //! 同目录 `sqlite_knowledge_base.rs` 同形：rusqlite 直连 + `open_in_memory`
-//! 测试形 + `CREATE TABLE IF NOT EXISTS`。索引列强类型建模（可查），
-//! 整档另存 JSON（`profile_json` / `deal_json`，容错未来字段）。
+//! 测试形 + 版本化迁移（`schema_migrations`）。索引列强类型建模（可查），
+//! 整档另存 JSON（`profile_json` / `deal_json` / `shipment_json`，容错未来字段）。
 //!
-//! ⛔ 本轮无生产消费者（R-P79-PENDING，见 SIM-67 tripwire）：引擎仍走内存，
-//! 网关不直连（core→neobot 单向墙）。兑现点 = SIM-68（`nt_io_web` 读挂载）。
+//! 生产消费者（R-P79 已兑现）：`nt_io_web` 全部贸易读写端点经 `AppState`
+//! 直连；网关经 HTTP 代理（core→neobot 单向墙）。PG 方言见
+//! `neotrix-core/migrations/`（DDL 对等测试钉死）。
 
 #![forbid(unsafe_code)]
 
 use rusqlite::{params, Connection};
 use std::path::Path;
 
-use super::nt_trade_crm::{CustomerProfile, CustomerStatus};
+use super::nt_trade_crm::{
+    Contact, CustomerProfile, CustomerStatus, InteractionRecord,
+};
 use super::nt_trade_pipeline::Deal;
+use super::finance_compliance::{PaymentProof, PaymentStatus};
+use super::production_logistics::{
+    ShipmentEvent, ShipmentRecord, ShipmentStatus, derive_shipment_status,
+};
 
 /// 客户列表过滤（网关 `GET /v1/trade/customers` 查询面直供）。
 #[derive(Debug, Clone, Default)]
@@ -42,6 +49,71 @@ pub struct TradeStore {
     conn: Connection,
 }
 
+/// 基线 schema V1（与 `migrations/001_trade_core.sql` 逐字对等，见
+/// `schema_pg_parity` 测试）。DDL 只用 SQLite/Postgres 双兼容语法。
+const TRADE_SCHEMA_V1: &str = "CREATE TABLE IF NOT EXISTS trade_customers (
+    id TEXT PRIMARY KEY,
+    company_name TEXT NOT NULL,
+    country TEXT NOT NULL DEFAULT '',
+    grade TEXT NOT NULL DEFAULT '\"D\"',
+    status TEXT NOT NULL DEFAULT '\"Lead\"',
+    source TEXT NOT NULL DEFAULT '\"Offline\"',
+    owner_id TEXT NOT NULL DEFAULT '',
+    total_revenue REAL NOT NULL DEFAULT 0,
+    order_count INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    profile_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_customers_country ON trade_customers(country);
+CREATE INDEX IF NOT EXISTS idx_customers_owner ON trade_customers(owner_id);
+CREATE TABLE IF NOT EXISTS trade_deals (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL DEFAULT '',
+    stage TEXT NOT NULL DEFAULT '\"NewLead\"',
+    expected_amount REAL NOT NULL DEFAULT 0,
+    actual_amount REAL,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    owner_id TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    deal_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
+CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
+
+/// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
+pub const TRADE_SCHEMA_VERSION: i64 = 3;
+
+/// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
+const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
+    id TEXT PRIMARY KEY,
+    deal_id TEXT NOT NULL DEFAULT '',
+    bl_number TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT '',
+    destination TEXT NOT NULL DEFAULT '',
+    carrier TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT '\"Created\"',
+    eta INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    shipment_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shipments_deal ON trade_shipments(deal_id);
+CREATE INDEX IF NOT EXISTS idx_shipments_status ON trade_shipments(status);";
+
+/// V3 增量：收款台账（Medusa 授权→收单→退款生命周期熔炼，状态机见
+/// `transition_payment`；金额>0 由引擎复核门把守）。
+const TRADE_SCHEMA_V3: &str = "CREATE TABLE IF NOT EXISTS trade_payments (
+    id TEXT PRIMARY KEY,
+    contract_id TEXT NOT NULL DEFAULT '',
+    payment_type TEXT NOT NULL DEFAULT '\"Other\"',
+    amount REAL NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    status TEXT NOT NULL DEFAULT '\"Received\"',
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    payment_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_payments_contract ON trade_payments(contract_id);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON trade_payments(status);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -59,44 +131,53 @@ impl TradeStore {
         Ok(store)
     }
 
+    /// 版本化迁移（幂等）：`schema_migrations` 记版本，V1 基线按需建表。
     fn migrate(&self) -> Result<(), String> {
         self.conn
             .execute_batch(
-                "CREATE TABLE IF NOT EXISTS trade_customers (
-                    id TEXT PRIMARY KEY,
-                    company_name TEXT NOT NULL,
-                    country TEXT NOT NULL DEFAULT '',
-                    grade TEXT NOT NULL DEFAULT '\"D\"',
-                    status TEXT NOT NULL DEFAULT '\"Lead\"',
-                    source TEXT NOT NULL DEFAULT '\"Offline\"',
-                    owner_id TEXT NOT NULL DEFAULT '',
-                    total_revenue REAL NOT NULL DEFAULT 0,
-                    order_count INTEGER NOT NULL DEFAULT 0,
-                    updated_at INTEGER NOT NULL DEFAULT 0,
-                    profile_json TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_customers_country ON trade_customers(country);
-                CREATE INDEX IF NOT EXISTS idx_customers_owner ON trade_customers(owner_id);
-                CREATE TABLE IF NOT EXISTS trade_deals (
-                    id TEXT PRIMARY KEY,
-                    customer_id TEXT NOT NULL DEFAULT '',
-                    stage TEXT NOT NULL DEFAULT '\"NewLead\"',
-                    expected_amount REAL NOT NULL DEFAULT 0,
-                    actual_amount REAL,
-                    currency TEXT NOT NULL DEFAULT 'USD',
-                    owner_id TEXT NOT NULL DEFAULT '',
-                    updated_at INTEGER NOT NULL DEFAULT 0,
-                    deal_json TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
-                CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);",
+                "CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at INTEGER NOT NULL
+                );",
             )
-            .map_err(|e| format!("migrate trade db: {e}"))?;
+            .map_err(|e| format!("migrate version table: {e}"))?;
+        if self.schema_version()? < TRADE_SCHEMA_VERSION {
+            self.conn
+                .execute_batch(TRADE_SCHEMA_V1)
+                .map_err(|e| format!("migrate trade db: {e}"))?;
+            self.conn
+                .execute_batch(TRADE_SCHEMA_V2)
+                .map_err(|e| format!("migrate trade db v2: {e}"))?;
+            self.conn
+                .execute_batch(TRADE_SCHEMA_V3)
+                .map_err(|e| format!("migrate trade db v3: {e}"))?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| format!("time: {e}"))?
+                .as_secs() as i64;
+            self.conn
+                .execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    params![TRADE_SCHEMA_VERSION, now],
+                )
+                .map_err(|e| format!("record migration: {e}"))?;
+        }
         Ok(())
     }
 
+    /// 已应用的 schema 版本（0 = 空库；生产自检/排障用）。
+    pub fn schema_version(&self) -> Result<i64, String> {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("schema version: {e}"))
+    }
+
     /// 新增或全量覆盖客户档（以 `profile_json` 为准，索引列同步）。
-    pub fn upsert_customer(&self, profile: &CustomerProfile) -> Result<(), String> {
+    pub fn upsert_customer(&mut self, profile: &CustomerProfile) -> Result<(), String> {
         let grade = serde_json::to_string(&profile.grade).map_err(|e| format!("grade: {e}"))?;
         let status = serde_json::to_string(&profile.status).map_err(|e| format!("status: {e}"))?;
         let source = serde_json::to_string(&profile.source).map_err(|e| format!("source: {e}"))?;
@@ -132,7 +213,7 @@ impl TradeStore {
     }
 
     /// 按 id 取整档（无行 ⇒ `Ok(None)`，不是错）。
-    pub fn get_customer(&self, id: &str) -> Result<Option<CustomerProfile>, String> {
+    pub fn get_customer(&mut self, id: &str) -> Result<Option<CustomerProfile>, String> {
         let mut stmt = self
             .conn
             .prepare("SELECT profile_json FROM trade_customers WHERE id = ?1")
@@ -151,7 +232,7 @@ impl TradeStore {
 
     /// 过滤查客户（索引列过滤 + `updated_at` 倒序 + limit/offset）。
     pub fn query_customers(
-        &self,
+        &mut self,
         filter: &CustomerListFilter,
     ) -> Result<Vec<CustomerProfile>, String> {
         let mut sql = String::from("SELECT profile_json FROM trade_customers WHERE 1 = 1");
@@ -209,7 +290,7 @@ impl TradeStore {
 
     /// 按公司名 + 国家查重（大小写不敏感；网关查重端点直供）。
     pub fn find_duplicates(
-        &self,
+        &mut self,
         company_name: &str,
         country: &str,
     ) -> Result<Vec<CustomerProfile>, String> {
@@ -234,7 +315,7 @@ impl TradeStore {
     }
 
     /// 新增或全量覆盖商机（索引列同步）。
-    pub fn upsert_deal(&self, deal: &Deal) -> Result<(), String> {
+    pub fn upsert_deal(&mut self, deal: &Deal) -> Result<(), String> {
         let stage = serde_json::to_string(&deal.stage).map_err(|e| format!("stage: {e}"))?;
         let doc = serde_json::to_string(deal).map_err(|e| format!("deal: {e}"))?;
         self.conn
@@ -266,7 +347,7 @@ impl TradeStore {
     }
 
     /// 列商机（可选按客户过滤；看板/管线聚合的上游）。
-    pub fn list_deals(&self, customer_id: Option<&str>) -> Result<Vec<Deal>, String> {
+    pub fn list_deals(&mut self, customer_id: Option<&str>) -> Result<Vec<Deal>, String> {
         let mut stmt = self
             .conn
             .prepare(
@@ -284,6 +365,290 @@ impl TradeStore {
             out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
         }
         Ok(out)
+    }
+
+    /// 添加联系人到客户（先读档，推入 contacts，再全量覆盖回写）。
+    pub fn add_contact(
+        &mut self,
+        customer_id: &str,
+        contact: Contact,
+    ) -> Result<Contact, String> {
+        let mut profile = self
+            .get_customer(customer_id)
+            .map_err(|e| format!("get customer: {e}"))?
+            .ok_or_else(|| format!("customer {customer_id} not found"))?;
+        profile.contacts.push(contact.clone());
+        profile.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        self.upsert_customer(&profile)?;
+        Ok(contact)
+    }
+
+    /// 记录客户交互（先读档，推入 interactions，更新 last_contact_at，再全量覆盖回写）。
+    pub fn record_interaction(
+        &mut self,
+        customer_id: &str,
+        interaction: InteractionRecord,
+    ) -> Result<(), String> {
+        let mut profile = self
+            .get_customer(customer_id)
+            .map_err(|e| format!("get customer: {e}"))?
+            .ok_or_else(|| format!("customer {customer_id} not found"))?;
+        profile.last_contact_at = Some(interaction.timestamp);
+        profile.interactions.push(interaction);
+        profile.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        self.upsert_customer(&profile)?;
+        Ok(())
+    }
+
+    /// 新增或全量覆盖货运单（状态列与 `status` 同步，查询直走索引）。
+    pub fn upsert_shipment(&mut self, shipment: &ShipmentRecord) -> Result<(), String> {
+        let status =
+            serde_json::to_string(&shipment.status).map_err(|e| format!("status: {e}"))?;
+        let doc = serde_json::to_string(shipment).map_err(|e| format!("shipment: {e}"))?;
+        self.conn
+            .execute(
+                "INSERT INTO trade_shipments
+                    (id, deal_id, bl_number, origin, destination, carrier,
+                     status, eta, updated_at, shipment_json)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                    deal_id=excluded.deal_id, bl_number=excluded.bl_number,
+                    origin=excluded.origin, destination=excluded.destination,
+                    carrier=excluded.carrier, status=excluded.status,
+                    eta=excluded.eta, updated_at=excluded.updated_at,
+                    shipment_json=excluded.shipment_json",
+                params![
+                    shipment.id,
+                    shipment.deal_id,
+                    shipment.bl_number,
+                    shipment.origin,
+                    shipment.destination,
+                    shipment.carrier,
+                    status,
+                    shipment.eta as i64,
+                    shipment.updated_at as i64,
+                    doc,
+                ],
+            )
+            .map_err(|e| format!("upsert shipment: {e}"))?;
+        Ok(())
+    }
+
+    /// 按 id 取货运单（无行 ⇒ `Ok(None)`）。
+    pub fn get_shipment(&mut self, id: &str) -> Result<Option<ShipmentRecord>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT shipment_json FROM trade_shipments WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt.query(params![id]).map_err(|e| format!("query: {e}"))?;
+        match rows.next().map_err(|e| format!("row: {e}"))? {
+            Some(row) => {
+                let doc: String = row.get(0).map_err(|e| format!("col: {e}"))?;
+                serde_json::from_str(&doc)
+                    .map(Some)
+                    .map_err(|e| format!("decode: {e}"))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// 列货运单（可选按状态过滤；`updated_at` 倒序）。
+    pub fn list_shipments(
+        &mut self,
+        status: Option<ShipmentStatus>,
+    ) -> Result<Vec<ShipmentRecord>, String> {
+        let want = status
+            .as_ref()
+            .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
+            .transpose()?;
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT shipment_json FROM trade_shipments
+                 WHERE (?1 IS NULL OR status = ?1)
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![want], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// 追加货运事件（读单→推入→重推导状态→回写；终态后拒收）。
+    pub fn add_shipment_event(
+        &mut self,
+        shipment_id: &str,
+        event: ShipmentEvent,
+    ) -> Result<ShipmentRecord, String> {
+        let mut shipment = self
+            .get_shipment(shipment_id)
+            .map_err(|e| format!("get shipment: {e}"))?
+            .ok_or_else(|| format!("shipment {shipment_id} not found"))?;
+        if shipment.status.is_terminal() {
+            return Err(format!(
+                "shipment {shipment_id} is terminal ({:?}), refusing event",
+                shipment.status
+            ));
+        }
+        shipment.events.push(event);
+        shipment.status = derive_shipment_status(&shipment.events);
+        shipment.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        self.upsert_shipment(&shipment)?;
+        Ok(shipment)
+    }
+
+    /// 取消货运单（已交付不可取消；终态幂等只接受重复取消？不——重复取消亦错，
+    /// 调用方用状态先查，取消是显式动作，重放应可辨，故重复取消返回 Err）。
+    pub fn cancel_shipment(&mut self, shipment_id: &str) -> Result<ShipmentRecord, String> {
+        let mut shipment = self
+            .get_shipment(shipment_id)
+            .map_err(|e| format!("get shipment: {e}"))?
+            .ok_or_else(|| format!("shipment {shipment_id} not found"))?;
+        match shipment.status {
+            ShipmentStatus::Cancelled => {
+                return Err(format!("shipment {shipment_id} already cancelled"))
+            }
+            ShipmentStatus::Delivered => {
+                return Err(format!("shipment {shipment_id} already delivered"))
+            }
+            _ => {}
+        }
+        shipment.status = ShipmentStatus::Cancelled;
+        shipment.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs();
+        self.upsert_shipment(&shipment)?;
+        Ok(shipment)
+    }
+
+    /// 落收款单（引擎已复核；按 `payment_id` 幂等覆盖）。
+    pub fn record_payment_entry(&mut self, proof: &PaymentProof) -> Result<(), String> {
+        let payment_type =
+            serde_json::to_string(&proof.payment_type).map_err(|e| format!("type: {e}"))?;
+        let status =
+            serde_json::to_string(&proof.status).map_err(|e| format!("status: {e}"))?;
+        let doc = serde_json::to_string(proof).map_err(|e| format!("payment: {e}"))?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| format!("time: {e}"))?
+            .as_secs() as i64;
+        self.conn
+            .execute(
+                "INSERT INTO trade_payments
+                    (id, contract_id, payment_type, amount, currency,
+                     status, updated_at, payment_json)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                    contract_id=excluded.contract_id,
+                    payment_type=excluded.payment_type, amount=excluded.amount,
+                    currency=excluded.currency, status=excluded.status,
+                    updated_at=excluded.updated_at,
+                    payment_json=excluded.payment_json",
+                params![
+                    proof.payment_id,
+                    proof.contract_id,
+                    payment_type,
+                    proof.amount,
+                    proof.currency,
+                    status,
+                    now,
+                    doc,
+                ],
+            )
+            .map_err(|e| format!("record payment: {e}"))?;
+        Ok(())
+    }
+
+    /// 按 id 取收款单（无行 ⇒ `Ok(None)`）。
+    pub fn get_payment(&mut self, id: &str) -> Result<Option<PaymentProof>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT payment_json FROM trade_payments WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt.query(params![id]).map_err(|e| format!("query: {e}"))?;
+        match rows.next().map_err(|e| format!("row: {e}"))? {
+            Some(row) => {
+                let doc: String = row.get(0).map_err(|e| format!("col: {e}"))?;
+                serde_json::from_str(&doc)
+                    .map(Some)
+                    .map_err(|e| format!("decode: {e}"))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// 列收款单（可选按合同过滤；`updated_at` 倒序）。
+    pub fn list_payments(
+        &mut self,
+        contract_id: Option<&str>,
+    ) -> Result<Vec<PaymentProof>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT payment_json FROM trade_payments
+                 WHERE (?1 IS NULL OR contract_id = ?1)
+                 ORDER BY updated_at DESC",
+            )
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map(params![contract_id], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            out.push(serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// 收款状态推进（Medusa 收单生命周期熔炼）：
+    /// Received→{Verified,Failed,Disputed}，Verified→{Paid,Failed,Disputed}；
+    /// 其余（含终态重入）一律拒绝。
+    pub fn transition_payment(
+        &mut self,
+        id: &str,
+        to: PaymentStatus,
+    ) -> Result<PaymentProof, String> {
+        let mut proof = self
+            .get_payment(id)
+            .map_err(|e| format!("get payment: {e}"))?
+            .ok_or_else(|| format!("payment {id} not found"))?;
+        let allowed = match proof.status {
+            PaymentStatus::Received => matches!(
+                to,
+                PaymentStatus::Verified | PaymentStatus::Failed | PaymentStatus::Disputed
+            ),
+            PaymentStatus::Verified => matches!(
+                to,
+                PaymentStatus::Paid | PaymentStatus::Failed | PaymentStatus::Disputed
+            ),
+            _ => false,
+        };
+        if !allowed {
+            return Err(format!(
+                "payment {id} cannot move {:?} -> {to:?}",
+                proof.status
+            ));
+        }
+        proof.status = to;
+        self.record_payment_entry(&proof)?;
+        Ok(proof)
     }
 }
 
@@ -303,7 +668,7 @@ mod tests {
 
     #[test]
     fn customer_roundtrip_and_get_missing() {
-        let store = TradeStore::open_memory().expect("内存库");
+        let mut store = TradeStore::open_memory().expect("内存库");
         assert!(store.get_customer("NOPE").expect("查无行").is_none());
         let mut engine = TradeCrmEngine::new();
         let profile = seed_customer(&mut engine);
@@ -328,7 +693,7 @@ mod tests {
 
     #[test]
     fn query_filters_and_duplicates() {
-        let store = TradeStore::open_memory().expect("内存库");
+        let mut store = TradeStore::open_memory().expect("内存库");
         let mut engine = TradeCrmEngine::new();
         let profile = seed_customer(&mut engine);
         store.upsert_customer(&profile).expect("落库");
@@ -360,7 +725,7 @@ mod tests {
 
     #[test]
     fn deal_roundtrip_and_list() {
-        let store = TradeStore::open_memory().expect("内存库");
+        let mut store = TradeStore::open_memory().expect("内存库");
         let mut engine = TradePipelineEngine::new();
         let deal = engine.create_deal("D1", "C1", "COMP1", 10_000.0, "USD", "s1");
         store.upsert_deal(&deal).expect("落库");
@@ -378,5 +743,162 @@ mod tests {
         store.upsert_deal(&advanced).expect("重落");
         let back = store.list_deals(None).expect("列全部");
         assert_eq!(back[0].stage, DealStage::Contacted);
+    }
+
+    /// SIM-69：版本化迁移——文件库首建记 V1，重开幂等（不重建不报错）。
+    #[test]
+    fn migration_records_version_and_idempotent() {
+        let dir = std::env::temp_dir().join(format!("nt_trade_mig_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let path = dir.join("trade.sqlite");
+        let _ = std::fs::remove_file(&path);
+        let s1 = TradeStore::open(&path).expect("首建");
+        assert_eq!(s1.schema_version().expect("版本"), TRADE_SCHEMA_VERSION);
+        drop(s1);
+        let s2 = TradeStore::open(&path).expect("重开幂等");
+        assert_eq!(s2.schema_version().expect("版本"), TRADE_SCHEMA_VERSION);
+        drop(s2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// SIM-69：PG 对等——`migrations/001_trade_core.sql` 与 Rust 内 DDL
+    /// （V1+V2）归一化（去注释/空白）后逐字相等；漂移即红。
+    #[test]
+    fn schema_pg_parity() {
+        fn norm(sql: &str) -> String {
+            sql.lines()
+                .map(|l| l.split("--").next().unwrap_or("").trim())
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        let pg = include_str!("../../../../migrations/001_trade_core.sql");
+        let live = format!("{TRADE_SCHEMA_V1}\n{TRADE_SCHEMA_V2}\n{TRADE_SCHEMA_V3}");
+        assert_eq!(
+            norm(pg),
+            norm(&live),
+            "PG 迁移文件与 Rust DDL 漂移"
+        );
+    }
+
+    /// SIM-71：货运事件溯源——建单→事件推导状态→终态拒收→取消语义。
+    #[test]
+    fn shipment_event_sourcing() {
+        use super::super::production_logistics::{
+            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_700_000_000u64;
+        let rec = ShipmentRecord {
+            id: "SHP-1".into(),
+            deal_id: "deal-CT-1".into(),
+            bl_number: "B/L-1".into(),
+            origin: "CNSHA".into(),
+            destination: "DEHAM".into(),
+            carrier: "MSC".into(),
+            hs_code: "8481".into(),
+            weight_kg: 800.0,
+            eta: now + 30 * 86_400,
+            status: ShipmentStatus::Created,
+            events: Vec::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        store.upsert_shipment(&rec).expect("建单");
+        assert_eq!(
+            store.list_shipments(None).expect("列").len(),
+            1,
+            "新建单可见"
+        );
+        // Departed → InTransit。
+        let back = store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Departed,
+                    location: "Shanghai".into(),
+                    timestamp: now + 100,
+                    note: None,
+                },
+            )
+            .expect("离港");
+        assert_eq!(back.status, ShipmentStatus::InTransit);
+        // Delivered → 终态；再推事件拒绝。
+        store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Delivered,
+                    location: "Hamburg".into(),
+                    timestamp: now + 200,
+                    note: None,
+                },
+            )
+            .expect("交付");
+        let done = store.get_shipment("SHP-1").expect("查").expect("应在");
+        assert_eq!(done.status, ShipmentStatus::Delivered);
+        assert!(store
+            .add_shipment_event(
+                "SHP-1",
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Arrived,
+                    location: "X".into(),
+                    timestamp: now + 300,
+                    note: None,
+                },
+            )
+            .is_err());
+        // 已交付不可取消；新建单可取消；重复取消拒绝。
+        assert!(store.cancel_shipment("SHP-1").is_err());
+        let rec2 = ShipmentRecord { id: "SHP-2".into(), ..rec.clone() };
+        store.upsert_shipment(&rec2).expect("建单2");
+        let cancelled = store.cancel_shipment("SHP-2").expect("取消");
+        assert_eq!(cancelled.status, ShipmentStatus::Cancelled);
+        assert!(store.cancel_shipment("SHP-2").is_err());
+        let in_transit = store
+            .list_shipments(Some(ShipmentStatus::InTransit))
+            .expect("按状态列");
+        assert!(in_transit.is_empty(), "终态单不应出现在 InTransit");
+    }
+
+    /// SIM-72：收款状态机——记录→复核→到账，非法跃迁拒绝。
+    #[test]
+    fn payment_lifecycle_transitions() {
+        use super::super::finance_compliance::{
+            FinanceEngine, PaymentStatus, PaymentType,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let proof = FinanceEngine::record_payment(
+            "CT-PAY",
+            PaymentType::Deposit,
+            15000.0,
+            "USD",
+            None,
+            None,
+            None,
+        );
+        assert_eq!(proof.status, PaymentStatus::Received);
+        store.record_payment_entry(&proof).expect("落库");
+        assert_eq!(store.list_payments(Some("CT-PAY")).expect("按合同列").len(), 1);
+        // Received→Paid 直跳拒绝（须先 Verified）。
+        assert!(store
+            .transition_payment(&proof.payment_id, PaymentStatus::Paid)
+            .is_err());
+        let v = store
+            .transition_payment(&proof.payment_id, PaymentStatus::Verified)
+            .expect("复核");
+        assert_eq!(v.status, PaymentStatus::Verified);
+        let p = store
+            .transition_payment(&proof.payment_id, PaymentStatus::Paid)
+            .expect("到账");
+        assert_eq!(p.status, PaymentStatus::Paid);
+        // 终态重入拒绝。
+        assert!(store
+            .transition_payment(&proof.payment_id, PaymentStatus::Disputed)
+            .is_err());
+        assert!(store.get_payment("NOPE").expect("查").is_none());
     }
 }

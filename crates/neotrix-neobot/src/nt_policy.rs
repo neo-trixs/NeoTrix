@@ -253,6 +253,10 @@ fn evaluate_policy_inner(ctx: &PolicyContext) -> PolicyDecision {    // 1) 人�
         // ⇒ 「该 id 是否已上架」这道门放在 executor（`execute_capability_invoke`），
         //    那里才读得到市场 ⇒ **fail-closed 仍然成立**，只是换了个位置判。
         ToolName::CapabilityInvoke => PolicyDecision::Allow,
+        // `trade_call` 放行（SIM-69）：转交一次贸易后端调用。路由表 allowlist
+        // 在执行器（`execute_trade_call` 的 `match_route`），未知路径直接拒绝；
+        // 写操作（approve）由 core 复核门把守 —— 与上条同位置、同律。
+        ToolName::TradeCall => PolicyDecision::Allow,
         ToolName::Unknown(raw) => deny("unknown-tool", &format!("unknown tool '{raw}'")),
         ToolName::Plugin(raw) => deny("plugin-not-allowed", &format!("plugin '{raw}' not in allowlist")),
         ToolName::Bash | ToolName::ComputerAct => {

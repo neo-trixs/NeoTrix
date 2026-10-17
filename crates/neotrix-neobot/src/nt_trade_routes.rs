@@ -26,7 +26,15 @@ pub struct TradeRoute {
     pub summary: &'static str,
 }
 
-/// 冻结路由表 v1（10 条；增删改须同 SIM 更新，防契约漂移）。
+/// 冻结路由表 v5（23 条；增删改须同 SIM 更新，防契约漂移）。
+/// v2 对齐 core `nt_io_web` 实现（SIM-69）：删 4 条 core 不存在的占位
+/// （`POST customers/contacts`、`POST customers/interactions`、
+/// `POST tasks`、`GET tasks/{id}`——异步任务编排属 full_cycle 微 SIM，
+/// 落地前不在网关广告），换 4 条 core 已实现的（`{id}` 明细/联系人/交互 +
+/// 管道视图），加 1 条 approve 执行端点。
+/// v3 加 2 条参照面（SIM-70）：AQL 抽样方案 + 港口主数据（检验员/订舱消费）。
+/// v4 加 5 条货运台账（SIM-71 事件溯源：建单/列表/明细/事件/取消）。
+/// v5 加 5 条收款闭环（SIM-72：记录/列表/复核/到账/结算试算）。
 pub fn trade_routes() -> Vec<TradeRoute> {
     vec![
         TradeRoute {
@@ -49,27 +57,27 @@ pub fn trade_routes() -> Vec<TradeRoute> {
         },
         TradeRoute {
             method: "POST",
-            path: "/v1/trade/customers/contacts",
+            path: "/v1/trade/customers/{id}/contacts",
             category: "trade/full-cycle",
             summary: "给客户加联系人",
         },
         TradeRoute {
             method: "POST",
-            path: "/v1/trade/customers/interactions",
+            path: "/v1/trade/customers/{id}/interactions",
             category: "trade/full-cycle",
             summary: "记一次客户交互",
         },
         TradeRoute {
-            method: "POST",
-            path: "/v1/trade/tasks",
+            method: "GET",
+            path: "/v1/trade/pipeline",
             category: "trade/full-cycle",
-            summary: "下编排任务（路由到询/报/合同/产/流/财 Worker）",
+            summary: "销售管道视图",
         },
         TradeRoute {
             method: "GET",
-            path: "/v1/trade/tasks/{id}",
+            path: "/v1/trade/customers/{id}",
             category: "trade/full-cycle",
-            summary: "查任务终态（wait-only语义先行）",
+            summary: "取单个客户档",
         },
         TradeRoute {
             method: "POST",
@@ -82,6 +90,84 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             path: "/v1/trade/contracts/review",
             category: "trade/finance",
             summary: "合同合规评审（含处置复核门）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/contracts/approve",
+            category: "trade/finance",
+            summary: "合同批准执行（先复核，不通过不执行）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inspections/plan",
+            category: "trade/product-spec",
+            summary: "AQL 抽样方案（批量+水平+AQL→样本量/Ac/Re）",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/logistics/ports",
+            category: "trade/logistics",
+            summary: "港口主数据检索（UN/LOCODE）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/shipments",
+            category: "trade/logistics",
+            summary: "建货运单（空事件为 Created）",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/shipments",
+            category: "trade/logistics",
+            summary: "列货运单（status 可选过滤）",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/shipments/{id}",
+            category: "trade/logistics",
+            summary: "取货运单（含推导状态与事件史）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/shipments/{id}/events",
+            category: "trade/logistics",
+            summary: "追加货运事件（终态拒收）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/shipments/{id}/cancel",
+            category: "trade/logistics",
+            summary: "取消货运单（已交付/重复取消拒绝）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/contracts/{id}/payments",
+            category: "trade/finance",
+            summary: "记收款（引擎复核，Critical 拒收）",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/contracts/{id}/payments",
+            category: "trade/finance",
+            summary: "列合同收款单",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/payments/{id}/verify",
+            category: "trade/finance",
+            summary: "收款复核（Received→Verified）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/payments/{id}/paid",
+            category: "trade/finance",
+            summary: "收款到账（Verified→Paid）",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/contracts/{id}/settlement/preview",
+            category: "trade/finance",
+            summary: "结算试算（纯算不落库，汇率调用方给）",
         },
         TradeRoute {
             method: "GET",
@@ -99,6 +185,24 @@ pub fn find(method: &str, path: &str) -> Option<TradeRoute> {
         .find(|r| r.method == method && r.path == path)
 }
 
+/// 按模板匹配真实路径（SIM-69 agent 工具用）：`{id}` 段通配任意单段，
+/// query 预先剥离；方法必须一致（`/v1/trade/customers` GET/POST 并存）。
+/// 未命中 ⇒ 调用方 fail-closed（未知路径直接拒绝，不透传）。
+pub fn match_route(method: &str, path: &str) -> Option<TradeRoute> {
+    let clean = path.split('?').next().unwrap_or(path);
+    trade_routes().into_iter().find(|r| {
+        r.method == method && {
+            let t: Vec<&str> = r.path.split('/').collect();
+            let p: Vec<&str> = clean.split('/').collect();
+            t.len() == p.len()
+                && t
+                    .iter()
+                    .zip(p.iter())
+                    .all(|(a, b)| (a.starts_with('{') && a.ends_with('}')) || a == b)
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,7 +210,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 10, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 23, "增删路由须同 SIM 更新计数");
     }
 
     #[test]
@@ -144,5 +248,29 @@ mod tests {
         assert_eq!(hit.category, "trade/quote");
         assert!(find("DELETE", "/v1/trade/quotes").is_none());
         assert!(find("GET", "/v1/nope").is_none());
+    }
+
+    /// SIM-69：模板匹配——`{id}` 通配、query 剥离、方法必须一致。
+    #[test]
+    fn match_route_templated() {
+        // 同路径双方法按方法分流。
+        assert_eq!(
+            match_route("GET", "/v1/trade/customers").expect("GET").summary,
+            "按名/国家/等级/状态分页查客户"
+        );
+        assert_eq!(
+            match_route("POST", "/v1/trade/customers").expect("POST").summary,
+            "建客户档案（公司+来源+业务员）"
+        );
+        // `{id}` 实参通配。
+        let hit = match_route("POST", "/v1/trade/customers/abc-123/contacts")
+            .expect("参数路径应命中模板");
+        assert_eq!(hit.path, "/v1/trade/customers/{id}/contacts");
+        // query 不影响匹配。
+        assert!(match_route("GET", "/v1/trade/logistics/ports?q=ham").is_some());
+        // 方法错配/未知路径拒绝。
+        assert!(match_route("POST", "/v1/trade/dashboard").is_none());
+        assert!(match_route("GET", "/v1/trade/nope").is_none());
+        assert!(match_route("DELETE", "/v1/trade/quotes").is_none());
     }
 }
