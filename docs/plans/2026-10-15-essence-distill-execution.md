@@ -4,6 +4,52 @@
 > 约束：`ROADMAP-REDUNDANCY-FLAT-MISALIGN-2026-10-07.md`（P0 先修裁判；T1-1/T1-3 同名≠同构；D-2 跨域分组；D-5 只落活路径；D-16 最短描述）
 > 纪律：NTS-B10 化为已有零新建平行模块 · `#![forbid(unsafe_code)]` · R-P16 回读 · 改 `.rs` 重跑 `nt_lock_audit.py`
 
+status: plan
+date: 2026-10-15
+owner: 精华压榨执行（承 ABSORPTION-BATCH16-20-2026-10-15）
+
+## 问题
+BATCH16-20 落账 20 源（3 接线 + 17 intake），「可落地」与「不可动」混在台账里；
+且仓内已有 P0 裁判缺陷（报 PASS 却不可能失败）未清 —— 先修裁判再清理。
+
+## 目标
+按「先修裁判」纪律，把 20 源中可执行的压榨成 4 个 Phase（门规 → Burp 归一化 →
+脱敏契约 → 总分制裁决 → 落账闭环）；不可执行的给出实体依据。
+
+## 影响面
+- 门规（Phase 0）适用全仓新增落地物
+- 代码：`l3_embodiment/nt_shield/shield_core/{nt_api_path.rs,mod.rs}`（P1）、
+  `shield_core/redaction.rs`（P2，追加）
+- 台账：`ABSORPTION-BATCH16-20-2026-10-15.md`、ledger、SIM/ADR（P3/P4）
+
+## 约束
+- NTS-B10 零新建平行模块；实现取设计不抄码（Burp/agentplay 均 MIT 源）；
+- `#![forbid(unsafe_code)]`；改 `.rs` 重跑 `nt_lock_audit.py`；
+- 结构性改动一律不碰（`cargo clean && build ×2` 门槛 + 他窗 WIP 并发）。
+
+## 未决问题
+- ⛔ P1 调用链：`http_proxy.rs` 日志分组是否按 path 聚合（否则 pub 工具 + 记 intake）。
+- ⛔ P2 接线：`docker.rs:204` 上下文是否语义匹配（不匹配则 helpers + 记 intake）。
+- ⛔ P3 总分制是否立（ADR 裁决，GO/NO-GO 都回写 ledger）。
+
+## 改动文件
+- P1：`nt_shield/shield_core/nt_api_path.rs`（新）+ `shield_core/mod.rs`
+- P2：`nt_shield/shield_core/redaction.rs`（追加，零新文件）
+- P4：批次台账 ledger + SIM/ADR 文档
+- 逐 Phase 开工前以各「定点」段实测为准，补精确清单。
+
+## 施工顺序
+Phase 0（门规）→ P1 → P2 → P3（ADR）→ P4（落账）；每 Phase 出口过验证矩阵。
+
+## 风险
+- 接线点不存在时硬接 = 新零读点（兜底已定：诚实降级为 pub 工具 + intake）。
+- 阈值类判据写方向性断言 = 6.5.1 `--calibrate` 教训重演（Phase 0 已明文禁）。
+
+## 证据
+- 验证矩阵（文末表）：`cargo check -p neotrix --lib` 0 error、目标模块单测全绿、
+  `nt_lock_audit.py` 0 可疑、R-P16 回读。
+- 本件合规：`bash plugins/scripts/check-agent-config.sh --strict` C4 判绿（2026-10-17 补节）。
+
 ## Phase 0 — 门规（P0，不碰结构代码）
 
 新落地方必须自带"变红证据"，否则不合批：
