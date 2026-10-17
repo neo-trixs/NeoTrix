@@ -133,7 +133,7 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
     # 技能资产 —— 有专用的准入门。
     (
         "skills",
-        ["skills/*", "skills/*/*"],
+        ["plugins/skills/*", "plugins/skills/*/*"],
         ["plugins/scripts/check-skill-gate.sh"],
     ),
     # 能力系统数据（capability_systems.toml 等）—— 影响能力树与声明。

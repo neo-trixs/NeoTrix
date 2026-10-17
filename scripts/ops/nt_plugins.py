@@ -47,7 +47,7 @@ except ImportError as e:  # noqa: BLE001
     sys.exit(2)
 
 MANIFEST = "config/plugin-manifest.toml"
-SKILL_INDEX = "skills/index.json"
+SKILL_INDEX = "plugins/skills/index.json"
 
 
 def cmd_list() -> int:

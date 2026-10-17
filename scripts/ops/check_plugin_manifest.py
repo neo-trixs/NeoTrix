@@ -69,7 +69,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 MANIFEST = "config/plugin-manifest.toml"
 REGISTRY = "plugins/scripts/plugin-registry.tsv"
-SKILL_INDEX = "skills/index.json"
+SKILL_INDEX = "plugins/skills/index.json"
 SKILL_LOADER_RS = "neotrix-core/src/skill_loader.rs"
 
 

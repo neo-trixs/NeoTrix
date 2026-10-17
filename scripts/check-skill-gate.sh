@@ -35,7 +35,7 @@ set -euo pipefail
 
 STRICT=0
 ADOPT=0
-INDEX="skills/index.json"
+INDEX="plugins/skills/index.json"
 for arg in "$@"; do
   case "$arg" in
     --strict) STRICT=1 ;;
