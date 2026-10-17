@@ -4,18 +4,16 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: "2026-10-17"
-  total_items: 4
+  total_items: 2
   conflicts: 0
   context: "蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条
-    （另窗 22:19 编辑，证据指向同日提交）：truth-surface 五文件（3 删 + 2 声明重导出，主树
-    rc=0 EMPTY:0）· mcp-bridge-liveness（ALLOW 登记落库）· plugin-manifest-argv-drift（壳 $@
-    补转发 + 计数对齐，--strict rc=0）· agents-md-sync-claim（假声称已改）·
-    agent-config-3-plan-docs（3 份按 _TEMPLATE.md 补齐 9 节，gate rc=0 PASS）。
-    ⚠️ 本窗 22:26 复核：上述 5 条对应修复仍全部在工作树未提交（4+1 文件组 + 3 份 plans
-    全 ` M`），退场依据以各窗实际落库为最终判。同日本窗退场 layer-map-ghosts（GHOST
+    （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
+    22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 ·
+    mcp-bridge-liveness · plugin-manifest-argv-drift · agents-md-sync-claim ·
+    agent-config-3-plan-docs。同日本窗退场 layer-map-ghosts（GHOST
     死因实锤=8c5b4f7fd 熔炼删除未同步；rg 复核无替代消费者⇒按实删条，8297bb7de；
-    主表 consumer 9 条全可达）。现余 3 条：supply-chain-evals-verdict（待用户裁决）·
-    molt-policy-batch2（协议扩展点）· icons-spiral-stale-out（他窗交付物一行路径缺陷）。"
+    主表 consumer 9 条全可达；删条被 7ccacd37f 的 --only 提交卷入 HEAD（total_items 未及同步，本窗补正 4→3）。现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。
+    icons-spiral-stale-out 同日退场（他窗 5b8147eb1：OUT 自定位修复 + 沙箱逐字节复现核）。"
 items:
   - id: supply-chain-evals-verdict
     title: "裁决 supply-chain/ 与 evals/ 去留：均在 check-layout ALLOW 登记、
@@ -38,15 +36,3 @@ items:
     updated: "2026-10-17"
     session: null
     evidence: "DOCUMENTATION-MAP.md §四「第二批扩展点」"
-  - id: icons-spiral-stale-out
-    title: "neobot-spiral/README.md 声称可复现（python3 draw_spiral_icon.py），但脚本 OUT
-      指向不存在的根 skills/（实际应为 plugins/skills/）——重跑会新建非法根目录并写错位置"
-    priority: low
-    status: pending
-    created: "2026-10-17"
-    updated: "2026-10-17"
-    session: null
-    files:
-      - plugins/skills/assets/icons/neobot-spiral/draw_spiral_icon.py
-    evidence: "2026-10-17 清理回合实测：第 16 行 OUT=/Users/neo/Downloads/neotrix/skills/assets/icons/neobot-spiral
-      （根 skills/ 不存在）；第 183 行 os.makedirs(OUT, exist_ok=True) ⇒ 重跑会创建错误路径"

@@ -287,3 +287,41 @@ ACP 链 `cmd_acp→(裸)serve_stdio→(var.)run_prompt_blocking→(self.)run_tur
 
 **本窗边界**：改动＝`check_tool_entrypoints.py`（042e37d34）+ TODO.yml/handoff 簿记；
 无 `.rs` 改动（无需重跑 `nt_lock_audit`）；他窗 WIP 零触碰；worktree 零新增（临时检出即开即收）。
+
+---
+
+## §13 本轮（执行核心建议）：上游落库潮同批完成 + 本窗四笔 + shfmt 收口
+
+### 13.1 上游落库潮（他窗，22:27–22:38）——本轮侦察期间逐条闭环
+| commit | 时间 | 覆盖的本窗旧挂账 |
+|---|---|---|
+| `400836a4d` 门族与探针修复包 | 22:27:01 | plugin-manifest 壳丢 `"$@"`（= 元门 Q2 结构不可能失败形态）/ mcp-liveness ALLOW / registry 补登 check-merge-ready（未登记归零） |
+| `916c52621` ci-refs 登记 lint.yml 两 action | 22:27:55 | （附赠：check-ci-refs 恒红归零） |
+| `55d19e59b` crystal rustdoc 链接 + SELFTEST | 22:27:55 | — |
+| `a93670a1f` nt_core_self 删 3 桩 + nt_evolution_sources 编译修复 | 22:27:55 | truth-surface 五文件清理 |
+| `1f0e72dc1` neobot 登记 nt_store_backend | 22:27:55 | neobot store 声明对 |
+| `e19740821` plans 两份补 9 节 + status | 22:27:55 | agent-config C4 判绿 |
+| `7ccacd37f` TODO 退场 5 条 + AGENTS.md | 22:27:55 | agents-md-sync-claim（并卷入本窗在途删条，见 13.3） |
+| `2b8a61d49` plugin-manifest 计数对齐 | 22:28:33 | plugin-manifest 计数 |
+| `d3eef94fe` trade P1-1 库存台账数据层 | 22:35:36 | — |
+| `5b8147eb1` icons 螺旋脚本 OUT 自定位（沙箱逐字节复现核） | 22:38:24 | **icons-spiral-stale-out（本窗 d164596d2 登记项）** |
+
+⇒ §12 挂账「4 条待落库 + agent-config」五项全闭环；本窗 22:26「仍未提交」注记（当时实测为真）被 22:27 起序列取代，勘误已写回 TODO context。
+
+### 13.2 本窗落库（4 笔 + 本簿记）
+- `8297bb7de` fix(layer-map)：删 2 条 GHOST——死因实锤＝`8c5b4f7fd` 熔炼删除未同步层 map、rg 复核无替代消费者；门 rc=1→0（consumer 9 条全可达）。
+- `9df7ebffd` chore(gate)：`check_tool_entrypoints` 接受 `--strict`（与默认同义；nt_molt.py 先例）。
+- `d69ff9df8` feat(gate)：**check_tool_entrypoints 并入元门主循环**（壳 + 登记行）——收口 §12「留待下窗裁量」。验证：`--list` 收录；`--only` 单门 Q0/Q2/Q1 全绿 rc=0；壳三态（`--strict`=0 / `--selftest`=0 / 坏参数 rc=2 透传负对照）；layout rc=0。
+- `1d5dffc41` style(shfmt)：**收敛 400836a4d 所及 9 件格式分叉（93→84 归零）+ 修版本钉头注解析**——6 门 selftest + 元门 `--only` 三跑（capability 行 Q1b=0 实跑）+ `bash -n` + 棘轮 rc=0；原「`$NF` 落到『测量时版本）』」的每次误报 WARN 消失。
+- 本簿记提交：TODO 勘误（total_items 4→3→2）+ icons 退场 + 本 §13。
+
+### 13.3 共享工作树纪律实录（本轮三向）
+- **被卷入（我→他）**：本窗 22:26 的 TODO 在途编辑（layer-map 退场删条）被 `7ccacd37f` 的 `--only` 提交一并带走（当时该文件 ` M`）——无责、全对；唯 total_items 未及同步，本窗勘误。
+- **被抢先（他→我）**：本窗落 (C) 前复核 registry 差分＝**仅我一行**（他窗 merge-ready 行已先落 `400836a4d`）⇒ 零夹带。
+- **新文件 `--only` 陷阱**（git 2.50 实测）：`git commit --only <未跟踪文件>` ⇒ `error: pathspec ... did not match any file(s) known to git`；须先 `git add` 入 index、`git diff --cached --name-only` 审计恰两件后再提。
+
+### 13.4 遗留与移交
+- `desktop-ui` 生产化 WIP 组（他窗在途，mtime 21:06）：`check-token-drift.py` 豁免清零 + `src-tauri` 死扫面收口，与 `nt_color.rs` / `tauri.conf.json` / `prototype/index.html` / `prototype/assets/`（??）配套——勿单边提交。
+- `.worktrees/meta-verify-1017`（detached，22 脏、近 3h 有活动）——他窗对象勿手删；fallback patches 18 个 / ~26M（12 个超 7 天未认领）留待 owner。
+- TODO 现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。
+- 门态终核：shfmt 新增 0（rc=0）；元门（本窗所及）未登记 0 / 恒红 0 / 探针失败 0；`check_layer_map_consumers` rc=0；`nt_molt --check` rc=0。
