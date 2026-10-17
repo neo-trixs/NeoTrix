@@ -27,7 +27,6 @@ pub struct RecipeHook {
     pub target: HookTarget,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum HookEvent {
     UserSubmission,
