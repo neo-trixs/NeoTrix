@@ -262,6 +262,7 @@ pub struct MarketEnvironment {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TradeResult {
     pub quotes: Vec<QuoteSheet>,
+    pub negotiation_records: Vec<NegotiationRecord>,
     pub contracts: Vec<Contract>,
     pub production_schedule: Schedule,
     pub inspection_reports: Vec<InspectionReport>,
@@ -424,6 +425,7 @@ pub struct Milestone {
 // ⛔ **不归并父结构体**：`trade_core::Milestone`(:548) 带 `dependencies: Vec<String>`
 // 与 `Milestone::new`，本文件的用法不需要它 ⇒ 属不同设计，保留两份。
 pub use super::trade_core::MilestoneStatus;
+pub use super::quote_negotiation::NegotiationRecord;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InspectionReport {
@@ -677,6 +679,7 @@ impl Default for TradeResult {
     fn default() -> Self {
         Self {
             quotes: Vec::new(),
+            negotiation_records: Vec::new(),
             contracts: Vec::new(),
             production_schedule: Schedule {
                 milestones: Vec::new(),
