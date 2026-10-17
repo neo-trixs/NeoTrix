@@ -93,10 +93,55 @@ pub fn register_mcp_servers(servers: &[McpServerSpec]) -> Result<usize, NtBotErr
     Ok(registered)
 }
 
-/// 启动钩子：load + register 一条龙。
+/// 默认采购 MCP 服务器配置（P1-4 采购能力 MCP 暴露）。
+/// 当用户未配置 `data_dir/mcp.json` 时，neobot 可回退使用此默认配置，
+/// 暴露采购申请单、询价单比价、补货建议等核心贸易能力给外部 Agent。
+pub fn default_procurement_mcp_servers() -> Vec<McpServerSpec> {
+    vec![
+        McpServerSpec {
+            name: "trade-purchase-requests".into(),
+            command: "neobot".into(),
+            args: vec![
+                "trade".into(),
+                "purchase-requests".into(),
+                "--stdio".into(),
+            ],
+            description: Some("采购申请单 MCP 工具：创建/列表/明细/决策（采购部流程 step8→step9）".into()),
+        },
+        McpServerSpec {
+            name: "trade-inquiries".into(),
+            command: "neobot".into(),
+            args: vec![
+                "trade".into(),
+                "inquiries".into(),
+                "--stdio".into(),
+            ],
+            description: Some("询价单 MCP 工具：创建/列表/明细/发出/报价/比价/授单（step1→step6）".into()),
+        },
+        McpServerSpec {
+            name: "trade-inventory-replenishment".into(),
+            command: "neobot".into(),
+            args: vec![
+                "trade".into(),
+                "inventory".into(),
+                "replenishment".into(),
+                "--stdio".into(),
+            ],
+            description: Some("智能补货建议 MCP 工具：基于库存 + 日均销量计算补货量（P1-1）".into()),
+        },
+    ]
+}
+
+/// 启动钩子：load + register 一条龙。若用户未配置 `data_dir/mcp.json`，
+/// 则回退使用默认采购 MCP 服务器配置（P1-4）。
 pub fn init_mcp_bridge(data_dir: &Path) -> Result<usize, NtBotError> {
     let servers = load_mcp_servers(data_dir)?;
-    register_mcp_servers(&servers)
+    if servers.is_empty() {
+        eprintln!("neobot: mcp.json 未配置，回退使用默认采购 MCP 服务器");
+        register_mcp_servers(&default_procurement_mcp_servers())
+    } else {
+        register_mcp_servers(&servers)
+    }
 }
 
 /// 配置级漂移（B1 无 spawn 版）：`mcp.json` 名单 vs 基线文件名单。
