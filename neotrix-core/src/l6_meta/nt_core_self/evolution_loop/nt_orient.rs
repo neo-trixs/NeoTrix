@@ -39,7 +39,7 @@ impl Orienter {
         let mut affected_modules = proposal.affected_modules.clone();
         let mut affected_files = proposal.affected_files.clone();
         let mut inferred_depends_on = Vec::new();
-        let mut risk_adjustment = 0.0;
+        let mut risk_adjustment: f64 = 0.0;
         let mut evidence_parts: Vec<String> = Vec::new();
 
         // 基于来源类型做不同取证

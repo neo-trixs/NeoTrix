@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
 // 复用现有组件（声明级规格 → 真实接线）
-use super::evolution::{CrystalEvolution, GrowthPhase};
+use super::evolution::{CapabilityScores, CrystalEvolution, GrowthPhase};
 use super::engine::CrystalEngine;
 use super::nt_db_awakening::AwakenBudget;
 
@@ -569,8 +569,12 @@ impl CrossNodeEvolution {
     ) -> Result<(), String> {
         let now = now_secs();
 
-        // 能力评分提案：只提出有变化的评分
+        // 能力评分提案：只提出相对基准（CapabilityScores 默认种子）有变化的评分
+        let baseline = CapabilityScores::new();
         for (key, value) in &core.evolution.capability_scores.scores {
+            if (*value - baseline.get(key)).abs() < 1e-9 {
+                continue;
+            }
             let proposal = EvolutionProposal {
                 id: format!("cap-{}-{}", key, self.next_proposal_id),
                 proposer: self.sync.local_id.clone(),
@@ -701,7 +705,10 @@ mod tests {
         evolution.current_phase = GrowthPhase::IntegrationTest;
 
         sync.refresh_from_evolution(&evolution);
-        assert!((sync.local_state().overall_score - 0.0) < 0.01);
+        // refresh 复制本地进化的总体评分（reasoning 0.8 已置入，非 0.0）
+        assert!(
+            (sync.local_state().overall_score - evolution.capability_scores.overall()).abs() < 1e-9
+        );
         assert_eq!(sync.local_state().current_phase, GrowthPhase::IntegrationTest);
         assert_eq!(sync.local_state().role, NodeRole::Member);
     }
@@ -905,7 +912,8 @@ mod tests {
     fn test_apply_capability_score_propagation() {
         let mut engine = CrossNodeEvolution::new(NodeId::new("node-a"));
         let mut core = make_core();
-        core.evolution.capability_scores.set("memory", 0.4);
+        // memory 默认 0.4；置 0.5 使其相对基准有变化，成为唯一发出的能力评分提案
+        core.evolution.capability_scores.set("memory", 0.5);
 
         let evolution = EvolutionReport {
             score_before: 0.5,

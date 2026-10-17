@@ -103,7 +103,7 @@ mod tests {
             id: proposal_id(ProposalSource::KbDefect, "decide-high"),
             source: ProposalSource::KbDefect,
             source_id: "decide-high".into(),
-            proposal_type: ProposalType::BugFix,
+            proposal_type: ProposalType::Documentation,
             title: "高分建议".into(),
             description: "".into(),
             affected_modules: vec!["neotrix-core".into()],

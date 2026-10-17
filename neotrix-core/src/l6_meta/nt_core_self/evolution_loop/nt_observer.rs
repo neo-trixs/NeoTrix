@@ -42,7 +42,7 @@ impl Observer {
                     .evidence
                     .as_object_mut()
                     .map(|obj| {
-                        obj.insert("observed_by".into(), node_id.into());
+                        obj.insert("observed_by".into(), node_id.as_str().into());
                     });
                 pool.submit(proposal);
                 submitted += 1;
@@ -66,11 +66,9 @@ impl Default for Observer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l6_meta::nt_core_self::nt_node_adapter::{
-        ExecutionResult, ExecutionResultStatus,
-    };
     use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-        compute_score, proposal_id, ProposalScoreBreakdown as _, ScoreBreakdown, ScoreWeights,
+        compute_score, proposal_id, ExecutionResult, ExecutionResultStatus, ScoreBreakdown,
+        ScoreWeights,
     };
     use serde_json::json;
 

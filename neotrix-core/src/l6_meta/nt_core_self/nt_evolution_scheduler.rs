@@ -7,6 +7,7 @@
 //! - 与执行层解耦：只负责调度，不负责具体执行
 
 use crate::l6_meta::nt_core_self::nt_unified_evolution::*;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, BinaryHeap};
 use std::cmp::Ordering;
 
@@ -79,7 +80,7 @@ impl EvolutionScheduler {
         ) && !self.completed.contains(&id)
         {
             self.queue.push(QueueEntry {
-                proposal_id: id,
+                proposal_id: id.clone(),
                 score: self.pool.get(&id).unwrap().score,
             });
         }

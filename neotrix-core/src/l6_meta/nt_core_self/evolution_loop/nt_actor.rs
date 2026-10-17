@@ -54,6 +54,10 @@ impl Actor {
             let Some(proposal) = self.scheduler.next_ready() else {
                 break;
             };
+            // 确保建议已写入统一建议池（单一事实源），供反馈闭环回写状态
+            if pool.get(&proposal.id).is_none() {
+                pool.add(proposal.clone());
+            }
             let proposal_id = proposal.id.clone();
             let source = proposal.source;
             let proposal_type = proposal.proposal_type;
@@ -63,7 +67,7 @@ impl Actor {
             let Some(adapter) = proposal
                 .affected_modules
                 .first()
-                .and_then(|m| self.adapters.get(m.as_str()))
+                .and_then(|m: &String| self.adapters.get(m.as_str()))
             else {
                 // 无匹配适配器，标记失败并跳过
                 let failed = crate::l6_meta::nt_core_self::nt_unified_evolution::ExecutionResult {
@@ -212,7 +216,9 @@ mod tests {
             Arc::new(NeobotNodeAdapter::new()),
         );
         let mut pool = crate::l6_meta::nt_core_self::nt_unified_evolution::EvolutionProposalPool::new();
-        let p = make_queued_proposal("neotrix-neobot", 0.9);
+        let mut p = make_queued_proposal("neotrix-neobot", 0.9);
+        // neobot 适配器支持 Documentation；用其可成功路径验证反馈摘要
+        p.proposal_type = ProposalType::Documentation;
         let id = p.id.clone();
         actor.enqueue(p);
         actor.act_round(&mut pool);

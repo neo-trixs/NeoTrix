@@ -32,6 +32,27 @@ impl EvolutionProposalPool {
     pub fn get(&self, id: &ProposalId) -> Option<&UnifiedEvolutionProposal> {
         self.proposals.iter().find(|p| p.id == *id)
     }
+    /// 回写执行结果到对应建议（不改 status，status 由调度器维护）。
+    pub fn update_execution_result(&mut self, id: &ProposalId, result: ExecutionResult) {
+        if let Some(p) = self.proposals.iter_mut().find(|p| p.id == *id) {
+            p.execution_result = Some(result);
+        }
+    }
+    /// 查询尚未终态的建议（New/Evaluated/Queued/InProgress）。
+    pub fn pending_proposals(&self) -> Vec<&UnifiedEvolutionProposal> {
+        self.proposals
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p.status,
+                    ProposalStatus::New
+                        | ProposalStatus::Evaluated
+                        | ProposalStatus::Queued
+                        | ProposalStatus::InProgress
+                )
+            })
+            .collect()
+    }
     pub fn statuses(&self) -> Vec<ProposalStatus> {
         self.proposals.iter().map(|p| p.status.clone()).collect()
     }

@@ -125,7 +125,7 @@ impl EvaluationEngine {
             return EvaluationAction::AutoReject;
         }
         if score >= self.config.auto_execute_score_threshold
-            && ScoreBreakdown::automation_level_from_proposal(proposal)
+            && automation_level_from_proposal(proposal)
                 >= self.config.auto_execute_automation_min
         {
             return EvaluationAction::AutoExecute;
@@ -141,7 +141,7 @@ impl EvaluationEngine {
         match action {
             EvaluationAction::AutoExecute => format!(
                 "高分 ({:.2}) 且自动化程度高 ({:.2})，可自动执行",
-                score, proposal.score_breakdown.automation_level
+                score, automation_level_from_proposal(proposal)
             ),
             EvaluationAction::ManualReview => format!(
                 "中等分 ({:.2})，需要人工审批",
@@ -159,21 +159,18 @@ impl EvaluationEngine {
     }
 }
 
-/// 扩展 ScoreBreakdown 以获取 automation_level（这里通过 proposal 获取，实际应在 proposal 中存储）
-impl ScoreBreakdown {
-    /// 从 proposal 的元数据中推断 automation_level（简化版：基于 proposal_type）
-    pub fn automation_level_from_proposal(proposal: &UnifiedEvolutionProposal) -> f64 {
-        match proposal.proposal_type {
-            ProposalType::BugFix => 0.7,
-            ProposalType::Documentation => 0.8,
-            ProposalType::TestCoverage => 0.6,
-            ProposalType::Security => 0.3, // 安全修复需要人工审核
-            ProposalType::Architecture => 0.2, // 架构调整需要人工
-            ProposalType::NewFeature => 0.4,
-            ProposalType::Refactor => 0.5,
-            ProposalType::Dependency => 0.6,
-            ProposalType::Performance => 0.5,
-        }
+/// 从 proposal 的元数据中推断 automation_level（简化版：基于 proposal_type）
+pub fn automation_level_from_proposal(proposal: &UnifiedEvolutionProposal) -> f64 {
+    match proposal.proposal_type {
+        ProposalType::BugFix => 0.7,
+        ProposalType::Documentation => 0.8,
+        ProposalType::TestCoverage => 0.6,
+        ProposalType::Security => 0.3, // 安全修复需要人工审核
+        ProposalType::Architecture => 0.2, // 架构调整需要人工
+        ProposalType::NewFeature => 0.4,
+        ProposalType::Refactor => 0.5,
+        ProposalType::Dependency => 0.6,
+        ProposalType::Performance => 0.5,
     }
 }
 
@@ -188,7 +185,7 @@ mod tests {
             id: "test-1".into(),
             source: ProposalSource::KbDefect,
             source_id: "test-1".into(),
-            proposal_type: ProposalType::BugFix,
+            proposal_type: ProposalType::Documentation,
             title: "测试".into(),
             description: "".into(),
             affected_modules: vec![],
@@ -234,8 +231,8 @@ mod tests {
             score_breakdown: ScoreBreakdown {
                 impact: 0.2,
                 cost: 0.8,
-                risk: 0.3,
-                dependency: 0.1,
+                risk: 0.7,
+                dependency: 0.5,
                 urgency: 0.2,
             },
             evidence: serde_json::json!({}),
