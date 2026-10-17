@@ -7,7 +7,7 @@
 use crate::l6_meta::nt_core_self::nt_evolution_feedback::{
     apply_execution_result, ExecutionFeedback, FeedbackLoop,
 };
-use crate::l6_meta::nt_core_self::evolution_scheduler::EvolutionScheduler;
+use crate::l6_meta::nt_core_self::nt_evolution_scheduler::EvolutionScheduler;
 use crate::l6_meta::nt_core_self::nt_node_adapter::EvolutionNodeAdapter;
 use crate::l6_meta::nt_core_self::nt_unified_evolution::{
     ExecutionResultStatus, ProposalStatus, UnifiedEvolutionProposal,
@@ -111,7 +111,7 @@ impl Actor {
     }
 
     /// 获取调度器统计
-    pub fn scheduler_stats(&self) -> crate::l6_meta::nt_core_self::evolution_scheduler::SchedulerStats {
+    pub fn scheduler_stats(&self) -> crate::l6_meta::nt_core_self::nt_evolution_scheduler::SchedulerStats {
         self.scheduler.stats()
     }
 
