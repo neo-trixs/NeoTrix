@@ -27,7 +27,7 @@ plugins/scripts/check-test-baseline.sh	opaque	—	—	需 cargo test（约 174s�
 plugins/scripts/check-layer-deps.sh	opaque	—	—	注入需在 `.rs` 里加一层跨层 import（改产品码）。2026-09-28 建门时人工验过一次（注入 L5→L6 ⇒ exit 1 并精确报出），本轮未固化为探针
 plugins/scripts/check-skill-gate.sh	opaque	—	—	注入需改 `skills/index.json` 或 SKILL.md frontmatter（改产品资产）。**该门当前恒红**（32/59 缺 frontmatter），恒红门下做非空门证明无意义 ⇒ 先解恒红
 plugins/scripts/check-naming.sh	opaque	—	—	注入需新增一个无 `nt_` 前缀的 `.rs`。2026-10-08 起由「恒红+默认报绿」改为**递减棘轮**（基线文件 scripts/naming-baseline.txt = 1612，干净检出实测）：COUNT>基线 ⇒ 两个模式都判红；COUNT≤基线 ⇒ exit 0 但输出明写「PASS≠合规」。⚠️ 缺口：同时上调基线+新增文件无法区分 ⇒ 基线只许下调
-plugins/scripts/check-capability-manifests.sh	opaque	—	—	注入需改 `.neotrix/capability_registry.json` 的 description。**该门当前恒红**（M3 drift），同上网
+plugins/scripts/check-capability-manifests.sh	opaque	—	—	注入需改 `.neotrix/capability_registry.json` 的 description。**该门当前恒红**（M3 drift），同上网 —— ⚠️ 2026-10-17 勘谬：--strict rc=0 且 fails=0（M3 类 37 条已为 advisory WARN、非 FAIL，两轮实测）⇒『恒红』不成立，原判保留（对照行 31 doc-drift 的『恒红』仍真，勿连带）
 plugins/scripts/check-doc-drift.sh	injectable	bash plugins/scripts/probes/check-doc-drift.sh	0	2026-09-29 固化为探针：注入缺 module doc 的 .rs ⇒ 门红。注意该门**当前也恒红**（127 undocumented），探针证明的是「它能变红」，非「它只在注入时红」
 plugins/scripts/check-build-surface.sh	opaque	—	—	注入需在 Rust 源码里加编译期 exec 调用（改产品码 + 触发全量编译）。本轮未做
 plugins/scripts/check-gate-satisfiable.sh	opaque	—	—	⛔ 本门**不能探测自己**（{GATE} --strict 会无限递归，第一版实测 exit=124）。自检方式：临时从 gate-registry.tsv 删一行 ⇒ 未登记计数 +1
