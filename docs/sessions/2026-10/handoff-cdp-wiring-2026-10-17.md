@@ -65,7 +65,7 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 | R4c C1/C3 脚本面 | ✅ 通过 | `grade_loop_effects_manual_accept_bypass` 测试通过，Manual/Bypass 模式正确 |
 | R4c A1-A4 审批往返（CLI） | ✅ 通过 | 审批 finding 产生→列表显示→approve（allow_once）→deny 决议全部正常 |
 | R4c 录屏核心 `nt_screen_record` | ✅ 已交付 | ScreenRecorder + 3 单测通过；Tauri 5 个 invoke 命令（screen_record_start/stop/list/delete/status/is_recording）已恢复到 src-tauri/src/main.rs |
-| R4c 设备面（双 UI 活体 + 录屏 mp4） | Tauri 桌面 app 已构建成功（release，无签名），录屏 invoke 命令可随时恢复 | src-tauri/src/main.rs 已恢复录屏命令，`nt_screen_record.rs` 代码完整 |
+| R4c 设备面（双 UI 活体 + 录屏 mp4） | Tauri 桌面 app 已构建成功（release，无签名），录屏 invoke 命令已恢复，可直接使用 | src-tauri/src/main.rs 已恢复录屏命令，`nt_screen_record.rs` 代码完整 |
 
 ## S2
 等真实 override 信号，不注水。
