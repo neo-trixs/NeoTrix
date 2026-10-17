@@ -318,10 +318,27 @@ ACP 链 `cmd_acp→(裸)serve_stdio→(var.)run_prompt_blocking→(self.)run_tur
 ### 13.3 共享工作树纪律实录（本轮三向）
 - **被卷入（我→他）**：本窗 22:26 的 TODO 在途编辑（layer-map 退场删条）被 `7ccacd37f` 的 `--only` 提交一并带走（当时该文件 ` M`）——无责、全对；唯 total_items 未及同步，本窗勘误。
 - **被抢先（他→我）**：本窗落 (C) 前复核 registry 差分＝**仅我一行**（他窗 merge-ready 行已先落 `400836a4d`）⇒ 零夹带。
-- **新文件 `--only` 陷阱**（git 2.50 实测）：`git commit --only <未跟踪文件>` ⇒ `error: pathspec ... did not match any file(s) known to git`；须先 `git add` 入 index、`git diff --cached --name-only` 审计恰两件后再提。
+- **新文件 `--only` 陷阱**（git 2.54.0 Apple Git-157 实测；原记 2.50 系笔误，勘正见 §14.2）：`git commit --only <未跟踪文件>` ⇒ `error: pathspec ... did not match any file(s) known to git`；须先 `git add` 入 index、`git diff --cached --name-only` 审计恰两件后再提。
 
 ### 13.4 遗留与移交
 - `desktop-ui` 生产化 WIP 组（他窗在途，mtime 21:06）：`check-token-drift.py` 豁免清零 + `src-tauri` 死扫面收口，与 `nt_color.rs` / `tauri.conf.json` / `prototype/index.html` / `prototype/assets/`（??）配套——勿单边提交。
 - `.worktrees/meta-verify-1017`（detached，22 脏、近 3h 有活动）——他窗对象勿手删；fallback patches 18 个 / ~26M（12 个超 7 天未认领）留待 owner。
 - TODO 现余 2 条：supply-chain-evals-verdict（待用户裁决）· molt-policy-batch2（协议扩展点）。
 - 门态终核：shfmt 新增 0（rc=0）；元门（本窗所及）未登记 0 / 恒红 0 / 探针失败 0；`check_layer_map_consumers` rc=0；`nt_molt --check` rc=0。
+
+---
+
+## §14 收尾：经验吸收落库 + 两处勘正（2026-10-17 23:02）
+
+### 14.1 经验吸收（8/8 落库；另获自动蒸馏产物 ×2）
+- session `sess_20261017_docs_fusion_fallout` · cycle `docs-fusion-fallout-2026-10-17` · 8 entries（rule×3 / defect×2 / pattern×2 / insight×1）。
+- 路径实测：`neotrix-experience absorb <file>` **rc=0**；吸收审计 8/8 `decision=written`；检索验证 `query --kw "双向夹带"` / `--kw "棘轮型格式门"` 均命中（长值经 NTZ1 透明压缩，读取侧自动解压）。
+- 附带产物：自动维度蒸馏触发（未蒸馏分支 742 ≥ 阈值 60）——聚合 4 条原始经验为 1 条能力模式（`meta_cognition` 提升，写 `.neotrix/capability_registry.json`）+ 1 条意识体维度 insight。
+- `pending-absorb.json` **留交**（协议件）：若 daemon 起，幂等重吸（重复 session_id 拒绝且 exit 0）→ `close` → 自动删。
+- 通道级实测（已作为 experience defect 条目落库）：**daemon 未运行**（launchctl 仅 llama / absorb-loop[Python 晶体吸收] / spark-x25），且 Oct-14 声称已沉淀的 `sess_20261014_crystal_inference` 现况 pending 文件 ABSENT + KB 零行 ⇒「只写 pending 靠后台消费」当前会搁浅 ⇒ 收尾直吸（CLI 官方直写径）为落库主路径。
+
+### 14.2 勘正 1：§13.3 git 版本号（从未为真的笔误，行内改 + 此处记档）
+- 原记「git 2.50 实测」系撰写时未核实的版本号（R-GRAN-4 类失误，同一教训已随 §14.1 落库 entry #1/#2）；2026-10-17 22:58 实测 = **git 2.54.0 (Apple Git-157)**，§13.3 已行内勘正。行为结论不变（pathspec 报错系当时实测事实，仅版本号记错）。
+
+### 14.3 勘正 2（补记）：§13.2 之后的第 6 笔落库
+- `f2c0382a0` chore(gate-registry)：`capability-manifests` 行「恒红」注记勘谬——实测 rc=0 / fails=0；对照行 doc-drift（rc=1，117 条 ledger 在案）与 skill-gate（strict rc=1，advisory 设计）复测仍真 ⇒ 未连带勘（防误删真红；「恒红」= 门**当前**判红的快照语义）。
