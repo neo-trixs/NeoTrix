@@ -76,7 +76,8 @@ ROOT_AREAS = [
     #   fuzz                   → 随 2bbed32c 归档，现居 neotrix-archive/fuzz
     #   ntos/src               → 该目录从来不存在（代码里的 "ntos" 只是普通词，
     #                            见 bin/nt_douyin_ingest.rs 等）
-    ("sessions", "sessions"),
+    # 2026-10-17 熔炼修正：sessions/ 已迁入 docs/sessions/（顶层不再有 sessions/），否则 nt_scan_surface.py 会把 "sessions" 判成 MISSING 面。
+    ("sessions", "docs/sessions"),
     # 2026-10-14 迁移修正：`scripts/` 与 `skills/` 已搬进 `plugins/`（NTS-G09），
     # 工作树已无顶层 scripts/。旧前缀保留会静默把 plugins/* 判进 "other"。
     ("plugins/scripts", "scripts"),
