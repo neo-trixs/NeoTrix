@@ -9,6 +9,16 @@ pub mod evolution_analysis;
 pub mod hyperframes;
 pub mod intrinsic_motivation;
 pub mod metacognitive_evaluator;
+pub mod nt_background_loop_manager;
+pub mod nt_capability_constellation;
+pub mod nt_decider;
+pub mod nt_evolution_engine;
+pub mod nt_evolution_feedback;
+pub mod nt_human_approval;
+pub mod nt_node_adapter;
+pub mod nt_observer;
+pub mod nt_orient;
+pub mod nt_unified_evolution;
 pub mod pilot_steering;
 pub mod reasoning_strategy;
 pub mod seal;
@@ -55,8 +65,7 @@ pub use evolution_analysis::{
     KbHealthReport,
 };
 pub use crate::l3_embodiment::nt_shield::nt_shield_approval::human_approval::{
-    ApprovalDecision, ApprovalManager, ApprovalPolicy, ApprovalRequest, ApprovalRequestBuilder,
-    ApprovalStats, ApprovalStatus, RiskLevel,
+    ApprovalDecision, ApprovalManager, ApprovalPolicy, ApprovalRequestBuilder,
 };
 pub use hyperframes::{
     OutputFormat, ProjectStatus, RenderConfig, RenderEngine, RenderQuality, RenderResult,
@@ -87,4 +96,29 @@ pub use trace_evaluation::{
 pub use wiki_skill::{
     AccumulatedKnowledge, CoEvolutionEvent, CoEvolutionRecord, ExecutableSkill, KnowledgeSkillLink,
     LinkType, RawExperience, SkillOutput, SkillParameter, WikiSkillConfig, WikiSkillKB,
+};
+pub use nt_background_loop_manager::{
+    BackgroundLoop, BackgroundLoopManager, LoopConfig, LoopStatus, LoopType, LoopStats,
+    ResourceUsage,
+};
+pub use nt_capability_constellation::{
+    Constellation, ConstellationState, Demotion, EvolutionPlan, ModuleInfo, ModuleMaturity,
+    Promotion, SelfEvolver,
+};
+pub use nt_decider::{DecideResult, Decider};
+pub use nt_evolution_engine::{EvaluationAction, EvaluationEngine, EvaluationResult};
+pub use nt_evolution_feedback::{apply_execution_result, ExecutionFeedback, FeedbackLoop, FeedbackSummary};
+pub use nt_human_approval::{
+    ApprovalConfig, ApprovalRequest, ApprovalResult, ApprovalStats, ApprovalStatus,
+    HumanApprovalWorkflow, OperationType, RiskLevel,
+};
+pub use nt_node_adapter::{
+    CoreNodeAdapter, ExternalAbsorptionAdapter, EvolutionNodeAdapter, FrontendNodeAdapter,
+    McpNodeAdapter, NeobotNodeAdapter, failed_result, success_result,
+};
+pub use nt_observer::{Observer, OrientResult};
+pub use nt_orient::Orienter;
+pub use nt_unified_evolution::{
+    compute_score, now_ts, proposal_id, EvolutionProposalPool, ProposalSource, ProposalStatus,
+    ProposalType, ScoreBreakdown, ScoreWeights, UnifiedEvolutionProposal,
 };
