@@ -40,10 +40,10 @@
                        故汇总行与退出码都会把它显式报出来（见 L8）。
 
 用法：
-  python3 scripts/ops/nt_map_reconcile.py                    # 全仓扫描所有带断言的文档
-  python3 scripts/ops/nt_map_reconcile.py --doc <path>       # 只查一份
-  python3 scripts/ops/nt_map_reconcile.py --strict           # 有 VIOLATED 则 rc=1
-  python3 scripts/ops/nt_map_reconcile.py --list-predicates  # 打印谓词语法
+  python3 plugins/scripts/ops/nt_map_reconcile.py                    # 全仓扫描所有带断言的文档
+  python3 plugins/scripts/ops/nt_map_reconcile.py --doc <path>       # 只查一份
+  python3 plugins/scripts/ops/nt_map_reconcile.py --strict           # 有 VIOLATED 则 rc=1
+  python3 plugins/scripts/ops/nt_map_reconcile.py --list-predicates  # 打印谓词语法
 """
 import argparse
 import os

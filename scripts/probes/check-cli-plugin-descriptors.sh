@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check-cli-plugin-descriptors（TODO.md F3）
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # 注入形态：一份 command 拼错的 descriptor —— 正是 F3 描述的缺陷形态
 # （「command 拼错 / 参数非法 / mode 写错，没有任何门会红」）。
@@ -14,9 +14,9 @@
 #    当成「注入成功」而通过 —— 那正是恒红门骗过元门的路径。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/check-cli-plugin-descriptors.sh"
+GATE="plugins/scripts/check-cli-plugin-descriptors.sh"
 BAD_NAME="nt_probe_bad_command.json"
 OK_NAME="nt_probe_ok.json"
 

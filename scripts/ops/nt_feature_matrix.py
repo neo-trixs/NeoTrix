@@ -32,16 +32,16 @@
 
 ## 用法
     # 零编译：列出 feature 与门控规模，标出死 feature
-    python3 scripts/ops/nt_feature_matrix.py --list
+    python3 plugins/scripts/ops/nt_feature_matrix.py --list
 
     # 测单个（快速验证）
-    python3 scripts/ops/nt_feature_matrix.py --check sandbox
+    python3 plugins/scripts/ops/nt_feature_matrix.py --check sandbox
 
     # 测全部真门控 feature（并发，缓存）
-    python3 scripts/ops/nt_feature_matrix.py --check-all
+    python3 plugins/scripts/ops/nt_feature_matrix.py --check-all
 
     # 强制重测 + 测 all-features
-    python3 scripts/ops/nt_feature_matrix.py --check-all --recheck --include-agg
+    python3 plugins/scripts/ops/nt_feature_matrix.py --check-all --recheck --include-agg
 
 退出码：0=全部通过；1=有失败（供 CI 提示）；2=用法/环境错。
 """

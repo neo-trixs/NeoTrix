@@ -12,9 +12,9 @@
   状态记 `datasets/mining/_state.json`，支持 100+ 轮循环。
 
 用法:
-  python3 scripts/ops/nt_corpus_mine.py              # 卷在则采 50 条，否则等卷
-  python3 scripts/ops/nt_corpus_mine.py --limit 100 --offset 50
-  python3 scripts/ops/nt_corpus_mine.py --selftest   # 内存库全链路自检
+  python3 plugins/scripts/ops/nt_corpus_mine.py              # 卷在则采 50 条，否则等卷
+  python3 plugins/scripts/ops/nt_corpus_mine.py --limit 100 --offset 50
+  python3 plugins/scripts/ops/nt_corpus_mine.py --selftest   # 内存库全链路自检
 """
 import argparse
 import json

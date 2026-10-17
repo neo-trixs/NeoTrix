@@ -34,7 +34,7 @@
 # 而恒红的门比没有门更坏（它训练人忽略红色）。
 # 故：advisory 起步 + 账本棘轮，拦新增、既有记账。
 #
-# 用法：bash scripts/check-layout.sh [--strict]
+# 用法：bash plugins/scripts/check-layout.sh [--strict]
 #   默认 advisory（恒 exit 0）
 #   --strict           仅当有**新增**违规时 exit 1
 
@@ -172,7 +172,7 @@ IGN=""   # 被 gitignore 排除的项（单列报告，不隐藏）
 #   dot 项在同一个表里判即可（无理由就判违规，这是既有纪律，不新开例外）。
 # ⛔ **不 grandfather 存量**：现存 dot 项**全部**已带理由列入 ALLOW_*，
 #   即存量债为零 ⇒ 今后任何 dot 项若不在表里就是**新违规**，直接判红。
-#   ⚠️ 实情记录：判红仍经 `scripts/layout-baseline.txt` 棘轮，即**理论上**
+#   ⚠️ 实情记录：判红仍经 `plugins/scripts/layout-baseline.txt` 棘轮，即**理论上**
 #   往账本里写一个点项名仍可 grandfather 它。本轮**刻意不去掉这条通路** ——
 #   去掉会让 dot 判据与根项判据走两套退出逻辑，是「兼容性策略」的另一种形式。
 #   ⇒ 正确用法：点项的裁决入口是 ALLOW_FILES/ALLOW_DIRS（带理由），
@@ -254,7 +254,7 @@ fi
 #
 # 本门此前有**两条**根目录裁决路径：
 #   ① ALLOW_FILES / ALLOW_DIRS —— 格式 `名称|类别|理由`，**理由必填**
-#   ② scripts/layout-baseline.txt —— 格式只有**名称**，⛔ **无理由字段**
+#   ② plugins/scripts/layout-baseline.txt —— 格式只有**名称**，⛔ **无理由字段**
 # ② 就是那条「兼容性策略」：它能用一行无理由的文字把一个根项永久放行。
 # 实测（上一提交记录）：把点项名写进账本 ⇒ rc=0 ⇒ 确认通路真实存在。
 #

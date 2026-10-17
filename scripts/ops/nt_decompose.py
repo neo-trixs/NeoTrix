@@ -128,7 +128,7 @@ def classify_oracle(span, callee, callee_out_degree):
     if TEST_SPAN_RE.search(path):
         return K_EXTERNAL, 'span 落在测试文件 ⇒ 已有外部裁决点'
     if SCRIPT_SPAN_RE.search(path):
-        return K_EXTERNAL, 'span 落在 scripts/.github ⇒ 已有外部裁决点'
+        return K_EXTERNAL, 'span 落在 plugins/scripts/.github ⇒ 已有外部裁决点'
     if PERSIST_LEX.search(callee or ''):
         return K_PERSIST, 'callee 命中落盘词表 ⇒ 需持久化裁决'
     if STD_CRATE_RE.match(callee or '') and callee_out_degree == 0:

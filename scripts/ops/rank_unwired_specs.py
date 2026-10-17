@@ -22,8 +22,8 @@ A 档也可能其实不需要接线；C 档也可能恰好有个便宜的读点�
 # 用法
 
 ```sh
-python3 scripts/ops/rank_unwired_specs.py --tier A
-python3 scripts/ops/rank_unwired_specs.py --top 15
+python3 plugins/scripts/ops/rank_unwired_specs.py --tier A
+python3 plugins/scripts/ops/rank_unwired_specs.py --top 15
 ```
 """
 

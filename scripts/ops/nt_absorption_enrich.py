@@ -35,9 +35,9 @@ GitHub 未认证 API = **60 次/小时**。493 条 > 60 ⇒：
 
 # 用法
 
-    python3 scripts/ops/nt_absorption_enrich.py            # 按配额能抓多少抓多少
-    python3 scripts/ops/nt_absorption_enrich.py --limit 20  # 只抓 20 条（试跑）
-    python3 scripts/ops/nt_absorption_enrich.py --report   # 只出报告，不发请求
+    python3 plugins/scripts/ops/nt_absorption_enrich.py            # 按配额能抓多少抓多少
+    python3 plugins/scripts/ops/nt_absorption_enrich.py --limit 20  # 只抓 20 条（试跑）
+    python3 plugins/scripts/ops/nt_absorption_enrich.py --report   # 只出报告，不发请求
 
 退出码：0 = 完成（可能部分覆盖，见报告）；2 = 配额耗尽且无新增。
 """

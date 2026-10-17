@@ -56,7 +56,7 @@ TEMPLATE="docs/plans/_TEMPLATE.md"
 REVIEW="REVIEW.md"
 REVIEW_AGENT=".opencode/agent/review.md"
 PLANS_DIR="docs/plans"
-BASELINE="scripts/artifact-chain-baseline.txt"
+BASELINE="plugins/scripts/artifact-chain-baseline.txt"
 
 FAIL=0
 fail() { echo "  ❌ $*"; FAIL=$((FAIL + 1)); }
@@ -152,11 +152,11 @@ if [ -d "$PLANS_DIR" ]; then
 fi
 
 # ── C5 任务索引自审 ────────────────────────────────────────────────
-#   nt_find.py --audit 校验索引指向的 scripts/* 路径与 make target 真的存在。
+#   nt_find.py --audit 校验索引指向的 plugins/scripts/* 路径与 make target 真的存在。
 #   ⛔ 索引漂移的后果是**静默**：agent 照着旧路径跑，得到「工具不存在」而
 #   不是报错（pre-commit:74-76 原话：静默失败比报错更贵）。
-if [ -f .neotrix/task-index.json ] && [ -f scripts/ops/nt_find.py ]; then
-  audit_out=$(python3 scripts/ops/nt_find.py --audit 2>&1)
+if [ -f .neotrix/task-index.json ] && [ -f plugins/scripts/ops/nt_find.py ]; then
+  audit_out=$(python3 plugins/scripts/ops/nt_find.py --audit 2>&1)
   audit_rc=$?
   if [ "$audit_rc" -ne 0 ]; then
     fail "C5 任务索引自审失败 (rc=$audit_rc):"
@@ -165,7 +165,7 @@ if [ -f .neotrix/task-index.json ] && [ -f scripts/ops/nt_find.py ]; then
     ok "C5 任务索引自审通过: $(echo "$audit_out" | tail -1)"
   fi
 else
-  fail "C5 索引或审计器缺失: .neotrix/task-index.json / scripts/ops/nt_find.py"
+  fail "C5 索引或审计器缺失: .neotrix/task-index.json / plugins/scripts/ops/nt_find.py"
 fi
 
 # ── C6 防空转（本门自己的扫描对象必须非空）──────────────────────────

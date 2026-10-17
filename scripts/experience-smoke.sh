@@ -1,6 +1,6 @@
 #!/bin/bash
 # experience 回归冒烟 (P4 先决条件) — 全命令真 KB 回路, 断言退出码 + 关键输出。
-# 用法: bash scripts/experience-smoke.sh
+# 用法: bash plugins/scripts/experience-smoke.sh
 # 隔离: 临时 HOME, 不碰 ~/.neotrix。
 set -uo pipefail
 
@@ -34,7 +34,7 @@ SESSION="$HOME/session.json"
 cat > "$SESSION" <<'EOF'
 {"session_id": "smoke-001", "cycle": "001", "domain": "NT-CORE",
  "content": "冒烟测试：本地知识库回归验证哨兵经验条目",
- "evidence": "scripts/experience-smoke.sh:1"}
+ "evidence": "plugins/scripts/experience-smoke.sh:1"}
 EOF
 
 check "snapshot" "$BIN" snapshot --cycle 001 --task "smoke" --domain NT-CORE

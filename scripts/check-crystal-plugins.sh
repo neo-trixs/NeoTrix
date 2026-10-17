@@ -12,8 +12,8 @@
 #      且不得残留已搬迁模块的 `pub mod`（重复声明即编译错，提前拦截）。
 #
 # Usage:
-#   bash scripts/check-crystal-plugins.sh [--strict]    跑真树
-#   bash scripts/check-crystal-plugins.sh --selftest   合成夹具自证三门都能失败
+#   bash plugins/scripts/check-crystal-plugins.sh [--strict]    跑真树
+#   bash plugins/scripts/check-crystal-plugins.sh --selftest   合成夹具自证三门都能失败
 #
 # 2026-10-12 加 `--selftest`：依据 AGENTS.md「新门必须先证明自己会失败」。
 #   三门若任一门对合成违规**不报**，即判定门结构上不可能失败 ⇒ selftest 红。

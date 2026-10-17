@@ -27,7 +27,7 @@ the strongest counterarguments...」)。
 不是熔炼收据 ⇒ 写入 `rsi_rea_receipts` 而非 `rea_smelt`
 (NTS-B10.4 记录真伪是唯一硬停)。
 
-用法: python3 scripts/ops/nt_cogfree_absorb.py [--dry-run]
+用法: python3 plugins/scripts/ops/nt_cogfree_absorb.py [--dry-run]
 """
 from __future__ import annotations
 

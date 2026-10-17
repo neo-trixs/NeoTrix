@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 非空门证明：check-fake-signal
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # ⭐ 本探针的价值在于「新门」：`check-fake-signal` 是 2026-10-07 新建的，
 #   而本会话最大的教训（L8 / R-SCAN-3）就是——
@@ -9,7 +9,7 @@
 # ⇒ 故本探针逐条注入 4 条规则各自的**真实形态**，且**必须指名道姓**断言。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 fail() { echo "probe FAIL: $*" >&2; exit 1; }
 
@@ -47,7 +47,7 @@ s = s + inj
 open(p, "w", encoding="utf-8").write(s)
 PY
   local out rc
-  out=$(bash scripts/check-fake-signal.sh 2>&1); rc=$?
+  out=$(bash plugins/scripts/check-fake-signal.sh 2>&1); rc=$?
   cp "$T.bak" "$T"; rm -f "$T.bak"
   echo "$out" | grep -q 'probe_probe_ok' || fail "R1: 门未报告注入的 probe_probe_ok"
   echo "$out" | grep -q 'R1' || fail "R1: 报告里没有 R1 规则标记"
@@ -79,7 +79,7 @@ s = s[:i] + probe_fn.lstrip("\n") + "\n" + s[i:]
 open(p, "w", encoding="utf-8").write(s)
 PY
   local out
-  out=$(bash scripts/check-fake-signal.sh 2>&1)
+  out=$(bash plugins/scripts/check-fake-signal.sh 2>&1)
   cp "$T.bak" "$T"; rm -f "$T.bak"
   echo "$out" | grep -q 'probe_environment' || fail "R2: 门未报告注入的 probe_environment"
   echo "$out" | grep -q 'R2' || fail "R2: 报告里没有 R2 规则标记"
@@ -116,7 +116,7 @@ s = s[:i] + inj + "\n" + s[i:]
 open(p, "w", encoding="utf-8").write(s)
 PY
   local out
-  out=$(bash scripts/check-fake-signal.sh 2>&1)
+  out=$(bash plugins/scripts/check-fake-signal.sh 2>&1)
   cp "$T.bak" "$T"; rm -f "$T.bak"
   echo "$out" | grep -q 'score_probe' || fail "R3: 门未报告注入的 score_probe"
   echo "$out" | grep -q 'R3' || fail "R3: 报告里没有 R3 规则标记"
@@ -153,7 +153,7 @@ if m2:
 open(p, "w", encoding="utf-8").write(s)
 PY
   local out
-  out=$(bash scripts/check-fake-signal.sh 2>&1)
+  out=$(bash plugins/scripts/check-fake-signal.sh 2>&1)
   cp "$T.bak" "$T"; rm -f "$T.bak"
   echo "$out" | grep -q 'probe_cadence_ok' || fail "R4: 门未报告注入的 probe_cadence_ok"
   echo "$out" | grep -q 'R4' || fail "R4: 报告里没有 R4 规则标记"

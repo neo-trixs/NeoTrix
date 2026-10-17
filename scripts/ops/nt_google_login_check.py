@@ -2,7 +2,7 @@
 """Google 登录态只读验证：副本 profile 穿 login 墙否？
 只读探针：profile 先拷 temp 副本再起 headless Chrome（不碰用户活体 Chrome，
 不写原副本，不输密码）。判读：见账号名/SignOut=登录态在；ServiceLogin/登录=墙。
-用法: python3 scripts/ops/nt_google_login_check.py (<=120s)
+用法: python3 plugins/scripts/ops/nt_google_login_check.py (<=120s)
 """
 import json
 import shutil

@@ -48,10 +48,10 @@
 #     persistence/IO predicate is a closed list, not a heuristic over any `()`.
 #
 # Usage:
-#   bash scripts/check-silent-failure.sh                 # report new sites
-#   bash scripts/check-silent-failure.sh --strict        # exit 1 on new sites
-#   bash scripts/check-silent-failure.sh --list          # every hit + reason
-#   bash scripts/check-silent-failure.sh --update-baseline
+#   bash plugins/scripts/check-silent-failure.sh                 # report new sites
+#   bash plugins/scripts/check-silent-failure.sh --strict        # exit 1 on new sites
+#   bash plugins/scripts/check-silent-failure.sh --list          # every hit + reason
+#   bash plugins/scripts/check-silent-failure.sh --update-baseline
 #
 # Exit: 0 pass / 1 new sites (--strict) / 2 bad usage.
 #
@@ -61,7 +61,7 @@
 
 set -uo pipefail
 
-BASELINE="scripts/silent-failure-baseline.txt"
+BASELINE="plugins/scripts/silent-failure-baseline.txt"
 MODE=report
 case "${1:-}" in
   "")                 MODE=report ;;
@@ -80,7 +80,7 @@ import os, re, sys
 
 baseline_path, mode = sys.argv[1], sys.argv[2]
 
-sys.path.insert(0, "scripts/ops")
+sys.path.insert(0, "plugins/scripts/ops")
 try:
     from nt_topology import _strip_noncode
 except Exception:
@@ -402,7 +402,7 @@ if mode == "update":
         fh.write("#              manual verification note). '-' means UNVERIFIED.\n")
         fh.write("#   Rationale: a baseline row is a CLAIM. Without criterion+oracle it is\n")
         fh.write("#   indistinguishable from an unexamined leftover.\n")
-        fh.write("# Regenerate: bash scripts/check-silent-failure.sh --update-baseline\n")
+        fh.write("# Regenerate: bash plugins/scripts/check-silent-failure.sh --update-baseline\n")
         fh.write("#\n# A baseline entry means: KNOWN, and deliberately best-effort. The audit\n")
         fh.write("# that produced it (docs: TODO.md §2026-09-30 全量审计) lists why per site.\n")
         for k in sorted(hits, key=lambda k: (hits[k], k)):

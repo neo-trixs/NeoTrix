@@ -29,15 +29,15 @@
 # `cargo clean && cargo build` 跑两遍（`AGENTS.md` §1），**不与本门同批做**。
 #
 # 用法：
-#   bash scripts/check-net-guard.sh             # 棘轮检查
-#   bash scripts/check-net-guard.sh --audit     # 只打印不判红
-#   bash scripts/check-net-guard.sh --rebaseline # 重建基线（须人工核对）
-#   bash scripts/check-net-guard.sh --self-test  # ⭐ 负向测试（必须真翻红）
+#   bash plugins/scripts/check-net-guard.sh             # 棘轮检查
+#   bash plugins/scripts/check-net-guard.sh --audit     # 只打印不判红
+#   bash plugins/scripts/check-net-guard.sh --rebaseline # 重建基线（须人工核对）
+#   bash plugins/scripts/check-net-guard.sh --self-test  # ⭐ 负向测试（必须真翻红）
 
 set -uo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO" || exit 2
-BASELINE="scripts/net-guard-baseline.txt"
+BASELINE="plugins/scripts/net-guard-baseline.txt"
 
 # 发起点 + 裸变量实参。用 grep -E 一步筛出候选（⛔ 不用 rg -E：本机静默返回 0，见 AGENTS.md §4.2）
 #

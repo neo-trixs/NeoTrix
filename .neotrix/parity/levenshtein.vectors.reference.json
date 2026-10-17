@@ -1,7 +1,7 @@
 {
   "schema": "nt-parity/reference/1",
   "capability": "levenshtein",
-  "generated_by": "scripts/ops/nt_parity_ref.py",
+  "generated_by": "plugins/scripts/ops/nt_parity_ref.py",
   "reference_impl": {
     "crate": "strsim@0.11.1",
     "source": "local cargo registry (vendored dependency, offline)",

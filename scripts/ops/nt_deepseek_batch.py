@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """DeepSeek 网页自调用批量蒸馏：DOM 发送 + SSE 响应直读（不爬 DOM）。
-用法：python3 scripts/ops/nt_deepseek_batch.py
+用法：python3 plugins/scripts/ops/nt_deepseek_batch.py
 输入：datasets/douyin_woniu/transcripts.jsonl
 输出：datasets/douyin_woniu/deepseek_distill.jsonl
 """

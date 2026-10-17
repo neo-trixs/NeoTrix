@@ -26,7 +26,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 2
 
-BASELINE="scripts/fake-signal-baseline.txt"
+BASELINE="plugins/scripts/fake-signal-baseline.txt"
 STRICT=0
 UPDATE=0          # ⚠️ 必须显式初始化：`set -u` 下未定义变量会直接退出
 for a in "$@"; do
@@ -43,7 +43,7 @@ from pathlib import Path
 
 STRICT = sys.argv[1] == "1"
 UPDATE = len(sys.argv) > 2 and sys.argv[2] == "1"
-BASELINE = Path("scripts/fake-signal-baseline.txt")
+BASELINE = Path("plugins/scripts/fake-signal-baseline.txt")
 
 # ── 扫描范围：仅 neotrix-core/src 与 crates（⛔ 排除 .worktrees/ target/）──
 ROOTS = [Path("neotrix-core/src"), Path("crates")]

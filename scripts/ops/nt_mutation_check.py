@@ -30,14 +30,14 @@
 
 ## 用法
     # 列出候选变异点（函数体首行可改处）
-    python3 scripts/ops/nt_mutation_check.py --list FILE.rs
+    python3 plugins/scripts/ops/nt_mutation_check.py --list FILE.rs
 
     # 对指定变异点跑：要求「测试变红」
-    python3 scripts/ops/nt_mutation_check.py FILE.rs --fn hex_to_string \\
+    python3 plugins/scripts/ops/nt_mutation_check.py FILE.rs --fn hex_to_string \\
         --mutate 'return|return Some("ZZZZ".to_owned());' --cargo "test -p nt --lib"
 
     # 只做体检：报告该文件有多少测试、是否含端到端入口调用
-    python3 scripts/ops/nt_mutation_check.py --audit FILE.rs
+    python3 plugins/scripts/ops/nt_mutation_check.py --audit FILE.rs
 
 退出码：0=变异成功杀死测试（判别力已证）；1=测试未变红（判别力不足）；
 2=变异未落地（**不是**测试无效，是工具/变异写错了 —— 见翻车①）。

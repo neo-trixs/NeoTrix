@@ -8,8 +8,8 @@ LLM 版复盘 (语义判断"根本不该合") 需模型运行时，无，不装�
 输出为 LESSONS 候选 (人决是否入库)，非自动入库。
 
 用法:
-  python3 scripts/ops/nt_lessons_review.py [--since DAYS] [--json]
-  python3 scripts/ops/nt_lessons_review.py --selftest  # 合成自验证
+  python3 plugins/scripts/ops/nt_lessons_review.py [--since DAYS] [--json]
+  python3 plugins/scripts/ops/nt_lessons_review.py --selftest  # 合成自验证
 """
 import argparse
 import re

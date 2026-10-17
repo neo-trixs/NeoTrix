@@ -23,9 +23,9 @@ JSON-LD ItemList 结构化数据块解析仓库列表, 写入 KB `trendshift` na
   熔炼证据/算子执行记录", trending 排名两者都不是。
 
 用法:
-  python3 scripts/ops/nt_trendshift_feed.py            # 全量四榜
-  python3 scripts/ops/nt_trendshift_feed.py daily      # 单榜
-  python3 scripts/ops/nt_trendshift_feed.py --dry-run  # 只打印不写 KB
+  python3 plugins/scripts/ops/nt_trendshift_feed.py            # 全量四榜
+  python3 plugins/scripts/ops/nt_trendshift_feed.py daily      # 单榜
+  python3 plugins/scripts/ops/nt_trendshift_feed.py --dry-run  # 只打印不写 KB
 
 依赖: 无 (纯标准库)。
 """

@@ -18,10 +18,10 @@
   7. recall() 语义可命中：复刻 `CocoonStore::recall` 的 domain + 子串过滤
 
 用法:
-  python3 scripts/ops/nt_medical_verify_cocoons.py \
+  python3 plugins/scripts/ops/nt_medical_verify_cocoons.py \
       --cocoons ~/.neotrix/crystal_core/cocoons.json \
       --before  <吸收前的备份>            # 可选，做第 2 项
-  python3 scripts/ops/nt_medical_verify_cocoons.py --selftest
+  python3 plugins/scripts/ops/nt_medical_verify_cocoons.py --selftest
 """
 import argparse
 import json

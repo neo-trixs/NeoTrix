@@ -13,8 +13,8 @@
   - dl_loop.sh/migrate.status ×2
 
 用法（项目根执行）:
-  python3 scripts/ops/nt_brain_catalog_build.py
-  python3 scripts/ops/nt_brain_catalog_build.py --selftest
+  python3 plugins/scripts/ops/nt_brain_catalog_build.py
+  python3 plugins/scripts/ops/nt_brain_catalog_build.py --selftest
 """
 import argparse
 import json

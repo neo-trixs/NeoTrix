@@ -33,7 +33,7 @@
 
 * 默认 `exit 0` + 列清单（advisory）；
 * `--strict` 才非零；
-* 判据是**新增**：与基线 `scripts/orphan-dir-baseline.txt` 求差集，
+* 判据是**新增**：与基线 `plugins/scripts/orphan-dir-baseline.txt` 求差集，
   只对**新增**报错。既有债记账不阻断 —— 与 `check-layout.sh` 同策略。
 
 ## 判据怎么算（避免误报）
@@ -53,14 +53,14 @@
 ## 用法
 
 ```sh
-python3 scripts/ops/nt_orphan_dir.py            # advisory，列清单
-python3 scripts/ops/nt_orphan_dir.py --strict   # 有新增孤儿则非零
-python3 scripts/ops/nt_orphan_dir.py --write-baseline  # 重建基线
+python3 plugins/scripts/ops/nt_orphan_dir.py            # advisory，列清单
+python3 plugins/scripts/ops/nt_orphan_dir.py --strict   # 有新增孤儿则非零
+python3 plugins/scripts/ops/nt_orphan_dir.py --write-baseline  # 重建基线
 ```
 
 ## 失败长什么样
 
-新增孤儿目录时 `scripts/check-orphan-dirs.sh --strict` 报红，
+新增孤儿目录时 `plugins/scripts/check-orphan-dirs.sh --strict` 报红，
 提示「该目录从未被编译，其测试也不会跑」——
 ⇒ 修法二选一：① 挂载它（并修随之暴露的编译错误）
 ② 明确归档并在基线登记，**不要让它继续静默躺着**。
@@ -172,7 +172,7 @@ def main() -> int:
     if args.write_baseline:
         lines = [
             "# orphan-dir baseline — 已裁决为「有意不挂载」的目录",
-            "# 由 `python3 scripts/ops/nt_orphan_dir.py --write-baseline` 生成。",
+            "# 由 `python3 plugins/scripts/ops/nt_orphan_dir.py --write-baseline` 生成。",
             "# 每行一个相对路径（相对仓库根）。改这个文件 = 显式声明「它可以继续不编译」。",
             "",
         ] + [p for p, _ in orphans]
@@ -211,7 +211,7 @@ def main() -> int:
     if new and args.strict:
         print("\n修法二选一：")
         print("  ① 挂载它（在父 mod.rs 加 `pub mod X;`），并修随之暴露的编译错误")
-        print("  ② 明确归档并写入 scripts/orphan-dir-baseline.txt")
+        print("  ② 明确归档并写入 plugins/scripts/orphan-dir-baseline.txt")
         print("  ⛔ 不要让它继续静默躺着 —— 绿测试给未编译的代码背书，比红测试更危险。")
         return 1
     return 0

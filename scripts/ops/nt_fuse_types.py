@@ -23,8 +23,8 @@
 把单组风险限制在一个提交内。
 
 ## 用法
-    python3 scripts/ops/nt_fuse_types.py --dry-run    # 只报告
-    python3 scripts/ops/nt_fuse_types.py --limit 20   # 实际执行前 20 组
+    python3 plugins/scripts/ops/nt_fuse_types.py --dry-run    # 只报告
+    python3 plugins/scripts/ops/nt_fuse_types.py --limit 20   # 实际执行前 20 组
 """
 import argparse
 import json
@@ -234,7 +234,7 @@ def _dup_type_names():
     if not hasattr(_dup_type_names, "cache"):
         try:
             r = subprocess.run(
-                ["python3", os.path.join(REPO, "scripts/ops/nt_dup_types.py"), "--json"],
+                ["python3", os.path.join(REPO, "plugins/scripts/ops/nt_dup_types.py"), "--json"],
                 cwd=REPO, capture_output=True, text=True, timeout=300,
             )
             d = json.loads(r.stdout)
@@ -280,7 +280,7 @@ def mem_gate_open():
     （分不清是我的改动错还是树本身红）。门只在被遵守时才有效，
     而人会忘，故工具自己查。"""
     r = subprocess.run(
-        ["sh", "scripts/ops/nt_mem_gate.sh"],
+        ["sh", "plugins/scripts/ops/nt_mem_gate.sh"],
         cwd=REPO, capture_output=True, text=True, timeout=60,
     )
     out = (r.stdout or "") + (r.stderr or "")
@@ -312,7 +312,7 @@ def main():
     args = ap.parse_args()
 
     d = json.loads(subprocess.run(
-        ["python3", os.path.join(REPO, "scripts/ops/nt_dup_types.py"), "--json"],
+        ["python3", os.path.join(REPO, "plugins/scripts/ops/nt_dup_types.py"), "--json"],
         capture_output=True, text=True, cwd=REPO).stdout)
 
     if not args.dry_run:

@@ -17,10 +17,10 @@
   8. 置信度/标记纪律：--conf-cap 与 --require-tag（合成集须打标记）
 
 用法：
-  python3 scripts/ops/nt_cocoons_verify_absorb.py --prefix rl-
-  python3 scripts/ops/nt_cocoons_verify_absorb.py --prefix medical- \\
+  python3 plugins/scripts/ops/nt_cocoons_verify_absorb.py --prefix rl-
+  python3 plugins/scripts/ops/nt_cocoons_verify_absorb.py --prefix medical- \\
       --before ~/.neotrix/crystal_core/cocoons.json.bak.medical --conf-cap 0.75
-  python3 scripts/ops/nt_cocoons_verify_absorb.py --selftest
+  python3 plugins/scripts/ops/nt_cocoons_verify_absorb.py --selftest
 """
 import argparse
 import json

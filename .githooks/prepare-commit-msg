@@ -3,7 +3,7 @@
 #
 # ## 为什么必须挂在 prepare-commit-msg，而不是 pre-commit
 #
-# `scripts/check-commit-deletions.sh` 需要读**本次**的 commit message。
+# `plugins/scripts/check-commit-deletions.sh` 需要读**本次**的 commit message。
 # pre-commit 拿不到它 —— 不是「git 不传参」那么简单（那只是表面症状）：
 #
 # 实测（一次性仓库，2026-10-04，4 种提交方式全测）：
@@ -40,7 +40,7 @@
 # · `git commit --amend` 时 $1 是**待编辑后**的消息文件；
 #   prepare-commit-msg 拿到的是 amend 的新消息，符合预期。
 # · 若将来 git 在某路径下不跑本 hook，删除声明会失去拦截
-#   ⇒ 该风险已在 scripts/check-commit-deletions.sh 头注登记。
+#   ⇒ 该风险已在 plugins/scripts/check-commit-deletions.sh 头注登记。
 set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0

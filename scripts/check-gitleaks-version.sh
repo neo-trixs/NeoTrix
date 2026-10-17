@@ -25,7 +25,7 @@
 #   3. 本机 gitleaks 实测版本（若装了）—— 不一致时**只警告不阻断**，
 #      因为本地版本与 CI 不同是常态（本地用于生成基线，CI 用于判定）
 #
-# 用法：bash scripts/check-gitleaks-version.sh [--strict]
+# 用法：bash plugins/scripts/check-gitleaks-version.sh [--strict]
 #   默认 advisory；--strict 在 workflow 声明与基线头注不一致时 exit 1。
 
 set -uo pipefail

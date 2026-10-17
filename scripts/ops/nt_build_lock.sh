@@ -14,7 +14,7 @@
 # 本仓已有两个相关设施，但**都不闭合**：
 # · `nt_mem_gate.sh` —— 只报告内存是否充足，不串行。
 #   「内存充足」不等于「没人在编译」：16G 机上两个 `--all-targets` 并跑照样爆。
-# · `scripts/wait-for-cargo.sh` —— 会 `pgrep` 等 cargo 空闲（已存在，本轮**先查到它**
+# · `plugins/scripts/wait-for-cargo.sh` —— 会 `pgrep` 等 cargo 空闲（已存在，本轮**先查到它**
 #   才动手，避免重复造轮子）。但它是**「检查后再执行」**，
 #   存在**竞态窗口**：两个窗口可同时通过检查、随后同时开跑。
 # ⇒ 本脚本用**原子 `mkdir`** 把「检查 + 占位」合并成一步，闭合那个窗口。
@@ -30,9 +30,9 @@
 # * **trap 清理**：正常退出/中断都释放（`EXIT INT TERM HUP`）。
 #
 # ## 用法
-#   bash scripts/ops/nt_build_lock.sh -- <重命令...>      # 包裹执行
-#   bash scripts/ops/nt_build_lock.sh --strict -- cargo test -p neotrix --lib
-#   bash scripts/ops/nt_build_lock.sh --status            # 只看锁状态
+#   bash plugins/scripts/ops/nt_build_lock.sh -- <重命令...>      # 包裹执行
+#   bash plugins/scripts/ops/nt_build_lock.sh --strict -- cargo test -p neotrix --lib
+#   bash plugins/scripts/ops/nt_build_lock.sh --status            # 只看锁状态
 #
 # 例：把 Makefile 的重型目标改成经由本脚本串行。
 

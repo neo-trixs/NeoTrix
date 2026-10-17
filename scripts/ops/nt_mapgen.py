@@ -14,7 +14,7 @@ modpath: Rust crate:: 路径推导 (Cargo.toml package 名 + 相对路径)。
 items: pub struct/enum/trait/fn/mod/type (+ TS: export function/class/const/
        interface/type/enum)。只读不写，零依赖。
 
-用法: python3 scripts/ops/nt_mapgen.py [--root .] [--out .project-map/codemap.json]
+用法: python3 plugins/scripts/ops/nt_mapgen.py [--root .] [--out .project-map/codemap.json]
 """
 import json
 import os

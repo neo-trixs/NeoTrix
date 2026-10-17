@@ -14,8 +14,8 @@
 产出：axioms.json 追加 + foundation_chains.jsonl（digest --rich 用）。
 
 用法:
-  python3 scripts/ops/nt_foundation_laws.py
-  python3 scripts/ops/nt_foundation_laws.py --selftest
+  python3 plugins/scripts/ops/nt_foundation_laws.py
+  python3 plugins/scripts/ops/nt_foundation_laws.py --selftest
 """
 import argparse
 import json

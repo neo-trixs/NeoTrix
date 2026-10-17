@@ -14,8 +14,8 @@
 把 `--scan` 接 daemon tick 即成"解决即升维"闭环。
 
 用法:
-  python3 scripts/ops/nt_ascend_engine.py --scan
-  python3 scripts/ops/nt_ascend_engine.py --selftest
+  python3 plugins/scripts/ops/nt_ascend_engine.py --scan
+  python3 plugins/scripts/ops/nt_ascend_engine.py --selftest
 """
 import argparse
 import glob

@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn test_self_heal_action() {
-        let action = RepairAction::self_heal("scripts/repair_cache.sh");
+        let action = RepairAction::self_heal("plugins/scripts/repair_cache.sh");
         assert_eq!(action.action_type(), "self_heal");
         let result = execute_repair(&action).unwrap();
         assert!(result.contains("repair_cache.sh"));

@@ -1,6 +1,6 @@
 #!/bin/bash
 # forbid(unsafe_code) 覆盖门 — 所有 workspace 成员根必须声明。
-# 用法: bash scripts/check-forbid-coverage.sh
+# 用法: bash plugins/scripts/check-forbid-coverage.sh
 # Exit 0 = 全覆盖, Exit 1 = 有缺失 (打印缺失文件)。
 # sysctl 例外: FFI 隔离 crate, 允许 allow(unsafe_code) + reason。
 set -uo pipefail

@@ -11,11 +11,11 @@
   - 已存在且为合法 rows JSON 则跳过；`--force` 强制重拉
 
 用法（项目根执行，数据不出项目）:
-  python3 scripts/ops/nt_hf_rows_download.py
-  python3 scripts/ops/nt_hf_rows_download.py --rows 1000 --force
-  python3 scripts/ops/nt_hf_rows_download.py --only wikimedia/wikipedia,nyu-mll/glue
-  python3 scripts/ops/nt_hf_rows_download.py --ids venvoo/china-a-share-l2-level2-limit-order-book-tick-data,ikala/tmmluplus
-  python3 scripts/ops/nt_hf_rows_download.py --selftest
+  python3 plugins/scripts/ops/nt_hf_rows_download.py
+  python3 plugins/scripts/ops/nt_hf_rows_download.py --rows 1000 --force
+  python3 plugins/scripts/ops/nt_hf_rows_download.py --only wikimedia/wikipedia,nyu-mll/glue
+  python3 plugins/scripts/ops/nt_hf_rows_download.py --ids venvoo/china-a-share-l2-level2-limit-order-book-tick-data,ikala/tmmluplus
+  python3 plugins/scripts/ops/nt_hf_rows_download.py --selftest
 """
 import argparse
 import json

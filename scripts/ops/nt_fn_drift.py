@@ -29,9 +29,9 @@
     输出是给人/agent 分诊的**分诊单**。
 
 用法：
-  python3 scripts/ops/nt_fn_drift.py --db .project-map/edges-all.jsonl [--limit N]
-  python3 scripts/ops/nt_fn_drift.py --db ... --only-different
-  python3 scripts/ops/nt_fn_drift.py selftest
+  python3 plugins/scripts/ops/nt_fn_drift.py --db .project-map/edges-all.jsonl [--limit N]
+  python3 plugins/scripts/ops/nt_fn_drift.py --db ... --only-different
+  python3 plugins/scripts/ops/nt_fn_drift.py selftest
 """
 import argparse
 import json

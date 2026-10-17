@@ -29,7 +29,7 @@
 #   只有 read / echo / grep / awk / sort / comm / find -r。没有写文件、没有 git 写操作。
 #   bash-3.2-safe（无关联数组、无 ${var,,}）。
 #
-# 用法：bash scripts/check-arch-rules.sh [--strict]
+# 用法：bash plugins/scripts/check-arch-rules.sh [--strict]
 # 退出： 0 = 一致；1 = FAIL（有规则未登记 / 基线项已消失 / 规则三字段缺失）
 
 set -uo pipefail
@@ -129,7 +129,7 @@ fi
 # ── 判据⑥ R2 执行器：层名只有一个定义处 ──────────────────────────
 #
 # ⭐ 裁定 ②B 归一时，层名的**权威定义处**是权威门自己的层序表
-# （scripts/check-layer-deps.sh:84-88 的 5 行 check_layer）。
+# （plugins/scripts/check-layer-deps.sh:84-88 的 5 行 check_layer）。
 # ⛔ 我方此前把同一份层名复制到 Rust 的 `ArchLayer::REAL_DIRS`
 #    ⇒ **两处字符串定义 = 归一前的"四套词汇"的成因**。
 #
@@ -138,7 +138,7 @@ fi
 #   ② 别处不得再有第三份层名清单（`nt_review_runner.rs` 曾有一份，已删）
 #
 # ⛔ 双判据防空转：若两个 pattern 都命中不到 ⇒ 判红（断言失效）
-LAYER_SRC="scripts/check-layer-deps.sh"
+LAYER_SRC="plugins/scripts/check-layer-deps.sh"
 # ⛔ 真源是 nt_review_types.rs（ArchLayer::REAL_DIRS 所在处），
 #    **不是** $SRC（那是 nt_arch_rules.rs，规则注册表所在处）。
 #    两者是不同的文件 —— 初版指错导致 R2 判据永久判红。

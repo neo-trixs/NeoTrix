@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check_adr_landing（ADR 落地门，ADR-0006）
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # 注入两态，覆盖本门三条判据里最容易「空转」的一条（Q1 非空）与「恒红」（Q2）：
 #   注入 #1  landed 无 commits ⇒ 必须红，且**指名** 9999-probe.md
@@ -15,9 +15,9 @@
 # ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的 ADR 变红）。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/check_adr_landing.py"
+GATE="plugins/scripts/ops/check_adr_landing.py"
 INJ="docs/adr/9999-probe.md"
 
 [ -e "$INJ" ] && PROBE_FAIL "注入目标已存在（脏树？）: $INJ"

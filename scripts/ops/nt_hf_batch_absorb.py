@@ -39,9 +39,9 @@
   避免前 N 条全落在同一个 source 家族里。
 
 用法:
-  python3 scripts/ops/nt_hf_batch_absorb.py --selftest
-  python3 scripts/ops/nt_hf_batch_absorb.py --dry-run
-  python3 scripts/ops/nt_hf_batch_absorb.py --commit
+  python3 plugins/scripts/ops/nt_hf_batch_absorb.py --selftest
+  python3 plugins/scripts/ops/nt_hf_batch_absorb.py --dry-run
+  python3 plugins/scripts/ops/nt_hf_batch_absorb.py --commit
 """
 import argparse
 import collections

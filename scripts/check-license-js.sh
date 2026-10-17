@@ -44,12 +44,12 @@
 #    商用例外只能由人签署。
 #
 # 用法：
-#   bash scripts/check-license-js.sh            # 检查
-#   bash scripts/check-license-js.sh --strict   # 同上（`gate-registry` 枚举需要该标志）
-#   bash scripts/check-license-js.sh --update   # ⛔ 显式重生成基线（人工审过才用）
+#   bash plugins/scripts/check-license-js.sh            # 检查
+#   bash plugins/scripts/check-license-js.sh --strict   # 同上（`gate-registry` 枚举需要该标志）
+#   bash plugins/scripts/check-license-js.sh --update   # ⛔ 显式重生成基线（人工审过才用）
 #
 # 退出码：0 = PASS，1 = FAIL，2 = 用法错。
-set -uo pipefail   # ⛔ 不用 -e：断言要自己控制流（`scripts/probes/_lib.sh` 的教训）
+set -uo pipefail   # ⛔ 不用 -e：断言要自己控制流（`plugins/scripts/probes/_lib.sh` 的教训）
 
 cd "$(dirname "$0")/.." || exit 2
 
@@ -108,7 +108,7 @@ ACTUAL=$(enumerate)
 if [ "$UPDATE" -eq 1 ]; then
   mkdir -p config
   {
-    echo '# npm 依赖许可基线（scripts/check-license-js.sh 的棘轮）'
+    echo '# npm 依赖许可基线（plugins/scripts/check-license-js.sh 的棘轮）'
     echo '# 格式：name<TAB>version<TAB>license（SPDX，来自 node_modules/<pkg>/package.json）'
     echo '# ⛔ 新增包**不会**被自动放行：基线外 ⇒ 门红 ⇒ 须人工审后加进本文件。'
     echo '# ⛔ deny 名单即使写进基线也 FAIL —— 基线不是绕过通道。'
@@ -121,7 +121,7 @@ fi
 if [ ! -f "$BASE" ]; then
   echo "⛔ 基线不存在：$BASE"
   echo "   ⛔ 绝不能在无基线时 exit 0 —— 那等于「没有许可约束」。"
-  echo "   生成：bash scripts/check-license-js.sh --update（须人工审过每个包）"
+  echo "   生成：bash plugins/scripts/check-license-js.sh --update（须人工审过每个包）"
   exit 1
 fi
 
@@ -176,7 +176,7 @@ if [ "${#b_new[@]}" -gt 0 ]; then
   echo "⛔ D 基线外的新包 ${#b_new[@]} 个："
   for x in "${b_new[@]}"; do echo "     ⛔ $x"; done
   echo "     处置：⛔ 商用例外只能由人签署（见 .neotrix/LICENSE-EXCEPTIONS.md）"
-  echo "          确认无误后：bash scripts/check-license-js.sh --update"
+  echo "          确认无误后：bash plugins/scripts/check-license-js.sh --update"
   FAIL=1
 fi
 [ "$GHOST" -gt 0 ] && echo "ℹ️  F 基线里 ${GHOST} 个包当前未安装（基线可能腐化，不判失败）"

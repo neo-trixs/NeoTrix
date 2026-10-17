@@ -30,9 +30,9 @@ Rust 活库测试为准（本脚本与其数字对不上就说明有一边移植
   GOLD_FLOOR = 0.7               （n_jev_calibration.rs:22）
 
 用法:
-  python3 scripts/ops/nt_verify_sim.py
-  python3 scripts/ops/nt_verify_sim.py --selftest
-  python3 scripts/ops/nt_verify_sim.py --json
+  python3 plugins/scripts/ops/nt_verify_sim.py
+  python3 plugins/scripts/ops/nt_verify_sim.py --selftest
+  python3 plugins/scripts/ops/nt_verify_sim.py --json
 """
 import argparse
 import collections

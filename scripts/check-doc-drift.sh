@@ -20,7 +20,7 @@
 # **恒红的门比没有门更坏 —— 它训练人忽略红色。**
 #
 # ⇒ 改成与 `check-truth-surface.sh` / `check-layer-deps.sh` 一致的账本棘轮：
-#   - 存量进 `scripts/doc-drift-baseline.txt`（**文件列表，不是数字**）
+#   - 存量进 `plugins/scripts/doc-drift-baseline.txt`（**文件列表，不是数字**）
 #   - `--strict` 只拦**新增**
 #   - 修好一个就 `--update-baseline` 棘轮下降
 #
@@ -28,9 +28,9 @@
 #    参照 N-1（2026-09-29 拆掉的 5 个恒红幻影门）。
 #
 # 用法：
-#   bash scripts/check-doc-drift.sh                  # advisory, exit 0, 打印计数
-#   bash scripts/check-doc-drift.sh --strict         # 仅当有**新增**未文档化文件时 exit 1
-#   bash scripts/check-doc-drift.sh --update-baseline# 把当前存量写入账本（棘轮）
+#   bash plugins/scripts/check-doc-drift.sh                  # advisory, exit 0, 打印计数
+#   bash plugins/scripts/check-doc-drift.sh --strict         # 仅当有**新增**未文档化文件时 exit 1
+#   bash plugins/scripts/check-doc-drift.sh --update-baseline# 把当前存量写入账本（棘轮）
 #
 # ## 第二类：根文档死链（2026-09-29 新增）
 #
@@ -38,7 +38,7 @@
 # 完全在门外**。而根文档互引极密（AGENTS.md 一个文件就是 94 处引用的中枢），
 # 一份被删/被改名的文档会让下一个 agent 拿着死链去查。
 #
-# 扫法：抽根文档正文里的仓库内路径（`docs/…` `scripts/…` `.neotrix/…` 等），
+# 扫法：抽根文档正文里的仓库内路径（`docs/…` `plugins/scripts/…` `.neotrix/…` 等），
 # 逐个 `-e` 验证存在。⛔ 不扫 http(s) 链接（本门无网络）。
 #
 # ⚠️ **两种提及必须区分**（2026-09-29 实测踩到）：
@@ -55,7 +55,7 @@
 set -uo pipefail
 
 SRC="neotrix-core/src"
-BASELINE="scripts/doc-drift-baseline.txt"
+BASELINE="plugins/scripts/doc-drift-baseline.txt"
 # ⭐⭐⭐ **第二个账本**（2026-10-06 修门）：`BASELINE` 存的是**死链**条目
 #   （形如 `|docs/xxx.md:12`），而上面的 `$CUR` 装的是**缺 module doc 的文件路径**
 #   （形如 `neotrix-core/src/....rs`）。
@@ -64,7 +64,7 @@ BASELINE="scripts/doc-drift-baseline.txt"
 #   且 `--update-baseline`（下段 `cat "$BASELINE.tmp" "$CUR"`）
 #   会把文件路径**混进**死链账本 ⇒ **污染源**。
 # ⇒ 故拆成两个账本：死链仍用 `BASELINE`，module doc 用 `MODDOC_BASE`。
-MODDOC_BASE="${MODDOC_BASE:-scripts/doc-drift-module-docs-baseline.txt}"
+MODDOC_BASE="${MODDOC_BASE:-plugins/scripts/doc-drift-module-docs-baseline.txt}"
 # ⚠️ 扫描面此前**只有 6 份根文档** ⇒ `docs/architecture/` 下 170+ 份架构文档的
 #    死链**结构性不可见**（审计实测）。现默认纳入 `docs/architecture/**/*.md`。
 #    仍可用 ROOTDOCS=... 覆盖。
@@ -265,7 +265,7 @@ if [ -s "$LINKTMP" ]; then
       SKIPPED=$((SKIPPED+1))
     fi
   done < "$LINKTMP"
-  BASEFILE="${BASEFILE:-scripts/doc-drift-baseline.txt}"
+  BASEFILE="${BASEFILE:-plugins/scripts/doc-drift-baseline.txt}"
   if [ -s "$DEADTMP" ]; then
     while IFS= read -r p; do
       # 棘轮：已在基线里的死链只报告（KNOWN），不计入阻断；基线外的新增才拦。

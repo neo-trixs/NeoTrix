@@ -36,17 +36,17 @@
   否则跨模块重导出后漏计。
 
 ## 用法
-    python3 scripts/check-ext-wiring.py            # 棘轮检查
-    python3 scripts/check-ext-wiring.py --audit    # 只打印
-    python3 scripts/check-ext-wiring.py --rebaseline
-    python3 scripts/check-ext-wiring.py --self-test  # ⭐ 负向测试
+    python3 plugins/scripts/check-ext-wiring.py            # 棘轮检查
+    python3 plugins/scripts/check-ext-wiring.py --audit    # 只打印
+    python3 plugins/scripts/check-ext-wiring.py --rebaseline
+    python3 plugins/scripts/check-ext-wiring.py --self-test  # ⭐ 负向测试
 """
 import os
 import re
 import sys
 
 ROOTS = ["neotrix-core/src", "crates", "apps", "neobot"]
-BASELINE = "scripts/ext-wiring-baseline.txt"
+BASELINE = "plugins/scripts/ext-wiring-baseline.txt"
 SKIP = ("/target", "/node_modules", "/.git")
 # 注册式扩展 API 的命名形态
 API = re.compile(r"pub fn ((?:on_|register_|add_hook|subscribe)\w*)\s*\(")
@@ -166,7 +166,7 @@ def main():
         print(
             "\n⛔ 这**不等于**死代码（可能是仅供外部 crate 使用的公开 API）。\n"
             "   但新增即须当场定性：\n"
-            "  · 有正当理由 ⇒ 加进 scripts/ext-wiring-baseline.txt 并注明理由\n"
+            "  · 有正当理由 ⇒ 加进 plugins/scripts/ext-wiring-baseline.txt 并注明理由\n"
             "  · 是漏接线 ⇒ 先接线（本门度量的是 L3「有生产注册」）\n"
             "  · 定性不了 ⇒ 留红，别加白名单",
             file=sys.stderr,

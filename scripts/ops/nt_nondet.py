@@ -35,13 +35,13 @@
 ⇒ 每个命中都要读那一行本身（R-SCAN-1b），确认并列是否**真的有害**。
 
 用法：
-    python3 scripts/ops/nt_nondet.py                     # 扫默认根
-    python3 scripts/ops/nt_nondet.py --root <dir> ...    # 指定根（可多次）
-    python3 scripts/ops/nt_nondet.py --kind by_key       # 只看 max_by_key/min_by_key
-    python3 scripts/ops/nt_nondet.py --kind sort         # 只看无序容器上的排序
-    python3 scripts/ops/nt_nondet.py --limit 40
-    python3 scripts/ops/nt_nondet.py --json
-    python3 scripts/ops/nt_nondet.py selftest
+    python3 plugins/scripts/ops/nt_nondet.py                     # 扫默认根
+    python3 plugins/scripts/ops/nt_nondet.py --root <dir> ...    # 指定根（可多次）
+    python3 plugins/scripts/ops/nt_nondet.py --kind by_key       # 只看 max_by_key/min_by_key
+    python3 plugins/scripts/ops/nt_nondet.py --kind sort         # 只看无序容器上的排序
+    python3 plugins/scripts/ops/nt_nondet.py --limit 40
+    python3 plugins/scripts/ops/nt_nondet.py --json
+    python3 plugins/scripts/ops/nt_nondet.py selftest
 """
 from __future__ import annotations
 

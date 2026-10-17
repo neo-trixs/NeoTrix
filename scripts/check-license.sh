@@ -24,7 +24,7 @@
 #   全脚本只有 read / echo / rg / awk / find -type f。无 rm/cp/mv/tee/重定向写文件。
 # bash-3.2-safe（无关联数组、无 ${var,,}）。"bash -n" 通过后方可提交。
 #
-# 用法： bash scripts/check-license.sh
+# 用法： bash plugins/scripts/check-license.sh
 # 退出： 0 = 记录一致；1 = FAIL（有树缺来源记录 / 低报条款 / 命中 deny）
 
 set -u

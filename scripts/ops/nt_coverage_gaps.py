@@ -24,9 +24,9 @@ helper 测得再细，入口崩了也不会红。
   不告诉你「哪里没问题」。
 
 ## 用法
-    python3 scripts/ops/nt_coverage_gaps.py crates/neotrix-neobot/src
-    python3 scripts/ops/nt_coverage_gaps.py <dir> --min-pub 2
-    python3 scripts/ops/nt_coverage_gaps.py <dir> --json
+    python3 plugins/scripts/ops/nt_coverage_gaps.py crates/neotrix-neobot/src
+    python3 plugins/scripts/ops/nt_coverage_gaps.py <dir> --min-pub 2
+    python3 plugins/scripts/ops/nt_coverage_gaps.py <dir> --json
 退出码：0=无零覆盖入口；1=有（供 CI 提示，非硬门）。
 """
 

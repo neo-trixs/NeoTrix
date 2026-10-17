@@ -29,7 +29,7 @@
 
 # 基线文件
 
-`scripts/unwired-spec-baseline.txt`：单行一个整数（当前总量）。
+`plugins/scripts/unwired-spec-baseline.txt`：单行一个整数（当前总量）。
 `--update-baseline` 重写为当前值（**只在有意收紧时用**，别拿它掩盖新增）。
 """
 

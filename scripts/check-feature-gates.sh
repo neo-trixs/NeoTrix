@@ -38,9 +38,9 @@
 # a later CI run.
 #
 # Usage:
-#   bash scripts/check-feature-gates.sh --list    # cheap: which features, no cargo
-#   bash scripts/check-feature-gates.sh           # cargo check each gated feature
-#   bash scripts/check-feature-gates.sh --quick   # lib + tests, skip examples/benches
+#   bash plugins/scripts/check-feature-gates.sh --list    # cheap: which features, no cargo
+#   bash plugins/scripts/check-feature-gates.sh           # cargo check each gated feature
+#   bash plugins/scripts/check-feature-gates.sh --quick   # lib + tests, skip examples/benches
 #
 # Scope (2026-10-08): neotrix-core **and** crates/neotrix-neobot. Each gated
 # feature is compiled in the crate that declares it.

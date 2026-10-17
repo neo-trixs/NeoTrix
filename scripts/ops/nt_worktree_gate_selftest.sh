@@ -3,7 +3,7 @@
 #
 # ============================ 它测什么 ============================
 # 在 /tmp 下用 mktemp -d 造**隔离的临时 git 仓库 + 真实 worktree**，
-# 然后**执行真正的** scripts/ops/nt_worktree_gate.sh check，
+# 然后**执行真正的** plugins/scripts/ops/nt_worktree_gate.sh check，
 # 断言它的**真实进程退出码**与**真实 stdout**。8 个用例：
 #
 #   1 rc=0   干净 worktree（无未提交改动、target 很小）
@@ -45,7 +45,7 @@
 #
 # ==================== 关于真实仓库的当前预期 rc ====================
 # 写这份自测时（2026-10-01），**真实** neotrix 仓库跑
-#   `sh scripts/ops/nt_worktree_gate.sh check`
+#   `sh plugins/scripts/ops/nt_worktree_gate.sh check`
 # 的预期退出码是 **4**（确有 2 个带未提交改动的 worktree）。
 # ⛔ 但那是**真实仓库的时点状态**，会随别人的窗口变动。
 #    **本自测完全不依赖它**：8 个用例全部在临时仓库里自造自销，

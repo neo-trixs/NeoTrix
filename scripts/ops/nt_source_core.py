@@ -16,8 +16,8 @@
   datasets/hf_distilled/source_chains.jsonl rich 行（digest --rich 用）
 
 用法:
-  python3 scripts/ops/nt_source_core.py
-  python3 scripts/ops/nt_source_core.py --selftest
+  python3 plugins/scripts/ops/nt_source_core.py
+  python3 plugins/scripts/ops/nt_source_core.py --selftest
 """
 import argparse
 import json

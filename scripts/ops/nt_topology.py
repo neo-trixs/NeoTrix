@@ -451,7 +451,7 @@ def main():
 
     A("# 代码拓扑图（全域多维）")
     A("")
-    A("> 生成器 `scripts/ops/nt_topology.py`，索引 `scripts/ops/nt_mapgen.py`（1 秒重建）。")
+    A("> 生成器 `plugins/scripts/ops/nt_topology.py`，索引 `plugins/scripts/ops/nt_mapgen.py`（1 秒重建）。")
     A("> **⛔ 本文件由代码生成，改它会被下次重建覆盖 —— 要改判据请改生成器。**")
     A("")
     A(f"- **rs 文件** {len(rs):,} · **代码行** {total_loc:,} · **符号** {total_sym:,}")
@@ -604,21 +604,21 @@ def main():
     A("")
     A("```sh")
     A("# 文件 → 符号 + 行号 (v2 schema 新能力)")
-    A("python3 scripts/ops/nt_locate.py --source-file nt_channel_dispatch.rs \\")
+    A("python3 plugins/scripts/ops/nt_locate.py --source-file nt_channel_dispatch.rs \\")
     A("        --component on_inbound")
     A("")
     A("# 索引新鲜度自检 (missing/extra 差集)")
-    A("python3 scripts/ops/nt_locate.py --audit")
+    A("python3 plugins/scripts/ops/nt_locate.py --audit")
     A("")
     A("# 索引损坏或过期时的降级: 绕开索引用 grep")
-    A("python3 scripts/ops/nt_locate.py --index=off --component <名字>")
+    A("python3 plugins/scripts/ops/nt_locate.py --index=off --component <名字>")
     A("```")
     A("")
     A("索引是**派生产物**（`.project-map/` 已 gitignore），1 秒重建：")
     A("")
     A("```sh")
-    A("python3 scripts/ops/nt_mapgen.py     # → .project-map/codemap.json")
-    A("python3 scripts/ops/nt_topology.py   # → 本文件")
+    A("python3 plugins/scripts/ops/nt_mapgen.py     # → .project-map/codemap.json")
+    A("python3 plugins/scripts/ops/nt_topology.py   # → 本文件")
     A("```")
     A("")
 
@@ -674,7 +674,7 @@ def main():
     A("**⛔ `AGENTS.md` / `RUST-STANDARDS.md` 明令生产代码禁这三者，"
       "但全仓无任何门或基线在度量** ⇒ 一次性历史债，存量裸奔，随时可能新增而无报警。")
     A("")
-    A("⇒ 建议建 `scripts/check-unwrap.sh` + 基线棘轮（只卡新增，不强求归零），"
+    A("⇒ 建议建 `plugins/scripts/check-unwrap.sh` + 基线棘轮（只卡新增，不强求归零），"
       "与 `check-layer-deps` 的 8 条 known 同构。")
     A("")
 

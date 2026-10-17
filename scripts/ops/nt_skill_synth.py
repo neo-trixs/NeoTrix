@@ -9,8 +9,8 @@
     triggers 非空 + exclusions 非空 + output_contract 非空）
 
 用法:
-  python3 scripts/ops/nt_skill_synth.py --src scripts/ops/nt_locate.py --out skills/gen/
-  python3 scripts/ops/nt_skill_synth.py --selftest
+  python3 plugins/scripts/ops/nt_skill_synth.py --src plugins/scripts/ops/nt_locate.py --out skills/gen/
+  python3 plugins/scripts/ops/nt_skill_synth.py --selftest
 """
 import argparse
 import ast
@@ -143,7 +143,7 @@ def main():
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
-        base, md, entry = synthesize("scripts/ops/nt_locate.py")
+        base, md, entry = synthesize("plugins/scripts/ops/nt_locate.py")
         assert base == "nt-locate", base
         assert "locate" in md, "tokens must include locate"
         assert entry["triggers"], "triggers empty"

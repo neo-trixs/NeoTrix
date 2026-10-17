@@ -22,8 +22,8 @@ set -o pipefail   # 刻意不加 -u：本门是只读 lint，`$t` 等在管道�
 
 # `--strict` 为**约定兼容**，当前是 no-op：本门只有阻断语义，没有 advisory 模式
 # ——「有断言被代码反驳」在语义上不可能是 advisory（要么记录对，要么记录错）。
-# 接受它是为了让 scripts/check-gate-satisfiable.sh 的门发现逻辑
-# （`grep -q -- "--strict" scripts/check-*.sh`）把本门纳入统计，
+# 接受它是为了让 plugins/scripts/check-gate-satisfiable.sh 的门发现逻辑
+# （`grep -q -- "--strict" plugins/scripts/check-*.sh`）把本门纳入统计，
 # 否则它就是元门看不见的门。
 case "${1:-}" in
   --strict|"") ;;

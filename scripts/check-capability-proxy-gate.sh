@@ -17,7 +17,7 @@
 #
 # ⛔ 本脚本只用 rg/test/[ 等只读命令，**无任何写操作**（R-SCAN-4：新门先审后跑）。
 #
-# Usage: bash scripts/check-capability-proxy-gate.sh
+# Usage: bash plugins/scripts/check-capability-proxy-gate.sh
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

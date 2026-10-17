@@ -7,7 +7,7 @@
 # `git add <显式文件> && git commit` 有一个致命性质：
 #   显式 add 只约束「我 add 什么」，**约束不了「暂存区里已经有什么」**。
 # 事故实录：我在 `343a346d` 只 add 了自己的 5 个文件，提交里却带上了
-# 另一窗口暂存区里的 `D scripts/ops/nt_evolution_exp.py` —— 339 行、
+# 另一窗口暂存区里的 `D plugins/scripts/ops/nt_evolution_exp.py` —— 339 行、
 # 那是那扇窗刚启动的进化实验 CLI、并被文档标注为「流程已启动」。
 # 从那扇窗看：删除随我的提交落账、working tree 不再提示 pending，
 # 等于**凭空消失且无迹可寻**。

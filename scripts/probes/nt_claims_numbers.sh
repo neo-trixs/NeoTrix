@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：nt_claims_numbers（N-5）
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # 注入两处，覆盖本门的**两种**失败模式（缺一即门不完整）：
 #   注入 #1  数字漂移：把 AGENTS.md 的「82 条索引」改成 9999，expected 仍是 82
@@ -13,10 +13,10 @@
 #    故必须靠 trap 逐字节还原 —— 还原后与起始校验和比对（见下）。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/nt_claims_numbers.py"
-REG="scripts/claims-numbers.tsv"
+GATE="plugins/scripts/ops/nt_claims_numbers.py"
+REG="plugins/scripts/claims-numbers.tsv"
 DOC="AGENTS.md"
 
 cp "$REG" "$REG.probe.bak"

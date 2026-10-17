@@ -30,9 +30,9 @@
 # mutation, no network.
 #
 # Usage:
-#   bash scripts/check-unwrap.sh                    # advisory: report, never fail
-#   bash scripts/check-unwrap.sh --strict          # exit 1 on new violations
-#   bash scripts/check-unwrap.sh --update-baseline # rewrite the baseline
+#   bash plugins/scripts/check-unwrap.sh                    # advisory: report, never fail
+#   bash plugins/scripts/check-unwrap.sh --strict          # exit 1 on new violations
+#   bash plugins/scripts/check-unwrap.sh --update-baseline # rewrite the baseline
 # Exit: 0 pass / 1 new violations (--strict) / 2 bad usage.
 
 set -uo pipefail
@@ -48,7 +48,7 @@ case "${1:-}" in
   *) echo "unknown arg: $1 (use --strict | --update-baseline)" >&2; exit 2 ;;
 esac
 
-BASELINE="scripts/unwrap-baseline.txt"
+BASELINE="plugins/scripts/unwrap-baseline.txt"
 
 # Emit "<path>:<line>\t<token>" for every production unwrap/expect/panic.
 # Shares the literal/comment stripper with nt_topology so both tools agree.
@@ -62,7 +62,7 @@ baseline_path, update = sys.argv[1], sys.argv[2] == "1"
 # failed open on the one input it exists to catch. Caught by feeding it a
 # synthetic violation instead of reasoning about it (R-SCAN-2).
 strict = sys.argv[3] == "1"
-sys.path.insert(0, "scripts/ops")
+sys.path.insert(0, "plugins/scripts/ops")
 try:
     from nt_topology import _strip_noncode
 except Exception:
@@ -287,7 +287,7 @@ if update:
     with open(baseline_path, "w", encoding="utf-8") as fh:
         fh.write("# Production unwrap/expect/panic baseline — generated 2026-09-29.\n")
         fh.write("# Ratchet: only NEW sites fail. Format = <path>:<line>\t<token>\n")
-        fh.write("# Regenerate: bash scripts/check-unwrap.sh --update-baseline\n")
+        fh.write("# Regenerate: bash plugins/scripts/check-unwrap.sh --update-baseline\n")
         fh.write("# A count would let 'delete one, add one' hide; this is a list.\n")
         for k in sorted(cur, key=lambda k: (cur[k], k)):
             fh.write("%s\t%s\n" % (k, cur[k]))
@@ -313,7 +313,7 @@ if stale_baseline:
     print("     These are v1 `path:line` rows whose line no longer holds a")
     print("     violation (code moved, or it was already fixed). They are")
     print("     NOT counted as honoured, and NOT counted as NEW \u2014 i.e. invisible.")
-    print("     Fix: `bash scripts/check-unwrap.sh --update-baseline`")
+    print("     Fix: `bash plugins/scripts/check-unwrap.sh --update-baseline`")
     print("     (safe: it re-derives from live sites, so stale rows just vanish.)")
     for _l in stale_baseline[:5]:
         print("       - %s" % _l)

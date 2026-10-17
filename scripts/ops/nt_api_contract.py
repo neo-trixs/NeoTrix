@@ -30,9 +30,9 @@
 理解结构的解析器，文本匹配必假。**
 
 用法：
-  python3 scripts/ops/nt_api_contract.py            # 报告 + 有违规 exit 1
-  python3 scripts/ops/nt_api_contract.py --advisory # 只报告，exit 0
-  python3 scripts/ops/nt_api_contract.py --json     # 机器可读
+  python3 plugins/scripts/ops/nt_api_contract.py            # 报告 + 有违规 exit 1
+  python3 plugins/scripts/ops/nt_api_contract.py --advisory # 只报告，exit 0
+  python3 plugins/scripts/ops/nt_api_contract.py --json     # 机器可读
 """
 import json
 import os
@@ -281,7 +281,7 @@ def frontend_invocations(base=None):
             #
             # ⚠️ 本条**不影响** A/B 两项（那两项读契约表与注册表，不读前端），
             #   但 C 项与 map-check 的前端侧**完全依赖**它。
-            #   ⇒ 双向敏感度已在 `scripts/map-check.sh` 侧实测：
+            #   ⇒ 双向敏感度已在 `plugins/scripts/map-check.sh` 侧实测：
             #     注入 `neobot_surfaces_SENSITIVITY_TEST` ⇒ 必须报 BROKEN_IPC。
             for m in re.finditer(
                 r'invoke[A-Za-z]*(?:<[^>]*>)?\s*\(\s*[\'"]([A-Za-z0-9_]+)[\'"]', txt
@@ -503,7 +503,7 @@ def main(argv):
         #   剥完之后 `assemble_with_plugins` 若仍命中，那必是**真实调用**
         #   （它在 `commands.rs` 里只有命令体这一个可能的出现处）。
         try:
-            sys.path.insert(0, os.path.join(REPO, 'scripts/ops'))
+            sys.path.insert(0, os.path.join(REPO, 'plugins/scripts/ops'))
             from nt_topology import _strip_noncode  # type: ignore
             body = _strip_noncode(raw)
         except Exception:

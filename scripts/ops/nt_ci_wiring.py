@@ -22,7 +22,7 @@ nt_ci_wiring — CI 步骤接线的结构性守门。
       出现永假形态（实测没见过，但留着），则视为**结构上可缺席** ⇒ 判红。
       （GitHub Actions 语义：continue-on-error 的步骤失败不红，等于把门删了。）
 
-  (L) 本地↔CI 双向对账：`scripts/ops/` 下所有可执行的门脚本（.mjs / .sh / .py），
+  (L) 本地↔CI 双向对账：`plugins/scripts/ops/` 下所有可执行的门脚本（.mjs / .sh / .py），
       必须至少**一个**出现在某个 workflow 的 run 里，**或**在
       `nt_gate_coverage.py` 的豁免表里有 entry。
       ⇒ 本窗口第 1 条修复抓的正是这个缺口（11 道门不在任何 workflow）。
@@ -106,7 +106,7 @@ def _script_reads_dist(run_text: str) -> bool:
     """
     if "neobot-ui/dist" in run_text or "frontendDist" in run_text or "/dist/" in run_text:
         return True
-    for m in re.finditer(r"scripts/(?:ops/)?[\w./-]+\.(?:mjs|sh|py)", run_text):
+    for m in re.finditer(r"plugins/scripts/(?:ops/)?[\w./-]+\.(?:mjs|sh|py)", run_text):
         rel = m.group(0)
         # 2026-10-12 自查修：**跳过本文件自身**。
         # 原因：本门靠「被引用脚本的源码里含 `requireFreshDist(`」来判定硬依赖，
@@ -123,7 +123,7 @@ def _script_reads_dist(run_text: str) -> bool:
                 except Exception:  # noqa: BLE001
                     break
                 # 唯一精确信号：16 道读 dist 的门统一走
-                #   `scripts/ops/nt_dist_freshness.mjs` 的 `requireFreshDist(` /
+                #   `plugins/scripts/ops/nt_dist_freshness.mjs` 的 `requireFreshDist(` /
                 #   `neobotDistFresh(`，缺 dist 就 exit 1 ⇒ 硬依赖。
                 #   刻意不匹配裸 "dist" 子串 / `isdir` / `exit 1` 的组合 ——
                 #     那会把 `nt_neobot_ui_wiring`（容忍性读）、`nt_feature_viability`
@@ -157,9 +157,9 @@ def check_unreachable(steps: list[tuple[str, dict]]) -> list[str]:
     for fn, st in steps:
         # ⛔ 只对**门**步骤查 —— 外部 action 的 dry-run（dummy key + 明确
         #   允许失败）是合法 smoke，对它判红是误报。判据面限定在
-        #   run 里引用了 scripts/ops/ 或 scripts/check- 的步骤。
+        #   run 里引用了 plugins/scripts/ops/ 或 plugins/scripts/check- 的步骤。
         r = _read(st)
-        if "scripts/ops/" not in r and "scripts/check-" not in r and "nt_check_" not in r and "nt_gate" not in r:
+        if "plugins/scripts/ops/" not in r and "plugins/scripts/check-" not in r and "nt_check_" not in r and "nt_gate" not in r:
             continue
         coe = st.get("continue-on-error")
         if coe is True or str(coe).lower() == "true":
@@ -171,7 +171,7 @@ def check_unreachable(steps: list[tuple[str, dict]]) -> list[str]:
 
 
 def check_coverage(steps: list[tuple[str, dict]]) -> list[str]:
-    """(L)：scripts/ops 下的门脚本，必须在某 step 的 run 里被引用，或在豁免表里登记。"""
+    """(L)：plugins/scripts/ops 下的门脚本，必须在某 step 的 run 里被引用，或在豁免表里登记。"""
     if not os.path.isdir(OPS):
         return []
     referenced: set[str] = set()
@@ -197,7 +197,7 @@ def check_coverage(steps: list[tuple[str, dict]]) -> list[str]:
             # 豁免表可能用不带扩展名的 stem
             if stem not in exempt and fn not in exempt and fn.replace(".mjs", "").replace(".py", "").replace(".sh", "") not in exempt:
                 # 工具型（需传参才能跑）不算门 —— 但没法静态断定，先报告，不判红
-                bad.append(f"  ⓘ  scripts/ops/{fn} 不在任何 workflow 的 run 里，豁免表也未登记 ⇒ 无 CI 覆盖")
+                bad.append(f"  ⓘ  plugins/scripts/ops/{fn} 不在任何 workflow 的 run 里，豁免表也未登记 ⇒ 无 CI 覆盖")
     return bad if bad else []
 
 

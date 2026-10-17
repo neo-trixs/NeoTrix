@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check-doc-claims
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # ── 2026-10-06 重写：探针的「注入符号」从硬编码改为**运行时自选** ──
 #
@@ -23,7 +23,7 @@
 #      「本探针无法证明门可信」这件事上等价（宁缺勿错，本仓门纪律）。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 GATE="check-doc-claims.sh"
 T="TODO.md"
@@ -46,7 +46,7 @@ trap cleanup EXIT
 #
 # ⛔⛔ **不能用 `mapfile`**：macOS 自带 bash 是 **3.2**（实测 `mapfile: command
 #    not found` + `set -u` 下 `CANDS: unbound variable` 连环炸）。
-#    本仓 scripts/probes/_lib.sh 早就记着「bash 3.2 的已知怪癖」⇒ 同一坑。
+#    本仓 plugins/scripts/probes/_lib.sh 早就记着「bash 3.2 的已知怪癖」⇒ 同一坑。
 #    改用 `while read` + `+=`，3.2 可用。
 CAND_FILE=$(mktemp)
 python3 - > "$CAND_FILE" <<'PY'
@@ -84,7 +84,7 @@ for m in "${CANDS[@]}"; do
   restore
   printf '\n%s\n' "| 99 | \`$m\` 零生产消费者 | 探针 | — |" >> "$T"
   rc=0
-  out=$(bash "scripts/$GATE" 2>&1) || rc=$?
+  out=$(bash "plugins/scripts/$GATE" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -qF "$m"; then
     CHOSEN="$m"; break
   fi
@@ -100,7 +100,7 @@ echo "  自选注入符号: ${CHOSEN}（试了 $TRIED 个候选）"
 # ── 正式断言（在干净状态上重注入一次，rc 单独测）──────────────────
 rc=0
 printf '\n%s\n' "| 99 | \`$CHOSEN\` 零生产消费者 | 探针 | — |" >> "$T"
-out=$(bash "scripts/$GATE" 2>&1) || rc=$?
+out=$(bash "plugins/scripts/$GATE" 2>&1) || rc=$?
 assert_gate_red "$GATE (注入自选符号 $CHOSEN)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$CHOSEN"; then

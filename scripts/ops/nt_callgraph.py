@@ -20,17 +20,17 @@
 
 用法：
   # 影响面：谁（传递地）依赖 <target>。改 target 前跑这个。
-  python3 scripts/ops/nt_callgraph.py --impact <path-substr> --db <edges.jsonl> \\
+  python3 plugins/scripts/ops/nt_callgraph.py --impact <path-substr> --db <edges.jsonl> \\
       [--depth N] [--files] [--stale]
 
   # 依赖面：<target> 传递地依赖谁（正向）。
-  python3 scripts/ops/nt_callgraph.py --deps <path-substr> --db <edges.jsonl> [--depth N]
+  python3 plugins/scripts/ops/nt_callgraph.py --deps <path-substr> --db <edges.jsonl> [--depth N]
 
   # 图统计：深度分布 / 跨 crate 边 / 孤立节点。用来判断判据有效性。
-  python3 scripts/ops/nt_callgraph.py --stats --db <edges.jsonl>
+  python3 plugins/scripts/ops/nt_callgraph.py --stats --db <edges.jsonl>
 
   # 不可达报告（不是门！见下）。零入边 + 全仓无调用点。
-  python3 scripts/ops/nt_callgraph.py --unreachable --db <edges.jsonl> [--crate neotrix]
+  python3 plugins/scripts/ops/nt_callgraph.py --unreachable --db <edges.jsonl> [--crate neotrix]
 
 输出 TSV（`--files` 时按文件聚合，附最浅深度 = 最小爆炸半径）。
 
@@ -164,7 +164,7 @@ class Graph:
 def load_graph(db):
     if not os.path.isfile(db):
         sys.exit(f"[callgraph] 边表不存在：{db}\n"
-                 f"  生成：python3 scripts/ops/nt_calledges.py --crate <dir> --out …")
+                 f"  生成：python3 plugins/scripts/ops/nt_calledges.py --crate <dir> --out …")
     g = Graph().load(db)
     print(f"[callgraph] {db}: {g.nedges} edges, {len(g.nodes)} nodes, "
           f"{g.bad} bad lines dropped", file=sys.stderr)

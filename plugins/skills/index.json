@@ -1263,8 +1263,8 @@
       "list_visible_to_user"
     ],
     "gate": [
-      "scripts/check-skill-gate.sh",
-      "scripts/check-capability-manifests.sh"
+      "plugins/scripts/check-skill-gate.sh",
+      "plugins/scripts/check-capability-manifests.sh"
     ],
     "note": "P0 2026-10-13 增：loader 字段供 P1 门 check-plugin-manifest.py 校验装载点存在性。指针守恒——不复制 SKILL.md 正文。",
     "t2_pending_no_frontmatter": [],

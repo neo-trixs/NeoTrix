@@ -53,9 +53,9 @@ skip (已声明缺口或非断言语境, 仅计数不打印)。
 **零 error** —— 误报率是这类工具唯一的死因, 必须被测试钉住。
 
 用法:
-    python3 scripts/ops/nt_docclaims.py [路径...]          # 默认扫 neotrix-core/src crates/*/src
-    python3 scripts/ops/nt_docclaims.py --json
-    python3 scripts/ops/nt_docclaims.py --self-test
+    python3 plugins/scripts/ops/nt_docclaims.py [路径...]          # 默认扫 neotrix-core/src crates/*/src
+    python3 plugins/scripts/ops/nt_docclaims.py --json
+    python3 plugins/scripts/ops/nt_docclaims.py --self-test
 退出码: 0 = 无 error; 1 = 有 error (供 CI/门禁); 2 = 用法/IO 错误。
 只读审计器 —— 本脚本**绝不写入**任何被检查的源文件。
 """

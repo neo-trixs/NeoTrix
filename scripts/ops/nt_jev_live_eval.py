@@ -33,8 +33,8 @@ RFC §v3.2 那个「词法判分器判别力天花板 ≈ 0.02」的结论，是
   对齐，不是等值匹配；对不齐的条目**丢弃并计数**（不静默）。
 
 用法:
-  python3 scripts/ops/nt_jev_live_eval.py --selftest
-  python3 scripts/ops/nt_jev_live_eval.py
+  python3 plugins/scripts/ops/nt_jev_live_eval.py --selftest
+  python3 plugins/scripts/ops/nt_jev_live_eval.py
 """
 import argparse
 import collections

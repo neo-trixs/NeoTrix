@@ -19,7 +19,7 @@
 #   COUNT >  BASELINE ⇒ **新增违规** ⇒ 两个模式都判红 ⇒ 可接 CI，真正有约束力
 #   COUNT <= BASELINE ⇒ 无回归 ⇒ exit 0，且输出明写「PASS ≠ 合规」
 #   COUNT <  BASELINE ⇒ 有进展 ⇒ 提示下调基线（债务只能单调不增）
-# 基线与测法见 scripts/naming-baseline.txt（含干净检出的测量记录）。
+# 基线与测法见 plugins/scripts/naming-baseline.txt（含干净检出的测量记录）。
 #
 # ⚠️ 本门密不透风的**唯一缺口**（如实记账，别当它不存在）：
 #    「同时上调基线 + 新增文件」这一组合无法与「无变化」区分 ——
@@ -35,7 +35,7 @@
 #    `nt_` 命名的文件照样可能是错层的（例：l0_substrate/nt_core_platform/orchestrator.rs
 #    是 DIR-AUDIT 认定的第 3 个 orchestrator）。层归属见 .neotrix/layer-map.json。
 #
-# 用法: bash scripts/check-naming.sh [--strict]
+# 用法: bash plugins/scripts/check-naming.sh [--strict]
 #   两者对**回归**的判定一致（都判红）；--strict 保留给「期望恒 0」的调用方
 #   （本仓当前无人这么用，见 gate-registry.tsv 的 opaque 登记）。
 
@@ -82,8 +82,8 @@ if [ "$COUNT" -gt 0 ]; then
   echo
   echo "Naming != layering:"
   echo "  layer ownership  -> .neotrix/layer-map.json (gate: check-layer-deps.sh)"
-  echo "  contract check   -> scripts/check-api-surface.sh"
-  echo "  doc coverage     -> scripts/check-doc-drift.sh"
+  echo "  contract check   -> plugins/scripts/check-api-surface.sh"
+  echo "  doc coverage     -> plugins/scripts/check-doc-drift.sh"
 fi
 
 # ── 棘轮判定 ─────────────────────────────────────────────
@@ -99,7 +99,7 @@ fi
 if [ "$COUNT" -lt "$BASELINE" ]; then
   echo
   echo "✅ 存量从 baseline $BASELINE 降到 ${COUNT}（-$((BASELINE - COUNT))）。"
-  echo "   ⬇ 请在干净检出上重测后下调 scripts/naming-baseline.txt，让棘轮跟着收紧。"
+  echo "   ⬇ 请在干净检出上重测后下调 plugins/scripts/naming-baseline.txt，让棘轮跟着收紧。"
   exit 0
 fi
 

@@ -40,9 +40,9 @@ prompt。逐条倾倒 = 把冗余灌进核心。真正独有、可迁移的知�
 凡**推断**一律不冒充实测。
 
 用法（项目根执行）:
-  python3 scripts/ops/nt_rlenv_distill_to_cocoons.py --dry-run
-  python3 scripts/ops/nt_rlenv_distill_to_cocoons.py --commit
-  python3 scripts/ops/nt_rlenv_distill_to_cocoons.py --selftest
+  python3 plugins/scripts/ops/nt_rlenv_distill_to_cocoons.py --dry-run
+  python3 plugins/scripts/ops/nt_rlenv_distill_to_cocoons.py --commit
+  python3 plugins/scripts/ops/nt_rlenv_distill_to_cocoons.py --selftest
 """
 import argparse
 import collections

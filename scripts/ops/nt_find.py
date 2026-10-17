@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """nt_find.py — 按**任务意图**查工具，取代「读 AGENTS.md 全文再人肉匹配」。
 
-问题（2026-09-28 实测）：`scripts/` 的发现机制散落在 AGENTS.md（10 处引用）
+问题（2026-09-28 实测）：`plugins/scripts/` 的发现机制散落在 AGENTS.md（10 处引用）
 与 RUST-STANDARDS.md（3 处）的**散落段落**里。agent 要回答「我要查死锁该跑
 什么」必须先建立对两份文档的全文心智模型 —— 日常任务里这是纯开销。
 
@@ -9,12 +9,12 @@
 + 可执行命令 + 禁用条件），本命令按自然语言查它。
 
 用法:
-    python3 scripts/ops/nt_find.py 死锁
-    python3 scripts/ops/nt_find.py worktree 磁盘
-    python3 scripts/ops/nt_find.py --list
-    python3 scripts/ops/nt_find.py --gate           # 只列门禁
-    python3 scripts/ops/nt_find.py --explain 死锁   # 带 why/when_not 全文
-    python3 scripts/ops/nt_find.py --audit          # 校验索引与磁盘一致
+    python3 plugins/scripts/ops/nt_find.py 死锁
+    python3 plugins/scripts/ops/nt_find.py worktree 磁盘
+    python3 plugins/scripts/ops/nt_find.py --list
+    python3 plugins/scripts/ops/nt_find.py --gate           # 只列门禁
+    python3 plugins/scripts/ops/nt_find.py --explain 死锁   # 带 why/when_not 全文
+    python3 plugins/scripts/ops/nt_find.py --audit          # 校验索引与磁盘一致
 
 ## 为什么每条都带 `when_not`
 吸收 awesome-autoresearch 的领养前检查表（`check-skill-gate.sh:3-6`）时发现：
@@ -151,13 +151,13 @@ def cmd_audit(data, args):
     for t in data["tasks"]:
         tool = t["tool"]
         # 抽命令里的脚本路径（第一个看起来像路径的 token）
-        # 只认 `scripts/...` 开头的 token，且切掉行尾标点（`;` `&&` `|`）。
+        # 只认 `plugins/scripts/...` 开头的 token，且切掉行尾标点（`;` `&&` `|`）。
         # 2026-09-28 实测踩坑：naive 的 `"/" in p` 判据把 `nt_mem_gate.sh;`
         # 整段（含分号）当成路径，--audit 误报「工具不存在」——自门先错。
         path = None
         for p in tool.split():
             p = p.strip(";&|")
-            if p.startswith("scripts/"):
+            if p.startswith("plugins/scripts/"):
                 path = p
                 break
         if path is None and t["tool"].startswith("make "):

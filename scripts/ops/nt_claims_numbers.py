@@ -5,7 +5,7 @@ nt_claims_numbers.py — 验「文档里写的**数字**」是否还等于实测
 
 ================================ 判据 ================================
 **吸收路线 N-5**（`FEATURE-MAP-TASKS-2026-09-29.md` 批次 A，来源
-`kev/scripts/verify_claims.py`）：
+`kev/plugins/scripts/verify_claims.py`）：
 
 > `nt_manifest.py`（Context Manifest）只验 `file:line` 指向是否还存在于实文件
 > —— 实测确认：5 claims / 1 个 file:line 有效。
@@ -41,7 +41,7 @@ nt_claims_numbers.py — 验「文档里写的**数字**」是否还等于实测
    `doc + doc_pattern`（文档怎么说）与 `src + src_pattern`（权威源是什么），
    门**同一次运行里各自提取再互比** ⇒ 真源是三方的（文档 / 权威源 / 门自己），
    字面量退出设计 ⇒ 无法「一起陈旧」。
-2. **注册制**：登记写在 `scripts/claims-numbers.tsv`，门只读它
+2. **注册制**：登记写在 `plugins/scripts/claims-numbers.tsv`，门只读它
    （对齐 `gate-registry.tsv` 的做法：不替每条规则写注入脚本）。
 3. **防空转**（抄 better-sidebar「a glob that silently matches nothing would
    make this contract vacuous」）：
@@ -66,7 +66,7 @@ REGISTRY = os.path.join(REPO, "scripts", "claims-numbers.tsv")
 #   理由：claims 数字的价值在于「数字来自某个可复算的源」。若允许引用
 #   任意路径，就会有人登记「README.md 里写 2026」这种不可复算的断言，
 #   门变成永绿摆设（= 没有门）。故源头必须是**台账/源码**。
-ALLOWED_PREFIX = ("scripts/", "neotrix-core/", "crates/", "docs/architecture/",
+ALLOWED_PREFIX = ("plugins/scripts/", "neotrix-core/", "crates/", "docs/architecture/",
                   "docs/plans/", "docs/standards/", "sessions/", ".neotrix/",
                   ".github/", "AGENTS.md", "TODO.md",
                   "REVIEW.md", "README.md", "Makefile", "Cargo.toml")
@@ -133,7 +133,7 @@ def main() -> int:
         return 0
 
     print("=== claims 数字追溯门（N-5）===")
-    print(f"注册表: scripts/claims-numbers.tsv（{len(rows)} 条）\n")
+    print(f"注册表: plugins/scripts/claims-numbers.tsv（{len(rows)} 条）\n")
 
     # ── 防空转 ①：注册表为空 ⇒ 判红 ────────────────────────────────
     if not rows:
@@ -143,7 +143,7 @@ def main() -> int:
     fails = 0
     vacuous = 0
     for r in rows:
-        tag = f"scripts/claims-numbers.tsv:{r['line']}"
+        tag = f"plugins/scripts/claims-numbers.tsv:{r['line']}"
         # ── 两侧都必须是白名单内的可复算文件 ──────────────────────
         for label, rel in (("doc", r["doc"]), ("src", r["src"])):
             if not rel.startswith(ALLOWED_PREFIX):

@@ -1220,7 +1220,7 @@
       "kind": "gate",
       "read_only": true,
       "when_not": "不要用它判「这些目录该不该存在」—— 基线里 25 个孤儿目录尚未逐个裁决，清单是**待裁决输入**不是判决；也不要用它替代 cargo 编译门：它只看目录可达性，不看类型是否正确。已知三类误报来源：有意的死代码归档、`#[path=..]` 非典型挂载（本门不解析该属性）、未来的代码生成目录。",
-      "spec": "scripts/ops/nt_orphan_dir.py 顶部文档（含 2026-10-05 实测依据）"
+      "spec": "plugins/scripts/ops/nt_orphan_dir.py 顶部文档（含 2026-10-05 实测依据）"
     },
     {
       "id": "neobot-check-market",
@@ -1262,7 +1262,7 @@
       "kind": "gate",
       "read_only": true,
       "when_not": "不要用它判「注册表内容对不对」—— 它只管**同一输入的输出是否逐字节一致**以及**往返是否零丢失**（318 节点/43 边是基准），不判节点语义是否正确。也不要用单进程 cargo test 替代它：跨进程的 HashMap 迭代序抖动在单进程内**测不出来**（曾写过 3 条单测，变异验证全部照样绿 ⇒ 零区分力）。若二进制陈旧必须加 NT_REGISTRY_REBUILD=1，否则会拿旧二进制的结果误判当前代码。",
-      "spec": "scripts/ops/nt-registry-determinism.sh 顶部文档（含 2026-10-06 实测：同一输入 5 次写盘产出 5 个不同 md5）"
+      "spec": "plugins/scripts/ops/nt-registry-determinism.sh 顶部文档（含 2026-10-06 实测：同一输入 5 次写盘产出 5 个不同 md5）"
     },
     {
       "id": "check-agent-config",
@@ -1324,7 +1324,7 @@
       "kind": "gate",
       "read_only": true,
       "when_not": "不要用它判「交接文档写得对不对」——它只判**索引与磁盘是否逐份对齐**、缺陷单一入口是否存在，以及**报告**项（incremental 体积、遗留备份、未提交数）。⛔ 判据 3/4/5 是报告项不当阻断：共享树上他窗 WIP 与瞬时文件（如某窗口探针留下的 `TODO.md.probe.bak`，实测几秒内就消失）是常态，硬阻断会让门被关掉。⚠️ 也不要拿它替代人工「梳理」——它保证的是**一致性**，不是内容质量。另：清 target 用 `rm -rf target/debug/incremental` 而**不是** `cargo clean`（实测前者回收 14.1G、代价 10.17s 且只重编 workspace crate；后者会丢掉全部依赖产物）。",
-      "spec": "scripts/ops/nt-handoff-hygiene.sh 顶部文档（含 2026-10-06 建门动机：该请求被提三遍，且人工盘点连续两轮漏掉「自己刚写的交接」）"
+      "spec": "plugins/scripts/ops/nt-handoff-hygiene.sh 顶部文档（含 2026-10-06 建门动机：该请求被提三遍，且人工盘点连续两轮漏掉「自己刚写的交接」）"
     },
     {
       "id": "no-star-noise",
@@ -1342,7 +1342,7 @@
       "kind": "gate",
       "read_only": true,
       "when_not": "不要用它判「源码里还有几个 ⭐」——它只挡**新增**：比的是 `git diff` 的 `+` 行里 `//` 之后的部分。⛔ 存量 ⭐ 不阻断（实测存量 191 处里绝大多数在**字符串字面量**，`assert_eq!` 消息/`eprintln!` 跨行串，那些是内容不是注释）⇒ 若按「总数」判会让门恒红、门被关。⚠️ 自测必须用 `NT_REPO_ROOT=<临时仓库>` 覆盖根目录，否则会在本仓上误测（2026-10-06 首次自测就踩了：三个场景结论全错）。⛔ 也不要用它替代人工判断「注释写得对不对」——它只管噪声，不管内容。",
-      "spec": "scripts/ops/nt-no-star-noise.sh 顶部文档（含 2026-10-06 实测：一次清理 4526 处后，紧随的 4 个提交又新增 21 行带 ⭐ 的注释）"
+      "spec": "plugins/scripts/ops/nt-no-star-noise.sh 顶部文档（含 2026-10-06 实测：一次清理 4526 处后，紧随的 4 个提交又新增 21 行带 ⭐ 的注释）"
     },
     {
       "id": "check-claims-numbers",
@@ -1539,23 +1539,23 @@
   "excluded": {
     "_about": "刻意不进入日常索引的脚本 —— 它们是一次性数据管道，日常任务不该找到它们。",
     "platform_scrapers": {
-      "files": "scripts/ops/nt_douyin_*.py (6), nt_deepseek_*.py (2), nt_doubao_batch.py",
+      "files": "plugins/scripts/ops/nt_douyin_*.py (6), nt_deepseek_*.py (2), nt_doubao_batch.py",
       "why": "playwright/faster-whisper 的一次性采集管道，Rust 无等价形态；进日常索引会污染 nt_find 的排序（它们有 1~2 个触发词但几乎不会被日常问起）"
     },
     "hf_absorption": {
-      "files": "scripts/ops/nt_hf_survey.py, nt_hf_batch_absorb.py, nt_hf_digest_to_cocoons.py",
+      "files": "plugins/scripts/ops/nt_hf_survey.py, nt_hf_batch_absorb.py, nt_hf_digest_to_cocoons.py",
       "why": "数据集批量吸收，跑一次即完成；nt_cocoons_verify_absorb.py 已单列（它是**验收器**，会被重复调用）"
     },
     "mapgen": {
-      "files": "scripts/ops/nt_mapgen.py",
+      "files": "plugins/scripts/ops/nt_mapgen.py",
       "why": "**与 neotrix-core/src/l2_perception/nt_core_code_search.rs 强重复且 Rust 更强**（670 行含 RRF 融合）。task-index 的 project-map 条目指向 make project-map 即可。**合并前勿删此文件** —— 它仍是 Makefile 的实际后端"
     },
     "orphan_misc": {
-      "files": "scripts/ops/__pycache__/ (7 个 .pyc)",
+      "files": "plugins/scripts/ops/__pycache__/ (7 个 .pyc)",
       "why": "悬空残影，源码已删（nt_docclaims/nt_foundation_laws/nt_hf_smelt_chains/nt_ipc_keys/nt_symbol_brain/nt_verify_sim）。建议 gitignore + 清理"
     },
     "dangerous_ops": {
-      "files": "scripts/cargo-clean-locks.sh",
+      "files": "plugins/scripts/cargo-clean-locks.sh",
       "why": "⛔ **删 cargo 锁文件**。共享工作树下他窗正在构建时执行会破坏其编译（\"Blocking waiting for file lock\" 的反面：直接砸锁）。⛔ **零引用反而是安全的** —— 不要为了「完整性」把它登记进可用索引。",
       "how_to_use": "真被锁住时：先 `sh scripts/ops/nt_build_lock.sh --status` 看锁状态，等锁释放，而不是删锁。"
     }

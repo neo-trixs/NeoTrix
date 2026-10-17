@@ -13,9 +13,9 @@ scan_build_status(嵌套 cargo) 等。
 仅当 EXPR 的裸加锁**仍在同一块作用域内**且中途无 drop(NAME) 时才报告 —— 这样
 才能区分真自死锁与"守卫已随块结束释放"的常见误报。
 
-自检: `python3 scripts/ops/nt_lock_audit.py --selftest` 用内置正/负样本验证规则。
+自检: `python3 plugins/scripts/ops/nt_lock_audit.py --selftest` 用内置正/负样本验证规则。
 
-用法: python3 scripts/ops/nt_lock_audit.py [根目录默认 neotrix-core/src]
+用法: python3 plugins/scripts/ops/nt_lock_audit.py [根目录默认 neotrix-core/src]
 退出码: 0 = 无可疑; 1 = 有可疑 (供 CI/门禁)。
 """
 import re

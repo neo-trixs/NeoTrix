@@ -12,9 +12,9 @@
     内存 <150MB）→ `.tmp` + os.replace 原子提交
 
 用法:
-  python3 scripts/ops/nt_hf_digest_to_cocoons.py           # 直接全量消化
-  python3 scripts/ops/nt_hf_digest_to_cocoons.py --dry-run # 只扫描不动盘
-  python3 scripts/ops/nt_hf_digest_to_cocoons.py --selftest
+  python3 plugins/scripts/ops/nt_hf_digest_to_cocoons.py           # 直接全量消化
+  python3 plugins/scripts/ops/nt_hf_digest_to_cocoons.py --dry-run # 只扫描不动盘
+  python3 plugins/scripts/ops/nt_hf_digest_to_cocoons.py --selftest
 """
 import argparse
 import json

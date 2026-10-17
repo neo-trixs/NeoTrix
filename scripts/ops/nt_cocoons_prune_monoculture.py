@@ -31,9 +31,9 @@ rubric 在 `rl-rubric`）。故每份 rl-rubric 的 connections 重置为
 茧键=体内 id / 无超限茧 / 规范往返字节一致。任一不成立即拒绝落盘。
 
 用法:
-  python3 scripts/ops/nt_cocoons_prune_monoculture.py --dry-run
-  python3 scripts/ops/nt_cocoons_prune_monoculture.py --commit
-  python3 scripts/ops/nt_cocoons_prune_monoculture.py --selftest
+  python3 plugins/scripts/ops/nt_cocoons_prune_monoculture.py --dry-run
+  python3 plugins/scripts/ops/nt_cocoons_prune_monoculture.py --commit
+  python3 plugins/scripts/ops/nt_cocoons_prune_monoculture.py --selftest
 """
 import argparse
 import collections

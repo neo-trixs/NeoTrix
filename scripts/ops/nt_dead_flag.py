@@ -33,9 +33,9 @@
 
 ## 用法
 
-    python3 scripts/ops/nt_dead_flag.py            # advisory，列清单，exit 0
-    python3 scripts/ops/nt_dead_flag.py --strict   # 对基线外的新增非零
-    python3 scripts/ops/nt_dead_flag.py --audit    # 同时打印读点计数
+    python3 plugins/scripts/ops/nt_dead_flag.py            # advisory，列清单，exit 0
+    python3 plugins/scripts/ops/nt_dead_flag.py --strict   # 对基线外的新增非零
+    python3 plugins/scripts/ops/nt_dead_flag.py --audit    # 同时打印读点计数
 
 退出码遵循门族约定：0 通过 / 1 有新增（--strict）/ 2 门自身无法判定。
 """
@@ -293,7 +293,7 @@ def main() -> int:
     rel = lambda p: str(Path(p).resolve().relative_to(root))  # noqa: E731
 
     # ── ⭐ 本门已知的**四个盲区**（2026-10-07 实测逐个确认，记账在
-    #    `scripts/dead-flag-baseline.txt`，⛔ 本轮**不改门**）：
+    #    `plugins/scripts/dead-flag-baseline.txt`，⛔ 本轮**不改门**）：
     #
     #   ⑤（**已修**）**宏间接** —— 2026-10-07 发现并修复。
     #      `spawn_handler!(cfg, cleanup_interval_secs, |lock| …)` 展开为

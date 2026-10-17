@@ -1,5 +1,5 @@
 #!/bin/bash
-# 探针公共库 — 供 scripts/probes/*.sh 使用
+# 探针公共库 — 供 plugins/scripts/probes/*.sh 使用
 #
 # 契约（**三条，缺一即探针无效**）：
 #   1. 注入一个**已知违规**
@@ -107,8 +107,8 @@ INNER
 }
 
 # 注入一处 `.unwrap()`（生产代码）—— 触发 check-unwrap 棘轮。
-# ⛔ 落点选 scripts/ 是**爆炸半径最小**的位置：不在任何 cargo crate 里
-#    ⇒ 对构建零影响；`scripts/` 在 check-layout 的 ALLOW_DIRS 内；
+# ⛔ 落点选 plugins/scripts/ 是**爆炸半径最小**的位置：不在任何 cargo crate 里
+#    ⇒ 对构建零影响；`plugins/scripts/` 在 check-layout 的 ALLOW_DIRS 内；
 #    `nt_` 前缀满足 check-naming；且不被 .gitignore 排除。
 # ⛔ 文件里**绝不能**出现 #[cfg(test)]，否则 is_production 会把它整段跳过。
 inject_unwrap_rs() {

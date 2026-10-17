@@ -9,9 +9,9 @@
 # 唯一层归属真源：`.neotrix/layer-map.json`（见 RUST-STANDARDS.md R-P199 口径）。
 #
 # Usage:
-#   bash scripts/check-layer-deps.sh              # advisory: report, never fail
-#   bash scripts/check-layer-deps.sh --strict     # fail on NEW violations only
-#   bash scripts/check-layer-deps.sh --update-baseline
+#   bash plugins/scripts/check-layer-deps.sh              # advisory: report, never fail
+#   bash plugins/scripts/check-layer-deps.sh --strict     # fail on NEW violations only
+#   bash plugins/scripts/check-layer-deps.sh --update-baseline
 #
 # Why a baseline (2026-09-28):
 #   The gate had no ratchet, so it failed unconditionally: 148 pre-existing
@@ -21,7 +21,7 @@
 #   So the standing debt is recorded as a LIST and the gate blocks on NEW debt,
 #   ratcheting down as violations are actually fixed.
 #
-#   This mirrors scripts/check-truth-surface.sh by design. It does NOT claim the
+#   This mirrors plugins/scripts/check-truth-surface.sh by design. It does NOT claim the
 #   debt is resolved — see TODO.md "分层依赖" for the outstanding work.
 #
 # Baseline entries are `pattern<TAB>file` (deliberately NO line numbers: lines
@@ -34,7 +34,7 @@
 set -uo pipefail
 
 SRC="neotrix-core/src"
-BASELINE="scripts/layer-deps-baseline.txt"
+BASELINE="plugins/scripts/layer-deps-baseline.txt"
 STRICT=0
 UPDATE=0
 

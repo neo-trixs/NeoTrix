@@ -8,10 +8,10 @@
 ## 为什么值得做（缺口取证，非推断）
 
 【实测】本仓有 **12** 个 workflow、从中被 workflow 直接调用的门 **40+**
-（`rg -o 'scripts/[a-zA-Z0-9_./-]+\\.(sh|py|mjs)' .github/workflows/`）。
+（`rg -o 'plugins/scripts/[a-zA-Z0-9_./-]+\\.(sh|py|mjs)' .github/workflows/`）。
 另有两道元门存在但都不是这件事：
-· `scripts/check-ci-refs.sh` —— 查 job 指向的目录是否被 git 跟踪（防幻影门）；
-· `scripts/check-gate-satisfiable.sh` —— 查门本身是否非空/可满足。
+· `plugins/scripts/check-ci-refs.sh` —— 查 job 指向的目录是否被 git 跟踪（防幻影门）；
+· `plugins/scripts/check-gate-satisfiable.sh` —— 查门本身是否非空/可满足。
 ⇒ **没有任何一处回答「这次改动需要跑哪些门」**，故本脚本不是重复造轮子。
 
 ## ⭐ 本脚本刻意包含的一条反身检查（--strict）
@@ -26,23 +26,23 @@
 但 CI 若采用它，必须带 `--strict`，否则这个保证结构上不可能失败。
 
 另有一道**自校验**（始终开启）：脚本输出的每个门都必须
-(a) 在磁盘上存在，且 (b) 被某个 workflow 调用、或位于 `scripts/` 下可直接本地跑。
+(a) 在磁盘上存在，且 (b) 被某个 workflow 调用、或位于 `plugins/scripts/` 下可直接本地跑。
 不满足即 exit 4 —— 因为「指向不存在的门」正是 `check-ci-refs.sh` 记录的那类幻影门事故。
 
 ## 用法
 
     # 从 stdin 读路径（每行一个），输出受影响的门
-    git diff --name-only origin/main...HEAD | python3 scripts/ops/nt_affected_gates.py
+    git diff --name-only origin/main...HEAD | python3 plugins/scripts/ops/nt_affected_gates.py
 
     # 让脚本自己算 diff
-    python3 scripts/ops/nt_affected_gates.py --base origin/main --head HEAD
+    python3 plugins/scripts/ops/nt_affected_gates.py --base origin/main --head HEAD
 
     # 只看 neotrix-core 触发的门（按规则名过滤）
     git diff --name-only origin/main...HEAD | \\
-        python3 scripts/ops/nt_affected_gates.py --only core
+        python3 plugins/scripts/ops/nt_affected_gates.py --only core
 
     # 机器消费 / 严格模式（漏映射即红）
-    python3 scripts/ops/nt_affected_gates.py --json --strict
+    python3 plugins/scripts/ops/nt_affected_gates.py --json --strict
 
 ## 退出码
 
@@ -64,9 +64,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# 门命令在 workflow 里的出现形态：`bash scripts/x.sh`、`python3 scripts/ops/y.py`
+# 门命令在 workflow 里的出现形态：`bash plugins/scripts/x.sh`、`python3 plugins/scripts/ops/y.py`
 _GATE_INVOKE_RE = re.compile(
-    r"(?:scripts/[A-Za-z0-9_./-]+\.(?:sh|py|mjs))"
+    r"(?:plugins/scripts/[A-Za-z0-9_./-]+\.(?:sh|py|mjs))"
 )
 
 # ── 路径 → 规则 ────────────────────────────────────────────────────────────
@@ -89,8 +89,8 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
         ["Cargo.toml", "Cargo.lock", "*/Cargo.toml", "*/*/Cargo.toml"],
         [
             "cargo:workspace",
-            "scripts/check-feature-gates.sh",
-            "scripts/check-license.sh",
+            "plugins/scripts/check-feature-gates.sh",
+            "plugins/scripts/check-license.sh",
         ],
     ),
     # 核心层 —— 本仓最大的一片，锁/布局/静默失败/解包全在这条上。
@@ -99,48 +99,48 @@ GATE_RULES: list[tuple[str, list[str], list[str]]] = [
         ["neotrix-core/src/*", "neotrix-core/tests/*"],
         [
             "cargo:neotrix",
-            "scripts/check-layer-deps.sh",
-            "scripts/check-unwrap.sh",
-            "scripts/check-layout.sh",
-            "scripts/check-orphan-dirs.sh",
-            "scripts/check-forbid-coverage.sh",
-            "scripts/check-silent-failure.sh",
-            "scripts/ops/nt_lock_audit.py",
+            "plugins/scripts/check-layer-deps.sh",
+            "plugins/scripts/check-unwrap.sh",
+            "plugins/scripts/check-layout.sh",
+            "plugins/scripts/check-orphan-dirs.sh",
+            "plugins/scripts/check-forbid-coverage.sh",
+            "plugins/scripts/check-silent-failure.sh",
+            "plugins/scripts/ops/nt_lock_audit.py",
         ],
     ),
     # 其余 crate / app —— 单包单测 + 层依赖（跨层引用可能新增）。
     (
         "crate",
         ["crates/*/*", "apps/*/*"],
-        ["cargo:{pkg}", "scripts/check-layer-deps.sh"],
+        ["cargo:{pkg}", "plugins/scripts/check-layer-deps.sh"],
     ),
     # 门脚本自身 —— 改了门就要重验它自己（否则门可以悄悄腐化）。
     (
         "gatescript",
-        ["scripts/*", "scripts/*/*"],
-        ["SELF", "scripts/check-ci-refs.sh"],
+        ["plugins/scripts/*", "plugins/scripts/*/*"],
+        ["SELF", "plugins/scripts/check-ci-refs.sh"],
     ),
     # 文档 —— 声明类门（数字漂移 / 链接漂移）。
     (
         "docs",
         ["docs/*", "docs/*/*", "*.md", "*/README.md", "README.md", "AGENTS.md"],
         [
-            "scripts/check-doc-claims.sh",
-            "scripts/check-doc-drift.sh",
-            "scripts/check-claims-numbers.sh",
+            "plugins/scripts/check-doc-claims.sh",
+            "plugins/scripts/check-doc-drift.sh",
+            "plugins/scripts/check-claims-numbers.sh",
         ],
     ),
     # 技能资产 —— 有专用的准入门。
     (
         "skills",
         ["skills/*", "skills/*/*"],
-        ["scripts/check-skill-gate.sh"],
+        ["plugins/scripts/check-skill-gate.sh"],
     ),
     # 能力系统数据（capability_systems.toml 等）—— 影响能力树与声明。
     (
         "capability-data",
         ["config/capability_systems.toml", ".neotrix/*"],
-        ["scripts/check-capability-manifests.sh", "scripts/check-truth-surface.sh"],
+        ["plugins/scripts/check-capability-manifests.sh", "plugins/scripts/check-truth-surface.sh"],
     ),
 ]
 
@@ -184,7 +184,7 @@ def gates_for(path: str) -> tuple[list[str], str | None]:
             else:
                 out.append(f"cargo test -p {template.replace('{pkg}', pkg)} --lib")
         elif gate == "SELF":
-            out.append(path if path.startswith("scripts/") else "")
+            out.append(path if path.startswith("plugins/scripts/") else "")
         else:
             out.append(gate.replace("{pkg}", pkg))
     return [g for g in out if g], rule
@@ -247,7 +247,7 @@ def expand_all() -> set[str]:
     """`__ALL__` 展开为 workflow 里的全部门 + 本地门。"""
     out = set(workflow_gates())
     for g in sorted((REPO_ROOT / "scripts").glob("check-*.sh")):
-        out.add(f"scripts/{g.name}")
+        out.add(f"plugins/scripts/{g.name}")
     return out
 
 

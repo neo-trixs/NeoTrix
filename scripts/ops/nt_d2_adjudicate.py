@@ -35,9 +35,9 @@
 
 # 用法
 
-    python3 scripts/ops/nt_d2_adjudicate.py --list        # 只列候选与判据
-    python3 scripts/ops/nt_d2_adjudicate.py --json       # 机读
-    python3 scripts/ops/nt_d2_adjudicate.py --config neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/config.rs
+    python3 plugins/scripts/ops/nt_d2_adjudicate.py --list        # 只列候选与判据
+    python3 plugins/scripts/ops/nt_d2_adjudicate.py --json       # 机读
+    python3 plugins/scripts/ops/nt_d2_adjudicate.py --config neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/config.rs
 
 写操作：无（只读文件 + 打印）。审计按 R-SCAN-4。
 """

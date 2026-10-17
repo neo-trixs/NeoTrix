@@ -36,9 +36,9 @@ Python `json.dump(indent=2)` 不完全一致，整体重写会污染 4.7MB 存�
                              的 Pattern 注释原文即「模式 (从推理产生)」）
 
 用法:
-  python3 scripts/ops/nt_cocoons_repair_memory_type.py            # 干跑
-  python3 scripts/ops/nt_cocoons_repair_memory_type.py --commit
-  python3 scripts/ops/nt_cocoons_repair_memory_type.py --selftest
+  python3 plugins/scripts/ops/nt_cocoons_repair_memory_type.py            # 干跑
+  python3 plugins/scripts/ops/nt_cocoons_repair_memory_type.py --commit
+  python3 plugins/scripts/ops/nt_cocoons_repair_memory_type.py --selftest
 """
 import argparse
 import json

@@ -27,8 +27,8 @@
 # 豁免：路径含 `${{` 的（GitHub 表达式，运行期才求值）——但会打印出来供人核对。
 #
 # 用法：
-#   bash scripts/check-ci-refs.sh              # advisory, exit 0
-#   bash scripts/check-ci-refs.sh --strict     # 有未豁免的坏引用则 exit 1
+#   bash plugins/scripts/check-ci-refs.sh              # advisory, exit 0
+#   bash plugins/scripts/check-ci-refs.sh --strict     # 有未豁免的坏引用则 exit 1
 #
 # Note: bash-3.2-safe style (macOS system bash). `bash -n` before commit.
 
@@ -137,12 +137,12 @@ sort -u "$ART" -o "$ART" 2>/dev/null || : > "$ART"
 # --- 第 4 类引用：run: 行里调用的脚本（2026-09-30 补齐）------------------
 # 动机：本门原先只查 working-directory / cache-dependency-path / artifact path
 # 三类，**完全没查 run: 调用的脚本**。实测注入
-#   `- name: probe` + `run: bash scripts/DOES-NOT-EXIST-zzz.sh`
+#   `- name: probe` + `run: bash plugins/scripts/DOES-NOT-EXIST-zzz.sh`
 # 本门仍 rc=0 —— 即「job 指向不存在的脚本」这一**最常见的幻影门形态完全没覆盖**。
 # 而这恰是本仓已付出过两次代价的同一类病（见文件头 3edf3be7 与 2026-09-29 复发）。
 #
 # 判据（宁缺勿错）：只取**看起来确是我仓脚本**的 token ——
-#   路径以 scripts/ .github/ tools/ bin/ 开头，且扩展名是 .sh/.py/.mjs/.js/.ts
+#   路径以 plugins/scripts/ .github/ tools/ bin/ 开头，且扩展名是 .sh/.py/.mjs/.js/.ts
 #   且该行不含 ${{（运行期表达式求不出值）。
 # 刻意**不**查：cargo/npm/make/curl/系统命令 —— 它们不是仓库路径，
 # 按字符串猜会制造噪声；而噪声会让门被忽略（门一旦被忽略就等于没有门）。

@@ -4,7 +4,7 @@
 # 对账：frontend invoke("neobot_*") ↔ nt_commands.rs #[tauri::command]
 #      以及 CLI 子命令枚举 ↔ （已废弃的 MAP.md 面，见下）
 #
-# 用法：scripts/map-check.sh [--strict]
+# 用法：plugins/scripts/map-check.sh [--strict]
 #
 # ## 2026-10-06 裁决：废弃 MAP.md 对账面（原三向 → 现两向）
 #
@@ -83,13 +83,13 @@ trap 'rm -rf "$tmp"' EXIT
 # ⇒ 三处的正解都是**换一个结构化扫描器**，而不是继续给正则打补丁。
 #   `nt_api_contract.py:frontend_invocations()` 已经做对了（剥注释 + 字符串感知），
 #   ⭐⭐ **复用它 ⇒ 判据只有一份**，而不是两份实现必然漂。
-python3 "$ROOT/scripts/ops/nt_api_contract.py" --dump-frontend-cmds > "$tmp/fe.txt" 2>/dev/null \
+python3 "$ROOT/plugins/scripts/ops/nt_api_contract.py" --dump-frontend-cmds > "$tmp/fe.txt" 2>/dev/null \
   || { echo "MAP-CHECK-ABORT: 前端扫描器不可用（nt_api_contract.py 失败）"; [ "$STRICT" -eq 1 ] && exit 1; exit 0; }
 # 2) Rust 实际命令 —— 同样**委托**注册表宏（`neobot_commands!`），
 #    ⛔ 不再用 `grep "pub fn neobot_"`：那**只认 `neobot_` 前缀**，
 #    而契约表本就有一批无前缀命令（`quit_app`/`open_external_url`/`read_run_logs`/
 #    `log_frontend`/`write_clipboard_text`…）⇒ 实测会把它们全部误报成 BROKEN_IPC。
-python3 "$ROOT/scripts/ops/nt_api_contract.py" --dump-registered-cmds > "$tmp/rust.txt" 2>/dev/null \
+python3 "$ROOT/plugins/scripts/ops/nt_api_contract.py" --dump-registered-cmds > "$tmp/rust.txt" 2>/dev/null \
   || { echo "MAP-CHECK-ABORT: 注册表扫描器不可用（nt_api_contract.py 失败）"; [ "$STRICT" -eq 1 ] && exit 1; exit 0; }
 
 fail=0

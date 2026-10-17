@@ -3,7 +3,7 @@
 #
 # ## 为什么要第二层
 #
-# `scripts/check-commit-deletions.sh` 挂在 pre-commit，能拦住**走 hook** 的提交。
+# `plugins/scripts/check-commit-deletions.sh` 挂在 pre-commit，能拦住**走 hook** 的提交。
 # 但 `--no-verify`、libgit2、部分 GUI 客户端会绕过 hook —— 本仓历史上已有
 # 绕过 P0 编译门的先例（见 .githooks/pre-commit 头注）。
 # 既然本门守的是「别把别人的在途工作删进主干」这种**不可逆后果**，
@@ -85,7 +85,7 @@ fi
 
 ANCHOR=$BASE_SHA
 if [ -z "$ANCHOR" ]; then
-  ANCHOR=$(git log --diff-filter=A --format=%H -1 -- scripts/check-push-deletions.sh 2>/dev/null || true)
+  ANCHOR=$(git log --diff-filter=A --format=%H -1 -- plugins/scripts/check-push-deletions.sh 2>/dev/null || true)
 fi
 
 if [ -z "$ANCHOR" ]; then
@@ -143,7 +143,7 @@ if [ "$bad" -gt 0 ]; then
   echo "   $bad 个提交含未声明删除，拒绝推送。"
   echo "   补声明的办法（不改历史）：若这些提交尚未推送且你确认删除无误，"
   echo "   可用 git rebase -i 补 message；若是误删，先恢复文件再提交。"
-  echo "   详见 scripts/check-commit-deletions.sh 头注的事故记录。"
+  echo "   详见 plugins/scripts/check-commit-deletions.sh 头注的事故记录。"
   exit 1
 fi
 

@@ -5,8 +5,8 @@
 (errorType, fixHint, autoAction)，下次命中直接给药方，严重的自动执行。
 
 用法:
-  python3 scripts/ops/nt_retry.py --match "text of failure"   # 查药方
-  python3 scripts/ops/nt_retry.py --selftest
+  python3 plugins/scripts/ops/nt_retry.py --match "text of failure"   # 查药方
+  python3 plugins/scripts/ops/nt_retry.py --selftest
   from nt_retry import advise  # autoAction: none|retry|rebuild-gate|notify
 """
 import argparse

@@ -30,7 +30,7 @@
 #   find skills -name SKILL.md | wc -l                                    # 磁盘
 #   python3 -c "import json;d=json.load(open('skills/index.json'));\
 #     print(len(d['skill_index']), sum(len(v.get('skills',[])) for v in d['categories'].values()))"
-#   bash scripts/check-skill-gate.sh | head -2
+#   bash plugins/scripts/check-skill-gate.sh | head -2
 set -euo pipefail
 
 STRICT=0

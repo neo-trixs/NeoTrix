@@ -18,7 +18,7 @@
 
 ## 本门判据（C1–C6，全部零假阳性）
 
-1. **C1 载体存在**：`config/plugin-manifest.toml` 与 `scripts/plugin-registry.tsv`
+1. **C1 载体存在**：`config/plugin-manifest.toml` 与 `plugins/scripts/plugin-registry.tsv`
    必须在位（缺任一 ⇒ 红，防清单被删）。
 2. **C2 loader 非空**：`plugin-registry.tsv` 每条数据行第 4 列（非注释、非空行）
    必须非空 —— 「loader 必填」是模型的定义。
@@ -45,10 +45,10 @@
 
 ## 用法
 
-    python3 scripts/ops/check_plugin_manifest.py            # advisory, exit 0
-    python3 scripts/ops/check_plugin_manifest.py --strict   # 任一失败 exit 1
-    python3 scripts/ops/check_plugin_manifest.py --list     # 打印登记表
-    python3 scripts/ops/check_plugin_manifest.py --selftest # 合成夹具自证能失败
+    python3 plugins/scripts/ops/check_plugin_manifest.py            # advisory, exit 0
+    python3 plugins/scripts/ops/check_plugin_manifest.py --strict   # 任一失败 exit 1
+    python3 plugins/scripts/ops/check_plugin_manifest.py --list     # 打印登记表
+    python3 plugins/scripts/ops/check_plugin_manifest.py --selftest # 合成夹具自证能失败
 
 ## 新门必须先证明自己会失败（AGENTS.md 2026-10-12 立规）
 
@@ -68,7 +68,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MANIFEST = "config/plugin-manifest.toml"
-REGISTRY = "scripts/plugin-registry.tsv"
+REGISTRY = "plugins/scripts/plugin-registry.tsv"
 SKILL_INDEX = "skills/index.json"
 SKILL_LOADER_RS = "neotrix-core/src/skill_loader.rs"
 
@@ -226,7 +226,7 @@ COUNT_SPECS: list[tuple[str, str, str | None]] = [
     ("crystal_kernel_plugins", "count_modules", "neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/*.rs"),
     ("opencode_agents", "count", ".opencode/agent/*.md"),
     ("skills", "count", None),           # None = 数 SKILL.md
-    ("scripts", "gate_count", "scripts/check-*.sh"),
+    ("scripts", "gate_count", "plugins/scripts/check-*.sh"),
 ]
 #: 这些 glob 命中的是「插件/模块文件 + mod.rs 门面」，快照口径为**不含 mod.rs**
 #: （manifest 的 count_top_level/count_modules 注释明写「不含 mod.rs」）。
@@ -317,21 +317,21 @@ def selftest() -> int:
     rs_bad = "pub fn something_else() {}\n"
 
     fixtures = {
-        "loader-empty": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py", loader=""),
+        "loader-empty": (registry_tpl.format(src="{ROOT}/plugins/scripts/ops/nt_*.py", loader=""),
                          index_ok, rs_ok, "C2"),
-        "src-missing": (registry_tpl.format(src="{ROOT}/scripts/ops/__nope__/ghost.py",
-                                            loader="python3 {ROOT}/scripts/ops/x.py"),
+        "src-missing": (registry_tpl.format(src="{ROOT}/plugins/scripts/ops/__nope__/ghost.py",
+                                            loader="python3 {ROOT}/plugins/scripts/ops/x.py"),
                         index_ok, rs_ok, "C3"),
-        "anchor-missing": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
-                                                loader="python3 {ROOT}/scripts/ops/x.py"),
+        "anchor-missing": (registry_tpl.format(src="{ROOT}/plugins/scripts/ops/nt_*.py",
+                                                loader="python3 {ROOT}/plugins/scripts/ops/x.py"),
                            index_bad, rs_bad, "C4"),
         # C5：manifest 声明 opencode_agents.count=4，但夹具里造 1 个 agent ⇒ 漂移
-        "count-drift": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
-                                            loader="python3 {ROOT}/scripts/ops/x.py"),
+        "count-drift": (registry_tpl.format(src="{ROOT}/plugins/scripts/ops/nt_*.py",
+                                            loader="python3 {ROOT}/plugins/scripts/ops/x.py"),
                         index_ok, rs_ok, "C5"),
         # C6：在 neotrix-core/src 下放一个含字面量的受害文件 ⇒ 必须判红
-        "literal-new": (registry_tpl.format(src="{ROOT}/scripts/ops/nt_*.py",
-                                            loader="python3 {ROOT}/scripts/ops/x.py"),
+        "literal-new": (registry_tpl.format(src="{ROOT}/plugins/scripts/ops/nt_*.py",
+                                            loader="python3 {ROOT}/plugins/scripts/ops/x.py"),
                         index_ok, rs_ok, "C6"),
     }
     # 各夹具的 manifest 内容（D 需声明一个会漂移的 count）
@@ -348,7 +348,7 @@ def selftest() -> int:
         reg_src, idx_src, rs_src, expect_tag = fixtures[kind]
         with tempfile.TemporaryDirectory() as tmp:
             root = tmp
-            for d in ("config", "scripts/ops", "neotrix-core/src", "skills"):
+            for d in ("config", "plugins/scripts/ops", "neotrix-core/src", "skills"):
                 os.makedirs(os.path.join(root, d), exist_ok=True)
             man_body = MANIFEST_DRIFT if kind == "count-drift" else MANIFEST_PLAIN
             with open(os.path.join(root, MANIFEST), "w") as fh:
@@ -361,7 +361,7 @@ def selftest() -> int:
             with open(reg_path, "w") as fh:
                 fh.write(reg_src.replace("{ROOT}", root))
             # 让 glob 类 source 可命中（写一个真实文件）
-            with open(os.path.join(root, "scripts/ops/nt_demo.py"), "w") as fh:
+            with open(os.path.join(root, "plugins/scripts/ops/nt_demo.py"), "w") as fh:
                 fh.write("# demo\n")
             with open(os.path.join(root, SKILL_INDEX), "w") as fh:
                 fh.write(idx_src)

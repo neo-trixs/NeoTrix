@@ -14,8 +14,8 @@
 trending 快照），避免重复劳动、并标出哪些是"回归"。
 
 用法:
-  python3 scripts/ops/nt_hf_survey.py
-  python3 scripts/ops/nt_hf_survey.py --selftest
+  python3 plugins/scripts/ops/nt_hf_survey.py
+  python3 plugins/scripts/ops/nt_hf_survey.py --selftest
 退出码: 0=全部可取 1=有 gated/不可取
 """
 import argparse

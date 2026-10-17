@@ -12,7 +12,7 @@
 3. **围栏解析失败**：复杂的一行命令内嵌在 markdown 围栏里，编辑时极易破坏围栏结构
    ⇒ `nt_map_reconcile` 报 `assertions=0`，而这个"失败"被误当成修复失败。
 
-⇒ 复杂逻辑落脚本，围栏只写 `cmd:python3 scripts/ops/check_layer_map_consumers.py`。
+⇒ 复杂逻辑落脚本，围栏只写 `cmd:python3 plugins/scripts/ops/check_layer_map_consumers.py`。
 这与本仓既有纪律一致：门逻辑不写在配置/文档里。
 
 退出码遵循门族约定：0 通过 / 1 有幽灵 / 2 门自身无法判定。

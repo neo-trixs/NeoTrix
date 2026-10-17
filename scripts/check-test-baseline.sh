@@ -3,10 +3,10 @@
 # recorded as a ledger instead of a permanently red CI.
 #
 # Usage:
-#   bash scripts/check-test-baseline.sh              # run + report, never fail
-#   bash scripts/check-test-baseline.sh --strict     # fail on NEW failures
-#   bash scripts/check-test-baseline.sh --update-baseline
-#   bash scripts/check-test-baseline.sh --list       # just show the ledger
+#   bash plugins/scripts/check-test-baseline.sh              # run + report, never fail
+#   bash plugins/scripts/check-test-baseline.sh --strict     # fail on NEW failures
+#   bash plugins/scripts/check-test-baseline.sh --update-baseline
+#   bash plugins/scripts/check-test-baseline.sh --list       # just show the ledger
 #
 # Why this exists (2026-09-28):
 #   HEAD did not compile for a long time, so `cargo test --lib -p neotrix` had
@@ -21,7 +21,7 @@
 #   makes the debt *visible and countable* while blocking any NEW failure, so
 #   the signal is real again.
 #
-#   Same pattern as scripts/check-truth-surface.sh and check-layer-deps.sh.
+#   Same pattern as plugins/scripts/check-truth-surface.sh and check-layer-deps.sh.
 #
 # Exit: 0 pass, 1 new failures (--strict), 2 bad usage / build failure.
 
@@ -48,7 +48,7 @@ extract_failing() {
     | sort -u
 }
 
-BASELINE="scripts/test-failures-baseline.txt"
+BASELINE="plugins/scripts/test-failures-baseline.txt"
 STRICT=0
 UPDATE=0
 LIST=0

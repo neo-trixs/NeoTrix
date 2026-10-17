@@ -13,8 +13,8 @@
   - 所以本工具**恒退出 0**：它是 reporter，不是 gate（R-GRAN-3：
     首版判据不得采信为门）。要拦人，靠开工前声明文件列表的约定，不靠本工具。
 
-用法: python3 scripts/ops/nt_touch_check.py [--claim PATH]... PATH...
-示例: python3 scripts/ops/nt_touch_check.py --claim a.rs --claim b.rs a.rs b.rs c.rs
+用法: python3 plugins/scripts/ops/nt_touch_check.py [--claim PATH]... PATH...
+示例: python3 plugins/scripts/ops/nt_touch_check.py --claim a.rs --claim b.rs a.rs b.rs c.rs
 退出码: 恒 0（报告模式）。
 """
 import os

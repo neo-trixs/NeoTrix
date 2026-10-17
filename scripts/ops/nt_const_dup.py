@@ -24,12 +24,12 @@
 `# 解释 E8_DIM 的含义` 这类注释会造成假阳性。工具已剥离注释与字符串（见 `_strip`）。
 
 用法：
-    python3 scripts/ops/nt_const_dup.py                     # 扫描默认根
-    python3 scripts/ops/nt_const_dup.py --root <dir> ...    # 指定根（可多次）
-    python3 scripts/ops/nt_const_dup.py --only-identical    # 只看值同的真重复
-    python3 scripts/ops/nt_const_dup.py --only-divergent    # 只看同名不同义
-    python3 scripts/ops/nt_const_dup.py --min-sites 2
-    python3 scripts/ops/nt_const_dup.py selftest
+    python3 plugins/scripts/ops/nt_const_dup.py                     # 扫描默认根
+    python3 plugins/scripts/ops/nt_const_dup.py --root <dir> ...    # 指定根（可多次）
+    python3 plugins/scripts/ops/nt_const_dup.py --only-identical    # 只看值同的真重复
+    python3 plugins/scripts/ops/nt_const_dup.py --only-divergent    # 只看同名不同义
+    python3 plugins/scripts/ops/nt_const_dup.py --min-sites 2
+    python3 plugins/scripts/ops/nt_const_dup.py selftest
 """
 from __future__ import annotations
 

@@ -10,7 +10,7 @@
 #   3. 前端类型  npm run typecheck
 #   4. 前端自测  npm run selftest
 #   5. 编译检查  cargo check -p neobot-desktop --all-targets
-#   6. IPC 键名  python3 scripts/ops/nt_ipc_keys.py（前端 invoke 键 ↔ Rust 形参）
+#   6. IPC 键名  python3 plugins/scripts/ops/nt_ipc_keys.py（前端 invoke 键 ↔ Rust 形参）
 #
 # ═══════════════════════════════════════════════════════════════════════
 # 它**刻意不覆盖**什么（别拿「脚本绿了」当「App 没问题」的证据）
@@ -35,7 +35,7 @@
 # 已知缺口（源级复核，非执行覆盖）—— 2026-09-28
 # ═══════════════════════════════════════════════════════════════════════
 # ~~前端 invoke 键名 vs Rust 形参名没人守~~ → **已关闭（2026-09-28，接入第 6 步）**。
-# 曾经这条写着「本脚本验不了，只能靠人读」—— 现在由 `scripts/ops/nt_ipc_keys.py`
+# 曾经这条写着「本脚本验不了，只能靠人读」—— 现在由 `plugins/scripts/ops/nt_ipc_keys.py`
 # 静态核对并作为第 6 步进门：97 声明 / 97 注册 / 0 键名错配。
 #
 # 仍**不覆盖**的两点，别把「第 6 步绿了」当成端到端通了：
@@ -50,8 +50,8 @@
 # ═══════════════════════════════════════════════════════════════════════
 # 用法
 # ═══════════════════════════════════════════════════════════════════════
-#   sh scripts/ops/nt_smoke.sh              # 内存门 BLOCKED 则只报告并退出 2
-#   FORCE_SMOKE=1 sh scripts/ops/nt_smoke.sh   # 明知内存紧张仍要跑（自己负责）
+#   sh plugins/scripts/ops/nt_smoke.sh              # 内存门 BLOCKED 则只报告并退出 2
+#   FORCE_SMOKE=1 sh plugins/scripts/ops/nt_smoke.sh   # 明知内存紧张仍要跑（自己负责）
 #
 # 退出码：0 全绿；1 有步骤失败；2 内存门 BLOCKED 且未 FORCE；9 环境不对。
 
@@ -168,7 +168,7 @@ summarise() {
 }
 
 # ─── 内存门：报告 + 尊重 ───
-GATE="sh $ROOT/scripts/ops/nt_mem_gate.sh"
+GATE="sh $ROOT/plugins/scripts/ops/nt_mem_gate.sh"
 echo "──────────────────────────────────────────────────────────────"
 echo "[smoke] 0/5 内存门"
 $GATE
@@ -245,7 +245,7 @@ run_step "5 编译检查 (neobot-desktop --all-targets)" "$LOGDIR/05-check.log" 
 #    2026-10-07：桌面 nt_commands 已迁出本仓 ⇒ 仅当 Neo/neobot 在位时跑，否则 SKIP。
 if [ -d "$HOME/Downloads/Neo/neobot/apps/neobot-desktop/src/nt_commands" ]; then
   run_step "6 IPC 键名核对 (nt_ipc_keys.py @ Neo/neobot)" "$LOGDIR/06-ipc-keys.log" \
-    sh -c "python3 '$ROOT/scripts/ops/nt_ipc_keys.py' --root '$HOME/Downloads/Neo/neobot'"
+    sh -c "python3 '$ROOT/plugins/scripts/ops/nt_ipc_keys.py' --root '$HOME/Downloads/Neo/neobot'"
 else
   record "6 IPC 键名核对 (Neo/neobot 不在位, SKIP)" "SKIP" 0
 fi

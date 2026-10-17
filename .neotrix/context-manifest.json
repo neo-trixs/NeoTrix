@@ -20,8 +20,8 @@
           "docs/architecture/SIM-PROTOCOL.md",
           "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
           "neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs",
-          "scripts/layer-deps-baseline.txt",
-          "scripts/ops/nt_manifest.py"
+          "plugins/scripts/layer-deps-baseline.txt",
+          "plugins/scripts/ops/nt_manifest.py"
         ],
         "cargo_lock": true,
         "fingerprint": "69f893b0f0430f5f"
@@ -48,8 +48,8 @@
           "docs/architecture/SIM-PROTOCOL.md",
           "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
           "neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs",
-          "scripts/layer-deps-baseline.txt",
-          "scripts/ops/nt_manifest.py"
+          "plugins/scripts/layer-deps-baseline.txt",
+          "plugins/scripts/ops/nt_manifest.py"
         ],
         "cargo_lock": true,
         "fingerprint": "69f893b0f0430f5f"
@@ -76,8 +76,8 @@
           "docs/architecture/SIM-PROTOCOL.md",
           "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
           "neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs",
-          "scripts/layer-deps-baseline.txt",
-          "scripts/ops/nt_manifest.py"
+          "plugins/scripts/layer-deps-baseline.txt",
+          "plugins/scripts/ops/nt_manifest.py"
         ],
         "cargo_lock": true,
         "fingerprint": "69f893b0f0430f5f"
@@ -104,8 +104,8 @@
           "docs/architecture/SIM-PROTOCOL.md",
           "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
           "neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs",
-          "scripts/layer-deps-baseline.txt",
-          "scripts/ops/nt_manifest.py"
+          "plugins/scripts/layer-deps-baseline.txt",
+          "plugins/scripts/ops/nt_manifest.py"
         ],
         "cargo_lock": true,
         "fingerprint": "69f893b0f0430f5f"
@@ -133,8 +133,8 @@
           "docs/architecture/SIM-PROTOCOL.md",
           "neotrix-core/src/l0_substrate/nt_core_kb_primitives.rs",
           "neotrix-core/src/l5_cognition/nt_mind/evolution/evolution_daemon.rs",
-          "scripts/layer-deps-baseline.txt",
-          "scripts/ops/nt_manifest.py"
+          "plugins/scripts/layer-deps-baseline.txt",
+          "plugins/scripts/ops/nt_manifest.py"
         ],
         "cargo_lock": true,
         "fingerprint": "69f893b0f0430f5f"

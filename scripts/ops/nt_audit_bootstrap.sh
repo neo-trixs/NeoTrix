@@ -21,10 +21,10 @@
 #   --merge-only   只把已有 per-crate 边表合并，不重新抽取。
 #
 # 用法：
-#   bash scripts/ops/nt_audit_bootstrap.sh              # quick scope
-#   bash scripts/ops/nt_audit_bootstrap.sh --scope full
-#   bash scripts/ops/nt_audit_bootstrap.sh --merge-only
-#   bash scripts/ops/nt_audit_bootstrap.sh --list       # 列出 member 与将产出的文件
+#   bash plugins/scripts/ops/nt_audit_bootstrap.sh              # quick scope
+#   bash plugins/scripts/ops/nt_audit_bootstrap.sh --scope full
+#   bash plugins/scripts/ops/nt_audit_bootstrap.sh --merge-only
+#   bash plugins/scripts/ops/nt_audit_bootstrap.sh --list       # 列出 member 与将产出的文件
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -89,8 +89,8 @@ if [ -n "${LIST_ONLY:-}" ]; then
   exit 0
 fi
 
-if [ ! -f scripts/ops/nt_calledges.py ]; then
-  echo "missing scripts/ops/nt_calledges.py — cannot bootstrap" >&2
+if [ ! -f plugins/scripts/ops/nt_calledges.py ]; then
+  echo "missing plugins/scripts/ops/nt_calledges.py — cannot bootstrap" >&2
   exit 2
 fi
 
@@ -120,7 +120,7 @@ if [ "$SCOPE" = "full" ]; then
     i=$((i + 1))
     name="$(basename "$d")"
     echo "[bootstrap] ($i) $name"
-    python3 scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl"
+    python3 plugins/scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl"
     [ -f "$EDGE_DIR/edges-$name.jsonl" ] && cat "$EDGE_DIR/edges-$name.jsonl" >> "$EDGE_DIR/edges-all.jsonl.part"
   done
   mv "$EDGE_DIR/edges-all.jsonl.part" "$EDGE_DIR/edges-all.jsonl"
@@ -135,7 +135,7 @@ ok=0; fail=0
 while read -r d; do
   name="$(basename "$d")"
   printf '  %-34s ' "$name"
-  if python3 scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl" 2>"$EDGE_DIR/.last-err"; then
+  if python3 plugins/scripts/ops/nt_calledges.py --crate "$d" --out "$EDGE_DIR/edges-$name.jsonl" 2>"$EDGE_DIR/.last-err"; then
     lines=$(grep -c '' "$EDGE_DIR/edges-$name.jsonl" 2>/dev/null || echo 0)
     echo "ok ($lines edges)"
     ok=$((ok + 1))
@@ -149,9 +149,9 @@ rm -f "$EDGE_DIR/.last-err"
 echo
 echo "[bootstrap] 完成：$ok 成功 / $fail 失败"
 echo "[bootstrap] 现在可跑："
-echo "  python3 scripts/ops/nt_fn_drift.py --db $EDGE_DIR/edges-<crate>.jsonl --only-different"
-echo "  python3 scripts/ops/nt_dup_dead.py --db $EDGE_DIR/edges-<crate>.jsonl"
-echo "  python3 scripts/ops/nt_decompose.py atoms --db $EDGE_DIR/edges-<crate>.jsonl --root <sym>"
+echo "  python3 plugins/scripts/ops/nt_fn_drift.py --db $EDGE_DIR/edges-<crate>.jsonl --only-different"
+echo "  python3 plugins/scripts/ops/nt_dup_dead.py --db $EDGE_DIR/edges-<crate>.jsonl"
+echo "  python3 plugins/scripts/ops/nt_decompose.py atoms --db $EDGE_DIR/edges-<crate>.jsonl --root <sym>"
 echo "⛔ 跨 crate 全局分诊需要 edges-all.jsonl：--scope full（或已有 per-crate 时 --merge-only）"
 [ "$fail" -gt 0 ] && exit 1
 exit 0

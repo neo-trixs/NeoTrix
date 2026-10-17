@@ -20,8 +20,8 @@
   datasets/hf_distilled/symbol_chains.jsonl  rich 行（digest --rich 用）
 
 用法:
-  python3 scripts/ops/nt_symbol_brain.py
-  python3 scripts/ops/nt_symbol_brain.py --selftest
+  python3 plugins/scripts/ops/nt_symbol_brain.py
+  python3 plugins/scripts/ops/nt_symbol_brain.py --selftest
 """
 import argparse
 import json

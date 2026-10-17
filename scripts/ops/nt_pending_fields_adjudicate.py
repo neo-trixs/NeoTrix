@@ -29,9 +29,9 @@
 # 用法
 
 ```bash
-python3 scripts/ops/nt_pending_fields_adjudicate.py            # 汇总表
-python3 scripts/ops/nt_pending_fields_adjudicate.py --json      # 机读
-python3 scripts/ops/nt_pending_fields_adjudicate.py --field arb_opportunity
+python3 plugins/scripts/ops/nt_pending_fields_adjudicate.py            # 汇总表
+python3 plugins/scripts/ops/nt_pending_fields_adjudicate.py --json      # 机读
+python3 plugins/scripts/ops/nt_pending_fields_adjudicate.py --field arb_opportunity
 ```
 
 # ⛔ 只读性（R-SCAN-4）

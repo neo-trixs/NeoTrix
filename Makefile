@@ -3,14 +3,14 @@
 # 启动后台守护进程（带 tracing 日志追踪）
 run:
 	@echo "[MAKEFILE] 重启 NeoTrix 后台守护进程 (tracing enabled)..."
-	@skills/dev-tools/daemon-monitor/daemon-monitor.sh stop 2>/dev/null; sleep 1
+	@plugins/skills/dev-tools/daemon-monitor/daemon-monitor.sh stop 2>/dev/null; sleep 1
 	@RUST_LOG=info,neotrix=debug,tokio=warn cargo run --bin daemon 2>&1 &
 	@sleep 3
 	@pgrep -f "target/debug/daemon" | head -1 > /tmp/neotrix_daemon.pid
 	@echo "✅ 守护进程已启动 (PID: $$(cat /tmp/neotrix_daemon.pid))"
 	@echo "📋 实时日志追踪: tail -f /tmp/neotrix/daemon.log"
 	@echo "📋 健康状态: cat /tmp/neotrix_daemon.health"
-	@skills/dev-tools/daemon-monitor/daemon-monitor.sh status
+	@plugins/skills/dev-tools/daemon-monitor/daemon-monitor.sh status
 
 # 同步 TODO（单次）
 sync-todo:
@@ -30,15 +30,15 @@ daemon-todo:
 # 安装 Git hook
 install-hook:
 	@echo "[MAKEFILE] 安装 Git post-commit hook..."
-	@chmod +x skills/dev-tools/git-hook/git-hook.sh
-	@ln -sf ../../skills/dev-tools/git-hook/git-hook.sh .git/hooks/post-commit
+	@chmod +x plugins/skills/dev-tools/git-hook/git-hook.sh
+	@ln -sf ../../../plugins/skills/dev-tools/git-hook/git-hook.sh .git/hooks/post-commit
 	@echo "[MAKEFILE] Hook 安装完成"
 
 # 安装 launchd 服务（macOS）
 # 模板中的 @NEOTRIX_HOME@ / @NEOTRIX_ROOT@ 在安装时替换（launchd 不展开 $HOME）。
 install-launchd:
 	@echo "[MAKEFILE] 安装 launchd 服务..."
-	@sed -e "s|@NEOTRIX_HOME@|$$HOME|g" -e "s|@NEOTRIX_ROOT@|$$(pwd)|g" skills/dev-tools/launchd-service/com.neotrix.todo-sync.plist.in > ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
+	@sed -e "s|@NEOTRIX_HOME@|$$HOME|g" -e "s|@NEOTRIX_ROOT@|$$(pwd)|g" plugins/skills/dev-tools/launchd-service/com.neotrix.todo-sync.plist.in > ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
 	@launchctl load ~/Library/LaunchAgents/com.neotrix.todo-sync.plist
 	@echo "[MAKEFILE] 服务已启动（间隔300秒）"
 	@echo "[MAKEFILE] 查看日志: tail -f /tmp/neotrix-todo-sync.log"
@@ -264,19 +264,19 @@ current-version:
 
 # 最快验证门: 前端 tsc+tests + cargo check
 desktop-check:
-	@skills/dev-tools/build-desktop/build-desktop.sh check
+	@plugins/skills/dev-tools/build-desktop/build-desktop.sh check
 
 # 前端构建 + cargo build 桌面二进制 (--release 传 RELEASE=1)
 desktop-build:
-	@skills/dev-tools/build-desktop/build-desktop.sh build $(if $(RELEASE),--release)
+	@plugins/skills/dev-tools/build-desktop/build-desktop.sh build $(if $(RELEASE),--release)
 
 # 完整 tauri build --no-bundle → 未打包 .app 本地验证
 desktop-package-dir:
-	@skills/dev-tools/build-desktop/build-desktop.sh package:dir
+	@plugins/skills/dev-tools/build-desktop/build-desktop.sh package:dir
 
 # 完整 tauri build → 原生安装包 (dmg/appimage/msi) + updater 签名
 desktop-package:
-	@skills/dev-tools/build-desktop/build-desktop.sh package
+	@plugins/skills/dev-tools/build-desktop/build-desktop.sh package
 
 # ═══════════════════════════════════════════════════════════
 # 开发快捷命令 (Dev Commands)

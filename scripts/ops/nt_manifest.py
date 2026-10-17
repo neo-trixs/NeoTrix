@@ -17,17 +17,17 @@ Context Manifest 概念）：一条结论 + 它所依赖的环境指纹 + 证据
 
 ## 用法
     # 记录一条结论（会连同环境指纹一起存）
-    python3 scripts/ops/nt_manifest.py add "13/58 → 58/58 路径解析已修" \
+    python3 plugins/scripts/ops/nt_manifest.py add "13/58 → 58/58 路径解析已修" \
         --claim skill_index_path_resolution \
         --evidence "neotrix-core/src/skill_loader.rs:267" \
         --evidence "python3 复测 index.json 58/58 命中" \
         --env clean-checkout          # 可选：声明测量台
 
     # 查
-    python3 scripts/ops/nt_manifest.py list
-    python3 scripts/ops/nt_manifest.py show skill_index_path_resolution
-    python3 scripts/ops/nt_manifest.py stale            # 环境已变但结论没重验
-    python3 scripts/ops/nt_manifest.py audit            # 门：file:line 是否还指向实文件
+    python3 plugins/scripts/ops/nt_manifest.py list
+    python3 plugins/scripts/ops/nt_manifest.py show skill_index_path_resolution
+    python3 plugins/scripts/ops/nt_manifest.py stale            # 环境已变但结论没重验
+    python3 plugins/scripts/ops/nt_manifest.py audit            # 门：file:line 是否还指向实文件
 """
 import argparse
 import hashlib

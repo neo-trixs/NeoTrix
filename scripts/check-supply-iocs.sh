@@ -8,7 +8,7 @@
 # M2 (SIM-52): +2 advisory sweeps (never FAIL, WARN only):
 #   A. foreign-code loaders (KaLM/R11: checkpoint .py, trust_remote_code, pickle/torch loads).
 #   B. license hygiene (multica/R12: BSL/FSL/PolyForm/Commons-Clause/AGPL + lock stanzas w/o license).
-# Usage: bash scripts/check-supply-iocs.sh [lockfile]  (default: Cargo.lock)
+# Usage: bash plugins/scripts/check-supply-iocs.sh [lockfile]  (default: Cargo.lock)
 # Exit 0 = clean, 1 = HIT (treat host as suspect per Socket guidance).
 # Note: bash-3.2-safe style. `bash -n` before commit.
 

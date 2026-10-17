@@ -12,9 +12,9 @@
 只读不写，零依赖（rg 优先，fallback grep）。
 
 用法:
-  python3 scripts/ops/nt_locate.py --selector ".sidebar > button.primary" --root .
-  python3 scripts/ops/nt_locate.py --component CrystalIterState --source-file handlers_crystal.rs --root .
-  python3 scripts/ops/nt_locate.py --selftest
+  python3 plugins/scripts/ops/nt_locate.py --selector ".sidebar > button.primary" --root .
+  python3 plugins/scripts/ops/nt_locate.py --component CrystalIterState --source-file handlers_crystal.rs --root .
+  python3 plugins/scripts/ops/nt_locate.py --selftest
 """
 import argparse
 import json
@@ -244,7 +244,7 @@ def main():
     if args.audit:
         doc, found = load_index(args.root)
         if not doc:
-            print("no index found; run: python3 scripts/ops/nt_mapgen.py", flush=True)
+            print("no index found; run: python3 plugins/scripts/ops/nt_mapgen.py", flush=True)
             raise SystemExit(1)
         missing, extra, (hit, total) = audit_index(doc, os.path.abspath(args.root))
         print(f"[audit] index={found} rs_coverage={hit}/{total} "

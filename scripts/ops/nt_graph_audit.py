@@ -20,9 +20,9 @@
   - 总度 = 出度 + 入度
 
 用法:
-  python3 scripts/ops/nt_graph_audit.py                 # 体检活库
-  python3 scripts/ops/nt_graph_audit.py --json          # 机器可读
-  python3 scripts/ops/nt_graph_audit.py --selftest
+  python3 plugins/scripts/ops/nt_graph_audit.py                 # 体检活库
+  python3 plugins/scripts/ops/nt_graph_audit.py --json          # 机器可读
+  python3 plugins/scripts/ops/nt_graph_audit.py --selftest
 退出码: 0=健康 1=有 FAIL 项 2=库不可解析
 """
 import argparse
@@ -244,7 +244,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--scan-scripts", default="",
-                    help="同时扫该目录下源码里超界的硬编码 M-id（如 scripts/ops）")
+                    help="同时扫该目录下源码里超界的硬编码 M-id（如 plugins/scripts/ops）")
     args = ap.parse_args()
     if args.selftest:
         return selftest()

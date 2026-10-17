@@ -5,8 +5,8 @@
   {rounds_completed, next_seed, batch, target_rounds, log[]}
 
 用法：
-  python3 scripts/ops/nt_web_loop.py          # 输出下一轮 10 个 fresh 目标
-  python3 scripts/ops/nt_web_loop.py --commit <rawfile> <n_ok>
+  python3 plugins/scripts/ops/nt_web_loop.py          # 输出下一轮 10 个 fresh 目标
+  python3 plugins/scripts/ops/nt_web_loop.py --commit <rawfile> <n_ok>
       # 本轮入茧成功后登记：rounds_completed+1，next_seed+1
 
 fresh 定义：不在 datasets/mining/web_raw_*.jsonl 的 principle_pid 集合中，

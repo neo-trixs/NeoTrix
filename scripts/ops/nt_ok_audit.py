@@ -12,9 +12,9 @@
    再用括号配平求出每个 item 的真实结束行，**逐行区间**排除。
 
 用法:
-    python3 scripts/ops/nt_ok_audit.py                 # 汇总 + 按文件分组
-    python3 scripts/ops/nt_ok_audit.py --file <path>   # 单文件逐条
-    python3 scripts/ops/nt_ok_audit.py --kind fail    # 只看 fs/写类（高风险）
+    python3 plugins/scripts/ops/nt_ok_audit.py                 # 汇总 + 按文件分组
+    python3 plugins/scripts/ops/nt_ok_audit.py --file <path>   # 单文件逐条
+    python3 plugins/scripts/ops/nt_ok_audit.py --kind fail    # 只看 fs/写类（高风险）
 """
 import os
 import re

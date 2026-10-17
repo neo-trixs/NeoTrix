@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check_capability_liveness（R-P79「导出≠接入」门）
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # # 为什么要注入一个**新文件**而不是改现有模块
 #
@@ -20,9 +20,9 @@
 # ⚠️ 断言必须指名：只判 rc 会自证循环（门可能因别的豁免项变化而红）。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
-GATE="scripts/ops/check_capability_liveness.py"
+GATE="plugins/scripts/ops/check_capability_liveness.py"
 INJ="neotrix-core/src/sleep.rs"
 FUNC="nt_probe_dead_liveness"
 

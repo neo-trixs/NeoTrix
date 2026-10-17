@@ -27,13 +27,13 @@
 它**不删任何东西**，也不自动判死。
 
 用法：
-    python3 scripts/ops/nt_pub_dead.py                      # 扫默认根
-    python3 scripts/ops/nt_pub_dead.py --root <dir> ...    # 指定根（可多次）
-    python3 scripts/ops/nt_pub_dead.py --kinds const,fn    # 只看某些类别
-    python3 scripts/ops/nt_pub_dead.py --include-tests      # 把 tests/ 也算进引用面
-    python3 scripts/ops/nt_pub_dead.py --limit 30
-    python3 scripts/ops/nt_pub_dead.py --json
-    python3 scripts/ops/nt_pub_dead.py selftest
+    python3 plugins/scripts/ops/nt_pub_dead.py                      # 扫默认根
+    python3 plugins/scripts/ops/nt_pub_dead.py --root <dir> ...    # 指定根（可多次）
+    python3 plugins/scripts/ops/nt_pub_dead.py --kinds const,fn    # 只看某些类别
+    python3 plugins/scripts/ops/nt_pub_dead.py --include-tests      # 把 tests/ 也算进引用面
+    python3 plugins/scripts/ops/nt_pub_dead.py --limit 30
+    python3 plugins/scripts/ops/nt_pub_dead.py --json
+    python3 plugins/scripts/ops/nt_pub_dead.py selftest
 """
 from __future__ import annotations
 

@@ -24,10 +24,10 @@
 
 # 用法
 
-    python3 scripts/ops/nt_symbols.py --check           # 校验登记册（CI 用）
-    python3 scripts/ops/nt_symbols.py --selftest        # 证明本门判得对
-    python3 scripts/ops/nt_symbols.py --build           # 渲染 sheet.svg/index.html/单符号
-    python3 scripts/ops/nt_symbols.py --build --png     # 附带 cairosvg 栅格化（可选依赖）
+    python3 plugins/scripts/ops/nt_symbols.py --check           # 校验登记册（CI 用）
+    python3 plugins/scripts/ops/nt_symbols.py --selftest        # 证明本门判得对
+    python3 plugins/scripts/ops/nt_symbols.py --build           # 渲染 sheet.svg/index.html/单符号
+    python3 plugins/scripts/ops/nt_symbols.py --build --png     # 附带 cairosvg 栅格化（可选依赖）
 
 # 退出码
 

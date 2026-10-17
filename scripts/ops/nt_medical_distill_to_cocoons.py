@@ -33,10 +33,10 @@ provenance / sha256 / license 全量落在项目 manifest 里。
 把合成医学文本按 0.9+ 置信度灌进知识核心 = 伪造权威，故不做。
 
 用法（项目根执行）:
-  python3 scripts/ops/nt_medical_distill_to_cocoons.py --dry-run
-  python3 scripts/ops/nt_medical_distill_to_cocoons.py --commit
-  python3 scripts/ops/nt_medical_distill_to_cocoons.py --commit --limit 300
-  python3 scripts/ops/nt_medical_distill_to_cocoons.py --selftest
+  python3 plugins/scripts/ops/nt_medical_distill_to_cocoons.py --dry-run
+  python3 plugins/scripts/ops/nt_medical_distill_to_cocoons.py --commit
+  python3 plugins/scripts/ops/nt_medical_distill_to_cocoons.py --commit --limit 300
+  python3 plugins/scripts/ops/nt_medical_distill_to_cocoons.py --selftest
 """
 import argparse
 import json

@@ -1,7 +1,7 @@
 {
   "schema": "nt-parity/reference/1",
   "capability": "lru_core",
-  "generated_by": "scripts/ops/nt_parity_ref.py",
+  "generated_by": "plugins/scripts/ops/nt_parity_ref.py",
   "reference_impl": {
     "crate": "lru@0.18.5",
     "source": "local cargo registry (vendored dependency, offline)",

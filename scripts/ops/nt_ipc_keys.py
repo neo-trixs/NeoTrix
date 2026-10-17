@@ -4,7 +4,7 @@
 
 ## ⛔⛔ 2026-10-09 补「本脚本的适用范围」—— 本仓跑它**必然 ABORT**，这是**设计如此**，不是坏了
 
-**实测（2026-10-09）**：在本仓直接 `python3 scripts/ops/nt_ipc_keys.py`
+**实测（2026-10-09）**：在本仓直接 `python3 plugins/scripts/ops/nt_ipc_keys.py`
 ⇒ `ABORT: 缺路径: …/apps/neobot-desktop/src/nt_commands{,rs}`，退出码 **2**。
 
 **根因**：本脚本的默认路径假设的是**另一个 workspace** 的目录布局
@@ -15,10 +15,10 @@
 
 ## 它真正的调用方是谁
 
-`scripts/ops/nt_smoke.sh` 第 6 步，**带 `--root` 指向仓外 workspace**：
+`plugins/scripts/ops/nt_smoke.sh` 第 6 步，**带 `--root` 指向仓外 workspace**：
 
 ```sh
-python3 scripts/ops/nt_ipc_keys.py --root "$HOME/Downloads/Neo/neobot"
+python3 plugins/scripts/ops/nt_ipc_keys.py --root "$HOME/Downloads/Neo/neobot"
 ```
 
 ⇒ **它是被当作「对外部 workspace 跑的通用工具」放在本仓的**，
@@ -39,7 +39,7 @@ python3 scripts/ops/nt_ipc_keys.py --root "$HOME/Downloads/Neo/neobot"
 
 ## ⚠️ 那本仓自己的 IPC 键名门是哪个
 
-**`scripts/ops/neobot-check-ipc-keys.mjs`** —— 那个是活的、指向本仓布局、
+**`plugins/scripts/ops/neobot-check-ipc-keys.mjs`** —— 那个是活的、指向本仓布局、
 且已在门网内。实测：本仓 `Rust #[tauri::command] 81 个 / 交付树 invoke 17 处 /
 26 个载荷键全部对齐`。
 
@@ -47,7 +47,7 @@ python3 scripts/ops/nt_ipc_keys.py --root "$HOME/Downloads/Neo/neobot"
 
 ## 它补的是哪个洞
 
-`scripts/ops/nt_smoke.sh` 的 38 条 Rust 冒烟验的是**参数绑定层**（直接调 Rust
+`plugins/scripts/ops/nt_smoke.sh` 的 38 条 Rust 冒烟验的是**参数绑定层**（直接调 Rust
 函数，键名由调用方自己写死）。真实前端走的是
 `invoke("neobot_xxx", { someKey: value })` —— Tauri 把 JSON 对象的**键**映射到
 Rust 函数的**形参名**（默认 `rename_all = "camelCase"`，即 `task_id` ↔ `taskId`）。
@@ -101,10 +101,10 @@ Rust 函数的**形参名**（默认 `rename_all = "camelCase"`，即 `task_id` 
 
 ## 用法
 
-    python3 scripts/ops/nt_ipc_keys.py                # 人读报告
-    python3 scripts/ops/nt_ipc_keys.py --json         # 机器读
-    python3 scripts/ops/nt_ipc_keys.py --self-test    # 内联样本自测（不碰仓库文件）
-    python3 scripts/ops/nt_ipc_keys.py --root /path/to/repo
+    python3 plugins/scripts/ops/nt_ipc_keys.py                # 人读报告
+    python3 plugins/scripts/ops/nt_ipc_keys.py --json         # 机器读
+    python3 plugins/scripts/ops/nt_ipc_keys.py --self-test    # 内联样本自测（不碰仓库文件）
+    python3 plugins/scripts/ops/nt_ipc_keys.py --root /path/to/repo
 """
 
 from __future__ import annotations

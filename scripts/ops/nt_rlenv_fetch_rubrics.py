@@ -16,9 +16,9 @@
   datasets/hf_raw/mimo/general/envs_index.json            目录清单 + 拉取状态
 
 用法:
-  python3 scripts/ops/nt_rlenv_fetch_rubrics.py --dry-run
-  python3 scripts/ops/nt_rlenv_fetch_rubrics.py
-  python3 scripts/ops/nt_rlenv_fetch_rubrics.py --selftest
+  python3 plugins/scripts/ops/nt_rlenv_fetch_rubrics.py --dry-run
+  python3 plugins/scripts/ops/nt_rlenv_fetch_rubrics.py
+  python3 plugins/scripts/ops/nt_rlenv_fetch_rubrics.py --selftest
 """
 import argparse
 import concurrent.futures as cf

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """D2 复用率周报（只读 KB → sessions/report-reuse.md）.
 
-用法: python3 scripts/ops/nt_reuse_report.py
+用法: python3 plugins/scripts/ops/nt_reuse_report.py
 口径见 docs/plans/2026-09-24-d2-reuse-metric.md §3。
 首周基线：helper_use 为空 → reused=0（未知→已知第一步，如实标“未插桩”）。
 """

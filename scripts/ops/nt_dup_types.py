@@ -23,10 +23,10 @@
 ⇒ 本工具**只提供判据与证据**，改不改由人裁决。
 
 ## 用法
-    python3 scripts/ops/nt_dup_types.py                 # 报告真重复组
-    python3 scripts/ops/nt_dup_types.py --top 15        # 多列几组
-    python3 scripts/ops/nt_dup_types.py --name AwarenessReport   # 查单个类型
-    python3 scripts/ops/nt_dup_types.py --json          # 机器可读
+    python3 plugins/scripts/ops/nt_dup_types.py                 # 报告真重复组
+    python3 plugins/scripts/ops/nt_dup_types.py --top 15        # 多列几组
+    python3 plugins/scripts/ops/nt_dup_types.py --name AwarenessReport   # 查单个类型
+    python3 plugins/scripts/ops/nt_dup_types.py --json          # 机器可读
 """
 import argparse
 import collections

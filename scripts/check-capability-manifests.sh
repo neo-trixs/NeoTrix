@@ -2,7 +2,7 @@
 # check-capability-manifests.sh — 能力 manifest 一致性门（报告式，默认 exit 0）
 #
 # 吸收源（思想，非代码）: QwenLM/Qwen-MM-Plugins (Apache-2.0) 的
-# `scripts/check_manifests.py` + `CLAUDE.md` "Release invariants"：
+# `plugins/scripts/check_manifests.py` + `CLAUDE.md` "Release invariants"：
 # 每个能力的 plugin-versions.json ↔ harness manifests ↔ MCP 包引用 ↔
 # 服务器 __version__ 必须一致，"Never move a published tag"。
 # NeoTrix 的对等物是 skills/index.json（manifest）↔ SKILL.md frontmatter
@@ -16,7 +16,7 @@
 #   M4  frontmatter name 全库唯一
 #   M5  index.json 有 version + generated
 #
-# 用法: bash scripts/check-capability-manifests.sh [--strict] [skills/index.json]
+# 用法: bash plugins/scripts/check-capability-manifests.sh [--strict] [skills/index.json]
 #   默认    : exit 0, 打印 mismatch 清单（供日常可见）
 #   --strict: 有 FAIL 时 exit 1（供 CI 新 skill 增量门；存量 mismatch 先清零再接）
 #

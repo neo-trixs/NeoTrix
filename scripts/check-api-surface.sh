@@ -13,7 +13,7 @@
 #
 #   **路径不存在 ≠ 该面为空** —— 这是扫描器的一等失败模式。
 #   修法：① 删死引用 ② 面缺失时**显式报错**（`surface_missing`），绝不打 0。
-#   同型问题的通用守门：`python3 scripts/ops/nt_scan_surface.py`
+#   同型问题的通用守门：`python3 plugins/scripts/ops/nt_scan_surface.py`
 #
 # 面状态（2026-09-28 实测）：
 #   Tauri 命令面 = 0，因为**桌面端已不在本仓**（neobot 侧承接），
@@ -21,7 +21,7 @@
 #   Axum .route( ceiling = 277（overcounts nested/test code）
 #   OpenAPI spec = 0（bake plan step 0 待做）
 #
-# 用法: bash scripts/check-api-surface.sh
+# 用法: bash plugins/scripts/check-api-surface.sh
 # Note: bash-3.2-safe style. `bash -n` before commit.
 set -uo pipefail
 
@@ -89,7 +89,7 @@ echo "DONE(advisory). Baseline: 0 tauri（本仓已无） / 277 routes-ceiling /
 
 if [ -n "$surface_missing" ]; then
   echo "⛔ SURFACE MISSING:$surface_missing —— 上面标 ? 的数字**不可解读**，别当 0 用" >&2
-  echo "   守门: python3 scripts/ops/nt_scan_surface.py" >&2
+  echo "   守门: python3 plugins/scripts/ops/nt_scan_surface.py" >&2
   exit 3
 fi
 exit 0

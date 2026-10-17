@@ -19,7 +19,7 @@
     "anchor_path": ".anchor/session.md"
   },
   "integrity": {
-    "check_command": "scripts/neotrix-doc-system.sh check",
+    "check_command": "plugins/scripts/neotrix-doc-system.sh check",
     "last_validated": "2026-07-01"
   }
 }

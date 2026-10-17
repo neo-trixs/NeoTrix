@@ -26,10 +26,10 @@
 把两者混为一谈，就会产出一个「0 命中」的数字，让读者以为「扫过了，确实没有」。
 
 ## 用法
-    python3 scripts/ops/nt_scan_surface.py --decl scripts/check-api-surface.sh
-    python3 scripts/ops/nt_scan_surface.py --decl scripts/check-truth-surface.sh
-    python3 scripts/ops/nt_scan_surface.py --decl scripts/ops/nt_mapgen.py
-    python3 scripts/ops/nt_scan_surface.py --self     # 扫自己
+    python3 plugins/scripts/ops/nt_scan_surface.py --decl plugins/scripts/check-api-surface.sh
+    python3 plugins/scripts/ops/nt_scan_surface.py --decl plugins/scripts/check-truth-surface.sh
+    python3 plugins/scripts/ops/nt_scan_surface.py --decl plugins/scripts/ops/nt_mapgen.py
+    python3 plugins/scripts/ops/nt_scan_surface.py --self     # 扫自己
 
 退出码：0 = 全部声明面都存在；1 = 有面已消失（须修脚本或明确记为已知豁免）。
 """
@@ -42,28 +42,28 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # 已知的"面已消失"豁免。键是声明文件，值是 (路径, 该面为何消失, 该面现在归谁)
 KNOWN_GONE = {
-    ("scripts/check-api-surface.sh", "src-tauri/src"): (
+    ("plugins/scripts/check-api-surface.sh", "src-tauri/src"): (
         "桌面端已随 5c02e738 归档（599 files），现由 crates/neotrix-neobot 承担",
     ),
-    ("scripts/check-api-surface.sh", "src-tauri"): (
+    ("plugins/scripts/check-api-surface.sh", "src-tauri"): (
         "同上",
     ),
-    ("scripts/check-truth-surface.sh", "src-tauri/src"): (
+    ("plugins/scripts/check-truth-surface.sh", "src-tauri/src"): (
         "桌面端已随 5c02e738 归档",
     ),
-    ("scripts/check-truth-surface.sh", "src-tauri"): (
+    ("plugins/scripts/check-truth-surface.sh", "src-tauri"): (
         "桌面端已随 5c02e738 归档",
     ),
-    ("scripts/check-truth-surface.sh", "apps"): (
+    ("plugins/scripts/check-truth-surface.sh", "apps"): (
         "apps/ 已于 2026-09-28 彻底移除（apps/neobot-desktop 归档后仅剩空壳）",
     ),
-    ("scripts/ops/nt_mapgen.py", "src-tauri/src"): (
+    ("plugins/scripts/ops/nt_mapgen.py", "src-tauri/src"): (
         "桌面端已随 5c02e738 归档",
     ),
-    ("scripts/ops/nt_mapgen.py", "src-tauri/frontend"): (
+    ("plugins/scripts/ops/nt_mapgen.py", "src-tauri/frontend"): (
         "桌面端已随 5c02e738 归档",
     ),
-    ("scripts/ops/nt_mapgen.py", "src-tauri/frontend/src"): (
+    ("plugins/scripts/ops/nt_mapgen.py", "src-tauri/frontend/src"): (
         "桌面端已随 5c02e738 归档",
     ),
 }
@@ -71,9 +71,9 @@ KNOWN_GONE = {
 # 「长得像路径但是给人看的说明文字」，逐条给出理由。
 # 判据标准：**它在输出/报错里出现，不参与实际遍历**。
 DETECTION_TARGETS = {
-    ("scripts/check-api-surface.sh", "apps/neobot-desktop"):
+    ("plugins/scripts/check-api-surface.sh", "apps/neobot-desktop"):
         "存在性检测的目标 —— 它本该不存在，出现才说明桌面端回到了本仓",
-    ("scripts/check-api-surface.sh", "src-tauri"):
+    ("plugins/scripts/check-api-surface.sh", "src-tauri"):
         "同上（存在性检测目标）",
 }
 
@@ -239,10 +239,10 @@ def main():
         targets = args.decl
     else:
         targets = [
-            "scripts/check-api-surface.sh",
-            "scripts/check-truth-surface.sh",
-            "scripts/check-forbid-coverage.sh",
-            "scripts/ops/nt_mapgen.py",
+            "plugins/scripts/check-api-surface.sh",
+            "plugins/scripts/check-truth-surface.sh",
+            "plugins/scripts/check-forbid-coverage.sh",
+            "plugins/scripts/ops/nt_mapgen.py",
         ]
 
     total_missing = 0

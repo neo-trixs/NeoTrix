@@ -34,8 +34,8 @@
 ## 用法
 
 ```sh
-python3 scripts/ops/nt_absorb_denylist.py urls.txt
-cat urls.txt | python3 scripts/ops/nt_absorb_denylist.py -
+python3 plugins/scripts/ops/nt_absorb_denylist.py urls.txt
+cat urls.txt | python3 plugins/scripts/ops/nt_absorb_denylist.py -
 ```
 
 退出码：0 = 无命中；1 = 有命中；2 = 用法错误 / 读不到文件。

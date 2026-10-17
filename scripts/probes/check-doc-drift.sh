@@ -8,7 +8,7 @@
 # 只是需要人读出「报的是探针还是门」。见 _lib.sh 的契约注释。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 T="neotrix-core/src/l5_cognition/nt_probe_undocumented.rs"
 
@@ -22,5 +22,5 @@ trap cleanup EXIT
 printf '// probe injection without module doc\n' > "$T"
 
 rc=0
-bash scripts/check-doc-drift.sh --strict >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-doc-drift.sh --strict >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-doc-drift" "$rc"

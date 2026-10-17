@@ -30,9 +30,9 @@
   本工具把决策所需的**证据**备齐，删除动作留给 owner 裁决并单独立项。
 
 用法：
-  python3 scripts/ops/nt_mirror_scan.py                     # 全量镜像清单
-  python3 scripts/ops/nt_mirror_scan.py --min-overlap 0.9   # 只看高重叠（疑似真分叉）
-  python3 scripts/ops/nt_mirror_scan.py selftest
+  python3 plugins/scripts/ops/nt_mirror_scan.py                     # 全量镜像清单
+  python3 plugins/scripts/ops/nt_mirror_scan.py --min-overlap 0.9   # 只看高重叠（疑似真分叉）
+  python3 plugins/scripts/ops/nt_mirror_scan.py selftest
 """
 import argparse
 import importlib.util
@@ -64,7 +64,7 @@ LAYERS = ('l0_substrate', 'l1_action', 'l2_perception', 'l3_embodiment',
 
 def load_drift():
     spec = importlib.util.spec_from_file_location(
-        'nt_fn_drift', os.path.join(REPO, 'scripts/ops/nt_fn_drift.py'))
+        'nt_fn_drift', os.path.join(REPO, 'plugins/scripts/ops/nt_fn_drift.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

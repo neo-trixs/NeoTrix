@@ -61,11 +61,11 @@ gen_manifest() {
     echo "# models/ 被 .gitignore 的 'models/*' 整条拦着, git 保护不到。"
     echo "# 本清单是**唯一**记录「盘上有什么、什么版本、损坏没有」的地方。"
     echo "#"
-    echo "# 三类处置（见 scripts/ops/nt_weights_manifest.sh 文件头）:"
+    echo "# 三类处置（见 plugins/scripts/ops/nt_weights_manifest.sh 文件头）:"
     echo "#   [R] 可再生  可从 HF 按下方来源重新下载, 不备份"
     echo "#   [I] 不可再生 训练产物, 已 gzip 备份 (verify 不含它们的大小比对)"
     echo "#"
-    echo "# 校验: bash scripts/ops/nt_weights_manifest.sh verify"
+    echo "# 校验: bash plugins/scripts/ops/nt_weights_manifest.sh verify"
     echo
     echo "# ─── [R] 可再生权重 ───"
     echo "# 来源见 docs/architecture/WEIGHTS-INVENTORY-2026-09-28.md"

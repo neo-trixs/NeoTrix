@@ -24,9 +24,9 @@
      不足以当正确性判据。输出是分诊单。
 
 用法：
-  python3 scripts/ops/nt_dup_dead.py                       # 全量交叉分诊
-  python3 scripts/ops/nt_dup_dead.py --verbose             # 含 IDENTICAL 但有接线的（对照组）
-  python3 scripts/ops/nt_dup_dead.py selftest
+  python3 plugins/scripts/ops/nt_dup_dead.py                       # 全量交叉分诊
+  python3 plugins/scripts/ops/nt_dup_dead.py --verbose             # 含 IDENTICAL 但有接线的（对照组）
+  python3 plugins/scripts/ops/nt_dup_dead.py selftest
 """
 import argparse
 import importlib.util
@@ -43,7 +43,7 @@ SKIP_CALLER = ('#[test]', '::tests', '::benches', 'test_')
 
 def load_drift():
     spec = importlib.util.spec_from_file_location(
-        'nt_fn_drift', os.path.join(REPO, 'scripts/ops/nt_fn_drift.py'))
+        'nt_fn_drift', os.path.join(REPO, 'plugins/scripts/ops/nt_fn_drift.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

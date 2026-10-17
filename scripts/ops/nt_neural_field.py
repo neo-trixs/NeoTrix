@@ -9,8 +9,8 @@
   digest --rich 用，domain=neural-field）。
 
 用法:
-  python3 scripts/ops/nt_neural_field.py
-  python3 scripts/ops/nt_neural_field.py --selftest
+  python3 plugins/scripts/ops/nt_neural_field.py
+  python3 plugins/scripts/ops/nt_neural_field.py --selftest
 """
 import argparse
 import json

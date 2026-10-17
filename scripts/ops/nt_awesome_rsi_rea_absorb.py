@@ -29,7 +29,7 @@ CC0: 无署名义务 / 无限制 / 可自由熔炼。⛔ 但「自由许可」�
   `nt_resource_ingester.rs:857` 一条**关于 rizin/cutter 这个外部仓的
   描述元数据**, 非我方能力 ⇒ 断言「REA 未接任何逆向引擎」成立
 
-用法: python3 scripts/ops/nt_awesome_rsi_rea_absorb.py [--dry-run]
+用法: python3 plugins/scripts/ops/nt_awesome_rsi_rea_absorb.py [--dry-run]
 """
 from __future__ import annotations
 

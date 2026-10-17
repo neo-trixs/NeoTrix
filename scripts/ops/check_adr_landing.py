@@ -54,13 +54,13 @@ repository where that is cloned」** —— 落地不是自称，是有一个能
   写明它没落地**（`status: proposed` 就是「没落地」的诚实写法），
   而不是给门加豁免表。
 - 非空性证明：`--selftest`（合成夹具，不碰仓内文件）；
-  CI 侧另有 `scripts/probes/nt_adr_landing.sh` 注入真违规。
+  CI 侧另有 `plugins/scripts/probes/nt_adr_landing.sh` 注入真违规。
 
 # 用法
 
-    python3 scripts/ops/check_adr_landing.py            # 门
-    python3 scripts/ops/check_adr_landing.py --list     # 列明细
-    python3 scripts/ops/check_adr_landing.py --selftest # 证明本门能失败
+    python3 plugins/scripts/ops/check_adr_landing.py            # 门
+    python3 plugins/scripts/ops/check_adr_landing.py --list     # 列明细
+    python3 plugins/scripts/ops/check_adr_landing.py --selftest # 证明本门能失败
 """
 
 from __future__ import annotations

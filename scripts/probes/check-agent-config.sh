@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check-agent-config
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # 注入两个**不同**违规，证明两处独立判据都真的有判别力：
 #   #1 C4 工件链棘轮：新增一件缺节的工件 ⇒ 门须红并指名该工件
@@ -16,7 +16,7 @@
 #   两条 note 记录的历史教训。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 GATE="check-agent-config"
 PROBE_PLAN="docs/plans/2999-01-01-probe-missing-sections.md"
@@ -58,7 +58,7 @@ probe
 INNER
 
 rc=0
-out=$(bash scripts/$GATE.sh --strict 2>&1) || rc=$?
+out=$(bash plugins/scripts/$GATE.sh --strict 2>&1) || rc=$?
 assert_gate_red "$GATE (注入 #1: 缺节工件)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$PROBE_PLAN"; then
@@ -91,7 +91,7 @@ p.write_text(''.join(lines), encoding='utf-8')
 PY
 
 rc=0
-out=$(bash scripts/$GATE.sh --strict 2>&1) || rc=$?
+out=$(bash plugins/scripts/$GATE.sh --strict 2>&1) || rc=$?
 assert_gate_red "$GATE (注入 #2: 引用完整性)" "$rc"
 
 if printf '%s' "$out" | grep -qF "$AGENT"; then

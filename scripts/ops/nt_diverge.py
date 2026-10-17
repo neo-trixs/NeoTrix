@@ -20,8 +20,8 @@
   COLLISION      不同 owner + 同名 ⇒ **同名碰撞**，与「同一函数两版本」无关
 
 用法：
-  python3 scripts/ops/nt_diverge.py --ours <low> --theirs <high> [--name <fn>]
-  python3 scripts/ops/nt_diverge.py --ours <low> --theirs <high> --selftest
+  python3 plugins/scripts/ops/nt_diverge.py --ours <low> --theirs <high> [--name <fn>]
+  python3 plugins/scripts/ops/nt_diverge.py --ours <low> --theirs <high> --selftest
 
 ⛔ 只报告不裁决：「谁的实现是对的」是领域判断，需要行为对位（nt_parity_ref）取
 oracle 后逐条判定。本工具的产出是**待定性清单**，不是结论。
@@ -38,7 +38,7 @@ IDENTICAL, DIVERGENT, COLLISION = 'IDENTICAL', 'DIVERGENT', 'COLLISION'
 
 def load(fn):
     spec = importlib.util.spec_from_file_location(
-        'nt_fn_drift', os.path.join(REPO, 'scripts/ops/nt_fn_drift.py'))
+        'nt_fn_drift', os.path.join(REPO, 'plugins/scripts/ops/nt_fn_drift.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

@@ -11,8 +11,8 @@
 # 本脚本把 R-9 变成默认流程，让人不再靠记忆执行它。
 #
 # ## 用法
-#   bash scripts/ops/nt_trusted_gate.sh <门脚本> [门参数...]
-#   bash scripts/ops/nt_trusted_gate.sh --list <门1,门2,...> [--strict-args "--strict"]
+#   bash plugins/scripts/ops/nt_trusted_gate.sh <门脚本> [门参数...]
+#   bash plugins/scripts/ops/nt_trusted_gate.sh --list <门1,门2,...> [--strict-args "--strict"]
 #
 # ## 流程（每道门）
 #   1. 预检：扫描范围内近 120 秒内有文件被写 ⇒ 判 ENV_BUSY（不跑，不误判为门红）。

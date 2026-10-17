@@ -12,8 +12,8 @@
   content 如实并列双方，confidence 降 0.6，交复核。
 
 用法:
-  python3 scripts/ops/nt_web_mine.py datasets/mining/web_raw_01.jsonl
-  python3 scripts/ops/nt_web_mine.py --selftest
+  python3 plugins/scripts/ops/nt_web_mine.py datasets/mining/web_raw_01.jsonl
+  python3 plugins/scripts/ops/nt_web_mine.py --selftest
 """
 import argparse
 import json

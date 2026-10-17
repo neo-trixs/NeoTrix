@@ -2,7 +2,7 @@
 # 内存门：重型 cargo（全量 test / 大包 build）起跑前检查空闲页，防 OOM 连环杀。
 # 教训 2026-09-27：全量 lib 测试二进制(239M)+多线程 + sidecar 权重常驻 + 晶体 + App
 # 在 16G 机上触发内核 SIGKILL，连坐杀掉 sidecar/crystal/App/测试进程。
-# 用法：sh scripts/ops/nt_mem_gate.sh [阈值页数，默认 100000≈1.6G]；EXIT 0 可跑，2 请让路。
+# 用法：sh plugins/scripts/ops/nt_mem_gate.sh [阈值页数，默认 100000≈1.6G]；EXIT 0 可跑，2 请让路。
 # 不杀任何进程，只报告。
 set -u
 TH="${1:-100000}"

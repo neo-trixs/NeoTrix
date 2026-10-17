@@ -71,7 +71,7 @@ mod tests {
             RepairAction::rollback("v1.0"),
             RepairAction::degrade("fallback"),
             RepairAction::alert("check this"),
-            RepairAction::self_heal("scripts/fix.sh"),
+            RepairAction::self_heal("plugins/scripts/fix.sh"),
         ];
         for action in &actions {
             let result = repair_action::execute_repair(action);

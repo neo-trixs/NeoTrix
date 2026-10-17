@@ -315,7 +315,7 @@ impl SkillImprover {
         
         // Executability
         let mut executability = 0.0;
-        if content.contains("scripts/selftest") { executability += 0.5; }
+        if content.contains("plugins/scripts/selftest") { executability += 0.5; }
         if body.to_lowercase().contains("verification") || body.to_lowercase().contains("verify") {
             executability += 0.5;
         }

@@ -26,7 +26,7 @@ Stage 1-6「How to measure it」的**指标纪律**，用 git 可复算的量落
    「advisory 就该是本地报告器，接进 CI 只会让恒红的门 = 没有门」）。
    发现路径靠 `.neotrix/task-index.json`（kind=ops）。
 
-用法: python3 scripts/ops/nt_sdlc_metrics.py [--head N] [--json]
+用法: python3 plugins/scripts/ops/nt_sdlc_metrics.py [--head N] [--json]
   --head N   只看最近 N 个 commit（默认 200；设 0 = 全历史 2622）
   --json     机器可读输出（供未来 dashboard / `check-*` 消费）
 

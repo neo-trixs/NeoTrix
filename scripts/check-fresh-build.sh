@@ -28,9 +28,9 @@
 # This gate does that, and degrades to a cheap manifest-only tier by default.
 #
 # Usage:
-#   bash scripts/check-fresh-build.sh              # cheap tier: cargo metadata
-#   bash scripts/check-fresh-build.sh --full       # + cargo check --lib -p neotrix
-#   bash scripts/check-fresh-build.sh --targets   # + cargo check --workspace --all-targets
+#   bash plugins/scripts/check-fresh-build.sh              # cheap tier: cargo metadata
+#   bash plugins/scripts/check-fresh-build.sh --full       # + cargo check --lib -p neotrix
+#   bash plugins/scripts/check-fresh-build.sh --targets   # + cargo check --workspace --all-targets
 #
 # Tiers:
 #   metadata  cargo metadata --no-deps
@@ -156,7 +156,7 @@ if (cd "$ROOT" && cargo check --lib -p "$PKG") >"$CHK_LOG" 2>&1; then
         echo "${RED}INCONCLUSIVE: rustc was killed (OOM), not a code error.${NC}"
         echo "  A fresh worktree compiles 2,858 .rs from scratch; at -j$TGT_JOBS"
         echo "  that OOMs on a 16G box. Retry with fewer jobs:"
-        echo "    FRESH_BUILD_JOBS=1 bash scripts/check-fresh-build.sh --targets"
+        echo "    FRESH_BUILD_JOBS=1 bash plugins/scripts/check-fresh-build.sh --targets"
         echo "  Do NOT read this as 'the code compiles' either — it is UNKNOWN."
         cp "$TGT_LOG" /tmp/check-fresh-build-targets.log 2>/dev/null
         rm -f "$TGT_LOG"

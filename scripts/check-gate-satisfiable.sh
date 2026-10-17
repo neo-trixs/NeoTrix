@@ -35,14 +35,14 @@
 # ⛔ **不替每道门写注入逻辑。** 14 道门结构各异，逐一注入要么写 14 份
 #   易腐的脚本，要么在元门里堆一堆 case 语句 —— 两者都会烂尾
 #   （`Agentero` 与本仓的 dependency 门都只有 3 条规则，正是因为规则一多就没人维护）。
-#   ⇒ **改为「登记制」**：每道门在 `scripts/gate-registry.tsv` 里声明
+#   ⇒ **改为「登记制」**：每道门在 `plugins/scripts/gate-registry.tsv` 里声明
 #   它的注入方式与合规方式；本门只负责**执行登记并核对声明与现实一致**。
 #   未登记的门 = **未审**（不是失败，是缺证据）。
 #
 # 用法：
-#   bash scripts/check-gate-satisfiable.sh            # advisory, exit 0
-#   bash scripts/check-gate-satisfiable.sh --strict   # 有「未登记 / 恒红 / 假绿」即 exit 1
-#   bash scripts/check-gate-satisfiable.sh --list     # 只打印登记表
+#   bash plugins/scripts/check-gate-satisfiable.sh            # advisory, exit 0
+#   bash plugins/scripts/check-gate-satisfiable.sh --strict   # 有「未登记 / 恒红 / 假绿」即 exit 1
+#   bash plugins/scripts/check-gate-satisfiable.sh --list     # 只打印登记表
 #
 # Note: bash-3.2-safe style (macOS system bash). `bash -n` before commit.
 
@@ -70,7 +70,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-REG="scripts/gate-registry.tsv"
+REG="plugins/scripts/gate-registry.tsv"
 GATE_DIR="scripts"
 
 # 列出所有 --strict 门
@@ -95,7 +95,7 @@ echo "=== 门可满足性元门 ==="
 # 2026-10-09 实测（不是推演）：本门的 19 个 injectable 探针里有 12 个
 # 会**写 tracked 仓库文件** —— `.github/workflows/ci.yml`、`AGENTS.md`、
 # `docs/**`、`crates/nt-core-capability-tree/src/market.rs`、
-# `neotrix-core/src/**/nt_arch_rules.rs` 等（逐个读 scripts/probes/*.sh 确认）。
+# `neotrix-core/src/**/nt_arch_rules.rs` 等（逐个读 plugins/scripts/probes/*.sh 确认）。
 #
 # 各探针用 `trap cleanup EXIT` 还原。**实测边界**（喂真实信号跑，见下）：
 #   - `timeout` 默认发 **SIGTERM** ⇒ bash **会**跑 EXIT trap ⇒ 能还原 ✅

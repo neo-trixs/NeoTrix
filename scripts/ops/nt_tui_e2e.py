@@ -24,10 +24,10 @@
 ⛔ **任一项为假即 rc=1**，⭐ 不做「看起来差不多」的放行。
 
 ## 用法
-    python3 scripts/ops/nt_tui_e2e.py                      # 默认 120s
-    python3 scripts/ops/nt_tui_e2e.py --timeout 240        # 更长等待
-    python3 scripts/ops/nt_tui_e2e.py --model groq/llama-3.3-70b-versatile
-    python3 scripts/ops/nt_tui_e2e.py --bin target/debug/ntcode
+    python3 plugins/scripts/ops/nt_tui_e2e.py                      # 默认 120s
+    python3 plugins/scripts/ops/nt_tui_e2e.py --timeout 240        # 更长等待
+    python3 plugins/scripts/ops/nt_tui_e2e.py --model groq/llama-3.3-70b-versatile
+    python3 plugins/scripts/ops/nt_tui_e2e.py --bin target/debug/ntcode
 
 ## ⚠️ 取证边界（⛔ 不夸大）
 · 本脚本验证的是 ⭐ **进程层面的行为**（进入 TUI / 存活 / 收输入 / 有输出）。

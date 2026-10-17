@@ -9,9 +9,9 @@
 而不是仓库健康（对照：今天已知 212 死文件 / 50,454 行）。
 
 用法：
-  python3 scripts/ops/nt_absorption_live.py [--strict] [--doc PATH]
+  python3 plugins/scripts/ops/nt_absorption_live.py [--strict] [--doc PATH]
       默认只读模式：报告每条存活/死亡/搬迁/不可判。
-  python3 scripts/ops/nt_absorption_live.py --graph
+  python3 plugins/scripts/ops/nt_absorption_live.py --graph
       叠加**第二判据**（编译期调用图可达性）。这是本工具的 G5 修复：
       纯文本判据把「字符串出现过」当存活，而注释/文档/重导出/同名不同类型
       都会让字符串出现却生产不可达 —— 即 R-P79 的「导出 ≠ 接入」。
@@ -64,8 +64,8 @@ def rg_count(pattern):
 def find_file(token):
     """路径 token 解析：原样 → neotrix-core/src/ 前缀 → basename 全仓搜。
     返回 (path|None, ambiguous)。多命中 = 文件存在但位置不明（alive + 注记），
-    绝不因多命中判死（2026-09-30 实测：check-ci-refs.sh 有 scripts/ 与
-    scripts/probes/ 两份，判死即误报）。"""
+    绝不因多命中判死（2026-09-30 实测：check-ci-refs.sh 有 plugins/scripts/ 与
+    plugins/scripts/probes/ 两份，判死即误报）。"""
     cands = [token, os.path.join('neotrix-core/src', token)]
     # 连字符裸名（doc 常省略扩展名）：补常见扩展名再试
     if '/' not in token and '.' not in token:
@@ -132,7 +132,7 @@ def check_token(token):
             return ('alive',
                     f'文件存在但多处同名（取首个 {hit}），位置不明')
         if hit != t and not t.startswith(('neotrix-core/', 'crates/',
-                                          'scripts/', 'docs/', 'apps/')):
+                                          'plugins/scripts/', 'docs/', 'apps/')):
             return ('moved', f'原写 {t}，现位于 {hit}')
         return ('alive', f'文件存在：{hit}')
     # 纯标识符：查代码出现

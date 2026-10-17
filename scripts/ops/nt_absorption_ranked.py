@@ -25,13 +25,13 @@
     # URL-only 入参（与 NTS-B10.1 一致）：裸 URL 每行一个
     printf '%s\\n' https://github.com/wanvfx/ProxyNodeHub \\
                   https://github.com/Human-Agent-Society/reef \\
-    | python3 scripts/ops/nt_absorption_ranked.py --top 10
+    | python3 plugins/scripts/ops/nt_absorption_ranked.py --top 10
 
     # 离线：已有信号 JSON，直接排序（不联网）
-    python3 scripts/ops/nt_absorption_ranked.py --signals-only signals.json
+    python3 plugins/scripts/ops/nt_absorption_ranked.py --signals-only signals.json
 
     # 只产出信号，不调用二进制（便于人工检查采集结果）
-    python3 scripts/ops/nt_absorption_ranked.py --emit-signals-only candidates.txt > signals.json
+    python3 plugins/scripts/ops/nt_absorption_ranked.py --emit-signals-only candidates.txt > signals.json
 
 ## 退出码
 

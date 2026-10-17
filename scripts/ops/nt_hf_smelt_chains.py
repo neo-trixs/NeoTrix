@@ -24,8 +24,8 @@
   emit() 加白名单闸（见 MEMORY_TYPES）。
 
 用法:
-  python3 scripts/ops/nt_hf_smelt_chains.py
-  python3 scripts/ops/nt_hf_smelt_chains.py --selftest
+  python3 plugins/scripts/ops/nt_hf_smelt_chains.py
+  python3 plugins/scripts/ops/nt_hf_smelt_chains.py --selftest
 """
 import argparse
 import json

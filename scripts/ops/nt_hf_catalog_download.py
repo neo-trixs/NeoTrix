@@ -13,9 +13,9 @@
   - 结束重建 `_index.json` 紧凑索引（id/likes/downloads/tasks/模态/格式/许可/语言/摘要）
 
 用法（项目根执行，数据不出项目）:
-  python3 scripts/ops/nt_hf_catalog_download.py
-  python3 scripts/ops/nt_hf_catalog_download.py --force
-  python3 scripts/ops/nt_hf_catalog_download.py --selftest
+  python3 plugins/scripts/ops/nt_hf_catalog_download.py
+  python3 plugins/scripts/ops/nt_hf_catalog_download.py --force
+  python3 plugins/scripts/ops/nt_hf_catalog_download.py --selftest
 """
 import argparse
 import json

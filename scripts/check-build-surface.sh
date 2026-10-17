@@ -5,7 +5,7 @@
 # This script inventories the WORKSPACE-OWNED surface (fast, no network).
 # Transitive registry proc-macros are covered by the cargo-vet bake plan (P3).
 # Baseline (2026-09-21): 2 build.rs (both benign), 0 workspace proc-macro crates.
-# Usage: bash scripts/check-build-surface.sh [--strict]
+# Usage: bash plugins/scripts/check-build-surface.sh [--strict]
 # Note: bash-3.2-safe style. `bash -n` before commit.
 
 set -e

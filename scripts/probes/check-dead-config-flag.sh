@@ -1,6 +1,6 @@
 #!/bin/bash
 # 非空门证明：check-dead-config-flag
-# 契约（scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
+# 契约（plugins/scripts/probes/_lib.sh）：注入已知违规 → 跑门 → 断言门变红 → 清理。
 #
 # 注入形态：**零读点的 pub bool 字段**。
 #   ⚠️ 首版注入写成**私有**字段（`foo: bool`）⇒ 门**不报** ⇒ 探针 FAIL。
@@ -13,7 +13,7 @@
 #    （gate-registry.tsv 里 check-unwrap / check-silent-failure 的历史教训）。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 PROBE_REL="neotrix-core/src/l6_meta/nt_probe_deadflag.rs"
 MARK="nt_probe_dead_flag_never_read"
@@ -27,13 +27,13 @@ if [ -e "$PROBE_REL" ]; then
 fi
 
 cat > "$PROBE_REL" <<EOF
-// 探针注入（scripts/probes/check-dead-config-flag.sh，注入后自动清理）。
+// 探针注入（plugins/scripts/probes/check-dead-config-flag.sh，注入后自动清理）。
 pub struct NtProbeDeadFlag {
     pub $MARK: bool,
 }
 EOF
 
-out=$(bash scripts/check-dead-config-flag.sh --strict --types bool 2>&1)
+out=$(bash plugins/scripts/check-dead-config-flag.sh --strict --types bool 2>&1)
 if echo "$out" | grep -qF "$PROBE_REL"; then
   echo "PASS: 门指名报出 $PROBE_REL"
   exit 0

@@ -1,6 +1,6 @@
 #!/bin/bash
 # 清理 cargo 锁文件，解决 "Blocking waiting for file lock" 问题
-# 用法: ./scripts/cargo-clean-locks.sh
+# 用法: ./plugins/scripts/cargo-clean-locks.sh
 
 set -e
 

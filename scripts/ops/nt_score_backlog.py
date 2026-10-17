@@ -15,7 +15,7 @@
 起评 100，扣完为止（floor 0）。超时/跑不动记 UNKNOWN（不扣分也不加分，
 宁缺勿错 —— 把"测不出"当 0 分是另一种虚假）。
 
-用法: python3 scripts/ops/nt_score_backlog.py [--json]
+用法: python3 plugins/scripts/ops/nt_score_backlog.py [--json]
 退出码恒 0（本工具只报告；门才有资格红）。
 """
 import json
@@ -65,32 +65,32 @@ def main():
         return (rc == 0 and n == 0, f"suspicious={n} rc={rc}", n)
 
     gate("lock-audit", 10, 30,
-         "python3 scripts/ops/nt_lock_audit.py neotrix-core/src", lock_parse)
+         "python3 plugins/scripts/ops/nt_lock_audit.py neotrix-core/src", lock_parse)
 
     gate("layer-deps", 20, 20,
-         "bash scripts/check-layer-deps.sh --strict",
+         "bash plugins/scripts/check-layer-deps.sh --strict",
          lambda rc, out: (rc == 0, f"rc={rc}", 1))
 
     gate("map-consumers", 5, 15,
-         "python3 scripts/ops/check_layer_map_consumers.py",
+         "python3 plugins/scripts/ops/check_layer_map_consumers.py",
          lambda rc, out: (rc == 0 and out.count("GHOST") == 0,
                           f"ghosts={out.count('GHOST')} rc={rc}",
                           out.count("GHOST")))
 
     gate("crystal-plugins", 10, 10,
-         "bash scripts/check-crystal-plugins.sh --strict",
+         "bash plugins/scripts/check-crystal-plugins.sh --strict",
          lambda rc, out: (rc == 0, f"rc={rc}", 1))
 
     gate("unwrap", 10, 10,
-         "bash scripts/check-unwrap.sh",
+         "bash plugins/scripts/check-unwrap.sh",
          lambda rc, out: (rc == 0, f"rc={rc}", 1))
 
     gate("ext-wiring", 5, 5,
-         "python3 scripts/check-ext-wiring.py",
+         "python3 plugins/scripts/check-ext-wiring.py",
          lambda rc, out: (rc == 0, f"rc={rc}", 1))
 
     gate("fake-signal", 5, 5,
-         "bash scripts/check-fake-signal.sh",
+         "bash plugins/scripts/check-fake-signal.sh",
          lambda rc, out: (rc == 0, f"rc={rc}", 1))
 
     score = max(0, score)

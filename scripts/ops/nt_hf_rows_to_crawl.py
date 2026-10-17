@@ -13,9 +13,9 @@
   - 消费：`IngestionEngine::ingest_crawl_queue` 每轮 100 条 → crystal remember
 
 用法:
-  python3 scripts/ops/nt_hf_rows_to_crawl.py
-  python3 scripts/ops/nt_hf_rows_to_crawl.py --no-push   # 只写项目存档，不碰活队列
-  python3 scripts/ops/nt_hf_rows_to_crawl.py --selftest
+  python3 plugins/scripts/ops/nt_hf_rows_to_crawl.py
+  python3 plugins/scripts/ops/nt_hf_rows_to_crawl.py --no-push   # 只写项目存档，不碰活队列
+  python3 plugins/scripts/ops/nt_hf_rows_to_crawl.py --selftest
 """
 import argparse
 import glob

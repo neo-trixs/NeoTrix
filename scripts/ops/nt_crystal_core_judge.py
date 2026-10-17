@@ -26,7 +26,7 @@
 | 判据 | 阈值 | 含义 |
 |---|---|---|
 | `JUDGE_MAX_FACADE_SYMBOLS` | **8** | facade 从 `nt_crystal_core` 转出的**符号数** |
-| `JUDGE_MIN_BASELINE` | **10** | `scripts/layer-deps-baseline.txt` 的**基线条数** |
+| `JUDGE_MIN_BASELINE` | **10** | `plugins/scripts/layer-deps-baseline.txt` 的**基线条数** |
 
 ⭐⭐ 第二个判据是⭐**反向**的：基线**降到 10 以下**意味着「16 处违规几乎清完」，
 ⭐⭐ 而清完的**唯一**途径是 facade 吸收（或甲方案）⇒ ⭐ 那正是「facade 变成整包
@@ -39,9 +39,9 @@ re-export」的信号。⇒ ⭐ 两个判据从**两端**夹住同一个结论�
 · ⭐ 基线只数**非注释、非空行**。
 
 ## 用法
-    python3 scripts/ops/nt_crystal_core_judge.py            # 判定
-    python3 scripts/ops/nt_crystal_core_judge.py --audit    # 只打印
-    python3 scripts/ops/nt_crystal_core_judge.py --self-test # ⭐ 负向测试
+    python3 plugins/scripts/ops/nt_crystal_core_judge.py            # 判定
+    python3 plugins/scripts/ops/nt_crystal_core_judge.py --audit    # 只打印
+    python3 plugins/scripts/ops/nt_crystal_core_judge.py --self-test # ⭐ 负向测试
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ import tempfile
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FACADE = "neotrix-core/src/l1_action/nt_action_facade.rs"
-BASELINE = "scripts/layer-deps-baseline.txt"
+BASELINE = "plugins/scripts/layer-deps-baseline.txt"
 
 # ⭐⭐ 裁决 §3④ 写下的两个阈值（**改这里等于改裁决，须同步改文档**）
 JUDGE_MAX_FACADE_SYMBOLS = 8

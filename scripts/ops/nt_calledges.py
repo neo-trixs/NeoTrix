@@ -15,10 +15,10 @@
   漏掉的是闭包/泛型边界，按「宁缺勿错」接受（漏边无害，错边致命）。
 
 用法：
-  python3 scripts/ops/nt_calledges.py --crate <dir> [--out edges.jsonl]
+  python3 plugins/scripts/ops/nt_calledges.py --crate <dir> [--out edges.jsonl]
       流式抽取单个 crate（不落中间 250MB 文本，直接管道进解析器）
-  python3 scripts/ops/nt_calledges.py --callers <DefId-path-substr> --db edges.jsonl
-  python3 scripts/ops/nt_calledges.py --callees <DefId-path-substr> --db edges.jsonl
+  python3 plugins/scripts/ops/nt_calledges.py --callers <DefId-path-substr> --db edges.jsonl
+  python3 plugins/scripts/ops/nt_calledges.py --callees <DefId-path-substr> --db edges.jsonl
 
 输出 JSONL，每行：
   {"caller": "nt_core_capability_tree[0ae4]::registry::legacy_domain_of",

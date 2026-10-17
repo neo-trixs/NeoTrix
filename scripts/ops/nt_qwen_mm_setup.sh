@@ -6,7 +6,7 @@
 # pip 装无 key 依赖 → bin 垫片 → 握手自检。Rust 侧零改动：
 # 垫片进 PATH 即 `LaunchVia::Path` 命中（见 nt_qwen_mm_manifests.rs）。
 #
-# 用法: bash scripts/ops/nt_qwen_mm_setup.sh [setup|check|update]
+# 用法: bash plugins/scripts/ops/nt_qwen_mm_setup.sh [setup|check|update]
 #   setup（默认）: 全量 provision（幂等，已有部分跳过）
 #   check        : 只报告状态，不产生副作用（可放心跑）
 #   update       : git pull 最新 core 源（tag 不动，只跟 main；发版钉死仍以
@@ -115,7 +115,7 @@ do_check() {
   if [ "$ok" = 1 ]; then
     echo "PATH 接入: export PATH=\"$BIN:\$PATH\"  （或设 QWEN_MM_PLUGINS_CHECKOUT=$SRC 走源码模式）"
   else
-    echo "跑全量：bash scripts/ops/nt_qwen_mm_setup.sh setup"
+    echo "跑全量：bash plugins/scripts/ops/nt_qwen_mm_setup.sh setup"
     return 1
   fi
 }

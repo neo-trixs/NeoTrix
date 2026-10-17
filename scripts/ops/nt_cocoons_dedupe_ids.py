@@ -44,10 +44,10 @@
 是规范 pretty 格式，与 serde `to_string_pretty` 一致 —— 可再字节还原。
 
 用法:
-  python3 scripts/ops/nt_cocoons_dedupe_ids.py --dry-run
-  python3 scripts/ops/nt_cocoons_dedupe_ids.py --commit
-  python3 scripts/ops/nt_cocoons_dedupe_ids.py --commit --no-drop-dangling
-  python3 scripts/ops/nt_cocoons_dedupe_ids.py --selftest
+  python3 plugins/scripts/ops/nt_cocoons_dedupe_ids.py --dry-run
+  python3 plugins/scripts/ops/nt_cocoons_dedupe_ids.py --commit
+  python3 plugins/scripts/ops/nt_cocoons_dedupe_ids.py --commit --no-drop-dangling
+  python3 plugins/scripts/ops/nt_cocoons_dedupe_ids.py --selftest
 """
 import argparse
 import collections

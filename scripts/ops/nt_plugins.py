@@ -17,10 +17,10 @@ plugin-manifest.toml），给出**当前**状态。
 
 ## 用法
 
-    python3 scripts/ops/nt_plugins.py list                  # 列出 19 条登记 + 5 族 + skill_index 计数
-    python3 scripts/ops/nt_plugins.py audit                 # 跑门的 check()，报告 C1–C5
-    python3 scripts/ops/nt_plugins.py why-not-loaded <id>   # 解释某条为何未装载
-    python3 scripts/ops/nt_plugins.py --selftest            # 自检：三子命令在真树上可跑
+    python3 plugins/scripts/ops/nt_plugins.py list                  # 列出 19 条登记 + 5 族 + skill_index 计数
+    python3 plugins/scripts/ops/nt_plugins.py audit                 # 跑门的 check()，报告 C1–C5
+    python3 plugins/scripts/ops/nt_plugins.py why-not-loaded <id>   # 解释某条为何未装载
+    python3 plugins/scripts/ops/nt_plugins.py --selftest            # 自检：三子命令在真树上可跑
 
 ## ⛔ 边界
 

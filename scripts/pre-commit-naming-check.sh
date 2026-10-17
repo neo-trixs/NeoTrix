@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Pre-commit hook —— nt_ 命名 + .clamp() 防护
 #
-# Usage: scripts/pre-commit-naming-check.sh
-# Install: ln -sf ../../scripts/pre-commit-naming-check.sh .git/hooks/pre-commit
+# Usage: plugins/scripts/pre-commit-naming-check.sh
+# Install: ln -sf ../../plugins/scripts/pre-commit-naming-check.sh .git/hooks/pre-commit
 #
 # ⭐⭐⭐⭐ 2026-10-04 **重写：修正一处「hook 与仓库正典矛盾」的缺陷**
 #
 # ⛔ **改前的问题**（⭐⭐ 实测，不是推理）：
 #   老 hook 对**每个暂存的 .rs** 强制 `nt_` 前缀，⭐⭐ 且**无任何基线**。
-#   ⭐⭐ 而仓库的正典门 `scripts/check-naming.sh` 自己写明：
+#   ⭐⭐ 而仓库的正典门 `plugins/scripts/check-naming.sh` 自己写明：
 #     「AGENTS.md 规定『所有模块名用 nt_ 前缀』，但实测 neotrix-core/src 下
 #     **1,646 个 .rs 文件不以 nt_ 开头** ⇒ **规约与现实差 1,646 个文件
 #     ⇒ 规约不产生约束力**」，⭐⭐ 且它是 ⭐⭐ **报告式**（默认 exit 0，

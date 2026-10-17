@@ -41,9 +41,9 @@
 #       git check-ignore -q target && rm -rf target/debug/incremental
 #       （只删 incremental，保留 'deps/' 已编译产物，省一次全量重编）
 #   ⛔ 绝不可 'rm -rf' worktree 目录 —— 本体可能带未提交工作，走
-#      sh scripts/ops/nt_worktree_gate.sh prune
+#      sh plugins/scripts/ops/nt_worktree_gate.sh prune
 #
-# 用法：bash scripts/check-disk.sh [--strict]
+# 用法：bash plugins/scripts/check-disk.sh [--strict]
 #   默认 advisory（恒 exit 0）；--strict 仅当超 WARN 阈值时 exit 1。
 
 set -uo pipefail

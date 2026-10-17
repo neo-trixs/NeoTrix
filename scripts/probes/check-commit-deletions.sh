@@ -10,17 +10,17 @@
 #
 # ## 注入对象为什么自造而不用真实文件
 #
-# 初版拿事故文件 `scripts/ops/nt_evolution_exp.py` 当注入对象，结果它很快被
+# 初版拿事故文件 `plugins/scripts/ops/nt_evolution_exp.py` 当注入对象，结果它很快被
 # 另一窗口的 `2f11389f` 合法替换（Python CLI → Rust bin）⇒ 探针当天就失效。
 # 探针依赖仓库某个具体文件存活，就是给自己埋一颗地雷。
 # ⇒ 自造文件：探针只依赖 git 本身，不依赖任何仓库文件的历史存亡。
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-. scripts/probes/_lib.sh
+. plugins/scripts/probes/_lib.sh
 
 PROBE_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/nt-delprobe.XXXXXX") || exit 2
 PROBE_WT="$PROBE_ROOT/wt"
-PROBE_FILE="scripts/ops/zz_probe_delete_me.txt"
+PROBE_FILE="plugins/scripts/ops/zz_probe_delete_me.txt"
 
 cleanup() {
   git worktree remove --force "$PROBE_WT" >/dev/null 2>&1 || true
@@ -57,13 +57,13 @@ idx_del=$(git diff --cached --name-status --diff-filter=D | wc -l | tr -d ' ')
 
 printf 'probe: 未声明的删除\n' > "$PROBE_ROOT/msg1"
 rc=0
-bash scripts/check-commit-deletions.sh "$PROBE_ROOT/msg1" >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-commit-deletions.sh "$PROBE_ROOT/msg1" >/dev/null 2>&1 || rc=$?
 assert_gate_red "check-commit-deletions(未声明)" "$rc"
 
 # 同一删除，补声明 ⇒ 必须绿（验豁免不是「永远红」）
 printf 'probe: 已声明的删除\nDELETION-INTENT: %s   # 探针注入\n' "$PROBE_FILE" > "$PROBE_ROOT/msg2"
 rc=0
-bash scripts/check-commit-deletions.sh "$PROBE_ROOT/msg2" >/dev/null 2>&1 || rc=$?
+bash plugins/scripts/check-commit-deletions.sh "$PROBE_ROOT/msg2" >/dev/null 2>&1 || rc=$?
 [ "$rc" = "0" ] || { echo "  ❌ 补声明后门仍红 ⇒ 豁免逻辑坏了"; exit 1; }
 echo "  ✅ 补声明后门转绿（豁免生效，非恒红）"
 
@@ -148,7 +148,7 @@ HOOK
 #   - `git rm`（index 已删）⇒ 直接提交
 # 混为一谈会让其中一条路径**根本没被测到**。
 mk_victim() {
-  local f="scripts/ops/zz_probe_victim_$1.txt"
+  local f="plugins/scripts/ops/zz_probe_victim_$1.txt"
   mkdir -p "$(dirname "$f")"
   printf 'victim %s\n' "$1" > "$f"
   git add "$f"
@@ -232,8 +232,8 @@ git commit --only "$f" --no-verify -m "probe: no-verify 绕过尝试" >/dev/null
 echo "  ✅ [no-verify] 无法绕过删除声明门"
 
 # (6) 非删除提交不被误伤（0 删除时必须直接 PASS）
-printf 'ok\n' > scripts/ops/zz_probe_plain.txt
-git add scripts/ops/zz_probe_plain.txt
+printf 'ok\n' > plugins/scripts/ops/zz_probe_plain.txt
+git add plugins/scripts/ops/zz_probe_plain.txt
 rc=0
 git commit -m "probe: 纯新增，无删除无声明" >/dev/null 2>&1 || rc=$?
 [ "$rc" = "0" ] || { echo "  ❌ [无删除] 被误拦"; exit 1; }

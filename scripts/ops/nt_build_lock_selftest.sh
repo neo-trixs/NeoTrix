@@ -5,7 +5,7 @@
 # 而这些**在正常使用中几乎不会暴露** —— 只在「有人 kill 进程」「两个窗口同时跑」
 # 时才发作。没有自证 ⇒ 下一个改动很容易把它改坏而无人发现。
 #
-# 用法: bash scripts/ops/nt_build_lock_selftest.sh
+# 用法: bash plugins/scripts/ops/nt_build_lock_selftest.sh
 
 set -uo pipefail
 S="$(cd "$(dirname "$0")" && pwd)/nt_build_lock.sh"
