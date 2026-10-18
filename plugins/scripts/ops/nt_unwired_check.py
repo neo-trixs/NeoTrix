@@ -39,7 +39,8 @@ import re
 import sys
 from collections import defaultdict
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-18 修（ops 迁移漂移普查，本窗）：原 3 层 dirname 落到 plugins/ 而非仓库根（曾致 0 文件真空扫描）。
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 SKIP_DIRS = {".git", "target", "node_modules", ".worktrees", "coverage", "dist"}
 

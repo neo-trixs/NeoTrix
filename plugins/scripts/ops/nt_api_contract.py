@@ -513,13 +513,16 @@ def main(argv):
         #   剥完之后 `assemble_with_plugins` 若仍命中，那必是**真实调用**
         #   （它在 `commands.rs` 里只有命令体这一个可能的出现处）。
         try:
-            sys.path.insert(0, os.path.join(REPO, 'scripts/ops'))
+            # 2026-10-18 修（ops 迁移漂移普查，本窗）：原 'scripts/ops'（根下无此目录）⇒ 导入恒败；
+            # 且 except 只打印不记账 ⇒ E 检查真空 ✅（误绿）。现路径矫正 + fail-closed。
+            sys.path.insert(0, os.path.join(REPO, 'plugins', 'scripts', 'ops'))
             from nt_topology import _strip_noncode  # type: ignore
             body = _strip_noncode(raw)
         except Exception:
             # ⛔ 剥不动就**拒绝在未剥注释的文本上判定**（宁可门报错，不要错的绿）。
             print('⛔ E 无法导入 nt_topology._strip_noncode ⇒ 拒绝在未剥注释的文本上判定')
             body = None
+            e_fail.append(('E 判据基建不可用（nt_topology 导入失败）', '剥注释不可用 ⇒ 拒绝错绿（fail-closed）'))
         if body is not None and 'assemble_with_plugins' not in body:
             e_fail.append((
                 'assemble_with_plugins 生产侧零调用',

@@ -32,13 +32,14 @@ import os
 import re
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-18 修（ops 迁移漂移普查，本窗）：原 3 层 dirname 落到 plugins/ 而非仓库根。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 IDENTICAL, DIVERGENT, COLLISION = 'IDENTICAL', 'DIVERGENT', 'COLLISION'
 
 
 def load(fn):
     spec = importlib.util.spec_from_file_location(
-        'nt_fn_drift', os.path.join(REPO, 'scripts/ops/nt_fn_drift.py'))
+        'nt_fn_drift', os.path.join(REPO, 'plugins/scripts/ops/nt_fn_drift.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

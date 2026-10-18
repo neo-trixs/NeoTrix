@@ -42,7 +42,8 @@ import subprocess
 import sys
 from collections import defaultdict
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-18 修（ops 迁移漂移普查，本窗）：原 3 层 dirname 落到 plugins/ 而非仓库根。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # 参与比对的 crate 根：低层 crate → 高层 crate 的依赖方向
 CRATES = [
@@ -64,7 +65,7 @@ LAYERS = ('l0_substrate', 'l1_action', 'l2_perception', 'l3_embodiment',
 
 def load_drift():
     spec = importlib.util.spec_from_file_location(
-        'nt_fn_drift', os.path.join(REPO, 'scripts/ops/nt_fn_drift.py'))
+        'nt_fn_drift', os.path.join(REPO, 'plugins/scripts/ops/nt_fn_drift.py'))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

@@ -36,7 +36,8 @@ import re
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__ + '/..')))
+# 2026-10-18 修（ops 迁移漂移普查，本窗）：旧式 2 层等效落到 plugins/；归一为 4 层 dirname（仓库根）。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 REPO = '/Users/neo/Downloads/neotrix'
 DOC_DEFAULT = os.path.join(
     REPO, 'docs/architecture/ABSORPTION-MAP-TASKS-2026-09-29.md')

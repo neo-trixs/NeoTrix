@@ -40,7 +40,8 @@ import re
 import sys
 from collections import defaultdict
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-18 修（ops 迁移漂移普查，本窗）：原 3 层 dirname 落到 plugins/ 而非仓库根（曾致 db 指向 plugins/.project-map）。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 IDENTICAL, DIFFERENT, UNRESOLVED = 'IDENTICAL', 'DIFFERENT', 'UNRESOLVED'
 
