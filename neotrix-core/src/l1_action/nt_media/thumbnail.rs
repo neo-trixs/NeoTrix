@@ -50,7 +50,7 @@ pub async fn extract_thumbnail(
     } else if kind.is_video() {
         #[cfg(feature = "video-decode")]
         {
-            return extract_video_frame_ffmpeg(path, time_offset).await;
+            return extract_video_frame_ffmpeg(path, _time_offset).await;
         }
         #[cfg(not(feature = "video-decode"))]
         {
@@ -276,9 +276,9 @@ pub async fn extract_grid(
     #[cfg(feature = "video-decode")]
     {
         let duration = get_duration_ffprobe(path).await.unwrap_or(60.0);
-        let interval = duration / (count + 1) as f64;
+        let interval = duration / (_count + 1) as f64;
         let mut thumbnails = Vec::new();
-        for i in 1..=count {
+        for i in 1..=_count {
             let time = interval * i as f64;
             let ts = format!("{time:.3}");
             if let Ok(thumb) = extract_video_frame_ffmpeg(path, Some(&ts)).await {
