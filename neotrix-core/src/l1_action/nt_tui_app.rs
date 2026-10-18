@@ -932,6 +932,11 @@ pub struct NtTuiApp {
     peek_dismissed: Option<String>,
     /// 加载失败引用记忆（不逐键重试同一引用）。
     peek_failed_ref: Option<String>,
+    /// P0-1 v2：hooks 装载（全事件 spec；发射点按事件过滤——`hook_handlers_in`；
+    /// 宿主 bin `load_hooks_from_config` 构造期注入；瞬态不进档）。
+    hooks: Vec<nt_neocode_rules::HookHandlerSpec>,
+    /// P0-1 v2：managed-only 生效值（托管令下非托管源不跑；与 bin 门同值语义）。
+    hooks_managed_only: bool,
 }
 
 /// T9：命令板（launchpad）模态状态（瞬态；DESIGN §T9-3）。
@@ -1040,6 +1045,8 @@ impl NtTuiApp {
             peek_delete: None,
             peek_dismissed: None,
             peek_failed_ref: None,
+            hooks: Vec::new(),
+            hooks_managed_only: false,
         }
     }
 
@@ -1071,6 +1078,109 @@ impl NtTuiApp {
     pub fn with_keymap(mut self, keymap: Keymap) -> Self {
         self.state.keymap = keymap;
         self
+    }
+
+    /// P0-1 v2：装 hooks 表与托管令生效值（`run_tui_session` 由宿主 bin 装载
+    /// 配置后注入；T5/T4 先例——`NtTuiApp::new` 签名不动）。瞬态不进档。
+    pub fn with_hooks(
+        mut self,
+        hooks: Vec<nt_neocode_rules::HookHandlerSpec>,
+        managed_only: bool,
+    ) -> Self {
+        self.hooks = hooks;
+        self.hooks_managed_only = managed_only;
+        self
+    }
+
+    /// P0-1 v2：TUI 事件发射核（四会话事件共用；§D8.2 矩阵/§D8.6 触发表）。
+    ///
+    /// 返回（实录行，deny 文案）：行＝notes＋已执行行（`row_visible` 同 lib
+    /// 政策）；deny 只**回报**不在此拦——阻断语义在调用点按矩阵裁（本层不猜）。
+    /// TUI 占屏 ⇒ 一律不打 stderr（bin 侧呈现在 `nt_neocode::fire_event_hooks`）。
+    fn fire_tui_hooks(
+        &self,
+        event: nt_neocode_rules::HookEvent,
+        key: &str,
+        event_json: &str,
+    ) -> (Vec<String>, Option<String>) {
+        use crate::l1_action::nt_hook_exec::{
+            default_mcp_data_dir, fire_hooks, now_unix_millis, row_line, row_visible, HookFireEnv,
+        };
+        let mut lines = Vec::new();
+        let (specs, skipped) = nt_neocode_rules::hook_handlers_in(&self.hooks, event, key);
+        if skipped > 0 {
+            lines.push(format!(
+                "⋯ hook：{skipped} 个正则 matcher 跳过（v1 无正则引擎）"
+            ));
+        }
+        if specs.is_empty() {
+            return (lines, None);
+        }
+        let dir = default_mcp_data_dir();
+        let env = HookFireEnv {
+            mcp_data_dir: &dir,
+            now_ms: now_unix_millis(),
+        };
+        let out = fire_hooks(&specs, event, self.hooks_managed_only, None, event_json, &env);
+        for n in &out.notes {
+            lines.push(n.clone());
+        }
+        for row in &out.rows {
+            if row_visible(row.verdict) {
+                lines.push(row_line(row));
+            }
+        }
+        let denied = out.denied.map(|d| {
+            format!(
+                "⛔ {} 被 hook 拒绝：{}（{}）",
+                event.name(),
+                d.handler_id,
+                d.reason
+            )
+        });
+        (lines, denied)
+    }
+
+    /// P0-1 v2：SessionStart 发射（`run_tui_session` 入口、worker spawn 前调用；
+    /// payload `{"event","source":"startup","cwd"}`，§D8.6；deny 不阻断——note 已留痕）。
+    pub fn fire_session_start(&mut self) {
+        let cwd = std::env::current_dir()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let event_json = serde_json::json!({
+            "event": "SessionStart",
+            "source": "startup",
+            "cwd": cwd,
+        })
+        .to_string();
+        let (lines, denied) = self.fire_tui_hooks(
+            nt_neocode_rules::HookEvent::SessionStart,
+            "startup",
+            &event_json,
+        );
+        for l in lines {
+            self.state.transcript.push(fold_long_line(&l));
+        }
+        if let Some(note) = denied {
+            self.state.transcript.push(fold_long_line(&note));
+        }
+        self.repaint
+            .request_repaint(NtRepaintCause::with_reason("hook-session-start"));
+    }
+
+    /// P0-1 v2：SessionEnd 发射（`run_tui_session` 出口，drive 返程后调用；
+    /// 共享 1.5s 预算在 lib 摊余）。行**返回**给调用方——此刻 TUI 将撤屏，
+    /// 落屏归调用方的 `eprintln`；deny 仅留痕（advisory）。
+    pub fn fire_session_end(&mut self) -> Vec<String> {
+        let (mut lines, denied) = self.fire_tui_hooks(
+            nt_neocode_rules::HookEvent::SessionEnd,
+            "quit",
+            r#"{"event":"SessionEnd"}"#,
+        );
+        if let Some(note) = denied {
+            lines.push(note);
+        }
+        lines
     }
 
     /// 是否仍需绘制（主循环空闲跳帧用）。
@@ -1172,6 +1282,19 @@ impl NtTuiApp {
                 }
                 self.state.demands = demands;
                 self.state.scroll = 0;
+                // P0-1 v2：Stop 发射（段终＝呈递等输入；advisory——deny 仅留痕，
+                // §D8.2 矩阵/§D8.6 触发表）。
+                let (lines, denied) = self.fire_tui_hooks(
+                    nt_neocode_rules::HookEvent::Stop,
+                    "",
+                    r#"{"event":"Stop"}"#,
+                );
+                for l in lines {
+                    self.state.transcript.push(fold_long_line(&l));
+                }
+                if let Some(note) = denied {
+                    self.state.transcript.push(fold_long_line(&note));
+                }
             }
             UiEvent::Note { text } => {
                 // T4：人面留痕（生效门拦截等）——只入实录，永不触发退出。
@@ -1229,6 +1352,32 @@ impl NtTuiApp {
     /// 空回＝Stalled 语义不入镜像。DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-3）。
     fn finish_input(&mut self, rep_tx: &mpsc::Sender<Vec<NtHumanReply>>) -> bool {
         let raw = std::mem::take(&mut self.state.collected);
+        // P0-1 v2：UserPromptSubmit（send 前；§D8.6）。deny 语义＝拒发送＋输入
+        // 复原（可改重提）——空提交不判（nothing to gate）。
+        if !raw.iter().all(|l| l.trim().is_empty()) {
+            let prompt = raw.join("\n");
+            let event_json = serde_json::json!({
+                "event": "UserPromptSubmit",
+                "prompt": prompt,
+            })
+            .to_string();
+            let (lines, denied) = self.fire_tui_hooks(
+                nt_neocode_rules::HookEvent::UserPromptSubmit,
+                "",
+                &event_json,
+            );
+            for l in lines {
+                self.state.transcript.push(fold_long_line(&l));
+            }
+            if let Some(note) = denied {
+                self.state.transcript.push(fold_long_line(&note));
+                // 输入复原：原文回填 collected（可改重提）；本次不发送。
+                self.state.collected = raw;
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("hook-deny"));
+                return true;
+            }
+        }
         let replies = NtStdinHuman::parse_lines(&raw);
         if !raw.is_empty() {
             self.messages.extend(raw.clone());
@@ -1374,6 +1523,8 @@ pub fn run_tui_session(
     max_rounds: usize,
     skills: Vec<NtSkillBrief>,
     keymap: Keymap,
+    hooks: Vec<nt_neocode_rules::HookHandlerSpec>,
+    hooks_managed_only: bool,
 ) -> Result<(NtInnerLoopOutcome, CrystalCore), Box<(String, CrystalCore)>> {
     let (ev_tx, ev_rx) = mpsc::channel::<UiEvent>();
     let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
@@ -1429,13 +1580,17 @@ pub fn run_tui_session(
         .with_skills(skills)
         .with_agent_gate(agent_gate.clone())
         .with_agent_spawner(agent_spawner)
-        .with_keymap(keymap);
+        .with_keymap(keymap)
+        .with_hooks(hooks, hooks_managed_only);
     let term = build_terminal();
     let mut terminal = match term {
         Ok(t) => t,
         Err(e) => return Err(Box::new((e, core))),
     };
     let _guard = TuiTerminalGuard::new();
+    // P0-1 v2：SessionStart 发射（入口、worker spawn 前；§D8.6）。行入实录
+    // （此刻已在 alt-screen——呈现只走实录，勿打 stderr）。
+    app.fire_session_start();
 
     // B11：首个 TUI 内查询发送点（发查询 ⇒ 开证据门 ⇒ 收证据 ⇒ 剩余字节
     // 交付；窗后 tty 读权交还 crossterm——纪律见 nt_term_query 模块头）。
@@ -1459,12 +1614,20 @@ pub fn run_tui_session(
 
     app_main_loop(&mut app, &mut terminal, ev_rx, rep_tx, &cancel);
     // 工作线程收尾（join 有界，见上）。
-    worker.join().map_err(|_| {
+    let joined = worker.join().map_err(|_| {
         Box::new((
             "worker 线程崩溃".to_string(),
             CrystalCore::new("ntcode-recovered"),
         ))
-    })
+    });
+    // P0-1 v2：SessionEnd 发射（出口，drive 返程后；共享 1.5s 预算，lib 摊余）。
+    // 先撤 alt-screen 再落屏——占屏期打 stderr 会毁画面（行只在此处落屏）。
+    let end_lines = app.fire_session_end();
+    drop(_guard);
+    for l in &end_lines {
+        eprintln!("hook: {l}");
+    }
+    joined
 }
 
 struct TuiTerminalGuard;
@@ -3562,6 +3725,114 @@ mod tests {
         );
         apply_key(&mut app.state, KeyCode::Char('y'), KeyModifiers::CONTROL);
         assert!(app.state.show_details, "注入的表应经 apply_key 生效");
+    }
+
+    /// P0-1 v2 测试助手：UserPromptSubmit deny 型 hook（/bin/echo 吐裁决行）。
+    #[cfg(unix)]
+    fn deny_spec(reason: &str) -> nt_neocode_rules::HookHandlerSpec {
+        nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::UserPromptSubmit,
+            matcher: "*".to_string(),
+            if_rule: None,
+            delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                "/bin/echo".to_string(),
+                format!("{{\"decision\":\"deny\",\"reason\":\"{reason}\"}}"),
+            ]),
+            timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_user_prompt_submit_deny_blocks_and_restores() {
+        // ★ D8.8-6：deny 阻断发送＋输入复原（删阻断 ⇒ 本测红——rep_rx 收到呈递）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![])
+            .with_hooks(vec![deny_spec("no-way")], false);
+        app.state.collected = vec!["危险指令".to_string()];
+        let consumed = app.finish_input(&rep_tx);
+        assert!(consumed, "deny＝已消费（不发送）");
+        assert!(rep_rx.try_recv().is_err(), "deny 不得发送");
+        assert_eq!(
+            app.state.collected,
+            vec!["危险指令".to_string()],
+            "输入复原（可改重提）"
+        );
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("no-way")),
+            "拒绝原因须留痕：{:?}",
+            app.state.transcript
+        );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_user_prompt_submit_allow_passes_through() {
+        // 对照臂：非 deny 正常发送（门只拦 deny，不拦 allow／silent）。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let allow = nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::UserPromptSubmit,
+            matcher: "*".to_string(),
+            if_rule: None,
+            delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                "/bin/echo".to_string(),
+                r#"{"decision":"allow"}"#.to_string(),
+            ]),
+            timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
+        };
+        let mut app =
+            NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_hooks(vec![allow], false);
+        app.state.collected = vec!["正常指令".to_string()];
+        app.finish_input(&rep_tx);
+        assert!(rep_rx.try_recv().is_ok(), "allow 须正常发送");
+        assert!(app.state.collected.is_empty(), "已消费输入");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn hook_session_and_stop_points_fire() {
+        // ★ D8.8-7：发射点（摘任一发射 ⇒ 对应标记文件不出现而红）。
+        let dir = std::env::temp_dir().join(format!("nt_tui_hook_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = |n: &str| dir.join(format!("{n}.txt"));
+        let touch = |event: nt_neocode_rules::HookEvent, file: &std::path::Path| {
+            nt_neocode_rules::HookHandlerSpec {
+                event,
+                matcher: "*".to_string(),
+                if_rule: None,
+                delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                    "/bin/sh".to_string(),
+                    "-c".to_string(),
+                    format!("printf fired >> {}", file.display()),
+                ]),
+                timeout_ms: Some(5000),
+                async_mode: nt_neocode_rules::AsyncMode::Sync,
+            }
+        };
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_hooks(
+            vec![
+                touch(nt_neocode_rules::HookEvent::SessionStart, &mark("start")),
+                touch(nt_neocode_rules::HookEvent::Stop, &mark("stop")),
+                touch(nt_neocode_rules::HookEvent::SessionEnd, &mark("end")),
+            ],
+            false,
+        );
+        app.fire_session_start();
+        assert!(mark("start").is_file(), "SessionStart 须发射");
+        app.on_event(UiEvent::Demands {
+            window: "w".to_string(),
+            demands: vec![],
+        });
+        assert!(mark("stop").is_file(), "Stop 须在 Demands 消费点发射");
+        let end_lines = app.fire_session_end();
+        assert!(mark("end").is_file(), "SessionEnd 须发射");
+        assert!(!end_lines.is_empty(), "SessionEnd 行返回（落屏归调用方）");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub mod nt_dialogue_tui; // 对话终端 TUI 形态 → 晶体 NtHumanChannel（
 pub mod nt_term_query; // 启动期终端能力查询（B11 首发送点：mio 就绪门控读窗 + 剩余字节解码）
 pub mod nt_tui_app; // v2 事件驱动会话应用（工作线程 + 实时渲染 + Esc 取消）
 pub mod nt_tui_theme; // TUI 配色集中点（v1+v2 共用；走 nt_action_facade 以免新增层违规）
+pub mod nt_hook_exec; // P0-1 hooks 执行器 v2（command/http/mcp 三型投递；bin+TUI 共用，DESIGN §D8）
 pub mod nt_openui; // OpenUI 生成式 UI 渲染（open-intelligent-ui 熔炼）
 pub mod nt_solid_glass; // Solid Glass 设计系统（solid-glass 熔炼）
 // 2026-10-13：nt_neocli 13 纯规则模块已抽成独立 crate `nt-neocli-rules`

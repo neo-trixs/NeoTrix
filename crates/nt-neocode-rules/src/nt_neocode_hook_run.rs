@@ -121,6 +121,89 @@ pub fn session_start_launch_skips_mcp() -> bool {
     true
 }
 
+/// v2 已接线事件清单（P0-1 v2 后 **6** 个；其余 27 只留表，配了即装载期注记
+/// —— `nt_neocode_config::hook_config_notes`，DESIGN §D8.6/§D8.7）。
+///
+/// 接线点：PreToolUse＝前端三门站点（v1）；SessionStart/End、UserPromptSubmit、Stop
+/// ＝TUI 会话环（`nt_tui_app::run_tui_session`／`finish_input`／`Demands`）；
+/// PostToolUse＝前端委派 spawn 完成点。
+pub fn wired_events() -> &'static [HookEvent] {
+    &[
+        HookEvent::PreToolUse,
+        HookEvent::SessionStart,
+        HookEvent::SessionEnd,
+        HookEvent::UserPromptSubmit,
+        HookEvent::Stop,
+        HookEvent::PostToolUse,
+    ]
+}
+
+/// 是否已接线（`wired_events()` 成员）。
+pub fn is_wired(event: HookEvent) -> bool {
+    wired_events().contains(&event)
+}
+
+/// 带工具上下文的事件（`if` 条件**仅在两者上求值**；其余事件配 `if`＝该 handler
+/// 不跑＋装载期注记——fail-closed 防"配了以为生效"，DESIGN §D8.7）。
+pub fn event_has_tool_context(event: HookEvent) -> bool {
+    matches!(event, HookEvent::PreToolUse | HookEvent::PostToolUse)
+}
+
+/// 单次 handler 发射的结论（记账行用；与 allowlist 语义分离）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FireVerdict {
+    /// 显式 allow 裁决。
+    Allow,
+    /// 显式 deny 裁决（是否阻断由事件的 deny 语义矩阵定，DESIGN §D8.2）。
+    Deny,
+    /// 无裁决（0 字节输出／空 body：沉默≠批准）。
+    Silent,
+    /// 装载信任门跳过（managed-only 托管令下非托管源）。
+    SkippedManaged,
+    /// `if` 未命中（常规未激活）。
+    SkippedIf,
+    /// SessionStart-at-launch 跳过 mcp 型（`session_start_launch_skips_mcp`）。
+    SkippedMcpLaunch,
+    /// 失败路径（非 2xx／网络错／is_error／坏输出；按 `OnFailure` 表处置）。
+    Failed,
+    /// 超时被 kill（按 `OnFailure` 表处置）。
+    Timeout,
+    /// async 已发射（后台跑不等待；行只记发射态）。
+    Launched,
+}
+
+impl FireVerdict {
+    /// 稳定串（记账行呈现用；单测钉死防漂）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FireVerdict::Allow => "allow",
+            FireVerdict::Deny => "deny",
+            FireVerdict::Silent => "silent",
+            FireVerdict::SkippedManaged => "skipped-managed",
+            FireVerdict::SkippedIf => "skipped-if",
+            FireVerdict::SkippedMcpLaunch => "skipped-mcp-launch",
+            FireVerdict::Failed => "failed",
+            FireVerdict::Timeout => "timeout",
+            FireVerdict::Launched => "launched",
+        }
+    }
+}
+
+/// 单次 handler 发射的记账行（P0-1 v2 补 D4 承诺；纯数据——不取时钟不落盘，
+/// 呈现归调用方，DESIGN §D8.1）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HookFireRow {
+    /// 记账时间毫秒（调用方喂时钟，纯数据不取时）。
+    pub ts_ms: u64,
+    pub event: HookEvent,
+    /// `{matcher}@{cmd0|url|server:tool}`。
+    pub handler_id: String,
+    pub kind: HandlerKind,
+    /// 执行耗时毫秒（跳过类＝0）。
+    pub dur_ms: u64,
+    pub verdict: FireVerdict,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -202,5 +285,62 @@ mod tests {
             HandlerKind::Agent,
         ];
         assert_eq!(kinds.len(), 5);
+    }
+
+    #[test]
+    fn wired_events_pin_v2_six() {
+        // ★ 变异探针：摘/换任一接线名单即红（27 留表判据的另一半——
+        // 未接线事件配 handler 时 `hook_config_notes` 依本表打注记）。
+        let w = wired_events();
+        assert_eq!(w.len(), 6, "v2 接线面＝6（33−27）");
+        for e in [
+            HookEvent::PreToolUse,
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::UserPromptSubmit,
+            HookEvent::Stop,
+            HookEvent::PostToolUse,
+        ] {
+            assert!(is_wired(e), "{:?} 应在接线名单", e);
+        }
+        for e in [
+            HookEvent::SubagentStart,
+            HookEvent::PreCompact,
+            HookEvent::MessageDisplay,
+            HookEvent::PermissionDenied,
+            HookEvent::WorktreeCreate,
+        ] {
+            assert!(!is_wired(e), "{:?} 不得进接线名单（v2 留表）", e);
+        }
+    }
+
+    #[test]
+    fn tool_context_only_pre_and_post() {
+        // ★ 变异探针：把 Stop/PostToolUseFailure 等混入即红（`if` 仅两者上求值）。
+        assert!(event_has_tool_context(HookEvent::PreToolUse));
+        assert!(event_has_tool_context(HookEvent::PostToolUse));
+        for e in [
+            HookEvent::SessionStart,
+            HookEvent::SessionEnd,
+            HookEvent::UserPromptSubmit,
+            HookEvent::Stop,
+            HookEvent::PostToolUseFailure,
+        ] {
+            assert!(!event_has_tool_context(e), "{:?} 无工具上下文", e);
+        }
+    }
+
+    #[test]
+    fn fire_verdict_strings_pinned() {
+        // ★ 变异探针：改任一串即红（记账行呈现稳定）。
+        assert_eq!(FireVerdict::Allow.as_str(), "allow");
+        assert_eq!(FireVerdict::Deny.as_str(), "deny");
+        assert_eq!(FireVerdict::Silent.as_str(), "silent");
+        assert_eq!(FireVerdict::SkippedManaged.as_str(), "skipped-managed");
+        assert_eq!(FireVerdict::SkippedIf.as_str(), "skipped-if");
+        assert_eq!(FireVerdict::SkippedMcpLaunch.as_str(), "skipped-mcp-launch");
+        assert_eq!(FireVerdict::Failed.as_str(), "failed");
+        assert_eq!(FireVerdict::Timeout.as_str(), "timeout");
+        assert_eq!(FireVerdict::Launched.as_str(), "launched");
     }
 }

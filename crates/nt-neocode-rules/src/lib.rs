@@ -150,8 +150,9 @@ pub use nt_neocode_hooks::{
     mcp_tool_pattern, Cadence, HookDecision, HookEvent, IfRule, Matcher,
 };
 pub use nt_neocode_hook_run::{
-    base_timeout_ms, effective_timeout_ms, event_timeout_cap_ms, may_run_untrusted,
-    once_honored_in, session_start_launch_skips_mcp, AsyncMode, HandlerKind, HookSource, OnFailure,
+    base_timeout_ms, effective_timeout_ms, event_has_tool_context, event_timeout_cap_ms,
+    is_wired, may_run_untrusted, once_honored_in, session_start_launch_skips_mcp, wired_events,
+    AsyncMode, FireVerdict, HandlerKind, HookFireRow, HookSource, OnFailure,
 };
 pub use nt_neocode_skill::{
     bundled_shadowed, normalize_skill_name, resolve_primary, SkillCandidate, SkillScope,
@@ -160,8 +161,10 @@ pub use nt_neocode_agent::{builtin_profiles, profile_named, visible_tools, Agent
 pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_breaker::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP, TRIP_LIMIT};
 pub use nt_neocode_config::{
-    apply_keymap, apply_preset, config_schema, evaluate_file, hook_handlers_for, load as load_config, managed_hooks_only_effective,
-    parse as parse_config, parse_requirements_flag, save as save_config, ConfigError, HookHandlerSpec, NeocodeConfigFile,
+    apply_keymap, apply_preset, config_schema, evaluate_file, hook_config_notes, hook_handlers_for,
+    hook_handlers_in, load as load_config, managed_hooks_only_effective, parse as parse_config,
+    parse_requirements_flag, save as save_config, ConfigError, HookDelivery, HookHandlerSpec,
+    NeocodeConfigFile,
 };
 pub use nt_neocode_retention::{
     accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,

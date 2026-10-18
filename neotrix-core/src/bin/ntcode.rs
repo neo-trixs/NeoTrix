@@ -275,6 +275,28 @@ fn load_keymap_from_config() -> nt_neocode_rules::Keymap {
         .unwrap_or_else(nt_neocode_rules::Keymap::defaults)
 }
 
+/// P0-1 v2：装载 hooks 表（全事件 spec，发射点按事件过滤）＋托管令生效值
+/// ——与 keymap 同 path、同 fail-soft 语义（缺/坏文件即空表，永不挡启动）。
+///
+/// 装载期注记（未接线事件／if 无工具上下文／async 降级）打 stderr——此刻
+/// 终端尚未进 alt-screen（`run_tui_session` 前），见即明（DESIGN §D8.7）。
+fn load_hooks_from_config() -> (Vec<nt_neocode_rules::HookHandlerSpec>, bool) {
+    let f = dirs::home_dir()
+        .map(|h| h.join(".config").join("neotrix").join("neocode.toml"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| nt_neocode_rules::parse_config(&t).ok());
+    let managed_only = neotrix::l1_action::nt_hook_exec::managed_only_from_requirements();
+    match f {
+        Some(f) => {
+            for n in nt_neocode_rules::hook_config_notes(&f) {
+                eprintln!("ntcode hooks：{n}");
+            }
+            (f.hooks, managed_only)
+        }
+        None => (Vec::new(), managed_only),
+    }
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     if argv.iter().any(|a| a == "--help" || a == "-h") {
@@ -525,6 +547,8 @@ fn main() {
     };
     // B-4：改键表一次装载（TUI 主路径与回退行式共用；缺/坏文件即默认表）。
     let keymap = load_keymap_from_config();
+    // P0-1 v2：hooks 一次装载（TUI 四会话事件用；行式无会话面不发——§D8.6）。
+    let (hooks, hooks_managed_only) = load_hooks_from_config();
     let outcome = if use_tui {
         let history = Vec::new();
         match neotrix::l1_action::nt_tui_app::run_tui_session(
@@ -540,6 +564,8 @@ fn main() {
             args.max_rounds,
             nt_t5_menu_skills(),
             keymap.clone(),
+            hooks,
+            hooks_managed_only,
         ) {
             Ok((outcome, core_back)) => {
                 core = core_back;

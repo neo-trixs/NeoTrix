@@ -24,6 +24,11 @@ pub use neotrix_neobot::nt_qwen_mm::{
     McpSessionError, McpStdioSession,
 };
 
+/// MCP 注册表（`<data_dir>/mcp.json`）——P0-1 v2 hooks 执行器
+/// （`l1_action::nt_hook_exec`）按名解析 server 用（DESIGN §D8.5；
+/// 与 neobot 注册点同源格式，`init_mcp_bridge` 同读）。
+pub use neotrix_neobot::nt_mcp_bridge::{load_mcp_servers, McpServerSpec};
+
 /// MCP 调度护栏（熔炼 `CYB3RMX/Qu1cksc0pe` `Modules/mcp_server.py`，GPL-3.0 设计吸收）.
 ///
 /// 取的是设计，不是逐字代码：Qu1cksc0pe 的 MCP server 在派发前做三件事 ——

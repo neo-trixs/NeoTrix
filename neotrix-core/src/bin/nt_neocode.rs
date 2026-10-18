@@ -840,6 +840,8 @@ fn cmd_run(
             )
         })?;
         let code = status.code().unwrap_or(1);
+        // P0-1 v2：PostToolUse（Run 委派完成点；advisory——失败/deny 不拦本轮）。
+        fire_post_tool_use_hooks("Run", rules_cfg, managed_only_effective(), goal, code)?;
         return Ok(ExitCode::from(code as u8));
     }
     let output = child.output().map_err(|e| {
@@ -849,6 +851,8 @@ fn cmd_run(
         )
     })?;
     let code = output.status.code().unwrap_or(1);
+    // P0-1 v2：PostToolUse（capture 路径同点；advisory）。
+    fire_post_tool_use_hooks("Run", rules_cfg, managed_only_effective(), goal, code)?;
     let stdout_text = String::from_utf8_lossy(&output.stdout).into_owned();
     // G1 回写：仅续跑 + 行式收拢 + 后端成功 + 结果非空。四条全齐才写库 ——
     // 缺一条都不写（失败轮/空结果进库等于污染会话史）。
@@ -922,7 +926,14 @@ fn load_rules_config() -> NeocodeConfigFile {
         })
         .unwrap_or_default();
     match nt_neocode_rules::parse_config(&text) {
-        Ok(f) => f,
+        Ok(f) => {
+            // P0-1 v2 装载期注记（未接线事件／if 无工具上下文／async 降级）：
+            // 「配了以为生效」是最坏的静默——见即明（DESIGN §D8.7）。
+            for n in nt_neocode_rules::hook_config_notes(&f) {
+                eprintln!("neocode hooks：{n}");
+            }
+            f
+        }
         Err(e) => {
             eprintln!("neocode rules：配置解析失败（{e}），规则表按空处理");
             NeocodeConfigFile::default()
@@ -966,104 +977,76 @@ fn ask_interactive_allow_with(
     matches!(read_line(), Some(line) if nt_neocode_rules::decide_ask_answer(&line))
 }
 
-/// P0-1 hooks 执行引擎 v1（command 种；HTTP/MCP 待依赖裁决，见 DESIGN D2）。
+/// P0-1 hooks 发射统一入口（v2：执行下沉 `l1_action::nt_hook_exec`——
+/// command/http/mcp 三型＋超时/预算/记账行全在 lib，bin 只管装载面/呈现/
+/// 拒绝文案；禁双实现）。
 ///
-/// argv 直调无 shell 层；stdin 传事件 JSON；stdout 首行 JSON 解为裁决；
-/// exit 0＋空输出＝Silent（沉默≠批准，CC 原律）；超时 kill／崩溃／坏输出
-/// 一律 Silent＋stderr 留痕（上游默认 `OnFailure::Continue` 同律）。
-/// stdout 上限 64KiB（超限截断后解析，坏即 Silent —— hook 不是大数据通道）。
-fn run_hook_command(
-    cmd: &[String],
+/// 呈现：notes 原样（跳过/失败诊断）；已执行行（`row_visible`）以
+/// `  note         hook: {event}/{id} {verdict} {dur}ms` 打 stderr ——
+/// D4 记账在 bin 侧的可观测面（TUI 侧入实录，同一 lib 政策防漂移）。
+/// deny：仅 PreToolUse／UserPromptSubmit 转 Err（§D8.2 矩阵）；其余事件仅记行。
+fn fire_event_hooks(
+    event: nt_neocode_rules::HookEvent,
+    cfg: &NeocodeConfigFile,
+    managed_only: bool,
+    tool: Option<(&str, &str)>,
     event_json: &str,
-    timeout_ms: u64,
-) -> nt_neocode_rules::HookDecision {
-    use nt_neocode_rules::HookDecision;
-    use std::io::{Read, Write};
-    use std::process::Stdio;
-    if cmd.is_empty() {
-        return HookDecision::Silent;
-    }
-    let mut child = match std::process::Command::new(&cmd[0])
-        .args(&cmd[1..])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("neocode hook：启动失败 {}：{e}", cmd[0]);
-            return HookDecision::Silent;
-        }
+) -> Result<()> {
+    use neotrix::l1_action::nt_hook_exec::{
+        default_mcp_data_dir, fire_hooks, now_unix_millis, row_line, row_visible, HookFireEnv,
+        HookToolCtx,
     };
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(event_json.as_bytes());
+    use nt_neocode_rules::{hook_handlers_for, HookEvent};
+    let tool_name = tool.map(|(t, _)| t).unwrap_or("");
+    let (specs, skipped) = hook_handlers_for(cfg, event, tool_name);
+    if skipped > 0 {
+        eprintln!("neocode hook：{skipped} 个正则 matcher 跳过（v1 无正则引擎）");
     }
-    let mut out_taken = child.stdout.take();
-    // 标准库无 wait_timeout（`wait-timeout` crate 不新引，零新增依赖）：
-    // 5ms 步进轮询，超时即 kill（轮询步进短，kill 延迟可忽略）。
-    let start = std::time::Instant::now();
-    let timeout = std::time::Duration::from_millis(timeout_ms);
-    let status = loop {
-        match child.try_wait() {
-            Err(e) => {
-                eprintln!("neocode hook：等待失败 {}：{e}", cmd[0]);
-                let _ = child.kill();
-                return HookDecision::Silent;
-            }
-            Ok(Some(s)) => break s,
-            Ok(None) => {
-                if start.elapsed() >= timeout {
-                    eprintln!("neocode hook：超时 {timeout_ms}ms，已 kill {}", cmd[0]);
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return HookDecision::Silent;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        }
+    if specs.is_empty() {
+        return Ok(());
+    }
+    let mcp_dir = default_mcp_data_dir();
+    let env = HookFireEnv {
+        mcp_data_dir: &mcp_dir,
+        now_ms: now_unix_millis(),
     };
-    if !status.success() {
-        eprintln!("neocode hook：非零退出 {}（{}），按无裁决继续", cmd[0], status);
-        return HookDecision::Silent;
+    let out = fire_hooks(
+        &specs,
+        event,
+        managed_only,
+        tool.map(|(t, a)| HookToolCtx {
+            tool: t,
+            tool_args: a,
+        }),
+        event_json,
+        &env,
+    );
+    for n in &out.notes {
+        eprintln!("{n}");
     }
-    let mut buf = Vec::new();
-    if let Some(ref mut out) = out_taken {
-        let _ = out.take(65536).read_to_end(&mut buf);
-    }
-    let first = String::from_utf8_lossy(&buf);
-    let first = first.lines().next().unwrap_or("").trim();
-    if first.is_empty() {
-        return HookDecision::Silent;
-    }
-    match serde_json::from_str::<serde_json::Value>(first) {
-        Ok(v) => match v.get("decision").and_then(|d| d.as_str()) {
-            Some("allow") => HookDecision::Allow,
-            Some("deny") => HookDecision::Deny {
-                reason: v
-                    .get("reason")
-                    .and_then(|r| r.as_str())
-                    .unwrap_or("hook denied")
-                    .to_string(),
-            },
-            other => {
-                eprintln!("neocode hook：未知 decision {other:?}，按无裁决继续");
-                HookDecision::Silent
-            }
-        },
-        Err(e) => {
-            eprintln!("neocode hook：输出非 JSON，按无裁决继续（{e}）");
-            HookDecision::Silent
+    for row in &out.rows {
+        if row_visible(row.verdict) {
+            eprintln!("  note         {}", row_line(row));
         }
     }
+    if let Some(d) = out.denied {
+        if matches!(event, HookEvent::PreToolUse | HookEvent::UserPromptSubmit) {
+            return Err(anyhow!(
+                "{tool_name} 被 hook 拒绝（hook={}/{}）：{}",
+                event.name(),
+                d.handler_id,
+                d.reason
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// B7 托管令生效值（requirements 侧；config display 同律；缺文件即 false）。
+/// P0-1 v2：实现单源在 lib（`nt_hook_exec::managed_only_from_requirements`——
+/// TUI 宿主 ntcode 同读），本函数只作 bin 内别名。
 fn managed_only_effective() -> bool {
-    let req_set = std::fs::read_to_string(default_requirements_path())
-        .map(|t| nt_neocode_rules::parse_requirements_flag(&t))
-        .unwrap_or(false);
-    nt_neocode_rules::managed_hooks_only_effective(req_set, false)
+    neotrix::l1_action::nt_hook_exec::managed_only_from_requirements()
 }
 
 /// PreToolUse hook 发射（P0-1 门接线：deny 即拒，原因行带 hook 标识；
@@ -1080,43 +1063,38 @@ fn fire_pre_tool_use_hooks(
     managed_only: bool,
     tool_args: &str,
 ) -> Result<()> {
-    use nt_neocode_rules::{effective_timeout_ms, hook_handlers_for, HandlerKind, HookEvent};
-    let (specs, skipped) =
-        hook_handlers_for(cfg, HookEvent::PreToolUse, tool);
-    if skipped > 0 {
-        eprintln!("neocode hook：{skipped} 个正则 matcher 跳过（v1 无正则引擎）");
-    }
-    for spec in &specs {
-        if managed_only {
-            eprintln!(
-                "  note         hook 跳过 {}（managed-only 托管令下非托管源不跑）",
-                spec.matcher
-            );
-            continue;
-        }
-        // B-4：`if` 未命中＝常规未激活（静默；判定＝工具名精确＋参数 glob）。
-        if let Some(rule) = &spec.if_rule {
-            if !rule.matches(tool, tool_args) {
-                continue;
-            }
-        }
-        let timeout = spec
-            .timeout_ms
-            .unwrap_or(u64::MAX)
-            .min(effective_timeout_ms(HandlerKind::Command, spec.event));
-        let event_json = serde_json::json!({"event": "PreToolUse", "tool": tool}).to_string();
-        match run_hook_command(&spec.command, &event_json, timeout) {
-            nt_neocode_rules::HookDecision::Deny { reason } => {
-                return Err(anyhow!(
-                    "{tool} 被 hook 拒绝（hook=PreToolUse/{}@{}）：{reason}",
-                    spec.matcher,
-                    spec.command.first().map(String::as_str).unwrap_or("?"),
-                ));
-            }
-            _ => {}
-        }
-    }
-    Ok(())
+    let event_json = serde_json::json!({"event": "PreToolUse", "tool": tool}).to_string();
+    fire_event_hooks(
+        nt_neocode_rules::HookEvent::PreToolUse,
+        cfg,
+        managed_only,
+        Some((tool, tool_args)),
+        &event_json,
+    )
+}
+
+/// PostToolUse hook 发射（v2；委派 spawn 完成点：payload 带工具名＋退出状态）。
+/// advisory——deny 仅记行不拦（§D8.2 矩阵）；`tool_args` 口径同 Pre（门参同源）。
+fn fire_post_tool_use_hooks(
+    tool: &str,
+    cfg: &NeocodeConfigFile,
+    managed_only: bool,
+    tool_args: &str,
+    exit_code: i32,
+) -> Result<()> {
+    let event_json = serde_json::json!({
+        "event": "PostToolUse",
+        "tool": tool,
+        "exit_code": exit_code,
+    })
+    .to_string();
+    fire_event_hooks(
+        nt_neocode_rules::HookEvent::PostToolUse,
+        cfg,
+        managed_only,
+        Some((tool, tool_args)),
+        &event_json,
+    )
 }
 
 /// 生产读行（一行；错即缺席按拒）。
@@ -1309,6 +1287,14 @@ fn cmd_exec(
         }
     };
     let code = status.code().unwrap_or(1);
+    // P0-1 v2：PostToolUse（Exec 委派完成点；advisory）。
+    fire_post_tool_use_hooks(
+        "Exec",
+        rules_cfg,
+        managed_only_effective(),
+        prompt.map(str::trim).unwrap_or(""),
+        code,
+    )?;
     Ok(ExitCode::from(code as u8))
 }
 
@@ -3771,56 +3757,21 @@ mod tests {
                 event: nt_neocode_rules::HookEvent::PreToolUse,
                 matcher: matcher.to_string(),
                 if_rule: None,
-                command: vec!["/bin/echo".to_string(), payload.to_string()],
+                delivery: nt_neocode_rules::HookDelivery::Command(vec![
+                    "/bin/echo".to_string(),
+                    payload.to_string(),
+                ]),
                 timeout_ms: Some(5000),
+                async_mode: nt_neocode_rules::AsyncMode::Sync,
             });
         }
         cfg
     }
 
-    #[test]
-    #[cfg(unix)]
-    fn hook_command_maps_exit_and_output() {
-        // ★ 执行语义：allow/deny 解析；空输出沉默；坏 JSON 沉默；非零沉默。
-        use nt_neocode_rules::HookDecision;
-        let allow = run_hook_command(
-            &["/bin/echo".to_string(), r#"{"decision":"allow"}"#.to_string()],
-            "{}",
-            5000,
-        );
-        assert_eq!(allow, HookDecision::Allow);
-        let deny = run_hook_command(
-            &["/bin/echo".to_string(), r#"{"decision":"deny","reason":"nope"}"#.to_string()],
-            "{}",
-            5000,
-        );
-        assert_eq!(deny, HookDecision::Deny { reason: "nope".to_string() });
-        let silent = run_hook_command(&["/bin/echo".to_string()], "{}", 5000);
-        assert_eq!(silent, HookDecision::Silent, "空输出无裁决");
-        let garbage = run_hook_command(
-            &["/bin/echo".to_string(), "hello".to_string()],
-            "{}",
-            5000,
-        );
-        assert_eq!(garbage, HookDecision::Silent, "坏输出不拦（默认 Continue）");
-        let crashed = run_hook_command(&["/bin/false".to_string()], "{}", 5000);
-        assert_eq!(crashed, HookDecision::Silent, "崩溃不拦（默认 Continue）");
-        let missing = run_hook_command(&["/nonexistent-hook-xyz".to_string()], "{}", 5000);
-        assert_eq!(missing, HookDecision::Silent, "起不来不拦");
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn hook_command_timeout_kills() {
-        // ★ 超时 kill（sleep 30 配 100ms；删 kill 即睡满 30s 而红——5s 断言）。
-        let t0 = std::time::Instant::now();
-        let out = run_hook_command(&["/bin/sleep".to_string(), "30".to_string()], "{}", 100);
-        assert_eq!(out, nt_neocode_rules::HookDecision::Silent);
-        assert!(
-            t0.elapsed().as_secs() < 5,
-            "超时必须 kill，不得等满 sleep"
-        );
-    }
+    // （v1 的 hook_command_maps_exit_and_output／hook_command_timeout_kills 已随
+    // 执行器下沉 lib：执行语义由 `neotrix::l1_action::nt_hook_exec` 的
+    // command_parses_deny_allow_and_silent／command_failure_and_timeout_verdicts
+    // 逐条覆盖（含超时 kill）；bin 只留门接线级测试。）
 
     #[test]
     #[cfg(unix)]
@@ -3859,6 +3810,52 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
+    fn post_tool_use_fires_and_deny_is_advisory() {
+        // ★ D8.8-7：PostToolUse 发射点（摘 fire_post 调用即红——标记文件不出现）；
+        // deny 仅记行不拦（advisory：返回 Ok）。
+        let dir = std::env::temp_dir().join(format!("nt_post_hook_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let mark = dir.join("fired.txt");
+        let mk_spec = |argv: Vec<String>| nt_neocode_rules::HookHandlerSpec {
+            event: nt_neocode_rules::HookEvent::PostToolUse,
+            matcher: "Run".to_string(),
+            if_rule: None,
+            delivery: nt_neocode_rules::HookDelivery::Command(argv),
+            timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
+        };
+        let mut cfg = gate_cfg(&[], &[], &[]);
+        cfg.hooks.push(mk_spec(vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            format!("printf fired > {}", mark.display()),
+        ]));
+        let out = fire_post_tool_use_hooks("Run", &cfg, false, "goal", 0);
+        assert!(out.is_ok(), "{out:?}");
+        assert!(mark.is_file(), "PostToolUse 须发射（标记文件须出现）");
+        // deny：发射但不拦（advisory 矩阵）。
+        let _ = std::fs::remove_file(&mark);
+        cfg.hooks[0] = mk_spec(vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            format!(
+                "printf '%s\\n' '{{\"decision\":\"deny\",\"reason\":\"x\"}}'; printf fired > {}",
+                mark.display()
+            ),
+        ]);
+        let out = fire_post_tool_use_hooks("Run", &cfg, false, "goal", 1);
+        assert!(out.is_ok(), "PostToolUse deny 仅记行不拦：{out:?}");
+        assert!(mark.is_file(), "deny 也须发射过");
+        // matcher 不匹配不发射。
+        let _ = std::fs::remove_file(&mark);
+        let out = fire_post_tool_use_hooks("Exec", &cfg, false, "prompt", 0);
+        assert!(out.is_ok());
+        assert!(!mark.is_file(), "matcher=Run 不匹配 Exec 不发射");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn exec_gate_runs_hooks_after_rules() {
         // ★ P0-1 门接线证明：规则放行＋hook deny ⇒ 整门拒（删 fire 调用即红）；
         // managed-only 下同一 hook 跳过 ⇒ 放行。
@@ -3867,11 +3864,12 @@ mod tests {
             event: nt_neocode_rules::HookEvent::PreToolUse,
             matcher: "Exec".to_string(),
             if_rule: None,
-            command: vec![
+            delivery: nt_neocode_rules::HookDelivery::Command(vec![
                 "/bin/echo".to_string(),
                 r#"{"decision":"deny","reason":"hook-policy"}"#.to_string(),
-            ],
+            ]),
             timeout_ms: Some(5000),
+            async_mode: nt_neocode_rules::AsyncMode::Sync,
         });
         let err = exec_gate_check(&cfg, None, None, None, "ntcode", false, false, "").unwrap_err();
         assert!(err.to_string().contains("hook-policy"), "{err:?}");
