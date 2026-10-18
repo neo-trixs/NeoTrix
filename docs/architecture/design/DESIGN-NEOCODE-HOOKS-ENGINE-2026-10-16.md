@@ -1,6 +1,7 @@
 # DESIGN：neocode hooks 执行引擎（P0-1，W3-B10／B10）
 
-> 状态：DESIGN（未开码）。前置：`nt_neocode_hooks`（33 事件＋matcher＋if-rule＋dedup，
+> 状态：v1 已落地（运行时 `fab64a6b1`）；**v2 设计＝§D8（2026-10-18，未开码）**，
+> D6 承诺与实测的对账见 §D8.1。前置：`nt_neocode_hooks`（33 事件＋matcher＋if-rule＋dedup，
 > CC-H2/H4/H6）与 `nt_neocode_hook_run`（HandlerKind／AsyncMode／OnFailure／HookSource
 > 信任表＋三档超时函数）纯规则已绿；本篇只定**执行面**。
 > 不发明新文件格式：handler 配置宿主为既有 `neocode.toml`（`NeocodeConfigFile` 扩展，
@@ -66,3 +67,137 @@ matcher 复用 `Matcher::classify` 三分支中的精确＋全配（`"Exec"` 精
 ## D7 非目标
 
 HTTP／MCP 投递、27 无触发点事件、跨进程后端工具钩子、Windows 语义。
+
+## D8 v2 设计（2026-10-18）：HTTP／MCP 投递＋5 事件接线＋v1 偏差对账
+
+> 状态：DESIGN（未开码）。关闭 D7 前两项。判据变更（本日实测）：`neotrix-core/Cargo.toml`
+> 已**非可选**链入 `reqwest 0.12`（blocking/json/rustls-tls）与 `rmcp 1.4`；MCP 活体基座
+> `neotrix_neobot::nt_qwen_mm::McpStdioSession`（core 门面 `nt_mcp_stdio_session`，含 fake-server
+> 测试范式）＋注册表 `nt_mcp_bridge::load_mcp_servers`（`mcp.json`）。⇒ **零新增依赖**下三型
+> 齐备 —— D2 的「HTTP 须手写 std TCP」前提消失（是前提失效，非纪律松动）。
+
+### D8.1 v1 偏差对账（先对账，再设计）
+
+| 项 | v1 设计承诺 | 实测（本日取证） | 裁 |
+|---|---|---|---|
+| D4 记账行 | 每次 handler 执行记 ledger 行 | **0 处**（全仓 `hook.*ledger` 零命中；`ApprovalAuditEntry` 未入 hooks 面） | v2 以纯数据 `HookFireRow`＋`fire_hooks` 返回收集落地（不发明存储；呈现归调用方） |
+| D6.5 未接线告警 | 未列事件配 handler 即 warning＋跳过 | **未落地**（解析期无注记通道；bin 对五事件零提及） | v2 落 `wired_events()` 纯函数＋装载期注记（`hook_config_notes`；bin/ntcode 各打） |
+| D6.3 managed-only | 非托管源跳过＋note | ✅（fire 时逐条 note） | 沿用 |
+| D6.4 deny 文案带 id | `hook=PreToolUse/{matcher}@…` | ✅ | 沿用；id 尾项按型（cmd0／url／server:tool） |
+
+（D6 其余项：超时 kill＋OnFailure／exit0 沉默 —— 由 v1 探针轮已验证，不复列。）
+
+### D8.2 执行器下沉 `l1_action::nt_hook_exec`
+
+- 现状：`run_hook_command`＋`fire_pre_tool_use_hooks` 为 bin 私有（`bin/nt_neocode.rs`）。
+  TUI 四事件发生在 `l1_action::nt_tui_app` 环内 ⇒ 执行器必须可自 lib 调用
+  （与 keymap 同律：bin 装载注入、环内消费；禁 bin/lib 双实现）。
+- 新模块 API：
+  - `run_hook(delivery, event_name, event_json, timeout_ms) -> HookDecision`：三型 dispatch；
+    决策解析三型共用（stdout／body／result 文本首行 JSON；`{decision:"allow"|"deny",reason?}`；
+    0 字节＝`Silent`（沉默≠批准）；>64KiB 截断后解析，坏即按失败）。
+  - `fire_hooks(specs, event, managed_only, ctx, event_json) -> FireOutcome { rows, rejection }`：
+    信任过滤＋`if` 求值＋超时（`effective_timeout_ms`；SessionEnd 共享预算＝deadline 摊余）＋
+    OnFailure 表＋行收集。**deny 语义矩阵**：`PreToolUse`＝拒工具（进行中）；`UserPromptSubmit`＝
+    拒发送；其余事件＝仅记行（advisory）。
+  - `HookFireRow { ts_ms, event, handler_id, kind, dur_ms, verdict }`：纯数据（`nt_neocode_hook_run`
+    追加）；`handler_id`＝`{matcher}@{cmd0|url|server:tool}`；verdict 枚举实现时定串。
+- 依赖：reqwest（已链）、`nt_mcp_stdio_session` 门面（已 re-export）、serde_json（已链）。
+
+### D8.3 spec 扩展（`HookHandlerSpec`）
+
+```rust
+pub enum HookDelivery {
+    Command(Vec<String>),
+    Http { url: String, headers: Vec<(String, String)> },
+    McpTool { server: String, tool: String, input_json: Option<String> },
+}
+```
+
+- 字段 `command: Vec<String>` 由 `delivery: HookDelivery` 取代；`delivery.kind() -> HandlerKind`
+  供超时表。spec 增 `async_mode: AsyncMode`（`async = true`；**仅 SessionStart 兑现后台跑**，
+  其余事件同步＋注记）。
+- TOML 形状（键在即型；v1 拒收点反转）：
+  ```toml
+  [hooks.PreToolUse]
+  "Exec(*)" = [{ command = ["./hook.sh"], timeout_ms = 5000 }]
+  [hooks.SessionStart]
+  "*" = [{ url = "http://127.0.0.1:8788/hook", headers = { "X-Token" = "t" } }]
+  [hooks.SessionEnd]
+  "*" = [{ mcp_tool = { server = "ops", tool = "notify", input_json = "{\"level\":\"info\"}" } }]
+  ```
+- 解析裁（fail-closed）：`command` 非空＋`url`/`mcp_tool` 同现 ⇒ 拒（歧义）；空 `command` 仍拒；
+  `url` 非 http/https ⇒ 拒；`headers` 值非串／`input_json` 非串 ⇒ 拒；`prompt`/`agent` 键 ⇒ 拒
+  （无执行面，收了等于假承诺）。未知键仍忽略（前向兼容既有律）。
+
+### D8.4 HTTP 投递语义
+
+- POST `event_json`（`Content-Type: application/json`；body 上限 64KiB 同律）。
+- 超时＝`min(spec.timeout_ms.unwrap_or(u64::MAX), effective_timeout_ms(Http, event))`
+  （与 v1 command 公式同律）。
+- 响应：**2xx** body 按决策解析（空 body＝Silent）；非 2xx／网络错／TLS 错＝失败路径（OnFailure）。
+- **不跟重定向**（`redirect::Policy::none()`；防越权跳转）；无代理继承（非 curl 语义，文档明说）。
+- `headers` 静态；`${VAR}` 插值（含上游 `allowedEnvVars`）留 v2.1（记）。
+
+### D8.5 MCP 投递语义
+
+- `mcp_tool = { server, tool, input_json? }`；注册表＝`~/.config/neotrix/mcp.json`
+  （与 neocode.toml 同基；格式＝neobot `mcp.json` 逐字同款，`load_mcp_servers` 基座复用）。
+  未登记 server 名／文件缺失＝发射期失败（fail-closed，不猜；不跑默认采购表）。
+- 会话：`McpStdioSession::new(command, args).with_timeout_ms(effective)` → `call_tool(tool, args)`。
+- args 形状：`input_json` 解析为对象后**并入顶层键 `hook_event`**（=事件 JSON；工具因此可见事件；
+  模板插值留 v2.1）。`input_json` 缺省 ⇒ `{"hook_event": …}`。
+- 结果文本按决策解析；`is_error=true`＝失败路径。
+- **`SessionStart`（launch 语态）跳过 mcp 型**（`session_start_launch_skips_mcp()` 已有；跳过＋note）。
+
+### D8.6 五事件接线（触发表）
+
+| 事件 | 触发点（锚） | 语义 |
+|---|---|---|
+| `SessionStart` | `run_tui_session` 入口（worker spawn 前） | fire（payload `{"event","source":"startup","cwd"}`）；mcp 跳过；deny 不阻断（note） |
+| `SessionEnd` | `run_tui_session` 出口（drive 返程后） | fire；**共享 1.5s 预算**（deadline 摊余） |
+| `UserPromptSubmit` | `nt_tui_app::finish_input`（send 前） | deny ⇒ 不发送＋note＋输入复原（可改重提） |
+| `Stop` | `app_main_loop` 消费 `UiEvent::Demands` 时 | fire（advisory；段终＝等输入） |
+| `PostToolUse` | 前端委派 spawn 完成点（`cmd_run`／`cmd_exec`／`cmd_live` wait 后；开码逐一核点） | fire（advisory；payload 带工具名＋退出状态） |
+
+- 注入：`run_tui_session` 尾参 `hooks: Vec<HookHandlerSpec>`＋`managed_only: bool`（同 keymap 律；
+  装载点＝`ntcode.rs` 的 `load_keymap_from_config` 旁）。
+- 行式（非 TTY）无会话面 ⇒ 四会话事件不发（文档明说）；`PostToolUse` 照发。
+
+### D8.7 其余 27 事件（留表；分组理由）
+
+33 − PreToolUse（v1）− 5（D8.6）＝27。分组（配置即装载期注记＋不跑）：
+
+- **子代理／任务面 8**：`SubagentStart/Stop`、`TaskCreated/Completed`、`TeammateIdle`、
+  `Elicitation/Result`、`PostToolBatch` —— neocode 无子代理/任务事件运行时面（T4 子会话为对话
+  子环，不硬贴 CC 语义）。
+- **压缩／失败面 4**：`PreCompact/PostCompact`、`StopFailure`、`PostToolUseFailure` —— 无压缩
+  运行时；失败面与 Stop/PostToolUse 同缝镜像，v2 不并接（单一发射点纪律；需要时 v2.1 同点分叉）。
+- **模型／显示面 3**：`PreModelSwitch/PostModelSwitch`、`MessageDisplay` —— 模型定为启动参数
+  （非会话内事件）；显示事件无决策消费口。
+- **通知／指令面 3**：`Notification`、`InstructionsLoaded`、`Setup` —— notify 为 neocode 自有面
+  （hooks 反向调用成环）；其余无面。
+- **配置／环境／文件面 6**：`ConfigChange`、`CwdChanged`、`DirectoryAdded`、`FileChanged`、
+  `WorktreeCreate/Remove` —— 无监视/工作树运行时。
+- **权限面 2**：`PermissionRequest/Denied` —— 与 PreToolUse deny 同缝，无独立语义（P0-2 升级再议）。
+- **未展开面 1**：`UserPromptExpansion` —— 无展开运行时。
+
+（8+4+3+3+6+2+1＝27 ✓）
+
+### D8.8 验收（开码时逐条变异探针）
+
+1. HTTP 2xx body 解析为决策（摘 body 解析 ⇒ deny 测试红）。
+2. HTTP 非 2xx 走失败路径（改判成功 ⇒ 红）。
+3. 不跟重定向（改回默认策略 ⇒ 302 假服务测试红）。
+4. MCP server 按名解析（改为取首条 ⇒ 双 server 测试红）。
+5. SessionStart mcp 跳过（删分支 ⇒ 红）。
+6. UserPromptSubmit deny 阻断发送（删阻断 ⇒ 红）。
+7. Stop／PostToolUse 发射点（摘发射 ⇒ 各红）。
+8. 装载期注记：未接线事件配 handler ⇒ 见注记（删注记 ⇒ 红）。
+9. SessionEnd 共享预算：两 handler 共摊 1.5s（改全额 ⇒ 红）。
+10. SessionStart async 不挡启动（改同步 ⇒ 挂起 hook 测试超时红）。
+
+### D8.9 非目标（留后）
+
+prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`／`allowedEnvVars`）、跨进程
+后端工具钩子（D1 不变）、Windows 语义、ledger 落盘存储（v2 行式返回，不发明文件）。
