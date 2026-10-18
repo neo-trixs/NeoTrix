@@ -26,8 +26,8 @@ use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::{
 };
 use crate::l1_action::nt_act::nt_act_trade::nt_trade_store::{CustomerListFilter, TradeStore};
 use crate::l1_action::nt_act::nt_act_trade::full_cycle::{
-    CompanyPolicy, Contract, ContractItem, execute_trade_full_cycle, IntentLevel,
-    MarketEnvironment, PackagingSpec, ProductSpec, RiskControl, TradeContext, TradeResult,
+    CompanyPolicy, Contract, ContractItem, execute_trade_full_cycle,
+    MarketEnvironment, ProductSpec, RiskControl, TradeContext,
 };
 use crate::l1_action::nt_act::nt_act_trade::finance_compliance::FinanceEngine;
 use crate::l1_action::nt_act::nt_act_trade::finance_compliance::{PaymentStatus, PaymentType};
@@ -3210,7 +3210,7 @@ pub async fn trade_create_inquiry(
         })
         .unwrap_or_default();
     let estimated_amount: f64 = items.iter().map(|it| it.target_price.unwrap_or(0.0) * it.quantity).sum();
-    let mut inv = PurchaseInquiry {
+    let inv = PurchaseInquiry {
         id: format!(
             "INQ-{}",
             body.get("id")
@@ -3575,7 +3575,7 @@ pub async fn trade_auto_award_inquiry(
         }
     };
     // 第一步：比价
-    let (inv, comparison) = match guard.compare_and_award(&id) {
+    let (_inv, comparison) = match guard.compare_and_award(&id) {
         Ok(result) => result,
         Err(e) => {
             return (
@@ -4783,7 +4783,7 @@ pub async fn trade_list_orders(
     State(state): State<AppState>,
     Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> axum::response::Response {
-    use crate::l1_action::nt_act::nt_act_trade::unified_types::OrderStatus;
+    
     let store = match trade_store(&state) {
         Some(s) => s,
         None => {

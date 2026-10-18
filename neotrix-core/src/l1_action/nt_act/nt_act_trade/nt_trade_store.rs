@@ -26,7 +26,7 @@ use super::nt_trade_purchase::{
     PrDecision, PrDecisionOutcome, PurchaseRequest, PurchaseRequestStatus,
 };
 use super::nt_trade_inquiry::{
-    ComparisonResult, InquiryItem, InquiryStatus, PurchaseInquiry, SupplierQuote,
+    ComparisonResult, InquiryStatus, PurchaseInquiry, SupplierQuote,
     COMPARISON_THRESHOLD,
 };
 use super::nt_trade_purchase_order::{PurchaseOrder, PurchaseOrderStatus};
@@ -2253,7 +2253,7 @@ mod tests {
             PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
         };
         use super::super::production_logistics::{
-            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+            ShipmentRecord, ShipmentStatus,
         };
         use super::super::finance_compliance::{
             PaymentProof, PaymentStatus, PaymentType,
@@ -2438,7 +2438,7 @@ mod tests {
     #[test]
     fn order_upsert_get_list() {
         use serde_json::json;
-        use super::super::unified_types::OrderStatus;
+        
         let mut store = TradeStore::open_memory().expect("内存库");
         let order_json = json!({
             "id": "ORD-001",
