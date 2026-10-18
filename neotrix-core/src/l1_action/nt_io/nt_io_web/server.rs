@@ -114,6 +114,14 @@ paths:
   /v1/trade/procurement/strategy-feedback:
     post:
       summary: 采购策略执行反馈（P1-3 进化引擎自演进）
+  /v1/trade/orders:
+    get:
+      summary: 列订单（status 可选过滤）
+    post:
+      summary: 创建订单（Draft 状态）
+  /v1/trade/orders/{id}:
+    get:
+      summary: 取订单明细
   /v1/trade/purchase-orders:
     get:
       summary: List purchase orders (optional status filter)
@@ -419,6 +427,10 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/trade/procurement/strategy-feedback",
             post(api::trade_procurement_strategy_feedback),
         )
+        // P1-1 订单台账：创建/列表/明细（为补货建议提供销售数据源）。
+        .route("/v1/trade/orders", get(api::trade_list_orders))
+        .route("/v1/trade/orders", post(api::trade_create_order))
+        .route("/v1/trade/orders/{id}", get(api::trade_get_order))
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
             "/v1/trade/contracts/{id}/payments",
@@ -734,6 +746,8 @@ mod tests {
             "/v1/trade/purchase-orders/{id}/confirm",
             "/v1/trade/purchase-orders/{id}/receive",
             "/v1/trade/purchase-orders/{id}/cancel",
+            "/v1/trade/orders",
+            "/v1/trade/orders/{id}",
             "/v1/trade/inquiries",
             "/v1/trade/inquiries/{id}",
             "/v1/trade/inquiries/{id}/send",

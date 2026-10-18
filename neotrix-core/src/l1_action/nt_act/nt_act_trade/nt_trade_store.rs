@@ -90,7 +90,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 7;
+pub const TRADE_SCHEMA_VERSION: i64 = 8;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -210,6 +210,21 @@ const TRADE_SCHEMA_V7: &str = "CREATE TABLE IF NOT EXISTS trade_inventory (
 CREATE INDEX IF NOT EXISTS idx_inventory_stock ON trade_inventory(current_stock);
 CREATE INDEX IF NOT EXISTS idx_inventory_reorder ON trade_inventory(reorder_point);";
 
+/// V8 增量：订单台账（trade_orders），为 P1-1 智能补货建议提供真实日均销量数据源。
+const TRADE_SCHEMA_V8: &str = "CREATE TABLE IF NOT EXISTS trade_orders (
+    id TEXT PRIMARY KEY,
+    order_no TEXT NOT NULL DEFAULT '',
+    customer TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT 'CNY',
+    total_amount REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT '\"Draft\"',
+    created_at INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL DEFAULT 0,
+    order_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON trade_orders(status);
+CREATE INDEX IF NOT EXISTS idx_orders_created_at ON trade_orders(created_at);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -256,6 +271,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v6: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V7)
                 .map_err(|e| format!("migrate trade db v7: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V8)
+                .map_err(|e| format!("migrate trade db v8: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -1101,9 +1118,93 @@ impl TradeStore {
     }
 
     // ============================================================
-    // 采购-货运-付款关联（P0-3）
+    // 订单台账（P1-1 智能补货建议的日均销量数据源）
     // ============================================================
 
+    /// 落订单（按 id 幂等覆盖）。入参为 JSON，整档存入 order_json 列。
+    pub fn upsert_order_json(&mut self, order_json: &serde_json::Value) -> Result<(), String> {
+        let id = order_json.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let order_no = order_json.get("order_no").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let customer = order_json.get("customer").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let currency = order_json.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string();
+        let total_amount = order_json.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let status = order_json.get("status").and_then(|v| v.as_str()).unwrap_or("Draft").to_string();
+        let created_at = order_json.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0);
+        let updated_at = order_json.get("updated_at").and_then(|v| v.as_i64()).unwrap_or(0);
+        let doc = serde_json::to_string(order_json).map_err(|e| format!("order: {e}"))?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_orders
+                (id, order_no, customer, currency, total_amount, status, created_at, updated_at, order_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET
+                order_no=excluded.order_no,
+                customer=excluded.customer,
+                currency=excluded.currency,
+                total_amount=excluded.total_amount,
+                status=excluded.status,
+                created_at=excluded.created_at,
+                updated_at=excluded.updated_at,
+                order_json=excluded.order_json",
+            params![
+                id,
+                order_no,
+                customer,
+                currency,
+                total_amount,
+                status,
+                created_at,
+                updated_at,
+                doc,
+            ],
+        )
+        .map_err(|e| format!("upsert order: {e}"))?;
+        Ok(())
+    }
+
+    /// 取订单（返回原始 JSON）。
+    pub fn get_order(&mut self, id: &str) -> Result<Option<serde_json::Value>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT order_json FROM trade_orders WHERE id = ?1")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![id], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(doc) => {
+                let doc = doc.map_err(|e| format!("row: {e}"))?;
+                Ok(Some(
+                    serde_json::from_str(&doc).map_err(|e| format!("decode: {e}"))?,
+                ))
+            }
+        }
+    }
+
+    /// 列订单（`status` 可选过滤；按创建时间倒序）。
+    pub fn list_orders(&mut self, status: Option<&str>) -> Result<Vec<serde_json::Value>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare("SELECT order_json FROM trade_orders ORDER BY created_at DESC")
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for doc in rows {
+            let doc = doc.map_err(|e| format!("row: {e}"))?;
+            let order: serde_json::Value = serde_json::from_str(&doc)
+                .map_err(|e| format!("decode: {e}"))?;
+            if let Some(s) = status {
+                if order.get("status").and_then(|v| v.as_str()) != Some(s) {
+                    continue;
+                }
+            }
+            out.push(order);
+        }
+        Ok(out)
+    }
     /// 将出货单关联到采购订单（P0-3 货运关联）。
     pub fn associate_shipment_with_purchase_order(
         &mut self,
@@ -2331,5 +2432,43 @@ mod tests {
         assert_eq!(recs.len(), 1);
         assert_eq!(recs[0].urgency, "critical");
         assert_eq!(recs[0].recommended_qty, 40.0);
+    }
+
+    /// 订单台账：upsert/get/list。
+    #[test]
+    fn order_upsert_get_list() {
+        use serde_json::json;
+        use super::super::unified_types::OrderStatus;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let order_json = json!({
+            "id": "ORD-001",
+            "order_no": "QT-001",
+            "customer": "BuyerCo",
+            "currency": "CNY",
+            "total_amount": 5000.0,
+            "status": "Draft",
+            "created_at": 1760000000,
+            "updated_at": 1760000000,
+            "items": []
+        });
+        store.upsert_order_json(&order_json).expect("落库订单");
+        let got = store.get_order("ORD-001").expect("get").expect("存在");
+        assert_eq!(got.get("order_no").and_then(|v| v.as_str()).unwrap_or(""), "QT-001");
+        assert_eq!(got.get("customer").and_then(|v| v.as_str()).unwrap_or(""), "BuyerCo");
+        assert_eq!(got.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0), 5000.0);
+        assert_eq!(got.get("status").and_then(|v| v.as_str()).unwrap_or(""), "Draft");
+        assert!(store.get_order("ORD-999").expect("get").is_none());
+
+        // 全量列表
+        let all = store.list_orders(None).expect("列全量");
+        assert_eq!(all.len(), 1);
+
+        // 状态过滤
+        let drafts = store.list_orders(Some("Draft")).expect("列草稿");
+        assert_eq!(drafts.len(), 1);
+        let confirmed = store
+            .list_orders(Some("Confirmed"))
+            .expect("列已确认");
+        assert_eq!(confirmed.len(), 0);
     }
 }

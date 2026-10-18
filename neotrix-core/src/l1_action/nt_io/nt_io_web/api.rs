@@ -4701,3 +4701,163 @@ pub async fn trade_get_replenishment_suggestions(
     }))
     .into_response()
 }
+
+/// 订单 JSON 面。
+/// 订单 JSON 面（order_json 字段直接透传）。
+fn order_to_json(
+    order: &serde_json::Value,
+) -> serde_json::Value {
+    serde_json::json!({
+        "id": order.get("id").and_then(|v| v.as_str()).unwrap_or(""),
+        "order_no": order.get("order_no").and_then(|v| v.as_str()).unwrap_or(""),
+        "customer": order.get("customer").and_then(|v| v.as_str()).unwrap_or(""),
+        "currency": order.get("currency").and_then(|v| v.as_str()).unwrap_or(""),
+        "total_amount": order.get("total_amount").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        "status": order.get("status").and_then(|v| v.as_str()).unwrap_or(""),
+        "created_at": order.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0),
+        "updated_at": order.get("updated_at").and_then(|v| v.as_i64()).unwrap_or(0),
+        "items": order.get("items").and_then(|v| v.as_array()).unwrap_or(&vec![]).iter().map(|it| serde_json::json!({
+            "product_id": it.get("product_id").and_then(|v| v.as_str()).unwrap_or(""),
+            "product_name": it.get("product_name").and_then(|v| v.as_str()).unwrap_or(""),
+            "quantity": it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            "unit_price": it.get("unit_price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            "total_price": it.get("total_price").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// POST /v1/trade/orders — 创建订单（Draft 状态）。
+pub async fn trade_create_order(
+    State(state): State<AppState>,
+    Json(mut body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    // 确保 id 存在
+        let id = body.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        if id.is_empty() {
+            body.as_object_mut().unwrap().insert("id".to_string(), serde_json::json!(uuid::Uuid::new_v4().to_string()));
+        }
+        // 确保时间戳存在
+        let now = chrono::Utc::now().timestamp();
+        if body.get("created_at").is_none() {
+            body.as_object_mut().unwrap().insert("created_at".to_string(), serde_json::json!(now));
+        }
+        if body.get("updated_at").is_none() {
+            body.as_object_mut().unwrap().insert("updated_at".to_string(), serde_json::json!(now));
+        }
+        // 确保状态默认 Draft
+        if body.get("status").is_none() {
+            body.as_object_mut().unwrap().insert("status".to_string(), serde_json::json!("Draft"));
+        }
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.upsert_order_json(&body) {
+        Ok(()) => Json(order_to_json(&body)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/orders — 列订单（`status` 可选过滤）。
+pub async fn trade_list_orders(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::unified_types::OrderStatus;
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = params.get("status").map(|s| s.to_string());
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.list_orders(status.as_deref()) {
+        Ok(orders) => {
+            let docs: Vec<serde_json::Value> = orders.iter().map(order_to_json).collect();
+            Json(serde_json::json!({
+                "items": docs,
+                "total": docs.len(),
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/orders/{id} — 取订单。
+pub async fn trade_get_order(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_order(&id) {
+        Ok(Some(order)) => Json(order_to_json(&order)).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("order '{id}' not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
