@@ -246,6 +246,9 @@ fn snapshot_from(
         "human_has_control": cfg.human_has_control,
         "max_steps": cfg.max_steps,
         "engine": format!("{:?}", cfg.engine),
+        // 聊天引擎真值（运行时由 NEOBOT_ENGINE/NEOBOT_MODEL 决定；空串 = echo 缺省）。
+        "chat_engine": std::env::var("NEOBOT_ENGINE").unwrap_or_default().trim().to_owned(),
+        "chat_model": effective_chat_model(),
         "computer_allow": cfg.computer_allow,
         "computer_hosts": cfg.computer_hosts,
         "extra_deny": cfg.extra_deny,
@@ -257,6 +260,22 @@ fn snapshot_from(
         "dsh_api_configured": !cfg.dsh_api_url.is_empty(),
         "providers": providers.iter().map(project_provider).collect::<Vec<_>>(),
     })
+}
+
+/// 当前聊天引擎实际会用的模型（与 `resolve_chat_engine` 同口径；echo/cli 不使用模型 ⇒ 空）。
+fn effective_chat_model() -> String {
+    match std::env::var("NEOBOT_ENGINE").unwrap_or_default().trim() {
+        "opencode" => {
+            let model = std::env::var("NEOBOT_MODEL").unwrap_or_default().trim().to_owned();
+            if model.is_empty() {
+                neotrix_neobot::nt_engine::DEFAULT_ZEN_MODEL.to_owned()
+            } else {
+                model
+            }
+        }
+        "http" => std::env::var("NEOBOT_MODEL").unwrap_or_default().trim().to_owned(),
+        _ => String::new(),
+    }
 }
 
 // ── R4c-2 设置写面（2026-10-15）：端点增删改。读面不建库，写面建库天经地义
@@ -1534,6 +1553,8 @@ mod tests {
         assert_eq!(
             top,
             vec![
+                "chat_engine",
+                "chat_model",
                 "computer_allow",
                 "computer_hosts",
                 "dsh_api_configured",

@@ -362,6 +362,39 @@ svg{display:block}
 #toast-container{position:fixed;right:16px;bottom:16px;z-index:90;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .toast{border:1px solid var(--panel-line-2);border-radius:12px;background:var(--panel);color:var(--panel-copy);padding:10px 14px;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.35);animation:toast-in .18s ease-out}
 @keyframes toast-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ── 设置分区（对标 web SettingsOverlay 移动端：横排图标+标签导航、内容卡片化）── */
+.head-nav .panel-title{flex:1;text-align:center}
+.settings-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--panel-line);position:sticky;top:0;z-index:6;background:var(--panel)}
+.settings-tab{display:flex;align-items:center;gap:6px;border-radius:8px;padding:6px 10px;font-size:13px;color:var(--panel-muted);transition:background .15s,color .15s;white-space:nowrap}
+.settings-tab svg{width:14px;height:14px;color:var(--panel-muted-2)}
+.settings-tab:hover{background:var(--row-hover);color:var(--panel-copy)}
+.settings-tab.active{background:var(--row-active);color:var(--panel-copy)}
+.settings-tab.active svg{color:var(--panel-copy)}
+.settings-sec{padding:12px 16px 24px}
+.settings-sec[hidden]{display:none}
+.set-card{border:1px solid var(--panel-line);border-radius:12px;padding:12px;margin-bottom:12px}
+.set-h{font-size:12px;color:var(--panel-muted-2);margin:0 0 6px}
+.set-hint{font-size:12px;line-height:1.5;color:var(--panel-muted-2);margin:0 0 10px}
+.set-hint.tight{margin:8px 0 0}
+.set-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:7px 0;font-size:13.5px}
+.set-row + .set-row{border-top:1px solid var(--panel-line)}
+.set-label{color:var(--panel-muted);flex:none}
+.set-val{color:var(--panel-copy);text-align:right;overflow-wrap:anywhere}
+.set-val.dim{color:var(--panel-muted-2)}
+.grade-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13.5px;color:var(--panel-copy)}
+.grade-row + .grade-row{border-top:1px solid var(--panel-line)}
+.grade-row.off{color:var(--panel-muted-2)}
+.g-dot{width:7px;height:7px;border-radius:999px;background:var(--panel-muted-2);flex:none}
+.grade-row.on .g-dot{background:var(--success)}
+.set-pill{font-size:11px;color:var(--panel-muted-2);border:1px solid var(--panel-line-2);border-radius:999px;padding:1px 7px;flex:none;margin-left:auto}
+.grade-row.active .set-pill{color:var(--panel-copy);border-color:var(--panel-muted-2)}
+.g-reason{margin-left:auto;font-size:11.5px;color:var(--panel-muted-2);text-align:right}
+.field.compact{margin-top:12px;font-size:13px;gap:6px}
+.field.compact input{padding:8px 11px;font-size:13.5px;border-radius:9px}
+.mini-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.provider-card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--panel-line);border-radius:12px;padding:12px;margin-bottom:10px}
+.provider-card .provider-line{font-size:12px;color:var(--panel-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sb-icon svg{width:17px;height:17px}
 .ghost-icon svg{width:15px;height:15px}
 .panel-toggle svg{width:15px;height:15px}
@@ -472,6 +505,11 @@ pre.payload.short{max-height:180px}
 .quiet-btn{color:var(--panel-muted);font-size:13px;padding:4px 8px;border-radius:8px}
 .quiet-btn:hover{background:var(--row-hover);color:var(--panel-copy)}
 
+/* 窄窗会话抽屉（对标 demo：汉堡开、遮罩/关闭钮收、选完即收）。宽窗不显示。 */
+.menu-btn{display:none}
+.sb-close{display:none}
+.sb-scrim{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.42)}
+.sb-scrim[hidden]{display:none}
 @media (max-width:1180px){
   .frame{grid-template-columns:256px minmax(0,1fr) 300px}
   .frame.panel-collapsed{grid-template-columns:256px minmax(0,1fr)}
@@ -485,6 +523,8 @@ pre.payload.short{max-height:180px}
 }
 @media (max-width:760px){
   .sidebar{display:none}
+  .sidebar.open{display:flex;position:fixed;inset:0 auto 0 0;z-index:60;width:min(296px,86vw);background:var(--panel);box-shadow:24px 0 60px rgba(0,0,0,.35)}
+  .menu-btn,.sb-close{display:grid}
   .frame, .frame.panel-collapsed{grid-template-columns:minmax(0,1fr)}
 }
 </style>
@@ -496,6 +536,7 @@ pre.payload.short{max-height:180px}
       <span class="sb-brand">neobot</span>
       <div class="sb-actions">
         <button id="btn-new-convo" class="sb-icon" title="新对话" aria-label="新对话"><span data-ic="plus"></span></button>
+        <button id="sb-close" class="sb-icon sb-close" title="关闭会话列表" aria-label="关闭会话列表"><span data-ic="x"></span></button>
       </div>
     </div>
     <label class="sb-search">
@@ -527,9 +568,11 @@ pre.payload.short{max-height:180px}
       </button>
     </div>
   </aside>
+  <button class="sb-scrim" id="sb-scrim" aria-label="关闭会话列表" hidden></button>
   <main class="main">
     <header class="topbar">
       <div class="top-left">
+        <button class="ghost-icon menu-btn" id="bots-toggle" title="显示会话" aria-label="显示会话" aria-expanded="false" aria-controls="convo-list"><span data-ic="menu"></span></button>
         <button class="name-btn" id="name-btn" title="设置" aria-label="打开设置">
           <span id="active-avatar"></span>
           <span class="active-name" id="active-name">neobot</span>
@@ -574,7 +617,7 @@ pre.payload.short{max-height:180px}
         <div class="panel-actions">
           <span class="pill" id="rec-pill" hidden><span class="dot"></span>录制中</span>
           <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
-          <button class="ghost-icon" id="panel-close" title="收起面板（⌘\）"><span data-ic="x"></span></button>
+          <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
       </div>
       <button class="screen" id="screen-card" title="点开接管控制" aria-label="接管控制"><div class="desktop" id="mini-desk"></div></button>
@@ -587,8 +630,10 @@ pre.payload.short{max-height:180px}
       <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
     </section>
     <section class="pmode" data-mode="routine">
-      <div class="panel-head"><span class="panel-title">新建 routine</span>
-        <div class="panel-actions"><button class="quiet-btn" id="rt-back">返回</button></div>
+      <div class="panel-head head-nav">
+        <button class="ghost-icon" id="rt-back" title="返回电脑" aria-label="返回电脑"><span data-ic="chevron-left"></span></button>
+        <span class="panel-title">routine</span>
+        <div class="panel-actions"><button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button></div>
       </div>
       <label class="field">名称<input id="rt-name" placeholder="晨扫" maxlength="64"></label>
       <div class="field">频率<div class="chips" id="rt-freq"></div></div>
@@ -597,22 +642,31 @@ pre.payload.short{max-height:180px}
       <button class="ghost-btn" id="rt-save">保存 routine</button>
     </section>
     <section class="pmode" data-mode="tasks">
-      <div class="panel-head"><span class="panel-title">最近任务</span>
-        <div class="panel-actions"><button class="quiet-btn" id="tasks-refresh">刷新</button></div>
+      <div class="panel-head"><span class="panel-title">任务</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="tasks-refresh" title="刷新" aria-label="刷新任务"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <p class="muted" id="tasks-note"></p>
       <div id="tasks"></div>
       <h3>步骤</h3><ul id="steps"></ul>
     </section>
     <section class="pmode" data-mode="approvals">
-      <div class="panel-head"><span class="panel-title">审批队列</span>
-        <div class="panel-actions"><span class="badge-count" id="approval-count"></span><button class="quiet-btn" id="approvals-refresh">刷新</button></div>
+      <div class="panel-head"><span class="panel-title">审批</span>
+        <div class="panel-actions"><span class="badge-count" id="approval-count"></span>
+          <button class="ghost-icon" id="approvals-refresh" title="刷新" aria-label="刷新审批"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <div id="approvals-box"></div>
     </section>
     <section class="pmode" data-mode="memory">
-      <div class="panel-head"><span class="panel-title">长期记忆</span>
-        <div class="panel-actions"><button class="quiet-btn" id="memory-refresh">刷新</button></div>
+      <div class="panel-head"><span class="panel-title">记忆</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="memory-refresh" title="刷新" aria-label="刷新记忆"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <pre class="payload short" id="memory-text"></pre>
       <div class="row">
@@ -627,13 +681,19 @@ pre.payload.short{max-height:180px}
     </section>
     <section class="pmode" data-mode="diag">
       <div class="panel-head"><span class="panel-title">诊断</span>
-        <div class="panel-actions"><button class="quiet-btn" id="diag-refresh">刷新</button></div>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="diag-refresh" title="刷新" aria-label="刷新诊断"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <div id="diag-box"></div>
     </section>
     <section class="pmode" data-mode="web">
-      <div class="panel-head"><span class="panel-title">联网搜索 / 抓取</span>
-        <div class="panel-actions"><button class="quiet-btn" id="web-clear">清空</button></div>
+      <div class="panel-head"><span class="panel-title">搜索</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="web-clear" title="清空结果" aria-label="清空结果"><span data-ic="trash"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <div class="row">
         <input id="web-q" placeholder="搜索词" aria-label="搜索输入">
@@ -647,8 +707,11 @@ pre.payload.short{max-height:180px}
       <p class="muted" id="web-status">结果会显示在这里（搜索与抓取共用；空输入本地拒）。</p>
     </section>
     <section class="pmode" data-mode="screenrec">
-      <div class="panel-head"><span class="panel-title">屏幕录制</span>
-        <div class="panel-actions"><span class="badge-count" id="sr-status-bar"></span><button class="quiet-btn" id="sr-refresh">刷新</button></div>
+      <div class="panel-head"><span class="panel-title">录屏</span>
+        <div class="panel-actions"><span class="badge-count" id="sr-status-bar"></span>
+          <button class="ghost-icon" id="sr-refresh" title="刷新" aria-label="刷新录屏列表"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
       <div class="btn-row">
         <button class="primary" id="sr-start">开始录制</button>
@@ -659,19 +722,35 @@ pre.payload.short{max-height:180px}
       <div id="sr-list"></div>
     </section>
     <section class="pmode" data-mode="settings">
-      <div class="panel-head"><span class="panel-title">设置快照</span>
-        <div class="panel-actions"><button class="quiet-btn" id="settings-refresh">刷新</button></div>
+      <div class="panel-head"><span class="panel-title">设置</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="settings-refresh" title="刷新" aria-label="刷新设置"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
       </div>
-      <div id="settings-box"></div>
-      <h3>模型端点</h3>
-      <div id="providers-box"></div>
-      <h3>新增 / 覆盖</h3>
-      <div class="row"><input id="pv-name" placeholder="name"></div>
-      <div class="row"><input id="pv-url" placeholder="base_url http(s)://"></div>
-      <div class="row"><input id="pv-key" placeholder="key_env（变量名，永不填值）"></div>
-      <div class="row"><input id="pv-model" placeholder="model"></div>
-      <div class="row"><button class="btn-sm" id="pv-save">保存端点</button></div>
-      <p class="muted">只存变量名，不存密钥值（R4c-2 纪律）。</p>
+      <div class="settings-tabs" role="tablist" aria-label="设置分区">
+        <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
+        <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
+        <button class="settings-tab" id="settings-tab-runtime" role="tab" aria-selected="false" aria-controls="settings-sec-runtime" data-sec="runtime" tabindex="-1"><span data-ic="diag"></span>运行</button>
+      </div>
+      <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
+      <div class="settings-sec" id="settings-sec-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden>
+        <p class="set-hint">端点用于工具与路由；聊天引擎的生效模型见「运行」。只存密钥的变量名，不存值。</p>
+        <div id="providers-box"></div>
+        <div class="set-card" id="pv-form">
+          <div class="set-h">新增 / 覆盖端点</div>
+          <label class="field compact">名称<input id="pv-name" placeholder="zen" maxlength="48" autocomplete="off"></label>
+          <label class="field compact">Base URL<input id="pv-url" placeholder="https://…/v1" autocomplete="off"></label>
+          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY" autocomplete="off"></label>
+          <label class="field compact">模型<input id="pv-model" placeholder="opencode/space-bunny-free" autocomplete="off"></label>
+          <div class="mini-actions">
+            <button class="btn-sm" id="pv-save">保存端点</button>
+            <button class="btn-sm" id="pv-reset" hidden>取消编辑</button>
+          </div>
+          <p class="set-hint tight">同名保存即覆盖；密钥值永不落盘（R4c-2 纪律）。</p>
+        </div>
+      </div>
+      <div class="settings-sec" id="settings-sec-runtime" role="tabpanel" aria-labelledby="settings-tab-runtime" hidden></div>
     </section>
   </aside>
 </div>
@@ -712,6 +791,9 @@ const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   "chevron-up": '<path d="m6 15 6-6 6 6"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
   monitor: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20h6"/><path d="M12 17v3"/>',
   chat: '<path d="M7 9h10"/><path d="M7 13h6"/><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/>',
   tasks: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>',
@@ -986,9 +1068,9 @@ document.addEventListener("click", (e) => {
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 
 // ── 面板模式切换（旧的 view 切换 → 右栏模式；showView 保留为别名）────
-const PANEL_TITLES = { computer: "电脑", routine: "新建 routine", tasks: "最近任务",
-  approvals: "审批队列", memory: "长期记忆", diag: "诊断",
-  web: "联网搜索 / 抓取", screenrec: "屏幕录制", settings: "设置快照" };
+const PANEL_TITLES = { computer: "电脑", routine: "routine", tasks: "任务",
+  approvals: "审批", memory: "记忆", diag: "诊断",
+  web: "搜索", screenrec: "录屏", settings: "设置" };
 let panelMode = "computer";
 // 面板内的名字都跟着当前会话走（演示里是「Inbox Manager’s computer」同款动态标题）
 function activeName() {
@@ -1038,12 +1120,27 @@ function toggleComputerPanel() {
   if (!collapsed && panelMode === "computer") { setPanel("computer", false); return; }
   setPanel("computer", true);
 }
+// ── 窄窗会话抽屉（对标 demo：汉堡开；遮罩 / 关闭钮 / Esc / 选中会话即收）──
+function toggleBots(open) {
+  const sb = document.querySelector(".sidebar"), btn = $("bots-toggle"), scrim = $("sb-scrim");
+  if (!sb || !btn || !scrim) return;
+  const want = open === undefined ? !sb.classList.contains("open") : !!open;
+  sb.classList.toggle("open", want);
+  btn.setAttribute("aria-expanded", String(want));
+  scrim.hidden = !want;
+  if (want) { const s = $("sidebar-search"); if (s) s.focus(); }
+}
 // ── 侧栏用户菜单（对标 rakazo：模式入口收进用户行 Popover，不再常驻标签墙）──
 function setUserMenu(open) {
   const menu = $("sb-menu"), btn = $("sb-user");
   if (!menu || !btn) return;
   menu.hidden = !open;
   btn.setAttribute("aria-expanded", String(open));
+  if (open) {
+    const rows = Array.from(menu.querySelectorAll(".menu-row"));
+    const target = menu.querySelector(".menu-row.active") || rows[0];
+    if (target) target.focus();
+  }
 }
 function toggleUserMenu() {
   const menu = $("sb-menu");
@@ -1205,57 +1302,149 @@ function initMemory() {
     } catch (e) { toast("清空失败：" + e, "error"); }
   };
 }
-async function loadSettings() {
-  const snap = await invoke("settings_snapshot");
-  const box = $("settings-box"); box.replaceChildren();
-  const card = document.createElement("div"); card.className = "card";
-  for (const [k, v] of Object.entries(snap)) {
-    if (k === "providers" || k === "policy_grades") continue;
-    // computer 相关字段特殊渲染：显示为状态指示
-    if (k === "computer_allow") {
-      const row = document.createElement("div"); row.className = "row";
-      const dot = document.createElement("span");
-      dot.className = "status-dot " + (v ? "green" : "gray");
-      row.appendChild(dot);
-      row.appendChild(el("span", "computer_allow: " + JSON.stringify(v)));
-      card.appendChild(row);
-      continue;
-    }
-    card.appendChild(el("p", k + ": " + JSON.stringify(v)));
+// ── 设置（对标 web SettingsOverlay：横排分区导航 + 卡片化内容；只画真实快照）──
+let settingsSection = "general";
+let pvEditingEnabled = true;
+function setSettingsSection(sec) {
+  settingsSection = sec;
+  for (const b of document.querySelectorAll(".settings-tab")) {
+    const on = b.dataset.sec === sec;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
   }
-  box.appendChild(card);
-  // F2 五档（D-UI-04：全画出来，不可用的置灰写原因，不撒谎）。
-  const grades = el("h4", "权限梯度："); box.appendChild(grades);
+  for (const s of document.querySelectorAll(".settings-sec")) s.hidden = s.id !== "settings-sec-" + sec;
+}
+function setCard(title, hint) {
+  const card = document.createElement("div"); card.className = "set-card";
+  if (title) { const h = el("div", title); h.className = "set-h"; card.appendChild(h); }
+  if (hint) { const p = el("p", hint); p.className = "set-hint"; card.appendChild(p); }
+  return card;
+}
+function setRow(label, value, opts = {}) {
+  const row = document.createElement("div"); row.className = "set-row";
+  const k = el("span", label); k.className = "set-label";
+  const v = el("span", value); v.className = "set-val" + (opts.dim ? " dim" : "");
+  if (opts.title) v.title = opts.title;
+  row.appendChild(k); row.appendChild(v);
+  return row;
+}
+function fmtBytes(n) {
+  if (n === null || n === undefined) return "—";
+  const b = Number(n) || 0;
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(b % 1024 ? 1 : 0) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+function engineLabel(raw) {
+  const s = String(raw || "");
+  if (!s) return "echo（本地回显）";
+  if (s.startsWith("Echo")) return "echo（本地回显）";
+  if (s.startsWith("Opencode")) return "opencode CLI";
+  if (s.startsWith("Http")) return "HTTP（OpenAI 兼容）";
+  if (s.startsWith("Cli")) return "本机 CLI";
+  return s;
+}
+function settingsValue(v) {
+  if (Array.isArray(v)) return v.length ? v.join("、") : "无";
+  if (v === true) return "开";
+  if (v === false) return "关";
+  if (v === null || v === undefined || v === "") return "—";
+  return String(v);
+}
+function renderSettingsGeneral(snap) {
+  const box = $("settings-sec-general"); if (!box) return;
+  box.replaceChildren();
+  const grades = setCard("权限策略", "工具调用前的审批梯度；不可用档位置灰并写出原因，不在 UI 里假装能点。");
   for (const g of snap.policy_grades || []) {
-    const row = document.createElement("div"); row.className = "row";
-    const tag = el("span", (g.available ? "● " : "○ ") + g.label);
-    if (!g.available) { tag.style.opacity = "0.45"; tag.title = g.reason; }
-    row.appendChild(tag);
-    if (!g.available) row.appendChild(el("span", "（" + g.reason + "）"));
-    if (g.id === snap.policy_mode) row.appendChild(el("span", " ← 当前"));
-    // 旧名 enforce 行为恒等于 auto（F2 别名，零迁移）；快照原样出旧名，此处只做显示归位。
-    if (snap.policy_mode === "enforce" && g.id === "auto") row.appendChild(el("span", " ← 当前（enforce 别名）"));
-    box.appendChild(row);
+    const row = document.createElement("div");
+    row.className = "grade-row" + (g.available ? " on" : " off");
+    const dot = document.createElement("span"); dot.className = "g-dot"; row.appendChild(dot);
+    row.appendChild(el("span", g.label));
+    const cur = g.id === snap.policy_mode || (snap.policy_mode === "enforce" && g.id === "auto");
+    if (cur) {
+      row.classList.add("active");
+      const p = el("span", "当前"); p.className = "set-pill"; row.appendChild(p);
+    } else if (!g.available) {
+      const r = el("span", g.reason || "不可用"); r.className = "g-reason"; row.appendChild(r);
+    }
+    if (!g.available) row.title = g.reason || "不可用";
+    grades.appendChild(row);
   }
-  // 端点：rakazo 卡片语汇（badge + headline + summary + actions）
-  const pb = $("providers-box"); pb.replaceChildren();
-  if (!(snap.providers || []).length) pb.appendChild(el("p", "暂无端点。"));
-  for (const p of snap.providers || []) {
-    const d = document.createElement("div"); d.className = "card";
+  box.appendChild(grades);
+
+  const comp = setCard("电脑访问", "代理能碰哪些电脑 / 主机。");
+  comp.appendChild(setRow("允许操作电脑", snap.computer_allow ? "是" : "否"));
+  comp.appendChild(setRow("允许主机", settingsValue(snap.computer_hosts)));
+  comp.appendChild(setRow("额外拒绝", settingsValue(snap.extra_deny)));
+  comp.appendChild(setRow("人工接管", snap.human_has_control ? "开" : "关"));
+  box.appendChild(comp);
+}
+function renderSettingsRuntime(snap) {
+  const box = $("settings-sec-runtime"); if (!box) return;
+  box.replaceChildren();
+  const engine = setCard("引擎", "运行时真值；空 = 缺省 echo。模型随 NEOBOT_ENGINE / NEOBOT_MODEL 生效。");
+  engine.appendChild(setRow("聊天引擎", engineLabel(snap.chat_engine)));
+  engine.appendChild(setRow("聊天模型", snap.chat_model || "引擎缺省 / 不使用", { dim: !snap.chat_model }));
+  engine.appendChild(setRow("配置引擎", engineLabel(snap.engine), { dim: true, title: "NeobotConfig 中的引擎（环境变量未覆盖时）" }));
+  engine.appendChild(setRow("最大步数", String(snap.max_steps ?? "—")));
+  box.appendChild(engine);
+
+  const budget = setCard("写预算", "单次 / 单轮 / 单任务的写盘上限。");
+  const wb = snap.write_budget || {};
+  budget.appendChild(setRow("单次写入", fmtBytes(wb.max_single_write_bytes)));
+  budget.appendChild(setRow("单轮写入", fmtBytes(wb.max_turn_write_bytes)));
+  budget.appendChild(setRow("单任务写入", fmtBytes(wb.max_task_write_bytes)));
+  box.appendChild(budget);
+
+  const env = setCard("环境");
+  env.appendChild(setRow("DSH API", snap.dsh_api_configured ? "已配置" : "未配置", { dim: !snap.dsh_api_configured }));
+  box.appendChild(env);
+}
+function resetProviderForm() {
+  for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  pvEditingEnabled = true;
+  const save = $("pv-save"); if (save) save.textContent = "保存端点";
+  const reset = $("pv-reset"); if (reset) reset.hidden = true;
+}
+function fillProviderForm(p) {
+  $("pv-name").value = p.name || "";
+  $("pv-url").value = p.base_url || "";
+  $("pv-key").value = p.key_env || "";
+  $("pv-model").value = p.model || "";
+  pvEditingEnabled = !!p.enabled;
+  const save = $("pv-save"); if (save) save.textContent = "覆盖保存";
+  const reset = $("pv-reset"); if (reset) reset.hidden = false;
+  const form = $("pv-form"); if (form && form.scrollIntoView) form.scrollIntoView({ block: "nearest" });
+  $("pv-name").focus();
+}
+function renderSettingsProviders(snap) {
+  const pb = $("providers-box"); if (!pb) return;
+  pb.replaceChildren();
+  const providers = snap.providers || [];
+  if (!providers.length) {
+    pb.appendChild(setCard("还没有端点", "用下方表单添加；同名保存即覆盖。"));
+    return;
+  }
+  for (const p of providers) {
+    const d = document.createElement("div"); d.className = "provider-card";
     const head = document.createElement("div"); head.className = "card-header";
     const badge = el("div", (p.name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
     head.appendChild(badge);
     const hl = document.createElement("div"); hl.className = "card-headline";
     hl.appendChild(el("div", p.name));
-    hl.appendChild(el("div", (p.base_url || "") + " · " + (p.model || "模型未定")));
+    const line = el("div", (p.model || "模型未定") + (p.base_url ? " · " + p.base_url : ""));
+    line.className = "provider-line";
+    line.title = line.textContent;
+    hl.appendChild(line);
     head.appendChild(hl);
     const st = el("span", p.enabled ? "启用" : "停用");
-    st.className = "card-state " + (p.enabled ? "ok" : "");
+    st.className = "card-state" + (p.enabled ? " ok" : "");
     head.appendChild(st);
     d.appendChild(head);
-    const detail = el("div", "key " + (p.key_present ? "在位" : "缺失"));
-    detail.className = "card-desc";
-    d.appendChild(detail);
+    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失")
+      + (p.key_env ? "（变量 " + p.key_env + "）" : "（未设变量名）"));
+    key.className = "card-desc"; d.appendChild(key);
     const row = document.createElement("div"); row.className = "btn-row";
     const tgl = el("button", p.enabled ? "停用" : "启用");
     tgl.onclick = async () => {
@@ -1263,16 +1452,36 @@ async function loadSettings() {
       catch (e) { toast("切换失败：" + e, "error"); }
       loadSettings();
     };
+    const edit = el("button", "编辑");
+    edit.onclick = () => fillProviderForm(p);
     const del = el("button", "删除"); del.className = "danger";
+    let armed = false, armedTimer = null;
     del.onclick = async () => {
-      try { await invoke("provider_remove", { name: p.name }); toast("已删除端点：" + p.name, "success"); }
-      catch (e) { toast("删除失败：" + e, "error"); }
+      if (!armed) {
+        armed = true; del.textContent = "确认删除";
+        armedTimer = setTimeout(() => { armed = false; del.textContent = "删除"; }, 3000);
+        return;
+      }
+      clearTimeout(armedTimer);
+      try {
+        await invoke("provider_remove", { name: p.name });
+        toast("已删除端点：" + p.name, "success");
+        if ($("pv-name").value === p.name) resetProviderForm();
+      } catch (e) { toast("删除失败：" + e, "error"); }
       loadSettings();
     };
-    row.appendChild(tgl); row.appendChild(del); d.appendChild(row);
+    row.appendChild(tgl); row.appendChild(edit); row.appendChild(del); d.appendChild(row);
     pb.appendChild(d);
   }
 }
+async function loadSettings() {
+  const snap = await invoke("settings_snapshot");
+  renderSettingsGeneral(snap);
+  renderSettingsProviders(snap);
+  renderSettingsRuntime(snap);
+  setSettingsSection(settingsSection);
+}
+
 async function loadApprovals() {
   const res = await invoke("approvals_pending", { limit: 50 });
   const box = $("approvals-box"); box.replaceChildren();
@@ -1658,6 +1867,9 @@ function renderConvoList(filter = "") {
       syncTopbar();
       await loadMessages(c.id).catch(() => {});
       renderConvoList($("sidebar-search")?.value || "");
+      // 对标 demo selectBot：切会话即收窄窗抽屉；routine 编辑态回电脑面板。
+      if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
+      if (panelMode === "routine") setPanel("computer", true);
     };
     box.appendChild(row);
   }
@@ -1687,6 +1899,8 @@ function syncTopbar() {
   const name = $("active-name");
   const c = convoListCache.find((x) => x.id === activeConvo);
   if (name) name.textContent = c ? (c.title || "(未命名)") : "neobot";
+  const input = $("chat-input");
+  if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
   const t = $("panel-title");
   if (t && panelMode === "computer") t.textContent = panelTitleText();
   applyRecLabels();
@@ -1757,7 +1971,8 @@ function renderThreadEmpty() {
   box.className = "empty-thread";
   const strong = document.createElement("strong"); strong.textContent = "开始一段对话";
   box.appendChild(strong);
-  box.appendChild(document.createTextNode("说出你要办的事；neobot 会建任务、跑工具、把结果交回这条线程。"));
+  const name = activeName();
+  box.appendChild(document.createTextNode("给 " + name + " 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。"));
   log.replaceChildren(box);
 }
 async function loadMessages(cid) {
@@ -2041,7 +2256,7 @@ const ACTIONS = [
   { label: "审批：刷新队列", cli: "读口 approvals_pending", run: () => setPanel("approvals", true) },
   { label: "搜索：联网", cli: "写口 web_search / web_fetch（空输入本地拒）", run: () => { setPanel("web", true); $("web-q").focus(); } },
   { label: "录屏：面板", cli: "读口 screen_record_list；写口 screen_record_start/stop", run: () => setPanel("screenrec", true) },
-  { label: "设置：刷新快照 + 端点", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
+  { label: "设置：通用 / 模型 / 运行", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
   { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
   { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
 ];
@@ -2092,19 +2307,65 @@ async function boot() {
   wire("approvals-refresh", () => loadApprovals().catch(() => {}));
   wire("memory-refresh", () => loadMemory().catch(() => {}));
   wire("settings-refresh", () => loadSettings().catch(() => {}));
+  for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => setSettingsSection(b.dataset.sec);
+  wire("pv-reset", () => resetProviderForm());
   wire("diag-refresh", () => loadDiag().catch(() => {}));
   wire("sb-user", () => toggleUserMenu());
   for (const b of document.querySelectorAll("#sb-menu .menu-row")) {
-    b.onclick = () => { setPanel(b.dataset.mode, true); setUserMenu(false); };
+    b.onclick = () => {
+      setPanel(b.dataset.mode, true);
+      setUserMenu(false);
+      if (isCompact()) toggleBots(false);
+    };
   }
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
     if (!t.closest("#sb-menu") && !t.closest("#sb-user")) setUserMenu(false);
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") setUserMenu(false); });
+  // 用户菜单键盘可达：与 role=menu 匹配（Esc 回焦触发器，方向键/Home/End 移动）。
+  document.addEventListener("keydown", (e) => {
+    const menu = $("sb-menu");
+    if (!menu || menu.hidden) return;
+    const rows = Array.from(menu.querySelectorAll(".menu-row"));
+    if (!rows.length) return;
+    const i = rows.indexOf(document.activeElement);
+    if (e.key === "Escape") { setUserMenu(false); $("sb-user").focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      (rows[(i + d + rows.length) % rows.length] || rows[0]).focus();
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      (e.key === "Home" ? rows[0] : rows[rows.length - 1]).focus();
+    }
+  });
+  // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活）。
+  document.addEventListener("keydown", (e) => {
+    const tabs = Array.from(document.querySelectorAll(".settings-tab"));
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let n = -1;
+    if (e.key === "ArrowRight") n = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") n = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = tabs.length - 1;
+    if (n < 0) return;
+    e.preventDefault();
+    tabs[n].focus();
+    setSettingsSection(tabs[n].dataset.sec);
+  });
   wire("panel-settings", () => setPanel("settings", true));
-  wire("panel-close", () => togglePanel());
+  for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
+  wire("bots-toggle", () => toggleBots());
+  wire("sb-close", () => toggleBots(false));
+  if ($("sb-scrim")) $("sb-scrim").onclick = () => toggleBots(false);
+  const isCompact = () => !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
+  document.addEventListener("click", (e) => {
+    if (!isCompact()) return;
+    if (e.target && e.target.closest && e.target.closest("#convo-list .bot-row")) toggleBots(false);
+  });
+  window.addEventListener("resize", () => { if (!isCompact()) toggleBots(false); });
   wire("take-control", () => openTakeover());
   wire("screen-card", () => openTakeover());
   wire("stage-close", () => closeTakeover());
@@ -2125,16 +2386,17 @@ async function boot() {
     $("chat-flag").textContent = "";
     syncTopbar();
     renderConvoList($("sidebar-search")?.value || "");
+    if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
     $("chat-input").focus();
   });
   wire("pv-save", async () => {
     try {
       await invoke("provider_save", {
         name: $("pv-name").value, baseUrl: $("pv-url").value,
-        keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: true,
+        keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: pvEditingEnabled,
       });
       toast("已保存端点：" + $("pv-name").value, "success");
-      $("pv-name").value = ""; $("pv-url").value = ""; $("pv-key").value = ""; $("pv-model").value = "";
+      resetProviderForm();
       loadSettings();
     } catch (e) { toast("保存失败：" + e, "error"); }
   });
@@ -2143,6 +2405,7 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("takeover").hidden) { closeTakeover(); return; }
+    if (document.querySelector(".sidebar.open")) { toggleBots(false); if ($("bots-toggle")) $("bots-toggle").focus(); return; }
     const hits = $("chat-hits");
     if (hits.classList.contains("open")) { hits.classList.remove("open"); hits.replaceChildren(); }
   });
