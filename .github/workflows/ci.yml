@@ -85,6 +85,12 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+      # 2026-10-18：macOS runner 镜像不含 rg，而 layer-deps / fresh-build / doc-drift
+      #   等门缺 rg 即 fail-closed（run-64 check(macos) 实测 `rg (ripgrep) not found
+      #   in PATH` ⇒ exit 2）。ubuntu 镜像自带 rg；windows 形态由 run-65 复核。
+      - name: "Install ripgrep (macOS runner lacks it; several gates fail-closed without rg)"
+        if: runner.os == 'macOS'
+        run: brew install ripgrep
       # Runs FIRST: manifest breakage ("committed manifest names a file git does
       # not have") makes every later step meaningless, and it has shipped green
       # before — apps/neobot-desktop was a workspace member with no Cargo.toml,
@@ -705,7 +711,10 @@ jobs:
           inmatrix = set(re.findall(r'^          - (.+)$', block, re.M))
           print(' '.join(sorted(real - inmatrix)))
           PY
-          if [ -s /tmp/missing.txt ]; then
+          # 2026-10-18：`[ -s ]` 把「仅一个换行」当非空 ⇒ 真空集合也判红
+          # （`print(' '.join([]))` 恒产生 "\n"；run-63/64 全部 19 腿的假红根因）。
+          # 改为「有无非空白字符」判空。
+          if grep -q '[^[:space:]]' /tmp/missing.txt; then
             echo "::error::这些真门控 feature 不在 CI 矩阵里（=永无人编）: $(cat /tmp/missing.txt)"
             exit 1
           fi

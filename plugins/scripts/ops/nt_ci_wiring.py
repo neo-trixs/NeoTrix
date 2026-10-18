@@ -67,17 +67,56 @@ def _yaml_steps() -> list[tuple[str, dict]]:
     try:
         import yaml  # type: ignore
     except Exception:  # noqa: BLE001
-        # 没有 pyyaml 时退化为纯文本行扫描
+        # 没有 pyyaml 时退化为**结构化**行扫描。
+        # 2026-10-18 rev1：旧实现用 names[]/runs[] 两列表 zip 配对，且 run 捕获会把
+        # 其后的注释块一并吞入 ⇒ 任一 `- name:` 无配对 `run:`（或注释里出现路径
+        # 字样）即整体错位。实证载体：CI macos runner 无 pyyaml（本机有 6.0.3），
+        # 回退路径把 nt_ci_wiring 上方注释块（内含 "neobot-ui/dist" 等字样）配给了
+        # "neobot library tests" 步骤 ⇒ 假 ❌（run-64 desktop job；本机以
+        # PYTHONPATH 屏蔽 yaml 可一比一复现）。
+        # 2026-10-18 rev2：rev1 只认带 dash 的 `- run:`，漏掉 `- name:` 变体里无
+        # dash 的 `run:` 键（yaml 模式找得到的引用回退模式找不到 ⇒ (L) 假 ⓘ 多出
+        # 15 条）。现同时认两种形态；run 捕获在「出现缩进不深于 run 键的新键/注释」
+        # 时收尾 ⇒ 注释永不进入 run 文本。
         for fn in sorted(os.listdir(WF)):
             if not fn.endswith((".yml", ".yaml")):
                 continue
             with open(os.path.join(WF, fn), encoding="utf-8") as fh:
-                content = fh.read()
-            # 粗略抽 step name + run，够排序检查用
-            names = re.findall(r"- name:\s*(.+)", content)
-            runs = re.findall(r"\brun:\s*(.*?)(?=\n\s*- \w|\Z)", content, re.S)
-            for n, r in zip(names, runs):
-                out.append((fn, {"name": n.strip(), "run": r}))
+                lines = fh.read().splitlines()
+            cur: dict | None = None
+            in_run = False
+            run_indent = -1
+            for ln in lines:
+                s = ln.strip()
+                indent = len(ln) - len(ln.lstrip(" "))
+                m = re.match(r"-\s*(name|uses|run)\s*:\s*(.*)$", s)
+                if not m and indent <= 8:
+                    # `- name:` 变体下无 dash 的步骤键；⛔ 只在浅缩进层认
+                    # （深于 8 一律视作 run 块体，防把脚本正文里的 `run:` 字样当键）。
+                    m = re.match(r"(name|uses|run)\s*:\s*(.*)$", s)
+                if m:
+                    kind, val = m.group(1), m.group(2)
+                    if kind == "name" and s.startswith("-"):
+                        cur = {"name": val.strip()}
+                        out.append((fn, cur))
+                    elif kind == "run":
+                        if s.startswith("-") or cur is None:
+                            # 带 dash = 新列表项（新步）；无 dash 才归属当前步。
+                            cur = {}
+                            out.append((fn, cur))
+                        cur["run"] = val + "\n"
+                        run_indent = indent
+                    in_run = kind == "run"
+                    continue
+                if in_run:
+                    if s and not s.startswith("#") and indent <= run_indent and re.match(
+                        r"[A-Za-z_][A-Za-z0-9_-]*:(\s|$)", s
+                    ):
+                        in_run = False
+                    elif s.startswith("#") and indent <= run_indent:
+                        in_run = False
+                    else:
+                        cur["run"] += ln + "\n"
         return out
     for fn in sorted(os.listdir(WF)):
         if not fn.endswith((".yml", ".yaml")):
@@ -116,30 +155,35 @@ def _script_reads_dist(run_text: str) -> bool:
         return True
     for m in re.finditer(r"scripts/(?:ops/)?[\w./-]+\.(?:mjs|sh|py)", run_text):
         rel = m.group(0)
-        # 2026-10-12 自查修：**跳过本文件自身**。
-        # 原因：本门靠「被引用脚本的源码里含 `requireFreshDist(`」来判定硬依赖，
-        # 而这两个标记串**必然出现在本文件里**（:99/:117/:124 就是在写它们）
-        # ⇒ 本门把自己判成「硬依赖 dist 的门」，然后因「前面没有 build 步骤」判红。
-        # 实测触发条件：一旦把 ci.yml 里真正的 build 步骤删掉，这个自指误判就显形。
-        # 与 `check-gate-satisfiable.sh` 的 self-skip 同形：**判据的载体不能被判据自己命中**。
-        if os.path.abspath(os.path.join(ROOT, rel)) == os.path.abspath(__file__):
-            continue
-        for cand in (rel, os.path.join(ROOT, rel)):
-            if os.path.isfile(cand):
-                try:
-                    txt = open(cand, encoding="utf-8", errors="replace").read()
-                except Exception:  # noqa: BLE001
-                    break
-                # 唯一精确信号：16 道读 dist 的门统一走
-                #   `scripts/ops/nt_dist_freshness.mjs` 的 `requireFreshDist(` /
-                #   `neobotDistFresh(`，缺 dist 就 exit 1 ⇒ 硬依赖。
-                #   刻意不匹配裸 "dist" 子串 / `isdir` / `exit 1` 的组合 ——
-                #     那会把 `nt_neobot_ui_wiring`（容忍性读）、`nt_feature_viability`
-                #     （只扫不读）、以及 `nt_security_wiring`（为别的原因 exit 1）
-                #     全部误判成硬依赖（本轮这三类都误报过）。
-                if "requireFreshDist(" in txt or "neobotDistFresh(" in txt:
-                    return True
+        # 2026-10-12 立规：**跳过本文件自身**（判据的载体不能被判据自己命中；
+        # 本文件源码里必然含 `requireFreshDist(` 二字样 ⇒ 否则会把「Gate — nt_ci_wiring」
+        # 自己判成硬依赖门）。2026-10-18：self-skip 移到**候选解析成功之后**——
+        # 旧写法拿 `ROOT + rel` 比较，因脚本实际在 plugins/scripts/ops/ 而恒不相等，
+        # 等于没跳过。
+        # 2026-10-18：候选补 `plugins/` 前缀。旧候选 `rel` / `ROOT+rel` 在生产
+        # （CI cwd=仓库根）两者都解析不到真实文件 ⇒ 该子臂静默失效（只有 run 文本
+        # 字面含 "neobot-ui/dist"/"frontendDist"/"/dist/" 时才会命中）＝结构性假绿。
+        # 实测：补前缀后 ci.yml 全量重扫 0 步被判红（现有排序确实正确），且合成
+        # 探针（引用本文件自身 / neobot-ui-smoke.mjs）会命中 ⇒ 该子臂恢复「能失败」。
+        for cand in (rel, os.path.join(ROOT, rel), os.path.join(ROOT, "plugins", rel)):
+            if not os.path.isfile(cand):
+                continue
+            if os.path.abspath(cand) == os.path.abspath(__file__):
+                break  # 本文件自身 ⇒ 跳过（不是「找不到」，是「不能自己判自己」）
+            try:
+                txt = open(cand, encoding="utf-8", errors="replace").read()
+            except Exception:  # noqa: BLE001
                 break
+            # 唯一精确信号：16 道读 dist 的门统一走
+            #   `scripts/ops/nt_dist_freshness.mjs` 的 `requireFreshDist(` /
+            #   `neobotDistFresh(`，缺 dist 就 exit 1 ⇒ 硬依赖。
+            #   刻意不匹配裸 "dist" 子串 / `isdir` / `exit 1` 的组合 ——
+            #     那会把 `nt_neobot_ui_wiring`（容忍性读）、`nt_feature_viability`
+            #     （只扫不读）、以及 `nt_security_wiring`（为别的原因 exit 1）
+            #     全部误判成硬依赖（本轮这三类都误报过）。
+            if "requireFreshDist(" in txt or "neobotDistFresh(" in txt:
+                return True
+            break
     return False
 
 
