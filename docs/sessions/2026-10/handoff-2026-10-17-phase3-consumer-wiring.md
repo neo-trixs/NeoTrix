@@ -282,3 +282,128 @@
 - **molt-policy-batch2 处置（逐文件评估）**：`roadmap/` 目录不存在；`followup/` 5 件——`10-06`/`10-09` 为被后续取代的时点快照；`10-14` 两件为「报告+开放项」混合体（各 1 条未完成项，无机器可判状态列）；`10-16` 为带入口条件的延期票据（prose）⇒ **无一达到「逐文件立判据」所需结构 ⇒ 不登记策略表**（判据一宽即误报机器）。重评条件：出现带机器可读状态列（YAML/表格 status）的 roadmap/followup 文件。TODO 经 `--apply` 退场 ⇒ **0 条在账**。
 - **未闭环项（非本窗可控）**：t4 worktree 仍活跃（近 180min 3012 个 .rs 变动 + 3 脏）⇒ prune-one 双闸必拒，归持有者；主 target 回收仍由 R-DISK-4 让位（cargo 在跑）。
 - 印章：§9.11 追加后已重 stamp（见 sidecar）。
+
+### 9.12 CI 全量定性 + 收口修复 + 三仓吸收（2026-10-18 17:00–19:3x，本窗）
+
+> 指令链：「全权授权……直到解决后续所有核心建议问题」「吸收经验、更新收尾、给出核心建议」「环境可以；功能要通用性、自适应、最优解」。全部数值 = 本机实测（取证时间见各行）；原判不删，勘误追加。
+
+**A. run 62 步级定性（PR #11 触发；SHA=124a8b39f）**
+
+| 面 | 结论（证据） |
+|---|---|
+| FAIL 25 / CANCELLED 6 / OK 1 | feature-matrix ×17 + clippy + test(ubuntu) + security-wiring + coverage + desktop + test-action + fmt + check(windows) 各 1；OK=capability-truth |
+| 根因①：check(windows) step6「1 秒」红 | cargo 无法执行仓内 `.sh` rustc-wrapper（Windows CreateProcess 不认 shebang）⇒ 首个 rustc 调用即败。`$TMPDIR/wrap_probe` 双向实验：默认 env 必败 / `RUSTC_WRAPPER=''` 必成（空值=cargo「无 wrapper」语义）。步 7-27 全 skipped、注解仅 exit code 1 |
+| 根因②：次生假报告 | 同失败叠加 CARGO_TERM_COLOR=always 的 ANSI ⇒ check-fresh-build `grep -cE '^error'` 数零 ⇒「0 errors across 0 files」（od 字节级实证：行首 ESC 序列）。同族：check-test-baseline 的 `^error\[E…\]` ABORT 守卫（漏判⇒把编译不过的树记成基线） |
+| 根因③：lint 批 | clippy 作业 `cargo clippy --no-deps -p neotrix --lib`（**无 `-D warnings`**、config 亦无）仍红 ⇒ 诊断含 deny 级；306 条批 + neobot 50 条 → C1–C5 清除（C4 干净树决算、C5 单点 unnecessary_mut_passed） |
+| feature-matrix ×17 共性 | annotations 逐作业同纹 = neotrix-neobot 5 条 dead_code（`NOT_YET_DUE`/`ALL_DUE_NOW`/`op_names`/`replay_native`/`fixture_cases`）+ problem-matcher 把 **warning 标成 failure 级**（假级）；5 条以 C2 修（`#[cfg(test)]` 守卫×4 + 删除×1）。⚠️ 注解展示截断（8 条/作业），独立编译错误若有须以新 run 复验 |
+| desktop step10 | A1 recovery gate 于 run62 红；**现树本地实跑 rc=0**（C1 :683 sweep < :744 Running 同函数体 / C2 唯一生产者 @nt_agent.rs:744 / C3 无裸 SQL）——修复归属 124a8b39f..HEAD 间某笔（本窗 8f1130ee3 或他窗 977e86933/7b9d55952，未二分） |
+| test(ubuntu) step6 | T0 烟（`cargo nextest -P t0 -p neotrix --lib nt_plugin`）红；annotations **截断误导**（可见前 8 条全是 neobot 警告批，C2 已清）⇒ E 节电池干净检出复现：**rc=101 = E0425 ×2**（见 ⭐ 行） |
+| ⭐ test-cfg 盲区（电池新发现） | `nt_tui_app.rs` `mod tests` 引用 `CHAT_MIN_COLS`，而导入被 **C4** 按 clippy `--lib` 的「未用导入」清掉（非 test 配置确实零用）⇒ `cargo test --lib` E0425。⛔ clippy/check 的 `--lib` **无 cfg(test) ⇒ 结构性看不见此类**；暴露面只有 `--all-targets`。修复 = `a35d4d93c`（导入移入 `mod tests` 内，与 B11 窗工作树同形避免后续冲突）。run-62 时代该文件尚无此符号 ⇒ run-62 T0 另有其因（未判）；但**不携本修复时 run-63 必红于同一面**（C7 干净检出实测） |
+| coverage |「Generate coverage」红；llvm-cov 会**跑**测试 ⇒ 与 T0 同源假设；本机 cargo-llvm-cov 0.9.1 在装，复验见 E |
+| security-wiring | 本机门 rc=0（2167/2167，C2 重定后）预计绿 |
+| 保留红（已有票据） | fmt 2080（TODO `ci-fmt-drift`）· test-action 404（产品决策）· cargo-audit triage · lld-macos 未取证（推送后观察） |
+
+**B. 四门恒红 → claim（根修留痕）**
+
+- 定性前置：base(39cb6819d)==C4 两态 strict 均 rc=1 ⇒ 存量债（非 C1–C5 引入）。
+- **doc-drift**：按文件头自述正典命令追加 91 条 ⇒ DEAD 0、strict rc=0。1 条（TODO.yml:60 `scripts/install.sh`）以跳过词「不存在」标注修复；90 条 = misc/ 重组存量。账本 335 行 = 37 注释 + 298 条。**⚠️ 干净检出复验再暴露 6 条**（主树被 gitignored 本地工件「假活」掩盖：`docs/notes/`、`models/minimind-3/`、`*.bak-*`、`updater_private.pem`；6/6 经 `git check-ignore` 实证）⇒ +6（`2f760ac96`），账本 341 行、干净树复验 DEAD 0 双绿。**教训**：claims 一律以**干净检出**复验为准 —— 主树扫描 ≠ CI 形态（未跟踪/被忽略工件让引用「假活」；「主工作树不是可信地面真相」又一实例）。
+- **fake-signal**：+6 逐条人工复核后认领（21 = 15 既 + 6）：4× `kitty_ok`/`sixel_ok` = R4 文件局部启发式**误报**（真链跨文件 probe→resolve→tui:2049）；2× `skill_loader.ready`（恒 true、零生产读者）/`nt_verifier.build_ok`（生产只读仅测试写）= 存量半接线族。⛔「勿为变绿扩基线」遵行 = 逐条复核留痕（即本节），非机械扩。
+- **drift-count** 0/0 rc=0（从属）；**doc-claims** 设计性恒红（无 env rc=1 by-design / env rc=0），ci.yml 步级→job 级（元门子壳继承）。
+- 方法留痕：源码实读 `--update-baseline` 唯一消费 @check-doc-drift.sh:102（仅 module-docs）；死链账本无写入通道（门注释自述「改动需人工核对」）。
+
+**C. 提交（本段；均 `--only` 显式路径 + 事后 numstat/归属自查）**
+
+| hash | 内容 | 备注 |
+|---|---|---|
+| c842360b3 (C1) | field_reassign_with_default 单点（纯净重建） | |
+| 8f1130ee3 (C2) | neotrix clippy 306→0 + neobot 50→0 + 三基线重定 + bench 名单勘定（359 文件） | 协同批次 |
+| 003f3602a (C3) | postgres feature 值声明（check-cfg 修复） | |
+| （518b5b6ea 他窗 B11 插入） | neocode 查询证据门真环接入 TUI + I4 预览卡 | 栈中位 |
+| 3af568d7a (C4) | C3 复核 7 诊补修（tui/trade 排除集内 lib 侧补） | 干净树 R4 决算 |
+| 9fe290724 (C5) | unnecessary_mut_passed 单点（`SourceFd(&mut fd)`→`(&fd)`） | -D warnings 终诊 |
+| 88a6607a4 (C6) | doc-drift 91 + fake-signal 6 认领 + TODO.yml:60 标注 | 3 文件 98+/1− 精确 |
+| 2c0aa19e0 (C7) | ci.yml(3)+release.yml+config 注+fresh-build(3)+test-baseline(2) | 5 文件 53+/15− 精确 |
+| a35d4d93c (C7.1) | fix(test): `mod tests` 补 CHAT_MIN_COLS 导入（E0425×2 修复） | 干净检出电池捕获；1 文件 1+ |
+| 2f760ac96 (C7.2) | claims(doc-drift) +6（gitignored 工件引用） | 主树掩盖、干净检出暴露；1 文件 6+ |
+| （C8 本提交） | 本节 + batch-19 + SKILL.md + attest | |
+| 138e730af / 977e86933（他窗 trade，插在 C5 与 C6 间） | 泳道看板 / 多轮竞价+准入 | 其信息自述「含他窗 2 行惯用法随带」= 本窗 C3 未提交的 `map_or→is_none_or/is_some_and` 两行（**反向卷入**已随其落库） |
+
+- ⚠️ **C7 携行他窗在途 hunk（第三手复现「`--only` 同文件不可排除」）**：ci.yml desktop 作业删已死 `cargo test -p neobot-desktop` 步（包 manifest 全仓不存在、实测必死；`84272bf20` 漏删）。语义安全（删恒死步）；已写进 C7 提交信息。
+- 归属自查：C6 numstat（3 文件 98+/1−）与预期逐项一致；C7（5 文件 53+/15−）= 编辑面精确和（151−98=53、16−1=15）。
+- 他窗跟进：`68cc75034`（19:31:45，父=2f760ac96）自行修掉 C5 残留的 `let mut fd`（unused_mut；1 行；其自述含隔离树取证 bin 69p/0f、lib 11p/0f）——与本段电池树（2f760ac96）差仅此行 ⇒ 电池结论不受影响（共享 ref 快进后他窗直接续链，排队问题消失；此为本段 update-ref 工作流的正面验证）。
+
+**D. 三仓 URL 吸收（batch-19 · harness2 / layerfs(dsh) / numa）**
+
+- 走 B10 URL-only 熔炼（零克隆；raw.githubusercontent.com + 匿名 API）。许可 3/3 实核（Apache-2.0 / MIT / MIT；API spdx 与 raw LICENSE 双证）。
+- 10 行对账：**强化 7 / 路线图 3 / 新增 0 / 拒 0**；3 节点入 KB（2 新插 + 1 URL 去重命中既有 layerfs 节点）+ capability 四元组 3/3 + FTS 双写。
+- 启发式回写 SKILL.md +2 行（多仓单批取源四件套；「不存在」类负判据 = 同族命名 find + 无截断 rg 双证——numa 初判「无对应物」被 `find` 证伪改判即第一手案例）。
+- 全部上游量化声明标 PROSE-ONLY、未引用数字（纪律）。
+
+**E. 本段收工自查（含 post-C5 电池）**
+
+- worktree 去向：`$TMPDIR/ntverify_c3`（R4 树）+ `$TMPDIR/ntbase_c1`（base 对照树）+ `$TMPDIR/color_probe` —— 待电池毕后删除收工（补记于本节末行）。
+- post-C5 电池（verify 树，链上 C7 → C7.1 → C7.2 实测）：
+  - **纯 bash 16 项：14 绿 / 2 红 → 根修后全绿**——红项（doc-drift / drift-count）= 干净检出暴露的 6 条 gitignored 工件引用（+6 认领后双绿）；security-wiring 2167/2167 ✓ · todo-molt / cap-liveness / adr / plugin-manifest 探针+自检全绿 · 探针零残留（tree clean）。
+  - **T0 复现**：干净检出 rc=101 = E0425 `CHAT_MIN_COLS` ×2（C4 引入；见 A 表 ⭐ 行）→ `a35d4d93c` 修复。
+  - **bench（r4_6）**：19:18 主动击杀（76min 时两 rustc 各仅 ~1% CPU，64 个他窗 rustc 竞争；非代码失败）⇒ bench.yml 预演未完成（唯一未预演面）；旁证观察：`libneotrix.rlib/dylib` 同包双编译碰撞警告（pre-existing，非致命）。
+  - **BAT2 串行电池**（T0 复跑 → 全量套件 check-test-baseline --strict → clippy 精确 → `cargo check --workspace --all-targets` → egress → evolution-ledger → 跨节点五门（selftest+real）→ 元门 --strict（env）→ feature 抽样 desktop / wecom-channel）：**进行中**——完成后本文补记（/tmp/bat2_all.log）。
+- 印章：§9.12 追加后已重 stamp（见 sidecar）。
+
+### 9.13 同战役收尾（第二节）：bat3 终表 + 元门三实录 + ops 普查批一 + cfg 盲区双修 + bat4 在跑（2026-10-18 20:21–22:35，同窗续）
+
+**A. bat3 电池终表（26 腿 · verify 树 @ `30a3b4d3f` · `/tmp/bat3_all.log` · 20:21:57→22:10:59）**
+
+- **20 绿 / 6 红**。绿含：`0_ws`（workspace --all-targets）· 门 1–17（truth-surface / **unwrap=0** / silent-failure / ci-refs / layout / orphan-dirs / executor-registry / codemap / hook-health / registry-determinism / handoff-hygiene / no-star-noise / cli-descriptors / gitleaks-version / scan-surface / gate-coverage / feature-gates-list）· `18_fresh-metadata` · `19/20_cap-build/cap-audit` · feature 腿 10 绿（echo_bridge / integration_tests / ios-bridge / keyring / network_tests / onnx / sandbox / self_model / simd-vsa / stealth-net）· `24_gateway-http`（neotrix-neobot）· `25_matrix-covers`。
+- **6 红及归因**：
+  - `21_mail=101` / `22_postgres=101` / `23_audio-decode=101`：**修复前基线**（树不含 C10；`git merge-base --is-ancestor 7c3b2f22f 30a3b4d3f` 实测=假，谱系实锤）。
+  - `23_self-update=101`：E0425×7（godfile 拆分漏 `use`）→ **C12a `dcf06d568` 已修**。
+  - `23_telemetry=101`：`sccache: Compile terminated by signal 15`，**无 `error[` 行** ⇒ 进程被杀（shim/crun 皆无 timeout；环境性）⇒ bat4 干净复验。
+  - `23_video-decode=101`：**真错 E0425×3**（`thumbnail.rs`：`count→_count`×2 + `time_offset→_time_offset`×1）→ **C14 `dc3e79652` 已修**；热树冒烟 `cargo check --features video-decode -p neotrix --lib` **rc=0（5m20s）** 实测。
+- 树残留：**空**（探针零残留再证）。
+
+**B. 元门三实录（均 @ `30a3b4d3f`）**
+
+- 裸跑（20:16 · `/tmp/meta_rerun.log`）：恒红 **1** = `check-doc-claims.sh`；**探针失败 0**（drift-count 修复实证）；未登记 0。
+- env 口径（22:15 · `DOC_CLAIMS_ALLOW_EMPTY=1` · `/tmp/meta_env.log`）：**全绿** —— 35 门 / 恒红 0 / 探针失败 0 / 未登记 0 / opaque 9 / 独有行已探针 8；含 `check-unwrap.sh Q2=0`。
+- doc-claims 定性：**登记性例外**（docs-fusion 2026-10-17 决议：默认空跑故意不绿、CI 走 ci.yml:81 env）⇒ 补登记 `gate-registry.tsv:35`（元门裸跑必红=例外；随 C14）。双实测：裸跑 rc=1 / env rc=0。
+
+**C. ops 根计算普查批一（C13 `c8d0e0141`）**
+
+- 全量枚举 `plugins/scripts/ops` 根计算面 ⇒ 修 **12 活工具**（`×3 file-dirname → ×4`）+ `nt_api_contract` 死引用（`root/scripts/ops` → `plugins/scripts/ops`）+ E 段 **fail-closed**（原 except 只打印不记账 ⇒ 真空 ✅ 误绿）。
+- 实证（修前→修后）：`nt_unwired_check` 真空「扫 0 个 .rs 而报无问题」→ **2978 文件真扫描**；`nt_dup_types` 0 组 → **469 同名类型**；`nt_fuse_types` Traceback → 1 组；`nt_fn_drift` db 路径 `plugins/`→仓库根转正。
+- 复核**自有**不修：`nt_selfcall`（`×3 of HERE` 本就=仓库根；机械 +1 曾误修、还原零 diff）、`nt_symbols`（ROOT=plugins 与目标 `plugins/skills/assets` 自洽）。
+- 独立核验：**14/14** 根变量解析 == `git rev-parse --show-toplevel`（脚本化断言）· py_compile 13/13。
+- 死目标族（仅登记待桌面线）：`.mjs` ~16 + `nt_feature_viability` / `nt_neobot_ui_wiring` / `nt_api_contract`（主契约表亦指向 apps/neobot-desktop）——目标已退役（d006aff7d，UI 迁外部仓）。
+- TODO：`census` 票**退场**（molt --check：6 条在账 0 违规；头 `total_items` 7→6 同步订正 —— molt R1 当场抓到并拦下）。
+
+**D. cfg 门盲区根因族（双案例）**
+
+- `self-update` E0425×7（缺 import）与 `video-decode` E0425×3（**批量 clippy 重命名把参数加 `_` 前缀、cfg 块内 use 点未同步**）同族：默认档全绿、feature 矩阵红 —— cfg 门内代码对默认构建不可见。
+- 修复取最小径：use 点随参数名（`_count`/`_time_offset`），两档零告警，不引 `cfg_attr(allow)`。
+- 纪律候选（待沉淀）：批量重命名（clippy --fix / sed）后对同文件按 feature 抽检；`cargo check --features <f> --all-targets` 常驻电池。
+
+**E. 本窗提交栈（全部 `--only` 显式路径 + `git log -S` 归属自查）**
+
+| 提交 | 内容 | 自查 |
+|---|---|---|
+| `7c3b2f22f` (C10) | 三腿修复：audio-decode（symphonia 0.5.5）/ postgres（dep:sqlx）/ mail（幽灵测试迁 `_pending/`） | §9.12 亦录 |
+| `dcf06d568` (C12a) | self-update `entry/update.rs` 补 import（E0425×7 修复） | ✓ |
+| `c683de962` (C12b) | unwrap 基线 529→528 重签 + registry 勘正（恒红解除；--strict rc=0） | ✓ |
+| `c8d0e0141` (C13) | ops 普查批一（13 文件） | ✓ |
+| `dc3e79652` (C14) | video-decode E0425×3 + doc-claims 登记 + TODO 退场/追记 | ✓（`git log -S 'for i in 1..=_count'` 仅此一笔） |
+| （C8 本提交） | 本节 + BATCH-19 + external-absorption/SKILL.md + attest | — |
+
+（C9 `c5c03ed85` / C11 `488e4d19d` 见 §9.12 表。）
+
+**F. bat4 电池（本提交时刻已在跑 · `/tmp/bat4.sh` · 日志 `/tmp/bat4_all.log`）**
+
+- 树：`$TMPDIR/ntverify_c3` @ `dc3e79652`（detached；残留空；video-decode 冒烟已绿）。
+- 16 腿：`0_ws` · `1_T0`（nextest t0 nt_plugin）· `2_clippy` · 3–8（mail/postgres/audio-decode/self-update/video-decode/telemetry）· 9–11（desktop/wecom-channel/gateway-http）· `12_meta`（env 口径，期望全绿）· `13_matrix-covers` · `14_fresh-metadata` · `15_suite --strict`。
+- 弹药改进：`crun` 增 `grep -v MallocStackLogging`（bat3 的 `tail -40` 曾被 macOS 噪声吃掉 35 行 ⇒ telemetry 真相被淹的教训）。
+
+**G. run-63（推送后）预期残留**
+
+- 预期残留红 ≈ `fmt`（2080 文件；票 `ci-fmt-drift`）· `test-action`（404 产品决策；票 `test-action-install-url`）· 可能 `check(windows)`（票 `ci-residual-failures`）· `cargo-audit`（22 vuln；票 `cargo-audit-findings-triage`）· `lld-macos`（`30a3b4d3f` 已改注释，未实测）。
+- 矩阵 17 腿：bat3 实绿 10 + 四腿修复（mail/postgres/audio/self-update）+ video-decode 修复 + telemetry（bat4 复验）+ wecom/desktop（bat4）。
+- 入口：push `feat/multi-agent-absorb-2026-10-08`（携带他窗 `1fe1c3ddc`/`457add3ca` 等）。
+- ✍️ 收工义务：`ntverify_c3` / `ntbase_c1` / `color_probe` 待电池毕后 `nt_worktree_gate.sh prune`；本文重章（sidecar 随 C8）。
