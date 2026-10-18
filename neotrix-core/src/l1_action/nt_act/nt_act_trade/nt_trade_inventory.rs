@@ -198,6 +198,75 @@ impl InventoryEngine {
     }
 }
 
+// ============================================================
+// 补货→自动采购计划（库存→PR 闭环，纯函数便于单测）
+// ============================================================
+
+/// 紧急程度排序权重（critical=0 … low=3；未知视同 low）。
+pub fn urgency_rank(urgency: &str) -> u8 {
+    match urgency {
+        "critical" => 0,
+        "high" => 1,
+        "medium" => 2,
+        _ => 3,
+    }
+}
+
+/// 被跳过的补货建议（product_id + 原因），供 API 诚实报出。
+pub type AutoPrSkip = (String, String);
+
+/// 自动 PR 规划（纯函数）：按紧急度排序 → 过滤低于阈值/已有未结 PR/超出 top_n。
+///
+/// - `open_product_ids`：已在未结 PR（Submitted/Confirmed）中的产品 ⇒ 去重跳过；
+/// - `min_urgency`：最低处理紧急度（low/medium/high/critical；空或未知视同 low）；
+/// - `top_n`：最多采纳条数（None = 不限），超出的记 `over_top_n`。
+///
+/// 返回 `(采纳列表, 跳过列表)`；采纳序为紧急度优先、其次建议量降序、末按 product_id 定序。
+pub fn plan_auto_prs(
+    recommendations: &[ReplenishmentRecommendation],
+    open_product_ids: &std::collections::HashSet<String>,
+    min_urgency: &str,
+    top_n: Option<usize>,
+) -> (Vec<ReplenishmentRecommendation>, Vec<AutoPrSkip>) {
+    let threshold = urgency_rank(min_urgency);
+    let mut ordered: Vec<&ReplenishmentRecommendation> = recommendations.iter().collect();
+    ordered.sort_by(|a, b| {
+        urgency_rank(&a.urgency)
+            .cmp(&urgency_rank(&b.urgency))
+            .then(
+                b.recommended_qty
+                    .partial_cmp(&a.recommended_qty)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(a.product_id.cmp(&b.product_id))
+    });
+
+    let mut accepted: Vec<ReplenishmentRecommendation> = Vec::new();
+    let mut skipped: Vec<AutoPrSkip> = Vec::new();
+    for rec in ordered {
+        if urgency_rank(&rec.urgency) > threshold {
+            skipped.push((rec.product_id.clone(), "below_min_urgency".to_string()));
+            continue;
+        }
+        if rec.recommended_qty <= 0.0 {
+            skipped.push((rec.product_id.clone(), "no_shortage_quantity".to_string()));
+            continue;
+        }
+        if open_product_ids.contains(&rec.product_id) {
+            skipped.push((rec.product_id.clone(), "open_pr_exists".to_string()));
+            continue;
+        }
+        if let Some(n) = top_n {
+            if accepted.len() >= n {
+                skipped.push((rec.product_id.clone(), "over_top_n".to_string()));
+                continue;
+            }
+        }
+        accepted.push(rec.clone());
+    }
+    (accepted, skipped)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +335,64 @@ mod tests {
         assert_eq!(engine.list_inventory(true).len(), 1); // 5 <= 20，低库存
         assert!(engine.get_inventory("P-001").is_some());
         assert!(engine.get_inventory("P-999").is_none());
+    }
+
+    /// 自动 PR 规划：紧急度优先排序 + top_n 截断（超出记 over_top_n）。
+    #[test]
+    fn plan_auto_prs_orders_and_caps() {
+        let mut engine = InventoryEngine::new();
+        engine.upsert_inventory(&[
+            inv("P-MED", 15.0, 10.0, 20.0, 5.0, 5),  // medium
+            inv("P-HIGH", 8.0, 10.0, 20.0, 5.0, 5),  // high（≤ 安全库存）
+            inv("P-CRIT", 0.0, 10.0, 20.0, 5.0, 5),  // critical（耗尽）
+        ]);
+        let recs = engine.calculate_replenishment(1_760_000_000);
+        assert_eq!(recs.len(), 3);
+        let open = std::collections::HashSet::new();
+        let (accepted, skipped) = plan_auto_prs(&recs, &open, "low", Some(1));
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted[0].product_id, "P-CRIT");
+        assert_eq!(
+            skipped,
+            vec![
+                ("P-HIGH".to_string(), "over_top_n".to_string()),
+                ("P-MED".to_string(), "over_top_n".to_string()),
+            ]
+        );
+    }
+
+    /// 自动 PR 规划：已有未结 PR 去重 + 低于阈值过滤（两者都不生成）。
+    #[test]
+    fn plan_auto_prs_skips_open_pr_and_below_threshold() {
+        let mut engine = InventoryEngine::new();
+        engine.upsert_inventory(&[
+            inv("P-CRIT", 0.0, 10.0, 20.0, 5.0, 5),
+            inv("P-LOW", 19.0, 10.0, 20.0, 5.0, 5), // 19 <= 20 触发补货；19 > 安全库存 10 ⇒ medium
+        ]);
+        let recs = engine.calculate_replenishment(1_760_000_000);
+        let mut open = std::collections::HashSet::new();
+        open.insert("P-CRIT".to_string());
+        let (accepted, skipped) = plan_auto_prs(&recs, &open, "high", None);
+        assert!(accepted.is_empty(), "critical 已有未结 PR、low/medium 未达阈值");
+        assert!(skipped.contains(&("P-CRIT".to_string(), "open_pr_exists".to_string())));
+        assert!(skipped.contains(&("P-LOW".to_string(), "below_min_urgency".to_string())));
+    }
+
+    /// 自动 PR 规划：建议量为 0（无缺口）不生成。
+    #[test]
+    fn plan_auto_prs_skips_zero_shortage() {
+        let mut engine = InventoryEngine::new();
+        // reorder_point 触发但目标库存 ≤ 现有（无销量无交期 ⇒ 目标 = 安全库存 0）
+        engine.upsert_inventory(&[inv("P-ZERO", 0.0, 0.0, 10.0, 0.0, 0)]);
+        let recs = engine.calculate_replenishment(1_760_000_000);
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].recommended_qty, 0.0);
+        let open = std::collections::HashSet::new();
+        let (accepted, skipped) = plan_auto_prs(&recs, &open, "low", None);
+        assert!(accepted.is_empty());
+        assert_eq!(
+            skipped,
+            vec![("P-ZERO".to_string(), "no_shortage_quantity".to_string())]
+        );
     }
 }

@@ -26,7 +26,7 @@ pub struct TradeRoute {
     pub summary: &'static str,
 }
 
-/// 冻结路由表 v7(48 条;增删改须同 SIM 更新,防契约漂移)。
+/// 冻结路由表 v9(65 条;增删改须同 SIM 更新,防契约漂移)。
 /// v2 对齐 core `nt_io_web` 实现(SIM-69):删 4 条 core 不存在的占位
 /// (`POST customers/contacts`、`POST customers/interactions`、
 /// `POST tasks`、`GET tasks/{id}`——异步任务编排属 full_cycle 微 SIM,
@@ -45,6 +45,14 @@ pub struct TradeRoute {
 ///   inquiries ×2 (new-round/award-to-supplier, P2-1 多轮竞价)
 ///   purchase-orders ×2 (associate-shipment/associate-payment, P2-3 采购-货运-付款关联)
 ///   suppliers/onboarding ×5 (submit/list/get/approve/reject, P2-3 step9 总经理签核)
+/// v9 加 5 条 + 修 2 处方法漂移(P2-4/收款面/库存→PR/审批矩阵/成本趋势):
+///   procurement/cost-report ×1 (成本与应付估算)
+///   procurement/auto-pr ×1 (补货建议自动生成采购申请单)
+///   procurement/cost-trend ×1 (采购成本趋势,按月×币种)
+///   approvals/pending ×1 (审批矩阵待办队列)
+///   payments ×1 (全局收款列表,泳道/成本报表数据面)
+///   修: inventory/replenishment 与 evolution/proposals 由 POST 改 GET
+///   （core 两处均为 GET，此前 allowlist 方法错登记 ⇒ 网关会拦合法 GET）
 pub fn trade_routes() -> Vec<TradeRoute> {
     vec![
         TradeRoute {
@@ -162,6 +170,12 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             summary: "列合同收款单",
         },
         TradeRoute {
+            method: "GET",
+            path: "/v1/trade/payments",
+            category: "trade/finance",
+            summary: "列全部收款单(泳道/成本报表数据面)",
+        },
+        TradeRoute {
             method: "POST",
             path: "/v1/trade/payments/{id}/verify",
             category: "trade/finance",
@@ -186,7 +200,7 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             summary: "外贸全链路执行(17 阶段,返回 lessons_learned / knowledge_updates)",
         },
         TradeRoute {
-            method: "POST",
+            method: "GET",
             path: "/v1/trade/evolution/proposals",
             category: "trade/full-cycle",
             summary: "生成贸易进化建议(基于 existing deals/payments/shipments)",
@@ -396,10 +410,34 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             summary: "拒绝供应商准入(P2-3,仅 Pending 可拒绝)",
         },
         TradeRoute {
-            method: "POST",
+            method: "GET",
             path: "/v1/trade/inventory/replenishment",
             category: "trade/logistics",
             summary: "智能补货建议(P1-1，基于库存+日均销量)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/procurement/cost-report",
+            category: "trade/finance",
+            summary: "采购成本与应付估算(P2-4，供应商×币种聚合)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/procurement/auto-pr",
+            category: "trade/full-cycle",
+            summary: "补货建议自动生成采购申请单(库存→PR，幂等，dry_run 预演)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/approvals/pending",
+            category: "trade/full-cycle",
+            summary: "审批矩阵待办队列(P3-1，PR/准入/收款跨域聚合，只读)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/procurement/cost-trend",
+            category: "trade/finance",
+            summary: "采购成本趋势(P3-4，按月×币种，只读)",
         },
         TradeRoute {
             method: "POST",
@@ -448,7 +486,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 60, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 65, "增删路由须同 SIM 更新计数");
     }
 
     #[test]
@@ -527,8 +565,19 @@ mod tests {
         assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/compare").is_some());
         assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/award").is_some());
         assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/auto-award").is_some());
-        // P1-1 补货建议模板匹配
-        assert!(match_route("POST", "/v1/trade/inventory/replenishment").is_some());
+        // P1-1 补货建议模板匹配（core 为 GET；v9 修复此前 POST 登记漂移）
+        assert!(match_route("GET", "/v1/trade/inventory/replenishment").is_some());
+        assert!(match_route("POST", "/v1/trade/inventory/replenishment").is_none());
+        // P2-4 成本报表模板匹配
+        assert!(match_route("GET", "/v1/trade/procurement/cost-report").is_some());
+        // 库存→PR 闭环模板匹配
+        assert!(match_route("POST", "/v1/trade/procurement/auto-pr").is_some());
+        // P3-1 审批矩阵模板匹配
+        assert!(match_route("GET", "/v1/trade/approvals/pending").is_some());
+        // P3-4 成本趋势模板匹配
+        assert!(match_route("GET", "/v1/trade/procurement/cost-trend").is_some());
+        // 全局收款列表模板匹配
+        assert!(match_route("GET", "/v1/trade/payments").is_some());
         // P0-3 订单台账模板匹配
         assert!(match_route("POST", "/v1/trade/orders").is_some());
         assert!(match_route("GET", "/v1/trade/orders").is_some());

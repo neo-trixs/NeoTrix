@@ -70,6 +70,10 @@ pub struct PurchaseOrderItem {
     pub name: String,
     /// 规格/型号（可选）
     pub spec: Option<String>,
+    /// 产品 ID（可选；关联库存台账 `Inventory.product_id`，收货时自动入库 P2-3）。
+    /// `serde(default)`：旧落库 JSON 无此字段仍可解析。
+    #[serde(default)]
+    pub product_id: Option<String>,
     /// 订购数量
     pub quantity: f64,
     /// 已收货数量
@@ -158,6 +162,7 @@ mod tests {
             items: vec![PurchaseOrderItem {
                 name: "阀门 DN50".into(),
                 spec: Some("ISO 9001".into()),
+                product_id: Some("P-VALVE-50".into()),
                 quantity: 10.0,
                 received_quantity: 0.0,
                 unit: Some("台".into()),

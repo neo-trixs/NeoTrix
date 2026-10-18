@@ -1080,12 +1080,21 @@ impl TradeStore {
     }
 
     /// 收货：Confirmed/PartiallyReceived → 部分/全部收货（行项目级更新）。
+    /// 数量须为正且不超剩余（P2-2 剩余量跟踪）。
+    /// P2-3 进销存联动：行有 `product_id` 时同步入库（`current_stock += qty`），
+    /// 返回 `(PO, 该行新库存水位)`；无 product_id 的行不入库（None）。
     pub fn receive_purchase_order(
         &mut self,
         id: &str,
         item_index: usize,
         received_qty: f64,
-    ) -> Result<PurchaseOrder, String> {
+    ) -> Result<
+        (
+            PurchaseOrder,
+            Option<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>,
+        ),
+        String,
+    > {
         let mut po = self
             .get_purchase_order(id)
             .map_err(|e| format!("get purchase order: {e}"))?
@@ -1102,8 +1111,25 @@ impl TradeStore {
         if item_index >= po.items.len() {
             return Err(format!("purchase order {id} item index {item_index} out of range"));
         }
+        if !received_qty.is_finite() || received_qty <= 0.0 {
+            return Err(format!(
+                "received quantity must be positive, got {received_qty}"
+            ));
+        }
         let item = &mut po.items[item_index];
+        let remaining = item.quantity - item.received_quantity;
+        if received_qty > remaining + 1e-9 {
+            return Err(format!(
+                "received quantity {received_qty} exceeds remaining {remaining} for item {item_index}"
+            ));
+        }
         item.received_quantity += received_qty;
+        let product_link = (
+            item.product_id.clone(),
+            item.name.clone(),
+            item.spec.clone(),
+            item.unit.clone(),
+        );
         po.status = if po.is_fully_received() {
             PurchaseOrderStatus::Received
         } else {
@@ -1115,7 +1141,19 @@ impl TradeStore {
             .as_secs();
         po.updated_at = now;
         self.upsert_purchase_order(&po)?;
-        Ok(po)
+        // P2-3：收货即入库（本地同连接写；入库失败即报错，调用方可重试前先自检库存水位）。
+        let inventory_update = match product_link.0 {
+            Some(pid) if !pid.trim().is_empty() => Some(self.add_inventory_stock(
+                &pid,
+                &product_link.1,
+                product_link.2,
+                product_link.3,
+                received_qty,
+                now,
+            )?),
+            _ => None,
+        };
+        Ok((po, inventory_update))
     }
 
     /// 取消：非终态 → Cancelled（终态）。
@@ -1712,6 +1750,50 @@ impl TradeStore {
     // ============================================================
 
     /// 营库存（按 product_id 幂等覆盖）。
+    /// P2-3 进销存联动：收货入库——既有行累加数量，无行则以货品行资料建账（水位字段给安全默认）。
+    /// 名称/规格/单位仅在既有行为空时回填，不覆盖人工维护值。
+    pub fn add_inventory_stock(
+        &mut self,
+        product_id: &str,
+        product_name: &str,
+        spec: Option<String>,
+        unit: Option<String>,
+        qty: f64,
+        now: u64,
+    ) -> Result<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory, String> {
+        let existing = self.get_inventory(product_id)?;
+        let mut inv = match existing {
+            Some(mut inv) => {
+                if inv.product_name.is_empty() {
+                    inv.product_name = product_name.to_string();
+                }
+                if inv.spec.is_none() {
+                    inv.spec = spec;
+                }
+                if inv.unit.is_none() {
+                    inv.unit = unit;
+                }
+                inv
+            }
+            None => crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory {
+                product_id: product_id.to_string(),
+                product_name: product_name.to_string(),
+                spec,
+                unit,
+                current_stock: 0.0,
+                safety_stock: 0.0,
+                reorder_point: 0.0,
+                avg_daily_sales: 0.0,
+                lead_time_days: 0,
+                last_updated: now,
+            },
+        };
+        inv.current_stock += qty;
+        inv.last_updated = now;
+        self.upsert_inventory(&inv)?;
+        Ok(inv)
+    }
+
     pub fn upsert_inventory(&mut self, inv: &crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory) -> Result<(), String> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
@@ -2328,6 +2410,7 @@ mod tests {
             items: vec![PurchaseOrderItem {
                 name: "阀门 DN50".into(),
                 spec: Some("ISO 9001".into()),
+                product_id: None,
                 quantity: 10.0,
                 received_quantity: 0.0,
                 unit: Some("台".into()),
@@ -2356,15 +2439,16 @@ mod tests {
         let confirmed = store.confirm_purchase_order("PO-001").expect("确认");
         assert_eq!(confirmed.status, PurchaseOrderStatus::Confirmed);
 
-        // 部分收货 → PartiallyReceived
-        let partial = store
+        // 部分收货 → PartiallyReceived（无 product_id 的行不入库）
+        let (partial, partial_inv) = store
             .receive_purchase_order("PO-001", 0, 4.0)
             .expect("部分收货");
         assert_eq!(partial.status, PurchaseOrderStatus::PartiallyReceived);
         assert_eq!(partial.items[0].received_quantity, 4.0);
+        assert!(partial_inv.is_none(), "无 product_id 不入库");
 
         // 全部收货 → Received
-        let full = store.receive_purchase_order("PO-001", 0, 6.0).expect("全部收货");
+        let (full, _) = store.receive_purchase_order("PO-001", 0, 6.0).expect("全部收货");
         assert_eq!(full.status, PurchaseOrderStatus::Received);
         assert_eq!(full.items[0].received_quantity, 10.0);
 
@@ -2408,6 +2492,7 @@ mod tests {
             items: vec![PurchaseOrderItem {
                 name: "管件".into(),
                 spec: None,
+                product_id: None,
                 quantity: 5.0,
                 received_quantity: 0.0,
                 unit: Some("个".into()),
@@ -2449,6 +2534,7 @@ mod tests {
             items: vec![PurchaseOrderItem {
                 name: "测试品".into(),
                 spec: None,
+                product_id: None,
                 quantity: 1.0,
                 received_quantity: 0.0,
                 unit: Some("个".into()),
@@ -2503,6 +2589,7 @@ mod tests {
             items: vec![PurchaseOrderItem {
                 name: "测试品".into(),
                 spec: None,
+                product_id: None,
                 quantity: 5.0,
                 received_quantity: 0.0,
                 unit: Some("个".into()),
@@ -2575,6 +2662,105 @@ mod tests {
         assert_eq!(pos.len(), 1);
         assert_eq!(pos[0].id, "PO-LINK");
         assert_eq!(pos[0].status, PurchaseOrderStatus::Confirmed);
+    }
+
+    /// P2-3：PO 收货自动入库——有 product_id 累计库存水位，无则跳过；超收/非正数拒收；
+    /// 有 linkage 的行建账时回填名称/规格/单位（人工维护值不被覆盖）。
+    #[test]
+    fn purchase_order_receive_registers_inventory() {
+        use super::super::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let po = PurchaseOrder {
+            id: "PO-INV-1".into(),
+            purchase_request_id: None,
+            contract_id: None,
+            supplier_id: "SUP-9".into(),
+            supplier_name: "ValveWorks".into(),
+            items: vec![
+                PurchaseOrderItem {
+                    name: "密封圈".into(),
+                    spec: Some("NBR-50".into()),
+                    product_id: Some("P-SEAL-50".into()),
+                    quantity: 10.0,
+                    received_quantity: 0.0,
+                    unit: Some("件".into()),
+                    unit_price: 8.0,
+                    currency: "CNY".into(),
+                },
+                PurchaseOrderItem {
+                    name: "无主数据行".into(),
+                    spec: None,
+                    product_id: None,
+                    quantity: 5.0,
+                    received_quantity: 0.0,
+                    unit: None,
+                    unit_price: 1.0,
+                    currency: "CNY".into(),
+                },
+            ],
+            total_amount: 85.0,
+            currency: "CNY".into(),
+            status: PurchaseOrderStatus::Draft,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        store.upsert_purchase_order(&po).expect("落库");
+        store.send_purchase_order("PO-INV-1").expect("发出");
+        store.confirm_purchase_order("PO-INV-1").expect("确认");
+
+        // 超收（> 剩余）与非正数拒收。
+        assert!(
+            store.receive_purchase_order("PO-INV-1", 0, 11.0).is_err(),
+            "超收须拒"
+        );
+        assert!(
+            store.receive_purchase_order("PO-INV-1", 0, 0.0).is_err(),
+            "零收货须拒"
+        );
+
+        // 部分收货 → 建账并累加（名称/规格/单位回填）。
+        let (partial, inv_update) = store
+            .receive_purchase_order("PO-INV-1", 0, 4.0)
+            .expect("部分收货");
+        assert_eq!(partial.status, PurchaseOrderStatus::PartiallyReceived);
+        let inv = inv_update.expect("有 product_id 必回库存");
+        assert_eq!(inv.product_id, "P-SEAL-50");
+        assert_eq!(inv.current_stock, 4.0);
+        assert_eq!(inv.product_name, "密封圈");
+        let row = store.get_inventory("P-SEAL-50").expect("查").expect("建账");
+        assert_eq!(row.current_stock, 4.0);
+        assert_eq!(row.spec.as_deref(), Some("NBR-50"));
+        assert_eq!(row.unit.as_deref(), Some("件"));
+
+        // 人工维护的库存参数在后续收货中不被覆盖。
+        let mut manual = inv.clone();
+        manual.reorder_point = 3.0;
+        manual.last_updated = now;
+        store.upsert_inventory(&manual).expect("人工改补货点");
+
+        // 收尾 6 → 库存到 10，且补货点保持 3.0。
+        let (after_second, inv_update2) = store
+            .receive_purchase_order("PO-INV-1", 0, 6.0)
+            .expect("补收货");
+        assert_eq!(after_second.status, PurchaseOrderStatus::PartiallyReceived);
+        let inv2 = inv_update2.expect("回库存");
+        assert_eq!(inv2.current_stock, 10.0);
+        assert_eq!(inv2.reorder_point, 3.0, "人工补货点不被收货覆盖");
+
+        // 无 product_id 的行：收货成功但不入库，且全部收完转 Received。
+        let (done, none_update) = store
+            .receive_purchase_order("PO-INV-1", 1, 5.0)
+            .expect("第二行收货");
+        assert!(none_update.is_none(), "无 product_id 不入库");
+        assert_eq!(done.status, PurchaseOrderStatus::Received);
+        assert_eq!(done.total_received(), 15.0);
+        let row2 = store.get_inventory("P-SEAL-50").expect("查").expect("在");
+        assert_eq!(row2.current_stock, 10.0);
+        assert_eq!(row2.reorder_point, 3.0);
     }
 
     /// 库存台账：upsert/get/list（含低库存过滤）。

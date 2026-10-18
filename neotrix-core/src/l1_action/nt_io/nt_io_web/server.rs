@@ -79,6 +79,9 @@ paths:
       summary: List contract payments
     post:
       summary: Record payment (engine review, Critical rejected)
+  /v1/trade/payments:
+    get:
+      summary: List all payments (global, optional contract_id filter)
   /v1/trade/payments/{id}/verify:
     post:
       summary: Payment verification (Received->Verified)
@@ -180,6 +183,18 @@ paths:
   /v1/trade/inventory/replenishment:
     get:
       summary: Smart replenishment suggestions (P1-1)
+  /v1/trade/procurement/cost-report:
+    get:
+      summary: Procurement cost & payable estimate by supplier/currency (P2-4)
+  /v1/trade/procurement/auto-pr:
+    post:
+      summary: Auto-generate purchase requests from replenishment suggestions (inventory->PR, idempotent, dry_run preview)
+  /v1/trade/approvals/pending:
+    get:
+      summary: Pending approval queue (P3-1, PR/onboarding/payments aggregated with tier routing, read-only)
+  /v1/trade/procurement/cost-trend:
+    get:
+      summary: Monthly procurement cost trend by currency (P3-4, ?months=N default 6, read-only)
   /v1/trade/suppliers/onboarding:
     get:
       summary: List supplier onboarding requests (optional status filter, P2-3)
@@ -435,6 +450,23 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/trade/inventory/replenishment",
             get(api::trade_get_replenishment_suggestions),
         )
+        // P2-4 采购成本与应付估算：供应商×币种聚合（收货计提 + 关联付款归属）。
+        .route(
+            "/v1/trade/procurement/cost-report",
+            get(api::trade_procurement_cost_report),
+        )
+        // 库存→PR 闭环：补货建议自动生成采购申请单（幂等去重，支持 dry_run 预演）。
+        .route(
+            "/v1/trade/procurement/auto-pr",
+            post(api::trade_auto_generate_purchase_requests),
+        )
+        // P3-1 审批矩阵：跨域待办队列（PR/准入/收款，路由依据 + 账龄，只读）。
+        .route("/v1/trade/approvals/pending", get(api::trade_pending_approvals))
+        // P3-4 成本治理：按月×币种成本趋势（只读纯算；?months=N 默认 6）。
+        .route(
+            "/v1/trade/procurement/cost-trend",
+            get(api::trade_procurement_cost_trend),
+        )
         // SIM-74 采购询价单：创建/列表/明细/发出/报价/比价/授单（step1→step6，比价门槛 2 万）。
         .route("/v1/trade/inquiries", get(api::trade_list_inquiries))
         .route("/v1/trade/inquiries", post(api::trade_create_inquiry))
@@ -505,6 +537,8 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/trade/contracts/{id}/payments",
             post(api::trade_record_payment),
         )
+        // 全局收款列表（前端泳道/成本报表数据面；可选 ?contract_id= 过滤）。
+        .route("/v1/trade/payments", get(api::trade_list_all_payments))
         .route(
             "/v1/trade/payments/{id}/verify",
             post(api::trade_verify_payment),
@@ -825,11 +859,16 @@ mod tests {
             "/v1/trade/inquiries/{id}/new-round",
             "/v1/trade/inquiries/{id}/award-to-supplier",
             "/v1/trade/inventory/replenishment",
+            "/v1/trade/procurement/cost-report",
+            "/v1/trade/procurement/auto-pr",
+            "/v1/trade/approvals/pending",
+            "/v1/trade/procurement/cost-trend",
             "/v1/trade/suppliers/onboarding",
             "/v1/trade/suppliers/onboarding/{id}",
             "/v1/trade/suppliers/onboarding/{id}/approve",
             "/v1/trade/suppliers/onboarding/{id}/reject",
             "/v1/trade/contracts/{id}/payments",
+            "/v1/trade/payments",
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",
             "/v1/trade/contracts/{id}/settlement/preview",

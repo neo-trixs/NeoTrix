@@ -65,6 +65,12 @@ impl PurchaseRequestStatus {
             other => Err(format!("unknown purchase request status: {other}")),
         }
     }
+
+    /// 未结状态（Submitted/Confirmed）——补货自动 PR 去重口径：
+    /// 产品已有未结 PR 则不重复生成；Rejected/Contracted 视为已结。
+    pub fn is_open(&self) -> bool {
+        matches!(self, Self::Submitted | Self::Confirmed)
+    }
 }
 
 /// 决策结果（step9 确认/退回）。
@@ -102,6 +108,10 @@ pub struct PurchaseRequestItem {
     pub name: String,
     /// 规格/型号（可选）
     pub spec: Option<String>,
+    /// 产品 ID（可选；关联库存台账 `Inventory.product_id`，供「补货建议→自动 PR」去重与追溯）。
+    /// `serde(default)`：旧落库 JSON 无此字段仍可解析。
+    #[serde(default)]
+    pub product_id: Option<String>,
     /// 数量
     pub quantity: f64,
     /// 单位（可选）
@@ -175,6 +185,7 @@ mod tests {
             items: vec![PurchaseRequestItem {
                 name: "阀门".into(),
                 spec: Some("DN50".into()),
+                product_id: Some("P-VALVE-50".into()),
                 quantity: 10.0,
                 unit: Some("台".into()),
             }],
@@ -218,5 +229,34 @@ mod tests {
             assert_eq!(PrDecisionOutcome::parse(o.as_str()).expect("parse"), o);
         }
         assert!(PrDecisionOutcome::parse("Nope").is_err());
+    }
+
+    /// 未结口径（自动 PR 去重）：Submitted/Confirmed 未结；Rejected/Contracted 已结。
+    #[test]
+    fn status_is_open_semantics() {
+        assert!(PurchaseRequestStatus::Submitted.is_open());
+        assert!(PurchaseRequestStatus::Confirmed.is_open());
+        assert!(!PurchaseRequestStatus::Rejected.is_open());
+        assert!(!PurchaseRequestStatus::Contracted.is_open());
+    }
+
+    /// 旧落库 JSON 无 `product_id` 仍可解析（serde default 兼容）。
+    #[test]
+    fn item_product_id_serde_backward_compatible() {
+        let legacy = r#"{"name":"密封圈","spec":null,"quantity":5.0,"unit":"件"}"#;
+        let item: PurchaseRequestItem =
+            serde_json::from_str(legacy).expect("旧 JSON 可解析");
+        assert_eq!(item.product_id, None);
+        assert_eq!(item.quantity, 5.0);
+        let full = PurchaseRequestItem {
+            name: "密封圈".into(),
+            spec: None,
+            product_id: Some("P-SEAL-50".into()),
+            quantity: 5.0,
+            unit: None,
+        };
+        let roundtrip: PurchaseRequestItem =
+            serde_json::from_str(&serde_json::to_string(&full).expect("序列化")).expect("反序列化");
+        assert_eq!(roundtrip.product_id.as_deref(), Some("P-SEAL-50"));
     }
 }

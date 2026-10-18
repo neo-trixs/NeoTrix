@@ -2756,13 +2756,18 @@ fn purchase_order_to_json(
         "items": po.items.iter().map(|it| serde_json::json!({
             "name": it.name,
             "spec": it.spec,
+            "product_id": it.product_id,
             "quantity": it.quantity,
             "received_quantity": it.received_quantity,
+            "remaining_quantity": (it.quantity - it.received_quantity).max(0.0),
             "unit": it.unit,
             "unit_price": it.unit_price,
             "currency": it.currency,
         })).collect::<Vec<_>>(),
         "total_amount": po.total_amount,
+        "total_ordered": po.total_ordered(),
+        "total_received": po.total_received(),
+        "total_remaining": (po.total_ordered() - po.total_received()).max(0.0),
         "currency": po.currency,
         "status": po.status.as_str(),
         "created_at": po.created_at,
@@ -2804,6 +2809,10 @@ pub async fn trade_create_purchase_order(
                 .map(|it| PurchaseOrderItem {
                     name: it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     spec: it.get("spec").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    product_id: it
+                        .get("product_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
                     quantity: it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
                     received_quantity: it
                         .get("received_quantity")
@@ -3075,7 +3084,25 @@ pub async fn trade_receive_purchase_order(
         }
     };
     match guard.receive_purchase_order(&id, item_index, received_qty) {
-        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok((po, inventory_update)) => {
+            let mut v = purchase_order_to_json(&po);
+            if let Some(obj) = v.as_object_mut() {
+                // P2-3：有 product_id 的行入库后回水位；无 linkage 行为 null（诚实空态）。
+                obj.insert(
+                    "inventory_update".to_string(),
+                    match inventory_update {
+                        Some(inv) => serde_json::json!({
+                            "product_id": inv.product_id,
+                            "product_name": inv.product_name,
+                            "current_stock": inv.current_stock,
+                            "last_updated": inv.last_updated,
+                        }),
+                        None => serde_json::Value::Null,
+                    },
+                );
+            }
+            Json(v).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3140,10 +3167,12 @@ fn purchase_inquiry_to_json(
         "bid_deadline": inv.bid_deadline,
         "reply_deadline": inv.reply_deadline,
         "status": inv.status.as_str(),
+        "round": inv.round,
         "quotes": inv.quotes.iter().map(|q| serde_json::json!({
             "id": q.id,
             "supplier_id": q.supplier_id,
             "supplier_name": q.supplier_name,
+            "round": q.round,
             "items": q.items.iter().map(|it| serde_json::json!({
                 "inquiry_item_index": it.inquiry_item_index,
                 "unit_price": it.unit_price,
@@ -3166,6 +3195,8 @@ fn purchase_inquiry_to_json(
             "reason": c.reason,
         })),
         "purchase_request_id": inv.purchase_request_id,
+        "winning_supplier_id": inv.winning_supplier_id,
+        "winning_quote_id": inv.winning_quote_id,
         "created_at": inv.created_at,
         "updated_at": inv.updated_at,
         "note": inv.note,
@@ -3604,8 +3635,12 @@ pub async fn trade_auto_award_inquiry(
         )
             .into_response();
     }
-    // 第二步：授单
-    match guard.award_inquiry(&id, &purchase_request_id) {
+    // 第二步：授单（P2-1：走 award_to_supplier，落中标供应商与中标报价）
+    match guard.award_inquiry_to_supplier(
+        &id,
+        comparison.recommended_supplier_id.as_str(),
+        Some(&purchase_request_id),
+    ) {
         Ok(awarded_inv) => {
             let mut json = purchase_inquiry_to_json(&awarded_inv);
             if let Some(obj) = json.as_object_mut() {
@@ -3878,6 +3913,37 @@ pub async fn trade_list_payments(
     }
 }
 
+/// GET /v1/trade/payments — 列收款单（全局列表；可选 `?contract_id=` 过滤）。
+/// 前端泳道/成本报表的收款数据面（合同级列表见 `/v1/trade/contracts/{id}/payments`）。
+pub async fn trade_list_all_payments(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let contract_id = params.get("contract_id").map(|s| s.as_str());
+    match guard.list_payments(contract_id) {
+        Ok(items) => {
+            let docs: Vec<serde_json::Value> = items.iter().map(payment_to_json).collect();
+            Json(serde_json::json!({"items": docs, "total": docs.len()})).into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
 /// POST /v1/trade/payments/{id}/verify — 收款复核（Received→Verified）。
 pub async fn trade_verify_payment(
     State(state): State<AppState>,
@@ -4027,7 +4093,7 @@ pub async fn trade_execute_full_cycle(
 // 经审批后执行，反馈闭环更新评分权重。与全贸易域模型解耦，仅读取
 // 现有 trade_store/pipeline/finance 数据，不修改现有业务逻辑。
 
-/// POST /v1/trade/evolution/proposals — 基于现有贸易数据生成进化建议。
+/// GET /v1/trade/evolution/proposals — 基于现有贸易数据生成进化建议。
 /// 读取 deals/payments/shipments，按规则生成优化建议，返回按评分排序列表。
 pub async fn trade_evolution_proposals(
     State(state): State<AppState>,
@@ -4455,6 +4521,7 @@ fn purchase_request_to_json(
         "items": pr.items.iter().map(|it| serde_json::json!({
             "name": it.name,
             "spec": it.spec,
+            "product_id": it.product_id,
             "quantity": it.quantity,
             "unit": it.unit,
         })).collect::<Vec<_>>(),
@@ -4518,6 +4585,10 @@ pub async fn trade_create_purchase_request(
                 .map(|it| PurchaseRequestItem {
                     name: it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
                     spec: it.get("spec").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    product_id: it
+                        .get("product_id")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
                     quantity: it.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0),
                     unit: it.get("unit").and_then(|v| v.as_str()).map(|s| s.to_string()),
                 })
@@ -4794,6 +4865,482 @@ pub async fn trade_get_replenishment_suggestions(
         "items": docs,
         "total": docs.len(),
         "generated_at": now,
+    }))
+    .into_response()
+}
+
+/// GET /v1/trade/procurement/cost-report — 采购成本与应付估算（P2-4 成本归属，纯算不落库）。
+///
+/// 口径：成本在收货时计提（行 unit_price × received_quantity）；关联付款
+/// （`purchase_order_id`）落 settled(Paid)/verified(Verified)；多币种不折算。
+pub async fn trade_procurement_cost_report(State(state): State<AppState>) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_dashboard::procurement_cost_summary;
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let orders = match guard.list_purchase_orders(None) {
+        Ok(o) => o,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list purchase orders: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let payments = match guard.list_payments(None) {
+        Ok(p) => p,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list payments: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    Json(serde_json::json!(procurement_cost_summary(&orders, &payments))).into_response()
+}
+
+/// POST /v1/trade/procurement/auto-pr — 补货建议 → 采购申请单（库存→PR 闭环，幂等可预演）。
+///
+/// 口径（通用/自适应/最优）：
+/// - 建议由 `InventoryEngine::calculate_replenishment` 按各品**自身**日均销量/交期/安全库存推导；
+/// - 去重：产品已有未结 PR（Submitted/Confirmed）不重复生成（`ProductRequestItem.product_id` 追溯）；
+/// - 估价：取该产品**最近一张 PO** 的历史单价估算 `total_amount`（无历史价记 0 并标 `price_source=none`）；
+/// - `dry_run`（默认 false）只算不落库；`min_urgency`（默认 low）/`top_n`（不传=不限）可调；
+/// - `pi_ref` 默认 `AUTO-RESTOCK-<ts>`（自动补货无客户 PI，如实标注，可用 body 覆盖）。
+pub async fn trade_auto_generate_purchase_requests(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::{
+        plan_auto_prs, InventoryEngine,
+    };
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::{
+        PurchaseRequest, PurchaseRequestItem, PurchaseRequestStatus,
+    };
+
+    let dry_run = body.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+    let min_urgency = body
+        .get("min_urgency")
+        .and_then(|v| v.as_str())
+        .unwrap_or("low")
+        .to_string();
+    let top_n = body
+        .get("top_n")
+        .and_then(|v| v.as_u64())
+        .map(|n| n as usize);
+    let currency_override = body
+        .get("currency")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let supplier_id = body
+        .get("supplier_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let is_new_supplier = body
+        .get("is_new_supplier")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let pi_ref_override = body
+        .get("pi_ref")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+
+    // 1) 补货建议（各品自适应口径）。
+    let inventory = match guard.list_inventory(false) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list inventory: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let mut units: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for row in &inventory {
+        if let Some(u) = &row.unit {
+            units.insert(row.product_id.clone(), u.clone());
+        }
+    }
+    let mut engine = InventoryEngine::new();
+    engine.upsert_inventory(&inventory);
+    let recs = engine.calculate_replenishment(now);
+
+    // 2) 未结 PR 的产品集合（去重口径）。
+    let requests = match guard.list_purchase_requests(None) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list purchase requests: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let mut open_product_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for pr in &requests {
+        if !pr.status.is_open() {
+            continue;
+        }
+        for it in &pr.items {
+            if let Some(pid) = it.product_id.as_deref() {
+                if !pid.trim().is_empty() {
+                    open_product_ids.insert(pid.to_string());
+                }
+            }
+        }
+    }
+
+    // 3) 历史单价（各品最近一张 PO 行 ⇒ 估价；无则 0 并标 none）。
+    let orders = match guard.list_purchase_orders(None) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list purchase orders: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let mut last_price: std::collections::HashMap<String, (f64, String, u64)> =
+        std::collections::HashMap::new();
+    for po in &orders {
+        for it in &po.items {
+            let Some(pid) = it.product_id.as_deref() else {
+                continue;
+            };
+            if pid.trim().is_empty() {
+                continue;
+            }
+            let entry = last_price
+                .entry(pid.to_string())
+                .or_insert((it.unit_price, po.currency.clone(), 0));
+            if po.updated_at >= entry.2 {
+                *entry = (it.unit_price, po.currency.clone(), po.updated_at);
+            }
+        }
+    }
+
+    // 4) 规划（纯函数：排序/阈值/去重/top_n）。
+    let (accepted, skipped) = plan_auto_prs(&recs, &open_product_ids, &min_urgency, top_n);
+
+    // 5) 组装 planned（dry_run 时只算不落库）。
+    let default_pi_ref = format!("AUTO-RESTOCK-{now}");
+    let mut planned: Vec<serde_json::Value> = Vec::new();
+    for rec in &accepted {
+        let (unit_price, po_currency, price_source) = match last_price.get(&rec.product_id) {
+            Some((p, c, _)) => (*p, c.clone(), "latest_po"),
+            None => (0.0, String::new(), "none"),
+        };
+        let currency = currency_override.clone().unwrap_or_else(|| {
+            if po_currency.is_empty() {
+                "CNY".to_string()
+            } else {
+                po_currency
+            }
+        });
+        let total_amount = rec.recommended_qty * unit_price;
+        let pr_id = format!("PR-{}", uuid::Uuid::new_v4());
+        planned.push(serde_json::json!({
+            "product_id": rec.product_id,
+            "product_name": rec.product_name,
+            "quantity": rec.recommended_qty,
+            "unit": units.get(&rec.product_id),
+            "unit_price": unit_price,
+            "price_source": price_source,
+            "currency": currency,
+            "total_amount": total_amount,
+            "urgency": rec.urgency,
+            "reason": rec.reason,
+            "pr_id": pr_id,
+            "applied": false,
+        }));
+    }
+
+    // 6) 落库（非 dry_run）。
+    let mut errors: Vec<serde_json::Value> = Vec::new();
+    if !dry_run {
+        for entry in planned.iter_mut() {
+            let pr_id = entry
+                .get("pr_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let product_id = entry
+                .get("product_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string();
+            let quantity = entry.get("quantity").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let currency = entry
+                .get("currency")
+                .and_then(|v| v.as_str())
+                .unwrap_or("CNY")
+                .to_string();
+            let total_amount = entry
+                .get("total_amount")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
+            // 名称/规格从建议取（planned 只带名称，规格经 rec 查）。
+            let rec = accepted.iter().find(|r| r.product_id == product_id);
+            let (product_name, spec) = match rec {
+                Some(r) => (r.product_name.clone(), r.spec.clone()),
+                None => (product_id.clone(), None),
+            };
+            let pr = PurchaseRequest {
+                id: pr_id.clone(),
+                pi_ref: pi_ref_override
+                    .clone()
+                    .unwrap_or_else(|| default_pi_ref.clone()),
+                inquiry_id: None,
+                supplier_id: supplier_id.clone(),
+                is_new_supplier,
+                items: vec![PurchaseRequestItem {
+                    name: product_name,
+                    spec,
+                    product_id: Some(product_id.clone()),
+                    quantity,
+                    unit: units.get(&product_id).cloned(),
+                }],
+                total_amount,
+                currency,
+                status: PurchaseRequestStatus::Submitted,
+                decisions: Vec::new(),
+                created_at: now,
+                updated_at: now,
+            };
+            match guard.upsert_purchase_request(&pr) {
+                Ok(()) => entry["applied"] = serde_json::json!(true),
+                Err(e) => errors.push(serde_json::json!({
+                    "product_id": product_id,
+                    "error": e,
+                })),
+            }
+        }
+    }
+
+    let skipped_docs: Vec<serde_json::Value> = skipped
+        .iter()
+        .map(|(pid, reason)| serde_json::json!({"product_id": pid, "reason": reason}))
+        .collect();
+    Json(serde_json::json!({
+        "dry_run": dry_run,
+        "generated_at": now,
+        "suggestions_total": recs.len(),
+        "min_urgency": min_urgency,
+        "top_n": top_n,
+        "planned": planned,
+        "skipped": skipped_docs,
+        "errors": errors,
+        "notes": [
+            "去重口径：产品已有未结 PR（Submitted/Confirmed）不重复生成",
+            "估价口径：取该产品最近一张 PO 的历史单价估算 total_amount；无历史价记 0（price_source=none），询价后回填",
+            "dry_run=true 时 planned[].applied 恒为 false（只算不落库）",
+            "pi_ref：自动补货无客户 PI，默认 AUTO-RESTOCK-<ts>，可 body.pi_ref 覆盖",
+        ],
+    }))
+    .into_response()
+}
+
+/// GET /v1/trade/approvals/pending — 审批矩阵待办队列（P3-1：跨域聚合 + 路由依据，只读不落库）。
+///
+/// 聚合三个待办面（谁该批什么）：
+/// - 采购申请单 `Submitted`（`required_tier()` 路由：新厂商或 ≥6W → 总经理，否则采购经理）；
+/// - 供应商准入 `Pending`（step9 固定总经理签核）；
+/// - 收款单 `Received`（待复核）/ `Verified`（待到账）。
+pub async fn trade_pending_approvals(State(state): State<AppState>) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::finance_compliance::PaymentStatus;
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::{
+        ApprovalTier, PurchaseRequestStatus,
+    };
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_supplier_onboarding::OnboardingStatus;
+
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+
+    let prs = match guard.list_purchase_requests(Some(PurchaseRequestStatus::Submitted)) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list purchase requests: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let onboarding = match guard.list_supplier_onboarding(Some(OnboardingStatus::Pending)) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list supplier onboarding: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let payments = match guard.list_payments(None) {
+        Ok(v) => v,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list payments: {e}")})),
+            )
+                .into_response()
+        }
+    };
+
+    let mut pm_count = 0u32;
+    let mut gm_count = 0u32;
+    let pr_docs: Vec<serde_json::Value> = prs
+        .iter()
+        .map(|pr| {
+            // required_tier 已由 purchase_request_to_json 输出；此处只累计路由计数 + 加 age_secs。
+            match pr.required_tier() {
+                ApprovalTier::ProcurementManager => pm_count += 1,
+                ApprovalTier::GeneralManager => gm_count += 1,
+            }
+            let mut doc = purchase_request_to_json(pr);
+            if let Some(obj) = doc.as_object_mut() {
+                obj.insert(
+                    "age_secs".to_string(),
+                    serde_json::json!(now.saturating_sub(pr.created_at)),
+                );
+            }
+            doc
+        })
+        .collect();
+
+    let onboarding_docs: Vec<serde_json::Value> = onboarding
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "id": r.id,
+                "supplier_id": r.supplier_id,
+                "supplier_name": r.supplier_name,
+                "country": r.country,
+                "applied_by": r.applied_by,
+                "applied_at": r.applied_at,
+                "age_secs": now.saturating_sub(r.applied_at),
+                "route": "GeneralManager",
+            })
+        })
+        .collect();
+
+    let awaiting_verify: Vec<serde_json::Value> = payments
+        .iter()
+        .filter(|p| matches!(p.status, PaymentStatus::Received))
+        .map(payment_to_json)
+        .collect();
+    let awaiting_paid: Vec<serde_json::Value> = payments
+        .iter()
+        .filter(|p| matches!(p.status, PaymentStatus::Verified))
+        .map(payment_to_json)
+        .collect();
+
+    Json(serde_json::json!({
+        "generated_at": now,
+        "purchase_requests": { "total": pr_docs.len(), "items": pr_docs },
+        "supplier_onboarding": { "total": onboarding_docs.len(), "items": onboarding_docs },
+        "payments_awaiting_verify": { "total": awaiting_verify.len(), "items": awaiting_verify },
+        "payments_awaiting_paid": { "total": awaiting_paid.len(), "items": awaiting_paid },
+        "by_tier": {
+            "ProcurementManager": pm_count,
+            "GeneralManager": gm_count + onboarding.len() as u32,
+        },
+        "notes": [
+            "路由依据：PR 新厂商或 ≥6W → 总经理（required_tier()）；供应商准入签核固定总经理",
+            "收款链路：Received →（复核）→ Verified →（到账）→ Paid",
+            "只读聚合：不改任何状态；决策走各域端点（decide/approve/reject、verify、paid）",
+        ],
+    }))
+    .into_response()
+}
+
+/// GET /v1/trade/procurement/cost-trend?months=6 — 采购成本趋势（P3-4，按月×币种，纯算不落库）。
+///
+/// `months`（默认 6，clamp 1..=36）= 最近 N 个月（含当月）；口径声明见响应 notes
+/// （收货成本按建单月归档；多币种不折算；缺失建单时间计跳过数）。
+pub async fn trade_procurement_cost_trend(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_dashboard::procurement_cost_trend;
+
+    let months = params
+        .get("months")
+        .and_then(|v| v.parse::<u32>().ok())
+        .unwrap_or(6)
+        .clamp(1, 36);
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let orders = match guard.list_purchase_orders(None) {
+        Ok(o) => o,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": format!("list purchase orders: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let trend = procurement_cost_trend(&orders, months, now);
+    Json(serde_json::json!({
+        "months_back": months,
+        "generated_at": now,
+        "points": trend.points,
+        "notes": trend.notes,
     }))
     .into_response()
 }

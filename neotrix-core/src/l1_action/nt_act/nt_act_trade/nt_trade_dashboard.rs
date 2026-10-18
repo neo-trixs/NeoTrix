@@ -13,8 +13,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+use super::finance_compliance::{PaymentProof, PaymentStatus};
 use super::nt_trade_pipeline::DealStage;
 use super::nt_trade_purchase::{ApprovalTier, PurchaseRequest, PurchaseRequestStatus};
+use super::nt_trade_purchase_order::PurchaseOrder;
 use super::nt_trade_store::{CustomerListFilter, TradeStore};
 use super::production_logistics::{ShipmentEventType, ShipmentRecord};
 
@@ -669,6 +671,256 @@ impl TradeDashboardEngine {
 }
 
 // ============================================================
+// 7.5 采购成本与应付估算（P2-4 成本归属）
+// ============================================================
+
+/// 单条供应商×币种成本线。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SupplierCostLine {
+    pub supplier_id: String,
+    pub supplier_name: String,
+    pub currency: String,
+    /// 该供应商此币种下的 PO 数
+    pub po_count: u32,
+    /// 未终态 PO 数（未全收且未取消）
+    pub open_po_count: u32,
+    /// 已订金额（Σ PO total_amount）
+    pub ordered_amount: f64,
+    /// 已发生成本（Σ 行 unit_price × received_quantity，收货即计提）
+    pub received_cost: f64,
+    /// 关联付款已付（status = Paid）
+    pub settled_amount: f64,
+    /// 关联付款已核未付（status = Verified）
+    pub verified_amount: f64,
+    /// 应付估算 = received_cost - settled_amount（不夹断，负值即超付）
+    pub outstanding: f64,
+}
+
+/// 币种合计（多币种不折算，逐币种一行）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CurrencyCostTotal {
+    pub currency: String,
+    pub po_count: u32,
+    pub ordered_amount: f64,
+    pub received_cost: f64,
+    pub settled_amount: f64,
+    pub outstanding: f64,
+}
+
+/// 采购成本与应付估算报表。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcurementCostReport {
+    /// 按 供应商×币种 聚合（币种升序，同币种按已发生成本降序）
+    pub by_supplier: Vec<SupplierCostLine>,
+    /// 按币种合计
+    pub totals_by_currency: Vec<CurrencyCostTotal>,
+    /// 无法归属的关联付款（指向未知 PO 或币种与 PO 不一致）——计数与金额，不混入成本线
+    pub unattributed_payment_count: u32,
+    pub unattributed_payment_amount: f64,
+    pub currency_note: String,
+    pub payment_status_note: String,
+}
+
+/// 纯计算：PO 成本按 供应商×币种 聚合；关联付款（`purchase_order_id`）落 settled/verified。
+/// 口径：成本在收货时计提（unit_price × received_quantity）；未关联的付款不进本报表；
+/// 关联付款币种须与 PO 币种一致，否则计入 unattributed（不猜汇率，fx 显式见结算试算）。
+pub fn procurement_cost_summary(
+    orders: &[PurchaseOrder],
+    payments: &[PaymentProof],
+) -> ProcurementCostReport {
+    use std::collections::{BTreeMap, HashMap};
+
+    let mut lines: BTreeMap<(String, String), SupplierCostLine> = BTreeMap::new();
+    for po in orders {
+        let key = (po.supplier_id.clone(), po.currency.clone());
+        let entry = lines.entry(key).or_insert_with(|| SupplierCostLine {
+            supplier_id: po.supplier_id.clone(),
+            supplier_name: po.supplier_name.clone(),
+            currency: po.currency.clone(),
+            po_count: 0,
+            open_po_count: 0,
+            ordered_amount: 0.0,
+            received_cost: 0.0,
+            settled_amount: 0.0,
+            verified_amount: 0.0,
+            outstanding: 0.0,
+        });
+        entry.po_count += 1;
+        if !po.status.is_terminal() {
+            entry.open_po_count += 1;
+        }
+        entry.ordered_amount += po.total_amount;
+        entry.received_cost += po
+            .items
+            .iter()
+            .map(|it| it.unit_price * it.received_quantity)
+            .sum::<f64>();
+    }
+
+    let by_po: HashMap<&str, &PurchaseOrder> =
+        orders.iter().map(|po| (po.id.as_str(), po)).collect();
+    let mut unattributed_payment_count = 0u32;
+    let mut unattributed_payment_amount = 0.0f64;
+    for p in payments {
+        let Some(po_id) = p.purchase_order_id.as_deref() else {
+            continue; // 未关联 PO 的付款不属采购应付口径
+        };
+        match by_po.get(po_id) {
+            Some(po) if po.currency == p.currency => {
+                let key = (po.supplier_id.clone(), po.currency.clone());
+                if let Some(line) = lines.get_mut(&key) {
+                    match p.status {
+                        PaymentStatus::Paid => line.settled_amount += p.amount,
+                        PaymentStatus::Verified => line.verified_amount += p.amount,
+                        _ => {} // Pending/Failed/Disputed/Refunded 不进应付口径
+                    }
+                }
+            }
+            _ => {
+                unattributed_payment_count += 1;
+                unattributed_payment_amount += p.amount;
+            }
+        }
+    }
+
+    let mut by_supplier: Vec<SupplierCostLine> = lines.into_values().collect();
+    for line in by_supplier.iter_mut() {
+        line.outstanding = line.received_cost - line.settled_amount;
+    }
+    by_supplier.sort_by(|a, b| {
+        a.currency
+            .cmp(&b.currency)
+            .then(
+                b.received_cost
+                    .partial_cmp(&a.received_cost)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+            .then(a.supplier_id.cmp(&b.supplier_id))
+    });
+
+    let mut totals: BTreeMap<String, CurrencyCostTotal> = BTreeMap::new();
+    for line in by_supplier.iter() {
+        let t = totals
+            .entry(line.currency.clone())
+            .or_insert_with(|| CurrencyCostTotal {
+                currency: line.currency.clone(),
+                po_count: 0,
+                ordered_amount: 0.0,
+                received_cost: 0.0,
+                settled_amount: 0.0,
+                outstanding: 0.0,
+            });
+        t.po_count += line.po_count;
+        t.ordered_amount += line.ordered_amount;
+        t.received_cost += line.received_cost;
+        t.settled_amount += line.settled_amount;
+        t.outstanding += line.outstanding;
+    }
+
+    ProcurementCostReport {
+        by_supplier,
+        totals_by_currency: totals.into_values().collect(),
+        unattributed_payment_count,
+        unattributed_payment_amount,
+        currency_note: "多币种不折算：逐币种聚合，汇率须显式给出（见 /v1/trade/contracts/{id}/settlement/preview）"
+            .to_string(),
+        payment_status_note:
+            "应付口径：settled=Paid；verified=Verified（已核未付）；关联付款须币种与 PO 一致，否则计入 unattributed"
+                .to_string(),
+    }
+}
+
+// ============================================================
+// 7.6 采购成本趋势（P3-4 成本治理：按月×币种时间序列）
+// ============================================================
+
+/// 单月×币种成本点。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonthlyCostPoint {
+    /// "YYYY-MM"（UTC；按 PO 建单月归档）
+    pub month: String,
+    pub currency: String,
+    pub po_count: u32,
+    /// 已订金额（Σ PO total_amount）
+    pub ordered_amount: f64,
+    /// 已发生成本（Σ 行 unit_price × received_quantity）
+    pub received_cost: f64,
+}
+
+/// 成本趋势报表（月份升序；同月按币种升序）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProcurementCostTrend {
+    pub points: Vec<MonthlyCostPoint>,
+    pub notes: Vec<String>,
+}
+
+/// 纯计算：按 PO **建单月（UTC）**×币种聚合 ordered/received 成本，窗口 = 最近 `months_back` 个月（含当月）。
+///
+/// 口径诚实声明：系统未存逐次收货时间戳 ⇒ 收货成本按建单月归档（非收货月），已在 notes 声明；
+/// `created_at == 0`（旧数据/缺失）显式跳过并计数；多币种不折算。
+pub fn procurement_cost_trend(
+    orders: &[PurchaseOrder],
+    months_back: u32,
+    now: u64,
+) -> ProcurementCostTrend {
+    use chrono::Datelike;
+    use std::collections::BTreeMap;
+
+    let months_back = months_back.clamp(1, 120);
+    let month_index = |ts: u64| -> Option<(i64, String)> {
+        let dt = chrono::DateTime::from_timestamp(ts as i64, 0)?;
+        let y = dt.year() as i64;
+        let m = dt.month() as i64;
+        Some((y * 12 + (m - 1), format!("{y:04}-{m:02}")))
+    };
+    let cutoff = month_index(now).map(|(idx, _)| idx - (months_back as i64 - 1));
+
+    let mut points: BTreeMap<(String, String), MonthlyCostPoint> = BTreeMap::new();
+    let mut skipped_no_ts = 0u32;
+    for po in orders {
+        if po.created_at == 0 {
+            skipped_no_ts += 1;
+            continue;
+        }
+        let Some((idx, month)) = month_index(po.created_at) else {
+            skipped_no_ts += 1;
+            continue;
+        };
+        if let Some(cut) = cutoff {
+            if idx < cut {
+                continue;
+            }
+        }
+        let key = (month.clone(), po.currency.clone());
+        let p = points.entry(key).or_insert_with(|| MonthlyCostPoint {
+            month: month.clone(),
+            currency: po.currency.clone(),
+            po_count: 0,
+            ordered_amount: 0.0,
+            received_cost: 0.0,
+        });
+        p.po_count += 1;
+        p.ordered_amount += po.total_amount;
+        p.received_cost += po
+            .items
+            .iter()
+            .map(|it| it.unit_price * it.received_quantity)
+            .sum::<f64>();
+    }
+
+    ProcurementCostTrend {
+        points: points.into_values().collect(),
+        notes: vec![
+            "收货成本按 PO 建单月归档（系统未存逐次收货时间戳），非收货月——口径已声明".to_string(),
+            format!(
+                "时间窗：最近 {months_back} 个月（含当月）；建单时间为 0/缺失的 PO 跳过 {skipped_no_ts} 张"
+            ),
+            "多币种不折算：逐月×币种聚合".to_string(),
+        ],
+    }
+}
+
+// ============================================================
 // 8. 测试
 // ============================================================
 
@@ -885,6 +1137,216 @@ mod tests {
         assert!(
             (m.avg_customs_clearance_days - 3600.0 / 86_400.0).abs() < 1e-9,
             "A 到港→放行 1 小时"
+        );
+    }
+
+    /// P2-4：采购成本与应付估算——供应商×币种聚合、收货计提、付款归属、币种不符/未知 PO 入 unattributed。
+    #[test]
+    fn test_procurement_cost_summary() {
+        use super::super::finance_compliance::PaymentType;
+        use super::super::nt_trade_purchase_order::{PurchaseOrderItem, PurchaseOrderStatus};
+
+        let item = |qty: f64, received: f64, price: f64| PurchaseOrderItem {
+            name: "阀门".into(),
+            spec: None,
+            product_id: None,
+            quantity: qty,
+            received_quantity: received,
+            unit: Some("台".into()),
+            unit_price: price,
+            currency: "CNY".into(),
+        };
+        let po = |id: &str,
+                  supplier: &str,
+                  currency: &str,
+                  status: PurchaseOrderStatus,
+                  total: f64,
+                  items: Vec<PurchaseOrderItem>| PurchaseOrder {
+            id: id.into(),
+            purchase_request_id: None,
+            contract_id: None,
+            supplier_id: supplier.into(),
+            supplier_name: format!("{supplier} Ltd"),
+            items,
+            total_amount: total,
+            currency: currency.into(),
+            status,
+            created_at: 0,
+            updated_at: 0,
+            note: None,
+        };
+        let pay = |id: &str,
+                   amount: f64,
+                   currency: &str,
+                   status: PaymentStatus,
+                   po: Option<&str>| PaymentProof {
+            payment_id: id.into(),
+            contract_id: "CT-1".into(),
+            payment_type: PaymentType::Deposit,
+            amount,
+            currency: currency.into(),
+            status,
+            received_date: None,
+            bank_slip: None,
+            bank_reference: None,
+            lc_number: None,
+            risk_flags: Vec::new(),
+            purchase_order_id: po.map(|s| s.to_string()),
+        };
+
+        let orders = vec![
+            po(
+                "PO-1",
+                "S1",
+                "CNY",
+                PurchaseOrderStatus::PartiallyReceived,
+                12_000.0,
+                vec![item(10.0, 4.0, 1200.0)],
+            ),
+            po(
+                "PO-2",
+                "S1",
+                "CNY",
+                PurchaseOrderStatus::Received,
+                6_000.0,
+                vec![item(5.0, 5.0, 1200.0)],
+            ),
+            po(
+                "PO-3",
+                "S2",
+                "USD",
+                PurchaseOrderStatus::Sent,
+                2_000.0,
+                vec![item(10.0, 0.0, 200.0)],
+            ),
+        ];
+        let payments = vec![
+            pay("PAY-1", 3_000.0, "CNY", PaymentStatus::Paid, Some("PO-1")),
+            pay("PAY-2", 1_000.0, "CNY", PaymentStatus::Verified, Some("PO-2")),
+            // 币种与 PO 不符 → unattributed
+            pay("PAY-3", 500.0, "USD", PaymentStatus::Paid, Some("PO-1")),
+            // 未关联 PO → 不进报表
+            pay("PAY-4", 9_999.0, "CNY", PaymentStatus::Paid, None),
+            // 指向未知 PO → unattributed
+            pay("PAY-5", 100.0, "CNY", PaymentStatus::Paid, Some("NOPE")),
+        ];
+
+        let report = procurement_cost_summary(&orders, &payments);
+        assert_eq!(report.by_supplier.len(), 2, "S1/CNY 与 S2/USD 两线");
+
+        let s1 = &report.by_supplier[0];
+        assert_eq!(s1.supplier_id, "S1");
+        assert_eq!(s1.currency, "CNY");
+        assert_eq!(s1.po_count, 2);
+        assert_eq!(s1.open_po_count, 1, "PO-1 未终态");
+        assert!((s1.ordered_amount - 18_000.0).abs() < 1e-9);
+        // 已发生成本：4×1200 + 5×1200 = 10_800
+        assert!((s1.received_cost - 10_800.0).abs() < 1e-9);
+        assert!((s1.settled_amount - 3_000.0).abs() < 1e-9);
+        assert!((s1.verified_amount - 1_000.0).abs() < 1e-9);
+        assert!((s1.outstanding - 7_800.0).abs() < 1e-9);
+
+        let s2 = &report.by_supplier[1];
+        assert_eq!(s2.supplier_id, "S2");
+        assert_eq!(s2.currency, "USD");
+        assert!((s2.received_cost - 0.0).abs() < 1e-9, "未收货零成本");
+        assert!((s2.ordered_amount - 2_000.0).abs() < 1e-9);
+
+        assert_eq!(report.unattributed_payment_count, 2);
+        assert!((report.unattributed_payment_amount - 600.0).abs() < 1e-9);
+
+        let cny = report
+            .totals_by_currency
+            .iter()
+            .find(|t| t.currency == "CNY")
+            .expect("CNY 合计");
+        assert!((cny.received_cost - 10_800.0).abs() < 1e-9);
+        assert!((cny.outstanding - 7_800.0).abs() < 1e-9);
+        let usd = report
+            .totals_by_currency
+            .iter()
+            .find(|t| t.currency == "USD")
+            .expect("USD 合计");
+        assert!((usd.ordered_amount - 2_000.0).abs() < 1e-9);
+    }
+
+    /// P3-4 成本趋势：按月×币种分桶 + 时间窗 + 缺失建单时间计数。
+    #[test]
+    fn test_procurement_cost_trend() {
+        use super::super::nt_trade_purchase_order::{PurchaseOrderItem, PurchaseOrderStatus};
+        let item = |qty: f64, received: f64, price: f64| PurchaseOrderItem {
+            name: "阀门".into(),
+            spec: None,
+            product_id: None,
+            quantity: qty,
+            received_quantity: received,
+            unit: Some("台".into()),
+            unit_price: price,
+            currency: "CNY".into(),
+        };
+        let po = |id: &str,
+                  currency: &str,
+                  total: f64,
+                  created_at: u64,
+                  items: Vec<PurchaseOrderItem>| PurchaseOrder {
+            id: id.into(),
+            purchase_request_id: None,
+            contract_id: None,
+            supplier_id: "S1".into(),
+            supplier_name: "S1 Ltd".into(),
+            items,
+            total_amount: total,
+            currency: currency.into(),
+            status: PurchaseOrderStatus::Sent,
+            created_at,
+            updated_at: created_at,
+            note: None,
+        };
+        let now = 1_735_689_600u64; // 2025-01-01T00:00:00Z
+        let orders = vec![
+            po("PO-JAN", "CNY", 10_000.0, now, vec![item(10.0, 4.0, 100.0)]),
+            po(
+                "PO-DEC",
+                "USD",
+                5_000.0,
+                now - 31 * 86_400, // 2024-12-01
+                vec![item(10.0, 10.0, 500.0)],
+            ),
+            po(
+                "PO-OLD",
+                "CNY",
+                1_000.0,
+                now - 200 * 86_400, // ≈2024-06-15，窗口外
+                vec![item(1.0, 1.0, 1_000.0)],
+            ),
+            po("PO-ZERO", "CNY", 0.0, 0, vec![]), // 建单时间缺失 → 跳过并计数
+        ];
+        let trend = procurement_cost_trend(&orders, 3, now);
+        assert_eq!(trend.points.len(), 2, "窗口外与缺失时间不产生桶");
+
+        let p0 = &trend.points[0];
+        assert_eq!(
+            (p0.month.as_str(), p0.currency.as_str()),
+            ("2024-12", "USD")
+        );
+        assert_eq!(p0.po_count, 1);
+        assert!((p0.ordered_amount - 5_000.0).abs() < 1e-9);
+        assert!((p0.received_cost - 5_000.0).abs() < 1e-9);
+
+        let p1 = &trend.points[1];
+        assert_eq!(
+            (p1.month.as_str(), p1.currency.as_str()),
+            ("2025-01", "CNY")
+        );
+        assert!((p1.ordered_amount - 10_000.0).abs() < 1e-9);
+        assert!((p1.received_cost - 400.0).abs() < 1e-9, "4×100");
+
+        let total: f64 = trend.points.iter().map(|p| p.received_cost).sum();
+        assert!((total - 5_400.0).abs() < 1e-9, "分桶求和守恒");
+        assert!(
+            trend.notes[1].contains("跳过 1 张"),
+            "缺失建单时间须计数: {}",
+            trend.notes[1]
         );
     }
 }
