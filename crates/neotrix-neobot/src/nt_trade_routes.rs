@@ -266,6 +266,25 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             category: "trade/full-cycle",
             summary: "取消采购订单(非终态 → Cancelled)",
         },
+        // P1-1 订单台账 ×3 (create/list/get)
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/orders",
+            category: "trade/full-cycle",
+            summary: "建订单(Draft)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/orders",
+            category: "trade/full-cycle",
+            summary: "列订单(status 可选过滤)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/orders/{id}",
+            category: "trade/full-cycle",
+            summary: "取订单明细",
+        },
         // P0-1 询价单(PR) ×9 (create/list/get/send/quotes/compare/award/auto-award)
         TradeRoute {
             method: "POST",
@@ -368,7 +387,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 48, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 51, "增删路由须同 SIM 更新计数");
     }
 
     #[test]
@@ -449,6 +468,10 @@ mod tests {
         assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/auto-award").is_some());
         // P1-1 补货建议模板匹配
         assert!(match_route("POST", "/v1/trade/inventory/replenishment").is_some());
+        // P0-3 订单台账模板匹配
+        assert!(match_route("POST", "/v1/trade/orders").is_some());
+        assert!(match_route("GET", "/v1/trade/orders").is_some());
+        assert!(match_route("GET", "/v1/trade/orders/ORD-1").is_some());
         // P1-3 策略反馈模板匹配
         assert!(match_route("POST", "/v1/trade/procurement/strategy-feedback").is_some());
         // 方法错配/未知路径拒绝
