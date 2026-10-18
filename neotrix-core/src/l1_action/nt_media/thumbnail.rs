@@ -116,7 +116,6 @@ async fn extract_image_thumbnail(path: &Path) -> Result<Thumbnail, ThumbError> {
 #[cfg(feature = "audio-decode")]
 async fn extract_album_art_symphonia(path: &Path) -> Result<Thumbnail, ThumbError> {
     use std::fs::File;
-    use std::io::BufReader;
 
     use symphonia::core::formats::FormatOptions;
     use symphonia::core::io::MediaSourceStream;
@@ -125,9 +124,10 @@ async fn extract_album_art_symphonia(path: &Path) -> Result<Thumbnail, ThumbErro
 
     let path_clone = path.to_path_buf();
     tokio::task::spawn_blocking(move || {
+        // symphonia 0.5.5: MediaSource 仅实现于 File/Cursor/ReadOnlySource/MediaSourceStream —
+        // ⛔ 不得包 BufReader（自 2026-10-18 起为编译期错误；MSS 自带缓冲）。
         let file = File::open(&path_clone).map_err(|e| ThumbError::Load(e.to_string()))?;
-        let source = BufReader::new(file);
-        let mss = MediaSourceStream::new(Box::new(source), Default::default());
+        let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
         let mut hint = Hint::new();
         if let Some(ext) = path_clone.extension().and_then(|e| e.to_str()) {
@@ -186,7 +186,8 @@ async fn extract_album_art_symphonia(path: &Path) -> Result<Thumbnail, ThumbErro
         };
 
         Ok(Thumbnail {
-            data,
+            // visual.data 为 Box<[u8]>（symphonia 0.5.5），Thumbnail.data 为 Vec<u8>。
+            data: data.to_vec(),
             width: 0,
             height: 0,
             format,

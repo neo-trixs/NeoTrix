@@ -40,8 +40,9 @@ mod inner {
             }
             let file = std::fs::File::open(path)
                 .map_err(|e| AudioError::Io(format!("failed to open {}: {}", path.display(), e)))?;
-            let source = std::io::BufReader::new(file);
-            let mss = MediaSourceStream::new(Box::new(source), Default::default());
+            // symphonia 0.5.5: MediaSource 只实现于 std::fs::File（非 BufReader<File>）；
+            // MediaSourceStream 自带缓冲 ⇒ 直接装箱 File（2026-10-18 bat3 实证修复）。
+            let mss = MediaSourceStream::new(Box::new(file), Default::default());
             let probed = get_probe()
                 .format(
                     &hint,
@@ -86,13 +87,18 @@ mod inner {
             let params = &track.codec_params;
             let channels = params.channels.map(|c| c.count() as u16).unwrap_or(0);
             let sample_rate = params.sample_rate.unwrap_or(0);
-            let duration_secs = params
-                .time_base
-                .and_then(|tb| params.n_frames.map(|nf| tb.calc_time(nf).time));
-            let codec = params
-                .codec
-                .map(|c| format!("{:?}", c))
-                .unwrap_or_else(|| "unknown".into());
+            // symphonia 0.5.5: Time 字段 = { seconds, frac }（无 .time）；codec 为 CodecType 非 Option。
+            let duration_secs = params.time_base.and_then(|tb| {
+                params.n_frames.map(|nf| {
+                    let t = tb.calc_time(nf);
+                    t.seconds as f64 + t.frac
+                })
+            });
+            let codec = if params.codec == CODEC_TYPE_NULL {
+                "unknown".into()
+            } else {
+                format!("{:?}", params.codec)
+            };
 
             AudioInfo {
                 channels,

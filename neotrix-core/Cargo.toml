@@ -183,6 +183,8 @@ flate2 = "1"
 tar = "0.4"
 anydoc = { version = "0.2", optional = true }
 symphonia = { version = "0.5", features = ["mp3", "flac", "wav", "ogg", "isomp4", "pcm"], optional = true }
+# 2026-10-18: postgres feature 的 dep（nt_trade_store.rs PgTradeStoreImpl 桩引用 sqlx::PgPool）
+sqlx = { version = "0.8", optional = true, default-features = false, features = ["postgres", "runtime-tokio"] }
 semver = "1.0"
 zstd = "0.13"
 crc32fast = "1"
@@ -317,7 +319,9 @@ mail = []
 # 认识这个 cfg 值（否则 -D warnings 下 unexpected_cfgs 必红，2026-10-18 实测）。
 # ⛔ 空依赖列表：开启它不引入任何依赖，块内代码因缺 sqlx 而编不过 ——
 #   真正落地时必须先加 `dep:sqlx` 并补全实现。
-postgres = []
+# 2026-10-18 勘正（二窗 · bat3 实证）：crates.io 可装 sqlx ⇒ 已接 dep:sqlx，
+# 本 feature 恢复「可编译的桩」；⛔ 不删原判（空列表判据已失效）。桩实现补全仍属 trade 窗口。
+postgres = ["dep:sqlx"]
 
 [[example]]
 name = "evolve"
