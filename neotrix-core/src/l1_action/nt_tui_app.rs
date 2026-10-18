@@ -56,13 +56,18 @@ use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt
 };
 use nt_neocode_rules::nt_neocode_agent::{
     builtin_at, builtin_index, effective_steps, invocable_agent, invocable_profiles,
-    parse_agent_invocation, profile_named, AgentProfile,
+    parse_agent_invocation, primary_next, profile_named, AgentProfile,
 };
 use nt_neocode_rules::nt_neocode_esc::DOUBLE_ESC_MS;
+use nt_neocode_rules::nt_neocode_focus::FocusRing;
 use nt_neocode_rules::nt_neocode_gate::preview_rewind;
+use nt_neocode_rules::nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
 use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
 use nt_neocode_rules::nt_neocode_permission::{can_act, Preset, Risk};
 use nt_neocode_rules::nt_neocode_replay::fold_long_line;
+use nt_neocode_rules::nt_neocode_sidepanel::{
+    split as sidepanel_split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_COLS,
+};
 use nt_neocode_rules::nt_neocode_truncate::truncate_middle;
 use nt_neocode_rules::nt_neocode_undo::UndoStack;
 use std::collections::HashMap;
@@ -807,6 +812,56 @@ pub struct NtTuiApp {
     agent_spawner: Option<NtAgentSpawner>,
     /// T4：活跃子会话语境（输入路由＋终态回灌；瞬态不进档）。
     agent_tasks: Vec<NtAgentTask>,
+    /// T9：命令板模态（`Alt+L` 开；瞬态不进档——DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3）。
+    launchpad: Option<NtLaunchpad>,
+}
+
+/// T9：命令板（launchpad）模态状态（瞬态；DESIGN §T9-3）。
+///
+/// 槽位（焦点环 5 槽）：模型／effort／模式／权限／提示——上游 7 槽的两处
+/// 偏离（不设「输入框」槽：模态外输入即输入；不设「quick actions」槽：`/`
+/// 命令面在册，不造平行入口）。
+struct NtLaunchpad {
+    /// 焦点环（循环行走；`FocusRing` 保环语义）。
+    ring: FocusRing,
+    /// tips 手动步进基数（手动转重置计时）。
+    tips_idx: usize,
+    /// tips 计时基准（monotonic ms；手动转重置）。
+    tips_base_ms: u64,
+    /// 当前呈现的 tips 下标（tick 变更检测用）。
+    tip_shown: usize,
+    /// 一次性提示（激活 effort/权限时；环行走即清）。
+    note: Option<String>,
+}
+
+impl NtLaunchpad {
+    /// 环槽位名（顺序即行走序）。
+    const SLOTS: [&'static str; 5] = ["模型", "effort", "模式", "权限", "提示"];
+    /// tips 轮转间隔（吸收律「~10s」）。
+    const TIP_ROTATE_MS: u64 = 10_000;
+
+    fn new(now_ms: u64) -> Self {
+        Self {
+            ring: FocusRing::from_names(&Self::SLOTS),
+            tips_idx: 0,
+            tips_base_ms: now_ms,
+            tip_shown: 0,
+            note: None,
+        }
+    }
+
+    /// 派生 tips 下标（~10s 自动轮转；手动转重置计时）。
+    fn tip_index(&self, now_ms: u64) -> usize {
+        self.tips_idx
+            + ((now_ms.saturating_sub(self.tips_base_ms) / Self::TIP_ROTATE_MS) as usize)
+    }
+
+    /// 手动转（Enter on 提示槽）：显示下一条＋重置计时。
+    fn rotate_manual(&mut self, now_ms: u64) {
+        self.tips_idx = self.tip_index(now_ms) + 1;
+        self.tips_base_ms = now_ms;
+        self.tip_shown = self.tips_idx;
+    }
 }
 
 /// doom 键：`id|title|kind`，冒号归一化空格（防 `a:b` 与 `a : b` 撞键）。
@@ -855,6 +910,7 @@ impl NtTuiApp {
             agent_gate: None,
             agent_spawner: None,
             agent_tasks: Vec::new(),
+            launchpad: None,
         }
     }
 
@@ -1000,6 +1056,19 @@ impl NtTuiApp {
         });
     }
 
+    /// T9：命令板 tips 轮转 tick（主环每 pass；仅下标变化才请求重绘——
+    /// 空闲跳帧纪律不破，§T9-3/探针靶：摘变化检测 ⇒ 重绘测试红）。
+    fn tick_launchpad(&mut self, now_ms: u64) {
+        if let Some(lp) = self.launchpad.as_mut() {
+            let idx = lp.tip_index(now_ms);
+            if idx != lp.tip_shown {
+                lp.tip_shown = idx;
+                self.repaint
+                    .request_repaint(NtRepaintCause::with_reason("launchpad-tips"));
+            }
+        }
+    }
+
     /// 当前活跃（执行中）子任务数。
     pub fn active_count(&self) -> usize {
         self.active_tasks
@@ -1012,6 +1081,8 @@ impl NtTuiApp {
         self.state.input.clear();
         self.state.cursor = 0;
         self.state.hist_idx = None;
+        // T9：提交/消费路径防陈旧补全菜单（DESIGN §T9-4 缓存纪律）。
+        self.state.completion = None;
     }
 
     /// 结束本轮输入：解析已收集行发回工作线程。
@@ -1304,6 +1375,8 @@ fn app_main_loop(
         app.tick_cleanup();
         // 1c. T4：子会话终态轮询（回灌父应答口＋实录；DESIGN §T4-4）。
         app.poll_agent_tasks(&rep_tx);
+        // 1d. T9：命令板 tips 轮转（下标变才请求重绘——空闲跳帧不破，§T9-3）。
+        app.tick_launchpad(t0.elapsed().as_millis() as u64);
         if app.quit {
             cancel.store(true, Ordering::SeqCst);
             return;
@@ -1349,6 +1422,35 @@ fn app_key(
         app.quit = true;
         return true;
     }
+    // T9：命令板模态（Alt+L）——开时全权接管键（对齐选择器先例）；Esc 关
+    // （不喂双击回退钟——本臂在钟之前；DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3）。
+    // 探针靶：摘环行走的 `ring.next/prev`（改不动）⇒ test_launchpad_key_ring_walk 红。
+    if app.launchpad.is_some() {
+        match code {
+            KeyCode::Esc => {
+                app.launchpad = None;
+            }
+            KeyCode::Up | KeyCode::BackTab => {
+                if let Some(lp) = app.launchpad.as_mut() {
+                    lp.ring.prev();
+                    lp.note = None;
+                }
+            }
+            KeyCode::Down | KeyCode::Tab => {
+                if let Some(lp) = app.launchpad.as_mut() {
+                    lp.ring.next();
+                    lp.note = None;
+                }
+            }
+            KeyCode::Enter if !mods.contains(KeyModifiers::CONTROL) => {
+                launchpad_activate(app, now_ms);
+            }
+            _ => {}
+        }
+        app.repaint
+            .request_repaint(NtRepaintCause::with_reason("launchpad-key"));
+        return false;
+    }
     // T2 双击 Esc＝回退（DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-2）：
     // 仅「双击 ∧ 输入为空 ∧ 可回退」时消费；否则逐字节落回原臂（单击零变更＝
     // 不互吞）。第一击须为非终态臂（清稿/关选择器/取消）才可达；空输入直接
@@ -1385,6 +1487,11 @@ fn app_key(
     // 选择器开时：全权交状态机（Pick 回模型名）
     if app.state.picker.is_some() {
         if let TuiKeyOutcome::Pick(m) = apply_key(&mut app.state, code, mods) { app.apply_pick(m) }
+        return false;
+    }
+    // T9：Alt+L 开命令板（picker 臂在更前——picker 开时不抢键；§T9-3）。
+    if code == KeyCode::Char('l') && mods.contains(KeyModifiers::ALT) {
+        app.launchpad = Some(NtLaunchpad::new(now_ms));
         return false;
     }
     // T4：`@` 唤子会话（DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-4）——
@@ -1435,6 +1542,14 @@ fn app_key(
     // T4：Tab 循环后幂等同步生效门（每键一次，值变才写；空名不写——缺省
     // build 由门初值承担；DESIGN §T4-2/§T4-3）。探针靶：摘本块 ⇒ 门测试
     // 仍绿（门由显式 set 测），本块由「Tab→门」端到端测试锁定。
+    // T9：提为 `sync_agent_gate`——命令板「模式」激活共用（§T9-3）。
+    sync_agent_gate(app);
+    false
+}
+
+/// T4/T9：主 agent 生效门幂等同步（值变才写；空名不写——缺省 build 由门
+/// 初值承担）。Tab 循环（`app_key` 尾）与命令板「模式」激活共用。
+fn sync_agent_gate(app: &mut NtTuiApp) {
     if let Some(gate) = &app.agent_gate {
         if let Some(idx) = builtin_index(&app.state.active_agent) {
             if gate.get() != idx {
@@ -1442,7 +1557,84 @@ fn app_key(
             }
         }
     }
-    false
+}
+
+/// T9：主 agent 有效名（空串 ⇒ 表首 `build`——fail-closed 同律；§T9-3 值源）。
+fn effective_agent_name(state: &NtTuiState) -> String {
+    if state.active_agent.trim().is_empty() {
+        primary_next("")
+            .map(|p| p.name.to_string())
+            .unwrap_or_default()
+    } else {
+        state.active_agent.clone()
+    }
+}
+
+/// T9：命令板激活（Enter on 焦点槽；DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3 激活表）。
+///
+/// - 模型 ⇒ 关模态＋开选择器（复用 Alt+P 路径；池空 ⇒ note 不静默）；
+/// - 模式 ⇒ 留模态＋`primary_next` 循环＋实录留痕＋生效门幂等同步；
+/// - effort ⇒ note（E10 在册：无执行面——不假承诺）；
+/// - 权限 ⇒ note（随主 agent 派生；⛔ 不设第二真源）；
+/// - 提示 ⇒ 手动转＋计时重置（吸收律）。
+fn launchpad_activate(app: &mut NtTuiApp, now_ms: u64) {
+    let slot = app
+        .launchpad
+        .as_ref()
+        .and_then(|lp| lp.ring.current_name())
+        .map(str::to_string)
+        .unwrap_or_default();
+    match slot.as_str() {
+        "模型" => {
+            if app.state.pool_models.is_empty() {
+                if let Some(lp) = app.launchpad.as_mut() {
+                    lp.note = Some("模型池为空（无候选；等待池装配）".to_string());
+                }
+                return;
+            }
+            let entries = app.state.model_entries.clone();
+            app.state.picker = Some(NtPicker::new().with_entries(&entries));
+            app.launchpad = None;
+        }
+        "effort" => {
+            if let Some(lp) = app.launchpad.as_mut() {
+                lp.note =
+                    Some("effort 档为模型元数据；无选择位（E10 在册：待存档槽位）".to_string());
+            }
+        }
+        "模式" => {
+            if let Some(next) = primary_next(&app.state.active_agent) {
+                if next.name != app.state.active_agent {
+                    app.state.active_agent = next.name.to_string();
+                    app.state.transcript.push(format!(
+                        "…主 agent → {}（预设 {}）…",
+                        next.name,
+                        next.preset.key()
+                    ));
+                    if let Some(lp) = app.launchpad.as_mut() {
+                        lp.note =
+                            Some(format!("主 agent → {}（预设 {}）", next.name, next.preset.key()));
+                    }
+                }
+            }
+            sync_agent_gate(app);
+        }
+        "权限" => {
+            let agent = effective_agent_name(&app.state);
+            let preset = profile_named(&agent)
+                .map(|p| p.preset.key().to_string())
+                .unwrap_or_else(|| "?".to_string());
+            if let Some(lp) = app.launchpad.as_mut() {
+                lp.note = Some(format!("权限随主 agent：{agent} → {preset}（Tab 切主）"));
+            }
+        }
+        "提示" => {
+            if let Some(lp) = app.launchpad.as_mut() {
+                lp.rotate_manual(now_ms);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// T4 `@` 唤起子会话（App 层 Enter 截获；DESIGN-NEOCODE-T4-AGENTS-2026-10-18 §T4-4）。
@@ -1722,12 +1914,17 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
             .constraints(constraints)
             .split(area);
 
-        let wide = area.width >= 100;
+        // T9：侧栏几何走纯部 `split()`（<93 列不分栏；Alt+Z 缩放保 chat 最小宽；
+        // DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-2。探针靶：摘 split 调用
+        // （硬编码回宽屏畅开）⇒ test_sidebar_geom_gates 红）。
         let mut row_idx = 0;
-        if app.state.show_sidebar && wide {
+        if let Some(geom) = sidebar_geom(&app.state, area.width) {
             let cols = Layout::default()
                 .direction(Direction::Horizontal)
-                .constraints([Constraint::Percentage(68), Constraint::Percentage(32)])
+                .constraints([
+                    Constraint::Length(geom.chat_cols as u16),
+                    Constraint::Length(geom.panel_cols as u16),
+                ])
                 .split(rows[0]);
             render_transcript_app(f, cols[0], app);
             render_sidebar_app(f, cols[1], app);
@@ -1740,16 +1937,202 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
             row_idx += 1;
         }
         render_input_app(f, rows[row_idx], app);
+        let input_rect = rows[row_idx];
         row_idx += 1;
         render_status_app(f, rows[row_idx], app, &meter);
 
         if app.state.show_help {
             render_help_app(f, area);
         }
+        if let Some(completion) = app.state.completion.as_ref() {
+            render_completion_app(f, area, input_rect, completion);
+        }
         if app.state.picker.is_some() {
             render_picker_app(f, area, app);
         }
+        if app.launchpad.is_some() {
+            render_launchpad_app(f, area, app);
+        }
     });
+}
+
+/// T9：侧栏几何（纯函数，可单测）：`split()` 为唯一判据。
+///
+/// `divider`＝默认期望宽（32%；无拖拽 UI——defer §T9-7）；缩放与 clamp 归纯部。
+fn sidebar_geom(state: &NtTuiState, total_cols: u16) -> Option<SidePanelGeom> {
+    if !state.show_sidebar {
+        return None;
+    }
+    let total = total_cols as u32;
+    let divider = (total * 32 / 100).max(PANEL_MIN_COLS);
+    sidepanel_split(total, divider, state.sidebar_zoomed)
+}
+
+/// T9：命令板 param 行值源（全真，零假造；§T9-3 值源表）。
+///
+/// - model＝`pool.pinned()`（None ⇒「轮转中」）；
+/// - effort＝pin 条目 `efforts` 连接（无/空 ⇒ `-`；**展示用，无选择位**——E10 在册）；
+/// - mode＝主 agent 有效名（空 ⇒ 表首 build）；
+/// - permission＝该画像 `preset.key()`（派生显示；⛔ 不设第二真源）。
+fn launchpad_param_row(app: &NtTuiApp) -> ParamRow {
+    let model = app
+        .pool
+        .pinned()
+        .unwrap_or_else(|| "轮转中".to_string());
+    let effort = {
+        let pinned = app.pool.pinned();
+        let entry = pinned
+            .and_then(|id| {
+                app.state
+                    .model_entries
+                    .iter()
+                    .find(|e| e.id == id)
+                    .cloned()
+            });
+        match entry {
+            Some(e) if !e.efforts.is_empty() => e.efforts.join("/"),
+            _ => "-".to_string(),
+        }
+    };
+    let mode = effective_agent_name(&app.state);
+    let permission = profile_named(&mode)
+        .map(|p| p.preset.key().to_string())
+        .unwrap_or_else(|| "?".to_string());
+    ParamRow {
+        model,
+        effort,
+        mode,
+        permission,
+    }
+}
+
+/// T9：命令板段布局（纯函数，可单测）：`layout_row` 为唯一判据（截断律归纯部）。
+///
+/// 探针靶：摘 `layout_row`（裸拼接）⇒ `test_launchpad_segments_budget` 红。
+fn launchpad_segments(app: &NtTuiApp, budget_cols: usize) -> RowOut {
+    layout_row(&launchpad_param_row(app), budget_cols)
+}
+
+/// T9：命令板浮层（模态，对齐 picker 先例：Clear＋Block＋内容行）。
+///
+/// 行序：param 行（`layout_row` 结果，`·` 连接，整段丢即不画）→ 导航提示行
+/// → note 行（有才画）→ tips 行（~10s 轮转；Enter on 提示手动转）。
+fn render_launchpad_app(f: &mut ratatui::Frame, area: ratatui::layout::Rect, app: &NtTuiApp) {
+    let width = area.width.saturating_sub(4).max(20) as usize;
+    let out = launchpad_segments(app, width.saturating_sub(2));
+    let focus = app.launchpad.as_ref().map(|lp| lp.ring.focus()).unwrap_or(0);
+    let sel = theme::selected();
+
+    // param 行：Kept 段用 ` · ` 连接；聚焦段高亮（截断不改槽数——上游律）。
+    let mut spans: Vec<Span> = Vec::new();
+    let mut first = true;
+    for (i, seg) in out.iter().enumerate() {
+        if let SegOut::Kept(text) = seg {
+            if !first {
+                spans.push(Span::raw(" · "));
+            }
+            first = false;
+            let span = if focus == i {
+                Span::styled(text.clone(), sel)
+            } else {
+                Span::raw(text.clone())
+            };
+            spans.push(span);
+        }
+    }
+    let mut lines: Vec<Line> = vec![Line::from(spans)];
+    lines.push(Line::from(Span::styled(
+        "↑↓/Tab 走焦点环 · Enter 激活 · Esc 关闭",
+        theme::dim(),
+    )));
+    if let Some(note) = app.launchpad.as_ref().and_then(|lp| lp.note.as_ref()) {
+        lines.push(Line::from(Span::styled(format!("※ {note}"), theme::meta())));
+    }
+    let tips = help_lines();
+    let tip_idx = app
+        .launchpad
+        .as_ref()
+        .map(|lp| lp.tip_shown)
+        .unwrap_or(0)
+        % tips.len();
+    let tip_line = format!("提示：{}", tips[tip_idx]);
+    let tip_span = if focus == 4 {
+        Span::styled(tip_line, sel)
+    } else {
+        Span::styled(tip_line, theme::dim())
+    };
+    lines.push(Line::from(tip_span));
+
+    let height = (lines.len() as u16 + 2).min(area.height);
+    let rect = ratatui::layout::Rect {
+        x: area.x + area.width.saturating_sub(width as u16 + 2) / 2,
+        y: area.y + area.height.saturating_sub(height) / 2,
+        width: (width as u16 + 2).min(area.width),
+        height,
+    };
+    f.render_widget(ratatui::widgets::Clear, rect);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .title("命令板（Alt+L）");
+    let inner = block.inner(rect);
+    f.render_widget(block, rect);
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+}
+
+/// T9：`@` 补全浮层（输入区上方；窗口化复用 `picker_window`，对齐选择器先例）。
+fn render_completion_app(
+    f: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    input_rect: ratatui::layout::Rect,
+    completion: &crate::l1_action::nt_dialogue_tui::NtCompletion,
+) {
+    const VISIBLE: usize = 6;
+    let (offset, shown) = picker_window(completion.items.len(), completion.sel, VISIBLE);
+    let items: Vec<ListItem> = completion
+        .items
+        .iter()
+        .enumerate()
+        .skip(offset)
+        .take(shown)
+        .map(|(i, name)| {
+            let selected = i == completion.sel;
+            let marker = if selected { "▶ " } else { "  " };
+            ListItem::new(Line::from(vec![
+                Span::raw(marker),
+                Span::styled(
+                    name.clone(),
+                    if selected {
+                        theme::selected()
+                    } else {
+                        theme::normal()
+                    },
+                ),
+            ]))
+        })
+        .collect();
+    let width = completion
+        .items
+        .iter()
+        .map(|s| s.chars().count() + 6)
+        .max()
+        .unwrap_or(10)
+        .min(area.width.saturating_sub(2) as usize)
+        .max(8) as u16;
+    let height = (shown as u16 + 2).min(input_rect.y.saturating_sub(area.y));
+    if height < 3 {
+        return;
+    }
+    let rect = ratatui::layout::Rect {
+        x: input_rect.x,
+        y: input_rect.y.saturating_sub(height),
+        width: width.min(area.width),
+        height,
+    };
+    f.render_widget(ratatui::widgets::Clear, rect);
+    let block = Block::default().borders(Borders::ALL).title("补全（@）");
+    let inner = block.inner(rect);
+    f.render_widget(block, rect);
+    f.render_widget(List::new(items), inner);
 }
 
 /// 实录行投影（纯函数，可单测）：md 围栏态**从第 0 行全量推进**，仅样式化
@@ -2068,9 +2451,9 @@ fn help_lines() -> [&'static str; 8] {
     [
         "键位（v2 事件驱动）：",
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
-        "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移",
-        "  Ctrl+S 暂存 · Ctrl+O 详情 · F2 侧栏 · Alt+P 选模型 · Ctrl+Q 退出",
-        "  /help /pool /model /quit /exit /clear /btw /skills · 鼠标滚轮滚动",
+        "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移 · @名补全",
+        "  Ctrl+S 暂存 · Ctrl+O 详情 · F2/Ctrl+B 侧栏 · Alt+Z 缩放 · Alt+P 选模型",
+        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills",
         "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复",
         "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
@@ -3643,5 +4026,229 @@ mod tests {
         );
         // 越界 fail-closed：None（prompt 门处取最严 Preset::Plan）。
         assert!(NtAgentGate::new(200).profile().is_none());
+    }
+
+    // --- T9：布局与补全四件（DESIGN-NEOCODE-T9-LAYOUT-2026-10-18） ------------
+
+    fn t9_app(pool_models: Vec<String>) -> NtTuiApp {
+        let pool = Arc::new(NtFreePoolAsk::new(pool_models));
+        NtTuiApp::new("g".to_string(), pool, vec![], vec![])
+    }
+
+    #[test]
+    fn test_sidebar_geom_gates() {
+        // ★ T9 探针 P3：摘 split() 调用（硬编码回宽屏畅开）⇒ 92 列断言红。
+        let mut s = NtTuiState::new("", &[], String::new(), 1, vec![]);
+        s.show_sidebar = true;
+        assert!(sidebar_geom(&s, 92).is_none(), "92 列不分栏（split 阈值 93）");
+        let g = sidebar_geom(&s, 93).expect("93 列应分栏");
+        assert_eq!(g.chat_cols + g.panel_cols, 93);
+        assert!(g.panel_cols >= PANEL_MIN_COLS, "面板不低于最小宽");
+        // 缩放：忽略 divider，保 chat 最小宽。
+        s.sidebar_zoomed = true;
+        let g = sidebar_geom(&s, 120).expect("缩放态分栏");
+        assert_eq!(g.chat_cols, CHAT_MIN_COLS, "缩放保 chat 最小宽");
+        assert_eq!(g.panel_cols, 120 - CHAT_MIN_COLS);
+        // 关侧栏：无几何（即使超宽）。
+        s.show_sidebar = false;
+        assert!(sidebar_geom(&s, 200).is_none(), "关侧栏无几何");
+    }
+
+    #[test]
+    fn test_launchpad_param_row_values() {
+        // T9：值源全真（§T9-3 值源表）：model=pin/轮转中；mode=有效名；
+        // permission=preset.key()；effort=展示（E10 无选择位）。
+        let mut app = t9_app(vec!["m1".to_string()]);
+        let row = launchpad_param_row(&app);
+        assert_eq!(row.model, "轮转中", "未 pin ⇒ 轮转中");
+        assert_eq!(row.mode, "build", "空 active_agent ⇒ 表首 build（fail-closed）");
+        assert_eq!(row.permission, "full-access", "build preset 键");
+        assert_eq!(row.effort, "-", "无条目 ⇒ -");
+        // efforts 展示源＝pin 条目（无 pin 时仍 -，展示不假造）。
+        app.state.active_agent = "plan".to_string();
+        let row = launchpad_param_row(&app);
+        assert_eq!(row.mode, "plan");
+        assert_eq!(row.permission, "plan", "plan preset 键");
+        // 无画像名落 "?"（不猜）。
+        app.state.active_agent = "nosuch".to_string();
+        assert_eq!(launchpad_param_row(&app).permission, "?");
+    }
+
+    #[test]
+    fn test_launchpad_segments_budget() {
+        // ★ T9 探针 P4：摘 layout_row（裸拼接）⇒ 窄预算丢弃序断言红。
+        let app = t9_app(vec!["m1".to_string()]);
+        let wide = launchpad_segments(&app, 80);
+        assert!(
+            wide.iter().all(|s| matches!(s, SegOut::Kept(_))),
+            "宽预算全留"
+        );
+        let narrow = launchpad_segments(&app, 10);
+        assert!(matches!(narrow[0], SegOut::Kept(_)), "model 留最长");
+        assert!(matches!(narrow[3], SegOut::Dropped), "窄预算先丢 permission");
+    }
+
+    #[test]
+    fn test_launchpad_open_ring_walk_esc() {
+        // ★ T9 探针 P5：摘模态臂的 ring.next/prev（改不动）⇒ 环行走断言红。
+        let mut app = t9_app(vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        assert!(!app_key(
+            &mut app,
+            &rep_tx,
+            &cancel,
+            KeyCode::Char('l'),
+            KeyModifiers::ALT,
+            1_000
+        ));
+        assert!(app.launchpad.is_some(), "Alt+L 开命令板");
+        assert_eq!(app.launchpad.as_ref().map(|lp| lp.ring.focus()), Some(0));
+        // 5 槽环：↓×5 回绕回 0；↑ 回绕到 4；Tab=next 回 0。
+        for _ in 0..5 {
+            app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        }
+        assert_eq!(
+            app.launchpad.as_ref().map(|lp| lp.ring.focus()),
+            Some(0),
+            "5 槽环回绕"
+        );
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Up, KeyModifiers::empty(), 1_000);
+        assert_eq!(
+            app.launchpad.as_ref().map(|lp| lp.ring.focus()),
+            Some(4),
+            "↑ 回绕到提示槽"
+        );
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Tab, KeyModifiers::empty(), 1_000);
+        assert_eq!(
+            app.launchpad.as_ref().map(|lp| lp.ring.focus()),
+            Some(0),
+            "Tab=next 回模型槽"
+        );
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Esc, KeyModifiers::empty(), 1_000);
+        assert!(app.launchpad.is_none(), "Esc 关命令板");
+    }
+
+    #[test]
+    fn test_launchpad_mode_activation_cycles_and_syncs_gate() {
+        // T9：激活「模式」⇒ primary_next 循环＋生效门幂等同步＋留模态（活预演）。
+        let gate = Arc::new(NtAgentGate::new(1));
+        let mut app = t9_app(vec![]).with_agent_gate(gate.clone());
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Char('l'), KeyModifiers::ALT, 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert_eq!(app.state.active_agent, "build", "空 ⇒ 表首 build（与 T4 Tab 同律）");
+        assert_eq!(gate.get(), builtin_index("build").expect("build"), "门同步 build");
+        assert!(app.launchpad.is_some(), "模式激活留模态");
+        assert!(
+            app.launchpad.as_ref().and_then(|lp| lp.note.as_ref()).is_some(),
+            "note 留痕"
+        );
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert_eq!(app.state.active_agent, "plan", "再激活 ⇒ 循环到 plan");
+        assert_eq!(gate.get(), builtin_index("plan").expect("plan"), "门同步 plan");
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("主 agent → plan")),
+            "实录留痕"
+        );
+    }
+
+    #[test]
+    fn test_launchpad_model_activation_opens_picker() {
+        let mut app = t9_app(vec!["m1".to_string(), "m2".to_string()]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Char('l'), KeyModifiers::ALT, 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert!(app.launchpad.is_none(), "模型激活关模态");
+        assert!(app.state.picker.is_some(), "开选择器（复用 Alt+P 路径）");
+    }
+
+    #[test]
+    fn test_launchpad_empty_pool_note_not_silent() {
+        // 池空 ⇒ note 如实提示（不静默、不假开）。
+        let mut app = t9_app(vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Char('l'), KeyModifiers::ALT, 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert!(app.launchpad.is_some(), "池空不开选择器");
+        assert!(app.state.picker.is_none());
+        assert!(
+            app.launchpad
+                .as_ref()
+                .and_then(|lp| lp.note.as_deref())
+                .is_some_and(|n| n.contains("池为空")),
+            "池空 note"
+        );
+    }
+
+    #[test]
+    fn test_launchpad_effort_permission_notes() {
+        // effort/权限激活＝note（effort 引 E10 在册；权限派生自主 agent）。
+        let mut app = t9_app(vec![]);
+        let (rep_tx, _rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Char('l'), KeyModifiers::ALT, 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert!(
+            app.launchpad
+                .as_ref()
+                .and_then(|lp| lp.note.as_deref())
+                .is_some_and(|n| n.contains("E10")),
+            "effort note 引 E10 在册（无执行面）"
+        );
+        // 行走清 note；到权限槽激活 ⇒ 派生 note。
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        assert!(
+            app.launchpad.as_ref().and_then(|lp| lp.note.as_ref()).is_none(),
+            "环行走清 note"
+        );
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Down, KeyModifiers::empty(), 1_000);
+        app_key(&mut app, &rep_tx, &cancel, KeyCode::Enter, KeyModifiers::empty(), 1_000);
+        assert!(
+            app.launchpad
+                .as_ref()
+                .and_then(|lp| lp.note.as_deref())
+                .is_some_and(|n| n.contains("权限随主 agent") && n.contains("build")),
+            "权限 note 派生"
+        );
+    }
+
+    #[test]
+    fn test_launchpad_tips_rotation_and_repaint() {
+        // tips：~10s 自动轮转；手动转重置计时；仅下标变化才请求重绘（跳帧纪律）。
+        let mut lp = NtLaunchpad::new(0);
+        assert_eq!(lp.tip_index(0), 0);
+        assert_eq!(lp.tip_index(NtLaunchpad::TIP_ROTATE_MS - 1), 0);
+        assert_eq!(lp.tip_index(NtLaunchpad::TIP_ROTATE_MS), 1, "10s 自动加一");
+        lp.rotate_manual(5_000);
+        assert_eq!(lp.tip_index(5_000), 1, "手动转显示下一条");
+        assert_eq!(
+            lp.tip_index(5_000 + NtLaunchpad::TIP_ROTATE_MS),
+            2,
+            "手动转重置计时"
+        );
+        // 主环 tick：下标变化才请求重绘。
+        let mut app = t9_app(vec![]);
+        app.launchpad = Some(NtLaunchpad::new(0));
+        // 沉淀调度器初始两帧（`new()` 初始 outstanding=1：启动先跑两帧）。
+        app.repaint.begin_pass();
+        app.repaint.begin_pass();
+        assert!(!app.repaint_pending(), "沉淀后无待重绘");
+        app.tick_launchpad(0);
+        assert!(!app.repaint_pending(), "未到轮转点不请求重绘");
+        app.tick_launchpad(NtLaunchpad::TIP_ROTATE_MS);
+        assert!(app.repaint_pending(), "轮转点请求重绘");
+        // 关闭后 tick 零动作。
+        app.launchpad = None;
+        app.repaint.begin_pass();
+        app.repaint.begin_pass();
+        app.tick_launchpad(NtLaunchpad::TIP_ROTATE_MS * 2);
+        assert!(!app.repaint_pending(), "关模态后 tick 零动作");
     }
 }

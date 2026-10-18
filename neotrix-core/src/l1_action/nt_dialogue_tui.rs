@@ -27,7 +27,8 @@
 use crate::l1_action::nt_action_facade::{NtDemand, NtDemandKind, NtHumanChannel, NtHumanReply};
 use crate::l1_action::nt_stdin_human::NtStdinHuman;
 use crate::l1_action::nt_tui_theme as theme;
-use nt_neocode_rules::nt_neocode_agent::primary_next;
+use nt_neocode_rules::nt_neocode_agent::{invocable_profiles, primary_next};
+use nt_neocode_rules::nt_neocode_complete::{classify_query, rank as complete_rank, QueryKind};
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
@@ -114,6 +115,32 @@ pub struct NtTuiState {
     /// `#[serde(skip)]`：vim 态是会话瞬态，检查点不持久化（恢复即 INSERT 关态）。
     #[serde(skip)]
     pub vim: Option<VimBuffer>,
+    /// T9：侧栏缩放态（Alt+Z；几何模型＝`nt_neocode_sidepanel::split`）。
+    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    #[serde(default)]
+    pub sidebar_zoomed: bool,
+    /// T9：`@` 补全菜单（重算/接受/关闭由 `apply_key` 收口，DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-4）。
+    /// `#[serde(skip)]`：菜单是会话瞬态，检查点不持久化（恢复即关）。
+    #[serde(skip)]
+    pub completion: Option<NtCompletion>,
+    /// T9：Esc 关过的 token 起点（字符下标；「Esc 只关当前 token」的静默令牌：
+    /// 同 token 续打不重开，换 token/无 token 即清）。
+    /// `#[serde(skip)]`：瞬态同 `completion`。
+    #[serde(skip)]
+    pub completion_muted: Option<usize>,
+}
+
+/// T9：`@` 补全菜单状态（纯数据；`refresh_completion` 单点维护）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NtCompletion {
+    /// token 起点（字符下标；含 `@`）。
+    pub start: usize,
+    /// token 终点（字符下标；不含；到下一个空白或行尾）。
+    pub end: usize,
+    /// 候选（`rank` 排序后）。
+    pub items: Vec<String>,
+    /// 选中下标（clamp 语义，对齐 picker）。
+    pub sel: usize,
 }
 
 impl NtTuiState {
@@ -273,6 +300,9 @@ impl NtTuiState {
             active_agent: String::new(),
             keymap_line: String::new(),
             vim: None,
+            sidebar_zoomed: false,
+            completion: None,
+            completion_muted: None,
         }
     }
 
@@ -344,7 +374,7 @@ impl NtTuiState {
     /// L9：vim 开时尾缀模式徽（INSERT/NORMAL）。
     pub fn status_line(&self) -> String {
         let mut s = format!(
-            "第{}轮 · 内需{} · 已收集{} · {} · {} · Enter提交 空回结束 Esc结束 Ctrl+O详情 F2侧栏 ?帮助",
+            "第{}轮 · 内需{} · 已收集{} · {} · {} · Enter提交 空回结束 Esc结束 Ctrl+O详情 F2/Ctrl+B侧栏 Alt+L命令板 ?帮助",
             self.round_no,
             self.demands.len(),
             self.collected.len(),
@@ -468,8 +498,17 @@ pub fn esc_context_for(state: &NtTuiState) -> EscContext {
 
 /// 纯状态机：按键 → 变异 state，返回是否结束本轮。
 /// 键位（Claude/opencode 对齐）：Enter 提交行；空回结束；Esc 清空→再按结束；
-/// Up/Down 历史；Ctrl+S 暂存；Ctrl+O 详情；F2 侧栏；`?` 空输入帮助。
+/// Up/Down 历史；Ctrl+S 暂存；Ctrl+O 详情；F2/Ctrl+B 侧栏；`?` 空输入帮助。
+///
+/// T9 收口：落状态机后单点重算 `@` 补全菜单（所有编辑/移动路径零散落；
+/// DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-4）。
 pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> TuiKeyOutcome {
+    let out = apply_key_inner(state, code, mods);
+    refresh_completion(state);
+    out
+}
+
+fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> TuiKeyOutcome {
     let ctrl = mods.contains(KeyModifiers::CONTROL);
     let alt = mods.contains(KeyModifiers::ALT);
 
@@ -484,6 +523,20 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
     // 选择器开时：按键只喂选择器，不漏进输入框
     if state.picker.is_some() {
         return apply_key_picker(state, code, ctrl);
+    }
+
+    // T9：补全菜单开时 scope 键（↑/↓/Tab/Enter/Esc——其余穿透继续打字；
+    // 对齐 picker「开时全权」先例。DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-4）。
+    if state.completion.is_some() {
+        match code {
+            KeyCode::Up | KeyCode::Down | KeyCode::Tab | KeyCode::Esc => {
+                return apply_key_completion(state, code);
+            }
+            KeyCode::Enter if !ctrl && !alt => {
+                return apply_key_completion(state, code);
+            }
+            _ => {}
+        }
     }
 
     // L9 vim 门：开时可翻译键走 vim 机；修饰组合键回落正常臂
@@ -559,6 +612,16 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
         }
         (KeyCode::F(2), _, _) => {
             state.show_sidebar = !state.show_sidebar;
+            TuiKeyOutcome::Continue
+        }
+        (KeyCode::Char('b'), true, _) => {
+            // T9：Ctrl+B 侧栏开关（dsh 同名键别名；F2 保留——DESIGN §T9-2）。
+            state.show_sidebar = !state.show_sidebar;
+            TuiKeyOutcome::Continue
+        }
+        (KeyCode::Char('z'), _, true) => {
+            // T9：Alt+Z 侧栏缩放（几何＝nt_neocode_sidepanel::split，§T9-2）。
+            state.sidebar_zoomed = !state.sidebar_zoomed;
             TuiKeyOutcome::Continue
         }
         (KeyCode::Up, _, _) => {
@@ -697,6 +760,148 @@ pub fn apply_key(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) -> T
         }
         _ => TuiKeyOutcome::Continue,
     }
+}
+
+/// T9：补全菜单 scope 键（菜单开时；DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-4）。
+///
+/// - ↑/↓ 移选（clamp，与 picker 同律）；Tab/Enter 接受（**保留 `@`**）；
+/// - Esc 只关菜单（不落 Esc 阶梯——吸收律「Esc 只关当前 token」）。
+///
+/// 探针靶：摘接受臂的 `@` 保留（改纯插入）⇒ `test_completion_accept_keeps_at` 红；
+/// 摘 Esc 分支 ⇒ `test_completion_esc_closes_only` 红。
+fn apply_key_completion(state: &mut NtTuiState, code: KeyCode) -> TuiKeyOutcome {
+    let Some((start, end, sel, len)) = state
+        .completion
+        .as_ref()
+        .map(|c| (c.start, c.end, c.sel, c.items.len()))
+    else {
+        return TuiKeyOutcome::Continue;
+    };
+    match code {
+        KeyCode::Up => {
+            if let Some(c) = state.completion.as_mut() {
+                c.sel = sel.saturating_sub(1);
+            }
+        }
+        KeyCode::Down => {
+            if let Some(c) = state.completion.as_mut() {
+                c.sel = (sel + 1).min(len.saturating_sub(1));
+            }
+        }
+        KeyCode::Tab | KeyCode::Enter => {
+            // 接受律：保留 `@`，替换 [start+1, end) 为选中名（不吞 `@`＝
+            // T4 行首唤起语义不破；替换整个 token 而非仅光标前段）。
+            let name = state
+                .completion
+                .as_ref()
+                .and_then(|c| c.items.get(sel))
+                .cloned();
+            if let Some(name) = name {
+                let mut chars: Vec<char> = state.input.chars().collect();
+                let end = end.min(chars.len());
+                let start = start.min(end);
+                if start < chars.len() && start + 1 <= end {
+                    let name_len = name.chars().count();
+                    let _removed: Vec<char> =
+                        chars.splice(start + 1..end, name.chars()).collect();
+                    state.input = chars.into_iter().collect();
+                    state.cursor = start + 1 + name_len;
+                    state.hist_idx = None;
+                }
+            }
+            state.completion = None;
+        }
+        KeyCode::Esc => {
+            // 「Esc 只关当前 token」：记静默令牌起点（同 token 续打不重开）。
+            if let Some(c) = state.completion.as_ref() {
+                state.completion_muted = Some(c.start);
+            }
+            state.completion = None;
+        }
+        _ => {}
+    }
+    TuiKeyOutcome::Continue
+}
+
+/// T9：重算 `@` 补全菜单（DESIGN §T9-4）。
+///
+/// 扫描光标前最近 `@` token（词首 ∧ 非 `@@` 转义）；`classify_query` 判路径形
+/// ⇒ 不弹（文件源 defer——§T9-7）；候选＝`invocable_profiles()` 名（`@` 真
+/// 消费面同源）＋`rank` 排序；空结果即关。「保选中」＝同 token 起点保留 sel。
+///
+/// 探针靶：摘 PathScoped 门 ⇒ `test_completion_path_scoped_no_menu` 红。
+fn refresh_completion(state: &mut NtTuiState) {
+    // 选择器/vim 开时补全一律关（防叠加模态）。
+    if state.picker.is_some() || state.vim.is_some() {
+        state.completion = None;
+        state.completion_muted = None;
+        return;
+    }
+    let chars: Vec<char> = state.input.chars().collect();
+    let cur = state.cursor.min(chars.len());
+    // 光标前最近 `@`（词首 ∧ 非 `@@` 转义）。
+    let mut start = None;
+    let mut i = cur;
+    while i > 0 {
+        let c = chars[i - 1];
+        if c.is_whitespace() {
+            break;
+        }
+        if c == '@' {
+            let boundary = i == 1 || chars[i - 2].is_whitespace();
+            let escaped = chars.get(i) == Some(&'@');
+            if boundary && !escaped {
+                start = Some(i - 1);
+            }
+            break; // 只取最近一个 `@`
+        }
+        i -= 1;
+    }
+    let Some(start) = start else {
+        state.completion = None;
+        state.completion_muted = None;
+        return;
+    };
+    // 「Esc 只关当前 token」：同 token 续打不重开；换 token 即清静默。
+    if state.completion_muted == Some(start) {
+        state.completion = None;
+        return;
+    }
+    state.completion_muted = None;
+    // token 终点：到下一个空白（或行尾）。
+    let mut end = start + 1;
+    while end < chars.len() && !chars[end].is_whitespace() {
+        end += 1;
+    }
+    let frag_end = cur.min(end);
+    let fragment: String = chars[start + 1..frag_end].iter().collect();
+    if classify_query(&fragment) == QueryKind::PathScoped {
+        state.completion = None;
+        return;
+    }
+    let profiles = invocable_profiles();
+    let names: Vec<&str> = profiles.iter().map(|p| p.name).collect();
+    let ranked = complete_rank(&names, &fragment);
+    // 完整名恰配 ⇒ 不再弹（接受后/手打完整名：无更多可滤；Enter 直落提交/唤起
+    // ——防「接受后菜单重开 ⇒ Enter 永远被接受臂吃掉」死锁）。
+    if ranked.is_empty() || ranked[0].eq_ignore_ascii_case(&fragment) {
+        state.completion = None;
+        return;
+    }
+    // 「保选中」：同 token 起点保留 sel（钳制）。
+    let keep = state
+        .completion
+        .as_ref()
+        .filter(|c| c.start == start)
+        .map(|c| c.sel)
+        .unwrap_or(0);
+    let sel = keep.min(ranked.len() - 1);
+    state.completion = Some(NtCompletion {
+        start,
+        end,
+        items: ranked.into_iter().map(str::to_string).collect(),
+        sel,
+    });
 }
 
 /// B-4：从按键构造规范化 combo 串（如 `ctrl+y`、`alt+y`、`y`、`enter`）。
@@ -2972,5 +3177,148 @@ mod tests {
         s.keymap_line = "nope-action=ctrl+y".to_string();
         apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
         assert!(s.input.is_empty(), "未知动作应不插入任何字符");
+    }
+
+    // --- T9：侧栏快捷键与 `@` 补全（DESIGN-NEOCODE-T9-LAYOUT-2026-10-18） ------
+
+    fn type_chars(s: &mut NtTuiState, text: &str) {
+        for c in text.chars() {
+            apply_key(s, KeyCode::Char(c), KeyModifiers::NONE);
+        }
+    }
+
+    #[test]
+    fn test_ctrl_b_toggles_sidebar() {
+        // T9：Ctrl+B 侧栏开关（dsh 同名键；F2 保留为别名）。
+        let mut s = state();
+        let before = s.show_sidebar;
+        apply_key(&mut s, KeyCode::Char('b'), KeyModifiers::CONTROL);
+        assert_ne!(s.show_sidebar, before, "Ctrl+B 切侧栏");
+        apply_key(&mut s, KeyCode::Char('b'), KeyModifiers::CONTROL);
+        assert_eq!(s.show_sidebar, before, "再按回原态");
+        // F2 别名仍在（零回归）。
+        apply_key(&mut s, KeyCode::F(2), KeyModifiers::NONE);
+        assert_ne!(s.show_sidebar, before, "F2 仍切侧栏");
+    }
+
+    #[test]
+    fn test_alt_z_toggles_zoom() {
+        // T9：Alt+Z 侧栏缩放开关（几何消费在 App 层 sidebar_geom）。
+        let mut s = state();
+        assert!(!s.sidebar_zoomed);
+        apply_key(&mut s, KeyCode::Char('z'), KeyModifiers::ALT);
+        assert!(s.sidebar_zoomed, "Alt+Z 开缩放");
+        apply_key(&mut s, KeyCode::Char('z'), KeyModifiers::ALT);
+        assert!(!s.sidebar_zoomed, "再按回原态");
+    }
+
+    #[test]
+    fn test_completion_opens_on_at_and_ranks() {
+        // T9：`@` 词首触发；候选＝invocable profiles，rank 排序（前缀命中在前）。
+        // ★ T9 探针 P1（反向变异：`==` 改 `!=`）⇒ 本测试红（证明分类门被消费）。
+        let mut s = state();
+        type_chars(&mut s, "@exp");
+        let comp = s.completion.as_ref().expect("补全菜单应开");
+        assert_eq!(s.input, "@exp");
+        assert_eq!(comp.start, 0);
+        assert_eq!(comp.end, 4);
+        assert_eq!(comp.items.first().map(String::as_str), Some("explore"));
+    }
+
+    #[test]
+    fn test_completion_accept_keeps_at() {
+        // ★ T9 探针 P2：摘接受臂的 `@` 保留（改纯插入）⇒ 本测试红。
+        // 接受律：替换 [start+1, end) 为选中名，`@` 保留（T4 行首唤起语义不破）。
+        let mut s = state();
+        type_chars(&mut s, "@expl");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(s.input, "@explore", "接受后保留 `@`");
+        assert_eq!(s.cursor, 8, "光标在插入名后");
+        assert!(s.completion.is_none(), "接受后菜单关（恰配不再弹）");
+        assert!(s.collected.is_empty(), "菜单开时 Enter 不提交");
+        // 恰配抑制：光标停在完整名上不再弹（防 Enter 陷阱）。
+        apply_key(&mut s, KeyCode::Left, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Right, KeyModifiers::NONE);
+        assert!(s.completion.is_none(), "完整名恰配不重开");
+    }
+
+    #[test]
+    fn test_completion_esc_closes_only() {
+        // T9：Esc 只关当前 token（不落 Esc 阶梯——草稿不吞）；同 token 续打不重开。
+        // ★ T9 探针 P6：摘 `completion_muted` 检查（Esc 后任由重算）⇒ 本测试红。
+        let mut s = state();
+        type_chars(&mut s, "@gen");
+        assert!(s.completion.is_some(), "先开");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        assert!(s.completion.is_none(), "Esc 关菜单");
+        assert_eq!(s.input, "@gen", "草稿不被吞");
+        type_chars(&mut s, "e");
+        assert!(s.completion.is_none(), "同 token 续打不重开（静默令牌）");
+        // 换 token（提交后重打）⇒ 静默清除，菜单可再开。
+        let (code, mods) = key(KeyCode::Enter);
+        apply_key(&mut s, code, mods);
+        assert_eq!(s.collected, vec!["@gene".to_string()], "菜单关时 Enter 直落提交");
+        type_chars(&mut s, "@ex");
+        assert!(s.completion.is_some(), "新 token 重开（静默令牌已清）");
+    }
+
+    #[test]
+    fn test_completion_path_scoped_no_menu() {
+        // T9 行为锁：路径形不弹（文件源 defer——§T9-7）。
+        // ⚠️ 诚实注记：当前候选集（agent 名）不含 `/`，路径形 fragment 的
+        // rank 必然为空 ⇒ 本测试与「无门」在当前候选集下**观察等价**；门对
+        // 文件源未来候选生效。证明「分类门被消费」的探针＝P1 反向变异
+        // （`==` 改 `!=`）配 `test_completion_opens_on_at_and_ranks`。
+        let mut s = state();
+        type_chars(&mut s, "@src/");
+        assert!(s.completion.is_none(), "路径形不弹（文件源 defer）");
+        let mut s2 = state();
+        type_chars(&mut s2, "@./");
+        assert!(s2.completion.is_none(), "`.` 前缀同样抑制");
+    }
+
+    #[test]
+    fn test_completion_escape_at_no_menu() {
+        // `@@` 转义（词首双 @）不弹菜单。
+        let mut s = state();
+        type_chars(&mut s, "@@");
+        assert!(s.completion.is_none(), "`@@` 不弹");
+    }
+
+    #[test]
+    fn test_completion_down_clamps_tab_accepts() {
+        // T9：↓ 移选 clamp（picker 同律）；Tab 接受选中项。
+        // rank 序：explore（前缀 −10）居首，general 次（无前缀加成）⇒ clamp 落 general。
+        let mut s = state();
+        type_chars(&mut s, "@e");
+        let n = s.completion.as_ref().map(|c| c.items.len()).unwrap_or(0);
+        assert!(n >= 2, "至少 explore/general 两候选");
+        assert_eq!(
+            s.completion.as_ref().and_then(|c| c.items.first()).map(String::as_str),
+            Some("explore"),
+            "前缀命中居首（rank 加权）"
+        );
+        for _ in 0..(n + 3) {
+            apply_key(&mut s, KeyCode::Down, KeyModifiers::NONE);
+        }
+        assert_eq!(
+            s.completion.as_ref().map(|c| c.sel),
+            Some(n - 1),
+            "clamp 于末位"
+        );
+        apply_key(&mut s, KeyCode::Tab, KeyModifiers::NONE);
+        assert_eq!(s.input, "@general", "末位 general 后 Tab 接受");
+        assert!(s.completion.is_none());
+    }
+
+    #[test]
+    fn test_completion_picker_gate_closes() {
+        // 选择器开时补全一律关（防叠加模态）；关闭后同 token 不自动重开。
+        let mut s = state();
+        type_chars(&mut s, "@ge");
+        assert!(s.completion.is_some());
+        s.picker = Some(NtPicker::new());
+        apply_key(&mut s, KeyCode::Char('n'), KeyModifiers::NONE);
+        assert!(s.completion.is_none(), "picker 开时补全关");
     }
 }
