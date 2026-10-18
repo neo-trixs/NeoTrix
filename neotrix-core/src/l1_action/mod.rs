@@ -33,6 +33,7 @@ pub mod nt_crystal_verifier; // 代码校验执行面 → 晶体 NtCodeVerify（
 pub mod nt_free_pool; // 池免费模型智能调用 → 晶体 NtLlmAsk（轮转+故障转移+冷却）
 pub mod nt_stdin_human; // 终端里的人 → 晶体 NtHumanChannel（窗口回话）
 pub mod nt_dialogue_tui; // 对话终端 TUI 形态 → 晶体 NtHumanChannel（借鉴 Claude/opencode）
+pub mod nt_term_query; // 启动期终端能力查询（B11 首发送点：mio 就绪门控读窗 + 剩余字节解码）
 pub mod nt_tui_app; // v2 事件驱动会话应用（工作线程 + 实时渲染 + Esc 取消）
 pub mod nt_tui_theme; // TUI 配色集中点（v1+v2 共用；走 nt_action_facade 以免新增层违规）
 pub mod nt_openui; // OpenUI 生成式 UI 渲染（open-intelligent-ui 熔炼）

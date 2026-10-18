@@ -489,6 +489,8 @@ pub enum NtSlash {
     Resume,
     /// T5 技能清单：`/skills` 列出可注入技能（`user_invocable` 面）。
     Skills,
+    /// I4 图片预览：`/img <png 路径>` 开模态预览卡（Kitty 发射／文本回退）。
+    Img,
     Unknown,
 }
 
@@ -499,7 +501,7 @@ pub enum NtSlash {
 /// 逐项锁定（漏一即红）；help 文案同步见 `test_help_covers_all_slash_variants`。
 pub const SLASH_COMMANDS: &[&str] = &[
     "/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "/checkpoint", "/resume",
-    "/skills",
+    "/skills", "/img",
 ];
 
 /// 纯函数：`/` 行分发（未知命令回 Unknown，App 层提示）。
@@ -518,6 +520,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/checkpoint" => NtSlash::Checkpoint,
         "/resume" => NtSlash::Resume,
         "/skills" => NtSlash::Skills,
+        "/img" => NtSlash::Img,
         _ => NtSlash::Unknown,
     }
 }
@@ -774,6 +777,73 @@ pub struct NtAgentDone {
 /// 步数上限/事件口；测试可注入假件）。
 pub type NtAgentSpawner = Box<dyn Fn(&AgentProfile, &str) -> NtAgentTask>;
 
+/// I4 预览缩放档（循环：Fit→100→200→400→800→Fit）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NtPreviewZoom {
+    /// 等比收进卡内（不上采样——小图保持原生大小）。
+    Fit,
+    /// 原生 cell 数的百分比。
+    Pct(u16),
+}
+
+impl NtPreviewZoom {
+    fn next(self) -> Self {
+        match self {
+            Self::Fit => Self::Pct(100),
+            Self::Pct(100) => Self::Pct(200),
+            Self::Pct(200) => Self::Pct(400),
+            Self::Pct(400) => Self::Pct(800),
+            _ => Self::Fit,
+        }
+    }
+
+    fn prev(self) -> Self {
+        match self {
+            Self::Fit => Self::Pct(800),
+            Self::Pct(800) => Self::Pct(400),
+            Self::Pct(400) => Self::Pct(200),
+            Self::Pct(200) => Self::Pct(100),
+            _ => Self::Fit,
+        }
+    }
+
+    fn pct(self) -> Option<u16> {
+        match self {
+            Self::Fit => None,
+            Self::Pct(p) => Some(p),
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Fit => "Fit",
+            Self::Pct(100) => "100%",
+            Self::Pct(200) => "200%",
+            Self::Pct(400) => "400%",
+            Self::Pct(800) => "800%",
+            Self::Pct(_) => "?%",
+        }
+    }
+}
+
+/// I4 预览卡状态（单图 v1；图源解码后在手——重发射要重编码）。
+struct NtImagePreview {
+    /// 源路径原文（底部行显示）。
+    path: String,
+    /// 文件名（标题显示）。
+    name: String,
+    /// PNG 源字节。
+    png: Vec<u8>,
+    /// 图像像素尺寸（IHDR）。
+    dims: (u32, u32),
+    /// 缩放档。
+    zoom: NtPreviewZoom,
+    /// kitty 图像 id（打开时取自 `preview_seq`，唯一防串图）。
+    id: u32,
+    /// 上次发射的 (x, y, c, r)——emit-once 键，变更（缩放/几何/移位）才重发。
+    emit_key: Option<(u16, u16, u16, u16)>,
+}
+
 pub struct NtTuiApp {
     state: NtTuiState,
     pool: Arc<NtFreePoolAsk>,
@@ -799,10 +869,10 @@ pub struct NtTuiApp {
     undo: UndoStack<Vec<String>>,
     /// 双击 Esc 时钟（monotonic ms；None＝从未按过）。
     last_esc_ms: Option<u64>,
-    // shortcut: 证据门输入重组器字段曾构造未喂（死字段）⇒ 2026-10-17 删除。
-    // 回访点：B11 DESIGN §B1 触发器（首个 TUI 内查询发送点：Kitty query／键盘
-    // 协议 query）出现时，按 `nt_neocode_input::InputReassembler` 重新建缝
-    // （arm/note_query/clear_query/feed 契约见 DESIGN-NEOCODE-B11-INPUT-2026-10-16.md）。
+    // 2026-10-18 回访完成（B11 DESIGN §B1 触发器命中：首个 TUI 内查询发送点已建）：
+    // 证据门重组器按契约为**查询窗局部实例**（`nt_term_query::probe_term_caps`），
+    // 结论落 `term_caps`/`cell_px`（arm/note_query/clear_query/feed 契约见
+    // DESIGN-NEOCODE-B11-INPUT-2026-10-16.md）；窗后 tty 读权交还 crossterm。
     quit: bool,
     repaint: NtRepaintScheduler,
     /// T4：生效主 agent 门（None＝未接线；Tab 后由 `app_key` 幂等同步。
@@ -814,6 +884,18 @@ pub struct NtTuiApp {
     agent_tasks: Vec<NtAgentTask>,
     /// T9：命令板模态（`Alt+L` 开；瞬态不进档——DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3）。
     launchpad: Option<NtLaunchpad>,
+    /// B11 回访已兑现（2026-10-18）：缝建于 `l1_action::nt_term_query`（启动期
+    /// 查询发送点＋mio 就绪门控读窗）；证据门契约见
+    /// DESIGN-NEOCODE-B11-INPUT-2026-10-16.md §B1。此处只存结论（能力证据）。
+    term_caps: nt_neocode_rules::nt_neocode_img_probe::TermCaps,
+    /// 单 cell 物理像素（查询窗取到才 `Some`；发射缩放用，缺省 8×16 保守）。
+    cell_px: Option<(u32, u32)>,
+    /// I4 预览卡（模态；瞬态不进档）。
+    preview: Option<NtImagePreview>,
+    /// 关闭后待删的 kitty 图像 id（绘制后由发射器清理——删在画后防先删后画闪）。
+    preview_delete: Option<u32>,
+    /// kitty 图像 id 计数器（打开一次一取；单调唯一防串图）。
+    preview_seq: u32,
 }
 
 /// T9：命令板（launchpad）模态状态（瞬态；DESIGN §T9-3）。
@@ -911,6 +993,11 @@ impl NtTuiApp {
             agent_spawner: None,
             agent_tasks: Vec::new(),
             launchpad: None,
+            term_caps: nt_neocode_rules::nt_neocode_img_probe::TermCaps::fallback(),
+            cell_px: None,
+            preview: None,
+            preview_delete: None,
+            preview_seq: 0,
         }
     }
 
@@ -1296,6 +1383,10 @@ pub fn run_tui_session(
     };
     let _guard = TuiTerminalGuard::new();
 
+    // B11：首个 TUI 内查询发送点（发查询 ⇒ 开证据门 ⇒ 收证据 ⇒ 剩余字节
+    // 交付；窗后 tty 读权交还 crossterm——纪律见 nt_term_query 模块头）。
+    wire_startup_term_query(&mut app, &rep_tx, &cancel);
+
     // 工作线程：drive 全程（含 prompt 阻塞等 UI 回复）。
     let worker_ev = ev_tx.clone();
     let worker_cancel = cancel.clone();
@@ -1421,6 +1512,32 @@ fn app_key(
     if code == KeyCode::Char('q') && mods.contains(KeyModifiers::CONTROL) {
         app.quit = true;
         return true;
+    }
+    // I4 预览卡（模态，最上层接管）：Esc/Ctrl+C/Enter 关；+/- 缩放；其余键吞
+    // （不透传——预览开着时的键入不进提示行，防误触）。本臂在命令板之前
+    // （单模态律：预览开着时命令板不可达）。探针靶：缩放的 next/prev 换向
+    // ⇒ test_preview_zoom_cycles 红。
+    if app.preview.is_some() {
+        match (code, mods) {
+            (KeyCode::Esc, _) | (KeyCode::Enter, _) => close_image_preview(app),
+            (KeyCode::Char('c'), m) if m.contains(KeyModifiers::CONTROL) => {
+                close_image_preview(app);
+            }
+            (KeyCode::Char('+') | KeyCode::Char('='), _) => {
+                if let Some(p) = app.preview.as_mut() {
+                    p.zoom = p.zoom.next();
+                }
+            }
+            (KeyCode::Char('-'), _) => {
+                if let Some(p) = app.preview.as_mut() {
+                    p.zoom = p.zoom.prev();
+                }
+            }
+            _ => {}
+        }
+        app.repaint
+            .request_repaint(NtRepaintCause::with_reason("preview-key"));
+        return false;
     }
     // T9：命令板模态（Alt+L）——开时全权接管键（对齐选择器先例）；Esc 关
     // （不喂双击回退钟——本臂在钟之前；DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3）。
@@ -1794,6 +1911,15 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             }
             false
         }
+        NtSlash::Img => {
+            let path = line
+                .strip_prefix("/img")
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_string();
+            open_image_preview(app, &path);
+            false
+        }
         NtSlash::Unknown => {
             app.state
                 .transcript
@@ -1895,7 +2021,297 @@ fn app_slash_skill(app: &mut NtTuiApp, rep_tx: &mpsc::Sender<Vec<NtHumanReply>>)
     true
 }
 
-fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &NtTuiApp) {
+// ============================================================================
+// I4 预览卡（B11 接线的首个消费点：查询结论 ⇒ 后端选择 ⇒ 发射/回退）
+// ============================================================================
+
+/// 启动期终端能力接线（B11 DESIGN §B1）：env 直断不足者进查询窗；结论落
+/// `app.term_caps`/`app.cell_px`；窗内剩余字节按「只延迟不丢弃」解码交付
+/// （`now_ms = 0`——防误触双击回退钟，对齐主环起点）。
+fn wire_startup_term_query(
+    app: &mut NtTuiApp,
+    rep_tx: &mpsc::Sender<Vec<NtHumanReply>>,
+    cancel: &Arc<AtomicBool>,
+) {
+    use std::io::IsTerminal as _;
+
+    use nt_neocode_rules::nt_neocode_img_probe::{caps_from_env, EnvEvidence};
+    let term = std::env::var("TERM").unwrap_or_default();
+    let tmux = std::env::var("TMUX").is_ok_and(|v| !v.is_empty());
+    let (mut caps, needs_query) = caps_from_env(&EnvEvidence {
+        term: &term,
+        tmux,
+    });
+    if needs_query && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        let probe = crate::l1_action::nt_term_query::probe_term_caps(
+            crate::l1_action::nt_term_query::QUERY_WINDOW_MS,
+        );
+        if let Some(out) = probe {
+            caps.kitty_ok = out.kitty_ok;
+            caps.sixel_ok = out.sixel_ok;
+            app.cell_px = out.cell_px;
+            // 只延迟不丢弃：解得出的按键按到达序交付（t≈0）；解不出的真协议
+            // 残差由解码器计数（可诊断，见 nt_term_query 单测）。
+            let (keys, _undecoded) =
+                crate::l1_action::nt_term_query::decode_leftover_keys(&out.leftovers);
+            for (code, mods) in keys {
+                let _ = app_key(app, rep_tx, cancel, code, mods, 0);
+            }
+        }
+    }
+    app.term_caps = caps;
+}
+
+/// 预览图源字节上限（I4 预算：单图 ≤64MiB——超限拒开，不把内存交给图片）。
+const PREVIEW_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 打开预览（`/img <path>`）：读→PNG 判→建卡；失败转录一行（不崩溃）。
+fn open_image_preview(app: &mut NtTuiApp, path: &str) {
+    let clean = path.trim();
+    if clean.is_empty() {
+        app.state
+            .transcript
+            .push("用法：/img <png 路径>（模态预览；Esc 关，+/- 缩放）".to_string());
+        return;
+    }
+    match read_bounded(std::path::Path::new(clean), PREVIEW_MAX_BYTES) {
+        Ok(data) => match nt_neocode_rules::nt_neocode_img_probe::png_dims(&data) {
+            Some(dims) => {
+                // 换图先记旧图清理（绘制后删——防旧图叠影；只删自己 id）。
+                if let Some(old) = app.preview.take() {
+                    app.preview_delete = Some(old.id);
+                }
+                app.preview_seq = app.preview_seq.wrapping_add(1).max(1);
+                let name = std::path::Path::new(clean)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| clean.to_string());
+                app.preview = Some(NtImagePreview {
+                    path: clean.to_string(),
+                    name,
+                    png: data,
+                    dims,
+                    zoom: NtPreviewZoom::Fit,
+                    id: app.preview_seq,
+                    emit_key: None,
+                });
+            }
+            None => app
+                .state
+                .transcript
+                .push(format!("不是 PNG（预览仅支持 PNG）：{clean}")),
+        },
+        Err(e) => app
+            .state
+            .transcript
+            .push(format!("读图失败：{clean}（{e}）")),
+    }
+}
+
+/// 有界读文件（≤`limit`；超限判错——不静默截断半张图）。
+fn read_bounded(path: &std::path::Path, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read as _;
+    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut data = Vec::new();
+    f.take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() as u64 > limit {
+        return Err(format!("超过 {}MiB 上限", limit / (1024 * 1024)));
+    }
+    Ok(data)
+}
+
+/// 关闭预览：取出卡并把 id 交给绘制后清理（Kitty 才需要真删）。
+fn close_image_preview(app: &mut NtTuiApp) {
+    if let Some(p) = app.preview.take() {
+        app.preview_delete = Some(p.id);
+    }
+}
+
+/// 卡片几何（纯函数，可单测）：四边各留 2 格（80 列 ≈ 95%）居中；带下限
+/// 防小窗塌缩，再箍回原区域防溢出。
+fn preview_card_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    let w = area.width.saturating_sub(4).max(12).min(area.width);
+    let h = area.height.saturating_sub(4).max(6).min(area.height);
+    ratatui::layout::Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height - h) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+/// 图像区（卡内：减边框 1 圈、减底部 1 行源路径）。
+fn preview_image_area(card: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    let inner = ratatui::layout::Rect {
+        x: card.x + 1,
+        y: card.y + 1,
+        width: card.width.saturating_sub(2),
+        height: card.height.saturating_sub(2),
+    };
+    ratatui::layout::Rect {
+        x: inner.x,
+        y: inner.y,
+        width: inner.width,
+        height: inner.height.saturating_sub(1),
+    }
+}
+
+/// 中省截断（路径友好）：超宽 ⇒ `头…尾`。按字符数近似（CJK 按宽度 2 会
+/// 略窄——Paragraph 自身裁尾，越界不崩；不为此引宽度表）。
+fn fit_middle(s: &str, max: usize) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    if chars.len() <= max || max < 5 {
+        return s.to_string();
+    }
+    let tail = max / 3;
+    let head = max - tail - 1;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('…');
+    out.extend(&chars[chars.len() - tail..]);
+    out
+}
+
+/// 预览卡渲染（模态，最上层）：Clear＋边框＋标题（名·尺寸·缩放档·键位）；
+/// Kitty 路图像区留空（像素由绘制后 [`emit_preview_overlay`] 填充），其余
+/// 后端在图像区渲文本回退卡；底部一行源路径（中省）。
+fn render_preview_card(
+    f: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    app: &NtTuiApp,
+    p: &NtImagePreview,
+) {
+    let card = preview_card_rect(area);
+    f.render_widget(ratatui::widgets::Clear, card);
+    let title = format!(
+        " 预览 · {} · {}×{} · {} ── Esc 关 · +/- 缩放 ",
+        p.name,
+        p.dims.0,
+        p.dims.1,
+        p.zoom.label()
+    );
+    let block = Block::default().borders(Borders::ALL).title(title);
+    f.render_widget(block, card);
+
+    let img = preview_image_area(card);
+    if img.width == 0 || img.height == 0 {
+        return;
+    }
+    use nt_neocode_rules::nt_neocode_img_probe::{
+        img_preview_sized, select_backend, GraphicsBackend, ImgPreview,
+    };
+    let backend = select_backend(&app.term_caps);
+    if backend != GraphicsBackend::Kitty {
+        if let ImgPreview::TextCard(text) = img_preview_sized(backend, &p.name, &p.png, p.id, None)
+        {
+            f.render_widget(Paragraph::new(text), img);
+        }
+    }
+
+    // 底部源路径（中省；窄卡不渲染——防盖边框）。
+    let inner = ratatui::layout::Rect {
+        x: card.x + 1,
+        y: card.y + 1,
+        width: card.width.saturating_sub(2),
+        height: card.height.saturating_sub(2),
+    };
+    if inner.height >= 1 && inner.width > 0 {
+        let foot = ratatui::layout::Rect {
+            x: inner.x,
+            y: inner.y + inner.height - 1,
+            width: inner.width,
+            height: 1,
+        };
+        let line = fit_middle(&p.path, foot.width as usize);
+        f.render_widget(Paragraph::new(line).style(theme::dim()), foot);
+    }
+}
+
+/// 绘制后发射（Kitty 路）：关闭清理（只删自己 id）＋打开/变更发射
+/// （emit-once 键 = 锚点＋尺寸；没变不重发——防每帧重传大图）。
+/// ⛔ 必须在 `terminal.draw` 之后——先画文本层再叠像素。
+fn emit_preview_overlay(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    app: &mut NtTuiApp,
+) {
+    use std::io::Write as _;
+
+    let kitty = nt_neocode_rules::nt_neocode_img_probe::select_backend(&app.term_caps)
+        == nt_neocode_rules::nt_neocode_img_probe::GraphicsBackend::Kitty;
+
+    // 关闭清理（非 Kitty 路什么都没发过）。
+    if let Some(id) = app.preview_delete.take() {
+        if kitty {
+            let seq = format!("\x1b_Ga=d,d=i,i={id}\x1b\\");
+            let out = terminal.backend_mut();
+            let _ = out.write_all(seq.as_bytes());
+            let _ = out.flush();
+        }
+    }
+
+    let Some(p) = app.preview.as_mut() else {
+        return;
+    };
+    if !kitty {
+        return;
+    }
+    let Ok(size) = terminal.size() else {
+        return;
+    };
+    let area = ratatui::layout::Rect {
+        x: 0,
+        y: 0,
+        width: size.width,
+        height: size.height,
+    };
+    let img = preview_image_area(preview_card_rect(area));
+    if img.width == 0 || img.height == 0 {
+        return;
+    }
+    let cell = app.cell_px.unwrap_or((8, 16));
+    let cells = nt_neocode_rules::nt_neocode_img_probe::preview_cells(
+        p.dims,
+        cell,
+        (img.width, img.height),
+        p.zoom.pct(),
+    );
+    let key = (img.x, img.y, cells.0, cells.1);
+    if p.emit_key == Some(key) {
+        return;
+    }
+    let frames = nt_neocode_rules::nt_neocode_kitty::nt_kitty_transmit_png_sized(
+        &p.png,
+        p.id,
+        Some(cells),
+    );
+    let mut buf: Vec<u8> = Vec::new();
+    if p.emit_key.is_some() {
+        // 几何/缩放变了：先删同 id 旧图，防叠影。
+        buf.extend_from_slice(format!("\x1b_Ga=d,d=i,i={}\x1b\\", p.id).as_bytes());
+    }
+    let _ = crossterm::queue!(
+        buf,
+        crossterm::cursor::SavePosition,
+        crossterm::cursor::MoveTo(img.x, img.y)
+    );
+    for fr in &frames {
+        buf.extend_from_slice(fr.as_bytes());
+    }
+    let _ = crossterm::queue!(buf, crossterm::cursor::RestorePosition);
+    let out = terminal.backend_mut();
+    if out.write_all(&buf).is_ok() {
+        let _ = out.flush();
+        p.emit_key = Some(key);
+    }
+}
+
+fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &mut NtTuiApp) {
+    draw_app_core(terminal, app);
+    emit_preview_overlay(terminal, app);
+}
+
+fn draw_app_core(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &NtTuiApp) {
     let _ = terminal.draw(|f| {
         let area = f.area();
         let active_count = app.active_tasks.len();
@@ -1952,6 +2368,10 @@ fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &Nt
         }
         if app.launchpad.is_some() {
             render_launchpad_app(f, area, app);
+        }
+        // I4：预览卡在最上层（后画即上层；Kitty 像素由绘制后发射器叠加）。
+        if let Some(p) = app.preview.as_ref() {
+            render_preview_card(f, area, app, p);
         }
     });
 }
@@ -2453,8 +2873,8 @@ fn help_lines() -> [&'static str; 8] {
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
         "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移 · @名补全",
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2/Ctrl+B 侧栏 · Alt+Z 缩放 · Alt+P 选模型",
-        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills",
-        "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复",
+        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img",
+        "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复 · /img <png> 预览卡",
         "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
@@ -2581,6 +3001,8 @@ mod tests {
         assert_eq!(dispatch_slash("/btw"), NtSlash::Btw);
         assert_eq!(dispatch_slash("/checkpoint"), NtSlash::Checkpoint);
         assert_eq!(dispatch_slash("/resume"), NtSlash::Resume);
+        assert_eq!(dispatch_slash("/img a.png"), NtSlash::Img, "I4 预览命令");
+        assert_eq!(dispatch_slash("/img"), NtSlash::Img);
         assert_eq!(dispatch_slash("/btwfoo"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("/nope"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("plain"), NtSlash::Unknown);
@@ -2593,7 +3015,7 @@ mod tests {
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
         assert_eq!(help_lines().len(), 8);
@@ -4250,5 +4672,199 @@ mod tests {
         app.repaint.begin_pass();
         app.tick_launchpad(NtLaunchpad::TIP_ROTATE_MS * 2);
         assert!(!app.repaint_pending(), "关模态后 tick 零动作");
+    }
+
+    // ── I4 预览卡（B11 接线消费点）────────────────────────────────────
+
+    /// 测试夹具：极简合法 PNG（IHDR 足够 `png_dims` 判；不解码像素）。
+    fn tiny_png(w: u32, h: u32) -> Vec<u8> {
+        let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        v.extend_from_slice(&13u32.to_be_bytes());
+        v.extend_from_slice(b"IHDR");
+        v.extend_from_slice(&w.to_be_bytes());
+        v.extend_from_slice(&h.to_be_bytes());
+        v.extend_from_slice(&[8, 6, 0, 0, 0]);
+        v
+    }
+
+    #[test]
+    fn test_preview_open_close_gates() {
+        let mut app = t9_app(vec![]);
+        // 空路径 ⇒ 提示行，不开卡。
+        open_image_preview(&mut app, "  ");
+        assert!(app.preview.is_none());
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("用法：/img")),
+            "缺用法提示"
+        );
+        // 非 PNG ⇒ 拒开 + 明确提示（不崩溃）。
+        let dir = std::env::temp_dir().join(format!("nt_tui_preview_t1_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let bad = dir.join("bad.txt");
+        std::fs::write(&bad, b"not a png").expect("write");
+        open_image_preview(&mut app, bad.to_str().expect("path"));
+        assert!(app.preview.is_none());
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("不是 PNG")),
+            "缺拒开提示"
+        );
+        // 合法 PNG ⇒ 开卡（id 唯一、初始 Fit、尺寸来自 IHDR）。
+        let png = dir.join("ok.png");
+        std::fs::write(&png, tiny_png(4, 6)).expect("write");
+        open_image_preview(&mut app, png.to_str().expect("path"));
+        let p = app.preview.as_ref().expect("应开卡");
+        assert_eq!(p.dims, (4, 6));
+        assert_eq!(p.zoom, NtPreviewZoom::Fit);
+        assert_eq!(p.id, 1);
+        assert_eq!(p.name, "ok.png");
+        // 关闭 ⇒ 卡移除且 id 进待删队列（绘制后清理）。
+        close_image_preview(&mut app);
+        assert!(app.preview.is_none());
+        assert_eq!(app.preview_delete, Some(1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_preview_reopen_queues_old_id_for_cleanup() {
+        let mut app = t9_app(vec![]);
+        let dir = std::env::temp_dir().join(format!("nt_tui_preview_t2_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let a = dir.join("a.png");
+        std::fs::write(&a, tiny_png(2, 2)).expect("write");
+        open_image_preview(&mut app, a.to_str().expect("path"));
+        assert_eq!(app.preview.as_ref().map(|p| p.id), Some(1));
+        // 直接换图（不经关闭）⇒ 旧 id 必须进清理队列（防叠影）。
+        open_image_preview(&mut app, a.to_str().expect("path"));
+        assert_eq!(app.preview.as_ref().map(|p| p.id), Some(2));
+        assert_eq!(app.preview_delete, Some(1), "换图先记旧图清理");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_preview_keys_modal_takeover() {
+        let mut app = t9_app(vec![]);
+        app.preview = Some(NtImagePreview {
+            path: "x.png".into(),
+            name: "x.png".into(),
+            png: tiny_png(2, 2),
+            dims: (2, 2),
+            zoom: NtPreviewZoom::Fit,
+            id: 7,
+            emit_key: None,
+        });
+        let (tx, _rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        // 普通键入被吞（不透传：不落输入行）。
+        app.state.input.clear();
+        let quit = app_key(
+            &mut app,
+            &tx,
+            &cancel,
+            KeyCode::Char('x'),
+            KeyModifiers::NONE,
+            100,
+        );
+        assert!(!quit);
+        assert!(app.state.input.is_empty(), "预览开着时键入不得透传");
+        // + / - 走缩放环（Fit→100%→Fit）。
+        let _ = app_key(
+            &mut app,
+            &tx,
+            &cancel,
+            KeyCode::Char('+'),
+            KeyModifiers::NONE,
+            200,
+        );
+        assert_eq!(
+            app.preview.as_ref().map(|p| p.zoom),
+            Some(NtPreviewZoom::Pct(100))
+        );
+        let _ = app_key(
+            &mut app,
+            &tx,
+            &cancel,
+            KeyCode::Char('-'),
+            KeyModifiers::NONE,
+            300,
+        );
+        assert_eq!(app.preview.as_ref().map(|p| p.zoom), Some(NtPreviewZoom::Fit));
+        // Esc 关（模态臂在双击回退钟之前——单击只关预览）。
+        let _ = app_key(
+            &mut app,
+            &tx,
+            &cancel,
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            400,
+        );
+        assert!(app.preview.is_none());
+        assert_eq!(app.preview_delete, Some(7));
+    }
+
+    #[test]
+    fn test_preview_zoom_cycles() {
+        let mut z = NtPreviewZoom::Fit;
+        for expect in [
+            NtPreviewZoom::Pct(100),
+            NtPreviewZoom::Pct(200),
+            NtPreviewZoom::Pct(400),
+            NtPreviewZoom::Pct(800),
+            NtPreviewZoom::Fit,
+        ] {
+            z = z.next();
+            assert_eq!(z, expect, "next 环序");
+        }
+        let mut z = NtPreviewZoom::Fit;
+        for expect in [
+            NtPreviewZoom::Pct(800),
+            NtPreviewZoom::Pct(400),
+            NtPreviewZoom::Pct(200),
+            NtPreviewZoom::Pct(100),
+            NtPreviewZoom::Fit,
+        ] {
+            z = z.prev();
+            assert_eq!(z, expect, "prev 逆环序");
+        }
+        assert_eq!(NtPreviewZoom::Fit.pct(), None);
+        assert_eq!(NtPreviewZoom::Pct(200).pct(), Some(200));
+        assert_eq!(NtPreviewZoom::Fit.label(), "Fit");
+        assert_eq!(NtPreviewZoom::Pct(800).label(), "800%");
+    }
+
+    #[test]
+    fn test_preview_card_geometry_centered_margins() {
+        use ratatui::layout::Rect;
+        let area = Rect {
+            x: 0,
+            y: 0,
+            width: 80,
+            height: 24,
+        };
+        let card = preview_card_rect(area);
+        assert_eq!((card.width, card.height), (76, 20), "~95% 保边");
+        assert_eq!((card.x, card.y), (2, 2), "居中");
+        let img = preview_image_area(card);
+        assert_eq!((img.x, img.y), (3, 3));
+        assert_eq!((img.width, img.height), (74, 17), "减边框与底行");
+        // 小窗不塌缩（下限 12×6，再箍回区域）。
+        let small = Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 5,
+        };
+        let card = preview_card_rect(small);
+        assert_eq!((card.width, card.height), (10, 5));
+        assert_eq!(preview_image_area(card).height, 2);
+    }
+
+    #[test]
+    fn test_fit_middle_truncation() {
+        assert_eq!(fit_middle("abc", 10), "abc", "不超宽原样");
+        let out = fit_middle("/very/long/path/to/file.png", 12);
+        assert!(out.chars().count() <= 12, "{out}");
+        assert!(out.contains('…'), "{out}");
+        assert!(out.ends_with(".png") || out.ends_with("png"), "保尾: {out}");
+        assert_eq!(fit_middle("abcdef", 3), "abcdef", "预算过小不截（保安全）");
     }
 }

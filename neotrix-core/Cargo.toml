@@ -198,6 +198,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ratatui = "0.30.0"
 crossterm = "0.29.0"
+# 已在依赖图中（crossterm 0.29 的非 libc 路径拉入；Cargo.lock 已解析 1.2.3）
+# ⇒ 升为直接依赖只为「就绪门控读窗」（B11 查询发送点，nt_term_query.rs）：
+# 只用 os-poll（Poll/Registry/Events/SourceFd，全安全 API）。
+mio = { version = "1", features = ["os-poll"] }
 axum = { version = "0.8", features = ["ws"] }
 shellexpand = { version = "3", features = ["tilde"] }
 clap = { version = "4", features = ["derive"] }

@@ -2109,7 +2109,7 @@ fn print_outcome(out: &FeedOutcome) {
     match out {
         FeedOutcome::PassThrough => println!("pass-through（未武装且无查询 ⇒ 不认领、不保持）"),
         FeedOutcome::Held => println!("held（形态未补齐或界未越过，继续持有）"),
-        FeedOutcome::Claimed { kind, tail } => {
+        FeedOutcome::Claimed { kind, tail, .. } => {
             println!("claimed 回复类型={} ({} 字节尾随)", kind.label(), tail.len())
         }
         FeedOutcome::Unclaimed { replay } => {
@@ -2997,7 +2997,7 @@ mod tests {
         assert!(matches!(out3, FeedOutcome::Held), "部分 CSI 应 Held: {out3:?}");
         let out4 = r2.feed(&[0x34, 0x63], 0); // 剩余 "3463"，held 总长 6 ≤ 64
         match &out4 {
-            FeedOutcome::Claimed { kind, tail } => {
+            FeedOutcome::Claimed { kind, tail, .. } => {
                 assert_eq!(*kind, ReplyKind::PrimaryDeviceAttributes, "Claimed kind 应为 PrimaryDeviceAttributes: {out4:?}");
                 assert!(tail.is_empty(), "Claimed tail 应为空: {out4:?}");
             }

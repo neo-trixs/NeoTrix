@@ -56,6 +56,18 @@ const PAYLOAD_LIMIT: usize = 4096;
 /// assert!(frames[0].contains("m=0"));
 /// ```
 pub fn nt_kitty_transmit_png(png: &[u8], image_id: u32) -> Vec<String> {
+    nt_kitty_transmit_png_sized(png, image_id, None)
+}
+
+/// 同上，但首帧控制部带 `c=`/`r=`（列/行 cell 数）——预览卡按卡片几何缩放用。
+///
+/// `cells = None` 时与 [`nt_kitty_transmit_png`] 逐字节相同；`Some((c, r))`
+/// 时首帧控制为 `a=T,f=100,i=,c=,r=,m=`（kitty 放置尺寸参数）。
+pub fn nt_kitty_transmit_png_sized(
+    png: &[u8],
+    image_id: u32,
+    cells: Option<(u16, u16)>,
+) -> Vec<String> {
     let encoded = base64_encode(png);
     let mut chunks: Vec<&str> = Vec::new();
     if encoded.is_empty() {
@@ -79,13 +91,17 @@ pub fn nt_kitty_transmit_png(png: &[u8], image_id: u32) -> Vec<String> {
         }
     }
     let total = chunks.len();
+    let size = match cells {
+        Some((c, r)) => format!(",c={},r={}", c.max(1), r.max(1)),
+        None => String::new(),
+    };
     chunks
         .iter()
         .enumerate()
         .map(|(idx, payload)| {
             let m = if idx + 1 == total { 0 } else { 1 };
             if idx == 0 {
-                format!("{APC_START}a=T,f=100,i={image_id},m={m};{payload}{APC_END}")
+                format!("{APC_START}a=T,f=100,i={image_id}{size},m={m};{payload}{APC_END}")
             } else {
                 format!("{APC_START}m={m};{payload}{APC_END}")
             }
@@ -240,5 +256,28 @@ mod tests {
         for s in [b"".as_slice(), b"a", b"ab", b"abc", b"hello world", &[0u8, 255, 16, 32]] {
             assert_eq!(base64_decode(&base64_encode(s)), s);
         }
+    }
+
+    #[test]
+    fn sized_transmit_puts_c_r_in_first_control_only() {
+        // 预览卡几何：首帧带 c=/r=，后续帧仍只带 m=（协议：控制只在首帧）。
+        let png: Vec<u8> = (0..9000u32).map(|i| (i % 251) as u8).collect();
+        let frames = nt_kitty_transmit_png_sized(&png, 7, Some((12, 5)));
+        assert!(frames.len() >= 2, "9000B 应分帧");
+        let (ctl, _) = split_frame(&frames[0]);
+        assert!(ctl.contains("c=12") && ctl.contains("r=5"), "首帧控制: {ctl}");
+        assert!(ctl.contains("a=T") && ctl.contains("f=100") && ctl.contains("i=7"));
+        for f in &frames[1..] {
+            let (ctl, _) = split_frame(f);
+            assert!(!ctl.contains("c=") && !ctl.contains("r="), "后续帧不带尺寸: {ctl}");
+        }
+        // None ⇒ 与旧 API 逐字节相同（零行为变更）。
+        assert_eq!(
+            nt_kitty_transmit_png(&png, 7),
+            nt_kitty_transmit_png_sized(&png, 7, None)
+        );
+        // 0 尺寸被箍到 1（不产 c=0/r=0 的非法控制）。
+        let (ctl, _) = split_frame(&nt_kitty_transmit_png_sized(b"x", 1, Some((0, 0)))[0]);
+        assert!(ctl.contains("c=1") && ctl.contains("r=1"), "{ctl}");
     }
 }

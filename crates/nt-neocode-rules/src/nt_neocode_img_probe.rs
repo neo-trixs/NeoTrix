@@ -129,6 +129,128 @@ pub fn caps_from_env(ev: &EnvEvidence<'_>) -> (TermCaps, bool) {
     (TermCaps::fallback(), true)
 }
 
+// ============================================================================
+// 运行时查询（B11 首个发送点：序列与回复解析的纯部）
+// ============================================================================
+//
+// 分工（NTS：「判定归纯部，I/O 归执行面」）：本段只存**查询序列字节**与
+// **回复解析**；真正把序列写进终端、读回复、走证据门的是执行面
+// （`l1_action::nt_term_query`，TUI 启动期发送点）。
+//
+// 读窗纪律见 DESIGN-NEOCODE-TERM-QUERY-2026-10-18 §2：只读「内核已就绪」
+// 的字节（mio 就绪门控），线程不滞留、不双读者。
+
+/// DA1 查询：回答 `ESC [ ? … c`，参数 `4` = Sixel 图形。
+pub const QUERY_DA1: &[u8] = b"\x1b[c";
+
+/// Kitty 图形查询（`a=q` 探针）：回答 `ESC _ G i=31 ; OK ESC \`。
+///
+/// 载荷 `AAAA` = 3 字节零（`f=24` 三字节一像素 × `s=1,v=1`）——kitty 官方
+/// 文档的规范例子；**支持图形协议的终端才会回答**，故这是直接证据
+/// （不像键盘协议那样能把 foot 等「无图形」终端误判成有图形）。
+pub const QUERY_KITTY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
+
+/// `CSI 14 t`：回答 `ESC [ 4 ; 高 ; 宽 t`（文本区像素）。
+pub const QUERY_TEXT_AREA_PX: &[u8] = b"\x1b[14t";
+
+/// `CSI 16 t`：回答 `ESC [ 6 ; 高 ; 宽 t`（单 cell 像素）。
+pub const QUERY_CELL_PX: &[u8] = b"\x1b[16t";
+
+/// 一次查询窗要发送的全部序列（按序拼接；写一次 flush）。
+pub fn term_query_bytes() -> Vec<u8> {
+    let mut out = Vec::with_capacity(
+        QUERY_DA1.len() + QUERY_KITTY.len() + QUERY_TEXT_AREA_PX.len() + QUERY_CELL_PX.len(),
+    );
+    out.extend_from_slice(QUERY_DA1);
+    out.extend_from_slice(QUERY_KITTY);
+    out.extend_from_slice(QUERY_TEXT_AREA_PX);
+    out.extend_from_slice(QUERY_CELL_PX);
+    out
+}
+
+/// DA1 回答里是否带 Sixel 参数（`4`）。
+///
+/// 逐字段**整值**比较（`?64c` 的 `64` 不算 `4`）；非 DA1 形状 ⇒ false。
+pub fn da1_has_sixel(reply: &[u8]) -> bool {
+    let Some(body) = reply
+        .strip_prefix(b"\x1b[?")
+        .and_then(|r| r.strip_suffix(b"c"))
+    else {
+        return false;
+    };
+    body.split(|b| *b == b';').any(|f| f == b"4")
+}
+
+/// Kitty APC 回答是否 `OK`（`ESC _ G i=… ; OK ESC \`；错误回复不以 OK 开头）。
+pub fn kitty_reply_ok(reply: &[u8]) -> bool {
+    let Some(body) = reply
+        .strip_prefix(b"\x1b_G")
+        .and_then(|r| r.strip_suffix(b"\x1b\\"))
+    else {
+        return false;
+    };
+    match body.splitn(2, |b| *b == b';').nth(1) {
+        Some(msg) => msg.starts_with(b"OK"),
+        None => false,
+    }
+}
+
+/// 几何报告解析（`ESC [ 4|6 ; 高 ; 宽 t`）⇒ `(宽, 高)`。
+///
+/// 报告字段顺序是「高;宽」（xterm 反序），此处归一成 `(w, h)` 交还。
+/// 首字段选型不校验（4/6 均可）——认领阶段的 [`crate::nt_neocode_input`]
+/// 已按 `ReplyKind` 分流；本函数只做形状→数值。
+pub fn pixel_report_dims(reply: &[u8]) -> Option<(u32, u32)> {
+    let body = reply
+        .strip_prefix(b"\x1b[")
+        .and_then(|r| r.strip_suffix(b"t"))?;
+    let mut it = body.split(|b| *b == b';');
+    let _kind = it.next()?;
+    let parse = |s: &[u8]| -> Option<u32> {
+        if s.is_empty() || !s.iter().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        std::str::from_utf8(s).ok()?.parse().ok()
+    };
+    let h = parse(it.next()?)?;
+    let w = parse(it.next()?)?;
+    if it.next().is_some() || w == 0 || h == 0 {
+        return None;
+    }
+    Some((w, h))
+}
+
+/// 预览卡图像占位计算（I4；纯函数）：由图像像素、cell 像素与卡内可用
+/// cell 数算出 kitty `c`/`r`（列/行）参数。
+///
+/// - `zoom_pct = None`（Fit）：**等比收进** `max_cells`，不上采样
+///   （小图保持原生大小——放大成糊图不是"fit"）；
+/// - `Some(p)`：按原生 cell 数的 `p%` 缩放（100/200/400/800），仍箍在
+///   `max_cells` 内（防溢出卡片压到别的文字）。
+pub fn preview_cells(
+    img_px: (u32, u32),
+    cell_px: (u32, u32),
+    max_cells: (u16, u16),
+    zoom_pct: Option<u16>,
+) -> (u16, u16) {
+    let (cw, ch) = (cell_px.0.max(1) as u64, cell_px.1.max(1) as u64);
+    let (mc, mr) = (max_cells.0.max(1) as u64, max_cells.1.max(1) as u64);
+    let c0 = ((img_px.0 as u64 + cw - 1) / cw).max(1);
+    let r0 = ((img_px.1 as u64 + ch - 1) / ch).max(1);
+    let (c, r) = match zoom_pct {
+        None => {
+            // 等比收进：k 为 千分比，上限 1000（不上采样）。
+            let k = ((mc * 1000) / c0).min((mr * 1000) / r0).min(1000);
+            (((c0 * k) / 1000).max(1), ((r0 * k) / 1000).max(1))
+        }
+        Some(p) => {
+            let p = p.max(1) as u64;
+            (((c0 * p) / 100).max(1), ((r0 * p) / 100).max(1))
+        }
+    };
+    (c.min(mc).min(u16::MAX as u64) as u16, r.min(mr).min(u16::MAX as u64) as u16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +323,71 @@ mod tests {
             assert!(!caps.kitty_ok && !caps.sixel_ok, "{term} 不 env 直断");
             assert!(query, "{term} 需运行时 query");
         }
+    }
+
+    // ── 运行时查询（B11 首发送点纯部） ───────────────────────────────────
+
+    #[test]
+    fn query_bytes_carry_all_four_sequences() {
+        let q = term_query_bytes();
+        // 四条查询按序都在（DA1 / kitty APC / 14t / 16t），且 kitty 查询
+        // 在 DA1 之后（kitty 官方「先图形后 DA1」惯例无害；此处只钉成分）。
+        assert!(q.starts_with(QUERY_DA1));
+        assert_eq!(
+            q,
+            [QUERY_DA1, QUERY_KITTY, QUERY_TEXT_AREA_PX, QUERY_CELL_PX].concat()
+        );
+        assert!(q.windows(QUERY_KITTY.len()).any(|w| w == QUERY_KITTY));
+        assert!(q.windows(QUERY_TEXT_AREA_PX.len()).any(|w| w == QUERY_TEXT_AREA_PX));
+        assert!(q.windows(QUERY_CELL_PX.len()).any(|w| w == QUERY_CELL_PX));
+    }
+
+    #[test]
+    fn da1_sixel_flag_is_whole_field_match() {
+        assert!(da1_has_sixel(b"\x1b[?62;4c"), "带 4 参数");
+        assert!(da1_has_sixel(b"\x1b[?4c"), "单参数 4");
+        assert!(!da1_has_sixel(b"\x1b[?64c"), "64 ≠ 4（整值比较，非子串）");
+        assert!(!da1_has_sixel(b"\x1b[?62;1;6c"));
+        assert!(!da1_has_sixel(b"\x1b[>0;276;0c"), "DA2 形状不算");
+        assert!(!da1_has_sixel(b"junk"));
+    }
+
+    #[test]
+    fn kitty_ok_reply_detection() {
+        assert!(kitty_reply_ok(b"\x1b_Gi=31;OK\x1b\\"));
+        assert!(kitty_reply_ok(b"\x1b_G;OK\x1b\\"), "无 id 也认");
+        assert!(!kitty_reply_ok(b"\x1b_Gi=31;ENOENT:no such file\x1b\\"), "错误回复");
+        assert!(!kitty_reply_ok(b"\x1b_Gi=31\x1b\\"), "无消息体");
+        assert!(!kitty_reply_ok(b"\x1b_Gi=31;OK"), "缺 ST");
+    }
+
+    #[test]
+    fn pixel_report_dims_normalizes_height_width() {
+        // 报告是「高;宽」，交还归一成 (宽, 高)。
+        assert_eq!(pixel_report_dims(b"\x1b[4;768;1024t"), Some((1024, 768)));
+        assert_eq!(pixel_report_dims(b"\x1b[6;16;8t"), Some((8, 16)));
+        assert_eq!(pixel_report_dims(b"\x1b[6;16t"), None, "字段不齐");
+        assert_eq!(pixel_report_dims(b"\x1b[6;16;8;1t"), None, "多余字段");
+        assert_eq!(pixel_report_dims(b"\x1b[6;0;8t"), None, "零非法");
+        assert_eq!(pixel_report_dims(b"junk"), None);
+    }
+
+    #[test]
+    fn preview_cells_fit_never_upscales_and_clamps() {
+        let cell = (8, 16);
+        // 16×32 像素 = 2×2 cell；Fit 在 10×5 内 ⇒ 不上采样，原生 2×2。
+        assert_eq!(preview_cells((16, 32), cell, (10, 5), None), (2, 2));
+        // 大图 Fit：800×800 像素 ⇒ 原生 100×50 cell，收进 20×20 ⇒ 收敛且保比。
+        let (c, r) = preview_cells((800, 800), cell, (20, 20), None);
+        assert!(c <= 20 && r <= 20, "箍在卡内: {c}×{r}");
+        assert!(c >= r, "宽图宽向不缩反（保比）: {c}×{r}");
+        // 缩放：100% = 原生 cell（受箍）；200% 常为 2 倍（未逾箍时）。
+        assert_eq!(preview_cells((16, 32), cell, (10, 5), Some(100)), (2, 2));
+        assert_eq!(preview_cells((16, 32), cell, (10, 5), Some(200)), (4, 4));
+        // 逾箍仍箍住（绝不溢出卡片）。
+        assert_eq!(preview_cells((160, 160), cell, (6, 6), Some(800)), (6, 6));
+        // 退化输入不 panic：1×1 像素 ⇒ 至少 1×1 cell。
+        assert_eq!(preview_cells((1, 1), (0, 0), (10, 5), None), (1, 1));
     }
 }
 
@@ -314,12 +501,24 @@ pub fn img_preview(
     png: &[u8],
     image_id: u32,
 ) -> ImgPreview {
+    img_preview_sized(backend, filename, png, image_id, None)
+}
+
+/// 同上，但 Kitty 路的发射帧带 `c=`/`r=`（列/行 cell 数）——预览卡按卡片
+/// 几何缩放的入口。`cells = None` 时与 [`img_preview`] 逐字节相同。
+pub fn img_preview_sized(
+    backend: GraphicsBackend,
+    filename: &str,
+    png: &[u8],
+    image_id: u32,
+    cells: Option<(u16, u16)>,
+) -> ImgPreview {
     let Some((w, h)) = png_dims(png) else {
         return ImgPreview::NotPng;
     };
     match backend {
         GraphicsBackend::Kitty => ImgPreview::KittyFrames(
-            super::nt_neocode_kitty::nt_kitty_transmit_png(png, image_id),
+            super::nt_neocode_kitty::nt_kitty_transmit_png_sized(png, image_id, cells),
         ),
         GraphicsBackend::TextFallback => {
             ImgPreview::TextCard(text_fallback_card(&image_meta(filename, w, h, "PNG"), 40))

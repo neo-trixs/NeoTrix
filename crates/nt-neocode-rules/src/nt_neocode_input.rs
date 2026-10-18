@@ -13,6 +13,16 @@
 //! | 碎片化 SGR 鼠标回报不再作为文本落进提示行；**只在鼠标上报真正开启时武装** | 「The hold is armed only while mouse reporting is actually active」 | [`InputReassembler::arm`] |
 //! | 完整但无法认领的 CSI 序列**不作为文本插入** | 「Unrecognized complete CSI sequences are not inserted as text」 | [`FeedOutcome::Consumed`] |
 //!
+//! ## 2026-10-18 扩展（B11 首个查询发送点）
+//!
+//! 终端能力查询（DESIGN-NEOCODE-B11-INPUT §B1 触发器）需要三类额外回复：
+//! kitty 图形查询的 APC 回答（`ESC _ G … ESC \`）、`CSI 14t`/`CSI 16t` 的
+//! 几何报告（`ESC [ 4|6 ; 高 ; 宽 t`）。本模块相应扩了
+//! [`ReplyKind::KittyGraphicsReply`] / [`ReplyKind::TextAreaPixels`] /
+//! [`ReplyKind::CellPixels`] 三种，并让 [`FeedOutcome::Claimed`] 携带被认领
+//! 序列的本体（`seq`）——消费方（查询执行面）要从内容里取证据。证据门本身的
+//! 判据未动：新类型同样**没有匹配等待就不得认领**。
+//!
 //! ## 为什么落 L1 且不新建平行模块
 //!
 //! `l1_action` 已持有人机接口层（`nt_stdin_human` / `nt_dialogue_tui` /
@@ -71,6 +81,14 @@ pub enum ReplyKind {
     DecPrivateModeReport,
     /// SGR 鼠标回报 —— `ESC [ < … M` / `… m`
     MouseReport,
+    /// Kitty 图形查询回复 —— APC `ESC _ G … ESC \`（`a=q` 探针的回答）。
+    ///
+    /// 唯一的**非 CSI** 形态：APC 引导＋`G` 内应＋ST 终止（kitty 协议）。
+    KittyGraphicsReply,
+    /// `CSI 14 t` 的回答（文本区像素）—— `ESC [ 4 ; 高 ; 宽 t`。
+    TextAreaPixels,
+    /// `CSI 16 t` 的回答（单 cell 像素）—— `ESC [ 6 ; 高 ; 宽 t`。
+    CellPixels,
 }
 
 impl ReplyKind {
@@ -82,6 +100,9 @@ impl ReplyKind {
             ReplyKind::DeviceStatusReport => "DSR",
             ReplyKind::DecPrivateModeReport => "DECRPM",
             ReplyKind::MouseReport => "SGR-mouse",
+            ReplyKind::KittyGraphicsReply => "kitty-APC",
+            ReplyKind::TextAreaPixels => "14t-reply",
+            ReplyKind::CellPixels => "16t-reply",
         }
     }
 }
@@ -122,10 +143,13 @@ pub enum FeedOutcome {
     Held,
     /// 补全成 `kind`，且**存在类型匹配的等待答复查询** ⇒ 认领为终端回复。
     ///
+    /// `seq` 是**被认领序列的本体字节**（含引导与终止，原样）——首个真实
+    /// 消费者（终端能力查询）要从 DA1/几何回答里取证据，故必须携带；
     /// `tail` 是该回复之后**多余**的字节，须交还调用方按普通输入处理
     /// （一次 `read()` 可能同时带回回复与真实键入）。
     Claimed {
         kind: ReplyKind,
+        seq: Vec<u8>,
         tail: Vec<u8>,
     },
     /// 补全成**可认领形状但没有匹配的等待答复查询** ⇒ 不得认领，
@@ -169,14 +193,16 @@ fn is_final_byte(b: u8) -> bool {
     (0x40..=0x7e).contains(&b)
 }
 
-/// 由「私有前缀 + 终止字节」判出可认领的回复类型。
+/// 由「私有前缀 + 参数字段 + 终止字节」判出可认领的回复类型。
 ///
 /// 判据（逐条对齐上游协议）：
 /// - `ESC [ ? … c` ⇒ DA1；`ESC [ > … c` ⇒ DA2；裸 `ESC [ c`（DA）**不是**回复 ⇒ `None`
 /// - `ESC [ … n` ⇒ DSR（公有前缀，否则不算）
 /// - `ESC [ ? … y` ⇒ DECRPM（私有前缀必需）
 /// - `ESC [ < … M/m` ⇒ SGR 鼠标回报（`<` 前缀必需）
-fn reply_kind(private: Option<u8>, final_byte: u8) -> Option<ReplyKind> {
+/// - `ESC [ 4 ; 高 ; 宽 t` ⇒ 14t 回答；`ESC [ 6 ; 高 ; 宽 t` ⇒ 16t 回答
+///   （首字段选型，恰 3 字段全数字；其它 `t` 报告如 8t 窗口尺寸判 `None`）
+fn reply_kind(private: Option<u8>, params: &[u8], final_byte: u8) -> Option<ReplyKind> {
     match final_byte {
         b'c' => match private {
             Some(b'?') => Some(ReplyKind::PrimaryDeviceAttributes),
@@ -197,17 +223,70 @@ fn reply_kind(private: Option<u8>, final_byte: u8) -> Option<ReplyKind> {
             // 上游只覆盖 "Fragmented SGR mouse reports" ⇒ 判 Unrecognized。
             _ => None,
         },
+        b't' => {
+            if private.is_some() {
+                return None;
+            }
+            // 恰 3 字段、全数字；首字段 4/6 选型（14t/16t 回答形状）。
+            let mut it = params.split(|b| *b == b';');
+            let head = it.next()?;
+            let h = it.next()?;
+            let w = it.next()?;
+            if it.next().is_some() {
+                return None;
+            }
+            let all_digits = |s: &[u8]| !s.is_empty() && s.iter().all(|b| b.is_ascii_digit());
+            match head {
+                b"4" if all_digits(h) && all_digits(w) => Some(ReplyKind::TextAreaPixels),
+                b"6" if all_digits(h) && all_digits(w) => Some(ReplyKind::CellPixels),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
 
-/// 把持有缓冲区按 CSI 形态分类。**纯函数**，可直接喂合成夹具。
+/// 把持有缓冲区按回复形态分类（CSI 与 Kitty APC 两类）。**纯函数**，可直接喂合成夹具。
+///
+/// APC 形态（`ESC _ G … ESC \`）是 kitty 图形查询的回答形状；其余 APC
+/// （非 `_G` 引导）判 [`CsiShape::Unrecognized`]（协议字节，不作文本）。
 ///
 /// # 边界（如实声明，勿当它不存在）
 ///
-/// 只解析**缓冲区头部的第一条** CSI。若一次 `read()` 带回多段序列，
+/// 只解析**缓冲区头部的第一条**序列。若一次 `read()` 带回多段序列，
 /// 由调用方在拿到 `Claimed.tail` / `Consumed.remainder` 后再次 `feed`。
 pub fn classify_csi(buf: &[u8]) -> CsiShape {
+    // APC 分支：`ESC _` 引导，扫 `ESC \`（ST）终止；内应须为 `G`（kitty 图形）。
+    if buf.first() == Some(&ESC) && buf.get(1) == Some(&b'_') {
+        if buf.len() < 3 {
+            return CsiShape::Incomplete;
+        }
+        let is_kitty = buf[2] == b'G';
+        let mut idx = 2;
+        while idx < buf.len() {
+            if buf[idx] == ESC {
+                if idx + 1 >= buf.len() {
+                    // ST 的前半，等待 `\`。
+                    return CsiShape::Incomplete;
+                }
+                if buf[idx + 1] == b'\\' {
+                    let len = idx + 2;
+                    return if is_kitty {
+                        CsiShape::Complete {
+                            kind: ReplyKind::KittyGraphicsReply,
+                            len,
+                        }
+                    } else {
+                        CsiShape::Unrecognized { len }
+                    };
+                }
+            }
+            idx += 1;
+        }
+        // 未见 ST：继续持有（有界放行兜底）。
+        return CsiShape::Incomplete;
+    }
+
     // 引导序列判定：头字节必须是 `ESC`，且（已到第 2 字节时）必须是 `[`。
     // 孤立 `ESC` 是「引导序列进行中」⇒ 仍可持有。
     if buf.first() != Some(&ESC) {
@@ -217,7 +296,7 @@ pub fn classify_csi(buf: &[u8]) -> CsiShape {
         return CsiShape::Incomplete;
     }
     if buf[1] != b'[' {
-        // ESC 后接非 `[`：不是 CSI（SS3/DCS/OSC 都不在本模块范围内）。
+        // ESC 后接非 `[`（且非 `_`）：不是本模块可认领的形态（SS3/DCS/OSC 均不在册）。
         return CsiShape::NotCsi;
     }
 
@@ -236,7 +315,8 @@ pub fn classify_csi(buf: &[u8]) -> CsiShape {
         }
         if is_final_byte(b) {
             let len = 2 + idx + 1;
-            return match reply_kind(private, b) {
+            let kind_params = &params[..idx];
+            return match reply_kind(private, kind_params, b) {
                 Some(kind) => CsiShape::Complete { kind, len },
                 None => CsiShape::Unrecognized { len },
             };
@@ -379,9 +459,10 @@ impl InputReassembler {
             }
             CsiShape::Complete { kind, len } => {
                 if self.armed && self.pending.contains(&kind) {
-                    // ★ 证据充分：类型匹配的查询正在等待 ⇒ 认领。
-                    let (_seq, tail) = self.split_off(len);
-                    FeedOutcome::Claimed { kind, tail }
+                    // ★ 证据充分：类型匹配的查询正在等待 ⇒ 认领（序列本体随
+                    //   裁决交还——消费者需从回复内容里取证据，不只看类型）。
+                    let (seq, tail) = self.split_off(len);
+                    FeedOutcome::Claimed { kind, seq, tail }
                 } else {
                     // ★ 证据不足：形状对得上，但没有任何匹配查询在等 ⇒ 不得认领，
                     //   当普通按键原样交还（绝不能静默吃掉）。
@@ -456,8 +537,9 @@ mod tests {
         r.arm(true);
         r.note_query(ReplyKind::PrimaryDeviceAttributes);
         match r.feed(da1(), 0) {
-            FeedOutcome::Claimed { kind, tail } => {
+            FeedOutcome::Claimed { kind, seq, tail } => {
                 assert_eq!(kind, ReplyKind::PrimaryDeviceAttributes);
+                assert_eq!(seq, da1(), "认领序列本体必须随裁决交还（消费者要取证据）");
                 assert!(tail.is_empty(), "tail should be empty: {:?}", tail);
             }
             other => panic!("expected Claimed, got {other:?}"),
@@ -510,8 +592,9 @@ mod tests {
         assert_eq!(r.feed(b"\x1b[?", 0), FeedOutcome::Held);
         assert_eq!(r.held_len(), 3, "ESC [ ? 是 3 字节");
         match r.feed(b"61;4c", 10) {
-            FeedOutcome::Claimed { kind, tail } => {
+            FeedOutcome::Claimed { kind, seq, tail } => {
                 assert_eq!(kind, ReplyKind::PrimaryDeviceAttributes);
+                assert_eq!(seq, da1());
                 assert!(tail.is_empty());
             }
             other => panic!("expected Claimed, got {other:?}"),
@@ -562,8 +645,9 @@ mod tests {
         r.note_query(ReplyKind::PrimaryDeviceAttributes);
         // 一次 read 同时带回回复与真实键入
         match r.feed(b"\x1b[?61;4cX", 0) {
-            FeedOutcome::Claimed { kind, tail } => {
+            FeedOutcome::Claimed { kind, seq, tail } => {
                 assert_eq!(kind, ReplyKind::PrimaryDeviceAttributes);
+                assert_eq!(seq, da1(), "seq 只含被认领的序列本体，不含 tail");
                 assert_eq!(tail, b"X".to_vec());
             }
             other => panic!("expected Claimed with tail, got {other:?}"),
@@ -709,5 +793,109 @@ mod tests {
             ),
             "evidence gate broken: claimed a DA1 reply with no outstanding query"
         );
+    }
+
+    // ── 2026-10-18 扩展：Kitty APC 回复 + 几何报告（B11 首发送点）────────
+    //
+    // 触发器：DESIGN-NEOCODE-B11-INPUT §B1「首个 TUI 内查询发送点出现时」——
+    // 终端能力查询（kitty `a=q` 探针 / 14t / 16t / DA1 六色旗）需要这三类回复。
+
+    #[test]
+    fn kitty_apc_reply_claimed_only_when_awaited() {
+        let reply = b"\x1b_Gi=31;OK\x1b\\";
+        // 有等待 ⇒ 认领，且序列本体随裁决交还（消费者要解析 `;OK`）。
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        r.note_query(ReplyKind::KittyGraphicsReply);
+        match r.feed(reply, 0) {
+            FeedOutcome::Claimed { kind, seq, tail } => {
+                assert_eq!(kind, ReplyKind::KittyGraphicsReply);
+                assert_eq!(seq, reply.to_vec());
+                assert!(tail.is_empty());
+            }
+            other => panic!("expected Claimed, got {other:?}"),
+        }
+        // 无等待 ⇒ 证据不足，原样交还（同 DA1 铁律，绝不静默吃掉）。
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        match r.feed(reply, 0) {
+            FeedOutcome::Unclaimed { replay } => assert_eq!(replay, reply.to_vec()),
+            other => panic!("expected Unclaimed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn kitty_apc_fragment_is_held_then_completed() {
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        r.note_query(ReplyKind::KittyGraphicsReply);
+        assert_eq!(r.feed(b"\x1b_Gi=31;", 0), FeedOutcome::Held);
+        match r.feed(b"OK\x1b\\", 5) {
+            FeedOutcome::Claimed { kind, seq, .. } => {
+                assert_eq!(kind, ReplyKind::KittyGraphicsReply);
+                assert_eq!(seq, b"\x1b_Gi=31;OK\x1b\\".to_vec());
+            }
+            other => panic!("expected Claimed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn non_kitty_apc_is_consumed_not_text() {
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        // 非 `_G` 引导的 APC：协议字节，不作为文本插入。
+        match r.feed(b"\x1b_Xjunk\x1b\\", 0) {
+            FeedOutcome::Consumed { bytes, remainder } => {
+                assert_eq!(bytes, b"\x1b_Xjunk\x1b\\".to_vec());
+                assert!(remainder.is_empty());
+            }
+            other => panic!("expected Consumed, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn geometry_replies_claimed_by_leading_field() {
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        r.note_query(ReplyKind::TextAreaPixels);
+        r.note_query(ReplyKind::CellPixels);
+        match r.feed(b"\x1b[4;768;1024t", 0) {
+            FeedOutcome::Claimed { kind, seq, .. } => {
+                assert_eq!(kind, ReplyKind::TextAreaPixels);
+                assert_eq!(seq, b"\x1b[4;768;1024t".to_vec());
+            }
+            other => panic!("expected Claimed 14t, got {other:?}"),
+        }
+        match r.feed(b"\x1b[6;16;8t", 1) {
+            FeedOutcome::Claimed { kind, seq, .. } => {
+                assert_eq!(kind, ReplyKind::CellPixels);
+                assert_eq!(seq, b"\x1b[6;16;8t".to_vec());
+            }
+            other => panic!("expected Claimed 16t, got {other:?}"),
+        }
+        // 其它 `t` 报告（8t 窗口尺寸）不冒充几何回答 ⇒ 消费不认领。
+        match r.feed(b"\x1b[8;24;80t", 2) {
+            FeedOutcome::Consumed { bytes, .. } => assert_eq!(bytes, b"\x1b[8;24;80t".to_vec()),
+            other => panic!("expected Consumed for 8t, got {other:?}"),
+        }
+        // 形状不整（字母落入终止区间，按损坏 CSI 律消费）⇒ 同样不认领。
+        assert_eq!(
+            classify_csi(b"\x1b[4;7x8;1024t"),
+            CsiShape::Unrecognized { len: 6 }
+        );
+    }
+
+    #[test]
+    fn user_arrow_during_query_window_is_consumed_not_claimed() {
+        // 管道决策记录（broker 侧契约）：查询窗内用户按方向键 ⇒ `CSI A`
+        // 形状完整但非可认领回复 ⇒ Consumed。消费方（broker）**必须**把
+        // Consumed.bytes 解码为按键交付，不得连同类判定一起丢弃。
+        let mut r = InputReassembler::new();
+        r.arm(true);
+        r.note_query(ReplyKind::KittyGraphicsReply);
+        match r.feed(b"\x1b[A", 0) {
+            FeedOutcome::Consumed { bytes, .. } => assert_eq!(bytes, b"\x1b[A".to_vec()),
+            other => panic!("expected Consumed, got {other:?}"),
+        }
     }
 }
