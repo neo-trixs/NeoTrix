@@ -91,6 +91,13 @@ jobs:
       - name: "Install ripgrep (macOS runner lacks it; several gates fail-closed without rg)"
         if: runner.os == 'macOS'
         run: brew install ripgrep
+      # 2026-10-19：molt 门（check-todo-molt.sh → nt_molt.py）**硬依赖 PyYAML**：
+      #   缺 yaml 时 rc=2（本机 PYTHONPATH shim 一比一复现）；macOS runner 的
+      #   python3 不带 yaml（同款缺席已由 run-64 desktop 假 ❌ 实证）。守卫式：
+      #   已有 yaml 则原样通过（ubuntu 镜像多数如此），缺则装 —— `--user` 与
+      #   PEP668 回退链覆盖 apple / toolcache / homebrew 三种 python3 形态。
+      - name: "Provision PyYAML if missing (molt gate + meta-gate probe import yaml)"
+        run: python3 -c "import yaml" 2>/dev/null || { python3 -m pip install --user pyyaml 2>/dev/null || python3 -m pip install --break-system-packages pyyaml; }
       # Runs FIRST: manifest breakage ("committed manifest names a file git does
       # not have") makes every later step meaningless, and it has shipped green
       # before — apps/neobot-desktop was a workspace member with no Cargo.toml,
