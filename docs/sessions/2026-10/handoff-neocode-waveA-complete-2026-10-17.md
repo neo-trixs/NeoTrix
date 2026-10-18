@@ -494,3 +494,11 @@
   - [x] `nt_lock_audit.py`＝**0 可疑（20:43:35 重跑，含 I6 未提交改动面）**
 - **下一步**：隔离树 prune（本段后执行）；I6 画廊（进行中：rules 17p/0f 绿＋TUI 接线近完，
   编译/探针在途，设计 `DESIGN-NEOCODE-I6-GALLERY-2026-10-18.md`）；其余同段 16 下一步。
+- **⚠️ 本段事故与修复（20:44-20:45，如实记账）**：改提交消息走裸 `git commit --amend`
+  ⇒ **amend 读 index**，而本仓 index 陈旧且含他窗暂存（`ABSORPTION-BATCH-19` doc／
+  `doc-drift-baseline.txt`／`external-absorption/SKILL.md`）⇒ 污染提交 `6298ad7d8`（5 文件）；
+  即刻 `git reset --soft 30a3b4d3f`＋`--only` 重提 **`8707414b5`**（2 文件 51+/3−）；
+  他窗暂存面复原核过（`git diff --cached` 见其 3 文件仍在）。留证
+  `/tmp/ntdance/bad_amend_6298ad7d8.stat`。教训：⛔ 改消息也不走裸 `--amend`（段 16 只警告了
+  「普通 `git commit` 把 index 现状提交」——`--amend` 同类，本段实测坐实）；index 脏时
+  唯一安全路径＝`reset --soft <base>`＋`--only` 重提。
