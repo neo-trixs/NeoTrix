@@ -5423,6 +5423,43 @@ mod tests {
     }
 
     #[test]
+    fn test_gallery_known_failed_item_not_reloaded() {
+        // 已知坏项不重试：跳过时不得再尝试加载（实录失败行恰一条）。
+        // ★ 探针靶：首跳闭包失效（|_| false）⇒ 回程重载 b ⇒ 失败行 2 条红。
+        let dir = std::env::temp_dir().join(format!("nt_gallery_noreload_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let files: Vec<std::path::PathBuf> = ["a.png", "b.png", "c.png"]
+            .iter()
+            .map(|n| {
+                let f = dir.join(n);
+                std::fs::write(&f, tiny_png(2, 2)).expect("write");
+                f
+            })
+            .collect();
+        let strs: Vec<&str> = files.iter().map(|f| f.to_str().expect("p")).collect();
+        let mut app = t9_app(vec![]);
+        app.state.input = strs.join(" ");
+        open_gallery(&mut app);
+        std::fs::remove_file(&files[1]).expect("rm b");
+        nav_gallery(&mut app, 1); // b 失败 ⇒ 落在 c（失败行 1 条）
+        nav_gallery(&mut app, -1); // 回程：b 是已知坏项 ⇒ 跳过不重试
+        assert_eq!(
+            app.preview.as_ref().map(|p| p.path.as_str()),
+            Some(strs[0]),
+            "回程应落 a"
+        );
+        let failures = app
+            .state
+            .transcript
+            .iter()
+            .filter(|l| l.contains("读图失败"))
+            .count();
+        assert_eq!(failures, 1, "已知坏项不得再尝试加载（不重试）");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_gallery_switch_delete_only_if_emitted() {
         // stale 守卫：未发射过的旧图不排队删除（无叠影可删——防删除话暴）。
         let dir = std::env::temp_dir().join(format!("nt_gallery_del_{}", std::process::id()));
