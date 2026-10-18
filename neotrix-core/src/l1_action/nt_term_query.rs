@@ -76,7 +76,7 @@ pub fn probe_term_caps(window_ms: u64) -> Option<TermQueryOutcome> {
         .ok()?;
 
     let mut poll = Poll::new().ok()?;
-    let mut fd = {
+    let fd = {
         use std::os::unix::io::AsRawFd as _;
         file.as_raw_fd()
     };
