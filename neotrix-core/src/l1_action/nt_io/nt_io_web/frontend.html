@@ -265,7 +265,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
     <div class="panel-content" id="tab-procurement">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
         <button onclick="loadProcurementSwimlane()" style="padding:6px 12px;border:1px solid var(--border);background:var(--accent);color:#fff;border-radius:4px;cursor:pointer;font-size:12px;">刷新</button>
+        <button onclick="previewAutoPr()" style="padding:6px 12px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:12px;">补货预览</button>
+        <button onclick="applyAutoPr()" style="padding:6px 12px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:12px;">生成采购申请单</button>
         <span id="procurementCount" style="font-size:11px;color:var(--text-secondary);">0 条记录</span>
+        <span id="autoPrResult" style="font-size:11px;color:var(--text-secondary);"></span>
       </div>
       <div class="swimlane-container" id="procurementSwimlane">
         <div class="swimlane-header">
@@ -288,6 +291,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
         </div>
       </div>
       <div id="procurementStats" style="margin-top:8px;font-size:12px;color:var(--text-secondary);"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+        <button onclick="loadCostReport()" style="padding:6px 12px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:12px;">成本报表</button>
+        <button onclick="loadApprovals()" style="padding:6px 12px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:12px;">待办审批</button>
+        <span id="costOpsStatus" style="font-size:11px;color:var(--text-secondary);"></span>
+      </div>
+      <div id="costReportBox" style="margin-top:8px;font-size:12px;"></div>
     </div>
   </div>
 </div>
@@ -687,6 +696,130 @@ async function loadProcurementSwimlane() {
   }
 }
 
+// ── 库存→PR 闭环：补货建议自动生成采购申请单（dry_run 预览 → 落库） ──
+async function previewAutoPr() {
+  const el = $('autoPrResult');
+  el.textContent = '计算中…';
+  try {
+    const res = await apiFetch('POST', '/v1/trade/procurement/auto-pr', { dry_run: true });
+    if (res.error) { el.textContent = '预览失败：' + res.error; return; }
+    const planned = res.planned || [];
+    const skipped = res.skipped || [];
+    if (planned.length === 0) {
+      el.textContent = `无需生成（建议 ${res.suggestions_total || 0} 条，跳过 ${skipped.length} 条）`;
+      return;
+    }
+    const parts = planned.map(p => {
+      const qty = `${p.product_id}×${p.quantity}${p.unit ? p.unit : ''}`;
+      const price = p.price_source === 'none' ? '(无历史价)' : `@${p.unit_price}${p.currency}`;
+      return `${qty}${price}`;
+    });
+    el.textContent = `可生成 ${planned.length} 张：${parts.join('、')}（跳过 ${skipped.length} 条）`;
+  } catch (e) {
+    el.textContent = '预览失败：' + e;
+  }
+}
+
+async function applyAutoPr() {
+  const el = $('autoPrResult');
+  if (!confirm('按补货建议生成采购申请单？已有未结 PR 的产品会自动跳过。')) return;
+  el.textContent = '生成中…';
+  try {
+    const res = await apiFetch('POST', '/v1/trade/procurement/auto-pr', { dry_run: false });
+    if (res.error) { el.textContent = '生成失败：' + res.error; return; }
+    const planned = res.planned || [];
+    const applied = planned.filter(p => p.applied);
+    const skipped = res.skipped || [];
+    const errors = res.errors || [];
+    el.textContent = `已生成 ${applied.length} 张采购申请单（跳过 ${skipped.length} 条${errors.length ? '，失败 ' + errors.length + ' 条' : ''}）`;
+  } catch (e) {
+    el.textContent = '生成失败：' + e;
+  }
+}
+
+// ── P2-4/P3-4 成本报表 + P3-1 待办审批（只读视图） ──
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function fmtAmt(v) {
+  return (typeof v === 'number' ? v : 0).toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+async function loadCostReport() {
+  const box = $('costReportBox');
+  const status = $('costOpsStatus');
+  box.textContent = '加载中…';
+  status.textContent = '';
+  try {
+    const [report, trend] = await Promise.all([
+      apiFetch('GET', '/v1/trade/procurement/cost-report'),
+      apiFetch('GET', '/v1/trade/procurement/cost-trend?months=6'),
+    ]);
+    if (report.error) { box.textContent = '成本报表失败：' + report.error; return; }
+    const lines = report.by_supplier || [];
+    const totals = report.totals_by_currency || [];
+    const pts = (trend && trend.points) || [];
+    let html = '';
+    if (lines.length === 0) {
+      html += '<div style="color:var(--text-secondary);">暂无采购成本数据（收货后按 PO 计提）</div>';
+    } else {
+      html += '<table style="border-collapse:collapse;width:100%;">';
+      html += '<tr style="text-align:left;color:var(--text-secondary);"><th>供应商</th><th>币种</th><th>PO</th><th>已订</th><th>已发生</th><th>已付</th><th>应付估算</th></tr>';
+      lines.forEach(l => {
+        html += `<tr><td>${escHtml(l.supplier_name || l.supplier_id)}</td><td>${escHtml(l.currency)}</td>`
+          + `<td>${l.po_count}${l.open_po_count ? `(开 ${l.open_po_count})` : ''}</td>`
+          + `<td>${fmtAmt(l.ordered_amount)}</td><td>${fmtAmt(l.received_cost)}</td>`
+          + `<td>${fmtAmt(l.settled_amount)}</td><td>${fmtAmt(l.outstanding)}</td></tr>`;
+      });
+      html += '</table>';
+    }
+    if (totals.length > 0) {
+      html += '<div style="margin-top:4px;color:var(--text-secondary);">合计：'
+        + totals.map(t => `${escHtml(t.currency)} 应付 ${fmtAmt(t.outstanding)}`).join(' | ') + '</div>';
+    }
+    if (report.unattributed_payment_count > 0) {
+      html += `<div style="margin-top:4px;color:var(--text-secondary);">未归属付款 ${report.unattributed_payment_count} 笔 / ${fmtAmt(report.unattributed_payment_amount)}（币种不符或未知 PO）</div>`;
+    }
+    if (pts.length > 0) {
+      html += '<div style="margin-top:6px;"><b>近 6 个月成本趋势</b>（按 PO 建单月）</div>';
+      html += '<table style="border-collapse:collapse;width:100%;">';
+      pts.forEach(p => {
+        html += `<tr><td>${escHtml(p.month)}</td><td>${escHtml(p.currency)}</td><td>${p.po_count} PO</td>`
+          + `<td>已订 ${fmtAmt(p.ordered_amount)}</td><td>已发生 ${fmtAmt(p.received_cost)}</td></tr>`;
+      });
+      html += '</table>';
+    }
+    box.innerHTML = html;
+  } catch (e) {
+    box.textContent = '成本报表失败：' + e;
+  }
+}
+
+async function loadApprovals() {
+  const box = $('costReportBox');
+  box.textContent = '加载中…';
+  try {
+    const res = await apiFetch('GET', '/v1/trade/approvals/pending');
+    if (res.error) { box.textContent = '待办加载失败：' + res.error; return; }
+    const pr = res.purchase_requests || { total: 0, items: [] };
+    const ob = res.supplier_onboarding || { total: 0, items: [] };
+    const av = res.payments_awaiting_verify || { total: 0, items: [] };
+    const ap = res.payments_awaiting_paid || { total: 0, items: [] };
+    const byTier = res.by_tier || {};
+    const money = it => `${fmtAmt(it.amount != null ? it.amount : it.total_amount)}${escHtml(it.currency || '')}`;
+    let html = `<b>待办审批</b>（采购经理 ${byTier.ProcurementManager == null ? 0 : byTier.ProcurementManager} · 总经理 ${byTier.GeneralManager == null ? 0 : byTier.GeneralManager}）`;
+    html += `<div style="margin-top:4px;">采购申请待批 ${pr.total} 张${pr.items.length ? '：' : ''}`
+      + pr.items.map(it => `${escHtml(it.id)} ${money(it)}→${escHtml(it.required_tier || '')}`).join('、') + '</div>';
+    html += `<div>供应商准入待签 ${ob.total} 家${ob.total ? '：' + ob.items.map(it => escHtml(it.supplier_name || it.id)).join('、') : ''}</div>`;
+    html += `<div>收款待复核 ${av.total} 笔${av.total ? '：' + av.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`).join('、') : ''}</div>`;
+    html += `<div>已核待到账 ${ap.total} 笔${ap.total ? '：' + ap.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`).join('、') : ''}</div>`;
+    box.innerHTML = html;
+  } catch (e) {
+    box.textContent = '待办加载失败：' + e;
+  }
+}
+
 function renderProcurementSwimlane(inquiries, orders, shipments, payments) {
   const count = inquiries.length + orders.length + shipments.length + payments.length;
   $('procurementCount').textContent = `${count} 条记录`;
@@ -707,9 +840,23 @@ function renderProcurementSwimlane(inquiries, orders, shipments, payments) {
       const dateStr = (item.created_at || item.updated_at || 0)
         ? new Date(typeof item.created_at === 'number' ? item.created_at * 1000 : item.created_at).toLocaleDateString('zh-CN', {month:'numeric',day:'numeric'})
         : '';
+      // P2-2/P2-1 进度信息：PO 显示收货进度与剩余量；询价显示轮次与中标供应商。
+      let meta = '';
+      if (type === 'order' && typeof item.total_ordered === 'number' && item.total_ordered > 0) {
+        const recv = typeof item.total_received === 'number' ? item.total_received : 0;
+        const remain = typeof item.total_remaining === 'number' ? item.total_remaining : 0;
+        meta = `已收 ${recv}/${item.total_ordered}${remain > 0 ? ` · 剩 ${remain}` : ' · 齐'}`;
+      } else if (type === 'inquiry') {
+        const round = typeof item.round === 'number' && item.round > 0 ? item.round : 1;
+        if (round > 1 || item.winning_supplier_id) {
+          const winner = item.winning_supplier_id ? String(item.winning_supplier_id).slice(-6) : '';
+          meta = `第${round}轮${winner ? ' · 中标 ' + winner : ''}`;
+        }
+      }
       div.innerHTML = `
         <div class="item-id">${shortId}</div>
         <div class="item-amount">${(item.total_amount || 0).toLocaleString(undefined, {minimumFractionDigits:0,maximumFractionDigits:0})} ${item.currency || 'CNY'}</div>
+        ${meta ? `<div class="item-date">${meta}</div>` : ''}
         <div class="item-date">${dateStr}</div>
       `;
       el.appendChild(div);
