@@ -446,3 +446,51 @@
 - **下一步**：B-4 keymap 消费闭环（本窗进行中：rules/CLI/TUI 接线已编码，隔离验证链在跑，
   段 17 记）；I6 画廊；HTTP/MCP 投递（无触发点，defer 不变）；drift-count 90 跨窗专项；
   Wave D 真机五格（环境触发）。隔离树 `.worktrees/b11-verify-da67` 保留至段 17 验证完再 prune。
+
+### 追加段 17（2026-10-18 · B-4 keymap 消费闭环 V 链＋K1-K7 变异探针全红＋绿证）
+
+- **代码提交**：`3ceae0614`（六文件 +412/−137）：rules 逆映射 `Action::from_label`＋
+  `Action`/`Keymap` serde＋`apply_keymap` 的 `unbind` 保留标签；dialogue typed `Keymap`
+  贯穿（查表块移至 vim 门后）＋装配缝 `with_keymap`＋CLI `keymap-set/remove`。
+- **隔离验证链**（`.worktrees/b11-verify-da67` @`68cc75034`＋六文件工作副本；日志
+  `/tmp/ntdance/kw_v*.log`）：
+  - V1 `check --all-targets -p nt-neocode-rules` **RC=0**；V2 `check --all-targets -p neotrix`
+    **RC=0**（11m55s）。
+  - V3 `test -p neotrix --bin neocode`：**71p/0f**。
+  - V4 `test -p neotrix --lib` 首跑 **RC=101**＝`14117p/1f/41ign`，红＝
+    `test_xlsx_sheet_index_boundaries`（`Zip(InvalidArchive("Could not find EOCD"))`）；
+    V4b 复跑 **14118p/0f/41ign（70.74s）全绿** ⇒ 判 flake（与六文件无交集面；原判不删）。
+  - V5 `test -p nt-neocode-rules --lib`：**451p/0f**＋**3p/0f**。
+- **变异探针 K1-K7**（`/tmp/ntdance/kw_probes.sh`；日志 `kw_probes_run.log`；逐枚 `kw/k*.out`）
+  ——每枚真红（`_VERDICT_TEST_RED`）＋`K*_RESTORED_BYTES_OK`：
+  - K1 删 dialogue typed 查表块 ⇒ **6 红**：`test_keymap_help_guard_nonempty_input`／
+    `test_keymap_remap_fires_typed`／`test_keymap_shifted_symbol_matches_bare_combo`／
+    `test_keymap_unbind_disables_default_arm`／`test_keymap_zoom_action_toggles_sidebar`／
+    `test_tui_app_keymap_feed_dispatches_typed_map`。
+  - K2 摘 Help 空输入守卫 ⇒ 1 红 `test_keymap_help_guard_nonempty_input`。
+  - K3 `ZoomPanel` 回 no-op ⇒ 1 红 `test_keymap_zoom_action_toggles_sidebar`。
+  - K4 查表移回 picker 门之前 ⇒ 1 红 `test_keymap_below_picker_gate`。
+  - K5 装配缝 `with_keymap` 忽略入参 ⇒ 1 红 `test_tui_app_keymap_feed_dispatches_typed_map`。
+  - K6 rules `apply_keymap` 摘 `unbind` 保留标签分支 ⇒ 1 红
+    `nt_neocode_config::tests::apply_keymap_unbind_label_removes_default`（`Some(Paste)` vs `None`）。
+  - K7 摘 CLI 试算拒绝 ⇒ 1 红 `keymap_set_roundtrip_and_refusals`（断言原文
+    `cmd_config_keymap_set(&p,"ctrl+o=paste").is_err()`）。
+  - ⚠️ 红名单提取器口径：脚本 `grep -E "^    (l1_action|crates)"` 漏 K6（`nt_neocode_config::`
+    前缀）与 K7（bin 测试无模块前缀）⇒ 两枚红名由 `k6.out`/`k7.out` 人工核实（原判不删，
+    脚本下轮修）。
+  - 探针后残留 **6**（预期＝六文件工作副本，无外溢）；终段绿证 `GREEN_KW` **9p/0f RC=0**。
+- **三条教训（已写进脚本注释）**：
+  1. ⛔ 本机 `CARGO_INCREMENTAL=1` 与 sccache shim 相斥（「sccache: incremental compilation is
+     prohibited」）⇒ 编译即时失败、RC≠0 而**无测试红**——会把「编译错」伪装成「探针红」
+     （首轮七枚全假红的病根）。AGENTS.md「`CARGO_INCREMENTAL=1 cargo xl` 紧循环」在本环境失效；
+     无效轮留档 `kw_probes_run_INVALID_incremental.log`。
+  2. 探针判词**必须见 `test result: FAILED`**（`${NAME}_VERDICT_TEST_RED`）——只判 RC 会收假红。
+  3. bash 3.2：中文旁 `$VAR（` 解析为含 UTF-8 字节的变量名（unbound variable）⇒ 一律 `${VAR}`。
+- **收工自查（本段）**：
+  - [x] 探针 7 枚全「真会失败」＋字节级还原（cp 副本还原）；隔离树运行未留驻
+  - [x] 无效轮/首红/V4 首红如实留档，原判不删
+  - [x] 终段绿证（还原后）`GREEN_KW` 9p/0f
+  - [x] `--only` 提交＋`git log -S` 归属自查
+  - [x] `nt_lock_audit.py`＝**0 可疑（20:43:35 重跑，含 I6 未提交改动面）**
+- **下一步**：隔离树 prune（本段后执行）；I6 画廊（进行中：rules 17p/0f 绿＋TUI 接线近完，
+  编译/探针在途，设计 `DESIGN-NEOCODE-I6-GALLERY-2026-10-18.md`）；其余同段 16 下一步。
