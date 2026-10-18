@@ -81,7 +81,7 @@ pub fn probe_term_caps(window_ms: u64) -> Option<TermQueryOutcome> {
         file.as_raw_fd()
     };
     poll.registry()
-        .register(&mut SourceFd(&mut fd), TTY_TOKEN, Interest::READABLE)
+        .register(&mut SourceFd(&fd), TTY_TOKEN, Interest::READABLE)
         .ok()?;
 
     file.write_all(&term_query_bytes()).ok()?;
