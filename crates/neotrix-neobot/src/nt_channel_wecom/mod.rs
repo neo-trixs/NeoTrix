@@ -488,6 +488,10 @@ fn xml_field(xml: &str, tag: &str) -> String {
 ///    请求体 ⇒ close() 会发 **RST** ⇒ 客户端正在写 body 时被打断，
 ///    报 `Error encountered in a header: Invalid argument (os error 22)`。
 ///    这个 flake 在改掉之前表现为「同一组测试 run1 绿 / run2 红 / run3 绿」。
+// 2026-10-19：只被下方 `#[cfg(test)] mod tests` 使用 ⇒ 非测试 lib 里是死码
+//   （wecom-channel 腿 `--all-targets` + `-D warnings` 实测：read_http_request /
+//   find_header_end 各报 dead_code；该腿此前被 feature-matrix 判空 bug 掩蔽）。
+#[cfg(test)]
 fn read_http_request(stream: &mut std::net::TcpStream) -> Option<String> {
 use std::io::Read as _;
 let mut raw: Vec<u8> = Vec::with_capacity(4096);
@@ -524,6 +528,7 @@ Some(String::from_utf8_lossy(&raw).to_string())
 }
 
 /// 找 `\r\n\r\n` 的位置。
+#[cfg(test)]
 fn find_header_end(raw: &[u8]) -> Option<usize> {
 raw.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
 }
@@ -532,7 +537,9 @@ raw.windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4)
 mod tests {
     use super::*;
     use super::wecom_crypto::encrypt_for_test;
-    use std::io::{Read as _, Write as _};
+    // 2026-10-19：`Read as _` 删除（wecom 腿第 5 条 `-D warnings` 错误，CI 日志
+    //   tail-40 未露出）：读流统一走 `read_http_request`（其体内自带 Read import）。
+    use std::io::Write as _;
     use std::net::TcpListener;
 
     /// ⭐ 按**请求路径**应答的假服务器（而不是「按第几次连接」应答）。
@@ -749,6 +756,9 @@ mod tests {
 <AgentID>218</AgentID>
 </xml>"#;
 
+    // 2026-10-19：中文测试名 + 大写字母触发 `-D non-snake-case`（wecom-channel
+    //   腿实测）；按仓内既有先例（nt_world_search.rs 等）保留可读性，允许之。
+    #[allow(non_snake_case)]
     #[test]
     fn 官方样例文本XML解码正确() {
         let m = decode_callback_xml(SAMPLE_TEXT_XML)
@@ -771,6 +781,7 @@ mod tests {
         );
     }
 
+    #[allow(non_snake_case)]
     #[test]
     fn 非CDATA字段也能解() {
         let x = "<xml><ToUserName>wxA</ToUserName><FromUserName>uB</FromUserName>\

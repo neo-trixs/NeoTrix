@@ -207,7 +207,10 @@ fn default_health_map() -> std::collections::HashMap<String, bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::l0_substrate::ffi::types::*;
+    // 2026-10-19：`use crate::l0_substrate::ffi::types::*;` 删除 —— 上方 `pub use
+    //   types::*;` 经 `super::*` 已带入同名集合，此 glob 解析不出新名字 ⇒ 恒冗余。
+    //   ios-bridge 腿 `--all-targets` + `-D warnings` 实测报 unused import
+    //   （该腿此前被 feature-matrix 判空 bug 掩蔽，run-65 解锁后暴露）。
 
     fn test_config() -> NeoTrixConfig {
         NeoTrixConfig {

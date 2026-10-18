@@ -70,6 +70,7 @@ jobs:
   check:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false          # 2026-10-19：兄弟腿失败不再连坐取消（run-64/65 实测：check(windows) 先红 ⇒ ubuntu/macos 腿被取消，macos 门链与 ubuntu 全量结果被遮蔽）
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     # 2026-10-18：doc-claims 豁免升到 job 级 —— 元门（下文 step）在**子壳**里
@@ -246,6 +247,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false          # 2026-10-19：同上（test(windows) 先红曾取消 ubuntu/macos）
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
@@ -589,6 +591,7 @@ jobs:
   clippy:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false          # 2026-10-19：同上
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
@@ -602,6 +605,7 @@ jobs:
   fmt:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false          # 2026-10-19：同上
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:

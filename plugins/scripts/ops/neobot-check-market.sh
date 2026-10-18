@@ -27,11 +27,24 @@ cd "$ROOT" || exit 2
 echo "能力市场清单门（报告式：演进指标不当阻断）"
 echo
 
-probe=$(timeout 1800 cargo test -p neotrix --lib 运行期探针 -- --nocapture 2>&1 \
-        | grep -oE '^EMERGENCE_PROBE \{.*\}$' | head -1)
+# 2026-10-19：portable timeout —— macos-26 runner **没有 GNU timeout**（coreutils
+#   不在镜像包列表；run-65 desktop 实证整步 0.07s 即败）。缺 timeout 时旧写法连
+#   cargo 都不会被唤起，且 `2>&1 | grep` 会把 bash 的 "command not found" 吞进
+#   管道（本地复现：无管道时可见、带管道时消失）⇒ 日志零线索。此外失败时原来
+#   丢弃原始输出 ⇒ 无法定性；现改为先收 raw 再解析 + 失败时打印尾部。
+if command -v timeout >/dev/null 2>&1; then
+  raw="$(timeout 1800 cargo test -p neotrix --lib 运行期探针 -- --nocapture 2>&1)"
+elif command -v gtimeout >/dev/null 2>&1; then
+  raw="$(gtimeout 1800 cargo test -p neotrix --lib 运行期探针 -- --nocapture 2>&1)"
+else
+  raw="$(cargo test -p neotrix --lib 运行期探针 -- --nocapture 2>&1)"
+fi
+probe="$(printf '%s\n' "$raw" | grep -oE '^EMERGENCE_PROBE \{.*\}$' | head -1)"
 if [ -z "$probe" ]; then
   echo "运行期探针跑不出结果 ⇒ 无法核对市场清单"
   echo "   以「拿不到证据」当「没问题」是错的 ⇒ 判红"
+  echo "   ── 探针原始输出尾部（供定性；此前被丢弃）──"
+  printf '%s\n' "$raw" | tail -20
   exit 1
 fi
 echo "${probe#EMERGENCE_PROBE }" > /tmp/nt-market-probe.json

@@ -196,8 +196,10 @@ type Aes256CbcEnc = cbc::Encryptor<aes::Aes256>;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut as _, KeyIvInit as _};
-    use base64::Engine as _;
+    // 2026-10-19：`KeyIvInit as _` 与 `use base64::Engine as _;` 删除 —— 文件顶部
+    //   已有同名 import（第 29/30 行），测试模块内重复；wecom-channel 腿
+    //   `--all-targets` + `-D warnings` 实测报 unused import。
+    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut as _};
 
     const TOKEN: &str = "QDG6eK";
     // ⛔⛔ **这是本文件自己生成的合法 key，不是从官方文档抄的**。
