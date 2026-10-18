@@ -1588,6 +1588,14 @@ impl TradeStore {
         shipment_id: &str,
         po_id: &str,
     ) -> Result<ShipmentRecord, String> {
+        // 防悬挂关联：PO 不存在即拒绝（否则会静默写入指向不存在 PO 的链接）。
+        if self
+            .get_purchase_order(po_id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .is_none()
+        {
+            return Err(format!("purchase order {po_id} not found"));
+        }
         let mut shipment = self
             .get_shipment(shipment_id)
             .map_err(|e| format!("get shipment: {e}"))?
@@ -1608,6 +1616,14 @@ impl TradeStore {
         payment_id: &str,
         po_id: &str,
     ) -> Result<(), String> {
+        // 防悬挂关联：与货运关联同规（PO 不存在即拒绝）。
+        if self
+            .get_purchase_order(po_id)
+            .map_err(|e| format!("get purchase order: {e}"))?
+            .is_none()
+        {
+            return Err(format!("purchase order {po_id} not found"));
+        }
         let mut proof = self
             .get_payment(payment_id)
             .map_err(|e| format!("get payment: {e}"))?

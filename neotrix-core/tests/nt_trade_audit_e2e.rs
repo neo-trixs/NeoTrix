@@ -499,6 +499,49 @@ async fn audit_24采购写端点全链留痕与校验() {
         });
     assert_eq!(linked.as_deref(), Some("PO-T1"), "收款单应读回关联 PO-T1：{pays}");
 
+    // ── 负路径：不存在的 PO 不得悬挂关联 / 不得留痕 ─────────────────
+    let (code, neg_ship) = http_call(
+        core,
+        "POST",
+        "/v1/trade/purchase-orders/PO-NOPE/associate-shipment",
+        Some(&serde_json::json!({"shipment_id": sid})),
+    )
+    .await;
+    assert_eq!(code, 400, "不存在 PO 的货运关联应 400：{neg_ship}");
+    assert!(
+        neg_ship
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .contains("not found"),
+        "应报 PO 不存在：{neg_ship}"
+    );
+    let (code, ship_neg) = http_call(core, "GET", &format!("/v1/trade/shipments/{sid}"), None).await;
+    assert_eq!(code, 200, "读货运单应 200：{ship_neg}");
+    assert_eq!(
+        ship_neg.get("purchase_order_id").and_then(|v| v.as_str()),
+        Some("PO-T1"),
+        "失败关联不得改写既有链接：{ship_neg}"
+    );
+    let (code, neg_pay) = http_call(
+        core,
+        "POST",
+        "/v1/trade/purchase-orders/PO-NOPE/associate-payment",
+        Some(&serde_json::json!({"payment_id": pay1_id})),
+    )
+    .await;
+    assert_eq!(code, 400, "不存在 PO 的收款关联应 400：{neg_pay}");
+    let (code, nope_audit) = http_call(core, "GET", "/v1/trade/audit?entity_id=PO-NOPE", None).await;
+    assert_eq!(code, 200, "过滤应 200：{nope_audit}");
+    assert_eq!(
+        nope_audit
+            .get("items")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len()),
+        Some(0),
+        "失败关联不得留痕：{nope_audit}"
+    );
+
     // ── PO-T2：create→cancel ───────────────────────────────────────
     let (code, po2) = http_call(
         core,
