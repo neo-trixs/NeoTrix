@@ -9,6 +9,11 @@
 #    ⚠️ 唯一真实低风险簇：nt_trade_inquiry.rs:200 `partial_cmp(..).unwrap()`
 #    （f64 NaN ⇒ panic；数据来自 DB 报价）。
 #    逐条 triage 去向：TODO.yml「unwrap-97-per-owner-triage」（97 位点分派；基线 526 为记录面）。
+# ── 2026-10-18 二度刷新（CI 收口窗）：1fe1c3ddc（trade P3-3）引入位点文本漂移 ——
+#    api.rs trade_record_supplier_quote 旧单行 `.expect("").expect("")` 重签为两行（−1/+2）；
+#    nt_trade_inquiry.rs compute_comparison 2 条为重构真删（−2）。529 → 528（净缩小）。
+#    --strict rc=0 实测（按元门指引选项②：存量位点重签，非扩基线；原判保留）。
+#    ⚠️ 建议 owner 复核 api.rs:3639-3640 两处以 ? 消除（AGENTS.md 禁生产 expect）。
 crates/neotrix-neobot/src/nt_pdf_ground.rsflush_block*chars.get_mut(last).expect("")=	expect
 crates/neotrix-neobot/src/nt_pdf_ground.rsgroup_lineslethead=line.last().expect("");	expect
 crates/neotrix-reasoning/src/kernel_types.rsreasonletb=intermediates.last().expect("");	expect
@@ -190,7 +195,8 @@ neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchiflet
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchlet(info,new_p)=cell.lock().expect("").take().expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchlet(info,p)=cell.lock().expect("").take().expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rsload_batchletp=cell.lock().expect("").take().expect("");	expect
-neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_record_supplier_quote&guard.get_purchase_inquiry(&id).expect("").expect(""),	expect
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_record_supplier_quote.expect("")	expect
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_record_supplier_quote.expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_web/server.rshandle_openapi.expect("")	expect
 neotrix-core/src/l1_action/nt_io/nt_io_web/server.rsstart_server_with.expect(""),	expect
 neotrix-core/src/l2_perception/nt_core_code_search.rsextract_symbols.expect("");	expect
@@ -364,8 +370,6 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk
 neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk(self.orders.get(order_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk(self.shipments.get(shipment_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_crm.rsquery_customersitems.sort_by(|a,b|b.total_revenue.partial_cmp(&a.total_revenue).unwrap());	unwrap
-neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_inquiry.rscompute_comparison.min_by(|a,b|a.total_amount.partial_cmp(&b.total_amount).unwrap());	unwrap
-neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_inquiry.rscompute_comparisonletbest=best.unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsadvance_stageOk(self.deals.get(deal_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsmark_lostOk(self.deals.get(deal_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsmark_wonOk(self.deals.get(deal_id).unwrap())	unwrap
