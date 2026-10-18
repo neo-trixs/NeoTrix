@@ -62,6 +62,44 @@ owner: 贸易/采购域进化（一体窗口）
 | neobot evolve CLI | `evolve proposals/execute/feedback` CLI 接线 | `43aef9d60` | 已提交 |
 
 **全量 lib test**：14011 passed / 3 failed（3 敗全在他窗 `nt_cross_node_evolution`，与贸易域无关，零回归）。
+> ⚠️ 上行为 2026-10-17 快照，**已过期**；2026-10-18 实测值见 §1.2。
+
+## §1.1 增量盘点（2026-10-18，本域窗口）
+
+| 子系统 | 能力 | 提交 | 验收 |
+|---|---|---|---|
+| P0-1 询价单（RFQ）与报价 | `PurchaseInquiry`/`SupplierQuote` 实体；比价门槛（≥2 万需比价，≥2 家满足）；step1→step6 | `20e90546a` | 单测通过 |
+| P0-1 询价 API | `POST/GET /v1/trade/inquiries`、`GET /{id}`、`send`、`quotes`、`compare`、`award` | `eb3e419c6` | OpenAPI 路径覆盖 |
+| P0-2/P0-3 PO 状态机 + 采购-货运-付款关联 | `PurchaseOrder`（Draft→Sent→Confirmed→PartiallyReceived→Received→Cancelled）状态守卫 + 分批收货；PO↔货运/收款关联端点 | `7c1f761ea` | store 生命周期测试 |
+| P0-4 采购泳道看板 | 询价/PO/货运/付款四列泳道，状态着色 + 空态诚实 | `138e730af` | 前端（node --check 语法） |
+| P1-1 智能补货建议 | `InventoryEngine`（补货点 / EOQ 简化式 / 紧急度分级）、`GET /v1/trade/inventory/replenishment` | `d3eef94fe` / `edbe82558` | 单测通过 |
+| P1-1 订单台账 | `trade_orders` V8 表 + `upsert/get/list` | `1bf8453ad` / `11283df12` | 单测通过 |
+| P1-2 比价自动化 + 准入触发 | 比价推荐自动选供应商；新供应商自动触发准入审批 | `46cdb8880` | 单测通过 |
+| P1-3 进化引擎驱动采购策略 | 采购策略 feedback 写回跨节点进化循环 | `2a12be995` | 他窗引擎 37 测 |
+| P1-4 MCP 暴露采购能力 | 采购工具注册 MCP server | `c201e196c` | MCP bridge |
+| P2-1（部分）/P2-3 起步 | 多轮竞价/授单（round/winning_supplier）、V9 准入审批台账、PO↔货运/收款关联 | `977e86933` | 单测 + 冻结计数 |
+| 网关白名单 v7/v8 | 31→48（采购/补货/策略反馈 17 条）→60（订单 3 条 + 竞价/准入/关联） | `c36866179` / `7b9d55952` / `977e86933` | `nt_trade_routes` 冻结计数测试 |
+
+> §1（2026-10-17）记录 PR MVP 存量；本节记录 10-18 增量。批量 P0 收口 + P1/P2 推进 + P3 起步见 §1.2。
+
+## §1.2 增量盘点（2026-10-18 第二批：P2 收口 + P3 审计，本域窗口）
+
+| 子系统 | 能力 | 提交 | 验收 |
+|---|---|---|---|
+| P2-4 成本与应付估算 | `GET /v1/trade/procurement/cost-report`：供应商×币种聚合（收货计提 + 关联付款归属） | `10bc0b666` | 单测 |
+| 库存→PR 闭环 | `POST /v1/trade/procurement/auto-pr`：补货建议→自动生成 PR（未结去重、`dry_run` 预演、`audit_warnings` 诚实暴露） | `10bc0b666` | 单测 |
+| P3-1 审批矩阵（只读队列） | `GET /v1/trade/approvals/pending`：PR/准入/收款跨域聚合（路由依据 + 账龄，只读） | `10bc0b666` | 单测 |
+| P2-4/P3-4 成本趋势 | `GET /v1/trade/procurement/cost-trend`：按月×币种（纯算不落库，口径 notes 声明） | `10bc0b666` | 单测 |
+| 收货入库联动 | 收货行含 `product_id` 时同步入库（`add_inventory_stock`），响应回 `inventory_update`；无关联行诚实 null | `10bc0b666` | store 单测 |
+| 网关白名单 v9 | 60→65（cost-report/auto-pr/cost-trend/approvals-pending/全局收款 + 2 处方法漂移修复 POST→GET） | `10bc0b666` | 冻结计数 65 |
+| P2/P3 前端四视图 | 泳道/一键补货/成本报表/待办审批（+147 行，视图函数簇） | `02cdfabcc` | `node --check` |
+| P3-3 审计日志 | `trade_audit_log`（V10 迁移 + 2 索引）；链式哈希 `SHA256(prev‖ts‖actor‖action‖entity_type‖entity_id‖detail)`（`\n` 分隔、创世 64×'0'）；**24 个采购写端点** handler 层接线（PO×7 / 询价×8 / PR×2 / auto-pr×1 / 准入×3 / 收款×3；`audit_or_warn` 失败只告警不改判，`audit_warning`/`audit_warnings` 并入响应）；`POST /v1/trade/approvals` 统一审批动作门面（PR 决策/准入批驳/收款推进）；`GET /v1/trade/audit`（entity_type/entity_id/actor/limit 过滤）+ `GET /v1/trade/audit/verify`（全链重算+prev 链接） | 本批 `1fe1c3ddc` | `nt_trade_audit_e2e`（24 端点 HTTP 驱动 + 元组断言 + 过滤 + 链校验）+ store 2 测 + 模块 5 测 |
+| 网关白名单 v10 | 65→68（approvals/audit×2） | 本批 `1fe1c3ddc` | 冻结计数 68 |
+| 询价比价 NaN 加固 | `compute_comparison` 排序改 `partial_cmp(...).unwrap_or(Ordering::Equal)` + let-else（异常单价不再 panic） | 本批 `1fe1c3ddc` | 模块单测 |
+| PO↔货运/收款关联修复 | 新 E2E 首跑抓出两 handler 参数反序（store 签名 `(shipment_id, po_id)`，实传 `(&id=PO, &shipment_id)` ⇒ 恒 400「shipment {PO} not found」）；换正同修收款；两 JSON 转换器补 `purchase_order_id`（关联由「写得进读不回」变为可读回） | 本批 `1fe1c3ddc` | E2E 读回断言（GET shipment / contract payments） |
+| associate 防悬挂关联 | store 两关联方法入口补 `get_purchase_order(po_id)` 存在性校验（此前可静默写入指向不存在 PO 的链接 + 200 + 留痕）；E2E 负路径断言（PO-NOPE→400 / 链接不改写 / 审计 0 条） | 本批 `0cce8c814` | E2E 负路径 |
+
+> 本批回执（2026-10-18，C=`1fe1c3ddc` / C1b=`0cce8c814`）：全量 `cargo test -p neotrix --lib` **14143 passed / 1 failed / 41 ignored**（唯一败者 = `nt_shield_agentic_scan` 端口 TOCTOU flaky，isolated 6/6 绿，与贸易批零关联）；`nt_trade_dual_e2e` 2/2；`nt_trade_audit_e2e` 1/1（C1 态；含负路径的 C1b 提交态重跑见交接 §4）；neobot 1133/1133（含白名单 v10 冻结计数）；`cargo check --all-targets -p neotrix` RC=0（29m35s 档；唯一告警 = 他窗 `update.rs` unused imports）。
 
 ## §2 对标分析（GitHub 开源外贸电商/采购系统）
 
