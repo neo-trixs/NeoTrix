@@ -187,7 +187,7 @@ fn task_steps(task_id: String) -> Result<serde_json::Value, String> {
 fn settings_snapshot() -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let providers = providers_if_store(&cfg.db_path())?;
-    let out = snapshot_from(&cfg, &providers);
+    let out = snapshot_from(&cfg, &cfg.data_dir, &providers);
     // S2 遥测发射（best-effort：遥测写失败不得让用户的读失败。
     // actor 恒 "human" —— 桌面壳暂无用户身份体系，编一个就是造假）。
     // ⛔ 先判库存在：读面不建库（R4a/R4c-1 纪律），没库即无遥测，不补。
@@ -231,8 +231,14 @@ fn project_provider(p: &neotrix_neobot::nt_provider::Provider) -> serde_json::Va
 /// 纯投影（可单测）：配置快照 + 端点清单（键集固定，前端按此渲染）。
 fn snapshot_from(
     cfg: &neotrix_neobot::NeobotConfig,
+    data_dir: &std::path::Path,
     providers: &[neotrix_neobot::nt_provider::Provider],
 ) -> serde_json::Value {
+    // 插件清单：manifest 即文件，与库无关，缺目录不报错（与 diagnostics 同口径）。
+    let plugins = neotrix_neobot::nt_plugins::load_dir(data_dir)
+        .map(|ms| ms.iter().map(|m| m.name.clone()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let disabled = neotrix_neobot::nt_plugins::list_disabled(data_dir);
     serde_json::json!({
         "policy_mode": cfg.policy_mode.as_str(),
         // F2 五档位表（D-UI-04：全画出来，Plan 置灰写原因；键集固定，见形状门）。
@@ -259,6 +265,8 @@ fn snapshot_from(
         },
         "dsh_api_configured": !cfg.dsh_api_url.is_empty(),
         "providers": providers.iter().map(project_provider).collect::<Vec<_>>(),
+        "plugins": plugins,
+        "disabled": disabled,
     })
 }
 
@@ -1546,7 +1554,7 @@ mod tests {
                 enabled: false,
             },
         ];
-        let v = super::snapshot_from(&cfg, &providers);
+        let v = super::snapshot_from(&cfg, &cfg.data_dir, &providers);
         // 顶层键集固定（前端按此渲染；加键必须同步改测试）。
         let mut top: Vec<&str> = v.as_object().expect("object").keys().map(|s| s.as_str()).collect();
         top.sort_unstable();
@@ -1558,12 +1566,14 @@ mod tests {
                 "computer_allow",
                 "computer_hosts",
                 "dsh_api_configured",
+                "disabled",
                 "engine",
                 "extra_deny",
                 "human_has_control",
                 "max_steps",
                 "policy_grades",
                 "policy_mode",
+                "plugins",
                 "providers",
                 "write_budget",
             ],

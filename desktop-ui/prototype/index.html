@@ -732,6 +732,7 @@ pre.payload.short{max-height:180px}
         <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
         <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
         <button class="settings-tab" id="settings-tab-runtime" role="tab" aria-selected="false" aria-controls="settings-sec-runtime" data-sec="runtime" tabindex="-1"><span data-ic="diag"></span>运行</button>
+        <button class="settings-tab" id="settings-tab-plugins" role="tab" aria-selected="false" aria-controls="settings-sec-plugins" data-sec="plugins" tabindex="-1"><span data-ic="plugin"></span>插件</button>
       </div>
       <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
       <div class="settings-sec" id="settings-sec-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden>
@@ -751,6 +752,7 @@ pre.payload.short{max-height:180px}
         </div>
       </div>
       <div class="settings-sec" id="settings-sec-runtime" role="tabpanel" aria-labelledby="settings-tab-runtime" hidden></div>
+      <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden></div>
     </section>
   </aside>
 </div>
@@ -806,6 +808,7 @@ const ICONS = {
   record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
   gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
   settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
+  plugin: '<path d="M12 2c3.3 0 6 2.7 6 6v4c0 3.3-2.7 6-6 6h-4v2c0 3.3-2.7 6-6 6H4c-3.3 0-6-2.7-6-6v-4c0-3.3 2.7-6 6-6h4V8c0-3.3 2.7-6 6-6h2z"/>',
 };
 function iconSVG(name, size) {
   const body = ICONS[name] || "";
@@ -1474,11 +1477,49 @@ function renderSettingsProviders(snap) {
     pb.appendChild(d);
   }
 }
+function renderSettingsPlugins(snap) {
+  const box = $("settings-sec-plugins"); if (!box) return;
+  box.replaceChildren();
+  const plugins = snap.plugins || [];
+  const disabled = snap.disabled || [];
+  const card = setCard("插件隔离", "与 CLI `neobot plugin` 同语义；隔离后插件不再装配，恢复即可重用。缺目录不报错。");
+  if (!plugins.length && !disabled.length) {
+    card.appendChild(el("p", "未发现插件。"));
+    box.appendChild(card);
+    return;
+  }
+  const live = plugins.filter(p => !disabled.includes(p));
+  for (const name of live) {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(el("span", name));
+    const q = el("button", "隔离"); q.className = "btn-sm danger";
+    q.onclick = async () => {
+      try { await invoke("plugin_disable", { name }); toast("已隔离插件：" + name, "success"); }
+      catch (e) { toast("隔离失败：" + e, "error"); }
+      loadSettings();
+    };
+    row.appendChild(q); card.appendChild(row);
+  }
+  for (const name of disabled) {
+    const row = document.createElement("div"); row.className = "row";
+    row.appendChild(el("span", name + "（已隔离）"));
+    const back = el("button", "恢复"); back.className = "btn-sm";
+    back.onclick = async () => {
+      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
+      catch (e) { toast("恢复失败：" + e, "error"); }
+      loadSettings();
+    };
+    row.appendChild(back); card.appendChild(row);
+  }
+  box.appendChild(card);
+}
+
 async function loadSettings() {
   const snap = await invoke("settings_snapshot");
   renderSettingsGeneral(snap);
   renderSettingsProviders(snap);
   renderSettingsRuntime(snap);
+  renderSettingsPlugins(snap);
   setSettingsSection(settingsSection);
 }
 
