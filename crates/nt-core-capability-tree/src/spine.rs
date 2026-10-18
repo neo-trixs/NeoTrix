@@ -210,11 +210,13 @@ impl std::error::Error for SpineError {}
 
 // ─── 脊柱 ────────────────────────────────────────────────────────────────
 
-/// 一个已登记的能力（执行器 + 自述 + 计数）。
+/// 一个已登记的能力（执行器 + 自述）。
+///
+/// 2026-10-18：原 `inflight: Arc<()>` 字段**从未被读**——排空判据实际走
+/// [`Spine::inflight_count`] → `Spine.inflight` 表 ⇒ CI `-D warnings` 下
+/// dead_code 报错，删除。将来若接通「调用方持 Arc 计数」式在途跟踪，再按需加回。
 struct Entry {
     exec: Arc<dyn CapabilityExecutor>,
-    /// 在途调用计数（`unregister` 的排空判据）
-    inflight: Arc<()>,
 }
 
 /// 运行时能力真源。
@@ -255,10 +257,7 @@ impl Spine {
         }
         self.entries.insert(
             id.clone(),
-            Entry {
-                exec,
-                inflight: Arc::new(()),
-            },
+            Entry { exec },
         );
         Ok(())
     }
@@ -295,10 +294,7 @@ impl Spine {
             .entries
             .insert(
                 id.clone(),
-                Entry {
-                    exec,
-                    inflight: Arc::new(()),
-                },
+                Entry { exec },
             )
             .map(|e| e.exec);
         Ok(old)

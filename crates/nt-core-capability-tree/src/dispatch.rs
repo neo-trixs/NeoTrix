@@ -36,8 +36,12 @@
 //! ⇒ 端口签名必须携带它。
 
 // ⛔ S4（2026-10-09）：`BTreeMap` 原为影子 `Table` 服务，表已删除 ⇒ import 去掉。
-//    `Mutex` / `OnceLock` 仍被 `test_guard` 所需，**故保留**（clippy 曾把它们
-//    误报为 unused —— 那是因为 `test_guard` 带 `#[cfg(test)]`，非 test 构建下才不可见）。
+//    `Mutex` / `OnceLock` 仅 `test_guard` 所需，而 `test_guard` 带 `#[cfg(test)]`
+//    ⇒ 本 import 必须**同门控**（否则非 test 构建下确为 unused import）。
+//    （2026-10-18 勘正：原文写 clippy「误报」—— **不对**。CI 首跑实证：
+//     RUSTFLAGS=-D warnings 下非 test 构建此 import 即 unused-imports 报错；
+//     本地不带 -D warnings 只是警告，故一直未红。见 ci.yml run 39079150593。）
+#[cfg(test)]
 use std::sync::{Mutex, OnceLock};
 
 /// 派发函数签名：`输入 id` → `输入负载` → `会话键` → `结构化结果`（async 装箱 future）。

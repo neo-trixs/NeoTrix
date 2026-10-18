@@ -82,6 +82,16 @@ KNOWN_GONE = {
     ("plugins/scripts/check-truth-surface.sh", "neotrix-core/src/blob.o"): (
         "check-truth-surface.sh selftest 临时夹具，随 selftest 创建即删除",
     ),
+    # 2026-10-18 补 2 条（CI 首跑实证 run 39079150593 desktop job）：
+    # nt_mapgen.py 文本里的 `.project-map` 系**生成物目录**（其 -h 用法行 /
+    # 自身 selftest 夹具 / skip 集合成员），非扫描输入；目录在 .gitignore 内
+    # ⇒ 干净检出（CI）不存在**属正常**——此前被按 KNOWN_ROOTS 判硬缺失。
+    ("plugins/scripts/ops/nt_mapgen.py", ".project-map"): (
+        "生成物目录（.gitignore scratch；nt_mapgen.py --out 目标），干净检出不存在属正常",
+    ),
+    ("plugins/scripts/ops/nt_mapgen.py", ".project-map/codemap.json"): (
+        "同上 —— nt_mapgen.py 生成物（用法行/selftest 夹具里出现），干净检出不存在属正常",
+    ),
 }
 
 # 「长得像路径但是给人看的说明文字」，逐条给出理由。

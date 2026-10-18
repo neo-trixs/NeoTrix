@@ -186,8 +186,11 @@ import tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot"]
-BASELINE = os.path.join(REPO, "scripts", "security-wiring-baseline.txt")
-TRUTH_BASELINE = os.path.join(REPO, "scripts", "truth-surface-baseline.txt")
+# 2026-10-18 勘正：`scripts/` 目录已在 589ae0e81 整体迁入 `plugins/scripts/`
+# ⇒ 两条基线路径同步迁移。此前指向已消失的目录 ⇒ CI `--strict` 直接
+# 「需要先建立基线」失败（ci.yml run 39079150593 的 security-wiring job 实证）。
+BASELINE = os.path.join(REPO, "plugins", "scripts", "security-wiring-baseline.txt")
+TRUTH_BASELINE = os.path.join(REPO, "plugins", "scripts", "truth-surface-baseline.txt")
 
 SKIP_DIRS = ("/target", "/node_modules", "/.git", "/.worktrees", "/target-metadata")
 
