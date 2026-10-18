@@ -131,10 +131,12 @@ min/max 汇总 + 浓缩读数）。
 | 文件 | 行数 | 职责 |
 |---|---|---|
 | `neotrix-core/src/l1_action/nt_neocli/mod.rs` | 101 | 门面 + 三模块再导出 + 自证测试 |
-| `neotrix-core/src/l1_action/nt_neocli/nt_neocli_input.rs` | 713 | 输入重组 + 证据门（15 测试） |
+| `neotrix-core/src/l1_action/nt_neocli/nt_neocli_input.rs` | 713 | 输入重组 + 证据门（15 测试；2026-10-18 已删，见下注） |
 | `neotrix-core/src/l1_action/nt_neocli/nt_neocli_migrate.rs` | 600 | 确定性导入（15 测试） |
 | `neotrix-core/src/l1_action/nt_neocli/nt_neocli_status.rs` | 373 | ctx 条 + TPS 表（14 测试） |
 | `neotrix-core/src/bin/nt_neocli.rs` | 611 | **`neocli` 二进制**（9 测试） |
+
+> 2026-10-18 注：本表所列 `nt_neocli` 族路径已删（模块先抽至独立 crate、改名后孤儿化，T10 退役删除；旧 bin 退役）——现役入口＝`nt-neocode`。
 
 `neocli` 子命令：`run` / `migrate-list` / `migrate` / `status` / `live` /
 `reassemble` / `doctor`。

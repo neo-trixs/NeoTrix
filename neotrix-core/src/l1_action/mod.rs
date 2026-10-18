@@ -40,6 +40,7 @@ pub mod nt_solid_glass; // Solid Glass 设计系统（solid-glass 熔炼）
 // 2026-10-13：nt_neocli 13 纯规则模块已抽成独立 crate `nt-neocli-rules`
 //（仿 nt-term-viz 先例；验证永久脱离主树红绿）。消费者见 bin/nt_neocli.rs。
 // 2026-10-14 改名：crate → `nt-neocode-rules`，消费者 → bin/nt_neocode.rs。
+// 2026-10-18 退役：孤儿遗留 `nt-neocli-rules` 已删（T10 裁决；零消费者；git 历史保留）。
 pub mod nt_core_harness;
 pub mod nt_core_simulate_engine;
 

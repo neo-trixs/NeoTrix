@@ -117,7 +117,7 @@ nt_memory_wikiskill.rs (298行, 0测试, 库外0引用)
 ## 6.5 本次吸收清单（dsh-TUI → `nt_neocli/`）
 
 本会话从上游 `ccch1mneyyy/dsh-TUI`（MIT，零克隆取源）共吸收 **9 条纯规则**，
-全部落在 `neotrix-core/src/l1_action/nt_neocli/`：
+全部落在 `neotrix-core/src/l1_action/nt_neocli/`（2026-10-18 已删——随改名与 T10 退役裁决；见下）：
 
 | 模块 | 行 | 上游机制 |
 |---|---|---|

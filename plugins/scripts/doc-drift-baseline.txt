@@ -32,6 +32,9 @@
 #
 # ⚠️ 本文件曾被一次批量脚本写坏（128/129 条丢失，04da1dec）。
 #    改本文件时**务必先备份 + 改后重跑门验证**，不要凭印象写盘。
+#
+# 2026-10-18（T10）：清 5 条 neocli 条目——引用处已注「已删」（门如实归 SKIPPED）；
+#   孤儿 crate nt-neocli-rules 同日退役删除（零消费者）。
 config/tokenizer
 crates/_archive/
 crates/atlas-agents/src/actor.rs
@@ -183,7 +186,6 @@ docs/themes.en.md
 docs/usage.md
 neotrix-core/benches/agent_eval.rs
 neotrix-core/l4/
-neotrix-core/src/bin/nt_neocli.rs
 neotrix-core/src/l0
 neotrix-core/src/l0_substrate/nt_core_axiom_tree.rs
 neotrix-core/src/l0_substrate/nt_ecs.rs
@@ -195,10 +197,6 @@ neotrix-core/src/l1_action/nt_act/video_audit_trail.rs
 neotrix-core/src/l1_action/nt_core_bank/tier.rs
 neotrix-core/src/l1_action/nt_infra_ai/inspection.rs
 neotrix-core/src/l1_action/nt_io/nt_io_hive_agent_loop.rs
-neotrix-core/src/l1_action/nt_neocli/
-neotrix-core/src/l1_action/nt_neocli/nt_neocli_input.rs
-neotrix-core/src/l1_action/nt_neocli/nt_neocli_migrate.rs
-neotrix-core/src/l1_action/nt_neocli/nt_neocli_status.rs
 neotrix-core/src/l3_embodiment/nt_computer.rs
 neotrix-core/src/l5_cognition/nt_cognition_facade.rs
 neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_

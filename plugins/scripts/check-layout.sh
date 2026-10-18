@@ -92,7 +92,7 @@ ALLOW_DIRS="
 .opencode|状态|opencode agent 定义
 .worktrees|运行期|worktree 目录（已 gitignore，允许存在）
 config|构建|真配置：cliff.toml / .gitleaks.toml / .env.example（根配置已收敛到本目录）
-crates|源码|workspace 12 个 crate（neotrix-audit / -consciousness / -gateway / -multi-agent / -neobot / -reasoning / -sysctl / -types / nt-computer-cdp / nt-core-capability-tree / nt-neocli-rules / nt-term-viz；2026-10-13 实测，旧注"9个"已过期。注：apps/ 空目录已于同日 rmdir，其 ALLOW 行同步删除——重建 apps/ 会被本门判 VIOL，需重新声明）
+crates|源码|workspace 15 个成员（crates/ 下 14 个：neotrix-audit / -consciousness / -gateway / -memmap / -multi-agent / -neobot / -reasoning / -sysctl / -types / nt-computer-cdp / nt-core-capability-tree / nt-design-tokens / nt-neocode-rules / nt-term-viz ＋ 根 neotrix-core；2026-10-18 实测，旧注"12个"已过期；nt-neocli-rules 孤儿同日退役删除（零消费者，git 历史保留）。注：apps/ 空目录已于同日 rmdir，其 ALLOW 行同步删除——重建 apps/ 会被本门判 VIOL，需重新声明）
 docs|文档|文档主目录（architecture/ 标准 / plans/ 方案 / adr/ 决策 / standards/ 规范 / api/；sessions/ 交接索引已并入，docs/notes/ 本地笔记由 .gitignore 排除）
 models|数据|模型权重 + 训练脚本（gitignored，删了只能重下）
 neotrix-core|源码|核心 crate，L0–L6 七层 + neotrix/ 第二棵树

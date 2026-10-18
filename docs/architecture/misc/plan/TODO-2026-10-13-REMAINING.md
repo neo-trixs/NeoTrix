@@ -91,6 +91,7 @@
 - U4：Doctor 主名改 `env`（`doctor` 留可见别名过渡）+ 输出头同步。
 - 阻塞：`neotrix` lib 他窗 credit WIP 四处 E0063（`nt_dispatcher_core.rs:756` + `nt_reason_entry.rs:51/105/121`），bin 测编不过。只报不碰；绿后跑 `cargo test -p neotrix --bin neocli` + 沙箱三路径再交。
 - 未提交文件：仅 `neotrix-core/src/bin/nt_neocli.rs`（他窗 6 文件不动）。
+- 2026-10-18 注：`nt_neocli.rs` 已删——改名 `nt_neocode.rs` 后旧 bin 退役（孤儿 crate `nt-neocli-rules` 亦于 T10 删除）。
 - 现状：U0 只落了预设回退链 + `env` 别名；`config.json` 主源写路径未做。
 - 判据：`neocli config` 写主源 + 旧 `doctor` 名让路单测。
 
