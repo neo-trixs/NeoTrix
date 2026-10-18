@@ -378,6 +378,7 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_in
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_orderletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_requestletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_shipmentletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_supplier_onboardingletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_dealsletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_inventoryletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_ordersletconn=self.conn.lock().unwrap();	unwrap
@@ -386,10 +387,12 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_i
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_ordersletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_requestsletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_shipmentsletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_supplier_onboardingletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsmigrateletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsquery_customersletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsrecord_payment_entryletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsschema_versionletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rssubmit_supplier_onboardingletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_customerletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_dealletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_inventoryletconn=self.conn.lock().unwrap();	unwrap
