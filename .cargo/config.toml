@@ -77,3 +77,10 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 #   必须与本 wrapper **成对存在**。
 [build]
 rustc-wrapper = "plugins/scripts/ops/nt_sccache_shim.sh"
+
+# ⚠️ 2026-10-18：Windows 上 cargo **无法执行**本 wrapper —— CreateProcess 不认
+# shebang（`.sh` 不是可执行文件）⇒ 首个 rustc 调用即败。实测 run 61/62 的
+# CI check(windows) 在 fresh-build step **1 秒**红；且当时 CARGO_TERM_COLOR=always
+# 的 ANSI 让门的 `grep '^error'` 计数为零，门报成「0 errors across 0 files」。
+# 处置：ci.yml / release.yml 顶层 env 设 `RUSTC_WRAPPER: ""` 旁路（空值 = cargo
+# 语义上的「无 wrapper」，本地实验实证）；本地不经该 env ⇒ wrapper 照旧生效。

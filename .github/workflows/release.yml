@@ -9,6 +9,13 @@ on:
         description: "Release version"
         required: true
 
+env:
+  # 2026-10-18：同 ci.yml 顶层修复 —— Windows runner 上 cargo 无法执行仓内
+  # `.sh` rustc-wrapper（CreateProcess 不认 shebang）⇒ build-cli 的
+  # windows-latest 腿会在 upload-rust-binary-action 的 cargo build 上同样失败。
+  # 空值 = cargo 语义上的「无 wrapper」（实证见 ci.yml 注释）。
+  RUSTC_WRAPPER: ""
+
 jobs:
   changelog:
     runs-on: ubuntu-latest

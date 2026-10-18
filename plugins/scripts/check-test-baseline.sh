@@ -79,7 +79,10 @@ command -v cargo >/dev/null 2>&1 || { echo "cargo not found" >&2; exit 2; }
 if [ "$UPDATE" -eq 1 ]; then
   RAW=$(mktemp)
   echo "=== running suite to record the ledger (this takes a few minutes) ==="
-  cargo test --lib -p "$PKG" -- --test-threads=2 >"$RAW" 2>&1
+  # 2026-10-18：CI 全局 CARGO_TERM_COLOR=always 会 ANSI 污染编译错误行，
+  # 使下方 `^error\[E…\]|^error: could not compile` 的 ABORT 守卫漏判
+  # ⇒ 会把「编译不过的树」记成基线。两处 cargo test 一律强制 never。
+  CARGO_TERM_COLOR=never cargo test --lib -p "$PKG" -- --test-threads=2 >"$RAW" 2>&1
   # Distinguish a BUILD error from a test failure. `error: test failed, to rerun
   # pass ...` is the suite's own failure summary, not a compile error — matching
   # a bare `^error` would abort on exactly the thing this gate exists to record.
@@ -102,7 +105,7 @@ trap 'rm -f "$RAW" "$CUR"' EXIT
 
 echo "=== NeoTrix test-failure baseline gate ==="
 echo "running: cargo test --lib -p $PKG  (a few minutes)"
-cargo test --lib -p "$PKG" -- --test-threads=2 >"$RAW" 2>&1
+CARGO_TERM_COLOR=never cargo test --lib -p "$PKG" -- --test-threads=2 >"$RAW" 2>&1
 RC=$?
 
 SUMMARY=$(grep -E "^test result:" "$RAW" | tail -1)
