@@ -134,3 +134,18 @@
 - ☑ **时间戳实测**：`date` 现取 `2026-10-18 22:31:39 +0800`。
 - ☑ **三载体对账**：`nt_molt.py --check` OK（6 条在账，advisory 0；收尾 22:31 实测——较会话早前 7 条为他窗蜕皮漂移，无违规）；本交接件状态表 ≡ §8.2 表；session 侧无已完成滞留（本文件即工单）。
 - ☑ **重章**：`nt_handoff_attest.py stamp` + `verify` rc=0（sidecar 同提交）。
+
+## 9. 经验吸收（experience-tree 五阶段，2026-10-18 22:44）
+
+- **通道判定**：launchctl 无 Rust daemon（pending 消费者未常驻；ps 仅见他窗 cargo）⇒ 走 CLI 直落（协议 MUST 步骤 `neotrix-experience absorb`），**不投** `pending-absorb.json` 槽（防双吸重试回路）。
+- **落盘**：`session_id=sess_1792334481_04ae5126` · `cycle=trade-p3-audit-2026-10-18` · **6/6 写入**；自动蒸馏触发（未蒸馏 772 ≥ 阈值 60 ⇒ 2 蒸馏组 / 6 条标记 distilled / 2 能力模式 + 1 意识体维度 insight）；3 条提升 signal=0.76（consciousness_tree / meta_cognition）+ 4 条迭代目标写入 `.neotrix/capability_registry.json`；observation chunk 0（849 tokens / 6 sources）；field v327→v329。原始输出存证 `/private/var/folders/jr/dt_13j7x24l1ny74bk23dp080000gn/T/opencode/absorb_trade.out`。
+- **6 条目**（均带 file:line 级 evidence）：E1 共享树未提交改动被他窗路径级抹除·取证三件套（NT-META）｜E2 反脆弱收尾纪律「先提交后验证」+ 编译态 marker 协议（NT-META）｜E3 flaky 零重建定性法（`deps` 测试二进制 `--exact` ×N + 读测试体，NT-META）｜E4 门 rc 语义只信脚本源码取证（NT-META）｜E5 关联写操作防悬挂纪律 + 负路径断言（NT-ACT）｜E6 E2E 抓真 bug 链（反序→读回→防悬挂，NT-ACT）。
+- **反馈**：6 条 route 登记——⚠️ 首次用 `list --cycle` 显示的 key **末位被截** ⇒ ghost 门正确拒绝 6/6（**门有效性活证据**）；改从 `knowledge.db` 直取真实 key 后 6/6 登记成功。`route-verify` = **0 幽灵 / 127 条**。检索回放三证：`悬挂外键` → E5（μ=25.0）+[关联]E6；`路径级 restore` → E1（μ=45.6）+[关联]E2；`先提交后验证` → E2（μ=18.8）+[关联]`branch_2059`（2026-10-12「工作树产出被抹」同族 ⇒ **本事故为已知问题类再现，非新病**）。
+- **核心建议（给下一轮/下一窗）**：
+  - **R1** 长验证窗口（≥10min）一律**先提交后验证**：提交后任何 restore/checkout 成 no-op；验证仍必须先于任何文档声明完成，若红 fix-forward。
+  - **R2** flaky 定性用**零重建法**（`deps` 二进制 `--exact` ×N + 读测试体找环境依赖），先定性再决定改不改，勿盲改。
+  - **R3** 门 rc/数字漂移**先读脚本源码**取证（rc 4→3 实证），再解读现场。
+  - **R4** 共享树归属双查（`-S` 双向）+ ⛔ 不在 index 上做拆分（`--only` 取工作树内容）。
+  - **R5** 域内推进序：审计过滤 UI + 审批动作化（§5 前两条·前端缺口）→ PG/MCP 真两进程（按路线图）。
+  - **R6** `neotrix-experience` 务实坑：`list` 显示 key 不可直接复制（末位截断）；机器取真 key 走 `knowledge.db` `branch_%` 直查（`route` 门会拒截断 key，见上）。
+- **重章**：本节追加后 re-stamp，`verify` rc=0，sidecar 随 C2b 同步提交。
