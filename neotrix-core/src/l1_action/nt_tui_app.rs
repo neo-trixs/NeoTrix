@@ -66,11 +66,10 @@ use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
 use nt_neocode_rules::nt_neocode_permission::{can_act, Preset, Risk};
 use nt_neocode_rules::nt_neocode_replay::fold_long_line;
 use nt_neocode_rules::nt_neocode_sidepanel::{
-    split as sidepanel_split, SidePanelGeom, CHAT_MIN_COLS, PANEL_MIN_COLS,
+    split as sidepanel_split, SidePanelGeom, PANEL_MIN_COLS,
 };
 use nt_neocode_rules::nt_neocode_truncate::truncate_middle;
 use nt_neocode_rules::nt_neocode_undo::UndoStack;
-use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, AtomicU8, Ordering},
     mpsc, Arc, Mutex,
@@ -106,7 +105,7 @@ pub enum UiEvent {
     /// T4：人面留痕（生效门拦截等；纯文本入实录，永不触发 UI 退出）。
     Note { text: String },
     /// drive 终态（core 经工作线程 join 交还，不走事件）。
-    Finished { outcome: NtInnerLoopOutcome },
+    Finished { outcome: Box<NtInnerLoopOutcome> },
 }
 
 /// 进度接收器（工作线程侧）：转交 UI + 暴露取消旗。
@@ -1321,7 +1320,7 @@ pub fn run_tui_session(
     config: NtTaskLoopConfig,
     max_rounds: usize,
     skills: Vec<NtSkillBrief>,
-) -> Result<(NtInnerLoopOutcome, CrystalCore), (String, CrystalCore)> {
+) -> Result<(NtInnerLoopOutcome, CrystalCore), Box<(String, CrystalCore)>> {
     let (ev_tx, ev_rx) = mpsc::channel::<UiEvent>();
     let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -1379,7 +1378,7 @@ pub fn run_tui_session(
     let term = build_terminal();
     let mut terminal = match term {
         Ok(t) => t,
-        Err(e) => return Err((e, core)),
+        Err(e) => return Err(Box::new((e, core))),
     };
     let _guard = TuiTerminalGuard::new();
 
@@ -1399,17 +1398,17 @@ pub fn run_tui_session(
         let engine = NtInnerLoop::new(config, max_rounds);
         let outcome =
             engine.drive_with_sink(&goal_worker, &mut core, &*ask, &human, Some(&sink));
-        let _ = worker_ev.send(UiEvent::Finished { outcome: outcome.clone() });
+        let _ = worker_ev.send(UiEvent::Finished { outcome: Box::new(outcome.clone()) });
         (outcome, core)
     });
 
     app_main_loop(&mut app, &mut terminal, ev_rx, rep_tx, &cancel);
     // 工作线程收尾（join 有界，见上）。
     worker.join().map_err(|_| {
-        (
+        Box::new((
             "worker 线程崩溃".to_string(),
             CrystalCore::new("ntcode-recovered"),
-        )
+        ))
     })
 }
 
@@ -2625,7 +2624,7 @@ fn render_transcript_app(
 ) {
     let items: Vec<ListItem> = transcript_lines(&app.state.transcript, app.state.scroll)
         .into_iter()
-        .map(|l| ListItem::new(l))
+        .map(ListItem::new)
         .collect();
     let title = transcript_title(&app.state.goal, app.state.scroll, area.width);
     let list = List::new(items).block(Block::default().borders(Borders::ALL).title(title));

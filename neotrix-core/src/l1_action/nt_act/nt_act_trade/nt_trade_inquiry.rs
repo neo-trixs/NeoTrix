@@ -232,7 +232,7 @@ impl PurchaseInquiry {
     /// 是否可授单（Compared 且比价通过，或金额<2 万且已有报价）。
     pub fn can_award(&self) -> bool {
         matches!(self.status, InquiryStatus::Compared)
-            && self.comparison.as_ref().map_or(false, |c| c.meets_comparison_threshold)
+            && self.comparison.as_ref().is_some_and(|c| c.meets_comparison_threshold)
             || (!self.requires_comparison() && !self.quotes.is_empty())
     }
 }

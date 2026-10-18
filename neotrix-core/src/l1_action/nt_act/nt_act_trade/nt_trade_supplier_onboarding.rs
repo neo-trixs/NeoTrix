@@ -163,7 +163,7 @@ impl SupplierOnboardingEngine {
     pub fn list_onboarding(&self, status: Option<OnboardingStatus>) -> Vec<SupplierOnboardingRequest> {
         self.requests
             .values()
-            .filter(|r| status.map_or(true, |s| r.status == s))
+            .filter(|r| status.is_none_or(|s| r.status == s))
             .cloned()
             .collect()
     }
