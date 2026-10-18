@@ -346,3 +346,17 @@
   - [x] 未抬分：benchmark §3 时效注增量＋T9 落地记（§2/§3 快照未动）
   - [x] 验证树 `t9-verify` 提交态 checkout → status 空；prune 于 T10 尾声统一
 - **下一步**：T10（`nt-neocli-rules` 孤儿退役＋`check-layout.sh` 注记＋doc-drift 死路径清理；他窗 WIP 已撤 ⇒ 本窗续作）。
+
+### 追加段 14（2026-10-18 · T10 收官）
+
+- **T10 完成**（提交 `3f1c2fe32`；30 文件 +10/−7633）：`crates/nt-neocli-rules` 已删（`git rm -r` 24 文件，零消费者四证见 benchmark 落地记）＋`check-layout.sh` 注记 12→15 成员＋`doc-drift-baseline.txt` 清 5 条（known 118→113／dead 90 不变／skipped 43→48，死链集 diff 空）＋3 引用文档注「已删」＋`l1_action/mod.rs` 注释补行。benchmark T10 落地记见本批提交。
+- **验证**：隔离树（t9-verify，B1 提交态）：checkout 后 status 空；`cargo check -p neotrix --lib --bin neocode`＝exit 0（0 error）。`nt_lock_audit.py`＝0 可疑；`check-layout.sh`＝exit 0；`check-doc-drift.sh`＝exit 0＋三数对账＋死链集逐行 diff 空。
+- **⚠️ 预存债（未处置）**：`check-drift-count.sh`＝FAIL(advisory)：账本外死链 90 > `deadlinks_max=0`（`drift-count-baseline.txt` 自 2026-10-15 落 0）。本窗前后 90→90（/tmp/gate_before.log vs /tmp/gate_after.log）⇒ 非本窗引入；90 条引入者未考。候选处置（下窗/跨窗）：专项修复或 `--update-baseline --force` 批量认领。
+- **提交链**：`dcc97d61d`（T9 代码）→ `9ce0415dd`（T9 文档；stamp `33d65000940f`）→ `3f1c2fe32`（T10）→ 本批（benchmark 落地记＋本段＋重 stamp）。链间混入他窗提交（`7b9d55952` neobot trade 等）；本窗各提交均已自核无他人文件。
+- **收工自查**：
+  - [x] 门先证失败：ledger 清条目前后跑门三数对账＋死链集 diff；`bash -n` 两脚本
+  - [x] 删除四证（无截断 `rg -c` 口径）；非成员/非 lock/外部 use 零/CI＋`.neotrix` 零引用
+  - [x] `--only` 提交：B1 恰 30 文件；提交后 `show --stat` 核；他窗 WIP 未混入
+  - [x] 隔离树提交态复验（status 空＋编译 exit 0）；`nt_worktree_gate.sh check` rc=0、`t9-verify` 已 prune（worktree 0 个）
+  - [x] 预存债如实记录（未归因单窗、带证据指针）
+- **下一步**：T1–T10 全闭环（T10 为本轮收官）。留待条件触发：B11 证据门、I6 预览窗、HTTP/MCP 投递；drift-count 预存债 90 条建议开跨窗专项。

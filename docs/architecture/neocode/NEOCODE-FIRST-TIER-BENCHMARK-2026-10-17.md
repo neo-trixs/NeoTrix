@@ -54,7 +54,7 @@
 
 **矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。**`092af6443` 再增量**：`agent`（8 画像表）转**已接**（Tab 切主（键位三作用域裁决）＋`@` 唤子会话（独立 drive 线程＋终态回灌）＋生效 preset 门（Ask 需求单自动驳回）＋steps 取小；T4 落地记）。**`dcc97d61d` 再增量**：四件转**已接**——`sidepanel`（`split()` 几何＋Alt+Z 缩放／F2＋Ctrl+B）、`launchpad`（Alt+L 模态＋FocusRing 5 槽）、`complete`（`@` 补全 `rank`＋Esc 静默令牌＋恰配抑制）、`focus`（命令板环）；T9 落地记。
 
-另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**。
+另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**（2026-10-18 已删——见 §4 T10 落地记）。
 
 ## 4. 后续任务 T1–T10
 
@@ -159,6 +159,7 @@
 
 **T10 `nt-neocli-rules` 退役裁决**
 - 证据已备（§3 末）；动作：删或归档＋`check-layout.sh` 过时注记修正（该注释仍称其属「12 成员」，与现 15 成员清单不符；⚠️ 改该文件先避他窗 WIP）＋`doc-drift-baseline` 死路径清理。量级 Tier1（有据可裁）。
+- ✅ **落地记（2026-10-18，提交 `3f1c2fe32`；30 文件 +10/−7633）**——**已删**（`crates/nt-neocli-rules`；归档＝git 历史，`git rm -r` 24 文件）：① 删前四证：不在 workspace 15 成员／`Cargo.lock` 零命中／`nt_neocli_rules` 外部 use 零（`rg -c` 口径）／CI＋`.neotrix` 零引用；② `check-layout.sh` 注记修正（12→15 成员：crates/ 下 14＋根 neotrix-core，注明已删）；③ `doc-drift-baseline.txt` 清 5 条 neocli 死链条目＋3 处引用文档注「已删」（`ABSORPTION-DSH-TUI`／`TODO-2026-10-13-REMAINING`／`CORE-PLUGIN-REVIEW-FULL`）⇒ 门前后对账：known 118→113、dead 90→90、skipped 43→48，死链集逐行 diff 空；④ `l1_action/mod.rs` 注释补退役行（锁审计 0 可疑）。隔离树 @`3f1c2fe32` 复验：checkout status 空＋`cargo check -p neotrix --lib --bin neocode`＝0 error（1m30s；10 警告均在他域文件与既有 dead fn，非本改动引入）。注：`check-drift-count.sh` 棘轮「账本外 90 > max 0」为 2026-10-15 后累积预存债（本窗前后 90→90 未变），未引入未处置——跨窗批量裁决事项。
 
 ## 5. 既定关口（不动，条件触发）
 
