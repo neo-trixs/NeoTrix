@@ -360,3 +360,27 @@
   - [x] 隔离树提交态复验（status 空＋编译 exit 0）；`nt_worktree_gate.sh check` rc=0、`t9-verify` 已 prune（worktree 0 个）
   - [x] 预存债如实记录（未归因单窗、带证据指针）
 - **下一步**：T1–T10 全闭环（T10 为本轮收官）。留待条件触发：B11 证据门、I6 预览窗、HTTP/MCP 投递；drift-count 预存债 90 条建议开跨窗专项。
+
+### 追加段 15（2026-10-18 · 桌面壳设置插件标签＋macOS 图标＋drift-count 审查）
+
+- **设置补齐插件标签**（提交 `2042b5bf7`；2 文件 +53/−2）：
+  - `desktop-ui/src/main.rs`：`settings_snapshot`/`snapshot_from` 新增 `plugins`/`disabled` 字段（与单测 `settings_snapshot_shape_no_secrets` 键集同步更新）；读面不建库，缺目录不报错。
+  - `desktop-ui/prototype/index.html`：新增 settings-tab「插件」（`data-ic="plugin"`，新增 puzzle 图标路径）＋`settings-sec-plugins` 面板＋`renderSettingsPlugins`，live 插件「隔离」→`plugin_disable`，已隔离「恢复」→`plugin_enable`，联动 `loadSettings()` 刷新。
+  - 验证：`cargo check --manifest-path desktop-ui/Cargo.toml`＝exit 0（唯一 warning 为预存在的 `trusted_comment`，非本改动）。
+- **macOS app 图标**（提交 `d31869314`；13 文件，新 `.icns`/iconset/刷新 `icon.png`）：
+  - 按 NeoTrix Superbody Minimal light gold 设计语言生成：1024×1024 基位图（圆角方形、金渐变 `#CF9F3F→#DEB458→#EECF8C`、中心 N 单色符号、轻度内高光/外发光深度），PIL 绘制＋`sips`/`iconutil` 产出 `icon.iconset`（10 尺寸）＋`NeoTrix.icns`（ic12，212KB）。
+  - `desktop-ui/icons/icon.png` 同步刷新为 1024×1024；`desktop-ui/tauri.conf.json` `bundle.icon` 指向 `icons/NeoTrix.icns`（数组形，符 Tauri 2 schema）。
+  - 验证：`file` 确认 Mac OS X icns；PIL 抽样中心金/边缘深色；`cargo check --manifest-path desktop-ui/Cargo.toml`＝exit 0。
+- **drift-count 预存债 90 条审查**（不处置，如实记账）：
+  - `check-drift-count.sh`＝FAIL(advisory)：账本外死链 90 > `deadlinks_max=0`（CI 无 `--strict`，不阻断）。
+  - 实地审查：抽样 10/10 路径均不存在（真死链）；分布 `docs/architecture/` 56／`docs/sessions/` 9／`docs/notes/` 9；源文档分散（`CODE-TOPOLOGY.md` 最多 6 条）。
+  - 判定：跨窗 10-15 后累积，非本窗引入（本窗前后 90→90，/tmp/gate_before.log vs /tmp/gate_after.log 死链集逐行 diff 空）。
+  - 决策：**不 monolithically `--update-baseline --force`**（DEADLINK-PLAN 要求每条链五环齐备才开工，我未做逐条 owner 分析；盲上调等于掩债）。认领路径：owner 审阅后 `--update-baseline --force` 即可让 `--strict PASS`。
+- **B11 / I6 确认 defer**：B11 触发器＝首个 TUI 内查询发送点尚未出现（R-P79 不造缝）；I6 需与 P1-3① 互为前置（循环依赖），P2 排期。均正确 defer，不改码。
+- **提交链（本窗）**：`2042b5bf7`（设置插件标签）→ `d31869314`（macOS 图标）。链间混入他窗提交（`11283df12` trade 等）；本窗各提交均已 `git log -S` 归属自查，无他人文件。
+- **收工自查（本段）**：
+  - [x] `cargo check --manifest-path desktop-ui/Cargo.toml` 绿；`tauri.conf.json` JSON 合法；`iconutil` 产物 ic12 校验
+  - [x] `--only` 提交：各提交恰含己文件，`show --stat` 核，他窗 WIP 未混入
+  - [x] `git log -S` 归属自查：两枚提交符号唯一指向本窗
+  - [x] `nt_worktree_gate.sh check` rc=0；worktree=0 个；无 .worktrees 残留
+- **下一步**：B11/I6/HTTP/MCP 均等条件触发；drift-count 90 条跨窗专项；desktop-ui 为 spike 壳（`active: false`），后续按需点亮。
