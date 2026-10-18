@@ -1728,10 +1728,12 @@ pub async fn trade_create_customer(
     use crate::l1_action::nt_act::nt_act_trade::nt_trade_crm::{
         Company, CustomerSource,
     };
-    let mut company = Company::default();
-    company.id = uuid::Uuid::new_v4().to_string();
-    company.name = company_name;
-    company.country = country;
+    let company = Company {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: company_name,
+        country,
+        ..Company::default()
+    };
 
     let source_enum = match source.as_str() {
         "Alibaba" => CustomerSource::Alibaba,
