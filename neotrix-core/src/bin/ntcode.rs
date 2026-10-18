@@ -262,6 +262,19 @@ fn nt_t5_menu_skills() -> Vec<neotrix::l1_action::nt_tui_app::NtSkillBrief> {
         .collect()
 }
 
+/// B-4：装载默认配置文件的改键表（缺/坏文件即默认表——永不挡启动）。
+///
+/// 文件与 `neocode config` 同一份（`~/.config/neotrix/neocode.toml`）；
+/// TUI 主路径与回退行式共用本次装载（单次读盘，两路同源）。
+fn load_keymap_from_config() -> nt_neocode_rules::Keymap {
+    dirs::home_dir()
+        .map(|h| h.join(".config").join("neotrix").join("neocode.toml"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| nt_neocode_rules::parse_config(&t).ok())
+        .map(|f| nt_neocode_rules::apply_keymap(&nt_neocode_rules::Keymap::defaults(), &f).0)
+        .unwrap_or_else(nt_neocode_rules::Keymap::defaults)
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     if argv.iter().any(|a| a == "--help" || a == "-h") {
@@ -510,6 +523,8 @@ fn main() {
     } else {
         std::io::stdout().is_terminal()
     };
+    // B-4：改键表一次装载（TUI 主路径与回退行式共用；缺/坏文件即默认表）。
+    let keymap = load_keymap_from_config();
     let outcome = if use_tui {
         let history = Vec::new();
         match neotrix::l1_action::nt_tui_app::run_tui_session(
@@ -524,6 +539,7 @@ fn main() {
             config,
             args.max_rounds,
             nt_t5_menu_skills(),
+            keymap.clone(),
         ) {
             Ok((outcome, core_back)) => {
                 core = core_back;
@@ -534,12 +550,7 @@ fn main() {
                 core = core_back;
                 eprintln!("TUI 启动失败（{e}），回退行式。");
                 // B11：改键持久接线（配置文件→TUI；缺/坏文件即默认表，不挡回退）。
-                let keymap = dirs::home_dir()
-                    .map(|h| h.join(".config").join("neotrix").join("neocode.toml"))
-                    .and_then(|p| std::fs::read_to_string(p).ok())
-                    .and_then(|t| nt_neocode_rules::parse_config(&t).ok())
-                    .map(|f| nt_neocode_rules::apply_keymap(&nt_neocode_rules::Keymap::defaults(), &f).0)
-                    .unwrap_or_else(nt_neocode_rules::Keymap::defaults);
+                // B-4：装载已上移至 `use_tui` 前（主/回退两路同源，不再二次读盘）。
                 // P0-2b 余项：批准跨进程档案挂 `~/.config/neotrix` 同族目录
                 // （无家目录即 None＝纯进程内，v1 行为不变）。
                 let tui_human = NtTuiHuman::new(pool_lines.first().cloned().unwrap_or_default())

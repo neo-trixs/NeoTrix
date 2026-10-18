@@ -58,6 +58,7 @@ use nt_neocode_rules::nt_neocode_agent::{
     builtin_at, builtin_index, effective_steps, invocable_agent, invocable_profiles,
     parse_agent_invocation, primary_next, profile_named, AgentProfile,
 };
+use nt_neocode_rules::Keymap;
 use nt_neocode_rules::nt_neocode_esc::DOUBLE_ESC_MS;
 use nt_neocode_rules::nt_neocode_focus::FocusRing;
 use nt_neocode_rules::nt_neocode_gate::preview_rewind;
@@ -1020,6 +1021,16 @@ impl NtTuiApp {
         self
     }
 
+    /// B-4：装改键表（`run_tui_session` 由 bin 装载配置文件后注入；默认表即
+    /// 默认行为——T5 先例：`NtTuiApp::new` 签名不动）。
+    ///
+    /// 派发在 `nt_dialogue_tui::apply_key_inner` vim 门后的 typed 查表；help
+    /// 一览行同源派生。探针：清空本臂体 ⇒ `test_tui_app_keymap_feed_*` 红。
+    pub fn with_keymap(mut self, keymap: Keymap) -> Self {
+        self.state.keymap = keymap;
+        self
+    }
+
     /// 是否仍需绘制（主循环空闲跳帧用）。
     pub fn repaint_pending(&self) -> bool {
         self.repaint.has_requested_repaint()
@@ -1320,6 +1331,7 @@ pub fn run_tui_session(
     config: NtTaskLoopConfig,
     max_rounds: usize,
     skills: Vec<NtSkillBrief>,
+    keymap: Keymap,
 ) -> Result<(NtInnerLoopOutcome, CrystalCore), Box<(String, CrystalCore)>> {
     let (ev_tx, ev_rx) = mpsc::channel::<UiEvent>();
     let (rep_tx, rep_rx) = mpsc::channel::<Vec<NtHumanReply>>();
@@ -1374,7 +1386,8 @@ pub fn run_tui_session(
     let mut app = NtTuiApp::new(goal.clone(), pool, pool_lines, history)
         .with_skills(skills)
         .with_agent_gate(agent_gate.clone())
-        .with_agent_spawner(agent_spawner);
+        .with_agent_spawner(agent_spawner)
+        .with_keymap(keymap);
     let term = build_terminal();
     let mut terminal = match term {
         Ok(t) => t,
@@ -3065,6 +3078,26 @@ mod tests {
             path,
             scope: Some("project".to_string()),
         }
+    }
+
+    #[test]
+    fn test_tui_app_keymap_feed_dispatches_typed_map() {
+        // ★ B-4 主 TUI 注入缝：`.with_keymap` 进 state；派发经 apply_key 查表。
+        // 探针：清空 `with_keymap` 臂体 ⇒ 本条红。
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]).with_keymap({
+            let mut m = Keymap::defaults();
+            m.remap("ctrl+y", nt_neocode_rules::Action::Details)
+                .expect("remap");
+            m
+        });
+        assert_eq!(
+            app.state.keymap.lookup("ctrl+y"),
+            Some(nt_neocode_rules::Action::Details),
+            "with_keymap 应把表注入 state"
+        );
+        apply_key(&mut app.state, KeyCode::Char('y'), KeyModifiers::CONTROL);
+        assert!(app.state.show_details, "注入的表应经 apply_key 生效");
     }
 
     #[test]

@@ -56,8 +56,8 @@ use nt_neocode_rules::{
     TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
 use nt_neocode_rules::{
-    apply_keymap, apply_preset, can_act, load_config, preset_for,
-    ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
+    apply_keymap, apply_preset, can_act, is_fixed, is_valid_combo, load_config, normalize,
+    preset_for, save_config, Action, ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
 };
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
 // 不重造解析器 —— 只做 CLI 面的接线（NTS-B10 化为已有）。
@@ -366,6 +366,20 @@ enum ConfigAction {
         /// 预设名：standard / plan / full-access
         name: String,
     },
+    /// 改键写路径（B-4）：`neocode config keymap-set ctrl+y=paste`。
+    ///
+    /// 标签合法值＝动作标签（`Action::from_label`；`neocode config` 一览可见）
+    /// 或 `unbind`（显式解绑，落盘为 `组合 = "unbind"`）。校验先于落盘
+    /// （fail-closed）：固定键/重复占用/未知标签一律拒绝且不动文件。
+    KeymapSet {
+        /// `组合=标签`（如 `ctrl+y=paste`、`ctrl+v=unbind`）。
+        spec: String,
+    },
+    /// 移除改键覆写（回落默认/无绑定）：`neocode config keymap-remove ctrl+v`。
+    KeymapRemove {
+        /// 组合（如 `ctrl+v`）。
+        combo: String,
+    },
 }
 
 /// `notify` 参数（C1 CLI 面）：hooks/OSC 之外的人工触发口。
@@ -499,6 +513,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
             None => cmd_config(),
             Some(ConfigAction::SetPreset { name }) => {
                 cmd_config_set_preset(&default_neobot_config_path(), &name)
+            }
+            Some(ConfigAction::KeymapSet { spec }) => {
+                cmd_config_keymap_set(&default_config_path(), &spec)
+            }
+            Some(ConfigAction::KeymapRemove { combo }) => {
+                cmd_config_keymap_remove(&default_config_path(), &combo)
             }
         },
         Commands::Permission => cmd_permission(),
@@ -2370,6 +2390,108 @@ fn cmd_config() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// B-4 写路径：`config keymap-set <组合=标签>`（校验先于落盘，fail-closed）。
+///
+/// 标签合法值＝动作标签（`Action::from_label`）或 `unbind`（显式解绑）。
+/// 拒绝一律不动文件：形状非法/未知标签/固定键；重复占用由试算（默认表＋
+/// 本文件）拦——目标组合未达预期即拒并附占用者警告。
+fn cmd_config_keymap_set(path: &std::path::Path, spec: &str) -> Result<ExitCode> {
+    let Some((combo, label)) = spec.split_once('=') else {
+        return Err(anyhow!(
+            "keymap-set 需要 <组合>=<标签>（如 ctrl+y=paste 或 ctrl+v=unbind），got {spec:?}"
+        ));
+    };
+    let (combo, label) = (combo.trim(), label.trim());
+    if !is_valid_combo(combo) {
+        return Err(anyhow!(
+            "组合 {combo:?} 形状非法（如 ctrl+y / alt+z / f2 / ?）"
+        ));
+    }
+    let unbind = label == "unbind";
+    let action = if unbind { None } else { Action::from_label(label) };
+    if !unbind && action.is_none() {
+        let known: Vec<&str> = Action::all().iter().map(|a| a.label()).collect();
+        return Err(anyhow!(
+            "未知标签 {label:?}；可用：{} 或 unbind",
+            known.join(" / ")
+        ));
+    }
+    if !unbind && is_fixed(combo) {
+        return Err(anyhow!("{combo:?} 是固定键（投递/编辑语义），不可改键"));
+    }
+    let mut file = load_config(path).map_err(|e| anyhow!("读 {} 失败：{e}", path.display()))?;
+    keymap_drop_entries(&mut file, combo);
+    file.keymap.insert(normalize(combo), label.to_string());
+    // 试算：默认表＋本文件 ⇒ 目标组合应达预期（set→该动作 / unbind→无命中）。
+    let (map, warnings) = apply_keymap(&Keymap::defaults(), &file);
+    if map.lookup(combo) != action {
+        let why = if warnings.is_empty() {
+            "组合未能生效".to_string()
+        } else {
+            warnings.join("；")
+        };
+        return Err(anyhow!("拒绝写入：{combo} 未能生效（{why}）"));
+    }
+    save_config(path, &file).map_err(|e| anyhow!("写 {} 失败：{e}", path.display()))?;
+    let eff = match map.lookup(combo) {
+        Some(a) => a.label().to_string(),
+        None => "unbind（按键不触发）".to_string(),
+    };
+    println!(
+        "已写入 {}：[keymap] {} = {}（生效：{}）",
+        path.display(),
+        combo,
+        label,
+        eff
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// B-4 写路径：`config keymap-remove <组合>`（删覆写 ⇒ 回落默认/无绑定）。
+///
+/// 幂等：无覆写时只回显不写盘（仍 SUCCESS）。形状非法 ⇒ 用法错。
+fn cmd_config_keymap_remove(path: &std::path::Path, combo: &str) -> Result<ExitCode> {
+    if !is_valid_combo(combo) {
+        return Err(anyhow!(
+            "组合 {combo:?} 形状非法（如 ctrl+y / alt+z / f2 / ?）"
+        ));
+    }
+    let mut file = load_config(path).map_err(|e| anyhow!("读 {} 失败：{e}", path.display()))?;
+    let removed = keymap_drop_entries(&mut file, combo);
+    if removed {
+        save_config(path, &file).map_err(|e| anyhow!("写 {} 失败：{e}", path.display()))?;
+    }
+    let (map, _) = apply_keymap(&Keymap::defaults(), &file);
+    let eff = match map.lookup(combo) {
+        Some(a) => format!("回落默认 {}", a.label()),
+        None => "无绑定".to_string(),
+    };
+    println!(
+        "{} {}：{combo} → {}",
+        if removed { "已移除覆写" } else { "无覆写（幂等）" },
+        path.display(),
+        eff
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// 删掉文件中与该组合等价（`normalize` 归一）的全部覆写键，返回是否有删除。
+///
+/// 手写文件可带任意大小写/空白（`CTRL+Y`），归一后统一命中。
+fn keymap_drop_entries(file: &mut NeocodeConfigFile, combo: &str) -> bool {
+    let n = normalize(combo);
+    let stale: Vec<String> = file
+        .keymap
+        .keys()
+        .filter(|k| normalize(k) == n)
+        .cloned()
+        .collect();
+    for k in &stale {
+        file.keymap.remove(k);
+    }
+    !stale.is_empty()
+}
+
 /// 托管 requirements 文件路径（B7 文件形态；与 `default_config_path` 同目录，
 /// 文件名 `requirements.toml`，Codex 兼容名；缺文件即无托管令）。
 fn default_requirements_path() -> PathBuf {
@@ -3141,6 +3263,50 @@ mod tests {
             "neocode-bin-test-{}-{name}.json",
             std::process::id()
         ))
+    }
+
+    #[test]
+    fn keymap_set_roundtrip_and_refusals() {
+        // ★ B-4 往返：set → 文件 → 重载 → apply_keymap 生效；拒绝态不动文件。
+        let p = tmp_cfg("b4-set");
+        let _ = std::fs::remove_file(&p);
+        // 1) set 成功路径（文件此前不存在 ⇒ 建最小骨架）
+        assert!(cmd_config_keymap_set(&p, "ctrl+y=paste").is_ok());
+        let file = load_config(&p).expect("reload");
+        let (map, _) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map.lookup("ctrl+y"), Some(Action::Paste));
+        // 2) unbind 路径
+        assert!(cmd_config_keymap_set(&p, "ctrl+v=unbind").is_ok());
+        let file = load_config(&p).expect("reload2");
+        let (map, _) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map.lookup("ctrl+v"), None, "unbind 应摘掉默认绑定");
+        // 3) 未知标签拒绝＋文件不动
+        let before = std::fs::read_to_string(&p).expect("read");
+        assert!(cmd_config_keymap_set(&p, "ctrl+j=nope").is_err());
+        assert_eq!(std::fs::read_to_string(&p).expect("read2"), before);
+        // 4) 固定键拒绝
+        assert!(cmd_config_keymap_set(&p, "enter=paste").is_err());
+        // 5) 重复占用拒绝（ctrl+o 已被 details 占）
+        assert!(cmd_config_keymap_set(&p, "ctrl+o=paste").is_err());
+        // 6) 大小写归一：CTRL+Y 覆写等价命中并去重（文件里只留一条）
+        assert!(cmd_config_keymap_set(&p, "CTRL+Y=details").is_ok());
+        let text = std::fs::read_to_string(&p).expect("read3");
+        assert_eq!(text.matches("ctrl+y").count(), 1, "归一后不产生重复键：{text}");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn keymap_remove_restores_default() {
+        // ★ B-4 往返：set 覆写 → remove → 回落默认；无覆写幂等（仍 SUCCESS）。
+        let p = tmp_cfg("b4-rm");
+        let _ = std::fs::remove_file(&p);
+        assert!(cmd_config_keymap_set(&p, "ctrl+v=unbind").is_ok());
+        assert!(cmd_config_keymap_remove(&p, "ctrl+v").is_ok());
+        let file = load_config(&p).expect("reload");
+        let (map, _) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map.lookup("ctrl+v"), Some(Action::Paste), "remove 后回落默认");
+        assert!(cmd_config_keymap_remove(&p, "ctrl+v").is_ok(), "幂等");
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

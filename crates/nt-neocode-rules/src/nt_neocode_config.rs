@@ -436,7 +436,9 @@ pub fn config_schema() -> String {
 /// 应用文件配置到一份默认 keymap，返回 `(keymap, warnings)`。
 ///
 /// - 未知 action label ⇒ 跳过该条＋一条 warning（前向兼容）；
-/// - 撞固定键／重复占用 ⇒ `remap` 本身会拒，拒因进 warnings（不抛错）。
+/// - 撞固定键／重复占用 ⇒ `remap` 本身会拒，拒因进 warnings（不抛错）；
+/// - 标签 `"unbind"` ⇒ 显式解绑该组合（覆盖默认表绑定；CLI
+///   `config keymap-set ctrl+v=unbind` 的落盘形态，2026-10-18 加）。
 pub fn apply_keymap(base: &Keymap, file: &NeocodeConfigFile) -> (Keymap, Vec<String>) {
     let mut map = base.clone();
     let mut warnings = Vec::new();
@@ -447,8 +449,12 @@ pub fn apply_keymap(base: &Keymap, file: &NeocodeConfigFile) -> (Keymap, Vec<Str
             Some(l) => l,
             None => continue,
         };
-        let action = match Action::all().iter().find(|a| a.label() == label) {
-            Some(a) => *a,
+        if label == "unbind" {
+            map.unbind(combo);
+            continue;
+        }
+        let action = match Action::from_label(label) {
+            Some(a) => a,
             None => {
                 warnings.push(format!("未知动作 {label:?}（{combo} 被跳过）"));
                 continue;
@@ -603,6 +609,23 @@ mod tests {
         let (map, warnings) = apply_keymap(&Keymap::defaults(), &file);
         assert_eq!(map.lookup("ctrl+y"), Some(Action::Paste));
         assert_eq!(warnings.len(), 2, "未知动作＋撞固定键各一条：{warnings:?}");
+    }
+
+    #[test]
+    fn apply_keymap_unbind_label_removes_default() {
+        // ★ 2026-10-18：`"unbind"` 是配置面保留标签（CLI set 的落盘形态）。
+        // 摘默认绑定＋对未绑定组合幂等，均无告警——「解绑即刻失效」的另一半
+        // 在 TUI 派发面（nt_dialogue_tui 的 typed 查表）。
+        let mut file = NeocodeConfigFile::default();
+        file.keymap.insert("ctrl+v".into(), "unbind".into());
+        let (map, warnings) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map.lookup("ctrl+v"), None, "unbind 应摘掉默认绑定");
+        assert!(warnings.is_empty(), "unbind 不告警：{warnings:?}");
+
+        file.keymap.insert("f9".into(), "unbind".into());
+        let (map2, w2) = apply_keymap(&Keymap::defaults(), &file);
+        assert_eq!(map2.lookup("f9"), None);
+        assert!(w2.is_empty(), "未绑定组合的 unbind 幂等：{w2:?}");
     }
 
     #[test]

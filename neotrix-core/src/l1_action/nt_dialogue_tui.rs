@@ -32,7 +32,7 @@ use nt_neocode_rules::nt_neocode_complete::{classify_query, rank as complete_ran
 use nt_neocode_rules::nt_neocode_esc::EscContext;
 use nt_neocode_rules::nt_neocode_gate::{self as gate, Delivery, Key as GateKey};
 use nt_neocode_rules::nt_neocode_vim::{VimBuffer, VimKey, VimOutcome};
-use nt_neocode_rules::nt_neocode_keymap::{normalize, Action};
+use nt_neocode_rules::nt_neocode_keymap::Action;
 use nt_neocode_rules::{keymap_help_line, Keymap};
 use std::collections::{HashMap, HashSet};
 use std::io::{IsTerminal, Write};
@@ -107,10 +107,14 @@ pub struct NtTuiState {
     /// `#[serde(default)]`：旧检查点无此键仍可读（空串＝缺省）。
     #[serde(default)]
     pub active_agent: String,
-    /// B11 改键一览行（`keymap_help_line` 产出；空＝默认静态 help，不贴）。
-    /// `#[serde(default)]`：旧检查点无此键仍可读。
+    /// B-4 改键表（启动期由配置文件注入；默认表即默认行为）。
+    ///
+    /// 2026-10-18 改造：Wave A 首版存「一览行字符串」（逐键解析＋单绑定
+    /// 表达力——多绑定/解绑在字符串里丢失），现改持 `Keymap` 本体，
+    /// remap/unbind 全语义直达派发面。
+    /// `#[serde(default)]`：旧检查点无此键 ⇒ 回默认表（Keymap 已 serde）。
     #[serde(default)]
-    pub keymap_line: String,
+    pub keymap: Keymap,
     /// L9 vim 缓冲（`/vim` 会话级开关；None＝关）。
     /// `#[serde(skip)]`：vim 态是会话瞬态，检查点不持久化（恢复即 INSERT 关态）。
     #[serde(skip)]
@@ -298,7 +302,7 @@ impl NtTuiState {
             held: Vec::new(),
             turn_running: false,
             active_agent: String::new(),
-            keymap_line: String::new(),
+            keymap: Keymap::defaults(),
             vim: None,
             sidebar_zoomed: false,
             completion: None,
@@ -306,9 +310,9 @@ impl NtTuiState {
         }
     }
 
-    /// B11 改键一览注入（help 覆盖层消费；空串＝不贴行）。
-    pub fn with_keymap_line(mut self, line: String) -> Self {
-        self.keymap_line = line;
+    /// B-4 改键表注入（派发面查表＋help 一览行同源；默认表即默认行为）。
+    pub fn with_keymap(mut self, keymap: Keymap) -> Self {
+        self.keymap = keymap;
         self
     }
 
@@ -512,14 +516,6 @@ fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) ->
     let ctrl = mods.contains(KeyModifiers::CONTROL);
     let alt = mods.contains(KeyModifiers::ALT);
 
-    // B-4：keymap 查表（优先于内置键位，但低于选择器/vim 门；固定键不被占用）。
-    // keymap_line 形如 "paste=ctrl+y history-search=ctrl+r"，解析为 combo→action。
-    if !state.keymap_line.trim().is_empty() {
-        if let Some(action) = keymap_lookup(&state.keymap_line, code, mods) {
-            return apply_keymap_action(state, action);
-        }
-    }
-
     // 选择器开时：按键只喂选择器，不漏进输入框
     if state.picker.is_some() {
         return apply_key_picker(state, code, ctrl);
@@ -543,6 +539,18 @@ fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) ->
     // （Ctrl+O 详情等在 vim 下照常用）；未翻译键同样回落。
     if state.vim.is_some() {
         if let Some(out) = apply_key_vim(state, code, ctrl, alt) {
+            return out;
+        }
+    }
+
+    // B-4：改键表（typed）——选择器/补全/vim 门之后、内置臂之前。
+    // 2026-10-18 修正：Wave A 首版字符串查表在 picker 之前，与设计注释
+    // 矛盾（字符改键会抢选择器输入）；且一览行只能表达单键位，多绑定/解绑
+    // 在字符串里丢失。现查 `Keymap` 本体（零逐键解析、全语义），可改动作的
+    // 内置臂已摘除（表即权威：unbind 即刻失效）。Help 空输入守卫在
+    // `apply_keymap_action` 内——拒绝时按键落回下方插入臂。
+    if let Some(action) = combo_from_key(code, mods).and_then(|c| state.keymap.lookup(&c)) {
+        if let Some(out) = apply_keymap_action(state, action) {
             return out;
         }
     }
@@ -583,10 +591,6 @@ fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) ->
         }
         // L11：Ctrl+C/D 结束本轮，但保留队列（上游：「Ctrl+C keeps the queue」）⇒ 不碰 held。
         (KeyCode::Char('c'), true, _) | (KeyCode::Char('d'), true, _) => TuiKeyOutcome::Finish,
-        (KeyCode::Char('o'), true, _) => {
-            state.show_details = !state.show_details;
-            TuiKeyOutcome::Continue
-        }
         (KeyCode::Char('s'), true, _) => {
             if state.input.trim().is_empty() {
                 if let Some(stashed) = state.stash.take() {
@@ -601,27 +605,12 @@ fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) ->
             state.hist_idx = None;
             TuiKeyOutcome::Continue
         }
-        (KeyCode::Char('p'), _, true) => {
-            // Alt+P 模型选择器（Claude 式；池空则打不开；E10 带维装配）
-            if state.pool_models.is_empty() {
-                return TuiKeyOutcome::Continue;
-            }
-            let entries = state.model_entries.clone();
-            state.picker = Some(NtPicker::new().with_entries(&entries));
-            TuiKeyOutcome::Continue
-        }
+        // 2026-10-18：`Ctrl+O`／`Alt+P`／`Ctrl+B`／`Alt+Z` 内置臂已摘除——
+        // 四者均为可改动作（Details／ModelPicker／SidePanel／ZoomPanel），
+        // 由上方改键表（默认表含同键位）唯一派发；摘臂使 unbind 即刻失效。
+        // `F2` 是 SidePanel 的固定别名（不在改键表——DESIGN §T9-2），保留。
         (KeyCode::F(2), _, _) => {
             state.show_sidebar = !state.show_sidebar;
-            TuiKeyOutcome::Continue
-        }
-        (KeyCode::Char('b'), true, _) => {
-            // T9：Ctrl+B 侧栏开关（dsh 同名键别名；F2 保留——DESIGN §T9-2）。
-            state.show_sidebar = !state.show_sidebar;
-            TuiKeyOutcome::Continue
-        }
-        (KeyCode::Char('z'), _, true) => {
-            // T9：Alt+Z 侧栏缩放（几何＝nt_neocode_sidepanel::split，§T9-2）。
-            state.sidebar_zoomed = !state.sidebar_zoomed;
             TuiKeyOutcome::Continue
         }
         (KeyCode::Up, _, _) => {
@@ -749,10 +738,8 @@ fn apply_key_inner(state: &mut NtTuiState, code: KeyCode, mods: KeyModifiers) ->
             }
             TuiKeyOutcome::Continue
         }
-        (KeyCode::Char('?'), _, _) if state.input.is_empty() => {
-            state.show_help = !state.show_help;
-            TuiKeyOutcome::Continue
-        }
+        // 2026-10-18：`?`（空输入帮助）内置臂已摘除——`?` 是改键表默认绑定
+        // （help 动作在非空输入时拒绝消费、落回下方插入臂；unbind `?` 即关闭）。
         (KeyCode::Char(c), false, false) => {
             insert_at_cursor(state, c);
             state.hist_idx = None;
@@ -914,7 +901,15 @@ fn combo_from_key(code: KeyCode, mods: KeyModifiers) -> Option<String> {
     if mods.contains(KeyModifiers::ALT) {
         prefix.push_str("alt+");
     }
-    if mods.contains(KeyModifiers::SHIFT) {
+    // SHIFT：字母保留（`'A'` 与 `'a'` 是可区分的两个契约）；符号字符的
+    // SHIFT 已体现在字形本身（kitty 协议下 `?` 报 `shift+?`，与配置面写法
+    // `?` 脱钩——2026-10-18 归一：非字母字符不带 `shift+` 前缀）。
+    if mods.contains(KeyModifiers::SHIFT)
+        && match code {
+            KeyCode::Char(c) => c.is_ascii_alphabetic(),
+            _ => true,
+        }
+    {
         prefix.push_str("shift+");
     }
     let body = match code {
@@ -939,42 +934,17 @@ fn combo_from_key(code: KeyCode, mods: KeyModifiers) -> Option<String> {
     Some(format!("{prefix}{body}"))
 }
 
-/// B-4：解析 keymap_line 并查表，匹配当前按键返回对应 Action。
-/// keymap_line 形如 "paste=ctrl+y history-search=ctrl+r"，以空格分段，
-/// 每段 `action=combo`，combo 经 `normalize` 规范化后与当前按键比较。
-fn keymap_lookup(line: &str, code: KeyCode, mods: KeyModifiers) -> Option<Action> {
-    let combo = combo_from_key(code, mods)?;
-    let norm = normalize(&combo);
-    for segment in line.split_whitespace() {
-        let (action_label, raw_combo) = segment.split_once('=')?;
-        
-        
-        if normalize(raw_combo) == norm {
-            return match action_label {
-                "paste" => Some(Action::Paste),
-                "history-search" => Some(Action::HistorySearch),
-                "external-editor" => Some(Action::ExternalEditor),
-                "details" => Some(Action::Details),
-                "trajectory" => Some(Action::Trajectory),
-                "side-panel" => Some(Action::SidePanel),
-                "zoom-panel" => Some(Action::ZoomPanel),
-                "help" => Some(Action::Help),
-                "command-palette" => Some(Action::CommandPalette),
-                "model-picker" => Some(Action::ModelPicker),
-                "session-down" => Some(Action::SessionDown),
-                "session-up" => Some(Action::SessionUp),
-                "session-left" => Some(Action::SessionLeft),
-                "session-right" => Some(Action::SessionRight),
-                _ => None,
-            };
-        }
-    }
-    None
-}
-
 /// B-4：根据 Action 变异 TUI 状态（纯状态机，与 `apply_key` 同层可测）。
-fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome {
-    match action {
+///
+/// 返回 `None`＝本动作在当前上下文**拒绝消费**（键落回内置臂——现仅
+/// Help 用：非空输入时 `?` 是普通字符）。`Some(outcome)`＝已消费。
+///
+/// 2026-10-18 修正两处与内置臂的错位（Wave A 首版）：
+/// - `ZoomPanel`：首版此臂是 no-op，而映射先命中 ⇒ alt+z 在 ask 路径
+///   被静默打断；现与摘除的内置臂同臂体（`sidebar_zoomed` 翻转）；
+/// - `Help`：首版无空输入守卫（`?` 会吞掉打字）——守卫现落在此处。
+fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> Option<TuiKeyOutcome> {
+    Some(match action {
         Action::Paste => {
             // paste：剪贴板粘贴（终端无法直接读剪贴板，v1 记为占位：
             // 输入 "[paste]" 占位，上游可替换为真剪贴板读取）。
@@ -1005,10 +975,14 @@ fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome 
             TuiKeyOutcome::Continue
         }
         Action::ZoomPanel => {
-            // zoom-panel：v1 无缩放面板，占位不变。
+            // T9：侧栏缩放（与摘除的内置臂同臂体——几何＝nt_neocode_sidepanel::split）。
+            state.sidebar_zoomed = !state.sidebar_zoomed;
             TuiKeyOutcome::Continue
         }
         Action::Help => {
+            if !state.input.trim().is_empty() {
+                return None; // 非空输入：`?` 是普通字符，落回插入臂
+            }
             state.show_help = !state.show_help;
             TuiKeyOutcome::Continue
         }
@@ -1018,7 +992,7 @@ fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome 
         }
         Action::ModelPicker => {
             if state.pool_models.is_empty() {
-                return TuiKeyOutcome::Continue;
+                return Some(TuiKeyOutcome::Continue);
             }
             let entries = state.model_entries.clone();
             state.picker = Some(NtPicker::new().with_entries(&entries));
@@ -1028,7 +1002,7 @@ fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome 
             // session 导航：v1 无父子会话，占位不变。
             TuiKeyOutcome::Continue
         }
-    }
+    })
 }
 
 /// Enter 提交行（`apply_key` 的 Enter/Ctrl+Enter-空闲共用体；纯状态机可测）。
@@ -1464,11 +1438,6 @@ impl NtTuiHuman {
         self
     }
 
-    /// B11：help 一览行（`prompt` 消费本缝；可探：改默认表即红）。
-    fn help_keymap_line(&self) -> String {
-        keymap_help_line(&self.keymap)
-    }
-
     /// 存活批准集（TTL 清扫后；`prompt` 上窗前调用 —— 删清扫/并档即下测红）。
     /// 进程内存 ∪ 跨进程档案（含他进程新批；并回内存以随下一次落档）。
     fn live_approved(&self) -> HashSet<String> {
@@ -1592,8 +1561,8 @@ impl NtHumanChannel for NtTuiHuman {
         }
 
         let mut state = NtTuiState::new(window, &visible, self.pool_line.clone(), round_no, history);
-        // B11：改键一览行进状态（help 覆盖层消费；配置文件改键即时可见）。
-        state.keymap_line = self.help_keymap_line();
+        // B-4：改键表进状态（派发查表＋help 一览行同源；配置文件改键即时可见）。
+        state.keymap = self.keymap.clone();
 
         // 建终端；任何一步失败 → 回退 stdin 行式（管道/CI 安全）。
         let build: std::io::Result<Terminal<CrosstermBackend<std::io::Stdout>>> = (|| {
@@ -1849,9 +1818,10 @@ fn help_lines_v1() -> [&'static str; 8] {
 
 fn render_help(f: &mut ratatui::Frame, area: ratatui::layout::Rect, state: &NtTuiState) {
     let mut text: Vec<Line> = help_lines_v1().iter().map(|s| Line::from(*s)).collect();
-    // B11：改键一览行（有即贴；改键即时可见，静态文案不动）。
-    if !state.keymap_line.trim().is_empty() {
-        text.push(Line::from(format!("改键：{}", state.keymap_line)));
+    // B11：改键一览行（从键表即时派生——单源，防同步字段漂移；改键即时可见）。
+    let km = keymap_help_line(&state.keymap);
+    if !km.trim().is_empty() {
+        text.push(Line::from(format!("改键：{km}")));
     }
     let p = Paragraph::new(text)
         .block(Block::default().borders(Borders::ALL).title(" 帮助 "))
@@ -2432,14 +2402,14 @@ mod tests {
             m.remap("ctrl+y", nt_neocode_rules::Action::Paste).expect("remap");
             m
         });
-        let line = human.help_keymap_line();
+        let line = keymap_help_line(&human.keymap);
         assert!(line.contains("paste=ctrl+y"), "注入表生效，got: {line}");
         assert!(!line.contains("ctrl+v"), "默认键已解绑，got: {line}");
-        // 默认态：keymap_line 空（静态 help 不动）
+        // 默认态：默认表决定一览行（含 paste=ctrl+v）
         let s = state();
-        assert!(s.keymap_line.is_empty());
-        let s2 = state().with_keymap_line(line.clone());
-        assert!(s2.keymap_line.contains("paste=ctrl+y"));
+        assert!(keymap_help_line(&s.keymap).contains("paste=ctrl+v"));
+        let s2 = state().with_keymap(human.keymap.clone());
+        assert!(keymap_help_line(&s2.keymap).contains("paste=ctrl+y"));
     }
 
     #[test]
@@ -2630,7 +2600,7 @@ mod tests {
         s.transcript = vec!["t1".to_string()];
         s.scroll = 7;
         s.held = vec!["held-1".to_string()];
-        s.keymap_line = "keys".to_string();
+        s.keymap.remap("ctrl+y", Action::Details).expect("remap");
         let p = ckpt_path("roundtrip");
         s.save_checkpoint(&p).expect("save");
         let back = NtTuiState::load_checkpoint(&p).expect("load");
@@ -2640,7 +2610,11 @@ mod tests {
         assert_eq!(back.transcript, vec!["t1".to_string()]);
         assert_eq!(back.scroll, 7);
         assert_eq!(back.held, vec!["held-1".to_string()]);
-        assert_eq!(back.keymap_line, "keys");
+        assert_eq!(
+            back.keymap.lookup("ctrl+y"),
+            Some(Action::Details),
+            "改键表随检查点持久化"
+        );
         assert!(back.vim.is_none(), "vim 态不持久化");
         let _ = std::fs::remove_file(&p);
     }
@@ -2655,13 +2629,18 @@ mod tests {
 
     #[test]
     fn checkpoint_old_file_without_new_keys_still_loads() {
-        // ★ 前向兼容：老检查点无 held/keymap_line/turn_running 键仍可读（serde default）。
+        // ★ 前向兼容：老检查点无 held/keymap/turn_running 键仍可读（serde default）。
         let p = ckpt_path("oldkeys");
         std::fs::write(&p, r#"{"goal":"G","fused_line":"","transcript":[],"demands":[],"pool_line":"","round_no":1,"input":"","cursor":0,"scroll":0,"history":[],"hist_idx":null,"stash":null,"show_sidebar":false,"show_details":false,"show_help":false,"picker":null,"pool_models":[],"collected":[]}"#)
             .expect("fixture");
         let back = NtTuiState::load_checkpoint(&p).expect("old keys load");
         assert_eq!(back.goal, "G");
-        assert!(back.held.is_empty() && back.keymap_line.is_empty() && !back.turn_running);
+        assert!(back.held.is_empty() && !back.turn_running);
+        assert_eq!(
+            back.keymap.lookup("ctrl+o"),
+            Some(Action::Details),
+            "旧检查点无 keymap 键 ⇒ serde(default) 回默认表"
+        );
         assert!(back.model_entries.is_empty(), "旧文件无 entries 键 => 默认空 (serde default)");
         let _ = std::fs::remove_file(&p);
     }
@@ -3135,45 +3114,86 @@ mod tests {
     }
 
     #[test]
-    fn test_keymap_consumed_by_tui() {
-        // B-4：配置 ctrl+y → paste，按 Ctrl+Y ⇒ 插入 "[paste]"（paste 动作占位）。
+    fn test_keymap_remap_fires_typed() {
+        // ★ B-4 typed 查表：remap 后 Ctrl+Y ⇒ Details（默认表无 ctrl+y；
+        // 探针：摘 vim 门后的查表块 ⇒ 本测红）。
         let mut s = state();
-        s.keymap_line = "paste=ctrl+y".to_string();
+        s.keymap.remap("ctrl+y", Action::Details).expect("remap");
         apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
-        assert!(
-            s.input.contains("[paste]"),
-            "keymap paste 应插入占位，实际输入：{}",
-            s.input
-        );
+        assert!(s.show_details, "remap 的 ctrl+y 应触发 Details");
     }
 
     #[test]
-    fn test_keymap_help_invokes_details() {
-        // B-4：配置 help=?，空输入按 ? ⇒ 切换 show_help（help 动作）。
+    fn test_keymap_unbind_disables_default_arm() {
+        // ★ 表即权威：unbind 默认键后，旧内置臂不得复活该动作
+        // （探针：恢复内置 ctrl+o 臂 ⇒ 本测红）。
         let mut s = state();
-        s.input.clear();
-        s.keymap_line = "help=?".to_string();
+        assert!(s.keymap.unbind("ctrl+o"), "默认表应有 ctrl+o");
+        apply_key(&mut s, KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert!(!s.show_details, "unbind 后 ctrl+o 不得再触发 Details");
+        // 对照：默认态仍触发（防"两边都坏"的假绿）
+        let mut s2 = state();
+        apply_key(&mut s2, KeyCode::Char('o'), KeyModifiers::CONTROL);
+        assert!(s2.show_details, "默认表 ctrl+o 应触发 Details");
+    }
+
+    #[test]
+    fn test_keymap_help_guard_nonempty_input() {
+        // ★ Help 守卫：非空输入时 `?` 是普通字符（插入），空输入才切帮助
+        // （探针：摘 apply_keymap_action 的守卫 ⇒ 本测第一步红）。
+        let mut s = state();
+        type_chars(&mut s, "hi");
         apply_key(&mut s, KeyCode::Char('?'), KeyModifiers::NONE);
-        assert!(s.show_help, "keymap help 应打开详情/帮助层");
+        assert_eq!(s.input, "hi?", "非空输入的 ? 应插入");
+        assert!(!s.show_help, "非空输入不得触发帮助");
+        // 清空后 `?` 切帮助
+        s.input.clear();
+        s.cursor = 0;
+        apply_key(&mut s, KeyCode::Char('?'), KeyModifiers::NONE);
+        assert!(s.show_help, "空输入的 ? 应切帮助");
+        // unbind 后空输入 `?` 也插入（表即权威——旧内置臂已摘）
+        let mut s3 = state();
+        assert!(s3.keymap.unbind("?"));
+        apply_key(&mut s3, KeyCode::Char('?'), KeyModifiers::NONE);
+        assert_eq!(s3.input, "?", "unbind ? 后应插入字符");
     }
 
     #[test]
-    fn test_keymap_empty_line_no_op() {
-        // 变异探针：keymap_line 空 ⇒ 查表不命中，Ctrl+Y 不触发 paste。
-        // apply_key 中无 Ctrl+Y 字符插入分支，输入保持空。
+    fn test_keymap_zoom_action_toggles_sidebar() {
+        // ★ ZoomPanel 臂体：alt+z（默认绑定）翻转 sidebar_zoomed
+        // （探针：回 Wave A 首版 no-op 臂 ⇒ 本测红）。
         let mut s = state();
-        s.keymap_line = "".to_string();
-        apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
-        assert!(s.input.is_empty(), "无 keymap 时 Ctrl+Y 不应插入字符");
+        assert!(!s.sidebar_zoomed);
+        apply_key(&mut s, KeyCode::Char('z'), KeyModifiers::ALT);
+        assert!(s.sidebar_zoomed, "alt+z 应翻转侧栏缩放");
     }
 
     #[test]
-    fn test_keymap_unknown_action_no_op() {
-        // 变异探针：动作名不识别 ⇒ 查表不命中，不触发任何动作。
+    fn test_keymap_below_picker_gate() {
+        // ★ 门序：字符改键不得抢选择器输入（查表必须在 picker 门之后；
+        // 探针：把查表块移回 picker 之前 ⇒ 本测红）。
         let mut s = state();
-        s.keymap_line = "nope-action=ctrl+y".to_string();
+        s.keymap.remap("q", Action::Details).expect("remap");
+        s.picker = Some(NtPicker::new());
+        apply_key(&mut s, KeyCode::Char('q'), KeyModifiers::NONE);
+        assert!(!s.show_details, "选择器开时 q 不得触发 Details（门序）");
+    }
+
+    #[test]
+    fn test_keymap_default_unbound_combo_no_op() {
+        // 默认表无 ctrl+y ⇒ 不触发任何动作、不插字符（对照 remap 测试）。
+        let mut s = state();
         apply_key(&mut s, KeyCode::Char('y'), KeyModifiers::CONTROL);
-        assert!(s.input.is_empty(), "未知动作应不插入任何字符");
+        assert!(s.input.is_empty(), "默认表 Ctrl+Y 不应插入字符");
+    }
+
+    #[test]
+    fn test_keymap_shifted_symbol_matches_bare_combo() {
+        // ★ SHIFT 归一：kitty 协议下 `?` 报 shift 修饰，仍须匹配配置面 "?"
+        // （探针：去掉 combo_from_key 的 SHIFT 归一 ⇒ 本测红）。
+        let mut s = state();
+        apply_key(&mut s, KeyCode::Char('?'), KeyModifiers::SHIFT);
+        assert!(s.show_help, "shift+? 应命默认 help 绑定");
     }
 
     // --- T9：侧栏快捷键与 `@` 补全（DESIGN-NEOCODE-T9-LAYOUT-2026-10-18） ------

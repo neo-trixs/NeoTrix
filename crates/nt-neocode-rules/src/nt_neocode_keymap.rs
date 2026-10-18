@@ -31,7 +31,10 @@ use std::collections::HashMap;
 // ============================================================================
 
 /// 可改键的动作（dsh-TUI 可改集＋OpenCode 命令面板的交集＋D8 会话导航）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+///
+/// `serde`：检查点（`NtTuiState`）持久化改键表用（2026-10-18；旧检查点缺
+/// 此键 ⇒ `serde(default)` 回默认表）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Action {
     Paste,
     HistorySearch,
@@ -92,6 +95,15 @@ impl Action {
             Action::SessionLeft,
             Action::SessionRight,
         ]
+    }
+
+    /// 标签反查（label → Action；`None`＝未知标签）。
+    ///
+    /// 与 [`Action::label`] 互逆；config 面（`apply_keymap`）与 CLI 面
+    /// （`config keymap-set`）共用同一反查 —— 防两处各写一张标签表漂移
+    /// （Wave A 首版 `keymap_lookup` 内联七分支表即此病，2026-10-18 已删）。
+    pub fn from_label(label: &str) -> Option<Action> {
+        Self::all().iter().copied().find(|a| a.label() == label)
     }
 
     /// leader 序列动作（D8：`<leader>+方向` 穿父子会话；默认无键）。
@@ -181,7 +193,7 @@ pub enum RemapError {
 /// D8 leader 前缀：`leader` 为 `None` 即默认态（不绑定，不与已发 `Ctrl+X`
 /// 撞车）；`"none"` 显式禁用同样回到 `None`。前缀只存形状，超时/which-key
 /// 是 TUI 执行面的事（见 [`LEADER_TIMEOUT_MS`]）。
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Keymap {
     bindings: HashMap<String, Action>,
     leader: Option<String>,
@@ -367,6 +379,16 @@ mod tests {
     }
 
     // ── 固定键 ─────────────────────────────────────────────────────────
+
+    #[test]
+    fn action_label_round_trip() {
+        // ★ 标签↔动作双射（防加动作漏映射；config 面与 CLI 面共用 from_label）。
+        for a in Action::all() {
+            assert_eq!(Action::from_label(a.label()), Some(*a), "{:?}", a.label());
+        }
+        assert_eq!(Action::from_label("no-such"), None);
+        assert_eq!(Action::from_label("unbind"), None, "unbind 是配置面保留词，非动作");
+    }
 
     #[test]
     fn gate_and_ladder_keys_are_fixed() {
