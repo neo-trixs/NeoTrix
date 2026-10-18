@@ -108,6 +108,16 @@ def _yaml_steps() -> list[tuple[str, dict]]:
                         run_indent = indent
                     in_run = kind == "run"
                     continue
+                # 2026-10-18：步级可选键 `if:` / `continue-on-error:` 也补记 ——
+                # (U) 臂读这两键判「结构不可达 / 失败不红」；不回退捕获 ⇒ 该臂在
+                # runner（无 pyyaml）上静默失效（与 (O) 同病）。缩进窗 [6,8]：
+                # ≥6 防误吞 job 级键（惯例 2/4），≤8 防吞 `with:` 的输入键（惯例 10）。
+                mk = re.match(r"(if|continue-on-error)\s*:\s*(.*)$", s)
+                if mk and 6 <= indent <= 8 and cur is not None:
+                    cur[mk.group(1)] = mk.group(2).strip()
+                    if in_run:
+                        in_run = False
+                    continue
                 if in_run:
                     if s and not s.startswith("#") and indent <= run_indent and re.match(
                         r"[A-Za-z_][A-Za-z0-9_-]*:(\s|$)", s

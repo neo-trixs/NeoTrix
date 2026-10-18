@@ -457,7 +457,8 @@
 - (2) check job 补 macOS 条件步 `brew install ripgrep`（ubuntu 镜像自带；windows 形态 run-65 复核）。
 - (3) `nt_ci_wiring.py` 回退解析器重写（行状态机 rev1+rev2；(L) 清单双模式 **152==152、diff 0**）。
 - (4) 同文件 (O) 子臂假绿修复：候选补 `plugins/` 前缀 + self-skip 移进解析后——旧候选在生产（cwd=仓库根）解析不到真实文件 ⇒ **结构性不可能失败**；补后 ci.yml 全量重扫 **0 步判红**（现状本就正确）+ 三态探针（自指不判红 / no-build 判红 / with-build 不判红）⇒ 恢复「能失败」。
-- 留痕：`/tmp/w_yaml3.log` · `/tmp/w_fb3.log` · `/tmp/w_diff2.txt`。
+- (5) 回退模式再补记步级 `if:` / `continue-on-error:`（缩进窗 6–8，防吞 job 级键与 `with:` 输入）⇒ **(U) 臂在 runner（无 pyyaml）上不再静默失效**；parity：双模式 **7 if / 1 coe** 计数一致（`test-action.yml` dry 步为那条 coe）+ 四态探针（coe=true 判红 / if:false 判红 / 常门不红 / uses dry-run 不红）。
+- 留痕：`/tmp/w_yaml3.log` · `/tmp/w_fb3.log` · `/tmp/w_diff2.txt`（(U) 补记复验：`/tmp/w_yaml4.log` · `/tmp/w_fb4.log`）。
 
 ### G. bat4 终表（`/tmp/bat4_all.log`，23:20:39 完）
 
