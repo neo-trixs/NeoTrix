@@ -149,3 +149,48 @@
   - **R5** 域内推进序：审计过滤 UI + 审批动作化（§5 前两条·前端缺口）→ PG/MCP 真两进程（按路线图）。
   - **R6** `neotrix-experience` 务实坑：`list` 显示 key 不可直接复制（末位截断）；机器取真 key 走 `knowledge.db` `branch_%` 直查（`route` 门会拒截断 key，见上）。
 - **重章**：本节追加后 re-stamp，`verify` rc=0，sidecar 随 C2b 同步提交。
+
+## 10. R7–R15 执行留痕（小批直改主树，2026-10-18 23:00–23:47）
+
+> 承接 §9 第二批核心建议（R7–R15，交付于对话）；修复提交 `54b6d5996`（5 文件 +38/-27）。
+> R7 边界：本批为小批 ⇒ 主树直改（批树留给长批）；R8 实践：构建前 `nt_mem_gate.sh`=OPEN + 目标锁排队（见 10.5）。
+
+### 10.1 修复台账（逐条证据）
+
+| # | 内容 | 落点 | 证据 |
+|---|---|---|---|
+| R12a | dual e2e 网关起服「探端口→drop→重绑」TOCTOU ⇒ 换端口重试 ≤3；`wait_ready` 改 `bool`（调用方持重试语义） | `tests/nt_trade_dual_e2e.rs` | Round B（3m45s）audit 1/1 + dual 2/2 绿；零重建直跑 ×5 全绿（0.04–0.08s/次；重试分支为兜底、本批未被触发） |
+| R12b | nt_shield flake **根因根治**（升级于原建议的 retry）：`start()` 回读实际绑定地址 + 测试改绑 `:0` ⇒ 探端口竞态窗口结构性消失 | `shield_core/http_proxy.rs`、`nt_shield_agentic_scan.rs` | Round A（8m14s）模块 11/11（含原 flaky）；原 flaky 零重建 isolated ×5 全绿（0.21–0.25s）。概率性病单跑不构成证明——窗口已消除，待下次全量档复验 |
+| R14 | `list` 去 key 40 字符截断（截断致复制即被 route ghost 门拒） | `bin/experience/exp_query.rs` | A/B 对照：旧件 44 字符（40 截断）vs 新件 45 字符（41 全 key），6/6 一一对应（`_0_f3501f`…`_5_4d69e9`）；重装件 `cmp` ≡ 23:40 干净重建件；query 输出不受影响 |
+| R15 | `entry/update.rs` `success/err` 导入按 `self-update` 门控（他窗 `dcf06d568` 遗留默认构建告警） | `neotrix-core/src/entry/update.rs` | 默认腿（Round A）零告警；self-update 腿（touch 强制重播）WARN_COUNT=0、update.rs 0 命中 |
+
+### 10.2 R13 验收口令（本域，后续照跑）
+
+- 窄口令：`cargo test -p neotrix --test nt_trade_dual_e2e --test nt_trade_audit_e2e`（本批全绿：Round B + 零重建直跑 ×5）
+- 域内过滤：`cargo test -p neotrix --lib -- nt_trade`（C1b 时 179/179）
+- CI 口径：`.config/nextest.toml` `profile.t2`（tests/ 分片）↔ `ci.yml` nextest `--test '*'` —— 本批再次核对 ✓
+
+### 10.3 「探端口→释放→重绑」全仓甄别（R12 取证交付）
+
+判据：`TcpListener::bind("127.0.0.1:0")` 命中 **14 文件**；`drop(probe)` 子模式 = **3 文件 4 处**：
+
+| 处（文件:行） | 处置 |
+|---|---|
+| `tests/nt_trade_dual_e2e.rs` ×1 | ✅ 本批修（R12a） |
+| `nt_shield_agentic_scan.rs::interceptor` ×1 | ✅ 本批根治（R12b） |
+| `crates/neotrix-neobot/src/nt_gateway/mod.rs` :1725、:1803（内置测试 ×2） | ⏳ 下一批（同型：换端口重试 ≤3） |
+| 余 11 文件 | bind-and-use（不释放端口），留档不修 |
+
+### 10.4 未执行项（明示下批）
+
+- **R9**（ID newtype）／**R11**（converter 往返测试）：P2，需独立批次（避免在刚封的审计域上叠加扩散面改动）；
+- **R10**（审计接线门）：新门须先证明会失败（合成夹具 + 变异证据），单独立项；
+- 10.3 表末 nt_gateway ×2 处。
+
+### 10.5 环境纪事（他窗活动与责任区分）
+
+- 他窗 `ntverify_c3` 全程 `--all-targets/--lib --tests` 在跑：cargo 目标锁自动串行，本批 3 轮构建 = 8m14s / 3m45s / 1m27s；
+- 他窗 neocode WIP（`crates/nt-neocode-rules`，23:37 仍在编辑）于 23:2x–23:3x 引入瞬时 E0432 ⇒ Round C 首跑受阻，第二次即通过（**中间态，非本批缺陷**）；
+- 他窗 nt_shield_stealth_net 活动于 22:53（`proxy_heartbeat.rs`/`ip_rotator.rs`）与本批改的 `nt_shield_agentic_scan.rs` 非同文件，按文件级约定避让；
+- 门记录：`nt_lock_audit.py` 重跑（.rs 已改）= **可疑 0 处**（23:45 实测）；内存门 OPEN（构建前）。
+- 重章：本节追加后 re-stamp，`verify` rc=0；新章 sha 见同名 `.attest`（§9 时代章 sha=2078af965587…）。
