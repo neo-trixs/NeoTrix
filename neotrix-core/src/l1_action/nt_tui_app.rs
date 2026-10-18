@@ -62,6 +62,7 @@ use nt_neocode_rules::Keymap;
 use nt_neocode_rules::nt_neocode_esc::DOUBLE_ESC_MS;
 use nt_neocode_rules::nt_neocode_focus::FocusRing;
 use nt_neocode_rules::nt_neocode_gate::preview_rewind;
+use nt_neocode_rules::nt_neocode_gallery as nt_gallery;
 use nt_neocode_rules::nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
 use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
 use nt_neocode_rules::nt_neocode_permission::{can_act, Preset, Risk};
@@ -491,6 +492,8 @@ pub enum NtSlash {
     Skills,
     /// I4 图片预览：`/img <png 路径>` 开模态预览卡（Kitty 发射／文本回退）。
     Img,
+    /// I6 会话图廊：`/gallery` 开卡并停在首项（←/→ 走全文提及与打开史）。
+    Gallery,
     Unknown,
 }
 
@@ -501,7 +504,7 @@ pub enum NtSlash {
 /// 逐项锁定（漏一即红）；help 文案同步见 `test_help_covers_all_slash_variants`。
 pub const SLASH_COMMANDS: &[&str] = &[
     "/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "/checkpoint", "/resume",
-    "/skills", "/img",
+    "/skills", "/img", "/gallery",
 ];
 
 /// 纯函数：`/` 行分发（未知命令回 Unknown，App 层提示）。
@@ -521,6 +524,7 @@ pub fn dispatch_slash(line: &str) -> NtSlash {
         "/resume" => NtSlash::Resume,
         "/skills" => NtSlash::Skills,
         "/img" => NtSlash::Img,
+        "/gallery" => NtSlash::Gallery,
         _ => NtSlash::Unknown,
     }
 }
@@ -842,6 +846,26 @@ struct NtImagePreview {
     id: u32,
     /// 上次发射的 (x, y, c, r)——emit-once 键，变更（缩放/几何/移位）才重发。
     emit_key: Option<(u16, u16, u16, u16)>,
+    /// I6 画廊（单图也建——计数恒在；`len() > 1` 才提示 ←/→）。
+    gallery: nt_gallery::Gallery,
+    /// 画廊内加载失败项下标（跳过记忆；本会话不重试）。
+    gal_failed: Vec<usize>,
+}
+
+/// I6 caret-peek 浮层状态（非模态；图源解码后在手——升级/重发射要重编码）。
+struct NtPeek {
+    /// 源路径原文（引用原文＝可能相对路径）。
+    path: String,
+    /// 文件名（标题显示）。
+    name: String,
+    /// PNG 源字节。
+    png: Vec<u8>,
+    /// 图像像素尺寸（IHDR）。
+    dims: (u32, u32),
+    /// kitty 图像 id（唯一防串图）。
+    id: u32,
+    /// emit-once 键；未发射过 ⇒ None（未发射者不排队删除——stale 守卫）。
+    emit_key: Option<(u16, u16, u16, u16)>,
 }
 
 pub struct NtTuiApp {
@@ -896,6 +920,18 @@ pub struct NtTuiApp {
     preview_delete: Option<u32>,
     /// kitty 图像 id 计数器（打开一次一取；单调唯一防串图）。
     preview_seq: u32,
+    /// I6 会话图史（`/img`/升级成功打开处压入；源内序＝打开序；cap `SESSION_CAP`）。
+    gallery_session: Vec<nt_gallery::GalleryItem>,
+    /// 图史序号（单调；压入用）。
+    gallery_ord: u32,
+    /// I6 caret-peek 浮层（非模态；瞬态不进档）。
+    peek: Option<NtPeek>,
+    /// peek 待删 kitty id（绘制后清理；只对已发射过的 id 排队）。
+    peek_delete: Option<u32>,
+    /// Esc/升级关掉后对当前引用「拒按」（离开引用即清——自开自关语义）。
+    peek_dismissed: Option<String>,
+    /// 加载失败引用记忆（不逐键重试同一引用）。
+    peek_failed_ref: Option<String>,
 }
 
 /// T9：命令板（launchpad）模态状态（瞬态；DESIGN §T9-3）。
@@ -998,6 +1034,12 @@ impl NtTuiApp {
             preview: None,
             preview_delete: None,
             preview_seq: 0,
+            gallery_session: Vec::new(),
+            gallery_ord: 0,
+            peek: None,
+            peek_delete: None,
+            peek_dismissed: None,
+            peek_failed_ref: None,
         }
     }
 
@@ -1545,11 +1587,35 @@ fn app_key(
                     p.zoom = p.zoom.prev();
                 }
             }
+            // I6 画廊：←/→ 切图（不回绕；跳过坏项）。探针靶：回绕 ⇒
+            // test_gallery_nav_no_wrap_loads_target 红。
+            (KeyCode::Left, _) => nav_gallery(app, -1),
+            (KeyCode::Right, _) => nav_gallery(app, 1),
             _ => {}
         }
         app.repaint
             .request_repaint(NtRepaintCause::with_reason("preview-key"));
         return false;
+    }
+    // I6 caret-peek（非模态浮层；在模态臂之后、命令板之前）：Enter 升级为
+    // 模态卡（不改稿——零 input/cursor 写入）；Esc 拒按关闭；其余键落回编辑
+    // （←/→ 光标导航照走 ⇒ 移到别处引用自然换 peek）。拒按不喂双击回退钟。
+    if app.peek.is_some() {
+        match code {
+            KeyCode::Enter if !mods.contains(KeyModifiers::CONTROL) => {
+                upgrade_peek(app);
+                app.repaint
+                    .request_repaint(NtRepaintCause::with_reason("peek-upgrade"));
+                return false;
+            }
+            KeyCode::Esc => {
+                dismiss_peek(app);
+                app.repaint
+                    .request_repaint(NtRepaintCause::with_reason("peek-dismiss"));
+                return false;
+            }
+            _ => {}
+        }
     }
     // T9：命令板模态（Alt+L）——开时全权接管键（对齐选择器先例）；Esc 关
     // （不喂双击回退钟——本臂在钟之前；DESIGN-NEOCODE-T9-LAYOUT-2026-10-18 §T9-3）。
@@ -1932,6 +1998,10 @@ fn app_slash_at(app: &mut NtTuiApp, path: &std::path::Path) -> bool {
             open_image_preview(app, &path);
             false
         }
+        NtSlash::Gallery => {
+            open_gallery(app);
+            false
+        }
         NtSlash::Unknown => {
             app.state
                 .transcript
@@ -2083,40 +2153,411 @@ fn open_image_preview(app: &mut NtTuiApp, path: &str) {
     if clean.is_empty() {
         app.state
             .transcript
-            .push("用法：/img <png 路径>（模态预览；Esc 关，+/- 缩放）".to_string());
+            .push("用法：/img <png 路径>（模态预览；Esc 关，+/- 缩放，←/→ 切图）".to_string());
         return;
     }
-    match read_bounded(std::path::Path::new(clean), PREVIEW_MAX_BYTES) {
-        Ok(data) => match nt_neocode_rules::nt_neocode_img_probe::png_dims(&data) {
-            Some(dims) => {
-                // 换图先记旧图清理（绘制后删——防旧图叠影；只删自己 id）。
+    match load_preview_payload(clean) {
+        Ok((name, data, dims)) => {
+            // 换图先记旧图清理（绘制后删——防旧图叠影；只删自己 id）。
+            if let Some(old) = app.preview.take() {
+                app.preview_delete = Some(old.id);
+            }
+            app.preview_seq = app.preview_seq.wrapping_add(1).max(1);
+            let id = app.preview_seq;
+            // I6：并入会话图史（首现胜）＋建廊（草稿 token 序＋实录行序＋打开序）。
+            push_session_item(app, clean);
+            let mut gallery = nt_gallery::Gallery::new(gallery_items_for(app));
+            gallery.select_path(clean);
+            app.preview = Some(NtImagePreview {
+                path: clean.to_string(),
+                name,
+                png: data,
+                dims,
+                zoom: NtPreviewZoom::Fit,
+                id,
+                emit_key: None,
+                gallery,
+                gal_failed: Vec::new(),
+            });
+        }
+        Err(e) => app.state.transcript.push(e),
+    }
+}
+
+/// I6：读 PNG 到预览载荷（有界读＋IHDR＋文件名；错误串已是完整提示）。
+fn load_preview_payload(path: &str) -> Result<(String, Vec<u8>, (u32, u32)), String> {
+    let data = read_bounded(std::path::Path::new(path), PREVIEW_MAX_BYTES)
+        .map_err(|e| format!("读图失败：{path}（{e}）"))?;
+    let dims = nt_neocode_rules::nt_neocode_img_probe::png_dims(&data)
+        .ok_or_else(|| format!("不是 PNG（预览仅支持 PNG）：{path}"))?;
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string());
+    Ok((name, data, dims))
+}
+
+/// I6：图源合并（草稿 token 序＋实录行序＋会话打开序；去重首现胜）。
+fn gallery_items_for(app: &NtTuiApp) -> Vec<nt_gallery::GalleryItem> {
+    let draft: Vec<nt_gallery::GalleryItem> = nt_gallery::refs_in_text(&app.state.input)
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| nt_gallery::GalleryItem {
+            source: nt_gallery::GallerySource::Draft,
+            ord: i.min(u32::MAX as usize) as u32,
+            path: nt_gallery::ref_text(&app.state.input, r),
+        })
+        .collect();
+    let transcript = nt_gallery::collect_line_items(&app.state.transcript);
+    nt_gallery::merge_items(&draft, &transcript, &app.gallery_session)
+}
+
+/// I6：会话图史压入（`/img`／升级成功打开处调用；序号单调）。
+fn push_session_item(app: &mut NtTuiApp, path: &str) {
+    nt_gallery::push_session(
+        &mut app.gallery_session,
+        path,
+        app.gallery_ord,
+        nt_gallery::SESSION_CAP,
+    );
+    app.gallery_ord = app.gallery_ord.saturating_add(1);
+}
+
+/// I6：开画廊（`/gallery`）——建廊、沿正向加载第一张可读图、打开预览卡。
+///
+/// 永不预取：循环里每次只读「当前选中项」；坏项（读失败/非 PNG）标入
+/// `gal_failed` 跳过。全坏 ⇒ 提示不开卡。
+fn open_gallery(app: &mut NtTuiApp) {
+    let mut gallery = nt_gallery::Gallery::new(gallery_items_for(app));
+    if gallery.is_empty() {
+        app.state.transcript.push(
+            "画廊为空：先 `/img <png>` 看图，或在输入/实录出现图片路径后再 /gallery".to_string(),
+        );
+        return;
+    }
+    let mut failed: Vec<usize> = Vec::new();
+    loop {
+        let Some(path) = gallery.current().map(|it| it.path.clone()) else {
+            app.state
+                .transcript
+                .push("画廊无可读图（该项已跳过，且无后继）".to_string());
+            return;
+        };
+        match load_preview_payload(&path) {
+            Ok((name, data, dims)) => {
                 if let Some(old) = app.preview.take() {
                     app.preview_delete = Some(old.id);
                 }
                 app.preview_seq = app.preview_seq.wrapping_add(1).max(1);
-                let name = std::path::Path::new(clean)
-                    .file_name()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| clean.to_string());
+                let id = app.preview_seq;
+                push_session_item(app, &path);
                 app.preview = Some(NtImagePreview {
-                    path: clean.to_string(),
+                    path,
                     name,
                     png: data,
                     dims,
                     zoom: NtPreviewZoom::Fit,
-                    id: app.preview_seq,
+                    id,
                     emit_key: None,
+                    gallery,
+                    gal_failed: failed,
                 });
+                return;
             }
-            None => app
-                .state
-                .transcript
-                .push(format!("不是 PNG（预览仅支持 PNG）：{clean}")),
-        },
-        Err(e) => app
-            .state
-            .transcript
-            .push(format!("读图失败：{clean}（{e}）")),
+            Err(e) => {
+                app.state.transcript.push(e);
+                if let Some(i) = gallery.sel() {
+                    if !failed.contains(&i) {
+                        failed.push(i);
+                    }
+                }
+                let f = failed.clone();
+                if !gallery.nav(1, |i| f.contains(&i)) {
+                    app.state
+                        .transcript
+                        .push("画廊无可读图（全部失败）".to_string());
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// I6：画廊导航（模态卡 ←/→）——不回绕；跳过已知坏项；切换＝先删旧
+/// （**仅旧图发射过才排队删除**——未发射无叠影可删，防删除话暴）再发新。
+fn nav_gallery(app: &mut NtTuiApp, dir: isize) {
+    // 1) 推进选中（跳已知坏项；动不了＝边界/全坏即返）。
+    let mut path = {
+        let Some(p) = app.preview.as_mut() else {
+            return;
+        };
+        let failed = p.gal_failed.clone();
+        if !p.gallery.nav(dir, |i| failed.contains(&i)) {
+            return;
+        }
+        match p.gallery.current() {
+            Some(it) => it.path.clone(),
+            None => return,
+        }
+    };
+    // 2) 加载循环（失败 ⇒ 记坏项并同向续扫）。
+    loop {
+        match load_preview_payload(&path) {
+            Ok((name, data, dims)) => {
+                let old_emitted = app
+                    .preview
+                    .as_ref()
+                    .map(|p| p.emit_key.is_some())
+                    .unwrap_or(false);
+                let old_id = app.preview.as_ref().map(|p| p.id);
+                if old_emitted {
+                    app.preview_delete = old_id;
+                }
+                app.preview_seq = app.preview_seq.wrapping_add(1).max(1);
+                let id = app.preview_seq;
+                push_session_item(app, &path);
+                if let Some(p) = app.preview.as_mut() {
+                    p.path = path;
+                    p.name = name;
+                    p.png = data;
+                    p.dims = dims;
+                    p.zoom = NtPreviewZoom::Fit;
+                    p.id = id;
+                    p.emit_key = None;
+                }
+                return;
+            }
+            Err(e) => {
+                app.state.transcript.push(e);
+                let next = {
+                    let Some(p) = app.preview.as_mut() else {
+                        return;
+                    };
+                    if let Some(i) = p.gallery.sel() {
+                        if !p.gal_failed.contains(&i) {
+                            p.gal_failed.push(i);
+                        }
+                    }
+                    let failed = p.gal_failed.clone();
+                    if p.gallery.nav(dir, |i| failed.contains(&i)) {
+                        p.gallery.current().map(|it| it.path.clone())
+                    } else {
+                        None
+                    }
+                };
+                match next {
+                    Some(pth) => path = pth,
+                    None => return,
+                }
+            }
+        }
+    }
+}
+
+/// I6 caret-peek：输入光标停在图像路径引用上 ⇒ 非模态浮层预览（自开自关）。
+///
+/// 纪律：**零 `input`/`cursor` 写入**（不改稿——升级/关闭都不动正文）；
+/// 模态开合不算「离开引用」（拒按记忆按引用真值清理）；失败引用不逐键重试。
+fn sync_peek(app: &mut NtTuiApp) {
+    let modal_open =
+        app.preview.is_some() || app.launchpad.is_some() || app.state.picker.is_some();
+    // 引用真值（无论模态）：只认路径形——`[Image #N]` 无附件表 ⇒ 文本
+    // （I4 关键反例同律：形状像＋表里无＝普通文本，不给 peek）。
+    let ref_target: Option<String> =
+        nt_neocode_rules::nt_neocode_gallery::ref_at(&app.state.input, app.state.cursor)
+            .map(|r| nt_neocode_rules::nt_neocode_gallery::ref_text(&app.state.input, r))
+            .filter(|t| nt_neocode_rules::nt_neocode_gallery::is_image_path_token(t));
+    // 记忆清理：仅当引用真值变了（离开引用即清——Esc 拒按/失败记忆同律）。
+    if app.peek_dismissed.as_deref() != ref_target.as_deref() {
+        app.peek_dismissed = None;
+    }
+    if app.peek_failed_ref.as_deref() != ref_target.as_deref() {
+        app.peek_failed_ref = None;
+    }
+    if modal_open {
+        // 模态优先：只收不记（模态关后引用仍在 ⇒ 自然复现；拒按者不复现）。
+        close_peek(app);
+        return;
+    }
+    match ref_target {
+        Some(t) => {
+            if app.peek_dismissed.is_some() || app.peek_failed_ref.is_some() {
+                return;
+            }
+            if app.peek.as_ref().map(|p| p.path == t).unwrap_or(false) {
+                return; // 已在显示
+            }
+            match load_preview_payload(&t) {
+                Ok((name, data, dims)) => {
+                    close_peek(app);
+                    app.preview_seq = app.preview_seq.wrapping_add(1).max(1);
+                    app.peek = Some(NtPeek {
+                        path: t,
+                        name,
+                        png: data,
+                        dims,
+                        id: app.preview_seq,
+                        emit_key: None,
+                    });
+                }
+                Err(_) => {
+                    // 静默略过（迷茫路径不打断输入流）；记失败引用防逐键重试。
+                    close_peek(app);
+                    app.peek_failed_ref = Some(t);
+                }
+            }
+        }
+        None => close_peek(app),
+    }
+}
+
+/// 收掉 peek（已发射过才排队删除——未发射无叠影可说）。
+fn close_peek(app: &mut NtTuiApp) {
+    if let Some(p) = app.peek.take() {
+        if p.emit_key.is_some() {
+            app.peek_delete = Some(p.id);
+        }
+    }
+}
+
+/// Esc：关 peek 并记拒按（离开引用前不再自开）。
+fn dismiss_peek(app: &mut NtTuiApp) {
+    if let Some(p) = app.peek.take() {
+        app.peek_dismissed = Some(p.path);
+        if p.emit_key.is_some() {
+            app.peek_delete = Some(p.id);
+        }
+    }
+}
+
+/// Enter：peek 升级为模态卡（**不改稿**——零 `input`/`cursor` 写入）。
+fn upgrade_peek(app: &mut NtTuiApp) {
+    let Some(p) = app.peek.take() else {
+        return;
+    };
+    app.peek_dismissed = Some(p.path.clone());
+    if p.emit_key.is_some() {
+        app.peek_delete = Some(p.id);
+    }
+    open_image_preview(app, &p.path);
+}
+
+/// peek 浮层几何（纯函数，可单测）：中部居中；窄/矮窗箍回原区防溢出。
+fn peek_card_rect(area: ratatui::layout::Rect) -> ratatui::layout::Rect {
+    let w = (area.width * 6 / 10).clamp(12, 44).min(area.width);
+    let h = (area.height / 3).clamp(6, 14).min(area.height);
+    ratatui::layout::Rect {
+        x: area.x + (area.width - w) / 2,
+        y: area.y + (area.height.saturating_sub(h)) / 2,
+        width: w,
+        height: h,
+    }
+}
+
+/// peek 渲染（非模态浮层）：Clear＋边框＋标题；Kitty 路图像区留空（像素由
+/// 绘制后 [`emit_peek_overlay`] 填充），其余后端在图像区渲文本回退卡。
+fn render_peek(
+    f: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    app: &NtTuiApp,
+    p: &NtPeek,
+) {
+    let card = peek_card_rect(area);
+    f.render_widget(ratatui::widgets::Clear, card);
+    let title = format!(
+        " 掠影 · {} · {}×{} ── Enter 升级 · Esc 关 ",
+        p.name, p.dims.0, p.dims.1
+    );
+    let block = Block::default().borders(Borders::ALL).title(title);
+    f.render_widget(block, card);
+    let img = preview_image_area(card);
+    if img.width == 0 || img.height == 0 {
+        return;
+    }
+    use nt_neocode_rules::nt_neocode_img_probe::{
+        img_preview_sized, select_backend, GraphicsBackend, ImgPreview,
+    };
+    let backend = select_backend(&app.term_caps);
+    if backend != GraphicsBackend::Kitty {
+        if let ImgPreview::TextCard(text) = img_preview_sized(backend, &p.name, &p.png, p.id, None)
+        {
+            f.render_widget(Paragraph::new(text), img);
+        }
+    }
+}
+
+/// 绘制后发射（peek 浮层，Kitty 路；与预览卡同律：删除清理＋emit-once）。
+fn emit_peek_overlay(
+    terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>,
+    app: &mut NtTuiApp,
+) {
+    use std::io::Write as _;
+
+    let kitty = nt_neocode_rules::nt_neocode_img_probe::select_backend(&app.term_caps)
+        == nt_neocode_rules::nt_neocode_img_probe::GraphicsBackend::Kitty;
+
+    if let Some(id) = app.peek_delete.take() {
+        if kitty {
+            let seq = format!("\x1b_Ga=d,d=i,i={id}\x1b\\");
+            let out = terminal.backend_mut();
+            let _ = out.write_all(seq.as_bytes());
+            let _ = out.flush();
+        }
+    }
+
+    let Some(p) = app.peek.as_mut() else {
+        return;
+    };
+    if !kitty {
+        return;
+    }
+    let Ok(size) = terminal.size() else {
+        return;
+    };
+    let area = ratatui::layout::Rect {
+        x: 0,
+        y: 0,
+        width: size.width,
+        height: size.height,
+    };
+    let img = preview_image_area(peek_card_rect(area));
+    if img.width == 0 || img.height == 0 {
+        return;
+    }
+    let cell = app.cell_px.unwrap_or((8, 16));
+    let cells = nt_neocode_rules::nt_neocode_img_probe::preview_cells(
+        p.dims,
+        cell,
+        (img.width, img.height),
+        None,
+    );
+    let key = (img.x, img.y, cells.0, cells.1);
+    if p.emit_key == Some(key) {
+        return;
+    }
+    let frames = nt_neocode_rules::nt_neocode_kitty::nt_kitty_transmit_png_sized(
+        &p.png,
+        p.id,
+        Some(cells),
+    );
+    let mut buf: Vec<u8> = Vec::new();
+    if p.emit_key.is_some() {
+        // 几何变了：先删同 id 旧图，防叠影。
+        buf.extend_from_slice(format!("\x1b_Ga=d,d=i,i={}\x1b\\", p.id).as_bytes());
+    }
+    let _ = crossterm::queue!(
+        buf,
+        crossterm::cursor::SavePosition,
+        crossterm::cursor::MoveTo(img.x, img.y)
+    );
+    for fr in &frames {
+        buf.extend_from_slice(fr.as_bytes());
+    }
+    let _ = crossterm::queue!(buf, crossterm::cursor::RestorePosition);
+    let out = terminal.backend_mut();
+    if out.write_all(&buf).is_ok() {
+        let _ = out.flush();
+        p.emit_key = Some(key);
     }
 }
 
@@ -2196,12 +2637,20 @@ fn render_preview_card(
 ) {
     let card = preview_card_rect(area);
     f.render_widget(ratatui::widgets::Clear, card);
+    // I6：计数恒在（单图 1/1）；多图补 ←/→ 提示。
+    let counter = match p.gallery.counter() {
+        Some((i, n)) if n > 1 => format!(" · {i}/{n}"),
+        _ => String::new(),
+    };
+    let nav_hint = if p.gallery.len() > 1 { " · ←/→ 切图" } else { "" };
     let title = format!(
-        " 预览 · {} · {}×{} · {} ── Esc 关 · +/- 缩放 ",
+        " 预览 · {} · {}×{} · {}{}{} ── Esc 关 · +/- 缩放 ",
         p.name,
         p.dims.0,
         p.dims.1,
-        p.zoom.label()
+        p.zoom.label(),
+        counter,
+        nav_hint
     );
     let block = Block::default().borders(Borders::ALL).title(title);
     f.render_widget(block, card);
@@ -2319,8 +2768,12 @@ fn emit_preview_overlay(
 }
 
 fn draw_app(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &mut NtTuiApp) {
+    // I6：peek 状态在画前同步（引用真值＝当前 input/cursor；模态开合不算
+    // 离开引用）——同步点放绘制入口，斜杠/命令全路径自然覆盖。
+    sync_peek(app);
     draw_app_core(terminal, app);
     emit_preview_overlay(terminal, app);
+    emit_peek_overlay(terminal, app);
 }
 
 fn draw_app_core(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app: &NtTuiApp) {
@@ -2380,6 +2833,12 @@ fn draw_app_core(terminal: &mut Terminal<CrosstermBackend<std::io::Stdout>>, app
         }
         if app.launchpad.is_some() {
             render_launchpad_app(f, area, app);
+        }
+        // I6：peek 浮层在模态之下（模态开着时 sync_peek 已收掉，本判只是防御）。
+        if let Some(p) = app.peek.as_ref() {
+            if app.preview.is_none() && app.launchpad.is_none() && app.state.picker.is_none() {
+                render_peek(f, area, app, p);
+            }
         }
         // I4：预览卡在最上层（后画即上层；Kitty 像素由绘制后发射器叠加）。
         if let Some(p) = app.preview.as_ref() {
@@ -2885,8 +3344,8 @@ fn help_lines() -> [&'static str; 8] {
         "  Enter 提交 · 空回/Esc 结束本轮 · 工作中Esc=中断问答 · Ctrl+C/D 结束",
         "  ←/→/Home/End 光标 · Ctrl+J 换行 · Up/Down 历史/行移 · @名补全",
         "  Ctrl+S 暂存 · Ctrl+O 详情 · F2/Ctrl+B 侧栏 · Alt+Z 缩放 · Alt+P 选模型",
-        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img",
-        "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复 · /img <png> 预览卡",
+        "  Alt+L 命令板 · Ctrl+Q 退出 · /help /pool /model /quit /exit /clear /btw /skills /img /gallery",
+        "  /btw 旁问只进实录 · /技能名 [补充] 技能注入回复 · /img <png> 预览卡 · /gallery 会话图廊（←/→ 切图）",
         "  /checkpoint 存检查点 · /resume 恢复（替换当前状态）",
         "  行首 `//` 为转义：`//help me` 按原文提交，不作命令",
     ]
@@ -3016,6 +3475,11 @@ mod tests {
         assert_eq!(dispatch_slash("/resume"), NtSlash::Resume);
         assert_eq!(dispatch_slash("/img a.png"), NtSlash::Img, "I4 预览命令");
         assert_eq!(dispatch_slash("/img"), NtSlash::Img);
+        assert_eq!(
+            dispatch_slash("/gallery"),
+            NtSlash::Gallery,
+            "I6 画廊命令"
+        );
         assert_eq!(dispatch_slash("/btwfoo"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("/nope"), NtSlash::Unknown);
         assert_eq!(dispatch_slash("plain"), NtSlash::Unknown);
@@ -3028,7 +3492,7 @@ mod tests {
         // 必须在 help 出现；`Unknown` 不是命令，明确豁免。行数钉死：加行改文案
         // 必须同步改本测试（有意识更新，而非静默漂移）。
         let text = help_lines().join("\n");
-        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img"] {
+        for token in ["/help", "/pool", "/model", "/quit", "/exit", "/clear", "/btw", "//", "/checkpoint", "/resume", "/skills", "/img", "/gallery"] {
             assert!(text.contains(token), "help 漏了 {token}");
         }
         assert_eq!(help_lines().len(), 8);
@@ -4784,6 +5248,8 @@ mod tests {
             zoom: NtPreviewZoom::Fit,
             id: 7,
             emit_key: None,
+            gallery: nt_gallery::Gallery::new(vec![]),
+            gal_failed: Vec::new(),
         });
         let (tx, _rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -4832,6 +5298,267 @@ mod tests {
         );
         assert!(app.preview.is_none());
         assert_eq!(app.preview_delete, Some(7));
+    }
+
+    // ── I6 画廊／caret-peek ─────────────────────────────────────────────
+
+    #[test]
+    fn test_gallery_open_lists_sources_and_counts() {
+        let dir = std::env::temp_dir().join(format!("nt_gallery_open_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let a = dir.join("a.png");
+        let b = dir.join("b.png");
+        std::fs::write(&a, tiny_png(2, 2)).expect("write a");
+        std::fs::write(&b, tiny_png(3, 3)).expect("write b");
+        let mut app = t9_app(vec![]);
+        // 草稿引用（token 序）＋实录引用（行序）。
+        app.state.input = format!("看看 {} 这张", a.to_str().expect("p"));
+        app.state
+            .transcript
+            .push(format!("已写入 {}", b.to_str().expect("p")));
+        open_gallery(&mut app);
+        let p = app.preview.as_ref().expect("开卡");
+        assert_eq!(p.gallery.len(), 2, "草稿＋实录两项");
+        assert_eq!(p.gallery.counter(), Some((1, 2)));
+        assert_eq!(p.path, a.to_str().expect("p"), "停首项（草稿序先）");
+        // 永不预取：只有首项字节在手（＝a 的尺寸）。
+        assert_eq!(p.dims, (2, 2));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_gallery_empty_notes() {
+        let mut app = t9_app(vec![]);
+        open_gallery(&mut app);
+        assert!(app.preview.is_none());
+        assert!(
+            app.state
+                .transcript
+                .last()
+                .map(|l| l.contains("画廊为空"))
+                .unwrap_or(false),
+            "空廊给用法行"
+        );
+    }
+
+    #[test]
+    fn test_gallery_nav_no_wrap_loads_target() {
+        // ★ 探针靶：改回绕 ⇒ 本测试两端断言红。
+        let dir = std::env::temp_dir().join(format!("nt_gallery_nav_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let files: Vec<std::path::PathBuf> = ["a.png", "b.png", "c.png"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let f = dir.join(n);
+                std::fs::write(&f, tiny_png(i as u32 + 2, 2)).expect("write");
+                f
+            })
+            .collect();
+        let strs: Vec<&str> = files.iter().map(|f| f.to_str().expect("p")).collect();
+        let mut app = t9_app(vec![]);
+        app.state.input = strs.join(" ");
+        open_gallery(&mut app);
+        assert_eq!(app.preview.as_ref().map(|p| p.path.as_str()), Some(strs[0]));
+        nav_gallery(&mut app, 1);
+        {
+            let p = app.preview.as_ref().expect("b 在");
+            assert_eq!(p.path, strs[1]);
+            assert_eq!(p.dims, (3, 2), "切图加载目标字节（只读目标）");
+            assert_eq!(p.emit_key, None, "新图发射键复位");
+        }
+        nav_gallery(&mut app, 1);
+        assert_eq!(app.preview.as_ref().map(|p| p.path.as_str()), Some(strs[2]));
+        nav_gallery(&mut app, 1);
+        assert_eq!(
+            app.preview.as_ref().map(|p| p.path.as_str()),
+            Some(strs[2]),
+            "末端不进（不回绕）"
+        );
+        nav_gallery(&mut app, -1);
+        nav_gallery(&mut app, -1);
+        assert_eq!(app.preview.as_ref().map(|p| p.path.as_str()), Some(strs[0]));
+        nav_gallery(&mut app, -1);
+        assert_eq!(
+            app.preview.as_ref().map(|p| p.path.as_str()),
+            Some(strs[0]),
+            "首端不前"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_gallery_nav_skips_failed_items() {
+        let dir = std::env::temp_dir().join(format!("nt_gallery_skip_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let files: Vec<std::path::PathBuf> = ["a.png", "b.png", "c.png"]
+            .iter()
+            .map(|n| {
+                let f = dir.join(n);
+                std::fs::write(&f, tiny_png(2, 2)).expect("write");
+                f
+            })
+            .collect();
+        let strs: Vec<&str> = files.iter().map(|f| f.to_str().expect("p")).collect();
+        let mut app = t9_app(vec![]);
+        app.state.input = strs.join(" ");
+        open_gallery(&mut app);
+        // 目标文件消失（读失败）⇒ 跳过并记忆。
+        std::fs::remove_file(&files[1]).expect("rm b");
+        nav_gallery(&mut app, 1);
+        let p = app.preview.as_ref().expect("卡仍在");
+        assert_eq!(p.path, strs[2], "跳坏项直达 c");
+        assert_eq!(p.gal_failed, vec![1], "坏项记忆");
+        assert!(
+            app.state.transcript.iter().any(|l| l.contains("读图失败")),
+            "失败如实入实录"
+        );
+        // 回程也跳坏项。
+        nav_gallery(&mut app, -1);
+        assert_eq!(app.preview.as_ref().map(|p| p.path.as_str()), Some(strs[0]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_gallery_switch_delete_only_if_emitted() {
+        // stale 守卫：未发射过的旧图不排队删除（无叠影可删——防删除话暴）。
+        let dir = std::env::temp_dir().join(format!("nt_gallery_del_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let a = dir.join("a.png");
+        let b = dir.join("b.png");
+        std::fs::write(&a, tiny_png(2, 2)).expect("write");
+        std::fs::write(&b, tiny_png(2, 2)).expect("write");
+        let mut app = t9_app(vec![]);
+        app.state.input = format!(
+            "{} {}",
+            a.to_str().expect("p"),
+            b.to_str().expect("p")
+        );
+        open_gallery(&mut app);
+        nav_gallery(&mut app, 1);
+        assert_eq!(app.preview_delete, None, "旧图未发射 ⇒ 不排队删除");
+        // 模拟已发射：emit_key 落位后切图 ⇒ 旧 id 入删除队列。
+        let old_id = app.preview.as_ref().map(|p| p.id).expect("在");
+        if let Some(p) = app.preview.as_mut() {
+            p.emit_key = Some((1, 1, 2, 2));
+        }
+        nav_gallery(&mut app, -1);
+        assert_eq!(app.preview_delete, Some(old_id), "已发射 ⇒ 删旧防叠影");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_peek_opens_on_path_ref_and_closes_on_leave() {
+        let dir = std::env::temp_dir().join(format!("nt_peek_open_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let a = dir.join("p.png");
+        std::fs::write(&a, tiny_png(2, 2)).expect("write");
+        let path = a.to_str().expect("p").to_string();
+        let mut app = t9_app(vec![]);
+        app.state.input = format!("看 {path} 好");
+        app.state.cursor = 3; // 路径内（"看 "＝2 字符）
+        sync_peek(&mut app);
+        let pk = app.peek.as_ref().expect("peek 开");
+        assert_eq!(pk.path, path);
+        assert_eq!(pk.emit_key, None);
+        assert_eq!(app.peek_delete, None, "未发射不排队删除");
+        // 光标移开 ⇒ 自关。
+        app.state.cursor = 0;
+        sync_peek(&mut app);
+        assert!(app.peek.is_none(), "离开引用自关");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_peek_lookalike_token_without_attachment_is_text() {
+        // 关键反例（I4 同律）：`[Image #3]` 无附件表 ⇒ 普通文本，不给 peek。
+        let mut app = t9_app(vec![]);
+        app.state.input = "看 [Image #3] 好".to_string();
+        app.state.cursor = 5;
+        sync_peek(&mut app);
+        assert!(app.peek.is_none(), "形状像＋表里无＝文本");
+    }
+
+    #[test]
+    fn test_peek_dismiss_upgrade_and_draft_untouched() {
+        let dir = std::env::temp_dir().join(format!("nt_peek_up_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let a = dir.join("p.png");
+        std::fs::write(&a, tiny_png(2, 2)).expect("write");
+        let path = a.to_str().expect("p").to_string();
+        let mut app = t9_app(vec![]);
+        app.state.input = format!("看 {path} 好");
+        app.state.cursor = 3;
+        sync_peek(&mut app);
+        assert!(app.peek.is_some());
+        let input_before = app.state.input.clone();
+        let cursor_before = app.state.cursor;
+        let (tx, _rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        // Enter ⇒ 升级为模态卡（不改稿）。
+        let _ = app_key(&mut app, &tx, &cancel, KeyCode::Enter, KeyModifiers::NONE, 100);
+        assert!(app.preview.is_some(), "升级模态");
+        assert!(app.peek.is_none(), "peek 收");
+        assert_eq!(app.preview.as_ref().map(|p| p.path.as_str()), Some(path.as_str()));
+        assert_eq!(app.state.input, input_before, "不改稿：正文不动");
+        assert_eq!(app.state.cursor, cursor_before, "不改稿：光标不动");
+        // 关模态：升级后拒按——引用未变不复现。
+        let _ = app_key(&mut app, &tx, &cancel, KeyCode::Esc, KeyModifiers::NONE, 200);
+        assert!(app.preview.is_none());
+        sync_peek(&mut app);
+        assert!(app.peek.is_none(), "升级后拒按：引用未变不复现");
+        // 离开引用再回来 ⇒ 拒按清除 ⇒ 自开。
+        app.state.cursor = 0;
+        sync_peek(&mut app);
+        app.state.cursor = 3;
+        sync_peek(&mut app);
+        assert!(app.peek.is_some(), "离开引用后自开恢复");
+        // Esc 拒按关闭；未发射 ⇒ 无删除排队。
+        let _ = app_key(&mut app, &tx, &cancel, KeyCode::Esc, KeyModifiers::NONE, 300);
+        assert!(app.peek.is_none());
+        assert_eq!(app.peek_delete, None, "未发射不排队删除");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_peek_card_geometry_clamps() {
+        use ratatui::layout::Rect;
+        let r = peek_card_rect(Rect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 40,
+        });
+        assert!(r.width <= 44 && r.height <= 14);
+        assert!(r.x + r.width <= 100 && r.y + r.height <= 40);
+        // 极小窗：箍回原区、不 panic。
+        let r = peek_card_rect(Rect {
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 5,
+        });
+        assert!(r.x + r.width <= 10 && r.y + r.height <= 5, "{r:?}");
+        let r = peek_card_rect(Rect {
+            x: 3,
+            y: 7,
+            width: 20,
+            height: 6,
+        });
+        assert!(r.x >= 3 && r.y >= 7 && r.x + r.width <= 23 && r.y + r.height <= 13);
+    }
+
+    #[test]
+    fn test_gallery_slash_dispatch() {
+        assert_eq!(dispatch_slash("/gallery"), NtSlash::Gallery);
+        assert_eq!(dispatch_slash("/gallery x"), NtSlash::Gallery);
+        assert_eq!(dispatch_slash("/galleryx"), NtSlash::Unknown, "前缀碰撞防误判");
     }
 
     #[test]

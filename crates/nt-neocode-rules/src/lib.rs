@@ -116,6 +116,7 @@ pub mod nt_neocode_cursor;
 pub mod nt_neocode_vim;
 pub mod nt_neocode_kitty;
 pub mod nt_neocode_img_stage;
+pub mod nt_neocode_gallery;
 pub mod nt_neocode_breaker;
 
 // 常用符号再导出，供 bin 与后续消费者少写一层路径（簇序同上）。
@@ -221,6 +222,10 @@ pub use nt_neocode_img_stage::{
     fit_into, is_stale, looks_like_image_token, ZoomLevel, ENCODED_MAX_BYTES, FRAME_MAX_BYTES,
     INPUT_MAX_MEGAPIXELS, PLUGIN_MAX_BYTES, PLUGIN_MAX_EDGE, PREVIEW_MAX_EDGE, PREVIEW_MAX_PIXELS,
     SIXEL_MAX_BYTES, STALE_AFTER_IMAGES, THUMB_DECODE_EDGE,
+};
+pub use nt_neocode_gallery::{
+    collect_line_items, is_image_path_token, merge_items, push_session, ref_at, ref_text,
+    refs_in_text, scan_no_wrap, Gallery, GalleryItem, GallerySource, ImageRef, SESSION_CAP,
 };
 
 /// 吸收版本标记。落账见
