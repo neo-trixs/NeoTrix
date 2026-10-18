@@ -378,5 +378,8 @@ mod tests {
         // On macOS it should succeed
         #[cfg(target_os = "macos")]
         assert!(result);
+        // 非 macOS：该绑定仅用于上方断言 ⇒ 显式消费，否则 -D warnings 下 unused（linux CI 实锤）
+        #[cfg(not(target_os = "macos"))]
+        let _ = result;
     }
 }

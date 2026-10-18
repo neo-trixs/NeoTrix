@@ -111,7 +111,7 @@ impl OsIpRotator {
         #[cfg(target_os = "linux")]
         {
             let output = std::process::Command::new("ip")
-                .args(["addr", "add", &format!("{}/{}", ip, prefix), "dev", iface])
+                .args(["addr", "add", &format!("{}/{}", ip, _prefix), "dev", iface])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
@@ -137,7 +137,7 @@ impl OsIpRotator {
         #[cfg(target_os = "linux")]
         {
             let output = std::process::Command::new("ip")
-                .args(["addr", "del", &format!("{}/{}", ip, prefix), "dev", iface])
+                .args(["addr", "del", &format!("{}/{}", ip, _prefix), "dev", iface])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
