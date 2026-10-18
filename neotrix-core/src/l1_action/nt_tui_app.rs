@@ -2986,6 +2986,7 @@ fn render_picker_app(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nt_neocode_rules::CHAT_MIN_COLS;
 
     #[test]
     fn test_dispatch_slash() {
