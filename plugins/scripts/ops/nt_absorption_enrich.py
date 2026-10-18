@@ -53,7 +53,9 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
+# ⚠️ 本脚本位于 plugins/scripts/ops/（3 级深）。2026-10-18 修：迁移（399812d27）搬深一层后
+#    仍只退 2 级（落到 plugins/）⇒ 读写不到 repos.csv / absorption-cache.json。
+REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 LEDGER = os.path.join(REPO, 'docs/architecture/absorption-sources/repos.csv')
 CACHE = os.path.join(REPO, '.neotrix/absorption-cache.json')
 UA = 'neotrix-absorption-enrich/1.0'

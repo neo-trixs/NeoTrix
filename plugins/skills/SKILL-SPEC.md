@@ -83,3 +83,13 @@ skill-<name>/
 - ❌ Skill produces chat responses instead of artifacts (Agent-as-Executor)
 - ❌ No tests/ directory (Dark Forest: compile + test + connect or delete)
 - ❌ Profile as global state (use message prefix injection)
+
+### 推荐可选段（2026-10-18 吸收 DevelopersGlobal/ai-agent-skills，MIT）
+
+上游 30 技能统一携带三类段，本仓新 skill 推荐采用（既有 skill 按需，不批量回填）：
+
+1. **每步 `Verify:`** —— 执行中即时判据（写完 schema 才许写 prompt 式的前置门）；
+2. **「常见借口与反驳」表** —— Rationalization → Rebuttal，拦半途让步；
+3. **Red Flags 清单 + Verification checklist** —— 交付前的反面清单。
+
+首个示范落点：`shield/injection-guard/SKILL.md`。

@@ -68,6 +68,27 @@
       "not_adopted_reason": "⛔ **许可阻断**：GitHub API 实测 **AGPL-3.0**（copyleft + 网络条款）。本项目走商用路径 ⇒ 未读完即排除，**不因星数高而破例**",
       "license": "AGPL-3.0",
       "commercial_ok": false
+    },
+    {
+      "repo": "nekohasekai/open-screen-sharing",
+      "read_level": "source",
+      "read_evidence": "README 全文 + API 树 427 项 + 6 文件实读：libsharing/session.go（269 行全）、internal/outbox/outbox.go（全）、cmd/sharectl/script.go（120 行）、internal/deviceserver/handler.go（全）、LICENSE（raw 直读）",
+      "took": "对照存档：Outbox 高频指针合并（pendingMotion 原位替换语义）、带 ID 异步授权提示（prompts map→chan）、协议参数白名单校验、sharectl 远控脚本动词表、gomobile 跨端核心共享（对齐我方 uniffi）",
+      "landed": "-",
+      "not_adopted_reason": "GPL-3.0 + 名称附加条款（raw LICENSE L16）⇒ 禁抄码；且仓内无 VNC/RDP/远程桌面栈对物面 ⇒ 仅对照存档。回访条件：桌面端远控查看 / iOS 设备自动化 / 高频输入事件总线",
+      "license": "GPL-3.0",
+      "commercial_ok": false
+    },
+    {
+      "repo": "DevelopersGlobal/ai-agent-skills",
+      "read_level": "source",
+      "read_evidence": "README + LICENSE + SKILL_TEMPLATE + index.json 全表 + 6 篇 SKILL.md 全文（ai-output-validation / hallucination-prevention / prompt-injection-defense / context-loading / goal-driven-execution / rag-and-memory）",
+      "took": "① NTS-E07 的操作面化（落 shield/injection-guard：外部内容即数据/工具调用独立验证/高爆破二次确认/注入载荷）② 技能写作骨架：每步 Verify + 常见借口与反驳表 + Red Flags 清单 → SKILL-SPEC 推荐段",
+      "landed": "plugins/skills/shield/injection-guard/SKILL.md + plugins/skills/SKILL-SPEC.md（推荐可选段）",
+      "not_adopted_reason": "",
+      "license": "MIT",
+      "commercial_ok": true,
+      "note": "index.json 登记延迟：该文件现含他窗 real-window-probe 未提交 WIP，按双窗防串规约不叠加编辑；WIP 提交后按记录 §5 的锚点补登记。"
     }
   ],
   "_stats_note": "本文件刻意**不含** 375 条 trendshift 批量登记：那批 ★=0、无 language、无 license，不可评估。它们的元数据补全由 scripts/ops/nt_absorption_enrich.py 负责（GitHub 配额 60/h，需增量跑）。"
