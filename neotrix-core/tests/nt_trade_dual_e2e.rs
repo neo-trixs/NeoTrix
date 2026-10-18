@@ -93,7 +93,7 @@ async fn spawn_core() -> std::net::SocketAddr {
             .await
             .expect("core serve");
     });
-    wait_ready(addr).await;
+    assert!(wait_ready(addr).await, "core not ready: {addr}");
     addr
 }
 
@@ -106,32 +106,40 @@ async fn spawn_gateway(core_addr: std::net::SocketAddr) -> std::net::SocketAddr 
         workspace_dir: dir,
         ..Default::default()
     };
-    let store = neotrix_neobot::open_store(&cfg).expect("neobot store");
-    let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("probe");
-    let addr = probe.local_addr().expect("gw addr");
-    drop(probe);
-    tokio::spawn(neotrix_neobot::nt_gateway::run_server(
-        neotrix_neobot::nt_gateway::GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: Some(format!("http://{core_addr}")),
-        },
-    ));
-    wait_ready(addr).await;
-    addr
+    // R12：探端口→drop→run_server 自绑 存在 TOCTOU 窗口（与 nt_shield 端口类偶发同族）；
+    // 端口被抢占只表现为「未就绪」⇒ 换端口重试 ≤3 次兜底。
+    for attempt in 1..=3 {
+        let store = neotrix_neobot::open_store(&cfg).expect("neobot store");
+        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("probe");
+        let addr = probe.local_addr().expect("gw addr");
+        drop(probe);
+        tokio::spawn(neotrix_neobot::nt_gateway::run_server(
+            neotrix_neobot::nt_gateway::GatewayConfig {
+                addr: addr.to_string(),
+                cfg: cfg.clone(),
+                store,
+                cost_gate: None,
+                bearer_token: None,
+                trade_api_base: Some(format!("http://{core_addr}")),
+            },
+        ));
+        if wait_ready(addr).await {
+            return addr;
+        }
+        eprintln!("gateway attempt {attempt}/3 not ready on {addr}; retrying");
+    }
+    panic!("gateway not ready after 3 attempts");
 }
 
-async fn wait_ready(addr: std::net::SocketAddr) {
+/// 就绪探测：返回是否就绪（R12：调用方持有重试语义，不再内部 panic）。
+async fn wait_ready(addr: std::net::SocketAddr) -> bool {
     for _ in 0..250 {
         if tokio::net::TcpStream::connect(addr).await.is_ok() {
-            return;
+            return true;
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    panic!("server not ready: {addr}");
+    false
 }
 
 /// 裸 HTTP/1.1 JSON 调用（无额外依赖；读到对端 close）。

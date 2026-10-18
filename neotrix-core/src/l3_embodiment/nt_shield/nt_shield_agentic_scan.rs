@@ -545,13 +545,11 @@ mod tests {
         addr
     }
 
-    /// Forward-proxy interceptor bound to a concrete free port, pointing upstream at the test server.
+    /// Forward-proxy interceptor（R12：绑 :0 由内核选端口，`start()` 回读实际地址——
+    /// 消除「探端口→释放→重绑」TOCTOU；poc_engine 经 `listen_addr()` 取 PoC 目标）。
     fn interceptor(upstream: SocketAddr) -> HttpInterceptor {
-        let probe = TcpListener::bind("127.0.0.1:0").expect("bind probe");
-        let port = probe.local_addr().expect("probe local addr").port();
-        drop(probe);
         HttpInterceptor::new(
-            format!("127.0.0.1:{}", port).parse().expect("parse listen addr"),
+            "127.0.0.1:0".parse().expect("parse listen addr"),
             &format!("127.0.0.1:{}", upstream.port()),
         )
     }

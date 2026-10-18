@@ -468,7 +468,7 @@ pub(crate) fn cmd_list(conn: &Connection, ty: Option<&str>, domain: Option<&str>
             v.get("type").and_then(|x| x.as_str()).unwrap_or("?"),
             v.get("domain").and_then(|x| x.as_str()).unwrap_or("?"),
             truncate(v.get("content").and_then(|c| c.as_str()).unwrap_or(""), 80),
-            truncate(&key, 40)
+            &key
         );
     }
     println!("[list] {} entries", count);

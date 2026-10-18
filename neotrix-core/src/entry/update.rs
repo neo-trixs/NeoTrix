@@ -2,7 +2,9 @@
 //! 原文逐行搬运, 仅补可见性/导入。
 
 
-use super::{err, info, success};
+use super::info;
+#[cfg(feature = "self-update")]
+use super::{err, success};
 
 pub fn run_update(check_only: bool) {
     println!("{} v{}", info("NeoTrix Update"), env!("CARGO_PKG_VERSION"));

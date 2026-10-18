@@ -233,6 +233,9 @@ impl HttpInterceptor {
             return Ok(());
         }
         let listener = TcpListener::bind(self.listen_addr)?;
+        // R12: 回读实际绑定地址——listen_addr 可为 :0（内核分端口），
+        // 消除「探端口→释放→重绑」TOCTOU；poc_engine 经 listen_addr() 取 PoC 目标。
+        self.listen_addr = listener.local_addr()?;
         listener.set_nonblocking(true)?;
         self.running.store(true, Ordering::SeqCst);
         let running = self.running.clone();
