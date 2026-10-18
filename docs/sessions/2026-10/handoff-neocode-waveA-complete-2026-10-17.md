@@ -328,3 +328,21 @@
   - [x] 零 `.rs` 改动 ⇒ 无锁审计/隔离树/探针义务（设计类，DESIGN §T7-8 在册）
   - [x] 设计/文档分提交（设计 `4c3c35d92`；本段文档为文档提交）
 - **下一步**：T9（布局四件——complete 纯部 L13 已落未接）／T10（`check-layout.sh` 注记避他窗 WIP）。
+
+### 追加段 13（2026-10-18 · T9 布局与补全四件落地）
+
+- **设计**：`docs/architecture/design/DESIGN-NEOCODE-T9-LAYOUT-2026-10-18.md`（本段文档提交）——sidepanel 几何（`split()` 93 列阈值／32%／Alt+Z 缩放保 chat≥40＋F2／Ctrl+B 别名）；launchpad（Alt+L 模态＋FocusRing 5 槽＋param 行值源全真；E10 红线：effort 无执行面 ⇒ 只展示＋note）；complete（`apply_key` 收口包裹＋`rank`＋接受保留 `@`＋Esc 静默令牌 `completion_muted`＋恰配抑制防 Enter 陷阱）；focus 环（命令板 5 槽）。§T9-8 探针表含 **P1 诚实注记**（初稿「摘 PathScoped 门⇒红」为伪：候选集不含 `/` ⇒ 观察等价 ⇒ 改反向变异）；§T9-9 已填。
+- **代码**（提交 `dcc97d61d`，两文件 +966/−11）：
+  - `nt_dialogue_tui.rs`（+354）：`NtCompletion`／`completion_muted`／`refresh_completion`／`apply_key` 收口（原体更名 `apply_key_inner`）／新键臂；`clear_input` 追加清 completion。
+  - `nt_tui_app.rs`（+623）：`NtLaunchpad`／`launchpad_activate`／`sync_agent_gate` 提取／`tick_launchpad`／`sidebar_geom`／draw_app 侧栏几何＋双浮层；Alt+L 模态臂（模式激活**留模态**）；tips＝`help_lines()` 8 条。
+  - rules crate 四纯部**零改动**（消费其 API）；bin 零改动。
+- **验证**（隔离树 `.worktrees/t9-verify`，提交态）：全量 `--lib`＝**14100/0/41**（65.87s，EXIT=0）＋bin `neocode` **69/0**＋rules **438/0**（＋Doc-tests 3/0）＋`ntcode` 编译过；**探针 P1–P6 全红-还原 6/6、失效 0、`RESTORED-OK`**（`cmp` 逐字节）；`nt_lock_audit.py`＝**0 可疑**。14099→14100 差额＝他窗 `1bf8453ad`，非本轮。
+- **归属自查**：`-S "fn refresh_completion"`／`"struct NtLaunchpad"`／`"fn sidebar_geom"`／`"fn apply_key_completion"` 四查唯一指向 `dcc97d61d`；blob 对账 `92937a6f…`／`72f599fc…`＝提交字节。
+- **fmt 注记**：两文件 HEAD 原状即与 rustfmt 差 33／71 处（存量）；本轮 +3／+17 同族，按最小 diff 未全文件重排。CI `lint.yml` 仅 push main/develop 与 PR 触发（本分支不触发）。若 fmt 门届时恢复强制 ⇒ 整仓对齐（跨窗动作）。
+- **收工自查（本段）**：
+  - [x] 探针 6 个「真会失败」（红）验证后还原＋`cmp` 逐字节，未在工作树留驻
+  - [x] `--only` 取工作树内容：提交前核两文件（+966/−11 全属 T9，无他窗 WIP）
+  - [x] 文档/代码分提交（代码 `dcc97d61d`；设计＋本段为文档提交）
+  - [x] 未抬分：benchmark §3 时效注增量＋T9 落地记（§2/§3 快照未动）
+  - [x] 验证树 `t9-verify` 提交态 checkout → status 空；prune 于 T10 尾声统一
+- **下一步**：T10（`nt-neocli-rules` 孤儿退役＋`check-layout.sh` 注记＋doc-drift 死路径清理；他窗 WIP 已撤 ⇒ 本窗续作）。
