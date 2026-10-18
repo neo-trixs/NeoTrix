@@ -476,4 +476,65 @@
 
 - 派发 2026-10-18 23:47；监视 `/tmp/run65_mon.sh` → `/tmp/run65_final.log` + `/tmp/run65_jobs.json`。
 - 预期：19 腿（覆盖步修复）转绿概率高；check(macos)（rg 步）改善；desktop（解析器修复）改善；元门步转绿（C16）；残留预期 ≈ coverage 8 测试 · clippy 142 · windows · fmt · test-action · desktop 后续步。
-- **结果落地后追加 §9.15。**
+- **已落地：见 §9.15。**
+
+## 9.15 run-65 落地定性（`39142048131` @`2a40314f6`，36 jobs：19S / 9F / 6C）+ C18–C21 + 本机复核（2026-10-19 00:0x–01:4x，同窗续）
+
+### A. run-65 总账（`/tmp/r65_jobs.json`）
+
+- **19 success / 9 failure / 6 cancelled**（run-64 = 2S/26F/6C）：matrix-covers 判空修复（C17-1）**决定性生效** —— 17/19 feature 腿转绿（run-64 时该矩阵全红）。
+- 9 红谱系（全部定性）：
+  1. `coverage` —— 已知 8 条 linux 环境测试（票 `ci-residual-failures` 口径未变）。
+  2. `desktop` —— **新暴露**：market 门 0.07s 即败（机制见 §C，C21 已修）。
+  3. `check(windows)` —— fresh-build `22 errors across 10 files`（unix-gating 族，票内）。
+  4. `clippy(ubuntu)` —— `142 previous errors`（1.99 漂移，票 `ci-clippy-toolchain-drift`）。
+  5. `fmt(ubuntu)` —— 35s 败（票 `ci-fmt-drift`）。
+  6. `test-action` —— ~7s 404（票 `test-action-install-url`）。
+  7. `test(windows)` —— 16m+ 长杆（unix-gating 族，票内）。
+  8. `feature-matrix(ios-bridge)` —— ffi 测试模块冗余 import（C21 已修）。
+  9. `feature-matrix(wecom-channel)` —— 5 条 `-D warnings`（C21 已修；CI `tail -40` 只露出其中 2 条）。
+- **6 cancelled 全为连坐**（非插队）：check(win) 15:54:15 败 → check(ubuntu/macos) 15:54:20/45 cancelled；fmt(ubuntu) 15:47:54 败 → fmt(macos) +18s cancelled；clippy、test 同型。⇒ C21 给四矩阵加 `fail-fast: false`。
+
+### B. run-65 三处关键改善实证（防「修了但没生效」）
+
+1. **wiring 门在 runner 真实回退路径下通过**（C17 修复生产验证）：desktop 假 ❌ 已消，(U) 子臂在无 pyyaml 的 macos runner 上真实执行。
+2. **check(macos) 日志证明 `brew install ripgrep` 步已成功执行**（C17-2 生效）。
+3. **runner ⓘ=142 与旧解析器污染签名吻合**；无新矛盾 ⇒ 解析器 rev2 判绿可信。nt_molt 无 yaml 必红实锤（shim rc=2×2）⇒ C20 供给步必要性成立。
+
+### C. desktop「0.07s 即败」机制闭合（C21 修复对象）
+
+- **根因**：macos-26-arm64 镜像**不带 coreutils ⇒ 无 `timeout`**（runner-images README 实证：包列表无 coreutils）。旧 market 门 `timeout 1800 cargo ...` 在该 runner 上连 cargo 都未唤起。
+- **证据被吞机制**：`cmd 2>&1 | grep ...` 形态下，bash 的「command not found」**进入管道**被 grep 过滤（本机对照复现：无管道可见 / 带管道消失）⇒ 日志零线索；整步 0.07s（15:49:38.202→.298）与「命令未找到」一致。
+- **C21 修复**：portable timeout 三态（`timeout` → `gtimeout` → 裸跑）+ **失败时打印原始输出尾部**（此前丢弃——正是本事件无法定性的根因）。shim 双态仿真：无 timeout + 健康探针 ⇒ rc=0 PASS；无 timeout + cargo 炸 ⇒ rc=1 且打印原始错误行 ✓。
+
+### D. C18b / C19 / C20 / C21（四提交）
+
+- **C18b `f2c77a5ed`**：attest 重签（正确用法 = `stamp <file>`；旧「rc=0」是管道尾巴——又一例 L11）。
+- **C19 `6edf369af`**：`nt_ci_wiring.py` (U) 臂补记步级 `if:`/`continue-on-error:`（缩进窗 [6,8]）；(U)/(O) 同病：回退模式（runner 无 pyyaml）下静默失效。验证：(L) 双模式 152==152 + 7 if/1 coe parity + diff 0 + 四态探针。附 §9.14-F(5)。
+- **C20 `62a83e0e1`**：ci.yml check 腿补**幂等 PyYAML 供给步**（守卫式 no-op / pip `--user` / PEP668 退 `--break-system-packages`）；本机 no-op 路径 rc=0。
+- **C21 `67361a416`**（5 文件 39+/6-）：ios-bridge/wecom 两腿 lint 全修 + 四矩阵 fail-fast:false + market 门 portable 化。
+
+### E. C21 本机复核（全部实跑）
+
+| 项 | 命令 | 结果 |
+|---|---|---|
+| ios-bridge 腿 | `cargo check --features ios-bridge --all-targets -p neotrix` | rc=0 · **0 warn/error** |
+| wecom-channel 腿 | `cargo check --features wecom-channel --all-targets -p neotrix-neobot` | rc=0 · **0 warn/error**（本机复核又暴露第 5 条 `Read as _`——CI tail-40 未露出，一并修） |
+| market 门（真探针） | `bash plugins/scripts/ops/neobot-check-market.sh` | **PASS rc=0**：5 节点全上架、互斥/完备/反向一致全过；WARN 报 5 个 trade 能力 `never_invoked`（报告式不判红） |
+| market 门（no-timeout 仿真） | `env -i PATH=… bash …` | 活态 rc=0 / 死态 rc=1 且带原始输出 ✓ |
+| ci.yml | `yaml.safe_load` | YAML 合法；fail-fast=False ×5（含 feature-matrix） |
+| wiring 门 | 双模式直跑 | rc=0/0 · ⓘ152==152 · ❌0 · (L) diff 0 |
+| market 脚本 | `bash -n` | OK |
+
+- 撤回一条旧线索：本机 market 门首跑（约 01:1x）曾红——当时原始输出被旧脚本丢弃**无从定性**；01:3x 复跑（同树）PASS；最可能为共享工作树他窗瞬态编译破坏（同 README「主工作树不是可信地面真相」）。该事件正是「失败留证据」修复的动机本身。
+
+### F. 电池复跑（ntverify_c3 @`ed32c0d17`）
+
+- 四门全绿：meta rc=0（恒红 0 · 探针失败 0 · 未登记 0 · opaque 9）· doc-drift rc=0（deadlinks 0 · mentions 804）· drift-count rc=0 · plugin-manifest rc=0。
+
+### G. run-66 派发（`39145730776` @`67361a416`）
+
+- 派发 2026-10-19 00:35；监视 `/tmp/run66_mon.sh` → `/tmp/run66_final.log` + `/tmp/run66_jobs.json`。
+- 预期：19/19 feature 腿绿（C21）；desktop market 步冷编核心测试二进制（约数分钟，45 分钟预算内）+ 通过后**继续走从未触达过的尾部**（orphan-dirs / codemap / hook-health / registry-determinism / handoff-hygiene / no-star / descriptors / llvm-cov 安装）——可能揭示新红；四矩阵无连坐 ⇒ 每腿跑完。
+- 残留预期红（票内）：coverage 8 · clippy 142 · fmt · test-action · windows 双腿。
+- **结果落地后追加 §9.16（含收工自查终版）。**
