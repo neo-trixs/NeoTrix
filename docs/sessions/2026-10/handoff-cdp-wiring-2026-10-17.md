@@ -303,12 +303,14 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
   - `.sb-menu-wrap`（`position:relative`，保留原 `border-top`）+ `.sb-menu`（`role="menu"`，在用户行上方 6px，`z-index:30`，12px 圆角，`box-shadow 0 18px 48px rgba(0,0,0,.28)`，`[hidden]{display:none}` 显式兜底）。
   - `.menu-row` 沿用原 nav-row 视觉；`.menu-sep` 分四组：电脑｜任务/审批/记忆｜搜索/录屏/诊断｜设置。
 - `#sb-user` 由 `div` 改 `<button>`：`aria-haspopup="menu"` / `aria-expanded` / `aria-controls`，右端 `chevron-up`（展开时旋转 180°）；Esc、外部点击关闭；选模式后自动收起并 `setPanel(mode,true)`。
+- 键盘可达（与 `role="menu"` 匹配）：打开时聚焦当前模式项；↑/↓ 循环、Home/End 跳首尾；Esc 关闭并回焦 `#sb-user`。
 - `setPanel` 高亮目标改 `#sb-menu .menu-row`；`aria-pressed` 语义收紧为**电脑面板专属**（`wantOpen && panelMode==="computer"`）。
 - 显示器按钮对齐 demo `toggleComputer`：已在电脑面板 ⇒ 收起；否则切回电脑面板（原为「切换当前模式」）。
 - 左上代理名点击对齐 demo `name-btn → openSettings`（原为 togglePanel）；`title/aria-label` 同步为「设置」。
 
 ### 验证
 - harness 状态断言 8 项全过：初始 `hidden=true` 且 `nav-row=0` → 开（`aria-expanded=true`，菜单 315×279 位于用户行上方）→ 选「任务」（模式=tasks、菜单收、active=tasks、显示器未按下）→ 显示器切回电脑（pressed=true）→ 再点收起 → Esc 关 → 外部点击关。
+- 键盘断言：`initialFocus=computer` → ↓ tasks → ↓ approvals → ↑ tasks → End settings → Home computer → ↑ 回绕 settings → Esc 关且 `focus=sb-user`。
 - 回归巡游：tour1（21 步）/ tour2 / tour3 / attach **零 JS 错误**（`面板开合` 步骤仍为 `true→false`，语义未破）。
 - WebKit 深/浅两版目视核对（菜单开合、分组线、高亮、chevron 旋转）。
 - 真窗取证：`screencapture -x -o -l 4193` → 2880×1710、非黑；标题 **neobot**；侧栏底部仅用户行，标签墙消失。
@@ -319,3 +321,46 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 
 ### 并发瞬态（照 L3 记录，不据此改码）
 - 首次 `cargo build --release` 报 5 个 `E0277/E0605/E0609`（均位于 neotrix lib），**同一命令立即复跑 exit 0**；当时他窗正在同工作树编辑（`git status` 唯一非本会话 `.rs` 改动为 `nt_trade_store.rs`）。按「并发下编译错误可能是中间态」处理，未据此修改任何代码。
+
+---
+
+## 补充三（2026-10-18）：逐界面对标 —— 面板标签 / 设置重构 / 对话细节 / 模型与 agent 切换
+
+### 对标源核对（先读参考再动手）
+- `apps/web/src/pages/SettingsOverlay.tsx`：导航「md 起竖排 200px、窄屏 `flex-row overflow-x-auto`」+ 内容标题 + ✕；分区 general/models/memory/voice/usage/computer/billing/updates。
+- `apps/web/src/pages/ModelSettingsOverlay.tsx`：模型选择是**设置内**的 ModelPicker（按 provider 分组、可搜索、键盘可达的 listbox）；`apps/www` 产品演示的 settings 模式只有代理画像（Name/Title/Description），**没有**聊天内切模型的控件。
+- `apps/web/src/pages/BotContextMenu.tsx`：单会话 pin/archive/rename/delete 在**行级菜单**，不在顶栏。
+- demo compact 行为：侧栏变抽屉（chrome「Bots」+ / ✕、遮罩、`selectBot` 收抽屉、顶栏 hamburger `menu-btn`）。
+
+### 本轮改动（`desktop-ui/prototype/index.html` + Rust 快照两键）
+1. **面板头/标签统一**：标题短名与用户菜单一致（任务/审批/记忆/搜索/录屏/设置；routine 头改 ‹返回 + 居中「routine」+ ✕，对标 demo routine-nav）；刷新/清空类由文字钮改图标钮（ghost-icon + title/aria-label）；**九个面板全部有 ✕**（`.panel-x` 类接线；此前只有电脑面板有）。
+2. **设置面板重构**（「混乱」根因 = `k: value` 原样转储 + 78% 宽卡片 + 无标签表单）：
+   - 三分区横排 tab（对标 web 窄屏形态），`role=tablist`：←/→ 循环、Home/End、roving tabindex、aria-controls/aria-labelledby。
+   - **通用**：权限策略五档行（可用=绿点；当前=「当前」pill；不可用=置灰 + 原因文本，不假装可点）+ 电脑访问四行。
+   - **模型**：端点卡片全宽；启用/停用、编辑（预填 + 按钮变「覆盖保存」+ 取消编辑）、删除（**二次确认** 3s 自动复位）；密钥只显示变量名与在位态；空态卡。
+   - **运行**：聊天引擎/聊天模型（新快照真值）/配置引擎/最大步数/写预算（字节格式化）/DSH API。
+3. **Rust 快照**：`snapshot_from` 增 `chat_engine`、`chat_model`；`effective_chat_model()` 与 `resolve_chat_engine` 同口径（opencode 缺省 `DEFAULT_ZEN_MODEL`；echo/cli 空 = 不使用模型）。形状测试键集同步。
+4. **窄窗 agent 切换（≤760）**：顶栏汉堡 `#bots-toggle`（aria-expanded/controls）→ 侧栏变覆盖抽屉（296px、z-60）+ 遮罩（z-55）+ 抽屉内关闭钮；选会话 / 选用户菜单项 / 点遮罩 / Esc（回焦汉堡）/ 窗口放大 均自动收；打开时聚焦搜索框。此前 ≤760 会话列表 `display:none` 且**无任何入口** ⇒ agent 压根不可切。
+5. **对话细节**：空态文案带当前代理名；输入框 placeholder 跟随当前会话标题；切会话时若在 routine 编辑态自动回电脑面板（对标 demo `selectBot`）。
+
+### 验证（状态断言 + 真引擎）
+- Chromium harness 1296/740 深浅：
+  - 设置断言：`tabs=["通用*","模型","运行"]`；运行区 rows=`聊天引擎 opencode / 聊天模型 opencode/space-bunny-free / 配置引擎 echo（本地回显）/ 最大步数 12 / 写预算 64 KB·256 KB·1.0 MB / DSH API 未配置`；编辑预填 name/url/model 一致、取消复位；删除 armed 文案「确认删除」。
+  - 抽屉断言：`menuVisible=true`；开=flex+296px+scrim+expanded；选会话收；Esc 收且 `focus=bots-toggle`；关闭钮收；**抽屉内用户菜单选设置 ⇒ 抽屉收 + 面板=settings 且展开**。
+  - 设置键盘断言：→models → End runtime → → 回绕 general → Home；roving tabindex `0/-1/-1`；aria 一致。
+- 回归巡游：tour1（21 步）/tour2/tour3/attach/menu/menu-kbd **零 JS 错误**；tour2 端点步骤选择器由 `.pmode.active button`（会先点到 tab）改 `#providers-box .btn-row button`（脚本修正，非应用缺陷）。
+- **真引擎 WKWebView**（新增 harness `/tmp/webkit-run.swift`）：设置键盘/抽屉/抽屉内菜单三组断言与 Chromium **逐字一致**，`ERRS=[]`。⚠️ 引擎差异：WKWebView `evaluateJavaScript` **不支持 Promise 返回**（`WKErrorDomain Code=5`）⇒ 改「async IIFE 写 `window.__evalResult` 再读回」等价于 CDP 的 await。
+- Rust：desktop-ui `cargo test` **25/25**（含 `settings_snapshot_shape_no_secrets` 新键集）；`check-token-drift.py` PASS（92 色零漂移；新 CSS 全 `var()`/rgba）；`nt_lock_audit.py` 0 可疑。
+- **真 app 取证（无截屏权限下的替代链）**：
+  - 运行进程 PID 97447 = `desktop-ui/target/release/nt-spike-shell`（md5 `b2a272af796cea5db7963f09d08e899c`，mtime 07:50）⇒ 跑的就是本轮构建。
+  - `~/.neobot/neobot.db` `ledger(engine='ui')` 于 `2026-10-17T23:51:52Z`（本机 07:51:52，与启动同秒）一次 12 行 boot 遥测：`chat×4 / tasks×2 / routine / settings / approvals / files(attachment_list)` ⇒ 新前端 boot() 全量跑通。
+  - 二进制内含本轮新 Rust 键 `chat_model`（`grep -c`=1）⇒ Rust 侧同样入库。
+- ⛔ **真窗截图本轮被系统权限挡住**：`screencapture -x -o -l <id>` 报 `could not create image from window`；`screencapture -x` 全屏得到**全黑** = 屏幕录制（TCC）未授予本进程。非应用缺陷（上轮同法可截，本轮不可 ⇒ 权限变化）。若要真窗像素：系统设置 → 隐私与安全性 → 屏幕录制 为本终端授权后重跑 `screencapture -x -o -l $(/tmp/winlist | awk '/neobot/{print $1}')`。
+
+### 有意不做（防造假）
+- 不造「聊天内热切模型」控件：本壳聊天引擎由 `NEOBOT_ENGINE/NEOBOT_MODEL` 决定，无运行时切换后端 ⇒ 只在「运行」区展示真值。
+- 顶栏搜索/钉/归档保留（真实功能；对标的是 web 的行级菜单，非本壳可徒手自动化项）。
+- 设置未改 rakazo 的中置大模态：本壳设置是右栏模式（demo 同为右栏），先修内容结构；是否改模态属产品判断。
+
+### 提交
+- 代码：`a317a8b8a`（`desktop-ui/prototype/index.html` + `desktop-ui/src/main.rs`，`git commit --only`，提交后 `git log -S` 自查归属）。
