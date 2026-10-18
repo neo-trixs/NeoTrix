@@ -308,6 +308,12 @@ integration_tests = []
 # Integration-test-only gates (kept off by default)
 crystal_game_disabled = []
 mail = []
+# trade 的 PG 后端桩（nt_trade_store.rs 的 PgTradeStoreImpl 引用 sqlx::PgPool）。
+# 当前环境装不了 sqlx ⇒ 只留声明 + 桩实现：声明本 feature 是让 check-cfg
+# 认识这个 cfg 值（否则 -D warnings 下 unexpected_cfgs 必红，2026-10-18 实测）。
+# ⛔ 空依赖列表：开启它不引入任何依赖，块内代码因缺 sqlx 而编不过 ——
+#   真正落地时必须先加 `dep:sqlx` 并补全实现。
+postgres = []
 
 [[example]]
 name = "evolve"
