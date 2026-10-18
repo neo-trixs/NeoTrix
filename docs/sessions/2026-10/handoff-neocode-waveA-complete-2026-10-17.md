@@ -384,3 +384,65 @@
   - [x] `git log -S` 归属自查：两枚提交符号唯一指向本窗
   - [x] `nt_worktree_gate.sh check` rc=0；worktree=0 个；无 .worktrees 残留
 - **下一步**：B11/I6/HTTP/MCP 均等条件触发；drift-count 90 条跨窗专项；desktop-ui 为 spike 壳（`active: false`），后续按需点亮。
+
+### 追加段 16（2026-10-18 · B11 查询证据门真环落地＋I4 预览卡 v1＋提交后验证）
+
+- **B11 真环落地**（提交 `518b5b6ea`，9 文件 +1633/−25；amend 后终态）：
+  - rules：`ReplyKind` 三族＋`reply_kind` 解析（`CSI 4|6;h;w t` 与 APC）＋`Claimed` 携带
+    序列本体（`seq`）＋`term_query_bytes` 查询字节集＋三分表（`da1_has_sixel`／
+    `kitty_reply_ok`／`pixel_report_dims`）＋`preview_cells`（Fit 箍卡不上采样）＋
+    `nt_kitty_transmit_png_sized`（首帧 `c=`/`r=`，0 箍 1）。
+  - l1：`nt_term_query.rs`（新，560 行）＝启动期查询发送点（mio 只注册 tty 一 token、
+    自开 `/dev/tty`、残差按字符解码交付「只延迟不丢弃」）；`nt_tui_app.rs`＝
+    `run_tui_session` 内首个 TUI 查询发送点＋`/img` 预览卡模态（I4 v1）。
+  - 设计：`docs/architecture/design/DESIGN-NEOCODE-TERM-QUERY-2026-10-18.md`。
+  - **勘误（段 15 原判失效）**：段 15「B11/I6 确认 defer」——触发器当日出现（本轮把发送点
+    本身建成），defer 转落；段 3 B-2 勘误同理闭环。
+- **提交 dance**（共享工作树）：仅我的版本构建器＋`--only`＋`cp` 字节级恢复他窗
+  7 hunks/10 行（`cmp` 验证）；归属自查 `git log -S "wire_startup_term_query"`／
+  `"decode_leftover_keys"` 唯一指向 `518b5b6ea`。
+- **提交后验证（隔离树 `.worktrees/b11-verify-da67`）**：
+  - `--lib`＝**14109/0/41**（复跑；首跑 14108/1fail＝xlsx 夹具竞态：per-pid 路径＋
+    `!exists→save` TOCTOU，判 flake）；`--all-targets` 唯一残错＝`bin ntcode` E0614
+    继承破损（`git log -S '*boxed'`→`8f1130ee3`；其自身半箱化：tui Box=0 而 ntcode 已
+    `*boxed`；他窗 `3af568d7a` 补 Box 配对 ⇒ HEAD 自愈）。
+  - 变异探针 **5 枚全红-还原**（A/E 首轮主树跑被他窗 trade 半提交 E0063 挡死＋超时被杀，
+    主树 `pa.out`/`pe.out` 留存、原判不删；隔离树 pw 脚本完整重跑，证据在 `/tmp/ntdance/pw/`）：
+    - A（decoder 整段吞）⇒ 2 红：`decode_plain_text_and_control_keys`／
+      `decode_unknown_sequence_counted_not_delivered`（ESC 吞成 `Char('\u{1b}')`；
+      `pw/pa.out`）；`PA_RESTORED_BYTES_OK`。
+    - B（preview_cells 去 1000 箍）⇒ 1 红：`preview_cells_fit_never_upscales_and_clamps`。
+    - C（`Claimed.seq` 置空）⇒ 6 红：`claim_carries_the_trailing_bytes_back`／
+      `geometry_replies_claimed_by_leading_field`／`incomplete_fragment_is_held_then_completed`／
+      `kitty_apc_fragment_is_held_then_completed`／`kitty_apc_reply_claimed_only_when_awaited`／
+      `matching_query_claims_the_reply`。
+    - D（`CSI 4|6` 换向）⇒ 1 红：`geometry_replies_claimed_by_leading_field`。
+    - E（zoom Fit 起跳）⇒ 2 红：`test_preview_keys_modal_takeover`（:4778）＋
+      `test_preview_zoom_cycles`（:4815）（`Some(Pct(800))` vs `Some(Pct(100))`；
+      `pw/pe.out` 22/33 行）；`PE_RESTORED_BYTES_OK`。
+    - 隔离树终段绿证：`GREEN_TQ RC=0`（11p/0f）＋`GREEN_PV RC=0`（8p/0f）；探针后残留 0；
+      `PROBES_VERIFY_WT_DONE`。（「GREEN 复跑被中断」系首次尝试中间态，已被完整重跑取代——
+      如实更正、不删原判。）
+  - 微修：`nt_term_query.rs:79` `unused_mut`（他窗 `9fe290724` 修调用点 `SourceFd(&fd)`
+    后的绑定残留）⇒ 移除 `mut`（提交 `68cc75034`；验证＝隔离树 post_script：bin neocode
+    **69p/0f**＋`--lib -- nt_term_query` **11p/0f**＋unused_mut 核查 0＋`MUT_BYTES_IDENTICAL`
+    字节回迁单行 diff）。
+  - `nt_lock_audit.py`＝**0 可疑**（19:31:50 重跑，随 mut 修复落盘）。
+- **tui_app 他窗 WIP 行终局**：`use nt_neocode_rules::CHAT_MIN_COLS;`（HEAD lib-test 编译
+  必需修复；`3af568d7a` 按 clippy 清「2 未用导入」误删 file 级导入，`cfg(test)` 下 E0425×2）
+  由他窗 `a35d4d93c` 单独提交（其消息注明「与 B11 窗工作树同形、无冲突」）⇒ 本窗 tui_app
+  后续改动（B-4 keymap）无需 dance、无跨窗混入。
+- **⚠️ index 陈旧（新观察，19:34）**：index 仍存 `nt_tui_app.rs` 陈旧版（pre-`3af568d7a`：
+  未 Box 的 `Finished{outcome}`／`Err((..))`、file 级 `CHAT_MIN_COLS`、多余 `HashMap`）——
+  **任何把 index 现状提交的路径（普通 `git commit` 等）会把这三处回退（E0614 复活）**；
+  `nt_term_query.rs` 同类陈旧项已经本窗 `--only` 提交（`68cc75034`）自清（同机制预言
+  tui_app 项随 B-4 提交清除）。各窗 `--only` 不受影响；⛔ 勿 `git add -A`。
+- **收工自查（本段）**：
+  - [x] 探针 5 枚全「真会失败」＋字节级还原（cp 副本还原，非反向 sed），未留驻
+  - [x] `--only` 提交后 `git log -S` 归属自查
+  - [x] 隔离树复验（status 空＋`--lib` 复跑＋bin neocode 69p/0f）
+  - [x] 预存债/继承破损如实记账（E0614→他窗修复；xlsx flake；index 陈旧观察＋危险面）
+  - [x] 文档/代码分提交；benchmark/audit/TTY 三文档引用对齐 `518b5b6ea`
+- **下一步**：B-4 keymap 消费闭环（本窗进行中：rules/CLI/TUI 接线已编码，隔离验证链在跑，
+  段 17 记）；I6 画廊；HTTP/MCP 投递（无触发点，defer 不变）；drift-count 90 跨窗专项；
+  Wave D 真机五格（环境触发）。隔离树 `.worktrees/b11-verify-da67` 保留至段 17 验证完再 prune。

@@ -163,8 +163,9 @@
 
 ## 5. 既定关口（不动，条件触发）
 
-- B11 证据门真环：触发器＝首个 TUI 内查询发送点（`DESIGN-NEOCODE-B11-INPUT-2026-10-16.md` §B1）；未到不造缝。
-- I6 预览窗：P2 排期；`img_stage` 纯部正是为它备的（与 T1 联动评审）。
+- B11 证据门真环：**触发器命中，已落（2026-10-18，`518b5b6ea`）**——TUI 启动期查询发送点＋读窗＋残差解码；设计 `docs/architecture/design/DESIGN-NEOCODE-TERM-QUERY-2026-10-18.md`（读窗纪律／查询集／残差）。
+  - ✅ 落地记（2026-10-18 探针后验证）——隔离树 `.worktrees/b11-verify-da67`@`518b5b6ea` 复验：`--lib`＝**14109/0/41**（首跑 1 fail＝`test_xlsx_sheet_index_boundaries` 夹具竞态，复跑绿）；`--all-targets` 唯一残错＝bin `ntcode` E0614 **继承破损**（他窗 `8f1130ee3` 半箱化；`3af568d7a` 补 Box 配对后 HEAD 自愈——非本提交）；**变异探针 5 枚全红-还原**（A decoder 吞序列⇒红 2；B `preview_cells` 去 1000 箍⇒红 1；C `Claimed.seq` 置空⇒红 6；D `4|6` 换向⇒红 1；E zoom Fit 起跳⇒红 2；红名单见 handoff 段 16）；`nt_lock_audit`＝0 可疑。
+- I6 预览窗：P2 排期；`img_stage` 纯部正是为它备的（与 T1 联动评审）。**2026-10-18 更新：上游条件「TUI 预览窗」已由 I4 v1 就位（`518b5b6ea`）——I6 可直接并入其状态机/发射器，不再等排期。**
 - HTTP/MCP 投递＋27 无触发点事件：依赖裁决／R-P79 反向。
 - daemon、web 面板、图表渲染器、模型评审员：承接审计「明确不做」。
 

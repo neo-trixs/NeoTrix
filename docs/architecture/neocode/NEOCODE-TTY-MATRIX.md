@@ -26,7 +26,7 @@
 | T1-3 | `Esc` 阶梯：help→菜单→中断→清输入→双击 rewind | ⬜ | 需交互式终端 |
 | T1-4 | `Ctrl+B` 分栏（≥93 列）／窄端无操作 | ⬜ | 需交互式终端 |
 | T1-5 | 鼠标：滚轮路由／拖选复制／点卡展开／点输入框放 caret | ⬜ | 需物理鼠标事件，伪终端已发送 `\x1b[?1006h` 鼠标跟踪序列并被 TUI 接收（`/tmp/nt_tty_mouse_test.log`） |
-| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分（传输正确性已机证） 2026-10-16 | 外部复核挖出真 bug 并修复：旧编码误用 DCS 帧＋自造 `data=` 键＋按原始字节分块（见模块勘误）。新 `nt_kitty_transmit_png` 按 Kitty 官方 spec（APC `ESC _ G`／`;`载荷／首帧全量控制＋续帧仅 `m`／≤4096＋非末 4 对齐）：单帧形＋分块限＋11 长度 round-trip（含 0/3072/3073/9000 边界）＋RFC4648＋编解码恒等，5 单测＋1 doctest 全绿，APC→DCS 变异 3 红；`TERM=xterm-kitty` → `backend=Kitty kitty=allow`；文本回退卡单测 10/10。光子级像素渲染仍需 Kitty 类物理终端（terminfo.dev parser/rendering 二分：无头能证传输正确，不冒充渲染） |
+| T1-6 | 图片：Kitty/Sixel 缩略图＋预览卡＋文本回退（`TERM` 换三个值重验） | ✅ 部分（传输正确性已机证） 2026-10-16 | 外部复核挖出真 bug 并修复：旧编码误用 DCS 帧＋自造 `data=` 键＋按原始字节分块（见模块勘误）。新 `nt_kitty_transmit_png` 按 Kitty 官方 spec（APC `ESC _ G`／`;`载荷／首帧全量控制＋续帧仅 `m`／≤4096＋非末 4 对齐）：单帧形＋分块限＋11 长度 round-trip（含 0/3072/3073/9000 边界）＋RFC4648＋编解码恒等，5 单测＋1 doctest 全绿，APC→DCS 变异 3 红；`TERM=xterm-kitty` → `backend=Kitty kitty=allow`；文本回退卡单测 10/10。光子级像素渲染仍需 Kitty 类物理终端（terminfo.dev parser/rendering 二分：无头能证传输正确，不冒充渲染）**；追记 2026-10-18（`518b5b6ea`）：TUI 内 `/img` 预览卡 v1 真接线——启动期查询窗（DA1/Kitty/14t/16t 认领）＋模态卡 Fit/100/200/400/800（emit-once 先删后发、非 kitty 文本回退）；光子级仍待真机** |
 
 ## T2 行内模式（`--line`／管道）
 

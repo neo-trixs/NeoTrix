@@ -33,8 +33,8 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 |---|---|---|---|---|
 | D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记）；session-TTL 跨进程宿主 |
 | D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 |
-| D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显 | 证据门未进真输入环（W3-B11 首任务）；Keymap→TUI 零消费；L10 需 E10 provider |
-| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示 | TUI 预览窗发射仍缺（I6 联动）；Sixel 无编码器；F7/F8 诚实占位 |
+| D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显→**消费闭环（2026-10-18，`3ceae0614`：typed 表贯穿 rules→bin→TUI＋CLI 写路径）**；**证据门真环已落（2026-10-18，`518b5b6ea`）** | ~~证据门未进真输入环（W3-B11 首任务）~~ → **2026-10-18 真环落地（`518b5b6ea`）**；~~Keymap→TUI 零消费~~ → **2026-10-18 接入已落（`3ceae0614`）**；L10 需 E10 provider |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；Sixel 无编码器（D-3 defer）；F7/F8 诚实占位 |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
 | D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中 | HTTP/MCP 投递、27 无触发点事件（v2）；跨进程 TTL 文件宿主 |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
@@ -77,7 +77,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | ID | 缺陷 | 验收 | 量级 |
 |---|---|---|---|
 | P1-1 | TUI 状态无落盘（C1 neocode 侧）：`NtTuiApp` 实录＋需求＋定点落盘＋`/resume` | LongHorizon 每轮独立账＋resume；neobot L5 `/checkpoint` 同构（derives＋REPLACE＋路径注入＋help 棘轮） | Tier2（抄 L5 范式） |
-| P1-2 | W3-B11 输入簇：证据门进真输入环（首任务）＋Keymap→TUI 接线＋L9 vim 完整机（专用窗） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
+| P1-2 | W3-B11 输入簇：证据门进真输入环（首任务，✅ 2026-10-18 `518b5b6ea`）＋Keymap→TUI 接线（✅ 2026-10-18 `3ceae0614`：typed 表确立，隔离链 V1-V5 全绿）＋L9 vim 完整机（专用窗） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
 | P1-3 | Kitty 零发射：`nt_kitty_transmit_png` 生产 0 调用 | 最小闭环二选一：① TUI 预览卡渲染器（backend=Kitty 发射，否则回退卡——回退卡已存在）；② `neocode img show <png>`（读字节→backend 路由→发射／回退，二者单测＋真机各一）。有消费者才算关，R-P79 | Tier2（①需 I6 预览窗联动；②独立可先行） |
 | P1-4 | `--max-rounds` 被后端忽略（有 note 但语义悬空） | 二选一并落文：透传后端支持值，或删旗（删旗需 D11 schema 同步＋漂移门）；不留第三状态 | Tier1 |
 | P1-5 | migrate 执行段（B5 系）：`existing` 传空＋源侧内容枚举未接 | dsh-TUI 确定性律端到端：重导入跳过已存在（UUIDv5 审计）；单测＋一次真仓演练 | Tier2 |
@@ -104,6 +104,15 @@ Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃�
   ＋picker provider 维（Tab/BackTab 回绕圈定、作用域过滤、标题即时可见、
   serde default 前向兼容）。**effort 草稿未接**（无执行面，接了即假承诺），
   E10 收口条件不变。探针 4 枚全红（entries 空池合成、注入行、tab 回绕、作用域）。
+
+### DESIGN→落地（2026-10-18）
+
+- B11 查询发送点真环＋I4 预览卡 v1 **落地（`518b5b6ea`，9 文件 +1633/−25）**：
+  读窗纪律（mio 只注册 tty 一 token／自开 `/dev/tty`／窗尾 drain＋残差按字符
+  解码交付——「只延迟不丢弃」）＋四类查询（DA1／Kitty APC／14t／16t；env 可
+  直断者不进窗）＋`/img` 模态预览卡（emit-once、变更先删后发、非 kitty 文本
+  回退；预算 64MiB）。设计 `docs/architecture/design/DESIGN-NEOCODE-TERM-QUERY-2026-10-18.md`。
+  探针/验证见 handoff 段 16。余：I6 画廊并入其状态机；Sixel 维持 D-3 defer。
 
 ### 其余 DESIGN（未开码）
 
