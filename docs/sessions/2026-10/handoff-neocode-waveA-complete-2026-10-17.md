@@ -502,3 +502,51 @@
   `/tmp/ntdance/bad_amend_6298ad7d8.stat`。教训：⛔ 改消息也不走裸 `--amend`（段 16 只警告了
   「普通 `git commit` 把 index 现状提交」——`--amend` 同类，本段实测坐实）；index 脏时
   唯一安全路径＝`reset --soft <base>`＋`--only` 重提。
+
+### 追加段 18（2026-10-18 · I6 画廊＋caret-peek 落地 V 链＋8 枚变异探针全红）
+
+- **代码提交**：`457add3ca`（3 文件 +1341/−26：rules 新 `nt_neocode_gallery`（583 行，
+  17 单测）＋TUI 接线（+779/−26）＋引入/再导出）＋补强 `02a126a2d`（+37：已知坏项不重试
+  断言 `test_gallery_known_failed_item_not_reloaded`）。设计
+  `docs/architecture/design/DESIGN-NEOCODE-I6-GALLERY-2026-10-18.md`。
+- **主树快速反馈**：`cargo test -p neotrix --lib` **14143p/0f/41ign RC=0（87.76s）**——
+  含 I6 全部新测试；xlsx flake 未复现。补强测试单跑 1p/0f。
+- **隔离验证链**（`.worktrees/i6-verify-457add3ca` @`02a126a2d`；日志 `/tmp/ntdance/i6/`）：
+  - V1 `check --all-targets -p nt-neocode-rules` **RC=0**；V2 `check --all-targets -p neotrix`
+    **RC=0**。
+  - V3 `test -p neotrix --bin neocode`：**71p/0f**。
+  - V4 `test -p neotrix --lib`：**14144p/0f/41ign（69.23s）全绿**（xlsx flake 未复现）。
+  - V5 `test -p nt-neocode-rules --lib`：**468p/0f**。
+  - 五步 **TRIES=1 全程零截杀**（与探针期间歇 SIGTERM 形成对比——判为间歇性环境事件）。
+- **8 枚变异探针全红＋字节还原**（判词＝必须见 `test result: FAILED`；逐枚 `*_RESTORED_BYTES_OK`）：
+  - R1 `ref_at` 尾端含→`<` ⇒ 2 红：`ref_at_inclusive_edges`／`ref_at_prefers_left_on_touching_boundary`。
+  - R2 摘 token 形扫描段（①）⇒ 3 红：`refs_find_token_form_with_cjk_around`／
+    `refs_order_by_position_across_forms`／`ref_at_prefers_left_on_touching_boundary`。
+  - R3 `scan_no_wrap` 改回绕 ⇒ 2 红：`gallery_nav_no_wrap`／`gallery_nav_skips_failed`。
+  - R4 `nav` 忽略 skip 闭包 ⇒ 2 红：`gallery_nav_skips_failed`／`gallery_nav_all_skipped_is_noop`。
+  - T1 Err 分支不记 `gal_failed` ⇒ 1 红：`test_gallery_nav_skips_failed_items`（断言原文
+    「坏项记忆 left: [] right: [1]」）。
+  - T2 删除守卫→无条件 ⇒ 1 红：`test_gallery_switch_delete_only_if_emitted`。
+  - T3 peek 拒按记忆失效 ⇒ 1 红：`test_peek_dismiss_upgrade_and_draft_untouched`
+    （首轮被 SIGTERM 截杀；重跑 TRIES=1 出红）。
+  - T1″（补强靶）首跳闭包失效 ⇒ 1 红：`test_gallery_known_failed_item_not_reloaded`
+    （「试了再跳」vs「跳过不试」的可观测分界＝失败行 1 vs 2）。
+  - 探针后残差 **0**；还原后绿证：rules **468p/0f**、TUI（gallery 过滤）**15p/0f**
+    （含补强；探针轮时 14p）、peek **4p/0f**——兜底段再证一遍（均 TRIES=1）。
+- **事故记账（如实）**：21:30-22:05 环境对 rustc/sccache 连发 SIGTERM（原文
+  `sccache: Compile terminated by signal 15`）截杀两轮（T3 首轮＋主树补强首轮）——
+  表现为 `NO_TEST_RED`＋RC=101 ⇒ **编译截杀 ≠ 测试通过**；两轮不计为证据，补跑
+  （signal 重试 ≤3）均 TRIES=1 出红/绿。判词纪律承接段 17 教训 2 并延伸：**RC≠0
+  也必须见 `test result: FAILED` 才认红**。
+- **判词脚本口径修复**：红名单提取 `^test .* FAILED`（替代段 17 的
+  `^    (l1_action|crates)` 前缀式——K6/K7 漏报病根）；每轮带 `VERDICT`＋`TRIES` 双轨。
+  脚本 `/tmp/ntdance/i6_probes.sh`／`i6_redo.sh`／`i6_probe_t1pp.sh`／`i6_vchain.sh`。
+- **收工自查（本段）**：
+  - [x] 8 枚探针全「真会失败」＋字节级还原；隔离树运行未留驻（探针期 dirty 恒回到 0）
+  - [x] 截杀轮如实记账、不计为证据；原判不删
+  - [x] `--only` 提交＋`git log -S` 归属自查（`457add3ca`／`02a126a2d` 均干净）
+  - [x] `nt_lock_audit.py`＝**0 可疑（22:54:48 重跑，含补强测试面）**
+  - [x] 设计文档＋audit＋benchmark 同批文档提交（本段）
+- **下一步**：隔离树 prune（本段后执行）；HTTP/MCP 投递＋27 事件（P0-1 v2，设计先行）；
+  F7/F8 真渲染（条件收窄＝外部引擎）；drift-count 90；Wave D 真机五格（环境触发）；
+  L9 vim（专用窗）。

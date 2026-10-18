@@ -34,7 +34,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记）；session-TTL 跨进程宿主 |
 | D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 |
 | D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显→**消费闭环（2026-10-18，`3ceae0614`：typed 表贯穿 rules→bin→TUI＋CLI 写路径）**；**证据门真环已落（2026-10-18，`518b5b6ea`）** | ~~证据门未进真输入环（W3-B11 首任务）~~ → **2026-10-18 真环落地（`518b5b6ea`）**；~~Keymap→TUI 零消费~~ → **2026-10-18 接入已落（`3ceae0614`）**；L10 需 E10 provider |
-| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；Sixel 无编码器（D-3 defer）；F7/F8 诚实占位 |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；F7/F8 诚实占位 |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
 | D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中 | HTTP/MCP 投递、27 无触发点事件（v2）；跨进程 TTL 文件宿主 |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
@@ -85,7 +85,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 ### P2（补强，按需）
 
 - ~~E10 provider 抽象~~ → **落地 2026-10-17**（`4e1101f21`＋`8e69e904e`；provider 维可用，effort 待执行面）。
-- F7/F8 真渲染（mermaid/latex 需 I6 TUI 预览窗；占位已诚实，不谎画）。
+- F7/F8 真渲染（mermaid/latex 需外部引擎；预览窗（I6/I4）已就位——条件收窄为引擎接入；占位已诚实，不谎画）。
 - Sixel 编码器（仅当 Foot/mlterm 真用户出现；选路已预留位）。
 - doom 促触发（观测→中断提示端到端，mock engine；W3-B3 原验收）。
 - plan 输出例外口（OpenCode Tier-2 票：跨 neobot gate＋can_act，需设计写位）。
@@ -112,7 +112,17 @@ Sixel env 直断＋Ghostty/WezTerm env 猜（保守律：猜错代价像素垃�
   解码交付——「只延迟不丢弃」）＋四类查询（DA1／Kitty APC／14t／16t；env 可
   直断者不进窗）＋`/img` 模态预览卡（emit-once、变更先删后发、非 kitty 文本
   回退；预算 64MiB）。设计 `docs/architecture/design/DESIGN-NEOCODE-TERM-QUERY-2026-10-18.md`。
-  探针/验证见 handoff 段 16。余：I6 画廊并入其状态机；Sixel 维持 D-3 defer。
+  探针/验证见 handoff 段 16。I6 画廊其后并入其状态机（下条）。Sixel 维持 D-3 defer。
+
+- I6 画廊＋caret-peek **落地（`457add3ca`，3 文件 +1341/−26）**：rules 新模块
+  `nt_neocode_gallery`（图源三路：草稿 token 序／实录行序／会话打开序；引用扫描
+  含 `[Image #N]` token 形；caret 含尾端；merge 去重首现胜；不回绕导航＋跳坏项；
+  CAP=256；17 单测）＋TUI 接线（`/gallery`；←/→ 切图（i/n 计数）；caret-peek
+  非模态浮层（`sync_peek` 绘制前同步；Enter 升级 modal 不改稿；Esc 拒按；离开
+  引用自清记忆；失败引用不重试）；stale 守卫＝未发射 id 不排队删除）。设计
+  `docs/architecture/design/DESIGN-NEOCODE-I6-GALLERY-2026-10-18.md`；补强提交
+  `02a126a2d`（+37：已知坏项不重试断言）。探针 7 枚（R1-R4／T1-T3）＋补强 1 枚
+  （T1″）全红＋字节还原，验证见 handoff 段 18。
 
 ### 其余 DESIGN（未开码）
 
