@@ -45,7 +45,7 @@
 | 21 | `Fractal-Compute-Orchestrations/FractalWorkspace` | daily#23 | C 普查 | 联邦学习工作区 |
 | 22–30 | `AhmadHassan-BTed/{Turnitout-Humanizer,Jantt,Ledgerify,OpenHeart,AhSilence,NaSuno,SilentSniffer,SoulMatrix}` + 组织同名仓 | daily#4/14–22 | **C 普查（播种波）** | ⚠️ 单作者 9 仓同日登榜 + 描述互链，与 `absorption-sources/README.md` 记录的「Jev/Laya 品牌播种 14/17 astroturf」同型；⛔ 不深吸收，仅登记 |
 
-> **采样边界**：48 条在册者不重复建表（rank 快照入 `trendshift-boards.csv`，见 §6）；本轮深吸收面 = 上文 A 类 4 条 + 既有 18 条 A 类仓（superpowers/ponytail/mattpocock-skills/anthropics-skills/claude-mem/ECC/hermes-agent/orca/rea/ui-ux-pro-max/awesome-design-md/karpathy-skills/magpie/diagram-design/scientific-agent-skills/deepseek-harness/graphify/iFixAi），digest 见 §2。
+> **采样边界**：48 条在册者不重复建表（rank 快照入 `trendshift-boards.csv`，见 §6）；本轮深吸收面 = 上文 A 类 4 条 + 既有 18 条 A 类仓（superpowers、ponytail、mattpocock-skills、anthropics-skills、claude-mem、ECC、hermes-agent、orca、rea、ui-ux-pro-max、awesome-design-md、karpathy-skills、magpie、diagram-design、scientific-agent-skills、deepseek-harness、graphify、iFixAi），digest 见 §2。
 
 ---
 
@@ -155,7 +155,7 @@
 
 | 机制 | 内容 | NeoTrix 映射 | 判定 |
 |---|---|---|---|
-| `bridge/` = **自供 MCP 工具面驱动宿主** | `eleven` 工具集（open_function/set_view/rename_function/add_note/set_code_type/set_number_format/gpu_profile）树给任意 agent ⇒ agent 操纵窗口 | `l1_action/nt_act/plugins/mcp_protocol/tool_endpoint.rs` · `nt_act_orchestrator/mcp_adapter.rs` | 强化（对照其「工具集=窗口操纵动词」设计；我方 MCP 面既存） |
+| `bridge/` = **自供 MCP 工具面驱动宿主** | `eleven` 工具集（open_function/set_view/rename_function/add_note/set_code_type/set_number_format/gpu_profile）树给任意 agent ⇒ agent 操纵窗口 | `neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/tool_endpoint.rs` · `neotrix-core/src/l1_action/nt_act/nt_act_orchestrator/mcp_adapter.rs` | 强化（对照其「工具集=窗口操纵动词」设计；我方 MCP 面既存） |
 | 变更卡审批 + 作者归属 + 可撤销 | 每次改动（人/agent）记作者；byte patch 以 suggestion 形式 accept/decline；原件永不触碰 | `l6_meta/nt_approval.rs` | 强化（与提交归属自查纪律同族；其「suggestion 而非直写」= 我方 `--only`/审核面设计的 UI 形态） |
 | `skills/` playbook 随 agent 任意发送 | 内置 RE playbook（first look/name functions/trace a feature/network map）从 composer/palette 发往任意 agent | `plugins/skills/` 体系（SKILL.md 即「可发送负载」） | 强化 |
 | 资源感知测试工程 | 确定性测试**逐文件串行**（并行 Ghidra JVM 会 thrash 机器）；`*.live.test.tsx` 隔离真 agent 调用；`gate-m1` 引擎级开放/读取**计时门** | AGENTS.md 并行纪律（1 watcher/禁并行全量构建）· nextest 档位（`t0`）· `check-fresh-build --metadata` | 强化（其「串行」已入代码脚本；我方为纪律条款——差异入账：可考虑把重型测试调度固化为脚本，留待路线图） |
@@ -373,7 +373,7 @@
 **机制**：
 - 生命周期钩子自动捕获：SessionStart / UserPromptSubmit / PreToolUse / PostToolUse / Stop / SessionEnd 六事件，每 hook 只跑一条 shell-free 命令（`claude-mem hook <event>`）。
 - 3 层渐进披露检索（4 个 MCP 工具）：`search` 拿 ~50-100 token/条索引 → `timeline` 看时序上下文 → `get_observations` 只对筛出 ID 取全文（~500-1000 token），自称 ~10x token 节省。
-- 存储：SQLite(sessions/observations/summaries) + FTS5 关键词 + Chroma 向量混合检索；本地 worker HTTP API（Bun 托管）+ Web viewer。
+- 存储：SQLite(sessions/observations/summaries —— 源仓路径、本仓不存在) + FTS5 关键词 + Chroma 向量混合检索；本地 worker HTTP API（Bun 托管）+ Web viewer。
 - 隐私/配置：`<private>` 标签排除入库；`CLAUDE_MEM_MODE` 同时控制工作流与摘要语言（code--zh 等）。
 **NeoTrix 映射候选**：
 - `neotrix-core/src/bin/experience/exp_query.rs` — 强化：现检索是 neural_associative/Hebb 扩散；补「索引→时间线→全文」三层取数，按需取全文以省 token。
@@ -571,7 +571,7 @@
   - **结构契约门 `tests/_meta`**：对所有 SKILL.md 校验 frontmatter、文档长度、本地链接、脚本语法、bytecode、硬编码本地路径；并验证 `plugin.json` 符合 schema 且**版本与 pyproject.toml 一致**。
   - **带脚本必带测**：skill 含 `scripts/` ⇒ 必须有 `tests/<skill>/` 套件 + `tests/skill-requirements.toml` 条目；覆盖率由 `_meta` 守卫检查。
   - **进程隔离跑测**：一个 skill 一个 pytest 进程——不同 skill 复用 `_common` 等模块名，同进程收集会 import 错模块；`run_all.py --isolated` 给每个 skill 单独一次性环境。
-  - **技能供应链安全**：全部技能过 Cisco AI Defense Skill Scanner（查 prompt injection/数据外泄/恶意代码）；周增量扫描，未变技能沿用旧结论、至少每 30 天全量重扫，结果发布到 `docs/security-report.md`；建议「不要一把装完」+ 装前本地扫。
+  - **技能供应链安全**：全部技能过 Cisco AI Defense Skill Scanner（查 prompt injection/数据外泄/恶意代码）；周增量扫描，未变技能沿用旧结论、至少每 30 天全量重扫，结果发布到 `docs/security-report.md`（源仓路径、本仓不存在）；建议「不要一把装完」+ 装前本地扫。
 - **④ NeoTrix 映射候选**：
   - `plugins/scripts/check-skill-gate.sh` — **强化**：SKILL.md 双侧门（index+磁盘）之上补「quoted metadata.version + 更新必递增 + block-style YAML」结构契约（对照上游 `skills-ref validate`）。
   - `plugins/scripts/ops/nt_skill_synth.py` — **强化**：生成的 skill 若带 scripts 必须带 `tests/<skill>` 覆盖检查（对照 tests/_meta 覆盖率守卫），把「离线校验」从自检扩到目录契约。
