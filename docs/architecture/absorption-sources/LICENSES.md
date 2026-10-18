@@ -257,3 +257,80 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `rust-alert/homm3.exe` | **CC0-1.0** | ✅ 公共领域贡献，本可抄；本轮未取 |
 | `rust-alert/rgss.exe` / `terraria.exe` / `hl.exe` | **无 LICENSE** | ⛔ 只取设计（沿用 `ABSORPTION-AGENT-ARCH2-2026-09-29.md`「无 LICENSE ⇒ 只取设计」先例） |
 | `rust-alert/vxl-renderer` / `FontsForRedAlert2` / `RA2YR-reMIXer` / `relert.js-browser` | — | ⛔ **皆为 fork**，且多数无 LICENSE ⇒ 只取设计 |
+
+---
+
+## 2026-10-18 trendshift 二轮 + eleven（raw 直读实测）
+
+> 口径：`raw.githubusercontent.com/<repo>/HEAD/LICENSE`（B10 主路径 = raw，非 API）。对 10-09 批同名源的 `LICENSE-UNVERIFIED-API-RATELIMIT` 旧判以本表**勘正**。
+
+| 源（深吸收面） | SPDX/结果 | 处置 |
+|---|---|---|
+| obra/superpowers | MIT | 可抄码 |
+| DietrichGebert/ponytail | MIT | 可抄码 |
+| mattpocock/skills | MIT | 可抄码 |
+| anthropics/skills | NO-LICENSE-FILE | 待核（无标准 LICENSE 文件） |
+| thedotmack/claude-mem | Apache-2.0 | 可抄码 |
+| akitaonrails/ai-memory | MIT | 可抄码 |
+| mksglu/context-mode | ELv2-DESIGN-ONLY | 只取方法论/设计，禁抄码 |
+| affaan-m/ECC | MIT | 可抄码 |
+| NousResearch/hermes-agent | MIT | 可抄码 |
+| stablyai/orca | MIT | 可抄码 |
+| morluto/rea | MIT | 可抄码 |
+| nextlevelbuilder/ui-ux-pro-max-skill | MIT | 可抄码 |
+| VoltAgent/awesome-design-md | MIT | 可抄码 |
+| multica-ai/andrej-karpathy-skills | NO-LICENSE-FILE | 待核（无标准 LICENSE 文件） |
+| yetone/magpie | MIT | 可抄码 |
+| wheresryan22/anatomy | MIT | 可抄码 |
+| cathrynlavery/diagram-design | MIT | 可抄码 |
+| K-Dense-AI/scientific-agent-skills | MIT | 可抄码 |
+| vibheksoni/stealth-browser-mcp | MIT | 可抄码 |
+| deepseek-ai/deepseek-harness | MIT | 可抄码 |
+| Graphify-Labs/graphify | Apache-2.0 | 可抄码 |
+| ifixai-ai/iFixAi | Apache-2.0 | 可抄码 |
+| Zfinix/eleven | Apache-2.0 | 可抄码 |
+| arXiv `2610.22192`（Terminal-RSI） | CC-BY-4.0（论文页） | 可引用/摘录（标出处） |
+
+**本轮新登记 30 源（raw 直读）**：
+
+| 仓库 | 结果 |
+|---|---|
+| ARahim3/DigUp | MIT |
+| AhmadHassan-BTed/AhSilence | Apache-2.0 |
+| AhmadHassan-BTed/AhmadHassan-BTed | NO-LICENSE-FILE |
+| AhmadHassan-BTed/Jantt | MIT |
+| AhmadHassan-BTed/Ledgerify | NO-LICENSE-FILE |
+| AhmadHassan-BTed/NaSuno | MIT |
+| AhmadHassan-BTed/OpenHeart | MIT |
+| AhmadHassan-BTed/SilentSniffer | MIT |
+| AhmadHassan-BTed/SoulMatrix | NO-LICENSE-FILE |
+| AhmadHassan-BTed/Turnitout-Humanizer | UNAUTO:Proprietary License Copyright (c) 20 |
+| DigitalShieldOfficial/USDT-Payment-Gateway | NO-LICENSE-FILE |
+| DmNote-App/DmNote | GPL-DESIGN-ONLY |
+| Droid-Deck/DroidDeck | GPL-DESIGN-ONLY |
+| Fractal-Compute-Orchestrations/FractalWorkspace | UNAUTO:FRACTAL PROPRIETARY SOURCE-AVAILABLE |
+| KnifeLemon/Filee | MIT |
+| LibreSpark/LibreTV | AGPL-DESIGN-ONLY |
+| MadsLorentzen/ai-job-search | MIT |
+| NationalSecurityAgency/ghidra | Apache-2.0 |
+| akitaonrails/ai-memory | MIT |
+| anthropics/claude-plugins-official | Apache-2.0 |
+| google-research/harness2 | Apache-2.0 |
+| jub0t/Concat | AGPL-DESIGN-ONLY |
+| mksglu/context-mode | ELv2-DESIGN-ONLY |
+| storytold/wordcraft | NO-LICENSE-FILE |
+| tangency-labs/solidcraft | NO-LICENSE-FILE |
+| vibheksoni/stealth-browser-mcp | MIT |
+| vxcontrol/pentagi | MIT |
+| wheresryan22/anatomy | MIT |
+| xerj-org/xerj | Apache-2.0 |
+| xtool-org/xtool | MIT |
+
+---
+
+## 2026-10-18 追加：user-submitted 两源（raw 直读实测）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `DevelopersGlobal/ai-agent-skills` | MIT | 可抄码（本轮实落 `shield/injection-guard` + SKILL-SPEC 推荐段） |
+| `nekohasekai/open-screen-sharing` | **GPL-3.0 + 名称条款**（raw LICENSE L16 实文：`no derivative work may use the name or imply association`） | ⛔ DESIGN-ONLY（强 copyleft + 附加条款；禁抄码） |

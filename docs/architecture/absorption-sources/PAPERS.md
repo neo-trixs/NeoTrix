@@ -18,3 +18,12 @@
    而是**规则可执行 + 与既有知识冲突**，使纯回忆无法蒙对。
 2. **持续探索会停滞甚至逆转** ⇒ `l6_meta/evolution` 的自进化循环必须有**棘轮**：
    变差即 `git reset`（`autoresearch` 的做法），且**负面结果也要提交入库**作为信号。
+
+---
+
+## 2026-10-18 追加：Terminal-RSI
+
+| arXiv ID | 标题 | 与 NeoTrix 的关系 |
+|---|---|---|
+| `2610.22192` | **Terminal-RSI: Recursive Self-Improving Terminal Agents via Recursive Self-Rewrite and Policy-Refine** | ⭐ 演化面同构：严格成功=完整受保护验证器（拒绝自声明）；RSR 跨 harness 验证性改写；TB-GAE 回合边界信用分配；FDR→SPR 有界部分信用；「验证覆盖缺口」（fuzz 绿而原生路径缺失）= R-GRAN-3 同族。对账见 `ABSORPTION-BATCH-20-TRENDSHIFT-RSI-2026-10-18.md` §3（全数字 PROSE-ONLY） |
+
