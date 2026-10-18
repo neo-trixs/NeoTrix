@@ -333,3 +333,9 @@ sessions/sort/enterable
 skills/tool
 src-tauri/gen/
 src-tauri/src
+docs/notes/
+docs/notes/rea-dogfood-neobot-recon-2026-10-11.md
+models/minimind-3/
+models/training/repo_cards.jsonl.bak-20260924-093053
+models/training/smelt/repo_index.json.bak-20260924
+neotrix-core/config/updater_private.pem
