@@ -41,6 +41,10 @@ pub struct TradeRoute {
 ///   inquiries ×8 (create/list/get/send/quotes/compare/award/auto-award)
 ///   inventory/replenishment ×1 (P1-1 智能补货建议)
 ///   procurement/strategy-feedback ×1 (P1-3 进化引擎策略反馈)
+/// v8 加 9 条多轮竞价/PO 关联/供应商准入(P2-1/P2-3):
+///   inquiries ×2 (new-round/award-to-supplier, P2-1 多轮竞价)
+///   purchase-orders ×2 (associate-shipment/associate-payment, P2-3 采购-货运-付款关联)
+///   suppliers/onboarding ×5 (submit/list/get/approve/reject, P2-3 step9 总经理签核)
 pub fn trade_routes() -> Vec<TradeRoute> {
     vec![
         TradeRoute {
@@ -266,6 +270,19 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             category: "trade/full-cycle",
             summary: "取消采购订单(非终态 → Cancelled)",
         },
+        // P2-3 采购-货运-付款关联 ×2
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/associate-shipment",
+            category: "trade/logistics",
+            summary: "PO 关联出货单(P2-3)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/purchase-orders/{id}/associate-payment",
+            category: "trade/finance",
+            summary: "PO 关联收款单(P2-3)",
+        },
         // P1-1 订单台账 ×3 (create/list/get)
         TradeRoute {
             method: "POST",
@@ -334,6 +351,50 @@ pub fn trade_routes() -> Vec<TradeRoute> {
             category: "trade/full-cycle",
             summary: "自动比价+授单(P1-2，新供应商触发准入审批)",
         },
+        // P2-1 多轮竞价 ×2
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/new-round",
+            category: "trade/full-cycle",
+            summary: "开启新一轮报价(P2-1，round+1 清空本轮报价)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/inquiries/{id}/award-to-supplier",
+            category: "trade/full-cycle",
+            summary: "指定供应商授单(P2-1，Compared + 已报价)",
+        },
+        // P2-3 供应商准入审批 ×5 (step9 总经理签核)
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/suppliers/onboarding",
+            category: "trade/full-cycle",
+            summary: "列供应商准入申请(status 可选过滤,P2-3)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/suppliers/onboarding",
+            category: "trade/full-cycle",
+            summary: "提交供应商准入申请(P2-3,step9 总经理审批)",
+        },
+        TradeRoute {
+            method: "GET",
+            path: "/v1/trade/suppliers/onboarding/{id}",
+            category: "trade/full-cycle",
+            summary: "取供应商准入申请明细(P2-3)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/suppliers/onboarding/{id}/approve",
+            category: "trade/full-cycle",
+            summary: "批准供应商准入(P2-3,仅 Pending 可批准)",
+        },
+        TradeRoute {
+            method: "POST",
+            path: "/v1/trade/suppliers/onboarding/{id}/reject",
+            category: "trade/full-cycle",
+            summary: "拒绝供应商准入(P2-3,仅 Pending 可拒绝)",
+        },
         TradeRoute {
             method: "POST",
             path: "/v1/trade/inventory/replenishment",
@@ -387,7 +448,7 @@ mod tests {
 
     #[test]
     fn routes_frozen_count() {
-        assert_eq!(trade_routes().len(), 51, "增删路由须同 SIM 更新计数");
+        assert_eq!(trade_routes().len(), 60, "增删路由须同 SIM 更新计数");
     }
 
     #[test]
@@ -474,6 +535,20 @@ mod tests {
         assert!(match_route("GET", "/v1/trade/orders/ORD-1").is_some());
         // P1-3 策略反馈模板匹配
         assert!(match_route("POST", "/v1/trade/procurement/strategy-feedback").is_some());
+        // P2-1 多轮竞价模板匹配
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/new-round").is_some());
+        assert!(match_route("POST", "/v1/trade/inquiries/INQ-1/award-to-supplier").is_some());
+        // P2-3 PO 关联模板匹配
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/associate-shipment").is_some());
+        assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1/associate-payment").is_some());
+        // P2-3 供应商准入模板匹配
+        assert!(match_route("GET", "/v1/trade/suppliers/onboarding").is_some());
+        assert!(match_route("POST", "/v1/trade/suppliers/onboarding").is_some());
+        assert!(match_route("GET", "/v1/trade/suppliers/onboarding/ONB-1").is_some());
+        assert!(match_route("POST", "/v1/trade/suppliers/onboarding/ONB-1/approve").is_some());
+        assert!(match_route("POST", "/v1/trade/suppliers/onboarding/ONB-1/reject").is_some());
+        // 方法错配:onboarding 资源面只许 GET(提交走集合 POST)。
+        assert!(match_route("POST", "/v1/trade/suppliers/onboarding/ONB-1").is_none());
         // 方法错配/未知路径拒绝
         assert!(match_route("POST", "/v1/trade/purchase-orders/PO-1").is_none());
         assert!(match_route("GET", "/v1/trade/inquiries/INQ-1/decide").is_none());

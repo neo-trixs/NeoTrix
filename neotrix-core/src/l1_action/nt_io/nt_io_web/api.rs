@@ -25,6 +25,9 @@ use crate::l1_action::nt_act::nt_act_trade::nt_trade_pipeline::{
     Deal, DealStage, DealNote, StageChange, TradePipelineEngine,
 };
 use crate::l1_action::nt_act::nt_act_trade::nt_trade_store::{CustomerListFilter, TradeStore};
+use crate::l1_action::nt_act::nt_act_trade::nt_trade_supplier_onboarding::{
+    OnboardingStatus, SupplierOnboardingRequest,
+};
 use crate::l1_action::nt_act::nt_act_trade::full_cycle::{
     CompanyPolicy, Contract, ContractItem, execute_trade_full_cycle,
     MarketEnvironment, ProductSpec, RiskControl, TradeContext,
@@ -3239,6 +3242,9 @@ pub async fn trade_create_inquiry(
         quotes: Vec::new(),
         comparison: None,
         purchase_request_id: None,
+        winning_supplier_id: None,
+        winning_quote_id: None,
+        round: 1,
         created_at: now,
         updated_at: now,
         note: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
@@ -3450,6 +3456,7 @@ pub async fn trade_record_supplier_quote(
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string(),
+        round: 1,
         items,
         total_amount,
         currency: body.get("currency").and_then(|v| v.as_str()).unwrap_or("CNY").to_string(),
@@ -3665,6 +3672,93 @@ pub async fn trade_award_inquiry(
         }
     };
     match guard.award_inquiry(&id, &purchase_request_id) {
+        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/new-round — 开启新一轮报价（P2-1 多轮竞价）。
+pub async fn trade_new_inquiry_round(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.start_inquiry_new_round(&id) {
+        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/inquiries/{id}/award-to-supplier — 指定供应商授单（P2-1）。
+pub async fn trade_award_inquiry_to_supplier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let supplier_id = body
+        .get("supplier_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if supplier_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "supplier_id required"})),
+        )
+            .into_response();
+    }
+    let purchase_request_id = body
+        .get("purchase_request_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.award_inquiry_to_supplier(&id, &supplier_id, purchase_request_id.as_deref()) {
         Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
@@ -4816,6 +4910,433 @@ pub async fn trade_list_orders(
             }))
             .into_response()
         }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/associate-shipment — 将出货单关联到采购订单（P2-3）。
+pub async fn trade_associate_shipment_with_po(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let shipment_id = body
+        .get("shipment_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if shipment_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "shipment_id required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.associate_shipment_with_purchase_order(&id, &shipment_id) {
+        Ok(_) => Json(serde_json::json!({
+            "status": "ok",
+            "message": format!("关联出货单 {} 到采购订单 {}", shipment_id, id)
+        })).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/purchase-orders/{id}/associate-payment — 将收款单关联到采购订单（P2-3）。
+pub async fn trade_associate_payment_with_po(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let payment_id = body
+        .get("payment_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if payment_id.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "payment_id required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.associate_payment_with_purchase_order(&id, &payment_id) {
+        Ok(_) => Json(serde_json::json!({
+            "status": "ok",
+            "message": format!("关联收款单 {} 到采购订单 {}", payment_id, id)
+        })).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/suppliers/onboarding — 提交供应商准入申请（P2-3）。
+pub async fn trade_supplier_onboarding_submit(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let supplier_name = body
+        .get("supplier_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if supplier_name.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "supplier_name required"})),
+        )
+            .into_response();
+    }
+    let country = body
+        .get("country")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let main_products: Vec<String> = body
+        .get("main_products")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let certifications: Vec<String> = body
+        .get("certifications")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let req = SupplierOnboardingRequest {
+        id: format!("ONB-{}", uuid::Uuid::new_v4()),
+        supplier_name,
+        country,
+        main_products,
+        certifications,
+        applied_by: body.get("applied_by").and_then(|v| v.as_str()).unwrap_or("system").to_string(),
+        applied_at: now,
+        status: OnboardingStatus::Pending,
+        approver: None,
+        decided_at: None,
+        rejection_reason: None,
+        notes: body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        supplier_id: body.get("supplier_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.submit_supplier_onboarding(&req) {
+        Ok(r) => Json(serde_json::json!({
+            "id": r.id,
+            "status": r.status.as_str(),
+            "applied_at": r.applied_at,
+            "message": "采购申请单已提交，等待总经理审批"
+        })).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/suppliers/onboarding — 列表供应商准入申请（P2-3）。
+pub async fn trade_list_supplier_onboarding(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let status = params.get("status").map(|s| s.as_str());
+    let status_filter = match status {
+        Some(s) => match OnboardingStatus::parse(s) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                return (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response()
+            }
+        },
+        None => None,
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let list = match guard.list_supplier_onboarding(status_filter) {
+        Ok(l) => l,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": e})),
+            )
+                .into_response()
+        }
+    };
+    Json(serde_json::json!({
+        "items": list.iter().map(|r| serde_json::json!({
+            "id": r.id,
+            "supplier_name": r.supplier_name,
+            "country": r.country,
+            "status": r.status.as_str(),
+            "applied_by": r.applied_by,
+            "applied_at": r.applied_at,
+            "decided_by": r.approver,
+            "decided_at": r.decided_at,
+            "rejection_reason": r.rejection_reason,
+            "notes": r.notes,
+            "supplier_id": r.supplier_id,
+        })).collect::<Vec<_>>(),
+        "total": list.len()
+    })).into_response()
+}
+
+/// GET /v1/trade/suppliers/onboarding/{id} — 取单个采购申请（P2-3）。
+pub async fn trade_get_supplier_onboarding(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> axum::response::Response {
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.get_supplier_onboarding(&id) {
+        Ok(Some(r)) => Json(serde_json::json!({
+            "id": r.id,
+            "supplier_name": r.supplier_name,
+            "country": r.country,
+            "main_products": r.main_products,
+            "certifications": r.certifications,
+            "applied_by": r.applied_by,
+            "applied_at": r.applied_at,
+            "status": r.status.as_str(),
+            "decided_by": r.approver,
+            "decided_at": r.decided_at,
+            "rejection_reason": r.rejection_reason,
+            "notes": r.notes,
+            "supplier_id": r.supplier_id,
+        })).into_response(),
+        Ok(None) => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": format!("onboarding {id} not found")})),
+        )
+            .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/suppliers/onboarding/{id}/approve — 总经理批准供应商准入（P2-3）。
+pub async fn trade_approve_supplier_onboarding(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let decided_by = body
+        .get("decided_by")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if decided_by.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "decided_by required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.approve_supplier_onboarding(&id, &decided_by) {
+        Ok(r) => Json(serde_json::json!({
+            "id": r.id,
+            "status": r.status.as_str(),
+            "decided_by": r.approver,
+            "decided_at": r.decided_at,
+            "message": "供应商准入已批准"
+        })).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// POST /v1/trade/suppliers/onboarding/{id}/reject — 总经理拒绝供应商准入（P2-3）。
+pub async fn trade_reject_supplier_onboarding(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let decided_by = body
+        .get("decided_by")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let reason = body.get("rejection_reason").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if decided_by.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "decided_by required"})),
+        )
+            .into_response();
+    }
+    let store = match trade_store(&state) {
+        Some(s) => s,
+        None => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "trade store unavailable"})),
+            )
+                .into_response()
+        }
+    };
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.reject_supplier_onboarding(&id, &decided_by, &reason) {
+        Ok(r) => Json(serde_json::json!({
+            "id": r.id,
+            "status": r.status.as_str(),
+            "decided_by": r.approver,
+            "decided_at": r.decided_at,
+            "rejection_reason": r.rejection_reason,
+            "message": "供应商准入已拒绝"
+        })).into_response(),
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),

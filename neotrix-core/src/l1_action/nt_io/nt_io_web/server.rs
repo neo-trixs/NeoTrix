@@ -142,6 +142,12 @@ paths:
   /v1/trade/purchase-orders/{id}/cancel:
     post:
       summary: Cancel purchase order
+  /v1/trade/purchase-orders/{id}/associate-shipment:
+    post:
+      summary: Associate shipment with purchase order (P2-3)
+  /v1/trade/purchase-orders/{id}/associate-payment:
+    post:
+      summary: Associate payment with purchase order (P2-3)
   /v1/trade/inquiries:
     get:
       summary: List purchase inquiries (optional status filter)
@@ -165,9 +171,29 @@ paths:
   /v1/trade/inquiries/{id}/auto-award:
     post:
       summary: Auto compare + award (P1-2), triggers supplier onboarding if new
+  /v1/trade/inquiries/{id}/new-round:
+    post:
+      summary: Start a new bidding round (P2-1, round+1, clears quotes)
+  /v1/trade/inquiries/{id}/award-to-supplier:
+    post:
+      summary: Award inquiry to a specific supplier (P2-1)
   /v1/trade/inventory/replenishment:
     get:
       summary: Smart replenishment suggestions (P1-1)
+  /v1/trade/suppliers/onboarding:
+    get:
+      summary: List supplier onboarding requests (optional status filter, P2-3)
+    post:
+      summary: Submit supplier onboarding request (P2-3, step9 GM approval)
+  /v1/trade/suppliers/onboarding/{id}:
+    get:
+      summary: Get supplier onboarding request (P2-3)
+  /v1/trade/suppliers/onboarding/{id}/approve:
+    post:
+      summary: Approve supplier onboarding (P2-3, GM decision)
+  /v1/trade/suppliers/onboarding/{id}/reject:
+    post:
+      summary: Reject supplier onboarding (P2-3, GM decision with reason)
 "#;
 
 pub async fn handle_frontend() -> impl IntoResponse {
@@ -395,6 +421,15 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/trade/purchase-orders/{id}/cancel",
             post(api::trade_cancel_purchase_order),
         )
+        // P2-3 采购-货运-付款关联：PO ↔ 出货单 / 收款单。
+        .route(
+            "/v1/trade/purchase-orders/{id}/associate-shipment",
+            post(api::trade_associate_shipment_with_po),
+        )
+        .route(
+            "/v1/trade/purchase-orders/{id}/associate-payment",
+            post(api::trade_associate_payment_with_po),
+        )
         // P1-1 智能补货建议：基于库存 + 日均销量计算补货量。
         .route(
             "/v1/trade/inventory/replenishment",
@@ -422,6 +457,15 @@ pub fn build_router(state: AppState) -> Router {
             "/v1/trade/inquiries/{id}/auto-award",
             post(api::trade_auto_award_inquiry),
         )
+        // P2-1 多轮竞价：开启新一轮 + 指定供应商授单。
+        .route(
+            "/v1/trade/inquiries/{id}/new-round",
+            post(api::trade_new_inquiry_round),
+        )
+        .route(
+            "/v1/trade/inquiries/{id}/award-to-supplier",
+            post(api::trade_award_inquiry_to_supplier),
+        )
         // P1-3 进化引擎驱动采购策略自演进：采购策略执行反馈。
         .route(
             "/v1/trade/procurement/strategy-feedback",
@@ -431,6 +475,27 @@ pub fn build_router(state: AppState) -> Router {
         .route("/v1/trade/orders", get(api::trade_list_orders))
         .route("/v1/trade/orders", post(api::trade_create_order))
         .route("/v1/trade/orders/{id}", get(api::trade_get_order))
+        // P2-3 供应商准入审批：提交/列表/明细/批准/拒绝（step9 总经理签核）。
+        .route(
+            "/v1/trade/suppliers/onboarding",
+            get(api::trade_list_supplier_onboarding),
+        )
+        .route(
+            "/v1/trade/suppliers/onboarding",
+            post(api::trade_supplier_onboarding_submit),
+        )
+        .route(
+            "/v1/trade/suppliers/onboarding/{id}",
+            get(api::trade_get_supplier_onboarding),
+        )
+        .route(
+            "/v1/trade/suppliers/onboarding/{id}/approve",
+            post(api::trade_approve_supplier_onboarding),
+        )
+        .route(
+            "/v1/trade/suppliers/onboarding/{id}/reject",
+            post(api::trade_reject_supplier_onboarding),
+        )
         // SIM-72 收款闭环：记录/列表/复核/到账/结算试算。
         .route(
             "/v1/trade/contracts/{id}/payments",
@@ -746,6 +811,8 @@ mod tests {
             "/v1/trade/purchase-orders/{id}/confirm",
             "/v1/trade/purchase-orders/{id}/receive",
             "/v1/trade/purchase-orders/{id}/cancel",
+            "/v1/trade/purchase-orders/{id}/associate-shipment",
+            "/v1/trade/purchase-orders/{id}/associate-payment",
             "/v1/trade/orders",
             "/v1/trade/orders/{id}",
             "/v1/trade/inquiries",
@@ -755,7 +822,13 @@ mod tests {
             "/v1/trade/inquiries/{id}/compare",
             "/v1/trade/inquiries/{id}/award",
             "/v1/trade/inquiries/{id}/auto-award",
+            "/v1/trade/inquiries/{id}/new-round",
+            "/v1/trade/inquiries/{id}/award-to-supplier",
             "/v1/trade/inventory/replenishment",
+            "/v1/trade/suppliers/onboarding",
+            "/v1/trade/suppliers/onboarding/{id}",
+            "/v1/trade/suppliers/onboarding/{id}/approve",
+            "/v1/trade/suppliers/onboarding/{id}/reject",
             "/v1/trade/contracts/{id}/payments",
             "/v1/trade/payments/{id}/verify",
             "/v1/trade/payments/{id}/paid",

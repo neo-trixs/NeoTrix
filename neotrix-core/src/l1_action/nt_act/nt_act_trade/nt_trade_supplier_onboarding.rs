@@ -30,6 +30,15 @@ impl OnboardingStatus {
             Self::Rejected => "Rejected",
         }
     }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "Pending" => Ok(Self::Pending),
+            "Approved" => Ok(Self::Approved),
+            "Rejected" => Ok(Self::Rejected),
+            other => Err(format!("unknown onboarding status: {other}")),
+        }
+    }
 }
 
 /// 供应商准入审批单。

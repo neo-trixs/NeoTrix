@@ -30,6 +30,9 @@ use super::nt_trade_inquiry::{
     COMPARISON_THRESHOLD,
 };
 use super::nt_trade_purchase_order::{PurchaseOrder, PurchaseOrderStatus};
+use super::nt_trade_supplier_onboarding::{
+    OnboardingStatus, SupplierOnboardingRequest,
+};
 
 /// 客户列表过滤（网关 `GET /v1/trade/customers` 查询面直供）。
 #[derive(Debug, Clone, Default)]
@@ -90,7 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 8;
+pub const TRADE_SCHEMA_VERSION: i64 = 9;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -225,6 +228,24 @@ const TRADE_SCHEMA_V8: &str = "CREATE TABLE IF NOT EXISTS trade_orders (
 CREATE INDEX IF NOT EXISTS idx_orders_status ON trade_orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON trade_orders(created_at);";
 
+/// V9 增量：供应商准入审批单（step9 总经理签核台账，P2-3）。
+const TRADE_SCHEMA_V9: &str = "CREATE TABLE IF NOT EXISTS trade_supplier_onboarding (
+    id TEXT PRIMARY KEY,
+    supplier_name TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT '',
+    main_products TEXT NOT NULL DEFAULT '[]',
+    certifications TEXT NOT NULL DEFAULT '[]',
+    applied_by TEXT NOT NULL DEFAULT '',
+    applied_at INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Pending',
+    approver TEXT,
+    decided_at INTEGER,
+    rejection_reason TEXT,
+    note TEXT,
+    supplier_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_onboarding_status ON trade_supplier_onboarding(status);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -273,6 +294,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v7: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V8)
                 .map_err(|e| format!("migrate trade db v8: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V9)
+                .map_err(|e| format!("migrate trade db v9: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -1205,6 +1228,175 @@ impl TradeStore {
         }
         Ok(out)
     }
+
+    // ============================================================
+    // 供应商准入审批（P2-3）
+    // ============================================================
+
+    /// 固定列序（与 `onboarding_from_row` 对应）。
+    const ONBOARDING_SELECT: &str = "SELECT id, supplier_name, country, main_products, certifications, applied_by, applied_at, status, approver, decided_at, rejection_reason, note, supplier_id FROM trade_supplier_onboarding";
+
+    /// 准入审批行 → SupplierOnboardingRequest。
+    fn onboarding_from_row(
+        row: &rusqlite::Row<'_>,
+    ) -> rusqlite::Result<SupplierOnboardingRequest> {
+        Ok(SupplierOnboardingRequest {
+            id: row.get(0)?,
+            supplier_name: row.get(1)?,
+            country: row.get(2)?,
+            main_products: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
+            certifications: serde_json::from_str(&row.get::<_, String>(4)?).unwrap_or_default(),
+            applied_by: row.get(5)?,
+            applied_at: row.get(6)?,
+            status: OnboardingStatus::parse(&row.get::<_, String>(7)?)
+                .unwrap_or(OnboardingStatus::Pending),
+            approver: row.get(8)?,
+            decided_at: row.get(9)?,
+            rejection_reason: row.get(10)?,
+            notes: row.get(11)?,
+            supplier_id: row.get(12)?,
+        })
+    }
+
+    /// 落供应商准入申请（按 id 幂等覆盖）。
+    pub fn submit_supplier_onboarding(
+        &mut self,
+        req: &SupplierOnboardingRequest,
+    ) -> Result<SupplierOnboardingRequest, String> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO trade_supplier_onboarding
+                (id, supplier_name, country, main_products, certifications,
+                 applied_by, applied_at, status, approver, decided_at,
+                 rejection_reason, note, supplier_id)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(id) DO UPDATE SET
+                supplier_name=excluded.supplier_name,
+                country=excluded.country,
+                main_products=excluded.main_products,
+                certifications=excluded.certifications,
+                applied_by=excluded.applied_by,
+                applied_at=excluded.applied_at,
+                status=excluded.status,
+                approver=excluded.approver,
+                decided_at=excluded.decided_at,
+                rejection_reason=excluded.rejection_reason,
+                note=excluded.note,
+                supplier_id=excluded.supplier_id",
+            params![
+                req.id,
+                req.supplier_name,
+                req.country,
+                serde_json::to_string(&req.main_products).unwrap_or_default(),
+                serde_json::to_string(&req.certifications).unwrap_or_default(),
+                req.applied_by,
+                req.applied_at,
+                req.status.as_str(),
+                req.approver,
+                req.decided_at,
+                req.rejection_reason,
+                req.notes,
+                req.supplier_id,
+            ],
+        )
+        .map_err(|e| format!("upsert supplier onboarding: {e}"))?;
+        Ok(req.clone())
+    }
+
+    /// 列供应商准入申请（`status` 可选过滤；按申请时间倒序）。
+    pub fn list_supplier_onboarding(
+        &mut self,
+        status: Option<OnboardingStatus>,
+    ) -> Result<Vec<SupplierOnboardingRequest>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(&format!("{} ORDER BY applied_at DESC", Self::ONBOARDING_SELECT))
+            .map_err(|e| format!("prepare: {e}"))?;
+        let rows = stmt
+            .query_map([], Self::onboarding_from_row)
+            .map_err(|e| format!("query: {e}"))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| format!("row: {e}"))?);
+        }
+        if let Some(s) = status {
+            out.retain(|r| r.status == s);
+        }
+        Ok(out)
+    }
+
+    /// 取单个供应商准入申请。
+    pub fn get_supplier_onboarding(
+        &mut self,
+        id: &str,
+    ) -> Result<Option<SupplierOnboardingRequest>, String> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn
+            .prepare(&format!("{} WHERE id = ?1", Self::ONBOARDING_SELECT))
+            .map_err(|e| format!("prepare: {e}"))?;
+        let mut rows = stmt
+            .query_map(params![id], Self::onboarding_from_row)
+            .map_err(|e| format!("query: {e}"))?;
+        match rows.next() {
+            None => Ok(None),
+            Some(row) => Ok(Some(row.map_err(|e| format!("row: {e}"))?)),
+        }
+    }
+
+    /// 总经理批准（step9 决策点）：仅 Pending 可批准；批准后进入 AVL 名单。
+    pub fn approve_supplier_onboarding(
+        &mut self,
+        id: &str,
+        approver: &str,
+    ) -> Result<SupplierOnboardingRequest, String> {
+        let mut req = self
+            .get_supplier_onboarding(id)?
+            .ok_or_else(|| format!("onboarding request {id} not found"))?;
+        if req.status != OnboardingStatus::Pending {
+            return Err(format!(
+                "onboarding request {id} is not pending (status={})",
+                req.status.as_str()
+            ));
+        }
+        req.status = OnboardingStatus::Approved;
+        req.approver = Some(approver.to_string());
+        req.decided_at = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| format!("time: {e}"))?
+                .as_secs(),
+        );
+        self.submit_supplier_onboarding(&req)
+    }
+
+    /// 总经理拒绝（step9 决策点）：仅 Pending 可拒绝。
+    pub fn reject_supplier_onboarding(
+        &mut self,
+        id: &str,
+        approver: &str,
+        reason: &str,
+    ) -> Result<SupplierOnboardingRequest, String> {
+        let mut req = self
+            .get_supplier_onboarding(id)?
+            .ok_or_else(|| format!("onboarding request {id} not found"))?;
+        if req.status != OnboardingStatus::Pending {
+            return Err(format!(
+                "onboarding request {id} is not pending (status={})",
+                req.status.as_str()
+            ));
+        }
+        req.status = OnboardingStatus::Rejected;
+        req.approver = Some(approver.to_string());
+        req.decided_at = Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| format!("time: {e}"))?
+                .as_secs(),
+        );
+        req.rejection_reason = Some(reason.to_string());
+        self.submit_supplier_onboarding(&req)
+    }
+
     /// 将出货单关联到采购订单（P0-3 货运关联）。
     pub fn associate_shipment_with_purchase_order(
         &mut self,
@@ -1274,8 +1466,8 @@ impl TradeStore {
                 inv.customer_name,
                 inv.estimated_amount,
                 inv.currency,
-                inv.bid_deadline.map(|v| v as i64),
-                inv.reply_deadline.map(|v| v as i64),
+                inv.bid_deadline.map(|v| v as i64).unwrap_or(0),
+                inv.reply_deadline.map(|v| v as i64).unwrap_or(0),
                 status,
                 inv.purchase_request_id.as_deref().unwrap_or_default(),
                 inv.created_at as i64,
@@ -1471,6 +1663,46 @@ impl TradeStore {
             .map_err(|e| format!("time: {e}"))?
             .as_secs();
         inv.updated_at = now;
+        self.upsert_purchase_inquiry(&inv)?;
+        Ok(inv)
+    }
+
+    /// 开启新一轮报价（P2-1）：round+1，清空本轮报价/比价/中标，回到 Sent。
+    /// 终态（Awarded/Closed）不可重开。
+    pub fn start_inquiry_new_round(
+        &mut self,
+        inquiry_id: &str,
+    ) -> Result<PurchaseInquiry, String> {
+        let mut inv = self
+            .get_purchase_inquiry(inquiry_id)
+            .map_err(|e| format!("get inquiry: {e}"))?
+            .ok_or_else(|| format!("inquiry {inquiry_id} not found"))?;
+        if inv.status.is_terminal() {
+            return Err(format!(
+                "inquiry {inquiry_id} is terminal ({}) and cannot start a new round",
+                inv.status.as_str()
+            ));
+        }
+        inv.start_new_round();
+        self.upsert_purchase_inquiry(&inv)?;
+        Ok(inv)
+    }
+
+    /// 授单给指定供应商（P2-1）：Compared 状态 + 该供应商已报价；可选写入采购申请单 ID。
+    pub fn award_inquiry_to_supplier(
+        &mut self,
+        inquiry_id: &str,
+        supplier_id: &str,
+        purchase_request_id: Option<&str>,
+    ) -> Result<PurchaseInquiry, String> {
+        let mut inv = self
+            .get_purchase_inquiry(inquiry_id)
+            .map_err(|e| format!("get inquiry: {e}"))?
+            .ok_or_else(|| format!("inquiry {inquiry_id} not found"))?;
+        inv.award_to_supplier(supplier_id)?;
+        if let Some(pr) = purchase_request_id {
+            inv.purchase_request_id = Some(pr.to_string());
+        }
         self.upsert_purchase_inquiry(&inv)?;
         Ok(inv)
     }
@@ -2470,5 +2702,152 @@ mod tests {
             .list_orders(Some("Confirmed"))
             .expect("列已确认");
         assert_eq!(confirmed.len(), 0);
+    }
+
+    /// P2-1：多轮竞价——轮次递增清空本轮、指定供应商授单守卫、终态不可重开。
+    #[test]
+    fn inquiry_multi_round_and_award_to_supplier() {
+        use super::super::nt_trade_inquiry::{
+            InquiryItem, InquiryStatus, PurchaseInquiry, SupplierQuote,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let now = 1_760_000_000u64;
+        let make_inquiry = || PurchaseInquiry {
+            id: "INQ-P2".into(),
+            customer_inquiry_no: None,
+            customer_name: "BuyerCo".into(),
+            items: vec![InquiryItem {
+                name: "阀门 DN50".into(),
+                spec: None,
+                quantity: 10.0,
+                unit: Some("台".into()),
+                target_price: Some(3000.0),
+                currency: "CNY".into(),
+            }],
+            estimated_amount: 30_000.0,
+            currency: "CNY".into(),
+            bid_deadline: None,
+            reply_deadline: None,
+            status: InquiryStatus::Draft,
+            quotes: Vec::new(),
+            comparison: None,
+            purchase_request_id: None,
+            winning_supplier_id: None,
+            winning_quote_id: None,
+            round: 1,
+            created_at: now,
+            updated_at: now,
+            note: None,
+        };
+        let make_quote = |id: &str, supplier_id: &str, amount: f64, round: u32| SupplierQuote {
+            id: id.into(),
+            inquiry_id: "INQ-P2".into(),
+            supplier_id: supplier_id.into(),
+            supplier_name: format!("Supplier {supplier_id}"),
+            round,
+            items: Vec::new(),
+            total_amount: amount,
+            currency: "CNY".into(),
+            lead_time_days: None,
+            validity_days: None,
+            note: None,
+            created_at: now,
+        };
+
+        store.upsert_purchase_inquiry(&make_inquiry()).expect("建单");
+        store.send_purchase_inquiry("INQ-P2").expect("发出");
+        store.record_supplier_quote(&make_quote("Q-1", "S1", 28_000.0, 1)).expect("报价1");
+        store.record_supplier_quote(&make_quote("Q-2", "S2", 26_000.0, 1)).expect("报价2");
+        let (compared, comp) = store.compare_and_award("INQ-P2").expect("比价");
+        assert_eq!(compared.status, InquiryStatus::Compared);
+        assert_eq!(comp.recommended_supplier_id, "S2");
+
+        // 第二轮：轮次 +1、本轮报价清空、回到 Sent。
+        let round2 = store.start_inquiry_new_round("INQ-P2").expect("开新一轮");
+        assert_eq!(round2.round, 2);
+        assert_eq!(round2.status, InquiryStatus::Sent);
+        assert!(round2.quotes.is_empty());
+        assert!(round2.comparison.is_none());
+
+        // 第二轮报价后授单给指定供应商（非金额最低也可授）。
+        store.record_supplier_quote(&make_quote("Q-3", "S1", 30_000.0, 2)).expect("二轮报价1");
+        store.record_supplier_quote(&make_quote("Q-4", "S2", 27_500.0, 2)).expect("二轮报价2");
+        store.compare_and_award("INQ-P2").expect("二轮比价");
+        let awarded = store
+            .award_inquiry_to_supplier("INQ-P2", "S2", Some("PR-9"))
+            .expect("授单");
+        assert_eq!(awarded.status, InquiryStatus::Awarded);
+        assert_eq!(awarded.winning_supplier_id.as_deref(), Some("S2"));
+        assert_eq!(awarded.winning_quote_id.as_deref(), Some("Q-4"));
+        assert_eq!(awarded.purchase_request_id.as_deref(), Some("PR-9"));
+
+        // 持久化核对（round=2 与中标字段落库）。
+        let reread = store.get_purchase_inquiry("INQ-P2").expect("查").expect("应在");
+        assert_eq!(reread.round, 2);
+        assert_eq!(reread.winning_supplier_id.as_deref(), Some("S2"));
+        assert_eq!(reread.winning_quote_id.as_deref(), Some("Q-4"));
+
+        // 已授单（终态）不可再授/重开轮。
+        assert!(store.award_inquiry_to_supplier("INQ-P2", "S1", None).is_err());
+        assert!(store.start_inquiry_new_round("INQ-P2").is_err());
+    }
+
+    /// P2-3：供应商准入——提交/查询/批准/拒绝，仅 Pending 可决策。
+    #[test]
+    fn supplier_onboarding_roundtrip_and_decision_gate() {
+        use super::super::nt_trade_supplier_onboarding::{
+            OnboardingStatus, SupplierOnboardingRequest,
+        };
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let req = SupplierOnboardingRequest {
+            id: "ONB-1".into(),
+            supplier_name: "ValveWorks".into(),
+            country: "CN".into(),
+            main_products: vec!["阀门".into()],
+            certifications: vec!["ISO 9001".into()],
+            applied_by: "buyer-01".into(),
+            applied_at: 1_760_000_000,
+            status: OnboardingStatus::Pending,
+            approver: None,
+            decided_at: None,
+            rejection_reason: None,
+            notes: Some("新供应商".into()),
+            supplier_id: None,
+        };
+        store.submit_supplier_onboarding(&req).expect("提交");
+        let got = store.get_supplier_onboarding("ONB-1").expect("查").expect("应在");
+        assert_eq!(got.status, OnboardingStatus::Pending);
+        assert_eq!(got.main_products, vec!["阀门".to_string()]);
+        assert_eq!(got.certifications, vec!["ISO 9001".to_string()]);
+        assert_eq!(got.notes.as_deref(), Some("新供应商"));
+
+        // 列表状态过滤（Pending 命中、Approved 为空）。
+        assert_eq!(
+            store.list_supplier_onboarding(Some(OnboardingStatus::Pending)).expect("列").len(),
+            1
+        );
+        assert_eq!(
+            store.list_supplier_onboarding(Some(OnboardingStatus::Approved)).expect("列").len(),
+            0
+        );
+
+        // 批准：仅 Pending 可批准；批准后重复批准/拒绝均拒绝。
+        let approved = store.approve_supplier_onboarding("ONB-1", "gm-01").expect("批准");
+        assert_eq!(approved.status, OnboardingStatus::Approved);
+        assert_eq!(approved.approver.as_deref(), Some("gm-01"));
+        assert!(approved.decided_at.is_some());
+        assert!(store.approve_supplier_onboarding("ONB-1", "gm-02").is_err());
+        assert!(store.reject_supplier_onboarding("ONB-1", "gm-02", "重复决策").is_err());
+
+        // 第二单：拒绝路径（记录原因）。
+        let req2 = SupplierOnboardingRequest { id: "ONB-2".into(), ..req.clone() };
+        store.submit_supplier_onboarding(&req2).expect("提交2");
+        let rejected = store.reject_supplier_onboarding("ONB-2", "gm-01", "资质不全").expect("拒绝");
+        assert_eq!(rejected.status, OnboardingStatus::Rejected);
+        assert_eq!(rejected.rejection_reason.as_deref(), Some("资质不全"));
+
+        // 未知 id 决策给出明确错误。
+        assert!(store.approve_supplier_onboarding("ONB-999", "gm-01").is_err());
+        assert!(store.get_supplier_onboarding("ONB-999").expect("查缺").is_none());
     }
 }

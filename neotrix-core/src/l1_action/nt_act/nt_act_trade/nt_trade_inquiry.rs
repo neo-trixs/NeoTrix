@@ -89,6 +89,8 @@ pub struct SupplierQuote {
     pub supplier_id: String,
     /// 供应商名称
     pub supplier_name: String,
+    /// 报价轮次（从 1 开始，每轮重新邀请供应商报价）
+    pub round: u32,
     /// 行项目报价（与询价单行项目一一对应）
     pub items: Vec<SupplierQuoteItem>,
     /// 报价总金额
@@ -162,6 +164,12 @@ pub struct PurchaseInquiry {
     pub comparison: Option<ComparisonResult>,
     /// 关联采购申请单 ID（Awarded 后填入，step8 生成 PR）
     pub purchase_request_id: Option<String>,
+    /// 中标供应商 ID（Awarded 后填入）
+    pub winning_supplier_id: Option<String>,
+    /// 中标报价 ID（Awarded 后填入）
+    pub winning_quote_id: Option<String>,
+    /// 当前报价轮次（从 1 开始，每轮重新邀请供应商）
+    pub round: u32,
     /// 创建时间（Unix 秒）
     pub created_at: u64,
     /// 更新时间（Unix 秒）
@@ -235,6 +243,48 @@ impl PurchaseInquiry {
             && self.comparison.as_ref().is_some_and(|c| c.meets_comparison_threshold)
             || (!self.requires_comparison() && !self.quotes.is_empty())
     }
+
+    /// 开启新一轮报价（将状态重置为 Submitted，递增轮次）。
+    pub fn start_new_round(&mut self) {
+        self.round += 1;
+        self.status = InquiryStatus::Sent;
+        self.quotes.clear();
+        self.comparison = None;
+        self.winning_supplier_id = None;
+        self.winning_quote_id = None;
+        self.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+    }
+
+    /// 授单给指定供应商（仅在 Compared 状态且该供应商已报价时可操作）。
+    pub fn award_to_supplier(&mut self, supplier_id: &str) -> Result<(), String> {
+        if self.status != InquiryStatus::Compared {
+            return Err(format!(
+                "申请单 {} 当前状态为 {:?}，只有 Compared 状态可授单",
+                self.id, self.status
+            ));
+        }
+        let quote = self
+            .quotes
+            .iter()
+            .find(|q| q.supplier_id == supplier_id)
+            .ok_or_else(|| {
+                format!(
+                    "供应商 {} 未对申请单 {} 报价，无法授单",
+                    supplier_id, self.id
+                )
+            })?;
+        self.status = InquiryStatus::Awarded;
+        self.winning_supplier_id = Some(supplier_id.to_string());
+        self.winning_quote_id = Some(quote.id.clone());
+        self.updated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -262,6 +312,9 @@ mod tests {
             quotes: Vec::new(),
             comparison: None,
             purchase_request_id: None,
+            winning_supplier_id: None,
+            winning_quote_id: None,
+            round: 1,
             created_at: 0,
             updated_at: 0,
             note: None,
@@ -274,6 +327,7 @@ mod tests {
             inquiry_id: "INQ-001".into(),
             supplier_id: supplier_id.into(),
             supplier_name: supplier_name.into(),
+            round: 1,
             items: Vec::new(),
             total_amount,
             currency: "CNY".into(),
@@ -342,5 +396,54 @@ mod tests {
         assert!(InquiryStatus::Awarded.is_terminal());
         assert!(InquiryStatus::Closed.is_terminal());
         assert!(!InquiryStatus::Draft.is_terminal());
+    }
+
+    #[test]
+    fn start_new_round_resets_quotes_and_bumps_round() {
+        let mut inv = inquiry(30_000.0);
+        inv.status = InquiryStatus::Compared;
+        inv.quotes.push(quote("S1", "Supplier A", 100.0));
+        inv.quotes.push(quote("S2", "Supplier B", 80.0));
+        inv.comparison = inv.compute_comparison();
+        inv.winning_supplier_id = Some("S1".into());
+        inv.winning_quote_id = Some("QUOTE-S1".into());
+        assert_eq!(inv.round, 1);
+
+        inv.start_new_round();
+
+        assert_eq!(inv.round, 2);
+        assert_eq!(inv.status, InquiryStatus::Sent);
+        assert!(inv.quotes.is_empty());
+        assert!(inv.comparison.is_none());
+        assert!(inv.winning_supplier_id.is_none());
+        assert!(inv.winning_quote_id.is_none());
+    }
+
+    #[test]
+    fn award_to_supplier_requires_compared_status() {
+        let mut inv = inquiry(30_000.0);
+        inv.quotes.push(quote("S1", "Supplier A", 100.0));
+        inv.status = InquiryStatus::Quoted;
+        assert!(inv.award_to_supplier("S1").is_err());
+
+        inv.status = InquiryStatus::Compared;
+        assert!(inv.award_to_supplier("S1").is_ok());
+    }
+
+    #[test]
+    fn award_to_supplier_requires_existing_quote() {
+        let mut inv = inquiry(30_000.0);
+        inv.status = InquiryStatus::Compared;
+        inv.quotes.push(quote("S1", "Supplier A", 100.0));
+        let err = inv.award_to_supplier("S9").expect_err("no quote from S9");
+        assert!(err.contains("S9"));
+        // 失败不改变状态
+        assert_eq!(inv.status, InquiryStatus::Compared);
+        assert!(inv.winning_supplier_id.is_none());
+
+        inv.award_to_supplier("S1").expect("award");
+        assert_eq!(inv.status, InquiryStatus::Awarded);
+        assert_eq!(inv.winning_supplier_id.as_deref(), Some("S1"));
+        assert_eq!(inv.winning_quote_id.as_deref(), Some("QUOTE-S1"));
     }
 }
