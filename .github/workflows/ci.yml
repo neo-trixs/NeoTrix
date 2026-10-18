@@ -645,8 +645,10 @@ jobs:
           - integration_tests
           - ios-bridge
           - keyring
+          - mail
           - network_tests
           - onnx
+          - postgres
           - sandbox
           - self-update
           - self_model
