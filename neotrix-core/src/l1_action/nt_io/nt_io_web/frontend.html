@@ -84,6 +84,26 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
 .panel-content { flex: 1; overflow-y: auto; padding: 12px; display: none; }
 .panel-content.active { display: block; }
 
+/* 采购泳道看板 */
+.swimlane-container { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; scrollbar-width: thin; }
+.swimlane-col { flex: 1; min-width: 200px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; }
+.swimlane-col-header { padding: 8px; font-size: 12px; font-weight: 600; color: var(--accent); border-bottom: 1px solid var(--border); background: var(--bg-tertiary); border-radius: 8px 8px 0 0; }
+.swimlane-col-items { flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+.swimlane-item { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-tertiary); font-size: 11px; cursor: pointer; transition: all 0.15s; }
+.swimlane-item:hover { border-color: var(--accent); background: var(--bg-hover); transform: translateY(-1px); }
+.swimlane-item .item-id { font-weight: 600; color: var(--text-primary); }
+.swimlane-item .item-amount { color: var(--success); font-size: 11px; }
+.swimlane-item .item-date { color: var(--text-secondary); font-size: 10px; margin-top: 2px; }
+.swimlane-item.status-Draft { border-color: #8b949e; }
+.swimlane-item.status-Submitted { border-color: #1f6feb; }
+.swimlane-item.status-Confirmed { border-color: var(--success); }
+.swimlane-item.status-PartiallyReceived { border-color: var(--warning); }
+.swimlane-item.status-Received { border-color: var(--success); }
+.swimlane-item.status-Rejected { border-color: var(--danger); opacity: 0.6; }
+.swimlane-item.status-Cancelled { border-color: #8b949e; opacity: 0.6; }
+.swimlane-item.status-Contracted { border-color: #58a6ff; }
+.swimlane-col-empty { color: var(--text-secondary); font-size: 11px; text-align: center; padding: 8px; font-style: italic; }
+
 /* File tree */
 .file-item { padding: 4px 8px; cursor: pointer; border-radius: 4px; font-size: 13px; display: flex; align-items: center; gap: 6px; transition: background 0.15s; }
 .file-item:hover { background: var(--bg-hover); }
@@ -186,6 +206,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
       <div class="panel-tab" data-tab="tools" onclick="switchTab('tools')">工具</div>
       <div class="panel-tab" data-tab="settings" onclick="switchTab('settings')">设置</div>
       <div class="panel-tab" data-tab="knowledge" onclick="switchTab('knowledge')">知识</div>
+      <div class="panel-tab" data-tab="procurement" onclick="switchTab('procurement')">采购看板</div>
     </div>
     <div class="panel-content active" id="tab-files">
       <div style="display:flex;gap:4px;margin-bottom:8px;">
@@ -240,6 +261,33 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
         </div>
         <div id="knowledgeSearchResults" style="margin-top:8px;"></div>
       </div>
+    </div>
+    <div class="panel-content" id="tab-procurement">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <button onclick="loadProcurementSwimlane()" style="padding:6px 12px;border:1px solid var(--border);background:var(--accent);color:#fff;border-radius:4px;cursor:pointer;font-size:12px;">刷新</button>
+        <span id="procurementCount" style="font-size:11px;color:var(--text-secondary);">0 条记录</span>
+      </div>
+      <div class="swimlane-container" id="procurementSwimlane">
+        <div class="swimlane-header">
+          <div class="swimlane-col">
+            <div class="swimlane-col-header">Step 1: 询价单</div>
+            <div class="swimlane-col-items" id="swimlane-inquiry"></div>
+          </div>
+          <div class="swimlane-col">
+            <div class="swimlane-col-header">step 9: 采购订单</div>
+            <div class="swimlane-col-items" id="swimlane-po"></div>
+          </div>
+          <div class="swimlane-col">
+            <div class="swimlane-col-header">货运单</div>
+            <div class="swimlane-col-items" id="swimlane-shipment"></div>
+          </div>
+          <div class="swimlane-col">
+            <div class="swimlane-col-header">付款</div>
+            <div class="swimlane-col-items" id="swimlane-payment"></div>
+          </div>
+        </div>
+      </div>
+      <div id="procurementStats" style="margin-top:8px;font-size:12px;color:var(--text-secondary);"></div>
     </div>
   </div>
 </div>
@@ -623,6 +671,59 @@ function closeModal() {
   $('modal').classList.remove('active');
 }
 
+// ── 采购泳道看板 ──
+async function loadProcurementSwimlane() {
+  try {
+    const [inquiries, orders, shipments, payments] = await Promise.all([
+      apiFetch('GET', '/v1/trade/inquiries'),
+      apiFetch('GET', '/v1/trade/purchase-orders'),
+      apiFetch('GET', '/v1/trade/shipments'),
+      apiFetch('GET', '/v1/trade/payments')
+    ]);
+    renderProcurementSwimlane(inquiries.items || [], orders.items || [], shipments.items || [], payments.items || []);
+  } catch (e) {
+    console.error('采购看板加载失败:', e);
+    $('procurementCount').textContent = '加载失败';
+  }
+}
+
+function renderProcurementSwimlane(inquiries, orders, shipments, payments) {
+  const count = inquiries.length + orders.length + shipments.length + payments.length;
+  $('procurementCount').textContent = `${count} 条记录`;
+
+  const renderCol = (id, items, type) => {
+    const el = $(id);
+    el.innerHTML = '';
+    if (items.length === 0) {
+      el.innerHTML = '<div class="swimlane-item swimlane-col-empty">暂无数据</div>';
+      return;
+    }
+    items.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'purchase-item swimlane-item';
+      const status = item.status || 'Draft';
+      div.classList.add('status-' + status.toLowerCase());
+      const shortId = (item.id || '').length > 8 ? (item.id || '').slice(-8) : (item.id || '');
+      const dateStr = (item.created_at || item.updated_at || 0)
+        ? new Date(typeof item.created_at === 'number' ? item.created_at * 1000 : item.created_at).toLocaleDateString('zh-CN', {month:'numeric',day:'numeric'})
+        : '';
+      div.innerHTML = `
+        <div class="item-id">${shortId}</div>
+        <div class="item-amount">${(item.total_amount || 0).toLocaleString(undefined, {minimumFractionDigits:0,maximumFractionDigits:0})} ${item.currency || 'CNY'}</div>
+        <div class="item-date">${dateStr}</div>
+      `;
+      el.appendChild(div);
+    });
+  };
+
+  renderCol('swimlane-inquiry', inquiries, 'inquiry');
+  renderCol('swimlane-po', orders, 'order');
+  renderCol('swimlane-shipment', shipments, 'shipment');
+  renderCol('swimlane-payment', payments, 'payment');
+
+  $('procurementStats').textContent = `询价 ${inquiries.length} | 订单 ${orders.length} | 货运 ${shipments.length} | 付款 ${payments.length}`;
+}
+
 // ── Init ──
 async function init() {
   await loadSessions();
@@ -630,6 +731,7 @@ async function init() {
   loadKnowledgeSources();
   loadMCPTools();
   loadFileTree();
+  loadProcurementSwimlane();
   loadAgentStatus();
   setInterval(loadBrainStats, 10000);
   setInterval(loadAgentStatus, 5000);
