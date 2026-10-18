@@ -2469,6 +2469,7 @@ fn shipment_to_json(s: &crate::l1_action::nt_act::nt_act_trade::production_logis
     serde_json::json!({
         "id": s.id,
         "deal_id": s.deal_id,
+        "purchase_order_id": s.purchase_order_id,
         "bl_number": s.bl_number,
         "origin": s.origin,
         "destination": s.destination,
@@ -2779,6 +2780,43 @@ fn purchase_order_to_json(
     })
 }
 
+// ─── P3-3 采购审计助手（handler 层统一接线）─────────────────────
+// 设计：业务写成功后追加审计，与业务写同一把 store 锁保证链序；
+// 审计失败只告警不改判（业务已完成），失败信息以 `audit_warning` 字段
+// 并入响应 JSON（诚实暴露，绝不静默吞掉）。
+
+/// 追加一条审计（action/entity 由调用点给定；actor 取请求内可用身份，缺省 "api"）。
+fn audit_or_warn(
+    store: &mut TradeStore,
+    actor: &str,
+    action: &str,
+    entity_type: &str,
+    entity_id: &str,
+    detail: Option<serde_json::Value>,
+) -> Option<String> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or_default();
+    let detail_str = detail.map(|d| d.to_string());
+    match store.append_audit(ts, actor, action, entity_type, entity_id, detail_str.as_deref()) {
+        Ok(_) => None,
+        Err(e) => {
+            log::warn!("trade audit append failed: {action} {entity_type}/{entity_id}: {e}");
+            Some(e)
+        }
+    }
+}
+
+/// 把审计失败告警并入响应 JSON（仅失败时出现该字段）。
+fn attach_audit_warning(json: &mut serde_json::Value, warning: Option<String>) {
+    if let Some(w) = warning {
+        if let Some(obj) = json.as_object_mut() {
+            obj.insert("audit_warning".to_string(), serde_json::Value::String(w));
+        }
+    }
+}
+
 /// POST /v1/trade/purchase-orders — 创建采购订单（Draft 状态）。
 pub async fn trade_create_purchase_order(
     State(state): State<AppState>,
@@ -2877,7 +2915,25 @@ pub async fn trade_create_purchase_order(
         }
     };
     match guard.upsert_purchase_order(&po) {
-        Ok(()) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok(()) => {
+            let mut json = purchase_order_to_json(&po);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "create",
+                    "purchase_order",
+                    &po.id,
+                    Some(serde_json::json!({
+                        "supplier_id": po.supplier_id.clone(),
+                        "total_amount": po.total_amount,
+                        "currency": po.currency.clone(),
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3005,7 +3061,14 @@ pub async fn trade_send_purchase_order(
         }
     };
     match guard.send_purchase_order(&id) {
-        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok(po) => {
+            let mut json = purchase_order_to_json(&po);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "send", "purchase_order", &po.id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3040,7 +3103,14 @@ pub async fn trade_confirm_purchase_order(
         }
     };
     match guard.confirm_purchase_order(&id) {
-        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok(po) => {
+            let mut json = purchase_order_to_json(&po);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "confirm", "purchase_order", &po.id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3085,6 +3155,12 @@ pub async fn trade_receive_purchase_order(
     };
     match guard.receive_purchase_order(&id, item_index, received_qty) {
         Ok((po, inventory_update)) => {
+            let audit_detail = serde_json::json!({
+                "item_index": item_index,
+                "received_quantity": received_qty,
+                "inventory_linked": inventory_update.is_some(),
+                "product_id": inventory_update.as_ref().map(|i| i.product_id.clone()),
+            });
             let mut v = purchase_order_to_json(&po);
             if let Some(obj) = v.as_object_mut() {
                 // P2-3：有 product_id 的行入库后回水位；无 linkage 行为 null（诚实空态）。
@@ -3101,6 +3177,17 @@ pub async fn trade_receive_purchase_order(
                     },
                 );
             }
+            attach_audit_warning(
+                &mut v,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "receive",
+                    "purchase_order",
+                    &po.id,
+                    Some(audit_detail),
+                ),
+            );
             Json(v).into_response()
         }
         Err(e) => (
@@ -3137,7 +3224,14 @@ pub async fn trade_cancel_purchase_order(
         }
     };
     match guard.cancel_purchase_order(&id) {
-        Ok(po) => Json(purchase_order_to_json(&po)).into_response(),
+        Ok(po) => {
+            let mut json = purchase_order_to_json(&po);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "cancel", "purchase_order", &po.id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3291,7 +3385,25 @@ pub async fn trade_create_inquiry(
         }
     };
     match guard.upsert_purchase_inquiry(&inv) {
-        Ok(()) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(()) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "create",
+                    "purchase_inquiry",
+                    &inv.id,
+                    Some(serde_json::json!({
+                        "customer_name": inv.customer_name.clone(),
+                        "estimated_amount": inv.estimated_amount,
+                        "currency": inv.currency.clone(),
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3418,7 +3530,21 @@ pub async fn trade_send_inquiry(
         }
     };
     match guard.send_purchase_inquiry(&id) {
-        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(inv) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "send",
+                    "purchase_inquiry",
+                    &inv.id,
+                    None,
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3507,10 +3633,28 @@ pub async fn trade_record_supplier_quote(
         }
     };
     match guard.record_supplier_quote(&quote) {
-        Ok(()) => Json(purchase_inquiry_to_json(
-            &guard.get_purchase_inquiry(&id).expect("inquiry exists").expect("exists"),
-        ))
-        .into_response(),
+        Ok(()) => {
+            let inv = guard
+                .get_purchase_inquiry(&id)
+                .expect("inquiry exists")
+                .expect("exists");
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "record_quote",
+                    "purchase_inquiry",
+                    &id,
+                    Some(serde_json::json!({
+                        "supplier_id": quote.supplier_id.clone(),
+                        "total_amount": quote.total_amount,
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3546,6 +3690,10 @@ pub async fn trade_compare_inquiry(
     };
     match guard.compare_and_award(&id) {
         Ok((inv, comparison)) => {
+            let audit_detail = serde_json::json!({
+                "recommended_supplier_id": comparison.recommended_supplier_id.clone(),
+                "meets_threshold": comparison.meets_comparison_threshold,
+            });
             let mut json = purchase_inquiry_to_json(&inv);
             if let Some(obj) = json.as_object_mut() {
                 obj.insert("comparison".to_string(), serde_json::json!(comparison));
@@ -3565,6 +3713,17 @@ pub async fn trade_compare_inquiry(
                     }),
                 );
             }
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "compare",
+                    "purchase_inquiry",
+                    &inv.id,
+                    Some(audit_detail),
+                ),
+            );
             Json(json).into_response()
         }
         Err(e) => (
@@ -3658,6 +3817,20 @@ pub async fn trade_auto_award_inquiry(
                     );
                 }
             }
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "auto_award",
+                    "purchase_inquiry",
+                    &awarded_inv.id,
+                    Some(serde_json::json!({
+                        "recommended_supplier_id": comparison.recommended_supplier_id.clone(),
+                        "purchase_request_id": purchase_request_id.clone(),
+                    })),
+                ),
+            );
             Json(json).into_response()
         }
         Err(e) => (
@@ -3707,7 +3880,23 @@ pub async fn trade_award_inquiry(
         }
     };
     match guard.award_inquiry(&id, &purchase_request_id) {
-        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(inv) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "award",
+                    "purchase_inquiry",
+                    &inv.id,
+                    Some(
+                        serde_json::json!({"purchase_request_id": purchase_request_id.clone()}),
+                    ),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3742,7 +3931,21 @@ pub async fn trade_new_inquiry_round(
         }
     };
     match guard.start_inquiry_new_round(&id) {
-        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(inv) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "new_round",
+                    "purchase_inquiry",
+                    &inv.id,
+                    None,
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3794,7 +3997,24 @@ pub async fn trade_award_inquiry_to_supplier(
         }
     };
     match guard.award_inquiry_to_supplier(&id, &supplier_id, purchase_request_id.as_deref()) {
-        Ok(inv) => Json(purchase_inquiry_to_json(&inv)).into_response(),
+        Ok(inv) => {
+            let mut json = purchase_inquiry_to_json(&inv);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "award_to_supplier",
+                    "purchase_inquiry",
+                    &inv.id,
+                    Some(serde_json::json!({
+                        "supplier_id": supplier_id.clone(),
+                        "purchase_request_id": purchase_request_id.clone(),
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3812,6 +4032,7 @@ fn payment_to_json(
     serde_json::json!({
         "payment_id": p.payment_id,
         "contract_id": p.contract_id,
+        "purchase_order_id": p.purchase_order_id,
         "payment_type": format!("{}", p.payment_type),
         "amount": p.amount,
         "currency": p.currency,
@@ -3875,7 +4096,25 @@ pub async fn trade_record_payment(
             .into_response();
     }
     match guard.record_payment_entry(&proof) {
-        Ok(()) => Json(payment_to_json(&proof)).into_response(),
+        Ok(()) => {
+            let mut json = payment_to_json(&proof);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "record",
+                    "payment",
+                    &proof.payment_id,
+                    Some(serde_json::json!({
+                        "contract_id": proof.contract_id.clone(),
+                        "amount": proof.amount,
+                        "currency": proof.currency.clone(),
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3961,7 +4200,14 @@ pub async fn trade_verify_payment(
         }
     };
     match guard.transition_payment(&id, PaymentStatus::Verified) {
-        Ok(p) => Json(payment_to_json(&p)).into_response(),
+        Ok(p) => {
+            let mut json = payment_to_json(&p);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "verify", "payment", &p.payment_id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -3987,7 +4233,14 @@ pub async fn trade_mark_payment_paid(
         }
     };
     match guard.transition_payment(&id, PaymentStatus::Paid) {
-        Ok(p) => Json(payment_to_json(&p)).into_response(),
+        Ok(p) => {
+            let mut json = payment_to_json(&p);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "paid", "payment", &p.payment_id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -4638,7 +4891,26 @@ pub async fn trade_create_purchase_request(
         }
     };
     match guard.upsert_purchase_request(&pr) {
-        Ok(()) => Json(purchase_request_to_json(&pr)).into_response(),
+        Ok(()) => {
+            let mut json = purchase_request_to_json(&pr);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "create",
+                    "purchase_request",
+                    &pr.id,
+                    Some(serde_json::json!({
+                        "pi_ref": pr.pi_ref.clone(),
+                        "total_amount": pr.total_amount,
+                        "currency": pr.currency.clone(),
+                        "is_new_supplier": pr.is_new_supplier,
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -4785,8 +5057,30 @@ pub async fn trade_decide_purchase_request(
                 .into_response()
         }
     };
+    let audit_action: &'static str = match &outcome {
+        PrDecisionOutcome::Confirmed => "confirm",
+        PrDecisionOutcome::Rejected => "reject",
+    };
     match guard.decide_purchase_request(&id, outcome, &decided_by, note) {
-        Ok(pr) => Json(purchase_request_to_json(&pr)).into_response(),
+        Ok(pr) => {
+            let mut json = purchase_request_to_json(&pr);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    if decided_by.is_empty() {
+                        "api"
+                    } else {
+                        decided_by.as_str()
+                    },
+                    audit_action,
+                    "purchase_request",
+                    &pr.id,
+                    Some(serde_json::json!({"status": pr.status.as_str()})),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -5085,6 +5379,7 @@ pub async fn trade_auto_generate_purchase_requests(
 
     // 6) 落库（非 dry_run）。
     let mut errors: Vec<serde_json::Value> = Vec::new();
+    let mut audit_warnings: Vec<serde_json::Value> = Vec::new();
     if !dry_run {
         for entry in planned.iter_mut() {
             let pr_id = entry
@@ -5136,7 +5431,24 @@ pub async fn trade_auto_generate_purchase_requests(
                 updated_at: now,
             };
             match guard.upsert_purchase_request(&pr) {
-                Ok(()) => entry["applied"] = serde_json::json!(true),
+                Ok(()) => {
+                    entry["applied"] = serde_json::json!(true);
+                    if let Some(w) = audit_or_warn(
+                        &mut guard,
+                        "system",
+                        "auto_generate",
+                        "purchase_request",
+                        &pr.id,
+                        Some(serde_json::json!({
+                            "product_id": product_id,
+                            "quantity": quantity,
+                            "total_amount": total_amount,
+                        })),
+                    ) {
+                        audit_warnings
+                            .push(serde_json::json!({"pr_id": pr.id.clone(), "warning": w}));
+                    }
+                }
                 Err(e) => errors.push(serde_json::json!({
                     "product_id": product_id,
                     "error": e,
@@ -5158,6 +5470,7 @@ pub async fn trade_auto_generate_purchase_requests(
         "planned": planned,
         "skipped": skipped_docs,
         "errors": errors,
+        "audit_warnings": audit_warnings,
         "notes": [
             "去重口径：产品已有未结 PR（Submitted/Confirmed）不重复生成",
             "估价口径：取该产品最近一张 PO 的历史单价估算 total_amount；无历史价记 0（price_source=none），询价后回填",
@@ -5293,6 +5606,287 @@ pub async fn trade_pending_approvals(State(state): State<AppState>) -> axum::res
         ],
     }))
     .into_response()
+}
+
+/// POST /v1/trade/approvals — 统一审批动作门面（P3-1）。
+///
+/// 体：`{entity, id, outcome, actor?, note?, reason?}`
+/// - entity=`purchase_request`：outcome ∈ `confirm`|`reject` → `decide_purchase_request`
+/// - entity=`supplier_onboarding`：outcome ∈ `approve`|`reject`（`reason` 供驳回）
+/// - entity=`payment`：outcome ∈ `verify`|`paid`（Received→Verified→Paid 状态机把关）
+///
+/// 与各域端点等价（同一 store 方法，状态机全复用）；差异仅在入口收束 +
+/// actor 显式传入审计。审计失败以 `audit_warning` 附在响应上（不改判业务写）。
+pub async fn trade_approval_action(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    use crate::l1_action::nt_act::nt_act_trade::finance_compliance::PaymentStatus;
+    use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::PrDecisionOutcome;
+
+    let entity = body.get("entity").and_then(|v| v.as_str()).unwrap_or("");
+    let id = body
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let outcome = body.get("outcome").and_then(|v| v.as_str()).unwrap_or("");
+    let actor = body
+        .get("actor")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("api")
+        .to_string();
+    let note = body.get("note").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let reason = body.get("reason").and_then(|v| v.as_str()).unwrap_or("").to_string();
+
+    if entity.is_empty() || id.is_empty() || outcome.is_empty() {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "entity, id, outcome required"})),
+        )
+            .into_response();
+    }
+
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+
+    match entity {
+        "purchase_request" => {
+            let decision = match outcome {
+                "confirm" => PrDecisionOutcome::Confirmed,
+                "reject" => PrDecisionOutcome::Rejected,
+                _ => {
+                    return (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({"error": "outcome must be confirm|reject"})),
+                    )
+                        .into_response()
+                }
+            };
+            match guard.decide_purchase_request(&id, decision, &actor, note) {
+                Ok(pr) => {
+                    let mut json = purchase_request_to_json(&pr);
+                    attach_audit_warning(
+                        &mut json,
+                        audit_or_warn(
+                            &mut guard,
+                            &actor,
+                            outcome,
+                            "purchase_request",
+                            &pr.id,
+                            Some(serde_json::json!({
+                                "via": "approvals",
+                                "status": pr.status.as_str(),
+                            })),
+                        ),
+                    );
+                    Json(json).into_response()
+                }
+                Err(e) => (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response(),
+            }
+        }
+        "supplier_onboarding" => match outcome {
+            "approve" => match guard.approve_supplier_onboarding(&id, &actor) {
+                Ok(r) => {
+                    let mut json = serde_json::json!({
+                        "id": r.id,
+                        "status": r.status.as_str(),
+                        "decided_by": r.approver,
+                        "decided_at": r.decided_at,
+                        "message": "供应商准入已批准（approvals 门面）"
+                    });
+                    attach_audit_warning(
+                        &mut json,
+                        audit_or_warn(
+                            &mut guard,
+                            &actor,
+                            "approve",
+                            "supplier_onboarding",
+                            &r.id,
+                            Some(serde_json::json!({
+                                "via": "approvals",
+                                "approver": r.approver.clone(),
+                            })),
+                        ),
+                    );
+                    Json(json).into_response()
+                }
+                Err(e) => (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response(),
+            },
+            "reject" => match guard.reject_supplier_onboarding(&id, &actor, &reason) {
+                Ok(r) => {
+                    let mut json = serde_json::json!({
+                        "id": r.id,
+                        "status": r.status.as_str(),
+                        "decided_by": r.approver,
+                        "decided_at": r.decided_at,
+                        "rejection_reason": r.rejection_reason,
+                        "message": "供应商准入已拒绝（approvals 门面）"
+                    });
+                    attach_audit_warning(
+                        &mut json,
+                        audit_or_warn(
+                            &mut guard,
+                            &actor,
+                            "reject",
+                            "supplier_onboarding",
+                            &r.id,
+                            Some(serde_json::json!({
+                                "via": "approvals",
+                                "reason": reason.clone(),
+                            })),
+                        ),
+                    );
+                    Json(json).into_response()
+                }
+                Err(e) => (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response(),
+            },
+            _ => (
+                axum::http::StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "outcome must be approve|reject"})),
+            )
+                .into_response(),
+        },
+        "payment" => {
+            let to = match outcome {
+                "verify" => PaymentStatus::Verified,
+                "paid" => PaymentStatus::Paid,
+                _ => {
+                    return (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({"error": "outcome must be verify|paid"})),
+                    )
+                        .into_response()
+                }
+            };
+            match guard.transition_payment(&id, to) {
+                Ok(p) => {
+                    let mut json = payment_to_json(&p);
+                    attach_audit_warning(
+                        &mut json,
+                        audit_or_warn(
+                            &mut guard,
+                            &actor,
+                            outcome,
+                            "payment",
+                            &p.payment_id,
+                            Some(serde_json::json!({"via": "approvals"})),
+                        ),
+                    );
+                    Json(json).into_response()
+                }
+                Err(e) => (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": e})),
+                )
+                    .into_response(),
+            }
+        }
+        _ => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({
+                "error": "entity must be purchase_request|supplier_onboarding|payment"
+            })),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/audit — 审计日志列表（P3-3；新→旧）。
+///
+/// 过滤：`?entity_type=&entity_id=&actor=&limit=`（limit 默认 50，clamp 1..=500）。
+pub async fn trade_list_audit(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    let entity_type = params.get("entity_type").map(|s| s.as_str());
+    let entity_id = params.get("entity_id").map(|s| s.as_str());
+    let actor = params.get("actor").map(|s| s.as_str());
+    let limit = params
+        .get("limit")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(50)
+        .clamp(1, 500);
+    match guard.list_audit(entity_type, entity_id, actor, limit) {
+        Ok(items) => {
+            let docs: Vec<serde_json::Value> =
+                items.iter().map(|e| serde_json::json!(e)).collect();
+            Json(serde_json::json!({
+                "items": docs,
+                "total": docs.len(),
+                "filters": {
+                    "entity_type": entity_type,
+                    "entity_id": entity_id,
+                    "actor": actor,
+                    "limit": limit,
+                },
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /v1/trade/audit/verify — 全链校验（重算哈希 + prev 链接）。
+///
+/// 检出篡改/删除/插入/乱序；返回 `{ok, entries, first_bad_id, reason}`。
+pub async fn trade_verify_audit(State(state): State<AppState>) -> axum::response::Response {
+    let store = trade_store_arc!(&state);
+    let mut guard = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
+    match guard.verify_audit_log() {
+        Ok(status) => Json(serde_json::json!(status)).into_response(),
+        Err(e) => (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        )
+            .into_response(),
+    }
 }
 
 /// GET /v1/trade/procurement/cost-trend?months=6 — 采购成本趋势（P3-4，按月×币种，纯算不落库）。
@@ -5503,11 +6097,26 @@ pub async fn trade_associate_shipment_with_po(
                 .into_response()
         }
     };
-    match guard.associate_shipment_with_purchase_order(&id, &shipment_id) {
-        Ok(_) => Json(serde_json::json!({
-            "status": "ok",
-            "message": format!("关联出货单 {} 到采购订单 {}", shipment_id, id)
-        })).into_response(),
+    // store 签名是 (shipment_id, po_id)；此前此处传反（&id=PO 当 shipment 查 ⇒ 恒 400）。
+    match guard.associate_shipment_with_purchase_order(&shipment_id, &id) {
+        Ok(_) => {
+            let mut json = serde_json::json!({
+                "status": "ok",
+                "message": format!("关联出货单 {} 到采购订单 {}", shipment_id, id)
+            });
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "associate_shipment",
+                    "purchase_order",
+                    &id,
+                    Some(serde_json::json!({"shipment_id": shipment_id.clone()})),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -5554,11 +6163,26 @@ pub async fn trade_associate_payment_with_po(
                 .into_response()
         }
     };
-    match guard.associate_payment_with_purchase_order(&id, &payment_id) {
-        Ok(_) => Json(serde_json::json!({
-            "status": "ok",
-            "message": format!("关联收款单 {} 到采购订单 {}", payment_id, id)
-        })).into_response(),
+    // store 签名是 (payment_id, po_id)；与 shipment 同理，此处此前传反。
+    match guard.associate_payment_with_purchase_order(&payment_id, &id) {
+        Ok(_) => {
+            let mut json = serde_json::json!({
+                "status": "ok",
+                "message": format!("关联收款单 {} 到采购订单 {}", payment_id, id)
+            });
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    "api",
+                    "associate_payment",
+                    "purchase_order",
+                    &id,
+                    Some(serde_json::json!({"payment_id": payment_id.clone()})),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -5647,12 +6271,34 @@ pub async fn trade_supplier_onboarding_submit(
         }
     };
     match guard.submit_supplier_onboarding(&req) {
-        Ok(r) => Json(serde_json::json!({
-            "id": r.id,
-            "status": r.status.as_str(),
-            "applied_at": r.applied_at,
-            "message": "采购申请单已提交，等待总经理审批"
-        })).into_response(),
+        Ok(r) => {
+            let audit_actor = if r.applied_by.trim().is_empty() {
+                "system"
+            } else {
+                r.applied_by.as_str()
+            };
+            let mut json = serde_json::json!({
+                "id": r.id,
+                "status": r.status.as_str(),
+                "applied_at": r.applied_at,
+                "message": "采购申请单已提交，等待总经理审批"
+            });
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    audit_actor,
+                    "create",
+                    "supplier_onboarding",
+                    &r.id,
+                    Some(serde_json::json!({
+                        "supplier_name": r.supplier_name.clone(),
+                        "country": r.country.clone(),
+                    })),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -5821,13 +6467,27 @@ pub async fn trade_approve_supplier_onboarding(
         }
     };
     match guard.approve_supplier_onboarding(&id, &decided_by) {
-        Ok(r) => Json(serde_json::json!({
-            "id": r.id,
-            "status": r.status.as_str(),
-            "decided_by": r.approver,
-            "decided_at": r.decided_at,
-            "message": "供应商准入已批准"
-        })).into_response(),
+        Ok(r) => {
+            let mut json = serde_json::json!({
+                "id": r.id,
+                "status": r.status.as_str(),
+                "decided_by": r.approver,
+                "decided_at": r.decided_at,
+                "message": "供应商准入已批准"
+            });
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    &decided_by,
+                    "approve",
+                    "supplier_onboarding",
+                    &r.id,
+                    Some(serde_json::json!({"approver": r.approver.clone()})),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -5876,14 +6536,28 @@ pub async fn trade_reject_supplier_onboarding(
         }
     };
     match guard.reject_supplier_onboarding(&id, &decided_by, &reason) {
-        Ok(r) => Json(serde_json::json!({
-            "id": r.id,
-            "status": r.status.as_str(),
-            "decided_by": r.approver,
-            "decided_at": r.decided_at,
-            "rejection_reason": r.rejection_reason,
-            "message": "供应商准入已拒绝"
-        })).into_response(),
+        Ok(r) => {
+            let mut json = serde_json::json!({
+                "id": r.id,
+                "status": r.status.as_str(),
+                "decided_by": r.approver,
+                "decided_at": r.decided_at,
+                "rejection_reason": r.rejection_reason,
+                "message": "供应商准入已拒绝"
+            });
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(
+                    &mut guard,
+                    &decided_by,
+                    "reject",
+                    "supplier_onboarding",
+                    &r.id,
+                    Some(serde_json::json!({"reason": reason.clone()})),
+                ),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),

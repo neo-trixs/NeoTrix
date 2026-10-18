@@ -202,11 +202,14 @@ impl PurchaseInquiry {
         if self.quotes.is_empty() {
             return None;
         }
-        let best = self
-            .quotes
-            .iter()
-            .min_by(|a, b| a.total_amount.partial_cmp(&b.total_amount).unwrap());
-        let best = best.unwrap();
+        // NaN 安全：单价缺失/异常时不 panic；全相等时推荐第一家（Ordering::Equal 稳定）。
+        let Some(best) = self.quotes.iter().min_by(|a, b| {
+            a.total_amount
+                .partial_cmp(&b.total_amount)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        }) else {
+            return None;
+        };
         let meets = self.quotes.len() >= 2;
         let reason = if self.estimated_amount >= COMPARISON_THRESHOLD {
             if meets {

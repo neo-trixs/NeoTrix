@@ -93,7 +93,7 @@ CREATE INDEX IF NOT EXISTS idx_deals_customer ON trade_deals(customer_id);
 CREATE INDEX IF NOT EXISTS idx_deals_stage ON trade_deals(stage);";
 
 /// 当前 schema 版本（V2 起在此加 DDL 分支 + 测试）。
-pub const TRADE_SCHEMA_VERSION: i64 = 9;
+pub const TRADE_SCHEMA_VERSION: i64 = 10;
 
 /// V2 增量：货运台账（事件溯源存储；状态列与推导值同步，查询直走索引）。
 const TRADE_SCHEMA_V2: &str = "CREATE TABLE IF NOT EXISTS trade_shipments (
@@ -246,6 +246,21 @@ const TRADE_SCHEMA_V9: &str = "CREATE TABLE IF NOT EXISTS trade_supplier_onboard
 );
 CREATE INDEX IF NOT EXISTS idx_onboarding_status ON trade_supplier_onboarding(status);";
 
+/// V10 增量：采购审计日志（P3-3；链式哈希——谁/何时/对哪个实体做了什么，不可篡改）。
+const TRADE_SCHEMA_V10: &str = "CREATE TABLE IF NOT EXISTS trade_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    detail TEXT,
+    prev_hash TEXT NOT NULL,
+    hash TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trade_audit_entity ON trade_audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_trade_audit_ts ON trade_audit_log(ts);";
+
 impl TradeStore {
     /// 打开文件库（不存在即建，幂等建表）。
     pub fn open(path: &Path) -> Result<Self, String> {
@@ -296,6 +311,8 @@ impl TradeStore {
                 .map_err(|e| format!("migrate trade db v8: {e}"))?;
             conn.execute_batch(TRADE_SCHEMA_V9)
                 .map_err(|e| format!("migrate trade db v9: {e}"))?;
+            conn.execute_batch(TRADE_SCHEMA_V10)
+                .map_err(|e| format!("migrate trade db v10: {e}"))?;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|e| format!("time: {e}"))?
@@ -1433,6 +1450,136 @@ impl TradeStore {
         );
         req.rejection_reason = Some(reason.to_string());
         self.submit_supplier_onboarding(&req)
+    }
+
+    // ── P3-3 审计日志（链式哈希）────────────────────────────────────────
+
+    /// 追加审计记录：`hash = SHA256(prev_hash ‖ ts ‖ actor ‖ action ‖ entity_type ‖ entity_id ‖ detail)`。
+    ///
+    /// 与业务写在同一把连接锁下、按「先业务写、后审计写」顺序调用，串行保证链序；
+    /// `detail` 建议传 JSON 字符串（None = 无详情，按空串参与哈希）。
+    pub fn append_audit(
+        &mut self,
+        ts: u64,
+        actor: &str,
+        action: &str,
+        entity_type: &str,
+        entity_id: &str,
+        detail: Option<&str>,
+    ) -> Result<super::nt_trade_audit::AuditEntry, String> {
+        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let prev_hash = {
+            let mut stmt = conn
+                .prepare("SELECT hash FROM trade_audit_log ORDER BY id DESC LIMIT 1")
+                .map_err(|e| format!("prepare prev audit: {e}"))?;
+            let mut rows = stmt
+                .query([])
+                .map_err(|e| format!("query prev audit: {e}"))?;
+            match rows.next().map_err(|e| format!("row prev audit: {e}"))? {
+                Some(row) => row
+                    .get::<_, String>(0)
+                    .map_err(|e| format!("read prev audit: {e}"))?,
+                None => super::nt_trade_audit::AUDIT_GENESIS_HASH.to_string(),
+            }
+        };
+        let hash = super::nt_trade_audit::audit_hash(
+            &prev_hash, ts, actor, action, entity_type, entity_id, detail,
+        );
+        conn.execute(
+            "INSERT INTO trade_audit_log (ts, actor, action, entity_type, entity_id, detail, prev_hash, hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                ts as i64,
+                actor,
+                action,
+                entity_type,
+                entity_id,
+                detail,
+                prev_hash,
+                hash
+            ],
+        )
+        .map_err(|e| format!("insert audit: {e}"))?;
+        let id = conn.last_insert_rowid();
+        Ok(super::nt_trade_audit::AuditEntry {
+            id,
+            ts,
+            actor: actor.to_string(),
+            action: action.to_string(),
+            entity_type: entity_type.to_string(),
+            entity_id: entity_id.to_string(),
+            detail: detail.map(|s| s.to_string()),
+            prev_hash,
+            hash,
+        })
+    }
+
+    /// 列审计记录（新→旧）；三个过滤项为 `None` 即不过滤；`limit` 上限由调用方把关。
+    pub fn list_audit(
+        &mut self,
+        entity_type: Option<&str>,
+        entity_id: Option<&str>,
+        actor: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<super::nt_trade_audit::AuditEntry>, String> {
+        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, ts, actor, action, entity_type, entity_id, detail, prev_hash, hash
+                 FROM trade_audit_log
+                 WHERE (?1 IS NULL OR entity_type = ?1)
+                   AND (?2 IS NULL OR entity_id = ?2)
+                   AND (?3 IS NULL OR actor = ?3)
+                 ORDER BY id DESC
+                 LIMIT ?4",
+            )
+            .map_err(|e| format!("prepare list audit: {e}"))?;
+        let rows = stmt
+            .query_map(params![entity_type, entity_id, actor, limit], |row| {
+                Self::audit_entry_from_row(row)
+            })
+            .map_err(|e| format!("query list audit: {e}"))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r.map_err(|e| format!("row list audit: {e}"))?);
+        }
+        Ok(out)
+    }
+
+    /// 全链校验：重算哈希 + 逐条 prev 链接（检出篡改/删除/插入/乱序；只读）。
+    pub fn verify_audit_log(&mut self) -> Result<super::nt_trade_audit::AuditChainStatus, String> {
+        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, ts, actor, action, entity_type, entity_id, detail, prev_hash, hash
+                 FROM trade_audit_log ORDER BY id ASC",
+            )
+            .map_err(|e| format!("prepare verify audit: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| Self::audit_entry_from_row(row))
+            .map_err(|e| format!("query verify audit: {e}"))?;
+        let mut entries = Vec::new();
+        for r in rows {
+            entries.push(r.map_err(|e| format!("row verify audit: {e}"))?);
+        }
+        Ok(super::nt_trade_audit::verify_audit_chain(&entries))
+    }
+
+    /// 行 → 审计条目（list/verify 共用）。
+    fn audit_entry_from_row(
+        row: &rusqlite::Row<'_>,
+    ) -> rusqlite::Result<super::nt_trade_audit::AuditEntry> {
+        Ok(super::nt_trade_audit::AuditEntry {
+            id: row.get(0)?,
+            ts: row.get::<_, i64>(1)? as u64,
+            actor: row.get(2)?,
+            action: row.get(3)?,
+            entity_type: row.get(4)?,
+            entity_id: row.get(5)?,
+            detail: row.get(6)?,
+            prev_hash: row.get(7)?,
+            hash: row.get(8)?,
+        })
     }
 
     /// 将出货单关联到采购订单（P0-3 货运关联）。
@@ -3035,5 +3182,105 @@ mod tests {
         // 未知 id 决策给出明确错误。
         assert!(store.approve_supplier_onboarding("ONB-999", "gm-01").is_err());
         assert!(store.get_supplier_onboarding("ONB-999").expect("查缺").is_none());
+    }
+
+    // ── P3-3 审计日志 ──────────────────────────────────────────────
+
+    #[test]
+    fn audit_append_list_verify_roundtrip() {
+        use super::super::nt_trade_audit::AUDIT_GENESIS_HASH;
+        let mut store = TradeStore::open_memory().expect("内存库");
+        let e1 = store
+            .append_audit(
+                100,
+                "alice",
+                "create",
+                "purchase_request",
+                "PR-1",
+                Some("{\"a\":1}"),
+            )
+            .expect("追加1");
+        let e2 = store
+            .append_audit(101, "bob", "decide", "purchase_request", "PR-1", None)
+            .expect("追加2");
+        let e3 = store
+            .append_audit(102, "alice", "record", "payment", "PAY-1", Some("{}"))
+            .expect("追加3");
+        assert_eq!(e1.prev_hash, AUDIT_GENESIS_HASH, "首条接创世");
+        assert_eq!(e2.prev_hash, e1.hash, "prev 链接");
+        assert_eq!(e3.prev_hash, e2.hash, "prev 链接");
+        assert_eq!(e1.hash.len(), 64, "SHA-256 hex");
+
+        // 列表新→旧 + 三种过滤 + limit。
+        let all = store.list_audit(None, None, None, 50).expect("全列");
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].id, e3.id, "新→旧");
+        assert_eq!(
+            store
+                .list_audit(Some("purchase_request"), None, None, 50)
+                .expect("按类")
+                .len(),
+            2
+        );
+        assert_eq!(
+            store
+                .list_audit(None, Some("PR-1"), None, 50)
+                .expect("按体")
+                .len(),
+            2
+        );
+        assert_eq!(
+            store
+                .list_audit(None, None, Some("alice"), 50)
+                .expect("按人")
+                .len(),
+            2
+        );
+        let limited = store.list_audit(None, None, None, 1).expect("限1");
+        assert_eq!(limited.len(), 1);
+        assert_eq!(limited[0].id, e3.id);
+
+        // 链校验：干净链 ok。
+        let status = store.verify_audit_log().expect("校验");
+        assert!(status.ok, "干净链应通过：{:?}", status.reason);
+        assert_eq!(status.entries, 3);
+        assert!(status.first_bad_id.is_none());
+    }
+
+    #[test]
+    fn audit_chain_persists_across_reopen() {
+        use super::super::nt_trade_audit::AUDIT_GENESIS_HASH;
+        let path = std::env::temp_dir().join(format!(
+            "nt_trade_audit_reopen_{}_{}.db",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let last_hash;
+        {
+            let mut store = TradeStore::open(&path).expect("建库");
+            store
+                .append_audit(1, "alice", "create", "purchase_order", "PO-1", None)
+                .expect("追加");
+            last_hash = store
+                .append_audit(2, "alice", "send", "purchase_order", "PO-1", None)
+                .expect("追加2")
+                .hash;
+        }
+        {
+            let mut store = TradeStore::open(&path).expect("重开");
+            let e3 = store
+                .append_audit(3, "bob", "confirm", "purchase_order", "PO-1", None)
+                .expect("重开追加");
+            assert_ne!(e3.prev_hash, AUDIT_GENESIS_HASH, "重开不是新链");
+            assert_eq!(e3.prev_hash, last_hash, "重开后链接最后一条");
+            assert_eq!(store.list_audit(None, None, None, 10).expect("列").len(), 3);
+            let status = store.verify_audit_log().expect("校验");
+            assert!(status.ok, "重开链应通过：{:?}", status.reason);
+            assert_eq!(status.entries, 3);
+        }
+        let _ = std::fs::remove_file(&path);
     }
 }

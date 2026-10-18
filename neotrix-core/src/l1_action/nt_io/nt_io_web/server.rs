@@ -195,6 +195,15 @@ paths:
   /v1/trade/procurement/cost-trend:
     get:
       summary: Monthly procurement cost trend by currency (P3-4, ?months=N default 6, read-only)
+  /v1/trade/approvals:
+    post:
+      summary: Unified approval action facade (P3-1, PR decide / onboarding approve-reject / payment verify-paid)
+  /v1/trade/audit:
+    get:
+      summary: Trade audit log with hash chain (P3-3, filters entity_type/entity_id/actor/limit)
+  /v1/trade/audit/verify:
+    get:
+      summary: Verify trade audit hash chain integrity (P3-3, detects tamper/deletion/insertion/reorder)
   /v1/trade/suppliers/onboarding:
     get:
       summary: List supplier onboarding requests (optional status filter, P2-3)
@@ -462,11 +471,16 @@ pub fn build_router(state: AppState) -> Router {
         )
         // P3-1 审批矩阵：跨域待办队列（PR/准入/收款，路由依据 + 账龄，只读）。
         .route("/v1/trade/approvals/pending", get(api::trade_pending_approvals))
+        // P3-1 审批矩阵：统一审批动作门面（PR 决策 / 准入批准驳回 / 收款推进，各域端点等价入口）。
+        .route("/v1/trade/approvals", post(api::trade_approval_action))
         // P3-4 成本治理：按月×币种成本趋势（只读纯算；?months=N 默认 6）。
         .route(
             "/v1/trade/procurement/cost-trend",
             get(api::trade_procurement_cost_trend),
         )
+        // P3-3 审计：链式哈希审计日志（谁/何时/对哪个实体做了什么；过滤 + 全链校验）。
+        .route("/v1/trade/audit", get(api::trade_list_audit))
+        .route("/v1/trade/audit/verify", get(api::trade_verify_audit))
         // SIM-74 采购询价单：创建/列表/明细/发出/报价/比价/授单（step1→step6，比价门槛 2 万）。
         .route("/v1/trade/inquiries", get(api::trade_list_inquiries))
         .route("/v1/trade/inquiries", post(api::trade_create_inquiry))
@@ -862,7 +876,10 @@ mod tests {
             "/v1/trade/procurement/cost-report",
             "/v1/trade/procurement/auto-pr",
             "/v1/trade/approvals/pending",
+            "/v1/trade/approvals",
             "/v1/trade/procurement/cost-trend",
+            "/v1/trade/audit",
+            "/v1/trade/audit/verify",
             "/v1/trade/suppliers/onboarding",
             "/v1/trade/suppliers/onboarding/{id}",
             "/v1/trade/suppliers/onboarding/{id}/approve",
