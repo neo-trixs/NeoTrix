@@ -407,3 +407,72 @@
 - 矩阵 17 腿：bat3 实绿 10 + 四腿修复（mail/postgres/audio/self-update）+ video-decode 修复 + telemetry（bat4 复验）+ wecom/desktop（bat4）。
 - 入口：push `feat/multi-agent-absorb-2026-10-08`（携带他窗 `1fe1c3ddc`/`457add3ca` 等）。
 - ✍️ 收工义务：`ntverify_c3` / `ntbase_c1` / `color_probe` 待电池毕后 `nt_worktree_gate.sh prune`；本文重章（sidecar 随 C8）。
+
+---
+
+## 9.14 第五轮吸收（E18–E25）+ run-63/64 实测 + C15–C17（2026-10-18 终段）
+
+> 指令链：「吸收经验，更新收尾，给出核心建议」→（全权）「执行到解决后续所有核心建议问题」。
+> 原判一律不删；本段对 §9.13 的两处预期以勘正表（H）追加修正。
+
+### A. 第五轮经验吸收（E18–E25）落盘
+
+- session=`sess_1792334603_9d24b7e6` · cycle=`phase3-ci-closeout-2026-10-18` · **8/8 写入**（conf 0.50）· REA→RSI 收据 `smelt_phase3-ci-closeout-2026-10-18_1792334603`。
+- obs chunk 1074 tokens / 8 sources / extracted=3 · field v330→v331 · 自动蒸馏无满足组 · route-verify 127 条 **0 幽灵** · close rc=0。
+- 八条：E18 cfg 门盲区族（批量重命名与 cfg 块内 use 点不同步，`--lib` 本期不见）· E19 真空通过 fail-closed（`-s` 判空一族，即 C17-1 的种子）· E20 登记性例外双口径（步级 vs job 级 env）· E21 CI 触发机制（ci.yml main-only；dispatch 须先 push 后派）· E22 电池归因三分类（恒红/探针失败/内容红）· E23 红腿谱系裁决（假红 vs 真红 vs 连坐）· E24 定时器验收=连续观测窗 · E25 批量修复边界核验。
+- 留痕：`/tmp/absorb_r5.out` · `/tmp/absorb_r5_session.json`。
+
+### B. run-63 定性（`39136756419` @`8849e61f6`，34 jobs，26F/6C/2S）
+
+- head_sha 正确；与 run-62 差 = 25 红稳态 + security-wiring 红→success + mail/postgres 新进矩阵仍红 + 6 cancelled（fail-fast 连坐）。
+- video-decode 腿实锤 `error[E0425]: cannot find value 'prefix'` @ `ip_rotator.rs:140` + `-D unused-variables` ⇒ 触发 C15。
+
+### C. C15（`6ae1c3edb`）：cfg 盲区三处
+
+- `ip_rotator.rs` linux 块 `_prefix`×2 → `prefix`；`proxy_heartbeat.rs` test `result` 仅 macOS 用 → 非 mac 显式 `let _ = result;`。
+- 守门 `cargo check -p neotrix --lib --tests` rc=0（13m07s；`/tmp/c15_guard.log`）→ `--only` 提交（2 文件 5+/2-）→ push（重试 1 次成功，`/tmp/push_c15.log`）。
+
+### D. run-64 定性（`39139122630` @`6ae1c3edb`，34 jobs，26F/6C/2S）——同计数、异根因
+
+- **勘正 §9.13-B/D 段判**：C15 后抽查 vd/sn 两腿**编译已过**（`Finished dev profile in 4m13s`）⇒ 腿红主因分层：编译期（E0425 等，C14/C15 已修）→ **覆盖步判空 bug**（19 腿在编译后集体死于 `[ -s /tmp/missing.txt ]`：`print(' '.join([]))` 恒产生 "\n"，`-s` 判非空 ⇒ 真空补集也吐 `::error::` 并 exit 1）。
+- check(macos) 5m04s 死因：`check-layer-deps.sh` 输出 `rg (ripgrep) not found in PATH`、exit 2 —— macOS runner 镜像不带 rg（本地/ubuntu 都有）。
+- desktop 0m27s 死因：`nt_ci_wiring.py` 无 pyyaml 回退路径（macos runner 无 pyyaml；本机 6.0.3）——旧实现 names[]/runs[] zip 错配 + run 捕获吞注释 ⇒ 把 wiring 门上方注释块（含 "neobot-ui/dist" 字样）配给 "neobot library tests" 步骤 ⇒ 假 ❌（本机 `PYTHONPATH` 屏蔽 yaml 一比一复现）。
+- coverage 8m19s：**8 条 linux 环境测试失败**（票面：`nt_core_cache::semantic_lookup_reproducible_on_full_tie` · `cleaning_engine::refuses_outside_allowlist` · `nt_media::streaming::detect_player` · `nt_model_cli::run_capture_regression::大输出不被误判超时` · `nt_re_probe::{probe_available_for_real_tool, probe_report_sorted_available_first}` · `sandbox_entry::docker_fallback_on_missing_docker` · `lan_router::rotate_ip`）。
+- clippy(ubuntu) 3m54s：`142 previous errors`（CI 工具链 clippy **1.99** vs 本机 **1.94**⇒新 lint 漂移；建议票 `ci-clippy-toolchain-drift`）。
+- test(windows) 18m02s：unix-only API 未 cfg 门（`mio::unix`、`tokio::net::UnixListener`、`Permissions::mode/from_mode`、`as_raw_fd`）⇒ 归票 `ci-residual-failures`。
+- fmt(ubuntu) 0m32s（票 `ci-fmt-drift`）· test-action 0m06s（票 `test-action-install-url`）。
+- 6 cancelled = fail-fast 矩阵兄弟连坐（check/test/fmt/clippy 的兄弟腿在首败后被取消 ⇒ check(ubuntu) 编译结果被遮蔽）。
+- 留痕：`/tmp/r64_{vd,sn,cl,cm,cov,dk,tw}.log` · `/tmp/r64_jobs.txt`。
+
+### E. C16（`37b389242`）：3 内容恒红清零（本窗自身遗留）
+
+- BATCH-20（C9 `c5c03ed85`）4 死链：① 18 仓斜杠链被 doc-drift 误抽为路径 ⇒ 改 `、` 分隔；② `tool_endpoint.rs`/`mcp_adapter.rs` 补全 root 相对路径（实测存在）；③④ `sessions/observations/summaries`（源仓布局）/ `docs/security-report.md`（源仓路径）⇒ 按门约定显式声明「源仓路径、本仓不存在」（skipped 50→52）。
+- `config/plugin-manifest.toml` `[family.skills].count` 64→65（C11 `488e4d19d` injection-guard 入库未同步；他窗 WIP 第 66 skill 入库时须再 +1）。
+- 复验（ntverify@dc3e79652 拷贝修正件直跑）：doc-drift rc=0（deadlinks **0** / mentions 798 / skipped 52）· drift-count rc=0（0/0 账本）· plugin-manifest rc=0（PASS 0 finding）。
+- **元门终验**：ntverify 干净树 @C16 `DOC_CLAIMS_ALLOW_EMPTY=1 bash plugins/scripts/check-gate-satisfiable.sh --strict` ⇒ **rc=0**（35 门全登记 · 恒红 **0** · 探针失败 **0** · 未登记 0）⇒ CI check 腿元门步在 run-65 有望转绿。
+
+### F. C17（`2a40314f6`）：run-64 三大假红根治 + wiring 门 (O) 子臂假绿修复
+
+- (1) matrix-covers 判空 bug → `grep -q '[^[:space:]]'`（本机双态：空 ⇒ 过 / 有内容 ⇒ 红）。
+- (2) check job 补 macOS 条件步 `brew install ripgrep`（ubuntu 镜像自带；windows 形态 run-65 复核）。
+- (3) `nt_ci_wiring.py` 回退解析器重写（行状态机 rev1+rev2；(L) 清单双模式 **152==152、diff 0**）。
+- (4) 同文件 (O) 子臂假绿修复：候选补 `plugins/` 前缀 + self-skip 移进解析后——旧候选在生产（cwd=仓库根）解析不到真实文件 ⇒ **结构性不可能失败**；补后 ci.yml 全量重扫 **0 步判红**（现状本就正确）+ 三态探针（自指不判红 / no-build 判红 / with-build 不判红）⇒ 恢复「能失败」。
+- 留痕：`/tmp/w_yaml3.log` · `/tmp/w_fb3.log` · `/tmp/w_diff2.txt`。
+
+### G. bat4 终表（`/tmp/bat4_all.log`，23:20:39 完）
+
+- 16 腿 **15 绿 / 1 红**：0_ws–11_gateway-http 全绿；`12_meta=1`（= 3 内容恒红，即 C16 修复对象；探针执行失败 **0**、35 门全登记——Q1 列 = 探针原始 rc，非失败数）；13/14/15 绿。
+- `ntverify_c3` 用毕待回收（C16 元门终验已用 ✓）。
+
+### H. 勘正表（不删原判，追加修正）
+
+1. §9.13-G「cargo-audit 22 vuln」⇒ 实测 SA 失败签名 `34 vulnerabilities found!`（7 unmaintained + 2 unsound）⇒ 票 `cargo-audit-findings-triage` 口径改 **34 advisories**。
+2. §9.13-G/checkpoint「推送会再触发 SA」⇒ 实测 C15/C16 推送**未**触发 SA（SA 工作流带 paths 过滤）⇒ 该预期作废。
+3. §9.13-B/D「25 红稳态」归因修正：C15 时点腿红主因**不是编译期**——是编译过后的**覆盖步判空 bug**（见 D）。
+4. `12_meta`「Q1=1」之谜：Q1 = 探针原始 rc（非失败计数）；12_meta 红 = 3 内容恒红，探针执行失败 0（bat4 汇总行复证）。
+
+### I. run-65（`39142048131` @`2a40314f6`）
+
+- 派发 2026-10-18 23:47；监视 `/tmp/run65_mon.sh` → `/tmp/run65_final.log` + `/tmp/run65_jobs.json`。
+- 预期：19 腿（覆盖步修复）转绿概率高；check(macos)（rg 步）改善；desktop（解析器修复）改善；元门步转绿（C16）；残留预期 ≈ coverage 8 测试 · clippy 142 · windows · fmt · test-action · desktop 后续步。
+- **结果落地后追加 §9.15。**

@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-18'
-  total_items: 6
+  total_items: 7
   conflicts: 0
   context: 蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -26,7 +26,7 @@ meta:
     security-wiring-baseline-refresh 退场（基线重定 2167，--strict 基线=当前=2167 / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage
     （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收 unwrap-97-per-owner-triage（门修复后新可见 97 并入基线
     429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures 收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0
-    与 silent 15→0 / unwrap strict 绿实证；仅余 windows 侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+ video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census 退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。
+    与 silent 15→0 / unwrap strict 绿实证；仅余 windows 侧「0 errors across 0 files」疑团）。2026-10-18 census 批一收口：12 活工具根计算修复 + api_contract 死引用/fail-closed（c8d0e0141）+ video-decode 门内 3 处 E0425 修复（cfg 门盲区：批量 clippy 重命名残留，C14）+ doc-claims 登记性例外补注册表 ⇒ ops-root-drift-census 退场（全量普查完成：13 修 + selfcall/symbols 复核自有 + 死目标族 16 处登记待桌面线；证据 C13/C14 + §9.12）。2026-10-18 终段（第五轮吸收 + run-63/64 定性 + C15–C17，证据 §9.14）：ci-residual-failures 换血（windows unix 门 + ubuntu 8 测试清单）+ 新收 ci-clippy-1.99-lint-drift ⇒ total_items 7。
 items:
   - id: cargo-audit-findings-triage
     title: '依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）'
@@ -64,9 +64,16 @@ items:
     updated: '2026-10-18'
     evidence: 'handoff §9.12；ci run 61 test-action 日志'
   - id: ci-residual-failures
-    title: 'run 62 后残余门红取证：check(windows) fresh-build「0 errors across 0 files」（疑 .sh rustc-wrapper 不兼容）'
+    title: 'run 64 后残余门红取证：windows unix-only API 未 cfg 门（E0433/E0432 族）+ ubuntu 8 条环境依赖测试 + check(windows)「0 errors across 0 files」疑团'
     status: pending
-    priority: low
+    priority: medium
     created: '2026-10-18'
     updated: '2026-10-18'
-    evidence: 'handoff §9.12；告警面已全清（工作区 norun rc=0 / 0 告警实证；nt-core-capability-tree 19 条已清、137 测试绿；neotrix 306→0、neobot 50→0 clippy）；本条仅余 windows 侧「0 errors across 0 files」疑团'
+    evidence: 'handoff §9.14-D；run-64 日志（/tmp/r64_tw.log 等）：windows = mio::unix / tokio::net::UnixListener / Permissions::mode|from_mode / as_raw_fd 未 cfg 门；coverage(ubuntu) 8 失败：nt_core_cache::semantic_lookup_reproducible_on_full_tie · cleaning_engine::refuses_outside_allowlist · nt_media::streaming::detect_player · nt_model_cli::run_capture_regression::大输出不被误判超时 · nt_re_probe::{probe_available_for_real_tool, probe_report_sorted_available_first} · sandbox_entry::docker_fallback_on_missing_docker · lan_router::rotate_ip；告警面已全清（工作区 norun rc=0；neotrix 306→0、neobot 50→0）'
+  - id: ci-clippy-1.99-lint-drift
+    title: 'CI clippy 工具链漂移：CI（1.99）对 neotrix 报 142 error，本机（1.94）clippy 全绿'
+    status: pending
+    priority: medium
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.14-D；run-64 clippy(ubuntu) 日志「could not compile neotrix (lib) due to 142 previous errors」；样例 lint：unnecessary_min_or_max（i.saturating_sub(10)）；修法候选：本机升 1.99 + cargo clippy --fix 逐条过；⛔ 不推荐钉 CI 工具链（掩盖漂移）'
