@@ -30,6 +30,12 @@ pub struct RegisteredSkill {
     pub manifest_path: PathBuf,
 }
 
+impl Default for PatternCatalog {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PatternCatalog {
     /// Create a new empty catalog
     pub fn new() -> Self {

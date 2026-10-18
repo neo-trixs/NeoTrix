@@ -452,8 +452,11 @@ pub async fn check_disk_space(path: &Path, required_bytes: u64) -> Result<(), St
         .open(&probe)
     {
         Ok(f) => {
-            let _ = f.set_len(required_bytes);
+            // 探测的全部意义 = 「这条分配能不能成」：set_len 失败即空间不足，必须报错
+            // （删探测文件的 remove_file 仍为 best-effort）。
+            let r = f.set_len(required_bytes);
             let _ = std::fs::remove_file(&probe);
+            r.map_err(|e| format!("disk space probe failed: {e}"))?;
             Ok(())
         }
         Err(e) => Err(format!("disk space probe failed: {e}")),
@@ -1076,7 +1079,7 @@ mod tests {
 
     #[test]
     fn test_progress_pct_edge_cases() {
-        let mut state = SidecarState::new(
+        let state = SidecarState::new(
             "https://example.com/zero.mp4".into(),
             PathBuf::from("/tmp/zero.mp4"),
             Some(0),

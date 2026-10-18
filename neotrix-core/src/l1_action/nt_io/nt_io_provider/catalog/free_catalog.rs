@@ -360,10 +360,9 @@ impl FreeModelCatalog {
     /// OpenCode Zen 的免费模型改为由 `discover_opencode_zen_free()` 实时发现 (动态入池),
     /// 不再硬编码, 以避免清单与线上 `/v1/models` 脱节。
     pub fn discover_keyless_providers() -> Vec<FreeModelEntry> {
-        let mut entries = Vec::new();
         // LLM7 .io — 匿名可用端点 (2026-08-06 实测 200 + SSE 流式)。
         // 仅 codestral-latest 匿名免费, 其余模型需 API key (missing_api_key)。
-        entries.push(FreeModelEntry {
+        vec![FreeModelEntry {
             provider: "llm7".into(),
             model_id: "codestral-latest".into(),
             display_name: "Codestral Latest (LLM7, anonymous)".into(),
@@ -371,8 +370,7 @@ impl FreeModelCatalog {
             is_free: true, requires_api_key: false,
             api_key_env: None,
             provider_type: LlmProviderType::Llm7,
-        });
-        entries
+        }]
     }
 
     /// 发现 OpenCode Zen 匿名免费模型 — 实时拉取 `/v1/models` 过滤免费层并入池。

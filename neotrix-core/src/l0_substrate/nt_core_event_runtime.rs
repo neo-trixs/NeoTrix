@@ -5,7 +5,6 @@
 //! - 每个 EventEnvelope 携带全局单调 seq（已有）
 //! - 可从日志重建任意时刻状态（replay）
 
-use crate::l0_substrate::nt_core_event::CoreEvent;
 use serde::{Deserialize, Serialize};
 
 /// 运行时事件类型（扩展 EventEnvelope.event = CoreEvent 的语义标签）

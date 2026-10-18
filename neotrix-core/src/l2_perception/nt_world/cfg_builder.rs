@@ -112,9 +112,8 @@ impl CFGBuilder {
         let mut blocks = Vec::new();
         let chunk_size = code.len().max(1).min(16);
         let mut addr = entry_point;
-        let mut id = 0;
 
-        for chunk in code.chunks(chunk_size) {
+        for (id, chunk) in code.chunks(chunk_size).enumerate() {
             let is_entry = addr == entry_point;
             let is_exit = chunk.len() < chunk_size || id == (code.len() / chunk_size) - 1;
 
@@ -134,7 +133,6 @@ impl CFGBuilder {
 
             self.block_map.insert(addr, id);
             blocks.push(block);
-            id += 1;
             addr += chunk.len() as u64;
         }
 

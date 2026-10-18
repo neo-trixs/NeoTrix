@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn capability_registry_new_and_register() {
-        let mut reg = CapabilityRegistry::new();
+        let reg = CapabilityRegistry::new();
         assert!(reg.get("nonexistent").is_none());
         assert!(reg.list_all().is_empty());
     }

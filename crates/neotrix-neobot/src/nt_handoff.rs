@@ -227,7 +227,7 @@ pub fn create_handoff(
             "handoff contract exceeds {MAX_CONTRACT_CHARS} chars"
         )));
     }
-    if hop < 0 || hop >= MAX_HOP {
+    if !(0..MAX_HOP).contains(&hop) {
         return Err(NtBotError::Invalid(format!(
             "hop {hop} outside 0..{MAX_HOP} (delegation loop guard)"
         )));
@@ -596,7 +596,6 @@ mod tests {
             trade_api_url: String::new(),
             ui_mode: crate::nt_config::UIMode::default(),
         };
-        let engine = crate::nt_engine::LocalEchoEngine;
         let engine = crate::nt_engine::LocalEchoEngine;
         let (status, report) = fire_handoff(&s, &cfg, &engine, &h.id, 101).expect("fire");
         assert_eq!(status, crate::nt_types::TurnStatus::Done);

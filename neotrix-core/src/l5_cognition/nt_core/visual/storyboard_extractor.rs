@@ -158,6 +158,12 @@ pub struct StoryboardExtractor {
     history: Vec<StoryboardScript>,
 }
 
+impl Default for StoryboardExtractor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StoryboardExtractor {
     /// Create storyboard extractor with default config.
     ///
@@ -394,7 +400,7 @@ mod tests {
     
     #[test]
     fn test_optimize_durations() {
-        let mut extractor = StoryboardExtractor::new();
+        let extractor = StoryboardExtractor::new();
         
         let mut script = StoryboardScript {
             episode_id: "ep001".to_string(),

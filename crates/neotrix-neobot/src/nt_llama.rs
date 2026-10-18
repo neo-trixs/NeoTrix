@@ -402,7 +402,7 @@ pub fn unvetted_allowed_from(val: Option<&str>) -> bool {
 /// 显式登记表路径纯判定：非空即采用（存在性由调用方复核）。
 pub fn explicit_gates_path(val: Option<&str>) -> Option<std::path::PathBuf> {
     val.filter(|s| !s.trim().is_empty())
-        .map(|s| std::path::PathBuf::from(s))
+        .map(std::path::PathBuf::from)
 }
 
 /// 登记表路径纯推导（可单测）：从 manifest dir 上溯至多 3 层找 `models/`。
@@ -1045,7 +1045,7 @@ pub fn find_executable() -> Option<PathBuf> {
                 .filter_map(|e| e.ok())
                 .filter(|e| e.path().is_dir())
                 .collect();
-            versions.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+            versions.sort_by_key(|v| std::cmp::Reverse(v.file_name()));
             if let Some(v) = versions.first() {
                 let bin = v.path().join("bin").join("llama-server");
                 if bin.exists() { return Some(bin); }

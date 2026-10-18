@@ -532,7 +532,8 @@ mod tests {
         crate::spine::with_spine(|s| s.register(Arc::new(EchoExec {
             desc: CapabilityDescriptor::new(other, "直插脊柱"),
         })))
-        .unwrap_or_else(|e| panic!("直插脊柱应成功: {e}"));
+        .expect("锁")
+        .expect("直插脊柱应成功");
         assert_eq!(
             CapabilityHub::count().unwrap_or(0),
             before + 1,

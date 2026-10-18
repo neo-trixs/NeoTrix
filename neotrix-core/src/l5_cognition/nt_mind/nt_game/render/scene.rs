@@ -1,8 +1,7 @@
-/// NT-GAME 场景管理器 — 吸收 Godot SceneTree
-///
-/// 管理预制体（Prefab）和场景实例（SceneInstance）
-/// 支持 RON 格式的预制体数据
-
+//! NT-GAME 场景管理器 — 吸收 Godot SceneTree
+//!
+//! 管理预制体（Prefab）和场景实例（SceneInstance）
+//! 支持 RON 格式的预制体数据
 use std::collections::HashMap;
 
 use super::components::{Transform2D, Vec2};

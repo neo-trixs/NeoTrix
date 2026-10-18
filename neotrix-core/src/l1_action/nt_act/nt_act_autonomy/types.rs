@@ -1,9 +1,8 @@
-/// L1-local type equivalents for oracle gate evaluation.
-///
-/// These mirror the L5 `awareness_monitor` types to preserve the dependency
-/// direction: L1 must NOT depend on L5. When L5 evolves, these stay stable
-/// as the interface contract for the oracle gate.
-
+//! L1-local type equivalents for oracle gate evaluation.
+//!
+//! These mirror the L5 `awareness_monitor` types to preserve the dependency
+//! direction: L1 must NOT depend on L5. When L5 evolves, these stay stable
+//! as the interface contract for the oracle gate.///
 /// Severity of a detected capability gap.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GapSeverity {

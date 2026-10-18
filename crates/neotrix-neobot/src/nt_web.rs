@@ -87,9 +87,8 @@ pub fn web_search(query: &str, count: usize) -> Result<String, NtBotError> {
         }
     }
     if is_factual_query(q) {
-        match wiki_search(q, n) {
-            Ok(text) => return Ok(text),
-            _ => {}
+        if let Ok(text) = wiki_search(q, n) {
+            return Ok(text);
         }
     }
     match bing_search(q, n) {
@@ -729,8 +728,8 @@ pub fn parse_wiki(body: &str) -> Result<Vec<Row>, String> {
     let descs = arr.get(2).and_then(|a| a.as_array()).cloned().unwrap_or_default();
     let urls = arr.get(3).and_then(|a| a.as_array()).cloned().unwrap_or_default();
     let mut rows = Vec::new();
-    for i in 0..titles.len() {
-        let title = titles[i].as_str().unwrap_or("").to_owned();
+    for (i, tv) in titles.iter().enumerate() {
+        let title = tv.as_str().unwrap_or("").to_owned();
         if title.is_empty() {
             continue;
         }

@@ -1,11 +1,10 @@
-/// SkillCorpus 检索层 —— bi-encoder + reranker (2026-08-25 吸收)
-///
-/// 基于 EverMind-AI/SkillCorpus 吸收:
-/// - bi-encoder: Qwen3-Embedding-0.6B (快速检索)
-/// - reranker: Qwen3-Reranker-0.6B (精确重排)
-/// - 16 类别分类 + 3 维质量 (utility/robustness/safety)
-/// - 114k skills 规模, +7.5pp 基准提升
-
+//! SkillCorpus 检索层 —— bi-encoder + reranker (2026-08-25 吸收)
+//!
+//! 基于 EverMind-AI/SkillCorpus 吸收:
+//! - bi-encoder: Qwen3-Embedding-0.6B (快速检索)
+//! - reranker: Qwen3-Reranker-0.6B (精确重排)
+//! - 16 类别分类 + 3 维质量 (utility/robustness/safety)
+//! - 114k skills 规模, +7.5pp 基准提升
 use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};

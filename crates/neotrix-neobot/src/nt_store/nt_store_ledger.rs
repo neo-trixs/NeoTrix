@@ -5,6 +5,9 @@ use crate::nt_audit::{AuditDecision, AuditEvent};
 use crate::nt_error::NtBotError;
 use rusqlite::params;
 
+/// `computer_receipts` 的 7 元原始列（签名处不展开元组）。
+type ReceiptRow = (String, String, String, String, bool, String, String);
+
 impl NeobotStore {
     // ---- audit (append-only) ----
 
@@ -206,7 +209,7 @@ impl NeobotStore {
     pub fn computer_receipts(
         &self,
         limit: i64,
-    ) -> Result<Vec<(String, String, String, String, bool, String, String)>, NtBotError> {
+    ) -> Result<Vec<ReceiptRow>, NtBotError> {
         let mut stmt = self.conn.prepare(
             "SELECT at, status, error FROM ledger
              WHERE purpose='computer-act'
@@ -708,7 +711,7 @@ mod tests {
         use super::LedgerEntry;
         use crate::nt_store::NeobotStore;
         let store = NeobotStore::open(":memory:").expect("内存库");
-        let mut turn = |id: &str, convo: Option<&str>, cost: f64, measured: bool| {
+        let turn = |id: &str, convo: Option<&str>, cost: f64, measured: bool| {
             store
                 .record_ledger(&LedgerEntry {
                     id: id.to_owned(),
@@ -753,7 +756,7 @@ mod tests {
         use super::LedgerEntry;
         use crate::nt_store::NeobotStore;
         let store = NeobotStore::open(":memory:").expect("内存库");
-        let mut mark = |id: &str, purpose: &str, convo: Option<&str>| {
+        let mark = |id: &str, purpose: &str, convo: Option<&str>| {
             store
                 .record_ledger(&LedgerEntry {
                     id: id.to_owned(),

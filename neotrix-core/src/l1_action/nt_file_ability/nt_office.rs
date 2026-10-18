@@ -194,7 +194,7 @@ impl NtOfficeBackend for NtNativeOfficeBackend {
             }
             NtOfficeOp::CsvRead => {
                 let t = crate::l1_action::nt_file_ability::excel::tables::read_csv(path)?;
-                Ok(nt_office_table_json(path, &vec![t]))
+                Ok(nt_office_table_json(path, &[t]))
             }
         }
     }
@@ -465,7 +465,7 @@ fn nt_office_replace_placeholder(path: &Path, find: &str, replace: &str) -> Resu
         });
     }
     // 复用 core 已有保格式路径：构造 FileAbility 句柄后调用，不另起 zip 实现
-    let mut ability = crate::l1_action::nt_file_ability::FileAbility::open(path)?;
+    let ability = crate::l1_action::nt_file_ability::FileAbility::open(path)?;
     ability.replace_placeholder(find, replace)
 }
 
@@ -557,7 +557,7 @@ pub fn nt_office_inspect(path: &Path) -> Result<NtOfficeOut> {
 fn nt_office_sheet_names(path: &Path) -> Result<Vec<String>> {
     use calamine::{open_workbook, Reader, Xlsx};
     use std::io::BufReader;
-    let mut wb: Xlsx<BufReader<std::fs::File>> =
+    let wb: Xlsx<BufReader<std::fs::File>> =
         open_workbook(path).map_err(|e: calamine::XlsxError| FileAbilityError::Parse(e.to_string()))?;
     Ok(wb.sheet_names().to_vec())
 }
@@ -571,7 +571,7 @@ fn nt_office_zip_contains(raw: &[u8], needle: &str) -> bool {
 fn nt_office_zip_parts(raw: &[u8]) -> Result<Vec<String>> {
     use std::io::Cursor;
     let cursor = Cursor::new(raw);
-    let mut zip = zip::ZipArchive::new(cursor).map_err(|e| FileAbilityError::Parse(e.to_string()))?;
+    let zip = zip::ZipArchive::new(cursor).map_err(|e| FileAbilityError::Parse(e.to_string()))?;
     let mut names: Vec<String> = zip.file_names().map(ToOwned::to_owned).collect();
     names.sort();
     Ok(names)

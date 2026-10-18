@@ -223,7 +223,7 @@ fn step_fix_broken_edges(
         [],
     )?;
     tx.commit()?;
-    report.fixed_broken_edges = affected as usize;
+    report.fixed_broken_edges = affected;
     Ok(())
 }
 
@@ -514,7 +514,7 @@ mod tests {
             [&now],
         )
         .unwrap();
-        let report = run_maintenance(
+        let _report = run_maintenance(
             &mut conn,
             &MaintenanceConfig {
                 min_retention: 0.5,
@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn pinned_node_exempt_from_decay() {
         let mut conn = test_conn();
-        let now = now_secs();
+        let _now = now_secs();
         conn.execute(
             "INSERT INTO nodes (id, node_type, title, content, updated_at, access_count, metadata)
              VALUES ('n1', 'Article', 't1', 'c', 1, 0, '{\"pinned\": true}')",

@@ -98,6 +98,12 @@ pub struct _ResonanceAlignment {
     pub consciousness_potential: f64,
 }
 
+impl Default for _GoldenRatioFrequencyArchitecture {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _GoldenRatioFrequencyArchitecture {
     /// Create new golden ratio frequency architecture.
     ///

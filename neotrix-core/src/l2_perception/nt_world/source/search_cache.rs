@@ -15,7 +15,7 @@ struct CacheEntry {
 ///   - `cache` 是 `HashMap`，**没有 recency 字段**（`:14`）
 ///   - 淘汰按 `min_by_key(|(_, e)| e.created_at)`（`:48-50`），
 ///     而 `created_at` **只在 `set()` 写入**（`:57`），`get()` **命中时不刷新**（`:34-38`）
-/// ⇒ 淘汰依据是**插入时刻**，故实际语义是 **FIFO**，不是 LRU。
+///     ⇒ 淘汰依据是**插入时刻**，故实际语义是 **FIFO**，不是 LRU。
 ///
 /// ⛔ 本类型**全仓零外部消费者**（`mod.rs:235` 仅 `pub use` 再导出），
 /// 而同目录 `multi_cache.rs` 用的是**真 LRU**（`LruCache` + TTL）。

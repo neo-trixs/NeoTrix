@@ -1301,8 +1301,8 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
             break;
         }
         let backing = header.section_type != SHT_NOBITS && header.section_type != SHT_NULL;
-        if backing {
-            if !range_ok(header.file_offset, header.size, data.len() as u64) {
+        if backing
+            && !range_ok(header.file_offset, header.size, data.len() as u64) {
                 return Err(ElfError::OutOfRange {
                     what: "section contents",
                     offset: header.file_offset,
@@ -1310,7 +1310,6 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
                     file_len: data.len() as u64,
                 });
             }
-        }
         let name = match section_name_table {
             Some((table_offset, table_size)) => resolve_name(
                 data,
@@ -1363,8 +1362,8 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
         let header = read_segment_header(&bytes, entry_offset, is_64)?;
         // PT_NULL 的负载字段无意义，零文件尺寸段也没有文件字节。
         let backing = header.segment_type != PT_NULL && header.file_size != 0;
-        if backing {
-            if !range_ok(header.file_offset, header.file_size, data.len() as u64) {
+        if backing
+            && !range_ok(header.file_offset, header.file_size, data.len() as u64) {
                 return Err(ElfError::OutOfRange {
                     what: "segment contents",
                     offset: header.file_offset,
@@ -1372,7 +1371,6 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
                     file_len: data.len() as u64,
                 });
             }
-        }
         if header.segment_type == PT_LOAD && header.memory_size < header.file_size {
             return Err(ElfError::LoadSegmentSizeMismatch {
                 index,
@@ -1393,7 +1391,7 @@ pub fn parse(data: &[u8], limits: &ElfParseLimits) -> Result<ElfLayout, ElfError
             alignment: header.alignment,
             file_backing: if backing { "file" } else { "none" },
             // PT_NULL 的 flags 字段未定义 ⇒ 不给权限结论。
-            permissions: (header.segment_type != PT_NULL).then(|| ElfPermissions {
+            permissions: (header.segment_type != PT_NULL).then_some(ElfPermissions {
                 read: header.flags & PF_R != 0,
                 write: header.flags & PF_W != 0,
                 execute: header.flags & PF_X != 0,

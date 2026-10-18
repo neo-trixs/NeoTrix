@@ -42,6 +42,8 @@ use std::collections::HashSet;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
+// 仅测试引用（非测试路径用全限定 `uuid::Uuid`）；cfg(test) 免正常构建 unused 告警。
+#[cfg(test)]
 use uuid::Uuid;
 
 use anyhow::{anyhow, Context, Result};
@@ -50,11 +52,11 @@ use nt_neocode_rules::{
     agents_with_conversations, caps_from_env, context_bar, decide, parse_osc11_body, plan_batch,
     plan_compact, rgb_is_dark, select_backend, target_conversation_id, turns_from_jsonl, AgentKind,
     ApprovalPolicy, CompactDecision, CompactInput, ContextReadout, EnvEvidence, FeedOutcome,
-    ForeignRef, ImportDecision, ImportMap, ImportPlan, InputReassembler, ReplyKind, Sandbox,
+    ForeignRef, ImportMap, ImportPlan, InputReassembler, ReplyKind, Sandbox,
     TermCaps, Transcript, Turn, DEFAULT_AUTO_THRESHOLD,
 };
 use nt_neocode_rules::{
-    apply_keymap, apply_preset, can_act, gate_exec, gate_exec_auto, gate_run, load_config, preset_for, save_config,
+    apply_keymap, apply_preset, can_act, load_config, preset_for,
     ExecRefusal, Keymap, NeocodeConfigFile, Preset, Risk,
 };
 // REA：二进制熔炼复用既有 `neotrix-reabin` 的解析链（BinaryAnalyzer，L3）。
@@ -407,6 +409,7 @@ fn validate_resume_park(resume_park: Option<&str>) -> Result<()> {
 }
 
 /// C-2：park 旗仅 ntcode（裸参）后端支持——`neotrix run` 无对应旗，fail-closed，不静默丢。
+#[cfg(test)] // 仅测试引用（生产 park 校验：run_argv 内联 + validate_resume_park）
 fn validate_park_backend(shape: BackendShape, park_file: Option<&str>, resume_park: Option<&str>) -> Result<()> {
     if park_file.is_some() || resume_park.is_some() {
         match shape {
@@ -2792,6 +2795,7 @@ fn query_osc11_background_src(timeout_ms: u64) -> (Option<bool>, &'static str) {
 }
 
 /// 任务指定签名（源标签走 `query_osc11_background_src`）。
+#[cfg(test)] // 仅测试引用（生产走 query_osc11_background_src）
 fn query_osc11_background(timeout_ms: u64) -> Option<bool> {
     query_osc11_background_src(timeout_ms).0
 }
@@ -3123,6 +3127,7 @@ mod tests {
         assert!(cmd_config().is_ok());
     }
 
+    #[cfg(test)]
     fn tmp_cfg(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
             "neocode-bin-test-{}-{name}.toml",
@@ -3130,6 +3135,7 @@ mod tests {
         ))
     }
 
+    #[cfg(test)]
     fn tmp_json(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
             "neocode-bin-test-{}-{name}.json",
@@ -3453,6 +3459,7 @@ mod tests {
 
     // ── W3-B2b：exec 门装配 ──
 
+    #[cfg(test)]
     fn gate_cfg(deny: &[&str], ask: &[&str], allow: &[&str]) -> nt_neocode_rules::NeocodeConfigFile {
         nt_neocode_rules::NeocodeConfigFile {
             keymap: Default::default(),
@@ -3589,6 +3596,7 @@ mod tests {
     // ── P0-1 hooks 执行引擎 v1（command 种；unix fixture） ──
 
     #[cfg(unix)]
+    #[cfg(test)]
     fn hook_cfg(pairs: &[(&str, &str)]) -> nt_neocode_rules::NeocodeConfigFile {
         // pairs: (matcher, argv0 payload)；/bin/echo 原样吐出 payload 行。
         let mut cfg = gate_cfg(&[], &[], &[]);
@@ -3894,6 +3902,7 @@ mod tests {
 
     // ── T6：trace 视图（P4 靶）────────────────────────────────────────
 
+    #[cfg(test)]
     fn t6_fixture_events() -> Vec<WireEvent> {
         vec![
             WireEvent::UserMessage {

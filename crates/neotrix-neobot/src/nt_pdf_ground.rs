@@ -256,7 +256,7 @@ pub fn to_norm(
     [to_u(nx0), to_u(ny0), to_u(nx1), to_u(ny1)]
 }
 
-fn union_box<'a, I: Iterator<Item = [f32; 4]>>(boxes: I) -> (f32, f32, f32, f32) {
+fn union_box<I: Iterator<Item = [f32; 4]>>(boxes: I) -> (f32, f32, f32, f32) {
     let (mut x0, mut y0) = (f32::MAX, f32::MAX);
     let (mut x1, mut y1) = (f32::MIN, f32::MIN);
     for b in boxes {
@@ -336,7 +336,7 @@ pub fn hex_to_u32(hex: &[u8]) -> Option<u32> {
 ///   `0054`     → [0x00,0x54] → U+0054 = "T" ✅
 ///   `D83DDE00` → [0xD8,0x3D,0xDE,0x00] → U+D83D U+DE00 = "😀" ✅
 pub fn hex_to_string(hex: &[u8]) -> Option<String> {
-    if hex.is_empty() || hex.len() % 2 != 0 {
+    if hex.is_empty() || !hex.len().is_multiple_of(2) {
         return None;
     }
     // 1) 十六进制文本 → 字节流（奇数长度已在上面挡掉）
@@ -347,7 +347,7 @@ pub fn hex_to_string(hex: &[u8]) -> Option<String> {
         bytes.push((hi << 4) | lo);
     }
     // 2) 字节流 → UTF-16BE 码元
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return None;
     }
     let units: Vec<u16> = bytes

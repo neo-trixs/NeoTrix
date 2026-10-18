@@ -51,6 +51,12 @@ pub struct MemoryStats {
     pub categories: HashMap<String, u32>,
 }
 
+impl Default for MemoryKernel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MemoryKernel {
     /// 创建新的记忆内核
     pub fn new() -> Self {

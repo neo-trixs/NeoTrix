@@ -53,7 +53,7 @@ impl NeobotStore {
         let sql = format!("SELECT {} FROM handoffs WHERE id=?1", Self::HANDOFF_COLS);
         let out = self
             .conn
-            .query_row(&sql, params![id], |r| Self::row_to_handoff(r))
+            .query_row(&sql, params![id], Self::row_to_handoff)
             .ok();
         Ok(out)
     }
@@ -64,7 +64,7 @@ impl NeobotStore {
             None => {
                 let sql = format!("SELECT {cols} FROM handoffs ORDER BY created_at DESC, id DESC");
                 let mut stmt = self.conn.prepare(&sql)?;
-                let rows = stmt.query_map([], |r| Self::row_to_handoff(r))?;
+                let rows = stmt.query_map([], Self::row_to_handoff)?;
                 let mut out = Vec::new();
                 for row in rows {
                     out.push(row?);
@@ -75,7 +75,7 @@ impl NeobotStore {
                 let sql =
                     format!("SELECT {cols} FROM handoffs WHERE state=?1 ORDER BY created_at DESC, id DESC");
                 let mut stmt = self.conn.prepare(&sql)?;
-                let rows = stmt.query_map(params![st.as_str()], |r| Self::row_to_handoff(r))?;
+                let rows = stmt.query_map(params![st.as_str()], Self::row_to_handoff)?;
                 let mut out = Vec::new();
                 for row in rows {
                     out.push(row?);
@@ -195,7 +195,7 @@ impl NeobotStore {
             "SELECT id,handoff_id,state,summary,evidence_ref,started_at,finished_at
              FROM handoff_attempts WHERE handoff_id=?1 ORDER BY started_at, id",
         )?;
-        let rows = stmt.query_map(params![handoff_id], |r| Self::row_to_attempt(r))?;
+        let rows = stmt.query_map(params![handoff_id], Self::row_to_attempt)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
@@ -213,7 +213,7 @@ impl NeobotStore {
              WHERE a.finished_at=0 AND h.state != ?1
              ORDER BY a.started_at, a.id",
         )?;
-        let rows = stmt.query_map(params![HandoffState::Finished.as_str()], |r| Self::row_to_attempt(r))?;
+        let rows = stmt.query_map(params![HandoffState::Finished.as_str()], Self::row_to_attempt)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

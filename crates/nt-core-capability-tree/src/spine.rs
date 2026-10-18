@@ -439,8 +439,7 @@ pub fn dispatch(
 
 #[cfg(test)]
 mod dispatch_facade_tests {
-    use super::*;
-    use crate::dispatch::{clear_for_tests, register_dispatcher, test_guard};
+    use crate::dispatch::{clear_for_tests, test_guard};
 
     /// ⛔ **原「门面与 dispatch 语义等价」已随 S4 删除（2026-10-09）。**
     ///
@@ -588,6 +587,7 @@ mod tests {
 
     /// 尊重清单里更悲观的声明（脚手架不该因被登记就变成「可执行」）。
     #[test]
+    #[allow(non_snake_case)] // 中文测试名（拉丁大写词触发 lint；可读性优先）
     fn executability尊重清单的Scaffold声明() {
         let mut sp = Spine::new();
         let id = "NT-MIND::trade::foreign_trade_full_cycle";
@@ -610,6 +610,7 @@ mod tests {
 
     /// 不健康 ⇒ 派生降级（拔插/上架据此判断）。
     #[test]
+    #[allow(non_snake_case)] // 中文测试名（拉丁大写词触发 lint；可读性优先）
     fn 不健康则降级为DeclaredOnly() {
         struct Bad;
         impl CapabilityExecutor for Bad {
@@ -643,18 +644,19 @@ mod tests {
     #[test]
     fn 全局脊柱可复用且幂等() {
         let id = "test::global::spine";
-        with_spine(|sp| sp.register(exec_ok(id))).expect("首次登记");
+        with_spine(|sp| sp.register(exec_ok(id))).expect("锁").expect("首次登记应成功");
         // 幂等：重复登记报 AlreadyExists，但脊柱仍可用
         match with_spine(|sp| sp.register(exec_ok(id))).expect("锁不应投毒") {
             Err(SpineError::AlreadyExists(i)) => assert_eq!(i, id),
             Err(other) => panic!("应为 AlreadyExists，实得 {other:?}"),
             Ok(()) => panic!("重复登记必须失败"),
         }
-        with_spine(|sp| assert!(sp.contains(id)));
+        with_spine(|sp| assert!(sp.contains(id))).expect("锁");
         // 清理，避免污染同进程其它用例
         with_spine(|sp| {
             sp.unregister(id, 0).expect("清理");
-        });
+        })
+        .expect("锁");
     }
 }
 // ─── S4 替代不变量（2026-10-09）─────────────────────────────────────

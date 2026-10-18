@@ -5,8 +5,7 @@ use std::time::Instant;
 ///
 /// 参考: GitHub hyperframes/hyperframes
 /// 核心思想: HTML/CSS/JS 作为创作层 + 确定性渲染,
-/// 支持 agent 自动生成视频管线。
-
+/// 支持 agent 自动生成视频管线。///
 /// 视频场景
 #[derive(Debug, Clone)]
 pub struct VideoScene {

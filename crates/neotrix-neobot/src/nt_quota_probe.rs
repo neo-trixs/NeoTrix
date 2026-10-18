@@ -78,21 +78,22 @@ fn i64_header(raw_lines: &[String], wanted: &str) -> Option<i64> {
 ///    现实中只会有其一（同一端点不混发），此处不合并也不相加——
 ///    把两份限速相加是无意义的口径错误。
 pub fn transcribe_rate_limit(raw_lines: &[String]) -> Option<RateLimitTranscript> {
-    let mut t = RateLimitTranscript::default();
-    t.requests_per_minute = i64_header(raw_lines, "x-ratelimit-limit-requests")
-        .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-requests-limit"));
-    t.tokens_per_minute = i64_header(raw_lines, "x-ratelimit-limit-tokens")
-        .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-tokens-limit"));
-    t.requests_remaining = i64_header(raw_lines, "x-ratelimit-remaining-requests")
-        .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-requests-remaining"));
-    t.tokens_remaining = i64_header(raw_lines, "x-ratelimit-remaining-tokens")
-        .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-tokens-remaining"));
     // reset 保留**原始写法**：归一成绝对时刻需要判断「相对谁」= 引入口径决策。
-    t.reset_raw = header_value(raw_lines, "x-ratelimit-reset-tokens")
-        .or_else(|| header_value(raw_lines, "anthropic-ratelimit-tokens-reset"))
-        .or_else(|| header_value(raw_lines, "x-ratelimit-reset-requests"))
-        .or_else(|| header_value(raw_lines, "anthropic-ratelimit-requests-reset"))
-        .map(str::to_owned);
+    let t = RateLimitTranscript {
+        requests_per_minute: i64_header(raw_lines, "x-ratelimit-limit-requests")
+            .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-requests-limit")),
+        tokens_per_minute: i64_header(raw_lines, "x-ratelimit-limit-tokens")
+            .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-tokens-limit")),
+        requests_remaining: i64_header(raw_lines, "x-ratelimit-remaining-requests")
+            .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-requests-remaining")),
+        tokens_remaining: i64_header(raw_lines, "x-ratelimit-remaining-tokens")
+            .or_else(|| i64_header(raw_lines, "anthropic-ratelimit-tokens-remaining")),
+        reset_raw: header_value(raw_lines, "x-ratelimit-reset-tokens")
+            .or_else(|| header_value(raw_lines, "anthropic-ratelimit-tokens-reset"))
+            .or_else(|| header_value(raw_lines, "x-ratelimit-reset-requests"))
+            .or_else(|| header_value(raw_lines, "anthropic-ratelimit-requests-reset"))
+            .map(str::to_owned),
+    };
 
     // 一个都没有 ⇒ None：没东西可转录，如实说「未发现」，不存空行装作有。
     if t.requests_per_minute.is_none()

@@ -130,6 +130,12 @@ pub struct PublishGateway {
     history: Vec<PublishResult>,
 }
 
+impl Default for PublishGateway {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PublishGateway {
     /// 创建网关
     pub fn new() -> Self {

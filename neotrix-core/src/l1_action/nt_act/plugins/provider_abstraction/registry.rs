@@ -43,7 +43,7 @@ impl ProviderRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::provider::{CompletionRequest, CompletionResponse, Message};
+    use super::super::provider::{CompletionRequest, CompletionResponse};
 
     struct StubProvider {
         name: String,

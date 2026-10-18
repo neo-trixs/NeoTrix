@@ -4,7 +4,7 @@
 //! 越狱检查 + 调用方供给允许前缀）。写操作不存在 —— 本模块无写 API。
 //! 纯 fs 操作（无网络）。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::nt_error::NtBotError;
 
@@ -79,7 +79,7 @@ pub fn vault_read_checked(
 mod tests {
     use super::*;
 
-    fn make_vault(base: &Path) -> PathBuf {
+    fn make_vault(base: &Path) -> std::path::PathBuf {
         let v = base.join("vault1");
         std::fs::create_dir_all(v.join("sub")).unwrap();
         std::fs::write(v.join("a.md"), "# A\nline2\n").unwrap();

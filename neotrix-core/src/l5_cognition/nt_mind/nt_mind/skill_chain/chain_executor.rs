@@ -417,7 +417,7 @@ mod tests {
         assert_eq!(step.payload, "t");
         assert!(step.success);
         assert_eq!(step.retries, 0);
-        assert!(step.duration_ms >= 0);
+        //（原 assert!(step.duration_ms >= 0) 恒真被移除；unused_comparisons，2026-10-18）
     }
 
     #[test]

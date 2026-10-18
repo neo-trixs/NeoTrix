@@ -318,9 +318,7 @@ impl OutputValidator for OutputLengthValidator {
                     // 最大的、不超过 max_length 的字符边界（`char_indices` 给出全部边界）。
                     let cut = output
                         .char_indices()
-                        .map(|(i, _)| i)
-                        .filter(|&i| i <= self.max_length)
-                        .next_back()
+                        .map(|(i, _)| i).rfind(|&i| i <= self.max_length)
                         .unwrap_or(0);
                     output[..cut].to_string()
                 },

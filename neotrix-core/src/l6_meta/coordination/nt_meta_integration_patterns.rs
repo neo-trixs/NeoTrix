@@ -127,6 +127,12 @@ pub enum ViolationSeverity {
     Critical = 3,
 }
 
+impl Default for IntegrationPatternLibrary {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl IntegrationPatternLibrary {
     /// Create a new integration pattern library with default patterns.
     ///

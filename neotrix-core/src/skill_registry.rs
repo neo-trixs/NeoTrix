@@ -110,8 +110,8 @@ pub struct ExecutionContext {
 ///
 /// - 最高分 < `ROUTE_MIN_SCORE`（40.0）→ 弃权；
 /// - 最高分 < 60 且 首尾分差 < `ROUTE_MIN_MARGIN`（20.0）→ 同档硬币 → 弃权。
-/// 弃权 ≠ 静默：下层（触发→Agent→DirectLlm）继续，只是不把弱 skill 绑上
-///（fail-open：错名贵过无名）。
+///   弃权 ≠ 静默：下层（触发→Agent→DirectLlm）继续，只是不把弱 skill 绑上
+///   （fail-open：错名贵过无名）。
 ///
 /// 外部依据：modiqo use_skill/bypass/ambiguous 三态；router.py gate .30 /
 /// fits .40 / margin .15（50 样本 tfl 实测）；hussi9 置信 <0.8 沉默。

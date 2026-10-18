@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn test_map_nonexistent_file_returns_err() {
-        let result = SafeMmap::map_file(std::path::Path::New("/nonexistent/file"));
+        let result = SafeMmap::map_file(std::path::Path::new("/nonexistent/file"));
         assert!(result.is_err());
     }
 

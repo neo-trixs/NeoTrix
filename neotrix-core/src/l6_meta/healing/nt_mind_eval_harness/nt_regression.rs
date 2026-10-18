@@ -33,7 +33,7 @@ impl EvalHarness {
     ///   1. 禁止不变量: 候选不得引入已知退化反模式 (TODO/unimplemented/unsafe/…)。
     ///   2. 覆盖不变量: 候选须命中 harness 既有评测数据集的至少一个 `category`
     ///      维度, 否则视为无回归覆盖的孤儿变更 (Dark Forest: 不接线的变更即拒)。
-    /// harness 无任何数据集时, 覆盖不变量为空 → 门禁对该维自动放行。
+    ///      harness 无任何数据集时, 覆盖不变量为空 → 门禁对该维自动放行。
     pub fn generate_regression_test(&self, candidate: &str) -> RegressionCase {
         let candidate = candidate.trim().to_string();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();

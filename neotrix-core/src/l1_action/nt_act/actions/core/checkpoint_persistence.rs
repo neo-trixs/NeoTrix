@@ -163,7 +163,7 @@ impl CheckpointPersistence {
             std::fs::create_dir_all(parent)
                 .and_then(|_| {
                     let json = serde_json::to_string_pretty(&data)
-                        .map_err(|e| std::io::Error::other(e))?;
+                        .map_err(std::io::Error::other)?;
                     std::fs::write(&file_path, json)
                 })
                 .map(|_| {

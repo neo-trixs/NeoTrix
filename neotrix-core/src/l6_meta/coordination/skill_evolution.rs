@@ -574,8 +574,10 @@ impl SkillEvolver {
 
     /// 账本统计快照: per-verdict 计数 + engagement + hurt_ratio.
     pub fn nt_ledger_stats(&self) -> NtLedgerStats {
-        let mut stats = NtLedgerStats::default();
-        stats.total_entries = self.nt_ledger.len();
+        let mut stats = NtLedgerStats {
+            total_entries: self.nt_ledger.len(),
+            ..NtLedgerStats::default()
+        };
         if self.nt_ledger.is_empty() {
             stats.engagement = 1.0;
             return stats;

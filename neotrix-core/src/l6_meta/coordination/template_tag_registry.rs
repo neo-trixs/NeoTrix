@@ -104,6 +104,12 @@ pub struct _TemplateTagRegistry {
     template_reuse: HashMap<String, Vec<String>>,
 }
 
+impl Default for _TemplateTagRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _TemplateTagRegistry {
     /// Create an empty template tag registry.
     ///

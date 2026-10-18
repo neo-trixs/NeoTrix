@@ -234,7 +234,7 @@ mod tests {
         let report = engine.run_all("test.com");
         assert_eq!(report.modules_run, 2);
         assert_eq!(report.findings.len(), 5);
-        assert!(report.total_duration_ms >= 0);
+        //（原 assert!(report.total_duration_ms >= 0) 恒真被移除；unused_comparisons，2026-10-18）
     }
 
     #[test]

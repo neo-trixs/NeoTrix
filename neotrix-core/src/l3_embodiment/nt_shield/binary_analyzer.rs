@@ -297,7 +297,7 @@ impl BinaryAnalysis {
         for t in texts {
             if let Some(re) = &url_re {
                 for m in re.find_iter(t) {
-                    let u = m.as_str().trim_end_matches(|c| c == '.' || c == ',' || c == ';' || c == ')');
+                    let u = m.as_str().trim_end_matches(['.', ',', ';', ')']);
                     if !u.is_empty() && !set.urls.contains(&u.to_string()) {
                         set.urls.push(u.to_string());
                     }
@@ -787,11 +787,8 @@ impl BinaryAnalyzer {
             return 0;
         };
         let opt = lfanew + 4 + 20;
-        let rva = if is64 {
-            Self::rd_u32le(data, opt + 16).unwrap_or(0) as u64
-        } else {
-            Self::rd_u32le(data, opt + 16).unwrap_or(0) as u64
-        };
+        // PE32 与 PE32+ 的 AddressOfEntryPoint RVA 同在 +16（见上方注释），分支冗余。
+        let rva = Self::rd_u32le(data, opt + 16).unwrap_or(0) as u64;
         if rva == 0 {
             return 0;
         }
@@ -822,7 +819,7 @@ impl BinaryAnalyzer {
     }
 
     /// 解析 PE 节表 (每节 40B: Name[8] + VirtualSize/VA/RawSize/RawPtr + ... + Characteristics)。
-    fn parse_pe_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
+    fn parse_pe_sections(&self, data: &[u8], _unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let Some((lfanew, _)) = Self::pe_header(data) else {
             return Vec::new();
         };
@@ -878,7 +875,7 @@ impl BinaryAnalyzer {
     }
 
     /// RVA → 文件偏移 (经节表映射)。RVA 不属任何节 ⇒ None。
-    fn pe_rva_to_offset(data: &[u8], sections: &[SectionInfo], rva: u32) -> Option<usize> {
+    fn pe_rva_to_offset(_data: &[u8], sections: &[SectionInfo], rva: u32) -> Option<usize> {
         for s in sections {
             let start = s.virtual_address as u32;
             let span = s.virtual_size.max(s.size_of_raw_data) as u32;
@@ -924,7 +921,7 @@ impl BinaryAnalyzer {
         let thunk = if is64 { 8usize } else { 4usize };
         let mut out: Vec<ImportInfo> = Vec::new();
         for _ in 0..512 {
-            let Some(ilt_rva) = Self::rd_u32le(data, off + 0) else { break };
+            let Some(ilt_rva) = Self::rd_u32le(data, off) else { break };
             let Some(name_rva) = Self::rd_u32le(data, off + 12) else { break };
             // FirstThunk (off+16) = IAT 基址: 调用点地址 = IAT_RVA + 槽位×thunk。
             // ILT 只用于读名字, 地址一律取 IAT (调用实际经过 IAT)。
@@ -941,8 +938,7 @@ impl BinaryAnalyzer {
             let mut funcs = Vec::new();
             if ilt_rva != 0 {
                 if let Some(mut t) = Self::pe_rva_to_offset(data, &sections, ilt_rva) {
-                    let mut slot: u64 = 0;
-                    for _ in 0..4096 {
+                    for slot in 0..4096_u64 {
                         let v = if is64 {
                             Self::rd_u64le(data, t).unwrap_or(0)
                         } else {
@@ -981,7 +977,6 @@ impl BinaryAnalyzer {
                             }
                         }
                         t += thunk;
-                        slot += 1;
                     }
                 }
             }
@@ -1125,7 +1120,7 @@ impl BinaryAnalyzer {
     ///        sh_size@0x20(u64) sh_flags@0x30(u64)。
     /// ELF32: e_shoff@0x20(u32), e_shentsize@0x2E, e_shnum@0x30, e_shstrndx@0x32,
     ///        每节 40 字节, 字段偏移相应减半宽。
-    fn parse_elf_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
+    fn parse_elf_sections(&self, data: &[u8], _unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let class = match Self::elf_class(data) {
             Some(c) => c,
             None => return Vec::new(),
@@ -1428,7 +1423,7 @@ impl BinaryAnalyzer {
         let (dynstr_off, _) = Self::elf_find_section(sections, ".dynstr")?;
         let class = Self::elf_class(data)?;
         // ELF64 d_tag@0, d_val@8, 项16B; ELF32 d_tag@0, d_val@4, 项8B
-        let (ent, val_off) = if class == 2 {
+        let (ent, _val_off) = if class == 2 {
             (16usize, 8usize)
         } else {
             (8, 4)
@@ -1609,7 +1604,7 @@ impl BinaryAnalyzer {
 
     /// 解析 segments (LC_SEGMENT_64=0x19 / LC_SEGMENT=0x1) 下的 sections。
     /// LC_SEGMENT_64 头 72B + 每 section 80B; LC_SEGMENT 头 56B + 68B。
-    fn parse_macho_sections(&self, data: &[u8], unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
+    fn parse_macho_sections(&self, data: &[u8], _unknowns: &mut Vec<NtUnknown>) -> Vec<SectionInfo> {
         let Some((ncmds, hdr)) = Self::macho_header(data) else {
             return Vec::new();
         };
@@ -2020,7 +2015,7 @@ impl BinaryAnalyzer {
             libs.iter().map(|l| ImportInfo { library_name: l.clone(), functions: Vec::new() }).collect();
         let mut seen_any = false;
         // uleb128 解码
-        let mut read_uleb = |p: &mut usize| -> Option<u64> {
+        let read_uleb = |p: &mut usize| -> Option<u64> {
             let mut val: u64 = 0;
             let mut shift = 0u32;
             for _ in 0..10 {
@@ -2051,7 +2046,7 @@ impl BinaryAnalyzer {
                 0x20 => ordinal = read_uleb(&mut p)? as usize,
                 0x30 => ordinal = 0, // SPECIAL_IMM (主可执行/flat/weak) ⇒ 不归属具体 dylib
                 0x40 => {
-                    let Some(s) = Self::start_off_cstr(data, p, end) else { return None };
+                    let s = Self::start_off_cstr(data, p, end)?;
                     let sstart = p;
                     p += s + 1; // 含 NUL
                     sym = Some(String::from_utf8_lossy(&data[sstart..sstart + s]).into_owned());
@@ -2591,7 +2586,7 @@ mod tests {
 
     #[test]
     fn test_elf_section_flags_decoded() {
-        let a = BinaryAnalyzer::new();
+        let _a = BinaryAnalyzer::new();
         assert_eq!(BinaryAnalyzer::elf_section_flags(0x2), vec!["ALLOC"]);
         assert_eq!(
             BinaryAnalyzer::elf_section_flags(0x6),

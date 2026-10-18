@@ -119,6 +119,12 @@ pub struct McpToolResult {
     pub success: bool,
 }
 
+impl Default for MarkdownIDE {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MarkdownIDE {
     /// 创建新的 IDE
     pub fn new() -> Self {
@@ -180,11 +186,7 @@ impl MarkdownIDE {
                     }
                 }
 
-                let target = if text.is_some() {
-                    content[start..end].to_string()
-                } else {
-                    content[start..end].to_string()
-                };
+                let target = content[start..end].to_string();
 
                 links.push(WikiLink {
                     source: String::new(), // 由调用者设置

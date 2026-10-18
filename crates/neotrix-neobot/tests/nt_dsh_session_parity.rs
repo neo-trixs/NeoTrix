@@ -12,6 +12,7 @@ const EXPECTED_PAIRED: usize = 3; // cmd-1/2/3 均成对
 const EXPECTED_POLICIES: usize = 7; // 1+1+1+3+1
 
 #[test]
+#[allow(non_snake_case)]
 fn 真会话夹符_R3抽样_脱敏后可解析() {
     let jsonl = include_str!("fixtures/parity-session-door.jsonl");
     let compressed =

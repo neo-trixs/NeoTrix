@@ -91,9 +91,8 @@ impl SkillChain {
     pub fn current_status(&self) -> ChainStatus {
         if self.is_complete() {
             ChainStatus::Complete
-        } else if self.current_idx > 0 {
-            ChainStatus::Running
         } else {
+            // current_idx 为 0 或 >0 均属 Running（enum 中无独立「未开始」态）。
             ChainStatus::Running
         }
     }

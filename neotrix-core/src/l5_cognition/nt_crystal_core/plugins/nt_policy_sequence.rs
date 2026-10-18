@@ -47,7 +47,7 @@ pub fn nt_shortest_harmful(
         q.push_back(vec![s.clone()]);
     }
     while let Some(path) = q.pop_front() {
-        if path.len() - 1 >= max_depth {
+        if path.len() > max_depth {
             continue;
         }
         let last = path[path.len() - 1].clone();

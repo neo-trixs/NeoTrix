@@ -93,6 +93,12 @@ pub enum ViolationSeverity {
     Critical = 3,
 }
 
+impl Default for AsyncSafetyWrapper {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AsyncSafetyWrapper {
     /// 创建新的异步安全包装器
     pub fn new() -> Self {

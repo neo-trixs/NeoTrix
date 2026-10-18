@@ -54,7 +54,7 @@ impl SearchNormalizer {
             }
             _ => {}
         }
-        normalized.sort_by(|a, b| b.bitrate().cmp(&a.bitrate()));
+        normalized.sort_by_key(|b| std::cmp::Reverse(b.bitrate()));
         normalized
     }
 

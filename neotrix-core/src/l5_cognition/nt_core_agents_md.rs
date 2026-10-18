@@ -294,7 +294,7 @@ impl AgentsMdDiscovery {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    
 
     #[test]
     fn test_discovery_config_defaults() {

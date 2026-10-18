@@ -64,13 +64,12 @@ impl IndividualRegistry {
         use super::super::nt_agent_identity::AgentStatus;
         self.individuals
             .values()
-            .filter(|i| {
+            .find(|i| {
                 i.persona.status == AgentStatus::Available
                     && i.persona.autonomy.allows_tools()
                     && (i.persona.specialty == specialty
                         || i.persona.tags.iter().any(|t| t == specialty))
             })
-            .next()
     }
 
     /// 会话结算：计数 + cost + 记忆指针接入（进化入口）

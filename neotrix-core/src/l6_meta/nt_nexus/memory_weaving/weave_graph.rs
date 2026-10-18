@@ -110,7 +110,7 @@ pub fn find_clusters(graph: &WeaveGraph) -> Vec<Vec<String>> {
         clusters.push(cluster);
     }
 
-    clusters.sort_by(|a, b| b.len().cmp(&a.len()));
+    clusters.sort_by_key(|b| std::cmp::Reverse(b.len()));
     clusters
 }
 

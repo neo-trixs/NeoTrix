@@ -12,7 +12,7 @@
 //!   `nt_audit.rs` 1 处 + `l6_meta/healing/nt_core_self_test_integration.rs` 2 处），
 //!   依赖方向是 **L6 → L5**。
 //! - 语义上「元观察 / 共鸣编排 / 进化闭环 / 生产接线载体」本就是元层职责。
-//! ⇒ 层归属留 L6 正确，不搬。
+//!   ⇒ 层归属留 L6 正确，不搬。
 //!
 //! **二、3 个记忆存储模块层归属错位，已删除（2026-10-16，owner 全权审批）**
 //! `nt_memory_experience_tree.rs`(458) / `nt_memory_knowledge_pipeline.rs`(228) /

@@ -1,16 +1,15 @@
-/// NT-GAME UI 系统 — 吸收 Godot 4 Control / Unity UI Toolkit / egui 即时模式
-///
-/// 核心能力：
-/// - Screen 枚举：定义所有游戏屏幕
-/// - ScreenStack：栈式屏幕管理（push/pop/replace）
-/// - Widget：组件化 UI 布局树（VBox/HBox/Grid/Anchor/Margin）
-/// - UiState：UI 交互状态管理（焦点、悬停、拖拽）
-///
-/// 设计参考：
-/// - Godot 4: Control 节点 + 锚点布局 + 主题系统
-/// - Unity UI Toolkit: XML 布局 + CSS 样式 + 选择器
-/// - egui: 即时模式 + 唯一 ID + 响应式交互
-
+//! NT-GAME UI 系统 — 吸收 Godot 4 Control / Unity UI Toolkit / egui 即时模式
+//!
+//! 核心能力：
+//! - Screen 枚举：定义所有游戏屏幕
+//! - ScreenStack：栈式屏幕管理（push/pop/replace）
+//! - Widget：组件化 UI 布局树（VBox/HBox/Grid/Anchor/Margin）
+//! - UiState：UI 交互状态管理（焦点、悬停、拖拽）
+//!
+//! 设计参考：
+//! - Godot 4: Control 节点 + 锚点布局 + 主题系统
+//! - Unity UI Toolkit: XML 布局 + CSS 样式 + 选择器
+//! - egui: 即时模式 + 唯一 ID + 响应式交互
 use std::collections::HashMap;
 
 use super::components::{Color, Rect, Vec2};

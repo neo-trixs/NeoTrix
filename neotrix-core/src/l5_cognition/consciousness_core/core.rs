@@ -12,13 +12,10 @@ use crate::l0_substrate::nt_core_self_test::{SelfTest, SelfTestRegistry};
 use crate::l5_cognition::nt_crystal_core::crystal_state::CrystalState;
 
 
-/// KB 最短路径管道 — 意识体读写端直达 (R-P42: 强化现有节点, 禁止平行适配器)
-
-
+// /// KB 最短路径管道 — 意识体读写端直达 (R-P42: 强化现有节点, 禁止平行适配器)
 // ─── 快照常量 (from kb_persistence) ──────────────────────────────────────────
 // 这些常量被 kb_persistence 模块使用, 但类型定义在此以保持单事实源
 // (kb_persistence 模块 import 本模块的常量)
-
 /// 意识核心快照 — 可序列化的跨会话状态 (标量集合 + 果实记录, 不序列化整树)。
 /// 加载时以快照重建树计数器与已消化果实, 使生长周期跨会话连续。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -560,21 +557,23 @@ impl SelfTest for ConsciousnessCoreSelfTest {
 
     fn self_test(&self) -> Result<(), Vec<String>> {
         let mut failures = Vec::new();
-        let mut snap = CoreSnapshot::default();
-        snap.cycle = 7;
-        snap.resonance_cycle = 3;
-        snap.phi = 0.42;
-        snap.coherence = 0.81;
-        snap.gwt_resonance_active = true;
-        snap.mars_system1_activations = 5;
-        snap.mars_system2_iterations = 2;
-        snap.mars_bridge_hits = 1;
-        snap.governance_compliance = 1.0;
-        snap.governance_constitution_count = 12;
-        snap.governance_fractal_depth = 4;
-        snap.weighted_fog_sum = 1.65;
-        snap.attention_source = "auto".to_string();
-        snap.recent_event_count = 9;
+        let mut snap = CoreSnapshot {
+            cycle: 7,
+            resonance_cycle: 3,
+            phi: 0.42,
+            coherence: 0.81,
+            gwt_resonance_active: true,
+            mars_system1_activations: 5,
+            mars_system2_iterations: 2,
+            mars_bridge_hits: 1,
+            governance_compliance: 1.0,
+            governance_constitution_count: 12,
+            governance_fractal_depth: 4,
+            weighted_fog_sum: 1.65,
+            attention_source: "auto".to_string(),
+            recent_event_count: 9,
+            ..CoreSnapshot::default()
+        };
         snap.branch_health
             .insert("NT-CORE".to_string(), 0.9);
         snap.branch_fog.insert("NT-CORE".to_string(), 0.3);

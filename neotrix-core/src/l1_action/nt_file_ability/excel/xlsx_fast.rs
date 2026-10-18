@@ -69,21 +69,15 @@ fn read_shared_strings<R: Read + std::io::Seek>(
     let mut strings = Vec::new();
 
     // sharedStrings.xml 可能不存在 (无共享字符串的 XLSX)
-    let ss = match archive.by_name("xl/sharedStrings.xml") {
-        Ok(f) => f,
-        Err(_) => return Ok(strings),
-    };
-
-    // 检查文件大小，空文件直接返回
-    if ss.bytes().count() == 0 {
-        return Ok(strings);
-    }
-
-    // 重新打开以读取内容
     let mut ss = match archive.by_name("xl/sharedStrings.xml") {
         Ok(f) => f,
         Err(_) => return Ok(strings),
     };
+
+    // 检查文件大小，空文件直接返回 (ZipFile::size 不消费句柄, 无需重开)
+    if ss.size() == 0 {
+        return Ok(strings);
+    }
 
     let mut content = String::new();
     ss.read_to_string(&mut content)
@@ -269,7 +263,7 @@ pub fn extract_xlsx_text_fast(path: impl AsRef<Path>) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    
 
     #[test]
     fn test_read_shared_strings_empty() {

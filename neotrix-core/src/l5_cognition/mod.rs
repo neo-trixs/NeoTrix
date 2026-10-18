@@ -67,7 +67,6 @@ pub mod nt_core_aura;
 /// Skill Registry
 pub mod nt_core_model_skills;
 /// Hybrid Code Search Retriever
-
 pub mod nt_core_second_brain;
 pub mod nt_core_orchestration_failure_taxonomy;
 pub mod nt_core_panic_recovery;

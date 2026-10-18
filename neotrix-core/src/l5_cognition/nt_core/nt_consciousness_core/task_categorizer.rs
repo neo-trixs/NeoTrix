@@ -40,6 +40,12 @@ pub struct _ClassificationRecord {
     pub timestamp: String,
 }
 
+impl Default for TaskCategorizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TaskCategorizer {
     /// 创建新的任务分类器
     pub fn new() -> Self {

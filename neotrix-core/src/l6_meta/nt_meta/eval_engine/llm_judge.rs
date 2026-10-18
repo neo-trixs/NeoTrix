@@ -292,6 +292,7 @@ mod tests {
     // 任何让实现变诚实的改动都会让它们红，于是改动被搁置。
 
     #[test]
+    #[allow(non_snake_case)]
     fn test_non_degenerate_config_is_REFUSED_not_scored() {
         assert!(
             evaluate_response(&cfg(1, 5.0), "p", "r").is_none(),
@@ -424,6 +425,7 @@ mod tests {
     /// 这正是 `EvidenceTier` 存在的唯一理由。
     /// 二级分类下这个组合会返回 `true`（判据独立 ⇒ 可计入）⇒ **静默误判**。
     #[test]
+    #[allow(non_snake_case)]
     fn independent_judge_over_reconstruction_is_NOT_evidence() {
         let r = judge(CriteriaSource::Independent, EvidenceTier::Reconstruction);
         assert!(
@@ -434,12 +436,14 @@ mod tests {
 
     /// 推断层同理（比重建更弱）。
     #[test]
+    #[allow(non_snake_case)]
     fn independent_judge_over_inference_is_NOT_evidence() {
         assert!(!judge(CriteriaSource::Independent, EvidenceTier::Inference).is_emergence_evidence());
     }
 
     /// ✅ 唯一可计入的组合：**判据独立 且 产出为 canonical**。
     #[test]
+    #[allow(non_snake_case)]
     fn independent_judge_over_canonical_IS_evidence() {
         assert!(judge(CriteriaSource::Independent, EvidenceTier::Canonical).is_emergence_evidence());
     }

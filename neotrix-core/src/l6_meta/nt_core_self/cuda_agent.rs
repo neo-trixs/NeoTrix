@@ -5,8 +5,7 @@ use std::time::Instant;
 ///
 /// 参考: arXiv:2602.24286 "CUDA Agent: Large-Scale Agentic RL for High-Performance CUDA Kernel Generation"
 /// 核心思想: 技能增强的开发环境 + 自动验证/分析 → RL 奖励信号,
-/// 支持代码优化、性能分析和技能学习。
-
+/// 支持代码优化、性能分析和技能学习。///
 /// 代码优化任务
 #[derive(Debug, Clone)]
 pub struct OptimizationTask {

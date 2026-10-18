@@ -460,7 +460,7 @@ mod tests {
         Some(vals.to_vec())
     }
 
-    fn chunks_with_emb(doc_id: &str, items: &[(&str, &[f32])]) -> Vec<Chunk> {
+    fn chunks_with_emb(_doc_id: &str, items: &[(&str, &[f32])]) -> Vec<Chunk> {
         items
             .iter()
             .map(|(text, e)| Chunk {

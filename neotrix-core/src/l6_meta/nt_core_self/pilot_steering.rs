@@ -10,9 +10,8 @@ use std::time::{Duration, Instant};
 /// 架构:
 /// - Supervisor: 独立监控 worker 执行, 支持 abort/redirect
 /// - Worker: 接受 supervisor 重定向
-/// - SharedMemory: 失败模式 → 可复用技能
-
-/// Worker 执行状态
+/// - SharedMemory: 失败模式 → 可复用技能///
+///   Worker 执行状态
 #[derive(Debug, Clone, PartialEq)]
 pub enum WorkerState {
     /// 空闲

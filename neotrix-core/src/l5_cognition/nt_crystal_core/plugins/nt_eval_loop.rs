@@ -5,9 +5,9 @@
 //! - accuracy 低（<0.7）→ RequestRetrain（缺数据/缺能力信号）；
 //! - coverage 低但 accuracy 高 → 适度放开（门限 −step，少弃权多干活）；
 //! - Brier 高（>0.25）→ 建议重校准（概率质量差）。
-//! 门限钳 [0.5, 0.95]，步长 0.05；每次动作记一条 Adaptation 进进化层。
-//! 决策纯函数（triage），应用函数（run）只做记录+返回新门限，不直接改 gate。
-//! 无 unwrap / expect / panic；无 `[]` 索引。
+//!   门限钳 [0.5, 0.95]，步长 0.05；每次动作记一条 Adaptation 进进化层。
+//!   决策纯函数（triage），应用函数（run）只做记录+返回新门限，不直接改 gate。
+//!   无 unwrap / expect / panic；无 `[]` 索引。
 
 use super::super::CrystalCore;
 use crate::l5_cognition::nt_jev::eval::{evaluate, refusal_rate, EvalCase, EvalPrediction, EvalReport};
@@ -43,18 +43,15 @@ pub enum EvalAction {
 /// 进程内 `evaluate()` 恒为自评 ⇒ `run()` 恒置 `SelfJudged`（自评不可引用级，
 /// 沿 NTS-G17 narrow/broad 诚实口径：门绿只在窄指标内有效）。
 #[derive(Debug, Clone, PartialEq)]
+#[derive(Default)]
 pub enum EvalJudge {
     /// 同体自评：SUT 与评审同一进程/模型，不可引用。
+    #[default]
     SelfJudged,
     /// 独立评审：异厂商/异进程评审，可引用（`judge` 具名来源）。
     IndependentJudged { judge: String },
 }
 
-impl Default for EvalJudge {
-    fn default() -> Self {
-        EvalJudge::SelfJudged
-    }
-}
 
 /// 单轮评估报告（含动作与新门限）
 #[derive(Debug, Default)]

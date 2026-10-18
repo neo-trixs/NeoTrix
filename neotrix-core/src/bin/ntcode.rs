@@ -529,7 +529,8 @@ fn main() {
                 core = core_back;
                 outcome
             }
-            Err((e, core_back)) => {
+            Err(boxed) => {
+                let (e, core_back) = *boxed;
                 core = core_back;
                 eprintln!("TUI 启动失败（{e}），回退行式。");
                 // B11：改键持久接线（配置文件→TUI；缺/坏文件即默认表，不挡回退）。

@@ -14,9 +14,9 @@
 //!
 //! Run: `cargo bench --bench neotrix_benchmarks`
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use lru::LruCache;
 use neotrix::l1_action::nt_memory::nt_memory_kb::nt_memory_search::search_fts;
@@ -375,6 +375,8 @@ fn bench_skill_state_context() -> BenchResult {
 
 fn bench_action_fusion() -> BenchResult {
     // Simulate ActionFusion: batch N tool calls into a single coordinated action
+    // 形态保真：字段对齐真实 PendingAction；构造在计时区间内，裁剪会改变基准负载。
+    #[allow(dead_code)]
     struct SimPendingAction {
         id: String,
         tool: String,
@@ -441,6 +443,8 @@ fn bench_action_fusion() -> BenchResult {
 fn bench_context_compactor() -> BenchResult {
     // Simulate ContextCompactor: priority-queue based token budget enforcement
     #[derive(Clone)]
+    // 形态保真：`id` 对齐真实 chunk 结构（构造在计时区间内，裁剪会改变基准负载）。
+    #[allow(dead_code)]
     struct SimChunk {
         id: String,
         tokens: usize,
@@ -468,7 +472,7 @@ fn bench_context_compactor() -> BenchResult {
 
             // Compact: remove lowest-priority chunks until within budget
             while total_tokens > budget {
-                if let Some((key, removed)) = chunks.pop_first() {
+                if let Some((_key, removed)) = chunks.pop_first() {
                     total_tokens -= removed.tokens;
                 } else {
                     break;
@@ -655,6 +659,8 @@ mod tests {
 
     #[test]
     fn action_fusion_batch_respects_size() {
+        // 形态保真：与主基准 SimPendingAction 同形（字段不参与断言）。
+        #[allow(dead_code)]
         struct SimPendingAction {
             id: String,
             priority: u8,

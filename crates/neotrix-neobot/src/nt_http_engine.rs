@@ -1283,7 +1283,7 @@ struct StreamToolCall {
 /// SSE 单 chunk 累积（契约事件形状）：
 /// - `choices[0].delta.content` 字符串增量（回调 + 拼接）；
 /// - `choices[0].delta.tool_calls` 数组按 `index` 累积
-///  （`id` / `function.name` / `function.arguments` 分片拼接，随 `[DONE]` 与
+///   （`id` / `function.name` / `function.arguments` 分片拼接，随 `[DONE]` 与
 ///   `EngineTurn.tool_calls` 合流由调用方完成）；
 /// - 兼容 `choices[0].message.tool_calls`（`finish_reason=tool_calls` 独立事件
 ///   把完整 tool_calls 放在 message 而非 delta 时）；
@@ -1396,7 +1396,7 @@ mod tests {
     /// 与网关 `openai_tool_calls` 同形。变异：改回直 `to_string()` ⇒ 红。
     #[test]
     fn transcript_null参数出空对象() {
-        use crate::nt_types::{ToolCall, ToolName, TranscriptItem, TranscriptRole};
+        use crate::nt_types::{TranscriptItem, TranscriptRole};
         let assistant = TranscriptItem {
             role: TranscriptRole::Assistant,
             content: String::new(),
@@ -2546,6 +2546,7 @@ mod tests {
     static VISION_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
+    #[allow(non_snake_case)]
     fn neoBOT_vision_env_overrides_the_heuristic_both_ways() {
         use crate::nt_engine::EngineAdapter;
         let _guard = VISION_ENV.lock();

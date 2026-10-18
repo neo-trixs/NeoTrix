@@ -24,9 +24,9 @@ impl Lang {
         match raw.trim().to_lowercase().as_str() {
             "zh-cn" | "zh" | "cn" => Ok(Lang::ZhCn),
             "en-us" | "en" | "us" => Ok(Lang::EnUs),
-            _ => Err(crate::nt_error::NtBotError::Invalid(format!(
-                "unknown language tag (want zh-CN|en-US)"
-            ))),
+            _ => Err(crate::nt_error::NtBotError::Invalid(
+                "unknown language tag (want zh-CN|en-US)".to_owned(),
+            )),
         }
     }
 }

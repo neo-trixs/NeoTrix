@@ -185,13 +185,16 @@ impl Vault {
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;
-                        let _ = std::fs::write(p, &hex_key).and_then(|_| {
-                            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
-                        });
+                        std::fs::write(p, &hex_key)
+                            .and_then(|_| {
+                                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
+                            })
+                            .map_err(|e| L1Error::Io(format!("持久化 vault key 失败: {e}")))?;
                     }
                     #[cfg(not(unix))]
                     {
-                        let _ = std::fs::write(p, &hex_key);
+                        std::fs::write(p, &hex_key)
+                            .map_err(|e| L1Error::Io(format!("持久化 vault key 失败: {e}")))?;
                     }
                 }
                 eprintln!("[neotrix-vault] NEOTRIX_VAULT_KEY 未设置, 已生成并持久化到 key 文件 (0600)。");
@@ -225,8 +228,8 @@ impl Vault {
 
     fn decrypt_entries(cipher: &Aes256Gcm, data: &[u8]) -> L1Result<HashMap<String, String>> {
         // v1: magic + AAD；legacy: 直接 nonce+ct (兼容读)。
-        let (aad, body): (&[u8], &[u8]) = match data.strip_prefix(&Self::VAULT_MAGIC[..]) {
-            Some(b) => (&Self::VAULT_AAD[..], b),
+        let (aad, body): (&[u8], &[u8]) = match data.strip_prefix(Self::VAULT_MAGIC) {
+            Some(b) => (Self::VAULT_AAD, b),
             None => (&[], data),
         };
         if body.len() < NONCE_LEN {

@@ -126,6 +126,12 @@ pub struct _SEALIntegrationResult {
     pub recommendations: Vec<String>,
 }
 
+impl Default for _PILOTFailureDetector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _PILOTFailureDetector {
     /// 创建新的 PILOT 失败模式检测器
     ///

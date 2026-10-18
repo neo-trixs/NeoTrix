@@ -87,6 +87,12 @@ pub struct EmotionalMemoryStore {
     emotion_history: Vec<String>,
 }
 
+impl Default for EmotionalMemoryStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EmotionalMemoryStore {
     /// Create a new empty emotional memory store.
     pub fn new() -> Self {

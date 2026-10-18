@@ -106,6 +106,12 @@ pub struct ConflictResolution {
     pub message: String,
 }
 
+impl Default for _ConcurrencyConflictDetector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _ConcurrencyConflictDetector {
     /// Create a new concurrency conflict detector with default configuration.
     ///
@@ -190,24 +196,22 @@ impl _ConcurrencyConflictDetector {
     /// detection for concurrent readers, and conflict resolution strategies.
     pub(crate) fn _detect_conflict(&mut self, file_path: &str, session_a: &str, session_b: &str) -> Option<Conflict> {
         // 检查是否有锁冲突
-        if let Some(state) = self.lock_states.get(file_path) {
-            if let _LockState::Locked { holder, .. } = state {
-                if holder != session_a && holder != session_b {
-                    let conflict = Conflict {
-                        conflict_id: uuid::Uuid::new_v4().to_string(),
-                        file_path: file_path.to_string(),
-                        session_a: session_a.to_string(),
-                        session_b: session_b.to_string(),
-                        conflict_type: ConflictType::ConcurrentWrite,
-                        timestamp: chrono::Utc::now(),
-                        resolved: false,
-                    };
+        if let Some(_LockState::Locked { holder, .. }) = self.lock_states.get(file_path) {
+            if holder != session_a && holder != session_b {
+                let conflict = Conflict {
+                    conflict_id: uuid::Uuid::new_v4().to_string(),
+                    file_path: file_path.to_string(),
+                    session_a: session_a.to_string(),
+                    session_b: session_b.to_string(),
+                    conflict_type: ConflictType::ConcurrentWrite,
+                    timestamp: chrono::Utc::now(),
+                    resolved: false,
+                };
 
-                    self.conflicts.push(conflict.clone());
-                    self.stats.total_conflicts += 1;
+                self.conflicts.push(conflict.clone());
+                self.stats.total_conflicts += 1;
 
-                    return Some(conflict);
-                }
+                return Some(conflict);
             }
         }
         None

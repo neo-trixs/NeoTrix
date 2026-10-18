@@ -5,7 +5,7 @@
 //! - Planner: MECE 子任务图分解
 //! - Executor: 并行原子执行
 //! - Aggregator: 压缩+验证+返回父节点
-//! 每层聚合压缩上下文，防止 context rot。
+//!   每层聚合压缩上下文，防止 context rot。
 
 use serde::{Serialize, Deserialize};
 

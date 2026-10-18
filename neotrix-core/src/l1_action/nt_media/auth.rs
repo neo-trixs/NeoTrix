@@ -59,6 +59,12 @@ pub struct CookieJar {
     file_path: Option<PathBuf>,
 }
 
+impl Default for CookieJar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CookieJar {
     /// In-memory only cookie jar.
     pub fn new() -> Self {

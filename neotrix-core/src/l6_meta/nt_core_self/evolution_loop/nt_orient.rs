@@ -7,7 +7,7 @@
 //! - 诚实取证：仅基于已有证据字段做判断，不编造模块归属
 
 use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-    ProposalStatus, ScoreBreakdown, UnifiedEvolutionProposal,
+    ProposalStatus, UnifiedEvolutionProposal,
 };
 
 /// Orient 分析结果
@@ -37,7 +37,7 @@ impl Orienter {
     /// 对建议做上下文取证，返回 OrientResult（不修改原建议，由调用方决定是否写回）
     pub fn orient(&self, proposal: &UnifiedEvolutionProposal) -> OrientResult {
         let mut affected_modules = proposal.affected_modules.clone();
-        let mut affected_files = proposal.affected_files.clone();
+        let affected_files = proposal.affected_files.clone();
         let mut inferred_depends_on = Vec::new();
         let mut risk_adjustment: f64 = 0.0;
         let mut evidence_parts: Vec<String> = Vec::new();
@@ -157,13 +157,13 @@ impl Default for Orienter {
 mod tests {
     use super::*;
     use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-        proposal_id, ProposalSource,
+        proposal_id, ProposalSource, ScoreBreakdown,
     };
     use serde_json::json;
 
     #[test]
     fn test_orient_kb_integrity_risk_adjustment() {
-        let mut proposal = UnifiedEvolutionProposal {
+        let proposal = UnifiedEvolutionProposal {
             id: proposal_id(ProposalSource::KbDefect, "kb-int-1"),
             source: ProposalSource::KbDefect,
             source_id: "kb-int-1".into(),
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn test_orient_external_absorption_highest_risk() {
-        let mut proposal = UnifiedEvolutionProposal {
+        let proposal = UnifiedEvolutionProposal {
             id: proposal_id(ProposalSource::ExternalAbsorption, "ext-1"),
             source: ProposalSource::ExternalAbsorption,
             source_id: "ext-1".into(),

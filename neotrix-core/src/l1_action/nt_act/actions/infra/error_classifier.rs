@@ -56,9 +56,11 @@ impl ErrorClassifier {
                 _ => ErrorCategory::Unknown,
             }
         } else {
-            if error.contains("timeout") || error.contains("timed out") {
-                ErrorCategory::Transient
-            } else if error.contains("rate limit") || error.contains("429") {
+            if error.contains("timeout")
+                || error.contains("timed out")
+                || error.contains("rate limit")
+                || error.contains("429")
+            {
                 ErrorCategory::Transient
             } else if error.contains("invalid") || error.contains("unauthorized") {
                 ErrorCategory::Permanent

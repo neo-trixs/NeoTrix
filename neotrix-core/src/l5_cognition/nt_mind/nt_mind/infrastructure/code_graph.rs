@@ -357,8 +357,10 @@ impl CodeGraph {
     /// W2.5 staleness 报告: 对比构建快照与当前文件系统 mtime。
     /// Ix 语义 — 图谱是"持续维护的模型", 过期必须可观测。
     pub(crate) fn _staleness_report<P: AsRef<Path>>(&self, root: P) -> _StalenessReport {
-        let mut report = _StalenessReport::default();
-        report.scanned = self.build_mtimes.len();
+        let mut report = _StalenessReport {
+            scanned: self.build_mtimes.len(),
+            ..Default::default()
+        };
         for (path, built_at) in &self.build_mtimes {
             match std::fs::metadata(path).and_then(|m| m.modified()) {
                 Ok(current) => {

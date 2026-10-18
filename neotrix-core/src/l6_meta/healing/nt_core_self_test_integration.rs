@@ -6,7 +6,7 @@ use crate::l6_meta::healing::nt_core_self_test::ConstitutionComplianceTest;
 use crate::l5_cognition::nt_core_cad_consciousness;
 use crate::l2_perception::nt_world::osint::{UnifiedAbsorber, AbsorberConfig};
 
-pub fn register_absorbed_modules(mut registry: &mut SelfTestRegistry) {
+pub fn register_absorbed_modules(registry: &mut SelfTestRegistry) {
     registry.register(Box::new(AnswerEngineSelfTest));
     registry.register(Box::new(AgenticScanSelfTest));
     registry.register(Box::new(DigitalHumanSelfTest));

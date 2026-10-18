@@ -25,8 +25,7 @@ pub const PROB_FLOOR: f64 = 0.05;
 pub const HIGH_RISK_REVIEW_FLOOR: f64 = 0.85;
 /// RLCD act 代价高风险 review 门（D3 吸收，源 laya `rl_common.py`）：
 /// 答错代价 3.0，escalate 代价 0.5 → 高风险域送审条件 conf < 1 - 0.5/3.0 ≈ 0.833，
-/// 保守侧取 0.85。默认门 GOLD_FLOOR 不变（fail-open，调用方显式选入高风险）。
-
+/// 保守侧取 0.85。默认门 GOLD_FLOOR 不变（fail-open，调用方显式选入高风险）。///
 /// 单条校准 SFT 行
 #[derive(Debug, Clone)]
 pub struct CalibRow {

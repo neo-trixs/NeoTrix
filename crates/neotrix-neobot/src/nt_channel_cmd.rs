@@ -112,6 +112,7 @@ pub struct CommandOutcome {
 /// **这条命令需要渠道上下文，不属于本地回执范围**。
 /// - `Status` 要读 bot 绑定与会话标题（store）；
 /// - `New` 要建会话并改绑定（store）。
+///
 /// 桌面对这两条各有自己的如实答复（`/status` 报桌面真有的状态、`/new`
 /// 明说不支持），**不该**来这个函数里凑一个假的。
 pub fn local_reply(command: &Command, channel_name: &str) -> Option<CommandOutcome> {

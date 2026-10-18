@@ -32,7 +32,7 @@ impl ParticleEmitter {
             y,
             rate: 10.0,
             speed: 50.0,
-            spread: 3.14,
+            spread: std::f64::consts::PI,
             lifetime: 1.0,
             size: 4.0,
             color: [1.0, 0.8, 0.2, 1.0],

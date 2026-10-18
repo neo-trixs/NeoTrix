@@ -211,6 +211,12 @@ pub struct SelfImprovementLoop {
     last_cycle_at: Option<i64>,
 }
 
+impl Default for SelfImprovementLoop {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SelfImprovementLoop {
     /// Create a new self-improvement loop with default capacity.
     ///

@@ -70,11 +70,9 @@ impl SelfTest for CadSealStageSelfTest {
             failures.push("cad_seal_stage: CAD base SelfTest count < 4".into());
         }
 
-        // 四相必须可映射: explore→检索, distill→合成/拓扑, self_test→T1-T3, absorb→经验吸收
-        // 此处以 base_prefixes 非空 + 八件齐备代表四相均有 materialization。
-        if base_prefixes.is_empty() {
-            failures.push("cad_seal_stage: no CAD SelfTest registered".into());
-        }
+        // 四相必须可映射: explore→检索, distill→合成/拓扑, self_test→T1-T3, absorb→经验吸收。
+        // base_prefixes 是 8 件字面量（恒非空，clippy::const_is_empty）；空表情形
+        // 已被上方 `< 4` 检查整体覆盖，不再单列判空。
 
         if failures.is_empty() {
             Ok(())

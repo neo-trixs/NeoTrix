@@ -270,7 +270,7 @@ pub fn field_verify_chain(conn: &Connection) -> Result<bool, String> {
     let mut stmt = conn
         .prepare("SELECT version, entries_json, hash FROM field_journal ORDER BY version")
         .map_err(|e| e.to_string())?;
-    let mut rows = stmt
+    let rows = stmt
         .query_map([], |r| {
             Ok((
                 r.get::<_, u64>(0)?,

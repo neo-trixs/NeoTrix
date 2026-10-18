@@ -49,7 +49,10 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, resolve, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+// 2026-10-17 迁到 plugins/scripts/ops（深 3 层；原 scripts/ops 深 2 层）后：
+// 旧写法 `../..` 让 ROOT 落到 `plugins/` ⇒ 找不到 AGENT，本门拒绝「空过」。
+// 与 plugins/scripts/ops/*.py 的 REPO 修正同族（3 层 dirname/parents[2] → +1 层）。
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const NEOBOT = join(ROOT, 'crates/neotrix-neobot/src')
 const AGENT = join(NEOBOT, 'nt_agent.rs')
 

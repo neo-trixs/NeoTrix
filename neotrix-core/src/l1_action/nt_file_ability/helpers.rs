@@ -42,7 +42,7 @@ pub fn merge_pdfs(inputs: &[std::path::PathBuf]) -> Result<Vec<u8>> {
 /// - office/文本/PDF → 纯文本
 /// - xlsx/csv → 文本 + 表格行数
 /// - 图像/音视频 → 仅元数据 (text 为空)
-/// 不递归子目录; 单文件失败不中断整体, 记入 entry.error。
+///   不递归子目录; 单文件失败不中断整体, 记入 entry.error。
 pub fn extract_dir(dir: impl AsRef<Path>) -> Result<DirExtractReport> {
     let dir = dir.as_ref();
     let mut entries = Vec::new();

@@ -89,7 +89,7 @@ pub struct VerificationResult {
     ///
     ///  1. **level ≥ CompileAndTest**（L129）：`Self::check_tests()`
     ///     —— 它真的跑 `cargo test --lib -- --test-thread=1`（L183），
-    ///        并解析 stdout 里的 `"test result: ok"` ⇒ 真实测量。
+    ///     并解析 stdout 里的 `"test result: ok"` ⇒ 真实测量。
     ///  2. **level == CompileOnly**：`(true, vec![])`
     ///     ⇒ 语义是「本级别不跑测试 ⇒ 不视为失败」，⛔ 不是「测过了」。
     ///  3. **compile 失败 + level == CompileOnly**（L120）：`tests_ok: false`

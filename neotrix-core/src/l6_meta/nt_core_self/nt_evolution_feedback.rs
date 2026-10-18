@@ -190,15 +190,15 @@ impl FeedbackLoop {
         let top_source = self
             .source_reputation
             .iter()
-            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-            .map(|(s, r)| (s.clone(), *r));
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(s, r)| (*s, *r));
 
         // 最成功的类型
         let top_type = self
             .type_success_rate
             .iter()
-            .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-            .map(|(t, r)| (t.clone(), *r));
+            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
+            .map(|(t, r)| (*t, *r));
 
         FeedbackSummary {
             total_executions: total,

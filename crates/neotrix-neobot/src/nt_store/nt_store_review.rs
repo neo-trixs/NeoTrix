@@ -116,7 +116,7 @@ impl NeobotStore {
         let sql = format!("SELECT {} FROM review_queue WHERE id=?1", Self::REVIEW_COLS);
         let out = self
             .conn
-            .query_row(&sql, params![id], |r| Self::row_to_review(r))
+            .query_row(&sql, params![id], Self::row_to_review)
             .optional()?;
         Ok(out)
     }
@@ -128,7 +128,7 @@ impl NeobotStore {
             Self::REVIEW_COLS
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![thread_id], |r| Self::row_to_review(r))?;
+        let rows = stmt.query_map(params![thread_id], Self::row_to_review)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);
@@ -143,7 +143,7 @@ impl NeobotStore {
             Self::REVIEW_COLS
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![STATE_PENDING], |r| Self::row_to_review(r))?;
+        let rows = stmt.query_map(params![STATE_PENDING], Self::row_to_review)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

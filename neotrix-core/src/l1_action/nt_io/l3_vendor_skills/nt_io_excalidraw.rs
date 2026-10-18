@@ -66,7 +66,7 @@ impl SelfTest for ExcalidrawSelfTest {
         ];
         let edges = vec![DiagramEdge { from: "a".into(), to: "b".into() }];
         match r.render_scene(&nodes, &edges) {
-            Some(n) if n == 3 => Ok(()),
+            Some(3) => Ok(()),
             _ => Err(vec!["nt_io_excalidraw: valid scene failed to render".into()]),
         }
     }

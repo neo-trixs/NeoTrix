@@ -397,9 +397,11 @@ impl BrainStage for _MetaImprovementStage {
                 brain.curiosity_bonus = (brain.curiosity_bonus * 0.95).max(0.0);
             }
             if let Some(ref kb) = brain._nt_memory_kb {
-                let _ = kb.kv_set("meta_improvement", &format!("iter_{}", brain.iteration),
+                if let Err(e) = kb.kv_set("meta_improvement", &format!("iter_{}", brain.iteration),
                     &serde_json::json!({"avg_score": avg, "improving": improving, "plateau": plateau,
-                        "curiosity": brain.curiosity_bonus}).to_string());
+                        "curiosity": brain.curiosity_bonus}).to_string()) {
+                    log::warn!("[meta_improvement] KB 写入失败: {e}");
+                }
             }
         }
         log::trace!(
@@ -509,7 +511,7 @@ impl BrainStage for _ArchitectureOptimizerStage {
             );
         }
         if let Some(ref kb) = brain._nt_memory_kb {
-            let _ = kb.kv_set(
+            if let Err(e) = kb.kv_set(
                 "arch_optimizer",
                 &format!("iter_{}", brain.iteration),
                 &serde_json::json!({
@@ -518,7 +520,9 @@ impl BrainStage for _ArchitectureOptimizerStage {
                     "large_modules": report.large_modules.len(),
                 })
                 .to_string(),
-            );
+            ) {
+                log::warn!("[arch_optimizer] KB 写入失败: {e}");
+            }
         }
         Ok(StageDecision::Continue)
     }
@@ -561,7 +565,7 @@ impl BrainStage for _TrendAnalysisStage {
             report.declining_count
         );
         if let Some(ref kb) = brain._nt_memory_kb {
-            let _ = kb.kv_set(
+            if let Err(e) = kb.kv_set(
                 "trend_analysis",
                 &format!("iter_{}", brain.iteration),
                 &serde_json::json!({"trends": report.trends.len(),
@@ -570,7 +574,9 @@ impl BrainStage for _TrendAnalysisStage {
                     "declining": report.declining_count,
                 })
                 .to_string(),
-            );
+            ) {
+                log::warn!("[trend_analysis] KB 写入失败: {e}");
+            }
         }
         Ok(StageDecision::Continue)
     }
@@ -613,11 +619,13 @@ impl BrainStage for _MetaGoalStage {
                 .iter()
                 .map(|g| format!("{}:{:.2}", g.description, g.priority as u8))
                 .collect();
-            let _ = kb.kv_set(
+            if let Err(e) = kb.kv_set(
                 "meta_goals",
                 &format!("iter_{}", brain.iteration),
                 &serde_json::json!({"count": goals.len(), "goals": goal_str}).to_string(),
-            );
+            ) {
+                log::warn!("[meta_goals] KB 写入失败: {e}");
+            }
         }
         Ok(StageDecision::Continue)
     }

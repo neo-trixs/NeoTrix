@@ -59,6 +59,12 @@ pub struct SessionMailbox {
     delivery_count: HashMap<String, u32>, // 消息 ID → 已投递次数
 }
 
+impl Default for SessionMailbox {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SessionMailbox {
     pub fn new() -> Self {
         Self {

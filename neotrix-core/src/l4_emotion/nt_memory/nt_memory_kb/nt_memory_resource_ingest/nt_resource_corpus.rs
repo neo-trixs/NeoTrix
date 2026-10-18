@@ -104,7 +104,9 @@ pub(crate) fn copy_resumable(src: &std::path::Path, dest: &std::path::Path) -> R
     let mut df = std::fs::OpenOptions::new()
         .write(true)
         .read(true)
-        .create(true)
+        // 断点续传：dest 已含 [0, verified) 前缀并以 verified 为续写起点，⛔ 不能 truncate(true)
+        // （会先清空前缀导致续传文件残缺）。truncate(false) 显式声明满足 clippy::suspicious_open_options。
+        .create(true).truncate(false)
         .open(dest)
         .map_err(|e| e.to_string())?;
     sf.seek(SeekFrom::Start(verified))

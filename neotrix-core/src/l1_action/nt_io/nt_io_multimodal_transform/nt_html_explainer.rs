@@ -64,10 +64,7 @@ fn parse_flow_edge(line: &str) -> (String, String, String) {
         Some(s) => s.trim().to_string(),
         None => String::new(),
     };
-    let after = match sides.next() {
-        Some(s) => s,
-        None => "",
-    };
+    let after = sides.next().unwrap_or_default();
     let mut tail = after.splitn(2, ':');
     let to = match tail.next() {
         Some(s) => s.trim().to_string(),
@@ -106,7 +103,7 @@ fn flow_items(body: &str, list_tag: &str, list_class: &str) -> String {
     }
     out.push_str("</");
     out.push_str(list_tag);
-    out.push_str(">");
+    out.push('>');
     out
 }
 

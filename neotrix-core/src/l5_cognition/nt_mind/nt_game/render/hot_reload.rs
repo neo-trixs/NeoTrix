@@ -1,10 +1,9 @@
-/// NT-GAME 热重载与运行时管理系统
-///
-/// 吸收 Godot 4 热重载 + Unity Coroutine + Godot Timer 架构
-/// - HotReloader: 监听文件变化，触发资源热重载
-/// - TimerManager: 管理多个定时器（单次/重复）
-/// - CoroutineManager: 协程序列（延迟、等待、并行）
-
+//! NT-GAME 热重载与运行时管理系统
+//!
+//! 吸收 Godot 4 热重载 + Unity Coroutine + Godot Timer 架构
+//! - HotReloader: 监听文件变化，触发资源热重载
+//! - TimerManager: 管理多个定时器（单次/重复）
+//! - CoroutineManager: 协程序列（延迟、等待、并行）
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

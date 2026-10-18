@@ -14,8 +14,10 @@ use serde::{Deserialize, Serialize};
 /// （severity/error-warning），此轴是正交的"处置"：谁认领、以何种方式终结、
 /// 是否还有剩余。新建 finding 恒为 Open（`Default`），流转由消费者显式改写。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Default)]
 pub enum FindingDisposition {
     /// 新建，未认领。
+    #[default]
     Open,
     /// 已认领，处置中。
     Acknowledged,
@@ -27,11 +29,6 @@ pub enum FindingDisposition {
     Dismissed,
 }
 
-impl Default for FindingDisposition {
-    fn default() -> Self {
-        Self::Open
-    }
-}
 
 impl fmt::Display for FindingDisposition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -349,7 +346,7 @@ pub struct PatternMatch {
 #[cfg(test)]
 mod arch_depth_probe {
     use super::*;
-    use super::super::nt_review_runner::*;
+    
 
     /// 裁定 5A 的验收探针：确认 `check_architecture_layer_depth` 真的检到东西了。
     ///

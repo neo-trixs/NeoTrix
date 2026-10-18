@@ -374,9 +374,7 @@ fn dedupe_runs(lines: Vec<&str>) -> (Vec<String>, bool) {
             out.push(format!("[x{run} repeated]"));
             changed = true;
         } else {
-            for k in i..j {
-                out.push(lines[k].to_owned());
-            }
+            out.extend(lines[i..j].iter().copied().map(str::to_owned));
         }
         i = j;
     }

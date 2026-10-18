@@ -4,13 +4,13 @@
 //! registration, lookup, default provider selection, and health monitoring.
 
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use super::{LlmError, LlmProviderType, UnifiedLlm};
 
 /// Adapter entry with metadata
 struct AdapterEntry {
-    adapter: Box<dyn UnifiedLlm>,
+    adapter: Arc<dyn UnifiedLlm>,
     provider_type: LlmProviderType,
     healthy: bool,
 }
@@ -51,7 +51,7 @@ impl LlmRegistry {
     pub fn register(&self, name: String, adapter: Box<dyn UnifiedLlm>) {
         let provider_type = adapter.provider_type();
         let entry = AdapterEntry {
-            adapter,
+            adapter: Arc::from(adapter),
             provider_type,
             healthy: true,
         };
@@ -77,7 +77,7 @@ impl LlmRegistry {
         provider_type: LlmProviderType,
     ) {
         let entry = AdapterEntry {
-            adapter,
+            adapter: Arc::from(adapter),
             provider_type,
             healthy: true,
         };
@@ -94,14 +94,10 @@ impl LlmRegistry {
         }
     }
 
-    /// Get an adapter by name
-    pub fn get(&self, name: &str) -> Option<Box<dyn UnifiedLlm>> {
+    /// Get an adapter by name（返回共享句柄；注册表内部以 `Arc` 持有以支持克隆语义）
+    pub fn get(&self, name: &str) -> Option<Arc<dyn UnifiedLlm>> {
         let adapters = self.adapters.read().unwrap_or_else(|e| e.into_inner());
-        if adapters.contains_key(name) {
-            None
-        } else {
-            None
-        }
+        adapters.get(name).map(|e| Arc::clone(&e.adapter))
     }
 
     /// Execute a closure with a reference to an adapter by name

@@ -21,7 +21,7 @@
 
 use std::time::Duration;
 
-use super::nt_re_capability::{ReCapability, ReProbe, ReRegistry, ReTarget};
+use super::nt_re_capability::{ReProbe, ReRegistry, ReTarget};
 use crate::l2_perception::nt_world::social_access::probe::run_with_timeout;
 
 /// 单次探测的超时上限。
@@ -36,10 +36,10 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 /// 生命周期设计：`ReProbeFn<'a> = &'a dyn Fn(&str) -> ReProbe`，
 /// 故闭包须活得比 `analyzable(&probe)` 调用久 —— 调用方把它存成变量再用，
 /// 不要写成 `r.analyzable(t, &system_probe(&r))`（临时值当场析构）。
-pub fn system_probe(reg: &ReRegistry) -> impl Fn(&str) -> ReProbe {
+pub fn system_probe(_reg: &ReRegistry) -> impl Fn(&str) -> ReProbe {
     // 预算化：每次 `analyzable` 会对同一工具跑两阶段（which + --version），
     // 而调用方常对多目标重复问 ⇒ 用一次性缓存避免 N² 次进程派生。
-    let mut cache: std::cell::RefCell<std::collections::HashMap<String, ReProbe>> =
+    let cache: std::cell::RefCell<std::collections::HashMap<String, ReProbe>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 
     move |binary: &str| {
@@ -185,6 +185,7 @@ pub fn analyzability_line(reg: &ReRegistry, target: ReTarget) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l2_perception::nt_world::re::ReCapability;
 
     #[test]
     fn test_which_finds_shell_builtin_binary() {

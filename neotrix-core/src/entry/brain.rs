@@ -44,6 +44,8 @@ pub(crate) fn print_brain_stats(brain: &SelfIteratingBrain) {
 ///
 /// ⚠️ 刻意**复用** `render_panel` 而非在测试里另写一份格式串：
 /// 否则测试测的是「测试自己」，生产改动它不会变红（自证循环）。
+// 仅同文件测试引用（正常构建剥离，消除 dead_code 告警）
+#[cfg(test)]
 fn render_brain_stats_for_test(
     iteration: u64,
     absorbed: u64,
@@ -63,6 +65,8 @@ fn render_brain_stats_for_test(
     rows.into_iter().map(|r| super::info(r)).collect()
 }
 
+// 仅同文件测试引用（同上）
+#[cfg(test)]
 fn strip_ansi(s: &str) -> String {
     nt_term_viz::table::strip_ansi(s)
 }

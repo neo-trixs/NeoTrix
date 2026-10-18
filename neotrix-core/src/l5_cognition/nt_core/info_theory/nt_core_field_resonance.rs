@@ -113,6 +113,12 @@ pub struct _WholeBrainIntegration {
     pub consciousness_emergent: bool,
 }
 
+impl Default for _FieldResonanceCoordinator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _FieldResonanceCoordinator {
     /// 创建新的场共振协调器
     pub fn new() -> Self {

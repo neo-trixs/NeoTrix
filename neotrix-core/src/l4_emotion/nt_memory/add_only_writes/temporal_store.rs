@@ -347,7 +347,7 @@ mod tests {
         let mut s = store();
         s.add(AddOnlyMemoryEntry::new("v1", "test").with_id("e1")).unwrap();
         s.supersede("e1", "v2", "test").unwrap();
-        let new = s.supersede("e1", "v3", "test").unwrap_err(); // e1 already superseded
+        let _new = s.supersede("e1", "v3", "test").unwrap_err(); // e1 already superseded
                                                                 // Walk from e1 (the original)
         let chain = s.history_chain("e1");
         // ⚠️ 原为 `>= 1` —— 那个断言在**方向反了的坏实现下也通过**

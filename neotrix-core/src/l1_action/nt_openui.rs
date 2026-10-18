@@ -68,7 +68,7 @@ impl OpenUiRenderer for TerminalUiRenderer {
             OpenUiComponent::Col { children } => {
                 children.iter().map(|c| self.render(c)).collect::<Vec<_>>().join("\n")
             }
-            OpenUiComponent::Chart { chart_type, data } => {
+            OpenUiComponent::Chart { chart_type: _, data } => {
                 let max = data.iter().map(|d| d.value).fold(0.0, f64::max);
                 data.iter().map(|d| {
                     let bar = "█".repeat((d.value / max * 20.0) as usize);

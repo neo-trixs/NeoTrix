@@ -354,12 +354,13 @@ impl CrystalEngine {
 
     /// 输出: 综合所有层生成响应上下文
     pub fn output(core: &CrystalCore, task_domain: &str) -> OutputContext {
-        let mut ctx = OutputContext::default();
-
-        // L1: 身份约束
-        ctx.identity_name = core.identity.name.clone();
-        ctx.axioms = core.identity.axioms.iter().map(|a| format!("{}: {}", a.id, a.name)).collect();
-        ctx.value_weights = core.identity.values.weights.clone();
+        // L1: 身份约束（初始化器内赋值，消除 field_reassign_with_default）
+        let mut ctx = OutputContext {
+            identity_name: core.identity.name.clone(),
+            axioms: core.identity.axioms.iter().map(|a| format!("{}: {}", a.id, a.name)).collect(),
+            value_weights: core.identity.values.weights.clone(),
+            ..OutputContext::default()
+        };
 
         // L2: 相关知识
         for (id, theory) in &core.knowledge.theories {

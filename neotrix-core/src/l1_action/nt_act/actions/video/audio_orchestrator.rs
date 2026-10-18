@@ -122,6 +122,12 @@ pub struct AudioOrchestrator {
     history: Vec<AudioOrchestrationResult>,
 }
 
+impl Default for AudioOrchestrator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AudioOrchestrator {
     /// 创建编排器
     pub fn new() -> Self {

@@ -296,7 +296,6 @@ mod tests {
             ui_mode: crate::nt_config::UIMode::default(),
         };
         let empty = tmp_root("cfg-empty");
-        let empty = tmp_root("cfg-empty");
         assert!(skills_for_config(&mkcfg(empty.clone())).is_none(), "无技能不拼接");
         let data = tmp_root("cfg-full");
         write_pkg(&data.join("skills"), "alpha", "# alpha\n\nDoes A.\n");

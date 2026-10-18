@@ -13,7 +13,7 @@
 //! 与现有能力的接线 (R-P79)：
 //! - 预算与压缩 → `super::context_budget::{ContextBudget, CompactionIntent}`
 //! - 触发词思想 → `crate::skill_loader::{SkillEntry, SkillFilter}`
-//!  （本模块是其轻量内存版：免文件 IO，纯函数可测）
+//!   （本模块是其轻量内存版：免文件 IO，纯函数可测）
 //!
 //! # Safety
 //! - 纯内存结构，无 IO、无锁、无 unsafe (R-P1)。

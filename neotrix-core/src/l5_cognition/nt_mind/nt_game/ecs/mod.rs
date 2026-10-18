@@ -7,9 +7,9 @@
 //! - 本模块（291 行）= **游戏层实体**：带 `alive` 生死位、`tags` 标签系统、
 //!   带 `priority` 的 `SystemScheduler` 优先级调度，以及供 `render/scene.rs`
 //!   使用的场景图父子结构。以上 L0 **均无**。
-//! 唯一重叠是 `EntityId` 这个**名字**，且类型不同：L0 是 newtype
-//! `EntityId(pub u64)`（可与 generation 组合），此处是别名 `= u64`。
-//! 故**不合并、不删除**；若日后 L0 补上 tag 与优先级调度，再评估收敛。
+//!   唯一重叠是 `EntityId` 这个**名字**，且类型不同：L0 是 newtype
+//!   `EntityId(pub u64)`（可与 generation 组合），此处是别名 `= u64`。
+//!   故**不合并、不删除**；若日后 L0 补上 tag 与优先级调度，再评估收敛。
 //!
 //! ⚠️ 另见 `crates/neotrix-game/src/ecs.rs`(455 行 component-map)：那个才是
 //! 真冗余（被 L0 `nt_ecs.rs` 完整取代），随该 crate 归档时一并处理。

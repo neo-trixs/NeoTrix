@@ -138,23 +138,22 @@ impl Default for DeterministicArbitrator {
 
 impl DeterministicArbitrator {
     pub fn new() -> Self {
-        let mut rules = Vec::new();
-
         // 内置安全规则 (最高优先级)
-        rules.push(ArbitrationRule {
-            name: "safety_block".into(),
-            condition: ArbitrationCondition::SafetyViolation,
-            decision: ArbitrationDecision::NO_GO,
-            priority: 1000,
-        });
-
-        // 内置频率限制
-        rules.push(ArbitrationRule {
-            name: "rate_limit".into(),
-            condition: ArbitrationCondition::RateLimitExceeded,
-            decision: ArbitrationDecision::NO_GO,
-            priority: 900,
-        });
+        let mut rules = vec![
+            ArbitrationRule {
+                name: "safety_block".into(),
+                condition: ArbitrationCondition::SafetyViolation,
+                decision: ArbitrationDecision::NO_GO,
+                priority: 1000,
+            },
+            // 内置频率限制
+            ArbitrationRule {
+                name: "rate_limit".into(),
+                condition: ArbitrationCondition::RateLimitExceeded,
+                decision: ArbitrationDecision::NO_GO,
+                priority: 900,
+            },
+        ];
 
         // 按优先级排序
         rules.sort_by(|a, b| b.priority.cmp(&a.priority));

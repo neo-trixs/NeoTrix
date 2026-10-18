@@ -56,6 +56,11 @@ if [ "$SELFTEST" = "1" ]; then
   # 活：生产 unwrap 必 NEW（advisory 列名／strict 红）；死：cfg 块＋字符串
   # 字面量＋干净树必不 NEW。CI×5 调用的门无自证即裸奔。
   # ⛔ stripper 必须从真仓拷（degraded 版不剥字符串，lit 夹具必假红）。
+  # 2026-10-18 扩四形态夹具（对应 test_ranges 两处假阳修复，见其 docstring）：
+  #   误缩进闭合 / 顶格 `#[test]` / 属性栈 / 多行签名；其中两个夹具各含一个必须
+  #   判「生产」的**对照函数**（prod_after / not_test_after）——钉住「不许一律吞」，
+  #   即对照若被吞掉，计数 ≠ 3，selftest 必红。
+  #   实证：同样七夹具喂旧判据 = 7 条（4 假阳 + 3 真阳），新判据 = 3 条（0 假阳）。
   T=$(mktemp -d /tmp/nt-unwrap-selftest-XXXXXX) || { echo "SELFTEST FAIL: mktemp" >&2; exit 1; }
   trap 'rm -rf "$T"' EXIT
   SELF_ABS="$(pwd)/plugins/scripts/check-unwrap.sh"
@@ -64,15 +69,21 @@ if [ "$SELFTEST" = "1" ]; then
   printf 'fn f(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/prod.rs"
   printf '#[cfg(test)]\nmod t {\n    fn g(o: Option<i32>) -> i32 {\n        o.unwrap()\n    }\n}\n' > "$T/src/mod_in_test.rs"
   printf 'const S: &str = r#"let x = v.unwrap();"#;\nfn h() -> &str {\n    S\n}\n' > "$T/src/lit.rs"
+  printf '#[cfg(test)]\nmod t {\n    fn g(o: Option<i32>) -> i32 {\n        o.unwrap()\n}\n    fn g2(o: Option<i32>) -> i32 {\n        o.unwrap()\n    }\n}\nfn prod_after(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/misindent.rs"
+  printf '#[test]\nfn t_top(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\nfn not_test_after(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/toplevel.rs"
+  printf '#[cfg(test)]\n#[allow(dead_code)]\nfn attr_stack(o: Option<i32>) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/attr_stack.rs"
+  printf '#[test]\nfn multi_sig(\n    o: Option<i32>,\n) -> i32 {\n    o.unwrap()\n}\n' > "$T/src/multi_sig.rs"
   cd "$T" || exit 1
   git init -q . 2>/dev/null || { echo "SELFTEST FAIL: git init" >&2; exit 1; }
   P=0; F=0
   out=$(bash "$SELF_ABS" 2>&1); rc=$?
-  if [ "$rc" = "0" ] && printf '%s' "$out" | grep -q "NEW violations: 1" \
-     && printf '%s' "$out" | grep -q "prod.rs"; then P=$((P + 1)); echo "  ✅ 生产unwrap恰报1条"; else F=$((F + 1)); echo "  ❌ 生产unwrap恰报1条(rc=$rc)"; fi
+  if [ "$rc" = "0" ] && printf '%s' "$out" | grep -q "NEW violations: 3" \
+     && printf '%s' "$out" | grep -q "prod.rs" \
+     && printf '%s' "$out" | grep -q "misindent.rs" \
+     && printf '%s' "$out" | grep -q "toplevel.rs"; then P=$((P + 1)); echo "  ✅ 生产恰报3条（1 纯生产 + 2 对照），测试侧零漏判"; else F=$((F + 1)); echo "  ❌ 生产恰报3条(rc=$rc)"; fi
   bash "$SELF_ABS" --strict >/dev/null 2>&1; rc=$?
   if [ "$rc" = "1" ]; then P=$((P + 1)); echo "  ✅ strict必红"; else F=$((F + 1)); echo "  ❌ strict必红(rc=$rc)"; fi
-  rm "$T/src/prod.rs"
+  rm "$T/src/prod.rs" "$T/src/misindent.rs" "$T/src/toplevel.rs"
   out2=$(bash "$SELF_ABS" --strict 2>&1); rc=$?
   if [ "$rc" = "0" ] && printf '%s' "$out2" | grep -q "0 new"; then P=$((P + 1)); echo "  ✅ 干净树strict绿"; else F=$((F + 1)); echo "  ❌ 干净树strict绿(rc=$rc)"; fi
   echo "[unwrap] selftest: $P 通过 / $F 失败"
@@ -115,39 +126,94 @@ def test_ranges(code):
     ⇒ 测试块**之后**的生产代码对门完全不可见。
     实测受害：`nt_memory/coverage_ledger.rs`（cfg(test) 在 477 行 / 共 566 行）。
 
-    ⛔ 为什么不数括号：剥离注释后的 Rust 源码里括号不可靠（字符串/字符字面量、
-    宏体、`#[cfg(x)] mod y {` 同行形态…）。实测三版括号计数互相矛盾。
+    ⛔ 括号计数曾是判定禁区：「剥离注释后的源码里括号不可靠、三版计数互相矛盾」
+    —— 那是**接入 `_strip_noncode` 全剥（字符串/注释一并抹除）之前**的结论。
+    2026-10-18 重估：剥离后净深度（`{` +1 / `}` −1 累计）可精确定位块尾，
+    宏体括号成对、字面量已抹除 ⇒ 不再依赖排版（缩进）配对。
 
-    ⇒ 用**缩进配对**：测试块结尾 = 首个与 `mod` 行**同缩进**的裸 `}`。
-      A. `#[cfg(test)] mod t {`（**同行**）⇒ 延伸到 EOF
-      B. 属性**独占行** ⇒ 下一非空行是 `mod ... {`，按同缩进的裸 `}` 闭合
-      C. 属性**独占行** + 下一非空行是 **`fn ... {`** ⇒ 同样按同缩进裸 `}` 闭合
+    ⇒ 判定规则（按净深度闭合条目真实块尾；属性栈、多行签名均跨过）：
+      A. `#[cfg(test)] mod t {`（**同行**）⇒ 延伸到 EOF（全仓实测 0 例，保留原语义）
+      B. 属性**独占行** ⇒ 下一非空行是 `mod ... {`
+      C. 属性**独占行** + 下一非空行是 **`fn ... {`**
          （2026-10-09 补：只认 `mod` 会把 `#[cfg(test)] pub(crate) fn` 的 expect
           误报成生产违规，而它在生产构建里根本不编译）
+      D. **裸 `#[test]`**（2026-10-18 补，与 cfg(test) 同权）—— dev-dep 探针实证：
+         `#[test]` 条目**仅测试期编译**（`#[test] fn t() { devdep::hi(); }` 正常
+         `cargo build` 通过；若参与编译必报 unresolved crate）。实测受害：
+         `nt_neocode.rs` mod tests 真闭合(3040) 后一批**顶格** `#[test]` 函数
+         被旧判据全算生产（20 条假 NEW）。
+      2026-10-18 同时修「误缩进提前闭合」：`nt_routine.rs` 测试区内 519 行有一个
+      **col-0** 的 `}`（函数收尾顶格）⇒ 旧缩进配对认为 mod tests(366) 到 519
+      即闭合，其后 `#[test]` 全算生产（3 条假 NEW）。selftest 已加四形态夹具钉住。
     """
+    D = []
+    _d = 0
+    for l in code:
+        _d += l.count("{") - l.count("}")
+        D.append(_d)
+
     prod = set()
     i, n = 0, len(code)
+
+    def _block_end(j):
+        """从声明行 j（0 基）用**剥离后净深度**找块尾；返回块结束后下一行。
+
+        ⭐ 2026-10-18：替换原「同缩进裸 `}`」配对 —— 该配对在**误缩进文件**上
+        提前闭合：`nt_routine.rs` 测试区内 519 行的 `}` 被排到 col 0（col-0 收尾）
+        ⇒ 门认为 `mod tests`(366) 到 519 就结束，其后全部 `#[test]` 函数被算生产
+        （3 条假 NEW）；`nt_neocode.rs` 同款（3040/20 条）。净深度不受排版影响。
+        （旧注释「括号计数不可靠」= 接 `_strip_noncode` **之前**的结论：字符串/注释
+          已由剥器抹除、宏体括号成对 ⇒ 净深度可靠。selftest 夹具已回归钉住。）
+        """
+        d_pre = D[j - 1] if j > 0 else 0
+        o = None
+        for k in range(j, min(n, j + 60)):
+            s = code[k].strip()
+            if k > j and (s.endswith(";") or re.match(
+                r"(?:pub\s+)?(?:fn|mod|impl|trait|struct|enum)\b", s
+            )):
+                break          # 已到下一个条目 ⇒ 本条目无实体块（trait 声明形态）
+            if "{" in code[k]:
+                o = k
+                break
+        if o is None:
+            return j + 1
+        if D[o] <= d_pre:      # 单行体：开括号即闭合
+            return o + 1
+        for k in range(o + 1, n):
+            if D[k] <= d_pre:
+                return k + 1
+        return n
+
+    def _decl_after_attrs(j0):
+        """跳过空白/注释/**后续属性行**，返回条目声明行索引；越界返回 None。"""
+        j = j0 + 1
+        while j < n:
+            t = code[j].strip()
+            if not t or t.startswith("//") or t.startswith("#["):
+                j += 1
+                continue
+            return j
+        return None
+
+    FN_DECL = re.compile(
+        r"(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+\w+"
+    )
+    MOD_DECL = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+.*\{\s*$")
+
     while i < n:
         line = code[i]
-        if re.match(r"\s*#\[cfg\(", line) and re.search(r"\btest\b", line):
-            t = line.strip()
+        t = line.strip()
+        is_cfg_test = bool(re.match(r"#\[cfg\(", t) and re.search(r"\btest\b", t))
+        is_bare_test = bool(re.match(r"#\[test\]\s*$", t))
+        if is_cfg_test:
             if re.match(r"#\[cfg\([^)]*\)\s*mod\s+\w+", t):
                 i = n
                 continue
-            j = i + 1
-            while j < n and (not code[j].strip() or code[j].strip().startswith("//")):
-                j += 1
-            t2 = code[j].strip() if j < n else ""
-            if re.match(r"(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+.*\{\s*$", t2):
-                ind = len(code[j]) - len(code[j].lstrip())
-                k = j + 1
-                while k < n:
-                    raw = code[k]
-                    if raw.strip() == "}" and len(raw) - len(raw.lstrip()) == ind:
-                        k += 1
-                        break
-                    k += 1
-                i = k
+            j = _decl_after_attrs(i)
+            t2 = code[j].strip() if j is not None else ""
+            if j is not None and MOD_DECL.match(t2):
+                i = _block_end(j)
                 continue
             # ⭐ 2026-10-09：补 `#[cfg(test)]` 标在**裸 `fn`** 上的形态。
             # 病根：本函数此前只认 `#[cfg(test)] mod`，
@@ -155,25 +221,20 @@ def test_ranges(code):
             #   且**生产构建根本不编它** ⇒ 门把它的 expect 报成「生产违规」。
             #   实测受害（本轮自己的代码）：`nt_channel_wecom/wecom_crypto.rs`
             #   的 `encrypt_for_test` 3 处被报 NEW。
-            # 修法与上面同款：**缩进配对**找同缩进的裸 `}`，不数括号
-            #   （该文件头已说明为何不信任括号计数：字符串/宏体会骗过它）。
-            if re.match(
-                r"(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+\w+",
-                t2,
-            ):
-                if not t2.rstrip().endswith("{"):
-                    # 单行体（`#[cfg(test)] fn x() { ... }`）—— 跳过属性与声明行即可。
-                    i = j + 1
-                    continue
-                ind = len(code[j]) - len(code[j].lstrip())
-                k = j + 1
-                while k < n:
-                    raw = code[k]
-                    if raw.strip() == "}" and len(raw) - len(raw.lstrip()) == ind:
-                        k += 1
-                        break
-                    k += 1
-                i = k
+            if j is not None and FN_DECL.match(t2):
+                i = _block_end(j)
+                continue
+        elif is_bare_test:
+            # ⭐ 2026-10-18：**裸 `#[test]` 与 `#[cfg(test)]` 同权**。
+            # dev-dependency 探针实证：`#[test] fn t() { devdep::hi(); }` 所在 crate
+            # 正常 `cargo build` **通过**（dev-dep 在非 test 构建不可见；若函数体参与
+            # 编译必报 unresolved crate）⇒ `#[test]` 条目**仅测试期编译**。
+            # 实测受害：`nt_neocode.rs` mod tests 真闭合(3040)之后的一批**顶格**
+            # `#[test]` 函数被旧判据全算生产（20 条假 NEW）。
+            j = _decl_after_attrs(i)
+            t2 = code[j].strip() if j is not None else ""
+            if j is not None and FN_DECL.match(t2):
+                i = _block_end(j)
                 continue
         prod.add(i)
         i += 1

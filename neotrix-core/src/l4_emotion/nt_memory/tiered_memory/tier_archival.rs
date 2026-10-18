@@ -515,6 +515,7 @@ mod tests {
     /// 缺陷形状：`insert` 曾对 `importance < min_importance` 返回 `Ok(())`
     /// ⇒ 调用方以为已归档，实际什么都没写，且**无任何可观测信号**。
     #[test]
+    #[allow(non_snake_case)]
     fn insert_below_min_importance_must_ERR_not_silently_succeed() {
         let mut store = ArchivalStore::in_memory(ArchivalConfig::default());
         let err = store.insert(make_item("low", "低重要性", 0.1));

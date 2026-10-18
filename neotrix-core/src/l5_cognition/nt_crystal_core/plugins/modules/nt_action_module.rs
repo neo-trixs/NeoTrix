@@ -57,10 +57,8 @@ impl CTMModule for NtActionModule {
 
         Chunk {
             content: format!(
-                "Action suggestion: {} based on {} input (total actions: {})",
-                action_suggestion,
-                format!("{:?}", input.chunk_type),
-                total
+                "Action suggestion: {} based on {:?} input (total actions: {})",
+                action_suggestion, input.chunk_type, total
             ),
             score: score.clamp(0.0, 1.0),
             source_module: "NT-ACTION".into(),

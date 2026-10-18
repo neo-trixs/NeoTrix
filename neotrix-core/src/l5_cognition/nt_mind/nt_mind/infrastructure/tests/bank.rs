@@ -3,7 +3,7 @@
 mod tests {
     use crate::l2_perception::nt_core_knowledge::TaskType;
     use crate::l1_action::nt_core_bank::{ReasoningBank, ReasoningMemory};
-    use crate::l1_action::nt_core_edit::SelfEdit;
+    
     use crate::l5_cognition::nt_mind::nt_mind::self_edit::MicroEdit;
     use crate::l5_cognition::nt_mind::nt_mind::memory::MemoryTier;
 
@@ -248,7 +248,7 @@ mod tests {
         bank.initialize_with_coding_knowledge();
 
         let texts: Vec<&str> = bank.memories().iter().map(|m| m.task_description.as_str()).collect();
-        let mut embedder = crate::l5_cognition::nt_mind::nt_mind::embedding::TextEmbedder::new();
+        let embedder = crate::l5_cognition::nt_mind::nt_mind::embedding::TextEmbedder::new();
 
         let result = embedder.find_most_similar("prevent SQL injection and XSS attacks", &texts);
         assert!(result.is_some());

@@ -111,6 +111,12 @@ pub struct _DynamicMemoryBank {
     candidate_pool: Vec<(String, String, f32)>, // (query, entity_id, score)
 }
 
+impl Default for _DynamicMemoryBank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _DynamicMemoryBank {
     /// 创建记忆库
     pub fn new() -> Self {

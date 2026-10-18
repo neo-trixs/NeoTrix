@@ -3,7 +3,7 @@
 use super::NeobotStore;
 use crate::nt_error::NtBotError;
 use crate::nt_routing::{RouteGroup, RouteMode};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 
 impl NeobotStore {
     pub fn upsert_route_group(&self, group: &RouteGroup) -> Result<(), NtBotError> {

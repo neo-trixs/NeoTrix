@@ -144,7 +144,6 @@ impl FlowRouter {
 
     /// 根据用户输入路由到合适的流/技能
     pub fn route(&mut self, input: &str, _context: Option<&str>) -> FlowDecision {
-        let _context = _context;
         let input_lower = input.to_lowercase();
         
         // 检查智能区
@@ -201,8 +200,6 @@ impl FlowRouter {
         // Phase boundary decision
         let boundary = if self.smart_zone.should_compact() {
             PhaseBoundaryDecision::Compact
-        } else if self.completed_phases.contains(&phase) {
-            PhaseBoundaryDecision::Continue
         } else {
             PhaseBoundaryDecision::Continue
         };

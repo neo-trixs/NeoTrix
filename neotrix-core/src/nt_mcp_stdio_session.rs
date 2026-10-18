@@ -33,8 +33,7 @@ pub use neotrix_neobot::nt_qwen_mm::{
 /// 只复用“派发前先设预算+日志脱敏”两条纪律。`McpSessionTool` 是 agent 侧的
 /// 客户端（`agent.rs` `use_session==true` 即走它），不是 Qu1cksc0pe 那样的
 /// server 壳，故预算对象是**入参 JSON 体积**（防 base64 图/长文炸上下文与
-/// 超时），不是文件字节数；串行锁由 `McpStdioSession` 内部持有，不在此重复。
-
+/// 超时），不是文件字节数；串行锁由 `McpStdioSession` 内部持有，不在此重复。///
 /// MCP 入参 JSON 预算（1 MiB）：超了直接拒，不派发子进程。
 pub const MAX_MCP_ARG_BYTES: usize = 1_048_576;
 

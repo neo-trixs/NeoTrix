@@ -188,7 +188,7 @@ impl OrderedBackendRouter {
                 return RoutingDecision {
                     selected: health.backend,
                     fallback_chain,
-                    reason: format!("{} available (latency: {}ms)", format!("{:?}", health.backend), health.latency_ms),
+                    reason: format!("{:?} available (latency: {}ms)", health.backend, health.latency_ms),
                     health_snapshot,
                 };
             }

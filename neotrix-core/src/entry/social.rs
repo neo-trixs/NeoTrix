@@ -18,7 +18,7 @@
 //    而这些类型定义在 lib crate 里。
 use neotrix::l2_perception::nt_world::social_access::auth::AuthService;
 use neotrix::l2_perception::nt_world::social_access::feed::{
-    PredictedAction, RankOutcome, UniversalRecommender,
+    PredictedAction, UniversalRecommender,
 };
 use neotrix::l2_perception::nt_world::social_access::{
     BackendStatus, ChannelRegistry, Credential, FeedType, SocialAccessManager, SocialPlatform,
@@ -144,6 +144,8 @@ pub fn run_social_probe(platform: &str, json: bool) -> i32 {
 ///
 /// `auth_token` / `ct0` 从环境变量读取，**不从命令行参数读**：
 /// ⚠️ 命令行参数会进入 shell history 与 `ps` 输出，等于把凭据泄露给同机其他用户。
+// 仅测试引用；dispatch 真身为 run_social_auth_site（X 专用 legacy 面）
+#[cfg(test)]
 pub fn run_social_auth_x() -> i32 {
     const ENV_AUTH: &str = "NEOTRIX_X_AUTH_TOKEN";
     const ENV_CT0: &str = "NEOTRIX_X_CT0";
@@ -609,7 +611,7 @@ pub fn run_social_catalog(json: bool) -> i32 {
     let catalog = default_catalog();
     let channels = default_channels();
 
-    let mut rows: Vec<serde_json::Value> = catalog
+    let rows: Vec<serde_json::Value> = catalog
         .all()
         .into_iter()
         .map(|spec| {

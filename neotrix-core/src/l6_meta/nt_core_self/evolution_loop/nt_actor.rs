@@ -6,12 +6,12 @@
 
 use crate::l6_meta::l1_facade::{EphemeralWorkspace, LayerStack};
 use crate::l6_meta::nt_core_self::nt_evolution_feedback::{
-    apply_execution_result, ExecutionFeedback, FeedbackLoop,
+    apply_execution_result, FeedbackLoop,
 };
 use crate::l6_meta::nt_core_self::nt_evolution_scheduler::EvolutionScheduler;
 use crate::l6_meta::nt_core_self::nt_node_adapter::EvolutionNodeAdapter;
 use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-    ExecutionResultStatus, ProposalStatus, UnifiedEvolutionProposal,
+    ExecutionResultStatus, UnifiedEvolutionProposal,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -94,7 +94,7 @@ impl Actor {
                     predicted_score,
                     &failed,
                 );
-                apply_execution_result(pool, &self.feedback.history.last().unwrap());
+                apply_execution_result(pool, self.feedback.history.last().unwrap());
                 executed += 1;
                 continue;
             };

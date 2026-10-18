@@ -171,10 +171,10 @@ pub enum RejectReason {
 /// ⛔ 不做成自由字符串：否则「拼错一个值」与「正确但未登记」在界面上无法区分。
 const KNOWN_NEEDS: &[&str] = &["files", "changes", "tasks", "chat", "messages", "runs"];
 
-/// ⚠️ **刻意不提供 `stage` 的字符串常量**：那是 `&'static str`，
-/// 而 `SurfaceRejection` 需要 `Deserialize`（见 `Stage` 的注释）。
-/// 前端的字面口径由 `surfaces.ts` 的 `SurfaceStage` 联合承担，
-/// 两边靠 `nt_neobot_ui_wiring` 门对齐。
+// ⚠️ **刻意不提供 `stage` 的字符串常量**：那是 `&'static str`，
+// 而 `SurfaceRejection` 需要 `Deserialize`（见 `Stage` 的注释）。
+// 前端的字面口径由 `surfaces.ts` 的 `SurfaceStage` 联合承担，
+// 两边靠 `nt_neobot_ui_wiring` 门对齐。
 
 /// 槽位的稳定序号（排序用）。
 ///

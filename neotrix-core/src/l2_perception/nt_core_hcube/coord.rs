@@ -135,20 +135,17 @@ mod tests {
         assert!((d - 2.0_f64.sqrt()).abs() < 1e-9);
     }
 
-    #[test]
 //     fn test_cosine_similarity_identical_is_one() {
 //         let c = HyperCoord::with(DimensionAxis::Safety, 0.7);
 //         assert!((c.cosine_similarity(&c) - 1.0).abs() < 1e-12);
 //     }
 
-    #[test]
 //     fn test_cosine_similarity_orthogonal_is_zero() {
 //         let a = HyperCoord::with(DimensionAxis::Abstraction, 1.0);
 //         let b = HyperCoord::with(DimensionAxis::Creativity, 1.0);
 //         assert!((a.cosine_similarity(&b)).abs() < 1e-12);
 //     }
 
-    #[test]
 //     fn test_cosine_similarity_all_zeros_is_zero() {
 //         let a = HyperCoord::new();
 //         let b = HyperCoord::new();

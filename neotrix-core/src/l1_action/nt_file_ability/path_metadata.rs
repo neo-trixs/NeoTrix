@@ -31,10 +31,11 @@ pub struct PathMetadata {
 impl PathMetadata {
     /// 从完整路径提取元数据
     pub fn from_path(path: &Path) -> Self {
-        let mut meta = Self::default();
-
-        // 文件名
-        meta.file_name = path.file_name().map(|s| s.to_string_lossy().into_owned());
+        // 文件名（初始化器内赋值，消除 field_reassign_with_default）
+        let mut meta = Self {
+            file_name: path.file_name().map(|s| s.to_string_lossy().into_owned()),
+            ..Self::default()
+        };
 
         // 父文件夹 → 业务员（父级若是订单文件夹则上溯一级取业务员）
         let sales_name: Option<String> = path.parent().and_then(|parent| {
@@ -73,9 +74,11 @@ impl PathMetadata {
 
     /// 从业务员+订单文件夹名提取元数据
     pub fn from_salesperson_order(salesperson: &str, order_folder: &str) -> Self {
-        let mut meta = Self::default();
-        meta.salesperson = Some(salesperson.to_string());
-        meta.order_folder = Some(order_folder.to_string());
+        let mut meta = Self {
+            salesperson: Some(salesperson.to_string()),
+            order_folder: Some(order_folder.to_string()),
+            ..Self::default()
+        };
         parse_order_folder(order_folder, &mut meta);
         meta
     }

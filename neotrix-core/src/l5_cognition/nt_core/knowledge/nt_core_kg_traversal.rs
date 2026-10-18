@@ -64,6 +64,12 @@ pub struct _CentralityMetrics {
     pub eigenvector_centrality: f64,
 }
 
+impl Default for KnowledgeGraph {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KnowledgeGraph {
     /// 创建新的知识图谱
     pub fn new() -> Self {

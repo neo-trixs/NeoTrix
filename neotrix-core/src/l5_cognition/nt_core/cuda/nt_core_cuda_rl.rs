@@ -93,6 +93,12 @@ pub struct _RLOptimizerStats {
     pub total_reward: f64,
 }
 
+impl Default for _CUDAAgentRLOptimizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _CUDAAgentRLOptimizer {
     /// 创建新的 CUDA Agent RL优化器
     pub fn new() -> Self {

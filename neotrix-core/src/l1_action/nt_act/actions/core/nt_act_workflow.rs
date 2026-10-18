@@ -149,6 +149,12 @@ pub struct WorkflowStats {
     pub avg_execution_time: u64,
 }
 
+impl Default for WorkflowEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl WorkflowEngine {
     /// 创建新的工作流引擎
     pub fn new() -> Self {

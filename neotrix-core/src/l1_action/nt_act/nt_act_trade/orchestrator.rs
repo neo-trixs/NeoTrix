@@ -790,7 +790,7 @@ impl TradeOrchestrator {
         let order = ProductionOrder {
             production_order_id: format!("PO-{}", uuid::Uuid::new_v4().simple()),
             contract_id: order_id.to_string(),
-            bom: materials.iter().cloned().collect(),
+            bom: materials.to_vec(),
             routing: Vec::new(),
             schedule: ProductionSchedule {
                 start_date: String::new(),
@@ -1125,7 +1125,7 @@ mod tests {
             "Looking for industrial machinery",
             vec!["machinery".into()],
         );
-        let (score, quality) = orch.qualify_lead(&lead_id).unwrap();
+        let (score, _quality) = orch.qualify_lead(&lead_id).unwrap();
         assert!(score > 0.0);
 
         // 创建交易
@@ -1146,7 +1146,7 @@ mod tests {
             "Need 500 units of widget A",
             vec!["widget".into()],
         );
-        let (score, quality) = orch.qualify_lead(&lead_id).unwrap();
+        let (score, _quality) = orch.qualify_lead(&lead_id).unwrap();
         assert!(score >= 20.0, "Alibaba lead should score >= 20: {}", score);
     }
 

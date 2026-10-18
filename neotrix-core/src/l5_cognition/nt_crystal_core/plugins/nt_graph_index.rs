@@ -31,7 +31,7 @@
 //!   - `verify`            四分量链分（novelty/grounding/bridge）
 //!   - `verify_robust`     子集稳健（两半前提都须达标，剔「只在一半前提上成立」的捷径）
 //!   - `premise_necessity` 留一必要性（delta≈0 = 搭便车前提）
-//! 本索引只负责「**给候选**」，裁决留给验证器 —— 职责不重叠。
+//!     本索引只负责「**给候选**」，裁决留给验证器 —— 职责不重叠。
 
 use std::collections::{HashMap, HashSet};
 

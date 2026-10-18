@@ -6,8 +6,10 @@
 
 /// 从订单文件夹名提取元数据
 pub fn extract_order_metadata(order_folder: &str) -> OrderMetadata {
-    let mut meta = OrderMetadata::default();
-    meta.order_folder = order_folder.to_string();
+    let mut meta = OrderMetadata {
+        order_folder: order_folder.to_string(),
+        ..Default::default()
+    };
 
     let mut parts: Vec<&str> = Vec::new();
     // 2026-09-27 修正: 订单文件夹常见"日期+国家"无空格粘连 (如 "4.02危地马拉")。

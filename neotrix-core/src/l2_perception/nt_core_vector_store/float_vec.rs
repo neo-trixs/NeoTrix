@@ -1,5 +1,4 @@
-/// Shared FloatVec + cosine distance for HNSW indexing.
-
+//! Shared FloatVec + cosine distance for HNSW indexing.
 use crate::l0_substrate::nt_core_math::cosine_distance_f32;
 
 /// f32 vector wrapper implementing `instant_distance::Point` (cosine distance).

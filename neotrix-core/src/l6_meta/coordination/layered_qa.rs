@@ -166,6 +166,12 @@ pub struct _LayeredQA {
     history: Vec<_LayeredQAResult>,
 }
 
+impl Default for _LayeredQA {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _LayeredQA {
     /// Create a layered QA checker with default configuration.
     ///

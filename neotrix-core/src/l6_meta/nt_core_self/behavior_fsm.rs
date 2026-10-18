@@ -11,9 +11,8 @@ use std::time::Instant;
 /// - TraceCollector: 收集 agent 执行轨迹
 /// - FsmBuilder: 轨迹 → FSM 转换
 /// - NextStepPredictor: FSM 状态上下文预测下一步
-/// - FailurePredictor: per-state 特征 → 失败概率
-
-/// FSM 状态
+/// - FailurePredictor: per-state 特征 → 失败概率///
+///   FSM 状态
 #[derive(Debug, Clone)]
 pub struct FsmState {
     pub id: String,

@@ -1333,6 +1333,12 @@ pub struct OnnxBackend {
     model_manager: ModelManager,
 }
 
+impl Default for OnnxBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl OnnxBackend {
     /// 创建 ONNX 后端
     pub fn new() -> Self {
@@ -1420,6 +1426,12 @@ impl SuperResolutionBackend for OnnxBackend {
 /// 插值后端实现 (CPU)
 pub struct InterpolationBackend;
 
+impl Default for InterpolationBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl InterpolationBackend {
     /// 创建插值后端
     pub fn new() -> Self {
@@ -1477,7 +1489,7 @@ pub struct BackendManager {
 impl BackendManager {
     /// 创建后端管理器
     pub fn new() -> Self {
-        let mut backends: Vec<Box<dyn SuperResolutionBackend>> = Vec::new();
+        let mut backends: Vec<Box<dyn SuperResolutionBackend>> = Vec::with_capacity(2);
         
         // 添加可用后端
         backends.push(Box::new(InterpolationBackend::new()));

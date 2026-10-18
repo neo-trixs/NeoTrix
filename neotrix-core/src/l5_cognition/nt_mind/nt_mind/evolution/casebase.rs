@@ -100,8 +100,7 @@ pub enum ConflictType {
     Other(String),
 }
 
-/// 严重度等级。
-
+/// 严重度等级。///
 /// 利益相关者。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Stakeholder {

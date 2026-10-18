@@ -43,7 +43,7 @@ use nt_core_capability_tree::nt_hub::{PluginCapabilityEntry, PluginCapabilitySou
 use nt_core_capability_tree::spine::{CapabilityDescriptor, CapabilityExecutor, CapabilityHealth};
 use serde_json::Value;
 
-use crate::nt_op_plugin::{self, OpPluginManifest, OpSpec};
+use crate::nt_op_plugin::{OpPluginManifest, OpSpec};
 use crate::nt_plugins::PluginManifest;
 
 /// 单命令插件的**唯一** op 名。
@@ -66,13 +66,6 @@ enum Engine {
 }
 
 impl Engine {
-    fn op_names(&self) -> Vec<String> {
-        match self {
-            Self::Multi { ops, .. } => ops.keys().cloned().collect(),
-            Self::Single { .. } => vec![SINGLE_OP.to_owned()],
-        }
-    }
-
     /// 解析出「要跑哪个子命令 + 传给 stdin 的入参」。
     ///
     /// ⛔ 未知 op / 缺 op（多 op 时）⇒ `Err`，**不**回落。
@@ -371,6 +364,9 @@ pub struct ManifestDirSource {
     dir: PathBuf,
 }
 
+/// 逐文件扫描的一行：路径 + 扫描结果（成功 `(entry, changed)` 或错误文本）。
+type ScanRow = (PathBuf, Result<(PluginCapabilityEntry, bool), String>);
+
 impl ManifestDirSource {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         Self { dir: dir.into() }
@@ -400,7 +396,7 @@ impl ManifestDirSource {
     }
 
     /// 逐文件扫描（每条都保留成功与失败，不丢信息）。
-    fn scan(&self) -> Vec<(PathBuf, Result<(PluginCapabilityEntry, bool), String>)> {
+    fn scan(&self) -> Vec<ScanRow> {
         self.json_files()
             .into_iter()
             .map(|p| {
@@ -512,7 +508,6 @@ mod tests {
     /// 后者需 `unsafe`，会被 `#![forbid(unsafe_code)]` 正确拦下
     /// （`nt-core-capability-tree` 的 dev-deps 注记记的就是这次教训）。
     fn block_on<T>(fut: BoxFuture<'static, T>) -> T {
-        use std::future::Future as _;
         let mut fut = fut;
         let waker = std::task::Waker::noop();
         let mut cx = std::task::Context::from_waker(waker);

@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn test_extrapolator() {
-        let mut ext = Extrapolator::new();
+        let ext = Extrapolator::new();
         assert_eq!(ext.data_points.len(), 0);
     }
 }

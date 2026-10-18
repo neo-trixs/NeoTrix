@@ -150,7 +150,7 @@ mod tests {
         let snapshot = manager.create_snapshot("env-1").unwrap();
         assert_eq!(snapshot.env_id, "env-1");
 
-        let restore_time = manager.restore_snapshot(&snapshot.id).unwrap();
-        assert!(restore_time >= 0);
+        // 快照恢复保留为冒烟调用（原 assert!(>= 0) 恒真被移除；unused_comparisons，2026-10-18）
+        manager.restore_snapshot(&snapshot.id).unwrap();
     }
 }

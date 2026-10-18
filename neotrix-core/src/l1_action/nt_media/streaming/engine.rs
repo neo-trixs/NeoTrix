@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use tokio::sync::mpsc;
 use super::types::{AggregateProgress, DownloadConfig, DownloadProgressSnapshot, DownloadStatus, DownloadTask};
-use super::dl_fs::{check_disk_space, detect_filename, done_marker_path, is_done, make_dl_tmp_dir, merge_chunks, write_done_marker};
+use super::dl_fs::{check_disk_space, detect_filename, is_done, make_dl_tmp_dir, merge_chunks, write_done_marker};
 use super::parallel::http_chunk_download;
 use super::{record_mirror_speed, resolve_mirror};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -459,6 +459,7 @@ impl Default for DownloadEngine {
 #[cfg(test)]
 mod p0_regression_tests {
     use super::*;
+    use crate::l1_action::nt_media::done_marker_path;
     use crate::l1_action::nt_media::streaming::types::DownloadTask;
 
     /// P0 回归（2026-10-02）：**HEAD 返回 Content-Length 时，
@@ -474,6 +475,7 @@ mod p0_regression_tests {
     /// 前者是「有没有真的传输」的**唯一**可观测信号 —— 落盘大小可以被
     /// 预分配/零填充伪造，正是原缺陷能藏住的原因。
     #[tokio::test]
+    #[allow(non_snake_case)]
     async fn 有ContentLength时必须真的传输字节() {
         use axum::routing::get;
         use axum::Router;
@@ -654,6 +656,7 @@ mod range_honoured_tests {
     /// 这条测试让两端都被钉住：`aa921122` 的测试钉「忽略 Range」，
     /// 本条钉「遵守 Range」。
     #[tokio::test]
+    #[allow(non_snake_case)]
     async fn 服务端遵守Range时按区间精确落盘() {
         use axum::http::{header, HeaderMap, StatusCode};
         use axum::response::Response;

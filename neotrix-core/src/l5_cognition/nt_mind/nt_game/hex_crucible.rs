@@ -730,7 +730,7 @@ impl NtGameEnv for HexCrucible {
                         info: serde_json::json!({"error": e}),
                     })
             }
-            "Pass" | _ => self.try_pass(pid).unwrap_or_else(|e| StepResult {
+            _ => self.try_pass(pid).unwrap_or_else(|e| StepResult {
                 observation: self.make_observation(),
                 reward: -0.1,
                 done: false,

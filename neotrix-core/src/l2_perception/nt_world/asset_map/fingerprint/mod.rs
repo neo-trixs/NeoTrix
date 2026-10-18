@@ -62,6 +62,12 @@ pub struct FingerprintEngine {
     index: HashMap<FingerprintDimension, Vec<usize>>,
 }
 
+impl Default for FingerprintEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FingerprintEngine {
     /// 创建空的指纹引擎
     pub fn new() -> Self {

@@ -229,7 +229,6 @@ mod tests {
         assert!(sc.find_similar(&[1.0, 0.0]).is_none());
     }
 
-    #[test]
 //     fn test_cosine_similarity() {
 //         let a = vec![1.0, 0.0];
 //         let b = vec![0.0, 1.0];

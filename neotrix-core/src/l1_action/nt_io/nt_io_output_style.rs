@@ -437,6 +437,7 @@ mod resolve_degrade_tests {
     /// 构造方式：`OutputStyleRegistry::new()` 恒插入 `Plain`，
     /// 故用手工构造绕过构造器 —— 这正是 `expect` 变成可达的那条未来路径。
     #[test]
+    #[allow(non_snake_case)]
     fn 无Plain时降级为恒等透传() {
         let mut reg = OutputStyleRegistry::new();
         // ⭐ 模拟「未来加了 remove()/反序列化路径」：抽掉 Plain
@@ -460,6 +461,7 @@ mod resolve_degrade_tests {
 
     /// 正常路径不变：`Plain` 在时未知 id 回退 `Plain`。
     #[test]
+    #[allow(non_snake_case)]
     fn 有Plain时未知id回退Plain() {
         let reg = OutputStyleRegistry::new();
         assert!(

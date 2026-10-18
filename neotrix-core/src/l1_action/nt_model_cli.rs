@@ -298,7 +298,7 @@ fn run_streaming(
     });
     if let Some(errpipe) = stderr {
         std::thread::spawn(move || {
-            for line in std::io::BufReader::new(errpipe).lines().flatten() {
+            for line in std::io::BufReader::new(errpipe).lines().map_while(Result::ok) {
                 if etx.send(line).is_err() {
                     break;
                 }

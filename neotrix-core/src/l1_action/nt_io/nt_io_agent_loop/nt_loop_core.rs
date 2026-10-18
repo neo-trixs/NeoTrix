@@ -68,7 +68,7 @@ impl AgentLoop {
         for _round in 0..self.max_tool_rounds {
             let request = self.build_request();
             let response = self.backend.complete(&request).await?;
-            self.last_usage = Some(response.usage.clone());
+            self.last_usage = Some(response.usage);
 
             match response.finish_reason {
                 FinishReason::Tool => {
@@ -156,7 +156,7 @@ impl AgentLoop {
                             response_tool_calls.extend(calls);
                         }
                         response_finish = resp.finish_reason;
-                        self.last_usage = Some(resp.usage.clone());
+                        self.last_usage = Some(resp.usage);
                     }
                     Err(e) => {
                         // 单 chunk 失败：返回已累积文本 + 错误。
@@ -317,7 +317,7 @@ impl AgentLoop {
                             response_tool_calls.extend(calls);
                         }
                         response_finish = resp.finish_reason;
-                        self.last_usage = Some(resp.usage.clone());
+                        self.last_usage = Some(resp.usage);
                     }
                     Err(e) => {
                         // 单 chunk 失败：返回已累积文本 + 错误。

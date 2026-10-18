@@ -5,8 +5,7 @@ use std::time::{Duration, Instant};
 ///
 /// 参考: arXiv:2608.27454 "WikiSkill: A Persistent Knowledge Base for Skill Evolution"
 /// 核心思想: 三层分离 (原始经验/累积知识/可执行技能),
-/// 支持技能跨模型迁移和知识库与技能协同演化。
-
+/// 支持技能跨模型迁移和知识库与技能协同演化。///
 /// 原始经验条目
 #[derive(Debug, Clone)]
 pub struct RawExperience {

@@ -180,9 +180,9 @@ impl SafeDeleter {
         #[derive(Serialize)]
         struct BackupEntry { path: PathBuf, size_bytes: u64, backup_time: String }
 
-        let entries: Vec<BackupEntry> = paths.iter().filter_map(|p| {
+        let entries: Vec<BackupEntry> = paths.iter().map(|p| {
             let size = std::fs::metadata(p).ok().map(|m| m.len()).unwrap_or(0);
-            Some(BackupEntry { path: p.clone(), size_bytes: size, backup_time: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string() })
+            BackupEntry { path: p.clone(), size_bytes: size, backup_time: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string() }
         }).collect();
 
         let manifest = serde_json::to_string_pretty(&entries).map_err(|e| format!("序列化失败: {}", e))?;

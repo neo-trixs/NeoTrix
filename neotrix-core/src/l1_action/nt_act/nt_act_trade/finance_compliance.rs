@@ -427,7 +427,7 @@ impl FinanceEngine {
 
         let risk_score = soft_clauses.len() as f64 * 15.0 + discrepancies.len() as f64 * 10.0;
         let recommendation = match risk_score {
-            s if s == 0.0 => LcRecommendation::Accept,
+            0.0 => LcRecommendation::Accept,
             s if s <= 30.0 => LcRecommendation::AcceptWithAmendment,
             s if s <= 60.0 => LcRecommendation::RequestClarification,
             _ => LcRecommendation::Reject,

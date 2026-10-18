@@ -27,7 +27,7 @@
 //! - 调未知 `op` ⇒ [`OpPluginError::UnknownOp`]，**不**回落到第一个 op。
 //! - 子进程失败 ⇒ 原样带上游 stderr 摘要，**不**吞。
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};

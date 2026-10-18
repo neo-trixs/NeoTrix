@@ -40,6 +40,12 @@ pub struct _TamperStats {
     pub triggers_by_rule: std::collections::HashMap<String, u32>,
 }
 
+impl Default for TamperEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TamperEngine {
     /// 创建新的篡改引擎
     pub fn new() -> Self {

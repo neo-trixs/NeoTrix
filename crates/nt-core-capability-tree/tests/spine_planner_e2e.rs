@@ -15,7 +15,7 @@
 
 use nt_core_capability_tree::planner::{compose_chain, project_tools, tool_name_index};
 use nt_core_capability_tree::spine::{
-    CapabilityDescriptor, CapabilityExecutor, CapabilityHealth, Spine, SpineExecutor,
+    CapabilityDescriptor, CapabilityExecutor, CapabilityHealth, Spine,
 };
 use serde_json::{json, Value};
 
@@ -251,7 +251,7 @@ fn 不健康者从三处同时消失() {
     assert!(compose_chain(&sp, query, 1.0, 10).iter().any(|s| s.id == id));
 
     // 注入不健康（执行器句柄在 spine 内部，用 replace 换入同 id 的坏实现）
-    let mut broken = CountingExec::new(id, &["render", "png", "stage:0"], "media/render");
+    let broken = CountingExec::new(id, &["render", "png", "stage:0"], "media/render");
     broken.healthy.store(false, std::sync::atomic::Ordering::SeqCst);
     sp.replace(std::sync::Arc::new(broken)).expect("替换应成功");
 

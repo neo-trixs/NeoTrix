@@ -4,7 +4,6 @@
 //! 不变量：Goal 一旦创建不可删除（只能完成/失败）
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// 目标状态
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

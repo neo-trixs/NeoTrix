@@ -16,7 +16,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::nt_antibody::ClaimBook;
 use crate::nt_prices::PriceRegistry;
@@ -287,11 +287,11 @@ mod tests {
     /// 收敛到同一可观测行为，硬凑变异只能测耗时，不测对错，不写）.
     #[test]
     fn deadline_cancel_fires_unless_done() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::AtomicBool;
         let token = Arc::new(crate::nt_cancel::StopToken::new());
         let done = Arc::new(AtomicBool::new(false));
         spawn_deadline_cancel(token.clone(), done.clone(), Duration::from_millis(50));
-        let start = Instant::now();
+        let start = std::time::Instant::now();
         while !token.is_cancelled() && start.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(5));
         }

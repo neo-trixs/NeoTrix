@@ -37,7 +37,7 @@ pub fn nt_export_supported(target: &str) -> Option<NtCadExport> {
 
 /// 单位约定检查：模型单位必须为 mm（XY 平面 / +Z 朝上由调用方保证，此处只验单位声明）。
 pub fn nt_unit_is_mm(unit: &str) -> bool {
-    unit.trim().to_ascii_lowercase() == "mm"
+    unit.trim().eq_ignore_ascii_case("mm")
 }
 
 /// 交接有效性：目标受支持 + 单位 mm + 有快照证据。三者缺一 ⇒ `false`

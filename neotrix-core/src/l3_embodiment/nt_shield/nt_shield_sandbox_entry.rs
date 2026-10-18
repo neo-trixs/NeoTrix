@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use crate::l0_substrate::nt_platform::{
-    current_platform, ExitStatus as PlatformExitStatus, FsAccess, Pid, Platform, PlatformError,
+    current_platform, ExitStatus as PlatformExitStatus, FsAccess, Platform, PlatformError,
     Signal, SandboxConfig as PlatformSandboxConfig,
 };
 use crate::l3_embodiment::l1_facade::{L1Error, L1Result};
@@ -436,6 +436,7 @@ impl _SandboxPool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::l0_substrate::nt_platform::Pid;
 
     #[test]
     fn test_sandbox_default() {

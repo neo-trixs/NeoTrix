@@ -84,6 +84,12 @@ pub struct KVCacheLayout {
     pub memory_gb: f64,
 }
 
+impl Default for KVCacheOptimizer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KVCacheOptimizer {
     /// Create default KV cache optimizer
     pub fn new() -> Self {

@@ -217,6 +217,7 @@ mod mode_parse_tests {
     /// `Disabled` 是「不设限」，把它当兜底值是最危险的一种 ——
     /// 用户拼错一个字母 ⇒ 保护全没了。
     #[test]
+    #[allow(non_snake_case)]
     fn unknown_mode_is_ERR_and_never_falls_back_to_disabled() {
         for bad in [
             "danger-full-access", // codex 的档名 —— 本仓没有，不能静默吞

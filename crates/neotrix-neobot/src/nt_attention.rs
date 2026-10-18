@@ -27,7 +27,6 @@
 //! 二者互补：一个是总量上限，一个是排队与点名。
 
 use crate::nt_error::NtBotError;
-use crate::nt_handoff::HandoffState;
 use crate::nt_store::NeobotStore;
 use crate::nt_store::nt_store_review::ReviewItem;
 use chrono::Utc;
@@ -140,9 +139,6 @@ pub fn brief(store: &NeobotStore, now_epoch: i64) -> Result<Brief, NtBotError> {
 
     // ③ 在途委托（非终态、且不在 ① 里）。
     for h in store.list_handoffs(None)? {
-        if !h.is_open() || h.state == HandoffState::Running && false {
-            continue;
-        }
         if h.state.is_terminal() {
             continue;
         }

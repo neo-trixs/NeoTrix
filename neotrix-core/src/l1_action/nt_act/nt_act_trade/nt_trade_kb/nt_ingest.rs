@@ -209,7 +209,7 @@ pub fn ingest_table(
             }
         };
         let supplier_id = upsert_supplier(&tx, &supplier_name, Some(file_label))?;
-        let grade = get("档次").to_string();
+        let _grade = get("档次").to_string();
 
         // ---- product (型号身份) ----
         // 别名解析: **首个非空值优先**, 空列不参与。

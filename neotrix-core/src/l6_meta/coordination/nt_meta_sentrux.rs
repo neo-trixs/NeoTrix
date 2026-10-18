@@ -106,6 +106,12 @@ pub struct McpToolResult {
     pub success: bool,
 }
 
+impl Default for SentruxSensor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SentruxSensor {
     /// Create a new Sentrux sensor with default rules.
     ///

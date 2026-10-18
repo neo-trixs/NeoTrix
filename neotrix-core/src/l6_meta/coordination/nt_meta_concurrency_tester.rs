@@ -90,6 +90,12 @@ pub struct ConcurrencyStats {
     pub avg_session_duration: f64,
 }
 
+impl Default for ConcurrencyIsolationTester {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ConcurrencyIsolationTester {
     /// Create a new concurrency isolation tester with default configuration.
     ///

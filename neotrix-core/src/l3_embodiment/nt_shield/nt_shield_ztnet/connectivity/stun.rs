@@ -286,6 +286,12 @@ pub struct StunClient {
     binding_request: Option<Bytes>,
 }
 
+impl Default for StunClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StunClient {
     /// 创建新客户端
     pub fn new() -> Self {

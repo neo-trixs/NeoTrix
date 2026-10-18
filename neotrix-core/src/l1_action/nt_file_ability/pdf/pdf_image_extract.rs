@@ -139,29 +139,27 @@ pub fn extract_pdf_images(
         xref_map.insert(xref, true);
 
         // 提取图像信息
-        if let Some(img) = extract_image_from_xobject(&doc, xobj_dict, page_num, xref, config) {
-            if let Ok(img_data) = img {
-                // 保存图像文件
-                let filename = format!("page_{}_img_{}.png", page_num + 1, xref);
-                let output_path = output_dir.join(&filename);
+        if let Some(Ok(img_data)) = extract_image_from_xobject(&doc, xobj_dict, page_num, xref, config) {
+            // 保存图像文件
+            let filename = format!("page_{}_img_{}.png", page_num + 1, xref);
+            let output_path = output_dir.join(&filename);
 
-                if let Err(e) = std::fs::write(&output_path, &img_data.bytes) {
-                    eprintln!("保存图像失败: {e}");
-                    return Ok(true); // 继续遍历
-                }
-
-                images.push(PdfExtractedImage {
-                    page: page_num,
-                    xref,
-                    width: img_data.width,
-                    height: img_data.height,
-                    color_channels: img_data.color_channels,
-                    original_format: img_data.format,
-                    output_path: output_path.display().to_string(),
-                    size_bytes: img_data.bytes.len(),
-                    has_alpha: img_data.has_alpha,
-                });
+            if let Err(e) = std::fs::write(&output_path, &img_data.bytes) {
+                eprintln!("保存图像失败: {e}");
+                return Ok(true); // 继续遍历
             }
+
+            images.push(PdfExtractedImage {
+                page: page_num,
+                xref,
+                width: img_data.width,
+                height: img_data.height,
+                color_channels: img_data.color_channels,
+                original_format: img_data.format,
+                output_path: output_path.display().to_string(),
+                size_bytes: img_data.bytes.len(),
+                has_alpha: img_data.has_alpha,
+            });
         }
         Ok(true) // 继续遍历
     })?;

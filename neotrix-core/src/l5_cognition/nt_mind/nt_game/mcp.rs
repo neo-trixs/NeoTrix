@@ -763,7 +763,7 @@ mod tests {
 
     #[test]
     fn test_session_manager_unknown_session() {
-        let mut mgr = GameSessionManager::new();
+        let mgr = GameSessionManager::new();
         let err = mgr.observe("nonexistent").unwrap_err();
         assert!(err.contains("No session"));
     }

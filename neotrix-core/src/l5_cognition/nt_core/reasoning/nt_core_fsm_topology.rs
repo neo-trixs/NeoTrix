@@ -114,6 +114,12 @@ pub struct _FSMStats {
     pub avg_prediction_accuracy: f64,
 }
 
+impl Default for _FSMBehaviorTopologyEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _FSMBehaviorTopologyEngine {
     /// 创建新的 FSM 行为拓扑引擎
     pub fn new() -> Self {

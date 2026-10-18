@@ -321,8 +321,11 @@ pub fn install_crash_hook() {
                     Some(l) => format!("{}:{}", l.file(), l.line()),
                     None => "位置未知".to_string(),
                 };
-                // hook 内不得再 panic：写失败（stderr 关闭等）即丢弃。
-                let _ = writeln!(std::io::stderr(), "{}", crash_note(&summary, &location));
+                // hook 内不得再 panic（eprintln! 失败即二次 panic）⇒ 写失败只走
+                // log! 通道记录（log 宏自身不 panic），不再写第二个输出通道。
+                if let Err(e) = writeln!(std::io::stderr(), "{}", crash_note(&summary, &location)) {
+                    log::error!("[crash-hook] stderr 不可写，崩溃说明未能输出: {e}");
+                }
             }
             prev(info);
         }));
@@ -863,16 +866,14 @@ impl NtInnerLoop {
             });
             if let CompactDecision::Compact {
                 keep_count,
-                checkpoint,
+                checkpoint: Turn::Compaction(text),
                 ..
             } = decision
             {
                 // 规划层 Compact 恒产 Turn::Compaction（不编造摘要）；他形 fail-closed 不折。
-                if let Turn::Compaction(text) = checkpoint {
-                    let to_remove = count_rounds(&transcript).saturating_sub(keep_count);
-                    if to_remove > 0 {
-                        transcript = fold_transcript(&transcript, to_remove, &text);
-                    }
+                let to_remove = count_rounds(&transcript).saturating_sub(keep_count);
+                if to_remove > 0 {
+                    transcript = fold_transcript(&transcript, to_remove, &text);
                 }
             }
         }
@@ -1029,7 +1030,9 @@ impl NtInnerLoop {
         let mut f = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
-            .create(true)
+            // 读-合并-写流程：先读旧内容再并集，⛔ 不能 truncate(true)（会先清空导致合并来源为空）；
+            // 实际截断由写入前的 f.set_len(0) 显式执行。truncate(false) 显式声明满足 clippy::suspicious_open_options。
+            .create(true).truncate(false)
             .open(path)
             .map_err(|e| format!("open failed: {e}"))?;
         f.lock_exclusive()
@@ -1269,7 +1272,7 @@ impl NtDialogueDistill {
     /// - 同域判定用 `domain` 字符串包含（与 `CrossSource::extract_cross_
     ///   source_patterns` 的既有口径同形），为空域不配对（防全域乱配）；
     /// - 结果按 `(domain, chosen)` 排序保证确定性（输入 Vec 序不定）。
-    /// DPO 配对谓词（单源）：成功方案与失败教训能否成对。
+    ///   DPO 配对谓词（单源）：成功方案与失败教训能否成对。
     ///
     /// 为什么抽成公开函数：此前有**两套**配对逻辑 —— `distill_dpo_pairs`
     /// （严格：同域＋可复用＋双长度门＋确定性）与 `NtTrainExport::dpo_lines`
@@ -1674,7 +1677,7 @@ mod tests {
         assert!(outcome.usage.tokens_in > 0, "tokens_in 应实喂，got {}", outcome.usage.tokens_in);
         assert!(outcome.usage.tokens_out > 0, "tokens_out 应实喂，got {}", outcome.usage.tokens_out);
         // duration_ms 为 wall-clock，本机执行极短但应 ≥ 0（允许 0，仅断言字段存在且非负）。
-        assert!(outcome.usage.duration_ms >= 0);
+        //（原 assert!(outcome.usage.duration_ms >= 0) 恒真被移除；unused_comparisons，2026-10-18）
         // 轮数至少 1 轮；prompts 视是否触达人审而定（可能第 1 轮即收敛）。
         assert!(outcome.rounds >= 1);
     }

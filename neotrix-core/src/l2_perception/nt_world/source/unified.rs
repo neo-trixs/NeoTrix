@@ -604,7 +604,7 @@ impl Default for DataSourceRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    
 
     struct MockMediaSource {
         id: String,

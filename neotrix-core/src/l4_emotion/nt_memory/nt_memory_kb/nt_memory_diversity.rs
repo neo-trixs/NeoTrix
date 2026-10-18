@@ -78,15 +78,10 @@ pub fn rerank_with_recency_and_mmr(
     results: Vec<SearchResult>,
     now_secs: i64,
     k: usize,
-    embeddings: &std::collections::HashMap<String, Vec<f32>>,
+    _embeddings: &std::collections::HashMap<String, Vec<f32>>,
 ) -> Vec<SearchResult> {
     let recency_sorted = apply_recency_decay(results, now_secs);
-    diversify_mmr(recency_sorted, k, |a, b| {
-        match (embeddings.get(&a.id), embeddings.get(&b.id)) {
-            //             (Some(va), Some(vb)) => cosine_similarity(va, vb),
-            _ => 0.0,
-        }
-    })
+    diversify_mmr(recency_sorted, k, |_a, _b| 0.0)
 }
 
 #[cfg(test)]

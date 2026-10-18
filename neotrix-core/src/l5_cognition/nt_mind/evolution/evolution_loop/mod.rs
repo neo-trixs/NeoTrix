@@ -17,7 +17,7 @@
 //! - `nt_loop_mutate` — 变异: 自动修复周期
 //! - `nt_loop_core` — 主循环: run_cycle + 仪表盘 + 诊断入口 + Provider 适配
 //! - `nt_loop_tests` — 单测 (#[cfg(test)] 门控)
-//! 外部 `evolution_loop::X` 路径经 `pub use` 保持不变。
+//!   外部 `evolution_loop::X` 路径经 `pub use` 保持不变。
 
 pub mod nt_loop_core;
 pub mod nt_loop_evaluate;

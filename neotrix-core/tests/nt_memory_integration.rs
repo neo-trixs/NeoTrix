@@ -16,14 +16,9 @@ use neotrix::l4_emotion::nt_memory::consolidation::consolidator::{
     ConsolidationConfig, MemoryConsolidator, PromotionType,
 };
 use neotrix::l4_emotion::nt_memory::consolidation::working::WorkingMemory;
-use neotrix::l4_emotion::nt_memory::decay_forgetting::config::DecayConfig;
-use neotrix::l4_emotion::nt_memory::decay_forgetting::curves::exponential_decay;
 use neotrix::l4_emotion::nt_memory::decay_forgetting::pruner::{
-    compute_retention, prune_by_retention, DecayPruneConfig,
+    prune_by_retention, DecayPruneConfig,
 };
-use neotrix::l4_emotion::nt_memory::entity_linking::extract_entities;
-use neotrix::l4_emotion::nt_memory::entity_linking::index::EntityIndex;
-use neotrix::l4_emotion::nt_memory::entity_linking::linker::EntityLinker;
 use neotrix::l4_emotion::nt_memory::entity_linking::{EntityType, link_text};
 use neotrix::l4_emotion::nt_memory::hybrid_retrieval::bm25_search::BM25Index;
 use neotrix::l4_emotion::nt_memory::hybrid_retrieval::entity_search::EntityIndex as HEntityIndex;
@@ -244,10 +239,10 @@ fn hybrid_retrieval_full_pipeline() {
     let mut sem = SemanticIndex::new();
     let mut bm25 = BM25Index::new();
     let mut entity_idx = HEntityIndex::new();
-    let scorer = TemporalScorer::default();
+    let _scorer = TemporalScorer::default();
     let engine = FusionEngine::new(FusionWeights::balanced());
 
-    for (id, content, ts) in &documents {
+    for (id, content, _ts) in &documents {
         sem.index(id, content);
         bm25.index(id, content);
         entity_idx.index(
@@ -552,11 +547,11 @@ fn empty_pipeline_no_panic() {
     let consolidated = consolidator.consolidate(vec![]);
     assert!(consolidated.is_empty());
 
-    let mut bm25 = BM25Index::new();
+    let bm25 = BM25Index::new();
     let results = bm25.search("test", 5);
     assert!(results.is_empty());
 
-    let mut sem = SemanticIndex::new();
+    let sem = SemanticIndex::new();
     let results = sem.search("test", 5);
     assert!(results.is_empty());
 }

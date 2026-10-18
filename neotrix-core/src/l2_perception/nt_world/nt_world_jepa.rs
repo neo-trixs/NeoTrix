@@ -1,24 +1,24 @@
-/// JEPA World Model — JepaWorldModel
-///
-/// 本文件两种预测器分工（2026-10-10 定，勿合并）：
-/// - `JepaPredictor`（echo 基线，f32）：horizon rollout / 不确定性路径
-///   （panorama_pipeline encode、全脑 cortex uncertainty、prepare_call confidence），
-///   三处活路依赖其 f32 回放语义，改动即改行为。
-/// - `FactoredPredictor`（OPF 因子基线，f64）：daemon 能量路径
-///   （`WorldModelV2`），因子级能量可定位。
-/// 数值类型与不确定性模型不同，统一实现即引入静默精度/行为漂移；
-/// 真统一发生在训练权重到位时（两者同换），不在基线期。
-/// 方法来源：JEPA-Anything（Gen-Verse，Apache-2.0 —— **只取其 README 与
-/// 所引论文已发表的方法思想（OPF：latent 状态 → 正交互补因子 → 各自预测
-/// 通路 → 重组），不复制其任何代码**）。
-///
-/// 两档语义（泾渭分明）：
-/// - `new()` ＝ 未配置（dim 0）：`predict`/`encode` 照旧返回 `Err`
-///   （历史行为 preserved；显式"没配好"不断言任何事）。
-/// - `with_factored(d, k)` ＝ 确定性 OPF 基线：可计算值，但**不是训练出的智能**，
-///   处处标注 baseline。训练权重一到即整体替换（见各函数文档）。
-
-/// Error returned when JEPA model is not integrated.
+//! JEPA World Model — JepaWorldModel
+//!
+//! 本文件两种预测器分工（2026-10-10 定，勿合并）：
+//! - `JepaPredictor`（echo 基线，f32）：horizon rollout / 不确定性路径
+//!   （panorama_pipeline encode、全脑 cortex uncertainty、prepare_call confidence），
+//!   三处活路依赖其 f32 回放语义，改动即改行为。
+//! - `FactoredPredictor`（OPF 因子基线，f64）：daemon 能量路径
+//!   （`WorldModelV2`），因子级能量可定位。
+//!
+//! 数值类型与不确定性模型不同，统一实现即引入静默精度/行为漂移；
+//! 真统一发生在训练权重到位时（两者同换），不在基线期。
+//! 方法来源：JEPA-Anything（Gen-Verse，Apache-2.0 —— **只取其 README 与
+//! 所引论文已发表的方法思想（OPF：latent 状态 → 正交互补因子 → 各自预测
+//! 通路 → 重组），不复制其任何代码**）。
+//!
+//! 两档语义（泾渭分明）：
+//! - `new()` ＝ 未配置（dim 0）：`predict`/`encode` 照旧返回 `Err`
+//!   （历史行为 preserved；显式"没配好"不断言任何事）。
+//! - `with_factored(d, k)` ＝ 确定性 OPF 基线：可计算值，但**不是训练出的智能**，
+//!   处处标注 baseline。训练权重一到即整体替换（见各函数文档）。///
+///   Error returned when JEPA model is not integrated.
 const JEPA_NOT_WIRED: &str =
     "JEPA world model not wired: requires Joint Embedding Predictive Architecture model integration";
 
@@ -181,6 +181,12 @@ impl FactoredPredictor {
 pub struct JepaWorldModel {
     /// 为空（dim 0）时保持历史行为：`predict`/`encode` 返回 `Err`。
     predictor: FactoredPredictor,
+}
+
+impl Default for JepaWorldModel {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl JepaWorldModel {

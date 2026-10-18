@@ -1,11 +1,10 @@
-/// True Replay 验证 —— teamEvolver 吸收 (2026-08-25)
-///
-/// 核心机制：
-/// - Baseline vs Candidate 并行执行真实运行时
-/// - Checklist-gated 验证门 (必须全部通过才接受)
-/// - 并发 Baseline + Candidate 运行，对比输出/行为/指标
-/// - 只有 Candidate 全维度优于 Baseline 才接受
-
+//! True Replay 验证 —— teamEvolver 吸收 (2026-08-25)
+//!
+//! 核心机制：
+//! - Baseline vs Candidate 并行执行真实运行时
+//! - Checklist-gated 验证门 (必须全部通过才接受)
+//! - 并发 Baseline + Candidate 运行，对比输出/行为/指标
+//! - 只有 Candidate 全维度优于 Baseline 才接受
 use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use super::SkillDocEntry;

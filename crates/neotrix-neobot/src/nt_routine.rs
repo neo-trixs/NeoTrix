@@ -154,19 +154,19 @@ pub fn routine_actor(name: &str) -> String {
 }
 
 // ── 守护循环（2026-10-12）─────────────────────────────────────────────────
-///
-/// 补 `NEOBOT-RUNTIME-ARCH` §3 的 Routines 真缺口：原先 `sweep_routines` **只由
-/// CLI 手动触发**（`cmd_routine_sweep`），没有常驻执行面 ⇒ 到期例行在没人手点时
-/// 永远不跑。
-///
-/// 监督模式取自 DSH `src-tauri/src/service/scheduler/mod.rs`（MIT，已读原文）并熔炼：
-/// - **自有实例守卫**（DSH `has_owned_process`）：pidfile 锁，防两个 daemon 重复 fire。
-/// - **有界兜底轮询**（DSH 5s interval → 我方按 routines 地板取更长）：无 cron 依赖。
-/// - **健康对账**（DSH「丢进程即回退 Stopped」）：引擎起不来要**说出来**并连续计数，
-///   不是静默空转。
-///
-/// ⛔ 决策：本仓**不引入 cron 表达式**（无 cron 依赖，`interval_secs` 足够，与既有
-/// 「不取 cron」同律）；⛔ 单机单 owner，不做多租户。
+//
+// 补 `NEOBOT-RUNTIME-ARCH` §3 的 Routines 真缺口：原先 `sweep_routines` **只由
+// CLI 手动触发**（`cmd_routine_sweep`），没有常驻执行面 ⇒ 到期例行在没人手点时
+// 永远不跑。
+//
+// 监督模式取自 DSH `src-tauri/src/service/scheduler/mod.rs`（MIT，已读原文）并熔炼：
+// - **自有实例守卫**（DSH `has_owned_process`）：pidfile 锁，防两个 daemon 重复 fire。
+// - **有界兜底轮询**（DSH 5s interval → 我方按 routines 地板取更长）：无 cron 依赖。
+// - **健康对账**（DSH「丢进程即回退 Stopped」）：引擎起不来要**说出来**并连续计数，
+//   不是静默空转。
+//
+// ⛔ 决策：本仓**不引入 cron 表达式**（无 cron 依赖，`interval_secs` 足够，与既有
+// 「不取 cron」同律）；⛔ 单机单 owner，不做多租户。
 
 /// 守护循环的兜底轮询间隔秒（下限 15min，与例行地板同值；不允许更密）。
 pub const DAEMON_MIN_POLL_SECS: i64 = MIN_INTERVAL_SECS;
@@ -402,7 +402,6 @@ mod tests {
             trade_api_url: String::new(),
             ui_mode: crate::nt_config::UIMode::default(),
         };
-        let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         let store = crate::nt_store::NeobotStore::open(":memory:").expect("open");
         (config, store)
     }

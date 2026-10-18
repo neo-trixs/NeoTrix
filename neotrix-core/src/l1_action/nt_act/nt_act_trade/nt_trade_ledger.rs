@@ -61,12 +61,7 @@ impl NtDocStatus {
     /// Submitted→Draft（红冲退回，Tech 术语叫 revert）。
     /// 其余一律拒绝（含终态的任何转出）。
     pub fn can_transition(&self, next: NtDocStatus) -> bool {
-        match (self, next) {
-            (NtDocStatus::Draft, NtDocStatus::Submitted) => true,
-            (NtDocStatus::Submitted, NtDocStatus::Cancelled) => true,
-            (NtDocStatus::Submitted, NtDocStatus::Draft) => true,
-            _ => false,
-        }
+        matches!((self, next), (NtDocStatus::Draft, NtDocStatus::Submitted) | (NtDocStatus::Submitted, NtDocStatus::Cancelled) | (NtDocStatus::Submitted, NtDocStatus::Draft))
     }
 
     /// 状态转移：非法转移返回 `Err`（fail-closed，不静默保持）。

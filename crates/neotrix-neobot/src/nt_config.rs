@@ -16,6 +16,7 @@ use crate::nt_error::NtBotError;
 /// - Bypass：全执行、永不停轮（审计如实记原裁决 + `bypass=1`，不洗白）；
 /// - DryRun：影子（记行不执行，永不停轮；R9 计数器的测量位）；
 /// - Enforce：旧名（行为恒等于 Auto；配置文件/环境变量旧值零迁移）。
+///
 /// Plan 无变体 —— turn-loop 尚无 plan 确认流，变体即“为按钮发明后端”；
 /// UI 五档照画，Plan 置灰并写原因（`grade_list` 末项，D-UI-04 同律）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -275,7 +276,8 @@ impl NeobotConfig {
             if !url.trim().is_empty() {
                 cfg.trade_api_url = url.trim().to_owned();
             }
-        }        if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
+        }
+        if let Ok(dir) = std::env::var("NEOBOT_DATA_DIR") {
             if !dir.trim().is_empty() {
                 cfg.data_dir = PathBuf::from(dir.trim());
                 cfg.workspace_dir = cfg.data_dir.join("workspace");

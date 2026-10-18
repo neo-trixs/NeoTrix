@@ -51,7 +51,7 @@ impl ExcelCapability {
         let tables = Self::xlsx_read(path)?;
         let table = tables.first().ok_or("无工作表")?;
 
-        let (template, map) = Self::detect_template(&[table.headers.clone()])
+        let (template, map) = Self::detect_template(std::slice::from_ref(&table.headers))
             .unwrap_or((TemplateType::Unknown, Default::default()));
 
         let metadata = Self::extract_metadata(std::path::Path::new(path));

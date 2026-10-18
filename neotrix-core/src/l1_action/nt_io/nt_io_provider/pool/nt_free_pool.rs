@@ -270,8 +270,8 @@ mod tests {
     #[test]
     fn test_record_usage_updates_tokens() {
         let pool = FreePool::new();
-        pool.record_usage("groq", 1000);
-        pool.record_usage("groq", 500);
+        pool.record_usage("groq", 1000).expect("record");
+        pool.record_usage("groq", 500).expect("record");
         let budget = pool.get_budget("groq").expect("groq budget exists");
         assert_eq!(budget.tokens_used, 1500);
         assert_eq!(budget.requests_used, 2);
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn test_record_usage_unknown_provider_no_panic() {
         let pool = FreePool::new();
-        pool.record_usage("nonexistent-provider", 100);
+        pool.record_usage("nonexistent-provider", 100).expect("unknown provider is a no-op");
         // should not panic, just no-op
         assert!(pool.get_budget("nonexistent-provider").is_none());
     }
@@ -301,7 +301,7 @@ mod tests {
     fn test_total_free_tokens_decreases_after_usage() {
         let pool = FreePool::new();
         let before = pool.total_free_tokens_remaining();
-        pool.record_usage("cloudflare", 250_000);
+        pool.record_usage("cloudflare", 250_000).expect("record");
         let after = pool.total_free_tokens_remaining();
         assert_eq!(before - after, 250_000);
     }
@@ -310,7 +310,7 @@ mod tests {
     fn test_total_savings_increases() {
         let pool = FreePool::new();
         assert_eq!(pool.total_savings(), 0.0);
-        pool.record_usage("groq", 1000);
+        pool.record_usage("groq", 1000).expect("record");
         let savings = pool.total_savings();
         assert!(savings > 0.0, "savings should be positive after usage, got {}", savings);
     }

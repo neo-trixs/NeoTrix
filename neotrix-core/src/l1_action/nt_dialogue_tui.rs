@@ -800,7 +800,7 @@ fn apply_key_completion(state: &mut NtTuiState, code: KeyCode) -> TuiKeyOutcome 
                 let mut chars: Vec<char> = state.input.chars().collect();
                 let end = end.min(chars.len());
                 let start = start.min(end);
-                if start < chars.len() && start + 1 <= end {
+                if start < chars.len() && start < end {
                     let name_len = name.chars().count();
                     let _removed: Vec<char> =
                         chars.splice(start + 1..end, name.chars()).collect();
@@ -946,9 +946,9 @@ fn keymap_lookup(line: &str, code: KeyCode, mods: KeyModifiers) -> Option<Action
     let combo = combo_from_key(code, mods)?;
     let norm = normalize(&combo);
     for segment in line.split_whitespace() {
-        let mut parts = segment.splitn(2, '=');
-        let action_label = parts.next()?;
-        let raw_combo = parts.next()?;
+        let (action_label, raw_combo) = segment.split_once('=')?;
+        
+        
         if normalize(raw_combo) == norm {
             return match action_label {
                 "paste" => Some(Action::Paste),
@@ -1037,8 +1037,8 @@ fn apply_keymap_action(state: &mut NtTuiState, action: Action) -> TuiKeyOutcome 
 ///   无 held 时与旧行为完全一致（直接结束）。
 /// - `?`/`/help`：切换帮助（命令走命令表，不 steer；运行中亦然）。
 /// - `.`：结束（held 不动：`.` 是结束本轮，不是空回发送）。
-/// slash 路径参数（P1-1b 纯部）：`/cmd <path>` 取 path；
-/// 裸 `/cmd` 取 `None`（调用方走默认／报用法）。
+///   slash 路径参数（P1-1b 纯部）：`/cmd <path>` 取 path；
+///   裸 `/cmd` 取 `None`（调用方走默认／报用法）。
 fn checkpoint_arg_path(line: &str) -> Option<std::path::PathBuf> {
     let (_, rest) = line.trim().split_once(char::is_whitespace)?;
     let p = rest.trim();
@@ -1213,10 +1213,7 @@ fn apply_key_vim(
         (KeyCode::Char(c), false, false) => VimKey::Char(c),
         _ => return None,
     };
-    let vim = match state.vim.as_mut() {
-        Some(v) => v,
-        None => return None,
-    };
+    let vim = state.vim.as_mut()?;
     match vim.feed(vk) {
         VimOutcome::Continue | VimOutcome::NeedSearch => {
             sync_vim_to_input(state);
@@ -3030,7 +3027,7 @@ mod tests {
         s.show_help = true;
         assert_eq!(esc_step(&esc_context_for(&s), 0), EscAction::CloseHelp);
 
-        let mut s = running_state();
+        let s = running_state();
         assert_eq!(
             esc_step(&esc_context_for(&s), 0),
             EscAction::InterruptAndHold

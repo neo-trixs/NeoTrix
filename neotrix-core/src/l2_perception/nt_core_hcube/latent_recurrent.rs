@@ -280,7 +280,6 @@ mod tests {
         assert_eq!(rl.blocks[3][1 * 4 + 3], Complex::new(0.0, 0.0));
     }
 
-    #[test]
 //     fn test_cosine_similarity_self() {
 //         let rl = RecurrentLatent::new(RecurrentLatentConfig {
 //             dim: 16,

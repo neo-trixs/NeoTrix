@@ -212,10 +212,10 @@ impl LlmProviderType {
     ///
     /// - `Trusted`  : 本地推理, 数据不出设备, 无需脱敏。
     /// - `Contracted`: 付费云端 (OpenAI/Anthropic 等), 有"不拿 API 数据训练"商业条款,
-    ///                 作为belt-and-suspenders 仍脱敏 NeoTrix 内部指纹。
+    ///   作为belt-and-suspenders 仍脱敏 NeoTrix 内部指纹。
     /// - `Untrusted`: 免费/代理端点 (xiaohuxing/llm7/pollinations/opencode-zen 等),
-    ///                靠日志/数据回灌维持免费, 是"拿去喂模型训练"的真实载体 —
-    ///                检测到 NeoTrix 内部指纹时必须阻断 (fail-closed) 或脱敏。
+    ///   靠日志/数据回灌维持免费, 是"拿去喂模型训练"的真实载体 —
+    ///   检测到 NeoTrix 内部指纹时必须阻断 (fail-closed) 或脱敏。
     pub fn data_trust(self) -> crate::l1_action::nt_core_llm::DataTrust {
         if self.is_local() {
             crate::l1_action::nt_core_llm::DataTrust::Trusted

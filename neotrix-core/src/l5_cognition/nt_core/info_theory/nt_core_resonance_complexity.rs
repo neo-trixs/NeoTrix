@@ -122,6 +122,12 @@ pub struct _ComplexityIndex {
     pub composite_score: f64,
 }
 
+impl Default for _ResonanceComplexityEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _ResonanceComplexityEngine {
     /// 创建新的共振复杂度引擎
     pub fn new() -> Self {

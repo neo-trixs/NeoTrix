@@ -5,8 +5,7 @@ use std::time::Instant;
 ///
 /// 参考: GenAI_Agents "Trace-Based Agent Evaluation"
 /// 核心思想: 通过分析 agent 执行轨迹来评估其行为质量，
-/// 支持确定性评分、行为模式识别和性能基准测试。
-
+/// 支持确定性评分、行为模式识别和性能基准测试。///
 /// 评估维度
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EvaluationDimension {

@@ -534,6 +534,7 @@ pub fn run_local_turn_stream_as(
 }
 
 /// 流式具名版**带停止令牌**（桌面壳流式 + 取消用；`stop=None` 与上者逐位等价）。
+#[allow(clippy::too_many_arguments)] // 11 参 = 既有流式签名 + stop；收敛属 API 变更（另开）
 pub fn run_local_turn_stream_as_with_stop(
     store: &NeobotStore,
     config: &NeobotConfig,
@@ -2916,7 +2917,7 @@ fn execute_capability_invoke(
     let market = crate::nt_capability_registry::with_registry(|reg| {
         crate::nt_capability_market::listable(reg)
     })
-    .map_err(|e| NtBotError::Store(e))?;
+    .map_err(NtBotError::Store)?;
     let entry = market.iter().find(|e| e.id == id);
     let Some(entry) = entry else {
         // ⛔ 区分「没这个能力」与「有能力但没上架」—— 后者要给出可行动的原因
@@ -4095,6 +4096,7 @@ mod tests {
             }
         }
 
+        #[allow(dead_code)] // 预留：接线测试经它注入命令（见 struct 字段注）
         fn with_command(command: &str) -> Self {
             Self {
                 seen_nudge: std::sync::Mutex::new(false),
@@ -6850,7 +6852,7 @@ done
     fn qwen_blind_engine_is_denied_not_faked() {
         // 看不见的引擎调 Qwen 工具 = 直接拒（与 read_image 同纪律）：
         // 伪造服务器再真也不能让盲引擎"看见"。
-        let (_dir, config, session, artifacts) = qwen_dispatch_fixture("blind");
+        let (_dir, config, _session, _artifacts) = qwen_dispatch_fixture("blind");
         let err = super::execute_qwen_mm(
             &config,
             &LocalEchoEngine,
@@ -7472,7 +7474,7 @@ done
     fn registry_price_lands_in_ledger() {
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
-            Arc, Mutex,
+            Arc,
         };
         struct PriceEngine {
             calls: Arc<AtomicUsize>,

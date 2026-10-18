@@ -109,6 +109,12 @@ pub struct _ComplianceCheckResult {
     pub suggestions: Vec<String>,
 }
 
+impl Default for _GovernanceComplianceChecker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _GovernanceComplianceChecker {
     /// Create a new governance compliance checker with default rules.
     ///

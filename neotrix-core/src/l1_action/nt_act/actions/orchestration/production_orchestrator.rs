@@ -134,6 +134,12 @@ pub struct ProductionOrchestrator {
     completed_workflows: Vec<OrchestratorResult>,
 }
 
+impl Default for ProductionOrchestrator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ProductionOrchestrator {
     /// 创建编排器
     pub fn new() -> Self {

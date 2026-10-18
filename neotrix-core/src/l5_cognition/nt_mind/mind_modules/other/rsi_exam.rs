@@ -909,8 +909,7 @@ fn localize_fault(
     let (suspect, drop) = per_module
         .iter()
         .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-        .cloned()
-        .map(|(m, d)| (m, d))?;
+        .cloned()?;
     Some(FaultLocalization {
         suspect_module: suspect,
         confidence_drop: drop,
@@ -1059,8 +1058,10 @@ impl Default for RsiCycle {
 
 impl RsiCycle {
     pub fn new(min_transfer_ratio: f64, hidden_fraction: f64) -> Self {
-        let mut evaluator = EvaluatorCoevolution::default();
-        evaluator.threshold = min_transfer_ratio.clamp(0.0, 1.0);
+        let evaluator = EvaluatorCoevolution {
+            threshold: min_transfer_ratio.clamp(0.0, 1.0),
+            ..Default::default()
+        };
         Self {
             evaluator,
             hidden_fraction: hidden_fraction.clamp(0.0, 1.0),
@@ -1347,7 +1348,7 @@ impl RsiCycle {
             // RRSI edit budget (事前限额): 按确定性顺序取前 N 条,
             // 超预算部分标为 budget-trimmed 而**非丢弃** —— 它们没被
             // 判为过拟合, 只是本轮不打包。保序保证确定性 (同集合同结果)。
-            let mut candidates: Vec<&NourishmentUnit> = filtered.iter().copied().collect();
+            let mut candidates: Vec<&NourishmentUnit> = filtered.to_vec();
             candidates.sort_by(|a, b| {
                 // 探索偏好优先: 未用过的来源排前 (RRSI unexplored trajectories)
                 let pa = self.edit_budget.explored_penalty(&a.source_ref);

@@ -38,6 +38,8 @@ fn chrome_path() -> String {
 /// CDP transport over chromiumoxide。
 pub struct CoreCdpTransport {
     runtime: tokio::runtime::Runtime,
+    // 保活：drop 即杀浏览器进程 ⇒ 本字段必须留在结构体里（勿删）。
+    #[allow(dead_code)]
     browser: Arc<Browser>,
     page: Arc<tokio::sync::Mutex<Option<Page>>>,
 }
@@ -61,7 +63,7 @@ impl CoreCdpTransport {
         // 无显示环境下需 --headless=new，故显式设置 HeadlessMode::New。
         // no_sandbox / launch_timeout 仍生效；port 缺省 0 由 OS 分配，
         // chromiumoxide 从 Chrome stderr 解析 DevTools URL（ws_url_from_output）。
-        let mut builder = CdpConfig::builder()
+        let builder = CdpConfig::builder()
             .chrome_executable(chrome_path())
             .headless_mode(HeadlessMode::New)
             .no_sandbox()
@@ -135,7 +137,7 @@ impl CoreCdpTransport {
     }
 
     async fn page_slot(&self) -> Result<Page, NtBotError> {
-        let mut guard = self.page.lock().await;
+        let guard = self.page.lock().await;
         match guard.as_ref() {
             Some(p) => Ok(p.clone()),
             None => Err(NtBotError::Io("cdp: page closed".to_owned())),
@@ -197,7 +199,6 @@ impl neotrix_neobot::nt_computer::ComputerBackend for SharedCdp {
         &self,
         call: &neotrix_neobot::nt_computer::ComputerCall,
     ) -> Result<String, NtBotError> {
-        use neotrix_neobot::nt_computer::ComputerBackend as _;
         self.0.execute(call)
     }
 }

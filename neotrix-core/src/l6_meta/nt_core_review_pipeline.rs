@@ -56,6 +56,12 @@ pub struct ReviewPipeline {
     max_rounds: u32,
 }
 
+impl Default for ReviewPipeline {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ReviewPipeline {
     pub fn new() -> Self { Self { rounds: Vec::new(), max_rounds: 3 } }
 

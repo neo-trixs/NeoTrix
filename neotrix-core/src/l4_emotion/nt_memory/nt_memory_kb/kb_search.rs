@@ -720,6 +720,7 @@ mod retrieval_gate_wiring_tests {
     /// ✅ 正确做法：**先塞一条能被检出的数据**，
     /// 然后断言「有数据时也返回空集」⇒ **只有真的跳过才可能这样**。
     #[test]
+    #[allow(non_snake_case)]
     fn gate_skip_真的跳过检索_且返回空集而非Err() {
         let mut kb = KnowledgeBase::open(None).expect("临时库");
         kb.set_retrieval_gate(|| Box::new(AlwaysSkip));
@@ -762,6 +763,7 @@ mod retrieval_gate_wiring_tests {
     }
 
     #[test]
+    #[allow(non_snake_case)]
     fn 默认闸是NoGate_零行为变化() {
         let kb = KnowledgeBase::open(None).expect("临时库");
         // 不换闸 ⇒ 默认 NoGate ⇒ **恒 admit** ⇒

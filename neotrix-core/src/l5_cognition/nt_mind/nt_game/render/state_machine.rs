@@ -1,8 +1,7 @@
-/// NT-GAME 状态机 — 吸收 Unity StatePattern + Godot StateMachine
-///
-/// 泛型状态机，支持 enter/update/exit 生命周期
-/// 用于管理游戏状态（主菜单/游戏/对话/暂停/战斗）
-
+//! NT-GAME 状态机 — 吸收 Unity StatePattern + Godot StateMachine
+//!
+//! 泛型状态机，支持 enter/update/exit 生命周期
+//! 用于管理游戏状态（主菜单/游戏/对话/暂停/战斗）
 use std::collections::HashMap;
 
 /// 游戏状态 trait

@@ -76,7 +76,7 @@ fn default_agent_mode() -> String {
 }
 
 /// capabilities 摘要（`GET /v1/capabilities` 解析结果；取失败降级为空串/0）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CapabilitiesInfo {
     pub crystal_version: String,
     pub tool_count: usize,
@@ -91,18 +91,6 @@ pub struct CapabilitiesInfo {
     /// 热插拔插件能力 id（服务端 `/capabilities` 的 `plugins_dispatchable`）。
     /// 与 `dispatchable_now` 并进：模型看得见的能力 = 两者之并。
     pub plugins_dispatchable: Vec<String>,
-}
-
-impl Default for CapabilitiesInfo {
-    fn default() -> Self {
-        Self {
-            crystal_version: String::new(),
-            tool_count: 0,
-            model: String::new(),
-            dispatchable_now: Vec::new(),
-            plugins_dispatchable: Vec::new(),
-        }
-    }
 }
 
 /// 契约 `GET /v1/capabilities` 响应纯解析：
@@ -889,7 +877,7 @@ mod tests {
 
     #[test]
     fn invoke_capability_over_real_socket_roundtrip() {
-        use std::io::{Read, Write};
+        use std::io::Write;
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr");

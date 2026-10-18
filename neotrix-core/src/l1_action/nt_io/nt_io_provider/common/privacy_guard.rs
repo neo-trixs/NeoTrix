@@ -195,11 +195,7 @@ fn redact_secret_text(s: &str) -> String {
     let mut out = s.to_string();
     for prefix in SECRET_PREFIXES {
         let mut scan = 0usize;
-        loop {
-            let slice = match out.get(scan..) {
-                Some(v) => v,
-                None => break,
-            };
+        while let Some(slice) = out.get(scan..) {
             let rel = match slice.find(prefix) {
                 Some(v) => v,
                 None => break,

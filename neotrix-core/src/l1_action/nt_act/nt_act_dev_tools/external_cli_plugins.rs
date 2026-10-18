@@ -107,7 +107,7 @@ impl ExternalCliPlugin {
     ///   的 C2 判据（未知字段）是从本 struct 抽的、`--self-test` 里还有一条
     ///   `TRUTH-rust-field-set-unchanged` 哨兵钉住字段集 ⇒ 新字段会让那扇门红，
     ///   而透传参数**根本不该是 descriptor 的一部分**。
-    /// 走「调用参数」而非「结构体字段」，本 struct 的字段集保持不变。
+    ///   走「调用参数」而非「结构体字段」，本 struct 的字段集保持不变。
     pub fn launch_argv(&self, extra_args: &[String]) -> Vec<String> {
         let mut argv = self.args.clone();
         argv.extend_from_slice(extra_args);

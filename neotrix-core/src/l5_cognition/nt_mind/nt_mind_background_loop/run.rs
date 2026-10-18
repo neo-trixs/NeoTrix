@@ -1313,9 +1313,9 @@ impl BackgroundLoopHandle {
     ///     ⛔ 引擎整体缺失 ⇒ 判 `false`（「测不到」≠「没停」，宁可保守）。
     ///   * `cadence_ok` ← 距上次 tick 的间隔是否在 `3 × LOOP_READINESS_INTERVAL_SECS` 内。
     ///     首 tick（无历史）判 `true`。
-    /// ⭐ **2026-10-08 起是 `async`**：`no_stall` 的数据源
-    ///    `ProxyHeartbeatEngine::last_heartbeat()` 读内部 `RwLock`，是 async。
-    ///    唯一调用方 `handle_loop_readiness` 本就是 async ⇒ 无连带改动。
+    ///     ⭐ **2026-10-08 起是 `async`**：`no_stall` 的数据源
+    ///     `ProxyHeartbeatEngine::last_heartbeat()` 读内部 `RwLock`，是 async。
+    ///     唯一调用方 `handle_loop_readiness` 本就是 async ⇒ 无连带改动。
     pub(crate) async fn _recompute_readiness(&mut self) -> _LoopReadyScore {
         let kb_ok = self.kb.is_some();
         // ⭐ 真实信号：handler 循环是否真的启动过（⛔ 原为字面量 `true`）
@@ -1754,6 +1754,7 @@ mod tests {
     /// ⛔ 阈值联动的回归钉子：**信号缺失不得拿 L3**。
     /// 若 `_autonomy_tier` 仍留在降权期的 65 门槛，这条会红。
     #[test]
+    #[allow(non_snake_case)]
     fn 心跳停摆不得拿自治L3() {
         // handlers+kb 真，但心跳停了（no_stall=false）⇒ 80 分 ⇒ 只到 L2。
         let stalled = _LoopReadyScore::compute(true, true, false, true);
@@ -1824,6 +1825,7 @@ mod nexus_degrade_tests {
     /// ⛔ 原实现在此路径 `.expect("nexus KB fallback must succeed")` ——
     /// 而 fallback **重开同一路径**，故真实故障下必崩。
     #[test]
+    #[allow(non_snake_case)]
     fn 无KB时调度器构造成功且挖掘返回Err() {
         // 承重：Option 化后，KB 缺失**不是构造期 panic**
         let mut sched = NexusWeaverScheduler::new(None);
@@ -1838,6 +1840,7 @@ mod nexus_degrade_tests {
 
     /// 有 KB 时正常路径不被破坏（构造 + 挖掘不 Err）。
     #[test]
+    #[allow(non_snake_case)]
     fn 有KB时构造成功() {
         use crate::l4_emotion::nt_memory::nt_memory_kb::KnowledgeBase;
         let kb = KnowledgeBase::open(Some(std::path::PathBuf::from(":memory:")))

@@ -65,9 +65,9 @@ fn classify_entity(name: &str) -> EntityType {
         || lower.ends_with("co")
     {
         EntityType::Organization
-    } else if lower.starts_with("http") || lower.contains('.') {
-        EntityType::Concept
     } else {
+        // "http" 前缀 / 含 '.' 的启发式当前与默认同归 Concept（分类实际只区分
+        // Organization）；收敛单分支以消除 if_same_then_else，细分恢复时在此展开。
         EntityType::Concept
     }
 }

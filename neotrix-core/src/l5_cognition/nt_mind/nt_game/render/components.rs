@@ -1,8 +1,7 @@
-/// NT-GAME 引擎核心视觉组件
-///
-/// 吸收 Godot 4 的 Node2D/Sprite2D/Camera2D 概念
-/// 用 ECS 组合模式替代继承体系
-
+//! NT-GAME 引擎核心视觉组件
+//!
+//! 吸收 Godot 4 的 Node2D/Sprite2D/Camera2D 概念
+//! 用 ECS 组合模式替代继承体系
 use std::ops::{Add, Mul, Sub};
 
 // ═══════════════════════════════════════════════════════════════════

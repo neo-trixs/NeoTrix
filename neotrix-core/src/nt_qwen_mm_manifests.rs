@@ -13,7 +13,7 @@
 //!
 //! 设计（R-P79 同 session 消费者）：
 //! - manifest 是**数据**（`McpListedTool`），执行走会话式 stdio
-//!  （`register_stdio_session` + `McpSessionTool`，见 `nt_mcp_stdio_session.rs`）。
+//!   （`register_stdio_session` + `McpSessionTool`，见 `nt_mcp_stdio_session.rs`）。
 //! - 启动探测**不 spawn**：只查 PATH 与目录存在性 + 环境变量，离线可用。
 //!   探测不到时不注册、返回可操作的 `InstallHint`（fail-closed：不支持≠已列出）。
 //! - search 系工具为 credential-gated：无 key 时不注册，只报告缺哪个 key。

@@ -266,7 +266,7 @@ impl MemoryMultitier {
     }
 
     pub fn insert(&mut self, entry: TypedMemoryEntry) -> Tier {
-        let scores = self.jit.compute_scores(&[entry.clone()]);
+        let scores = self.jit.compute_scores(std::slice::from_ref(&entry));
         if let Some(score) = scores.first() {
             let tier = self.jit.assign_tier(score);
             match tier {

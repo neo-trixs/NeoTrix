@@ -148,10 +148,10 @@ impl NtTrainExport {
 
     /// 写 JSONL 文件，返回行数
     pub fn write_jsonl(path: &std::path::Path, lines: &[String]) -> Result<usize, String> {
-        use std::fmt::Write as _;
         let mut buf = String::new();
         for line in lines {
-            let _ = writeln!(buf, "{line}");
+            buf.push_str(line);
+            buf.push('\n');
         }
         std::fs::write(path, buf).map_err(|e| format!("write jsonl: {e}"))?;
         Ok(lines.len())
@@ -159,7 +159,6 @@ impl NtTrainExport {
 
     /// 追加 JSONL（增量导出用，不存在则创建）
     pub fn append_jsonl(path: &std::path::Path, lines: &[String]) -> Result<usize, String> {
-        use std::fmt::Write as _;
         use std::io::Write as _;
         if lines.is_empty() {
             return Ok(0);
@@ -176,7 +175,8 @@ impl NtTrainExport {
             .map_err(|e| format!("append jsonl: {e}"))?;
         let mut buf = String::new();
         for line in lines {
-            let _ = writeln!(buf, "{line}");
+            buf.push_str(line);
+            buf.push('\n');
         }
         f.write_all(buf.as_bytes())
             .map_err(|e| format!("append jsonl write: {e}"))?;

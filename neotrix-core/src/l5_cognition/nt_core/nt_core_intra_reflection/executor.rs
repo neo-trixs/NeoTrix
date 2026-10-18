@@ -8,8 +8,7 @@
 
 use super::types::ReflectionReport;
 
-/// 批判严重度。
-
+/// 批判严重度。///
 /// 单条批判意见。
 #[derive(Debug, Clone)]
 pub struct Critique {

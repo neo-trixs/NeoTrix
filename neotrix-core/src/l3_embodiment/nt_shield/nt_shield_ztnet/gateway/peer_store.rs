@@ -236,7 +236,7 @@ pub struct _PeerStoreStats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::Ipv4Addr;
+    
 
     fn create_test_peer(id: u8, addr: SocketAddr) -> Peer {
         Peer {

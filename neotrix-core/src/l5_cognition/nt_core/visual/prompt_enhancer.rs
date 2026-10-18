@@ -88,6 +88,12 @@ pub struct _PromptEnhancer {
     history: Vec<_EnhancementResult>,
 }
 
+impl Default for _PromptEnhancer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _PromptEnhancer {
     /// Create prompt enhancer with default config.
     ///

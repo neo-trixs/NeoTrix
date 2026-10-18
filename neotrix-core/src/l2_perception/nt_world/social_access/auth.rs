@@ -37,6 +37,12 @@ pub struct AuthService {
     callback_port: u16,
 }
 
+impl Default for AuthService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AuthService {
     /// 构造**不含任何客户端凭据**的认证服务。
     ///

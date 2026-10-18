@@ -94,24 +94,20 @@ impl _IpAddress {
             }
         }
     }
-
-    /// 转换为字符串
-    pub fn to_string(&self) -> String {
-        match self {
-            _IpAddress::V4(ip) => format!("{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]),
-            _IpAddress::V6(ip) => {
-                let groups: Vec<String> = ip.chunks(2)
-                    .map(|chunk| format!("{:02x}{:02x}", chunk[0], chunk[1]))
-                    .collect();
-                groups.join(":")
-            }
-        }
-    }
 }
 
 impl std::fmt::Display for _IpAddress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.to_string())
+        match self {
+            _IpAddress::V4(ip) => write!(f, "{}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]),
+            _IpAddress::V6(ip) => {
+                let groups: Vec<String> = ip
+                    .chunks(2)
+                    .map(|chunk| format!("{:02x}{:02x}", chunk[0], chunk[1]))
+                    .collect();
+                write!(f, "{}", groups.join(":"))
+            }
+        }
     }
 }
 

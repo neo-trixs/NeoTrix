@@ -1037,9 +1037,7 @@ pub fn fit_linear_map(
             b[i] = xty[i][o];
         }
         solve_linear(&mut a, &mut b, da)?;
-        for i in 0..da {
-            w_t[o][i] = b[i];
-        }
+        w_t[o][..da].copy_from_slice(&b[..da]);
     }
     Ok(w_t)
 }

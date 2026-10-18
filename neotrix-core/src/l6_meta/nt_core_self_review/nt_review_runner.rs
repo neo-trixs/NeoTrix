@@ -1520,7 +1520,7 @@ fn collect_rs_files(dir: &Path) -> Vec<PathBuf> {
 /// 2. 字符串字面量里的路径**也会被算进来**（门分不清字面量与真引用）。
 /// 3. `detect_import_layer` 认的是**第三套词汇**（`l0_core`/`l1_body`…），
 ///    与真实层名只有部分重叠 ⇒ 命中数是**下界**。
-/// ⇒ 本检查的定位是"粗筛 + 可见"，**不是权威分层裁决**；
+///    ⇒ 本检查的定位是"粗筛 + 可见"，**不是权威分层裁决**；
 ///    权威仍是 `scripts/check-layer-deps.sh`（clean checkout 口径）。
 fn scan_layer_file(
     gate: &SelfReviewGate,

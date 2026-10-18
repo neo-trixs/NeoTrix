@@ -664,6 +664,7 @@ mod tests {
     /// `node.kind = CapabilityKind::Gap;` 后仍然全绿**（默认值 `Skill`
     /// 照样能注册）⇒ **零证明力**。⇒ 这里断言的是 **kind 本身**。
     #[test]
+    #[allow(non_snake_case)]
     fn 意识自生的能力缺口被标成Gap而非Skill() {
         let mut cr = ConsciousnessRuntime::new();
         let critique = CritiqueResult {
@@ -782,7 +783,6 @@ mod tests {
                 n.kind = CapabilityKind::Gap;
                 n.metadata.clear();
             }
-            Ok::<(), String>(())
         })
         .expect("注册表锁");
     }

@@ -6,6 +6,9 @@ use crate::nt_error::NtBotError;
 use rusqlite::{OptionalExtension, params};
 use crate::nt_audit::{AuditDecision, AuditEvent};
 
+/// `ledger_sums_by_key_env` 的一行（签名处不展开元组）。
+type LedgerSumByKeyRow = (String, String, String, i64, i64, f64);
+
 impl NeobotStore {
     // ---- routines（定时例行：15min 地板 + 10 连败自停） ----
 
@@ -178,7 +181,7 @@ impl NeobotStore {
     /// 按 key_env 聚合总成本/用量（quota 窗口切片；COALESCE 空串为 '-'）。
     pub fn ledger_sums_by_key_env(
         &self,
-    ) -> Result<Vec<(String, String, String, i64, i64, f64)>, NtBotError> {
+    ) -> Result<Vec<LedgerSumByKeyRow>, NtBotError> {
         let mut stmt = self.conn.prepare(
             "SELECT engine, model, COALESCE(NULLIF(key_env, ''), '-') AS ke,
               COALESCE(CAST(SUM(in_tokens) AS INTEGER),0),

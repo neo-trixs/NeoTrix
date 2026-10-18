@@ -217,7 +217,7 @@ impl NtGameEnv for HexTicTacToe {
 
         let reward = if self.is_terminal {
             match self.winner {
-                Some(w) if w == 0 => 1.0,
+                Some(0) => 1.0,
                 Some(_) => -1.0,
                 None => 0.0,
             }

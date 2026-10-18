@@ -112,6 +112,12 @@ pub struct _PartitionAnalysis {
     pub best_partition: String,
 }
 
+impl Default for _IntegratedInformationQuantifier {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _IntegratedInformationQuantifier {
     /// 创建新的整合信息量化器
     pub fn new() -> Self {

@@ -70,6 +70,12 @@ pub struct RegulationStrategy {
 }
 
 
+impl Default for EmotionEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EmotionEngine {
     /// Create a new emotion engine with neutral baseline state.
     ///
@@ -251,7 +257,7 @@ impl EmotionEngine {
     /// - motivation: ratio of positive-valence states
     /// - empathy: ratio of states with non-empty context
     /// - social_skills: average of empathy and self_regulation
-    /// Real implementation needs:
+    ///   Real implementation needs:
     /// - Time-weighted metrics (recent emotions weighted higher)
     /// - Emotion granularity (ability to distinguish similar emotions)
     /// - Regulation strategy effectiveness tracking per emotion type

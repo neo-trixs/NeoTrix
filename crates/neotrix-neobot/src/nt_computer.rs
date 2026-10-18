@@ -623,12 +623,11 @@ impl ElementLedger {
         self.observation
     }
 
-    /// 开新一轮观察：**旧句柄全部作废**，返回被淘汰的数量。
+    /// 开新一轮观察：**旧句柄全部作废**，返回**新的观察代号**（每调用一次递增）。
     ///
     /// 这是「回收」纪律的执行点 —— 不依赖模型记得上一轮有什么。
     pub fn begin_observation(&mut self) -> u64 {
         self.observation = self.observation.saturating_add(1);
-        let n = self.refs.len();
         self.refs.clear();
         self.observation
     }
@@ -1025,7 +1024,6 @@ mod tests {
 
     #[test]
     fn receipt_backend_refused_is_failed_not_unknown() {
-        use crate::nt_error::NtBotError;
         use super::{receipt_for_error, ActionOutcome, RetryAdvice};
         let call = parse_computer_call(&serde_json::json!({"action": "click"})).expect("parse");
         let err = NoopBackend.execute(&call).expect_err("noop refuses");

@@ -149,8 +149,8 @@ use nt_core_capability_tree::node::Domain as CapabilityTreeDomain;
 
 #[cfg(test)]
 mod market_end_to_end_tests {
-    use super::*;
-    use nt_core_capability_tree::node::{CapabilityKind, CapabilityNode};
+    
+    use nt_core_capability_tree::node::CapabilityKind;
     // 市场查询函数（在 neobot crate，core 依赖 neobot ⇒ 可直接用）
     use neotrix_neobot::nt_capability_market::{blocked, listable, MarketEntry};
 

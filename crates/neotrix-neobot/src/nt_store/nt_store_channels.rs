@@ -392,10 +392,12 @@ pub fn parse_allow_list(raw: &str) -> Vec<String> {
 
 /// 测试用「永远到期」的 now：列默认值是 1970 ⇒ 传远期未来即等价于「全都到期」，
 /// 保持这些用例「读完整个队列」的原有语义。
+#[cfg(test)]
 const ALL_DUE_NOW: &str = "9999-12-31T23:59:59Z";
 /// 与 [`ALL_DUE_NOW`] 相对：判「**尚未到期**」时用它。
 /// ⛔ 不能拿 `ALL_DUE_NOW` 去判「未到期」—— 它是 9999 年，
 ///    比任何 `retry_at` 都晚 ⇒ 会被判成**已到期**（我第一版就栽在这）。
+#[cfg(test)]
 const NOT_YET_DUE: &str = "2000-01-01T00:00:00Z";
 
 #[cfg(test)]

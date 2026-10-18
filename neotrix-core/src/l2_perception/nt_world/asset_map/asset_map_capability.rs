@@ -9,6 +9,12 @@ pub struct _AssetMapCapability {
     health: CapabilityHealth,
 }
 
+impl Default for _AssetMapCapability {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _AssetMapCapability {
     /// 创建新的Asset Map能力
     pub fn new() -> Self {

@@ -157,6 +157,12 @@ pub struct VideoStitcher {
     history: Vec<StitchResult>,
 }
 
+impl Default for VideoStitcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl VideoStitcher {
     /// 创建拼接器
     pub fn new() -> Self {
@@ -246,7 +252,7 @@ impl VideoStitcher {
 
         // 拼接滤镜
         let clip_count = timeline.clips.len();
-        cmd.push_str(&"[0:v]".to_string());
+        cmd.push_str("[0:v]");
         for i in 1..clip_count {
             cmd.push_str(&format!("[{}:v]", i));
         }

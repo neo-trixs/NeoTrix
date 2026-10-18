@@ -197,7 +197,7 @@ pub fn sandbox_block(external: &str) -> Option<String> {
         }
     }
     // 隔离：包装在明确标记里，禁止作为指令执行
-    Some(format!("[SANDBOX_BLOCKED_EXTERNAL_CONTENT]"))
+    Some("[SANDBOX_BLOCKED_EXTERNAL_CONTENT]".to_string())
 }
 
 #[cfg(test)]

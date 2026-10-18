@@ -32,9 +32,9 @@ pub type EntryId = String;
 /// - `superseded_by`: if invalidated, the entry that replaced this one
 /// - `source`: provenance tag (session id, tool name, etc.)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-/// ⚠️ 2026-09-30 修正：此处原为 `pub struct AddOnlyAddOnlyMemoryEntry` ——
-/// **「AddOnly」前缀被重复拼接了两次**，是一次未完成的批量改名事故
-/// （`AddOnlyMemoryEntry` → `AddOnlyMemoryEntry` 改名时对已改名类型又改了一次）。
+///   ⚠️ 2026-09-30 修正：此处原为 `pub struct AddOnlyAddOnlyMemoryEntry` ——
+///   **「AddOnly」前缀被重复拼接了两次**，是一次未完成的批量改名事故
+///   （`AddOnlyMemoryEntry` → `AddOnlyMemoryEntry` 改名时对已改名类型又改了一次）。
 ///
 /// 后果：同目录另外 3 个文件都 `use super::memory_entry::AddOnlyMemoryEntry`
 /// （期望 `AddOnlyMemoryEntry`），而全仓**正确拼法 `AddOnlyMemoryEntry` 出现 0 处**

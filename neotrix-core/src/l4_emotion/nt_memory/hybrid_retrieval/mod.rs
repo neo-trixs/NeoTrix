@@ -106,10 +106,10 @@ mod tests {
         let mut sem = SemanticIndex::new();
         let mut bm25 = BM25Index::new();
         let mut entity = EntityIndex::new();
-        let scorer = TemporalScorer::default();
+        let _scorer = TemporalScorer::default();
         let engine = FusionEngine::new(FusionWeights::balanced());
 
-        for (id, content, ts, entities) in &entries {
+        for (id, content, _ts, entities) in &entries {
             sem.index(id, content);
             bm25.index(id, content);
             entity.index(id, entities);

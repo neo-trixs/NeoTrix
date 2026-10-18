@@ -291,6 +291,12 @@ pub struct SpecValidator {
     rules: Vec<Box<dyn Fn(&VideoSpec) -> Vec<SpecError> + Send + Sync>>,
 }
 
+impl Default for SpecValidator {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SpecValidator {
     /// 创建验证器
     pub fn new() -> Self {

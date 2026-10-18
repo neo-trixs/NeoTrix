@@ -154,6 +154,12 @@ impl _ShortTermMemory {
     }
 }
 
+impl Default for _LongTermMemory {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _LongTermMemory {
     /// 创建新的长期记忆
     pub fn new() -> Self {

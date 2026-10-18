@@ -557,7 +557,7 @@ impl PatchGenerator for IntegrationPatchGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::probes::{GapSeverity, ProbeEngine, LogicProbe};
+    use super::super::probes::GapSeverity;
 
     #[test]
     fn test_logic_patch_generation() {

@@ -276,6 +276,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(non_snake_case)] // 中文测试名（拉丁大写词触发 lint；可读性优先）
     fn 未注册必须返回None而非空成功() {
         let _g = test_guard();
         clear_for_tests();
@@ -298,6 +299,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(non_snake_case)] // 中文测试名（拉丁大写词触发 lint；可读性优先）
     fn 实现失败必须冒泡为Err() {
         let _g = test_guard();
         clear_for_tests();
@@ -699,7 +701,8 @@ mod spine_bridge_tests {
         );
         crate::spine::with_spine(|sp| {
             sp.unregister(id, 0).ok();
-        });
+        })
+        .expect("锁");
     }
 
     /// 反向同步必须**跳过**带状态的执行器（无捕获 fn 指针带不了状态）。
@@ -725,7 +728,7 @@ mod spine_bridge_tests {
             // 不覆写 as_fn_ptr ⇒ 默认 None ⇒ 必须被跳过
         }
         let id = "test::bridge::stateful";
-        crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(Stateful))).expect("登记");
+        crate::spine::with_spine(|sp| sp.register(std::sync::Arc::new(Stateful))).expect("锁").expect("登记应成功");
 
         // ⛔ **S4（2026-10-09）**：原断言是「带状态执行器**不得**被塞进
         //    无捕获 fn 指针表」（因为 `sync_spine_into_dispatch` 会**丢状态**）。
@@ -740,14 +743,16 @@ mod spine_bridge_tests {
             got.is_some(),
             "带状态执行器必须能由脊柱原生派发（不经 fn 指针降级，状态不丢）"
         );
-        assert_eq!(
-            crate::spine::with_spine(|sp| sp.get(id).and_then(|e| e.as_fn_ptr())).expect("锁"),
-            None,
+        assert!(
+            crate::spine::with_spine(|sp| sp.get(id).and_then(|e| e.as_fn_ptr()))
+                .expect("锁")
+                .is_none(),
             "本用例的执行器确实无 fn 指针（确认上面走的是原生路径而非降级）"
         );
         crate::spine::with_spine(|sp| {
             sp.unregister(id, 0).ok();
-        });
+        })
+        .expect("锁");
     }
 }
 

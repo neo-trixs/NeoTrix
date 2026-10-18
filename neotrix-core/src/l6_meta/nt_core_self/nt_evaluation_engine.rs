@@ -71,17 +71,11 @@ pub enum EvaluationAction {
 }
 
 /// 统一评估引擎
+#[derive(Default)]
 pub struct EvaluationEngine {
     config: EvaluationEngineConfig,
 }
 
-impl Default for EvaluationEngine {
-    fn default() -> Self {
-        Self {
-            config: EvaluationEngineConfig::default(),
-        }
-    }
-}
 
 impl EvaluationEngine {
     pub fn new(config: EvaluationEngineConfig) -> Self {

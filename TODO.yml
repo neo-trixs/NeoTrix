@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-18'
-  total_items: 0
+  total_items: 7
   conflicts: 0
   context: 蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -15,5 +15,65 @@ meta:
     1，证据 §9.6 / KB E7）。2026-10-18 实修退场：phase_archive fail-soft（探针前 CRASHED→后 RETURNED (0,0)；生产等价 e2e rc=0；loop
     入口 rc=0，log +10 nodes/+10 edges；备份 .bak-20261018-orig）。2026-10-18 用户裁决：supply-chain-evals-verdict=保留（check-layout
     登记维持；见 handoff §9.9）⇒ 退场，此后仅余 molt-policy-batch2。2026-10-18 终局：molt-policy-batch2 逐文件评估 followup/
-    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。
-items: []
+    5 件后裁定暂不登记（无机器可判状态结构；重评条件见 §9.11）⇒ 退场，TODO 清零。2026-10-18 本窗再收 5 条（CI 全量实况首轮定性 + 三类结构缺陷修复轮，证据 handoff §9.12）：
+    cargo-audit-findings-triage（cargo-deny 实测 22 vuln + 9 unmaintained + 5 wildcard；zip 升级被 office_oxide ^8.6 阻塞）· security-wiring-baseline-refresh（基线路径已修 124a8b39f；
+    289 新增待逐条定性后 --baseline）· ci-fmt-drift（全仓 2080 文件无 rustfmt 基线）· test-action-install-url（安装步 404：org 名错 + 仓内无 install.sh）·
+    ci-residual-failures（check(windows)「0 errors across 0 files」疑 .sh rustc-wrapper 不兼容 + nt-core-capability-tree 33 test warnings / 12 clippy lints）。2026-10-18 ci-fix 轮实修（证据 §9.12
+    续）：neotrix-neobot 20 lib + 23 test-cfg lints（含 HEAD 内 4 处重复行、1 处 test 属性丢失重建）、nt-computer-cdp 4 lints、a1-recovery.mjs
+    root 补层（'../..'→'../../..'）、nt_handoff_attest.py REPO 补层（3→4 层 dirname）、docs/sessions/README.md 补 trade-p1 行（他窗 5151a2a8b
+    提交漏刷索引，门实证捕获）。期间门链实况：codemap 本地红=scratch 陈旧（重生即绿，4356 文件）；handoff 门红=上述索引缺行（补行即绿）。
+    新收 1 条：ops-root-drift-census（CI 未触达的同族 root 漂移脚本，≥8 处已列名）。2026-10-18 CI 定性战役收尾（证据 §9.12 续）：
+    security-wiring-baseline-refresh 退场（基线重定 2167，--strict 基线=当前=2167 / 新增 0 实证）⇒ 收 security-wiring-zero-consumer-triage
+    （242 条 ZERO_CONSUMER 逐条 triage + 2 例实锤安全资产零消费）；同轮收 unwrap-97-per-owner-triage（门修复后新可见 97 并入基线
+    429→526；--strict rc=0 + selftest 3/3）；ci-residual-failures 收窄（告警面全清：neotrix 306→0 / neobot 50→0 / capability-tree 19→0
+    与 silent 15→0 / unwrap strict 绿实证；仅余 windows 侧「0 errors across 0 files」疑团）。
+items:
+  - id: cargo-audit-findings-triage
+    title: '依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）'
+    status: pending
+    priority: high
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；audit run 30（34 vuln/7 unmaintained/2 unsound）；cargo-deny 0.20.2 本地实测；zip 8.6.0→9 被 office_oxide ^8.6 阻塞（cargo update --dry-run 实证）'
+  - id: security-wiring-zero-consumer-triage
+    title: 'security-wiring 242 条 ZERO_CONSUMER 逐条 triage（基线已重定 2167；含 2 例实锤安全资产零消费）'
+    status: pending
+    priority: high
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；--strict 实证：基线 2167 / 当前 2167 / 新增 0；实锤 2 例：types…/context/sandbox.rs::check_write（全仓唯一出现=定义处）、updater_signing::verify_update（除注释与测试外无生产调用）'
+  - id: unwrap-97-per-owner-triage
+    title: 'unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）'
+    status: pending
+    priority: medium
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；⚠️ 唯一真实低风险簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64 NaN）；--strict rc=0 + selftest 3/3'
+  - id: ci-fmt-drift
+    title: '全仓 rustfmt 基线建立或改判据（fmt job 2080 文件 diff；一次性全仓格式化 vs 只查改动文件）'
+    status: pending
+    priority: medium
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；ci run 61（39079150593）fmt(ubuntu) 日志'
+  - id: test-action-install-url
+    title: 'test-action 安装步修复（curl neotrix/neotrix/.../scripts/install.sh → 404：org 名错 + 仓内无此文件；需产品决策）'
+    status: pending
+    priority: medium
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；ci run 61 test-action 日志'
+  - id: ci-residual-failures
+    title: 'run 62 后残余门红取证：check(windows) fresh-build「0 errors across 0 files」（疑 .sh rustc-wrapper 不兼容）'
+    status: pending
+    priority: low
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；告警面已全清（工作区 norun rc=0 / 0 告警实证；nt-core-capability-tree 19 条已清、137 测试绿；neotrix 306→0、neobot 50→0 clippy）；本条仅余 windows 侧「0 errors across 0 files」疑团'
+  - id: ops-root-drift-census
+    title: 'plugins/scripts/ops 迁移 root 计算普查：CI 未触达的同族脚本（.mjs ../.. / .py 3 层 dirname）≥8 处已列名，全量普查待做'
+    status: pending
+    priority: medium
+    created: '2026-10-18'
+    updated: '2026-10-18'
+    evidence: 'handoff §9.12；已修 CI 触达者 2 处（neobot-check-a1-recovery.mjs、nt_handoff_attest.py）；候选：nt_check_bytes.mjs · nt_check_interact.mjs · neobot-check-layout-scale.mjs · neobot-check-payload-shape.mjs · nt_token_themes.mjs · nt_check_api.mjs · nt_check_layout.mjs · neobot-check-ipc-keys.mjs'

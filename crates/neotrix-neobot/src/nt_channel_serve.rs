@@ -328,7 +328,7 @@ pub fn run_once(
                         &config_w.db_path().to_string_lossy(),
                     )
                     .map_err(|e| e.to_string())?;
-                    let worker_engine = engine_for(&config_w).map_err(|e| e)?;
+                    let worker_engine = engine_for(&config_w)?;
                     let worker_adapter = TelegramChannel::new(&bot_w.token_env);
                     nt_channel_dispatch::on_inbound(
                         &worker_store,
@@ -513,9 +513,8 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn worker_pool_respects_max() {
-        let mut pool = WorkerPool::new(0);
+        let pool = WorkerPool::new(0);
         assert!(!pool.can_spawn(), "max=0 永不准 spawn");
         let mut pool = WorkerPool::new(1);
         pool.admit(std::thread::spawn(|| {}));
@@ -534,6 +533,7 @@ mod tests {
         assert!(pool.can_spawn(), "收尸后恢复容量");
     }
 
+    #[test]
     fn run_once_on_empty_store_is_a_noop() {
         let st = store("empty");
         let cfg = config("empty");

@@ -92,14 +92,13 @@ impl OntologyLayer {
         candidate
     }
 
-    /// 评测对比（Evaluate：Candidate vs Parent 的准确率）
-    pub fn evaluate_against(&self, parent: &OntologyLayer, test_labels: &[&str]) -> f64 {
+    /// 评测对比（Evaluate：Candidate vs Parent 的准确率）。
+    /// 计分只取 candidate 命中（原 `c_hit && !p_hit` 与 `c_hit && p_hit` 两分支同计 +1
+    /// ⇒ 并集即 `c_hit`）；`parent` 不参与计分，保留形参以维持调用形态。
+    pub fn evaluate_against(&self, _parent: &OntologyLayer, test_labels: &[&str]) -> f64 {
         let mut correct = 0;
         for label in test_labels {
-            let c_hit = self.resolve(label).is_some();
-            let p_hit = parent.resolve(label).is_some();
-            if c_hit && !p_hit { correct += 1; }
-            else if c_hit && p_hit { correct += 1; }
+            if self.resolve(label).is_some() { correct += 1; }
         }
         correct as f64 / test_labels.len().max(1) as f64
     }

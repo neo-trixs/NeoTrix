@@ -2,7 +2,7 @@
 //!
 //! 全仓熔断器实测共 **10 个**（同名的 `CircuitState` 6 份 + `BreakerState` 2 份
 //! + `CircuitBreaker` 类型别名与包装类型）。正典声明在
-//! `crates/neotrix-types/src/core/shared_types.rs:80`（自述 "Canonical circuit breaker"）。
+//!   `crates/neotrix-types/src/core/shared_types.rs:80`（自述 "Canonical circuit breaker"）。
 //!
 //! **初版 roadmap 判定「3 个零消费者副本可归并正典」—— 复核后不成立**：
 //!

@@ -1335,7 +1335,7 @@ mod tests {
 
     #[test]
     fn test_inspection_report() {
-        use super::super::full_cycle::{ProductSpec, BomItem, RoutingStep, PackagingSpec};
+        use super::super::full_cycle::{ProductSpec, BomItem, PackagingSpec};
 
         let spec = ProductSpec {
             spec_id: "test".into(),
@@ -1404,7 +1404,7 @@ mod tests {
 
     #[test]
     fn test_customs_declaration() {
-        use super::super::full_cycle::{Contract, ContractItem, ProductSpec, BomItem, RoutingStep, PackagingSpec};
+        use super::super::full_cycle::{Contract, ContractItem, ProductSpec, PackagingSpec};
 
         let contract = Contract {
             contract_id: "CONTRACT-1".into(),
@@ -1469,9 +1469,9 @@ mod tests {
 
     #[test]
     fn test_bill_of_lading_issuance() {
-        use super::super::full_cycle::{Contract, ContractItem, ProductSpec, BomItem, RoutingStep, PackagingSpec};
+        use super::super::full_cycle::{Contract, ContractItem, ProductSpec, PackagingSpec};
 
-        let contract = Contract {
+        let _contract = Contract {
             contract_id: "CONTRACT-1".into(),
             pi_number: "PI-1".into(),
             parties: ("Seller".into(), "Buyer".into()),
@@ -1483,7 +1483,7 @@ mod tests {
             ..Default::default()
         };
 
-        let spec = ProductSpec {
+        let _spec = ProductSpec {
             spec_id: "test".into(),
             product_type: super::super::full_cycle::ProductType::Machinery,
             bom: vec![],
@@ -1531,7 +1531,7 @@ mod tests {
 
     #[test]
     fn test_milestone_dependencies() {
-        use super::super::full_cycle::{ProductSpec, BomItem, RoutingStep, PackagingSpec};
+        use super::super::full_cycle::{ProductSpec, PackagingSpec};
 
         let spec = ProductSpec {
             spec_id: "test".into(),
@@ -1589,7 +1589,7 @@ mod tests {
 
     #[test]
     fn test_production_order_material_status() {
-        use super::super::full_cycle::{ProductSpec, BomItem, RoutingStep, PackagingSpec};
+        use super::super::full_cycle::{ProductSpec, BomItem, PackagingSpec};
 
         let spec = ProductSpec {
             spec_id: "test".into(),

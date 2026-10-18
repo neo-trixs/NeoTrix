@@ -7,7 +7,7 @@
 //! - 恰好 1 个待处理写操作
 //! - 内容 < 阈值 (小写操作, 风险低)
 //! - 无冲突信号 (无并发写、无 hold)
-//! → 直接放行。其他情况 fail-closed。
+//!   → 直接放行。其他情况 fail-closed。
 //!
 //! **Verbatim-Dup**: KB 写入前, 检查是否已有相同内容的节点/edge。
 //! 纯函数 + 确定性 (normalize → hash → lookup), 零 LLM 成本。

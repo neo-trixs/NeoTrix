@@ -65,6 +65,12 @@ pub struct SemanticMemoryStore {
     relation_graph: HashMap<String, Vec<String>>,
 }
 
+impl Default for SemanticMemoryStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SemanticMemoryStore {
     /// Create a new empty semantic memory store.
     pub fn new() -> Self {

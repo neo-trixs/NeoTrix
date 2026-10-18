@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::nt_error::NtBotError;
@@ -252,7 +252,7 @@ impl ScreenRecorder {
         // 先发 SIGTERM，给 ffmpeg 机会写尾部（关闭 moov box 等）；
         // 5 秒后未退出则 SIGKILL。
         let _ = child.kill();
-        let status = child.wait().map_err(|e| NtBotError::Io(format!("screen_record ffmpeg wait: {e}")))?;
+        let _status = child.wait().map_err(|e| NtBotError::Io(format!("screen_record ffmpeg wait: {e}")))?;
 
         // 查找对应条目，填充元数据。
         let mut entries = self.entries.lock().map_err(|e| NtBotError::Io(e.to_string()))?;
@@ -371,7 +371,7 @@ fn which_ffmpeg() -> Result<String, NtBotError> {
 fn default_output_dir() -> Result<PathBuf, NtBotError> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir());
+        .unwrap_or_else(std::env::temp_dir);
     let dir = home.join(".neobot").join("screen_recordings");
     Ok(dir)
 }

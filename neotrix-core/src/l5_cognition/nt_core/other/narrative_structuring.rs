@@ -186,6 +186,12 @@ pub struct _NarrativeStructuring {
     history: Vec<_NarrativeScript>,
 }
 
+impl Default for _NarrativeStructuring {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _NarrativeStructuring {
     /// 创建结构化器
     pub fn new() -> Self {
@@ -288,7 +294,7 @@ impl _NarrativeStructuring {
                 CameraMovement::Static
             };
             
-            let duration = (self.config.default_shot_duration as f64 * duration_multiplier);
+            let duration = self.config.default_shot_duration as f64 * duration_multiplier;
             
             _ShotUnit {
                 id: format!("shot_{}", i + 1),
@@ -450,7 +456,7 @@ mod tests {
     
     #[test]
     fn test_optimize_durations() {
-        let mut structuring = _NarrativeStructuring::new();
+        let structuring = _NarrativeStructuring::new();
         
         let mut script = _NarrativeScript {
             content_id: "content_001".to_string(),

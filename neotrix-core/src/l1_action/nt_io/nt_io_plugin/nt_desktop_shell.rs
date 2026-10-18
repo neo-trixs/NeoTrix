@@ -760,7 +760,7 @@ impl Plugin for NtDesktopPlugin {
 /// 在我方各有归属（见模块头未接线项），不重复登记。
 pub fn builtin_desktop_shell_plugins() -> Vec<Box<dyn Plugin>> {
     let plugin = NtDesktopPlugin::new("desktop-shell", None)
-        .unwrap_or_else(|_| NtDesktopPlugin {
+        .unwrap_or(NtDesktopPlugin {
             name: "desktop-shell",
             setup: None,
         });
@@ -916,7 +916,7 @@ impl NtOsOverrides {
 /// 跨 crate 故各守一处定义，映射记在此，校验各做各的：
 /// - 本侧：manifest 结构门（本文件 `validate_manifest`）；
 /// - 对侧：装配期门（`nt_surface::assemble_with_plugins`）。
-/// 加变体须两边同批改，单边加即契约分叉。
+///   加变体须两边同批改，单边加即契约分叉。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NtPluginSurfaceKind {
@@ -1011,7 +1011,7 @@ pub fn resolve_manifest_with_env(
 ) -> NtResolveReport {
     let block = m.os.block_for(os);
     let pick = |base: &str, over: Option<&String>| -> String {
-        over.map(|s| s.clone()).unwrap_or_else(|| base.to_string())
+        over.cloned().unwrap_or_else(|| base.to_string())
     };
     let mut merged = NtResolvedApp {
         name: pick(&m.app.name, block.and_then(|b| b.name.as_ref())),
@@ -1084,7 +1084,7 @@ pub fn validate_manifest(m: &NtDesktopAppManifest) -> NtManifestReport {
     if m.app.name.is_empty() {
         rep.errors.push("app.name must not be empty".to_string());
     }
-    if !m.app.identifier.split('.').all(|seg| is_identifier(seg)) || !m.app.identifier.contains('.') {
+    if !m.app.identifier.split('.').all(is_identifier) || !m.app.identifier.contains('.') {
         rep.errors.push(format!(
             "app.identifier {:?} must be reverse-DNS (dot-separated identifiers)",
             m.app.identifier
@@ -1113,7 +1113,7 @@ pub fn validate_manifest(m: &NtDesktopAppManifest) -> NtManifestReport {
         if c.contains('*') {
             // tinyjs "no generic query"：命令必须是显式名，通配即错。
             rep.errors.push(format!("command {c:?} must be an explicit name, not a wildcard"));
-        } else if c.is_empty() || !c.split('.').all(|seg| is_identifier(seg)) {
+        } else if c.is_empty() || !c.split('.').all(is_identifier) {
             rep.errors.push(format!("command {c:?} is not a valid identifier path"));
         }
     }
@@ -1151,7 +1151,7 @@ pub fn validate_manifest(m: &NtDesktopAppManifest) -> NtManifestReport {
                     "plugin_surfaces {:?}: command {c:?} must be explicit, not a wildcard",
                     s.id
                 ));
-            } else if c.is_empty() || !c.split('.').all(|seg| is_identifier(seg)) {
+            } else if c.is_empty() || !c.split('.').all(is_identifier) {
                 rep.errors.push(format!(
                     "plugin_surfaces {:?}: command {c:?} is not a valid identifier path",
                     s.id

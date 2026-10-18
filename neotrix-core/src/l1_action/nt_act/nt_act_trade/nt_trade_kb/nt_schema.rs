@@ -15,7 +15,7 @@
 //!    接到 agent 工作流上的唯一挂载点。
 //! 5. **溯源不可省**。没有 `source_file` 的行, 一律视为不可信, 不得进入报价。
 
-//! DDL 常量: SQLite 方言, 幂等 (全部 `IF NOT EXISTS`)。
+//!    DDL 常量: SQLite 方言, 幂等 (全部 `IF NOT EXISTS`)。
 
 /// 知识库 schema 版本。格式不兼容变更时 +1, `kb_meta.schema_version` 随之更新。
 pub const SCHEMA_VERSION: &str = "1.2.0";

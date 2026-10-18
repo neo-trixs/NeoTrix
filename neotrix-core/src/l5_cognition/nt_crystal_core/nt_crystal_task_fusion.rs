@@ -244,9 +244,9 @@ impl NtCodeVerify for CountingVerifier {
 /// 返回 `(语言, 代码)`；无围栏或围栏无语言即 `("", code)`（未知语言不校验）。
 /// 支持 ```lang / ~~~lang 与 ` ``` ` 闭合；内容保留原样。
 pub fn extract_code_block(text: &str) -> Option<(&str, String)> {
-    let mut lines = text.lines();
+    let lines = text.lines();
     let mut current: Option<(&str, Vec<&str>)> = None;
-    while let Some(line) = lines.next() {
+    for line in lines {
         let trimmed = line.trim();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             if let Some((lang, code)) = current.take() {

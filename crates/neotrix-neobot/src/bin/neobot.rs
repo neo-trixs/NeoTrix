@@ -31,10 +31,9 @@ use clap::{Parser, Subcommand};
 use ureq;
 use neotrix_neobot::{
     Actor, CliEngine, EngineAdapter, EngineKind, HttpEngine, LocalEchoEngine, NeobotConfig,
-    NeobotStore, NtBotError, OpencodeEngine, PolicyMode, Provider, fire_routine, load_config,
+    NeobotStore, NtBotError, OpencodeEngine, Provider, fire_routine, load_config,
     open_store, run_local_turn_as, run_local_turn_stream_as, sweep_routines,
 };
-use neotrix_neobot::nt_types::{ToolCall, ToolResult};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -2304,8 +2303,6 @@ fn cmd_acp() -> Result<(), NtBotError> {
 /// ⛔ 传 `0` 会变成「无限」——那是**关掉门**而不是调价，故显式拒绝。
 #[cfg(feature = "gateway-http")]
 fn cmd_gateway(addr: &str, auth_file: Option<&str>) -> Result<(), NtBotError> {
-    let cfg = load_config()?;
-    let store = open_store(&cfg)?;
     // R0-1 serve 接线：显式文件优先（缺/空拒绝启动）；没给则 `run_server`
     // 内部回退 `$NEOBOT_GATEWAY_AUTH_FILE`；都没给 = 开放（WARN 明示）。
     // 值只进内存：`auth_file` 是路径，token 本身永不进 argv 之外的地方。
@@ -3099,9 +3096,6 @@ fn cmd_skill_install(path: &std::path::Path) -> Result<(), NtBotError> {
 
 /// `neobot evolve status`（S2 只读眼；写面是 Land，必须人手执行，不在本命令）。
 fn cmd_evolve_status() -> Result<(), NtBotError> {
-    use neotrix_neobot::nt_ui_patterns::{
-        MIN_SAMPLES, most_overridden_surface, patterns_by_surface,
-    };
     let cfg = load_config()?;
     if !cfg.db_path().exists() {
         println!("neobot evolve: no store yet (0 events)");

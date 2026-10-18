@@ -12,11 +12,9 @@
 //! 安全模型: 所有入站消息过 GuardChain 裁决；种子价值观不可降级。
 
 #[allow(unused_imports)]
-#[allow(unused_imports)]
 use super::deliberation::{
     DeliberationPhase, DeliberationRole, DeliberationSession, SessionStatus,
 };
-#[allow(unused_imports)]
 #[allow(unused_imports)]
 use super::value_compass::{ValueCompass, ValueCompassStore};
 #[allow(unused_imports)]
@@ -412,10 +410,10 @@ impl CollectiveVerdictManager {
                     return Ok(());
                 }
 
+            // 中段分支 (impermissible > permissible && impermissible > abstain) 蕴含
+            // impermissible > 0 且两者结果相同 ⇒ 合并（行为等价）。
             let verdict = if permissible > impermissible && permissible > abstain {
                 Vote::Permissible
-            } else if impermissible > permissible && impermissible > abstain {
-                Vote::Impermissible
             } else if impermissible > 0 {
                 Vote::Impermissible
             } else {

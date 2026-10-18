@@ -113,6 +113,12 @@ pub struct IntegrationAuditResult {
     pub recommendations: Vec<String>,
 }
 
+impl Default for IntegrationPointManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl IntegrationPointManager {
     /// 创建新的集成点管理器
     pub fn new() -> Self {

@@ -147,7 +147,7 @@ mod tests {
         
         let allocated = _recalculate_rhythm_segments(default_dur, target_dur, &segments);
         assert_eq!(allocated.len(), 3);
-        let expected_factor = (target_dur / default_dur).powf(0.8);
+        let _expected_factor = (target_dur / default_dur).powf(0.8);
         assert!(allocated[0].allocated_length > 0.0);
         assert!(allocated[2].allocated_length > 0.0);
         assert!(allocated[2].requires_strong_dynamic);

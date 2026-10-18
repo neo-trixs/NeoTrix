@@ -183,7 +183,7 @@ pub fn coverage_at_precision(conf_correct: &[(f64, bool)], target: f64) -> f64 {
 ///   are skipped (no panics on any input; `n == 0` → all zeros).
 /// - `accuracy` = correct / n.
 /// - `brier` over [`predicted_prob`] values, skipping `None`s.
-/// Confidence in the *predicted* outcome for calibration purposes.
+///   Confidence in the *predicted* outcome for calibration purposes.
 ///
 /// For `Noul` this is `max(p, 1-p)` — note [`JevDecision::confidence`]
 /// returns raw `p`, which understates confidence for confident-false

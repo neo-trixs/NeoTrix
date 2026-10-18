@@ -8,7 +8,6 @@ use crate::l2_perception::nt_world::l1_facade::{IoLlmProvider, IoLlmRequest, Llm
 use std::sync::Arc;
 
 /// ── 类型转换: source::unified ↔ neotrix_types ────────────────────────────
-
 fn convert_role(role: &str) -> Role {
     match role {
         "system" => Role::System,

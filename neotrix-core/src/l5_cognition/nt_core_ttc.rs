@@ -1388,6 +1388,7 @@ mod tests {
     /// 依据 Strata 的原文判据：*"Unknown values are a 400, not a crash."*
     /// ⇒ 猜一个档 = 静默烧掉推理预算 + 上层无从察觉。
     #[test]
+    #[allow(non_snake_case)]
     fn unknown_spelling_is_ERR_not_a_guessed_tier() {
         for bad in ["ultra", "HIGHEST", "9", "lots", ""] {
             let r = EffortTier::from_client_spelling(bad);

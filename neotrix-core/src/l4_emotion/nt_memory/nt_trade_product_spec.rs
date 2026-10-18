@@ -1216,7 +1216,7 @@ mod tests {
 
     #[test]
     fn test_kb_persistence_serialization() {
-        use super::kb_persistence;
+        
         use serde_json;
 
         let pack = MachineryKnowledgePack;

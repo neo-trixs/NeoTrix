@@ -146,6 +146,12 @@ pub struct _QualityControlPipeline {
     history: Vec<ReviewResult>,
 }
 
+impl Default for _QualityControlPipeline {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _QualityControlPipeline {
     /// Create a quality control pipeline with default configuration.
     ///

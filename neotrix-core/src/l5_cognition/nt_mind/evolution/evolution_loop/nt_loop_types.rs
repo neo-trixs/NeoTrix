@@ -2,8 +2,8 @@
 //!
 //! 常量阈值 + `Issue` / `EvolutionReport` + 独立 Auditor (G8 三角色异模型)
 //! + `EvolutionLoop` 结构体与构造器。纯数据类型, 无循环逻辑;
-//! `nt_loop_evaluate` / `nt_loop_select` / `nt_loop_mutate` / `nt_loop_core`
-//! 均依赖本模块 (DAG 根)。从 `evolution_loop.rs` 纯搬移, 行为零变更。
+//!   `nt_loop_evaluate` / `nt_loop_select` / `nt_loop_mutate` / `nt_loop_core`
+//!   均依赖本模块 (DAG 根)。从 `evolution_loop.rs` 纯搬移, 行为零变更。
 
 // pub use crate::l1_action::nt_act::nt_l1_shared_types::IssueType;
 use serde::{Deserialize, Serialize};

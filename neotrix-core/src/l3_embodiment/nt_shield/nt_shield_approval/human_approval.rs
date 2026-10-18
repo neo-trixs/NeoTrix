@@ -5,8 +5,7 @@ use std::time::{Duration, Instant};
 ///
 /// 参考: GenAI_Agents "Human-in-the-Loop Approval"
 /// 核心思想: 在关键操作前请求人类审批，支持
-/// 审批策略、超时处理和审计追踪。
-
+/// 审批策略、超时处理和审计追踪。///
 /// 审批请求
 #[derive(Debug, Clone)]
 pub struct ApprovalRequest {

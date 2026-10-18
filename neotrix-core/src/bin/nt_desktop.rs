@@ -973,7 +973,7 @@ mod tests {
     #[test]
     fn init_tauri_icon_copies_png_bytes() {
         let dir = tmpdir("t3");
-        let s = dir.to_string_lossy().to_string();
+        let _s = dir.to_string_lossy().to_string();
         // 用模板自带占位字节当合法 PNG 输入（68 字节有效 PNG）。
         let src = dir.join("src.png");
         std::fs::create_dir_all(&dir).unwrap();

@@ -171,7 +171,7 @@ fn contained_file(directory: &Path, relative: &str) -> Result<PathBuf, String> {
 }
 
 fn read_bounded_file(path: &Path, cap: u64, code: &str) -> Result<Vec<u8>, String> {
-    let mut f = std::fs::File::open(path).map_err(|e| format!("{code}: {e}"))?;
+    let f = std::fs::File::open(path).map_err(|e| format!("{code}: {e}"))?;
     let mut buf = Vec::new();
     // take +1：读满 cap+1 即超限（与「正好 cap」区分）。
     let n = f
@@ -465,7 +465,7 @@ fn import_pet_staged(root: &Path, staging: &Path, bytes: &[u8]) -> Result<PetLis
     let mut total_uncompressed: u64 = 0;
     let mut entries: Vec<(PathBuf, bool)> = Vec::new();
     for i in 0..archive.len() {
-        let mut file = archive
+        let file = archive
             .by_index(i)
             .map_err(|e| format!("PET_ARCHIVE_INVALID: {e}"))?;
         // ⛔ 链接条目直接拒（`enclosed_name` 只防 `..`，不防链接本身）。

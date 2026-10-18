@@ -1712,7 +1712,6 @@ mod tests {
     /// R0-1 端到端：配了 Bearer 后，无凭证/错凭证 401，`/health` 免检。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn bearer_gate_end_to_end() {
-        use std::io::{Read as _, Write as _};
         use std::net::TcpListener as StdListener;
 
         let dir = crate::nt_testutil::temp_dir("nt_gateway_bearer_e2e");
@@ -1791,7 +1790,6 @@ mod tests {
     /// 配对路由在 Bearer 白名单里（`auth_open_path` 覆盖），故无须凭证。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn pair_approve_never_echoes_code() {
-        use std::io::{Read as _, Write as _};
         use std::net::TcpListener as StdListener;
 
         let dir = crate::nt_testutil::temp_dir("nt_gateway_pair_noecho");
@@ -2377,6 +2375,7 @@ mod tests {
             cost_gate: std::sync::Mutex::new(default_cost_gate()),
             pairing: std::sync::Mutex::new(crate::nt_pairing::PairingBooth::default()),
             bearer: None,
+            trade: None,
         };
         (cfg, state)
     }

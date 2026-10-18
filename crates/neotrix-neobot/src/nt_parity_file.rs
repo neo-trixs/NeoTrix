@@ -17,6 +17,7 @@
 //! - DSH 缺文件错误串带 jail 绝对路径（信息泄露嫌疑，已记 follow-up，不在本门改）。
 
 use crate::nt_error::NtBotError;
+#[cfg(test)]
 use crate::nt_parity::{Door, RecordedCase};
 
 /// DSH 录制体 →（输出字节，错误形）。
@@ -53,6 +54,7 @@ pub fn native_shape<T>(
 }
 
 /// 录制夹具（`tests/fixtures/parity-file-door.json`，`CARGO_MANIFEST_DIR` 定位）。
+#[cfg(test)]
 fn fixture_cases() -> Vec<(String, String, serde_json::Value, String)> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/parity-file-door.json");
@@ -79,6 +81,7 @@ fn fixture_cases() -> Vec<(String, String, serde_json::Value, String)> {
 }
 
 /// 回放：同相对路径打 nth 自有实现（全新 temp 根；写用例先以种子布场）。
+#[cfg(test)]
 fn replay_native(
     workspace: &std::path::Path,
     op: &str,

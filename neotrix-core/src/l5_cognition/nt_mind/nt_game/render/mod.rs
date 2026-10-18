@@ -1,17 +1,16 @@
-/// NT-GAME 渲染模块 — 吸收 Godot 4 分层渲染架构
-///
-/// 本模块提供视觉游戏引擎的核心能力：
-/// - 视觉组件（Transform2D, Sprite, Camera2D, Collider, etc.）
-/// - 场景管理（Prefab + SceneInstance）
-/// - 状态机（游戏状态切换）
-/// - 输入系统（UE5 Enhanced Input + Godot InputMap）
-/// - 渲染管线（macroquad 即时模式）
-///
-/// 设计参考：
-/// - Godot 4: SceneTree + Node2D + Sprite2D + Camera2D
-/// - Unity: ECS 组件模式 + BlendTree
-/// - UE5: GAS 标签系统 + EnhancedInput
-
+//! NT-GAME 渲染模块 — 吸收 Godot 4 分层渲染架构
+//!
+//! 本模块提供视觉游戏引擎的核心能力：
+//! - 视觉组件（Transform2D, Sprite, Camera2D, Collider, etc.）
+//! - 场景管理（Prefab + SceneInstance）
+//! - 状态机（游戏状态切换）
+//! - 输入系统（UE5 Enhanced Input + Godot InputMap）
+//! - 渲染管线（macroquad 即时模式）
+//!
+//! 设计参考：
+//! - Godot 4: SceneTree + Node2D + Sprite2D + Camera2D
+//! - Unity: ECS 组件模式 + BlendTree
+//! - UE5: GAS 标签系统 + EnhancedInput
 pub mod components;
 pub mod hot_reload;
 pub mod input;

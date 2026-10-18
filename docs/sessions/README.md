@@ -248,6 +248,7 @@
 | `handoff-2026-10-17-plan-cross-node-phase0-3.md` | Handoff — PLAN-CROSS-NODE-EVOLUTION Phase 0–3 全量实施（2026-10-17） | 2026-10-17 | 12K |
 | `handoff-2026-10-17-trade-procurement-complete.md` | NeoTrix 会话交接 — 贸易采购 MVP 全面收工（2026-10-17） | 2026-10-17 | 8K |
 | `handoff-2026-10-17-trade-procurement-gateway.md` | NeoTrix 会话交接 — 贸易采购 MVP + 网关贸易代理（2026-10-17） | 2026-10-17 | 8K |
+| `handoff-2026-10-17-trade-procurement-p1-complete.md` | NeoTrix 会话交接 — 贸易采购 P1 阶段全部落地（2026-10-17） | 2026-10-17 | 5K |
 | `handoff-2026-10-17-trade-web-evolution-cli.md` | Handoff — 贸易侧收口 + 进化 CLI 接线提交（2026-10-17） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-unified-evolution.md` | Handoff — 跨节点统一进化建议系统（l6_meta/nt_core_self 单源整合） | 2026-10-17 | 6K |
 | `handoff-2026-10-17-wave-a.md` | Handoff — Wave A 纯规则实施（2026-10-17） | 2026-10-17 | 4K |

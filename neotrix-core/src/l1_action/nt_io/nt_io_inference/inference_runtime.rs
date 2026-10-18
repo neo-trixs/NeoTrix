@@ -121,6 +121,12 @@ pub struct ThroughputBenchmark {
     pub memory_gb: f64,
 }
 
+impl Default for InferenceRuntime {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl InferenceRuntime {
     /// Create default runtime with llama.cpp backend
     pub fn new() -> Self {

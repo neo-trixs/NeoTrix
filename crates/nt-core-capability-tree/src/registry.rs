@@ -1364,7 +1364,6 @@ mod tests {
 
         // 给 p1 加 3 条 evolution_log → 证据充分 −0.1
         let mut reg2 = build_test_registry();
-        let node = CapabilityNode::new_primitive("extra".into(), Domain::Core, vec!["x".into()]);
         let entry = crate::node::EvolutionLogEntry {
             cycle: "c1".into(),
             op: crate::node::EvolutionOp::Strengthen,

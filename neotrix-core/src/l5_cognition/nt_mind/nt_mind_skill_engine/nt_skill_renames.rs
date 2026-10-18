@@ -13,8 +13,9 @@
 
 use std::collections::HashMap;
 
-use super::SkillDocEntry;
 use super::SkillEngine;
+#[cfg(test)]
+use super::SkillDocEntry;
 
 impl SkillEngine {
     /// 注册一条重命名：旧 slug → 新 slug。覆盖同名旧条目（后注册为准）。

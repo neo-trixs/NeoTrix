@@ -6,7 +6,7 @@
 
 ## §T9-1 侦察八事实（2026-10-18 实测）
 
-1. **四纯部齐备、零生产消费者**（benchmark「零消费者（16）」列表在册）：`nt_neocode_complete`（223 行）／`nt_neocode_focus`（199）／`nt_neocode_launchpad`（187）／`nt_neocode_sidepanel`（102）；引用只在 rules 自身＋lib.rs re-export。本裁决＝把消费点建在 v2。
+1. **四纯部齐备（侦察时消费点尚未建立）**（benchmark「零消费者（16）」列表在册）：`nt_neocode_complete`（223 行）／`nt_neocode_focus`（199）／`nt_neocode_launchpad`（187）／`nt_neocode_sidepanel`（102）；侦察时引用只在 rules 自身＋lib.rs re-export。本裁决＝把消费点建在 v2 —— **已落地（§T9-9）**：`nt_dialogue_tui.rs` 引用 complete，`nt_tui_app.rs` 引用 focus/launchpad/sidepanel ⇒ 四部的生产消费点已建立（本行保留侦察态记录）。
 2. **`complete` API**：`classify_query(fragment) -> QueryKind`（含分隔符/`./`/`~/`/盘符 ⇒ `PathScoped`）；`fuzzy_score`（前缀 −10／分隔符边界 −5／短径加分）；`rank`（升序稳定、无分剔除）。数据源归调用方。吸收律：`@` 任意位触发；Esc 只关当前 token；异步刷新保选中。
 3. **`focus`**：`FocusRing`（槽固定、`next/prev` 循环、`jump_to` 越界不变）；上游环＝输入框→四 param 段→quick actions→tips；「截断**不改变**槽位数」。
 4. **`launchpad`**：`ParamRow{model,effort,mode,permission}`＋`layout_row(row,budget) -> RowOut`（先尾部截断再整段丢；丢弃序＝从尾到头 permission→mode→effort→model；permission 永不截断；`·` 3 列计入预算）。渲染／tips 计时器／entry 行**归宿主**（模块头明记「归 W3」）。

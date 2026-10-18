@@ -103,6 +103,8 @@ fn tokio_runtime() -> tokio::runtime::Runtime {
 
 
 
+// 仅 nt_entry_tests 引用（entry 模块树随 bin neotrix 编译；正常构建剥离，消除 dead_code 告警）
+#[cfg(test)]
 fn run_shell_direct(cmd: &str) -> Result<(i32, String, String), String> {
     let out = std::process::Command::new("sh")
         .arg("-c")

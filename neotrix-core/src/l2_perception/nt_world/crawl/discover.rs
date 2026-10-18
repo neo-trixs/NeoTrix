@@ -112,7 +112,7 @@ impl DiscoveryExtractor {
     /// - Footer removal: remove <footer> elements
     /// - Boilerplate pattern removal
     pub fn new() -> Self {
-        let mut rules = Vec::new();
+        let mut rules = Vec::with_capacity(6);
 
         // Rule 1: Minimum content length - prune content shorter than 30 chars
         rules.push(_DiscoveryRule::new(

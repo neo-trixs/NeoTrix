@@ -290,7 +290,7 @@ impl FileAbility {
 
     /// XLSX 工作表名列表 (按文件内顺序)
     #[deprecated(
-        since = "2026.9",
+        since = "0.23.0",
         note = "统一入口已收敛到 xlsx_parser::parse_xlsx / parse_xlsx_full；此方法仅供内部测试，外部请勿调用"
     )]
     pub fn xlsx_sheet_names(&self) -> Result<Vec<String>> {
@@ -300,7 +300,7 @@ impl FileAbility {
 
     /// XLSX 工作表数量
     #[deprecated(
-        since = "2026.9",
+        since = "0.23.0",
         note = "统一入口已收敛到 xlsx_parser::parse_xlsx / parse_xlsx_full；此方法仅供内部测试，外部请勿调用"
     )]
     pub fn xlsx_sheet_count(&self) -> Result<usize> {
@@ -310,7 +310,7 @@ impl FileAbility {
 
     /// 读取第 index 个工作表 (1-based, 与 Excel 一致) 的结构化数据
     #[deprecated(
-        since = "2026.9",
+        since = "0.23.0",
         note = "统一入口已收敛到 xlsx_parser::parse_xlsx / parse_xlsx_full；此方法仅供内部测试，外部请勿调用"
     )]
     pub fn xlsx_sheet(&self, index: usize) -> Result<SheetData> {
@@ -385,7 +385,7 @@ impl FileAbility {
 
     /// 按名称读取工作表 (查找失败返回 SheetIndexOutOfRange)
     #[deprecated(
-        since = "2026.9",
+        since = "0.23.0",
         note = "统一入口已收敛到 xlsx_parser::parse_xlsx / parse_xlsx_full；此方法仅供内部测试，外部请勿调用"
     )]
     pub fn xlsx_sheet_by_name(&self, name: &str) -> Result<SheetData> {

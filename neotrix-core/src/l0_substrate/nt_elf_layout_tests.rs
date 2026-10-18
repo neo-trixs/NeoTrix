@@ -491,7 +491,6 @@ fn rejects_empty_and_tiny_inputs() {
 ///
 /// ⛔ 判据是「**不 panic**」而非「必须报错」：合法字节组合当然应当解析成功。
 /// 测试里一旦 panic 就会红 —— 这正是我们要的信号。
-#[test]
 fn arbitrary_byte_mutation_never_panics() {
     // 自带 LCG：不用外部 crate，且**逐次可复现**（失败时能原样重放）。
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;

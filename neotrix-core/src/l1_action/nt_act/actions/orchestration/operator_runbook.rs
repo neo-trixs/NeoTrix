@@ -174,6 +174,12 @@ pub struct RunbookManager {
     executions: Vec<RunbookExecution>,
 }
 
+impl Default for RunbookManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl RunbookManager {
     /// 创建管理器
     pub fn new() -> Self {

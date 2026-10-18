@@ -756,10 +756,8 @@ pub fn execute_trade_full_cycle(context: TradeContext) -> TradeResult {
     // SIM-66：默认空注册表 ⇒ 行为与现状逐字节一致（各段只推进）。
     let registry = PhaseRegistry::new();
     let run_phase = |machine: &mut TradeStateMachine, phase: TradePhase| {
-        if let Some(outcome) = registry.run(machine, phase) {
-            if let Err(e) = outcome {
-                log::warn!("[full_cycle] 阶段 {phase:?} 处理失败: {e}");
-            }
+        if let Some(Err(e)) = registry.run(machine, phase) {
+            log::warn!("[full_cycle] 阶段 {phase:?} 处理失败: {e}");
         }
     };
 

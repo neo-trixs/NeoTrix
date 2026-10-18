@@ -210,7 +210,6 @@ impl ReasoningEngine {
     }
 
     /// P0-6: ContextBuilder/回退 E8 检索路径的会话内缓存 — 同一 task 前缀不重复检索。
-
     pub(crate) fn build_kb_context(&self, task: &str, root_span: &Span) -> String {
         let prefix: String = task.chars().take(64).collect();
         let key = format!("b:{}", prefix);

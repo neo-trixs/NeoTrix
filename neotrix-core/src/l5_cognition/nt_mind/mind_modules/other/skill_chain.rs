@@ -173,6 +173,12 @@ pub struct _ChainExecutionResult {
     pub duration_ms: u64,
 }
 
+impl Default for _SkillChainManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _SkillChainManager {
     /// 创建新的技能链管理器
     pub fn new() -> Self {

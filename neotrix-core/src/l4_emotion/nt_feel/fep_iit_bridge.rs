@@ -1,18 +1,17 @@
 #![forbid(unsafe_code)]
 
-/// FEP ↔ IIT Bridge
-///
-/// Connects Free Energy Principle (FEP) precision estimation with
-/// Integrated Information Theory (IIT) phi values to produce
-/// a unified consciousness score.
-///
-/// The bridge implements the theoretical mapping:
-/// - FEP minimizes prediction error (free energy)
-/// - IIT measures integrated information (phi)
-/// - Consciousness = f(precision, phi, coherence)
-///
-/// Reference: "Consciousness as a Global State Variable" (Clark 2023)
-
+//! FEP ↔ IIT Bridge
+//!
+//! Connects Free Energy Principle (FEP) precision estimation with
+//! Integrated Information Theory (IIT) phi values to produce
+//! a unified consciousness score.
+//!
+//! The bridge implements the theoretical mapping:
+//! - FEP minimizes prediction error (free energy)
+//! - IIT measures integrated information (phi)
+//! - Consciousness = f(precision, phi, coherence)
+//!
+//! Reference: "Consciousness as a Global State Variable" (Clark 2023)///
 /// Bridge between FEP and IIT subsystems.
 ///
 /// Maintains calibration state for mapping between FEP precision

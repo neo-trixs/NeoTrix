@@ -243,7 +243,7 @@ impl fmt::Display for StateSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    
 
     fn populate_log() -> EventLog {
         let log = EventLog::new("replay-test");
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn test_final_state() {
         let log = populate_log();
-        let mut replay = SessionReplay::new(log);
+        let replay = SessionReplay::new(log);
         let final_s = replay.final_state().unwrap();
         assert_eq!(final_s.index, 3);
         assert_eq!(final_s.accumulated_tokens_in, 300);

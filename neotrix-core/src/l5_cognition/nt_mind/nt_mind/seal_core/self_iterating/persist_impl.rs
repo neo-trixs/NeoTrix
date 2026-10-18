@@ -107,7 +107,7 @@ impl ReasoningBrain {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::brain_impl::DefaultSealStrategy as _;
+    
     use crate::l5_cognition::nt_mind::nt_mind::seal_core::core::CapabilityVector;
     use crate::l5_cognition::nt_mind::nt_mind::seal_core::self_iterating::brain_ewc::EvaluationRecord;
     use crate::l2_perception::nt_world::nt_world_model::TaskType;
@@ -154,7 +154,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
 
-        let mut meta = BrainMetadata {
+        let meta = BrainMetadata {
             capability: CapabilityVector::default(),
             task_affinity: std::collections::HashMap::new(),
             absorption_history: Vec::new(),

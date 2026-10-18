@@ -19,10 +19,12 @@ use crate::l5_cognition::nt_mind::nt_game::evolution::{
 
 
 fn new_loop() -> GameEvolutionLoop {
-    let mut cfg = GameEvolutionConfig::default();
     // 后台循环每 5 分钟触发一次；单 tick 内跑足够多的 episode，
     // 让胜率/phi 在一次 tick 内就有统计意义（原 daemon 用 10）。
-    cfg.episodes_per_round = 10;
+    let cfg = GameEvolutionConfig {
+        episodes_per_round: 10,
+        ..GameEvolutionConfig::default()
+    };
     GameEvolutionLoop::new(cfg)
 }
 

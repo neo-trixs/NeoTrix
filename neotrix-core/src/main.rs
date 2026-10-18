@@ -583,7 +583,7 @@ fn authorize_profile_use(
     is_tty: bool,
     yes_flag: bool,
 ) -> ProfileUseAuthorization {
-    use neotrix::l6_meta::nt_permission_profiles::ProfileSwitchPlan;
+    
 
     // 不改全局审批模式 ⇒ 不是不可逆放宽 ⇒ 无需确认（方案 A 的前提）。
     if !plan.changes_approval_mode() {
@@ -1410,7 +1410,7 @@ mod cli_permission_tests {
     /// 依据：静默失效只允许朝**严格**方向回落；「拼错 → Suggest」看似更严，
     /// 实则**用户要的 auto-edit 没生效且无人知道** ⇒ 仍是静默失效。
     #[test]
-    fn unknown_mode_is_ERR_not_silent_default() {
+    fn unknown_mode_is_err_not_silent_default() {
         let e = resolve_approval_mode(Some("yoloo"), false, false, false, false)
             .expect_err("拼错的档位必须 Err");
         assert!(e.contains("suggest"), "错误信息应列出可用档位：{e}");
@@ -1462,7 +1462,7 @@ mod cli_permission_tests {
     /// 「同时给 `--suggest` 和 `--yolo` 时谁赢」**不该由程序替用户决定** ——
     /// 无论选哪个，另一个都是用户明确要求的、且被静默忽略。
     #[test]
-    fn conflicting_modes_are_ERR_not_silent_precedence() {
+    fn conflicting_modes_are_err_not_silent_precedence() {
         for (sg, ae, fa, yo) in [
             (true, true, false, false),   // suggest + auto-edit
             (true, false, true, false),   // suggest + full-auto
@@ -1532,7 +1532,7 @@ mod profile_use_authorization_tests {
     use neotrix::l6_meta::nt_approval::ApprovalMode;
     use neotrix::l6_meta::nt_permission_profiles::ProfileSwitchPlan;
 
-    fn plan(changes: bool, resulting: Option<ApprovalMode>) -> ProfileSwitchPlan {
+    fn plan(_changes: bool, resulting: Option<ApprovalMode>) -> ProfileSwitchPlan {
         ProfileSwitchPlan {
             profile: "developer".into(),
             approval_mode_override: resulting.map(|m| m.as_str().to_string()),
@@ -1564,7 +1564,7 @@ mod profile_use_authorization_tests {
     /// （对比 `claude-code`：无对话框时**直接放行** —— 它的默认是放行，
     ///   我们的默认是拒绝，**静默降级只允许朝严格方向**。）
     #[test]
-    fn non_tty_without_yes_is_REFUSED_not_silently_allowed() {
+    fn non_tty_without_yes_is_refused_not_silently_allowed() {
         let auth = authorize_profile_use(
             &plan(true, Some(ApprovalMode::AutoEdit)),
             ApprovalMode::Suggest,

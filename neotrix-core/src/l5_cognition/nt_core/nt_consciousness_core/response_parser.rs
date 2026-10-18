@@ -60,7 +60,7 @@ impl ResponseParser {
     /// 从 JSON 提取内容
     fn extract_from_json(
         obj: &serde_json::Value,
-        thinking: &mut Vec<String>,
+        _thinking: &mut Vec<String>,
         reply: &mut Vec<String>,
     ) {
         match obj {
@@ -71,7 +71,7 @@ impl ResponseParser {
             }
             serde_json::Value::Array(arr) => {
                 for item in arr {
-                    Self::extract_from_json(item, thinking, reply);
+                    Self::extract_from_json(item, _thinking, reply);
                 }
             }
             serde_json::Value::Object(map) => {
@@ -90,7 +90,7 @@ impl ResponseParser {
                     for choice in choices {
                         for key in &["message", "delta", "text", "content"] {
                             if let Some(val) = choice.get(key) {
-                                Self::extract_from_json(val, thinking, reply);
+                                Self::extract_from_json(val, _thinking, reply);
                             }
                         }
                     }
@@ -99,14 +99,14 @@ impl ResponseParser {
                 // 提取文本字段
                 for key in &["output_text", "content", "text", "message", "result", "answer", "completion"] {
                     if let Some(val) = map.get(*key) {
-                        Self::extract_from_json(val, thinking, reply);
+                        Self::extract_from_json(val, _thinking, reply);
                     }
                 }
 
                 // 提取包装字段
                 for key in &["output", "delta", "part", "response", "data", "body", "payload"] {
                     if let Some(val) = map.get(*key) {
-                        Self::extract_from_json(val, thinking, reply);
+                        Self::extract_from_json(val, _thinking, reply);
                     }
                 }
             }

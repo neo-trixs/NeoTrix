@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn ring_is_bounded() {
-        let mut l = SearchMissLedger::new(3);
+        let l = SearchMissLedger::new(3);
         for i in 0..10 {
             l.record(&format!("query-number-{}", i), None, 0, 9, i as i64);
         }
@@ -572,6 +572,7 @@ mod code_search_classification_tests {
     /// ⭐ 本函数存在的**唯一**理由：不可证的缺席**不得**记 `Gap`。
     /// 若此测试反转，`Gap` 就会用假缺口驱动「接入新能力」的错误投入。
     #[test]
+    #[allow(non_snake_case)]
     fn 不可证的缺席不记Gap() {
         assert_eq!(
             classify_code_search("some_function_name", None, 0, false),
@@ -587,6 +588,7 @@ mod code_search_classification_tests {
     /// 反向：缺席**可证**且无范围 ⇒ 才允许 `Gap`。
     /// ⇒ 证明本函数不是「恒返 Scope」的退化门。
     #[test]
+    #[allow(non_snake_case)]
     fn 可证的缺席仍记Gap() {
         assert_eq!(
             classify_code_search("some_function_name", None, 0, true),
@@ -603,6 +605,7 @@ mod code_search_classification_tests {
 
     /// 过短查询 ⇒ `NotTask`（噪声不该记账），**优先于**缺席可证性。
     #[test]
+    #[allow(non_snake_case)]
     fn 过短查询记NotTask() {
         assert_eq!(classify_code_search("a", None, 0, true), Some(MissReason::NotTask));
         assert_eq!(classify_code_search("a", None, 0, false), Some(MissReason::NotTask));

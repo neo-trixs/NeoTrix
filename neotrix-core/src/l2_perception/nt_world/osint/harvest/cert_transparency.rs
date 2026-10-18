@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn test_cert_transparency_new() {
-        let ct = CertTransparency::new(Client::new());
+        let _ct = CertTransparency::new(Client::new());
         // Client created successfully without proxy
     }
 }

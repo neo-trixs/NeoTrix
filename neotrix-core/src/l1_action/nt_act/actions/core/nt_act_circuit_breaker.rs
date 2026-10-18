@@ -238,6 +238,12 @@ pub struct CircuitBreakerManager {
     breakers: std::collections::HashMap<String, CircuitBreaker>,
 }
 
+impl Default for CircuitBreakerManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl CircuitBreakerManager {
     /// 创建新的管理器
     pub fn new() -> Self {

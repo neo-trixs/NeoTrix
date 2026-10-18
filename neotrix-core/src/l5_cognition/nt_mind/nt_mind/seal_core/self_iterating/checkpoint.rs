@@ -861,9 +861,6 @@ mod backward_compat_tests {
     /// ⭐ 升级前的 checkpoint **没有** `checksum` 字段 ⇒ 必须仍能反序列化
     ///（读成 0），否则**升级即丢弃全部进化历史**。
     #[test]
-    /// ⭐ 升级前的 checkpoint **没有** `checksum` 字段 ⇒ 必须仍能反序列化
-    ///（读成 0），否则**升级即丢弃全部进化历史**。
-    #[test]
     fn 旧格式无校验和仍可解析() {
         // ⭐ **不手写 CapabilityVector 的字段**。
         //    我先按 neotrix-types 里那个**同名**类型猜字段

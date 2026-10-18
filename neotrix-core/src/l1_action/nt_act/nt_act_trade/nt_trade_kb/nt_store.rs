@@ -20,7 +20,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::nt_error::{TradeKbError, TradeKbResult};
+use super::nt_error::TradeKbResult;
 use super::nt_schema::{SCHEMA_DDL, SCHEMA_VERSION};
 use super::nt_stages;
 
@@ -661,12 +661,9 @@ let mut sql = String::from(
         let mut total = hit.value.unwrap_or(0.0);
         let mut priced = hit.value.is_some();
         for r in &matched {
-            match r.amount {
-                Some(a) => {
-                    total += if r.rule_kind == "discount" { -a } else { a };
-                    priced = true;
-                }
-                None => {} // raw_text 非数字 ⇒ 不计价
+            if let Some(a) = r.amount {
+                total += if r.rule_kind == "discount" { -a } else { a };
+                priced = true;
             }
         }
 

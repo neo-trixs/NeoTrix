@@ -21,7 +21,6 @@ use std::sync::{Mutex, RwLock};
 use std::fs::{File, OpenOptions};
 use std::num::NonZeroUsize;
 use lru::LruCache;
-use fs2::FileExt;
 use log::warn;
 use super::bm25;
 use log::error;
@@ -171,7 +170,9 @@ impl KnowledgeBase {
         let db_file = OpenOptions::new()
             .read(true)
             .write(true)
-            .create(true)
+            // flock 侧车（内容无语义，仅借 inode 锁）：truncate(false) 显式声明，
+            // 保持原「不截断」语义并满足 clippy::suspicious_open_options 的显式化要求。
+            .create(true).truncate(false)
             .open(&lock_path)
             .ok();
         let mut locked = false;

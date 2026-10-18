@@ -95,7 +95,7 @@ impl HealingLoop {
 
 #[cfg(test)]
 mod tests {
-    use super::super::health_signal::Severity;
+    
     use super::*;
 
     fn critical_signal(component: &str) -> HealthSignal {

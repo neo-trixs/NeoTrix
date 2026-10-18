@@ -39,7 +39,7 @@ impl NeobotStore {
                 "SELECT convo_id,max_turns,turns_used,max_tasks,tasks_used
                  FROM convo_budgets WHERE convo_id=?1",
                 params![convo_id],
-                |r| Self::row_to_budget(r),
+                Self::row_to_budget,
             )
             .optional()?;
         Ok(out)
@@ -109,7 +109,7 @@ impl NeobotStore {
             "SELECT convo_id,max_turns,turns_used,max_tasks,tasks_used
              FROM convo_budgets ORDER BY convo_id",
         )?;
-        let rows = stmt.query_map([], |r| Self::row_to_budget(r))?;
+        let rows = stmt.query_map([], Self::row_to_budget)?;
         let mut out = Vec::new();
         for row in rows {
             out.push(row?);

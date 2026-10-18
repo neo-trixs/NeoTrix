@@ -116,6 +116,12 @@ pub struct _ConsciousnessIntegrationResult {
     pub consciousness_emergent: bool,
 }
 
+impl Default for _VibrationalResonanceFramework {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _VibrationalResonanceFramework {
     /// 创建新的振动共振整合框架
     pub fn new() -> Self {

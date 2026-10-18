@@ -398,11 +398,13 @@ impl BrainStage for _AutonomyPerStage {
                 "total_duration_ms": outcome.total_duration_ms,
                 "step_count": outcome.final_plan.steps.len(),
             });
-            let _ = kb.kv_set(
+            if let Err(e) = kb.kv_set(
                 "autonomy_per",
                 &format!("iter_{}", brain.iteration),
                 &summary.to_string(),
-            );
+            ) {
+                log::warn!("[autonomy] KB 写入失败: {e}");
+            }
         }
 
         Ok(StageDecision::Continue)
@@ -447,7 +449,9 @@ impl BrainStage for _GwtAbsorbStage {
                 "gwt:iter={} reward={:.4} avg_cap={:.4} aut={:?} fp_coh={:.3}",
                 iteration, reward, avg_cap, brain.autonomy, fp_coherence
             );
-            let _ = kb.kv_set("gwt_absorb", &format!("snapshot_{}", iteration), &summary);
+            if let Err(e) = kb.kv_set("gwt_absorb", &format!("snapshot_{}", iteration), &summary) {
+                log::warn!("[gwt_absorb] KB 写入失败: {e}");
+            }
             // is_conscious derived from the real InnerCritic quality score
             // (0.0–1.0), not hardcoded true. Falls back to a phi-like threshold
             // on avg_cap when no critique has been produced yet.

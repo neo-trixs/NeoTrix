@@ -691,7 +691,7 @@ fn now_secs() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::evolution::CapabilityScores;
+    
 
     fn make_core() -> super::super::CrystalCore {
         super::super::CrystalCore::new("test-cross-node")
@@ -978,7 +978,7 @@ mod tests {
         let mut engine = CrossNodeEvolution::new(NodeId::new("node-a"));
         let mut core = make_core();
 
-        let evolution = EvolutionReport {
+        let _evolution = EvolutionReport {
             score_before: 0.5,
             score_after: 0.6,
             new_patterns: 1,

@@ -132,6 +132,12 @@ pub struct BatchProductionManager {
     result_cache: HashMap<String, serde_json::Value>,
 }
 
+impl Default for BatchProductionManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl BatchProductionManager {
     /// 创建新的管理器
     pub fn new() -> Self {

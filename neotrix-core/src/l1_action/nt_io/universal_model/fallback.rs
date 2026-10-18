@@ -168,11 +168,9 @@ impl FallbackRouter {
         request: &LlmRequest,
     ) -> Result<LlmResponse, ModelError> {
         // 确定任务类型
-        let task_type = if request.messages.iter().any(|m| m.role == crate::l1_action::nt_action_facade::nt_core_llm::Role::System) {
-            TaskType::Chat
-        } else {
-            TaskType::Chat
-        };
+        // 任务类型判定为简化实现：两分支同为 Chat（见本方法 doc 注）。
+        // 收敛为常量以避免 if_same_then_else；需要细分时在此按消息结构展开。
+        let task_type = TaskType::Chat;
 
         let eligible = self.eligible_models(task_type).await;
         let mut last_error = None;

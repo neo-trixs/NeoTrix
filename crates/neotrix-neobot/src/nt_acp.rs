@@ -402,7 +402,9 @@ static OUT_LOCK: Mutex<()> = Mutex::new(());
 fn write_frame(frame: serde_json::Value) {
     let _guard = OUT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut handle = std::io::stdout().lock();
-    let _ = writeln!(handle, "{frame}");
+    if let Err(e) = writeln!(handle, "{frame}") {
+        eprintln!("[neotrix-acp] 写 stdout 帧失败: {e}");
+    }
     let _ = handle.flush();
 }
 
@@ -586,7 +588,7 @@ mod tests {
     fn prompt_worker_turn_against_stub_http() {
         // worker+真轮次（stub HTTP 充模型）：不断言通知有没有（流式与否看引擎），
         // 只断言终态 stopReason + 无 panic + 会话仍在。
-        use std::io::{Read, Write};
+        use std::io::Write;
         use std::net::TcpListener;
         use std::sync::atomic::{AtomicBool, Ordering};
 

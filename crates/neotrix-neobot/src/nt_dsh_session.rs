@@ -511,6 +511,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(non_snake_case)]
     fn 空commandId两边都不认_防假配平() {
         use super::{command_done_of, command_run_of, parse_jsonl};
         let text = concat!(
@@ -539,6 +540,7 @@ mod tests {
     /// 夹具：`tests/fixtures/parity-session-door.jsonl`（5 个会话，38 行）
     /// + `tests/fixtures/parity-session-door.expect.json`（期望报告）。
     #[test]
+    #[allow(non_snake_case)]
     fn 真会话夹符_R3抽样_脱敏后可解析() {
         use super::{pair_commands, parse_session_bytes, spliced_messages};
 

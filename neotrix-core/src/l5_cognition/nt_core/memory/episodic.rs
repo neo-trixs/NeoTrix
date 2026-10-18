@@ -67,6 +67,12 @@ pub struct EpisodicMemoryStore {
     index_by_domain: HashMap<String, Vec<String>>,
 }
 
+impl Default for EpisodicMemoryStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl EpisodicMemoryStore {
     /// Create a new empty episodic memory store with empty indexes.
     pub fn new() -> Self {

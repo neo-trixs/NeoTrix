@@ -394,7 +394,7 @@ mod tests {
 
     #[test]
     fn test_gap_registry() {
-        let mut registry = GapRegistry::new();
+        let registry = GapRegistry::new();
         assert_eq!(registry.total_gaps, 0);
         assert_eq!(registry.fixed_gaps, 0);
         assert_eq!(registry._coverage_rate(), 1.0);

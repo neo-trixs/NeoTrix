@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn test_invalidate_relation() {
         let mut kg = make_graph();
-        let t0 = dt(2024, 1, 1, 0, 0);
+        let _t0 = dt(2024, 1, 1, 0, 0);
         let t_after = dt(2024, 6, 15, 12, 0);
 
         kg.invalidate_relation(0, t_after);

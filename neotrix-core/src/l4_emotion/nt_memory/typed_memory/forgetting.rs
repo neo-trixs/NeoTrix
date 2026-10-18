@@ -19,7 +19,7 @@ impl DecayPolicy {
         Self {
             decay_rate,
             half_life_seconds: if decay_rate > 0.0 {
-                0.6931471805599453 / decay_rate
+                std::f64::consts::LN_2 / decay_rate
             } else {
                 f64::MAX
             },

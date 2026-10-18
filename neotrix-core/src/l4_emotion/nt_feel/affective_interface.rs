@@ -282,7 +282,7 @@ impl UserAffectModel {
         let (lex_emotion, lex_score) = lexicon_detect(text);
         let has_lex = lex_score > 0.0;
         let has_llm =
-            self.config.llm_enabled && llm_hint.map_or(false, |e| e != UserEmotion::Neutral);
+            self.config.llm_enabled && llm_hint.is_some_and(|e| e != UserEmotion::Neutral);
         let has_memory = self.config.memory_experience_enabled && self.memory_experience.is_some();
 
         // 证据等级与置信度（auto-reply BERT 置信度输出的己方对应）。

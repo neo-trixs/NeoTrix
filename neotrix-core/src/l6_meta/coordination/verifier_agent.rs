@@ -130,6 +130,12 @@ pub struct _VerifierAgent {
     regeneration_history: Vec<_RegenerationRequest>,
 }
 
+impl Default for _VerifierAgent {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _VerifierAgent {
     /// Create a verifier agent with default configuration.
     ///

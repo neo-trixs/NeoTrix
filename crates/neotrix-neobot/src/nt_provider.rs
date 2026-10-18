@@ -235,6 +235,7 @@ impl FallbackChain {
     /// - RoundRobin：`start_idx % len` 为起点轮转，同样跳过坏 lane；
     ///   粘滞（同一起点连用 N 轮）由调用方按轮次给 `start_idx`（`round / sticky`），
     ///   本函数只做纯顺序数学。
+    ///
     /// 全坏 ⇒ 空表（调用方按"链路全灭"报错，不猜）。
     pub fn order(&self, healthy: &dyn Fn(&str) -> bool, start_idx: usize) -> Vec<String> {
         if self.lanes.is_empty() {

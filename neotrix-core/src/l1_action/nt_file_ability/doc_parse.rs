@@ -1,7 +1,6 @@
-/// anydoc-based document parsing (P0-1 absorption: firecrawl/anydoc 18.3k★)
-/// Replaces markitdown + OfficeCLI dual-track with single Rust core.
-/// 14 formats, content-based detection, shared Document model, GFM serializer.
-
+//! anydoc-based document parsing (P0-1 absorption: firecrawl/anydoc 18.3k★)
+//! Replaces markitdown + OfficeCLI dual-track with single Rust core.
+//! 14 formats, content-based detection, shared Document model, GFM serializer.
 use anydoc::{Format, to_document};
 use anydoc::model::{Document, Block, Inline, Table, MarkerKind, ListItem, CellSlot, Cell};
 use serde::{Serialize, Deserialize};
@@ -372,7 +371,6 @@ fn table_to_markdown(table: &Table) -> String {
 /// ========================================================================
 /// PDF 增强解析模式 - 占位实现，回退到 anydoc 基础解析
 /// ========================================================================
-
 use std::time::Instant;
 
 /// PDF 增强解析模式枚举

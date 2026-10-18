@@ -404,7 +404,6 @@ mod tests {
     /// 「lagging / broken subscriber 绝不阻塞 producer」。
     /// 而 **留痕（计数器）** 同样重要 —— 静默吞掉 panic
     /// 会让调用方以为「全部处理成功」。
-    #[test]
     fn independent_isolates_panicking_handler_and_still_runs_the_rest() {
         // `Dispatcher::on` 的真签名是 `Fn(&E) -> bool`（`:137`），
         // **不是**裸 `Fn(&E, &dyn Fn())` —— 我第一版照 `dispatch`

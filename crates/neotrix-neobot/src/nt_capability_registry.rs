@@ -223,7 +223,7 @@ pub fn invoke_count(id: &str) -> usize {
 ///
 /// ## 语义
 /// -  **同 id 重复登记 = 幂等成功**（底层 `register()` 返回 `AlreadyExists`），
-///   且 `node_count()` **不变** ⇒ 「同一能力被多处发现」天然收敛。
+///    且 `node_count()` **不变** ⇒ 「同一能力被多处发现」天然收敛。
 /// - 结构性失败 ⇒ 返回 `Err`（如锁投毒），由调用方决定是否上报。
 ///   ⛔ 刻意**不**在这里 `log::warn!` 后返回 `Ok` —— 那会让「登记失败」
 ///   与「登记成功」不可区分，正是 `check-silent-failure` 要抓的形态。
@@ -599,6 +599,7 @@ mod read_side_tests {
     ///  **未登记的 id  不许被计数** ——  否则「查了 100 次
     /// 不存在的 id」会被误读成「有 100 次真实调用」。
     #[test]
+    #[allow(non_snake_case)]
     fn 未登记的id_lookup返回None且不计数() {
         let ghost = "test::read_side::ghost";
         assert!(lookup(ghost).expect("锁").is_none(), " 未登记 ⇒ None（⛔ 不是 Err）");

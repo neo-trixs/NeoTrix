@@ -7,10 +7,7 @@
 //! 诚实空态：无信号时返回空，不编造伪需求。
 
 use crate::l6_meta::nt_core_self::nt_node_adapter::EvolutionNodeAdapter;
-use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-    compute_score, proposal_id, now_ts, EvolutionProposalPool, ProposalSource, ProposalStatus,
-    ProposalType, ScoreBreakdown, ScoreWeights, UnifiedEvolutionProposal,
-};
+use crate::l6_meta::nt_core_self::nt_unified_evolution::EvolutionProposalPool;
 use std::sync::Arc;
 
 /// 观察者：管理一组节点适配器，将各节点信号汇入统一建议池。
@@ -38,12 +35,9 @@ impl Observer {
             for proposal in signals {
                 // 追踪来源节点，写入 evidence
                 let mut proposal = proposal;
-                proposal
+                if let Some(obj) = proposal
                     .evidence
-                    .as_object_mut()
-                    .map(|obj| {
-                        obj.insert("observed_by".into(), node_id.as_str().into());
-                    });
+                    .as_object_mut() { obj.insert("observed_by".into(), node_id.as_str().into()); }
                 pool.submit(proposal);
                 submitted += 1;
             }
@@ -67,8 +61,8 @@ impl Default for Observer {
 mod tests {
     use super::*;
     use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-        compute_score, proposal_id, ExecutionResult, ExecutionResultStatus, ScoreBreakdown,
-        ScoreWeights,
+        compute_score, proposal_id, ExecutionResult, ExecutionResultStatus, ProposalSource,
+        ScoreBreakdown, ScoreWeights, UnifiedEvolutionProposal,
     };
     use serde_json::json;
 

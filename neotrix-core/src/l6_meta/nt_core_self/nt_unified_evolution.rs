@@ -54,6 +54,6 @@ impl EvolutionProposalPool {
             .collect()
     }
     pub fn statuses(&self) -> Vec<ProposalStatus> {
-        self.proposals.iter().map(|p| p.status.clone()).collect()
+        self.proposals.iter().map(|p| p.status).collect()
     }
 }

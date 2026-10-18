@@ -96,6 +96,12 @@ pub struct QualityGate {
     history: Vec<ReviewResult>,
 }
 
+impl Default for QualityGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl QualityGate {
     /// Create a quality gate with default review dimensions.
     ///

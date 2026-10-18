@@ -576,7 +576,7 @@ impl CrystalKnowledge {
             if r.iter().any(|s| set_r.contains(Self::nt_complement(s).as_str())) {
                 continue;
             }
-            if !out.iter().any(|e| *e == r) {
+            if !out.contains(&r) {
                 out.push(r);
             }
         }

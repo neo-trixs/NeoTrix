@@ -12,9 +12,9 @@ use std::path::Path;
 /// - `book_to_skill::DocFormat`（7 变体：Pdf/Epub/Docx/Markdown/Html/Rtf/Mobi）：
 ///   技能管线自用，不调本模块
 /// - `anydoc::Format`（12 变体）：解析后端，含内容嗅探
-/// 本枚举现扩展为**全集**（anydoc 12 + 本地媒体/文本 6 + 遗留办公 3），并提供
-/// 到 `anydoc::Format` 的**单向**转换（`to_anydoc`）。方向只许单向：
-/// 本地枚举 → 后端枚举，反向禁止（后端变体增减不应回灌本地路由）。
+///   本枚举现扩展为**全集**（anydoc 12 + 本地媒体/文本 6 + 遗留办公 3），并提供
+///   到 `anydoc::Format` 的**单向**转换（`to_anydoc`）。方向只许单向：
+///   本地枚举 → 后端枚举，反向禁止（后端变体增减不应回灌本地路由）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DocFormat {
     // anydoc 直达（有对应后端解析器）

@@ -696,7 +696,7 @@ pub fn aql_sample_size(lot_size: u64, aql_level: f64) -> u32 {
 
 /// AQL 判定: Ac (接收数) 和 Re (拒收数)
 pub fn aql_accept_reject(sample_size: u32, aql_level: f64) -> (u32, u32) {
-    let ac = ((sample_size as f64 * aql_level / 100.0) as u32);
+    let ac = (sample_size as f64 * aql_level / 100.0) as u32;
     (ac, ac + 1)
 }
 

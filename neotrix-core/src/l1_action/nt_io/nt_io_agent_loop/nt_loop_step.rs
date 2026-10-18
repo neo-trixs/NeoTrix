@@ -524,12 +524,12 @@ impl AgentLoop {
     /// - 末段 `last` ＝ 全量字节（全部消息 `content.len()` 之和，保守上界）；
     /// - `pair` ＝ 最大单条消息字节；
     /// - `qa` ＝ 0（本 loop 无 QA 区划分）。
-    /// 映射偏保守（`last` 取全量 ⇒ 只会早报不会漏报）。`Over` 等价
-    /// `should_summarize(..) == true`，但本仓尚无摘要执行器 ⇒ **仍放行**
-    /// （阻断等于杀死 loop，fail-open 记录、fail-closed 上报）。
-    /// ⛔ 不删除/不改写任何对话内容；⛔ 不改 loop 主流程返回值。
-    /// 状态注记：`pressure` 未入 `AgentLoop` struct——其定义在
-    /// `nt_loop_types.rs`（W3 排他范围外），故仅日志（等价"无则仅日志"）。
+    ///   映射偏保守（`last` 取全量 ⇒ 只会早报不会漏报）。`Over` 等价
+    ///   `should_summarize(..) == true`，但本仓尚无摘要执行器 ⇒ **仍放行**
+    ///   （阻断等于杀死 loop，fail-open 记录、fail-closed 上报）。
+    ///   ⛔ 不删除/不改写任何对话内容；⛔ 不改 loop 主流程返回值。
+    ///   状态注记：`pressure` 未入 `AgentLoop` struct——其定义在
+    ///   `nt_loop_types.rs`（W3 排他范围外），故仅日志（等价"无则仅日志"）。
     pub(crate) fn check_conversation_budget(&self) {
         if self.messages.is_empty() {
             return;
@@ -652,7 +652,7 @@ impl AgentLoop {
                 1..=compact_count,
                 std::iter::once(Message::new(
                     Role::Assistant,
-                    &format!(
+                    format!(
                         "【上下文驱逐 (预算超限, 未摘要)】最旧 {evicted} 轮已从上下文移除；\
                          摘要被预算门拦下（详见 degraded_count）。"
                     ),
@@ -672,7 +672,7 @@ impl AgentLoop {
                      and any explicit constraints or user requirements. \
                      Output ONLY the summary, in the same language as the source turns.",
                 ),
-                Message::new(Role::User, &block.join("\n---\n")),
+                Message::new(Role::User, block.join("\n---\n")),
             ],
             temperature: Some(0.2),
             max_tokens: COMPACTION_SUMMARY_MAX_TOKENS,
@@ -720,7 +720,7 @@ impl AgentLoop {
             1..=compact_count,
             std::iter::once(Message::new(
                 Role::Assistant,
-                &format!("【上下文摘要 (旧轮次压缩)】\n{summary}"),
+                format!("【上下文摘要 (旧轮次压缩)】\n{summary}"),
             )),
         );
     }

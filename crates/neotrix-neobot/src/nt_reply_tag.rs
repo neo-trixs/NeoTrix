@@ -14,21 +14,16 @@ use serde::{Deserialize, Serialize};
 use crate::nt_cost::{CostPolicy, cost_for, price_for};
 
 /// 回复路由三态（前端 chips 直显英文原串）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ReplyMode {
     /// 显式端点直连（`env`/provider 指定、本地 CLI/HTTP 配置引擎）。
+    #[default]
     Direct,
     /// 经晶体核心透传（配对且在线，池内解析）。
     Passthrough,
     /// 本地回显兜底（`echo`，零耗不断档）。
     Fallback,
-}
-
-impl Default for ReplyMode {
-    fn default() -> Self {
-        Self::Direct
-    }
 }
 
 impl ReplyMode {

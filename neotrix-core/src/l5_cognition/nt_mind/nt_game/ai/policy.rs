@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn test_greedy() {
         let p = GreedyPolicy::new();
-        let mut s = HashMap::new();
+        let s = HashMap::new();
         let a = vec![Action {
             name: "attack".into(),
             parameters: HashMap::new(),

@@ -18,7 +18,9 @@ import os
 import subprocess
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 2026-10-17 修：迁 plugins/scripts/ops 后深一层 —— 原 3 层 dirname 落到
+# plugins/，git pathspec（docs/sessions）静默失配、stale 信号恒 0。
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 def digest_of(path):

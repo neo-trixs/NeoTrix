@@ -14,7 +14,7 @@
 //! - 无 shell：直接 argv（本仓 `audit.rs` 把 `sh -c` 列为敏感模式）。
 //! - 程序名禁路径分隔符（杜绝 `../../bin/evil` 与绝对路径绕过名单）。
 //! - 超时 kill（`try_wait` 10ms 轮询），输出截断 8KB，环境/工作目录继承（文档化，不隐藏）。
-//! 无 unwrap / expect / panic。
+//!   无 unwrap / expect / panic。
 
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -113,7 +113,7 @@ pub fn nt_tool_launch(
     timeout_ms: u64,
 ) -> NtToolOutcome {
     let start = Instant::now();
-    let mut done = |status: NtToolStatus, out: Vec<u8>, err: Vec<u8>| NtToolOutcome {
+    let done = |status: NtToolStatus, out: Vec<u8>, err: Vec<u8>| NtToolOutcome {
         program: program.to_string(),
         status,
         stdout_trunc: nt_truncate_lossy(&out),

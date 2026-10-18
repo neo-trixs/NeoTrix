@@ -199,6 +199,12 @@ impl _DocumentChunker {
     }
 }
 
+impl Default for _VectorRetriever {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl _VectorRetriever {
     /// 创建新的检索器
     pub fn new() -> Self {

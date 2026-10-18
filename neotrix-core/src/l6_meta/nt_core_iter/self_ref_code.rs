@@ -206,7 +206,6 @@ mod tests {
 
     #[test]
     /// `requires_review: false` ⇒ 自动审批放行（闸门不误伤正常路径）。
-    #[test]
     fn test_submit_and_approve_no_review_needed() {
         let mut monitor = SelfCodeMonitor::new();
         let req = MutationRequest {

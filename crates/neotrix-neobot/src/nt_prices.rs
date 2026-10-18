@@ -37,10 +37,10 @@ impl PriceRegistry {
     /// 故返回旧值供调用方审计）。
     /// 非法价格（非正/非有限）拒绝。
     pub fn register(&self, model: &str, price: ModelPrice) -> Result<Option<ModelPrice>, String> {
-        if !(price.per_m_in_usd > 0.0)
-            || !(price.per_m_out_usd > 0.0)
-            || !price.per_m_in_usd.is_finite()
+        if !price.per_m_in_usd.is_finite()
             || !price.per_m_out_usd.is_finite()
+            || price.per_m_in_usd <= 0.0
+            || price.per_m_out_usd <= 0.0
         {
             return Err(format!("invalid price for {model:?}"));
         }

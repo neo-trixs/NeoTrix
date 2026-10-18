@@ -280,6 +280,12 @@ pub struct GptqConfig {
     pub mixture_of_experts: bool,
 }
 
+impl Default for QuantizationEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl QuantizationEngine {
     /// Create quantization engine with all supported formats
     pub fn new() -> Self {
@@ -604,7 +610,7 @@ impl QuantizationEngine {
             "c4" | "C4" => Self::load_c4_calibration(max_samples),
             "wikitext" | "WikiText" => Self::load_wikitext_calibration(max_samples),
             "code" | "Code" => Self::load_code_calibration(max_samples),
-            "general" | _ => Self::load_general_calibration(max_samples),
+            _ => Self::load_general_calibration(max_samples),
         }
     }
     

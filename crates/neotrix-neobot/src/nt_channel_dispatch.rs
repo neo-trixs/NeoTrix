@@ -269,7 +269,7 @@ pub fn signal_run_cancel(convo_id: Option<&str>) -> StopState {
 ///
 /// 返回翻掉的轮次数（0 = 此刻没有可停的轮次，如实说 0 而非报成功）。
 pub fn signal_stop_all() -> usize {
-    let Ok(mut table) = run_registry().lock() else {
+    let Ok(table) = run_registry().lock() else {
         return 0;
     };
     let mut n = 0usize;
@@ -738,7 +738,7 @@ pub fn on_inbound(
     // 真发 ⇒ 平台回的是**编辑后仍是同一条**消息（id = 占位 id）；同文已送达
     // ⇒ 压根没调用平台，id 仍是占位自己的那条；拒收 ⇒ 没有 id。
     let mut platform_id = String::new();
-    let mut delivery_status = "failed";
+    let delivery_status;
     if let Some(stream) = stream_edit.as_mut() {
         match stream.finish(reply.as_str()) {
             // 「已送达」两种结局在记账上**同形**：正文确实以「编辑占位」的
@@ -1256,6 +1256,7 @@ pub fn upkeep_best_effort(store: &NeobotStore) {
 
 /// 测试用「永远到期」的 now：列的默认值是 1970 ⇒ 传远期未来即等价于「全都到期」，
 /// 保持这些用例「读完整个队列」的原有语义。
+#[cfg(test)]
 const ALL_DUE_NOW: &str = "9999-12-31T23:59:59Z";
 
 #[cfg(test)]

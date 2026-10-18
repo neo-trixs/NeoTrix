@@ -48,6 +48,7 @@
 //! 该手法正是本仓 3 处 bug 的理想探测器，已用于
 //! [`tests::twin_diff_detects_hash_order_tie_break`]。
 
+#[cfg(test)]
 use std::collections::HashMap;
 
 /// FNV-1a 64 位素数（与 ra2.exe `persistence/digest.rs`、NeoTrix

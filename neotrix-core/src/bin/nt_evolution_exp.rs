@@ -678,7 +678,7 @@ fn chrono_like_now() -> String {
     // 简易 ISO-8601（UTC），避免为记账引入 chrono
     let days = secs / 86_400;
     let tod = secs % 86_400;
-    let (h, m, s) = (tod / 3600, (tod % 3600) / 60, tod % 60);
+    let (h, _m, s) = (tod / 3600, (tod % 3600) / 60, tod % 60);
     // 1970-01-01 + days，用 Howard Hinnant 的 civil_from_days 算法
     let z = days as i64 + 719_468;
     let era = z.div_euclid(146_097);

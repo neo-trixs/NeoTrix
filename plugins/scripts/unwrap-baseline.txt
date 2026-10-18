@@ -2,6 +2,13 @@
 # Ratchet: only NEW sites fail. Format = <path>:<line>	<token>
 # Regenerate: bash scripts/check-unwrap.sh --update-baseline
 # A count would let 'delete one, add one' hide; this is a list.
+# ── 2026-10-18 再基线（本窗）：门修复后**新可见**的 97 位点并入（429 → 526）。
+#    性质 = 存量新可见（非本窗新增代码）。10 位点抽样族：设计令牌常量输入 /
+#    bin 内自建 JSON 直取 / 刚 push 后 last() / 同表达式已判 Some / 内部短锁与
+#    全局单例锁（仅毒锁风险）/ 启动期 bootstrap —— 无一为活跃缺陷；
+#    ⚠️ 唯一真实低风险簇：nt_trade_inquiry.rs:200 `partial_cmp(..).unwrap()`
+#    （f64 NaN ⇒ panic；数据来自 DB 报价）。
+#    逐条 triage 去向：TODO.yml「unwrap-97-per-owner-triage」（97 位点分派；基线 526 为记录面）。
 crates/neotrix-neobot/src/nt_pdf_ground.rsflush_block*chars.get_mut(last).expect("")=	expect
 crates/neotrix-neobot/src/nt_pdf_ground.rsgroup_lineslethead=line.last().expect("");	expect
 crates/neotrix-reasoning/src/kernel_types.rsreasonletb=intermediates.last().expect("");	expect
@@ -17,6 +24,10 @@ crates/neotrix-types/src/core/nt_core_observer.rsdetect_stuckletlast=modes.las
 crates/nt-core-capability-tree/src/evolution.rsauto_scan.expect("");	expect
 crates/nt-core-capability-tree/src/fusion.rsdedup_duplicate_edgesletnode=self.nodes.get_mut(id).expect("");	expect
 crates/nt-core-capability-tree/src/fusion.rsfix_domain_mismatchesletnode=self.nodes.get_mut(id).expect("");	expect
+crates/nt-design-tokens/src/nt_theme.rsluminanceletv=u8::from_str_radix(&h[i..i+2],16).expect("")asf64/255.0;	expect
+desktop-ui/src/main.rsmain.expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rs<toplevel>letcmeta=cmeta.as_object_mut().expect("");	expect
+neotrix-core/src/bin/experience/exp_absorb.rs<toplevel>letcycles=hub[""][""].as_object_mut().expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_value).expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_value.expect("");	expect
 neotrix-core/src/bin/experience/exp_absorb.rsabsorb_node_valuechrono::DateTime::from_timestamp(0,0).expect("")	expect
@@ -55,6 +66,9 @@ neotrix-core/src/bin/experience/exp_topo.rscmd_runeletcolor_str=color.expect("
 neotrix-core/src/bin/experience/exp_topo.rscmd_runeletmutstmt=conn.prepare("").expect("");	expect
 neotrix-core/src/bin/experience/exp_topo.rscmd_runeparams![NS,key,serde_json::to_string(&val).expect(""),now_ts()],	expect
 neotrix-core/src/bin/experience/exp_util.rsseed_from_stru64::from_be_bytes(d[..8].try_into().expect(""))	expect
+neotrix-core/src/bin/nt_arch_diagram.rsmainstd::fs::write(&output,html).expect("");	expect
+neotrix-core/src/bin/nt_neocode.rscmd_config_set_preset.expect("")	expect
+neotrix-core/src/bin/nt_neocode.rscmd_config_set_presetstd::fs::write(path,serde_json::to_string_pretty(&value).expect("")+"")?;	expect
 neotrix-core/src/bin/nt_pack_bench.rsmainlet(_,out)=PackDecoder::decode(&pack_e5).expect("");	expect
 neotrix-core/src/bin/nt_pack_bench.rsmainlet(_,out)=PackDecoder::decode(&pack_e5z).expect("");	expect
 neotrix-core/src/bin/nt_pack_bench.rsmainletjson_bytes=serde_json::to_string(&pts).expect("").len();	expect
@@ -176,7 +190,9 @@ neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchiflet
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchlet(info,new_p)=cell.lock().expect("").take().expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rshot_reload_batchlet(info,p)=cell.lock().expect("").take().expect("");	expect
 neotrix-core/src/l1_action/nt_io/nt_io_plugin/registry.rsload_batchletp=cell.lock().expect("").take().expect("");	expect
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_record_supplier_quote&guard.get_purchase_inquiry(&id).expect("").expect(""),	expect
 neotrix-core/src/l1_action/nt_io/nt_io_web/server.rshandle_openapi.expect("")	expect
+neotrix-core/src/l1_action/nt_io/nt_io_web/server.rsstart_server_with.expect(""),	expect
 neotrix-core/src/l2_perception/nt_core_code_search.rsextract_symbols.expect("");	expect
 neotrix-core/src/l2_perception/nt_core_e8/nt_latent_transformer.rsreasonletmutlast=self.states.last().expect("").clone();	expect
 neotrix-core/src/l2_perception/nt_world/crawl/discover.rs_compiled_patternRegex::new(&self.pattern).expect("")	expect
@@ -263,6 +279,7 @@ neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/always_on.rsnext_
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/consciousness_orchestrator.rs_wisdom_cycle.unwrap_or_else(||rusqlite::Connection::open_in_memory().expect(""));	expect
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/consciousness_orchestrator.rsinit.unwrap_or_else(||rusqlite::Connection::open_in_memory().expect(""));	expect
 neotrix-core/src/l6_meta/coordination/nt_mind_repair/skill_improver/mod.rsself_testletresult_ref=result.as_ref().expect("");	expect
+neotrix-core/src/l6_meta/nt_approval.rsrecord_decisionletentry=self.audit.last().expect("");	expect
 neotrix-core/src/l6_meta/nt_core_scheduler/event_driven_claim.rshealletclaim=self.claims.remove(&tid).expect("");	expect
 neotrix-core/src/l6_meta/nt_core_scheduler/event_driven_claim.rstry_claim_for_workerlettask=self.tasks.get_mut(&task_id).expect("");	expect
 neotrix-core/src/l6_meta/nt_core_self/attention_head.rsfsm_assisted_routeletstate_id=format!("",history.last().expect("").label());	expect
@@ -287,6 +304,7 @@ neotrix-core/src/l6_meta/nt_meta/otel_bridge/trace_pipeline.rssnapshotsletinne
 neotrix-core/src/l5_cognition/nt_mind/nt_mind_background_loop/run.rs<toplevel>panic!(	panic
 neotrix-core/src/l6_meta/nt_meta/auto_inspector/mod.rsrun_cargo.unwrap_or_else(|e|panic!("",args.join(""),e));	panic
 crates/neotrix-gateway/src/hive.rsdelegate_to_best.unwrap()	unwrap
+crates/neotrix-neobot/src/nt_screen_record.rsnext_counterletmutc=self.counter.lock().map_err(|e|NtBotError::Io(e.to_string())).unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsactive_countlettokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsclearletmuttokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsclear_allletmuttokens=self.tokens.lock().unwrap();	unwrap
@@ -294,6 +312,11 @@ crates/neotrix-types/src/write_guard_types.rsgcletmuttokens=self.tokens.lock()
 crates/neotrix-types/src/write_guard_types.rshas_validlettokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rsissueletmuttokens=self.tokens.lock().unwrap();	unwrap
 crates/neotrix-types/src/write_guard_types.rstry_consumeletmuttokens=self.tokens.lock().unwrap();	unwrap
+crates/nt-computer-cdp/src/lib.rsshared_backendifletSome(b)=SHARED.lock().unwrap().as_ref(){	unwrap
+crates/nt-computer-cdp/src/lib.rsshared_backendletmutguard=SHARED.lock().unwrap();	unwrap
+neotrix-core/src/bin/nt_arch_diagram.rscollect_rs_filesletname=path.file_stem().unwrap().to_string_lossy().to_string();	unwrap
+neotrix-core/src/bin/nt_desktop.rscmd_init.unwrap(),	unwrap
+neotrix-core/src/bin/nt_reabin.rsmainprintln!("",serde_json::to_string_pretty(&reports).unwrap());	unwrap
 neotrix-core/src/bin/nt_train_export.rsmain.unwrap()	unwrap
 neotrix-core/src/l0_substrate/nt_core_consciousness_types.rscompute_phihistory.last().unwrap()-history[history.len()-2]	unwrap
 neotrix-core/src/l0_substrate/nt_core_hot_data.rsquery_similarscored.select_nth_unstable_by(k-1,|a,b|b.1.partial_cmp(&a.1).unwrap());	unwrap
@@ -341,9 +364,41 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk
 neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk(self.orders.get(order_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/mock_adapters.rsupdate_statusOk(self.shipments.get(shipment_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_crm.rsquery_customersitems.sort_by(|a,b|b.total_revenue.partial_cmp(&a.total_revenue).unwrap());	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_inquiry.rscompute_comparison.min_by(|a,b|a.total_amount.partial_cmp(&b.total_amount).unwrap());	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_inquiry.rscompute_comparisonletbest=best.unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsadvance_stageOk(self.deals.get(deal_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsmark_lostOk(self.deals.get(deal_id).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_pipeline.rsmark_wonOk(self.deals.get(deal_id).unwrap())	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsfind_duplicatesletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_customerletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_inventoryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_orderletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_paymentletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_inquiryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_orderletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_purchase_requestletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsget_shipmentletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_dealsletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_inventoryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_ordersletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_paymentsletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_inquiriesletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_ordersletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_purchase_requestsletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rslist_shipmentsletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsmigrateletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsquery_customersletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsrecord_payment_entryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsschema_versionletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_customerletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_dealletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_inventoryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_order_jsonletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_purchase_inquiryletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_purchase_orderletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_purchase_requestletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_shipmentletconn=self.conn.lock().unwrap();	unwrap
+neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_store.rsupsert_supplier_quoteletconn=self.conn.lock().unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/nt_trade_supplier_mgmt.rscompare_suppliers.max_by(|a,b|a.1.partial_cmp(&b.1).unwrap())	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/process_engine.rsexecute_next_steplethandler=self.handlers.get(&handler_name).unwrap();	unwrap
 neotrix-core/src/l1_action/nt_act/nt_act_trade/process_engine.rsexecute_next_stepletinst=self.process_instances.get(instance_id).unwrap();	unwrap
@@ -355,6 +410,17 @@ neotrix-core/src/l1_action/nt_act/nt_act_trade/trade_knowledge.rsget_needs_foll
 neotrix-core/src/l1_action/nt_act/nt_act_trade/workers/track_worker.rssnapshotself.progress.lock().unwrap().clone()	unwrap
 neotrix-core/src/l1_action/nt_core_bank/bank/rag_engine.rsretrievescored.sort_by(|a,b|b.relevance_score.partial_cmp(&a.relevance_score).unwrap());	unwrap
 neotrix-core/src/l1_action/nt_io/nt_io_media/liquid_glass.rscreate_glassself.effects.get(name).unwrap().layers.last().unwrap()	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_add_contact.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_create_customer.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_create_orderbody.as_object_mut().unwrap().insert("".to_string(),serde_json::json!(""));	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_create_orderbody.as_object_mut().unwrap().insert("".to_string(),serde_json::json!(now));	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_create_orderbody.as_object_mut().unwrap().insert("".to_string(),serde_json::json!(uuid::Uuid::new_v4().to_string()));	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_dashboard.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_find_duplicates.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_get_customer.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_list_customers.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_pipeline_view.unwrap();	unwrap
+neotrix-core/src/l1_action/nt_io/nt_io_web/api.rstrade_record_interaction.unwrap();	unwrap
 neotrix-core/src/l2_perception/nt_world/cfg_builder.rsbuildself.cfg.as_ref().unwrap()	unwrap
 neotrix-core/src/l2_perception/nt_world/osint/ad_graph/analysis.rsfind_high_risk_pathspaths.sort_by(|a,b|b.risk_score.partial_cmp(&a.risk_score).unwrap());	unwrap
 neotrix-core/src/l2_perception/nt_world/source/multi_cache.rswith_capacityl1:LruCache::new(NonZeroUsize::new(capacity.max(1)).unwrap()),	unwrap
@@ -413,12 +479,48 @@ neotrix-core/src/l5_cognition/nt_crystal_core/nt_shared_mind.rsregister_active
 neotrix-core/src/l5_cognition/nt_crystal_core/nt_shared_mind.rsrelevant_contextletinner=self.inner.lock().unwrap();	unwrap
 neotrix-core/src/l5_cognition/nt_crystal_core/nt_shared_mind.rssnapshotself.inner.lock().unwrap().facts.clone()	unwrap
 neotrix-core/src/l5_cognition/nt_crystal_core/nt_shared_mind.rsunregister_activeself.inner.lock().unwrap().active_ids.remove(id);	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_action_module.rsexecute*self.total_actions.lock().unwrap()+=1;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_action_module.rsexecuteletmuthistory=self.action_history.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_action_module.rsexecutelettotal=*self.total_actions.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_action_module.rswriteletmuthistory=self.action_history.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecute*self.arousal.lock().unwrap()=(old_a*0.7+new_arousal*0.3).clamp(0.0,1.0);	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecute*self.dominance.lock().unwrap()=(old_d*0.8+dominant*0.2).clamp(0.0,1.0);	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecute*self.valence.lock().unwrap()=(old_v*0.7+new_valence*0.3).clamp(-1.0,1.0);	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteleta=*self.arousal.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteletd=*self.dominance.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteletold_a=*self.arousal.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteletold_d=*self.dominance.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteletold_v=*self.valence.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rsexecuteletv=*self.valence.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rswrite*self.arousal.lock().unwrap()=a;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rswrite*self.dominance.lock().unwrap()=d;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_emotion_module.rswrite*self.valence.lock().unwrap()=v;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_memory_module.rsexecuteletmutcc=self.consciousness.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_memory_module.rswriteletmutcc=self.consciousness.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rsexecute*self.tick_count.lock().unwrap()+=1;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rsexecuteletmutmodel=self.self_model.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rsexecuteletmutobserved=self.observed_chunks.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rsexecuteletobserved=self.observed_chunks.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rsexecutelettick=*self.tick_count.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_meta_module.rswriteself.self_model.lock().unwrap().insert("".into(),value);	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_perception_module.rsexecute*self.last_input_domain.lock().unwrap()=domain.clone();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_perception_module.rsexecuteletmutcount=self.perceived_count.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_perception_module.rsexecuteletperceived_count=*self.perceived_count.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_perception_module.rswrite*self.last_input_domain.lock().unwrap()=domain;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_safety_module.rsexecute*self.violations.lock().unwrap()+=1;	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_safety_module.rsexecuteletrules=self.safety_rules.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_safety_module.rsexecuteletviolations=*self.violations.lock().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/modules/nt_safety_module.rswriteself.safety_rules.lock().unwrap().push(rule.clone());	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_meta_cognitive.rsimproveself.archive.last().unwrap()	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_meta_metrics.rsrecommendationsletcurrent=self.metrics_history.back().unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_crystal_core/plugins/nt_meta_metrics.rsrecommendationsletprevious=self.metrics_history.back().unwrap();	unwrap
 neotrix-core/src/l5_cognition/nt_crystal_core/retention_policy.rsoptimize_based_on_history.unwrap();	unwrap
 neotrix-core/src/l5_cognition/nt_crystal_core/retention_policy.rsperformance_summaryletlast=self.history.last().unwrap().recall_accuracy;	unwrap
 neotrix-core/src/l5_cognition/nt_jev/primitives.rsnewsorted.sort_by(|a,b|b.partial_cmp(a).unwrap());	unwrap
 neotrix-core/src/l5_cognition/nt_mind/nt_game/ecs/component.rsinsertletmap=store.downcast_mut::<HashMap<EntityId,T>>().unwrap();	unwrap
 neotrix-core/src/l5_cognition/nt_mind/nt_game/events/mod.rsemitletevent_ref=self.event_log.last().unwrap().as_ref();	unwrap
 neotrix-core/src/l5_cognition/nt_mind/nt_game/render/components.rsupdate.unwrap();	unwrap
+neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/rise_reflector.rsreflectself.reflections.last().unwrap()	unwrap
 neotrix-core/src/l6_meta/coordination/governance/enforcement/audit.rslogself.entries.last().unwrap()	unwrap
 neotrix-core/src/l6_meta/coordination/quality_control/evolving_evaluator.rstrendself.history.last().unwrap()[idx]-self.history[self.history.len()-2][idx]	unwrap
 neotrix-core/src/l6_meta/healing/diagnostic_chain/diagnostician.rsanalyzeletsource_signals=component_signals.get(source).unwrap();	unwrap
@@ -431,3 +533,5 @@ neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rscallletmutinne
 neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rsconsecutive_failuresletinner=self.inner.lock().unwrap();	unwrap
 neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rsresetletmutinner=self.inner.lock().unwrap();	unwrap
 neotrix-core/src/l6_meta/healing/self_healing/circuit_breaker.rsstateletinner=self.inner.lock().unwrap();	unwrap
+neotrix-core/src/l6_meta/nt_core_self/evolution_loop/nt_actor.rsact_roundapply_execution_result(pool,self.feedback.history.last().unwrap());	unwrap
+neotrix-core/src/l6_meta/nt_core_self/nt_evolution_scheduler.rsadd_proposalscore:self.pool.get(&id).unwrap().score,	unwrap

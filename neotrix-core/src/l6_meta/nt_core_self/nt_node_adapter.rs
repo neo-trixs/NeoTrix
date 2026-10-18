@@ -5,7 +5,7 @@
 //! 进化建议。所有节点通过此统一接口接入跨节点进化建议系统。
 
 use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-    ExecutionResult, ExecutionResultStatus, ProposalSource, ProposalType, UnifiedEvolutionProposal,
+    ExecutionResult, ExecutionResultStatus, ProposalType, UnifiedEvolutionProposal,
 };
 use crate::l6_meta::nt_core_self::nt_unified_evolution::now_ts;
 
@@ -343,7 +343,7 @@ pub const UI_PATTERN_PLACEHOLDER: &str = "UiPattern";
 mod tests {
     use super::*;
     use crate::l6_meta::nt_core_self::nt_unified_evolution::{
-        proposal_id, now_ts, ScoreBreakdown,
+        proposal_id, now_ts, ProposalSource, ScoreBreakdown,
     };
     use serde_json::json;
 

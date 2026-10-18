@@ -32,7 +32,7 @@ fn build_receipt(
     conf: f64,
 ) -> serde_json::Value {
     let entry = analysis.header.entry_point;
-    let stripped = analysis.exports.is_empty();
+    let _stripped = analysis.exports.is_empty();
     let import_fns: Vec<String> = analysis
         .imports
         .iter()
@@ -330,7 +330,7 @@ fn main() {
 mod tests {
     use super::*;
     use neotrix::l3_embodiment::nt_shield::{
-        BinaryAnalysis, BinaryFormat, ExportFunction, ExportInfo, ImportInfo, NtUnknown, NtXref,
+        ExportFunction, ExportInfo, ImportInfo,
         SectionInfo,
     };
 

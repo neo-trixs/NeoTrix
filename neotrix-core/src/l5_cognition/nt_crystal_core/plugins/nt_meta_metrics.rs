@@ -31,6 +31,12 @@ pub struct RecallEvent {
     pub timestamp: u64,
 }
 
+impl Default for PerformanceTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PerformanceTracker {
     /// 创建新的性能追踪器
     pub fn new() -> Self {

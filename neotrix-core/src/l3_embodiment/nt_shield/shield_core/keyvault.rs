@@ -85,13 +85,14 @@ fn load_master_key_from(keyfile: Option<PathBuf>, env: EnvSource) -> L1Result<[u
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::write(p, &hex::encode(key)).and_then(|_| {
-                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600))
-            });
+            std::fs::write(p, &hex::encode(key))
+                .and_then(|_| std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600)))
+                .map_err(|e| L1Error::Io(format!("持久化 key 文件失败: {e}")))?;
         }
         #[cfg(not(unix))]
         {
-            let _ = std::fs::write(p, &hex::encode(key));
+            std::fs::write(p, &hex::encode(key))
+                .map_err(|e| L1Error::Io(format!("持久化 key 文件失败: {e}")))?;
         }
     }
     eprintln!("[neotrix-keyvault] {} 未设置, 已生成并持久化到 key 文件 (0600)。", MASTER_KEY_ENV);

@@ -5,11 +5,11 @@
 //! 或 `xlsx_fast::read_xlsx_fast`（除模块内部路由外）。
 //!
 //! 对外接口:
-//! - [`parse_xlsx`]: 通用解析 (自动选择轻/重型，默认)
-//! - [`parse_xlsx_fast`]: 快速解析 (纯文本，单 sheet)
-//! - [`parse_xlsx_full`]: 完整解析 (公式/日期/多 sheet)
-//! - [`parse_xlsx_with_config`]: 带配置解析 (max_rows/max_cols 裁剪)
-//! - [`extract_xlsx_text`]: 文本提取 (用于 FileParser 兼容)
+//! - [`parse_xlsx`][]: 通用解析 (自动选择轻/重型，默认)
+//! - [`parse_xlsx_fast`][]: 快速解析 (纯文本，单 sheet)
+//! - [`parse_xlsx_full`][]: 完整解析 (公式/日期/多 sheet)
+//! - [`parse_xlsx_with_config`][]: 带配置解析 (max_rows/max_cols 裁剪)
+//! - [`extract_xlsx_text`][]: 文本提取 (用于 FileParser 兼容)
 //!
 //! 设计原则:
 //! - **单一入口**: `FileAbility` 的 `xlsx_sheet*` 方法已标记 `#[deprecated]`，禁止外部调用

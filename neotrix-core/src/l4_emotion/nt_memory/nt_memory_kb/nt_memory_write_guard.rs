@@ -36,10 +36,7 @@ pub fn kb_write_guard(action: &str, payload: &serde_json::Value) -> WriteGuardVe
                 reasons.push("title 超过 512 字符".into());
             }
             if let Some(url) = payload.get("url").and_then(|v| v.as_str()) {
-                if !url.is_empty()
-                    && !(url.starts_with("http://")
-                        || url.starts_with("https://")
-                        || url.starts_with("file://"))
+                if !(url.is_empty() || url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file://"))
                 {
                     reasons.push("url 必须以 http/https/file 前缀开头".into());
                 }

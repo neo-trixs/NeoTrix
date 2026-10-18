@@ -1466,7 +1466,7 @@ mod tests {
         let foreclosures = infer_foreclosures(&low_risk);
         assert!(foreclosures.is_empty(), "ls -la should not produce foreclosures");
         
-        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let engine = ApprovalEngine::new(ApprovalMode::Suggest);
         assert!(engine.require_approval(&shell), "high-risk shell must require approval");
         assert!(engine.require_approval(&git), "high-risk git must require approval");
     }
@@ -1736,6 +1736,7 @@ mod approval_toctou_tests {
 
     /// **核心用例**：提交 A，却拿 B 去批准 ⇒ 必须 `Err`，且**账本里无记录**。
     #[test]
+    #[allow(non_snake_case)]
     fn substituted_content_is_REFUSED_and_leaves_no_approval_record() {
         let mut e = ApprovalEngine::new(ApprovalMode::Suggest);
         let submitted = fw("/etc/app.conf", "debug=false");
@@ -1865,13 +1866,13 @@ mod approval_toctou_tests {
         );
 
         // 3. 审批门对高危操作要求审批（Suggest 模式）
-        let mut engine = ApprovalEngine::new(ApprovalMode::Suggest);
+        let engine = ApprovalEngine::new(ApprovalMode::Suggest);
         assert!(engine.require_approval(&shell), "高危 shell 必须要求审批");
         assert!(engine.require_approval(&git), "高危 git 必须要求审批");
 
         // 4. 沙箱不改变审批判据（沙箱是执行层，审批是决策层）
         // 这条是回归保护：如果未来沙箱被短路进审批逻辑，测试会红
-        let mut auto_engine = ApprovalEngine::new(ApprovalMode::AutoEdit);
+        let auto_engine = ApprovalEngine::new(ApprovalMode::AutoEdit);
         assert!(auto_engine.require_approval(&shell), "AutoEdit 下高危 shell 仍需审批");
         assert!(auto_engine.require_approval(&git), "AutoEdit 下高危 git 仍需审批");
     }

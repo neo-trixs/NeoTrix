@@ -1,16 +1,15 @@
-/// NT-GAME 输入系统 — UE5 Enhanced Input + Godot 4 InputMap 混合架构
-///
-/// 设计参考：
-/// - UE5 Enhanced Input System: InputAction + InputMappingContext
-/// - Godot 4 InputMap: 预定义动作 + 优先级上下文
-///
-/// 核心概念：
-/// - InputBinding: 原始输入绑定（键/鼠标/手柄）
-/// - InputAction: 逻辑动作定义（包含多个绑定）
-/// - InputMappingContext: 动作映射上下文（优先级 + 动作集合）
-/// - InputState: 当前帧输入状态
-/// - InputManager: 多上下文管理器
-
+//! NT-GAME 输入系统 — UE5 Enhanced Input + Godot 4 InputMap 混合架构
+//!
+//! 设计参考：
+//! - UE5 Enhanced Input System: InputAction + InputMappingContext
+//! - Godot 4 InputMap: 预定义动作 + 优先级上下文
+//!
+//! 核心概念：
+//! - InputBinding: 原始输入绑定（键/鼠标/手柄）
+//! - InputAction: 逻辑动作定义（包含多个绑定）
+//! - InputMappingContext: 动作映射上下文（优先级 + 动作集合）
+//! - InputState: 当前帧输入状态
+//! - InputManager: 多上下文管理器
 use std::collections::{HashMap, HashSet};
 
 // ============================================================================
@@ -500,7 +499,7 @@ mod tests {
     #[test]
     fn test_axis_values() {
         let mut manager = InputManager::new();
-        let mut pressed = HashSet::new();
+        let pressed = HashSet::new();
         let mut axes = HashMap::new();
 
         axes.insert("move_x".to_string(), 0.75);

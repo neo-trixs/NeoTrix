@@ -95,8 +95,7 @@ impl Inventory {
     pub fn add_item(&mut self, item: Item, count: u32) -> u32 {
         let mut remaining = count;
         if item.stackable {
-            for slot in &mut self.slots {
-                if let Some(ref mut stack) = slot {
+            for stack in self.slots.iter_mut().flatten() {
                 if stack.item.id == item.id {
                     // 2026-09-27 修复: ItemStack::add 返回的是**剩余量**(契约由
                     // test_item_stack_add_capped 钉住: 10 只能进 4 → 返回 6),
@@ -107,7 +106,6 @@ impl Inventory {
                     if remaining == 0 {
                         return 0;
                     }
-                }
                 }
             }
         }

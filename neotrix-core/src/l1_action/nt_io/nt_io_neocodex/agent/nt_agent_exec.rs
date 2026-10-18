@@ -1078,7 +1078,6 @@ impl NeoCodexAgent {
 
 #[cfg(test)]
 mod shell_switch_tests {
-    use super::*;
 
     /// ⭐ **变异证据**：`shell_available = false` ⇒ shell **必须**被拒绝。
     ///

@@ -29,7 +29,7 @@ impl KnowledgeBase {
             // 2026-10-12（G-1b）：置信写入方。**默认关** ⇒ 此分支不执行，
             // 行为与引入前逐字节一致。开启后才算一版初值置信并入 store。
             if self.confidence_writer.read().map(|g| *g).unwrap_or(false) {
-                if let Some(uuid) = node.id.parse::<uuid::Uuid>().ok() {
+                if let Ok(uuid) = node.id.parse::<uuid::Uuid>() {
                     // 节点**自带** confidence 字段 ⇒ 优先用它，不从 importance 猜。
                     let baseline = EpistemicConfidence::from_node_baseline(
                         node.confidence,

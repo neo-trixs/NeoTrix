@@ -83,7 +83,7 @@ mod tests {
         reg.register(primitive).unwrap();
         
         // Graft: fold scattered fetchers into the primitive
-        let mut engine = EvolutionEngine::new(&mut reg);
+        let engine = EvolutionEngine::new(&mut reg);
         let plan = engine.plan_graft(
             "nt_http::fetch_safe_http".into(),
             vec![

@@ -297,8 +297,8 @@ impl GatewayV2 {
     /// - Egress privacy guard (scrub secrets and internal fingerprints)
     /// - Plugin pre/post hooks
     /// - Telemetry recording
-    /// Consider adding: request timeout enforcement, response validation,
-    /// and provider-specific header injection.
+    ///   Consider adding: request timeout enforcement, response validation,
+    ///   and provider-specific header injection.
     pub(crate) async fn call_provider(&self, name: &str, request: &LlmRequest) -> Result<LlmResponse, LlmError> {
         let provider = {
             let guard = self.providers.read().unwrap_or_else(|e| e.into_inner());
@@ -1254,7 +1254,7 @@ pub struct ToolCall2 {
 
 pub trait FormatConverter {
     fn to_provider_format(&self, request: &UnifiedRequest, model: &AdapterModelConfig) -> String;
-    fn from_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse>;
+    fn parse_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse>;
 }
 
 pub struct OpenAiConverter;
@@ -1272,7 +1272,7 @@ impl FormatConverter for OpenAiConverter {
         let tools: Vec<String> = request.tools.iter().map(|t| format!("{{\"type\":\"function\",\"function\":{{\"name\":\"{}\",\"description\":\"{}\",\"parameters\":{}}}}}", escape_json(&t.name), escape_json(&t.description), t.input_schema)).collect();
         format!("{{\"model\":\"{}\",\"messages\":[{}],\"tools\":[{}],\"temperature\":{},\"max_tokens\":{},\"stream\":{}}}", escape_json(&model.model_id), messages.join(","), tools.join(","), request.temperature, request.max_tokens, request.stream)
     }
-    fn from_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
+    fn parse_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
         let content = extract_json_string(raw, "content").unwrap_or_default();
         let tokens_used = extract_json_number(raw, "total_tokens").unwrap_or(0.0) as u32;
         Some(UnifiedResponse { content, tool_calls: Vec::new(), tokens_used, model: model.model_id.clone() })
@@ -1286,7 +1286,7 @@ impl FormatConverter for AnthropicConverter {
         let system_msg = request.messages.iter().find(|m| m.role == Role::System).map(|m| format!(",\"system\":\"{}\"", escape_json(&m.content))).unwrap_or_default();
         format!("{{\"model\":\"{}\",\"messages\":[{}]{},\"max_tokens\":{}}}", escape_json(&model.model_id), messages.join(","), system_msg, request.max_tokens)
     }
-    fn from_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
+    fn parse_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
         let content = extract_json_string(raw, "text").unwrap_or_default();
         let tokens_used = extract_json_number(raw, "input_tokens").zip(extract_json_number(raw, "output_tokens")).map(|(i, o)| (i + o) as u32).unwrap_or(0);
         Some(UnifiedResponse { content, tool_calls: Vec::new(), tokens_used, model: model.model_id.clone() })
@@ -1299,7 +1299,7 @@ impl FormatConverter for GeminiConverter {
         let contents: Vec<String> = request.messages.iter().map(|m| format!("{{\"role\":\"{}\",\"parts\":[{{\"text\":\"{}\"}}]}}", if m.role == Role::Assistant { "model" } else { "user" }, escape_json(&m.content))).collect();
         format!("{{\"contents\":[{}],\"generationConfig\":{{\"temperature\":{},\"maxOutputTokens\":{}}}}}", contents.join(","), request.temperature, request.max_tokens)
     }
-    fn from_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
+    fn parse_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> {
         let content = extract_json_string(raw, "text").unwrap_or_default();
         let tokens_used = extract_json_number(raw, "totalTokenCount").unwrap_or(0.0) as u32;
         Some(UnifiedResponse { content, tool_calls: Vec::new(), tokens_used, model: model.model_id.clone() })
@@ -1340,7 +1340,7 @@ impl UniversalAdapter {
     pub fn models_by_provider(&self, provider: &str) -> Vec<&AdapterModelConfig> { self.models.iter().filter(|m| m.provider == provider).collect() }
     pub fn converter(&self, provider: &str) -> Option<&dyn FormatConverter> { self.converters.get(provider).map(|c| c.as_ref()) }
     pub fn to_provider_format(&self, request: &UnifiedRequest, model: &AdapterModelConfig) -> Option<String> { self.converter(&model.provider).map(|c| c.to_provider_format(request, model)) }
-    pub fn from_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> { self.converter(&model.provider).and_then(|c| c.from_provider_response(raw, model)) }
+    pub fn parse_provider_response(&self, raw: &str, model: &AdapterModelConfig) -> Option<UnifiedResponse> { self.converter(&model.provider).and_then(|c| c.parse_provider_response(raw, model)) }
     pub fn models(&self) -> &[AdapterModelConfig] { &self.models }
     pub fn stats(&self) -> (usize, usize, usize) {
         let with_tools = self.models.iter().filter(|m| m.capabilities.supports_tools).count();

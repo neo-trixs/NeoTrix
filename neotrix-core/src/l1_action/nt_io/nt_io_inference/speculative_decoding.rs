@@ -93,6 +93,12 @@ pub struct SpeculativeResult {
     pub latency_savings_ms: u64,
 }
 
+impl Default for SpeculativeDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SpeculativeDecoder {
     /// Create default speculative decoder
     pub fn new() -> Self {

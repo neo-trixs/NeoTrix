@@ -325,7 +325,7 @@ impl Constitution {
             }
             idx = start;
         }
-        desc.contains("no branch") || desc.contains("no distill") || false
+        desc.contains("no branch") || desc.contains("no distill")
     }
 
     pub(crate) fn check_violation(&self, rule: &DevRule, action_desc: &str) -> bool {
@@ -592,14 +592,38 @@ impl ConstitutionLoader {
     /// legacy IDs never match the anchored bullet pattern.
     fn extract_nts_clauses(content: &str) -> HashMap<String, DevRule> {
         let mut rules = HashMap::new();
-        let Ok(nts_regex) = regex::Regex::new(
-            r"(?ms)^\s*-\s*\*\*(NTS-[A-G]\d+)\*\*\s*(.+?)(?=\n\s*(?:[-*]|\||#)|\z)",
-        ) else {
+        // ⚠️ 2026-10-18 修根因（clippy::invalid_regex 暴露）：原实现用 look-ahead
+        // `(?=\n\s*(?:[-*]|\||#)|\z)` 划界，而 Rust regex crate 不支持 look-around
+        // ⇒ `Regex::new` 恒 Err ⇒ 本函数自引入起**恒返回空表**（NTS 规则静默缺席）。
+        // 改为两段扫描：锚定头行 regex + 逐行延续（至下一列表/表格/标题行）。
+        let Ok(head_regex) =
+            regex::Regex::new(r"^\s*-\s*\*\*(NTS-[A-G]\d+)\*\*\s*(.*)$")
+        else {
             return rules;
         };
-        for cap in nts_regex.captures_iter(content) {
+        let lines: Vec<&str> = content.lines().collect();
+        let mut i = 0usize;
+        while i < lines.len() {
+            let Some(cap) = head_regex.captures(lines[i]) else {
+                i += 1;
+                continue;
+            };
             let id = cap[1].to_string();
-            let content_text = cap[2].trim().to_string();
+            let mut body_lines: Vec<&str> = vec![cap[2].trim_end()];
+            i += 1;
+            while i < lines.len() {
+                let trimmed = lines[i].trim_start();
+                if trimmed.starts_with('-')
+                    || trimmed.starts_with('*')
+                    || trimmed.starts_with('|')
+                    || trimmed.starts_with('#')
+                {
+                    break;
+                }
+                body_lines.push(lines[i].trim_end());
+                i += 1;
+            }
+            let content_text = body_lines.join("\n").trim().to_string();
             let category = RuleCategory::from_rule_id(&id);
             rules.insert(
                 id.clone(),
@@ -961,6 +985,40 @@ mod tests {
                 constitution.absorption_rules.len()
             );
         }
+    }
+
+    #[test]
+    fn test_extract_nts_clauses_scan() {
+        // 钉住 2026-10-18 修复：look-ahead 换两段扫描后的划界契约。
+        let content = "\
+- **NTS-A01** first clause line
+  continuation kept
+- **NTS-B02** second clause
+| table | row |
+* plain star bullet
+# heading
+- not a clause (no id)
+- **NTS-C03** third clause tail
+";
+        let rules = ConstitutionLoader::extract_nts_clauses(content);
+        assert_eq!(
+            rules.len(),
+            3,
+            "rules: {:?}",
+            rules.keys().collect::<Vec<_>>()
+        );
+        let a01 = rules.get("NTS-A01").expect("A01 extracted");
+        assert!(a01.content.contains("first clause line"));
+        assert!(
+            a01.content.contains("continuation kept"),
+            "continuation kept: {}",
+            a01.content
+        );
+        assert!(!a01.content.contains("table"), "table terminates: {}", a01.content);
+        let b02 = rules.get("NTS-B02").expect("B02 extracted");
+        assert_eq!(b02.content, "second clause");
+        let c03 = rules.get("NTS-C03").expect("C03 extracted");
+        assert_eq!(c03.content, "third clause tail");
     }
 
     #[test]
