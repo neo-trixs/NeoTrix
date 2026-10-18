@@ -57,7 +57,7 @@ items:
     updated: '2026-10-18'
     evidence: 'handoff §9.12；ci run 61（39079150593）fmt(ubuntu) 日志'
   - id: test-action-install-url
-    title: 'test-action 安装步修复（curl neotrix/neotrix/.../scripts/install.sh → 404：org 名错 + 仓内无此文件；需产品决策）'
+    title: 'test-action 安装步修复（curl neotrix/neotrix/.../scripts/install.sh → 404：org 名错 + 本仓不存在该文件；需产品决策）'
     status: pending
     priority: medium
     created: '2026-10-18'
