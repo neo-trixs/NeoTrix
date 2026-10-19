@@ -51,8 +51,8 @@ items:
     status: pending
     priority: medium
     created: '2026-10-18'
-    updated: '2026-10-18'
-    evidence: 'handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；⚠️ 唯一真实低风险簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64 NaN）；--strict rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删 −2；--strict rc=0 + selftest 3/3；commit c683de962）'
+    updated: '2026-10-19'
+    evidence: 'handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；--strict rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删 −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64 NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理'
   - id: ci-fmt-drift
     title: '全仓 rustfmt 基线建立或改判据（fmt job 2080 文件 diff；一次性全仓格式化 vs 只查改动文件）'
     status: pending

@@ -3,8 +3,9 @@
 //!
 //! 口径：与 `nt_trade_dual_e2e` 同底座（core `build_router` + 内存 `TradeStore` +
 //! stub 脑，无模型无钥），但测试先持 store 引用种库存夹具（触发补货 → auto-pr），
-//! 再全程走 HTTP 驱动 24 个采购写端点（PO×7 / 询价×8 / PR×2 / auto-pr / 准入×3 /
-//! 收款×3）与 `POST /v1/trade/approvals` 门面，最后断言：
+//! 再全程走 HTTP 驱动 24 个采购写端点（PO×7 / 询价×8 / PR×3 / auto-pr / 准入×4 /
+//! 收款×3）与 `POST /v1/trade/approvals` 门面（confirm/approve/verify/paid + reject×2），
+//! 最后断言：
 //! ① `GET /v1/trade/audit` 中各 `(entity_type, action, actor)` 元组在场；
 //! ② 过滤参数（entity_type/actor/entity_id）生效；
 //! ③ `GET /v1/trade/audit/verify` 全链 ok，且 entries 与列表 total 对账；
@@ -276,6 +277,38 @@ async fn audit_24采购写端点全链留痕与校验() {
     .await;
     assert_eq!(code, 200, "门面确认应 200：{dec2}");
     assert_eq!(dec2.get("status").and_then(|v| v.as_str()), Some("Confirmed"));
+
+    // PR-T3：门面驳回路径（此前仅覆盖 confirm/approve；UI「驳回」按钮接线锚点）。
+    let (code, pr3) = http_call(
+        core,
+        "POST",
+        "/v1/trade/purchase-requests",
+        Some(&serde_json::json!({
+            "id": "T3",
+            "pi_ref": "PI-T3",
+            "items": [{"name": "阀杆", "quantity": 3.0, "unit": "台", "product_id": "PR-PROD"}],
+            "total_amount": 1500.0,
+            "currency": "CNY",
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "建 PR-T3 应 200：{pr3}");
+    let (code, rej3) = http_call(
+        core,
+        "POST",
+        "/v1/trade/approvals",
+        Some(&serde_json::json!({
+            "entity": "purchase_request", "id": "PR-T3", "outcome": "reject", "actor": "boss3",
+            "note": "预算超标（门面驳回）",
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "门面 PR 驳回应 200：{rej3}");
+    assert_eq!(
+        rej3.get("status").and_then(|v| v.as_str()),
+        Some("Rejected"),
+        "PR 应驳回到 Rejected：{rej3}"
+    );
 
     // ── 询价 INQ-A：create→send→quote×2→compare→award ──────────────
     let (code, a) = http_call(
@@ -661,6 +694,42 @@ async fn audit_24采购写端点全链留痕与校验() {
     .await;
     assert_eq!(code, 200, "门面准入批准应 200：{onb3_ok}");
 
+    // 准入 ×4：门面驳回路径（reason 留痕；此前仅覆盖 approve）。
+    let (code, onb4) = http_call(
+        core,
+        "POST",
+        "/v1/trade/suppliers/onboarding",
+        Some(&onboarding_body("Delta Alloys", "buyer3")),
+    )
+    .await;
+    assert_eq!(code, 200, "准入提交应 200：{onb4}");
+    let onb4_id = onb4
+        .get("id")
+        .and_then(|v| v.as_str())
+        .expect("onboarding id")
+        .to_string();
+    let (code, onb4_rej) = http_call(
+        core,
+        "POST",
+        "/v1/trade/approvals",
+        Some(&serde_json::json!({
+            "entity": "supplier_onboarding", "id": onb4_id, "outcome": "reject", "actor": "gm3",
+            "reason": "资质不全（门面驳回）",
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "门面准入驳回应 200：{onb4_rej}");
+    assert_eq!(
+        onb4_rej.get("status").and_then(|v| v.as_str()),
+        Some("Rejected"),
+        "准入应驳回到 Rejected：{onb4_rej}"
+    );
+    assert_eq!(
+        onb4_rej.get("rejection_reason").and_then(|v| v.as_str()),
+        Some("资质不全（门面驳回）"),
+        "驳回原因应留痕：{onb4_rej}"
+    );
+
     // ── auto-pr：补货建议 → 自动 PR（审计 actor=system） ────────────
     let (code, auto_pr) = http_call(
         core,
@@ -698,10 +767,11 @@ async fn audit_24采购写端点全链留痕与校验() {
         .expect("total");
     assert!(total >= 40, "审计应覆盖全链（≥40 条）：{total}");
     let tuples = audit_tuples(&audit);
-    let want: [(&str, &str, &str); 28] = [
+    let want: [(&str, &str, &str); 30] = [
         ("purchase_request", "create", "api"),
         ("purchase_request", "confirm", "boss"),
         ("purchase_request", "confirm", "boss2"), // 门面
+        ("purchase_request", "reject", "boss3"), // 门面驳回
         ("purchase_inquiry", "create", "api"),
         ("purchase_inquiry", "send", "api"),
         ("purchase_inquiry", "record_quote", "api"),
@@ -722,6 +792,7 @@ async fn audit_24采购写端点全链留痕与校验() {
         ("supplier_onboarding", "approve", "gm"),
         ("supplier_onboarding", "reject", "gm"),
         ("supplier_onboarding", "approve", "gm2"), // 门面
+        ("supplier_onboarding", "reject", "gm3"), // 门面驳回
         ("supplier_onboarding", "create", "buyer2"), // 门面测试用的第三条准入
         ("payment", "record", "api"),
         ("payment", "verify", "api"),

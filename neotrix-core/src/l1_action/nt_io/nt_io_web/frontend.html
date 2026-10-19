@@ -297,6 +297,21 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
         <button onclick="loadAuditLog()" style="padding:6px 12px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:12px;">审计日志</button>
         <span id="costOpsStatus" style="font-size:11px;color:var(--text-secondary);"></span>
       </div>
+      <div id="auditFilterRow" style="display:none;gap:6px;align-items:center;margin-top:6px;font-size:11px;color:var(--text-secondary);">
+        操作者 <input id="auditFilterActor" placeholder="精确匹配" style="padding:4px 8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;font-size:11px;width:100px;">
+        实体类型 <input id="auditFilterEntityType" list="auditEntityTypeList" placeholder="如 purchase_order" style="padding:4px 8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;font-size:11px;width:130px;">
+        <datalist id="auditEntityTypeList">
+          <option value="purchase_request"></option>
+          <option value="purchase_inquiry"></option>
+          <option value="purchase_order"></option>
+          <option value="supplier_onboarding"></option>
+          <option value="payment"></option>
+        </datalist>
+        实体 ID <input id="auditFilterEntityId" placeholder="如 PR-T1" style="padding:4px 8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;font-size:11px;width:110px;">
+        条数 <input id="auditFilterLimit" type="number" min="1" max="500" value="100" style="padding:4px 8px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;font-size:11px;width:60px;">
+        <button onclick="loadAuditLog()" style="padding:4px 10px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:11px;">查询</button>
+        <button onclick="clearAuditFilters()" style="padding:4px 10px;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:4px;cursor:pointer;font-size:11px;">重置</button>
+      </div>
       <div id="costReportBox" style="margin-top:8px;font-size:12px;"></div>
     </div>
   </div>
@@ -738,7 +753,7 @@ async function applyAutoPr() {
   }
 }
 
-// ── P2-4/P3-4 成本报表 + P3-1 待办审批（只读视图） ──
+// ── P2-4/P3-4 成本报表 + P3-1 待办审批（只读视图 + 动作门面） ──
 function escHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -752,6 +767,7 @@ async function loadCostReport() {
   const status = $('costOpsStatus');
   box.textContent = '加载中…';
   status.textContent = '';
+  $('auditFilterRow').style.display = 'none';
   try {
     const [report, trend] = await Promise.all([
       apiFetch('GET', '/v1/trade/procurement/cost-report'),
@@ -797,9 +813,38 @@ async function loadCostReport() {
   }
 }
 
+// ── P3-1 审批动作（POST /v1/trade/approvals 门面；actor 显式 = ui） ──
+async function doApproval(entity, id, outcome, extra) {
+  const status = $('costOpsStatus');
+  status.textContent = `提交中：${entity}/${outcome}…`;
+  try {
+    const body = Object.assign({ entity, id, outcome, actor: 'ui' }, extra || {});
+    const res = await apiFetch('POST', '/v1/trade/approvals', body);
+    if (res && res.error) { status.textContent = `操作失败：${res.error}`; return; }
+    const warn = res && res.audit_warning ? `（审计告警：${res.audit_warning}）` : '';
+    status.textContent = `已执行 ${entity}/${outcome}${warn}`;
+    await loadApprovals();
+  } catch (e) {
+    status.textContent = '操作失败：' + e;
+  }
+}
+
+function confirmApproval(entity, id, outcome, label) {
+  if (!confirm(label || `确认执行 ${entity}/${outcome}？`)) return;
+  doApproval(entity, id, outcome);
+}
+
+// 驳回须填原因：采购申请记 note、供应商准入记 reason（门面两分支字段名不同）。
+function rejectWithReason(entity, id, dataKey) {
+  showPrompt('驳回原因', '', (reason) => doApproval(entity, id, 'reject', { [dataKey]: reason }));
+}
+
 async function loadApprovals() {
   const box = $('costReportBox');
+  const status = $('costOpsStatus');
   box.textContent = '加载中…';
+  status.textContent = '';
+  $('auditFilterRow').style.display = 'none';
   try {
     const res = await apiFetch('GET', '/v1/trade/approvals/pending');
     if (res.error) { box.textContent = '待办加载失败：' + res.error; return; }
@@ -809,31 +854,53 @@ async function loadApprovals() {
     const ap = res.payments_awaiting_paid || { total: 0, items: [] };
     const byTier = res.by_tier || {};
     const money = it => `${fmtAmt(it.amount != null ? it.amount : it.total_amount)}${escHtml(it.currency || '')}`;
+    const actBtn = (label, color, onclick) => `<button onclick="${onclick}" style="padding:1px 6px;margin-left:4px;border:1px solid var(--border);background:var(--panel);color:${color};border-radius:3px;cursor:pointer;font-size:11px;">${label}</button>`;
     let html = `<b>待办审批</b>（采购经理 ${byTier.ProcurementManager == null ? 0 : byTier.ProcurementManager} · 总经理 ${byTier.GeneralManager == null ? 0 : byTier.GeneralManager}）`;
     html += `<div style="margin-top:4px;">采购申请待批 ${pr.total} 张${pr.items.length ? '：' : ''}`
-      + pr.items.map(it => `${escHtml(it.id)} ${money(it)}→${escHtml(it.required_tier || '')}`).join('、') + '</div>';
-    html += `<div>供应商准入待签 ${ob.total} 家${ob.total ? '：' + ob.items.map(it => escHtml(it.supplier_name || it.id)).join('、') : ''}</div>`;
-    html += `<div>收款待复核 ${av.total} 笔${av.total ? '：' + av.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`).join('、') : ''}</div>`;
-    html += `<div>已核待到账 ${ap.total} 笔${ap.total ? '：' + ap.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`).join('、') : ''}</div>`;
+      + pr.items.map(it => `${escHtml(it.id)} ${money(it)}→${escHtml(it.required_tier || '')}`
+          + actBtn('批准', '#2e7d32', `confirmApproval('purchase_request','${escHtml(it.id)}','confirm','批准采购申请 ${escHtml(it.id)}？')`)
+          + actBtn('驳回', '#c62828', `rejectWithReason('purchase_request','${escHtml(it.id)}','note')`)).join('、') + '</div>';
+    html += `<div>供应商准入待签 ${ob.total} 家${ob.total ? '：' + ob.items.map(it => escHtml(it.supplier_name || it.id)
+          + actBtn('准入', '#2e7d32', `confirmApproval('supplier_onboarding','${escHtml(it.id)}','approve','批准准入 ${escHtml(it.supplier_name || it.id)}？')`)
+          + actBtn('驳回', '#c62828', `rejectWithReason('supplier_onboarding','${escHtml(it.id)}','reason')`)).join('、') : ''}</div>`;
+    html += `<div>收款待复核 ${av.total} 笔${av.total ? '：' + av.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
+          + actBtn('复核', '#2e7d32', `confirmApproval('payment','${escHtml(it.payment_id)}','verify','确认已复核收款 ${escHtml(it.payment_id)}？')`)).join('、') : ''}</div>`;
+    html += `<div>已核待到账 ${ap.total} 笔${ap.total ? '：' + ap.items.map(it => `${escHtml(it.payment_id)} ${money(it)}`
+          + actBtn('标记已付', '#2e7d32', `confirmApproval('payment','${escHtml(it.payment_id)}','paid','确认收款 ${escHtml(it.payment_id)} 已付讫？')`)).join('、') : ''}</div>`;
     box.innerHTML = html;
   } catch (e) {
     box.textContent = '待办加载失败：' + e;
   }
 }
 
-// ── P3-3 审计日志（链式哈希：列表 + 全链校验，诚实空态） ──
+// ── P3-3 审计日志（链式哈希：列表 + 全链校验，诚实空态；筛选=精确匹配） ──
 async function loadAuditLog() {
   const box = $('costReportBox');
   const status = $('costOpsStatus');
   box.textContent = '加载中…';
   status.textContent = '';
+  $('auditFilterRow').style.display = 'flex';
   try {
+    const qs = new URLSearchParams();
+    const actor = $('auditFilterActor').value.trim();
+    const etype = $('auditFilterEntityType').value.trim();
+    const eid = $('auditFilterEntityId').value.trim();
+    const limit = Math.min(500, Math.max(1, parseInt($('auditFilterLimit').value, 10) || 100));
+    if (actor) qs.set('actor', actor);
+    if (etype) qs.set('entity_type', etype);
+    if (eid) qs.set('entity_id', eid);
+    qs.set('limit', String(limit));
     const [list, verify] = await Promise.all([
-      apiFetch('GET', '/v1/trade/audit?limit=100'),
+      apiFetch('GET', '/v1/trade/audit?' + qs.toString()),
       apiFetch('GET', '/v1/trade/audit/verify'),
     ]);
     if (list.error) { box.textContent = '审计加载失败：' + list.error; return; }
     const items = list.items || [];
+    const flt = list.filters || {};
+    const active = [];
+    if (flt.actor) active.push('操作者=' + escHtml(flt.actor));
+    if (flt.entity_type) active.push('实体类型=' + escHtml(flt.entity_type));
+    if (flt.entity_id) active.push('实体 ID=' + escHtml(flt.entity_id));
     let chain;
     if (verify && verify.error) {
       chain = `<span style="color:#c62828;">链校验失败：${escHtml(verify.error)}</span>`;
@@ -842,9 +909,13 @@ async function loadAuditLog() {
     } else {
       chain = `<span style="color:#c62828;">链断裂（首条异常 id=${escHtml(String((verify && verify.first_bad_id) || ''))}）：${escHtml((verify && verify.reason) || '')}</span>`;
     }
-    let html = `<b>审计日志</b>（新→旧，本页 ${items.length}/${list.total != null ? list.total : items.length} 条）· ${chain}`;
+    let html = `<b>审计日志</b>（新→旧，本页 ${items.length}${items.length >= limit ? '+' : ''} 条`
+      + (active.length ? `，筛选（精确）：${active.join(' · ')}` : '')
+      + `）· ${chain}`;
     if (items.length === 0) {
-      html += '<div style="color:var(--text-secondary);margin-top:4px;">暂无审计记录（业务写入后自动留痕）</div>';
+      html += active.length
+        ? '<div style="color:var(--text-secondary);margin-top:4px;">无匹配记录（筛选为精确匹配；可点「重置」查看全量）</div>'
+        : '<div style="color:var(--text-secondary);margin-top:4px;">暂无审计记录（业务写入后自动留痕）</div>';
     } else {
       html += '<table style="border-collapse:collapse;width:100%;margin-top:4px;">';
       html += '<tr style="text-align:left;color:var(--text-secondary);"><th>#</th><th>时间</th><th>操作者</th><th>动作</th><th>实体</th><th>详情</th></tr>';
@@ -860,6 +931,12 @@ async function loadAuditLog() {
   } catch (e) {
     box.textContent = '审计加载失败：' + e;
   }
+}
+
+function clearAuditFilters() {
+  ['auditFilterActor', 'auditFilterEntityType', 'auditFilterEntityId'].forEach(id => { $(id).value = ''; });
+  $('auditFilterLimit').value = '100';
+  loadAuditLog();
 }
 
 function renderProcurementSwimlane(inquiries, orders, shipments, payments) {
