@@ -299,7 +299,7 @@ cargo deny --all-features check
 | check1 `--features sandbox`（17:21） | rc=0（15m11s，706 编译单元，零 error/warning） |
 | fgates `--quick` | **FAIL: feature(s) broken: onnx sandbox** —— 5/7 绿（desktop / gateway-http / ios-bridge / simd-vsa / wecom-channel）；onnx/sandbox 红 = 他窗 `nt_policy.rs` WIP 中途态（E0308×9；mtime 18:05→18:22 迭代，其后 simd-vsa 转绿 ⇒ 编译面已修复）。洁净等价证据见上表 check1(sandbox) / onnx 双绿 |
 | deny `--all-features check` | **40 块**（31 vuln + 9 unmaintained + 0 wildcard）；wasmtime 42 残留 = **0**；bans/licenses/sources 绿 |
-| test / check2 | 主树队列中（他窗 cargo 争锁；补充轨，权威值以上表为准） |
+| test / check2 | **rc=0 / rc=0**（链收官）—— `cargo test -p neotrix --lib` = **14304 passed / 0 failed / 41 ignored**（80.71s；主树 = HEAD + 他窗修复（含 `4d3623e6b`）+ 本轮改动 ⇒ 洁净树那 2 红已清零，§21.4 预测证实；较洁净树 +48 用例 = 他窗新增）；`cargo check --all-targets` rc=0 |
 
 ### 12.4 复跑（第五轮新增）
 
