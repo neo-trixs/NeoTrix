@@ -55,8 +55,20 @@ Before writing any UI code, verify:
 
 1. Choose motion type: Framer Motion (React) or CSS transitions
 2. Implement patterns: fade-in, stagger, spring modal, drawer, skeleton, counter
-3. Ensure `@media (prefers-reduced-motion: reduce)` support
+3. Ensure `@media (prefers-reduced-motion: reduce)` support — "reduce, not remove": keep opacity/color, drop movement
 4. Keep motion subtle and structural — no random decoration
+5. Gate hover effects: `@media (hover: hover) and (pointer: fine)`
+
+**Motion values** (distilled from `emilkowalski/skills` @`2d228630`, MIT — pinned 2026-10-19):
+
+- **Frequency**: 100+×/day (shortcuts, command palette) → no animation, ever; dozens/day → remove or reduce hard; occasional (modal, drawer, toast) → standard animation; rare/first-time → delight allowed. Keyboard-triggered actions never animate.
+- **Easing**: enter/exit → `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`; in-place move/shape → `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)`; hover/color → `ease`; constant (marquee, progress) → `linear`; default → ease-out. ⛔ Never `ease-in`. Drawer → `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`.
+- **Duration**: press 100–160ms · tooltip/small popover 125–200ms · dropdown/select 150–250ms · modal/drawer 200–500ms · total budget <300ms unless justified. Exit faster than enter.
+- **Springs**: drag momentum / "alive" elements / interruptible gestures → `{type:"spring", duration:0.5, bounce:0.2}` or `{mass:1, stiffness:100, damping:10}`; bounce 0.1–0.3 (usually omit); interruption keeps velocity (keyframes reset to zero). Apple response/damping: move 1.0/0.4s · rotate 0.8/0.4s · drawer 0.8/0.3s.
+- **Details**: press `scale(0.97)` (0.95–0.98) + `transform 160ms ease-out`; ⛔ never enter from `scale(0)` → use `scale(0.95) + opacity:0`; popover scales from trigger origin (modal stays center); stagger 30–80ms; crossfade blur ≤20px.
+- **GPU discipline**: animate only `transform`/`opacity`; ⛔ never drive children via inherited CSS variables; Framer Motion `x/y/scale` shorthand is not hardware-accelerated — pass the full `transform`. Replace: `width/height/padding` → `scale()` · `top/left/margin` → `translate()` · `display/visibility` → `opacity` · `box-shadow` → `filter: drop-shadow()`. Frame budget 16.7ms @60fps / 8ms @120Hz; `will-change` only after measured jank.
+
+**Motion review** — default to flagging; approval is earned, not assumed. Instant-flag triggers: `transition: all` · `scale(0)` · `ease-in` in UI · animating keyboard actions · >300ms without reason · popover `transform-origin: center` · keyframes on high-frequency elements · animating layout properties · FM `x/y/scale` shorthand · parent CSS variable driving child transforms · missing `prefers-reduced-motion` · hover without gate · symmetric press/release duration · no stagger on grouped entrance. Fix order: delete → reduce → fix easing → fix origin/physics → make interruptible → move to GPU → make asymmetric → polish (blur/stagger/`@starting-style`/spring) → a11y coherence. Output: one `| Before | After | Why |` table + layered verdict (feel-breaking → simplifications → performance → interruptibility → origin/cohesion → a11y) ending in explicit **Block / Approve**; findings carry `file:line`.
 
 ### Step 5: Build Validation (3-pass)
 
