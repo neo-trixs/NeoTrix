@@ -933,3 +933,117 @@ GATE-RC=4
 - ☑ 时间戳实测（`date`；本节 14:57–15:0x）。
 - ☑ 三载体对账：TODO.yml（`nt_molt.py --check` OK 18 条）/ 本会话工单（9 条：7 done / 1 in_progress / 1 pending）/ 本节状态表 → 零已完成滞留。
 - ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
+
+## 9.19 run-69 落地定性（`39211331993` @`ea446b179`，34 jobs：25S / 9F / 0C）+ F1–F5 修复（`aad2e2d0d` / `5db4efa5d`；F4 随他窗提交 `86b516322` 进树）+ run-70 派发（`39220209723` @`8921176fc`）（2026-10-19 15:2x–16:0x，同窗续）
+
+- §9.18 推送回执（补其 8.4 之②）：`ea446b179..eaae56837` FF rc=0；`git ls-remote` 复测 tip=`eaae56837`（含他窗 6 枚）；attest 重章 `5896b562da38`（verify rc=0，stamped 15:12:55）；`-S '9.18 run-68 落地定性'` 单命中 `eaae56837`。
+
+### A. run-69 总账（`/tmp/run69_jobs.json` 全量；9 份日志在 `/tmp/run69_logs/`）
+
+- 口径：34 jobs = **25S / 9F / 0C**。9 失败面 = coverage · check(windows) · check(ubuntu) · check(macos) · test(ubuntu) · test(macos) · test(windows) · fmt(ubuntu) · fmt(macos)。
+- 与 §9.18-E 判读表对账：8 面如判（windows 双腿首判实现）；**check×2 转红为判读表外的新因**——E4–E6 修掉的 4 恒红门确已全绿，本次红因是新的单门红（tool-entrypoints，见 B/F1）。
+
+### B. 九失败面根因 → 修复对照（判据=日志原文 + 代码定点）
+
+| # | job（腿） | 失败步（日志原文） | 根因（实测） | 修 |
+|---|---|---|---|---|
+| 1 | check (ubuntu/macos) | `check-gate-satisfiable.sh --strict`（meta 门聚合到唯一红门） | **F1**：`c9869d6c3` 新加 `nt_trade_mcp::serve_stdio` 与 `nt_acp::serve_stdio` **同 crate 撞名** ⇒ `check_tool_entrypoints.py` 的 `resolve()` 对同名不建边（宁漏不误）⇒ `cmd_acp→serve_stdio` 反向边被丢、`run_turn_inner` 逆向链断 ⇒ 该门唯一恒红 | 重命名 trade 侧为 `serve_trade_stdio`（语义零变更；ACP 侧名字有文档引用不动）；门本机复跑 rc=0（21 个跑轮点全过） |
+| 2 | check (windows) | `check-fresh-build.sh --targets`（`FAIL: lib compiles but some target does not`） | **F2**：`nt_git` 测试助手 `assert_jail_denied` 的调用点全在 `#[cfg(unix)]` 块内 ⇒ windows lib 测试 `-D warnings` 报 never used | 助手加 `#[cfg(unix)]` + 依据注释 |
+| 3 | coverage | `cargo llvm-cov --lib`（`14210 passed; 1 failed`） | **F3**：`lan_router` 排除前缀只在 discover 时过滤——对**已发现**接口加前缀不生效；runner 有 10.x 网段 ⇒ `test_exclude_prefix` 断言红 | `add_exclude_prefix` 改即时出清 + `current_ip` 收口；新增环境无关注入回归 `test_exclude_prefix_applies_immediately` |
+| 4 | test (ubuntu) | ledger `check-test-baseline.sh --strict` | 同 F3（同一测试，ledger 作新失败计数） | 同 F3 |
+| 5 | test (windows) | parity（`set -euo pipefail` 步） | **F4**：Windows 运行器 Python 默认 cp1252，读含中文向量 JSON 抛 `UnicodeDecodeError` | `open(..., encoding='utf-8')`（已随 `86b516322` 进树，见 C；本机 sanity 双向量文件 OK） |
+| 6 | test (ubuntu/macos/windows) | T2 shards（`set -uo pipefail` 步） | **F5**：`5943cf2da` 的 `[[test]] required-features = ["postgres"]` × CI `--test '*'` **硬错**（显式点名时 feature 未开=整体报错，不是跳过）⇒ 三平台 T2 整体构建失败（arch×7 chronic 被遮蔽、实际未跑）。scratch 实证：修前 `--test '*'` rc=101；`--features postgres` 后 rc=0 | 去 `required-features` + 测试文件顶整文件 `#![cfg(feature = "postgres")]` ⇒ 不开 feature 时空目标（0 测试、零 sqlx 编译）；本机 `--no-run` rc=0 |
+| 7 | test (windows) | ledger 58 条 | chronic 首曝（`nt_hook_exec`×8 / `tui_app`×7 / `memory_kb`×14 / `re_jadx`×4 等） | 留票 `windows-ledger-58`（本窗只录名单+首因） |
+| 8 | fmt (ubuntu/macos) | `cargo fmt --check` | chronic：17,244 处（run-69 读数；run-68=17,210） | 留票 `ci-fmt-drift`（沿用，决策点未变） |
+
+### C. 修复提交与归属（含又一次「被卷走」实录）
+
+- **Commit A `aad2e2d0d`**（`--only` 四文件 65+/3−）：`nt_trade_mcp.rs` 重命名 + `bin/neobot.rs` 调用点×2 + `nt_git.rs` cfg 守卫 + `lan_router.rs` 即时净化与回归。`git show --stat` 复核：4 文件、无他窗内容。
+- **Commit B `5db4efa5d`**（**plumbing 直建**）：`neotrix-core/Cargo.toml`（去 required-features + 勘正注）+ `neotrix-core/tests/nt_trade_pg_e2e.rs`（整文件 cfg 门）。2 文件。为什么 plumbing：Cargo.toml 工作树**同文件**有他窗 rustls 0.21→0.23 升级 WIP，`--only` 取工作树整件会夹带 ⇒ 取「HEAD + 只本 hunk」：`git show`→锚点替换→`hash-object`→私有 `GIT_INDEX_FILE` read-tree/update-index→`write-tree`→`commit-tree -p OLD`→`update-ref` CAS。他窗 hunk 原样留在工作树（留证：`git diff HEAD -- neotrix-core/Cargo.toml` 现=仅其 rustls 块；测试文件 `git diff HEAD` 空）。
+- **F4（ci.yml）被 `86b516322`（realprobe 窗口）卷走**：其 `--only` 取工作树整件时把我未及提交的 parity utf-8 两行随其 A–G 注释行一并提交（该提交 ci.yml 面即两处合一）。⇒「我的编辑被卷入他窗提交」**第 2 例**（首例 2026-10-12 已载 Always-On Core Rules）——同因：编辑后未立即提交，窗口间隙内被捲。后果良性（内容正确且已进树）；此后 ci.yml 工作树相对 HEAD 干净，F4 无需另提交。
+- 推送：`eaae56837..8921176fc` FF rc=0（16:04+0800；含他窗 16 枚 + 本窗 A/B）；`git ls-remote` 复测 tip=`8921176fc20c7f780dbe059648d6642fadfe01d8` 一致。归属自查（L9）：`-S 'serve_trade_stdio'`→仅 A；`-S 'test_exclude_prefix_applies_immediately'`→仅 A；`-S '空目标（0 测试'`→仅 B；`-S "encoding='utf-8'" -- ci.yml`→`86b516322`（本改，他窗提交卷走）+ `8f226b9a6`（旧同串另一处，非本改）。
+
+### D. 本机验证矩阵（全部实跑；日志 `/tmp/nt_cargo_verify.log`）
+
+| 项 | rc | 证据 |
+|---|---|---|
+| `check-tool-entrypoints.sh`（F1 门） | 0 | 21 跑轮点全过（含 `nt_acp.rs::run_turn_inner`） |
+| `cargo test -p neotrix --lib -- lan_router` | 0 | `8 passed; 0 failed`（14271 filtered；含新回归） |
+| `cargo test --no-run --test nt_trade_pg_e2e`（无 feature） | 0 | F5 空目标构建实证 |
+| `cargo check -p neotrix-neobot --all-targets` | 0 | `Finished` dev profile 3m17s；重命名调用点全通 |
+| `nt_lock_audit.py` | 0 | 可疑 0 处（`neotrix-core/src` 扫描） |
+
+### E. run-70 判读表（派发：`POST /actions/workflows/ci.yml/dispatches`（ref=本分支）→ `39220209723`，head=`8921176fc`，queued 08:04:44Z；哨兵 `/tmp/run70_mon.sh`。注：派发时 tip=`8921176fc`——本节 doc 提交晚于派发、不在 run-70 树内；CI 与文档无关。）
+
+| 面 | 预期 | 依据 |
+|---|---|---|
+| check ×3 | **绿** | F1 门本机 rc=0；F2 守卫后 windows 目标编译修复（本机无 Windows SDK，bins 面=CI 真验） |
+| coverage | **绿** | F3 本机 8 passed（原 1 failed） |
+| parity ×3 | **绿** | F4 utf-8（windows 原红因） |
+| test (ubuntu/macos) | **红（面变）** | T2 恢复真跑 ⇒ arch×7 chronic 显形（T2 rc≠0 ⇒ verdict 七步全检连坐）；ledger 预期转绿 |
+| test (windows) | 红 | T2（arch 面；rg 安装步 only-non-Windows）+ ledger 58 chronic |
+| fmt ×2 | 红（存量） | 票 |
+
+⇒ 若如判：**9F → 5F**（余 = fmt×2 + test×3）；且 test 三腿失败语义从「T2 构建挂死、0 测试」变为「真跑后的测试债（arch×7 / windows ledger 58）」——可读债、可排修。
+
+### F. 票与回填（追加不删原判）
+
+- 新票 `windows-ledger-58`：仅录名单+首因（`nt_hook_exec`×8 / `tui_app`×7 / `memory_kb`×14 / `re_jadx`×4 等；「`panicked at`」grep 空需换词取全名单——留待修法批）。
+- 建议票 `tool-entrypoints-dup-name-warn`：门对「同 crate 同名符号」静默删边（宁漏不误的代价=静默）⇒ 建议加显式告警，档低。
+- 警示（不修）：共享 index 里存在他窗暂存的 `neotrix-core/Cargo.toml` / `neotrix-core/tests/nt_trade_pg_e2e.rs` **旧版本**（`git diff --cached` 残留 2+/10−）——若有窗做 bare `git commit` 会回退 F5；本窗不碰共享 index。
+- `ci-fmt-drift` / `architecture-constraints-ratchet` 沿用（本窗复现计数并入证据面）。
+
+### G. 收工自查（模板 §8 逐项；16:0x）
+
+#### 8.1 worktree 去向（`nt_worktree_gate.sh check` 现取）
+
+```
+[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
+------------------------------------------------------------
+路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
+--------------------------------------------------------------------------
+[worktree-gate] ℹ️  **主树**：13 处未提交 | target 20162M（**只报告，不影响退出码**）
+[worktree-gate]    ⛔ 主树未提交改动**不在任何提交里**（AGENTS.md §1 收工义务）
+[worktree-gate]    提交：git add <显式路径> && git commit --only <同一批>（⛔ 共享 index 下禁 -A）
+------------------------------------------------------------
+[worktree-gate] worktree=0 个 | 合计 0M | target 占 0M
+[worktree-gate] 带未提交改动: 0 个 | 近3h有改动: 0 个
+[worktree-gate] 💾 兜底 patch 存量：18 个 / 26M（超7天未认领 15 个，认领后自行删除）
+```
+
+- 本窗零新建 worktree；rc 归因见上（他窗活跃 worktree 勿动勿删）。
+
+#### 8.2 未提交改动去向（现取）
+
+13 处（16:04 现取，本节写入前）——全部为各他窗在手工件；`MM` 两处=rustls 升级 WIP + 共享 index 旧残留（见 F 警示），本窗零残留：
+
+```
+M .neotrix/capability_registry.json
+ M Cargo.lock
+ M desktop-ui/Cargo.lock
+MM neotrix-core/Cargo.toml
+ M neotrix-core/src/bin/experience.rs
+ M neotrix-core/src/bin/experience/exp_absorb.rs
+ M neotrix-core/src/bin/experience/tests.rs
+ M neotrix-core/src/l1_action/nt_hook_exec.rs
+ M neotrix-core/src/l1_action/nt_openui.rs
+ M neotrix-core/src/l1_action/nt_tui_app.rs
+ M neotrix-core/src/l3_embodiment/nt_shield/nt_shield_stealth_net/ca_cert.rs
+ M neotrix-core/src/l3_embodiment/nt_shield/nt_shield_traffic/mitm.rs
+MM neotrix-core/tests/nt_trade_pg_e2e.rs
+```
+
+- 本窗本节 doc + `.attest` 写入后进入脏单、随本节提交清零（故不在上列 13 中）；其余原样保留（双窗纪律 / R-P16）。
+
+#### 8.3 门状态
+
+- 见 D 矩阵（5 项全绿/定性）；红线=存量票（fmt×2 / arch×7 / windows 58）。
+- 未跑：`--all-targets` 全量（与他窗构建让位）；windows 侧一切（无本机工具链）。
+
+#### 8.4 记录硬核验
+
+- ☑ 推送实录：①（A/B + 他窗）`eaae56837..8921176fc` FF rc=0（16:04）；`ls-remote` 复测一致；② 本节提交随第二次推（`8921176fc..HEAD`，含他窗最新提交）——回执见 §9.20 首行。
+- ☑ 归属自查（L9）：见 C 四处 `-S`。
+- ☑ 时间戳实测（`date`；本节 16:0x）。
+- ☑ 三载体对账：TODO.yml（本轮不动，票面留待下次编辑——沿 §9.18-G 先例）/ 本会话工单（11 条收官）/ 本节状态表 → 零已完成滞留。
+- ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
