@@ -170,6 +170,13 @@ impl SubdomainHarvester {
 }
 
 fn resolve_subdomain_ips(subdomain: &str) -> Vec<String> {
+    // RFC 6761 §6.3：`localhost` 及 `.localhost` 子域为特殊用途名，解析器应返回
+    // 环回。macOS/Linux 解析器内置此通配，Windows 无 ⇒ 显式实现
+    // （run-69 windows ledger 首曝 ×1：permute 结果在 Windows 恒空）。
+    let name = subdomain.trim().trim_end_matches('.');
+    if name == "localhost" || name.ends_with(".localhost") {
+        return vec!["127.0.0.1".to_string()];
+    }
     let addr = format!("{subdomain}:0");
     let mut ips = Vec::new();
     if let Ok(addrs) = addr.to_socket_addrs() {

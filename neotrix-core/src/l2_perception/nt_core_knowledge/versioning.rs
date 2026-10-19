@@ -332,7 +332,14 @@ mod tests {
     fn test_refresh_all_updates_staleness() {
         let mut mgr = VersionManager::new();
         mgr.create_version().unwrap();
-        mgr.versions[0].updated_at = Instant::now() - Duration::from_secs(7200);
+        // ⚠️ `Instant` 基数 = 系统开机：Windows CI VM 开机 < 2h 时
+        //   `Instant::now() - 7200s` 会 underflow panic（run-69 windows ledger
+        //   首曝 ×1）；不可构造时跳过——staleness 梯度逻辑在 `from_age`
+        //   的代表性取值上已覆盖。
+        let Some(old) = Instant::now().checked_sub(Duration::from_secs(7200)) else {
+            return;
+        };
+        mgr.versions[0].updated_at = old;
         mgr.refresh_all();
         assert_eq!(mgr.versions[0].staleness, StalenessLevel::Stale);
     }

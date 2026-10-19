@@ -206,6 +206,18 @@ done
         if Path::new("/bin/bash").is_file() {
             "/bin/bash".to_string()
         } else {
+            // Windows：`bash` 不保证在子进程 PATH 上（run-69 windows ledger
+            // 首曝 ×1）⇒ 先探 Git for Windows 标准安装位（GH runner 的 step
+            // shell 实录位于 `C:\Program Files\Git\bin\bash.EXE`），再回落裸名。
+            #[cfg(windows)]
+            for cand in [
+                r"C:\Program Files\Git\bin\bash.exe",
+                r"C:\Program Files\Git\usr\bin\bash.exe",
+            ] {
+                if Path::new(cand).is_file() {
+                    return cand.to_string();
+                }
+            }
             "bash".to_string()
         }
     }

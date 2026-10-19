@@ -281,13 +281,16 @@ impl QTestIndex {
 
     /// 该文件是否属于公共基础设施。
     fn is_public_infra(path: &Path) -> bool {
-        let s = path.to_string_lossy();
+        // 路径归一 `/`：Windows 原生 `\` 会让前缀 `contains` 全失配
+        //（run-69 windows ledger 首曝 ×1：`test_public_infra_falls_back_full`）。
+        let s = path.to_string_lossy().replace('\\', "/");
         PUBLIC_INFRA_PREFIXES.iter().any(|p| s.contains(p))
     }
 
     /// 该文件是否属于低层域。
     fn is_low_layer(path: &Path) -> bool {
-        let s = path.to_string_lossy();
+        // 同 `is_public_infra`：前缀匹配必须先归一分隔符。
+        let s = path.to_string_lossy().replace('\\', "/");
         LOW_LAYER_PREFIXES.iter().any(|p| s.contains(p))
     }
 

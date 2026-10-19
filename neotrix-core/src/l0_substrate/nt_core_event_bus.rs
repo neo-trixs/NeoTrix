@@ -621,7 +621,10 @@ mod tests {
     #[test]
     fn test_enveloped_persistence_and_replay_chain() {
         // D4 (maka/buzz): 事件溯源 — envelope 携带 seq + 来源身份, replay 可重建事件链
-        let path = PathBuf::from(format!("/tmp/neotrix_test_enveloped_{}.jsonl", std::process::id()));
+        // 硬编码 `/tmp` 在 Windows 无对应根（run-69 windows ledger 首曝 ×1）
+        // ⇒ 统一走 `env::temp_dir()`（仓内夹具惯例）。
+        let path = std::env::temp_dir()
+            .join(format!("neotrix_test_enveloped_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let bus = EventBus::with_persistence(path.clone());
         bus.emit_from("nt_act::executor", CoreEvent::TaskSubmitted { task: "t".into(), task_type: "g".into(), priority: 1 });

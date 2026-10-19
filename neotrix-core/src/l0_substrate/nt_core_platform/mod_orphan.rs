@@ -217,11 +217,13 @@ pub fn scan_tree(root: &Path) -> Vec<OrphanFile> {
         let mod_rs = dir.join("mod.rs");
         if mod_rs.is_file() {
             let content = std::fs::read_to_string(&mod_rs).unwrap_or_default();
+            // 报告统一 `/` 分隔符：Windows 原生 `\`（run-69 windows ledger 首曝 ×2）。
             let rel = mod_rs
                 .strip_prefix(root)
                 .unwrap_or(&mod_rs)
                 .to_string_lossy()
-                .to_string();
+                .to_string()
+                .replace('\\', "/");
             // 本目录若被任何 `#[path]` 指向 ⇒ 逐文件排除
             let mut found = orphans_in_dir(&dir, Some(&content), &[]);
             found.retain(|o| !path_attr_index.contains(&dir.join(format!("{}.rs", o.stem))));
@@ -257,11 +259,13 @@ pub fn scan_tree(root: &Path) -> Vec<OrphanFile> {
                 let lines = std::fs::read_to_string(&dir_mod)
                     .map(|c| c.lines().count())
                     .unwrap_or(0);
+                // 报告统一 `/` 分隔符：Windows 原生 `\`（run-69 windows ledger 首曝 ×2）。
                 let rel = normalize(&dir_mod)
                     .strip_prefix(root)
                     .unwrap_or(&dir_mod)
                     .to_string_lossy()
-                    .to_string();
+                    .to_string()
+                    .replace('\\', "/");
                 out.push(OrphanFile {
                     stem: name.to_string(),
                     lines,

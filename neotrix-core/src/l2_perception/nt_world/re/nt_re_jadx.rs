@@ -395,6 +395,10 @@ mod tests {
     /// 写一个假 jadx（shell stub）：按参数 `[-d outdir apk]` 行事。
     /// 真 jadx 不在 CI 机器上，用 stub 测 `run_jadx` 的**分支逻辑**
     /// （成功/空产出/非零退出/超时四条路）。
+    /// ⛔ 仅 unix（run-69 windows ledger 首曝 ×4）：夹具是 `#!/bin/sh` 脚本，
+    ///   Windows CreateProcess 无法执行 shebang 文本 ⇒ 四个用例在 Windows 结构性
+    ///   不可跑；分支逻辑在 unix 全覆盖。Windows 侧补覆盖须另起 `.cmd` 桩批。
+    #[cfg(unix)]
     fn fake_jadx_stub(body: &str) -> (tempdir_like::Guard, PathBuf) {
         static SEQ2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = SEQ2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -416,6 +420,7 @@ mod tests {
     /// cargo-mutants 实测漏网（2026-10-15，7 个全在 run_jadx）：
     /// `!success || timed_out` 与 `class_files > 0` 的各路变异全部存活 ⇒
     /// 成功/空产出/失败/超时四条分支零覆盖。以下四条一次补齐。
+    #[cfg(unix)]
     #[test]
     fn test_run_jadx_success_path() {
         let (_g, bin) = fake_jadx_stub(
@@ -437,6 +442,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_run_jadx_empty_output_is_err() {
         let (_g, bin) = fake_jadx_stub("#!/bin/sh\nmkdir -p \"$2\"\nexit 0\n");
@@ -469,6 +475,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_run_jadx_nonzero_exit_is_err() {
         let (_g, bin) = fake_jadx_stub("#!/bin/sh\necho boom >&2\nexit 3\n");
@@ -498,6 +505,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
     }
 
+    #[cfg(unix)]
     #[test]
     fn test_run_jadx_timeout_is_err() {
         let (_g, bin) = fake_jadx_stub("#!/bin/sh\nsleep 60\n");

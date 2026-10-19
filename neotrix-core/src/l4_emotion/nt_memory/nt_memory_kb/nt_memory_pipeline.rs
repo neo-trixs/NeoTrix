@@ -571,10 +571,15 @@ mod tests {
     fn temp_kb() -> (KnowledgeBase, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("nt_kb_pipe_{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
-        let db_path = dir.join(format!(
-            "test_pipe_{}.db",
-            std::thread::current().name().unwrap_or("t")
-        ));
+        // 线程名 = 测试全路径（含 `::`）；Windows 文件名禁冒号 ⇒ 净化后再入文件名。
+        // （run-69 windows ledger 首曝 ×5：`open kb` expect 因无效文件名必炸。）
+        let tname: String = std::thread::current()
+            .name()
+            .unwrap_or("t")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
+        let db_path = dir.join(format!("test_pipe_{tname}.db"));
         (
             KnowledgeBase::open(Some(db_path.clone())).expect("open kb"),
             db_path,

@@ -69,15 +69,18 @@ mod tests {
         let rm = ResilienceManager::new().with_retry(3, std::time::Duration::from_millis(10));
         let monitor = ComponentMonitor::new();
 
+        // `agent_pool` 指标是硬编码 Healthy（`ComponentMonitor::with_components`
+        // 文档：memory/cpu/disk 走真实 sys-info，宿主一忙即翻 Critical ⇒ 并行/CI
+        // 下必然 flake——run-69 windows ledger 首曝 ×1 即此类宿主性断言）。
         let result = rm.execute(|| {
-            let status = monitor.check_component("memory");
+            let status = monitor.check_component("agent_pool");
             if status.status == health_monitor::HealthStatusKind::Critical {
                 Err("critical")
             } else {
                 Ok(status.component.clone())
             }
         });
-        // Should succeed since system is healthy
+        // 确定性组件健康 ⇒ 必成功
         assert!(result.success);
     }
 

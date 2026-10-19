@@ -459,12 +459,18 @@ mod tests {
         let missing = demo_plugin("definitely-not-a-real-cli-xyz", Vec::new(), Vec::new());
         assert!(!missing.probe_available(), "不存在的命令探活竟返回 true");
 
-        let real = demo_plugin(
-            "/bin/echo",
-            Vec::new(),
-            vec!["neotrix-probe-ok".to_string()],
-        );
-        assert!(real.probe_available(), "/bin/echo 探活竟返回 false");
+        // Windows 无 `/bin/echo`（run-69 windows ledger 首曝 ×1）⇒ 平台等价探针：
+        // `cmd /C echo …` 与 `/bin/echo …` 同语义（stdout 非空即可用）。
+        let (probe_cmd, probe_args): (&str, Vec<String>) = if cfg!(windows) {
+            (
+                "cmd",
+                vec!["/C".to_string(), "echo".to_string(), "neotrix-probe-ok".to_string()],
+            )
+        } else {
+            ("/bin/echo", vec!["neotrix-probe-ok".to_string()])
+        };
+        let real = demo_plugin(probe_cmd, Vec::new(), probe_args);
+        assert!(real.probe_available(), "{probe_cmd} 探活竟返回 false");
     }
 
     /// F0 第 4 步：`--workdir` **CLI 覆盖 descriptor** 的优先级，三个分支各钉一条。

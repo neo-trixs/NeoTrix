@@ -370,10 +370,17 @@ impl SelfTest for DeadCodeFitness {
                     .filter(|l| !l.trim_start().starts_with("//"))
                     .collect();
                 if re.is_match(&code_only.join("\n")) {
-                    failures.push(format!(
-                        "crate 级 allow(dead_code) 抑制: {}",
-                        file.strip_prefix(repo_root()).unwrap_or(&file).display()
-                    ));
+                    // 消息路径归一 `/`：Windows `display()` 出 `\\`，而豁免基线
+                    //（`.neotrix/arch-fitness-exempt.txt`）全按 `/` 登记 ⇒ 不归一时
+                    // 全部豁免在 Windows 失配（run-69 windows ledger 首曝 ×2：
+                    // 本测试 + `test_all_have_names` 连坐）。
+                    let shown = file
+                        .strip_prefix(repo_root())
+                        .unwrap_or(&file)
+                        .display()
+                        .to_string()
+                        .replace('\\', "/");
+                    failures.push(format!("crate 级 allow(dead_code) 抑制: {shown}"));
                 }
             }
         }

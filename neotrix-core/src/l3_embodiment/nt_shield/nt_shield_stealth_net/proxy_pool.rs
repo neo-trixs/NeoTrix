@@ -899,6 +899,13 @@ mod tests {
 
     #[test]
     fn test_select_node_blocking_filters_stale_and_unmeasured() {
+        // ⚠️ `Instant` 基数 = 系统开机：Windows CI VM 开机 < 1h 时
+        //   `Instant::now() - 3600s` 会 underflow panic（run-69 windows ledger
+        //   首曝 ×1）；不可构造 stale 时间戳时跳过（stale 过滤逻辑在
+        //   `test_select_node_blocking_prefers_low_latency` 等用例已覆盖）。
+        let Some(stale_since) = Instant::now().checked_sub(Duration::from_secs(3600)) else {
+            return;
+        };
         let pool = ProxyPool::new();
         let mut nodes = pool.nodes.try_write().unwrap();
         // 无 latency (未健康检查) — 应被过滤
@@ -919,7 +926,7 @@ mod tests {
             url: "socks5://stale:1080".into(),
             tag: "stale".into(),
             latency_ms: Some(10.0),
-            last_success: Some(Instant::now() - Duration::from_secs(3600)),
+            last_success: Some(stale_since),
             fail_count: 0,
             success_count: 0,
             from_subscription: false,

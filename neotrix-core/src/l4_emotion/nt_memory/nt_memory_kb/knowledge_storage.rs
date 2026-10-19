@@ -202,7 +202,9 @@ impl KnowledgeStorage {
         if self.dirty {
             self.compact()?;
         }
-        let f = File::open(&self.snap_path)?;
+        // 必须带写权打开：Windows `FlushFileBuffers`（sync_all）要求 GENERIC_WRITE，
+        // 只读句柄以 AccessDenied 拒绝（Unix fsync 无此约束）⇒ 原先只在 Unix 可用。
+        let f = OpenOptions::new().write(true).open(&self.snap_path)?;
         f.sync_all()?;
         Ok(())
     }
@@ -308,8 +310,13 @@ impl KnowledgeStorage {
     }
 
     fn append_journal_lines(&mut self, entries: &[Value]) -> std::io::Result<()> {
+        // `read(true)` 是为 Windows 加锁所需：仅 FILE_APPEND_DATA 的句柄没有
+        // GENERIC_READ/WRITE ⇒ `LockFileEx` 以 AccessDenied 拒绝（run-69 windows
+        // ledger 首曝：storage 测试 ×6 连坐）。加读权对 Unix 语义零变更
+        // （O_RDWR|O_APPEND），且本句柄只写不读。
         let mut f = OpenOptions::new()
             .create(true)
+            .read(true)
             .append(true)
             .open(&self.journal_path)?;
         f.lock_exclusive()?;

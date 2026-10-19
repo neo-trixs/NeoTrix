@@ -327,7 +327,9 @@ mod tests {
     #[test]
     fn test_config_path_is_valid() {
         let p = config_path();
-        assert!(p.to_string_lossy().contains(".neotrix/config.toml"));
+        // Windows 路径分隔符为 `\`（run-69 windows ledger 首曝 ×1）⇒ 归一后断言。
+        let s = p.to_string_lossy().replace('\\', "/");
+        assert!(s.contains(".neotrix/config.toml"));
     }
 
     #[test]

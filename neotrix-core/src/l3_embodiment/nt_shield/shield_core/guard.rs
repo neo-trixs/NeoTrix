@@ -289,6 +289,12 @@ impl _DenyList {
                 }) {
                     return true;
                 }
+                // 原始路径也过前缀匹配：canonicalize 在文件不存在时失败，而
+                // Windows 上 `/etc` 类 POSIX 路径永远不存在 ⇒ 原先整条前缀线在
+                // Windows 失效（run-69 windows ledger 首曝 ×2 + enforcer e2e 连坐）。
+                if self.blocked_path_prefixes.iter().any(|p| path_str.starts_with(p)) {
+                    return true;
+                }
                 // 再检查规范化路径
                 if let Ok(canonical) = path.canonicalize() {
                     let canon = canonical.to_string_lossy();

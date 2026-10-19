@@ -212,7 +212,9 @@ impl ArchLayer {
     ///
     /// ⇒ 现在只按**真实目录名**判定，且**按路径段**（含 `/` 前缀）而非裸子串。
     pub fn from_path(path: &Path) -> Self {
-        let p = path.to_string_lossy();
+        // 段匹配统一按 `/`：Windows 原生 `\` 会让全部层判定落空 ⇒ 该检查在
+        // Windows 结构上检不到任何文件（run-69 windows ledger 首曝 ×1）。
+        let p = path.to_string_lossy().replace('\\', "/");
         // 从后往前找层目录（路径越深越具体，但层目录通常靠前，两种都覆盖）
         for (dir, layer) in Self::REAL_DIRS {
             // 段匹配：`/l5_cognition/` 或 `src/l5_cognition/`

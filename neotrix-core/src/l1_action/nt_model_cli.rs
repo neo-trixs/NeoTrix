@@ -733,6 +733,9 @@ mod tests {
         );
     }
 
+    // ⛔ 仅 unix（run-69 windows ledger 首曝 ×1）：夹具是 `/bin/echo`，Windows
+    //   无此路径；兄弟用例 `test_ask_stream_parses_json_chunks` 同为 unix 门。
+    #[cfg(unix)]
     #[test]
     fn test_ask_stream_template_falls_back_to_whole() {
         // echo 输出纯文本：宽容路径一次性回调

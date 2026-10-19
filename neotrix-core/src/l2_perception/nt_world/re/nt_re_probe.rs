@@ -123,6 +123,20 @@ fn which(binary: &str) -> Option<std::path::PathBuf> {
         if is_executable(&cand) {
             return Some(cand);
         }
+        // Windows：PATH 里的可执行带扩展名，裸名（`which("cargo")`）必须补
+        // PATHEXT 常见后缀（run-69 windows ledger 首曝 ×1：`which("sh")` 误判
+        // 不存在）。非 windows 侧本块不参与编译。
+        #[cfg(windows)]
+        {
+            if std::path::Path::new(binary).extension().is_none() {
+                for ext in ["exe", "cmd", "bat", "com"] {
+                    let cand2 = dir.join(format!("{binary}.{ext}"));
+                    if is_executable(&cand2) {
+                        return Some(cand2);
+                    }
+                }
+            }
+        }
     }
     None
 }
@@ -201,9 +215,12 @@ mod tests {
 
     #[test]
     fn test_which_finds_shell_builtin_binary() {
-        // `sh`/`ls` 在任何 CI 容器里都该有 ⇒ 这是不依赖仓库状态的稳定断言。
-        let hit = which("sh");
-        assert!(hit.is_some(), "sh 必须在 PATH 中（否则本测试环境本身异常）");
+        // POSIX CI 容器必有 `sh`；Windows 无（Git-Bash 的 sh.exe 常不在 PATH）
+        // ⇒ 探 `cmd`（System32 恒在 PATH；需上方 PATHEXT 补 `.exe`）。
+        // run-69 windows ledger 首曝 ×1。
+        let probe = if cfg!(windows) { "cmd" } else { "sh" };
+        let hit = which(probe);
+        assert!(hit.is_some(), "{probe} 必须在 PATH 中（否则本测试环境本身异常）");
     }
 
     #[test]
