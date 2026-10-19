@@ -38,6 +38,27 @@ fn map_find_element_err(op: &str, selector: &str, e: impl std::fmt::Display) -> 
     BrowserError::ActionFailed(format!("cdp {op} '{selector}': {msg}"))
 }
 
+/// CDP 启动基础参数（单测 `web_rtc_leak_guards_present` 钉住关键项，防静默移除）。
+#[cfg(feature = "stealth-net")]
+const CDP_LAUNCH_ARGS: &[&str] = &[
+    "--disable-dev-shm-usage",
+    "--disable-blink-features=AutomationControlled",
+    "--no-first-run",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--mute-audio",
+    "--disable-component-update",
+    "--disable-client-side-phishing-detection",
+    // 2026-09-22：mock 钥匙串，CDP 浏览器永不弹系统密码框
+    "--use-mock-keychain",
+    // 2026-10-19（审计 §4 候选落地）：WebRTC 泄露防护 —— 代理下防真实 IP 经
+    // WebRTC 泄露。⛔ 不取 `--disable-webrtc`：整体杀 WebRTC 会让
+    // 「RTCPeerConnection 缺席」本身成为可检测面。只移植 `_StealthBrowser`
+    // 清单中的泄露防护项；其结构体不复活（判定与依据见 stealth_browser.rs 头注）。
+    "--enforce-webrtc-ip-permission-check",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+];
+
 // ============================================================================
 // P1：CDP 事件计数（console 错误 / 失败请求）
 // ============================================================================
@@ -865,19 +886,8 @@ impl BrowserEngine {
             .request_timeout(self.op_timeout())
             .launch_timeout(Duration::from_secs(60))
             .disable_default_args();
-        for arg in [
-            "--disable-dev-shm-usage",
-            "--disable-blink-features=AutomationControlled",
-            "--no-first-run",
-            "--disable-background-networking",
-            "--disable-sync",
-            "--mute-audio",
-            "--disable-component-update",
-            "--disable-client-side-phishing-detection",
-            // 2026-09-22：mock 钥匙串，CDP 浏览器永不弹系统密码框
-            "--use-mock-keychain",
-        ] {
-            builder = builder.arg(arg);
+        for arg in CDP_LAUNCH_ARGS {
+            builder = builder.arg(*arg);
         }
         if let Some(proxy) = self.config.proxy.as_deref() {
             let proxy = proxy.trim();
@@ -1038,5 +1048,26 @@ impl BrowserEngine {
     pub async fn shutdown_cdp(&self) {
         self.cdp_pages.write().await.clear();
         *self.cdp_browser.lock().await = None;
+    }
+}
+
+#[cfg(all(test, feature = "stealth-net"))]
+mod launch_args_tests {
+    use super::CDP_LAUNCH_ARGS;
+
+    /// WebRTC 泄露防护（移植判据项）必须在列：移除任一 ⇒ 红。
+    /// 依据：BROWSER-CHAIN-AUDIT-2026-10-19 §4 候选 —— 不复活 `_StealthBrowser`
+    /// 结构体（原样复活零收益，见其头注），只移植泄露防护增量到活 Cdp 后端。
+    #[test]
+    fn web_rtc_leak_guards_present() {
+        let has = |flag: &str| CDP_LAUNCH_ARGS.contains(&flag);
+        assert!(
+            has("--force-webrtc-ip-handling-policy=disable_non_proxied_udp"),
+            "缺 force-webrtc-ip-handling-policy ⇒ WebRTC 可绕过代理泄露真实 IP"
+        );
+        assert!(
+            has("--enforce-webrtc-ip-permission-check"),
+            "缺 enforce-webrtc-ip-permission-check ⇒ WebRTC 权限检查不强制"
+        );
     }
 }
