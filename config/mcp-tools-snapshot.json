@@ -22,11 +22,11 @@
       "name": "consciousness_tick"
     },
     {
-      "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
+      "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；多标签 newtab/switchtab/closetab（switchtab 下标放 text）；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
       "input_schema": {
         "properties": {
           "action": {
-            "description": "navigate|click|type|text|shot|js|reset（缺省 text）",
+            "description": "navigate|click|type|text|shot|js|reset|newtab|switchtab|closetab（缺省 text）",
             "type": "string"
           },
           "selector": {
@@ -34,11 +34,11 @@
             "type": "string"
           },
           "text": {
-            "description": "输入文本（type）或脚本（js）",
+            "description": "输入文本（type）、脚本（js）或 tab 下标（switchtab）",
             "type": "string"
           },
           "url": {
-            "description": "目标 URL（navigate 必填；其余 op 可省，留空复用当前页）",
+            "description": "目标 URL（navigate 必填；newtab 可选；其余 op 可省，留空复用当前页）",
             "type": "string"
           }
         },

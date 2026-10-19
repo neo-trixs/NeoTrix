@@ -15,7 +15,8 @@
 //! - `consciousness_tick`：驱动生长周期（真实副作用：生长并写回 KB；cycles
 //!   默认 1、上限 10 —— 上限在 `consciousness_core::core` 内部，此处不重复）。
 //! - `web_act`：CDP 真机操控（会话续存；navigate/click/type/text/shot/js/reset；
-//!   回执末尾附 `[verify] console_errors/failed_requests`）。
+//!   多标签 newtab/switchtab/closetab（switchtab 下标放 text）；回执末尾附
+//!   `[verify] console_errors/failed_requests`）。
 //! - `web_fetch`：Http 匿名正文抓取（只允许 http/https，scheme 守卫在 lib 内）。
 //! - `web_search`：统一网页搜索（DDG→Wikipedia；空查询工具级拒）。
 //!
@@ -62,14 +63,14 @@ fn tool_catalog() -> Vec<Value> {
         }),
         json!({
             "name": "web_act",
-            "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
+            "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；多标签 newtab/switchtab/closetab（switchtab 下标放 text）；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "url": {"type": "string", "description": "目标 URL（navigate 必填；其余 op 可省，留空复用当前页）"},
-                    "action": {"type": "string", "description": "navigate|click|type|text|shot|js|reset（缺省 text）"},
+                    "url": {"type": "string", "description": "目标 URL（navigate 必填；newtab 可选；其余 op 可省，留空复用当前页）"},
+                    "action": {"type": "string", "description": "navigate|click|type|text|shot|js|reset|newtab|switchtab|closetab（缺省 text）"},
                     "selector": {"type": "string", "description": "CSS 选择器（click/type/text 用）"},
-                    "text": {"type": "string", "description": "输入文本（type）或脚本（js）"}
+                    "text": {"type": "string", "description": "输入文本（type）、脚本（js）或 tab 下标（switchtab）"}
                 }
             }
         }),
