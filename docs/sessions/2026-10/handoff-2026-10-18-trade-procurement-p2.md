@@ -528,3 +528,57 @@
 - 他窗并发（**不碰**）：`desktop-ui/*` ×8、`nt_neocode.rs`、`gateway/execution.rs`/`mod.rs`、`nt_core_code_search.rs`、`consciousness_bridge.rs`、`capability_registry.json` 等 WIP；他窗提交频繁（HEAD 于本批期间由 `639c8ec93` 漂至含 `d6ebc22e9`/`648b0e48b`/`0b6f469e7`，本批三笔间插落于其上，提交后 `-S` 归属自查通过）。主 target 多链竞争常态（build/artifact/file lock 等待多次）。
 - 下批候选：**审计 UI 真浏览器实测**（camofox/cliclick 已装）· `neotrix mcp-server` 桩狙击（或并入 trade MCP 复用）· §15.5 未覆盖边界抽查 · R9-P1–P4（冻结）。
 - **重章**：本节追加后 re-stamp（新章 sha 见同名 `.attest`）。
+
+## 17. 续批 VII：审计 UI 真浏览器实测（camofox）+ W1/W2 修复（2026-10-19 13:2x–13:5x）
+
+> 承接 §16.3 下批候选①「审计 UI 真浏览器实测」＋ §13.5 诚实边界（「DOM 交互逻辑未经真实浏览器验证」）。R9-P1–P4 继续冻结。
+
+### 17.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 17-A | `88277751c` | 审批对话框统一 DOM modal + 执行回显不再被吞（真浏览器实测发现） | 1 文件 4+/3− |
+| 17-B | （本提交） | 本节 + re-stamp | 2 文件 |
+
+- 归属自查（13:43）：`git show --stat 17-A` = 恰 1 文件零夹带；`git log -S "操作确认"` / `-S "先重载再写回显"` 各 1 命中且**全为 17-A**。
+
+### 17.1 工具面：camofox 真浏览器实测三事实（方法论沉淀）
+
+1. **`camofox eval` 与页面脚本隔离 world**——普通 `<script>` 顶层函数在 eval 里全 `undefined`（`closeModal`/`loadAuditLog`/`showModal` 实测）；`window.*` 赋值只在 agent 侧可见、**对 main world 无效**（「装 `window.confirm` shim 后真点击仍被原生 dialog dismiss」实证，同一现象双证据）。⇒ **DOM 断言可用（document 共享），全局状态注入/断言不可用**；真点击（`click`）/真键盘（`type`）与 world 无关 = **唯一可信驱动**。
+2. **`click` 走 Playwright**：多匹配 strict 违规**明确报错**（`resolved to 2 elements`，无静默误点）；不可见元素（modal 未开时点 `#modalConfirm`）报 `Element not visible`。选择器二义是真陷阱 ⇒ 锚定用「具体 id + 处理器名」双条件（`button[onclick*="ONB-…"][onclick*="confirmApproval"]`）。
+3. **`frontend.html` 经 `include_str!` 编入二进制**（`server.rs:14`）⇒ 前端改动**必须 re-build** 才线上生效；生效判据用「新字符串出现在 `curl /` 供给页」（本批 `操作确认` 计数=1）。
+
+### 17.2 实测矩阵（真点击/真键盘全链，8 项全绿）
+
+| # | 项 | 结果 | 证据 |
+|---|---|---|---|
+| T1 | 审计视图打开 | 过滤行 `flex`；表 4 条=API 4 条（新→旧序一致）；链校验「通过 · 4 条」 | ui4 / t1.log |
+| T2 | 过滤 entity_type | UI 3 条=API 3 条**逐行同序**；回显「筛选（精确）：实体类型=purchase_request」 | ui5 / t2.log |
+| T3 | 重置 | 值清空 + 恢复 4 条 + 回显消失 | t3.log |
+| T4 | 空态二分 | `entity_id=NO-SUCH-ID` →「无匹配记录（筛选为精确匹配；可点「重置」查看全量）」 | ui6 / t4.log |
+| T5 | 视图互斥 | approvals/cost 视图 `display:none` → audit `flex`；成本视图诚实空态「暂无采购成本数据（收货后按 PO 计提）」 | ui8 / t5.log |
+| T6 | 审批·批准（修后） | 真点击→DOM modal（标题「操作确认」/正文「批准准入 UI Test Alloys？」）→确认→回显「已执行 supplier_onboarding/approve」**2s 后仍在**→UI 重载待签 1 家→pending 1→audit `ui approve` | ui12/ui13 / green1.log |
+| T7 | 审批·驳回 | 真点击→prompt modal→真键盘输入→回显「已执行 …/reject」（持续）→audit `{"via":"approvals","reason":"资质材料不齐，退回补件"}` | ui14/ui15 / green2.log |
+| T8 | 控制台 | `console(error)`=0；`errors`=0（新鲜会话；清空前 2 条 NetworkError 的 ts=1792388356.188 **与 core2 启动同秒**=重启窗口暂态，非缺陷） | console_errors.log / errors_retest.log |
+
+- 三面对账口径：UI（DOM 断言+截图）↔ API（curl 同参读回）↔ 服务端状态（pending/audit 持久层）。
+
+### 17.3 发现与修复（先红后绿）
+
+- **W2 原生 confirm（真点击可触发、不可完成）**：`confirmApproval` 原用原生 `confirm()`——**红线**：真点击「准入」→ dialog 被自动化层 dismiss → POST 不发生（两轮：无 shim / 有 shim 均然）；且与页内 `showModal/showPrompt` 半分裂（批准=原生、驳回=DOM modal）。**修**：改 `showModal('操作确认', …)` 统一 DOM modal（17-A）。
+- **W1 执行回显被吞（真人亦不可见）**：`doApproval` 先写「已执行/审计告警」再 `await loadApprovals()`，后者首行同步 `status.textContent=''` ⇒ 同一 tick 抹除（渲染前）。**红线**：T6b 驳回成功但 `costOpsStatus` 空。**修**：回显移至 reload 之后（17-A）。
+- **同类残留（在册不扩修）**：`frontend.html` :461（会话删除 `confirm`）· :746（`applyAutoPr` `confirm`）。
+- 静态门：`node --check` rc=0（script 27,033→27,206 chars）；自写 `check_frontend.py`（语法+绑定+id 三审计，存 `/tmp/nt_batch7/`）：基线 29 handler/35 id → 修后 29/35（稳定）rc=0。前批 `$T/check_frontend.py` **未留档**（勿再寻）。
+
+### 17.4 诚实边界
+
+- core `serve` 的 trade store 为**进程内内存**：重启清零（本批重 seed 2 条准入复测；前批证据均已落盘日志）。
+- 「准入 create 忽略入参 id（服务端生成 UUID）」**未判缺陷**（不声称）。
+- 本批覆盖=审计过滤 + 审批动作双路径；§15.5 边界抽查、`neotrix mcp-server` 桩狙击仍为下批候选。
+- camofox（user `ntui`）与 core:19351 为本批临时环境，收工清理。
+
+### 17.5 收工自查
+
+- 门记录：`nt_lock_audit.py` 0 可疑 rc=0（本批仅改 `.html`，无 `.rs`）· `nt_worktree_gate.sh check` rc=0 · 本文件 re-stamp（新章见同名 `.attest`）。
+- 证据卷 `/tmp/nt_batch7/`：截图 ui2–ui16（14 张）· 日志 t1–t8/green1-2/console/diag/baseline/after · 脚本 `check_frontend.py` · 构建 `build_after_fix.log`。
+- 他窗并发（不碰）：`desktop-ui/*`、`nt_neocode.rs`、gateway 面、`capability_registry.json` 等 WIP；HEAD 于本批期间由 `0b6f469e7` 漂至 `ded9497da`，本提交落其上后 `-S` 自查通过。
