@@ -48,6 +48,10 @@ pub fn run_daemon_evolution(profile: &str) {
                 });
             });
         }
+        // 非 unix（windows 等）无 SIGTERM 语义：显式读一次保 tx 生命周期，
+        // 防 unused 升格 -D warnings；tx 存于 Mutex 至作用域尾，通道不提前关闭。
+        #[cfg(not(unix))]
+        let _ = &shutdown_tx_term;
 
         loop {
             let profile = profile.to_string();

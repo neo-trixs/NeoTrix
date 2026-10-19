@@ -85,6 +85,7 @@ pub(crate) fn run_background_daemon(_addr: &str, profile: &str) {
 /// 注册 SIGHUP → 热重载接线（G3: 补齐"信号重载"缺失链路）。
 /// 第三方 CLI / 运维可用 `kill -HUP <pid>` 触发配置热重载，无需重启 daemon。
 /// 返回 () — 由调用方决定是否 join。
+#[cfg(unix)]
 pub(crate) fn spawn_sighup_reload() -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
@@ -110,6 +111,13 @@ pub(crate) fn spawn_sighup_reload() -> tokio::task::JoinHandle<()> {
             }
         }
     })
+}
+
+/// 非 unix（windows 等）无 SIGHUP 等价信号：占位任务保持调用点契约
+/// （`abort()` 即止；补齐 windows 面编译，见 check-fresh-build 门）。
+#[cfg(not(unix))]
+pub(crate) fn spawn_sighup_reload() -> tokio::task::JoinHandle<()> {
+    tokio::spawn(std::future::pending::<()>())
 }
 
 /// 从 --addr 参数解析 HTTP 端口（默认 3000）
