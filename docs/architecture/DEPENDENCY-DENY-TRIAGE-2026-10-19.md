@@ -9,12 +9,12 @@
 
 ## 1. 结果摘要（before → after，均为 `--all-features`）
 
-| 面 | before（洁净基线） | after（本窗） | 说明 |
+| 面 | before（洁净基线） | 第一轮后 | **第二轮后（§8）** |
 |---|---|---|---|
-| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | CI 硬门转绿（`publish = false` ×6） |
-| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 vuln + 11 unmaintained） | 净清 **8** 块；advisories 非门 |
-| licenses / sources | ok | ok | — |
-| `rc` | 3 | 1 | 残 rc=1 仅因 advisories 非空 |
+| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** |
+| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 vuln + 10 unmaintained + 0 wildcard） |
+| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非本轮新增、非阻断） |
+| `rc` | 3 | 1 | 1（仅 advisories 非空；bans / licenses / sources 全 ok） |
 
 ⚠️ **口径差备忘**：默认 feature 跑（无 `--all-features`）下 sandbox/self-update 簇不可见
 （本轮实测 before=22 vuln + 9 unmaintained + 5 wildcard；all-features before=59+12+6）。
@@ -65,11 +65,11 @@
 | **agent-sandbox**（sandbox feature，可选） | **31** | wasmtime 41 ×17 + wasmtime-wasi 41 ×8 + im-rc/bitmaps/sized-chunks ×3 + hickory-proto 0.25.2 ×2（←hickory-resolver←agent-fetch）+ unsafe-libyaml ×1（←serde_yaml←wasm-compose）—— 全在 agent-sandbox 0.4.0 链上 | **上游卡死**：agent-sandbox 0.4.0 已是 crates.io 最新（2026-10-19 探）⇒ 仅监控，不立项 |
 | **我方 wasmtime 42.0.2 直引** | **8** | `neotrix-core` → wasmtime 42（`dep:wasmtime`，sandbox feature） | **候选轮**：最新 49.0.3 / 48.0.6（探），跨 6 个大版本 ⇒ 需专项评估沙箱 API 面 |
 | **rustls 0.21 + webpki 0.101** | **5** | 我方直引 rustls 0.21（`mitm.rs` / `ca_cert.rs`）+ tokio-rustls 0.24（stealth-net） | **专项轮**：0.21→0.23 迁移（CryptoProvider 体系）+ tokio-rustls 0.26；现不动：stealth-net 有他窗 WIP + 中风险 |
-| **zip** | **9** | 1.1.4←neobot；2.4.2←neotrix+neotrix-types+self_update 0.42；8.6.0←anydoc 0.2.4+calamine+office_oxide | **专项轮**：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37（probe 实证均接受 zip 9）⇒ 可清 3~6；anydoc（最新 0.2.4 仍锁 8.6.0）留上游。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
-| **self_update 0.42** | **3** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 | **专项轮**：1.3.1 已发布（脱 serde_yaml/indicatif0.18/zip9 ⇒ 三块全清），但 feature 面需重接（`default-features=false` 下须显式 `github`/`rustls`/`progress-bar`/`archive-tar`/`compression-tar-gz`）+ 归档行为需真实 release 资产验证 |
+| **zip** | ~~9~~ → **3** | 1.1.4 与 2.4.2 **双离**（三宿主升 zip 9 + self_update 1.3.1→^9）；残 8.6.0←anydoc 0.2.4（最新，卡上游） | ✅ 已修（§8）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
+| **self_update 0.42** | ~~3~~ → **0** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 —— **全清** | ✅ 已修（§8）：0.42→1.3.1（default 集即原 `["rustls"]` 等价面）；API 零改动（check4 rc=0 实证）；归档路径行为建议随下次真实发布验证 |
 | **长尾上游** | **7** | fxhash（←selectors 0.25←scraper 0.19.1）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash：**候选轮**（scraper→0.27，selectors API 迁移 4 位点）⇒ 清 1。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
 
-块数核对：31 + 8 + 5 + 9 + 3 + 7 = **63** ✓
+块数核对（第二轮后）：31 + 8 + 5 + 3 + 0 + 7 = **54** ✓（第一轮快照为 63；净清 9 = zip×6 + number_prefix + quick-xml×2）
 
 ## 6. 并发注记（按纪律记录，不归因他人）
 
@@ -97,3 +97,68 @@ cargo test -p neotrix --lib
 
 原始输出（本窗留存，tmp 非持久）：`$TMPDIR/opencode/deny-2026-10-19/`：
 `deny-before-allfeat.txt` · `deny-after-allfeat2.txt` · `check1.log` · `check2.log` · `test-neobot.log` · `tests-summary.log`。
+
+## 8. 第二轮：zip 簇 + self_update 簇（2026-10-19 同会话续）
+
+> 承接 §5 的两个「专项轮」：**zip 9→3**、**self_update 簇 3→0**。净清 **9 块**（63→54），bans 硬门维持绿。
+
+### 8.1 已清（+4 配对，净 −9 块）
+
+| crate | advisory | 修法 |
+|---|---|---|
+| zip 1.1.4 | RUSTSEC-2026-0367/0368/0369（GHSA 三连，extraction 路径） | neobot 1→9（§8.2 三断点迁移） |
+| zip 2.4.2 | 同上三连 | neotrix-core + neotrix-types 2→9；self_update 1.3.1 改吃 ^9 ⇒ 2.4.2 离树 |
+| number_prefix 0.4.0 | RUSTSEC-2025-0119（unmaintained） | 脱链条：self_update 0.42 → indicatif 0.17 → number_prefix；1.3.1 无此链 |
+| quick-xml 0.37.5 | RUSTSEC-2026-0194（start tag 重复属性名二次方耗时）+ RUSTSEC-2026-0195（NsReader 命名空间无限分配 DoS） | self_update 1.3.1 → quick-xml 0.42.0；我方直引 0.41.0 不动（无 advisory；双版本共存，按需择机归一） |
+
+### 8.2 zip 9 API 断点（3 类签名变化，8 处落点）
+
+| 断点 | 旧（1.x/2.x） | 新（9.0.5） | 落点与修法 |
+|---|---|---|---|
+| `ZipFile::name()` | `&str` | `Result<Cow<'_, str>, ZipError>` | xml.rs（`.ok()?` 接 filter_map）；nt_export.rs 测试（`.ok().map(\|n\| n.into_owned())`） |
+| `file_names()` | `Iterator<Item = &str>` | `Iterator<Item = Result<Cow<'_, str>, ZipError>>` | xlsx_fast ×2、merge_docx、nt_office、tests ×2（统一插 `.filter_map(\|n\| n.ok())`，后续逻辑不变） |
+| `write::FileOptions<'_, ()>` | 泛型别名 | 统一 `SimpleFileOptions` | file_parser/mod.rs 类型标注归位 |
+
+### 8.3 self_update 0.42 → 1.3.1（API 零改动）
+
+- 配置从 `default-features = false, features = ["rustls"]` 改为 **default 集**（`reqwest` + `rustls` + `progress-bar` + `github` + `archive-tar` + `compression-tar-gz`）——严格覆盖原 TLS 面，归档/进度面补全。
+- `entry/update.rs` **零代码改动**：`cargo check -p neotrix --features self-update` rc=0 实证。
+- 已知行为差：progress-bar 由关→开（更新器将显示下载进度）；如需静默，后续可显式 `default-features = false` 重接 6 feature。
+- 新链 `zipsign-api 0.2.2` 等零新 advisory（见 §8.5 账目）。
+
+### 8.4 验证链（第二轮）
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| check3 | `cargo check --all-targets -p neotrix -p neotrix-neobot -p neotrix-types` | rc=0 |
+| check4 | `cargo check -p neotrix --features self-update --lib` | rc=0（API 零迁移） |
+| 测试 types | `cargo test -p neotrix-types` | rc=0：429 passed / 0 failed |
+| 测试 neobot | `cargo test -p neotrix-neobot` | rc=0：1154 + 15 + 1 + 2 + 1 passed / 0 failed |
+| 测试 neotrix | `cargo test -p neotrix --lib` | rc=0：**14233 passed / 0 failed / 41 ignored** |
+| deny | `cargo deny --all-features check` | 54 块（44 vuln + 10 unmaintained + 0 wildcard）；`advisories FAILED, bans ok, licenses ok, sources ok` |
+| 宿主面 | `rg -l "zip::" --glob "*.rs"` | 恰 3 crate / 10 文件，无第四宿主（无截断枚举） |
+
+### 8.5 口径与账目
+
+- 分类计数命令（可复跑）：`rg -o '^(error|warning)\[[a-z-]+\]' <deny-log> | sort | uniq -c` → 本轮 = `44 error[vulnerability]` + `10 error[unmaintained]` + `1 warning[no-license-field]`。
+- 账目对平：63 − 9 = **54** ✓（无新增；`zipsign-api` 等新节点零 advisory）。§5 表已按此更新。
+- `fuchsia-cprng` 的 `no-license-field` 属**跨平台目标依赖**（cargo-deny 全平台扫描可见、本地 `cargo tree` 不可见），非本轮引入、非阻断（licenses ok）。
+
+### 8.6 复跑（第二轮新增）
+
+```sh
+cargo update -p self_update -p office_oxide -p calamine   # 定向解析
+cargo check --all-targets -p neotrix -p neotrix-neobot -p neotrix-types
+cargo check -p neotrix --features self-update --lib
+cargo deny --all-features check
+```
+
+原始输出：`/tmp/zip-round-check3.log` · `/tmp/zip-round-check4.log` · `/tmp/zip-round-deny.log`；
+测试：`$TMPDIR/opencode/deny-2026-10-19/zip-round-tests.log`。
+
+## 9. 第三轮候选（按 ROI，均未开工）
+
+1. **rustls 0.21 → 0.23**（清 5）：迁移位点已洁净（`mitm.rs` / `ca_cert.rs` 自 09-28 未动、零未提交改动；全仓 rustls 用户 = 恰此 2 文件）；需迁 `dangerous_configuration` feature 移除、`pki_types` 化、`ServerCertVerifier` 签名、tokio-rustls 0.24→0.26。
+2. **scraper → 0.27**（清 1，fxhash）：selectors API 迁移 4 位点。
+3. **wasmtime 42 → 48/49**（至多清 8）：跨 6 大版本，先评 sandbox API 面。
+4. anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。

@@ -44,7 +44,8 @@ clap_complete = "4"
 ureq = { version = "2", features = ["json"] }
 # R3-a 会话读取器：DSH session.v4.jsonl.zstd 解压（lock 已有 zstd 0.13.3）。
 zstd = "0.13"
-zip = { version = "1", default-features = false, features = ["deflate"] }
+# 2026-10-19 升 9（1→9；RUSTSEC-2026-0367/0368/0369）。features 名在 9.x 未变。
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # nt_llama 的进程生命周期日志。`log` 是零后端 facade (~10KB, 仅 cfg-if),
 # 不引任何日志实现 —— 后端由最终二进制决定。与 neotrix-core 同一套口径。
 log = "0.4"

@@ -162,7 +162,8 @@ mod tests {
         let file = std::fs::File::open(&out).expect("open zip");
         let mut archive = zip::ZipArchive::new(file).expect("read zip");
         let names: Vec<String> = (0..archive.len())
-            .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_owned()))
+            // zip 9：name() 返回 Result<Cow<str>, ZipError>（旧为 &str）。
+            .filter_map(|i| archive.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
             .collect();
         for want in ["neobot.db", "MEMORY.md", "config.json", "attachments/a.png", "manifest.json"] {
             assert!(names.iter().any(|n| n == want), "missing {want}: {names:?}");

@@ -572,7 +572,8 @@ fn nt_office_zip_parts(raw: &[u8]) -> Result<Vec<String>> {
     use std::io::Cursor;
     let cursor = Cursor::new(raw);
     let zip = zip::ZipArchive::new(cursor).map_err(|e| FileAbilityError::Parse(e.to_string()))?;
-    let mut names: Vec<String> = zip.file_names().map(ToOwned::to_owned).collect();
+    // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+    let mut names: Vec<String> = zip.file_names().filter_map(|n| n.ok()).map(|n| n.into_owned()).collect();
     names.sort();
     Ok(names)
 }

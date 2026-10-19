@@ -109,7 +109,8 @@ impl FileParser {
         let file_names: Vec<String> = (0..archive.len())
             .filter_map(|i| {
                 let file = archive.by_index(i).ok()?;
-                let name = file.name().to_string();
+                // zip 9：name() 返回 Result<Cow<str>, ZipError>（旧为 &str）。
+                let name = file.name().ok()?.to_string();
                 if name.starts_with("ppt/slides/slide") && name.ends_with(".xml") {
                     Some(name)
                 } else {

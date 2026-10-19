@@ -42,6 +42,8 @@ pub fn read_xlsx_sheets_fast(path: impl AsRef<Path>) -> Result<Vec<(String, Vec<
 
     let sheet_names: Vec<String> = archive
         .file_names()
+        // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+        .filter_map(|n| n.ok())
         .filter(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
         .map(|n| n.to_string())
         .collect();
@@ -132,6 +134,8 @@ fn read_first_sheet<R: Read + std::io::Seek>(
     // 找第一个 sheet 文件
     let sheet_name = archive
         .file_names()
+        // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+        .filter_map(|n| n.ok())
         .find(|n| n.starts_with("xl/worksheets/sheet") && n.ends_with(".xml"))
         .map(|n| n.to_string())
         .ok_or_else(|| FileAbilityError::Parse("XLSX 无工作表".into()))?;

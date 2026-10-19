@@ -38,7 +38,8 @@ fn read_part<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str) -> Option<Vec<
 
 /// 收集 zip 内全部 part 名。
 fn part_names<R: Read + Seek>(zip: &ZipArchive<R>) -> Vec<String> {
-    let mut names: Vec<String> = zip.file_names().map(ToOwned::to_owned).collect();
+    // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+    let mut names: Vec<String> = zip.file_names().filter_map(|n| n.ok()).map(|n| n.into_owned()).collect();
     names.sort();
     names
 }

@@ -1713,8 +1713,10 @@ fn test_merge_docx_renames_conflicting_media_and_rids() {
     // 媒体 part 名 (先收集, 避免与后续 mut 借用冲突)
     let media: Vec<String> = z
         .file_names()
+        // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+        .filter_map(|n| n.ok())
         .filter(|n| n.contains("media/"))
-        .map(ToOwned::to_owned)
+        .map(|n| n.into_owned())
         .collect();
     let mut read_part = |name: &str| -> Vec<u8> {
         let mut f = z.by_name(name).unwrap();
@@ -1780,8 +1782,10 @@ fn test_merge_pptx_concatenates_slides() {
     // 应有 3 个 slide part
     let mut slides: Vec<String> = z
         .file_names()
+        // zip 9：file_names() 产出 Result<Cow<str>, ZipError>（旧为 &str）。
+        .filter_map(|n| n.ok())
         .filter(|n| n.starts_with("ppt/slides/slide") && n.ends_with(".xml"))
-        .map(ToOwned::to_owned)
+        .map(|n| n.into_owned())
         .collect();
     slides.sort();
     assert_eq!(slides.len(), 3, "应有 3 个 slide part: {slides:?}");
