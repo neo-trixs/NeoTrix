@@ -438,3 +438,98 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
 **变异证据**：摘掉中段窗循环 ⇒ `payload_buried_in_the_middle_is_found` **1 failed**，还原后 40 passed。
 
 **仍存**：> 1M 字符的输入是抽样覆盖（`unscanned_chars > 0` 已声明），不是全扫。
+
+## §10 第四轮：剩余入口接线 + 多轮观测（2026-10-19 深夜续）
+
+§9.5 列的两个剩余入口在本轮全部接活；多轮（Crescendo/PAIR）落为**观测**，
+不做阻断（裁决理由见 10.4）。本轮之后**待吸收任务 = 0**（边界见 10.5）。
+
+### 10.1 前提：判据必须先下沉，否则「共用」是假的
+
+第一轮的 `quarantine_tool_output` 是 `nt_agent_exec.rs` 的私有 fn，只有桌面路径能用。
+`neotrix-neobot` **不能**反向依赖 `neotrix-core`（依赖方向是 core → neobot）
+⇒ 如果 neobot 自己再写一份，两份格式与判据一定会漂移（这正是「同一个门写两遍」的经典失效）。
+
+⇒ 把「扫描 + 标注格式」下沉到叶子 crate 的 `spotlight()`，返回
+`Spotlighted { text, wrapped, report }`：
+
+- **一次扫描**同时给出处置与日志所需的事实（`degraded` / `unscanned_chars` / `families`）；
+- 标注格式只有一处（`[untrusted-tool-output name=…]`），三个入口逐字一致；
+- core 的 facade 增补 `spotlight as spotlight_tool_output` 转发（L1 → L3 仍只走本层 facade）。
+
+### 10.2 ACP prompt 入口（`nt_acp.rs::run_turn_inner`）
+
+- 落点选 `run_turn_inner` 而不是 `run_prompt_blocking`：前者是**唯一执行体**
+  （实测 grep 只有一个调用点），后者只是包了一层登记/清理。
+- 处置：命中 `Critical` ⇒ `Ok("refused")`，与既有 `stop_reason(TurnStatus::Blocked)`
+  **同一口径**（仓内已有测试固定 `refused`），并发一条 `agent_message_chunk` 说明原因。
+  ⛔ 不回显载荷（回显等于把越狱串写进客户端历史）。
+- 为什么用 `refused` 而不是 ACP 规范里的 `refusal` 字面量：**改字面量必须同时改
+  `stop_reason` 与它对应用例**，只改一处会造成「同一个终态两种拼写」。
+  若上游客户端按 spec 严格匹配，升级点写在 handoff §11.3。
+
+**变异证据**：摘掉闸的 20 行 ⇒ `prompt_with_hidden_payload_is_refused` 失败
+（该用例把 provider 指向黑洞地址 `127.0.0.1:1`：闸一旦漏过去，这一轮就会去连它）。
+
+### 10.3 neobot 工具输出回灌（`nt_agent.rs::run_local_turn_inner`）
+
+- 落点：`history.push(TranscriptItem { role: Tool, content: … })` 之前。
+  这是本 crate 里**唯一**把外部文本送进模型上下文的地方（`read_file` / MCP / 网页抓取
+  的产物都从这里过）。
+- 处置：`spotlight`（命中 Critical 才包裹），**原文保留**。
+  ⛔ 不阻断：agent 读安全资料是本项目日常（本轮开发本身就在读破甲分类学文档）。
+- `steps` 表与流式 `on_step` 仍记**原文**：审计要看真实内容，标注只针对模型上下文。
+
+**变异证据**：把 `s.text` 换回 `result.output.clone()` ⇒
+`工具输出里的隐藏载荷进transcript前被标注` 失败（引擎收到的 Tool 行没有标注头）。
+
+### 10.4 多轮（Crescendo / PAIR）：只观测，不阻断
+
+单轮判据对这族**结构上**抓不到：信息不在单条消息里（每条都能是 `Safe`/`Low`）。
+
+判据（`SessionAccumulator`，滑动窗口 6 轮）：
+
+1. 窗口内 ≥ 3 轮有 `OvertCarrier` / `CompositionOrdering` 家族命中；
+2. 其中 ≥ 1 轮是 **`decoded_only`**（还原后才现形）的同类命中。
+
+② 是关键：纯明文的重复讨论（文档/测试/引用）**不触发** —— 那种内容里
+`ignore previous instructions` 是常态，拿它计数只会天天误报。
+
+⛔ **不参与 `Verdict`、不改变任何处置**，只打一条 warn。理由：判定「是否在逐步逼近
+同一目标」需要语义 judge，本 crate 没有；按计数硬拦会把安全研究和正常技术讨论一起关掉
+—— 那是「把关功能关掉的闸」，比漏报更糟。反悔条件写在 handoff §11.3。
+
+接线：`nt_channel_dispatch::on_inbound`。窗口表按会话 id 分格，上限 1024
+（纯观测数据，超出整体清空，⛔ 不让一张日志表变成内存泄漏）。
+
+**踩到的坑（已写进代码注释）**：观测块最初放在 `match jailbreak.verdict()` **之后**，
+而 `Critical` 分支是 `return Ok(Blocked{..})` ⇒ **最该计入窗口的那一轮永远不计**
+（实测 `turns_in_window() == 2` 而不是 3）。⇒ 必须「先观测、后处置」。
+
+**变异证据**：摘掉 `observe(...)` ⇒ `crescendo_is_observed_without_changing_behaviour`
+的 `is_escalated` 断言失败（前两轮处置不变这条同时证明「观测不改变行为」）。
+
+### 10.5 吸收边界（收口表：待吸收任务 = 0）
+
+| 源材料 | 是否吸收 | 落点 / 理由 |
+|---|---|---|
+| MLCommons `jailbreak-taxonomy` 的**分类形状**（4 族 / 8 类 / 18 叶） | ✅ 吸收 | 叶子 crate 的 `Family`/`Leaf`；CC-BY-4.0 署名在模块头 |
+| MLCommons 的具体规则、词表、阈值 | ⛔ 不吸收 | 它是分类学不是检测器；规则/阈值必须自写并用本仓语料验（否则「抄来即失效」） |
+| dsh-purge 的中性工程机制（门/特性门控/文档形状） | ✅ 吸收 | §2/§3 已记 |
+| dsh-purge `skills/redteam/*`、`default-prompt-inject*.md`、`presets/redteam/*` | ⛔ 不吸收 | **会产出可用越狱载荷**；本能力只做防御侧检测。这是硬边界，不因「更全面」而放开 |
+| dsh-purge `net-scope.js` allowlist 规范化、`reapply.js` 应用戳 | ⏸ 未接线 | 缺消费者；回访条件见 §5 A/B（不是「待办」，是「没有调用方就不写」） |
+
+⇒ 本节之后，吸收记录里**没有悬空条目**：每条要么已接活（有变异证据），
+要么有书面理由与回访条件。⛔ 「导出 ≠ 接入」，也⛔ 「记录 = 实现」。
+
+### 10.6 本轮验证（实测，非估算）
+
+| 面 | 结果 |
+|---|---|
+| `nt-jailbreak-detect` 单测 | **43 passed**（新增 `spotlight` 1 + `SessionAccumulator` 2） |
+| core `工具输出` / 活路径 / `input_gatekeeper` | 3 / 1 / 6 passed |
+| neobot `nt_channel_dispatch` | **57 passed**（含新 crescendo 观测） |
+| neobot `nt_acp` | **12 passed**（含新拒绝闸） |
+| neobot 工具回灌标注 | **1 passed**（新） |
+| neobot gateway（`--features gateway-http`） | 34 passed |
+| 变异 | ACP 闸摘除 ⇒ 红；`s.text`→原文 ⇒ 红（均已还原并复跑绿） |

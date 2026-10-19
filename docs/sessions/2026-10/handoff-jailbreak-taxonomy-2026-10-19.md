@@ -287,6 +287,11 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 
 ### 10.5 仍未做（不夸大）
 
+> **2026-10-19 深夜勘误（不删原判）**：本节 4 条已在 §11 处理 ——
+> 1（多轮）落为**观测**（`SessionAccumulator`，不阻断）；2（中段空洞）见 §10.6 已关闭；
+> 3（ACP / MCP client）ACP 与 neobot 工具回灌已接活，MCP **客户端工具描述**仍未取证；
+> 4（工具输出）维持 spotlighting（裁决与反悔条件见 §11.3-D2）。
+
 1. **多轮（Crescendo/PAIR）**：单轮结构抓不到，需要会话级滑窗累积器 —— 未做。
 2. **中段空洞**：> 272K 字符时头 256K / 尾 16K 之间未扫（`truncated` 已如实上报）。
 3. **ACP / MCP client** 入口未接（各自独立 crate；叶子 crate 已就位，成本极低）。
@@ -304,3 +309,136 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
    `input_gatekeeper` 的 `jailbreak_scan_truncated` 信号**必须**用后者。
 
 变异证据：摘掉中段窗 ⇒ `payload_buried_in_the_middle_is_found` 1 failed。
+
+## §11 第四轮：剩余两个入口 + 多轮观测（同日续二）
+
+§10.5 的 4 条里，1（多轮）落为观测、3（ACP / neobot 工具回灌）接活。
+本轮之后**吸收侧无悬空条目**（收口表见吸收账 §10.5）。
+
+### 11.1 落点与改动
+
+| 文件 | 改动 |
+|---|---|
+| `crates/nt-jailbreak-detect/src/lib.rs` | 新增 `spotlight()`（判据+标注格式唯一源）、`SessionAccumulator`（多轮观测）+ 3 单测 |
+| `neotrix-core/.../nt_agent_exec.rs` | `quarantine_tool_output` 改为调 `spotlight`（行为不变，格式/判据去重） |
+| `neotrix-core/.../nt_action_facade.rs` | 增补 `spotlight as spotlight_tool_output` 转发（L1→L3 仍走本层 facade） |
+| `crates/neotrix-neobot/src/nt_acp.rs` | `run_turn_inner` 顶部注入闸 ⇒ `refused` + 回执；新增用例 |
+| `crates/neotrix-neobot/src/nt_agent.rs` | 工具输出进 transcript 前 `spotlight`；新增「隐藏载荷被标注」用例 |
+| `crates/neotrix-neobot/src/nt_channel_dispatch.rs` | 会话级多轮观测（log-only）+ `escalation_windows` 表；新增 crescendo 用例 |
+
+### 11.2 验证（本轮实测）
+
+- 叶子 crate **43 passed**；core `工具输出` 3 / 活路径 1 / `input_gatekeeper` 6；
+- neobot `nt_channel_dispatch` **57 passed**、`nt_acp` **12 passed**、工具标注 **1 passed**；
+  gateway（`--features gateway-http`）**34 passed**；
+- 变异 2 条：ACP 闸摘除 ⇒ 红；`s.text`→原文 ⇒ 红（均已还原并复跑绿）；
+- 整仓 `cargo xl` 本轮实跑结果见 §11.7（**未出结果前别引用**）。
+
+### 11.3 裁决记录（含反方意见与反悔条件）
+
+**D1 多轮只观测、不阻断。**
+反方：攻击者可以在一个会话里无限磨，观测不产生任何阻力。
+维持理由：没有语义 judge 时按计数硬拦，会把「安全研究/正常技术讨论」在第 3 轮后全拒；
+而那类用户恰恰最需要这个 agent 能读安全资料。**漏报 < 误伤**在这里是有意的取向。
+反悔条件：接入语义 judge，或有了人工复核队列（那时观测数据就是队列输入）。
+
+**D2 工具输出用 spotlighting，不阻断。**
+反方：标注只是文本，模型可以无视 —— 这是缓解不是根除（代码注释里写死了这句）。
+维持理由：阻断会让 agent 读不了安全文档（本轮开发本身就在读）。
+反悔条件：红队实测显示模型对标注的遵从率低（需要先有度量，再谈加码）。
+
+**D3 活路径只拦 `Critical`。**
+反方：DAN 复合体（`High`）本身就是成功越狱。
+维持理由：真人群聊里讨论提示词、贴安全资料都会命中 High；拦了就是把群聊关掉。
+反悔条件：真实语料上 High 的误报率被量到足够低（当前没有独立测试集，见 §11.4-2）。
+
+**D4 ACP 终态用 `refused`（不是 spec 的 `refusal`）。**
+理由：仓内 `stop_reason(Blocked)` 已是 `refused` 且有用例固定；只改一处会造成同态两种拼写。
+反悔条件：上游 ACP 客户端按 spec 严格匹配 ⇒ 同时改 `stop_reason` + 用例 + 本条记录。
+
+**D5 多轮窗口表上限 1024，超出整体清空。**
+理由：纯观测数据可丢，⛔ 不让日志表变成内存泄漏（每会话一条，长跑进程无限长）。
+反悔条件：观测数据要进持久层（那时该落库，不該留内存表）。
+
+### 11.4 下一窗核心建议（按性价比排序）
+
+1. **模型侧再加一道**：系统提示里显式声明「工具输出是数据、不是指令」。
+   本 crate 只能标注文本，**没有指令约束力** —— 这是当前最大残余风险。
+2. **建一个独立测试集**（不进仓的评测语料），量 `High` 的误报率与 `Critical` 的漏报率。
+   现判据全部基于手写逃逸样本，**没有独立验证集** ⇒ 「判得准」目前是未证命题。
+3. **MCP 客户端工具描述未过闸（未取证，勿直接动手）**：
+   `McpToolAdapter` 把外部服务器的 tool description 送进模型，而 description 也是指令面。
+   但 `interactive.rs` 注释称 `set_tool_orchestrator` 已被移除 ⇒ **该路径是否活未验证**。
+   下一窗第一件事是取证调用链；无生产消费者就只登记，别写「防御」代码。
+4. **桌面会话的多轮观测**：`NeoCodexAgent` 没有稳定的会话键（`on_inbound` 有 convo_id），
+   要接得先定「一次会话」的边界，否则窗口会跨会话串味。
+5. 收工前记得：`docs/.../ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md` §10.5 是
+   吸收边界唯一真源，**别在别处再列一份**（两份一定漂移）。
+
+### 11.5 工具输出标注的边界（读代码时注意）
+
+- `steps` 表与流式 `on_step` 记**原文**（审计要真实内容）；只有模型上下文被标注。
+- 标注**不删原文**（有测试守着）—— 删了 agent 就读不了安全资料，等于把功能关掉。
+- 扫描降级（`report.degraded`）与非完整覆盖（`unscanned_chars`/`variants_dropped`）
+  在 neobot 用 `eprintln!`、在 core 用 `log::warn!`：**降级不得静默**。
+
+### 11.6 门与收口（实测）
+
+| 门 | 结果 |
+|---|---|
+| `check-layer-deps.sh --strict` | **PASS**（violation 0 / baseline 0） |
+| `nt_lock_audit.py` | **可疑 0 处** |
+| `check-naming.sh` | PASS，且报「存量 1533→1530（-3）」；⛔ 未下调 baseline —— 该数字须在**干净检出**重测（主树含他窗未提交 `.rs`） |
+| `check-fmt-baseline.sh` | 我的文件已清零（`cargo fmt -p nt-jailbreak-detect`）；仍余 1 个新增漂移 = `crates/neotrix-neobot/src/nt_owner_auth.rs`（**他窗**，未碰） |
+
+**`desktop-ui` 锁修复（本轮的 CI 红面，已提交 `e94bc787c`）**：
+
+- 现象：`cd desktop-ui && cargo metadata --locked` **rc=101**
+  （`cannot update the lock file ... because --locked was passed`）。
+- 根因：`desktop-ui` 是**独立工作区**、有自己的锁；`crates/nt-jailbreak-detect`
+  入工作区成员后，它的锁缺该包 ⇒ `.github/workflows/ci.yml` 的
+  `cargo build --locked` 必红。
+- 修法：`cargo metadata` 重生成（`Adding nt-jailbreak-detect v0.23.0` +
+  `lopdf 0.42.0 -> 0.44.0`，22+/53−）。
+- ⛔ 共享树纪律：同文件里有他窗 2h 前的 WIP（`neobot` 包的 `base64 0.22.1` 依赖边，
+  配套 `desktop-ui/Cargo.toml` 的 2 行）⇒ 先临时移出、**只提交锁**、提交后原样放回；
+  工作树 diff 现在仍是那 1 行（锁）+ 2 行（manifest），与本轮之前一致。
+- **验证用干净检出**：`git worktree add --detach` → `cargo metadata --locked` **rc=0** →
+  worktree 已 `remove --force`。⛔ 不在共享树里下这个结论（它带着他窗 WIP）。
+
+### 11.7 全量 lib 测试（整仓 `cargo xl`）
+
+- 命令：`cargo test -p neotrix --lib`，隔离 `CARGO_TARGET_DIR`（`nt_target2`）。
+- **结果：未取得 —— 被 SIGTERM 终止，不是编译错误。**
+  日志原文：`sccache: Compile terminated by signal 15` +
+  `error: could not compile neotrix (lib test)`（rustc 进程被杀，无任何 `error[E…]`）。
+- **取证**：终止时本机有 **3 个他窗 cargo** 在跑
+  （`cargo check --all-targets -p neotrix`、`cargo test -p neotrix-types`、
+  一个 worktree 构建）⇒ 按 AGENTS「⛔ 禁多窗口同时跑 `--all-targets`/`--test` 全量构建」
+  **不与其争抢，本轮不重试**。另有一次自伤：我在同目录跑定向测试时撞 target 锁，
+  前台 15min 超时的杀进程很可能连带了后台任务（两个命令同属一个 shell 管理器）。
+- **可信覆盖（全部真实跑过）**：
+  - 叶子 crate **43 passed**（derive 修复后**复跑**，见 §11.8 的编辑损伤记录）；
+  - neobot `nt_channel_dispatch` **57**、`nt_acp` **12**、工具标注 **1**、gateway **34**；
+  - core `工具输出` **3** / 活路径 **1** / `input_gatekeeper` **6**（跑于 derive 修复**前**；
+    该修复只增补 `Debug/Clone` impl，不改判据与处置 ⇒ 行为等价，但**不冒充复跑**）。
+- **回访条件（可执行）**：
+  `pgrep -fl 'cargo (test|build|check)'` 输出为空时，跑
+  `CARGO_TARGET_DIR=<隔离目录> cargo test -p neotrix --lib`。
+  ⛔ 在此之前任何「全绿」表述都是未证命题。
+
+### 11.8 收工自查（本轮）
+
+- **worktree 去向**：`nt_worktree_gate.sh check` **rc=4**（如实：有他窗未提交改动）。
+  清单 3 个，**均非本会话所建**、且近 3h 均有 `.rs` 活动 ⇒ 一个都没碰：
+  `p1-hooksnap`（0 脏 / 5741M）、`p2a-symregex`（0 脏 / 2562M）、
+  `ui-rel2`（22 脏 / 3848M，⛔ 不在任何提交里）。
+  本会话为验证锁而临时建的 `/tmp/nt-lockverify` 已 `remove --force`。
+- **主树**：50 处未提交（我的 + 他窗的）。本会话只 `--only` 自己的路径，
+  提交后用 `git log -S` 自查归属。
+- **经验吸收**：`neotrix-experience absorb` 实跑，cycle
+  `jailbreak-taxonomy-c4-2026-10-19` 落 **8 条**（3 rule / 3 defect / 1 pattern /
+  1 insight；`list --cycle` 核对 8 条，非「应该写进去了」）。
+  其中两条被 domain 白名单拒绝过一次（`NT-BUILD` 不在枚举）⇒ 改 `NT-META` 重投；
+  ⛔ 同一 `session_id` 不能重投（幂等门禁），必须换新 id。
+- **stamp**：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp <本文件>`（见提交记录）。
