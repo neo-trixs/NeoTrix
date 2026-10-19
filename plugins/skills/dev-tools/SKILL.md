@@ -17,6 +17,7 @@ description: 开发工具技能集合入口
 | [git-hook](git-hook/) | Git 钩子管理 | `git-hook.sh` |
 | [launchd-service](launchd-service/) | macOS 服务管理 | `com.neotrix.todo-sync.plist` |
 | [pre-build-check](pre-build-check/) | 构建前检查 | `pre-build-check.sh` |
+| [real-window-probe](real-window-probe/) | 真窗操控/取证（截图定位/自证点击/三面对账） | `winlist.swift` + `raise-click.sh` + `type-atomic.sh` |
 
 ## Quick Reference
 
@@ -43,6 +44,15 @@ make install-hook       # 安装钩子
 make install-launchd    # 安装服务
 make uninstall-launchd  # 卸载服务
 ```
+
+### Real Window Probe（真窗操控/取证）
+```bash
+swiftc -O plugins/skills/dev-tools/real-window-probe/winlist.swift -o /tmp/winlist
+/tmp/winlist nt-spike-shell                                     # 窗口 id/bounds（pt）
+screencapture -x -o -l <windowID> /tmp/w.png                    # 窗口内容（与 z-order 无关）
+plugins/skills/dev-tools/real-window-probe/raise-click.sh nt-spike-shell <x> <y>   # 自证点击
+```
+判据与全部配方（含真鼠标/原子键盘/原生对话框/遥测对账）：[real-window-probe/SKILL.md](real-window-probe/SKILL.md)
 
 ## Rust Implementations
 以下功能已在 `nt_act_dev_tools/` 中有 Rust 实现：

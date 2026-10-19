@@ -1,0 +1,104 @@
+---
+name: real-window-probe
+description: 真窗操控与取证方法论 — 截图定位、自证点击、原子输入、三面对账；看屏动手、边看边解。用于 macOS 原生窗口（Tauri 桌面 app 等）的自动化操作与验证。
+when_to_use: 需要在 macOS 真窗上操作或取证时（点击/输入/截图/原生对话框），尤其是 harness 不可达的 WKWebView 界面与原生弹窗，或需要「截图看屏→定位→动作→再截图确认」的闭环时
+tools:
+  - dev-tools/real-window-probe/winlist.swift
+  - dev-tools/real-window-probe/raise-click.sh
+  - dev-tools/real-window-probe/type-atomic.sh
+---
+
+# Real Window Probe — 真窗操控/取证
+
+## Purpose
+把「截图看屏 → 定位 → 动作 → 再截图确认」做成**有判据的闭环**：
+每个动作自证（返回值命名命中元素），每步动作后做三面对账。
+harness 绿 ≠ 真窗绿；真窗才有原生对话框 / occlusion / 焦点争夺这些真实条件。
+
+## Trigger Words
+- 真窗 / 真机取证 / 桌面验证
+- 截图点击 / 坐标点击 / osascript / cliclick / winlist
+- 边看边解 / 原生对话框自动化
+
+## 核心判据（先读这个）
+1. **动作自证**：点击必须返回「被点中的元素名」；拿不到名字的动作不当作数。失败要报 `FRONTMOST-FAIL`，**绝不瞎点** —— 瞎点会打进用户正在用的别的 app。
+2. **焦点是共享资源**：raise 会被用户抢。凡输入类动作（keystroke / 坐标点击），必须使 **raise→verify→动作** 在同一次 osascript 内原子完成；raise 失败要重试、不降级。（实证：一次未确认的击键落进了 Clash Verge。）
+3. **截图与 z-order 无关**：窗口可能被别的窗口压住（实证：Chrome 盖住半个窗口）⇒ 用 `screencapture -o -l <windowID>` 抓**窗口内容**；全屏 / 区域截图只用来定位，不当证据。
+4. **坐标纪律**：Retina 2×（截图 px ÷ 2 = 逻辑 pt）；屏幕 pt = 图 px/2 + 窗口原点。**窗口一动，旧坐标全废** —— 重截重算。AX 点击与 cliclick 都吃屏幕 pt。
+5. **AX press ≠ 真鼠标**：System Events `click at` 只对**带 press 动作**的元素有效（button / radio / link），且返回命中名；`static text` / `<summary>` / `<details>` / 纯热区 div 无 press 动作 —— 会报 `-25208` 或静默无效 ⇒ 换真鼠标事件（cliclick），前面必须 raise+verify。
+6. **动作后三面对账**：文件系统（真落盘）+ 遥测 ledger（真事件）+ 窗口截图（真界面）。单面绿不算绿。
+7. **探针清理**：临时探针（挂测试 manifest、临时文件）标注「可删」并在收尾删除；共享工作树里不留探针。
+
+## 配方
+
+### 1. 窗口枚举
+```sh
+swiftc -O winlist.swift -o winlist   # 一次编译（/tmp 或本目录）
+./winlist [owner过滤子串]            # id / owner / title / x,y,w,h（pt，z 序前→后）
+```
+
+### 2. 窗口内容截图（与 z-order 无关）
+```sh
+screencapture -x -o -l <windowID> /tmp/w.png     # -x 静默 -o 去影
+# 小字/小按钮必须裁剪放大再读，直接读全图会误判坐标：
+python3 - <<'PY'
+from PIL import Image
+im = Image.open('/tmp/w.png')
+c = im.crop((x0, y0, x1, y1))
+c = c.resize((c.width*2, c.height*2))
+c.save('/tmp/w-zoom.png')
+PY
+```
+
+### 3. 原子点击（自证，首选）
+```sh
+./raise-click.sh nt-spike-shell 1422 149
+# → "radio button 插件 of tab group 设置分区 ..."（命中元素名 = 断言通过）
+# → "FRONTMOST-FAIL-4x"（未点击，稍后重试）
+```
+
+### 4. 真鼠标（AX 无 press 动作的元素：details/summary/静态热区）
+```sh
+# 先 raise 且确认（输出 RAISED 才继续）：
+osascript -e 'tell application "System Events"' \
+  -e 'set frontmost of process "nt-spike-shell" to true' \
+  -e 'delay 0.5' \
+  -e 'if frontmost of process "nt-spike-shell" then return "RAISED"' \
+  -e 'end tell'
+cliclick c:<x>,<y>    # ⛔ 未确认 frontmost 就 cliclick = 可能点进别的 app
+```
+
+### 5. 原子键盘（防 stovepipe）
+```sh
+./type-atomic.sh nt-spike-shell 700 838 "自检消息"
+# raise→verify→click 输入区→keystroke→Return，全在一个 osascript 内
+```
+
+### 6. 原生文件对话框（Open/Save Panel）
+`Cmd+Shift+G` → 输路径 → `Return`（接受路径建议）→ `Return`（打开）。
+对话框是 app 的**新窗口**：`./winlist` 可见（owner 同 app），`screencapture -l <其ID>` 可截。
+
+### 7. 遥测对账（本仓 neobot）
+```sh
+sqlite3 ~/.neobot/neobot.db "SELECT at,status,error FROM ledger WHERE purpose='ui-telemetry' ORDER BY rowid DESC LIMIT 8;"
+# 列位：surface→session_id / detail→error / view|command→status
+```
+
+## Failure Modes
+| 现象 | 原因 | 处置 |
+|---|---|---|
+| `-25208` | AX 命中无 press 动作的元素 | 换 cliclick（先 raise+verify） |
+| `FRONTMOST-FAIL` | 用户抢焦点 | 重试环；持续失败就稍后再来，⛔ 别降级成盲点 |
+| 点击成功但界面没变 | 可能点在不可交互热区 | 裁剪放大重定坐标；details 类换真鼠标 |
+| 截图里是别的 app | 窗口被覆盖 / 坐标抓错 | `-l <id>` 抓内容；重查 winlist bounds |
+
+## ⛔ 反面清单（实测）
+- AX `entire contents` 时灵时不灵、循环挂死（90s+）；`AXEnhancedUserInterface` 毒化窗口树 —— 禁用。
+- 未 raise 确认就坐标点击/击键 = 打进用户别的 app（高风险，禁止）。
+- 盲信旧坐标：多 app 并存时窗口移动是常态，旧坐标全错。
+- `rg -E` 本机静默零命中 —— 别用（见 AGENTS.md）。
+
+## References
+- 真窗取证实录（源码级案例 · 插件 tab 安装/隔离/恢复 + telemetry 对账）：`docs/sessions/2026-10/handoff-cdp-wiring-2026-10-17.md`「补充四」
+- 电脑控制能力（agent 侧 action 表，同一「截图-动作」闭环的产品面）：`crates/neotrix-neobot/src/nt_computer.rs`
+- 桌面端构建：`../build-desktop/`

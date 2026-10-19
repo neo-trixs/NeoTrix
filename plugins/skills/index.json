@@ -484,6 +484,32 @@
             "映射"
           ],
           "dependencies": []
+        },
+        "real-window-probe": {
+          "description": "真窗操控与取证：窗口枚举/内容截图/自证点击/原子输入/三面对账",
+          "tags": [
+            "macos",
+            "window",
+            "screenshot",
+            "automation",
+            "verification"
+          ],
+          "triggers": [
+            "真窗",
+            "截图点击",
+            "取证",
+            "osascript",
+            "cliclick",
+            "边看边解"
+          ],
+          "exclusions": [
+            "非 macOS 环境（System Events / cliclick 专属）",
+            "DOM 可及的场景——优先 harness/CDP；真窗只留给 WKWebView 与原生层",
+            "未授予「辅助功能 / 自动化」权限的机器（AX 调用全失败）"
+          ],
+          "output_contract": "窗口清单（id/owner/bounds pt）、自证命中元素名、截图文件路径、三面对账结论（文件系统 + 遥测 ledger + 截图）",
+          "license": "MIT (repo license; 本仓方法沉淀，非上游移植)",
+          "dependencies": []
         }
       }
     },
@@ -1105,6 +1131,11 @@
     "dev-tools/project-map": {
       "category": "dev-tools",
       "file": "dev-tools/project-map/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "dev-tools/real-window-probe": {
+      "category": "dev-tools",
+      "file": "dev-tools/real-window-probe/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "docs": {

@@ -4,6 +4,10 @@
 //! 先写 audit → 再执行）。本地后端 trait 化：当前仅 `NoopBackend`
 //! （诚实失败，不伪造截图/点击）；真浏览器后端按 `ComputerBackend`
 //! 实现即插.
+//!
+//! 真窗操控/取证方法论（截图定位 → 自证动作 → 三面对账）见
+//! `plugins/skills/dev-tools/real-window-probe/SKILL.md` —— 与本节
+//! 动作表同构（screenshot/click/type 是其在 macOS 原生窗的落地）.
 
 use serde::{Deserialize, Serialize};
 
