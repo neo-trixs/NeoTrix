@@ -162,9 +162,9 @@ pub use nt_neocode_doom::{DoomWatch, DOOM_STRIKES};
 pub use nt_neocode_breaker::{split_demands_for_round, NtBreaker, DEMANDS_PER_ROUND_CAP, TRIP_LIMIT};
 pub use nt_neocode_config::{
     apply_keymap, apply_preset, config_schema, evaluate_file, hook_config_notes, hook_handlers_for,
-    hook_handlers_in, load as load_config, managed_hooks_only_effective, parse as parse_config,
-    parse_requirements_flag, save as save_config, ConfigError, HookDelivery, HookHandlerSpec,
-    NeocodeConfigFile,
+    hook_handlers_in, interpolate_env_vars, load as load_config, managed_hooks_only_effective,
+    parse as parse_config, parse_requirements_flag, save as save_config, ConfigError, HookDelivery,
+    HookHandlerSpec, NeocodeConfigFile,
 };
 pub use nt_neocode_retention::{
     accept_record, filter_lines, retain_tail, should_skip_line, MAX_RECORD_BYTES, RETAINED_RUNS,

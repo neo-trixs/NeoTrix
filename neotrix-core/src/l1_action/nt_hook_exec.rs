@@ -34,8 +34,8 @@ use std::time::{Duration, Instant};
 
 use nt_neocode_rules::{
     effective_timeout_ms, event_has_tool_context, event_timeout_cap_ms,
-    session_start_launch_skips_mcp, AsyncMode, FireVerdict, HookDecision, HookDelivery, HookEvent,
-    HookFireRow, HookHandlerSpec,
+    interpolate_env_vars, session_start_launch_skips_mcp, AsyncMode, FireVerdict, HookDecision,
+    HookDelivery, HookEvent, HookFireRow, HookHandlerSpec,
 };
 
 use crate::nt_mcp_stdio_session::{load_mcp_servers, McpStdioSession};
@@ -172,9 +172,11 @@ pub fn run_hook(
 ) -> HookRun {
     match delivery {
         HookDelivery::Command(argv) => run_hook_command(argv, event_json, timeout_ms),
-        HookDelivery::Http { url, headers } => {
-            run_hook_http(url, headers, event_json, timeout_ms)
-        }
+        HookDelivery::Http {
+            url,
+            headers,
+            allowed_env_vars,
+        } => run_hook_http(url, headers, allowed_env_vars, event_json, timeout_ms),
         HookDelivery::McpTool {
             server,
             tool,
@@ -306,7 +308,15 @@ fn run_hook_command(cmd: &[String], event_json: &str, timeout_ms: u64) -> HookRu
 
 /// http 型（§D8.4）：POST 事件 JSON；2xx body 按决策解析；非 2xx/网络错＝失败；
 /// **不跟重定向**（`Policy::none()`，防越权跳转）；body 上限 64KiB 同律。
-fn run_hook_http(url: &str, headers: &[(String, String)], event_json: &str, timeout_ms: u64) -> HookRun {
+/// http 型（§D8.4）：请求头值支持 `${VAR}` 插值（v2.1；变量须在
+/// `allowed_env_vars` 声明，未声明／未设置＝失败路径 fail-closed）。
+fn run_hook_http(
+    url: &str,
+    headers: &[(String, String)],
+    allowed_env_vars: &[String],
+    event_json: &str,
+    timeout_ms: u64,
+) -> HookRun {
     let client = match reqwest::blocking::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_millis(timeout_ms))
@@ -320,6 +330,10 @@ fn run_hook_http(url: &str, headers: &[(String, String)], event_json: &str, time
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(event_json.to_string());
     for (k, v) in headers {
+        let v = match interpolate_env_vars(v, allowed_env_vars, |n| std::env::var(n).ok()) {
+            Ok(s) => s,
+            Err(e) => return failed(format!("neocode hook：HTTP header `{k}` 插值失败：{e}")),
+        };
         req = req.header(k.as_str(), v.as_str());
     }
     match req.send() {
@@ -640,6 +654,7 @@ mod tests {
             &HookDelivery::Http {
                 url: url.to_string(),
                 headers: vec![],
+                allowed_env_vars: vec![],
             },
             r#"{"event":"PostToolUse","tool":"Run"}"#,
             timeout_ms,
@@ -696,6 +711,84 @@ mod tests {
             Err(_) => false,
         };
         assert!(!followed, "重定向不得被跟随（sink 不应收到连接）");
+    }
+
+    /// 同 [`serve_once`]，但把收到的请求原文回传（头断言用）。
+    fn serve_once_capture(resp: String) -> (u16, std::thread::JoinHandle<String>) {
+        let l = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = l.local_addr().expect("addr").port();
+        let h = std::thread::spawn(move || {
+            let mut out = String::new();
+            if let Ok((mut sock, _)) = l.accept() {
+                let mut buf = [0u8; 8192];
+                if let Ok(n) = sock.read(&mut buf) {
+                    out = String::from_utf8_lossy(&buf[..n]).into_owned();
+                }
+                let _ = sock.write_all(resp.as_bytes());
+            }
+            out
+        });
+        (port, h)
+    }
+
+    #[test]
+    fn http_header_env_interpolation_and_fail_closed() {
+        // ★ 变异探针：插值改恒传原样／白名单校验摘除 ⇒ 本测红。
+        let home = std::env::var("HOME").expect("HOME 须在测试环境存在");
+        let dir = tmp_dir("http_env");
+        let (port, h) = serve_once_capture(http_resp("200 OK", ""));
+        let r = run_hook(
+            &HookDelivery::Http {
+                url: format!("http://127.0.0.1:{port}/x"),
+                headers: vec![("X-Home".to_string(), "at ${HOME}".to_string())],
+                allowed_env_vars: vec!["HOME".to_string()],
+            },
+            r#"{"event":"PostToolUse"}"#,
+            3000,
+            &dir,
+        );
+        let req = h.join().expect("join");
+        assert_eq!(r.verdict, FireVerdict::Silent, "空 body＝Silent：{r:?}");
+        let low = req.to_lowercase();
+        assert!(
+            low.contains(&format!("x-home: at {}", home.to_lowercase())),
+            "请求头上须见插值结果（非字面量）：{req}"
+        );
+        // 未声明：拒（先于发送）。
+        let r2 = run_hook(
+            &HookDelivery::Http {
+                url: "http://127.0.0.1:9/x".to_string(),
+                headers: vec![("A".to_string(), "${PATH}".to_string())],
+                allowed_env_vars: vec![],
+            },
+            "{}",
+            300,
+            &dir,
+        );
+        assert_eq!(r2.verdict, FireVerdict::Failed);
+        assert!(
+            r2.note
+                .as_deref()
+                .unwrap_or("")
+                .contains("未在 allowed_env_vars"),
+            "{r2:?}"
+        );
+        // 声明但环境无值：拒。
+        let r3 = run_hook(
+            &HookDelivery::Http {
+                url: "http://127.0.0.1:9/x".to_string(),
+                headers: vec![("A".to_string(), "${NEOTRIX_T14_UNSET}".to_string())],
+                allowed_env_vars: vec!["NEOTRIX_T14_UNSET".to_string()],
+            },
+            "{}",
+            300,
+            &dir,
+        );
+        assert_eq!(r3.verdict, FireVerdict::Failed);
+        assert!(
+            r3.note.as_deref().unwrap_or("").contains("未设置"),
+            "{r3:?}"
+        );
     }
 
     // ---- mcp 型 ----
@@ -1013,6 +1106,7 @@ done
         s.delivery = HookDelivery::Http {
             url: "http://h/x".to_string(),
             headers: vec![],
+            allowed_env_vars: vec![],
         };
         assert_eq!(handler_id(&s), "*@http://h/x");
         s.delivery = HookDelivery::McpTool {

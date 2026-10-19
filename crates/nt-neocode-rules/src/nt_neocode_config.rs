@@ -101,10 +101,13 @@ pub struct NeocodeConfigFile {
 pub enum HookDelivery {
     /// argv 直调（无 shell 层；空即拒收）。
     Command(Vec<String>),
-    /// HTTP POST（`headers` 静态、按键序确定化；发射不跟重定向，见 DESIGN §D8.4）。
+    /// HTTP POST（按键序确定化；发射不跟重定向，见 DESIGN §D8.4）。
     Http {
         url: String,
+        /// 头（值支持 `${VAR}` 插值；变量须在 `allowed_env_vars` 声明）。
         headers: Vec<(String, String)>,
+        /// v2.1：`${VAR}` 插值白名单（上游 `allowedEnvVars` 同款；空＝无插值面）。
+        allowed_env_vars: Vec<String>,
     },
     /// MCP 工具调用（`server` 按名解析 `mcp.json` 注册表；见 §D8.5）。
     McpTool {
@@ -124,6 +127,91 @@ impl HookDelivery {
             HookDelivery::McpTool { .. } => HandlerKind::McpTool,
         }
     }
+}
+
+/// 合法环境变量名（`[A-Za-z_][A-Za-z0-9_]*`；`${…}` 里只认这个形状）。
+fn is_env_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// 扫描 `${NAME}` 占位符（提及序；畸形——未闭合／坏名——即错）。
+/// 解析期（白名单校验）与发射期（[`interpolate_env_vars`]）同源扫描。
+pub fn env_placeholders(template: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some(at) = rest.find("${") {
+        let after = &rest[at + 2..];
+        let Some(end) = after.find('}') else {
+            return Err(format!("`${{` 未闭合（`{template}`）"));
+        };
+        let name = &after[..end];
+        if !is_env_name(name) {
+            return Err(format!("非法环境变量名 `{name}`（`{template}`）"));
+        }
+        out.push(name.to_string());
+        rest = &after[end + 1..];
+    }
+    Ok(out)
+}
+
+/// `${VAR}` 插值（v2.1，DESIGN §D8.4；上游 `allowedEnvVars` 语义）：变量须在
+/// `allowed` 声明且环境有值——任一不满足即 **Err**（fail-closed：不留字面量、
+/// 不静默空串）。`lookup` 注入（生产用 `std::env::var`；纯函数可测）。
+pub fn interpolate_env_vars(
+    template: &str,
+    allowed: &[String],
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<String, String> {
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(at) = rest.find("${") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 2..];
+        let Some(end) = after.find('}') else {
+            return Err(format!("`${{` 未闭合（`{template}`）"));
+        };
+        let name = &after[..end];
+        if !is_env_name(name) {
+            return Err(format!("非法环境变量名 `{name}`（`{template}`）"));
+        }
+        if !allowed.iter().any(|a| a == name) {
+            return Err(format!("环境变量 `{name}` 未在 allowed_env_vars 声明"));
+        }
+        let Some(val) = lookup(name) else {
+            return Err(format!("环境变量 `{name}` 未设置（或非 Unicode）"));
+        };
+        out.push_str(&val);
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+/// handler 表 → `allowed_env_vars`（含 header 占位符白名单校验）：任一步坏
+/// （非数组／坏名／header 里出现未声明或畸形占位符）⇒ `None`＝拒该 handler。
+fn parse_allowed_env_vars(ht: &toml::Table, headers: &[(String, String)]) -> Option<Vec<String>> {
+    let mut allowed: Vec<String> = Vec::new();
+    if let Some(av) = ht.get("allowed_env_vars") {
+        for item in av.as_array()? {
+            let name = item.as_str()?;
+            if !is_env_name(name) {
+                return None;
+            }
+            allowed.push(name.to_string());
+        }
+    }
+    for (_, v) in headers {
+        let names = env_placeholders(v).ok()?;
+        if names.iter().any(|n| !allowed.iter().any(|a| a == n)) {
+            return None;
+        }
+    }
+    Some(allowed)
 }
 
 /// hook handler 声明（`[hooks.<Event>]` 下 `"matcher" = [{…}]`；键在即型）。
@@ -338,6 +426,11 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
                     if marker_count != 1 {
                         continue;
                     }
+                    // `allowed_env_vars` 仅 HTTP 投递有插值面；他型声明＝假承诺 ⇒ 拒
+                    // （与 prompt/agent 键同律，fail-closed）。
+                    if ht.contains_key("allowed_env_vars") && url.is_none() {
+                        continue;
+                    }
                     let delivery = if !command.is_empty() {
                         HookDelivery::Command(command)
                     } else if let Some(u) = url {
@@ -364,9 +457,14 @@ pub fn parse(text: &str) -> Result<NeocodeConfigFile, ConfigError> {
                             }
                             headers.sort();
                         }
+                        // v2.1：`${VAR}` 插值白名单解析＋header 占位符校验（坏即拒）。
+                        let Some(allowed_env_vars) = parse_allowed_env_vars(ht, &headers) else {
+                            continue;
+                        };
                         HookDelivery::Http {
                             url: u.to_string(),
                             headers,
+                            allowed_env_vars,
                         }
                     } else {
                         // mcp 表（marker_count==1 已保证此处 mcp 为 Some）。
@@ -507,6 +605,9 @@ struct HookHandlerDoc {
     url: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     headers: BTreeMap<String, String>,
+    /// `allowed_env_vars` 回写（空省略；仅 Http 型产出）。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    allowed_env_vars: Vec<String>,
     /// McpTool 型（inline 子表）。
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp_tool: Option<McpToolDoc>,
@@ -538,13 +639,20 @@ fn hooks_section(
     }
     let mut out: BTreeMap<String, BTreeMap<String, Vec<HookHandlerDoc>>> = BTreeMap::new();
     for h in &cfg.hooks {
-        let (command, url, headers, mcp_tool) = match &h.delivery {
-            HookDelivery::Command(argv) => (Some(argv.clone()), None, BTreeMap::new(), None),
-            HookDelivery::Http { url, headers } => (
+        let (command, url, headers, mcp_tool, allowed_env_vars) = match &h.delivery {
+            HookDelivery::Command(argv) => {
+                (Some(argv.clone()), None, BTreeMap::new(), None, Vec::new())
+            }
+            HookDelivery::Http {
+                url,
+                headers,
+                allowed_env_vars,
+            } => (
                 None,
                 Some(url.clone()),
                 headers.iter().cloned().collect(),
                 None,
+                allowed_env_vars.clone(),
             ),
             HookDelivery::McpTool {
                 server,
@@ -559,6 +667,7 @@ fn hooks_section(
                     tool: tool.clone(),
                     input_json: input_json.clone(),
                 }),
+                Vec::new(),
             ),
         };
         out.entry(h.event.name().to_string())
@@ -570,6 +679,7 @@ fn hooks_section(
                 url,
                 headers,
                 mcp_tool,
+                allowed_env_vars,
                 if_rule: h.if_rule.as_ref().map(|r| r.to_string()),
                 timeout_ms: h.timeout_ms,
                 async_mode: match h.async_mode {
@@ -645,6 +755,7 @@ pub fn config_schema() -> String {
          # handler 三型取一（键在即型）：\n\
          #   command = [\"argv...\"]                          —— argv 直调\n\
          #   url = \"http://…\" + headers = { \"K\" = \"V\" }    —— HTTP POST（不跟重定向）\n\
+         #   allowed_env_vars = [\"TOKEN\"]                    —— HTTP 头 ${VAR} 插值白名单（未声明即拒）\n\
          #   mcp_tool = { server = \"名字\", tool = \"工具\", input_json = \"{…}\"（可选） } —— MCP 调用\n\
          # 可选键：timeout_ms = N、async = true（仅 SessionStart 后台跑）、\n\
          #         if = \"Exec(git *)\"（仅 Pre/PostToolUse 求值）。\n\
@@ -979,6 +1090,7 @@ mod tests {
             == HookDelivery::Http {
                 url: "http://h".into(),
                 headers: vec![],
+                allowed_env_vars: vec![],
             }));
         assert!(cfg
             .hooks
@@ -1082,10 +1194,62 @@ mod tests {
                     ("A".to_string(), "1".to_string()),
                     ("B".to_string(), "2".to_string()),
                 ],
+                allowed_env_vars: vec![],
             },
             "headers 须按键序归一"
         );
         assert_eq!(cfg.hooks[0].delivery.kind(), HandlerKind::Http);
+    }
+
+    #[test]
+    fn parse_allowed_env_vars_whitelist_gates_headers() {
+        // ★ v2.1：`${VAR}` 白名单——声明＋引用配对才入表；未声明／坏名／非数组／
+        // 畸形占位符／声明在非 HTTP 型＝拒（fail-closed，不留字面量假承诺）。
+        let cfg = parse(
+            "[hooks.PostToolUse]\n\
+             \"*\" = [{ url = \"https://h/x\", headers = { \"X-Token\" = \"Bearer ${TOKEN}\" }, \
+             allowed_env_vars = [\"TOKEN\"] }, \
+             { url = \"https://h/x\", headers = { \"A\" = \"${UNDECLARED}\" } }, \
+             { url = \"https://h/x\", headers = { \"A\" = \"${BAD-NAME}\" } }, \
+             { url = \"https://h/x\", headers = { \"A\" = \"${UNCLOSED\" } }, \
+             { url = \"https://h/x\", headers = { \"A\" = \"${TOKEN}\" }, allowed_env_vars = \"TOKEN\" }, \
+             { url = \"https://h/x\", headers = { \"A\" = \"x\" }, allowed_env_vars = [7] }, \
+             { command = [\"c\"], allowed_env_vars = [\"TOKEN\"] }]\n",
+        )
+        .expect("parse");
+        assert_eq!(cfg.hooks.len(), 1, "仅声明＋引用配对的一条入表");
+        assert_eq!(
+            cfg.hooks[0].delivery,
+            HookDelivery::Http {
+                url: "https://h/x".to_string(),
+                headers: vec![("X-Token".to_string(), "Bearer ${TOKEN}".to_string())],
+                allowed_env_vars: vec!["TOKEN".to_string()],
+            }
+        );
+    }
+
+    #[test]
+    fn interpolate_env_vars_substitutes_and_fails_closed() {
+        // ★ v2.1 纯函数：声明＋有值才替换；未声明／未设置／畸形一律 Err。
+        let allowed = vec!["TOKEN".to_string(), "HOST".to_string()];
+        let lookup = |n: &str| match n {
+            "TOKEN" => Some("s3".to_string()),
+            "HOST" => Some("db1".to_string()),
+            _ => None,
+        };
+        let got = interpolate_env_vars("Bearer ${TOKEN}@${HOST}", &allowed, lookup)
+            .expect("声明＋有值须替换成功");
+        assert_eq!(got, "Bearer s3@db1");
+        assert_eq!(
+            interpolate_env_vars("no refs", &[], lookup).expect("无占位符原样"),
+            "no refs"
+        );
+        let e = interpolate_env_vars("${PATH}", &allowed, lookup).expect_err("未声明须拒");
+        assert!(e.contains("未在 allowed_env_vars"), "{e}");
+        let e = interpolate_env_vars("${TOKEN}", &allowed, |_| None).expect_err("未设置须拒");
+        assert!(e.contains("未设置"), "{e}");
+        let e = interpolate_env_vars("${oops", &[], lookup).expect_err("未闭合须拒");
+        assert!(e.contains("未闭合"), "{e}");
     }
 
     #[test]
@@ -1284,8 +1448,9 @@ mod tests {
                 url: "http://127.0.0.1:8788/hook".to_string(),
                 headers: vec![
                     ("A-Key".to_string(), "1".to_string()),
-                    ("X-Token".to_string(), "t".to_string()),
+                    ("X-Token".to_string(), "t-${HOOK_TOKEN}".to_string()),
                 ],
+                allowed_env_vars: vec!["HOOK_TOKEN".to_string()],
             },
             timeout_ms: None,
             async_mode: AsyncMode::Async,
@@ -1295,6 +1460,10 @@ mod tests {
         assert!(text.contains("url = "), "HTTP 型须落盘：{text:?}");
         assert!(text.contains("mcp_tool"), "MCP 型须落盘：{text:?}");
         assert!(text.contains("async = true"), "async 须落盘：{text:?}");
+        assert!(
+            text.contains("allowed_env_vars") && text.contains("${HOOK_TOKEN}"),
+            "allowed_env_vars 与占位符须落盘：{text:?}"
+        );
         let back = parse(&text).expect("reparse");
         assert_eq!(back.hooks, cfg.hooks, "三型＋if＋async 全 roundtrip");
         let _ = std::fs::remove_file(&p);
