@@ -253,3 +253,10 @@
 - **吸收判定 / 许可核验 = 0**（本轮可客观闭合项已全清）；**落地 / 接线 backlog ≠ 0**（上表三类 + 历史 26 项对账）。
 - 下轮最小可执行集（按影响序）：① A13 三接线（门内可验收）；② A1/A2（两个脚本/技能，各自可单测）；③ A12 评估 `p2a-symregex` 是否合入；④ 历史 26 项逐条对账（只判「已落地/未落地/不适用」，不重开设计）。
 - **未碰**：`TODO.yml`（他窗 WIP，15 条）、`ABSORPTION-OPEN-INTELLIGENT-UI`（他窗 WIP）、`p2a-symregex`（他窗分支）、`target/`（cargo 在跑）。
+
+### 16.4 门红现场（2026-10-19 深夜，非本窗改动）
+
+`bash plugins/scripts/check-mcp-schema.sh --check` 现为 **rc=1**：live 二进制已含他窗**未提交**的 `nt_mcp_server.rs` 多标签描述（`newtab`/`switchtab`/`closetab`），而 `config/mcp-tools-snapshot.json` 仍为 `60b1c031c` 版本 ⇒ 门按设计报漂移。
+
+- **不是本窗回归**：本窗只改 `normalize()` 口径与 selftest（`5bb54a910` / `7f37c8b34`），快照未动；`--selftest` 仍 **rc=0**。
+- **处置**：⛔ 不得用 WIP 二进制 `--dump`（会把他人未提交描述固化进快照）。待该窗提交 `nt_mcp_server.rs` 后，用同一提交构建的二进制执行 `bash plugins/scripts/check-mcp-schema.sh --dump` 并随提交更新快照；门随即回绿。这正是本门要抓的「发布清单 vs 服务清单」漂移。
