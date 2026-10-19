@@ -581,3 +581,16 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 ### 勘误（就地纠正，不删原判）
 - 补充七验证节「开设置 ⇒ `[权限策略]@1126`、当前行 `智能（桌面选择）`」**被本轮用户指令推翻**：权限策略卡已整体撤出通用（连「当前」行也不摆）⇒ 该真窗取证过期，状态呈现唯一就近处 = 对话框权限芯片。补充七 ③「设置里只报当前 + 说清去哪切」相应作废，以本条 ① 为准。
 - 观测（不加归因）：`~/.neobot/desktop.json` 的 `theme` 由 `null` → `"system"` 系人类实测所落（见验证节证据链），非 agent 动作；`config.json` 化石同前不删。
+
+## 补充九（2026-10-19 上午）：外部吸收 —— chekusu/yomado（夜窗 · 虚拟工作屏）
+
+### 入参与路径
+- 入参：裸 URL `https://github.com/chekusu/yomado` ⇒ NTS-B10 URL-only 熔炼（**未克隆**；raw + HTML 取件）。
+- 源：MIT（raw `LICENSE` 实测）；面向视觉 agent 的 macOS 虚拟显示器（CGVirtualDisplay 私有 API）+ 配套 agent skill（窗口检查点/归还纪律）。
+- 记录：`docs/architecture/absorption/ABSORPTION-YOMADO-2026-10-19.md`（§0 信号 / §1 九条映射 / §2 接线 / §3 演化账本 / §4 口径）。
+
+### 裁决与落地
+- **强化 · 落地（1 条）**：`plugins/skills/dev-tools/real-window-probe/SKILL.md` —— 判据 4 扩「布局/缩放/排列变更＝系统级作废」；新增判据 8（先检查点后动手；只回搬本任务动过的；恢复不可证⇒如实报告留现场；「不支持恢复」是错误，不是带警告的成功）、9（范围最小化 + 共享焦点不提供独立输入会话的诚实）、10（新鲜截图 + 可逆动作是唯一视觉证据）；新增「停止条件」节；反面清单 +「不探未公开命令面」；触发词 / when_to_use / References 接线。
+- **强确认 · 零动作（3 条）**：`nt_computer::verify_after` 三态（`Drift⇒Stop` / `Unavailable⇒AskHuman`，均不重试）与「失败即无准入」同构；写后回读/写前重核已有；`updater_signing` 的 trusted_comment 与密钥自注（「实际生产应加密存储」）与 yomado 的 Keychain 纪律互印证。
+- **ledger-intake（5 条 · 无消费者不预建）**：虚拟工作屏本体 / 更新工作区检查点 + 挂起条件 / 密钥纪律（空或示例公钥不得启用自动更新）/ 诊断隐私（默认无机器标识）/ 发行声明纪律（notarized 仅在确切构建被接受且最终下载验证后宣称）。触发条件与实现语义见记录 §3。
+- 零 `.rs` 改动 ⇒ `nt_lock_audit.py` 无需重跑；无新门。
