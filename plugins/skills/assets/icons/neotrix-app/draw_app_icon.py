@@ -13,6 +13,10 @@
    白螺旋 + 珊瑚 tape 刻度、SUPER 椭圆 n=4.8。
 
 单一主稿 master-1024.png；iconset/icns 派生见 make_iconset.sh。
+
+跨平台层导出（Android 自适应图标的输入，见 `android/README.md`）：
+
+  python3 draw_app_icon.py --dump-layers <dir>   # layer-bg.png + layer-subject.png
 """
 from __future__ import annotations
 
@@ -82,57 +86,16 @@ def _se(shrink=0.0, n=NE):
     return a
 
 
-def draw_master() -> Image.Image:
-    # --- 1. 对角渐变（品牌三色，与 v1 同 stops） ---
-    chrome = Image.new("RGBA", (S, S))
-    cpx = chrome.load()
-    for y in range(S):
-        for x in range(S):
-            t = (x + y) / (2 * (S - 1))
-            r, g, b = _lerp3(t, STOPS)
-            cpx[x, y] = (r, g, b, 255)
+def draw_subject(subj: Image.Image) -> None:
+    """主体层（虚线圆环 + 白螺旋 + 珊瑚 tape 刻度）画到 subj 上。
 
-    # --- 2. 顶部柔光（v2 增强：72 vs v1 58 —— Liquid Glass 顶光更明确） ---
-    gh = int(S * 0.45)
-    for y in range(gh):
-        a = int(72 * (1 - y / gh) ** 1.7)
-        if a <= 0:
-            continue
-        for x in range(S):
-            pr, pg, pb, _ = cpx[x, y]
-            cpx[x, y] = (pr + (255 - pr) * a // 255,
-                         pg + (255 - pg) * a // 255,
-                         pb + (255 - pb) * a // 255, 255)
-
-    icon_a = _se()
-
-    # --- 3. 边缘内光带（v2：顶亮 + 底暗内线 = 玻璃厚度；v1 只有顶亮） ---
-    inner = _se(shrink=3.0 * S / 512)
-    ia, na = icon_a.load(), inner.load()
-    for y in range(S):
-        f = 0.55 * (1 - y / S) - 0.30 * (y / S)
-        for x in range(S):
-            r = ia[x, y] - na[x, y]
-            if r <= 0:
-                continue
-            wa = int(r * abs(f))
-            if wa <= 0:
-                continue
-            pr, pg, pb, _ = cpx[x, y]
-            if f >= 0:
-                cpx[x, y] = (pr + (255 - pr) * wa // 255,
-                             pg + (255 - pg) * wa // 255,
-                             pb + (255 - pb) * wa // 255, 255)
-            else:
-                cpx[x, y] = (pr * (255 - wa) // 255,
-                             pg * (255 - wa) // 255,
-                             pb * (255 - wa) // 255, 255)
-
-    # --- 4. 主体（螺旋放大 640 + 带宽 56；居中原点） ---
+    ⚠️ ImageDraw 在 RGBA 上默认**直写像素、不回混** —— 与 v2 主稿既有行为
+    一致：alpha<255 的笔触（环 130 / 刻度 235）保留自带 alpha 值。
+    """
     scale = SPAN / 14.5
     svg_cx, svg_cy = 11.75, 12.0
     cx, cy = S // 2, S // 2
-    sd = ImageDraw.Draw(chrome)
+    sd = ImageDraw.Draw(subj)
     all_pts = []
     for seg in SVG_SEGS:
         all_pts.extend(_bezier(seg[0], seg[1], seg[2], seg[3], n=16))
@@ -169,6 +132,69 @@ def draw_master() -> Image.Image:
         sd.line([(x0 - nx * L, y0 - ny * L), (x0 + nx * L, y0 + ny * L)],
                 fill=TICK, width=6)
 
+
+def draw_master(dump_layers: str | None = None) -> Image.Image:
+    # --- 1. 对角渐变（品牌三色，与 v1 同 stops） ---
+    chrome = Image.new("RGBA", (S, S))
+    cpx = chrome.load()
+    for y in range(S):
+        for x in range(S):
+            t = (x + y) / (2 * (S - 1))
+            r, g, b = _lerp3(t, STOPS)
+            cpx[x, y] = (r, g, b, 255)
+
+    # --- 2. 顶部柔光（v2 增强：72 vs v1 58 —— Liquid Glass 顶光更明确） ---
+    gh = int(S * 0.45)
+    for y in range(gh):
+        a = int(72 * (1 - y / gh) ** 1.7)
+        if a <= 0:
+            continue
+        for x in range(S):
+            pr, pg, pb, _ = cpx[x, y]
+            cpx[x, y] = (pr + (255 - pr) * a // 255,
+                         pg + (255 - pg) * a // 255,
+                         pb + (255 - pb) * a // 255, 255)
+
+    icon_a = _se()
+
+    if dump_layers:
+        # 跨平台 BG 板（Android 自适应图层输入）：渐变 + 顶光，**不含**玻璃
+        # 边线与 squircle 裁切 —— 那两样是 macOS 形状方言，由系统遮罩呈现。
+        os.makedirs(dump_layers, exist_ok=True)
+        chrome.save(os.path.join(dump_layers, "layer-bg.png"))
+
+    # --- 3. 边缘内光带（v2：顶亮 + 底暗内线 = 玻璃厚度；v1 只有顶亮） ---
+    inner = _se(shrink=3.0 * S / 512)
+    ia, na = icon_a.load(), inner.load()
+    for y in range(S):
+        f = 0.55 * (1 - y / S) - 0.30 * (y / S)
+        for x in range(S):
+            r = ia[x, y] - na[x, y]
+            if r <= 0:
+                continue
+            wa = int(r * abs(f))
+            if wa <= 0:
+                continue
+            pr, pg, pb, _ = cpx[x, y]
+            if f >= 0:
+                cpx[x, y] = (pr + (255 - pr) * wa // 255,
+                             pg + (255 - pg) * wa // 255,
+                             pb + (255 - pb) * wa // 255, 255)
+            else:
+                cpx[x, y] = (pr * (255 - wa) // 255,
+                             pg * (255 - wa) // 255,
+                             pb * (255 - wa) // 255, 255)
+
+    # --- 4. 主体：独立层绘制 + 按原值覆盖合并 ---
+    subj = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    draw_subject(subj)
+    if dump_layers:
+        subj.save(os.path.join(dump_layers, "layer-subject.png"))
+    # 覆盖式合并 = 等价直写（主体像素原值覆盖，背景像素不动）。
+    # 与改动前主稿 byte 一致：refactor 后经 sha256 对照验证。
+    cover = subj.getchannel("A").point(lambda v: 255 if v > 0 else 0)
+    chrome.paste(subj, (0, 0), cover)
+
     # --- 5. squircle 全出血（无外部投影：macOS 26+ 深度由系统呈现） ---
     chrome.putalpha(icon_a)
     return chrome
@@ -190,10 +216,17 @@ def selftest() -> None:
 
 
 def main() -> int:
-    if len(sys.argv) > 1 and sys.argv[1] == "--selftest":
+    args = sys.argv[1:]
+    if args and args[0] == "--selftest":
         selftest()
         return 0
-    img = draw_master()
+    dump = None
+    if "--dump-layers" in args:
+        i = args.index("--dump-layers")
+        if i + 1 >= len(args):
+            raise SystemExit("--dump-layers 需要一个目录参数")
+        dump = args[i + 1]
+    img = draw_master(dump_layers=dump)
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, "master-1024.png")
     img.save(path)

@@ -25,11 +25,12 @@
 
 | 路径 | 作用 |
 |---|---|
-| `draw_app_icon.py` | **单一事实源**：几何/配色 + 渲染器 + `--selftest`（死/活双态） |
+| `draw_app_icon.py` | **单一事实源**：几何/配色 + 渲染器 + `--selftest`（死/活双态）+ `--dump-layers`（跨平台层导出） |
 | `master-1024.png` | 1024×1024 主稿（唯一主稿，全平台从这里派生） |
 | `make_iconset.sh` | 主稿 → `app.iconset/`（10 件尺寸链校验）→ `NeoTrix.icns` |
 | `app.iconset/` | macOS 全尺寸集 16→512@2x |
 | `NeoTrix.icns` | `iconutil` 出品（ic12 型） |
+| `android/` | **Android 腿**：`res/` 自适应全套（25 PNG + 2 XML，五档密度）+ 接触表预览（见 `android/README.md`） |
 
 复现：
 
@@ -37,9 +38,16 @@
 python3 draw_app_icon.py            # 重渲染主稿
 python3 draw_app_icon.py --selftest # L2 契约（stops 真值表 + squircle 死/活态）
 ./make_iconset.sh                   # iconset + icns（含 10 件校验）
+python3 draw_app_icon.py --dump-layers .android-layers  # Android 腿：层分离
+python3 ../../../../scripts/ops/nt_appicon_android.py \
+  --src .android-layers/layer-subject.png --bg-src .android-layers/layer-bg.png \
+  --out android/res --preview android/preview-android.png
 ```
 
 ## 派生消费者
 
 - `desktop-ui/icons/`（Tauri 壳）：`icon.png` + `icon.iconset/` + `NeoTrix.icns`
   （`tauri.conf.json` `bundle.icon` 指向）。派生 = 拷贝本目录产物，⛔ 不另行绘制。
+- **Android**（2026-10-19）：`android/res/` 自适应图标全套 → 接 Android 工程时整树拷入。
+  生成器 `plugins/scripts/ops/nt_appicon_android.py`（技法吸收自 `kuafuai/andee`，
+  干净室重写；边界见 `android/README.md`）。
