@@ -112,6 +112,9 @@ fn usage_from_parts(input: u64, cache_read: u64, cache_write: u64, output: u64) 
 /// 凡按「末块携带 usage」消费的下游（TUI tokens_used / ACP / 成本账本）
 /// 对流式调用零计量。本累积器让 message_delta / message_stop 的收尾块
 /// 携带与 non-stream 同公式的归一化 usage。
+/// 2026-10-19 再补：流在 message_delta/message_stop **前**中断时上述收尾块不会到达 ——
+/// 循环自然结束处经 `emit_dead_stream_terminal_usage` 兜底补一个纯 usage 块
+/// （守卫：未发终块 + 有非零观测才补）。
 #[derive(Debug, Default, Clone, Copy)]
 struct StreamUsageAccum {
     input: u64,
@@ -154,6 +157,40 @@ impl StreamUsageAccum {
     /// 收束为归一化 `Usage`（与 `parse_usage` 同公式同口径）。
     fn finish(self) -> Usage {
         usage_from_parts(self.input, self.cache_read, self.cache_write, self.output)
+    }
+}
+
+/// 断流兜底判定（2026-10-19，可单测的纯函数）：仅当**未发过终块**（`usage_emitted=false`）
+/// 且确有非零观测（`total_tokens > 0`）时返回待补的归一化 usage；否则 None。
+/// 防两类错账：已发终块再补 ⇒ 双份；零观测硬发 ⇒ 臆造。
+fn dead_stream_terminal_usage(usage_emitted: bool, accum: StreamUsageAccum) -> Option<Usage> {
+    if usage_emitted {
+        return None;
+    }
+    let u = accum.finish();
+    if u.total_tokens > 0 { Some(u) } else { None }
+}
+
+/// 断流兜底发送（异步助手，供单测覆盖「发送侧」；判据侧见 `dead_stream_terminal_usage`）：
+/// 条件满足时向流通道补发一个纯 usage 收尾块，返回是否发送。发送失败（消费者已弃流）静默。
+async fn emit_dead_stream_terminal_usage(
+    tx: &tokio::sync::mpsc::Sender<Result<LlmResponse, LlmError>>,
+    usage_emitted: bool,
+    accum: StreamUsageAccum,
+    model: &str,
+) -> bool {
+    if let Some(u) = dead_stream_terminal_usage(usage_emitted, accum) {
+        let _ = tx.send(Ok(LlmResponse {
+            content: String::new(),
+            model: model.to_string(),
+            usage: u,
+            finish_reason: FinishReason::Unknown,
+            tool_calls: None,
+            reasoning: None,
+        })).await;
+        true
+    } else {
+        false
     }
 }
 
@@ -455,6 +492,8 @@ impl LlmProvider for AnthropicProvider {
                     let mut in_tool_block = false;
                     // 流式 usage 累积（末块携带，见 StreamUsageAccum 文档）。
                     let mut usage_accum = StreamUsageAccum::default();
+                    // 终块已发守卫（断流兜底用：置位后不再补发，防双份，2026-10-19）。
+                    let mut usage_emitted = false;
 
                     for line in full.lines() {
                         let line = line.trim();
@@ -522,6 +561,7 @@ impl LlmProvider for AnthropicProvider {
                                                     tool_calls: Some(tool_calls.clone()),
                                                     reasoning: None,
                                                 })).await;
+                                                usage_emitted = true;
                                                 tool_calls.clear();
                                             }
                                         }
@@ -547,6 +587,7 @@ impl LlmProvider for AnthropicProvider {
                                                     reasoning: None,
                                                 })).await;
                                             }
+                                            usage_emitted = true;
                                         }
                                         _ => {}
                                     }
@@ -557,6 +598,9 @@ impl LlmProvider for AnthropicProvider {
                             }
                         }
                     }
+                    // 断流边缘态（2026-10-19）：收尾块未到（无 message_delta/message_stop）时，
+                    // 已观测计量在此兜底补账（决策与发送见 emit_dead_stream_terminal_usage）。
+                    let _ = emit_dead_stream_terminal_usage(&tx, usage_emitted, usage_accum, &model_name).await;
                 }
                 Err(e) => { let _ = tx.send(Err(LlmError::Network(format!("{}", e)))).await; }
             }
@@ -699,5 +743,129 @@ mod tests {
         let u2 = acc2.finish();
         assert_eq!(u2.prompt_tokens, 33, "10 + 20 + 3（cache_write 未重发 => 保留）");
         assert_eq!(u2.total_tokens, 40);
+    }
+
+    /// 断流兜底守卫（2026-10-19）：三态 —— 未发终块+有观测 ⇒ 补块；已发终块 ⇒ 不补（防双份）；
+    /// 零观测 ⇒ 不臆造。
+    #[test]
+    fn test_dead_stream_terminal_usage_guard() {
+        let mut acc = StreamUsageAccum::default();
+        acc.observe(&serde_json::json!({
+            "type": "message_start",
+            "message": {"usage": {"input_tokens": 100, "cache_read_input_tokens": 40}}
+        }));
+        let u = dead_stream_terminal_usage(false, acc)
+            .expect("仅 message_start 后断流：应补发输入侧计量");
+        assert_eq!(u.prompt_tokens, 140, "input + cache_read（与非流式同公式）");
+        assert_eq!(u.total_tokens, 140, "输出侧未到 ⇒ total = prompt");
+        assert!(dead_stream_terminal_usage(true, acc).is_none(), "已发终块不得再补（防双份）");
+        assert!(
+            dead_stream_terminal_usage(false, StreamUsageAccum::default()).is_none(),
+            "零观测不得臆造"
+        );
+    }
+
+    /// 断流兜底发送侧：条件满足时必须真的把纯 usage 块写进流通道（接线回归）。
+    #[tokio::test]
+    async fn test_emit_dead_stream_terminal_usage_sends_fallback_chunk() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        let mut acc = StreamUsageAccum::default();
+        acc.observe(&serde_json::json!({
+            "type": "message_start",
+            "message": {"usage": {"input_tokens": 12, "cache_read_input_tokens": 8}}
+        }));
+        assert!(emit_dead_stream_terminal_usage(&tx, false, acc, "claude-unit").await);
+        let chunk = rx
+            .recv()
+            .await
+            .expect("兜底块必须到达")
+            .expect("兜底块必须是 Ok");
+        assert_eq!(chunk.usage.prompt_tokens, 20, "input + cache_read");
+        assert_eq!(chunk.usage.total_tokens, 20);
+        assert_eq!(chunk.finish_reason, FinishReason::Unknown, "断流非正常 Stop");
+        assert!(chunk.content.is_empty(), "兜底块只携带 usage，不带内容");
+        assert!(
+            !emit_dead_stream_terminal_usage(&tx, true, acc, "claude-unit").await,
+            "已发终块守卫：不再补发"
+        );
+        assert!(rx.try_recv().is_err(), "守卫场景不得写上第二个块");
+        assert!(
+            !emit_dead_stream_terminal_usage(&tx, false, StreamUsageAccum::default(), "claude-unit").await,
+            "零观测不得臆造发送"
+        );
+    }
+
+    /// 断流端到端接线回归（2026-10-19）：本地 TCP 假服务器发出 message_start +
+    /// content_block_delta 后立即关闭（无 message_delta/message_stop）⇒ 消费方必须
+    /// 收到兜底 usage 块（input + cache_read）。本测覆盖**循环末尾的接线行本身** ——
+    /// 拔掉 `emit_dead_stream_terminal_usage` 调用本轮必红（仅测 decide/send 两半不够）。
+    #[tokio::test]
+    async fn test_dead_stream_end_to_end_emits_fallback_usage() {
+        use std::io::{Read as _, Write as _};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind mock server");
+        let addr = listener.local_addr().expect("mock addr");
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                // 读掉请求头（到空行为止）后再回包，避免与请求写侧竞争。
+                let mut buf = [0u8; 8192];
+                let mut seen = String::new();
+                loop {
+                    match stream.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => {
+                            seen.push_str(&String::from_utf8_lossy(&buf[..n]));
+                            if seen.contains("\r\n\r\n") { break; }
+                        }
+                        Err(_) => break,
+                    }
+                }
+                let body = concat!(
+                    "event: message_start\n",
+                    "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":30,\"cache_read_input_tokens\":10}}}\n\n",
+                    "event: content_block_delta\n",
+                    "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}\n\n",
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+                // drop(stream) ⇒ 断流（这正是被测边缘态）
+            }
+        });
+
+        let mut provider = AnthropicProvider::new("test-key".to_string());
+        provider.base_url = format!("http://{}", addr);
+        // 本地回环不走环境代理解析，并加超时防卡死（失败则测试红而非挂起）。
+        provider.client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .expect("build test client");
+
+        let req = LlmRequest::new("claude-unit", "hello");
+        let mut rx = provider
+            .stream_complete_raw(&req)
+            .await
+            .expect("stream should start");
+        let mut saw_text = false;
+        let mut fallback_usage = None;
+        while let Some(item) = rx.recv().await {
+            let resp = item.expect("chunk should be Ok");
+            if resp.content == "hi" {
+                saw_text = true;
+            }
+            if resp.content.is_empty() && resp.usage.total_tokens > 0 {
+                fallback_usage = Some(resp.usage);
+            }
+        }
+        assert!(saw_text, "文本增量必须原样透传");
+        let usage = fallback_usage.expect("断流后必须收到兜底 usage 块（接线回归）");
+        assert_eq!(usage.prompt_tokens, 40, "input 30 + cache_read 10（同公式）");
+        assert_eq!(usage.total_tokens, 40, "输出侧未到 ⇒ total = prompt");
+        assert_eq!(usage.cache_read_tokens, 10);
     }
 }
