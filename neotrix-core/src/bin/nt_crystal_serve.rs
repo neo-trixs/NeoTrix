@@ -621,7 +621,7 @@ fn agent_tool_table() -> serde_json::Value {
         { "name": "workspace_bash", "description": "workspace 内 shell 执行（cwd 锁定，禁..，workspace 外绝对路径拒绝）" },
         { "name": "web_search", "description": "联网搜索（DDG/Wikipedia 回退，证据标注；count 缺省 5 上限 10）" },
         { "name": "web_fetch", "description": "抓取网页正文（Http 后端；只允许 http/https，4000 字截断）" },
-        { "name": "web_act", "description": "真机操控（headless Chrome CDP；会话续存——op 序列共享同一页面（serve 级单实例）；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）" },
+        { "name": "web_act", "description": "真机操控（headless Chrome CDP；会话续存——op 序列共享同一页面（serve 级单实例）；navigate/click/type/text/shot/js/reset/newtab/switchtab/closetab 真多标签；switchtab 下标放 text；selector 为 CSS；js 脚本放 text）" },
     ])
 }
 

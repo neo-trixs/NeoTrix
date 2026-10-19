@@ -45,9 +45,10 @@ pub struct BrowserEngine {
     /// CDP 浏览器单例（懒启动，需 stealth-net 特性；Browser 自身非 Clone，外包 Arc）
     #[cfg(feature = "stealth-net")]
     cdp_browser: Arc<tokio::sync::Mutex<Option<Arc<Browser>>>>,
-    /// 会话 → CDP 页面（Page 不可序列化，独立于 BrowserSession 存放）
+    /// 会话 → CDP 页面表（下标 = tab index，与 `BrowserSession.tabs` 对齐；
+    /// Page 不可序列化，独立于 BrowserSession 存放。多标签：每 tab 一真页）
     #[cfg(feature = "stealth-net")]
-    cdp_pages: Arc<tokio::sync::RwLock<HashMap<String, Page>>>,
+    cdp_pages: Arc<tokio::sync::RwLock<HashMap<String, Vec<Page>>>>,
     /// 会话 → CDP 事件计数（console 错误/失败请求；P1，事件泵异步写）
     #[cfg(feature = "stealth-net")]
     cdp_counters: Arc<tokio::sync::RwLock<HashMap<String, Arc<nt_cdp::CdpCounters>>>>,

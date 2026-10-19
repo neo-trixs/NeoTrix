@@ -58,6 +58,8 @@ pub struct WebActHost {
 /// （引擎+会话常驻：首个 op 懒建，后续 op 复用同一页面 ⇒ navigate → js →
 /// click → type → text 的 op 序列可编排）。
 /// action: navigate（需 url）| click | type | text | shot | js（脚本放 text）
+/// | newtab（可选 url：真开新标签页并落 URL）| switchtab（下标放 text）
+/// | closetab（真关当前标签页）
 /// + reset（丢弃引擎+会话，下一 op 重新拉起）；缺省 text。
 pub fn web_act_blocking(
     host: &WebActHost,
@@ -106,7 +108,12 @@ pub fn web_act_blocking(
                 };
                 let engine = &hold.engine;
                 let session = hold.session_id.clone();
-                if !target.is_empty() {
+                // tab 动作在新页上生效：url 属于新标签页（newtab），不做「当前页导航」预步
+                let is_tab_action = matches!(
+                    action_name.as_str(),
+                    "newtab" | "switchtab" | "closetab"
+                );
+                if !is_tab_action && !target.is_empty() {
                     let nav = engine
                         .execute(&session, BrowserAction::Navigate { url: target.clone() })
                         .await
@@ -123,6 +130,20 @@ pub fn web_act_blocking(
                         // 已在上面执行，直接取正文。
                         BrowserAction::GetContent
                     }
+                    "newtab" => BrowserAction::NewTab {
+                        url: if target.is_empty() {
+                            None
+                        } else {
+                            Some(target.clone())
+                        },
+                    },
+                    "switchtab" => {
+                        let index: usize = text.trim().parse().map_err(|_| {
+                            "switchtab needs tab index (put it in text)".to_owned()
+                        })?;
+                        BrowserAction::SwitchTab { index }
+                    }
+                    "closetab" => BrowserAction::CloseTab,
                     "click" => {
                         if selector.trim().is_empty() {
                             return Err("click needs selector".to_owned());
@@ -296,5 +317,22 @@ mod tests {
     fn web_fetch_refuses_non_http_scheme() {
         let err = web_fetch_text_blocking("ftp://example.com/x").expect_err("scheme 守卫必须拒绝");
         assert!(err.contains("refused (scheme)"), "err={err}");
+    }
+
+    #[test]
+    fn web_act_switchtab_needs_numeric_index() {
+        let host = WebActHost::default();
+        let err = web_act_blocking(&host, "", "switchtab", "", "").expect_err("缺下标必拒");
+        assert!(err.contains("switchtab needs tab index"), "err={err}");
+        let err2 = web_act_blocking(&host, "", "switchtab", "", "abc").expect_err("非数字必拒");
+        assert!(err2.contains("switchtab needs tab index"), "err2={err2}");
+    }
+
+    #[test]
+    fn web_act_closetab_last_tab_refused_offline() {
+        // 新会话单 tab：引擎层拒绝（发生在真页钩子之前 ⇒ 不拉 Chrome、零网络）
+        let host = WebActHost::default();
+        let err = web_act_blocking(&host, "", "closetab", "", "").expect_err("最后 tab 禁关");
+        assert!(err.contains("cannot close the last tab"), "err={err}");
     }
 }

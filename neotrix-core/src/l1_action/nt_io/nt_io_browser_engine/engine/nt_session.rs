@@ -650,21 +650,32 @@ impl BrowserEngine {
         session_id: &str,
         url: Option<String>,
     ) -> Result<BrowserResult, BrowserError> {
-        let mut sessions = self.sessions.write().await;
+        let (index, prev_current) = {
+            let mut sessions = self.sessions.write().await;
+            let session = sessions
+                .get_mut(session_id)
+                .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?;
+            let prev_current = session.current_tab;
+            let index = session.tabs.len();
+            for t in session.tabs.iter_mut() {
+                t.active = false;
+            }
+            session.tabs.push(Tab {
+                index,
+                url: url.clone().unwrap_or_else(|| "about:blank".to_string()),
+                title: None,
+                active: true,
+            });
+            session.current_tab = index;
+            (index, prev_current)
+        };
+        // P4 多标签：Cdp 后端真开页（+可选落 URL；失败回滚簿记，防表/页错位）
+        self.cdp_new_tab_hook(session_id, index, url.as_deref(), prev_current)
+            .await?;
+        let sessions = self.sessions.read().await;
         let session = sessions
-            .get_mut(session_id)
+            .get(session_id)
             .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?;
-        let index = session.tabs.len();
-        for t in session.tabs.iter_mut() {
-            t.active = false;
-        }
-        session.tabs.push(Tab {
-            index,
-            url: url.clone().unwrap_or_else(|| "about:blank".to_string()),
-            title: None,
-            active: true,
-        });
-        session.current_tab = index;
         let (curl, title) = (session.current_url.clone(), session.title.clone());
         Ok(BrowserResult::ok(
             format!("new tab {index}"),
@@ -702,25 +713,113 @@ impl BrowserEngine {
     }
 
     pub(crate) async fn close_tab(&self, session_id: &str) -> Result<BrowserResult, BrowserError> {
-        let mut sessions = self.sessions.write().await;
-        let session = sessions
-            .get_mut(session_id)
-            .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?;
-        if session.tabs.len() <= 1 {
-            return Err(BrowserError::ActionFailed(
-                "cannot close the last tab".to_string(),
-            ));
-        }
-        session.tabs.remove(session.current_tab);
-        for (i, t) in session.tabs.iter_mut().enumerate() {
-            t.index = i;
-        }
-        session.current_tab = 0;
-        if let Some(tab) = session.tabs.get_mut(0) {
-            tab.active = true;
-        }
-        let (curl, title) = (session.current_url.clone(), session.title.clone());
+        let (closed, curl, title) = {
+            let mut sessions = self.sessions.write().await;
+            let session = sessions
+                .get_mut(session_id)
+                .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?;
+            if session.tabs.len() <= 1 {
+                return Err(BrowserError::ActionFailed(
+                    "cannot close the last tab".to_string(),
+                ));
+            }
+            let closed = session.current_tab;
+            session.tabs.remove(closed);
+            for (i, t) in session.tabs.iter_mut().enumerate() {
+                t.index = i;
+            }
+            session.current_tab = 0;
+            if let Some(tab) = session.tabs.get_mut(0) {
+                tab.active = true;
+            }
+            (closed, session.current_url.clone(), session.title.clone())
+        };
+        // P4 多标签：Cdp 后端真关页（页表按同序号移除，与簿记重排保持一致）
+        self.cdp_close_tab_hook(session_id, closed).await;
         Ok(BrowserResult::ok("tab closed".to_string(), curl, title, 0))
+    }
+
+    /// P4 多标签：Cdp 后端 new_tab 真页钩子（非 Cdp 后端 = 空操作）。
+    /// 失败回滚：移除刚加的 tab 与真页并复位 current_tab，防 `tabs` 表/真页表错位。
+    #[cfg(feature = "stealth-net")]
+    async fn cdp_new_tab_hook(
+        &self,
+        session_id: &str,
+        index: usize,
+        url: Option<&str>,
+        prev_current: usize,
+    ) -> Result<(), BrowserError> {
+        let backend = {
+            self.sessions
+                .read()
+                .await
+                .get(session_id)
+                .map(|s| s.backend)
+        };
+        if backend != Some(BackendKind::Cdp) {
+            return Ok(());
+        }
+        if let Err(e) = self.cdp_ensure_page(session_id, index).await {
+            self.rollback_new_tab(session_id, index, prev_current).await;
+            return Err(e);
+        }
+        if let Some(u) = url.map(str::trim).filter(|u| !u.is_empty()) {
+            // 新页落 URL：走 CDP 导航（含礼貌/SSRF 门）；失败回滚簿记并如实报错
+            if let Err(e) = self.cdp_navigate(session_id, u).await {
+                self.rollback_new_tab(session_id, index, prev_current).await;
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// P4 多标签：非 stealth-net 构建的 new_tab 钩子（无 CDP 真页，空操作）。
+    #[cfg(not(feature = "stealth-net"))]
+    async fn cdp_new_tab_hook(
+        &self,
+        _session_id: &str,
+        _index: usize,
+        _url: Option<&str>,
+        _prev_current: usize,
+    ) -> Result<(), BrowserError> {
+        Ok(())
+    }
+
+    /// P4 多标签：Cdp 后端 close_tab 真页钩子（best-effort 真关页 + 移出页表）。
+    #[cfg(feature = "stealth-net")]
+    async fn cdp_close_tab_hook(&self, session_id: &str, index: usize) {
+        let backend = {
+            self.sessions
+                .read()
+                .await
+                .get(session_id)
+                .map(|s| s.backend)
+        };
+        if backend == Some(BackendKind::Cdp) {
+            self.cdp_drop_page(session_id, index).await;
+        }
+    }
+
+    /// P4 多标签：非 stealth-net 构建的 close_tab 钩子（空操作）。
+    #[cfg(not(feature = "stealth-net"))]
+    async fn cdp_close_tab_hook(&self, _session_id: &str, _index: usize) {}
+
+    /// P4 多标签：回滚 `new_tab` 簿记（真开页/落 URL 失败时）。
+    #[cfg(feature = "stealth-net")]
+    async fn rollback_new_tab(&self, session_id: &str, index: usize, prev_current: usize) {
+        // 真页回滚：页表按同序号移除（页表未长到该序号时为空操作）
+        self.cdp_drop_page(session_id, index).await;
+        let mut sessions = self.sessions.write().await;
+        if let Some(session) = sessions.get_mut(session_id) {
+            if session.tabs.len() > index {
+                session.tabs.truncate(index);
+            }
+            session.current_tab = prev_current.min(session.tabs.len().saturating_sub(1));
+            let cur = session.current_tab;
+            for (i, t) in session.tabs.iter_mut().enumerate() {
+                t.active = i == cur;
+            }
+        }
     }
 
     /// Close a session（同时丢弃其 CDP 页面）

@@ -910,26 +910,40 @@ impl BrowserEngine {
         Ok(browser)
     }
 
-    /// 会话 CDP 页面（懒创建 + stealth + 会话 UA）
+    /// 会话当前 tab 的真实页（懒创建：按 tab index 建页 + stealth + 会话 UA）。
+    /// 多标签（P4）：每 tab 一真页，下标与 `BrowserSession.tabs` / `current_tab` 对齐。
     #[cfg(feature = "stealth-net")]
     pub(crate) async fn cdp_page(&self, session_id: &str) -> Result<Page, BrowserError> {
-        {
+        let active = {
             let sessions = self.sessions.read().await;
             sessions
                 .get(session_id)
-                .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?;
-        }
+                .ok_or_else(|| BrowserError::SessionNotFound(session_id.to_string()))?
+                .current_tab
+        };
+        self.cdp_ensure_page(session_id, active).await?;
+        let pages = self.cdp_pages.read().await;
+        pages
+            .get(session_id)
+            .and_then(|v| v.get(active))
+            .cloned()
+            .ok_or_else(|| BrowserError::ActionFailed(format!("cdp page missing: tab {active}")))
+    }
+
+    /// 保证会话页表长到 `index`（缺哪个 tab 的真页就补哪个；不变量 len == tabs.len()）。
+    /// 同会话多页共享同一份事件计数（`cdp_counters` 按会话号聚合 ⇒ [verify] 回执跨 tab）。
+    #[cfg(feature = "stealth-net")]
+    pub(crate) async fn cdp_ensure_page(
+        &self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<(), BrowserError> {
         {
             let pages = self.cdp_pages.read().await;
-            if let Some(page) = pages.get(session_id) {
-                return Ok(page.clone());
+            if pages.get(session_id).is_some_and(|v| v.len() > index) {
+                return Ok(());
             }
         }
-        let browser = self.cdp_browser().await?;
-        let page = browser
-            .new_page("about:blank")
-            .await
-            .map_err(|e| BrowserError::ActionFailed(format!("cdp new_page: {e}")))?;
         let ua = self
             .sessions
             .read()
@@ -937,17 +951,38 @@ impl BrowserEngine {
             .get(session_id)
             .map(|s| s.user_agent.clone())
             .unwrap_or_default();
-        page.enable_stealth_mode_with_agent(&ua)
-            .await
-            .map_err(|e| BrowserError::ActionFailed(format!("cdp stealth: {e}")))?;
-        // P1：开 Runtime/Network 域并挂事件泵（console 错误 / 失败请求 → 会话计数）。
-        // 泵随页面存活；承载其任务的 runtime 必须长命（见 crystal serve browser_runtime）。
-        self.attach_cdp_events(session_id, &page).await?;
-        self.cdp_pages
-            .write()
-            .await
-            .insert(session_id.to_string(), page.clone());
-        Ok(page)
+        let browser = self.cdp_browser().await?;
+        let mut pages = self.cdp_pages.write().await;
+        let v = pages.entry(session_id.to_string()).or_default();
+        while v.len() <= index {
+            let page = browser
+                .new_page("about:blank")
+                .await
+                .map_err(|e| BrowserError::ActionFailed(format!("cdp new_page: {e}")))?;
+            page.enable_stealth_mode_with_agent(&ua)
+                .await
+                .map_err(|e| BrowserError::ActionFailed(format!("cdp stealth: {e}")))?;
+            // P1：开 Runtime/Network 域并挂事件泵（console 错误 / 失败请求 → 会话计数）。
+            // 泵随页面存活；承载其任务的 runtime 必须长命（见 crystal serve browser_runtime）。
+            self.attach_cdp_events(session_id, &page).await?;
+            v.push(page);
+        }
+        Ok(())
+    }
+
+    /// 真关会话某 tab 的页（多标签 CloseTab 调用；best-effort，关不掉不挡流程）。
+    #[cfg(feature = "stealth-net")]
+    pub(crate) async fn cdp_drop_page(&self, session_id: &str, index: usize) {
+        let removed = {
+            let mut pages = self.cdp_pages.write().await;
+            match pages.get_mut(session_id) {
+                Some(v) if v.len() > index => Some(v.remove(index)),
+                _ => None,
+            }
+        };
+        if let Some(page) = removed {
+            let _ = page.close().await;
+        }
     }
 
     /// 取/建会话的 CDP 事件计数（Arc 共享给事件泵与回执读取）
