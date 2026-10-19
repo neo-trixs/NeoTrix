@@ -4,16 +4,24 @@ use std::collections::VecDeque;
 
 use crate::l1_action::nt_io::nt_io_provider::context_budget::estimate_tokens;
 
-/// Precise token counter. **单一事实源 (P0-7)**: 委托 `context_budget::estimate_tokens`,
-/// 即 tiktoken cl100k_base 精确计数优先, tiktoken 不可用 (如离线首跑) 时回退
-/// CJK 感知逐字符估算。BPE 由 estimate_tokens 内部进程级 `OnceLock` 构建一次。
+/// Token 计数 = counted/estimated **二态统一入口**（T4 记账诚实化, 2026-10-19）。
+///
+/// **单一事实源 (P0-7) = `nt_core_llm`**: 委托 `nt_core_llm::count_tokens`,
+/// counted 态优先（tiktoken cl100k_base，词表编译期嵌入、进程级 `OnceLock` 单例），
+/// 构建不可用才回退 CJK 感知估算（`estimate_tokens` 口径）。
+///
+/// ⚠️ 2026-10-19 勘误：旧文档宣称"tiktoken 精确计数优先 + BPE OnceLock"，
+/// 但实现一直只是 `estimate_tokens` 穿透（tiktoken-rs 为在树死依赖）——
+/// T4 接线后（2026-10-19）本文档所述语义才成真。
 pub fn count_tokens(text: &str) -> usize {
-    estimate_tokens(text)
+    crate::l1_action::nt_core_llm::count_tokens(text)
 }
 
 /// 按 token 预算截断字符串 (Layer-3 microcompact 口径)。
-/// 用统一 estimator 二分查找最大字符前缀: 预算按 `estimate_tokens` 计, 与
-/// `count_tokens`/`estimate_tokens` 同口径, 不再用 `chars().take(200)` 字符口径。
+/// 用 `estimate_tokens`（**estimated 口径**）二分查找最大字符前缀，不再用
+/// `chars().take(200)` 字符口径。
+/// ⚠️ T4 (2026-10-19)：截断口径 = estimated；截断后记账由调用方以 counted 态重算
+/// （二叉搜索若改用 counted 每次迭代一次 BPE 编码，成本过高；两态微差见 `count_tokens`）。
 /// 字符边界安全 (按 char 迭代, 不会切坏 UTF-8 / CJK)。
 fn truncate_to_token_budget(text: &str, budget: usize) -> String {
     if estimate_tokens(text) <= budget {
@@ -48,8 +56,10 @@ pub struct ContextPipeline {
     pub max_tokens: usize,
     pub budget_high: f64,
     pub budget_low: f64,
-    /// When true, `push` counts tokens with tiktoken instead of trusting the
-    /// caller's chars/4 estimate (which over-counts CJK text badly).
+    /// When true, `push` counts tokens with the counted 态（tiktoken cl100k,
+    /// 见 `count_tokens`）instead of trusting the caller's estimate.
+    /// 2026-10-19（T4）：此前 `count_tokens` 实为估算穿透 ⇒ 本开关名不副实；
+    /// 接线后语义成真。
     pub use_tiktoken: bool,
 }
 
@@ -95,8 +105,8 @@ impl ContextPipeline {
         }
 
         // Layer 1: Budget reduce — trim oversized tool outputs.
-        // Token-consistent: estimator is chars/4 everywhere, so a turn budgeted
-        // at `max_turn_tokens` keeps `max_turn_tokens * 4` chars (bytes/4 ≈ tokens).
+        // 裁剪步长 = char 启发式（1 token ≈ 4 chars；CJK 偏保守），
+        // 其后 token_count 以当前口径重算（use_tiktoken ⇒ counted 态；T4）。
         let max_turn_tokens = self.max_tokens / 4;
         for turn in &mut self.turns {
             if turn.token_count > max_turn_tokens && turn.priority < 4 {

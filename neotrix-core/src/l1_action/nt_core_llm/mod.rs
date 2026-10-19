@@ -70,6 +70,10 @@ fn is_cjk_char(c: char) -> bool {
 /// `nt_forecast::test_estimate_tokens_cjk_aware` 把本函数标为"单一事实源
 /// (P0-7)", 要求 11 个 ASCII 字符 = 2 token (与 tiktoken cl100k 一致);
 /// 向上取整会得 3。非空最小 1 的约定保留, 预算不足时由调用方按需加严。
+///
+/// ⚠️ 本函数是**估算（estimated 态）**，非 BPE 计数；需要真计数（counted 态）用
+/// [`count_tokens`]（tiktoken cl100k，构建不可用自回退本函数）。两态数值可不同，
+/// 见 [`count_tokens`] 口径警告。
 pub fn estimate_tokens(text: &str) -> usize {
     // 空串同样走 `.max(1)`: nt_forecast 的"单一事实源"契约要求空串 = 1
     // (保守上界, 预算侧不为空串开口子)。
@@ -83,6 +87,36 @@ pub fn estimate_tokens(text: &str) -> usize {
         }
     }
     (cjk + rest / 4).max(1)
+}
+
+/// counted 态：tiktoken cl100k_base **真计数**（T4 记账诚实化, 2026-10-19）。
+///
+/// 词表编译期嵌入（tiktoken-rs 0.12 `include_str!("assets/cl100k_base.tiktoken")`
+/// 实证）⇒ 无运行期网络依赖；构建失败仅剩理论可能 ⇒ 返回 `None` 交由调用方回退。
+/// CoreBPE 进程级 `OnceLock` 构建一次（首次调用有一次性构建开销）。
+/// 空串 counted = 0（与 `estimate_tokens` 的空串=1 契约不同，见 `count_tokens`）。
+pub fn count_tokens_precise(text: &str) -> Option<usize> {
+    static CL100K: std::sync::OnceLock<Option<tiktoken_rs::CoreBPE>> = std::sync::OnceLock::new();
+    let bpe = CL100K
+        .get_or_init(|| tiktoken_rs::cl100k_base().ok())
+        .as_ref()?;
+    Some(bpe.encode_ordinary(text).len())
+}
+
+/// counted/estimated **二态统一入口**（T4）。
+///
+/// 优先 [`count_tokens_precise`]（counted 态）；仅构建不可用时回退
+/// [`estimate_tokens`]（estimated 态，CJK 启发式）。
+/// ⚠️ 两态数值可不同（长重复串/罕见字符差异最大）——**同一预算断言必须固定口径**，
+/// 混用两态比较会让「预算内」判定漂移。热路径（逐行/逐字符循环）保持
+/// `estimate_tokens`；结算/记账点用本函数。
+pub fn count_tokens(text: &str) -> usize {
+    resolve_token_count(count_tokens_precise(text), text)
+}
+
+/// 二态选择（纯函数，独立可测：counted 优先 / estimated 回退两个分支）。
+fn resolve_token_count(precise: Option<usize>, text: &str) -> usize {
+    precise.unwrap_or_else(|| estimate_tokens(text))
 }
 
 /// 截断标记 —— 全仓唯一字面源（T1 截断诚实化, 2026-10-19）。
@@ -403,5 +437,47 @@ mod t1_truncation_honesty_tests {
         let twice_s: &str = &twice;
         assert!(twice_s.ends_with(TRUNCATION_MARKER));
         assert!(estimate_tokens(twice_s) <= 100);
+    }
+}
+
+#[cfg(test)]
+mod t4_token_counting_tests {
+    use super::*;
+
+    #[test]
+    fn counted_state_hits_cl100k_reference() {
+        // P0-7 校准用例：cl100k("hello world") = 2。counted 态必须命中参考值。
+        assert_eq!(count_tokens_precise("hello world"), Some(2));
+        // 统一入口在 counted 可用时必须走 counted（不得静默回退）。
+        assert_eq!(count_tokens("hello world"), 2);
+    }
+
+    #[test]
+    fn counted_and_estimated_diverge_on_repetition() {
+        // 长重复串是两态差异最大的形态之一（BPE 有长合并 token；估算按 len/4）。
+        let text = "a".repeat(200);
+        let est = estimate_tokens(&text); // 200/4 = 50
+        let cnt = count_tokens(&text);
+        assert!(
+            cnt < est,
+            "counted {} 应低于 estimated {}（200×'a' 合并不足 50 token）",
+            cnt,
+            est
+        );
+        assert_eq!(count_tokens_precise(&text), Some(cnt));
+    }
+
+    #[test]
+    fn two_state_selection_both_branches_execute() {
+        // counted 优先分支
+        assert_eq!(resolve_token_count(Some(7), "任意文本"), 7);
+        // 回退分支（真实执行，非空洞）：None ⇒ estimate 口径
+        assert_eq!(
+            resolve_token_count(None, "任意文本"),
+            estimate_tokens("任意文本")
+        );
+        // 空串二态差异显式化：counted=0 / estimated=1 —— 记账须知悉。
+        assert_eq!(resolve_token_count(Some(0), ""), 0);
+        assert_eq!(resolve_token_count(None, ""), estimate_tokens(""));
     }
 }

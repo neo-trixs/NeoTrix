@@ -148,9 +148,10 @@ pub(crate) fn distill_output(content: &str, max_tokens: usize) -> String {
         }
     }
 
-    // 不变量兜底: 任何极端 BPE 情况下仍强制截断到预算。
-    // 注意不能依赖 truncate_preserving — 其内部用保守 char 估算,
-    // 在 tiktoken 精确计数下可能仍超预算。改为逐字符裁剪直至精确达标。
+    // 不变量兜底: 估算口径下仍强制截断到预算。
+    // 注意不能依赖 truncate_preserving — 其内部按 estimate_tokens（CJK 启发式估算,
+    // 非 BPE 计数）结算; 服务端真 tokenizer 切分与估算口径存在偏差, 极端文本仍可能超。
+    // 本路径口径统一 = estimate_tokens, 逐字符裁剪至估算达标（真计数: nt_core_llm::count_tokens）。
     if estimate_tokens(&out) > max_tokens {
         // 保留头部信息密度: 从尾部逐步裁减到预算内。
         // ⛔⛔ 死循环修复（2026-10-07，对齐 neobot `nt_output_distill.rs` 已修范式 `8196dd10`）：
