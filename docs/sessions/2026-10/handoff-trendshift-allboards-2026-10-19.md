@@ -454,3 +454,86 @@ gate rc=0
 
 ### 18.6 下一批（文档 §9 同源）
 rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-28 未动且全仓 rustls 用户恰此 2 文件）→ scraper→0.27（1 块，fxhash）→ wasmtime 42→49（至多 8，先评 API 面）；anydoc（zip 8.6.0）与 agent-sandbox 簇上游卡死，仅监控。
+
+## §19 依赖审计 Batch-3：rustls 簇 —— 54→49 块（2026-10-19，同会话续）
+
+承接 §18.6 第 1 项（rustls 0.21→0.23）。全表见 `docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §10（§9 = 滚动候选清单，已含 scraper / wasmtime 侦察结论）。
+
+### 19.1 提交面
+| # | commit | 内容 |
+|---|---|---|
+| M | `e5bd80b78` | Batch-3（6 文件 = manifest + Cargo.lock + ca_cert.rs + mitm.rs + TODO.yml + triage §5/§9/§10）；已推 origin（`a9142c791..e5bd80b78`） |
+
+### 19.2 修了什么（净清 5 块：54→49）
+- **rustls 0.21→0.23.46（ring 面）**：`default-features=false + ["ring","std","tls12","logging"]`（与树内 hyper-rustls←reqwest 面统一：零新增依赖、无双 provider 歧义）；**tokio-rustls 0.24→0.26.5**。
+- 迁移 4 类断点（全在 `ca_cert.rs` + `mitm.rs`）：① pki_types 化（`CertificateDer`/`PrivateKeyDer`）；② `builder_with_provider(ring)` + `with_safe_default_protocol_versions`；③ 套件过滤改覆写 `CryptoProvider.cipher_suites`（0.23 已移除 `with_cipher_suites`）；④ `_NoCertVerifier` → `client::danger::ServerCertVerifier` **4 必填方法** + `#[derive(Debug)]`（trait 新增 Debug 约束；`UnixTime` 取代 `SystemTime`、scts 参数删除）。
+- **新增护栏** `test_mitm_tls_handshake_smoke`：CA 签发服务端 ↔ `_NoCertVerifier` 客户端 = tokio duplex 内**真实 TLS13 握手 + 4 字节往返**（走生产路径 `build_client_tls_config(&[])` 空过滤 fallback 分支）。
+- 离树：rustls 0.21.12 + rustls-webpki 0.101.7 + sct 0.7.1 + tokio-rustls 0.24.1（RUSTSEC-2026-0346+0349、2026-0098/0099/0104）；入锁 rustls-webpki 0.103.15。
+- 账目对平：39 vuln + 10 unmaintained + 0 wildcard = **49** ✓。
+
+### 19.3 验证链（全绿）
+| 步骤 | 结果 |
+|---|---|
+| check1 `-p neotrix --tests` | rc=0（一次过） |
+| `cargo test -p neotrix --lib` | rc=0：**14239 passed** / 0 failed / 41 ignored（含新冒烟 ok） |
+| check2 `--all-targets -p neotrix` | rc=0 |
+| deny `--all-features` | 49 块；rustls 0.21 / webpki 0.101 残留 = 0 |
+| 警告面 | ca_cert.rs / mitm.rs 0 条 |
+
+### 19.4 并发实录（一则，值得记）
+- **共享 index 陈旧暂存**：提交前卫生门发现 `neotrix-core/Cargo.toml` = `MM`——index 里躺着他窗**陈旧暂存**（pg_e2e `required-features` 修回的 pre-fix 版本，`git diff --cached` 实证），worktree 才是正确现状（HEAD + 我方改动）。判读：他窗曾 `git add` 后改用 `--only` 提交（取 worktree、绕过 index）⇒ index 残留旧快照。处置：**不动 index**，`--only` 取 worktree ⇒ 提交未卷他窗内容。教训加固：该情势下**核对"将提交内容"必须用 `git diff HEAD -- <file>`（worktree vs HEAD），不可用 `git diff --cached`**。
+- 提交号锚定 `e5bd80b78` 自查（未被他窗 HEAD 推进干扰）；mtime 卫生门（六文件 `git status --porcelain` 复核）通过后才提交 ✓。
+
+### 19.5 收工自查
+- `--only` 数组列名（zsh）+ 归属自查：`git log -S "test_mitm_tls_handshake_smoke"` 唯一落点 = 本提交 ✓；反向（近 3 次触及我方 2 个 .rs 的提交）仅本提交 ✓。
+- `nt_lock_audit.py` 重跑（.rs 已改）：**0 可疑** ✓；`nt_molt.py --check`：18 条在账 ✓。
+- 未动他窗 WIP；未新增 worktree；deny 计数沿用固化口径 `rg -o '^(error|warning)\[[a-z-]+\]'`。
+- TODO `cargo-audit-findings-triage` 保持 pending（余 scraper / wasmtime + anydoc / agent-sandbox 监控）。
+
+### 19.6 下一批（文档 §9 滚动清单）
+- ✅ rustls（本轮）→ ⏳ **scraper→0.27.0（同会话起步：manifest 一行 `neotrix-core/Cargo.toml:164`；侦察=代码 0 行预期；fxhash 随 selectors 0.38 离树，rustc-hash 已在树）**。
+- wasmtime 42→48.0.6/≥49.0.3：**侦察完成，条件 NO-GO**——8 块仅在 48.0.6+/≥49.0.3 全清，但 MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）；46.0.3/47.0.4 兼容钉版但只清 3/8；API 面（19 行调用）无需改代码。
+- anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
+
+## §20 依赖审计 Batch-4：scraper 簇 —— 49→48 块（2026-10-19 同会话续）
+
+承接 §19.6 第 1 项（scraper→0.27）。全表见 `docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §11（§9 = 滚动清单，wasmtime 已定条件 NO-GO）。
+
+### 20.1 提交面
+| # | commit | 内容 |
+|---|---|---|
+| M | `fa778b775` | Batch-4（4 文件 = manifest 一行 + Cargo.lock + triage §1/§5/§9/§11 + TODO.yml） |
+| H | 本节提交 | handoff §19+§20 + attest + triage §11.3 措辞修正；M/H 同批推送 origin |
+
+### 20.2 修了什么（净清 1 块：49→48）
+- scraper 0.19.1→0.27.0（**代码 0 行**：4 文件 65 处命中全在 0.27 保留 API；`cargo check --tests` rc=0 一次过实证 = 侦察预判命中）。
+- fxhash 0.2.1 离树（selectors 0.25→0.38 以 rustc-hash 替代；RUSTSEC-2025-0057 无安全升版 ⇒ **换宿主是唯一路径**）。
+- 链更新：servo_arc 0.4.3 · string_cache 0.9 · string_cache_codegen 0.6.1 · tendril 0.5.1 · +web_atoms 0.2.6。
+- 账目对平：39 vuln + 9 unmaintained + 0 wildcard = **48** ✓；新链节点 deny 命中 = 0。
+
+### 20.3 验证链
+| 步骤 | 结果 |
+|---|---|
+| `cargo update -p scraper --precise 0.27.0` | ok |
+| check1 `-p neotrix --tests` | rc=0（一次过） |
+| check2 `--all-targets -p neotrix` | rc=0 |
+| 定向域 `-- nt_io_browser_engine` | 45 passed / 0 failed |
+| ca_cert 冒烟（全量日志内） | ok（含 handshake_smoke） |
+| 全量 `--lib` | 14256 passed / 4 failed（**归因他窗 WIP，见 20.4**）/ 41 ignored |
+| deny | 48 块；fxhash 残留 0 |
+
+### 20.4 并发实录：api_proxy 4 失败的完整归因（防下一窗误判）
+- 现象：16:33 全量 `--lib` 4 failed，全在 `nt_shield_traffic::api_proxy::tests`（usage/cache 断言 None≠Some(0/50/900)），定向复跑同 4 例（确定性，非 flaky）。
+- 归因证据链：① 我方提交未触及 api_proxy.rs（`git show --stat` 空）；② 他窗在飞 WIP diff **+350/−60**，4 个失败测试**正是其新增**（diff 内 `+fn test_...` + 「修复前红」TDD 注释）；③ mtime 链：16:04:27 轮 3 全绿 → 16:17:06 api_proxy.rs 被改写 → 16:33:11 出现该 4 失败；④ 语义无交集（usage JSON ≠ rustls/scraper 依赖面）。
+- 处置：未触碰、未代修、未提交其文件；推送不含该 WIP ⇒ CI 不受影响。
+- ⚠️ 下一窗复跑若见这 4 失败：先查 api_proxy.rs mtime/WIP，勿归因依赖轮（完整版在 triage §11.4）。
+
+### 20.5 收工自查
+- `--only` 数组列名 + 归属自查：`git log -S 'scraper = "0.27.0"'` 唯一落点 = `fa778b775` ✓。
+- 轮 4 未改 `.rs` ⇒ `nt_lock_audit.py` 沿用轮 3 重跑值（0 可疑）合规；`nt_molt.py --check` 重跑：18 条在账 ✓。
+- 未动他窗 WIP（api_proxy.rs 仅取证）；未新增 worktree；TODO 保持 pending（余 wasmtime 待决 + 上游监控）。
+
+### 20.6 下一批
+- **wasmtime 42→48.0.6/≥49.0.3**：条件 NO-GO（MSRV 硬阻断）——前置 = 抬 `rust-toolchain.toml` 1.94→≥1.95/1.96 **显式决策**（该文件自带警示：改 = 一次需全量 CI 绿的显式决策，⛔ 不要顺手改；与 `ci-clippy-1.99-lint-drift` 耦合）。抬版后 = 1 行 manifest + 1 行工具链 + 0 行代码预期 ⇒ 清 8 块。
+- anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
+- 长尾 6：zim / tun-rs 上游卡死；bincode 全系停维（需换库）；ttf-parser 可迁 skrifa（低优先）。

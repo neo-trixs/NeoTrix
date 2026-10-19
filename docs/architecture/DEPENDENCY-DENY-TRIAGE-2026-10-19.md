@@ -184,7 +184,7 @@ cargo deny --all-features check
 
 | 步骤 | 命令 | 结果 |
 |---|---|---|
-| update | `cargo update -p scraper --precise 0.27.0` | ok（151 依赖无动） |
+| update | `cargo update -p scraper --precise 0.27.0` | ok（链内定向更新；另有 151 依赖因版本范围未动） |
 | check1 | `cargo check -p neotrix --tests` | rc=0（一次过） |
 | check2 | `cargo check --all-targets -p neotrix` | rc=0 |
 | 定向域①（scraper 4 文件） | `cargo test -p neotrix --lib -- nt_io_browser_engine` | 45 passed / 0 failed |
