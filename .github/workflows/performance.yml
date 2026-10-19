@@ -16,6 +16,12 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  # Single source of truth for bench targets. Mirrors the [[bench]] targets
+  # declared in neotrix-core/Cargo.toml (harness = false). Auto-discovered
+  # assets without a [[bench]] declaration are intentionally not run here:
+  # mail_benchmark.rs (stub) and neotrix_benchmarks.rs (custom main).
+  # The "Verify bench targets" step fails fast if this list drifts.
+  BENCH_TARGETS: "act_c3 memory_bench repair_c3 security_bench shield_c3"
 
 jobs:
   bench:
@@ -39,24 +45,56 @@ jobs:
           rustc --version
           cargo --version
 
+      - name: Verify bench targets
+        working-directory: neotrix-core
+        run: |
+          missing=0
+          for b in $BENCH_TARGETS; do
+            if [ ! -f "benches/$b.rs" ]; then
+              echo "::error::bench target '$b' has no benches/$b.rs"
+              missing=1
+            fi
+          done
+          for f in benches/*.rs; do
+            b=$(basename "$f" .rs)
+            case " $BENCH_TARGETS " in
+              *" $b "*) ;;
+              *) echo "::warning::bench '$b' exists but is not in BENCH_TARGETS (will not run)" ;;
+            esac
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
       - name: Build benchmarks
         working-directory: neotrix-core
-        run: cargo bench --no-run --bench core_bench --bench vector_ops --bench seal_loop --bench real_tasks --bench capability_c3 --bench shield_c3 --bench repair_c3 --bench memory_c3 --bench act_c3
+        run: |
+          BENCH_ARGS=""
+          for b in $BENCH_TARGETS; do BENCH_ARGS="$BENCH_ARGS --bench $b"; done
+          echo "building:$BENCH_ARGS"
+          cargo bench --no-run $BENCH_ARGS
 
       - name: Run benchmarks
         working-directory: neotrix-core
+        env:
+          BENCH_FILTER: ${{ github.event.inputs.bench_filter }}
+          SAMPLE_SIZE: ${{ github.event.inputs.sample_size }}
         run: |
-          BENCH_FILTER="${{ github.event.inputs.bench_filter }}"
-          SAMPLE_SIZE="${{ github.event.inputs.sample_size }}"
-          FILTER_FLAG=""
+          # Scheduled runs have empty inputs; workflow_dispatch defaults do not
+          # apply to schedule triggers. Default here or criterion gets a
+          # `--sample-size` with no value and every weekly run fails.
+          SAMPLE_SIZE="${SAMPLE_SIZE:-10}"
           if [ -n "$BENCH_FILTER" ]; then
-            FILTER_FLAG="--bench $BENCH_FILTER"
+            case " $BENCH_TARGETS " in
+              *" $BENCH_FILTER "*) ;;
+              *) echo "::error::unknown bench_filter '$BENCH_FILTER'; valid targets: $BENCH_TARGETS"; exit 1 ;;
+            esac
+            TARGETS="$BENCH_FILTER"
+          else
+            TARGETS="$BENCH_TARGETS"
           fi
-          cargo bench \
-            --bench core_bench --bench vector_ops --bench seal_loop --bench real_tasks --bench capability_c3 \
-            --bench shield_c3 --bench repair_c3 --bench memory_c3 --bench act_c3 \
-            $FILTER_FLAG \
-            -- --warm-up-time 3 --measurement-time 10 --sample-size ${SAMPLE_SIZE}
+          BENCH_ARGS=""
+          for b in $TARGETS; do BENCH_ARGS="$BENCH_ARGS --bench $b"; done
+          echo "running:$BENCH_ARGS (sample-size=$SAMPLE_SIZE)"
+          cargo bench $BENCH_ARGS -- --warm-up-time 3 --measurement-time 10 --sample-size "$SAMPLE_SIZE"
 
       - name: Upload bench results
         if: always()
@@ -77,15 +115,8 @@ jobs:
             let summary = '## Performance Benchmark Results\n\n';
             summary += `Run: [${context.runId}](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})\n\n`;
             summary += '| Benchmark | Status |\n|-----------|--------|\n';
-            summary += '| core_bench | Completed |\n';
-            summary += '| vector_ops | Completed |\n';
-            summary += '| seal_loop | Completed |\n';
-            summary += '| real_tasks | Completed |\n';
-            summary += '| capability_c3 | Completed |\n';
-            summary += '| shield_c3 | Completed |\n';
-            summary += '| repair_c3 | Completed |\n';
-            summary += '| memory_c3 | Completed |\n';
-            summary += '| act_c3 | Completed |\n';
+            const targets = (process.env.BENCH_TARGETS || '').trim().split(/\s+/).filter(Boolean);
+            for (const bench of targets) summary += `| ${bench} | Completed |\n`;
             github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
