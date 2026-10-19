@@ -161,17 +161,23 @@ pub fn build_mitm_server_config(
 ) -> Result<Arc<rustls::ServerConfig>, String> {
     let (cert_pem, key_pem) = ca._generate_server_cert(hostname)?;
 
+    // rustls 0.23：Certificate/PrivateKey 包装改为 pki_types DER 类型（try_from 自动识别 PKCS8）。
     let cert_der = pem_to_der(&cert_pem, "CERTIFICATE")?;
-    let cert = rustls::Certificate(cert_der);
+    let cert = rustls::pki_types::CertificateDer::from(cert_der);
 
     let key_der = pem_to_der(&key_pem, "PRIVATE KEY")?;
-    let key = rustls::PrivateKey(key_der);
+    let key = rustls::pki_types::PrivateKeyDer::try_from(key_der)
+        .map_err(|e| format!("server key: {}", e))?;
 
-    let config = rustls::ServerConfig::builder()
-        .with_safe_defaults()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .map_err(|e| format!("server config: {}", e))?;
+    // 0.23 起 crypto provider 显式化：树内已统一 ring（零新增依赖）。
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|e| format!("protocol versions: {}", e))?
+    .with_no_client_auth()
+    .with_single_cert(vec![cert], key)
+    .map_err(|e| format!("server config: {}", e))?;
 
     Ok(Arc::new(config))
 }
@@ -181,7 +187,12 @@ pub fn build_client_tls_config(
 ) -> Result<Arc<rustls::ClientConfig>, String> {
     use rustls::SupportedCipherSuite;
 
-    let suites: Vec<SupportedCipherSuite> = rustls::ALL_CIPHER_SUITES.iter()
+    // 0.23 起套件选择从 builder 移到 provider（with_cipher_suites 已移除）：
+    // 自定义 CryptoProvider.cipher_suites；空过滤则退回 provider 默认套件。
+    let mut provider = rustls::crypto::ring::default_provider();
+    let suites: Vec<SupportedCipherSuite> = provider
+        .cipher_suites
+        .iter()
         .copied()
         .filter(|cs| {
             match cs {
@@ -196,20 +207,21 @@ pub fn build_client_tls_config(
         .collect();
 
     if suites.is_empty() {
-        // Fallback to safe defaults
-        return Ok(Arc::new(
-            rustls::ClientConfig::builder()
-                .with_safe_defaults()
-                .with_custom_certificate_verifier(Arc::new(_NoCertVerifier))
-                .with_no_client_auth()
-        ));
+        // Fallback to safe defaults（默认版本 + 默认套件，仅覆盖证书校验）。
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("protocol versions: {}", e))?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(_NoCertVerifier))
+            .with_no_client_auth();
+        return Ok(Arc::new(config));
     }
 
-    let config = rustls::ClientConfig::builder()
-        .with_cipher_suites(&suites)
-        .with_safe_default_kx_groups()
+    provider.cipher_suites = suites;
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| format!("protocol versions: {}", e))?
+        .dangerous()
         .with_custom_certificate_verifier(Arc::new(_NoCertVerifier))
         .with_no_client_auth();
 
@@ -231,19 +243,43 @@ fn cipher_suite_name_match(suite: &rustls::CipherSuite, name: &str) -> bool {
     )
 }
 
+#[derive(Debug)]
 pub struct _NoCertVerifier;
 
-impl rustls::client::ServerCertVerifier for _NoCertVerifier {
+impl rustls::client::danger::ServerCertVerifier for _NoCertVerifier {
     fn verify_server_cert(
         &self,
-        _end_entity: &rustls::Certificate,
-        _intermediates: &[rustls::Certificate],
-        _server_name: &rustls::ServerName,
-        _scts: &mut dyn Iterator<Item = &[u8]>,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
         _ocsp_response: &[u8],
-        _now: std::time::SystemTime,
-    ) -> Result<rustls::client::ServerCertVerified, rustls::Error> {
-        Ok(rustls::client::ServerCertVerified::assertion())
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        rustls::crypto::ring::default_provider()
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 
@@ -357,5 +393,39 @@ mod tests {
             0x16, 0x03, 0x01, 0x00, 0x00, // TLS record header (dummy length)
         ];
         assert!(parse_sni_from_client_hello(&hello).is_none());
+    }
+
+    #[tokio::test]
+    async fn test_mitm_tls_handshake_smoke() {
+        // 迁移护栏（rustls 0.21→0.23）：服务端（CA 签发证书）与客户端（_NoCertVerifier）
+        // 必须完成真实 TLS 握手并往返数据 —— 覆盖 provider/verifier/pki_types 三处接线。
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let mgr = CaCertManager::new();
+        mgr._ensure_ca().expect("ca ok");
+        let server_cfg = build_mitm_server_config(&mgr, "example.com").expect("server cfg");
+        let client_cfg = build_client_tls_config(&[]).expect("client cfg");
+
+        let acceptor = tokio_rustls::TlsAcceptor::from(server_cfg);
+        let connector = tokio_rustls::TlsConnector::from(client_cfg);
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+
+        let server = tokio::spawn(async move {
+            let mut tls = acceptor.accept(server_io).await.expect("accept");
+            let mut buf = [0u8; 4];
+            tls.read_exact(&mut buf).await.expect("read");
+            tls.write_all(&buf).await.expect("echo");
+            tls.flush().await.ok();
+            buf
+        });
+
+        let domain = rustls::pki_types::ServerName::try_from("example.com").expect("domain");
+        let mut tls = connector.connect(domain, client_io).await.expect("connect");
+        tls.write_all(b"ping").await.expect("write");
+        let mut resp = [0u8; 4];
+        tls.read_exact(&mut resp).await.expect("read echo");
+        assert_eq!(&resp, b"ping");
+        let seen = server.await.expect("join");
+        assert_eq!(&seen, b"ping");
     }
 }

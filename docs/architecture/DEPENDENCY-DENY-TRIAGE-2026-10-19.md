@@ -9,12 +9,12 @@
 
 ## 1. 结果摘要（before → after，均为 `--all-features`）
 
-| 面 | before（洁净基线） | 第一轮后 | **第二轮后（§8）** |
-|---|---|---|---|
-| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** |
-| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 vuln + 10 unmaintained + 0 wildcard） |
-| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非本轮新增、非阻断） |
-| `rc` | 3 | 1 | 1（仅 advisories 非空；bans / licenses / sources 全 ok） |
+| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | **第三轮后（§10）** |
+|---|---|---|---|---|
+| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** |
+| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** |
+| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） |
+| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） |
 
 ⚠️ **口径差备忘**：默认 feature 跑（无 `--all-features`）下 sandbox/self-update 簇不可见
 （本轮实测 before=22 vuln + 9 unmaintained + 5 wildcard；all-features before=59+12+6）。
@@ -58,18 +58,18 @@
 | 测试（neotrix lib） | `cargo test -p neotrix --lib` | 首跑 rc=101：**他窗 WIP 中间态**（见 §6），重试结果见 handoff |
 | deny 前后 | §1 表（洁净基线 worktree 对照） | bans 6→0；advisories −8 |
 
-## 5. 残留 63 块分簇（blocking 宿主 → 裁决）
+## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第三轮后 49**）
 
 | 簇 | 块数 | 宿主链 | 裁决 |
 |---|---|---|---|
 | **agent-sandbox**（sandbox feature，可选） | **31** | wasmtime 41 ×17 + wasmtime-wasi 41 ×8 + im-rc/bitmaps/sized-chunks ×3 + hickory-proto 0.25.2 ×2（←hickory-resolver←agent-fetch）+ unsafe-libyaml ×1（←serde_yaml←wasm-compose）—— 全在 agent-sandbox 0.4.0 链上 | **上游卡死**：agent-sandbox 0.4.0 已是 crates.io 最新（2026-10-19 探）⇒ 仅监控，不立项 |
-| **我方 wasmtime 42.0.2 直引** | **8** | `neotrix-core` → wasmtime 42（`dep:wasmtime`，sandbox feature） | **候选轮**：最新 49.0.3 / 48.0.6（探），跨 6 个大版本 ⇒ 需专项评估沙箱 API 面 |
-| **rustls 0.21 + webpki 0.101** | **5** | 我方直引 rustls 0.21（`mitm.rs` / `ca_cert.rs`）+ tokio-rustls 0.24（stealth-net） | **专项轮**：0.21→0.23 迁移（CryptoProvider 体系）+ tokio-rustls 0.26；现不动：stealth-net 有他窗 WIP + 中风险 |
+| **我方 wasmtime 42.0.2 直引** | **8** | `neotrix-core` → wasmtime 42（`dep:wasmtime`，sandbox feature） | **侦察完成，条件 NO-GO**：8 块仅在 **48.0.6+ / ≥49.0.3** 全清；MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）。46.0.3/47.0.4 兼容钉版但只清 3/8；API 面 19 行全稳定（43→49 release notes 逐版核对） |
+| **rustls 0.21 + webpki 0.101** | ~~5~~ → **0** | rustls 0.21.12 ×2 + webpki 0.101.7 ×3（←tokio-rustls 0.24）—— **全清**（sct 0.7.1 顺带离树） | ✅ 已修（§10）：rustls→0.23 + tokio-rustls→0.26，ring provider 显式化（与树内 hyper-rustls 统一，零新增依赖）+ `_NoCertVerifier` danger 4 方法 + 握手冒烟测试入库 |
 | **zip** | ~~9~~ → **3** | 1.1.4 与 2.4.2 **双离**（三宿主升 zip 9 + self_update 1.3.1→^9）；残 8.6.0←anydoc 0.2.4（最新，卡上游） | ✅ 已修（§8）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
 | **self_update 0.42** | ~~3~~ → **0** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 —— **全清** | ✅ 已修（§8）：0.42→1.3.1（default 集即原 `["rustls"]` 等价面）；API 零改动（check4 rc=0 实证）；归档路径行为建议随下次真实发布验证 |
-| **长尾上游** | **7** | fxhash（←selectors 0.25←scraper 0.19.1）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash：**候选轮**（scraper→0.27，selectors API 迁移 4 位点）⇒ 清 1。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
+| **长尾上游** | **7** | fxhash（←selectors 0.25←scraper 0.19.1）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash：**侦察完成，GO**（scraper 0.27 仅 1 行 manifest + 代码 0 行预期；selectors 0.38 以 rustc-hash（已在树）替代 fxhash ⇒ 清 1）⇒ 轮 4 执行。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
 
-块数核对（第二轮后）：31 + 8 + 5 + 3 + 0 + 7 = **54** ✓（第一轮快照为 63；净清 9 = zip×6 + number_prefix + quick-xml×2）
+块数核对（第三轮后）：31 + 8 + ~~5~~ + 3 + 0 + 7 = **49** ✓（净清 5 = rustls0.21×2 + webpki×3；第二轮快照为 54）
 
 ## 6. 并发注记（按纪律记录，不归因他人）
 
@@ -156,9 +156,57 @@ cargo deny --all-features check
 原始输出：`/tmp/zip-round-check3.log` · `/tmp/zip-round-check4.log` · `/tmp/zip-round-deny.log`；
 测试：`$TMPDIR/opencode/deny-2026-10-19/zip-round-tests.log`。
 
-## 9. 第三轮候选（按 ROI，均未开工）
+## 9. 候选轮清单（滚动更新；证据 = 侦察报告 + 复跑命令）
 
-1. **rustls 0.21 → 0.23**（清 5）：迁移位点已洁净（`mitm.rs` / `ca_cert.rs` 自 09-28 未动、零未提交改动；全仓 rustls 用户 = 恰此 2 文件）；需迁 `dangerous_configuration` feature 移除、`pki_types` 化、`ServerCertVerifier` 签名、tokio-rustls 0.24→0.26。
-2. **scraper → 0.27**（清 1，fxhash）：selectors API 迁移 4 位点。
-3. **wasmtime 42 → 48/49**（至多清 8）：跨 6 大版本，先评 sandbox API 面。
+1. ~~rustls 0.21 → 0.23（清 5）~~ —— ✅ **已完成（§10）**。
+2. **scraper → 0.27.0（清 1，fxhash）** —— **侦察完成，GO**：仅 `neotrix-core/Cargo.toml:164` 一行（`"0.19"→"0.27.0"`）+ 代码 0 行预期（4 文件 65 处命中全在 0.27 保留 API：`Html::parse_document` / `Selector::parse` / `select` / `value().name()/attr()` / `text()` / `root_element()`）；selectors 0.25→0.38 以 rustc-hash（**已在树**）替代 fxhash ⇒ fxhash 0.2.1 离树（含 2 个宿主链节点）。
+3. **wasmtime 42 → 48.0.6 / ≥49.0.3（清 8）** —— **侦察完成，条件 NO-GO**：8 块仅在 48.0.6+/≥49.0.3 全清，但 MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）；46.0.3/47.0.4 兼容钉版但只清 3/8。API 面（19 行调用）与 feature 面均无需改代码（43→49 release notes 逐版核对）。
 4. anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
+
+## 10. 第三轮：rustls 0.21 → 0.23 + tokio-rustls 0.24 → 0.26（2026-10-19 同会话续）
+
+> 承接 §9 第 1 项（已完工）。净清 **5 块**（54→49），bans / licenses / sources 维持绿；`sct 0.7.1` 顺带离树。
+
+### 10.1 已清（净 −5 块）
+
+| crate | advisory | 修法 |
+|---|---|---|
+| rustls 0.21.12 | RUSTSEC-2026-0346 + RUSTSEC-2026-0349（解法均 ≥0.23.46；key-material redaction 等，公告见 PR#3299 / #3355） | 升 0.23.46（同链两条 = 2 块） |
+| rustls-webpki 0.101.7 | RUSTSEC-2026-0098 / 0099 / 0104（URI name constraints / wildcard name constraints 三连；GHSA-965h-392x-2mh5 / GHSA-xgp8-3hg3-c2mh；解法 ≥0.103.12） | rustls 0.23 链携 rustls-webpki 0.103.x ⇒ 三块同清 |
+
+### 10.2 迁移面（4 类断点，全在 `ca_cert.rs` + `mitm.rs`）
+
+| 断点 | 旧（0.21 / tokio-rustls 0.24） | 新（0.23.46 / tokio-rustls 0.26.5） | 落点 |
+|---|---|---|---|
+| 证书/私钥类型 | `rustls::Certificate` / `rustls::PrivateKey` | `pki_types::{CertificateDer, PrivateKeyDer}`（`try_from` 自动识别 PKCS8） | ca_cert.rs 两个 builder |
+| provider 体系 | `builder().with_safe_defaults()` + `with_cipher_suites` / `with_safe_default_kx_groups` | `builder_with_provider(ring::default_provider())`；套件过滤改为覆写 `CryptoProvider.cipher_suites`（`with_cipher_suites` 在 0.23 已移除） | ca_cert.rs 两个 builder |
+| 自定义校验器 | `rustls::client::ServerCertVerifier`（Send+Sync，1 方法） | `rustls::client::danger::ServerCertVerifier`（**4 必填**：verify_server_cert / verify_tls12_signature / verify_tls13_signature / supported_verify_schemes；新增 **Debug** 约束；`UnixTime` 取代 `SystemTime`；`scts` 参数删除） | `_NoCertVerifier`（+`#[derive(Debug)]`） |
+| 域名类型 | `rustls::ServerName::try_from(&str)` | `pki_types::ServerName`，且 tokio-rustls 0.26 `connect` 需 owned（`'static`）⇒ `try_from(host.clone())` | mitm.rs |
+
+### 10.3 验证链（第三轮）
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| check1 | `cargo check -p neotrix --tests` | rc=0（一次过） |
+| 测试 | `cargo test -p neotrix --lib` | rc=0：**14239 passed / 0 failed / 41 ignored** |
+| **握手冒烟（新增护栏）** | `ca_cert::tests::test_mitm_tls_handshake_smoke` | **ok** —— 服务端（CA 签发）↔ 客户端（`_NoCertVerifier`）真实 TLS13 握手 + 4 字节往返 |
+| check2 | `cargo check --all-targets -p neotrix` | rc=0 |
+| deny | `cargo deny --all-features check` | **49 块**（39 vuln + 10 unmaintained + 0 wildcard）；rustls 0.21 / webpki 0.101 残留 = **0** |
+| 无警告 | ca_cert.rs / mitm.rs | 0 条 |
+
+### 10.4 复跑（第三轮新增）
+
+```sh
+# manifest 已改 0.23；定向解析 + 三步验证
+cargo check -p neotrix --tests
+cargo test -p neotrix --lib 2>&1 | rg "test result:|handshake_smoke"
+cargo check --all-targets -p neotrix
+cargo deny --all-features check
+```
+
+原始输出：`/tmp/rustls-round-check1.log` · `/tmp/rustls-round-test.log` · `/tmp/rustls-round-check2.log` · `/tmp/rustls-round-deny.log`。
+
+### 10.5 备查
+
+- **ring provider 选择依据**：树内 rustls 0.23.46 现有 feature 面 = `log,logging,ring,std,tls12`（经 hyper-rustls←reqwest）；我方声明 `default-features = false, features = ["ring","std","tls12","logging"]` 与树统一 ⇒ **零新增依赖**、无双 provider 歧义（`builder_with_provider` 显式注入，不依赖进程默认 provider）。
+- 同批离树节点：`rustls 0.21.12` · `rustls-webpki 0.101.7` · `sct 0.7.1` · `tokio-rustls 0.24.1`（净锁 −2 节点）；入锁：`tokio-rustls 0.26.5`。

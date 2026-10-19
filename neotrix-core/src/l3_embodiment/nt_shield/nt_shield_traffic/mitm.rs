@@ -315,7 +315,8 @@ async fn handle_connect_mitm(
     ).await.map_err(|_| format!("upstream timeout {}:{}", host, port))?
      .map_err(|e| format!("upstream connect: {}", e))?;
 
-    let domain = rustls::ServerName::try_from(host.as_str())
+    // rustls 0.23：ServerName 移入 pki_types；tokio-rustls 0.26 的 connect 需 owned（'static）。
+    let domain = rustls::pki_types::ServerName::try_from(host.clone())
         .map_err(|e| format!("bad domain: {}", e))?;
     let connector = tokio_rustls::TlsConnector::from(client_tls_cfg);
     let mut upstream_tls = connector.connect(domain, upstream)
