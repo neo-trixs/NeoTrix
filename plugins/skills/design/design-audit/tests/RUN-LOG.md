@@ -21,5 +21,5 @@
 - 未验证:
   - 视觉面（纯文本环境，无浏览器/截图）
   - 「每用例独立一次运行」为会话粒度近似（R1 六例共享 1 个候选会话）
-  - `d3-grid` / `d8` / `report-arithmetic` 的 baseline=unknown ⇒ 未计入判别覆盖（S7 只对 expect-fail 例跑基线）
+  - R3 基线补跑（2026-10-19）：`d3-grid` / `d8` / `report-arithmetic` 无技能裸跑（`ses_eab674b18ffeA8NkOl9WGm82Ja`）→ 评者 `ses_eab5ff25dffe9B4Fi7vPhKv4Ez` 全判 **FAIL**（4px 刻度漏报 12/20；未引 9 态清单；无 11 维计数）⇒ 升 expect-fail，计入判别覆盖（audit **6/6**；家族 13/14）
   - SKILL.md v2 仅影响 File 行回退；其余 4 例沿用 R1 裁决（未重跑，口径注明）

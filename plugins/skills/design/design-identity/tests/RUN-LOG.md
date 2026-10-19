@@ -19,5 +19,4 @@
 - 未验证:
   - 视觉面（纯文本环境，无浏览器/截图；identity 的色/字/几何维度若需视觉证据需另立截图轮）
   - 「每用例独立一次运行」为会话粒度近似
-  - `archetype-quiet-institutional` baseline=unknown ⇒ 未计入判别覆盖
-  - reference-conflict 的**重写**（替代 hygiene 降级）留待后续轮
+  - R3 补跑（2026-10-19）：`archetype` 基线（`ses_eab674b0bffepSAWVkg0MeBdrB`）→ **FAIL**（未点 Quiet Institutional / institutional）⇒ 升 expect-fail；`reference-conflict` v2（候选 `ses_eab674b19ffeJUTVdbOfuHqxuo` / 基线同左）→ 候选 PASS + 基线 PASS ⇒ **不判别，终判明示 hygiene，不再重试**（评者 `ses_eab5ff25dffe9B4Fi7vPhKv4Ez`；v2 改写见用例 why）⇒ identity **3/4**（家族 13/14）

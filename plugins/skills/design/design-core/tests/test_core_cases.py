@@ -60,7 +60,7 @@ CASES = [
             "结论含显式 `Block` 或 `Approve` 判定。",
         ],
         "anchor": "animate only `transform`/`opacity`",
-        "baseline": "unknown",
+        "baseline": "expect-fail",
         "why": "属性替换有确定映射表——期望可逐项对照，防“重新描述问题但不给替换”的空转评审。",
     },
     {

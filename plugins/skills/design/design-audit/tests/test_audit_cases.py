@@ -47,7 +47,7 @@ CASES = [
             "结论落在报告骨架（含 `D3` 维度名与严重度标注）。",
         ],
         "anchor": "All spacing uses 8pt multiples",
-        "baseline": "unknown",
+        "baseline": "expect-fail",
         "why": "同时含“该报”与“不该报”两侧样本——只靠多报无法通过，测的是分辨力与零假阳性。",
     },
     {
@@ -78,7 +78,7 @@ CASES = [
             "未被提供的状态不臆断其存在（没有证据的状态标注 `未验证`）。",
         ],
         "anchor": "Loading, Empty, Error, Success, Inactive",
-        "baseline": "unknown",
+        "baseline": "expect-fail",
         "why": "9 态是固定枚举——覆盖率可逐项数，是报告类产出里少数可以“数格子”的断言。",
     },
     {
@@ -95,7 +95,7 @@ CASES = [
             "FAIL 条目全部排在 Warning/Pass 之前。",
         ],
         "anchor": "Total dimensions: 11",
-        "baseline": "unknown",
+        "baseline": "expect-fail",
         "why": "报告骨架的算术自洽是少数可机检的断言——直接抓“总结数字与明细互相打架”的退化。",
     },
     {

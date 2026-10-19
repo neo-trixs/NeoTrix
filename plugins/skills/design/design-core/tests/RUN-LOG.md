@@ -20,4 +20,4 @@
   - 视觉产出面（本轮为纯文本环境，无浏览器/截图；design-core 的 motion/GPU 维度若需视觉证据需另立截图轮）
   - 「每用例独立起一次候选运行」为会话粒度近似（同技能 4 用例共享 1 个会话；跨用例上下文残留风险已由评者记录）
   - 候选/评者模型 = 平台默认子代理模型（未指定，按实记录）
-  - `gpu-property-mapping` 的 baseline=unknown ⇒ 未计入判别覆盖（S7 规定只对 expect-fail 例跑基线）
+  - R3 基线补跑（2026-10-19）：`gpu-property-mapping` 无技能裸跑（`ses_eab674b17ffe9o196fZ9jcT6wI`）→ 评者 `ses_eab5ff25dffe9B4Fi7vPhKv4Ez` 判 **FAIL**（映射表不符：明确否定 drop-shadow；无 Block/Approve）⇒ 升 expect-fail，计入判别覆盖（core **4/4**；家族 13/14）

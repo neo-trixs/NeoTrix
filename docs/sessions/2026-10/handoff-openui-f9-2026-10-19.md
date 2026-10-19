@@ -204,3 +204,14 @@
 - **本轮提交**：`597d1e742`（PELE 方案 A）· `7a9927f47`（T2 闭环：§13 追加 + 三收据 + 技能/用例修复 + evidence 副本，含本档 re-stamp）。
 - **未决/交棒**：①hygiene 例 `reference-conflict` 的重写（或保持明示 hygiene）；②baseline=unknown 5 例（audit d3/d8/report · core gpu · identity archetype）如需扩大判别覆盖再补基线跑；③push 仍未点名（本窗提交全本地）。
 - **收工自查（§8 增量）**：改动 = docs-render 三件 / ci.yml / ADR / PELE 评估件 / design-audit SKILL.md / identity 用例 / BLIND-EVAL / RUN-LOG ×3 / blind-eval 七件 / 本档；`--only` 提交 + `log -S` 归属自查；未碰他窗 WIP（LCU / gateway / arch / neocode-hooks 窗物均未动）；无新增 worktree；锁审计 rc=0（未改 .rs）。
+
+## 14. 续轮三（晚四：R3 判别力收口 + 吸收任务批清复核 + AIHOT 核销）
+
+- **R3 基线补跑（§13 未决②关闭）**：5 个 `baseline: unknown` 用例的无技能裸跑（3 会话：audit `ses_eab674b18ffeA8NkOl9WGm82Ja` / core `ses_eab674b17ffe9o196fZ9jcT6wI` / identity `ses_eab674b0bffepSAWVkg0MeBdrB`）交 fresh 评者 `ses_eab5ff25dffe9B4Fi7vPhKv4Ez`（只读匿名包；`run-a`=candidate / `run-b`=baseline 映射见 manifest）→ **5/5 FAIL**：d3（4px 刻度把 12/20 判「合法」、无 D3 骨架）· d8（未引 9 态清单）· report（无 11 维计数/X/11/定位）· gpu（明确否定 `drop-shadow`、无 Block/Approve）· archetype（未点 `Quiet Institutional`/`institutional`）⇒ 字段升 `expect-fail`；**判别覆盖 8/14 → 13/14**（audit 6/6 · core 4/4 · identity 3/4）。
+- **hygiene 例终判（§13 未决①关闭）**：`reference-conflict-deliberate-choice` v2（近似兼容 + 电光紫身份冲突 + 截止压力；候选 `ses_eab674b19ffeJUTVdbOfuHqxuo`）→ 候选 PASS + 基线 PASS ⇒ **两次重写均不判别，终判明示 hygiene，不再重试**（用例 `why` 已写死；不计入覆盖）。
+- **吸收任务批清（用户指令）**：他窗 `ac66164a2`（22:47）已退场 T3/motion/decision 三票（BATCH-10 §2.2 15→9 全量映射含逐条注入死/活判据 + §2.5 字段级对照 5 项处决）。本窗复核确认，不重复落账；本窗起草的两份映射/对照文档与之重复、且 xref 含事实回归（「rg 零命中」仅对大写串成立，小写 `CausedBy`/`Influenced` 实存）⇒ **草稿删除（未入库）**，唯一事实源 = BATCH-10。**复核补记（避让 10min 窗，未写入 §2.5）**：结构载体另有一层——`knowledge_storage.rs` ContextGraph（节点/边/溯源步/`decision_context`；**零生产消费**）；统一图 `nt_core_graph.rs`：`HyperNodeType` 5 型无 Decision、`EdgeRelation` 6 型无 CAUSED/INFLUENCED/PRECEDENT_FOR（生产写=bank persist `SimilarTo`）。与 §2.5「拒绝/重评」同向。
+- **mcp 门残余（供后续窗）**：`nt_mcp_schema_gate.py` `normalize()` 明示「未知字段一律丢弃」⇒ `_meta`/resources 面**不在漂移门覆盖内**（与 ZCode 注记「接线口径应覆盖之」存在分歧；他窗 21:48 新接线，本窗避让未改）。触发=发布面实际携带 `_meta` 时先扩 normalize 再算覆盖。
+- **AIHOT 许可核销**：raw LICENSE 实读 = **MIT**（© 2026 数字生命卡兹克；名字/Logo 不在商标授权）⇒ `LICENSES.md` 陈旧「⛔ 未核实」行改核销注记；`repos.csv` 唯一 `pending` 行 → `mit-verified-2026-10-19#dup-of-absorb-2026-10-06-row`（不删行）。提交 `e1941de4a`。
+- **push（§13 未决③关闭）**：§13 三提交已在 origin（`git branch -r --contains 34347ff85` 实证；他窗推送携卷）⇒ 无需点名推进。
+- **本轮提交**：`e1941de4a`（AIHOT 核销）· 本档 + R3 四类（用例字段×3 / RUN-LOG×3 / blind-eval R3 两件 + re-stamp；hash 由 `git log -- docs/sessions/2026-10/handoff-openui-f9-2026-10-19.md` 反查）。
+- **收工自查（§8 增量）**：改动 = 台账×2 / 6 个 tests 文件 / blind-eval R3 两件 / 本档 + attest；`--only` + `log -S` 归属自查；未碰他窗 WIP（`ABSORPTION-LCU` / `DECISION-PROVENANCE-COMPARE` / neobot / desktop-ui 等均未动）；无新增 worktree；**未改 .rs**（锁审计沿用 22:15 记录 rc=0）。
