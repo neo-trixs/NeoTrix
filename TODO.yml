@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 18
+  total_items: 22
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -271,3 +271,34 @@ items:
   evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.5；源：semantica-agi/semantica @ca6c9f19（MIT）。⚠️ 前批已深吸收
     PROV-O（nt_memory_provenance.rs 模块头自述 + tests.rs:478「39 仓库吸收 Phase 0」+ curation 冲突标记）。真增量 = 决策图边型（semantica
     README L245-247/L321-322 实锤；本仓 rg 零命中）+ find_similar_decisions 先例检索。验收：边型/字段级对照表 ≥1 差异给出采用/拒绝理由（无采用则注明重评条件）。
+
+- id: windows-ledger-42-closure
+  title: 'windows ledger 42 条修复收口（c1ad8bac5；run-71 验收 + hook×8/tui×7 他窗遗留 15 条）'
+  status: pending
+  priority: high
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'run-69（39211331993 @ea446b179）windows test 面 58 红 ⇒ 修 42 条（提交 c1ad8bac5， 19 文件 147+/33-；随他窗 aaae2ae28 推送进远端；git log -S 五条特征串归属自查全指 c1ad8bac5）。 分族：cfg(unix) 平台门（re_jadx×5/model_cli）、平台等价探针（cmd /C、PATHEXT）、句柄写权 （LockFileEx 拒只写/FlushFileBuffers 需写权）、文件名净化（线程名 `::`）、路径归一 `/`×6、 Instant checked_sub×2、guard 原始路径兜底（连坐 enforcer）、RFC 6761 localhost、 self_healing 确定性组件、temp_dir 夹具。本机 macOS 全绿 + 锁审计 0；windows-cfg 编译 复核=干净检出 gnu 复跑（@da9d93834，--keep-going）rc=0：c1ad8bac5 19 文件零错；msvc 交叉被 ring/cc 无 SDK 阻断。同树另二系统性红因已另修：daemon 簇 75f18f224 / experience 半提交 da9d93834。遗留 15 条 = nt_hook_exec×8 + nt_tui_app×7（他窗在修文件内，进程实证）。run-71 windows 面验收：58 → ≤15 且余项全部 落入他窗两文件；否则逐条归因。另记中途自踩：arch_fitness 首版 4 反斜杠非法 char literal 被 R-P16 复读抓出（反斜杠字面量须显式构串）。'
+
+- id: qtest-prefix-drift
+  title: 'qtest LOW_LAYER_PREFIXES/PUBLIC_INFRA_PREFIXES 为回流前布局（src/core/·src/neotrix/ 已不存在）'
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'nt_core_qtest.rs：LOW_LAYER_PREFIXES = src/core/{l0_substrate,l1_body,l2_perception} + src/neotrix/{l1_body_impl,l2_world_impl}、PUBLIC_INFRA_PREFIXES 仅 src/kb 一族可命中现布局； 2026-09-30 第二棵树回流后实际路径为 neotrix-core/src/l0_substrate/… ⇒ contains() 对真仓 路径全失配（低层域放大/公共基础设施回退两能力对真仓静默失效；qtest 测试因用合成 scaffold （src/kb）仍绿）。windows 分隔符问题已随 c1ad8bac5 归一修复，本票只余前缀语义。修法二选一： ①前缀改现布局（含 neotrix-core/ 变体）；②改判据为「相对 neotrix-core/ 的路径段匹配」。 验收：新增用例喂真实仓路径（非合成）断言 is_public_infra/is_low_layer 真值 + 注明选择理由。'
+
+- id: neobot-ownerauth-nonmac-unused-pathbuf
+  title: 'nt_owner_auth.rs 非 macOS 平台 unused PathBuf（-D warnings 下 linux+windows check 双红潜伏）'
+  status: pending
+  priority: high
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: '本窗 gnu 交叉检查（cargo check --target x86_64-pc-windows-gnu --all-targets -D warnings）在依赖面抓到：crates/neotrix-neobot/src/nt_owner_auth.rs:30 unused import（PathBuf 唯一用途在 L97-98 #[cfg(target_os = "macos")] ensure_helper 返回型； L135 非 mac 桩不带）。root `neotrix` 依赖 neobot（根 Cargo.toml L49）且 CI check 命令为 `cargo check -p neotrix`（ci.yml L132-133）⇒ 该文件一经提交，linux/windows 两个 check job 在 -D warnings 下均红；macOS 本地不可见。⚠️ 抓到时该文件为他窗 untracked WIP（mtime 16:28），本窗未动；若已随他窗提交而仍未修，可直接修：L30 改 `use std::path::Path;` + `#[cfg(target_os = "macos")] use std::path::PathBuf;`。 验收：linux/windows 目标 `cargo check -p neotrix` 过 + 本机 cargo xl 绿。'
+- id: pdf-font-finder-linux-scan-gap
+  title: 'find_system_font_for_text Linux 扫描盲区（候选无 Noto CJK + /usr/share/fonts 深度=1）'
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: '来源=a98147c91 字体嵌入修复连带发现（pdf.rs:295-323 代码事实）：候选表无 Noto CJK 路径、 /usr/share/fonts 仅扫深度 1 ⇒ 发行版常见布局（truetype/noto、opentype/noto 等子目录）全不入列， Linux 上 CJK 嵌入可能恒 None。fix 方向=深扫（walkdir）或补候选目录；真覆盖过滤器语义不变。 验收=真实发行版布局用例或实测 + 本机回归绿。'
