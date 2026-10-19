@@ -549,3 +549,35 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - 补充六「5 个设置 tab 一行放下」→ 现 3 个；「6 档仍全在芯片菜单里」→ 菜单 3 枚入口（`grade_list` 全表 7 项在后端不缩，缩的是呈现面）。
 - 并发观察（不加归因）：首跑 desktop-ui 测试时撞 `neotrix-core/src/l1_action/nt_tui_app.rs:1135` 格式串编译错（4 占位 3 实参），数分钟后同 mtime 下 `cargo check -p neotrix` 转绿 ⇒ **他窗写文件进行中的中间态**，非缺陷（L3：并发下编译错可能是中间态）。该文件不在本窗改动列表，未碰。
 - 本补充 ① 初记「缺省从 Enforce 移到 Smart（`#[default]` 移位）」**只覆盖 `PolicyMode::default()`**：真装载基座 `NeobotConfig::default_local()` 仍硬编码 `Enforce`（类型缺省单测与 harness 都测不到）⇒ 真窗取证显示旧档；2026-10-19 已修复（`default_local` → `PolicyMode::default()`）+ 回归测试 `default_local_policy_is_smart`，修复详情与真窗 A/B 证据见「验证」节。
+
+## 补充八（2026-10-19 上午）：设置面「结果化」收口 + 模型可选列表 + Claude 式简约整合
+
+### 用户指令原文（两条一批）
+1. 「设置下的每个标签，展示的最终的结果，就是可以和人类直接看的东西，不用解释中间的原理，就是只管的结果呈现，人类可以选择的列表，权限策略对话框已经显示了，通用里不用展示，主题色系选择，电脑访问等，模型直接展示可以调用的模型列表，就是这种思想」
+2. 「验证每个组建的功能，做到Claude 的设计语言简约智能」
+
+### 落法
+- **① 通用：撤权限策略卡**（renderSettingsGeneral 重写）。同一状态已由对话框权限芯片就近呈现 ⇒ 设置里连「当前行」也不摆（状态唯一就近处 = 芯片）。外观卡 = 三枚胶囊（当前档=高亮按钮本身；撤掉落盘/NEOBOT_THEME 的机制说明与冗余「主题」行）；电脑访问卡保留（行即当前值）。通用页现仅 2 卡。
+- **② 模型：新增「可以调用的模型」列表**（新函数 `renderSettingsModels`，挂 `#models-box`）。行 = 跟随环境 / 本地回显 / 各端点，**顺序与对话框模型芯片一致**；点行即选用（复用既有 `setChatTarget` ⇒ 同一命令 `set_chat_target`）；当前行 `aria-current="true"` + `✓`，停用端点置灰不可点（与芯片口径一致，诚实标「停用」）。端点管理面（卡 + 表单）保留在「端点」小节；`#providers-box`/`pv-form` 零改动。旧 hint（含已撤「运行」tab 的**死引用**）整条撤除。
+- **③ Claude 式简约智能整合**：新增 `.model-row`（var 令牌；单一选中标记 `✓`、行 hover、置灰态）；`.set-card` 留白 12→14px；`.chip-row` 胶囊 5px12→6px14。文案全量去机制化：插件页两条 hint 修剪（保留 data_dir 位置 + 可恢复事实）、pv-form 提示剪成「同名覆盖；密钥值不落盘。」。
+- **④ 真缺陷修复（harness 逮到、真窗口径核实）**：`engineLabel` 只认 Debug 大写形（`Opencode{...}`/`Http{...}`/`Echo`/`Cli`），而真快照 `chat_engine` = **原始 `NEOBOT_ENGINE` 小写串**（`resolve_chat_engine`：`""|echo|http|opencode|cli`）⇒ 真值全落兜底原样显示（芯片「跟随环境」尾注、新列表 env 行会显示裸串）。修为大小写不敏感、两形态兼容。
+
+### 验证（本轮）
+- harness（mock 有状态）。**ev-models（新写）18/18**：列表形状（恰 1 卡 4 行、行皆 `BUTTON`）/ env 当前 + 生效模型描述 / 停用行置灰且点击 noop / 点 openrouter ⇒ `set_chat_target{provider,openrouter}` + 当前转移 + 芯片同步 / echo↔env 往返 / 端点面保留 / 死引用撤除 / 编辑→「覆盖保存」语义 / 取消→复位 / 保存⇒`provider_save` 真命令（入参逐项）/ 启停⇒`provider_set_enabled` 真命令。
+- ev-chips 设置段更新后全绿：`genCards=[外观,电脑访问]`、`policyCardGone=true`、`polGradeRowsInSettings=0`、主题往返（`深色*`→点浅色→`浅色*` + `set_theme`）、`computerAllow=否（全拒）`。
+- 回归全绿：ev-consolidation **25/25**、ev-resize **16/16**、ev-settings-plugins（隔离/恢复/安装/键盘四链）、ev-tabsfit、ev-settings-kbd。
+- 令牌门 PASS（允许集 92 色，零漂移）；单脚本块 `node --check` 通过；深浅两色截图目检（`/tmp/set-{dark,light}-{gen,mod}.png`，cdp-grab 新增 `--scheme` 强制 prefers-color-scheme）。
+- 交付面 md5 `fe0d0b7b8599eb688d398ca1af9fd94d`（parts → `/tmp/neobot-new.html` → `desktop-ui/prototype/index.html` 三处一致；旧值 d7c260…）。
+- release 重编 EXIT=0（3m34s）+ 真窗（PID 81878；AX 按名 + ledger + desktop.json 三面对账）：
+  - 打开设置 → **通用**：`外观`（跟随系统/浅色/深色）+ `电脑访问`（否（全拒）/无/无/关）；全量 AX dump **无「权限」**；`[智能]` 芯片仍在对话框旁（557,821）。
+  - **模型**：`可以调用的模型` 四行（`跟随环境 本地回显（env 缺省）` / `本地回显 不调用模型，直接回显` / `neotrix neotrix-crystal` / `nvapi 模型未定 ✓`）+ `端点`（密钥缺失如实、停用按钮、表单、修剪后提示）。行集与真库 `providers(neotrix,nvapi)` 对齐；✓ 与已持久化的 `chat_target=nvapi` 对上。
+  - **行点击真往返（agent 操作）**：按 `跟随环境…` 行 ⇒ ledger `command|chat_target env`、芯片即时变 `[本地回显（env 缺省）]`、desktop.json `chat_target=null`；按 `nvapi 模型未定` 行复原 ⇒ ledger `command|chat_target provider:nvapi`、芯片 `[nvapi]`、desktop.json 复原 `{kind:provider,name:nvapi}`（**人类原设置原样**）。面板随后还给人类原停留页（通用）。
+  - 插件页：修剪后文案 + 诚实空态（真目录仅 `disabled/`）✓。
+  - **人类实测（归因：真人点击，非 agent）**：01:35:14–20 连点 浅色→深色→浅色→跟随系统（ledger `command|theme light|dark|light|system`；desktop.json theme 由 null 落为 `"system"`）；01:34:51 / 01:35:31 两次进插件 tab。⇒ 新「外观」卡真窗功能由真人点击取证；agent 侧未点主题（避免动人类偏好，harness 已证往返）。
+  - 遗留（未证不装）：端点表单真窗未点（管理动作，harness 已验命令接线）；发送→下一轮引擎/权限真变、面板 X、composer 往返、Dock 图标 —— 仍挂补充五/六/七遗留。
+- 记账：**本轮零 `.rs` 改动**（纯前端 + 交接）⇒ `nt_lock_audit.py` 无需重跑；`#![forbid(unsafe_code)]` 无涉。
+- 复现件：`/tmp/neobot-parts/`（01–11，真源）、`/tmp/build-harness-v2.py`（含状态化 mock：`providers`/`chatTarget`/`set_chat_target`）、`/tmp/ev-models.js`（新）、`/tmp/ev-chips.js`（设置段已更新）、`/tmp/cdp-grab.mjs`（加 `--scheme`）、`/tmp/ax-press*.applescript`（按名/前缀按）、`/tmp/ev-shot-{gen,mod}.js`。
+
+### 勘误（就地纠正，不删原判）
+- 补充七验证节「开设置 ⇒ `[权限策略]@1126`、当前行 `智能（桌面选择）`」**被本轮用户指令推翻**：权限策略卡已整体撤出通用（连「当前」行也不摆）⇒ 该真窗取证过期，状态呈现唯一就近处 = 对话框权限芯片。补充七 ③「设置里只报当前 + 说清去哪切」相应作废，以本条 ① 为准。
+- 观测（不加归因）：`~/.neobot/desktop.json` 的 `theme` 由 `null` → `"system"` 系人类实测所落（见验证节证据链），非 agent 动作；`config.json` 化石同前不删。
