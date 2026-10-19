@@ -185,7 +185,13 @@ import tempfile
 # ⚠️ 仍是硬编码深度：再搬一次还会坏。守护靠 check-merge-ready.sh 每次跑这些门。
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot"]
+ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot", "desktop-ui/src"]
+# 2026-10-19 补根：`desktop-ui/src` 缺失 ⇒ 仅被桌面端消费的资产被误判 ZERO_CONSUMER。
+# 实证（2026-10-19，triage 2026-10-19 批）：对照实验 ZERO 1294→1287 / WIRED_OK 4185→4193，
+# 翻转 7 条全部是 neotrix-neobot 屏幕录制/插件族真消费（desktop-ui/src/main.rs:99/372/1569-1624）；
+# 基线同步移除这 7 条 + 1 条 PATH_ONLY（后者系 `tauri::Theme` 同名碰撞翻转，见
+# docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md）。
+# ⓘ 另有 1 条已知 stale（brain_core.rs::_replenish_budget，未定性，按门指引留红不删）。
 # 2026-10-18 勘正：`scripts/` 目录已在 589ae0e81 整体迁入 `plugins/scripts/`
 # ⇒ 两条基线路径同步迁移。此前指向已消失的目录 ⇒ CI `--strict` 直接
 # 「需要先建立基线」失败（ci.yml run 39079150593 的 security-wiring job 实证）。
