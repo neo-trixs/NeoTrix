@@ -1,0 +1,6091 @@
+{
+ "generated_at": "2026-10-19",
+ "source": "https://trendshift.io",
+ "method": "SSR 首屏解析: 主4榜(daily/weekly/monthly/yearly) JSON-LD ItemList; github-trending-repositories + topics/* HTML ranked 锚点 (href=/repositories/<id> 且带 size-0 span); live-mentions(X帖)与赞助位已排除。客户端 Load more (next_cursor) 不在采样内; /api/* 遭 Cloudflare 挑战未逆向。",
+ "boards": {
+  "daily": [
+   {
+    "rank": 1,
+    "name": "google-research/harness2"
+   },
+   {
+    "rank": 2,
+    "name": "morluto/rea"
+   },
+   {
+    "rank": 3,
+    "name": "ly05010419/MacNativeGames"
+   },
+   {
+    "rank": 4,
+    "name": "MaryCache/imozuru"
+   },
+   {
+    "rank": 5,
+    "name": "Gathin23/tv-vibehack"
+   },
+   {
+    "rank": 6,
+    "name": "KnifeLemon/Filee"
+   },
+   {
+    "rank": 7,
+    "name": "MadsLorentzen/ai-job-search"
+   },
+   {
+    "rank": 8,
+    "name": "alchaincyf/huashu-motion"
+   },
+   {
+    "rank": 9,
+    "name": "tangency-labs/solidcraft"
+   },
+   {
+    "rank": 10,
+    "name": "finereli/whatsapp-mcp"
+   },
+   {
+    "rank": 11,
+    "name": "joeseesun/lexfridman-cn"
+   },
+   {
+    "rank": 12,
+    "name": "obsidianmd/pele"
+   },
+   {
+    "rank": 13,
+    "name": "omnimind-ai/OmniInfer"
+   },
+   {
+    "rank": 14,
+    "name": "Arekejoker/qwen21-nsfw-pose-skill"
+   },
+   {
+    "rank": 15,
+    "name": "EpicGames/unreal-engine-skills-for-claude-code-plugin"
+   },
+   {
+    "rank": 16,
+    "name": "xerj-org/xerj"
+   },
+   {
+    "rank": 17,
+    "name": "xiaoyang111222/cn-math-taxonomy"
+   },
+   {
+    "rank": 18,
+    "name": "stablyai/orca"
+   },
+   {
+    "rank": 19,
+    "name": "anomalyco/opencode"
+   },
+   {
+    "rank": 20,
+    "name": "hmjz100/LinkSwift"
+   },
+   {
+    "rank": 21,
+    "name": "zylwithxy/HRDiT"
+   },
+   {
+    "rank": 22,
+    "name": "debpalash/VoiceStudio"
+   },
+   {
+    "rank": 23,
+    "name": "Kitjesen/MapPilot"
+   },
+   {
+    "rank": 24,
+    "name": "ydflow/Trail"
+   },
+   {
+    "rank": 25,
+    "name": "deepseek-ai/deepseek-harness"
+   }
+  ],
+  "weekly": [
+   {
+    "rank": 1,
+    "name": "morluto/rea"
+   },
+   {
+    "rank": 2,
+    "name": "google-research/harness2"
+   },
+   {
+    "rank": 3,
+    "name": "MadsLorentzen/ai-job-search"
+   },
+   {
+    "rank": 4,
+    "name": "Gathin23/tv-vibehack"
+   },
+   {
+    "rank": 5,
+    "name": "debpalash/VoiceStudio"
+   },
+   {
+    "rank": 6,
+    "name": "KnifeLemon/Filee"
+   },
+   {
+    "rank": 7,
+    "name": "ly05010419/MacNativeGames"
+   },
+   {
+    "rank": 8,
+    "name": "Ebony-Vinyl/dsh-our-free-model"
+   },
+   {
+    "rank": 9,
+    "name": "tangency-labs/solidcraft"
+   },
+   {
+    "rank": 10,
+    "name": "finereli/whatsapp-mcp"
+   },
+   {
+    "rank": 11,
+    "name": "MaryCache/imozuru"
+   },
+   {
+    "rank": 12,
+    "name": "xerj-org/xerj"
+   },
+   {
+    "rank": 13,
+    "name": "Arekejoker/qwen21-nsfw-pose-skill"
+   },
+   {
+    "rank": 14,
+    "name": "stablyai/orca"
+   },
+   {
+    "rank": 15,
+    "name": "alchaincyf/huashu-motion"
+   },
+   {
+    "rank": 16,
+    "name": "anomalyco/opencode"
+   },
+   {
+    "rank": 17,
+    "name": "ydflow/Trail"
+   },
+   {
+    "rank": 18,
+    "name": "hmjz100/LinkSwift"
+   },
+   {
+    "rank": 19,
+    "name": "deepseek-ai/deepseek-harness"
+   },
+   {
+    "rank": 20,
+    "name": "mattpocock/skills"
+   },
+   {
+    "rank": 21,
+    "name": "yetone/magpie"
+   },
+   {
+    "rank": 22,
+    "name": "obsidianmd/pele"
+   },
+   {
+    "rank": 23,
+    "name": "storytold/photocraft"
+   },
+   {
+    "rank": 24,
+    "name": "boykopovar/AnyPS5"
+   },
+   {
+    "rank": 25,
+    "name": "storytold/artcraft"
+   }
+  ],
+  "monthly": [
+   {
+    "rank": 1,
+    "name": "morluto/rea"
+   },
+   {
+    "rank": 2,
+    "name": "storytold/photocraft"
+   },
+   {
+    "rank": 3,
+    "name": "boykopovar/AnyPS5"
+   },
+   {
+    "rank": 4,
+    "name": "storytold/artcraft"
+   },
+   {
+    "rank": 5,
+    "name": "Niko1221/Strata"
+   },
+   {
+    "rank": 6,
+    "name": "Ebony-Vinyl/dsh-our-free-model"
+   },
+   {
+    "rank": 7,
+    "name": "eternity4719/HowToLiveBetter"
+   },
+   {
+    "rank": 8,
+    "name": "lexmount/moli"
+   },
+   {
+    "rank": 9,
+    "name": "storytold/pdfcraft"
+   },
+   {
+    "rank": 10,
+    "name": "yetone/magpie"
+   },
+   {
+    "rank": 11,
+    "name": "DuarteSantos8/openGym"
+   },
+   {
+    "rank": 12,
+    "name": "storytold/filmcraft"
+   },
+   {
+    "rank": 13,
+    "name": "tester-army/e2e"
+   },
+   {
+    "rank": 14,
+    "name": "storytold/lightcraft"
+   },
+   {
+    "rank": 15,
+    "name": "debpalash/VoiceStudio"
+   },
+   {
+    "rank": 16,
+    "name": "Droid-Deck/DroidDeck"
+   },
+   {
+    "rank": 17,
+    "name": "mattpocock/skills"
+   },
+   {
+    "rank": 18,
+    "name": "openai/math"
+   },
+   {
+    "rank": 19,
+    "name": "shihabal3amri/DiPlay"
+   },
+   {
+    "rank": 20,
+    "name": "storytold/wordcraft"
+   },
+   {
+    "rank": 21,
+    "name": "wheresryan22/anatomy"
+   },
+   {
+    "rank": 22,
+    "name": "ifixai-ai/iFixAi"
+   },
+   {
+    "rank": 23,
+    "name": "storytold/vectorcraft"
+   },
+   {
+    "rank": 24,
+    "name": "NationalSecurityAgency/ghidra"
+   },
+   {
+    "rank": 25,
+    "name": "cathrynlavery/diagram-design"
+   }
+  ],
+  "yearly": [
+   {
+    "rank": 1,
+    "name": "openclaw/openclaw"
+   },
+   {
+    "rank": 2,
+    "name": "obra/superpowers"
+   },
+   {
+    "rank": 3,
+    "name": "NousResearch/hermes-agent"
+   },
+   {
+    "rank": 4,
+    "name": "affaan-m/ECC"
+   },
+   {
+    "rank": 5,
+    "name": "mattpocock/skills"
+   },
+   {
+    "rank": 6,
+    "name": "morluto/rea"
+   },
+   {
+    "rank": 7,
+    "name": "anomalyco/opencode"
+   },
+   {
+    "rank": 8,
+    "name": "multica-ai/andrej-karpathy-skills"
+   },
+   {
+    "rank": 9,
+    "name": "msitarzewski/agency-agents"
+   },
+   {
+    "rank": 10,
+    "name": "anthropics/skills"
+   },
+   {
+    "rank": 11,
+    "name": "ultraworkers/claw-code"
+   },
+   {
+    "rank": 12,
+    "name": "farion1231/cc-switch"
+   },
+   {
+    "rank": 13,
+    "name": "nextlevelbuilder/ui-ux-pro-max-skill"
+   },
+   {
+    "rank": 14,
+    "name": "deepseek-ai/deepseek-harness"
+   },
+   {
+    "rank": 15,
+    "name": "earendil-works/pi"
+   },
+   {
+    "rank": 16,
+    "name": "firecrawl/firecrawl"
+   },
+   {
+    "rank": 17,
+    "name": "DietrichGebert/ponytail"
+   },
+   {
+    "rank": 18,
+    "name": "garrytan/gstack"
+   },
+   {
+    "rank": 19,
+    "name": "ruvnet/RuView"
+   },
+   {
+    "rank": 20,
+    "name": "thedotmack/claude-mem"
+   },
+   {
+    "rank": 21,
+    "name": "anthropics/claude-code"
+   },
+   {
+    "rank": 22,
+    "name": "TauricResearch/TradingAgents"
+   },
+   {
+    "rank": 23,
+    "name": "harry0703/MoneyPrinterTurbo"
+   },
+   {
+    "rank": 24,
+    "name": "Graphify-Labs/graphify"
+   },
+   {
+    "rank": 25,
+    "name": "VoltAgent/awesome-design-md"
+   }
+  ],
+  "github-trending-repositories": [
+   {
+    "rank": 1,
+    "name": "codecrafters-io/build-your-own-x"
+   },
+   {
+    "rank": 2,
+    "name": "obra/superpowers"
+   },
+   {
+    "rank": 3,
+    "name": "microsoft/generative-ai-for-beginners"
+   },
+   {
+    "rank": 4,
+    "name": "lobehub/lobehub"
+   },
+   {
+    "rank": 5,
+    "name": "public-apis/public-apis"
+   },
+   {
+    "rank": 6,
+    "name": "donnemartin/system-design-primer"
+   },
+   {
+    "rank": 7,
+    "name": "practical-tutorials/project-based-learning"
+   },
+   {
+    "rank": 8,
+    "name": "Shubhamsaboo/awesome-llm-apps"
+   },
+   {
+    "rank": 9,
+    "name": "EbookFoundation/free-programming-books"
+   },
+   {
+    "rank": 10,
+    "name": "nvm-sh/nvm"
+   },
+   {
+    "rank": 11,
+    "name": "langgenius/dify"
+   },
+   {
+    "rank": 12,
+    "name": "ollama/ollama"
+   },
+   {
+    "rank": 13,
+    "name": "krahets/hello-algo"
+   },
+   {
+    "rank": 14,
+    "name": "virattt/ai-hedge-fund"
+   },
+   {
+    "rank": 15,
+    "name": "TapXWorld/ChinaTextbook"
+   },
+   {
+    "rank": 16,
+    "name": "jwasham/coding-interview-university"
+   },
+   {
+    "rank": 17,
+    "name": "harry0703/MoneyPrinterTurbo"
+   },
+   {
+    "rank": 18,
+    "name": "iptv-org/iptv"
+   },
+   {
+    "rank": 19,
+    "name": "freeCodeCamp/freeCodeCamp"
+   },
+   {
+    "rank": 20,
+    "name": "mattpocock/skills"
+   },
+   {
+    "rank": 21,
+    "name": "juspay/hyperswitch"
+   },
+   {
+    "rank": 22,
+    "name": "twentyhq/twenty"
+   },
+   {
+    "rank": 23,
+    "name": "immich-app/immich"
+   },
+   {
+    "rank": 24,
+    "name": "anthropics/claude-code"
+   },
+   {
+    "rank": 25,
+    "name": "affaan-m/ECC"
+   }
+  ],
+  "topics/3d-generation": [
+   {
+    "rank": 1,
+    "name": "HMITCHR/CadenceSlicer"
+   },
+   {
+    "rank": 2,
+    "name": "pixelartistry/PixelArtistry-Watertight-Meshes"
+   },
+   {
+    "rank": 3,
+    "name": "chenkangjie1123/VGGT-Diff"
+   },
+   {
+    "rank": 4,
+    "name": "yunfanye/openhouse-3d"
+   },
+   {
+    "rank": 5,
+    "name": "inspatio/inspatio-world-v1.5"
+   },
+   {
+    "rank": 6,
+    "name": "wentingw/AWSM"
+   },
+   {
+    "rank": 7,
+    "name": "Kenton-GMI/muster-ww2"
+   },
+   {
+    "rank": 8,
+    "name": "leonardobitca/print-and-pedal-garage"
+   },
+   {
+    "rank": 9,
+    "name": "yoghurt79/LabyrinthLoom"
+   },
+   {
+    "rank": 10,
+    "name": "Frank-ZY-Dou/awesome-ai-3d-modeling-robotics"
+   },
+   {
+    "rank": 11,
+    "name": "MengTo/seijaku"
+   },
+   {
+    "rank": 12,
+    "name": "Prokuon/term512"
+   },
+   {
+    "rank": 13,
+    "name": "LPDI-EPFL/lddm"
+   },
+   {
+    "rank": 14,
+    "name": "zorrobyte/asset-studio"
+   },
+   {
+    "rank": 15,
+    "name": "mattack65/led-mini-lamp"
+   },
+   {
+    "rank": 16,
+    "name": "Quentincls/localmesh-engine"
+   },
+   {
+    "rank": 17,
+    "name": "BeatAPI/awesome-3d-prompts"
+   },
+   {
+    "rank": 18,
+    "name": "magiccreator-ai/awesome-gpt-6-astra"
+   },
+   {
+    "rank": 19,
+    "name": "wieslawsoltes/AxiomPlant"
+   },
+   {
+    "rank": 20,
+    "name": "gokayfem/H3-Max-Blender"
+   },
+   {
+    "rank": 21,
+    "name": "rxjfighting/SceneMosaic"
+   }
+  ],
+  "topics/agent-sandbox": [
+   {
+    "rank": 1,
+    "name": "SouravBeraAkaSpeed/xiryn"
+   },
+   {
+    "rank": 2,
+    "name": "strands-agents/box"
+   },
+   {
+    "rank": 3,
+    "name": "pi-pod/pipod"
+   },
+   {
+    "rank": 4,
+    "name": "perplexityai/SPACE"
+   },
+   {
+    "rank": 5,
+    "name": "BerriAI/moyai"
+   },
+   {
+    "rank": 6,
+    "name": "devilcoolyue/agentbox"
+   },
+   {
+    "rank": 7,
+    "name": "mitkox/esf"
+   },
+   {
+    "rank": 8,
+    "name": "JaonM/AutoEnvAgentRL"
+   },
+   {
+    "rank": 9,
+    "name": "useagenthq/useagent"
+   },
+   {
+    "rank": 10,
+    "name": "microsoft/nvx"
+   },
+   {
+    "rank": 11,
+    "name": "brig-sh/brig"
+   },
+   {
+    "rank": 12,
+    "name": "AlloxOrg/allox-os"
+   },
+   {
+    "rank": 13,
+    "name": "kvcache-ai/AgentENV"
+   },
+   {
+    "rank": 14,
+    "name": "AlloxOrg/allox-cli"
+   },
+   {
+    "rank": 15,
+    "name": "getkern/kern"
+   },
+   {
+    "rank": 16,
+    "name": "vercel-labs/remote-agent-browser"
+   },
+   {
+    "rank": 17,
+    "name": "BitMiracle-AI/Dormice"
+   },
+   {
+    "rank": 18,
+    "name": "clawkwork/clawk"
+   },
+   {
+    "rank": 19,
+    "name": "boringcomputers/nehemiah"
+   },
+   {
+    "rank": 20,
+    "name": "Private-Garden-Labs/garden-desk"
+   },
+   {
+    "rank": 21,
+    "name": "NotASithLord/peerd"
+   }
+  ],
+  "topics/ai-agent": [
+   {
+    "rank": 1,
+    "name": "zgsfsec/Full-Chain-Sentinel-System"
+   },
+   {
+    "rank": 2,
+    "name": "outcrawlai/scout"
+   },
+   {
+    "rank": 3,
+    "name": "i12bp8/decomp.wtf"
+   },
+   {
+    "rank": 4,
+    "name": "reflection-oss/mirror"
+   },
+   {
+    "rank": 5,
+    "name": "ziplab/ATAS"
+   },
+   {
+    "rank": 6,
+    "name": "cxm947/FakeLiang"
+   },
+   {
+    "rank": 7,
+    "name": "onehumanbeing/esp32-iphone-agent"
+   },
+   {
+    "rank": 8,
+    "name": "SakanaAI/AI-Scientist-v3"
+   },
+   {
+    "rank": 9,
+    "name": "SouravBeraAkaSpeed/xiryn"
+   },
+   {
+    "rank": 10,
+    "name": "openbin-ai/binny"
+   },
+   {
+    "rank": 11,
+    "name": "SaarthurR/atticus-mac"
+   },
+   {
+    "rank": 12,
+    "name": "Gentleman-Programming/gentle-dot"
+   },
+   {
+    "rank": 13,
+    "name": "hitkeeen/blender-ai-addon"
+   },
+   {
+    "rank": 14,
+    "name": "RuoJi6/ARTEX"
+   },
+   {
+    "rank": 15,
+    "name": "Gen-Verse/RSI-Anything"
+   },
+   {
+    "rank": 16,
+    "name": "trhhubsd/ARTEX"
+   },
+   {
+    "rank": 17,
+    "name": "kutukam/autonomous-pentest-agent"
+   },
+   {
+    "rank": 18,
+    "name": "sharenjun/ARTEX-main"
+   },
+   {
+    "rank": 19,
+    "name": "Hinln/ARTEX"
+   },
+   {
+    "rank": 20,
+    "name": "finnvoor/PiDurableKit"
+   },
+   {
+    "rank": 21,
+    "name": "zju3dv/SuperNav"
+   }
+  ],
+  "topics/ai-chat": [
+   {
+    "rank": 1,
+    "name": "KODAMA-TECHNOLOGY/Chat_UI"
+   },
+   {
+    "rank": 2,
+    "name": "whirlchat/whirl"
+   },
+   {
+    "rank": 3,
+    "name": "mortspace/momo"
+   },
+   {
+    "rank": 4,
+    "name": "ceshihaox-dotcom/pilulier"
+   },
+   {
+    "rank": 5,
+    "name": "Appllama/liquid-glass-chat-ui"
+   },
+   {
+    "rank": 6,
+    "name": "imkofty/Hermuse"
+   },
+   {
+    "rank": 7,
+    "name": "emir/AIKON"
+   },
+   {
+    "rank": 8,
+    "name": "goosehouse-llc/redde"
+   },
+   {
+    "rank": 9,
+    "name": "PointAntStorm/grok-self"
+   },
+   {
+    "rank": 10,
+    "name": "korengast/angelia"
+   },
+   {
+    "rank": 11,
+    "name": "richard1208/parallio"
+   },
+   {
+    "rank": 12,
+    "name": "chrichuang218/claude-desktop-cn"
+   },
+   {
+    "rank": 13,
+    "name": "HanawaBanana/workbuddy2api"
+   },
+   {
+    "rank": 14,
+    "name": "malhashemi/opencode-gpt-live"
+   },
+   {
+    "rank": 15,
+    "name": "2046031muhammadjihad-crypto/chatty-lite"
+   },
+   {
+    "rank": 16,
+    "name": "MiaoWuNYA/rikkahub-sillytavern-android"
+   },
+   {
+    "rank": 17,
+    "name": "kyle-pena-nlp/jevchat"
+   },
+   {
+    "rank": 18,
+    "name": "cavaldos/pitago"
+   },
+   {
+    "rank": 19,
+    "name": "sakurawwwxh/qq-agent-plus"
+   },
+   {
+    "rank": 20,
+    "name": "Bewinxed/jevgpt"
+   },
+   {
+    "rank": 21,
+    "name": "helper15901590/book-answer"
+   }
+  ],
+  "topics/ai-coding": [
+   {
+    "rank": 1,
+    "name": "reason-machines/reason-network"
+   },
+   {
+    "rank": 2,
+    "name": "i12bp8/decomp.wtf"
+   },
+   {
+    "rank": 3,
+    "name": "reflection-oss/mirror"
+   },
+   {
+    "rank": 4,
+    "name": "SakanaAI/AI-Scientist-v3"
+   },
+   {
+    "rank": 5,
+    "name": "init-co-jp/diff-tour"
+   },
+   {
+    "rank": 6,
+    "name": "Atoll92/agent-standup"
+   },
+   {
+    "rank": 7,
+    "name": "YeonwooSung/my-claude-code-mods"
+   },
+   {
+    "rank": 8,
+    "name": "dieqiyun/uni-switch"
+   },
+   {
+    "rank": 9,
+    "name": "pullboard-dev/pullboard"
+   },
+   {
+    "rank": 10,
+    "name": "sun168567/cc-desk-tunnel"
+   },
+   {
+    "rank": 11,
+    "name": "Xuanwo/agenvo"
+   },
+   {
+    "rank": 12,
+    "name": "marmottajr/habblaud"
+   },
+   {
+    "rank": 13,
+    "name": "HeyCubit/effortless"
+   },
+   {
+    "rank": 14,
+    "name": "chhoumann/t3-pstack"
+   },
+   {
+    "rank": 15,
+    "name": "Autumn1337/better-statusline"
+   },
+   {
+    "rank": 16,
+    "name": "Shyboy0499/antibody"
+   },
+   {
+    "rank": 17,
+    "name": "jonaslsaa/pi-optchat"
+   },
+   {
+    "rank": 18,
+    "name": "scottnarmstrong/LeanAutoformalizationSkills"
+   },
+   {
+    "rank": 19,
+    "name": "LAGcomcom/zen-gate"
+   },
+   {
+    "rank": 20,
+    "name": "sv3nbeast/agent-manager-lite"
+   },
+   {
+    "rank": 21,
+    "name": "TannerMidd/pi-pocket"
+   }
+  ],
+  "topics/ai-image": [
+   {
+    "rank": 1,
+    "name": "OpenMOSS/MOSS-Image"
+   },
+   {
+    "rank": 2,
+    "name": "Arekejoker/qwen21-nsfw-pose-skill"
+   },
+   {
+    "rank": 3,
+    "name": "savinglighting/dsh-sd-bridge-guard"
+   },
+   {
+    "rank": 4,
+    "name": "GabrieleLozupone/kokon"
+   },
+   {
+    "rank": 5,
+    "name": "joeseesun/qiaomu-codex-imagegen"
+   },
+   {
+    "rank": 6,
+    "name": "capitan01R/ComfyUI-qwen_img_2_1_enhancer"
+   },
+   {
+    "rank": 7,
+    "name": "cholf5/inpaint"
+   },
+   {
+    "rank": 8,
+    "name": "achimala/claude-toons"
+   },
+   {
+    "rank": 9,
+    "name": "omnichar/ComfyUI-Omnichar"
+   },
+   {
+    "rank": 10,
+    "name": "FizzEat/reverse-prompt-builder"
+   },
+   {
+    "rank": 11,
+    "name": "o-l-l-i/ComfyUI-Olm-SoL-Refiner"
+   },
+   {
+    "rank": 12,
+    "name": "TR-MZ/flux2-klein-alpha"
+   },
+   {
+    "rank": 13,
+    "name": "OpenSenseNova/Looped-DiT"
+   },
+   {
+    "rank": 14,
+    "name": "Yzmblog/DMAD"
+   },
+   {
+    "rank": 15,
+    "name": "nuyoah-ai-works/nuyoah-outfit-asset-generator"
+   },
+   {
+    "rank": 16,
+    "name": "AcademiaSD/AcademiaSD_LoRAlab-TrainerStudio"
+   },
+   {
+    "rank": 17,
+    "name": "CompVis/iDDM"
+   },
+   {
+    "rank": 18,
+    "name": "gulucaptain/MaLiang-Harness"
+   },
+   {
+    "rank": 19,
+    "name": "chenkangjie1123/VGGT-Diff"
+   },
+   {
+    "rank": 20,
+    "name": "shootthesound/ComfyUI-Fizgig-H3-Still"
+   },
+   {
+    "rank": 21,
+    "name": "shootthesound/ComfyUI-Fizgig-H3-Tweaks"
+   }
+  ],
+  "topics/ai-infrastructure": [
+   {
+    "rank": 1,
+    "name": "roofkid/ninfer-4080"
+   },
+   {
+    "rank": 2,
+    "name": "0xSero/DeepSeek-V4.1-Flash-Two-Sparks"
+   },
+   {
+    "rank": 3,
+    "name": "vayungodara/cliproxy-rs"
+   },
+   {
+    "rank": 4,
+    "name": "jayleaton/deepseek-v41-tensorfold-spark"
+   },
+   {
+    "rank": 5,
+    "name": "perkel666/MegaCapybara"
+   },
+   {
+    "rank": 6,
+    "name": "kindlingai/kindling-spark-os"
+   },
+   {
+    "rank": 7,
+    "name": "juliankang4/spark-scope"
+   },
+   {
+    "rank": 8,
+    "name": "deepseek-ai/DeepGEMM-Ascend"
+   },
+   {
+    "rank": 9,
+    "name": "apimartd9uqov94/llm-api-gateway-free-tier-fr"
+   },
+   {
+    "rank": 10,
+    "name": "mlc-ai/TIRx-kernels"
+   },
+   {
+    "rank": 11,
+    "name": "architectds/Strata"
+   },
+   {
+    "rank": 12,
+    "name": "0xBakeer/TandemLLM"
+   },
+   {
+    "rank": 13,
+    "name": "jayleaton/glm53-tensorfold-spark"
+   },
+   {
+    "rank": 14,
+    "name": "lyuyiqi/open-jev-fast"
+   },
+   {
+    "rank": 15,
+    "name": "heddles/agent-orca"
+   },
+   {
+    "rank": 16,
+    "name": "publicExcess/splish"
+   },
+   {
+    "rank": 17,
+    "name": "ValerioDolci/capy-flash"
+   },
+   {
+    "rank": 18,
+    "name": "lateos-ai/reflex"
+   },
+   {
+    "rank": 19,
+    "name": "bladedevoff/stuntd"
+   },
+   {
+    "rank": 20,
+    "name": "SimpleJev/JevAny"
+   },
+   {
+    "rank": 21,
+    "name": "iamaamir/system-one"
+   }
+  ],
+  "topics/ai-memory": [
+   {
+    "rank": 1,
+    "name": "Tencent-Hunyuan/Hy-Memory"
+   },
+   {
+    "rank": 2,
+    "name": "Graphicle-AI/graphicle"
+   },
+   {
+    "rank": 3,
+    "name": "fudan-generative-vision/Remory"
+   },
+   {
+    "rank": 4,
+    "name": "jonaslsaa/pi-optchat"
+   },
+   {
+    "rank": 5,
+    "name": "gonzaroman/IHMT-MEMORY"
+   },
+   {
+    "rank": 6,
+    "name": "jeonjw85/kenfold"
+   },
+   {
+    "rank": 7,
+    "name": "Avinash-jetwani/jevmem"
+   },
+   {
+    "rank": 8,
+    "name": "mem0ai/dolphinbench"
+   },
+   {
+    "rank": 9,
+    "name": "binders-io/app"
+   },
+   {
+    "rank": 10,
+    "name": "2022hpsk/SpeakerMemR1"
+   },
+   {
+    "rank": 11,
+    "name": "libingzheren/Jev-Mem"
+   },
+   {
+    "rank": 12,
+    "name": "samdotmak/jev-recall"
+   },
+   {
+    "rank": 13,
+    "name": "chopratejas/invalidate"
+   },
+   {
+    "rank": 14,
+    "name": "tamanitomo/tamanitomo"
+   },
+   {
+    "rank": 15,
+    "name": "crawfordind/brain-portal"
+   },
+   {
+    "rank": 16,
+    "name": "friday-memory/friday"
+   },
+   {
+    "rank": 17,
+    "name": "1173591564/Dynamics-memory"
+   },
+   {
+    "rank": 18,
+    "name": "QLNI/SHADOW-50M-Instruct"
+   },
+   {
+    "rank": 19,
+    "name": "eriktaveras/modelnap"
+   },
+   {
+    "rank": 20,
+    "name": "NousResearch/hermes-memory-wiki"
+   },
+   {
+    "rank": 21,
+    "name": "regnull/openbot"
+   }
+  ],
+  "topics/ai-skills": [
+   {
+    "rank": 1,
+    "name": "aicodeking/leanrea"
+   },
+   {
+    "rank": 2,
+    "name": "1weiho/cinematic-shot"
+   },
+   {
+    "rank": 3,
+    "name": "AirsupHQ/machine-skill"
+   },
+   {
+    "rank": 4,
+    "name": "NB-Corp/gpt-with-taste"
+   },
+   {
+    "rank": 5,
+    "name": "mylc2010/sci-translation-skill"
+   },
+   {
+    "rank": 6,
+    "name": "juliobsz/skills"
+   },
+   {
+    "rank": 7,
+    "name": "Garinmckayl/anima"
+   },
+   {
+    "rank": 8,
+    "name": "Sequester-AG/bug-bounty-triage"
+   },
+   {
+    "rank": 9,
+    "name": "backtrue/thinkwithblack-skill"
+   },
+   {
+    "rank": 10,
+    "name": "Miftahul-Islam-Efaz/Motion-graphics-skill"
+   },
+   {
+    "rank": 11,
+    "name": "Jakeschincariol/founder-skill"
+   },
+   {
+    "rank": 12,
+    "name": "atmirrr/persian-motion-director"
+   },
+   {
+    "rank": 13,
+    "name": "N-tongxue/norman-skill"
+   },
+   {
+    "rank": 14,
+    "name": "alchaincyf/huashu-art-motion"
+   },
+   {
+    "rank": 15,
+    "name": "dualface/ste-zh"
+   },
+   {
+    "rank": 16,
+    "name": "uzairansaruzi/p3-stack"
+   },
+   {
+    "rank": 17,
+    "name": "ChangWenC/understanding-ladder"
+   },
+   {
+    "rank": 18,
+    "name": "fatihaydost/brand-identity-skill"
+   },
+   {
+    "rank": 19,
+    "name": "scottnarmstrong/LeanAutoformalizationSkills"
+   },
+   {
+    "rank": 20,
+    "name": "amirmushichge/dev-to-publish"
+   },
+   {
+    "rank": 21,
+    "name": "Jakeschincariol/replica-skill"
+   }
+  ],
+  "topics/ai-translation": [
+   {
+    "rank": 1,
+    "name": "hoobnn/livetranslate-bridge"
+   },
+   {
+    "rank": 2,
+    "name": "hahanaa/PF-vMenu-Locale-Archive"
+   },
+   {
+    "rank": 3,
+    "name": "bilibili/Index-Translate"
+   },
+   {
+    "rank": 4,
+    "name": "lxsssssss/pdf-translate"
+   },
+   {
+    "rank": 5,
+    "name": "netease-youdao/Confucius4-T3PO"
+   },
+   {
+    "rank": 6,
+    "name": "open-subs/opensubs"
+   },
+   {
+    "rank": 7,
+    "name": "king3799/ChatGPT-i18n"
+   },
+   {
+    "rank": 8,
+    "name": "jason-jm/wavesubs"
+   },
+   {
+    "rank": 9,
+    "name": "AndranikFutureLabs/VoiceTransleter_V3"
+   },
+   {
+    "rank": 10,
+    "name": "buzzind99/Mimidasu"
+   },
+   {
+    "rank": 11,
+    "name": "stevibe/SparklingKit"
+   },
+   {
+    "rank": 12,
+    "name": "abnste/mewu_ai"
+   },
+   {
+    "rank": 13,
+    "name": "0xH4KU/touch-translate"
+   },
+   {
+    "rank": 14,
+    "name": "towntickwire/fexjniai"
+   },
+   {
+    "rank": 15,
+    "name": "navidseyedain/ALSTMobile"
+   },
+   {
+    "rank": 16,
+    "name": "Norixor/NoriTrans"
+   },
+   {
+    "rank": 17,
+    "name": "ssaaffaakk/Lilly"
+   },
+   {
+    "rank": 18,
+    "name": "Howe813/j7tracker-zh"
+   },
+   {
+    "rank": 19,
+    "name": "tuotuonuts/VoxSub"
+   },
+   {
+    "rank": 20,
+    "name": "ArbenApura/xianscan-rust"
+   },
+   {
+    "rank": 21,
+    "name": "wtfzambo/speak-like-you-eat"
+   }
+  ],
+  "topics/ai-video": [
+   {
+    "rank": 1,
+    "name": "ziplab/ATAS"
+   },
+   {
+    "rank": 2,
+    "name": "YIAN6557/eian-riso-broll"
+   },
+   {
+    "rank": 3,
+    "name": "sitor-ai/frametell"
+   },
+   {
+    "rank": 4,
+    "name": "liyupi/ai-promo-video-maker"
+   },
+   {
+    "rank": 5,
+    "name": "binwu1/drama-series-agent"
+   },
+   {
+    "rank": 6,
+    "name": "Zihan-Su/Self_Gradient_Forcing_Plus"
+   },
+   {
+    "rank": 7,
+    "name": "HeyChengC/vibe-knowledge-film"
+   },
+   {
+    "rank": 8,
+    "name": "kandinskylab/kandinsky-6"
+   },
+   {
+    "rank": 9,
+    "name": "BQ-Wang0511/TalkLikeYou-Streaming-RealTime-Demo"
+   },
+   {
+    "rank": 10,
+    "name": "ashishjamarkattel/Animator"
+   },
+   {
+    "rank": 11,
+    "name": "10291124jcjc-dotcom/ai-character-swap"
+   },
+   {
+    "rank": 12,
+    "name": "BQ-Wang0511/TalkLikeYou"
+   },
+   {
+    "rank": 13,
+    "name": "bangtutorial/bang-story"
+   },
+   {
+    "rank": 14,
+    "name": "o-l-l-i/ComfyUI-Olm-SoL-Refiner"
+   },
+   {
+    "rank": 15,
+    "name": "Sunwood-ai-labs/hyperframes-motion-reel-skill"
+   },
+   {
+    "rank": 16,
+    "name": "huangbai-AI/one-prompt-video-skills"
+   },
+   {
+    "rank": 17,
+    "name": "edenfunf/reelmimic"
+   },
+   {
+    "rank": 18,
+    "name": "kaventro/motion-designer"
+   },
+   {
+    "rank": 19,
+    "name": "ZeamoxWang/pdmd"
+   },
+   {
+    "rank": 20,
+    "name": "gulucaptain/MaLiang-Harness"
+   },
+   {
+    "rank": 21,
+    "name": "ferndesk/no-slop-motion"
+   }
+  ],
+  "topics/audio-processing": [
+   {
+    "rank": 1,
+    "name": "lokutor-ai/oido"
+   },
+   {
+    "rank": 2,
+    "name": "jbschooley/Virtual-FM-1"
+   },
+   {
+    "rank": 3,
+    "name": "Steven9101/FernSDR"
+   },
+   {
+    "rank": 4,
+    "name": "yuanyang749/dopa-drill"
+   },
+   {
+    "rank": 5,
+    "name": "calmasacow/WaveSink"
+   },
+   {
+    "rank": 6,
+    "name": "kingrishabdugar/fizzdoc"
+   },
+   {
+    "rank": 7,
+    "name": "yeufonic/yeufonic"
+   },
+   {
+    "rank": 8,
+    "name": "GuitarML/GuitarPedalSTM32"
+   },
+   {
+    "rank": 9,
+    "name": "jplenio/Plenio-Music-Production-System"
+   },
+   {
+    "rank": 10,
+    "name": "Exodi-dio/tune"
+   },
+   {
+    "rank": 11,
+    "name": "Garvit-Agrawal7/pipemix"
+   },
+   {
+    "rank": 12,
+    "name": "pegainfer-project/pega-omni"
+   },
+   {
+    "rank": 13,
+    "name": "Cuongyd196/cit-voice-studio"
+   },
+   {
+    "rank": 14,
+    "name": "malhashemi/opencode-gpt-live"
+   },
+   {
+    "rank": 15,
+    "name": "AgoraIO-Community/convoai-jev-vad"
+   },
+   {
+    "rank": 16,
+    "name": "gaelhirwa007-dot/Rhythm-Forge-Studio"
+   },
+   {
+    "rank": 17,
+    "name": "raneesvp/clap-sequencer"
+   },
+   {
+    "rank": 18,
+    "name": "olamideayanlami2-blip/theme-song-face-recognition"
+   },
+   {
+    "rank": 19,
+    "name": "geoiv2/loop-trainer-studio"
+   },
+   {
+    "rank": 20,
+    "name": "riyanshpa88-sketch/beat-sync-cockpit"
+   },
+   {
+    "rank": 21,
+    "name": "stof-dorof/fretwise-listener"
+   }
+  ],
+  "topics/audio-production": [
+   {
+    "rank": 1,
+    "name": "juanjiant-bit/JIANT"
+   },
+   {
+    "rank": 2,
+    "name": "isod89/sloop-fm1"
+   },
+   {
+    "rank": 3,
+    "name": "postenginnering/super-bass-fully-agentic-dexed"
+   },
+   {
+    "rank": 4,
+    "name": "charlesvestal/fm1-x0x"
+   },
+   {
+    "rank": 5,
+    "name": "hugelton/Felucca"
+   },
+   {
+    "rank": 6,
+    "name": "mo0kid/wave"
+   },
+   {
+    "rank": 7,
+    "name": "sd88me/mpc-vst-plugins"
+   },
+   {
+    "rank": 8,
+    "name": "timoncool/YuE2-Studio"
+   },
+   {
+    "rank": 9,
+    "name": "inikolax/remiqora"
+   },
+   {
+    "rank": 10,
+    "name": "filliptm/ComfyUI-FL-YuE2"
+   },
+   {
+    "rank": 11,
+    "name": "MiniMax-AI/MiniMax-Music3"
+   },
+   {
+    "rank": 12,
+    "name": "calesthio/Resonant"
+   },
+   {
+    "rank": 13,
+    "name": "Goldwaterfung/Stratawright"
+   },
+   {
+    "rank": 14,
+    "name": "keijiro/Jacquard"
+   },
+   {
+    "rank": 15,
+    "name": "ericwei97-cloud/gesture-synth"
+   },
+   {
+    "rank": 16,
+    "name": "CHARL3X/GLIDE-Synth-Cardputer-ADV"
+   },
+   {
+    "rank": 17,
+    "name": "lonesoulsurfer/Acid_Drip_Bassline_and_Drum_Synth"
+   },
+   {
+    "rank": 18,
+    "name": "Shao-Music-AI/Shao"
+   },
+   {
+    "rank": 19,
+    "name": "scragnog/HOT-Step-CPP"
+   },
+   {
+    "rank": 20,
+    "name": "Duoluoluos/LaDA-Band"
+   },
+   {
+    "rank": 21,
+    "name": "Cure-Audio/Scream"
+   }
+  ],
+  "topics/authentication": [
+   {
+    "rank": 1,
+    "name": "openai/sign-in-with-chatgpt-devkit"
+   },
+   {
+    "rank": 2,
+    "name": "markfulton/agent-cookie-sync"
+   },
+   {
+    "rank": 3,
+    "name": "iharshitmaurya/HeyMac"
+   },
+   {
+    "rank": 4,
+    "name": "ayandexyz/glance-linux"
+   },
+   {
+    "rank": 5,
+    "name": "mlcsec/ResetSpy"
+   },
+   {
+    "rank": 6,
+    "name": "shipfastlabs/grant"
+   },
+   {
+    "rank": 7,
+    "name": "yielded-dev/auth"
+   },
+   {
+    "rank": 8,
+    "name": "sashyo/minidauth"
+   },
+   {
+    "rank": 9,
+    "name": "madeye/swpasskey"
+   },
+   {
+    "rank": 10,
+    "name": "cloudbreach/AuthStrike"
+   },
+   {
+    "rank": 11,
+    "name": "Sharonh43297/cloudflare-turnstile-examples"
+   },
+   {
+    "rank": 12,
+    "name": "nguyenphap-mt/Hermes-Antigravity-OAuth-Plugin"
+   },
+   {
+    "rank": 13,
+    "name": "mmqz/cpa-multi-plugins"
+   },
+   {
+    "rank": 14,
+    "name": "Lyfts/ShelfSync"
+   },
+   {
+    "rank": 15,
+    "name": "Red-Darkin/CVE-2026-18963-keycloak"
+   },
+   {
+    "rank": 16,
+    "name": "jiyin004-jpg/ommega"
+   },
+   {
+    "rank": 17,
+    "name": "binuka200/apple-sign-in-php"
+   },
+   {
+    "rank": 18,
+    "name": "GDWhisper/dsh-web-startup-auth"
+   },
+   {
+    "rank": 19,
+    "name": "harish-gaggar/mcp-server-gateway"
+   },
+   {
+    "rank": 20,
+    "name": "mkbhardwas12/purposemesh"
+   },
+   {
+    "rank": 21,
+    "name": "xgone/dsh-remote"
+   }
+  ],
+  "topics/backup": [
+   {
+    "rank": 1,
+    "name": "larr-bot/Townfall-Archive-Vault"
+   },
+   {
+    "rank": 2,
+    "name": "agencyfelan-cell/CraftTheWorld-Save-Smith"
+   },
+   {
+    "rank": 3,
+    "name": "replicaro/replicaro"
+   },
+   {
+    "rank": 4,
+    "name": "shenxianpeng/keelhaven"
+   },
+   {
+    "rank": 5,
+    "name": "jankeesvw/omarchy-time-machine"
+   },
+   {
+    "rank": 6,
+    "name": "Zhh9126/backup-platform"
+   },
+   {
+    "rank": 7,
+    "name": "AshkanRafiee/Libre-Contacts-Backup"
+   },
+   {
+    "rank": 8,
+    "name": "ahmadpiran/restoredrill"
+   },
+   {
+    "rank": 9,
+    "name": "Mrclocks/PGClockMG"
+   },
+   {
+    "rank": 10,
+    "name": "Joulenap/joulenap"
+   },
+   {
+    "rank": 11,
+    "name": "ashishdevasia/ha-proton-drive-backup"
+   },
+   {
+    "rank": 12,
+    "name": "cybertec-postgresql/pg_hardstorage"
+   },
+   {
+    "rank": 13,
+    "name": "nraboy/resty-desktop"
+   },
+   {
+    "rank": 14,
+    "name": "Quantrail-Data/CH-Ops"
+   },
+   {
+    "rank": 15,
+    "name": "junkerderprovinz/bombvault"
+   },
+   {
+    "rank": 16,
+    "name": "dockur/proxmox-backup"
+   },
+   {
+    "rank": 17,
+    "name": "postgresql-tools/wal-g"
+   },
+   {
+    "rank": 18,
+    "name": "home-operations/kopiur"
+   },
+   {
+    "rank": 19,
+    "name": "ClickHouse/wal-rus"
+   },
+   {
+    "rank": 20,
+    "name": "Baltram/seednaut"
+   },
+   {
+    "rank": 21,
+    "name": "AndrewYukon/cloud-mail-plus"
+   }
+  ],
+  "topics/browser-automation": [
+   {
+    "rank": 1,
+    "name": "outcrawlai/scout"
+   },
+   {
+    "rank": 2,
+    "name": "aindeev/agent-chrome-relay"
+   },
+   {
+    "rank": 3,
+    "name": "chienbm98/foxprofile"
+   },
+   {
+    "rank": 4,
+    "name": "duclm1x1/Muse-Chat-MCP"
+   },
+   {
+    "rank": 5,
+    "name": "feder-cr/invisible_playwright_mcp"
+   },
+   {
+    "rank": 6,
+    "name": "megareborndev/Twitch-AIO"
+   },
+   {
+    "rank": 7,
+    "name": "YSamed/yalqen"
+   },
+   {
+    "rank": 8,
+    "name": "michaelswissa/jevry"
+   },
+   {
+    "rank": 9,
+    "name": "openqa-cn/jev-browser"
+   },
+   {
+    "rank": 10,
+    "name": "anthonyli/laya-pilot"
+   },
+   {
+    "rank": 11,
+    "name": "hqman/jev-browser-skill"
+   },
+   {
+    "rank": 12,
+    "name": "ipenywis/laya-ultrafast"
+   },
+   {
+    "rank": 13,
+    "name": "bubblegum247/Blaze-Spectra-Automaton"
+   },
+   {
+    "rank": 14,
+    "name": "heretic-tech/apostate"
+   },
+   {
+    "rank": 15,
+    "name": "sunmughan/meta-automation"
+   },
+   {
+    "rank": 16,
+    "name": "APUS-AI-Lab/fast-browser-use"
+   },
+   {
+    "rank": 17,
+    "name": "sahibzada-allahyar/gliner2-ultrafast"
+   },
+   {
+    "rank": 18,
+    "name": "jkudish/jev-browser"
+   },
+   {
+    "rank": 19,
+    "name": "jackwener/opencli-mcp"
+   },
+   {
+    "rank": 20,
+    "name": "awss1i/assay"
+   },
+   {
+    "rank": 21,
+    "name": "agent-labs-dev/fastbrowse"
+   }
+  ],
+  "topics/bundler": [
+   {
+    "rank": 1,
+    "name": "ubugeeei-prod/uf"
+   },
+   {
+    "rank": 2,
+    "name": "swwind/web-stack-detector"
+   },
+   {
+    "rank": 3,
+    "name": "lovablelabs/oj"
+   },
+   {
+    "rank": 4,
+    "name": "woowabros/critical-script"
+   },
+   {
+    "rank": 5,
+    "name": "symfony/reprise"
+   },
+   {
+    "rank": 6,
+    "name": "Mt-Youya/vite-mastery"
+   },
+   {
+    "rank": 7,
+    "name": "bygalacos/OptiScalerBuilder"
+   },
+   {
+    "rank": 8,
+    "name": "kyrtstn/syv"
+   },
+   {
+    "rank": 9,
+    "name": "whisdev/solana-meteora-damm-v2-alpha-vault-bundler"
+   },
+   {
+    "rank": 10,
+    "name": "elixir-volt/volt"
+   },
+   {
+    "rank": 11,
+    "name": "ramonmalcolm10/next-bun-compile"
+   },
+   {
+    "rank": 12,
+    "name": "RapidNative/reactnative-run"
+   },
+   {
+    "rank": 13,
+    "name": "isaac-mason/compilecat"
+   },
+   {
+    "rank": 14,
+    "name": "ssssota/rolldphobia"
+   },
+   {
+    "rank": 15,
+    "name": "Water-Run/luainstaller"
+   },
+   {
+    "rank": 16,
+    "name": "unjs/nf3"
+   },
+   {
+    "rank": 17,
+    "name": "RubyElders/ruby-butler"
+   },
+   {
+    "rank": 18,
+    "name": "flashbots/op-rbuilder"
+   },
+   {
+    "rank": 19,
+    "name": "Keyyard/create-mc-bedrock-cli"
+   },
+   {
+    "rank": 20,
+    "name": "unrs/unrs-resolver"
+   },
+   {
+    "rank": 21,
+    "name": "loicduong/vite-plugin-vue-layouts-next"
+   }
+  ],
+  "topics/ci-cd": [
+   {
+    "rank": 1,
+    "name": "jiayx/d2r-mobile-build"
+   },
+   {
+    "rank": 2,
+    "name": "rhobuild/runpool"
+   },
+   {
+    "rank": 3,
+    "name": "cloudflare/ci"
+   },
+   {
+    "rank": 4,
+    "name": "taovietducofficial/CI-CD-Beginner"
+   },
+   {
+    "rank": 5,
+    "name": "preloopdev/preloop"
+   },
+   {
+    "rank": 6,
+    "name": "huangchengsir/pipewright"
+   },
+   {
+    "rank": 7,
+    "name": "pnpm/setup"
+   },
+   {
+    "rank": 8,
+    "name": "dmno-dev/bumpy"
+   },
+   {
+    "rank": 9,
+    "name": "warpdotdev/oz-agent-action"
+   },
+   {
+    "rank": 10,
+    "name": "vercel-labs/autoship"
+   },
+   {
+    "rank": 11,
+    "name": "voidzero-dev/setup-vp"
+   },
+   {
+    "rank": 12,
+    "name": "RookieEnough/Morphe-AutoBuilds"
+   },
+   {
+    "rank": 13,
+    "name": "aliveranme/Rebuild-gitlens"
+   },
+   {
+    "rank": 14,
+    "name": "adavak/win_iso_build"
+   },
+   {
+    "rank": 15,
+    "name": "weekdaycare/immortalwrt-mt7981-cudy-tr3000"
+   },
+   {
+    "rank": 16,
+    "name": "PikoCI/pikoci"
+   },
+   {
+    "rank": 17,
+    "name": "Chtholly344/AL-Build"
+   },
+   {
+    "rank": 18,
+    "name": "danielroe/uppt"
+   },
+   {
+    "rank": 19,
+    "name": "StevenMXZ/Adreno-Tools-Drivers"
+   },
+   {
+    "rank": 20,
+    "name": "JackA1ltman/NonGKI_Kernel_Build_2nd"
+   },
+   {
+    "rank": 21,
+    "name": "AISquare-Studio/AISquare-Studio-QA"
+   }
+  ],
+  "topics/cms": [
+   {
+    "rank": 1,
+    "name": "emdash-cms/emdash-build"
+   },
+   {
+    "rank": 2,
+    "name": "phprs-cms/kaletacms"
+   },
+   {
+    "rank": 3,
+    "name": "postnhost/postnhost"
+   },
+   {
+    "rank": 4,
+    "name": "texttile-blog/texttile"
+   },
+   {
+    "rank": 5,
+    "name": "gopherium/gophenberg"
+   },
+   {
+    "rank": 6,
+    "name": "skelpo/cms"
+   },
+   {
+    "rank": 7,
+    "name": "SRSGMOE/cloudflare-light-blog"
+   },
+   {
+    "rank": 8,
+    "name": "nextlyhq/nextly"
+   },
+   {
+    "rank": 9,
+    "name": "RaisFast/raisfast"
+   },
+   {
+    "rank": 10,
+    "name": "Xinghongia/Kirameku"
+   },
+   {
+    "rank": 11,
+    "name": "arashThr/hugo-flow"
+   },
+   {
+    "rank": 12,
+    "name": "scorpio-99/payload-better-editor"
+   },
+   {
+    "rank": 13,
+    "name": "payloadcms/payload-tanstack-demo"
+   },
+   {
+    "rank": 14,
+    "name": "joeseesun/qiaomu-blog-opensource"
+   },
+   {
+    "rank": 15,
+    "name": "CairnCMS/cairncms"
+   },
+   {
+    "rank": 16,
+    "name": "domye/Solace"
+   },
+   {
+    "rank": 17,
+    "name": "emdash-cms/templates"
+   },
+   {
+    "rank": 18,
+    "name": "fcppddl/next-ai-blog-cms"
+   },
+   {
+    "rank": 19,
+    "name": "NauelG/astro-blocks"
+   },
+   {
+    "rank": 20,
+    "name": "mhernesniemi/kide-cms"
+   },
+   {
+    "rank": 21,
+    "name": "talen8/FlecBlog"
+   }
+  ],
+  "topics/curated-list": [
+   {
+    "rank": 1,
+    "name": "alexander-stack1/ciencia-de-dados-cibele-russo"
+   },
+   {
+    "rank": 2,
+    "name": "songshikang0111/awesome-REA-cases"
+   },
+   {
+    "rank": 3,
+    "name": "Lapin/awesome-music-gear-firmware"
+   },
+   {
+    "rank": 4,
+    "name": "Fengzdadi/memory-bench-registry"
+   },
+   {
+    "rank": 5,
+    "name": "sepehr071/awesome-iran-mcp"
+   },
+   {
+    "rank": 6,
+    "name": "toddrjones/datasets"
+   },
+   {
+    "rank": 7,
+    "name": "SubmitGame/awesome-decomp-games"
+   },
+   {
+    "rank": 8,
+    "name": "morluto/awesome-reverse-engineering"
+   },
+   {
+    "rank": 9,
+    "name": "theblazehen/awesome-tern"
+   },
+   {
+    "rank": 10,
+    "name": "Kutuyyy/Leaked-System-Prompt-AI"
+   },
+   {
+    "rank": 11,
+    "name": "M3hmetSa1t/pegasus-ps4-collection-catalog"
+   },
+   {
+    "rank": 12,
+    "name": "tonysurfly/awesome-fde-tools"
+   },
+   {
+    "rank": 13,
+    "name": "wuyoscar/AISafetyHot-Hub"
+   },
+   {
+    "rank": 14,
+    "name": "bailo167/awesome-game-mashups"
+   },
+   {
+    "rank": 15,
+    "name": "VoltAgent/official-mcp-servers"
+   },
+   {
+    "rank": 16,
+    "name": "bjarneo/100-themes"
+   },
+   {
+    "rank": 17,
+    "name": "kosantosbik/awesome-steam-frame"
+   },
+   {
+    "rank": 18,
+    "name": "chrysler-stone/awesome-tauri-apps"
+   },
+   {
+    "rank": 19,
+    "name": "TreapGoGo/deepseek-whale-girl"
+   },
+   {
+    "rank": 20,
+    "name": "upgundecha/awesome-cloud-emulators"
+   },
+   {
+    "rank": 21,
+    "name": "JoasASantos/Offensive-Security-AI-Models"
+   }
+  ],
+  "topics/data-streaming": [
+   {
+    "rank": 1,
+    "name": "ChillQuant/direct-stream-ps5"
+   },
+   {
+    "rank": 2,
+    "name": "Jiarui-0410/real-time-recommendation-analytics"
+   },
+   {
+    "rank": 3,
+    "name": "dominique1993/Crypto-Whale-Tracker"
+   },
+   {
+    "rank": 4,
+    "name": "EmbrasureAI/flow"
+   },
+   {
+    "rank": 5,
+    "name": "evangelosvlachos96-dotcom/microservices-tracing-kafka-opentelemetry"
+   },
+   {
+    "rank": 6,
+    "name": "RayElg/kafgres"
+   },
+   {
+    "rank": 7,
+    "name": "Aryan-20-04/mdrap"
+   },
+   {
+    "rank": 8,
+    "name": "openlakestream/ursa"
+   },
+   {
+    "rank": 9,
+    "name": "emiliano-go/rypipe"
+   },
+   {
+    "rank": 10,
+    "name": "tsuru0805/monologue-stream"
+   },
+   {
+    "rank": 11,
+    "name": "PicoMQ/picomq"
+   },
+   {
+    "rank": 12,
+    "name": "chainstacklabs/robinhood-chain-sequencer-feed"
+   },
+   {
+    "rank": 13,
+    "name": "shadow-x78/orbiscreen"
+   },
+   {
+    "rank": 14,
+    "name": "ESPARGOS/SoapyESPSDR"
+   },
+   {
+    "rank": 15,
+    "name": "KHolodilin/spring-transactional-outbox-kafka"
+   },
+   {
+    "rank": 16,
+    "name": "BarathGB007/upstox-python-data"
+   },
+   {
+    "rank": 17,
+    "name": "electric-sql/electric-circuits"
+   },
+   {
+    "rank": 18,
+    "name": "galaxy-io/filament"
+   },
+   {
+    "rank": 19,
+    "name": "jboltai/tokui"
+   },
+   {
+    "rank": 20,
+    "name": "allegedlyreliable/sqlstreams"
+   },
+   {
+    "rank": 21,
+    "name": "solana-rpc/cloudbreak"
+   }
+  ],
+  "topics/data-visualization": [
+   {
+    "rank": 1,
+    "name": "alexngdev99/rork-seaport-logistics-3d"
+   },
+   {
+    "rank": 2,
+    "name": "laurinml/Immich-Insights"
+   },
+   {
+    "rank": 3,
+    "name": "milanm/aztree"
+   },
+   {
+    "rank": 4,
+    "name": "thordursk/gauge-ui"
+   },
+   {
+    "rank": 5,
+    "name": "rhiever/evident-charts"
+   },
+   {
+    "rank": 6,
+    "name": "Rimagination/easyplot"
+   },
+   {
+    "rank": 7,
+    "name": "kasturibuilds/generativecharts"
+   },
+   {
+    "rank": 8,
+    "name": "Jasminmiftaroski/stryde-insight"
+   },
+   {
+    "rank": 9,
+    "name": "tsai0404-hash/IvStats-SwiftUI"
+   },
+   {
+    "rank": 10,
+    "name": "adrianleyander123-droid/lords-realm-2-conquer-dashboard"
+   },
+   {
+    "rank": 11,
+    "name": "andududu/jeview"
+   },
+   {
+    "rank": 12,
+    "name": "liushunqi8-hash/editaplot2026"
+   },
+   {
+    "rank": 13,
+    "name": "AlbionaHoti/refgarden"
+   },
+   {
+    "rank": 14,
+    "name": "aycibatuhan/nervous-system-atlas"
+   },
+   {
+    "rank": 15,
+    "name": "JkingYu/DiffExplorer"
+   },
+   {
+    "rank": 16,
+    "name": "supermax92/qgraphflow"
+   },
+   {
+    "rank": 17,
+    "name": "adenaufal/nafkah"
+   },
+   {
+    "rank": 18,
+    "name": "aleda145/kavla"
+   },
+   {
+    "rank": 19,
+    "name": "AhmadHassan-BTed/Jantt"
+   },
+   {
+    "rank": 20,
+    "name": "kirill3333/react-native-trading-charts"
+   },
+   {
+    "rank": 21,
+    "name": "rajrohit765/crash-pattern-analyzer"
+   }
+  ],
+  "topics/digital-human": [
+   {
+    "rank": 1,
+    "name": "10291124jcjc-dotcom/ai-character-swap"
+   },
+   {
+    "rank": 2,
+    "name": "mortspace/momo"
+   },
+   {
+    "rank": 3,
+    "name": "shicheng5589-oss/Agent-desktop-pet"
+   },
+   {
+    "rank": 4,
+    "name": "localai-org/gem-x.cpp"
+   },
+   {
+    "rank": 5,
+    "name": "MartinForsterNL/Yvette"
+   },
+   {
+    "rank": 6,
+    "name": "liuchuan01/Fitness-OS"
+   },
+   {
+    "rank": 7,
+    "name": "luomo66ccff/Amahane-Hikari-Live2D"
+   },
+   {
+    "rank": 8,
+    "name": "liupig/xiaokeai"
+   },
+   {
+    "rank": 9,
+    "name": "jonathanroomer/NightBloodRemote"
+   },
+   {
+    "rank": 10,
+    "name": "MF-Dust/Nori.Desktop"
+   },
+   {
+    "rank": 11,
+    "name": "keleus/deepseek-pet"
+   },
+   {
+    "rank": 12,
+    "name": "jaxxchen003/digital-human-video-production"
+   },
+   {
+    "rank": 13,
+    "name": "TuolaGe/vertical-talking-head-video"
+   },
+   {
+    "rank": 14,
+    "name": "ddkhan24/hordestudio"
+   },
+   {
+    "rank": 15,
+    "name": "heygen-com/liveavatar-sales-agent"
+   },
+   {
+    "rank": 16,
+    "name": "TaoLiveAIGC/TaoMate"
+   },
+   {
+    "rank": 17,
+    "name": "emwstudio/VoxEMW"
+   },
+   {
+    "rank": 18,
+    "name": "derQwertzus/GNM-Head-Add-on-for-Blender"
+   },
+   {
+    "rank": 19,
+    "name": "majidmanzarpour/threejs-talking-avatar"
+   },
+   {
+    "rank": 20,
+    "name": "enriquevelmai/gnm-maya"
+   },
+   {
+    "rank": 21,
+    "name": "anliyuan/FeatherTalk"
+   }
+  ],
+  "topics/document-parsing": [
+   {
+    "rank": 1,
+    "name": "datalab-to/indra"
+   },
+   {
+    "rank": 2,
+    "name": "Tencent/WeVisDoc"
+   },
+   {
+    "rank": 3,
+    "name": "lxw112190/lw.PPOCR.C"
+   },
+   {
+    "rank": 4,
+    "name": "thiagotigaz/ocr-it"
+   },
+   {
+    "rank": 5,
+    "name": "crunz-ai/nativePDF-structurer"
+   },
+   {
+    "rank": 6,
+    "name": "kiencang/Looking-Back-OCR"
+   },
+   {
+    "rank": 7,
+    "name": "caipeng328/TeleOCR"
+   },
+   {
+    "rank": 8,
+    "name": "firecrawl/anydoc"
+   },
+   {
+    "rank": 9,
+    "name": "magicrew/doc7"
+   },
+   {
+    "rank": 10,
+    "name": "neural-maze/production-ocr-course"
+   },
+   {
+    "rank": 11,
+    "name": "arcships/light-ocr"
+   },
+   {
+    "rank": 12,
+    "name": "Yuliang-Liu/MonkeyOCRv2"
+   },
+   {
+    "rank": 13,
+    "name": "ComPDFKit/docslight"
+   },
+   {
+    "rank": 14,
+    "name": "ibrahimqureshae/mdflux"
+   },
+   {
+    "rank": 15,
+    "name": "baidu/Unlimited-OCR"
+   },
+   {
+    "rank": 16,
+    "name": "privatenumber/mac-ocr"
+   },
+   {
+    "rank": 17,
+    "name": "0xovo/LiteDoc"
+   },
+   {
+    "rank": 18,
+    "name": "datalab-to/lift"
+   },
+   {
+    "rank": 19,
+    "name": "Aimino-Tech/opendocswork-mcp"
+   },
+   {
+    "rank": 20,
+    "name": "opendatalab/MinerU-Popo"
+   },
+   {
+    "rank": 21,
+    "name": "AeternaLabsHQ/pullmd"
+   }
+  ],
+  "topics/document-processing": [
+   {
+    "rank": 1,
+    "name": "SeerRay-Lab/Xiaomi-OCR-0"
+   },
+   {
+    "rank": 2,
+    "name": "kingrishabdugar/fizzdoc"
+   },
+   {
+    "rank": 3,
+    "name": "AbdoslamB/InkDoc"
+   },
+   {
+    "rank": 4,
+    "name": "themidnightgospel/Rustaveli.Pdf"
+   },
+   {
+    "rank": 5,
+    "name": "JunMa11/MedJev"
+   },
+   {
+    "rank": 6,
+    "name": "deividcardoso631-hub/tesseract-font-forge"
+   },
+   {
+    "rank": 7,
+    "name": "suryavanshirdxxx/NoteTally-Forge"
+   },
+   {
+    "rank": 8,
+    "name": "altasin356/Transformer-Summarizer-Infosys-Springboard"
+   },
+   {
+    "rank": 9,
+    "name": "chenmingtang830/jevgraph"
+   },
+   {
+    "rank": 10,
+    "name": "lukstei/slop-grader"
+   },
+   {
+    "rank": 11,
+    "name": "choxos/jev-reviewer"
+   },
+   {
+    "rank": 12,
+    "name": "misbahsy/doc-router"
+   },
+   {
+    "rank": 13,
+    "name": "ahonn/markraft"
+   },
+   {
+    "rank": 14,
+    "name": "maxcomperatore/rubrol"
+   },
+   {
+    "rank": 15,
+    "name": "lxsssssss/pdf-translate"
+   },
+   {
+    "rank": 16,
+    "name": "shyhunter/PaperOtter"
+   },
+   {
+    "rank": 17,
+    "name": "flash-tex/flashtex"
+   },
+   {
+    "rank": 18,
+    "name": "dotsg/SuperGoodViewer"
+   },
+   {
+    "rank": 19,
+    "name": "szdytom/markview"
+   },
+   {
+    "rank": 20,
+    "name": "misraj-ai/qalam"
+   },
+   {
+    "rank": 21,
+    "name": "myhloli/DocVortex"
+   }
+  ],
+  "topics/embedded": [
+   {
+    "rank": 1,
+    "name": "juanjiant-bit/JIANT"
+   },
+   {
+    "rank": 2,
+    "name": "WonderLantern/wonder-lantern-z30"
+   },
+   {
+    "rank": 3,
+    "name": "cyber-murmel/esp-sdr-zephyr"
+   },
+   {
+    "rank": 4,
+    "name": "isod89/sloop-fm1"
+   },
+   {
+    "rank": 5,
+    "name": "JJenglert1/esp32-muse-agent"
+   },
+   {
+    "rank": 6,
+    "name": "charlesvestal/fm1-x0x"
+   },
+   {
+    "rank": 7,
+    "name": "Adolanium/hermes-gadget-sdk"
+   },
+   {
+    "rank": 8,
+    "name": "mahdamin/esp-idf-injection-ng"
+   },
+   {
+    "rank": 9,
+    "name": "facebookincubator/muse-gadget-sdk"
+   },
+   {
+    "rank": 10,
+    "name": "hugelton/Felucca"
+   },
+   {
+    "rank": 11,
+    "name": "TinyGregAudio/Model-TG"
+   },
+   {
+    "rank": 12,
+    "name": "lokutor-ai/oido"
+   },
+   {
+    "rank": 13,
+    "name": "Fluddel94/MVG_Abfahrtsdisplay_E290"
+   },
+   {
+    "rank": 14,
+    "name": "klangfeld-labs/doom-os"
+   },
+   {
+    "rank": 15,
+    "name": "ESPARGOS/esp-sdr"
+   },
+   {
+    "rank": 16,
+    "name": "seamusc/papermono-shopping-list"
+   },
+   {
+    "rank": 17,
+    "name": "pbs05/ponwrt"
+   },
+   {
+    "rank": 18,
+    "name": "BLEhound/BLEhound"
+   },
+   {
+    "rank": 19,
+    "name": "soumyadeeproy859-cpu/meta-morserin0"
+   },
+   {
+    "rank": 20,
+    "name": "KagamaruChan/blowjob-trainer-esp8266-firmware"
+   },
+   {
+    "rank": 21,
+    "name": "kirisawa-subaru/miband-mcp"
+   }
+  ],
+  "topics/emulator": [
+   {
+    "rank": 1,
+    "name": "skylartaylor/gbos-vm"
+   },
+   {
+    "rank": 2,
+    "name": "yuk27/VBoyColor"
+   },
+   {
+    "rank": 3,
+    "name": "lidor30/pokedaisy"
+   },
+   {
+    "rank": 4,
+    "name": "ZeldaWWHDDecomp/wwhd"
+   },
+   {
+    "rank": 5,
+    "name": "iHaiDeeZ/DolphinPS4"
+   },
+   {
+    "rank": 6,
+    "name": "IFreemz/shadPS4-Bloodborne-DLSS-FSR"
+   },
+   {
+    "rank": 7,
+    "name": "i5han/ac3-remix"
+   },
+   {
+    "rank": 8,
+    "name": "elripalda/Porpoise-Dolphin-Emulator-for-PS5"
+   },
+   {
+    "rank": 9,
+    "name": "BrinooTk/PS5X360"
+   },
+   {
+    "rank": 10,
+    "name": "holdmysocks/mcla-recomp"
+   },
+   {
+    "rank": 11,
+    "name": "bigmak94/AstroQuest"
+   },
+   {
+    "rank": 12,
+    "name": "PromethenDev/wwe13-recomp"
+   },
+   {
+    "rank": 13,
+    "name": "M3hmetSa1t/pegasus-ps4-collection-catalog"
+   },
+   {
+    "rank": 14,
+    "name": "s0liton/RommPS"
+   },
+   {
+    "rank": 15,
+    "name": "jarrodwatts/intermission"
+   },
+   {
+    "rank": 16,
+    "name": "LightVelox/sotc-vibe-pc"
+   },
+   {
+    "rank": 17,
+    "name": "BirchWoodGod/halo-ce-vita"
+   },
+   {
+    "rank": 18,
+    "name": "FulGerNet/halo-ce-android"
+   },
+   {
+    "rank": 19,
+    "name": "ZiZc3/XPSemu"
+   },
+   {
+    "rank": 20,
+    "name": "bigmak94/GalaxyQuest"
+   },
+   {
+    "rank": 21,
+    "name": "DahSidiAbdallah/ConkerBFDReloaded"
+   }
+  ],
+  "topics/file-manager": [
+   {
+    "rank": 1,
+    "name": "zeusinsight/FinderSearch"
+   },
+   {
+    "rank": 2,
+    "name": "alexarthurs/herdr-sidebar"
+   },
+   {
+    "rank": 3,
+    "name": "witchscottishfoldcat/WitchDrawer"
+   },
+   {
+    "rank": 4,
+    "name": "soyeb-jim285/hyprfm"
+   },
+   {
+    "rank": 5,
+    "name": "mtucciarone/EdenExplorer"
+   },
+   {
+    "rank": 6,
+    "name": "miragecoa/AI-Cubby"
+   },
+   {
+    "rank": 7,
+    "name": "Bengerthelorf/pikpaktui"
+   },
+   {
+    "rank": 8,
+    "name": "Leonard-Li777/firefly-ai-folder-desktop"
+   },
+   {
+    "rank": 9,
+    "name": "moyangzhan/mango-finder"
+   },
+   {
+    "rank": 10,
+    "name": "comfysage/artio.nvim"
+   },
+   {
+    "rank": 11,
+    "name": "ErickJ3/raptor"
+   },
+   {
+    "rank": 12,
+    "name": "noh-rs/nohrs"
+   },
+   {
+    "rank": 13,
+    "name": "ereinaimer/iris"
+   },
+   {
+    "rank": 14,
+    "name": "NSPC911/rovr"
+   },
+   {
+    "rank": 15,
+    "name": "PinchToDebug/DeskFrame"
+   },
+   {
+    "rank": 16,
+    "name": "yazi-rs/plugins"
+   },
+   {
+    "rank": 17,
+    "name": "iyaja/llama-fs"
+   },
+   {
+    "rank": 18,
+    "name": "TagStudioDev/TagStudio"
+   },
+   {
+    "rank": 19,
+    "name": "mikavilpas/yazi.nvim"
+   },
+   {
+    "rank": 20,
+    "name": "chaqchase/lla"
+   },
+   {
+    "rank": 21,
+    "name": "conaticus/FileExplorer"
+   }
+  ],
+  "topics/file-sharing": [
+   {
+    "rank": 1,
+    "name": "deeeeone/gitdrive"
+   },
+   {
+    "rank": 2,
+    "name": "rcalixte/ncdu"
+   },
+   {
+    "rank": 3,
+    "name": "unxed/dn"
+   },
+   {
+    "rank": 4,
+    "name": "Gor3pig/Pigoune"
+   },
+   {
+    "rank": 5,
+    "name": "ishiichan-dayo/ZenPod"
+   },
+   {
+    "rank": 6,
+    "name": "cypriennkeneng/depflush"
+   },
+   {
+    "rank": 7,
+    "name": "knewnothing-git/noteCode_pp"
+   },
+   {
+    "rank": 8,
+    "name": "z7786/wenxi"
+   },
+   {
+    "rank": 9,
+    "name": "DreamOfXM/diskwise"
+   },
+   {
+    "rank": 10,
+    "name": "imzacksong/hermes-filebox"
+   },
+   {
+    "rank": 11,
+    "name": "netmojo-systems/omdrop-plugin"
+   },
+   {
+    "rank": 12,
+    "name": "kanowins/RsyncZilla"
+   },
+   {
+    "rank": 13,
+    "name": "wieslawsoltes/MacExplorer"
+   },
+   {
+    "rank": 14,
+    "name": "krixoko/diskstats"
+   },
+   {
+    "rank": 15,
+    "name": "AKolenda/openxplorer"
+   },
+   {
+    "rank": 16,
+    "name": "gonnabeafreeman/Layby"
+   },
+   {
+    "rank": 17,
+    "name": "scaleninja/drivesync"
+   },
+   {
+    "rank": 18,
+    "name": "andunieee/flipflop"
+   },
+   {
+    "rank": 19,
+    "name": "data-goblin/fileblade"
+   },
+   {
+    "rank": 20,
+    "name": "canmi21/rdm"
+   },
+   {
+    "rank": 21,
+    "name": "pudo58/oos-lite"
+   }
+  ],
+  "topics/game": [
+   {
+    "rank": 1,
+    "name": "Apolinario-coder/SkyRecomp"
+   },
+   {
+    "rank": 2,
+    "name": "Supermedo/uncharted_pc"
+   },
+   {
+    "rank": 3,
+    "name": "BelmanteGu/SuperMarioWonderRecomp"
+   },
+   {
+    "rank": 4,
+    "name": "Spark198rus/black-pc"
+   },
+   {
+    "rank": 5,
+    "name": "amiaoapp/inkwave"
+   },
+   {
+    "rank": 6,
+    "name": "OpenPort-Labs/Galaxy-Android"
+   },
+   {
+    "rank": 7,
+    "name": "Classmg22/BBSC"
+   },
+   {
+    "rank": 8,
+    "name": "OutThisLife/azeroth-survivors-re"
+   },
+   {
+    "rank": 9,
+    "name": "HayatoG/tlg_pc"
+   },
+   {
+    "rank": 10,
+    "name": "ns2250225/guangzhou"
+   },
+   {
+    "rank": 11,
+    "name": "GetLostIn/CTR-NitroFueled-PC"
+   },
+   {
+    "rank": 12,
+    "name": "SebasKitten/Grand-V"
+   },
+   {
+    "rank": 13,
+    "name": "Ekspym/Tekken6-native-online"
+   },
+   {
+    "rank": 14,
+    "name": "Teraflopping/xrevive"
+   },
+   {
+    "rank": 15,
+    "name": "domsvoboda/xodus-nexus"
+   },
+   {
+    "rank": 16,
+    "name": "RokkuDayo/ForzaHorizon2_ExtraOptions"
+   },
+   {
+    "rank": 17,
+    "name": "MiniBandit/MKW-3DS"
+   },
+   {
+    "rank": 18,
+    "name": "kevinerikjs/gta5-ios-port"
+   },
+   {
+    "rank": 19,
+    "name": "danielgomesvieira2000/burnout3-pc"
+   },
+   {
+    "rank": 20,
+    "name": "Dyotson/ForzaHorizon1-ReImagined"
+   },
+   {
+    "rank": 21,
+    "name": "c22dev/muguet"
+   }
+  ],
+  "topics/game-engine": [
+   {
+    "rank": 1,
+    "name": "ahwootech/BRUTAL"
+   },
+   {
+    "rank": 2,
+    "name": "AdrianLuo-X/ConcordRTS"
+   },
+   {
+    "rank": 3,
+    "name": "JohannHotzel/manifold-csg-unity"
+   },
+   {
+    "rank": 4,
+    "name": "DR-89/time-crisis-vr"
+   },
+   {
+    "rank": 5,
+    "name": "GiZcesi/OpenTricky"
+   },
+   {
+    "rank": 6,
+    "name": "skxdoom/UnVaultLauncher"
+   },
+   {
+    "rank": 7,
+    "name": "i-Roboticist/godot-coop"
+   },
+   {
+    "rank": 8,
+    "name": "siddoff/Minecraft-Ring"
+   },
+   {
+    "rank": 9,
+    "name": "mihawk-99/PS5_VulkanTemplate"
+   },
+   {
+    "rank": 10,
+    "name": "idlerunner00/procedural-pixel-creatures"
+   },
+   {
+    "rank": 11,
+    "name": "bailo167/awesome-game-mashups"
+   },
+   {
+    "rank": 12,
+    "name": "majidmanzarpour/threejs-procedural-animals"
+   },
+   {
+    "rank": 13,
+    "name": "0xburn/halo-mw2-director"
+   },
+   {
+    "rank": 14,
+    "name": "ChaosOfficerOnyx/Helldivers-Ammunition"
+   },
+   {
+    "rank": 15,
+    "name": "antonmedv/termablo"
+   },
+   {
+    "rank": 16,
+    "name": "sebasvcx/ViewportStencil"
+   },
+   {
+    "rank": 17,
+    "name": "WenyiWU0111/RSIGame"
+   },
+   {
+    "rank": 18,
+    "name": "KaikoClanworth1/wwe-svr2011-pc"
+   },
+   {
+    "rank": 19,
+    "name": "codepdbh/CBFD-Recompiled-Android-Evolved"
+   },
+   {
+    "rank": 20,
+    "name": "ArcadaLabs-Jason/EternalVR"
+   },
+   {
+    "rank": 21,
+    "name": "SHODAN-HORAI/SHODAN-Stat-Editor"
+   }
+  ],
+  "topics/home-automation": [
+   {
+    "rank": 1,
+    "name": "ogatomo21/ha-dads"
+   },
+   {
+    "rank": 2,
+    "name": "HomeRiz/hats"
+   },
+   {
+    "rank": 3,
+    "name": "bnlqn/maison"
+   },
+   {
+    "rank": 4,
+    "name": "oleost/VisionState"
+   },
+   {
+    "rank": 5,
+    "name": "Mastershort/neonplan3d"
+   },
+   {
+    "rank": 6,
+    "name": "acosta290/fluvy"
+   },
+   {
+    "rank": 7,
+    "name": "FezVrasta/ha-notes-vault"
+   },
+   {
+    "rank": 8,
+    "name": "archivesteak/opensense"
+   },
+   {
+    "rank": 9,
+    "name": "OwnDing/open-xiaoai"
+   },
+   {
+    "rank": 10,
+    "name": "lukab-dev/ha-layers"
+   },
+   {
+    "rank": 11,
+    "name": "shortgame11/EchoMuse"
+   },
+   {
+    "rank": 12,
+    "name": "Gamer92000/echo-dot-assist"
+   },
+   {
+    "rank": 13,
+    "name": "GoldenGuts/wand-garmin"
+   },
+   {
+    "rank": 14,
+    "name": "Greminn/ha-spatial-context"
+   },
+   {
+    "rank": 15,
+    "name": "criterion67/drainflo"
+   },
+   {
+    "rank": 16,
+    "name": "AboveColin/HA-Jev"
+   },
+   {
+    "rank": 17,
+    "name": "HuskerMinion/techo5-spot"
+   },
+   {
+    "rank": 18,
+    "name": "HuskerMinion/techo5-dot"
+   },
+   {
+    "rank": 19,
+    "name": "iharosi/ha-ps5-remoteplay"
+   },
+   {
+    "rank": 20,
+    "name": "RenanEspinar/HomeCar"
+   },
+   {
+    "rank": 21,
+    "name": "HuskerMinion/techo5"
+   }
+  ],
+  "topics/image-editing": [
+   {
+    "rank": 1,
+    "name": "openhausfun/photocraft"
+   },
+   {
+    "rank": 2,
+    "name": "Itz-Anya/Image-Size-Reducer"
+   },
+   {
+    "rank": 3,
+    "name": "cholf5/inpaint"
+   },
+   {
+    "rank": 4,
+    "name": "Pengjingyu1992/Compositor-ZH"
+   },
+   {
+    "rank": 5,
+    "name": "storytold/photocraft"
+   },
+   {
+    "rank": 6,
+    "name": "TR-MZ/flux2-klein-alpha"
+   },
+   {
+    "rank": 7,
+    "name": "pdcgomes/redlamp"
+   },
+   {
+    "rank": 8,
+    "name": "hety0211/lumen-raw"
+   },
+   {
+    "rank": 9,
+    "name": "apollosense/megumi-meme-generator"
+   },
+   {
+    "rank": 10,
+    "name": "btahir/shotcandy"
+   },
+   {
+    "rank": 11,
+    "name": "ZacharyZhang-NY/OmaPhoto"
+   },
+   {
+    "rank": 12,
+    "name": "mpdairy/monopaint"
+   },
+   {
+    "rank": 13,
+    "name": "VaderChen/FilmDevelop"
+   },
+   {
+    "rank": 14,
+    "name": "janishar/qwen-image-2.1-studio"
+   },
+   {
+    "rank": 15,
+    "name": "silverling/xuan"
+   },
+   {
+    "rank": 16,
+    "name": "tahayvr/postcard"
+   },
+   {
+    "rank": 17,
+    "name": "skydoves/crayfish"
+   },
+   {
+    "rank": 18,
+    "name": "robbietilton/Compositor"
+   },
+   {
+    "rank": 19,
+    "name": "envy-ai/ComfyUI-Krea2-Pixel-Art-Refiner"
+   },
+   {
+    "rank": 20,
+    "name": "Bocchi-The-Glock/Real-PixelArt"
+   },
+   {
+    "rank": 21,
+    "name": "logolabs/inkvec"
+   }
+  ],
+  "topics/image-recognition": [
+   {
+    "rank": 1,
+    "name": "MCG-NJU/VideoJev"
+   },
+   {
+    "rank": 2,
+    "name": "bhouston/three-dlss-nr"
+   },
+   {
+    "rank": 3,
+    "name": "lucataco/clef-webcam"
+   },
+   {
+    "rank": 4,
+    "name": "OpenSenseNova/Looped-DiT"
+   },
+   {
+    "rank": 5,
+    "name": "ifradlin/arrow"
+   },
+   {
+    "rank": 6,
+    "name": "davnords/poincar3"
+   },
+   {
+    "rank": 7,
+    "name": "LeapLabTHU/Simple-WAM"
+   },
+   {
+    "rank": 8,
+    "name": "CompVis/iDDM"
+   },
+   {
+    "rank": 9,
+    "name": "SeerRay-Lab/Xiaomi-OCR-0"
+   },
+   {
+    "rank": 10,
+    "name": "AkbarSheikh-debug/wondersnap"
+   },
+   {
+    "rank": 11,
+    "name": "PSRben/VisionHOPE"
+   },
+   {
+    "rank": 12,
+    "name": "chenkangjie1123/VGGT-Diff"
+   },
+   {
+    "rank": 13,
+    "name": "Jiarui-0410/multimodal-product-discovery"
+   },
+   {
+    "rank": 14,
+    "name": "inspatio/inspatio-world-v1.5"
+   },
+   {
+    "rank": 15,
+    "name": "mochizuki0323/DLSSNR-AMD"
+   },
+   {
+    "rank": 16,
+    "name": "ortusaitech/rightwayup"
+   },
+   {
+    "rank": 17,
+    "name": "gogogaga-png/XYZ-Vision-Spectra"
+   },
+   {
+    "rank": 18,
+    "name": "aundreynovalliano-png/AI-Form-Coach"
+   },
+   {
+    "rank": 19,
+    "name": "thyron922/OmniTag-Forge"
+   },
+   {
+    "rank": 20,
+    "name": "olamideayanlami2-blip/theme-song-face-recognition"
+   },
+   {
+    "rank": 21,
+    "name": "Mehedi-hasan-Dev/Visual-Model-Forge"
+   }
+  ],
+  "topics/job-search": [
+   {
+    "rank": 1,
+    "name": "FengLeo666/boss_react"
+   },
+   {
+    "rank": 2,
+    "name": "shafikhan24/aniruddhha-profile-forge"
+   },
+   {
+    "rank": 3,
+    "name": "Sha-dow-thorne/MCT-Schulungskosten-Planer"
+   },
+   {
+    "rank": 4,
+    "name": "ackyer/job-search-agent-template"
+   },
+   {
+    "rank": 5,
+    "name": "christiezhou1215-hue/resume-portfolio-template"
+   },
+   {
+    "rank": 6,
+    "name": "mubix/cyber-resume-reviewer-skill"
+   },
+   {
+    "rank": 7,
+    "name": "deepdave98/latex-resume-and-cv-templates"
+   },
+   {
+    "rank": 8,
+    "name": "matthewprice/JobFinderOS"
+   },
+   {
+    "rank": 9,
+    "name": "Anshul439/job-auto-apply"
+   },
+   {
+    "rank": 10,
+    "name": "bydtesla1609/rucareer"
+   },
+   {
+    "rank": 11,
+    "name": "CHENG-LIANG1/resume-forge"
+   },
+   {
+    "rank": 12,
+    "name": "yy549159265/SmartCV"
+   },
+   {
+    "rank": 13,
+    "name": "leooo-sketch/ai-job-copilot-edge"
+   },
+   {
+    "rank": 14,
+    "name": "DiamondpixelStudio/resume-forge-lab"
+   },
+   {
+    "rank": 15,
+    "name": "pinloop-ai/pinloop-cli"
+   },
+   {
+    "rank": 16,
+    "name": "heylong7/OpenCurve-Resume"
+   },
+   {
+    "rank": 17,
+    "name": "magicapple123/ResumeForge"
+   },
+   {
+    "rank": 18,
+    "name": "ououguai-cloud/job-hunter"
+   },
+   {
+    "rank": 19,
+    "name": "mirajobs/planb"
+   },
+   {
+    "rank": 20,
+    "name": "wcanfly/JobHunter--"
+   },
+   {
+    "rank": 21,
+    "name": "low-hands/MyCareer"
+   }
+  ],
+  "topics/kubernetes": [
+   {
+    "rank": 1,
+    "name": "heddles/agent-orca"
+   },
+   {
+    "rank": 2,
+    "name": "fh6312/kubeflow-pipeline-forge"
+   },
+   {
+    "rank": 3,
+    "name": "iamLiquidX/telegram-clone-worker"
+   },
+   {
+    "rank": 4,
+    "name": "cirrostratuscloud/kube53"
+   },
+   {
+    "rank": 5,
+    "name": "vvrnv/argo9s"
+   },
+   {
+    "rank": 6,
+    "name": "p10node/k10s"
+   },
+   {
+    "rank": 7,
+    "name": "dsx-ai-factory/run-ai"
+   },
+   {
+    "rank": 8,
+    "name": "sachigoyal/rubik"
+   },
+   {
+    "rank": 9,
+    "name": "sagar2395/snowopslabs"
+   },
+   {
+    "rank": 10,
+    "name": "jsongmax/oci-core"
+   },
+   {
+    "rank": 11,
+    "name": "rhobuild/runpool"
+   },
+   {
+    "rank": 12,
+    "name": "taeold/celld-cloud-run-demo"
+   },
+   {
+    "rank": 13,
+    "name": "axem-solutions/shaide"
+   },
+   {
+    "rank": 14,
+    "name": "aliang-one/aliangboard"
+   },
+   {
+    "rank": 15,
+    "name": "coroot/rca-lab"
+   },
+   {
+    "rank": 16,
+    "name": "harshil1712/pi-on-cf"
+   },
+   {
+    "rank": 17,
+    "name": "cmliu/CF-Workers-WebSSH"
+   },
+   {
+    "rank": 18,
+    "name": "tetral-ai/tetral"
+   },
+   {
+    "rank": 19,
+    "name": "googleapis/google-cloud-swift"
+   },
+   {
+    "rank": 20,
+    "name": "praveenraghav01/k8sight"
+   },
+   {
+    "rank": 21,
+    "name": "Azure/taugrid"
+   }
+  ],
+  "topics/language-model": [
+   {
+    "rank": 1,
+    "name": "BaruqueRodrigues/llm-legislativo"
+   },
+   {
+    "rank": 2,
+    "name": "Phocinae/Phocinae-Largha-150M-v1"
+   },
+   {
+    "rank": 3,
+    "name": "Tier-Flow/LoopVL"
+   },
+   {
+    "rank": 4,
+    "name": "firelex/jeff"
+   },
+   {
+    "rank": 5,
+    "name": "IQuestLab/IQuest-Q1"
+   },
+   {
+    "rank": 6,
+    "name": "NaiveAI-Labs/Naive-N0.5-Flash"
+   },
+   {
+    "rank": 7,
+    "name": "OmniJev/OneJev"
+   },
+   {
+    "rank": 8,
+    "name": "mohit67890/imajev"
+   },
+   {
+    "rank": 9,
+    "name": "Mapika/decider"
+   },
+   {
+    "rank": 10,
+    "name": "haolpku/Omni-Edu"
+   },
+   {
+    "rank": 11,
+    "name": "netease-youdao/Confucius4-T3PO"
+   },
+   {
+    "rank": 12,
+    "name": "atria-asi/Atria-Dawn"
+   },
+   {
+    "rank": 13,
+    "name": "sgaofen/humanizer-local-model"
+   },
+   {
+    "rank": 14,
+    "name": "zgcagi/ZGCM-1"
+   },
+   {
+    "rank": 15,
+    "name": "TokenRhythm/NeoHorse"
+   },
+   {
+    "rank": 16,
+    "name": "Taichu-AI/ZDTaichu5.0-9B"
+   },
+   {
+    "rank": 17,
+    "name": "Accio-Lab/occamy"
+   },
+   {
+    "rank": 18,
+    "name": "lightorigins/LightNav-0"
+   },
+   {
+    "rank": 19,
+    "name": "MirroS-Lab/Code-as-World"
+   },
+   {
+    "rank": 20,
+    "name": "Tencent-Hunyuan/Hy4-preview"
+   },
+   {
+    "rank": 21,
+    "name": "QwenLM/Qwen-Drive-1.0"
+   }
+  ],
+  "topics/learning-resources": [
+   {
+    "rank": 1,
+    "name": "alexander-stack1/ciencia-de-dados-cibele-russo"
+   },
+   {
+    "rank": 2,
+    "name": "akitaonrails/ai-book-2026"
+   },
+   {
+    "rank": 3,
+    "name": "chenwei810/Semiconductor_Manufacturing_Introduction"
+   },
+   {
+    "rank": 4,
+    "name": "wousp112/awesome-justin-sun-ideas-to-ai-howto"
+   },
+   {
+    "rank": 5,
+    "name": "justxor/math-for-ai-2026"
+   },
+   {
+    "rank": 6,
+    "name": "bangbuilds/code-poem-film"
+   },
+   {
+    "rank": 7,
+    "name": "kkk-bot/HowToGetAlong"
+   },
+   {
+    "rank": 8,
+    "name": "Vincentwei1021/mg-styles-15"
+   },
+   {
+    "rank": 9,
+    "name": "mihawk-99/PS5_VulkanTemplate"
+   },
+   {
+    "rank": 10,
+    "name": "sanqianzilanyue/ai-voice-breath-kiss-water"
+   },
+   {
+    "rank": 11,
+    "name": "justxor/claude-code-pro-course"
+   },
+   {
+    "rank": 12,
+    "name": "radium-wang/ricoh-gr4-firmware-analysis-and-feature-expansion"
+   },
+   {
+    "rank": 13,
+    "name": "Akun-python/autumn-recruitment"
+   },
+   {
+    "rank": 14,
+    "name": "santtiago49/system-design-trainer"
+   },
+   {
+    "rank": 15,
+    "name": "disler/ten-levels-of-jev"
+   },
+   {
+    "rank": 16,
+    "name": "xiaodou-official/xiaodou-open-platform"
+   },
+   {
+    "rank": 17,
+    "name": "lupipi222-lang/wake-lottery"
+   },
+   {
+    "rank": 18,
+    "name": "anthropics/claude-code-playground"
+   },
+   {
+    "rank": 19,
+    "name": "dev-luigi/neural-network-digits"
+   },
+   {
+    "rank": 20,
+    "name": "avinash201199/System-Design-KIT"
+   },
+   {
+    "rank": 21,
+    "name": "justxor/sobesrazborgoogle"
+   }
+  ],
+  "topics/llm-evaluation": [
+   {
+    "rank": 1,
+    "name": "yeyuxin777/baoyan-agent-benchmark"
+   },
+   {
+    "rank": 2,
+    "name": "google-research/harness2"
+   },
+   {
+    "rank": 3,
+    "name": "AetherLabsAI/Video2World"
+   },
+   {
+    "rank": 4,
+    "name": "4DCodeBench/4DCodeBench"
+   },
+   {
+    "rank": 5,
+    "name": "facebookresearch/swe-sweep"
+   },
+   {
+    "rank": 6,
+    "name": "whitecircle/rise"
+   },
+   {
+    "rank": 7,
+    "name": "Jakeschincariol/arena-skill"
+   },
+   {
+    "rank": 8,
+    "name": "scaleapi/agentenv-framework"
+   },
+   {
+    "rank": 9,
+    "name": "terrafying/ai-torture-chamber"
+   },
+   {
+    "rank": 10,
+    "name": "ninjahawk/livenerf"
+   },
+   {
+    "rank": 11,
+    "name": "Simreal-AI/Simreal-MLBench"
+   },
+   {
+    "rank": 12,
+    "name": "TencentARC/GameHorizon"
+   },
+   {
+    "rank": 13,
+    "name": "NanmiCoder/jev-arena"
+   },
+   {
+    "rank": 14,
+    "name": "fstandhartinger/jevbench"
+   },
+   {
+    "rank": 15,
+    "name": "RoboProbe/RoboProbe"
+   },
+   {
+    "rank": 16,
+    "name": "ekzhang/openjev-sglang"
+   },
+   {
+    "rank": 17,
+    "name": "anonymous-report-421/GPT-as-Policy"
+   },
+   {
+    "rank": 18,
+    "name": "yureii1996/cek-probe-model"
+   },
+   {
+    "rank": 19,
+    "name": "xinxuxin/keystone-bench"
+   },
+   {
+    "rank": 20,
+    "name": "frontier-harness-eval/eval"
+   },
+   {
+    "rank": 21,
+    "name": "AMAP-ML/LoopArena"
+   }
+  ],
+  "topics/llm-gateway": [
+   {
+    "rank": 1,
+    "name": "LAGcomcom/zen-gate"
+   },
+   {
+    "rank": 2,
+    "name": "d4ncboz/museai"
+   },
+   {
+    "rank": 3,
+    "name": "www222fff/muse2api"
+   },
+   {
+    "rank": 4,
+    "name": "czg86389-hub/muse2api"
+   },
+   {
+    "rank": 5,
+    "name": "Ebony-Vinyl/dsh-our-free-model"
+   },
+   {
+    "rank": 6,
+    "name": "yetone/magpie"
+   },
+   {
+    "rank": 7,
+    "name": "Calcium-Ion/AstrLink"
+   },
+   {
+    "rank": 8,
+    "name": "ghuntley/underclass"
+   },
+   {
+    "rank": 9,
+    "name": "MACOS-DO/sub4api"
+   },
+   {
+    "rank": 10,
+    "name": "shuishuipingan/qoder2api-hub"
+   },
+   {
+    "rank": 11,
+    "name": "dofastted/vm2api"
+   },
+   {
+    "rank": 12,
+    "name": "apimart-66/ai-api-aggregator"
+   },
+   {
+    "rank": 13,
+    "name": "DuskLin/navo"
+   },
+   {
+    "rank": 14,
+    "name": "255308153/CtxGuard"
+   },
+   {
+    "rank": 15,
+    "name": "ThinkWatchProject/ThinkWatch-Lite"
+   },
+   {
+    "rank": 16,
+    "name": "WizisCool/oh-my-cpa"
+   },
+   {
+    "rank": 17,
+    "name": "ardeyouxipianyi/workbuddy2api-hub"
+   },
+   {
+    "rank": 18,
+    "name": "linguo2625469/workbuddy2api-panel"
+   },
+   {
+    "rank": 19,
+    "name": "ithtelab/workbuddy-manager"
+   },
+   {
+    "rank": 20,
+    "name": "aimod-cc/agent2api"
+   },
+   {
+    "rank": 21,
+    "name": "maiphucgiang/codebuddy2api"
+   }
+  ],
+  "topics/llm-inference": [
+   {
+    "rank": 1,
+    "name": "Wallawalla47/Infernix"
+   },
+   {
+    "rank": 2,
+    "name": "mw00/project-maya"
+   },
+   {
+    "rank": 3,
+    "name": "VecSzn/PolyStrata"
+   },
+   {
+    "rank": 4,
+    "name": "lithos-ai/lithos-metal"
+   },
+   {
+    "rank": 5,
+    "name": "1314521gjy/ninfer-fusion-kvmem"
+   },
+   {
+    "rank": 6,
+    "name": "Hardin22/Strata-DualGPU"
+   },
+   {
+    "rank": 7,
+    "name": "roofkid/ninfer-4080"
+   },
+   {
+    "rank": 8,
+    "name": "perkel666/MegaCapybara"
+   },
+   {
+    "rank": 9,
+    "name": "Yamz-Labs/kyojin"
+   },
+   {
+    "rank": 10,
+    "name": "sybil-solutions/dsv41-flash-offload"
+   },
+   {
+    "rank": 11,
+    "name": "cobanov/PS5LM"
+   },
+   {
+    "rank": 12,
+    "name": "kouhxp/gutsy"
+   },
+   {
+    "rank": 13,
+    "name": "sybil-solutions/glm-flash-lite"
+   },
+   {
+    "rank": 14,
+    "name": "MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold"
+   },
+   {
+    "rank": 15,
+    "name": "eddoursul/Strata"
+   },
+   {
+    "rank": 16,
+    "name": "BudEcosystem/Bud-Decision-Studio"
+   },
+   {
+    "rank": 17,
+    "name": "sergqwer/strata-nvfp4"
+   },
+   {
+    "rank": 18,
+    "name": "MiaAI-Lab/Qwen3.8-Flash-Next-Single-DGX-Spark-TensorFold"
+   },
+   {
+    "rank": 19,
+    "name": "architectds/Strata"
+   },
+   {
+    "rank": 20,
+    "name": "jmnargi/Strata-V100"
+   },
+   {
+    "rank": 21,
+    "name": "dime-online/qwen3.8-Flash-DGX-UltraFast"
+   }
+  ],
+  "topics/llm-training": [
+   {
+    "rank": 1,
+    "name": "RUC-NLPIR/Agent-Reflex"
+   },
+   {
+    "rank": 2,
+    "name": "qlabs-eng/dust"
+   },
+   {
+    "rank": 3,
+    "name": "XiaomiMiMo/verl"
+   },
+   {
+    "rank": 4,
+    "name": "yifanzhang-pro/KLPO"
+   },
+   {
+    "rank": 5,
+    "name": "YeonwooSung/llm-architecture-from-scratch"
+   },
+   {
+    "rank": 6,
+    "name": "martin-marek/score-centering"
+   },
+   {
+    "rank": 7,
+    "name": "OpenBMB/Meshy"
+   },
+   {
+    "rank": 8,
+    "name": "Mercor-Intelligence/ApexAgents-SkyRL-Recipe"
+   },
+   {
+    "rank": 9,
+    "name": "baidu-baige/LoongSage"
+   },
+   {
+    "rank": 10,
+    "name": "vukrosic/glm-5.3-flash-from-scratch"
+   },
+   {
+    "rank": 11,
+    "name": "whitecircle/halo"
+   },
+   {
+    "rank": 12,
+    "name": "Tencent/ContextPilot"
+   },
+   {
+    "rank": 13,
+    "name": "HVision-NKU/OraRL"
+   },
+   {
+    "rank": 14,
+    "name": "jrz97619761/test-model-thing"
+   },
+   {
+    "rank": 15,
+    "name": "spade-rl/spade"
+   },
+   {
+    "rank": 16,
+    "name": "colinlikescode/NanoGPT-Speedrun-Winner"
+   },
+   {
+    "rank": 17,
+    "name": "DaoyuanLi2816/mini-verl"
+   },
+   {
+    "rank": 18,
+    "name": "Tencent/AngelSpec"
+   },
+   {
+    "rank": 19,
+    "name": "XYZ-AI-Lab/axrl"
+   },
+   {
+    "rank": 20,
+    "name": "YYHDBL/shopping-grpo-longhorizon"
+   },
+   {
+    "rank": 21,
+    "name": "Qwen-Applications/skill-self-play"
+   }
+  ],
+  "topics/mcp": [
+   {
+    "rank": 1,
+    "name": "sepehr071/awesome-iran-mcp"
+   },
+   {
+    "rank": 2,
+    "name": "Xuanwo/agenvo"
+   },
+   {
+    "rank": 3,
+    "name": "Pluviobyte/dot2api"
+   },
+   {
+    "rank": 4,
+    "name": "hanzohanzhe/Grandet"
+   },
+   {
+    "rank": 5,
+    "name": "artemnovichkov/xcode-mods"
+   },
+   {
+    "rank": 6,
+    "name": "duclm1x1/Muse-Chat-MCP"
+   },
+   {
+    "rank": 7,
+    "name": "openai/mcp-extensions"
+   },
+   {
+    "rank": 8,
+    "name": "tunaarikaya/magaza-mcp"
+   },
+   {
+    "rank": 9,
+    "name": "admte/orc-claude-plugin"
+   },
+   {
+    "rank": 10,
+    "name": "graygnatconsole/mcp-audit-tool"
+   },
+   {
+    "rank": 11,
+    "name": "springvoiceswell/semrush-ai-tool"
+   },
+   {
+    "rank": 12,
+    "name": "mhrsdev/zero-use-computer"
+   },
+   {
+    "rank": 13,
+    "name": "ateymoori/oh-my-android"
+   },
+   {
+    "rank": 14,
+    "name": "PyModel/jev-judge-mcp"
+   },
+   {
+    "rank": 15,
+    "name": "seuros/skipper"
+   },
+   {
+    "rank": 16,
+    "name": "z3oya/rttsh"
+   },
+   {
+    "rank": 17,
+    "name": "sipun-Alex/MCU-ModInjector-AutoRefresher"
+   },
+   {
+    "rank": 18,
+    "name": "zkousama/morocco-communes"
+   },
+   {
+    "rank": 19,
+    "name": "francesco0242/matchcn"
+   },
+   {
+    "rank": 20,
+    "name": "TiancongLx/open-mcp-gateway"
+   },
+   {
+    "rank": 21,
+    "name": "nassim-arifette/jevgrep"
+   }
+  ],
+  "topics/media-downloader": [
+   {
+    "rank": 1,
+    "name": "MaverickRox/VRKA-Android"
+   },
+   {
+    "rank": 2,
+    "name": "loveisbl1nd/linksift"
+   },
+   {
+    "rank": 3,
+    "name": "Jane-xiaoer/xiaoer-videolab"
+   },
+   {
+    "rank": 4,
+    "name": "julesklord/mangofetch"
+   },
+   {
+    "rank": 5,
+    "name": "zhzLuke96/douyin-dl-user-js"
+   },
+   {
+    "rank": 6,
+    "name": "gxr404/BilibiliVideoDownloadFork"
+   },
+   {
+    "rank": 7,
+    "name": "p4ul17/voe-dl"
+   },
+   {
+    "rank": 8,
+    "name": "imputnet/cobalt"
+   },
+   {
+    "rank": 9,
+    "name": "nilaoda/N_m3u8DL-RE"
+   },
+   {
+    "rank": 10,
+    "name": "nicolaasjan/yt-dlp"
+   },
+   {
+    "rank": 11,
+    "name": "ytdl-patched/ytdl-patched"
+   },
+   {
+    "rank": 12,
+    "name": "yliu7949/KouShare-dl"
+   },
+   {
+    "rank": 13,
+    "name": "mhogomchungu/media-downloader"
+   },
+   {
+    "rank": 14,
+    "name": "nilaoda/BBDown"
+   },
+   {
+    "rank": 15,
+    "name": "CharlesPikachu/videodl"
+   },
+   {
+    "rank": 16,
+    "name": "guest-nico/nicoNewStreamRecorderKakkoKari"
+   },
+   {
+    "rank": 17,
+    "name": "iawia002/lux"
+   }
+  ],
+  "topics/messaging-bot": [
+   {
+    "rank": 1,
+    "name": "Prometheus-first/helper"
+   },
+   {
+    "rank": 2,
+    "name": "erfnzdeh/Telegram-Serverless-Bot-Template"
+   },
+   {
+    "rank": 3,
+    "name": "GongyiChuren/tg-watchbot"
+   },
+   {
+    "rank": 4,
+    "name": "Hainrixz/whatsapp-agentkit"
+   },
+   {
+    "rank": 5,
+    "name": "0xH4KU/babel-discord-translator"
+   },
+   {
+    "rank": 6,
+    "name": "getsentry/junior"
+   },
+   {
+    "rank": 7,
+    "name": "liuran001/MusicBot-Go"
+   },
+   {
+    "rank": 8,
+    "name": "codebymitch/TitanBot"
+   },
+   {
+    "rank": 9,
+    "name": "antirez/whisperbot"
+   },
+   {
+    "rank": 10,
+    "name": "plushkinv/YadrenoVPN"
+   },
+   {
+    "rank": 11,
+    "name": "69gg/Undefined"
+   },
+   {
+    "rank": 12,
+    "name": "Mmd-Amir/Faoxima"
+   },
+   {
+    "rank": 13,
+    "name": "TristanCage/CypherX"
+   },
+   {
+    "rank": 14,
+    "name": "vercel/chat"
+   },
+   {
+    "rank": 15,
+    "name": "farinchan/chatery_whatsapp"
+   },
+   {
+    "rank": 16,
+    "name": "RiskyMH/honeypot"
+   },
+   {
+    "rank": 17,
+    "name": "fbsamples/whatsapp-business-jaspers-market"
+   },
+   {
+    "rank": 18,
+    "name": "lm317379829/TGFileBot"
+   },
+   {
+    "rank": 19,
+    "name": "mahdiMGF2/mirzabot"
+   },
+   {
+    "rank": 20,
+    "name": "Dev-Kango/Queen-Riam"
+   },
+   {
+    "rank": 21,
+    "name": "openVESSL/Anchorr"
+   }
+  ],
+  "topics/monitoring": [
+   {
+    "rank": 1,
+    "name": "cn0xroot/ArgusBPF"
+   },
+   {
+    "rank": 2,
+    "name": "juliankang4/spark-scope"
+   },
+   {
+    "rank": 3,
+    "name": "LambdaBytes/sping"
+   },
+   {
+    "rank": 4,
+    "name": "fanchengliu/codeusagemonit"
+   },
+   {
+    "rank": 5,
+    "name": "fr3on/portkill"
+   },
+   {
+    "rank": 6,
+    "name": "b0llu/Rigsight"
+   },
+   {
+    "rank": 7,
+    "name": "zaineb76/Dark-Vision-Trainer-Mobile"
+   },
+   {
+    "rank": 8,
+    "name": "Alledor/perf-orbit-pwa"
+   },
+   {
+    "rank": 9,
+    "name": "siddhant-kishore-28/logfire-transformers-bridge"
+   },
+   {
+    "rank": 10,
+    "name": "Munaqib80/HORNET-RAT-Stealth-Suite"
+   },
+   {
+    "rank": 11,
+    "name": "danasosa2010/Discord-Remote-Command-Hub"
+   },
+   {
+    "rank": 12,
+    "name": "aronreid/ups-to-esp32"
+   },
+   {
+    "rank": 13,
+    "name": "ysicing/XStats"
+   },
+   {
+    "rank": 14,
+    "name": "using-system/otelyssey"
+   },
+   {
+    "rank": 15,
+    "name": "rockythink/mac-purifier-companion"
+   },
+   {
+    "rank": 16,
+    "name": "nisesen/inferenceinquire"
+   },
+   {
+    "rank": 17,
+    "name": "slawek19926/Vitals"
+   },
+   {
+    "rank": 18,
+    "name": "pranabeshsingh/Fresnel"
+   },
+   {
+    "rank": 19,
+    "name": "bassem-elsodany/resolvr-dns-dashboard"
+   },
+   {
+    "rank": 20,
+    "name": "coraspirin/ServerManagementPanel"
+   },
+   {
+    "rank": 21,
+    "name": "solana-foundation/solana-microscope"
+   }
+  ],
+  "topics/music-player": [
+   {
+    "rank": 1,
+    "name": "Timingyyds/folia-android"
+   },
+   {
+    "rank": 2,
+    "name": "whykang/ssts--Android"
+   },
+   {
+    "rank": 3,
+    "name": "fengqiao57/abts"
+   },
+   {
+    "rank": 4,
+    "name": "Clash-Projects/LastWave-Desktop"
+   },
+   {
+    "rank": 5,
+    "name": "RonaldDeng/Rhine-Music-Demo"
+   },
+   {
+    "rank": 6,
+    "name": "itzender5820/mousiki"
+   },
+   {
+    "rank": 7,
+    "name": "yappologistic/Sung"
+   },
+   {
+    "rank": 8,
+    "name": "yappologistic/Spun"
+   },
+   {
+    "rank": 9,
+    "name": "Sonic853/TTPlayer"
+   },
+   {
+    "rank": 10,
+    "name": "crmne/spotifast"
+   },
+   {
+    "rank": 11,
+    "name": "rinchao0721/Melodia"
+   },
+   {
+    "rank": 12,
+    "name": "XIaodou0416/Beans-Music"
+   },
+   {
+    "rank": 13,
+    "name": "tryliner/desktop"
+   },
+   {
+    "rank": 14,
+    "name": "missuo/kumone"
+   },
+   {
+    "rank": 15,
+    "name": "stappmus/Omarchy-Spotify"
+   },
+   {
+    "rank": 16,
+    "name": "NEORUAA/MeiloX"
+   },
+   {
+    "rank": 17,
+    "name": "lladlam/MeloX-Android"
+   },
+   {
+    "rank": 18,
+    "name": "sonorahq/sonora"
+   },
+   {
+    "rank": 19,
+    "name": "BroNekoX/QueMusic"
+   },
+   {
+    "rank": 20,
+    "name": "Clash-Projects/LastWave-Native"
+   },
+   {
+    "rank": 21,
+    "name": "Varun7009/Obsidian-Music"
+   }
+  ],
+  "topics/online-store": [
+   {
+    "rank": 1,
+    "name": "CoolkHz/gptibo"
+   },
+   {
+    "rank": 2,
+    "name": "Jiarui-0410/real-time-recommendation-analytics"
+   },
+   {
+    "rank": 3,
+    "name": "The-Rapid-Apps/Rapid-CRM"
+   },
+   {
+    "rank": 4,
+    "name": "xjli360/sealeap-ecommerce-skills"
+   },
+   {
+    "rank": 5,
+    "name": "bnymnDev/shopware-mcp"
+   },
+   {
+    "rank": 6,
+    "name": "vulpy-io/vulpy-commerce-core"
+   },
+   {
+    "rank": 7,
+    "name": "ThyMuoyhak/MiniShopCambodia-FullStackWeb"
+   },
+   {
+    "rank": 8,
+    "name": "tswawa/xianyu-saas"
+   },
+   {
+    "rank": 9,
+    "name": "QwenLM/E-CommerceBench"
+   },
+   {
+    "rank": 10,
+    "name": "vincanger/webmcp-espresso-store"
+   },
+   {
+    "rank": 11,
+    "name": "bighadj22/codflow"
+   },
+   {
+    "rank": 12,
+    "name": "Paymug/paymug"
+   },
+   {
+    "rank": 13,
+    "name": "runtimepoet/simplecard"
+   },
+   {
+    "rank": 14,
+    "name": "Digitec-desktop/Digitec-Desktop"
+   },
+   {
+    "rank": 15,
+    "name": "Eleven617/mall-ai-after-sales-platform"
+   },
+   {
+    "rank": 16,
+    "name": "harukiseller-droid/commerce-agent-bench"
+   },
+   {
+    "rank": 17,
+    "name": "antonkarasbiz/nextjs-fullstack-app"
+   },
+   {
+    "rank": 18,
+    "name": "duongdang941/magento2-chatAI"
+   },
+   {
+    "rank": 19,
+    "name": "thebuggeddev/wearly"
+   },
+   {
+    "rank": 20,
+    "name": "mehdirafatpanah/Shopvpn"
+   },
+   {
+    "rank": 21,
+    "name": "digistoremaster/online-business-skalierung-tools"
+   }
+  ],
+  "topics/pentesting": [
+   {
+    "rank": 1,
+    "name": "zgsfsec/Full-Chain-Sentinel-System"
+   },
+   {
+    "rank": 2,
+    "name": "RuoJi6/ARTEX"
+   },
+   {
+    "rank": 3,
+    "name": "trhhubsd/ARTEX"
+   },
+   {
+    "rank": 4,
+    "name": "kutukam/autonomous-pentest-agent"
+   },
+   {
+    "rank": 5,
+    "name": "sharenjun/ARTEX-main"
+   },
+   {
+    "rank": 6,
+    "name": "Hinln/ARTEX"
+   },
+   {
+    "rank": 7,
+    "name": "mhtsec/ARTEX"
+   },
+   {
+    "rank": 8,
+    "name": "jiwoochris/artex-global"
+   },
+   {
+    "rank": 9,
+    "name": "cskwork/scopeweaver"
+   },
+   {
+    "rank": 10,
+    "name": "kyle41111/AI-FILE"
+   },
+   {
+    "rank": 11,
+    "name": "angusdevgo/Seep-Tool"
+   },
+   {
+    "rank": 12,
+    "name": "epersic/DLLParty"
+   },
+   {
+    "rank": 13,
+    "name": "St0rn/SigLens"
+   },
+   {
+    "rank": 14,
+    "name": "R41N3RZUF477/ps-ppl-bypass"
+   },
+   {
+    "rank": 15,
+    "name": "dadatala90/ExringCheatLogs"
+   },
+   {
+    "rank": 16,
+    "name": "g13net/lockjaw"
+   },
+   {
+    "rank": 17,
+    "name": "EQSTLab/CVE-2026-94545"
+   },
+   {
+    "rank": 18,
+    "name": "pho5nix/Red-Team-GOAD-Lab-Proxmox"
+   },
+   {
+    "rank": 19,
+    "name": "DeathShotXD/Comment2Shell"
+   },
+   {
+    "rank": 20,
+    "name": "cnmoseman/htb-study-trackers"
+   },
+   {
+    "rank": 21,
+    "name": "joshuagodwin7929/Purple-Team-Automation"
+   }
+  ],
+  "topics/proxy": [
+   {
+    "rank": 1,
+    "name": "vayungodara/cliproxy-rs"
+   },
+   {
+    "rank": 2,
+    "name": "ProjectClash/Clash"
+   },
+   {
+    "rank": 3,
+    "name": "free-nodes/bestcf"
+   },
+   {
+    "rank": 4,
+    "name": "gongdear/cline-pilot"
+   },
+   {
+    "rank": 5,
+    "name": "kokojacket/openai-proxy"
+   },
+   {
+    "rank": 6,
+    "name": "Seizetenhold47/DiscordFix-Network"
+   },
+   {
+    "rank": 7,
+    "name": "Helixdechimney62/DiscordFix-Discord"
+   },
+   {
+    "rank": 8,
+    "name": "Shadowglidevastate/DiscordFix-YouTube"
+   },
+   {
+    "rank": 9,
+    "name": "divinelabio/Aegis"
+   },
+   {
+    "rank": 10,
+    "name": "maximilianfeix/proxy-scraper"
+   },
+   {
+    "rank": 11,
+    "name": "Corfirean/modern-wow-renderer"
+   },
+   {
+    "rank": 12,
+    "name": "HanawaBanana/workbuddy2api"
+   },
+   {
+    "rank": 13,
+    "name": "zhiyuan-cyber/frp_pyd"
+   },
+   {
+    "rank": 14,
+    "name": "bladedevoff/stuntd"
+   },
+   {
+    "rank": 15,
+    "name": "aghub-app/akproxy"
+   },
+   {
+    "rank": 16,
+    "name": "karolinabusinova81-bot/ENet-Relay-Forge"
+   },
+   {
+    "rank": 17,
+    "name": "anuzx/load_balancer"
+   },
+   {
+    "rank": 18,
+    "name": "ghuntley/preflight"
+   },
+   {
+    "rank": 19,
+    "name": "zhang2580384/sub2api-state-kit"
+   },
+   {
+    "rank": 20,
+    "name": "alaaqutfa/Discord-Zapret"
+   },
+   {
+    "rank": 21,
+    "name": "agent-chaperone/agent-chaperone"
+   }
+  ],
+  "topics/rag": [
+   {
+    "rank": 1,
+    "name": "FengZhenfei/carrel"
+   },
+   {
+    "rank": 2,
+    "name": "bodepudimuneendra-netizen/laya-jev-GraphRAG"
+   },
+   {
+    "rank": 3,
+    "name": "het2333/OrgMesh"
+   },
+   {
+    "rank": 4,
+    "name": "1612535983/deepresearchagent"
+   },
+   {
+    "rank": 5,
+    "name": "gilsonnogueira/notebooklm-para-concursos"
+   },
+   {
+    "rank": 6,
+    "name": "csr1010/wappy-kit"
+   },
+   {
+    "rank": 7,
+    "name": "hotchpotch/jev-reranker"
+   },
+   {
+    "rank": 8,
+    "name": "hydra-db/open-glean"
+   },
+   {
+    "rank": 9,
+    "name": "thebrightnest/hermes-advisor-skill"
+   },
+   {
+    "rank": 10,
+    "name": "thalena-lima/deskcomm"
+   },
+   {
+    "rank": 11,
+    "name": "bluesky585/nibble"
+   },
+   {
+    "rank": 12,
+    "name": "umlink/python-ai-agent"
+   },
+   {
+    "rank": 13,
+    "name": "MikeCaldera/intel-arc-pro-b70-qwen38-vllm"
+   },
+   {
+    "rank": 14,
+    "name": "Alif1642/sec-filings-rag-intelligence"
+   },
+   {
+    "rank": 15,
+    "name": "IvenKooLab/loci"
+   },
+   {
+    "rank": 16,
+    "name": "TheBlewish/Academic-AI-Literature-Reviewer-Ollama"
+   },
+   {
+    "rank": 17,
+    "name": "softlg/intra-copilot"
+   },
+   {
+    "rank": 18,
+    "name": "caofan85-lab/research-paper-daily-push"
+   },
+   {
+    "rank": 19,
+    "name": "razr001/audit-mind"
+   },
+   {
+    "rank": 20,
+    "name": "zero11924065-dev/VetarAI"
+   },
+   {
+    "rank": 21,
+    "name": "zaevlad/lazyauditor_open"
+   }
+  ],
+  "topics/robotics": [
+   {
+    "rank": 1,
+    "name": "robosimstudio/robosimstudio"
+   },
+   {
+    "rank": 2,
+    "name": "roboterax/video-prediction-policy-2"
+   },
+   {
+    "rank": 3,
+    "name": "BinceQu/RoboHarness"
+   },
+   {
+    "rank": 4,
+    "name": "seohongpark/ocbench"
+   },
+   {
+    "rank": 5,
+    "name": "ManfredCh/Lyapunov"
+   },
+   {
+    "rank": 6,
+    "name": "Roboparty/RP1"
+   },
+   {
+    "rank": 7,
+    "name": "amazon-far/php_parkour"
+   },
+   {
+    "rank": 8,
+    "name": "UniWAM/UniWAM"
+   },
+   {
+    "rank": 9,
+    "name": "zqc3117/Spotter"
+   },
+   {
+    "rank": 10,
+    "name": "Motor-Mind/MotorMind-Code"
+   },
+   {
+    "rank": 11,
+    "name": "LeapLabTHU/Simple-WAM"
+   },
+   {
+    "rank": 12,
+    "name": "HexaFuture/PhysicalCoding"
+   },
+   {
+    "rank": 13,
+    "name": "KingKongRobotics/jumper"
+   },
+   {
+    "rank": 14,
+    "name": "Stanford-TML/homebody"
+   },
+   {
+    "rank": 15,
+    "name": "LuwuDynamics/xgoduck_hardware"
+   },
+   {
+    "rank": 16,
+    "name": "LuwuDynamics/xgoduck_rl"
+   },
+   {
+    "rank": 17,
+    "name": "LuwuDynamics/xgoduck_runtime_arduino"
+   },
+   {
+    "rank": 18,
+    "name": "InternRobotics/InternW0-Delta"
+   },
+   {
+    "rank": 19,
+    "name": "Akun-python/mountain-flood-uav-optimization"
+   },
+   {
+    "rank": 20,
+    "name": "black-forest-labs/flux-action"
+   },
+   {
+    "rank": 21,
+    "name": "GehaoZhang6/Grounded-Action-Model"
+   }
+  ],
+  "topics/search-engine": [
+   {
+    "rank": 1,
+    "name": "VectifyAI/jev-doc-search"
+   },
+   {
+    "rank": 2,
+    "name": "Jiarui-0410/multimodal-product-discovery"
+   },
+   {
+    "rank": 3,
+    "name": "raaqimorg/qafiyah"
+   },
+   {
+    "rank": 4,
+    "name": "het2333/OrgMesh"
+   },
+   {
+    "rank": 5,
+    "name": "Aayan-DEV/aayans-yc-indexor"
+   },
+   {
+    "rank": 6,
+    "name": "fstandhartinger/chat-seek-vscode"
+   },
+   {
+    "rank": 7,
+    "name": "can1357/jegrep"
+   },
+   {
+    "rank": 8,
+    "name": "Mayuqi-crypto/everything-search-skill"
+   },
+   {
+    "rank": 9,
+    "name": "kyu1204/jgrep"
+   },
+   {
+    "rank": 10,
+    "name": "AkashPriyadarshii/jev-seo"
+   },
+   {
+    "rank": 11,
+    "name": "mmdju/divar-mcp"
+   },
+   {
+    "rank": 12,
+    "name": "ctxrs/graf"
+   },
+   {
+    "rank": 13,
+    "name": "ellipsis-dev/blink"
+   },
+   {
+    "rank": 14,
+    "name": "knadh/pkg.bot"
+   },
+   {
+    "rank": 15,
+    "name": "blueslmj/magnet-finder"
+   },
+   {
+    "rank": 16,
+    "name": "luxir-search/luxir"
+   },
+   {
+    "rank": 17,
+    "name": "markrussinovich/SemanticStart"
+   },
+   {
+    "rank": 18,
+    "name": "RankSpotAI/awesome-seo-mcp"
+   },
+   {
+    "rank": 19,
+    "name": "maajix/omarchy-spotlight"
+   },
+   {
+    "rank": 20,
+    "name": "AllSpark-Research/Iris"
+   },
+   {
+    "rank": 21,
+    "name": "NousResearch/hermes-plugin-backsearch"
+   }
+  ],
+  "topics/speech-to-text": [
+   {
+    "rank": 1,
+    "name": "opennookorg/betterwispr"
+   },
+   {
+    "rank": 2,
+    "name": "impossibleG/phorminx"
+   },
+   {
+    "rank": 3,
+    "name": "Oruk-AI/orukeet"
+   },
+   {
+    "rank": 4,
+    "name": "netease-youdao/Confucius4-R2T2"
+   },
+   {
+    "rank": 5,
+    "name": "fermionresearch/phonon"
+   },
+   {
+    "rank": 6,
+    "name": "oboroge0/hayamimi"
+   },
+   {
+    "rank": 7,
+    "name": "TarunTomar122/better-voice"
+   },
+   {
+    "rank": 8,
+    "name": "per-simmons/murmur-youtube"
+   },
+   {
+    "rank": 9,
+    "name": "google-gemini/jot-gemini-transcribe-macOS"
+   },
+   {
+    "rank": 10,
+    "name": "earendil-works/pi-voice"
+   },
+   {
+    "rank": 11,
+    "name": "tornikegomareli/Talkify"
+   },
+   {
+    "rank": 12,
+    "name": "xiaomi-research/xiaomi-cocktailasr-1"
+   },
+   {
+    "rank": 13,
+    "name": "yusufipk/dikte"
+   },
+   {
+    "rank": 14,
+    "name": "microsoft/VibeASR.cpp"
+   },
+   {
+    "rank": 15,
+    "name": "janisbelozerovs-dev/murmur"
+   },
+   {
+    "rank": 16,
+    "name": "Blueturboguy07/WhimprFlow"
+   },
+   {
+    "rank": 17,
+    "name": "anomalyco/hex"
+   },
+   {
+    "rank": 18,
+    "name": "VladUZH/qwen-scribe"
+   },
+   {
+    "rank": 19,
+    "name": "PMKang/akang-ai-voice-input"
+   },
+   {
+    "rank": 20,
+    "name": "AudarAI/Audar-ASR-V1"
+   },
+   {
+    "rank": 21,
+    "name": "xinkyle/Voconly"
+   }
+  ],
+  "topics/static-analysis": [
+   {
+    "rank": 1,
+    "name": "pingdotgg/ts-rust"
+   },
+   {
+    "rank": 2,
+    "name": "jdx/jactionlint"
+   },
+   {
+    "rank": 3,
+    "name": "JinHo-von-Choi/iron-laws"
+   },
+   {
+    "rank": 4,
+    "name": "St0rn/SigLens"
+   },
+   {
+    "rank": 5,
+    "name": "oxc-project/tsrs"
+   },
+   {
+    "rank": 6,
+    "name": "vuglll/EFDoctor"
+   },
+   {
+    "rank": 7,
+    "name": "derblub/django-upgrade-report"
+   },
+   {
+    "rank": 8,
+    "name": "codegirl-007/jevlint"
+   },
+   {
+    "rank": 9,
+    "name": "analmorais12-jpg/Swift-Streamline"
+   },
+   {
+    "rank": 10,
+    "name": "ZCodium-project/ZCodium-old"
+   },
+   {
+    "rank": 11,
+    "name": "wobsoriano/oxlint-plugin-jev"
+   },
+   {
+    "rank": 12,
+    "name": "kyu1204/jgrep"
+   },
+   {
+    "rank": 13,
+    "name": "Alurith/jeff"
+   },
+   {
+    "rank": 14,
+    "name": "luantak/is-malicious"
+   },
+   {
+    "rank": 15,
+    "name": "Eriskii/ErisLint"
+   },
+   {
+    "rank": 16,
+    "name": "binuka200/package-doctor"
+   },
+   {
+    "rank": 17,
+    "name": "Heyosseus/sloppy"
+   },
+   {
+    "rank": 18,
+    "name": "tdaylan/NoiseScope"
+   },
+   {
+    "rank": 19,
+    "name": "shadcn-ui/lint"
+   },
+   {
+    "rank": 20,
+    "name": "antfu/eslint-plugin-slop"
+   },
+   {
+    "rank": 21,
+    "name": "neoclide/vimls-go"
+   }
+  ],
+  "topics/text-to-speech": [
+   {
+    "rank": 1,
+    "name": "canberk7/ema-lightning"
+   },
+   {
+    "rank": 2,
+    "name": "pegainfer-project/pega-omni"
+   },
+   {
+    "rank": 3,
+    "name": "Cuongyd196/cit-voice-studio"
+   },
+   {
+    "rank": 4,
+    "name": "aundreynovalliano-png/AI-Form-Coach"
+   },
+   {
+    "rank": 5,
+    "name": "yashkumawat098/english-trainer-spa"
+   },
+   {
+    "rank": 6,
+    "name": "MartinForsterNL/Yvette"
+   },
+   {
+    "rank": 7,
+    "name": "iamankushpandit/esp_ai"
+   },
+   {
+    "rank": 8,
+    "name": "nimaone/persian_tts"
+   },
+   {
+    "rank": 9,
+    "name": "leemysw/yovoice"
+   },
+   {
+    "rank": 10,
+    "name": "DejavuMoe/edgeTTS"
+   },
+   {
+    "rank": 11,
+    "name": "lab-emi/GrainSpeech"
+   },
+   {
+    "rank": 12,
+    "name": "pazvanti/Chronicle"
+   },
+   {
+    "rank": 13,
+    "name": "rusty-key/spoken-wow"
+   },
+   {
+    "rank": 14,
+    "name": "xzf-thu/BreezeTTS2_Mac_Streaming"
+   },
+   {
+    "rank": 15,
+    "name": "franciscocarloserra/ttslibre"
+   },
+   {
+    "rank": 16,
+    "name": "AndranikFutureLabs/VoiceTransleter_V3"
+   },
+   {
+    "rank": 17,
+    "name": "animede/Realtime_Narration_Video"
+   },
+   {
+    "rank": 18,
+    "name": "onion-aqua/AgentAtelierR"
+   },
+   {
+    "rank": 19,
+    "name": "gokayfem/h3-max-education"
+   },
+   {
+    "rank": 20,
+    "name": "ayutaz/sanoTTS-jp"
+   },
+   {
+    "rank": 21,
+    "name": "T8mars/comfyui-fireredaudio-T8"
+   }
+  ],
+  "topics/trading-bot": [
+   {
+    "rank": 1,
+    "name": "semrincaballero/Polymarket-Prediction-Bot"
+   },
+   {
+    "rank": 2,
+    "name": "Nour-Br/Kalshi-crypto-15m-trading-bot"
+   },
+   {
+    "rank": 3,
+    "name": "BYTEX-TRADE/bytex"
+   },
+   {
+    "rank": 4,
+    "name": "Synpath-ai/synpath"
+   },
+   {
+    "rank": 5,
+    "name": "Synpath-ai/prediction-market-arbitrage-trading-bot"
+   },
+   {
+    "rank": 6,
+    "name": "imikerussell/beebots"
+   },
+   {
+    "rank": 7,
+    "name": "sopersone/cabbage-trading-machine"
+   },
+   {
+    "rank": 8,
+    "name": "frankda/jev-poly-crypto-demo"
+   },
+   {
+    "rank": 9,
+    "name": "dominique1993/Crypto-Whale-Tracker"
+   },
+   {
+    "rank": 10,
+    "name": "hgjmkj/Futures-Ledger-Forge"
+   },
+   {
+    "rank": 11,
+    "name": "OctopusTakopi/kalshi_wash_trade"
+   },
+   {
+    "rank": 12,
+    "name": "buberlo/jev-trader"
+   },
+   {
+    "rank": 13,
+    "name": "zadescoxp/Jev-Trades"
+   },
+   {
+    "rank": 14,
+    "name": "seat-hq/axbook"
+   },
+   {
+    "rank": 15,
+    "name": "aowang-ai/jev-trade"
+   },
+   {
+    "rank": 16,
+    "name": "EvolutionDeep/murmur"
+   },
+   {
+    "rank": 17,
+    "name": "ArtemPavlov1994/polymarket-prediction-bot"
+   },
+   {
+    "rank": 18,
+    "name": "jarrodwatts/jev-trader"
+   },
+   {
+    "rank": 19,
+    "name": "mirkovicdev/HFTENGINE"
+   },
+   {
+    "rank": 20,
+    "name": "h100envy/nerve"
+   },
+   {
+    "rank": 21,
+    "name": "slash1sol1/nyse"
+   }
+  ],
+  "topics/ui-components": [
+   {
+    "rank": 1,
+    "name": "Caho1/open-claude-ui"
+   },
+   {
+    "rank": 2,
+    "name": "madong-code/madong-aura"
+   },
+   {
+    "rank": 3,
+    "name": "fayazara/robot-heads"
+   },
+   {
+    "rank": 4,
+    "name": "Glass-HQ/liquid-glass"
+   },
+   {
+    "rank": 5,
+    "name": "rit3zh/morphlet"
+   },
+   {
+    "rank": 6,
+    "name": "blackbearreloaded/ps5-homebrew-ui"
+   },
+   {
+    "rank": 7,
+    "name": "audiocn/ui"
+   },
+   {
+    "rank": 8,
+    "name": "ZacharyZhang-NY/Ely-GPUI-Components"
+   },
+   {
+    "rank": 9,
+    "name": "broknhrt2562/finevolume"
+   },
+   {
+    "rank": 10,
+    "name": "Anko3o/cute-chat-stickers"
+   },
+   {
+    "rank": 11,
+    "name": "knots-ui/knots"
+   },
+   {
+    "rank": 12,
+    "name": "Guilhermerisu/island"
+   },
+   {
+    "rank": 13,
+    "name": "joeseesun/qiaomu-home"
+   },
+   {
+    "rank": 14,
+    "name": "k4ditano/marea-plm"
+   },
+   {
+    "rank": 15,
+    "name": "rit3zh/expo-composer-hold-menu"
+   },
+   {
+    "rank": 16,
+    "name": "kuratlielia/arc-library"
+   },
+   {
+    "rank": 17,
+    "name": "AnmolSaini16/morph-ui"
+   },
+   {
+    "rank": 18,
+    "name": "brewed-ops/portfolio-template"
+   },
+   {
+    "rank": 19,
+    "name": "Saikomantisu/omarchy-commandbar"
+   },
+   {
+    "rank": 20,
+    "name": "kasturibuilds/generativecharts"
+   },
+   {
+    "rank": 21,
+    "name": "xevrion/ui-lab"
+   }
+  ],
+  "topics/ui-framework": [
+   {
+    "rank": 1,
+    "name": "blendi-remade/dioramas"
+   },
+   {
+    "rank": 2,
+    "name": "ng-native/ng-native"
+   },
+   {
+    "rank": 3,
+    "name": "egoist/mygo"
+   },
+   {
+    "rank": 4,
+    "name": "longbridge/gpui-fast"
+   },
+   {
+    "rank": 5,
+    "name": "DartNative/dartnative"
+   },
+   {
+    "rank": 6,
+    "name": "Mantitup-Org/vista"
+   },
+   {
+    "rank": 7,
+    "name": "khromov/gpuix-svelte"
+   },
+   {
+    "rank": 8,
+    "name": "profullstack/hqtui"
+   },
+   {
+    "rank": 9,
+    "name": "tsrx-org/tsrx"
+   },
+   {
+    "rank": 10,
+    "name": "egoist/quickgui"
+   },
+   {
+    "rank": 11,
+    "name": "CoreBunch/Core-Framework"
+   },
+   {
+    "rank": 12,
+    "name": "thebanri/limoni"
+   },
+   {
+    "rank": 13,
+    "name": "DutchDiederik/AmberConsole"
+   },
+   {
+    "rank": 14,
+    "name": "rshono/rshono"
+   },
+   {
+    "rank": 15,
+    "name": "SunriseSummer/CangjieGUI"
+   },
+   {
+    "rank": 16,
+    "name": "qiu7824/zsui"
+   },
+   {
+    "rank": 17,
+    "name": "pocket-nexus/pocketjs"
+   },
+   {
+    "rank": 18,
+    "name": "spiritov/ds.css"
+   },
+   {
+    "rank": 19,
+    "name": "lg-flutter-webos/flutter-webos"
+   },
+   {
+    "rank": 20,
+    "name": "octanejs/octane"
+   },
+   {
+    "rank": 21,
+    "name": "SwiftTUI/swift-tui"
+   }
+  ],
+  "topics/vector-database": [
+   {
+    "rank": 1,
+    "name": "Jiarui-0410/real-time-recommendation-analytics"
+   },
+   {
+    "rank": 2,
+    "name": "Anorlx/Agentic_RAG"
+   },
+   {
+    "rank": 3,
+    "name": "Evokoa/pgContext"
+   },
+   {
+    "rank": 4,
+    "name": "richarvey/OmniMem"
+   },
+   {
+    "rank": 5,
+    "name": "max-ramas/rms-memory-mcp"
+   },
+   {
+    "rank": 6,
+    "name": "qataruts/monlite"
+   },
+   {
+    "rank": 7,
+    "name": "NovasPlace/CSM"
+   },
+   {
+    "rank": 8,
+    "name": "Mhmdkanso4y/Business-to-Embedding-Mapper"
+   },
+   {
+    "rank": 9,
+    "name": "Egoist-Machines/LodeDB"
+   },
+   {
+    "rank": 10,
+    "name": "Hikari-Systems/slater"
+   },
+   {
+    "rank": 11,
+    "name": "hitmux/hitmux-context-engine"
+   },
+   {
+    "rank": 12,
+    "name": "minjie05/KnowBase_AI"
+   },
+   {
+    "rank": 13,
+    "name": "skegdb/skeg"
+   },
+   {
+    "rank": 14,
+    "name": "zvec-ai/zvec-studio"
+   },
+   {
+    "rank": 15,
+    "name": "ayoubnabil/aiondb"
+   },
+   {
+    "rank": 16,
+    "name": "katehonz/barabaDB"
+   },
+   {
+    "rank": 17,
+    "name": "KritBlade/VectFox"
+   },
+   {
+    "rank": 18,
+    "name": "zunor/paro"
+   },
+   {
+    "rank": 19,
+    "name": "orneryd/copperDB"
+   },
+   {
+    "rank": 20,
+    "name": "oleksiy-perepelytsya/bary-graph"
+   },
+   {
+    "rank": 21,
+    "name": "qdrant-labs/supernova"
+   }
+  ],
+  "topics/video-editing": [
+   {
+    "rank": 1,
+    "name": "Miftahul-Islam-Efaz/Motion-graphics-skill"
+   },
+   {
+    "rank": 2,
+    "name": "mushigaite/short-video-maker"
+   },
+   {
+    "rank": 3,
+    "name": "storytold/filmcraft"
+   },
+   {
+    "rank": 4,
+    "name": "saeedvaziry/storyboard"
+   },
+   {
+    "rank": 5,
+    "name": "Leonxlnx/claude-launchvideo"
+   },
+   {
+    "rank": 6,
+    "name": "YeJe-cpu/SeeCut"
+   },
+   {
+    "rank": 7,
+    "name": "bridge-mind/bridgeclip"
+   },
+   {
+    "rank": 8,
+    "name": "tubeai-app/tubeai-skills"
+   },
+   {
+    "rank": 9,
+    "name": "cclank/jevclip"
+   },
+   {
+    "rank": 10,
+    "name": "s3rville/serv-s-quick-video-clip-editor-sqvce-"
+   },
+   {
+    "rank": 11,
+    "name": "kurbaitaev/ghost-editor"
+   },
+   {
+    "rank": 12,
+    "name": "mariagorskikh/talking-head-reel"
+   },
+   {
+    "rank": 13,
+    "name": "malikaamirsy-art/M64MM-Classic-Restored"
+   },
+   {
+    "rank": 14,
+    "name": "oil-oil/video-editor"
+   },
+   {
+    "rank": 15,
+    "name": "ChetasLua/jevmeter"
+   },
+   {
+    "rank": 16,
+    "name": "blixvip/easyedit"
+   },
+   {
+    "rank": 17,
+    "name": "mutonby/vibetube"
+   },
+   {
+    "rank": 18,
+    "name": "mcncarl/jianying-headless"
+   },
+   {
+    "rank": 19,
+    "name": "KnowClip-ai/knowclip"
+   },
+   {
+    "rank": 20,
+    "name": "SKBv0/ComfyUI_RetroTape"
+   },
+   {
+    "rank": 21,
+    "name": "jamesk9526/Oyama-AI-Video-Studio"
+   }
+  ],
+  "topics/voice-agent": [
+   {
+    "rank": 1,
+    "name": "honwee/mynah"
+   },
+   {
+    "rank": 2,
+    "name": "speakrail/speakrail"
+   },
+   {
+    "rank": 3,
+    "name": "stotrasamhita/vani"
+   },
+   {
+    "rank": 4,
+    "name": "animede/Realtime_Conversation_Video"
+   },
+   {
+    "rank": 5,
+    "name": "aws-samples/sample-voice-ai-agent-studio"
+   },
+   {
+    "rank": 6,
+    "name": "pegainfer-project/pega-omni"
+   },
+   {
+    "rank": 7,
+    "name": "Cuongyd196/cit-voice-studio"
+   },
+   {
+    "rank": 8,
+    "name": "malhashemi/opencode-gpt-live"
+   },
+   {
+    "rank": 9,
+    "name": "AgoraIO-Community/convoai-jev-vad"
+   },
+   {
+    "rank": 10,
+    "name": "OwnDing/open-xiaoai"
+   },
+   {
+    "rank": 11,
+    "name": "Dxku4u/Vocal-Feedback-Engine"
+   },
+   {
+    "rank": 12,
+    "name": "binders-io/app"
+   },
+   {
+    "rank": 13,
+    "name": "ronadin2002/jev-cua"
+   },
+   {
+    "rank": 14,
+    "name": "MartinForsterNL/Yvette"
+   },
+   {
+    "rank": 15,
+    "name": "iamankushpandit/esp_ai"
+   },
+   {
+    "rank": 16,
+    "name": "KytraScript/ComfyUI-FS_Audio_Suite"
+   },
+   {
+    "rank": 17,
+    "name": "davidmokos/expo-gpt-live"
+   },
+   {
+    "rank": 18,
+    "name": "quanru/doubao-say"
+   },
+   {
+    "rank": 19,
+    "name": "ant-research/AntSpeaker"
+   },
+   {
+    "rank": 20,
+    "name": "Synero/hermes-live-voice"
+   },
+   {
+    "rank": 21,
+    "name": "vrgamegirl19/Yue2_Studio"
+   }
+  ],
+  "topics/vpn": [
+   {
+    "rank": 1,
+    "name": "ProjectClash/Clash-Client"
+   },
+   {
+    "rank": 2,
+    "name": "p1neappleXpress/OpenFluxAndroid"
+   },
+   {
+    "rank": 3,
+    "name": "byJoey/warp-masque-actions"
+   },
+   {
+    "rank": 4,
+    "name": "ArasTey/ArasClient"
+   },
+   {
+    "rank": 5,
+    "name": "patterniha/Free-Configs"
+   },
+   {
+    "rank": 6,
+    "name": "WhiteDNS/WhiteAestherMobile"
+   },
+   {
+    "rank": 7,
+    "name": "www222fff/vpn2qr"
+   },
+   {
+    "rank": 8,
+    "name": "CluvexStudio/Aether"
+   },
+   {
+    "rank": 9,
+    "name": "Floxu1/UAC-SNI-Spoofer-Windows"
+   },
+   {
+    "rank": 10,
+    "name": "IRNova/Nova-Client"
+   },
+   {
+    "rank": 11,
+    "name": "openrung/openrung-mobile-app"
+   },
+   {
+    "rank": 12,
+    "name": "sunmiao4458/free-proxy-airport"
+   },
+   {
+    "rank": 13,
+    "name": "Maxitaxi499/AlmightyVPN"
+   },
+   {
+    "rank": 14,
+    "name": "mlmvpn/mlmvpn_android"
+   },
+   {
+    "rank": 15,
+    "name": "Asterisk4Magisk/AsteriskMETA"
+   },
+   {
+    "rank": 16,
+    "name": "Floxu1/UAC-SNI-Spoofer-Android"
+   },
+   {
+    "rank": 17,
+    "name": "luminescq/PWDTT"
+   },
+   {
+    "rank": 18,
+    "name": "yanisplugg/yptun"
+   },
+   {
+    "rank": 19,
+    "name": "ThisIsDara/mhr-cfw-go"
+   },
+   {
+    "rank": 20,
+    "name": "IRNova/Nova-Proxy-App"
+   },
+   {
+    "rank": 21,
+    "name": "meow-rs/meow-ios"
+   }
+  ],
+  "topics/web-scraping": [
+   {
+    "rank": 1,
+    "name": "AlbertRG99/RedditOSINT"
+   },
+   {
+    "rank": 2,
+    "name": "0xpratzyy/dissect"
+   },
+   {
+    "rank": 3,
+    "name": "megareborndev/Twitch-AIO"
+   },
+   {
+    "rank": 4,
+    "name": "AliSharjeell/OpenBUA"
+   },
+   {
+    "rank": 5,
+    "name": "chenjin-cmd/xhs-account-teardown"
+   },
+   {
+    "rank": 6,
+    "name": "ardi4s/feedme"
+   },
+   {
+    "rank": 7,
+    "name": "pingwin010/tiktok-views-bot"
+   },
+   {
+    "rank": 8,
+    "name": "pingwin010/x-ladon-x-argus-x-gorgon-x-khronos"
+   },
+   {
+    "rank": 9,
+    "name": "lward4/Fb-Report"
+   },
+   {
+    "rank": 10,
+    "name": "maximilianfeix/proxy-scraper"
+   },
+   {
+    "rank": 11,
+    "name": "oso95/x-scanner"
+   },
+   {
+    "rank": 12,
+    "name": "hqman/JevScout"
+   },
+   {
+    "rank": 13,
+    "name": "AkashPriyadarshii/jev-seo"
+   },
+   {
+    "rank": 14,
+    "name": "justoneapi-labs/xiaohongshu-api"
+   },
+   {
+    "rank": 15,
+    "name": "rockbenben/free-llm-intel"
+   },
+   {
+    "rank": 16,
+    "name": "janice20435/cf-turnstile-token"
+   },
+   {
+    "rank": 17,
+    "name": "BaYue-SYJ/threads-ai-radar"
+   },
+   {
+    "rank": 18,
+    "name": "binghe1980/new-media-analyzer"
+   },
+   {
+    "rank": 19,
+    "name": "blueslmj/magnet-finder"
+   },
+   {
+    "rank": 20,
+    "name": "IndraJeet-09/yc-auto-apply"
+   },
+   {
+    "rank": 21,
+    "name": "ZJM189/Daily_News"
+   }
+  ],
+  "topics/workflow-automation": [
+   {
+    "rank": 1,
+    "name": "amirmushichge/dev-to-publish"
+   },
+   {
+    "rank": 2,
+    "name": "DevFromLatvia/SpotifyMobileStreamer"
+   },
+   {
+    "rank": 3,
+    "name": "AliSharjeell/OpenBUA"
+   },
+   {
+    "rank": 4,
+    "name": "GROWNUPS/Patchium"
+   },
+   {
+    "rank": 5,
+    "name": "JeanExtreme002/pymacos"
+   },
+   {
+    "rank": 6,
+    "name": "mtizima/docker-rollout-action"
+   },
+   {
+    "rank": 7,
+    "name": "xjli360/sealeap-ecommerce-skills"
+   },
+   {
+    "rank": 8,
+    "name": "anthonyli/laya-pilot"
+   },
+   {
+    "rank": 9,
+    "name": "ichris007/taskflow"
+   },
+   {
+    "rank": 10,
+    "name": "huanbnnn/pulse-forge"
+   },
+   {
+    "rank": 11,
+    "name": "ggerhard1331-stack/Warhound-Config-Sync"
+   },
+   {
+    "rank": 12,
+    "name": "bettlesten/tux-forge"
+   },
+   {
+    "rank": 13,
+    "name": "MrCopperDev/TaskbarHero-Forge"
+   },
+   {
+    "rank": 14,
+    "name": "Xinxonphing/pokeplus-hez-decompiled-archive"
+   },
+   {
+    "rank": 15,
+    "name": "khaleelnassar1985-pixel/palworld-automation-hub"
+   },
+   {
+    "rank": 16,
+    "name": "misCandijay2025/lora-forge-alibaba-cloud"
+   },
+   {
+    "rank": 17,
+    "name": "ShmsAldeen/Duel-Links-Forge-Bot"
+   },
+   {
+    "rank": 18,
+    "name": "bubblegum247/Blaze-Spectra-Automaton"
+   },
+   {
+    "rank": 19,
+    "name": "ZANYDA-zov/AutoTG-Lua-Driver"
+   },
+   {
+    "rank": 20,
+    "name": "gilsonnogueira/notebooklm-para-concursos"
+   },
+   {
+    "rank": 21,
+    "name": "dushyantzz/Ghosthand"
+   }
+  ]
+ }
+}

@@ -334,3 +334,30 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 |---|---|---|
 | `DevelopersGlobal/ai-agent-skills` | MIT | 可抄码（本轮实落 `shield/injection-guard` + SKILL-SPEC 推荐段） |
 | `nekohasekai/open-screen-sharing` | **GPL-3.0 + 名称条款**（raw LICENSE L16 实文：`no derivative work may use the name or imply association`） | ⛔ DESIGN-ONLY（强 copyleft + 附加条款；禁抄码） |
+
+## 2026-10-19 追加：9 源用户提交 + trim-1（raw 直读实测）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `topoteretes/cognee-rs` | MIT OR Apache-2.0（树双证；raw `LICENSE-APACHE` 直读 Apache-2.0） | 可抄码（双许可取 Apache 支；本轮 A 设计确认） |
+| `CopilotKit/CopilotKit` | MIT（raw+API） | 设计参考 B（TS 前端不取码） |
+| `zilliztech/deep-searcher` | Apache-2.0（raw+API） | 可抄码面（本轮 C 仅登记） |
+| `NationalSecurityAgency/ghidra` | Apache-2.0（raw+API）；JDK 25 | 可抄码面（本轮 B；REA 外部引擎候选） |
+| `zerx-lab/FluxDown` | **AGPL-3.0**（raw 直读） | ⛔ DESIGN-ONLY（禁抄码；含「结构重写」） |
+| `longbridge/nsh` | Apache-2.0（raw `LICENSE-APACHE` 直读；API 报 NOASSERTION 系文件名 → raw 主路径胜） | 可抄码面（本轮 C 仅登记） |
+| `reason-machines/reason-network` | MIT OR Apache-2.0（树双证 + NOTICE） | 可抄码面（本轮 C） |
+| `showheyohtaki/motion-prompt` | MIT（raw+API） | 可抄码面（元素码引用须保首行署名） |
+| `msitarzewski/agency-agents` | MIT（raw+API） | 可抄码面（本轮 C；⚠️ 161k★ 数字陷阱） |
+| `caveman-ai/trim-1` | Apache-2.0（raw 直读） | 可抄码面（深熔炼见 [ABSORPTION-TRIM1-2026-10-19.md](../absorption/ABSORPTION-TRIM1-2026-10-19.md)） |
+
+判定明细见 [ABSORPTION-USER-BATCH-9-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-9-2026-10-19.md)。
+
+## 2026-10-19 追加（第二批：user-submitted 复核 + OpenGCUA）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `mubeng/mubeng` | Apache-2.0（raw 直读 2026-10-19 复核） | 已吸收 2026-10-09（design-only intake）；2026-10-19 复提复核：**10-08「无消费者」前提已被第一方 stealth_net 取代**（对照参照，无新动作） |
+| `1weiho/cinematic-shot` | MIT（raw 直读） | B 提名（方法论技能包）；引用须保署名 |
+| `Tongyi-MAI/OpenGCUA` | Apache-2.0（raw `LICENSE` 11358B 直读） | B 提名（GCUA 全栈设计参考；未装未试） |
+
+复核明细见 [ABSORPTION-USER-BATCH-3-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-3-2026-10-19.md)（4 源含 orca 复提）。
