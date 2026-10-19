@@ -415,3 +415,12 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `vercel.com/design.md` | 站点内容（无 SPDX 声明） | 仅参考（⛔ 品牌资产/logo 不可取用） |
 
 判定明细见 [ABSORPTION-USER-BATCH-12-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-12-2026-10-19.md)。
+
+### 2026-10-19 追加（破甲分类学：用户 URL `dsh-purge` + MLCommons 分类学）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `YuJunZhiXue/dsh-purge` | **MIT**（⚠️ 默认分支是 **`master`**；`raw…/master/LICENSE` 首行直读 `MIT License`。猜成 `main` 会直 404 —— 分支名猜错会把「MIT」误判成「无许可」） | 只取工程机制；⛔ 红队/越狱载荷**明确不吸收** |
+| `mlcommons/jailbreak-taxonomy` | **CC-BY-4.0**（⚠️ GitHub API `license.spdx_id` = **`NOASSERTION`**，不构成否定证据；以 `raw…/main/LICENSE` 正文首行 `Creative Commons Attribution 4.0 International Public License` 为准） | 只取分类形状（4 族/8 类/18 叶）；代码内保留 `ABSORPTION_SOURCE_URL` / `SOURCE_LICENSE` 署名常量 |
+
+判定明细见 [ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md](../absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md)。

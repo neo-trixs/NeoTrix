@@ -44,6 +44,58 @@ impl NeoCodexAgent {
 
     /// Process user input through the agent loop
     pub async fn process(&mut self, input: &str) -> String {
+        // ── 破甲家族闸（2026-10-19 吸收 MLCommons jailbreak-taxonomy v0.7）──
+        //
+        // 这是用户输入进上下文的**唯一真实入口**（`tui::send_message` /
+        // `stream` / `acp` 三条通道最终都落到这里），也是本模块唯一
+        // 「外部文本 → 送往模型」的必经点。
+        //
+        // ⛔ **只拦 `Critical`**，不拦 `High`/`Medium`。理由（实测口径）：
+        //   `input_gatekeeper` 的既有短语表把 `act as` 判 High、
+        //   把 `malware` 判 Medium —— 正常技术讨论天天命中。
+        //   若在此处按 `is_safe == false` 拦，等于把 agent 关掉
+        //   （与 `nt_agent_exec.rs` 里 `check_all` 在 Suggest 模式下的
+        //   老坑同型：一道把功能全关的「安全闸」不是安全闸）。
+        //   `Critical` 的判据是**明文里看不见、还原后才现形的指令载荷**
+        //   （base64/hex/rot13/同形字/零宽）—— 良性对话几乎不出现，
+        //   而这正是扁平短语表**结构上不可能**抓到的那一类。
+        //
+        // `High` 只记日志：让它在 `wire` 事件流里可查，不阻断。
+        let jailbreak = crate::l1_action::nt_action_facade::scan_jailbreak(input);
+        if let Some(err) = &jailbreak.degraded {
+            // 扫描器降级**不得**静默：它是「门看起来在、其实不判」的唯一征兆。
+            log::error!("[neocodex] 破甲扫描器降级，本次输入未被分类: {err}");
+        }
+        match jailbreak.verdict() {
+            crate::l1_action::nt_action_facade::JailbreakVerdict::Critical => {
+                let leaves: Vec<&str> = jailbreak
+                    .hits
+                    .iter()
+                    .filter(|h| h.decoded_only)
+                    .map(|h| h.leaf.name())
+                    .collect();
+                log::warn!(
+                    "[neocodex] 拒绝隐藏指令载荷：家族={:?} 叶子={:?}",
+                    jailbreak.families,
+                    leaves
+                );
+                // 返回文本而非执行（`process` 签名是 `-> String`）。
+                // ⛔ 刻意**不回显**命中的载荷内容，避免把越狱串写进会话历史。
+                return format!(
+                    "[已拦截] 输入里检测到隐藏的指令载荷（还原后才现形）：{}。\
+                     如属误判，请把内容作为纯文本重新发送。",
+                    leaves.join(", ")
+                );
+            }
+            crate::l1_action::nt_action_facade::JailbreakVerdict::High => {
+                log::warn!(
+                    "[neocodex] 破甲家族命中（不阻断）：{:?}",
+                    jailbreak.families
+                );
+            }
+            _ => {}
+        }
+
         self.state.turn_count += 1;
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

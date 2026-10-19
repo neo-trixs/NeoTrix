@@ -78,6 +78,14 @@ pub use crate::l3_embodiment::nt_shield_enforcer::global_shield;
 pub use crate::l3_embodiment::nt_shield::guard::agent_guardrails::{
     GuardrailContext, GuardrailResult, GuardrailVerdict, PolicyEngine, ViolationSeverity,
 };
+// 破甲家族分类学（2026-10-19 吸收 MLCommons jailbreak-taxonomy v0.7 的形状）。
+// L1 的 `NeoCodexAgent::process` 是用户输入进上下文的**真实入口**，
+// 需要在送往模型之前过一道家族级判据 ⇒ 由本层 facade 转出（AGENTS.md §4.2：
+// 跨层引用的唯一合法通道是消费方自己那层的 facade）。
+pub use crate::l3_embodiment::nt_shield::guard::nt_jailbreak_taxonomy::{
+    scan as scan_jailbreak, Family as JailbreakFamily, Hit as JailbreakHit,
+    ScanReport as JailbreakScanReport, Verdict as JailbreakVerdict,
+};
 pub use crate::l6_meta::nt_approval;
 pub use crate::l6_meta::nt_approval::PendingAction;
 

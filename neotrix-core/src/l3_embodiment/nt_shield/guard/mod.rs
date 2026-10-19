@@ -6,6 +6,7 @@
 //! - PromptGuardian: Prompt 注入防护
 
 pub mod input_gatekeeper;
+pub mod nt_jailbreak_taxonomy;
 pub mod output_sentinel;
 pub mod prompt_guardian;
 
