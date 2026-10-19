@@ -801,7 +801,9 @@ while IFS= read -r line; do
       printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"fake","version":"0"}}}'
       ;;
     *'"method":"tools/call"'*)
-      # 回显收到的 arguments 到 reason（证明 hook_event 注入）
+      # 收到的原始请求行落盘（$0＝本脚本路径）——测试据此断言「参数精确送达」；
+      # 应答仍是静态 allow（decision 解析对 allow 丢弃 reason，见 decision_from_bytes）。
+      printf '%s\n' "$line" >> "$(dirname "$0")/received.jsonl"
       printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"decision\":\"allow\",\"reason\":\"args-echo\"}"}],"isError":false}}'
       ;;
   esac
@@ -860,6 +862,21 @@ done
             r.decision,
             HookDecision::Allow,
             "按名解析到 ops（而非首条 other）：{r:?}"
+        );
+        // 线上取证（假 MCP 落盘的原始请求行）：钉「参数精确送达」＝
+        // tool 名 ＋ arguments（input_json ∪ 注入的 hook_event）全对象逐字段。
+        let raw = std::fs::read_to_string(dir.join("received.jsonl"))
+            .expect("假 MCP 应留下 tools/call 请求记录");
+        let call = raw
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .find(|v| v["method"] == "tools/call")
+            .expect("落盘记录应含 tools/call 帧");
+        assert_eq!(call["params"]["name"], "notify", "tool 名应精确送达：{call}");
+        assert_eq!(
+            call["params"]["arguments"],
+            serde_json::json!({"level": "info", "hook_event": {"event": "SessionEnd"}}),
+            "arguments 应＝input_json∪hook_event 全对象：{call}"
         );
     }
 
