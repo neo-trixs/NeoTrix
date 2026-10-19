@@ -61,6 +61,7 @@
 | 真 PG / MCP / 网关真两进程 | 沿 2026-10-17 complete 交接的剩余项，未动。 |
 
 > 2026-10-19 状态注：行 1 由批 IV（§14）完成；行 2/3 已由 §13.1/§13.2 落地（过滤控件 + 动作化按钮；探针复跑 rc=0）；行 4 已由 §13.4 核销；行 5（nt_shield TOCTOU flake）与行 6（真两进程）仍为下批候选。
+> 2026-10-19 状态注②（批 V，§15）：行 5 **核销**——R12b 已根治端口 TOCTOU（interceptor 绑 `127.0.0.1:0` + `start()` 回读 `local_addr`，代码在位已核实），并有连续两次全量档零红（§11.3 `14169/0/41`、批 V `14198/0/41`）佐证；再现红按 §12.2 升级条款处理。行 6 **两进程已真跑并全绿**（真 `neotrix serve` + `neobot gateway` smoke：A 建→B 读→C 审计→D 直连复核；期间抓出并修复 serve 启动崩溃，根因/修复见 §15.3/§15.4）。
 
 ## 6. 阻塞点
 
@@ -313,6 +314,8 @@
 
 **决定：本批不改**。① 机制未定位 ⇒ 任何 retry/超时加固都是对他窗（B2c）门的猜测性改动；② retry 路径常态不可触发 ⇒ 无法验证（对偶「新门先证明会失败」＝「新机制先证明会执行」）；③ 不动 §11.3 原判（交 B2c 域）。**判读增量（升级条款）**：未来任何红**必须存全文**——`recv_timeout` 红 = 饥饿类（重跑即可）；**`<3s` 断言红 = 取消链真漏（产品缺陷信号，升级排查）**。
 
+> **批 V 增补（2026-10-19 11:1x）**：旁证数据点——neobot 网关侧全套（gateway-http）`32/32` 一次通过（绿），无新红；分母与主判据不变（不并入），升级条款不变（红必存全文；`<3s` 断言红才升级）。
+
 ### 12.3 环境与收工自查（2026-10-19 09:2x–09:4x）
 
 - `nt_lock_audit.py`（P0 落位后重跑）= **可疑 0 处**（rc=0）；命名门 rc=0（baseline 他窗改善 1533→1529）；层门 `--strict` rc=0（0 violations）；TODO.yml 无 R9 条目 ⇒ 未动。
@@ -413,3 +416,80 @@
 - ⚠️ 前端变更仅为 datalist 静态选项追加，未做浏览器实测（与 §13.5 同口径）；DOM 行为不变。
 - 他窗动态：批期 HEAD `62038df83`（trendshift）→ 本窗 `d3c172602`；他窗提交未触碰本批 4 文件。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§13 时代章 sha=`d0356f604a2d`）。
+
+## 15. 批 V：payment_terms 拆键 + serve 启动崩溃根治（2026-10-19 10:5x–12:0x）
+
+> 承接 §5 行 5/行 6 与 §14.3 观察项。链式续推四条：V-A 拆键修复 · V-B 验证链 · V-C 真两进程 smoke（首跑红）· V-D 崩溃根治。**R9-P1–P4 继续冻结**（§11.4 改判条件未满足）。
+
+### 15.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 15-A | `0ff52987c` | payment_terms 拆键解析 + 空清单不判定（4 文件） | 138+/9− |
+| 15-B | `30e3b2f3c` | serve 启动崩溃：pool.refresh 落 spawn_blocking + register 读缓存（2 文件） | 25+/8− |
+| 15-C | （本提交） | 本节 + §5 状态注② + §12.2 增补 + attest 重章 | 2 文件 |
+
+- 基线 HEAD `6a21fdcce`（他窗 icons 提交）。归属自查（提交时点）：`git show --stat` 两笔各恰 4/2 文件、零夹带；`git log --all -S "trade_contract_parse_tests"` ⇒ 唯一命中 15-A；`-S "pool_for_scan"` ⇒ 唯一命中 15-B。
+
+### 15.1 V-A：payment_terms 拆键 + 空清单不判定（修 §14.3 观察项）
+
+- 缺陷（§14.3 已留痕）：policy 以 `as_array` 读 `payment_terms` 键，而该键实际存契约字符串（同键双形态）⇒ 清单恒空 ⇒ 恒 +20 Major、`AutoApproved` 不可达。
+- 修复：`api.rs` 解析改读拆键后的 `approved_payment_terms`（as_array）；`finance_compliance.rs` 空清单 = 未配置 ⇒ 该条款不判定（非空才执行原匹配判定）。
+- 测试：引擎 +2（空策略 ⇒ 跳过 / 非列清单 ⇒ 标红）、解析 +2（新键驱动 / 缺键空且旧键不串入）、`nt_trade_dual_e2e` 增「5b」块（非匹配清单 ⇒ risk_score==20 + payment_terms 发现；匹配 ⇒ risk 0 无发现）、`nt_trade_audit_e2e` 注释同步。
+
+### 15.2 V-B：验证链（全绿）
+
+- [1] lib 全量 **14198/0/41 rc=0**（66.31s；4 新测被选中：lib_full.log L1146/1149/3049/3050）。
+- [2] audit e2e `1/1` rc=0 · [3] dual e2e `2/2` rc=0（含新 5b）· [4] neobot gateway-http `32/32` rc=0。
+- 静态门（批 V 链内复跑）：lock audit 0 可疑 rc=0；层门 `--strict` 0 违规 rc=0；命名门 rc=0（advisory）；mem gate OPEN。
+- 日志存档：`/tmp/nt_batch5/`（lib_full / smoke / bt2 / lock_audit_vd2 等）。
+
+### 15.3 V-C：真两进程 smoke 首跑红 → 根因（本批最大收获）
+
+- 首跑（core 19310 / gw 19311，真两进程）：**core 启动即崩、从未 bind**（`smoke_rc=2 CORE NOT READY`）；gateway 侧正常（绑 19311 并指 core）。
+- panic 精确串：`Cannot drop a runtime in a context where blocking is not allowed`（tokio-1.53.1 `runtime/blocking/shutdown.rs:51`，`try_enter_blocking_region()=None`，线程 `<unnamed>`）。
+- **根因（RUST_BACKTRACE=1 全栈实测）**：`daemon_common.rs:57 → server.rs:742 → factory.rs:1107(pool.refresh) → model_pool.rs:439 refresh → :367 discover → :351 probe_endpoint → reqwest ClientBuilder::build → wait::timeout → wait::enter → drop_in_place<tokio Runtime>`。
+- 机制：reqwest 0.12.28 **debug 构建**下 `blocking/wait.rs::enter()` 建临时 current-thread Runtime 并 `.enter()`，用作「调用方是否处于 async 上下文」的检测；线程已 entered（本处：multi_thread `block_on` daemon 上下文）时，该临时 Runtime 的 drop 触发 tokio「禁止在异步上下文 drop runtime」panic。⇒ 判据：**在 entered 线程上构建 reqwest::blocking client = 必炸（debug）**；与 llama 是否在线无关（`probe_endpoint` 无条件建 client）。
+- 红证据保全：`/tmp/nt_batch5/smoke/core_red_1113.log`（首跑红文）；`/tmp/nt_batch5/bt2/core.log`（含全栈）。
+
+### 15.4 V-D：修复（2 文件）+ 验证
+
+- `factory.rs`：`UnifiedModelPool` refresh 落 `tokio::task::spawn_blocking`（pool Arc 化；join err ⇒ warn + 空 Vec）。
+- `selection.rs`：`register_from_unified_pool` 改读缓存 `pool.list()`（原内部 `pool.refresh()` 在 async 线程 ⇒ 同一 panic 链晚一步再炸 + 双重探测白耗；唯一调用方（工厂）刚 refresh 过 ⇒ 语义等价）。
+- 机制依据（读码 + 实测）：阻塞池线程仅 `rt.enter()`（`tokio runtime/blocking/pool.rs:471-474`，挂 handle）且**不在** `enter_runtime` 调用点清单（仅 `handle.rs:373` / `current_thread/mod.rs:206` / `worker.rs:548` / `multi_thread/mod.rs:91` 四处）⇒ 阻塞线程 `EnterRuntime` 非 Entered ⇒ reqwest 上下文检测与阻塞 IO 均安全。惯例对照：`reconcile_pool_from_catalog`（`selection.rs:442-469`）早已是同款 spawn_blocking 包裹（本窗抽检证实）——本修对齐既有惯例。
+- 验证：`cargo build -p neotrix --bin neotrix` rc=0；`cargo build -p neotrix-neobot --bin neobot --features gateway-http` rc=0；裸 core boot：ready ~2s、`UnifiedModelPool: 13 models discovered`、`9 models registered`、panic=0、`/v1/trade/pipeline`=200；**两进程 smoke 复跑 `SMOKE OK` rc=0**（A 建→B 经网关读→C 审计留痕→D 直连复核）。
+- 兼容性：`create_gateway_async` 全调用点均在 runtime 内（factory sync bridge / `server.rs:742` / `gateway/mod.rs:1307+1337` 两测试均 `#[tokio::test] #[ignore]`）⇒ spawn_blocking 无「无 runtime」风险。
+
+### 15.5 同族潜伏点甄别（reqwest::blocking × async 上下文；只读侦察 + 本窗抽检）
+
+| 点 | 判定 | 依据 |
+|---|---|---|
+| `model_pool.rs:349`（refresh→probe） | **已修**（15-B） | §15.4 |
+| `catalog/discovery.rs:203-217`（probe_endpoint / discover_local_endpoints / `ModelDiscovery` / `ModelRegistry`） | 不可达（零消费方，死代码链） | 全仓枚举：`ModelDiscovery` 无外部使用（同名 `image_super_resolution::ModelRegistry` 系不同物） |
+| `free_catalog.rs:86`（`reachable_subset` 内建 blocking client） | 现状安全：**内部已 spawn_blocking**；仅 ignored 测试可达 | 本窗读码 74-104 实证 |
+| `free_catalog.rs:114/381/472`（discover_*_free） | 现属未接线；即便接线路径亦安全 | 活路径 = `selection.rs:456` reconcile（**已 spawn_blocking**）；其唯一调用点 `ensure_pool_sufficient`（:494）被 `self_heal_reconcile` 门控（:480-484 早退）——全仓**无置 true 点**，`factory.rs:1375` 自注「enable_pool_self_heal 尚未实现」 |
+| `ntcode.rs:453`（`pool.refresh()`） | 今日安全（`fn main` 同步链、无 block_on 包裹）；**上下文依赖**——未来被包进 runtime 则同炸 | ntcode.rs:405-458 读码 |
+
+- ⚠️ 未覆盖边界（诚实声明）：`l2_perception`/`l4_emotion` 等其它模块另有约百余处 `reqwest::blocking` 命中（httpx 工厂等），运行时上下文未逐一核验；本批只闭环 provider 域 + 本表 5 点。
+- 机制备忘（给下批）：判据 = 调用点线程是否 `EnterRuntime::is_entered()`；`spawn_blocking` / 独立 `std::thread` / 同步 main 链 = 安全；entered 线程（`block_on` 内 / worker 上）= 必炸。
+
+### 15.6 行 5 核销 + §12.2 增补
+
+- **行 5（nt_shield 端口 TOCTOU flake）核销**：R12b 已根治（interceptor 绑 `127.0.0.1:0` + `start()` 回读 `local_addr`，代码在位已核实），并有连续两次全量档零红佐证（§11.3 `14169/0/41`、批 V `14198/0/41`）。§5 状态注②已同步；再现红按 §12.2 升级条款处理。
+- **§12.2 增补**：旁证数据点——neobot 网关侧全套（gateway-http）`32/32` 一次通过；主判据与分母不变（不并入），升级条款不变。
+
+### 15.7 下批侦察交付 + 批 IV 补注
+
+- **PG（纯桩确认）**：`nt_trade_store.rs:2113-2143` 7 方法全 Err + serve 用 `open_memory`（`server.rs:735-738`）；本机 brew postgresql@16 在跑（`pg_isready` rc=0）、CI 无 PG service ⇒ 下批第一步 B：DDL 上机 + 「DSN 缺失即 skip」集成测。
+- **MCP（默认配置指向不存在 CLI）**：客户端真 stdio、server stub；默认采购配置要 `neobot trade … --stdio`（`nt_mcp_bridge.rs:99-133`），而 `bin/neobot.rs` 无 Trade 枚举 ⇒ 下批修默认配置或落 Trade 子命令。真两进程命令已可用：`neotrix serve --addr` + `NEOTRIX_TRADE_API_BASE=… neobot gateway --addr`。
+- **审计 UI 真浏览器实测**（§13.5 未覆盖项）：camofox / cliclick 已装，可作下批候选。
+- **批 IV 补注**：批 IV 条码件 `d3c172602` 消息括注基准与 sidecar head `26ac2f60a` 不齐，系他窗同期推进（非该批操作失误）；不改写历史，仅此注。
+
+### 15.8 环境与收工自查（2026-10-19 11:0x–12:0x）
+
+- 门记录：lock audit（改 .rs 后重跑）0 可疑 rc=0；层门 `--strict` rc=0；命名门 rc=0 advisory；mem gate OPEN；`nt_worktree_gate.sh check` = **rc=0**（worktree 0 个；主树提交后（12:02 快照）他窗 WIP 15 处（`ci.yml`／`capability_registry.json`／`neobot.rs`／`nt_tui_app.rs` 等，均未触碰）+ 本文档 2 文件（本提交））。
+- 构建/运行：两 bin rc=0；裸 boot + smoke 全绿（§15.4）；无孤儿进程；19310/19311/8080 均已释放（llama-server 29641 为 bt 轮自启，已清场）。
+- 他窗并发：本批期间主 target ≥3 条编译链（含一条 `--test` 链与 desktop-ui（Tauri）链），本批构建曾排同一 artifact 锁；他窗提交频繁（如 icons `6a21fdcce`）。
+- V-D 后 lib 全量复跑（12:01 完；他窗 WIP 同在编译面）：**14190 passed / 1 failed / 41 ignored**（66.2s；编译 2m37s）——唯一红 = 他窗**新增**测试 `l1_action::nt_tui_app::tests::test_slash_vim_keys_reach_machine_and_close_writes_back`（`:3857` 断言 `VIM:NORMAL`）。归因取证：① 11:05 批 V 链无此测；② `git show HEAD:` 版文件无此测；③ 该文件此刻仍 ` M`（WIP +86 行，自含 `status_line`×4）。⇒ 与 15-B 两文件零因果路径；本批 6 文件相关测试全过、他域零红。⚠️ 待他窗 WIP 落定后宜复跑收全绿基线。
+- **下批候选**：PG 第一步 B · MCP 默认配置 · 审计 UI 真浏览器实测 · §15.5 未覆盖边界抽查 · R9-P1–P4（冻结）。
+- **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§14 时代章 sha=`ce7ea831c252`）。
