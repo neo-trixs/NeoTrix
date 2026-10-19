@@ -36,25 +36,22 @@ pub struct DepEdge {
 }
 
 /// 公共基础设施前缀 — 触及即回退全量。
+///
+/// 2026-10-19 勘正 (TODO `qtest-prefix-drift`): 前缀随 2026-09-30 第二棵树
+/// 回流后布局重写 (旧 `src/core/…` / `src/neotrix/…` / `src/kb` 已不存在)。
+/// 匹配走 `contains` ⇒ `src/<层>/…` 形态同时命中 crate 相对、仓相对与绝对路径。
 const PUBLIC_INFRA_PREFIXES: &[&str] = &[
-    "src/kb",
-    "src/core/nt_core_knowledge",
-    "src/core/nt_core_vector_store",
-    "src/core/nt_core_hcube",
-    "src/core/nt_core_self_test",
-    "src/core/nt_core_schema_watchdog",
-    "src/core/nt_core_event",
-    "src/neotrix/nt_memory_kb",
+    "src/l0_substrate/nt_core_event",
+    "src/l0_substrate/nt_core_self_test",
+    "src/l0_substrate/nt_core_schema_watchdog",
+    "src/l2_perception/nt_core_knowledge",
+    "src/l2_perception/nt_core_vector_store",
+    "src/l2_perception/nt_core_hcube",
+    "src/l4_emotion/nt_memory/nt_memory_kb",
 ];
 
 /// 低层域前缀 — 变更自动放大选择范围。
-const LOW_LAYER_PREFIXES: &[&str] = &[
-    "src/core/l0_substrate",
-    "src/core/l1_body",
-    "src/core/l2_perception",
-    "src/neotrix/l1_body_impl",
-    "src/neotrix/l2_world_impl",
-];
+const LOW_LAYER_PREFIXES: &[&str] = &["src/l0_substrate", "src/l1_action", "src/l2_perception"];
 
 /// 测试选择结果。
 #[derive(Debug, Clone)]
@@ -524,8 +521,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         let (src, _) = scaffold(&tmp);
-        let infra = src.join("kb/schema.rs");
-        std::fs::create_dir_all(src.join("kb")).unwrap();
+        // 2026-10-19 勘正: 前缀靶改为回流后布局 (原合成 `src/kb` 已非真仓形态)。
+        let infra = src.join("l2_perception/nt_core_knowledge/kb.rs");
+        std::fs::create_dir_all(src.join("l2_perception/nt_core_knowledge")).unwrap();
         std::fs::write(
             &infra,
             "pub fn migrate() {}\n#[cfg(test)]\nmod t { #[test] fn m() {} }\n",
@@ -537,5 +535,49 @@ mod tests {
         assert!(report.fallback_full, "公共基础设施必须回退全量");
         assert_eq!(report.cargo_filters, vec!["--lib"]);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// 真仓路径用例 (非合成 scaffold) — TODO `qtest-prefix-drift` 验收。
+    #[test]
+    fn test_prefixes_match_real_repo_paths() {
+        for p in [
+            "neotrix-core/src/l0_substrate/nt_core_event.rs",
+            "neotrix-core/src/l0_substrate/nt_core_event_bus.rs",
+            "neotrix-core/src/l0_substrate/nt_core_self_test.rs",
+            "neotrix-core/src/l0_substrate/nt_core_schema_watchdog.rs",
+            "neotrix-core/src/l2_perception/nt_core_knowledge/knowledge.rs",
+            "neotrix-core/src/l2_perception/nt_core_vector_store/store.rs",
+            "neotrix-core/src/l2_perception/nt_core_hcube/hcube.rs",
+            "neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/kb.rs",
+        ] {
+            assert!(
+                QTestIndex::is_public_infra(Path::new(p)),
+                "应命中公共基础设施: {p}"
+            );
+        }
+        assert!(
+            !QTestIndex::is_public_infra(Path::new("neotrix-core/src/l5_cognition/nt_mind/x.rs")),
+            "l5 认知层不应命中公共基础设施"
+        );
+        // Windows 分隔符归一回归 (c1ad8bac5 保活)
+        assert!(QTestIndex::is_public_infra(Path::new(
+            r"neotrix-core\src\l0_substrate\nt_core_event.rs"
+        )));
+    }
+
+    /// 低层域真仓路径用例 — TODO `qtest-prefix-drift` 验收。
+    #[test]
+    fn test_low_layer_matches_real_repo_paths() {
+        for p in [
+            "neotrix-core/src/l0_substrate/nt_core_qtest.rs",
+            "neotrix-core/src/l1_action/nt_act/mod.rs",
+            "neotrix-core/src/l2_perception/nt_world/x.rs",
+        ] {
+            assert!(QTestIndex::is_low_layer(Path::new(p)), "应命中低层域: {p}");
+        }
+        assert!(
+            !QTestIndex::is_low_layer(Path::new("neotrix-core/src/l5_cognition/nt_mind/x.rs")),
+            "l5 不应命中低层域"
+        );
     }
 }
