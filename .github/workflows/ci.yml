@@ -369,7 +369,8 @@ jobs:
           set -euo pipefail
           for f in .neotrix/parity/*.vectors.json; do
             [ -f "$f" ] || { echo "missing vectors: $f"; exit 1; }
-            python3 -c "import json; json.load(open('$f'))" || { echo "invalid JSON: $f"; exit 1; }
+            # 显式 utf-8：Windows 运行器 Python 默认 cp1252，读含中文向量文件成 UnicodeDecodeError（run-69 parity 红因）。
+            python3 -c "import json; json.load(open('$f', encoding='utf-8'))" || { echo "invalid JSON: $f"; exit 1; }
           done
           echo "parity vectors: OK"
 
@@ -582,7 +583,7 @@ jobs:
       - name: UI contract gate — parts ↔ ui-contract.json (drift + 静态判据)
         run: python3 plugins/scripts/ops/nt_ui_contract.py --check --strict
 
-      # realprobe 真窗门只接 --selftest（纯夹具 A–F，无 GUI）：完整门要抢前台
+      # realprobe 真窗门只接 --selftest（纯夹具 A–G，无 GUI）：完整门要抢前台
       #   启真实例，不进 CI；夹具含 osacompile 语法校验（5 个 AX 模板必须可编译）。
       - name: realprobe gate selftest (fixtures A–F, no GUI)
         run: python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest

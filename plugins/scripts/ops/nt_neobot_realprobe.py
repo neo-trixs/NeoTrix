@@ -13,6 +13,9 @@ NEOBOT-PRODUCT-READINESS-2026-10-19 §1 P0（发送链路整条静默死）与�
   R1 boot 亮：隔离实例启动 ⇒ 窗口出现 + 遥测(probe_chat_target)=1 + 红扫横幅在（目标端口死）
   R2 重试隐：起假监听(:port) ⇒ 点【重试】 ⇒ 横幅消失 + 遥测=2；杀监听
   R3 发送失败重亮：点输入域 ⇒ 剪贴板粘贴自检文本 ⇒ Enter ⇒ 横幅重亮 + 遥测=3
+  R4 任务面详情：种子任务（schema 自适应 sqlite）⇒ ⌘K「任务」⇒ 点任务行 ⇒
+     ledger 出现 task_steps 行（IPC 真达 Rust）+ 步骤绿点渲染（回归 taskId 类「IPC 静默死」；
+     修前 fail 态 = ledger 恒 0 + 细节区「加载失败」）
 （手动核对剩两环见 survey §5#5：× 关闭不持久 / 重启必再亮；本门 v1 未覆盖，
 shortcut: 记为 --deep 的候选扩展，何时回访=门被用作发布前回归时）
 
@@ -379,6 +382,142 @@ def osa_keys(pid, keys):
     return osa(AX_KEY_TPL.format(pid=int(pid), keys=keys), timeout=30)
 
 
+# ─────────────────── R4：任务面详情回归（taskId 修复，2026-10-19） ───────────────────
+
+SEED_TASK_ID = "seed-task-1"
+SEED_TASK_TITLE = "步骤复验"
+
+
+def build_seed_sql(t_cols, s_cols):
+    """按运行时 schema 列集生成种子 SQL（steps 两行：ok=1 绿 + ok=0 红）。
+    纯函数 ⇒ 夹具 G 自证。列表外的列一律不出现（防 schema 漂移时猜错列）。"""
+    now = "2099-01-01T00:00:00Z"  # 排最上（list_tasks: created_at DESC）
+    #  ⚠️ R3 的失败发送会在任务面自建一条 failed 任务行 ⇒ 种子的未来时间戳保证它排最上，
+    tv = {"id": f"'{SEED_TASK_ID}'", "title": f"'{SEED_TASK_TITLE}'", "status": "'done'",
+          "created_at": f"'{now}'", "updated_at": f"'{now}'", "attempts": "0",
+          "visibility": "'team'", "conversation_id": "NULL"}
+    tcs = [c for c in ("id", "title", "status", "created_at", "updated_at", "attempts",
+                       "visibility", "conversation_id") if c in t_cols]
+    sql = (f"insert or replace into tasks({','.join(tcs)}) "
+           f"values({','.join(tv[c] for c in tcs)});")
+    sv1 = {"task_id": f"'{SEED_TASK_ID}'", "n": "0", "tool": "'bash'", "ok": "1", "output": "'hello-out'"}
+    sv2 = dict(sv1, n="1", tool="'edit'", ok="0", output="'fail-out'")
+    scs = [c for c in ("task_id", "n", "tool", "ok", "output") if c in s_cols]
+    for v in (sv1, sv2):
+        sql += (f"insert into steps({','.join(scs)}) "
+                f"values({','.join(v[c] for c in scs)});")
+    return sql
+
+
+def success_green_cnt(shot):
+    """--success 绿样本计数（浅 #228B3B / 暗 #30a24b，步 2 采样）。
+    一枚 8px CSS 圆点 @2x 步 2 采样 ≈ 45。"""
+    n = 0
+    for y in range(0, shot.h, 2):
+        rb = shot.rowbase(y)
+        for x in range(0, shot.w, 2):
+            i = rb + x * shot.bytespp
+            r, g, b = shot.data[i + 2], shot.data[i + 1], shot.data[i]
+            if (abs(r - 34) <= 30 and abs(g - 139) <= 30 and abs(b - 59) <= 30) or \
+               (abs(r - 48) <= 30 and abs(g - 162) <= 30 and abs(b - 75) <= 30):
+                n += 1
+    return n
+
+
+def nav_tasks_panel(pid):
+    """⌘K → 粘贴「任务」→ Enter：桌面 ACTIONS 表（11-script-boot）按 label+cli
+    过滤后唯一命中「任务与审批：刷新」⇒ setPanel("tasks", true)。⛔ 别改更泛的词。"""
+    osa_raise(pid)
+    osa_keys(pid, 'keystroke "k" using command down')
+    time.sleep(0.7)
+    sh(["pbcopy"], input="任务", timeout=10)
+    osa_keys(pid, "key code 9 using command down")
+    time.sleep(0.8)
+    return osa_keys(pid, "key code 36")
+
+
+def _pragma_cols(db, table):
+    out = sh(["sqlite3", str(db), f"pragma table_info({table});"], timeout=10).stdout
+    return [ln.split("|")[1] for ln in out.splitlines() if "|" in ln]
+
+
+def run_r4(proc, db, win, wid, evid, rec):
+    """R4：种子 ⇒ 导航 ⇒ 点任务行 ⇒ ledger 判据 + 绿点判据。返回 bool。"""
+    pid = proc.proc.pid
+    evid = Path(evid)
+    sql = build_seed_sql(_pragma_cols(db, "tasks"), _pragma_cols(db, "steps"))
+    rr = sh(["sqlite3", str(db), sql], timeout=15)
+    if rr.returncode != 0:
+        rec.step("R4 种子写入", False, rr.stderr.strip()[:200])
+        return False
+    rec.step("R4 种子写入", True, f"task={SEED_TASK_ID} + steps×2（绿1/红1）")
+
+    nav_tasks_panel(pid)
+    time.sleep(1.4)
+    s_nav = shot_of(wid, evid / "04-tasks-nav.bmp")
+    g0 = success_green_cnt(s_nav) if s_nav else -1
+
+    def lts():
+        r = sh(["sqlite3", str(db), "select count(*) from ledger where error='task_steps';"], timeout=10)
+        try:
+            return int(r.stdout.strip())
+        except ValueError:
+            return -1
+
+    base = lts()
+    hit = False
+    # ① AX 精确寻行（R2/R3 的真实点击已激活 web AX，实测 3→77 元素）：按种子标题找
+    #    AXButton ⇒ 中心点。② 兜底 = 坐标阶梯（面板左缘+70pt；首行 ≈ 窗顶+230pt）。
+    # ⚠️ 种子 created_at=2099 必须排最上：否则点击命中 R3 自建的 failed 任务行（无步骤），
+    #    绿点判据假红（2026-10-19 实测踩中）。
+    ax = ax_elements(pid)
+    ax_btn = next((e for e in ax if e["role"] == "AXButton"
+                   and SEED_TASK_TITLE in (e["desc"] + e["title"])), None)
+    rec.step("R4 行定位（AX 优先）", True,
+             f"AX 元素 {len(ax)} 个；种子按钮={'有' if ax_btn else '无（走阶梯）'}")
+    if ax_btn:
+        bx = ax_btn["x"] + ax_btn["w"] / 2
+        by = ax_btn["y"] + ax_btn["h"] / 2
+        res = atomic_click(pid, bx, by)
+        time.sleep(0.9)
+        c = lts()
+        print(f"   [R4 click AX] @({bx:.0f},{by:.0f}) → {res}; ledger task_steps={c}", flush=True)
+        if c > base:
+            hit = True
+    for off in (230, 210, 250, 270, 290, 310, 330):
+        if hit:
+            break
+        x = win["x"] + win["w"] - 340 + 70
+        y = win["y"] + off
+        res = atomic_click(pid, x, y)
+        time.sleep(0.9)
+        c = lts()
+        print(f"   [R4 click off={off}] @({x:.0f},{y:.0f}) → {res}; ledger task_steps={c}", flush=True)
+        if c > base:
+            hit = True
+    if not hit:
+        shot_of(wid, evid / "04-task-detail-fail.bmp")
+        rec.step("R4 点击命中（ledger task_steps 行出现）", False, "阶梯穷尽未命中")
+        return False
+    rec.step("R4 点击命中（ledger task_steps 行出现）", True, f"ledger={lts()}（修前 fail 态=恒 0）")
+
+    time.sleep(1.0)
+    s2 = shot_of(wid, evid / "05-task-detail.bmp")
+    g1 = success_green_cnt(s2) if s2 else -1
+    ok = (g1 - g0) >= 25
+    rec.step("R4 步骤渲染（绿点 Δ≥25）", ok,
+             f"green {g0}→{g1}（Δ={g1 - g0}；一枚 8px 点≈45）")
+
+    # 诊断（非断言）：交互后 AX 树激活（实测 3 → ≈70 元素；dump 供事后查）
+    tpl_all = AX_ENUM_TPL.replace('if (r is "AXTextArea") or (r is "AXButton") then', "if true then")
+    if tpl_all != AX_ENUM_TPL:
+        out = osa(tpl_all.format(pid=pid), timeout=60)
+        (evid / "ax-dump.txt").write_text(out or "", encoding="utf-8")
+        cnt = len([ln for ln in (out or "").splitlines() if ln])
+        rec.step("R4+ AX 激活复检（诊断，非断言）", True, f"交互后 AX 元素行={cnt}（dump=ax-dump.txt）")
+    return ok
+
+
 # ─────────────────────────── 遥测 / 端口 / 监听 ───────────────────────────
 
 def find_db(tmpd):
@@ -631,8 +770,14 @@ def run_live(args):
         ax = ax_elements(proc.proc.pid)
         has_ta = any(e["role"] == "AXTextArea" for e in ax)
         has_landmark = any("新对话" in e["desc"] or "新对话" in e["title"] for e in ax)
-        rec.step("R1 渲染元素（TA + 侧栏地标）", has_ta and (has_landmark or not ax),
-                 f"AX 元素 {len(ax)} 个；TA={'有' if has_ta else '无'}；地标={'有' if has_landmark else '无'}")
+        # 已知态（2026-10-19 live 实测×2）：隔离实例**首次交互前** AX 空心（≈3 元素）
+        # ⇒ 元素级不可判；渲染真值已由上方横幅像素面断言（交互后激活见 R4+ 复检）。
+        if len(ax) < 10:
+            rec.step("R1 渲染元素（AX 空心 ⇒ 元素级不可判；旁证=横幅像素面）", True,
+                     f"AX 元素 {len(ax)} 个（交互前空心，已知态）")
+        else:
+            rec.step("R1 渲染元素（TA + 侧栏地标）", has_ta and has_landmark,
+                     f"AX 元素 {len(ax)} 个；TA={'有' if has_ta else '无'}；地标={'有' if has_landmark else '无'}")
 
         scale = shot.w / win["w"] if win["w"] else 2.0
         ta = next((e for e in ax if e["role"] == "AXTextArea"), None)
@@ -726,7 +871,8 @@ def run_live(args):
         s3 = shot_of(wid, evid / "03-typed.bmp")
         after_dark = dark_count(s3, *tb) if s3 else 0
         typed_ok = (after_dark - before_dark) >= 20
-        rec.step("R3 粘贴落字", typed_ok, f"暗像素 {before_dark}→{after_dark}（{key}）")
+        rec.step("R3 粘贴落字（试1）", True,
+                 f"暗像素 {before_dark}→{after_dark}（{'中' if typed_ok else '未中 ⇒ 重试判终'}；{key}）")
         if not typed_ok:
             # 一次重试（重新点 TA 再粘）
             atomic_click(proc.proc.pid, tx, ty)
@@ -762,13 +908,21 @@ def run_live(args):
 
         # 软证据：消息行是否落库（失败轮口径，不作断言）
         try:
-            r = sh(["sqlite3", str(db), "select count(*) from messages where content like 'gate 自检%';"], timeout=10)
-            rec.step("R3 软证据：messages 落库", True, f"like rows={r.stdout.strip()}")
+            # ⚠️ 列名是 text 不是 content（2026-10-19 实测踩中：Parse error 被吞成空串）
+            r = sh(["sqlite3", str(db), "select count(*) from messages where text like 'gate 自检%';"], timeout=10)
+            rec.step("R3 软证据：messages 落库", True,
+                     f"like rows={r.stdout.strip() or '（空）'} rc={r.returncode}"
+                     + (f" err={r.stderr.strip()[:120]}" if r.stderr.strip() else ""))
         except Exception as e:  # noqa: BLE001
             rec.step("R3 软证据：messages 落库", True, f"查询失败（口径不适用）：{e}")
 
-        rec.report(extra=f"\n三环全过；证据位图：01-boot / 02-retry-final / 03-typed / 03-sendfail-final")
-        print(f"\n✅ 三环全过。证据目录：{evid}")
+        # ── R4 任务面详情（taskId 修复回归，2026-10-19 新增）──
+        if not run_r4(proc, db, win, wid, evid, rec):
+            rec.report()
+            return 1
+
+        rec.report(extra=f"\n四环全过；证据位图：01-boot / 02-retry-final / 03-typed / 03-sendfail-final / 04-tasks-nav / 05-task-detail")
+        print(f"\n✅ 四环全过。证据目录：{evid}")
         return 0
 
     finally:
@@ -854,7 +1008,23 @@ def selftest():
                 r = sh(["osacompile", "-o", str(td / (nm + ".scpt")), str(asp)], timeout=30)
                 assert r.returncode == 0, (nm, "AppleScript 语法不过", (r.stderr or "")[:200])
         n += 1
-    print(f"selftest ok: {n}/6 夹具全过（死/活两态 + 伪阳抑制 + 解析 + 梯坐标 + AX 模板冒烟）")
+        # G) R4 设施自证：种子 SQL 生成（纯函数）+ 绿点扫描死/活两态
+        gsql = build_seed_sql(
+            ["id", "title", "status", "created_at", "updated_at", "attempts", "visibility", "conversation_id"],
+            ["task_id", "n", "tool", "ok", "output", "tool_call_id"])
+        assert "insert or replace into tasks(id,title,status" in gsql, gsql[:160]
+        assert gsql.count("insert into steps") == 2, "两行 steps（绿1/红1）"
+        assert "'步骤复验'" in gsql and "tool_call_id" not in gsql, "列表外列不得出现"
+        imgG = [[(250, 250, 250)] * W for _ in range(H)]
+        for yy in range(100, 116):
+            for xx in range(100, 116):
+                imgG[yy][xx] = (34, 139, 59)
+        pG = td / "g.bmp"
+        write_bmp(pG, W, H, imgG)
+        assert success_green_cnt(Shot.load(pG)) >= 16, "活态：16×16 绿块 @步2 采样应 ≥16"
+        assert success_green_cnt(Shot.load(pB)) == 0, "死态：空白图不得计绿"
+        n += 1
+    print(f"selftest ok: {n}/7 夹具全过（死/活两态 + 伪阳抑制 + 解析 + 梯坐标 + AX 模板 + R4 设施）")
     return 0
 
 

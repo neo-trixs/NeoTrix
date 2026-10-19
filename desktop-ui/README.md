@@ -28,7 +28,7 @@ parts/*.html ──(build-prototype.sh 按文件名字典序拼接)──► pro
 | `check-token-drift.py` | 颜色 token | 硬编码色 vs nt-design-tokens |
 | `check-desktop-capabilities.py` | Tauri ACL | capabilities 非空且合法 |
 | `nt_ui_contract.py --check --strict` | **静态契约** | invoke 载荷键（lowerCamel）× Rust 形参 / cmd 注册 / S1 动作表 cli+run / 重复 id / JS 引用对账 / 契约漂移 |
-| `nt_neobot_realprobe.py` | **真窗真跑** | 隔离实例 + 遥测环序（R0–R3）；渲染与交互只在它这层成立 |
+| `nt_neobot_realprobe.py` | **真窗真跑** | 隔离实例 + 遥测环序（R1–R4：boot 亮横幅 / 重试复隐 / 发送失败重亮 / 任务面详情回归）；渲染与交互只在它这层成立；无 GUI 自证走 `--selftest`（夹具 A–G，含 osacompile 语法校验） |
 
 ⛔ 契约门**不替代**真窗验证；真窗门**不替代**契约门——载荷键对不上这类缺陷在真窗里表现为「静默空列表」，肉眼难抓（2026-10-02 事故：22 门全绿而消息从不落库）。
 
