@@ -215,3 +215,14 @@
 - **push（§13 未决③关闭）**：§13 三提交已在 origin（`git branch -r --contains 34347ff85` 实证；他窗推送携卷）⇒ 无需点名推进。
 - **本轮提交**：`e1941de4a`（AIHOT 核销）· 本档 + R3 四类（用例字段×3 / RUN-LOG×3 / blind-eval R3 两件 + re-stamp；hash 由 `git log -- docs/sessions/2026-10/handoff-openui-f9-2026-10-19.md` 反查）。
 - **收工自查（§8 增量）**：改动 = 台账×2 / 6 个 tests 文件 / blind-eval R3 两件 / 本档 + attest；`--only` + `log -S` 归属自查；未碰他窗 WIP（`ABSORPTION-LCU` / `DECISION-PROVENANCE-COMPARE` / neobot / desktop-ui 等均未动）；无新增 worktree；**未改 .rs**（锁审计沿用 22:15 记录 rc=0）。
+
+## 15. 续轮四（深夜：mcp 门扩口 + 许可台账清零 + 图载体复核）
+
+- **mcp 发布面门扩口（`5bb54a910`）**：`normalize()` 原只留 name/description/input_schema（「未知字段一律丢弃」）⇒ 发布面新增 `_meta`（ui.resourceUri/visibility）/`annotations`/`outputSchema`/`title` 时会**静默放行**。本轮扩为官方 Tool 契约全字段（别名归一；未知字段仍丢），selftest 扩至 **10 类死态 + 3 类单查**；**首跑实测红**（未实现时 `dead-meta-drift rc=0`）→ 实现后 rc=0，`--check` rc=0，快照零变化（当前 live 无这些字段）。`resources/list` 不纳入：server capabilities 仅 `{"tools":{}}`；扩口触发写入门头。Rust e2e `normalize_tools` 仍 3 字段（.rs 冻结：他窗 `cargo test -p neotrix` 在跑）⇒ 已注记「server 发布新字段时同批扩」。
+- **许可台账待核清零（`74fbcab97` + `7f37c8b34`）**：6 处 `待核/未核实` raw 直读终态化——code-graph-rag / CodeGraphContext = **MIT ✅**；vercel-labs/agent-skills、anthropics/skills、andrej-karpathy-skills = 四变体全 404 ⇒ **无 LICENSE ⇒ 只取思想/禁抄码**；blueprint-animation = **CC BY-NC 4.0**（raw 原文含书面商用要求）⇒ 不吸收；awesome-public-datasets = 链接目录（前置门①即拒）⇒ 不吸收；trendshift.io = 索引源 ⇒ 非吸收对象。另修 rust-alert 计数矛盾（「另 7 仓」实列 **14 仓** + `homm3.exe` CC0 例外）。
+- **BATCH-10 §2.5 复核补记（已并入）**：`knowledge_storage.rs` ContextGraph（节点/边/溯源步/`decision_context`）**零生产消费**；统一图 `nt_core_graph.rs` `HyperNodeType` 5 型无 Decision、`EdgeRelation` 6 型无因果/先例边（生产写=bank persist `SimilarTo`）⇒ 与「拒绝/重评」同向，T1–T3 触发不变。
+- **余项（全部条件/观察态，非待办）**：① `rea-headless-ghidra-adapter`（触发=REA 需反编译级能力）；② `performance-bench-name-drift` 余「NTS-D05 CI bake（gh-pages 数据面 + 1 周观察）」（bench 名单 5/5 已对齐、schedule 空 sample_size 恒红已修）；③ `blueprint-animation`（取得书面商用授权后重评）；④ `vieval`（抄码前复核：无 LICENSE 文件，仅 npm 字段+README 双证）；⑤ `prime-agent`（vendor 前查归属：LICENSE 头版权为上游 `pi` 作者）；⑥ mcp `resources` 面（server 具备 resources 能力时扩口）。
+- **并行执行**：两路 explore 子代理（LICENSES ⛔ 行逐条分类 / absorption 文档+repos.csv 残量普查）+ 本窗直读取证并行；台账 35 行 ⛔ 分类 A=18 / B=3（已全部终态化）/ C=14。
+- **共享工作树纪律**：11 个 cargo 进程在跑 ⇒ **不碰 `target/`**（8784M 可回收建议留空闲窗）；**未改 .rs**；未碰他窗 WIP（`ABSORPTION-LCU` / `DECISION-PROVENANCE-COMPARE` / neobot / desktop-ui 等）。
+- **提交**：`5bb54a910`（门扩口）· `74fbcab97`（台账清零）· `7f37c8b34`（口径修正）· 本档 §15 + re-stamp。相对 origin 领先 5（含他窗 2：`e94bc787c` / `69ba2a02f`）——**未推（待点名）**。
+- **收工自查（§8 增量）**：改动 = 门×1 / 台账×1 / BATCH-10×1 / 本档 + attest；`--only` + `log -S` 归属自查；无新增 worktree；未改 .rs（锁审计沿用 22:15 rc=0）；worktree gate rc=4 = 他窗 2 个脏 worktree（不碰）。

@@ -145,6 +145,8 @@
 
 - **判定更新**：**已吸收（前批）+ 增量逐条处决（2 拒绝 + 2 重评 + 3 低优先重评/拒绝）** ⇒ 本票退场。
 
+**复核补记（2026-10-19 23:2x 追加）**：另查两处图载体，判据不变——① `nt_memory_kb/knowledge_storage.rs` 的 `ContextGraph`（节点/边/溯源步/`decision_context`，337-513）**零生产消费**（除自身外全仓 rg 无引用，`connect` 仅测试）；② 统一图 `crates/neotrix-types/src/core/nt_core_graph.rs`：`HyperNodeType` 5 型（Concept/Memory/Skill/Pattern/Goal）无 Decision、`EdgeRelation` 6 型（DerivesFrom/SimilarTo/PrerequisiteOf/Enhances/ConflictsWith/PartOf）无因果/先例边（生产写=bank persist `SimilarTo`）。⇒「无决策节点载体」在第三处图载体上同样成立；T1–T3 触发条件不变。
+
 ### §2.6 tracewayapp/traceway —— OTel 可观测平台
 
 - **原语**：OTel 原生可观测平台（Go；traces/logs/metrics/session replay/exceptions/AI tracing/on-call；自托管 + 嵌入式 SQLite/DuckDB 与独立 ClickHouse+Postgres 两形态）。
