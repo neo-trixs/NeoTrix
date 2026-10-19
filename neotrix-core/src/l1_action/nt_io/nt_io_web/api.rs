@@ -1792,7 +1792,8 @@ pub async fn trade_create_customer(
         }
     }
 
-    Json(serde_json::json!({
+    let warning = audit_or_warn(&mut store, "api", "create", "customer", &profile.id, None);
+    let mut json = serde_json::json!({
         "id": profile.id,
         "company_name": profile.company.name,
         "country": profile.company.country,
@@ -1800,8 +1801,9 @@ pub async fn trade_create_customer(
         "status": profile.status,
         "source": profile.source,
         "owner_id": profile.owner_id,
-    }))
-    .into_response()
+    });
+    attach_audit_warning(&mut json, warning);
+    Json(json).into_response()
 }
 
 /// POST /v1/trade/customers/{id}/contacts — 添加联系人。
@@ -1877,12 +1879,23 @@ pub async fn trade_add_contact(
     };
 
     match store.add_contact(&customer_id, contact) {
-        Ok(c) => Json(serde_json::json!({
-            "id": c.id,
-            "customer_id": customer_id,
-            "name": c.name,
-        }))
-        .into_response(),
+        Ok(c) => {
+            let warning = audit_or_warn(
+                &mut store,
+                "api",
+                "add_contact",
+                "customer",
+                &customer_id,
+                None,
+            );
+            let mut json = serde_json::json!({
+                "id": c.id,
+                "customer_id": customer_id,
+                "name": c.name,
+            });
+            attach_audit_warning(&mut json, warning);
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -1960,11 +1973,22 @@ pub async fn trade_record_interaction(
     };
 
     match store.record_interaction(&customer_id, interaction) {
-        Ok(()) => Json(serde_json::json!({
-            "customer_id": customer_id,
-            "status": "recorded",
-        }))
-        .into_response(),
+        Ok(()) => {
+            let warning = audit_or_warn(
+                &mut store,
+                "api",
+                "record_interaction",
+                "customer",
+                &customer_id,
+                None,
+            );
+            let mut json = serde_json::json!({
+                "customer_id": customer_id,
+                "status": "recorded",
+            });
+            attach_audit_warning(&mut json, warning);
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -2384,7 +2408,15 @@ pub async fn trade_approve_contract(
         }
     }
 
-    Json(serde_json::json!({
+    let warning = audit_or_warn(
+        &mut guard,
+        "api",
+        "approve",
+        "contract",
+        &review.contract_id,
+        None,
+    );
+    let mut json = serde_json::json!({
         "approved": true,
         "contract_id": review.contract_id,
         "deal_id": deal.id,
@@ -2393,8 +2425,9 @@ pub async fn trade_approve_contract(
         "approver": approver,
         "reviewer": review.reviewer,
         "conditions": review.conditions,
-    }))
-    .into_response()
+    });
+    attach_audit_warning(&mut json, warning);
+    Json(json).into_response()
 }
 
 /// POST /v1/trade/inspections/plan — AQL 抽样方案（ISO 2859-1，SIM-70 熔炼）。
@@ -2545,7 +2578,14 @@ pub async fn trade_create_shipment(
         }
     };
     match guard.upsert_shipment(&rec) {
-        Ok(()) => Json(shipment_to_json(&rec)).into_response(),
+        Ok(()) => {
+            let mut json = shipment_to_json(&rec);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "create", "shipment", &rec.id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -2700,7 +2740,14 @@ pub async fn trade_add_shipment_event(
         }
     };
     match guard.add_shipment_event(&id, event) {
-        Ok(rec) => Json(shipment_to_json(&rec)).into_response(),
+        Ok(rec) => {
+            let mut json = shipment_to_json(&rec);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "add_event", "shipment", &id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -2735,7 +2782,14 @@ pub async fn trade_cancel_shipment(
         }
     };
     match guard.cancel_shipment(&id) {
-        Ok(rec) => Json(shipment_to_json(&rec)).into_response(),
+        Ok(rec) => {
+            let mut json = shipment_to_json(&rec);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "cancel", "shipment", &id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),
@@ -2780,7 +2834,8 @@ fn purchase_order_to_json(
     })
 }
 
-// ─── P3-3 采购审计助手（handler 层统一接线）─────────────────────
+// ─── P3-3 审计助手（handler 层统一接线）─────────────────────
+// 2026-10-19：接线面扩至客户/订单/物流/合同/进化写面（原采购链 24 端点 + approvals 门面）。
 // 设计：业务写成功后追加审计，与业务写同一把 store 锁保证链序；
 // 审计失败只告警不改判（业务已完成），失败信息以 `audit_warning` 字段
 // 并入响应 JSON（诚实暴露，绝不静默吞掉）。
@@ -4585,6 +4640,7 @@ pub async fn trade_evolution_execute(
     };
 
     let mut executed = false;
+    let mut audit_warning: Option<String> = None;
     for deal in &deals {
         if format!("deal-{}", deal.id) == proposal_id_str {
             // 执行：将 deal 标记为已优化（通过 notes 记录）
@@ -4605,6 +4661,8 @@ pub async fn trade_evolution_execute(
                         .into_response();
                 }
             }
+            audit_warning =
+                audit_or_warn(&mut guard, "api", "execute", "evolution", &deal.id, None);
             executed = true;
             break;
         }
@@ -4618,13 +4676,14 @@ pub async fn trade_evolution_execute(
             .into_response();
     }
 
-    Json(serde_json::json!({
+    let mut json = serde_json::json!({
         "id": proposal_id_str,
         "executed": true,
         "success": success,
         "minutes": minutes,
-    }))
-    .into_response()
+    });
+    attach_audit_warning(&mut json, audit_warning);
+    Json(json).into_response()
 }
 
 /// POST /v1/trade/evolution/feedback — 提交执行反馈，更新评分权重。
@@ -6008,7 +6067,15 @@ pub async fn trade_create_order(
         }
     };
     match guard.upsert_order_json(&body) {
-        Ok(()) => Json(order_to_json(&body)).into_response(),
+        Ok(()) => {
+            let order_id = body.get("id").and_then(|v| v.as_str()).unwrap_or("");
+            let mut json = order_to_json(&body);
+            attach_audit_warning(
+                &mut json,
+                audit_or_warn(&mut guard, "api", "create", "order", order_id, None),
+            );
+            Json(json).into_response()
+        }
         Err(e) => (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"error": e})),

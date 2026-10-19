@@ -40,17 +40,8 @@ API_RS = ROOT / "neotrix-core/src/l1_action/nt_io/nt_io_web/api.rs"
 # ── 豁免名单（未接线但有意如此；理由必填；收窄纪律：接一个删一行）────────────
 # 首个版本由「跑门 + 逐个人工读 handler 判读」生成（2026-10-19，R10）。
 ALLOWLIST: dict[str, str] = {
-    # ── 落库 · 审计域外：P3-3 审计链 scope = 采购链 24 端点 + approvals 门面（已接线 25）。
-    #    以下写面未纳入该链；扩展审计面时逐条接线并删豁免 ─────────────────────
-    "trade_add_contact": "写客户联系人（add_contact）；客户档案面未纳入审计链",
-    "trade_record_interaction": "写客户互动（record_interaction）；客户档案面未纳入",
-    "trade_create_customer": "写客户档案（upsert_customer）；客户档案面未纳入",
-    "trade_create_order": "写订单（upsert_order_json，/v1/trade/orders）；订单面未纳入",
-    "trade_create_shipment": "写物流单（upsert_shipment）；物流面未纳入",
-    "trade_add_shipment_event": "写物流事件（add_shipment_event）；物流面未纳入",
-    "trade_cancel_shipment": "写物流取消（cancel_shipment）；物流面未纳入",
-    "trade_approve_contract": "写合同审批（upsert_deal）；合同面未纳入",
-    "trade_evolution_execute": "写进化执行（upsert_deal）；进化面未纳入",
+    # 2026-10-19：原「落库 · 审计域外」9 条（客户×3/订单/物流×3/合同/进化）已逐条
+    # 接线审计（wired 25→34）并删除豁免；存量仅剩结构上不可能写的纯计算/预览面。
     # ── 纯计算/预览 · 不触 trade 库（无 State 注入或 _state 未用 ⇒ 结构上不可能写）──
     "trade_create_quote": "纯计算：报价谈判推演（_state 未用）",
     "trade_review_contract": "纯计算：合同评审（_state 未用）",

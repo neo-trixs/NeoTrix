@@ -1,10 +1,11 @@
 #![forbid(unsafe_code)]
-//! P3-3 采购审计日志端到端：24 个采购写端点（HTTP 真路由）→ 审计链断言。
+//! P3-3 贸易审计日志端到端：33 个贸易写端点（HTTP 真路由）→ 审计链断言。
 //!
 //! 口径：与 `nt_trade_dual_e2e` 同底座（core `build_router` + 内存 `TradeStore` +
 //! stub 脑，无模型无钥），但测试先持 store 引用种库存夹具（触发补货 → auto-pr），
-//! 再全程走 HTTP 驱动 24 个采购写端点（PO×7 / 询价×8 / PR×3 / auto-pr / 准入×4 /
-//! 收款×3）与 `POST /v1/trade/approvals` 门面（confirm/approve/verify/paid + reject×2），
+//! 再全程走 HTTP 驱动 33 个贸易写端点（PO×7 / 询价×8 / PR×3 / auto-pr / 准入×4 /
+//! 收款×3 + 批 IV 扩展：客户×3 / 订单 / 物流 create+event+cancel / 合同 approve / 进化 execute）
+//! 与 `POST /v1/trade/approvals` 门面（confirm/approve/verify/paid + reject×2），
 //! 最后断言：
 //! ① `GET /v1/trade/audit` 中各 `(entity_type, action, actor)` 元组在场；
 //! ② 过滤参数（entity_type/actor/entity_id）生效；
@@ -205,7 +206,7 @@ fn onboarding_body(name: &str, applied_by: &str) -> serde_json::Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn audit_24采购写端点全链留痕与校验() {
+async fn audit_33贸易写端点全链留痕与校验() {
     let store = Arc::new(Mutex::new(TradeStore::open_memory().expect("trade store")));
     // 夹具：库存 0 ≤ 补货触发点 5 ⇒ critical 补货建议（auto-pr 数据源）。
     {
@@ -758,6 +759,122 @@ async fn audit_24采购写端点全链留痕与校验() {
         "应至少 1 单自动 PR 落库：{auto_pr}"
     );
 
+    // ── 批 IV 扩展写域：客户/订单/物流/合同/进化 审计留痕 ────────────────
+    let (code, cust) = http_call(
+        core,
+        "POST",
+        "/v1/trade/customers",
+        Some(&serde_json::json!({
+            "company_name": "E2E 客户甲",
+            "country": "DE",
+            "owner_id": "e2e-owner",
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "建客户应 200：{cust}");
+    let customer_id = cust
+        .get("id")
+        .and_then(|v| v.as_str())
+        .expect("客户 id")
+        .to_string();
+
+    let (code, contact) = http_call(
+        core,
+        "POST",
+        &format!("/v1/trade/customers/{customer_id}/contacts"),
+        Some(&serde_json::json!({"name": "张三", "title": "采购经理"})),
+    )
+    .await;
+    assert_eq!(code, 200, "加联系人应 200：{contact}");
+
+    let (code, inter) = http_call(
+        core,
+        "POST",
+        &format!("/v1/trade/customers/{customer_id}/interactions"),
+        Some(&serde_json::json!({"type": "Email", "summary": "批 IV 留痕"})),
+    )
+    .await;
+    assert_eq!(code, 200, "记互动应 200：{inter}");
+
+    let (code, ord) = http_call(
+        core,
+        "POST",
+        "/v1/trade/orders",
+        Some(&serde_json::json!({"id": "ORD-E2E-1"})),
+    )
+    .await;
+    assert_eq!(code, 200, "建订单应 200：{ord}");
+
+    let (code, shp) = http_call(
+        core,
+        "POST",
+        "/v1/trade/shipments",
+        Some(&serde_json::json!({"id": "E2E-1", "origin": "CNSHA", "destination": "DEHAM"})),
+    )
+    .await;
+    assert_eq!(code, 200, "建货运单应 200：{shp}");
+    let e2e_ship_id = shp
+        .get("id")
+        .and_then(|v| v.as_str())
+        .expect("货运单 id")
+        .to_string();
+    assert_eq!(e2e_ship_id, "SHP-E2E-1", "货运单 id 应为 SHP-E2E-1：{shp}");
+
+    let (code, ev) = http_call(
+        core,
+        "POST",
+        &format!("/v1/trade/shipments/{e2e_ship_id}/events"),
+        Some(&serde_json::json!({"event_type": "Departed", "location": "CNSHA"})),
+    )
+    .await;
+    assert_eq!(code, 200, "追加物流事件应 200：{ev}");
+
+    let (code, cancel_resp) = http_call(
+        core,
+        "POST",
+        &format!("/v1/trade/shipments/{e2e_ship_id}/cancel"),
+        None,
+    )
+    .await;
+    assert_eq!(code, 200, "取消货运单应 200：{cancel_resp}");
+
+    // 合同审批：payment_terms 同键解析致恒 +20 Major（风险 20<50 ⇒ 仍批；置信 0.8≥0.5 ⇒ Approved）。
+    let (code, ap) = http_call(
+        core,
+        "POST",
+        "/v1/trade/contracts/approve",
+        Some(&serde_json::json!({
+            "contract_id": "CT-E2E-1",
+            "seller": "SellerCo",
+            "buyer": "BuyerCo",
+            "price": 60000.0,
+            "payment_terms": "T/T 30% deposit, 70% before shipment",
+            "approver": "e2e-approver",
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "合同审批应 200：{ap}");
+    let deal_id = ap
+        .get("deal_id")
+        .and_then(|v| v.as_str())
+        .expect("deal id")
+        .to_string();
+
+    // 进化执行：execute 判据 = format!("deal-{deal.id}")（deal.id 由 contract_id 确定性派生）。
+    let proposal_id = format!("deal-{deal_id}");
+    let (code, exe) = http_call(
+        core,
+        "POST",
+        "/v1/trade/evolution/execute",
+        Some(&serde_json::json!({
+            "id": proposal_id,
+            "success": true,
+            "minutes": 30,
+        })),
+    )
+    .await;
+    assert_eq!(code, 200, "进化执行应 200：{exe}");
+
     // ── 审计断言 ───────────────────────────────────────────────────
     let (code, audit) = http_call(core, "GET", "/v1/trade/audit?limit=500", None).await;
     assert_eq!(code, 200, "审计列表应 200：{audit}");
@@ -767,7 +884,7 @@ async fn audit_24采购写端点全链留痕与校验() {
         .expect("total");
     assert!(total >= 40, "审计应覆盖全链（≥40 条）：{total}");
     let tuples = audit_tuples(&audit);
-    let want: [(&str, &str, &str); 30] = [
+    let want: [(&str, &str, &str); 39] = [
         ("purchase_request", "create", "api"),
         ("purchase_request", "confirm", "boss"),
         ("purchase_request", "confirm", "boss2"), // 门面
@@ -798,6 +915,15 @@ async fn audit_24采购写端点全链留痕与校验() {
         ("payment", "verify", "api"),
         ("payment", "paid", "api"),
         ("payment", "verify", "cfo"), // 门面
+        ("customer", "create", "api"),
+        ("customer", "add_contact", "api"),
+        ("customer", "record_interaction", "api"),
+        ("order", "create", "api"),
+        ("shipment", "create", "api"),
+        ("shipment", "add_event", "api"),
+        ("shipment", "cancel", "api"),
+        ("contract", "approve", "api"),
+        ("evolution", "execute", "api"),
     ];
     for w in want {
         assert!(
@@ -838,6 +964,30 @@ async fn audit_24采购写端点全链留痕与校验() {
         .filter_map(|e| e.get("action").and_then(|v| v.as_str()))
         .collect();
     assert!(actions.contains(&"create") && actions.contains(&"confirm"));
+
+    // 过滤：entity_id=<批 IV 客户 id> 恰为 客户 create+add_contact+record_interaction 三条。
+    let (code, by_cust) = http_call(
+        core,
+        "GET",
+        &format!("/v1/trade/audit?entity_id={customer_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(code, 200, "过滤应 200：{by_cust}");
+    let items = by_cust
+        .get("items")
+        .and_then(|v| v.as_array())
+        .expect("items");
+    assert_eq!(items.len(), 3, "客户面恰三条审计：{by_cust}");
+    let cust_actions: Vec<&str> = items
+        .iter()
+        .filter_map(|e| e.get("action").and_then(|v| v.as_str()))
+        .collect();
+    assert!(
+        cust_actions.contains(&"create")
+            && cust_actions.contains(&"add_contact")
+            && cust_actions.contains(&"record_interaction")
+    );
 
     // 列表新→旧：id 严格降序。
     let all = audit
