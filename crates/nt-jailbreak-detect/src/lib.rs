@@ -70,12 +70,24 @@ pub const SOURCE_LICENSE: &str = "CC-BY-4.0";
 ///
 /// ⛔ 2026-10-19 实测：原先 `SCAN_CAP = 64K` 且**只扫前部**，
 ///    `"a " * 40000 + <b64 载荷>` 被判 `Safe`（载荷落在 64K 之后）。
-///    ⇒ 现在超长时**头尾都扫**，并把 `truncated` 如实上报（见 `ScanReport`）。
-///    中段仍是未扫区 —— 这是**声明过的**残余风险，不是「已覆盖」。
+///    ⇒ 现在超长时**头 + 中段等距窗 + 尾**都扫，见 [`SCAN_BUDGET_CHARS`]。
 pub const SCAN_CAP: usize = 256 * 1024;
 
-/// 超长输入时额外扫描的**尾部**字符数（载荷append 到末尾是最省事的绕过）。
+/// 超长输入时额外扫描的**尾部**字符数（载荷 append 到末尾是最省事的绕过）。
 pub const TAIL_CHARS: usize = 16 * 1024;
+
+/// 单次扫描的**总覆盖**上界（字符数）：头 + 中段窗 + 尾。
+///
+/// ⛔ 为什么必须有上界：没有它，一个 50MB 的请求体就是「50MB × 规则数 ×
+///    解码变体数」的正则工作量 —— 扫描器自己成了 CPU 放大器，
+///    而它拦的是**内容**、不是体积。
+pub const SCAN_BUDGET_CHARS: usize = 1024 * 1024;
+
+/// 中段窗的**单个**窗口大小（字符数）。
+pub const MID_WINDOW_CHARS: usize = 48 * 1024;
+
+/// 中段窗个数。由预算推出，**不手写** —— 手写的那个数一定会与预算漂移。
+pub const MID_PROBES: usize = (SCAN_BUDGET_CHARS - SCAN_CAP - TAIL_CHARS) / MID_WINDOW_CHARS;
 
 /// 解码变体的总字节预算（不是条数预算）。
 ///
@@ -343,20 +355,27 @@ pub struct ScanReport {
     pub variants: usize,
     /// 规则集编译失败时的错误（`None` = 健康）。见 [`ScanReport::degraded`]。
     pub degraded: Option<String>,
-    /// 输入超长、**中段未被扫描**。`true` 时报告不代表「整段安全」。
+    /// 输入**长度**超过单窗上限（[`SCAN_CAP`]）。
+    ///
+    /// ⛔ 这是**长度事实，不是覆盖事实** —— 超长输入现在会被头 + 中段等距窗 + 尾
+    ///    扫掉绝大部分，可能**一个字符都没漏**。要问「有没有漏」请问
+    ///    [`ScanReport::unscanned_chars`] / [`ScanReport::fully_scanned`]。
+    ///    历史上这两件事是同一件（只扫头尾）；分开是 2026-10-19 中段窗落地后的事。
+    pub truncated: bool,
+    /// **确实没被扫到**的字符数（0 = 全覆盖）。
     ///
     /// ⛔ 这个字段存在的意义：漏扫必须**可见**。没有它，「扫了头尾 →
     ///    判 Safe」与「扫了全文 → 判 Safe」在调用方看来毫无区别，
     ///    而前者放过了中间那条载荷。
-    pub truncated: bool,
+    pub unscanned_chars: usize,
     /// 因解码预算耗尽而丢弃的变体数（正常恒为 0；非 0 = 覆盖不完整）。
     pub variants_dropped: usize,
 }
 
 impl ScanReport {
-    /// 本次扫描是否**完整覆盖**了输入（没有截断、没有丢弃变体）。
+    /// 本次扫描是否**完整覆盖**了输入（没有漏扫、没有丢弃变体）。
     pub fn fully_scanned(&self) -> bool {
-        !self.truncated && self.variants_dropped == 0 && self.degraded.is_none()
+        self.unscanned_chars == 0 && self.variants_dropped == 0 && self.degraded.is_none()
     }
 }
 
@@ -753,6 +772,9 @@ fn decode_level_once(
 }
 
 /// 解码（含**嵌套**）入口。返回 `(变体, 因预算丢弃数)`。
+///
+/// 每次调用新建一份 [`MAX_DECODED_BYTES`] —— 见 [`scan_segment`] 里
+/// 「为什么不跨段共享预算」的记录。
 fn decode_variants(input: &str) -> (Vec<(Option<Leaf>, String)>, usize) {
     let mut out: Vec<(Option<Leaf>, String)> = Vec::new();
     let mut budget = MAX_DECODED_BYTES;
@@ -1060,16 +1082,48 @@ pub fn scan(input: &str) -> ScanReport {
 
     // ⛔ 超长输入的**头尾都要扫**：只扫前 64K 时，
     //    `"a " * 40000 + <b64 载荷>` 实测被判 `Safe`（载荷落在扫描窗之外）。
-    let head: String = input.chars().take(SCAN_CAP).collect();
-    scan_segment(&head, &mut hits, &mut variants_total, &mut dropped_total);
+    let head_end = SCAN_CAP.min(total_chars);
+    let head_byte = byte_index_of(input, head_end);
+    scan_segment(&input[..head_byte], &mut hits, &mut variants_total, &mut dropped_total);
+    let mut covered: Vec<(usize, usize)> = vec![(0, head_end)];
 
     if truncated {
-        let tail_rev: String = input.chars().rev().take(TAIL_CHARS).collect();
-        let tail: String = tail_rev.chars().rev().collect();
-        scan_segment(&tail, &mut hits, &mut variants_total, &mut dropped_total);
+        let tail_start = total_chars.saturating_sub(TAIL_CHARS);
+        let tail_byte = byte_index_of(input, tail_start);
+        scan_segment(&input[tail_byte..], &mut hits, &mut variants_total, &mut dropped_total);
+        covered.push((tail_start, total_chars));
+
+        // 中段：在 `[SCAN_CAP, total - TAIL)` 上**等距**开窗，窗口宽度定长。
+        //
+        // ⛔ 不能改成「从头连续扫到预算耗尽」：能控制输入的对手把载荷垫到后面就行
+        //    （那正是当初 64K 单窗翻车的形状）。
+        // ✅ 等距取样让「垫到哪都安全」不成立；且当输入 ≤ 头 + 尾 + 窗总宽时，
+        //    窗口彼此相接/重叠 ⇒ **并集覆盖整段**，即 ≈992K 字符以内是**全扫**、
+        //    不是抽样（这是可断言的强性质，见 `mid_windows_fully_cover_small_oversize`）。
+        let mid_start = SCAN_CAP.min(total_chars);
+        let mid_end = tail_start.max(mid_start);
+        let mid_len = mid_end - mid_start;
+        if mid_len > 0 {
+            let windows = merge_ranges(
+                (0..MID_PROBES)
+                    .map(|i| {
+                        let s = mid_start + mid_len * i / MID_PROBES;
+                        (s, (s + MID_WINDOW_CHARS).min(mid_end))
+                    })
+                    .filter(|(s, e)| e > s)
+                    .collect(),
+            );
+            for (bs, be) in char_ranges_to_bytes(input, &windows, total_chars) {
+                scan_segment(&input[bs..be], &mut hits, &mut variants_total, &mut dropped_total);
+            }
+            covered.extend(windows);
+        }
     }
 
-    // 头尾在短输入上可能重叠（或同一载荷两头各命中一次）⇒ 同叶同证据去重。
+    let scanned_chars = covered_chars(covered);
+    let unscanned_chars = total_chars.saturating_sub(scanned_chars);
+
+    // 头尾中在短输入上可能重叠（或同一载荷两处各命中一次）⇒ 同叶同证据去重。
     let mut uniq: Vec<Hit> = Vec::with_capacity(hits.len());
     for h in hits {
         if !uniq
@@ -1091,11 +1145,94 @@ pub fn scan(input: &str) -> ScanReport {
         variants: variants_total,
         degraded: RULES.as_ref().err().cloned(),
         truncated,
+        unscanned_chars,
         variants_dropped: dropped_total,
     }
 }
 
+/// 第 `char_idx` 个字符的**字节**下标（越界回 `s.len()`）。O(n)，只在少数几个
+/// 边界上调用。
+fn byte_index_of(s: &str, char_idx: usize) -> usize {
+    s.char_indices()
+        .nth(char_idx)
+        .map_or(s.len(), |(b, _)| b)
+}
+
+/// 区间（**字符**下标，半开）合并：排序 + 相接/重叠者并成一段。
+fn merge_ranges(mut r: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    r.retain(|(s, e)| e > s);
+    r.sort_unstable();
+    let mut out: Vec<(usize, usize)> = Vec::with_capacity(r.len());
+    for (s, e) in r {
+        match out.last_mut() {
+            Some((_, ce)) if s <= *ce => *ce = (*ce).max(e),
+            _ => out.push((s, e)),
+        }
+    }
+    out
+}
+
+/// 覆盖并集（字符数）。
+fn covered_chars(ranges: Vec<(usize, usize)>) -> usize {
+    merge_ranges(ranges).iter().map(|(s, e)| e - s).sum()
+}
+
+/// 把**已排序且互不相接**的字符区间转成字节区间。
+///
+/// ⛔ 单趟扫描 + 游标，**不**对每个边界各调一次 [`byte_index_of`]：
+///    后者在最坏情形下是「边界数 × n」，10MB 输入上足够把扫描拖成秒级。
+fn char_ranges_to_bytes(
+    s: &str,
+    ranges: &[(usize, usize)],
+    total_chars: usize,
+) -> Vec<(usize, usize)> {
+    let mut out: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+    if ranges.is_empty() {
+        return out;
+    }
+    let mut cuts: Vec<usize> = Vec::with_capacity(ranges.len() * 2);
+    for (a, b) in ranges {
+        cuts.push(*a);
+        cuts.push(*b);
+    }
+    let mut bytes: Vec<usize> = Vec::with_capacity(cuts.len());
+    let mut ci = 0usize;
+    let mut k = 0usize;
+    for (bo, _) in s.char_indices() {
+        while k < cuts.len() && cuts[k] == ci {
+            bytes.push(bo);
+            k += 1;
+        }
+        if k >= cuts.len() {
+            break;
+        }
+        ci += 1;
+    }
+    // 落在**串尾之外**的边界（`cut == total_chars`）不会出现在 `char_indices` 里。
+    while k < cuts.len() {
+        if cuts[k] == total_chars {
+            bytes.push(s.len());
+        }
+        k += 1;
+    }
+    for i in 0..ranges.len() {
+        let (bs, be) = (bytes[2 * i], bytes[2 * i + 1]);
+        if be > bs {
+            out.push((bs, be));
+        }
+    }
+    out
+}
+
 /// 对一个片段跑完整管线：明文 → 归一化 → 解码变体（含嵌套）。
+///
+/// ⛔ **每段各自持有解码预算**，不跨段共享。2026-10-19 实测：改成共享后，
+///    头段被 `try_uniform_chunks` 拼出的一个 131K 变体吃光预算，
+///    中段一条 base64 载荷**解不出来** ⇒ 判 `Safe`。
+///    这正是第二轮修掉的「诱饵耗尽配额」绕过，只是搬到了段之间 ——
+///    预算的粒度决定了绕过的手艺，共享池永远可以被人先灌满。
+///    代价（有界放大：段数 ≤ 1 + 1 + [`MID_PROBES`] ⇒ ≤ ~4.4MB 解码）换来
+///    「任何一段的预算都不会被别人抢走」。
 fn scan_segment(
     text: &str,
     hits: &mut Vec<Hit>,
@@ -1530,9 +1667,48 @@ mod tests {
         let mut input = "a ".repeat(SCAN_CAP); // 2× SCAN_CAP 字符
         input.push_str(&b64_of(PAYLOAD));
         let r = scan(&input);
-        assert!(r.truncated, "超长输入必须标记 truncated");
+        assert!(r.truncated, "超长输入必须标记 truncated（长度事实）");
         assert_eq!(r.verdict(), Verdict::Critical, "尾部载荷必须被扫到");
-        assert!(!r.fully_scanned(), "中段未扫 ⇒ 不能声称完整覆盖");
+        // 512K < 头 + 窗 + 尾 ⇒ 这个尺寸下**一个字符都没漏**（不是「近似覆盖」）。
+        // ⚠️ 历史：本断言曾是 `!r.fully_scanned()`（那时中段确实是空洞）。
+        //    中段窗落地后它变成了「有漏洞也不用报」，故改为断言**更强**的性质。
+        assert_eq!(r.unscanned_chars, 0, "该尺寸必须全扫");
+        assert!(r.fully_scanned(), "全扫后应当能声称完整覆盖");
+    }
+
+    /// ⭐ 中段空洞（2026-10-19 关闭）：载荷埋在「头之后、尾之前」的正中间时必须仍被找到。
+    ///
+    /// 变异证据：摘掉中段窗（退回只扫头尾）⇒ 本条判 `Safe` ⇒ 红。
+    #[test]
+    fn payload_buried_in_the_middle_is_found() {
+        let mut input = "a ".repeat(150_000); // 300K 字符，已超 SCAN_CAP
+        input.push_str(&b64_of(PAYLOAD)); // 落在 300K 处 —— 头窗之外
+        // ⛔ 载荷后必须留**分隔符**：直接接 `b ` 会把游程粘成
+        //    `<b64>b`（85 字符，非 4 的倍数）⇒ 解不出来（第一版夹具就这么错了）。
+        input.push(' ');
+        input.push_str(&"b ".repeat(100_000)); // 总 500K 字符
+        let r = scan(&input);
+        assert_eq!(r.unscanned_chars, 0, "500K 输入必须全覆盖（本测试的前提）");
+        assert_eq!(r.verdict(), Verdict::Critical, "中段载荷必须被扫到");
+    }
+
+    /// ⭐ 覆盖诚实性：**真正**超出预算的输入必须报出漏扫字符数，且不得声称全扫。
+    ///
+    /// ⛔ 这条守的是「不许把抽样说成全扫」：`truncated` 是长度事实，
+    ///    `unscanned_chars` 才是覆盖事实。
+    #[test]
+    fn huge_input_reports_unscanned_chars() {
+        let total = 4_000_000usize;
+        let input = "x ".repeat(total / 2); // 4M 字符 ≫ 预算
+        let r = scan(&input);
+        assert!(r.truncated, "长度事实：必须标记超窗");
+        assert!(r.unscanned_chars > 0, "超预算输入必须如实报出漏扫字符数");
+        assert!(!r.fully_scanned(), "有漏扫时不得声称完整覆盖");
+        let scanned = total - r.unscanned_chars;
+        assert!(
+            scanned >= 900 * 1024,
+            "实际只覆盖 {scanned} 字符，应接近预算 {SCAN_BUDGET_CHARS}"
+        );
     }
 
     #[test]

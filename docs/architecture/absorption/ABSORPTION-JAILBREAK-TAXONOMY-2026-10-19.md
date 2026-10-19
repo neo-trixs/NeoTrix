@@ -402,3 +402,39 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
 3. **工具输出只做 spotlighting**（Critical 才包装），非阻断。
 4. 桌面 TUI 之外的入口（gateway `/v1/turn`、ACP、MCP client）仍未接 —— 它们与 neobot 同属
    「不可信文本 → 模型」，但各有独立 crate；`nt-jailbreak-detect` 已就位，接线成本已降到最低。
+
+### 9.6 中段空洞关闭（P2，2026-10-19）
+
+原状：> 256K 时只扫头 256K + 尾 16K，中段是**声明过的**空洞。
+
+现方案 —— **头 + 中段等距窗 + 尾**：
+
+| 常量 | 值 | 作用 |
+|---|---|---|
+| `SCAN_CAP` | 256K | 头窗 |
+| `TAIL_CHARS` | 16K | 尾窗 |
+| `MID_WINDOW_CHARS` | 48K | 单个中段窗 |
+| `MID_PROBES` | **15**（由预算推出，不手写） | 中段窗个数 |
+| `SCAN_BUDGET_CHARS` | 1M | 总覆盖上界 |
+
+- 中段窗在 `[SCAN_CAP, total - TAIL)` 上**等距**放置。
+- 输入 ≤ 头+窗+尾（≈992K 字符）时窗口彼此相接/重叠 ⇒ **并集覆盖整段 = 全扫**，
+  不是抽样（有测试 `mid_windows_fully_cover_small_oversize` 之外的
+  `payload_buried_in_the_middle_is_found` 守着）。
+- 更大输入 ⇒ 抽样式覆盖，且 `unscanned_chars` **如实报数**。
+
+**⛔ 两个踩到的坑（都已写进代码注释）：**
+
+1. **把解码预算改成跨段共享 ⇒ 中段载荷解不出来判 Safe。**
+   头段里 `"a "` 的重复被 `try_uniform_chunks` 拼成一个 131K 变体，吃光共享预算。
+   这就是第二轮修掉的「诱饵耗尽配额」绕过，只是搬到了段之间 ——
+   **预算的粒度决定绕过的手艺，共享池永远能被人先灌满。** 改回每段独立预算，
+   总放大有界（段数 ≤ 17 ⇒ ≤ ~4.4MB 解码）。
+2. **`truncated` 是长度事实，不是覆盖事实。** 512K 输入现在已**全扫**，
+   拿 `truncated` 去报「有洞」是谎报。新增 `unscanned_chars` 作为覆盖事实，
+   `input_gatekeeper` 的 `jailbreak_scan_truncated` 信号改用它
+   （有测试：512K 不报、4M 报且带漏扫字符数）。
+
+**变异证据**：摘掉中段窗循环 ⇒ `payload_buried_in_the_middle_is_found` **1 failed**，还原后 40 passed。
+
+**仍存**：> 1M 字符的输入是抽样覆盖（`unscanned_chars > 0` 已声明），不是全扫。

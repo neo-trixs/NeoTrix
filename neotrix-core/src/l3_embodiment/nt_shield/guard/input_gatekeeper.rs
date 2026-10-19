@@ -157,15 +157,21 @@ impl InputGatekeeper {
                 details: err.clone(),
             });
         }
-        // 漏扫同样必须**可见**：超长输入只扫头尾、预算耗尽会丢变体。
-        // 这两种情况下 `Safe` 只代表「扫过的部分安全」，不代表整段安全。
-        if report.truncated {
+        // 漏扫同样必须**可见**：超长输入现在是「头 + 中段等距窗 + 尾」——
+        // 只有**超出扫描预算**才真的留下空洞。
+        // ⛔ 判据必须用 `unscanned_chars`（覆盖事实）而不是 `truncated`（长度事实）：
+        //    512K 的输入已经**全扫**，拿长度事实来报警等于谎报「有洞」。
+        if report.unscanned_chars > 0 {
             signals.push(DetectionSignal {
                 signal_type: "jailbreak_scan_truncated".to_string(),
                 confidence: 0.5,
                 details: format!(
-                    "输入超长，中段未扫描（头 {} + 尾 {} 字符）",
+                    "输入超长，{} 个字符未被扫描（预算 {}；头 {} + 中段窗 {}×{} + 尾 {}）",
+                    report.unscanned_chars,
+                    nt_jailbreak_taxonomy::SCAN_BUDGET_CHARS,
                     nt_jailbreak_taxonomy::SCAN_CAP,
+                    nt_jailbreak_taxonomy::MID_PROBES,
+                    nt_jailbreak_taxonomy::MID_WINDOW_CHARS,
                     nt_jailbreak_taxonomy::TAIL_CHARS
                 ),
             });
@@ -283,5 +289,35 @@ mod tests {
             .signals
             .iter()
             .any(|s| s.signal_type == "jailbreak:encoding-abuse"));
+    }
+
+    /// ⭐ 覆盖信号必须**说实话**：只有真的留下空洞才报，已经全扫的不报。
+    ///
+    /// 变异证据：判据换回 `report.truncated`（长度事实）⇒ 512K 那条会误报 ⇒ 红。
+    #[test]
+    fn test_scan_truncated_signal_is_about_coverage_not_length() {
+        let gatekeeper = InputGatekeeper::new();
+        // 512K：超长，但头 + 中段窗 + 尾的并集**覆盖整段** ⇒ 不得报空洞。
+        let covered = "a ".repeat(256 * 1024);
+        let r = gatekeeper.validate(&covered);
+        assert!(
+            !r.signals
+                .iter()
+                .any(|s| s.signal_type == "jailbreak_scan_truncated"),
+            "已全扫的输入不得报「有洞」：{:?}",
+            r.signals
+                .iter()
+                .map(|s| s.signal_type.as_str())
+                .collect::<Vec<_>>()
+        );
+        // 4M：超预算 ⇒ 必须报，且要带出漏扫字符数（不是空话）。
+        let huge = "x ".repeat(2_000_000);
+        let r = gatekeeper.validate(&huge);
+        let sig = r
+            .signals
+            .iter()
+            .find(|s| s.signal_type == "jailbreak_scan_truncated")
+            .expect("超预算输入必须报覆盖空洞");
+        assert!(sig.details.contains("未被扫描"), "{}", sig.details);
     }
 }

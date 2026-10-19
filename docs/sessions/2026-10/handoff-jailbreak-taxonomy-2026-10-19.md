@@ -291,3 +291,16 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 2. **中段空洞**：> 272K 字符时头 256K / 尾 16K 之间未扫（`truncated` 已如实上报）。
 3. **ACP / MCP client** 入口未接（各自独立 crate；叶子 crate 已就位，成本极低）。
 4. **工具输出**仍是 spotlighting 而非阻断（刻意：否则 agent 读不了安全资料）。
+
+### 10.6 中段空洞关闭（P2）
+
+`SCAN_CAP`(头 256K) + `MID_PROBES`(15×48K 等距) + `TAIL_CHARS`(16K)，总预算 1M。
+**≤992K 字符 = 全扫**（窗口相接，并集覆盖整段）；更大输入是抽样，`unscanned_chars` 如实报数。
+
+两个坑（读代码时注意注释）：
+1. 解码预算**不能**跨段共享 —— 头段的一个 131K 变体就能吃光，
+   中段 base64 解不出来判 Safe（第二轮「诱饵耗尽配额」的段间版本）。
+2. `truncated` = 长度事实；`unscanned_chars` = 覆盖事实。
+   `input_gatekeeper` 的 `jailbreak_scan_truncated` 信号**必须**用后者。
+
+变异证据：摘掉中段窗 ⇒ `payload_buried_in_the_middle_is_found` 1 failed。
