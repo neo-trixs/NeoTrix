@@ -98,7 +98,7 @@
 
 | # | 原判 | 进展（证据） | 现状态 |
 |---|---|---|---|
-| 6 | MCP 发布面漂移门 = 路线图 | ① `ba052fb84`（11:16）交付 `plugins/scripts/ops/nt_mcp_schema_gate.py`（`--dump/--check/--selftest`；头注明写「机制就绪·未接线」——当时确无 live 发布面）；② `ada36d5de`（14:32）**真 stdio MCP 宿主 + opencode 生产接线**（`neotrix mcp-server`）；③ `be46cb076`（21:00）工具面 2→5 ⇒「无 live 发布面」阻塞**已解除**；④ 本会话端到端实测：`--selftest` 活绿死红四类全过；`--dump/--check` 对真宿主 rc=0（快照 5 工具：consciousness_status/tick + web_act/fetch/search） | **待接线**（三步已文档化于脚本头；live 需一次性管道包装，实测形如 `bash -c 'printf <initialize+tools/list 帧> \| <bin> mcp-server'`） |
+| 6 | MCP 发布面漂移门 = 路线图 | ① `ba052fb84`（11:16）交付 `plugins/scripts/ops/nt_mcp_schema_gate.py`（`--dump/--check/--selftest`；头注明写「机制就绪·未接线」——当时确无 live 发布面）；② `ada36d5de`（14:32）**真 stdio MCP 宿主 + opencode 生产接线**（`neotrix mcp-server`）；③ `be46cb076`（21:00）工具面 2→5 ⇒「无 live 发布面」阻塞**已解除**；④ 本会话端到端实测：`--selftest` 活绿死红四类全过；`--dump/--check` 对真宿主 rc=0（快照 5 工具：consciousness_status/tick + web_act/fetch/search） | ✅ **已完成**（`60b1c031c`，2026-10-19 22:39）：快照 `config/mcp-tools-snapshot.json` 入仓（只经 `--dump` 从 live 生成）+ 门壳 `check-mcp-schema.sh`（`--check/--dump/--selftest`）+ 元门 `gate-registry.tsv` 登记（injectable · Q1b 探针）+ CI test job 双步（T2 后真判、3 OS）+ bin 单测 + e2e 快照比对；实测 `--check` rc=0 · 变异红证 rc=1 · bin 10 passed · e2e 2 passed。归属注：ci.yml 两步骤随他窗 `24cfaf382` 入库 |
 | 11 | 仓根无 `llms.txt` = 路线图 | `464da8c69`（11:11）T7 立根 `llms.txt`（＋check-layout/DOCMAP 双侧同步） | ✅ **已完成** |
 
-**复核后 xerj 侧真余项 = 1**：AST 符号索引（`neotrix-core/src/l2_perception/nt_core_code_search.rs:500` `extract_symbols` 为正则逐行；仓内无 tree-sitter 依赖）。
+**复核后 xerj 侧真余项 = 1**：AST 符号索引（`nt_core_code_search.rs` `extract_symbols`）——2026-10-19 夜进展：`cdc3ad895`（13:38）已升正则（限定符组合/泛型 impl/macro_rules/def + 嵌套块注释 + 名字净化）；剩余精度缺口（字符串/行注释内 `/*` 致盲 ≈80% 漏报、CJK 首字符类、单行 impl、Regex 每文件重编译）修复在 `p2a-symregex` 分支在途（未合入）；tree-sitter 路线已裁 **no-go**（侦察实测：正则召回 0.969，漏报主因=剥离器自伤，零依赖可修）。

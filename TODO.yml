@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 18
+  total_items: 16
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -57,7 +57,7 @@ meta:
 
     【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib
     14315✓ 复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
-    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。'
+    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。 【2026-10-19 夜（mcp-gate/absorb-cleanup 窗）】mcp-tool-schema-drift-gate 退场（60b1c031c：快照入仓 + 门壳 + 元门登记 + CI test job 双步 + e2e 快照比对）、新收 performance-bench-name-drift（performance.yml 六名无目标，实证触发即恒红）、motion-taste-merge 退场（BATCH-10 §2.2 已折叠 15→9 全量映射表：9 强化/2 对照/4 拒绝；Step 4 数值表 bfbe6c6e4）、decision-provenance-map 退场（BATCH-10 §2.5 字段级对照 7 行；PRECEDENT_FOR/find_similar_decisions 当前拒绝 + 重评触发 T1–T3 可机检）⇒ total_items 16。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -173,16 +173,6 @@ items:
     field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
     seal_drive D 待 run-67 落地后定策。
     【拆分去向 2026-10-19 补记】architecture-constraints-ratchet（空模块 14 + L5 上行 7 棘轮债）与 cli-errors-hang（test 双腿挂死）自本票拆出为独立票（cli-errors-hang 已修复退场：8bd263329）。
-- id: mcp-tool-schema-drift-gate
-  title: MCP 发布面漂移门（机制就绪·待接线）：nt_mcp_schema_gate 已双态自证（活绿/死红四类）；CI 接线待 live 发布面出现
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
-    类脚本零命中）。锚：neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无
-    live 发布面（McpProtocol 零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
-    （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。【2026-10-19 补】外部形态实例：zai-org/ZCode UI_PLUGIN.md @0a1fc56d——MCP 发布面将携带 meta 命名空间（如 _meta.ui.resourceUri / visibility）与 resources 面，接线口径应覆盖之。'
 - id: rea-headless-ghidra-adapter
   title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
   status: pending
@@ -269,24 +259,6 @@ items:
     ④ 完成后 check-fmt-baseline.sh --update-baseline 归零（棘轮保留，空基线=全树硬门）。
     抬 rust-toolchain.toml 钉版亦须按脚本头注重记基线口径。'
 
-- id: motion-taste-merge
-  title: motion/动画品味并入 design 家族（emilkowalski/skills 15 条逐条映射）
-  status: pending
-  priority: low
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/
-    9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。
-    → 2026-10-19 跟进轮：design-core Step 4 已注入数值表（频率/缓动/时长/弹簧/GPU/即报即停/Block-Approve 输出），commit bfbe6c6e4 ⇒ 验收「≥1 条规则落进技能正文」达成；死/活态判据 = 即报即停触发器对目标代码可机检（`transition` 全属性简写、`scale(0)`、`ease-in` 的 rg 命中即触发例证）。余项 = 15→9 全量映射表。
-- id: decision-provenance-map
-  title: 决策图边型增量对照（semantica 复访）：CAUSED/INFLUENCED/PRECEDENT_FOR + 先例检索
-  status: pending
-  priority: low
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.5；源：semantica-agi/semantica @ca6c9f19（MIT）。⚠️ 前批已深吸收
-    PROV-O（nt_memory_provenance.rs 模块头自述 + tests.rs:478「39 仓库吸收 Phase 0」+ curation 冲突标记）。真增量 = 决策图边型（semantica
-    README L245-247/L321-322 实锤；本仓 rg 零命中）+ find_similar_decisions 先例检索。验收：边型/字段级对照表 ≥1 差异给出采用/拒绝理由（无采用则注明重评条件）。
 
 - id: windows-ledger-42-closure
   title: 'windows ledger 42 条修复收口（c1ad8bac5；run-71 验收 + hook×8/tui×7 他窗遗留 15 条）'
@@ -310,3 +282,11 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: '来源=a98147c91 字体嵌入修复连带发现（pdf.rs:295-323 代码事实）：候选表无 Noto CJK 路径、 /usr/share/fonts 仅扫深度 1 ⇒ 发行版常见布局（truetype/noto、opentype/noto 等子目录）全不入列， Linux 上 CJK 嵌入可能恒 None。fix 方向=深扫（walkdir）或补候选目录；真覆盖过滤器语义不变。 验收=真实发行版布局用例或实测 + 本机回归绿。'
+
+- id: performance-bench-name-drift
+  title: 'performance.yml 引 6 个已不存在 bench 名（触发即恒红）；无性能回归门 + critcmp 未装 + gaia_mini 无 runner'
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'P2b 侦察（2026-10-19，ABSORPTION-OCTOMIND §3 #15 复核）：.github/workflows/performance.yml 引 9 个 bench 名（core_bench/vector_ops/seal_loop/real_tasks/capability_c3/shield_c3/repair_c3/memory_c3/act_c3），而 neotrix-core/benches/ 实有 7 文件（act_c3/mail_benchmark/memory_bench/neotrix_benchmarks/repair_c3/security_bench/shield_c3）⇒ core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3 六名无目标（另：文件实为 memory_bench，workflow 写 memory_c3 名不副），`cargo bench --no-run --bench core_bench` 即 ENOENT ⇒ workflow 一旦触发恒红。同组事实：criterion 0.5 在库；无性能回归门（无基线/阈值棘轮）；critcmp 未安装；gaia_mini 无 runner。修法候选：① bench 名对齐实有目标（改名或删步；注意 memory_bench≠memory_c3）；② 最小回归门（基线冻结+阈值棘轮，同 check-fmt-baseline 模式）；③ gaia_mini runner 二择一（接线或书面退役）。验收：本地等价干跑（cargo bench --no-run 全名清单）rc=0 + 门先红后绿。'

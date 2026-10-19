@@ -90,9 +90,9 @@
 | 1 | 四层 guardrail 分类（pipe/guard/hook/validator） | `l3_embodiment/nt_shield/guard/agent_guardrails/` 的 `PolicyEngine` + `l1_action/nt_hook_exec.rs` 事件 hook | **强化** | `policy_engine.rs:148` `validate_input` / `:191` `validate_output` / `:229` `validate_pipeline`；`nt_hook_exec.rs:45` `HookRun` / `:72` `HookDeny`；事件面 `crates/nt-neocode-rules/src/nt_neocode_hooks.rs:45` |
 | 2 | 阻断 vs 提示分离（只有 pipe/guard 能停） | `nt_hook_exec` 的 deny 短断**仅 PreToolUse / UserPromptSubmit**；其余事件只记账/注记 | **强化** | `nt_hook_exec.rs` 模块头「deny 短断（仅 PreToolUse／UserPromptSubmit 具阻断语义）」+ `HookDeny:72` |
 | 3 | `[[pipe]]` 输入改写（stdout 替换用户消息） | `UserPromptSubmit` 可拦截，但 `HookHandlerSpec` 只有投递面，无「stdout 替换 user message」字段 | **对照** | `crates/nt-neocode-rules/src/nt_neocode_config.rs:219` `HookHandlerSpec`（event/matcher/if_rule/delivery/timeout/async） |
-| 4 | 脚本快照防篡改（load 时复制到私有目录） | hook 按配置路径执行；`nt_hook_exec.rs` 内 `snapshot` 检索**零命中**，未见等价快照层 | **路线图** | 检索级结论（非穷举）；候选硬化：装载期内容快照 + 私有副本 + `OCTOMIND_SCRIPT_DIR` 等价物 |
+| 4 | 脚本快照防篡改（load 时复制到私有目录） | `l1_action/nt_hook_exec.rs` `snapshot_hook_scripts`：装载期把显式脚本复制到会话私有目录（0700），fire 只跑副本；显式脚本缺失 ⇒ fail-closed（毒路径，不再触达原路径） | **强化（实现于 `52c426330`，独立审查后合入）** | 测试：源脚本装载后改写 ⇒ fire 仍跑旧内容（`snapshot_fires_copy_after_source_rewrite`）；非脚本 argv（`cargo fmt src/lib.rs` 类）行为逐字节不变；已在 TUI 装载路径接线（ntcode.rs 经 run_tui_session 覆盖）。边界：快照目录无 GC（shortcut 留痕） |
 | 5 | tap 注册表 first-wins + 重复 id 拒绝 | `l5_cognition/nt_crystal_core/plugins/nt_plugin.rs:166` `PluginRegistry`：重复 id ⇒ `Err`，**先登记者保留**，后登记不覆盖 | **强化** | 同型「先到先得」语义已存在；配额压力 `QuotaPressure` 同文件 |
-| 6 | manifest 缓存 TTL + stale-while-refresh | `skill_loader.rs` / `skill_registry.rs` 有技能解析与注册；**未检索到** tag 级 TTL 缓存 + 后台刷新层 | **路线图** | `skill_loader.rs:605` `load_skill`；`skill_registry.rs:19`；TTL 面检索级未见（非穷举） |
+| 6 | manifest 缓存 TTL + stale-while-refresh | `skill_loader.rs` 进程级 `INDEX_CACHE`（键=(路径,mtime,len)，2026-10-05 起）⇒ 变更即失效 | **不采纳（no-go）** | 现机制强于 TTL：TTL 把「变更即失效」退化为「到期才失效」；「每 tick 重解析」旧述已证伪（`core.rs` 勘误 `156869959`）；无 stale-while-refresh 消费需求 |
 | 7 | 五种运行形态（CLI/pipe/daemon/WS/ACP） | `bin/nt_neocode.rs`（CLI）· `bin/proxy_daemon.rs`（daemon/控制面）· `nt_io_web/server.rs:637`（WebSocket）· `crates/neotrix-neobot/src/nt_acp.rs:91` `AcpAgent` / `:413` `serve_stdio`（ACP） | **强化** | 四面已有生产入口；ACP 文档 `docs/architecture/ACP-MAPPING-2026-10-13.md` 同源 |
 | 8 | 5 层上下文压缩 | `l1_action/nt_io/nt_io_neocodex/context.rs:1` 明标「5-layer compaction」；`:101` `compact_if_needed`；L3 `:141` / L5 `:196`；规则层 `crates/nt-neocode-rules/src/nt_neocode_compact.rs:111` `should_compact` / `:127` `plan_compact` | **强化** | 同构已在生产；差异：octomind 可配 `[compression.model]`，我方是确定性规则压缩 |
 | 9 | cache-aware token 记账 | `l3_embodiment/nt_shield/nt_shield_traffic/api_proxy.rs:151-155` 原生 `cache_read_input_tokens` / `cache_creation_input_tokens`；`:271` 新鲜输入公式；`l1_action/nt_core_llm/mod.rs:97-119` counted vs estimated 双口径 | **强化** | 与同日 xerj「counted, not estimated」独立同判 |
@@ -101,10 +101,11 @@
 | 12 | `--sandbox` 文件系统写限制 | `nt_shield_sandbox/docker.rs:66-68` 只读根文件系统 + 唯一可写面 size-capped；`:117-120` 绑定挂载必须只读；`:172` `validate_mount_spec`；`:457` 拒绝 rw/bare mount 测试 | **强化** | 我方 Docker 沙箱在挂载面更硬（强制 `:ro`）；octomind 是工作目录写限制 |
 | 13 | telemetry opt-out（DO_NOT_TRACK 优先） | 无默认外发遥测；`l0_substrate/nt_core_telemetry.rs:303` 仅在显式 `OTEL_EXPORTER_OTLP_ENDPOINT` 时启用；`:320-321` 非 http(s) 直接拒绝（fail-closed） | **对照** | 我方本地优先，不需 DO_NOT_TRACK；若未来加外发，再补该开关 |
 | 14 | `.agents/tools/` 可执行脚本自动注册 | `l5_cognition/nt_core_gate/nt_tool_registry.rs:37` `ToolRegistry`，注释明写「**构建期事实, 非运行期猜测**」 | **不采纳** | 运行期脚本自动注册与「同一注册表同时发 tool spec 与 gate config」冲突；不是能力缺口，是安全取舍 |
-| 15 | octobench 任务级 benchmark（真实 PR + held-out tests + per-case artifacts） | `neotrix-core/benches/` 7 个 criterion micro bench（`Cargo.toml:259`）+ `bin/nt_pack_bench.rs:1` 手写吞吐基准 | **路线图** | 我方是组件级基准，缺「任务级 + 隐藏测试 + 可复现 artifacts」；方法论可借鉴，未排期 |
+| 15 | octobench 任务级 benchmark（真实 PR + held-out tests + per-case artifacts） | `neotrix-core/benches/` 7 个 criterion micro bench（`Cargo.toml:259`）+ `bin/nt_pack_bench.rs:1` 手写吞吐基准 | **路线图** | 我方是组件级基准，缺「任务级 + 隐藏测试 + 可复现 artifacts」；方法论可借鉴，未排期。2026-10-19 复核：`performance.yml` 引 6 个已不存在 bench 名（core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3，触发即恒红）· critcmp 未装 · 无性能回归门 · gaia_mini 无 runner ⇒ 已收 TODO `performance-bench-name-drift` |
 | 16 | specialist / roles 打包（`category:variant` + tap） | `l1_action/nt_infra/nt_agent_card.rs:100` `AgentRole`（level/org_unit/reports_to/role_chain）+ `ExecutionPolicy`；技能面 `skill_loader.rs:605` | **对照** | 组织岗位模型 vs 领域专家包，两种组织法；不互斥，但不建议为对齐而改现有 AgentCard |
 
-**判定统计：强化 ×8 · 对照 ×4 · 路线图 ×3 · 不采纳 ×1（共 16 条）。**
+**判定统计（2026-10-19 夜复核后）：强化 ×9 · 对照 ×4 · 路线图 ×1 · 不采纳 ×2（共 16 条）。**
+> 状态变更（夜复核）：#4 路线图→强化（`52c426330` 装载期脚本快照，审查后合入）· #6 路线图→不采纳（进程级 `INDEX_CACHE` 变更即失效，强于 TTL；`core.rs` 勘误 `156869959`）· #15 维持路线图（另收 TODO `performance-bench-name-drift`：performance.yml 6 个 bench 名不存在，实证见票）。
 **零取码、零接线改动**（本轮）；无 `Cargo.toml`/源码变更。
 
 ---
