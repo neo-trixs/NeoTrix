@@ -8,7 +8,7 @@
 
 - **243 = 7（门盲区误报，已修）+ 1（已接线→基线清理）+ 235（仍在 ZERO：187 隔离资产 + 48 提及噪音）。**
 - **唯一系统缺陷**：门 `ROOTS` 缺 `desktop-ui/src` ⇒ 仅被桌面端消费的资产被误判 ZERO_CONSUMER（7 条实证翻转）。**已修**。
-- **两条既有实锤确认在列**：`neotrix-types/.../sandbox.rs::check_write`（§C4）、`updater_signing.rs::verify_update`（§B2/§C8 相邻）。
+- **两条既有实锤确认在列**：`neotrix-types/.../sandbox.rs::check_write`（§C4）、`updater_signing.rs::verify_update`（§B2/§C8 相邻）——其一（check_write 簇）已于 5093b0fa0 判死删除（见 §5.1），verify_update 仍待接线。
 - **27 条 crystal_plugins = 设计性孵化位**（有独立方向律门），非缺陷。
 - 余量：235 条仍在 ZERO——按 zone 给出裁定方向（§5）；其中 **nt_shield 18 条为安全高优先**（§6）。
 
@@ -194,7 +194,7 @@ plugins/mod.rs 明文：「移入此处 = 孵化位，不是删除；一旦拿�
 
 ### C4 neotrix-types（2 条）
 
-`check_write` 为**实锤安全资产零消费**（本批重点）；`ContextStrategy` 待查。
+`check_write` 簇（ToolSandbox 全型：4 方法 + 错误枚举）已判死删除（5093b0fa0，判据链见 §5.1）；`ContextStrategy` 待查。
 
 - `check_write` — `crates/neotrix-types/src/core/context/sandbox.rs`
 - `ContextStrategy` — `crates/neotrix-types/src/core/context_strategy.rs`
@@ -330,10 +330,23 @@ neocode 权限门两件：待查（可能为按需激活）。
 - `route_d1_admit` — `neotrix-core/src/skill_registry.rs`
 - `validate_specs` — `neotrix-core/src/unified_cmd.rs`
 
+## §5.1 处决记录（2026-10-19 首轮）
+
+### 处决 1：`check_write` 簇（ToolSandbox）——判死删除（5093b0fa0）
+
+**判据链**（全部无截断取证）：
+1. 全仓零消费者：`ToolSandbox` / `check_read` / `check_write` / `check_command` / `check_network` 的 git-grep 全量命中仅 = re-export 行（lib.rs / core/mod.rs / context/mod.rs）+ 自身测试；门 ZERO 列表含全部 4 个方法。
+2. 设计草稿特征：`Default` 全空 allow-list（deny-all），无任何配置装配机具——接线即全盘拒绝，从未具备可用性。
+3. 生产沙箱在别处：`nt_shield`（`policy.rs::check_network_access` 已接线 `nt_io_provider/common/factory.rs:553`；另有 sandbox_entry / human_approval / permission_profiles 面）⇒ ToolSandbox 是早期架构遗留的双重门面。
+4. 无计划引用：roadmap / TODO 均不引用（仅门与 ci.yml 注释用它当**名称示例**——删后夹具/谓词测试不受影响，--self-test 复验绿）。
+
+**执行**：删 `crates/neotrix-types/src/core/context/sandbox.rs` + 3 处 re-export + `nt_error.rs` 的 `impl From` + 基线 4 行 + 基线注释追加处决记录；`cargo check -p neotrix-types --all-targets` 通过。
+**复验门态**：`--strict` 基线 2154 = 当前 2154 · 新增 0 · stale 0；`--self-test` 绿；`nt_lock_audit` 0 可疑。
+
 ## §6 安全高优先清单（跨 zone）
 
 - **C6 nt_shield 18 条**（§5 C6 全列）：human_approval 7 条 · nt_secrets 3 条 · secret_collector 2 条 · skill_router 2 条 · policy/redaction/sandbox_entry 4 条。
-- `nt_neocode_rules` 之外：`check_write`（C4，实锤）· `updater_signing::{verify_bytes,verify_manifest_envelope}`（C8，与实锤 verify_update 同文件）· `nt_payload_guard::sandbox_block` · `nt_web_perception/fetcher.rs::validate_url` · `config_keys.rs::is_secret_value` · `nt_mcp_stdio_session::redacted_mcp_log` · `nt_permission_profiles::create_profile` · `nt_approval::{audit_findings,audit_findings_json}`。
+- `nt_neocode_rules` 之外：`check_write`（C4，实锤→已删 §5.1）· `updater_signing::{verify_bytes,verify_manifest_envelope}`（C8，与实锤 verify_update 同文件）· `nt_payload_guard::sandbox_block` · `nt_web_perception/fetcher.rs::validate_url` · `config_keys.rs::is_secret_value` · `nt_mcp_stdio_session::redacted_mcp_log` · `nt_permission_profiles::create_profile` · `nt_approval::{audit_findings,audit_findings_json}`。
 - 处置建议：**wire（接上消费者）/ drop（删）/ 降 visibility**——门自身只度量「有没有消费」，不判「该不该接线」；逐条需人判。
 
 ## §7 余量计划
@@ -360,3 +373,4 @@ python3 plugins/scripts/ops/nt_security_wiring.py --self-test   # 绿
 
 - 勘正 1（171104126）：stale 误记 `_replenish_budget` → 实为 `is_valid_combo`（stdout/stderr 交错误读）。
 - 勘正 2（本文件）：全量清单机械产物存于 `/private/tmp/triage_243.tsv`（临时目录，随环境清理）；上文 zone 清单为当轮快照，文件路径/行号以门与 `rg` 现查为准。
+- 勘正 3（2026-10-19 同日）：本文件已从 `docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md` 迁至 `docs/architecture/misc/audit/`（重排后记录落子目录惯例；同目录类比 = `DEADCODE-ADJUDICATION-2026-10-09.md`）；对应引用已同步（门注释 / 基线注释 / TODO）。首例处决（check_write 簇删除，5093b0fa0）记于 §5.1。

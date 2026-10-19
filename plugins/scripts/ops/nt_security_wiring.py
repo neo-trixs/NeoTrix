@@ -190,7 +190,7 @@ ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot", "
 # 实证（2026-10-19，triage 2026-10-19 批）：对照实验 ZERO 1294→1287 / WIRED_OK 4185→4193，
 # 翻转 7 条全部是 neotrix-neobot 屏幕录制/插件族真消费（desktop-ui/src/main.rs:99/372/1569-1624）；
 # 基线同步移除这 7 条 + 1 条 PATH_ONLY（后者系 `tauri::Theme` 同名碰撞翻转，见
-# docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md）。
+# docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md）。
 # ⓘ 勘正（2026-10-19 同日）：本注释初版曾把存量 stale 误记为 brain_core.rs::_replenish_budget
 # ——实为 stdout(发现列表)/stderr(FAIL 文案) 在 2>&1 重定向文件里交错造成的误读。
 # 插桩对账后真相：stale = is_valid_combo（3ceae0614「B-4 keymap 消费闭环」接线，
