@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 13
+  total_items: 12
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -147,7 +147,7 @@ items:
     field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
     seal_drive D 待 run-67 落地后定策。
 - id: code-search-ast-extraction
-  title: 代码搜索 AST 面收敛：extract_symbols 正则升级 + AstCodeSearcher（零生产消费者）接线或退役二择一
+  title: 代码搜索 AST 面收敛：extract_symbols 正则升级（AstCodeSearcher 已于 2026-10-19 退役删除）
   status: pending
   priority: medium
   created: '2026-10-19'
@@ -157,7 +157,9 @@ items:
     l1_action/nt_act/nt_act_code/ast_searcher.rs 存在但 grep -rln 消费者=1 文件（其自身 mod.rs 注册，无截断枚举）。验收：生产调用点≥1
     接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。【2026-10-19 侦察（无截断枚举）】接线证据=0：真实调用 0，唯二引用=自身
     +nt_act_code/mod.rs:15,28；无 trait/facade/MCP/CLI 命中；neobot 市场清单无 search 条目 ⇒ 接线=净新增无需求证据。裁决块已落盘（ast_searcher.rs 头 + mod.rs 行注，
-    a0bea1e2f）⇒ 建议退役，待维护者裁决；extract_symbols 正则升级部分未动。'
+    a0bea1e2f）⇒ 建议退役。【2026-10-19 执行】维护者批复“按建议执行” ⇒ ast_searcher.rs 已删除（1113 行）+
+    mod 注册/重导出移除（commit a7e1e818d；零消费者判据链见该提交）；security-wiring-baseline 零引用（无需同步）。
+    余项：extract_symbols 正则升级（未动）。'
 - id: mcp-tool-schema-drift-gate
   title: MCP 发布面漂移门（机制就绪·待接线）：nt_mcp_schema_gate 已双态自证（活绿/死红四类）；CI 接线待 live 发布面出现
   status: pending
@@ -168,14 +170,6 @@ items:
     类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无 live 发布面（McpProtocol
     零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
     （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。'
-- id: token-accounting-truthfulness
-  title: token 记账诚实化：预算路径 char 估算显式化 counted/estimated 二态（可行处接真计数）
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T4；锚：l1_action/nt_io/nt_io_agent_loop/nt_loop_step.rs:151-152
-    注释自认（不能依赖保守 char 估算）；两源独立同判：XERJ §2B（counted, not estimated）+ TRIM1 §3 #5。验收：标注落点清单 + ≥1 行为测试。'
 - id: experience-session-scope-isolation
   title: experience 查询 session 作用域隔离（cognee-rs 增量候选：--session-id 语义）
   status: pending

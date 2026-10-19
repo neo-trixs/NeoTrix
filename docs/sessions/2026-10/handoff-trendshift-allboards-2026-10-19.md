@@ -182,3 +182,43 @@ gate rc=0
   `nt_lock_audit` = 0 可疑。
 - 环境观察：`core.hooksPath` 当前指向 `/var/folders/…/nt-delprobe…/hooks`（他窗临时态，非 `.githooks`）；
   本批提交 rc=0，权威门=CI（push/PR）。
+
+---
+
+## §12 第二批：T2 退役执行 + T4 记账诚实化（2026-10-19，同会话续）
+
+### 12.1 提交面（--only 显式路径，提交后自查）
+| # | commit | 内容 |
+|---|---|---|
+| E | `a7e1e818d` | T2：`ast_searcher.rs` 退役删除（1113 行）+ `nt_act_code/mod.rs` 注册/重导出移除（2 文件 −1115） |
+| F | `9b974b4ec` | T4：counted/estimated 二态显式化 + tiktoken 接线（3 文件 +100/−13） |
+| G | 本档提交 | TODO.yml（T2 证据回填 / T4 退场 13→12）+ 本 §12 + 重章 |
+
+### 12.2 T2 退役执行（维护者批复“按建议执行”）
+- 删前复核（无截断）：真实调用 0；唯二引用 = `mod.rs:15,28`（随删）。`git show --stat E` = delete + mod.rs。
+- 先例对照（ToolSandbox `5093b0fa0` 需同步 `security-wiring-baseline.txt`）：**本对象基线零引用（rg rc=1）⇒ 无需同步**。
+- 自带测试 20 个随文件退场（`git show E~1:… | rg -c '#\[test\]'` = 20）。
+- 残留提及（历史叙述层，未改，收此备忘）：`plugins/scripts/ops/nt_topology.py:80,670` · `.neotrix/evolution-task-list.md:325` · `.neotrix/deep-restructuring-design.md:211,497` · `docs/architecture/misc/misc/CODE-TOPOLOGY.md:135`。
+
+### 12.3 T4 记账诚实化（落地形态）
+- 死依赖实锤：tiktoken-rs 0.12.0 在 `[dependencies]`（Cargo.toml:240）而全仓 `tiktoken_rs::` 调用 = 0；“精确计数”从未存在。
+- 文档说谎 ×3（任务锚点）：context.rs 头注 / `use_tiktoken` 字段注 / `nt_loop_step.rs:151` 注——实现皆 estimate 穿透。
+- 接线：`nt_core_llm::{count_tokens_precise, count_tokens, resolve_token_count}`（cl100k；`OnceLock<Option<CoreBPE>>`，失败返 `None`，刻意弃内含 unwrap 的 `cl100k_base_singleton`；词表 `include_str!` 编译期嵌入）。
+- 消费：`context.rs::count_tokens` 委派；`push`（`use_tiktoken` 默认 true）→ `ContextPipeline`（agent 现场 `nt_agent_types.rs:100` / `subagent.rs:423`）⇒ 生产接线。
+- 口径决策（写入注释）：预算热路径保持 estimated（逐行/逐字符循环；二叉搜索改 counted = 每迭代一次 BPE 编码 ⇒ 否决）；结算/记账点 counted。
+- 落点清单（按量降序）：nt_loop_step 20 / nt_forecast 15 / crystal_dialogue 13 / model_router 11 / context.rs 8 / skill_quality 5 / …（全量复跑：`rg -c "estimate_tokens" -g '*.rs' neotrix-core/src | sort -t: -k2 -rn`）。
+- 验收：+3 行为测试 `t4_token_counting_tests`（cl100k 参考 `hello world`=2；重复串二态分离 `cnt<est`；双分支选择非空洞）。
+
+### 12.4 验证记录
+- `cargo test -p neotrix --lib`：**14186 passed; 0 failed; 41 ignored; EXIT=0**（工作树快照：本批 + 他窗 WIP 在列）。
+- `nt_lock_audit.py`（改 .rs 后重跑）：**0 可疑**。
+- diff 归属判：4 路径逐 hunk 全为本批编辑（无他窗混入）。
+- `nt_molt.py --check`：**OK 12 条在账**（T4 退场 + 头数 13→12 修正）。
+- `nt_worktree_gate.sh check`：**rc=0**（worktree=0；主树未提交以他窗 WIP 为主）。
+
+### 12.5 收工自查
+- log -S 归属自查：`AstCodeSearcher`→`a7e1e818d`；`count_tokens_precise`→`9b974b4ec` ✓ 汇入各自提交，无他窗夹带。
+- 本批 3 提交未 push（分支 `feat/multi-agent-absorb-2026-10-08`）。
+- 命令面教训（立此存照）：`git commit --only -- <paths> -F -` 会把 `-F` 与 `-` 吃成 pathspec（选项必须放 `--` 之前）——首试 rc=1、零损害（HEAD 未动）、修正参数序后落盘。
+- 余项：T3 注册待发布面出现；T5/T6 未开工（TODO 在账 12 条）。
+- 感知：worktree-gate 兜底 patch 存量 18 个 / 26M（超 7 天未认领 15 个）——非本批产物，留观察。
