@@ -436,6 +436,264 @@ pub fn render_mermaid(source: &str) -> Option<String> {
     Some(to_mermaid(&model))
 }
 
+// ============================================================================
+// F7：Mermaid 子集 → DiagramModel（TUI 实录文本 tier 真渲染；fail-closed）
+// ============================================================================
+
+/// 每语句解析位置的字节游标。
+struct MermaidCur<'a> {
+    s: &'a str,
+    i: usize,
+}
+
+impl<'a> MermaidCur<'a> {
+    fn rest(&self) -> &'a str {
+        &self.s[self.i..]
+    }
+
+    fn skip_ws(&mut self) {
+        while self.rest().starts_with(' ') || self.rest().starts_with('\t') {
+            self.i += 1;
+        }
+    }
+}
+
+/// 前导连续 `ch` 字节数。
+fn run_len(s: &str, ch: u8) -> usize {
+    s.bytes().take_while(|b| *b == ch).count()
+}
+
+/// 定义/更新节点（保首见序：已存在则原位改标签与形状）。
+fn define_mermaid_node(model: &mut DiagramModel, id: &str, kind: NodeKind, label: String) {
+    if let Some(n) = model.nodes.iter_mut().find(|n| n.id == id) {
+        n.kind = kind;
+        n.label = label;
+    } else {
+        model.add_node(DiagramNode {
+            id: id.to_string(),
+            label,
+            kind,
+        });
+    }
+}
+
+/// 管道标签 `|标签|`（可缺省）；开 `|` 未闭 ⇒ `None`（fail-closed）。
+fn parse_pipe_label(s: &str) -> Option<(Option<String>, usize)> {
+    if !s.starts_with('|') {
+        return Some((None, 0));
+    }
+    let rel = s[1..].find('|')?;
+    let label = s[1..1 + rel].trim();
+    let label = if label.is_empty() {
+        None
+    } else {
+        Some(label.to_string())
+    };
+    Some((label, 1 + rel + 1))
+}
+
+/// 嵌标签箭头 `-- 标签 -->` / `== 标签 ==>`：在 `start` 后找「run≥2 且紧跟 `>`」
+/// 的下一段；其前文本即标签（空/含 `>` ⇒ `None`，防吞拓扑）。
+fn find_embedded_label(s: &str, start: usize, ch: u8) -> Option<(String, usize)> {
+    let bytes = s.as_bytes();
+    let mut j = start;
+    while j < bytes.len() {
+        if bytes[j] == ch {
+            let run = run_len(&s[j..], ch);
+            if run >= 2 && bytes.get(j + run) == Some(&b'>') {
+                let label = s[start..j].trim();
+                if label.is_empty() || label.contains('>') {
+                    return None;
+                }
+                return Some((label.to_string(), j + run + 1));
+            }
+            j += run;
+        } else {
+            j += 1;
+        }
+    }
+    None
+}
+
+/// 箭头（`-->`/`---`/`-.->`/`==>` ＋两种标签形）；返回 (标签, 消费字节)。
+fn parse_mermaid_arrow(s: &str) -> Option<(Option<String>, usize)> {
+    // 字面箭头（可带管道标签）。
+    for lit in ["-.->", "==>", "-->"] {
+        if let Some(after) = s.strip_prefix(lit) {
+            let (label, extra) = parse_pipe_label(after)?;
+            return Some((label, lit.len() + extra));
+        }
+    }
+    // 斜点嵌标签 `-. 标签 .->`。
+    if let Some(after) = s.strip_prefix("-.") {
+        let pos = after.find(".->")?;
+        let label = after[..pos].trim();
+        if label.is_empty() || label.contains('-') || label.contains('.') {
+            return None;
+        }
+        return Some((Some(label.to_string()), 2 + pos + 3));
+    }
+    // 破折号家族。
+    let dashes = run_len(s, b'-');
+    if dashes >= 2 {
+        let rest = &s[dashes..];
+        if let Some(after) = rest.strip_prefix('>') {
+            let (label, extra) = parse_pipe_label(after)?;
+            return Some((label, dashes + 1 + extra));
+        }
+        if dashes >= 3 {
+            // 开放边 `---`（可更长）：其后直接是目标节点。
+            return Some((None, dashes));
+        }
+        // 恰两 dash：必为嵌标签 `-- 标签 -->`。
+        let (label, consumed) = find_embedded_label(s, dashes, b'-')?;
+        return Some((Some(label), consumed));
+    }
+    // 等号嵌标签 `== 标签 ==>`。
+    let eq = run_len(s, b'=');
+    if eq >= 2 {
+        let (label, consumed) = find_embedded_label(s, eq, b'=')?;
+        return Some((Some(label), consumed));
+    }
+    None
+}
+
+/// 节点引用 `id` 或 `id[标签]`（五形状）；带形状即定义/更新，裸引用首见即合成
+/// （标签＝id，mermaid 同律）。未支持形状（体育场/六角/斜边）显式拒绝。
+fn parse_mermaid_node(c: &mut MermaidCur<'_>, model: &mut DiagramModel) -> Option<String> {
+    c.skip_ws();
+    let start = c.i;
+    let b = c.s.as_bytes();
+    while c.i < b.len() && (b[c.i].is_ascii_alphanumeric() || b[c.i] == b'_') {
+        c.i += 1;
+    }
+    if c.i == start {
+        return None;
+    }
+    let id = c.s[start..c.i].to_string();
+    let rest = c.rest();
+    if rest.starts_with("([")
+        || rest.starts_with("{{")
+        || rest.starts_with("[/")
+        || rest.starts_with("[\\")
+    {
+        return None;
+    }
+    let shapes: [(&str, &str, NodeKind); 5] = [
+        ("[[", "]]", NodeKind::Subprocess),
+        ("((", "))", NodeKind::Terminator),
+        ("[", "]", NodeKind::Process),
+        ("(", ")", NodeKind::Process),
+        ("{", "}", NodeKind::Decision),
+    ];
+    for (open, close, kind) in shapes {
+        if let Some(after) = rest.strip_prefix(open) {
+            let rel = after.find(close)?;
+            let raw = after[..rel].trim();
+            let raw = raw
+                .strip_prefix('"')
+                .and_then(|l| l.strip_suffix('"'))
+                .unwrap_or(raw);
+            if raw.contains('[') || raw.contains(']') || raw.contains('{') || raw.contains('}') {
+                return None;
+            }
+            let label = if raw.is_empty() {
+                id.clone()
+            } else {
+                raw.to_string()
+            };
+            define_mermaid_node(model, &id, kind, label);
+            c.i += open.len() + rel + close.len();
+            return Some(id);
+        }
+    }
+    if model.node(&id).is_none() {
+        define_mermaid_node(model, &id, NodeKind::Process, id.clone());
+    }
+    Some(id)
+}
+
+/// 单语句（`;` 分隔后的单位）：`节点 [箭头 节点]*`。
+fn parse_mermaid_stmt(stmt: &str, model: &mut DiagramModel) -> Option<()> {
+    let mut c = MermaidCur { s: stmt, i: 0 };
+    let mut prev = parse_mermaid_node(&mut c, model)?;
+    loop {
+        c.skip_ws();
+        if c.i >= stmt.len() {
+            break;
+        }
+        let (label, consumed) = parse_mermaid_arrow(c.rest())?;
+        c.i += consumed;
+        let to = parse_mermaid_node(&mut c, model)?;
+        model.add_edge(DiagramEdge {
+            from: prev.clone(),
+            to: to.clone(),
+            label,
+        });
+        prev = to;
+    }
+    Some(())
+}
+
+/// Mermaid 子集解析（F7 文本 tier）。支持：
+/// `flowchart/graph` 头（TD/TB/BT/LR/RL）· 语句（`;` 分隔）· 五形状节点 ·
+/// `-->`/`---`/`-.->`/`==>`（含 `|标签|` 与 `-- 标签 -->` 两种标签形）·
+/// 链式 `A --> B --> C` · `%%` 注释。
+///
+/// 任一语句不属于上述形态（subgraph/click/sequenceDiagram/双向箭头等）⇒ 整体
+/// `None` —— 宁回退原文，不错画拓扑。超规模（>40 节点 / >80 边）同样 `None`。
+pub fn parse_mermaid(source: &str) -> Option<DiagramModel> {
+    let mut model = DiagramModel::new(VisualType::classify(source));
+    let mut header = false;
+    for raw in source.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with("%%") {
+            continue;
+        }
+        if !header {
+            let lower = line.to_ascii_lowercase();
+            let toks: Vec<&str> = lower.split_whitespace().collect();
+            let ok = matches!(toks.first().copied(), Some("flowchart") | Some("graph"))
+                && toks.len() <= 2
+                && (toks.len() == 1
+                    || matches!(toks.get(1).copied(), Some("td" | "tb" | "bt" | "lr" | "rl")));
+            if !ok {
+                return None;
+            }
+            header = true;
+            continue;
+        }
+        for stmt in line.split(';') {
+            let stmt = stmt.trim();
+            if stmt.is_empty() {
+                continue;
+            }
+            parse_mermaid_stmt(stmt, &mut model)?;
+        }
+    }
+    if !header || (model.nodes.is_empty() && model.edges.is_empty()) {
+        return None;
+    }
+    if model.nodes.len() > 40 || model.edges.len() > 80 {
+        return None;
+    }
+    Some(model)
+}
+
+/// Mermaid 子集 → ASCII 框线渲染（F7 TUI 实录入口；无标题行）。
+///
+/// 失败（含超规模）返回 `None` —— 调用方应回退原文展示（不谎画）。
+pub fn render_mermaid_ascii(source: &str) -> Option<String> {
+    let model = parse_mermaid(source)?;
+    Some(render_ascii(
+        &model,
+        &RenderOptions {
+            with_title: false,
+            ..RenderOptions::default()
+        },
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -512,5 +770,70 @@ mod tests {
     fn node_kind_shapes_distinct() {
         assert_ne!(NodeKind::Process.shape(), NodeKind::Decision.shape());
         assert_ne!(NodeKind::Data.shape(), NodeKind::Terminator.shape());
+    }
+
+    // ── F7：Mermaid 子集解析（fail-closed） ─────────────────────────────
+
+    #[test]
+    fn parse_mermaid_flow_nodes_edges_labels() {
+        let src = "flowchart TD\nA[开始] --> B{判断}\nB -->|是| C(结束)\nB -- 否 --> D[[子过程]]";
+        let m = parse_mermaid(src).expect("parses");
+        assert_eq!(m.nodes.len(), 4);
+        assert_eq!(m.edges.len(), 3);
+        assert_eq!(m.node("A").unwrap().kind, NodeKind::Process);
+        assert_eq!(m.node("B").unwrap().kind, NodeKind::Decision);
+        assert_eq!(m.node("D").unwrap().kind, NodeKind::Subprocess);
+        assert_eq!(m.edges[1].label.as_deref(), Some("是"));
+        assert_eq!(m.edges[2].label.as_deref(), Some("否"));
+    }
+
+    #[test]
+    fn parse_mermaid_chain_semicolon_dotted_comments() {
+        let src = "graph LR\n%% 注释\nA --> B --> C; D -.-> E";
+        let m = parse_mermaid(src).expect("parses");
+        assert_eq!(m.edges.len(), 3);
+        assert_eq!(m.edges[0].from, "A");
+        assert_eq!(m.edges[0].to, "B");
+        // 链式：第二边必须从上一目标续（删 `prev = to;` 即红）。
+        assert_eq!(m.edges[1].from, "B");
+        assert_eq!(m.edges[1].to, "C");
+        assert_eq!(m.edges[2].from, "D");
+        assert_eq!(m.edges[2].to, "E");
+    }
+
+    #[test]
+    fn parse_mermaid_open_edge_and_synthesized_refs() {
+        let m = parse_mermaid("flowchart TD\nA --- B\nB --> C").expect("parses");
+        assert_eq!(m.nodes.len(), 3);
+        assert_eq!(m.node("B").unwrap().label, "B");
+        assert_eq!(m.edges.len(), 2);
+    }
+
+    #[test]
+    fn parse_mermaid_fail_closed_matrix() {
+        for bad in [
+            "",
+            "A --> B",
+            "sequenceDiagram\nA->>B: hi",
+            "flowchart TD\nsubgraph S\nA-->B\nend",
+            "flowchart TD\nA<-->B",
+            "flowchart TD\nA -->|未闭合 B",
+            "flowchart TD\nclick A call f()",
+            "flowchart TD\nA[未闭合",
+            "flowchart XX\nA-->B",
+            "flowchart TD\nA([体育场])",
+        ] {
+            assert!(parse_mermaid(bad).is_none(), "must be None: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn render_mermaid_ascii_boxes_and_edges() {
+        let out = render_mermaid_ascii("flowchart TD\nA[开始] --> B{判断}").expect("renders");
+        assert!(out.contains('┌'));
+        assert!(out.contains("开始"));
+        assert!(out.contains("判断"));
+        assert!(out.contains('▶'));
+        assert!(!out.contains("flowchart"), "源语法不上屏");
     }
 }
