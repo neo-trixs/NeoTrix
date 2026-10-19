@@ -413,3 +413,44 @@ gate rc=0
 4. **scraper 0.27 轮**（清 1）：selectors API 迁移 4 位点。
 5. **wasmtime 42→49 评估轮**（至多清 8）：跨 6 大版本，先评 API 面。
 6. agent-sandbox 簇 31 块：上游 0.4.0 已最新 ⇒ 仅监控。
+
+## §18 依赖审计 Batch-2：zip 簇 + self_update 簇 —— 63→54 块（2026-10-19，同会话续）
+
+承接 §17.6 专项轮清单第 1、2 项（zip / self_update），全表见 `docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §8（§9 = 下一批候选）。
+
+### 18.1 提交面
+| # | commit | 内容 |
+|---|---|---|
+| M | `adb4a9a02` | 依赖审计 Batch-2（13 文件 = 3 manifest + 7 代码 + Cargo.lock + TODO.yml + triage 文档 §8/§9） |
+
+### 18.2 修了什么（净清 9 块：63→54）
+- **zip 三宿主 1/2→9**（core/types 2→9、neobot 1→9）：zip 9 三断点 8 落点——`name()→Result<Cow>`（xml.rs/nt_export.rs）、`file_names()→Iterator<Item=Result<Cow>>`（xlsx_fast×2/merge_docx/nt_office/tests×2）、`FileOptions` 泛型→`SimpleFileOptions`（file_parser/mod.rs）。
+- **self_update 0.42→1.3.1**：default 集 = 原 `["rustls"]` 等价面（+归档/进度补全）；`entry/update.rs` **API 零改动**（check rc=0 实证）。
+- **office_oxide 0.1.11→0.1.15 · calamine 0.36.1→0.37**（接受 zip 9）。
+- 离树：zip 1.1.4 + zip 2.4.2 + number_prefix + quick-xml 0.37.5（RUSTSEC-2026-0367/0368/0369 ×6 + 2025-0119 + 2026-0194/0195）。
+- 账目对平：44 vuln + 10 unmaintained + 0 wildcard = **54** ✓（新链 zipsign-api 等零新 advisory）。
+
+### 18.3 验证链（全绿）
+| 步骤 | 结果 |
+|---|---|
+| check3 `--all-targets`（neotrix + neobot + types） | rc=0 |
+| check4 `--features self-update --lib` | rc=0（API 零迁移实证） |
+| `cargo test -p neotrix-types` | rc=0：429 passed / 0 failed |
+| `cargo test -p neotrix-neobot` | rc=0：1154 + 15 + 1 + 2 + 1 passed / 0 failed |
+| `cargo test -p neotrix --lib` | rc=0：**14233 passed** / 0 failed / 41 ignored |
+| deny `--all-features` | 54 块；`advisories FAILED, bans ok, licenses ok, sources ok` |
+| 宿主面枚举 | `rg -l "zip::" --glob "*.rs"` = 恰 3 crate / 10 文件（无第四宿主，无截断枚举） |
+
+### 18.4 并发实录（两则，均无损）
+- **zsh 标量不分词**：提交 3 首跑 `-- $FILES`（标量字符串）被当成单一 pathspec ⇒ rc=1、无副作用（未暂存、未提交）；改**数组** `FILES=(...)` 后成功。教训：本机 zsh 下 path 列表一律数组或 `${=VAR}`。
+- **HEAD 被他窗推进**：首跑失败后 `git show HEAD` 显示的是他窗 `79e316cd5`（其 handoff 2 文件，未卷走本窗改动）；⇒ 共享分支上"提交结果核对"必须锚定**本窗提交号**（`adb4a9a02`），而非"看过 HEAD"。
+- 提交前 mtime 卫生门（`find <11 文件> -newermt 15:26`）通过后才提交 ✓。
+
+### 18.5 收工自查
+- 提交面 `adb4a9a02` 用 `--only` 列名；归属自查：`git log -S` 两处特征串唯一落点 = 本提交、负向抽查他窗文件 0 卷入 ✓。
+- `nt_lock_audit.py` **重跑**（.rs 已改）：0 可疑 ✓；`nt_molt.py --check`：18 条在账 ✓。
+- 未动他窗 WIP；未新增 worktree；TODO `cargo-audit-findings-triage` 保持 pending（余 rustls0.21 / scraper / wasmtime + anydoc / agent-sandbox 监控）。
+- deny 分类计数命令已固化进文档 §8.5（防口径漂移：`rg -o '^(error|warning)\[[a-z-]+\]'`）。
+
+### 18.6 下一批（文档 §9 同源）
+rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-28 未动且全仓 rustls 用户恰此 2 文件）→ scraper→0.27（1 块，fxhash）→ wasmtime 42→49（至多 8，先评 API 面）；anydoc（zip 8.6.0）与 agent-sandbox 簇上游卡死，仅监控。
