@@ -94,8 +94,15 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
    配方，⛔ 不重建 mock harness。
 4. 旧遗留续挂：面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、
    CLI `run --provider` 复验。
-5. **依赖静默面**：目标 = neotrix 且服务/key 缺失时，**发送时**显式报错已有（§1 负向），
-   但**启动期**无「你的目标依赖不在」提示。
+5. ✅ **已解决（2026-10-19 晚，同批提交）**：启动期依赖提示落地。后端读口
+   `probe_chat_target`（TCP connect 400ms；不发 HTTP、不做 key 检查 —— 防探针假阴性；
+   ok=false ⇔「发送必失败」已知因：端点不存在/停用/连接失败/未知 NEOBOT_ENGINE/坏 base）
+   + 前端横幅三钩子（boot / 发送失败 / 切目标；重试=force 再探；×=本会话忽略同目标，
+   重启必再亮）。真窗四环（全带前/后实证）：× 关闭（红扫 0、遥测不变）→ 重启再亮
+   （× 不持久化）→ 假监听+重试复隐 → 杀监听+真发送失败 ⇒ 横幅重亮 + 详情行
+   `Connection refused (os error 61)`。遥测 ledger 6 行（surface=settings,
+   detail=probe_chat_target）；单测 34/34；prototype md5 `5b52b2eca87e812b856c0d37132632ae`
+   （build-prototype.sh 复跑稳定）。⚠️ 探针只覆盖「服务在不在」；key 有效性问题仍归发送面。
 6. 壳的启动者决定 provider 能力：agent 环境无 `NVAPI_KEY`、本地 neotrix 服务未运行时
    provider 目标必然失败；人类自启则不同。收尾已还原 `chat_target=provider neotrix`。
 

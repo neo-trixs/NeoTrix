@@ -695,3 +695,63 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - [x] 交接 stamp：改后重 stamp（本补充正文落章）。
 - [x] 现场还原：实证走临时数据目录（$TMPDIR，非 `~/.neobot`）；人类设置未动
   （provider neotrix / theme=system / panel_width=400）；desktop-ui release 二进制健在。
+
+## 补充十二（2026-10-19 晚）：启动期依赖提示面（就绪调查 §5#5）全落 + 真窗六环实证
+
+### 用户指令原文
+「继续执行后续核心建议」（承接就绪调查 §5 顺位：最高 = §5#5 启动期依赖提示面）。
+
+### ① 实现（代码笔 `77154f785`，7 个 desktop-ui 文件）
+- 后端读口 `probe_chat_target`（`desktop-ui/src/main.rs`）：TCP connect 400ms，
+  ⛔ 不发 HTTP、不查 key（防探针假阴性 —— 鉴权归发送面）；ok=false ⇔「发送必失败」
+  已知因（缺端点 / 停用 / 连接失败 / 未知 NEOBOT_ENGINE / 坏 base）；辨析口径与
+  `resolve_chat_engine` 同源（UI 覆盖 > env）。View 遥测照读口惯例（surface=settings，
+  detail=probe_chat_target）。4 单测（lib 34/34）。
+- 前端横幅 `.target-hint`（05 markup / 02 CSS）+ `probeChatTarget`/`dismissTargetHint`（10）
+  + 接线（11 boot、10 发送失败双钩子、08 切目标 force、11 ACTIONS「连通性：目标预检」）。
+- × 语义 = 本会话忽略同目标（指纹 `kind|name|base_url`）；重试/切目标 force 再亮；
+  boot 必再亮（dismissed 是内存变量、不持久化 —— 与「重启恢复人类设置」的写面零交集）。
+- 测试事故与教训（本批实证）：首跑 2 红 = 断言写错（`"unknown"` vs 实码
+  `"未知 NEOBOT_ENGINE"`）→ panic 跳过尾部 env 还原 → `NEOBOT_ENGINE=bogus` 泄漏
+  → 毒红并行既有用例；修法 = 断言改正 + `EnvRestore`/`PrefsRestore` 守卫（Drop 兜底，
+  声明在 `nt_env_lock()` 之后 ⇒ 先还原后放锁，零窗口）。
+
+### ② 真窗六环实证（real-window-probe 配方；遥测查法 `sqlite3 ~/.neobot/neobot.db
+"select count(*) from ledger where error='probe_chat_target';"`）
+1. boot 亮横幅（早批实例 97499，证据 `/tmp/w1.png`）+ 遥测 1；
+2. 假监听 :3000 +【重试】点击 → 横幅隐（红扫 0，`/tmp/w2.png`）+ 遥测 2；
+3. × 关闭（实例 30704）→ 红扫 0、遥测不变（3，纯前端不记）；
+4. 重启（实例 31403）→ boot 必再亮（红 1934）⇒ × 不持久化 + 遥测 4；
+5. （复隐）假监听 HTTP 200 +【重试】→ 红扫 0 + 遥测 5；
+6. 杀监听 + 真发送失败（剪贴板粘 `selfcheck3 send-fail probe hook` + Enter）⇒
+   横幅重亮 + 线程底部失败详情行
+   `失败：engine 'http.neotrix-crystal': transport: …Connection refused (os error 61)`
+   + 遥测 6。
+- 终态留障：横幅可见（真实反映 :3000 未运行）；app = 本批 release 二进制（PID 31403）。
+
+### ⚙️ 真窗坐标教训（下次别再撞）
+- 输入行实际跨 x 660-2020 px@2x：`+` 附件 ≈ (386,780) 屏幕点、textarea 中点 ≈ (686,793)、
+  发送钮 ≈ (1028,780)、横幅【重试】≈ (992,730)、× ≈ (1037,730)（窗口 (36,33) 基准）。
+- ⛔ 两次误点 `+`（把 textarea 坐标记成 (386,780)）→ 弹出原生 Open 对话框 → **模态吞掉
+  后续全部点击/键击** ⇒ 一段「键盘不落地」的假象；教训：**交互前先 `winlist` 看有没有新
+  窗口**（对话框来源靠 winlist 判，不靠猜）。
+- 输入文本在键盘受限环境走**剪贴板**（`pbcopy` + `key code 9 using command down`），
+  ⛔ 不用 cliclick `t:`（布局不支持）；Esc 关原生对话框前必须
+  `set frontmost of process "neobot"`（否则 Esc 落别家，表现为「Esc 不生效」）。
+- 横幅红扫带 y 1340-1450 只在「无失败详情行」时成立 —— 失败详情行出现会把 composer
+  整体上移 ~95px（横幅本体宽度/像素数不变，n=2902）；验收以「横幅本体 y 范围」为准。
+
+### ③ 现场核对与门
+- `desktop.json` 零改动：mtime 11:09:45（早批写入）/ 141B / 值 = provider neotrix ·
+  theme system · panel_width 400 · policy_mode smart（与本窗工作前的语义等价）。
+- 假监听已杀（`lsof -iTCP:3000` 空）；prototype 复组装稳定（`build-prototype.sh` 复跑
+  md5 `5b52b2eca87e812b856c0d37132632ae` 不变 = 双面一致可复现）。
+- `nt_lock_audit.py` 重跑 **0 处**（本批 .rs 在 desktop-ui、扫描范围外，按协议仍跑留证）。
+
+### ④ 收工自查
+- [x] 代码笔 `git commit --only`（`77154f785`，7 文件 456+/20-）+ `git show --name-only`
+  名册自查（无他窗文件）；文档笔（就绪调查 §5#5 结案 + 本补充）随后同推。
+- [x] 交接 stamp：本补充落章（改后重 stamp）。
+- [ ] 遗留（就绪调查 §5 残项）：前端自动化真门（real-window-probe 配方）/ 旧遗留清单
+  （面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、CLI `run --provider`
+  复验）/ CI 新步首跑（推 feature 分支不触发 CI，待 PR/合并）。
