@@ -1,4 +1,8 @@
 #![forbid(unsafe_code)]
+// ⛔ 整文件 feature 门（2026-10-19）：原走 `Cargo.toml required-features=["postgres"]`，
+// 但该声明与 CI 的 `--test '*'` 显式点名互斥（cargo 硬错，三平台 T2 构建全挂）。
+// 改 cfg 后：不开 feature ⇒ 空目标（0 测试，任何选择器都能绿）；真跑命令见下方。
+#![cfg(feature = "postgres")]
 //! 贸易域 PG 上机集成测（批 VI · 第一步 B：DDL 上机 + DSN 门控）。
 //!
 //! 语义（与 `migrations/README.md` 约定一致）：
@@ -15,7 +19,7 @@
 //! TRADE_PG_DSN='postgresql://neo@127.0.0.1:5432/postgres' \
 //!   cargo test -p neotrix --features postgres --test nt_trade_pg_e2e
 //! ```
-//! 编译门控：`Cargo.toml [[test]] required-features = ["postgres"]`（默认构建整包跳过）。
+//! 编译门控：本文件顶 `#![cfg(feature = "postgres")]`（2026-10-19 改；不开 feature 为空目标）。
 
 use neotrix::l1_action::nt_act::nt_act_trade::nt_trade_store::{
     trade_migration_ddl, TRADE_SCHEMA_VERSION,

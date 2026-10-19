@@ -351,10 +351,14 @@ required-features = ["onnx"]
 
 # PG 上机集成测（批 VI·第一步 B）：`TRADE_PG_DSN` 未设置即 skip（CI 无 PG service），
 # 真跑需 `--features postgres` + 本机 PG；命令见测试文件头 / migrations/README.md。
+# ⚠️ 2026-10-19 勘正：原 `required-features = ["postgres"]` 与 CI 的 `--test '*'`
+# （T2 shard / `make t2`）互斥 —— **显式点名** feature 未开的测试目标会让 cargo
+# 整体硬错「requires the features: postgres」，三平台 T2 构建全挂（run-69）。
+# 现改由测试文件整文件 `#![cfg(feature = "postgres")]` 门控：不开 feature 时构建为
+# 空目标（0 测试）；[[bin]]/[[example]] 上的 required-features 保留（不被 --test 选择）。
 [[test]]
 name = "nt_trade_pg_e2e"
 path = "tests/nt_trade_pg_e2e.rs"
-required-features = ["postgres"]
 
 [[bin]]
 name = "nt-source-score"
