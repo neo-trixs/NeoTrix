@@ -827,16 +827,17 @@ async function doApproval(entity, id, outcome, extra) {
     const res = await apiFetch('POST', '/v1/trade/approvals', body);
     if (res && res.error) { status.textContent = `操作失败：${res.error}`; return; }
     const warn = res && res.audit_warning ? `（审计告警：${res.audit_warning}）` : '';
-    status.textContent = `已执行 ${entity}/${outcome}${warn}`;
+    // 先重载再写回显：loadApprovals 开头同步清空 status，先写会被同 tick 吞掉（真人同样看不到）
     await loadApprovals();
+    status.textContent = `已执行 ${entity}/${outcome}${warn}`;
   } catch (e) {
     status.textContent = '操作失败：' + e;
   }
 }
 
 function confirmApproval(entity, id, outcome, label) {
-  if (!confirm(label || `确认执行 ${entity}/${outcome}？`)) return;
-  doApproval(entity, id, outcome);
+  // 统一走 DOM modal（与 rejectWithReason 同通道）：原生 confirm 不可样式化、且自动化/无头场景不可驱动。
+  showModal('操作确认', `<div>${escHtml(label || `确认执行 ${entity}/${outcome}？`)}</div>`, '确认', () => doApproval(entity, id, outcome));
 }
 
 // 驳回须填原因：采购申请记 note、供应商准入记 reason（门面两分支字段名不同）。
