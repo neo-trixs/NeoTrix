@@ -1,0 +1,851 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""desktop-ui UI 契约生成器 + 静态门。
+
+## 为什么有它（吸收 longbridge/nsh，Apache-2.0，方法论级）
+
+外源：https://github.com/longbridge/nsh（Native Shell）。
+它对我们**现树**（`desktop-ui/`，Tauri + parts HTML）真正可移植的三条纪律：
+
+  1. **模型可读文档是框架组件**（llms.txt / 生成式声明）：AI 生成或修改 UI 前，
+     应读一份**从单一真源生成的契约**，而不是在 158KB 的 index.html 里猜 id / 动作。
+  2. **框架自带检查**（nsh 的 build-time class check / `nsh trace` 的
+     "tap 无更新即非零退出"）：结构性问题要在**静态、确定性**的层面拦掉。
+  3. **拒绝信息要教会修法**（nsh capabilities 拒绝日志：告诉我该加哪个键）：
+     每条 finding 都附「修法」，不做「报错了但我不知道怎么办」。
+
+另：本工具复活并一般化了 2026-10-10 随旧树（`apps/neobot-desktop/`）退役的
+`neobot-check-ipc-keys.mjs` 的**核心判据**（Tauri 载荷键 = lowerCamel，无 snake_case
+回退）—— 那类缺陷造成过 P0「消息从不落库且静默」（见该文件头注释与 git 历史）。
+
+⛔ 本工具**不**做的事（如实声明边界）：
+  · 不做运行时往返 —— 真判据仍需真 app 跑一次（门 `nt_neobot_realprobe.py`）；
+  · 不解析完整 JS/Rust 语法 —— 正则 + 括号配平；**抓不到的会明说**（unparsed 计数），
+    绝不「静默跳过」（静默跳过 = 报 PASS 却结构上不可能失败）。
+  · 不判视觉质量 —— 那是设计师/真窗取证的活。
+
+## 判据（blocking = --strict 时非 0）
+
+  J1 invoke_cmd_not_registered  JS `invoke("x")` 不在 `generate_handler!` 清单
+  J2a ipc_arg_unknown           JS 载荷键不在该命令的 lowerCamel 期望集
+  J2b ipc_arg_missing           非 Option 形参 JS 未提供（运行时硬失败类）
+  J3  action_missing_cli/run    S1 doctrine：动作表「说不出的不许上船」机检化
+  J4  duplicate_id              同一 id 出现多次（`$()` 取到的是第一个，后写者死）
+  J7  js_ref_missing_id         JS 引用了 HTML 不存在的 id（wire() 静默不接线类）
+  J9  command_not_registered    `#[tauri::command]` 了但没进 generate_handler!（死命令）
+info（只记录，不拦）：
+  J5  unnamed_interactive       交互控件缺可及名（aria-label / labelledby / 关联 label / title /
+                                content 皆算名；仅 placeholder 可及另措辞报出）
+  J6  unparsed                  args 对象解析失败 + spread/计算键计数（抓不到的明说）
+  J8  id_never_referenced       无任何 JS 引用（id 引用与类选择器都不覆盖）的 id（审阅清单）
+
+## 用法
+
+    python3 plugins/scripts/ops/nt_ui_contract.py              # 报告（只读）
+    python3 plugins/scripts/ops/nt_ui_contract.py --update     # 重生成契约 JSON
+    python3 plugins/scripts/ops/nt_ui_contract.py --check      # 漂移门：契约是否过期
+    python3 plugins/scripts/ops/nt_ui_contract.py --check --strict  # CI 一步：漂移 + blocking
+    python3 plugins/scripts/ops/nt_ui_contract.py --strict     # 报告 + blocking 判红
+    python3 plugins/scripts/ops/nt_ui_contract.py --selftest   # 合成夹具自证能失败
+
+退出码：报告 0（--strict 时 blocking ⇒ 1）；--check 漂移 ⇒ 1；--selftest 期望不满足 ⇒ 1。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+
+PARTS_DIR = "desktop-ui/parts"
+MAIN_RS = "desktop-ui/src/main.rs"
+CONTRACT_REL = "desktop-ui/ui-contract.json"
+
+INTERACTIVE_TAGS = {"button", "input", "textarea", "select", "a", "summary", "option", "details"}
+INTERACTIVE_ROLES = {
+    "button", "tab", "menuitem", "menuitemcheckbox", "menuitemradio",
+    "switch", "checkbox", "radio", "combobox", "link", "textbox",
+}
+
+# ─────────────────────────── 基础：掩码与定位 ───────────────────────────
+
+ELEM_RE = re.compile(r"<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>")
+ID_RE = re.compile(r"\bid\s*=\s*\"([^\"]*)\"")
+ATTR_RE = re.compile(r"\b([a-zA-Z-]+)\s*=\s*(\"([^\"]*)\"|'([^']*)')")
+HANDLER_RE = re.compile(r"generate_handler!\s*\[([\s\S]*?)\]")
+CMD_RE = re.compile(r"#\[tauri::command\]\s*(?:#\[[^\]]*\]\s*)*fn\s+([a-z_][a-z0-9_]*)\s*\(")
+
+
+def _space_pad(m: re.Match) -> str:
+    """把匹配区替换为等长空白（保留换行）——行号/偏移不漂移。"""
+    return "".join(("\n" if ch == "\n" else " ") for ch in m.group(0))
+
+
+def mask(text: str, pattern: str) -> str:
+    """注释/区域掩码：只把命中区变成空白，行号不变（R-GRAN 取证粒度）。"""
+    return re.sub(pattern, _space_pad, text)
+
+
+def line_of(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+SCRIPT_RE = re.compile(r"<(script|style)[^>]*>([\s\S]*?)</\1>")
+
+
+def code_view(text: str) -> str:
+    """把 JS 注释变等长空白（保留字符串字面量；`//`、`/*` 出现在**字符串里**不再误吞）。
+
+    ⛔ 2026-10-19 实测教训：对整段 JS 朴素跑 `//[^\\n]*` / `/\\*[\\s\\S]*?\\*/`，
+    字符串里的 `data_dir/plugins/*.json`、`https://…` 会被当注释起头，吞掉其后一大片
+    ⇒ `wire("sb-close")` 等调用从扫描里消失、J8 假报「无任何 JS 引用」。
+    这里做字符串感知扫描：`"` `'` `` ` `` 内不认注释（模板插值 `${}` 内的代码会整体
+    按字符串处理 —— 已知限制，装配面调用不写在插值里；如实声明，非静默）。
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    quote = None
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "\"'`":
+            quote = ch
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            for k in range(i, j):
+                out[k] = " "
+            i = j
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            j = text.find("*/", i + 2)
+            j = n if j == -1 else j + 2
+            for k in range(i, j):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j
+            continue
+        i += 1
+    return "".join(out)
+
+
+def split_views(concat: str):
+    """返回 (html_view, js_view)。
+
+    ⛔ 注释剥离**只允许作用于 script/style 区域内部**（2026-10-19 实测教训）：
+    HTML 文本里出现的 `data_dir/plugins/*.json`（含 `/*`）若参与全局块注释掩码，
+    会把**到下一个 `*/` 为止的一大片**（含整个 script 区）误吞成空白。
+    区域内部再用 code_view（字符串感知）剥离注释。
+    """
+    base = mask(concat, r"<!--[\s\S]*?-->")
+    spans = [(m.start(2), m.end(2)) for m in SCRIPT_RE.finditer(base)]
+    chars = list(base)
+    for s, e in spans:
+        chars[s:e] = code_view(base[s:e])
+    base = "".join(chars)
+    spans = [(m.start(2), m.end(2)) for m in SCRIPT_RE.finditer(base)]
+    html_chars = list(base)
+    for s, e in spans:
+        for i in range(s, e):
+            if html_chars[i] != "\n":
+                html_chars[i] = " "
+    js_chars = list(base)
+    keep = [False] * len(base)
+    for s, e in spans:
+        for i in range(s, e):
+            keep[i] = True
+    for i, ch in enumerate(js_chars):
+        if not keep[i] and ch != "\n":
+            js_chars[i] = " "
+    return "".join(html_chars), "".join(js_chars)
+
+
+def attr(attrs: str, name: str) -> str:
+    for m in ATTR_RE.finditer(attrs):
+        if m.group(1) == name:
+            return m.group(3) if m.group(3) is not None else (m.group(4) or "")
+    return ""
+
+
+def to_lower_camel(snake: str) -> str:
+    """heck `to_lower_camel_case` 的同规则实现（tauri-macros 的 ArgumentCase::Camel）：
+    下划线分段 → 首段原样 + 后续段首字母大写。"""
+    parts = [p for p in snake.split("_") if p]
+    if not parts:
+        return snake
+    return parts[0] + "".join(p[0].upper() + p[1:] for p in parts[1:])
+
+
+def balanced(text: str, start: int, open_ch: str, close_ch: str):
+    """从 text[start] == open_ch 起做括号配平（跳过字符串字面量）；失败返回 None。"""
+    depth = 0
+    i = start
+    quote = None
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'`":
+            quote = ch
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1], i
+        i += 1
+    return None, start
+
+
+def object_keys(obj_text: str):
+    """浅解析 JS 对象字面量的**顶层键**；返回 (keys, has_spread, has_computed)。
+
+    成员态状态机（expect_member）—— 只把「成员起始处」的标识符当键：
+      `{ kind, name: x }`  shorthand `kind` ✓ / `name:` ✓；
+      `{ pinned: !wasPinned }` 值位置的 `wasPinned` ⛔ 不当键（2026-10-19 假阳性教训）；
+      `{...rest}` → has_spread；`{[k]: v}` → has_computed（键集不完整，调用方须跳过 missing 判定）；
+      `{ "a-b": 1 }` 引号键与 `{ foo() {} }` 方法简写 ✓。
+    """
+    keys = []
+    spread = computed = False
+    depth = 0
+    i = 0
+    n = len(obj_text)
+    quote = None
+    expect_member = False
+    while i < n:
+        ch = obj_text[i]
+        if quote:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in "\"'`":
+            if expect_member and ch in "\"'":
+                end = i + 1
+                while end < n and obj_text[end] != ch:
+                    end += 2 if obj_text[end] == "\\" else 1
+                k = end + 1
+                while k < n and obj_text[k] in " \t\n\r":
+                    k += 1
+                if k < n and obj_text[k] == ":":
+                    keys.append(obj_text[i + 1:end])
+                    i = k + 1
+                    expect_member = False
+                    continue
+            quote = ch
+            i += 1
+            continue
+        if ch == "{":
+            depth += 1
+            if depth == 1:
+                expect_member = True
+            i += 1
+            continue
+        if ch == "}":
+            depth -= 1
+            i += 1
+            continue
+        if ch in "[(":
+            if ch == "[" and depth == 1 and expect_member:
+                computed = True
+            depth += 1
+            i += 1
+            continue
+        if ch in "])":
+            depth -= 1
+            i += 1
+            continue
+        if depth == 1 and ch == ",":
+            expect_member = True
+            i += 1
+            continue
+        if depth == 1 and ch in " \t\n\r":
+            i += 1
+            continue
+        if depth == 1 and expect_member:
+            if obj_text.startswith("...", i):
+                spread = True
+                expect_member = False
+                i += 3
+                continue
+            if ch.isalpha() or ch in "_$":
+                j = i + 1
+                while j < n and (obj_text[j].isalnum() or obj_text[j] in "_$"):
+                    j += 1
+                k = j
+                while k < n and obj_text[k] in " \t\n\r":
+                    k += 1
+                nxt = obj_text[k] if k < n else ""
+                if nxt == ":":
+                    keys.append(obj_text[i:j])
+                    i = k + 1
+                elif nxt in (",", "}", "("):
+                    keys.append(obj_text[i:j])
+                    i = j
+                else:
+                    i = j
+                expect_member = False
+                continue
+            expect_member = False
+        i += 1
+    return keys, spread, computed
+
+
+# ─────────────────────────── 解析 ───────────────────────────
+
+def parse_parts(root: str):
+    """解析 parts —— ⭐ 必须先按 build-prototype.sh 同款**拼接**再解析。
+
+    实测（2026-10-19 首跑）：`<script>` 开口不在 06–11 各自文件里（06–11 是裸 JS，
+    开口/收口由**拼接后**的 index.html 给出）⇒ 逐文件解析时 js_view 全空、
+    invoke/ACTIONS 全部扫不到（acc=0 而真树明明有）⇒ **真源是拼装体，不是单文件**。
+    故此处 concat 后解析，用偏移把每个位置映射回 (part, 局部行号)。
+    """
+    parts_dir = os.path.join(root, PARTS_DIR)
+    files = []
+    if os.path.isdir(parts_dir):
+        files = sorted(f for f in os.listdir(parts_dir)
+                       if re.fullmatch(r"\d\d-.*\.html", f))
+    part_list, chunks = [], []
+    for fname in files:
+        raw = open(os.path.join(parts_dir, fname), encoding="utf-8").read()
+        part_list.append({"file": fname, "bytes": len(raw.encode("utf-8"))})
+        chunks.append((fname, raw))
+    concat = "".join(raw for _, raw in chunks)
+    starts, off = [], 0
+    for fname, raw in chunks:
+        starts.append((fname, off, line_of(concat, off)))
+        off += len(raw)
+
+    def locate(pos):
+        fname, sline = starts[0][0], starts[0][2]
+        for f, s, sl in starts:
+            if s <= pos:
+                fname, sline = f, sl
+            else:
+                break
+        return fname, line_of(concat, pos) - (sline - 1)
+
+    base = mask(concat, r"<!--[\s\S]*?-->")           # HTML 注释（平衡，可全局）
+    html_view, js_view = split_views(base)
+
+    ids, actions, shortcuts, invokes, flow_tags, refs, dyn_ids = [], [], [], [], [], {}, []
+    class_refs = set()
+    unparsed = {"invoke_args": 0, "invoke_args_lines": [],
+                "spread_objects": 0, "computed_objects": 0}
+
+    # ── label 关联（可及名来源：wrapping label / for=）——J5 精度所需 ──
+    label_wrapped, label_for = {}, set()
+    for m in re.finditer(r"<label\b([^>]*)>([\s\S]*?)</label>", html_view):
+        fid = attr(m.group(1), "for")
+        if fid:
+            label_for.add(fid)
+        text = re.sub(r"<[^>]*>", "", m.group(2)).strip()
+        if text:
+            for im in ID_RE.finditer(m.group(2)):
+                label_wrapped[im.group(1)] = text[:40]
+
+    # ── 元素（id 库存）──
+    for m in ELEM_RE.finditer(html_view):
+        tag, attrs = m.group(1).lower(), m.group(2)
+        eid = attr(attrs, "id")
+        if not eid:
+            continue
+        aria, labelledby = attr(attrs, "aria-label"), attr(attrs, "aria-labelledby")
+        title, role = attr(attrs, "title"), attr(attrs, "role")
+        onclick, cls, ph = attr(attrs, "onclick"), attr(attrs, "class"), attr(attrs, "placeholder")
+        interactive = (tag in INTERACTIVE_TAGS) or (role in INTERACTIVE_ROLES) or bool(onclick)
+        if aria:
+            named, src = True, "aria-label"
+        elif labelledby:
+            named, src = True, "aria-labelledby"
+        elif eid in label_wrapped:
+            named, src = True, "label"
+        elif eid in label_for:
+            named, src = True, "label-for"
+        elif title:
+            named, src = True, "title"
+        elif tag in ("button", "a", "summary"):
+            named, src = True, "content"
+        elif ph:
+            named, src = False, "placeholder"
+        else:
+            named, src = (not interactive), "none"
+        part, line = locate(m.start())
+        ids.append({
+            "id": eid, "tag": tag, "part": part, "line": line,
+            "classes": [c for c in cls.split() if c],
+            "interactive": interactive, "named": named, "name_source": src,
+        })
+
+    # ── 快捷键（仅 mod+key 全局绑定）──
+    for m in re.finditer(r"e\.metaKey\s*\|\|\s*e\.ctrlKey\)\s*&&\s*e\.key(?:\.toLowerCase\(\))?\s*===\s*\"([^\"]+)\"", js_view):
+        part, line = locate(m.start())
+        shortcuts.append({"combo": "mod+" + m.group(1), "part": part, "line": line})
+
+    # ── invoke（命令 + 载荷键）──
+    for m in re.finditer(r"invoke\(\s*\"([a-zA-Z_0-9]+)\"", js_view):
+        cmd = m.group(1)
+        pos = m.end()
+        has_args, args_parsed, args_keys, spread, computed = False, True, [], False, False
+        m2 = re.match(r"\s*,\s*", js_view[pos:pos + 400])
+        if m2 and pos + m2.end() < len(js_view) and js_view[pos + m2.end()] == "{":
+            has_args = True
+            obj, _ = balanced(js_view, pos + m2.end(), "{", "}")
+            if obj is None:
+                args_parsed = False
+            else:
+                args_keys, spread, computed = object_keys(obj)
+        part, line = locate(m.start())
+        invokes.append({
+            "cmd": cmd, "part": part, "line": line, "has_args": has_args,
+            "args_keys": args_keys, "args_parsed": args_parsed,
+            "has_spread": spread, "has_computed": computed,
+        })
+        if not args_parsed:
+            unparsed["invoke_args"] += 1
+            unparsed["invoke_args_lines"].append(f"{part}:{line}")
+        if spread:
+            unparsed["spread_objects"] += 1
+        if computed:
+            unparsed["computed_objects"] += 1
+
+    # ── 动态创建 id（`x.id = "y"` / setAttribute("id", …)）—— J7 的合法排除项 ──
+    for pat in (r"\.id\s*=\s*\"([A-Za-z0-9_-]+)\"",
+                r"setAttribute\(\s*\"id\"\s*,\s*\"([A-Za-z0-9_-]+)\"\s*\)"):
+        for m in re.finditer(pat, js_view):
+            part, line = locate(m.start())
+            dyn_ids.append({"id": m.group(1), "part": part, "line": line})
+
+    # ── JS 侧 id 引用（$() / wire() / getElementById / querySelector("#")）──
+    for pat, grp in ((r"\$\(\"([A-Za-z0-9_-]+)\"\)", 1),
+                     (r"\bwire\(\"([A-Za-z0-9_-]+)\"", 1),
+                     (r"getElementById\(\"([A-Za-z0-9_-]+)\"\)", 1),
+                     (r"querySelector\(\"#([A-Za-z0-9_-]+)\"\)", 1)):
+        for m in re.finditer(pat, js_view):
+            part, line = locate(m.start())
+            refs.setdefault(m.group(grp), []).append((part, line))
+
+    # ── 类选择器接线（querySelectorAll(".x") / querySelector(".x") / closest(".x")）—— J8 的排除项 ──
+    for pat in (r"querySelectorAll\(\s*['\"]\.([A-Za-z0-9_-]+)",
+                r"querySelector\(\s*['\"]\.([A-Za-z0-9_-]+)",
+                r"closest\(\s*['\"]\.([A-Za-z0-9_-]+)"):
+        for m in re.finditer(pat, js_view):
+            class_refs.add(m.group(1))
+
+    # ── ACTIONS（S1 动作表）──
+    am = re.search(r"const ACTIONS\s*=\s*\[", js_view)
+    if am:
+        block, _ = balanced(js_view, am.end() - 1, "[", "]")
+        if block:
+            base_part, base_line = locate(am.end() - 1)
+            starts_in_block = [m.start() for m in re.finditer(r"\{\s*label:", block)]
+            for i, s in enumerate(starts_in_block):
+                chunk = block[s:starts_in_block[i + 1] if i + 1 < len(starts_in_block) else len(block)]
+                lab = re.search(r"label:\s*\"([^\"]*)\"", chunk)
+                cli = re.search(r"cli:\s*\"([^\"]*)\"", chunk)
+                actions.append({
+                    "label": lab.group(1) if lab else "",
+                    "cli": cli.group(1) if cli else "",
+                    "has_run": bool(re.search(r"\brun\s*:", chunk)),
+                    "part": base_part,
+                    "line": base_line + block[:s].count("\n"),
+                })
+
+    # ── 流事件标签 ──
+    for m in re.finditer(r"const FLOW_TAG_CLASS\s*=\s*\{([\s\S]*?)\}", js_view):
+        part, _ = locate(m.start())
+        for p in re.finditer(r"\"([^\"]+)\"\s*:\s*\"([^\"]+)\"", m.group(1)):
+            flow_tags.append({"tag": p.group(1), "class": p.group(2), "part": part})
+
+    return {
+        "parts": part_list, "ids": ids, "actions": actions, "shortcuts": shortcuts,
+        "invokes": invokes, "flow_tags": flow_tags, "refs": refs, "dyn_ids": dyn_ids,
+        "class_refs": sorted(class_refs), "unparsed": unparsed,
+    }
+
+
+def parse_rust(root: str):
+    path = os.path.join(root, MAIN_RS)
+    text = open(path, encoding="utf-8").read() if os.path.isfile(path) else ""
+    m = HANDLER_RE.search(text)
+    handlers = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", m.group(1)) if m else []
+    commands = {}
+    for cm in CMD_RE.finditer(text):
+        name = cm.group(1)
+        sig, _ = balanced(text, cm.end() - 1, "(", ")")
+        params = []
+        if sig:
+            inner = sig[1:-1]
+            depth, cur, quote = 0, [], None
+            for ch in inner:
+                if quote:
+                    cur.append(ch)
+                    if ch == quote:
+                        quote = None
+                    continue
+                if ch in "\"'":
+                    quote = ch
+                    cur.append(ch)
+                elif ch in "<([":
+                    depth += 1
+                    cur.append(ch)
+                elif ch in ">)]":
+                    depth -= 1
+                    cur.append(ch)
+                elif ch == "," and depth == 0:
+                    params.append("".join(cur))
+                    cur = []
+                else:
+                    cur.append(ch)
+            if "".join(cur).strip():
+                params.append("".join(cur))
+        parsed_params = []
+        for p in params:
+            pm = re.match(r"\s*(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([\s\S]+)$", p.strip())
+            if not pm:
+                continue
+            pname, ptype = pm.group(1), pm.group(2).strip()
+            if re.search(r"(State<|AppHandle|WebviewWindow|Window<|tauri::)", ptype):
+                continue  # Tauri 注入，不经载荷
+            parsed_params.append({"param": pname, "type": ptype, "expect": to_lower_camel(pname)})
+        commands[name] = parsed_params
+    return {"handlers": handlers, "commands": commands}
+
+
+# ─────────────────────────── 判据 ───────────────────────────
+
+def judge(parsed, rust):
+    findings = []
+
+    def add(code, blocking, detail, part, line):
+        findings.append({"code": code, "blocking": blocking, "detail": detail, "part": part, "line": line})
+
+    handlers = set(rust["handlers"])
+    # J9：声明了命令但没注册
+    for name in sorted(rust["commands"]):
+        if name not in handlers:
+            add("command_not_registered", True,
+                f"`#[tauri::command] fn {name}` 未列入 generate_handler! ⇒ 前端 invoke 必死于「command not found」。"
+                f" 修法：把 {name} 加进 desktop-ui/src/main.rs 的 generate_handler![...]", MAIN_RS, 0)
+    # J1/J2：JS invoke 侧
+    for inv in parsed["invokes"]:
+        cmd, where = inv["cmd"], f"{inv['part']}:{inv['line']}"
+        if cmd not in handlers:
+            add("invoke_cmd_not_registered", True,
+                f"JS invoke(\"{cmd}\") 未在 generate_handler! 注册 ⇒ 运行时失败。"
+                f" 修法：在 desktop-ui/src/main.rs 注册该命令，或删除此调用（{where}）", inv["part"], inv["line"])
+            continue
+        params = rust["commands"].get(cmd)
+        if not params or not inv.get("has_args"):
+            continue
+        expected = {p["expect"] for p in params}
+        js_keys = set(inv["args_keys"])
+        for k in sorted(js_keys - expected):
+            add("ipc_arg_unknown", True,
+                f"invoke(\"{cmd}\") 传载荷键 `{k}`，而 Rust 形参期望 {sorted(expected)}"
+                f"（Tauri 默认 lowerCamel、精确匹配、无 snake_case 回退）⇒ 该键读不到。"
+                f" 修法：改键名为期望集内的键，或改 Rust 形参名（{where}）", inv["part"], inv["line"])
+        if inv["has_spread"] or inv["has_computed"]:
+            continue  # 键集不完整（`...rest` / 计算键）—— missing 判定会假阳性，跳过（unparsed 已计数）
+        option_names = {p["expect"] for p in params if p["type"].startswith("Option<")}
+        for p in params:
+            if p["expect"] not in js_keys and p["expect"] not in option_names:
+                add("ipc_arg_missing", True,
+                    f"invoke(\"{cmd}\") 未提供非 Option 形参 `{p['param']}`（期望键 `{p['expect']}`）⇒ 运行时硬失败。"
+                    f" 修法：补键，或把 Rust 形参改为 Option（{where}）", inv["part"], inv["line"])
+    # J3：S1 动作表
+    for a in parsed["actions"]:
+        if not a["cli"].strip():
+            add("action_missing_cli", True,
+                f"动作「{a['label']}」缺等价机器调用（cli）—— S1 doctrine：说不出的不许上船。"
+                f" 修法：填 cli（读口/写口名）或撤下该动作", a["part"], a["line"])
+        if not a["has_run"]:
+            add("action_missing_run", True,
+                f"动作「{a['label']}」缺 run 执行体 ⇒ 面板里点了没反应。 修法：补 run", a["part"], a["line"])
+    # J4：重复 id
+    seen = {}
+    for e in parsed["ids"]:
+        seen.setdefault(e["id"], []).append(e)
+    for eid, rows in seen.items():
+        if len(rows) > 1:
+            where = ", ".join(f"{r['part']}:{r['line']}" for r in rows)
+            add("duplicate_id", True,
+                f"id `{eid}` 出现 {len(rows)} 次（{where}）—— `$()` 只取第一个，其余为死元素。"
+                f" 修法：保留一个，另一个改名", rows[1]["part"], rows[1]["line"])
+    # J5：交互控件可及名（aria-label/aria-labelledby/关联 label/title/content 均算；
+    #     仅 placeholder 可及 ⇒ 仍报 info —— 可寻址但不达无障碍名标准）
+    for e in parsed["ids"]:
+        if e["interactive"] and not e["named"]:
+            if e["name_source"] == "placeholder":
+                add("unnamed_interactive", False,
+                    f"交互元素 `{e['id']}`（<{e['tag']}>）仅 placeholder 可及 —— AX 多按描述暴露，不够稳。"
+                    f" 修法：补 aria-label 或 title", e["part"], e["line"])
+            else:
+                add("unnamed_interactive", False,
+                    f"交互元素 `{e['id']}`（<{e['tag']}>）无 aria-label/labelledby/关联 label/title"
+                    f" —— 真窗门按 AX 找它时只能靠坐标。 修法：补 aria-label 或 title", e["part"], e["line"])
+    # J7/J8：id 引用对账（JS 引用了不存在的 id 最危险：wire() 静默不接线）
+    refs = parsed["refs"]
+    html_ids = {e["id"] for e in parsed["ids"]}
+    dyn_ids = {d["id"] for d in parsed["dyn_ids"]}
+    for rid, rows in sorted(refs.items()):
+        if rid not in html_ids and rid not in dyn_ids:
+            where = ", ".join(f"{f}:{l}" for f, l in rows[:3])
+            add("js_ref_missing_id", True,
+                f"JS 引用 id `{rid}` 但 HTML 无此元素（{where}）—— `$()` 返回 null ⇒ 接线静默失效。"
+                f" 修法：补元素、或改 id 拼写、或删除该引用", rows[0][0], rows[0][1])
+    # J8：id 无任何引用（id 引用、类选择器都不覆盖）
+    class_refs = set(parsed["class_refs"])
+    for e in parsed["ids"]:
+        if e["id"] not in refs and not (set(e["classes"]) & class_refs):
+            add("id_never_referenced", False,
+                f"id `{e['id']}`（<{e['tag']}>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。"
+                f" 修法：如属纯 CSS 锚点可忽略；否则接线或删除", e["part"], e["line"])
+    findings.sort(key=lambda f: (f["part"], f["line"], f["code"]))
+    return findings
+
+
+# ─────────────────────────── 组装 ───────────────────────────
+
+def build_contract(root: str):
+    parsed = parse_parts(root)
+    rust = parse_rust(root)
+    findings = judge(parsed, rust)
+    interactive = [e for e in parsed["ids"] if e["interactive"]]
+    contract = {
+        "about": "desktop-ui UI 契约（生成物，勿手改；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs）。"
+                 "生成/检查：plugins/scripts/ops/nt_ui_contract.py。方法论来源：longbridge/nsh（Apache-2.0）的"
+                 "「模型可读文档 + 框架自带检查 + 拒绝信息教修法」三纪律；代码为自成实现。",
+        "schema": 1,
+        "regen": "python3 plugins/scripts/ops/nt_ui_contract.py --update",
+        "parts": parsed["parts"],
+        "totals": {
+            "parts": len(parsed["parts"]),
+            "bytes": sum(p["bytes"] for p in parsed["parts"]),
+            "ids": len(parsed["ids"]),
+            "interactive": len(interactive),
+            "actions": len(parsed["actions"]),
+            "invokes": len(parsed["invokes"]),
+            "shortcuts": len(parsed["shortcuts"]),
+            "flow_tags": len(parsed["flow_tags"]),
+            "dynamic_ids": len(parsed["dyn_ids"]),
+            "handlers": len(rust["handlers"]),
+            "findings_blocking": sum(1 for f in findings if f["blocking"]),
+            "findings_info": sum(1 for f in findings if not f["blocking"]),
+        },
+        "rust": {"handler_count": len(rust["handlers"]), "commands": sorted(rust["handlers"])},
+        "ids": parsed["ids"],
+        "dynamic_ids": parsed["dyn_ids"],
+        "class_refs": parsed["class_refs"],
+        "actions": parsed["actions"],
+        "shortcuts": parsed["shortcuts"],
+        "flow_tags": parsed["flow_tags"],
+        "invokes": parsed["invokes"],
+        "unparsed": parsed["unparsed"],
+        "findings": findings,
+    }
+    return contract
+
+
+def serialize(contract) -> str:
+    return json.dumps(contract, ensure_ascii=False, indent=2, sort_keys=False) + "\n"
+
+
+# ─────────────────────────── 出口 ───────────────────────────
+
+def print_report(contract):
+    t = contract["totals"]
+    print(f"[契约] parts={t['parts']} bytes={t['bytes']} ids={t['ids']} 交互={t['interactive']} "
+          f"actions={t['actions']} invokes={t['invokes']} shortcuts={t['shortcuts']} "
+          f"flow_tags={t['flow_tags']} handlers={t['handlers']}")
+    if contract["unparsed"]["invoke_args"]:
+        print(f"[契约] ⚠️ 未解析 invoke args × {contract['unparsed']['invoke_args']}: "
+              f"{', '.join(contract['unparsed']['invoke_args_lines'][:8])}")
+    blocking = [f for f in contract["findings"] if f["blocking"]]
+    infos = [f for f in contract["findings"] if not f["blocking"]]
+    for f in blocking:
+        print(f"[BLOCK] {f['code']} {f['part']}:{f['line']} {f['detail']}")
+    for f in infos[:40]:
+        print(f"[info ] {f['code']} {f['part']}:{f['line']} {f['detail']}")
+    if len(infos) > 40:
+        print(f"[info ] …（另 {len(infos) - 40} 条 info，见 desktop-ui/ui-contract.json 的 findings）")
+    if not contract["findings"]:
+        print("[契约] 无 findings。")
+
+
+def cmd_check(root: str) -> int:
+    path = os.path.join(root, CONTRACT_REL)
+    fresh = serialize(build_contract(root))
+    if not os.path.isfile(path):
+        print(f"[check] FAIL：{CONTRACT_REL} 不存在。修法：跑 --update 并提交。")
+        return 1
+    committed = open(path, encoding="utf-8").read()
+    if committed == fresh:
+        print(f"[check] PASS：契约与真源一致（{CONTRACT_REL}）。")
+        return 0
+    import difflib
+    diff = list(difflib.unified_diff(committed.splitlines()[:4000], fresh.splitlines()[:4000],
+                                     "committed", "regenerated", lineterm="", n=1))
+    print(f"[check] FAIL：{CONTRACT_REL} 已过期（parts 或 main.rs 变了，契约没重生成）。")
+    for line in diff[:30]:
+        print("  " + line)
+    print("  修法：python3 plugins/scripts/ops/nt_ui_contract.py --update && git add desktop-ui/ui-contract.json")
+    return 1
+
+
+def cmd_selftest() -> int:
+    """合成夹具：每类判据必须**见红**，干净夹具必须**全绿**（新门先证能失败）。"""
+    import tempfile
+    tmp = tempfile.mkdtemp(prefix="nt-ui-contract-selftest-")
+    parts = os.path.join(tmp, PARTS_DIR)
+    os.makedirs(parts)
+    os.makedirs(os.path.join(tmp, "desktop-ui", "src"))
+    dirty = """<!doctype html><html><body>
+<button id="btn-ok" aria-label="ok">OK</button>
+<button id="dup-x" title="a">A</button>
+<button id="dup-x">B</button>
+<div id="orphan-div" onclick="go()">无 aria</div>
+<label>名字<input id="lab-in"></label>
+<input id="ph-in" placeholder="x">
+<script>
+const ACTIONS = [
+  { label: "好动作", cli: "读口 good_read", run: () => console.log("x") },
+  { label: "坏动作", run: () => console.log("y") },
+];
+const FLOW_TAG_CLASS = { "电脑": "computer" };
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { }
+});
+async function boot() {
+  wire("btn-ok", () => {});
+  wire("ghost-wire", () => {});
+  await invoke("ghost_cmd");
+  await invoke("real_cmd", { wrongKey: 1 });
+  await invoke("real_cmd2", { realThing2 });
+  const dyn = document.createElement("div"); dyn.id = "dyn-el"; $("dyn-el");
+}
+</script></body></html>
+"""
+    open(os.path.join(parts, "01-x.html"), "w", encoding="utf-8").write(dirty)
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write("""#[tauri::command]
+fn real_cmd(real_thing: String) -> Result<(), String> { Ok(()) }
+#[tauri::command]
+fn real_cmd2(real_thing2: String) -> Result<(), String> { Ok(()) }
+#[tauri::command]
+fn dead_cmd(x: u32) -> Result<(), String> { Ok(()) }
+fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![real_cmd, real_cmd2, real_thing_no]); }
+""")
+    checks = []
+    c = build_contract(tmp)
+    codes = {f["code"] for f in c["findings"] if f["blocking"]}
+    want = {"invoke_cmd_not_registered", "ipc_arg_unknown", "ipc_arg_missing",
+            "action_missing_cli", "duplicate_id", "js_ref_missing_id", "command_not_registered"}
+    for w in sorted(want):
+        ok = w in codes
+        checks.append((ok, f"夹具A 判红 {w}"))
+    ok5 = any(f["code"] == "unnamed_interactive" for f in c["findings"])
+    checks.append((ok5, "夹具A info unnamed_interactive"))
+    ok8 = any(f["code"] == "id_never_referenced" for f in c["findings"])
+    checks.append((ok8, "夹具A info id_never_referenced"))
+    ok_sh = not any("real_cmd2" in f["detail"] for f in c["findings"])
+    checks.append((ok_sh, "夹具A shorthand 键（{ realThing2 }）不误报"))
+    ok_dyn = not any("dyn-el" in f["detail"] for f in c["findings"])
+    checks.append((ok_dyn, "夹具A 动态 id（dyn.id = \"dyn-el\"）不误报"))
+    ok_lab = not any(f["code"] == "unnamed_interactive" and "lab-in" in f["detail"] for f in c["findings"])
+    checks.append((ok_lab, "夹具A wrapping label 可及名（lab-in 不误报）"))
+    ok_ph = any(f["code"] == "unnamed_interactive" and "ph-in" in f["detail"] for f in c["findings"])
+    checks.append((ok_ph, "夹具A 仅 placeholder（ph-in 报 info）"))
+
+    clean = """<!doctype html><html><body>
+<button id="btn-ok" aria-label="ok">OK</button>
+<script>
+const ACTIONS = [ { label: "好动作", cli: "读口 good_read", run: () => {} } ];
+async function boot() { wire("btn-ok", () => {}); await invoke("real_cmd", { realThing: "1" }); }
+</script></body></html>
+"""
+    open(os.path.join(parts, "01-x.html"), "w", encoding="utf-8").write(clean)
+    open(os.path.join(tmp, MAIN_RS), "w", encoding="utf-8").write("""#[tauri::command]
+fn real_cmd(real_thing: String) -> Result<(), String> { Ok(()) }
+fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![real_cmd]); }
+""")
+    c2 = build_contract(tmp)
+    ok = not any(f["blocking"] for f in c2["findings"])
+    checks.append((ok, f"夹具B 干净 ⇒ 0 blocking（实际 {[f['code'] for f in c2['findings'] if f['blocking']]}）"))
+
+    path = os.path.join(tmp, CONTRACT_REL)
+    open(path, "w", encoding="utf-8").write(serialize(c2))
+    rc_check_clean = cmd_check(tmp)
+    open(os.path.join(parts, "01-x.html"), "a", encoding="utf-8").write("\n<!-- drift -->\n")
+    rc_check_drift = cmd_check(tmp)
+    checks.append((rc_check_clean == 0, "夹具B 契约新鲜 ⇒ --check PASS"))
+    checks.append((rc_check_drift == 1, "夹具B 改动后 ⇒ --check FAIL（漂移门有牙）"))
+
+    fails = [name for ok, name in checks if not ok]
+    for ok, name in checks:
+        print(f"[selftest] {'PASS' if ok else 'FAIL'} {name}")
+    print(f"[selftest] {len(checks) - len(fails)}/{len(checks)} PASS；夹具目录 {tmp}")
+    return 1 if fails else 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="desktop-ui UI 契约生成器 + 静态门")
+    ap.add_argument("--update", action="store_true", help="重生成 desktop-ui/ui-contract.json")
+    ap.add_argument("--check", action="store_true", help="漂移门：契约是否过期")
+    ap.add_argument("--strict", action="store_true", help="blocking finding ⇒ rc=1")
+    ap.add_argument("--selftest", action="store_true", help="合成夹具自证能失败")
+    ap.add_argument("--root", default=REPO, help="仓库根（默认自动定位；selftest 用）")
+    args = ap.parse_args()
+
+    if args.selftest:
+        return cmd_selftest()
+    if args.check:
+        rc = cmd_check(args.root)
+        if args.strict:
+            contract = build_contract(args.root)
+            blocking = [f for f in contract["findings"] if f["blocking"]]
+            if blocking:
+                print(f"[check] FAIL：{len(blocking)} 条 blocking finding：")
+                for f in blocking[:20]:
+                    print(f"  {f['code']} {f['part']}:{f['line']} {f['detail']}")
+                rc = 1
+        return rc
+
+    contract = build_contract(args.root)
+    print_report(contract)
+    if args.update:
+        path = os.path.join(args.root, CONTRACT_REL)
+        open(path, "w", encoding="utf-8").write(serialize(contract))
+        print(f"[契约] 已写入 {CONTRACT_REL}")
+    blocking = [f for f in contract["findings"] if f["blocking"]]
+    if args.strict and blocking:
+        print(f"[契约] --strict：{len(blocking)} 条 blocking ⇒ FAIL")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -574,6 +574,14 @@ jobs:
           ( cd desktop-ui && cargo build --locked 2>&1 | tail -30 )
           python3 plugins/scripts/ops/check-desktop-capabilities.py
 
+      # UI 契约门（nsh 熔炼 2026-10-19）：parts + main.rs 是唯一真源，
+      #   desktop-ui/ui-contract.json 是生成物 ⇒ 改真源不重生成即红。
+      #   --strict 同时拦：invoke 键名与 Rust 形参对不上（P0 静默类）、
+      #   cmd 未在 generate_handler! 注册、S1 动作表缺 cli/run、重复 id、
+      #   JS 引用不存在的 id。只做静态面判据；渲染/交互仍归 nt_neobot_realprobe.py。
+      - name: UI contract gate — parts ↔ ui-contract.json (drift + 静态判据)
+        run: python3 plugins/scripts/ops/nt_ui_contract.py --check --strict
+
       # 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
       #   ⇒ 依赖子树已被上一条编好，几乎不额外花时间，却白拿 479 条测试
       #   —— 而这 479 条此前**从未**在任何 CI 路径上跑过

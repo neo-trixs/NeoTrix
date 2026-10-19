@@ -1,0 +1,1869 @@
+{
+  "about": "desktop-ui UI 契约（生成物，勿手改；真源 = desktop-ui/parts/*.html + desktop-ui/src/main.rs）。生成/检查：plugins/scripts/ops/nt_ui_contract.py。方法论来源：longbridge/nsh（Apache-2.0）的「模型可读文档 + 框架自带检查 + 拒绝信息教修法」三纪律；代码为自成实现。",
+  "schema": 1,
+  "regen": "python3 plugins/scripts/ops/nt_ui_contract.py --update",
+  "parts": [
+    {
+      "file": "01-head.html",
+      "bytes": 8562
+    },
+    {
+      "file": "02-main-css.html",
+      "bytes": 11100
+    },
+    {
+      "file": "03-panel-css.html",
+      "bytes": 14549
+    },
+    {
+      "file": "04-avatar-css-sidebar.html",
+      "bytes": 14596
+    },
+    {
+      "file": "05-main-panel.html",
+      "bytes": 12765
+    },
+    {
+      "file": "06-script-avatar.html",
+      "bytes": 11092
+    },
+    {
+      "file": "07-script-utils-panel.html",
+      "bytes": 12199
+    },
+    {
+      "file": "08-script-loaders.html",
+      "bytes": 28233
+    },
+    {
+      "file": "09-script-desktop-routines.html",
+      "bytes": 10899
+    },
+    {
+      "file": "10-script-chat.html",
+      "bytes": 21041
+    },
+    {
+      "file": "11-script-boot.html",
+      "bytes": 13315
+    }
+  ],
+  "totals": {
+    "parts": 11,
+    "bytes": 158351,
+    "ids": 96,
+    "interactive": 47,
+    "actions": 15,
+    "invokes": 39,
+    "shortcuts": 2,
+    "flow_tags": 3,
+    "dynamic_ids": 1,
+    "handlers": 51,
+    "findings_blocking": 0,
+    "findings_info": 2
+  },
+  "rust": {
+    "handler_count": 51,
+    "commands": [
+      "approvals_pending",
+      "approve_finding",
+      "attachment_add",
+      "attachment_list",
+      "attachment_remove",
+      "chat_cancel",
+      "chat_send",
+      "chat_send_stream",
+      "convo_archive",
+      "convo_cost",
+      "convo_list",
+      "convo_messages",
+      "convo_pin",
+      "convo_search",
+      "deny_finding",
+      "diagnostics",
+      "get_surfaces",
+      "memory_clear",
+      "memory_get",
+      "memory_set",
+      "memory_undo",
+      "open_local_terminal",
+      "ping",
+      "plugin_disable",
+      "plugin_enable",
+      "plugin_install",
+      "plugins_list",
+      "probe_chat_target",
+      "provider_remove",
+      "provider_save",
+      "provider_set_enabled",
+      "routine_register",
+      "routine_remove",
+      "routines_list",
+      "screen_record_delete",
+      "screen_record_is_recording",
+      "screen_record_list",
+      "screen_record_start",
+      "screen_record_status",
+      "screen_record_stop",
+      "set_chat_target",
+      "set_panel_width",
+      "set_policy_mode",
+      "set_theme",
+      "settings_snapshot",
+      "task_steps",
+      "tasks_recent",
+      "updater_keygen",
+      "updater_sign",
+      "web_fetch",
+      "web_search"
+    ]
+  },
+  "ids": [
+    {
+      "id": "app",
+      "tag": "div",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 141,
+      "classes": [
+        "frame"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "btn-new-convo",
+      "tag": "button",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 146,
+      "classes": [
+        "sb-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "sb-close",
+      "tag": "button",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 147,
+      "classes": [
+        "sb-icon",
+        "sb-close"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "sidebar-search",
+      "tag": "input",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 152,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "convo-list",
+      "tag": "div",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 154,
+      "classes": [
+        "bot-list",
+        "scroll"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "sb-menu",
+      "tag": "div",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 156,
+      "classes": [
+        "sb-menu"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "nav-approval-count",
+      "tag": "span",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 162,
+      "classes": [
+        "badge-count"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "sb-user",
+      "tag": "button",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 166,
+      "classes": [
+        "sb-user"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "ping-out",
+      "tag": "span",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 170,
+      "classes": [
+        "user-sub"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "sb-scrim",
+      "tag": "button",
+      "part": "04-avatar-css-sidebar.html",
+      "line": 176,
+      "classes": [
+        "sb-scrim"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "bots-toggle",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 4,
+      "classes": [
+        "ghost-icon",
+        "menu-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "name-btn",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 5,
+      "classes": [
+        "name-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "active-avatar",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 6,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "active-name",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 7,
+      "classes": [
+        "active-name"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "top-status",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 11,
+      "classes": [
+        "top-status"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chat-cost",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 12,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chat-flag",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 13,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chat-search-toggle",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 14,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-pin",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 15,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-archive",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 16,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "panel-toggle",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 17,
+      "classes": [
+        "panel-toggle"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-search-row",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 20,
+      "classes": [
+        "search-row"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chat-search",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 23,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-search-go",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 25,
+      "classes": [
+        "quiet-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "chat-hits",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 27,
+      "classes": [
+        "hits",
+        "scroll"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chat-log",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 29,
+      "classes": [
+        "scroll"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "scroll-bottom",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 30,
+      "classes": [
+        "scroll-bottom"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "target-hint",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 35,
+      "classes": [
+        "target-hint"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "target-hint-text",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 36,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "target-hint-retry",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 37,
+      "classes": [
+        "target-hint-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "target-hint-x",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 38,
+      "classes": [
+        "target-hint-x"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "attach-tray",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 40,
+      "classes": [
+        "attach-tray"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "attach-btn",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 42,
+      "classes": [
+        "attach"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-input",
+      "tag": "textarea",
+      "part": "05-main-panel.html",
+      "line": 43,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-send",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 44,
+      "classes": [
+        "send"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-cancel",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 45,
+      "classes": [
+        "send",
+        "stop-mode"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chip-model",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 49,
+      "classes": [
+        "chip"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "chip-model-label",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 49,
+      "classes": [
+        "chip-label"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chip-model-menu",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 50,
+      "classes": [
+        "chip-menu"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chip-policy",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 53,
+      "classes": [
+        "chip"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "chip-policy-label",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 53,
+      "classes": [
+        "chip-label"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "chip-policy-menu",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 54,
+      "classes": [
+        "chip-menu"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "chat-status",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 57,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "panel-resizer",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 62,
+      "classes": [
+        "panel-resizer"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "panel",
+      "tag": "aside",
+      "part": "05-main-panel.html",
+      "line": 64,
+      "classes": [
+        "panel"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "panel-title",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 66,
+      "classes": [
+        "panel-title"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "panel-settings",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 68,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "panel-close",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 69,
+      "classes": [
+        "ghost-icon",
+        "panel-x"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "screen-card",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 72,
+      "classes": [
+        "screen"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "mini-desk",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 72,
+      "classes": [
+        "desktop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "screen-label",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 74,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "take-control",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 75,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "routine-list",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 78,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "routine-new",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 79,
+      "classes": [
+        "quiet"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "rt-back",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 86,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "rt-name",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 90,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "rt-freq",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 91,
+      "classes": [
+        "chips"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "rt-instruction",
+      "tag": "textarea",
+      "part": "05-main-panel.html",
+      "line": 92,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "rt-status",
+      "tag": "p",
+      "part": "05-main-panel.html",
+      "line": 93,
+      "classes": [
+        "muted"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "rt-save",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 94,
+      "classes": [
+        "ghost-btn"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "tasks-refresh",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 99,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "approval-count",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 105,
+      "classes": [
+        "badge-count"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "approvals-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 106,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "tasks-note",
+      "tag": "p",
+      "part": "05-main-panel.html",
+      "line": 108,
+      "classes": [
+        "muted"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "tasks",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 109,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "steps",
+      "tag": "ul",
+      "part": "05-main-panel.html",
+      "line": 110,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "settings-refresh",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 120,
+      "classes": [
+        "ghost-icon"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "settings-tab-general",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 125,
+      "classes": [
+        "settings-tab",
+        "active"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "settings-tab-models",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 126,
+      "classes": [
+        "settings-tab"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "settings-tab-plugins",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 127,
+      "classes": [
+        "settings-tab"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "settings-sec-general",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 129,
+      "classes": [
+        "settings-sec"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-labelledby"
+    },
+    {
+      "id": "settings-sec-models",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 130,
+      "classes": [
+        "settings-sec"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-labelledby"
+    },
+    {
+      "id": "models-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 131,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "providers-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 133,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "pv-form",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 134,
+      "classes": [
+        "set-card"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "pv-name",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 136,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "pv-url",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 137,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "pv-key",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 138,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "pv-model",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 139,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "label"
+    },
+    {
+      "id": "pv-save",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 141,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "pv-reset",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 142,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "settings-sec-plugins",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 147,
+      "classes": [
+        "settings-sec"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-labelledby"
+    },
+    {
+      "id": "plugins-box",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 149,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "plugin-install",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 151,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "takeover",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 158,
+      "classes": [
+        "stage"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "stage-avatar",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 160,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "stage-name",
+      "tag": "span",
+      "part": "05-main-panel.html",
+      "line": 160,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "stage-terminal",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 162,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "title"
+    },
+    {
+      "id": "stage-release",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 163,
+      "classes": [
+        "btn-sm"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "content"
+    },
+    {
+      "id": "stage-close",
+      "tag": "button",
+      "part": "05-main-panel.html",
+      "line": 164,
+      "classes": [
+        "stage-close"
+      ],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "stage-desk",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 167,
+      "classes": [
+        "desktop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "palette-backdrop",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 169,
+      "classes": [
+        "palette-backdrop"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "palette",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 169,
+      "classes": [
+        "palette"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "palette-input",
+      "tag": "input",
+      "part": "05-main-panel.html",
+      "line": 170,
+      "classes": [],
+      "interactive": true,
+      "named": true,
+      "name_source": "aria-label"
+    },
+    {
+      "id": "palette-list",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 171,
+      "classes": [
+        "palette-list",
+        "scroll"
+      ],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    },
+    {
+      "id": "toast-container",
+      "tag": "div",
+      "part": "05-main-panel.html",
+      "line": 173,
+      "classes": [],
+      "interactive": false,
+      "named": true,
+      "name_source": "none"
+    }
+  ],
+  "dynamic_ids": [
+    {
+      "id": "chat-stream",
+      "part": "10-script-chat.html",
+      "line": 309
+    }
+  ],
+  "class_refs": [
+    "bubble",
+    "empty-thread",
+    "menu-row",
+    "panel-x",
+    "pmode",
+    "settings-sec",
+    "settings-tab",
+    "sidebar",
+    "window"
+  ],
+  "actions": [
+    {
+      "label": "面板：电脑",
+      "cli": "UI 模式切换（无状态变更）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 4
+    },
+    {
+      "label": "电脑：接管控制",
+      "cli": "UI 接管层；真接管 = 层内「打开本机终端」（写口 open_local_terminal）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 5
+    },
+    {
+      "label": "例行：新建 routine",
+      "cli": "写口 routine_register（≥900s / ≤2000 字 / 同名拒）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 6
+    },
+    {
+      "label": "例行：刷新清单",
+      "cli": "读口 routines_list",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 7
+    },
+    {
+      "label": "任务与审批：刷新",
+      "cli": "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 8
+    },
+    {
+      "label": "会话：流式发送",
+      "cli": "写口 chat_send_stream（事件 chat-delta/chat-done）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 9
+    },
+    {
+      "label": "会话：取消在飞",
+      "cli": "写口 chat_cancel",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 10
+    },
+    {
+      "label": "会话：搜消息",
+      "cli": "读口 convo_search",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 11
+    },
+    {
+      "label": "会话：刷新列表",
+      "cli": "读口 convo_list（含 preview / last_at / task_count）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 12
+    },
+    {
+      "label": "电脑：开始录屏",
+      "cli": "写口 screen_record_start（2026-10-19：效果落对话流，不占面板）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 13
+    },
+    {
+      "label": "电脑：停止录屏",
+      "cli": "写口 screen_record_stop（2026-10-19：效果落对话流，不占面板）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 14
+    },
+    {
+      "label": "设置：通用 / 模型 / 插件",
+      "cli": "只读投影（读口 settings_snapshot）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 15
+    },
+    {
+      "label": "面板：显示 / 隐藏",
+      "cli": "UI 切换（无状态变更）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 16
+    },
+    {
+      "label": "连通性：目标预检",
+      "cli": "读口 probe_chat_target（启动期依赖提示；未就绪即亮横幅）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 17
+    },
+    {
+      "label": "连通性：ping",
+      "cli": "invoke ping（无 CLI 等价，纯链路探针）",
+      "has_run": true,
+      "part": "11-script-boot.html",
+      "line": 18
+    }
+  ],
+  "shortcuts": [
+    {
+      "combo": "mod+k",
+      "part": "11-script-boot.html",
+      "line": 26
+    },
+    {
+      "combo": "mod+\\\\",
+      "part": "11-script-boot.html",
+      "line": 197
+    }
+  ],
+  "flow_tags": [
+    {
+      "tag": "电脑",
+      "class": "computer",
+      "part": "10-script-chat.html"
+    },
+    {
+      "tag": "任务",
+      "class": "tasks",
+      "part": "10-script-chat.html"
+    },
+    {
+      "tag": "录屏",
+      "class": "record",
+      "part": "10-script-chat.html"
+    }
+  ],
+  "invokes": [
+    {
+      "cmd": "set_panel_width",
+      "part": "07-script-utils-panel.html",
+      "line": 195,
+      "has_args": true,
+      "args_keys": [
+        "width"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "tasks_recent",
+      "part": "08-script-loaders.html",
+      "line": 2,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_list",
+      "part": "08-script-loaders.html",
+      "line": 5,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "task_steps",
+      "part": "08-script-loaders.html",
+      "line": 27,
+      "has_args": true,
+      "args_keys": [
+        "taskId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "settings_snapshot",
+      "part": "08-script-loaders.html",
+      "line": 218,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "set_chat_target",
+      "part": "08-script-loaders.html",
+      "line": 224,
+      "has_args": true,
+      "args_keys": [
+        "kind",
+        "name"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "set_policy_mode",
+      "part": "08-script-loaders.html",
+      "line": 234,
+      "has_args": true,
+      "args_keys": [
+        "mode"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "set_theme",
+      "part": "08-script-loaders.html",
+      "line": 242,
+      "has_args": true,
+      "args_keys": [
+        "theme"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "provider_set_enabled",
+      "part": "08-script-loaders.html",
+      "line": 323,
+      "has_args": true,
+      "args_keys": [
+        "name",
+        "enabled"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "provider_remove",
+      "part": "08-script-loaders.html",
+      "line": 339,
+      "has_args": true,
+      "args_keys": [
+        "name"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "settings_snapshot",
+      "part": "08-script-loaders.html",
+      "line": 380,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "plugins_list",
+      "part": "08-script-loaders.html",
+      "line": 402,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "plugin_disable",
+      "part": "08-script-loaders.html",
+      "line": 452,
+      "has_args": true,
+      "args_keys": [
+        "name"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "plugin_enable",
+      "part": "08-script-loaders.html",
+      "line": 473,
+      "has_args": true,
+      "args_keys": [
+        "name"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "approvals_pending",
+      "part": "08-script-loaders.html",
+      "line": 483,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "approve_finding",
+      "part": "08-script-loaders.html",
+      "line": 537,
+      "has_args": true,
+      "args_keys": [
+        "findingId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "deny_finding",
+      "part": "08-script-loaders.html",
+      "line": 543,
+      "has_args": true,
+      "args_keys": [
+        "findingId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "screen_record_start",
+      "part": "09-script-desktop-routines.html",
+      "line": 6,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "screen_record_stop",
+      "part": "09-script-desktop-routines.html",
+      "line": 6,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "routines_list",
+      "part": "09-script-desktop-routines.html",
+      "line": 33,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "routine_remove",
+      "part": "09-script-desktop-routines.html",
+      "line": 65,
+      "has_args": true,
+      "args_keys": [
+        "name"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "routine_register",
+      "part": "09-script-desktop-routines.html",
+      "line": 104,
+      "has_args": true,
+      "args_keys": [
+        "name",
+        "intervalSecs",
+        "instruction"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "tasks_recent",
+      "part": "09-script-desktop-routines.html",
+      "line": 224,
+      "has_args": true,
+      "args_keys": [
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_list",
+      "part": "10-script-chat.html",
+      "line": 46,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "attachment_list",
+      "part": "10-script-chat.html",
+      "line": 86,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "attachment_remove",
+      "part": "10-script-chat.html",
+      "line": 100,
+      "has_args": true,
+      "args_keys": [
+        "id"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_cost",
+      "part": "10-script-chat.html",
+      "line": 179,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_messages",
+      "part": "10-script-chat.html",
+      "line": 184,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "chat_send_stream",
+      "part": "10-script-chat.html",
+      "line": 303,
+      "has_args": true,
+      "args_keys": [
+        "convoId",
+        "text",
+        "title"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "chat_cancel",
+      "part": "10-script-chat.html",
+      "line": 331,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "attachment_add",
+      "part": "10-script-chat.html",
+      "line": 347,
+      "has_args": true,
+      "args_keys": [
+        "convoId"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_search",
+      "part": "10-script-chat.html",
+      "line": 365,
+      "has_args": true,
+      "args_keys": [
+        "query",
+        "convoId",
+        "limit"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_pin",
+      "part": "10-script-chat.html",
+      "line": 398,
+      "has_args": true,
+      "args_keys": [
+        "id",
+        "pinned"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "convo_archive",
+      "part": "10-script-chat.html",
+      "line": 407,
+      "has_args": true,
+      "args_keys": [
+        "id",
+        "archived"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "probe_chat_target",
+      "part": "10-script-chat.html",
+      "line": 428,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "ping",
+      "part": "11-script-boot.html",
+      "line": 18,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "plugin_install",
+      "part": "11-script-boot.html",
+      "line": 73,
+      "has_args": false,
+      "args_keys": [],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "open_local_terminal",
+      "part": "11-script-boot.html",
+      "line": 159,
+      "has_args": true,
+      "args_keys": [
+        "cwd"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    },
+    {
+      "cmd": "provider_save",
+      "part": "11-script-boot.html",
+      "line": 176,
+      "has_args": true,
+      "args_keys": [
+        "name",
+        "baseUrl",
+        "keyEnv",
+        "model",
+        "enabled"
+      ],
+      "args_parsed": true,
+      "has_spread": false,
+      "has_computed": false
+    }
+  ],
+  "unparsed": {
+    "invoke_args": 0,
+    "invoke_args_lines": [],
+    "spread_objects": 0,
+    "computed_objects": 0
+  },
+  "findings": [
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `panel`（<aside>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 64
+    },
+    {
+      "code": "id_never_referenced",
+      "blocking": false,
+      "detail": "id `palette`（<div>）无 id 引用、类选择器也不覆盖 —— 可能是死标记（审阅用）。 修法：如属纯 CSS 锚点可忽略；否则接线或删除",
+      "part": "05-main-panel.html",
+      "line": 169
+    }
+  ]
+}
