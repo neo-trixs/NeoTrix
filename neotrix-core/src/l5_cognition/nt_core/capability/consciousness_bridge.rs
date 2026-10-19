@@ -51,6 +51,18 @@ pub struct WisdomBridge {
 
 static BRIDGE: OnceLock<WisdomBridge> = OnceLock::new();
 
+/// 测试互斥锁 —— `bridge()` 是进程级单例，多测试并行写 `value_weights`/`narrative` 会互踩
+/// （2026-10-19 全量套件实测：test_bridge_value_check 被 self_tests 的写入覆盖而偶发红）。
+/// 测试构建中所有触碰单例可变状态的用例与 SelfTest 经此串行化；产线构建零存在。
+#[cfg(test)]
+static BRIDGE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+/// 获取单例串行锁（中毒恢复：某用例 panic 不楔死其余用例）。
+#[cfg(test)]
+fn bridge_test_guard() -> std::sync::MutexGuard<'static, ()> {
+    BRIDGE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// 获取全局桥接实例。
 pub fn bridge() -> &'static WisdomBridge {
     BRIDGE.get_or_init(|| WisdomBridge {
@@ -190,6 +202,8 @@ mod tests {
 
     #[test]
     fn test_bridge_value_check() -> Result<(), String> {
+        // 单例串行：防他测并行覆盖 value_weights（全量套件曾偶发 Allow 假阴性）
+        let _g = bridge_test_guard();
         let b = bridge();
         b.sync_value_weights(HashMap::from([
             ("autonomy".into(), 0.95),
@@ -204,6 +218,7 @@ mod tests {
 
     #[test]
     fn test_narrative_injection() {
+        let _g = bridge_test_guard();
         let b = bridge();
         b.enable_narrative_injection();
         b.set_narrative("I am NeoTrix".into());
@@ -212,6 +227,7 @@ mod tests {
 
     #[test]
     fn test_dispatch_through_bridge() {
+        let _g = bridge_test_guard();
         let b = bridge();
         // 创建一个 mock bus
         let mut bus = crate::l5_cognition::nt_core::capability::native_bus::NativeBus::new();
@@ -235,12 +251,14 @@ mod tests {
 
     #[test]
     fn test_dispatch_unregistered_fails() {
+        let _g = bridge_test_guard();
         let b = bridge();
         assert!(b.dispatch_capability("nonexistent", "t", json!({})).is_err());
     }
 
     #[test]
     fn test_post_llm_health_decay() {
+        let _g = bridge_test_guard();
         let b = bridge();
         b.post_llm_record(true); // health = 0.9
         b.post_llm_record(false); // health = 0.81
@@ -257,6 +275,7 @@ mod self_tests {
     /// 验证 bridge 全链路健康
     #[test]  
     fn test_bridge_health() {
+        let _g = bridge_test_guard();
         let b = bridge();
         // 1. 价值权重已同步
         b.sync_value_weights(HashMap::from([("autonomy".into(), 0.95)]));
@@ -299,6 +318,9 @@ pub struct ConsciousnessBridgeSelfTest;
 impl crate::l0_substrate::nt_core_self_test::SelfTest for ConsciousnessBridgeSelfTest {
     fn name(&self) -> &str { "consciousness_bridge" }
     fn self_test(&self) -> Result<(), Vec<String>> {
+        // 单例串行：SelfTest 注册表可能被测试并发驱动
+        #[cfg(test)]
+        let _g = bridge_test_guard();
         let b = bridge();
         b.sync_value_weights(HashMap::from([("test".to_string(), 0.8)]));
         b.set_narrative("health check".into());
