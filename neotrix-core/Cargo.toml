@@ -343,6 +343,13 @@ name = "nt_whisper_spike"
 path = "examples/nt_whisper_spike.rs"
 required-features = ["onnx"]
 
+# PG 上机集成测（批 VI·第一步 B）：`TRADE_PG_DSN` 未设置即 skip（CI 无 PG service），
+# 真跑需 `--features postgres` + 本机 PG；命令见测试文件头 / migrations/README.md。
+[[test]]
+name = "nt_trade_pg_e2e"
+path = "tests/nt_trade_pg_e2e.rs"
+required-features = ["postgres"]
+
 [[bin]]
 name = "nt-source-score"
 path = "src/bin/nt_source_score.rs"
