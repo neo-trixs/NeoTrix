@@ -1712,34 +1712,7 @@ mod tests {
     /// R0-1 端到端：配了 Bearer 后，无凭证/错凭证 401，`/health` 免检。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn bearer_gate_end_to_end() {
-        use std::net::TcpListener as StdListener;
-
-        let dir = crate::nt_testutil::temp_dir("nt_gateway_bearer_e2e");
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        let cfg = crate::NeobotConfig {
-            dsh_api_url: String::new(),
-            workspace_dir: dir.clone(),
-            data_dir: dir.clone(),
-            ..crate::NeobotConfig::default_local().expect("默认配置")
-        };
-        let store = crate::open_store(&cfg).expect("store");
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: Some("test-bearer-1".to_owned()),
-            trade_api_base: None,
-        }));
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+        let (server, addr) = spawn_test_gateway("nt_gateway_bearer_e2e", Some("test-bearer-1")).await;
 
         fn get_status(addr: std::net::SocketAddr, path: &str, auth: Option<&str>) -> String {
             use std::io::{Read as _, Write as _};
@@ -1790,34 +1763,7 @@ mod tests {
     /// 配对路由在 Bearer 白名单里（`auth_open_path` 覆盖），故无须凭证。
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn pair_approve_never_echoes_code() {
-        use std::net::TcpListener as StdListener;
-
-        let dir = crate::nt_testutil::temp_dir("nt_gateway_pair_noecho");
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        let cfg = crate::NeobotConfig {
-            dsh_api_url: String::new(),
-            workspace_dir: dir.clone(),
-            data_dir: dir.clone(),
-            ..crate::NeobotConfig::default_local().expect("默认配置")
-        };
-        let store = crate::open_store(&cfg).expect("store");
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: Some("test-bearer-1".to_owned()),
-            trade_api_base: None,
-        }));
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+        let (server, addr) = spawn_test_gateway("nt_gateway_pair_noecho", Some("test-bearer-1")).await;
 
         fn post_json(addr: std::net::SocketAddr, path: &str, body: &str) -> (String, String) {
             use std::io::{Read as _, Write as _};
@@ -1867,6 +1813,59 @@ mod tests {
         server.abort();
     }
 
+    /// R12 同型根治：探端口→drop→`run_server` 自绑存在 TOCTOU（端口被并发测试抢占时，
+    /// 监听失败只表现为「未就绪」而非报错）⇒ 换端口重试 ≤3 次；返回 (server 句柄, 地址)。
+    async fn spawn_test_gateway_at(
+        cfg: &crate::NeobotConfig,
+        bearer: Option<&str>,
+    ) -> (
+        tokio::task::JoinHandle<Result<(), NtBotError>>,
+        std::net::SocketAddr,
+    ) {
+        use std::net::TcpListener as StdListener;
+        for attempt in 1..=3 {
+            let store = crate::open_store(cfg).expect("store");
+            let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
+            let addr = probe.local_addr().expect("addr");
+            drop(probe);
+            let server = tokio::spawn(run_server(GatewayConfig {
+                addr: addr.to_string(),
+                cfg: cfg.clone(),
+                store,
+                cost_gate: None,
+                bearer_token: bearer.map(str::to_owned),
+                trade_api_base: None,
+            }));
+            for _ in 0..50 {
+                if std::net::TcpStream::connect(addr).is_ok() {
+                    return (server, addr);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            eprintln!("gateway spawn attempt {attempt}/3 not ready on {addr}; retrying");
+        }
+        panic!("gateway not ready after 3 attempts");
+    }
+
+    /// 便捷形态：自建目录与配置（不播种、不回读 store 的测试用这个）。
+    async fn spawn_test_gateway(
+        tag: &str,
+        bearer: Option<&str>,
+    ) -> (
+        tokio::task::JoinHandle<Result<(), NtBotError>>,
+        std::net::SocketAddr,
+    ) {
+        let dir = crate::nt_testutil::temp_dir(tag);
+        std::fs::create_dir_all(&dir).expect("tmpdir");
+        let cfg = crate::NeobotConfig {
+            dsh_api_url: String::new(),
+            workspace_dir: dir.clone(),
+            data_dir: dir,
+            ..crate::NeobotConfig::default_local().expect("默认配置")
+        };
+        spawn_test_gateway_at(&cfg, bearer).await
+    }
+
     /// 端到端核行为：默认维度 + 自定义维度都能产出可点积的向量。
     #[test]
     fn embeddings_kernel_在默认与自定义维度都可点积() {
@@ -1907,41 +1906,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn sse_端到端返回role_content_finish_done四段() {
         use std::io::{Read as _, Write as _};
-        use std::net::TcpListener as StdListener;
 
-        let dir = crate::nt_testutil::temp_dir("nt_gateway_sse");
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        let cfg = crate::NeobotConfig {
-            dsh_api_url: String::new(),
-            workspace_dir: dir.clone(),
-            data_dir: dir.clone(),
-            ..crate::NeobotConfig::default_local().expect("默认配置")
-        };
-        let store = crate::open_store(&cfg).expect("store");
-
-        // 先占端口再释放，拿到一个几乎不会撞的地址。
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: None,
-        }));
-        // 等 listener 起来（最多 ~50 × 20ms）。
-        let mut ready = false;
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        assert!(ready, "服务端未在 1s 内监听 {addr}");
+        let (server, addr) = spawn_test_gateway("nt_gateway_sse", None).await;
 
         // 先用同一条客户端路径验一个最简端点，把「客户端写法错」与「SSE 错」分开。
         let mut probe = std::net::TcpStream::connect(addr).expect("probe connect");
@@ -2025,38 +1991,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn chat_completions_带tools但引擎不支持时显式拒绝() {
         use std::io::{Read as _, Write as _};
-        use std::net::TcpListener as StdListener;
 
-        let dir = crate::nt_testutil::temp_dir("nt_gateway_caller_tools");
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        let cfg = crate::NeobotConfig {
-            dsh_api_url: String::new(),
-            workspace_dir: dir.clone(),
-            data_dir: dir.clone(),
-            ..crate::NeobotConfig::default_local().expect("默认配置")
-        };
-        let store = crate::open_store(&cfg).expect("store");
-
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: None,
-        }));
-        let mut ready = false;
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        assert!(ready, "服务端未在 1s 内监听 {addr}");
+        let (server, addr) = spawn_test_gateway("nt_gateway_caller_tools", None).await;
 
         let mut s = std::net::TcpStream::connect(addr).expect("connect");
         s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
@@ -2116,7 +2052,6 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn turn_wait三态_200真值_404_只读() {
         use std::io::{Read as _, Write as _};
-        use std::net::TcpListener as StdListener;
 
         let dir = crate::nt_testutil::temp_dir("nt_gateway_wait");
         std::fs::create_dir_all(&dir).expect("tmpdir");
@@ -2143,26 +2078,7 @@ mod tests {
         };
         let rows_before = store.list_tasks(100).expect("list").len();
 
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: None,
-        }));
-        let mut ready = false;
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        assert!(ready, "未监听 {addr}");
+        let (server, addr) = spawn_test_gateway_at(&cfg, None).await;
 
         // ③ 只读：GET 后 tasks 行数必须不变（睡一拍防异步）。
         let mut s = std::net::TcpStream::connect(addr).expect("connect");
@@ -2235,39 +2151,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn turn_端到端跑完一整轮并以done收尾() {
         use std::io::{Read as _, Write as _};
-        use std::net::TcpListener as StdListener;
 
-        let dir = crate::nt_testutil::temp_dir("nt_gateway_turn");
-        std::fs::create_dir_all(&dir).expect("tmpdir");
-        let cfg = crate::NeobotConfig {
-            dsh_api_url: String::new(),
-            workspace_dir: dir.clone(),
-            data_dir: dir.clone(),
-            ..crate::NeobotConfig::default_local().expect("默认配置")
-        };
-        let store = crate::open_store(&cfg).expect("store");
-
-        let probe = StdListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: None,
-        }));
-        let mut ready = false;
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        assert!(ready, "服务端未在 1s 内监听 {addr}");
+        let (server, addr) = spawn_test_gateway("nt_gateway_turn", None).await;
 
         let mut s = std::net::TcpStream::connect(addr).expect("connect");
         s.set_read_timeout(Some(std::time::Duration::from_secs(15)))
@@ -2499,26 +2384,7 @@ mod tests {
                 enabled: true,
             })
             .expect("provider");
-        let probe = std::net::TcpListener::bind("127.0.0.1:0").expect("bind probe");
-        let addr = probe.local_addr().expect("addr");
-        drop(probe);
-        let server = tokio::spawn(run_server(GatewayConfig {
-            addr: addr.to_string(),
-            cfg,
-            store,
-            cost_gate: None,
-            bearer_token: None,
-            trade_api_base: None,
-        }));
-        let mut ready = false;
-        for _ in 0..50 {
-            if std::net::TcpStream::connect(addr).is_ok() {
-                ready = true;
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-        assert!(ready, "服务端未在 1s 内监听 {addr}");
+        let (server, addr) = spawn_test_gateway_at(&cfg, None).await;
         (addr, server)
     }
 
