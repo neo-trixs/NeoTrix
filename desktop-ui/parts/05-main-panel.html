@@ -28,6 +28,12 @@
     <div class="thread-wrap">
       <div id="chat-log" class="scroll" aria-live="polite"></div>
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
+      <!-- 2026-10-19 dsh-pet 吸收（属 neobot 的 pet）：空会话态吉祥物。
+           物理在核内（nt_pet 运动学 → pet_throw_path / pet_wander），渲染在壳里；
+           有宠包（pet_list）用其精灵，没有则内置海豚。有消息即收，不占正文。 -->
+      <div id="pet-sprite" class="pet-sprite" role="img" aria-label="neobot 的宠物（可拖动）" title="拖我" hidden>
+        <span class="pet-face" id="pet-face">🐬</span>
+      </div>
     </div>
     <div class="composer">
       <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。
@@ -49,10 +55,8 @@
           <button class="chip" id="chip-model" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-model-menu" title="聊天模型：点开切换（下次发送生效）"><span data-ic="providers"></span><span class="chip-label" id="chip-model-label">模型…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
           <div class="chip-menu" id="chip-model-menu" role="menu" aria-label="切换聊天模型" hidden></div>
         </div>
-        <div class="chip-wrap">
-          <button class="chip" id="chip-policy" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-policy-menu" title="权限策略：点开切换（下一轮生效）"><span data-ic="approvals"></span><span class="chip-label" id="chip-policy-label">权限…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
-          <div class="chip-menu" id="chip-policy-menu" role="menu" aria-label="切换权限策略" hidden></div>
-        </div>
+        <!-- 2026-10-19 用户指令：撤「权限」选择芯片 —— 权限 = 后端逐动作判级
+             （智能自主选择：规则放行即干 / 问转挂批 / 拒即停），不再给用户摆档位开关。 -->
       </div>
       <p class="composer-note"><span id="chat-status"></span></p>
     </div>
@@ -62,24 +66,18 @@
     <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" title="拖动调整面板宽度（双击复位）"></div>
   </main>
   <aside class="panel" id="panel" aria-label="面板">
+    <!-- 2026-10-19 用户指令：右栏改走生成式 UI（panel_view 按会话/任务组装 block；
+         渲染器见 11-script-genui）。旧「电脑 = 一屏迷你桌面」撤除 —— 屏幕卡本体
+         落对话流（appendScreenCard：真屏快照），面板只余「电脑」入口块。 -->
     <section class="pmode active" data-mode="computer">
-      <div class="panel-head"><span class="panel-title" id="panel-title">电脑</span>
+      <div class="panel-head"><span class="panel-title" id="panel-title">面板</span>
         <div class="panel-actions">
-          <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
+          <button class="ghost-icon" id="panel-search" title="搜索消息（结果落对话流）" aria-label="搜索消息"><span data-ic="search"></span></button>
+          <button class="ghost-icon" id="panel-refresh" title="刷新面板（按当前会话/任务重新组装）" aria-label="刷新面板"><span data-ic="refresh"></span></button>
           <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
       </div>
-      <button class="screen" id="screen-card" title="点开接管控制" aria-label="接管控制"><div class="desktop" id="mini-desk"></div></button>
-      <div class="screen-meta">
-        <span id="screen-label">屏幕</span>
-        <button class="btn-sm" id="take-control">接管控制</button>
-      </div>
-      <div class="panel-label">例行</div>
-      <div id="routine-list"></div>
-      <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
-      <!-- 2026-10-19 用户指令：录屏的功能可视化撤出面板。能力仍由后端保留
-           （screen_record_* 命令 + 命令面板入口），效果统一在对话流以「电脑」标签卡展示
-           （appendFlowEvent，见 10-script-chat）。 -->
+      <div id="genui-root"></div>
     </section>
     <section class="pmode" data-mode="routine">
       <div class="panel-head head-nav">
@@ -159,12 +157,15 @@
   <div class="stage-bar">
     <div class="stage-who"><span id="stage-avatar"></span><span id="stage-name">neobot 的电脑</span><span class="stage-pill">你已接管</span></div>
     <div class="stage-actions">
+      <button class="btn-sm" id="stage-refresh" title="重新拍一张真屏快照">刷新画面</button>
       <button class="btn-sm" id="stage-terminal" title="在工作目录拉起本机终端，自己上手">打开本机终端</button>
       <button class="btn-sm" id="stage-release">交还控制</button>
       <button class="stage-close" id="stage-close" aria-label="关闭"><span data-ic="x"></span></button>
     </div>
   </div>
-  <div class="stage-screen"><div class="desktop" id="stage-desk"></div><div class="stage-hint">拖动窗口 · Esc 或「交还控制」退出 · 画面为演示语义，真接管走「打开本机终端」（工作目录起一个真 shell）</div></div>
+  <!-- 2026-10-19 用户指令：演示画 → 真屏快照（screen_snapshot）；
+       窗口拖动演示随之下线。真接管 = 「打开本机终端」（工作目录起一个真 shell）。 -->
+  <div class="stage-screen"><img class="stage-shot" id="stage-shot" alt="本机屏幕快照" hidden><div class="stage-hint" id="stage-hint">快照中…</div></div>
 </div>
 <div id="palette-backdrop" class="palette-backdrop"><div id="palette" class="palette" role="dialog" aria-label="命令面板">
   <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）" aria-label="输入命令"></div>

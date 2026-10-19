@@ -157,6 +157,33 @@
             "系统级"
           ],
           "dependencies": []
+        },
+        "code-review-dual-axis": {
+          "description": "双轴并行代码审查 — Standards 轴与 Spec 轴互盲独立出证、合并取并集（熔炼自 mattpocock/skills，MIT）",
+          "tags": [
+            "review",
+            "code-review",
+            "standards",
+            "spec",
+            "mutual-blindness"
+          ],
+          "triggers": [
+            "双轴审查",
+            "code review",
+            "standards vs spec",
+            "互盲审查",
+            "review 两轴"
+          ],
+          "exclusions": [
+            "7 维系统健康审计（用 rev-officer，单轴报告）",
+            "真窗 UI 回归（用 real-window-probe）",
+            "纯事实门（层依赖/命名/契约 ⇒ 直接跑门）"
+          ],
+          "output_contract": "两轴各一份 findings[{axis,file,line,severity,claim,evidence}] + union 并集表 + conflicts（有则必列） + verdict{standards,spec,overall}（任一轴 fail ⇒ overall fail）",
+          "license": "MIT",
+          "dependencies": [
+            "architecture-auditor"
+          ]
         }
       }
     },
@@ -929,6 +956,25 @@
           "dependencies": [
             "scope-guard"
           ]
+        },
+        "injection-guard": {
+          "description": "提示注入防线 — NTS-E07 操作面：外部内容即数据、工具调用独立验证、高爆破动作二次确认、注入测试载荷",
+          "tags": [
+            "injection",
+            "prompt-injection",
+            "defensive",
+            "sentinel",
+            "nts-e07"
+          ],
+          "triggers": [
+            "注入防御",
+            "prompt injection",
+            "外部内容不可信",
+            "注入测试"
+          ],
+          "dependencies": [
+            "scope-guard"
+          ]
         }
       }
     },
@@ -1035,6 +1081,11 @@
     "architecture-auditor/zoom-out": {
       "category": "architecture-auditor",
       "file": "architecture-auditor/zoom-out/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "architecture-auditor/code-review-dual-axis": {
+      "category": "architecture-auditor",
+      "file": "architecture-auditor/code-review-dual-axis/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "config": {
@@ -1304,6 +1355,11 @@
     "shield/bola-check": {
       "category": "shield",
       "file": "shield/bola-check/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "shield/injection-guard": {
+      "category": "shield",
+      "file": "shield/injection-guard/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     },
     "security-audit": {

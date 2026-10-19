@@ -16,37 +16,31 @@
 .panel-actions button{color:var(--panel-muted);transition:color .15s}
 .panel-actions button:hover{color:var(--panel-copy)}
 
-/* 屏幕卡 → 迷你桌面（container 单位逐值） */
-.screen{display:block;width:100%;overflow:hidden;border-radius:14px;background:var(--screen-bg);padding:0;cursor:pointer;position:relative;border:0}
-.desktop{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;container-type:inline-size;background:var(--wallpaper)}
-.desktop-wallpaper{position:absolute;inset:0;background-image:url("assets/desktop-wallpaper.webp");background-size:cover;background-position:center}
-.window{position:absolute;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.07);border-radius:1.4cqw;background:#111113;box-shadow:0 2cqw 5cqw rgba(0,0,0,.45)}
-.window-bar{display:flex;flex:none;align-items:center;gap:.7cqw;border-bottom:1px solid #1d1d20;padding:1.3cqw 1.6cqw}
-.window-bar span{width:1cqw;height:1cqw;border-radius:999px;background:#3a3a3e}
-.window-bar em{flex:1;text-align:center;font-style:normal;font-size:1.1cqw;color:#5c5c62;padding-right:4cqw;white-space:nowrap;overflow:hidden}
-.window-split{display:flex;min-height:0;flex:1}
-.window-side{display:flex;flex-direction:column;gap:1.5cqw;width:24%;border-right:1px solid #1d1d20;padding:2.2cqw 1.8cqw}
-.window-side i{display:block;height:.9cqw;border-radius:999px;background:#26262a}
-.window-rows{display:flex;flex-direction:column;flex:1;padding:1.4cqw 2.2cqw;min-width:0}
-.window-rows>div{display:flex;align-items:center;gap:1.4cqw;border-bottom:1px solid #1a1a1d;padding:1.15cqw 0}
-.window-rows>div:last-child{border-bottom:0}
-.window-check{display:grid;place-items:center;width:1.9cqw;height:1.9cqw;flex:none;border:1px solid #2f8f5b;border-radius:999px;color:#4ecb71;font-size:1.1cqw;line-height:1}
-.window-check.empty{border-color:#3a3a3e;color:transparent}
-.window-rows b{display:block;height:.9cqw;border-radius:999px;background:#26262a;flex:1;max-width:100%}
-.window-body{display:flex;flex-direction:column;flex:1;padding:2.2cqw 2.6cqw;color:#ececee;font-size:1.55cqw;line-height:1.4;min-width:0}
-.window-title{margin-bottom:.6cqw;border-bottom:1px solid #1d1d20;padding-bottom:1.6cqw;font-size:1.75cqw;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.window-line{display:flex;gap:1.6cqw;border-bottom:1px solid #1a1a1d;padding:1.5cqw 0}
-.window-line:last-child{border-bottom:0}
-.window-line>span{width:2.6cqw;height:2.6cqw;flex:none;border-radius:999px;background:#26262a}
-.window-line>div{display:flex;flex-direction:column;gap:.8cqw;flex:1;min-width:0}
-.window-line strong{font-size:1.4cqw;font-weight:400;color:#c9c9ce;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.window-line i{display:block;height:.8cqw;border-radius:999px;background:#26262a}
-.dock{position:absolute;bottom:1.6cqw;left:50%;transform:translateX(-50%);display:flex;gap:1cqw;border:1px solid rgba(255,255,255,.14);border-radius:2.2cqw;background:rgba(30,30,34,.42);padding:.9cqw;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.dock-icon{display:grid;place-items:center;width:5.4cqw;height:5.4cqw;border-radius:1.4cqw;color:#FFFFFF;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 .6cqw 1.2cqw rgba(0,0,0,.4)}
-.dock-icon svg{width:62%;height:62%}
-.dock-icon--app{background:linear-gradient(160deg,#5b8cff,#3558d6)}
-.dock-icon--list{background:linear-gradient(160deg,#4b4b55,#2d2d34)}
-.screen-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:13.5px;color:var(--panel-muted)}
+/* ── 生成式面板（2026-10-19 用户指令）：block 渲染语汇 ─────────────── */
+.genui-sec{margin-bottom:20px}
+.genui-sec:last-child{margin-bottom:6px}
+.genui-h{margin:0 0 8px;font-size:12px;color:var(--panel-muted-2)}
+.genui-note{margin:0 0 8px;font-size:12px;color:var(--panel-muted-2)}
+.genui-meta{margin:0 0 10px;font-size:13px;color:var(--panel-muted)}
+.genui-text{margin:6px 0;font-size:13.5px;color:var(--panel-copy);white-space:pre-wrap;word-break:break-word}
+.genui-card{border:1px solid var(--panel-line);border-radius:12px;padding:12px;margin-bottom:10px}
+.genui-card-h{font-size:13px;color:var(--panel-copy);margin-bottom:6px}
+.genui-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.genui-col{display:flex;flex-direction:column;gap:6px}
+.genui-chart-row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--panel-muted)}
+.genui-chart-label{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.genui-bar{flex:1;height:6px;border-radius:999px;background:var(--panel-line-2);overflow:hidden}
+.genui-bar i{display:block;height:100%;background:var(--panel-muted-2)}
+.genui-chart-val{flex:none;color:var(--panel-copy)}
+.genui-form-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--panel-copy);border-bottom:1px solid var(--panel-line);padding:5px 0}
+.genui-form-row span:first-child{color:var(--panel-muted)}
+.genui-steps{list-style:none;padding-left:0;margin:0}
+.genui-task{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border-radius:11px;padding:8px 10px;font-size:13px;color:var(--panel-copy);transition:background .15s}
+.genui-task:hover{background:var(--row-hover)}
+.genui-task span:first-child{flex:none;color:var(--panel-muted-2);font-size:12px}
+.genui-task span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 接管层真屏快照（旧迷你桌面/演示窗 CSS 随 2026-10-19 指令下线） */
+.stage-shot{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 16px 60px rgba(0,0,0,.55)}
 .btn-sm{display:inline-flex;align-items:center;gap:6px;height:28px;border:1px solid var(--panel-line-2);border-radius:10px;padding:0 10px;background:transparent;color:var(--panel-copy);font-size:12.8px;transition:background .15s;white-space:nowrap}
 .btn-sm:hover{background:var(--row-hover)}
 .btn-sm.danger{color:var(--danger)}
@@ -81,7 +75,7 @@
 .row{display:flex;gap:8px;align-items:center;margin-top:10px}
 .row input{flex:1;border:1px solid var(--panel-line-2);border-radius:10px;background:transparent;padding:9px 12px;color:var(--panel-copy);font-size:13.5px;outline:0;min-width:0}
 
-/* ── 接管层（演示 takeover：底 #050506 / 条边框 #171719） ─────────── */
+/* ── 接管层（底 #050506 / 条边框 #171719）─────────────────────────── */
 .stage{position:fixed;inset:0;z-index:60;background:rgba(5,5,6,.985);display:flex;flex-direction:column}
 .stage[hidden]{display:none}
 .stage-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #171719;padding:14px 18px}
@@ -92,10 +86,7 @@
 .stage-actions .btn-sm:hover{background:#17171a}
 .stage-close{color:#85858a;padding:4px 8px;display:grid;place-items:center}
 .stage-close:hover{color:#ececee}
-.stage-screen{display:grid;place-items:center;flex:1;min-height:0;padding:18px;container-type:size}
-.stage-screen .desktop{width:min(100cqw,158cqh);aspect-ratio:16/10;border-radius:14px}
-.stage .window{cursor:grab;touch-action:none}
-.stage .window:active{cursor:grabbing}
+.stage-screen{display:grid;place-items:center;flex:1;min-height:0;padding:18px}
 .stage-hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:12.5px;color:#6c6c70}
 
 /* ── 命令面板 / 通知 ─────────────────────────────────────────────── */

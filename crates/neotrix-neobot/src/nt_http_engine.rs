@@ -237,6 +237,10 @@ impl HttpEngine {
         // PDF 定位工具是**常挂载**的（编译进二进制），所以提示词也无条件跟着上 ——
         // 与 Qwen 那组「挂载判据必须两处同源」是同一条纪律的另一面。
         system.push_str(PDF_GROUND_PROMPT);
+        // 生成式面板（```openui → nt_openui tagged JSON）同样是**编译进壳**的
+        // 固定线上格式：解析器已在，提示词不挂就是「能画却没人教」的零读点。
+        // 与 PDF 同律：提示词与解析器必须同时到位。
+        system.push_str(OPENUI_PROMPT);
         // 心智病毒传播防护（arXiv 2608.10218）。IM 入站的外部文本会与 system
         // prompt 一起抵达模型，故这里给提示词加一句防线。
         // ⛔ 它**只防 agent-to-agent 传播**，不防 prompt injection ——
@@ -507,6 +511,46 @@ const PDF_GROUND_PROMPT: &str = "\n\nPDF 定位：`pdf_ground_text` 在 PDF 文�
 要指「这句话在哪」或要裁某段时先调它，别自己编坐标。\
 它只认 PDF 文字层：扫描件/文字转轮廓的 PDF 会明说没有文字层 —— 那时**如实说定位不到**，\
 改用 `qwen_visualize` 看渲染页，别拿估计的框当定位结果交差。\n";
+
+/// 生成式面板的模型面契约（```` ```openui ```` 围栏 → `nt_openui` tagged JSON）。
+///
+/// ## 为什么常挂
+///
+/// 桌面壳与 TUI 的解析器/渲染器都**编译进二进制**，不存在「按能力探测」的挂载
+/// 判据 ⇒ 与 [`PDF_GROUND_PROMPT`] 同律：提示词无条件跟着上。不挂的后果是
+/// 解析器在、模型却不知道围栏协议（吸收档实测：全仓提示词零处提及 `openui`）。
+///
+/// ## 真源纪律
+///
+/// 类型清单与字段形状以 `neotrix-core/src/l1_action/nt_openui.rs` 的 serde
+/// 定义为**唯一真源**；本 crate 不能反向依赖 core（依赖方向 core → neobot），
+/// 故这里不复制 schema 常量，只写教学文本。双向锁定：
+/// - `nt_openui.rs::openui_prompt_types_match_enum`（core 能同时读两边）；
+/// - 本文件 `openui_教学段类型清单与渲染器同源`（改提示词本身在 neobot crate 内见红）。
+///
+/// ⛔ 不要教上游 OpenUI Lang 的 `$变量` / `@Set` 语法：我方 v1 是静态 tagged
+/// JSON，没有动作面；照抄会让模型写出不存在的语法（吸收档 §5 风险 1）。
+pub const OPENUI_PROMPT: &str = concat!(
+    "\n\n生成式面板（```openui 围栏）：回答里有结构化数据（清单/对比/趋势/字段）时，",
+    "优先在回复末尾附一个围栏把结果画成面板；围栏内**只能是一棵 tagged JSON**",
+    "（不是 OpenUI Lang、不是 JS，不写 `$变量`/`@Set`）。解析失败会原文回退、用户看不到面板，",
+    "所以宁可少画也要写对。\n",
+    r#"可用节点 type（固定 8 个，只认这些）：`map`、`chart`、`form`、`tool`、`text`、`card`、`row`、`col`。
+字段形状（严格 JSON；未知字段会被忽略，未知 type 会让整棵树拒渲染）：
+- text：{"type":"text","content":"一行文字"}
+- card：{"type":"card","title":"标题","children":[...]}；row/col：{"type":"row","children":[...]} / {"type":"col","children":[...]}
+- chart：{"type":"chart","chart_type":"bar|line|area|pie|donut|scatter","data":[{"label":"A","value":1}]}
+- form：{"type":"form","fields":[{"name":"x","field_type":"text|number|date","value":"..."}]}；下拉：{"name":"x","field_type":{"select":{"options":["a","b"]}},"value":"a"}
+- tool：{"type":"tool","name":"工具名","params":{"k":"v"}}（只示意，不执行）
+- map：{"type":"map","lat":0,"lng":0,"markers":[{"lat":0,"lng":0,"label":"点"}]}
+
+约束：顶层必须是一个 JSON 对象；children 只放上面的节点；数值用 JSON number；JSON 字符串里不要再塞 Markdown 或代码围栏。
+v1 只画不改：面板不执行任何动作，tool 只是建议、form 只读；要执行就正常说，走对话/审批链路。
+例（标签必须是 openui）：
+```openui
+{"type":"card","title":"示例","children":[{"type":"text","content":"第一行"},{"type":"chart","chart_type":"bar","data":[{"label":"A","value":10},{"label":"B","value":4}]},{"type":"form","fields":[{"name":"x","field_type":{"select":{"options":["a","b"]}},"value":"a"}]}]}
+```"#,
+);
 
 /// Qwen-MM-Plugins 会话工具是否挂载（唯一判据，`tool_schemas` 与
 /// `chat_body` 共用——提示词与 schema 必须同步，否则模型会被教一个它调不到的
@@ -2062,6 +2106,65 @@ mod tests {
             .iter()
             .any(|m| m["role"] == "user" && m["content"].as_str().unwrap_or("x").is_empty());
         assert!(!has_empty_user, "不该硬塞一条空 user 消息: {msgs:?}");
+    }
+
+    // ------------------------------------------------------------------
+    // 2026-10-19 O2：生成式面板模型面契约（open-intelligent-ui 吸收）
+    // ------------------------------------------------------------------
+
+    /// 从教学段「可用节点 type」行提取反引号里的 type 名（顺序保留）。
+    /// 与 core 侧 `nt_openui.rs` 的同名 helper 同形 —— 两边各自用**显式清单**
+    /// 断言，避免「文本包含」这种可空过的写法。
+    fn openui_prompt_types(prompt: &str) -> Vec<String> {
+        let line = prompt
+            .lines()
+            .find(|l| l.contains("可用节点 type"))
+            .expect("OPENUI_PROMPT 必须有一行「可用节点 type」清单");
+        line.split('`')
+            .enumerate()
+            .filter(|(i, _)| i % 2 == 1)
+            .map(|(_, s)| s.to_owned())
+            .collect()
+    }
+
+    /// **改提示词本身 ⇒ 本测试红**：类型清单逐一等于渲染器白名单（显式清单）。
+    ///
+    /// 枚举侧的对账在 core 的 `openui_prompt_types_match_enum`（它能同时读到
+    /// 两边）；本测试保证「只改提示词」也会在 neobot crate 内见红，不用等到
+    /// core 全量构建。
+    #[test]
+    fn openui_教学段类型清单与渲染器同源() {
+        let expected = ["map", "chart", "form", "tool", "text", "card", "row", "col"];
+        let got = openui_prompt_types(super::OPENUI_PROMPT);
+        assert_eq!(
+            got.as_slice(),
+            expected,
+            "教学段 type 清单必须逐一等于 `OpenUiComponent` 的 serde 线上名（改任一侧都要同步）"
+        );
+    }
+
+    /// **定义了却没挂载**是另一类零读点：`OPENUI_PROMPT` 必须真的进请求体。
+    /// 变异探针：删掉 `chat_body` 里的 `system.push_str(OPENUI_PROMPT)` ⇒ 红。
+    #[test]
+    fn chat_body_常挂openui教学段() {
+        let engine = HttpEngine::new(test_config("http://127.0.0.1:1"), String::new())
+            .expect("engine");
+        let body = engine.chat_body(
+            "画个面板",
+            &[],
+            false,
+            &crate::nt_engine::CallerShape::default(),
+        );
+        let msgs = body["messages"].as_array().expect("messages");
+        let system = msgs[0]["content"].as_str().expect("system content");
+        assert!(
+            system.contains(super::OPENUI_PROMPT.trim()),
+            "OPENUI_PROMPT 定义了但没挂进 system ⇒ 模型仍不知道 ```openui 围栏协议"
+        );
+        assert!(
+            system.contains("```openui"),
+            "system 里必须出现围栏标签（模型靠它决定输出形态）"
+        );
     }
 
     /// 起一次性 fake OpenAI 服务器, 按 handler 应答后退出.

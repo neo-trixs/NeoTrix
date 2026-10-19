@@ -124,7 +124,6 @@ fn main() {
             task_steps,
             settings_snapshot,
             set_theme,
-            set_policy_mode,
             set_chat_target,
             probe_chat_target,
             set_panel_width,
@@ -135,6 +134,7 @@ fn main() {
             approvals_pending,
             approve_finding,
             deny_finding,
+            panel_view,
             convo_list,
             convo_messages,
             chat_send,
@@ -160,12 +160,18 @@ fn main() {
             screen_record_delete,
             screen_record_status,
             screen_record_is_recording,
+            screen_snapshot,
             routines_list,
             routine_register,
             routine_remove,
             attachment_add,
             attachment_list,
             attachment_remove,
+            pet_list,
+            pet_asset,
+            pet_throw_path,
+            pet_wander,
+            pet_pick,
             open_local_terminal,
         ])
         .run(tauri::generate_context!())
@@ -180,18 +186,29 @@ fn tasks_recent(limit: u32) -> Result<serde_json::Value, String> {
     read_tasks_from(&cfg.db_path(), limit)
 }
 
-/// R4a 只读伴侣：某任务的 steps 行。`StepRow` 无 `Serialize`，此处手写投影
-/// （字段增减即编译红，防静默丢列）；输出截断只在前端做，后端给全文。
+/// R4a 只读伴侣：某任务的 steps 行。`StepRow` 无 `Serialize`，投影走
+/// `steps_from`（panel_view 复用同一投影 —— 字段增减即编译红，防静默丢列）；
+/// 输出截断只在前端做，后端给全文。
 #[tauri::command]
 fn task_steps(task_id: String) -> Result<serde_json::Value, String> {
     let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
     let db = cfg.db_path();
-    if !db.exists() {
+    let v = steps_from(&db, &task_id)?;
+    // 读成功才记（缺库空不算「看过」；与 read_tasks_from 同律）。
+    if db.exists() {
+        emit_ui(&cfg.data_dir, "tasks", neotrix_neobot::nt_store::UiAction::View, Some("task_steps"));
+    }
+    Ok(v)
+}
+
+/// `task_steps` 纯核心（可单测）：缺库 ⇒ 空 + 不建库；坏库 ⇒ Err。
+fn steps_from(db_path: &std::path::Path, task_id: &str) -> Result<serde_json::Value, String> {
+    if !db_path.exists() {
         return Ok(serde_json::json!({"task_id": task_id, "steps": []}));
     }
-    let store = neotrix_neobot::open_store(&cfg).map_err(|e| e.to_string())?;
-    let rows = store.list_steps(&task_id).map_err(|e| e.to_string())?;
-    emit_ui(&cfg.data_dir, "tasks", neotrix_neobot::nt_store::UiAction::View, Some("task_steps"));
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
+    let rows = store.list_steps(task_id).map_err(|e| e.to_string())?;
     let items: Vec<serde_json::Value> = rows
         .iter()
         .map(|r| {
@@ -257,31 +274,6 @@ fn set_theme(app: tauri::AppHandle, theme: String) -> Result<serde_json::Value, 
         Some(&format!("theme {mode}")),
     );
     Ok(serde_json::json!({"theme": mode}))
-}
-
-/// 切换权限档位（下一轮 turn 生效）：档位 id 必须出现在 `grade_list` 且可用
-/// （UI 置灰不是唯一防线 —— 后端同一张表再拦一次，D-UI-04 同律）。
-#[tauri::command]
-fn set_policy_mode(mode: String) -> Result<serde_json::Value, String> {
-    use neotrix_neobot::nt_config::PolicyMode;
-    let m = PolicyMode::parse(&mode).ok_or_else(|| format!("unknown policy mode '{mode}'"))?;
-    match PolicyMode::grade_list().into_iter().find(|g| g.id == m.as_str()) {
-        Some(g) if g.available => {}
-        Some(g) => {
-            return Err(format!("policy mode '{}' unavailable: {}", m.as_str(), g.reason))
-        }
-        None => return Err(format!("policy mode '{}' not in grade list", m.as_str())),
-    }
-    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
-    let id = m.as_str().to_owned();
-    update_prefs(&cfg.data_dir, |p| p.policy_mode = Some(id.clone()))?;
-    emit_ui(
-        &cfg.data_dir,
-        "settings",
-        neotrix_neobot::nt_store::UiAction::Command,
-        Some(&format!("policy {id}")),
-    );
-    Ok(serde_json::json!({"policy_mode": id}))
 }
 
 /// 切换聊天目标（env|echo|provider）：provider 必须存在且启用（停用端点永不被选，
@@ -586,26 +578,24 @@ fn probe_chat_target() -> Result<serde_json::Value, String> {
 /// （带契约缺口 + View telemetry）；诊断面板走 `diagnostics`（同 CLI 口径）。
 /// 曾短暂并存第三处（2042b5bf7 为 v1 tab 加的 `plugins`/`disabled` 键，其前端已被
 /// 更富的 v2 替换）—— 无人读的载荷键已删，新增插件读面请走 `plugins_list`。
-/// 生效口径（读面与发送面同律，2026-10-18）：用户显式选择 > env > 内置缺省。
+/// 生效口径（读面与发送面同律）：2026-10-19 用户指令「完全实现智能权限自主选择」
+/// —— 权限 = 智能（后端逐动作判级），桌面不再有用户选择面；prefs 里的旧
+/// `policy_mode` 键随字段删除一并失效（旧 desktop.json 多键不炸），env
+/// `NEOBOT_POLICY` 仍是运维侧唯一覆盖（无 UI）。
 fn snapshot_from(
     cfg: &neotrix_neobot::NeobotConfig,
     providers: &[neotrix_neobot::nt_provider::Provider],
     prefs: &DesktopPrefs,
 ) -> serde_json::Value {
-    // 覆盖档位解析不出（坏值）即回落 cfg（cfg 已含 NEOBOT_POLICY）—— 不猜。
-    let effective_policy = prefs
-        .policy_mode
-        .as_deref()
-        .and_then(neotrix_neobot::nt_config::PolicyMode::parse)
-        .unwrap_or(cfg.policy_mode);
+    let effective_policy = cfg.policy_mode;
     let theme = effective_theme(
         std::env::var("NEOBOT_THEME").ok().as_deref(),
         prefs.theme.as_deref(),
     );
     serde_json::json!({
         "policy_mode": effective_policy.as_str(),
-        // UI 显式选择（空串 = 跟随 NEOBOT_POLICY/缺省）；“当前”行据此标注来源。
-        "policy_override": prefs.policy_mode.clone().unwrap_or_default(),
+        // 2026-10-19：桌面选择面撤除（权限恒智能）—— 键保留给前端形状，恒空。
+        "policy_override": "",
         // 主题生效值（用户选择 > NEOBOT_THEME > system）。
         "theme": theme,
         // 右栏宽度（拖拽持久化；null = 未拖过，前端用 CSS 缺省）。
@@ -679,8 +669,6 @@ enum ChatTarget {
 struct DesktopPrefs {
     /// "system" | "light" | "dark"；None = 未选过。
     theme: Option<String>,
-    /// `PolicyMode::as_str` 之一；None = 跟随 NEOBOT_POLICY/缺省。
-    policy_mode: Option<String>,
     /// 聊天目标；None = 跟随 NEOBOT_ENGINE。
     chat_target: Option<ChatTarget>,
     /// 右栏宽度（CSS px，钳制 260..=1200）；None = 未拖过（前端用 CSS 缺省）。
@@ -689,7 +677,6 @@ struct DesktopPrefs {
 
 static PREFS: std::sync::Mutex<DesktopPrefs> = std::sync::Mutex::new(DesktopPrefs {
     theme: None,
-    policy_mode: None,
     chat_target: None,
     panel_width: None,
 });
@@ -1419,17 +1406,9 @@ fn finish_turn_at(
     use neotrix_neobot::nt_policy::Actor;
     let path_str = db_path.to_string_lossy().into_owned();
     let data_dir = db_path.parent().unwrap_or(std::path::Path::new(".")).to_owned();
-    let (mut cfg, engine) = resolve_chat_engine(&data_dir, db_path)?;
-    // UI 权限覆盖（用户显式选择压 NEOBOT_POLICY/缺省）。坏值只忽略 + warn ——
-    // 读不出档位名不该让整轮发送死，回退配置值（与「未知串不猜」同律）。
-    if let Some(mode) = prefs_lock().policy_mode.clone() {
-        match neotrix_neobot::nt_config::PolicyMode::parse(&mode) {
-            Some(p) => cfg.policy_mode = p,
-            None => eprintln!(
-                "neobot-desktop: desktop.json policy_mode '{mode}' 未知 —— 忽略（用配置值）"
-            ),
-        }
-    }
+    let (cfg, engine) = resolve_chat_engine(&data_dir, db_path)?;
+    // 2026-10-19 用户指令：权限恒为智能（后端逐动作判级）—— 旧的 desktop.json
+    // 用户覆盖不再读取（选择面已撤除）；env NEOBOT_POLICY 已并入 cfg。
     let store = neotrix_neobot::NeobotStore::open(&path_str).map_err(|e| e.to_string())?;
     let mut reply = String::new();
     let status = {
@@ -1777,6 +1756,182 @@ fn screen_record_is_recording(state: tauri::State<'_, ScreenRecorder>) -> Result
     Ok(serde_json::json!({"recording": state.is_recording()}))
 }
 
+// ── 生成式面板 + 真屏快照（2026-10-19 用户指令）─────────────────────
+// 「弹出的右侧面板改走生成式 UI（按对话/任务需求自动构建）」+「电脑/屏幕优化后融进对话流」。
+// 组装器在壳侧的原因：`neotrix-core` → `neotrix-neobot`（依赖方向），neobot 包不能消费
+// core 的 `nt_openui`；desktop-ui 同时依赖两者（本文件 = 装配 DTO + invoke 门）。
+// 屏幕卡本体落对话流（`appendScreenCard`），面板只余「电脑」入口块 ——
+// 告别「面板模式=一屏固定电脑区」的旧形。
+
+/// 屏幕快照（真屏替代演示画）：`screencapture -x -t jpg` → `sips` 限最大边 → base64 data URI。
+/// 诚实形：任何一步失败即 Err（前端照实显示失败，不画假屏）；临时文件必清。
+/// 权限注记：macOS 未授「屏幕录制」时 screencapture 仍退出 0，但画面只有壁纸 ——
+/// 系统行为照实交付，壳侧不臆造检测。
+#[tauri::command]
+fn screen_snapshot(max_width: Option<u32>) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let w = max_width.unwrap_or(720).clamp(160, 1600);
+        let stamp_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!("neobot-shot-{}-{stamp_ms}.jpg", std::process::id()));
+        let cap = std::process::Command::new("screencapture")
+            .args(["-x", "-t", "jpg"])
+            .arg(&path)
+            .output()
+            .map_err(|e| format!("screen_snapshot: 拉起 screencapture 失败: {e}"))?;
+        if !cap.status.success() {
+            let _ = std::fs::remove_file(&path);
+            return Err(format!("screen_snapshot: screencapture 退出码 {:?}", cap.status.code()));
+        }
+        // sips 限最大边（只缩不放）；失败不致命 —— 原图仍是真的，只是大。
+        let _ = std::process::Command::new("sips")
+            .args(["-Z", &w.to_string()])
+            .arg(&path)
+            .output();
+        let bytes = std::fs::read(&path).map_err(|e| format!("screen_snapshot: 读快照失败: {e}"))?;
+        let _ = std::fs::remove_file(&path);
+        if bytes.is_empty() {
+            return Err("screen_snapshot: 快照为空".to_owned());
+        }
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        Ok(serde_json::json!({
+            "data_url": format!("data:image/jpeg;base64,{b64}"),
+            "bytes": bytes.len(),
+            "max_width": w,
+            "captured_at_ms": stamp_ms,
+        }))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = max_width;
+        Err("screen_snapshot: 仅 macOS 已接线".to_owned())
+    }
+}
+
+/// 生成式面板组装器：按「对话 / 任务需求」把真实状态组装成 block 列表。
+/// DTO-only（无路径字段）；动作集合在渲染端闭合（本命令不给自由命令面，nt_surface 同哲学）。
+/// 顺序 = 需求优先级：待审批（要人动手）→ openui（模型为本次对话生成的 UI）→
+/// 未完结任务的步骤（进行中的事）→ 任务清单 → 例行 → 电脑（入口块，恒在尾）。
+#[tauri::command]
+fn panel_view(
+    convo_id: Option<String>,
+    task_id: Option<String>,
+    recorder: tauri::State<'_, ScreenRecorder>,
+) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    panel_view_at(&cfg.db_path(), convo_id.as_deref(), task_id.as_deref(), recorder.is_recording())
+}
+
+/// 可单测内核（`db_path` 由调用方给，不碰进程环境；recorder 状态由命令层喂布尔）。
+fn panel_view_at(
+    db_path: &std::path::Path,
+    convo_id: Option<&str>,
+    task_id: Option<&str>,
+    recording: bool,
+) -> Result<serde_json::Value, String> {
+    let mut blocks: Vec<serde_json::Value> = Vec::new();
+    // ① 待审批：只放**待决**项（已决行走任务页回看 —— 面板是「要你动手」的清单）。
+    if let Ok(v) = approvals_from(db_path, 50) {
+        if let Some(rows) = v["findings"].as_array() {
+            let pending: Vec<&serde_json::Value> = rows.iter().filter(|r| r["decision"].is_null()).collect();
+            if !pending.is_empty() {
+                blocks.push(serde_json::json!({"kind": "approvals", "items": pending}));
+            }
+        }
+    }
+    // ② openui：活动会话里模型最后一条 ```openui 围栏（识别失败 = 跳过，不谎画）。
+    if let Some(cid) = convo_id {
+        if let Some(spec) = convo_openui_spec(db_path, cid) {
+            blocks.push(serde_json::json!({"kind": "openui", "source": "convo", "spec": spec}));
+        }
+    }
+    // ③ 任务区：显式 task_id 优先；否则第一个未完结任务（进行中的事自动上桌）。
+    let task_rows = read_tasks_from(db_path, 20)
+        .ok()
+        .and_then(|v| v["tasks"].as_array().cloned())
+        .unwrap_or_default();
+    let focus = task_id.map(str::to_owned).or_else(|| {
+        task_rows
+            .iter()
+            .find(|t| matches!(t["status"].as_str(), Some("pending" | "running" | "outcome_unknown")))
+            .and_then(|t| t["id"].as_str().map(str::to_owned))
+    });
+    if let Some(tid) = focus {
+        if let Ok(v) = steps_from(db_path, &tid) {
+            if let Some(steps) = v["steps"].as_array() {
+                if !steps.is_empty() {
+                    blocks.push(serde_json::json!({"kind": "steps", "task_id": tid, "items": steps}));
+                }
+            }
+        }
+    }
+    if !task_rows.is_empty() {
+        let capped: Vec<serde_json::Value> = task_rows.into_iter().take(8).collect();
+        blocks.push(serde_json::json!({"kind": "tasks", "items": capped}));
+    }
+    // ④ 例行（后台件）：清单照出；注册/删除仍走 routine 编辑模式与 CLI。
+    let routines = routines_list_at(db_path);
+    if routines["routines"].as_array().map(|a| !a.is_empty()).unwrap_or(false) {
+        blocks.push(serde_json::json!({"kind": "routines", "items": routines["routines"]}));
+    }
+    // ⑤ 电脑入口块恒在尾：面板的底色是「这台电脑」；屏幕卡本体在对话流。
+    blocks.push(serde_json::json!({"kind": "computer", "recording": recording}));
+    Ok(serde_json::json!({"blocks": blocks}))
+}
+
+/// 活动会话 → 模型最后一条 ```openui 围栏 → nt_openui 组件树（serde tagged JSON）。
+/// 识别失败 = None（前端不画假 UI；与 TUI 围栏同律，见 `nt_openui` 模块文档）。
+fn convo_openui_spec(db_path: &std::path::Path, convo_id: &str) -> Option<serde_json::Value> {
+    if !db_path.exists() {
+        return None;
+    }
+    let path_str = db_path.to_string_lossy().into_owned();
+    let store = neotrix_neobot::NeobotStore::open(&path_str).ok()?;
+    let rows = store.list_messages(convo_id).ok()?;
+    let texts: Vec<String> = rows
+        .iter()
+        .filter(|m| m.role == "assistant")
+        .map(|m| m.text.clone())
+        .collect();
+    let body = last_openui_fence(&texts)?;
+    let comp = neotrix::l1_action::nt_openui::parse(&body).ok()?;
+    serde_json::to_value(&comp).ok()
+}
+
+/// 取「最后一条含围栏的文本」里的围栏体（后出现者 = 模型最新意图；
+/// 该体解析失败即整体跳过，不回落旧围栏 —— 不谎画）。
+fn last_openui_fence(texts: &[String]) -> Option<String> {
+    texts.iter().rev().find_map(|t| openui_fence_in(t))
+}
+
+/// 单文本内的围栏提取：` ```openui ` 行 → 下一个 ` ``` ` 之间的体（trim）。
+/// 未闭合 ⇒ 不吞半截（保留更早已捕获的围栏）；空体跳过。
+fn openui_fence_in(text: &str) -> Option<String> {
+    let mut rest = text;
+    let mut last: Option<String> = None;
+    while let Some(idx) = rest.find("```openui") {
+        let after = &rest[idx + "```openui".len()..];
+        let body_start = match after.find('\n') {
+            Some(nl) => &after[nl + 1..],
+            None => break,
+        };
+        let end = match body_start.find("```") {
+            Some(e) => e,
+            None => break,
+        };
+        let body = body_start[..end].trim();
+        if !body.is_empty() {
+            last = Some(body.to_owned());
+        }
+        rest = &body_start[end + 3..];
+    }
+    last
+}
+
 // ── 附件（作曲家 + 号）：与 CLI `neobot attach` 同源语义 ──
 // 选文件走原生对话框（tauri-plugin-dialog，Rust 侧调用，不经 JS 权限面）；
 // 本体拷进 `<data_dir>/attachments/`，行落 `attachments` 表（convo 外键）。
@@ -2053,6 +2208,126 @@ fn routine_remove_at(db_path: &std::path::Path, name: &str) -> Result<serde_json
     Ok(serde_json::json!({"removed": name}))
 }
 
+// ── 桌宠（2026-10-19 吸收 dsh-pet，属 neobot 的 pet）─────────────────────
+// 分工与上游一致：**算在核里，渲染在壳里**。运动学全是 `nt_pet` 的纯函数
+// （物理/几何/漫游/加权抽取），壳层只开两类 IPC：
+//   · `pet_list` / `pet_asset` —— 宠包内容面（有宠包用其精灵，无则前端内置海豚）；
+//   · `pet_throw_path` / `pet_wander` —— 松手初速估计 + 批量轨迹 / 漫游落点。
+// ⛔ 不做逐帧 IPC：一次甩抛回一条轨迹（≤6s），rAF 回放在壳里跑。
+// 目录口径与 `nt_pet` 模块头一致：`<data_dir>/pets/<source>`。
+
+fn pet_root(
+    data_dir: &std::path::Path,
+    source: neotrix_neobot::nt_pet::PetSource,
+) -> std::path::PathBuf {
+    data_dir.join("pets").join(source.as_str())
+}
+
+/// 列出宠包（codex 面）。目录不存在 = 空列（没装过不是故障）。
+#[tauri::command]
+fn pet_list() -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let source = neotrix_neobot::nt_pet::PetSource::Codex;
+    let items = neotrix_neobot::nt_pet::list_pets(&pet_root(&cfg.data_dir, source), source)?;
+    serde_json::to_value(items).map_err(|e| e.to_string())
+}
+
+/// 读精灵图资产（data URL；id 形如 `codex:neobot-dolphin`）。
+#[tauri::command]
+fn pet_asset(id: String) -> Result<serde_json::Value, String> {
+    let cfg = neotrix_neobot::load_config().map_err(|e| e.to_string())?;
+    let (source, manifest_id) = neotrix_neobot::nt_pet::parse_qualified_id(&id)?;
+    let asset =
+        neotrix_neobot::nt_pet::pet_asset(&pet_root(&cfg.data_dir, source), source, manifest_id)?;
+    serde_json::to_value(asset).map_err(|e| e.to_string())
+}
+
+/// 甩抛轨迹：拖拽采样 → 松手初速（核内估计）→ 60Hz 批量采样（≤6s，含撞墙/落地/静止）。
+/// 前端拿 `samples` 按 rAF 回放，`rest` 是终态（直接落位）。
+/// ⚠️ 坐标口径 = **包围盒左上角**（与上游 `throwBoundsIn` 逐位一致；身体高 = `size*9/16`，
+/// 见 `nt_pet::pet_throw_bounds_in`）。
+#[tauri::command]
+fn pet_throw_path(
+    x: f64,
+    y: f64,
+    trail: Vec<(f64, f64, f64)>,
+    w: f64,
+    h: f64,
+    size: f64,
+    allow: f64,
+) -> Result<serde_json::Value, String> {
+    use neotrix_neobot::nt_pet as pet;
+    if !(w.is_finite() && h.is_finite() && size.is_finite() && size > 0.0) {
+        return Err("pet_throw_path: 尺寸非法".to_owned());
+    }
+    let physics = pet::PetPhysicsParams::default();
+    let samples: Vec<pet::PetDragSample> = trail
+        .into_iter()
+        .filter(|(t, sx, sy)| t.is_finite() && sx.is_finite() && sy.is_finite())
+        .map(|(t_ms, sx, sy)| pet::PetDragSample {
+            t_ms,
+            x: sx,
+            y: sy,
+        })
+        .collect();
+    let now_ms = samples.last().map(|s| s.t_ms).unwrap_or(0.0);
+    let released = pet::pet_estimate_release_velocity(&samples, now_ms, &physics);
+    let mut state = pet::PetThrowState {
+        x,
+        y,
+        vx: released.map(|v| v.0).unwrap_or(0.0),
+        vy: released.map(|v| v.1).unwrap_or(0.0),
+    };
+    let bounds = pet::pet_throw_bounds_in(
+        pet::PetRect {
+            x: 0.0,
+            y: 0.0,
+            width: w,
+            height: h,
+        },
+        size,
+        allow.max(0.0),
+    );
+    let dt = 1.0 / 60.0;
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    let mut bounced = false;
+    // 上限 360 帧 = 6s：回放时长有界（前端按固定 rAF 消费）。
+    for _ in 0..360 {
+        let step = pet::pet_throw_step(state, dt, bounds, &physics);
+        state = pet::PetThrowState {
+            x: step.x,
+            y: step.y,
+            vx: step.vx,
+            vy: step.vy,
+        };
+        bounced |= step.bounced;
+        out.push((step.x, step.y));
+        if step.at_rest {
+            break;
+        }
+    }
+    Ok(serde_json::json!({
+        "samples": out,
+        "rest": [state.x, state.y],
+        "bounced": bounced,
+        "thrown": released.is_some(),
+    }))
+}
+
+/// 漫游落点（核内 `plan_move`）：单栏矩形，返回目标中心 x；`r` 由前端给（纯函数可测）。
+#[tauri::command]
+fn pet_wander(cx: f64, cy: f64, w: f64, h: f64, dir: i8, r: f64) -> Option<f64> {
+    use neotrix_neobot::nt_pet as pet;
+    pet::pet_plan_move(cx, cy, w, h, dir, 60.0, 220.0, 24.0, 32.0, 6.0, None, r)
+}
+
+/// 加权抽取（核内 `pick_weighted`）：行为转移用（漫游的「不动/左/右」权重）。
+/// `r` 由前端给（纯函数，可离线测）；总权 ≤ 0 / 空 ⇒ None。
+#[tauri::command]
+fn pet_pick(weights: Vec<f64>, r: f64) -> Option<usize> {
+    neotrix_neobot::nt_pet::pet_pick_weighted(&weights, r)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2173,13 +2448,12 @@ mod tests {
             &providers,
             &super::DesktopPrefs {
                 theme: Some("dark".to_owned()),
-                policy_mode: Some("plan".to_owned()),
                 chat_target: Some(super::ChatTarget::Echo),
                 panel_width: Some(520),
             },
         );
-        assert_eq!(v2["policy_mode"], "plan", "UI 档位覆盖生效");
-        assert_eq!(v2["policy_override"], "plan");
+        assert_eq!(v2["policy_mode"], "smart", "2026-10-19：权限恒为智能（无 UI 覆盖面）");
+        assert_eq!(v2["policy_override"], "");
         assert_eq!(v2["theme"], "dark", "UI 主题覆盖（压 env）");
         assert_eq!(v2["chat_target"]["kind"], "echo");
         assert_eq!(v2["panel_width"], 520, "右栏宽度随快照出（拖拽持久化读面）");
@@ -2661,7 +2935,6 @@ mod tests {
         // UI 覆盖①：echo 显式选择压过坏 env（覆盖在 ⇒ env 根本不看）。
         *super::prefs_lock() = super::DesktopPrefs {
             theme: None,
-            policy_mode: None,
             chat_target: Some(super::ChatTarget::Echo),
             panel_width: None,
         };
@@ -2670,7 +2943,6 @@ mod tests {
         // UI 覆盖②：具名端点但库里没有 ⇒ 诚实失败（不是回落 env/echo）。
         *super::prefs_lock() = super::DesktopPrefs {
             theme: None,
-            policy_mode: None,
             chat_target: Some(super::ChatTarget::Provider { name: "nope".to_owned() }),
             panel_width: None,
         };
@@ -2688,7 +2960,6 @@ mod tests {
         assert_eq!(super::load_prefs_at(&dir), super::DesktopPrefs::default(), "缺文件⇒缺省");
         let p = super::DesktopPrefs {
             theme: Some("dark".to_owned()),
-            policy_mode: Some("plan".to_owned()),
             chat_target: Some(super::ChatTarget::Provider { name: "zen".to_owned() }),
             panel_width: Some(480),
         };
@@ -3202,6 +3473,93 @@ mod tests {
         std::fs::write(&txt, "not a manifest").expect("write txt");
         let err = super::plugin_install_file(&dir, &txt).expect_err("non-json rejected");
         assert!(err.contains("not a .json"), "err: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 围栏提取（2026-10-19 生成式面板）：基本/无围栏/未闭合/多围栏取最后。
+    #[test]
+    fn openui_fence_extraction() {
+        let ok = super::openui_fence_in("前言\n```openui\n{\"type\":\"text\",\"content\":\"hi\"}\n```\n后语");
+        assert_eq!(ok.as_deref(), Some("{\"type\":\"text\",\"content\":\"hi\"}"));
+        assert_eq!(super::openui_fence_in("无围栏"), None);
+        assert_eq!(super::openui_fence_in("```openui\n未闭合"), None);
+        assert_eq!(super::openui_fence_in("```openui\n"), None);
+        assert_eq!(
+            super::openui_fence_in("```openui\nA\n```\n中间\n```openui\nB\n```").as_deref(),
+            Some("B"),
+            "多围栏取最后（模型最新意图）"
+        );
+    }
+
+    /// 会话消息序列 → 围栏体：后发消息优先；全无围栏 ⇒ None。
+    #[test]
+    fn last_openui_fence_prefers_latest_text() {
+        let texts = vec![
+            "```openui\n{\"type\":\"text\",\"content\":\"old\"}\n```".to_owned(),
+            "普通回复".to_owned(),
+            "```openui\n{\"type\":\"text\",\"content\":\"new\"}\n```".to_owned(),
+        ];
+        assert_eq!(
+            super::last_openui_fence(&texts).as_deref(),
+            Some("{\"type\":\"text\",\"content\":\"new\"}")
+        );
+        assert_eq!(super::last_openui_fence(&["没有围栏".to_owned()]), None);
+    }
+
+    /// 生成式面板：缺库 ⇒ 只剩电脑块（不建库不建目录 —— 只读装配纪律）。
+    #[test]
+    fn panel_view_missing_store_only_computer_block() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt-genui-{}-missing",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let db = dir.join("neobot.db");
+        assert!(!db.exists());
+        let v = super::panel_view_at(&db, None, None, false).expect("missing store must not error");
+        let blocks = v["blocks"].as_array().expect("blocks");
+        assert_eq!(blocks.len(), 1, "缺库 = 空装配 + 电脑块");
+        assert_eq!(blocks[0]["kind"], "computer");
+        assert_eq!(blocks[0]["recording"], false);
+        assert!(!db.exists(), "只读装配不得建库");
+        assert!(!dir.exists(), "连目录都不该建");
+    }
+
+    /// 生成式面板：会话里的 openui 围栏 → 真组件树块；
+    /// 坏 JSON 围栏 ⇒ 跳过（不谎画）—— 后发坏围栏覆盖旧好围栏 = 无块。
+    #[test]
+    fn panel_view_openui_block_from_convo() {
+        let dir = attach_tmp("genui_convo");
+        let db = dir.join("neobot.db");
+        let path_str = db.to_string_lossy().into_owned();
+        let store = neotrix_neobot::NeobotStore::open(&path_str).expect("open store");
+        let cid = store.create_conversation("dm", "genui", &[]).expect("convo");
+        store
+            .append_message(
+                &cid,
+                "assistant",
+                "先说一句\n```openui\n{\"type\":\"card\",\"title\":\"T\",\"children\":[{\"type\":\"text\",\"content\":\"x\"}]}\n```",
+            )
+            .expect("msg ok");
+        let v = super::panel_view_at(&db, Some(&cid), None, false).expect("panel");
+        let blocks = v["blocks"].as_array().expect("blocks");
+        let openui = blocks
+            .iter()
+            .find(|b| b["kind"] == "openui")
+            .expect("openui block present");
+        assert_eq!(openui["spec"]["type"], "card");
+        assert_eq!(openui["spec"]["title"], "T");
+        // 后发坏围栏：最新意图解析失败 ⇒ 整体跳过（不回落旧围栏、不谎画）。
+        store
+            .append_message(&cid, "assistant", "```openui\n{坏 JSON}\n```")
+            .expect("msg bad");
+        let v2 = super::panel_view_at(&db, Some(&cid), None, false).expect("panel2");
+        assert!(
+            v2["blocks"].as_array().expect("blocks2").iter().all(|b| b["kind"] != "openui"),
+            "坏围栏不得画出任何 openui 块"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

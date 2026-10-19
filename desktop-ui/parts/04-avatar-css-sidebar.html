@@ -153,24 +153,16 @@ pre.payload.short{max-height:180px}
     </label>
     <div id="convo-list" class="bot-list scroll"></div>
     <div class="sb-menu-wrap">
-      <div class="sb-menu" id="sb-menu" role="menu" aria-label="工作面板" hidden>
-        <button class="menu-row" role="menuitem" data-mode="computer"><span class="nav-ic" data-ic="monitor"></span>电脑</button>
-        <div class="menu-sep" role="separator"></div>
-        <!-- 2026-10-18 面板整合：审批并入任务（同列待批计数）；记忆/诊断收进设置；
-             搜索交回对话（web_search/web_fetch 是 agent 工具，自动调用，无手操面）。
-             2026-10-19 用户指令：录屏的功能可视化撤除，效果统一落对话流（电脑标签卡）。 -->
-        <button class="menu-row" role="menuitem" data-mode="tasks"><span class="nav-ic" data-ic="tasks"></span>任务<span class="badge-count" id="nav-approval-count" hidden></span></button>
-        <div class="menu-sep" role="separator"></div>
-        <button class="menu-row" role="menuitem" data-mode="settings"><span class="nav-ic" data-ic="gear"></span>设置</button>
-      </div>
-      <button class="sb-user" id="sb-user" aria-haspopup="menu" aria-expanded="false" aria-controls="sb-menu">
+      <!-- 2026-10-19 用户指令：撤「设置 / 电脑 / 任务」三枚导航标签 —— 能力效果
+           统一在对话流式面呈现（电脑/任务操作卡），面板只做简约准确的信息展示。
+           本行只余连接状态（不再是菜单触发器）。 -->
+      <div class="sb-user" id="sb-user">
         <span class="user-badge">你</span>
         <div class="user-copy">
           <span class="user-name">本地用户</span>
           <span class="user-sub" id="ping-out">连接中…</span>
         </div>
-        <span class="user-caret" data-ic="chevron-up"></span>
-      </button>
+      </div>
     </div>
   </aside>
   <button class="sb-scrim" id="sb-scrim" aria-label="关闭会话列表" hidden></button>

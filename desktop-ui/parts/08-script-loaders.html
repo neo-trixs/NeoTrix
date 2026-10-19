@@ -68,20 +68,17 @@ function setSettingsSection(sec) {
     b.tabIndex = on ? 0 : -1;
   }
   for (const s of document.querySelectorAll(".settings-sec")) s.hidden = s.id !== "settings-sec-" + sec;
+  // 2026-10-19 实测（rp-live-10 真窗）：.panel 是滚动容器（overflow-y:auto）且跨 tab
+  // 保留 scrollTop —— 打开「模型」时表单可停在窗底外（字段中心在窗外，点它落不到
+  // 输入框，焦点留在上一格，粘贴覆盖上一格的值）。切 tab = 看这一页的顶部：归零。
+  const panel = document.querySelector(".panel");
+  if (panel) panel.scrollTop = 0;
 }
 function setCard(title, hint) {
   const card = document.createElement("div"); card.className = "set-card";
   if (title) { const h = el("div", title); h.className = "set-h"; card.appendChild(h); }
   if (hint) { const p = el("p", hint); p.className = "set-hint"; card.appendChild(p); }
   return card;
-}
-function setRow(label, value, opts = {}) {
-  const row = document.createElement("div"); row.className = "set-row";
-  const k = el("span", label); k.className = "set-label";
-  const v = el("span", value); v.className = "set-val" + (opts.dim ? " dim" : "");
-  if (opts.title) v.title = opts.title;
-  row.appendChild(k); row.appendChild(v);
-  return row;
 }
 function fmtBytes(n) {
   if (n === null || n === undefined) return "—";
@@ -103,25 +100,10 @@ function engineLabel(raw) {
   if (low.startsWith("cli")) return "本机 CLI";
   return s;
 }
-function settingsValue(v) {
-  if (Array.isArray(v)) return v.length ? v.join("、") : "无";
-  if (v === true) return "开";
-  if (v === false) return "关";
-  if (v === null || v === undefined || v === "") return "—";
-  return String(v);
-}
 // ── 对话框芯片（2026-10-18）：模型/权限状态就近展示 + 点开即切。
 // 单一真源：档位标签来自 snap.policy_grades（与设置·通用同表），模型标签来自
 // snap.chat_target + providers（后端投影）。菜单只在开前重建 —— 过期菜单会点出意外。
 let settingsSnap = null; // 最近一次 settings_snapshot（芯片/设置共用同一份读数）
-function policyGradeOf(snap, id) {
-  const grades = (snap && snap.policy_grades) || [];
-  return grades.find((g) => g.id === id) || (id === "enforce" ? grades.find((g) => g.id === "auto") : null);
-}
-function policyShortLabel(snap, id) {
-  const g = policyGradeOf(snap, id);
-  return g ? String(g.label).split("（")[0] : (id || "—");
-}
 function chatTargetLabel(snap) {
   const t = (snap && snap.chat_target) || { kind: "env" };
   if (t.kind === "echo") return "本地回显";
@@ -136,7 +118,6 @@ function chatTargetLabel(snap) {
 function renderChips(snap) {
   settingsSnap = snap;
   const m = $("chip-model-label"); if (m) m.textContent = chatTargetLabel(snap);
-  const p = $("chip-policy-label"); if (p) p.textContent = policyShortLabel(snap, snap.policy_mode);
 }
 function chipMenuRow(label, tail, active, disabled) {
   const b = document.createElement("button");
@@ -176,44 +157,21 @@ function buildChipModelMenu(snap) {
   }
   if (!ps.length) { const h = el("div", "端点表为空：设置 → 模型 里添加端点"); h.className = "menu-hint"; menu.appendChild(h); }
 }
-// 权限芯片菜单（2026-10-18 用户指令「机制进化」）：后端逐动作判级，菜单只留三枚
-// 入口 —— 智能（缺省：规则放行即干 / 问转挂批 / 拒即停）、全放行（Bypass）、
-// 全确认（Manual）。其余档位（accept_edits / plan / auto / dry_run / enforce 旧名）
-// API / env 仍可达，只是不再占据菜单（grade_list 全表不缩，缩的是呈现面）。
-function buildChipPolicyMenu(snap) {
-  const menu = $("chip-policy-menu"); if (!menu) return;
-  menu.replaceChildren();
-  const head = el("div", "权限：后端逐动作判级（下一轮生效）"); head.className = "menu-hint"; menu.appendChild(head);
-  const menuIds = ["smart", "bypass", "manual"];
-  for (const g of ((snap && snap.policy_grades) || []).filter((g) => menuIds.includes(g.id))) {
-    const active = g.id === snap.policy_mode;
-    const row = chipMenuRow(g.label, active ? "当前" : (g.available ? "" : (g.reason || "不可用")), active, !g.available);
-    if (g.available) row.onclick = () => setPolicyMode(g.id);
-    else row.title = g.reason || "不可用";
-    menu.appendChild(row);
-  }
-  // 现档不在这三枚内（API/env 设的余档）：照实报一句，不藏也不假装是别的档。
-  if (snap && !menuIds.includes(snap.policy_mode)) {
-    const cur = el("div", "当前档位：" + policyShortLabel(snap, snap.policy_mode) + "（API/env 设置，未列于此菜单）");
-    cur.className = "menu-hint"; menu.appendChild(cur);
-  }
-  const src = el("div", (snap && snap.policy_override) ? "来源：桌面选择（desktop.json）" : "来源：NEOBOT_POLICY / 缺省");
-  src.className = "menu-hint"; menu.appendChild(src);
-}
+// 2026-10-19 用户指令：权限芯片与档位菜单撤除 —— 权限 = 后端逐动作判级（智能
+// 自主选择：规则放行即干 / 问转挂批 / 拒即停），不再有用户选择面。
+// env NEOBOT_POLICY 仍可由运维侧覆盖（无 UI，见 nt_config 解析链）。
 function closeChipMenus() {
-  for (const which of ["model", "policy"]) {
-    const b = $("chip-" + which), m = $("chip-" + which + "-menu");
-    if (b) b.setAttribute("aria-expanded", "false");
-    if (m) m.hidden = true;
-  }
+  const b = $("chip-model"), m = $("chip-model-menu");
+  if (b) b.setAttribute("aria-expanded", "false");
+  if (m) m.hidden = true;
 }
-function toggleChipMenu(which) {
-  const btn = $("chip-" + which), menu = $("chip-" + which + "-menu");
+function toggleChipMenu() {
+  const btn = $("chip-model"), menu = $("chip-model-menu");
   if (!btn || !menu) return;
   const want = menu.hidden;
   closeChipMenus();
   if (!want) return;
-  const build = which === "model" ? buildChipModelMenu : buildChipPolicyMenu;
+  const build = buildChipModelMenu;
   if (settingsSnap) build(settingsSnap);
   else invoke("settings_snapshot").then((s) => { renderChips(s); build(s); }).catch(() => {});
   menu.hidden = false;
@@ -227,14 +185,6 @@ async function setChatTarget(kind, name) {
     await loadSettings().catch(() => {});
     // 切了目标就立刻重探：新目标的依赖问题不必等下一次发送（force 语义见 probeChatTarget）。
     probeChatTarget(true).catch(() => {});
-  } catch (e) { toast("切换失败：" + e, "error"); }
-}
-async function setPolicyMode(id) {
-  try {
-    await invoke("set_policy_mode", { mode: id });
-    closeChipMenus();
-    toast("权限档位已切换（下一轮生效）", "success");
-    await loadSettings().catch(() => {});
   } catch (e) { toast("切换失败：" + e, "error"); }
 }
 async function setTheme(mode) {
@@ -264,14 +214,13 @@ function renderSettingsGeneral(snap) {
   ap.appendChild(trow);
   box.appendChild(ap);
 
-  // ② 电脑访问：代理能碰什么 —— 行即当前值。
-  const comp = setCard("电脑访问", "代理能碰哪些电脑 / 主机。");
-  // ⛔ 曾写 `snap.computer_allow ? "是" : "否"`：数组恒真 ⇒ 空表（全拒）也显示“是”。
-  comp.appendChild(setRow("允许操作电脑", (snap.computer_allow || []).length ? "是（" + snap.computer_allow.length + " 项）" : "否（全拒）"));
-  comp.appendChild(setRow("允许主机", settingsValue(snap.computer_hosts)));
-  comp.appendChild(setRow("额外拒绝", settingsValue(snap.extra_deny)));
-  comp.appendChild(setRow("人工接管", snap.human_has_control ? "开" : "关"));
-  box.appendChild(comp);
+  // ② 电脑访问 / 接管（2026-10-19 用户指令「不要可视化了，统一智能化」）：
+  //    撤卡 —— 代理权限由策略层自动治理，不再摆「允许/拒绝/接管」开关与状态行；
+  //    具体操作信息改在对话流逐条呈现（appendFlowEvent「电脑/任务」卡）⇒ 只留一行指引。
+  const hint = document.createElement("p");
+  hint.className = "set-hint";
+  hint.textContent = "电脑操作由 neobot 自动治理：需要动手时，具体操作会在对话流里逐条说明。";
+  box.appendChild(hint);
 }
 function resetProviderForm() {
   for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
@@ -485,13 +434,8 @@ async function loadApprovals() {
   const items = res.findings || [];
   const cnt = $("approval-count");
   if (cnt) cnt.textContent = items.length ? String(items.length) : "";
-  // 导航行徽标（2026-10-18 合并后）：待批数在侧栏用户菜单的「任务」行也可见 ——
-  // 审批不再是独立 tab，队列非空时必须人不在任务页也看得见（零则收）。
-  const navCnt = $("nav-approval-count");
-  if (navCnt) {
-    navCnt.textContent = items.length ? String(items.length) : "";
-    navCnt.hidden = !items.length;
-  }
+  // 2026-10-19 用户指令：侧栏用户菜单撤除（含「任务」行徽标）—— 待批数只在
+  // 面板待审批块与对话流卡片上呈现（不再有导航行可挂）。
   if (!items.length) { box.appendChild(el("p", "队列为空（无待决 finding）。")); return; }
   for (const f of items) {
     // rakazo McpApprovalCard 语汇：badge + headline(title/summary) + description + actions
@@ -534,13 +478,13 @@ async function loadApprovals() {
       const row = document.createElement("div"); row.className = "btn-row";
       const ok = el("button", "单次批准"); ok.className = "primary";
       ok.onclick = async () => {
-        try { await invoke("approve_finding", { findingId: f.finding_id }); toast("已批准：" + f.finding_id, "success"); }
+        try { await invoke("approve_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已批准：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已批准：" + f.finding_id, "success"); }
         catch (e) { toast("批准失败：" + e, "error"); }
         loadApprovals();
       };
       const no = el("button", "拒绝"); no.className = "danger";
       no.onclick = async () => {
-        try { await invoke("deny_finding", { findingId: f.finding_id }); toast("已拒绝：" + f.finding_id, "info"); }
+        try { await invoke("deny_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已拒绝：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已拒绝：" + f.finding_id, "info"); }
         catch (e) { toast("拒绝失败：" + e, "error"); }
         loadApprovals();
       };

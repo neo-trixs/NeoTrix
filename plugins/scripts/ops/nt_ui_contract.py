@@ -33,6 +33,9 @@
   J4  duplicate_id              同一 id 出现多次（`$()` 取到的是第一个，后写者死）
   J7  js_ref_missing_id         JS 引用了 HTML 不存在的 id（wire() 静默不接线类）
   J9  command_not_registered    `#[tauri::command]` 了但没进 generate_handler!（死命令）
+  J10 openui_whitelist_drift    Rust `OpenUiComponent` 的 serde type 集 ↔
+                                parts/11 `openuiNode` 的 `case "…"` 集（双向差集；
+                                只走 --check 判红，不写入契约 JSON）
 info（只记录，不拦）：
   J5  unnamed_interactive       交互控件缺可及名（aria-label / labelledby / 关联 label / title /
                                 content 皆算名；仅 placeholder 可及另措辞报出）
@@ -65,6 +68,9 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 PARTS_DIR = "desktop-ui/parts"
 MAIN_RS = "desktop-ui/src/main.rs"
 CONTRACT_REL = "desktop-ui/ui-contract.json"
+# J10：生成式面板白名单的两侧（serde 真源 ↔ 桌面渲染器）。
+OPENUI_RS = "neotrix-core/src/l1_action/nt_openui.rs"
+GENUI_PART = "desktop-ui/parts/11-script-genui.html"
 
 INTERACTIVE_TAGS = {"button", "input", "textarea", "select", "a", "summary", "option", "details"}
 INTERACTIVE_ROLES = {
@@ -536,6 +542,204 @@ def parse_rust(root: str):
     return {"handlers": handlers, "commands": commands}
 
 
+# ─────────────── OpenUI 白名单漂移（J10：serde 真源 ↔ 桌面渲染器）───────────────
+#
+# 外源机制：thesysdev/open-intelligent-ui 的「库 → spec/system-prompt 再生成」
+# 纪律（吸收档 2026-10-19 的 O1）。我方不引 Node/CLI，用**静态门**做本地等价：
+# 改 enum 或渲染器任一侧，J10 必须见红。真源 = `nt_openui.rs` 的 serde 形状。
+
+def rust_code_view(text: str) -> str:
+    """Rust 注释 → 等长空白（保留字符串；不把 `'` 生命周期当字符字面量）。
+
+    只为 J10 的 enum 变体扫描服务：偏移/行号不变，注释里的花括号不再干扰配平。
+    """
+    out = list(text)
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == '"':
+            in_str = True
+            i += 1
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            for k in range(i, j):
+                out[k] = " "
+            i = j
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            j = n if j == -1 else j + 2
+            for k in range(i, j):
+                if out[k] != "\n":
+                    out[k] = " "
+            i = j
+            continue
+        i += 1
+    return "".join(out)
+
+
+def snake_case(name: str) -> str:
+    """PascalCase → snake_case（serde `rename_all = "snake_case"` 的最小实现）。"""
+    s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", s1).lower()
+
+
+def parse_openui_rust_types(raw: str):
+    """从 `pub enum OpenUiComponent` 抽 serde 线上 type 集。
+
+    支持 enum 级 `#[serde(rename_all = "snake_case")]` 与变体级
+    `#[serde(rename = "…")]`；其他 rename 约定**显式报错**（fail-closed：
+    解析器不认识就不许静默放过）。
+    """
+    src = rust_code_view(raw)
+    m = re.search(r"\bpub\s+enum\s+OpenUiComponent\b", src)
+    if not m:
+        raise ValueError("找不到 `pub enum OpenUiComponent`（真源名字改了？）")
+    head = src[max(0, m.start() - 500):m.start()]
+    rename_all = None
+    for am in re.finditer(r"#\[serde\(([\s\S]*?)\)\]", head):
+        rm = re.search(r'rename_all\s*=\s*"([^"]+)"', am.group(1))
+        if rm:
+            rename_all = rm.group(1)
+    if rename_all not in (None, "snake_case"):
+        raise ValueError(f"不支持的 serde rename_all={rename_all!r}（J10 只实现 snake_case）")
+    brace = src.find("{", m.end())
+    if brace == -1:
+        raise ValueError("OpenUiComponent 枚举缺 `{`")
+    block, _ = balanced(src, brace, "{", "}")
+    if block is None:
+        raise ValueError("OpenUiComponent 枚举花括号不配平")
+    names, i, depth, pending_rename = [], 0, 0, None
+    while i < len(block):
+        ch = block[i]
+        if ch == '"':
+            i += 1
+            while i < len(block):
+                if block[i] == "\\":
+                    i += 2
+                    continue
+                if block[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "#" and depth == 1:
+            j = block.find("[", i)
+            if j != -1:
+                attr, end = balanced(block, j, "[", "]")
+                if attr:
+                    rm = re.search(r'rename\s*=\s*"([^"]+)"', attr)
+                    if rm:
+                        pending_rename = rm.group(1)
+                    i = end + 1
+                    continue
+        if ch == "{":
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            depth -= 1
+            i += 1
+            continue
+        if depth == 1 and (ch.isalpha() or ch == "_"):
+            j = i + 1
+            while j < len(block) and (block[j].isalnum() or block[j] == "_"):
+                j += 1
+            ident = block[i:j]
+            k = j
+            while k < len(block) and block[k].isspace():
+                k += 1
+            nxt = block[k] if k < len(block) else ""
+            if nxt in "{=(,":
+                names.append(pending_rename or (snake_case(ident) if rename_all else ident))
+                pending_rename = None
+            i = j
+            continue
+        i += 1
+    if not names:
+        raise ValueError("OpenUiComponent 枚举没解析出任何变体")
+    return names
+
+
+def parse_openui_js_types(raw: str):
+    """从 `openuiNode` 的 `switch (c.type)` 抽 `case "…"` 集 + 函数起始行。"""
+    src = code_view(raw)
+    m = re.search(r"function\s+openuiNode\s*\([^)]*\)\s*\{", src)
+    if not m:
+        raise ValueError("找不到 `function openuiNode(c) {`（渲染器名字改了？）")
+    block, _ = balanced(src, m.end() - 1, "{", "}")
+    if block is None:
+        raise ValueError("openuiNode 函数花括号不配平")
+    sm = re.search(r"switch\s*\(\s*c\.type\s*\)\s*\{", block)
+    if not sm:
+        raise ValueError("openuiNode 内找不到 `switch (c.type) {`")
+    switch_block, _ = balanced(block, sm.end() - 1, "{", "}")
+    if switch_block is None:
+        raise ValueError("openuiNode 的 switch 花括号不配平")
+    cases = [mm.group(2) for mm in re.finditer(r"\bcase\s+([\"'])([^\"']+)\1\s*:", switch_block)]
+    if not cases:
+        raise ValueError("openuiNode 的 switch 没解析出任何 case")
+    return cases, line_of(raw, m.start())
+
+
+def parse_openui_whitelist(root: str):
+    """两侧白名单 + 解析错误（错误不静默：J10 按 FAIL 处理）。"""
+    out = {"rust_types": [], "js_types": [], "rust_error": "", "js_error": "",
+           "js_part": GENUI_PART, "js_line": 0}
+    try:
+        raw = open(os.path.join(root, OPENUI_RS), encoding="utf-8").read()
+        out["rust_types"] = sorted(parse_openui_rust_types(raw))
+    except (OSError, ValueError) as e:
+        out["rust_error"] = f"{OPENUI_RS}: {e}"
+    try:
+        raw = open(os.path.join(root, GENUI_PART), encoding="utf-8").read()
+        types, line = parse_openui_js_types(raw)
+        out["js_types"] = sorted(types)
+        out["js_line"] = line
+    except (OSError, ValueError) as e:
+        out["js_error"] = f"{GENUI_PART}: {e}"
+    return out
+
+
+def judge_openui_whitelist(root: str):
+    """J10：双向差集。任一侧多/少 ⇒ 一条 blocking finding（含两边完整清单）。"""
+    w = parse_openui_whitelist(root)
+    if w["rust_error"] or w["js_error"]:
+        errs = "；".join(x for x in (w["rust_error"], w["js_error"]) if x)
+        return [{
+            "code": "openui_whitelist_drift", "blocking": True,
+            "detail": f"J10 openui 白名单无法判定（解析失败 ⇒ 按 FAIL）：{errs}。"
+                      f" 修法：确认文件存在，且枚举/渲染器没被改写成 J10 不认识的形式。",
+            "part": GENUI_PART, "line": w["js_line"],
+        }]
+    rust, js = set(w["rust_types"]), set(w["js_types"])
+    rust_only, js_only = sorted(rust - js), sorted(js - rust)
+    if not rust_only and not js_only:
+        return []
+    detail = (
+        f"J10 openui 白名单漂移：Rust 枚举 {sorted(rust)} ↔ 渲染器 {sorted(js)}"
+        f"（{GENUI_PART}:{w['js_line']}）"
+        f"。 仅 Rust 有（渲染器缺 case，节点会被静默跳过不画）：{rust_only or '无'}"
+        f"；仅渲染器有（枚举不接受，模型永远画不出来）：{js_only or '无'}"
+        f"。 修法：两侧同步补 case / 补枚举变体 / 统一改名（真源 = {OPENUI_RS} 的 serde 形状）。"
+    )
+    return [{
+        "code": "openui_whitelist_drift", "blocking": True, "detail": detail,
+        "part": GENUI_PART, "line": w["js_line"],
+    }]
+
+
 # ─────────────────────────── 判据 ───────────────────────────
 
 def judge(parsed, rust):
@@ -700,21 +904,29 @@ def print_report(contract):
 def cmd_check(root: str) -> int:
     path = os.path.join(root, CONTRACT_REL)
     fresh = serialize(build_contract(root))
+    # J10 独立于契约 JSON（--update 不写它）：只在这里判红，保持 --update/--check
+    # 的既有语义 —— 契约仍只由 parts/main.rs 的真源再生。
+    drift = judge_openui_whitelist(root)
+    for f in drift:
+        print(f"[BLOCK] {f['code']} {f['part']}:{f['line']} {f['detail']}")
     if not os.path.isfile(path):
         print(f"[check] FAIL：{CONTRACT_REL} 不存在。修法：跑 --update 并提交。")
         return 1
     committed = open(path, encoding="utf-8").read()
-    if committed == fresh:
-        print(f"[check] PASS：契约与真源一致（{CONTRACT_REL}）。")
-        return 0
-    import difflib
-    diff = list(difflib.unified_diff(committed.splitlines()[:4000], fresh.splitlines()[:4000],
-                                     "committed", "regenerated", lineterm="", n=1))
-    print(f"[check] FAIL：{CONTRACT_REL} 已过期（parts 或 main.rs 变了，契约没重生成）。")
-    for line in diff[:30]:
-        print("  " + line)
-    print("  修法：python3 plugins/scripts/ops/nt_ui_contract.py --update && git add desktop-ui/ui-contract.json")
-    return 1
+    if committed != fresh:
+        import difflib
+        diff = list(difflib.unified_diff(committed.splitlines()[:4000], fresh.splitlines()[:4000],
+                                         "committed", "regenerated", lineterm="", n=1))
+        print(f"[check] FAIL：{CONTRACT_REL} 已过期（parts 或 main.rs 变了，契约没重生成）。")
+        for line in diff[:30]:
+            print("  " + line)
+        print("  修法：python3 plugins/scripts/ops/nt_ui_contract.py --update && git add desktop-ui/ui-contract.json")
+        return 1
+    if drift:
+        print(f"[check] FAIL：J10 openui 白名单漂移（{len(drift)} 条）——渲染器与 Rust 枚举不同步。")
+        return 1
+    print(f"[check] PASS：契约与真源一致（{CONTRACT_REL}）。")
+    return 0
 
 
 def cmd_selftest() -> int:
@@ -724,6 +936,38 @@ def cmd_selftest() -> int:
     parts = os.path.join(tmp, PARTS_DIR)
     os.makedirs(parts)
     os.makedirs(os.path.join(tmp, "desktop-ui", "src"))
+    # J10 两侧夹具：干净的渲染器 + 干净的 serde 枚举（8 ↔ 8 同步）。
+    openui_js = """
+function openuiNode(c) {
+  switch (c.type) {
+    case "map": return null;
+    case "chart": return null;
+    case "form": return null;
+    case "tool": return null;
+    case "text": return null;
+    case "card": return null;
+    case "row": case "col": return null;
+    default: return null;
+  }
+}
+"""
+    openui_rs = """#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum OpenUiComponent {
+    Map { lat: f64, lng: f64, markers: Vec<Marker> },
+    Chart { chart_type: ChartType, data: Vec<DataPoint> },
+    Form { fields: Vec<FormField> },
+    Tool { name: String, params: std::collections::HashMap<String, String> },
+    Text { content: String },
+    Card { title: String, children: Vec<OpenUiComponent> },
+    Row { children: Vec<OpenUiComponent> },
+    Col { children: Vec<OpenUiComponent> },
+}
+"""
+    os.makedirs(os.path.dirname(os.path.join(tmp, OPENUI_RS)), exist_ok=True)
+    open(os.path.join(tmp, OPENUI_RS), "w", encoding="utf-8").write(openui_rs)
+    # 渲染器夹具单独落一个 part（真树形态：parts/11 是裸 JS，script 标签由拼装体给出）。
+    open(os.path.join(parts, "11-script-genui.html"), "w", encoding="utf-8").write(openui_js)
     dirty = """<!doctype html><html><body>
 <button id="btn-ok" aria-label="ok">OK</button>
 <button id="dup-x" title="a">A</button>
@@ -795,6 +1039,12 @@ fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![re
     c2 = build_contract(tmp)
     ok = not any(f["blocking"] for f in c2["findings"])
     checks.append((ok, f"夹具B 干净 ⇒ 0 blocking（实际 {[f['code'] for f in c2['findings'] if f['blocking']]}）"))
+    w = parse_openui_whitelist(tmp)
+    expected_types = sorted(["map", "chart", "form", "tool", "text", "card", "row", "col"])
+    ok_j10 = (not w["rust_error"] and not w["js_error"]
+              and w["rust_types"] == expected_types
+              and w["js_types"] == expected_types)
+    checks.append((ok_j10, f"夹具B J10 白名单同步 8↔8（rust={w['rust_types']} js={w['js_types']}）"))
 
     path = os.path.join(tmp, CONTRACT_REL)
     open(path, "w", encoding="utf-8").write(serialize(c2))
@@ -803,6 +1053,38 @@ fn main() { tauri::Builder::default().invoke_handler(tauri::generate_handler![re
     rc_check_drift = cmd_check(tmp)
     checks.append((rc_check_clean == 0, "夹具B 契约新鲜 ⇒ --check PASS"))
     checks.append((rc_check_drift == 1, "夹具B 改动后 ⇒ --check FAIL（漂移门有牙）"))
+
+    # ── 夹具C：渲染器缺一个 case（map）⇒ J10 必红，且点名「仅 Rust 有」──
+    html_path = os.path.join(parts, "01-x.html")
+    js_path = os.path.join(parts, "11-script-genui.html")
+    open(js_path, "w", encoding="utf-8").write(
+        openui_js.replace('    case "map": return null;\n', "", 1))
+    f_c = judge_openui_whitelist(tmp)
+    ok_c = any(f["code"] == "openui_whitelist_drift"
+               and "'map'" in f["detail"]
+               and "仅 Rust 有" in f["detail"]
+               and "仅渲染器有（枚举不接受，模型永远画不出来）：无" in f["detail"]
+               for f in f_c)
+    checks.append((ok_c, "夹具C 渲染器缺 case(map) ⇒ J10 红（仅 Rust 有）"))
+    # parts 变了 ⇒ 先重生成契约，确保此刻 --check 的红只能来自 J10（不是契约过期）。
+    open(path, "w", encoding="utf-8").write(serialize(build_contract(tmp)))
+    checks.append((cmd_check(tmp) == 1, "夹具C 契约新鲜时 --check 仍 FAIL（J10 有牙）"))
+
+    # ── 夹具D：枚举缺一个 type（map）⇒ J10 必红，且点名「仅渲染器有」──
+    open(html_path, "w", encoding="utf-8").write(clean)
+    open(js_path, "w", encoding="utf-8").write(openui_js)
+    open(os.path.join(tmp, OPENUI_RS), "w", encoding="utf-8").write(
+        openui_rs.replace("    Map { lat: f64, lng: f64, markers: Vec<Marker> },\n", "", 1))
+    f_d = judge_openui_whitelist(tmp)
+    ok_d = any(f["code"] == "openui_whitelist_drift"
+               and "'map'" in f["detail"]
+               and "仅渲染器有" in f["detail"]
+               and "仅 Rust 有（渲染器缺 case，节点会被静默跳过不画）：无" in f["detail"]
+               for f in f_d)
+    checks.append((ok_d, "夹具D 枚举缺 type(map) ⇒ J10 红（仅渲染器有）"))
+    # 恢复干净 parts 后重生成契约，确保 red 只来自 J10。
+    open(path, "w", encoding="utf-8").write(serialize(build_contract(tmp)))
+    checks.append((cmd_check(tmp) == 1, "夹具D 契约新鲜时 --check 仍 FAIL（J10 有牙）"))
 
     fails = [name for ok, name in checks if not ok]
     for ok, name in checks:
@@ -835,14 +1117,18 @@ def main() -> int:
         return rc
 
     contract = build_contract(args.root)
+    # J10 独立于契约 JSON：报告/--strict 里也可见，但 --update 不把它写进契约。
+    drift = judge_openui_whitelist(args.root)
+    for f in drift:
+        print(f"[BLOCK] {f['code']} {f['part']}:{f['line']} {f['detail']}")
     print_report(contract)
     if args.update:
         path = os.path.join(args.root, CONTRACT_REL)
         open(path, "w", encoding="utf-8").write(serialize(contract))
         print(f"[契约] 已写入 {CONTRACT_REL}")
     blocking = [f for f in contract["findings"] if f["blocking"]]
-    if args.strict and blocking:
-        print(f"[契约] --strict：{len(blocking)} 条 blocking ⇒ FAIL")
+    if args.strict and (blocking or drift):
+        print(f"[契约] --strict：{len(blocking)} 条 blocking + {len(drift)} 条 J10 drift ⇒ FAIL")
         return 1
     return 0
 

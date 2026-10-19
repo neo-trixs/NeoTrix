@@ -33,6 +33,8 @@ function renderConvoList(filter = "") {
       syncTopbar();
       await loadMessages(c.id).catch(() => {});
       renderConvoList($("sidebar-search")?.value || "");
+      // 生成式面板跟着会话走：面板开着时按新会话重组装（openui 围栏来自会话）。
+      if (panelGenuiOpen()) refreshPanelGenui().catch(() => {});
       // 对标 demo selectBot：切会话即收窄窗抽屉；routine 编辑态回电脑面板。
       if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
       if (panelMode === "routine") setPanel("computer", true);
@@ -67,9 +69,6 @@ function syncTopbar() {
   if (name) name.textContent = c ? (c.title || "(未命名)") : "neobot";
   const input = $("chat-input");
   if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
-  const t = $("panel-title");
-  if (t && panelMode === "computer") t.textContent = panelTitleText();
-  applyScreenLabel();
 }
 // ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
 function fmtSize(n) {
@@ -113,6 +112,7 @@ function appendFlowEvent(tag, title, detail) {
   if (!log) return null;
   const empty = log.querySelector(".empty-thread");
   if (empty) empty.remove();
+  petHide();
   const row = document.createElement("div");
   row.className = "flow-event";
   const head = document.createElement("div");
@@ -134,6 +134,50 @@ function appendFlowEvent(tag, title, detail) {
   log.appendChild(row);
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
   return row;
+}
+// 审批流卡的「具体操作信息」：计划 + 调用清单一行摘要（与卡面同源 f.detail；解析失败回落原文）。
+function findingOpLine(f) {
+  try {
+    const d = JSON.parse(f.detail || "");
+    if (d && Array.isArray(d.calls)) {
+      const calls = d.calls.map((c) => ((c && c.name) || "?") + " " + JSON.stringify((c && c.args) || {})).join("；");
+      return ("plan " + (d.plan_id || f.finding_id) + " · " + d.calls.length + " 条调用：" + calls).slice(0, 220);
+    }
+  } catch (_) { /* 非 JSON 回落原文 */ }
+  return String(f.detail || "").replace(/\s+/g, " ").slice(0, 220);
+}
+// ── 运行期操作流（2026-10-19 用户指令）：跑任务时把「具体操作」实时挂进对话流 ──
+// 数据源 = tasks/steps 真库（tasks_recent + task_steps 只读口）；轮询至 chat-done 或 180s 上限；
+// 以 step id 去重只发新行；读口失败静默（不干扰对话主链）。输出在前端截断（后端给全文）。
+let opsPoll = null;
+let opsPollTask = null;
+let opsSeenSteps = new Set();
+let opsPollLeft = 0;
+function opsPollStop() { if (opsPoll) { clearInterval(opsPoll); opsPoll = null; } }
+async function opsPollTick() {
+  if (!invoke || !activeConvo) { opsPollStop(); return; }
+  if (--opsPollLeft <= 0) { opsPollStop(); return; }
+  try {
+    const tr = await invoke("tasks_recent", { limit: 8 });
+    const t = (tr.tasks || []).find((x) => x.conversation_id === activeConvo);
+    if (!t) return;
+    if (t.id !== opsPollTask) { opsPollTask = t.id; opsSeenSteps = new Set(); }
+    const sr = await invoke("task_steps", { taskId: t.id });
+    for (const s of (sr.steps || [])) {
+      if (opsSeenSteps.has(s.id)) continue;
+      opsSeenSteps.add(s.id);
+      // 状态字形用单色文本符号（⛔ 在 macOS 渲染为红色 emoji，会污染探针的红像素判据）。
+      const st = (s.ok === 1 || s.ok === true || s.ok === "1") ? " ✓"
+        : (s.ok === 0 || s.ok === false || s.ok === "0") ? " ✗" : "";
+      const body = String(s.output || "").replace(/\s+/g, " ").slice(0, 160);
+      appendFlowEvent("任务", (s.tool || "步骤") + " · 第 " + s.n + " 步" + st, body);
+    }
+  } catch (e) { /* 运行期读口失败：静默 */ }
+}
+function opsPollStart(cid) {
+  opsPollStop();
+  opsPollTask = null; opsSeenSteps = new Set(); opsPollLeft = 150; // 180s / 1.2s
+  opsPoll = setInterval(opsPollTick, 1200);
 }
 // 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
 function appendMessageRow(log, m) {
@@ -171,8 +215,10 @@ function renderThreadEmpty() {
   const name = activeName();
   box.appendChild(document.createTextNode("给 " + name + " 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。"));
   log.replaceChildren(box);
+  petShow();
 }
 async function loadMessages(cid) {
+  petHide();
   if (!cid) { renderThreadEmpty(); refreshAttachTray(); return; }
   // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
   try {
@@ -266,6 +312,7 @@ function initChat() {
       const p = e.payload || {};
       if (flightId && p.convo_id !== flightId) return;
       flightId = null;
+      opsPollStop();   // 运行期操作流收口（防跑完还在轮询）
       stopBtn.hidden = true;
       $("top-status").classList.remove("show");
       syncSendBtn();
@@ -278,7 +325,8 @@ function initChat() {
       activeConvo = p.convo_id;
       await refreshConvoList();
       await loadMessages(p.convo_id).catch(() => {});
-      await refreshDesk().catch(() => {});
+      // 生成式面板随对话刷新（模型可能刚产出 openui 围栏；面板不开时零成本）。
+      if (panelGenuiOpen()) refreshPanelGenui().catch(() => {});
       syncTopbar();
       const STATUS_CN = { done: "完成", continue: "继续", needs_clarification: "需澄清", blocked: "被拦（安全策略）", waiting: "等待中" };
       $("chat-status").textContent = (STATUS_CN[p.status] || ("status=" + (p.status || "?"))) + " · engine=" + (p.engine || "?");
@@ -304,6 +352,7 @@ function initChat() {
       flightId = res.convo_id;
       streamBuf = "";
       activeConvo = res.convo_id;
+      opsPollStart(res.convo_id);   // 运行期操作流：把 tasks/steps 新行实时挂进对话流
       // 流式行 = rakazo progress 行：气泡先三点，后真文（演示线程无逐条头像）。
       const row = document.createElement("div");
       row.className = "msg-row bot"; row.id = "chat-stream";
@@ -439,5 +488,140 @@ function dismissTargetHint() {
   if (!box) return;
   targetHintDismissed = targetHintFp;
   box.hidden = true;
+}
+
+// ── 桌宠（2026-10-19 吸收 dsh-pet：属 neobot 的 pet）────────────────────
+// 算在核里 / 渲染在壳里：松手初速与轨迹采样走 pet_throw_path（Rust 纯函数），
+// 漫游落点走 pet_wander（核内 plan_move）。壳里只做 pointer 采样、rAF 回放、显隐。
+// 只在空会话态出现；有消息/事件卡即收，不占对话正文。
+const PET_SIZE = 56;
+// 物理体高 = size*9/16（与 nt_pet::pet_throw_bounds_in 同口径）；视觉盒按同一比例，
+// 否则回放会把宠物画到地面线以下（沉进输入条）。
+const PET_H = Math.round((PET_SIZE * 9) / 16);
+const pet = { x: null, y: null, ready: false, drag: null, trail: [], run: 0, timer: 0 };
+function petPane() {
+  const wrap = document.querySelector(".thread-wrap");
+  return wrap ? { w: wrap.clientWidth, h: wrap.clientHeight } : null;
+}
+function petPlace(x, y) {
+  const s = $("pet-sprite");
+  if (!s) return;
+  const p = petPane();
+  if (!p) return;
+  const maxX = Math.max(0, p.w - PET_SIZE), maxY = Math.max(0, p.h - PET_H);
+  pet.x = Math.min(Math.max(0, x), maxX);
+  pet.y = Math.min(Math.max(0, y), maxY);
+  s.style.transform = "translate3d(" + pet.x + "px," + pet.y + "px,0)";
+}
+function petSquash() {
+  const f = $("pet-face");
+  if (!f) return;
+  f.classList.remove("squash");
+  void f.offsetWidth;  // 重启动画（同名 class 连点也要看得见）
+  f.classList.add("squash");
+}
+async function petThrow() {
+  const p = petPane();
+  if (!p || !invoke || pet.trail.length < 2) return;
+  let r;
+  try {
+    r = await invoke("pet_throw_path", {
+      // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
+      x: pet.x, y: pet.y,
+      trail: pet.trail.slice(-40), w: p.w, h: p.h, size: PET_SIZE, allow: 8,
+    });
+  } catch (_) { return; }
+  pet.trail = [];
+  const samples = (r && r.samples) || [];
+  if (!samples.length) return;
+  const my = ++pet.run;
+  const t0 = performance.now(), step = 1000 / 60;
+  const frame = (now) => {
+    if (my !== pet.run) return;
+    const i = Math.min(samples.length - 1, Math.floor((now - t0) / step));
+    petPlace(samples[i][0], samples[i][1]);
+    if (i < samples.length - 1) requestAnimationFrame(frame);
+    else petPlace(r.rest[0], r.rest[1]);
+  };
+  requestAnimationFrame(frame);
+}
+function petInit() {
+  if (pet.ready) return;
+  pet.ready = true;
+  const s = $("pet-sprite");
+  if (!s) return;
+  // 宠包优先：有就换精灵；没有保持内置海豚（零资产，不挡启动）。
+  if (invoke) {
+    invoke("pet_list").then((items) => {
+      if (!items || !items.length) return null;
+      return invoke("pet_asset", { id: items[0].id }).then((a) => {
+        const f = $("pet-face");
+        if (f && a && a.spritesheet) {
+          f.textContent = "";
+          f.style.backgroundImage = "url(" + a.spritesheet + ")";
+        }
+      });
+    }).catch(() => { /* 宠物面失败不挡聊天 */ });
+  }
+  s.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    pet.run++;
+    try { s.setPointerCapture(ev.pointerId); } catch (_) { /* 旧 WebKit 无 capture 也能拖 */ }
+    const rect = s.getBoundingClientRect();
+    pet.drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top, moved: false };
+    pet.trail = [];
+    s.classList.add("dragging");
+  });
+  s.addEventListener("pointermove", (ev) => {
+    if (!pet.drag) return;
+    pet.drag.moved = true;
+    const wrap = document.querySelector(".thread-wrap");
+    if (!wrap) return;
+    const box = wrap.getBoundingClientRect();
+    petPlace(ev.clientX - box.left - pet.drag.dx, ev.clientY - box.top - pet.drag.dy);
+    pet.trail.push([performance.now(), pet.x, pet.y]);
+    if (pet.trail.length > 60) pet.trail.shift();
+  });
+  const end = () => {
+    if (!pet.drag) return;
+    const moved = pet.drag.moved;
+    pet.drag = null;
+    s.classList.remove("dragging");
+    if (moved) petThrow(); else petSquash();
+  };
+  s.addEventListener("pointerup", end);
+  s.addEventListener("pointercancel", end);
+  // 漫游：空态里偶尔挪两步。行为转移 = 核内加权抽取（不动/左/右 = 6/2.5/1.5），
+  // 落点 = 核内 plan_move 判边界；判不出就不动。壳里只出随机数与 rAF。
+  pet.timer = setInterval(async () => {
+    if (s.hidden || pet.drag || !invoke) return;
+    const p = petPane();
+    if (!p) return;
+    try {
+      const pick = await invoke("pet_pick", { weights: [6, 2.5, 1.5], r: Math.random() });
+      if (pick == null || pick === 0 || pet.drag || s.hidden) return;
+      const target = await invoke("pet_wander", {
+        cx: pet.x + PET_SIZE / 2, cy: pet.y + PET_SIZE / 2, w: p.w, h: p.h,
+        dir: pick === 1 ? -1 : 1, r: Math.random(),
+      });
+      if (target == null || pet.drag || s.hidden) return;
+      s.style.transition = "transform 1.4s ease-in-out";
+      petPlace(target - PET_SIZE / 2, pet.y);
+      setTimeout(() => { s.style.transition = ""; }, 1500);
+    } catch (_) { /* 宠物面失败不挡聊天 */ }
+  }, 11000);
+}
+function petShow() {
+  const s = $("pet-sprite");
+  if (!s) return;
+  petInit();
+  s.hidden = false;
+  const p = petPane();
+  if (p && pet.x == null) petPlace(18, p.h - PET_H - 14);
+}
+function petHide() {
+  const s = $("pet-sprite");
+  if (s) s.hidden = true;
+  pet.run++;
 }
 

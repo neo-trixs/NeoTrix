@@ -89,6 +89,38 @@
       "license": "MIT",
       "commercial_ok": true,
       "note": "index.json 登记延迟：该文件现含他窗 real-window-probe 未提交 WIP，按双窗防串规约不叠加编辑；WIP 提交后按记录 §5 的锚点补登记。"
+    },
+    {
+      "repo": "PC2005-cloud/dsh-pet",
+      "read_level": "source",
+      "read_evidence": "LICENSE（raw 实读：MIT / Copyright (c) 2026 PC2005-cloud）+ src/shared 五件只读（运动学/物理/几何/漫游/加权纯函数）",
+      "took": "桌宠运动学全量纯函数化：抛掷边界（**包围盒左上角**口径 = h=size*9/16、maxX=W-size）/估速（150ms 窗 + 峰值 0.5 + 加速增益 + 软钳速 + 死区 500）/抛掷步进（重力 1400、恢复系数 0.78、地面摩擦 2.5、MAX_THROW_SPEED 3600）/跨屏区域步进/Q 弹（SPRING 200,30；SQ_SQUASH 0.55）/互撞/漫游行为转移（加权 6:2.5:1.5）",
+      "landed": "crates/neotrix-neobot/src/nt_pet.rs:pet_throw_bounds_in,pet_throw_step,pet_plan_move,pet_estimate_release_velocity,pet_pick_weighted（+17 新测试，合计 25）；生产接线 desktop-ui/src/main.rs:pet_list,pet_asset,pet_throw_path,pet_wander,pet_pick + desktop-ui/parts/10-script-chat.html（空会话态桌宠：拖拽/甩抛/漫游/Q弹）",
+      "not_adopted_reason": "",
+      "license": "MIT",
+      "commercial_ok": true,
+      "note": "⛔ 上游 284MB 资产（webm/png/psd）未吸收：MIT 覆盖代码不自动覆盖美术资源；默认形象走内联 emoji，导入宠包时才用精灵首帧。多屏/互撞为库级+测试，应用内仍走单栏抛掷（诚实边界见吸收档 §4）。"
+    },
+    {
+      "repo": "thesysdev/open-intelligent-ui",
+      "read_level": "source",
+      "read_evidence": "raw 直取 12 件（LICENSE / AGENTS.md / package.json / src/lib/library.ts / prompt-options.ts / components/{layout,text,controls}.tsx / chat-storage.tsx / scripts/bench/run.mjs / src/generated/spec.json / system-prompt.txt）+ API 目录 3 件 + thesysdev/skills:skills/openui/SKILL.md",
+      "took": "① 「教学段与渲染器必须同源」的漂移门思路（其生成式 UI 的 type 白名单即契约面）② 教学段最小可用子集（8 类节点 + 一段可解析示例 + 解析失败原文回退）③ 双向锁：枚举↔线上名↔提示词三面互证，任一侧多/少一个都红",
+      "landed": "crates/neotrix-neobot/src/nt_http_engine.rs:OPENUI_PROMPT（无条件常挂 system）；neotrix-core/src/l1_action/nt_openui.rs:openui_node_types（穷举 match 锁 + 双向锁 + 示例可解析，3 测试）；plugins/scripts/ops/nt_ui_contract.py:judge_openui_whitelist（J10 漂移门；selftest 夹具 B/C/D 双向证有牙）",
+      "not_adopted_reason": "",
+      "license": "MIT",
+      "commercial_ok": true,
+      "note": "⛔ 不引 @openuidev/* React 组件、Gateway 与 Autofix：渲染器已自持（vanilla JS + Rust），云绑定破 fail-closed 纪律。O5 语料测试**化为已有**（nt_tui_app 既有 4 条 test_openui_smoke_*）。"
+    },
+    {
+      "repo": "amontlabs/lcu",
+      "read_level": "source",
+      "read_evidence": "raw 直取 3 件：LICENSE（MIT / Copyright (c) 2026 Amont Labs）、scripts/native/lcu-owner-auth.swift（全文）、README.md（退出码协议段）",
+      "took": "本地主人认证的 fail-closed 退出码协议（0 通过 / 1 取消或失败 / 2 不可用 / 64 用法错误）+ LAContext.evaluatePolicy(.deviceOwnerAuthentication)（Touch ID 回落登录密码；无图形会话/无 CLT ⇒ 判不可用，不静默放行）",
+      "landed": "crates/neotrix-neobot/src/nt_owner_auth.rs:require_owner_auth（include_str! 内嵌 + swiftc -O 首用编译到 cache_dir）；crates/neotrix-neobot/native/nt_owner_auth.swift；生产调用方 crates/neotrix-neobot/src/bin/neobot.rs（approvals 写口：模型可唤起提示但无法代答）",
+      "not_adopted_reason": "",
+      "license": "MIT",
+      "commercial_ok": true
     }
   ],
   "_stats_note": "本文件刻意**不含** 375 条 trendshift 批量登记：那批 ★=0、无 language、无 license，不可评估。它们的元数据补全由 scripts/ops/nt_absorption_enrich.py 负责（GitHub 配额 60/h，需增量跑）。"

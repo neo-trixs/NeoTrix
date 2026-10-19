@@ -1,10 +1,13 @@
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
 const ACTIONS = [
-  { label: "面板：电脑", cli: "UI 模式切换（无状态变更）", run: () => setPanel("computer", true) },
-  { label: "电脑：接管控制", cli: "UI 接管层；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
+  // ⚠ cli 措辞避开「任务」「设置」二字：夹具 K 按词唯一性核 ACTIONS
+  // （（label+cli）含词必须唯一命中目标动作），撞词＝导航词歧义。
+  { label: "面板：生成视图", cli: "读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）", run: () => setPanel("computer", true) },
+  { label: "电脑：接管控制", cli: "UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
+  { label: "电脑：屏幕卡 → 对话流", cli: "读口 screen_snapshot；卡入对话流（本地注记，不落库）", run: () => appendScreenCard() },
   { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },
-  { label: "例行：刷新清单", cli: "读口 routines_list", run: () => { setPanel("computer", true); loadRoutines().catch(() => {}); } },
+  { label: "例行：刷新清单", cli: "读口 routines_list（经 panel_view 组装进面板）", run: () => setPanel("computer", true) },
   { label: "任务与审批：刷新", cli: "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）", run: () => setPanel("tasks", true) },
   { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => $("chat-input").focus() },
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
@@ -57,7 +60,10 @@ function initPalette() {
 async function boot() {
   initStaticIcons();
   const wire = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
-  wire("panel-toggle", () => toggleComputerPanel());
+  // 显示器按钮 = 面板显隐（2026-10-19：生成式面板已无固定电脑页，旧
+  // toggleComputerPanel「不在电脑页就切回来」的语义连同其点击陷阱一并移除）。
+  wire("panel-toggle", () => togglePanel());
+  wire("panel-refresh", () => refreshPanelGenui().catch(() => {}));
   // 对标 demo：点左上代理名 = 进设置（demo `name-btn → openSettings`）。
   wire("name-btn", () => setPanel("settings", true));
   wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
@@ -65,9 +71,9 @@ async function boot() {
   // 启动期依赖横幅（2026-10-19）：重试=重新探；×=本会话忽略同一目标。
   wire("target-hint-retry", () => probeChatTarget(true).catch(() => {}));
   wire("target-hint-x", () => dismissTargetHint());
-  // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
-  wire("chip-model", () => toggleChipMenu("model"));
-  wire("chip-policy", () => toggleChipMenu("policy"));
+  // 对话框芯片（2026-10-18）：模型就近展示 + 点开即切（菜单内容开前重建）。
+  // 2026-10-19 用户指令：权限芯片撤除（权限 = 后端逐动作智能判级，无选择面）。
+  wire("chip-model", () => toggleChipMenu());
   wire("plugin-install", async () => {
     try {
       const r = await invoke("plugin_install");
@@ -88,38 +94,14 @@ async function boot() {
   };
   for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => activateSettingsTab(b);
   wire("pv-reset", () => resetProviderForm());
-  wire("sb-user", () => toggleUserMenu());
-  for (const b of document.querySelectorAll("#sb-menu .menu-row")) {
-    b.onclick = () => {
-      setPanel(b.dataset.mode, true);
-      setUserMenu(false);
-      if (isCompact()) toggleBots(false);
-    };
-  }
+  // 侧栏用户行 = 纯状态（2026-10-19：菜单/导航标签撤除，不再有展开行为）。
+  // 面板搜索（2026-10-19 用户指令「支持搜索」）：结果落对话流（既有 convo_search 面）。
+  wire("panel-search", () => { toggleSearch(true); const s = $("chat-search"); if (s) s.focus(); });
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
-    if (!t.closest("#sb-menu") && !t.closest("#sb-user")) setUserMenu(false);
-    // 芯片菜单同律：点外即收（含点另一枚芯片 —— toggleChipMenu 内先收后开）。
-    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu") &&
-        !t.closest("#chip-policy") && !t.closest("#chip-policy-menu")) closeChipMenus();
-  });
-  // 用户菜单键盘可达：与 role=menu 匹配（Esc 回焦触发器，方向键/Home/End 移动）。
-  document.addEventListener("keydown", (e) => {
-    const menu = $("sb-menu");
-    if (!menu || menu.hidden) return;
-    const rows = Array.from(menu.querySelectorAll(".menu-row"));
-    if (!rows.length) return;
-    const i = rows.indexOf(document.activeElement);
-    if (e.key === "Escape") { setUserMenu(false); $("sb-user").focus(); return; }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const d = e.key === "ArrowDown" ? 1 : -1;
-      (rows[(i + d + rows.length) % rows.length] || rows[0]).focus();
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      (e.key === "Home" ? rows[0] : rows[rows.length - 1]).focus();
-    }
+    // 芯片菜单：点外即收。
+    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu")) closeChipMenus();
   });
   // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活；
   // 2026-10-18：激活统一走 activateSettingsTab —— 键盘切换同样触发懒装载）。
@@ -137,7 +119,6 @@ async function boot() {
     tabs[n].focus();
     activateSettingsTab(tabs[n]);
   });
-  wire("panel-settings", () => setPanel("settings", true));
   for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
   wire("bots-toggle", () => toggleBots());
   wire("sb-close", () => toggleBots(false));
@@ -148,18 +129,12 @@ async function boot() {
     if (e.target && e.target.closest && e.target.closest("#convo-list .bot-row")) toggleBots(false);
   });
   window.addEventListener("resize", () => { if (!isCompact()) toggleBots(false); });
-  wire("take-control", () => openTakeover());
-  wire("screen-card", () => openTakeover());
+  wire("stage-refresh", () => refreshStageShot());
   wire("stage-close", () => closeTakeover());
   wire("stage-release", () => { closeTakeover(); toast("已交还控制给 neobot", "info"); });
-  // 真接管：在 neobot 的工作目录拉起本机终端（演示里的远控画面是演示语义，
-  // 本地代理的「接管」落点 = 你自己在一个真 shell 里接手）
-  wire("stage-terminal", async () => {
-    try {
-      const r = await invoke("open_local_terminal", { cwd: null });
-      toast(r && r.cwd ? "已打开本机终端：" + r.cwd : "已打开本机终端", "success");
-    } catch (e) { toast("打开终端失败：" + e, "error"); }
-  });
+  // 真接管：在 neobot 的工作目录拉起本机终端（接管层 = 真屏快照，画面不假；
+  // 动手进去 = 真 shell，落点 open_local_terminal）。
+  wire("stage-terminal", () => openLocalTerminal());
   wire("btn-new-convo", () => {
     activeConvo = null;
     renderThreadEmpty();
@@ -187,8 +162,8 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("takeover").hidden) { closeTakeover(); return; }
-    const cm = $("chip-model-menu"), cp = $("chip-policy-menu");
-    if ((cm && !cm.hidden) || (cp && !cp.hidden)) { closeChipMenus(); return; }
+    const cm = $("chip-model-menu");
+    if (cm && !cm.hidden) { closeChipMenus(); return; }
     if (document.querySelector(".sidebar.open")) { toggleBots(false); if ($("bots-toggle")) $("bots-toggle").focus(); return; }
     const hits = $("chat-hits");
     if (hits.classList.contains("open")) { hits.classList.remove("open"); hits.replaceChildren(); }
@@ -198,7 +173,6 @@ async function boot() {
   });
   initChat(); initPanelResizer(); initRoutines(); initPalette();
   syncTopbar();
-  renderDesktop($("mini-desk"), false);
   setPanel("computer", true);
   // 面板在 ≤1000px 是覆盖层（fixed 340）：默认展开会盖住发送键 ⇒ 窄窗首帧/变窄时自动收起。
   // ⛔ 必须排在上面的 setPanel(..., true) 之后（否则被重新打开）。只单向收起，不自动弹出。
@@ -212,8 +186,8 @@ async function boot() {
   // 每步独立消化失败：一个读口坏了不拖垮其它读口（boot 链不断）。
   await refreshConvoList().catch(() => {});
   await loadConvos().catch(() => {});
-  await refreshDesk().catch(() => {});
-  loadRoutines().catch(() => {});
+  // 会话就位后重组装一次（setPanel 首刷时 activeConvo 可能还没选出来）。
+  refreshPanelGenui().catch(() => {});
   await loadTasks().catch(() => {});
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});

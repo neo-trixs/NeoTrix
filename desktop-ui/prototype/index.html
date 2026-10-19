@@ -186,6 +186,13 @@ svg{display:block}
 #chat-log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:20px 24px;flex:1;min-height:0}
 .empty-thread{margin:auto;text-align:center;color:var(--panel-muted-2);font-size:14.5px;line-height:1.8;max-width:300px}
 .empty-thread strong{display:block;color:var(--panel-copy);font-weight:500;font-size:15.5px;margin-bottom:6px}
+/* 2026-10-19 dsh-pet 吸收：空会话态吉祥物。外层只做 translate3d 定位（JS 写），
+   内层承载 Q 弹动画/宠包精灵（拆两层是防动画 transform 覆盖定位 transform）。 */
+.pet-sprite{position:absolute;left:0;top:0;width:56px;height:32px;z-index:3;cursor:grab;touch-action:none;user-select:none;will-change:transform;filter:drop-shadow(0 8px 14px rgba(0,0,0,.32))}
+.pet-sprite.dragging{cursor:grabbing}
+.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:28px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
+.pet-face.squash{animation:pet-squash .24s ease-out}
+@keyframes pet-squash{0%{transform:scale(1,1)}35%{transform:scale(1.12,.86)}70%{transform:scale(.96,1.04)}100%{transform:scale(1,1)}}
 .bubble{
   max-width:min(78%,520px);border-radius:18px;padding:11px 16px;
   font-size:15px;line-height:1.5;word-break:break-word;
@@ -229,6 +236,16 @@ svg{display:block}
 .flow-tag--record{background:rgba(214,120,40,.16);color:#d27a3f}
 .flow-event-title{font-size:13.5px;font-weight:500}
 .flow-event-detail{font-size:12.5px;color:var(--panel-muted);word-break:break-all}
+/* 对话流屏幕卡（2026-10-19 用户指令）：「电脑/屏幕」融进对话流的落点 ——
+   真屏快照（screen_snapshot）+ 接管入口；刷新按钮重拍。 */
+.flow-screen{
+  align-self:flex-start;max-width:min(78%,520px);display:flex;flex-direction:column;gap:8px;
+  padding:10px 12px;border-left:2px solid var(--panel-line-2);border-radius:0 10px 10px 0;
+  background:var(--panel-2);color:var(--panel-copy);
+}
+.flow-screen-meta{margin-left:auto;font-size:12px;color:var(--panel-muted-2);white-space:nowrap}
+.flow-screen-img{width:100%;border-radius:10px;border:1px solid var(--panel-line);background:var(--screen-bg);display:block}
+.flow-screen-actions{display:flex;gap:8px;flex-wrap:wrap}
 .scroll-bottom{
   position:absolute;right:18px;bottom:14px;display:grid;place-items:center;
   width:32px;height:32px;border-radius:999px;background:var(--panel-line-2);
@@ -346,37 +363,31 @@ svg{display:block}
 .panel-actions button{color:var(--panel-muted);transition:color .15s}
 .panel-actions button:hover{color:var(--panel-copy)}
 
-/* 屏幕卡 → 迷你桌面（container 单位逐值） */
-.screen{display:block;width:100%;overflow:hidden;border-radius:14px;background:var(--screen-bg);padding:0;cursor:pointer;position:relative;border:0}
-.desktop{position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;container-type:inline-size;background:var(--wallpaper)}
-.desktop-wallpaper{position:absolute;inset:0;background-image:url("assets/desktop-wallpaper.webp");background-size:cover;background-position:center}
-.window{position:absolute;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.07);border-radius:1.4cqw;background:#111113;box-shadow:0 2cqw 5cqw rgba(0,0,0,.45)}
-.window-bar{display:flex;flex:none;align-items:center;gap:.7cqw;border-bottom:1px solid #1d1d20;padding:1.3cqw 1.6cqw}
-.window-bar span{width:1cqw;height:1cqw;border-radius:999px;background:#3a3a3e}
-.window-bar em{flex:1;text-align:center;font-style:normal;font-size:1.1cqw;color:#5c5c62;padding-right:4cqw;white-space:nowrap;overflow:hidden}
-.window-split{display:flex;min-height:0;flex:1}
-.window-side{display:flex;flex-direction:column;gap:1.5cqw;width:24%;border-right:1px solid #1d1d20;padding:2.2cqw 1.8cqw}
-.window-side i{display:block;height:.9cqw;border-radius:999px;background:#26262a}
-.window-rows{display:flex;flex-direction:column;flex:1;padding:1.4cqw 2.2cqw;min-width:0}
-.window-rows>div{display:flex;align-items:center;gap:1.4cqw;border-bottom:1px solid #1a1a1d;padding:1.15cqw 0}
-.window-rows>div:last-child{border-bottom:0}
-.window-check{display:grid;place-items:center;width:1.9cqw;height:1.9cqw;flex:none;border:1px solid #2f8f5b;border-radius:999px;color:#4ecb71;font-size:1.1cqw;line-height:1}
-.window-check.empty{border-color:#3a3a3e;color:transparent}
-.window-rows b{display:block;height:.9cqw;border-radius:999px;background:#26262a;flex:1;max-width:100%}
-.window-body{display:flex;flex-direction:column;flex:1;padding:2.2cqw 2.6cqw;color:#ececee;font-size:1.55cqw;line-height:1.4;min-width:0}
-.window-title{margin-bottom:.6cqw;border-bottom:1px solid #1d1d20;padding-bottom:1.6cqw;font-size:1.75cqw;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.window-line{display:flex;gap:1.6cqw;border-bottom:1px solid #1a1a1d;padding:1.5cqw 0}
-.window-line:last-child{border-bottom:0}
-.window-line>span{width:2.6cqw;height:2.6cqw;flex:none;border-radius:999px;background:#26262a}
-.window-line>div{display:flex;flex-direction:column;gap:.8cqw;flex:1;min-width:0}
-.window-line strong{font-size:1.4cqw;font-weight:400;color:#c9c9ce;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.window-line i{display:block;height:.8cqw;border-radius:999px;background:#26262a}
-.dock{position:absolute;bottom:1.6cqw;left:50%;transform:translateX(-50%);display:flex;gap:1cqw;border:1px solid rgba(255,255,255,.14);border-radius:2.2cqw;background:rgba(30,30,34,.42);padding:.9cqw;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-.dock-icon{display:grid;place-items:center;width:5.4cqw;height:5.4cqw;border-radius:1.4cqw;color:#FFFFFF;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 .6cqw 1.2cqw rgba(0,0,0,.4)}
-.dock-icon svg{width:62%;height:62%}
-.dock-icon--app{background:linear-gradient(160deg,#5b8cff,#3558d6)}
-.dock-icon--list{background:linear-gradient(160deg,#4b4b55,#2d2d34)}
-.screen-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;font-size:13.5px;color:var(--panel-muted)}
+/* ── 生成式面板（2026-10-19 用户指令）：block 渲染语汇 ─────────────── */
+.genui-sec{margin-bottom:20px}
+.genui-sec:last-child{margin-bottom:6px}
+.genui-h{margin:0 0 8px;font-size:12px;color:var(--panel-muted-2)}
+.genui-note{margin:0 0 8px;font-size:12px;color:var(--panel-muted-2)}
+.genui-meta{margin:0 0 10px;font-size:13px;color:var(--panel-muted)}
+.genui-text{margin:6px 0;font-size:13.5px;color:var(--panel-copy);white-space:pre-wrap;word-break:break-word}
+.genui-card{border:1px solid var(--panel-line);border-radius:12px;padding:12px;margin-bottom:10px}
+.genui-card-h{font-size:13px;color:var(--panel-copy);margin-bottom:6px}
+.genui-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.genui-col{display:flex;flex-direction:column;gap:6px}
+.genui-chart-row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--panel-muted)}
+.genui-chart-label{flex:none;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.genui-bar{flex:1;height:6px;border-radius:999px;background:var(--panel-line-2);overflow:hidden}
+.genui-bar i{display:block;height:100%;background:var(--panel-muted-2)}
+.genui-chart-val{flex:none;color:var(--panel-copy)}
+.genui-form-row{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--panel-copy);border-bottom:1px solid var(--panel-line);padding:5px 0}
+.genui-form-row span:first-child{color:var(--panel-muted)}
+.genui-steps{list-style:none;padding-left:0;margin:0}
+.genui-task{display:flex;gap:8px;align-items:center;width:100%;text-align:left;border-radius:11px;padding:8px 10px;font-size:13px;color:var(--panel-copy);transition:background .15s}
+.genui-task:hover{background:var(--row-hover)}
+.genui-task span:first-child{flex:none;color:var(--panel-muted-2);font-size:12px}
+.genui-task span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 接管层真屏快照（旧迷你桌面/演示窗 CSS 随 2026-10-19 指令下线） */
+.stage-shot{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 16px 60px rgba(0,0,0,.55)}
 .btn-sm{display:inline-flex;align-items:center;gap:6px;height:28px;border:1px solid var(--panel-line-2);border-radius:10px;padding:0 10px;background:transparent;color:var(--panel-copy);font-size:12.8px;transition:background .15s;white-space:nowrap}
 .btn-sm:hover{background:var(--row-hover)}
 .btn-sm.danger{color:var(--danger)}
@@ -411,7 +422,7 @@ svg{display:block}
 .row{display:flex;gap:8px;align-items:center;margin-top:10px}
 .row input{flex:1;border:1px solid var(--panel-line-2);border-radius:10px;background:transparent;padding:9px 12px;color:var(--panel-copy);font-size:13.5px;outline:0;min-width:0}
 
-/* ── 接管层（演示 takeover：底 #050506 / 条边框 #171719） ─────────── */
+/* ── 接管层（底 #050506 / 条边框 #171719）─────────────────────────── */
 .stage{position:fixed;inset:0;z-index:60;background:rgba(5,5,6,.985);display:flex;flex-direction:column}
 .stage[hidden]{display:none}
 .stage-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #171719;padding:14px 18px}
@@ -422,10 +433,7 @@ svg{display:block}
 .stage-actions .btn-sm:hover{background:#17171a}
 .stage-close{color:#85858a;padding:4px 8px;display:grid;place-items:center}
 .stage-close:hover{color:#ececee}
-.stage-screen{display:grid;place-items:center;flex:1;min-height:0;padding:18px;container-type:size}
-.stage-screen .desktop{width:min(100cqw,158cqh);aspect-ratio:16/10;border-radius:14px}
-.stage .window{cursor:grab;touch-action:none}
-.stage .window:active{cursor:grabbing}
+.stage-screen{display:grid;place-items:center;flex:1;min-height:0;padding:18px}
 .stage-hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:12.5px;color:#6c6c70}
 
 /* ── 命令面板 / 通知 ─────────────────────────────────────────────── */
@@ -640,24 +648,16 @@ pre.payload.short{max-height:180px}
     </label>
     <div id="convo-list" class="bot-list scroll"></div>
     <div class="sb-menu-wrap">
-      <div class="sb-menu" id="sb-menu" role="menu" aria-label="工作面板" hidden>
-        <button class="menu-row" role="menuitem" data-mode="computer"><span class="nav-ic" data-ic="monitor"></span>电脑</button>
-        <div class="menu-sep" role="separator"></div>
-        <!-- 2026-10-18 面板整合：审批并入任务（同列待批计数）；记忆/诊断收进设置；
-             搜索交回对话（web_search/web_fetch 是 agent 工具，自动调用，无手操面）。
-             2026-10-19 用户指令：录屏的功能可视化撤除，效果统一落对话流（电脑标签卡）。 -->
-        <button class="menu-row" role="menuitem" data-mode="tasks"><span class="nav-ic" data-ic="tasks"></span>任务<span class="badge-count" id="nav-approval-count" hidden></span></button>
-        <div class="menu-sep" role="separator"></div>
-        <button class="menu-row" role="menuitem" data-mode="settings"><span class="nav-ic" data-ic="gear"></span>设置</button>
-      </div>
-      <button class="sb-user" id="sb-user" aria-haspopup="menu" aria-expanded="false" aria-controls="sb-menu">
+      <!-- 2026-10-19 用户指令：撤「设置 / 电脑 / 任务」三枚导航标签 —— 能力效果
+           统一在对话流式面呈现（电脑/任务操作卡），面板只做简约准确的信息展示。
+           本行只余连接状态（不再是菜单触发器）。 -->
+      <div class="sb-user" id="sb-user">
         <span class="user-badge">你</span>
         <div class="user-copy">
           <span class="user-name">本地用户</span>
           <span class="user-sub" id="ping-out">连接中…</span>
         </div>
-        <span class="user-caret" data-ic="chevron-up"></span>
-      </button>
+      </div>
     </div>
   </aside>
   <button class="sb-scrim" id="sb-scrim" aria-label="关闭会话列表" hidden></button>
@@ -691,6 +691,12 @@ pre.payload.short{max-height:180px}
     <div class="thread-wrap">
       <div id="chat-log" class="scroll" aria-live="polite"></div>
       <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
+      <!-- 2026-10-19 dsh-pet 吸收（属 neobot 的 pet）：空会话态吉祥物。
+           物理在核内（nt_pet 运动学 → pet_throw_path / pet_wander），渲染在壳里；
+           有宠包（pet_list）用其精灵，没有则内置海豚。有消息即收，不占正文。 -->
+      <div id="pet-sprite" class="pet-sprite" role="img" aria-label="neobot 的宠物（可拖动）" title="拖我" hidden>
+        <span class="pet-face" id="pet-face">🐬</span>
+      </div>
     </div>
     <div class="composer">
       <!-- 启动期依赖提示（2026-10-19）：目标预检 (probe_chat_target) 不健康才现身。
@@ -712,10 +718,8 @@ pre.payload.short{max-height:180px}
           <button class="chip" id="chip-model" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-model-menu" title="聊天模型：点开切换（下次发送生效）"><span data-ic="providers"></span><span class="chip-label" id="chip-model-label">模型…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
           <div class="chip-menu" id="chip-model-menu" role="menu" aria-label="切换聊天模型" hidden></div>
         </div>
-        <div class="chip-wrap">
-          <button class="chip" id="chip-policy" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-policy-menu" title="权限策略：点开切换（下一轮生效）"><span data-ic="approvals"></span><span class="chip-label" id="chip-policy-label">权限…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
-          <div class="chip-menu" id="chip-policy-menu" role="menu" aria-label="切换权限策略" hidden></div>
-        </div>
+        <!-- 2026-10-19 用户指令：撤「权限」选择芯片 —— 权限 = 后端逐动作判级
+             （智能自主选择：规则放行即干 / 问转挂批 / 拒即停），不再给用户摆档位开关。 -->
       </div>
       <p class="composer-note"><span id="chat-status"></span></p>
     </div>
@@ -725,24 +729,18 @@ pre.payload.short{max-height:180px}
     <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" title="拖动调整面板宽度（双击复位）"></div>
   </main>
   <aside class="panel" id="panel" aria-label="面板">
+    <!-- 2026-10-19 用户指令：右栏改走生成式 UI（panel_view 按会话/任务组装 block；
+         渲染器见 11-script-genui）。旧「电脑 = 一屏迷你桌面」撤除 —— 屏幕卡本体
+         落对话流（appendScreenCard：真屏快照），面板只余「电脑」入口块。 -->
     <section class="pmode active" data-mode="computer">
-      <div class="panel-head"><span class="panel-title" id="panel-title">电脑</span>
+      <div class="panel-head"><span class="panel-title" id="panel-title">面板</span>
         <div class="panel-actions">
-          <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
+          <button class="ghost-icon" id="panel-search" title="搜索消息（结果落对话流）" aria-label="搜索消息"><span data-ic="search"></span></button>
+          <button class="ghost-icon" id="panel-refresh" title="刷新面板（按当前会话/任务重新组装）" aria-label="刷新面板"><span data-ic="refresh"></span></button>
           <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
         </div>
       </div>
-      <button class="screen" id="screen-card" title="点开接管控制" aria-label="接管控制"><div class="desktop" id="mini-desk"></div></button>
-      <div class="screen-meta">
-        <span id="screen-label">屏幕</span>
-        <button class="btn-sm" id="take-control">接管控制</button>
-      </div>
-      <div class="panel-label">例行</div>
-      <div id="routine-list"></div>
-      <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
-      <!-- 2026-10-19 用户指令：录屏的功能可视化撤出面板。能力仍由后端保留
-           （screen_record_* 命令 + 命令面板入口），效果统一在对话流以「电脑」标签卡展示
-           （appendFlowEvent，见 10-script-chat）。 -->
+      <div id="genui-root"></div>
     </section>
     <section class="pmode" data-mode="routine">
       <div class="panel-head head-nav">
@@ -822,12 +820,15 @@ pre.payload.short{max-height:180px}
   <div class="stage-bar">
     <div class="stage-who"><span id="stage-avatar"></span><span id="stage-name">neobot 的电脑</span><span class="stage-pill">你已接管</span></div>
     <div class="stage-actions">
+      <button class="btn-sm" id="stage-refresh" title="重新拍一张真屏快照">刷新画面</button>
       <button class="btn-sm" id="stage-terminal" title="在工作目录拉起本机终端，自己上手">打开本机终端</button>
       <button class="btn-sm" id="stage-release">交还控制</button>
       <button class="stage-close" id="stage-close" aria-label="关闭"><span data-ic="x"></span></button>
     </div>
   </div>
-  <div class="stage-screen"><div class="desktop" id="stage-desk"></div><div class="stage-hint">拖动窗口 · Esc 或「交还控制」退出 · 画面为演示语义，真接管走「打开本机终端」（工作目录起一个真 shell）</div></div>
+  <!-- 2026-10-19 用户指令：演示画 → 真屏快照（screen_snapshot）；
+       窗口拖动演示随之下线。真接管 = 「打开本机终端」（工作目录起一个真 shell）。 -->
+  <div class="stage-screen"><img class="stage-shot" id="stage-shot" alt="本机屏幕快照" hidden><div class="stage-hint" id="stage-hint">快照中…</div></div>
 </div>
 <div id="palette-backdrop" class="palette-backdrop"><div id="palette" class="palette" role="dialog" aria-label="命令面板">
   <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）" aria-label="输入命令"></div>
@@ -1133,39 +1134,32 @@ document.addEventListener("click", (e) => {
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 
 // ── 面板模式切换（旧的 view 切换 → 右栏模式；showView 保留为别名）────
-// 2026-10-18 整合后模式收口：computer / routine / tasks / settings（导航 3 行）。
-// approvals 并入 tasks；memory/diag 收进 settings 分区；web 撤除（能力在 agent 工具环）；
-// screenrec 并入 computer。分层器仍按 data-mode 找 .pmode，删掉的模式不会再被选中。
-const PANEL_TITLES = { computer: "电脑", routine: "routine", tasks: "任务",
+// 2026-10-19 生成式面板：`computer` 模式 = 生成式容器（panel_view 组装 block），
+// 标题不再跟会话说「X 的电脑」—— 屏幕卡本体已落对话流（11-script-genui）。
+const PANEL_TITLES = { computer: "面板", routine: "routine", tasks: "任务",
   settings: "设置" };
 let panelMode = "computer";
-// 面板内的名字都跟着当前会话走（演示里是「Inbox Manager’s computer」同款动态标题）
+// 面板内的名字都跟着当前会话走（屏幕卡 / 接管层的抬头用）
 function activeName() {
   const c = convoListCache.find((x) => x.id === activeConvo);
   return c ? (c.title || "neobot") : "neobot";
 }
 function panelTitleText() {
-  if (panelMode !== "computer") return PANEL_TITLES[panelMode] || "neobot";
-  return activeName() + " 的电脑";
-}
-// 2026-10-19 用户指令：录屏的功能可视化撤出面板（含「录制中」指示）。
-// 这里只维护屏幕标签本身；录屏效果统一落对话流（appendFlowEvent）。
-function applyScreenLabel() {
-  const label = $("screen-label");
-  if (label) label.textContent = activeName() + " 的屏幕";
+  return PANEL_TITLES[panelMode] || "neobot";
 }
 function setPanel(mode, open) {
   if (mode) panelMode = mode;
   const frame = $("app");
   const wantOpen = open === undefined ? true : open;
   frame.classList.toggle("panel-collapsed", !wantOpen);
-  // 显示器按钮是「电脑面板」专属开关（对标 demo toggleComputer），其它模式亮着时它不算按下。
-  $("panel-toggle").setAttribute("aria-pressed", String(wantOpen && panelMode === "computer"));
+  // 显示器按钮 = 面板显隐开关（2026-10-19：不再是「电脑面板专属」—— 生成式面板
+  // 已无固定电脑页；按下 = 面板开着）。
+  $("panel-toggle").setAttribute("aria-pressed", String(wantOpen));
   for (const s of document.querySelectorAll(".pmode")) s.classList.toggle("active", s.dataset.mode === panelMode);
-  for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
   const t = $("panel-title");
   if (t) t.textContent = panelTitleText();
-  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshDesk().catch(() => {}); applyScreenLabel(); }
+  // 生成式面板：每次打开都按当前会话/任务重新组装（模型新产出的 openui 围栏随之上屏）。
+  if (panelMode === "computer" && wantOpen) refreshPanelGenui().catch(() => {});
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
@@ -1174,12 +1168,6 @@ function showView(name) { setPanel(name, true); }
 function togglePanel() {
   const collapsed = $("app").classList.contains("panel-collapsed");
   setPanel(panelMode, collapsed);
-}
-// 显示器按钮语义（对标 demo `toggleComputer`）：已在电脑面板 ⇒ 收起；否则切回电脑面板。
-function toggleComputerPanel() {
-  const collapsed = $("app").classList.contains("panel-collapsed");
-  if (!collapsed && panelMode === "computer") { setPanel("computer", false); return; }
-  setPanel("computer", true);
 }
 // ── 右栏拖拽调宽（2026-10-18 用户指令）：拖时即时改 CSS 变量 --panel-w，
 // 抬手落盘 desktop.json（set_panel_width，命令算账 + 重启由快照回灌）；
@@ -1228,23 +1216,8 @@ function toggleBots(open) {
   scrim.hidden = !want;
   if (want) { const s = $("sidebar-search"); if (s) s.focus(); }
 }
-// ── 侧栏用户菜单（对标 rakazo：模式入口收进用户行 Popover，不再常驻标签墙）──
-function setUserMenu(open) {
-  const menu = $("sb-menu"), btn = $("sb-user");
-  if (!menu || !btn) return;
-  menu.hidden = !open;
-  btn.setAttribute("aria-expanded", String(open));
-  if (open) {
-    const rows = Array.from(menu.querySelectorAll(".menu-row"));
-    const target = menu.querySelector(".menu-row.active") || rows[0];
-    if (target) target.focus();
-  }
-}
-function toggleUserMenu() {
-  const menu = $("sb-menu");
-  if (!menu) return;
-  setUserMenu(menu.hidden);
-}
+// ── 侧栏用户行（2026-10-19 用户指令）：撤「设置 / 电脑 / 任务」导航标签 ——
+// 该行只显示连接状态，不再开菜单。旧 Popover 的键盘/外点/Esc 收口随菜单一并撤除。
 // 窄窗（≤1000px）面板退化为覆盖层：展开会盖住作曲家发送键，故首帧与变窄时自动收起。
 function syncPanelTier() {
   if (!window.matchMedia || !window.matchMedia("(max-width:1000px)").matches) return;
@@ -1320,20 +1293,17 @@ function setSettingsSection(sec) {
     b.tabIndex = on ? 0 : -1;
   }
   for (const s of document.querySelectorAll(".settings-sec")) s.hidden = s.id !== "settings-sec-" + sec;
+  // 2026-10-19 实测（rp-live-10 真窗）：.panel 是滚动容器（overflow-y:auto）且跨 tab
+  // 保留 scrollTop —— 打开「模型」时表单可停在窗底外（字段中心在窗外，点它落不到
+  // 输入框，焦点留在上一格，粘贴覆盖上一格的值）。切 tab = 看这一页的顶部：归零。
+  const panel = document.querySelector(".panel");
+  if (panel) panel.scrollTop = 0;
 }
 function setCard(title, hint) {
   const card = document.createElement("div"); card.className = "set-card";
   if (title) { const h = el("div", title); h.className = "set-h"; card.appendChild(h); }
   if (hint) { const p = el("p", hint); p.className = "set-hint"; card.appendChild(p); }
   return card;
-}
-function setRow(label, value, opts = {}) {
-  const row = document.createElement("div"); row.className = "set-row";
-  const k = el("span", label); k.className = "set-label";
-  const v = el("span", value); v.className = "set-val" + (opts.dim ? " dim" : "");
-  if (opts.title) v.title = opts.title;
-  row.appendChild(k); row.appendChild(v);
-  return row;
 }
 function fmtBytes(n) {
   if (n === null || n === undefined) return "—";
@@ -1355,25 +1325,10 @@ function engineLabel(raw) {
   if (low.startsWith("cli")) return "本机 CLI";
   return s;
 }
-function settingsValue(v) {
-  if (Array.isArray(v)) return v.length ? v.join("、") : "无";
-  if (v === true) return "开";
-  if (v === false) return "关";
-  if (v === null || v === undefined || v === "") return "—";
-  return String(v);
-}
 // ── 对话框芯片（2026-10-18）：模型/权限状态就近展示 + 点开即切。
 // 单一真源：档位标签来自 snap.policy_grades（与设置·通用同表），模型标签来自
 // snap.chat_target + providers（后端投影）。菜单只在开前重建 —— 过期菜单会点出意外。
 let settingsSnap = null; // 最近一次 settings_snapshot（芯片/设置共用同一份读数）
-function policyGradeOf(snap, id) {
-  const grades = (snap && snap.policy_grades) || [];
-  return grades.find((g) => g.id === id) || (id === "enforce" ? grades.find((g) => g.id === "auto") : null);
-}
-function policyShortLabel(snap, id) {
-  const g = policyGradeOf(snap, id);
-  return g ? String(g.label).split("（")[0] : (id || "—");
-}
 function chatTargetLabel(snap) {
   const t = (snap && snap.chat_target) || { kind: "env" };
   if (t.kind === "echo") return "本地回显";
@@ -1388,7 +1343,6 @@ function chatTargetLabel(snap) {
 function renderChips(snap) {
   settingsSnap = snap;
   const m = $("chip-model-label"); if (m) m.textContent = chatTargetLabel(snap);
-  const p = $("chip-policy-label"); if (p) p.textContent = policyShortLabel(snap, snap.policy_mode);
 }
 function chipMenuRow(label, tail, active, disabled) {
   const b = document.createElement("button");
@@ -1428,44 +1382,21 @@ function buildChipModelMenu(snap) {
   }
   if (!ps.length) { const h = el("div", "端点表为空：设置 → 模型 里添加端点"); h.className = "menu-hint"; menu.appendChild(h); }
 }
-// 权限芯片菜单（2026-10-18 用户指令「机制进化」）：后端逐动作判级，菜单只留三枚
-// 入口 —— 智能（缺省：规则放行即干 / 问转挂批 / 拒即停）、全放行（Bypass）、
-// 全确认（Manual）。其余档位（accept_edits / plan / auto / dry_run / enforce 旧名）
-// API / env 仍可达，只是不再占据菜单（grade_list 全表不缩，缩的是呈现面）。
-function buildChipPolicyMenu(snap) {
-  const menu = $("chip-policy-menu"); if (!menu) return;
-  menu.replaceChildren();
-  const head = el("div", "权限：后端逐动作判级（下一轮生效）"); head.className = "menu-hint"; menu.appendChild(head);
-  const menuIds = ["smart", "bypass", "manual"];
-  for (const g of ((snap && snap.policy_grades) || []).filter((g) => menuIds.includes(g.id))) {
-    const active = g.id === snap.policy_mode;
-    const row = chipMenuRow(g.label, active ? "当前" : (g.available ? "" : (g.reason || "不可用")), active, !g.available);
-    if (g.available) row.onclick = () => setPolicyMode(g.id);
-    else row.title = g.reason || "不可用";
-    menu.appendChild(row);
-  }
-  // 现档不在这三枚内（API/env 设的余档）：照实报一句，不藏也不假装是别的档。
-  if (snap && !menuIds.includes(snap.policy_mode)) {
-    const cur = el("div", "当前档位：" + policyShortLabel(snap, snap.policy_mode) + "（API/env 设置，未列于此菜单）");
-    cur.className = "menu-hint"; menu.appendChild(cur);
-  }
-  const src = el("div", (snap && snap.policy_override) ? "来源：桌面选择（desktop.json）" : "来源：NEOBOT_POLICY / 缺省");
-  src.className = "menu-hint"; menu.appendChild(src);
-}
+// 2026-10-19 用户指令：权限芯片与档位菜单撤除 —— 权限 = 后端逐动作判级（智能
+// 自主选择：规则放行即干 / 问转挂批 / 拒即停），不再有用户选择面。
+// env NEOBOT_POLICY 仍可由运维侧覆盖（无 UI，见 nt_config 解析链）。
 function closeChipMenus() {
-  for (const which of ["model", "policy"]) {
-    const b = $("chip-" + which), m = $("chip-" + which + "-menu");
-    if (b) b.setAttribute("aria-expanded", "false");
-    if (m) m.hidden = true;
-  }
+  const b = $("chip-model"), m = $("chip-model-menu");
+  if (b) b.setAttribute("aria-expanded", "false");
+  if (m) m.hidden = true;
 }
-function toggleChipMenu(which) {
-  const btn = $("chip-" + which), menu = $("chip-" + which + "-menu");
+function toggleChipMenu() {
+  const btn = $("chip-model"), menu = $("chip-model-menu");
   if (!btn || !menu) return;
   const want = menu.hidden;
   closeChipMenus();
   if (!want) return;
-  const build = which === "model" ? buildChipModelMenu : buildChipPolicyMenu;
+  const build = buildChipModelMenu;
   if (settingsSnap) build(settingsSnap);
   else invoke("settings_snapshot").then((s) => { renderChips(s); build(s); }).catch(() => {});
   menu.hidden = false;
@@ -1479,14 +1410,6 @@ async function setChatTarget(kind, name) {
     await loadSettings().catch(() => {});
     // 切了目标就立刻重探：新目标的依赖问题不必等下一次发送（force 语义见 probeChatTarget）。
     probeChatTarget(true).catch(() => {});
-  } catch (e) { toast("切换失败：" + e, "error"); }
-}
-async function setPolicyMode(id) {
-  try {
-    await invoke("set_policy_mode", { mode: id });
-    closeChipMenus();
-    toast("权限档位已切换（下一轮生效）", "success");
-    await loadSettings().catch(() => {});
   } catch (e) { toast("切换失败：" + e, "error"); }
 }
 async function setTheme(mode) {
@@ -1516,14 +1439,13 @@ function renderSettingsGeneral(snap) {
   ap.appendChild(trow);
   box.appendChild(ap);
 
-  // ② 电脑访问：代理能碰什么 —— 行即当前值。
-  const comp = setCard("电脑访问", "代理能碰哪些电脑 / 主机。");
-  // ⛔ 曾写 `snap.computer_allow ? "是" : "否"`：数组恒真 ⇒ 空表（全拒）也显示“是”。
-  comp.appendChild(setRow("允许操作电脑", (snap.computer_allow || []).length ? "是（" + snap.computer_allow.length + " 项）" : "否（全拒）"));
-  comp.appendChild(setRow("允许主机", settingsValue(snap.computer_hosts)));
-  comp.appendChild(setRow("额外拒绝", settingsValue(snap.extra_deny)));
-  comp.appendChild(setRow("人工接管", snap.human_has_control ? "开" : "关"));
-  box.appendChild(comp);
+  // ② 电脑访问 / 接管（2026-10-19 用户指令「不要可视化了，统一智能化」）：
+  //    撤卡 —— 代理权限由策略层自动治理，不再摆「允许/拒绝/接管」开关与状态行；
+  //    具体操作信息改在对话流逐条呈现（appendFlowEvent「电脑/任务」卡）⇒ 只留一行指引。
+  const hint = document.createElement("p");
+  hint.className = "set-hint";
+  hint.textContent = "电脑操作由 neobot 自动治理：需要动手时，具体操作会在对话流里逐条说明。";
+  box.appendChild(hint);
 }
 function resetProviderForm() {
   for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
@@ -1737,13 +1659,8 @@ async function loadApprovals() {
   const items = res.findings || [];
   const cnt = $("approval-count");
   if (cnt) cnt.textContent = items.length ? String(items.length) : "";
-  // 导航行徽标（2026-10-18 合并后）：待批数在侧栏用户菜单的「任务」行也可见 ——
-  // 审批不再是独立 tab，队列非空时必须人不在任务页也看得见（零则收）。
-  const navCnt = $("nav-approval-count");
-  if (navCnt) {
-    navCnt.textContent = items.length ? String(items.length) : "";
-    navCnt.hidden = !items.length;
-  }
+  // 2026-10-19 用户指令：侧栏用户菜单撤除（含「任务」行徽标）—— 待批数只在
+  // 面板待审批块与对话流卡片上呈现（不再有导航行可挂）。
   if (!items.length) { box.appendChild(el("p", "队列为空（无待决 finding）。")); return; }
   for (const f of items) {
     // rakazo McpApprovalCard 语汇：badge + headline(title/summary) + description + actions
@@ -1786,13 +1703,13 @@ async function loadApprovals() {
       const row = document.createElement("div"); row.className = "btn-row";
       const ok = el("button", "单次批准"); ok.className = "primary";
       ok.onclick = async () => {
-        try { await invoke("approve_finding", { findingId: f.finding_id }); toast("已批准：" + f.finding_id, "success"); }
+        try { await invoke("approve_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已批准：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已批准：" + f.finding_id, "success"); }
         catch (e) { toast("批准失败：" + e, "error"); }
         loadApprovals();
       };
       const no = el("button", "拒绝"); no.className = "danger";
       no.onclick = async () => {
-        try { await invoke("deny_finding", { findingId: f.finding_id }); toast("已拒绝：" + f.finding_id, "info"); }
+        try { await invoke("deny_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已拒绝：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已拒绝：" + f.finding_id, "info"); }
         catch (e) { toast("拒绝失败：" + e, "error"); }
         loadApprovals();
       };
@@ -1829,20 +1746,15 @@ const RT_FREQS = [
   { label: "每周", secs: 604800 },
 ];
 let rtFreq = 86400;
-async function loadRoutines() {
-  const box = $("routine-list");
+// 例行行渲染（2026-10-19 生成式面板）：items 由调用方给（面板的 routines 块 = panel_view
+// 组装结果；旧 loadRoutines 的「自取自画」已并到这里，单一渲染点）。
+// afterChange = 改动后刷新（面板块 → refreshPanelGenui）。
+function renderRoutineItems(box, items, afterChange) {
   if (!box) return;
-  let res;
-  try { res = await invoke("routines_list"); }
-  catch (e) {
-    box.replaceChildren((() => { const p = el("p", "读取失败：" + e); p.className = "empty-routines"; return p; })());
-    return;
-  }
+  const changed = typeof afterChange === "function" ? afterChange : () => {};
   box.replaceChildren();
-  const items = res.routines || [];
   if (!items.length) {
-    const p = el("p", res.note ? ("暂无例行（" + res.note + "）") : "暂无例行。");
-    p.className = "empty-routines";
+    const p = document.createElement("p"); p.className = "empty-routines"; p.textContent = "暂无例行。";
     box.appendChild(p);
     return;
   }
@@ -1868,7 +1780,7 @@ async function loadRoutines() {
         await invoke("routine_remove", { name: r.name });
         toast("已删除例行：" + r.name, "success");
         appendFlowEvent("任务", "已删除例行：" + r.name, "");
-        await loadRoutines();
+        changed();
       } catch (err) { toast("删除失败：" + err, "error"); }
     };
     row.appendChild(ic); row.appendChild(name); row.appendChild(when); row.appendChild(del);
@@ -1895,7 +1807,10 @@ function initRoutines() {
     };
     freqBox.appendChild(b);
   }
-  $("routine-new").onclick = () => { setPanel("routine", true); $("rt-name").focus(); };
+  // 「新建 routine」入口已随生成式面板移入 routine 块（genuiRoutines，见
+  // 11-script-genui.html）—— 旧 `#routine-new` 按钮与 JS 引用同批删除
+  // （⛔ 不留守卫式死引用：契约门按「JS 引用不存在 id」拦下 —— 连注释里的
+  // `$("…")` 字面量都算命中，2026-10-19 实测。措辞避开该字面量）。
   $("rt-back").onclick = () => setPanel("computer", true);
   $("rt-save").onclick = async () => {
     const name = $("rt-name").value.trim();
@@ -1914,121 +1829,28 @@ function initRoutines() {
   };
 }
 
-// ── 迷你桌面（演示 ComputerDesktop：壁纸 + 双窗 + dock）──
-// 演示里窗内容是骨架条；这里左窗保留骨架（清单形状），
-// 右窗的**标题行填真数据**（最近任务），空数据 = 只有壁纸+dock（演示空闲态同形）。
-const DESK_SIZE = { list: { x: 12, y: 8, w: 50, h: 64 }, app: { x: 46, y: 26, w: 46, h: 58 } };
-const DESK_ROWS = [62, 48, 70, 54, 66, 44, 58];
-let deskLines = [];
-function deskPos(id) {
-  const s = DESK_SIZE[id];
-  return { position: "absolute", left: s.x + "%", top: s.y + "%", width: s.w + "%", height: s.h + "%" };
-}
-function windowBar(label) {
-  const bar = document.createElement("div"); bar.className = "window-bar";
-  for (let i = 0; i < 3; i++) bar.appendChild(document.createElement("span"));
-  const em = document.createElement("em"); em.textContent = label; bar.appendChild(em);
-  return bar;
-}
-function renderDesktop(host, live) {
-  if (!host) return;
-  host.replaceChildren();
-  const wp = document.createElement("div"); wp.className = "desktop-wallpaper";
-  host.appendChild(wp);
-  const lines = deskLines || [];
-  if (lines.length) {
-    const list = document.createElement("div");
-    list.className = "window"; list.dataset.win = "list";
-    Object.assign(list.style, deskPos("list"));
-    list.appendChild(windowBar("neobot · 清单"));
-    const split = document.createElement("div"); split.className = "window-split";
-    const side = document.createElement("div"); side.className = "window-side";
-    for (const w of [62, 48, 70, 54, 66]) { const i = document.createElement("i"); i.style.width = w + "%"; side.appendChild(i); }
-    const rows = document.createElement("div"); rows.className = "window-rows";
-    lines.slice(0, 7).forEach((_, i) => {
-      const r = document.createElement("div");
-      const ck = document.createElement("span");
-      ck.className = "window-check" + (i % 3 === 2 ? "" : " empty");
-      ck.textContent = "✓";
-      const b = document.createElement("b");
-      b.style.width = DESK_ROWS[i % DESK_ROWS.length] + "%";
-      r.appendChild(ck); r.appendChild(b);
-      rows.appendChild(r);
-    });
-    split.appendChild(side); split.appendChild(rows);
-    list.appendChild(split);
-    host.appendChild(list);
-    const app = document.createElement("div");
-    app.className = "window"; app.dataset.win = "app";
-    Object.assign(app.style, deskPos("app"));
-    app.appendChild(windowBar("desktop · neobot"));
-    const body = document.createElement("div"); body.className = "window-body";
-    const title = document.createElement("div"); title.className = "window-title";
-    title.textContent = "最近任务（" + lines.length + "）";
-    body.appendChild(title);
-    lines.slice(0, 4).forEach((t) => {
-      const line = document.createElement("div"); line.className = "window-line";
-      line.appendChild(document.createElement("span"));
-      const dv = document.createElement("div");
-      const strong = document.createElement("strong"); strong.textContent = t;
-      const bar = document.createElement("i"); bar.style.width = "60%";
-      dv.appendChild(strong); dv.appendChild(bar);
-      line.appendChild(dv);
-      body.appendChild(line);
-    });
-    app.appendChild(body);
-    host.appendChild(app);
-    if (live) enableWindowDrag(host);
-  }
-  const dock = document.createElement("div"); dock.className = "dock";
-  for (const [kind, icon] of [["app", "web"], ["list", "tasks"]]) {
-    const b = document.createElement("span");
-    b.className = "dock-icon dock-icon--" + kind;
-    b.innerHTML = iconSVG(icon, 22);
-    dock.appendChild(b);
-  }
-  host.appendChild(dock);
-}
-// 拖动（演示 startDrag 同律：百分比坐标 + setPointerCapture + 拖起置顶）
-function enableWindowDrag(host) {
-  for (const win of host.querySelectorAll(".window")) {
-    win.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      const rect = host.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const id = win.dataset.win;
-      const startX = event.clientX, startY = event.clientY;
-      const origin = { ...DESK_SIZE[id] };
-      try { win.setPointerCapture(event.pointerId); } catch (_) {}
-      for (const w of host.querySelectorAll(".window")) w.style.zIndex = "1";
-      win.style.zIndex = "2";
-      const move = (ev) => {
-        if (ev.pointerId !== event.pointerId) return;
-        const x = origin.x + ((ev.clientX - startX) / rect.width) * 100;
-        const y = origin.y + ((ev.clientY - startY) / rect.height) * 100;
-        win.style.left = Math.max(-8, Math.min(96, x)) + "%";
-        win.style.top = Math.max(-4, Math.min(92, y)) + "%";
-      };
-      const up = () => {
-        win.removeEventListener("pointermove", move);
-        win.removeEventListener("pointerup", up);
-        win.removeEventListener("pointercancel", up);
-        DESK_SIZE[id].x = parseFloat(win.style.left) || DESK_SIZE[id].x;
-        DESK_SIZE[id].y = parseFloat(win.style.top) || DESK_SIZE[id].y;
-      };
-      win.addEventListener("pointermove", move);
-      win.addEventListener("pointerup", up);
-      win.addEventListener("pointercancel", up);
-    });
-  }
-}
-async function refreshDesk() {
+// ── 接管层（2026-10-19 用户指令）：演示画替换为真屏快照 ─────────────
+// 旧迷你桌面（renderDesktop / 演示窗 / 拖动）整体移除 ——「画面为演示语义」不再成立：
+// 现在是 screencapture 真快照（screen_snapshot），「刷新画面」重拍；
+// 真接管 = open_local_terminal（在工作目录起一个真 shell）。
+async function refreshStageShot(why = "刷新屏幕快照") {
+  const img = $("stage-shot");
+  const hint = $("stage-hint");
+  if (!img) return;
+  if (!invoke) { img.hidden = true; if (hint) hint.textContent = "非 Tauri 环境：无快照"; return; }
+  if (hint) hint.textContent = "快照中…";
   try {
-    const recent = await invoke("tasks_recent", { limit: 7 });
-    deskLines = (recent.tasks || []).map((t) => t.title || t.id);
-  } catch (_) { deskLines = []; }
-  renderDesktop($("mini-desk"), false);
-  if (!$("takeover").hidden) renderDesktop($("stage-desk"), true);
+    const r = await invoke("screen_snapshot", { maxWidth: 1280 });
+    img.src = r.data_url;
+    img.hidden = false;
+    if (hint) hint.textContent = "真快照 " + shotClock(r.captured_at_ms)
+      + " · 真接管走「打开本机终端」（在工作目录起一个真 shell）";
+    // 操作信息入流（2026-10-19 用户指令）：每次真拍挂一条「电脑」卡（进入接管 / 手动刷新）。
+    appendFlowEvent("电脑", why, "真快照 " + shotClock(r.captured_at_ms) + " · " + fmtBytes(r.bytes));
+  } catch (e) {
+    img.hidden = true;
+    if (hint) hint.textContent = "快照失败：" + e;
+  }
 }
 function openTakeover() {
   const who = activeConvo || "neobot";
@@ -2036,10 +1858,13 @@ function openTakeover() {
   if (av) av.replaceChildren(organicAvatar(32, who, convoColor(who), true));
   const nm = $("stage-name");
   if (nm) nm.textContent = activeName() + " 的电脑";
-  renderDesktop($("stage-desk"), true);
   $("takeover").hidden = false;
+  refreshStageShot("进入接管");
 }
-function closeTakeover() { $("takeover").hidden = true; }
+function closeTakeover() {
+  $("takeover").hidden = true;
+  appendFlowEvent("电脑", "交还控制", "本轮接管结束");
+}
 // ── 会话历史列表（演示 bot-row 语汇：有机头像 38 + 名/时 + 预览行）──
 let convoListCache = [];
 function renderConvoList(filter = "") {
@@ -2075,6 +1900,8 @@ function renderConvoList(filter = "") {
       syncTopbar();
       await loadMessages(c.id).catch(() => {});
       renderConvoList($("sidebar-search")?.value || "");
+      // 生成式面板跟着会话走：面板开着时按新会话重组装（openui 围栏来自会话）。
+      if (panelGenuiOpen()) refreshPanelGenui().catch(() => {});
       // 对标 demo selectBot：切会话即收窄窗抽屉；routine 编辑态回电脑面板。
       if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
       if (panelMode === "routine") setPanel("computer", true);
@@ -2109,9 +1936,6 @@ function syncTopbar() {
   if (name) name.textContent = c ? (c.title || "(未命名)") : "neobot";
   const input = $("chat-input");
   if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
-  const t = $("panel-title");
-  if (t && panelMode === "computer") t.textContent = panelTitleText();
-  applyScreenLabel();
 }
 // ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
 function fmtSize(n) {
@@ -2155,6 +1979,7 @@ function appendFlowEvent(tag, title, detail) {
   if (!log) return null;
   const empty = log.querySelector(".empty-thread");
   if (empty) empty.remove();
+  petHide();
   const row = document.createElement("div");
   row.className = "flow-event";
   const head = document.createElement("div");
@@ -2176,6 +2001,50 @@ function appendFlowEvent(tag, title, detail) {
   log.appendChild(row);
   if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
   return row;
+}
+// 审批流卡的「具体操作信息」：计划 + 调用清单一行摘要（与卡面同源 f.detail；解析失败回落原文）。
+function findingOpLine(f) {
+  try {
+    const d = JSON.parse(f.detail || "");
+    if (d && Array.isArray(d.calls)) {
+      const calls = d.calls.map((c) => ((c && c.name) || "?") + " " + JSON.stringify((c && c.args) || {})).join("；");
+      return ("plan " + (d.plan_id || f.finding_id) + " · " + d.calls.length + " 条调用：" + calls).slice(0, 220);
+    }
+  } catch (_) { /* 非 JSON 回落原文 */ }
+  return String(f.detail || "").replace(/\s+/g, " ").slice(0, 220);
+}
+// ── 运行期操作流（2026-10-19 用户指令）：跑任务时把「具体操作」实时挂进对话流 ──
+// 数据源 = tasks/steps 真库（tasks_recent + task_steps 只读口）；轮询至 chat-done 或 180s 上限；
+// 以 step id 去重只发新行；读口失败静默（不干扰对话主链）。输出在前端截断（后端给全文）。
+let opsPoll = null;
+let opsPollTask = null;
+let opsSeenSteps = new Set();
+let opsPollLeft = 0;
+function opsPollStop() { if (opsPoll) { clearInterval(opsPoll); opsPoll = null; } }
+async function opsPollTick() {
+  if (!invoke || !activeConvo) { opsPollStop(); return; }
+  if (--opsPollLeft <= 0) { opsPollStop(); return; }
+  try {
+    const tr = await invoke("tasks_recent", { limit: 8 });
+    const t = (tr.tasks || []).find((x) => x.conversation_id === activeConvo);
+    if (!t) return;
+    if (t.id !== opsPollTask) { opsPollTask = t.id; opsSeenSteps = new Set(); }
+    const sr = await invoke("task_steps", { taskId: t.id });
+    for (const s of (sr.steps || [])) {
+      if (opsSeenSteps.has(s.id)) continue;
+      opsSeenSteps.add(s.id);
+      // 状态字形用单色文本符号（⛔ 在 macOS 渲染为红色 emoji，会污染探针的红像素判据）。
+      const st = (s.ok === 1 || s.ok === true || s.ok === "1") ? " ✓"
+        : (s.ok === 0 || s.ok === false || s.ok === "0") ? " ✗" : "";
+      const body = String(s.output || "").replace(/\s+/g, " ").slice(0, 160);
+      appendFlowEvent("任务", (s.tool || "步骤") + " · 第 " + s.n + " 步" + st, body);
+    }
+  } catch (e) { /* 运行期读口失败：静默 */ }
+}
+function opsPollStart(cid) {
+  opsPollStop();
+  opsPollTask = null; opsSeenSteps = new Set(); opsPollLeft = 150; // 180s / 1.2s
+  opsPoll = setInterval(opsPollTick, 1200);
 }
 // 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
 function appendMessageRow(log, m) {
@@ -2213,8 +2082,10 @@ function renderThreadEmpty() {
   const name = activeName();
   box.appendChild(document.createTextNode("给 " + name + " 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。"));
   log.replaceChildren(box);
+  petShow();
 }
 async function loadMessages(cid) {
+  petHide();
   if (!cid) { renderThreadEmpty(); refreshAttachTray(); return; }
   // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
   try {
@@ -2308,6 +2179,7 @@ function initChat() {
       const p = e.payload || {};
       if (flightId && p.convo_id !== flightId) return;
       flightId = null;
+      opsPollStop();   // 运行期操作流收口（防跑完还在轮询）
       stopBtn.hidden = true;
       $("top-status").classList.remove("show");
       syncSendBtn();
@@ -2320,7 +2192,8 @@ function initChat() {
       activeConvo = p.convo_id;
       await refreshConvoList();
       await loadMessages(p.convo_id).catch(() => {});
-      await refreshDesk().catch(() => {});
+      // 生成式面板随对话刷新（模型可能刚产出 openui 围栏；面板不开时零成本）。
+      if (panelGenuiOpen()) refreshPanelGenui().catch(() => {});
       syncTopbar();
       const STATUS_CN = { done: "完成", continue: "继续", needs_clarification: "需澄清", blocked: "被拦（安全策略）", waiting: "等待中" };
       $("chat-status").textContent = (STATUS_CN[p.status] || ("status=" + (p.status || "?"))) + " · engine=" + (p.engine || "?");
@@ -2346,6 +2219,7 @@ function initChat() {
       flightId = res.convo_id;
       streamBuf = "";
       activeConvo = res.convo_id;
+      opsPollStart(res.convo_id);   // 运行期操作流：把 tasks/steps 新行实时挂进对话流
       // 流式行 = rakazo progress 行：气泡先三点，后真文（演示线程无逐条头像）。
       const row = document.createElement("div");
       row.className = "msg-row bot"; row.id = "chat-stream";
@@ -2483,13 +2357,452 @@ function dismissTargetHint() {
   box.hidden = true;
 }
 
+// ── 桌宠（2026-10-19 吸收 dsh-pet：属 neobot 的 pet）────────────────────
+// 算在核里 / 渲染在壳里：松手初速与轨迹采样走 pet_throw_path（Rust 纯函数），
+// 漫游落点走 pet_wander（核内 plan_move）。壳里只做 pointer 采样、rAF 回放、显隐。
+// 只在空会话态出现；有消息/事件卡即收，不占对话正文。
+const PET_SIZE = 56;
+// 物理体高 = size*9/16（与 nt_pet::pet_throw_bounds_in 同口径）；视觉盒按同一比例，
+// 否则回放会把宠物画到地面线以下（沉进输入条）。
+const PET_H = Math.round((PET_SIZE * 9) / 16);
+const pet = { x: null, y: null, ready: false, drag: null, trail: [], run: 0, timer: 0 };
+function petPane() {
+  const wrap = document.querySelector(".thread-wrap");
+  return wrap ? { w: wrap.clientWidth, h: wrap.clientHeight } : null;
+}
+function petPlace(x, y) {
+  const s = $("pet-sprite");
+  if (!s) return;
+  const p = petPane();
+  if (!p) return;
+  const maxX = Math.max(0, p.w - PET_SIZE), maxY = Math.max(0, p.h - PET_H);
+  pet.x = Math.min(Math.max(0, x), maxX);
+  pet.y = Math.min(Math.max(0, y), maxY);
+  s.style.transform = "translate3d(" + pet.x + "px," + pet.y + "px,0)";
+}
+function petSquash() {
+  const f = $("pet-face");
+  if (!f) return;
+  f.classList.remove("squash");
+  void f.offsetWidth;  // 重启动画（同名 class 连点也要看得见）
+  f.classList.add("squash");
+}
+async function petThrow() {
+  const p = petPane();
+  if (!p || !invoke || pet.trail.length < 2) return;
+  let r;
+  try {
+    r = await invoke("pet_throw_path", {
+      // 核内坐标 = 包围盒左上角（身体高 = size*9/16，与上游 throwBoundsIn 同口径）。
+      x: pet.x, y: pet.y,
+      trail: pet.trail.slice(-40), w: p.w, h: p.h, size: PET_SIZE, allow: 8,
+    });
+  } catch (_) { return; }
+  pet.trail = [];
+  const samples = (r && r.samples) || [];
+  if (!samples.length) return;
+  const my = ++pet.run;
+  const t0 = performance.now(), step = 1000 / 60;
+  const frame = (now) => {
+    if (my !== pet.run) return;
+    const i = Math.min(samples.length - 1, Math.floor((now - t0) / step));
+    petPlace(samples[i][0], samples[i][1]);
+    if (i < samples.length - 1) requestAnimationFrame(frame);
+    else petPlace(r.rest[0], r.rest[1]);
+  };
+  requestAnimationFrame(frame);
+}
+function petInit() {
+  if (pet.ready) return;
+  pet.ready = true;
+  const s = $("pet-sprite");
+  if (!s) return;
+  // 宠包优先：有就换精灵；没有保持内置海豚（零资产，不挡启动）。
+  if (invoke) {
+    invoke("pet_list").then((items) => {
+      if (!items || !items.length) return null;
+      return invoke("pet_asset", { id: items[0].id }).then((a) => {
+        const f = $("pet-face");
+        if (f && a && a.spritesheet) {
+          f.textContent = "";
+          f.style.backgroundImage = "url(" + a.spritesheet + ")";
+        }
+      });
+    }).catch(() => { /* 宠物面失败不挡聊天 */ });
+  }
+  s.addEventListener("pointerdown", (ev) => {
+    if (ev.button !== 0) return;
+    pet.run++;
+    try { s.setPointerCapture(ev.pointerId); } catch (_) { /* 旧 WebKit 无 capture 也能拖 */ }
+    const rect = s.getBoundingClientRect();
+    pet.drag = { dx: ev.clientX - rect.left, dy: ev.clientY - rect.top, moved: false };
+    pet.trail = [];
+    s.classList.add("dragging");
+  });
+  s.addEventListener("pointermove", (ev) => {
+    if (!pet.drag) return;
+    pet.drag.moved = true;
+    const wrap = document.querySelector(".thread-wrap");
+    if (!wrap) return;
+    const box = wrap.getBoundingClientRect();
+    petPlace(ev.clientX - box.left - pet.drag.dx, ev.clientY - box.top - pet.drag.dy);
+    pet.trail.push([performance.now(), pet.x, pet.y]);
+    if (pet.trail.length > 60) pet.trail.shift();
+  });
+  const end = () => {
+    if (!pet.drag) return;
+    const moved = pet.drag.moved;
+    pet.drag = null;
+    s.classList.remove("dragging");
+    if (moved) petThrow(); else petSquash();
+  };
+  s.addEventListener("pointerup", end);
+  s.addEventListener("pointercancel", end);
+  // 漫游：空态里偶尔挪两步。行为转移 = 核内加权抽取（不动/左/右 = 6/2.5/1.5），
+  // 落点 = 核内 plan_move 判边界；判不出就不动。壳里只出随机数与 rAF。
+  pet.timer = setInterval(async () => {
+    if (s.hidden || pet.drag || !invoke) return;
+    const p = petPane();
+    if (!p) return;
+    try {
+      const pick = await invoke("pet_pick", { weights: [6, 2.5, 1.5], r: Math.random() });
+      if (pick == null || pick === 0 || pet.drag || s.hidden) return;
+      const target = await invoke("pet_wander", {
+        cx: pet.x + PET_SIZE / 2, cy: pet.y + PET_SIZE / 2, w: p.w, h: p.h,
+        dir: pick === 1 ? -1 : 1, r: Math.random(),
+      });
+      if (target == null || pet.drag || s.hidden) return;
+      s.style.transition = "transform 1.4s ease-in-out";
+      petPlace(target - PET_SIZE / 2, pet.y);
+      setTimeout(() => { s.style.transition = ""; }, 1500);
+    } catch (_) { /* 宠物面失败不挡聊天 */ }
+  }, 11000);
+}
+function petShow() {
+  const s = $("pet-sprite");
+  if (!s) return;
+  petInit();
+  s.hidden = false;
+  const p = petPane();
+  if (p && pet.x == null) petPlace(18, p.h - PET_H - 14);
+}
+function petHide() {
+  const s = $("pet-sprite");
+  if (s) s.hidden = true;
+  pet.run++;
+}
+
+// ── 生成式面板 + 屏幕卡（2026-10-19 用户指令）────────────────────────
+// 「右侧面板按对话 / 任务需求自动构建 UI」：壳侧 `panel_view` 把真实状态组装成
+// block 列表（DTO-only、无路径字段），本文件渲染为白名单组件 —— 动作集合闭合在
+// 每块的显式 onclick 里；模型经 ```openui 围栏产出的 spec 只画组件、拿不到命令面
+// （nt_surface 同哲学）。
+// 「电脑 / 屏幕」块（同日二令）：屏幕卡本体落对话流（appendScreenCard），
+// 面板只余「电脑」入口块 —— 告别「面板模式 = 一屏固定电脑区」。
+
+function shotClock(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+}
+function panelGenuiOpen() {
+  const app = $("app");
+  return !!app && !app.classList.contains("panel-collapsed") && panelMode === "computer";
+}
+async function refreshPanelGenui() {
+  const root = $("genui-root");
+  if (!root) return;
+  if (!invoke) { root.replaceChildren(el("p", "非 Tauri 环境：静态预览 only")); return; }
+  let spec;
+  try { spec = await invoke("panel_view", { convoId: activeConvo || null, taskId: null }); }
+  catch (e) { root.replaceChildren(el("p", "面板组装失败：" + e)); return; }
+  renderGenuiBlocks(root, spec.blocks || []);
+}
+function genuiSection(title) {
+  const sec = document.createElement("div");
+  sec.className = "genui-sec";
+  if (title) { const h = document.createElement("div"); h.className = "genui-h"; h.textContent = title; sec.appendChild(h); }
+  return sec;
+}
+function renderGenuiBlocks(root, blocks) {
+  root.replaceChildren();
+  if (!blocks.length) { root.appendChild(el("p", "暂无需要展示的内容。")); return; }
+  for (const b of blocks) {
+    // 未知 kind：跳过（宽容后端加块，不画未知块）。
+    const sec =
+      b.kind === "approvals" ? genuiApprovals(b) :
+      b.kind === "openui" ? genuiOpenUi(b) :
+      b.kind === "steps" ? genuiSteps(b) :
+      b.kind === "tasks" ? genuiTasks(b) :
+      b.kind === "routines" ? genuiRoutines(b) :
+      b.kind === "computer" ? genuiComputer(b) : null;
+    if (sec) root.appendChild(sec);
+  }
+}
+
+// ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
+function genuiApprovals(b) {
+  const items = b.items || [];
+  const sec = genuiSection("待审批 " + items.length);
+  for (const f of items) {
+    const d = document.createElement("div"); d.className = "card finding";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", String(f.severity || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", f.finding_id));
+    hl.appendChild(el("div", f.at || ""));
+    head.appendChild(hl);
+    d.appendChild(head);
+    let expanded = false;
+    try {
+      const detail = JSON.parse(f.detail || "");
+      if (detail && Array.isArray(detail.calls)) {
+        expanded = true;
+        d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id) + " · " + detail.calls.length + " 条调用"));
+        for (const c of detail.calls) {
+          const row = document.createElement("div"); row.className = "row";
+          row.appendChild(el("code", (c && c.name) || "?"));
+          row.appendChild(el("span", JSON.stringify((c && c.args) || {})));
+          d.appendChild(row);
+        }
+      }
+    } catch (_) { /* 非 JSON 即原文回落 */ }
+    if (!expanded) {
+      const pre = document.createElement("pre"); pre.className = "payload short"; pre.textContent = f.detail || "(无细节)";
+      d.appendChild(pre);
+    }
+    const row = document.createElement("div"); row.className = "btn-row";
+    const ok = el("button", "单次批准"); ok.className = "primary";
+    ok.onclick = async () => {
+      try { await invoke("approve_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已批准：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已批准：" + f.finding_id, "success"); }
+      catch (e) { toast("批准失败：" + e, "error"); }
+      refreshPanelGenui().catch(() => {});
+    };
+    const no = el("button", "拒绝"); no.className = "danger";
+    no.onclick = async () => {
+      try { await invoke("deny_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已拒绝：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已拒绝：" + f.finding_id, "info"); }
+      catch (e) { toast("拒绝失败：" + e, "error"); }
+      refreshPanelGenui().catch(() => {});
+    };
+    row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    sec.appendChild(d);
+  }
+  return sec;
+}
+
+// ── openui 块：nt_openui tagged JSON → DOM（白名单 = nt_openui.rs 组件枚举；
+// 未知组件跳过不画。`tool` 只示意不代执行 —— 执行走对话/审批链路）。──
+function openuiNode(c) {
+  if (!c || typeof c !== "object") return null;
+  switch (c.type) {
+    case "text": { const p = el("p", String(c.content || "")); p.className = "genui-text"; return p; }
+    case "card": {
+      const d = document.createElement("div"); d.className = "genui-card";
+      const h = el("div", String(c.title || "")); h.className = "genui-card-h";
+      d.appendChild(h);
+      for (const ch of c.children || []) { const n = openuiNode(ch); if (n) d.appendChild(n); }
+      return d;
+    }
+    case "row": case "col": {
+      const d = document.createElement("div");
+      d.className = c.type === "row" ? "genui-row" : "genui-col";
+      for (const ch of c.children || []) { const n = openuiNode(ch); if (n) d.appendChild(n); }
+      return d;
+    }
+    case "chart": {
+      const d = document.createElement("div"); d.className = "genui-col";
+      const data = c.data || [];
+      const max = data.reduce((m, p) => Math.max(m, Math.abs(Number(p.value) || 0)), 0) || 1;
+      for (const p of data) {
+        const row = document.createElement("div"); row.className = "genui-chart-row";
+        const lb = el("span", String(p.label || "")); lb.className = "genui-chart-label";
+        const track = document.createElement("div"); track.className = "genui-bar";
+        const fill = document.createElement("i");
+        fill.style.width = Math.min(100, Math.round((Math.abs(Number(p.value) || 0) / max) * 100)) + "%";
+        track.appendChild(fill);
+        const val = el("span", String(p.value)); val.className = "genui-chart-val";
+        row.appendChild(lb); row.appendChild(track); row.appendChild(val);
+        d.appendChild(row);
+      }
+      return d;
+    }
+    case "tool": {
+      const b = document.createElement("button");
+      b.className = "btn-sm"; b.disabled = true;
+      b.textContent = "工具 " + String(c.name || "?");
+      b.title = "模型建议的工具（面板只示意，不代执行 —— 执行走对话/审批链路）";
+      return b;
+    }
+    case "form": {
+      const d = document.createElement("div"); d.className = "genui-col";
+      for (const f of c.fields || []) {
+        const row = document.createElement("div"); row.className = "genui-form-row";
+        row.appendChild(el("span", String(f.name || "")));
+        row.appendChild(el("span", String(f.value || "—")));
+        d.appendChild(row);
+      }
+      return d;
+    }
+    case "map": {
+      const p = el("p", "地图 " + Number(c.lat).toFixed(3) + ", " + Number(c.lng).toFixed(3) + "（桌面面板不画地图）");
+      p.className = "genui-text";
+      return p;
+    }
+    default: return null;
+  }
+}
+function genuiOpenUi(b) {
+  const sec = genuiSection("模型生成的界面");
+  const note = el("p", "来自本条对话的 openui 围栏（解析失败即不画）");
+  note.className = "genui-note";
+  sec.appendChild(note);
+  const node = openuiNode(b.spec);
+  if (node) sec.appendChild(node);
+  return sec;
+}
+
+function genuiSteps(b) {
+  const sec = genuiSection("步骤 · " + (b.task_id || ""));
+  const ul = document.createElement("ul"); ul.className = "genui-steps";
+  for (const s of b.items || []) {
+    const li = document.createElement("li"); li.className = "step-item";
+    const head = document.createElement("div"); head.className = "row";
+    const dot = document.createElement("span");
+    dot.className = "status-dot " + (s.ok ? "green" : "red");
+    head.appendChild(dot);
+    head.appendChild(el("span", "#" + s.n + " " + s.tool));
+    li.appendChild(head);
+    if (s.output) {
+      const det = document.createElement("details");
+      det.appendChild(el("summary", "输出"));
+      const pre = document.createElement("pre"); pre.className = "payload short";
+      pre.textContent = String(s.output).slice(0, 1200);
+      det.appendChild(pre);
+      li.appendChild(det);
+    }
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  return sec;
+}
+
+function genuiTasks(b) {
+  const sec = genuiSection("任务");
+  for (const t of b.items || []) {
+    const btn = document.createElement("button");
+    btn.className = "genui-task";
+    btn.title = "打开任务页（步骤 / 审批全量）";
+    btn.appendChild(el("span", String(t.status || "?")));
+    btn.appendChild(el("span", String(t.title || t.id)));
+    btn.onclick = () => setPanel("tasks", true);
+    sec.appendChild(btn);
+  }
+  return sec;
+}
+
+function genuiRoutines(b) {
+  const sec = genuiSection("例行");
+  const box = document.createElement("div");
+  renderRoutineItems(box, b.items || [], () => refreshPanelGenui().catch(() => {}));
+  sec.appendChild(box);
+  const nw = document.createElement("button"); nw.className = "quiet";
+  nw.innerHTML = iconSVG("plus", 15);
+  nw.appendChild(document.createTextNode("新建 routine"));
+  nw.onclick = () => { setPanel("routine", true); const n = $("rt-name"); if (n) n.focus(); };
+  sec.appendChild(nw);
+  return sec;
+}
+
+// ── 电脑入口块（屏幕卡本体在对话流；这里只留状态 + 入口）──
+function genuiComputer(b) {
+  const sec = genuiSection("电脑");
+  const meta = el("div", (b.recording ? "● 录制中" : "空闲") + " · " + activeName() + " 的电脑");
+  meta.className = "genui-meta";
+  sec.appendChild(meta);
+  const row = document.createElement("div"); row.className = "mini-actions";
+  const shot = el("button", "屏幕卡 → 对话流"); shot.className = "btn-sm";
+  shot.title = "在对话流打开一张真屏快照卡（卡上「刷新」可重拍）";
+  shot.onclick = () => { appendScreenCard(); toast("屏幕卡已放入对话流", "success"); };
+  const take = el("button", "接管控制"); take.className = "btn-sm";
+  take.onclick = () => openTakeover();
+  const term = el("button", "打开本机终端"); term.className = "btn-sm";
+  term.onclick = () => openLocalTerminal();
+  row.appendChild(shot); row.appendChild(take); row.appendChild(term);
+  sec.appendChild(row);
+  return sec;
+}
+
+/// 真接管：在 neobot 的工作目录拉起本机终端（写口 open_local_terminal）。
+async function openLocalTerminal() {
+  try {
+    const r = await invoke("open_local_terminal", { cwd: null });
+    const cwd = (r && r.cwd) || "";
+    toast(cwd ? "已打开本机终端：" + cwd : "已打开本机终端", "success");
+    appendFlowEvent("电脑", "打开本机终端", cwd ? "工作目录 " + cwd : "");
+  } catch (e) {
+    toast("打开终端失败：" + e, "error");
+    appendFlowEvent("电脑", "终端打开失败", String(e));
+  }
+}
+
+// ── 对话流屏幕卡：真快照（screen_snapshot）+ 接管入口 ────────────────
+async function loadShotInto(row) {
+  const img = row.querySelector(".flow-screen-img");
+  const meta = row.querySelector(".flow-screen-meta");
+  if (!img || !meta) return;
+  meta.textContent = "快照中…";
+  try {
+    const r = await invoke("screen_snapshot");
+    img.src = r.data_url;
+    img.hidden = false;
+    meta.textContent = shotClock(r.captured_at_ms) + " · " + fmtBytes(r.bytes);
+  } catch (e) {
+    img.hidden = true;
+    meta.textContent = "快照失败：" + e;
+  }
+}
+function appendScreenCard() {
+  const log = $("chat-log");
+  if (!log) return null;
+  if (!invoke) { toast("非 Tauri 环境：无快照", "info"); return null; }
+  const empty = log.querySelector(".empty-thread");
+  if (empty) empty.remove();
+  const row = document.createElement("div");
+  row.className = "flow-screen";
+  const head = document.createElement("div"); head.className = "flow-event-head";
+  const chip = el("span", "电脑"); chip.className = "flow-tag flow-tag--computer";
+  const t = el("span", activeName() + " 的屏幕"); t.className = "flow-event-title";
+  const meta = el("span", "快照中…"); meta.className = "flow-screen-meta";
+  const rf = document.createElement("button");
+  rf.className = "mini-btn"; rf.title = "重新拍一张真屏快照"; rf.setAttribute("aria-label", "刷新快照");
+  rf.innerHTML = iconSVG("refresh", 14);
+  rf.onclick = () => loadShotInto(row);
+  head.appendChild(chip); head.appendChild(t); head.appendChild(meta); head.appendChild(rf);
+  const img = document.createElement("img");
+  img.className = "flow-screen-img"; img.alt = "本机屏幕快照"; img.hidden = true;
+  const actions = document.createElement("div"); actions.className = "flow-screen-actions";
+  const take = el("button", "接管控制"); take.className = "btn-sm";
+  take.onclick = () => openTakeover();
+  const term = el("button", "打开本机终端"); term.className = "btn-sm";
+  term.onclick = () => openLocalTerminal();
+  actions.appendChild(take); actions.appendChild(term);
+  row.appendChild(head); row.appendChild(img); row.appendChild(actions);
+  log.appendChild(row);
+  loadShotInto(row);
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  return row;
+}
 // S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
 // 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
 const ACTIONS = [
-  { label: "面板：电脑", cli: "UI 模式切换（无状态变更）", run: () => setPanel("computer", true) },
-  { label: "电脑：接管控制", cli: "UI 接管层；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
+  // ⚠ cli 措辞避开「任务」「设置」二字：夹具 K 按词唯一性核 ACTIONS
+  // （（label+cli）含词必须唯一命中目标动作），撞词＝导航词歧义。
+  { label: "面板：生成视图", cli: "读口 panel_view（按对话内容自动组装；2026-10-19 生成式面板）", run: () => setPanel("computer", true) },
+  { label: "电脑：接管控制", cli: "UI 接管层 = 真屏快照（screen_snapshot）；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
+  { label: "电脑：屏幕卡 → 对话流", cli: "读口 screen_snapshot；卡入对话流（本地注记，不落库）", run: () => appendScreenCard() },
   { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },
-  { label: "例行：刷新清单", cli: "读口 routines_list", run: () => { setPanel("computer", true); loadRoutines().catch(() => {}); } },
+  { label: "例行：刷新清单", cli: "读口 routines_list（经 panel_view 组装进面板）", run: () => setPanel("computer", true) },
   { label: "任务与审批：刷新", cli: "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）", run: () => setPanel("tasks", true) },
   { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => $("chat-input").focus() },
   { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
@@ -2542,7 +2855,10 @@ function initPalette() {
 async function boot() {
   initStaticIcons();
   const wire = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
-  wire("panel-toggle", () => toggleComputerPanel());
+  // 显示器按钮 = 面板显隐（2026-10-19：生成式面板已无固定电脑页，旧
+  // toggleComputerPanel「不在电脑页就切回来」的语义连同其点击陷阱一并移除）。
+  wire("panel-toggle", () => togglePanel());
+  wire("panel-refresh", () => refreshPanelGenui().catch(() => {}));
   // 对标 demo：点左上代理名 = 进设置（demo `name-btn → openSettings`）。
   wire("name-btn", () => setPanel("settings", true));
   wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
@@ -2550,9 +2866,9 @@ async function boot() {
   // 启动期依赖横幅（2026-10-19）：重试=重新探；×=本会话忽略同一目标。
   wire("target-hint-retry", () => probeChatTarget(true).catch(() => {}));
   wire("target-hint-x", () => dismissTargetHint());
-  // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
-  wire("chip-model", () => toggleChipMenu("model"));
-  wire("chip-policy", () => toggleChipMenu("policy"));
+  // 对话框芯片（2026-10-18）：模型就近展示 + 点开即切（菜单内容开前重建）。
+  // 2026-10-19 用户指令：权限芯片撤除（权限 = 后端逐动作智能判级，无选择面）。
+  wire("chip-model", () => toggleChipMenu());
   wire("plugin-install", async () => {
     try {
       const r = await invoke("plugin_install");
@@ -2573,38 +2889,14 @@ async function boot() {
   };
   for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => activateSettingsTab(b);
   wire("pv-reset", () => resetProviderForm());
-  wire("sb-user", () => toggleUserMenu());
-  for (const b of document.querySelectorAll("#sb-menu .menu-row")) {
-    b.onclick = () => {
-      setPanel(b.dataset.mode, true);
-      setUserMenu(false);
-      if (isCompact()) toggleBots(false);
-    };
-  }
+  // 侧栏用户行 = 纯状态（2026-10-19：菜单/导航标签撤除，不再有展开行为）。
+  // 面板搜索（2026-10-19 用户指令「支持搜索」）：结果落对话流（既有 convo_search 面）。
+  wire("panel-search", () => { toggleSearch(true); const s = $("chat-search"); if (s) s.focus(); });
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
-    if (!t.closest("#sb-menu") && !t.closest("#sb-user")) setUserMenu(false);
-    // 芯片菜单同律：点外即收（含点另一枚芯片 —— toggleChipMenu 内先收后开）。
-    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu") &&
-        !t.closest("#chip-policy") && !t.closest("#chip-policy-menu")) closeChipMenus();
-  });
-  // 用户菜单键盘可达：与 role=menu 匹配（Esc 回焦触发器，方向键/Home/End 移动）。
-  document.addEventListener("keydown", (e) => {
-    const menu = $("sb-menu");
-    if (!menu || menu.hidden) return;
-    const rows = Array.from(menu.querySelectorAll(".menu-row"));
-    if (!rows.length) return;
-    const i = rows.indexOf(document.activeElement);
-    if (e.key === "Escape") { setUserMenu(false); $("sb-user").focus(); return; }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const d = e.key === "ArrowDown" ? 1 : -1;
-      (rows[(i + d + rows.length) % rows.length] || rows[0]).focus();
-    } else if (e.key === "Home" || e.key === "End") {
-      e.preventDefault();
-      (e.key === "Home" ? rows[0] : rows[rows.length - 1]).focus();
-    }
+    // 芯片菜单：点外即收。
+    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu")) closeChipMenus();
   });
   // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活；
   // 2026-10-18：激活统一走 activateSettingsTab —— 键盘切换同样触发懒装载）。
@@ -2622,7 +2914,6 @@ async function boot() {
     tabs[n].focus();
     activateSettingsTab(tabs[n]);
   });
-  wire("panel-settings", () => setPanel("settings", true));
   for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
   wire("bots-toggle", () => toggleBots());
   wire("sb-close", () => toggleBots(false));
@@ -2633,18 +2924,12 @@ async function boot() {
     if (e.target && e.target.closest && e.target.closest("#convo-list .bot-row")) toggleBots(false);
   });
   window.addEventListener("resize", () => { if (!isCompact()) toggleBots(false); });
-  wire("take-control", () => openTakeover());
-  wire("screen-card", () => openTakeover());
+  wire("stage-refresh", () => refreshStageShot());
   wire("stage-close", () => closeTakeover());
   wire("stage-release", () => { closeTakeover(); toast("已交还控制给 neobot", "info"); });
-  // 真接管：在 neobot 的工作目录拉起本机终端（演示里的远控画面是演示语义，
-  // 本地代理的「接管」落点 = 你自己在一个真 shell 里接手）
-  wire("stage-terminal", async () => {
-    try {
-      const r = await invoke("open_local_terminal", { cwd: null });
-      toast(r && r.cwd ? "已打开本机终端：" + r.cwd : "已打开本机终端", "success");
-    } catch (e) { toast("打开终端失败：" + e, "error"); }
-  });
+  // 真接管：在 neobot 的工作目录拉起本机终端（接管层 = 真屏快照，画面不假；
+  // 动手进去 = 真 shell，落点 open_local_terminal）。
+  wire("stage-terminal", () => openLocalTerminal());
   wire("btn-new-convo", () => {
     activeConvo = null;
     renderThreadEmpty();
@@ -2672,8 +2957,8 @@ async function boot() {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!$("takeover").hidden) { closeTakeover(); return; }
-    const cm = $("chip-model-menu"), cp = $("chip-policy-menu");
-    if ((cm && !cm.hidden) || (cp && !cp.hidden)) { closeChipMenus(); return; }
+    const cm = $("chip-model-menu");
+    if (cm && !cm.hidden) { closeChipMenus(); return; }
     if (document.querySelector(".sidebar.open")) { toggleBots(false); if ($("bots-toggle")) $("bots-toggle").focus(); return; }
     const hits = $("chat-hits");
     if (hits.classList.contains("open")) { hits.classList.remove("open"); hits.replaceChildren(); }
@@ -2683,7 +2968,6 @@ async function boot() {
   });
   initChat(); initPanelResizer(); initRoutines(); initPalette();
   syncTopbar();
-  renderDesktop($("mini-desk"), false);
   setPanel("computer", true);
   // 面板在 ≤1000px 是覆盖层（fixed 340）：默认展开会盖住发送键 ⇒ 窄窗首帧/变窄时自动收起。
   // ⛔ 必须排在上面的 setPanel(..., true) 之后（否则被重新打开）。只单向收起，不自动弹出。
@@ -2697,8 +2981,8 @@ async function boot() {
   // 每步独立消化失败：一个读口坏了不拖垮其它读口（boot 链不断）。
   await refreshConvoList().catch(() => {});
   await loadConvos().catch(() => {});
-  await refreshDesk().catch(() => {});
-  loadRoutines().catch(() => {});
+  // 会话就位后重组装一次（setPanel 首刷时 activeConvo 可能还没选出来）。
+  refreshPanelGenui().catch(() => {});
   await loadTasks().catch(() => {});
   await loadSettings().catch(() => {});
   await loadApprovals().catch(() => {});

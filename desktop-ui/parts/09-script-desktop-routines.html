@@ -26,20 +26,15 @@ const RT_FREQS = [
   { label: "每周", secs: 604800 },
 ];
 let rtFreq = 86400;
-async function loadRoutines() {
-  const box = $("routine-list");
+// 例行行渲染（2026-10-19 生成式面板）：items 由调用方给（面板的 routines 块 = panel_view
+// 组装结果；旧 loadRoutines 的「自取自画」已并到这里，单一渲染点）。
+// afterChange = 改动后刷新（面板块 → refreshPanelGenui）。
+function renderRoutineItems(box, items, afterChange) {
   if (!box) return;
-  let res;
-  try { res = await invoke("routines_list"); }
-  catch (e) {
-    box.replaceChildren((() => { const p = el("p", "读取失败：" + e); p.className = "empty-routines"; return p; })());
-    return;
-  }
+  const changed = typeof afterChange === "function" ? afterChange : () => {};
   box.replaceChildren();
-  const items = res.routines || [];
   if (!items.length) {
-    const p = el("p", res.note ? ("暂无例行（" + res.note + "）") : "暂无例行。");
-    p.className = "empty-routines";
+    const p = document.createElement("p"); p.className = "empty-routines"; p.textContent = "暂无例行。";
     box.appendChild(p);
     return;
   }
@@ -65,7 +60,7 @@ async function loadRoutines() {
         await invoke("routine_remove", { name: r.name });
         toast("已删除例行：" + r.name, "success");
         appendFlowEvent("任务", "已删除例行：" + r.name, "");
-        await loadRoutines();
+        changed();
       } catch (err) { toast("删除失败：" + err, "error"); }
     };
     row.appendChild(ic); row.appendChild(name); row.appendChild(when); row.appendChild(del);
@@ -92,7 +87,10 @@ function initRoutines() {
     };
     freqBox.appendChild(b);
   }
-  $("routine-new").onclick = () => { setPanel("routine", true); $("rt-name").focus(); };
+  // 「新建 routine」入口已随生成式面板移入 routine 块（genuiRoutines，见
+  // 11-script-genui.html）—— 旧 `#routine-new` 按钮与 JS 引用同批删除
+  // （⛔ 不留守卫式死引用：契约门按「JS 引用不存在 id」拦下 —— 连注释里的
+  // `$("…")` 字面量都算命中，2026-10-19 实测。措辞避开该字面量）。
   $("rt-back").onclick = () => setPanel("computer", true);
   $("rt-save").onclick = async () => {
     const name = $("rt-name").value.trim();
@@ -111,121 +109,28 @@ function initRoutines() {
   };
 }
 
-// ── 迷你桌面（演示 ComputerDesktop：壁纸 + 双窗 + dock）──
-// 演示里窗内容是骨架条；这里左窗保留骨架（清单形状），
-// 右窗的**标题行填真数据**（最近任务），空数据 = 只有壁纸+dock（演示空闲态同形）。
-const DESK_SIZE = { list: { x: 12, y: 8, w: 50, h: 64 }, app: { x: 46, y: 26, w: 46, h: 58 } };
-const DESK_ROWS = [62, 48, 70, 54, 66, 44, 58];
-let deskLines = [];
-function deskPos(id) {
-  const s = DESK_SIZE[id];
-  return { position: "absolute", left: s.x + "%", top: s.y + "%", width: s.w + "%", height: s.h + "%" };
-}
-function windowBar(label) {
-  const bar = document.createElement("div"); bar.className = "window-bar";
-  for (let i = 0; i < 3; i++) bar.appendChild(document.createElement("span"));
-  const em = document.createElement("em"); em.textContent = label; bar.appendChild(em);
-  return bar;
-}
-function renderDesktop(host, live) {
-  if (!host) return;
-  host.replaceChildren();
-  const wp = document.createElement("div"); wp.className = "desktop-wallpaper";
-  host.appendChild(wp);
-  const lines = deskLines || [];
-  if (lines.length) {
-    const list = document.createElement("div");
-    list.className = "window"; list.dataset.win = "list";
-    Object.assign(list.style, deskPos("list"));
-    list.appendChild(windowBar("neobot · 清单"));
-    const split = document.createElement("div"); split.className = "window-split";
-    const side = document.createElement("div"); side.className = "window-side";
-    for (const w of [62, 48, 70, 54, 66]) { const i = document.createElement("i"); i.style.width = w + "%"; side.appendChild(i); }
-    const rows = document.createElement("div"); rows.className = "window-rows";
-    lines.slice(0, 7).forEach((_, i) => {
-      const r = document.createElement("div");
-      const ck = document.createElement("span");
-      ck.className = "window-check" + (i % 3 === 2 ? "" : " empty");
-      ck.textContent = "✓";
-      const b = document.createElement("b");
-      b.style.width = DESK_ROWS[i % DESK_ROWS.length] + "%";
-      r.appendChild(ck); r.appendChild(b);
-      rows.appendChild(r);
-    });
-    split.appendChild(side); split.appendChild(rows);
-    list.appendChild(split);
-    host.appendChild(list);
-    const app = document.createElement("div");
-    app.className = "window"; app.dataset.win = "app";
-    Object.assign(app.style, deskPos("app"));
-    app.appendChild(windowBar("desktop · neobot"));
-    const body = document.createElement("div"); body.className = "window-body";
-    const title = document.createElement("div"); title.className = "window-title";
-    title.textContent = "最近任务（" + lines.length + "）";
-    body.appendChild(title);
-    lines.slice(0, 4).forEach((t) => {
-      const line = document.createElement("div"); line.className = "window-line";
-      line.appendChild(document.createElement("span"));
-      const dv = document.createElement("div");
-      const strong = document.createElement("strong"); strong.textContent = t;
-      const bar = document.createElement("i"); bar.style.width = "60%";
-      dv.appendChild(strong); dv.appendChild(bar);
-      line.appendChild(dv);
-      body.appendChild(line);
-    });
-    app.appendChild(body);
-    host.appendChild(app);
-    if (live) enableWindowDrag(host);
-  }
-  const dock = document.createElement("div"); dock.className = "dock";
-  for (const [kind, icon] of [["app", "web"], ["list", "tasks"]]) {
-    const b = document.createElement("span");
-    b.className = "dock-icon dock-icon--" + kind;
-    b.innerHTML = iconSVG(icon, 22);
-    dock.appendChild(b);
-  }
-  host.appendChild(dock);
-}
-// 拖动（演示 startDrag 同律：百分比坐标 + setPointerCapture + 拖起置顶）
-function enableWindowDrag(host) {
-  for (const win of host.querySelectorAll(".window")) {
-    win.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      const rect = host.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const id = win.dataset.win;
-      const startX = event.clientX, startY = event.clientY;
-      const origin = { ...DESK_SIZE[id] };
-      try { win.setPointerCapture(event.pointerId); } catch (_) {}
-      for (const w of host.querySelectorAll(".window")) w.style.zIndex = "1";
-      win.style.zIndex = "2";
-      const move = (ev) => {
-        if (ev.pointerId !== event.pointerId) return;
-        const x = origin.x + ((ev.clientX - startX) / rect.width) * 100;
-        const y = origin.y + ((ev.clientY - startY) / rect.height) * 100;
-        win.style.left = Math.max(-8, Math.min(96, x)) + "%";
-        win.style.top = Math.max(-4, Math.min(92, y)) + "%";
-      };
-      const up = () => {
-        win.removeEventListener("pointermove", move);
-        win.removeEventListener("pointerup", up);
-        win.removeEventListener("pointercancel", up);
-        DESK_SIZE[id].x = parseFloat(win.style.left) || DESK_SIZE[id].x;
-        DESK_SIZE[id].y = parseFloat(win.style.top) || DESK_SIZE[id].y;
-      };
-      win.addEventListener("pointermove", move);
-      win.addEventListener("pointerup", up);
-      win.addEventListener("pointercancel", up);
-    });
-  }
-}
-async function refreshDesk() {
+// ── 接管层（2026-10-19 用户指令）：演示画替换为真屏快照 ─────────────
+// 旧迷你桌面（renderDesktop / 演示窗 / 拖动）整体移除 ——「画面为演示语义」不再成立：
+// 现在是 screencapture 真快照（screen_snapshot），「刷新画面」重拍；
+// 真接管 = open_local_terminal（在工作目录起一个真 shell）。
+async function refreshStageShot(why = "刷新屏幕快照") {
+  const img = $("stage-shot");
+  const hint = $("stage-hint");
+  if (!img) return;
+  if (!invoke) { img.hidden = true; if (hint) hint.textContent = "非 Tauri 环境：无快照"; return; }
+  if (hint) hint.textContent = "快照中…";
   try {
-    const recent = await invoke("tasks_recent", { limit: 7 });
-    deskLines = (recent.tasks || []).map((t) => t.title || t.id);
-  } catch (_) { deskLines = []; }
-  renderDesktop($("mini-desk"), false);
-  if (!$("takeover").hidden) renderDesktop($("stage-desk"), true);
+    const r = await invoke("screen_snapshot", { maxWidth: 1280 });
+    img.src = r.data_url;
+    img.hidden = false;
+    if (hint) hint.textContent = "真快照 " + shotClock(r.captured_at_ms)
+      + " · 真接管走「打开本机终端」（在工作目录起一个真 shell）";
+    // 操作信息入流（2026-10-19 用户指令）：每次真拍挂一条「电脑」卡（进入接管 / 手动刷新）。
+    appendFlowEvent("电脑", why, "真快照 " + shotClock(r.captured_at_ms) + " · " + fmtBytes(r.bytes));
+  } catch (e) {
+    img.hidden = true;
+    if (hint) hint.textContent = "快照失败：" + e;
+  }
 }
 function openTakeover() {
   const who = activeConvo || "neobot";
@@ -233,7 +138,10 @@ function openTakeover() {
   if (av) av.replaceChildren(organicAvatar(32, who, convoColor(who), true));
   const nm = $("stage-name");
   if (nm) nm.textContent = activeName() + " 的电脑";
-  renderDesktop($("stage-desk"), true);
   $("takeover").hidden = false;
+  refreshStageShot("进入接管");
 }
-function closeTakeover() { $("takeover").hidden = true; }
+function closeTakeover() {
+  $("takeover").hidden = true;
+  appendFlowEvent("电脑", "交还控制", "本轮接管结束");
+}

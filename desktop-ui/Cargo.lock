@@ -4017,6 +4017,7 @@ dependencies = [
 name = "neobot"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "neotrix",
  "neotrix-neobot",
  "nt-computer-cdp",

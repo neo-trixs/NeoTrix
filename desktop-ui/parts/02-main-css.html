@@ -37,6 +37,13 @@
 #chat-log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:20px 24px;flex:1;min-height:0}
 .empty-thread{margin:auto;text-align:center;color:var(--panel-muted-2);font-size:14.5px;line-height:1.8;max-width:300px}
 .empty-thread strong{display:block;color:var(--panel-copy);font-weight:500;font-size:15.5px;margin-bottom:6px}
+/* 2026-10-19 dsh-pet 吸收：空会话态吉祥物。外层只做 translate3d 定位（JS 写），
+   内层承载 Q 弹动画/宠包精灵（拆两层是防动画 transform 覆盖定位 transform）。 */
+.pet-sprite{position:absolute;left:0;top:0;width:56px;height:32px;z-index:3;cursor:grab;touch-action:none;user-select:none;will-change:transform;filter:drop-shadow(0 8px 14px rgba(0,0,0,.32))}
+.pet-sprite.dragging{cursor:grabbing}
+.pet-face{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:28px;line-height:1;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none}
+.pet-face.squash{animation:pet-squash .24s ease-out}
+@keyframes pet-squash{0%{transform:scale(1,1)}35%{transform:scale(1.12,.86)}70%{transform:scale(.96,1.04)}100%{transform:scale(1,1)}}
 .bubble{
   max-width:min(78%,520px);border-radius:18px;padding:11px 16px;
   font-size:15px;line-height:1.5;word-break:break-word;
@@ -80,6 +87,16 @@
 .flow-tag--record{background:rgba(214,120,40,.16);color:#d27a3f}
 .flow-event-title{font-size:13.5px;font-weight:500}
 .flow-event-detail{font-size:12.5px;color:var(--panel-muted);word-break:break-all}
+/* 对话流屏幕卡（2026-10-19 用户指令）：「电脑/屏幕」融进对话流的落点 ——
+   真屏快照（screen_snapshot）+ 接管入口；刷新按钮重拍。 */
+.flow-screen{
+  align-self:flex-start;max-width:min(78%,520px);display:flex;flex-direction:column;gap:8px;
+  padding:10px 12px;border-left:2px solid var(--panel-line-2);border-radius:0 10px 10px 0;
+  background:var(--panel-2);color:var(--panel-copy);
+}
+.flow-screen-meta{margin-left:auto;font-size:12px;color:var(--panel-muted-2);white-space:nowrap}
+.flow-screen-img{width:100%;border-radius:10px;border:1px solid var(--panel-line);background:var(--screen-bg);display:block}
+.flow-screen-actions{display:flex;gap:8px;flex-wrap:wrap}
 .scroll-bottom{
   position:absolute;right:18px;bottom:14px;display:grid;place-items:center;
   width:32px;height:32px;border-radius:999px;background:var(--panel-line-2);

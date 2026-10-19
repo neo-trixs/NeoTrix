@@ -129,39 +129,32 @@ document.addEventListener("click", (e) => {
 function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
 
 // ── 面板模式切换（旧的 view 切换 → 右栏模式；showView 保留为别名）────
-// 2026-10-18 整合后模式收口：computer / routine / tasks / settings（导航 3 行）。
-// approvals 并入 tasks；memory/diag 收进 settings 分区；web 撤除（能力在 agent 工具环）；
-// screenrec 并入 computer。分层器仍按 data-mode 找 .pmode，删掉的模式不会再被选中。
-const PANEL_TITLES = { computer: "电脑", routine: "routine", tasks: "任务",
+// 2026-10-19 生成式面板：`computer` 模式 = 生成式容器（panel_view 组装 block），
+// 标题不再跟会话说「X 的电脑」—— 屏幕卡本体已落对话流（11-script-genui）。
+const PANEL_TITLES = { computer: "面板", routine: "routine", tasks: "任务",
   settings: "设置" };
 let panelMode = "computer";
-// 面板内的名字都跟着当前会话走（演示里是「Inbox Manager’s computer」同款动态标题）
+// 面板内的名字都跟着当前会话走（屏幕卡 / 接管层的抬头用）
 function activeName() {
   const c = convoListCache.find((x) => x.id === activeConvo);
   return c ? (c.title || "neobot") : "neobot";
 }
 function panelTitleText() {
-  if (panelMode !== "computer") return PANEL_TITLES[panelMode] || "neobot";
-  return activeName() + " 的电脑";
-}
-// 2026-10-19 用户指令：录屏的功能可视化撤出面板（含「录制中」指示）。
-// 这里只维护屏幕标签本身；录屏效果统一落对话流（appendFlowEvent）。
-function applyScreenLabel() {
-  const label = $("screen-label");
-  if (label) label.textContent = activeName() + " 的屏幕";
+  return PANEL_TITLES[panelMode] || "neobot";
 }
 function setPanel(mode, open) {
   if (mode) panelMode = mode;
   const frame = $("app");
   const wantOpen = open === undefined ? true : open;
   frame.classList.toggle("panel-collapsed", !wantOpen);
-  // 显示器按钮是「电脑面板」专属开关（对标 demo toggleComputer），其它模式亮着时它不算按下。
-  $("panel-toggle").setAttribute("aria-pressed", String(wantOpen && panelMode === "computer"));
+  // 显示器按钮 = 面板显隐开关（2026-10-19：不再是「电脑面板专属」—— 生成式面板
+  // 已无固定电脑页；按下 = 面板开着）。
+  $("panel-toggle").setAttribute("aria-pressed", String(wantOpen));
   for (const s of document.querySelectorAll(".pmode")) s.classList.toggle("active", s.dataset.mode === panelMode);
-  for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
   const t = $("panel-title");
   if (t) t.textContent = panelTitleText();
-  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshDesk().catch(() => {}); applyScreenLabel(); }
+  // 生成式面板：每次打开都按当前会话/任务重新组装（模型新产出的 openui 围栏随之上屏）。
+  if (panelMode === "computer" && wantOpen) refreshPanelGenui().catch(() => {});
   // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
   if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
   if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
@@ -170,12 +163,6 @@ function showView(name) { setPanel(name, true); }
 function togglePanel() {
   const collapsed = $("app").classList.contains("panel-collapsed");
   setPanel(panelMode, collapsed);
-}
-// 显示器按钮语义（对标 demo `toggleComputer`）：已在电脑面板 ⇒ 收起；否则切回电脑面板。
-function toggleComputerPanel() {
-  const collapsed = $("app").classList.contains("panel-collapsed");
-  if (!collapsed && panelMode === "computer") { setPanel("computer", false); return; }
-  setPanel("computer", true);
 }
 // ── 右栏拖拽调宽（2026-10-18 用户指令）：拖时即时改 CSS 变量 --panel-w，
 // 抬手落盘 desktop.json（set_panel_width，命令算账 + 重启由快照回灌）；
@@ -224,23 +211,8 @@ function toggleBots(open) {
   scrim.hidden = !want;
   if (want) { const s = $("sidebar-search"); if (s) s.focus(); }
 }
-// ── 侧栏用户菜单（对标 rakazo：模式入口收进用户行 Popover，不再常驻标签墙）──
-function setUserMenu(open) {
-  const menu = $("sb-menu"), btn = $("sb-user");
-  if (!menu || !btn) return;
-  menu.hidden = !open;
-  btn.setAttribute("aria-expanded", String(open));
-  if (open) {
-    const rows = Array.from(menu.querySelectorAll(".menu-row"));
-    const target = menu.querySelector(".menu-row.active") || rows[0];
-    if (target) target.focus();
-  }
-}
-function toggleUserMenu() {
-  const menu = $("sb-menu");
-  if (!menu) return;
-  setUserMenu(menu.hidden);
-}
+// ── 侧栏用户行（2026-10-19 用户指令）：撤「设置 / 电脑 / 任务」导航标签 ——
+// 该行只显示连接状态，不再开菜单。旧 Popover 的键盘/外点/Esc 收口随菜单一并撤除。
 // 窄窗（≤1000px）面板退化为覆盖层：展开会盖住作曲家发送键，故首帧与变窄时自动收起。
 function syncPanelTier() {
   if (!window.matchMedia || !window.matchMedia("(max-width:1000px)").matches) return;

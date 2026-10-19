@@ -1510,6 +1510,15 @@ fn cmd_approvals_show(finding_id: &str, json: bool) -> Result<(), NtBotError> {
 
 fn cmd_approvals_decide(finding_id: &str, verdict: &str, note: Option<&str>) -> Result<(), NtBotError> {
     let cfg = load_config()?;
+    let what = if verdict == "allow_once" { "批准" } else { "拒绝" };
+    eprintln!("neobot approvals: {what} {finding_id} —— 需主人认证（Touch ID / 登录密码；模型无法代答）");
+    neotrix_neobot::nt_owner_auth::require_owner_auth(
+        &format!("neobot 审批：{what}待批计划 {finding_id}"),
+        &cfg.data_dir,
+    )
+    .map_err(|e| NtBotError::Invalid(format!(
+        "approvals: 主人认证未通过（{e}）—— 决议必须来自人本面；可改用桌面界面点击或重试"
+    )))?;
     let store = open_store(&cfg)?;
     approvals_decide_at(&store, finding_id, verdict, note.unwrap_or(""))?;
     println!("neobot approvals: {finding_id} → {verdict}");

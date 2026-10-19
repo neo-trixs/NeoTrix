@@ -100,6 +100,9 @@ pub mod nt_llama;
 pub mod nt_memory;
 pub mod nt_mcp_bridge;
 pub mod nt_output_distill;
+/// 主人认证（Touch ID / 登录密码）人本面证明：模型可唤起提示但无法代答；
+/// 无图形会话/无 CLT ⇒ 判不可用（fail-closed，不静默放行）。
+pub mod nt_owner_auth;
 /// 配对亭（P1 配对桥：内存 6 位码 + 5min TTL + 单次会话 token）。
 pub mod nt_pairing;
 /// 等价门框架骨架（R0-2：录制→回放→字节+错误形比对；自测即消费者）。

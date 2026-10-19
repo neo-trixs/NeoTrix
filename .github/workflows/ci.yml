@@ -66,6 +66,11 @@ jobs:
         run: python3 plugins/scripts/ops/nt_security_wiring.py --strict
       - name: "Handoff attest self-test (stamp/verify/tamper, no cargo)"
         run: python3 plugins/scripts/ops/nt_handoff_attest.py --selftest
+      # 2026-10-20 接线：CF security-audit 吸收（MIT）的原生门。只跑自证（5/5：good 绿 +
+      # severity/ledger/NT-1/NT-2 四条判据各自实测见红）——仓库内暂无 findings 输入面，
+      # 故不在此扫仓（诚实边界见 ABSORPTION-CF-SECURITY-AUDIT-2026-10-19.md §3）。
+      - name: "Skill audit gate self-test (findings/ledger/NT-1/NT-2 must each go red)"
+        run: python3 plugins/skills/security-audit/scripts/audit_gate.py --selftest
 
   check:
     runs-on: ${{ matrix.os }}

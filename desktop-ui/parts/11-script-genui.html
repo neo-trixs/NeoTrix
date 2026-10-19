@@ -1,0 +1,301 @@
+// ── 生成式面板 + 屏幕卡（2026-10-19 用户指令）────────────────────────
+// 「右侧面板按对话 / 任务需求自动构建 UI」：壳侧 `panel_view` 把真实状态组装成
+// block 列表（DTO-only、无路径字段），本文件渲染为白名单组件 —— 动作集合闭合在
+// 每块的显式 onclick 里；模型经 ```openui 围栏产出的 spec 只画组件、拿不到命令面
+// （nt_surface 同哲学）。
+// 「电脑 / 屏幕」块（同日二令）：屏幕卡本体落对话流（appendScreenCard），
+// 面板只余「电脑」入口块 —— 告别「面板模式 = 一屏固定电脑区」。
+
+function shotClock(ms) {
+  const d = new Date(Number(ms) || Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+}
+function panelGenuiOpen() {
+  const app = $("app");
+  return !!app && !app.classList.contains("panel-collapsed") && panelMode === "computer";
+}
+async function refreshPanelGenui() {
+  const root = $("genui-root");
+  if (!root) return;
+  if (!invoke) { root.replaceChildren(el("p", "非 Tauri 环境：静态预览 only")); return; }
+  let spec;
+  try { spec = await invoke("panel_view", { convoId: activeConvo || null, taskId: null }); }
+  catch (e) { root.replaceChildren(el("p", "面板组装失败：" + e)); return; }
+  renderGenuiBlocks(root, spec.blocks || []);
+}
+function genuiSection(title) {
+  const sec = document.createElement("div");
+  sec.className = "genui-sec";
+  if (title) { const h = document.createElement("div"); h.className = "genui-h"; h.textContent = title; sec.appendChild(h); }
+  return sec;
+}
+function renderGenuiBlocks(root, blocks) {
+  root.replaceChildren();
+  if (!blocks.length) { root.appendChild(el("p", "暂无需要展示的内容。")); return; }
+  for (const b of blocks) {
+    // 未知 kind：跳过（宽容后端加块，不画未知块）。
+    const sec =
+      b.kind === "approvals" ? genuiApprovals(b) :
+      b.kind === "openui" ? genuiOpenUi(b) :
+      b.kind === "steps" ? genuiSteps(b) :
+      b.kind === "tasks" ? genuiTasks(b) :
+      b.kind === "routines" ? genuiRoutines(b) :
+      b.kind === "computer" ? genuiComputer(b) : null;
+    if (sec) root.appendChild(sec);
+  }
+}
+
+// ── 待审批块（与任务页同语汇；动作 = 既有 approve_finding / deny_finding）──
+function genuiApprovals(b) {
+  const items = b.items || [];
+  const sec = genuiSection("待审批 " + items.length);
+  for (const f of items) {
+    const d = document.createElement("div"); d.className = "card finding";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", String(f.severity || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", f.finding_id));
+    hl.appendChild(el("div", f.at || ""));
+    head.appendChild(hl);
+    d.appendChild(head);
+    let expanded = false;
+    try {
+      const detail = JSON.parse(f.detail || "");
+      if (detail && Array.isArray(detail.calls)) {
+        expanded = true;
+        d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id) + " · " + detail.calls.length + " 条调用"));
+        for (const c of detail.calls) {
+          const row = document.createElement("div"); row.className = "row";
+          row.appendChild(el("code", (c && c.name) || "?"));
+          row.appendChild(el("span", JSON.stringify((c && c.args) || {})));
+          d.appendChild(row);
+        }
+      }
+    } catch (_) { /* 非 JSON 即原文回落 */ }
+    if (!expanded) {
+      const pre = document.createElement("pre"); pre.className = "payload short"; pre.textContent = f.detail || "(无细节)";
+      d.appendChild(pre);
+    }
+    const row = document.createElement("div"); row.className = "btn-row";
+    const ok = el("button", "单次批准"); ok.className = "primary";
+    ok.onclick = async () => {
+      try { await invoke("approve_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已批准：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已批准：" + f.finding_id, "success"); }
+      catch (e) { toast("批准失败：" + e, "error"); }
+      refreshPanelGenui().catch(() => {});
+    };
+    const no = el("button", "拒绝"); no.className = "danger";
+    no.onclick = async () => {
+      try { await invoke("deny_finding", { findingId: f.finding_id }); appendFlowEvent("任务", "已拒绝：" + String(f.finding_id).slice(0, 12), findingOpLine(f)); toast("已拒绝：" + f.finding_id, "info"); }
+      catch (e) { toast("拒绝失败：" + e, "error"); }
+      refreshPanelGenui().catch(() => {});
+    };
+    row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    sec.appendChild(d);
+  }
+  return sec;
+}
+
+// ── openui 块：nt_openui tagged JSON → DOM（白名单 = nt_openui.rs 组件枚举；
+// 未知组件跳过不画。`tool` 只示意不代执行 —— 执行走对话/审批链路）。──
+function openuiNode(c) {
+  if (!c || typeof c !== "object") return null;
+  switch (c.type) {
+    case "text": { const p = el("p", String(c.content || "")); p.className = "genui-text"; return p; }
+    case "card": {
+      const d = document.createElement("div"); d.className = "genui-card";
+      const h = el("div", String(c.title || "")); h.className = "genui-card-h";
+      d.appendChild(h);
+      for (const ch of c.children || []) { const n = openuiNode(ch); if (n) d.appendChild(n); }
+      return d;
+    }
+    case "row": case "col": {
+      const d = document.createElement("div");
+      d.className = c.type === "row" ? "genui-row" : "genui-col";
+      for (const ch of c.children || []) { const n = openuiNode(ch); if (n) d.appendChild(n); }
+      return d;
+    }
+    case "chart": {
+      const d = document.createElement("div"); d.className = "genui-col";
+      const data = c.data || [];
+      const max = data.reduce((m, p) => Math.max(m, Math.abs(Number(p.value) || 0)), 0) || 1;
+      for (const p of data) {
+        const row = document.createElement("div"); row.className = "genui-chart-row";
+        const lb = el("span", String(p.label || "")); lb.className = "genui-chart-label";
+        const track = document.createElement("div"); track.className = "genui-bar";
+        const fill = document.createElement("i");
+        fill.style.width = Math.min(100, Math.round((Math.abs(Number(p.value) || 0) / max) * 100)) + "%";
+        track.appendChild(fill);
+        const val = el("span", String(p.value)); val.className = "genui-chart-val";
+        row.appendChild(lb); row.appendChild(track); row.appendChild(val);
+        d.appendChild(row);
+      }
+      return d;
+    }
+    case "tool": {
+      const b = document.createElement("button");
+      b.className = "btn-sm"; b.disabled = true;
+      b.textContent = "工具 " + String(c.name || "?");
+      b.title = "模型建议的工具（面板只示意，不代执行 —— 执行走对话/审批链路）";
+      return b;
+    }
+    case "form": {
+      const d = document.createElement("div"); d.className = "genui-col";
+      for (const f of c.fields || []) {
+        const row = document.createElement("div"); row.className = "genui-form-row";
+        row.appendChild(el("span", String(f.name || "")));
+        row.appendChild(el("span", String(f.value || "—")));
+        d.appendChild(row);
+      }
+      return d;
+    }
+    case "map": {
+      const p = el("p", "地图 " + Number(c.lat).toFixed(3) + ", " + Number(c.lng).toFixed(3) + "（桌面面板不画地图）");
+      p.className = "genui-text";
+      return p;
+    }
+    default: return null;
+  }
+}
+function genuiOpenUi(b) {
+  const sec = genuiSection("模型生成的界面");
+  const note = el("p", "来自本条对话的 openui 围栏（解析失败即不画）");
+  note.className = "genui-note";
+  sec.appendChild(note);
+  const node = openuiNode(b.spec);
+  if (node) sec.appendChild(node);
+  return sec;
+}
+
+function genuiSteps(b) {
+  const sec = genuiSection("步骤 · " + (b.task_id || ""));
+  const ul = document.createElement("ul"); ul.className = "genui-steps";
+  for (const s of b.items || []) {
+    const li = document.createElement("li"); li.className = "step-item";
+    const head = document.createElement("div"); head.className = "row";
+    const dot = document.createElement("span");
+    dot.className = "status-dot " + (s.ok ? "green" : "red");
+    head.appendChild(dot);
+    head.appendChild(el("span", "#" + s.n + " " + s.tool));
+    li.appendChild(head);
+    if (s.output) {
+      const det = document.createElement("details");
+      det.appendChild(el("summary", "输出"));
+      const pre = document.createElement("pre"); pre.className = "payload short";
+      pre.textContent = String(s.output).slice(0, 1200);
+      det.appendChild(pre);
+      li.appendChild(det);
+    }
+    ul.appendChild(li);
+  }
+  sec.appendChild(ul);
+  return sec;
+}
+
+function genuiTasks(b) {
+  const sec = genuiSection("任务");
+  for (const t of b.items || []) {
+    const btn = document.createElement("button");
+    btn.className = "genui-task";
+    btn.title = "打开任务页（步骤 / 审批全量）";
+    btn.appendChild(el("span", String(t.status || "?")));
+    btn.appendChild(el("span", String(t.title || t.id)));
+    btn.onclick = () => setPanel("tasks", true);
+    sec.appendChild(btn);
+  }
+  return sec;
+}
+
+function genuiRoutines(b) {
+  const sec = genuiSection("例行");
+  const box = document.createElement("div");
+  renderRoutineItems(box, b.items || [], () => refreshPanelGenui().catch(() => {}));
+  sec.appendChild(box);
+  const nw = document.createElement("button"); nw.className = "quiet";
+  nw.innerHTML = iconSVG("plus", 15);
+  nw.appendChild(document.createTextNode("新建 routine"));
+  nw.onclick = () => { setPanel("routine", true); const n = $("rt-name"); if (n) n.focus(); };
+  sec.appendChild(nw);
+  return sec;
+}
+
+// ── 电脑入口块（屏幕卡本体在对话流；这里只留状态 + 入口）──
+function genuiComputer(b) {
+  const sec = genuiSection("电脑");
+  const meta = el("div", (b.recording ? "● 录制中" : "空闲") + " · " + activeName() + " 的电脑");
+  meta.className = "genui-meta";
+  sec.appendChild(meta);
+  const row = document.createElement("div"); row.className = "mini-actions";
+  const shot = el("button", "屏幕卡 → 对话流"); shot.className = "btn-sm";
+  shot.title = "在对话流打开一张真屏快照卡（卡上「刷新」可重拍）";
+  shot.onclick = () => { appendScreenCard(); toast("屏幕卡已放入对话流", "success"); };
+  const take = el("button", "接管控制"); take.className = "btn-sm";
+  take.onclick = () => openTakeover();
+  const term = el("button", "打开本机终端"); term.className = "btn-sm";
+  term.onclick = () => openLocalTerminal();
+  row.appendChild(shot); row.appendChild(take); row.appendChild(term);
+  sec.appendChild(row);
+  return sec;
+}
+
+/// 真接管：在 neobot 的工作目录拉起本机终端（写口 open_local_terminal）。
+async function openLocalTerminal() {
+  try {
+    const r = await invoke("open_local_terminal", { cwd: null });
+    const cwd = (r && r.cwd) || "";
+    toast(cwd ? "已打开本机终端：" + cwd : "已打开本机终端", "success");
+    appendFlowEvent("电脑", "打开本机终端", cwd ? "工作目录 " + cwd : "");
+  } catch (e) {
+    toast("打开终端失败：" + e, "error");
+    appendFlowEvent("电脑", "终端打开失败", String(e));
+  }
+}
+
+// ── 对话流屏幕卡：真快照（screen_snapshot）+ 接管入口 ────────────────
+async function loadShotInto(row) {
+  const img = row.querySelector(".flow-screen-img");
+  const meta = row.querySelector(".flow-screen-meta");
+  if (!img || !meta) return;
+  meta.textContent = "快照中…";
+  try {
+    const r = await invoke("screen_snapshot");
+    img.src = r.data_url;
+    img.hidden = false;
+    meta.textContent = shotClock(r.captured_at_ms) + " · " + fmtBytes(r.bytes);
+  } catch (e) {
+    img.hidden = true;
+    meta.textContent = "快照失败：" + e;
+  }
+}
+function appendScreenCard() {
+  const log = $("chat-log");
+  if (!log) return null;
+  if (!invoke) { toast("非 Tauri 环境：无快照", "info"); return null; }
+  const empty = log.querySelector(".empty-thread");
+  if (empty) empty.remove();
+  const row = document.createElement("div");
+  row.className = "flow-screen";
+  const head = document.createElement("div"); head.className = "flow-event-head";
+  const chip = el("span", "电脑"); chip.className = "flow-tag flow-tag--computer";
+  const t = el("span", activeName() + " 的屏幕"); t.className = "flow-event-title";
+  const meta = el("span", "快照中…"); meta.className = "flow-screen-meta";
+  const rf = document.createElement("button");
+  rf.className = "mini-btn"; rf.title = "重新拍一张真屏快照"; rf.setAttribute("aria-label", "刷新快照");
+  rf.innerHTML = iconSVG("refresh", 14);
+  rf.onclick = () => loadShotInto(row);
+  head.appendChild(chip); head.appendChild(t); head.appendChild(meta); head.appendChild(rf);
+  const img = document.createElement("img");
+  img.className = "flow-screen-img"; img.alt = "本机屏幕快照"; img.hidden = true;
+  const actions = document.createElement("div"); actions.className = "flow-screen-actions";
+  const take = el("button", "接管控制"); take.className = "btn-sm";
+  take.onclick = () => openTakeover();
+  const term = el("button", "打开本机终端"); term.className = "btn-sm";
+  term.onclick = () => openLocalTerminal();
+  actions.appendChild(take); actions.appendChild(term);
+  row.appendChild(head); row.appendChild(img); row.appendChild(actions);
+  log.appendChild(row);
+  loadShotInto(row);
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  return row;
+}

@@ -9,15 +9,29 @@ mock 绕过真 ACL（`plugin:event|listen` 被拒）⇒ 「harness 绿 ≠ 真�
 NEOBOT-PRODUCT-READINESS-2026-10-19 §1 P0（发送链路整条静默死）与之同批
 §5#5（启动期依赖提示面）的**核心回归环**。
 
-## 门覆盖（三环，全部真窗）
+## 门覆盖（八环，全部真窗）
   R1 boot 亮：隔离实例启动 ⇒ 窗口出现 + 遥测(probe_chat_target)=1 + 红扫横幅在（目标端口死）
   R2 重试隐：起假监听(:port) ⇒ 点【重试】 ⇒ 横幅消失 + 遥测=2；杀监听
-  R3 发送失败重亮：点输入域 ⇒ 剪贴板粘贴自检文本 ⇒ Enter ⇒ 横幅重亮 + 遥测=3
+  R3 发送失败重亮：点输入域（AX 真身优先/像素回退）⇒ 剪贴板粘贴自检文本 ⇒ Enter ⇒
+  横幅重亮 + 遥测=3。⚠️ 判字用 AX value 回读（主题无关；暗像素仅旁证），≤3 次尝试梯
+  —— 首击常被「窗口激活」吞掉（live-4 试1 0→0、试2 0→232 实证）。
   R4 任务面详情：种子任务（schema 自适应 sqlite）⇒ ⌘K「任务」⇒ 点任务行 ⇒
      ledger 出现 task_steps 行（IPC 真达 Rust）+ 步骤绿点渲染（回归 taskId 类「IPC 静默死」；
      修前 fail 态 = ledger 恒 0 + 细节区「加载失败」）
-（手动核对剩两环见 survey §5#5：× 关闭不持久 / 重启必再亮；本门 v1 未覆盖，
-shortcut: 记为 --deep 的候选扩展，何时回访=门被用作发布前回归时）
+  R5 面板收起/重开：点「收起面板」⇒ AX 面按钮消失（截图存档）⇒ +1.5s 稳定性复检
+     ⇒ ⌘\\ 重开回来
+  R6 插件面 v2：最小合法 manifest 种子（name+command）⇒ 设置·插件 tab ⇒ 卡 + 计数行
+     + 缺口展开（代码点名）⇒ 隔离/恢复（disabled/ 真文件往返）⇒ 安装按钮弹原生对话框
+     （winlist/AX 窗口数 +1 → Esc 取消 → 复原；验到取消即止）
+  R7 端点表单：placeholder 定位四字段 ⇒ 真鼠标点入 + Cmd+A + 粘贴（AX value 回读核）⇒ 保存落 providers 表
+     （键值对核）⇒ 删除两步（『删除』→『确认删除』→ 落库清零）
+  R8 审批闭环（CLI 桩 → 桌面批准 → 重放消费）：本地 HTTP 模型桩（真 socket，回真
+     tool_calls: bash echo PLAN-P2-PROBE）⇒ `neobot run --convo r8probe`（NEOBOT_POLICY=plan）
+     round1 = finding 落库（steps 含 awaiting approval 且无实执行）⇒ 桌面任务面点『单次批准』
+     （决议 allow_once 落库 + 『已批准』回显）⇒ round2 同 convo 重放 ⇒ steps 含 PLAN-P2-PROBE
+     + audit 含 `plan=<fid> consumed`
+（手动核对剩两环见 survey §5#5：× 关闭不持久 / 重启必再亮；shortcut: 记为 --deep 的候选扩展，
+何时回访=门被用作发布前回归时）
 
 ## 三面对账（real-window-probe 判据）
   进程面：winlist 新窗口 + AX window 边界互证 + 清理后窗口消失
@@ -29,15 +43,21 @@ shortcut: 记为 --deep 的候选扩展，何时回访=门被用作发布前回�
   env 仅喂本进程：`NEOBOT_ENGINE=http` + `NEOBOT_BASE_URL=http://127.0.0.1:<自选死端口>/v1`
   + `NEOBOT_MODEL` + `NEOBOT_THEME=light`；其余 NEOBOT_* 一律剥除 ⇒ 确定性全由门掌控。
   人类正在跑的 neobot 实例不受影响（窗口检测靠「启动前 winlist 集合差 + AX 定位互证」）。
+  R8 的 CLI 轮（`neobot run` round1/round2）同喂该 `NEOBOT_DATA_DIR` + `NEOBOT_POLICY=plan`
+  —— 独立进程、同库；模型桩 = 本地 HTTP（真 socket；这不破隔离，端口自选且随进程回收）。
 
 ## 动作自证（SKILL 判据 1/2）
-  点击 = raise → verify frontmost → click，同一次 osascript 原子完成；`click at` 的返回
-  即「被点中的元素名」（拿不到即 CLICK-ERR，换 cliclick 前必再 raise+verify）。
+  点击 = raise → verify frontmost → click，同一次 osascript 原子完成；返回 "HIT:<元素名>"，
+  元素名取不到时降级为 "HIT:?"（**不会**因字符串化失败误报 CLICK-ERR —— 2026-10-19 修复：
+  旧模板单 try 包裹 click+stringify，成功点击却报 CLICK-ERR ⇒ cliclick 兜底二次点击，
+  live R5 曾因此「收起后又被重开」）。
+  CLICK-ERR 现在**只**代表点击确实没发生 ⇒ cliclick 兜底（先 raise+verify）不会双重触发。
   ⛔ 不盲点：拿不到自证就不当作数，宁可判红。
 
 ## 用法 / 退出码
   python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest   # 纯函数夹具（CI 接线形态）
-  python3 plugins/scripts/ops/nt_neobot_realprobe.py              # live 真窗三环（需 Aqua 会话）
+  python3 plugins/scripts/ops/nt_neobot_realprobe.py              # live 真窗八环（需 Aqua 会话）
+    --cli <path>    R8 用的 neobot CLI（缺省 target/debug/neobot；缺失 ⇒ 测不了退出 2）
   退出码：0 全过 / 1 真红（产品级） / 2 测不了（前置不满足，⛔ 不当作通过）
 
 ## 登记
@@ -47,7 +67,9 @@ shortcut: 记为 --deep 的候选扩展，何时回访=门被用作发布前回�
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -57,8 +79,21 @@ import tempfile
 import time
 from pathlib import Path
 
+try:  # 真滚轮（CGEvent）：无 CoreGraphics（非 mac / 缺库）⇒ None，调用方自行降级，⛔ 不假绿
+    import ctypes
+    import ctypes.util
+
+    _CG = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))
+    _CG.CGEventCreateScrollWheelEvent.restype = ctypes.c_void_p
+    _CG.CGEventCreateScrollWheelEvent.argtypes = []  # 变参：只声明固定形参
+    _CG.CGEventPost.restype = None
+    _CG.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
+except Exception:  # pragma: no cover - 平台降级
+    _CG = None
+
 REPO = Path(__file__).resolve().parents[3]
 APP_DEFAULT = REPO / "desktop-ui/target/release/neobot"
+CLI_DEFAULT = REPO / "target/debug/neobot"
 SKILL_DIR = REPO / "plugins/skills/dev-tools/real-window-probe"
 CLICLICK = shutil.which("cliclick") or (
     "/opt/homebrew/bin/cliclick" if Path("/opt/homebrew/bin/cliclick").exists() else None
@@ -68,9 +103,10 @@ DETAIL = "probe_chat_target"
 
 # ─────────────────────────── 基础工具 ───────────────────────────
 
-def sh(cmd, timeout=30, input=None):
+def sh(cmd, timeout=30, input=None, env=None):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, input=input)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                              input=input, env=env)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(cmd, 124, "", f"TIMEOUT after {timeout}s")
     except FileNotFoundError as e:
@@ -171,6 +207,44 @@ def dark_count(shot, x0, y0, x1, y1, thr=130):
             if shot.lum(x, y) < thr:
                 c += 1
     return c
+
+
+def red_clusters(shot, x0, y0, x1, y1, step=1, min_px=24):
+    """带内「强红」簇（`--danger` #DC2626 / 暗色 #e5484d）—— 端点卡**删除钮**的专属视觉信号。
+
+    为什么不用 AX 定位删除钮（rp-live-13/14 六次实测）：
+      ① 卡内按钮 AX 几何**恒定重合**（两卡四钮全 y=583，而同卡标题/文本几何正确）；
+      ② `entire contents` 枚举序**跨次交错** ⇒ 按序号或「前一个静态文本」关联都会命中**别卡**
+         （实测两次把 neotrix 卡 arm 了，DB 两行始终在）；
+      ③ `perform action "AXPress"` 只改 label 不触发 onclick（同实证）。
+    ⇒ 走**用户真实路径**：视觉找红 → 真鼠标点。`.card-desc`、停用/编辑钮都是中性/ muted 色，
+    红色在面板带内只可能来自 `.danger`（返回 [(cx, cy, n_px, y0, y1)]，px，按 y 升序）。"""
+    rows = {}
+    for y in range(max(0, y0), min(shot.h, y1), step):
+        n = sx = 0
+        for x in range(max(0, x0), min(shot.w, x1), step):
+            r, g, b = shot.rgb(x, y)
+            if r >= 150 and g <= 90 and b <= 90 and (r - g) >= 80:
+                n += 1
+                sx += x
+        if n:
+            rows[y] = (n, sx // n)
+    clusters, cur = [], []
+    for y in sorted(rows):
+        if cur and y - cur[-1] > 6:
+            clusters.append(cur)
+            cur = []
+        cur.append(y)
+    if cur:
+        clusters.append(cur)
+    out = []
+    for c in clusters:
+        n = sum(rows[y][0] for y in c)
+        if n < min_px:
+            continue
+        cx = sum(rows[y][0] * rows[y][1] for y in c) // n
+        out.append((cx, (c[0] + c[-1]) // 2, n, c[0], c[-1]))
+    return out
 
 
 def scan_input_row(shot):
@@ -301,6 +375,150 @@ def ax_elements(pid):
     return []
 
 
+# R5–R8 用扩展角色面（含 value/placeholder）：与 AX_ENUM_TPL 同构，加角色 + 两字段。
+# ⛔ 旧模板不动（selftest F 校验它；加法不换血）。
+AX_ENUM_EXT_TPL = """with timeout of 90 seconds
+tell application "System Events"
+""" + _FIND_PROC_TPL + """  tell targetProc
+    set all to entire contents of window 1
+    set out to ""
+    repeat with e in all
+      try
+        set r to role of e
+        if (r is "AXTextArea") or (r is "AXButton") or (r is "AXStaticText") or (r is "AXTextField") or (r is "AXDisclosureTriangle") or (r is "AXCheckBox") or (r is "AXPopUpButton") or (r is "AXRadioButton") then
+          set pp to position of e
+          set sw to 0
+          set shh to 0
+          try
+            set ss to size of e
+            set sw to item 1 of ss
+            set shh to item 2 of ss
+          end try
+          set dd to ""
+          try
+            set dd to (description of e) as string
+          end try
+          set tt to ""
+          try
+            set tt to (title of e) as string
+          end try
+          set vv to ""
+          try
+            set vv to (value of e) as string
+          end try
+          set ph to ""
+          if r is "AXTextField" then
+            try
+              set ph to (value of attribute "AXPlaceholderValue" of e) as string
+            end try
+          end if
+          set out to out & r & "|" & (item 1 of pp) & "|" & (item 2 of pp) & "|" & sw & "|" & shh & "|" & dd & "|" & tt & "|" & vv & "|" & ph & linefeed
+        end if
+      end try
+    end repeat
+    return out
+  end tell
+end tell
+end timeout"""
+
+AX_EXT_ROLES = ("AXTextArea", "AXButton", "AXStaticText", "AXTextField",
+                "AXDisclosureTriangle", "AXCheckBox", "AXPopUpButton",
+                "AXRadioButton")
+# AXRadioButton：2026-10-19 实证 —— 设置分区 tab（role="tab"）在 WebKit 暴露为
+# AXRadioButton（r6diag-allroles.txt: AXRadioButton|1275,134||插件）⇒ 旧 7 角色
+# 过滤把它滤掉，R6/R7 的 settings_tab 永远找不到『插件/模型』tab。
+
+
+def parse_ax_ext(text):
+    """纯函数（selftest 夹具 J 自证）：9 字段行 → list[dict]；坏行/坏角色即跳。
+    字段：role|x|y|w|h|desc|title|value|placeholder。"""
+    els = []
+    for line in (text or "").splitlines():
+        f = line.split("|")
+        if len(f) != 9 or f[0] not in AX_EXT_ROLES:
+            continue
+        try:
+            els.append({"role": f[0], "x": int(f[1]), "y": int(f[2]),
+                        "w": int(f[3]), "h": int(f[4]),
+                        "desc": "" if f[5] == "missing value" else f[5],
+                        "title": "" if f[6] == "missing value" else f[6],
+                        "value": "" if f[7] == "missing value" else f[7],
+                        "ph": "" if f[8] == "missing value" else f[8]})
+        except ValueError:
+            continue
+    return els
+
+
+def ax_elements_ext(pid):
+    """扩展角色面（R5–R8 用）；重试 3 次仍空 = 不可用（同 ax_elements 口径）。"""
+    for _ in range(3):
+        out = osa(AX_ENUM_EXT_TPL.format(pid=int(pid)), timeout=120)
+        if out and not out.startswith("OSA-ERR"):
+            els = parse_ax_ext(out)
+            if els:
+                return els
+            time.sleep(1)
+    return []
+
+
+def text_of(e):
+    return e["desc"] + e["title"] + e.get("value", "") + e.get("ph", "")
+
+
+def find_btn(els, *words):
+    return next((e for e in els if e["role"] == "AXButton"
+                 and any(w in text_of(e) for w in words)), None)
+
+
+def find_any(els, *words):
+    return next((e for e in els if any(w in text_of(e) for w in words)), None)
+
+
+def center(e):
+    return e["x"] + e["w"] / 2, e["y"] + e["h"] / 2
+
+
+AX_WINCNT_TPL = """with timeout of 15 seconds
+tell application "System Events"
+""" + _FIND_PROC_TPL + """  return (count of windows of targetProc) as string
+end tell
+end timeout"""
+
+
+def ax_window_count(pid):
+    out = osa(AX_WINCNT_TPL.format(pid=int(pid)), timeout=25)
+    try:
+        return int(out)
+    except (TypeError, ValueError):
+        return None
+
+
+AX_SHEETCNT_TPL = """with timeout of 15 seconds
+tell application "System Events"
+""" + _FIND_PROC_TPL + """  tell targetProc
+    try
+      return (count of sheets of window 1) as string
+    on error errMsg
+      return "SHEET-ERR:" & errMsg
+    end try
+  end tell
+end tell
+end timeout"""
+
+
+def ax_sheet_count(pid):
+    """主窗挂载的 sheet 数。2026-10-19 实证（rp-live-6 截图 + r6inst-diag）：
+    NSOpenPanel（安装对话框）以 **sheet** 呈现 ⇒ `count of windows` 恒 1
+    （旧判据「窗口数 +1」对 sheet 结构性失效，且 Esc 后「复原」是伪阳）；
+    sheet 通道 1↔0 干净。⚠️ 模态面板开着时 entire contents 类枚举会阻塞
+    （ax_elements_ext 实测卡 211s）⇒ 模态期间只用本轻通道。"""
+    out = osa(AX_SHEETCNT_TPL.format(pid=int(pid)), timeout=25)
+    try:
+        return int(out)
+    except (TypeError, ValueError):
+        return None
+
+
 AX_WIN_TPL = """with timeout of 15 seconds
 tell application "System Events"
 """ + _FIND_PROC_TPL + """  tell targetProc
@@ -339,12 +557,21 @@ tell application "System Events"
   if not (frontmost of targetProc) then return "FRONTMOST-FAIL"
   try
     set hit to (click at {{{x}, {y}}})
-    return "HIT:" & (hit as string)
+    try
+      set nm to (hit as string)
+    on error
+      set nm to "?"
+    end try
+    return "HIT:" & nm
   on error errMsg number errNum
     return "CLICK-ERR:" & errNum
   end try
 end tell
 end timeout"""
+# ⚠ 2026-10-19 修复（live R5 失败归因）：旧模板把 `(hit as string)` 与 `click at` 放在
+# 同一个 try 里 —— 点击**已发生**但字符串化报错时返回 CLICK-ERR，atomic_click 会再补一发
+# cliclick（双执行器：第一击收起面板、第二击落在右移后的显示器钮 → 面板又被重开）。
+# 现在字符串化单独 try：CLICK-ERR ⟹ 点击确实没发生，cliclick 兜底不再可能双重触发。
 
 AX_KEY_TPL = """with timeout of 20 seconds
 tell application "System Events"
@@ -376,6 +603,27 @@ def atomic_click(pid, x, y):
             return "cliclick"
         return "NO-ACTUATOR"
     return out
+
+
+def click_el(pid, el):
+    """webview 元素点击 = cliclick 真鼠标优先（2026-10-19 对照实验实证）：
+    System Events `click at` 对部分 WebKit 元素是 **no-op**（空 textarea 点击后焦点
+    不动、role=tab 的 radio 等）；cliclick 同坐标有效（AXFocusedUIElement 真变）。
+    ⛔ 不动 R2/R4/R5 —— 那些 click at 已有 live 绿灯证据（破坏即回退）。"""
+    x, y = center(el)
+    if CLICLICK and osa_raise(pid) == "OK":
+        sh([CLICLICK, f"c:{int(x)},{int(y)}"], timeout=10)
+        return "cliclick"
+    return atomic_click(pid, x, y)
+
+
+def click_pt(pid, x, y):
+    """真鼠标点**坐标**（cliclick，先 raise）—— 用于视觉定位到的目标（无 AX 元素可取）。
+    理由同 click_el：webview 内 `click at` 对部分元素是 no-op，cliclick 同坐标有效。"""
+    if CLICLICK and osa_raise(pid) == "OK":
+        sh([CLICLICK, f"c:{int(x)},{int(y)}"], timeout=10)
+        return "cliclick"
+    return atomic_click(pid, x, y)
 
 
 def osa_keys(pid, keys):
@@ -424,16 +672,21 @@ def success_green_cnt(shot):
     return n
 
 
-def nav_tasks_panel(pid):
-    """⌘K → 粘贴「任务」→ Enter：桌面 ACTIONS 表（11-script-boot）按 label+cli
-    过滤后唯一命中「任务与审批：刷新」⇒ setPanel("tasks", true)。⛔ 别改更泛的词。"""
+def nav_palette(pid, word):
+    """⌘K → 粘贴词 → Enter（palette 按 label+cli 过滤，Enter 执行首条命中）。
+    ⛔ 用词必须唯一命中目标动作（selftest 夹具 K 从真源 12-script-boot.html 核）。"""
     osa_raise(pid)
     osa_keys(pid, 'keystroke "k" using command down')
     time.sleep(0.7)
-    sh(["pbcopy"], input="任务", timeout=10)
+    sh(["pbcopy"], input=word, timeout=10)
     osa_keys(pid, "key code 9 using command down")
-    time.sleep(0.8)
+    time.sleep(0.9)
     return osa_keys(pid, "key code 36")
+
+
+def nav_tasks_panel(pid):
+    """桌面 ACTIONS 表唯一命中「任务与审批：刷新」⇒ setPanel("tasks", true)。"""
+    return nav_palette(pid, "任务")
 
 
 def _pragma_cols(db, table):
@@ -518,6 +771,689 @@ def run_r4(proc, db, win, wid, evid, rec):
     return ok
 
 
+# ─────────────────── R5–R8：面板 / 插件 v2 / 端点表单 / 审批闭环（2026-10-19 增） ───────────────────
+
+R6_PLUGIN_NAME = "r6probe"
+# PluginManifest 必填 = name + command（nt_plugins.rs「PluginManifest」字段区，无 serde default）；
+# 缺 description/input_schema/authority + schema_version=0 ⇒ 应出 4 缺口（含 2 阻断）。
+R6_SEED = json.dumps({"name": R6_PLUGIN_NAME, "command": "/usr/bin/true"}, ensure_ascii=False)
+
+# 端点卡「删除」钮中心相对本卡『密钥 …』文本行 y 的偏移（pt=px/scale 同尺度）：
+# 实测自**真渲染**（rp-live-13 双卡一致：596-549=47 / 740-693=47；CSS 粗推 35 偏低）⇒
+# 用实测量 + ±40 容差。同一布局下两卡同值，换主题/字号需重测（红簇带内仅 1 簇可自证）。
+R7_BTN_DY = 47
+
+R7_NAME = "r7probe"
+R7_URL = "http://127.0.0.1:9/v1"
+R7_KEY = "R7PROBE_KEY"
+R7_MODEL = "r7/stub-model"
+# 占位符即定位键（与 05-main-panel.html 的 pv-* placeholder 逐字一致；改 UI 文案这里必须同步）。
+PV_FIELDS = (
+    ("name", "zen", R7_NAME),
+    ("url", "https://…/v1", R7_URL),
+    ("key", "NEOBOT_API_KEY", R7_KEY),
+    ("model", "opencode/space-bunny-free", R7_MODEL),
+)
+
+R8_CONVO = "r8probe"
+R8_ARGS = {"command": "echo PLAN-P2-PROBE"}
+STUB_JSON = {
+    "choices": [{
+        "message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [{
+                "id": "r8-call-1", "type": "function",
+                "function": {"name": "bash", "arguments": json.dumps(R8_ARGS)},
+            }],
+        },
+        "finish_reason": "tool_calls",
+    }],
+    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+}
+
+# 模型桩：真 socket；首 POST 回 tool_calls，后续 POST 回纯文本（防 agent 循环）。
+# 一轮一个桩进程（计数从 0 起）⇒ round2 用新桩，与 round1 同形（同 plan_id 同调用）。
+STUB_PY = '''#!/usr/bin/env python3
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+TOOL_CALL = __TOOL_CALL_JSON__
+PORT = int(sys.argv[1])
+count = 0
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def _send(self, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_POST(self):
+        global count
+        n = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(n)
+        count += 1
+        if count == 1:
+            self._send(TOOL_CALL)
+        else:
+            self._send({"choices": [{"message": {"role": "assistant", "content": "done"},
+                                     "finish_reason": "stop"}]})
+    def do_GET(self):
+        self._send({"data": [{"id": "stub"}]})
+
+HTTPServer(("127.0.0.1", PORT), H).serve_forever()
+'''
+
+
+def stub_source():
+    """渲染桩源码（纯函数 ⇒ selftest 夹具 I 可 compile()+eval 双验）。
+    ⚠️ 必须嵌 **Python 字面量**（repr）——嵌 json.dumps 产物会带 null/true
+    （语法合法但运行即 NameError，2026-10-19 实测踩中：compile 绿 ≠ 运行绿）。"""
+    return STUB_PY.replace("__TOOL_CALL_JSON__", repr(STUB_JSON))
+
+
+class ModelStub:
+    """真 HTTP 模型桩（首 POST 回 tool_calls，之后回文本）。"""
+
+    def __init__(self, port, logpath):
+        self.port = port
+        self.log = open(logpath, "wb")
+        self.script = Path(logpath).parent / f"model-stub-{port}.py"
+        self.script.write_text(stub_source(), encoding="utf-8")
+        self.proc = subprocess.Popen(
+            [sys.executable, str(self.script), str(port)],
+            stdout=self.log, stderr=self.log, start_new_session=True,
+        )
+
+    def wait_up(self, timeout=8):
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if port_alive(self.port):
+                return True
+            time.sleep(0.3)
+        return False
+
+    def kill(self, timeout=4):
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if not port_alive(self.port, timeout=0.2):
+                return True
+            time.sleep(0.2)
+        return False
+
+
+def cli_env(tmpd):
+    """CLI 轮环境：剥净 NEOBOT_* 后仅喂本门变量（隔离同 AppProc 口径）。"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("NEOBOT_")}
+    env["NEOBOT_DATA_DIR"] = str(tmpd)
+    return env
+
+
+def cli_round(cli, tmpd, port, convo_id, evid, tag):
+    """R8 一轮：`neobot run -x go --convo <id>`（plan 策略 + http 引擎指桩）。
+    ⚠️ --convo 传**已存在的会话 id**（run 不做按名解析；缺省才自动建群）。"""
+    env = cli_env(tmpd)
+    env.update({
+        "NEOBOT_ENGINE": "http",
+        "NEOBOT_BASE_URL": f"http://127.0.0.1:{port}/v1",
+        "NEOBOT_MODEL": "stub-model",
+        "NEOBOT_POLICY": "plan",
+        "NEOBOT_ACTOR": "human",
+    })
+    r = sh([str(cli), "run", "-x", "go", "--convo", convo_id], timeout=180, env=env)
+    (Path(evid) / f"r8-{tag}.log").write_text(
+        f"rc={r.returncode}\n--- stdout ---\n{r.stdout}\n--- stderr ---\n{r.stderr}\n",
+        encoding="utf-8")
+    return r
+
+
+def create_convo(cli, tmpd, title):
+    """建群组会话（R8 两轮共用 convo id ⇒ plan_id 两轮同值的前提）。
+    口面：`neobot convo group --title <t>` → stdout `… created: <id>`。返回 (id|None, why)。"""
+    r = sh([str(cli), "convo", "group", "--title", title], timeout=60, env=cli_env(tmpd))
+    m = re.search(r"created:\s*(\S+)\s*$", r.stdout or "", re.M)
+    if r.returncode != 0 or not m:
+        return None, f"rc={r.returncode} out={(r.stdout or '')[:200]!r} err={r.stderr.strip()[:200]!r}"
+    return m.group(1), "ok"
+
+
+def approvals_findings(cli, tmpd):
+    """CLI 审批读口（--json）；返回 (findings 列表 | None, why)。"""
+    r = sh([str(cli), "approvals", "list", "--json"], timeout=60, env=cli_env(tmpd))
+    s = (r.stdout or "").strip()
+    i, j = s.find("{"), s.rfind("}")
+    if r.returncode != 0 or i < 0 or j < 0:
+        return None, f"rc={r.returncode} out={s[:200]!r} err={r.stderr.strip()[:200]!r}"
+    try:
+        return json.loads(s[i:j + 1]).get("findings", []), "ok"
+    except ValueError as e:
+        return None, f"JSON 解析失败：{e}：{s[:200]!r}"
+
+
+def q1(db, sql):
+    return sh(["sqlite3", str(db), sql], timeout=10).stdout.strip()
+
+
+def run_r5(pid, wid, evid, rec):
+    """R5：面板收起（点 panel-x）→ AX 面消失；⌘\\ 重开 → 回来。返回 bool。"""
+    evid = Path(evid)
+    ax = ax_elements_ext(pid)
+    btn = find_btn(ax, "收起面板")
+    rec.step("R5 收起按钮（AX 定位）", bool(btn),
+             f"元素 {len(ax)}；『收起面板』={'有' if btn else '无'}")
+    if not btn:
+        return False
+    res = atomic_click(pid, *center(btn))
+    time.sleep(1.2)
+    shot_of(wid, evid / "06-panel-collapsed.bmp")
+    ax2 = ax_elements_ext(pid)
+    gone = find_btn(ax2, "收起面板") is None
+    rec.step("R5 收起（AX 面按钮消失）", gone,
+             f"click={res}; 收起后元素 {len(ax2)}；按钮={'无' if gone else '仍在'}")
+    if not gone:
+        return False
+    # 稳定性复检（+1.5s）：2026-10-19 live 失败的两大候选（探针双执行器 / 应用自愈重开）
+    # 已分别修复与证伪 —— 此步把「收起后无人再点仍重开」钉成可判据（真产品 bug 即红）。
+    time.sleep(1.5)
+    ax2b = ax_elements_ext(pid)
+    still_gone = find_btn(ax2b, "收起面板") is None
+    rec.step("R5 收起稳定性（+1.5s 仍收起）", still_gone,
+             f"复检元素 {len(ax2b)}；按钮={'无' if still_gone else '又出现（被重开）'}")
+    if not still_gone:
+        return False
+    key = osa_keys(pid, 'keystroke "\\\\" using command down')
+    time.sleep(1.4)
+    ax3 = ax_elements_ext(pid)
+    back = find_btn(ax3, "收起面板") is not None
+    shot_of(wid, evid / "07-panel-reopened.bmp")
+    rec.step("R5 重开（⌘\\）", back, f"keys={key}; 重开后元素 {len(ax3)}；按钮={'有' if back else '无'}")
+    return back
+
+
+def find_settings_tab(axs, word):
+    """设置分区 tab 定位（2026-10-19 实证：tab=AXRadioButton，title/desc 精确含词）。
+    ⛔ 不用 text_of 广匹配 AXButton：作曲家的「模型…」芯片钮也含『模型』，
+    DOM 序在设置面板之前 ⇒ 会把 R7 的 tab 点击打到芯片菜单上。"""
+    exact = next((e for e in axs if e["role"] == "AXRadioButton"
+                  and word in (e["title"], e["desc"])), None)
+    if exact:
+        return exact
+    return next((e for e in axs if e["role"] in ("AXRadioButton", "AXButton")
+                 and word in text_of(e)), None)
+
+
+def settings_tab(pid, word, rec, tag):
+    """⌘K「设置」→ 点分区 tab（通用/模型/插件）。返回 click 自证或 None。
+    ⚠️ live 实测（2026-10-19 R6 第 3 跑）：点击偶发不生效（aria-selected 仍 false；
+    diag 同法成功）⇒ 以 value==true 回读判激活，≤3 次尝试梯（与 R3 同律）。"""
+    nav_palette(pid, "设置")
+    time.sleep(1.5)
+    res = "TAB-MISS"
+    for attempt in range(1, 4):
+        ax = ax_elements_ext(pid)
+        tab = find_settings_tab(ax, word)
+        if not tab:
+            res = f"attempt {attempt}: TAB-MISS（元素 {len(ax)}）"
+            print(f"   [设置 tab {word}] {res}", flush=True)
+            time.sleep(0.9)
+            continue
+        res = click_el(pid, tab)
+        print(f"   [设置 tab {word}] attempt {attempt}: click={res}", flush=True)
+        time.sleep(1.1)
+        ax2 = ax_elements_ext(pid)
+        now = next((e for e in ax2 if e["role"] == "AXRadioButton"
+                    and word in (e["title"], e["desc"])), None)
+        if now and str(now.get("value", "")).lower() in ("true", "1"):
+            return res
+        res = f"{res}|未激活(attempt {attempt})"
+    rec.step(f"{tag} 设置·{word} tab（AX 激活回读 ≤3 试）", False, res)
+    return None
+
+
+def seed_plugin(tmpd, rec):
+    pdir = Path(tmpd) / "plugins"
+    pdir.mkdir(exist_ok=True)
+    p = pdir / f"{R6_PLUGIN_NAME}.json"
+    p.write_text(R6_SEED, encoding="utf-8")
+    rec.step("R6 种子插件（最小合法 manifest）", True, f"{p} ← {R6_SEED}")
+
+
+def run_r6(pid, wid, evid, rec, tmpd):
+    """R6：插件 tab 卡渲染 + 缺口展开 + 隔离/恢复往返 + 安装对话框弹出/取消。"""
+    evid = Path(evid)
+    if settings_tab(pid, "插件", rec, "R6") is None:
+        return False
+    ax = ax_elements_ext(pid)
+    shot_of(wid, evid / "08-plugins-tab.bmp")
+    (evid / "ax-ext-plugins.txt").write_text(
+        "\n".join(f"{e['role']}|{e['x']}|{e['y']}|{e['desc']}|{e['title']}|{e['value']}" for e in ax),
+        encoding="utf-8")
+    name_el = find_any(ax, R6_PLUGIN_NAME)
+    sum_el = find_any(ax, "已加载 1 · 已隔离 0")
+    rec.step("R6 卡片渲染（名 + 计数行）", bool(name_el and sum_el),
+             f"『{R6_PLUGIN_NAME}』={'有' if name_el else '无'}；『已加载 1 · 已隔离 0』={'有' if sum_el else '无'}")
+    if not (name_el and sum_el):
+        return False
+    det = find_any(ax, "契约缺口")
+    if not det:
+        rec.step("R6 缺口摘要（AX）", False, "未找到『契约缺口』摘要行")
+        return False
+    if det["role"] != "AXDisclosureTriangle":
+        rec.step("R6 缺口摘要角色（诊断）", True, f"命中角色={det['role']}（预期 AXDisclosureTriangle）")
+    res = click_el(pid, det)
+    time.sleep(1.0)
+    ax2 = ax_elements_ext(pid)
+    codes = [c for c in ("no_description", "no_input_schema", "authority_undeclared",
+                         "unknown_schema_version") if find_any(ax2, c)]
+    rec.step("R6 缺口展开（代码点名上桌）", len(codes) >= 3,
+             f"click={res}; 可见代码 {codes}（期望 ≥3/4 条）")
+    if len(codes) < 3:
+        return False
+    # 隔离/恢复（disabled/ 真文件往返）
+    off = find_btn(ax2, "隔离")
+    if not off:
+        rec.step("R6 隔离按钮（AX）", False, "未找到『隔离』")
+        return False
+    live = Path(tmpd) / "plugins" / f"{R6_PLUGIN_NAME}.json"
+    dead = Path(tmpd) / "plugins" / "disabled" / f"{R6_PLUGIN_NAME}.json"
+    res = click_el(pid, off)
+    ok1 = wait_until(lambda: dead.exists() and not live.exists(), 6, 0.5) is not None
+    rec.step("R6 隔离（文件移入 disabled/）", bool(ok1),
+             f"click={res}; dead={dead.exists()} live={live.exists()}")
+    if not ok1:
+        return False
+    time.sleep(0.6)
+    ax3 = ax_elements_ext(pid)
+    has_dis = find_any(ax3, "已隔离（disabled/）")
+    shot_of(wid, evid / "09-plugin-quarantined.bmp")
+    rec.step("R6 隔离卡（『已隔离（disabled/）』行）", bool(has_dis), "")
+    back = find_btn(ax3, "恢复")
+    if not back:
+        rec.step("R6 恢复按钮（AX）", False, "未找到『恢复』")
+        return False
+    res2 = click_el(pid, back)
+    ok2 = wait_until(lambda: live.exists() and not dead.exists(), 6, 0.5) is not None
+    rec.step("R6 恢复（文件移回 plugins/）", bool(ok2),
+             f"click={res2}; live={live.exists()} dead={dead.exists()}")
+    if not ok2:
+        return False
+    return True
+
+
+def run_r6_dialog(pid, wid, evid, rec):
+    """R6-尾：安装对话框弹出 + Esc 取消。⛔ **必须放在全跑最后**。
+
+    2026-10-20 rp-live-16 实证：这一步走 macOS 原生 NSOpenPanel（view-bridge XPC），
+    当该 XPC 不可用时 app **整进程死亡**（`app.log` 原文：
+    `+[NSXPCSharedListener …] listener 'com.apple.view-bridge': Connection interrupted` →
+    `objc2-app-kit … NSOpenPanel.rs:127: unexpected NULL returned from +[NSOpenPanel openPanel]` →
+    `tauri-plugin-dialog … unwrap() on Err: RecvError`）⇒ 老序里它跑在 R7/R8 **之前**，
+    会把后面所有断言连坐成 `NO-PROC`（假红）。故：隔离到末尾 + **显式 app 死亡归因**。
+
+    NSOpenPanel 以 **sheet** 挂主窗（2026-10-19 rp-live-6 截图 + r6inst-diag 实证：
+    sheet 开时 `count of windows` 恒 1 ⇒ 旧判据失效；模态期间 `entire contents` 枚举阻塞
+    ⇒ 只走 sheet 轻通道）。验到「弹出 + Esc 取消」即止。
+    """
+    s0 = ax_sheet_count(pid)
+    inst = find_btn(ax_elements_ext(pid), "安装插件")
+    if not inst:
+        alive = app_alive(pid)
+        rec.step("R6-尾 安装按钮（AX）", False,
+                 f"未找到『安装插件…』；app_alive={alive}"
+                 + (f"；panic: {panic_tail(evid)}" if alive is False else ""))
+        return False
+    res = click_el(pid, inst)
+    opened = wait_until(lambda: (ax_sheet_count(pid) or 0) > (s0 or 0), 20, 0.8) is not None
+    s_open = ax_sheet_count(pid)
+    shot_of(wid, evid / "10-plugin-install-dialog.bmp")
+    if not opened and app_alive(pid) is False:
+        pt = panic_tail(evid)
+        rec.step("R6-尾 安装对话框（sheet 1↔0）", False,
+                 f"click={res}; sheets {s0}→{s_open}；**app 进程已死**（原生化面板 XPC 不可用）"
+                 + (f"；panic: {pt}" if pt else "；app.log 无 panic 行（按现场再判）"))
+        return False
+    rec.step("R6-尾 安装对话框（sheet 1↔0）", bool(opened),
+             f"click={res}; sheets {s0}→{s_open}")
+    esc = osa_keys(pid, "key code 53")
+    closed = wait_until(lambda: ax_sheet_count(pid) == (s0 if s0 is not None else 0), 20, 0.8) is not None
+    rec.step("R6-尾 对话框取消（Esc → sheet 归零）", bool(closed),
+             f"esc={esc}; sheets →{ax_sheet_count(pid)}")
+    return bool(opened and closed)
+
+
+def fill_field(pid, field, value):
+    """点字段 → Cmd+A 全选 → 粘贴值（真键击事件流）。返回自证串。
+    ⚠️ 2026-10-19 对照实验（r3-repro2 [C]/[D]）：System Events `click at` 对
+    WebKit textarea 可能 no-op（焦点不动、粘贴落别处）；cliclick 真鼠标同坐标有效
+    ⇒ 主执行器 cliclick（人类等价物）。Cmd+A 保证幂等（清既有内容再粘）。"""
+    osc = osa_raise(pid)
+    res = "RAISE-FAIL"
+    if osc == "OK":
+        if CLICLICK:
+            cx, cy = center(field)
+            sh([CLICLICK, f"c:{int(cx)},{int(cy)}"], timeout=10)
+            res = "cliclick"
+        else:
+            res = atomic_click(pid, *center(field))
+    time.sleep(0.35)
+    osa_raise(pid)
+    osa_keys(pid, 'keystroke "a" using command down')
+    sh(["pbcopy"], input=value, timeout=10)
+    key = osa_keys(pid, "key code 9 using command down")
+    time.sleep(0.35)
+    return f"{res}/{key}"
+
+
+def window_rect(pid):
+    """app 窗口 1 的全局矩形（AX 的 position 是全局坐标；点窗外 = 误写，rp-live-10 实证）。"""
+    out = osa("""tell application "System Events"
+  tell (first process whose unix id is %d)
+    set p to position of window 1
+    set s to size of window 1
+    return (item 1 of p) as string & "|" & (item 2 of p) as string & "|" & (item 1 of s) as string & "|" & (item 2 of s) as string
+  end tell
+end tell""" % int(pid))
+    try:
+        x, y, w, h = (float(v) for v in out.strip().split("|"))
+        return (x, y, w, h)
+    except (ValueError, AttributeError):
+        # 取不到窗口矩形时不拦（退化为原行为）；不假绿：调用方把 rect 写进证据。
+        return None
+
+
+def in_window(e, rect):
+    if not rect:
+        return True
+    cx, cy = center(e)
+    x, y, w, h = rect
+    return x <= cx <= x + w and y <= cy <= y + h
+
+
+def cg_scroll(dy, dx=0):
+    """真滚轮事件（像素单位）。**负 dy = 向下滚**（内容上移），正 = 向上滚。
+    无 CoreGraphics ⇒ None（调用方自行降级，不假绿）。
+    ⚠️ cliclick 的 `w:` 是「等待毫秒」不是滚轮（`cliclick -h` 实测）——
+    2026-10-19 前一直写 `w:0,600` 当滚轮用 ⇒ 探针从未滚动过（rp-live-12 诊断）。"""
+    if _CG is None:
+        return None
+    ev = _CG.CGEventCreateScrollWheelEvent(None, 1, 2, int(dy), int(dx))  # kCGScrollEventUnitPixel
+    if not ev:
+        return None
+    _CG.CGEventPost(0, ctypes.c_void_p(ev))  # kCGHIDEventTap
+    return True
+
+
+def ensure_form_visible(pid):
+    """四字段必须都在窗内才点。
+    rp-live-10/12 实证：`.panel` 跨 tab 保留 scrollTop，且**已存端点卡**（~96px）
+    会把「模型」表单推到窗底外（model 中心 888.5 > 窗底 888）⇒ 点窗外不聚焦，
+    粘贴覆盖上一字段（观察到 key 装着 model 值）。
+    产品面已修（setSettingsSection 归零 scrollTop）；此处兜底：真滚轮按「字段相对窗」
+    的方向自适应滚动，每步回读，全在窗内即停（方向由实测决定，不猜）。
+    返回 (AX 面, 窗口矩形)。"""
+    ax = ax_elements_ext(pid)
+    rect = window_rect(pid)
+    phs = {f[1] for f in PV_FIELDS}
+
+    def fields_of(axs):
+        return [e for e in axs if e["role"] == "AXTextField" and e["ph"] in phs]
+
+    if not rect or all(in_window(e, rect) for e in fields_of(ax)):
+        return ax, rect
+    anchor = next((e for e in fields_of(ax) if e["ph"] == "zen"), None)
+    if anchor:
+        cx, cy = center(anchor)
+        sh([CLICLICK, f"m:{int(cx)},{int(cy)}"], timeout=10)  # 鼠标须落在面板上
+        for _ in range(6):
+            fs = fields_of(ax)
+            if not fs:
+                break
+            top, bottom = rect[1], rect[1] + rect[3]
+            if any(center(e)[1] > bottom for e in fs):
+                dy = -240  # 字段在窗底下方 ⇒ 向下滚
+            elif any(center(e)[1] < top for e in fs):
+                dy = 240  # 字段在窗顶上方 ⇒ 向上滚
+            else:
+                break
+            if cg_scroll(dy) is None:
+                break
+            time.sleep(0.3)
+            ax = ax_elements_ext(pid)
+    return ax, rect
+
+
+def run_r7(pid, wid, evid, rec, db):
+    """R7：端点表单填充（真键击 + AX 回读）⇒ 保存落库（键值对核）⇒ 删除两步清零。"""
+    evid = Path(evid)
+    if settings_tab(pid, "模型", rec, "R7") is None:
+        return False
+    # 取证（非断言）：切 tab 后**原始**坐标 —— 分清「表单本来就在窗外」与「滚动残留」。
+    shot_of(wid, evid / "r7-00-tab.png")
+    ax0 = ax_elements_ext(pid)
+    rect0 = window_rect(pid)
+    print("   [R7 diag] 切 tab 原始字段面: "
+          + repr({e["ph"]: (e["y"], e["h"], in_window(e, rect0))
+                  for e in ax0 if e["role"] == "AXTextField" and e["ph"] in {f[1] for f in PV_FIELDS}}),
+          flush=True)
+    ax, rect = ensure_form_visible(pid)
+    found = {}
+    for tid, ph, _ in PV_FIELDS:
+        found[tid] = next((e for e in ax if e["role"] == "AXTextField" and e["ph"] == ph), None)
+    rec.step("R7 端点表单四字段（按 placeholder 定位）", all(found.values()),
+             "字段：" + " ".join(f"{k}={'✓' if v else '✗'}" for k, v in found.items()))
+    if not all(found.values()):
+        return False
+    outside = [tid for tid, e in found.items() if not in_window(e, rect)]
+    rec.step("R7 四字段在窗内（窗外点击不聚焦 ⇒ 会误写上一格）", not outside,
+             f"rect={rect}" if not outside else
+             f"窗外={ [(tid, found[tid]['y'], center(found[tid])[1]) for tid in outside] }; "
+             f"rect={rect} 底={rect[1] + rect[3] if rect else None}")
+    if outside:
+        shot_of(wid, evid / "r7-01-outside.png")
+        return False
+    for tid, _, val in PV_FIELDS:
+        res = fill_field(pid, found[tid], val)
+        print(f"   [R7 填充 {tid}] @({found[tid]['x']},{found[tid]['y']}) → {res}", flush=True)
+
+    def read_vals(axs):
+        return {e["ph"]: e["value"] for e in axs if e["role"] == "AXTextField"}
+
+    # 取证（非断言）：填后立刻截图 + 全量 dump —— 分清「字没落」与「AX 不显」。
+    shot_of(wid, evid / "r7-01-after-fills.bmp")
+    ax2 = ax_elements_ext(pid)
+    (evid / "r7-ax-after-fills.txt").write_text(
+        "\n".join(f"{e['role']} ph={e['ph']!r} val={e['value']!r} @({e['x']},{e['y']},{e['w']},{e['h']})"
+                  for e in ax2 if e["role"] in ("AXTextField", "AXTextArea")), encoding="utf-8")
+    print("   [R7 diag] 填后字段面: "
+          + repr({e["ph"]: (e["value"], e["x"], e["y"]) for e in ax2 if e["role"] == "AXTextField"}),
+          flush=True)
+    # 2026-10-19 实测（rp-live-7 首达 R7）：四连填偶发整体不落字（回读全空），
+    # 同序定点复现 4/4 全中对 ⇒ 时序 flake，不是产品缺陷。逐字段补填 ≤3 试
+    # （与 R3「粘贴落字 ≤3 试」、settings_tab 激活回读同律）。补填前重取现面元素。
+    for attempt in range(1, 4):
+        vals = read_vals(ax2)
+        missing = [(tid, ph, val) for tid, ph, val in PV_FIELDS if vals.get(ph) != val]
+        if not missing:
+            break
+        print(f"   [R7 补填 attempt {attempt}] 缺 {[m[0] for m in missing]}", flush=True)
+        fresh = {e["ph"]: e for e in ax2 if e["role"] == "AXTextField"}
+        gone = [m[0] for m in missing if m[1] not in fresh]
+        if gone:
+            print(f"   [R7 补填] AX 面已无元素: {gone}（现面 ph={list(fresh)}）", flush=True)
+        for tid, ph, val in missing:
+            el = fresh.get(ph)
+            if el:
+                print(f"   [R7 补填] {tid} @({el['x']},{el['y']})", flush=True)
+                fill_field(pid, el, val)
+        time.sleep(0.5)
+        ax2 = ax_elements_ext(pid)
+    vals_ok = all(read_vals(ax2).get(ph) == val for _, ph, val in PV_FIELDS)
+    rec.step("R7 填充回读（AX value == 键入值）", vals_ok, "")
+    save = find_btn(ax2, "保存端点")
+    if not save:
+        rec.step("R7 保存按钮（AX）", False, "未找到『保存端点』")
+        return False
+    res = click_el(pid, save)
+    time.sleep(1.2)
+    want = f"{R7_URL}|{R7_KEY}|{R7_MODEL}"
+    row = q1(db, "select base_url || '|' || key_env || '|' || model "
+                 f"from providers where name='{R7_NAME}';")
+    rec.step("R7 保存 → providers 落行（键值对核）", row == want,
+             f"click={res}; row={row!r}（期望 {want!r}）")
+    if row != want:
+        return False
+    # 列表刷新（保存后可能未自动重渲染 ⇒ 重导航设置·模型，setPanel 重拉 settings_snapshot）
+    ax3 = ax_elements_ext(pid)
+    if not find_any(ax3, R7_NAME):
+        nav_palette(pid, "设置")
+        time.sleep(1.4)
+        tab = find_settings_tab(ax_elements_ext(pid), "模型")
+        if tab:
+            click_el(pid, tab)
+            time.sleep(1.2)
+        ax3 = ax_elements_ext(pid)
+    # 锚点取**本卡 URL 文本**（AX 几何正确）；⛔ 不用 find_any(R7_NAME) —— rp-live-13 实测
+    # 它先命中「可以调用的模型」区的模型行按钮（'r7probe r7/stub-model'），锚到别处。
+    card_el = next((e for e in ax3 if R7_URL in text_of(e)), None)
+    rec.step("R7 列表出现 r7probe（AX）", bool(card_el),
+             f"锚点 y={card_el['y'] if card_el else '—'}")
+    # 删除两步：走**视觉红簇 + 真鼠标**（AX 对卡内按钮失效：几何恒定重合 + 枚举序交错 +
+    # AXPress 只改 label 不触发 onclick —— 三条均 rp-live-13/14 实证，见 red_clusters）。
+    # 先回顶：本步只需卡片区，且滚动期 WebKit AX 几何可能带偏移（基准必须与截图同一态）。
+    win = window_rect(pid)
+    if not win:
+        rec.step("R7 删除钮（视觉红簇定位）", False, "拿不到窗口矩形")
+        return False
+    sh([CLICLICK, f"m:{int(win[0] + 1180)},{int(win[1] + 400)}"], timeout=10)
+    for _ in range(3):
+        cg_scroll(240)
+        time.sleep(0.2)
+    ax3 = ax_elements_ext(pid)
+    shot = shot_of(wid, evid / "r7-02-cards.png")
+    kx = next((e for e in ax3 if R7_KEY in text_of(e)), None)  # 本卡『密钥 缺失（变量 …）』行
+    if not shot or not kx:
+        rec.step("R7 删除钮（视觉红簇定位）", False,
+                 f"shot={'ok' if shot else None} 本卡密钥行={bool(kx)}")
+        return False
+    scale = shot.w / win[2] if win[2] else 2.0
+    wx, wy = win[0], win[1]
+    want_y = kx["y"] + R7_BTN_DY
+    cands = red_clusters(shot, int((1180 - wx) * scale), int((want_y - wy - 40) * scale),
+                         shot.w, int((want_y - wy + 40) * scale))
+    print(f"   [R7 diag] 本卡密钥行 y={kx['y']}；带内红簇: {cands}", flush=True)
+    if not cands:
+        rec.step("R7 删除钮（视觉红簇定位）", False, "带内无红簇（.danger）")
+        return False
+    cx, cy = min(cands, key=lambda c: abs((wy + c[1] / scale) - want_y))[:2]
+    lx, ly = wx + cx / scale, wy + cy / scale
+    rec.step("R7 删除钮（视觉红簇定位）", abs(ly - want_y) <= 40,
+             f"红簇=({lx:.0f},{ly:.0f}) 期望 y≈{want_y:.0f}（差 {ly - want_y:+.0f}pt；候选 {len(cands)}）")
+    if abs(ly - want_y) > 40:
+        return False
+    res = click_pt(pid, lx, ly)
+    time.sleep(0.35)
+    mid = q1(db, f"select count(*) from providers where name='{R7_NAME}';")
+    if mid != "1":
+        rec.step("R7 删除首击只 arm（两步安全：未删）", False,
+                 f"click={res}; count={mid!r}（期望 1 —— 首击就删 = 两步保护失效）")
+        return False
+    rec.step("R7 删除首击只 arm（两步安全：未删）", True, f"click={res}; count={mid!r}")
+    shot_of(wid, evid / "r7-03-armed.png")  # 取证：确认态
+    res2 = click_pt(pid, lx, ly)
+    time.sleep(0.8)
+    cnt = q1(db, f"select count(*) from providers where name='{R7_NAME}';")
+    rec.step("R7 删除（arm + 确认 → 落库清零）", cnt == "0", f"click={res2}; count={cnt!r}")
+    if cnt != "0":
+        return False
+    ax4 = ax_elements_ext(pid)  # 列表刷新核（同保存后路径：重导航设置·模型）
+    if any(R7_URL in text_of(e) for e in ax4):
+        nav_palette(pid, "设置")
+        time.sleep(1.4)
+        tab = find_settings_tab(ax_elements_ext(pid), "模型")
+        if tab:
+            click_el(pid, tab)
+            time.sleep(1.2)
+        ax4 = ax_elements_ext(pid)
+    left = any(R7_URL in text_of(e) for e in ax4)
+    rec.step("R7 删除后列表消失（AX 面）", not left, "URL 文本仍在" if left else "")
+    return not left
+
+
+def r8_assert_round1(cli, tmpd, db, rec):
+    """round1 断言：finding 落库 + steps 含 awaiting approval 且未实执行。返回 fid 或 None。"""
+    findings, why = approvals_findings(cli, tmpd)
+    if findings is None:
+        rec.step("R8 round1 finding（CLI 读口）", False, why)
+        return None
+    pending = [f for f in findings if not f.get("decision")]
+    if not pending:
+        rec.step("R8 round1 finding（CLI 读口）", False, f"findings={findings}（无待决）")
+        return None
+    fid = pending[0].get("finding_id", "")
+    rec.step("R8 round1 finding（CLI 读口）", bool(fid),
+             f"fid={fid}; severity={pending[0].get('severity')}")
+    if not fid:
+        return None
+    await_cnt = q1(db, "select count(*) from steps where output like '%awaiting approval%';")
+    probe_cnt = q1(db, "select count(*) from steps where output like '%PLAN-P2-PROBE%';")
+    rec.step("R8 round1 未执行（awaiting 在册 + PROBE 不在册）",
+             await_cnt not in ("", "0") and probe_cnt == "0",
+             f"awaiting={await_cnt!r}; probe={probe_cnt!r}（期望 ≥1 且 0）")
+    return fid
+
+
+def run_r8_desktop(pid, wid, evid, rec, db, fid):
+    """R8 桌面段：任务面 finding 卡 ⇒ 点『单次批准』⇒ 决议落库 + 回显。"""
+    evid = Path(evid)
+    nav_tasks_panel(pid)
+    time.sleep(1.6)
+    ax = ax_elements_ext(pid)
+    shot_of(wid, evid / "11-approval-card.bmp")
+    fid_el = find_any(ax, fid)
+    ok_btn = find_btn(ax, "单次批准")
+    rec.step("R8 桌面 finding 卡（fid + 『单次批准』）", bool(fid_el and ok_btn),
+             f"fid 文本={'有' if fid_el else '无'}；按钮={'有' if ok_btn else '无'}")
+    if not (fid_el and ok_btn):
+        return False
+    res = click_el(pid, ok_btn)
+
+    def dec():
+        return q1(db, "select status from ledger where purpose='approval-decision' "
+                      f"and session_id='{fid}' order by rowid desc limit 1;")
+
+    got = wait_until(lambda: dec() == "allow_once", 8, 0.6) is not None
+    rec.step("R8 桌面批准 → 决议落库（allow_once）", bool(got), f"click={res}; status={dec()!r}")
+    if not got:
+        return False
+    ax2 = ax_elements_ext(pid)
+    echo = find_any(ax2, "已批准")
+    shot_of(wid, evid / "12-approval-decided.bmp")
+    rec.step("R8 决议回显（桌面『已批准』）", bool(echo), "")
+    return bool(echo)
+
+
+def run_r8_round2(cli, tmpd, port, convo, evid, rec, db, fid):
+    """round2：同 convo 重放 ⇒ 执行 + 消费审计。"""
+    r = cli_round(cli, tmpd, port, convo, evid, "round2")
+    probe_cnt = q1(db, "select count(*) from steps where output like '%PLAN-P2-PROBE%';")
+    cons = q1(db, f"select count(*) from audit where detail like '%plan={fid} consumed%';")
+    ok1 = probe_cnt.isdigit() and int(probe_cnt) >= 1
+    ok2 = cons.isdigit() and int(cons) >= 1
+    rec.step("R8 round2 执行（steps 含 PLAN-P2-PROBE）", ok1,
+             f"rc={r.returncode}; steps={probe_cnt!r}")
+    rec.step("R8 round2 消费审计（`plan=<fid> consumed`）", ok2, f"audit={cons!r}")
+    return ok1 and ok2
+
+
 # ─────────────────────────── 遥测 / 端口 / 监听 ───────────────────────────
 
 def find_db(tmpd):
@@ -539,6 +1475,14 @@ def pick_free_port():
     port = s.getsockname()[1]
     s.close()
     return port
+
+
+def pick_free_port_avoid(banned):
+    """自选端口但避开被禁端口（主实例端口；防系统把释放端口又发回来撞车）。"""
+    p = pick_free_port()
+    while p == banned:
+        p = pick_free_port()
+    return p
 
 
 def port_alive(port, timeout=0.4):
@@ -641,13 +1585,45 @@ class Rec:
         return p
 
 
-def preflight(app, evid):
+def parse_locked(ioreg_out):
+    """纯函数（selftest 夹具 M 自证）：`ioreg -n Root -d1` 文本 → True/False/None（None=没这个键）。
+
+    ⚠️ 只认 `CGSSessionScreenIsLocked`=Yes/No 这对键值；键缺失一律 None（⛔ 不得把「查不到」当「没锁」）。
+    """
+    if not ioreg_out or "CGSSessionScreenIsLocked" not in ioreg_out:
+        return None
+    return bool(re.search(r'CGSSessionScreenIsLocked"?\s*=\s*"?Yes', ioreg_out))
+
+
+def session_locked():
+    """锁屏检测（`ioreg -n Root -d1` 的 `CGSSessionScreenIsLocked` 位）。
+
+    为什么是硬前置：锁屏 shield（loginwindow 覆盖窗）会**切换显示模式**并令窗口被重建
+    ⇒ `screencapture -l <窗口 id>` 直接失败、真鼠标点击被 shield 吞掉。2026-10-20 实测
+    （rp-live-17 的「R2 三次点击无效果」、rp-live-18 的「R1 截图失败」真因即是此：
+    锁屏期间分辨率 1440×855 → 1512×982、全屏截图 2880×1710 → 3024×1964）。
+    ⇒ 锁屏下 GUI 断言**既不能报绿也不能报红**，只能报「测不了」。返回 True/False/None（None=查不到）。
+    """
+    try:
+        out = sh(["ioreg", "-n", "Root", "-d1"], timeout=15).stdout
+    except Exception:  # noqa: BLE001
+        return None
+    return parse_locked(out)
+
+
+def preflight(app, cli, evid):
     """返回 (ok, why)。⛔ 任何不满足 = 测不了（退出 2），不当作通过。"""
     if not Path(app).exists():
         return False, f"二进制不存在：{app}（先 cargo build -p neobot-desktop? 检查 desktop-ui）"
+    if not (Path(cli).is_file() and os.access(str(cli), os.X_OK)):
+        return False, f"CLI 不存在/不可执行：{cli}（cargo build -p neotrix-neobot --bin neobot）"
     r = sh(["launchctl", "managername"], timeout=10)
     if r.stdout.strip() != "Aqua":
         return False, f"非 Aqua 会话（launchctl managername={r.stdout.strip()!r}）⇒ 无 GUI，测不了"
+    if session_locked() is True:
+        return False, ("屏幕**已锁定**（ioreg CGSSessionScreenIsLocked=Yes）⇒ GUI 断言不成立："
+                       "锁屏 shield 会改显示模式并重建窗口（截图失效 + 点击被吞）⇒ 解锁后重跑；"
+                       "⛔ 这不是产品缺陷，也不当作通过")
     if not shutil.which("swiftc"):
         return False, "缺 swiftc（winlist 编译需要）"
     if not shutil.which("screencapture"):
@@ -670,6 +1646,26 @@ def shot_of(wid, path):
         return None
 
 
+def app_alive(pid):
+    """进程是否还在 —— 用来分清「步骤失败」与「app 已死」（后者会把后续全连坐成 NO-PROC）。"""
+    try:
+        r = sh(["ps", "-p", str(pid), "-o", "pid="], timeout=8)
+        return r.returncode == 0 and bool(r.stdout.strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def panic_tail(evid, n=2):
+    """`app.log` 里的 panic 行（app 死亡归因用；无则 ''）。⛔ 只抄现场，不猜。"""
+    p = Path(evid) / "app.log"
+    if not p.exists():
+        return ""
+    keys = ("panicked at", "unexpected NULL", "Connection interrupted")
+    lines = [l.strip() for l in p.read_text(errors="replace").splitlines()
+             if any(k in l for k in keys)]
+    return " | ".join(lines[-n:])[:400]
+
+
 def wait_until(fn, timeout, interval=0.8):
     t0 = time.time()
     while time.time() - t0 < timeout:
@@ -690,12 +1686,16 @@ def run_live(args):
     (tmpd / "neobot.db").touch()
     port = pick_free_port()
     app = args.app
+    cli = Path(args.cli)
     proc = None
     lis = None
+    stub1 = None
+    stub2 = None
     clip_saved = None
+    r8_fid = None
 
     try:
-        ok, why = preflight(app, evid)
+        ok, why = preflight(app, cli, evid)
         if not ok:
             rec.step("R0 前置", False, why)
             rec.report()
@@ -709,6 +1709,29 @@ def run_live(args):
             rec.report()
             return 2
         before_ids = {r["id"] for r in parse_winlist(sh([wl_bin], timeout=20).stdout)}
+
+        # ── R6 种子（启动前落盘，实例 boot 后 UI 即读到）+ R8 round1（CLI 段）──
+        seed_plugin(tmpd, rec)
+        r8_convo, why = create_convo(cli, tmpd, R8_CONVO)
+        if not r8_convo:
+            rec.step("R8 会话创建（convo group）", False, why)
+            rec.report()
+            print(f"\n⇒ R8 会话建不出来（run --convo 需已存在 id）；证据：{evid}")
+            return 1
+        rec.step("R8 会话创建（convo group）", True, f"convo={r8_convo}")
+        stub1 = ModelStub(pick_free_port_avoid(port), evid / "stub-round1.log")
+        if not stub1.wait_up(8):
+            rec.step("R8 桩（round1）", False, f":{stub1.port} 起不来")
+            rec.report()
+            print(f"\n⇒ 退出码 2（测不了，⛔ 不当作通过）。证据：{evid}")
+            return 2
+        r1 = cli_round(cli, tmpd, stub1.port, r8_convo, evid, "round1")
+        r8_fid = r8_assert_round1(cli, tmpd, find_db(tmpd), rec)
+        stub1.kill()
+        if not r8_fid:
+            rec.report()
+            print(f"\n⇒ R8 round1 未出 finding（run rc={r1.returncode}）；证据：{evid}")
+            return 1
 
         # ── 启动隔离实例 ──
         assert not port_alive(port), "自选端口竟已在监听"
@@ -755,9 +1778,22 @@ def run_live(args):
             return 1
 
         # ── R1 渲染 + 横幅（红色在两种主题下都可扫）──
+        # 截图失败先**重找窗口再截**：`screencapture -l <id>` 依赖窗口 id 在窗口服务器里仍有效，
+        # 而「列举 → 截图」之间窗口可能被重建/回收（rp-live-18 实测：全屏截图 EXIT=0 正常、
+        # 同刻 `-l` 失败 ⇒ 不是 TCC 权限问题，是 id 失效）。重找含 AX 互证，失败才报红。
         shot = shot_of(wid, evid / "01-boot.bmp")
         if not shot:
-            rec.step("R1 截图", False, "screencapture 失败（屏幕录制权限？）")
+            w2 = wait_until(find_win, 12, 0.8)
+            if w2:
+                win = w2
+                wid = win["id"]
+                shot = shot_of(wid, evid / "01-boot.bmp")
+        if not shot:
+            lk = session_locked()
+            rec.step("R1 截图", False,
+                     "screencapture 失败（重找窗口后仍失败）"
+                     + ("；**屏幕已锁定**（锁屏 shield 会改显示模式⇒窗口 id 失效）⇒ 解锁后重跑、"
+                        "⛔ 不当作产品红" if lk is True else "；查 TCC 或窗口存活"))
             rec.report()
             return 2
         present, bbox = scan_banner(shot)
@@ -780,7 +1816,9 @@ def run_live(args):
                      f"AX 元素 {len(ax)} 个；TA={'有' if has_ta else '无'}；地标={'有' if has_landmark else '无'}")
 
         scale = shot.w / win["w"] if win["w"] else 2.0
-        ta = next((e for e in ax if e["role"] == "AXTextArea"), None)
+        # ⚠️ 旧版此处预取 `ta`：R2 前 AX 空心 ⇒ 恒 None，R3 因此走像素回退且首击被
+        # 窗口激活吞掉（live-4/5 实证）⇒ 已删除；R3 改为交互后重新枚举
+        # （`r3_ta_now()`），AX value 回读判字。
 
         # ── R2 假监听 + 重试 → 隐 ──
         lis = Listener(port, evid / "listener.log")
@@ -814,7 +1852,12 @@ def run_live(args):
                 btn = (wx + bx1 / scale - 40, wy + (by0 + by1) / 2 / scale)
             elif not btn and attempt == 3:
                 btn = (wx + bx1 / scale - 55, wy + (by0 + by1) / 2 / scale)
-            clicked = atomic_click(proc.proc.pid, btn[0], btn[1])
+            # 促发器交叉重试：attempt 1 保历史路径（System Events `click at`，R2 长期绿灯）；
+            # attempt ≥2 换 **cliclick 真鼠标** —— rp-live-17 实证：`click at` 命中判定为真
+            # （HIT）但对 WebKit 横幅钮可为 **no-op**（三次同点 ⇒ 横幅不隐、遥测仍 1、
+            # 且每次坐标都是从 AX 真身取的中心 ⇒ 不是定位问题）。同类记录见 click_el 头注。
+            clicked = (atomic_click(proc.proc.pid, btn[0], btn[1]) if attempt == 1
+                       else click_pt(proc.proc.pid, btn[0], btn[1]))
             print(f"   [R2 attempt {attempt}] click@({btn[0]:.0f},{btn[1]:.0f}) → {clicked}", flush=True)
 
             def gone():
@@ -845,13 +1888,22 @@ def run_live(args):
 
         # ── R3 发送失败 → 横幅重亮 ──
         clip_saved = sh(["pbpaste"], timeout=10).stdout
-        if ta:
-            tx = ta["x"] + ta["w"] / 2
-            ty = ta["y"] + ta["h"] / 2
-            # 截图 px = (屏幕 pt - 窗口原点) * scale；加 8pt 余量容错
-            tb = (int((ta["x"] - wx - 8) * scale), int((ta["y"] - wy - 8) * scale),
-                  int((ta["x"] + ta["w"] - wx + 8) * scale),
-                  int((ta["y"] + ta["h"] - wy + 8) * scale))
+        msg = "gate 自检 " + time.strftime("%H:%M:%S")
+
+        def r3_ta_now():
+            axs = ax_elements_ext(proc.proc.pid)
+            return next((e for e in axs if e["role"] == "AXTextArea"), None)
+
+        # 点击目标：AX 真身（R2 后树已激活）优先；像素回退。
+        # ⚠️ 2026-10-19 live 实测（live-4/live-5 对账）：首击常被「窗口激活」吞掉
+        # （live-4 试1 0→0、试2 才 0→232）⇒ 判据改 AX value 回读（**主题无关**：
+        # 暗色主题下暗像素判字不可靠），尝试梯 ≤3（每梯 = 点击 + 粘贴 + 回读）。
+        t_el = r3_ta_now()
+        if t_el:
+            tx, ty = center(t_el)
+            tb = (int((t_el["x"] - wx - 8) * scale), int((t_el["y"] - wy - 8) * scale),
+                  int((t_el["x"] + t_el["w"] - wx + 8) * scale),
+                  int((t_el["y"] + t_el["h"] - wy + 8) * scale))
         else:
             pix = scan_input_row(s2) if s2 else None
             if not pix:
@@ -860,31 +1912,68 @@ def run_live(args):
                 return 1
             tx, ty = wx + pix[0] / scale, wy + pix[1] / scale
             tb = (pix[0] - 300, pix[1] - 40, pix[0] + 300, pix[1] + 40)
-        r3 = atomic_click(proc.proc.pid, tx, ty)
-        print(f"   [R3] click TA@({tx:.0f},{ty:.0f}) → {r3}", flush=True)
-        msg = "gate 自检 " + time.strftime("%H:%M:%S")
         before_dark = dark_count(s2, *tb) if s2 else 0
-        osa_raise(proc.proc.pid)
-        sh(["pbcopy"], input=msg, timeout=10)
-        key = osa_keys(proc.proc.pid, "key code 9 using command down")
-        time.sleep(0.8)
-        s3 = shot_of(wid, evid / "03-typed.bmp")
-        after_dark = dark_count(s3, *tb) if s3 else 0
-        typed_ok = (after_dark - before_dark) >= 20
-        rec.step("R3 粘贴落字（试1）", True,
-                 f"暗像素 {before_dark}→{after_dark}（{'中' if typed_ok else '未中 ⇒ 重试判终'}；{key}）")
-        if not typed_ok:
-            # 一次重试（重新点 TA 再粘）
-            atomic_click(proc.proc.pid, tx, ty)
-            osa_raise(proc.proc.pid)
-            key = osa_keys(proc.proc.pid, "key code 9 using command down")
-            time.sleep(0.8)
-            s3 = shot_of(wid, evid / "03-typed-retry.bmp")
-            after_dark = dark_count(s3, *tb) if s3 else 0
-            typed_ok = (after_dark - before_dark) >= 20
-            rec.step("R3 粘贴落字(重试)", typed_ok, f"暗像素 {before_dark}→{after_dark}")
 
-        enter = osa_keys(proc.proc.pid, "key code 36")
+        typed_ok = False
+        r3_detail = ""
+        for attempt in range(1, 4):
+            # ⚠️ 2026-10-19 对照实验（r3-repro2.py，A/B/C/D 四组）：
+            #  System Events `click at` 对 WebKit 空 textarea 是 **no-op**（点击后焦点
+            #  仍留在搜索框、粘贴进搜索框）——cliclick 真鼠标**同坐标**则 focus+粘贴
+            #  成功（AXFocusedUIElement=AXTextArea、value 命中）。⇒ R3 主执行器改
+            #  cliclick（CGEvent 真鼠标 = 人类等价物）；判据仍为 AX value 回读。
+            osc = osa_raise(proc.proc.pid)
+            r3 = "RAISE-FAIL"
+            if osc == "OK" and CLICLICK:
+                sh([CLICLICK, f"c:{int(tx)},{int(ty)}"], timeout=10)
+                r3 = "cliclick"
+            elif osc == "OK":
+                r3 = atomic_click(proc.proc.pid, tx, ty)
+            print(f"   [R3 attempt {attempt}] click TA@({tx:.0f},{ty:.0f}) via {r3}", flush=True)
+            osa_raise(proc.proc.pid)
+            sh(["pbcopy"], input=msg, timeout=10)
+            key = osa_keys(proc.proc.pid, "key code 9 using command down")
+            time.sleep(1.1)
+            val = (r3_ta_now() or {}).get("value", "")
+            s3 = shot_of(wid, evid / f"03-typed-{attempt}.bmp")
+            after_dark = dark_count(s3, *tb) if s3 else -1
+            typed_ok = bool(val) and msg in val
+            r3_detail = (f"attempt {attempt}: click={r3}; AX value={val[-26:]!r}; "
+                         f"暗像素 {before_dark}→{after_dark}（旁证）；keys={key}")
+            if typed_ok:
+                break
+        rec.step("R3 粘贴落字（AX value 回读 ≤3 试）", typed_ok, r3_detail)
+
+        # Enter 送达梯（2026-10-19 20:47 live 实测一次丢键：Enter osascript 返回 OK
+        # 但输入框未清、消息未落库、横幅未亮 ⇒ 系统层偶发丢键/抢焦，非应用缺陷；
+        # 隔离复现 ×3 全绿）。与粘贴同律：重按 ≤3 试，判据 = 输入框被清
+        # （send 已在 keydown 同步清空）或 messages 表出现该消息。
+        def enter_gate():
+            v = (r3_ta_now() or {}).get("value", "")
+            if typed_ok and val and v == "":
+                return True
+            r0 = sh(["sqlite3", str(db), "select count(*) from messages where text like 'gate 自检%';"],
+                    timeout=10)
+            try:
+                return int(r0.stdout.strip()) >= 1
+            except ValueError:
+                return False
+
+        enter = "no-enter"
+        sent_started = False
+        for attempt in range(1, 4):
+            enter = osa_keys(proc.proc.pid, "key code 36")
+            t0 = time.time()
+            while time.time() - t0 < 6.0:
+                if enter_gate():
+                    sent_started = True
+                    break
+                time.sleep(1.0)
+            if sent_started:
+                break
+            osa_raise(proc.proc.pid)
+            time.sleep(0.4)
+        enter = f"{enter}（试次={attempt}; 起送={'是' if sent_started else '否'}）"
 
         def failed_visible():
             if ledger_cnt(db) != 3:
@@ -921,8 +2010,50 @@ def run_live(args):
             rec.report()
             return 1
 
-        rec.report(extra=f"\n四环全过；证据位图：01-boot / 02-retry-final / 03-typed / 03-sendfail-final / 04-tasks-nav / 05-task-detail")
-        print(f"\n✅ 四环全过。证据目录：{evid}")
+        # ── R5 面板收起/重开（panel-x + ⌘\）──
+        if not run_r5(proc.proc.pid, wid, evid, rec):
+            rec.report()
+            return 1
+
+        # ── R6 插件面 v2（种子已在启动前落；对话框已抽到 run_r6_dialog）──
+        if not run_r6(proc.proc.pid, wid, evid, rec, tmpd):
+            rec.report()
+            return 1
+
+        # ── R7 端点表单（填充 → 保存 → 删除两步）──
+        if not run_r7(proc.proc.pid, wid, evid, rec, db):
+            rec.report()
+            return 1
+
+        # ── R8 桌面段（round1 的 finding ⇒ 点『单次批准』）──
+        if not run_r8_desktop(proc.proc.pid, wid, evid, rec, db, r8_fid):
+            rec.report()
+            return 1
+
+        # ── R6-尾：安装对话框（⛔ 必须最后 —— 见 run_r6_dialog 头注：XPC 不可用时带走 app）──
+        if not run_r6_dialog(proc.proc.pid, wid, evid, rec):
+            rec.report()
+            return 1
+
+        # ── R8 round2：关停实例后同 convo 重放（新桩，计数从 0 起）──
+        proc.kill()
+        time.sleep(1.0)
+        stub2 = ModelStub(pick_free_port_avoid(port), evid / "stub-round2.log")
+        if not stub2.wait_up(8):
+            rec.step("R8 桩（round2）", False, f":{stub2.port} 起不来")
+            rec.report()
+            return 2
+        ok_r2 = run_r8_round2(cli, tmpd, stub2.port, r8_convo, evid, rec, db, r8_fid)
+        stub2.kill()
+        if not ok_r2:
+            rec.report()
+            return 1
+
+        rec.report(extra="\n八环全过；证据位图：01-boot / 02-retry-final / 03-typed / "
+                         "03-sendfail-final / 04-tasks-nav / 05-task-detail / 06-panel-collapsed / "
+                         "07-panel-reopened / 08-plugins-tab / 09-plugin-quarantined / "
+                         "10-plugin-install-dialog / 11-approval-card / 12-approval-decided")
+        print(f"\n✅ 八环全过。证据目录：{evid}")
         return 0
 
     finally:
@@ -933,6 +2064,9 @@ def run_live(args):
                 pass
         if lis:
             lis.kill()
+        for s in (stub1, stub2):
+            if s:
+                s.kill()
         if proc and not args.keep_app:
             proc.kill()
             print(f"（清理）实例 pid={proc.proc.pid} 已停" if proc.proc.poll() is not None
@@ -994,7 +2128,9 @@ def selftest():
         # F) AX 模板冒烟：手动遍历到位、无 whose 残留、osacompile 真语法校验
         rend = {
             "AX_ENUM": AX_ENUM_TPL.format(pid=123),
+            "AX_ENUM_EXT": AX_ENUM_EXT_TPL.format(pid=123),
             "AX_WIN": AX_WIN_TPL.format(pid=123),
+            "AX_WINCNT": AX_WINCNT_TPL.format(pid=123),
             "AX_RAISE": AX_RAISE_TPL.format(pid=123),
             "AX_CLICK": AX_CLICK_TPL.format(pid=123, x=10, y=20),
             "AX_KEY": AX_KEY_TPL.format(pid=123, keys='keystroke "a" using command down'),
@@ -1024,7 +2160,82 @@ def selftest():
         assert success_green_cnt(Shot.load(pG)) >= 16, "活态：16×16 绿块 @步2 采样应 ≥16"
         assert success_green_cnt(Shot.load(pB)) == 0, "死态：空白图不得计绿"
         n += 1
-    print(f"selftest ok: {n}/7 夹具全过（死/活两态 + 伪阳抑制 + 解析 + 梯坐标 + AX 模板 + R4 设施）")
+        # H) R6 种子契约：最小合法 manifest（name+command 必填，同 nt_plugins.rs PluginManifest）
+        seed = json.loads(R6_SEED)
+        assert set(seed) == {"name", "command"}, seed
+        assert seed.get("name") == R6_PLUGIN_NAME and seed.get("command"), seed
+        n += 1
+        # I) R8 桩契约：tool_calls 形状（OpenAI 兼容）+ 桩源码 compile+eval 双验
+        #    （eval 抓「语法合法但运行即炸」类：null/true 残渣会在此 NameError）
+        tj = json.loads(json.dumps(STUB_JSON))
+        fn = tj["choices"][0]["message"]["tool_calls"][0]["function"]
+        assert fn["name"] == "bash", fn
+        assert json.loads(fn["arguments"]) == R8_ARGS, fn
+        assert tj["choices"][0]["message"]["tool_calls"][0]["id"], "tool_call id 不得空"
+        srcI = stub_source()
+        compile(srcI, "<model-stub>", "exec")
+        lineI = next(l for l in srcI.splitlines() if l.startswith("TOOL_CALL = "))
+        assert eval(lineI.split(" = ", 1)[1], {}) == STUB_JSON, "嵌字面量真求值必须等于 STUB_JSON"
+        n += 1
+        # J) 扩展 AX 解析：9 字段/角色白名单/坏行即跳/missing value 归一
+        #    2026-10-19：AXRadioButton 入白名单（设置 tab 真身角色）——夹具含 radio 行证真。
+        fx = ("AXButton|10|20|30|12|主按钮|保存端点|missing value|missing value\n"
+              "AXTextField|5|60|200|22|模型|missing value|typed-value|opencode/space-bunny-free\n"
+              "AXStaticText|1|2|3|4|missing value|契约缺口 4（阻断 2）|missing value|missing value\n"
+              "AXCheckBox|1|1|1|1|d|t|1|missing value\n"
+              "AXRadioButton|1275|134|30|20||插件|missing value|missing value\n"
+              "AXTotallyUnknown|0|0|0|0|x|y|z|w\n"
+              "AXButton|bad|1|2|3|d|t|v|p\n")
+        elsJ = parse_ax_ext(fx)
+        assert len(elsJ) == 5, elsJ
+        assert elsJ[0]["desc"] == "主按钮" and elsJ[0]["value"] == "" and elsJ[0]["ph"] == ""
+        assert elsJ[1]["ph"] == "opencode/space-bunny-free" and elsJ[1]["value"] == "typed-value"
+        assert elsJ[2]["title"].startswith("契约缺口")
+        assert elsJ[4]["role"] == "AXRadioButton" and elsJ[4]["title"] == "插件"
+        assert find_btn(elsJ, "保存端点") is not None and find_btn(elsJ, "模型") is None
+        n += 1
+        # K) palette 词唯一性（从真源 12-script-boot.html 的 ACTIONS 表核）：
+        #    nav_palette 用词必须唯一命中目标动作（过滤器 = (label+cli).includes）。
+        #    2026-10-19：boot part 由 11 顺延为 12（11 = 生成式面板脚本），路径同步。
+        boot = (REPO / "desktop-ui/parts/12-script-boot.html").read_text(encoding="utf-8")
+        acts = re.findall(r'label:\s*"([^"]+)",\s*cli:\s*"([^"]+)"', boot)
+        assert len(acts) >= 10, f"ACTIONS 表解析异常：{len(acts)} 条"
+        for word in ("任务", "设置"):
+            hits = [lbl for lbl, cli in acts if word in (lbl + cli)]
+            assert len(hits) == 1 and hits[0].startswith(word), (word, hits)
+        n += 1
+        # L) R7 删除钮**视觉定位**：红簇活态 / 中性灰死态 / 浅粉伪阳（r-g 不足）抑制
+        #    —— 夹具证 red_clusters 有牙（死态与伪阳都必须判空，否则会点到中性钮上）
+        imgL = [[(255, 255, 255)] * W for _ in range(H)]
+        for yy in range(300, 328):  # 活态：--danger 实心块（#DC2626 域）
+            for xx in range(500, 560):
+                imgL[yy][xx] = (220, 38, 38)
+        for yy in range(200, 214):  # 死态：muted 灰（.card-desc 同色域）
+            for xx in range(500, 560):
+                imgL[yy][xx] = (140, 140, 145)
+        for yy in range(250, 264):  # 伪阳：浅粉描边（r-g=60 < 80）
+            for xx in range(500, 560):
+                imgL[yy][xx] = (240, 180, 180)
+        pL = td / "l.bmp"
+        write_bmp(pL, W, H, imgL)
+        clsL = red_clusters(Shot.load(pL), 400, 150, 700, 360)
+        assert len(clsL) == 1 and 300 <= clsL[0][1] <= 327, clsL
+        assert not red_clusters(Shot.load(pL), 400, 150, 700, 240), "灰带不得计红"
+        assert not red_clusters(Shot.load(pL), 400, 245, 700, 290), "浅粉不得伪阳"
+        n += 1
+        # M) 锁屏位解析（纯函数）：Yes 活态 / No 死态 / **无此键 → None**（⛔ 不得当「没锁」）
+        #    —— 夹具证 R0 前置门有牙：真锁屏字符串取自 2026-10-20 实机 `ioreg -n Root -d1`。
+        locked_s = ('{"IOConsoleUsers" = ({"kCGSSessionOnConsoleKey"=Yes,"kCGSessionUserNameKey"="neo",'
+                    '"CGSSessionScreenLockedTime"=1792429483,"CGSSessionScreenIsLocked"=Yes,'
+                    '"kCGSessionAuditID"=100021})}')
+        unlocked_s = locked_s.replace('"CGSSessionScreenIsLocked"=Yes', '"CGSSessionScreenIsLocked"=No')
+        assert parse_locked(locked_s) is True, "活态必须判 True"
+        assert parse_locked(unlocked_s) is False, "死态必须判 False"
+        assert parse_locked("no such key here") is None, "键缺失必须 None（不得当没锁）"
+        assert parse_locked("") is None, "空输入必须 None"
+        n += 1
+    print(f"selftest ok: {n}/13 夹具全过（死/活两态 + 伪阳抑制 + 解析 + 梯坐标 + AX 模板（含扩展）"
+          f" + R4/R6/R8 设施 + AX 扩展解析 + palette 词唯一性 + R7 红簇定位 + 锁屏位解析）")
     return 0
 
 
@@ -1032,6 +2243,7 @@ def main():
     ap = argparse.ArgumentParser(description="neobot 真窗回归门（real-window-probe 配方）")
     ap.add_argument("--selftest", action="store_true", help="纯函数夹具自证（无 GUI）")
     ap.add_argument("--app", default=str(APP_DEFAULT), help="被测二进制")
+    ap.add_argument("--cli", default=str(CLI_DEFAULT), help="R8 用的 neobot CLI（缺省 target/debug/neobot）")
     ap.add_argument("--evidence", default=None, help="证据目录（默认 TMPDIR 新目录）")
     ap.add_argument("--keep-app", action="store_true", help="跑完保留实例（调试）")
     args = ap.parse_args()

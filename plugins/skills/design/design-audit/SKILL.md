@@ -82,19 +82,34 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
 - Dead: `transition: all`; `will-change` without a recorded measurement; animated blur > 20px
 - Live: every finding carries `file:line` + its cause class; frame budget 16.7ms @60fps / 8ms @120Hz — never conclude "fine" from a fast machine
 
-### D11: Figure Finish (from cathrynlavery/diagram-design, absorbed 2026-10-15)
+### D11: Figure Finish (from cathrynlavery/diagram-design, absorbed 2026-10-15; critic loop from wheresryan22/anatomy, MIT, 2026-10-20)
 - Deletion first: remove one element before styling any
 - Density restrained (~4/10), accent on 1-2 nodes only, 4px grid, no shadows
 - Fidelity receipt: source tokens (paper/ink/muted/accent/link) + WCAG AA check recorded
 - PROSE-ONLY claims (e.g. quantified sharing/focus rules) are never cited as enforced
+- **Critic loop — read every rendered artifact yourself, one by one**: each produced artifact
+  (PNG / SVG export / screenshot) must be opened and **actually looked at** by the author, with a
+  per-file receipt `artifact path → what was seen → verdict (pass/fix)`. Geometry/automated audits
+  (`audit.mjs`-style zeroing, dangling-line checks, token-drift gates) are **necessary but not
+  sufficient**: zero geometry errors ≠ a readable figure, and a green gate is not a substitute for
+  seeing it.
+- Dead: "looks fine" with no per-file receipt; approving from the SVG/spec source only; reading
+  frame 1 of N; treating a contact sheet as the reading (it is an index — each frame still gets read).
+- Live: every D11 finding/approval carries `artifact path` + the concrete thing seen (e.g. "label
+  collides with node 3 at 12px", "accent used on 4 nodes ⇒ density violation"); re-render after a
+  fix and read the **new** artifact (a stale screenshot never counts as evidence).
 
 ## Audit Workflow
 
 1. **Scan** → Run all dimensions (D1–D11) against target
-2. **Score** → Each dimension: Pass/Warning/Fail + evidence (file:line)
-3. **Rank** → Sort issues by severity (Fail > Warning) and impact
-4. **Report** → Structured output with fix recommendations
-5. **Re-audit** → After fixes, re-run failed dimensions
+2. **Render & read** → For any visual artifact (figure/diagram/UI), produce the render and **read each
+   artifact yourself** (per-file receipt: path → what was seen → verdict). ⛔ No D11 conclusion from
+   source/spec alone; ⛔ no mock render (see `plugins/skills/dev-tools/real-window-probe/SKILL.md`
+   for the real-window discipline: a mock harness can be green while the real render is broken)
+3. **Score** → Each dimension: Pass/Warning/Fail + evidence (file:line, or artifact path for D11)
+4. **Rank** → Sort issues by severity (Fail > Warning) and impact
+5. **Report** → Structured output with fix recommendations
+6. **Re-audit** → After fixes, re-run failed dimensions **and re-read the new artifacts**
 
 ## Output Contract
 

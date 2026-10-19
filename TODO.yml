@@ -3,8 +3,8 @@
 # 校验：python3 plugins/scripts/ops/nt_molt.py --check（pre-commit 接线）
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
-  updated_at: '2026-10-19'
-  total_items: 13
+  updated_at: '2026-10-20'
+  total_items: 14
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -279,3 +279,24 @@ items:
     CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05 性能回归门（跨机器基线不可比；`make
     bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini 无 runner
     属设计（evals/VERIFICATION.md:24）。
+- id: install-dialog-null-panel-crash
+  title: 桌面「安装插件」对话框可带走 app —— 原生 NSOpenPanel 返回 NULL ⇒ 依赖 unwrap panic（真机证据在册；探针侧已隔离到末尾）
+  status: pending
+  priority: medium
+  created: '2026-10-20'
+  updated: '2026-10-20'
+  evidence: 2026-10-20 rp-live-16 实证（证据目录 app.log 原文三行）：点「安装插件…」后 ① `+[NSXPCSharedListener
+    endpointForReply:…]` 报 listener `com.apple.view-bridge`「Connection interrupted」 ⇒ ② `thread 'main'
+    panicked at objc2-app-kit-0.3.2/…/NSOpenPanel.rs:127:5` ——「unexpected NULL returned from +[NSOpenPanel openPanel]」
+    ⇒ ③ `thread 'tokio-rt-worker' panicked at tauri-plugin-dialog-2.8.3/src/lib.rs:694:9` ——「called `Result::unwrap()`
+    on an `Err` value：RecvError」。后果：进程死亡 ⇒ 后续所有断言被连坐成 NO-PROC（**假红**，非真回归）。
+    归因与边界（已核）—— 非本窗改动：`git diff -- desktop-ui/parts/` 对该按钮所在行 **零差异**；崩溃点全在依赖生成码内
+    （本仓无法 catch：main 线程展开即整进程退出）。触发条件＝macOS view-bridge XPC 服务不可用（探针直启裸二进制 +
+    短时多次拉起时最易见；rp-live-14/15 同一步严过 ⇒ 环境相关、非必现）。已做（**仅探针侧**，不改产品行为）：
+    对话框步骤抽为 `run_r6_dialog()` 并移出 R6 主体、置于全跑最末（R8 之后 / `proc.kill()` 之前）+ 新增
+    `app_alive()` / `panic_tail()` 显式归因（死亡时把 app.log 的 panic 行抄进报告）。
+    待裁决（产品侧，二选一或并取）—— (a) 换成非原生选择器（面板内路径输入 + 安装按钮），彻底消掉崩溃面；
+    (b) 保留原生面板但把「面板不可用」包装成 toast 提示不崩（需依赖能返回错误而非 panic，当前 2.8.3 不能 ⇒ 需先评估
+    升级/替换）。
+    验收—— 在可控复现（view-bridge 不可用模拟或重试循环）下点「安装插件…」不再带走进程；且探针 R6-尾 步骤报
+    明确态（opened / app-died + panic 行）而非 NO-PROC 连坐。
