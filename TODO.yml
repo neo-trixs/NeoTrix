@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 16
+  total_items: 21
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -42,7 +42,7 @@ meta:
     ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
 
     【2026-10-19 执行批（本窗）】T1（567dab744，5 单测绿）与 T7（464da8c69，--strict=0）实修退场；T2 侦察完成（a0bea1e2f，退役/接线待维护者裁决）；
-    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。'
+    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。【2026-10-19 吸收批 USER-BATCH-10（本窗）】andee 图标深吸收提交 6a21fdcce + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O / juliobsz=MISC8 前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67 4 条同文件已入库（80cf03b8a）⇒ total_items 21。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
@@ -214,4 +214,38 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 'plugins/scripts/check-dead-config-flag.sh 第 12 行 exec 未带 `--root "$ROOT"`（13–14 行注释错位）⇒ 该门 --strict 死通道；修须与 clean-tip（199f35e）19 条新增同批入 plugins/scripts/dead-flag-baseline.txt，否则 meta-gate Q2 由 0 翻 1（Q2=门 --strict rc 恒红桶）。19 条 = 外部消费者×9：diff_only(nt_core_review_pipeline.rs:50) · frameless(:855) / fullscreen(:853) / hidden(:849) / maximized(:851，均 nt_desktop_shell.rs) · rolled_back(nt_commit_gate.rs:153) · safe_mode(neobot nt_surface.rs:589) · significance(research.rs:136) · speculative_decoding(inference_runtime.rs:68)；配置噪声×2：approved(:143) · rolled_back(harness/refinement.rs:35)；待人工×8：archived(neobot nt_store/mod.rs:46) · audio(neobot nt_screen_record.rs:84) · is_apple_silicon(neobot nt_llama.rs:136) · kitty_ok(:56) · pinned(neobot nt_store/mod.rs:44) · resumed(nt_http.rs:336) · shadow(render/components.rs:742) · sixel_ok(:58)。基线格式 `<字段名> | <分类>`；同批复验清单：clean tip --strict rc=0 · 探针仍 PASS · meta-gate --only Q2=0 且 Q1=0。'
-
+- id: offline-mermaid-render-eval
+  title: 离线 Mermaid 渲染评估（pele 候选）：文档图→SVG 无浏览器管线，受阻 ADR 语言缝
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.1；源：obsidianmd/pele @44da152b（MIT；小/同步/零运行时依赖；覆盖 Mermaid 12.1.0 全图型，README 原文）。撞 ADR-RUST-PYTHON-SEAM-2026-10-15（JS/Node 未在裁决集）。验收：给出「Node 载体 or ADR 改判」方案 + 一处真实消费（如 MASTER-BLUEPRINT 图离线渲染样例）。'
+- id: motion-taste-merge
+  title: motion/动画品味并入 design 家族（emilkowalski/skills 15 条逐条映射）
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/ 9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。'
+- id: skill-tests-coverage
+  title: 技能 tests 扩面（覆盖 1/9 → ≥3；含 /jury 盲评器对照）
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.3；源：juliobsz/skills @f193f674（MIT；tests/ 71 文件；/jury 盲评：fresh critic 不看作者材料+重评换新评者防锚定+分数引证据）。前批：ABSORPTION-BATCH-MISC8-2026-10-16 §0 已记信号（awwwards 364★），下游零消费。锚：plugins/skills/SKILL-SPEC.md L15/L66/L84 + 仅 plugins/skills/design/ui-direction/tests 存在。验收：design 家族 ≥3 技能带 tests（prompt+expected 对）+ 盲评纪律对照文档。'
+- id: independent-read-protocol
+  title: 独立读协议对照落地（squadra：非作者读 + argv 级证明 + 收口提速）
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.4；源：dagoSte/squadra @7d9d2a7f（MIT；v3.10.2 Python 3.12+ stdlib-only；Rule 0 窗登记表/非作者读/argv.json 精确参数表/收口提速注记）。对照：worktree 门/交接/attest/捷径留痕（同构）。验收：一处真实采用（例：交接模板加「非作者读」栏 + 1 次实测）+ 与 R-GRAN-3 的关系说明。'
+- id: decision-provenance-map
+  title: 决策图边型增量对照（semantica 复访）：CAUSED/INFLUENCED/PRECEDENT_FOR + 先例检索
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.5；源：semantica-agi/semantica @ca6c9f19（MIT）。⚠️ 前批已深吸收 PROV-O（nt_memory_provenance.rs 模块头自述 + tests.rs:478「39 仓库吸收 Phase 0」+ curation 冲突标记）。真增量 = 决策图边型（semantica README L245-247/L321-322 实锤；本仓 rg 零命中）+ find_similar_decisions 先例检索。验收：边型/字段级对照表 ≥1 差异给出采用/拒绝理由（无采用则注明重评条件）。'
