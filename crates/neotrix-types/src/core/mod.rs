@@ -86,7 +86,7 @@ pub use nt_core_e8::{
 };
 
 // Re-export context module types
-pub use context::{ToolSandbox, SandboxError, SessionStore, SessionRecord, SessionMessage, TruncationStrategy, HookRegistry, LifecycleEvent};
+pub use context::{SessionStore, SessionRecord, SessionMessage, TruncationStrategy, HookRegistry, LifecycleEvent};
 
 // Re-export +1 observer types
 pub use nt_core_observer::{OneObserver, ObserverReport, TrajectoryPattern, StepQuality};

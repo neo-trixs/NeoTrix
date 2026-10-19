@@ -185,14 +185,6 @@ impl From<crate::llm_types::LlmError> for NtError {
     }
 }
 
-// ── SandboxError ────────────────────────────────────────────────
-
-impl From<crate::core::context::sandbox::SandboxError> for NtError {
-    fn from(err: crate::core::context::sandbox::SandboxError) -> Self {
-        Self::OperationFailed(err.to_string())
-    }
-}
-
 // ════════════════════════════════════════════════════════════════
 // Convenience constructors
 // ════════════════════════════════════════════════════════════════

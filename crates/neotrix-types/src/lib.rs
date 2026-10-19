@@ -52,7 +52,7 @@ pub use core::{
     SelfIteration,
     MemoryProvider, RichMemoryProvider, AgentExecutor, ToolProvider, ToolDef, ToolOutput, SessionProvider, BrainProvider, EngineProvider, SealResult,
     HyperGraph, HyperNode, HyperEdge, HyperNodeType, EdgeRelation,
-    ToolSandbox, SandboxError, SessionStore, SessionRecord, SessionMessage, TruncationStrategy, HookRegistry, LifecycleEvent,
+    SessionStore, SessionRecord, SessionMessage, TruncationStrategy, HookRegistry, LifecycleEvent,
     ConsciousnessState, ConsciousnessLoop, RecurrentCell, CellDecision, LoopExit, TickMetrics, PanoramaCell,
     PanoramicInventory, ModuleEntry, CodeLocation, SymbolKind,
     ResonanceMatrix, ResonanceReport, MODULE_COUNT,
