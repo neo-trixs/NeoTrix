@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 15
+  total_items: 14
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -48,16 +48,29 @@ meta:
     4 条同文件已入库（80cf03b8a）⇒ total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin
     23✓；源 BATCH-9 §2.1）⇒ total_items 20。【2026-10-19 T2 余项落地（本窗）】extract_symbols 正则升级（限定符组合/泛型 impl/macro_rules/def
     + 块注释嵌套剥离 + 名字净化；真/假阳性双夹具 9✓；无新增依赖，cdc3ad895）+ 同批修 consciousness_bridge 单例测试串行锁（全量 lib 14207✓，5fb8d8242）⇒
-    total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒ total_items 21。
-    【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免
-    + 命名规则现代化 + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass
-    （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒ total_items 22。
-    【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。
-    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19 本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk 存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11 tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。
+    total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒
+    total_items 21。 【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免 + 命名规则现代化
+    + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass （windows 名下全 PASS 系 find
+    空列表真空通过，结构上不可能判红）⇒ total_items 22。 【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费
+    5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。 【2026-10-19 本窗续】skill-tests-coverage
+    退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19
+    本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg
+    fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk
+    存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11
+    tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。
 
-    【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib
-    14315✓ 复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
-    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。 【2026-10-19 夜（mcp-gate/absorb-cleanup 窗）】mcp-tool-schema-drift-gate 退场（60b1c031c：快照入仓 + 门壳 + 元门登记 + CI test job 双步 + e2e 快照比对）、新收 performance-bench-name-drift（performance.yml 六名无目标，实证触发即恒红）、motion-taste-merge 退场（BATCH-10 §2.2 已折叠 15→9 全量映射表：9 强化/2 对照/4 拒绝；Step 4 数值表 bfbe6c6e4）、decision-provenance-map 退场（BATCH-10 §2.5 字段级对照 7 行；PRECEDENT_FOR/find_similar_decisions 当前拒绝 + 重评触发 T1–T3 可机检）⇒ total_items 16。 【2026-10-19 深夜（benchfix 窗）】ci-residual-failures 退场：覆盖度 8 条已由 0e6e489ec 确定化（cache tie-break / cleaning fixture / streaming 显式 sh / model_cli 大输出 / re_probe 两测试 / docker 回退 / lan_router ip 地址；逐点复核）、windows 疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在 windows-leg-compile-2of2 ⇒ total_items 15。'
+    【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib 14315✓
+    复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
+    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。 【2026-10-19 夜（mcp-gate/absorb-cleanup
+    窗）】mcp-tool-schema-drift-gate 退场（60b1c031c：快照入仓 + 门壳 + 元门登记 + CI test job 双步 + e2e 快照比对）、新收 performance-bench-name-drift（performance.yml
+    六名无目标，实证触发即恒红）、motion-taste-merge 退场（BATCH-10 §2.2 已折叠 15→9 全量映射表：9 强化/2 对照/4 拒绝；Step 4 数值表 bfbe6c6e4）、decision-provenance-map
+    退场（BATCH-10 §2.5 字段级对照 7 行；PRECEDENT_FOR/find_similar_decisions 当前拒绝 + 重评触发 T1–T3 可机检）⇒ total_items
+    16。 【2026-10-19 深夜（benchfix 窗）】ci-residual-failures 退场：覆盖度 8 条已由 0e6e489ec 确定化（cache tie-break / cleaning
+    fixture / streaming 显式 sh / model_cli 大输出 / re_probe 两测试 / docker 回退 / lan_router ip 地址；逐点复核）、windows
+    疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在
+    windows-leg-compile-2of2 ⇒ total_items 15。 【2026-10-19 批 XII 收口（browser 窗）】pdf-font-finder-linux-scan-gap
+    退场（46b999e36：候选补 4 条 Noto CJK 发行版路径 + scan_font_files 递归深扫 MAX_DEPTH=6、TTC 多 face/扩展名过滤语义不变；变异 RED「深扫
+    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -66,20 +79,16 @@ items:
   created: '2026-10-18'
   updated: '2026-10-19'
   evidence: 2026-10-19 六轮修复（全表见 docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md §8/§10/§11/§12/§13）。
-    CI 等效 --all-features + 洁净基线：before = 59 vuln + 12 unmaintained + 6 wildcard（rc=3）→
-    第一轮后 52 + 11 + 0（bans 硬门转绿：publish=false ×6；净清 8：ed25519 / curve25519 / noyalib /
-    rustls 0.23 ×4 / instant；bincode 1.3.3 离树）→ 第二轮后 44 + 10 + 0 = 54（净清 9：zip 1.1.4 ×3 /
-    zip 2.4.2 ×3 / number_prefix / quick-xml 0.37.5 ×2）→ 第三轮后 39 + 10 + 0 = 49 块（净清 5：
-    rustls 0.21.12 ×2 + rustls-webpki 0.101.7 ×3；rustls→0.23 + tokio-rustls→0.26 + 握手冒烟测试）→
-    第四轮后 39 + 9 + 0 = 48 块（净清 1：fxhash；scraper 0.19→0.27.0，**代码 0 行**）→
-    第五轮后 31 + 9 + 0 = 40 块（净清 8：wasmtime 42.0.2 直引 → 48.0.6，**代码 0 行**；前置 =
-    显式决策抬钉版 1.94.0→1.95.0 已获批执行，check --features sandbox rc=0）→
-    第六轮后 31 + 8 + 0 = 39 块（净清 1：bincode 2.0.1 离树——save.rs 3 调用点 → serde_json +
-    断档测试 RUSTSEC-2025-0141；卫生：删 ttf-parser 死声明、lopdf 0.42→0.44、audit.toml 删陈旧
-    ignore，计数不变；断档策略为用户显式裁定）。
-    残余裁决：agent-sandbox 31（wasmtime 41 链上游卡死，监控；其中 6 个 advisory ID 与旧 42 双影响，
-    仅随上游抬 41 可清）· zip 8.6.0 三块（anydoc 卡上游）· 长尾 5（zim 3 / tun-rs 1 / ttf-parser 1；
-    上游最新仍带，监控）。**本地可清项已清零**。
+    CI 等效 --all-features + 洁净基线：before = 59 vuln + 12 unmaintained + 6 wildcard（rc=3）→ 第一轮后 52 + 11 +
+    0（bans 硬门转绿：publish=false ×6；净清 8：ed25519 / curve25519 / noyalib / rustls 0.23 ×4 / instant；bincode
+    1.3.3 离树）→ 第二轮后 44 + 10 + 0 = 54（净清 9：zip 1.1.4 ×3 / zip 2.4.2 ×3 / number_prefix / quick-xml 0.37.5
+    ×2）→ 第三轮后 39 + 10 + 0 = 49 块（净清 5： rustls 0.21.12 ×2 + rustls-webpki 0.101.7 ×3；rustls→0.23 + tokio-rustls→0.26
+    + 握手冒烟测试）→ 第四轮后 39 + 9 + 0 = 48 块（净清 1：fxhash；scraper 0.19→0.27.0，**代码 0 行**）→ 第五轮后 31 + 9 + 0 = 40
+    块（净清 8：wasmtime 42.0.2 直引 → 48.0.6，**代码 0 行**；前置 = 显式决策抬钉版 1.94.0→1.95.0 已获批执行，check --features sandbox
+    rc=0）→ 第六轮后 31 + 8 + 0 = 39 块（净清 1：bincode 2.0.1 离树——save.rs 3 调用点 → serde_json + 断档测试 RUSTSEC-2025-0141；卫生：删
+    ttf-parser 死声明、lopdf 0.42→0.44、audit.toml 删陈旧 ignore，计数不变；断档策略为用户显式裁定）。 残余裁决：agent-sandbox 31（wasmtime
+    41 链上游卡死，监控；其中 6 个 advisory ID 与旧 42 双影响， 仅随上游抬 41 可清）· zip 8.6.0 三块（anydoc 卡上游）· 长尾 5（zim 3 / tun-rs
+    1 / ttf-parser 1； 上游最新仍带，监控）。**本地可清项已清零**。
 - id: security-wiring-zero-consumer-triage
   title: security-wiring zero-consumer triage——首轮 243 条完成；余量 235 条按 zone 处决（nt_shield 18 高优先）
   status: in_progress
@@ -90,7 +99,12 @@ items:
     缺 desktop-ui/src，26ac2f60a 修复，ZERO 1294→1287 · WIRED_OK 4185→4193：翻转 7 条真消费 desktop-ui/src/main.rs:99/372/1569-1624）+（1
     已接线：is_valid_combo ← 3ceae0614 B-4 keymap 闭环，基线清理 171104126）+（235 仍在 ZERO：187 隔离 + 48 提及噪音；crystal_plugins
     27=设计性孵化位）；门态：--strict 基线 2158=当前 2158 · 新增 0 · stale 0；--self-test 绿；实锤 2 例：check_write 簇已判死删除（5093b0fa0）、verify_update
-    待接线。余量：C 类逐条处决（C6 nt_shield 18 优先；已处决 1）［2026-10-19 深夜 C6 已裁（benchfix 窗）］18 条 = 7 删 / 3 留 / 8 设计。删除候选：ApprovalManager 7 方法（human_approval.rs:183/201/285/290/295/303/324 + re-export nt_core_self/mod.rs:68-70）、NtSecrets 3 符号（nt_secrets.rs，sandbox feature）、find_secrets（redaction.rs:132，已被 find_secret_spans 取代）。留用：exec_via_platform / redact_preview（同文件生产调用，可去 pub 消噪）/ NtSecretSource。设计位：NtTriggerRule / nt_route_trigger / try_add_rule / nt_apply_path_mode。2 条可见性修复曾做后因共享 target 锁（Blocking waiting for file lock 14m+）回滚未提交；删除项须先 --features sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。
+    待接线。余量：C 类逐条处决（C6 nt_shield 18 优先；已处决 1）［2026-10-19 深夜 C6 已裁（benchfix 窗）］18 条 = 7 删 / 3 留 / 8 设计。删除候选：ApprovalManager
+    7 方法（human_approval.rs:183/201/285/290/295/303/324 + re-export nt_core_self/mod.rs:68-70）、NtSecrets
+    3 符号（nt_secrets.rs，sandbox feature）、find_secrets（redaction.rs:132，已被 find_secret_spans 取代）。留用：exec_via_platform
+    / redact_preview（同文件生产调用，可去 pub 消噪）/ NtSecretSource。设计位：NtTriggerRule / nt_route_trigger / try_add_rule
+    / nt_apply_path_mode。2 条可见性修复曾做后因共享 target 锁（Blocking waiting for file lock 14m+）回滚未提交；删除项须先 --features
+    sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。
 - id: unwrap-97-per-owner-triage
   title: unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）
   status: pending
@@ -100,7 +114,12 @@ items:
   evidence: handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；--strict
     rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删
     −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64
-    NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理。［2026-10-19 深夜 triage（benchfix 窗）］HEAD 新可见 99（429→526(+97)→529(+3)→528(-1 net)）；族 = TradeStore 毒锁 33 + API handler 8 + crystal 短锁 32 + CDP 2 + bin/CLI 8 + API input-shape 5 + last-after-push 6 + startup 2 + 其他 3。最优先 42 条：TradeStore 33（nt_trade_store.rs:294 加 fn conn() -> Result<MutexGuard<'_, Connection>, String> 替换）+ API 8（api.rs:1500/1536/1570/1609/1657/1708/1828/1926 改 503）+ screen counter 1（crates/neotrix-neobot/src/nt_screen_record.rs:317）。未执行（贸易窗活跃 + 共享树锁竞争）；Top5 与避让清单见 handoff-2026-10-19-benchfix-absorbcleanup §3.4C。
+    NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理。［2026-10-19
+    深夜 triage（benchfix 窗）］HEAD 新可见 99（429→526(+97)→529(+3)→528(-1 net)）；族 = TradeStore 毒锁 33 + API handler
+    8 + crystal 短锁 32 + CDP 2 + bin/CLI 8 + API input-shape 5 + last-after-push 6 + startup 2 + 其他 3。最优先
+    42 条：TradeStore 33（nt_trade_store.rs:294 加 fn conn() -> Result<MutexGuard<'_, Connection>, String>
+    替换）+ API 8（api.rs:1500/1536/1570/1609/1657/1708/1828/1926 改 503）+ screen counter 1（crates/neotrix-neobot/src/nt_screen_record.rs:317）。未执行（贸易窗活跃
+    + 共享树锁竞争）；Top5 与避让清单见 handoff-2026-10-19-benchfix-absorbcleanup §3.4C。
 - id: test-action-install-url
   title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
   status: pending
@@ -149,8 +168,8 @@ items:
     9 组全绿（lib 14185✓ / full_pipeline 10✓ / g3_metrics 2✓ / healing 19✓ / main 8✓ / memory 10✓ / nt_shield
     148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
     field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
-    seal_drive D 待 run-67 落地后定策。
-    【拆分去向 2026-10-19 补记】architecture-constraints-ratchet（空模块 14 + L5 上行 7 棘轮债）与 cli-errors-hang（test 双腿挂死）自本票拆出为独立票（cli-errors-hang 已修复退场：8bd263329）。
+    seal_drive D 待 run-67 落地后定策。 【拆分去向 2026-10-19 补记】architecture-constraints-ratchet（空模块 14 + L5 上行 7
+    棘轮债）与 cli-errors-hang（test 双腿挂死）自本票拆出为独立票（cli-errors-hang 已修复退场：8bd263329）。
 - id: rea-headless-ghidra-adapter
   title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
   status: pending
@@ -172,7 +191,8 @@ items:
     等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys
     挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。
 - id: architecture-constraints-ratchet
-  title: architecture_constraints 棘轮债：空模块 15 存量 burn-down（余 6 面 2026-10-19 已定性闭合：注释/ALLOW 非依赖 + 命名规则现代化 + 门面对齐）
+  title: architecture_constraints 棘轮债：空模块 15 存量 burn-down（余 6 面 2026-10-19 已定性闭合：注释/ALLOW 非依赖 + 命名规则现代化
+    + 门面对齐）
   status: pending
   priority: low
   created: '2026-10-19'
@@ -186,85 +206,83 @@ items:
     7 条 —— handlers_consciousness/nt_audit.rs:486 / :860 · seal_core/self_iterating/loop_impl/seal_loop.rs:640
     · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非
     CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps
-    --strict 棘轮）。
-    【二轮补记 2026-10-19（CI run-71 全账 + 修复置）】CI test(ubuntu/macos) 实红 **7 个**
-    architecture_constraints 测试。在 68edce7ad 干净检出上全量复现（git archive + find/rg 复刻），
-    数字与 CI 逐条吻合：L1 16（6 注释 + 10 行尾 ALLOW 已裁决）· L2 1（纯注释）· L3 2（行尾 ALLOW）
-    · L5 7（全注释）· subdir 2（neotrix/mod.rs 合法门面 1 + 注释 1）· naming 433（旧规则=扁平时代
-    5 前缀，实测 543 L1 文件中 433 不合）· empty 15。根因=本测试未同步 check-layer-deps.sh 的
-    两项已裁决豁免（SIM-27 注释非依赖 + ADJUDICATED-EXEMPT 行尾 ALLOW，均 2026-10-09 裁决）
-    ⇒ 同型门规则漂移。修复（tests/architecture_constraints.rs，本窗）——① 依赖扫描对齐 bash 门
-    豁免（整行注释 + 行尾 ALLOW；豁免计数每次打印，L8 抑制器不遮视野）；② naming 规则现代化=
-    顶层模块根 nt_ 前缀（唯一例外 error_conversions.rs 入白名单，l3/l6 有同名同型家族）；
-    ③ neotrix/mod.rs 门面精确豁免（2026-09-30 B 方案回流裁决）；④ empty 转递减棘轮
-    EMPTY_MODULE_BASELINE=15（同 check-naming.sh / naming-baseline.txt 信任模型；只拦新增，下调需附干净检出重测）。
-    本机验证：cargo test -p neotrix --test architecture_constraints = 11 passed / 0 failed（含他窗 WIP 主树）；
-    变异取证 4/4 红（合成 L1 dep / subdir dep / naming / stub 四探针各自判红，注释+ALLOW 正控不误伤；
-    探针已即删）。⚠️ 本修早于 run-72 靶标（68edce7ad），CI 复核须等下一轮 run。收敛后本票余量
-    = **空模块 15 存量 burn-down**（合并/实现/删；先查消费者）；L5 上行 7 面已定性闭合（注释非依赖）。
-
+    --strict 棘轮）。 【二轮补记 2026-10-19（CI run-71 全账 + 修复置）】CI test(ubuntu/macos) 实红 **7 个** architecture_constraints
+    测试。在 68edce7ad 干净检出上全量复现（git archive + find/rg 复刻）， 数字与 CI 逐条吻合：L1 16（6 注释 + 10 行尾 ALLOW 已裁决）· L2
+    1（纯注释）· L3 2（行尾 ALLOW） · L5 7（全注释）· subdir 2（neotrix/mod.rs 合法门面 1 + 注释 1）· naming 433（旧规则=扁平时代 5
+    前缀，实测 543 L1 文件中 433 不合）· empty 15。根因=本测试未同步 check-layer-deps.sh 的 两项已裁决豁免（SIM-27 注释非依赖 + ADJUDICATED-EXEMPT
+    行尾 ALLOW，均 2026-10-09 裁决） ⇒ 同型门规则漂移。修复（tests/architecture_constraints.rs，本窗）——① 依赖扫描对齐 bash 门 豁免（整行注释
+    + 行尾 ALLOW；豁免计数每次打印，L8 抑制器不遮视野）；② naming 规则现代化= 顶层模块根 nt_ 前缀（唯一例外 error_conversions.rs 入白名单，l3/l6
+    有同名同型家族）； ③ neotrix/mod.rs 门面精确豁免（2026-09-30 B 方案回流裁决）；④ empty 转递减棘轮 EMPTY_MODULE_BASELINE=15（同 check-naming.sh
+    / naming-baseline.txt 信任模型；只拦新增，下调需附干净检出重测）。 本机验证：cargo test -p neotrix --test architecture_constraints
+    = 11 passed / 0 failed（含他窗 WIP 主树）； 变异取证 4/4 红（合成 L1 dep / subdir dep / naming / stub 四探针各自判红，注释+ALLOW
+    正控不误伤； 探针已即删）。⚠️ 本修早于 run-72 靶标（68edce7ad），CI 复核须等下一轮 run。收敛后本票余量 = **空模块 15 存量 burn-down**（合并/实现/删；先查消费者）；L5
+    上行 7 面已定性闭合（注释非依赖）。
 - id: arch-gates-windows-vacuous-pass
-  title: architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本窗已修（纯 Rust 遍历 + 空列表守卫），CI 复核待下一轮 run
+  title: architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本窗已修（纯
+    Rust 遍历 + 空列表守卫），CI 复核待下一轮 run
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: run-71 test(windows) 实证——同一棵树上 ubuntu/macos 全红（7 测试 16/1/2/0/7/2/433/15 条），windows
-    却 test_l1/test_l5/test_no_empty_modules/test_layer_naming/test_l2/test_l3/subdir 全 PASS。根因：测试经 `Command::new("find")`
-    取文件列表，windows 解析到 System32 的 find.exe（参数语义完全不同）→ 空 stdout ⇒ 零文件被扫描 ⇒ 零违规。
-    反证：直接对 lib.rs 调 rg 的 test_reports_crate_level_allow_dead_code 反而 panic（architecture_constraints.rs:45
-    "failed to run rg"，run-71 实测）。⇒ 该组测试在 windows 上**结构上不可能失败**（RUST-STANDARDS §17.11 家族）。
-    修复（f95c73ad6 后续提交，tests/architecture_constraints.rs）：① find 子进程 → 纯 Rust read_dir 递归遍历（无 PATH
-    依赖，windows 原生可用）；② 文件列表为空 ⇒ panic（"refusing to pass vacuously"，绝不真空通过）；③ rg 退出码 2
-    由静默空集改 fail-loud；④ 配守卫自证测试 test_scan_guard_fails_on_empty_tree（#[should_panic]，
-    证明守卫会失败）。本机复验：12 passed/0 failed + 变异探针 4/4 红。⚠️ windows 面真过须等下一轮 CI run
-    （run-72 靶标 68edce7ad 早于本修）；届时 windows 该测试组将首次**真扫描**（结果应与 ubuntu 一致）。
-
+  evidence: run-71 test(windows) 实证——同一棵树上 ubuntu/macos 全红（7 测试 16/1/2/0/7/2/433/15 条），windows 却 test_l1/test_l5/test_no_empty_modules/test_layer_naming/test_l2/test_l3/subdir
+    全 PASS。根因：测试经 `Command::new("find")` 取文件列表，windows 解析到 System32 的 find.exe（参数语义完全不同）→ 空 stdout ⇒ 零文件被扫描
+    ⇒ 零违规。 反证：直接对 lib.rs 调 rg 的 test_reports_crate_level_allow_dead_code 反而 panic（architecture_constraints.rs:45
+    "failed to run rg"，run-71 实测）。⇒ 该组测试在 windows 上**结构上不可能失败**（RUST-STANDARDS §17.11 家族）。 修复（f95c73ad6
+    后续提交，tests/architecture_constraints.rs）：① find 子进程 → 纯 Rust read_dir 递归遍历（无 PATH 依赖，windows 原生可用）；②
+    文件列表为空 ⇒ panic（"refusing to pass vacuously"，绝不真空通过）；③ rg 退出码 2 由静默空集改 fail-loud；④ 配守卫自证测试 test_scan_guard_fails_on_empty_tree（#[should_panic]，
+    证明守卫会失败）。本机复验：12 passed/0 failed + 变异探针 4/4 红。⚠️ windows 面真过须等下一轮 CI run （run-72 靶标 68edce7ad 早于本修）；届时
+    windows 该测试组将首次**真扫描**（结果应与 ubuntu 一致）。
 - id: ci-fmt-drift-sweep
   title: 全树 fmt 漂移清理（2098 文件/17334 hunk @1.95.0 钉版口径）—— 红线已改基线棘轮，存量待冻结窗口大扫
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: '干净检出（HEAD 97dc8888f 后）实测：`cargo fmt --all --check`（rustup 1.95.0 /
-    rustfmt 1.9.0-stable）= 2098 唯一文件 / 17334 个 hunk。现状：ci.yml fmt job 已由全树
-    硬门改为 plugins/scripts/check-fmt-baseline.sh --strict 棘轮（存量 2098 文件进
-    plugins/scripts/fmt-drift-baseline.txt 豁免，新增漂移 FAIL；--selftest 5/5 死/活两态
-    + /tmp 隔离树红/绿探针已取证）。⛔ 全量清理不可在**多窗共享工作树**直接跑 `cargo fmt
-    --all`（会改写他窗 WIP，把格式化噪音与未提交改动搅进同一批 diff）——须在冻结窗口：
-    ① 全仓 .rs mtime<10min 扫描确认无他窗 WIP；② 从干净检出（git archive/worktree）跑
-    `cargo fmt --all` 单 commit；③ 推送后各窗 pull/rebase 前先 commit 或 stash（先喊一声）；
-    ④ 完成后 check-fmt-baseline.sh --update-baseline 归零（棘轮保留，空基线=全树硬门）。
-    抬 rust-toolchain.toml 钉版亦须按脚本头注重记基线口径。'
-
-
+  evidence: 干净检出（HEAD 97dc8888f 后）实测：`cargo fmt --all --check`（rustup 1.95.0 / rustfmt 1.9.0-stable）=
+    2098 唯一文件 / 17334 个 hunk。现状：ci.yml fmt job 已由全树 硬门改为 plugins/scripts/check-fmt-baseline.sh --strict
+    棘轮（存量 2098 文件进 plugins/scripts/fmt-drift-baseline.txt 豁免，新增漂移 FAIL；--selftest 5/5 死/活两态 + /tmp 隔离树红/绿探针已取证）。⛔
+    全量清理不可在**多窗共享工作树**直接跑 `cargo fmt --all`（会改写他窗 WIP，把格式化噪音与未提交改动搅进同一批 diff）——须在冻结窗口： ① 全仓 .rs mtime<10min
+    扫描确认无他窗 WIP；② 从干净检出（git archive/worktree）跑 `cargo fmt --all` 单 commit；③ 推送后各窗 pull/rebase 前先 commit
+    或 stash（先喊一声）； ④ 完成后 check-fmt-baseline.sh --update-baseline 归零（棘轮保留，空基线=全树硬门）。 抬 rust-toolchain.toml
+    钉版亦须按脚本头注重记基线口径。
 - id: windows-ledger-42-closure
-  title: 'windows ledger 42 条修复收口（c1ad8bac5；run-71 验收 + hook×8/tui×7 他窗遗留 15 条）'
+  title: windows ledger 42 条修复收口（c1ad8bac5；run-71 验收 + hook×8/tui×7 他窗遗留 15 条）
   status: pending
   priority: high
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'run-69（39211331993 @ea446b179）windows test 面 58 红 ⇒ 修 42 条（提交 c1ad8bac5， 19 文件 147+/33-；随他窗 aaae2ae28 推送进远端；git log -S 五条特征串归属自查全指 c1ad8bac5）。 分族：cfg(unix) 平台门（re_jadx×5/model_cli）、平台等价探针（cmd /C、PATHEXT）、句柄写权 （LockFileEx 拒只写/FlushFileBuffers 需写权）、文件名净化（线程名 `::`）、路径归一 `/`×6、 Instant checked_sub×2、guard 原始路径兜底（连坐 enforcer）、RFC 6761 localhost、 self_healing 确定性组件、temp_dir 夹具。本机 macOS 全绿 + 锁审计 0；windows-cfg 编译 复核=干净检出 gnu 复跑（@da9d93834，--keep-going）rc=0：c1ad8bac5 19 文件零错；msvc 交叉被 ring/cc 无 SDK 阻断。同树另二系统性红因已另修：daemon 簇 75f18f224 / experience 半提交 da9d93834。遗留 15 条 = nt_hook_exec×8 + nt_tui_app×7（他窗在修文件内，进程实证）。run-71 windows 面验收：58 → ≤15 且余项全部 落入他窗两文件；否则逐条归因。另记中途自踩：arch_fitness 首版 4 反斜杠非法 char literal 被 R-P16 复读抓出（反斜杠字面量须显式构串）。'
-
+  evidence: run-69（39211331993 @ea446b179）windows test 面 58 红 ⇒ 修 42 条（提交 c1ad8bac5， 19 文件 147+/33-；随他窗
+    aaae2ae28 推送进远端；git log -S 五条特征串归属自查全指 c1ad8bac5）。 分族：cfg(unix) 平台门（re_jadx×5/model_cli）、平台等价探针（cmd
+    /C、PATHEXT）、句柄写权 （LockFileEx 拒只写/FlushFileBuffers 需写权）、文件名净化（线程名 `::`）、路径归一 `/`×6、 Instant checked_sub×2、guard
+    原始路径兜底（连坐 enforcer）、RFC 6761 localhost、 self_healing 确定性组件、temp_dir 夹具。本机 macOS 全绿 + 锁审计 0；windows-cfg
+    编译 复核=干净检出 gnu 复跑（@da9d93834，--keep-going）rc=0：c1ad8bac5 19 文件零错；msvc 交叉被 ring/cc 无 SDK 阻断。同树另二系统性红因已另修：daemon
+    簇 75f18f224 / experience 半提交 da9d93834。遗留 15 条 = nt_hook_exec×8 + nt_tui_app×7（他窗在修文件内，进程实证）。run-71
+    windows 面验收：58 → ≤15 且余项全部 落入他窗两文件；否则逐条归因。另记中途自踩：arch_fitness 首版 4 反斜杠非法 char literal 被 R-P16 复读抓出（反斜杠字面量须显式构串）。
 - id: neobot-ownerauth-nonmac-unused-pathbuf
-  title: 'nt_owner_auth.rs 非 macOS 平台 unused PathBuf（-D warnings 下 linux+windows check 双红潜伏）'
+  title: nt_owner_auth.rs 非 macOS 平台 unused PathBuf（-D warnings 下 linux+windows check 双红潜伏）
   status: pending
   priority: high
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: '本窗 gnu 交叉检查（cargo check --target x86_64-pc-windows-gnu --all-targets -D warnings）在依赖面抓到：crates/neotrix-neobot/src/nt_owner_auth.rs:30 unused import（PathBuf 唯一用途在 L97-98 #[cfg(target_os = "macos")] ensure_helper 返回型； L135 非 mac 桩不带）。root `neotrix` 依赖 neobot（根 Cargo.toml L49）且 CI check 命令为 `cargo check -p neotrix`（ci.yml L132-133）⇒ 该文件一经提交，linux/windows 两个 check job 在 -D warnings 下均红；macOS 本地不可见。⚠️ 抓到时该文件为他窗 untracked WIP（mtime 16:28），本窗未动；若已随他窗提交而仍未修，可直接修：L30 改 `use std::path::Path;` + `#[cfg(target_os = "macos")] use std::path::PathBuf;`。 验收：linux/windows 目标 `cargo check -p neotrix` 过 + 本机 cargo xl 绿。'
-- id: pdf-font-finder-linux-scan-gap
-  title: 'find_system_font_for_text Linux 扫描盲区（候选无 Noto CJK + /usr/share/fonts 深度=1）'
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: '来源=a98147c91 字体嵌入修复连带发现（pdf.rs:295-323 代码事实）：候选表无 Noto CJK 路径、 /usr/share/fonts 仅扫深度 1 ⇒ 发行版常见布局（truetype/noto、opentype/noto 等子目录）全不入列， Linux 上 CJK 嵌入可能恒 None。fix 方向=深扫（walkdir）或补候选目录；真覆盖过滤器语义不变。 验收=真实发行版布局用例或实测 + 本机回归绿。'
-
+  evidence: '本窗 gnu 交叉检查（cargo check --target x86_64-pc-windows-gnu --all-targets -D warnings）在依赖面抓到：crates/neotrix-neobot/src/nt_owner_auth.rs:30
+    unused import（PathBuf 唯一用途在 L97-98 #[cfg(target_os = "macos")] ensure_helper 返回型； L135 非 mac 桩不带）。root
+    `neotrix` 依赖 neobot（根 Cargo.toml L49）且 CI check 命令为 `cargo check -p neotrix`（ci.yml L132-133）⇒ 该文件一经提交，linux/windows
+    两个 check job 在 -D warnings 下均红；macOS 本地不可见。⚠️ 抓到时该文件为他窗 untracked WIP（mtime 16:28），本窗未动；若已随他窗提交而仍未修，可直接修：L30
+    改 `use std::path::Path;` + `#[cfg(target_os = "macos")] use std::path::PathBuf;`。 验收：linux/windows
+    目标 `cargo check -p neotrix` 过 + 本机 cargo xl 绿。'
 - id: performance-bench-name-drift
-  title: 'performance.yml bench 名单已对齐 5/5（显式 [[bench]]）+ schedule 空 sample_size 恒红已修；余 NTS-D05 CI bake（gh-pages 数据面 + 1 周观察）'
+  title: performance.yml bench 名单已对齐 5/5（显式 [[bench]]）+ schedule 空 sample_size 恒红已修；余 NTS-D05 CI bake（gh-pages
+    数据面 + 1 周观察）
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: '2026-10-19 深夜（benchfix 窗）修复：① `BENCH_TARGETS` 单一事实源 = act_c3 memory_bench repair_c3 security_bench shield_c3（Cargo.toml 显式 `[[bench]] harness=false` 5 条；未列入 mail_benchmark（stub）与 neotrix_benchmarks（自定义 main）。原 workflow 引 9 名，其中 core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3 六名无目标）；② schedule 触发时 `github.event.inputs.sample_size` 为空（workflow_dispatch 的 default 不作用于 schedule）⇒ `--sample-size` 缺值恒红，已 shell 兜底 `${SAMPLE_SIZE:-10}`；③ 新增 Verify bench targets preflight，活态 rc=0 / 注入 memory_c3 死态 rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。验收限制：`cargo bench --no-run` 在共享 target 锁排队 19m37s（0% CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05 性能回归门（跨机器基线不可比；`make bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini 无 runner 属设计（evals/VERIFICATION.md:24）。'
+  evidence: 2026-10-19 深夜（benchfix 窗）修复：① `BENCH_TARGETS` 单一事实源 = act_c3 memory_bench repair_c3 security_bench
+    shield_c3（Cargo.toml 显式 `[[bench]] harness=false` 5 条；未列入 mail_benchmark（stub）与 neotrix_benchmarks（自定义
+    main）。原 workflow 引 9 名，其中 core_bench/vector_ops/seal_loop/real_tasks/capability_c3/memory_c3 六名无目标）；②
+    schedule 触发时 `github.event.inputs.sample_size` 为空（workflow_dispatch 的 default 不作用于 schedule）⇒ `--sample-size`
+    缺值恒红，已 shell 兜底 `${SAMPLE_SIZE:-10}`；③ 新增 Verify bench targets preflight，活态 rc=0 / 注入 memory_c3 死态
+    rc=1（bash 复证，非 zsh 分词）；④ 运行名单由 env 生成，summary 表同源。验收限制：`cargo bench --no-run` 在共享 target 锁排队 19m37s（0%
+    CPU，日志 23:05 后冻结，多窗 cargo 并发）已中止，未取得 rc；名字真实性由 cargo metadata + preflight 双态替代。余：NTS-D05 性能回归门（跨机器基线不可比；`make
+    bench-compare` 本地 critcmp 路径已有，CI 侧 gh-pages 数据面 + 1 周 bake 未建，P3）；critcmp 为本地可选工具；gaia_mini 无 runner
+    属设计（evals/VERIFICATION.md:24）。
