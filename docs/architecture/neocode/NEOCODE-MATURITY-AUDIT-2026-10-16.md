@@ -85,7 +85,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 ### P2（补强，按需）
 
 - ~~E10 provider 抽象~~ → **落地 2026-10-17**（`4e1101f21`＋`8e69e904e`；provider 维可用，effort 待执行面）。
-- ~~F7/F8 真渲染（mermaid/latex 需外部引擎；预览窗（I6/I4）已就位——条件收窄为引擎接入；占位已诚实，不谎画）~~ → **F7 文本 tier 已落（2026-10-19，`db9cc5b80`＋`5a65365bc`；零依赖 `parse_mermaid` 子集→`render_mermaid_ascii`，失败回退原文不谎画；解析器 5 测＋TUI 3 测＋变异探针 6/6 红）**；F8（LaTeX→Unicode＋内联 `$…$` 切分）评估后 **defer 为新能力批**（仓内零 LaTeX 资产、`latex_placeholder` 零生产消费者）。
+- ~~F7/F8 真渲染（mermaid/latex 需外部引擎；预览窗（I6/I4）已就位——条件收窄为引擎接入；占位已诚实，不谎画）~~ → **F7 文本 tier 已落（2026-10-19，`db9cc5b80`＋`5a65365bc`；零依赖 `parse_mermaid` 子集→`render_mermaid_ascii`，失败回退原文不谎画；解析器 5 测＋TUI 3 测＋变异探针 6/6 红）**；F8（LaTeX→Unicode＋内联 `$…$` 切分）**新能力批已落（2026-10-19，`b72b45d96`＋`139b334c6`）**：零依赖 fail-closed 子集 `render_latex_ascii`／`render_latex_inline`（希腊字母/运算/上下标/frac/√∛/text 族/mathbb；未知⇒`None` 回退原文）＋`split_inline` 行内切 `InlinePart::Math`＋TUI `FenceKind` 泛化；占位 `latex_placeholder`／`mermaid_placeholder` 退役（全仓零消费者实证）；探针 6/6 红。`mathRendering:image`（像素排版）仍 P2 需 I3 探针。
 - Sixel 编码器（仅当 Foot/mlterm 真用户出现；选路已预留位）。
 - doom 促触发（观测→中断提示端到端，mock engine；W3-B3 原验收）。
 - plan 输出例外口（OpenCode Tier-2 票：跨 neobot gate＋can_act，需设计写位）。

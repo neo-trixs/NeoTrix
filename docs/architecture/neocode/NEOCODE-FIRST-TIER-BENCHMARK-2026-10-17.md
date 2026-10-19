@@ -66,7 +66,7 @@
 - ⚠️ 先读后裁：v2「合并绘制」是**重绘节流**，与 `replay::coalesce_chunks`（流式块合并）职责不同；接入前定点二者关系（消费或归并），⛔ 不留双实现。
 - 验收：渲染臂单测＋真机一格；探针摘接线变红。量级 Tier2。
 - ✅ **落地记（2026-10-17，提交 `552ab6832`）**——四部分档，非全接：
-  - **已接 3**：① `markdown`→`transcript_lines`/`md_line`（围栏态**从第 0 行全量推进**——只喂可见段会让代码行退化为散文，探针 `:1912` 实测；围栏线 dim、围栏内代码/行内码 meta；F7/F8 占位替换仍 P2，不谎画）；② `replay::fold_long_line`→**入档处**四处（`▶`/doom/窗口行/`[旁问]`；>1000 字符截断＋`… N chars folded`；全链只折一层防二次折叠）；③ `truncate::truncate_middle`→实录块标题（上游「标题过宽先缩中部」契约）。
+  - **已接 3**：① `markdown`→`transcript_lines`/`md_line`（围栏态**从第 0 行全量推进**——只喂可见段会让代码行退化为散文，探针 `:1912` 实测；围栏线 dim、围栏内代码/行内码 meta；F7/F8 文本 tier 已落（2026-10-19：mermaid→ASCII 图、latex→Unicode 转换文，失败均回退原文；占位已退役），`mathRendering:image` 像素排版仍 P2 需 I3 探针）；② `replay::fold_long_line`→**入档处**四处（`▶`/doom/窗口行/`[旁问]`；>1000 字符截断＋`… N chars folded`；全链只折一层防二次折叠）；③ `truncate::truncate_middle`→实录块标题（上游「标题过宽先缩中部」契约）。
   - **记 defer**（接不进去的诚实理由）：`coalesce_chunks`＝v2 以 `push_str` **到达时**已合并、「逐 chunk 重放」路径不存在 ⇒ 无触发点（R-P79 反向）；`toolcard`＝种类属**数据源**（drive subtask 无 kind，按内容猜＝谎画）⇒ 待 T4 类型化事件；`render_segment`/permission 永不截断＝v2 无权限段承载位 ⇒ 随 T4 权限显示一并裁。
   - 「合并绘制」勘定：v2 节流（重绘调度）与 `coalesce_chunks`（流式块合并）职责不同 ⇒ 不改、不并（防双实现）。
   - 验证：主树因子窗 trade WIP 结构性不可编译 ⇒ 按「只信干净检出」在 `git worktree add --detach d33cac297`＋本文件副本上跑全量 `--lib`＝**14027/0**；探针 ×4 均在精确断言处红后逐字节还原（md5 `7ec510…`）。

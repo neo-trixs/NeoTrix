@@ -684,3 +684,48 @@ LaTeX→Unicode＝fenced 块投影＋内联 `$…$`/`$$…$$` 切分（`InlinePa
 
 **下一步**：F8（LaTeX 文本 tier：fenced 投影＋内联 `$` 切分，先纯函数＋测试再接线）；
 Wave D 真机五格（环境触发）；L9 vim 完整机（专用窗）；他窗 4 条门告警待其提交时收口。
+
+### 追加段 21（2026-10-19 · F8 LaTeX→Unicode 文本 tier 落地：RULES 切分＋fail-closed 渲染器＋TUI 接线＋6/6 探针）
+
+F8 批三提交：`b72b45d96`（A 代码）→`139b334c6`（B 裁占位）→本段（C 文档，批内同提交）。
+
+**F8-A（`b72b45d96`，4 文件 +853/−66）**
+- RULES：`split_inline`（原 `split_inline_code`）切出 `InlinePart::Math`（**原始切片含定界符**，
+  渲染层剥离；同长收尾＋内容非空且首尾无空白；货币串 `$5 与 $6`／≥3 连串不误配；码内不解释 `$`）＋2 测。
+- TRANSFORM：`render_latex_ascii`／`render_latex_inline`（零依赖 fail-closed 子集）——希腊字母（大小写）／
+  运算·关系·集合·箭头·点符／上下标（逐字符映射，有一枚映射不上⇒`^(…)`/`_(…)` 形状回退；`^\circ`⇒°）／
+  frac⇒`(a)/(b)`／sqrt（`[3]`⇒∛，其他指数拒）／text 族／mathbb（ℝℂℕℚℤℍ）／`\\` 换行、`%` 注释、>4000 字符拒；
+  未知命令/环境/对齐/散 `$`/括号不配 ⇒ `None`＋5 测。
+- TUI：mermaid 单一缓冲泛化为 `FenceKind{Mermaid,Latex}`＋`fenced_block_lines`（同时消除
+  `.expect("mermaid buffering")`）；`md_line` 增 `Math` 臂（转换成功 meta、失败原样 Span）＋4 测。
+
+**验证（隔离面＋探针）**
+- 隔离树 `.worktrees/ntprobe_f8`（基线 `6955b7d74`＋F8 四文件）：rules 479/0、lib **14194/0/41i**。
+- 探针 **P31–P36 全红（ALL_6_RED_OK）**：fail-closed 矩阵／符号表／上标表／TUI latex 接线／回退／
+  行内 math；每枚恰 1 failed＋字节级还原 OK＋终检 PS1 绿；残差 0；探针树已 prune。
+- V 链（主树，构建锁串行）：R1 rules 479/0；R2 `check --all-targets -p neotrix` 0（0 warning）；
+  R4 bins build 0；**R3 lib 14188p/1f＝他窗 WIP**（`anthropic.rs::parse_usage`，`M`＋`-mmin -60` 实证，
+  与 F8 零交集；他窗同刻并发 `cargo test`）；F8 四新测在主树亦全绿。
+- 事故：服务重启一次，P32 飞行中被斩——法证＝残留 `alpha→a` 变异体；从主树还原（sha 相等）＋
+  脚本加断点续跑（`resume_skip=['P31']`）完成；P31 判定取自斩前 results.log。
+
+**F8-B（`139b334c6`，+1/−39）**：`mermaid_placeholder`／`latex_placeholder` 退役——全仓无截断枚举
+证实零生产消费者（仅定义/re-export/自测三处）；删定义＋re-export＋`placeholders_mark_not_render`；
+rules 478/0（479−1）。
+
+**F8-C（本段同提交）**：tasklist F8 行 DONE（镜像 F7 行式样）；audit `:88`「F8 defer」→「已落」；
+benchmark `:69` 占位 P2 注更新。
+
+**收工自查**：
+- [x] `--only` 提交×2＋`git log -S` 归属自查（`b72b45d96`／`139b334c6` 均唯我；分支包含已核）
+- [x] `nt_lock_audit.py`＝**0 可疑（2026-10-19 11:51 重跑，F8 .rs 落地后）**
+- [x] 探针零残留（prune 后 worktree 列表仅主树）＋脚本落 `…/opencode/f8_mutations.py`（含断点续跑）
+- [x] R-P16：改后重读四文件关键区（渲染器头／import／泛化缓冲／FenceKind／md_line／lib re-export）逐处核位
+- [x] 他窗 WIP 勘正记录（anthropic 1 failed 归其窗，证据在 `…/opencode/f8_vchain/`；其脏文件未碰）
+
+**下一步**：L9 vim 完整机（专用窗）——侦察裁定：纯机（`nt_neocode_vim.rs` 4 测）＋v1 门
+（`nt_dialogue_tui.rs` 14 测）已落，但 **v2 生产 TUI 无 `/vim` 路由 ⇒ vim 门结构性不可达**
+（`nt_tui_app.rs` SLASH_COMMANDS/dispatch_slash 零 vim；audit P1-2「`/vim` 全键可达」不成立）
+＝先修 v2 路由断层再扩键面（`/` 搜索条同为文档级缺口）；Wave D 真机五格（环境触发：LLM 网络受阻＋
+物理终端/鼠标；两套口径见 audit `:92`／UNIFIED-PLAN §4 表）；他窗 anthropic WIP 1 failed 待其收口；
+他窗 4 条 NEW 死链待其提交时自理。
