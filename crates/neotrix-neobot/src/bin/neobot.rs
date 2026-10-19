@@ -267,6 +267,14 @@ enum Cmd {
     /// session-new|load|prompt|cancel；set_mode/terminal/elicitation 显式拒）。
     /// stdin 读帧，stdout 只出协议帧，诊断走 stderr。
     Acp,
+    /// 贸易域 MCP stdio 服务器（批 VI）：P1-4 默认采购配置
+    /// （`nt_mcp_bridge::default_procurement_mcp_servers`）三条命令
+    /// `neobot trade … --stdio` 的真实宿主。NDJSON JSON-RPC 2.0；
+    /// stdin 读帧，stdout 只出协议帧，诊断走 stderr。
+    Trade {
+        #[command(subcommand)]
+        cmd: TradeMcpCmd,
+    },
     /// T-R4b-4 聊天伴侣（R4b 最小可聊天出口）：发一轮 → SSE 式逐 delta 打印
     /// → Ctrl-C 即取消（本地 StopToken，C1/C2/B1 全链生效，任务落 Cancelled）。
     /// 无 UI、无常驻：对齐 R4a“窄切先拿反馈”先例，桌面壳留 R4c/d。
@@ -294,6 +302,37 @@ enum Cmd {
     Approvals {
         #[command(subcommand)]
         cmd: ApprovalsCmd,
+    },
+}
+
+/// 贸易域 MCP 子命令（三个域与 P1-4 默认采购配置的三条命令一一对应；
+/// `--stdio` 为配置逐字携带的形态旗标 —— 本命令只有 stdio 一种形态）。
+#[derive(Debug, Subcommand)]
+enum TradeMcpCmd {
+    /// 采购申请单域（创建/列表/明细/决策）。
+    PurchaseRequests {
+        #[arg(long, help = "MCP stdio 形态（唯一形态；读 stdin 出 stdout）")]
+        stdio: bool,
+    },
+    /// 询价单域（创建/列表/明细/发出/报价/比价/授单）。
+    Inquiries {
+        #[arg(long, help = "MCP stdio 形态（唯一形态；读 stdin 出 stdout）")]
+        stdio: bool,
+    },
+    /// 库存域。
+    Inventory {
+        #[command(subcommand)]
+        cmd: TradeInventoryCmd,
+    },
+}
+
+/// 库存域子命令。
+#[derive(Debug, Subcommand)]
+enum TradeInventoryCmd {
+    /// 智能补货建议（库存 + 日均销量 → 补货量）。
+    Replenishment {
+        #[arg(long, help = "MCP stdio 形态（唯一形态；读 stdin 出 stdout）")]
+        stdio: bool,
     },
 }
 
@@ -878,6 +917,7 @@ fn real_main() -> Result<(), NtBotError> {
         Cmd::Completions { shell } => cmd_completions(&shell),
         Cmd::Gateway { addr, auth_file } => cmd_gateway(&addr, auth_file.as_deref()),
         Cmd::Acp => cmd_acp(),
+        Cmd::Trade { cmd } => cmd_trade(cmd),
         Cmd::Chat { text, title, convo, hop_timeout_secs } => cmd_chat(
             &text,
             &title,
@@ -2339,6 +2379,32 @@ fn cmd_acp() -> Result<(), NtBotError> {
         std::sync::Arc::new(cfg),
     ));
     neotrix_neobot::nt_acp::serve_stdio(agent);
+    Ok(())
+}
+
+/// `neobot trade <domain> --stdio`：贸易域 MCP stdio 服务器（批 VI）。
+///
+/// 配置读取 best-effort：外部 Agent 可能在 `neobot init` 未跑时拉起本服务器；
+/// 后端基址缺省走 `$NEOTRIX_TRADE_API_BASE`（执行期才需要——工具调用时诚实失败）。
+fn cmd_trade(cmd: TradeMcpCmd) -> Result<(), NtBotError> {
+    use neotrix_neobot::nt_trade_mcp::{serve_stdio, TradeMcpDomain};
+    let domain = match cmd {
+        TradeMcpCmd::PurchaseRequests { stdio: _ } => TradeMcpDomain::PurchaseRequests,
+        TradeMcpCmd::Inquiries { stdio: _ } => TradeMcpDomain::Inquiries,
+        TradeMcpCmd::Inventory { cmd } => match cmd {
+            TradeInventoryCmd::Replenishment { stdio: _ } => {
+                TradeMcpDomain::InventoryReplenishment
+            }
+        },
+    };
+    let cfg = match load_config() {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("neobot trade: 配置读取失败（用缺省 + env 兜底）：{e}");
+            neotrix_neobot::NeobotConfig::default()
+        }
+    };
+    serve_stdio(domain, &cfg);
     Ok(())
 }
 

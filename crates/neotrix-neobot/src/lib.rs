@@ -160,6 +160,9 @@ pub mod nt_tool_evidence;
 pub mod nt_trade_routes;
 /// `trade_call` agent 工具执行面（SIM-69）：模型→路由表 allowlist→core HTTP。
 pub mod nt_trade_call;
+/// 贸易域 MCP stdio 服务器（批 VI）：`neobot trade … --stdio` 真宿主，
+/// 服务 P1-4 默认采购 MCP 配置（NDJSON JSON-RPC 2.0，工具透传 core HTTP）。
+pub mod nt_trade_mcp;
 pub mod nt_types;
 /// S2 进化环：UI 模式库 + 提案评估机（纯函数，输入为遥测行）。
 pub mod nt_ui_patterns;
