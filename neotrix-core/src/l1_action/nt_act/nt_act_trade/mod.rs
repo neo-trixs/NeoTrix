@@ -21,6 +21,7 @@ pub mod nt_trade_pipeline;
 pub mod nt_trade_supplier_mgmt;
 pub mod nt_trade_supplier_onboarding;
 pub mod nt_trade_ledger;
+pub mod nt_trade_ids;
 // ── 2026-10-19：clippy 残余 scoped allow ×2（run-66 实测；本机 1.94 下 rc=0 仅此 2 条）──
 //   nt_trade_inquiry.rs:206 `clippy::question_mark`（let-else ⇒ ? 建议）、
 //   nt_trade_store.rs:1559 `clippy::redundant_closure`。后者所在文件属他窗禁编区
