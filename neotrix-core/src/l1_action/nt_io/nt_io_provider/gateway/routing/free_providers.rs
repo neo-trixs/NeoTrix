@@ -85,17 +85,10 @@ impl GroqProvider {
             .to_string();
 
         let model = v["model"].as_str().unwrap_or("unknown").to_string();
-        let usage = v["usage"]
-            .as_object()
-            .map(|u| Usage {
-                prompt_tokens: u["prompt_tokens"].as_u64().unwrap_or(0) as u32,
-                completion_tokens: u["completion_tokens"].as_u64().unwrap_or(0) as u32,
-                total_tokens: u["total_tokens"].as_u64().unwrap_or(0) as u32,
-                // 2026-09-27: 免费代理层通用 shape, 无 cache 上报, 恒 0。
-                cache_read_tokens: 0,
-                cache_write_tokens: 0,
-            })
-            .unwrap_or_default();
+        // 2026-10-19 记账修复：与流式路径共用 `parse_openai_usage` ——
+        // `prompt_tokens_details.cached_tokens` / DeepSeek `prompt_cache_hit_tokens`
+        // 别名链此前只接在流式块上，非流式一律 cache_read=0（高估近 10×）。
+        let usage = parse_openai_usage(&v["usage"]);
 
         let finish = match v["choices"][0]["finish_reason"].as_str() {
             Some("stop") => FinishReason::Stop,
@@ -361,17 +354,8 @@ impl LlmProvider for OpenRouterProvider {
                     .unwrap_or("")
                     .to_string();
                 let model = v["model"].as_str().unwrap_or("unknown").to_string();
-                let usage = v["usage"]
-                    .as_object()
-                    .map(|u| Usage {
-                        prompt_tokens: u["prompt_tokens"].as_u64().unwrap_or(0) as u32,
-                        completion_tokens: u["completion_tokens"].as_u64().unwrap_or(0) as u32,
-                        total_tokens: u["total_tokens"].as_u64().unwrap_or(0) as u32,
-                        // 2026-09-27: 免费代理层通用 shape, 无 cache 上报, 恒 0。
-                        cache_read_tokens: 0,
-                        cache_write_tokens: 0,
-                    })
-                    .unwrap_or_default();
+                // 同 Groq 非流式：走统一别名链，不再强制 cache_read=0。
+                let usage = parse_openai_usage(&v["usage"]);
                 let finish = match v["choices"][0]["finish_reason"].as_str() {
                     Some("stop") => FinishReason::Stop,
                     Some("length") => FinishReason::Length,
@@ -797,17 +781,8 @@ impl LlmProvider for CerebrasProvider {
                         .unwrap_or("")
                         .to_string(),
                     model: v["model"].as_str().unwrap_or("").to_string(),
-                    usage: v["usage"]
-                        .as_object()
-                        .map(|u| Usage {
-                            prompt_tokens: u["prompt_tokens"].as_u64().unwrap_or(0) as u32,
-                            completion_tokens: u["completion_tokens"].as_u64().unwrap_or(0) as u32,
-                            total_tokens: u["total_tokens"].as_u64().unwrap_or(0) as u32,
-                            // 2026-09-27: 免费代理层通用 shape, 无 cache 上报, 恒 0。
-                            cache_read_tokens: 0,
-                            cache_write_tokens: 0,
-                        })
-                        .unwrap_or_default(),
+                    // 同 Groq 非流式：走统一别名链，不再强制 cache_read=0。
+                    usage: parse_openai_usage(&v["usage"]),
                     finish_reason: FinishReason::Stop,
                     tool_calls: None,
                     reasoning: None,

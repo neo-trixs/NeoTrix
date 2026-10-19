@@ -810,8 +810,14 @@ impl GatewayV2 {
                 };
                 let hints = rc.lookahead_hints(&rc_key);
                 if !hints.is_empty() {
-                    let (_, _) = rc.prefetch_lookahead(&hints);
-                    self.response_cache_prefetches.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    // P0-7 lookahead：只累计**真实命中**。旧实现每次插入都 +1，
+                    // 而 hint 键（`{model}|fp=lookahead:N`）当前无生产者 ⇒ 生产中
+                    // 恒 miss，那个计数是「尝试次数」不是「命中」，属于不可失败的假遥测。
+                    let (hits, _) = rc.prefetch_lookahead(&hints);
+                    if hits > 0 {
+                        self.response_cache_prefetches
+                            .fetch_add(hits as u64, std::sync::atomic::Ordering::Relaxed);
+                    }
                 }
             }
         }
@@ -844,20 +850,27 @@ impl GatewayV2 {
     /// - 消息内 `tool_calls` 的 `id/name/arguments`（多轮工具对话的身份面）；
     /// - `tool_call_id`（工具回执归属）；
     /// - `temperature`（采样参数；`f32` 用 `{:?}` 保确定位串，NaN 也不 panic）；
-    /// - 既有：`max_tokens` / `thinking_budget` / 工具集名字（排序）/ `structured_output` /
+    /// - **工具全量身份**：`name + description + input_schema`（排序归一顺序）；
+    /// - **`provider_params`**（排序归一迭代序；值不同 ⇒ 键不同）；
+    /// - **`image_data` 的 64 位指纹**（视觉输入是请求身份面；原始 base64 不入键）；
+    /// - 既有：`max_tokens` / `thinking_budget` / `structured_output` /
     ///   `cacheable_prefix_tokens`。
+    ///
+    /// ⛔ `constraint_json` 刻意不入键（不进入 provider 请求体，入键只会假 miss）。
     ///
     /// ⛔ 键里**不放** provider 名（`key_for_request` 首段已含 model；本仓约定
     /// `{provider}/{model}`，provider 前缀在 model 字符串内）。
     pub(crate) fn prompt_cache_key(&self, request: &LlmRequest) -> String {
         let content = self.prompt_text(request);
-        let mut tools: Vec<&str> = request
+        // 工具身份面：name + description + input_schema 全量。同 name 不同 schema
+        // 对 provider 是两个不同请求（旧键只看 name ⇒ 撞键）。
+        let mut tools: Vec<String> = request
             .tools
             .iter()
-            .map(|t| t.name.as_str())
+            .map(|t| format!("{}|{}|{}", t.name, t.description, t.input_schema))
             .collect::<Vec<_>>();
         tools.sort_unstable();
-        let tools_fp = tools.join(",");
+        let tools_fp = tools.join(";");
         let structured_fp = match &request.structured_output {
             Some(s) => serde_json::to_string(s).unwrap_or_else(|e| {
                 log::warn!("[gateway] structured_output serialization failed for cache key: {}", e);
@@ -865,6 +878,25 @@ impl GatewayV2 {
             }),
             None => String::new(),
         };
+        // provider 专用参数：HashMap 迭代序不稳定，排序后全量入键。
+        let mut params: Vec<String> = request
+            .provider_params
+            .iter()
+            .map(|(k, v)| format!("{}={}", k, v))
+            .collect::<Vec<_>>();
+        params.sort_unstable();
+        let params_fp = params.join(";");
+        // 图像：data-URI/base64 可能上 MB —— 只入 64 位指纹（键不膨胀）；
+        // 同文本不同图像必须是不同键（视觉输入是请求身份的一部分）。
+        let image_fp = request
+            .image_data
+            .as_deref()
+            .map(|img| {
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                img.hash(&mut h);
+                format!("{:016x}", h.finish())
+            })
+            .unwrap_or_default();
         // 逐消息身份面：role 参与；tool_calls / tool_call_id 参与。
         let msgs_fp = request
             .messages
@@ -888,14 +920,18 @@ impl GatewayV2 {
             })
             .collect::<Vec<_>>()
             .join("\n");
+        // ⛔ `constraint_json` 不入键：全仓无 provider 转换器消费（2026-10-19 复核），
+        // 它若入键只会制造假 miss。
         format!(
-            "{}|msgs=[{}]|temp={:?}|max={}|think={:?}|tools=[{}]|struct={}|prefix={:?}",
+            "{}|msgs=[{}]|temp={:?}|max={}|think={:?}|tools=[{}]|params=[{}]|img={}|struct={}|prefix={:?}",
             content,
             msgs_fp,
             request.temperature,
             request.max_tokens,
             request.thinking_budget,
             tools_fp,
+            params_fp,
+            image_fp,
             structured_fp,
             request.cacheable_prefix_tokens
         )
@@ -988,6 +1024,102 @@ mod tests {
             ResponseCache::key_for_request("prov-a/m", "fp"),
             ResponseCache::key_for_request("prov-b/m", "fp"),
             "provider/model 维必须参与缓存键"
+        );
+    }
+
+    /// F2 补强（2026-10-19）：旧键只看工具**名字**，且完全忽略 `provider_params`
+    /// 与 `image_data` —— 三者都是 provider 请求身份面，任一不同都会拿到错误响应。
+    /// 反证：`constraint_json` 不进 provider 请求体，**刻意不入键**（防假 miss）。
+    #[test]
+    fn test_response_cache_key_covers_image_params_tool_schema() {
+        use crate::l1_action::nt_core_llm::Tool;
+
+        let gw = GatewayV2::new();
+        let base = LlmRequest::new("llm7/m", "describe");
+
+        // image_data：同文本不同图 ⇒ 不同键；无图 vs 有图也必须是不同键。
+        let mut img_a = base.clone();
+        img_a.image_data = Some("data:image/png;base64,AAAA".into());
+        let mut img_b = base.clone();
+        img_b.image_data = Some("data:image/png;base64,BBBB".into());
+        assert_ne!(
+            gw.prompt_cache_key(&img_a),
+            gw.prompt_cache_key(&img_b),
+            "不同图像不得共用缓存键"
+        );
+        assert_ne!(
+            gw.prompt_cache_key(&base),
+            gw.prompt_cache_key(&img_a),
+            "无图 vs 有图不得共用缓存键"
+        );
+
+        // provider_params：值不同 ⇒ 键不同；插入顺序不同 ⇒ 键相同（排序归一）。
+        let mut p_low = base.clone();
+        p_low
+            .provider_params
+            .insert("top_p".into(), serde_json::json!(0.1));
+        let mut p_high = base.clone();
+        p_high
+            .provider_params
+            .insert("top_p".into(), serde_json::json!(0.9));
+        assert_ne!(
+            gw.prompt_cache_key(&p_low),
+            gw.prompt_cache_key(&p_high),
+            "provider_params 值不同不得共用缓存键"
+        );
+        let mut p_order_a = base.clone();
+        p_order_a
+            .provider_params
+            .insert("a".into(), serde_json::json!(1));
+        p_order_a
+            .provider_params
+            .insert("z".into(), serde_json::json!(2));
+        let mut p_order_b = base.clone();
+        p_order_b
+            .provider_params
+            .insert("z".into(), serde_json::json!(2));
+        p_order_b
+            .provider_params
+            .insert("a".into(), serde_json::json!(1));
+        assert_eq!(
+            gw.prompt_cache_key(&p_order_a),
+            gw.prompt_cache_key(&p_order_b),
+            "同参数不同插入序必须同键（否则假 miss）"
+        );
+
+        // 工具身份：同 name 不同 input_schema / description ⇒ 不同键。
+        let tool = |schema: serde_json::Value, desc: &str| Tool {
+            name: "lookup".into(),
+            description: desc.into(),
+            input_schema: schema,
+        };
+        let mut t1 = base.clone();
+        t1.tools = vec![tool(serde_json::json!({"type": "object"}), "d")];
+        let mut t2 = base.clone();
+        t2.tools = vec![tool(
+            serde_json::json!({"type": "object", "required": ["q"]}),
+            "d",
+        )];
+        let mut t3 = base.clone();
+        t3.tools = vec![tool(serde_json::json!({"type": "object"}), "other")];
+        assert_ne!(
+            gw.prompt_cache_key(&t1),
+            gw.prompt_cache_key(&t2),
+            "同 name 不同 input_schema 不得共用缓存键"
+        );
+        assert_ne!(
+            gw.prompt_cache_key(&t1),
+            gw.prompt_cache_key(&t3),
+            "同 name 不同 description 不得共用缓存键"
+        );
+
+        // 反证：constraint_json 无 provider 消费者 ⇒ 不入键。
+        let mut constrained = base.clone();
+        constrained.constraint_json = Some(serde_json::json!({"max_cost": 1}));
+        assert_eq!(
+            gw.prompt_cache_key(&base),
+            gw.prompt_cache_key(&constrained),
+            "constraint_json 不入键（无 provider 消费，入键只会假 miss）"
         );
     }
 

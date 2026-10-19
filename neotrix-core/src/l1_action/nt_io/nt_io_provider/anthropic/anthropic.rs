@@ -171,6 +171,32 @@ fn dead_stream_terminal_usage(usage_emitted: bool, accum: StreamUsageAccum) -> O
     if u.total_tokens > 0 { Some(u) } else { None }
 }
 
+/// `message_stop` 的终块发送决策（2026-10-19 防双计，可单测的纯函数）。
+///
+/// Anthropic 工具调用流的事件序是：`message_start` → … → `message_delta`
+/// （携带最终 usage）→ `message_stop`。旧实现在 `message_delta` 发 Tool 终块、
+/// 又在 `message_stop` 发 Stop 终块，**两个块都带同一份 usage**；求和型消费者
+/// （`sum(usage)`）会把一次调用计两遍。已发过终块 ⇒ None。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TerminalEmit {
+    /// 已发过带 usage 的终块，`message_stop` 静默到 EOF。
+    None,
+    /// 发 Tool 终块（工具调用场景，usage 已收齐）。
+    Tool,
+    /// 发 Stop 终块（纯文本场景）。
+    Stop,
+}
+
+fn terminal_emit(usage_emitted: bool, has_tool_calls: bool) -> TerminalEmit {
+    if usage_emitted {
+        TerminalEmit::None
+    } else if has_tool_calls {
+        TerminalEmit::Tool
+    } else {
+        TerminalEmit::Stop
+    }
+}
+
 /// 断流兜底发送（异步助手，供单测覆盖「发送侧」；判据侧见 `dead_stream_terminal_usage`）：
 /// 条件满足时向流通道补发一个纯 usage 收尾块，返回是否发送。发送失败（消费者已弃流）静默。
 async fn emit_dead_stream_terminal_usage(
@@ -566,26 +592,30 @@ impl LlmProvider for AnthropicProvider {
                                             }
                                         }
                                         Some("message_stop") => {
-                                            // If there were tool calls not yet emitted (no message_delta), emit now
-                                            // （两条收尾分支都携带归一化 usage —— 末块契约）
-                                            if !tool_calls.is_empty() {
-                                                let _ = tx.send(Ok(LlmResponse {
-                                                    content: String::new(),
-                                                    model: model_name.clone(),
-                                                    usage: usage_accum.finish(),
-                                                    finish_reason: FinishReason::Tool,
-                                                    tool_calls: Some(tool_calls.clone()),
-                                                    reasoning: None,
-                                                })).await;
-                                            } else {
-                                                let _ = tx.send(Ok(LlmResponse {
-                                                    content: String::new(),
-                                                    model: model_name.clone(),
-                                                    usage: usage_accum.finish(),
-                                                    finish_reason: FinishReason::Stop,
-                                                    tool_calls: None,
-                                                    reasoning: None,
-                                                })).await;
+                                            // 终块决策见 terminal_emit：
+                                            // ⛔ 已发过带 usage 的终块 ⇒ None（防求和方双计）。
+                                            match terminal_emit(usage_emitted, !tool_calls.is_empty()) {
+                                                TerminalEmit::None => {}
+                                                TerminalEmit::Tool => {
+                                                    let _ = tx.send(Ok(LlmResponse {
+                                                        content: String::new(),
+                                                        model: model_name.clone(),
+                                                        usage: usage_accum.finish(),
+                                                        finish_reason: FinishReason::Tool,
+                                                        tool_calls: Some(tool_calls.clone()),
+                                                        reasoning: None,
+                                                    })).await;
+                                                }
+                                                TerminalEmit::Stop => {
+                                                    let _ = tx.send(Ok(LlmResponse {
+                                                        content: String::new(),
+                                                        model: model_name.clone(),
+                                                        usage: usage_accum.finish(),
+                                                        finish_reason: FinishReason::Stop,
+                                                        tool_calls: None,
+                                                        reasoning: None,
+                                                    })).await;
+                                                }
                                             }
                                             usage_emitted = true;
                                         }
@@ -763,6 +793,16 @@ mod tests {
             dead_stream_terminal_usage(false, StreamUsageAccum::default()).is_none(),
             "零观测不得臆造"
         );
+    }
+
+    /// 终块去重（2026-10-19）：`message_delta` 已发 Tool 终块后，`message_stop`
+    /// 不得再发第二个带 usage 的终块（旧行为 ⇒ 求和方把一次调用计两遍）。
+    #[test]
+    fn test_terminal_emit_never_repeats_usage_terminal() {
+        assert_eq!(terminal_emit(false, false), TerminalEmit::Stop, "纯文本：发 Stop");
+        assert_eq!(terminal_emit(false, true), TerminalEmit::Tool, "工具调用：发 Tool");
+        assert_eq!(terminal_emit(true, true), TerminalEmit::None, "已发 Tool 终块 ⇒ 静默");
+        assert_eq!(terminal_emit(true, false), TerminalEmit::None, "已发 Stop 终块 ⇒ 静默");
     }
 
     /// 断流兜底发送侧：条件满足时必须真的把纯 usage 块写进流通道（接线回归）。

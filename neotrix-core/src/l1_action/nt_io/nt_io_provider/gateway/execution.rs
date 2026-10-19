@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::l0_substrate::nt_core_error::recovery::{ErrorContext, ErrorType, RecoveryAction};
 use crate::l0_substrate::nt_core_cache::text_to_embedding;
-use crate::l1_action::nt_core_llm::{LlmError, LlmRequest, LlmResponse};
+use crate::l1_action::nt_core_llm::{LlmError, LlmRequest, LlmResponse, Usage};
 use crate::l0_substrate::nt_core_span::{SpanKind, Tracer};
 use crate::l1_action::nt_io::nt_io_provider::pool::nt_account_pool::{AccountPoolError};
 use crate::l1_action::nt_io::nt_io_provider::gateway::routing::agent_routing::ModelTier;
@@ -563,7 +563,7 @@ impl GatewayV2 {
                             state.rate_limiter.record_usage(token_count as f64);
                         }
                     }
-                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal);
+                    self.fire_event(&name, true, elapsed, token_count, &request.model, AttemptPhase::Normal, response.usage);
                     if let Ok(guard) = self.tracer.read() {
                         if let Some(tracer) = guard.as_ref() {
                             if let Some(span) = telemetry_span.take() { tracer.end_span(span); }
@@ -616,7 +616,7 @@ impl GatewayV2 {
                             }
                         }
                     }
-                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal);
+                    self.fire_event(&name, false, elapsed, 0, &request.model, AttemptPhase::Normal, Usage::default());
                     if matches!(err, LlmError::Authentication(_) | LlmError::InvalidRequest(_)) {
                         fatal_error = Some(err);
                         break;
@@ -714,7 +714,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3));
                         }
                     }
-                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry);
+                    self.fire_event(name, true, elapsed, token_count, &request.model, AttemptPhase::AggressiveRetry, response.usage);
                     {
                         let states = self.states.read().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() });
                         if let Some(state) = states.get(name) {
@@ -750,7 +750,7 @@ impl GatewayV2 {
                             state.circuit_breaker.set_half_open_max_probes(3);
                         }
                     }
-                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry);
+                    self.fire_event(name, false, elapsed, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default());
                 }
             }
         }
@@ -795,7 +795,9 @@ impl GatewayV2 {
             }
             match self.call_provider_stream(&name, request).await {
                 Ok(result) => {
-                    self.fire_event(&name, true, 0.0, 0, &request.model, AttemptPhase::Normal);
+                    // 流式事件不在受理时 fire：此刻 success/tokens 均未知（旧实现
+                    // 恒报 success=true、tokens=0，流后来失败也不改）。改由
+                    // `meter_stream_usage` 在流终了按真值 fire 一次。
                     // 2026-10-19 流式记账回填：透传不改消费者，泵任务在流终了时补账。
                     // P2 影子闸门：受理时快照（env 只读一次），流终了由泵落账。
                     return Ok(self.meter_stream_usage(
@@ -803,16 +805,17 @@ impl GatewayV2 {
                         &name,
                         &request.model,
                         super::necessity::shadow_capture(request, true),
+                        AttemptPhase::Normal,
                     ));
                 }
                 Err(LlmError::RateLimit(_)) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
                     continue;
                 }
                 Err(err @ (LlmError::Authentication(_) | LlmError::InvalidRequest(_))) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
                     return Err(err);
                 }
                 Err(err) => {
@@ -823,7 +826,7 @@ impl GatewayV2 {
                         });
                     }
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(&name) { if is_model_unavailable(&err_msg) { state.lock_model(&request.model, 1800); } state.record_failure(0.0); } }
-                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal);
+                    self.fire_event(&name, false, 0.0, 0, &request.model, AttemptPhase::Normal, Usage::default());
                     if used_names.len() >= 3 { break; }
                 }
             }
@@ -846,25 +849,30 @@ impl GatewayV2 {
     /// - usage 取**最后一个 `total_tokens > 0` 的块**（流式契约：终块携带累计 usage）；
     ///   观测不到 usage 时 tokens=0，不臆造（记账诚实化）。
     /// - 消费者提前弃流（send 失败）⇒ 仍按已观测 usage 补账：token 消耗是既成事实。
-    /// - observer 事件保持现状（调用受理时已 fire 一次）；本泵不重复 fire，防调用计数翻倍。
+    /// - observer 事件：受理时不 fire（success/tokens 此刻未知）；本泵在流终了按
+    ///   真值 fire 一次（含 usage 分解）。旧实现受理即报 success=true、tokens=0，
+    ///   流后来失败也不改 —— 出口账无法用于成功率/成本对账。
     /// - P2 影子闸门：流终了按块聚合落一条 `necessity_shadow` 账（仅开关开启时；
     ///   `shadow_capture` 已在受理时快照，泵内不再读 env）。
-    fn meter_stream_usage(
+    pub(crate) fn meter_stream_usage(
         &self,
         inner: tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>>,
         provider_name: &str,
         model: &str,
         necessity: Option<(super::necessity::NecessityFeatures, std::path::PathBuf)>,
+        phase: AttemptPhase,
     ) -> tokio::sync::mpsc::Receiver<Result<LlmResponse, LlmError>> {
         let states = std::sync::Arc::clone(&self.states);
         let cost_tracker = std::sync::Arc::clone(&self.cost_tracker);
         let name = provider_name.to_string();
         let model = model.to_string();
         let started = Instant::now();
+        // 泵任务不持 &self：受理时把 observer 快照移入任务（终了才 fire）。
+        let observer = self.observer.read().ok().and_then(|g| g.as_ref().cloned());
         let (tx, rx) = tokio::sync::mpsc::channel(64);
         tokio::spawn(async move {
             let mut inner = inner;
-            let mut last_usage: Option<(u32, u32, u32)> = None; // (total, prompt, completion)
+            let mut last_usage = Usage::default();
             let mut saw_error = false;
             // P2 影子闸门聚合（流式按块观测，不重组分片；细节见 necessity.rs）。
             let mut saw_text = false;
@@ -874,12 +882,10 @@ impl GatewayV2 {
             while let Some(item) = inner.recv().await {
                 match &item {
                     Ok(resp) => {
+                        // 流式契约：终块携带累计 usage（Anthropic 已由
+                        // StreamUsageAccum 归一为含 cache 的完整值）。
                         if resp.usage.total_tokens > 0 {
-                            last_usage = Some((
-                                resp.usage.total_tokens,
-                                resp.usage.prompt_tokens,
-                                resp.usage.completion_tokens,
-                            ));
+                            last_usage = resp.usage;
                         }
                         // P2 影子聚合（块级 O(chunk) 更新）。
                         if !resp.content.trim().is_empty() {
@@ -903,7 +909,10 @@ impl GatewayV2 {
                 }
             }
             let elapsed = started.elapsed().as_millis() as f64;
-            let (tokens, prompt_tokens, completion_tokens) = last_usage.unwrap_or((0, 0, 0));
+            let usage = last_usage;
+            let tokens = usage.total_tokens;
+            let prompt_tokens = usage.prompt_tokens;
+            let completion_tokens = usage.completion_tokens;
             let mut is_free = false;
             {
                 let mut states = states.write().unwrap_or_else(|e| {
@@ -943,6 +952,18 @@ impl GatewayV2 {
                         stream_content_chars,
                     );
                 }
+            }
+            // 出口账：流终了按真值 fire 一次（success + 完整 usage）。
+            if let Some(obs) = observer {
+                obs(CallEvent {
+                    provider_name: name,
+                    success: !saw_error,
+                    latency_ms: elapsed,
+                    tokens,
+                    model,
+                    attempt_phase: phase,
+                    usage,
+                });
             }
         });
         rx
@@ -1018,7 +1039,7 @@ impl GatewayV2 {
             match self.call_provider_stream(name, request).await {
                 Ok(result) => {
                     { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { let saved = set_aggressive.iter().find(|(n, _)| n == name).map(|(_, s)| *s); state.circuit_breaker.set_half_open_max_probes(saved.unwrap_or(3)); } }
-                    self.fire_event(name, true, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry);
+                    // 流式事件不在受理时 fire（见正常出口同款注释）：终了按真值补。
                     // 2026-10-19 流式记账回填（激进重试出口同样覆盖，防记账盲区）。
                     // P2 影子闸门：同上（受理时快照）。
                     return Ok(self.meter_stream_usage(
@@ -1026,9 +1047,10 @@ impl GatewayV2 {
                         name,
                         &request.model,
                         super::necessity::shadow_capture(request, true),
+                        AttemptPhase::AggressiveRetry,
                     ));
                 }
-                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry); }
+                Err(_) => { { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); if let Some(state) = states.get_mut(name) { state.record_failure(0.0); state.circuit_breaker.set_half_open_max_probes(3); } } self.fire_event(name, false, 0.0, 0, &request.model, AttemptPhase::AggressiveRetry, Usage::default()); }
             }
         }
         { let mut states = self.states.write().unwrap_or_else(|e| { log::warn!("[gateway] states RwLock poisoned: {}", e); e.into_inner() }); for (name, saved) in &set_aggressive { if let Some(state) = states.get_mut(name) { state.circuit_breaker.set_half_open_max_probes(*saved); } } }
@@ -1040,10 +1062,10 @@ impl GatewayV2 {
     /// Note: Real implementation needs — fires to observer if registered. Consider:
     /// adding structured event logging, EventBus integration, and batched event
     /// flushing for high-throughput scenarios.
-    fn fire_event(&self, provider_name: &str, success: bool, latency_ms: f64, tokens: u32, model: &str, phase: AttemptPhase) {
+    fn fire_event(&self, provider_name: &str, success: bool, latency_ms: f64, tokens: u32, model: &str, phase: AttemptPhase, usage: Usage) {
         if let Ok(guard) = self.observer.read() {
             if let Some(ref obs) = *guard {
-                obs(CallEvent { provider_name: provider_name.to_string(), success, latency_ms, tokens, model: model.to_string(), attempt_phase: phase });
+                obs(CallEvent { provider_name: provider_name.to_string(), success, latency_ms, tokens, model: model.to_string(), attempt_phase: phase, usage });
             }
         }
     }

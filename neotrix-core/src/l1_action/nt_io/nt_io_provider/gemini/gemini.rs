@@ -9,11 +9,22 @@ fn parse_usage(resp: &serde_json::Value) -> Usage {
         Some(m) => m,
         None => return Usage::default(),
     };
+    let prompt = meta.get("promptTokenCount").and_then(|v| v.as_u64()).unwrap_or(0);
+    let candidates = meta.get("candidatesTokenCount").and_then(|v| v.as_u64()).unwrap_or(0);
+    // 2026-10-19 记账修复：Gemini 思考 token 单独上报、按输出价计费。
+    // 只取 candidatesTokenCount 会漏计 thinking 模型的输出（可能占大头）。
+    let thoughts = meta.get("thoughtsTokenCount").and_then(|v| v.as_u64()).unwrap_or(0);
+    let completion = candidates + thoughts;
+    // 原生 total 缺失时回退 prompt + completion —— 旧实现回退 0（成本/限流全失真）。
+    let total = meta
+        .get("totalTokenCount")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(prompt + completion);
     Usage {
-        prompt_tokens: meta.get("promptTokenCount").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-        completion_tokens: meta.get("candidatesTokenCount").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-        total_tokens: meta.get("totalTokenCount").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-        // 2026-09-27: Gemini 显式缓存内容的命中数。缺失 => 0。
+        prompt_tokens: prompt as u32,
+        completion_tokens: completion as u32,
+        total_tokens: total as u32,
+        // 2026-09-27: Gemini 显式缓存内容的命中数（promptTokenCount 的子集）。缺失 => 0。
         cache_read_tokens: meta.get("cachedContentTokenCount").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
         cache_write_tokens: 0,
     }
@@ -260,5 +271,49 @@ impl LlmProvider for GeminiProvider {
         });
 
         Ok(rx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 记账真值（2026-10-19）：thinking token 按输出计费；total 缺失回退 sum。
+    #[test]
+    fn parse_usage_includes_thoughts_and_falls_back_total() {
+        let v = serde_json::json!({
+            "usageMetadata": {
+                "promptTokenCount": 1000,
+                "candidatesTokenCount": 200,
+                "thoughtsTokenCount": 300,
+                "cachedContentTokenCount": 800
+            }
+        });
+        let u = parse_usage(&v);
+        assert_eq!(u.prompt_tokens, 1000);
+        assert_eq!(u.completion_tokens, 500, "thoughts 必须计入输出");
+        assert_eq!(u.total_tokens, 1500, "total 缺失应回退 prompt+completion");
+        assert_eq!(u.cache_read_tokens, 800);
+    }
+
+    /// 原生 total 存在时以其为准（不重复加 thoughts）。
+    #[test]
+    fn parse_usage_prefers_native_total() {
+        let v = serde_json::json!({
+            "usageMetadata": {
+                "promptTokenCount": 10,
+                "candidatesTokenCount": 2,
+                "thoughtsTokenCount": 3,
+                "totalTokenCount": 15
+            }
+        });
+        let u = parse_usage(&v);
+        assert_eq!(u.completion_tokens, 5);
+        assert_eq!(u.total_tokens, 15);
+    }
+
+    #[test]
+    fn parse_usage_missing_metadata_is_zero() {
+        assert_eq!(parse_usage(&serde_json::json!({})).total_tokens, 0);
     }
 }

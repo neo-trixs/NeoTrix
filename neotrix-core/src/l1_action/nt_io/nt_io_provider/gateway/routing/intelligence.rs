@@ -5,6 +5,7 @@ use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 use super::pricing;
+use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::lookup_provider;
 
 // ═══════════════════════════════════════════════════════════════════
 // ML Predictor — 预测请求延迟和成功率
@@ -227,8 +228,14 @@ impl IntelligentRouter {
             // 路由期只有输入侧 token 量: 缓存读=0、输出=0 —— 不臆造输出比例;
             // 调用方若要含输出/缓存的精确估算, 走 pricing::estimate_cost_usd 全参。
             if let Some(budget) = profile.cost_budget {
+                // 2026-10-19 修复：本表只登记 provider 名，旧实现直接把它当模型 id
+                // 查价（付费档恒 MISS ⇒ 成本项恒 0）。改用 catalog 默认模型换算；
+                // catalog 未收录时回退 provider 名（保持中性，不臆造）。
+                let priced_model = lookup_provider(&pw.provider)
+                    .map(|info| info.default_model)
+                    .unwrap_or(pw.provider.as_str());
                 let est_cost = match pricing::estimate_cost_usd(
-                    &pw.provider,
+                    priced_model,
                     u64::from(profile.token_estimate),
                     0,
                     0,

@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use super::GatewayV2;
-use crate::l1_action::nt_core_llm::{LlmError, LlmRequest};
+use crate::l1_action::nt_core_llm::{LlmError, LlmRequest, Usage};
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::lookup_provider;
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{
     CommunicationProfile, ProviderCategory,
@@ -194,13 +194,19 @@ impl ProviderState {
 #[derive(Debug, Clone)]
 pub struct CallEvent {
     pub provider_name: String,
-    /// ⛔ **未接线规格**（nt-unwired-spec）：本字段零读点 ——
-    ///    功能已**声明**但读者未实现。⛔ **不要删**（删掉即销毁规格）。
+    /// 调用是否成功 —— `egress_event_line` 写入出口账，供成功率/成本对账消费。
     pub success: bool,
     pub latency_ms: f64,
     pub tokens: u32,
     pub model: String,
     pub attempt_phase: AttemptPhase,
+    /// 本次调用的完整 usage 分解（P4 记账真源；未知时默认全 0）。
+    ///
+    /// 口径：`prompt_tokens` 已按各 provider 归一为**总输入**（含 cache_read /
+    /// cache_write）—— Anthropic 由 `usage_from_parts` 求和，OpenAI/Gemini
+    /// 原生 prompt 即含缓存。因此 `estimate_cost_usd(model, prompt, cache_read,
+    /// completion)` 可直接消费，不会把缓存命中双计。
+    pub usage: Usage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

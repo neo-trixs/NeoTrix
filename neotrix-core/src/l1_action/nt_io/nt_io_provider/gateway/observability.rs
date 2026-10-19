@@ -481,6 +481,7 @@ impl Default for ModularGateway {
 // meter_stream_usage 的回填账为准（2026-10-19 P1），本账只做出口流量底色。
 
 use super::types::{AttemptPhase, CallEvent};
+use super::routing::pricing;
 
 /// 出口账路径：`NEOTRIX_EGRESS_LOG` = `0`/`off` 关闭；= 路径则用之；
 /// 未设 ⇒ `~/.neotrix/llm_egress.jsonl`。
@@ -502,6 +503,21 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         "success": ev.success,
         "latency_ms": ev.latency_ms,
         "tokens": ev.tokens,
+        "prompt_tokens": ev.usage.prompt_tokens,
+        "completion_tokens": ev.usage.completion_tokens,
+        "cache_read_tokens": ev.usage.cache_read_tokens,
+        "cache_write_tokens": ev.usage.cache_write_tokens,
+        // P4 记账真源：牌价估算（未知模型 ⇒ null，不臆造）。
+        // `prompt_tokens` 已归一为总输入，cache_read / cache_write 是其子集；
+        // 估算器先扣读再扣写，同一令牌不会被三项重复计价。
+        "cost_usd": pricing::estimate_cost_usd_with_cache_write(
+            &ev.model,
+            u64::from(ev.usage.prompt_tokens),
+            u64::from(ev.usage.cache_read_tokens),
+            u64::from(ev.usage.cache_write_tokens),
+            u64::from(ev.usage.completion_tokens),
+        )
+        .map(|c| c.total_usd()),
         "phase": match ev.attempt_phase {
             AttemptPhase::Normal => "normal",
             AttemptPhase::AggressiveRetry => "aggressive_retry",
@@ -673,5 +689,45 @@ mod tests {
             middlewares: vec![],
         });
         assert_eq!(gw.list_routes(), vec!["/chat"]);
+    }
+
+    /// P4 记账：出口账必须带 usage 分解与牌价成本；未知模型 cost=null（不臆造）。
+    /// 口径：prompt 是总输入（含 cache_read），估算器内部 clamp 防双计。
+    #[test]
+    fn test_egress_event_line_carries_usage_and_cost() {
+        use crate::l1_action::nt_core_llm::Usage;
+
+        let ev = CallEvent {
+            provider_name: "deepseek".into(),
+            success: true,
+            latency_ms: 12.0,
+            tokens: 1_200_000,
+            model: "deepseek-chat".into(),
+            attempt_phase: AttemptPhase::Normal,
+            usage: Usage {
+                prompt_tokens: 1_000_000,
+                completion_tokens: 200_000,
+                total_tokens: 1_200_000,
+                cache_read_tokens: 400_000,
+                cache_write_tokens: 0,
+            },
+        };
+        let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 42)).unwrap();
+        assert_eq!(v["prompt_tokens"], 1_000_000);
+        assert_eq!(v["completion_tokens"], 200_000);
+        assert_eq!(v["cache_read_tokens"], 400_000);
+        // deepseek-chat：fresh 0.6M×$0.15 + cache 0.4M×$0.003 + out 0.2M×$0.60
+        assert!(
+            (v["cost_usd"].as_f64().unwrap() - 0.2112).abs() < 1e-9,
+            "成本估算不符: {:?}",
+            v["cost_usd"]
+        );
+
+        let unknown = CallEvent {
+            model: "unknown-model-xyz".into(),
+            ..ev.clone()
+        };
+        let v2: serde_json::Value = serde_json::from_str(&egress_event_line(&unknown, 42)).unwrap();
+        assert!(v2["cost_usd"].is_null(), "未知模型不得臆造成本");
     }
 }

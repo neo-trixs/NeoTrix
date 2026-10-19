@@ -161,8 +161,11 @@ impl GatewayV2 {
                 }
             }
         }
-        // 语义回退 (与 complete_with_selection 同口径): exact miss 后按 embedding 余弦兜底
-        {
+        // 语义回退 (与 complete_with_selection 同口径): exact miss 后按 embedding 余弦兜底。
+        // F1 闸门（2026-10-19）：本路径曾**无条件**走 semantic，绕过
+        // `semantic_cache_enabled` 默认关 —— 64 维字符直方图在共享系统提示下
+        // 跨问题误命中；必须与 execution.rs 同口径受闸门约束。
+        if self.semantic_cache_enabled {
             let embedding = text_to_embedding(&self.prompt_text(request));
             if let Ok(mut cache) = self.cache.lock() {
                 if let Some(cached) = cache.get_semantic(&embedding) {
@@ -210,12 +213,17 @@ impl GatewayV2 {
                     if let Ok(response) = &resp {
                         if let Ok(mut cache) = self.cache.lock() {
                             if let Ok(serialized) = serde_json::to_string(response) {
-                                cache.set_with_embedding(
-                                    &request.model,
-                                    &cache_key,
-                                    serialized,
-                                    text_to_embedding(&self.prompt_text(request)),
-                                );
+                                // F1 闸门：默认关时只写 exact 层；开才写 embedding 层。
+                                if self.semantic_cache_enabled {
+                                    cache.set_with_embedding(
+                                        &request.model,
+                                        &cache_key,
+                                        serialized,
+                                        text_to_embedding(&self.prompt_text(request)),
+                                    );
+                                } else {
+                                    cache.set_exact(&request.model, &cache_key, serialized);
+                                }
                             }
                         }
                     }

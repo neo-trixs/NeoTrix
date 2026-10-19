@@ -98,7 +98,8 @@ pub struct GatewayV2 {
     /// ≥0.98 的判据在共享大系统提示下跨问题误命中（实测 30/30，跨会话/跨模型
     /// 回错答案）；显式 `NEOTRIX_SEMANTIC_CACHE=1` opt-in 才开启。
     semantic_cache_enabled: bool,
-    /// P0-7 lookahead 预取命中累计 (OasisKV, telemetry 消费)。
+    /// P0-7 lookahead 预取**真实命中**累计（OasisKV）。hint 键
+    /// （`{model}|fp=lookahead:N`）当前无生产者 ⇒ 恒 0；预测器接线后自动生效。
     response_cache_prefetches: std::sync::atomic::AtomicU64,
     /// G: Response Healing — 畸形 JSON 修复器实例 (默认关闭)
     pub response_healer: Mutex<ResponseHealer>,
@@ -853,6 +854,52 @@ mod tests {
         assert_eq!(resp.unwrap().content, "ok");
     }
 
+    /// F1 补口（2026-10-19）：`complete_for_profile`（subgrid 路径，生产消费者
+    /// `execution.rs:198`）曾无条件走 semantic 层，绕过 `semantic_cache_enabled`
+    /// 默认关。默认关时只能写 exact 层（`snapshot().size == len()` 即无 embedding
+    /// 条目）—— 判据不看相似度，直接看语义层是否被写入。
+    #[tokio::test]
+    async fn test_subgrid_semantic_cache_respects_default_off() {
+        let gw = GatewayV2::new();
+        gw.register_provider_with_category(
+            "ollama",
+            Arc::new(MockProvider::new("local")),
+            true,
+            ProviderCategory::Local,
+        );
+        gw.compose_sub_grid("anonymous-local", CommunicationProfile::Anonymous, false);
+
+        let req = LlmRequest::new("test-model", "postgresql connection pool exhausted");
+        let resp = gw
+            .complete_for_profile(CommunicationProfile::Anonymous, &req)
+            .await;
+        assert!(resp.is_ok());
+        {
+            let cache = gw.cache.lock().unwrap();
+            assert_eq!(
+                cache.snapshot().size,
+                cache.len(),
+                "语义缓存默认关：不得写 embedding 层（size 必须等于 exact 条数）"
+            );
+            assert_eq!(cache.len(), 1, "exact 层应写入 1 条");
+        }
+
+        // 相似但不同的 prompt：默认关时 exact 必 miss，必须真的再写一条 exact。
+        // （旧实现会在语义层命中并提前 return ⇒ len 停在 1。）
+        let req2 = LlmRequest::new("test-model", "redis connection pool exhausted");
+        let resp2 = gw
+            .complete_for_profile(CommunicationProfile::Anonymous, &req2)
+            .await;
+        assert!(resp2.is_ok());
+        let cache = gw.cache.lock().unwrap();
+        assert_eq!(
+            cache.len(),
+            2,
+            "不同 prompt 必须各自写 exact 层（语义层默认关不得拦截）"
+        );
+        assert_eq!(cache.snapshot().size, cache.len(), "仍不得出现 embedding 条目");
+    }
+
     #[test]
     fn test_sub_grids_meeting() {
         let gw = GatewayV2::new();
@@ -1584,6 +1631,92 @@ mod provider_reliability_tests {
         }
         assert_eq!(gw.response_cache_hits(), 1, "命中计数器应接线到 gateway");
         assert_eq!(gw.response_cache_len(), 1);
+    }
+
+    /// P0-7 预取计数必须数**真实命中**，不是尝试次数：hint 键当前无生产者
+    /// （`{model}|fp=lookahead:N` 只有单测手工插入），旧实现每次 heal 都 +1
+    /// ⇒「预取命中」遥测永远绿却没有一次命中（不可失败的假指标）。
+    #[test]
+    fn test_response_cache_prefetch_counter_counts_hits_not_attempts() {
+        use crate::l1_action::nt_core_llm::{FinishReason, LlmResponse, Usage};
+
+        let mut gw = GatewayV2::new();
+        gw.enable_response_cache(true);
+        let req = LlmRequest::new("llm7/m", "hello");
+        let resp = LlmResponse {
+            content: "hi".into(),
+            model: "llm7/m".into(),
+            usage: Usage::default(),
+            finish_reason: FinishReason::Stop,
+            tool_calls: None,
+            reasoning: None,
+        };
+
+        // 无 hint 键（生产现状）：不得把「尝试」计成命中。
+        gw.heal_and_cache_response(&req, resp.clone());
+        assert_eq!(
+            gw.response_cache_prefetches(),
+            0,
+            "hint 键不存在时预取命中数必须是 0（旧实现会计 1 次尝试）"
+        );
+
+        // 手工放一个 hint 键（模拟未来预测器）：真实命中才 +1。
+        gw.response_cache
+            .lock()
+            .unwrap()
+            .insert("llm7/m|fp=lookahead:1", "hint-value".into());
+        gw.heal_and_cache_response(&req, resp.clone());
+        assert_eq!(
+            gw.response_cache_prefetches(),
+            1,
+            "真实命中 1 个 hint 键时计数应为 1"
+        );
+    }
+
+    /// P4 记账（流式）：出口事件必须在流**终了**按真值 fire —— 旧实现受理即报
+    /// success=true、tokens=0，流中途 Err 也照样报成功；出口账无法用于成功率/成本。
+    #[tokio::test]
+    async fn test_meter_stream_usage_reports_ground_truth_event() {
+        use crate::l1_action::nt_core_llm::{FinishReason, LlmResponse, Usage};
+
+        let gw = GatewayV2::new();
+        let events: Arc<Mutex<Vec<CallEvent>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        gw.set_observer(Arc::new(move |ev| {
+            sink.lock().unwrap().push(ev);
+        }));
+
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        let mut out =
+            gw.meter_stream_usage(rx, "prov", "deepseek-chat", None, AttemptPhase::Normal);
+        tokio::spawn(async move {
+            let usage = Usage {
+                prompt_tokens: 1_000_000,
+                completion_tokens: 200_000,
+                total_tokens: 1_200_000,
+                cache_read_tokens: 400_000,
+                cache_write_tokens: 0,
+            };
+            let _ = tx
+                .send(Ok(LlmResponse {
+                    content: "hi".into(),
+                    model: "deepseek-chat".into(),
+                    usage,
+                    finish_reason: FinishReason::Stop,
+                    tool_calls: None,
+                    reasoning: None,
+                }))
+                .await;
+            let _ = tx.send(Err(LlmError::Network("stream died".into()))).await;
+            drop(tx);
+        });
+        while out.recv().await.is_some() {}
+
+        let events = events.lock().unwrap();
+        assert_eq!(events.len(), 1, "流式只应有一条终了事件");
+        assert!(!events[0].success, "流中 Err ⇒ success 必须为 false");
+        assert_eq!(events[0].tokens, 1_200_000);
+        assert_eq!(events[0].usage.cache_read_tokens, 400_000);
     }
 
     // ── ResponseHealer (G: Response Healing) ────────────────────────
