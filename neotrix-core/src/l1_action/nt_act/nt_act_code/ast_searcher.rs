@@ -1,8 +1,27 @@
-//! AstCodeSearcher — AST-based structural code search (cocoindex-code inspired)
+//! AstCodeSearcher — token 子序列结构搜索（⛔ **名不副实：并非真 AST**，见「裁决」）
 //!
 //! Provides structural code search with metavariable patterns (`\NAME`, `\(ARGS*)`)
 //! across 12+ programming languages. Can index directories for fast repeated
 //! searches, or scan files on-the-fly.
+//!
+//! # 裁决（T2, 2026-10-19，无截断全仓枚举）：**零生产消费者 —— 退役候选**
+//!
+//! 实测实现 = 自定义分词（`tokenize`）+ token 子序列扫描（`tokens_match_subsequence`），
+//! **零解析器依赖**（无 tree-sitter/syn）；匹配可跨语句边界（见本文件测试固化）。
+//! 上方「AST-based」为失实命名，保留原文供考古。
+//!
+//! 引用面证据（`git grep` tracked 全仓、无截断；worktree 为空）：
+//! - 真实调用 = 0；唯二引用 = 本文件 + `nt_act_code/mod.rs:15,28`（mod 注册 + 重导出）。
+//! - 无 trait 实现（`L1Capability`/`ToolExecutor`/`NativeTool` 三路均不走它）；
+//!   无 facade 携带（`l1_facade` 只转出 `recipe_refactor`）；MCP/命令面零命中。
+//! - 唯一活工具面（neobot 能力市场）清单无 search 条目 ⇒ 接线 = 净新增功能，无需求证据。
+//!
+//! 处置二择一（**需维护者裁决；本轮不删公开 API**）：
+//! ① 退役：确认仓外无下游依赖后删除（先例：零消费者孤儿 `nt-neocli-rules` 退役，git 历史保留）；
+//! ② 接线：唯一生产可达路径 = neobot 能力市场（manifest 条目 + core dispatcher + `ensure_*`
+//!   注册；插入点先例 `entry/dialog.rs:139`），且须先修本命名。
+//!
+//! 完整侦察记录：`docs/sessions/2026-10/handoff-trendshift-allboards-2026-10-19.md` §11。
 //!
 //! # Pattern syntax
 //!
