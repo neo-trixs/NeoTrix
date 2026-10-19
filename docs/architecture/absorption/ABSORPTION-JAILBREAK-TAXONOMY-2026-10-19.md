@@ -526,10 +526,36 @@ python3 plugins/scripts/ops/nt_lock_audit.py      # 可疑 0 处
 
 | 面 | 结果 |
 |---|---|
-| `nt-jailbreak-detect` 单测 | **43 passed**（新增 `spotlight` 1 + `SessionAccumulator` 2） |
+| `nt-jailbreak-detect` 单测 | **44 passed**（含 `spotlight` 1 / `SessionAccumulator` 2 / 工具输出声明 1） |
 | core `工具输出` / 活路径 / `input_gatekeeper` | 3 / 1 / 6 passed |
 | neobot `nt_channel_dispatch` | **57 passed**（含新 crescendo 观测） |
 | neobot `nt_acp` | **12 passed**（含新拒绝闸） |
 | neobot 工具回灌标注 | **1 passed**（新） |
+| neobot `prompt_guard`（模型侧声明） | **3 passed**（幂等/空提示/原文保留，均断言声明只出现一次） |
 | neobot gateway（`--features gateway-http`） | 34 passed |
+
+### 10.7 模型侧声明（2026-10-20 补记）：标注头必须有定义
+
+前四轮做的都是「检测 + 标注」，但**标注本身不会说话**：`[untrusted-tool-output]`
+对模型只是一个未定义的字符串。缺的另一半是**指令面声明** —— 没有它，
+标注不比不加更强（模型没有理由把它当数据）。
+
+- **唯一源**：`nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE` +
+  `harden_with_tool_rule()`（幂等）。
+  幂等标记刻意用 `[untrusted-tool-output]`（右括号紧跟 `output`），
+  **不匹配**具名头 `[untrusted-tool-output name=…]` —— 否则一段工具输出示例
+  会被误判成「系统提示已加固」，声明永不追加。
+- **两个真实入口**（均活）：
+  - core `NeoCodexAgent::build_messages`（桌面 `process` → 唯一 system 消息）；
+  - neobot `nt_prompt_guard::harden_system_prompt`（`chat_body` 唯一构造
+    system 处，覆盖 IM / gateway / ACP）。
+- **为什么和 `spotlight` 放同一个 crate**：标注头与它的定义必须**逐字配套**；
+  分开放一定漂移（与判据下沉同一个理由）。
+- ⛔ **这是声明不是保证**：模型仍可能无视。它把标注从「噪音」变成「有语义的
+  标记」，根除只能靠模型侧训练或更强的语义 judge。
+- ⚠️ **措辞坑（全量测试抓到，定向测试抓不到）**：初版文案含 `"tool output"`，
+  与既有用例 `content.contains("tool output")`（用来挑工具消息）撞车 ⇒
+  系统消息先命中，`System != Tool`。修法是**改新文案的措辞**，不是改那个回归用例。
+  教训：**往系统提示里加自由文本 = 往全仓的字符串搜索空间里加噪声**；
+  只有全量档能看到它，`cargo xl` 定向跑不出来。
 | 变异 | ACP 闸摘除 ⇒ 红；`s.text`→原文 ⇒ 红（均已还原并复跑绿） |
