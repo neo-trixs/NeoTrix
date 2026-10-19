@@ -853,3 +853,41 @@ audit P1-4 闭卷行＋详表行同步（收口裁定＝「透传后端**支持*
 
 **下一步**：Wave D 真机五格（环境触发）；hooks 余量（`headers`/`${VAR}`＝设计 §D8.4 v2.1 候选；
 MCP fake args 回显）；L9 `/` 搜索条（文档级）；他窗 4 条 NEW 死链待其自理。
+
+### 追加段 25（2026-10-19 · 并行双批：hooks v2.1 头插值 `8b3ebfdbb` ＋ L9 搜索条 `e402616f3`）
+
+本段执行「下一步」队列两项余量（并行管线：只读侦察并发／写面串行；构建一律 `nt_build_lock.sh` 串行）。
+
+**批一：hooks v2.1 —— HTTP 头 `${VAR}` 插值＋`allowed_env_vars` 白名单（`8b3ebfdbb`；3 文件 +277/−14）**
+- 设计 §D8.4「留 v2.1（记）」兑现（上游 `allowedEnvVars` 同款）：解析期校验（未声明／坏名／
+  未闭合／非数组／声明在非 HTTP 型＝拒该 handler）；发射期未设置＝失败路径（fail-closed：
+  不留字面量、不静默空串）；`HookDelivery::Http` 增字段、save/roundtrip 随落盘、schema 补一行。
+- 探针（隔离树 `.worktrees/ntprobe_b11`，基线 `ea446b179`＋五文件）：PS0 绿（rules 481／
+  hook_exec 17／vim 17）→ A-M1 插值空写／A-M2 白名单绕过／A-M3 发送面跳过／A-M4 解析校验摘除
+  **各恰 1 红**（单测运行）→ 字节还原 sha（`cedb9f86…`／`6e0ea92c…`）三验 → PS1 绿。
+- **真机 E2E**（假 HOME）：`url`＋`headers`＋`allowed_env_vars` 配置 → `neocode run --line …`
+  → 线上请求头 `x-token: Bearer s3`＋`hook: PreToolUse/Run@… silent 8ms`；变量缺 → stderr
+  `插值失败：环境变量 NEO_T14 未设置`＋`failed 0ms`，advisory RC=0（fail-closed 先于 send）。
+
+**批二：L9 `/` 搜索条 v2.1（`e402616f3`；2 文件 +241/−10）**
+- 纯机搜索子态（`/` 草稿／Enter 确认跳首命中／Esc 取消／空 Enter 取消不落 last）＋`n`/`N`
+  环形巡靶（wrapscan；无命中不动）＋CJK 安全字符下标换算；v1 status_line 尾缀 ` · /{draft}`；
+  v2 复用同 status_line ⇒ 零 v2 改动（他窗 `nt_tui_app.rs` WIP 面全程未碰）。
+- 探针（同树）：B-M1 开条摘除／B-M2 n 不跳／B-M3 尾缀摘除 **各恰 1 红** → 字节还原
+  （`6812046504…`／`8448d1a0…`）→ PS1 绿；vim 滤测 **17/17**（v1 15＋v2 2）。
+
+**V 链（主树，构建锁串行）**：rules 481/0 · lib **14233p/0f/41i** · bin neocode **72/0** ·
+`check --all-targets -p neotrix` 0。中途他窗 `neotrix-neobot` 五文件 WIP 曾令 `-p neotrix`
+编译中断（E0063；10 分钟内中间态，归他窗、其后自愈）——探针树（纯 HEAD＋我五文件）绕行
+完成全部验证（含 bin 实链 E2E）。
+
+**收工自查**：
+- [x] `--only` 提交＋`git log -S` 归属自查（`allowed_env_vars`／`search_draft` 各唯我提交；
+  两提交合计 518+/24−＝工作树 diff 精确拆分）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 重跑，本批 .rs 落地后）
+- [x] 探针树回收：patch 兜底（`b11_probe_patch_backstop.diff`，35500B＝5 文件 518+/24−）→
+  隔离树 `checkout --` 清脏 → `prune-one --now` RC=0（worktree 列表仅主树）
+- [x] 他窗 WIP 面（`nt_tui_app.rs`／`crates/neotrix-neobot/*`）零触碰；R-P16 五文件改后重读
+
+**下一步**：Wave D 真机五格（环境触发，不可强推）；MCP fake args 回显（测试质量小改，侦察已派）；
+L9 与 §D8.4 两项余量已清空；他窗 4 条 NEW 死链待其自理。

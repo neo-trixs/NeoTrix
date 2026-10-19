@@ -26,6 +26,13 @@
 skip，pending 键同例 skip —— 瞬态不进检查点），`apply_key` 主 match 按模式分叉，
 30 单测联动。Esc 阶梯与 NORMAL 的分叉点即第一冲突行，先动。
 
+**【2026-10-19 v2.1 落地（`e402616f3`）】**L9 最后余量「`/` 搜索条」收口——最小语义：
+NORMAL 下 `/` 开搜索子态（草稿存机内 `search_draft`）：可打印字符入草稿、Backspace 删尾、
+Esc/Ctrl+C 取消、Enter 确认（非空＝立 `last_search`＋从光标后跳首命中；空＝取消不动 last）；
+NORMAL 下 `n`/`N` 以 `last_search` 环形巡靶（wrapscan；无 last／无命中＝光标不动）；
+字面量匹配（非正则、大小写敏感）、字符下标 CJK 安全。提示条＝status_line 尾缀 ` · /{draft}`
+（v1/v2 共用同一 status_line，v2 零改动）。正则／高亮／回溯／智能大小写＝后续候选（未记）。
+
 ## B3 已关（本窗确认，零代码）
 
 keymap→TUI（`with_keymap`＋help 一览行＋漂移门）、F2/Alt+P picker 开、

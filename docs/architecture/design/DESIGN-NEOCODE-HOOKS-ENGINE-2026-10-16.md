@@ -137,7 +137,10 @@ pub enum HookDelivery {
   （与 v1 command 公式同律）。
 - 响应：**2xx** body 按决策解析（空 body＝Silent）；非 2xx／网络错／TLS 错＝失败路径（OnFailure）。
 - **不跟重定向**（`redirect::Policy::none()`；防越权跳转）；无代理继承（非 curl 语义，文档明说）。
-- `headers` 静态；`${VAR}` 插值（含上游 `allowedEnvVars`）留 v2.1（记）。
+- `headers` 值支持 `${VAR}` 插值（**已落 v2.1** `8b3ebfdbb`；上游 `allowedEnvVars` 同款）：
+  头内 `${NAME}` 仅许 `allowed_env_vars` 声明的变量；解析期即校验（未声明／坏名／未闭合／
+  非数组／声明在非 HTTP 型＝拒该 handler）；发射期未设置＝失败路径（fail-closed：不留字面量、
+  不静默空串）。`allowed_env_vars` 随 save/roundtrip 落盘（空省略）。
 
 ### D8.5 MCP 投递语义
 
@@ -199,7 +202,7 @@ pub enum HookDelivery {
 
 ### D8.9 非目标（留后）
 
-prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`／`allowedEnvVars`）、跨进程
+prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`；`allowedEnvVars` 面已随 v2.1 落地，见 §D8.4）、跨进程
 后端工具钩子（D1 不变）、Windows 语义、ledger 落盘存储（v2 行式返回，不发明文件）。
 
 ### D8.10 实施勘验记（2026-10-19，`2907c0055`）
@@ -239,3 +242,20 @@ prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`／
   `/bin/true`）；探针 P45–P49 每站点换回字面 `false` ⇒ 恰 1 目标测红＋字节还原。
 - 验收证据（§D8.8 十一枚变异探针＋V 链）见
   `docs/sessions/2026-10/handoff-neocode-waveA-complete-2026-10-17.md` 追加段 19。
+
+### D8.11 v2.1 头插值落地记（2026-10-19，`8b3ebfdbb`）
+
+§D8.4 尾「`${VAR}` 插值留 v2.1（记）」的兑现（上游 `allowedEnvVars` 语义）：
+
+- **解析面**：`allowed_env_vars = ["NAME", …]`（须全串＋名合法）；header 值内 `${NAME}`
+  引用须 ⊆ 白名单——未声明／坏名／`${` 未闭合／非数组／声明在非 HTTP 型（假承诺律）＝
+  拒该 handler。扫描器单源（`env_placeholders`），解析期与发射期同源。
+- **发射面**：`interpolate_env_vars`（lookup 注入；生产＝`std::env::var`）——未声明或
+  未设置一律失败路径（不留字面量、不静默空串）；`HookDelivery::Http` 携
+  `allowed_env_vars`（`run_hook` 签名不变）；save/roundtrip 键随落盘（空省略）。
+- **变异探针**（隔离树 `ntprobe_b11`；PS0/PS1 绿）：A-M1 插值空写／A-M2 白名单绕过／
+  A-M3 发送面跳过／A-M4 解析校验摘除——各恰 1 目标测红＋字节还原 sha 三验。
+- **真机 E2E**：假 HOME `neocode.toml`（url＋headers＋allowed_env_vars）→ `neocode run`
+  → 线上请求头 `x-token: Bearer s3`＋`hook: PreToolUse/Run@… silent` 行；变量缺 →
+  stderr `插值失败：环境变量 未设置`＋failed 行，advisory RC=0（fail-closed 先于 send）。
+- 验证：rules 481/0 · lib 14233/0/41i · bin 72/0 · `check --all-targets` 0。
