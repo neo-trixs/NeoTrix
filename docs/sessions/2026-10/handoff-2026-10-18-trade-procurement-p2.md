@@ -638,3 +638,52 @@
 - 门：`nt_lock_audit.py` 可疑 0 rc=0（本批仅改 `.html`，无 `.rs`）· `nt_worktree_gate.sh check` rc=0（主树 23 处未提交=他窗 WIP，只报告）· 本文件 re-stamp（新章见同名 `.attest`）。
 - 环境：camofox tab 关 + server stop；core:19351 停（0 listen、无残留进程）；`/tmp/nt_batch8/` 证据卷保留。
 - HEAD 漂移：`2da05936f` → `aadbf8110`（他窗 5 笔：`30b4c11d1`/`70c31653e`/`054e45152`/`ae781ddcc`/`aadbf8110`）→ 本提交 `b1f2a6a51` 落其上；提交前工作树复核无本窗残留。
+
+## 19. 批 IX：`mcp-server` 桩狙击 —— 真 stdio MCP 宿主 + opencode 生产接线（2026-10-19 14:0x–14:3x）· 提交 `ada36d5de`
+
+### 19.1 开面定盘（三条先证事实）
+
+- **桩面**：`main.rs:166` 注册（about="Run as MCP server (stdio JSON-RPC 2.0)"）+ `:1122` 调度 → `entry/consciousness.rs::run_mcp_server()` 纯桩（只有 `eprintln!("MCP server not yet implemented")`）。
+- **悬空引用坐实**：`~/.config/opencode/agent/nt-core.md` 声明依赖 MCP 工具 `consciousness_status`/`consciousness_tick`（描述/循环/规则共 4 处引用），而接线前 `opencode mcp list`=「No MCP servers configured」⇒ 该代理声明的工具**无任何宿主提供**。该 md 是 `.opencode/agent/nt-core.md`（仓内跟踪）的符号链接（Aug 13 建立）⇒ 编辑双路径同体。
+- **R9 候选出清**：R9-P0 **已入库**（`314eb2f30`，09:29，`nt_trade_ids.rs` 5222B + 宏 + 8 实例 + 5 单测，「零存量改动」）⇒ 该候选关闭，不再列入待办；P1–P4 仍冻结（§11.4 条件①「工作树近净」未满足：本批期间他窗 WIP 23→37 处）。
+- rmcp 勘误：`Cargo.toml:166` 确有 `rmcp = 1.4 (server+macros)` 但 **src 零使用**（基线遗留，非预备件）；本批不引入（复用批 VI 已 12 工具三态 e2e 验证过的 NDJSON 协议语义，与 CLI help「stdio JSON-RPC 2.0」自洽）。
+
+### 19.2 实现（5 文件 +364/−8）
+
+- `entry/nt_mcp_server.rs`（新，~230 行）：NDJSON JSON-RPC 2.0 宿主。帧语义**逐帧对齐** neobot `nt_trade_mcp`：`initialize`（protocolVersion=共享常量 `neotrix_neobot::nt_qwen_mm::MCP_PROTOCOL_VERSION`；capabilities.tools；serverInfo `neotrix-core`/CARGO_PKG_VERSION）· `ping` · `tools/list`（2 工具冻结）· `tools/call`（未知工具 -32602）· 未知方法 -32601 · 通知（无 id）零回帧 · EOF 正常收场 rc=0；stdout 只出协议帧、诊断走 stderr。
+- 工具 2 个，**零业务逻辑**：`consciousness_status`（只读）与 `consciousness_tick`（`cycles`，默认 1；上限 10 在 `consciousness_core::core` 内核内，本层不重复）均调 `consciousness_view`（CLI/MCP 同源响应构造）。
+- `entry/consciousness.rs`：从 `run_consciousness_core` 前半**逐字抽取** `consciousness_view(sub, cycles) -> ConsciousnessView`（response+snap/branches/渲染上下文），CLI 路径改为消费该结果 ⇒ 双面漂移归零（comment 已标「零行为变更」）。
+- `entry/mod.rs`：`mod nt_mcp_server;` + `pub(crate) use nt_mcp_server::run_mcp_server;`。**main.rs 全程未碰**（含他窗 WIP：向导 is_terminal 守卫）。
+- `.opencode/agent/nt-core.md`：插入工具名对齐注（Code Mode `tools.neotrix.consciousness_status` / 原生 `neotrix_consciousness_status`），4 处旧引用以「plain names refer to these two」统一承接。
+
+### 19.3 验证矩阵（先红后绿口径）
+
+| 层 | 手段 | 结果 |
+|---|---|---|
+| 单测 ×6 | `cargo test -p neotrix --bin neotrix nt_mcp_server` | 6 passed / 0 failed rc=0（编译 1m30s，零告警）；纯帧测试**零 KB 副作用** |
+| e2e ×1 | `tests/nt_mcp_server_e2e.rs`（assert_cmd 真二进制；HOME=临时目录隔离） | 1 passed rc=0：initialize→notifications/initialized→tools/list(恰 2 工具)→status 真执行(phi/fog 断言)→tick 真执行(cycles_run=1)→-32601→-32602；EOF 收场 rc=0 |
+| 零行为变更 | 重构前二进制（14:00 构建）status/branches JSON 基线 vs 新二进制 | 差异**仅活值字段**（`shadow_instance_count`/`weighted_fog_sum`/`current_fog_sum`、NT-CORE constellation 活扫描、HashMap 序）；**相邻双跑互异自证**=本征波动（双跑差异字段与基线差异字段逐一重合）；其余逐字节一致 |
+| 手工演练 | `printf 帧 \| HOME=/tmp/nt_mcp_drill neotrix mcp-server` | 4/4 帧应答合乎协议（initialize/serverInfo、tools 表、status 快照帧、-32601） |
+| 生产连接 | `opencode mcp add neotrix --global -- …/target/debug/neotrix mcp-server` → `opencode reload` | `opencode mcp list`：**✓ neotrix connected**（opencode v2.0.32）；进程实测 `neotrix mcp-server` ×3（opencode 拉起，空闲 0%CPU） |
+| 生产往返 | 本会话 Code Mode 目录被注入 `tools.neotrix.*`（系统更新实证，描述逐字=本模块文案）后真调用 | `status(cycle=18, phi=0.5137)` → `tick(cycles:1)` → `status(**cycle=19, phi=0.6171**)`；**真生长周期写实 KB、真往返** |
+
+### 19.4 生产接线面（用户环境改动，诚实记录）
+
+- `~/.config/opencode/opencode.json` 新增 `mcp.servers.neotrix`（V2 形态；由 `opencode mcp add` CLI 写入，**无关配置全保**——model/models/plugins 原样）；**接线前备份** `/tmp/nt_batch9/opencode.json.prewire.bak`；回退=删 `mcp` 段 + `opencode reload`。
+- 二进制路径=dev 路径 `target/debug/neotrix`（**诚实边界**：`cargo clean` 后该连接失效、需重建；`~/.local/bin/neotrix` 为 8-26 旧构建=无 mcp-server 实现，**未动**）。
+- ⚠️ **`opencode mcp list` 存在客户端视图滞后**：add 后未 reload 时仍报「No MCP servers configured」，reload 后即 connected ⇒ **接线核实以 reload 后为准**。
+- 观测 3 个 mcp-server 实例（opencode 连接管理行为；非本模块缺陷；不擅动其进程）。
+
+### 19.5 诚实边界与遗留
+
+- tick 生产调用 1 次=真实生长（cycle 18→19 写实 KB）：属 R-P79「同会话接到生产可用」的刻意验证；nt-core 规程「cycles ≤3」不变。
+- 工具面 2 个冻结；未来扩展=改 `tool_catalog()` + e2e 名字/计数断言（防漂）。
+- §15.5 blocking 上下文审计（只读取证子代理，sessionID `ses_ead3263e4ffehUWQ9TGKAbXLpd`）本批并行启动，**截至收工未回收、产物 `/tmp/nt_batch9/blocking_audit.md` 未落盘** ⇒ 本轮**不存在可引用结论**；回收后按其报告再定去向。
+- 本批期间他窗 WIP 23→37 处扩增（desktop-ui/neocode 活跃）；本批只动自验的 4+1 文件，`git log -S` 双锚归属自查=仅 `ada36d5de`。
+
+### 19.6 收工自查
+
+- 门：`nt_lock_audit.py` 可疑 0 rc=0（本批含 .rs，已重跑）· 编译零告警（unit/e2e 日志 `warning` 计数=0）· `nt_worktree_gate.sh check` rc=0（主树 29 处未提交=他窗 WIP，只报告；0 worktree）。
+- 环境：无本窗残留进程（3 个 mcp-server 为 opencode 托管）；证据卷 `/tmp/nt_batch9/`（unit_test.log / e2e_test.log / status+branches 基线+x2 复跑 JSON / opencode.json.prewire.bak）。
+- 提交链：`5b96f38ad`（他窗 desktop-ui）→ 本笔 `ada36d5de`（5 文件，2 新建）；提交前 HEAD 复核、提交后 `--stat`+`-S` 双查通过。
+- 下批候选：① §15.5 审计回收（见 19.5）② `ntprobe_p14/target` 2.0G 待 idle 回收 ③ mcp-server 工具面如需扩展（health/branches 已备于 CLI 但**有意未暴露**）。
