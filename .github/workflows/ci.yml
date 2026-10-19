@@ -199,6 +199,25 @@ jobs:
         # （豁免只覆盖 checked==0 分支）。探针仍证明非空转。
         # 2026-10-18 豁免移至 job 级 env（元门子壳继承，见 job 头部）；此处去重。
         run: bash plugins/scripts/check-doc-claims.sh
+      # 2026-10-19：文档图离线渲染门（方案 A 采纳；评估见 ABSORPTION-PELE-EVAL-2026-10-19.md）。
+      #   背景：MASTER-BLUEPRINT 2 处 mermaid 块实际坏过（方括号标签内含未引号圆括号，
+      #   mermaid 本体三版一致拒绝）—— 手工审图不可持续 ⇒ 门禁化。
+      #   载体：plugins/scripts/docs-render/（pele@1.6.0 精确钉版 + 锁文件入库；零依赖、免浏览器）。
+      #   不引 setup-node（对齐 desktop job 纪律：runner 自带 node，实际版本打进日志）；
+      #   单 Linux 腿跑一次即可（内容扫描与 OS 无关）。判读顺序同仓内惯例：先探针（--selftest 死/活/真空三态）再门。
+      #   blocks==0 亦判红（拒绝真空通过，RUST-STANDARDS §17.11 家族；与 arch-gates 真空腿同族教训）。
+      - name: "Docs-render probe (selftest: bad block must redden, good must pass, empty must guard)"
+        if: runner.os == 'Linux'
+        run: |
+          echo "node $(node --version)  npm $(npm --version)"
+          cd plugins/scripts/docs-render
+          npm ci --no-audit --no-fund
+          node mermaid-render-check.mjs --selftest
+      - name: "Docs-render gate (every mermaid block under docs/ must render offline; empty set also fails)"
+        if: runner.os == 'Linux'
+        run: |
+          cd plugins/scripts/docs-render
+          node mermaid-render-check.mjs
       # 2026-10-06：agent 配置回归门 + 变更工件链棘轮。
       # 立门理由（本仓「门写了没跑」同族的**反向**形态 ——
       #   「**配置在改，配置无门**」，本仓自 2026-10-04 起已实证 7 次同类）：

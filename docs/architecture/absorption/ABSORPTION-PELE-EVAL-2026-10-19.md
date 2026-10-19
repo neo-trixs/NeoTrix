@@ -37,6 +37,7 @@
   1. `plugins/scripts/` 新增渲染对拍脚本（以 coverage2.mjs 为体裁）+ `package.json` + 锁文件入库（pele@1.6.0 pin）；
   2. CI 追加步骤：docs 变更时跑全仓对拍（26 块基线，`ERR>0` 即红）；
   3. mermaid 本体对照留在本地评估脚本（重依赖），不进 CI。
+- **采纳实录（2026-10-19，本批提交）**：①= `plugins/scripts/docs-render/`（package.json 精确钉版 `pele@1.6.0` + package-lock.json 入库 + `mermaid-render-check.mjs`，含 `--selftest` 死/活/真空三态）；②= ci.yml `check` job 双步（探针 + 门；Linux 单腿；`blocks==0` 亦判红拒真空）；③= ADR §4 补行已落（行文案按 §4 表语义加「2026-10-19 采纳」标记，其余逐字）；runner node 版区间 ⇒ 每步先打 `node/npm` 实际版本进 CI 日志（本机验证 node v25.9.0）。
 - **A2 变体**：vendored dist（离线固化、零 npm 访问）。
 
 ### 方案 B（保守备胎）：ADR 改判 —— ADR-RUST-PYTHON-SEAM §4 补行
@@ -51,4 +52,4 @@
 
 - TODO `offline-mermaid-render-eval`：**本件即验收交付，随本批提交退场**（方案 A/B 二选一待点名；采纳动作在票外）。
 - 台账：pele 已有行（batch-10 census/user-list）；本评估为 follow-up，不新增行。
-- **未核**：pele 对 mermaid 12.2+ 新特性逐项覆盖（以本仓 26 块实样为口径）；采纳 A 后 runner node 版区间需定。
+- **未核**：pele 对 mermaid 12.2+ 新特性逐项覆盖（以本仓 26 块实样为口径）；runner node 版区间 ⇒ 已定：CI 步先打 `node/npm` 实际版本进日志（run 日志即口径；本机验证 v25.9.0）。

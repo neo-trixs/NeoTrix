@@ -31,6 +31,7 @@
 | 候选 | 裁决 | 改判条件 |
 |---|---|---|
 | Bun / Deno | 不用：新增运行时 + npm 生态诱惑；2026 双方互出迁移指南，未坐稳 | 仓内出现成建制 TS 资产 |
+| node（仅构建期，2026-10-19 采纳） | 文档图离线渲染（pele） | 不参与运行时/交付物；锁文件入库 |
 | Go 单二进制 | 不用：编译虽秒级，仍要工具链；主场是出仓分发，本仓脚本不出仓 | 脚本需分发给无 python 机器 |
 | **Zig**（含 Odin/Nim/Mojo 一类） | **不替换 Python**：Zig 是 AOT 编译语言（`zig run` 每次仍编译，秒级非零；0.15/0.16 仍在 breaking，async 与包管理 2026 年还在 overhaul）；stdlib 有 http/json 但 Web 生态薄（无 HF/各类 API 的现成模式）；迭代手感 = 编译手感，解的是 Rust 的问题（小二进制/C 互操作），不是胶水的问题。用 Zig 写下载脚本 = 用 Rust 的代价换 Python 的活 | 两种其一：① Zig 出 1.0 且预装进 CI/开发机（Ladder ④⑤反转）；② 出现“Python 写不出、Rust 太重、且要出仓分发”的三交集任务——此时 Zig 与 Go 同台 spike，不直录 |
 | BAML（BoundaryML，9.4k★/Apache-2.0，“The programming language for agents”） | 不进默认：解的是“LLM 调用带类型”，与胶水正交；且官方支持列表 `TS, Py, Go, C#, Java`**无 Rust**，结构上接不进核。唯一缝：Python 侧解析 LLM 输出的脚本可选增强 | Python 侧被 LLM 解析坑出线上事故，或 BAML 出 Rust client |

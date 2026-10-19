@@ -1,0 +1,11 @@
+{
+  "name": "neotrix-docs-render-check",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NeoTrix 文档图离线渲染门（pele，构建期只读；免浏览器）",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pele": "1.6.0"
+  }
+}
