@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 19
+  total_items: 18
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -215,21 +215,6 @@ items:
     test(macos) 整腿判红；ubuntu shard Summary [730.500s]「111 run: 110 passed (1 slow), 1 failed」。本机单跑（cargo
     test --test cli_errors exec_without_prompt_error_on_stderr）1.47s 绿 ⇒ CI 环境特定（怀疑 nextest/无 tty/管道缓冲差异），非测试逻辑错。修法候选：测试侧
     stdin(Stdio::null()) / 产品侧非 tty 快速 fail；同族参照 run-64 coverage-8 里 nt_model_cli::大输出不被误判超时（nt_model_cli.rs:982）。'
-- id: dead-flag-wrapper-args
-  title: check-dead-config-flag.sh wrapper 吞参（--root 未透传 ⇒ --strict 死通道）+ 19 条基线 triage 须同批
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: plugins/scripts/check-dead-config-flag.sh 第 12 行 exec 未带 `--root "$ROOT"`（13–14 行注释错位）⇒ 该门
-    --strict 死通道；修须与 clean-tip（199f35e）19 条新增同批入 plugins/scripts/dead-flag-baseline.txt，否则 meta-gate Q2
-    由 0 翻 1（Q2=门 --strict rc 恒红桶）。19 条 = 外部消费者×9：diff_only(nt_core_review_pipeline.rs:50) · frameless(:855)
-    / fullscreen(:853) / hidden(:849) / maximized(:851，均 nt_desktop_shell.rs) · rolled_back(nt_commit_gate.rs:153)
-    · safe_mode(neobot nt_surface.rs:589) · significance(research.rs:136) · speculative_decoding(inference_runtime.rs:68)；配置噪声×2：approved(:143)
-    · rolled_back(harness/refinement.rs:35)；待人工×8：archived(neobot nt_store/mod.rs:46) · audio(neobot nt_screen_record.rs:84)
-    · is_apple_silicon(neobot nt_llama.rs:136) · kitty_ok(:56) · pinned(neobot nt_store/mod.rs:44) · resumed(nt_http.rs:336)
-    · shadow(render/components.rs:742) · sixel_ok(:58)。基线格式 `<字段名> | <分类>`；同批复验清单：clean tip --strict rc=0
-    · 探针仍 PASS · meta-gate --only Q2=0 且 Q1=0。
 - id: offline-mermaid-render-eval
   title: 离线 Mermaid 渲染评估（pele 候选）：文档图→SVG 无浏览器管线，受阻 ADR 语言缝
   status: pending

@@ -323,3 +323,46 @@ gate rc=0
 ### 15.6 记录纠正（§15.5④）
 - 原判（写作时）：stamp 已重录。复核实况：裸 `python3 …/nt_handoff_attest.py stamp`（无文件参）= **用法错 rc=1**，输出为用法文本且被 `| tail -4` 吞掉退出码（**L11 复发**：要门 rc 就⛔别接管道；正确用法 = `stamp <file>`）。
 - 纠正：显式 `stamp docs/sessions/2026-10/handoff-trendshift-allboards-2026-10-19.md` + `verify` 复算 OK；修正版 handoff 与本条 attest 随提交 F 落库。
+
+## §16 第四批：dead-flag 门死通道修复 + 19 条基线补登（2026-10-19，同会话续）
+
+### 16.1 修了什么
+- `plugins/scripts/check-dead-config-flag.sh`：`--root "$ROOT" "$@"` 曾被落在**注释**里 ⇒ ① `--strict` 从未透传（门永远 advisory）；② CWD≠仓根时布局识别 rc=2。修法：参数真实透传 + `--root` 钉 git 根（与 CWD 解耦）。
+- `plugins/scripts/ops/nt_dead_flag.py`：`SKIP_DIRS` 加 `.backup`（理由见 16.2）。
+- `plugins/scripts/dead-flag-baseline.txt`：补登 19 条（18 名；`rolled_back` 两名两声明），分类 = 门动态分类 + 既有惯例（serde/uniffi 外部消费者 → `serde-mirror`；配置噪声/待人工 → `behavioral`，与 `apple_silicon`/`allowed` 同例）。
+
+### 16.2 关键发现：`.backup/` 会让门假红 79 条（本次实测）
+- 仓根 `.backup/2026-10-19_132414/` = 他窗 13:24 生成的**全树副本**（46M，`.gitignore:114` 已忽略；本窗**未删**，归属未确认）。
+- 门扫到它 ⇒ 同名声明翻倍 ⇒「同名多声明 ⇒ 只认本文件读点」被触发、跨文件读点被禁 ⇒ 实测同一工作树：字段 **3158**（=1579×2）、新增 **196**（=98×2）；干净树：1579 / 19。
+- **变异证据（承重性）**：同一工作树上，旧 checker（无 `.backup` 跳过）+ 新基线 → **rc=1 / 新增 158**；新 checker → **rc=0 / 新增 0** ⇒ 跳过 `.backup` 是判据承重项，不是放宽（79 条假阳性 ×2 全部消失，19 条真债仍由基线覆盖）。
+- ⓘ 若他窗确认 `.backup` 无用，可删除释放 46M；门侧已免疫。
+
+### 16.3 验收（全部实测）
+| 检查 | 结果 |
+|---|---|
+| 修前·仓根 `--strict` | **rc=0 而新增 196**（死通道 + `.backup` 双因） |
+| 修前·子目录 `--strict` | **rc=2**（root 未透传，"无法识别布局"） |
+| 修后·仓根 `--strict` | **rc=0 / 新增 0**（基线已裁决 695 = 677+18） |
+| 修后·子目录 `--strict` | **rc=0 / 新增 0**（数字与仓根同 ⇒ `--root` 生效） |
+| 探针 `probes/check-dead-config-flag.sh` | **PASS**（门指名报出 `nt_probe_deadflag.rs`；无残留） |
+| 干净树终验（`git archive HEAD` + 覆盖三文件） | **rc=0 / 新增 0**（字段 1579、零读点 538） |
+| meta-gate `--strict --only check-dead-config-flag --allow-dirty` | **Q2=0 Q1=0**（恒红 0/超时 0/探针失败 0） |
+
+- 19 条来源口径：干净 HEAD 实测 19；`199f35e..HEAD` 提交面与工作树 WIP 的新增 `pub *: bool` 均 **0 条**（`git diff` 实测）⇒ 既有债，非本批引入。
+- 复核命令（下次接手直接跑）：
+  `bash plugins/scripts/check-dead-config-flag.sh --strict; echo rc=$?`
+  `bash plugins/scripts/probes/check-dead-config-flag.sh; echo rc=$?`
+  `bash plugins/scripts/check-gate-satisfiable.sh --strict --only check-dead-config-flag --allow-dirty`
+
+### 16.4 收工自查（本批）
+- 三文件 `--only` 单批提交 + `git log -S` 归属自查（`SKIP_DIRS`/`--root "$ROOT" "$@"`/`rolled_back | serde-mirror`）。
+- 未动他窗 WIP（13 项 M + 1 ??，mtime 13:20 后持续活动）；`.backup` 未删。
+- 清理面（同轮）：主 `target/` 被他窗 `cargo test` 占用、`desktop-ui/target/release/neobot` 有运行中进程（pid 31403）⇒ 均**未动**；仅收 `.worktrees/.DS_Store`（8K）。sccache 10G 在 cap（LRU 自管，不手删）；models 4.2G 是权重（非构建物）。
+- TODO：`dead-flag-wrapper-args` 退场（19→18，molt 重算）。
+
+### 16.5 下一批建议（按 ROI，均未开工、未认领）
+1. `integration-surface-burndown`（high）：19 条真漂移 + 3 flake + bin 级 SIGSEGV + seal_drive 慢例（见 TODO 条目证据）。
+2. `cargo-audit-findings-triage`（high）：依赖审计（22 vuln/9 unmaintained/5 wildcard）；`zip` 升级被 `office_oxide ^8.6` 卡住，需裁决。
+3. `security-wiring-zero-consumer-triage`（high）：余 235 条按 zone 处决，`nt_shield` 18 条优先。
+4. `ci-fmt-drift`（medium，需维护者裁决）：全仓 rustfmt 基线 vs 改判据为「只查改动文件」——热共享树下后者才是可执行棘轮（前者会把他人 WIP 卷入格式化提交）。
+5. `cli-errors-hang`（medium）：`exec_without_prompt_error_on_stderr` 挂死（CI 730s/1812s SIGKILL）——测试侧阻塞面定位。
