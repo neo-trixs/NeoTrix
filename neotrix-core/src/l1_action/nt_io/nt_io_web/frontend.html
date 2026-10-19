@@ -457,15 +457,17 @@ async function switchSession(id) {
   }
 }
 
-async function deleteSession(id) {
-  if (!confirm('删除会话?')) return;
-  await apiFetch('DELETE', `/api/sessions/${id}`);
-  if (currentSessionId === id) {
-    currentSessionId = 'default';
-    $('currentSessionName').textContent = '默认会话';
-  }
-  loadSessions();
-  clearChat();
+function deleteSession(id) {
+  // 统一 DOM modal（同 W2 口径）：原生 confirm 不可样式化、不可被真浏览器驱动验证。
+  showModal('删除会话', '<div>删除后不可恢复，确认删除该会话？</div>', '删除', async () => {
+    await apiFetch('DELETE', `/api/sessions/${id}`);
+    if (currentSessionId === id) {
+      currentSessionId = 'default';
+      $('currentSessionName').textContent = '默认会话';
+    }
+    loadSessions();
+    clearChat();
+  });
 }
 
 async function forkSession(id) {
@@ -741,21 +743,23 @@ async function previewAutoPr() {
   }
 }
 
-async function applyAutoPr() {
-  const el = $('autoPrResult');
-  if (!confirm('按补货建议生成采购申请单？已有未结 PR 的产品会自动跳过。')) return;
-  el.textContent = '生成中…';
-  try {
-    const res = await apiFetch('POST', '/v1/trade/procurement/auto-pr', { dry_run: false });
-    if (res.error) { el.textContent = '生成失败：' + res.error; return; }
-    const planned = res.planned || [];
-    const applied = planned.filter(p => p.applied);
-    const skipped = res.skipped || [];
-    const errors = res.errors || [];
-    el.textContent = `已生成 ${applied.length} 张采购申请单（跳过 ${skipped.length} 条${errors.length ? '，失败 ' + errors.length + ' 条' : ''}）`;
-  } catch (e) {
-    el.textContent = '生成失败：' + e;
-  }
+function applyAutoPr() {
+  // 统一 DOM modal（同 W2 口径）。el 在确认后才取：真浏览器下由「生成」按钮触发。
+  showModal('生成采购申请单', '<div>按补货建议生成采购申请单？已有未结 PR 的产品会自动跳过。</div>', '生成', async () => {
+    const el = $('autoPrResult');
+    el.textContent = '生成中…';
+    try {
+      const res = await apiFetch('POST', '/v1/trade/procurement/auto-pr', { dry_run: false });
+      if (res.error) { el.textContent = '生成失败：' + res.error; return; }
+      const planned = res.planned || [];
+      const applied = planned.filter(p => p.applied);
+      const skipped = res.skipped || [];
+      const errors = res.errors || [];
+      el.textContent = `已生成 ${applied.length} 张采购申请单（跳过 ${skipped.length} 条${errors.length ? '，失败 ' + errors.length + ' 条' : ''}）`;
+    } catch (e) {
+      el.textContent = '生成失败：' + e;
+    }
+  });
 }
 
 // ── P2-4/P3-4 成本报表 + P3-1 待办审批（只读视图 + 动作门面） ──
