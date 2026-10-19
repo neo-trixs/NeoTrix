@@ -104,6 +104,17 @@ jobs:
           else
             sudo apt-get update -qq && sudo apt-get install -y ripgrep
           fi
+      # 2026-10-19（run-71 实证）：windows-latest 同缺 rg —— check(windows) layer-dep
+      #   步首次跑到即 `rg (ripgrep) not found in PATH` ⇒ exit 2；test(windows) 的
+      #   architecture_constraints.rs 亦因 `failed to run rg: NotFound` panic（旧注
+      #   「windows 形态由 run-65 复核（本步跳过）」被证伪；修复见 §9.20 回执）。
+      - name: "Install ripgrep (windows-latest also lacks rg; run-71 实证)"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ripgrep -y --no-progress
+          "$env:ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          rg --version
       # 2026-10-19：molt 门（check-todo-molt.sh → nt_molt.py）**硬依赖 PyYAML**：
       #   缺 yaml 时 rc=2（本机 PYTHONPATH shim 一比一复现）；macOS runner 的
       #   python3 不带 yaml（同款缺席已由 run-64 desktop 假 ❌ 实证）。守卫式：
@@ -300,6 +311,17 @@ jobs:
           else
             sudo apt-get update -qq && sudo apt-get install -y ripgrep
           fi
+      # 2026-10-19（run-71 实证）：windows-latest 同缺 rg —— check(windows) layer-dep
+      #   步首次跑到即 `rg (ripgrep) not found in PATH` ⇒ exit 2；test(windows) 的
+      #   architecture_constraints.rs 亦因 `failed to run rg: NotFound` panic（旧注
+      #   「windows 形态由 run-65 复核（本步跳过）」被证伪；修复见 §9.20 回执）。
+      - name: "Install ripgrep (windows-latest also lacks rg; run-71 实证)"
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ripgrep -y --no-progress
+          "$env:ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          rg --version
       # 2026-10-14 接 T0 烟（EVOLUTION-ARCH H1）：nextest 分层四档的快信号。
       # 为什么放全量 baseline 之前：T0 约秒级（25 个 nt_plugin），先把
       # "是不是连烟都冒不出来"摆出来，再付全量 13.4k 的链接+执行代价。

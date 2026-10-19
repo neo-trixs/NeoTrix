@@ -337,6 +337,7 @@
 | `handoff-hf-batch-absorb-20260928.md` | Handoff — HF 12 候选数据集吸收（2026-09-28） | 2026-09-28 | 6K |
 | `handoff-illusion-cleanup-2026-10-15.md` | Handoff 2026-10-15（全权处置：假象辨伪 + 剩余问题归零） | 2026-10-15 | 4K |
 | `handoff-illusion-sweep-2026-10-15.md` | Handoff：假象清理 + R4b 前置全齐（2026-10-15，主令一次性解决） | 2026-10-15 | 3K |
+| `handoff-jailbreak-taxonomy-2026-10-19.md` | Handoff：破甲家族分类学接入输入入口（4 族/8 类/18 叶 + 编码还原） | 2026-10-19 | 13K |
 | `handoff-l5-merge-phase0-2026-10-13.md` | Handoff — L5 双核心合并 Phase 0（2026-10-13） | 2026-10-13 | 3K |
 | `handoff-layout-consolidation-20261013.md` | Handoff: 目录架构梳理与整合（layout-consolidation-20261013） | 2026-10-13 | 24K |
 | `handoff-layout-spec-20260927.md` | 对话流＋多模态最优解排版格式（2026-09-27，调研收敛版） | 2026-09-27 | 5K |
@@ -371,6 +372,7 @@
 | `handoff-nth-2026-10-12.md` | Handoff — NTH 架构四阶段落地（收尾窗口） | 2026-10-12 | 13K |
 | `handoff-office-internal-2026-10-14.md` | Handoff — office 内部能力面自研补齐（窗口：主窗 2026-10-14） | 2026-10-14 | 9K |
 | `handoff-office-plugin-wordcraft-2026-10-12.md` | Handoff — office 插件能力单能力面重构 + wordcraft 第二后端（窗口：opencode/space-bunny-free） | 2026-10-12 | 20K |
+| `handoff-openui-f9-2026-10-19.md` | Handoff — OpenUI F9 接线（nsh/nanoui 熔炼，Generative UI）（opencode 窗口） | 2026-10-19 | 24K |
 | `handoff-p04-desktop-alignment-2026-10-13.md` | P0-4 对齐包：桌面壳会师（2026-10-13，我方发起） | 2026-10-13 | 5K |
 | `handoff-p04-singleflight-2026-10-14.md` | Handoff：P0-4 单飞关闭（2026-10-14，用户取消 Oct 16 时钟） | 2026-10-14 | 3K |
 | `handoff-plan-p2p4-r2-gates-2026-10-16.md` | Handoff：Plan P2–P4 + R2 四扇门（2026-10-16 夜） | 2026-10-16 | 4K |
