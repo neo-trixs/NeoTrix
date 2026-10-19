@@ -201,3 +201,39 @@ pub enum HookDelivery {
 
 prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`／`allowedEnvVars`）、跨进程
 后端工具钩子（D1 不变）、Windows 语义、ledger 落盘存储（v2 行式返回，不发明文件）。
+
+### D8.10 实施勘验记（2026-10-19，`2907c0055`）
+
+§D8.6 表尾「开码逐一核点」的兑现：
+
+- **`cmd_live` 勘验结论：非 PostToolUse 点** —— 回码实测为纯展示命令（tps/竖线视图
+  渲染，无委派 spawn/wait）。实接三点＝`cmd_run` 非 capture（`status()` 后）／capture
+  （`output()` 后）／`cmd_exec`（`status()` 后）；payload
+  `{"event":"PostToolUse","tool":"Run"|"Exec","exit_code"}`，advisory（deny 仅记行）。
+- **呈现分割**：bin 走 stderr（`  note         ` 前缀＋`row_line`；`--json` 不被污染）；
+  TUI 入实录（`fold_long_line`）——占屏期**不打 stderr**（会毁画面）；SessionEnd 行由
+  `run_tui_session` 返回、`drop(_guard)` 撤屏后 `eprintln` 落屏。
+- **单源**（防双实现漂移）：`now_unix_millis`／`managed_only_from_requirements`／
+  `default_mcp_data_dir` 全在 lib；`neocode` bin 的 `managed_only_effective` 改委派；
+  TUI 事件过滤走 rules `hook_handlers_in`——`matcher_field()=="none"` 的事件
+  （UserPromptSubmit/Stop）matcher **忽略全收**（v1 无此调用面；若按 `classify` 直判，
+  无 key 可喂 ⇒ 精确串永不可达，故显式按上游字段表分流）；SessionStart 按 `start_kind`
+  ＝`"startup"` 精确匹配（`resume/clear` 触发面未接，如配即装载期注记）。
+- **装载期注记两宿主**：`neocode`（`load_rules_config`）＋`ntcode`
+  （`load_hooks_from_config`；终端进 alt-screen 前落 stderr，见即明）。
+- **六事件接线面**：PreToolUse（bin 三门站点，原地改调 lib）· PostToolUse（三委派点）·
+  SessionStart/End・UserPromptSubmit・Stop（TUI 四事件；`finish_input` 阻断臂＝拒发送＋
+  `collected` 复原可改重提）。
+- **v1 行为保持锚**：deny 文案仍含 `hook=PreToolUse/<matcher>`（handler_id 形
+  `<matcher>@<cmd0|url|server:tool>`）；`if` 执行面扩到 PostToolUse（工具上下文两事件）。
+- **调用点测试覆盖（如实记账，不报满）**：`fire_post_tool_use_hooks` 本身由
+  `post_tool_use_fires_and_deny_is_advisory`（标记文件＋advisory 矩阵）行为级钉住；但
+  **三处委派调用点**（`cmd_run` capture／非 capture＋`cmd_exec`）**无行为级测试**——
+  `cmd_exec`/`cmd_run` 内部读真实 HOME 的 `managed_only_effective()`（生效时 config 源
+  hook 整组跳过），按既有纪律「单测走门参直传，不碰 HOME」（`cmd_exec` 注记在案）不设
+  环境依赖测试。同族对照：Pre 侧 `exec_gate_check` 调用点已由
+  `exec_gate_runs_hooks_after_rules` 钉住（managed_only 走门参）；v1 的 run 侧 Pre 调用点
+  亦属同族 gap（未钉，一并记账）。便宜收口留 v2.1 候选：`cmd_exec`/`cmd_run` 加
+  `managed_only` 门参（同 `exec_gate_check` 模式）即可行为级钉。
+- 验收证据（§D8.8 十一枚变异探针＋V 链）见
+  `docs/sessions/2026-10/handoff-neocode-waveA-complete-2026-10-17.md` 追加段 19。

@@ -550,3 +550,67 @@
 - **下一步**：隔离树 prune（本段后执行）；HTTP/MCP 投递＋27 事件（P0-1 v2，设计先行）；
   F7/F8 真渲染（条件收窄＝外部引擎）；drift-count 90；Wave D 真机五格（环境触发）；
   L9 vim（专用窗）。
+
+### 追加段 19（2026-10-19 · P0-1 v2 落地：V 链＋11 枚变异探针全红）
+
+**本段提交**：`2907c0055`（P0-1 v2 代码批，9 文件 +2174/−207；`--only` 提交＋
+`git log -S "fire_tui_hooks"`／`"hook_handlers_in"` 归属自查均只命中本提交）；
+文档批（本段末，设计 §D8.10＋audit/benchmark/plan 同批）。提交序：`457add3ca`→
+`02a126a2d`→`5cca55ae4`→`f63ba5956`（设计）→（他窗 6 提交）→`2907c0055`。
+
+**落地面**：rules（`HookDelivery`/`async_mode`/`hook_config_notes`/`hook_handlers_in`/
+`wired_events`）＋lib `l1_action::nt_hook_exec`（三型 dispatch／deny 矩阵／SessionEnd
+共享预算／记账行）＋bin 切换（PostToolUse 三委派点＋装载注记）＋TUI 四事件接线
+（SessionStart/End・UserPromptSubmit deny 阻断＋输入复原・Stop）＋ntcode 装载注入。
+设计权威 `docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md`
+§D8（v2 设计）＋§D8.10（实施勘验记）。
+
+**变异探针 11 枚（＝§D8.8 十项，第 7 项拆 Stop/PostToolUse 两枚）**——隔离树
+`@2907c0055`，逐枚：锚点变异→红跑→字节还原。全部 `TRIES=1`／`RC=101`／
+`VERDICT_TEST_RED`／`RESTORED_BYTES_OK`；**残差 0**；还原后绿证 `nt_hook_exec`
+**16p/0f**＋TUI hook **3p/0f**＋rules hook 面 **12p/0f**（计数核对防筛空）：
+
+| 枚 | 变异（靶行） | 红测试 |
+|---|---|---|
+| P1 | HTTP 2xx 解析→恒 `Silent` | `http_2xx_body_parsed_as_decision` |
+| P2 | 非 2xx 失败臂→`Silent` | `http_non_2xx_is_failure` |
+| P3 | 不跟重定向→`limited(5)` | `http_does_not_follow_redirect` |
+| P4 | MCP 按名解析→取首条 | `mcp_resolves_server_by_name_and_injects_event` |
+| P5 | SessionStart mcp 跳过→`false` | `fire_session_start_skips_mcp_launch` |
+| P6 | UPS deny 阻断→`filter(\|_\| false)` | `hook_user_prompt_submit_deny_blocks_and_restores` |
+| P7a | Stop 发射点→摘 | `hook_session_and_stop_points_fire` |
+| P7b | bin Post 发射→`if specs.is_empty()` 取反 | `post_tool_use_fires_and_deny_is_advisory` |
+| P8 | 装载注记→恒空 | `hook_config_notes_reports_unwired_if_async` |
+| P9 | SessionEnd 共享预算→改 `StopFailure` | `fire_session_end_shared_budget` |
+| P10 | SessionStart async 不挡→`false &&` | `fire_session_start_async_does_not_block` |
+
+**V 链（干净检出 @`2907c0055`，同隔离树；全程无 SIGTERM，`TRIES=1` ×6）**：
+V1 rules `check --all-targets` RC=0 · V2 neotrix `check --all-targets` RC=0 ·
+V3 bin neocode **70p/0f** · V3B bin ntcode **9p/0f** · V4 lib 全量 **14163p/0f**
+（41 ignored，69.54s）· V5 rules 全量 **477p/0f**。
+
+**勘验与 gap 记账（不报满）**：
+
+- `cmd_live` 纯展示无委派 spawn ⇒ **非** PostToolUse 点；实接三点＝`cmd_run`
+  capture／非 capture＋`cmd_exec`（设计 §D8.10）。
+- Post 三委派点**无行为级测试**（`cmd_exec`/`cmd_run` 内读真实 HOME 的
+  `managed_only_effective()`，按「单测不碰 HOME」纪律不设环境依赖测试）；Pre 侧
+  `exec_gate_check` 调用点已由 `exec_gate_runs_hooks_after_rules` 钉住（managed_only
+  走门参）；v1 的 run 侧 Pre 调用点属同族未钉一并记账。便宜收口留 v2.1：
+  `cmd_exec`/`cmd_run` 加 `managed_only` 门参即可行为级钉。
+- MCP 测试注记：`mcp_resolves_server_by_name_and_injects_event` 的 fake 服务器静态
+  应答（reason "args-echo"），未真正回显 args（hook_event 注入无直接断言）——补强契机。
+- 脚本与日志：temp `opencode/p01v2_probes.sh`／`p01v2_vchain.sh`；日志 `/tmp/ntdance/p01v2/`
+  （`p1..p10.out`＋`chain_*.log`）。
+
+**收工自查（本段）**：
+
+- [x] 11 枚探针全「真会失败」（每枚恰好靶测试 1 failed）＋字节级还原；残差 0
+- [x] V 链六腿全绿（干净检出）；隔离树 prune（本段后执行，`nt_worktree_gate.sh prune-one`）
+- [x] `--only` 提交＋`git log -S` 归属自查（`2907c0055` 干净）
+- [x] `nt_lock_audit.py`＝**0 可疑（2026-10-19 09:08:48 重跑）**
+- [x] 设计 §D8.10＋audit P0-1 关条＋benchmark 增量注＋plan C-4 更新 同批文档提交（本段）
+- [x] 手递宣誓 stamp（本段后）
+
+**下一步**：F7/F8 真渲染（条件收窄＝外部引擎）；drift-count 90；Wave D 真机五格
+（环境触发）；L9 vim 完整机（专用窗）。

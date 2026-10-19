@@ -20,7 +20,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | P0-3 熔断＋预算＋用量 | ✅ 关 | `04ffce277`（rules breaker＋drive 轮出口＋BreakerTripped＋park 保连击，三探针红） |
 | P0-2 交互问 | ✅ 关（切片） | `b28696b3d`（TTY 当面 y/N＋note，非 TTY 沿旧路） |
 | P0-2b Ask TTL | ✅ 关（进程内宿主） | TTL 15min＋清扫／记录双接线门（探针 2 红）；跨进程文件宿主仍 open |
-| P0-1 hooks 引擎 | ✅ v1 关 | DESIGN `dcef31321`＋运行时 `fab64a6b1`（[hooks] 表＋command 执行器＋PreToolUse 门接线＋managed-only；HTTP/MCP/27 事件记 v2） |
+| P0-1 hooks 引擎 | ✅ v2 关 | DESIGN `dcef31321`＋v1 运行时 `fab64a6b1`＋**v2 `2907c0055`**（HTTP/MCP 投递＋六事件接线＋`if` 扩 PostToolUse＋装载期注记；11 枚变异探针全红＋V 链见交接段 19；27 事件按设计 D8.7 留表） |
 | P1-1 检查点 | ✅ 关 | 存取 `bf87103e7`＋slash 接线（`/checkpoint`／`/resume`＋help 契约） |
 | P1-3 Kitty 发射 | ✅ 关 | `d436c74f3`（`img` 子命令＋真机 163 字节 APC 验证） |
 | P1-4 rounds 语义 | ✅ 本就诚实（注记＋单测锁） | `run_argv_shapes` 在位，零代码 |
@@ -36,7 +36,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显→**消费闭环（2026-10-18，`3ceae0614`：typed 表贯穿 rules→bin→TUI＋CLI 写路径）**；**证据门真环已落（2026-10-18，`518b5b6ea`）** | ~~证据门未进真输入环（W3-B11 首任务）~~ → **2026-10-18 真环落地（`518b5b6ea`）**；~~Keymap→TUI 零消费~~ → **2026-10-18 接入已落（`3ceae0614`）**；L10 需 E10 provider |
 | D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；F7/F8 诚实占位 |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
-| D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中 | HTTP/MCP 投递、27 无触发点事件（v2）；跨进程 TTL 文件宿主 |
+| D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中；**hooks v2 运行中（2026-10-19，`2907c0055`：HTTP/MCP 投递＋六事件接线＋装载期注记）** | ~~HTTP/MCP 投递、27 无触发点事件（v2）~~ → **2026-10-19 关（`2907c0055`；27 事件按 D8.7 留表＋装载注记）**；跨进程 TTL 文件宿主 |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
 
 ## 2. 对标矩阵（吸收项目 × 能力）

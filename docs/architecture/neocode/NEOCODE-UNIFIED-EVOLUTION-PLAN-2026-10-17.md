@@ -229,6 +229,8 @@
 
 **2026-10-17 深夜更新（waveA 窗）**：`if` 执行面已从记账**升为实现**（`ef50a56ad`：spec 携带 `if_rule`＋解析拒坏形状＋`HookHandlerDoc` 回写 roundtrip＋bin 发射期判定 `IfRule::matches`，`tool_args` 穿透 Run=goal／Exec=prompt；rules 426/0＋bin 63/0 全绿；探针 ×3 红）。余：HTTP/MCP 投递（依赖裁决）、27 无触发点事件（R-P79 反向）**仍记账**。
 
+**2026-10-19 更新（waveA 续窗）：v2 已实现落地（`2907c0055`）**——设计全文 `docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md` §D8（v2 设计）＋§D8.10（实施勘验记：`cmd_live` 非 Post 点／呈现分割／单源／调用点测试覆盖记账）。HTTP 投递（reqwest 既有依赖、零新增；不跟重定向；2xx 解析决策／非 2xx 记行）＋MCP 投递（按名解析 `neocode/data/mcp.json`；initialize→notifications/initialized→tools/call）；六事件接线（PreToolUse 三门站点·PostToolUse 三委派点·TUI 四事件）；27 事件按 D8.7 留表＋装载期注记；11 枚变异探针全红＋V 链见交接段 19。
+
 ### Wave D：环境事实（非代码缺口，如实记账）
 
 | 项 | 现状 | 真机补验动作 |

@@ -24,12 +24,12 @@
 
 | # | 维度 | 10-16 | 10-17 | 增量证据 | 仍存缺口（任务号见 §4） |
 |---|---|---|---|---|---|
-| D1 | 执行门控与审批 | 4 | **4.5** | 跨进程 TTL 宿主（`ab0b3ebdb`）＋`if` 门（`ef50a56ad`） | HTTP/MCP 投递（依赖裁决）；模型评审员（已裁不判劣） |
+| D1 | 执行门控与审批 | 4 | **4.5** | 跨进程 TTL 宿主（`ab0b3ebdb`）＋`if` 门（`ef50a56ad`）＋hooks v2 投递面（`2907c0055`） | ~~HTTP/MCP 投递（依赖裁决）~~ → **2026-10-19 关（`2907c0055`，见 D6 行）**；模型评审员（已裁不判劣） |
 | D2 | 会话与长任务 | 3 | **3.5** | 崩溃终态行（`0ed31f130`） | 持久 transcript 跨 abort（仍开）；压缩执行器 T3 ✅（`26528d0aa`） |
 | D3 | 输入与编辑 | 3 | 3 | keymap 已入 v1＋ntcode 配置应用（v2 未接） | 证据门进真环（触发器未到）；v2 死字段（**T8**） |
 | D4 | 渲染与图形 | 3 | 3 | — | 渲染四件套（**T1**）；I6 预览窗~~（既定 defer）~~→**2026-10-18 落地（`457add3ca`）** |
 | D5 | 可观测与用量 | 4 | 4 | — | 观测线三件接生产 **T6 ✅**（`8883d75d3`） |
-| D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返 | 27 无触发点事件（R-P79 反向） |
+| D6 | 配置与托管 | 3 | **3.5** | TTL 宿主＋`if` 往返＋hooks v2 投递（HTTP/MCP＋六事件接线，`2907c0055`） | 27 无触发点事件（**2026-10-19 软关：留表＋装载期注记，设计 D8.7**；R-P79 反向口径不变） |
 | D7 | 竞品功能覆盖 | 3 | **3.5** | hooks `if` 对齐 CC | agents 运行时 **T4 ✅**（`092af6443`）；rewind **T2 ✅**（`8fb84654e`）；skill **T5 ✅**（`aa0727e15`） |
 
 ## 3. 生产消费矩阵（本报告核心取证）
@@ -52,7 +52,7 @@
 - **部分消费（7）**：`skill`（消解引擎零消费）·`agent`（运行时零消费）·`theme`（仅 `parse_osc11_body`）·`esc`（仅 v1 阶梯）·`gate`（steer ✓／`preview_rewind`＋`rewind_boundary` ✗）·`input`（CLI 取证口 ✓／v2 死字段）·`compact`（决策 ✓／执行器 ✗）。
 - **已接（17）**：`keymap` `picker` `permission` `hooks` `hook_run` `config` `doom` `breaker` `source` `migrate` `import_map` `sessions` `status` `notify` `img_probe` `kitty` `vim`（另镜像 1：`held`）。
 
-**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。**`092af6443` 再增量**：`agent`（8 画像表）转**已接**（Tab 切主（键位三作用域裁决）＋`@` 唤子会话（独立 drive 线程＋终态回灌）＋生效 preset 门（Ask 需求单自动驳回）＋steps 取小；T4 落地记）。**`dcc97d61d` 再增量**：四件转**已接**——`sidepanel`（`split()` 几何＋Alt+Z 缩放／F2＋Ctrl+B）、`launchpad`（Alt+L 模态＋FocusRing 5 槽）、`complete`（`@` 补全 `rank`＋Esc 静默令牌＋恰配抑制）、`focus`（命令板环）；T9 落地记。
+**矩阵时效注（2026-10-17 晚；快照原文保留，只加增量）**：`552ab6832` 后——`markdown` **已接**（v2 实录投影）；`replay`/`truncate` 转**部分**（`fold_long_line`/`truncate_middle` 已接；`coalesce_chunks`/`render_segment` 记 defer，理由见 T1 落地记）；`undo` 桶归属**勘误**：经 `vim` 纯机消费、v1 `/vim` 可达（v2 不可达），非「零消费」（详见 T2 侦察记）。**`26528d0aa`/`8fb84654e` 再增量**：`compact` **已接**（执行器落地，T3 落地记）；`undo`＋`gate::preview_rewind`/`rewind_boundary` **已接**（v2 双击回退，T2 落地记）；`esc` 转**部分+**（v2 双击臂复用 `DOUBLE_ESC_MS`；`esc_step` 统一路由 defer，理由见 T2 落地记）。**`aa0727e15` 再增量**：`skill` 转**已接**（消解 `resolve_primary`/`SkillScope`→`skill_loader` legacy 多源合并（替「首见即胜」）＋`is_skill_gesture`→v2 手势臂＋`/skills` 菜单面；`gate` 同增 `is_skill_gesture` ✓；T5 落地记）。**`8883d75d3` 再增量**：观测线三件转**已接**（`trajectory`＋`trace_query`→`neocode trace` CLI（wire 转录→`TraceRow` 映射）；`retention`→wire `record`/`replay` 两路径（拒写 ≥1MiB 新事件＋读时跳过脏行/超大遗留行并计数）；T6 落地记）。**`092af6443` 再增量**：`agent`（8 画像表）转**已接**（Tab 切主（键位三作用域裁决）＋`@` 唤子会话（独立 drive 线程＋终态回灌）＋生效 preset 门（Ask 需求单自动驳回）＋steps 取小；T4 落地记）。**`dcc97d61d` 再增量**：四件转**已接**——`sidepanel`（`split()` 几何＋Alt+Z 缩放／F2＋Ctrl+B）、`launchpad`（Alt+L 模态＋FocusRing 5 槽）、`complete`（`@` 补全 `rank`＋Esc 静默令牌＋恰配抑制）、`focus`（命令板环）；T9 落地记。**`2907c0055` 再增量（2026-10-19）**：`hooks` 消费面扩展——v2 执行器（HTTP/MCP 投递＋六事件接线＋装载期注记；`hook_run` 增 `wired_events`／`hook_config_notes` 消费；deny 阻断臂入 TUI `finish_input`＋输入复原）；P0-1 v2 落地记（11 枚变异探针全红＋V 链）见交接段 19。
 
 另：**`nt-neocli-rules` 孤儿 crate**（22 模块与 neocode 双胞胎）：不在 workspace members（15 成员核对）、不在 `Cargo.lock`、两种命名形式（`-`/`_`）零消费者；仅存于改名提交 `d538588fe` 的「兼容」遗留位（旧 bin 已由 `e909ed2b2` 删除）⇒ **T10 退役裁决**（2026-10-18 已删——见 §4 T10 落地记）。
 
