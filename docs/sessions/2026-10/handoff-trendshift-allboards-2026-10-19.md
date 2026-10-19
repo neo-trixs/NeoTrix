@@ -260,5 +260,26 @@ gate rc=0
 
 ### 13.7 收工自查 / 余项
 - 本批 2 提交（H/I）未 push（分支 `feat/multi-agent-absorb-2026-10-08`）。
-- 余项：T3 注册待发布面出现（承接 §12.5）；T5 `experience-session-scope-isolation` / T6 `rea-headless-ghidra-adapter`（条件启动）；T2 余项 `extract_symbols` 正则升级。
+- 余项：T3 注册待发布面出现（承接 §12.5）；T5 ✅ 已落地退场（§14，`81c657737`）；T6 `rea-headless-ghidra-adapter`（条件启动，触发未现）；T2 余项 `extract_symbols` 正则升级待做。
 - 临时目录 `absorb-2026-10-19/`（取源）核销后自清（不提交）。
+
+---
+
+## §14 T5 落地：experience 查询 session 作用域隔离（2026-10-19，同会话续）
+
+> 余项链第一节（承接 §13.7）。源判据：BATCH-9 §2.1 cognee-rs「--session-id 瞬态缓存 vs 永久图」。
+
+### 14.1 提交面
+| # | commit | 内容 |
+|---|---|---|
+| J | `81c657737` | `query --session-id`：cache 构建处单闸门过滤（synapse/全扫/语义三路径共用）+ 双路径夹具（3 文件 +62/−7） |
+
+### 14.2 设计与验收
+- 闸门唯一化：`cmd_query` cache 构建处按 `session_id == S` 过滤；缺省 None = 全库视图（兼容既有行为）；absorb 直写语义零触碰。
+- 「两 session 同键互不可见」夹具：`test_session_scope_query_isolation` —— 两 session 挂同一概念神经元（同键），synapse 与全扫两路径均验互不可见；配对断言自带对照（闸门失效 ⇒ sess_A 必为 2 ⇒ 红）。
+- 「无 session 与今兼容」：`all==2` / `all2==2` 全库断言。
+- 证据：`cargo test -p neotrix --bin neotrix-experience` **23✓/0✗**；`nt_lock_audit` **0 可疑**（改 .rs 后重跑）。
+
+### 14.3 备注
+- fmt：experience 文件族（全部 `#[path]` 模块）属全仓 ci-fmt-drift（2080 文件）债内且决策未决；raw rustfmt 对该族**未触碰文件**（exp_absorb.rs）同样从首行判红（豁免状态实证）⇒ 本批遵循族内手排风格，不引入新格式化动作。
+- TODO：T5 条目 `--apply` 退场（21→20）；T6 条件未触发（留账）；T2 余项 `extract_symbols` 正则升级仍在账。

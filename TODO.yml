@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 21
+  total_items: 20
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -42,7 +42,11 @@ meta:
     ABSORPTION-VALUE-TASKS-2026-10-19.md）⇒ total_items 15。
 
     【2026-10-19 执行批（本窗）】T1（567dab744，5 单测绿）与 T7（464da8c69，--strict=0）实修退场；T2 侦察完成（a0bea1e2f，退役/接线待维护者裁决）；
-    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。【2026-10-19 吸收批 USER-BATCH-10（本窗）】andee 图标深吸收提交 6a21fdcce + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O / juliobsz=MISC8 前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67 4 条同文件已入库（80cf03b8a）⇒ total_items 21。'
+    T3 门机制就绪、未接线（无 live 发布面，证据交接 §11）⇒ total_items 13。【2026-10-19 吸收批 USER-BATCH-10（本窗）】andee 图标深吸收提交
+    6a21fdcce + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O /
+    juliobsz=MISC8 前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67
+    4 条同文件已入库（80cf03b8a）⇒ total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin
+    23✓；源 BATCH-9 §2.1）⇒ total_items 20。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
@@ -58,7 +62,11 @@ items:
   priority: high
   created: '2026-10-18'
   updated: '2026-10-19'
-  evidence: 首轮记录 docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md ⇒ 243 =（7 门盲区误报：ROOTS 缺 desktop-ui/src，26ac2f60a 修复，ZERO 1294→1287 · WIRED_OK 4185→4193：翻转 7 条真消费 desktop-ui/src/main.rs:99/372/1569-1624）+（1 已接线：is_valid_combo ← 3ceae0614 B-4 keymap 闭环，基线清理 171104126）+（235 仍在 ZERO：187 隔离 + 48 提及噪音；crystal_plugins 27=设计性孵化位）；门态：--strict 基线 2158=当前 2158 · 新增 0 · stale 0；--self-test 绿；实锤 2 例：check_write 簇已判死删除（5093b0fa0）、verify_update 待接线。余量：C 类逐条处决（C6 nt_shield 18 优先；已处决 1）
+  evidence: 首轮记录 docs/architecture/misc/audit/SECURITY-WIRING-TRIAGE-2026-10-19.md ⇒ 243 =（7 门盲区误报：ROOTS
+    缺 desktop-ui/src，26ac2f60a 修复，ZERO 1294→1287 · WIRED_OK 4185→4193：翻转 7 条真消费 desktop-ui/src/main.rs:99/372/1569-1624）+（1
+    已接线：is_valid_combo ← 3ceae0614 B-4 keymap 闭环，基线清理 171104126）+（235 仍在 ZERO：187 隔离 + 48 提及噪音；crystal_plugins
+    27=设计性孵化位）；门态：--strict 基线 2158=当前 2158 · 新增 0 · stale 0；--self-test 绿；实锤 2 例：check_write 簇已判死删除（5093b0fa0）、verify_update
+    待接线。余量：C 类逐条处决（C6 nt_shield 18 优先；已处决 1）
 - id: unwrap-97-per-owner-triage
   title: unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）
   status: pending
@@ -106,7 +114,10 @@ items:
     subcommand）+ full_pipeline breaker（测试漏 get_or_create；生产模式见 nt_integration.rs:38）+ security_pipeline
     secret（固件 sk-+32hex 为退役旧格式；现行规则要 T3BlbkFJ 中缀）。T2 步骤原 set -e+for ⇒ 仅 shard 1/4 运行（2–4 与尾部 6 步从未执行；kb/kbl
     三测试因此从未跑过）⇒ 已修：四片全跑+聚合 rc+continue-on-error+job 末 verdict（nt_ci_wiring (U) 同步扩展 verdict 模式，双模式×双态自证）。integration
-    面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。［2026-10-19 run-67 续］check(windows) 死因定位：PyYAML 步 pwsh scriptblock 语义（「{…}」不求值 ⇒ pip 回退链从不执行；已修 b6c76efa1）——「0 errors 疑团」= 该步假成功 + 下游未跑的组合观感；windows 编译错全清单 11 文件已修 10（a11ff7a1d）⇒ 余 proxy_control+bins 移新票 windows-leg-compile-2of2；test(windows) Job verdict ParserError 已修（b6c76efa1）。
+    面更大图景与新票见 integration-surface-burndown。windows「0 errors across 0 files」疑团 run-66 未复现（windows 腿绿）。［2026-10-19
+    run-67 续］check(windows) 死因定位：PyYAML 步 pwsh scriptblock 语义（「{…}」不求值 ⇒ pip 回退链从不执行；已修 b6c76efa1）——「0
+    errors 疑团」= 该步假成功 + 下游未跑的组合观感；windows 编译错全清单 11 文件已修 10（a11ff7a1d）⇒ 余 proxy_control+bins 移新票 windows-leg-compile-2of2；test(windows)
+    Job verdict ParserError 已修（b6c76efa1）。
 - id: ci-clippy-1.99-lint-drift
   title: CI clippy 工具链漂移（已裁：钉 1.94.0 + 2 条残余 scoped allow；1.99 升级演练 140 条待做）
   status: pending
@@ -155,11 +166,11 @@ items:
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D2+D2b + §4/T2；源：ABSORPTION-XERJ-2026-10-19.md §3
     #2（两 Cargo.toml 无 tree-sitter 实核）。锚：l2_perception/nt_core_code_search.rs:495 extract_symbols（regex，现场重读）·
     l1_action/nt_act/nt_act_code/ast_searcher.rs 存在但 grep -rln 消费者=1 文件（其自身 mod.rs 注册，无截断枚举）。验收：生产调用点≥1
-    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。【2026-10-19 侦察（无截断枚举）】接线证据=0：真实调用 0，唯二引用=自身
-    +nt_act_code/mod.rs:15,28；无 trait/facade/MCP/CLI 命中；neobot 市场清单无 search 条目 ⇒ 接线=净新增无需求证据。裁决块已落盘（ast_searcher.rs 头 + mod.rs 行注，
-    a0bea1e2f）⇒ 建议退役。【2026-10-19 执行】维护者批复“按建议执行” ⇒ ast_searcher.rs 已删除（1113 行）+
-    mod 注册/重导出移除（commit a7e1e818d；零消费者判据链见该提交）；security-wiring-baseline 零引用（无需同步）。
-    余项：extract_symbols 正则升级（未动）。'
+    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。【2026-10-19
+    侦察（无截断枚举）】接线证据=0：真实调用 0，唯二引用=自身 +nt_act_code/mod.rs:15,28；无 trait/facade/MCP/CLI 命中；neobot 市场清单无 search
+    条目 ⇒ 接线=净新增无需求证据。裁决块已落盘（ast_searcher.rs 头 + mod.rs 行注， a0bea1e2f）⇒ 建议退役。【2026-10-19 执行】维护者批复“按建议执行”
+    ⇒ ast_searcher.rs 已删除（1113 行）+ mod 注册/重导出移除（commit a7e1e818d；零消费者判据链见该提交）；security-wiring-baseline
+    零引用（无需同步）。 余项：extract_symbols 正则升级（未动）。'
 - id: mcp-tool-schema-drift-gate
   title: MCP 发布面漂移门（机制就绪·待接线）：nt_mcp_schema_gate 已双态自证（活绿/死红四类）；CI 接线待 live 发布面出现
   status: pending
@@ -167,17 +178,9 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
-    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无 live 发布面（McpProtocol
-    零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
+    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无
+    live 发布面（McpProtocol 零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
     （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。'
-- id: experience-session-scope-isolation
-  title: experience 查询 session 作用域隔离（cognee-rs 增量候选：--session-id 语义）
-  status: pending
-  priority: low
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T5；源：ABSORPTION-USER-BATCH-9-2026-10-19.md §2.1（2026-10-19
-    experience --help 实测：无 session 查询隔离；瞬态/永久语义不同）。验收：两 session 同键互不可见夹具；无 session 行为与今兼容。
 - id: rea-headless-ghidra-adapter
   title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
   status: pending
@@ -192,60 +195,95 @@ items:
   priority: high
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'run-67 test(windows) T0 全清单 11 文件 ~30 错；1/2 已修 10 文件（a11ff7a1d，修法矩阵见交接 §9.17-E）。余：l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_control.rs（`use tokio::net::{UnixListener, UnixStream}` 4:18 E0432 + 139:17/164:9/214:26/218:9/224:17 六处 + E0282×5 级联；消费者 proxy_cmd/headless/background_loop/bin/proxy_daemon ⇒ 需 API stub 设计：DaemonMode/ProxyControl/ProxyClient 在非 unix 保留同名签名，unix socket 内部 cfg(unix)）+ bins（check job 的 `cargo check -p neotrix` 无 --lib 会编译 bins：proxy_daemon 等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys 挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。'
+  evidence: run-67 test(windows) T0 全清单 11 文件 ~30 错；1/2 已修 10 文件（a11ff7a1d，修法矩阵见交接 §9.17-E）。余：l3_embodiment/nt_shield/nt_shield_stealth_net/proxy_control.rs（`use
+    tokio::net::{UnixListener, UnixStream}` 4:18 E0432 + 139:17/164:9/214:26/218:9/224:17 六处 + E0282×5
+    级联；消费者 proxy_cmd/headless/background_loop/bin/proxy_daemon ⇒ 需 API stub 设计：DaemonMode/ProxyControl/ProxyClient
+    在非 unix 保留同名签名，unix socket 内部 cfg(unix)）+ bins（check job 的 `cargo check -p neotrix` 无 --lib 会编译 bins：proxy_daemon
+    等；T0 仅 --lib 故未暴露）。验证路径：本地无 Windows SDK 且 ring/aws-lc-sys/openssl-sys/rusqlite(bundled)/zstd-sys/lzma-sys
+    挡交叉编译（§9.17-E 实证）⇒ windows 侧只能 run-68/69 CI 复验。
 - id: architecture-constraints-ratchet
   title: architecture_constraints 棘轮债：空模块 14 + L5 上行 7（本机实红实证；自 integration-surface-burndown 拆出）
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: '本机 cargo nextest（2026-10-19）实红：test_no_empty_modules 14 个（<10 行逻辑）—— l2_perception/nt_world/nt_world_model.rs 3 · nt_world/nt_world_code_search.rs 4 · nt_core_e8/nt_e8_fermion.rs 4 · l1_action/nt_io_download.rs 6 · nt_io/nt_io_provider/health/context_budget.rs 4 · nt_io_provider/common/types.rs 3 · nt_io_provider/gateway/stealth_middleware.rs 0 · l6_meta/nt_core_kb_primitives.rs 1 · l6_meta/nt_core_memory_asset.rs 1 · l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs 6 · nt_mind/seal_core/core/brain_mut_view.rs 5 · nt_mind/infrastructure/kronecker_cleanup.rs 1 · nt_core_consciousness_tree/selftest.rs 9 · l4_emotion/nt_memory/nt_memory_kb/nt_memory_schema.rs 3（CI macos @4e19aaf08 报 15 = 快照漂移）；test_l5_no_upward_deps 7 条 —— handlers_consciousness/nt_audit.rs:486 / :860 · seal_core/self_iterating/loop_impl/seal_loop.rs:640 · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非 CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps --strict 棘轮）。'
+  evidence: 本机 cargo nextest（2026-10-19）实红：test_no_empty_modules 14 个（<10 行逻辑）—— l2_perception/nt_world/nt_world_model.rs
+    3 · nt_world/nt_world_code_search.rs 4 · nt_core_e8/nt_e8_fermion.rs 4 · l1_action/nt_io_download.rs
+    6 · nt_io/nt_io_provider/health/context_budget.rs 4 · nt_io_provider/common/types.rs 3 · nt_io_provider/gateway/stealth_middleware.rs
+    0 · l6_meta/nt_core_kb_primitives.rs 1 · l6_meta/nt_core_memory_asset.rs 1 · l5_cognition/nt_mind/nt_mind_background_loop/handlers_consciousness.rs
+    6 · nt_mind/seal_core/core/brain_mut_view.rs 5 · nt_mind/infrastructure/kronecker_cleanup.rs 1 · nt_core_consciousness_tree/selftest.rs
+    9 · l4_emotion/nt_memory/nt_memory_kb/nt_memory_schema.rs 3（CI macos @4e19aaf08 报 15 = 快照漂移）；test_l5_no_upward_deps
+    7 条 —— handlers_consciousness/nt_audit.rs:486 / :860 · seal_core/self_iterating/loop_impl/seal_loop.rs:640
+    · self_iterating/loop_impl/core.rs:97 · infrastructure/tests/nt_repair_self_heal.rs:166 / :186 · evolution/evolution_daemon.rs:21。定性=真存量债非
+    CI 环境依赖（本机实红）。修法候选：空模块合并/实现/删（先查消费者——导出≠调用已错过 3 次）；L5 上行改 trait 抽象或经消费方本层 facade 下行（对照 check-layer-deps
+    --strict 棘轮）。
 - id: cli-errors-hang
   title: cli_errors::exec_without_prompt_error_on_stderr 挂死（ubuntu 730s / macos 1812s SIGKILL）
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'run-67 实证：macos SLOW 进度条 >900s（/private/tmp/log_test_macos.txt:2856 起每 60s 一行）→ 1812s 被 SIGKILL、连带 test(macos) 整腿判红；ubuntu shard Summary [730.500s]「111 run: 110 passed (1 slow), 1 failed」。本机单跑（cargo test --test cli_errors exec_without_prompt_error_on_stderr）1.47s 绿 ⇒ CI 环境特定（怀疑 nextest/无 tty/管道缓冲差异），非测试逻辑错。修法候选：测试侧 stdin(Stdio::null()) / 产品侧非 tty 快速 fail；同族参照 run-64 coverage-8 里 nt_model_cli::大输出不被误判超时（nt_model_cli.rs:982）。'
+  evidence: 'run-67 实证：macos SLOW 进度条 >900s（/private/tmp/log_test_macos.txt:2856 起每 60s 一行）→ 1812s 被 SIGKILL、连带
+    test(macos) 整腿判红；ubuntu shard Summary [730.500s]「111 run: 110 passed (1 slow), 1 failed」。本机单跑（cargo
+    test --test cli_errors exec_without_prompt_error_on_stderr）1.47s 绿 ⇒ CI 环境特定（怀疑 nextest/无 tty/管道缓冲差异），非测试逻辑错。修法候选：测试侧
+    stdin(Stdio::null()) / 产品侧非 tty 快速 fail；同族参照 run-64 coverage-8 里 nt_model_cli::大输出不被误判超时（nt_model_cli.rs:982）。'
 - id: dead-flag-wrapper-args
   title: check-dead-config-flag.sh wrapper 吞参（--root 未透传 ⇒ --strict 死通道）+ 19 条基线 triage 须同批
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'plugins/scripts/check-dead-config-flag.sh 第 12 行 exec 未带 `--root "$ROOT"`（13–14 行注释错位）⇒ 该门 --strict 死通道；修须与 clean-tip（199f35e）19 条新增同批入 plugins/scripts/dead-flag-baseline.txt，否则 meta-gate Q2 由 0 翻 1（Q2=门 --strict rc 恒红桶）。19 条 = 外部消费者×9：diff_only(nt_core_review_pipeline.rs:50) · frameless(:855) / fullscreen(:853) / hidden(:849) / maximized(:851，均 nt_desktop_shell.rs) · rolled_back(nt_commit_gate.rs:153) · safe_mode(neobot nt_surface.rs:589) · significance(research.rs:136) · speculative_decoding(inference_runtime.rs:68)；配置噪声×2：approved(:143) · rolled_back(harness/refinement.rs:35)；待人工×8：archived(neobot nt_store/mod.rs:46) · audio(neobot nt_screen_record.rs:84) · is_apple_silicon(neobot nt_llama.rs:136) · kitty_ok(:56) · pinned(neobot nt_store/mod.rs:44) · resumed(nt_http.rs:336) · shadow(render/components.rs:742) · sixel_ok(:58)。基线格式 `<字段名> | <分类>`；同批复验清单：clean tip --strict rc=0 · 探针仍 PASS · meta-gate --only Q2=0 且 Q1=0。'
+  evidence: plugins/scripts/check-dead-config-flag.sh 第 12 行 exec 未带 `--root "$ROOT"`（13–14 行注释错位）⇒ 该门
+    --strict 死通道；修须与 clean-tip（199f35e）19 条新增同批入 plugins/scripts/dead-flag-baseline.txt，否则 meta-gate Q2
+    由 0 翻 1（Q2=门 --strict rc 恒红桶）。19 条 = 外部消费者×9：diff_only(nt_core_review_pipeline.rs:50) · frameless(:855)
+    / fullscreen(:853) / hidden(:849) / maximized(:851，均 nt_desktop_shell.rs) · rolled_back(nt_commit_gate.rs:153)
+    · safe_mode(neobot nt_surface.rs:589) · significance(research.rs:136) · speculative_decoding(inference_runtime.rs:68)；配置噪声×2：approved(:143)
+    · rolled_back(harness/refinement.rs:35)；待人工×8：archived(neobot nt_store/mod.rs:46) · audio(neobot nt_screen_record.rs:84)
+    · is_apple_silicon(neobot nt_llama.rs:136) · kitty_ok(:56) · pinned(neobot nt_store/mod.rs:44) · resumed(nt_http.rs:336)
+    · shadow(render/components.rs:742) · sixel_ok(:58)。基线格式 `<字段名> | <分类>`；同批复验清单：clean tip --strict rc=0
+    · 探针仍 PASS · meta-gate --only Q2=0 且 Q1=0。
 - id: offline-mermaid-render-eval
   title: 离线 Mermaid 渲染评估（pele 候选）：文档图→SVG 无浏览器管线，受阻 ADR 语言缝
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.1；源：obsidianmd/pele @44da152b（MIT；小/同步/零运行时依赖；覆盖 Mermaid 12.1.0 全图型，README 原文）。撞 ADR-RUST-PYTHON-SEAM-2026-10-15（JS/Node 未在裁决集）。验收：给出「Node 载体 or ADR 改判」方案 + 一处真实消费（如 MASTER-BLUEPRINT 图离线渲染样例）。'
+  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.1；源：obsidianmd/pele @44da152b（MIT；小/同步/零运行时依赖；覆盖
+    Mermaid 12.1.0 全图型，README 原文）。撞 ADR-RUST-PYTHON-SEAM-2026-10-15（JS/Node 未在裁决集）。验收：给出「Node 载体 or ADR
+    改判」方案 + 一处真实消费（如 MASTER-BLUEPRINT 图离线渲染样例）。
 - id: motion-taste-merge
   title: motion/动画品味并入 design 家族（emilkowalski/skills 15 条逐条映射）
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/ 9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。'
+  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/
+    9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。
 - id: skill-tests-coverage
   title: 技能 tests 扩面（覆盖 1/9 → ≥3；含 /jury 盲评器对照）
   status: pending
   priority: medium
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.3；源：juliobsz/skills @f193f674（MIT；tests/ 71 文件；/jury 盲评：fresh critic 不看作者材料+重评换新评者防锚定+分数引证据）。前批：ABSORPTION-BATCH-MISC8-2026-10-16 §0 已记信号（awwwards 364★），下游零消费。锚：plugins/skills/SKILL-SPEC.md L15/L66/L84 + 仅 plugins/skills/design/ui-direction/tests 存在。验收：design 家族 ≥3 技能带 tests（prompt+expected 对）+ 盲评纪律对照文档。'
+  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.3；源：juliobsz/skills @f193f674（MIT；tests/ 71 文件；/jury
+    盲评：fresh critic 不看作者材料+重评换新评者防锚定+分数引证据）。前批：ABSORPTION-BATCH-MISC8-2026-10-16 §0 已记信号（awwwards 364★），下游零消费。锚：plugins/skills/SKILL-SPEC.md
+    L15/L66/L84 + 仅 plugins/skills/design/ui-direction/tests 存在。验收：design 家族 ≥3 技能带 tests（prompt+expected
+    对）+ 盲评纪律对照文档。
 - id: independent-read-protocol
   title: 独立读协议对照落地（squadra：非作者读 + argv 级证明 + 收口提速）
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.4；源：dagoSte/squadra @7d9d2a7f（MIT；v3.10.2 Python 3.12+ stdlib-only；Rule 0 窗登记表/非作者读/argv.json 精确参数表/收口提速注记）。对照：worktree 门/交接/attest/捷径留痕（同构）。验收：一处真实采用（例：交接模板加「非作者读」栏 + 1 次实测）+ 与 R-GRAN-3 的关系说明。'
+  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.4；源：dagoSte/squadra @7d9d2a7f（MIT；v3.10.2 Python
+    3.12+ stdlib-only；Rule 0 窗登记表/非作者读/argv.json 精确参数表/收口提速注记）。对照：worktree 门/交接/attest/捷径留痕（同构）。验收：一处真实采用（例：交接模板加「非作者读」栏
+    + 1 次实测）+ 与 R-GRAN-3 的关系说明。
 - id: decision-provenance-map
   title: 决策图边型增量对照（semantica 复访）：CAUSED/INFLUENCED/PRECEDENT_FOR + 先例检索
   status: pending
   priority: low
   created: '2026-10-19'
   updated: '2026-10-19'
-  evidence: 'ABSORPTION-USER-BATCH-10-2026-10-19.md §2.5；源：semantica-agi/semantica @ca6c9f19（MIT）。⚠️ 前批已深吸收 PROV-O（nt_memory_provenance.rs 模块头自述 + tests.rs:478「39 仓库吸收 Phase 0」+ curation 冲突标记）。真增量 = 决策图边型（semantica README L245-247/L321-322 实锤；本仓 rg 零命中）+ find_similar_decisions 先例检索。验收：边型/字段级对照表 ≥1 差异给出采用/拒绝理由（无采用则注明重评条件）。'
+  evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.5；源：semantica-agi/semantica @ca6c9f19（MIT）。⚠️ 前批已深吸收
+    PROV-O（nt_memory_provenance.rs 模块头自述 + tests.rs:478「39 仓库吸收 Phase 0」+ curation 冲突标记）。真增量 = 决策图边型（semantica
+    README L245-247/L321-322 实锤；本仓 rg 零命中）+ find_similar_decisions 先例检索。验收：边型/字段级对照表 ≥1 差异给出采用/拒绝理由（无采用则注明重评条件）。
