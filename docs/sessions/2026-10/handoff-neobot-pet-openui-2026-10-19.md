@@ -124,6 +124,8 @@
 
 ## 4. 正在改的文件（逐个列）
 
+> **本节所列全部已于 `173970e44` 提交**（35 件、+6433/−1233；归属自查：`nt_io_download`/`stealth_middleware`/`capability_registry`/`nt_mcp_schema_gate`/`benchfix-absorbcleanup` 五个他窗标志物在本次提交中**全 0 命中**，其 WIP 仍在工作树）。下表「未提交」字样读作「本会话改动」。
+
 | 文件 | 状态 | 说明 |
 |---|---|---|
 | `desktop-ui/src/main.rs` | 已改完（未提交） | 权限收权 + 5 条 pet IPC |
@@ -146,14 +148,25 @@
 
 ## 5. 下一步（按优先级排序）
 
-1. **收 release 构建 + 真窗探针 rp-live-11**（R0–R8；R7 期望：四字段落值 + 保存落行 + 删除清零）。
-2. 探针绿后提交（`--only` 显式路径 + `git log -S` 归属自查），再跑 `nt_handoff_attest.py stamp`。
-3. 后续（非阻塞）：`cli-provider-check.py` · `dock-check.sh`（GUI 串行）；多屏桌宠窗（`pet_throw_step_region` 已实现未消费，见账本）。
+1. **⚠️ 唯一在途项：全量探针终验（被锁屏阻塞，非代码问题）** —— 解锁屏幕后跑：
+   ```sh
+   python3 plugins/scripts/ops/nt_neobot_realprobe.py \
+     --app .worktrees/ui-rel2/desktop-ui/target/release/neobot \
+     --cli .worktrees/ui-rel2/target/debug/neobot \
+     --evidence "$TMPDIR/opencode/rp-live-19"
+   ```
+   判读：R7 段期望 `红簇命中（±40pt）→ 首击只 arm（count 1）→ 次击核销（count 0）→ 列表消失`；
+   `R6-尾 安装对话框` 若报「app 进程已死 + panic 行」= 已登记缺陷 `install-dialog-null-panel-crash` 复现（**不是回归**，别当红修）。
+2. 终验绿后：`bash plugins/scripts/ops/nt_worktree_gate.sh prune` 收 `.worktrees/ui-rel2`（3.8G；内容全是主树同步副本，无独有改动）。
+3. 非阻塞后续：`install-dialog-null-panel-crash` 的产品侧裁决（见 TODO.yml 该条的两个方向 + 验收判据）；A4 双轴技能可用「已知缺陷合成 diff」做校准实测。
 
 ## 6. 阻塞点
 
-- 无产品阻塞。
-- 构建环境：`.worktrees/ui-rel2/desktop-ui` release 需重编 `neotrix` 核心（core → neobot 依赖方向），单次 ~20–40min；前一轮曾被 signal 9（他窗并发整核构建 + 16GB 内存）打断。**重试时避免并发重型 cargo**。
+- **GUI 终验被锁屏阻塞**（环境，非产品）：2026-10-20 00:50 起 host 锁屏，锁屏 shield 会切显示模式并重建窗口
+  ⇒ 截图失效 + 点击被吞。**探针已加 R0 前置门**（`ioreg CGSSessionScreenIsLocked`）——锁屏下它干净报「测不了（退出 2）」，
+  不再产生三天前那种「连跑三遍三种假红」（rp-live-17 R2 三次点击无效果 / rp-live-18 R1 截图失败的真因）。
+- 构建环境：`.worktrees/ui-rel2/desktop-ui` release 已就绪（23:50 构建，**新于**最后 parts 改动 23:31）；若要重编，
+  注意 core → neobot 依赖方向需整核编译（~20–40min），**避免与他窗重型 cargo 并发**。
 
 ## 7. 给接手会话的话
 
@@ -182,7 +195,7 @@
 
 | worktree | 用途 | 去向 |
 |---|---|---|
-| `.worktrees/ui-rel2` | 真窗探针构建载体（release neobot + debug CLI） | 探针绿后 `nt_worktree_gate.sh prune`（patch 兜底）；其内容全部是主树文件的同步副本，无独有改动 |
+| `.worktrees/ui-rel2` | 真窗探针构建载体（release neobot + debug CLI） | **暂留**（3.8G）：§5#1 的终验要用它的 release 二进制；跑完立刻 `bash plugins/scripts/ops/nt_worktree_gate.sh prune`（patch 兜底）。其内容全是主树文件的同步副本，**无独有改动** |
 | `p1-hooksnap` / `p2a-symregex` | 他窗 | **不动**（近 3h 有 .rs 改动） |
 
 ### 8.2 未提交改动的去向
@@ -202,14 +215,18 @@
 ### 8.3 门状态
 
 - `nt_worktree_gate.sh check` exit code：**0**
-- 提交前跑过：☑ `cargo test -p neotrix-neobot --lib nt_pet`（25）· ☑ `cargo test -p neotrix --lib openui`（29）· ☑ `nt_ui_contract.py --check/--selftest` · ☑ `nt_lock_audit.py`（0 可疑）
+- 提交（`173970e44`）前跑过：☑ `cargo test -p neotrix-neobot --lib nt_pet`（25）· ☑ `cargo test -p neotrix-neobot --release --bin neobot`（38）· ☑ `cargo test -p neotrix --lib openui`（29）
+- 提交（`173970e44`）前一轮复跑（2026-10-20 01:0x–01:1x）：☑ `nt_ui_contract.py --check` **PASS** · ☑ `nt_lock_audit.py` **0 可疑** · ☑ `nt_worktree_gate.sh check` **exit 0** · ☑ `nt_neobot_realprobe.py --selftest` **13/13** · ☑ `nt_molt.py --check` **14 条在账、无违规** · ☑ `check-skill-gate.sh` 三项零 · ☑ `nt_absorption_audit.py` PASS
+- 提交后**未改任何 `.rs`**（只改本交接档）⇒ 按门记录纪律（改 `.rs` 才须重跑锁审计）无需复跑；提交后实跑：对象核 `git cat-file -t 173970e44` + 归属自查（5 个他窗标志物 0 命中）
+- 探针 R0 新门自证：真锁屏下实跑 → 「⛔ R0 前置 — 屏幕已锁定…」+ **退出码 2**（测不了，不报绿不报红）
 - 门红：**无**（J10 在仓库内 PASS；selftest 的 BLOCK 行是夹具 C/D 的预期红）
 
 ### 8.4 记录硬核验
 
-- ☑ 提交后 `git cat-file -t <hash>`（对象库）
-- ☑ 时间戳用 `date` 现取：<待填>
-- ☑ 三载体对账：TODO.yml 未动（他窗）；session 工单 = 本件；吸收档状态表已在 §6 更新
+- ☑ 提交后 `git cat-file -t 173970e44` → `commit`
+- ☑ 时间戳用 `date` 现取：2026-10-20 01:18:54 CST
+- ☑ 三载体对账：TODO.yml 本次由本窗动过（+1 条 `install-dialog-null-panel-crash`、meta 订正 13→14）并**已随本提交入库**；session 工单 = 本件；吸收档状态表已在 §3.9/§3.10 更新
+- ☑ 归属自查：`git show --name-only HEAD` 对 5 个他窗标志物全 0 命中；他窗 WIP 仍在工作树（未吞）
 - ☑ 重章：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp docs/sessions/2026-10/handoff-neobot-pet-openui-2026-10-19.md` + `verify` rc=0
 
 ### 8.5 非作者读
