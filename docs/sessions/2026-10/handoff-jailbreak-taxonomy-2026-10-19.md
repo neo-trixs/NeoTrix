@@ -424,7 +424,7 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
   从消息列表里**挑工具消息** ⇒ `find` 先命中系统消息（系统消息在 index 0）。
   ⇒ **新加的自由文本与既有回归用例撞搜索串**。
 - **修法取舍**：⛔ 不改既有回归用例（把 finder 收紧成 `role == Role::Tool`
-  会把「toool 历史轮保持 Role::Tool」验成**永真**）；✅ 改我的措辞
+  会把「tool 历史轮保持 Role::Tool」验成**永真**）；✅ 改我的措辞
   `tool output → tool results`，并把这条坑写进常量文档（防下一窗「顺手改回」）。
   判据：冲突的一方是**新加文本**、另一方是**既有回归**⇒ 让步的必须是我。
 - 顺带修掉两处 rustfmt 空白（只涉及测试代码，`rustfmt --check` 现 CLEAN）。
