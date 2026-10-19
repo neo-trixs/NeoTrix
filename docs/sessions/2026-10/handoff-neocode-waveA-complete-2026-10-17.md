@@ -383,7 +383,7 @@
   - [x] `--only` 提交：各提交恰含己文件，`show --stat` 核，他窗 WIP 未混入
   - [x] `git log -S` 归属自查：两枚提交符号唯一指向本窗
   - [x] `nt_worktree_gate.sh check` rc=0；worktree=0 个；无 .worktrees 残留
-- **下一步**：B11/I6/HTTP/MCP 均等条件触发；drift-count 90 条跨窗专项；desktop-ui 为 spike 壳（`active: false`），后续按需点亮。
+- **下一步**：B11/I6/HTTP/MCP 均等条件触发；drift-count 90 条跨窗专项【2026-10-19 段 20 收口：清偿链 `88a6607a4`→`2f760ac96`→`71ee80e3f`，干净检出 `--strict` 0/0 绿】；desktop-ui 为 spike 壳（`active: false`），后续按需点亮。
 
 ### 追加段 16（2026-10-18 · B11 查询证据门真环落地＋I4 预览卡 v1＋提交后验证）
 
@@ -444,7 +444,7 @@
   - [x] 预存债/继承破损如实记账（E0614→他窗修复；xlsx flake；index 陈旧观察＋危险面）
   - [x] 文档/代码分提交；benchmark/audit/TTY 三文档引用对齐 `518b5b6ea`
 - **下一步**：B-4 keymap 消费闭环（本窗进行中：rules/CLI/TUI 接线已编码，隔离验证链在跑，
-  段 17 记）；I6 画廊；HTTP/MCP 投递（无触发点，defer 不变）；drift-count 90 跨窗专项；
+  段 17 记）；I6 画廊；HTTP/MCP 投递（无触发点，defer 不变）；drift-count 90 跨窗专项【2026-10-19 段 20 收口】；
   Wave D 真机五格（环境触发）。隔离树 `.worktrees/b11-verify-da67` 保留至段 17 验证完再 prune。
 
 ### 追加段 17（2026-10-18 · B-4 keymap 消费闭环 V 链＋K1-K7 变异探针全红＋绿证）
@@ -548,7 +548,7 @@
   - [x] `nt_lock_audit.py`＝**0 可疑（22:54:48 重跑，含补强测试面）**
   - [x] 设计文档＋audit＋benchmark 同批文档提交（本段）
 - **下一步**：隔离树 prune（本段后执行）；HTTP/MCP 投递＋27 事件（P0-1 v2，设计先行）；
-  F7/F8 真渲染（条件收窄＝外部引擎）；drift-count 90；Wave D 真机五格（环境触发）；
+  F7/F8 真渲染（条件收窄＝外部引擎）【段 20 勘误：F7 文本 tier 零依赖已落（`db9cc5b80`＋`5a65365bc`）——「需外部引擎」对文本 tier 不成立；F8 评估后 defer】；drift-count 90【段 20 收口】；Wave D 真机五格（环境触发）；
   L9 vim（专用窗）。
 
 ### 追加段 19（2026-10-19 · P0-1 v2 落地：V 链＋11 枚变异探针全红）
@@ -612,5 +612,75 @@ V3 bin neocode **70p/0f** · V3B bin ntcode **9p/0f** · V4 lib 全量 **14163p/
 - [x] 设计 §D8.10＋audit P0-1 关条＋benchmark 增量注＋plan C-4 更新 同批文档提交（本段）
 - [x] 手递宣誓 stamp（本段后）
 
-**下一步**：F7/F8 真渲染（条件收窄＝外部引擎）；drift-count 90；Wave D 真机五格
+**下一步**：F7/F8 真渲染（条件收窄＝外部引擎）【段 20 勘误：F7 文本 tier 零依赖已落；F8 defer】；drift-count 90【段 20 收口】；Wave D 真机五格
 （环境触发）；L9 vim 完整机（专用窗）。
+
+### 追加段 20（2026-10-19 · F7 mermaid 文本 tier 落地：解析器＋TUI 接线＋6/6 探针＋漂移认领收尾）
+
+**本段提交**：`db9cc5b80`（解析器重落地：`nt_text_transform.rs` +323——`parse_mermaid`／
+`render_mermaid_ascii`＋5 枚新测）→ `5a65365bc`（TUI 接线：`nt_tui_app.rs` +152/−3——
+围栏缓冲／`mermaid_block_lines` 块替换／未闭合 flush 回退／滚动锚）→ `71ee80e3f`
+（drift 认领 +2）。旁链：他窗 5 提交（`7af0857ff`→`314eb2f30`→`1967462eb`→
+`566ba416d`→`e44c6657e`，yomado 夜窗收尾）。
+
+**reset 事故与重落地（如实）**：`7b1ae0937`（解析器＋接线原版）因他窗 reset 掉线
+（reflog `HEAD@{3}` 取证系 reset 动作、非本会话）⇒ **不重写历史**处置：解析器经
+`db9cc5b80` 重落地（相对掉线版 +14 行＝链式断言加严）、接线经 `5a65365bc` 重落地。
+实核：`git diff 7b1ae0937 5a65365bc -- nt_tui_app.rs`＝**0 行（逐字节一致）**；
+`merge-base --is-ancestor` 确认两提交均在 HEAD 链上；零字节丢失。
+
+**实现面（F7＝文本 tier，零外部引擎）**：`parse_mermaid` 子集 fail-closed——仅
+`flowchart`/`graph` 头（+TD/TB/BT/LR/RL 5 向）·5 形状·4 箭头形（含 `|标签|` 与
+`-- 标签 -->` 两种标签形）·链式 `A --> B --> C`·`;` 分隔·`%%` 注释；任一句子集外
+（subgraph/click/sequenceDiagram/双向箭头）或 >40 节点／>80 边 ⇒ `None` ⇒ 原文回退
+（不谎画）。TUI：围栏内容缓冲至闭合→`render_mermaid_ascii` 成功＝块替换（开/收栏
+dim、图 meta）、失败或未闭合＝flush 原文不吞行；滚动锚钉开栏行索引。
+
+**变异探针 6 枚全红（隔离树 @`5a65365bc`；判词＝必须见 `test result: FAILED`）**：
+P21 解析器 fail-closed 矩阵 · P22 形状 · P23 链式 · P24 TUI 渲染接线（摘
+`render_mermaid_ascii` 调用→恒 `None`）· P25 回退吞行 · P26 滚动锚——逐枚恰 1 failed、
+`TRIES=1`、`RESTORED_BYTES_OK`、**残差 0**；`FINAL_VERDICT=ALL_6_RED_OK`；还原后
+过滤面 **9p/0f**（PS0/PS1 两道）。日志 temp `opencode/f7_probe/results.log`＋脚本
+`f7_mutations.py`／`f7_probes.sh`。
+
+**V 链 5/5 绿（干净检出 @`5a65365bc`，`TRIES=1`）**：rules `check --all-targets` rc=0 ·
+neotrix `check --all-targets` rc=0 · rules 全量 **477p/0f** · lib 全量 **14177p/0f/41i**
+（76.95s）· bins 构建 rc=0。
+
+**漂移认领与陈旧暂存处置（`71ee80e3f`）**：yomado 窗（`e44c6657e`）引入 2 条外部仓
+死链（`docs/AUTOMATIC-UPDATES.md`／`skills/yomado/SKILL.md`——chekusu/yomado 仓内 raw
+取件路径、未克隆）⇒ 按 `2f760ac96` 同族先例认领入 baseline。⚠️ 处置中发现该文件挂
+**非本会话**的陈旧暂存态（index=335 vs HEAD=341；sha256 与 `88a6607a4` 版逐字节一致
+⇒ 零信息丢失，备份 temp `opencode/baseline_staged_backup_2026-10-19.txt`）；陈旧态若
+随任何提交落地将使干净检出重红 6 条 ⇒ 先 `git checkout HEAD --` 回归＋公告，他窗
+两个 staged CSV 未受影响。复验：同款追加干净树 `--strict` DEAD 0/rc=0＋drift-count
+0/0/rc=0；提交态复核同绿。**「drift-count 90」全链收口**（`88a6607a4`→`2f760ac96`
+→`71ee80e3f`）。
+
+**他窗新债观察（不代裁）**：主树现有 4 条门告警来自两个未提交吸收文档
+（`ABSORPTION-XERJ-2026-10-19.md`／`ABSORPTION-USER-BATCH-9-2026-10-19.md`）：
+`plugins/mcp_protocol`／`plugins/nt_jev_agentjev.rs`（嵌套真路径子串抽取，类别①）
+＋`scripts/convert.sh`／`scripts/mcp-schema-check.sh`（外部仓脚本）——归其窗提交时
+自行裁决。
+
+**`mermaid_placeholder` 退役记账**：F7 未走 `nt_neocode_markdown` 占位分支（落
+`nt_text_transform`）；rules 侧 `mermaid_placeholder` 保持零生产消费者（仅 re-export
+＋自测）。退役/清理留后续批；`latex_placeholder` 于 F8 批一并裁。**F8 决策**：
+LaTeX→Unicode＝fenced 块投影＋内联 `$…$`/`$$…$$` 切分（`InlinePart::Text` 需新增 `$`
+配对；反引号段独立）；仓内零 LaTeX 资产 ⇒ **defer 为新能力批**（先纯函数＋测试）。
+
+**并行边界（用户已核）**：只读侦察/文档草稿可并行；任何 `cargo test/check` 构建验证
+必须串行。
+
+**收工自查（本段）**：
+
+- [x] 6 枚探针全「真会失败」（逐枚恰 1 failed、`TRIES=1`）＋字节级还原；残差 0；隔离树已 prune（`nt_worktree_gate.sh prune-one`）
+- [x] V 链 5/5 绿（干净检出 @`5a65365bc`；lib 14177p/0f/41i；bins rc=0）
+- [x] `--only` 提交＋`git log -S` 归属自查（`db9cc5b80`／`5a65365bc`／`71ee80e3f` 均干净；分支包含已核）
+- [x] drift 认领：干净树预验证＋提交态复核双绿；陈旧暂存处置公告＋备份
+- [x] `nt_lock_audit.py`＝**0 可疑（2026-10-19 10:30:17 重跑，F7 .rs 落地后）**
+- [x] 旧段「下一步」四处就地收口注记（不删原判）；文档批（audit D4/P2＋tasklist F7＋benchmark 增量注/勘误＋本段）同批提交
+- [x] 手递宣誓 stamp（本段后）
+
+**下一步**：F8（LaTeX 文本 tier：fenced 投影＋内联 `$` 切分，先纯函数＋测试再接线）；
+Wave D 真机五格（环境触发）；L9 vim 完整机（专用窗）；他窗 4 条门告警待其提交时收口。

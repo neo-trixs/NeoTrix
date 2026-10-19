@@ -34,7 +34,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | D1 | 执行门控与审批 | 4 | `gate_exec/gate_run`＋合成序＋`--auto`＋交互问＋hooks PreToolUse 门＋doom 观测提示＋permission 展示矩阵 | 模型评审员（trade 已记）；session-TTL 跨进程宿主 |
 | D2 | 会话与长任务 | 3 | Session 列表/看/删＋`sort_newest_first`；`ParkedLoop`＋`drive_parked`；TUI `/checkpoint`／`/resume` 已接；neobot 侧 L5 已关 | `--max-rounds` 后端定（注记锁）；崩溃终态记录无 |
 | D3 | 输入与编辑 | 3 | 证据门纯部已绿（neocli 侧 49 测）；vim 纯机＋TUI 门（`/vim` 开关＋门臂 14 测）；L13 补全排序；keymap 照显→**消费闭环（2026-10-18，`3ceae0614`：typed 表贯穿 rules→bin→TUI＋CLI 写路径）**；**证据门真环已落（2026-10-18，`518b5b6ea`）** | ~~证据门未进真输入环（W3-B11 首任务）~~ → **2026-10-18 真环落地（`518b5b6ea`）**；~~Keymap→TUI 零消费~~ → **2026-10-18 接入已落（`3ceae0614`）**；L10 需 E10 provider |
-| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；F7/F8 诚实占位 |
+| D4 | 渲染与图形 | 3 | ratatui 全屏＋合并绘制＋`coalesce_chunks`；Kitty 传输机证＋`img` 子命令真发射（163 字节 APC 实测）；文本回退卡；TTY 矩阵机器可证全关；doom 连击实录提示；**TUI 启动期查询窗＋`/img` 模态预览卡 I4 v1（2026-10-18，`518b5b6ea`）**；**I6 画廊＋caret-peek（2026-10-18，`457add3ca`：图源三路／`/gallery`／←→ 不回绕切图／peek 浮层升级不改稿·拒按／stale 删除守卫）**；**F7 mermaid 文本 tier 真渲染（2026-10-19，`db9cc5b80`＋`5a65365bc`：`parse_mermaid` 子集→`render_mermaid_ascii`＋TUI 围栏块替换／回退／滚动锚；失败原文回退不谎画）** | ~~TUI 预览窗发射仍缺（I6 联动）~~ → **2026-10-18 I4 v1 落地（`518b5b6ea`）**；~~I6 画廊（既定 defer）~~ → **2026-10-18 落地（`457add3ca`）**；Sixel 无编码器（D-3 defer）；~~F7/F8 诚实占位~~ → **2026-10-19 F7 文本 tier 落地（零依赖，非外部引擎）**；F8 占位（LaTeX→Unicode，评估后 defer 新批） |
 | D5 | 可观测与用量 | 4 | ctx/TPS 计量头＋`observe_chunk` 全链；用量账本（rounds/prompts/demands/replies/批准/驳回全实喂）随终态交付；`--json` 纯净已验 | 轮级 ledger 已有关；M3 全对齐 |
 | D6 | 配置与托管 | 3 | `config_schema`＋漂移门（含 [hooks] 节）；`managed_hooks_only` 已强制（托管令下非托管 hook 跳过）；`TERM=xterm-kitty` 直断其余走 query；hooks v1 运行中；**hooks v2 运行中（2026-10-19，`2907c0055`：HTTP/MCP 投递＋六事件接线＋装载期注记）** | ~~HTTP/MCP 投递、27 无触发点事件（v2）~~ → **2026-10-19 关（`2907c0055`；27 事件按 D8.7 留表＋装载注记）**；跨进程 TTL 文件宿主 |
 | D7 | 竞品功能覆盖 | 3 | headless exec（Pi `-p` 同构）＋plan 拒＋sandbox/approval 透传＋doctor 只读预检 | daemon/服务（未决策）／ask 三态＋TTL（部分）／子会话权限（design-only）／消息分支（无） |
@@ -85,7 +85,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 ### P2（补强，按需）
 
 - ~~E10 provider 抽象~~ → **落地 2026-10-17**（`4e1101f21`＋`8e69e904e`；provider 维可用，effort 待执行面）。
-- F7/F8 真渲染（mermaid/latex 需外部引擎；预览窗（I6/I4）已就位——条件收窄为引擎接入；占位已诚实，不谎画）。
+- ~~F7/F8 真渲染（mermaid/latex 需外部引擎；预览窗（I6/I4）已就位——条件收窄为引擎接入；占位已诚实，不谎画）~~ → **F7 文本 tier 已落（2026-10-19，`db9cc5b80`＋`5a65365bc`；零依赖 `parse_mermaid` 子集→`render_mermaid_ascii`，失败回退原文不谎画；解析器 5 测＋TUI 3 测＋变异探针 6/6 红）**；F8（LaTeX→Unicode＋内联 `$…$` 切分）评估后 **defer 为新能力批**（仓内零 LaTeX 资产、`latex_placeholder` 零生产消费者）。
 - Sixel 编码器（仅当 Foot/mlterm 真用户出现；选路已预留位）。
 - doom 促触发（观测→中断提示端到端，mock engine；W3-B3 原验收）。
 - plan 输出例外口（OpenCode Tier-2 票：跨 neobot gate＋can_act，需设计写位）。

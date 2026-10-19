@@ -67,7 +67,7 @@ dsh-TUI 一句话定位（逆向推理的起点）：**`dsh profile → dsh-base
 | F4 | TPS 表（1/8 块 + min/max sparkline + 语义色） | ✅ DONE（lib） | `nt_neocode_status::tps_*` | 同上 | 既有单测绿 | 同上 |
 | F5 | 工具卡（terminal/diff/read/search/web + thinking/compact 摘要，单击展开/折叠，hover 高亮头） | ▶️ TODO | 新 `nt_neocode_toolcard`（纯：kind→边色/标题/折叠态）→ `nt_tui_app` 渲染 | `run_tui_session` 实录区 | 单测 5 kind + 真机 click 展开 | 先纯模型，后渲染；`callId` 绑定（migrate 同律），禁按数组位置猜 |
 | F6 | 流式 Markdown（fenced/headers/lists/quotes/rules/tables/links/bold/inline code 着色；纯散文原样透传；wrapText LRU 后续） | ▶️ TODO | 新 `nt_neocode_markdown`（纯：事件→span 模型，零 crossterm 依赖） | 同上 | 合成夹具含 CJK 宽表 + 代码块 | 不自研 markdown 解析器：只做**终端投影**（输入是已分块事件） |
-| F7 | Mermaid 围栏 → Unicode 图占位 | ❓ PROPOSED（低） | `nt_neocode_markdown` 一分支 | 同上 | fence 检出即占位，不谎画 | P2 |
+| F7 | Mermaid 围栏 → Unicode 图真渲染（文本 tier） | ✅ DONE（2026-10-19） | `nt_text_transform`（`parse_mermaid`／`render_mermaid_ascii`）→ `nt_tui_app`（围栏缓冲＋块替换＋回退＋滚动锚）；原计划 `nt_neocode_markdown` 分支未走 | `run_tui_session` 实录区（v2） | fence 检出→真渲染；失败回退原文不谎画；探针 6/6 红＋V 链 5/5 绿 | 提交 `db9cc5b80`＋`5a65365bc` |
 | F8 | LaTeX `$…$/$$…$$` → Unicode 文本占位（image 排版 P2） | ❓ PROPOSED（低） | 同上 | 同上 | 同上 | P2；`mathRendering:image` 需 I3 探针先行 |
 | F9 | Launchpad（真输入框 + param 行 model·effort·mode·permission + entry 行 + tips 轮转 + corner plates；窄端整块丢弃；overlay 干净切口） | ▶️ TODO | 新 `nt_neocode_launchpad`（纯状态机：焦点环/截断规则/条件槽优先级）→ bin 首屏 | `neocode run` 首屏（`--no-launchpad` 回退直进 chat） | 单测：param 尾段丢弃序 permission→mode→effort→model + permission 永不截断 | 本体最大的 P1；先纯状态机 + 单测，渲染第二步 |
 | F10 | 首次向导 4 步（key/语言主题/模型工作区/快捷键，`/setup` 可重跑，Esc 跳过不记录） | ❓ PROPOSED | 同上扩展 | 同上 | 跳过语义单测 | P2 |
