@@ -60,6 +60,9 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
 - 768px (tablet): layout adapts, sidebar collapses
 - 1024px (desktop): full layout
 - 1440px (wide): max-width enforced
+- Worst-case fixtures: long names / single-letter names / 1,284-item list / empty list / exactly 1 — swap fixtures only, never hand-edit components; dev-only toggle
+- Overflow signals: flex text column without `min-width: 0`; `text-overflow: ellipsis` with no detail entry point; `user-scalable=no`
+- Live check: every rendered field has a limit or is marked unbounded; report as Broken / Ugly / Fragile, then stop (no polish pass)
 
 ### D8: State Coverage (9 states per screen)
 - Loading, Empty, Error, Success, Inactive
@@ -75,6 +78,9 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
 - No random decoration
 - Reduced-motion alternative exists
 - Consistent timing across components
+- Jank triage: name the cause class first — layout → paint → composite × main-thread busy/idle (6 classes); no anonymous "feels janky"
+- Dead: `transition: all`; `will-change` without a recorded measurement; animated blur > 20px
+- Live: every finding carries `file:line` + its cause class; frame budget 16.7ms @60fps / 8ms @120Hz — never conclude "fine" from a fast machine
 
 ### D11: Figure Finish (from cathrynlavery/diagram-design, absorbed 2026-10-15)
 - Deletion first: remove one element before styling any
