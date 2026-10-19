@@ -341,3 +341,31 @@ models/training/smelt/repo_index.json.bak-20260924
 neotrix-core/config/updater_private.pem
 docs/AUTOMATIC-UPDATES.md
 skills/yomado/SKILL.md
+
+# ── 2026-10-20 认领（run-74 `39281307383` 首次跑到 meta-gate 才暴露的 21 条账本外新增）──
+# 处置（逐条读过引用现场，**不是**为了变绿而盲目上调）：
+#   · 已修 3 条活指针（共 6 处）：ACP 映射表 → `docs/architecture/misc/misc/`（模块注释+吸收文档）、
+#     RUST-STANDARDS → 根 `RUST-STANDARDS.md`、capability_inventory 门 →
+#     `plugins/scripts/ops/capability_inventory_gate.py`（config×2 + 审计文档）。
+#   · 余下 18 条 = **外部仓路径 / 历史记录 / 相对 `plugins/skills/` 的路径被裸提及扫描误判**
+#     （与上文类别①/③ 同款）：不改历史文档、不收紧扫描正则（收紧会引入漏报）。
+# 证据：本机干净树 `check-doc-drift.sh --strict` 复现 21 条；run-74 check×2 红 = meta-gate
+#   「3 门不可信（1 未登记 + 2 恒红）」。
+config/guardrails.rs
+crates/neotrix-neobot/src/nt_owner_auth.rs
+docs/audit/
+docs/concepts/
+docs/domain-language
+docs/expert-teams.md
+docs/images/
+plugins/hookify
+scripts/bench/run.mjs
+scripts/render.py
+skills/capabilities/workflows/plugins
+skills/earshot
+skills/ponytail/mattpocock/gods-eye-view/ECC/super-hermes
+skills/real-sound
+skills/redteam/
+skills/review-animations/SKILL.md
+skills/subagent
+skills/visualize
