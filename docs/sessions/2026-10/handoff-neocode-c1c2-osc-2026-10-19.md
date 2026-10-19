@@ -96,3 +96,38 @@ claude-code 对账兼容臂 **C1（exit 2 → deny）＋ C2（决策双形状）
 - ☑ 时间戳实测（本件全部时间点为当轮实取，⛔ 无凭印象项）
 - ☑ 三载体对账（`nt_molt.py --check` rc=0 零违规 ✓ ／ session 任务账收工勾净 ✓ ／ 本件 §3 状态表全 ✅）
 - ☑ 重章（`stamp`＋`verify` rc=0，见同目录 `.attest`；本件提交前已执行）
+
+## 9. 追加：C3／C4 裁决执行（2026-10-19 同夜，本窗第二阶段）
+
+### 9.1 裁决（用户令「执行核心建议」）
+
+- **C4 全量落地**：C4a＝Pre/Post payload 增 `tool_input` 对象（Run→`goal`／Exec→`prompt`／兜底→`args`；64KiB 同律截断＋`…[truncated]` 尾标）；C4b＝mcp_tool `input_json` 内 `${tool_input.<单级键>}` 代换（fail-closed，§D8.11 同律）。
+- **C3 维持挂起**：①②锚点为同一缺失物（宿主轮次通道）——无消费不建；回访判据＝会话型宿主 hook 送达面立项。裁定全文＝吸收记录 `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md` §5。
+
+### 9.2 实现与提交
+
+- 代码批 `1f47256af`（`--only` 4 文件，329+/6−）：rules `nt_neocode_hook_run.rs`（`interpolate_tool_input`＋`is_tool_input_key`）／rules `lib.rs`（re-export）／core `nt_hook_exec.rs`（`substitute_tool_input_args` 树遍历＋`run_hook_mcp` 接线：解 args→代换→注 `hook_event`）／bin `nt_neocode.rs`（`tool_input_value`／`cap_hook_input`＋两 payload）。
+- 测试 4 枚：rules `interpolate_tool_input_substitutes_and_fails_closed`／core `mcp_tool_input_substitution_reaches_args_and_fails_closed`（含嵌套＋fail-closed 四态＋无新帧断言）／bin `hook_payload_carries_tool_input`／`hook_payload_caps_tool_input_at_64kib`（char 边界回退）。
+- 形状/子集裁定见设计 §D8.13＋记录 §5.1/§5.2（含「不做解析期预检」的反向护栏理由）。
+
+### 9.3 探针与计数（隔离树 `ntprobe_c4` @ `1f47256af`）
+
+- **PS0/PS1**（三靶测 rules `interpolate_tool_input`／core `mcp_tool_input`／bin `hook_payload`）：首尾全绿；干净检出全量＝**rules 489/0 · lib 14305p/0f/41i · bin neocode 74/0**。
+- **M1**（fail-closed 摘除：lookup 无值→空串）：rules 1 红＋core 1 红（**同判据跨层**）`RESTORED_OK` rules sha=`48c5a4b51bd2b50f`。
+- **M2**（删对象递归）：core 1 红（:1224 顶层串断言）；`RESTORED_OK` core sha=`848493c2422b4b80`。
+- **M3**（尾标摘除）：bin caps 1 红（carries 仍绿）；`RESTORED_OK` bin sha=`7992a2c48a6b1b06`。
+- **M4**（Exec 键名 prompt→input）：bin carries 1 红（caps 仍绿）；`RESTORED_OK` bin sha=`7992a2c48a6b1b06`。
+- PS1 后 `git status --porcelain` 空；探针树按 §9.5 回收。
+
+- 主树实测（含他窗 WIP，提交前）：rules 489/0 · bin neocode 74/0 · lib 14307p/0f/41i（比干净检出 +2＝他窗 WIP 测试）· `check --all-targets` 0 error · lock-audit 可疑 0。
+- **计数漂移归因（同夜 §8.3 基线 14336 → 当前）**：他窗 `bc410277e` 抽 `nt-jailbreak-detect` 叶子 crate，taxonomy **36 枚 `#[test]`** 移出 neotrix-core（新 crate 38 测）——本窗 lib 增量仅 +1（新测）；净差 −29 与他窗提交一致，**非本窗缩水**。
+
+### 9.4 门红归因（非本窗）
+
+- `check-fmt-baseline.sh --strict`：新增漂移 2＝`crates/neotrix-neobot/src/nt_owner_auth.rs`（他窗未跟踪）＋`crates/nt-jailbreak-detect/src/lib.rs`（他窗 `bc410277e`）；本窗 4 个 .rs 全在豁免基线内（`fmt-drift-baseline.txt` :260/:267/:357/:641）。
+- naming gate：advisory「存量 1533→1530」＝他窗抽取所致，非本窗动作。
+
+### 9.5 交接补充
+
+- 探针树 `.worktrees/ntprobe_c4` 收工即 `prune-one` 回收（见 §9.3 末）。
+- 本阶段提交链：`1f47256af`（代码）→ 记录/设计 docs 批 → 本件追加＋re-stamp。
