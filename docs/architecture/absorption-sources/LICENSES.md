@@ -452,3 +452,13 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `obsidianmd/pele`、`juliobsz/skills`、`ruvnet/ruflo` | **MIT ×3**（见批文档 §0） | 已有台账行（前批 census/user-list，无本批标签）；本批复访判定见批文档 §2 |
 
 判定明细见 [ABSORPTION-USER-BATCH-10-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-10-2026-10-19.md)。（补录：本批原仅落 KB + TODO；2026-10-19 晚外审补行。）
+
+### 2026-10-19 追加（用户三源：ZCode UI_PLUGIN.md · earshot · open-intelligent-ui）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `zai-org/ZCode` | **Apache-2.0**（raw LICENSE 实读，Copyright 2026 Z.AI Co., Ltd；仓库页互证） | 可抄码面（登记 + 对照：UI_PLUGIN.md 宿主侧规格；visualize 技能侧见他窗批次 `37ffefa7c`） |
+| `Leonxlnx/earshot` | **MIT**（raw LICENSE 实读，Copyright (c) 2026 Leon Lin；API `license=mit` 互证） | 可抄码面（登记 + 对照；装载/锁/自审纪律见专件） |
+| `thesysdev/open-intelligent-ui` | **MIT**（raw LICENSE 实读，Copyright (c) 2026 Thesys Inc.；API `license=mit` 互证） | 可抄码面（登记 + 对照；评测台形态并入技能测试对照文档） |
+
+判定明细见 [ABSORPTION-ZCODE-UI-PLUGIN-2026-10-19.md](../absorption/ABSORPTION-ZCODE-UI-PLUGIN-2026-10-19.md) · [ABSORPTION-EARSHOT-2026-10-19.md](../absorption/ABSORPTION-EARSHOT-2026-10-19.md) · [ABSORPTION-OPEN-INTELLIGENT-UI-2026-10-19.md](../absorption/ABSORPTION-OPEN-INTELLIGENT-UI-2026-10-19.md)。

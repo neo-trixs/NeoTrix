@@ -1935,3 +1935,6 @@
 "semantica-agi/semantica","user-submitted","14135","Python | Graph-Native Infrastructure for Context and Accountable AI Systems","absorb-2026-10-19#MIT #analyzed"
 "dagoSte/squadra","user-submitted","255","Python | Coordinate Claude, Codex and Cursor windows with shared tasks, acknowledgements, prechecks, parallel tests, source-bound proofs and independent review; built-in skills recall lessons; bilingual local dashboard; MCP plugins.","absorb-2026-10-19#MIT #analyzed"
 "tracewayapp/traceway","user-submitted","1723","Go | The only tool you need to know what is happening and how to fix it.","absorb-2026-10-19#MIT #analyzed"
+"zai-org/ZCode","user-submitted","8000","TypeScript | Z.ai coding agent harness — MCP Apps UI plugins + Gen UI (UI_PLUGIN.md 宿主侧规格吸收)","absorb-2026-10-19#Apache-2.0 #analyzed"
+"Leonxlnx/earshot","user-submitted","1210","Python | Ears for coding agents: let AI hear, review and make sound. CPU-only, CLI+API+MCP.","absorb-2026-10-19#MIT #analyzed"
+"thesysdev/open-intelligent-ui","user-submitted","564","TypeScript | Open-source take on ChatGPT's Intelligent UI: answers stream as interactive UI. Built with OpenUI.","absorb-2026-10-19#MIT #analyzed"
