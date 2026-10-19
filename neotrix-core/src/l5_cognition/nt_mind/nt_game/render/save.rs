@@ -46,9 +46,10 @@ impl SaveGame {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), SaveError> {
-        // bincode 2：`config::legacy()` 即 bincode 1.x 线格式（旧存档继续可读）。
-        let data = bincode::serde::encode_to_vec(self, bincode::config::legacy())
-            .map_err(|e| SaveError::Serialization(e.to_string()))?;
+        // 轮 6：bincode 2.0.1（全系停维）→ JSON 文本格式。
+        // 旧 bincode 存档断档（2026-10-19 用户裁定）：load 返回 Serialization 错误，不 panic。
+        let data =
+            serde_json::to_vec(self).map_err(|e| SaveError::Serialization(e.to_string()))?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(SaveError::Io)?;
         }
@@ -57,9 +58,9 @@ impl SaveGame {
 
     pub fn load(path: &Path) -> Result<Self, SaveError> {
         let data = fs::read(path).map_err(SaveError::Io)?;
-        let (mut save, _len): (SaveGame, usize) =
-            bincode::serde::decode_from_slice(&data, bincode::config::legacy())
-                .map_err(|e| SaveError::Serialization(e.to_string()))?;
+        // 仅认 JSON（旧 bincode 存档 → Serialization 错误 = 断档，不 panic）。
+        let mut save: SaveGame = serde_json::from_slice(&data)
+            .map_err(|e| SaveError::Serialization(e.to_string()))?;
         save.migrate()?;
         Ok(save)
     }
@@ -166,7 +167,7 @@ impl SaveManager {
         for i in 0..self.max_slots {
             let path = self.slot_path(i);
             if let Ok(data) = fs::read(&path) {
-                if let Ok((save, _len)) = bincode::serde::decode_from_slice::<SaveGame, _>(&data, bincode::config::legacy()) {
+                if let Ok(save) = serde_json::from_slice::<SaveGame>(&data) {
                     slots.push(SaveSlotInfo {
                         slot: i,
                         player_name: save.player_name,
@@ -300,6 +301,23 @@ mod tests {
         save.save(&path).unwrap();
         assert!(path.exists());
 
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_binary_save_is_rejected_without_panic() {
+        let dir = temp_save_dir();
+        // 占用 slot_0：load 与 list_saves 都必须走「坏档跳过」路径。
+        let path = dir.join("slot_0.sav");
+        // 旧 bincode 线格式（非 JSON）——断档策略：返回错误、不 panic。
+        fs::write(&path, [7u8, 0, 0, 0, 0xFF, 0xFE, 0x00, 0x01]).unwrap();
+        assert!(matches!(
+            SaveGame::load(&path),
+            Err(SaveError::Serialization(_))
+        ));
+        // list_saves 跳过坏档而非崩溃
+        let mgr = SaveManager::new(dir.clone());
+        assert!(mgr.list_saves().is_empty());
         fs::remove_dir_all(dir).unwrap();
     }
 

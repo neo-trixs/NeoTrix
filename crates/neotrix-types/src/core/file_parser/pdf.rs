@@ -592,9 +592,7 @@ impl FileParser {
                     Ok(m) => m,
                     Err(_) => continue,
                 };
-            let Ok(content_data) = doc.get_page_content(page_id) else {
-                continue;
-            };
+            let content_data = doc.get_page_content(page_id);
             let Ok(content) = lopdf::content::Content::decode(&content_data) else {
                 continue;
             };
@@ -732,7 +730,7 @@ impl FileParser {
                     Ok((name.clone(), enc))
                 })
                 .collect::<Result<_, PdfEditError>>()?;
-            let content_data = doc.get_page_content(page_id).map_err(|e| PdfEditError::Parse(e.to_string()))?;
+            let content_data = doc.get_page_content(page_id);
             let mut content = lopdf::content::Content::decode(&content_data)
                 .map_err(|e| PdfEditError::Parse(e.to_string()))?;
 
@@ -1246,11 +1244,10 @@ impl FileParser {
         };
         let mut page_rows: Vec<Vec<String>> = Vec::new();
         for (_page_num, page_id) in pdf_doc.get_pages().iter().map(|(n, id)| (*n, *id)) {
-            let (Ok(fonts), Ok(content_data)) =
-                (pdf_doc.get_page_fonts(page_id), pdf_doc.get_page_content(page_id))
-            else {
+            let Ok(fonts) = pdf_doc.get_page_fonts(page_id) else {
                 continue;
             };
+            let content_data = pdf_doc.get_page_content(page_id);
             let encodings: std::collections::BTreeMap<Vec<u8>, lopdf::Encoding<'_>> =
                 match fonts
                     .iter()

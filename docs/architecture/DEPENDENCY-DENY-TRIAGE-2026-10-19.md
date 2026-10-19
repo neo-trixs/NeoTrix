@@ -328,3 +328,89 @@ cargo deny --all-features check   # 40 = 31 + 9 + 0
 3. **zim / tun-rs**：上游最新仍带（memmap + rustc-serialize ×2 / paste），仅监控。
 4. **agent-sandbox 0.4.0（←wasmtime 41）**：31 块卡上游；其中 6 个 advisory ID 与旧 wasmtime 42 dual-affect，仅随上游抬 41 可清。
 5. **zip 8.6.0（←anydoc）**：3 块，卡 anydoc 上游。
+
+## 13. 第六轮：bincode 2.0.1 → serde_json（接受断档）+ 卫生项（ttf-parser 死声明 / lopdf 0.44）（2026-10-19 同会话续）
+
+> 承接 §9 第 5 项 / §12.5。用户裁定：**JSON + 旧档断档**（旧 bincode 存档解码失败返回错误、不 panic；不做 legacy 嗅探）。
+> 净清 **1 块**（40→39）；bans / licenses / sources 维持绿；同时清两处卫生项（删 `ttf-parser` 死声明、`lopdf 0.42→0.44`，deny 计数不变）。
+> 本轮 **代码面 2 文件 + 3 manifest + lock + audit 配置**；验证采用**双轨**（主树含他窗 WIP 仅记录；洁净 worktree 为权威）。
+
+### 13.1 已清（净 −1 块）
+
+| crate | advisory | 修法 |
+|---|---|---|
+| bincode 2.0.1 | RUSTSEC-2025-0141（unmaintained，全系停维） | `save.rs` 三处 `bincode::serde::{encode_to_vec, decode_from_slice}` → `serde_json::{to_vec, from_slice}`；`SaveManager::list_saves` 同步；新增 `legacy_binary_save_is_rejected_without_panic`（旧 bincode 字节载荷写 `slot_0.sav` ⇒ `SaveGame::load` 返回 `SaveError::Serialization`，`list_saves` 跳过坏档，两者均不 panic）。**旧存档断档**为显式裁定。 |
+
+**卫生项（不改变 deny 计数）**
+
+- `neotrix-core/Cargo.toml:237` 删 `ttf-parser = "0.25"` **死声明**（零引用；`crates/neotrix-types` 保留实调面）。
+- `lopdf 0.42 → 0.44`（3 个 manifest）：`neotrix-core` / `crates/neotrix-types` / `crates/neotrix-neobot`；API 差异 = `get_page_content` 由 `Result<Vec<u8>, Error>` → `Vec<u8>`，`pdf.rs` 三处调用（`:592` / `:730` / `:1244` 附近）去掉 `let Ok(...) else` / `map_err` 包裹，**无行为变化**。
+- `.cargo/audit.toml` 删陈旧 ignore `RUSTSEC-2025-0141`（bincode 已离树；`deny.toml` 本来就未 ignore 该条 ⇒ 两表对齐，且未来 bincode 回树不会被静默放过）。
+
+### 13.2 变更面（7 文件 + 3 文档）
+
+| 文件 | 改动 |
+|---|---|
+| `neotrix-core/src/l5_cognition/nt_mind/nt_game/render/save.rs` | 3 处 bincode → serde_json + 断档测试（`+31/−?`） |
+| `crates/neotrix-types/src/core/file_parser/pdf.rs` | 3 处 `get_page_content` API 适配（`+7/−3` 量级） |
+| `neotrix-core/Cargo.toml` | 删 `bincode`（:156）/ 删 `ttf-parser`（:237）/ `lopdf = "0.44"` |
+| `crates/neotrix-types/Cargo.toml` | `lopdf = "0.44"`（`ttf-parser` 保留） |
+| `crates/neotrix-neobot/Cargo.toml` | `lopdf = "0.44"` |
+| `Cargo.lock` | bincode **0 条**；lopdf 单 **0.44.0**；`ttf-parser 0.25.1` 仍经 `pdf-inspector←anydoc` |
+| `.cargo/audit.toml` | 删 `RUSTSEC-2025-0141` 陈旧 ignore |
+| 文档 | 本文件 §5/§13 · `TODO.yml` · `docs/sessions/2026-10/handoff-trendshift-allboards-2026-10-19.md` §22 |
+
+### 13.3 验证（双轨，2026-10-19）
+
+**洁净 worktree 轨（权威）**：`.worktrees/r6-verify` @ `d71dfdc5e` + 本轮 6 个编译面文件（`diff -q` 核对 ✓；污染核查 = 恰好 6 文件）。`.cargo/audit.toml` 是配置卫生项，不参与编译/测试/deny（cargo-deny 读 `deny.toml`），故未拷入该轨。
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| types | `cargo check -p neotrix-types` | **rc=0** |
+| core | `cargo check -p neotrix` | **rc=0**（5m39s） |
+| neobot | `cargo check -p neotrix-neobot` | **rc=0** |
+| save 定向 | `cargo test -p neotrix --lib nt_game::render::save` | **13 passed / 0 failed**（14322 filtered，0.01s；夹具改名前） |
+| 全量 | `cargo test -p neotrix --lib` | **14294 passed / 0 failed / 41 ignored**（68.28s） |
+| deny | `cargo deny --all-features check` | **39 块 = 31 vuln + 8 unmaintained**；另有 1 warning `no-license-field`（既有，非回归）；bincode / lopdf 0.42 残留 **0** |
+
+> 夹具改名后（`legacy.sav` → `slot_0.sav`，使 `list_saves` 真正覆盖坏档）的 save 定向复跑：**13 passed / 0 failed**（`/tmp/r6wt-test-save-final.log`，rc=0）。
+
+**主工作树轨（并行记录，含他窗 WIP）**
+
+| 步骤 | 结果 |
+|---|---|
+| types | **rc=0** |
+| core | **rc=101** —— 他窗 `nt_jailbreak_taxonomy.rs` WIP：`:646` `MAX_VARIANTS` 未定义、`:896` `ScanReport` 缺 `truncated`/`variants_dropped`（mtime 20:11/20:13 仍在编辑）⇒ **非本轮缺陷** |
+| neobot | **rc=0** |
+| save / full | rc=101（同上被 core 编译挡住） |
+| deny | **39 块**（31 vuln + 8 unmaintained + 1 warning）；bincode 0 / lopdf 0.42 0 |
+
+### 13.4 复跑
+
+```sh
+# 洁净 worktree（数字只信干净检出）
+git worktree add --detach .worktrees/r6-verify HEAD
+cp neotrix-core/src/l5_cognition/nt_mind/nt_game/render/save.rs .worktrees/r6-verify/neotrix-core/src/l5_cognition/nt_mind/nt_game/render/save.rs
+cp crates/neotrix-types/src/core/file_parser/pdf.rs .worktrees/r6-verify/crates/neotrix-types/src/core/file_parser/pdf.rs
+cp neotrix-core/Cargo.toml .worktrees/r6-verify/neotrix-core/
+cp crates/neotrix-types/Cargo.toml .worktrees/r6-verify/crates/neotrix-types/
+cp crates/neotrix-neobot/Cargo.toml .worktrees/r6-verify/crates/neotrix-neobot/
+cp Cargo.lock .worktrees/r6-verify/
+cd .worktrees/r6-verify && export PATH="$HOME/.cargo/bin:$PATH"
+cargo check -p neotrix-types
+cargo check -p neotrix
+cargo check -p neotrix-neobot
+cargo test -p neotrix --lib nt_game::render::save
+cargo test -p neotrix --lib
+cargo deny --all-features check   # 39 = 31 + 8
+```
+
+原始输出：`/tmp/r6wt-*.log` · `/tmp/r6-*.log`。
+
+### 13.5 备注（断档策略 / 残留 / 陈旧豁免）
+
+1. **断档语义**：`SaveGame::load` 对非 JSON 字节返回 `SaveError::Serialization`；`SaveManager::list_saves` 用 `if let Ok(save)` 跳过坏档。两者均不 panic（生产码无 `unwrap/expect`）。
+2. **残留 39** = agent-sandbox 31 + zip-anydoc 3 + 长尾 5（zim 3 / tun-rs 1 / ttf-parser 1）。**全上游卡死，仅监控**；本地无进一步可清项（bincode 已离树）。
+3. **`supply-chain/config.toml` 仍陈旧**：含 `[[exemptions.bincode]]` 1.3.3 + `[[exemptions.lopdf]]` 0.42.0（0.44.0 已在册）；仓内**无 cargo-vet CI 门**（与轮 5 的 wasmtime 情况同类）⇒ 不影响本轮/CI；将来启用 vet 须 `cargo vet regenerate exemptions`。
+4. **ttf-parser 判定维持**：lopdf 0.44 已弃 ttf-parser，但 `pdf-inspector 1.19 ← anydoc 0.2.4` 仍带；我方三弧全清亦不足以清块 ⇒ 该 1 块只能等 anydoc 上游。
+5. **体积/行为**：JSON 文本大于原二进制（存档体积上升）；本轮未做压缩/兼容层，接受。旧档断档为用户显式裁定，非遗漏。

@@ -31,8 +31,8 @@ x25519-dalek = { version = "2", features = ["static_secrets"] }
 aes-gcm = "0.10"
 hmac = "0.12"
 # PDF 原生坐标 grounding（`nt_pdf_ground` 读 content 流取文字位置 homage：
-# 与 neotrix-core 同为 lopdf 0.42，lock 已有，只加图边）。
-lopdf = "0.42"
+# 与 neotrix-core 同为 lopdf 0.44，lock 已有，只加图边）。
+lopdf = "0.44"
 tokio = { workspace = true }
 chrono = { workspace = true }
 uuid = { workspace = true }

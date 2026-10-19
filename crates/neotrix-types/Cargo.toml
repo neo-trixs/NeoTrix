@@ -26,7 +26,7 @@ quick-xml = "0.41"
 # 2026-10-19 升 9（RUSTSEC-2026-0367/0368/0369）；features 名在 9.x 未变。
 zip = { version = "9", default-features = false, features = ["deflate", "time"] }
 lru = "0.18"
-lopdf = "0.42"
+lopdf = "0.44"
 ttf-parser = "0.25"
 hex = "0.4"
 log = "0.4"

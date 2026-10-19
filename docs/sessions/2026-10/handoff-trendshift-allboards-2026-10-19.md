@@ -588,3 +588,53 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 - **轮 6（待用户决策）**：bincode 2.0.1 换格式 —— `save.rs` 3 调用点（`:50`/`:61`/`:169`）；兼容策略二选一：JSON + 手写 legacy 解码嗅探（可读旧档）/ 接受断档（旧档弃读）。
 - 顺带卫生（可合并轮 6）：删 `ttf-parser` 死声明（`neotrix-core/Cargo.toml:237`，零引用）+ lopdf 0.42→0.44（deny 计数不变；pdf-inspector（←anydoc）弧仍卡上游）。
 - 监控（全上游）：agent-sandbox 31 · zip-anydoc 3 · zim 3 · tun-rs 1 · ttf-parser 1。
+
+## 22. 第六轮依赖审计：bincode 2.0.1 → serde_json（接受断档）+ 卫生项（2026-10-19 同会话续）
+
+### 22.1 决策留痕（断档策略）
+
+- 用户裁定：**JSON + 旧档断档**——旧 bincode 存档解码失败返回错误、不 panic；不做 legacy 嗅探/迁移。
+- 理由：bincode 全系停维（RUSTSEC-2025-0141），2.0.1 本身也被覆盖；JSON 去掉一个停维依赖，代价是旧档不可读（用户接受）。
+- 备选（未采纳）：手写 bincode1 legacy 解码嗅探——能在读旧档的同时清块，但增加长期兼容代码与测试面。
+
+### 22.2 清账与变更面
+
+- deny 40 → **39**（31 vuln + 8 unmaintained + 0 wildcard；另有 1 warning `no-license-field` 既有）。
+- 清 1 块：bincode 2.0.1（RUSTSEC-2025-0141）离树。
+- 卫生：删 `ttf-parser` 死声明（core `:237`）；`lopdf 0.42→0.44`（3 manifest，`pdf.rs` 3 处 API 适配）；`.cargo/audit.toml` 删陈旧 `RUSTSEC-2025-0141` ignore。
+- 变更文件：`save.rs` · `pdf.rs` · 3 manifest · `Cargo.lock` · `.cargo/audit.toml`（7 文件）+ 文档。
+- 详细账目：`docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §13。
+
+### 22.3 验证（双轨：洁净 worktree 权威）
+
+**洁净 worktree** `.worktrees/r6-verify` @ `d71dfdc5e` + 本轮 6 文件（`diff -q` ✓；污染核查恰好 6 文件）：
+
+| 项 | 结果 |
+|---|---|
+| types / core / neobot check | rc=0 / **rc=0（5m39s）** / rc=0 |
+| save 定向 | **13 passed / 0 failed**（14322 filtered，0.01s；夹具改名前） |
+| 全量 `--lib` | **14294 passed / 0 failed / 41 ignored**（68.28s） |
+| deny | **39 = 31 vuln + 8 unmaintained**；bincode 0 / lopdf 0.42 0；1 warning `no-license-field` |
+| 夹具改名后定向复跑 | **13 passed / 0 failed**（`slot_0.sav` 真正覆盖 `list_saves` 坏档跳过；最终文件） |
+
+**主树并行轨**（含他窗 WIP，记录用）：types rc=0 · neobot rc=0 · core/save/full **rc=101**（他窗 `nt_jailbreak_taxonomy.rs` WIP：`:646` `MAX_VARIANTS` 未定义、`:896` `ScanReport` 缺 `truncated`/`variants_dropped`，mtime 20:11/20:13）· deny **39**（结算面有效）。
+
+### 22.4 并发实录
+
+- 主树 core 编译被 `nt_jailbreak_taxonomy.rs` WIP 挡住 ⇒ 非本轮缺陷；洁净 worktree 同代码 rc=0 反证。
+- 洁净树基线 `d71dfdc5e`；主树随后由他窗推进到 `e22fb129a`，`git diff --name-only d71dfdc5e..e22fb129a -- '*.rs'` = **0** ⇒ 权威数字仍等价（仅文档差异）。
+- 共享树同时有 gateway / neocode / jailbreak 等他窗 WIP；本轮未触碰，提交按自报 7 文件 `--only`。
+- ⚠️ **反向夹带实录**：晚 20:41:52 他窗提交 `94528d073` 把本窗对 `TODO.yml` 的六轮更新（title/priority/evidence）一并扫入（共享工作树 `--only` 取工作树内容的已知行为）。`git show HEAD:TODO.yml` 已核对内容正确（六轮标题 / `priority: medium` / 第六轮证据均在）；本轮**不再重复提交**，避免二次夹带。此条按 L9 记录归属，不据作者字段判归属。
+
+### 22.5 收工自查
+
+- `--only` zsh 数组 7 文件 + 文档；提交后 `git log -S` 归属自查。
+- 未动他窗 WIP；`r6-verify` 用完 `prune-one --now`。
+- `TODO.yml` 六轮更新已随他窗 `94528d073` 入库（内容经 HEAD 核对正确；归属见 §22.4 反向夹带记录）。
+- `nt_lock_audit.py`：本轮改 `.rs` ⇒ 已重跑（结果 0 可疑，见提交前记录）。
+- stamp：本节落盘后 `stamp <file>` → `verify` OK → 随提交入库。
+
+### 22.6 下一批
+
+- **无本地可清项**。仅监控：agent-sandbox 31（wasmtime 41 链）· zip-anydoc 3 · zim 3 · tun-rs 1 · ttf-parser 1（`pdf-inspector←anydoc`）。
+- 若 anydoc 上游升级脱 ttf-parser/zip，或 agent-sandbox 抬 wasmtime 41，再开轮次。

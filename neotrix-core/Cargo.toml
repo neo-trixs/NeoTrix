@@ -153,7 +153,6 @@ cipher = "0.4"
 pbkdf2 = "0.12"
 ring = "0.17"
 bitflags = { version = "2", features = ["serde"] }
-bincode = { version = "2", features = ["serde"] }
 lz4_flex = "0.11"
 oauth2 = { version = "5", features = ["reqwest-blocking"] }
 num-bigint = "0.4"
@@ -233,8 +232,7 @@ holon = { git = "https://github.com/watmin/holon-rs", optional = true }
 notify = "8"
 sentry = { version = "0.34", default-features = false, features = ["anyhow", "backtrace", "contexts", "panic"] }
 rusqlite = { version = "0.31", features = ["bundled", "backup"] }
-lopdf = "0.42"
-ttf-parser = "0.25"
+lopdf = "0.44"
 noyalib = { version = "0.0.58", features = ["compat-serde-yaml"] }
 # 2026-10-19 升 9：RUSTSEC-2026-0367/0368/0369（extraction 路径；我方无 .extract() 调用，仍清链）。
 zip = { version = "9", default-features = false, features = ["deflate", "time"] }
