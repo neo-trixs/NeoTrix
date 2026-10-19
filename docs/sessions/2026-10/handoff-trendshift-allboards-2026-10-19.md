@@ -319,3 +319,7 @@ gate rc=0
 - ① worktree gate `check` **rc=0**（0 worktree；主树未提交=他窗 WIP + 本窗待提的 TODO.yml，随本提交归位）；② 本窗无自开 worktree；
 - ③ 交接=本文件 §13→§15 连续；④ stamp 已重录；⑤ 本会话 8 提交未 push：`6a21fdcce`(andee) → `639c8ec93` → `cb0d07cd7` → `81c657737` → `4504179db` → `cdc3ad895` → `5fb8d8242` → 本提交（TODO 19 条 + §15）。
 - 余项链终局：**T5 ✅ · T2 余项 ✅ · T6 ⏸️（条件未触发，留账 `rea-headless-ghidra-adapter`）**。他窗 WIP 活跃（近 40 分钟 6 文件）⇒ 全量测试数 14245→14248 波动归因于此，非本窗。
+
+### 15.6 记录纠正（§15.5④）
+- 原判（写作时）：stamp 已重录。复核实况：裸 `python3 …/nt_handoff_attest.py stamp`（无文件参）= **用法错 rc=1**，输出为用法文本且被 `| tail -4` 吞掉退出码（**L11 复发**：要门 rc 就⛔别接管道；正确用法 = `stamp <file>`）。
+- 纠正：显式 `stamp docs/sessions/2026-10/handoff-trendshift-allboards-2026-10-19.md` + `verify` 复算 OK；修正版 handoff 与本条 attest 随提交 F 落库。
