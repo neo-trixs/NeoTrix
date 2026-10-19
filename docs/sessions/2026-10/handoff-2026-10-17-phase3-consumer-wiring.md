@@ -1393,3 +1393,45 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 4. desktop 仍红 = 预期（他窗锁未提交）；clippy/security-wiring 仍红 = 票面在账。
 5. `arch-gates-windows-vacuous-pass` 票**暂不收口**——windows 面被 choco 503 挡在门外，真空修复的「真扫描」证据仍未取得。
 6. （可选棘轮收紧）`EMPTY_MODULE_BASELINE` 现行 15、本窗实测 9 —— 按 naming-baseline 纪律用**干净检出**（`git worktree add --detach`）重测后下调；本轮不调（共享脏树不构成证据）。
+
+## §9.24 run-74 逐面验收（`39281307383` @`52c48329d`；**34 = 25S/8F/1C**）+ meta-gate 三门修复（2026-10-20 凌晨）
+
+### A. 逐面表（对比 run-73）
+
+| 面 | run-73 | run-74 | 判据 |
+|---|---|---|---|
+| coverage | ✅ | ✅ | pdf 修复保持 |
+| **test(ubuntu)** | ❌ | **✅** | 空模块判据修复生效（T2 全绿） |
+| **fmt ×2** | ❌ | **✅** | 漂移 2097 / 基线 2098，新增 0（干净树实测） |
+| check ×3 | ❌ | ❌ | **换面**：CI ref gate 已绿 ⇒ 暴露下一道 **meta-gate**（见 B1）；windows 腿仍 choco 503 |
+| test(macos) | ❌ | ❌ | **换因**：T2 分片并发 flake（见 B2）；lib 全量套件 **14315** 绿 |
+| test(windows) | ❌ | ❌ | choco 503 复发（rg 装不上 ⇒ verdict 9 步全 `skipped`） |
+| clippy ×2 | ❌ | ❌ | 预期（票 `ci-clippy-1.99-lint-drift`，冻结窗口） |
+| security-wiring | ❌ | ❌ | **23 new**（干净树实测；run-73 为 17，↑6 = 他窗新资产） |
+| desktop | ❌（锁） | **cancelled** | 锁已修（`e94bc787c` 在靶标链上）；新因 = 45m job timeout（见 B4） |
+| feature-matrix ×19 | ✅ | ✅ | 全部 success |
+| test-action / capability-truth | ✅ | ✅ | — |
+
+### B. 红面根因（逐条取证）
+
+1. **check×3 = `check-gate-satisfiable.sh --strict` 抓到 3 门不可信**：`check-fmt-baseline.sh` **未登记**（gate-registry 缺行）+ `check-doc-drift.sh` / `check-drift-count.sh` **恒红**（同一笔 **21 条账本外死链**）。恒红两门还**连坐跳过**下游 **13 个步骤（8 道门 + 5 个探针/自检）**（doc-claims / docs-render / agent-config / claims-numbers / todo-molt / capability-liveness / ADR-landing / plugin-manifest 等）。证据：`/tmp/run74_logs/job_118155952972.log`（meta-gate 段：`⛔ 当前恒红: 2` / `未登记=1`）。
+2. **test(macos) = T2 分片 flake，非代码回归**：`t4_worker_os_writer`（`g3_metrics.rs:50`）= `Failed to initialize KB: database is locked`；`t4_cross_process_os_level_hash_identity`（`:95`）派生同因；`audit_33贸易写端点全链留痕与校验` = `nt_trade_audit_e2e.rs:137` `ConnectionReset`。同一批测试在 lib 全量步 `14315 passed; 0 failed` ⇒ 并发/环境敏感。证据：`/tmp/run74_logs/job_118155952880.log`。
+   - ⚠️ **判据坑（新）**：CI step 的 `conclusion=success` **不代表 output 绿** —— T2 步 `continue-on-error: true`，API 只显 conclusion，verdict 读的是 `steps.t2.outcome`（替换值实测 `failure`）。⇒ 看"步骤全绿"前先区分 outcome/conclusion。
+3. **test(windows)**：`The term 'rg' is not recognized`（`job_...` 531 行）⇒ 9 步全 skipped；chronic 15 与 `97dc8888f` 真空修复**仍未获真扫描证据**。
+4. **desktop = 结构性预算爆掉，不是挂死**：job `timeout-minutes: 45`（15:53:32 起，16:38:43 取消）；最后一步 `neobot-check-market.sh`（16:17 起）内部 `timeout 1800`（30 min）> 剩余 21 min，且该 job **未编译 `neotrix` 包**（neobot 不依赖它）⇒ 探针要从零编译全 lib。证据：`/tmp/run74_logs/job_118155953115.log`。
+5. **security-wiring**：干净树 `--strict` = `基线 2155 · 当前 2171+ · 新增 23`（PATH_ONLY 10 条弱信号）——新资产来自他窗（guardian/jailbreak 面），票 `security-wiring-zero-consumer-triage` 在其账。
+
+### C. 本窗修复（已提交，待验/已验）
+
+- `339365dee`：**6 处活指针**（ACP 映射表×2 → `docs/architecture/misc/misc/`；`RUST-STANDARDS.md` → 根；capability_inventory 门 → `plugins/scripts/ops/capability_inventory_gate.py` ×3）+ **fmt 门登记**（`gate-registry.tsv`，`injectable`，探针 = 自带 `--selftest` 5 态，不写工作树）。
+- `10d6dca29`：死链账本**认领 18 条**（逐条读过引用现场：外部仓/历史记录/`plugins/skills` 相对路径误判；附裁决理由 + run-74 证据，非盲目上调）。
+- **本机验证（干净树 `/tmp/nt_clean52` = `52c48329d` + 本窗改动）**：`check-doc-drift.sh --strict` **rc=0**（NEW=0）/ `check-drift-count.sh --strict` **rc=0**（死链新增 0）/ `check-fmt-baseline.sh --selftest` **rc=0**（5 态）/ `check-plugin-manifest.sh` **PASS**。
+- **真 meta-gate（干净 worktree @`10d6dca29`）**：**`METAGATE_RC=0`** —— `--strict 门总数 38 / 已登记 38 / 未登记 0 / opaque 9 / ⛔ 恒红 0 / 探针失败 0`（修复前 run-74 为：未登记 1 + 恒红 2 ⇒ FAIL）。日志 `/tmp/metagate74.log`。
+
+### D. 建议（下一窗口/票面）
+
+1. **test(macos) T2 flake**：给 nextest 加 retries（或对 KB 锁测试串行 / 每 worker 独立 temp KB）；`audit_33` 若复现再查（同树 lib 全绿指向并发）。
+2. **desktop**：把 market 探针移到**独立 job**（或复用已编译 target）；并给该 step 加 `timeout-minutes`，避免 45m `cancelled` 掩盖诊断。
+3. **windows**：choco 503 恢复后重跑；`arch-gates-windows-vacuous-pass` 票**暂不收口**（真扫描证据仍未取得）。
+4. **clippy / security-wiring**：票面在他窗/冻结窗口，勿代修。
+5. meta-gate 修复合并后，check 面预期转绿并**解锁 12 道下游门**（首轮会暴露它们各自的状态——这是「修一道门露出下一道」的正常序列）。
