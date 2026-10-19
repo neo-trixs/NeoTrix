@@ -539,8 +539,23 @@ jobs:
       #   "did not match any packages"（2026-10-18 实测；84272bf20 清死步时
       #   改了本段注释而漏删本步）。它曾防的 2026-10-02 P0（前端载荷键
       #   snake_case vs Tauri camelCase ⇒ 消息从不落库）随 Tauri 线退场。
-      #   desktop-ui/ 现为一次性 spike 壳（nt-spike-shell，独立 workspace），
-      #   不纳入 CI；后继产品在仓内落地时另开新步。
+      #   ⏭ 后继产品**已在仓内落地**：`desktop-ui/`（2026-10-19 起 = neobot
+      #   桌面壳 0.1.0，R1 改名；独立 workspace）⇒ 按原注释承诺在此另开新步。
+      #
+      #   ⛔ 本步防的两类**静默**（都不是假设——前者此前零 CI 覆盖，后者当日复发）：
+      #     ① 独立 workspace 无 CI ⇒ 编译腐烂无人编；
+      #     ② *capabilities ACL 空表*：无 `desktop-ui/capabilities/default.json`
+      #        ⇒ tauri-build 生成 `gen/schemas/capabilities.json` = `{}` ⇒
+      #        `plugin:event|listen` 被 ACL 拒 ⇒ 前端 `await listen()` 死 ⇒
+      #        **发送链路整条静默死**（2026-10-19 P0 根因，当日修复 + 此门固化）。
+      #   判据消费**生成物**（build script 产出）而非源码存在性 ——
+      #   「有源文件」≠「ACL 装进产物」；删源重建必红已实测（产物变 {}）。
+      #   `--locked` 是纪律：lock 漂移必须在此红，不在用户机器上炸。
+      - name: neobot desktop shell (build --locked + capabilities ACL non-empty)
+        run: |
+          set -euo pipefail
+          ( cd desktop-ui && cargo build --locked 2>&1 | tail -30 )
+          python3 plugins/scripts/ops/check-desktop-capabilities.py
 
       # 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
       #   ⇒ 依赖子树已被上一条编好，几乎不额外花时间，却白拿 479 条测试

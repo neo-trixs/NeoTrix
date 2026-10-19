@@ -1,0 +1,116 @@
+# neobot 产品就绪调查（2026-10-19，本窗实测口径）
+
+> 定位：回答「桌面产品（`desktop-ui/` = neobot 0.1.0）离可用还差什么」。
+> 本篇 = 当日 P0 修复 + R1–R4 执行 + 遗留清单，全部结论为**当次命令实测**，复跑命令随行。
+> ⛔ 编号空间：本篇 R1–R4 是**产品就绪会话内编号**，与
+> `NEOBOT-RELEASE-GATES-2026-10-16.md` 的 R0–R6（DSH 替换阶段）不同空间，引用勿混。
+
+## 1. P0：发送链路整条静默死（根因 → 修复 → 真窗复验）
+
+### 根因链（五环当天逐一实测吻合）
+1. `desktop-ui/` 无 `capabilities/default.json`；
+2. tauri-build 生成 `gen/schemas/capabilities.json` = `{}`；
+3. `plugin:event|listen` 被 ACL 拒；
+4. 前端 `await listen()` 拒绝，且 `send()` 调用死在其 try **之外**；
+5. 症状：无状态文案 / 无乐观行 / 无 invoke / 零 DB 行 —— **静默**。
+
+潜伏第二缺陷：`ensureStream.done` 在 `await` **之前**置位 ⇒ 首败毒化（重试跳过重注册）。
+
+### 修复（同会话落盘 + 复验）
+| 件 | 内容 |
+|---|---|
+| `desktop-ui/capabilities/default.json`（新） | `core:default` + `windows:["main"]`；description 写明「ACL 空表 = 全链静默死」的根因链 |
+| `parts/10-script-chat.html` | ① `done` 移到两路 listen 注册成功**之后**（防毒化）② `ensureStream()` 进 try/catch：显式报错且失败保留输入 ③ `e.nativeEvent?.isComposing` → `e.isComposing` |
+| 评测纪律（教训） | `/tmp/build-harness-v2.py`（注入 mock `__TAURI__` 的评测 harness）给出过**假绿**：mock 绕过真 ACL ⇒ **harness 绿 ≠ 真窗绿**。本窗复验一律真窗，配方见 `plugins/skills/dev-tools/real-window-probe/SKILL.md` |
+
+### 复验证据（正向，真窗）
+发「自检：发送链路修复验证（capabilities + event.listen）」后：
+- `messages`：seq 26 user → seq 27 `neobot(echo): …`（同一时间 03:07:43Z，完整回环）；
+- `run_facts`：`echo | done`；`tasks`：done；`ledger`：`command/chat` 遥测落行；
+- 屏幕：两条气泡 + 右栏任务列表出现该任务（截图存会话档案）。
+
+### 复验证据（负向，真窗）
+目标 = provider `neotrix`（服务未运行，curl :3000 = 000）：
+- `tasks` `e0e65ddc` **failed**，`error = engine 'http:neotrix-crystal': transport: http://127.0.0.1:3000/v1/chat/completions: … Connection refused (os error 61)`；
+- UI 状态行显式显示同款错误（`失败：` 前缀 → part10:241 的 `chat-error` 事件处理器——**正是被修复的 ACL 通道**，负向样本二次证明通道活着）；
+- ⇒ 不再静默死，错误可读。
+
+## 2. R3：CLI `run` 尊重 `NEOBOT_ENGINE`（修复 + 单测 + 四例实证）
+
+**修前实证（缺陷）**：`NEOBOT_ENGINE=http …dead… neobot run` ⇒ rc=0、`run_facts echo|done`
+——env 被 `resolve_run_engine` 的「空串/echo 灵魂分支」整条吞掉。
+
+**修复**（`crates/neotrix-neobot/src/bin/neobot.rs`）：
+- `--engine` clap 缺省由 `"echo"` 改 `Option<String>`（None = 未指定，与显式 echo 可区分）；
+- `resolve_run_engine` 空串分支新增 **env 优先**（`env_engine_name(&cfg.engine)` 投影 `http`/`opencode`/命令名；`Echo` ⇒ 落回灵魂/回显缺省链）；
+- `is_http`（stream banner）收敛为「provider | 显式 http | 空串+env=http」三条件（显式 echo/cli 即使 env=http 也不算，防 banner 谎报）；
+- `-p` 协议叶子**显式分道**：不随 env（叶子确定性；行为未变，注释写明）。
+
+**修后四例实证**：A) env=http → 真的尝试 http（rc=1 + task failed transport；修复前是 echo|done）；
+B) 无 env 基线 `echo|done` 不变；C) env=http + 显式 `--engine echo` ⇒ 旗标赢 `echo|done`；
+D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
+
+**单测**：`cargo test -p neotrix-neobot --bin neobot` **14/14**（+2：`run_engine_defaults_to_unspecified`、`env_engine_name_projects_engine_kind`）。
+
+## 3. R4：desktop-ui 纳入 CI（「一次性 spike」改判 + 门固化）
+
+- `ci.yml` desktop job 原注释判词：「desktop-ui … 不纳入 CI；后继产品在仓内落地时另开新步」。
+  **产品已落地**（0.1.0）⇒ 本窗兑现：新步
+  `neobot desktop shell (build --locked + capabilities ACL non-empty)`；
+- 判据脚本：`plugins/scripts/ops/check-desktop-capabilities.py`
+  —— 消费**生成物** `gen/schemas/capabilities.json`（存在 / 非空 / 含 `core:*`），
+  ⛔ 不看源码存在性（「有源文件」≠「ACL 装进产物」）；
+- **门自证**：`--selftest` 四夹具两态全判对（空表红 / 缺 core 红 / 坏 JSON 红 / 正常绿）；
+  **删源耦合实测**：移走 `capabilities/default.json` → 重建 → 产物变 `{}`
+  （⇒ 判红路径真实可达，非纸面推断）；
+- 结构门复验（编辑后）：`check-ci-refs.sh --strict` rc=0、`nt_ci_wiring.py` PASS、YAML 解析 23 步含新步；
+- ⚠️ **诚实边界**：新步在真实 GitHub runner 的**首跑未验证**（本地无 act）——推分支后看 Actions。
+
+## 4. R1/R2 附记
+
+- **R1 改名**：`desktop-ui/Cargo.toml`（name `neobot` / 0.1.0）、`tauri.conf.json`
+  （productName `neobot` / id `com.neotrix.neobot` / 0.1.0）；skills 例子同步
+  （dev-tools ×1、real-window-probe ×4；两文件改前均 git-clean）；
+- **R2 parts 入库**：`desktop-ui/parts/`（11 parts + `build-prototype.sh`）；
+  组装产物 `prototype/index.html` md5 `e0984a0c406024064a901c84baed15b6`（双面一致，含 P0 修复）；
+- 发布产物：`desktop-ui/target/release/neobot` 全链重建 5m00s；
+  `gen/schemas/capabilities.json` 非空已入库（ACL 嵌入的证据 = 生成物本身）。
+
+## 5. 遗留清单（按优先级；未做 ≠ 没发现）
+
+1. **routine 家族 env 语义未裁决**：`routine fire/sweep/daemon`、`handoff fire` 的
+   `--engine` 缺省仍 `"echo"`（不随 env；`fire_routine` 路径未审）。
+   判据：与 `run` 对齐，或显式写明分道理由。
+2. **`-p` 是否跟随 env**：本窗裁决「不随」（协议叶子确定性）；如需跟随，先审
+   `nt_engine::CliEngine` 读端再动。
+3. **桌面壳前端无自动化真门**：harness 是假绿根源（§1 证据）；正解 = real-window-probe
+   配方，⛔ 不重建 mock harness。
+4. 旧遗留续挂：面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、
+   CLI `run --provider` 复验。
+5. **依赖静默面**：目标 = neotrix 且服务/key 缺失时，**发送时**显式报错已有（§1 负向），
+   但**启动期**无「你的目标依赖不在」提示。
+6. 壳的启动者决定 provider 能力：agent 环境无 `NVAPI_KEY`、本地 neotrix 服务未运行时
+   provider 目标必然失败；人类自启则不同。收尾已还原 `chat_target=provider neotrix`。
+
+## 6. 观察（台账记录，非断言）
+
+- 10:31 ledger 三行（view plugins / chat_target neotrix / theme system，`actor=human`）：
+  判为设置面操作；收尾按此还原 target、未动 theme/panel_width。
+  ⛔ `actor=human` 无法区分真人点击与 agent 探针点击，此条为台账而非断言。
+- 窗口曾被人工移动（(36,33)→(100,33)）——当日人机同屏痕迹；收尾重启后回默认位。
+
+## 7. 复跑命令索引
+
+```sh
+# P0 四查（真窗发送后）
+sqlite3 -header ~/.neobot/neobot.db "select seq, role, substr(text,1,50), substr(created_at,12,8) from messages order by rowid desc limit 4;"
+sqlite3 ~/.neobot/neobot.db "select engine,status from run_facts order by rowid desc limit 1;"
+
+# R3 判别（A 期望 task failed；B 期望 echo|done）
+D=$(mktemp -d); NEOBOT_DATA_DIR=$D NEOBOT_ENGINE=http NEOBOT_BASE_URL=http://127.0.0.1:9/v1 NEOBOT_MODEL=p \
+  target/debug/neobot run -x ping; sqlite3 $D/neobot.db "select status,error from tasks order by rowid desc limit 1;"
+
+# R4 门自证 + 真产物
+python3 plugins/scripts/ops/check-desktop-capabilities.py --selftest
+python3 plugins/scripts/ops/check-desktop-capabilities.py
+```

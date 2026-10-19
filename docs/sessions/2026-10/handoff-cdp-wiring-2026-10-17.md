@@ -594,3 +594,67 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - **强确认 · 零动作（3 条）**：`nt_computer::verify_after` 三态（`Drift⇒Stop` / `Unavailable⇒AskHuman`，均不重试）与「失败即无准入」同构；写后回读/写前重核已有；`updater_signing` 的 trusted_comment 与密钥自注（「实际生产应加密存储」）与 yomado 的 Keychain 纪律互印证。
 - **ledger-intake（5 条 · 无消费者不预建）**：虚拟工作屏本体 / 更新工作区检查点 + 挂起条件 / 密钥纪律（空或示例公钥不得启用自动更新）/ 诊断隐私（默认无机器标识）/ 发行声明纪律（notarized 仅在确切构建被接受且最终下载验证后宣称）。触发条件与实现语义见记录 §3。
 - 零 `.rs` 改动 ⇒ `nt_lock_audit.py` 无需重跑；无新门。
+
+## 补充十（2026-10-19 午）：发送链路 P0 修复（capabilities ACL）+ R1–R4 执行 + osaurus 吸收
+
+### 用户指令原文（三条一批）
+1. 「继续完善neobot」
+2. 「https://github.com/osaurus-ai/osaurus 完善neobot」
+3. 「继续执行后续核心建议」
+
+### P0：发送链路整条静默死（已修，全链真窗复验）
+- **根因链**（5 环逐一实测吻合）：无 `desktop-ui/capabilities/default.json` ⇒ tauri-build
+  生成 `gen/schemas/capabilities.json = {}` ⇒ `plugin:event|listen` 被 ACL 拒 ⇒ 前端
+  `await listen()` 拒绝、且 `send()` 死在其 try **之外** ⇒ **无状态文案 / 无乐观行 / 无
+  invoke / 零 DB 行**的静默死。潜伏第二缺陷：`ensureStream.done` 在 await 前**置位** ⇒ 首败毒化。
+- **修复**：① 新增 `capabilities/default.json`（`core:default`，`windows:["main"]`）；
+  ② `parts/10-script-chat.html` 三处加固：`done` 置位移到两路 listen 注册成功**之后** +
+  `ensureStream()` 进 try/catch（显式报错、失败保留输入）+ `e.nativeEvent?.isComposing → e.isComposing`。
+- **复验（正向·真窗）**：messages seq 26 user → seq 27 `neobot(echo): …` @03:07:43Z；
+  run_facts `echo|done`；tasks done；ledger `command/chat` 落行；屏幕双气泡上屏。
+- **复验（负向·真窗）**：目标 = provider neotrix（:3000 down）⇒ task `e0e65ddc` **failed**
+  （`error=transport: http://127.0.0.1:3000/v1/chat/completions: Connection refused (os error 61)`）
+  + UI 显式报错（经 `chat-error` 事件 → part10:241 `失败：` 前缀 —— 正是被修的 ACL 通道）。
+- **假绿教训**：`/tmp/build-harness-v2.py`（注入 mock `__TAURI__`）曾给出 harness 绿而真窗死
+  ⇒ **harness 绿 ≠ 真窗绿**；复验一律真窗（配方 `plugins/skills/dev-tools/real-window-probe/SKILL.md`）。
+
+### R1 改名 + R2 parts 入库
+- R1：`Cargo.toml`（name `neobot` / 0.1.0）· `tauri.conf.json`（productName `neobot` /
+  id `com.neotrix.neobot` / 0.1.0）· 2 个 SKILL.md 例子同步（改前均 git-clean）。
+- R2：`desktop-ui/parts/`（11 parts + `build-prototype.sh`）；组装产物 md5
+  `e0984a0c406024064a901c84baed15b6`（双面一致）；release 全链重建 5m00s。
+
+### R3：`neobot run` 尊重 `NEOBOT_ENGINE`（修 + 单测 + 四例实证）
+- 修前实证：`NEOBOT_ENGINE=http …dead… run` ⇒ rc=0、`run_facts echo|done`（env 被吞）。
+- 修复：`--engine` clap 缺省 `echo` → `Option<String>`（None=未指定）；`resolve_run_engine`
+  空串分支 **env 优先**（`env_engine_name` 投影）；`is_http` 三条件收敛（防 banner 谎报）；
+  `-p` 协议叶子**显式分道不随 env**（注释写明）。
+- 四例：A env=http → 真 http（task failed transport，修复前是 echo|done）；B 无 env 基线不变；
+  C 显式 `--engine echo` 旗标赢；D `-p` 不随。单测 `--bin neobot` **14/14**（+2）。
+
+### R4：desktop-ui 纳入 CI（原「一次性 spike 不纳入 CI」改判兑现）
+- ci.yml desktop job 新步 `neobot desktop shell (build --locked + capabilities ACL non-empty)`；
+  判据脚本 `plugins/scripts/ops/check-desktop-capabilities.py`（消费**生成物**，⛔ 不看源码存在性）。
+- **门自证**：`--selftest` 四夹具两态全判对；**删源耦合实测**：移走 `capabilities/default.json`
+  → 重建 → 产物变 `{}` ⇒ 判红路径真实可达（非纸面）。
+- 结构门复验：`check-ci-refs.sh --strict` rc=0 · `nt_ci_wiring.py` PASS · YAML 解析 23 步含新步。
+- ⚠️ 诚实边界：新步在真实 GitHub runner **首跑未验证**（本地无 act）。
+
+### osaurus 吸收（URL-only 熔炼；MIT 已核实）
+- provider 预设 `osaurus`（`http://127.0.0.1:1337/v1`）**已接生产** + 单测；
+  记录 `docs/architecture/absorption/ABSORPTION-OSAURUS-2026-10-19.md`。
+
+### 收工自查（必填）
+- [x] `nt_worktree_gate.sh check`：1 个他窗 worktree（`.worktrees/ntprobe_f8`，带未提交改动、
+  近 3h 有改动 ⇒ **勿删**）；本窗未开 worktree、未 prune。
+- [x] `nt_lock_audit.py`（改 .rs 后重跑）：**扫描 neotrix-core/src 可疑 0 处**
+  （本窗 .rs 改动在 `crates/neotrix-neobot`，范围外；按协议仍重跑留证）。
+- [x] 提交纪律：三笔 `git commit --only <本窗文件>`（desktop P0+R1/R2 · R3+osaurus · R4+文档）；
+  提交后 `git log --name-only` 自查无他窗文件混入（他窗 WIP：`nt-neocode-rules/*`、
+  `neotrix-core/*`、`.neotrix/capability_registry.json` 全程未碰）。
+- [x] 真窗探针已还原：`desktop.json chat_target=provider neotrix`（人类 10:31 选择）；
+  theme=system / panel_width=400 未动；app 重启后 PID 13519 @(36,33) 1440×855。
+- [x] 交接 stamp：随后 `nt_handoff_attest.py stamp`。
+- [ ] 遗留（详见 `docs/architecture/neobot/NEOBOT-PRODUCT-READINESS-2026-10-19.md` §5）：
+  routine 家族 env 语义裁决 / `-p` 是否随 env / 前端自动化真门（⛔ 不重建 mock harness）/
+  CI 新步首跑验证 / 启动期依赖提示面。
