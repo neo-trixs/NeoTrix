@@ -33,7 +33,7 @@
 
 ## §3 cinematic-shot — B 提名（方法论技能包）
 
-**身份**：`1weiho/cinematic-shot`，★166，MIT；skills.sh 分发（`npx skills add 1weiho/cinematic-shot`）；三件式：`skills/cinematic-shot/SKILL.md`（19KB 方法）+ `references/look.md`（17KB 配方）+ `references/shot-list-example.md`（5KB 示例）。
+**身份**：`1weiho/cinematic-shot`，★166，MIT；skills.sh 分发（`npx skills add 1weiho/cinematic-shot`）；三件式（上游仓）：`SKILL.md`（19KB 方法）+ `references/look.md`（17KB 配方）+ `references/shot-list-example.md`（5KB 示例）。
 **机制（已读 SKILL.md 前 150 行 + README）**：产品发布影片导演法——story → stage（暗/亮双舞台，按产品真实主题选，**从不伪造暗主题**）→ shot list（45-55s、8-10 镜、四级 scale 表、卡片式参数：tilt 30-50°/in-plane 10-20°/yaw ±5-15°/透视 0.6-0.75×画幅宽）→ light/grade（暗舞台低键 7-10% 亮度；亮舞台高键 75-90%）→ 镜内运动（无光标；打字 12-13 cps；流式 stipple）→ **录真站**（headless + **假时钟**：`document.getAnimations()` 手动步进使每帧=时间的纯函数；`element.click()` 触发；CDP `Page.captureScreenshot` `clip.scale` 任意倍率截图）→ 收尾（一行 copy 去模糊入场 → 静态 logo）；另含 sound direction / preview 与 verification / what-not-to-do（README 表）。
 
 | # | Source pattern | 我方映射节点 | 判定 | 说明 |

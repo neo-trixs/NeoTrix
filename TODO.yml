@@ -166,7 +166,7 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
-    类脚本零命中）。锚：l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无
+    类脚本零命中）。锚：neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无
     live 发布面（McpProtocol 零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
     （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。'
 - id: rea-headless-ghidra-adapter

@@ -94,8 +94,8 @@
 ### §2.7 ruvnet/ruflo —— agent meta-harness
 
 - **原语**：Claude Code / Codex 的 meta-harness（npm `ruflo`；插件/市场、MCP、**跨机 federation**（keypair / 信任级 / PII 剥离）、经验学习 v3；claude-flow 血统，76,626★）。
-- **对照**：`neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/federation.rs`（约 700 行）**内部联邦已有**（`DECISIONS-REQUIRED-2026-09-29.md` / `FIVE-ENTITY-BLUEPRINT-V2.md` 均以此为准：federation 命中 = nt_mind 内部联邦）；**跨机/跨团队联邦面为空缺**；插件/技能体系 NeoTrix 已有自己的（skills/plugins + 市场内部面 check-capability-* 族门）。
-- **前批痕迹**（本轮取证新增）：`neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_absorb_mapper.rs`（吸收→能力树映射器，移植自 `scripts/absorb_to_capability.py`；~215 条 repo→(域,能力) 历史映射）含条目 `("ruvnet/ruflo", "NT-SHIELD", "constrain")` ⇒ 曾作为吸收节点被收编；本批复访增量 = 跨机联邦面（keypair/信任级/PII 剥离）。
+- **对照**：`neotrix-core/src/l5_cognition/nt_mind/nt_mind/evolution/federation.rs`（约 700 行）**内部联邦已有**（`DECISIONS-REQUIRED-2026-09-29.md` / `FIVE-ENTITY-BLUEPRINT-V2.md` 均以此为准：federation 命中 = nt_mind 内部联邦）；**跨机/跨团队联邦面为空缺**；插件/技能体系 NeoTrix 已有自己的（skills／plugins + 市场内部面 check-capability-* 族门）。
+- **前批痕迹**（本轮取证新增）：`neotrix-core/src/l4_emotion/nt_memory/nt_memory_kb/nt_absorb_mapper.rs`（吸收→能力树映射器，移植自 `scripts/absorb_to_capability.py`（该脚本已不存在）；~215 条 repo→(域,能力) 历史映射）含条目 `("ruvnet/ruflo", "NT-SHIELD", "constrain")` ⇒ 曾作为吸收节点被收编；本批复访增量 = 跨机联邦面（keypair/信任级/PII 剥离）。
 - **判定**：**复访 · 仅登记（远期）** —— 重评条件：NeoTrix 出现跨机 agent 通信需求。
 - **动作**：无 TODO（记录存此）。
 

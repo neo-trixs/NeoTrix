@@ -2163,3 +2163,5 @@ TEST_ONLY neotrix-core/src/l6_meta/nt_core_self/self_audit.rs::scan_test_flakine
 TEST_ONLY neotrix-core/src/l6_meta/nt_meta/nt_evolution_eval.rs::case_level_regressions  # L632 (name)
 TEST_ONLY neotrix-core/src/l6_meta/nt_meta/nt_evolution_eval.rs::judge_case  # L271 (name)
 TEST_ONLY neotrix-core/src/skill_registry.rs::filter_by_category  # L291 (name)
+# 2026-10-19 认领（hang/clippy 窗口）：T4 记账诚实化 9b974b4ec 新增 pub fn；唯一调用方 resolve_token_count 在同文件（跨文件消费者待接线；票据 token-accounting-truthfulness）。
+ZERO_CONSUMER neotrix-core/src/l1_action/nt_core_llm/mod.rs::count_tokens_precise  # L98 (name)

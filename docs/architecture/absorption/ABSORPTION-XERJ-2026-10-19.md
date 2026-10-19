@@ -34,7 +34,7 @@
 - **counting 纪律**（L54）：`xerj gain`「what it did for you — **counted, not estimated**」。
 
 **C. autoindex / 代码面（README 自述）**
-- `xerj autoindex <folder>`：零配置，把 code/docs/logs/PDF/SQLite/CSV 编成 typed indices（L108-112）。
+- `xerj autoindex <folder>`：零配置，把 code、docs、logs、PDF、SQLite、CSV 编成 typed indices（L108-112）。
 - tree-sitter AST：源码「arrives with its symbols and line numbers」（L124/237）；单线程 in-process 提取 **~1,500 files/s（13 MB/s）**（L415-417）。
 - 参考编码实测表（L86-106）：memory-only 260,916 tok / $11.18 / 11/16 解；grep 26,477 / $3.27 / 16/16；XERJ 9,982 / $1.58 / 16/16 ⇒ **2.7x fewer than grep、26x vs memory、单任务最高 278x；用户报 ~5x**。诚实边界：「value is gated by memorisation … neutral to harmful on popular public libraries」。
 
@@ -42,7 +42,7 @@
 - `/_memory/{namespace}`：durable agent memory，按 text / meaning / vector 召回（L142/338；默认 embedder 是 **lexical feature-hashing 非神经**，除非 `--embed-mode neural`，L335）。
 - `/_graph` second-brain：**links 带证据、8 个 detectors、两跳上限**、ego/overview/link/unlink（L339/463）。
 - MCP **13 工具**（L330-344）：11 个 thin proxies + 2 个非平凡（`xerj_map` 按字节上限裁剪否则 verbatim；`xerj_code_search` = reference-coding 管线）。`xerj_plan` 是**确定性规则** DSL 过滤器（非 LLM）。
-- **发布面防漂移**（L346-351）：「machine-readable tool schemas … **generated from a live `tools/list`, never hand-written, and gated in CI**（`scripts/mcp-schema-check.sh`）plus a unit test, so the published list **cannot drift** from the served one」。
+- **发布面防漂移**（L346-351）：「machine-readable tool schemas … **generated from a live `tools/list`, never hand-written, and gated in CI**（上游仓 `mcp-schema-check.sh`）plus a unit test, so the published list **cannot drift** from the served one」。
 
 **E. 生态纪律（设计面）**
 - field report 会员制：一次短报告 = 会员卡；「**A negative verdict is a good report**」；CLA-exempt（L68-84）。
@@ -58,7 +58,7 @@
 | 3 | 混合检索 RRF 融合 | `nt_core_code_search.rs:62` `search_hybrid` + `:151` `pub use neotrix_types::core::nt_core_bank::RRF_K`（跨层单一事实源，注释引 Cormack 2009 标准值 60.0） | **强化**（同构已存在，且我方 RRF_K 有类型层单一源） | 重构/搜索 |
 | 4 | /_memory 命名空间持久记忆（三路召回） | 体验 KB（`experience absorb/query/route` + nodes/FTS/vect）；默认 lexical feature-hashing 与我方内嵌非神经路线同型 | **强化**（同层能力在册，机制互证） | RSI/记忆面 |
 | 5 | /_graph：证据边 + 8 detectors + 两跳上限 + link/unlink | `l0_substrate/nt_core_kb_primitives.rs:235-255` edges 表（`description` L241 / `valid_start_time` L245 / `transaction_time` L247 + 三类索引）；**无 detector 面 / link-assert CLI**（检索级结论，非穷举） | **对照**（边表地基在、断言/检测器面缺） | 路线图轻记 |
-| 6 | 工具 schema 自 live `tools/list` 生成 + CI 漂移门 | `l1_action/nt_act/plugins/mcp_protocol/protocol.rs:113` `handle_tools_list`（协议面在）；仓内 **未见** mcp-schema 类脚本（find 零命中，2026-10-19） | **路线图**（发布面漂移门模式，MCP 工具发布若做再借鉴） | MCP 面 |
+| 6 | 工具 schema 自 live `tools/list` 生成 + CI 漂移门 | `neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs:113` `handle_tools_list`（协议面在）；仓内 **未见** mcp-schema 类脚本（find 零命中，2026-10-19） | **路线图**（发布面漂移门模式，MCP 工具发布若做再借鉴） | MCP 面 |
 | 7 | fresh node 仅绑 127.0.0.1；非本地明文 bind 拒绝启动 | `nt_crystal_serve.rs:2197` `SocketAddr::from(([127, 0, 0, 1], port))` 硬编码（**更硬：无 --insecure 开关**） | **强化** | 安全面 |
 | 8 | scroll 拒绝静默截断（400） | 纪律层同构：`RUST-STANDARDS.md §17.11`「截断的 grep 只能支持『存在』，不能支持『不存在』」（R-GRAN）+ AGENTS.md 证据粒度章 | **强化**（同精神：可判全程性才下结论） | 取证纪律 |
 | 9 | counted, not estimated（`xerj gain`） | `l1_action/nt_io/nt_io_agent_loop/nt_loop_step.rs:152` 注释：不能依赖保守 char 估算做 token 记账 | **强化**（两方独立同判） | token 记账 |
@@ -81,7 +81,7 @@
    以 README 为准，此处书面更正（不删旧判）。
 3. **命中率声明均为自报**：conformance/benchmark/吞吐数字无第三方复核；引用须带「自报」。
 4. **两跳上限 / 8 detectors** 等 /_graph 细节为 README 文字描述，未读实现（未克隆）。
-5. **采样边界**：只读英文主 README；`docs/SECURITY_MODEL.md` 等链接目标未拉取（本轮范围外）。
+5. **采样边界**：只读英文主 README；`SECURITY_MODEL.md`（上游仓 docs 目录）等链接目标未拉取（本轮范围外）。
 
 ## §5 落账
 

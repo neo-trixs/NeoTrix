@@ -131,7 +131,7 @@ MCP 工具 `list_team`/`send_message`/`ask_user`/`check_inbox`；消息 mid-sess
 |---|---|---|---|
 | ask_user 认证式签核（人授权动作的不可伪造回执） | NT-GOVERNANCE 治理域（steward 技能：行为护栏）+ 收工义务纪律 | **对照**（理念同域：授权动作须留痕；无协议化实现） | 治理面 |
 | 跨窗/跨机会话可见性（谁在改什么） | AGENTS.md「文件归属约定」+「同文件不要两个窗口并行改」+ 收工义务（问题面相同：**共享工作树下的归属可见性**） | **对照**（无对应物；本项目痛点同域——若多窗协议化，回访） | 协作纪律 |
-| MCP 四工具注入十个 agent 运行时 | `nt_act/plugins/mcp_protocol`（我方 MCP 面） | **对照** | — |
+| MCP 四工具注入十个 agent 运行时 | `neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol`（我方 MCP 面） | **对照** | — |
 
 **判定 C**（同域痛点记录，无本批动作）。
 
@@ -155,7 +155,7 @@ MCP 工具 `list_team`/`send_message`/`ask_user`/`check_inbox`；消息 mid-sess
 ### 2.9 msitarzewski/agency-agents — agent 人格库 + 多工具安装器
 
 **身份**：全职能 agent persona 库（engineering/design/marketing/security/healthcare/…
-divisions）；`scripts/convert.sh`+`install.sh` 一源转换到 **14 种** agent 工具格式
+divisions）；`convert.sh`+`install.sh`（上游仓 scripts 目录）一源转换到 **14 种** agent 工具格式
 （claude-code/cursor/codex/gemini-cli/opencode/…）；runbooks/rosters 团队编成
 （`strategy/runbooks.json` 按 slug 组队）；⚠️ 明示 **OpenCode 运行时只注册 ~119 agents、其余
 静默丢弃（上游 bug）**，安装器超限警告；配套原生 App 分发。

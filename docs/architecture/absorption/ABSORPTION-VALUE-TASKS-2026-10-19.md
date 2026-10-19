@@ -58,7 +58,7 @@
 |---|---|---|
 | T1 | l1_action ×2 | `nt_core_llm/mod.rs` · `nt_io/nt_io_provider/health/context_budget.rs` · `nt_core_task_dispatcher/nt_dispatcher_core.rs` |
 | T2 | l2_perception + l1_action | `nt_core_code_search.rs` · `nt_act/nt_act_code/ast_searcher.rs` |
-| T3 | l1_action + 门盘 | `nt_act/plugins/mcp_protocol/protocol.rs` + `plugins/scripts/`（新门） |
+| T3 | l1_action + 门盘 | `neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs` + `plugins/scripts/`（新门） |
 | T4 | l1_action | `nt_io/nt_io_agent_loop/nt_loop_step.rs` + `nt_core_llm` 估算函数 |
 | T5 | l1_action + bin | `bin/experience.rs` + `exp_absorb.rs` |
 | T6 | l3_embodiment | `nt_shield/binary_analyzer.rs`（+ 适配器 trait） |

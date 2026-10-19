@@ -341,6 +341,7 @@
 | `handoff-layout-consolidation-20261013.md` | Handoff: 目录架构梳理与整合（layout-consolidation-20261013） | 2026-10-13 | 24K |
 | `handoff-layout-spec-20260927.md` | 对话流＋多模态最优解排版格式（2026-09-27，调研收敛版） | 2026-09-27 | 5K |
 | `handoff-leftover-fix-2026-10-14.md` | Handoff：遗留统一修复（null 收敛 + hyper 实证 + R2 复核，2026-10-14 晚） | 2026-10-14 | 3K |
+| `handoff-llm-usage-stream-2026-10-19.md` | Handoff：LLM 流式 usage 全链修复（usage-stream 窗口，2026-10-19） | 2026-10-19 | 11K |
 | `handoff-loop-20250925.md` | Handoff — 采矿循环窗 + 抖音任务（2026-09-25 晚，新对话从此接） | 2025-09-25 | 4K |
 | `handoff-loop-20260927.md` | Handoff Loop 20260927 — 长循环执行证据（owner 直令循环到全绿） | 2026-09-27 | 25K |
 | `handoff-maturity-final-2026-10-16.md` | Handoff：neobot 运行时 + Tauri 壳成熟度清扫（2026-10-16 晚，本轮收尾） | 2026-10-16 | 8K |
@@ -412,6 +413,7 @@
 | `handoff-to-browser-window.md` | 喊话 browser 窗口：三处调用点缺参，请补齐（owner 明确不让我代修） | ? | 2K |
 | `handoff-trade-store-2026-10-16.md` | Handoff：trade+store 实施 + 吸收档落账（2026-10-16 晚） | 2026-10-16 | 3K |
 | `handoff-trendshift-absorb-2026-10-09.md` | Handoff — trendshift 吸收 + 能力真源 S1–S4 收敛（2026-10-09） | 2026-10-09 | 10K |
+| `handoff-trendshift-allboards-2026-10-19.md` | Handoff：trendshift 全榜 + 用户批次熔炼（opencode 窗口，2026-10-19） | 2026-10-19 | 32K |
 | `handoff-type-fusion-20260929.md` | Handoff — 类型自动融合器 nt_fuse_types.py（2026-09-29） | 2026-09-29 | 3K |
 | `handoff-ui-opt-20260927.md` | 通用 UI 优化建议全集（2026-09-27，调研＋对标＋落地状态） | 2026-09-27 | 2K |
 | `handoff-undo-and-gate-selftest-2026-10-12.md` | Handoff — 撤销栈吸收 + 执行 P0-2（门 selftest）（2026-10-12 第四窗口） | 2026-10-12 | 3K |

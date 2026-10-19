@@ -196,7 +196,7 @@ plugins/mod.rs 明文：「移入此处 = 孵化位，不是删除；一旦拿�
 
 `check_write` 簇（ToolSandbox 全型：4 方法 + 错误枚举）已判死删除（5093b0fa0，判据链见 §5.1）；`ContextStrategy` 待查。
 
-- `check_write` — `crates/neotrix-types/src/core/context/sandbox.rs`
+- `check_write` — `crates/neotrix-types/src/core/context/sandbox.rs`（已删，见 §5.1 处决）
 - `ContextStrategy` — `crates/neotrix-types/src/core/context_strategy.rs`
 
 ### C5 其它 crates（nt-neocode-rules）（2 条）
@@ -340,7 +340,7 @@ neocode 权限门两件：待查（可能为按需激活）。
 3. 生产沙箱在别处：`nt_shield`（`policy.rs::check_network_access` 已接线 `nt_io_provider/common/factory.rs:553`；另有 sandbox_entry / human_approval / permission_profiles 面）⇒ ToolSandbox 是早期架构遗留的双重门面。
 4. 无计划引用：roadmap / TODO 均不引用（仅门与 ci.yml 注释用它当**名称示例**——删后夹具/谓词测试不受影响，--self-test 复验绿）。
 
-**执行**：删 `crates/neotrix-types/src/core/context/sandbox.rs` + 3 处 re-export + `nt_error.rs` 的 `impl From` + 基线 4 行 + 基线注释追加处决记录；`cargo check -p neotrix-types --all-targets` 通过。
+**执行**：已删 `crates/neotrix-types/src/core/context/sandbox.rs` + 3 处 re-export + `nt_error.rs` 的 `impl From` + 基线 4 行 + 基线注释追加处决记录；`cargo check -p neotrix-types --all-targets` 通过。
 **复验门态**：`--strict` 基线 2154 = 当前 2154 · 新增 0 · stale 0；`--self-test` 绿；`nt_lock_audit` 0 可疑。
 
 ### 处决 2：`updater_signing::verify_update`（B2）——判「待接线」（安装路径未建成，非缺陷）
@@ -383,4 +383,4 @@ python3 plugins/scripts/ops/nt_security_wiring.py --self-test   # 绿
 
 - 勘正 1（171104126）：stale 误记 `_replenish_budget` → 实为 `is_valid_combo`（stdout/stderr 交错误读）。
 - 勘正 2（本文件）：全量清单机械产物存于 `/private/tmp/triage_243.tsv`（临时目录，随环境清理）；上文 zone 清单为当轮快照，文件路径/行号以门与 `rg` 现查为准。
-- 勘正 3（2026-10-19 同日）：本文件已从 `docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md` 迁至 `docs/architecture/misc/audit/`（重排后记录落子目录惯例；同目录类比 = `DEADCODE-ADJUDICATION-2026-10-09.md`）；对应引用已同步（门注释 / 基线注释 / TODO）。首例处决（check_write 簇删除，5093b0fa0）记于 §5.1。
+- 勘正 3（2026-10-19 同日）：本文件已从旧址 `docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md`（已失效）迁至 `docs/architecture/misc/audit/`（重排后记录落子目录惯例；同目录类比 = `DEADCODE-ADJUDICATION-2026-10-09.md`）；对应引用已同步（门注释 / 基线注释 / TODO）。首例处决（check_write 簇删除，5093b0fa0）记于 §5.1。

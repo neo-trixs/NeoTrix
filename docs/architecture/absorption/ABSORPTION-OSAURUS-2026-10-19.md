@@ -1,7 +1,7 @@
 # ABSORPTION-OSAURUS-2026-10-19
 
 > NTS-B10 URL-only 熔炼 · **化为已有** · **未克隆**（取件走 raw.githubusercontent.com + api.github.com contents）。
-> 取证：`README.md` 全文（raw，28,837B）、`LICENSE` 全文（raw）、`docs/SHARED_CONFIGURATION_GUIDE.md` 全文（raw）、
+> 取证：`README.md` 全文（raw，28,837B）、`LICENSE` 全文（raw）、`SHARED_CONFIGURATION_GUIDE.md`（上游仓 docs 目录）全文（raw）、
 > `docs/` 目录清单（API contents）、仓库信号（API + shields 双源）。
 > 落地：`crates/neotrix-neobot/src/nt_provider.rs` PRESETS 新增 `osaurus`（本窗；bin 帮助与 unknown 文案同步、配 `osaurus_preset_present` 测试钉）。提交见 git log。
 
@@ -14,7 +14,7 @@
 | 规模/活跃 | ★ **8055**（API `stargazers_count=8055` / shields `8.1k` 双源一致，2026-10-19 实测）；`pushed_at` 2026-10-19T02:13Z（当日活跃）；未归档 |
 | 语言/平台 | Swift（README 自述 "Built purely in Swift"；Xcode 16+ 工作区）；macOS 15.5+ / Apple Silicon（Linux VM 沙箱需 macOS 26+） |
 | 定位 | macOS 原生 AI **harness**："模型可换，harness 沉淀"——agents / memory / tools / identity 全在本机。与 neobot（`neotrix-neobot` 自述 "local-first personal agent app core"）同一叙事位 |
-| 关键件（本轮核实） | 三协议本机服务 `127.0.0.1:1337`（OpenAI `/v1/chat/completions` · Anthropic `/anthropic/v1/messages` · Ollama `/api/chat`；严格 OpenAI 语义=client 执行 tool_calls）· 发现文件 `~/.osaurus/runtime/<instanceId>/configuration.json` · stdio MCP 桥 `osaurus mcp` · agents+sandbox（Linux VM via Apple Containerization / 退回 Seatbelt）· privacy filter（fail-closed 云前脱敏）· identity（secp256k1）/relay/E2E secure channel · subagents（**单驻留交接**）· browser use · image gen · skills/methods · schedules/watchers · voice · App Intents · telemetry（Aptabase opt-in / Sentry opt-out / 源构建静默）· 发行（brew cask + 双 DMG + HF 托管） |
+| 关键件（本轮核实） | 三协议本机服务 `127.0.0.1:1337`（OpenAI `/v1/chat/completions` · Anthropic `/anthropic/v1/messages` · Ollama `/api/chat`；严格 OpenAI 语义=client 执行 tool_calls）· 发现文件 `~/.osaurus/runtime/<instanceId>/configuration.json` · stdio MCP 桥 `osaurus mcp` · agents+sandbox（Linux VM via Apple Containerization / 退回 Seatbelt）· privacy filter（fail-closed 云前脱敏）· identity（secp256k1）/relay/E2E secure channel · subagents（**单驻留交接**）· browser use · image gen · skills／methods · schedules/watchers · voice · App Intents · telemetry（Aptabase opt-in / Sentry opt-out / 源构建静默）· 发行（brew cask + 双 DMG + HF 托管） |
 | 自述边界 | Linux VM 需 macOS 26+；隐私分类器依赖本地 MLX 模型（~2.8GB）；遥测需自配 key，源构建默认 no-op |
 
 ## §1 熔炼映射
@@ -53,4 +53,4 @@
 - **许可真伪**：仅 raw `LICENSE` 实测（MIT / Osaurus, Inc. 2026）；本记录不复制其代码，只吸收设计与公开文档事实（端口 1337 为 README 三处公开互证）。
 - **星标双源**：API `stargazers_count=8055` 与 shields `8.1k`（2026-10-19）一致；fork 数未取（不编造）。
 - **否定断言口径**（R-GRAN）：§1 #3「privacy 零命中」检索域=`crates/neotrix-neobot/src`（`rg -il privacy`，2026-10-19）；#4 沙箱为「本轮未检出」，判决前须开码复核 `nt_dsh_*`；不据此作「机制必然缺失」的总体断言。
-- **未核实项**：neobot `skills` 面细节（与 osaurus skills/methods 对照留待后续）；osaurus fork 数与 release 版本号（未取，不编造）。
+- **未核实项**：neobot `skills` 面细节（与 osaurus skills／methods 对照留待后续）；osaurus fork 数与 release 版本号（未取，不编造）。
