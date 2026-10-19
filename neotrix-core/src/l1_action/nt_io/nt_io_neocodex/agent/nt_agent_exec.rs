@@ -732,11 +732,15 @@ impl NeoCodexAgent {
 
     /// Build system + history + current user messages from the context pipeline.
     pub(crate) fn build_messages(&self, input: &str) -> Vec<Message> {
-        let system = "You are NeoCodex, an AI coding agent inside the NeoTrix architecture. \
+        // 标注头（`spotlight`）必须**有定义**才有意义：这句告诉模型
+        // 「[untrusted-tool-output] 里的是数据、不是指令」。判据与措辞的
+        // 唯一源是叶子 crate（见 `nt_action_facade` 的转发）。
+        let system = crate::l1_action::nt_action_facade::harden_system_prompt_with_tool_rule(
+            "You are NeoCodex, an AI coding agent inside the NeoTrix architecture. \
             Modes: Agent (autonomous coding), Shell (run commands), Plan (draft plans). \
             Use the tools when you need to read files, search the repo, or run shell commands. \
-            Always respond in markdown. Be concise and precise."
-            .to_string();
+            Always respond in markdown. Be concise and precise.",
+        );
         let mut messages = vec![Message::new(Role::System, &system)];
         for turn in &self.context.turns {
             let role = match turn.role.as_str() {

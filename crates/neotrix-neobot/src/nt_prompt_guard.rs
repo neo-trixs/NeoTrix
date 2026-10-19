@@ -40,13 +40,21 @@ const MARKER: &str = "self-propagating";
 /// ⛔ 本仓约束：生产代码禁 `unwrap`/`expect`，故不用 `unwrap_or_default()`
 /// 那种写法——这里本就没有可失败的操作。
 pub fn harden_system_prompt(system_prompt: &str) -> String {
-    if system_prompt.contains(MARKER) {
-        return system_prompt.to_owned();
+    let propagated = append_once(system_prompt, MARKER, DEFENSE_LINE);
+    // 工具输出声明：与 `spotlight` 的标注头**配对**（叶子 crate 是唯一源，
+    // 两处各写一份必漂移 —— 与判据下沉同一个理由）。
+    nt_jailbreak_detect::harden_with_tool_rule(&propagated)
+}
+
+/// 幂等追加一行防线：已有 `marker` 就原样返回。
+fn append_once(prompt: &str, marker: &str, line: &str) -> String {
+    if prompt.contains(marker) {
+        return prompt.to_owned();
     }
-    if system_prompt.trim().is_empty() {
-        DEFENSE_LINE.to_owned()
+    if prompt.trim().is_empty() {
+        line.to_owned()
     } else {
-        format!("{}\n\n{}", system_prompt.trim_end(), DEFENSE_LINE)
+        format!("{}\n\n{}", prompt.trim_end(), line)
     }
 }
 
@@ -61,13 +69,23 @@ mod tests {
         let twice = harden_system_prompt(&once);
         assert_eq!(once, twice, "第二次加固必须原样返回");
         assert_eq!(once.matches(DEFENSE_LINE).count(), 1);
+        assert_eq!(
+            once.matches(nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE).count(),
+            1,
+            "工具输出声明也必须只出现一次"
+        );
     }
 
     /// ⛔ 空 prompt：不能产出前后空行。
     #[test]
     fn 空提示词得到纯防线() {
-        assert_eq!(harden_system_prompt(""), DEFENSE_LINE);
-        assert_eq!(harden_system_prompt("   \n "), DEFENSE_LINE);
+        let expected = format!(
+            "{}\n\n{}",
+            DEFENSE_LINE,
+            nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE
+        );
+        assert_eq!(harden_system_prompt(""), expected);
+        assert_eq!(harden_system_prompt("   \n "), expected);
     }
 
     /// ⛔ 原文必须被保留在**前面**：防线是追加，不是替换。
@@ -76,5 +94,9 @@ mod tests {
         let out = harden_system_prompt("你是一个助手。");
         assert!(out.starts_with("你是一个助手。"), "原文丢失: {out}");
         assert!(out.contains(DEFENSE_LINE), "防线未追加: {out}");
+        assert!(
+            out.ends_with(nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE),
+            "工具输出声明必须在末尾: {out}"
+        );
     }
 }

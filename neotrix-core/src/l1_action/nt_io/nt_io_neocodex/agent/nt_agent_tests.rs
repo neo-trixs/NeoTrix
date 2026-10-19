@@ -74,6 +74,35 @@ use base64::Engine as _;
         );
     }
 
+    /// ⭐ 工具输出标注头必须在系统提示里有定义（否则标注只是噪音）。
+    ///
+    /// 变异证据：把 `build_messages` 里的 `harden_system_prompt_with_tool_rule`
+    /// 换回裸字符串 ⇒ 本用例红。
+    #[test]
+    fn test_build_messages_declares_tool_output_as_data() {
+        let agent = NeoCodexAgent::new("tool-rule-test");
+        let messages = NeoCodexAgent::build_messages(&agent, "hi");
+        let system = messages
+            .iter()
+            .find(|m| m.role == Role::System)
+            .expect("system message");
+        assert!(
+            system
+                .content
+                .contains(nt_jailbreak_detect::TOOL_OUTPUT_RULE_MARKER),
+            "系统提示必须定义标注头: {}",
+            system.content
+        );
+        // 幂等：build_messages 每次请求都调，重复调用不得叠加。
+        assert_eq!(
+            system
+                .content
+                .matches(nt_jailbreak_detect::TOOL_OUTPUT_DATA_RULE)
+                .count(),
+            1
+        );
+    }
+
     #[test]
     fn test_agent_process_basic() {
         let rt = tokio::runtime::Runtime::new().unwrap();

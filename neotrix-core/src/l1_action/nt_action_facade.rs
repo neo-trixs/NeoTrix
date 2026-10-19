@@ -83,6 +83,7 @@ pub use crate::l3_embodiment::nt_shield::guard::agent_guardrails::{
 // 需要在送往模型之前过一道家族级判据 ⇒ 由本层 facade 转出（AGENTS.md §4.2：
 // 跨层引用的唯一合法通道是消费方自己那层的 facade）。
 pub use crate::l3_embodiment::nt_shield::guard::nt_jailbreak_taxonomy::{
+    harden_with_tool_rule as harden_system_prompt_with_tool_rule,
     scan as scan_jailbreak, spotlight as spotlight_tool_output, Family as JailbreakFamily,
     Hit as JailbreakHit, ScanReport as JailbreakScanReport, Spotlighted as JailbreakSpotlighted,
     Verdict as JailbreakVerdict,
