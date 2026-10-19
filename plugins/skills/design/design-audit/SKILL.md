@@ -110,6 +110,8 @@ Unified design quality evaluation across 11 reasoning dimensions. Consolidates t
 ...
 ```
 
+- **File 行回退规则**：源码可定位时写 `path:line`；不可定位时（如以内联片段/描述为输入）写 `- File: 未定位（<证据范围>）`——⛔ 禁止伪造 `file:line`，⛔ 不得省略该行。
+
 ## Integration with ReasoningBrain
 
 Maps to capability dimensions:

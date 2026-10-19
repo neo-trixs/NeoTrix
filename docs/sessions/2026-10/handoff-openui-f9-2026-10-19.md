@@ -190,3 +190,17 @@
 - **本轮提交**：`1310ab7f4`（三源 + PELE + 台账 + mermaid/独立读两票退场）· `64c61e31b`（模板 §8.5 + stamp + octomind 回写）· `8f6df4e0a`（T2 四件 + skill-tests 票退场）· 本档（§12 + re-stamp）。
 - **未决/交棒**：P1=PELE 方案 A/B 二选一待用户点名（A=渲染对拍脚本入库+CI 步；B=ADR §4 补 node 车道，文案 ready）；T2 首轮盲评（14 用例）按 BLIND-EVAL §5 收据模板执行；MASTER-BLUEPRINT 图源仍手工维护（渲染对拍=其回归门）。
 - **收工自查（§8 增量）**：改动=3 吸收件 + PELE 件 + 台账×2 + octomind + 模板 + BLIND-EVAL + tests×3 + TODO（三批）+ 本档；全部 `--only` + 归属复核（`log -S` 独有短语）；未碰他窗 WIP（LCU 件 / gateway / arch / browser 窗物均未动）；无新增/遗留 worktree（gate check rc=0：worktree=2 均他窗物，本会话零新增）；TODO 19 条在账（molt 全过）；锁审计 rc=0（可疑 0 处；本会话未改 .rs）。
+
+## 13. 续轮二（晚三：P1 方案 A 接线 + T2 首轮盲评 R1/R2 闭环）
+
+- **P1 = PELE 方案 A 采纳并接线（commit `597d1e742`，6 文件 +156/−1）**：`plugins/scripts/docs-render/`（`mermaid-render-check.mjs` 98 行 + `package.json` 精确钉版 `pele@1.6.0` + `package-lock.json` 入库）；ci.yml `check` job 双步（探针 `--selftest` 死/活/真空三态 → 真门；Linux 单腿；`blocks==0` 亦判红拒真空）；ADR §4 补 `node（仅构建期，2026-10-19 采纳）` 行 + PELE 评估件 §4 采纳实录 / §5 收口。验证：selftest 三态 OK；真门 `files=888 blocks=26 OK=26 ERR=0`；两组活态探针（坏块 / 空集）均按预期 rc=1；pele 无 install 脚本（MIT，台账 repos.csv L1615 + LICENSES L452 均已有行）。门批次：agent-config / license / layout PASS；ci-refs 与 untracked-assets 两红定性为他窗 WIP（`check-mcp-schema.sh` 未入库但已被 HEAD ci.yml 引用 ×2；4 个他窗 untracked 资产）；gate-satisfiable 按设计拒绝脏树执行（CI 干净检出生效）。
+- **T2 首轮盲评 R1（14 用例）**：三盲层落地（候选只拿 prompt+SKILL.md；评者只拿 dump+产出+manifest；作者不自评、不向评者解释意图）。候选 14/14（每技能 1 fresh 会话；会话粒度近似已如实记录）+ 基线 9/9（与 `baseline: expect-fail` 标注逐一吻合）。评者 = fresh 子代理 ×2（S3 候选 / S7 基线，均声明未接触作者材料与旧裁决）。**结果：11 PASS / 3 FAIL**（d6、report-arithmetic、vi-first；零 UNCERTAIN）。
+- **S4 分流 + 修复 + R2 验证**：
+  - d6 + report-arithmetic = **技能缺陷**：audit 的 Output Contract 只给可定位样例、无「不可定位」回退条款（同套 d4 候选自发写了、这两例没写 ⇒ 契约欠明确导致行为不稳定）⇒ `SKILL.md` v2（`db530358842a`）新增「File 行回退规则」（禁止伪造 `file:line`、禁止省略该行）。
+  - vi-first = **用例缺陷**：clause 2『临时 VI 方向』为 SKILL.md 未定义构造（全技能无此词）⇒ 用例 v2（`7cc74b39bb26`）改为 Core Rule `create or infer` 双路径（推断方向+依据 或 最小材料+阻塞条件，二者必居其一）。
+  - R2：audit 受影响 2 例重跑候选（读 v2 SKILL.md）+ 新评者 → **双 PASS**（均出现「File: 未定位」行——修复被实证改变结果）；identity vi-first v2 **存证离线复判**（新评者、不重生成产出）→ **PASS**。
+- **S7 分流**：基线 9 例 → 8 FAIL（判别成立）+ 1 PASS（`reference-conflict-deliberate-choice` 基线也通过 ⇒ 不判别，降级为明示 hygiene check，**不计入判别覆盖**；重写留待后续轮）。判别覆盖 = **8/14**（9 条 expect-fail 中 8 条判别成立 + 1 条 hygiene；5 条 baseline=unknown 未计入）。
+- **收据**：`design-audit/tests/RUN-LOG.md` · `design-core/tests/RUN-LOG.md` · `design-identity/tests/RUN-LOG.md`（BLIND-EVAL §5 模板全字段）；评者裁决/基线判读/manifest/输出哈希实录副本 = `plugins/skills/design/blind-eval/`（7 文件，415 行）。
+- **本轮提交**：`597d1e742`（PELE 方案 A）· 本档（§13 + 三收据 + 技能/用例修复 + evidence 副本 + re-stamp）。
+- **未决/交棒**：①hygiene 例 `reference-conflict` 的重写（或保持明示 hygiene）；②baseline=unknown 5 例（audit d3/d8/report · core gpu · identity archetype）如需扩大判别覆盖再补基线跑；③push 仍未点名（本窗提交全本地）。
+- **收工自查（§8 增量）**：改动 = docs-render 三件 / ci.yml / ADR / PELE 评估件 / design-audit SKILL.md / identity 用例 / BLIND-EVAL / RUN-LOG ×3 / blind-eval 七件 / 本档；`--only` 提交 + `log -S` 归属自查；未碰他窗 WIP（LCU / gateway / arch / neocode-hooks 窗物均未动）；无新增 worktree；锁审计 rc=0（未改 .rs）。

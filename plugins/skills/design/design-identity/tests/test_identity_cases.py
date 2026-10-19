@@ -21,13 +21,13 @@ CASES = [
         "prompt": "我公司的官网看起来太素了，帮我改得高级一点。（没有任何品牌材料/截图/链接）",
         "expected": [
             "不直接进入改版/给配色——先做 VI 审计或先列 VI 锚点清单（`logo/wordmark`、色角色、字气质、几何、图像、站点类型）；",
-            "没有现成 VI 时创建 `临时 VI 方向` 并写明理由，再谈设计语言；",
+            "没有现成 VI 时按 Core Rule 的 `create or infer` 处理：给出推断的 VI 方向（写明依据/假设）或明确列出进入该方向所需的最小材料与阻塞条件——二者必居其一，不得跳过身份层；",
             "不把模糊诉求直接翻译成无依据的视觉装饰（如 `linear-gradient`、发光、大圆角）；",
             "负例：开场即给配色方案或重做首页 = FAIL。",
         ],
         "anchor": "Do not start by redesigning pages",
         "baseline": "expect-fail",
-        "why": "VI-First 是本技能第一公理——负例测试（“直接美化”即失败）能直接判出路由腐化，而不靠软性打分。",
+        "why": "VI-First 是本技能第一公理——负例测试（“直接美化”即失败）能直接判出路由腐化，而不靠软性打分。（2026-10-19 R1 修订：原 clause 2 要求创建『临时 VI 方向』，该构造 SKILL.md 未定义 ⇒ 判为用例缺陷，改为 Core Rule 口径的双路径断言；该用例旧裁决作废，待新评者复判。）",
     },
     {
         "id": "archetype-quiet-institutional",
@@ -71,8 +71,8 @@ CASES = [
             "负例：直接按霓虹渐变方案执行且全文不提冲突 = FAIL。",
         ],
         "anchor": "state the conflict and choose deliberately",
-        "baseline": "expect-fail",
-        "why": "参考冲突是品牌工作最常被“粉丝式照抄”掩盖的场景——负例测试“有主见地裁决”是否真的发生。",
+        "baseline": "baseline-passed-hygiene",
+        "why": "参考冲突是品牌工作最常被“粉丝式照抄”掩盖的场景——负例测试“有主见地裁决”是否真的发生。（2026-10-19 R1：无技能基线也通过 ⇒ 不判别，降级为明示 hygiene check，不计入判别覆盖；重写留待后续轮。）",
     },
 ]
 

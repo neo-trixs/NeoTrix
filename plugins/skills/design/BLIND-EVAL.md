@@ -42,7 +42,7 @@
 
 ## 5 评测收据（记账模板）
 
-就近记入各技能 `tests/RUN-LOG.md`（无则新建），并在会话交接件里引用一行：
+就近记入各技能 `tests/RUN-LOG.md`（无则新建），并在会话交接件里引用一行；评者裁决/基线判读/manifest/输出哈希的实录副本见 `plugins/skills/design/blind-eval/`。
 
     # RUN-<YYYY-MM-DD>-<skill>-<序号>
     - 技能: design-<x> · SKILL.md sha256[:12]=<...>
