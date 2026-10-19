@@ -1206,3 +1206,35 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 - run-72 已派发（靶标=`68edce7ad`；验收面：check(windows) 过 rg 步、desktop 索引门绿、test(windows) 集成 rg 面消）。
 
 **遗留移交**：① `handoff-neocode-c1c2-osc-2026-10-19.md`（他窗 untracked）——提交时须同步补 README 索引行，否则 desktop 门将反向复红；② `nt_policy.rs` 他窗 WIP——coverage/test 三腿红面其验收；③ fmt 17303 行存量（`ci-fmt-drift`）待决策点；④ windows 余 15 chronic（`nt_hook_exec`×8 / `nt_tui_app`×7）票在账。
+
+
+## §9.21 回执 —— arch 门批 + windows 真空通过根除 + fmt 棘轮 + egress 真空绿修复（`68edce7ad` → `24cfaf382`；2026-10-19 深夜）
+
+**本批提交（均已推送；run-72 靶标 `68edce7ad` 早于此批 ⇒ 本批 CI 复核留 run-73）**：
+
+| 提交 | 内容 | 验证 |
+|---|---|---|
+| `f95c73ad6` | architecture_constraints 7 红面修复：依赖扫描对齐 `check-layer-deps.sh` 已裁决豁免（整行注释 SIM-27 + 行尾 ALLOW，2026-10-09）+ `neotrix/mod.rs` 门面精确豁免（2026-09-30 B 方案回流）+ naming 规则现代化（顶层模块根 `nt_` 前缀；旧 5 前缀=扁平时代，实测 433 违例）+ empty 转递减棘轮 `EMPTY_MODULE_BASELINE=15` | 干净检出 `68edce7ad` 复刻与 CI 逐条吻合（16/1/2/0/7/2/433/15）；本机 11 passed/0 failed；变异探针 4/4 红；锁审计 rc=0 |
+| `97dc8888f` | windows 真空通过根除（新票 `arch-gates-windows-vacuous-pass`）：`Command::new("find")` → 纯 Rust `read_dir` 递归遍历（windows 解析 System32 find.exe ⇒ 空列表实证）+ **空列表 panic 守卫**（refusing to pass vacuously）+ rg exit 2 fail-loud + 守卫自证 `#[should_panic]` | 12 passed（含自证）；探针 4/4 红复跑；锁审计 rc=0 |
+| `24cfaf382` | fmt 全树硬门 → 基线棘轮（`check-fmt-baseline.sh` + 2098 行基线；只拦新增）+ egress_guard 真空绿步修复（filter→`privacy_guard`）+ TODO `ci-fmt-drift-sweep` 新收（19→20） | 见 C/D；`--selftest` 5/5；e2e 与红绿探针见下 |
+
+**A. arch 7 红面定性**：26 条依赖命中中 **25 条为注释或已裁决 ALLOW**，非真依赖违规；naming 旧规则 543 文件中 433 违例（旧 5 前缀=扁平时代）；empty=15（`68edce7ad` 实测）。修复全部对齐既有正典（SIM-27/ALLOW 来自 `check-layer-deps.sh`；mod.rs 门面来自 AGENTS §4.2 B 方案回流），非发明规则。扫描器扇入 `report_exempted` 使豁免计数每次打印（L8 抑制器不遮视野）。
+
+**B. windows 真空通过**：同一棵树上 ubuntu/macos 全红、windows 全 PASS——根因是取文件列表走 `find` 子进程。反证：直接调 rg 的 `test_reports_crate_level_allow_dead_code` 反而 panic（`architecture_constraints.rs:45`，run-71 实证）⇒ 该组测试在 windows **结构上不可能失败**。修复后 windows 将首次**真扫描**（结果应与 ubuntu 一致）。
+
+**C. fmt 决策（此前标注的决策点，已裁）**：
+- 干净检出实测 **2098 文件 / 17334 hunk**（rustup 1.95.0 / rustfmt 1.9.0-stable 钉版口径；run-71 macos 日志 2096 = 口径/版本差）。
+- **否决大爆炸**：本仓多窗共用一工作树，全量 `cargo fmt --all` 会同时改写他窗 WIP——与「`--only` 取工作树内容」血泪同源（R-P16 家族）。
+- **采纳基线棘轮**：`plugins/scripts/check-fmt-baseline.sh`（`--strict`/`--update-baseline`/`--list`/`--selftest`）+ `plugins/scripts/fmt-drift-baseline.txt`（2098 行）。同 `check-test-baseline.sh` / `naming-baseline.txt` 信任模型：存量豁免、只拦新增；抬钉版 = 显式事件须重记口径（脚本头注纪律）。
+- **证据链**：selftest 5/5（含阳性对照，死/活两态）；e2e `/tmp/fmtbase`（HEAD 归档 × 1.95）= `2098/2098 new 0` rc=0；红/绿探针（/tmp 隔离树，**不进共享工作树**）：新增 `zz_fmt_probe.rs` ⇒ `2099 new 1` 指名判红，复原 PASS；ci.yml YAML 合法性 pyyaml 过。
+- ⭐ **自证当场抓到 2 个真 bug**：① `$TOTAL（` —— **全角标点吃字节**（R36–R46 家族）：C locale 下 bash 把全角 `（` 首字节并进变量名 ⇒ `set -u` 崩；修复 = 与全角相邻变量一律 `${VAR}`，并用 perl 全文件扫 `\$[A-Za-z_]\w*[^\x00-\x7F]`（又逮 L146 `$RC）：`）。② 首轮 selftest case(2)(3) 假红 = 同一 unbound 变量崩。⇒「新门必须先证明自己会失败」再次拦下结构上不可能的绿。
+- 全量清理票 `ci-fmt-drift-sweep`：冻结窗口四步（全仓 mtime<10min 扫描 → 干净检出单 commit → 推送后各窗先 commit/stash → `--update-baseline` 归零，空基线=全树硬门）。
+
+**D. egress_guard 真空绿步**：`a4cd72756`（2026-08-29）引入 filter `egress_guard`；分层重构后测试迁至 `nt_io_provider/common/privacy_guard.rs` ⇒ **0 命中**。run-71 windows 日志 `running 0 tests` + 本机 `cargo test -p neotrix --lib egress_guard -- --list` = 0 tests 双证。修复：filter→`privacy_guard`（module-path 口径），本机 `--list` = **11 tests**。⚠️ run-73 日志应回显 `running 11 tests`（该步 continue-on-error，0 测试时恒绿）。
+
+**E. 归属自查与事故记录**：
+- `-S "refusing to pass vacuously"` / `-S "arch-gates-windows-vacuous-pass"` → 仅 `97dc8888f` ✓；`-S "fmt-drift-baseline"` / `-S "privacy_guard -- --nocapture"` → 仅 `24cfaf382` ✓。
+- 推送回执：`97dc8888f..64e944f7b`（他窗 handoff 提交随行）→ `64e944f7b..24cfaf382`；`merge-base --is-ancestor HEAD FETCH_HEAD` ✓。
+- ⭐ **事故（已补救，记教训）**：首轮 `git commit --only` 路径含**未跟踪**新文件 ⇒ pathspec 错、**整体未提交**；但随后的 `git push` 把他窗已在本地的 `64e944f7b` 推了上去。补救 = `git add` 我自己的两个新文件后重提交。**`--only` 不改变未跟踪语义：新文件必须先 `git add`。**
+
+**F. 遗留**：① windows 15 chronic（`nt_hook_exec`×8 / `nt_tui_app`×7）= **他窗在修**（票 `windows-ledger-42-closure` 注「他窗在修文件内，进程实证」；mtime 17:24/18:26，本窗不碰）；② `nt_policy.rs`×2 = 他窗；③ run-72 在途（`39256231796` @`68edce7ad`，12:58Z 起）→ 回执 §9.22；④ windows 真空面真过 + fmt 棘轮首验 + privacy_guard 11 tests 回显 = **run-73**。
