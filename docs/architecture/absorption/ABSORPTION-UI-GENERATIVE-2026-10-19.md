@@ -1,13 +1,13 @@
-# UI 生成式熔炼（Generative UI）— 2026-10-19：nsh/nanoui 接线 + 新源登记 + 4 复提去重
+# UI 生成式熔炼（Generative UI）— 2026-10-19：nsh/nanoui 接线 + 新源登记 + 复提去重（19 源）
 
-> **输入**：14 条用户裸 URL（连续投喂）。**主目标**：迭代 NeoTrix UI 框架，方向 = **Generative UI**（模型输出组件树 → NeoTrix 渲染）。
+> **输入**：19 条用户裸 URL（连续投喂；含补充批 5 条：last30days / browser-act / layerfs / snapcn / super-hermes）。**主目标**：迭代 NeoTrix UI 框架，方向 = **Generative UI**（模型输出组件树 → NeoTrix 渲染）。
 > **方法**：URL-only 熔炼（NTS-B10）——零克隆、raw 取证（许可主路径 `raw.githubusercontent.com`）、化为已有优先。
 > **证据级**：§2 机制为 **crate/README 实读 + 本机实跑测试**；§3 为 **README 级（PROSE-ONLY，未克隆未跑其代码）**；§4 为记录对账（复提去重）。
 > **本篇关键增量**：`longbridge/nsh` 于同日 [`ABSORPTION-USER-BATCH-9-2026-10-19.md`](ABSORPTION-USER-BATCH-9-2026-10-19.md) §2.6 曾是 **C（README 级登记）**；本会话深读 crate 级机制并把**布局机制接到生产**（F9 OpenUI 围栏）⇒ 判定从 C **升级为接线**。
 
 ---
 
-## §1 源清单与许可（13 条，raw 实测 2026-10-19）
+## §1 源清单与许可（19 条，raw 实测 2026-10-19）
 
 | # | 源 | ★（抓取时点） | 语言 | 许可（raw 实测） | 本轮判定 |
 |---|---|---|---|---|---|
@@ -25,6 +25,11 @@
 | 12 | `bilawalsidhu/gods-eye-view` | 58047 | JavaScript | NOASSERTION（batch-16 已核：MIT 码 / 数据 CC-BY-NC-SA carve-out） | **复提去重**（§4） |
 | 13 | `affaan-m/ECC` | 283478 | JavaScript | MIT | **复提去重**（§4） |
 | 14 | `chenxiachan/textfold`（formerly PaperFold） | 365 | Python | Apache-2.0（raw LICENSE 直读 + NOTICE；API 双证） | **B 提名**（§3.6） |
+| 15 | `mvanhorn/last30days-skill` | 64688 | Python | MIT（raw+API 双证） | **复提去重**（§4） |
+| 16 | `browser-act/skills` | 6170 | Python | MIT（raw+API 双证） | 登记 + 对照（§3.7） |
+| 17 | `Ephemeral-AI-Lab/layerfs` | 798 | Rust | MIT（BATCH-19 raw 实测） | **复提去重**（§4） |
+| 18 | `shadcn-labs/snapcn` | 480 | TypeScript | MIT（raw+API 双证） | 登记 + 对照（§3.8） |
+| 19 | `Cranot/super-hermes` | 498 | PowerShell | MIT（2026-10-07 全文核验） | **复提去重**（§4） |
 
 ★ 为 API 抓取时点值，**不作吸收优先级信号**（对齐 batch-9 §4.4）；本会话内数分钟内已见漂移（ponytail 167254→167275），此即「快照非真相」实证。
 
@@ -138,9 +143,29 @@ F9 接线证明的变异粒度：把 `fenced_block_lines` 的 `FenceKind::OpenUi
 
 ⚠️ **名义漂移注**：上游 `ladder.py` 头注与 `docs/format.md` 对 Brief/Key 的 verbatim/written 归属**相反**（PaperFold→TextFold 改名期漂移）——引用以 `format.md`（格式真源）为准；本记录不仲裁其代码面。
 
+### 3.7 browser-act/skills（MIT）— 「agent 用浏览器」技能包
+
+**身份**（README 实读）：BrowserAct 技能包（云控 + 本地 CLI 双模式）；四律：「破墙三渐进层」「卡住时人工接管（跨平台）」「并行任务不串」「多账号独立浏览器隔离」；隐身指纹 / TLS 轮换 / 住宅代理 / CAPTCHA 解；`get-skills` 发现 + 本地直跑。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 「为 LLM 推理设计，非人写脚本」 | 本仓 agent-first CLI/skill 纪律（`plugins/skills/` + 任务索引） | 对照 |
+| 反爬渐进层 + 隐身指纹/TLS 轮换/住宅代理 | 既有吸收面：camofox-browser 技能族（本会话技能目录在用）+ stealth-browser-mcp（BATCH-20 §2-T）+ `l1_action/nt_io/nt_io_browser_engine/engine/nt_politeness.rs`（限速/robots 缓存/SSRF 常闭） | 强化（对照；云控为外部服务 ⛔ 不接——无消费者且属外部账号面） |
+| 卡住时人工接管（跨平台） | `nt_store_review`（版本绑定审批队列）+ `real-window-probe` 技能（真窗操控判据） | 对照（我方为审批/取证面，无接管通道） |
+| 并行任务不串 + 多账号隔离 | 多窗纪律（worktree 隔离 + 文件归属约定 + 单 watcher） | 对照 |
+
+### 3.8 shadcn-labs/snapcn（MIT）— 演示视频组件 registry（装进仓即拥有）
+
+**身份**（README 实读）：shadcn registry（Remotion 4）——产品演示视频组件（AI 聊天流 / 终端会话 / 设备框 / 字幕 / 文字揭示 / logo sting…）；`npx shadcn@latest add @snapcn/…` 源码落入**自有仓**、无运行时包依赖（"components you install with the shadcn CLI and **own outright**"）；浏览器编辑器可直接合片导出 MP4；已进官方 registry 目录（shadcn-ui/ui PR #11471）。
+
+| Source pattern | 我方映射节点 | 判定 |
+|---|---|---|
+| 「装进仓即拥有」的 registry 分发模型（源码语义，非运行时包） | 已引模型：ppt-design 技能（「21st.dev/shadcn registry 模型」参考面）+ 本仓技能分发（`plugins/skills/` 装进仓即用） | 强化（对照：同模型不同生态） |
+| 演示视频组件面（终端会话/聊天流/设备框/字幕） | 设计家族（data-viz / frontend-dev / minimax-multimodal 视频面） | 对照（Remotion/TS 不在取码面；无视频生产消费者） |
+
 ---
 
-## §4 复提 URL 去重（6 条，全部命中既有记录，维持原判）
+## §4 复提 URL 去重（10 行；除 nsh 升级外全部维持原判）
 
 | URL | 既有记录 | 处置 |
 |---|---|---|
@@ -151,6 +176,9 @@ F9 接线证明的变异粒度：把 `fenced_block_lines` 的 `FenceKind::OpenUi
 | `mattpocock/skills` | batch-20 §0/§1 | 去重命中，维持（其 `writing-for-agents`＝「指针的字面措辞决定命中率」与本仓指针守恒同域，对照级） |
 | `gods-eye-view` | batch-16（MIT 码 / 数据 CC-BY-NC-SA carve-out） | 去重命中，维持 |
 | `affaan-m/ECC` | batch-20 §1 许可表 + §2 映射行（强化 ×3：`l6_meta/coordination/skill_evolution.rs` · `nt_core_smart_context.rs` · `plugins/skills/SKILL-SPEC.md`） | 去重命中，维持；其安防面 AgentShield（扫 prompts/hooks/MCP 配置/权限/密钥）对照 `skill_scan.rs`（同上，无本轮动作） |
+| `mvanhorn/last30days-skill` | `ABSORPTION-AI-AGENT-SKILLS-2026-10-18.md`（research-and-summarize 对照行）+ 会话技能目录在用（`last30days`/`open`） | 维持（技能面已在用；★64688 数字陷阱同律） |
+| `Ephemeral-AI-Lab/layerfs` | BATCH-19（CAS→`nt_cas.rs`、fork/rewind→checkpoint、COW 路线图、dsh 插件束；KB 节点在册） | 维持（★542→798 漂移实证） |
+| `Cranot/super-hermes` | `ABSORPTION-2026-10-07-TRACE-AND-HONEST-INCREMENT.md` §2.7（机制「按行数省略」**已接线 neobot-ui**：`STEP_LINES=6` + `trace.moreLines` 可逆收起） | 维持（上游 pushed 2026-07-27 停滞） |
 
 ---
 
@@ -165,7 +193,7 @@ F9 接线证明的变异粒度：把 `fenced_block_lines` 的 `FenceKind::OpenUi
 
 ## §6 落账
 
-- `repos.csv`：追加 5 行（`justrach/nanoui` / `WeZZard/secretary` / `Cookiezisg/Anselm` / `siddontang/tisona` / `chenxiachan/textfold`，`user-submitted`）；其余 9 条已在册（nsh/binny/harness2/scientific-agent-skills/ponytail/mattpocock/gods-eye-view/ECC + gist 不入 csv）。
-- `LICENSES.md`：追加「2026-10-19 追加（第三批：UI 生成式熔炼）」段（含 5 新源 + 复提 6 条处置）。
+- `repos.csv`：追加 9 行（第一批 5：`justrach/nanoui` / `WeZZard/secretary` / `Cookiezisg/Anselm` / `siddontang/tisona` / `chenxiachan/textfold`；补充批 4：`mvanhorn/last30days-skill` / `Ephemeral-AI-Lab/layerfs` / `browser-act/skills` / `shadcn-labs/snapcn`；均 `user-submitted`）；其余已在册（nsh/binny/harness2/scientific-agent-skills/ponytail/mattpocock/gods-eye-view/ECC/super-hermes + gist 不入 csv）。
+- `LICENSES.md`：追加「2026-10-19 追加（第三批 + 第四批）」两段（第三批 = 第一批 10 源处置；第四批 = 补充 5 源）。
 - KB（nodes）：按合并批惯例另行写入（本记录为真源，KB 节点为检索副本）。
 - 本文档：`docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md`。

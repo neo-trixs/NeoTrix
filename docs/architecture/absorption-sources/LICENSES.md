@@ -379,3 +379,15 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `google-research/harness2` / `K-Dense-AI/scientific-agent-skills` | 已录（BATCH-19 / absorb-2026-10-06） | 复提去重，维持 |
 
 判定明细见 [ABSORPTION-UI-GENERATIVE-2026-10-19.md](../absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md)。
+
+### 2026-10-19 追加（第四批：用户补充 5 源——复提 3 + 登记 2）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `mvanhorn/last30days-skill` | MIT（raw 直读 `Copyright (c) 2026 Matt Van Horn` + API 双证） | 可抄码面（复提：技能面已对照；本轮维持） |
+| `browser-act/skills` | MIT（raw 直读 `Copyright (c) 2026 BrowserAct` + API 双证） | 可抄码面（本轮登记 + 对照；云控服务 ⛔ 不接） |
+| `Ephemeral-AI-Lab/layerfs` | MIT（BATCH-19 raw 实测） | 可抄码面（复提 2026-10-19 维持；KB 节点在册） |
+| `shadcn-labs/snapcn` | MIT（raw 直读 `Copyright (c) 2026 Sri Nath (snap-cn)` + API 双证） | 可抄码面（本轮登记 + 对照） |
+| `Cranot/super-hermes` | MIT（2026-10-07 全文核验，Copyright (c) 2026 Cranot） | 机制已接线 neobot-ui（按行数省略）；复提维持 |
+
+判定明细见 [ABSORPTION-UI-GENERATIVE-2026-10-19.md](../absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md)。
