@@ -582,3 +582,59 @@
 - 门记录：`nt_lock_audit.py` 0 可疑 rc=0（本批仅改 `.html`，无 `.rs`）· `nt_worktree_gate.sh check` rc=0 · 本文件 re-stamp（新章见同名 `.attest`）。
 - 证据卷 `/tmp/nt_batch7/`：截图 ui2–ui16（14 张）· 日志 t1–t8/green1-2/console/diag/baseline/after · 脚本 `check_frontend.py` · 构建 `build_after_fix.log`。
 - 他窗并发（不碰）：`desktop-ui/*`、`nt_neocode.rs`、gateway 面、`capability_registry.json` 等 WIP；HEAD 于本批期间由 `0b6f469e7` 漂至 `ded9497da`，本提交落其上后 `-S` 自查通过。
+
+---
+
+## 18. 续批 VIII：confirm 收编（:461/:746）+ 清理旧构建核查（2026-10-19 14:0x–14:3x）
+
+### 18.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| 提交 | 面 | 规模 |
+|---|---|---|
+| `b1f2a6a51` | `fix(web): deleteSession/applyAutoPr 原生 confirm 收编为 DOM modal` | 1 文件 28+/24− |
+
+- 提交后 `-S` 双锚（`删除后不可恢复` / `showModal('生成采购申请单'`）归属自查=仅本提交；diff 自查=纯两函数替换零夹带。
+
+### 18.1 改动（§17.3「同类残留（在册不扩修）」的收编关闭）
+
+- `deleteSession` / `applyAutoPr` 原生 `confirm()` → `showModal(...)`（与 W2 同通道）；业务体逐字保留（移入 async 回调），语义=取消零副作用 / 确认才执行。
+
+### 18.2 门与构建
+
+- `node --check` rc=0（27,424 chars）· `check_frontend.py` handlers 29 / ids 35 `missing=[]` PASS · 页内 `confirm/alert/prompt` grep 归 0。
+- `cargo build -p neotrix` rc=0（2m36s，排在他窗构建锁后）；供给页判据：新串 `删除后不可恢复`=1、`showModal('生成采购申请单'`=1、旧 `if (!confirm(`=0。
+
+### 18.3 真浏览器矩阵（camofox user `nt_b8`；真点击=驱动）
+
+| # | 动作 | 断言 |
+|---|---|---|
+| T1 | `+ 新会话` → modal(新会话名称) → type → 确认 | UI+API 双认出现 `c251dc9a…` |
+| T2 | hover 行 → 真点击 🗑️ | **modal 出现**（`删除会话`/`删除后不可恢复…`/`删除`）——旧代码此处=原生 confirm（不可被驱动完成） |
+| T2c | 点「取消」 | modal 关、UI n=2、API 仍含 B8（零副作用） |
+| T2d | 点「删除」 | UI n=1、API 只剩 default（真删） |
+| T3 | 切采购看板 tab | tab active、按钮 110×32 可见、`resultText=''` |
+| T4a | 真点击「生成采购申请单」 | modal(生成采购申请单/生成)；`resultText` 仍 `''`（确认前零副作用） |
+| T4b | 取消 | `resultText` 仍 `''`（未发 POST） |
+| T4c | 确认 | `已生成 0 张采购申请单（跳过 0 条）`（响应派生文本=POST 往返成功） |
+| T5 | console / errors | count=0 / count=0 |
+
+- 证据卷 `/tmp/nt_batch8/`：`evidence.log`、`t2_modal_delete.png`、`t4_modal_autopr.png`、`t5_after_confirm.png`、`serve.log`、`nt_batch8_build.log`。
+
+### 18.4 诚实边界
+
+- **applyAutoPr 非空计划在 web 面不可达**：新库存行默认 `reorder_point=0`（`nt_trade_store.rs` `add_inventory_stock`），收货入库（>0）永不满足 `current_stock <= reorder_point`，且无写水位 API ⇒ seed 链止于收货；T4 验证的是空态计划 + 弹窗通道本身，**非**「生成 N>0 张」。
+- 前端 `include_str!` 编译内嵌：改前端必 rebuild；生效判据=curl 供给页字符串计数。
+
+### 18.5 清理旧构建核查（R-DISK 口径，实测）
+
+- 主 `target/`（~5G）：`deps` 3,313 文件 **>7天=0 个**（stale=0MB）· `incremental` 0B · `tmp` 0B ⇒ **无陈旧件可清**；且他窗构建持续活跃 + pre-commit 频繁重建（R-DISK-4）⇒ 不碰。
+- `.worktrees/ntprobe_p14/target` **2,043M**：门明示「零风险可回收」（`sh plugins/scripts/ops/nt_worktree_gate.sh clean`）；**暂缓**——实测该 worktree 内他窗正跑 `cargo test -p neotrix --bin neocode`（经 `nt_build_lock.sh`），此刻删=击穿其构建。待 idle 由该窗/收工时执行。
+- `desktop-ui/target` 3.0G：他窗 `cargo build --release` 进行中（其 release 进程亦在跑）⇒ 不碰。
+- 保留（附判据）：sccache 10G（配置必需加速器；70.83% 命中；LRU 自管上限）· `models/` 4.2G（权重；AGENTS 明示勿删）· salvage patch 26M（认领制）· `.backup/…_132414` 46M（他窗快照）。
+- **结论：本次实删 0 字节**（无一及格「可删生成物」判据）；唯一现成杠杆=ntprobe_p14 target 2.0G（命令已备，待其 idle）。
+
+### 18.6 收工自查
+
+- 门：`nt_lock_audit.py` 可疑 0 rc=0（本批仅改 `.html`，无 `.rs`）· `nt_worktree_gate.sh check` rc=0（主树 23 处未提交=他窗 WIP，只报告）· 本文件 re-stamp（新章见同名 `.attest`）。
+- 环境：camofox tab 关 + server stop；core:19351 停（0 listen、无残留进程）；`/tmp/nt_batch8/` 证据卷保留。
+- HEAD 漂移：`2da05936f` → `aadbf8110`（他窗 5 笔：`30b4c11d1`/`70c31653e`/`054e45152`/`ae781ddcc`/`aadbf8110`）→ 本提交 `b1f2a6a51` 落其上；提交前工作树复核无本窗残留。
