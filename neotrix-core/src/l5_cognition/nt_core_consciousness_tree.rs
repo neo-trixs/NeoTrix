@@ -5,7 +5,6 @@ mod nodes;
 mod contract;
 mod lifecycle;
 mod ops;
-mod selftest;
 pub mod metacalib;
 pub mod review;
 
@@ -80,6 +79,19 @@ impl SelfTest for ConsciousnessTreeSelfTest {
 
 pub fn register_consciousness_tree_self_tests(registry: &mut SelfTestRegistry) {
     registry.register(Box::new(ConsciousnessTreeSelfTest));
+}
+
+/// 桥接实现：`ConsciousnessTree` 本身作为 SelfTest 实体 —— 转调其在 `ops.rs`
+/// 的固有 `self_test`。2026-10-20 由 `selftest.rs` 收编（该文件仅此一个 impl，
+/// 无独立导出面；出生即为空模块棘轮存量债）。行为与收编前逐字一致。
+impl SelfTest for ConsciousnessTree {
+    fn name(&self) -> &str {
+        "consciousness_tree"
+    }
+
+    fn self_test(&self) -> Result<(), Vec<String>> {
+        self.self_test()
+    }
 }
 
 #[cfg(test)]

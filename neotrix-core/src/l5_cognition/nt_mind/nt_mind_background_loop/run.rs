@@ -10,7 +10,10 @@ use tokio::sync::Mutex;
 
 #[path = "handlers_core.rs"]
 mod handlers_core;
-#[path = "handlers_consciousness.rs"]
+// 2026-10-20 收编为规范布局（原先 `handlers_consciousness.rs` + `#[path]` 六连，
+// 冗余且被空模块棘轮计为 stub；模块树路径 `handlers_consciousness::nt_*` 不变）。
+// ⚠️ `run.rs` 是文件模块，裸 `mod` 会查 `run/` 子目录 ⇒ 此处必须保留 `#[path]`。
+#[path = "handlers_consciousness/mod.rs"]
 mod handlers_consciousness;
 #[path = "handlers_maintenance.rs"]
 mod handlers_maintenance;

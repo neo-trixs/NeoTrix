@@ -31,11 +31,17 @@ const SRC_DIR: &str = "src";
 /// `l3_embodiment/`、`l6_meta/` 有同名同型文件（家族命名）。改名 = 跨层 churn。
 const L1_TOP_LEVEL_ALLOWLIST: &[&str] = &["error_conversions"];
 
-/// 空/薄模块存量债棘轮基线（2026-10-19 测于干净检出 68edce7ad = 15 个）。
+/// 空/薄模块存量债棘轮基线（2026-10-20 burn-down 后 = 1）。
+/// 演变：15（68edce7ad 基线）→ bd95a98e0 判据修正（re-export 门面识别）后**实存 9**
+/// → 本批 9→1：删 2（stealth_middleware / nt_io_download，零导出/零消费）·
+/// 收编 3（selftest→模块根 / brain_mut_view→core/mod.rs / handlers_consciousness→dir 规范布局）·
+/// 重判 3（context_budget / nt_world_code_search / nt_memory_schema = 多行 `pub use` 纯门面，
+/// `is_reexport_only` 扩口后不再误判）。
+/// 余 1 = `src/bin/uniffi-bindgen.rs`（uniffi 约定入口，受认设备注非存量债；
+/// 详见 test_no_empty_modules 注释）。
 /// 只拦新增：COUNT > 基线 ⇒ 判红；COUNT < 基线 ⇒ 提示下调。
 /// 基线纪律同 `plugins/scripts/naming-baseline.txt`（单调不增；上调需独立裁决记录）。
-/// 存量清单与 burn-down 见 TODO.yml `architecture-constraints-ratchet`。
-const EMPTY_MODULE_BASELINE: usize = 15;
+const EMPTY_MODULE_BASELINE: usize = 1;
 
 fn project_root() -> String {
     let manifest_dir = env!("CARGO_MANIFEST_DIR");
@@ -173,23 +179,62 @@ fn is_facade(file: &str) -> bool {
 /// 案例：`l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs` 在 `bc410277e`
 /// 把实现抽到叶子 crate `nt-jailbreak-detect` 后，只剩文档 + `pub use ...;` 一行；
 /// 原模块路径刻意保留以**不改任何既有调用点** —— 是合法门面，不是 stub。
+/// 同族多行形态（2026-10-20 扩口）：`context_budget.rs` / `nt_world_code_search.rs` /
+/// `nt_memory_schema.rs` —— rustfmt 把长 use 折成 `pub use path::{ ... };` 多行，
+/// 原实现只认单行 ⇒ 三个零逻辑纯门面被误判为 stub。逻辑为零即门面，行数无关。
 ///
-/// 判据：除空行/注释/属性外，所有逻辑行都必须以 `pub use ` 开头且以 `;` 结尾，
-/// 且至少一行。任何真实逻辑（fn/struct/impl/const…）出现即判 false。
+/// 判据：除空行/注释/属性外，所有语句都必须以 `pub use ` 开头。
+/// ① 单行直落：语句体内不得再出现 `;`（防 `pub use a; pub fn real();` 夹带）；
+/// ② 多行：首行 `pub use ...{`，续行只允许路径字符（字母数字/`_`/`:`/`,`/`{`/`}`/`*`/空白）
+///    且不得以 `;` 结尾（收尾只认规范 `};`，防 `}; const X: u8 = 1;` 夹带逻辑）；
+/// ③ 多行必须闭合（`};` 且花括号配平归零）才计入。
+/// 至少一条 use。任何真实逻辑（fn/struct/impl/const…）出现即判 false。
 fn is_reexport_only(content: &str) -> bool {
     let mut uses = 0usize;
+    let mut in_stmt = false;
+    let mut balance: i32 = 0;
     for line in content.lines() {
         let t = line.trim();
         if t.is_empty() || t.starts_with("//") || t.starts_with("#[") || t.starts_with("#![") {
             continue;
         }
-        if t.starts_with("pub use ") && t.ends_with(';') {
-            uses += 1;
+        if !in_stmt {
+            if !t.starts_with("pub use ") {
+                return false;
+            }
+            if t.ends_with(';') {
+                // 单行直落：`;` 只能出现在行尾（防单行夹带第二条语句）
+                if t.strip_suffix(';').unwrap_or(t).contains(';') {
+                    return false;
+                }
+                uses += 1;
+                continue;
+            }
+            in_stmt = true;
+            balance = 0;
         } else {
-            return false;
+            // 多行续行
+            if t == "};" {
+                // 规范收尾（rustfmt 形态）
+                balance -= 1;
+                if balance == 0 {
+                    uses += 1;
+                    in_stmt = false;
+                }
+                continue;
+            }
+            let path_chars_only = t.chars().all(|c| {
+                c.is_ascii_alphanumeric()
+                    || matches!(c, '_' | ':' | ',' | '{' | '}' | '*' | ' ' | '\t')
+            });
+            if t.ends_with(';') || !path_chars_only {
+                // 续行夹带逻辑（`;` 结尾或非路径字符）⇒ 不是纯门面
+                return false;
+            }
         }
+        balance += t.matches('{').count() as i32 - t.matches('}').count() as i32;
     }
-    uses > 0
+    !in_stmt && uses > 0
 }
 
 #[test]
@@ -205,6 +250,16 @@ fn test_reexport_only_detection() {
     // 反向：空文件 / 只有注释 ⇒ 不是门面（是真 stub）
     assert!(!is_reexport_only("//! only docs\n"));
     assert!(!is_reexport_only(""));
+    // 2026-10-20 扩口：多行 `pub use`（rustfmt 实际形态）⇒ 仍是纯门面
+    assert!(is_reexport_only(
+        "//! docs\npub use crate::x::{\n    a, b,\n    c as d,\n};\n"
+    ));
+    // 反向：多行收尾行夹带逻辑（`};` 后跟 const）
+    assert!(!is_reexport_only("pub use a::{\n    b,\n}; const X: u8 = 1;\n"));
+    // 反向：单行夹带第二条语句
+    assert!(!is_reexport_only("pub use a; pub fn real();\n"));
+    // 反向：多行未闭合
+    assert!(!is_reexport_only("pub use a::{\n    b,\n"));
 }
 
 /// Check if a file is a traits.rs (allowed to define cross-layer trait abstractions).
@@ -621,6 +676,16 @@ fn test_layer_naming() {
 /// 存量 15 个 stub 是已登记的债（TODO.yml `architecture-constraints-ratchet`），
 /// 本门只管「别再欠新债」：COUNT > BASELINE ⇒ 判红；COUNT <= BASELINE ⇒ 无回归。
 /// ⚠️ 绿 ≠ 合规；基线只许下调（上调需独立裁决记录）。
+///
+/// 2026-10-20 burn-down（`architecture-constraints-ratchet` 收口批）：**实存 9 → 1**
+/// （基线 15 的另 7 个系判据误报，已由 bd95a98e0 re-export 门面识别修正）。
+/// 处置：删（stealth_middleware 零导出 / nt_io_download 全仓零消费）·
+/// 收编（selftest→模块根 / brain_mut_view→core/mod.rs / handlers_consciousness→dir/mod.rs 规范布局）·
+/// 重判（context_budget / nt_world_code_search / nt_memory_schema = 多行 `pub use` 纯门面，
+/// `is_reexport_only` 扩口后不再误判）。
+/// 余 1 = `src/bin/uniffi-bindgen.rs`：uniffi 约定入口（`uniffi::uniffi_bindgen_main()`），
+/// 内容即全部必要逻辑，无合并/删除空间 —— 属**受认设备注**而非存量债。
+/// 基线只许继续下调；新增 stub 仍判红。
 #[test]
 fn test_no_empty_modules() {
     let src = src_path();

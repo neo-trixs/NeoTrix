@@ -21,10 +21,6 @@ pub mod types;
 #[cfg(test)]
 use super::routing::provider_swap::ProviderSwapManager;
 
-// ── Feature-gated ────────────────────────────────────────────
-#[cfg(feature = "stealth-net")]
-mod stealth_middleware;
-
 // ── Re-exports (向后兼容) ────────────────────────────────────
 // 路由
 pub use routing::{
@@ -45,10 +41,6 @@ pub use execution::*;
 pub use observability::*;
 // 类型 & 注册表
 pub use types::*;
-// Feature-gated — stub module, re-export kept for API compat
-#[cfg(feature = "stealth-net")]
-#[allow(unused_imports)]
-pub use stealth_middleware::*;
 
 /// 识别配额耗尽错误 — 与瞬时限速 (429) 区分 (freellmapi/aimux 模式)。
 /// 覆盖常见 provider 配额/信用耗尽措辞。命中后应熔断 provider 而非重试。
