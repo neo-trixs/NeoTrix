@@ -130,3 +130,41 @@
 - **意识核心实读（本批伴随用户方向语「晶体核心意识记忆情感完整性进化塑造生成」）**：
   - `consciousness_status` = cycle 19 / phi 0.6171 / coherence 0.7722 / 共振 active / MARS 19·19·19 / 治理合规 1（constitution 170、fractal depth 11）/ 分支 12 / fruits 192 / weighted_fog 1.2。
   - `consciousness_tick(cycles=1)`（真实副作用，写回 KB 快照）= cycle **20** / phi **0.6401** / coherence **0.7904** / fruits **203** / resonance_cycle 20。
+
+## 10. 第三轮稿（红态终局 + user batch-11/12 吸收 + 环境风暴记录）
+
+### 10.1 红态证据终局（F9 二批三探针）
+- **主树三度被他窗编译中间态阻断**（共享工作树的红观测是稀缺资源）：red1/red2 → 阻断源含 `neocode` 系模块中间态；首链 [5] → `nt_core_arch_fitness.rs:382` 字符字面量错误（变异已注入 post-check=3，但无测量值）；red3 → `nt_io/nt_io_provider/gateway/resilience/nt_policy.rs` **E0308 ×7**（行 128/150/158/168/210/214/232，他窗 F4 缓存编辑未提交中间态）。
+- **red3 收链**：杀 R2b cargo → 链内 restore 立即执行 → 逐格清理 R3-R5；**主树还原 byte-verified**（hash7==hash0：`6bda429fa636f2c1e01b332e75b801811732756017035e9045eee19fe7201c4f` / `025046ebd0b917c7cc5a0dcd059d3c0aeb0beb3ce11428309663f5a90e4600f0`）。
+- **首链已定 C 红一手**：[6] `cargo test --bin neotrix-experience` = `23 passed; 1 failed`，panic `tests.rs:232:13: dry-run on existing URL must not claim would_insert`（left:1 / right:0），rc=101；[2] dry-run 忠实复报 `0 inserted, 11 duplicated`（`dry_run=true`）；[3] 全量 xl `14256 passed; 4 failed`（日志尾部两条实名 = `api_proxy` 系他窗 WIP）。
+- **A+B 旧二进制作佐证**：`neotrix-25b26389d21144cf`（16:22）= nt_tui_app 过滤 103 passed/2 failed（恰两目标 smoke）；`neotrix-f328e0d91bfcb6a4`（15:54）与 `neotrix-00d92a9d50aebf6b`（16:56）= 4 绿；构成红/绿对（二进制时间线取证，见首链日志）。
+- **Plan C（干净 worktree 终局复跑）**：`.worktrees/f9-red-ab-2026-10-19` @ `d4634d5ab` + 本批文件 byte 植入（⚠️ 首轮少植**第 5 文件** `experience.rs` ⇒ bin 侧 E0308 伪红两处，salvage 轮补丁后重测）；终局：W1/W2/W8 绿 + W6 恰 2 红 + W3'/W7'/W9' = 24 绿 / 1 红 / 构建绿。〔结果见 §10.5〕
+- **判别探针（KB 侧）**：16:33 固定态 bin（sha256 `d6a2364e…`）对 UI-GEN payload 复跑 = **11/11 would_duplicate / 0 would_insert**（dry-run 忠实化判别成立）。
+
+### 10.2 KB 实写（batch-11 / batch-12，均三段式）
+- batch-11：dry `5+0` → real **5 inserted / 0 duplicated**（收据 `smelt_node_1792406271_5`，written=5, conf=0.50）→ dry2 `0+5` ✓。
+- batch-12：dry `4+1` → real **4 inserted / 1 duplicated**（emil 命中既有节点 `batch_1792382491_ba1cb824690a9264`＝他窗更早写入；收据 `smelt_node_1792406271_4`，written=4, conf=0.53）→ dry2 `0+5` ✓。
+
+### 10.3 两批吸收（user batch-11 / batch-12）
+- batch-11 五源（vieval / decomp.wtf / lemma-platform / Shieldxy / 2610.16838）= **5×C**；batch-12 五源（emil skills / 2610.19264 / vercel design.md / Awesome-Robot-Use-Agent / Octop）= **1×B + 4×C**。两文档 + 三台账（repos.csv 净 +7 行 / LICENSES 第五·六批 / PAPERS +2 条目）已落盘复核（R-P16）。
+- 方法论：batch-12 首次「两路并行子代理整编（只写 /tmp，零仓库污染）+ 主代理仓内接地」；许可核到「许可形态」粒度（2610.19264 = arXiv 默认非独占 **≠ CC0**；vieval raw 双 404 ⇒ npm 权威字段 + 「抄码前复核」标注）；COI 随判（2610.19264 扫描器 Metano 自建自评）。
+
+### 10.4 UI-GEN 回填 + 提交与门
+- UI-GEN 文档回填：§2.5 变异证明段（line 97：三红 + 两绿 + 「第 5 文件」过程注）与 §6 dry-run 复跑段（line 220：写后 `0+11` 口径）**已回填**——提交 C=`3972d02af`（+27/−1，含 §2.5 全节首提交）。
+- 提交台账（均 `--only` + 提交后 `log -S` 自查归属，落 `feat/multi-agent-absorb-2026-10-08`，未 push）：A=`74153de6b`（tui+openui）· B=`d64b1cad4`（exp_absorb+tests，**半提交**）· D=`07f621f8e`（batch-11/12 文档+台账）· E=`d71dfdc5e`（batch-13 openbao+台账第七批）· C=`3972d02af`（UI-GEN 回填）；他窗补链 `da9d93834`（19:09，见 §10.6）。
+- 教训（新录）：**提交文件清单必须来自 `git status` 全量，不得凭记忆列**——`--only` 只承诺「所列路径的内容」，不承诺「清单的完整」；半提交（干净检出 bins 编译红）由 Plan C W3 首爆、他窗 19:09 前瞻补齐。
+- 门：`nt_lock_audit.py` 首跑 **rc=0（可疑 0 处）@ 18:30** + **收工重跑 rc=0（可疑 0 处）**；`nt_worktree_gate.sh check` 收工记录：本会话 `f9-red-ab-2026-10-19` **已 prune（rc=0；先 checkout 还原 5 文件至 clean）**；余 worktree（`ntprobe_b12`/`r6-verify`/`ui-rel2`）均他窗物不碰；主树未提交＝他窗 WIP（gate 仅报告项）。
+
+### 10.5 Plan C 结果（干净 worktree 终局链 + salvage 轮）
+- worktree：`.worktrees/f9-red-ab-2026-10-19` @ `d4634d5ab` + 本批文件 byte 植入（主树固定态先经 `cmp` 核验）；等锁 ~28min（回收 pid 81545 超龄锁）后 18:56:37 起跑 → ALL DONE 20:06:05。
+- 首轮：**W1** `--lib nt_tui_app` = **105 passed** rc=0（19:24:47）· **W2** `--lib nt_openui` = **16 passed** rc=0 · **W3** `--bin` = **E0308@experience.rs:326** rc=101（陈旧基座，非代码红）· **W4** 全量 `--lib` = **14260 passed / 2 failed** rc=101——红名＝`nt_policy` 系 `test_response_cache_all_pinned_at_capacity_keeps_capacity_bound`（panic「全部 pinned 时不得越界写入」left:3）＋`test_response_cache_key_covers_temperature_role_tool_calls`＝**他窗在修工作之基线固红**（主树其后轮 5 链已达 `14304 passed / 0 failed`，`c0769ee64` 补记）· **W5** 注入 **post-check=3** · **W6** `--lib nt_tui_app`（变异态）= **103 passed / 2 failed** rc=101（19:59:05）——恰两目标 smoke（`test_openui_smoke_long_single_line_survives_ingest_fold` + `test_openui_smoke_transcript_frame_right_border_fits`）· **W7** `--bin` = E0308 rc=101（同 W3 根因）· **W8** `--lib nt_tui_app`（还原后）= **105 passed** rc=0（20:04:36）。
+- **salvage 轮**（20:09:33 起；先补 `da9d93834` 同文 callsite 至 worktree）：**W3'** `--bin` 全量 = **24 passed / 0 failed** rc=0（20:11:16）· **W7'** `--bin test_absorb_node_dry_run`（C-only 变异）= **1 passed; 1 failed**（恰目标 `test_absorb_node_dry_run_reports_duplicate_faithfully`；panic 与首链 [6] 逐字一致：`tests.rs:232:13` left:1/right:0）rc=101（20:11:18）· 还原 `probes=0` · **W9'** 固定态 bin 构建 = **rc=0**（20:13:53，2m34s）。
+- **根因记录（半提交链）**：修复集实含 **5 文件**（`nt_tui_app.rs`/`nt_openui.rs`/`exp_absorb.rs`/`tests.rs`/**`experience.rs`**）；B 提交漏第 5 ⇒ `d4634d5ab + 4 文件` 的 E0308 伪红被 W3 首爆（探针设计边际价值实证）；他窗 `da9d93834` 补齐后主树 bin 全量 24 passed 且 W3'/W9' 在干净树复证。
+- ⚠️ 脚本勘误：planC 尾部的 `git -C "$WT" status` 在 cwd 已处于 `$WT` 内时用相对路径 ⇒ `fatal: cannot change to …` 假警（worktree 实健在；自任一 cwd `git -C` 核验即平）。
+
+### 10.6 环境风暴与 worktree 归属（他窗并行活动记录）
+- 同时段 ≥6 个他窗 cargo 进程（wasmtime 依赖轮 ~1h18m / simd-vsa / hooks 窗 / 另一 batch12 窗（`/tmp/nt_batch12/` + `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md`）/ windows-gnu 交叉 / gateway 窗（`nt_policy.rs` F4 + `pricing.rs` 未跟踪件））。
+- **worktree 归属**：`ntprobe_b12`（hooks 窗，probe 在 `nt_hook_exec.rs`）/ `ui-rel2`（neobot+desktop-ui WIP）/ `verify-ab-20261019`（gateway 窗：含 `?? pricing.rs` 与残留探针，⛔ 非本会话物）——**均不碰**；本会话新增 `f9-red-ab-2026-10-19`（自己开的，收工走 gate prune）。`/private/tmp/nt_gate_head` = 门自带的干净检出。
+- 生态教训：**「红观测」在共享工作树里会被他窗编译中间态反复打断**——三次红链（red1/red2/red3）+ 首链 [5] 皆证；稳态通道 = 干净 worktree（本会话最终落地）。
+- **构建锁超龄回收（双实例，2026-10-19）**：锁＝`mkdir ${TMPDIR}/nt-heavy-lock`（pid/since/cmd 三文件），约定 **>1800s 龄可被等锁者回收**。① planC wrapper（~18:28 入队）等 pid 81545 持锁 ~28min → 按规则回收 → 18:56:37 起跑；② 19:26:40 本会话锁被 hooks 窗（pid 48175 `nt_hook_exec` 测试）同规则回收——**脚本不依赖持锁**（release 侧有 pid 比对守卫，防误删他锁），照跑至完成。⇒ 教训：**持锁 ≠ 排他保障**；长构建的完成判定看自身日志与 cargo 退出码，不看锁状态。
+- **半提交插曲（承接 §10.4）**：B=`d64b1cad4` 后，他窗于 19:09 以 `da9d93834` 补齐 `experience.rs` callsite（message 明示「修复 d64b1cad4 半提交（bins 编译红）」）——**共享工作树里「他窗替你补活」是真实生态位**；归属记录以 `git log -S`/`git show --stat` 为准（本条已核）。
