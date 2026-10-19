@@ -1,6 +1,7 @@
 //! 策略组装 — 响应缓存 / 质量评估 / 响应修复 / 池健康 + GatewayV2 韧性接线。
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::time::{Duration, Instant};
 
 use crate::l1_action::nt_core_llm::{LlmRequest, LlmResponse};
 use crate::l1_action::nt_io::nt_io_provider::common::generation_classifier::{GenerationRecord, LlmPurpose, TaskType};
@@ -14,17 +15,23 @@ use super::nt_resilience_types::{PoolHealthReport, ResponseQualityScore};
 // ═══════════════════════════════════════════════════════════════════
 #[derive(Debug)]
 pub struct ResponseCache {
-    entries: HashMap<u64, (String, u64)>,
+    /// (response, last_used tick, inserted_at) — `inserted_at` 只服务 TTL（F4）。
+    entries: HashMap<u64, (String, u64, Instant)>,
     capacity: usize,
     tick: u64,
     hit_count: u64,
     miss_count: u64,
     pinned: HashSet<u64>,
     prefetch_hits: u64,
+    /// 条目存活时长。默认 5 分钟；`with_ttl` 可覆盖（F4）。
+    ttl: Duration,
 }
 impl ResponseCache {
     pub const DEFAULT_CAPACITY: usize = 256;
     pub const MAX_PINNED: usize = 32;
+    /// 默认 TTL：5 分钟。旧行为是「条目永生」，这里取一个明显短于
+    /// 会话生命周期的保守值；命中即 pin 的永生问题由 TTL 一并封顶。
+    pub const DEFAULT_TTL: Duration = Duration::from_secs(300);
 
     /// Create a ResponseCache with the given capacity.
     ///
@@ -40,17 +47,59 @@ impl ResponseCache {
             miss_count: 0,
             pinned: HashSet::new(),
             prefetch_hits: 0,
+            ttl: Self::DEFAULT_TTL,
         }
+    }
+
+    /// Override the entry TTL (default [`Self::DEFAULT_TTL`]).
+    pub fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
+    }
+
+    fn is_expired(&self, inserted_at: Instant) -> bool {
+        inserted_at.elapsed() >= self.ttl
+    }
+
+    /// Remove an entry and any pin attached to it.
+    ///
+    /// F7：pin 是独立 HashSet，条目被清/过期后若不同步摘除，该 hash 会永久
+    /// 占用 `MAX_PINNED` 预算并把 `pinned_count()` 报成受保护条目。
+    fn remove_entry(&mut self, hash: u64) {
+        self.entries.remove(&hash);
+        self.pinned.remove(&hash);
     }
 
     /// Build a cache key from model ID and message content.
     ///
     /// Note: Real implementation needs — concatenates all message content which may
     /// produce long keys. Consider: using a content hash for shorter, fixed-size keys.
+    ///
+    /// F2：role 与消息内 `tool_calls` / `tool_call_id` 都是请求身份的一部分 ——
+    /// 同 content 不同 role（system/user）或不同工具调用会产出不同响应，
+    /// 只按 content 建键必然撞键。
     pub fn key_for(model_id: &str, messages: &[Message]) -> String {
         let body = messages
             .iter()
-            .map(|m| format!("{:?}:{}", m.role, m.content))
+            .map(|m| {
+                let calls = m
+                    .tool_calls
+                    .as_ref()
+                    .map(|cs| {
+                        cs.iter()
+                            .map(|c| format!("{}:{}:{}", c.id, c.name, c.arguments))
+                            .collect::<Vec<_>>()
+                            .join(";")
+                    })
+                    .unwrap_or_default();
+                format!(
+                    "{:?}:{}|calls=[{}]|call_id={}",
+                    m.role,
+                    m.content,
+                    calls,
+                    m.tool_call_id.as_deref().unwrap_or("")
+                )
+            })
             .collect::<Vec<_>>()
             .join("\n");
         format!("{}|{}", model_id, body)
@@ -76,11 +125,20 @@ impl ResponseCache {
     /// expiration for time-sensitive responses and size-based eviction pressure.
     pub fn cache(&mut self, key: &str) -> Option<String> {
         let hash = Self::hash_key(key);
-        if let Some((resp, last_used)) = self.entries.get_mut(&hash) {
+        // F4：过期条目视同不存在 —— 先摘除（连 pin 一起）再计 miss，
+        // 不得让一个已过期的条目贡献 hit。
+        if let Some(inserted_at) = self.entries.get(&hash).map(|e| e.2) {
+            if self.is_expired(inserted_at) {
+                self.remove_entry(hash);
+                self.miss_count += 1;
+                return None;
+            }
             self.tick += 1;
-            *last_used = self.tick;
             self.hit_count += 1;
-            return Some(resp.clone());
+            if let Some((resp, last_used, _)) = self.entries.get_mut(&hash) {
+                *last_used = self.tick;
+                return Some(resp.clone());
+            }
         }
         self.miss_count += 1;
         None
@@ -88,28 +146,38 @@ impl ResponseCache {
 
     /// Insert a response into the cache, evicting LRU entry if at capacity.
     ///
-    /// Note: Real implementation needed — pinned entries are never evicted.
-    /// Consider: adding compression for large responses and tracking per-key
-    /// access patterns for smarter eviction.
-    pub fn insert(&mut self, key: &str, response: String) {
+    /// **F5 修复（2026-10-19，D 审计）**：旧实现在容量打满且**全部条目都被 pin**
+    /// 时 `lru_key == None` —— 它跳过淘汰却**仍然执行 `entries.insert`**，容量不变式
+    /// 被击穿（entries 无界增长，`len()` 可超 `capacity()`）。
+    /// 现语义：无合格牺牲者时**拒绝写入**（返回 false），容量恒 `<= capacity`。
+    ///
+    /// 返回 `true` = 已写入（新增或覆盖）；`false` = 容量满且全部 pinned，未写入。
+    pub fn insert(&mut self, key: &str, response: String) -> bool {
         let hash = Self::hash_key(key);
         self.tick += 1;
         if let Some(entry) = self.entries.get_mut(&hash) {
-            *entry = (response, self.tick);
-            return;
+            // 覆盖写 = 新响应，TTL 从此刻重新计时。
+            *entry = (response, self.tick, Instant::now());
+            return true;
         }
         if self.entries.len() >= self.capacity {
             let lru_key = self
                 .entries
                 .iter()
                 .filter(|(k, _)| !self.pinned.contains(k))
-                .min_by_key(|(_, (_, t))| *t)
+                .min_by_key(|(_, (_, t, _))| *t)
                 .map(|(k, _)| *k);
-            if let Some(k) = lru_key {
-                self.entries.remove(&k);
+            match lru_key {
+                Some(k) => {
+                    // F7：淘汰必须同步摘 pin —— 否则死 hash 永久占用 pin 预算。
+                    self.remove_entry(k);
+                }
+                // 全部 pinned：无合格牺牲者 ⇒ 不写入（保容量不变式）。
+                None => return false,
             }
         }
-        self.entries.insert(hash, (response, self.tick));
+        self.entries.insert(hash, (response, self.tick, Instant::now()));
+        true
     }
 
     /// Pin a cache entry to prevent eviction. Returns false if at MAX_PINNED limit.
@@ -117,10 +185,16 @@ impl ResponseCache {
     /// Note: Real implementation needed — pinned entries consume capacity but are
     /// never evicted. Consider: adding TTL to pins and auto-unpin on staleness.
     pub fn pin(&mut self, key: &str) -> bool {
+        let hash = Self::hash_key(key);
+        // F7：条目不存在时 pin 必然是幽灵（该 hash 永不命中，却占用
+        // MAX_PINNED 预算，最终让真条目的 pin 静默失败）。
+        if !self.entries.contains_key(&hash) {
+            return false;
+        }
         if self.pinned.len() >= Self::MAX_PINNED {
             return false;
         }
-        self.pinned.insert(Self::hash_key(key))
+        self.pinned.insert(hash)
     }
 
     /// Unpin a previously pinned cache entry, making it eligible for eviction.
@@ -145,16 +219,21 @@ impl ResponseCache {
     /// access. Consider: batch prefetch with parallel lookup for multi-key warming.
     pub fn prefetch(&mut self, key: &str) -> Option<String> {
         let hash = Self::hash_key(key);
-        let exists = self.entries.contains_key(&hash);
-        if !exists {
-            return None;
+        match self.entries.get(&hash).map(|e| e.2) {
+            Some(inserted_at) if !self.is_expired(inserted_at) => {}
+            // F4：过期的预取同样是 miss —— 摘除后返回 None，不计 prefetch_hit。
+            Some(_) => {
+                self.remove_entry(hash);
+                return None;
+            }
+            None => return None,
         }
         self.tick += 1;
-        if let Some((_, t)) = self.entries.get_mut(&hash) {
+        if let Some((_, t, _)) = self.entries.get_mut(&hash) {
             *t = self.tick;
         }
         self.prefetch_hits += 1;
-        self.entries.get(&hash).map(|(resp, _)| resp.clone())
+        self.entries.get(&hash).map(|(resp, _, _)| resp.clone())
     }
 
     pub fn prefetch_hit_count(&self) -> u64 {
@@ -170,9 +249,18 @@ impl ResponseCache {
         let mut missing = Vec::new();
         for hint in hints {
             let hash = Self::hash_key(hint);
+            // F4：过期条目不计预取命中（连 pin 一并摘除）。
+            let expired = self
+                .entries
+                .get(&hash)
+                .map(|e| self.is_expired(e.2))
+                .unwrap_or(false);
+            if expired {
+                self.remove_entry(hash);
+            }
             if self.entries.contains_key(&hash) {
                 self.tick += 1;
-                if let Some((_, t)) = self.entries.get_mut(&hash) {
+                if let Some((_, t, _)) = self.entries.get_mut(&hash) {
                     *t = self.tick;
                 }
                 self.prefetch_hits += 1;
@@ -210,7 +298,12 @@ impl ResponseCache {
     /// whose `contains` step needs to observe presence without perturbing order —
     /// the reference implementation's `contains` is likewise non-promoting.
     pub fn contains(&self, key: &str) -> bool {
-        self.entries.contains_key(&Self::hash_key(key))
+        // F4：非变异查询也必须把过期条目视同不存在（否则调用方会基于
+        // 「存在」做决策，却在后续 cache() 拿到 None）。
+        self.entries
+            .get(&Self::hash_key(key))
+            .map(|e| !self.is_expired(e.2))
+            .unwrap_or(false)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -709,10 +802,12 @@ impl GatewayV2 {
         if self.response_cache_enabled {
             let rc_key = ResponseCache::key_for_request(&request.model, &self.prompt_cache_key(request));
             if let Ok(mut rc) = self.response_cache.lock() {
-                match serde_json::to_string(&response) {
+                // F5：无合格牺牲者（全 pinned）时 insert 拒绝写入 —— 此处不区分，
+                // 缓存未写入不影响响应返回。
+                let _ = match serde_json::to_string(&response) {
                     Ok(serialized) => rc.insert(&rc_key, serialized),
                     Err(_) => rc.insert(&rc_key, response.content.clone()),
-                }
+                };
                 let hints = rc.lookahead_hints(&rc_key);
                 if !hints.is_empty() {
                     let (_, _) = rc.prefetch_lookahead(&hints);
@@ -739,9 +834,21 @@ impl GatewayV2 {
 
     /// Build a deterministic cache key from request parameters.
     ///
-    /// Note: Real implementation needs — includes content, max_tokens, thinking_budget,
-    /// tools, structured_output, and cacheable_prefix_tokens. Consider: using a
-    /// content hash for shorter keys, and cache versioning for invalidation.
+    /// **F2 硬化（2026-10-19，D 审计）**：旧键只含 `content + max_tokens +
+    /// thinking_budget + tools[名字] + structured_output + prefix` —— **不含
+    /// temperature / role / 消息内 tool_calls** ⇒ 同 prompt 不同采样参数或不同角色
+    /// 会撞键读到对方响应（`response_cache` 命中后直接返回，等于用错误参数的结果）。
+    ///
+    /// 现覆盖的维度（任一不同 ⇒ 键不同）：
+    /// - `role:content` 逐消息（role 进键，防 user/assistant 同文本撞键）；
+    /// - 消息内 `tool_calls` 的 `id/name/arguments`（多轮工具对话的身份面）；
+    /// - `tool_call_id`（工具回执归属）；
+    /// - `temperature`（采样参数；`f32` 用 `{:?}` 保确定位串，NaN 也不 panic）；
+    /// - 既有：`max_tokens` / `thinking_budget` / 工具集名字（排序）/ `structured_output` /
+    ///   `cacheable_prefix_tokens`。
+    ///
+    /// ⛔ 键里**不放** provider 名（`key_for_request` 首段已含 model；本仓约定
+    /// `{provider}/{model}`，provider 前缀在 model 字符串内）。
     pub(crate) fn prompt_cache_key(&self, request: &LlmRequest) -> String {
         let content = self.prompt_text(request);
         let mut tools: Vec<&str> = request
@@ -758,9 +865,34 @@ impl GatewayV2 {
             }),
             None => String::new(),
         };
+        // 逐消息身份面：role 参与；tool_calls / tool_call_id 参与。
+        let msgs_fp = request
+            .messages
+            .iter()
+            .map(|m| {
+                let calls_fp = m
+                    .tool_calls
+                    .as_ref()
+                    .map(|cs| {
+                        cs.iter()
+                            .map(|c| format!("{}:{}:{}", c.id, c.name, c.arguments))
+                            .collect::<Vec<_>>()
+                            .join(";")
+                    })
+                    .unwrap_or_default();
+                let call_id_fp = m.tool_call_id.as_deref().unwrap_or("");
+                format!(
+                    "{:?}|{}|calls=[{}]|call_id={}",
+                    m.role, m.content, calls_fp, call_id_fp
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         format!(
-            "{}|max={}|think={:?}|tools=[{}]|struct={}|prefix={:?}",
+            "{}|msgs=[{}]|temp={:?}|max={}|think={:?}|tools=[{}]|struct={}|prefix={:?}",
             content,
+            msgs_fp,
+            request.temperature,
             request.max_tokens,
             request.thinking_budget,
             tools_fp,
@@ -878,12 +1010,46 @@ mod tests {
         cache.insert("k3", "v3".to_string());
         assert_eq!(cache.len(), 2);
         assert!(!cache.contains("k1"), "被 unpin 的 LRU 条目成为牺牲者");
+        assert_eq!(cache.cache("k1"), None, "被淘汰的条目不得命中");
         assert_eq!(cache.cache("k2"), Some("v2".to_string()));
         assert_eq!(cache.cache("k3"), Some("v3".to_string()));
         assert_eq!(
             cache.miss_count(),
             1,
-            "被清（淘汰）条目的查询计入 miss —— F7 的「被清」半边现状已正确"
+            "被清（淘汰）条目的查询计入 miss，不得计 hit"
         );
+    }
+
+    /// F7（红→绿）：`pin()` 不校验条目存在 ⇒ 幽灵 pin 占满 `MAX_PINNED` 预算后，
+    /// 真条目的 pin 全部返回 false（execution.rs 的「命中即 pin」静默失效），
+    /// 且 `pinned_count()` 把死条目计成受保护条目。
+    #[test]
+    fn test_response_cache_pin_rejects_absent_entry() {
+        let mut cache = ResponseCache::new(8);
+        assert!(!cache.pin("ghost"), "未缓存的键不得 pin 成功");
+        assert_eq!(cache.pinned_count(), 0, "死 pin 不得占用 pin 预算");
+
+        // 预算未被幽灵占满：真条目仍可 pin。
+        cache.insert("real", "v".to_string());
+        assert!(cache.pin("real"), "真条目必须可 pin");
+        assert_eq!(cache.pinned_count(), 1);
+    }
+
+    /// F4（红→绿）：旧实现无 TTL、命中即 pin ⇒ 条目永生（32 条 pin 上限内
+    /// 永不过期，响应内容被永久复用）。现 TTL 默认 300s、`with_ttl` 可覆盖；
+    /// 过期条目视同不存在：查询计 miss 不计 hit，并同步摘除 pin。
+    #[test]
+    fn test_response_cache_ttl_expiry_clears_entry_and_pin() {
+        let mut cache = ResponseCache::new(8).with_ttl(Duration::from_millis(1));
+        cache.insert("k", "v".to_string());
+        assert!(cache.pin("k"));
+        std::thread::sleep(Duration::from_millis(5));
+
+        assert!(!cache.contains("k"), "TTL 过期后 contains 必须为 false");
+        assert_eq!(cache.cache("k"), None, "TTL 过期后查询必须 miss");
+        assert_eq!(cache.miss_count(), 1, "过期查询计 miss 不计 hit");
+        assert_eq!(cache.hit_count(), 0);
+        assert_eq!(cache.len(), 0, "过期条目应被摘除");
+        assert_eq!(cache.pinned_count(), 0, "过期条目的 pin 必须同步摘除");
     }
 }
