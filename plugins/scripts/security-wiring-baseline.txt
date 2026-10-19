@@ -124,7 +124,6 @@ ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_gate.rs::is_command  # L33 
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_gate.rs::rewind_boundary  # L187 (file)
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_img_stage.rs::looks_like_image_token  # L141 (name)
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_instructions.rs::truncate_to_cap  # L65 (name)
-ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_keymap.rs::is_valid_combo  # L152 (name)
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_permission.rs::auto_preset  # L414 (file)
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_permission.rs::denies  # L263 (file)
 ZERO_CONSUMER crates/nt-neocode-rules/src/nt_neocode_permission.rs::hidden_from_model  # L269 (file)

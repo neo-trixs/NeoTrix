@@ -191,7 +191,10 @@ ROOTS = ["neotrix-core/src", "neotrix-core/tests", "crates", "apps", "neobot", "
 # 翻转 7 条全部是 neotrix-neobot 屏幕录制/插件族真消费（desktop-ui/src/main.rs:99/372/1569-1624）；
 # 基线同步移除这 7 条 + 1 条 PATH_ONLY（后者系 `tauri::Theme` 同名碰撞翻转，见
 # docs/architecture/SECURITY-WIRING-TRIAGE-2026-10-19.md）。
-# ⓘ 另有 1 条已知 stale（brain_core.rs::_replenish_budget，未定性，按门指引留红不删）。
+# ⓘ 勘正（2026-10-19 同日）：本注释初版曾把存量 stale 误记为 brain_core.rs::_replenish_budget
+# ——实为 stdout(发现列表)/stderr(FAIL 文案) 在 2>&1 重定向文件里交错造成的误读。
+# 插桩对账后真相：stale = is_valid_combo（3ceae0614「B-4 keymap 消费闭环」接线，
+# nt_neocode.rs:2391 生产调用）⇒ 属门指成因 (a) 正常演进，同批基线已清理 ⇒ stale=0。
 # 2026-10-18 勘正：`scripts/` 目录已在 589ae0e81 整体迁入 `plugins/scripts/`
 # ⇒ 两条基线路径同步迁移。此前指向已消失的目录 ⇒ CI `--strict` 直接
 # 「需要先建立基线」失败（ci.yml run 39079150593 的 security-wiring job 实证）。
