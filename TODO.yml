@@ -51,13 +51,17 @@ meta:
     total_items 19。'
 items:
 - id: cargo-audit-findings-triage
-  title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
+  title: 依赖审计（cargo-deny）逐项评审——评审完成；余 5 专项轮（zip / self_update / rustls0.21 / scraper / wasmtime）
   status: pending
   priority: high
   created: '2026-10-18'
-  updated: '2026-10-18'
-  evidence: handoff §9.12；audit run 30（34 vuln/7 unmaintained/2 unsound）；cargo-deny 0.20.2 本地实测；zip 8.6.0→9
-    被 office_oxide ^8.6 阻塞（cargo update --dry-run 实证）
+  updated: '2026-10-19'
+  evidence: 2026-10-19 评审完成 + Batch-1 修复（全表见 docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md）。
+    CI 等效 --all-features + 洁净基线对照：before = 59 vuln + 12 unmaintained + 6 wildcard（rc=3）→
+    after = 52 + 11 + 0（rc=1）；bans 硬门转绿（publish=false ×6）；净清 8 块（ed25519 / curve25519 /
+    noyalib / rustls 0.23 ×4 / instant；bincode 1.3.3 离树，2.0.1 同 advisory 未消）。残 63 块逐簇裁决：
+    agent-sandbox 31（上游卡死）· wasmtime 42→49（候选）· rustls 0.21 + webpki 5（专项）· zip 9（专项）·
+    self_update 0.42→1.3.1（专项，3 块）· scraper 0.27（候选，fxhash）· 长尾 7（zim / tun-rs 卡死 + bincode 需换库）。
 - id: security-wiring-zero-consumer-triage
   title: security-wiring zero-consumer triage——首轮 243 条完成；余量 235 条按 zone 处决（nt_shield 18 高优先）
   status: in_progress

@@ -2,6 +2,8 @@
 name = "nt-neocode-rules"
 version.workspace = true
 edition.workspace = true
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
 description = "neoCLI 终端交互纯规则：输入重组/导入幂等/计量/门控/阶梯（零 I/O，独立可验证）"
 license = "MIT"
 repository = "https://github.com/neo-trixs/NeoTrix"

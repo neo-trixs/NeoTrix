@@ -2,6 +2,8 @@
 name = "nt_core_capability_tree"
 version = "0.1.0"
 edition = "2021"
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
 description = "NeoTrix capability tree registry, evolution engine, and CLI"
 license = "MIT"
 repository = "https://github.com/neo-trixs/NeoTrix"

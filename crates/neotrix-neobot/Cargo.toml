@@ -2,6 +2,8 @@
 name = "neotrix-neobot"
 version.workspace = true
 edition = "2021"
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
 description = "NeoBot — local-first personal agent app core (absorbed OpenMuse/openbot/cumora). SQLite + fail-closed gateway + EngineAdapter, no Docker/Postgres/cloud required."
 license.workspace = true
 repository.workspace = true
@@ -18,9 +20,9 @@ serde_json = { workspace = true }
 base64 = "0.21"
 # 效果键 sha256（`nt_effect_key`；lock 已有 sha2 0.10.9，只加图边不加新包）。
 sha2 = "0.10"
-# 身份确权 Ed25519（`nt_identity`；与 neotrix-core 同为 ed25519-dalek 1.0 +
-# rand 0.8，lock 已有，只加图边不加新包）。
-ed25519-dalek = { version = "1.0", features = ["rand", "legacy_compatibility"] }
+# 身份确权 Ed25519（`nt_identity`；与 neotrix-core 同为 ed25519-dalek 2.2，
+# 2026-10-19 自 1.0 迁移以修 RUSTSEC-2022-0093（1.x EOL）；rand 0.8 走 rand_core）。
+ed25519-dalek = { version = "2.2", features = ["rand_core"] }
 rand = "0.8"
 # 聊天级真加密信封（`nt_chat_crypto`，P2-4 方案 A）：X25519 ECDH + AES-GCM +
 # HMAC-SHA256（HKDF 按 RFC 5869 转录）。lock 已有 x25519-dalek 2.0.1 /

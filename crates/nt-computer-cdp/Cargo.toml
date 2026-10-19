@@ -2,6 +2,8 @@
 name = "nt-computer-cdp"
 version.workspace = true
 edition.workspace = true
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
 license.workspace = true
 repository.workspace = true
 description = "CDP transport for neotrix-neobot computer_act actions — single chromiumoxide edge, no circular dep on neotrix-core"

@@ -46,7 +46,9 @@ impl SaveGame {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), SaveError> {
-        let data = bincode::serialize(self).map_err(|e| SaveError::Serialization(e.to_string()))?;
+        // bincode 2：`config::legacy()` 即 bincode 1.x 线格式（旧存档继续可读）。
+        let data = bincode::serde::encode_to_vec(self, bincode::config::legacy())
+            .map_err(|e| SaveError::Serialization(e.to_string()))?;
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(SaveError::Io)?;
         }
@@ -55,8 +57,9 @@ impl SaveGame {
 
     pub fn load(path: &Path) -> Result<Self, SaveError> {
         let data = fs::read(path).map_err(SaveError::Io)?;
-        let mut save: SaveGame =
-            bincode::deserialize(&data).map_err(|e| SaveError::Serialization(e.to_string()))?;
+        let (mut save, _len): (SaveGame, usize) =
+            bincode::serde::decode_from_slice(&data, bincode::config::legacy())
+                .map_err(|e| SaveError::Serialization(e.to_string()))?;
         save.migrate()?;
         Ok(save)
     }
@@ -163,7 +166,7 @@ impl SaveManager {
         for i in 0..self.max_slots {
             let path = self.slot_path(i);
             if let Ok(data) = fs::read(&path) {
-                if let Ok(save) = bincode::deserialize::<SaveGame>(&data) {
+                if let Ok((save, _len)) = bincode::serde::decode_from_slice::<SaveGame, _>(&data, bincode::config::legacy()) {
                     slots.push(SaveSlotInfo {
                         slot: i,
                         player_name: save.player_name,

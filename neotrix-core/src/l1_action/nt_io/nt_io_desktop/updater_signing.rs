@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-// 2026-09-29 审计修复：本仓声明 `ed25519-dalek = "1.0"`，但代码用的是 **2.0 的
-// 类型名**（`SigningKey` / `VerifyingKey`），1.0 里叫 `SecretKey` / `PublicKey`
-// （并以 `Keypair` 承载 sign+verify）。已按 docs.rs 的 1.0.1 文档逐个核实后改。
-// 症状：该 feature 从落地起就编不过（E0432 unresolved imports）。
-use ed25519_dalek::{Keypair, PublicKey, SecretKey, Signature, Signer, Verifier};
+// 2026-10-19 迁移至 ed25519-dalek 2.2（RUSTSEC-2022-0093；1.x 已 EOL，2.2 消除
+// `Keypair` 双公钥签名预言机面）：`Keypair`/`SecretKey` → `SigningKey`（公钥由
+// `verifying_key()` 派生），`PublicKey` → `VerifyingKey`，`Signature::from_bytes`
+// 收数组且不再返回 Result（2026-09-29 的 1.0 类型名修正已被本次迁移取代）。
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use blake2::{Blake2b512, Digest};
@@ -121,14 +121,12 @@ impl UpdaterSigner {
         let mut csprng = OsRng;
         let mut secret_bytes = [0u8; 32];
         csprng.fill_bytes(&mut secret_bytes);
-        // 1.0 的等价路径：`Keypair::generate` 一步拿到 secret+public，
-        // `Keypair` 直接实现 `Signer`/`Verifier`（docs.rs 1.0.1 示例即如此）。
-        let signing_key = SecretKey::from_bytes(&secret_bytes)
-            .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
-        let keypair = Keypair { public: (&signing_key).into(), secret: signing_key };
+        // 2.2：`SigningKey::from_bytes` 不收 Result（docs.rs 2.2 实证），
+        // 公钥由 `verifying_key()` 派生——与 1.0 的 `Keypair` 同构。
+        let signing_key = SigningKey::from_bytes(&secret_bytes);
 
-        let pk_bytes = keypair.public.to_bytes();
-        let sk_bytes = keypair.secret.to_bytes();
+        let pk_bytes = signing_key.verifying_key().to_bytes();
+        let sk_bytes = signing_key.to_bytes();
 
         // 生成 8 字节 key_id (取公钥前 8 字节的 hex)
         let key_id = hex::encode(&pk_bytes[..8]);
@@ -165,20 +163,14 @@ impl UpdaterSigner {
         message.into_bytes()
     }
 
-    /// 从 `KeyPair` 解出签名用密钥（2026-09-29 审计核实：1.0 里**只有 `Keypair`
-    /// 实现 `Signer`**（keypair.rs:408），`SecretKey` 不实现——签名必须同时持有公钥，
-    /// 故直接用结构里自带的 `public_key`。抽为共享 helper，行为不变）。
-    fn decode_keypair(keypair: &KeyPair) -> Result<Keypair, SigningError> {
+    /// 从 `KeyPair` 解出签名用密钥（2.2：`SigningKey` 单独实现 `Signer`，
+    /// 公钥由 `verifying_key()` 派生，故只解 secret 侧；长度不符即显式拒绝）。
+    fn decode_keypair(keypair: &KeyPair) -> Result<SigningKey, SigningError> {
         let sk_bytes = general_purpose::STANDARD.decode(&keypair.secret_key)
             .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
-        let pk_bytes = general_purpose::STANDARD.decode(&keypair.public_key)
-            .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
-        Ok(Keypair {
-            public: PublicKey::from_bytes(&pk_bytes)
-                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
-            secret: SecretKey::from_bytes(&sk_bytes)
-                .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?,
-        })
+        let sk_arr: [u8; 32] = sk_bytes.as_slice().try_into()
+            .map_err(|_| SigningError::InvalidKeyFormat("secret key must be 32 bytes".to_owned()))?;
+        Ok(SigningKey::from_bytes(&sk_arr))
     }
 
     /// 字节级签名（`sign` 的文件读取外壳之下即它；清单信封复用同一原语，
@@ -215,10 +207,13 @@ impl UpdaterSigner {
             .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
         let pk_bytes = general_purpose::STANDARD.decode(public_key)
             .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
-        let verifying_key = PublicKey::from_bytes(&pk_bytes)
+        let pk_arr: [u8; 32] = pk_bytes.as_slice().try_into()
+            .map_err(|_| SigningError::InvalidKeyFormat("public key must be 32 bytes".to_owned()))?;
+        let verifying_key = VerifyingKey::from_bytes(&pk_arr)
             .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
-        let sig = Signature::from_bytes(&sig_bytes)
-            .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
+        let sig_arr: [u8; 64] = sig_bytes.as_slice().try_into()
+            .map_err(|_| SigningError::InvalidKeyFormat("signature must be 64 bytes".to_owned()))?;
+        let sig = Signature::from_bytes(&sig_arr);
         Ok(verifying_key.verify(&message, &sig).is_ok())
     }
 
@@ -308,11 +303,15 @@ impl UpdaterSigner {
         let pk_bytes = general_purpose::STANDARD.decode(public_key)
             .map_err(|e| SigningError::Base64Decode(e.to_string()))?;
 
-        // 1.0：`PublicKey` 实现 `Verifier`；`from_bytes` 返回 Result。
-        let verifying_key = PublicKey::from_bytes(&pk_bytes)
+        // 2.2：`VerifyingKey` 实现 `Verifier`；`from_bytes` 收数组，
+        // `Signature::from_bytes` 不再返回 Result。
+        let pk_arr: [u8; 32] = pk_bytes.as_slice().try_into()
+            .map_err(|_| SigningError::InvalidKeyFormat("public key must be 32 bytes".to_owned()))?;
+        let verifying_key = VerifyingKey::from_bytes(&pk_arr)
             .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
-        let sig = Signature::from_bytes(&sig_bytes)
-            .map_err(|e| SigningError::InvalidKeyFormat(e.to_string()))?;
+        let sig_arr: [u8; 64] = sig_bytes.as_slice().try_into()
+            .map_err(|_| SigningError::InvalidKeyFormat("signature must be 64 bytes".to_owned()))?;
+        let sig = Signature::from_bytes(&sig_arr);
 
         Ok(verifying_key.verify(&message, &sig).is_ok())
     }

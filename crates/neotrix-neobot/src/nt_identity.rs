@@ -25,7 +25,7 @@
 
 use std::collections::VecDeque;
 
-use ed25519_dalek::{Keypair, PublicKey, SecretKey, Signature, Signer, Verifier};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use rand::rngs::OsRng;
 use rand::RngCore;
 
@@ -40,42 +40,37 @@ const DELEGATION_DOMAIN: &str = "v1";
 
 /// 本机身份（私钥持有者）。⛔ 无 `Serialize`（纪律 1）。
 pub struct NeobotIdentity {
-    keypair: Keypair,
+    signing_key: SigningKey,
 }
 
 impl NeobotIdentity {
-    /// 生成新身份（`OsRng` 取 32 字节熵 → `SecretKey::from_bytes`；
-    /// 不用 `Keypair::generate`，它绑死 rand_core 0.5，与本仓 rand 0.8 不兼容）。
+    /// 生成新身份（`OsRng` 取 32 字节熵 → `SigningKey::from_bytes`；
+    /// 2.2 起公钥由 `verifying_key()` 派生，不再需要 `Keypair` 双持）。
     pub fn generate() -> Result<Self, NtBotError> {
         let mut secret_bytes = [0u8; 32];
         OsRng.fill_bytes(&mut secret_bytes);
-        let secret = SecretKey::from_bytes(&secret_bytes)
-            .map_err(|_| NtBotError::Io("neobot identity: OS entropy failure".to_owned()))?;
         Ok(Self {
-            keypair: Keypair {
-                public: (&secret).into(),
-                secret,
-            },
+            signing_key: SigningKey::from_bytes(&secret_bytes),
         })
     }
 
     /// 公钥 key-id（前 8 字节 hex）。
     pub fn key_id(&self) -> String {
-        key_id_of(&self.keypair.public)
+        key_id_of(&self.signing_key.verifying_key())
     }
 
     /// 公开身份编码 `nb1:<base64pub>:<keyid>`（可贴、可传、不可伪造）。
     pub fn public_encoding(&self) -> String {
-        encode_identity(&self.keypair.public)
+        encode_identity(&self.signing_key.verifying_key())
     }
 
-    /// 签名任意字节（质询应答 / 委托签发共用；1.0 里 `Keypair: Signer`，与 core 同路）。
+    /// 签名任意字节（质询应答 / 委托签发共用；2.2 里 `SigningKey: Signer`，与 core 同路）。
     pub fn sign(&self, message: &[u8]) -> Vec<u8> {
-        self.keypair.sign(message).to_bytes().to_vec()
+        self.signing_key.sign(message).to_bytes().to_vec()
     }
 }
 
-fn key_id_of(public: &PublicKey) -> String {
+fn key_id_of(public: &VerifyingKey) -> String {
     public
         .as_bytes()
         .iter()
@@ -84,14 +79,14 @@ fn key_id_of(public: &PublicKey) -> String {
         .collect()
 }
 
-fn encode_identity(public: &PublicKey) -> String {
+fn encode_identity(public: &VerifyingKey) -> String {
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD.encode(public.as_bytes());
     format!("{IDENTITY_PREFIX}:{b64}:{}", key_id_of(public))
 }
 
 /// 解析身份编码 → 公钥。形状错、base64 错、长度错、key-id 对不上，一律显式拒绝。
-pub fn parse_identity_encoding(raw: &str) -> Result<PublicKey, NtBotError> {
+pub fn parse_identity_encoding(raw: &str) -> Result<VerifyingKey, NtBotError> {
     let mut parts = raw.trim().split(':');
     let prefix = parts.next().unwrap_or("");
     let b64 = parts.next().unwrap_or("");
@@ -113,7 +108,7 @@ pub fn parse_identity_encoding(raw: &str) -> Result<PublicKey, NtBotError> {
     let mut raw32 = [0u8; 32];
     raw32.copy_from_slice(&bytes);
     let public =
-        PublicKey::from_bytes(&raw32).map_err(|_| NtBotError::Invalid("bad ed25519 public key".to_owned()))?;
+        VerifyingKey::from_bytes(&raw32).map_err(|_| NtBotError::Invalid("bad ed25519 public key".to_owned()))?;
     if key_id_of(&public) != key_id {
         return Err(NtBotError::Invalid("neobot identity key-id mismatch".to_owned()));
     }
@@ -231,8 +226,9 @@ pub fn verify_delegation(
     let sig_bytes = base64::engine::general_purpose::STANDARD
         .decode(&delegation.owner_sig_b64)
         .map_err(|_| NtBotError::Invalid("delegation signature is not base64".to_owned()))?;
-    let sig = Signature::from_bytes(&sig_bytes)
+    let sig_arr: [u8; 64] = sig_bytes.as_slice().try_into()
         .map_err(|_| NtBotError::Invalid("bad delegation signature".to_owned()))?;
+    let sig = Signature::from_bytes(&sig_arr);
     let bytes = delegation_bytes(
         &delegation.plugin,
         &delegation.version,
@@ -261,8 +257,10 @@ pub fn verify_answer(
     answer_sig: &[u8],
 ) -> Result<(), NtBotError> {
     let public = parse_identity_encoding(claimant_encoding)?;
-    let sig = Signature::from_bytes(answer_sig)
+    let sig_arr: [u8; 64] = answer_sig
+        .try_into()
         .map_err(|_| NtBotError::Invalid("bad challenge answer".to_owned()))?;
+    let sig = Signature::from_bytes(&sig_arr);
     public.verify(challenge, &sig).map_err(|_| NtBotError::Denied {
         rule: "identity-challenge-failed".to_owned(),
         reason: "claimant does not hold the identity key".to_owned(),
@@ -317,7 +315,7 @@ mod tests {
         let enc = id.public_encoding();
         assert!(enc.starts_with("nb1:"), "{enc}");
         let back = parse_identity_encoding(&enc).expect("自家编码必须合法");
-        assert_eq!(back.as_bytes(), id.keypair.public.as_bytes());
+        assert_eq!(back.as_bytes(), id.signing_key.verifying_key().as_bytes());
     }
 
     #[test]

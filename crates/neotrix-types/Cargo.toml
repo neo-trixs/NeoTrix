@@ -2,6 +2,8 @@
 name = "neotrix-types"
 version.workspace = true
 edition.workspace = true
+# 单体仓内部成员：不发布 crates.io（deny wildcards 对 path 依赖的豁免前提）
+publish = false
 description = "NeoTrix shared wire types"
 license = "MIT"
 repository = "https://github.com/neo-trixs/NeoTrix"

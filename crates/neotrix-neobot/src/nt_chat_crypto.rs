@@ -145,8 +145,10 @@ pub fn verify_binding(
 ) -> Result<(), NtBotError> {
     let public = crate::nt_identity::parse_identity_encoding(identity_encoding)?;
     let _ = parse_x_pub_b64(x_pub_b64)?;
-    let s = Signature::from_bytes(sig)
+    let sig_arr: [u8; 64] = sig
+        .try_into()
         .map_err(|_| NtBotError::Invalid("chat binding signature field invalid".to_owned()))?;
+    let s = Signature::from_bytes(&sig_arr);
     public.verify(&binding_bytes(x_pub_b64), &s).map_err(|_| NtBotError::Denied {
         rule: "chat-bind-bad-signature".to_owned(),
         reason: "x25519 key is not bound to this identity".to_owned(),

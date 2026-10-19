@@ -31,7 +31,8 @@ pub struct DshPluginAdapter;
 impl DshPluginAdapter {
     /// 从 cordis.patch.yml 内容创建 NeoTrix 插件
     pub fn from_cordis_patch(yml: &str, plugin_name: &str) -> Result<AdaptedPlugin, String> {
-        let patch: DshCordisPatch = serde_yaml::from_str(yml)
+        // 2026-10-19：serde_yaml（deprecated）→ noyalib compat 层（structured.rs 同路）。
+        let patch: DshCordisPatch = noyalib::compat::serde_yaml::from_str(yml)
             .map_err(|e| format!("parse cordis.patch.yml: {}", e))?;
 
         let mut personas = Vec::new();
