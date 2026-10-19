@@ -496,6 +496,21 @@ pub fn egress_log_path() -> Option<std::path::PathBuf> {
 
 /// 单条事件 → JSONL 行（纯函数，供测试与对账）。
 pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
+    // ⛔ 「未上报 usage」与「真 0 token」必须区分：前者成本记 null，
+    // 后者（免费档/本地档）才是 0。混为一谈会让对账把未知成本吞成 $0。
+    let usage_reported = ev.usage_reported();
+    let cost_usd = if usage_reported {
+        pricing::estimate_cost_usd_with_cache_write(
+            &ev.model,
+            u64::from(ev.usage.prompt_tokens),
+            u64::from(ev.usage.cache_read_tokens),
+            u64::from(ev.usage.cache_write_tokens),
+            u64::from(ev.usage.completion_tokens),
+        )
+        .map(|c| c.total_usd())
+    } else {
+        None
+    };
     serde_json::json!({
         "ts": ts_ms as u64,
         "provider": ev.provider_name,
@@ -507,17 +522,12 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         "completion_tokens": ev.usage.completion_tokens,
         "cache_read_tokens": ev.usage.cache_read_tokens,
         "cache_write_tokens": ev.usage.cache_write_tokens,
+        // provider 是否实际上报 usage（false ⇒ cost_usd 必为 null）。
+        "usage_reported": usage_reported,
         // P4 记账真源：牌价估算（未知模型 ⇒ null，不臆造）。
         // `prompt_tokens` 已归一为总输入，cache_read / cache_write 是其子集；
         // 估算器先扣读再扣写，同一令牌不会被三项重复计价。
-        "cost_usd": pricing::estimate_cost_usd_with_cache_write(
-            &ev.model,
-            u64::from(ev.usage.prompt_tokens),
-            u64::from(ev.usage.cache_read_tokens),
-            u64::from(ev.usage.cache_write_tokens),
-            u64::from(ev.usage.completion_tokens),
-        )
-        .map(|c| c.total_usd()),
+        "cost_usd": cost_usd,
         "phase": match ev.attempt_phase {
             AttemptPhase::Normal => "normal",
             AttemptPhase::AggressiveRetry => "aggressive_retry",
@@ -729,5 +739,22 @@ mod tests {
         };
         let v2: serde_json::Value = serde_json::from_str(&egress_event_line(&unknown, 42)).unwrap();
         assert!(v2["cost_usd"].is_null(), "未知模型不得臆造成本");
+        assert_eq!(v2["usage_reported"], true, "有 usage 时必须标记已上报");
+
+        // ⛔ 成功但 provider 没报 usage（全 0）⇒ usage_reported=false + cost=null。
+        // 「0 token」与「未上报」不能混为一谈，否则出口账把未知成本记成 $0。
+        let no_usage = CallEvent {
+            success: true,
+            tokens: 0,
+            usage: Usage::default(),
+            ..ev.clone()
+        };
+        let v3: serde_json::Value = serde_json::from_str(&egress_event_line(&no_usage, 42)).unwrap();
+        assert_eq!(v3["usage_reported"], false);
+        assert!(
+            v3["cost_usd"].is_null(),
+            "未上报 usage 不得记 0 成本: {:?}",
+            v3["cost_usd"]
+        );
     }
 }

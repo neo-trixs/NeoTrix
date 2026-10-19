@@ -63,7 +63,20 @@ static PRICING_TABLE: &[PriceEntry] = &[
     PriceEntry {
         // 本地推理（无 API 牌价账）: 注册名惯例 `ollama/...` / `llama.cpp/...` /
         // `local/...` 或裸名。
-        patterns: &["ollama", "llama.cpp", "llamacpp", "local"],
+        // `lm-studio` / `mlx` 是 catalog 里的本地 provider，名字不含 "local"
+        // ⇒ 必须单列，否则会落 unknown 中性档（成本项把它们当付费）。
+        patterns: &[
+            "ollama",
+            "llama.cpp",
+            "llamacpp",
+            "llama-cpp",
+            "lm-studio",
+            "lmstudio",
+            "mlx",
+            "vllm",
+            "sglang",
+            "local",
+        ],
         input_per_m: 0.0,
         output_per_m: 0.0,
         cache_read_per_m: 0.0,
@@ -250,6 +263,19 @@ fn lookup_price(model: &str) -> Option<&'static PriceEntry> {
     best.map(|(entry, _)| entry)
 }
 
+/// 路由排序用单价（US$ / 1K tokens，输入:输出 = 1:1 混合）。
+///
+/// ⛔ 这不是账单口径，只用于**同层候选的相对排序**；真实成本一律走
+/// [`estimate_cost_usd_with_cache_write`]（出口账/预算闸）。
+///
+/// `None` = 模型未收录 ⇒ 调用方用 provider 级回退或中性默认，
+/// **不得把它当 0**（0 是免费/本地的明确信号）。
+pub(crate) fn routing_unit_price_per_1k(model: &str) -> Option<f64> {
+    // per_m 是 US$/1M；1K 混合 = 0.5K 输入 + 0.5K 输出
+    // = (input_per_m + output_per_m) / 2 / 1000。
+    lookup_price(model).map(|p| (p.input_per_m + p.output_per_m) / 2_000.0)
+}
+
 /// 成本估算结果（USD, 四项可分解）。
 ///
 /// ⛔ 只描述「按公开牌价估算」, 不等于账单真值（折扣/峰谷/批量/区域加价
@@ -376,6 +402,10 @@ mod tests {
             "ollama/qwen3",
             "llama.cpp/qwen",
             "local/gguf-model",
+            "lm-studio/local-model",
+            "vllm-local/local-model",
+            "sglang-local/local-model",
+            "mlx-community/Qwen3-8B",
             // 真实 census 模型名（opencode 免费档）：`-free` 后缀必须显式命中 0 价，
             // 否则回退 unknown 中性档（成本项消失）。2026-10-19 实测前 6 名。
             "opencode/space-bunny-free",
@@ -398,6 +428,23 @@ mod tests {
         assert!(estimate_cost_usd("mystery-engine-9", 0, 0, 0).is_none());
         assert!(estimate_cost_usd("", 0, 0, 0).is_none());
         assert!(estimate_cost_usd("   ", 0, 0, 0).is_none());
+    }
+
+    /// 路由单价：1:1 混合、排除输出吞并、免费为 0、未知为 None。
+    #[test]
+    fn routing_unit_price_is_mixed_and_ordered() {
+        let opus = routing_unit_price_per_1k("claude-opus-5").expect("opus 应命中");
+        let deepseek = routing_unit_price_per_1k("deepseek-chat").expect("deepseek 应命中");
+        // opus: (5 + 25) / 2000 = 0.015 US$/1K；deepseek: (0.15 + 0.60) / 2000。
+        assert!((opus - 0.015).abs() < EPS, "opus 混合价: {opus}");
+        assert!((deepseek - 0.000375).abs() < EPS, "deepseek 混合价: {deepseek}");
+        assert!(deepseek < opus, "便宜档必须排在贵档前");
+        assert_eq!(
+            routing_unit_price_per_1k("ollama/qwen3"),
+            Some(0.0),
+            "本地档必须是明确的 0"
+        );
+        assert_eq!(routing_unit_price_per_1k("unknown-xyz"), None, "未知必须中性");
     }
 
     /// 脏数据守卫: 缓存读数 > 输入时 clamp 到 input, 不得双计。

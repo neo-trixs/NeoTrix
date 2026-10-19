@@ -20,7 +20,11 @@ use crate::l1_action::nt_io::nt_io_provider::gateway::CallEvent;
 use crate::l1_action::nt_io::nt_io_provider::common::factory::LlmProviderType;
 use crate::l1_action::nt_io::nt_io_provider::routing::provider_swap::ProviderSwapManager;
 use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{CommunicationProfile, ProviderCategory};
+use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{
+    lookup_provider_cost, parse_provider_model,
+};
 use super::routing::agent_routing::AgentRoutingTable;
+use super::routing::pricing;
 use super::GatewayV2;
 
 // ═══════════════════════════════════════════════════════════════════
@@ -528,10 +532,19 @@ impl GatewayV2 {
         };
         {
             if self.cost_budget_per_query > 0.0 {
-                let est_tokens = estimate_tokens(&self.prompt_text(request)) as f64;
-                let provider_name = request.model.split('/').next().unwrap_or("");
-                let cost_per_1k = crate::l1_action::nt_io::nt_io_provider::provider_catalog::lookup_provider_cost(provider_name).unwrap_or(0.002);
-                let estimated_cost = (est_tokens / 1000.0) * cost_per_1k;
+                // P4-B 2026-10-19: 价源统一到模型级牌价 `routing::pricing`
+                // （此前用 provider 级目录价默认 0.002，与出口账口径不一致）。
+                // 口径 = 输入侧（与既有语义一致）：预算闸是**请求前哨**；
+                // 输出侧由 CostTracker/出口账事后记账。若把 `max_tokens`
+                // 上限（默认 4096）一并估算，会把正常请求全部误判超预算。
+                let budget_model = if request.model.is_empty()
+                    || request.model.eq_ignore_ascii_case("auto")
+                {
+                    self.resolve_default_model_sync()
+                } else {
+                    request.model.clone()
+                };
+                let estimated_cost = self.estimated_query_cost_usd(&budget_model, request);
                 if estimated_cost > self.cost_budget_per_query {
                     return Err(LlmError::Unknown(format!("Cost budget exceeded: ${:.4} > ${:.4}", estimated_cost, self.cost_budget_per_query)));
                 }
@@ -1057,6 +1070,27 @@ impl GatewayV2 {
         Err(LlmError::Unknown("Aggressive streaming retry exhausted — all providers failed".to_string()))
     }
 
+    /// 预算闸用模型级成本估算（US$，仅输入侧）。
+    ///
+    /// 已知模型走 `routing::pricing::estimate_cost_usd`（与出口账同源）；
+    /// 未收录模型先按 `provider/model` 拆出模型名再查，最后回退
+    /// provider 级目录价（每 1K tokens），兜底 0.002。
+    fn estimated_query_cost_usd(&self, model: &str, request: &LlmRequest) -> f64 {
+        let est_input = estimate_tokens(&self.prompt_text(request)) as u64;
+        let (provider_name, resolved_model) = parse_provider_model(model);
+        if let Some(est) = pricing::estimate_cost_usd(model, est_input, 0, 0).or_else(|| {
+            if resolved_model.is_empty() || resolved_model == model {
+                None
+            } else {
+                pricing::estimate_cost_usd(&resolved_model, est_input, 0, 0)
+            }
+        }) {
+            return est.total_usd();
+        }
+        let cost_per_1k = lookup_provider_cost(&provider_name).unwrap_or(0.002);
+        (est_input as f64 / 1000.0) * cost_per_1k
+    }
+
     /// Record a call event to the observer for telemetry/logging.
     ///
     /// Note: Real implementation needs — fires to observer if registered. Consider:
@@ -1553,6 +1587,33 @@ mod tests {
         assert!(is_maintenance_window("We are switching the free endpoint to new models. retrying in 29m 57s"));
         assert!(!is_maintenance_window("503 Service Unavailable"));
         assert!(!is_maintenance_window("rate limit exceeded"));
+    }
+
+    /// P4-B：预算闸价源 = 模型级牌价（与出口账同源），不再是 provider 级默认 0.002。
+    /// 探针：把 `estimated_query_cost_usd` 的模型级分支去掉（回退到 provider 级
+    /// 兜底）⇒ gpt-4o 期望 $0.0025 会变 $0.002 ⇒ 本测试红。
+    #[test]
+    fn test_budget_estimate_uses_model_level_price() {
+        let gw = GatewayV2::new();
+        // 4000 ASCII chars ≈ 1000 tokens。
+        let req = LlmRequest::new("openai/gpt-4o", "x".repeat(4000));
+        let cost = gw.estimated_query_cost_usd("openai/gpt-4o", &req);
+        // gpt-4o 输入 $2.5/1M ⇒ 1000 输入 tokens = $0.0025。
+        assert!(
+            (cost - 0.0025).abs() < 1e-4,
+            "gpt-4o 1000 输入 token 应为 $0.0025, 实得 {cost}"
+        );
+
+        // 本地档必须是 0（真信号），不得被中性默认吞掉。
+        let local = gw.estimated_query_cost_usd("ollama/llama3.2", &req);
+        assert_eq!(local, 0.0, "本地 provider 输入成本必须为 0");
+
+        // 未收录模型回退 provider 级目录价，最终兜底 0.002/1K。
+        let unknown = gw.estimated_query_cost_usd("totally-unknown-xyz", &req);
+        assert!(
+            (unknown - 0.002).abs() < 1e-9,
+            "未知模型兜底 0.002, 实得 {unknown}"
+        );
     }
 
     /// 剧本式假 provider：把预设块序列打进 channel（流式记账测试夹具）。

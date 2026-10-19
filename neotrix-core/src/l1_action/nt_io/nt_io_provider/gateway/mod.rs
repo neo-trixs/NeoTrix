@@ -235,6 +235,79 @@ mod tests {
         assert_eq!(selected, Some("free".to_string()));
     }
 
+    /// P4-B (2026-10-19)：价格真源进活的选路 —— 候选链里同层付费 provider
+    /// 按模型级牌价排序（便宜优先），免费档仍压过所有付费档。
+    ///
+    /// 探针：把 `routing_unit_price_for` 改回恒 0.01（旧行为），或
+    /// `effective_score` 的 `cost_aware` 传 false ⇒ 本测试红。
+    #[tokio::test]
+    async fn test_candidate_chain_prefers_cheaper_paid_provider() {
+        let gw = GatewayV2::new();
+        gw.register_provider(
+            "expensive/claude-opus-5",
+            Arc::new(MockProvider::new("x")),
+            false,
+        );
+        gw.register_provider(
+            "cheap/deepseek-chat",
+            Arc::new(MockProvider::new("y")),
+            false,
+        );
+        gw.register_provider("free/provider", Arc::new(MockProvider::new("z")), true);
+
+        // 注册时按模型级牌价回填单价：opus 必须显著贵于 deepseek，免费档为 0。
+        {
+            let states = gw.states.read().unwrap_or_else(|e| e.into_inner());
+            let expensive = states.get("expensive/claude-opus-5").expect("expensive 已注册");
+            let cheap = states.get("cheap/deepseek-chat").expect("cheap 已注册");
+            let free = states.get("free/provider").expect("free 已注册");
+            assert!(
+                expensive.cost_per_1k_tokens > cheap.cost_per_1k_tokens * 10.0,
+                "opus 单价 {} 应远高于 deepseek {}",
+                expensive.cost_per_1k_tokens,
+                cheap.cost_per_1k_tokens
+            );
+            assert_eq!(free.cost_per_1k_tokens, 0.0, "免费档单价必须为 0");
+        }
+
+        let chain = gw.build_candidate_chain("", 3);
+        assert_eq!(chain.len(), 3, "链应含全部候选: {:?}", chain);
+        assert_eq!(chain[0], "free/provider", "免费档最优先: {:?}", chain);
+        assert_eq!(
+            chain[1], "cheap/deepseek-chat",
+            "同层付费按牌价便宜优先: {:?}",
+            chain
+        );
+        assert_eq!(
+            chain[2], "expensive/claude-opus-5",
+            "贵档垫底: {:?}",
+            chain
+        );
+    }
+
+    /// 无免费档时 `select_best` 也必须选便宜付费档（Tier 2 价格感知）。
+    #[tokio::test]
+    async fn test_select_best_prefers_cheaper_paid_when_no_free() {
+        let gw = GatewayV2::new();
+        gw.register_provider(
+            "expensive/claude-opus-5",
+            Arc::new(MockProvider::new("x")),
+            false,
+        );
+        gw.register_provider(
+            "cheap/deepseek-chat",
+            Arc::new(MockProvider::new("y")),
+            false,
+        );
+
+        let selected = gw.select_best().await;
+        assert_eq!(
+            selected,
+            Some("cheap/deepseek-chat".to_string()),
+            "无免费档时应付费档内最便宜"
+        );
+    }
+
     /// P0 证据 (2026-10-19)：egress observer 全链 —— 安装 → 成功调用发射 →
     /// JSONL 落盘。observer 未发射或未落盘（任一环断）本测试即失败。
     #[tokio::test]

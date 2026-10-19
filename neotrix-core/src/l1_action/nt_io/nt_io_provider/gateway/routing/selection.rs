@@ -5,9 +5,44 @@ use std::time::Instant;
 use crate::l1_action::nt_io::nt_io_provider::LlmProvider;
 use crate::l1_action::nt_io::nt_io_provider::common::factory::{create_provider, ProviderConfig};
 use crate::l1_action::nt_io::nt_io_provider::catalog::free_catalog::{FreeModelCatalog, FreeModelEntry};
+use crate::l1_action::nt_io::nt_io_provider::catalog::provider_catalog::{
+    lookup_provider_cost, parse_provider_model,
+};
 use crate::l1_action::nt_io::nt_io_provider::health::rate_limiter::RateLimiter;
 use crate::l1_action::nt_io::nt_io_provider::health::rate_profiles::get_rate_profile;
+use super::pricing;
 use super::super::*;
+
+/// 成本感知路由开关 — 默认开；`NEOTRIX_COST_AWARE_ROUTING=0|off|false` 回退旧排序。
+///
+/// 每次调用读取（不缓存）：测试/运维需要运行时切换；env 读取开销远小于一次 LLM 调用。
+fn cost_aware_routing_enabled() -> bool {
+    match std::env::var("NEOTRIX_COST_AWARE_ROUTING") {
+        Ok(v) => !matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false"
+        ),
+        Err(_) => true,
+    }
+}
+
+/// 注册名 → 路由单价（US$/1K，混合口径）。
+///
+/// 优先级：模型级牌价（`routing::pricing`）→ provider 级目录价 →
+/// 中性默认 0.01（**未知付费不得当 0**，0 是免费/本地的明确信号）。
+fn routing_unit_price_for(name: &str, is_free: bool) -> f64 {
+    if is_free {
+        return 0.0;
+    }
+    let (_, model) = parse_provider_model(name);
+    if let Some(price) = pricing::routing_unit_price_per_1k(&model) {
+        return price;
+    }
+    let base = name.split('/').next().unwrap_or(name);
+    lookup_provider_cost(base)
+        .filter(|c| *c > 0.0)
+        .unwrap_or(0.01)
+}
 
 impl GatewayV2 {
     // ── Safe RwLock helpers (poison-resistant) ──
@@ -84,6 +119,10 @@ impl GatewayV2 {
         }
         self.states_write(|states| {
             let mut state = ProviderState::new(is_free, category);
+            // 价格真源回填（P4-B 2026-10-19）：此前 cost_per_1k_tokens 只由
+            // `ProviderState::new` 写死 0.01 ⇒ 所有付费 provider 同价 ⇒
+            // 选路/评分对成本盲。此处按注册名的模型级牌价回填。
+            state.cost_per_1k_tokens = routing_unit_price_for(name, is_free);
             // Apply provider-specific rate limits
             let profile = get_rate_profile(name);
             state.rate_limiter = RateLimiter::new(profile.rpm, profile.tpm, 3);
@@ -107,6 +146,7 @@ impl GatewayV2 {
             log::warn!("[gateway] states RwLock poisoned: {}", e);
             e.into_inner()
         });
+        let cost_aware = cost_aware_routing_enabled();
 
         // Tier 1: Available free providers (preferred)
         let free_best = states
@@ -115,8 +155,8 @@ impl GatewayV2 {
             .max_by(|(na, a), (nb, b)| {
                 // 同分按 total_calls 升序轮询 (CONTEXT.md: 低 total_calls 优先均衡),
                 // 名字兜底消除 HashMap 遍历序偶发 (D13 确定性)。
-                a.composite_score()
-                    .partial_cmp(&b.composite_score())
+                a.effective_score(cost_aware)
+                    .partial_cmp(&b.effective_score(cost_aware))
                     .unwrap_or(std::cmp::Ordering::Equal)
                     .then(a.total_calls.cmp(&b.total_calls).reverse())
                     .then(na.cmp(nb))
@@ -133,8 +173,8 @@ impl GatewayV2 {
                 .iter()
                 .filter(|(_, s)| s.is_available())
                 .max_by(|(na, a), (nb, b)| {
-                    a.composite_score()
-                        .partial_cmp(&b.composite_score())
+                    a.effective_score(cost_aware)
+                        .partial_cmp(&b.effective_score(cost_aware))
                         .unwrap_or(std::cmp::Ordering::Equal)
                         .then(a.total_calls.cmp(&b.total_calls).reverse())
                         .then(na.cmp(nb))
@@ -147,8 +187,8 @@ impl GatewayV2 {
             .iter()
             .filter(|(_, s)| s.is_available())
             .max_by(|(na, a), (nb, b)| {
-                a.composite_score()
-                    .partial_cmp(&b.composite_score())
+                a.effective_score(cost_aware)
+                    .partial_cmp(&b.effective_score(cost_aware))
                     .unwrap_or(std::cmp::Ordering::Equal)
                     .then(a.total_calls.cmp(&b.total_calls).reverse())
                     .then(na.cmp(nb))
@@ -160,7 +200,7 @@ impl GatewayV2 {
     ///
     /// Rules (by priority):
     /// 1. Request model has `{provider}/` prefix and that provider is registered → prefix provider is first candidate
-    /// 2. Remaining sorted by: free优先 + is_available + composite_score descending
+    /// 2. Remaining sorted by: is_available + free优先 + 有调用记录 + `effective_score`（价格感知 composite）descending
     /// 3. Deduplicated; all candidates from self.states actual registered names, capped at `limit`
     ///
     /// Note: Real implementation needs — model_locks check uses `is_model_locked` but does
@@ -172,6 +212,7 @@ impl GatewayV2 {
             e.into_inner()
         });
         let mut chain: Vec<String> = Vec::new();
+        let cost_aware = cost_aware_routing_enabled();
 
         // 1. 前缀 provider 优先 (完整注册名匹配优先, 再退化到裸 provider 名)
         if let Some(prefix) = model.split('/').next().filter(|p| !p.is_empty()) {
@@ -194,12 +235,14 @@ impl GatewayV2 {
 
         // 2. 池子其余注册名按 available + free + 有调用记录 + score 排序
         //    (有实际调用记录的 provider 优先于从未尝试的 — 后者默认 EMA 0.8 会虚高)
+        //    score 用 `effective_score`：价格惩罚只在健康/延迟/成功率之后生效
+        //    （2026-10-19 P4-B，此前付费 provider 单价全 0.01 ⇒ 成本盲）。
         let mut rest: Vec<(&String, f64, bool, bool, u64)> = states
             .iter()
             .map(|(name, s)| {
                 (
                     name,
-                    s.composite_score(),
+                    s.effective_score(cost_aware),
                     s.is_free,
                     s.is_available(),
                     s.total_calls,

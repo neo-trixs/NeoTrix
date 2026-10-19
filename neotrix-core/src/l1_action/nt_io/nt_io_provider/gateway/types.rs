@@ -72,6 +72,11 @@ pub struct ProviderState {
     pub total_calls: u64,
     pub total_errors: u64,
     pub total_tokens: u64,
+    /// 路由单价（US$/1K，输入:输出 = 1:1 混合）。
+    ///
+    /// 注册时由 `routing::pricing::routing_unit_price_per_1k` 回填：
+    /// 免费/本地 = 0.0（明确信号），未知付费 = 0.01（中性默认，
+    /// **不得当 0** —— 否则会被误判成免费档）。
     pub cost_per_1k_tokens: f64,
     pub is_free: bool,
     pub category: ProviderCategory,
@@ -165,6 +170,20 @@ impl ProviderState {
         (self.success_ema.powi(2) * latency_factor * cost_factor * health) + category_boost
     }
 
+    /// 成本感知排序分 — 在 [`Self::composite_score`] 上乘一个价格惩罚。
+    ///
+    /// `penalty = 1 / (1 + 100 × 单价 US$/1K)`：
+    /// 免费/本地 = 1.0；`$0.002/1K` ≈ 0.83；`$0.01/1K` = 0.5；`$0.015/1K` ≈ 0.4。
+    /// 只改变付费 provider 的相对次序，健康/延迟/成功率仍优先于价格
+    /// （价格是乘积项不是优先级项）。`cost_aware=false` 时退化为原分。
+    pub fn effective_score(&self, cost_aware: bool) -> f64 {
+        let base = self.composite_score();
+        if !cost_aware || self.is_free {
+            return base;
+        }
+        base / (1.0 + 100.0 * self.cost_per_1k_tokens.max(0.0))
+    }
+
     pub fn record_success(&mut self, latency_ms: f64, tokens: u32) {
         self.prune_expired_model_locks();
         self.circuit_breaker.on_success();
@@ -207,6 +226,21 @@ pub struct CallEvent {
     /// 原生 prompt 即含缓存。因此 `estimate_cost_usd(model, prompt, cache_read,
     /// completion)` 可直接消费，不会把缓存命中双计。
     pub usage: Usage,
+}
+
+impl CallEvent {
+    /// usage 是否**由 provider 实际上报**（任一字段 > 0）。
+    ///
+    /// ⛔ 「0 token」≠「未上报 usage」：成功但网关拿不到 usage 的调用两者都是 0，
+    /// 必须区分，否则出口账会把未知成本**记成 $0**（假真值）。失败事件
+    /// （`Usage::default()`）与 provider 缺 usage 均为 `false`。
+    pub fn usage_reported(&self) -> bool {
+        self.usage.prompt_tokens > 0
+            || self.usage.completion_tokens > 0
+            || self.usage.total_tokens > 0
+            || self.usage.cache_read_tokens > 0
+            || self.usage.cache_write_tokens > 0
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
