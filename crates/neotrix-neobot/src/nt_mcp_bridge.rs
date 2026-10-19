@@ -62,6 +62,8 @@ pub fn manifest_for_server(spec: &McpServerSpec) -> PluginManifest {
         schema_version: crate::nt_plugins::PLUGIN_SCHEMA_VERSION,
         authority: crate::nt_plugins::ProcessAuthority::ExternalService,
         input_schema: None,
+        // 结构化构造 ⇒ 不存在未知键（它不是解析来的，`unknown_keys` 只由解析路径填）。
+        unknown_keys: Vec::new(),
     }
 }
 

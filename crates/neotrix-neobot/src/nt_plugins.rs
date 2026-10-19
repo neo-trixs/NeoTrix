@@ -128,6 +128,11 @@ pub struct PluginManifest {
     /// `None` = **未声明**, 不是「无参数」。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_schema: Option<serde_json::Value>,
+    /// 解析时记下的**顶层未知键**（nsh 熔炼 2026-10-19：serde 默认静默忽略，
+    /// 这里让它上桌 —— 与 `neotrix-core/src/config.rs::unknown_keys_in` 同律）。
+    /// `#[serde(skip)]`：解析产物、非 manifest 内容，不参与序列化往返。
+    #[serde(skip)]
+    pub unknown_keys: Vec<String>,
 }
 
 impl Default for PluginManifest {
@@ -145,8 +150,83 @@ impl Default for PluginManifest {
             schema_version: 0,
             authority: ProcessAuthority::Undeclared,
             input_schema: None,
+            unknown_keys: Vec::new(),
         }
     }
+}
+
+impl PluginManifest {
+    /// 已知顶层键集合（与上结构体字段 1:1；改字段必须**两处同加**，
+    /// 末尾 `known_keys_matches_serialized_fields` 测试锁。同 `NeoTrixConfig::known_keys` 律）。
+    pub fn known_keys() -> &'static [&'static str] {
+        &[
+            "name",
+            "description",
+            "command",
+            "args",
+            "schema_version",
+            "authority",
+            "input_schema",
+        ]
+    }
+}
+
+/// 解析 manifest 文本，并把**顶层未知键**记进 `unknown_keys`（纯函数，无 FS）。
+///
+/// nsh 熔炼（2026-10-19，Apache-2.0，longbridge/nsh「未知键 = 构建错误」）：
+/// 这里**不阻断**（既有 manifest 零迁移成本优先），但让拼错的键上桌 ——
+/// `PluginContract::audit` 出 `unknown_keys` 缺口，`nearest_known_key` 给
+/// 「是否应为 …」的修法建议（nsh 拒绝信息纪律：告诉我该加哪个键）。
+fn parse_manifest(text: &str) -> Result<PluginManifest, serde_json::Error> {
+    let mut m: PluginManifest = serde_json::from_str(text)?;
+    // 第二次解析只为取键名（同一文本；失败不可能 —— 上一行已证明是 JSON。
+    // 若真失败则 unknown_keys 保持空：不猜、不因附加检查改变主解析结果）。
+    if let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(text) {
+        let mut unknown: Vec<String> = map
+            .keys()
+            .filter(|k| !PluginManifest::known_keys().contains(&k.as_str()))
+            .cloned()
+            .collect();
+        unknown.sort();
+        m.unknown_keys = unknown;
+    }
+    Ok(m)
+}
+
+/// 未知键的最近已知键建议（忽略大小写/`_`/`-` 后相等，或编辑距离 ≤ 2）。
+fn nearest_known_key(unknown: &str) -> Option<&'static str> {
+    fn norm(s: &str) -> String {
+        s.chars()
+            .filter(|c| !matches!(c, '_' | '-'))
+            .flat_map(char::to_lowercase)
+            .collect()
+    }
+    let target = norm(unknown);
+    let mut best: Option<(&'static str, usize)> = None;
+    for k in PluginManifest::known_keys() {
+        let d = levenshtein(&norm(k), &target);
+        if d <= 2 && best.map_or(true, |(_, bd)| d < bd) {
+            best = Some((k, d));
+        }
+    }
+    best.map(|(k, _)| k)
+}
+
+/// 经典 DP 编辑距离（无依赖；只服务建议文案，规模 = 键名字符数）。
+fn levenshtein(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for i in 1..=a.len() {
+        cur[0] = i;
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
 }
 
 /// 插件契约审计结果 —— 不改变调用语义, 只把「我们不知道什么」显式化。
@@ -217,6 +297,30 @@ impl PluginContract {
                 blocking: false,
             });
         }
+        if !m.unknown_keys.is_empty() {
+            // nsh 熔炼（2026-10-19）：未知键 = 拼错即失联（serde 静默忽略）。
+            // 不阻断（零迁移成本优先），但必被记录 + 给出「是否应为 …」修法。
+            let mut hints: Vec<String> = Vec::new();
+            for k in &m.unknown_keys {
+                if let Some(n) = nearest_known_key(k) {
+                    hints.push(format!("`{k}` 是否应为 `{n}`？"));
+                }
+            }
+            let hint = if hints.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", hints.join(" "))
+            };
+            gaps.push(ContractGap {
+                code: "unknown_keys",
+                detail: format!(
+                    "manifest 含顶层未知键 {:?}: serde 静默忽略（键拼错 = 该字段永远读不到）。修法：改用已知键 {:?}。{hint}",
+                    m.unknown_keys,
+                    PluginManifest::known_keys()
+                ),
+                blocking: false,
+            });
+        }
         PluginContract {
             name: m.name.clone(),
             schema_version: m.schema_version,
@@ -277,7 +381,7 @@ pub fn load_dir(data_dir: &Path) -> Result<Vec<PluginManifest>, NtBotError> {
             .path();
         if path.extension().and_then(|e| e.to_str()) == Some("json") {
             match std::fs::read_to_string(&path) {
-                Ok(text) => match serde_json::from_str::<PluginManifest>(&text) {
+                Ok(text) => match parse_manifest(&text) {
                     Ok(m) => out.push(m),
                     Err(err) => {
                         return Err(NtBotError::Invalid(format!(
@@ -494,7 +598,7 @@ pub fn install_plugin(data_dir: &Path, src: &Path) -> Result<PluginManifest, NtB
     let text = std::fs::read_to_string(src).map_err(|e| {
         NtBotError::Invalid(format!("plugin source unreadable '{}': {e}", src.display()))
     })?;
-    let manifest: PluginManifest = serde_json::from_str(&text).map_err(|e| {
+    let manifest: PluginManifest = parse_manifest(&text).map_err(|e| {
         NtBotError::Invalid(format!("plugin manifest parse failed '{}': {e}", src.display()))
     })?;
     let stem = src
@@ -528,7 +632,7 @@ fn load_single(path: &Path) -> Result<PluginManifest, NtBotError> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         NtBotError::Invalid(format!("plugin file unreadable '{}': {e}", path.display()))
     })?;
-    serde_json::from_str::<PluginManifest>(&text).map_err(|e| {
+    parse_manifest(&text).map_err(|e| {
         NtBotError::Invalid(format!(
             "plugin manifest parse failed '{}': {e}",
             path.display()
@@ -1048,6 +1152,79 @@ mod tests {
         assert!(c.is_current_schema());
         assert!(c.gaps.is_empty());
         assert!(c.summary().contains("indexer"), "摘要须含插件名");
+    }
+
+    /// nsh 熔炼（2026-10-19）：未知键不阻断（零迁移成本优先），但必须上桌 + 给修法。
+    /// 依据：serde 对未知键**静默忽略** —— 键拼错 = 该字段永远读不到，且无人被告知
+    /// （同 `NeoTrixConfig::unknown_keys_in` 的 humanize 教训）。
+    #[test]
+    fn unknown_manifest_key_is_surfaced_with_suggestion() {
+        let text = r#"{ "name": "a", "command": "cat", "authorites": "shipped_artifact" }"#;
+        let m = parse_manifest(text).expect("unknown key must not break parse");
+        assert_eq!(m.unknown_keys, vec!["authorites".to_owned()]);
+        let c = PluginContract::audit(&m);
+        let gap = c
+            .gaps
+            .iter()
+            .find(|g| g.code == "unknown_keys")
+            .expect("unknown_keys gap");
+        assert!(!gap.blocking, "未知键不阻断（既有 manifest 零迁移成本优先）");
+        assert!(
+            gap.detail.contains("authority"),
+            "修法建议须指到最近已知键（告诉我该加哪个键）: {}",
+            gap.detail
+        );
+    }
+
+    /// 干净 manifest 不得出现 unknown_keys 缺口（防误报成常态噪音）。
+    #[test]
+    fn clean_manifest_has_no_unknown_keys_gap() {
+        let text = r#"{ "name": "a", "command": "cat", "schema_version": 1 }"#;
+        let m = parse_manifest(text).expect("parse");
+        assert!(m.unknown_keys.is_empty());
+        let c = PluginContract::audit(&m);
+        assert!(!c.gaps.iter().any(|g| g.code == "unknown_keys"));
+    }
+
+    /// 锁：`PluginManifest::known_keys()` 与结构体字段 1:1 —— 新增字段必须两处同加
+    /// （同 `NeoTrixConfig::known_keys` 末尾测试锁律；防列表陈旧把真键报成未知键）。
+    #[test]
+    fn known_keys_matches_serialized_fields() {
+        let m = PluginManifest {
+            name: "x".into(),
+            description: Some("d".into()),
+            command: "cat".into(),
+            args: vec!["a".into()],
+            schema_version: PLUGIN_SCHEMA_VERSION,
+            authority: ProcessAuthority::ShippedArtifact,
+            input_schema: Some(serde_json::json!({"type":"object"})),
+            unknown_keys: Vec::new(),
+        };
+        let v: serde_json::Value = serde_json::to_value(&m).expect("serialize");
+        let mut keys: Vec<String> = v
+            .as_object()
+            .expect("object")
+            .keys()
+            .cloned()
+            .collect();
+        keys.sort();
+        let mut known: Vec<String> = PluginManifest::known_keys()
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        known.sort();
+        assert_eq!(
+            keys, known,
+            "known_keys() 与字段集漂移（新增字段必须两处同加）"
+        );
+    }
+
+    /// 编辑距离建议的边界：相距太远则不猜（宁缺勿滥 —— 错建议比无建议更坏）。
+    #[test]
+    fn nearest_key_only_within_edit_distance_two() {
+        assert_eq!(nearest_known_key("authorites"), Some("authority"));
+        assert_eq!(nearest_known_key("inputSchema"), Some("input_schema"));
+        assert_eq!(nearest_known_key("completely_unrelated"), None);
     }
 
     /// 「缺覆盖 = unknown 而非 absence」: 未声明 schema 报**缺口**, 不是「无参数」。

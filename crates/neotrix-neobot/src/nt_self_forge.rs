@@ -88,6 +88,9 @@ pub fn forge_from_url(url: &str, data_dir: &Path) -> Result<PluginManifest, NtBo
             "properties": {},
             "additionalProperties": false,
         })),
+        // 结构化构造 ⇒ 不存在未知键（`unknown_keys` 只由解析路径填；且 `#[serde(skip)]`
+        // ⇒ 写盘时不会出现在 json 里）。
+        unknown_keys: Vec::new(),
     };
 
     std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest)?).map_err(|e| {

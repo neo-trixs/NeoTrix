@@ -367,13 +367,34 @@ fn which_ffmpeg() -> Result<String, NtBotError> {
     ))
 }
 
-/// 默认输出目录（`~/.neobot/screen_recordings` 或 `temp_dir/neobot/screen_recordings`）。
+/// 默认输出目录解析（纯函数：只吃两个 env 值，便于单测）。
+///
+/// 2026-10-19 隔离修复：`NEOBOT_DATA_DIR` **生效**（与 `nt_config::from_env` 同口径：
+/// trim 后非空才认）。此前硬编码 `$HOME/.neobot` ⇒ `NEOBOT_DATA_DIR=$TMPD` 的
+/// 隔离实例录屏写进**人类数据目录**（门实测暴露：隔离实例的产物逃出隔离区）。
+/// 帧率/编码等其余配置照旧；这里只改「写哪」。
+pub(crate) fn default_output_dir_from(
+    data_dir: Option<std::ffi::OsString>,
+    home: Option<std::ffi::OsString>,
+) -> PathBuf {
+    if let Some(d) = data_dir {
+        let s = d.to_string_lossy();
+        let t = s.trim();
+        if !t.is_empty() {
+            return PathBuf::from(t).join("screen_recordings");
+        }
+    }
+    let home = home.map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    home.join(".neobot").join("screen_recordings")
+}
+
+/// 默认输出目录（`$NEOBOT_DATA_DIR/screen_recordings`；否则
+/// `~/.neobot/screen_recordings`；再否则 `temp_dir/neobot/screen_recordings`）。
 fn default_output_dir() -> Result<PathBuf, NtBotError> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = home.join(".neobot").join("screen_recordings");
-    Ok(dir)
+    Ok(default_output_dir_from(
+        std::env::var_os("NEOBOT_DATA_DIR"),
+        std::env::var_os("HOME"),
+    ))
 }
 
 #[cfg(test)]
@@ -384,6 +405,25 @@ mod tests {
     fn which_ffmpeg_not_found_is_error_not_panic() {
         // 不依赖实际 ffmpeg：断言函数要么返回路径，要么返回错误，不得 panic。
         let _ = which_ffmpeg();
+    }
+
+    /// 2026-10-19 隔离修复：`NEOBOT_DATA_DIR` 必须决定录制落盘处。
+    /// 根因复现（门实测）：隔离实例 `NEOBOT_DATA_DIR=$TMPD` 下录屏仍写 `~/.neobot`。
+    #[test]
+    fn output_dir_honors_neobot_data_dir() {
+        let d = default_output_dir_from(
+            Some("/tmp/nt-iso".into()),
+            Some("/Users/human".into()),
+        );
+        assert_eq!(d, PathBuf::from("/tmp/nt-iso/screen_recordings"));
+
+        // 空白值 = 未设置（与 nt_config 同口径：trim 后非空才认，不猜）。
+        let d = default_output_dir_from(Some("   ".into()), Some("/Users/human".into()));
+        assert_eq!(d, PathBuf::from("/Users/human/.neobot/screen_recordings"));
+
+        // 未设置 ⇒ 旧缺省保持兼容（迁移零成本）。
+        let d = default_output_dir_from(None, Some("/Users/human".into()));
+        assert_eq!(d, PathBuf::from("/Users/human/.neobot/screen_recordings"));
     }
 
     #[test]
