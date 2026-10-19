@@ -314,7 +314,7 @@ impl ScreenRecorder {
 
     /// 递增计数器（用于生成唯一 ID 后缀，避免 fastrand 依赖）。
     fn next_counter(&self) -> u64 {
-        let mut c = self.counter.lock().map_err(|e| NtBotError::Io(e.to_string())).unwrap();
+        let mut c = self.counter.lock().unwrap_or_else(|e| e.into_inner());
         *c += 1;
         *c
     }

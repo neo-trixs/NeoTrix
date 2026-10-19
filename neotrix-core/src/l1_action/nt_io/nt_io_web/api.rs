@@ -1494,10 +1494,16 @@ pub async fn trade_list_customers(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
     let filter = query_to_customer_filter(&params);
     match store.query_customers(&filter) {
         Ok(items) => Json(serde_json::json!({
@@ -1530,10 +1536,16 @@ pub async fn trade_get_customer(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
     match store.get_customer(&id) {
         Ok(Some(profile)) => Json(profile).into_response(),
         Ok(None) => (
@@ -1564,10 +1576,16 @@ pub async fn trade_find_duplicates(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
     let company = match params.get("company") {
         Some(c) if !c.is_empty() => c.clone(),
         _ => {
@@ -1603,10 +1621,16 @@ pub async fn trade_pipeline_view(State(state): State<AppState>) -> axum::respons
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
     let deals = match store.list_deals(None) {
         Ok(d) => d,
         Err(e) => {
@@ -1651,10 +1675,16 @@ pub async fn trade_dashboard(State(state): State<AppState>) -> axum::response::R
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
     // SIM-69 看板 store 反射：真客户/真商机进引擎（空库即空看板，不印零）。
     let mut engine = TradeDashboardEngine::new();
     match engine.load_from_store(&mut store) {
@@ -1702,10 +1732,16 @@ pub async fn trade_create_customer(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
 
     let company_name = body
         .get("company_name")
@@ -1822,10 +1858,16 @@ pub async fn trade_add_contact(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
 
     let name = body
         .get("name")
@@ -1920,10 +1962,16 @@ pub async fn trade_record_interaction(
                 .into_response()
         }
     };
-    let mut store = store
-        .lock()
-        .map_err(|e| format!("store lock poisoned: {e}"))
-        .unwrap();
+    let mut store = match store.lock() {
+        Ok(g) => g,
+        Err(e) => {
+            return (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": format!("store lock poisoned: {e}")})),
+            )
+                .into_response()
+        }
+    };
 
     let interaction_type = match body.get("type").and_then(|v| v.as_str()) {
         Some("Email") => InteractionType::Email,

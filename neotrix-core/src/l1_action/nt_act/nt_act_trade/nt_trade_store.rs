@@ -312,9 +312,14 @@ impl TradeStore {
         Ok(store)
     }
 
+    /// 获取连接锁；毒锁（持锁线程曾 panic）⇒ Err，不 panic。
+    fn conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, String> {
+        self.conn.lock().map_err(|e| format!("lock: {e}"))
+    }
+
     /// 版本化迁移（幂等）：`schema_migrations` 记版本，V1 基线按需建表。
     fn migrate(&self) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute_batch(TRADE_SCHEMA_MIGRATIONS)
             .map_err(|e| format!("migrate version table: {e}"))?;
         if Self::schema_version_locked(&conn)? < TRADE_SCHEMA_VERSION {
@@ -353,7 +358,7 @@ impl TradeStore {
 
     /// 已应用的 schema 版本（0 = 空库；生产自检/排障用）。
     pub fn schema_version(&self) -> Result<i64, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         Self::schema_version_locked(&conn)
     }
 
@@ -373,7 +378,7 @@ impl TradeStore {
         let status = serde_json::to_string(&profile.status).map_err(|e| format!("status: {e}"))?;
         let source = serde_json::to_string(&profile.source).map_err(|e| format!("source: {e}"))?;
         let doc = serde_json::to_string(profile).map_err(|e| format!("profile: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_customers
                 (id, company_name, country, grade, status, source, owner_id,
@@ -405,7 +410,7 @@ impl TradeStore {
 
     /// 按 id 取整档（无行 ⇒ `Ok(None)`，不是错）。
     pub fn get_customer(&mut self, id: &str) -> Result<Option<CustomerProfile>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT profile_json FROM trade_customers WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -456,7 +461,7 @@ impl TradeStore {
             args.push(o.to_owned());
         }
         sql.push_str(" ORDER BY updated_at DESC LIMIT ? OFFSET ?");
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|e| format!("prepare: {e}"))?;
@@ -485,7 +490,7 @@ impl TradeStore {
         company_name: &str,
         country: &str,
     ) -> Result<Vec<CustomerProfile>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT profile_json FROM trade_customers
@@ -509,7 +514,7 @@ impl TradeStore {
     pub fn upsert_deal(&mut self, deal: &Deal) -> Result<(), String> {
         let stage = serde_json::to_string(&deal.stage).map_err(|e| format!("stage: {e}"))?;
         let doc = serde_json::to_string(deal).map_err(|e| format!("deal: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_deals
                 (id, customer_id, stage, expected_amount, actual_amount,
@@ -539,7 +544,7 @@ impl TradeStore {
 
     /// 列商机（可选按客户过滤；看板/管线聚合的上游）。
     pub fn list_deals(&mut self, customer_id: Option<&str>) -> Result<Vec<Deal>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT deal_json FROM trade_deals
@@ -602,7 +607,7 @@ impl TradeStore {
         let status =
             serde_json::to_string(&shipment.status).map_err(|e| format!("status: {e}"))?;
         let doc = serde_json::to_string(shipment).map_err(|e| format!("shipment: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_shipments
                 (id, deal_id, bl_number, origin, destination, carrier,
@@ -633,7 +638,7 @@ impl TradeStore {
 
     /// 按 id 取货运单（无行 ⇒ `Ok(None)`）。
     pub fn get_shipment(&mut self, id: &str) -> Result<Option<ShipmentRecord>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT shipment_json FROM trade_shipments WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -658,7 +663,7 @@ impl TradeStore {
             .as_ref()
             .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
             .transpose()?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT shipment_json FROM trade_shipments
@@ -739,7 +744,7 @@ impl TradeStore {
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|e| format!("time: {e}"))?
             .as_secs() as i64;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_payments
                 (id, contract_id, payment_type, amount, currency,
@@ -768,7 +773,7 @@ impl TradeStore {
 
     /// 按 id 取收款单（无行 ⇒ `Ok(None)`）。
     pub fn get_payment(&mut self, id: &str) -> Result<Option<PaymentProof>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT payment_json FROM trade_payments WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -789,7 +794,7 @@ impl TradeStore {
         &mut self,
         contract_id: Option<&str>,
     ) -> Result<Vec<PaymentProof>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT payment_json FROM trade_payments
@@ -850,7 +855,7 @@ impl TradeStore {
     pub fn upsert_purchase_request(&mut self, pr: &PurchaseRequest) -> Result<(), String> {
         let status = serde_json::to_string(&pr.status).map_err(|e| format!("status: {e}"))?;
         let doc = serde_json::to_string(pr).map_err(|e| format!("purchase request: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_purchase_requests
                 (id, pi_ref, supplier_id, status, total_amount,
@@ -879,7 +884,7 @@ impl TradeStore {
 
     /// 取单。
     pub fn get_purchase_request(&mut self, id: &str) -> Result<Option<PurchaseRequest>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT request_json FROM trade_purchase_requests WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -906,7 +911,7 @@ impl TradeStore {
             .as_ref()
             .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
             .transpose()?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT request_json FROM trade_purchase_requests
@@ -992,7 +997,7 @@ impl TradeStore {
     pub fn upsert_purchase_order(&mut self, po: &PurchaseOrder) -> Result<(), String> {
         let status = serde_json::to_string(&po.status).map_err(|e| format!("status: {e}"))?;
         let doc = serde_json::to_string(po).map_err(|e| format!("purchase order: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_purchase_orders
                 (id, purchase_request_id, contract_id, supplier_id, supplier_name,
@@ -1031,7 +1036,7 @@ impl TradeStore {
 
     /// 取 PO。
     pub fn get_purchase_order(&mut self, id: &str) -> Result<Option<PurchaseOrder>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT order_json FROM trade_purchase_orders WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1058,7 +1063,7 @@ impl TradeStore {
             .as_ref()
             .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
             .transpose()?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT order_json FROM trade_purchase_orders
@@ -1235,7 +1240,7 @@ impl TradeStore {
         let created_at = order_json.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0);
         let updated_at = order_json.get("updated_at").and_then(|v| v.as_i64()).unwrap_or(0);
         let doc = serde_json::to_string(order_json).map_err(|e| format!("order: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_orders
                 (id, order_no, customer, currency, total_amount, status, created_at, updated_at, order_json)
@@ -1267,7 +1272,7 @@ impl TradeStore {
 
     /// 取订单（返回原始 JSON）。
     pub fn get_order(&mut self, id: &str) -> Result<Option<serde_json::Value>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT order_json FROM trade_orders WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1287,7 +1292,7 @@ impl TradeStore {
 
     /// 列订单（`status` 可选过滤；按创建时间倒序）。
     pub fn list_orders(&mut self, status: Option<&str>) -> Result<Vec<serde_json::Value>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT order_json FROM trade_orders ORDER BY created_at DESC")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1343,7 +1348,7 @@ impl TradeStore {
         &mut self,
         req: &SupplierOnboardingRequest,
     ) -> Result<SupplierOnboardingRequest, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_supplier_onboarding
                 (id, supplier_name, country, main_products, certifications,
@@ -1388,7 +1393,7 @@ impl TradeStore {
         &mut self,
         status: Option<OnboardingStatus>,
     ) -> Result<Vec<SupplierOnboardingRequest>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(&format!("{} ORDER BY applied_at DESC", Self::ONBOARDING_SELECT))
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1410,7 +1415,7 @@ impl TradeStore {
         &mut self,
         id: &str,
     ) -> Result<Option<SupplierOnboardingRequest>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(&format!("{} WHERE id = ?1", Self::ONBOARDING_SELECT))
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1492,7 +1497,7 @@ impl TradeStore {
         entity_id: &str,
         detail: Option<&str>,
     ) -> Result<super::nt_trade_audit::AuditEntry, String> {
-        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let conn = self.conn()?;
         let prev_hash = {
             let mut stmt = conn
                 .prepare("SELECT hash FROM trade_audit_log ORDER BY id DESC LIMIT 1")
@@ -1547,7 +1552,7 @@ impl TradeStore {
         actor: Option<&str>,
         limit: i64,
     ) -> Result<Vec<super::nt_trade_audit::AuditEntry>, String> {
-        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT id, ts, actor, action, entity_type, entity_id, detail, prev_hash, hash
@@ -1573,7 +1578,7 @@ impl TradeStore {
 
     /// 全链校验：重算哈希 + 逐条 prev 链接（检出篡改/删除/插入/乱序；只读）。
     pub fn verify_audit_log(&mut self) -> Result<super::nt_trade_audit::AuditChainStatus, String> {
-        let conn = self.conn.lock().map_err(|e| format!("lock: {e}"))?;
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT id, ts, actor, action, entity_type, entity_id, detail, prev_hash, hash
@@ -1666,7 +1671,7 @@ impl TradeStore {
     pub fn upsert_purchase_inquiry(&mut self, inv: &PurchaseInquiry) -> Result<(), String> {
         let status = serde_json::to_string(&inv.status).map_err(|e| format!("status: {e}"))?;
         let doc = serde_json::to_string(inv).map_err(|e| format!("inquiry: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_purchase_inquiries
                 (id, customer_inquiry_no, customer_name, estimated_amount,
@@ -1708,7 +1713,7 @@ impl TradeStore {
 
     /// 取询价单。
     pub fn get_purchase_inquiry(&mut self, id: &str) -> Result<Option<PurchaseInquiry>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT inquiry_json FROM trade_purchase_inquiries WHERE id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -1735,7 +1740,7 @@ impl TradeStore {
             .as_ref()
             .map(|s| serde_json::to_string(s).map_err(|e| format!("status: {e}")))
             .transpose()?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare(
                 "SELECT inquiry_json FROM trade_purchase_inquiries
@@ -1779,7 +1784,7 @@ impl TradeStore {
     /// 落供应商报价（幂等按 id 覆盖）。
     pub fn upsert_supplier_quote(&mut self, quote: &SupplierQuote) -> Result<(), String> {
         let doc = serde_json::to_string(quote).map_err(|e| format!("quote: {e}"))?;
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_supplier_quotes
                 (id, inquiry_id, supplier_id, supplier_name,
@@ -1983,7 +1988,7 @@ impl TradeStore {
     }
 
     pub fn upsert_inventory(&mut self, inv: &crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory) -> Result<(), String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         conn.execute(
             "INSERT INTO trade_inventory
                 (product_id, product_name, spec, unit, current_stock, safety_stock,
@@ -2018,7 +2023,7 @@ impl TradeStore {
 
     /// 取库存记录。
     pub fn get_inventory(&mut self, product_id: &str) -> Result<Option<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let mut stmt = conn
             .prepare("SELECT product_name, spec, unit, current_stock, safety_stock, reorder_point, avg_daily_sales, lead_time_days, last_updated FROM trade_inventory WHERE product_id = ?1")
             .map_err(|e| format!("prepare: {e}"))?;
@@ -2046,7 +2051,7 @@ impl TradeStore {
 
     /// 列库存（`low_stock_only` 为 true 时仅返回 current_stock <= reorder_point 的记录）。
     pub fn list_inventory(&mut self, low_stock_only: bool) -> Result<Vec<crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::Inventory>, String> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn()?;
         let query = if low_stock_only {
             "SELECT product_id, product_name, spec, unit, current_stock, safety_stock, reorder_point, avg_daily_sales, lead_time_days, last_updated FROM trade_inventory WHERE current_stock <= reorder_point ORDER BY current_stock ASC"
         } else {
