@@ -239,7 +239,7 @@ Top 5（未执行，文件 clean 但贸易窗活跃）：
 
 ### 9.8 收工自查（本续窗）
 
-- **worktree**：`nt_worktree_gate.sh check` rc=4 —— `ui-rel2` 22 脏 + 近 3h 活跃（他窗，⛔ 勿删）；本续窗**未建** worktree，无需 prune。
+- **worktree**：`nt_worktree_gate.sh check` rc=4（收尾复跑）—— 2 个带未提交改动、均不在任何提交：`ui-rel2`（他窗，近 3h 活跃）+ `~/.local/share/opencode/worktree/97488a/followups`（opencode 侧）；本续窗**未建** worktree，无需 prune；`target` 2911M 可回收（未动 —— 他窗可能在建）。
 - **提交与归属**：5 笔（§9.1），全部 `--only` 显式路径；归属自查见 §9.2；未 push。
 - **TODO 现态**：14 条 —— 本窗退场后 13 条，他窗 `173970e44` 批次新增 `install-dialog-null-panel-crash`（不属本窗）。
 - **门记录**（2026-10-20 00:0x–00:3x 实测）：`nt_lock_audit` rc=0；`check-ci-refs --strict` rc=0；`check-fmt-baseline --strict`（双口径复跑）rc=1 / 新增=1（全属他窗 WIP）；`nt_molt --check` rc=0；`route-verify` 0 ghost / 141 routes。
