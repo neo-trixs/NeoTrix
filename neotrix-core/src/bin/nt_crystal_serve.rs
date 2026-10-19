@@ -1324,7 +1324,20 @@ fn web_act_blocking(
             if !result.success {
                 return Err(result.error.unwrap_or_else(|| "act failed".to_owned()));
             }
-            Ok(result.output)
+            // P1 计数回执：CDP 会话有真实计数才追加（Http 会话为 None，不虚报）
+            let mut out = result.output;
+            if let Some(v) = result.verify.as_ref() {
+                if v.console_errors.is_some() || v.failed_requests.is_some() {
+                    out.push_str(&format!(
+                        "\n[verify] console_errors={} failed_requests={}",
+                        v.console_errors
+                            .map_or_else(|| "-".to_owned(), |n| n.to_string()),
+                        v.failed_requests
+                            .map_or_else(|| "-".to_owned(), |n| n.to_string()),
+                    ));
+                }
+            }
+            Ok(out)
         }
         .await;
         match attempt {

@@ -48,4 +48,7 @@ pub struct BrowserEngine {
     /// 会话 → CDP 页面（Page 不可序列化，独立于 BrowserSession 存放）
     #[cfg(feature = "stealth-net")]
     cdp_pages: Arc<tokio::sync::RwLock<HashMap<String, Page>>>,
+    /// 会话 → CDP 事件计数（console 错误/失败请求；P1，事件泵异步写）
+    #[cfg(feature = "stealth-net")]
+    cdp_counters: Arc<tokio::sync::RwLock<HashMap<String, Arc<nt_cdp::CdpCounters>>>>,
 }

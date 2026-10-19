@@ -33,6 +33,8 @@ impl BrowserEngine {
             cdp_browser: Arc::new(tokio::sync::Mutex::new(None)),
             #[cfg(feature = "stealth-net")]
             cdp_pages: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+            #[cfg(feature = "stealth-net")]
+            cdp_counters: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
         })
     }
 
@@ -57,6 +59,8 @@ impl BrowserEngine {
                     cdp_browser: Arc::new(tokio::sync::Mutex::new(None)),
                     #[cfg(feature = "stealth-net")]
                     cdp_pages: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+                    #[cfg(feature = "stealth-net")]
+                    cdp_counters: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
                 })
             }
         }

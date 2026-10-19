@@ -7,13 +7,65 @@ use std::time::Duration;
 #[cfg(feature = "stealth-net")]
 use chromiumoxide::{Browser, BrowserConfig as CdpConfig, Page};
 #[cfg(feature = "stealth-net")]
+use chromiumoxide::cdp::browser_protocol::network::{
+    EnableParams as NetEnableParams, EventLoadingFailed,
+};
+#[cfg(feature = "stealth-net")]
+use chromiumoxide::cdp::js_protocol::runtime::{ConsoleApiCalledType, EventConsoleApiCalled};
+#[cfg(feature = "stealth-net")]
 use futures::StreamExt;
 
 use super::BrowserEngine;
 use super::super::error::BrowserError;
 use super::super::fetch::{parse_page, render_snapshot_text};
 use super::super::js::{js_select_option, js_set_checked, pick_form};
-use super::super::types::{BrowserAction, BrowserResult, PageSnapshot, ScrollDirection};
+use super::super::types::{
+    BrowserAction, BrowserResult, PageSnapshot, ScrollDirection, VerifyBlock, verify_for,
+};
+
+// ============================================================================
+// P1：CDP 事件计数（console 错误 / 失败请求）
+// ============================================================================
+
+/// CDP 会话事件计数（事件泵异步写；原子递增，读取无需锁）
+#[cfg(feature = "stealth-net")]
+#[derive(Debug, Default)]
+pub(crate) struct CdpCounters {
+    pub(crate) console_errors: std::sync::atomic::AtomicU64,
+    pub(crate) failed_requests: std::sync::atomic::AtomicU64,
+}
+
+/// console API 调用是否计为「错误」（P1 判据纯函数，单测锚点）
+#[cfg(feature = "stealth-net")]
+pub(crate) fn is_console_error(kind: &ConsoleApiCalledType) -> bool {
+    matches!(kind, ConsoleApiCalledType::Error)
+}
+
+/// 网络加载失败是否计为「失败请求」（取消不算：导航切换会连带取消在途请求）
+#[cfg(feature = "stealth-net")]
+pub(crate) fn is_net_failure(canceled: Option<bool>) -> bool {
+    !matches!(canceled, Some(true))
+}
+
+#[cfg(all(test, feature = "stealth-net"))]
+mod p1_event_predicates {
+    use super::*;
+
+    #[test]
+    fn console_error_only_counts_error_kind() {
+        assert!(is_console_error(&ConsoleApiCalledType::Error));
+        assert!(!is_console_error(&ConsoleApiCalledType::Log));
+        assert!(!is_console_error(&ConsoleApiCalledType::Warning));
+        assert!(!is_console_error(&ConsoleApiCalledType::Info));
+    }
+
+    #[test]
+    fn net_failure_ignores_canceled_loads() {
+        assert!(is_net_failure(None));
+        assert!(is_net_failure(Some(false)));
+        assert!(!is_net_failure(Some(true)));
+    }
+}
 
 // ============================================================================
 // 后端：Chrome headless（真渲染，无 profile）
@@ -283,9 +335,63 @@ impl BrowserEngine {
 
     // -- CDP 后端（真操控，需 stealth-net 特性） -------------------------------
 
-    /// CDP 分发（无特性时诚实报错）
+    /// CDP 分发（包装层）：执行后把会话事件计数注入 verify（P1）
     #[cfg(feature = "stealth-net")]
     pub(crate) async fn dispatch_cdp(
+        &self,
+        session_id: &str,
+        action: &BrowserAction,
+    ) -> Result<BrowserResult, BrowserError> {
+        let result = self.dispatch_cdp_inner(session_id, action).await?;
+        Ok(self.attach_cdp_counts(session_id, action, result).await)
+    }
+
+    /// 把会话级事件计数注入 verify；快照度量有则保留，无则回读会话最近快照
+    #[cfg(feature = "stealth-net")]
+    async fn attach_cdp_counts(
+        &self,
+        session_id: &str,
+        action: &BrowserAction,
+        mut result: BrowserResult,
+    ) -> BrowserResult {
+        let Some(c) = self.cdp_counters.read().await.get(session_id).cloned() else {
+            return result;
+        };
+        let console_errors = Some(c.console_errors.load(std::sync::atomic::Ordering::Relaxed));
+        let failed_requests = Some(c.failed_requests.load(std::sync::atomic::Ordering::Relaxed));
+        if let Some(v) = result.verify.as_mut() {
+            v.console_errors = console_errors;
+            v.failed_requests = failed_requests;
+            return result;
+        }
+        // 无快照臂（click/type/js/…）：度量回读会话最近一次已提交快照（同页时有效）
+        let metrics = {
+            let sessions = self.sessions.read().await;
+            sessions
+                .get(session_id)
+                .and_then(|s| s.snapshot.as_ref())
+                .map(|s| (s.text.chars().count(), s.links.len(), s.forms.len()))
+        };
+        let (text_len, links, forms) = metrics.unwrap_or((0, 0, 0));
+        result.verify = Some(VerifyBlock {
+            url_changed: match action {
+                BrowserAction::Navigate { url } => result.current_url != *url,
+                _ => false,
+            },
+            final_url: result.current_url.clone(),
+            http_status: None,
+            text_len,
+            links,
+            forms,
+            console_errors,
+            failed_requests,
+        });
+        result
+    }
+
+    /// CDP 分发实体
+    #[cfg(feature = "stealth-net")]
+    async fn dispatch_cdp_inner(
         &self,
         session_id: &str,
         action: &BrowserAction,
@@ -315,9 +421,10 @@ impl BrowserEngine {
             http_status: None,
                 };
                 let out = render_snapshot_text(&snap);
+                let verify = verify_for(&base, &snap);
                 self.commit_snapshot(session_id, snap, true).await?;
                 self.record_fetch(&base).await;
-                Ok(BrowserResult::ok(out, base, title, 0))
+                Ok(BrowserResult::ok_verified(out, base, title, 0, verify))
             }
             BrowserAction::Click { selector } => {
                 let page = self.cdp_page(session_id).await?;
@@ -657,9 +764,10 @@ impl BrowserEngine {
             http_status: None,
         };
         let out = render_snapshot_text(&snap);
+        let verify = verify_for(url, &snap);
         self.commit_snapshot(session_id, snap, true).await?;
         self.record_fetch(&base).await;
-        Ok(BrowserResult::ok(out, base, title, 0))
+        Ok(BrowserResult::ok_verified(out, base, title, 0, verify))
     }
 
     #[cfg(feature = "stealth-net")]
@@ -790,11 +898,62 @@ impl BrowserEngine {
         page.enable_stealth_mode_with_agent(&ua)
             .await
             .map_err(|e| BrowserError::ActionFailed(format!("cdp stealth: {e}")))?;
+        // P1：开 Runtime/Network 域并挂事件泵（console 错误 / 失败请求 → 会话计数）。
+        // 泵随页面存活；承载其任务的 runtime 必须长命（见 crystal serve browser_runtime）。
+        self.attach_cdp_events(session_id, &page).await?;
         self.cdp_pages
             .write()
             .await
             .insert(session_id.to_string(), page.clone());
         Ok(page)
+    }
+
+    /// 取/建会话的 CDP 事件计数（Arc 共享给事件泵与回执读取）
+    #[cfg(feature = "stealth-net")]
+    async fn cdp_counters_for(&self, session_id: &str) -> Arc<CdpCounters> {
+        let mut map = self.cdp_counters.write().await;
+        map.entry(session_id.to_string())
+            .or_insert_with(|| Arc::new(CdpCounters::default()))
+            .clone()
+    }
+
+    /// P1：开 Runtime/Network 域并挂事件泵（console 错误 / 失败请求 → 会话计数）
+    #[cfg(feature = "stealth-net")]
+    async fn attach_cdp_events(&self, session_id: &str, page: &Page) -> Result<(), BrowserError> {
+        page.enable_runtime()
+            .await
+            .map_err(|e| BrowserError::ActionFailed(format!("cdp runtime enable: {e}")))?;
+        page.execute(NetEnableParams::default())
+            .await
+            .map_err(|e| BrowserError::ActionFailed(format!("cdp network enable: {e}")))?;
+        let counters = self.cdp_counters_for(session_id).await;
+        let mut console = page
+            .event_listener::<EventConsoleApiCalled>()
+            .await
+            .map_err(|e| BrowserError::ActionFailed(format!("cdp console listener: {e}")))?;
+        let mut failed = page
+            .event_listener::<EventLoadingFailed>()
+            .await
+            .map_err(|e| BrowserError::ActionFailed(format!("cdp net listener: {e}")))?;
+        let c1 = counters.clone();
+        tokio::spawn(async move {
+            while let Some(ev) = console.next().await {
+                if is_console_error(&ev.r#type) {
+                    c1.console_errors
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        });
+        tokio::spawn(async move {
+            while let Some(ev) = failed.next().await {
+                if is_net_failure(ev.canceled) {
+                    counters
+                        .failed_requests
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        });
+        Ok(())
     }
 
     /// 关闭 CDP 浏览器单例（会话级页面一并丢弃）
