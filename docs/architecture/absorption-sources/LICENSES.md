@@ -80,8 +80,10 @@
 
 | 许可 | 仓 |
 |---|---|
-| **MIT** | `NousResearch/hermes-agent` · `kunchenguid/backpass` · `PrimeIntellect-ai/prime-agent` · `rlaope/oh-my-hermes` · `orwa-mahmoud/nightshift` · `lidge-jun/opencodex` · `FoundationAgents/MetaGPT` · `HKUDS/nanobot` · `bytedance/deer-flow` · `BAAI-Agents/Cradle` · `langchain-ai/langgraph` · `crewAIInc/crewAI` · `oil-oil/oil-ui`（LICENSE 文件直读 ✅） · `vitali87/code-graph-rag` · `CodeGraphContext/CodeGraphContext` · `vercel-labs/agent-skills`（三者页面徽标自述 ⚠️，抄码前需 LICENSE 直读复核） |
+| **MIT** | `NousResearch/hermes-agent` · `kunchenguid/backpass` · `PrimeIntellect-ai/prime-agent` · `rlaope/oh-my-hermes` · `orwa-mahmoud/nightshift` · `lidge-jun/opencodex` · `FoundationAgents/MetaGPT` · `HKUDS/nanobot` · `bytedance/deer-flow` · `BAAI-Agents/Cradle` · `langchain-ai/langgraph` · `crewAIInc/crewAI` · `oil-oil/oil-ui`（LICENSE 文件直读 ✅） · `vitali87/code-graph-rag`（2026-10-19 raw `LICENSE` 直读 ✅ MIT） · `CodeGraphContext/CodeGraphContext`（同上 ✅ MIT） |
 | **Apache-2.0** | `loopx-project/loopx` · `mvschwarz/openrig` · `simular-ai/Agent-S` · `nanobrowser/nanobrowser` · `xlang-ai/OSWorld` |
+
+> ⛔ `vercel-labs/agent-skills`：2026-10-19 raw 四变体（`LICENSE`/`LICENSE.md`/`LICENSE.txt`/`COPYING`）全 404 ⇒ **无 LICENSE 文件，默认保留所有权利 ⇒ 只取思想/禁抄码**（已从「可抄」行移出）。
 
 **⚠️ 上表只列已用 `LICENSE` 文件直读或研究期 API 核实过的。** 其余仓的许可**未逐一核实** ——
 抄码前请自行跑：
@@ -139,10 +141,10 @@ curl -s "https://raw.githubusercontent.com/<owner>/<repo>/HEAD/LICENSE" | head -
 
 | 仓库 | SPDX | 备注 |
 |---|---|---|
-| `moguzbulbul/blueprint-animation` | **CC-BY-NC-4.0** | ⛔ **非商用**。常被误当 CC BY而漏掉 NC 条款；我方是否商用未确认 ⇒ 确认前不可取用 |
+| `moguzbulbul/blueprint-animation` | **CC-BY-NC-4.0** | ⛔ **不吸收（终态）**：2026-10-19 raw `LICENSE` 直读（CC BY-NC 4.0，原文「Commercial use requires written …」）⇒ 无书面商用授权不得取用；取得授权后可重评 |
 | `markfulton/agent-cookie-sync` | **MIT** | ✅ 宽松 |
 | `Untrivial-ai/agent-orchestrator` | **Apache-2.0** | ⛔ 有**专利授权**条款，判据不同于 MIT |
-| `awesomedata/awesome-public-datasets` | ⛔ **未核实** | 未抓取（链接目录，且前置门第①问不通过）⇒ 不填未经核实的值 |
+| `awesomedata/awesome-public-datasets` | ⛔ **不吸收（终态）** | 链接目录（无原语）；前置门第①问不通过 ⇒ 无需核实许可 |
 
 统一索引：`ABSORPTION-INDEX-user-urls-2026-10-03.md`
 
@@ -236,7 +238,7 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 **LGPL-2.1**，此前若按 MIT 记录需更正。
 
 ✅ **2026-10-19 核销（本窗）**：`KKKKhazix/AIHOT` = **MIT**（raw `LICENSE` 实读 + README badge；名字与 Logo 不在商标授权范围）——原「未核实故未吸收」注记作废；登记行见 `repos.csv`（absorb-2026-10-06#MIT-DESIGN-ONLY）。
-⛔ **未逐仓核验**：`trendshift.io` 榜单 —— 榜单条目本身**不等于**已核实的许可/可移植性。
+ℹ️ **非吸收对象**：`trendshift.io` 榜单是**索引源**（条目 ≠ 许可判定）；逐仓核验以单仓行为准，本条无需行动。
 
 ⚠️ **本仓 vendored 第三方代码的许可另记**：`apps/neobot-desktop/frontend/`
 是 dsh-harness-desktop 0.19.1（**MIT**，vendored，含 2 处本地改动，详见其 `VENDOR.md`）。
@@ -269,7 +271,7 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | obra/superpowers | MIT | 可抄码 |
 | DietrichGebert/ponytail | MIT | 可抄码 |
 | mattpocock/skills | MIT | 可抄码 |
-| anthropics/skills | NO-LICENSE-FILE | 待核（无标准 LICENSE 文件） |
+| anthropics/skills | NO-LICENSE-FILE | 2026-10-19 raw 四变体全 404 复核 ⇒ 默认保留所有权利：**只取思想/禁抄码**（终态） |
 | thedotmack/claude-mem | Apache-2.0 | 可抄码 |
 | akitaonrails/ai-memory | MIT | 可抄码 |
 | mksglu/context-mode | ELv2-DESIGN-ONLY | 只取方法论/设计，禁抄码 |
@@ -279,7 +281,7 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | morluto/rea | MIT | 可抄码 |
 | nextlevelbuilder/ui-ux-pro-max-skill | MIT | 可抄码 |
 | VoltAgent/awesome-design-md | MIT | 可抄码 |
-| multica-ai/andrej-karpathy-skills | NO-LICENSE-FILE | 待核（无标准 LICENSE 文件） |
+| multica-ai/andrej-karpathy-skills | NO-LICENSE-FILE | 2026-10-19 raw 四变体全 404 复核 ⇒ 默认保留所有权利：**只取思想/禁抄码**（终态） |
 | yetone/magpie | MIT | 可抄码 |
 | wheresryan22/anatomy | MIT | 可抄码 |
 | cathrynlavery/diagram-design | MIT | 可抄码 |
