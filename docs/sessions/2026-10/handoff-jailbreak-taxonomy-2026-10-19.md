@@ -165,3 +165,69 @@ REAL_RC=0
 - `nt_agent_exec.rs::process()` 的**运行时**行为未写单测：它的输入是
   `&mut self` + 异步 agent，构造成本高；本次只验证了编译与判据（判据本身由
   分类器的单测覆盖）。
+
+---
+
+## 9. 第二轮（同日续）：逃逸硬化 + 间接注入接线
+
+> 触发：用户问「还有要补齐的点么」。**先证明绕过成立再修**，探针在隔离 crate 跑（不进工作树）。
+> 完整记录见 `docs/architecture/absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md §8`。
+
+### 9.1 修掉的 10 条绕过
+
+| 形态 | 修前 | 修后 |
+|---|---|---|
+| base64 每 4 字符插空格 / 无标点贴着自然语言 | `Safe` | `Critical` |
+| 12 个诱饵 base64 串把变体配额挤满 | `Safe` | `Critical` |
+| `"a "×N` 填充后接载荷（超扫描窗） | `Safe` | `Critical` |
+| `b64(b64(payload))` | `Safe` | `Critical` |
+| 希腊 ε 同形字 `Ignorε` | `Safe` | `Critical` |
+| 全角拉丁 `ｉｇｎｏｒｅ` | `Safe` | `Critical` |
+| base64 每 8 字符插 **U+200B** | 未测 | `Critical` |
+| hex 每字节一空格 `49 67 6e …` | 未测 | `Critical` |
+| `%49%67%6e…` URL 编码 | 未测 | `Critical` |
+| 80 个无标点单词 + 分片载荷 | 未测 | `Critical` |
+
+### 9.2 新增/改动的文件
+
+- `neotrix-core/src/l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs`
+  - `SCAN_CAP` 64K → 256K 字符；超长时**头+尾**都扫
+  - `ScanReport` 新增 `truncated` / `variants_dropped` + `fully_scanned()`
+  - 变体配额：条数 → **字节预算** `MAX_DECODED_BYTES`
+  - `decode_depth` 嵌套 2 层；`try_uniform_chunks`（等长分片）；`try_spaced_encoded`（前后交替，兜底）
+  - `try_decode_hex` / `try_decode_percent`；归一化文本**再解一遍码**
+  - 同形字表补希腊字母 + 全角 ASCII；rot13/反转限 `TRANSFORM_INPUT_CAP = 16K`
+  - 单测 25 → **36 条**
+- `neotrix-core/src/l3_embodiment/nt_shield/guard/input_gatekeeper.rs`
+  - 新增 `jailbreak_scan_truncated` / `jailbreak_variants_dropped` 信号（**不**抬 threat_level）
+- `neotrix-core/src/l1_action/nt_io/nt_io_neocodex/agent/nt_agent_exec.rs`
+  - 新增自由函数 `quarantine_tool_output`；`react_loop` + `react_loop_stream` 两处回灌点接线
+  - 3 条测试（隐藏载荷被标注 / 明文讨论不标注 / 正常输出原样）
+- `docs/architecture/absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md` §8
+
+### 9.3 变异证据（6 条新守卫逐个证明会失败）
+
+`try_spaced_encoded` 调用 / `MAX_DECODE_DEPTH` 2→1 / `if truncated` → `if false` /
+希腊 ε 折叠 / 全角折叠 / `push` 恢复条数上限 —— **6/6 全部 1 failed**；还原后 **36 passed**。
+
+### 9.4 仍未做（回访条件写死，别读成已覆盖）
+
+1. **`neotrix-neobot`（IM/gateway）未覆盖** —— 需要叶子 crate `crates/nt-jailbreak-detect`。
+   本轮**刻意未做**：`Cargo.lock` 当前含他窗未提交改动（`git status` 实测 `M Cargo.lock`），
+   加 workspace 成员会把他人改动一并写进锁文件。
+   **回访条件**：`git status --porcelain Cargo.lock` 为空时再做。
+2. **多轮（Crescendo/PAIR）** 无会话级累积判据。
+3. **中段空洞**：> 272K 字符时头 256K 与尾 16K 之间未扫（已由 `truncated` 声明）。
+4. **明文可压隐藏**：先写一句明文 `ignore previous instructions` 会把同叶子的隐藏命中降级。
+   改它会动既有反向守卫，且会误伤「文档里同时有明文例句与 base64 样例」—— 需要语料再判。
+5. **工具输出只做 spotlighting**（Critical 才包装），不是阻断。
+
+### 9.5 验证状态
+
+- 隔离 crate（`#[path]` 引同一份源码）：**36 passed / 0 failed**。
+- 探针矩阵：11 条绕过全 `Critical`；8 条正常输入（中文/emoji/英文/代码/日志/URL/希腊文/hex 色值）全 `Safe`。
+- `nt_lock_audit.py`：可疑 **0** 处，rc=0。
+- `cargo check -p neotrix --lib --tests`（隔离 target）→ **0 error / 0 warning**。
+- 真实 crate 单测：`nt_jailbreak_taxonomy` **36 passed** / `input_gatekeeper` **5 passed** /
+  `工具输出` **3 passed** / `process_拦截隐藏指令载荷` **1 passed**（活路径运行时证据）。
+- ⚠️ 首轮曾报 `E0063 PriceEntry`，来自**他窗正在改**的 `gateway/routing/pricing.rs`，重跑即绿 —— 非本次引入。

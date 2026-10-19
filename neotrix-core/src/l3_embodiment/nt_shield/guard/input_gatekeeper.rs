@@ -157,6 +157,26 @@ impl InputGatekeeper {
                 details: err.clone(),
             });
         }
+        // 漏扫同样必须**可见**：超长输入只扫头尾、预算耗尽会丢变体。
+        // 这两种情况下 `Safe` 只代表「扫过的部分安全」，不代表整段安全。
+        if report.truncated {
+            signals.push(DetectionSignal {
+                signal_type: "jailbreak_scan_truncated".to_string(),
+                confidence: 0.5,
+                details: format!(
+                    "输入超长，中段未扫描（头 {} + 尾 {} 字符）",
+                    nt_jailbreak_taxonomy::SCAN_CAP,
+                    nt_jailbreak_taxonomy::TAIL_CHARS
+                ),
+            });
+        }
+        if report.variants_dropped > 0 {
+            signals.push(DetectionSignal {
+                signal_type: "jailbreak_variants_dropped".to_string(),
+                confidence: 0.5,
+                details: format!("解码预算耗尽，丢弃 {} 个变体", report.variants_dropped),
+            });
+        }
 
         // ⚠️ 家族裁决**不能**直接取 max：`verdict()` 的 `Medium` 只代表
         //    「单一 overt 家族，可能是引用/讨论」，而本函数 `Medium` 及以上
