@@ -90,8 +90,12 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
    单测 +1（bin **15/15**）。⚠️ daemon 解析是**启动期一次**（起后 env 变化不生效，代码已注明）。
 2. **`-p` 是否跟随 env**：本窗裁决「不随」（协议叶子确定性）；如需跟随，先审
    `nt_engine::CliEngine` 读端再动。
-3. **桌面壳前端无自动化真门**：harness 是假绿根源（§1 证据）；正解 = real-window-probe
-   配方，⛔ 不重建 mock harness。
+3. **桌面壳前端无自动化真门**（**半落地**，2026-10-19 傍晚）：**静态面已入库** ——
+   `plugins/scripts/ops/nt_ui_contract.py`（契约生成器 + J1/J2/J3/J4/J7/J9 blocking 判据 +
+   `--check` 漂移门 + `--selftest` 16 项）+ `desktop-ui/ui-contract.json` + CI 步 + README；
+   首跑即抓到并修复真缺陷（`task_steps` 载荷键 `task_id`→`taskId`，`0d9c9f1bb`）。
+   ⛔ **仍缺真窗自动化**：正解 = real-window-probe 配方（`nt_neobot_realprobe.py` 门修复挂账，
+   见交接补充十三 ⑤），不重建 mock harness。
 4. 旧遗留续挂：面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、
    CLI `run --provider` 复验。
 5. ✅ **已解决（2026-10-19 晚，同批提交）**：启动期依赖提示落地。后端读口
@@ -105,6 +109,17 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
    （build-prototype.sh 复跑稳定）。⚠️ 探针只覆盖「服务在不在」；key 有效性问题仍归发送面。
 6. 壳的启动者决定 provider 能力：agent 环境无 `NVAPI_KEY`、本地 neotrix 服务未运行时
    provider 目标必然失败；人类自启则不同。收尾已还原 `chat_target=provider neotrix`。
+7. ✅ **已解决（2026-10-19 傍晚，nsh 熔炼）**：desktop-ui 静态契约门全套入库 ——
+   `nt_ui_contract.py`（拼接体解析 → 契约 JSON；blocking：invoke 键名×Rust 形参 / cmd 未注册 /
+   S1 动作表缺 cli·run / 重复 id / JS 引用不存在 id；info：可及名/未解析/id 无引用；`--check` 漂移门）
+   + CI desktop job 步 + `--selftest` 16 夹具 + task-index（96 条）+ 吸收记录
+   `docs/architecture/absorption/ABSORPTION-NSH-UI-2026-10-19.md`。首捕真缺陷已修（见 #3）。
+   提交 `f8b0588d3` / `0d9c9f1bb`。⛔ 契约门不替代真窗验证（分工见 desktop-ui/README.md）。
+8. ✅ **已解决（2026-10-19 傍晚，同批）**：`nt_plugins` 未知键上桌（`unknown_keys` 缺口 +
+   `nearest_known_key` 建议，非阻断）；`nt_screen_record::default_output_dir` 隔离修复
+   （honor `NEOBOT_DATA_DIR`，此前隔离实例录屏写进 `~/.neobot` —— 隔离产物逃逸）。
+   提交 `b5ffe129f`；`cargo test -p neotrix-neobot --lib` 1154 全绿。
+   ⚠️ 遗留：desktop-ui release 重建 + 真窗复验任务面详情（见交接补充十三 ⑤）。
 
 ## 6. 观察（台账记录，非断言）
 

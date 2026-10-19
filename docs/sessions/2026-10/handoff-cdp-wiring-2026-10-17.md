@@ -755,3 +755,72 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - [ ] 遗留（就绪调查 §5 残项）：前端自动化真门（real-window-probe 配方）/ 旧遗留清单
   （面板 X、Dock 图标、插件 v2 真窗、端点表单真窗、Smart Ask→审批闭环、CLI `run --provider`
   复验）/ CI 新步首跑（推 feature 分支不触发 CI，待 PR/合并）。
+
+## 补充十三（2026-10-19 傍晚）：nsh 熔炼 —— desktop-ui 契约门（生成器 + 静态判据）+ 门首捕真缺陷 + 未知键上桌 + 录屏隔离修复
+
+> 用户任务：`longbridge/nsh` 熔炼迭代完善 neotrix 的 UI 框架。按 NTS-B10 **URL-only 熔炼**（未克隆），
+> 收敛为：**给现树 desktop-ui 补「模型可读契约 + 静态门」**（nsh 三纪律的可移植部分），
+> 运行时设施（QuickJS/签名包/HMR/插件自带 UI）按「拒绝 + 改判条件」入账。
+
+### ① nsh 信号与分拣（证据）
+- 许可 **Apache-2.0**：raw `LICENSE-APACHE` 实拉（`Copyright 2026 Longbridge`）+ `Cargo.toml`
+  `license = "Apache-2.0"`；⚠️ GitHub API 的 license 字段返回 `Other/NOASSERTION`（自动识别失败），
+  **raw 才是主路径**。★279 / `pushed_at` 2026-10-19T06:53Z（当日活跃）/ Rust / 未归档。
+- 三纪律 → 全部落地：①模型可读文档（`nsh.dev/llms.txt`、每页 URL+`.md`）→ `ui-contract.json` + README；
+  ②框架自带静态检查（未知键=构建错误）→ J1/J2/J3/J4/J7/J9 blocking 判据 + `--check` 漂移门 + CI 步；
+  ③拒绝信息教修法 → 每条 finding 带「修法：…」+ `nearest_known_key` 建议。
+- 拒绝（附改判条件）：运行时 TSX/QuickJS 加载、签名包、HMR、`package --target web`、
+  **插件自带运行时 UI 面板**（与 `nt_surface.rs` row-bot 裁决：宿主唯一原生入口，冲突）。
+  详见 `docs/architecture/absorption/ABSORPTION-NSH-UI-2026-10-19.md` §1/§3。
+
+### ② 旗舰件：`plugins/scripts/ops/nt_ui_contract.py`
+- 与 `build-prototype.sh` **同款拼接**后解析（parts 的 `<script>` 开口跨 06–11，裸 JS），
+  偏移映射回 `(part, 局部行号)`；结论：真树 ids=96（与 `grep -o 'id="…"'` 实数逐一对上）、
+  交互=47、actions=15、invokes=39、shortcuts=2、flow_tags=3、handlers=51、unparsed=0。
+- 模式：报告 / `--update` / `--check`（漂移）/ `--strict` / `--selftest`（**16 项**合成夹具；
+  脏夹具 7 类 blocking + 2 类 info，干净夹具 0 blocking，改字节 `--check` 必红）。
+- **门首捕（真缺陷，已修）**：`08-script-loaders.html:27` `invoke("task_steps", { task_id })`
+  而 Rust `task_steps(task_id: String)` 经 Tauri 默认 lowerCamel ⇒ 期望键 **`taskId`**（精确匹配、
+  无 snake_case 回退；`main.rs` 全部 `#[tauri::command]` 均裸属性、无 `rename_all`；
+  `invoke` = `window.__TAURI__?.core?.invoke` 无键转换）⇒ 任务面「详情」必然走 catch
+  「加载失败：…」（自 `dbdb5bf76` parts 入库起）。修：载荷键 `taskId`；修后 **0 blocking**。
+- 假阳性三步（每步都「先复现、再修、夹具钉住」）：①全局注释掩码被 HTML 文本
+  `data_dir/plugins/*.json` / `https://` 误触发吞 script 区（95→77）⇒ 剥离只在 script/style 区内 +
+  字符串感知 `code_view`；②shorthand 键 `{ kind }` 未识别 ⇒ 成员态状态机；③动态 id
+  （`row.id="chat-stream"`）与 wrapping `<label>`/`for=` 可及名未识别 ⇒ `dyn_ids` 排除 + label 来源；
+  另加 `class_refs`（`querySelectorAll(".x")` 等）使 J8 不再误报类接线元素。
+- **R-GRAN 再犯留痕（不删原判）**：枚举 `.panel-x` 时用 `grep | head -20` 截断 ⇒ 曾误判
+  「四处『收起面板』按钮全死」；复核 `11-script-boot.html:141` 已有
+  `querySelectorAll(".panel-x") → togglePanel()` ⇒ **证伪**。截断 grep 只能支持「存在」，不能支持「不存在」。
+
+### ③ Rust 两条（同会话接到生产）
+- `nt_plugins`：`PluginManifest.unknown_keys`（`#[serde(skip)]`）+ `known_keys()`（测试锁
+  `known_keys_matches_serialized_fields`）+ `parse_manifest()`（`load_dir`/`install_plugin`/`load_single`
+  三处统一）+ `audit` 新缺口 `unknown_keys`（**非 blocking**，零迁移成本优先）+ `nearest_known_key`
+  （规范化相等或编辑距离 ≤2 才猜）。对位 nsh「未知键=构建错误」→ 本产品「必被记录 + 给修法」。
+- `nt_screen_record`：`default_output_dir` 原硬编码 `$HOME/.neobot` ⇒ `NEOBOT_DATA_DIR=$TMPD`
+  的隔离实例录屏**写进人类目录**（隔离实例产物逃逸，实测踩到）。改纯函数
+  `default_output_dir_from`（与 `nt_config::from_env` 同口径：trim 后非空才认）+ 单测 3 例。
+- `cargo test -p neotrix-neobot --lib`：**1154 passed**（接前 1149，+5 含新增测试）；`nt_lock_audit` 0 处。
+
+### ④ 提交与门记录
+- `0d9c9f1bb` desktop-ui parts 修复 + prototype 重生成（4 文件 6+/6-）。
+- `f8b0588d3` 工具 + 契约 JSON + README + task-index（95→96 条）+ CI 步 + 吸收文档（6 文件）。
+- `b5ffe129f` Rust 两条 + 编译面同步（4 文件 231+/9-）。
+- ⚠️ 期间他窗在我 A 之后提交 `dea9e2244`（其 handoff，未碰我的文件；其记录里把 14:56–14:58
+  的 nsh 熔炼标为「他窗」= 本窗）。三次提交均 `--only` 显式路径 + 提交后 `git log -S` 归属自查通过。
+- 门：`--check --strict` rc=0；`--selftest` **16/16**；`check-ci-refs.sh --strict` rc=0（bad refs 0）；
+  `nt_ci_wiring.py` PASS（结构无排序错误/无静默放行）。
+
+### ⑤ 收工自查
+- [x] `git commit --only` 三次 + `git log -S`/`git show --stat` 双向归属自查（无他窗文件混入）。
+- [x] 交接 stamp：本补充落章（改后重 stamp）。
+- [ ] **未做（明确挂账）**：
+  1. **desktop-ui release 重建**（把新 prototype + 新 Rust 编进二进制）—— 起建时他窗有 2 个
+     `cargo test -p neotrix` 在跑，按「禁多窗口同时重型构建」延后；重建后**需真窗复验任务面详情**
+     （点开一个任务 → 步骤列表不再「加载失败」）。
+  2. bundle E2E（`tauri build --bundles app --no-sign`；核 `Resources/NeoTrix.icns` + plist
+     `CFBundleIconFile`）—— 同上延后。
+  3. `nt_neobot_realprobe.py` 门修复（进程解析改手动遍历匹配 unix id、`--selftest` 重跑、live R1–R3、
+     task-index 登记 + CI selftest 步）—— 本轮未动；是「真窗自动化」缺口的正解路径。
+  4. CI 新步首跑（同旧账：推 feature 分支不触发，待 PR/合并）。
