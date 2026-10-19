@@ -4,7 +4,7 @@
 > **主目标**：以 claude-code 为对照物，收口 neocode hooks 引擎（`docs/architecture/design/DESIGN-NEOCODE-HOOKS-ENGINE-2026-10-16.md` §D8）的上游兼容缺口。
 > **方法**：URL-only 熔炼（NTS-B10）——raw 主路径 `raw.githubusercontent.com` 取许可/README/CHANGELOG；官方 hooks 参考 `code.claude.com/docs/en/hooks` 实读（与 `docs.anthropic.com/en/docs/claude-code/hooks` 实测同页）；**双轮独立取证**——首轮全仓侦察（codeload 快照）＋二轮逐条**原句核证**（二轮修正 3 点，见 §4）。
 > **许可判据（硬）**：根 `LICENSE.md`（raw 直读）全文＝"© Anthropic PBC. All rights reserved. Use is subject to Anthropic's Commercial Terms of Service" ⇒ **专有、无代码使用授权**（非 AGPL、非任何开源许可）⇒ 本记录及落地**仅取文档级机制语义，零逐字代码搬运**（与 `crates/nt-neocode-rules/src/nt_neocode_hook_run.rs` 头注同律）。
-> **本篇关键增量**：裁定并落地**命令决策臂 C1＋C2**（§3）；C3／C4 挂起；登记 4 类剩余偏差（§4）。
+> **本篇关键增量**：裁定并落地**命令决策臂 C1＋C2**（§3）；**C4 落地（§5）／C3 维持挂起（§5）**；登记 4 类剩余偏差（§4）。
 
 ---
 
@@ -47,12 +47,12 @@ hooks 材料可用度排序：官方文档页（主述）＞ `CHANGELOG.md`（�
 | 1 | **exit 2＝阻断**（我方原＝fail-open 按无裁决） | **本批落地**（C1，§3） |
 | 2 | **决策 JSON 双形状**（`hookSpecificOutput.permissionDecision`；顶层 `decision:"block"`） | **本批落地**（C2，§3） |
 | 3 | `ask`／`defer`／`updatedInput` 三态与参数改写 | 未支持（到即注记「未支持」；假承诺律） |
-| 4 | `asyncRewake` 执行面（后台跑＋exit 2 唤醒＋stderr 注入下一轮） | **挂起 C3**（需「下一轮送达」锚点；枚举已在表） |
-| 5 | `${tool_input.*}`（上游 stdin 与 mcp_tool `input` 均有） | **挂起 C4**（前置＝先定我方 Pre/Post payload 字段；§D8.9 改登记为「上游已有真 gap」） |
+| 4 | `asyncRewake` 执行面（后台跑＋exit 2 唤醒＋stderr 注入下一轮） | **维持挂起（2026-10-19 裁决复核，§5.3）**：结果回收与「下一轮」送达为**同一缺失物**（宿主轮次通道）；无消费不建 |
+| 5 | `${tool_input.*}`（上游 stdin 与 mcp_tool `input` 均有） | **本批落地（C4a＋C4b，§5.1/§5.2）**：payload `tool_input` 对象（64KiB 同律）＋mcp `input` 代换（fail-closed） |
 
 有意非目标（记录在案，不算缺口）：prompt/agent handler 型、通用字段 `continue/systemMessage/updatedToolOutput/additionalContext`、事件接线 6/33（无消费不建）。
 
-### 2.4 C3/C4 前置清单（2026-10-19 侦察，非裁定）
+### 2.4 C3/C4 前置清单（2026-10-19 侦察；裁决见 §5）
 
 **C3 asyncRewake**（上游：后台跑＋exit 2 唤醒，stderr（空则 stdout）作 system reminder 注入下一轮）：
 - 现状（grounded）：枚举在 `nt_neocode_hook_run.rs:46`（`AsyncRewake`）；执行面仅 `Async`＋`SessionStart` 兑现（`nt_hook_exec.rs:560-568` spawn 分离线程、`Launched` 行、**join handle 即丢**——无结果回收）；config 面 `async` 仅 bool（`nt_neocode_config.rs:619-621`「AsyncRewake v2.1 前不产出」）⇒ 今日配置无法声明 rewake。
@@ -64,6 +64,8 @@ hooks 材料可用度排序：官方文档页（主述）＞ `CHANGELOG.md`（�
 - 现状（grounded）：Pre payload＝`{"event":"PreToolUse","tool"}`（`nt_neocode.rs:1077`）；Post payload＝`{"event","tool","exit_code"}`（:1096-1101）——**均无工具入参**；入参以扁平串走 `HookToolCtx.tool_args`（Exec＝命令串；Run＝goal 串），仅供 `if` 匹配，不入 payload。
 - 前置锚点：①定 payload `tool_input` 字段形状（对象 vs 现扁平串；Exec 是否拆 cmd/args；Run 的 goal 映射）；②截断律（64KiB 同律）；③代换点与安全（mcp_tool `input` 的 `${tool_input.<path>}` 点路径代入；失败＝fail-closed 注记，与 `${VAR}` 插值同律的先例见 §D8.11）。
 - 开放问题：点路径语法子集（数组下标？缺键＝空串还是失败）；`tool_input` 与现有 `hook_event` 注入的共存顺序。
+
+**2026-10-19 同日裁决**：C3 维持挂起、C4 全量落地——决定与实现面见 §5（本清单为侦察底稿，保留不改写）。
 
 ## §3 落地：命令决策臂 C1＋C2（实现面＝`neotrix-core/src/l1_action/nt_hook_exec.rs`）
 
@@ -90,3 +92,28 @@ hooks 材料可用度排序：官方文档页（主述）＞ `CHANGELOG.md`（�
 3. `WorktreeCreate`／`WorktreeRemove` 任何非零退出＝该动作失败——本仓对应事件未接线，登记备查。
 
 剩余偏差（有意，记录）：①解析取**首行**（v1 律）vs 上游**整段单对象**＋多行启发式；②纯文本 stdout：上游「非失败」，我方 `Failed`＋注记；③`UserPromptSubmit`/`SessionStart` 等的纯文本 stdout 注入 context：未兑现（我方不注入）。
+
+## §5 C3／C4 裁决与落地（2026-10-19，同夜收口）
+
+**判决**：C4 **全量落地**（C4a payload＋C4b 代换）；C3 **维持挂起**（判据见 §5.3）。
+
+### 5.1 C4a：payload `tool_input`（决定 §2.4 开放项①）
+
+- **形状裁定**：**对象**（非扁平串）——`{"tool_input": {<键>: <串>}}`；键＝Run→`goal`（goal 原文）、Exec→`prompt`（prompt 或空串；`--file`/`--pipe` 流不回读，与 `if` 面 `tool_args` **同源**）、其余工具→`args`（兜底，形状稳定、不静默丢入参）。Exec **不拆 cmd/args**（payload 构造点只有 prompt 串，实际命令行不在门参流内——拆即发明）。
+- **截断律（开放项②）裁定**：值按 **64KiB 同律**截断（与 exec 面 command stdout／http body 上限同数）＋**char 边界安全**（回退至最近 UTF-8 边界）＋尾标 `…[truncated]`（截断不告＝撒谎）。
+- **接线面**：bin Pre/Post 五个委派站点（payload 由门参 `tool_args` 同源构造，与 `if` 面单源不漂）；TUI 四事件面无工具上下文，不涉。
+- 实现：`nt_neocode.rs`（`tool_input_value`／`cap_hook_input`＋两处 payload 构造）；测试 `hook_payload_carries_tool_input`／`hook_payload_caps_tool_input_at_64kib`。
+
+### 5.2 C4b：`${tool_input.<key>}` 代换（决定 §2.4 开放项③）
+
+- **代换点**：mcp_tool `input_json` 的**字符串值**（任意嵌套）；序＝解 args → 代换 → 注 `hook_event`（`hook_event` 恒为事件原文，不参与代换）。
+- **文法子集**：**单级键** `[A-Za-z_][A-Za-z0-9_]*`（**无**数组下标／嵌套点路径；上游示例均单级）；替换文本**不再扫描**（防注入递归）；非 `tool_input.` 前缀的 `${…}` 原文保留（env 面不在此代换）。
+- **失败语义**：**fail-closed**（§D8.11 同律——不留字面量、不静默空串）——未闭合／坏键／键缺／值非字符串／事件无 `tool_input` 任一 ⇒ 拒发＋Failed 注记。**不做解析期预检**：键为运行期动态；解析期静态拒会**静默丢 handler**（无注记通道），比发射期可见 Failed 更差——假承诺律反向护栏。
+- 实现：引擎单源 rules（`interpolate_tool_input`，lookup 注入）×网桥 core（`substitute_tool_input_args` 树遍历＋拒发）。测试：rules `interpolate_tool_input_substitutes_and_fails_closed`／core `mcp_tool_input_substitution_reaches_args_and_fails_closed`。
+
+### 5.3 C3：维持挂起（复核 §2.4 前置）
+
+- **判据**：①内部异步结果回收通道与②宿主「下一轮」送达面是**同一缺失物**（会话轮次通道）。neocode Exec/Run 为独立进程调用（无共享轮次）；TUI 长驻会话有轮次，但 hook 结果送达面未立项。
+- **拒绝「C3a 先看得见」切分**：单独做①只会新增无人消费的通道——§D8.9 已钉「ledger 落盘存储」非目标（不发明文件）；占屏期打 stderr 会毁画面（§D8.10 呈现分割）⇒ 无非法沉淀面。**无消费不建**。
+- **回访判据（何时重开）**：会话型宿主立项「hook 结果 → 下一轮注入」通道时，C3 与之一并设计；config schema（③）随 ①② 就绪再动。
+- 证据（探针/绿数/提交号）见 `docs/sessions/2026-10/handoff-neocode-c1c2-osc-2026-10-19.md` 追加段。

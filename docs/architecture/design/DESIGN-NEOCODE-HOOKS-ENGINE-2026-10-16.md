@@ -202,7 +202,7 @@ pub enum HookDelivery {
 
 ### D8.9 非目标（留后）
 
-prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`——2026-10-19 claude-code 对账**改登记**：上游 stdin 与 mcp_tool input 均含该面，属真 gap（前置＝先定我方 Pre/Post payload 字段），非单纯非目标，裁定见 `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md` §2.3；`allowedEnvVars` 面已随 v2.1 落地，见 §D8.4）、跨进程
+prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`——2026-10-19 claude-code 对账**改登记**后**同夜落地**：payload 字段＋mcp `input` 代换，见 §D8.13；`allowedEnvVars` 面已随 v2.1 落地，见 §D8.4）、跨进程
 后端工具钩子（D1 不变）、Windows 语义、ledger 落盘存储（v2 行式返回，不发明文件）。
 
 ### D8.10 实施勘验记（2026-10-19，`2907c0055`）
@@ -277,3 +277,35 @@ prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`—
   瘫痪／N3 pd-deny 摘除／N4 block 摘除／N5 ask-defer 支路摘除／N6 字段裁决臂摘除——各恰 1 目标
   测红（N1/N3 各 2）＋字节还原 → PS1 24/24。
 - 验证：rules 481/0 · lib 14300p/0f · bin neocode 72/0 · `check --all-targets` 0 error。
+
+### D8.13 C4 落地记（2026-10-19，`1f47256af`）＋C3 维持挂起
+
+来源：claude-code 对账 C3/C4 裁决（吸收记录 `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md` §5）。
+
+- **C4a payload `tool_input`**（兑现「先定我方 Pre/Post payload 字段」前置）：Pre/Post
+  payload 增 `tool_input` **对象**——Run→`goal`（goal 原文）／Exec→`prompt`（prompt 或
+  空串）／兜底工具→`args`（形状稳定，不静默丢入参）；值按 **64KiB 同律**截断
+  （char 边界安全；尾标 `…[truncated]`——截断不告＝撒谎）；构造与 `if` 面
+  `tool_args` 门参同源（五站点不漂）。Exec 不拆 cmd/args（payload 构造点无命令行
+  流——拆即发明）。
+- **C4b 代换面**：mcp_tool `input_json` **字符串值**内 `${tool_input.<单级键>}` 以
+  payload `tool_input` 同键**字符串**值替换（任意嵌套）；序＝解 args→代换→注
+  `hook_event`（hook_event 恒为事件原文，不参与代换）；替换文本不再扫描（防注入
+  递归）；非本前缀 `${…}` 原文保留（env 面不在此代换）。
+  fail-closed（§D8.11 同律——不留字面量、不静默空串）：未闭合／坏键／键缺／值非串／
+  事件无 `tool_input` 任一＝拒发＋Failed 注记；⛔ **不做解析期预检**（键为运行期动态；
+  解析期静态拒会静默丢 handler——记录 §5.2 已钉）。引擎单源 rules
+  （`interpolate_tool_input`，lookup 注入）×网桥 core（`substitute_tool_input_args`
+  树遍历＋拒发）。
+- **C3 维持挂起**：①②锚点为同一缺失物（宿主轮次通道）；无消费不建（§D8.9 已钉
+  ledger 落盘非目标；占屏期不打 stderr）；回访判据＝会话型宿主 hook 送达面立项
+  （记录 §5.3）。
+- **变异探针**（隔离树 `ntprobe_c4` @ `1f47256af`；PS0/PS1 三靶测全绿）：M1 lookup
+  无值→空串（fail-closed 摘除）⇒ rules 1 红＋core 1 红（同判据跨层）／M2 删对象递归
+  ⇒ core 1 红／M3 尾标摘除 ⇒ bin caps 1 红／M4 Exec 键名 prompt→input ⇒ bin carries
+  1 红；四条 `RESTORED_OK`（sha 逐字节对：rules `48c5a4b5…`／core `848493c2…`／bin
+  `7992a2c4…`），还原后树干净。
+- 验证（**干净检出** `1f47256af`）：rules 489/0 · lib 14305p/0f/41i · bin neocode 74/0；
+  主树（含他窗 WIP）：lib 14307p/0f/41i · `check --all-targets` 0 error · lock-audit
+  可疑 0。lib 较同夜 §8.3 基线 14336 少 29＝他窗 shield 叶子 crate 抽取移出（36 枚
+  `#[test]`），非本窗。
