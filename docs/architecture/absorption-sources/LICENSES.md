@@ -424,3 +424,11 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `mlcommons/jailbreak-taxonomy` | **CC-BY-4.0**（⚠️ GitHub API `license.spdx_id` = **`NOASSERTION`**，不构成否定证据；以 `raw…/main/LICENSE` 正文首行 `Creative Commons Attribution 4.0 International Public License` 为准） | 只取分类形状（4 族/8 类/18 叶）；代码内保留 `ABSORPTION_SOURCE_URL` / `SOURCE_LICENSE` 署名常量 |
 
 判定明细见 [ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md](../absorption/ABSORPTION-JAILBREAK-TAXONOMY-2026-10-19.md)。
+
+### 2026-10-19 追加（第七批：用户补充——openbao）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `openbao/openbao` | **MPL-2.0**（raw `LICENSE` 全文直读 + API `spdx_id` 双证） | 文件级弱 copyleft（抄码须保留被抄文件声明、修改件同许可）；本批**零抄码**仅设计参考；判定 C（对照备忘 §8-1） |
+
+判定明细见 [ABSORPTION-USER-BATCH-13-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-13-2026-10-19.md)。
