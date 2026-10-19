@@ -9,12 +9,12 @@
 
 ## 1. 结果摘要（before → after，均为 `--all-features`）
 
-| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | 第三轮后（§10） | 第四轮后（§11） | **第五轮后（§12）** |
-|---|---|---|---|---|---|---|
-| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** |
-| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** | **48（39 vuln + 9 unmaintained + 0 wildcard）** | **40（31 vuln + 9 unmaintained + 0 wildcard）** |
-| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） | ok（同上） | ok（同上） |
-| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） | 1（同上） | 1（同上） |
+| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | 第三轮后（§10） | 第四轮后（§11） | 第五轮后（§12） | **第六轮后（§13）** |
+|---|---|---|---|---|---|---|---|
+| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** |
+| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** | **48（39 vuln + 9 unmaintained + 0 wildcard）** | **40（31 vuln + 9 unmaintained + 0 wildcard）** | **39（31 vuln + 8 unmaintained + 0 wildcard）** |
+| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） | ok（同上） | ok（同上） | ok（同上） |
+| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） | 1（同上） | 1（同上） | 1（同上） |
 
 ⚠️ **口径差备忘**：默认 feature 跑（无 `--all-features`）下 sandbox/self-update 簇不可见
 （本轮实测 before=22 vuln + 9 unmaintained + 5 wildcard；all-features before=59+12+6）。
@@ -58,7 +58,7 @@
 | 测试（neotrix lib） | `cargo test -p neotrix --lib` | 首跑 rc=101：**他窗 WIP 中间态**（见 §6），重试结果见 handoff |
 | deny 前后 | §1 表（洁净基线 worktree 对照） | bans 6→0；advisories −8 |
 
-## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第五轮后 40**）
+## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第六轮后 39**）
 
 | 簇 | 块数 | 宿主链 | 裁决 |
 |---|---|---|---|
@@ -67,9 +67,9 @@
 | **rustls 0.21 + webpki 0.101** | ~~5~~ → **0** | rustls 0.21.12 ×2 + webpki 0.101.7 ×3（←tokio-rustls 0.24）—— **全清**（sct 0.7.1 顺带离树） | ✅ 已修（§10）：rustls→0.23 + tokio-rustls→0.26，ring provider 显式化（与树内 hyper-rustls 统一，零新增依赖）+ `_NoCertVerifier` danger 4 方法 + 握手冒烟测试入库 |
 | **zip** | ~~9~~ → **3** | 1.1.4 与 2.4.2 **双离**（三宿主升 zip 9 + self_update 1.3.1→^9）；残 8.6.0←anydoc 0.2.4（最新，卡上游） | ✅ 已修（§8）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
 | **self_update 0.42** | ~~3~~ → **0** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 —— **全清** | ✅ 已修（§8）：0.42→1.3.1（default 集即原 `["rustls"]` 等价面）；API 零改动（check4 rc=0 实证）；归档路径行为建议随下次真实发布验证 |
-| **长尾上游** | ~~7~~ → **6** | ~~fxhash（←selectors 0.25←scraper 0.19.1）~~ ✅ 已清（§11）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser 0.25.1（←lopdf **0.42**（0.44 已弃）+ neotrix-core 死声明 + neotrix-types pdf.rs 实调 6 处 + **pdf-inspector 1.19←anydoc 0.2.4**）· bincode 2.0.1（全系停维；←neotrix 本体直引） | fxhash ✅ **已清（§11）**。其余：zim / tun-rs 上游最新仍带（监控）；**bincode = 唯一可清项**（唯一依赖者 = neotrix 本体；代码面仅 `save.rs` 3 调用点 ⇒ 轮 6 候选：换格式 + legacy 兼容，见 §12.5）；**ttf-parser = 上游卡死（修正）**：lopdf 0.44 已弃 ttf-parser，但 **pdf-inspector（←anydoc）弧卡上游** ⇒ 我方三弧（死声明/升 0.44/迁 skrifa）全清亦不足以清块，见 §12.5 |
+| **长尾上游** | ~~7~~ → **5** | ~~fxhash（←selectors 0.25←scraper 0.19.1）~~ ✅ 已清（§11）· ~~bincode 2.0.1（全系停维；←neotrix 本体直引）~~ ✅ **已清（§13）** · memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser 0.25.1（←**pdf-inspector 1.19←anydoc 0.2.4**） | fxhash ✅（§11）；**bincode ✅（§13，RUSTSEC-2025-0141 离树：`save.rs` → `serde_json` + 断档测试；`ttf-parser` 死声明删除与 `lopdf 0.42→0.44` 为同轮卫生项，不单独计块）**。其余：zim 3 / tun-rs 1 / ttf-parser 1 上游最新仍带（监控）；**ttf-parser = 上游卡死（修正）**：lopdf 0.44 已弃，但 pdf-inspector（←anydoc）弧卡上游 ⇒ 我方三弧全清亦不足以清块 |
 
-块数核对（第五轮后）：31 + ~~8~~ + ~~5~~ + 3 + 0 + 6 = **40** ✓（净清 8 = wasmtime 42 直引离树；第四轮快照为 48）
+块数核对（第六轮后）：31 + ~~8~~ + ~~5~~ + 3 + 0 + 5 = **39** ✓（净清 1 = bincode 离树；第五轮快照为 40）
 
 ## 6. 并发注记（按纪律记录，不归因他人）
 
