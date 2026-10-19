@@ -4,6 +4,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
+use super::pricing;
+
 // ═══════════════════════════════════════════════════════════════════
 // ML Predictor — 预测请求延迟和成功率
 // ═══════════════════════════════════════════════════════════════════
@@ -220,10 +222,24 @@ impl IntelligentRouter {
                 score -= pw.avg_latency.as_millis() as f64 * 0.1;
             }
 
-            // 成本约束
+            // 成本约束 — 已知模型走「价格真源」估算; 未知模型中性回退到调用方
+            // 登记的 `cost_per_1k`（不臆造价格, 恒 0 注册时即旧行为）。
+            // 路由期只有输入侧 token 量: 缓存读=0、输出=0 —— 不臆造输出比例;
+            // 调用方若要含输出/缓存的精确估算, 走 pricing::estimate_cost_usd 全参。
             if let Some(budget) = profile.cost_budget {
-                let est_cost = (profile.token_estimate as f64 / 1000.0) * pw.cost_per_1k;
+                let est_cost = match pricing::estimate_cost_usd(
+                    &pw.provider,
+                    u64::from(profile.token_estimate),
+                    0,
+                    0,
+                ) {
+                    // 已知模型: 牌价估算（免费/本地档为真 0 价, 非未知中性）。
+                    Some(est) => est.total_usd(),
+                    // 未知模型: 沿用调用方成本字段（保持既有评分结构）。
+                    None => (profile.token_estimate as f64 / 1000.0) * pw.cost_per_1k,
+                };
                 if est_cost > budget {
+                    // 超预算惩罚, 上限 4× 预算（沿用旧口径, 保证有限罚分）。
                     score -= 50.0 * (est_cost / budget).min(4.0);
                 }
             }
@@ -410,5 +426,76 @@ mod tests {
 
         let result = router.route(&profile).unwrap();
         assert_eq!(result, "cheap");
+    }
+
+    #[test]
+    fn test_route_cost_monotone_for_known_models() {
+        // HONESTY: 验证「价格真源」接线后的成本项单调性 —— 同预算下更贵的已知
+        // 模型罚分更重 ⇒ 更便宜者胜。两个成本字段故意反设（opus=0.0,
+        // deepseek=10.0）: 若评分器仍偷懒只吃调用方字段, 胜负会反转 ⇒
+        // 该测试能证伪「真源未接线」。
+        let router = IntelligentRouter::new();
+        router.register_provider(ProviderWeight {
+            provider: "claude-opus-5".into(),
+            weight: 1.0,
+            avg_latency: Duration::from_millis(100),
+            error_rate: 0.0,
+            cost_per_1k: 0.0, // 过时字段 — 已知模型不应采纳
+        });
+        router.register_provider(ProviderWeight {
+            provider: "deepseek-v4-flash".into(),
+            weight: 1.0,
+            avg_latency: Duration::from_millis(100),
+            error_rate: 0.0,
+            cost_per_1k: 10.0, // 虚高字段 — 亦不应采纳
+        });
+
+        let profile = RequestProfile {
+            complexity: 0.5, // 不触发延迟项, 隔离成本项
+            token_estimate: 1_000_000,
+            latency_sla: Duration::from_secs(10),
+            requires_streaming: false,
+            cost_budget: Some(0.05), // 两者都超预算: opus $5.00 vs flash $0.15
+        };
+
+        let result = router.route(&profile).expect("应选出 provider");
+        assert_eq!(result, "deepseek-v4-flash", "更便宜的已知模型应胜出");
+    }
+
+    #[test]
+    fn test_route_known_free_tier_beats_over_budget_paid() {
+        // HONESTY: 验证免费档是「真 0 价」而非未知中性 —— 即便 groq 延迟高
+        // （1000ms, 吃复杂度罚分）且成本字段被误设为 1.0, 0 价真源也应让它在
+        // 极小预算（$0.01）下胜过贵价 opus。若免费档未接线（走 1.0 回退, 罚满
+        // -200), groq 将反输 ⇒ 可证伪。
+        let router = IntelligentRouter::new();
+        router.register_provider(ProviderWeight {
+            provider: "groq/llama-3.3-70b-versatile".into(),
+            weight: 1.0,
+            avg_latency: Duration::from_millis(1000),
+            error_rate: 0.0,
+            cost_per_1k: 1.0, // 误设字段 — 免费档应无视它
+        });
+        router.register_provider(ProviderWeight {
+            provider: "claude-opus-5".into(),
+            weight: 1.0,
+            avg_latency: Duration::from_millis(100),
+            error_rate: 0.0,
+            cost_per_1k: 0.0,
+        });
+
+        let profile = RequestProfile {
+            complexity: 0.9, // 高复杂度: groq 吃延迟罚分（-100）, opus 仅 -10
+            token_estimate: 1_000_000,
+            latency_sla: Duration::from_secs(10),
+            requires_streaming: false,
+            cost_budget: Some(0.01),
+        };
+
+        let result = router.route(&profile).expect("应选出 provider");
+        assert_eq!(
+            result, "groq/llama-3.3-70b-versatile",
+            "0 价免费档应胜过超预算贵价档"
+        );
     }
 }
