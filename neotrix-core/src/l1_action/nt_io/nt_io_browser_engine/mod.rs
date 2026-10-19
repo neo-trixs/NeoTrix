@@ -650,6 +650,13 @@ mod tests {
             "0.0.0.0",
             "[::1]",
             "example.com.",
+            // P3 补：mapped v6 / inet_aton 短写 / 整数 / 0x 形式
+            "::ffff:127.0.0.1",
+            "::ffff:7f00:1",
+            "127.1",
+            "2130706433",
+            "0x7f000001",
+            "0x7f.0.0.1",
         ] {
             // 尾点由函数内规范化：example.com. 应放行，其余拒绝
             let should_refuse = host.trim_end_matches('.') != "example.com";
@@ -657,6 +664,32 @@ mod tests {
         }
         for host in ["example.com", "8.8.8.8", "1.1.1.1", "172.32.0.1", "192.169.1.1"] {
             assert!(!ssrf_refused(host), "should allow {host}");
+        }
+        // P3 补：公网整数/十六进制写法仍放行
+        for host in ["134744072", "0x08080808"] {
+            assert!(!ssrf_refused(host), "should allow {host}");
+        }
+    }
+
+    #[test]
+    fn test_is_private_ip() {
+        use std::net::IpAddr;
+        for s in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.1",
+            "169.254.169.254",
+            "::1",
+            "fe80::1",
+            "fc00::1",
+            "::ffff:127.0.0.1",
+        ] {
+            let ip: IpAddr = s.parse().expect("ip literal");
+            assert!(is_private_ip(ip), "{s}");
+        }
+        for s in ["8.8.8.8", "1.1.1.1", "2606:4700:4700::1111"] {
+            let ip: IpAddr = s.parse().expect("ip literal");
+            assert!(!is_private_ip(ip), "{s}");
         }
     }
 

@@ -14,24 +14,21 @@ pub(crate) fn ssrf_refused(host: &str) -> bool {
     if h.ends_with(".localhost") || h.ends_with(".internal") || h.ends_with(".local") {
         return true;
     }
-    // IPv4 私网段
-    let parts: Vec<&str> = h.split('.').collect();
-    if parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok()) {
-        let oct: Vec<u8> = parts.iter().map(|p| p.parse().unwrap_or(0)).collect();
-        if oct[0] == 127 || oct[0] == 10 {
+    // IPv4 私网段（点分 / inet_aton 短写 / 十进制整数 / 0x 十六进制 —— 浏览器对
+    // 这些写法都可能按 IPv4 连接：http://2130706433/ 即 127.0.0.1，P3 补）
+    if ssrf_refused_v4(h) {
+        return true;
+    }
+    // P3：IPv4-mapped IPv6（::ffff:127.0.0.1 / ::ffff:7f00:1）—— 浏览器按 IPv4
+    // 连接，字面量检查原先不认 ⇒ 归一化后按 IPv4 规则复核。
+    if let Some(tail) = h.strip_prefix("::ffff:") {
+        if ssrf_refused_v4(tail) {
             return true;
         }
-        if oct[0] == 172 && (16..=31).contains(&oct[1]) {
-            return true;
-        }
-        if oct[0] == 192 && oct[1] == 168 {
-            return true;
-        }
-        if oct[0] == 169 && oct[1] == 254 {
-            return true;
-        }
-        if oct == [0, 0, 0, 0] {
-            return true;
+        if let Some(oct) = mapped_v6_octets(tail) {
+            if ssrf_refused_octets(oct) {
+                return true;
+            }
         }
     }
     // IPv6 回环/未指定/链路本地/唯一本地
@@ -43,6 +40,89 @@ pub(crate) fn ssrf_refused(host: &str) -> bool {
         return true;
     }
     false
+}
+
+/// IPv4 私网判定（三种字面量写法；非 IPv4 形态返回 false）。
+fn ssrf_refused_v4(h: &str) -> bool {
+    let h = h.trim();
+    if h.is_empty() {
+        return false;
+    }
+    let parts: Vec<&str> = h.split('.').collect();
+    match inet_aton_octets(&parts) {
+        Some(o) => ssrf_refused_octets(o),
+        None => false,
+    }
+}
+
+/// 私网/回环/元数据 IPv4 八位组判定（字面量与 DNS 解析结果共用单一判据）。
+fn ssrf_refused_octets(o: [u8; 4]) -> bool {
+    o[0] == 127
+        || o[0] == 10
+        || (o[0] == 172 && (16..=31).contains(&o[1]))
+        || (o[0] == 192 && o[1] == 168)
+        || (o[0] == 169 && o[1] == 254)
+        || o == [0, 0, 0, 0]
+}
+
+/// inet_aton 风格解析：`2130706433` / `0x7f000001` / `127.1` / `0x7f.0.0.1`。
+/// ⚠️ 前导 0 按十进制而非八进制解释（Chrome 用八进制）⇒ 可能**过度拒绝**
+/// 少数公网写法（安全方向，接受）。
+fn inet_aton_octets(parts: &[&str]) -> Option<[u8; 4]> {
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let mut vals = [0u64; 4];
+    for (i, p) in parts.iter().enumerate() {
+        if p.is_empty() {
+            return None;
+        }
+        let v = if let Some(hex) = p.strip_prefix("0x") {
+            u64::from_str_radix(hex, 16).ok()?
+        } else {
+            p.parse::<u64>().ok()?
+        };
+        vals[i] = v;
+    }
+    let n = match parts.len() {
+        4 => (vals[0] << 24) | (vals[1] << 16) | (vals[2] << 8) | vals[3],
+        3 => (vals[0] << 24) | (vals[1] << 16) | vals[2],
+        2 => (vals[0] << 24) | vals[1],
+        1 => vals[0],
+        _ => return None,
+    };
+    if n > 0xffff_ffff {
+        return None;
+    }
+    Some((n as u32).to_be_bytes())
+}
+
+/// `::ffff:7f00:1` 形式的两段 u16 → IPv4 八位组（点分形式走 `ssrf_refused_v4`）。
+fn mapped_v6_octets(tail: &str) -> Option<[u8; 4]> {
+    let mut it = tail.split(':');
+    let a = u16::from_str_radix(it.next()?, 16).ok()?;
+    let b = u16::from_str_radix(it.next()?, 16).ok()?;
+    if it.next().is_some() {
+        return None;
+    }
+    Some([(a >> 8) as u8, (a & 0xff) as u8, (b >> 8) as u8, (b & 0xff) as u8])
+}
+
+/// DNS 解析结果的私网判定（咽喉点用；含 IPv4-mapped IPv6 归一化）。
+pub(crate) fn is_private_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => ssrf_refused_octets(v4.octets()),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return ssrf_refused_octets(v4.octets());
+            }
+            let s = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (s & 0xffc0) == 0xfe80
+                || (s & 0xfe00) == 0xfc00
+        }
+    }
 }
 
 /// allowlist 判定（精确或后缀匹配，大小写不敏感）

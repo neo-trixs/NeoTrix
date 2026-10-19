@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use super::BrowserEngine;
 use super::super::error::BrowserError;
 use super::super::fetch::{parse_robots_disallows, robots_denied};
-use super::super::policy::{domain_allowed, ssrf_refused};
+use super::super::policy::{domain_allowed, is_private_ip, ssrf_refused};
 
 impl BrowserEngine {
     pub(crate) async fn polite_wait(&self, url: &str) -> Result<(), BrowserError> {
@@ -24,6 +24,25 @@ impl BrowserEngine {
         if let Some(list) = self.config.allowed_domains.as_ref() {
             if !domain_allowed(&host, list) {
                 return Err(BrowserError::DomainDenied(host));
+            }
+        }
+        // P3：字面量检查兜不住「公网域名解析到回环/私网」（lvh.me / localtest.me /
+        // nip.io 等）。在单一咽喉点做一次**有界**解析：任一结果落私网即拒。
+        // 解析失败/超时 ⇒ 放行（浏览器自身也会解析失败 ⇒ 无可达目标；不 fail-closed
+        // 是为避免瞬时 DNS 故障判死整条能力链。**DNS rebinding 的「首解析可信、
+        // 后续变脸」窗口仍在**——彻底解法是连接级固定 IP，另立项）。
+        let port = parsed.port_or_known_default().unwrap_or(443);
+        let resolve_target = format!("{host}:{port}");
+        if let Ok(Ok(addrs)) = tokio::time::timeout(
+            Duration::from_millis(1500),
+            tokio::net::lookup_host(resolve_target.as_str()),
+        )
+        .await
+        {
+            for addr in addrs {
+                if is_private_ip(addr.ip()) {
+                    return Err(BrowserError::SsrfRefused(format!("{host} -> {}", addr.ip())));
+                }
             }
         }
         // 429 冷却：周期内直接拒收，不再打请求

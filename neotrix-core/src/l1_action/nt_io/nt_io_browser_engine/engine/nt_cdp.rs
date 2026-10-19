@@ -23,6 +23,21 @@ use super::super::types::{
     BrowserAction, BrowserResult, PageSnapshot, ScrollDirection, VerifyBlock, verify_for,
 };
 
+/// P3：选择器未命中的迷惑错误映射 —— chromiumoxide 的 `find_element` 在
+/// `DOM.querySelector` 未命中时拿到 nodeId=0，随后 `Element::new` 发
+/// `DOM.describeNode` ⇒ Chrome 原样报 `Error -32000: Could not find node with
+/// given id`。该文案对调用方毫无指向性 ⇒ 统一映射为明确的「selector not found」。
+#[cfg(feature = "stealth-net")]
+fn map_find_element_err(op: &str, selector: &str, e: impl std::fmt::Display) -> BrowserError {
+    let msg = e.to_string();
+    if msg.contains("Could not find node") {
+        return BrowserError::ActionFailed(format!(
+            "cdp {op} '{selector}': selector not found（DOM.querySelector 未命中；若节点由 js/异步渲染生成，先等待或改用 text body 确认页面）"
+        ));
+    }
+    BrowserError::ActionFailed(format!("cdp {op} '{selector}': {msg}"))
+}
+
 // ============================================================================
 // P1：CDP 事件计数（console 错误 / 失败请求）
 // ============================================================================
@@ -45,6 +60,29 @@ pub(crate) fn is_console_error(kind: &ConsoleApiCalledType) -> bool {
 #[cfg(feature = "stealth-net")]
 pub(crate) fn is_net_failure(canceled: Option<bool>) -> bool {
     !matches!(canceled, Some(true))
+}
+
+#[cfg(all(test, feature = "stealth-net"))]
+mod p3_error_mapping {
+    use super::*;
+
+    #[test]
+    fn selector_not_found_is_actionable() {
+        let err = map_find_element_err(
+            "click",
+            "#missing",
+            "Error -32000: Could not find node with given id",
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("selector not found"), "msg={msg}");
+        assert!(msg.contains("#missing"), "msg={msg}");
+    }
+
+    #[test]
+    fn other_errors_pass_through() {
+        let err = map_find_element_err("text", "#x", "some other failure");
+        assert!(err.to_string().contains("some other failure"));
+    }
 }
 
 #[cfg(all(test, feature = "stealth-net"))]
@@ -428,9 +466,10 @@ impl BrowserEngine {
             }
             BrowserAction::Click { selector } => {
                 let page = self.cdp_page(session_id).await?;
-                let el = page.find_element(selector.clone()).await.map_err(|e| {
-                    BrowserError::ActionFailed(format!("cdp click '{selector}': {e}"))
-                })?;
+                let el = page
+                    .find_element(selector.clone())
+                    .await
+                    .map_err(|e| map_find_element_err("click", selector, e))?;
                 el.click()
                     .await
                     .map_err(|e| BrowserError::ActionFailed(format!("cdp click: {e}")))?;
@@ -439,9 +478,10 @@ impl BrowserEngine {
             }
             BrowserAction::Type { selector, text } => {
                 let page = self.cdp_page(session_id).await?;
-                let el = page.find_element(selector.clone()).await.map_err(|e| {
-                    BrowserError::ActionFailed(format!("cdp type '{selector}': {e}"))
-                })?;
+                let el = page
+                    .find_element(selector.clone())
+                    .await
+                    .map_err(|e| map_find_element_err("type", selector, e))?;
                 el.click()
                     .await
                     .map_err(|e| BrowserError::ActionFailed(format!("cdp focus: {e}")))?;
@@ -537,9 +577,10 @@ impl BrowserEngine {
             }
             BrowserAction::Press { selector, key } => {
                 let page = self.cdp_page(session_id).await?;
-                let el = page.find_element(selector.clone()).await.map_err(|e| {
-                    BrowserError::ActionFailed(format!("cdp press '{selector}': {e}"))
-                })?;
+                let el = page
+                    .find_element(selector.clone())
+                    .await
+                    .map_err(|e| map_find_element_err("press", selector, e))?;
                 el.press_key(key.clone())
                     .await
                     .map_err(|e| BrowserError::ActionFailed(format!("cdp press: {e}")))?;
@@ -553,9 +594,10 @@ impl BrowserEngine {
             }
             BrowserAction::GetText { selector } => {
                 let page = self.cdp_page(session_id).await?;
-                let el = page.find_element(selector.clone()).await.map_err(|e| {
-                    BrowserError::ActionFailed(format!("cdp text '{selector}': {e}"))
-                })?;
+                let el = page
+                    .find_element(selector.clone())
+                    .await
+                    .map_err(|e| map_find_element_err("text", selector, e))?;
                 let text = el
                     .inner_text()
                     .await
