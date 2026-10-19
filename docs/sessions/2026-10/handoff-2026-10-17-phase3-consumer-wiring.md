@@ -1238,3 +1238,84 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 - ⭐ **事故（已补救，记教训）**：首轮 `git commit --only` 路径含**未跟踪**新文件 ⇒ pathspec 错、**整体未提交**；但随后的 `git push` 把他窗已在本地的 `64e944f7b` 推了上去。补救 = `git add` 我自己的两个新文件后重提交。**`--only` 不改变未跟踪语义：新文件必须先 `git add`。**
 
 **F. 遗留**：① windows 15 chronic（`nt_hook_exec`×8 / `nt_tui_app`×7）= **他窗在修**（票 `windows-ledger-42-closure` 注「他窗在修文件内，进程实证」；mtime 17:24/18:26，本窗不碰）；② `nt_policy.rs`×2 = 他窗；③ run-72 在途（`39256231796` @`68edce7ad`，12:58Z 起）→ 回执 §9.22；④ windows 真空面真过 + fmt 棘轮首验 + privacy_guard 11 tests 回显 = **run-73**。
+
+## §9.22 回执 —— run-72 逐面验收 + pdf 编译修复 + URL-only 熔炼（ciembor/agent-rules-books）+ 待吸收队列清零 + 未决裁决（2026-10-19 深夜）
+
+**本批提交（远端已推 `c250be9ac`，此后他窗续推至 `156869959`/`ac66164a2`）**：
+
+| 提交 | 内容 | 验证 |
+|---|---|---|
+| `816b0112d` | pdf 编译回归修复：`neotrix-types` `core/file_parser/pdf.rs:1901` 去 `.expect`——lopdf **0.44** 的 `get_page_content` 返回 `Vec<u8>`（非 Result；registry 源码 `document.rs:594` 实证） | 本机 `cargo check -p neotrix-types` rc=0（**`PDF_CHECK_RC=0`**，14m34s，`/tmp/pdf_check.log`）；CI 复核 = run-73 |
+| `a6dac815d` | URL-only 熔炼吸收 [ciembor/agent-rules-books](https://github.com/ciembor/agent-rules-books)（6 文件 +106/−12；**零新建技能/模块**） | 14×mini 全正文 86,981 B 无 404；README 矩阵 + LICENSE 全文（MIT © 2026 Maciej Ciemborowicz）+ `git ls-remote` 钉版 `893a88a6f`；KB 节点 `smelt_node_1792419551_1`（1 inserted/1 mapped；NT-META + agent-rule-cards；开库 1 行零重复）；主记录 `docs/architecture/absorption/ABSORPTION-AGENT-RULES-BOOKS-2026-10-19.md`（§0–§6）；顺带修 `testing/SKILL.md` 重复两遍的 Mutation Triage 段（`grep -c`=1 复证） |
+| 本提交 | 待吸收队列清零 + 本回执（+ `.attest`） | 见 B / E |
+
+推送回执：`34347ff85..c250be9ac`（随行他窗 1 笔）。`git log -S` 归属自查：`-S "Legacy Code & Characterization (absorbed"` / `-S "Bounded Context (absorbed 2026-10-19"` → 仅 `a6dac815d` ✓；`-S "get_page_content(page_id).expect("` → `816b0112d`（删除侧）✓。
+
+### A. run-72 逐面验收（`39256231796` @`68edce7ad`；34 = 21 绿 / 13 红；run-71 为 23/11）
+
+| 面 | 结论 | 证据 |
+|---|---|---|
+| check(windows) ripgrep 安装 | **✓ 闭合** | 步骤表 "Install ripgrep (windows-latest)" = success（run-71 红面消除） |
+| test(windows) rg panic | **✓ 闭合** | 走到 Job verdict（集成套件全过；`architecture_constraints` rg NotFound panic 面消） |
+| desktop 索引门 | **未验（skipped）** | 前置步 "neobot desktop shell (build --locked)" exit 101 ⇒ 索引门从未执行 |
+| check×3 + coverage | 红 = pdf 编译错 | `816b0112d` 修复（run-73 复核） |
+| clippy×2 | 红 = 1.95 lint 漂移 125 条（跨 114 文件） | sort_by_key 83 + collapsible_match/if 28 + 其他 14；票 `ci-clippy-1.99-lint-drift`（冻结窗口批次） |
+| test(macos/ubuntu) | 红 = arch 7（预期） | `97dc8888f`/`24cfaf382` 均晚于 run-72 靶标 ⇒ run-73 验 |
+| test(windows) | 15 败 = hook_exec×8 + tui_app×7 | `nt_policy`×2 已退场（42 修生效实锤：58→17→15）；余 15 全在 `windows-ledger-42-closure` 既知名单 |
+| security-wiring | 新增 14 条发现（PATH_ONLY 6） | 他窗票（in_progress/high） |
+| ⭐ test(macos) "Egress privacy guard regression" | **步骤表绿但真空**（0 tests） | run-72 靶标 `68edce7ad` 尚无 `24cfaf382` 修复 ⇒ run-73 应回显 `running 11 tests`（该步 continue-on-error） |
+| desktop 锁错误原文 | `error: cannot update the lock file .../desktop-ui/Cargo.lock because --locked was passed`（exit 101；前有 "Updating crates.io index"） | 根因 = 根 crate 变更经路径依赖（`neotrix=../neotrix-core` 等）传导至 desktop-ui 独立锁（详见 D-末条实证） |
+
+### B. 待吸收队列清零（「清理所有待吸收任务」执行回执，2026-10-19 22:44–22:52）
+
+**队列面普查**：
+- `~/.neotrix/pending-absorb.json` = **缺失**（Rust pending 消费者未常驻，既有交接共识）
+- `~/.neotrix/crawl_queue.jsonl` / `kb_pattern.jsonl` / `kb_theory.jsonl` = **缺失**（smelter 四源中仅余已消费标记 `crawl_queue.jsonl.consumed-hfpipe`，44 MB/2031 行）
+- `~/.neotrix/absorb/` = **1 条滞留**（`cycle-1143-d51-gov-repair.json`，2026-08-17）
+- 仓内 `.neotrix/pending-absorb.json` = **1 条陈旧**（2026-09-19 会话记录；全仓 grep 无消费者——仅 home 路径消费 + 注释）
+- `.neotrix/experience/*.md` ×3 = **非队列**（tracked 存档笔记，无 pending 标记；已核）
+
+**落库回执（CLI 直落 `neotrix-experience absorb`，二进制 = `target/debug/neotrix-experience` 22:36 新构建）**：
+
+| 待吸收项 | 落库 | 收据 | 查询实证 |
+|---|---|---|---|
+| `~/.neotrix/absorb/cycle-1143-d51-gov-repair.json`（D51 治理虚标修复，NT-GOVERNANCE） | 7 条 = 1 cycle + 3 pattern + 1 defect + 2 insight | `smelt_1143_1786924800`（written=7, conf=0.50） | `query --session-id cycle-1143-d51-gov-repair` = **7 match**（`branch_1143_0..6`） |
+| `.neotrix/pending-absorb.json`（2026-09-19 架构融合，NT-CORE） | 1 条（content 直落） | `smelt_20260919_1789824000`（conf=0.50） | `query --session-id sess_20260919_architecture_fusion` = **1 match**（`branch_20260919_0_9d7419`） |
+
+**判据（本窗实操，后续复用）**：
+1. ⭐ **会话 JSON 必须带非空 `evidence`**：首轮 7 条全被 quality gate 拒（`confidence=0.10, 无证据/无验证`）；gate 条件 = `confidence < 0.15 && !has_evidence && !has_verified_by`。补记录内锚点（模块名/行数/测试数/「rg 零命中」）后同 payload 全过。
+2. **ts 勘误**：`sess_20260919_architecture_fusion` 原 `ts=1758300000` = **2025-09-19**（错位一年；session_id 与文件 mtime 均指 2026）⇒ 按修正 `ts=1789824000` 吸收，源记录保留原值。
+
+**清标动作**：home 副本改名 `cycle-1143-d51-gov-repair.json.consumed-2026-10-19`（源保留）；仓内 `.neotrix/pending-absorb.json` 删除（内容已落库；git 历史可回溯）。
+
+### C. 裁决台（未决项逐条裁，2026-10-19 23:0x）
+
+| # | 未决项 | 裁决 | 依据 / 复核条件 |
+|---|---|---|---|
+| 1 | pdf 编译红（check×3 + coverage） | **闭合**（待 run-73 CI 复核） | `816b0112d` + 本机 `PDF_CHECK_RC=0` |
+| 2 | clippy×2 = 125 条 lint 漂移 | **不修，归口票 `ci-clippy-1.99-lint-drift`**（冻结窗口批次） | run-71 为 1.94 口径绿；1.95 抬版新增 lint 跨 114 文件；大扫与他窗 WIP 大面积相交（R-P16 家族） |
+| 3 | desktop 锁失配 | **本窗不碰，归口他窗**（desktop-ui 活跃 WIP） | 共享树 `desktop-ui/Cargo.{toml,lock}`/`src/main.rs`/parts 22:41–22:42 仍脏改（base64+屏幕快照特性进行中）；`68edce7ad..34347ff85` 零 desktop-ui 提交 ⇒ run-73 desktop 仍红（预期）。复核：他窗提交后下轮 CI；若仍红按 D-末条配方重生成锁 |
+| 4 | windows 15 chronic | **归口他窗**（票 `windows-ledger-42-closure`） | hook_exec×8 + tui_app×7；本窗不碰在工文件 |
+| 5 | security-wiring 14 新发现 | **归口他窗票**（in_progress/high） | PATH_ONLY 6 等；本窗只记录不改 |
+| 6 | arch 7 红 / egress 真空 / fmt 棘轮 | **run-73 验收**，不重开 | `97dc8888f`/`24cfaf382` 已推；run-72 靶标早于此批 |
+| 7 | `absorb-node` 复跑 dry-run 仍报 would_insert | **观察项，不开票**（重评=再遇即开） | 开库实证 1 行零重复（`batch_1792419551_4bd9996faeddc4b`）；记录 §4/§6-3 |
+| 8 | 吸收台账 dry-run 去重口径 | 并入 #7 | 同上 |
+
+### D. 核心建议（给下一窗 / 他窗）
+
+1. **先验 run-73**（`39267412809` @`34347ff85`，哨兵在跑）：预期 pdf 面转绿、arch 7 消、fmt 棘轮首验、windows arch 组首次真扫描、egress 回显 `running 11 tests`；desktop 仍红 = 预期（他窗锁未提交）。
+2. **desktop 面**：等他窗 desktop-ui 提交落地；若下轮 CI 仍锁红，按 D-末条已验证配方执行（只提交 `desktop-ui/Cargo.lock`）。
+3. **clippy 125**：仅冻结窗口做（干净检出 + 单 commit）；比大扫更稳的备选 = 建 clippy 基线棘轮（同 fmt 模式，`--update-baseline` 归零）。
+4. **windows chronic 15**：他窗验收；看 windows job 步骤表（Job verdict 红但全步绿 = fail-fast off 聚合设计，不是新红）。
+5. **吸收收尾口径**：不投 `pending-absorb.json` 槽（多窗下会漂/丢，既有交接多处实证），一律 `neotrix-experience absorb <file|->`；会话 JSON 必带非空 `evidence` + 合法 `domain`（11 白名单）+ 合法 `type`（6 白名单：pattern/rule/defect/insight/cycle/artifact）。
+6. **待吸收队列已清零**：后续新吸收任务直接落 KB，无需中转。
+
+**D-末条（desktop 锁复现 —— 隔离 worktree，未碰共享树）**：在 tip `156869959` 的 detached worktree（`/tmp/nt-lockfix`）实测三步：① `cargo metadata --locked` → **rc=101**，原文与 CI 逐字一致（`cannot update the lock file ... because --locked was passed`）；② 解锁 `cargo metadata` → rc=0，输出 `Locking 2 packages to latest compatible versions / Updating lopdf v0.42.0 -> v0.44.0 / Adding nt-jailbreak-detect v0.23.0`；③ 复跑 `--locked` → **rc=0** ✓。锁 delta = `desktop-ui/Cargo.lock` **22+/53−**（去 bincode/bincode_derive/unty/virtue/weezl；加 nt-jailbreak-detect；lopdf 0.42→0.44），patch 存 `/tmp/lockfix_delta.patch`。**未提交原因**：共享树 desktop-ui 他窗仍活跃脏改，`--only` 取工作树内容会互踩（同文件双窗并行禁令）。复现 worktree 已 `prune-one --now` 回收（还原锁 diff 后）。
+
+### E. 收工自查（模板 §8 必填）
+
+- **worktree gate**：本窗唯一 worktree（`/tmp/nt-lockfix` 复现用）= `prune-one --now` 已回收（`removed` 回执）；终态 `git worktree list` 余 p1-hooksnap / p2a-symregex / ui-rel2 均他窗，未触碰。
+- **锁审计**：`nt_lock_audit.py` → **rc=0，可疑 0 处**（`/tmp/lock_audit_2023.log`；覆盖本窗 `816b0112d` 的 pdf.rs 改动）。
+- **变异探针**：零（本批无变异测试）；`/tmp` 隔离树外的探针未进共享工作树。
+- **归属自查**：见回执头部 `git log -S` 三检（pdf / 两个技能吸收标记）。
+- **交接 stamp**：本文件 + `.attest` 同批提交（`nt_handoff_attest.py stamp`）。
