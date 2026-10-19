@@ -115,6 +115,7 @@
 - **KB（nodes）**：5 节点 payload 备于 `/tmp/nodes_batch12_2026-10-19.json`（node_type=repository×3 + article×2；judgment=B×1/C×4；doc=本文件）。**实写完成（2026-10-19，固定态 bin sha256 `d6a2364e…`，三段式）**：dry-run `4 would_insert + 1 dup` → 实跑 **4 inserted / 1 duplicated**（命中既有节点 `batch_1792382491_ba1cb824690a9264`＝emil，他窗更早写入；URL 去重裁决，属预期内含，并顺带实证实跑去重路径；收据 `smelt_node_1792406271_4`，written=4, conf=0.53）→ 复跑 dry-run `0 would_insert / 5 would_duplicate`（忠实镜像闭环）。
 - **R-P79 四元组**：五源均完成 原语→对照→判定→动作；**1×B（提名，复评条件 §8-1）+ 4×C** ⇒ 无接线义务。
 - **TODO 新录**：无（未达立项线；备忘 §8）。
+- **复访标记**（2026-10-19 晚外审回填）：`TencentCloud/Octop` 检出前批痕迹 —— `repos.csv` **L540**（2026-10-06 行，旧标签 `MIT-DESIGN-ONLY`，7029★）⇒ 本批 §5 深读后升 `#analyzed`（10036★），两行并存＝台账史；emil 前迹已记（KB 既有节点 `batch_1792382491_ba1cb824690a9264` + batch-10 §2.2 提名）。
 - **子代理痕迹**：两整编子代理只写 `/tmp`（`b12_src_digest_A.md` / `b12_src_digest_B.md`），未碰仓库（自述 git status 中 M 项均他窗既有 WIP，复核过）。
 
 ## §7 方法论注记
@@ -126,7 +127,7 @@
 
 ## §8 未达立项线备忘（重评条件）
 
-1. **emil 数值表注入 design-core motion 节**：频率表 / 缓动决策树（含 ⛔ ease-in）/ 时长表 / 弹簧参数 / GPU 降级替换表 / 13 即报即停触发器 / review 输出格式（Before-After-Why 表 + Block/Approve）——重评条件：下一轮 UI 动效工作或 design-core 迭代（注入时先 `find -mmin` 查活跃性）。
+1. **emil 数值表注入 design-core motion 节**：频率表 / 缓动决策树（含 ⛔ ease-in）/ 时长表 / 弹簧参数 / GPU 降级替换表 / 13 即报即停触发器 / review 输出格式（Before-After-Why 表 + Block/Approve）——**2026-10-19 跟进轮已注入 ✅**（`plugins/skills/design/design-core/SKILL.md` Step 4；注入前活跃判定 = design 目录近 30min 零改动 + `git status` 零 WIP；commit `bfbe6c6e4`）。余项（README 另 11 技能未逐件取源 / 15→9 全量映射表）归 TODO `motion-taste-merge` 跟踪。
 2. **2610.19264 四模式**（能力画像带证据 / 声明—事实对账 / 无偏引爆 / 组合门）——重评条件：吸收管线引入 skill 安全扫描或 `skill_validator` 迭代。
 3. **vercel 三参考**（skill=公共 API 纪律 / 双速阅读 / 反 slop 交叉校验清单）——重评条件：SKILL-SPEC 或 ppt-design 迭代。
 4. **Octop 四对照**（团队=特殊 agent / 主持人最小权能 / 单进程重建 / ACP 双向）——重评条件：neobot 团队或 ACP 外派迭代时逐条对账。

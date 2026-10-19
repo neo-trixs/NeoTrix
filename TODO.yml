@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 22
+  total_items: 23
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -51,12 +51,12 @@ meta:
     total_items 19。'
 items:
 - id: cargo-audit-findings-triage
-  title: 依赖审计（cargo-deny）——五轮修复完成（63→40 块）；余 bincode 可清（轮 6）+ 上游监控（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser）
+  title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
   status: pending
-  priority: high
+  priority: medium
   created: '2026-10-18'
   updated: '2026-10-19'
-  evidence: 2026-10-19 五轮修复（全表见 docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md §8/§10/§11/§12）。
+  evidence: 2026-10-19 六轮修复（全表见 docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md §8/§10/§11/§12/§13）。
     CI 等效 --all-features + 洁净基线：before = 59 vuln + 12 unmaintained + 6 wildcard（rc=3）→
     第一轮后 52 + 11 + 0（bans 硬门转绿：publish=false ×6；净清 8：ed25519 / curve25519 / noyalib /
     rustls 0.23 ×4 / instant；bincode 1.3.3 离树）→ 第二轮后 44 + 10 + 0 = 54（净清 9：zip 1.1.4 ×3 /
@@ -64,11 +64,13 @@ items:
     rustls 0.21.12 ×2 + rustls-webpki 0.101.7 ×3；rustls→0.23 + tokio-rustls→0.26 + 握手冒烟测试）→
     第四轮后 39 + 9 + 0 = 48 块（净清 1：fxhash；scraper 0.19→0.27.0，**代码 0 行**）→
     第五轮后 31 + 9 + 0 = 40 块（净清 8：wasmtime 42.0.2 直引 → 48.0.6，**代码 0 行**；前置 =
-    显式决策抬钉版 1.94.0→1.95.0 已获批执行，check --features sandbox rc=0）。
+    显式决策抬钉版 1.94.0→1.95.0 已获批执行，check --features sandbox rc=0）→
+    第六轮后 31 + 8 + 0 = 39 块（净清 1：bincode 2.0.1 离树——save.rs 3 调用点 → serde_json +
+    断档测试 RUSTSEC-2025-0141；卫生：删 ttf-parser 死声明、lopdf 0.42→0.44、audit.toml 删陈旧
+    ignore，计数不变；断档策略为用户显式裁定）。
     残余裁决：agent-sandbox 31（wasmtime 41 链上游卡死，监控；其中 6 个 advisory ID 与旧 42 双影响，
-    仅随上游抬 41 可清）· zip 8.6.0 三块（anydoc 卡上游）· 长尾 6（zim / tun-rs 上游卡死；
-    bincode = 唯一可清（save.rs 3 调用点，轮 6 换格式 + legacy 兼容）；ttf-parser = 上游卡死修正
-    （pdf-inspector←anydoc 弧，见 triage §12.5））。
+    仅随上游抬 41 可清）· zip 8.6.0 三块（anydoc 卡上游）· 长尾 5（zim 3 / tun-rs 1 / ttf-parser 1；
+    上游最新仍带，监控）。**本地可清项已清零**。
 - id: security-wiring-zero-consumer-triage
   title: security-wiring zero-consumer triage——首轮 243 条完成；余量 235 条按 zone 处决（nt_shield 18 高优先）
   status: in_progress
@@ -243,6 +245,7 @@ items:
   updated: '2026-10-19'
   evidence: ABSORPTION-USER-BATCH-10-2026-10-19.md §2.2；源：emilkowalski/skills @2d228630（MIT；15 条 SKILL.md）。对照面：plugins/skills/design/
     9 技能（design-audit/ui-skill/design-core/ui-reasoning 已有 animation/easing 命中）。验收：15→目标技能逐条映射表 + ≥1 条规则落进技能正文（附死/活态判据）。
+    → 2026-10-19 跟进轮：design-core Step 4 已注入数值表（频率/缓动/时长/弹簧/GPU/即报即停/Block-Approve 输出），commit bfbe6c6e4 ⇒ 验收「≥1 条规则落进技能正文」达成；死/活态判据 = 即报即停触发器对目标代码可机检（`transition` 全属性简写、`scale(0)`、`ease-in` 的 rg 命中即触发例证）。余项 = 15→9 全量映射表。
 - id: skill-tests-coverage
   title: 技能 tests 扩面（覆盖 1/9 → ≥3；含 /jury 盲评器对照）
   status: pending
@@ -302,3 +305,11 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: '来源=a98147c91 字体嵌入修复连带发现（pdf.rs:295-323 代码事实）：候选表无 Noto CJK 路径、 /usr/share/fonts 仅扫深度 1 ⇒ 发行版常见布局（truetype/noto、opentype/noto 等子目录）全不入列， Linux 上 CJK 嵌入可能恒 None。fix 方向=深扫（walkdir）或补候选目录；真覆盖过滤器语义不变。 验收=真实发行版布局用例或实测 + 本机回归绿。'
+
+- id: b10-ledger-backfill
+  title: 'batch-10 台账补录：andee/semantica/squadra/traceway 四源缺 repos.csv/LICENSES 行'
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: '独立复核（SA-1 子代理）2026-10-19：四源仅 KB 节点（batch_1792382491_*），repos.csv/LICENSES.md 双缺（pele/juliobsz/ruflo 仅有前批无标签行；emil 行 L1927/L411 系 batch-12 所落）；batch-10 §3 未声称台账行。阻塞：补录窗口 repos.csv/LICENSES.md 含他窗 octomind WIP（--only 取工作树内容 ⇒ ⛔ 混提交，禁现在改）。验收：四行在册（星数/描述/标签齐）+ LICENSES 补记段 + nt_molt.py --check 过。'
