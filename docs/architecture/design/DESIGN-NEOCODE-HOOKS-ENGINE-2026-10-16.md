@@ -226,14 +226,16 @@ prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`／
   `collected` 复原可改重提）。
 - **v1 行为保持锚**：deny 文案仍含 `hook=PreToolUse/<matcher>`（handler_id 形
   `<matcher>@<cmd0|url|server:tool>`）；`if` 执行面扩到 PostToolUse（工具上下文两事件）。
-- **调用点测试覆盖（如实记账，不报满）**：`fire_post_tool_use_hooks` 本身由
-  `post_tool_use_fires_and_deny_is_advisory`（标记文件＋advisory 矩阵）行为级钉住；但
-  **三处委派调用点**（`cmd_run` capture／非 capture＋`cmd_exec`）**无行为级测试**——
-  `cmd_exec`/`cmd_run` 内部读真实 HOME 的 `managed_only_effective()`（生效时 config 源
-  hook 整组跳过），按既有纪律「单测走门参直传，不碰 HOME」（`cmd_exec` 注记在案）不设
-  环境依赖测试。同族对照：Pre 侧 `exec_gate_check` 调用点已由
-  `exec_gate_runs_hooks_after_rules` 钉住（managed_only 走门参）；v1 的 run 侧 Pre 调用点
-  亦属同族 gap（未钉，一并记账）。便宜收口留 v2.1 候选：`cmd_exec`/`cmd_run` 加
-  `managed_only` 门参（同 `exec_gate_check` 模式）即可行为级钉。
+- **调用点测试覆盖（如实记账 → v2.1 收口）**：`fire_post_tool_use_hooks` 本身由
+  `post_tool_use_fires_and_deny_is_advisory`（标记文件＋advisory 矩阵）行为级钉住。
+  v2 记账（`2907c0055`）：**三处委派调用点**（`cmd_run` capture／非 capture＋`cmd_exec`）
+  **无行为级测试**——`cmd_exec`/`cmd_run` 内部读真实 HOME 的 `managed_only_effective()`
+  （生效时 config 源 hook 整组跳过），按既有纪律「单测走门参直传，不碰 HOME」不设环境依赖
+  测试；同族对照：Pre 侧 `exec_gate_check` 函数已钉（`exec_gate_runs_hooks_after_rules`），
+  v1 的 run 侧 Pre 调用点同族未钉。**v2.1 收口（`dc826e24a`）**：`managed_only` 提为
+  `cmd_run`/`cmd_exec` 门参（唯一生产读点＝dispatch 两调用方）；五站点（run Pre＋run Post×2＋
+  exec Pre＋exec Post）全走门参，由 `cmd_run_sites_honor_gate_param`／
+  `cmd_exec_sites_honor_gate_param` 行为级钉（`/usr/bin/true` 无副作用后端；⛔ macOS 无
+  `/bin/true`）；探针 P45–P49 每站点换回字面 `false` ⇒ 恰 1 目标测红＋字节还原。
 - 验收证据（§D8.8 十一枚变异探针＋V 链）见
   `docs/sessions/2026-10/handoff-neocode-waveA-complete-2026-10-17.md` 追加段 19。

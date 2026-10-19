@@ -770,3 +770,36 @@ v2 路由 `0b6f469e7` 均 ✅）；audit P1-2 行更新（v1 机/门＋v2 路由
 **下一步**：L9 余量＝`/` 搜索条（文档级）；P0-1 v2 遗留（`cmd_run`/`cmd_exec` Post 三委派点无行为级
 测 ⇒ 加 `managed_only` 门参）；Wave D 真机五格（环境触发：LLM 网络＋物理终端）；他窗 4 条 NEW 死链
 待其自理。
+
+### 追加段 23（2026-10-19 · P0-1 v2.1 收口：`managed_only` 门参＋五站点行为级钉＋5/5 探针）
+
+`dc826e24a`（1 文件 +155/−11）。§19「勘验与 gap 记账」末条＋§22「下一步」之 P0-1 v2 遗留闭合。
+
+**收口面**：`cmd_run`／`cmd_exec` 尾加 `managed_only: bool` 门参；五站点改走门参——
+run Pre（`run_gate_check`）＋run Post×2（非 capture／capture）＋exec Pre（`exec_gate_check`）＋
+exec Post；`managed_only_effective()` 降为**唯一生产读点＝dispatch 两调用方**（别名注释同步）。
+既有 7 处测试调用点机械补参。
+
+**新测 2 枚（`#[cfg(unix)]`）**：`cmd_exec_sites_honor_gate_param`／`cmd_run_sites_honor_gate_param`
+——`/usr/bin/true` 无副作用后端（恒定 0、忽略 argv；⛔ macOS 无 `/bin/true`，`ls` 实测）；
+标记文件验 Post 发射／跳过两腿＋Pre deny 拒／跳过两腿；`bare=true`／`json=true` 免预设展示＝不读 HOME。
+
+**验证（隔离面＋探针）**：隔离树 `.worktrees/ntprobe_v21`（基线 `9c34b24d3`＋本 bin 文件）
+PS0 bin **72/0**；探针 **P45–P49 全红（ALL_5_RED_OK）**——每站点换回字面 `false` ⇒ 恰 1 目标测红
+（单测运行）＋字节还原 OK＋PS1 72/0；失败点取证：P45 `true 须跳过 Pre 站`／P46 `非 capture 站
+须吃门参`／P47 `capture 站须吃门参`／P48 `managed_only=true 跳过 Pre hook：Err(…param-gate)`／
+P49 `managed_only=true 须跳过 hook`；探针树已 prune；脚本 `…/opencode/l9b_mutations.py`。
+主树 V 链：bin 全量 **72/0**（70 旧＋2 新）；`check --all-targets -p neotrix` 0；bins build 0。
+
+**本段同提交（文档）**：设计 §D8.10 记账条更新（v2 记账 → v2.1 收口，原判保留）；audit P0-1 行
+追加 v2.1 收口。
+
+**收工自查**：
+- [x] `--only` 提交（1 文件）＋`git log -S` 归属自查（`cmd_run_sites_honor_gate_param`／`P0-1 v2.1` 双探＝唯 `dc826e24a`）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 13:36:25 重跑，bin .rs 落地后）
+- [x] 探针零残留（`prune-one` 后 worktree 列表仅主树）
+- [x] R-P16：改后重读（签名尾／五站点／dispatch 两调用方／既有 7 调用点／两新测）逐处核位
+
+**下一步**：L9 余量＝`/` 搜索条（文档级）；Wave D 真机五格（环境触发）；hooks 余量（`headers`
+静态＋`${VAR}` 插值＝设计 §D8.4 已记 v2.1 候选；MCP fake 服务器 args 回显补强契机）；他窗 4 条 NEW
+死链待其自理。

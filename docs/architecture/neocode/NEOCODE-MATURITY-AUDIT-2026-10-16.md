@@ -20,7 +20,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | P0-3 熔断＋预算＋用量 | ✅ 关 | `04ffce277`（rules breaker＋drive 轮出口＋BreakerTripped＋park 保连击，三探针红） |
 | P0-2 交互问 | ✅ 关（切片） | `b28696b3d`（TTY 当面 y/N＋note，非 TTY 沿旧路） |
 | P0-2b Ask TTL | ✅ 关（进程内宿主） | TTL 15min＋清扫／记录双接线门（探针 2 红）；跨进程文件宿主仍 open |
-| P0-1 hooks 引擎 | ✅ v2 关 | DESIGN `dcef31321`＋v1 运行时 `fab64a6b1`＋**v2 `2907c0055`**（HTTP/MCP 投递＋六事件接线＋`if` 扩 PostToolUse＋装载期注记；11 枚变异探针全红＋V 链见交接段 19；27 事件按设计 D8.7 留表） |
+| P0-1 hooks 引擎 | ✅ v2 关 | DESIGN `dcef31321`＋v1 运行时 `fab64a6b1`＋**v2 `2907c0055`**（HTTP/MCP 投递＋六事件接线＋`if` 扩 PostToolUse＋装载期注记；11 枚变异探针全红＋V 链见交接段 19）＋**v2.1 收口 `dc826e24a`**（`cmd_run`/`cmd_exec` 加 `managed_only` 门参，五站点行为级钉；5 枚探针全红，见交接段 23；27 事件按设计 D8.7 留表） |
 | P1-1 检查点 | ✅ 关 | 存取 `bf87103e7`＋slash 接线（`/checkpoint`／`/resume`＋help 契约） |
 | P1-3 Kitty 发射 | ✅ 关 | `d436c74f3`（`img` 子命令＋真机 163 字节 APC 验证） |
 | P1-4 rounds 语义 | ✅ 本就诚实（注记＋单测锁） | `run_argv_shapes` 在位，零代码 |
