@@ -77,7 +77,7 @@ requirements 照显不强制、keymap 照显未进输入环、doom 只观测不�
 | ID | 缺陷 | 验收 | 量级 |
 |---|---|---|---|
 | P1-1 | TUI 状态无落盘（C1 neocode 侧）：`NtTuiApp` 实录＋需求＋定点落盘＋`/resume` | LongHorizon 每轮独立账＋resume；neobot L5 `/checkpoint` 同构（derives＋REPLACE＋路径注入＋help 棘轮） | Tier2（抄 L5 范式） |
-| P1-2 | W3-B11 输入簇：证据门进真输入环（首任务，✅ 2026-10-18 `518b5b6ea`）＋Keymap→TUI 接线（✅ 2026-10-18 `3ceae0614`：typed 表确立，隔离链 V1-V5 全绿）＋L9 vim 完整机（专用窗） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
+| P1-2 | W3-B11 输入簇：证据门进真输入环（首任务，✅ 2026-10-18 `518b5b6ea`）＋Keymap→TUI 接线（✅ 2026-10-18 `3ceae0614`：typed 表确立，隔离链 V1-V5 全绿）＋L9 vim（✅ 2026-10-19 `0b6f469e7`：v2 路由断层修复＝SLASH_COMMANDS/dispatch/`app_slash` 臂＋`app_key` 前置门＋`toggle_vim` 提取共用；机/门 `fd5d12920`＋`30f179421`） | dsh-TUI 六分支律在真环可测；`/vim` 全键可达（✅ v1+v2；`/` 搜索条除外＝余量）；改键持久往返 | Tier2–3（输入环改动面大，分三批） |
 | P1-3 | Kitty 零发射：`nt_kitty_transmit_png` 生产 0 调用 | 最小闭环二选一：① TUI 预览卡渲染器（backend=Kitty 发射，否则回退卡——回退卡已存在）；② `neocode img show <png>`（读字节→backend 路由→发射／回退，二者单测＋真机各一）。有消费者才算关，R-P79 | Tier2（①需 I6 预览窗联动；②独立可先行） |
 | P1-4 | `--max-rounds` 被后端忽略（有 note 但语义悬空） | 二选一并落文：透传后端支持值，或删旗（删旗需 D11 schema 同步＋漂移门）；不留第三状态 | Tier1 |
 | P1-5 | migrate 执行段（B5 系）：`existing` 传空＋源侧内容枚举未接 | dsh-TUI 确定性律端到端：重导入跳过已存在（UUIDv5 审计）；单测＋一次真仓演练 | Tier2 |

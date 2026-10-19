@@ -729,3 +729,44 @@ benchmark `:69` 占位 P2 注更新。
 ＝先修 v2 路由断层再扩键面（`/` 搜索条同为文档级缺口）；Wave D 真机五格（环境触发：LLM 网络受阻＋
 物理终端/鼠标；两套口径见 audit `:92`／UNIFIED-PLAN §4 表）；他窗 anthropic WIP 1 failed 待其收口；
 他窗 4 条 NEW 死链待其提交时自理。
+
+### 追加段 22（2026-10-19 · L9-A v2 `/vim` 路由断层修复：路由＋前置门＋4/4 探针）
+
+`0b6f469e7`（2 文件 +136/−17）。§21「下一步」之断层闭合：v2 生产 TUI 此前无 `/vim` 路由，
+vim 门结构性不可达（audit P1-2「全键可达」不成立点）。
+
+**修复面**
+- v2 路由：`SLASH_COMMANDS`／`dispatch_slash`／`app_slash_at` 加 `/vim` 臂；`toggle_vim` 从
+  v1 内联提取为公共函数（开＝空 INSERT 缓冲＋清输入；关＝`sync_vim_to_input` 回写），
+  v1 `apply_enter_line` 与 v2 臂共用——单一实现，防两侧漂移。
+- v2 前置 vim 门（`app_key`：命令板模态后、双击 Esc 钟前）：`vim_key_reachable` 镜像 v1
+  `apply_key_vim` 键位映射（Esc｜Enter｜Backspace｜Ctrl+C｜无修饰可打印字符），命中即经尾逻辑
+  直达状态机；其余键（Ctrl+O／Alt+P／方向键等）回落各臂。⛔ 无此门实测红点：Esc 被双击回退钟/
+  工作相中断臂抢先（新 app `working_phase`＝true）、Enter 被斜杠截获抢先（EXEC-PLAN 冲突表之首）。
+- 尾逻辑提为 `app_key_tail`（`apply_key` 委派＋`sync_agent_gate`）：正常键流与前置门共用。
+
+**验证（隔离面＋探针）**
+- 隔离树 `.worktrees/ntprobe_l9`（基线 `cb0d07cd7`＋L9 两文件）：PS0 vim 滤测 16/16。
+- 探针 **P37/P38a/P38b/P39 全红（ALL_4_RED_OK）**：每枚单测运行恰 1 目标测红＋字节还原 OK＋
+  终检 PS1 16/16 绿；探针树已 prune；脚本 `…/opencode/l9_mutations.py`。失败点取证（断言名）：
+  - P37 摘 `NtSlash::Vim` 臂体 ⇒ `/vim 必须开门（v2 路由）`
+  - P38a 关分支去 `state.vim = None` ⇒ `/vim 关（v2 路由）`
+  - P38b `sync_vim_to_input` 断连 ⇒ `INSERT 打字回写`（left ""≠right "abc"）
+  - P39 `vim_key_reachable` 恒 false ⇒ `VIM:NORMAL`（Esc 被工作相中断臂吞）
+- V 链（主树，构建锁串行）：全量 lib **14201p/0f/41i**（他窗 usage 修复 `b8c4254fc` 落地后 R3 转全绿）；
+  `check --all-targets -p neotrix` 0；bins build 0。
+- 新测：`test_slash_vim_opens_gate_in_v2`＋`test_slash_vim_keys_reach_machine_and_close_writes_back`
+  （vim 滤测 16＝v1 14＋v2 2）。
+
+**本段同提交（C 批）**：tasklist L9 行（❓PROPOSED→▶️部分：机 `fd5d12920`／v1 门 `30f179421`／
+v2 路由 `0b6f469e7` 均 ✅）；audit P1-2 行更新（v1 机/门＋v2 路由 ✅；`/` 搜索条＝余量）。
+
+**收工自查**：
+- [x] `--only` 提交（2 文件）＋`git log -S` 归属自查（`vim_key_reachable`／`toggle_vim` 双探＝唯 `0b6f469e7`）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 13:03:22 重跑，L9 .rs 落地后）
+- [x] 探针零残留（`prune-one` 后 worktree 列表仅主树）
+- [x] R-P16：改后重读两文件关键区（前置门／尾助手／映射镜像；`toggle_vim`／`apply_key_vim`）逐处核位
+
+**下一步**：L9 余量＝`/` 搜索条（文档级）；P0-1 v2 遗留（`cmd_run`/`cmd_exec` Post 三委派点无行为级
+测 ⇒ 加 `managed_only` 门参）；Wave D 真机五格（环境触发：LLM 网络＋物理终端）；他窗 4 条 NEW 死链
+待其自理。
