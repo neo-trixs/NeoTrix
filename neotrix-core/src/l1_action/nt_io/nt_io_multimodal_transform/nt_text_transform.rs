@@ -694,6 +694,482 @@ pub fn render_mermaid_ascii(source: &str) -> Option<String> {
     ))
 }
 
+// ── F8：LaTeX 子集 → Unicode 文本（fail-closed，零依赖） ─────────────────────
+
+/// LaTeX 围栏体 → Unicode 文本（F8 TUI 实录入口）。
+///
+/// 接受裸显示式或整体 `$$…$$`/`\[…\]`/`$…$` 包裹；`\\` 产出换行（行首尾
+/// 修剪）、`%` 起行注释。子集之外（未知命令/环境/对齐符/括号不配对/散
+/// `$`）⇒ `None` —— 调用方回退原文，不谎画。超规模（>4000 字符）同样 `None`。
+pub fn render_latex_ascii(source: &str) -> Option<String> {
+    if source.chars().count() > 4000 {
+        return None;
+    }
+    let body = unwrap_latex_body(source);
+    let mut joined = String::new();
+    for raw in body.lines() {
+        let line = strip_latex_comment(raw).trim();
+        if line.is_empty() {
+            continue;
+        }
+        if !joined.is_empty() {
+            joined.push(' ');
+        }
+        joined.push_str(line);
+    }
+    if joined.is_empty() {
+        return None;
+    }
+    let mut c = LatexCursor::new(&joined);
+    let out = render_latex_seq(&mut c, false)?;
+    if !c.done() {
+        return None;
+    }
+    let out = out
+        .split('\n')
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n");
+    if out.is_empty() {
+        return None;
+    }
+    Some(out)
+}
+
+/// 行内公式（`split_inline` 的 `Math` 原始切片，含 `$…$`/`$$…$$` 定界符）
+/// → Unicode 文本。非整体包裹或转换含换行 ⇒ `None`（调用方回退原始切片）。
+pub fn render_latex_inline(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    let inner = if let Some(x) = t.strip_prefix("$$").and_then(|r| r.strip_suffix("$$")) {
+        x
+    } else if let Some(x) = t.strip_prefix('$').and_then(|r| r.strip_suffix('$')) {
+        x
+    } else {
+        return None;
+    };
+    let out = render_latex_ascii(inner)?;
+    if out.contains('\n') {
+        return None;
+    }
+    Some(out)
+}
+
+/// 剥整体包裹（`$$…$$` / `\[…\]` / `$…$`）→ 内层；未整体包裹 ⇒ 原样
+/// （裸显示式）。残留散定界符由扫描器判失败。
+fn unwrap_latex_body(src: &str) -> &str {
+    let t = src.trim();
+    if let Some(x) = t.strip_prefix("$$").and_then(|r| r.strip_suffix("$$")) {
+        return x;
+    }
+    if let Some(x) = t.strip_prefix("\\[").and_then(|r| r.strip_suffix("\\]")) {
+        return x;
+    }
+    if let Some(x) = t.strip_prefix('$').and_then(|r| r.strip_suffix('$')) {
+        return x;
+    }
+    t
+}
+
+/// 去 LaTeX 行注释：首个未被 `\` 转义的 `%` 起截断（`\%` 是字面 %）。
+fn strip_latex_comment(line: &str) -> &str {
+    let b = line.as_bytes();
+    let mut k = 0;
+    while k < b.len() {
+        if b[k] == b'%' && (k == 0 || b[k - 1] != b'\\') {
+            return &line[..k];
+        }
+        k += 1;
+    }
+    line
+}
+
+/// 扫描游标（字符级；围栏体规模有限，`Vec<char>` 直存）。
+struct LatexCursor {
+    chars: Vec<char>,
+    i: usize,
+}
+
+impl LatexCursor {
+    fn new(s: &str) -> Self {
+        Self {
+            chars: s.chars().collect(),
+            i: 0,
+        }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.i).copied()
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let ch = self.peek();
+        if ch.is_some() {
+            self.i += 1;
+        }
+        ch
+    }
+
+    fn done(&self) -> bool {
+        self.i >= self.chars.len()
+    }
+}
+
+/// 顺序扫描（`stop`＝停在 `}` 收束组内层；顶层须到达串尾）。
+fn render_latex_seq(c: &mut LatexCursor, stop: bool) -> Option<String> {
+    let mut out = String::new();
+    loop {
+        let ch = match c.peek() {
+            Some(ch) => ch,
+            None => return if stop { None } else { Some(out) },
+        };
+        match ch {
+            '}' => {
+                if stop {
+                    c.bump();
+                    return Some(out);
+                }
+                return None; // 游离右括号
+            }
+            '{' => {
+                c.bump();
+                out.push_str(&render_latex_seq(c, true)?);
+            }
+            '\\' => {
+                c.bump();
+                out.push_str(&render_latex_command(c)?);
+            }
+            '^' | '_' => {
+                c.bump();
+                out.push_str(&render_latex_script(c, ch)?);
+            }
+            '$' | '%' | '&' | '#' => return None, // 散定界/对齐/宏参：fail-closed
+            '~' => {
+                c.bump();
+                out.push(' ');
+            }
+            _ => {
+                c.bump();
+                out.push(ch);
+            }
+        }
+    }
+}
+
+/// `\` 之后：命令名（字母串）或单字符转义 → Unicode/文本；未知 ⇒ `None`。
+/// 带参命令（frac/sqrt/text 族）在此就地取 `{…}` 参数。
+fn render_latex_command(c: &mut LatexCursor) -> Option<String> {
+    let first = c.bump()?;
+    if !first.is_ascii_alphabetic() {
+        return match first {
+            '\\' => Some("\n".to_string()), // `\\` 换行
+            '{' => Some("{".to_string()),
+            '}' => Some("}".to_string()),
+            '%' => Some("%".to_string()),
+            '&' => Some("&".to_string()),
+            '#' => Some("#".to_string()),
+            '$' => Some("$".to_string()),
+            '_' => Some("_".to_string()),
+            '|' => Some("‖".to_string()),
+            ' ' => Some(" ".to_string()),
+            ',' | ';' | ':' => Some(" ".to_string()),
+            '!' => Some(String::new()),
+            _ => None,
+        };
+    }
+    let mut name = String::from(first);
+    while let Some(ch) = c.peek() {
+        if ch.is_ascii_alphabetic() {
+            name.push(ch);
+            c.bump();
+        } else {
+            break;
+        }
+    }
+    match name.as_str() {
+        "frac" => {
+            let a = render_latex_group(c)?;
+            let b = render_latex_group(c)?;
+            Some(format!("({a})/({b})"))
+        }
+        "sqrt" => {
+            // 可选 `[3]` 指数 → ∛；其余指数 ⇒ None（子集外）。
+            let is_cube = if c.peek() == Some('[') {
+                c.bump();
+                let mut v = String::new();
+                loop {
+                    match c.bump() {
+                        Some(']') => break,
+                        Some(ch) => v.push(ch),
+                        None => return None,
+                    }
+                }
+                if v.trim() != "3" {
+                    return None;
+                }
+                true
+            } else {
+                false
+            };
+            let inner = render_latex_group(c)?;
+            Some(if is_cube {
+                format!("∛({inner})")
+            } else {
+                format!("√({inner})")
+            })
+        }
+        "text" | "mathrm" | "mathbf" | "mathcal" | "operatorname" => render_latex_group(c),
+        "mathbb" => {
+            let inner = render_latex_group(c)?;
+            Some(match inner.as_str() {
+                "R" => "ℝ".to_string(),
+                "C" => "ℂ".to_string(),
+                "N" => "ℕ".to_string(),
+                "Q" => "ℚ".to_string(),
+                "Z" => "ℤ".to_string(),
+                "H" => "ℍ".to_string(),
+                _ => inner,
+            })
+        }
+        _ => latex_glyph(&name).map(str::to_string),
+    }
+}
+
+/// 取一个 `{…}` 参数组 → 渲染内层（`\frac 12` 省略花括号式不在子集内）。
+fn render_latex_group(c: &mut LatexCursor) -> Option<String> {
+    if c.peek() != Some('{') {
+        return None;
+    }
+    c.bump();
+    render_latex_seq(c, true)
+}
+
+/// 上/下标参数：`{…}` 组、单命令（如 `^\alpha`）或单字符；逐字符映射
+/// Unicode；有一个映射不上 ⇒ `^(…)`/`_(…)` 形状回退（仍是真文本）。
+fn render_latex_script(c: &mut LatexCursor, marker: char) -> Option<String> {
+    let inner = match c.peek() {
+        Some('{') => {
+            c.bump();
+            render_latex_seq(c, true)?
+        }
+        Some('\\') => {
+            c.bump();
+            render_latex_command(c)?
+        }
+        Some(ch) => {
+            c.bump();
+            ch.to_string()
+        }
+        None => return None, // `x^` 后无参
+    };
+    if inner.is_empty() {
+        return Some(String::new());
+    }
+    if marker == '^' && inner == "∘" {
+        return Some("°".to_string()); // `^\circ`＝度数（45^\circ → 45°）
+    }
+    let mapped: Option<String> = inner
+        .chars()
+        .map(|ch| if marker == '^' { superscript(ch) } else { subscript(ch) })
+        .collect();
+    Some(mapped.unwrap_or_else(|| format!("{marker}({inner})")))
+}
+
+/// 上标映射（子集；不可映射由调用方回退 `^(…)`）。
+fn superscript(ch: char) -> Option<char> {
+    Some(match ch {
+        '0' => '⁰',
+        '1' => '¹',
+        '2' => '²',
+        '3' => '³',
+        '4' => '⁴',
+        '5' => '⁵',
+        '6' => '⁶',
+        '7' => '⁷',
+        '8' => '⁸',
+        '9' => '⁹',
+        '+' => '⁺',
+        '-' => '⁻',
+        '=' => '⁼',
+        '(' => '⁽',
+        ')' => '⁾',
+        'n' => 'ⁿ',
+        'i' => 'ⁱ',
+        'x' => 'ˣ',
+        't' => 'ᵗ',
+        _ => return None,
+    })
+}
+
+/// 下标映射（子集；不可映射由调用方回退 `_(…)`）。
+fn subscript(ch: char) -> Option<char> {
+    Some(match ch {
+        '0' => '₀',
+        '1' => '₁',
+        '2' => '₂',
+        '3' => '₃',
+        '4' => '₄',
+        '5' => '₅',
+        '6' => '₆',
+        '7' => '₇',
+        '8' => '₈',
+        '9' => '₉',
+        '+' => '₊',
+        '-' => '₋',
+        '=' => '₌',
+        '(' => '₍',
+        ')' => '₎',
+        'a' => 'ₐ',
+        'e' => 'ₑ',
+        'h' => 'ₕ',
+        'i' => 'ᵢ',
+        'j' => 'ⱼ',
+        'k' => 'ₖ',
+        'l' => 'ₗ',
+        'm' => 'ₘ',
+        'n' => 'ₙ',
+        'o' => 'ₒ',
+        'p' => 'ₚ',
+        'r' => 'ᵣ',
+        's' => 'ₛ',
+        't' => 'ₜ',
+        'u' => 'ᵤ',
+        'v' => 'ᵥ',
+        'x' => 'ₓ',
+        _ => return None,
+    })
+}
+
+/// 命令名 → Unicode/文本字形表（子集外 ⇒ `None`）。带参命令不在此表；
+/// `left`/`right` 无字形（其后定界符为普通字符，原样流过）。
+fn latex_glyph(name: &str) -> Option<&'static str> {
+    Some(match name {
+        // 希腊字母（小写）
+        "alpha" => "α",
+        "beta" => "β",
+        "gamma" => "γ",
+        "delta" => "δ",
+        "epsilon" => "ε",
+        "varepsilon" => "ε",
+        "zeta" => "ζ",
+        "eta" => "η",
+        "theta" => "θ",
+        "vartheta" => "ϑ",
+        "iota" => "ι",
+        "kappa" => "κ",
+        "lambda" => "λ",
+        "mu" => "μ",
+        "nu" => "ν",
+        "xi" => "ξ",
+        "omicron" => "ο",
+        "pi" => "π",
+        "varpi" => "ϖ",
+        "rho" => "ρ",
+        "sigma" => "σ",
+        "varsigma" => "ς",
+        "tau" => "τ",
+        "upsilon" => "υ",
+        "phi" => "φ",
+        "varphi" => "ϕ",
+        "chi" => "χ",
+        "psi" => "ψ",
+        "omega" => "ω",
+        // 希腊字母（大写）
+        "Gamma" => "Γ",
+        "Delta" => "Δ",
+        "Theta" => "Θ",
+        "Lambda" => "Λ",
+        "Xi" => "Ξ",
+        "Pi" => "Π",
+        "Sigma" => "Σ",
+        "Upsilon" => "Υ",
+        "Phi" => "Φ",
+        "Psi" => "Ψ",
+        "Omega" => "Ω",
+        // 运算/关系/集合/箭头/点/括号
+        "int" => "∫",
+        "oint" => "∮",
+        "sum" => "∑",
+        "prod" => "∏",
+        "infty" => "∞",
+        "partial" => "∂",
+        "nabla" => "∇",
+        "pm" => "±",
+        "mp" => "∓",
+        "times" => "×",
+        "cdot" => "·",
+        "div" => "÷",
+        "leq" => "≤",
+        "le" => "≤",
+        "geq" => "≥",
+        "ge" => "≥",
+        "neq" => "≠",
+        "approx" => "≈",
+        "equiv" => "≡",
+        "sim" => "∼",
+        "simeq" => "≃",
+        "propto" => "∝",
+        "ll" => "≪",
+        "gg" => "≫",
+        "to" => "→",
+        "rightarrow" => "→",
+        "leftarrow" => "←",
+        "leftrightarrow" => "↔",
+        "Rightarrow" => "⇒",
+        "Leftarrow" => "⇐",
+        "Leftrightarrow" => "⇔",
+        "mapsto" => "↦",
+        "uparrow" => "↑",
+        "downarrow" => "↓",
+        "in" => "∈",
+        "notin" => "∉",
+        "ni" => "∋",
+        "subset" => "⊂",
+        "supset" => "⊃",
+        "subseteq" => "⊆",
+        "supseteq" => "⊇",
+        "cup" => "∪",
+        "cap" => "∩",
+        "setminus" => "∖",
+        "emptyset" => "∅",
+        "varnothing" => "∅",
+        "forall" => "∀",
+        "exists" => "∃",
+        "neg" => "¬",
+        "lnot" => "¬",
+        "wedge" => "∧",
+        "land" => "∧",
+        "vee" => "∨",
+        "lor" => "∨",
+        "angle" => "∠",
+        "perp" => "⊥",
+        "circ" => "∘",
+        "langle" => "⟨",
+        "rangle" => "⟩",
+        "ldots" => "…",
+        "dots" => "…",
+        "cdots" => "⋯",
+        "vdots" => "⋮",
+        "ddots" => "⋱",
+        // 文本式算子（原样词）
+        "sin" => "sin",
+        "cos" => "cos",
+        "tan" => "tan",
+        "log" => "log",
+        "ln" => "ln",
+        "exp" => "exp",
+        "lim" => "lim",
+        "max" => "max",
+        "min" => "min",
+        "det" => "det",
+        // 排版控制（无字形；`\quad` 系给空格）
+        "left" => "",
+        "right" => "",
+        "quad" => "  ",
+        "qquad" => "    ",
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -835,5 +1311,76 @@ mod tests {
         assert!(out.contains("判断"));
         assert!(out.contains('▶'));
         assert!(!out.contains("flowchart"), "源语法不上屏");
+    }
+
+    // ── F8：LaTeX 子集 ──────────────────────────────────────────────────
+
+    #[test]
+    fn render_latex_symbols_and_scripts() {
+        assert_eq!(
+            render_latex_ascii("\\alpha^2 + \\beta_i = \\gamma").expect("renders"),
+            "α² + βᵢ = γ"
+        );
+        assert_eq!(
+            render_latex_ascii("\\int_0^1 x\\,dx").expect("renders"),
+            "∫₀¹ x dx"
+        );
+        assert_eq!(
+            render_latex_ascii("\\sum_{i=1}^{n} i").expect("renders"),
+            "∑ᵢ₌₁ⁿ i"
+        );
+        assert_eq!(
+            render_latex_ascii("x^{ab}").expect("renders"),
+            "x^(ab)" // 上标集外 ⇒ 形状回退（仍为真文本）
+        );
+        assert_eq!(
+            render_latex_ascii("90^\\circ").expect("renders"),
+            "90°" // `^\circ`＝度数
+        );
+    }
+
+    #[test]
+    fn render_latex_frac_sqrt_text_mathbb() {
+        assert_eq!(render_latex_ascii("\\frac{1}{2}").expect("renders"), "(1)/(2)");
+        assert_eq!(render_latex_ascii("\\sqrt{x+1}").expect("renders"), "√(x+1)");
+        assert_eq!(render_latex_ascii("\\sqrt[3]{y}").expect("renders"), "∛(y)");
+        assert_eq!(render_latex_ascii("\\text{单位}").expect("renders"), "单位");
+        assert_eq!(render_latex_ascii("\\mathbb{R}").expect("renders"), "ℝ");
+    }
+
+    #[test]
+    fn render_latex_wrap_breaks_and_comments() {
+        assert_eq!(
+            render_latex_ascii("$$x = 1 \\\\ y = 2$$").expect("renders"),
+            "x = 1\ny = 2"
+        );
+        assert_eq!(render_latex_ascii("\\[a+b\\]").expect("renders"), "a+b");
+        assert_eq!(render_latex_ascii("a % b\nc").expect("renders"), "a c");
+    }
+
+    #[test]
+    fn render_latex_fail_closed_matrix() {
+        for bad in [
+            "",
+            "\\unknowncmd",
+            "x^{a",
+            "\\frac{1}",
+            "\\begin{align}x\\end{align}",
+            "a & b",
+            "a # b",
+            "x $ y",
+            "\\sqrt[2]{x}",
+            "% 只有注释",
+        ] {
+            assert!(render_latex_ascii(bad).is_none(), "must be None: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn render_latex_inline_strip_and_newline_guard() {
+        assert_eq!(render_latex_inline("$x^2$").expect("renders"), "x²");
+        assert_eq!(render_latex_inline("$$E=mc^2$$").expect("renders"), "E=mc²");
+        assert!(render_latex_inline("x^2").is_none(), "非整体包裹");
+        assert!(render_latex_inline("$a \\\\ b$").is_none(), "换行 ⇒ 行内拒绝");
     }
 }

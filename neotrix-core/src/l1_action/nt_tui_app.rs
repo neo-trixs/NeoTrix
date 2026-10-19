@@ -54,6 +54,9 @@ use crate::l1_action::nt_action_facade::{
 use crate::l5_cognition::nt_crystal_core::{ // ALLOW: 裁决：nt_tui_app 是 nt_crystal_core 的 L1 消费者之一（AGENTS.md §6.2 明记「nt_crystal_core 是活路径，L1 有 6 个消费者」），CrystalCore/NtInnerLoop 在本文件被用 13 次，是真驱动关系非偶然引用。与既有先例 nt_action_facade.rs 的 ALLOW（「类型/函数直访，trait-object 不可行」）同类。真解是上收共享核心，当前 ALLOW 保留
     CrystalCore, NtInnerLoop, NtInnerLoopOutcome, NtTaskLoopConfig,
 };
+use crate::l1_action::nt_io::nt_io_multimodal_transform::{
+    render_latex_ascii, render_latex_inline, render_mermaid_ascii,
+};
 use nt_neocode_rules::nt_neocode_agent::{
     builtin_at, builtin_index, effective_steps, invocable_agent, invocable_profiles,
     parse_agent_invocation, primary_next, profile_named, AgentProfile,
@@ -3199,42 +3202,45 @@ fn render_completion_app(
 /// 形状 → 样式映射（F6 接线）：围栏线 `dim`（框线弱化）、围栏内代码行与
 /// 行内码 `meta`（机器内容色系）、其余散文原样。
 ///
-/// F7 文本 tier（2026-10-19）：mermaid 围栏内容先缓冲，闭合时尝试
-/// `render_mermaid_ascii` 真渲染 —— 成功＝围栏块整体替换为 ASCII 图
-/// （开栏 dim ＋ 图行 meta ＋ 收栏 dim）；失败＝**原文回退**（与替换前逐行
-/// 同律，不谎画）。块锚定在**开栏行索引**上（scroll 单位＝转录行号，不随
-/// 替换变形；块内滚动为原子跳过）。LaTeX 仍占位（F8 另行）。未闭合围栏
-/// （转录截断）flush 原文，不替换、不吞行。
+/// F7/F8 文本 tier（2026-10-19）：渲染围栏（mermaid / latex）内容先缓冲，
+/// 闭合时尝试真渲染（`render_mermaid_ascii` / `render_latex_ascii`）——
+/// 成功＝围栏块整体替换为文本图形（开栏 dim ＋ 图行 meta ＋ 收栏 dim）；
+/// 失败＝**原文回退**（与替换前逐行同律，不谎画）。块锚定在**开栏行索引**
+/// 上（scroll 单位＝转录行号，不随替换变形；块内滚动为原子跳过）。行内
+/// `$…$`/`$$…$$` 由 [`MdStream`] 划为 `InlinePart::Math`，`render_latex_inline`
+/// 成功＝转换文（meta），失败＝原样（最大诚实）。未闭合围栏（转录截断）
+/// flush 原文，不替换、不吞行。
 ///
 /// shortcut: 每帧 O(全文) 重扫；若长会话重绘成瓶颈，改为按
 /// `transcript.len()` 增量缓存围栏态。回访点：长会话 perf 预算项出现时。
 fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> {
     let mut md = MdStream::new();
     let mut out = Vec::with_capacity(transcript.len().saturating_sub(scroll));
-    // F7：mermaid 围栏缓冲 —— (开栏行索引, 开栏行原文, 内容行)。
-    let mut mermaid: Option<(usize, String, Vec<String>)> = None;
+    // F7/F8：渲染围栏缓冲 —— (语言, 开栏行索引, 开栏行原文, 内容行)。
+    let mut fenced: Option<(FenceKind, usize, String, Vec<String>)> = None;
     for (i, l) in transcript.iter().enumerate() {
         let seg = md.feed_line(l);
         let in_fence = md.in_fence();
         match &seg {
-            MdSeg::Fence {
-                open: true,
-                lang: FenceLang::Mermaid,
-            } if mermaid.is_none() => {
-                mermaid = Some((i, l.clone(), Vec::new()));
-                continue;
+            MdSeg::Fence { open: true, lang } if fenced.is_none() => {
+                // 只有可渲染语言进缓冲；其余围栏走正常路径（dim 原样）。
+                if let Some(kind) = FenceKind::of(lang) {
+                    fenced = Some((kind, i, l.clone(), Vec::new()));
+                    continue;
+                }
             }
-            _ if mermaid.is_some() => {
+            _ if fenced.is_some() => {
                 match &seg {
                     // 缓冲中遇围栏线＝收栏（MdStream 语义：in_fence 翻面）。
                     MdSeg::Fence { .. } => {
-                        let (oi, open, buf) = mermaid.take().expect("mermaid buffering");
-                        if oi >= scroll {
-                            out.extend(mermaid_block_lines(&open, &buf, l));
+                        if let Some((kind, oi, open, buf)) = fenced.take() {
+                            if oi >= scroll {
+                                out.extend(fenced_block_lines(kind, &open, &buf, l));
+                            }
                         }
                     }
                     MdSeg::Prose(_) => {
-                        if let Some((_, _, buf)) = mermaid.as_mut() {
+                        if let Some((_, _, _, buf)) = fenced.as_mut() {
                             buf.push(l.clone());
                         }
                     }
@@ -3248,8 +3254,8 @@ fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> 
         }
         out.push(md_line(l, &seg, in_fence));
     }
-    // 未闭合 mermaid 围栏（转录截断）：flush 原文回退，不替换、不吞行。
-    if let Some((oi, open, buf)) = mermaid {
+    // 未闭合渲染围栏（转录截断）：flush 原文回退，不替换、不吞行。
+    if let Some((_, oi, open, buf)) = fenced {
         if oi >= scroll {
             out.push(Line::from(Span::styled(open, theme::dim())));
             out.extend(
@@ -3261,13 +3267,38 @@ fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> 
     out
 }
 
-/// F7：mermaid 围栏块 → 实录行。成功＝开栏 dim ＋ ASCII 图（meta）＋收栏 dim；
+/// 可渲染围栏语言（F7 mermaid / F8 latex）；其余语言不进缓冲。
+#[derive(Clone, Copy)]
+enum FenceKind {
+    Mermaid,
+    Latex,
+}
+
+impl FenceKind {
+    /// 开栏语言 → 渲染种类；`None`＝不缓冲（原样 dim 展示）。
+    fn of(lang: &FenceLang) -> Option<Self> {
+        match lang {
+            FenceLang::Mermaid => Some(Self::Mermaid),
+            FenceLang::Latex => Some(Self::Latex),
+            _ => None,
+        }
+    }
+}
+
+/// F7/F8：渲染围栏块 → 实录行。成功＝开栏 dim ＋ 文本图形（meta）＋收栏 dim；
 /// 失败＝原文回退（开/收栏 dim、内容 meta —— 与替换前逐行同律，不谎画）。
-fn mermaid_block_lines(open: &str, body: &[String], close: &str) -> Vec<Line<'static>> {
+fn fenced_block_lines(
+    kind: FenceKind,
+    open: &str,
+    body: &[String],
+    close: &str,
+) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(Span::styled(open.to_string(), theme::dim()))];
-    match crate::l1_action::nt_io::nt_io_multimodal_transform::render_mermaid_ascii(
-        &body.join("\n"),
-    ) {
+    let rendered = match kind {
+        FenceKind::Mermaid => render_mermaid_ascii(&body.join("\n")),
+        FenceKind::Latex => render_latex_ascii(&body.join("\n")),
+    };
+    match rendered {
         Some(ascii) => lines.extend(
             ascii
                 .lines()
@@ -3294,6 +3325,11 @@ fn md_line(raw: &str, seg: &MdSeg, in_fence: bool) -> Line<'static> {
                 .map(|p| match p {
                     InlinePart::Text(t) => Span::raw(t.clone()),
                     InlinePart::Code(c) => Span::styled(c.clone(), theme::meta()),
+                    // F8：$…$ 转换成功＝转换文（meta）；失败＝原样（最大诚实）。
+                    InlinePart::Math(raw) => match render_latex_inline(raw) {
+                        Some(t) => Span::styled(t, theme::meta()),
+                        None => Span::raw(raw.clone()),
+                    },
                 })
                 .collect::<Vec<Span<'static>>>(),
         ),
@@ -4337,8 +4373,7 @@ mod tests {
     }
 
     /// ★ F7 接线证明：mermaid 围栏真渲染（ASCII 图上屏、源语法被替换）。
-    /// 把 `mermaid_block_lines` 里的 `render_mermaid_ascii` 调用摘成恒 `None`
-    /// 即红（回退原文，无图）。
+    /// 把 `fenced_block_lines` 的 Mermaid 臂摘成恒 `None` 即红（回退原文，无图）。
     #[test]
     fn test_mermaid_fence_renders_ascii_replacing_source() {
         let t: Vec<String> = vec![
@@ -4409,6 +4444,87 @@ mod tests {
         ];
         let text2 = flat_text(&transcript_lines(&t2, 0));
         assert!(text2.contains("flowchart TD"), "未闭合 flush 原文：{text2}");
+    }
+
+    /// ★ F8 接线证明：latex 围栏真渲染（Unicode 转换文上屏、源语法被替换）。
+    /// 把 `fenced_block_lines` 的 `FenceKind::Latex` 臂摘成恒 `None` 即红
+    /// （回退原文，无转换）。
+    #[test]
+    fn test_latex_fence_renders_unicode_text() {
+        let t: Vec<String> = vec![
+            "前".to_string(),
+            "```latex".to_string(),
+            "\\alpha^2 + \\beta_i = \\gamma".to_string(),
+            "```".to_string(),
+            "后".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0);
+        let text = flat_text(&lines);
+        assert!(text.contains("```latex"), "开栏行保留：{text}");
+        assert!(text.contains("α² + βᵢ = γ"), "转换文上屏：{text}");
+        assert!(!text.contains("\\alpha"), "源语法被替换：{text}");
+        // 样式形状：开栏 dim、转换行 meta、收栏 dim。
+        assert_eq!(lines[1].spans[0].style, theme::dim());
+        assert_eq!(lines[2].spans[0].style, theme::meta());
+        assert_eq!(lines[3].spans[0].style, theme::dim());
+    }
+
+    /// ★ F8 回退证明：子集外 latex ⇒ 原文回退（不吞行、不谎画）。
+    /// 放开扫描器的未知命令拦截（如未知命令原样吐回）即红。
+    #[test]
+    fn test_latex_fence_fallback_keeps_raw() {
+        let t: Vec<String> = vec![
+            "```latex".to_string(),
+            "\\begin{align}x\\end{align}".to_string(),
+            "```".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0);
+        let text = flat_text(&lines);
+        assert!(text.contains("\\begin{align}"), "原文保留：{text}");
+        assert_eq!(lines.len(), 3, "不吞行：{text}");
+    }
+
+    /// ★ F8 滚动锚（latex 分支）：块挂开栏行索引 —— scroll 含开栏则整块保留，
+    /// 越过即原子跳过；未闭合围栏 flush 原文（不转换、不吞行）。
+    #[test]
+    fn test_latex_fence_scroll_anchor_and_unclosed_flush() {
+        let t: Vec<String> = vec![
+            "前".to_string(),
+            "```latex".to_string(),
+            "x^2".to_string(),
+            "```".to_string(),
+        ];
+        let text = flat_text(&transcript_lines(&t, 1));
+        assert!(text.contains("x²"), "scroll=1（含开栏）→ 转换保留：{text}");
+        let text = flat_text(&transcript_lines(&t, 2));
+        assert!(
+            !text.contains("x²") && !text.contains("x^2"),
+            "整块跳过：{text}"
+        );
+        let t2: Vec<String> = vec!["```latex".to_string(), "x^2".to_string()];
+        let text2 = flat_text(&transcript_lines(&t2, 0));
+        assert!(text2.contains("x^2"), "未闭合 flush 原文：{text2}");
+        assert!(!text2.contains("x²"), "未闭合不转换：{text2}");
+    }
+
+    /// ★ F8 行内公式：`MdStream` 划出的 `InlinePart::Math` 经 md_line 转
+    /// Unicode（meta）；子集外 ⇒ 原样 Span（normal，最大诚实）。
+    #[test]
+    fn test_inline_math_renders_and_falls_back() {
+        let src = "补 $x^2$ 章";
+        let mut md = MdStream::new();
+        let seg = md.feed_line(src);
+        let line = md_line(src, &seg, false);
+        assert_eq!(line.spans.len(), 3, "Text/Math/Text 三段");
+        assert_eq!(line.spans[1].content.as_ref(), "x²");
+        assert_eq!(line.spans[1].style, theme::meta());
+        let bad = "补 $\\unknowncmd$ 章";
+        let mut md = MdStream::new();
+        let seg = md.feed_line(bad);
+        let line = md_line(bad, &seg, false);
+        assert_eq!(line.spans.len(), 3, "Math 段仍独立成段");
+        assert_eq!(line.spans[1].content.as_ref(), "$\\unknowncmd$");
+        assert_eq!(line.spans[1].style, theme::normal(), "回退原样");
     }
 
     /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
