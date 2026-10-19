@@ -202,7 +202,7 @@ pub enum HookDelivery {
 
 ### D8.9 非目标（留后）
 
-prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`；`allowedEnvVars` 面已随 v2.1 落地，见 §D8.4）、跨进程
+prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`——2026-10-19 claude-code 对账**改登记**：上游 stdin 与 mcp_tool input 均含该面，属真 gap（前置＝先定我方 Pre/Post payload 字段），非单纯非目标，裁定见 `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md` §2.3；`allowedEnvVars` 面已随 v2.1 落地，见 §D8.4）、跨进程
 后端工具钩子（D1 不变）、Windows 语义、ledger 落盘存储（v2 行式返回，不发明文件）。
 
 ### D8.10 实施勘验记（2026-10-19，`2907c0055`）
@@ -259,3 +259,21 @@ prompt/agent 型 handler（无执行面）、模板插值（`${tool_input.*}`；
   → 线上请求头 `x-token: Bearer s3`＋`hook: PreToolUse/Run@… silent` 行；变量缺 →
   stderr `插值失败：环境变量 未设置`＋failed 行，advisory RC=0（fail-closed 先于 send）。
 - 验证：rules 481/0 · lib 14233/0/41i · bin 72/0 · `check --all-targets` 0。
+
+### D8.12 上游决策面兼容臂落地记（2026-10-19，`aeaa8fa45`）
+
+来源：claude-code 对账（吸收记录 `ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md` §3 终版规则表）。
+命令型决策面三处增补（`nt_hook_exec.rs`；C3 `asyncRewake`／C4 `${tool_input.*}` 挂起）：
+
+- **退出码矩阵**：exit 2＝上游「阻断」⇒ `Deny`（stderr 首非空行作 reason；空＝缺省文案；
+  stdout 不参与——上游「仍读不可覆写阻断」，本仓决策面下等价；stdout 未读属有意）；非 0 非 2＋
+  stdout 显式决策 ⇒ **字段裁决**（上游「ignores the exit code, fields alone decide」）；其余非零
+  ＝failed（v1 律）。
+- **决策双形状**（`decision_from_bytes`，command/http/mcp 三型共用）：`hookSpecificOutput.permissionDecision`
+  (allow/deny) 与顶层 `decision:"block"`（reason 各取 `permissionDecisionReason`／`reason`）；
+  `ask`/`defer` ⇒ `Silent`＋Failed 注记「未支持」（假承诺律）；**deny 优先**（上游 precedence
+  deny＞defer＞ask＞allow）。
+- **探针**（隔离树 `ntprobe_b12`，v2 字节面）：PS0 24/24 → N1 exit2 判定改码／N2 stderr reason
+  瘫痪／N3 pd-deny 摘除／N4 block 摘除／N5 ask-defer 支路摘除／N6 字段裁决臂摘除——各恰 1 目标
+  测红（N1/N3 各 2）＋字节还原 → PS1 24/24。
+- 验证：rules 481/0 · lib 14300p/0f · bin neocode 72/0 · `check --all-targets` 0 error。

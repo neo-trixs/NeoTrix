@@ -599,7 +599,7 @@ V3 bin neocode **70p/0f** · V3B bin ntcode **9p/0f** · V4 lib 全量 **14163p/
   走门参）；v1 的 run 侧 Pre 调用点属同族未钉一并记账。便宜收口留 v2.1：
   `cmd_exec`/`cmd_run` 加 `managed_only` 门参即可行为级钉。
 - MCP 测试注记：`mcp_resolves_server_by_name_and_injects_event` 的 fake 服务器静态
-  应答（reason "args-echo"），未真正回显 args（hook_event 注入无直接断言）——补强契机。
+  应答（reason "args-echo"），未真正回显 args（hook_event 注入无直接断言）——补强契机（**2026-10-19 已补强：追加段 26**）。
 - 脚本与日志：temp `opencode/p01v2_probes.sh`／`p01v2_vchain.sh`；日志 `/tmp/ntdance/p01v2/`
   （`p1..p10.out`＋`chain_*.log`）。
 
@@ -891,3 +891,60 @@ MCP fake args 回显）；L9 `/` 搜索条（文档级）；他窗 4 条 NEW 死
 
 **下一步**：Wave D 真机五格（环境触发，不可强推）；MCP fake args 回显（测试质量小改，侦察已派）；
 L9 与 §D8.4 两项余量已清空；他窗 4 条 NEW 死链待其自理。
+
+### 追加段 26（2026-10-19 · neocode MCP 测试回显补强 `7e5bbaf94`：桩落盘＋双断言＋M1-M5 探针）
+
+本段兑现段 19 勘验记账的「MCP 测试注记…补强契机」（同批在该处补指针）：只动测试面，令 fake MCP
+服务器**真回显** `tools/call` 入参并由测试端直接断言。
+
+**改动（`7e5bbaf94`，仅 `neotrix-core/src/l1_action/nt_hook_exec.rs` 测试面 `+18/−1`）**
+- fake 桩把收到 `tools/call` 的原始行落盘 `received.jsonl`（`$0` 定位），测试端读回**双断言**：
+  `params["name"]=="notify"` ＋ `params["arguments"]` 全对象 `== {"level":"info","hook_event":{"event":"SessionEnd"}}`。
+  ⛔ 不走应答 reason（原静态 `"args-echo"` 非产品语义面）。
+
+**探针（隔离树 `.worktrees/ntprobe_b12`，基线＝该提交字节面；PS0 绿 17/17）**
+- M1 hook_event 注入摘除／M2 input_json 丢弃／M3 tool 名错传／M4 序列化丢 arguments
+  （`crates/neotrix-neobot/src/nt_qwen_mm.rs`）／M5 事件值常量 —— **M1–M5 各 RC=101、
+  恰 1 目标测红**（`0 passed; 1 failed`）＋双文件字节还原 OK×5（日志 `$T/b12_M*.log`／`$T/b12_mut_loop.log`）
+  → PS1 绿 **17/17**。
+
+**V 链（隔离树，构建锁串行）**：lib 全量 **14234**p/0f/41i（95.56s） · `check --all-targets -p neotrix` **0 error**。
+〔主树含他窗 WIP；数字只信干净检出 ⇒ 探针树跑。〕
+
+**收工自查**：
+- [x] `--only` 提交＋`git log -S'received.jsonl'` 归属自查（唯我提交）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 重跑）
+- [x] R-P16 改后重读（桩区＋双断言区）
+- [x] 探针树回收：见追加段 27（b13 续用后一并 `prune-one --now`）
+
+**下一步**：claude-code 对账兼容臂 C1＋C2（本文档追加段 27）；C3 asyncRewake／C4 `${tool_input.*}` 待裁；Wave D 真机五格（环境触发，不可强推）。
+
+### 追加段 27（2026-10-19 · claude-code 对账兼容臂：exit 2→deny＋决策双形状 `aeaa8fa45`）
+
+承接用户 URL `github.com/anthropics/claude-code` 投喂（并行吸收线）：**双轮独立取证**（首轮全仓
+侦察＋二轮逐条原句核证，二轮修正 3 点）→ 吸收记录 `docs/architecture/absorption/ABSORPTION-CLAUDE-CODE-HOOKS-2026-10-19.md`
+（**专有许可**（Anthropic Commercial ToS）⇒ 仅取文档级机制语义、零逐字复制）。裁定：**C1（exit 2＝阻断）
+＋C2（决策双形状）本批落地**；C3 asyncRewake（需「下一轮送达」锚点）／C4 `${tool_input.*}`
+（前置＝定我方 payload 字段）挂起。
+
+**落地（`aeaa8fa45`；`neotrix-core/src/l1_action/nt_hook_exec.rs` 1 文件 `+260/−37`）设计 §D8.12**
+- 退出码矩阵（command 型）：**exit 2 ⇒ `Deny`**（stderr 首非空行作 reason；空＝缺省文案；stdout
+  不参与——上游「仍读不可覆写阻断」，本仓决策面下等价）；**非 0 非 2＋stdout 显式决策 ⇒ 字段裁决**
+  （上游「ignores the exit code, fields alone decide」）；其余非零＝failed（v1 律保持）。
+- 决策双形状（`decision_from_bytes`，command/http/mcp 三型共用）：`hookSpecificOutput.permissionDecision`
+  (allow/deny) 与顶层 `decision:"block"`→Deny；`ask`/`defer` ⇒ `Silent`＋Failed 注记「未支持」
+  （假承诺律）；**deny 优先**（上游 precedence deny＞defer＞ask＞allow）。
+- 探针（`ntprobe_b12`，v2 字节面 sha `6f72fcfeca0df5d5…`）：PS0 **24/24** → N1 exit2 判定改码／
+  N2 stderr reason 瘫痪／N3 pd-deny 摘除／N4 block 摘除／N5 ask-defer 支路摘除／N6 字段裁决臂摘除
+  ——各恰 1 目标测红（N1/N3 各 2）＋字节还原×6 → PS1 **24/24**。
+- V 链（隔离树＝主树 HEAD `3f370b1ee`+v2 字节，构建锁串行）：rules 481/0 · lib 14300p/0f · bin neocode 72/0 · `check --all-targets` 0 error。
+- 旁证：主树模块滤测 **24/24**（RC=0；日志 `c1c2_v2_tests.log`）＝与探针树同字节。
+
+**收工自查**：
+- [x] `--only` 提交＋`git log -S` 归属自查（`hookSpecificOutput`／`stderr_first_line` 双符号）
+- [x] `nt_lock_audit.py`＝0 可疑（2026-10-19 重跑）
+- [x] R-P16 改后重读（矩阵区／形状区／新测区）
+- [x] 吸收记录＋设计 §D8.12＋§D8.9 改登记 同批文档提交（本段）
+- [x] 探针树回收：patch 兜底→`checkout --` 清脏→`prune-one --now`（`prune-one` RC=0；余存 worktree 非本会话）
+
+**下一步**：C3/C4 待裁（前置锚点见吸收记录 §2.3）；Wave D 真机五格（环境触发，不可强推）。
