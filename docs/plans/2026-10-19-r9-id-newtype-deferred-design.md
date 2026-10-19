@@ -53,6 +53,8 @@ trade_id!(/// 合同 ID。 ContractId);
 trade_id!(/// 供应商 ID。 SupplierId);
 ```
 
+> **勘误（2026-10-19，P0 实施实证）**：上面调用形态为示意——`trade_id!(/// 文档 Name);` **单行不合法**（`///` 是行注释，会吞掉同行 `Name);` ⇒ rustfmt 报 unclosed delimiter）。实现须用多行形态（`///` 独占一行，`Name` 与 `);` 各在后续行）；实际落位见 `nt_trade_ids.rs`（P0 已入库）。
+
 **契约不变性**（把该重构排入的前提）：`#[serde(transparent)]` ⇒
 
 - HTTP JSON 表示不变（前端零改动）；

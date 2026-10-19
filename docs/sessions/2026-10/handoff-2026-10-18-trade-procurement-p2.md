@@ -272,3 +272,50 @@
 - `nt_lock_audit.py`（api.rs 改后重跑）= **可疑 0 处**（08:29）；命名门 rc=0（api.rs 未点名；baseline 1533→1529 为他窗改善）；层门 rc=0（0 violations）；`nt_molt.py --check` rc=0（7 条在账，advisory 0，08:30:45）。
 - 他窗活动：`fire_session_end_shared_budget`、`--tests --no-fail-fast` 全量枚举、neocode、release 构建持续起新构建；本批全部构建 wait-for-cargo 串行。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§10 时代章 sha=3c0588f08f1c）。
+
+## 12. 续批 II：R9-P0 落位 + flake 深定性（2026-10-19 09:20–09:4x）
+
+> 承接 §11.4 改判条件④（「P0 无依赖、随时可先行」）。本批 = R9-P0 单点落位 + flake 定量/静态否证；**R9-P1+ 仍冻结**（等 §11.4 条件①工作树近净/②冻结期/③原子窗）。
+
+### 12.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 12-A | `314eb2f30` | R9-P0：`nt_trade_ids.rs`（宏 + 8 newtype + 5 单测）+ `nt_act_trade/mod.rs` +1 行 | 1 新文件 156 行 + 1 行 |
+| 12-B | （本提交） | 本节 + 设计文档 §3.1 勘误注 + attest 重章 | 3 文件 |
+
+- 归属自查（09:35:20）：`git show --stat 12-A` = 只 2 文件；`git log -S "nt_trade_ids"` / `-S "trade_id!"` 各 2 命中且**全为本窗**（= §11 docs〔含设计文档提及〕+ 12-A），无他窗卷入。
+
+### 12.1 P0 实施要记（三条实测）
+
+1. **设计文档 §3.1 草图陷阱（已勘误入库）**：`trade_id!(/// 文档 Name);` **单行不合法**——`///` 是行注释，吞掉同行 `Name);` ⇒ rustfmt 报 8 处 unclosed delimiter。实现改多行形态（`///` 独占一行）。⇒ **「先 fmt 后 build」价值实证**：rustfmt parse 充当语法烟测，构建前一步拦下，省一次全量编译。
+2. **验证**：`cargo test -p neotrix --lib -- nt_trade_ids` = **running 5 tests / 5 passed / 0 failed**（`14218 filtered out`，rc=0）——沿 §11.3 假 PASS 纪律，**选中数 5>0 成立**才判绿。
+3. **触点纪律**：写前 mod.rs 已静默 15min（mtime 09:13:24 = 他窗 C23 批最后触碰）；插入点在该批 clippy scoped-allow 注释区**上方**，未触碰他窗行；R-P16 复读复核 ✓（mod.rs:23-24、八型调用区、tests 区）。
+
+### 12.2 flake 深定性（`chat_sse_断连桩侧速见掉线`，B2c 守门⑬）
+
+**定量**（免 cargo 直跑二进制 `4770a1c0`〔含本域 nt_gateway 修复〕）：
+
+| 批次 | 轮数 | 红 | 说明 |
+|---|---|---|---|
+| 本日首测 | 10 | **1**（run#2） | ⚠️ 当时只 grep FAILED 未存全文——**纪律缺口，本批立规「红必存全文」** |
+| 同二进制对拍 | 60 | 0 | |
+| 猎捕长跑 | 250 | 0 | 逐 50 播报；捕红即存 `$T/flake_hunt_red_*.log` |
+| §11.3 首跑（同日 09:08） | ~5 | 1 | 断言行 = `mod.rs:2443` `recv_timeout(15s)`＝连「读完」信号都未到 |
+
+⇒ 当前构建 **1/320 ≈ 0.3%**；本日合计 **2/≈325 ≈ 0.6%**。（另有 85 轮误跑在旧构建 `08c7a161`〔Oct 18，不含本域修复〕⇒ 不计入。）
+
+复现一行：`for i in $(seq 1 250); do <bin> nt_gateway::tests | grep -q "0 failed" || echo RED; done`。
+
+**静态否证**（读码）：取消链三大腿全在——`watch_disconnect`（20ms 轮询 `tx.is_closed()`→`stop.cancel()`，mod.rs:120-140）/ 引擎可取消读循环（≤50ms 醒来）/ 引擎 drop ⇒ 上游 FIN；正常路径全链 ≤~150ms（isolated 0.15s 实证）。**未找到任何静态逻辑缺口**。首红指纹（recv_timeout 而非 <3s 断言）= 连「读完」（10s）都未到 ⇒ 桩线程被拖 >15s（均值 sleep >75ms）⇒ **调度饥饿类**，非取消链逻辑漏。
+
+**决定：本批不改**。① 机制未定位 ⇒ 任何 retry/超时加固都是对他窗（B2c）门的猜测性改动；② retry 路径常态不可触发 ⇒ 无法验证（对偶「新门先证明会失败」＝「新机制先证明会执行」）；③ 不动 §11.3 原判（交 B2c 域）。**判读增量（升级条款）**：未来任何红**必须存全文**——`recv_timeout` 红 = 饥饿类（重跑即可）；**`<3s` 断言红 = 取消链真漏（产品缺陷信号，升级排查）**。
+
+### 12.3 环境与收工自查（2026-10-19 09:2x–09:4x）
+
+- `nt_lock_audit.py`（P0 落位后重跑）= **可疑 0 处**（rc=0）；命名门 rc=0（baseline 他窗改善 1533→1529）；层门 `--strict` rc=0（0 violations）；TODO.yml 无 R9 条目 ⇒ 未动。
+- **worktree 门 rc=3**（非本窗债）：他窗 `ntprobe_f7`（近 3h 有 .rs 改动 ⇒ 判定在用，勿删）+ 主树他窗 WIP；worktree「带未提交改动 = 0 个」；本窗 0 创建 0 删除。
+- 主树未提交（本批收尾）：= 本窗设计文档 1 处（随 12-B 入链）+ 他窗 3 处。
+- ⚠️ 本批踩坑记录：`plugins/scripts/wait-for-cargo.sh` **无执行位**（`permission denied` rc=126；cargo 直接起跑）——**下次用 `bash <路径>` 调用**。
+- 他窗动态：本批期间落地 `db9cc5b80`（neocode 断言加严）、`5a65365bc`（F7 重落地）、`7af0857ff`（§9.16 交接）；分支发生一次**仅 docs 段重基**：本窗 §11 三码提交哈希**未变**（`3333ecff4`/`677f33830`/`9af07e717`），§11 docs 被重写（`284014ee5`→`4e19aaf08`，C23 `15cd31879`→`eab5fa55c`）。
+- **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§11 时代章 sha=`b60a7308cf2b`）。
