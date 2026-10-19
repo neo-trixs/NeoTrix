@@ -788,3 +788,148 @@ GATE-RC=0
 - ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
 
 - ⚠️ 勘正（12:2x，追加不删原判）：`80cf03b8a`（本节 G）提交消息称「回填 2」含 `integration-surface-burndown` 交叉引用——**实际未落**（该追加的锚点在同文件双窗冲突中失配；`80cf03b8a` 的 31+/2- 构成 = total_items + ci-residual-failures + 4 新票）。替代出处：`architecture-constraints-ratchet` 票标题含「自 integration-surface-burndown 拆出」；`cli-errors-hang` 票证据含 run-64 同族引用。burndown 侧交叉引用 + cli-errors-hang 的「拆出自」标注 ⇒ 留给下次 TODO 编辑者补（⛔ 本窗不再对共享文件做第三轮手术）。
+
+## 9.18 run-68 落地定性（`39197899523` @`ca23b302b`，34 jobs：21S / 13F / 0C）+ 十三失败面全映射 + E0–E9 修复（C1–C5）+ run-69 派发（`39211331993` @`ea446b179`）（2026-10-19 12:3x–15:0x，同窗续）
+
+### A. run-68 总账（`/tmp/run68_jobs.json` 全量重取；日志 10 份在 `/tmp/run68_logs/`）
+
+- 口径更正：此前沿革记录「9 个 FAIL 面」不完整；全量实测 **34 jobs = 21S / 13F / 0C**。
+- 13 失败面全映射（判据=job 日志逐份取证）：
+
+| # | job | 失败步（原文） | 根因（实测） | 处置 |
+|---|---|---|---|---|
+| 1 | security-wiring | ratchet | 基线缺 2 条：`with_docker_bin`（新 pub 方法「零消费者」）+ `count_tokens_precise`（T4 记账） | E8（C5） |
+| 2 | fmt (ubuntu-latest) | `cargo fmt --check` | **存量**：17,210 处 / 2,087 文件（票 `ci-fmt-drift`；run-61 起连续红） | 存量不修 |
+| 3 | fmt (macos-latest) | 同上 | 同上（两腿同源） | 存量不修 |
+| 4 | clippy (ubuntu-latest) | clippy --lib 步 | `doc_overindented_list_items` ×2（`nt_core_llm/mod.rs:156/:158`） | E3（C3） |
+| 5 | clippy (macos-latest) | 同上 | 两腿同因（macos 日志尾：同 lint「2 previous errors」） | E3（C3） |
+| 6 | check (ubuntu-latest) | Gate-satisfiability meta-gate | **4 恒红门**（Q2=1）：agent-config / doc-drift / drift-count / plugin-manifest | E4/E5/E6（C5） |
+| 7 | check (macos-latest) | 同上 | 同上（两腿 28 门全表逐门实测、结果两两一致） | E4/E5/E6（C5） |
+| 8 | check (windows-latest) | Fresh-build all targets | windows 编译（proxy_control / term_query：5×E0432 + 5×E0282 + unused import 升 error） | E1/E2（C1） |
+| 9 | test (windows-latest) | T0 smoke (nt_plugin) | 同 #8（T0 前置=lib 编译）+ verdict pwsh 语义（`b6c76efa1` 已修） | E1/E2（C1）→ run-69 首判 |
+| 10 | test (macos-latest) | Job verdict (fail-fast off: single failure exit) | `test_detect_player`（lib；E9#3）+ arch ×7（**票上留红**） | C4 部分；余存量 |
+| 11 | test (ubuntu-latest) | （整腿被 SIGKILL；无单步失败名） | `cli_errors::exec_without_prompt_error_on_stderr` 挂死——T2 分片内 `SIGKILL [616.648s] (111/111)`、Summary [616.763s] 111 run：110 passed (1 slow), 1 failed；E0 根因 | E0（C2） |
+| 12 | coverage | Generate coverage | 8 条环境耦合（/tmp 白名单、装没装 docker/ffplay、argv 上限 E2BIG、sh 是 bash/dash、sysfs 语义） | C4（E9） |
+| 13 | desktop | Handoff index consistency + unbounded-file report | 交接数 266 ≠ 索引 265（缺 2 行） | E7（C5） |
+
+### B. E0–E9 修复对照（根因 → 修法 → 提交 → 验证）
+
+| ID | 面 | 修法要点 | 提交 | 验证 |
+|---|---|---|---|---|
+| E0 | test 双腿挂死 | `main.rs` 向导加 `stdin().is_terminal()` 门；`provider.rs` `read_line` EOF（`Ok(0)`）分支取默认值退出（纵深防御） | C2 `8bd263329` | 假 HOME 修前复现 SLOW >600s SIGKILL（10s 刷 147MB / 278 万条「Invalid selection」）→ 修后 cli_errors 7/7（1.53s）、直跑 rc=2 |
+| E1 | windows 编译 | `proxy_control.rs`：unix-socket 导入与全部使用点随 `cfg(unix)` 同门控 + `not(unix)` stub（Err 语义一致；stub 引用 socket_path 消 dead_code） | C1 `0620ab115` | cfg 反转探针编译通过后还原（sha 一致）；windows 侧 run-69 首验 |
+| E2 | windows 编译 | `nt_term_query.rs`：`term_query_bytes` + `FeedOutcome/InputReassembler` 导入随 unix-only 使用点同门控 | C1 `0620ab115` | 同上 |
+| E3 | clippy ×2 | 续行缩进 6→3 空格（两处），纯注释零行为变化 | C3 `23a1588bd` | `clippy --no-deps -p neotrix --lib` rc=0、零 doc_overindented |
+| E4 | 恒红门① | manifest 两计数 65→66（real-window-probe 入库）/ 59→61 | C5 `ea446b179` | `--strict` PASS（28 records / 0 finding） |
+| E5 | 恒红门② | r9 设计文档补必需九节（全篇 12 节）；diff 逐行核对 = 仅节名与排布、原文零丢失 | C5 | `check-agent-config.sh --strict` PASS（0 项失败） |
+| E6 | 恒红门③④ | doc-drift 死链 12→0（三类修法：仓根前缀 / 上游引用去「仓内路径」token / 「已删」语境标注）+ TODO 锚路径补前缀 | C5 | doc-drift rc=0（0 paths / 829 mentions / 跳过 56）；drift-count PASS 0/0 |
+| E7 | desktop | `docs/sessions/README.md` 补 2 行索引（llm-usage-stream / trendshift-allboards） | C5 | `nt-handoff-hygiene.sh` PASS（267 份逐份对齐） |
+| E8 | security-wiring | 删 `with_docker_bin` pub 方法（测试改直赋 pub 字段）；基线认领 `count_tokens_precise`（T4 传递消费；跨文件消费者待接线，票据 `token-accounting-truthfulness`） | C5 | `nt_security_wiring.py --strict` PASS（基线 2155 / 当前 2154 / 新增 0） |
+| E9 | coverage-8 + detect_player | 八条逐个确定化；**顺修真缺陷三处**：cache 早退 tie-break 跳过升序兜底 / sandbox spawn Err 返回 127 但文案称 fallback / lan_router sysfs `inet` 死读致 Linux available_ips 恒空。测试面：假工具脚本注入（re_probe #5/#6，弃 `sh --version` 的 dash 陷阱）、假 docker 名注入（两端确定走「缺失」分支）、临时 home 归位 CARGO_MANIFEST_DIR（/tmp 属系统白名单按设计整树删）、大输出 shell 内生成（256KiB 塞 argv 触 Linux E2BIG=128KiB） | C4 `0e6e489ec` | `test_docker_fallback_on_missing_docker` ok；全部改动后 `cargo check --lib` rc=0；`nt_lock_audit` 0 可疑 |
+
+### C. 修复提交（C1–C5，全部本窗）
+
+| 提交 | 标题 | 规模 |
+|---|---|---|
+| `0620ab115` | fix(platform): windows check 腿 2/2 —— proxy_control / term_query 的 cfg(unix) 收口 | 2 文件 38+/4− |
+| `8bd263329` | fix(entry): 首启向导非 tty 死循环修复 —— test 双腿挂死根因（E0） | 2 文件 22+/4− |
+| `23a1588bd` | fix(llm): truncate 文档列表缩进归位 —— 修 clippy doc_overindented（E3） | 1 文件 2+/2− |
+| `0e6e489ec` | fix(test): E9 八条环境耦合测试确定化 —— coverage 恒红根因 | 7 文件 219+/53− |
+| `ea446b179` | docs(gates): 门清零批 —— 死链 12→0 / manifest / r9 / 索引 / 基线（E4–E8） | 12 文件 68+/33− |
+
+### D. 推送实录 + 归属自查
+
+- push `ca9cd0f62..ea446b179` fast-forward，rc=0；范围 **29 提交 = 本窗 5 + 他窗 24**（mcp-server §19 `598666420`/`ada36d5de`、desktop-ui `5b96f38ad`/`afbcc15ea`、neocode `dc826e24a`/`e2814dcfb`、dead-flag `054e45152`、usage-stream `30b4c11d1`/`d144d5001` 等；作者列全为共享身份 `openhands` ⇒ 归属只认 `-S`/文件面）。
+- 远端 tip 实测（`git ls-remote origin refs/heads/feat/multi-agent-absorb-2026-10-08`，14:57 现取）= `ea446b1791f2780e09b8abd728b244795e463b08`（=当时本地 HEAD；无 behind、无需 rebase）——15:1x 复测 tip 未变；期间他窗 6 枚 `2588adc80`..`db2d2d90a` 已入本地、将随第二次推送上远端。
+- 归属自查（L9）：`git log -S 'is_terminal'` ⇒ 仅 `8bd263329`；`-S '__nt_absent_docker__'` ⇒ 仅 `0e6e489ec`；`-S 'count_tokens_precise'` ⇒ 仅 `ea446b179`；5 提交文件数/增删与预期逐一相符；本窗触碰全部文件 `git status` 为空。
+
+### E. run-69 派发（`39211331993` @`ea446b179`）+ 预期对照
+
+- 派发：`POST /actions/workflows/ci.yml/dispatches`（ref=`feat/multi-agent-absorb-2026-10-08`）→ HTTP 204；run `39211331993`，queued 2026-10-19T06:41:06Z（=14:41+0800）。
+- 哨兵：`/tmp/run69_mon.sh` 后台挂（30s 轮询；完成即 dump `/tmp/run69_jobs.json` + 摘要）。
+- 判读口径（本窗闭合的机制，写死备查）：verdict 步检查 t2/ledger/egress/evolution/parity/gates×2 七步的 **outcome**（continue-on-error 前值）⇒ T2 分片 rc 非 0 即连坐；ledger 步只跑 `cargo test --lib`（E9 后预期转绿）。
+
+| 面 | 预期 | 依据 |
+|---|---|---|
+| security-wiring | 绿 | 基线认领后本机 --strict PASS（新增 0） |
+| clippy ×2 | 绿 | 1.94 本机 rc=0 |
+| check ×2 | 绿 | 4 恒红门本机逐门 PASS（meta-gate 需干净树，本机含他窗 WIP 不可复跑）；15:1x 复测唯一新增死链在他窗未提交文档、**不在 ea446b179 树** ⇒ 不影响本预期（§G 勘正④） |
+| check (windows) | 首判 | E1/E2 已收口 lib 面；bins 面=run-69 首次真验（无本机 Windows SDK：ring/aws-lc-sys/openssl-sys/rusqlite/zstd/lzma 依赖层必挡，§9.17-E 实证） |
+| test (windows) | 首判 | T0 前置=lib 编译（E1/E2）；结果待验 |
+| test (ubuntu) | 挂死族已修（E0）；**arch ×7 留红 ⇒ verdict 预期仍红** | E0 + 票 `architecture-constraints-ratchet` |
+| test (macos) | detect_player/ledger 预期转绿（E9#3）；**arch ×7 留红 ⇒ verdict 预期仍红** | E9#3 + 票 |
+| coverage | 绿 | E9 八条 |
+| desktop | 绿 | hygiene 267/267 |
+| fmt ×2 | **红（存量）** | 票 `ci-fmt-drift` |
+
+⇒ 若如判：**7 面转绿 + 2 面（windows 双腿）首判 + 4 面存量留红（fmt×2 + test×2）**。run-69 哨兵通知后按本表逐面核对 → §9.19。
+
+### F. 本机实红线 + 验证矩阵
+
+存量红两条（定性闭合，不做处置）：
+
+- `cargo fmt --check` rc=1：CI run-68 = **17,210 处 / 2,087 文件**；本机 1.94 钉版复现 **17,064 处 / 2,063 文件**（run-61..68 连续红，跨窗存量）；票 `ci-fmt-drift`（决策点=一次性全仓格式化 vs 只查改动文件）。本窗不动：2,063 文件中含他窗活动面，全仓重排=共享工作树上的大爆炸（须静默期），且决策点已载票内。
+- `architecture_constraints` rc=101（7 failed / 4 passed）：l1/l2/l3/l5 上行 + subdir + naming + empty_modules；计数 L1 上行 16 / L5 7 / L2 1 / L3 2 / subdir 2 / 空模块 15 / 命名 431（命名在 1529 棘轮基线内）；CI macos 同 7 面。票 `architecture-constraints-ratchet`（留红禁 ignore 防掩真）。
+
+本机全绿矩阵（全部实跑）：
+
+| 门/命令 | 结果 |
+|---|---|
+| `check-doc-drift.sh` | rc=0（死链 12→0 paths；829 mentions；跳过 56 条「已删」）；15:1x 复测：1 paths / 837 mentions——唯一新增=他窗未跟踪 WIP（§G 勘正④） |
+| `check-drift-count.sh` | PASS 0/0（14:30 实测）；15:1x 复测 `--strict` rc=1——同一条他窗 WIP 死链，**本机红≠CI 红**（CI 树无此文件） |
+| `check-agent-config.sh --strict` | PASS（0 项失败） |
+| `check-plugin-manifest.sh --strict` | PASS（28 records；count=66 / gate_count=61） |
+| `nt-handoff-hygiene.sh` | PASS（267 份逐份对齐） |
+| `nt_molt.py --check` | OK（18 条在账；advisory 0） |
+| `nt_security_wiring.py --strict` | PASS（基线 2155 / 当前 2154 / 新增 0；1 条消失为存量不判红） |
+| `cargo check -p neotrix --lib` | rc=0（1m05s；mem gate OPEN avail=481640，本窗实测） |
+| `test_docker_fallback_on_missing_docker` | ok |
+| `nt_lock_audit.py` | 0 可疑 |
+| 未复跑 | `run_agent_fallback`（他窗 `nt_openui.rs` E0369 编译中断；非本批触及） |
+
+### G. 票与回填（含勘正，追加不删原判）
+
+- C5 的 TODO.yml 改动 = 单行：mcp-schema 票锚路径补仓根前缀（`l1_action/…` → `neotrix-core/src/l1_action/…`）；molt 合并态 OK（18 条）。
+- 勘正①（§9.17-G 预期口径细化）：check×2 的真红因 = 4 恒红门（agent-config / doc-drift / drift-count / plugin-manifest，两腿 Q2=1 逐门实测），探针面（Q1/Q1b）确已归 0；「探针假红消」的预期成立但不足以绿——还须 E4–E6 的 4 门修复。
+- 勘正②：clippy×2 从 run-67 绿 → run-68 转红 = 期间提交面引入（doc_overindented ×2）；「1.94 钉版沿绿」不成立——钉版保工具面，lint 债随代码走（每次新码须过 lint）。
+- 勘正③：fmt×2 为 §9.17-G 预期对照未列的存量（票在账）——预期表补列存量红一行，避免下次把存量红误判为回归。
+- 勘正④（15:1x 复测新见）：本机 `check-drift-count.sh --strict` rc=1——唯一新增死链 = 他窗**未跟踪 WIP** `docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md`（15:08 落盘；§6 落账把 registry 清单串 `scientific-agent-skills/ponytail/mattpocock/gods-eye-view/ECC` 写成列表 token，被门抽为 `skills/ponytail/mattpocock/gods-eye-view/ECC` 死链）。取证：`git status`=`??`、`git ls-files` 无、`git show ea446b179:<path>` rc=128、`git log -- <path>` 空 ⇒ **不在任何提交树、不进 CI**；mtime 15:08、近 60 分钟活跃 ⇒ **他窗在手，只报不碰**。其提交之日将红 drift-count（届时由该窗或下一门清零批处置，修法同 E6 三类：去 token 形态/加「已删」标注/补真路径）。
+- 票据去向：`ci-fmt-drift`（沿用）· `architecture-constraints-ratchet`（沿用；本窗复现计数并入证据面）· `cli-errors-hang`（E0 已修，票面状态更新留待下次 TODO 编辑——⛔ 本窗不再第三轮手术）。
+
+### H. 收工自查（模板 §8 逐项；2026-10-19 15:0x）
+
+#### 8.1 worktree 去向（`nt_worktree_gate.sh check` 现取，rc=4；节选）
+
+```
+[worktree-gate] repo=/Users/neo/Downloads/neotrix mode=check
+------------------------------------------------------------
+路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
+--------------------------------------------------------------------------
+/Users/neo/Downloads/neotrix/.worktrees/ntprobe_b11 | ea446b179 | HEAD | 5 | 1938M | 1868M | YES
+[worktree-gate] ℹ️  **主树**：45 处未提交 | target 12922M（**只报告，不影响退出码**）
+[worktree-gate] ⚠️  1 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] 💾 兜底 patch 存量：18 个 / 26M（超7天未认领 15 个，认领后自行删除）
+GATE-RC=4
+```
+
+- 本窗**零新建 worktree**；rc=4 归因 `.worktrees/ntprobe_b11`（他窗活跃，5 脏文件，勿动勿删）。
+
+#### 8.2 未提交改动去向（**15:1x 现取**；gate 所报 45 处为 15:0x 值——此后他窗又落 6 枚提交 `2588adc80`..`db2d2d90a`，脏单已随之时变）
+
+- 15:1x 现取 **35 处（30 M + 5 ??）**：其中**本窗 2 处**=本节 doc + `.attest`（随本提交清零）；**他窗 33 处**原样保留。
+- 他窗 33 处分族：依赖审计余量（`Cargo.toml`/`Cargo.lock` 族、`neotrix-types/file_parser`、nt-neocode ×4）· desktop-ui/nt_io_web 契约余量（`desktop-ui/Cargo.lock`、`nt_io_web api/frontend/server`）· `nt_world` 族（含未跟踪 `nt_world_blocking.rs`）· trade 族（`nt_trade_store.rs` + 未跟踪 `nt_trade_inventory_water_e2e.rs`）· neobot 脚本族（未跟踪 `nt_neobot_realprobe.py`/`nt_llm_census.py`）· `nt_openui.rs`/`nt_tui_app.rs`/`nt_dialogue_tui.rs`/`nt_hook_exec.rs`/`bin/proxy_daemon.rs` · **吸收落账族（未跟踪 `ABSORPTION-UI-GENERATIVE-2026-10-19.md` + `repos.csv` + `LICENSES.md`，15:08 活跃 ⇒ 死链风险见 G 勘正④）** · `.neotrix/capability_registry.json`。
+- ⛔ 本窗未触碰清单内任何一处（双窗纪律 / R-P16）。
+
+#### 8.3 门状态
+
+- 见 F 矩阵（10 项全绿/定性）；红线两条=存量票（不结转死结）。
+- 15:1x 复测新增：`drift-count --strict` 本机 rc=1（归因他窗 WIP，见 8.2/G 勘正④）——**本机红≠CI 红**（该文件不在任何提交树）。
+- 未跑：`--all-targets`（与他窗构建让位）；meta-gate（需干净树）；windows 侧一切（无本机工具链，见 B/E）。
+
+#### 8.4 记录硬核验
+
+- ☑ 推送实录（两段）：① `ca9cd0f62..ea446b179` FF rc=0（14:5x；`git ls-remote` 15:1x 复测 tip 未变）；② 本节提交随第二次推（`ea446b179..HEAD`，含他窗 6 枚；15:2x 执行）——回执与 `-S` 归属见 §9.19 首行（本节结构上无法自含自身 sha）。
+- ☑ 归属自查（L9）：`-S 'is_terminal'`→仅 C2；`-S '__nt_absent_docker__'`→仅 C4；`-S 'count_tokens_precise'`→仅 C5；29 提交范围文件面无越界（见 D）。
+- ☑ 时间戳实测（`date`；本节 14:57–15:0x）。
+- ☑ 三载体对账：TODO.yml（`nt_molt.py --check` OK 18 条）/ 本会话工单（9 条：7 done / 1 in_progress / 1 pending）/ 本节状态表 → 零已完成滞留。
+- ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
