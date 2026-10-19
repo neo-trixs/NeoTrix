@@ -8,10 +8,26 @@ use nt_term_viz::panel::{content_line, panel_bottom, panel_top};
 use nt_term_viz::display_width;
 use neotrix::l1_action::nt_core_bank::bank::ReasoningBank;
 
-pub fn run_consciousness_core(sub: Option<&str>, want_json: bool, cycles: usize) {
-    use neotrix::l5_cognition::consciousness_core;
+/// consciousness 子命令的响应 + CLI 渲染上下文（2026-10-19 抽取自本函数前半；
+/// MCP 宿主 `entry/nt_mcp_server.rs` 复用同一响应构造，消除双面漂移）。
+pub struct ConsciousnessView {
+    pub response: serde_json::Value,
+    pub snap: neotrix::l5_cognition::consciousness_core::CoreSnapshot,
+    pub branches: Vec<std::collections::HashMap<String, String>>,
+    pub cycle: u64,
+    pub phi: f64,
+    pub coherence: f64,
+    pub resonance_cycle: u64,
+    pub fruits: usize,
+    pub fog: f64,
+    pub branch_count: usize,
+}
 
-    let sub = sub.unwrap_or("status");
+/// 构造 consciousness 响应（`"tick"` 含真实副作用：驱动生长周期并写回 KB）。
+/// ⚠️ 与拆分前 `run_consciousness_core` 前半逐字对齐（零行为变更）；只读路径
+/// （status/health/branches）不触发 tick。
+pub fn consciousness_view(sub: &str, cycles: usize) -> ConsciousnessView {
+    use neotrix::l5_cognition::consciousness_core;
 
     // 持久化意识核心单例: tick 更新并写回 KB; status/health/branches 只读当前单例。
     let snap = if sub == "tick" {
@@ -128,6 +144,35 @@ pub fn run_consciousness_core(sub: Option<&str>, want_json: bool, cycles: usize)
             })
         }
     };
+
+    ConsciousnessView {
+        response,
+        snap,
+        branches,
+        cycle,
+        phi,
+        coherence,
+        resonance_cycle,
+        fruits,
+        fog,
+        branch_count,
+    }
+}
+
+pub fn run_consciousness_core(sub: Option<&str>, want_json: bool, cycles: usize) {
+    let sub = sub.unwrap_or("status");
+    let ConsciousnessView {
+        response,
+        snap,
+        branches,
+        cycle,
+        phi,
+        coherence,
+        resonance_cycle,
+        fruits,
+        fog,
+        branch_count,
+    } = consciousness_view(sub, cycles);
 
     if want_json {
         println!("{}", response);
@@ -301,11 +346,6 @@ pub fn run_project_evolve(
         println!("{}", line);
     }
     Ok(())
-}
-
-pub fn run_mcp_server() {
-    // Stubbed — McpServer API not yet wired
-    eprintln!("MCP server not yet implemented");
 }
 
 pub fn run_benchmark(category: Option<&str>) {
