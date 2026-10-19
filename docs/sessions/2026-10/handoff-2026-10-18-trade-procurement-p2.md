@@ -194,3 +194,81 @@
 - 他窗 nt_shield_stealth_net 活动于 22:53（`proxy_heartbeat.rs`/`ip_rotator.rs`）与本批改的 `nt_shield_agentic_scan.rs` 非同文件，按文件级约定避让；
 - 门记录：`nt_lock_audit.py` 重跑（.rs 已改）= **可疑 0 处**（23:45 实测）；内存门 OPEN（构建前）。
 - 重章：本节追加后 re-stamp，`verify` rc=0；新章 sha 见同名 `.attest`（§9 时代章 sha=2078af965587…）。
+
+## 11. P2 续批：nt_gateway 7 处根治 + R10 门 + R11 往返测试（2026-10-19）
+
+> 承接 §10.4：**R10 ✅ 本批（11.2）· R11 ✅ 本批（11.3）· nt_gateway ✅ 本批（11.1，口径勘误 2→7）· R9 ⏳ 推迟**（设计说明见 11.4，全文落 `docs/plans/2026-10-19-r9-id-newtype-deferred-design.md`）。
+> 纪律沿革：三提交均「先提交后长验证」（防他窗扫走，红则 fix-forward）；验证全程 wait-for-cargo 串行（等锁 1245s）；链脚本 `$T/r11_verify.sh`、日志 `$T/r11_verify.log`。
+
+### 11.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+| # | Commit | 内容 | 规模 |
+|---|---|---|---|
+| 11-A | `3333ecff4` | nt_gateway 测试起服 TOCTOU 同型根治：双 helper（`spawn_test_gateway_at` 配置版 + `spawn_test_gateway` tag 版，换端口重试 ≤3、三败 panic）统一 7 站点 | mod.rs 单文件 +60/−194 |
+| 11-B | `677f33830` | R10 贸易写端点审计接线门（核 `ops/nt_trade_audit_wiring.py` 259 行 + 壳 `check-trade-audit-wiring.sh` + registry 登记 1 行） | 3 文件 +277 |
+| 11-C | `9af07e717` | R11：converter 两处漏字段补齐 + `mod trade_json_roundtrip_tests`（6 测） | api.rs 单文件 +288 |
+
+- 11-A 提交信息笔误：「统一 walker⇒重试 helper」应为「统一 探端口→释放→重绑 ⇒ 重试 helper」；**不改写历史**，以此勘误。
+- 归属自查（08:29 实测）：`git cat-file -t` 三提交 = `commit`；`git log -S` 三符号各**单命中**：`spawn_test_gateway_at`→11-A、`check-trade-audit-wiring`→11-B、`trade_converter_往返_采购订单`→11-C（无他窗卷入）。三提交后他窗提交持续叠加（正常共享链）。
+
+### 11.1 nt_gateway：原「×2」口径勘误为 **7 处**（截断漏报）
+
+- §10.3 表记「`:1725、:1803` ×2」——实为 **7 处**同型（probe→drop→run_server 自绑 TOCTOU）。提交态复核：`git show HEAD:…nt_gateway/mod.rs | grep -n spawn_test_gateway` = 2 定义 + 1 内部调用 + **7 调用点**。
+- 成因：当时枚举截断（`| head -N`）⇒ 只见前 N 行测试占位。**教训与 R-GRAN 同族**：截断的 grep 只能支持「存在某调用点」，**不能**支持「共 N 处」这类整体断言。
+- 播种类 2 站点（wait 类与 `live_gateway_with_stub`）保留本地 cfg 走 `_at` 形态（store 非 Clone；`temp_dir` 逐次唯一故不可共享同目录）。
+- ⚠️ **该模块被 `#[cfg(feature = "gateway-http")]` 门控**（`crates/neotrix-neobot/src/lib.rs`）⇒ 默认构建不含它；真实验证姿势与一次假 PASS 实录见 11.3。
+
+### 11.2 R10 门：判读表与自证
+
+- **口径**：server.rs 路由表 `post/put/delete/patch(api::trade_*)`，按 `trade_` 前缀过滤（不过滤会混入同注册 18 个非贸易写 handler——首轮空 allowlist 实测发现）；判据 = handler 函数体须含 `audit_or_warn` 或带理由豁免；allowlist 只许收窄。
+- **实测（rc=0，08:29:08）**：`写端点 41 / 已接线 25 / 未接线 16（豁免 16）`。25 = 审计链 24 + approvals 门面（与 `nt_trade_audit_e2e` 的 24 端点合同吻合）；16 豁免 = 9 落库·域外（客户/订单/物流/合同/进化面）+ 7 纯计算预览（无 State 注入或 `_state` 未用）。**两处「日后补持久化须重判」标记：`trade_evolution_feedback`、`trade_procurement_strategy_feedback`。**
+- **自证（新门先证明会失败）**：`--selftest` rc=0「全对」= 五向：活态绿 / 未接线指名红 / 摘审计回归红（变异）/ 空写路由红 / handler 定位失败红；建门当日先**空 allowlist 跑真树得 34 红名单**再逐条判读收窄 ⇒ 非空性有实证。
+- **门记录**：`--strict` 真树 rc=0；元门 `--only check-trade-audit-wiring.sh --allow-dirty` rc=0（已登记 1 / 未登记 0 / 恒红 0 / 探针执行失败 0）。
+- ⚠️ 同文件他窗动态：08:27 后 registry 另有他窗未提交行（`check-action-contract.sh`），**非本批**；本批行已随 11-B 入链（`git show HEAD:…tsv | grep -c trade-audit` = 1）。
+
+### 11.3 R11：两处真缺口 + 往返测试 + 验证链（含假 PASS 与 flake 两条实录）
+
+**缺口**（程序化逐字段覆盖核对抓出，非猜测）：
+
+1. `purchase_inquiry_to_json` 漏 `SupplierQuote.inquiry_id`（必填 `String` 无 default ⇒ 该 converter 自身输出**无法**反序列化回实体）；
+2. `payment_to_json` 漏 `PaymentProof.bank_slip`（Option ⇒ 静默丢值：上传留痕后 API 读不回）。
+
+两处纯增量补齐。`risk_flags` 扁平化（`Vec<RiskFlag>`→code 串列表）是**设计**：测试先钉住映射、再验证其余字段全等。
+
+**测试**：`api.rs` 内 `#[cfg(test)] mod trade_json_roundtrip_tests`（converter 是 api.rs 私有 fn 故同文件落测）；6 测 = converter 输出 → `from_value` 回实体 → `to_value` 与原件全等；覆盖 PO / 货运 / 询价 / PR / 补货 + 付款扁平化钉死版。**编译前静态核验**（免构建）：10 结构体字段集 ×夹具**逐字段零差**、9 枚举所用变体全存在。
+
+**验证链（09:08:32–09:09:50）**：
+
+| 步 | 命令 | 结果 | rc |
+|---|---|---|---|
+| [1] | `cargo test -p neotrix --lib -- trade_converter_往返` | **6/6 过**（0.01s） | 0 |
+| [2] | `cargo test -p neotrix-neobot --lib -- nt_gateway` | ⚠️ **0 测（假 PASS）**见下 | 0 |
+| [3] | `cargo test -p neotrix --lib -- nt_trade` | **179/179 过**（0.26s） | 0 |
+| [4] | `cargo test -p neotrix --test nt_trade_audit_e2e` | **1/1 过**（0.04s） | 0 |
+| [5] | `cargo test -p neotrix --lib`（全量） | **14169 过 / 0 败 / 41 ignored**（68.95s；兼 R12b 复验） | 0 |
+
+**⭐ 假 PASS 实录（步 [2]，方法论增量）**：`-- nt_gateway` **选 0 测且 rc=0**——因为该模块被 `#[cfg(feature = "gateway-http")]` 门控（默认构建根本不编译它），且测试名不含「nt_gateway」字样（模块路径含）。⇒「rc=0 的空跑」= **结构性不可能失败的步骤**。**纪律**：① 跑测试必须断言**选中数 > 0**；② 过滤器用**路径**（`nt_gateway::tests`）不猜词；③ 先 `--list | grep -c` 验证非空。（建议并入 `RUST-STANDARDS.md §17.11`。）
+
+**步 [2′] 正确姿势重跑**（`cargo test -p neotrix-neobot --lib --features gateway-http -- nt_gateway::tests`；脚本 `$T/neobot_gw_verify.sh` 内置「选中 0 即失败」防护）：
+
+- **首跑 32 选中 / 31 过 / 1 红**：`chat_sse_断连桩侧速见掉线`（panicked at `mod.rs:2443`「桩必须观测到掉线或读完: Timeout」；套件走满 15.11s = 该测独占 `recv_timeout`）。
+- **定性（R2 零重建）**：isolated `--exact` **×15 全绿**（0.14–0.20s/次）+ 全套件 **4 连绿**（32/32，0.26s/次）⇒ **低概率时序性 flake**（机制假说：取消路径稀有交错 ⇒ 桩写阻塞 ⇒ 15s 超时先到）；非本批 helper 所致（isolated 走的即本批 helper 路径）。
+- 该测出自 `90376c273`（gap2-b2c）；CI 矩阵有 `gateway-http:neotrix-neobot` 档（`ci.yml`）覆盖该模块，但**默认本地全量档不含它**（默认与 feature 是两套测试世界）。
+- **修复方向（交 B2c 域/下一批）**：加固 stub 信号/超时机制或先复现定位；**本批不修**（非本批改动面，测试先于本批存在）。
+
+### 11.4 R9 推迟设计说明（摘要）
+
+全文：`docs/plans/2026-10-19-r9-id-newtype-deferred-design.md`（宏代码、P0–P5 分阶段、验收与变异验证、备选评估俱全）。
+
+- **动机（实证）**：P3-3 批 associate 参数反序缺陷——store 签名 `(shipment_id, po_id)` 两参同为 `&str` ⇒ 编译器静默通过、运行时恒 400、单测/dual_e2e 均未拦住；ID newtype 后该行**编译不过（E0308）**。
+- **规模实测**：store `&str` id 参数 **45**；域内 id 字段 **156 / 27 文件**（购买链 5 文件 46）；api.rs 裸 String Path/Query **57**。
+- **设计要点**：`trade_id!` 宏生成 newtype + `#[serde(transparent)]`（JSON/DB 零变化、**无 schema 迁移**）；P1–P4 必须**单提交原子**（中间态 = 全仓 E0308 风暴）；**R11 的 6 个往返测试 = 现成安全网**（透明序列化下必须仍全绿）。
+- **改判条件**：① 工作树近净；② 冻结期 ≥1 构建周期；③ 本窗独占原子提交窗口；④ **P0（newtype 定义文件）无依赖、随时可先行**。
+
+### 11.5 环境与收工自查（2026-10-19 08:29–09:17 实测戳）
+
+- **worktree 门**：08:30 首跑 rc=4（他窗 `ntprobe_hooksv2` 脏、3841M）→ **09:17 收工复跑 rc=0**（该 worktree 已被他窗自行清掉；现存 1 个 `ntfmt_c` 干净、**非本窗**；本窗 0 创建 0 删除）。
+- 主树未提交：35 处（08:30）→ 22 处（09:17）= 他窗 WIP + 本窗本文档/R9 文件（随本批提交）；target 30401M（只读项）。
+- `nt_lock_audit.py`（api.rs 改后重跑）= **可疑 0 处**（08:29）；命名门 rc=0（api.rs 未点名；baseline 1533→1529 为他窗改善）；层门 rc=0（0 violations）；`nt_molt.py --check` rc=0（7 条在账，advisory 0，08:30:45）。
+- 他窗活动：`fire_session_end_shared_budget`、`--tests --no-fail-fast` 全量枚举、neocode、release 构建持续起新构建；本批全部构建 wait-for-cargo 串行。
+- **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§10 时代章 sha=3c0588f08f1c）。
