@@ -1,0 +1,63 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "selftest:confirmed:001",
+    "title": "Demo confirmed finding",
+    "description": "audit_gate --selftest 夹具：结构合法且证据路径真实存在。",
+    "root_cause": "demo_entry 未做授权检查。",
+    "intended_behavior": "入口处拒绝未认证请求。",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src/lib.rs",
+        "line": 2,
+        "scope": "demo_entry",
+        "description": "公开入口。"
+      },
+      {
+        "kind": "sink",
+        "file": "src/lib.rs",
+        "line": 3,
+        "scope": "demo_entry",
+        "description": "无条件返回 demo 字符串。"
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src/lib.rs",
+        "line": 2,
+        "description": "函数无任何调用方身份检查。"
+      }
+    ],
+    "conditions": [
+      {
+        "kind": "authentication_level",
+        "description": "未认证请求即可触达。"
+      }
+    ],
+    "execution": {
+      "attacker_perspective": "未认证的本地调用方。",
+      "payloads": ["demo_entry()"],
+      "instructions": ["在隔离本地进程中直接调用 demo_entry()。"],
+      "observed_result": "调用返回 demo 字符串，未出现拒绝路径。"
+    },
+    "remediation": {
+      "strategy": "在 demo_entry 入口处先校验调用方身份，再进入返回路径。"
+    },
+    "severity": {
+      "likelihood": {
+        "score": "high",
+        "reason": "无需任何凭据即可触达。"
+      },
+      "impact": {
+        "score": "medium",
+        "reason": "仅返回非敏感占位串。"
+      },
+      "overall_severity": "medium"
+    },
+    "confidence": {
+      "score": "high",
+      "reason": "本地隔离复现一致。"
+    }
+  }
+]

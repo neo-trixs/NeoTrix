@@ -931,6 +931,47 @@
           ]
         }
       }
+    },
+    "security-audit": {
+      "description": "源码优先的安全审计 — 信任边界-结果判据、三态 findings、覆盖账本、双机器校验器（熔炼自 cloudflare/security-audit-skill，MIT）",
+      "tags": [
+        "security",
+        "audit",
+        "vulnerability",
+        "findings",
+        "coverage-ledger"
+      ],
+      "skills": {
+        "security-audit": {
+          "description": "安全审计工作流 — guidance/full 双模式、六阶段、confirmed/needs_validation/rejected 三态机器契约、双校验器 + 证据接地门",
+          "tags": [
+            "security",
+            "audit",
+            "vulnerability",
+            "pen-test",
+            "source-first"
+          ],
+          "triggers": [
+            "安全审计",
+            "安全审查",
+            "漏洞",
+            "漏洞复核",
+            "渗透测试",
+            "security audit",
+            "vulnerability"
+          ],
+          "dependencies": [
+            "external-absorption"
+          ],
+          "exclusions": [
+            "不探测线上/共享环境；目标代码仅在完整沙箱（无外网 + 空环境 + 目标只读 + 资源限额）齐备时执行",
+            "guidance 模式不建输出目录、不跑六阶段",
+            "报告产物不得写入目标仓内（除非用户显式选择且被 VCS ignore）"
+          ],
+          "output_contract": "findings.json + coverage-ledger.json（双校验器 + audit_gate PASS）→ REPORT.md / FINDINGS-DETAIL.md / NEEDS-VALIDATION.md",
+          "license": "MIT"
+        }
+      }
     }
   },
   "skill_index": {
@@ -1263,6 +1304,11 @@
     "shield/bola-check": {
       "category": "shield",
       "file": "shield/bola-check/SKILL.md",
+      "loader": "neotrix-core::skill_loader::load_skill"
+    },
+    "security-audit": {
+      "category": "security-audit",
+      "file": "security-audit/SKILL.md",
       "loader": "neotrix-core::skill_loader::load_skill"
     }
   },

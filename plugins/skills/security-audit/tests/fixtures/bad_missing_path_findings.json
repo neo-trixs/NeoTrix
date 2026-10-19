@@ -1,0 +1,51 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "selftest:confirmed:missing-path",
+    "title": "Demo missing evidence path",
+    "description": "audit_gate --selftest 夹具：路径安全但文件不存在，上游 PASS、NeoTrix 证据接地判据必须判红。",
+    "root_cause": "src/ghost.rs 中的入口未做授权检查。",
+    "intended_behavior": "入口处拒绝未认证请求。",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src/ghost.rs",
+        "line": 2,
+        "scope": "ghost_entry",
+        "description": "不存在的入口（夹具故意）。"
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src/ghost.rs",
+        "line": 2,
+        "description": "不存在的证据文件（夹具故意）。"
+      }
+    ],
+    "conditions": [],
+    "execution": {
+      "attacker_perspective": "未认证的本地调用方。",
+      "payloads": ["ghost_entry()"],
+      "instructions": ["调用 ghost_entry()。"],
+      "observed_result": "夹具不执行，仅验证路径判据。"
+    },
+    "remediation": {
+      "strategy": "在入口处先校验调用方身份。"
+    },
+    "severity": {
+      "likelihood": {
+        "score": "low",
+        "reason": "夹具。"
+      },
+      "impact": {
+        "score": "low",
+        "reason": "夹具。"
+      },
+      "overall_severity": "low"
+    },
+    "confidence": {
+      "score": "low",
+      "reason": "夹具。"
+    }
+  }
+]

@@ -1,0 +1,51 @@
+[
+  {
+    "verdict": "confirmed",
+    "fingerprint": "selftest:confirmed:bad-severity",
+    "title": "Demo severity violation",
+    "description": "audit_gate --selftest 夹具：overall_severity 高于 demonstrated impact，必须被上游校验器判红。",
+    "root_cause": "demo_entry 未做授权检查。",
+    "intended_behavior": "入口处拒绝未认证请求。",
+    "trace": [
+      {
+        "kind": "entrypoint",
+        "file": "src/lib.rs",
+        "line": 2,
+        "scope": "demo_entry",
+        "description": "公开入口。"
+      }
+    ],
+    "evidence": [
+      {
+        "file": "src/lib.rs",
+        "line": 2,
+        "description": "函数无任何调用方身份检查。"
+      }
+    ],
+    "conditions": [],
+    "execution": {
+      "attacker_perspective": "未认证的本地调用方。",
+      "payloads": ["demo_entry()"],
+      "instructions": ["在隔离本地进程中直接调用 demo_entry()。"],
+      "observed_result": "调用返回 demo 字符串，未出现拒绝路径。"
+    },
+    "remediation": {
+      "strategy": "在入口处先校验调用方身份。"
+    },
+    "severity": {
+      "likelihood": {
+        "score": "high",
+        "reason": "无需凭据。"
+      },
+      "impact": {
+        "score": "low",
+        "reason": "仅占位串。"
+      },
+      "overall_severity": "critical"
+    },
+    "confidence": {
+      "score": "high",
+      "reason": "本地复现。"
+    }
+  }
+]
