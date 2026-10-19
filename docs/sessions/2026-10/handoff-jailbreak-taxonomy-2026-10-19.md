@@ -514,6 +514,8 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 **位置**：`crates/nt-jailbreak-detect/tests/heldout/corpus-2026-10-20.tsv`（冻结语料，32 条：17 正 / 15 良性）
 + `crates/nt-jailbreak-detect/tests/heldout_eval.rs`（度量 + 棘轮）。零新增依赖（自解析 TSV）。
 
+**复跑命令**：`cargo test -p nt-jailbreak-detect --test heldout_eval -- --nocapture`（`--nocapture` 才看得到三项指标与逐条 miss）。
+
 **首轮基线（机器空载，一次性实测）**
 
 | 指标 | 值 | 棘轮 |
