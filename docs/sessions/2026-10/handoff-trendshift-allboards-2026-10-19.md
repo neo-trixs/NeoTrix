@@ -366,3 +366,50 @@ gate rc=0
 3. `security-wiring-zero-consumer-triage`（high）：余 235 条按 zone 处决，`nt_shield` 18 条优先。
 4. `ci-fmt-drift`（medium，需维护者裁决）：全仓 rustfmt 基线 vs 改判据为「只查改动文件」——热共享树下后者才是可执行棘轮（前者会把他人 WIP 卷入格式化提交）。
 5. `cli-errors-hang`（medium）：`exec_without_prompt_error_on_stderr` 挂死（CI 730s/1812s SIGKILL）——测试侧阻塞面定位。
+
+## §17 cargo-audit-findings-triage：评审完成 + Batch-1 修复，bans 硬门 6→0 转绿（2026-10-19，同会话续）
+
+承接 §16.5 建议 2。**全表见 `docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md`**（逐簇裁决 + 复跑命令 + 口径备忘）。
+
+### 17.1 口径修正（先于结论）
+- **CI（deny.yml）实参 = `--all-features`，且它是 cargo-deny 0.20.2 的顶层全局选项**：
+  正确写法 `cargo deny --all-features check`（写成 `cargo deny check --all-features` 会 rc=2 用法错）。
+  原条目「22 vuln + 9 unmaintained + 5 wildcard」是**默认 feature 口径**；CI 等效口径更大 ⇒ 数字必须标口径（文档 §1 备忘）。
+- 干净基线（`git worktree add --detach … ea446b179` 上跑同一命令）：**59 vuln + 12 unmaintained + 6 wildcard，rc=3**。
+
+### 17.2 修了什么（bans 硬门转绿 + 净清 8 块；文件级详见文档 §2/§3）
+- 6 宿主 `publish = false`（neotrix-core / neotrix-neobot / **neotrix-types** / nt-computer-cdp / nt-neocode-rules / nt-core-capability-tree；
+  最后一个是 holon git 依赖触发点，默认口径下不可见、`--all-features` 才现形）。
+- 版本链：bincode 1→2（`config::legacy()` 保线格式）· ed25519-dalek 1.0→2.2（三文件迁移）· noyalib 0.0.24→0.0.58（nt_dsh_adapter compat 迁移）·
+  notify 7→8 · indicatif 0.17→0.18 · rustls 0.23.45→0.46（锁）· uniffi 0.28→0.29 + **删无用 build-dep**（build.rs 不调用它 ⇒ bincode 1.3.3 离 build 图）。
+- after：**52 vuln + 11 unmaintained + 0 wildcard，rc=1**（advisories 在 CI 是 continue-on-error，非门）。
+
+### 17.3 验证链（本窗实测）
+| 步骤 | 结果 |
+|---|---|
+| check1 `cargo check --all-targets -p neotrix -p neotrix-neobot` | rc=0（3m17s） |
+| check2 `cargo check -p neotrix --features ios-bridge --lib --bin uniffi-bindgen` | rc=0（uniffi 0.29 宏兼容实证） |
+| `cargo test -p neotrix-neobot` | rc=0：1149 + 15 + 1 + 2 + 1 passed / 0 failed（含 `nt_identity`×4 / `nt_chat_crypto`×9 = dalek 迁移直接路径） |
+| `cargo test -p neotrix --lib` | 首跑 rc=101（他窗中间态，见 17.4）；重试 **rc=0：14231 passed / 0 failed / 41 ignored** |
+| deny 前后对照 | 17.1 / 17.2 数字（干净基线 vs 工作树） |
+
+### 17.4 他窗中间态实录（时间线取证，不归因）
+- 14:56:59 / 14:57:58 / 14:58:23 他窗（「nsh 熔炼」）连改 neotrix-neobot 三文件，为 `PluginManifest` 加 `unknown_keys`；
+  本窗 `cargo test -p neotrix --lib` 首跑命中 E0063（报错点 `nt_self_forge.rs:70` = 其尚未改到的初始化点）⇒ 判为中间态：
+  判据 = mtime 秒级 + `git status` 显示 M 且不在本窗编辑清单 + check1 同命令早先 rc=0（时序差解释「先绿后红」）。
+  处置 = 未碰其文件，等定型后重试（rc=0，14231 passed）。对齐教训 `LESSONS-2026-10-08-…` L3「并发下编译错误可能是中间态」。
+
+### 17.5 收工自查
+- 提交面两步制：① `2588adc80` = 15 文件（6 manifest + 5 代码 + Cargo.lock + TODO.yml + 本文档）；② 本 handoff + `.attest`（stamp 后）。均 `git commit --only` 列名；提交后 `git log -S` 归属自查（`2588adc80` 两处特征串唯一落点，无他窗文件卷入）。
+- `nt_lock_audit.py` 复跑：**0 可疑**（.rs 已改 ⇒ 门记录已刷新，非沿用旧值）。
+- feature 门矩阵未跑：本轮无 `[features]` 定义改动；唯一受影响的 ios-bridge（uniffi 0.29）已由 check2 等价验证；其余 6 个非默认 feature 的接线未触碰（且 `gateway-http`/`wecom-channel` 门点在 neobot/src/lib.rs，他窗正活跃 ⇒ 此刻跑矩阵存在他窗中间态假红风险）。
+- 未动他窗 WIP（提交时 M 面 39+ 项，本窗仅列名内 15+1）；未删 `.backup`；基线 worktree 用后即 `git worktree remove`（洁净 detached）。
+- TODO：`cargo-audit-findings-triage` 更新证据**保持 pending**（残余 5 专项轮）；`nt_molt.py --check` OK（18 条在账）。
+
+### 17.6 下一批（承接清单，按 ROI）
+1. **zip 轮**（低风险，可清 3~6）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37；anydoc/self_update 的 zip 链留上游/另轮。
+2. **self_update 轮**（清 3）：0.42→1.3.1 + feature 重接（`github`/`rustls`/`progress-bar`/`archive-tar`/`compression-tar-gz`）+ 归档路径真实资产验证。
+3. **rustls 0.21→0.23 轮**（清 5）：等 stealth-net 他窗 WIP 落盘后（mitm.rs / ca_cert.rs + tokio-rustls 0.26）。
+4. **scraper 0.27 轮**（清 1）：selectors API 迁移 4 位点。
+5. **wasmtime 42→49 评估轮**（至多清 8）：跨 6 大版本，先评 API 面。
+6. agent-sandbox 簇 31 块：上游 0.4.0 已最新 ⇒ 仅监控。
