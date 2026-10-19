@@ -276,6 +276,59 @@ pub fn merge_pdfs(inputs: &[Vec<u8>]) -> Result<Vec<u8>, PdfEditError> {
     Ok(buf)
 }
 
+/// 系统字体显式候选表 (按优先级排序: 覆盖广/全集字体在前往后)。
+fn font_candidates() -> Vec<std::path::PathBuf> {
+    vec![
+        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf".into(),
+        "/System/Library/Fonts/PingFang.ttc".into(),
+        "/System/Library/Fonts/Supplemental/Songti.ttc".into(),
+        "/System/Library/Fonts/Supplemental/Arial.ttf".into(),
+        "/System/Library/Fonts/Supplemental/Georgia.ttf".into(),
+        "/System/Library/Fonts/Supplemental/Verdana.ttf".into(),
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into(),
+        "/usr/share/fonts/TTF/DejaVuSans.ttf".into(),
+        // Noto CJK — 各发行版实际安装布局 (经发行版文件清单核实):
+        // Ubuntu/Debian fonts-noto-cjk → opentype/noto; Arch noto-fonts-cjk →
+        // noto-cjk; Fedora/RHEL google-noto-sans-cjk-ttc-fonts → google-noto-cjk;
+        // Alpine/部分衍生 → truetype/noto。排 DejaVu 之后: 小字体可覆盖的
+        // 拉丁/西里尔文本优先小文件 (嵌入体积), CJK/混合文本才落到 CJK 全集。
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc".into(),
+        "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc".into(),
+        "C:\\Windows\\Fonts\\arial.ttf".into(),
+    ]
+}
+
+/// 递归扫描字体根目录树, 收集扩展名为 ttf/otf/ttc/otc 的候选文件
+/// (扩展名过滤与既有语义一致)。发行版字体常在两至三层子目录之下 (如
+/// /usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc), 只扫根目录一层
+/// 会整树漏掉 ⇒ Linux 上 CJK 字体可能恒为 None。深度上限防御符号链接环。
+/// 只做候选收集, 不做字形覆盖判定 — 真覆盖过滤器在
+/// `find_system_font_for_text` 的探测循环 (遍历 TTC 全部 face + 过滤 .notdef)。
+fn scan_font_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    const MAX_DEPTH: u8 = 6;
+    fn walk(dir: &std::path::Path, depth: u8, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                if depth < MAX_DEPTH {
+                    walk(&p, depth + 1, out);
+                }
+                continue;
+            }
+            let Some(ext) = p.extension().and_then(|e| e.to_str()) else { continue };
+            if matches!(ext, "ttf" | "otf" | "ttc" | "otc") {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, 0, &mut out);
+    out
+}
+
 /// 查找覆盖 `text` 全部字形 (且非 .notdef 空字形) 的系统字体字节。
 ///
 /// 非 Latin-1 替换文本 (西里尔/中文等) 需真实 TTF/OTF 嵌入; base14 Helvetica 仅支持
@@ -287,22 +340,13 @@ pub fn merge_pdfs(inputs: &[Vec<u8>]) -> Result<Vec<u8>, PdfEditError> {
 /// - **跳过 .notdef**: `glyph_index` 对映射到空字形 (glyph 0) 的字符返回 `Some(0)`,
 ///   须过滤, 否则选中的字体渲染为空白。
 /// - **优先顺序**: 先探测覆盖最广的单文件字体 (Arial Unicode.ttf 同时含 CJK+西里尔),
-///   再回退扫描常见系统字体目录。
+///   再回退递归深扫常见系统字体目录 (含 /usr/share/fonts/truetype/noto 等
+///   发行版多层布局; 浅扫一层会整树漏掉)。
 pub fn find_system_font_for_text(text: &str) -> Option<Vec<u8>> {
     if text.is_empty() {
         return None;
     }
-    let mut candidates: Vec<std::path::PathBuf> = vec![
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf".into(),
-        "/System/Library/Fonts/PingFang.ttc".into(),
-        "/System/Library/Fonts/Supplemental/Songti.ttc".into(),
-        "/System/Library/Fonts/Supplemental/Arial.ttf".into(),
-        "/System/Library/Fonts/Supplemental/Georgia.ttf".into(),
-        "/System/Library/Fonts/Supplemental/Verdana.ttf".into(),
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf".into(),
-        "/usr/share/fonts/TTF/DejaVuSans.ttf".into(),
-        "C:\\Windows\\Fonts\\arial.ttf".into(),
-    ];
+    let mut candidates = font_candidates();
     for dir in [
         "/System/Library/Fonts",
         "/System/Library/Fonts/Supplemental",
@@ -311,16 +355,12 @@ pub fn find_system_font_for_text(text: &str) -> Option<Vec<u8>> {
         "/usr/share/fonts",
         "C:\\Windows\\Fonts",
     ] {
-        if let Ok(rd) = std::fs::read_dir(dir) {
-            for ent in rd.flatten() {
-                let p = ent.path();
-                let Some(ext) = p.extension().and_then(|e| e.to_str()) else { continue };
-                if matches!(ext, "ttf" | "otf" | "ttc" | "otc") {
-                    candidates.push(p);
-                }
-            }
-        }
+        candidates.extend(scan_font_files(std::path::Path::new(dir)));
     }
+    // 去重 (保持首次出现顺序): 深扫后子目录与父目录结果重叠
+    // (如 /usr/share/fonts ⊃ truetype/), 同一文件不二次读取/TTC 解析。
+    let mut seen = std::collections::HashSet::new();
+    candidates.retain(|p| seen.insert(p.clone()));
     for path in candidates {
         let Ok(data) = std::fs::read(&path) else { continue };
         let nfaces = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
@@ -1425,6 +1465,63 @@ mod tests {
                     .all(|c| face.glyph_index(c).is_some_and(|g| g.0 != 0))
             })
         })
+    }
+
+    /// 发行版常见布局: 字体位于两层以上子目录之下 (如
+    /// /usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc), 原实现只扫
+    /// 根目录一层 ⇒ 整树字体入不了候选 ⇒ Linux 上 CJK 字体可能恒为 None。
+    /// 用临时 fixture 目录复现该布局 (平台无关, 不依赖系统字体)。
+    #[test]
+    fn font_finder_scan_recurses_into_distro_subdirs() {
+        let root = std::env::temp_dir().join(format!(
+            "nt-pdf-font-scan-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        // 深度 2: <root>/truetype/noto/FakeCJK-Regular.ttc (发行版同形)
+        let nested = root.join("truetype").join("noto");
+        std::fs::create_dir_all(&nested).expect("建 fixture 目录");
+        let font = nested.join("FakeCJK-Regular.ttc");
+        std::fs::write(&font, b"\x00\x01\x00\x00").expect("写 fixture 字体");
+        // 非字体扩展名 (根层与嵌套层) 不得入列 — 既有扩展名过滤器语义保持
+        std::fs::write(root.join("README"), b"x").expect("写非字体文件");
+        std::fs::write(nested.join("notes.txt"), b"x").expect("写嵌套非字体文件");
+
+        let found = scan_font_files(&root);
+        assert!(
+            found.contains(&font),
+            "深扫应命中嵌套子目录字体 {font:?}, 实际得到 {found:?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|p| p.extension().and_then(|e| e.to_str()) == Some("txt")),
+            "扩展名过滤器被破坏 (txt 不得入列): {found:?}"
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// 候选表须含主流发行版 Noto CJK 实际路径 (经发行版文件清单核实:
+    /// Ubuntu/Debian fonts-noto-cjk → opentype/noto; Arch noto-fonts-cjk →
+    /// noto-cjk; Fedora/RHEL google-noto-sans-cjk-ttc-fonts → google-noto-cjk;
+    /// Alpine 及部分衍生 → truetype/noto)。
+    #[test]
+    fn font_finder_candidates_include_noto_cjk_distro_paths() {
+        let cands = font_candidates();
+        for want in [
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+        ] {
+            assert!(
+                cands.contains(&std::path::PathBuf::from(want)),
+                "候选表缺发行版 CJK 字体路径 {want}"
+            );
+        }
     }
 
     /// 生成 FlateDecode 压缩内容流的最小 PDF (lopdf), 验证完整解析路径
