@@ -415,7 +415,7 @@
 | `handoff-to-browser-window.md` | 喊话 browser 窗口：三处调用点缺参，请补齐（owner 明确不让我代修） | ? | 2K |
 | `handoff-trade-store-2026-10-16.md` | Handoff：trade+store 实施 + 吸收档落账（2026-10-16 晚） | 2026-10-16 | 3K |
 | `handoff-trendshift-absorb-2026-10-09.md` | Handoff — trendshift 吸收 + 能力真源 S1–S4 收敛（2026-10-09） | 2026-10-09 | 10K |
-| `handoff-trendshift-allboards-2026-10-19.md` | Handoff：trendshift 全榜 + 用户批次熔炼（opencode 窗口，2026-10-19） | 2026-10-19 | 32K |
+| `handoff-trendshift-allboards-2026-10-19.md` | Handoff：trendshift 全榜 + 用户批次熔炼（opencode 窗口，2026-10-19） | 2026-10-19 | 57K |
 | `handoff-type-fusion-20260929.md` | Handoff — 类型自动融合器 nt_fuse_types.py（2026-09-29） | 2026-09-29 | 3K |
 | `handoff-ui-opt-20260927.md` | 通用 UI 优化建议全集（2026-09-27，调研＋对标＋落地状态） | 2026-09-27 | 2K |
 | `handoff-undo-and-gate-selftest-2026-10-12.md` | Handoff — 撤销栈吸收 + 执行 P0-2（门 selftest）（2026-10-12 第四窗口） | 2026-10-12 | 3K |

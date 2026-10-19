@@ -162,7 +162,7 @@ cargo deny --all-features check
 2. ~~**scraper → 0.27.0（清 1，fxhash）**~~ —— ✅ **已完成（§11）**：1 行 manifest + **代码 0 行**（check rc=0 一次过实证）；fxhash 0.2.1 离树。
 3. ~~**wasmtime 42 → 48.0.6（清 8）**~~ —— ✅ **已完成（§12）**：显式决策获批（2026-10-19 本会话）抬钉版 1.94.0→1.95.0 + manifest 一行；**代码 0 行**（check --features sandbox rc=0，15m11s）；全 8 块清，其中 6 个旧 ID 因 dual-affect wasmtime 41 保留（上游卡死链，见 §5）。
 4. anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
-5. 长尾 6 块：zim / tun-rs 上游卡死（最新版仍带，监控）；**bincode 2.0.1 = 唯一可清项**（唯一依赖者 = neotrix 本体；代码面仅 `save.rs` 3 调用点 ⇒ 轮 6：换格式 + legacy 兼容）；~~ttf-parser 可迁 skrifa~~ —— **修正：上游卡死**（lopdf 0.44 已弃 ttf-parser，但 pdf-inspector（←anydoc 2.0.4）弧仍在 ⇒ 仓内三弧全清不足以清块，见 §12.5；死声明/升 lopdf 卫生可另立小轮）。
+5. 长尾 5 块：zim 3 / tun-rs 1 上游卡死（最新版仍带，监控）；~~bincode 2.0.1（唯一可清项）~~ —— ✅ **已完成（§13）**：`save.rs` → `serde_json` + 断档测试（用户裁定 JSON + 旧档断档），RUSTSEC-2025-0141 离树；同轮卫生：删 ttf-parser 死声明、lopdf 0.42→0.44、`audit.toml` 陈旧 ignore（计数不变）；~~ttf-parser 可迁 skrifa~~ —— **修正：上游卡死**（pdf-inspector←anydoc 弧仍在 ⇒ 仅监控，见 §12.5/§13.5）。
 
 ## 11. 第四轮：scraper 0.19.1 → 0.27.0（2026-10-19 同会话续）
 
