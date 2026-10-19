@@ -2219,8 +2219,10 @@ fn parse_trade_contract(body: &serde_json::Value) -> (Contract, CompanyPolicy) {
     };
 
     let company_policy = CompanyPolicy {
+        // 批 V 拆键（§14.3）：批准清单独立键，避免与合同条款键同键冲突
+        //（同键双形态互斥 ⇒ 清单恒空）。
         payment_terms: body
-            .get("payment_terms")
+            .get("approved_payment_terms")
             .and_then(|v| v.as_array())
             .map(|arr| {
                 arr.iter()
@@ -6958,5 +6960,45 @@ mod trade_json_roundtrip_tests {
         // 其余字段按完整往返核（还原 risk_flags 为结构形状后不应再有差异）。
         json["risk_flags"] = serde_json::to_value(&p.risk_flags).expect("risk_flags 序列化");
         assert_roundtrip(json, &p, "payment");
+    }
+}
+
+#[cfg(test)]
+mod trade_contract_parse_tests {
+    use super::*;
+
+    #[test]
+    fn parse_trade_contract_reads_policy_list_from_separate_key() {
+        let body = serde_json::json!({
+            "contract_id": "CT-P1",
+            "payment_terms": "T/T 30% deposit",
+            "approved_payment_terms": ["T/T 30% deposit", "LC at sight"],
+            "min_deposit_ratio": 0.3,
+        });
+        let (contract, policy) = parse_trade_contract(&body);
+        assert_eq!(contract.payment_terms, "T/T 30% deposit");
+        assert_eq!(
+            policy.payment_terms,
+            vec!["T/T 30% deposit".to_string(), "LC at sight".to_string()]
+        );
+    }
+
+    #[test]
+    fn parse_trade_contract_without_policy_key_leaves_list_empty() {
+        let body = serde_json::json!({
+            "contract_id": "CT-P2",
+            "payment_terms": "T/T 30% deposit",
+        });
+        let (contract, policy) = parse_trade_contract(&body);
+        assert_eq!(contract.payment_terms, "T/T 30% deposit");
+        assert!(policy.payment_terms.is_empty());
+
+        // 旧键持数组（历史误用形态）不再串入批准清单（批 V 拆键后仅认新键）。
+        let legacy = serde_json::json!({
+            "contract_id": "CT-P3",
+            "payment_terms": ["T/T 30% deposit"],
+        });
+        let (_c, p2) = parse_trade_contract(&legacy);
+        assert!(p2.payment_terms.is_empty());
     }
 }

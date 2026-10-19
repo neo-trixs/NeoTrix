@@ -308,12 +308,43 @@ async fn dual_全链路建档到批准执行() {
     assert_eq!(code, 200, "查重应 200：{dups}");
     assert!(dups.get("total").and_then(|v| v.as_u64()).unwrap_or(0) >= 1);
 
-    // 5. review 通过（30% 定金 ≥ 30% 下限；policy 数组缺省致 Major +20，
-    //    无 Critical 且 20 < 50 ⇒ 批）。
+    // 5. review 通过（30% 定金 ≥ 30% 下限；批 V 拆键后空清单不判定 ⇒ risk=0）。
     let good = contract_body("CT-001", "T/T 30% deposit, balance before shipment", cid);
     let (code, review) = http_call(gw, "POST", "/v1/trade/contracts/review", Some(&good)).await;
     assert_eq!(code, 200, "review 应 200：{review}");
     assert_eq!(review.get("approved").and_then(|v| v.as_bool()), Some(true));
+
+    // 5b. 批准清单拆键（批 V）：非匹配清单 ⇒ +20 Major（risk=20）；匹配 ⇒ 无 payment_terms 发现。
+    let mut bad = good.clone();
+    bad["approved_payment_terms"] = serde_json::json!(["LC at sight"]);
+    let (code, r_bad) = http_call(gw, "POST", "/v1/trade/contracts/review", Some(&bad)).await;
+    assert_eq!(code, 200, "review(非匹配清单) 应 200：{r_bad}");
+    assert_eq!(r_bad["risk_score"], serde_json::json!(20.0));
+    assert!(
+        r_bad
+            .get("findings")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().any(|f| {
+                f.get("clause").and_then(|c| c.as_str()) == Some("payment_terms")
+            }))
+            .unwrap_or(false),
+        "非匹配清单应含 payment_terms 发现：{r_bad}"
+    );
+    let mut ok = good.clone();
+    ok["approved_payment_terms"] = serde_json::json!(["T/T 30% deposit"]);
+    let (code, r_ok) = http_call(gw, "POST", "/v1/trade/contracts/review", Some(&ok)).await;
+    assert_eq!(code, 200, "review(匹配清单) 应 200：{r_ok}");
+    assert_eq!(r_ok["risk_score"], serde_json::json!(0.0));
+    assert!(
+        !r_ok
+            .get("findings")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().any(|f| {
+                f.get("clause").and_then(|c| c.as_str()) == Some("payment_terms")
+            }))
+            .unwrap_or(true),
+        "匹配清单不应含 payment_terms 发现：{r_ok}"
+    );
 
     // 6. approve 执行落 Won 商机；重放同 deal_id（幂等）。
     let (code, exec1) = http_call(gw, "POST", "/v1/trade/contracts/approve", Some(&good)).await;

@@ -295,11 +295,13 @@ impl FinanceEngine {
         let mut findings = Vec::new();
         let mut risk_score: f64 = 0.0;
 
-        // Check payment terms
-        if !policy
-            .payment_terms
-            .iter()
-            .any(|t| contract.payment_terms.contains(t))
+        // Check payment terms —— 仅当批准清单非空时判定（修复 §14.3 假阳性：
+        // 清单恒空曾致每份合同恒挂 +20 Major、AutoApproved 不可达）。
+        if !policy.payment_terms.is_empty()
+            && !policy
+                .payment_terms
+                .iter()
+                .any(|t| contract.payment_terms.contains(t))
         {
             findings.push(ContractFinding {
                 clause: "payment_terms".into(),
@@ -738,6 +740,60 @@ mod tests {
             .findings
             .iter()
             .any(|f| f.severity == FindingSeverity::Critical));
+    }
+
+    #[test]
+    fn test_contract_review_empty_policy_skips_payment_terms_check() {
+        use super::super::full_cycle::{CompanyPolicy, Contract, RiskControl};
+
+        // 批 V：空批准清单 ⇒ 不判定 payment_terms（修复恒 +20 Major 假阳性）。
+        let contract = Contract {
+            contract_id: "CONTRACT-3".into(),
+            payment_terms: "T/T 30% deposit, 70% against BL copy".into(),
+            ..Default::default()
+        };
+        let policy = CompanyPolicy {
+            payment_terms: vec![],
+            risk_control: RiskControl {
+                max_credit_days: 60,
+                min_deposit_ratio: 0.3,
+                forbidden_countries: vec![],
+                forbidden_products: vec![],
+            },
+            authorization_matrix: HashMap::new(),
+        };
+
+        let review = FinanceEngine::review_contract(&contract, &policy);
+        assert!(!review.findings.iter().any(|f| f.clause == "payment_terms"));
+        assert!(review.risk_score.abs() < 1e-9);
+        assert!(review.approved);
+    }
+
+    #[test]
+    fn test_contract_review_payment_terms_unlisted_flags() {
+        use super::super::full_cycle::{CompanyPolicy, Contract, RiskControl};
+
+        // 批 V：配置了清单且不匹配 ⇒ 仍 +20 Major（判定路径未被弱化）。
+        let contract = Contract {
+            contract_id: "CONTRACT-4".into(),
+            payment_terms: "T/T 30% deposit".into(),
+            ..Default::default()
+        };
+        let policy = CompanyPolicy {
+            payment_terms: vec!["LC at sight".into()],
+            risk_control: RiskControl {
+                max_credit_days: 60,
+                min_deposit_ratio: 0.3,
+                forbidden_countries: vec![],
+                forbidden_products: vec![],
+            },
+            authorization_matrix: HashMap::new(),
+        };
+
+        let review = FinanceEngine::review_contract(&contract, &policy);
+        assert!(review.findings.iter().any(|f| f.clause == "payment_terms"));
+        assert!((review.risk_score - 20.0).abs() < 1e-9);
+        assert!(review.approved); // 20 < 50 且无 Critical ⇒ 仍批
     }
 
     #[test]

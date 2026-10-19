@@ -838,7 +838,7 @@ async fn audit_33贸易写端点全链留痕与校验() {
     .await;
     assert_eq!(code, 200, "取消货运单应 200：{cancel_resp}");
 
-    // 合同审批：payment_terms 同键解析致恒 +20 Major（风险 20<50 ⇒ 仍批；置信 0.8≥0.5 ⇒ Approved）。
+    // 合同审批：批 V 拆键修复后空清单不判定 ⇒ risk=0、置信 1.0 ⇒ AutoApproved（仍批）。
     let (code, ap) = http_call(
         core,
         "POST",
