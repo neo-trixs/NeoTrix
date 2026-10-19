@@ -201,6 +201,6 @@
   - R2：audit 受影响 2 例重跑候选（读 v2 SKILL.md）+ 新评者 → **双 PASS**（均出现「File: 未定位」行——修复被实证改变结果）；identity vi-first v2 **存证离线复判**（新评者、不重生成产出）→ **PASS**。
 - **S7 分流**：基线 9 例 → 8 FAIL（判别成立）+ 1 PASS（`reference-conflict-deliberate-choice` 基线也通过 ⇒ 不判别，降级为明示 hygiene check，**不计入判别覆盖**；重写留待后续轮）。判别覆盖 = **8/14**（9 条 expect-fail 中 8 条判别成立 + 1 条 hygiene；5 条 baseline=unknown 未计入）。
 - **收据**：`design-audit/tests/RUN-LOG.md` · `design-core/tests/RUN-LOG.md` · `design-identity/tests/RUN-LOG.md`（BLIND-EVAL §5 模板全字段）；评者裁决/基线判读/manifest/输出哈希实录副本 = `plugins/skills/design/blind-eval/`（7 文件，415 行）。
-- **本轮提交**：`597d1e742`（PELE 方案 A）· 本档（§13 + 三收据 + 技能/用例修复 + evidence 副本 + re-stamp）。
+- **本轮提交**：`597d1e742`（PELE 方案 A）· `7a9927f47`（T2 闭环：§13 追加 + 三收据 + 技能/用例修复 + evidence 副本，含本档 re-stamp）。
 - **未决/交棒**：①hygiene 例 `reference-conflict` 的重写（或保持明示 hygiene）；②baseline=unknown 5 例（audit d3/d8/report · core gpu · identity archetype）如需扩大判别覆盖再补基线跑；③push 仍未点名（本窗提交全本地）。
 - **收工自查（§8 增量）**：改动 = docs-render 三件 / ci.yml / ADR / PELE 评估件 / design-audit SKILL.md / identity 用例 / BLIND-EVAL / RUN-LOG ×3 / blind-eval 七件 / 本档；`--only` 提交 + `log -S` 归属自查；未碰他窗 WIP（LCU / gateway / arch / neocode-hooks 窗物均未动）；无新增 worktree；锁审计 rc=0（未改 .rs）。
