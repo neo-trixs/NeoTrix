@@ -356,7 +356,7 @@ gate rc=0
 
 ### 16.4 收工自查（本批）
 - 三文件 `--only` 单批提交 + `git log -S` 归属自查（`SKIP_DIRS`/`--root "$ROOT" "$@"`/`rolled_back | serde-mirror`）。
-- 未动他窗 WIP（13 项 M + 1 ??，mtime 13:20 后持续活动）；`.backup` 未删。
+- 未动他窗 WIP（提交时 13 项 M + 1 ??，mtime 13:20 后持续活动；收工时他窗已建 `.worktrees/ntprobe_p14`：849M、脏 1、近 3h 活跃 ⇒ worktree gate `check` **rc=4 系他窗活跃证据，非本窗失败**；本窗 0 worktree）；`.backup` 未删。
 - 清理面（同轮）：主 `target/` 被他窗 `cargo test` 占用、`desktop-ui/target/release/neobot` 有运行中进程（pid 31403）⇒ 均**未动**；仅收 `.worktrees/.DS_Store`（8K）。sccache 10G 在 cap（LRU 自管，不手删）；models 4.2G 是权重（非构建物）。
 - TODO：`dead-flag-wrapper-args` 退场（19→18，molt 重算）。
 
