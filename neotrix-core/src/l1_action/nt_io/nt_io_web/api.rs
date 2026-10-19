@@ -3264,6 +3264,7 @@ fn purchase_inquiry_to_json(
         "round": inv.round,
         "quotes": inv.quotes.iter().map(|q| serde_json::json!({
             "id": q.id,
+            "inquiry_id": q.inquiry_id,
             "supplier_id": q.supplier_id,
             "supplier_name": q.supplier_name,
             "round": q.round,
@@ -4038,6 +4039,7 @@ fn payment_to_json(
         "currency": p.currency,
         "status": format!("{}", p.status),
         "received_date": p.received_date,
+        "bank_slip": p.bank_slip,
         "bank_reference": p.bank_reference,
         "lc_number": p.lc_number,
         "risk_flags": p.risk_flags.iter().map(|f| f.code.clone()).collect::<Vec<_>>(),
@@ -6603,5 +6605,291 @@ pub async fn trade_get_order(
             Json(serde_json::json!({"error": e})),
         )
             .into_response(),
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// R11：贸易 API converter 往返测试（2026-10-19）
+//
+// api.rs 里 7 个手写 converter 把实体手工映射成 JSON。手写映射的典型事故 =
+// 漏字段 / 改名 / 枚举串漂移（`as_str()` 与 serde 表示不一致）/ 类型漂移，
+// 四类都会被「converter 输出 → `from_value` 回实体 → `to_value` 与原件全等」抓到：
+// serde 对缺失的 Option 字段补 None（值丢失 ⇒ 不等）、对必填字段直接报错。
+// converter 的增量计算字段（total_received 等）默认被 serde 忽略，不干扰。
+//
+// 本组证据（建批时实测红→绿）：
+// - `purchase_inquiry_to_json` 曾漏 `SupplierQuote.inquiry_id`（必填 String，
+//   缺失即反序列化报错）；
+// - `payment_to_json` 曾漏 `PaymentProof.bank_slip`（Option，缺失即静默丢值）；
+//   两处均已补齐，上测试若再红即回归被引入。
+// - payment 的 `risk_flags` 扁平化为 code 列表是**设计**（见该测试内注释），
+//   该测试钉住映射后再验证其余字段的完整往返。
+//
+// 不在本组：`order_to_json` 入参是 JSON 值而非实体（订单按 JSON 直存），无类型化往返。
+#[cfg(test)]
+mod trade_json_roundtrip_tests {
+    use super::*;
+
+    /// converter 输出 → 回实体 → 再序列化，须与原件序列化全等。
+    fn assert_roundtrip<T>(json: serde_json::Value, orig: &T, name: &str)
+    where
+        T: serde::Serialize + serde::de::DeserializeOwned,
+    {
+        let back: T = match serde_json::from_value(json) {
+            Ok(v) => v,
+            Err(e) => panic!(
+                "{name}: converter 输出无法反序列化回实体（漏字段/改名/枚举串漂移/类型漂移）: {e}"
+            ),
+        };
+        let a = serde_json::to_value(orig).expect("原件序列化");
+        let b = serde_json::to_value(&back).expect("回读序列化");
+        assert_eq!(a, b, "{name}: 往返后与原件不等（字段值丢失或被改写）");
+    }
+
+    #[test]
+    fn trade_converter_往返_采购订单() {
+        use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase_order::{
+            PurchaseOrder, PurchaseOrderItem, PurchaseOrderStatus,
+        };
+        let po = PurchaseOrder {
+            id: "po-1001".to_owned(),
+            purchase_request_id: Some("pr-77".to_owned()),
+            contract_id: Some("ct-55".to_owned()),
+            supplier_id: "sup-9".to_owned(),
+            supplier_name: "华信供应商".to_owned(),
+            items: vec![
+                PurchaseOrderItem {
+                    name: "不锈钢阀门".to_owned(),
+                    spec: Some("DN50".to_owned()),
+                    product_id: Some("prod-a1".to_owned()),
+                    quantity: 10.0,
+                    received_quantity: 4.0,
+                    unit: Some("件".to_owned()),
+                    unit_price: 320.5,
+                    currency: "CNY".to_owned(),
+                },
+                PurchaseOrderItem {
+                    name: "密封圈".to_owned(),
+                    spec: None,
+                    product_id: None,
+                    quantity: 100.0,
+                    received_quantity: 0.0,
+                    unit: None,
+                    unit_price: 1.25,
+                    currency: "CNY".to_owned(),
+                },
+            ],
+            total_amount: 4330.0,
+            currency: "CNY".to_owned(),
+            status: PurchaseOrderStatus::PartiallyReceived,
+            created_at: 1_700_000_000,
+            updated_at: 1_700_000_500,
+            note: Some("含税".to_owned()),
+        };
+        assert_roundtrip(purchase_order_to_json(&po), &po, "purchase_order");
+    }
+
+    #[test]
+    fn trade_converter_往返_货运记录() {
+        use crate::l1_action::nt_act::nt_act_trade::production_logistics::{
+            ShipmentEvent, ShipmentEventType, ShipmentRecord, ShipmentStatus,
+        };
+        let s = ShipmentRecord {
+            id: "sh-1".to_owned(),
+            deal_id: "deal-3".to_owned(),
+            bl_number: "BL-8899".to_owned(),
+            origin: "上海".to_owned(),
+            destination: "汉堡".to_owned(),
+            carrier: "COSCO".to_owned(),
+            hs_code: "8481.80".to_owned(),
+            weight_kg: 1234.5,
+            eta: 1_700_100_000,
+            status: ShipmentStatus::Cleared,
+            events: vec![
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Departed,
+                    location: "上海港".to_owned(),
+                    timestamp: 1_700_000_100,
+                    note: Some("已装船".to_owned()),
+                },
+                ShipmentEvent {
+                    event_type: ShipmentEventType::Arrived,
+                    location: "汉堡港".to_owned(),
+                    timestamp: 1_700_050_000,
+                    note: None,
+                },
+            ],
+            created_at: 1_700_000_000,
+            updated_at: 1_700_050_100,
+            purchase_order_id: Some("po-1001".to_owned()),
+        };
+        assert_roundtrip(shipment_to_json(&s), &s, "shipment");
+    }
+
+    #[test]
+    fn trade_converter_往返_询价单() {
+        use crate::l1_action::nt_act::nt_act_trade::nt_trade_inquiry::{
+            ComparisonResult, InquiryItem, InquiryStatus, PurchaseInquiry, SupplierQuote,
+            SupplierQuoteItem,
+        };
+        let inv = PurchaseInquiry {
+            id: "inq-1".to_owned(),
+            customer_inquiry_no: Some("CI-2026-01".to_owned()),
+            customer_name: "欧洲客户A".to_owned(),
+            items: vec![InquiryItem {
+                name: "阀门".to_owned(),
+                spec: Some("DN80".to_owned()),
+                quantity: 20.0,
+                unit: Some("件".to_owned()),
+                target_price: Some(300.0),
+                currency: "USD".to_owned(),
+            }],
+            estimated_amount: 6000.0,
+            currency: "USD".to_owned(),
+            bid_deadline: Some(1_700_200_000),
+            reply_deadline: Some(1_700_150_000),
+            status: InquiryStatus::Awarded,
+            quotes: vec![SupplierQuote {
+                id: "q-1".to_owned(),
+                inquiry_id: "inq-1".to_owned(),
+                supplier_id: "sup-9".to_owned(),
+                supplier_name: "华信供应商".to_owned(),
+                round: 2,
+                items: vec![SupplierQuoteItem {
+                    inquiry_item_index: 0,
+                    unit_price: 288.0,
+                    total_price: 5760.0,
+                    note: Some("含运费".to_owned()),
+                }],
+                total_amount: 5760.0,
+                currency: "USD".to_owned(),
+                lead_time_days: Some(35),
+                validity_days: Some(30),
+                note: Some("含税".to_owned()),
+                created_at: 1_700_100_000,
+            }],
+            comparison: Some(ComparisonResult {
+                recommended_supplier_id: "sup-9".to_owned(),
+                recommended_supplier_name: "华信供应商".to_owned(),
+                recommended_total_amount: 5760.0,
+                quote_count: 2,
+                meets_comparison_threshold: true,
+                reason: "最低价".to_owned(),
+            }),
+            purchase_request_id: Some("pr-77".to_owned()),
+            winning_supplier_id: Some("sup-9".to_owned()),
+            winning_quote_id: Some("q-1".to_owned()),
+            round: 2,
+            created_at: 1_700_000_000,
+            updated_at: 1_700_100_000,
+            note: Some("境内交付".to_owned()),
+        };
+        assert_roundtrip(purchase_inquiry_to_json(&inv), &inv, "purchase_inquiry");
+    }
+
+    #[test]
+    fn trade_converter_往返_采购申请单() {
+        use crate::l1_action::nt_act::nt_act_trade::nt_trade_purchase::{
+            PrDecision, PrDecisionOutcome, PurchaseRequest, PurchaseRequestItem,
+            PurchaseRequestStatus,
+        };
+        let pr = PurchaseRequest {
+            id: "pr-77".to_owned(),
+            pi_ref: "PI-2026-0001".to_owned(),
+            inquiry_id: Some("inq-1".to_owned()),
+            supplier_id: Some("sup-9".to_owned()),
+            is_new_supplier: true,
+            items: vec![PurchaseRequestItem {
+                name: "阀门".to_owned(),
+                spec: Some("DN80".to_owned()),
+                product_id: Some("prod-a1".to_owned()),
+                quantity: 20.0,
+                unit: Some("件".to_owned()),
+            }],
+            total_amount: 5760.0,
+            currency: "USD".to_owned(),
+            status: PurchaseRequestStatus::Confirmed,
+            decisions: vec![
+                PrDecision {
+                    outcome: PrDecisionOutcome::Confirmed,
+                    decided_by: "采购经理".to_owned(),
+                    decided_at: 1_700_120_000,
+                    note: Some("符合预算".to_owned()),
+                },
+                PrDecision {
+                    outcome: PrDecisionOutcome::Rejected,
+                    decided_by: "总经理".to_owned(),
+                    decided_at: 1_700_110_000,
+                    note: None,
+                },
+            ],
+            created_at: 1_700_000_000,
+            updated_at: 1_700_120_000,
+        };
+        assert_roundtrip(purchase_request_to_json(&pr), &pr, "purchase_request");
+    }
+
+    #[test]
+    fn trade_converter_往返_补货建议() {
+        use crate::l1_action::nt_act::nt_act_trade::nt_trade_inventory::ReplenishmentRecommendation;
+        let rec = ReplenishmentRecommendation {
+            product_id: "prod-a1".to_owned(),
+            product_name: "不锈钢阀门".to_owned(),
+            spec: Some("DN50".to_owned()),
+            current_stock: 12.0,
+            safety_stock: 40.0,
+            avg_daily_sales: 3.5,
+            lead_time_days: 30,
+            stockout_date: Some(1_700_300_000),
+            recommended_qty: 105.0,
+            reason: "低于安全库存".to_owned(),
+            urgency: "high".to_owned(),
+        };
+        assert_roundtrip(replenishment_to_json(&rec), &rec, "replenishment");
+    }
+
+    #[test]
+    fn trade_converter_往返_付款证明_risk_flags_扁平化已钉() {
+        use crate::l1_action::nt_act::nt_act_trade::finance_compliance::{
+            PaymentProof, PaymentStatus, PaymentType, RiskFlag,
+        };
+        use crate::l1_action::nt_act::nt_act_trade::trade_core::RiskLevel;
+        let p = PaymentProof {
+            payment_id: "pay-1".to_owned(),
+            contract_id: "ct-55".to_owned(),
+            payment_type: PaymentType::LetterOfCredit,
+            amount: 2000.0,
+            currency: "USD".to_owned(),
+            status: PaymentStatus::Verified,
+            received_date: Some("2026-10-01".to_owned()),
+            bank_slip: Some("slip/20261001.pdf".to_owned()),
+            bank_reference: Some("REF-889".to_owned()),
+            lc_number: Some("LC-7788".to_owned()),
+            risk_flags: vec![
+                RiskFlag {
+                    code: "HIGH_AMOUNT".to_owned(),
+                    description: "金额偏高".to_owned(),
+                    level: RiskLevel::High,
+                },
+                RiskFlag {
+                    code: "NEW_SUPPLIER".to_owned(),
+                    description: "新供应商".to_owned(),
+                    level: RiskLevel::Medium,
+                },
+            ],
+            purchase_order_id: Some("po-1001".to_owned()),
+        };
+        let mut json = payment_to_json(&p);
+        // 设计路径：API 只暴露 risk flag 的 code 列表（评审界面按 code 本地化）——
+        // 先把这个映射本身钉住，行为变化必须红。
+        let want: Vec<String> = p.risk_flags.iter().map(|f| f.code.clone()).collect();
+        assert_eq!(
+            json["risk_flags"],
+            serde_json::to_value(&want).expect("codes 序列化"),
+            "risk_flags 必须是 code 列表（设计），不是结构数组"
+        );
+        // 其余字段按完整往返核（还原 risk_flags 为结构形状后不应再有差异）。
+        json["risk_flags"] = serde_json::to_value(&p.risk_flags).expect("risk_flags 序列化");
+        assert_roundtrip(json, &p, "payment");
     }
 }
