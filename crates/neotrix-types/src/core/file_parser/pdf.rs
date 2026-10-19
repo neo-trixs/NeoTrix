@@ -1380,23 +1380,54 @@ mod tests {
     use lopdf::content::{Content, Operation};
     use lopdf::Stream;
 
+    /// 环境依赖说明: 字体「存在性」随宿主字体面变化 —— macOS 固定含全量字库
+    /// (Arial Unicode/PingFang) 故强断言; CI ubuntu 最小镜像常无 CJK 覆盖字体
+    /// (run-70 coverage 实测单点红), 此时 finder 返回 None 属正确行为。
+    /// 全平台保留「找到即须真覆盖」不变量, 防 .notdef 泄漏类回归。
     #[test]
     fn find_system_font_covers_cyrillic_and_cjk() {
         // 西里尔: 候选列表首位 (Arial Unicode.ttf) 须完整覆盖。
         let cyr = find_system_font_for_text("ЗАДВИЖКА");
-        assert!(
-            cyr.is_some(),
-            "西里尔替换应自动选中系统字体 (Arial Unicode/DejaVu)"
-        );
         // 中文: 依赖 TTC 多 face 探测 (PingFang/Songti 后置 face 才有 CJK)。
         let cjk = find_system_font_for_text("闸阀门");
-        assert!(
-            cjk.is_some(),
-            "CJK 替换应自动选中含 CJK 字形的系统字体 (多 face 探测)"
-        );
         // 混合: 单字体同时覆盖中西文。
         let mixed = find_system_font_for_text("阀З");
-        assert!(mixed.is_some(), "混合中西文应可找到单字体覆盖");
+        // 全平台不变量: 凡返回字体必须真覆盖全部字形 (遍历 TTC 全部 face)。
+        for (found, text, label) in [
+            (&cyr, "ЗАДВИЖКА", "西里尔"),
+            (&cjk, "闸阀门", "CJK"),
+            (&mixed, "阀З", "混合"),
+        ] {
+            if let Some(data) = found {
+                assert!(
+                    font_data_covers_text(data, text),
+                    "{label}: 返回字体须真覆盖全部字形 (非 .notdef 空字形)"
+                );
+            }
+        }
+        // macOS: 字体面固定含全量字库 ⇒ 存在性强断言 (本机回归主防线)。
+        if cfg!(target_os = "macos") {
+            assert!(
+                cyr.is_some(),
+                "西里尔替换应自动选中系统字体 (Arial Unicode/DejaVu)"
+            );
+            assert!(
+                cjk.is_some(),
+                "CJK 替换应自动选中含 CJK 字形的系统字体 (多 face 探测)"
+            );
+            assert!(mixed.is_some(), "混合中西文应可找到单字体覆盖");
+        }
+    }
+
+    /// 字体数据是否真覆盖 text 全部字形 (TTC 遍历全部 face, 过滤 .notdef)。
+    fn font_data_covers_text(data: &[u8], text: &str) -> bool {
+        let nfaces = ttf_parser::fonts_in_collection(data).unwrap_or(1);
+        (0..nfaces).any(|i| {
+            ttf_parser::Face::parse(data, i).ok().is_some_and(|face| {
+                text.chars()
+                    .all(|c| face.glyph_index(c).is_some_and(|g| g.0 != 0))
+            })
+        })
     }
 
     /// 生成 FlateDecode 压缩内容流的最小 PDF (lopdf), 验证完整解析路径
