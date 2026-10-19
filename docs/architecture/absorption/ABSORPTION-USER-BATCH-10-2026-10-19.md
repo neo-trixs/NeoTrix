@@ -199,7 +199,7 @@
 | 11 | `mobile-native` | design-core（余项落点） | **待回访+条件** | 已先行并入最小项：hover 门控 `@media (hover:hover) and (pointer:fine)` → design-core:60（bfbe6c6e4）。余 10 症状（tap highlight/100dvh/输入缩放 16px/overscroll/touch-action/notch safe-area/user-select/theme-color/真机测试）面向移动 web/PWA。条件 = 出现移动端 web 消费面时按 symptom→fix 表整体吸收。 |
 | 12 | `pick-ui-library` | — | **未采用+理由** | 快照型、opinionated 的 React 选库清单（数字/OTP/图表/命令菜单/toast/状态/样式…）；时效敏感 + 生态定向，design/9 无前端选库消费面。 |
 | 13 | `prototype` | ui-direction（· design-identity 预览步） | **已覆盖（同构能力在位）** | 方向探索→对比页生成→用户定夺→选定即基线：ui-direction:84–93（`build_explorer.py` 风格对比页生成器；:13 逐字节引入 + 18/18 测试）+ :36–50（方向卡/差异检验/盲看可辨）+ :66–75（独立评审/减法）；visual-taste-lab:64–68 / design-identity:84 的 1–3 preview 流程对应「多变体+用户挑选」。差异（非缺口）：picker 交互硬件（对比页 vs 常驻浮层）与 promote/cleanup 协议未单列。 |
-| 14 | `review-animations` | design-core（Step 4 Motion review） | **已并入 bfbe6c6e4** | 十标准压缩为 design-core:64–:69 各条；13 条 Aggressive Escalation Triggers 与 9 步 Remedial Preference Hierarchy 逐字压缩进 :71；输出格式（`\| Before \| After \| Why \|` 表 + 分层 verdict + 显式 **Block / Approve** + `file:line`）即 :71 后半段。 |
+| 14 | `review-animations` | design-core（Step 4 Motion review） | **已并入 bfbe6c6e4** | 十标准压缩为 design-core:64–:69 各条；**14** 条 Aggressive Escalation Triggers（勘误 2026-10-19：原写 13 条；源件 `skills/review-animations/SKILL.md`@`2d228630` 实列 14 条 + `design-core:71` 实测 14 条，双证一致）与 9 步 Remedial Preference Hierarchy 逐字压缩进 :71；输出格式（`\| Before \| After \| Why \|` 表 + 分层 verdict + 显式 **Block / Approve** + `file:line`）即 :71 后半段。 |
 | 15 | `write-swift` | — | **未采用+理由** | Swift 语言工艺（并发/ARC/宏/Swift Testing）；design/9 无 Swift 消费面（仓内桌面 = Tauri/Rust；iOS 面仅图标资产层）。条件回访：原生 iOS 工程立项。 |
 
 **小结**：
