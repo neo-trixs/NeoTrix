@@ -885,7 +885,10 @@ impl UnifiedSearch {
     /// ego-lite 吸收: 按结果域名注入站点学习经验 (领域分类) 到 snippet 前缀。
     pub fn search(&self, query: &str, count: usize) -> Result<Vec<SearchResult>, String> {
         let mut guard = self.router.lock().map_err(|_| "router lock poisoned".to_string())?;
-        let raw = guard.search(query, count)?;
+        // §15.5（2026-10-19）修复：后端网络为 reqwest::blocking；生产链
+        // （daemon curiosity → absorb_research_query）跑在 Entered worker，
+        // 必须经安全通道（MultiThread ⇒ block_in_place）。
+        let raw = super::nt_world_blocking::run_blocking(|| guard.search(query, count))?;
         let deduped = _EvidenceScorer::_deduplicate_by_url(raw);
         let registry = _SiteLearningRegistry::builtin();
         let mut scored = _EvidenceScorer::score_results(deduped, query);
@@ -903,7 +906,7 @@ impl UnifiedSearch {
     /// 原始搜索 (不评分) — 兼容旧接口语义。
     pub fn _search_raw(&self, query: &str, count: usize) -> Result<Vec<SearchResult>, String> {
         let mut guard = self.router.lock().map_err(|_| "router lock poisoned".to_string())?;
-        guard.search(query, count)
+        super::nt_world_blocking::run_blocking(|| guard.search(query, count))
     }
 
     pub fn active_backend(&self) -> String {
@@ -913,7 +916,10 @@ impl UnifiedSearch {
     /// Agent-Reach 吸收: 全后端体检 — 逐后端真实探测, 坏掉的给修复处方。
     /// 生产消费点: agent / CLI / tool 做搜索故障诊断 (doctor 语义)。
     pub fn doctor(&self, probe_query: &str) -> Vec<BackendHealth> {
-        self.router.lock().map(|mut g| g.doctor(probe_query)).unwrap_or_default()
+        match self.router.lock() {
+            Ok(mut g) => super::nt_world_blocking::run_blocking(|| g.doctor(probe_query)),
+            Err(_) => Vec::new(),
+        }
     }
 
     /// 修复处方 (静态): 按错误签名生成可执行动作。

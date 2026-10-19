@@ -53,6 +53,7 @@ pub use data_source::nt_world_opencorporates;
 // ── 媒体源扩展模块 ──────────────────────────────────────────
 pub mod nt_world_intel_selftest;
 pub mod nt_world_infer;
+pub mod nt_world_blocking;
 pub mod nt_world_scrape;
 pub mod nt_world_search;
 pub mod nt_world_prefetch;

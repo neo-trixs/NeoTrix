@@ -122,7 +122,15 @@ impl ExplorationEngine {
     }
 
     /// 执行一次探索循环: 发现 → 去重 → 摄入
+    ///
+    /// §15.5（2026-10-19）修复：本体经 `run_blocking` 安全通道执行——生产链
+    /// （SEAL `ExternalKnowledgeAbsorbStage` ← `handle_knowledge_chain` 的
+    /// tokio::spawn worker）为 Entered 上下文，直跑 reqwest::blocking 必炸。
     pub fn run_cycle(&mut self) -> _ExplorationCycleReport {
+        super::nt_world_blocking::run_blocking(|| self.run_cycle_inner())
+    }
+
+    fn run_cycle_inner(&mut self) -> _ExplorationCycleReport {
         self.total_cycles += 1;
         let mut report = _ExplorationCycleReport {
             discovered: 0, ingested: 0, skipped: 0, failed: 0,
