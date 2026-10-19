@@ -124,6 +124,63 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
   定位用 `git log -S`；③ 本提交自身反向校验（`-S install_egress_observer` /
   `-S nt_llm_census` 唯一命中）无夹带。
 
+### 3.4 并行修复轮（P2 影子闸门 / F1 止血 / A 记账 / B 定价 / C 普查 v2，同日 16:00–17:20）
+
+**背景**：D 缓存审计判定「不安全」+ 用户指示「后续任务并行执行」。四路子代理（A api_proxy /
+B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate limit exceeded`），主线程接管收尾。
+
+- **`e520913ab`**（6 files, +591/−12）：**P2 影子必要性闸门** + **F1 语义缓存止血**
+  - `gateway/necessity.rs`（新，312 行）：响应形态打标 `tool_only/mixed/text/empty`
+    （`tool_only` = 可机械替换率**下界**）；`NEOTRIX_NECESSITY_SHADOW=1` opt-in、
+    `NEOTRIX_NECESSITY_LOG` 可改道（未设则与出口账同通道，`event` 字段区分）。
+  - `execution.rs`：三成功出口（normal / aggressive / 流式泵）布线；流式**按块聚合**、
+    不重组分片（与出口账同口径）；`shadow_capture` 在受理时快照 env，泵内不再读。
+  - `observability.rs`：抽 `now_ms` / `append_line_to`（出口账与影子账共用落盘纪律）。
+  - F1：`semantic_cache_enabled` 默认 **false**；关时写点只写 exact 层
+    （`set_exact`，不向语义索引投毒）；`NEOTRIX_SEMANTIC_CACHE=1` 才开。
+  - 证据：necessity 6/6 + `test_necessity_shadow_jsonl_roundtrip` **全链绿** +
+    `test_semantic_cache_cross_question_no_false_hit` + `test_egress_observer_jsonl_roundtrip`。
+- **`f4fb6c57d`**（1 file, +600/−43）：**census v2 测量包** —— `--since/--until` 时间窗、
+  `--by-model`（variant 合并 + cache%）、`--by-day`、`--compaction-detail`（reason 分布）、
+  `--json`。selftest PASS；真库 680 会话 / 104,968 调用 / **27.08B tokens（96.7% cache_read）**；
+  `--since 2026-10-19` = 31 会话 / 0.517B；`--json` 经 `json.tool` 校验。
+  **模型分布首次可见**：space-bunny-free 41.1% / muse-spark 36.7% / nemotron 6.9% /
+  deepseek-v4.1-flash 4.8%（全免费档 ⇒ 痛点仍是配额/延迟，非账单）。
+- **`ba32f11e1`**（3 files, +364/−2）：**P4-A 价格真源** —— `routing/pricing.rs` 静态牌价表
+  （2026-10 公开牌价 + 来源注释；免费/本地档真 0；未知模型 `None` 中性回退）+ 
+  `estimate_cost_usd` 可分解估算（cache clamp 防双计；**最长模式优先**防 `gpt-4o-mini`
+  被 `gpt-4o` 吞并 16.7×）+ `IntelligentRouter` 成本项接线（未知回退旧字段）。
+  刻意不 glob re-export（`CostEstimate` 与 `execution::CostEstimate` 同名）。
+  证据：pricing 6/6 + intelligence 6/6（2 条**证伪式**测试：反设 `cost_per_1k` 仍由真源定胜负）。
+- **`71dc9712f`**（1 file, +383/−65）：**api_proxy Anthropic 记账** —— 非流式
+  `AnthropicUsage` 补 `cache_read_input_tokens`/`cache_creation_input_tokens`（恒序列化），
+  `input_tokens` 改原生语义新鲜输入（`prompt - cache_read - cache_write`，saturating）；
+  流式 `message_delta` 由硬编码 0 改为**末块真值**（`total_tokens>0` 才采信、尾零块不覆盖、
+  零观测不臆造），与响应体共用 `to_anthropic_usage` 单一映射源。
+  可测性：relay 闭包抽为 `relay_stream_to_sse`（泛型 E）；证据 api_proxy 9/9。
+- **`4d3623e6b`**（1 file, +196/−30）：**ResponseCache F2/F4/F5/F7 硬化落地** ——
+  E 子代理实现死于限流后由主线程补完（E 已把 `entries` 迁到 3 元组
+  `(String, u64, Instant)`，但 6 处解构未同步，留下 7 个 E0308 编译错，主线程逐一补齐）。
+  - F2：`prompt_cache_key` 补 `temperature` + 逐消息 `role`/`tool_calls`/`tool_call_id`。
+  - F4：TTL（默认 300s，`with_ttl` 覆盖）；`cache`/`contains`/`prefetch`/
+    `prefetch_lookahead` 一致视过期条目为不存在；过期查询计 miss 并连 pin 摘除。
+  - F5：`insert` 返回 `bool`，全 pinned 无牺牲者时**拒绝写入**（容量不变式）。
+  - F7：`pin` 拒绝未缓存键（死 pin 不吃 `MAX_PINNED` 预算）；淘汰/过期统一
+    `remove_entry` 同步摘 pin。
+  - 证据：`response_cache` **11/11**（直接执行 19:12 测试二进制，零 cargo 锁）；
+    全量 lib **14294 passed / 0 failed**（他窗 18:34 后编译、含本文件）；锁审计 0 处。
+    提交后 `git log -S`：两条新测试名**唯一命中**本提交。
+- **并发纪律实录（本仓新教训，重要）**：
+  - 主树被他窗 `nt_cdp.rs` 中间态挡住编译（`chromiumoxide::cdp::browser_protocol::runtime`
+    不存在，17:00–17:10 两次）⇒ 用 **detached worktree**（`.worktrees/verify-ab-20261019`）
+    验证，互不干扰；同一批测试在主树 101、在 worktree 全绿，**证明「红」是他窗中间态而非本窗缺陷**。
+  - ⚠️ **提交夹带实录**：E 子代理在我执行 `git commit --only` 的同一秒写入 `nt_policy.rs`
+    的 F2/F5 两条**红锁**（测试先红、实现未落）⇒ 已随 `e520913ab` 进入主干（+110 行）。
+    `git log -S test_response_cache_key_covers_temperature_role_tool_calls` 唯一命中该提交。
+    **后果：`e520913ab` 落地时 HEAD 的 response_cache 2 条测试是红的**；已由 `4d3623e6b`
+    实现落地**转绿**（11/11，见 §5 第 1 项）。教训：`--only` 取工作树内容，
+    **子代理并发写同一文件时无法排除**。
+
 ## 4. 正在改的文件
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
@@ -132,13 +189,25 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
 | gateway `mod.rs` + `execution.rs`（§3.1） | 全部完成并验证 | 已提交 `d144d5001` |
 | anthropic 断流兜底（§3.2） | 全部完成并验证 | 已提交 `30b4c11d1` |
 | 出口轮 7 文件（§3.3） | 全部完成并验证 | 已提交 `23a2973aa` |
+| P2 + F1 六文件（§3.4） | 完成并验证（含 E 两条红锁搭车） | 已提交 `e520913ab` |
+| census v2（§3.4） | 完成并验证 | 已提交 `f4fb6c57d` |
+| 价格真源三文件（§3.4） | 完成并验证 | 已提交 `ba32f11e1` |
+| api_proxy 记账（§3.4） | 完成并验证 | 已提交 `71dc9712f` |
+| `nt_policy.rs` ResponseCache F2/F5/F7/F4 | 完成并验证（E 半途实现由主线程补完） | 已提交 `4d3623e6b` |
 
-本会话无遗留未提交改动（15:44 `git status` 实测：10 处脏文件均为他窗在途 + 本文件自身）。
+本会话无遗留未提交**源码**改动（19:26 `git status` 实测：本窗面仅剩本交接文档；
+其余 39 处脏文件均为他窗在途）。
 
 ## 5. 下一步（按优先级排序）
 
-1. ~~**gateway `execution.rs` 流式路径记账回填**~~ ⇒ **已完成，见 §3.1（`d144d5001`）**。
+1. ~~**最高优先：`nt_policy.rs` ResponseCache 硬化实现**~~ ⇒ **已完成（`4d3623e6b`）**。
+   证据：`response_cache` **11/11**（19:12 产物直跑）+ 全量 lib **14294/0** + 锁审计 0 处。
+   HEAD 已不再红。
 2. ~~**anthropic 断流边缘态**~~ ⇒ **已完成，见 §3.2（`30b4c11d1`）**。
+2b. **P2 影子闸门的数据消费（下一步开工）**：`NEOTRIX_NECESSITY_SHADOW=1` 常开跑一轮后，
+   用 `census --by-model` + 出口账 `~/.neotrix/llm_egress.jsonl` 的 `event=necessity_shadow`
+   行求 `tool_only` 占比 = 可机械替换率**下界**；据此决定是否进 enforce（须过闸门评审 +
+   kill switch + 合成夹具）。⛔ 本模块当前**永不修改**请求/响应。
 3. **neobot `ChatUsage`/`TokenUsage` 缓存字段 —— 侦察后降级为条件项**（2026-10-19 实测）：
    `TokenUsage` 落 neobot ledger **DB 表**（`nt_store` 有 ledger_sums / ledger_sums_by_actor /
    ledger_degraded_counts 聚合链 + `neobot ledger` CLI 显示）⇒ 加列 = schema 迁移 + 聚合 +
@@ -183,22 +252,29 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
 
 ### 8.1 worktree 去向
 
-- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 输出（**2026-10-19 15:42 现跑，GATE_EXIT=4**；12:44 版见 git 历史）：
+- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 输出（**2026-10-19 19:27 现跑，GATE_EXIT=4**）：
 
 ```
-/Users/neo/Downloads/neotrix/.worktrees/ntprobe_b11 | ea446b179 | HEAD | 5 | 4489M | 4419M | YES
-/Users/neo/Downloads/neotrix/.worktrees/ui-relbuild | c821a63ac | HEAD | 1 | 2764M | 0M | YES
-[worktree-gate] ⚠️  2 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
-[worktree-gate] ⛔ 2 个 worktree 的未提交改动**不在任何提交里**
-[worktree-gate] ℹ️  **主树**：14 处未提交 | target 17209M（只报告，不影响退出码）
+/private/tmp/nt_gate_head | da9d93834 | HEAD | 0 | 71M | 0M | YES
+/Users/neo/Downloads/neotrix/.worktrees/f9-red-ab-2026-10-19 | d4634d5ab | HEAD | 4 | 2560M | 2489M | YES
+/Users/neo/Downloads/neotrix/.worktrees/ntprobe_b12 | 8921176fc | HEAD | 1 | 3051M | 2980M | YES
+/Users/neo/Downloads/neotrix/.worktrees/round5-verify | d4634d5ab | HEAD | 3 | 4295M | 4224M | YES
+/Users/neo/Downloads/neotrix/.worktrees/ui-rel2 | 8921176fc | HEAD | 17 | 3567M | 781M | YES
+[worktree-gate] ⚠️  5 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] ⛔ 4 个 worktree 的未提交改动**不在任何提交里**
+[worktree-gate] ℹ️  **主树**：39 处未提交 | target 26210M（只报告，不影响退出码）
 ```
 
-- 本会话**新建** worktree：**无**。
+- 本会话**新建** worktree：`.worktrees/verify-ab-20261019`（detached 探针/验证用）。
+  **已收**：探针还原 CLEAN → 删除与主树逐字节一致的 untracked `pricing.rs` →
+  `prune-one <path> --now` 移除（2026-10-19 19:1x 实测目录已清）。
 
 | worktree | 用途 | 去向 |
 |---|---|---|
-| `.worktrees/ntprobe_b11` | b11 他窗探针（非本窗） | 仍活跃（近 3h 有 .rs 改动）⇒ 移交其窗口 |
-| `.worktrees/ui-relbuild` | UI release 构建他窗（非本窗） | 仍活跃 ⇒ 移交其窗口 |
+| `.worktrees/f9-red-ab-2026-10-19` | 他窗红锁实验（非本窗） | 仍活跃 ⇒ 移交其窗口 |
+| `.worktrees/ntprobe_b12` | b12 他窗探针（非本窗） | 仍活跃 ⇒ 移交其窗口 |
+| `.worktrees/round5-verify` | round5 他窗洁净验证（非本窗） | 仍活跃 ⇒ 移交其窗口 |
+| `.worktrees/ui-rel2` | UI 他窗（非本窗） | 仍活跃 ⇒ 移交其窗口 |
 
 ### 8.2 未提交改动的去向
 
@@ -208,6 +284,7 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
 | §3.1 两文件（gateway） | 流式记账回填泵 | ☑ 已提交 `d144d5001` |
 | §3.2 文件（anthropic） | 断流兜底补账 | ☑ 已提交 `30b4c11d1` |
 | §3.3 七文件（出口轮） | egress telemetry + proxy 修复 + 普查/配置单 | ☑ 已提交 `23a2973aa` |
+| `nt_policy.rs`（F2/F4/F5/F7） | ResponseCache 硬化实现 + F4/F7 两条测试 | ☑ 已提交 `4d3623e6b` |
 | §7 所列他窗文件 | neobot / desktop-ui / CI 等 | 他窗在途，本会话未动（不属本窗去向义务） |
 
 ### 8.3 门状态
@@ -220,6 +297,12 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
   （`nt_tui_app::test_slash_vim…`，其 `/vim` 落地后转绿）；② 出口轮探针还原后复跑
   两次撞他窗中间态编译错（14:39 E0027；15:22–30 ×19 错）——均分钟后自愈（L3），
   非缺陷；③ 一切红先查 mtime/归属再归因。
+- **本轮增量（19:12–19:27）**：`response_cache` **11/11**（直接执行 19:12 测试二进制
+  `target/debug/deps/neotrix-00d92a9d50aebf6b response_cache --test-threads=1`，零 cargo 锁）；
+  全量 lib **14294 passed / 0 failed / 41 ignored**（他窗 18:34 后编译、19:10–19:12 跑完，
+  含本窗改动；14294+41 = 14335 = 该二进制总测数）；`nt_lock_audit.py` **0 处可疑**（19:25 重跑）；
+  `cargo check --all-targets` 本轮**未跑**——构建风暴（5 worktree / 多窗同编同一 crate，
+  主 target 单次编译曾 36 分钟），lib test 的完整编译已覆盖本文件；归因为环境而非本窗。
 
 ### 8.4 记录硬核验（2026-10-18 增）
 
@@ -231,13 +314,35 @@ P（档位）`，原方案覆盖 N/P、**漏了 C**（80% 体积发生在 >200K 
   状态表「零已完成滞留」（本窗完成项全部入 `b8c4254fc` + `d144d5001`）。
 - ☑ **P1 追加硬验**（2026-10-19 13:34 现跑）：`git show --stat d144d5001` = 2 files
   +236/−10；提交前 numstat 预期（228/6、8/4）与提交后精确一致；`git log -S meter_stream_usage`
-  唯一命中 `d144d5001`（无他窗夹带）；变异探针实测拔线 ⇒ 3/3 见红后已还原（CLEAN）。
+  **首次引入** = `d144d5001`（19:27 复核：另有 `23a2973aa` 复用同名 + 2 个文档提交提及，
+  均为本窗后续，非他窗夹带）；变异探针实测拔线 ⇒ 3/3 见红后已还原（CLEAN）。
 - ☑ **P3 追加硬验**（2026-10-19 13:59 现跑）：`git show --stat 30b4c11d1` = 1 file
-  +168/−0（numstat 预期一致）；`git log -S dead_stream_terminal_usage` 唯一命中；
-  变异探针（拔接线行 ⇒ e2e 红于预期断言）已还原 CLEAN；全量 14210/0 实跑。
-- ☑ **出口轮硬验**（2026-10-19 15:40–15:44 现跑）：`git show --stat 23a2973aa` = 7 files
-  +498/−3（含 2 新文件 create mode）；`git log -S install_egress_observer` 与
-  `-S nt_llm_census` 唯一命中本提交（归属自查无夹带）；变异探针 A/B 双红实测 +
+  +168/−0（numstat 预期一致）；`git log -S dead_stream_terminal_usage` **首次引入** = 本提交
+  （19:27 复核：`71dc9712f` 复用同名符号 + 1 个文档提交提及，均为本窗后续）；变异探针
+  （拔接线行 ⇒ e2e 红于预期断言）已还原 CLEAN；全量 14210/0 实跑。
+- **`e520913ab` 硬验**（2026-10-19 17:2x 现跑）：`git show --stat` = 6 files +591/−12
+  （含 `necessity.rs` create mode）；`git log -S note_necessity_shadow` 与
+  `-S enable_semantic_cache` 唯一命中本提交。⚠️ 该提交**含 E 子代理 2 条红锁**（+110 行，
+  `-S test_response_cache_key_covers_temperature_role_tool_calls` 唯一命中）—— 见 §3.4 并发纪律实录。
+- **`f4fb6c57d` / `ba32f11e1` / `71dc9712f` 硬验**：三者 `git log -S` 分别唯一命中
+  `compaction-detail` / `estimate_cost_usd` / `to_anthropic_usage`，无他窗夹带。
+- **探针实测**（detached worktree，避主树他窗中间态）：F1 默认置 true ⇒ `cross_question` 见红；
+  拔 `note_necessity_shadow` 接线 ⇒ `roundtrip` 见红；还原后复绿（探针标记 `MUTATION-PROBE` 清零）。
+- ☑ **全量套件**（19:12 已补）：主树自愈后他窗跑完 `cargo test -p neotrix --lib` =
+  **14294 passed / 0 failed / 41 ignored**（18:34 后编译，含本窗改动）；`cargo check --all-targets`
+  仍未跑（构建风暴，见 §8.3 本轮增量）⇒ 接手第一件事补跑。
+- **`23a2973aa` 硬验**：`git show --stat` = 7 files +498/−3（含 2 新文件 create mode）；
+  `git log -S install_egress_observer` / `-S nt_llm_census` 的**代码提交**唯一为本提交
+  （19:27 复核：另有 `1adadfec6`/`79e316cd5` 等文档提交提及同符号，非代码夹带）；
+  变异探针 A/B 双红实测 +
   还原 CLEAN 复跑 ok；`nt_llm_census.py --selftest` PASS + 真库复跑 666 会话/26.92B。
   ⚠️ HEAD 当时已被他窗顺位提交顶掉（`ff8f60bd3`/`adb4a9a02`）——本窗提交在历史
   链中以 `git log -S` 定位。
+- ☑ **锁审计**：`nt_lock_audit.py` 改 `.rs` 后重跑 = **可疑 0 处**（17:0x 初跑；
+  19:25 E 实现落地后再跑仍 0 处）。
+- **`4d3623e6b` 硬验**（2026-10-19 19:25 现跑）：`git show --stat` = 1 file +196/−30；
+  `git show | grep '^+.*fn test_'` 仅两条新测（F4 `ttl_expiry` / F7 `pin_rejects_absent`）；
+  `git log -S test_response_cache_ttl_expiry_clears_entry_and_pin` 与
+  `-S test_response_cache_pin_rejects_absent_entry` 均唯一命中本提交；提交后该文件在
+  工作树恢复干净。⚠️ 提交前 HEAD 已被他窗推进两次（`d4634d5ab` → `08fa4ac91`），
+  本提交基于 `08fa4ac91`；我方四提交仍在祖先链（`git merge-base --is-ancestor` 逐条验证）。
