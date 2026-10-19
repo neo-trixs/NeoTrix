@@ -64,7 +64,7 @@ use nt_neocode_rules::nt_neocode_focus::FocusRing;
 use nt_neocode_rules::nt_neocode_gate::preview_rewind;
 use nt_neocode_rules::nt_neocode_gallery as nt_gallery;
 use nt_neocode_rules::nt_neocode_launchpad::{layout_row, ParamRow, RowOut, SegOut};
-use nt_neocode_rules::nt_neocode_markdown::{InlinePart, MdSeg, MdStream};
+use nt_neocode_rules::nt_neocode_markdown::{FenceLang, InlinePart, MdSeg, MdStream};
 use nt_neocode_rules::nt_neocode_permission::{can_act, Preset, Risk};
 use nt_neocode_rules::nt_neocode_replay::fold_long_line;
 use nt_neocode_rules::nt_neocode_sidepanel::{
@@ -3197,23 +3197,89 @@ fn render_completion_app(
 /// `test_transcript_lines_fence_state_spans_skipped_prefix` 钉住。
 ///
 /// 形状 → 样式映射（F6 接线）：围栏线 `dim`（框线弱化）、围栏内代码行与
-/// 行内码 `meta`（机器内容色系）、其余散文原样。mermaid/latex 占位替换
-/// （F7/F8）是 P2：需要缓冲围栏内容数行数，此处只分类不替换 —— 不谎画。
+/// 行内码 `meta`（机器内容色系）、其余散文原样。
+///
+/// F7 文本 tier（2026-10-19）：mermaid 围栏内容先缓冲，闭合时尝试
+/// `render_mermaid_ascii` 真渲染 —— 成功＝围栏块整体替换为 ASCII 图
+/// （开栏 dim ＋ 图行 meta ＋ 收栏 dim）；失败＝**原文回退**（与替换前逐行
+/// 同律，不谎画）。块锚定在**开栏行索引**上（scroll 单位＝转录行号，不随
+/// 替换变形；块内滚动为原子跳过）。LaTeX 仍占位（F8 另行）。未闭合围栏
+/// （转录截断）flush 原文，不替换、不吞行。
 ///
 /// shortcut: 每帧 O(全文) 重扫；若长会话重绘成瓶颈，改为按
 /// `transcript.len()` 增量缓存围栏态。回访点：长会话 perf 预算项出现时。
 fn transcript_lines(transcript: &[String], scroll: usize) -> Vec<Line<'static>> {
     let mut md = MdStream::new();
     let mut out = Vec::with_capacity(transcript.len().saturating_sub(scroll));
+    // F7：mermaid 围栏缓冲 —— (开栏行索引, 开栏行原文, 内容行)。
+    let mut mermaid: Option<(usize, String, Vec<String>)> = None;
     for (i, l) in transcript.iter().enumerate() {
         let seg = md.feed_line(l);
         let in_fence = md.in_fence();
+        match &seg {
+            MdSeg::Fence {
+                open: true,
+                lang: FenceLang::Mermaid,
+            } if mermaid.is_none() => {
+                mermaid = Some((i, l.clone(), Vec::new()));
+                continue;
+            }
+            _ if mermaid.is_some() => {
+                match &seg {
+                    // 缓冲中遇围栏线＝收栏（MdStream 语义：in_fence 翻面）。
+                    MdSeg::Fence { .. } => {
+                        let (oi, open, buf) = mermaid.take().expect("mermaid buffering");
+                        if oi >= scroll {
+                            out.extend(mermaid_block_lines(&open, &buf, l));
+                        }
+                    }
+                    MdSeg::Prose(_) => {
+                        if let Some((_, _, buf)) = mermaid.as_mut() {
+                            buf.push(l.clone());
+                        }
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
         if i < scroll {
             continue;
         }
         out.push(md_line(l, &seg, in_fence));
     }
+    // 未闭合 mermaid 围栏（转录截断）：flush 原文回退，不替换、不吞行。
+    if let Some((oi, open, buf)) = mermaid {
+        if oi >= scroll {
+            out.push(Line::from(Span::styled(open, theme::dim())));
+            out.extend(
+                buf.into_iter()
+                    .map(|s| Line::from(Span::styled(s, theme::meta()))),
+            );
+        }
+    }
     out
+}
+
+/// F7：mermaid 围栏块 → 实录行。成功＝开栏 dim ＋ ASCII 图（meta）＋收栏 dim；
+/// 失败＝原文回退（开/收栏 dim、内容 meta —— 与替换前逐行同律，不谎画）。
+fn mermaid_block_lines(open: &str, body: &[String], close: &str) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(Span::styled(open.to_string(), theme::dim()))];
+    match crate::l1_action::nt_io::nt_io_multimodal_transform::render_mermaid_ascii(
+        &body.join("\n"),
+    ) {
+        Some(ascii) => lines.extend(
+            ascii
+                .lines()
+                .map(|s| Line::from(Span::styled(s.to_string(), theme::meta()))),
+        ),
+        None => lines.extend(
+            body.iter()
+                .map(|s| Line::from(Span::styled(s.clone(), theme::meta()))),
+        ),
+    }
+    lines.push(Line::from(Span::styled(close.to_string(), theme::dim())));
+    lines
 }
 
 /// md 段 → ratatui 行（纯函数；配色取 `nt_tui_theme` 语义色）。
@@ -4260,6 +4326,89 @@ mod tests {
         let lines = transcript_lines(&t, 2);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].spans[0].style, theme::meta());
+    }
+
+    fn flat_text(lines: &[Line<'static>]) -> String {
+        lines
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// ★ F7 接线证明：mermaid 围栏真渲染（ASCII 图上屏、源语法被替换）。
+    /// 把 `mermaid_block_lines` 里的 `render_mermaid_ascii` 调用摘成恒 `None`
+    /// 即红（回退原文，无图）。
+    #[test]
+    fn test_mermaid_fence_renders_ascii_replacing_source() {
+        let t: Vec<String> = vec![
+            "前".to_string(),
+            "```mermaid".to_string(),
+            "flowchart TD".to_string(),
+            "A[开始] --> B{判断}".to_string(),
+            "B -->|是| C(结束)".to_string(),
+            "```".to_string(),
+            "后".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0);
+        let text = flat_text(&lines);
+        assert!(text.contains("```mermaid"), "开栏行保留：{text}");
+        assert!(!text.contains("flowchart TD"), "源语法被替换：{text}");
+        assert!(
+            text.contains("开始") && text.contains("判断") && text.contains("结束"),
+            "节点标签上屏：{text}"
+        );
+        assert!(text.contains('▶'), "边行上屏：{text}");
+        // 样式形状：开栏 dim、图行 meta、收栏 dim（收栏后还有「后」行）。
+        assert_eq!(lines[1].spans[0].style, theme::dim());
+        assert_eq!(lines[2].spans[0].style, theme::meta());
+        assert_eq!(lines[lines.len() - 2].spans[0].style, theme::dim());
+    }
+
+    /// ★ F7 回退证明：不可解析 mermaid ⇒ 原文回退（不吞行、不上假图）。
+    /// 把 `parse_mermaid` 的头部/形态校验放开（如头行不校验）即红
+    /// ——`sequenceDiagram` 会被当裸节点画出假图。
+    #[test]
+    fn test_mermaid_fence_fallback_keeps_raw() {
+        let t: Vec<String> = vec![
+            "```mermaid".to_string(),
+            "sequenceDiagram".to_string(),
+            "A->>B: hi".to_string(),
+            "```".to_string(),
+        ];
+        let lines = transcript_lines(&t, 0);
+        let text = flat_text(&lines);
+        assert!(text.contains("sequenceDiagram"), "原文保留：{text}");
+        assert!(text.contains("A->>B: hi"), "原文保留：{text}");
+        assert!(!text.contains('▶'), "不得上假图：{text}");
+        assert_eq!(lines.len(), 4);
+    }
+
+    /// ★ F7 滚动锚：块挂开栏行索引 —— scroll 含开栏则整块保留，越过即原子跳过；
+    /// 未闭合围栏 flush 原文（不替换、不吞行）。
+    #[test]
+    fn test_mermaid_fence_scroll_anchor_and_unclosed_flush() {
+        let t: Vec<String> = vec![
+            "前".to_string(),
+            "```mermaid".to_string(),
+            "flowchart TD".to_string(),
+            "A --> B".to_string(),
+            "```".to_string(),
+        ];
+        let text = flat_text(&transcript_lines(&t, 1));
+        assert!(text.contains('▶'), "scroll=1（含开栏）→ 图保留：{text}");
+        let text = flat_text(&transcript_lines(&t, 2));
+        assert!(
+            !text.contains('▶') && !text.contains("flowchart"),
+            "scroll 越过开栏 → 整块跳过：{text}"
+        );
+        let t2: Vec<String> = vec![
+            "```mermaid".to_string(),
+            "flowchart TD".to_string(),
+            "A --> B".to_string(),
+        ];
+        let text2 = flat_text(&transcript_lines(&t2, 0));
+        assert!(text2.contains("flowchart TD"), "未闭合 flush 原文：{text2}");
     }
 
     /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
