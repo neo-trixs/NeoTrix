@@ -552,6 +552,7 @@ rustls 0.21→0.23（5 块，**位点已洁净**：mitm.rs / ca_cert.rs 自 09-2
 - deny 48 → **40**（31 vuln + 9 unmaintained + 0 wildcard）；清 8 块：RUSTSEC-2026-0114 / 0222 / 0269 / 0316 / 0327 / 0359 / 0362 / 0363（0359/0362 彻底消失；其余 6 ID = dual-affect wasmtime 41，卡 agent-sandbox 上游）。
 - 提交 `ef1007310`（7 文件：`rust-toolchain.toml` · `neotrix-core/Cargo.toml` · `Cargo.lock` · `deny.toml` · `.cargo/audit.toml` · `TODO.yml` · triage 文档 §1/§5/§9/§12）。
 - 归属自查：`git log -S 'wasmtime = { version = "48.0.6"'` / `-S 'channel = "1.95.0"'` / `-S '第五轮'` 唯一落点均 = `ef1007310` ✓；`git show --stat` = 恰好 7 文件，无夹带。
+- ⚠️ **`supply-chain/config.toml`（cargo-vet 豁免）未同步**：仍含 wasmtime 41.0.4 / ~~42.0.2~~ 与 wit-parser 0.243.0 / ~~0.244.0~~ 旧豁免，缺 wasmtime 48.0.6 族 + wit-parser/wit-component 0.254.2；**仓内 CI/脚本无 cargo-vet 门**（rg 实测零引用）⇒ 不影响本轮/CI；将来启用 vet 时须 `cargo vet regenerate exemptions`（或人工补豁免）后再生。
 - 详细账目：`docs/architecture/DEPENDENCY-DENY-TRIAGE-2026-10-19.md` §12（含复跑命令）。
 
 ### 21.3 验证（双轨：主树含 WIP 仅记录，洁净 worktree 为权威）
