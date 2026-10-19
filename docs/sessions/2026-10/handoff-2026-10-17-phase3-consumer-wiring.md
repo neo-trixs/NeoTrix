@@ -786,3 +786,5 @@ GATE-RC=0
 - ☑ 时间戳现取（`date`；本节 12:1x–12:2x）。
 - ☑ 三载体对账：TODO.yml（16 条在账 @`80cf03b8a`）/ 本节 / run-68 派发回执（`39197899523` @`ca23b302b`，HTTP 204）。
 - ☑ 重章：本节写入后 `nt_handoff_attest.py stamp` + `verify` rc=0（sidecar `.attest`）。
+
+- ⚠️ 勘正（12:2x，追加不删原判）：`80cf03b8a`（本节 G）提交消息称「回填 2」含 `integration-surface-burndown` 交叉引用——**实际未落**（该追加的锚点在同文件双窗冲突中失配；`80cf03b8a` 的 31+/2- 构成 = total_items + ci-residual-failures + 4 新票）。替代出处：`architecture-constraints-ratchet` 票标题含「自 integration-surface-burndown 拆出」；`cli-errors-hang` 票证据含 run-64 同族引用。burndown 侧交叉引用 + cli-errors-hang 的「拆出自」标注 ⇒ 留给下次 TODO 编辑者补（⛔ 本窗不再对共享文件做第三轮手术）。
