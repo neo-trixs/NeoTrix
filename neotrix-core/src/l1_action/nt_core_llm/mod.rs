@@ -153,9 +153,9 @@ fn truncate_prefix_at(text: &str, max_tokens: usize) -> &str {
 ///   ① 输出必以 `TRUNCATION_MARKER` 结尾（截断即标记，`ends_with` 可识别）；
 ///   ② `prefix` 是 `text` 的 char 边界前缀（绝不多字节切分、无重排/改写）；
 ///   ③ `max_tokens > tokens(标记)` 时 `estimate_tokens(输出) <= max_tokens`
-///      （标记计入预算；拼接整串计数与分段计数之差 ≤ 1 ⇒ 预留 1 个 token 余量）；
+///   （标记计入预算；拼接整串计数与分段计数之差 ≤ 1 ⇒ 预留 1 个 token 余量）；
 ///   ④ 退化 `max_tokens <= tokens(标记)` ⇒ 只返回标记本身
-///      （诚实优先于预算：宁可超预算，不可无标记）。
+///   （诚实优先于预算：宁可超预算，不可无标记）。
 ///
 /// ⚠️ token 数为 `estimate_tokens` 的保守估算（非真 tokenizer 计数）；
 /// 真计数升级见 TODO `token-accounting-truthfulness`。
