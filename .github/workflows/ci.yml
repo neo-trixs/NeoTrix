@@ -367,7 +367,13 @@ jobs:
       - name: Egress privacy guard regression
         id: egress
         continue-on-error: true
-        run: cargo test -p neotrix --lib egress_guard -- --nocapture
+        # 2026-10-19 修真空绿：2026-08-29 引入的 filter `egress_guard`（a4cd72756）
+        #   经后续分层重构后命中 0 个测试 —— run-71 windows 日志实证 "running 0 tests"
+        #   + 本机复证 `cargo test --lib egress_guard -- --list` = 0 tests ⇒ 步骤恒绿。
+        #   守卫真身 = l1_action/nt_io/nt_io_provider/common/privacy_guard.rs
+        #   （`egress_privacy_guard`），过滤器改 module-path 口径 `privacy_guard`
+        #   （该模块 11 个 #[test]；CI 日志将回显 "running N tests" N>0）。
+        run: cargo test -p neotrix --lib privacy_guard -- --nocapture
 
       # 进化实验账本活性（2026-09-29）。
       # 背景：本仓第三次「造了没人跑」——`nt_evolution_exp` bin 资产齐全
@@ -420,7 +426,22 @@ jobs:
             bash "plugins/scripts/check-$g.sh"
           done
 
-      # 2026-10-19：fail-fast 汇总 —— 上列 7 步已改为 continue-on-error（失败不再
+      # MCP 发布面漂移门（2026-10-19 接线，xerj 吸收）：真判需已构建的 neotrix 二进制
+      #   —— T2 分片（--test '*'，e2e 用 assert_cmd ⇒ CARGO_BIN_EXE）连带编 bin target，
+      #   故两步行在 T2 之后。check job（无二进制）侧由元门 Q1b 探针 --selftest 覆盖
+      #   （本族刻意不含 Q2 关键字，理由详载 gate-registry.tsv 本行 note 与
+      #   plugins/scripts/check-mcp-schema.sh 头注）。快照 = config/mcp-tools-snapshot.json
+      #   （只经 --dump 从 live 生成，永不手写）。
+      - name: "MCP tool-schema drift (selftest: dead/live fixtures, no binary needed)"
+        id: mcp_schema_selftest
+        continue-on-error: true
+        run: bash plugins/scripts/check-mcp-schema.sh --selftest
+      - name: "MCP tool-schema drift (real: live tools/list vs committed snapshot)"
+        id: mcp_schema_real
+        continue-on-error: true
+        run: bash plugins/scripts/check-mcp-schema.sh --check
+
+      # 2026-10-19：fail-fast 汇总 —— 上列 9 步已改为 continue-on-error（失败不再
       #   中止 job），本步是 test job 的**唯一失败出口**（run-66 实证：T2 一步失败
       #   屏蔽了 ledger/egress/evolution/parity/gates-selftest/gates-real 共 6 步）。
       #   `outcome` 取原始结果（不受 continue-on-error 影响）；skipped ≠ success ⇒
@@ -436,7 +457,9 @@ jobs:
           [ "${{ steps.parity.outcome }}" = "success" ] || { echo "❌ parity vectors"; fail=1; }
           [ "${{ steps.gates_selftest.outcome }}" = "success" ] || { echo "❌ cross-node gates selftest"; fail=1; }
           [ "${{ steps.gates_real.outcome }}" = "success" ] || { echo "❌ cross-node gates real"; fail=1; }
-          if [ "$fail" -eq 0 ]; then echo "✅ test job: 7/7 步全绿"; fi
+          [ "${{ steps.mcp_schema_selftest.outcome }}" = "success" ] || { echo "❌ MCP schema selftest"; fail=1; }
+          [ "${{ steps.mcp_schema_real.outcome }}" = "success" ] || { echo "❌ MCP schema drift"; fail=1; }
+          if [ "$fail" -eq 0 ]; then echo "✅ test job: 9/9 步全绿"; fi
           exit "$fail"
 
   # ── 桌面端 + 前端（2026-10-02 补的洞）─────────────────────────────
@@ -752,7 +775,17 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
+      # 2026-10-19 棘轮化（显式决策）: 全树 `cargo fmt --check` 长期红 —— 干净检出
+      #   实测 2098 文件 / 17334 处漂移（rust-toolchain.toml 钉版 1.95.0 口径）。
+      #   本仓多窗共用同一个工作树 ⇒ 全量 `cargo fmt --all` 会同时改写他窗 WIP，
+      #   把格式化噪音和未提交改动搅进同一批 diff，大爆炸清理不可行。
+      #   ⇒ 存量进基线豁免、只拦新增（同 check-test-baseline / naming-baseline
+      #   信任模型）：plugins/scripts/check-fmt-baseline.sh --strict +
+      #   plugins/scripts/fmt-drift-baseline.txt（2098 文件）。
+      #   全量清理排期 TODO.yml `ci-fmt-drift-sweep`（须冻结窗口）；
+      #   抬钉版后重跑 --update-baseline 重记口径（脚本头注纪律）。
+      #   自证：--selftest 5/5 死/活两态；红/绿正向探针在 /tmp 隔离树取证。
+      - run: bash plugins/scripts/check-fmt-baseline.sh --strict
 
   # ---------------------------------------------------------------------------
   # 2026-09-29 移除 4 个幻影 job：frontend-tests / frontend-coverage /

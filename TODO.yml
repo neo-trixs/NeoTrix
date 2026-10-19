@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 19
+  total_items: 20
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -53,7 +53,7 @@ meta:
     + 命名规则现代化 + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass
     （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒ total_items 22。
     【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。
-    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。'
+    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19 本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk 存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11 tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -256,6 +256,23 @@ items:
     由静默空集改 fail-loud；④ 配守卫自证测试 test_scan_guard_fails_on_empty_tree（#[should_panic]，
     证明守卫会失败）。本机复验：12 passed/0 failed + 变异探针 4/4 红。⚠️ windows 面真过须等下一轮 CI run
     （run-72 靶标 68edce7ad 早于本修）；届时 windows 该测试组将首次**真扫描**（结果应与 ubuntu 一致）。
+
+- id: ci-fmt-drift-sweep
+  title: 全树 fmt 漂移清理（2098 文件/17334 hunk @1.95.0 钉版口径）—— 红线已改基线棘轮，存量待冻结窗口大扫
+  status: pending
+  priority: low
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: '干净检出（HEAD 97dc8888f 后）实测：`cargo fmt --all --check`（rustup 1.95.0 /
+    rustfmt 1.9.0-stable）= 2098 唯一文件 / 17334 个 hunk。现状：ci.yml fmt job 已由全树
+    硬门改为 plugins/scripts/check-fmt-baseline.sh --strict 棘轮（存量 2098 文件进
+    plugins/scripts/fmt-drift-baseline.txt 豁免，新增漂移 FAIL；--selftest 5/5 死/活两态
+    + /tmp 隔离树红/绿探针已取证）。⛔ 全量清理不可在**多窗共享工作树**直接跑 `cargo fmt
+    --all`（会改写他窗 WIP，把格式化噪音与未提交改动搅进同一批 diff）——须在冻结窗口：
+    ① 全仓 .rs mtime<10min 扫描确认无他窗 WIP；② 从干净检出（git archive/worktree）跑
+    `cargo fmt --all` 单 commit；③ 推送后各窗 pull/rebase 前先 commit 或 stash（先喊一声）；
+    ④ 完成后 check-fmt-baseline.sh --update-baseline 归零（棘轮保留，空基线=全树硬门）。
+    抬 rust-toolchain.toml 钉版亦须按脚本头注重记基线口径。'
 
 - id: motion-taste-merge
   title: motion/动画品味并入 design 家族（emilkowalski/skills 15 条逐条映射）
