@@ -317,8 +317,12 @@ mod tests {
         );
     }
 
-    /// 归一化 = 只留 name/description/input_schema（inputSchema 归一）+ 按 name 排序；
-    /// 与 plugins/scripts/ops/nt_mcp_schema_gate.py::normalize 同语义（快照生成器）。
+    /// 归一化 = 保留**官方 Tool 契约字段** + 按 name 排序（与
+    /// plugins/scripts/ops/nt_mcp_schema_gate.py::normalize 同语义，快照生成器）：
+    /// name / description / input_schema（inputSchema 别名归一）+
+    /// title / output_schema（outputSchema 别名归一）/ annotations / _meta。
+    /// 2026-10-20 双侧口径对齐：原只留 3 字段，与 Python 门不一
+    /// （server 发布新字段时「Python 门红而本测试绿」的风险面，§21.16-2）。
     fn normalize_tools(tools: &Value) -> Value {
         let arr = tools.as_array().expect("tools 必须是数组");
         let mut out: Vec<Value> = arr
@@ -335,6 +339,19 @@ mod tests {
                 if let Some(s) = t.get("input_schema").or_else(|| t.get("inputSchema")) {
                     m.insert("input_schema".into(), s.clone());
                 }
+                // 官方 Tool 契约扩展字段（与 Python 门同集）：
+                // output_schema 双别名归一 + null 跳过（对齐 Python `is not None`）；
+                // title / annotations / _meta 存在即收（缺失不写，保持两侧对称）。
+                if let Some(v) = t.get("output_schema").or_else(|| t.get("outputSchema")) {
+                    if !v.is_null() {
+                        m.insert("output_schema".into(), v.clone());
+                    }
+                }
+                for key in ["title", "annotations", "_meta"] {
+                    if let Some(v) = t.get(key) {
+                        m.insert(key.into(), v.clone());
+                    }
+                }
                 Value::Object(m)
             })
             .collect();
@@ -345,6 +362,46 @@ mod tests {
                 .cmp(b["name"].as_str().unwrap_or_default())
         });
         Value::Array(out)
+    }
+
+    /// 归一化扩口回归（2026-10-20 双侧对齐）：官方扩展字段保真 + 别名归一 + 缺省不写。
+    #[test]
+    fn normalize_tools_keeps_official_extended_fields() {
+        let tools = json!([
+            {
+                "name": "b_web",
+                "description": "d",
+                "inputSchema": { "type": "object" },
+                "title": "B 工具",
+                "outputSchema": { "type": "object" },
+                "annotations": { "readOnlyHint": true },
+                "_meta": { "ui": { "resourceUri": "ui://b" } }
+            },
+            {
+                "name": "a_web",
+                "description": "d",
+                "input_schema": { "type": "string" },
+                "output_schema": { "type": "number" }
+            },
+            { "name": "c_web", "description": "d" }
+        ]);
+        let out = normalize_tools(&tools);
+        let arr = out.as_array().expect("归一化输出是数组");
+        let names: Vec<&str> = arr.iter().filter_map(|t| t["name"].as_str()).collect();
+        assert_eq!(names, vec!["a_web", "b_web", "c_web"], "按 name 排序");
+        // 别名双形态均归一（a_web 用 snake、b_web 用 camel）
+        assert_eq!(arr[0]["input_schema"]["type"], "string");
+        assert_eq!(arr[0]["output_schema"]["type"], "number");
+        assert_eq!(arr[1]["input_schema"]["type"], "object");
+        assert_eq!(arr[1]["output_schema"]["type"], "object");
+        // 扩展字段保真
+        assert_eq!(arr[1]["title"], "B 工具");
+        assert_eq!(arr[1]["annotations"]["readOnlyHint"], true);
+        assert_eq!(arr[1]["_meta"]["ui"]["resourceUri"], "ui://b");
+        // 缺省不写（两侧对称）
+        for key in ["title", "output_schema", "annotations", "_meta"] {
+            assert!(arr[2].get(key).is_none(), "{key} 不应出现于缺省条目");
+        }
     }
 
     #[test]
