@@ -212,8 +212,7 @@ pub use nt_neocode_status::{
 pub use nt_neocode_notify::{emit_log_line, render_line, valid_notice, Notice, NotifyRoute};
 pub use nt_neocode_toolcard::{ToolCard, ToolKind};
 pub use nt_neocode_markdown::{
-    classify_fence, is_fence, latex_placeholder, mermaid_placeholder, split_inline, FenceLang,
-    InlinePart, MdSeg, MdStream,
+    classify_fence, is_fence, split_inline, FenceLang, InlinePart, MdSeg, MdStream,
 };
 
 // ── 图像簇 ────────────────────────────────────────────────────────────────

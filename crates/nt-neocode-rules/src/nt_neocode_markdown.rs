@@ -223,31 +223,6 @@ impl MdStream {
     }
 }
 
-// ============================================================================
-// 占位行（F7/F8：fence 检出即占位，不谎画）
-// ============================================================================
-
-/// mermaid 图占位（三行 Unicode 框；内容行数未知，不谎报行数）。
-///
-/// 调用方在 `Fence{open:true, lang:Mermaid}` 处用此三行**代替**围栏内
-/// 代码行（收起）；`Fence{open:false}` 处照常结束。真图形渲染是 P2
-///（需 TTY 探针），本函数只保证"有图位、无假图"。
-pub fn mermaid_placeholder() -> [&'static str; 3] {
-    [
-        "┌─ mermaid ────────┐",
-        "│ 图形占位，不渲染 │",
-        "└──────────────────┘",
-    ]
-}
-
-/// LaTeX 公式占位（单行文本；`n`＝围栏内代码行数，如实告知量级）。
-///
-/// `mathRendering:image`（像素排版）需 I3 探针先行 —— 本函数只做文本占位，
-/// 不碰像素。`n == 0`（空公式）同样占位（空≠无，行位保留）。
-pub fn latex_placeholder(n: usize) -> String {
-    format!("已有公式（{n} 行），占位不渲染")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,18 +307,6 @@ mod tests {
             split_inline("a $$$ b"),
             vec![InlinePart::Text("a $$$ b".to_string())]
         );
-    }
-
-    #[test]
-    fn placeholders_mark_not_render() {
-        // ★ F7/F8：占位必须明示"不渲染"（删字即红；谎画比无图更危险）
-        let ph = mermaid_placeholder();
-        assert_eq!(ph.len(), 3);
-        assert!(ph[0].contains("mermaid"), "首行报身份");
-        assert!(ph[1].contains("不渲染"), "内容行明示占位");
-        assert!(latex_placeholder(5).contains("5"), "行数量级如实");
-        assert!(latex_placeholder(5).contains("不渲染"));
-        assert!(latex_placeholder(0).contains("0"), "空公式同样占位");
     }
 
     #[test]
