@@ -636,7 +636,7 @@ pre.payload.short{max-height:180px}
     </div>
     <label class="sb-search">
       <span data-ic="search"></span>
-      <input id="sidebar-search" type="search" placeholder="搜索会话" autocomplete="off">
+      <input id="sidebar-search" type="search" placeholder="搜索会话" autocomplete="off" aria-label="搜索会话">
     </label>
     <div id="convo-list" class="bot-list scroll"></div>
     <div class="sb-menu-wrap">
@@ -830,7 +830,7 @@ pre.payload.short{max-height:180px}
   <div class="stage-screen"><div class="desktop" id="stage-desk"></div><div class="stage-hint">拖动窗口 · Esc 或「交还控制」退出 · 画面为演示语义，真接管走「打开本机终端」（工作目录起一个真 shell）</div></div>
 </div>
 <div id="palette-backdrop" class="palette-backdrop"><div id="palette" class="palette" role="dialog" aria-label="命令面板">
-  <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）"></div>
+  <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）" aria-label="输入命令"></div>
   <div id="palette-list" class="palette-list scroll"></div>
 </div></div>
 <div id="toast-container"></div>
@@ -1276,7 +1276,7 @@ async function loadTasks() {
         const su = $("steps");
         su.replaceChildren(el("li", "加载中…"));
         try {
-          const detail = await invoke("task_steps", { task_id: t.id });
+          const detail = await invoke("task_steps", { taskId: t.id });
           su.replaceChildren();
           for (const s of detail.steps || []) {
             const li = document.createElement("li"); li.className = "step-item";

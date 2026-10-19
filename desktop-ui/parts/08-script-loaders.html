@@ -24,7 +24,7 @@ async function loadTasks() {
         const su = $("steps");
         su.replaceChildren(el("li", "加载中…"));
         try {
-          const detail = await invoke("task_steps", { task_id: t.id });
+          const detail = await invoke("task_steps", { taskId: t.id });
           su.replaceChildren();
           for (const s of detail.steps || []) {
             const li = document.createElement("li"); li.className = "step-item";
