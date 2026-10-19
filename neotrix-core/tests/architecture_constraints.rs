@@ -47,24 +47,57 @@ fn src_path() -> String {
 }
 
 /// Recursively find all .rs files under a directory.
+///
+/// ⛔ 2026-10-19 改纯 Rust 遍历（原实现 = `Command::new("find")`）：windows 上
+/// `find` 解析到 System32 的 find.exe（语法完全不同）→ 空 stdout ⇒ 文件列表为空
+/// ⇒ 所有依赖扫描**真空通过**（run-71 test(windows) 实证：同树 ubuntu/macos 全红、
+/// windows 全 PASS）。纯 Rust 版无 PATH 依赖，且空列表直接 panic（绝不真空通过）。
+/// 见 TODO `arch-gates-windows-vacuous-pass`。
 fn find_rs_files(dir: &str) -> Vec<String> {
-    let output = Command::new("find")
-        .args([dir, "-name", "*.rs", "-type", "f"])
-        .output()
-        .expect("failed to run find");
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|l| l.to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
+    fn walk(dir: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            match e.file_type() {
+                Ok(ft) if ft.is_dir() => walk(&p, out),
+                Ok(ft) if ft.is_file() => {
+                    if p.extension().and_then(|x| x.to_str()) == Some("rs") {
+                        out.push(p.to_string_lossy().into_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut files = Vec::new();
+    walk(Path::new(dir), &mut files);
+    files.sort();
+    assert!(
+        !files.is_empty(),
+        "architecture scan found 0 .rs files under `{dir}` — refusing to pass vacuously \
+         (check CARGO_MANIFEST_DIR / scan root)"
+    );
+    files
 }
 
 /// Grep for import patterns in a file. Returns matching lines.
+///
+/// Fail-loud on rg errors: exit code 2 (error) panics instead of being treated
+/// as "no match" (silent false-PASS class). Exit 1 = no match = empty, fine.
 fn grep_imports(file: &str, pattern: &str) -> Vec<String> {
     let output = Command::new("rg")
         .args(["--no-heading", "-n", pattern, file])
         .output()
-        .expect("failed to run rg");
+        .expect("failed to run rg (ripgrep missing? CI windows 补装见 ci.yml choco 步)");
+    if output.status.code() == Some(2) {
+        panic!(
+            "rg exited with code 2 (error) on {file} for pattern {pattern}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(|l| l.to_string())
@@ -672,4 +705,13 @@ fn test_neotrix_subdir_no_upward_deps() {
             violations.join("\n")
         );
     }
+}
+
+/// 守卫自证（2026-10-19）：扫描根为空/不存在时必须 panic，绝不真空通过。
+/// 依赖：`find_rs_files` 的 `refusing to pass vacuously` 断言。
+/// 若此测试变红 ⇒ 真空通过守卫失效 ⇒ **先修守卫**再看任何扫描结果。
+#[test]
+#[should_panic(expected = "refusing to pass vacuously")]
+fn test_scan_guard_fails_on_empty_tree() {
+    let _ = find_rs_files("/nonexistent-arch-scan-probe-dir");
 }

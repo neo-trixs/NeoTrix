@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 21
+  total_items: 22
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -48,7 +48,10 @@ meta:
     4 条同文件已入库（80cf03b8a）⇒ total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin
     23✓；源 BATCH-9 §2.1）⇒ total_items 20。【2026-10-19 T2 余项落地（本窗）】extract_symbols 正则升级（限定符组合/泛型 impl/macro_rules/def
     + 块注释嵌套剥离 + 名字净化；真/假阳性双夹具 9✓；无新增依赖，cdc3ad895）+ 同批修 consciousness_bridge 单例测试串行锁（全量 lib 14207✓，5fb8d8242）⇒
-    total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒ total_items 21。'
+    total_items 19。 【2026-10-19 §9.20 窗】cli-errors-hang 退场（E0 修复 8bd263329：首启向导非 tty 死循环；§9.18-G 递延义务清偿）⇒ total_items 21。
+    【2026-10-19 arch 门批（本窗）】architecture_constraints 7 红面收敛（f95c73ad6：依赖扫描对齐已裁决豁免
+    + 命名规则现代化 + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass
+    （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒ total_items 22。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -182,7 +185,7 @@ items:
   evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §4/T3；源：ABSORPTION-XERJ-2026-10-19.md §3 #6（mcp-schema
     类脚本零命中）。锚：neotrix-core/src/l1_action/nt_act/plugins/mcp_protocol/protocol.rs:114 handle_tools_list。【2026-10-19 执行】前提证伪：全仓无
     live 发布面（McpProtocol 零构造、仅自测；acp run_stdio 无启动方；市场=内部面已有 check-capability-* 族门）。机制已建 plugins/scripts/ops/nt_mcp_schema_gate.py
-    （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。'
+    （--dump/--check/--selftest 端到端：活绿+死红四类+包装归一化，实测在案）；未注册 gate-registry/CI（注册即装饰门），接线三步见脚本头。验收余项：CI 接线，触发=任一发布面出现。【2026-10-19 补】外部形态实例：zai-org/ZCode UI_PLUGIN.md @0a1fc56d——MCP 发布面将携带 meta 命名空间（如 _meta.ui.resourceUri / visibility）与 resources 面，接线口径应覆盖之。'
 - id: rea-headless-ghidra-adapter
   title: REA 外部引擎适配：headless Ghidra 适配器（条件启动：REA 需反编译级能力时）
   status: pending
@@ -234,6 +237,23 @@ items:
     变异取证 4/4 红（合成 L1 dep / subdir dep / naming / stub 四探针各自判红，注释+ALLOW 正控不误伤；
     探针已即删）。⚠️ 本修早于 run-72 靶标（68edce7ad），CI 复核须等下一轮 run。收敛后本票余量
     = **空模块 15 存量 burn-down**（合并/实现/删；先查消费者）；L5 上行 7 面已定性闭合（注释非依赖）。
+
+- id: arch-gates-windows-vacuous-pass
+  title: architecture_constraints 测试在 windows 真空通过（find 解析为 System32 find.exe → 文件列表空 → 结构上不可能判红）；本窗已修（纯 Rust 遍历 + 空列表守卫），CI 复核待下一轮 run
+  status: pending
+  priority: medium
+  created: '2026-10-19'
+  updated: '2026-10-19'
+  evidence: run-71 test(windows) 实证——同一棵树上 ubuntu/macos 全红（7 测试 16/1/2/0/7/2/433/15 条），windows
+    却 test_l1/test_l5/test_no_empty_modules/test_layer_naming/test_l2/test_l3/subdir 全 PASS。根因：测试经 `Command::new("find")`
+    取文件列表，windows 解析到 System32 的 find.exe（参数语义完全不同）→ 空 stdout ⇒ 零文件被扫描 ⇒ 零违规。
+    反证：直接对 lib.rs 调 rg 的 test_reports_crate_level_allow_dead_code 反而 panic（architecture_constraints.rs:45
+    "failed to run rg"，run-71 实测）。⇒ 该组测试在 windows 上**结构上不可能失败**（RUST-STANDARDS §17.11 家族）。
+    修复（f95c73ad6 后续提交，tests/architecture_constraints.rs）：① find 子进程 → 纯 Rust read_dir 递归遍历（无 PATH
+    依赖，windows 原生可用）；② 文件列表为空 ⇒ panic（"refusing to pass vacuously"，绝不真空通过）；③ rg 退出码 2
+    由静默空集改 fail-loud；④ 配守卫自证测试 test_scan_guard_fails_on_empty_tree（#[should_panic]，
+    证明守卫会失败）。本机复验：12 passed/0 failed + 变异探针 4/4 红。⚠️ windows 面真过须等下一轮 CI run
+    （run-72 靶标 68edce7ad 早于本修）；届时 windows 该测试组将首次**真扫描**（结果应与 ubuntu 一致）。
 
 - id: offline-mermaid-render-eval
   title: 离线 Mermaid 渲染评估（pele 候选）：文档图→SVG 无浏览器管线，受阻 ADR 语言缝
