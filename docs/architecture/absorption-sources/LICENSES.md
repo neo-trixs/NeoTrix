@@ -432,3 +432,11 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `openbao/openbao` | **MPL-2.0**（raw `LICENSE` 全文直读 + API `spdx_id` 双证） | 文件级弱 copyleft（抄码须保留被抄文件声明、修改件同许可）；本批**零抄码**仅设计参考；判定 C（对照备忘 §8-1） |
 
 判定明细见 [ABSORPTION-USER-BATCH-13-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-13-2026-10-19.md)。
+
+### 2026-10-19 追加（用户 URL：octomind）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `muvon/octomind` | **Apache-2.0**（raw `LICENSE` 全文直读 + API `spdx_id` 双证；Copyright 2025 Muvon Un Limited） | 可抄码面；本批**零抄码**仅设计参考 |
+
+判定明细见 [ABSORPTION-OCTOMIND-2026-10-19.md](../absorption/ABSORPTION-OCTOMIND-2026-10-19.md)。
