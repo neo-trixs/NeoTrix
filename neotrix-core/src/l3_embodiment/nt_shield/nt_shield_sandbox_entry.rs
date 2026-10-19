@@ -76,7 +76,7 @@ impl Sandbox {
     ///   **不回退**裸执行 —— 隔离失效比执行失败更糟。
     /// - 已知限制：`Platform` 面（fork/exec/signal/wait）未定义管道，隔离路径
     ///   stdout/stderr 为空、仅退出码如实传递；输出捕获待真实实现落地时一并扩展。
-    pub fn exec_via_platform(
+    fn exec_via_platform(
         platform: &dyn Platform,
         cmd: &str,
     ) -> Option<Result<_SandboxResult, PlatformError>> {

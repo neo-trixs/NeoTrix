@@ -39,7 +39,7 @@ fn hash_secret(text: &str) -> String {
 
 /// secret-magpie 熔炼: 脱敏预览 (前3 + 星号, 短串全遮)。
 /// 报告/日志只放 preview + hash, 永不放原文。
-pub fn redact_preview(secret: &str) -> String {
+fn redact_preview(secret: &str) -> String {
     if secret.len() < 5 {
         return "REDACTED".to_string();
     }
