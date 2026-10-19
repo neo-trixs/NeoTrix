@@ -480,15 +480,18 @@ enum RoutineCmd {
     List,
     Fire {
         #[arg(long)] name: String,
-        #[arg(long, default_value = "echo")] engine: String,
+        /// 缺省 = 未指定：跟随 `NEOBOT_ENGINE` / 灵魂链（与 `run` 同语义，2026-10-19 对齐）。
+        #[arg(long)] engine: Option<String>,
     },
     /// 跑全部到期例行.
     Sweep {
-        #[arg(long, default_value = "echo")] engine: String,
+        /// 缺省 = 未指定：跟随 `NEOBOT_ENGINE` / 灵魂链（与 `run` 同语义）。
+        #[arg(long)] engine: Option<String>,
     },
     /// 常驻守护循环（补「sweep 只��手动触发」的缺口）.
     Daemon {
-        #[arg(long, default_value = "echo")] engine: String,
+        /// 缺省 = 未指定：跟随 `NEOBOT_ENGINE` / 灵魂链（与 `run` 同语义）。
+        #[arg(long)] engine: Option<String>,
         /// 兜底轮询间隔秒（下限 900，15min 地板）.
         #[arg(long, default_value_t = 900)] poll_secs: i64,
     },
@@ -520,7 +523,8 @@ enum HandoffCmd {
     /// 跑一条委托（认领 → 一轮 turn → 落报告）.
     Fire {
         #[arg(long)] id: String,
-        #[arg(long, default_value = "echo")] engine: String,
+        /// 缺省 = 未指定：跟随 `NEOBOT_ENGINE` / 灵魂链（与 `run` 同语义）。
+        #[arg(long)] engine: Option<String>,
     },
     /// 显式续做（被中断后人工确认再开一个新 attempt；⛔ 不自动重跑）.
     FollowUp {
@@ -966,9 +970,11 @@ fn real_main() -> Result<(), NtBotError> {
                 cmd_routine_add(&name, interval, &instruction, &owner)
             }
             RoutineCmd::List => cmd_routine_list(),
-            RoutineCmd::Fire { name, engine } => cmd_routine_fire(&name, &engine),
-            RoutineCmd::Sweep { engine } => cmd_routine_sweep(&engine),
-            RoutineCmd::Daemon { engine, poll_secs } => cmd_routine_daemon(&engine, poll_secs),
+            RoutineCmd::Fire { name, engine } => cmd_routine_fire(&name, engine.as_deref()),
+            RoutineCmd::Sweep { engine } => cmd_routine_sweep(engine.as_deref()),
+            RoutineCmd::Daemon { engine, poll_secs } => {
+                cmd_routine_daemon(engine.as_deref(), poll_secs)
+            }
             RoutineCmd::Remove { name } => cmd_routine_remove(&name),
         },
         Cmd::Handoff { cmd } => match cmd {
@@ -982,7 +988,7 @@ fn real_main() -> Result<(), NtBotError> {
             } => cmd_handoff_add(&origin_job, &task, &requester, &expect, &accept, hop),
             HandoffCmd::List { state } => cmd_handoff_list(state.as_deref()),
             HandoffCmd::Show { id } => cmd_handoff_show(&id),
-            HandoffCmd::Fire { id, engine } => cmd_handoff_fire(&id, &engine),
+            HandoffCmd::Fire { id, engine } => cmd_handoff_fire(&id, engine.as_deref()),
             HandoffCmd::FollowUp { id } => cmd_handoff_follow_up(&id),
             HandoffCmd::Cancel { id } => cmd_handoff_cancel(&id),
         },
@@ -2796,13 +2802,16 @@ fn cmd_routine_list() -> Result<(), NtBotError> {
     Ok(())
 }
 
-fn cmd_routine_fire(name: &str, engine_name: &str) -> Result<(), NtBotError> {
+fn cmd_routine_fire(name: &str, engine_name: Option<&str>) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     // 与 `cmd_routine_sweep` 同理：`fire_routine` 会跑到 `execute_tool`。
     // ⚠️ 这条入口曾被漏掉（只枚举了 sweep），由 `check_tool_entrypoints.py` 兜住。
     load_plugins_reporting_gaps(&cfg.data_dir);
-    let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
+    // 2026-10-19 对齐 `run`（R3 的 routine 家族续篇）：未指定 ⇒ "" 进
+    // `resolve_run_engine` ⇒ env（NEOBOT_ENGINE）优先于灵魂/回显缺省链；
+    // 曾因 clap 缺省 "echo" 恒非空，把 env 与灵魂链整条绕过（四入口同病）。
+    let engine = resolve_run_engine(&mut cfg, &store, engine_name.unwrap_or(""), None, None)?;
     let now = chrono::Utc::now().timestamp();
     let (status, disabled) = fire_routine(&store, &cfg, engine.as_ref(), name, now)?;
     println!(
@@ -2813,13 +2822,14 @@ fn cmd_routine_fire(name: &str, engine_name: &str) -> Result<(), NtBotError> {
     Ok(())
 }
 
-fn cmd_routine_sweep(engine_name: &str) -> Result<(), NtBotError> {
+fn cmd_routine_sweep(engine_name: Option<&str>) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     // 定时轮次同样跑工具（`sweep_routines` → `nt_routine` → `run_local_turn_as`
     // → `execute_tool`）⇒ 装载点不可省，否则定时任务里插件恒不可见。
     load_plugins_reporting_gaps(&cfg.data_dir);
-    let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
+    // 同 `cmd_routine_fire`：未指定 ⇒ env/灵魂链（2026-10-19 对齐 `run`）。
+    let engine = resolve_run_engine(&mut cfg, &store, engine_name.unwrap_or(""), None, None)?;
     let now = chrono::Utc::now().timestamp();
     let fired = sweep_routines(&store, &cfg, engine.as_ref(), now)?;
     if fired.is_empty() {
@@ -2845,11 +2855,13 @@ fn cmd_routine_remove(name: &str) -> Result<(), NtBotError> {
 
 /// 常驻守护循环：取得自有实例守卫后反复 sweep（2026-10-12）。
 /// ⛔ 与 `cmd_routine_sweep` 同理会跑到 `execute_tool` ⇒ 装载点不可省。
-fn cmd_routine_daemon(engine_name: &str, poll_secs: i64) -> Result<(), NtBotError> {
+fn cmd_routine_daemon(engine_name: Option<&str>, poll_secs: i64) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     load_plugins_reporting_gaps(&cfg.data_dir);
-    let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
+    // 同 `cmd_routine_fire`：未指定 ⇒ env/灵魂链（2026-10-19 对齐 `run`）。
+    // ⚠️ 解析是**启动期一次**：daemon 起后 env 变化不再生效（与 run 单轮语义有别，已写明）。
+    let engine = resolve_run_engine(&mut cfg, &store, engine_name.unwrap_or(""), None, None)?;
     let poll = neotrix_neobot::effective_poll_secs(poll_secs);
     println!(
         "neobot routine daemon: started (poll={poll}s, guard={})",
@@ -2941,12 +2953,13 @@ fn cmd_handoff_show(id: &str) -> Result<(), NtBotError> {
     }
 }
 
-fn cmd_handoff_fire(id: &str, engine_name: &str) -> Result<(), NtBotError> {
+fn cmd_handoff_fire(id: &str, engine_name: Option<&str>) -> Result<(), NtBotError> {
     let mut cfg = load_config()?;
     // 与 `cmd_routine_fire` 同理: handoff 轮次同样跑到 `execute_tool` ⇒ 装载点不可省。
     load_plugins_reporting_gaps(&cfg.data_dir);
-    let engine = resolve_engine(&mut cfg, engine_name, None)?;
     let store = open_store(&cfg)?;
+    // 同 `cmd_routine_fire`：未指定 ⇒ env/灵魂链（2026-10-19 对齐 `run`）。
+    let engine = resolve_run_engine(&mut cfg, &store, engine_name.unwrap_or(""), None, None)?;
     let now = chrono::Utc::now().timestamp();
     let (status, report) = neotrix_neobot::fire_handoff(&store, &cfg, engine.as_ref(), id, now)?;
     println!(
@@ -4084,6 +4097,50 @@ mod tests {
         match cli.cmd {
             Some(Cmd::Run { engine, .. }) => assert!(engine.is_none(), "缺省不得预填 echo"),
             other => panic!("expected Run, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn routine_and_handoff_engines_default_to_unspecified() {
+        // 2026-10-19（R3 续篇）：routine/handoff 四入口的 --engine 缺省 = None
+        // （未指定）⇒ 进 resolve_run_engine 空串分支（env 优先 + 灵魂链）。
+        // 曾因 clap 预填 "echo" 使 env 恒被吞（fire/sweep/daemon + handoff fire 同病）。
+        let cli = Cli::try_parse_from(["neobot", "routine", "fire", "--name", "x"]).expect("parses");
+        match cli.cmd {
+            Some(Cmd::Routine {
+                cmd: super::RoutineCmd::Fire { engine, .. },
+            }) => assert!(engine.is_none(), "routine fire 缺省不得预填 echo"),
+            other => panic!("expected routine fire, got {other:?}"),
+        }
+        let cli = Cli::try_parse_from(["neobot", "routine", "sweep"]).expect("parses");
+        match cli.cmd {
+            Some(Cmd::Routine {
+                cmd: super::RoutineCmd::Sweep { engine },
+            }) => assert!(engine.is_none(), "routine sweep 缺省不得预填 echo"),
+            other => panic!("expected routine sweep, got {other:?}"),
+        }
+        let cli = Cli::try_parse_from(["neobot", "routine", "daemon"]).expect("parses");
+        match cli.cmd {
+            Some(Cmd::Routine {
+                cmd: super::RoutineCmd::Daemon { engine, .. },
+            }) => assert!(engine.is_none(), "routine daemon 缺省不得预填 echo"),
+            other => panic!("expected routine daemon, got {other:?}"),
+        }
+        let cli = Cli::try_parse_from(["neobot", "handoff", "fire", "--id", "h1"]).expect("parses");
+        match cli.cmd {
+            Some(Cmd::Handoff {
+                cmd: super::HandoffCmd::Fire { engine, .. },
+            }) => assert!(engine.is_none(), "handoff fire 缺省不得预填 echo"),
+            other => panic!("expected handoff fire, got {other:?}"),
+        }
+        // 显式给出仍按名字携带（未被缺省语义吃掉）。
+        let cli = Cli::try_parse_from(["neobot", "routine", "fire", "--name", "x", "--engine", "http"])
+            .expect("parses");
+        match cli.cmd {
+            Some(Cmd::Routine {
+                cmd: super::RoutineCmd::Fire { engine, .. },
+            }) => assert_eq!(engine.as_deref(), Some("http")),
+            other => panic!("expected routine fire, got {other:?}"),
         }
     }
 
