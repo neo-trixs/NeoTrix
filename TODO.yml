@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 20
+  total_items: 18
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -53,7 +53,11 @@ meta:
     + 命名规则现代化 + empty 棘轮；干净检出复刻与 CI 逐条吻合；变异取证 4/4）+ 新收 arch-gates-windows-vacuous-pass
     （windows 名下全 PASS 系 find 空列表真空通过，结构上不可能判红）⇒ total_items 22。
     【2026-10-19 本窗（openui-f9）】offline-mermaid-render-eval 退场（评估 + 已消费 5bb6c72ad）· independent-read-protocol 退场（模板 §8.5 + octomind 首测）⇒ total_items 20。
-    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19 本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk 存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11 tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。'
+    【2026-10-19 本窗续】skill-tests-coverage 退场（design 家族 3 技能 14 用例 + BLIND-EVAL.md 对照；锚点接地/可观察 lint/负例基线三闸全绿 + 失败演示双证）⇒ total_items 19。 【2026-10-19 本窗（arch/fmt/egress 批）】arch-gates-windows-vacuous-pass 新收（f95c73ad6 豁免批 + 97dc8888f find→纯Rust 遍历/空列表守卫/rg fail-loud/守卫自证 12 passed；windows CI 复核待下一轮）· ci-fmt-drift-sweep 新收（fmt 全树硬门→基线棘轮：2098 文件/17334 hunk 存量豁免、只拦新增；selftest 5/5 + /tmp 红绿探针 + fmtbase e2e 2098/2098）· egress_guard 真空绿步修复（filter→privacy_guard：11 tests 运行时复证，旧 filter 0 tests 实证）⇒ total_items 20。
+
+    【2026-10-19 裁决批（browser 窗）】qtest-prefix-drift 退场（2c24a093f：①前缀修正至回流后布局 + 真仓路径用例×2；本窗 22:10 全 lib
+    14315✓ 复核含 6 qtest 用例全绿——他窗修复 + 本窗独立复跑双证）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决并落 ci.yml：check-fmt-baseline.sh
+    --strict + 2098 文件基线豁免；全量清理归 ci-fmt-drift-sweep，须冻结窗口）⇒ total_items 18。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -97,15 +101,6 @@ items:
     rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删
     −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64
     NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理
-- id: ci-fmt-drift
-  title: 全仓 rustfmt 基线建立或改判据（fmt job 2080 文件 diff；一次性全仓格式化 vs 只查改动文件）
-  status: pending
-  priority: medium
-  created: '2026-10-18'
-  updated: '2026-10-18'
-  evidence: handoff §9.12；ci run 61（39079150593）fmt(ubuntu) 日志。［2026-10-19 复测（干净检出 @2839b8e25 + 1.94）］2,087
-    文件 / 17,193 处 diff（run-66 fmt(ubuntu) 仍红 35s 为同债）；rust-toolchain.toml=1.94.0 钉版后此数稳定可复现 ⇒ 决策点收敛为：一次性全仓格式化
-    vs 只查改动文件（无 rustfmt.toml 格式基线）。
 - id: test-action-install-url
   title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
   status: pending
@@ -300,14 +295,6 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: 'run-69（39211331993 @ea446b179）windows test 面 58 红 ⇒ 修 42 条（提交 c1ad8bac5， 19 文件 147+/33-；随他窗 aaae2ae28 推送进远端；git log -S 五条特征串归属自查全指 c1ad8bac5）。 分族：cfg(unix) 平台门（re_jadx×5/model_cli）、平台等价探针（cmd /C、PATHEXT）、句柄写权 （LockFileEx 拒只写/FlushFileBuffers 需写权）、文件名净化（线程名 `::`）、路径归一 `/`×6、 Instant checked_sub×2、guard 原始路径兜底（连坐 enforcer）、RFC 6761 localhost、 self_healing 确定性组件、temp_dir 夹具。本机 macOS 全绿 + 锁审计 0；windows-cfg 编译 复核=干净检出 gnu 复跑（@da9d93834，--keep-going）rc=0：c1ad8bac5 19 文件零错；msvc 交叉被 ring/cc 无 SDK 阻断。同树另二系统性红因已另修：daemon 簇 75f18f224 / experience 半提交 da9d93834。遗留 15 条 = nt_hook_exec×8 + nt_tui_app×7（他窗在修文件内，进程实证）。run-71 windows 面验收：58 → ≤15 且余项全部 落入他窗两文件；否则逐条归因。另记中途自踩：arch_fitness 首版 4 反斜杠非法 char literal 被 R-P16 复读抓出（反斜杠字面量须显式构串）。'
-
-- id: qtest-prefix-drift
-  title: 'qtest LOW_LAYER_PREFIXES/PUBLIC_INFRA_PREFIXES 为回流前布局（src/core/·src/neotrix/ 已不存在）'
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'nt_core_qtest.rs：LOW_LAYER_PREFIXES = src/core/{l0_substrate,l1_body,l2_perception} + src/neotrix/{l1_body_impl,l2_world_impl}、PUBLIC_INFRA_PREFIXES 仅 src/kb 一族可命中现布局； 2026-09-30 第二棵树回流后实际路径为 neotrix-core/src/l0_substrate/… ⇒ contains() 对真仓 路径全失配（低层域放大/公共基础设施回退两能力对真仓静默失效；qtest 测试因用合成 scaffold （src/kb）仍绿）。windows 分隔符问题已随 c1ad8bac5 归一修复，本票只余前缀语义。修法二选一： ①前缀改现布局（含 neotrix-core/ 变体）；②改判据为「相对 neotrix-core/ 的路径段匹配」。 验收：新增用例喂真实仓路径（非合成）断言 is_public_infra/is_low_layer 真值 + 注明选择理由。'
 
 - id: neobot-ownerauth-nonmac-unused-pathbuf
   title: 'nt_owner_auth.rs 非 macOS 平台 unused PathBuf（-D warnings 下 linux+windows check 双红潜伏）'
