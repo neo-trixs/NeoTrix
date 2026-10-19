@@ -392,7 +392,7 @@ python3 plugins/scripts/ops/nt_lock_audit.py                           # 可疑 
 |---|---|
 | `check-layer-deps.sh --strict` | **PASS**（violation 0 / baseline 0） |
 | `nt_lock_audit.py` | **可疑 0 处** |
-| `check-naming.sh` | PASS，且报「存量 1533→1530（-3）」；⛔ 未下调 baseline —— 该数字须在**干净检出**重测（主树含他窗未提交 `.rs`） |
+| `check-naming.sh` | PASS。**baseline 已按干净检出收紧 1533 → 1530**（`git worktree add --detach` @ `db8c87eff`，`/tmp/nt-baseline2` 实测；主树同刻显示 1529/1526 = 他窗 WIP，**不采信**）。⛔ 1526 不再追 —— 主树数在漂，棘轮只认干净 HEAD |
 | `check-fmt-baseline.sh` | 我的文件已清零（`cargo fmt -p nt-jailbreak-detect`）；仍余 1 个新增漂移 = `crates/neotrix-neobot/src/nt_owner_auth.rs`（**他窗**，未碰） |
 
 **`desktop-ui` 锁修复（本轮的 CI 红面，已提交 `e94bc787c`）**：
