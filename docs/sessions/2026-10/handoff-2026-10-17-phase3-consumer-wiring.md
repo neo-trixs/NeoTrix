@@ -1353,3 +1353,43 @@ rc=0。本窗自开唯一 worktree `/tmp/nt_gate_head`（gnu 交叉验证，deta
 **观察项 #9（并入 C-#7 族，不单开票）**：REA→RSI 收据键 = `smelt_<cycle>_<ts>`——c5/p0 两会话同 cycle=1063、ts=1786945114 ⇒ 收据键相撞（不阻断落库，查询 3/9 双实证）。
 
 **教训（R-GRAN 同族）**：否定断言「队列已清零」必须用**模式枚举**（`find -name "*pending*"`）而非固定文件名清单；后缀变体（`.bak`/`-done`）与目录形态（`pending/`）是首轮漏面主因。
+
+## §9.23 回执 —— run-73 逐面验收（`39267412809` @`34347ff85`；34 = 22S/12F）+ 空模块误判修复（2026-10-19 23:1x）
+
+### A. 逐面结果
+
+| 面 | run-72 | run-73 | 归因 / 裁决 |
+|---|---|---|---|
+| coverage | 红（pdf 编译） | **✓ 绿** | `816b0112d` 生效（pdf 面闭合，本机 `PDF_CHECK_RC=0` 与 CI 一致） |
+| check×3（mac/ubuntu） | 红（pdf） | 红但**换面**：CI reference gate —— `ci.yml:457/461` 引用未跟踪脚本 `plugins/scripts/check-mcp-schema.sh` | 脚本已由他窗 `60b1c031c` 入库（**晚于 run-73 靶标**）；现树本地复跑 `check-ci-refs.sh` = `bad refs 0 / DONE(advisory)` ⇒ **下轮预期绿**；门本身按设计抓到真问题（"A gate that is always red trains people to ignore red"） |
+| check(windows) 附加 | 红（pdf） | 红：ripgrep 安装 **choco 503**（`community.chocolatey.org` Service Unavailable） | 外部瞬时（run-72 该步 success）；裁决 = 重试，不改 ci.yml |
+| clippy×2 | 红（125 漂移） | 红（同） | 票 `ci-clippy-1.99-lint-drift`（冻结窗口批次），本窗不修 |
+| fmt×2 | 红（全树 17303 行） | 红：**1 个新增漂移** `crates/nt-jailbreak-detect/src/lib.rs`；已清偿 1（`nt_jailbreak_taxonomy.rs`） | 新 crate 属他窗活跃 WIP（工作树 22:38 仍脏改）；**只读实测其 WIP 版本 `rustfmt --check` rc=0** ⇒ 其提交将自愈；不碰（同文件双窗禁令） |
+| desktop | 红（锁） | 红（锁，同） | 他窗 desktop-ui 活跃；隔离复现配方 + 实证见 §9.22 D-末条 |
+| security-wiring | 红（14 新） | 红：**基线 2155 · 当前 2165 · 新增 17**（其中 **PATH_ONLY 10 条为弱信号判据**）；另有 7 条基线条目消失（默认不判红，成因不可区分） | 新资产来自他窗（guardian/jailbreak 面）；票 `security-wiring-zero-consumer-triage` 在其账 |
+| test(macos) | 红（arch 7） | 实测 **3 步非绿**：**T2 shards**（唯一测试失败 = `test_no_empty_modules` 16>15）+ **MCP selftest/drift 2 步**（`bash: plugins/scripts/check-mcp-schema.sh: No such file` = 与 check 面同根因，`60b1c031c` 已修）。其余 6 门**实证 PASS**：test ledger 全绿（**14307 passed / 0 failed**）/ egress guard **11 passed**（目标达成）/ evolution ledger / parity vectors / cross-node selftest+real | ⭐ 空模块误判，见 B（本窗修） |
+| test(ubuntu) | 红（arch 7） | 同 mac：T2 shards（同一 `test_no_empty_modules` 16>15）+ MCP selftest/drift（脚本缺失同根因）；其余 6 门 PASS | 同上（两平台同一条，一次修复双收） |
+| test(windows) | 红（15 chronic + rg panic） | 红但**全部派生自 choco 503**：verdict 替换值实测 **9 步全 `skipped`**（rg 装不上 ⇒ 各步未启动；日志 531 行 `The term 'rg' is not recognized`） | windows chronic 15 本轮**未被真实执行**；`97dc8888f` 真空修复仍待真扫描验证（需 choco 恢复后重试） |
+
+**取证注（本回踩坑实录）**：直接 grep 日志里的 `❌` 会命中 **verdict 脚本的源码回显**（GitHub 在 `##[group]Run` 段先打印整段脚本），易误读为「9 步全红」。真实判定要看**替换后的行**：`[ "failure" = "success" ] || {…}`。本 run 实际仅 3 门非绿（T2 shards + MCP×2），其余 6 门日志明写 PASS。⇒ 对「❌/FAIL 文本」下结论前，先分清**脚本源码 vs 判定输出**（R-GRAN 同族：日志是显示层，判定层要剥装饰）。
+
+### B. `test_no_empty_modules` 16>15 归因与修复（本窗）
+
+- **不是新增模块**：16 个模块与基线测量点 `68edce7ad` 逐个比对，**全部在基线点上已存在**。差异来源 = `l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs` 在他窗 `bc410277e`（抽叶子 crate `nt-jailbreak-detect`）后只剩「文档 + `pub use nt_jailbreak_detect::*;`」= **1 行逻辑**，落入 `non_empty_lines < 10`。
+- **判据 bug**：`is_facade()` 只认文件名（`facade.rs`/`l1_facade`/`l2_facade`），与其上方注释「facade files are just pub use statements」口径不符；该文件是**刻意保留原模块路径**（不改既有调用点）的合法 re-export 门面。
+- **修复**（`neotrix-core/tests/architecture_constraints.rs`）：新增 `is_reexport_only(content)`——除空行/注释/属性外**全部**为 `pub use …;` 且至少一行 ⇒ 门面；扫描处改 `if is_facade(file) || is_reexport_only(&content)`；配**正/负夹具** `test_reexport_only_detection`（合法门面 true；混入 `fn` false；空文件 false）。**不动**他窗桩文件本身。
+- **本机验证（2026-10-19 23:5x）**：`FMT_CHECK_RC=0`（编辑 rustfmt-clean）/ `REEXPORT_TEST_RC=0`（正 fixture 1 + 负 fixture 3 全过）/ `EMPTY_TEST_RC=0` —— `test_no_empty_modules ... ok`。实测 **9 found（< 基线 15）**：新判据除 jailbreak 桩外还正确识别另 6 个纯 re-export 门面（16 → 9）。**基线暂不下调**：NOTE 明写「附干净检出重测」，本地是共享脏树；收紧需另跑干净树测量（列 D-6），避免无证据收紧反而造红。
+- 注：`violations.len() < baseline` 只打 NOTE 不红 ⇒ 判据收紧后计数下降也不会误红；按纪律下调 `EMPTY_MODULE_BASELINE` 需干净检出重测，本轮不做。
+
+### C. §9.22-B 终态措辞勘正
+
+「12 个文件」= **家目录根 8 + `pending/` 2 + `absorb/` 1 + 仓内 1（删除）**；§9.22-B 原文「家目录根下 12 个」应读作「全队列面 12 个」。
+
+### D. 下一轮预期与建议（run-74 靶标 = 他窗 desktop 锁提交之后）
+
+1. coverage + check×3 预期绿（pdf 已修；CI ref gate 与 MCP 脚本均已入库 `60b1c031c`）。
+2. fmt×2 预期绿（前提：他窗提交其 rustfmt-clean 的 `lib.rs`；若仍红 ⇒ 下一窗口对该文件单文件 `rustfmt` + `--update-baseline` 不动）。
+3. test mac/ubuntu 预期绿（本窗空模块判据修复随下轮 CI）；**windows 需 choco 恢复后重试**（rg 装不上则 arch 真扫描无法验证、chronic 15 无法验收）。
+4. desktop 仍红 = 预期（他窗锁未提交）；clippy/security-wiring 仍红 = 票面在账。
+5. `arch-gates-windows-vacuous-pass` 票**暂不收口**——windows 面被 choco 503 挡在门外，真空修复的「真扫描」证据仍未取得。
+6. （可选棘轮收紧）`EMPTY_MODULE_BASELINE` 现行 15、本窗实测 9 —— 按 naming-baseline 纪律用**干净检出**（`git worktree add --detach`）重测后下调；本轮不调（共享脏树不构成证据）。

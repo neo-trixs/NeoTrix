@@ -167,6 +167,46 @@ fn is_facade(file: &str) -> bool {
     file.contains("facade.rs") || file.contains("l1_facade") || file.contains("l2_facade")
 }
 
+/// 纯 re-export 门面判据（2026-10-19 补：`is_facade` 只认文件名，与其上方
+/// 「facade files are just pub use statements」注释口径不符）。
+///
+/// 案例：`l3_embodiment/nt_shield/guard/nt_jailbreak_taxonomy.rs` 在 `bc410277e`
+/// 把实现抽到叶子 crate `nt-jailbreak-detect` 后，只剩文档 + `pub use ...;` 一行；
+/// 原模块路径刻意保留以**不改任何既有调用点** —— 是合法门面，不是 stub。
+///
+/// 判据：除空行/注释/属性外，所有逻辑行都必须以 `pub use ` 开头且以 `;` 结尾，
+/// 且至少一行。任何真实逻辑（fn/struct/impl/const…）出现即判 false。
+fn is_reexport_only(content: &str) -> bool {
+    let mut uses = 0usize;
+    for line in content.lines() {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with("//") || t.starts_with("#[") || t.starts_with("#![") {
+            continue;
+        }
+        if t.starts_with("pub use ") && t.ends_with(';') {
+            uses += 1;
+        } else {
+            return false;
+        }
+    }
+    uses > 0
+}
+
+#[test]
+fn test_reexport_only_detection() {
+    // 合法门面：仅文档 + 一行 pub use（nt_jailbreak_taxonomy.rs 实形）
+    assert!(is_reexport_only(
+        "//! 越狱/注入分类学 —— 实现已抽到叶子 crate\n//!\n//! ⛔ 保留原模块路径\npub use nt_jailbreak_detect::*;\n"
+    ));
+    // 反向：混入真实逻辑 ⇒ 不是门面
+    assert!(!is_reexport_only(
+        "pub use foo::*;\npub fn real() -> u8 { 1 }\n"
+    ));
+    // 反向：空文件 / 只有注释 ⇒ 不是门面（是真 stub）
+    assert!(!is_reexport_only("//! only docs\n"));
+    assert!(!is_reexport_only(""));
+}
+
 /// Check if a file is a traits.rs (allowed to define cross-layer trait abstractions).
 fn is_traits(file: &str) -> bool {
     file.ends_with("traits.rs")
@@ -612,7 +652,7 @@ fn test_no_empty_modules() {
             .count();
 
         // Allow thin re-export modules (facade files are just pub use statements)
-        if is_facade(file) {
+        if is_facade(file) || is_reexport_only(&content) {
             continue;
         }
 
