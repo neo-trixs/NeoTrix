@@ -2257,7 +2257,6 @@ function initChat() {
   syncSendBtn();
   const ensureStream = async () => {
     if (ensureStream.done || !listen) return;
-    ensureStream.done = true;
     // 合帧刷新：delta 可能逐 token 到达，逐条全量 innerHTML 重渲染是 O(n²)；
     // 攒进 streamBuf 后每帧（≤60fps）只渲染一次。窗口隐藏时 rAF 会停，退回 16ms 定时器。
     let streamFlushQueued = false;
@@ -2301,13 +2300,17 @@ function initChat() {
       const STATUS_CN = { done: "完成", continue: "继续", needs_clarification: "需澄清", blocked: "被拦（安全策略）", waiting: "等待中" };
       $("chat-status").textContent = (STATUS_CN[p.status] || ("status=" + (p.status || "?"))) + " · engine=" + (p.engine || "?");
     });
+    // 两路注册全成后才置位：注册失败保持未 done ⇒ 下次发送可重试（曾因先置位⇒首败毒化，症状=静默丢消息）。
+    ensureStream.done = true;
   };
   const send = async () => {
     const text = input.value;
     if (!text.trim() || flightId) return;
+    // 事件通道注册失败不再静默：显式报错并保留输入（曾因 listen 被 ACL 拒而整条链路静默死）。
+    try { await ensureStream(); }
+    catch (e) { $("chat-status").textContent = "发送失败（事件通道注册）：" + (e?.message || e); return; }
     input.value = "";
     growInput(); syncSendBtn();
-    await ensureStream();
     $("chat-status").textContent = "发送中…";
     // 用户行即时上屏（rakazo 乐观投递：不等服务端回环）。
     const optimistic = appendMessageRow(log, { role: "user", text });
@@ -2349,7 +2352,7 @@ function initChat() {
   stopBtn.onclick = () => window.cancelFlight();
   input.addEventListener("keydown", (e) => {
     // IME 双锁：合成中 Enter 不发；Shift+Enter 换行（rakazo multiline）。
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       send();
     }

@@ -4232,6 +4232,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "neobot"
+version = "0.1.0"
+dependencies = [
+ "neotrix",
+ "neotrix-neobot",
+ "nt-computer-cdp",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tun-rs",
+]
+
+[[package]]
 name = "neotrix"
 version = "0.23.0"
 dependencies = [
@@ -4701,22 +4717,6 @@ dependencies = [
  "serde_json",
  "toml 0.8.23",
  "uuid",
-]
-
-[[package]]
-name = "nt-spike-shell"
-version = "0.0.0"
-dependencies = [
- "neotrix",
- "neotrix-neobot",
- "nt-computer-cdp",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tun-rs",
 ]
 
 [[package]]

@@ -1,8 +1,8 @@
 [package]
-name = "nt-spike-shell"
-version = "0.0.0"
+name = "neobot"
+version = "0.1.0"
 edition = "2021"
-description = "R4-0 spike: Tauri 壳点亮（装配 DTO + invoke + 验签），一次性可丢弃验证"
+description = "neobot 桌面壳（Tauri v2）：装配 DTO + invoke 门"
 license = "MIT"
 
 # 独立 workspace（不进根 workspace，避免全量构建顺带拖走；spike 专用）。

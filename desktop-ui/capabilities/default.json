@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "neobot 主窗口默认能力：core 事件通道（chat 流式 chat-delta/chat-done 依赖 core:event）。此前无 capabilities 文件 ⇒ capabilities.json={} ⇒ event.listen 被 ACL 拒绝 ⇒ 发送链路静默死。",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

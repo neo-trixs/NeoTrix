@@ -1,0 +1,168 @@
+<script>
+"use strict";
+const invoke = window.__TAURI__?.core?.invoke;
+const $ = (id) => document.getElementById(id);
+let activeConvo = null;
+
+// ── 图标（线性 1.7px，currentColor；24 网格）──────────────────────────
+const SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">';
+const ICONS = {
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  stop: '<rect width="12" height="12" x="6" y="6" rx="2" fill="currentColor" stroke="none"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  down: '<path d="m5 12 7 7 7-7"/><path d="M12 5v14"/>',
+  x: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  "chevron-up": '<path d="m6 15 6-6 6 6"/>',
+  "chevron-left": '<path d="m15 18-6-6 6-6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+  monitor: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 20h6"/><path d="M12 17v3"/>',
+  chat: '<path d="M7 9h10"/><path d="M7 13h6"/><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/>',
+  tasks: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>',
+  memory: '<path d="M12 3a4 4 0 0 1 4 4v10a4 4 0 0 1-8 0V7a4 4 0 0 1 4-4z"/><path d="M8 9H5"/><path d="M8 13H5"/><path d="M16 9h3"/><path d="M16 13h3"/>',
+  diag: '<path d="M12 2v4"/><path d="m6.4 6.4 2.8 2.8"/><path d="M2 12h4"/><circle cx="12" cy="14" r="7"/><path d="m20.6 5.4-2.8 2.8"/>',
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/>',
+  approvals: '<path d="M9 12l2 2 4-4"/><path d="M21 12c0 4.97-4.03 9-9 9s-9-4.03-9-9 4.03-9 9-9 9 4.03 9 9z"/>',
+  providers: '<rect width="18" height="8" x="3" y="3" rx="2"/><rect width="18" height="8" x="3" y="13" rx="2"/><path d="M7 7h.01"/><path d="M7 17h.01"/>',
+  screenrec: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  gear: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
+  settings: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>',
+  plugin: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+};
+function iconSVG(name, size) {
+  const body = ICONS[name] || "";
+  return SVG_OPEN.replace("<svg ", '<svg width="' + (size || 16) + '" height="' + (size || 16) + '" ') + body + "</svg>";
+}
+function setIcon(node, name, size) { if (node) node.innerHTML = iconSVG(name, size); }
+function initStaticIcons() {
+  for (const node of document.querySelectorAll("[data-ic]")) node.innerHTML = iconSVG(node.dataset.ic, 16);
+}
+
+// ── 有机头像：@rakazo/core avatar-shape.ts 逐值移植 ──────────────────
+// 10 个模板族（3 个手绘 + 3 个参数化圆波 + 1 个方圆形 + 3 个手绘），
+// seed 相位驱动 xScale/yScale/shear，1–2 遍平滑（族 3–5 只 1 遍），
+// 最后 Catmull-Rom 式三次贝塞尔闭合成 d。SMIL <animate> 做 A→B→A 形变。
+const OG_TEMPLATES = (() => {
+  const wave = (count, base, amp, freq) => Array.from({ length: count }, (_, i) => {
+    const a = (i / count) * Math.PI * 2;
+    const r = base + Math.cos(a * freq) * amp;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+  const squareish = Array.from({ length: 32 }, (_, i) => {
+    const a = (i / 32) * Math.PI * 2;
+    const x = Math.cos(a), y = Math.sin(a);
+    return [Math.sign(x) * Math.sqrt(Math.abs(x)) * 46, Math.sign(y) * Math.sqrt(Math.abs(y)) * 43];
+  });
+  return [
+    [[-43,22],[-51,16],[-53,6],[-49,-4],[-40,-12],[-30,-13],[-27,-24],[-18,-34],[-6,-36],[4,-32],[12,-42],[25,-45],[37,-38],[43,-27],[42,-17],[51,-11],[56,0],[54,12],[46,20],[30,24],[0,25],[-29,25]],
+    [[0,-52],[12,-35],[28,-17],[39,2],[42,21],[34,38],[19,49],[0,52],[-19,49],[-34,38],[-42,21],[-39,2],[-28,-17],[-12,-35]],
+    [[-42,-23],[-27,-40],[-7,-46],[14,-40],[33,-27],[46,-8],[46,14],[35,34],[14,46],[-8,46],[-29,38],[-43,21],[-48,0]],
+    wave(40, 44, 5, 5),
+    wave(36, 43, 7, 6),
+    squareish,
+    [[0,48],[-14,36],[-32,20],[-45,0],[-43,-20],[-29,-36],[-10,-39],[0,-27],[10,-39],[29,-36],[43,-20],[45,0],[32,20],[14,36]],
+    [[-48,35],[-38,22],[-34,-8],[-27,-31],[-12,-44],[0,-48],[12,-44],[27,-31],[34,-8],[38,22],[48,35],[26,42],[0,44],[-26,42]],
+    [[-45,-19],[-28,-38],[-4,-46],[22,-41],[42,-25],[49,-2],[42,23],[22,42],[-4,47],[-29,38],[-46,18],[-50,0]],
+    [[-50,0],[-45,-20],[-30,-38],[0,-48],[30,-38],[45,-20],[50,0],[35,10],[18,12],[16,38],[0,46],[-16,38],[-18,12],[-35,10]],
+  ];
+})();
+function avatarSeed(identity) {
+  let hash = 0;
+  const s = String(identity);
+  for (let i = 0; i < s.length; i++) { hash = ((hash << 5) - hash + s.charCodeAt(i)) | 0; }
+  return Math.abs(hash);
+}
+function organicPath(seed, phaseOffset) {
+  const phase = ((seed % 360) * Math.PI) / 180 + (phaseOffset || 0);
+  const family = seed % 10;
+  const xScale = 1 + Math.sin(phase) * 0.035;
+  const yScale = 1 + Math.cos(phase) * 0.025;
+  const shear = Math.sin(phase * 1.7) * 0.025;
+  let points = OG_TEMPLATES[family].map(([x, y]) => ({ x: x * xScale + y * shear, y: y * yScale }));
+  const passes = family >= 3 && family <= 5 ? 1 : 2;
+  for (let p = 0; p < passes; p++) {
+    points = points.flatMap((pt, i) => {
+      const nx = points[(i + 1) % points.length];
+      return [
+        { x: pt.x * 0.75 + nx.x * 0.25, y: pt.y * 0.75 + nx.y * 0.25 },
+        { x: pt.x * 0.25 + nx.x * 0.75, y: pt.y * 0.25 + nx.y * 0.75 },
+      ];
+    });
+  }
+  const n = points.length;
+  const round = (v) => Math.round(v * 100) / 100;
+  let path = "M" + round(points[0].x) + " " + round(points[0].y);
+  for (let i = 0; i < n; i++) {
+    const before = points[(i - 1 + n) % n], cur = points[i];
+    const next = points[(i + 1) % n], after = points[(i + 2) % n];
+    path += "C" + round(cur.x + (next.x - before.x) / 6) + " " + round(cur.y + (next.y - before.y) / 6)
+      + " " + round(next.x - (after.x - cur.x) / 6) + " " + round(next.y - (after.y - cur.y) / 6)
+      + " " + round(next.x) + " " + round(next.y);
+  }
+  return path + "Z";
+}
+// 演示 BOT_COLORS 逐值
+const OG_COLORS = ["#3EC5A8", "#F5A03C", "#6A6BF5", "#9B5CF6", "#3B82F6", "#F2622A", "#D9508A"];
+function convoColor(identity) { return OG_COLORS[avatarSeed(identity || "neobot") % OG_COLORS.length]; }
+const SVG_NS = "http://www.w3.org/2000/svg";
+function organicAvatar(size, identity, color, working) {
+  const s = size || 28;
+  const who = identity || "neobot";
+  const tint = color || convoColor(who);
+  const seed = avatarSeed(who);
+  const dur = (4.8 + (seed % 24) / 10).toFixed(1) + "s";
+  const a = organicPath(seed), b = organicPath(seed, 0.42);
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "-60 -60 120 120");
+  svg.setAttribute("class", "og-avatar");
+  svg.setAttribute("data-working", working ? "true" : "false");
+  svg.setAttribute("data-shape-family", String(seed % 10));
+  svg.setAttribute("data-eye-pattern", String(seed % 4));
+  svg.setAttribute("width", String(s)); svg.setAttribute("height", String(s));
+  svg.style.width = s + "px"; svg.style.height = s + "px";
+  svg.setAttribute("aria-label", "neobot " + who);
+  for (const mode of ["idle", "working"]) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("class", "og-body og-body-" + mode);
+    p.setAttribute("d", a);
+    p.setAttribute("fill", tint);
+    p.setAttribute("filter", mode === "working"
+      ? "drop-shadow(0 0 " + Math.max(2, Math.round(s * 0.18)) + "px " + tint + "55)"
+      : "drop-shadow(0 2px 3px rgba(0,0,0,.34))");
+    const anim = document.createElementNS(SVG_NS, "animate");
+    anim.setAttribute("attributeName", "d");
+    anim.setAttribute("values", a + ";" + b + ";" + a);
+    anim.setAttribute("dur", dur);
+    anim.setAttribute("repeatCount", "indefinite");
+    p.appendChild(anim);
+    svg.appendChild(p);
+  }
+  const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("transform", "rotate(" + ((seed % 9) - 4) + ")");
+  for (const mode of ["idle", "working"]) {
+    const ge = document.createElementNS(SVG_NS, "g");
+    ge.setAttribute("class", "og-eyes og-eyes-" + mode);
+    ge.setAttribute("fill", "var(--og-ink)");
+    for (const x of [-14, 7]) {
+      const r = document.createElementNS(SVG_NS, "rect");
+      r.setAttribute("x", String(x)); r.setAttribute("y", "-12");
+      r.setAttribute("width", "7"); r.setAttribute("height", "24"); r.setAttribute("rx", "3.5");
+      ge.appendChild(r);
+    }
+    g.appendChild(ge);
+  }
+  svg.appendChild(g);
+  return svg;
+}
+// 兼容旧调用点（流式行 botAvatar(28,true)）：身份 = 当前会话，色 = 该会话色。
+function botAvatar(size, working) {
+  const who = activeConvo || "neobot";
+  return organicAvatar(size, who, convoColor(who), working);
+}

@@ -48,7 +48,7 @@ make uninstall-launchd  # 卸载服务
 ### Real Window Probe（真窗操控/取证）
 ```bash
 swiftc -O plugins/skills/dev-tools/real-window-probe/winlist.swift -o /tmp/winlist
-/tmp/winlist nt-spike-shell                                     # 窗口 id/bounds（pt）
+/tmp/winlist neobot                                     # 窗口 id/bounds（pt）
 screencapture -x -o -l <windowID> /tmp/w.png                    # 窗口内容（与 z-order 无关）
 plugins/skills/dev-tools/real-window-probe/raise-click.sh nt-spike-shell <x> <y>   # 自证点击
 ```

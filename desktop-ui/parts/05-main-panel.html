@@ -1,0 +1,175 @@
+  <main class="main">
+    <header class="topbar">
+      <div class="top-left">
+        <button class="ghost-icon menu-btn" id="bots-toggle" title="显示会话" aria-label="显示会话" aria-expanded="false" aria-controls="convo-list"><span data-ic="menu"></span></button>
+        <button class="name-btn" id="name-btn" title="设置" aria-label="打开设置">
+          <span id="active-avatar"></span>
+          <span class="active-name" id="active-name">neobot</span>
+        </button>
+      </div>
+      <div class="top-right">
+        <span class="top-status" id="top-status"><span class="dot"></span>处理中</span>
+        <span id="chat-cost"></span>
+        <span id="chat-flag"></span>
+        <button class="ghost-icon" id="chat-search-toggle" title="搜索消息" aria-label="搜索消息"><span data-ic="search"></span></button>
+        <button class="ghost-icon" id="chat-pin" title="钉选/解钉" aria-label="钉选"><span data-ic="pin"></span></button>
+        <button class="ghost-icon" id="chat-archive" title="归档/解归档" aria-label="归档"><span data-ic="archive"></span></button>
+        <button class="panel-toggle" id="panel-toggle" aria-pressed="true" title="显示/隐藏面板（⌘\）" aria-label="面板"><span data-ic="monitor"></span></button>
+      </div>
+    </header>
+    <div class="search-row" id="chat-search-row">
+      <label class="sb-search">
+        <span data-ic="search"></span>
+        <input id="chat-search" type="search" placeholder="搜全部消息（FTS trigram，中英文子串可查）" aria-label="搜索消息">
+      </label>
+      <button class="quiet-btn" id="chat-search-go">搜索</button>
+    </div>
+    <div class="hits scroll" id="chat-hits"></div>
+    <div class="thread-wrap">
+      <div id="chat-log" class="scroll" aria-live="polite"></div>
+      <button id="scroll-bottom" class="scroll-bottom" title="回到底部" aria-label="回到底部"><span data-ic="down"></span></button>
+    </div>
+    <div class="composer">
+      <div class="attach-tray" id="attach-tray" hidden></div>
+      <div class="input-shell">
+        <button class="attach" id="attach-btn" title="附件（本会话库存）" aria-label="附件"><span data-ic="plus"></span></button>
+        <textarea id="chat-input" rows="1" placeholder="给 neobot 发消息…" aria-label="消息输入"></textarea>
+        <button class="send" id="chat-send" aria-label="发送" disabled><span data-ic="arrow-up"></span></button>
+        <button class="send stop-mode" id="chat-cancel" aria-label="停止" hidden><span data-ic="stop"></span></button>
+      </div>
+      <div class="composer-chips">
+        <div class="chip-wrap">
+          <button class="chip" id="chip-model" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-model-menu" title="聊天模型：点开切换（下次发送生效）"><span data-ic="providers"></span><span class="chip-label" id="chip-model-label">模型…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
+          <div class="chip-menu" id="chip-model-menu" role="menu" aria-label="切换聊天模型" hidden></div>
+        </div>
+        <div class="chip-wrap">
+          <button class="chip" id="chip-policy" aria-haspopup="menu" aria-expanded="false" aria-controls="chip-policy-menu" title="权限策略：点开切换（下一轮生效）"><span data-ic="approvals"></span><span class="chip-label" id="chip-policy-label">权限…</span><span class="chip-caret" data-ic="chevron-up"></span></button>
+          <div class="chip-menu" id="chip-policy-menu" role="menu" aria-label="切换权限策略" hidden></div>
+        </div>
+      </div>
+      <p class="composer-note"><span id="chat-status"></span></p>
+    </div>
+    <!-- 右栏拖拽调宽（2026-10-18 用户指令）：抓手挂中栏右缘（跨列界）；
+         拖时即时改 --panel-w，抬手落盘 desktop.json（set_panel_width），
+         双击复位缺省。收起面板时随 .panel-collapsed 隐藏。 -->
+    <div class="panel-resizer" id="panel-resizer" role="separator" aria-orientation="vertical" title="拖动调整面板宽度（双击复位）"></div>
+  </main>
+  <aside class="panel" id="panel" aria-label="面板">
+    <section class="pmode active" data-mode="computer">
+      <div class="panel-head"><span class="panel-title" id="panel-title">电脑</span>
+        <div class="panel-actions">
+          <span class="pill" id="rec-pill" hidden><span class="dot"></span>录制中</span>
+          <button class="ghost-icon" id="panel-settings" title="设置"><span data-ic="gear"></span></button>
+          <button class="ghost-icon panel-x" id="panel-close" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
+      </div>
+      <button class="screen" id="screen-card" title="点开接管控制" aria-label="接管控制"><div class="desktop" id="mini-desk"></div></button>
+      <div class="screen-meta">
+        <span id="screen-label">屏幕</span>
+        <button class="btn-sm" id="take-control">接管控制</button>
+      </div>
+      <div class="panel-label">例行</div>
+      <div id="routine-list"></div>
+      <button class="quiet" id="routine-new"><span data-ic="plus"></span>新建 routine</button>
+      <!-- 2026-10-18 整合：录屏曾是独立面板（导航第 6 行），现并入电脑 —— 录制本就是
+           屏幕动作，与「接管控制」同面。ids 原样保留（initScreenRec/loadScreenRecordings 不动）。 -->
+      <div class="panel-label">录屏</div>
+      <div class="btn-row">
+        <button class="primary" id="sr-start">开始录制</button>
+        <button class="danger" id="sr-stop">停止录制</button>
+        <button class="btn-sm" id="sr-refresh" title="刷新录屏列表">刷新</button>
+      </div>
+      <p class="muted" id="sr-status">就绪</p>
+      <p class="muted" id="sr-recording">录制中：否</p>
+      <div id="sr-list"></div>
+    </section>
+    <section class="pmode" data-mode="routine">
+      <div class="panel-head head-nav">
+        <button class="ghost-icon" id="rt-back" title="返回电脑" aria-label="返回电脑"><span data-ic="chevron-left"></span></button>
+        <span class="panel-title">routine</span>
+        <div class="panel-actions"><button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button></div>
+      </div>
+      <label class="field">名称<input id="rt-name" placeholder="晨扫" maxlength="64"></label>
+      <div class="field">频率<div class="chips" id="rt-freq"></div></div>
+      <label class="field">指令<textarea id="rt-instruction" rows="4" placeholder="把收件箱过一遍，回零再说话" maxlength="2000"></textarea></label>
+      <p class="muted" id="rt-status">下限 15 分钟；同名存在即拒（后端判定）。</p>
+      <button class="ghost-btn" id="rt-save">保存 routine</button>
+    </section>
+    <section class="pmode" data-mode="tasks">
+      <div class="panel-head"><span class="panel-title">任务</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="tasks-refresh" title="刷新任务与审批" aria-label="刷新"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
+      </div>
+      <!-- 2026-10-18 整合：审批并入任务 —— 两者同是「等你处置的事」；待批在最上（要动手的优先）。
+           approval-count 徽标保留（同时挂到导航行，队列非空时人不在本页也看得见）。 -->
+      <h3>待审批 <span class="badge-count" id="approval-count"></span></h3>
+      <div id="approvals-box"></div>
+      <h3>最近任务</h3>
+      <p class="muted" id="tasks-note"></p>
+      <div id="tasks"></div>
+      <h3>步骤</h3><ul id="steps"></ul>
+    </section>
+    <!-- 2026-10-18 整合：搜索 → 交回对话（agent 工具 web_search/web_fetch 自动调用，
+         手动面撤除）；录屏 → 并入电脑 pmode。四段 pmode 在此删除。
+         2026-10-18 二次收口（用户指令）：记忆 / 运行分区撤出设置 —— 信息如需展示
+         走对话流式面（记忆正文本就注入引擎上下文；诊断命令 API/CLI 仍可达）。
+         设置只余三分区：通用 / 模型 / 插件。 -->
+    <section class="pmode" data-mode="settings">
+      <div class="panel-head"><span class="panel-title">设置</span>
+        <div class="panel-actions">
+          <button class="ghost-icon" id="settings-refresh" title="刷新" aria-label="刷新设置"><span data-ic="refresh"></span></button>
+          <button class="ghost-icon panel-x" title="收起面板（⌘\）" aria-label="收起面板"><span data-ic="x"></span></button>
+        </div>
+      </div>
+      <div class="settings-tabs" role="tablist" aria-label="设置分区">
+        <button class="settings-tab active" id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-sec-general" data-sec="general" tabindex="0"><span data-ic="gear"></span>通用</button>
+        <button class="settings-tab" id="settings-tab-models" role="tab" aria-selected="false" aria-controls="settings-sec-models" data-sec="models" tabindex="-1"><span data-ic="providers"></span>模型</button>
+        <button class="settings-tab" id="settings-tab-plugins" role="tab" aria-selected="false" aria-controls="settings-sec-plugins" data-sec="plugins" tabindex="-1"><span data-ic="plugin"></span>插件</button>
+      </div>
+      <div class="settings-sec" id="settings-sec-general" role="tabpanel" aria-labelledby="settings-tab-general"></div>
+      <div class="settings-sec" id="settings-sec-models" role="tabpanel" aria-labelledby="settings-tab-models" hidden>
+        <div id="models-box"></div>
+        <p class="set-h">端点</p>
+        <div id="providers-box"></div>
+        <div class="set-card" id="pv-form">
+          <div class="set-h">新增 / 覆盖端点</div>
+          <label class="field compact">名称<input id="pv-name" placeholder="zen" maxlength="48" autocomplete="off"></label>
+          <label class="field compact">Base URL<input id="pv-url" placeholder="https://…/v1" autocomplete="off"></label>
+          <label class="field compact">密钥变量名<input id="pv-key" placeholder="NEOBOT_API_KEY" autocomplete="off"></label>
+          <label class="field compact">模型<input id="pv-model" placeholder="opencode/space-bunny-free" autocomplete="off"></label>
+          <div class="mini-actions">
+            <button class="btn-sm" id="pv-save">保存端点</button>
+            <button class="btn-sm" id="pv-reset" hidden>取消编辑</button>
+          </div>
+          <p class="set-hint tight">同名覆盖；密钥值不落盘。</p>
+        </div>
+      </div>
+      <div class="settings-sec" id="settings-sec-plugins" role="tabpanel" aria-labelledby="settings-tab-plugins" hidden>
+        <p class="set-hint">插件来自 <code>data_dir/plugins/*.json</code>；隔离 = 移入 <code>disabled/</code>（可恢复）。</p>
+        <div id="plugins-box"></div>
+        <div class="mini-actions">
+          <button class="btn-sm" id="plugin-install">安装插件…（选择 manifest .json）</button>
+        </div>
+        <p class="set-hint tight">安装 = 把 manifest 拷进 <code>plugins/</code>；重名拒绝，不覆盖。</p>
+      </div>
+    </section>
+  </aside>
+</div>
+<div id="takeover" class="stage" hidden>
+  <div class="stage-bar">
+    <div class="stage-who"><span id="stage-avatar"></span><span id="stage-name">neobot 的电脑</span><span class="stage-pill">你已接管</span></div>
+    <div class="stage-actions">
+      <button class="btn-sm" id="stage-terminal" title="在工作目录拉起本机终端，自己上手">打开本机终端</button>
+      <button class="btn-sm" id="stage-release">交还控制</button>
+      <button class="stage-close" id="stage-close" aria-label="关闭"><span data-ic="x"></span></button>
+    </div>
+  </div>
+  <div class="stage-screen"><div class="desktop" id="stage-desk"></div><div class="stage-hint">拖动窗口 · Esc 或「交还控制」退出 · 画面为演示语义，真接管走「打开本机终端」（工作目录起一个真 shell）</div></div>
+</div>
+<div id="palette-backdrop" class="palette-backdrop"><div id="palette" class="palette" role="dialog" aria-label="命令面板">
+  <div class="p-search"><input id="palette-input" placeholder="输入命令（⌘K 开关，Esc 关闭）"></div>
+  <div id="palette-list" class="palette-list scroll"></div>
+</div></div>
+<div id="toast-container"></div>

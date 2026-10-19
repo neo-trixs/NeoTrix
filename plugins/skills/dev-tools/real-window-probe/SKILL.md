@@ -56,7 +56,7 @@ PY
 
 ### 3. 原子点击（自证，首选）
 ```sh
-./raise-click.sh nt-spike-shell 1422 149
+./raise-click.sh neobot 1422 149
 # → "radio button 插件 of tab group 设置分区 ..."（命中元素名 = 断言通过）
 # → "FRONTMOST-FAIL-4x"（未点击，稍后重试）
 ```
@@ -65,16 +65,16 @@ PY
 ```sh
 # 先 raise 且确认（输出 RAISED 才继续）：
 osascript -e 'tell application "System Events"' \
-  -e 'set frontmost of process "nt-spike-shell" to true' \
+  -e 'set frontmost of process "neobot" to true' \
   -e 'delay 0.5' \
-  -e 'if frontmost of process "nt-spike-shell" then return "RAISED"' \
+  -e 'if frontmost of process "neobot" then return "RAISED"' \
   -e 'end tell'
 cliclick c:<x>,<y>    # ⛔ 未确认 frontmost 就 cliclick = 可能点进别的 app
 ```
 
 ### 5. 原子键盘（防 stovepipe）
 ```sh
-./type-atomic.sh nt-spike-shell 700 838 "自检消息"
+./type-atomic.sh neobot 700 838 "自检消息"
 # raise→verify→click 输入区→keystroke→Return，全在一个 osascript 内
 ```
 

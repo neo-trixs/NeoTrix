@@ -1,0 +1,549 @@
+async function loadTasks() {
+  const recent = await invoke("tasks_recent", { limit: 20 });
+  $("tasks-note").textContent = recent.note || "";
+  // U5 分组：任务无父子边（后端无此关系，不编拓扑线），按归属会话分组即全部真相。
+  const convos = await invoke("convo_list").catch(() => ({ convos: [] }));
+  const titles = {};
+  for (const c of convos.convos || []) titles[c.id] = c.title;
+  const groups = {};
+  for (const t of recent.tasks || []) {
+    const key = t.conversation_id || "(未归属)";
+    (groups[key] = groups[key] || []).push(t);
+  }
+  const tu = $("tasks"); tu.replaceChildren();
+  if (!(recent.tasks || []).length) tu.appendChild(el("p", "暂无任务。"));
+  for (const [cid, ts] of Object.entries(groups)) {
+    const h = document.createElement("h4");
+    h.textContent = "会话：" + (titles[cid] || cid) + "（" + ts.length + "）";
+    tu.appendChild(h);
+    const ul = document.createElement("ul");
+    for (const t of ts) {
+      const li = el("li", "");
+      const btn = el("button", (t.status || "?") + " · " + (t.title || t.id));
+      btn.onclick = async () => {
+        const su = $("steps");
+        su.replaceChildren(el("li", "加载中…"));
+        try {
+          const detail = await invoke("task_steps", { task_id: t.id });
+          su.replaceChildren();
+          for (const s of detail.steps || []) {
+            const li = document.createElement("li"); li.className = "step-item";
+            const head = document.createElement("div"); head.className = "row";
+            const dot = document.createElement("span");
+            dot.className = "status-dot " + (s.ok ? "green" : "red");
+            head.appendChild(dot);
+            head.appendChild(el("span", "#" + s.n + " " + s.tool));
+            li.appendChild(head);
+            if (s.output) {
+              const pre = document.createElement("pre"); pre.className = "payload short";
+              pre.textContent = String(s.output).slice(0, 2000);
+              pre.style.display = "none";
+              const tgl = el("button", "展开输出");
+              tgl.onclick = () => {
+                const open = pre.style.display !== "none";
+                pre.style.display = open ? "none" : "block";
+                tgl.textContent = open ? "展开输出" : "收起输出";
+              };
+              li.appendChild(tgl); li.appendChild(pre);
+            }
+            su.appendChild(li);
+          }
+          if (!(detail.steps || []).length) su.appendChild(el("li", "（无步骤记录）"));
+        } catch (e) { su.replaceChildren(el("li", "加载失败：" + e)); }
+      };
+      li.appendChild(btn); ul.appendChild(li);
+    }
+    tu.appendChild(ul);
+  }
+}
+// ── 设置（对标 web SettingsOverlay：横排分区导航 + 卡片化内容；只画真实快照）──
+let settingsSection = "general";
+let pvEditingEnabled = true;
+function setSettingsSection(sec) {
+  settingsSection = sec;
+  for (const b of document.querySelectorAll(".settings-tab")) {
+    const on = b.dataset.sec === sec;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  for (const s of document.querySelectorAll(".settings-sec")) s.hidden = s.id !== "settings-sec-" + sec;
+}
+function setCard(title, hint) {
+  const card = document.createElement("div"); card.className = "set-card";
+  if (title) { const h = el("div", title); h.className = "set-h"; card.appendChild(h); }
+  if (hint) { const p = el("p", hint); p.className = "set-hint"; card.appendChild(p); }
+  return card;
+}
+function setRow(label, value, opts = {}) {
+  const row = document.createElement("div"); row.className = "set-row";
+  const k = el("span", label); k.className = "set-label";
+  const v = el("span", value); v.className = "set-val" + (opts.dim ? " dim" : "");
+  if (opts.title) v.title = opts.title;
+  row.appendChild(k); row.appendChild(v);
+  return row;
+}
+function fmtBytes(n) {
+  if (n === null || n === undefined) return "—";
+  const b = Number(n) || 0;
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(b % 1024 ? 1 : 0) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+function engineLabel(raw) {
+  // 真源形状：快照 chat_engine = 原始 NEOBOT_ENGINE 串（`echo`/`http`/`opencode`/`cli`，
+  // 小写；见 desktop-ui resolve_chat_engine）。历史 Debug 形（`Opencode {..}`）一并兼容：
+  // 匹配全部大小写不敏感 —— 曾因只认大写形，真值落兜底原样显示（2026-10-19 实测修）。
+  const s = String(raw || "").trim();
+  if (!s) return "echo（本地回显）";
+  const low = s.toLowerCase();
+  if (low.startsWith("echo")) return "echo（本地回显）";
+  if (low.startsWith("opencode")) return "opencode CLI";
+  if (low.startsWith("http")) return "HTTP（OpenAI 兼容）";
+  if (low.startsWith("cli")) return "本机 CLI";
+  return s;
+}
+function settingsValue(v) {
+  if (Array.isArray(v)) return v.length ? v.join("、") : "无";
+  if (v === true) return "开";
+  if (v === false) return "关";
+  if (v === null || v === undefined || v === "") return "—";
+  return String(v);
+}
+// ── 对话框芯片（2026-10-18）：模型/权限状态就近展示 + 点开即切。
+// 单一真源：档位标签来自 snap.policy_grades（与设置·通用同表），模型标签来自
+// snap.chat_target + providers（后端投影）。菜单只在开前重建 —— 过期菜单会点出意外。
+let settingsSnap = null; // 最近一次 settings_snapshot（芯片/设置共用同一份读数）
+function policyGradeOf(snap, id) {
+  const grades = (snap && snap.policy_grades) || [];
+  return grades.find((g) => g.id === id) || (id === "enforce" ? grades.find((g) => g.id === "auto") : null);
+}
+function policyShortLabel(snap, id) {
+  const g = policyGradeOf(snap, id);
+  return g ? String(g.label).split("（")[0] : (id || "—");
+}
+function chatTargetLabel(snap) {
+  const t = (snap && snap.chat_target) || { kind: "env" };
+  if (t.kind === "echo") return "本地回显";
+  if (t.kind === "provider") {
+    const p = ((snap && snap.providers) || []).find((x) => x.name === t.name);
+    return t.name + (p && p.model ? " · " + p.model : "");
+  }
+  const eng = String((snap && snap.chat_engine) || "");
+  if (!eng) return "本地回显（env 缺省）";
+  return engineLabel(eng) + ((snap && snap.chat_model) ? " · " + snap.chat_model : "");
+}
+function renderChips(snap) {
+  settingsSnap = snap;
+  const m = $("chip-model-label"); if (m) m.textContent = chatTargetLabel(snap);
+  const p = $("chip-policy-label"); if (p) p.textContent = policyShortLabel(snap, snap.policy_mode);
+}
+function chipMenuRow(label, tail, active, disabled) {
+  const b = document.createElement("button");
+  b.className = "menu-row" + (active ? " active" : "");
+  b.setAttribute("role", "menuitemradio");
+  b.setAttribute("aria-checked", String(!!active));
+  if (disabled) b.disabled = true;
+  const name = el("span", label); name.className = "menu-name";
+  b.appendChild(name);
+  if (tail) { const t = el("small", tail); b.appendChild(t); }
+  return b;
+}
+function buildChipModelMenu(snap) {
+  const menu = $("chip-model-menu"); if (!menu) return;
+  menu.replaceChildren();
+  const t = (snap && snap.chat_target) || { kind: "env" };
+  const head = el("div", "下次发送使用"); head.className = "menu-hint"; menu.appendChild(head);
+  const engNow = String((snap && snap.chat_engine) || "");
+  const envShort = engNow
+    ? (engineLabel(engNow) + ((snap && snap.chat_model) ? " · " + snap.chat_model : ""))
+    : "本地回显";
+  const envRow = chipMenuRow("跟随环境", t.kind === "env" ? "当前" : envShort, t.kind === "env", false);
+  envRow.title = "NEOBOT_ENGINE / NEOBOT_MODEL 口径";
+  envRow.onclick = () => setChatTarget("env", null);
+  menu.appendChild(envRow);
+  const echoRow = chipMenuRow("本地回显（echo）", t.kind === "echo" ? "当前" : "", t.kind === "echo", false);
+  echoRow.onclick = () => setChatTarget("echo", null);
+  menu.appendChild(echoRow);
+  const ps = (snap && snap.providers) || [];
+  if (ps.length) { const sep = el("div", ""); sep.className = "menu-sep"; menu.appendChild(sep); }
+  for (const p of ps) {
+    const active = t.kind === "provider" && t.name === p.name;
+    const row = chipMenuRow(p.name, active ? "当前" : (p.enabled ? (p.model || "模型未定") : "已停用"), active, !p.enabled);
+    if (p.enabled) row.onclick = () => setChatTarget("provider", p.name);
+    else row.title = "端点已停用（设置 → 模型 里可启用）";
+    menu.appendChild(row);
+  }
+  if (!ps.length) { const h = el("div", "端点表为空：设置 → 模型 里添加端点"); h.className = "menu-hint"; menu.appendChild(h); }
+}
+// 权限芯片菜单（2026-10-18 用户指令「机制进化」）：后端逐动作判级，菜单只留三枚
+// 入口 —— 智能（缺省：规则放行即干 / 问转挂批 / 拒即停）、全放行（Bypass）、
+// 全确认（Manual）。其余档位（accept_edits / plan / auto / dry_run / enforce 旧名）
+// API / env 仍可达，只是不再占据菜单（grade_list 全表不缩，缩的是呈现面）。
+function buildChipPolicyMenu(snap) {
+  const menu = $("chip-policy-menu"); if (!menu) return;
+  menu.replaceChildren();
+  const head = el("div", "权限：后端逐动作判级（下一轮生效）"); head.className = "menu-hint"; menu.appendChild(head);
+  const menuIds = ["smart", "bypass", "manual"];
+  for (const g of ((snap && snap.policy_grades) || []).filter((g) => menuIds.includes(g.id))) {
+    const active = g.id === snap.policy_mode;
+    const row = chipMenuRow(g.label, active ? "当前" : (g.available ? "" : (g.reason || "不可用")), active, !g.available);
+    if (g.available) row.onclick = () => setPolicyMode(g.id);
+    else row.title = g.reason || "不可用";
+    menu.appendChild(row);
+  }
+  // 现档不在这三枚内（API/env 设的余档）：照实报一句，不藏也不假装是别的档。
+  if (snap && !menuIds.includes(snap.policy_mode)) {
+    const cur = el("div", "当前档位：" + policyShortLabel(snap, snap.policy_mode) + "（API/env 设置，未列于此菜单）");
+    cur.className = "menu-hint"; menu.appendChild(cur);
+  }
+  const src = el("div", (snap && snap.policy_override) ? "来源：桌面选择（desktop.json）" : "来源：NEOBOT_POLICY / 缺省");
+  src.className = "menu-hint"; menu.appendChild(src);
+}
+function closeChipMenus() {
+  for (const which of ["model", "policy"]) {
+    const b = $("chip-" + which), m = $("chip-" + which + "-menu");
+    if (b) b.setAttribute("aria-expanded", "false");
+    if (m) m.hidden = true;
+  }
+}
+function toggleChipMenu(which) {
+  const btn = $("chip-" + which), menu = $("chip-" + which + "-menu");
+  if (!btn || !menu) return;
+  const want = menu.hidden;
+  closeChipMenus();
+  if (!want) return;
+  const build = which === "model" ? buildChipModelMenu : buildChipPolicyMenu;
+  if (settingsSnap) build(settingsSnap);
+  else invoke("settings_snapshot").then((s) => { renderChips(s); build(s); }).catch(() => {});
+  menu.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+}
+async function setChatTarget(kind, name) {
+  try {
+    await invoke("set_chat_target", { kind, name: name || null });
+    closeChipMenus();
+    toast("模型已切换（下次发送生效）", "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
+async function setPolicyMode(id) {
+  try {
+    await invoke("set_policy_mode", { mode: id });
+    closeChipMenus();
+    toast("权限档位已切换（下一轮生效）", "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
+async function setTheme(mode) {
+  try {
+    await invoke("set_theme", { theme: mode });
+    toast("主题已切换：" + ({ system: "跟随系统", light: "浅色", dark: "深色" }[mode] || mode), "success");
+    await loadSettings().catch(() => {});
+  } catch (e) { toast("切换失败：" + e, "error"); }
+}
+function renderSettingsGeneral(snap) {
+  const box = $("settings-sec-general"); if (!box) return;
+  box.replaceChildren();
+  // 2026-10-19 用户指令：设置里每个 tab 只摆「人可直看 / 可选」的结果，不讲中间原理。
+  // 权限策略已由对话框旁的「权限」芯片就近呈现 ⇒ 通用里不再重复该卡（含其机制说明）。
+  // ① 外观：主题三态 —— 当前档 = 高亮按钮本身。
+  const ap = setCard("外观");
+  const themeNames = { system: "跟随系统", light: "浅色", dark: "深色" };
+  const curTheme = snap.theme || "system";
+  const trow = document.createElement("div"); trow.className = "chip-row";
+  for (const id of ["system", "light", "dark"]) {
+    const b = document.createElement("button");
+    b.textContent = themeNames[id];
+    if (curTheme === id) b.classList.add("active");
+    b.onclick = () => setTheme(id);
+    trow.appendChild(b);
+  }
+  ap.appendChild(trow);
+  box.appendChild(ap);
+
+  // ② 电脑访问：代理能碰什么 —— 行即当前值。
+  const comp = setCard("电脑访问", "代理能碰哪些电脑 / 主机。");
+  // ⛔ 曾写 `snap.computer_allow ? "是" : "否"`：数组恒真 ⇒ 空表（全拒）也显示“是”。
+  comp.appendChild(setRow("允许操作电脑", (snap.computer_allow || []).length ? "是（" + snap.computer_allow.length + " 项）" : "否（全拒）"));
+  comp.appendChild(setRow("允许主机", settingsValue(snap.computer_hosts)));
+  comp.appendChild(setRow("额外拒绝", settingsValue(snap.extra_deny)));
+  comp.appendChild(setRow("人工接管", snap.human_has_control ? "开" : "关"));
+  box.appendChild(comp);
+}
+function resetProviderForm() {
+  for (const id of ["pv-name", "pv-url", "pv-key", "pv-model"]) { const n = $(id); if (n) n.value = ""; }
+  pvEditingEnabled = true;
+  const save = $("pv-save"); if (save) save.textContent = "保存端点";
+  const reset = $("pv-reset"); if (reset) reset.hidden = true;
+}
+function fillProviderForm(p) {
+  $("pv-name").value = p.name || "";
+  $("pv-url").value = p.base_url || "";
+  $("pv-key").value = p.key_env || "";
+  $("pv-model").value = p.model || "";
+  pvEditingEnabled = !!p.enabled;
+  const save = $("pv-save"); if (save) save.textContent = "覆盖保存";
+  const reset = $("pv-reset"); if (reset) reset.hidden = false;
+  const form = $("pv-form"); if (form && form.scrollIntoView) form.scrollIntoView({ block: "nearest" });
+  $("pv-name").focus();
+}
+function renderSettingsProviders(snap) {
+  const pb = $("providers-box"); if (!pb) return;
+  pb.replaceChildren();
+  const providers = snap.providers || [];
+  if (!providers.length) {
+    pb.appendChild(setCard("还没有端点", "用下方表单添加；同名保存即覆盖。"));
+    return;
+  }
+  for (const p of providers) {
+    const d = document.createElement("div"); d.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", (p.name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", p.name));
+    const line = el("div", (p.model || "模型未定") + (p.base_url ? " · " + p.base_url : ""));
+    line.className = "provider-line";
+    line.title = line.textContent;
+    hl.appendChild(line);
+    head.appendChild(hl);
+    const st = el("span", p.enabled ? "启用" : "停用");
+    st.className = "card-state" + (p.enabled ? " ok" : "");
+    head.appendChild(st);
+    d.appendChild(head);
+    const key = el("div", "密钥 " + (p.key_present ? "在位" : "缺失")
+      + (p.key_env ? "（变量 " + p.key_env + "）" : "（未设变量名）"));
+    key.className = "card-desc"; d.appendChild(key);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const tgl = el("button", p.enabled ? "停用" : "启用");
+    tgl.onclick = async () => {
+      try { await invoke("provider_set_enabled", { name: p.name, enabled: !p.enabled }); toast((p.enabled ? "已停用：" : "已启用：") + p.name, "success"); }
+      catch (e) { toast("切换失败：" + e, "error"); }
+      loadSettings();
+    };
+    const edit = el("button", "编辑");
+    edit.onclick = () => fillProviderForm(p);
+    const del = el("button", "删除"); del.className = "danger";
+    let armed = false, armedTimer = null;
+    del.onclick = async () => {
+      if (!armed) {
+        armed = true; del.textContent = "确认删除";
+        armedTimer = setTimeout(() => { armed = false; del.textContent = "删除"; }, 3000);
+        return;
+      }
+      clearTimeout(armedTimer);
+      try {
+        await invoke("provider_remove", { name: p.name });
+        toast("已删除端点：" + p.name, "success");
+        if ($("pv-name").value === p.name) resetProviderForm();
+      } catch (e) { toast("删除失败：" + e, "error"); }
+      loadSettings();
+    };
+    row.appendChild(tgl); row.appendChild(edit); row.appendChild(del); d.appendChild(row);
+    pb.appendChild(d);
+  }
+}
+// 可调用的模型（2026-10-19 用户指令「模型直接展示可以调用的模型列表」）：设置里直接给
+// 一份「人可选」的清单 —— 点行即选用，与对话框模型芯片同命令（set_chat_target）、
+// 同顺序（跟随环境 / 本地回显 / 端点）。停用端点照实置灰（不可选，与芯片一致）。
+function renderSettingsModels(snap) {
+  const mb = $("models-box"); if (!mb) return;
+  mb.replaceChildren();
+  const card = setCard("可以调用的模型", "点一行即选用（下次发送生效）。");
+  const t = (snap && snap.chat_target) || { kind: "env" };
+  const addRow = (name, desc, active, disabled, pick) => {
+    const b = document.createElement("button");
+    b.className = "model-row" + (active ? " active" : "");
+    if (active) { b.setAttribute("aria-current", "true"); b.title = "当前"; }
+    const n = el("span", name); n.className = "mr-name"; b.appendChild(n);
+    if (desc) { const d = el("span", desc); d.className = "mr-desc"; d.title = desc; b.appendChild(d); }
+    const tag = el("span", active ? "✓" : (disabled ? "停用" : "")); tag.className = "mr-tag"; b.appendChild(tag);
+    if (disabled) b.disabled = true;
+    if (!disabled && pick) b.onclick = pick;
+    card.appendChild(b);
+  };
+  const engNow = String((snap && snap.chat_engine) || "");
+  const envDesc = engNow
+    ? (engineLabel(engNow) + ((snap && snap.chat_model) ? " · " + snap.chat_model : ""))
+    : "本地回显（env 缺省）";
+  addRow("跟随环境", envDesc, t.kind === "env", false, () => setChatTarget("env", null));
+  addRow("本地回显", "不调用模型，直接回显", t.kind === "echo", false, () => setChatTarget("echo", null));
+  for (const p of (snap && snap.providers) || []) {
+    addRow(p.name, p.model || "模型未定", t.kind === "provider" && t.name === p.name, !p.enabled, () => setChatTarget("provider", p.name));
+  }
+  mb.appendChild(card);
+}
+async function loadSettings() {
+  const snap = await invoke("settings_snapshot");
+  renderChips(snap);
+  renderSettingsGeneral(snap);
+  renderSettingsModels(snap);
+  renderSettingsProviders(snap);
+  // 右栏宽度回灌（拖拽持久化读面，2026-10-18）：快照带 panel_width（null = 未拖过
+  // ⇒ CSS 缺省）。applyPanelWidth/抓手注入只在 07 一处，这里只回灌。
+  if (typeof snap.panel_width === "number") applyPanelWidth(snap.panel_width);
+  setSettingsSection(settingsSection);
+  // 插件面按需装载（2026-10-18）：曾在 loadSettings 里急加载 ⇒ 每次开设置都发一次
+  // view|plugins 遥测（嘴上说没看却记了看）。切到插件 tab（boot 接线）或刷新时
+  // 人本就在插件 tab 才拉。
+  if (settingsSection === "plugins") await renderSettingsPlugins();
+}
+
+// ── 插件面（与 provider 卡同语汇）：已加载 = 名 + 契约代次/权威 + 隔离按钮；
+// 已隔离 = 名 + 恢复按钮。空列画空态；SafeMode 照实提示（不假装读到了）。
+// 命令与 CLI `neobot plugin` 同源（plugin_disable/plugin_enable），零新语义。
+async function renderSettingsPlugins() {
+  const box = $("plugins-box"); if (!box) return;
+  box.replaceChildren();
+  let res;
+  try { res = await invoke("plugins_list"); }
+  catch (e) { box.appendChild(setCard("插件清单读取失败", String(e))); return; }
+  const loaded = res.loaded || [];
+  const disabled = res.disabled || [];
+  if (res.safe_mode) {
+    const sm = el("p", "⚠️ SafeMode：本轮不读插件目录（NEOBOT_SAFE_MODE=1）。");
+    sm.className = "muted"; box.appendChild(sm);
+  }
+  if (!loaded.length && !disabled.length) {
+    box.appendChild(setCard("还没有插件", "把 <name>.json 放进 data_dir/plugins/ 即被发现；与 CLI「neobot plugin」同源。"));
+    return;
+  }
+  const sum = el("p", "已加载 " + loaded.length + " · 已隔离 " + disabled.length);
+  sum.className = "muted"; box.appendChild(sum);
+  for (const p of loaded) {
+    const d = document.createElement("div"); d.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", (p.name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", p.name));
+    const line = el("div", (p.description || "无说明") + (p.command ? " · " + p.command : ""));
+    line.className = "provider-line"; line.title = line.textContent;
+    hl.appendChild(line);
+    head.appendChild(hl);
+    const st = el("span", "启用"); st.className = "card-state ok";
+    head.appendChild(st);
+    d.appendChild(head);
+    const meta = el("div",
+      "契约代次 " + (p.schema_version || 0) + " · 权威 " + (p.authority || "undeclared") +
+      (p.complete ? " · 契约齐备" : ""));
+    meta.className = "card-desc"; d.appendChild(meta);
+    // 契约缺口照实上桌（「缺覆盖 = unknown 而非 absence」）：默认折叠，
+    // blocking 项红色点名 —— 数字不得被读成「已验证」。
+    const gaps = p.gaps || [];
+    if (gaps.length) {
+      const blocking = gaps.filter((g) => g.blocking).length;
+      const det = document.createElement("details"); det.className = "card-gaps";
+      det.appendChild(el("summary", "契约缺口 " + gaps.length + (blocking ? "（阻断 " + blocking + "）" : "（均不阻断）")));
+      const ul = document.createElement("ul"); ul.className = "gap-list";
+      for (const g of gaps) {
+        const li = el("li", g.code + " — " + g.detail);
+        if (g.blocking) li.className = "blocking";
+        ul.appendChild(li);
+      }
+      det.appendChild(ul); d.appendChild(det);
+    }
+    const row = document.createElement("div"); row.className = "btn-row";
+    const off = el("button", "隔离");
+    off.onclick = async () => {
+      try { await invoke("plugin_disable", { name: p.name }); toast("已隔离插件：" + p.name, "success"); }
+      catch (e) { toast("隔离失败：" + e, "error"); }
+      renderSettingsPlugins();
+    };
+    row.appendChild(off); d.appendChild(row);
+    box.appendChild(d);
+  }
+  for (const name of disabled) {
+    const d = document.createElement("div"); d.className = "provider-card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", (name || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", name));
+    const line = el("div", "已隔离（disabled/）"); line.className = "provider-line";
+    hl.appendChild(line); head.appendChild(hl);
+    const st = el("span", "隔离"); st.className = "card-state"; head.appendChild(st);
+    d.appendChild(head);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const on = el("button", "恢复"); on.className = "primary";
+    on.onclick = async () => {
+      try { await invoke("plugin_enable", { name }); toast("已恢复插件：" + name, "success"); }
+      catch (e) { toast("恢复失败：" + e, "error"); }
+      renderSettingsPlugins();
+    };
+    row.appendChild(on); d.appendChild(row);
+    box.appendChild(d);
+  }
+}
+
+async function loadApprovals() {
+  const res = await invoke("approvals_pending", { limit: 50 });
+  const box = $("approvals-box"); box.replaceChildren();
+  const items = res.findings || [];
+  const cnt = $("approval-count");
+  if (cnt) cnt.textContent = items.length ? String(items.length) : "";
+  // 导航行徽标（2026-10-18 合并后）：待批数在侧栏用户菜单的「任务」行也可见 ——
+  // 审批不再是独立 tab，队列非空时必须人不在任务页也看得见（零则收）。
+  const navCnt = $("nav-approval-count");
+  if (navCnt) {
+    navCnt.textContent = items.length ? String(items.length) : "";
+    navCnt.hidden = !items.length;
+  }
+  if (!items.length) { box.appendChild(el("p", "队列为空（无待决 finding）。")); return; }
+  for (const f of items) {
+    // rakazo McpApprovalCard 语汇：badge + headline(title/summary) + description + actions
+    const d = document.createElement("div"); d.className = "card finding";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", String(f.severity || "?").slice(0, 1).toUpperCase()); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", f.finding_id));
+    hl.appendChild(el("div", f.at || ""));
+    head.appendChild(hl);
+    d.appendChild(head);
+    // P3 行内展开：plan 明细 JSON（plan_id/convo/calls）逐条渲染调用名+参数；
+    // 非 plan 细节（旧行/它源）原样 <pre> 回落 —— 渲染失败永不丢信息。
+    let expanded = false;
+    try {
+      const detail = JSON.parse(f.detail || "");
+      if (detail && Array.isArray(detail.calls)) {
+        expanded = true;
+        d.appendChild(el("div", "plan " + (detail.plan_id || f.finding_id)
+          + " · " + detail.calls.length + " 条调用"));
+        for (const c of detail.calls) {
+          const row = document.createElement("div"); row.className = "row";
+          row.appendChild(el("code", (c && c.name) || "?"));
+          row.appendChild(el("span", JSON.stringify((c && c.args) || {})));
+          d.appendChild(row);
+        }
+      }
+    } catch (_) { /* 非 JSON 即原文，回落 */ }
+    if (!expanded) {
+      const pre = document.createElement("pre"); pre.className = "payload short"; pre.textContent = f.detail || "(无细节)";
+      d.appendChild(pre);
+    }
+    // U3 三态：待决（decision null）才给按钮；已决回显 verdict+actor（deny≠失败，此处只有决议态）。
+    if (f.decision) {
+      const st = el("div", (f.decision.verdict === "deny" ? "✕ 已拒绝" : "✓ 已批准")
+        + " · " + f.decision.actor + " · " + (f.decision.note || "无注记"));
+      st.className = "card-desc"; d.appendChild(st);
+    } else {
+      const row = document.createElement("div"); row.className = "btn-row";
+      const ok = el("button", "单次批准"); ok.className = "primary";
+      ok.onclick = async () => {
+        try { await invoke("approve_finding", { findingId: f.finding_id }); toast("已批准：" + f.finding_id, "success"); }
+        catch (e) { toast("批准失败：" + e, "error"); }
+        loadApprovals();
+      };
+      const no = el("button", "拒绝"); no.className = "danger";
+      no.onclick = async () => {
+        try { await invoke("deny_finding", { findingId: f.finding_id }); toast("已拒绝：" + f.finding_id, "info"); }
+        catch (e) { toast("拒绝失败：" + e, "error"); }
+        loadApprovals();
+      };
+      row.appendChild(ok); row.appendChild(no); d.appendChild(row);
+    }
+    box.appendChild(d);
+  }
+}

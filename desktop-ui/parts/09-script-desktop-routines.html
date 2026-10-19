@@ -1,0 +1,287 @@
+// ── R4c 录屏面：start/stop/list/delete/status（后端已落，UI 此处接线）。
+async function loadScreenRecordings() {
+  const res = await invoke("screen_record_list");
+  const box = $("sr-list"); box.replaceChildren();
+  const items = res.recordings || [];
+  if (!items.length) { box.appendChild(el("p", "暂无录制。")); return; }
+  for (const r of items) {
+    const d = document.createElement("div"); d.className = "card";
+    const head = document.createElement("div"); head.className = "card-header";
+    const badge = el("div", "R"); badge.className = "card-badge";
+    head.appendChild(badge);
+    const hl = document.createElement("div"); hl.className = "card-headline";
+    hl.appendChild(el("div", r.id));
+    hl.appendChild(el("div", (r.duration_ms || 0) + "ms · " + (r.bytes || 0) + " bytes"));
+    head.appendChild(hl);
+    const st = el("span", r.status || "?");
+    st.className = "card-state " + (r.status === "done" ? "ok" : "");
+    head.appendChild(st);
+    d.appendChild(head);
+    const path = el("div", r.path || ""); path.className = "card-desc";
+    d.appendChild(path);
+    const row = document.createElement("div"); row.className = "btn-row";
+    const del = el("button", "删除"); del.className = "danger";
+    del.onclick = async () => {
+      await invoke("screen_record_delete", { id: r.id });
+      await loadScreenRecordings();
+    };
+    row.appendChild(del);
+    d.appendChild(row);
+    box.appendChild(d);
+  }
+}
+function initScreenRec() {
+  $("sr-start").onclick = async () => {
+    $("sr-status").textContent = "录制中…";
+    try {
+      const r = await invoke("screen_record_start");
+      $("sr-status").textContent = "已开始：" + r.id;
+      $("sr-recording").textContent = "录制中：是";
+      toast("录屏已开始：" + r.id, "success");
+      await loadScreenRecordings();
+      refreshRecState();
+    } catch (e) { $("sr-status").textContent = "开始失败：" + e; toast("开始失败：" + e, "error"); }
+  };
+  $("sr-stop").onclick = async () => {
+    $("sr-status").textContent = "停止中…";
+    try {
+      const r = await invoke("screen_record_stop");
+      $("sr-status").textContent = "已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)";
+      $("sr-recording").textContent = "录制中：否";
+      toast("录屏已停止：" + r.id + " (" + (r.duration_ms || 0) + "ms)", "success");
+      await loadScreenRecordings();
+      refreshRecState();
+    } catch (e) { $("sr-status").textContent = "停止失败：" + e; toast("停止失败：" + e, "error"); }
+  };
+  $("sr-refresh").onclick = async () => {
+    try {
+      await refreshRecState();
+      await loadScreenRecordings();
+    } catch (e) { $("sr-status").textContent = "刷新失败：" + e; }
+  };
+}
+// 电脑面板的录制指示（真状态，不是装饰）
+async function refreshRecState() {
+  try {
+    const r = await invoke("screen_record_is_recording");
+    recordingActive = !!r.recording;
+  } catch (_) { /* 探测失败不改状态：宁可不显示，不谎报录制中 */ }
+  applyRecLabels();
+}
+
+// ── 例行（routines_list / routine_register / routine_remove，后端已落）──
+const RT_FREQS = [
+  { label: "每小时", secs: 3600 },
+  { label: "每天", secs: 86400 },
+  { label: "每周", secs: 604800 },
+];
+let rtFreq = 86400;
+async function loadRoutines() {
+  const box = $("routine-list");
+  if (!box) return;
+  let res;
+  try { res = await invoke("routines_list"); }
+  catch (e) {
+    box.replaceChildren((() => { const p = el("p", "读取失败：" + e); p.className = "empty-routines"; return p; })());
+    return;
+  }
+  box.replaceChildren();
+  const items = res.routines || [];
+  if (!items.length) {
+    const p = el("p", res.note ? ("暂无例行（" + res.note + "）") : "暂无例行。");
+    p.className = "empty-routines";
+    box.appendChild(p);
+    return;
+  }
+  for (const r of items) {
+    const wrap = document.createElement("div");
+    const row = document.createElement("div");
+    row.className = "routine";
+    row.title = "点击展开指令原文";
+    const ic = document.createElement("span"); ic.className = "routine-icon"; ic.innerHTML = iconSVG("clock", 16);
+    const name = el("span", r.name); name.className = "routine-name";
+    const when = el("span", intervalText(r.interval_secs)); when.className = "routine-when";
+    if (r.disabled) { when.textContent += " · 停"; when.style.color = "var(--danger)"; }
+    const del = el("button", "删除"); del.className = "routine-del"; del.title = "删除这条例行";
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      if (!row.classList.contains("armed")) {
+        row.classList.add("armed");
+        del.textContent = "确认删除";
+        setTimeout(() => { row.classList.remove("armed"); del.textContent = "删除"; }, 4000);
+        return;
+      }
+      try {
+        await invoke("routine_remove", { name: r.name });
+        toast("已删除例行：" + r.name, "success");
+        await loadRoutines();
+      } catch (err) { toast("删除失败：" + err, "error"); }
+    };
+    row.appendChild(ic); row.appendChild(name); row.appendChild(when); row.appendChild(del);
+    const detail = document.createElement("pre");
+    detail.className = "payload short";
+    detail.hidden = true;
+    detail.textContent = (r.instruction || "(无指令)")
+      + "\nowner=" + (r.owner || "?") + " · failures=" + (r.failures || 0)
+      + (r.last_error ? ("\nlast_error=" + r.last_error) : "");
+    row.onclick = () => { detail.hidden = !detail.hidden; };
+    wrap.appendChild(row); wrap.appendChild(detail);
+    box.appendChild(wrap);
+  }
+}
+function initRoutines() {
+  const freqBox = $("rt-freq");
+  if (!freqBox) return;
+  for (const f of RT_FREQS) {
+    const b = el("button", f.label);
+    b.className = "chip" + (f.secs === rtFreq ? " on" : "");
+    b.onclick = () => {
+      rtFreq = f.secs;
+      for (const c of freqBox.children) c.classList.toggle("on", c === b);
+    };
+    freqBox.appendChild(b);
+  }
+  $("routine-new").onclick = () => { setPanel("routine", true); $("rt-name").focus(); };
+  $("rt-back").onclick = () => setPanel("computer", true);
+  $("rt-save").onclick = async () => {
+    const name = $("rt-name").value.trim();
+    const instruction = $("rt-instruction").value.trim();
+    if (!name) { $("rt-status").textContent = "名称不能为空"; return; }
+    if (!instruction) { $("rt-status").textContent = "指令不能为空"; return; }
+    $("rt-status").textContent = "保存中…";
+    try {
+      await invoke("routine_register", { name, intervalSecs: rtFreq, instruction });
+      toast("已注册例行：" + name, "success");
+      $("rt-name").value = ""; $("rt-instruction").value = "";
+      $("rt-status").textContent = "下限 15 分钟；同名存在即拒（后端判定）。";
+      setPanel("computer", true);
+    } catch (e) { $("rt-status").textContent = "保存失败：" + e; toast("保存失败：" + e, "error"); }
+  };
+}
+
+// ── 迷你桌面（演示 ComputerDesktop：壁纸 + 双窗 + dock）──
+// 演示里窗内容是骨架条；这里左窗保留骨架（清单形状），
+// 右窗的**标题行填真数据**（最近任务），空数据 = 只有壁纸+dock（演示空闲态同形）。
+const DESK_SIZE = { list: { x: 12, y: 8, w: 50, h: 64 }, app: { x: 46, y: 26, w: 46, h: 58 } };
+const DESK_ROWS = [62, 48, 70, 54, 66, 44, 58];
+let deskLines = [];
+function deskPos(id) {
+  const s = DESK_SIZE[id];
+  return { position: "absolute", left: s.x + "%", top: s.y + "%", width: s.w + "%", height: s.h + "%" };
+}
+function windowBar(label) {
+  const bar = document.createElement("div"); bar.className = "window-bar";
+  for (let i = 0; i < 3; i++) bar.appendChild(document.createElement("span"));
+  const em = document.createElement("em"); em.textContent = label; bar.appendChild(em);
+  return bar;
+}
+function renderDesktop(host, live) {
+  if (!host) return;
+  host.replaceChildren();
+  const wp = document.createElement("div"); wp.className = "desktop-wallpaper";
+  host.appendChild(wp);
+  const lines = deskLines || [];
+  if (lines.length) {
+    const list = document.createElement("div");
+    list.className = "window"; list.dataset.win = "list";
+    Object.assign(list.style, deskPos("list"));
+    list.appendChild(windowBar("neobot · 清单"));
+    const split = document.createElement("div"); split.className = "window-split";
+    const side = document.createElement("div"); side.className = "window-side";
+    for (const w of [62, 48, 70, 54, 66]) { const i = document.createElement("i"); i.style.width = w + "%"; side.appendChild(i); }
+    const rows = document.createElement("div"); rows.className = "window-rows";
+    lines.slice(0, 7).forEach((_, i) => {
+      const r = document.createElement("div");
+      const ck = document.createElement("span");
+      ck.className = "window-check" + (i % 3 === 2 ? "" : " empty");
+      ck.textContent = "✓";
+      const b = document.createElement("b");
+      b.style.width = DESK_ROWS[i % DESK_ROWS.length] + "%";
+      r.appendChild(ck); r.appendChild(b);
+      rows.appendChild(r);
+    });
+    split.appendChild(side); split.appendChild(rows);
+    list.appendChild(split);
+    host.appendChild(list);
+    const app = document.createElement("div");
+    app.className = "window"; app.dataset.win = "app";
+    Object.assign(app.style, deskPos("app"));
+    app.appendChild(windowBar("desktop · neobot"));
+    const body = document.createElement("div"); body.className = "window-body";
+    const title = document.createElement("div"); title.className = "window-title";
+    title.textContent = "最近任务（" + lines.length + "）";
+    body.appendChild(title);
+    lines.slice(0, 4).forEach((t) => {
+      const line = document.createElement("div"); line.className = "window-line";
+      line.appendChild(document.createElement("span"));
+      const dv = document.createElement("div");
+      const strong = document.createElement("strong"); strong.textContent = t;
+      const bar = document.createElement("i"); bar.style.width = "60%";
+      dv.appendChild(strong); dv.appendChild(bar);
+      line.appendChild(dv);
+      body.appendChild(line);
+    });
+    app.appendChild(body);
+    host.appendChild(app);
+    if (live) enableWindowDrag(host);
+  }
+  const dock = document.createElement("div"); dock.className = "dock";
+  for (const [kind, icon] of [["app", "web"], ["list", "tasks"]]) {
+    const b = document.createElement("span");
+    b.className = "dock-icon dock-icon--" + kind;
+    b.innerHTML = iconSVG(icon, 22);
+    dock.appendChild(b);
+  }
+  host.appendChild(dock);
+}
+// 拖动（演示 startDrag 同律：百分比坐标 + setPointerCapture + 拖起置顶）
+function enableWindowDrag(host) {
+  for (const win of host.querySelectorAll(".window")) {
+    win.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      const rect = host.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const id = win.dataset.win;
+      const startX = event.clientX, startY = event.clientY;
+      const origin = { ...DESK_SIZE[id] };
+      try { win.setPointerCapture(event.pointerId); } catch (_) {}
+      for (const w of host.querySelectorAll(".window")) w.style.zIndex = "1";
+      win.style.zIndex = "2";
+      const move = (ev) => {
+        if (ev.pointerId !== event.pointerId) return;
+        const x = origin.x + ((ev.clientX - startX) / rect.width) * 100;
+        const y = origin.y + ((ev.clientY - startY) / rect.height) * 100;
+        win.style.left = Math.max(-8, Math.min(96, x)) + "%";
+        win.style.top = Math.max(-4, Math.min(92, y)) + "%";
+      };
+      const up = () => {
+        win.removeEventListener("pointermove", move);
+        win.removeEventListener("pointerup", up);
+        win.removeEventListener("pointercancel", up);
+        DESK_SIZE[id].x = parseFloat(win.style.left) || DESK_SIZE[id].x;
+        DESK_SIZE[id].y = parseFloat(win.style.top) || DESK_SIZE[id].y;
+      };
+      win.addEventListener("pointermove", move);
+      win.addEventListener("pointerup", up);
+      win.addEventListener("pointercancel", up);
+    });
+  }
+}
+async function refreshDesk() {
+  try {
+    const recent = await invoke("tasks_recent", { limit: 7 });
+    deskLines = (recent.tasks || []).map((t) => t.title || t.id);
+  } catch (_) { deskLines = []; }
+  renderDesktop($("mini-desk"), false);
+  if (!$("takeover").hidden) renderDesktop($("stage-desk"), true);
+}
+function openTakeover() {
+  const who = activeConvo || "neobot";
+  const av = $("stage-avatar");
+  if (av) av.replaceChildren(organicAvatar(32, who, convoColor(who), true));
+  const nm = $("stage-name");
+  if (nm) nm.textContent = activeName() + " 的电脑";
+  renderDesktop($("stage-desk"), true);
+  $("takeover").hidden = false;
+}
+function closeTakeover() { $("takeover").hidden = true; }

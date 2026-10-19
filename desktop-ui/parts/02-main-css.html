@@ -1,0 +1,143 @@
+:root{--bubble-bot:#F2F2EF}
+@media (prefers-color-scheme:dark){:root{--bubble-bot:#1c1c1f}}
+
+/* ── 主区 ─────────────────────────────────────────────────────────── */
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);position:relative}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--panel-line);padding:16px 20px}
+.top-left{display:flex;align-items:center;gap:10px;min-width:0}
+.name-btn{display:flex;align-items:center;gap:11px;border-radius:10px;padding:2px 6px;margin-left:-6px;transition:background .15s;min-width:0}
+.name-btn:hover{background:var(--row-hover)}
+.active-name{font-size:15.5px;font-weight:500;color:var(--panel-copy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px}
+.top-right{display:flex;align-items:center;gap:6px;flex:none}
+.top-status{display:none;align-items:center;gap:6px;font-size:12.5px;color:var(--panel-muted)}
+.top-status.show{display:flex}
+.top-status .dot{width:7px;height:7px;border-radius:999px;background:var(--success);animation:pulse 2.4s ease-in-out infinite}
+.ghost-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--panel-muted-2);transition:background .15s,color .15s}
+.ghost-icon:hover{background:var(--row-hover);color:var(--panel-copy)}
+.ghost-icon.on{color:var(--panel-copy);background:var(--row-active)}
+.panel-toggle{display:grid;place-items:center;width:32px;height:28px;border-radius:8px;background:var(--panel-line-2);color:var(--panel-muted);transition:background .15s,color .15s}
+.panel-toggle:hover{color:var(--panel-copy)}
+.panel-toggle[aria-pressed="true"]{color:var(--panel-copy)}
+#chat-flag{font-size:12px;color:var(--panel-muted-2);white-space:nowrap}
+#chat-cost{font-size:12px;color:var(--panel-muted-2);white-space:nowrap}
+
+/* ── 会话内搜索 ───────────────────────────────────────────────────── */
+.search-row{display:none;align-items:center;gap:9px;border-bottom:1px solid var(--panel-line);padding:10px 20px}
+.search-row.open{display:flex}
+.search-row .sb-search{margin:0;flex:1}
+.hits{max-height:220px;overflow:auto;border-bottom:1px solid var(--panel-line);display:none;padding:8px 16px}
+.hits.open{display:block}
+.hit{display:flex;flex-direction:column;gap:3px;width:100%;text-align:left;border-radius:10px;padding:8px 10px;transition:background .15s}
+.hit:hover{background:var(--row-hover)}
+.hit-title{font-size:13px;font-weight:500;color:var(--panel-copy)}
+.hit-text{font-size:12.5px;color:var(--panel-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── 线程 ─────────────────────────────────────────────────────────── */
+.thread-wrap{position:relative;flex:1;min-height:0;display:flex}
+#chat-log{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:20px 24px;flex:1;min-height:0}
+.empty-thread{margin:auto;text-align:center;color:var(--panel-muted-2);font-size:14.5px;line-height:1.8;max-width:300px}
+.empty-thread strong{display:block;color:var(--panel-copy);font-weight:500;font-size:15.5px;margin-bottom:6px}
+.bubble{
+  max-width:min(78%,520px);border-radius:18px;padding:11px 16px;
+  font-size:15px;line-height:1.5;word-break:break-word;
+}
+.bubble.user{background:var(--panel-cream);color:var(--panel-cream-ink);white-space:pre-wrap}
+.bubble.bot{background:var(--bubble-bot);color:var(--panel-copy)}
+.bubble.typing{color:var(--panel-muted);animation:pulse 1.2s ease-in-out infinite}
+.bubble p{margin:0 0 8px}
+.bubble p:last-child{margin-bottom:0}
+.bubble pre{
+  margin:8px 0;background:var(--screen-bg);border:1px solid var(--panel-line);
+  border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.5;
+  overflow:auto;max-height:320px;white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.bubble code{
+  background:var(--panel-line);border-radius:6px;padding:1px 5px;font-size:13px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.bubble pre code{background:none;padding:0;font-size:inherit}
+.bubble ul{margin:0 0 8px;padding-left:20px}
+.bubble li{margin:2px 0}
+.bubble a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.card{
+  display:flex;flex-direction:column;gap:7px;border-radius:18px;padding:14px 18px;
+  background:var(--bubble-bot);color:var(--panel-copy);max-width:min(78%,520px);
+}
+.scroll-bottom{
+  position:absolute;right:18px;bottom:14px;display:grid;place-items:center;
+  width:32px;height:32px;border-radius:999px;background:var(--panel-line-2);
+  color:var(--panel-copy);box-shadow:0 4px 14px rgba(0,0,0,.28);
+  opacity:0;pointer-events:none;transition:opacity .15s;
+}
+.scroll-bottom.show{opacity:1;pointer-events:auto}
+
+/* ── 输入条：胶囊壳 8px 10px 8px 16px + 32px 奶油发送（逐值） ──────── */
+.composer{padding:14px 20px 20px;background:var(--panel)}
+/* 附件托盘：本会话库存（与 CLI `neobot attach` 同源），空则不占位。 */
+.attach-tray{display:flex;flex-wrap:wrap;gap:6px;padding:0 4px 8px}
+.attach-chip{
+  display:inline-flex;align-items:center;gap:6px;max-width:260px;
+  border:1px solid var(--panel-line-2);border-radius:999px;background:var(--panel-2);
+  padding:3px 4px 3px 10px;color:var(--panel-copy);font-size:12px;
+}
+.attach-chip .chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attach-chip .chip-size{color:var(--panel-muted-2);font-size:11px;flex:none}
+.attach-chip .chip-x{display:grid;place-items:center;width:18px;height:18px;border-radius:999px;color:var(--panel-muted-2);flex:none}
+.attach-chip .chip-x:hover{background:var(--row-hover);color:var(--danger)}
+.input-shell{
+  display:flex;align-items:flex-end;gap:12px;border:1px solid var(--panel-line-2);
+  border-radius:999px;background:var(--shell-bg);padding:8px 10px 8px 16px;
+}
+.attach{
+  display:grid;place-items:center;width:26px;height:26px;flex:none;margin:3px 0 3px 0;
+  border-radius:999px;color:var(--panel-muted-2);transition:color .15s;
+}
+.attach:hover{color:var(--panel-copy)}
+#chat-input{
+  flex:1;min-width:0;border:0;outline:0;background:transparent;resize:none;
+  font-size:15px;line-height:1.5;max-height:132px;padding:6px 0;overflow-y:auto;
+}
+#chat-input::placeholder{color:var(--panel-muted-2)}
+.send{
+  display:grid;place-items:center;width:32px;height:32px;flex:none;
+  border-radius:999px;background:var(--panel-cream);color:var(--panel-cream-ink);
+  transition:opacity .15s,background .15s;
+}
+.send:disabled{opacity:.42;cursor:default}
+.send.stop-mode{background:var(--panel-line-2);color:var(--panel-copy)}
+.composer-note{min-height:0}
+#chat-status{display:block;text-align:center;font-size:12px;color:var(--panel-muted-2);margin-top:8px}
+#chat-status:empty{display:none}
+
+/* ── 状态芯片（模型/权限，2026-10-18）：状态就近展示 + 点开即切 ────
+   对标主流输入条下方的模型选择器；菜单弹层语汇与侧栏 .sb-menu 同款
+   （复用 .menu-row），弹向芯片上方（composer 贴底）。 */
+.composer-chips{display:flex;align-items:center;gap:8px;padding:8px 4px 0}
+.chip-wrap{position:relative;display:inline-flex}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;max-width:250px;
+  border:1px solid var(--panel-line-2);border-radius:999px;background:var(--panel-2);
+  padding:4px 10px;font-size:12px;color:var(--panel-muted);
+  transition:color .15s,border-color .15s,background .15s;
+}
+.chip:hover{color:var(--panel-copy)}
+.chip svg{flex:none;color:var(--panel-muted-2)}
+.chip .chip-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip .chip-caret{width:12px;height:12px;margin-left:-1px}
+.chip[aria-expanded="true"]{background:var(--row-active);color:var(--panel-copy);border-color:var(--panel-muted-2)}
+.chip[aria-expanded="true"] svg{color:var(--panel-copy)}
+.chip-menu{
+  position:absolute;left:0;bottom:calc(100% + 6px);z-index:30;min-width:240px;max-width:340px;
+  display:flex;flex-direction:column;gap:1px;padding:6px;
+  border:1px solid var(--panel-line-2);border-radius:12px;background:var(--panel);
+  box-shadow:0 18px 48px rgba(0,0,0,.28);
+}
+.chip-menu[hidden]{display:none}
+.chip-menu .menu-hint{padding:4px 9px 2px;font-size:11px;color:var(--panel-muted-2)}
+.chip-menu .menu-hint + .menu-hint{padding-top:0}
+.chip-menu .menu-row small{margin-left:auto;flex:none;font-size:11px;color:var(--panel-muted-2)}
+.chip-menu .menu-row.active small{color:var(--panel-copy)}
+.chip-menu .menu-row .menu-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-menu .menu-row[disabled]{opacity:.5;cursor:default}
+.chip-menu .menu-row[disabled]:hover{background:none;color:var(--panel-muted)}
+.chip-menu .menu-sep{height:1px;margin:4px 8px;background:var(--panel-line)}

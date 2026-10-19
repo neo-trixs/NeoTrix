@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>neobot</title>
+<style>
+/* ════════════════════════════════════════════════════════════════════════
+   neobot shell · 设计语言 1:1 对标 rakazo（elie222/rakazo, Apache-2.0）
+   色值/结构逐值取自**运行中的 rakazo.com 产品演示**（apps/www ProductDemo
+   + 该页 185 条 product-demo 规则），并用 apps/web 真组件交叉核对：
+   --panel:#0b0b0c --panel-line:#1b1b1d --panel-line-2:#232326
+   --panel-copy:#dfdfe2 --panel-muted:#85858a --panel-muted-2:#6c6c70
+   --panel-cream:#f1f1ef --panel-cream-ink:#1a1a1a --success:#30a24b
+   网格 296px|minmax(0,1fr)|340px；气泡 radius 18 / padding 11 16 / 15px；
+   composer 胶囊 radius 999 底 #131315 padding 8 10 8 16 + 32px 奶油发送；
+   右栏 #0a0a0b 左边框 #141416 padding 17 20。
+   有机头像 = @rakazo/core avatar-shape.ts 生成器 + ui-web 的 morph/眼动
+   关键帧逐值移植（双眼 rect x=-14/7 y=-12 w7 h24 rx3.5，填色=主题背景，
+   整体 rotate (seed%9)-4 度）。
+   字体 Geist Variable（SIL OFL 1.1，见 assets/fonts/GEIST-OFL.txt）。
+   明色为派生变体（槽位名不变、值换浅色；正典是暗色）。
+   ════════════════════════════════════════════════════════════════════════ */
+@font-face{
+  font-family:Geist;
+  src:url("assets/fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight:100 900;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:Geist;
+  src:url("assets/fonts/geist-latin-ext-wght-normal.woff2") format("woff2-variations");
+  font-weight:100 900;font-style:normal;font-display:swap;
+  unicode-range:U+0100-024F,U+0259,U+1E00-1EFF,U+2020,U+20A0-20AB,U+20AD-20CF,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+:root{
+  color-scheme:light;
+  --panel:#FAFAF8; --panel-2:#F5F5F2;
+  --panel-line:#EDEDEA; --panel-line-2:#E3E3DE;
+  --panel-copy:#2A2A2E; --panel-muted:#6C6C70; --panel-muted-2:#9A9AA0;
+  /* 明色是暗色的反相推导：奶油槽位在浅底上落成「墨色」，保证用户/机器人气泡可辨 */
+  --panel-cream:#1A1A1A; --panel-cream-ink:#FAFAF8;
+  --row-hover:#EFEFEC; --row-active:#EAEAE6;
+  --shell-bg:#FFFFFF; --search-bg:#FFFFFF; --screen-bg:#F0F0ED;
+  --success:#228B3B; --danger:#DC2626;
+  --wallpaper:#EFE9F5;
+  --og-ink:#FAFAF8;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --panel:#0b0b0c; --panel-2:#0a0a0b;
+  --panel-line:#1b1b1d; --panel-line-2:#232326;
+  --panel-copy:#dfdfe2; --panel-muted:#85858a; --panel-muted-2:#6c6c70;
+  --panel-cream:#f1f1ef; --panel-cream-ink:#1a1a1a;
+  --row-hover:#151517; --row-active:#151517;
+  --shell-bg:#131315; --search-bg:#171719; --screen-bg:#0e0e10;
+  --success:#30a24b; --danger:#e5484d;
+  --wallpaper:#1a1420;
+  --og-ink:#0b0c0e;
+}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  font-family:Geist,"Inter","PingFang SC","Noto Sans CJK SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:14px;
+  color:var(--panel-copy);
+  background:var(--panel);
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
+input,textarea{font:inherit;color:inherit}
+::selection{background:rgba(140,140,150,.35)}
+svg{display:block}
+.muted{color:var(--panel-muted);font-size:12.5px;margin:2px 0}
+.payload{
+  margin:8px 0;background:var(--screen-bg);border:1px solid var(--panel-line);
+  border-radius:12px;padding:12px;font-size:12.5px;line-height:1.5;
+  white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:280px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.scroll{scrollbar-width:thin;scrollbar-color:var(--panel-line-2) transparent}
+.scroll::-webkit-scrollbar{width:6px;height:6px}
+.scroll::-webkit-scrollbar-thumb{background:var(--panel-line-2);border-radius:999px}
+.scroll::-webkit-scrollbar-track{background:transparent}
+
+/* ── 三栏骨架：296 | 1fr | var(--panel-w,340)（演示网格逐值；2026-10-18
+   起右栏可拖拽调宽 —— 变量由 07 的抓手读写，缺省 340 与演示一致） ─────── */
+.frame{
+  display:grid;
+  grid-template-columns:296px minmax(0,1fr) var(--panel-w,340px);
+  height:100vh;background:var(--panel);
+}
+.frame.panel-collapsed{grid-template-columns:296px minmax(0,1fr)}
+.frame.panel-collapsed .panel{display:none}
+
+/* ── 侧栏 ─────────────────────────────────────────────────────────── */
+.sidebar{
+  display:flex;flex-direction:column;min-height:0;
+  border-right:1px solid var(--panel-line);background:var(--panel);
+}
+.sb-chrome{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 16px 12px}
+.sb-brand{font-size:14.5px;font-weight:500;color:var(--panel-copy);letter-spacing:.1px}
+.sb-actions{display:flex;align-items:center;gap:2px}
+.sb-icon{
+  display:grid;place-items:center;width:28px;height:28px;border-radius:8px;
+  color:var(--panel-muted-2);transition:background .15s,color .15s;
+}
+.sb-icon:hover{background:var(--row-hover);color:var(--panel-copy)}
+.sb-search{
+  display:flex;align-items:center;gap:9px;margin:4px 12px 10px;
+  border:1px solid var(--panel-line-2);border-radius:10px;background:var(--search-bg);
+  padding:8px 11px;color:var(--panel-muted-2);
+}
+.sb-search svg{width:15px;height:15px;flex:none}
+.sb-search input{flex:1;min-width:0;border:0;background:transparent;outline:0;font-size:13.5px;color:var(--panel-copy)}
+.sb-search input::placeholder{color:var(--panel-muted-2)}
+.bot-list{display:flex;flex-direction:column;gap:2px;overflow-y:auto;padding:0 8px 8px;flex:1;min-height:0}
+.bot-row{display:flex;align-items:center;gap:11px;width:100%;border-radius:11px;padding:10px;text-align:left;color:inherit;transition:background .15s}
+.bot-row:hover{background:var(--row-hover)}
+.bot-row.is-active{background:var(--row-active)}
+.bot-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.bot-meta{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.bot-name{font-size:14.5px;font-weight:500;color:var(--panel-copy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-time{flex:none;font-size:12px;color:var(--panel-muted-2)}
+.bot-preview{font-size:13px;color:var(--panel-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-empty{padding:14px 12px;font-size:13px;color:var(--panel-muted-2);text-align:center}
+/* 模式入口收进用户行 Popover（对标 rakazo：侧栏不摆常驻标签墙）。 */
+.sb-menu-wrap{position:relative;flex:none;border-top:1px solid var(--panel-line)}
+.sb-menu{
+  position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:30;
+  display:flex;flex-direction:column;gap:1px;padding:6px;
+  border:1px solid var(--panel-line-2);border-radius:12px;background:var(--panel);
+  box-shadow:0 18px 48px rgba(0,0,0,.28);
+}
+.sb-menu[hidden]{display:none}
+.menu-row{display:flex;align-items:center;gap:9px;width:100%;border-radius:8px;padding:7px 9px;font-size:13.5px;color:var(--panel-muted);transition:background .15s,color .15s;text-align:left}
+.menu-row svg{width:15px;height:15px;flex:none;color:var(--panel-muted-2)}
+.menu-row:hover{background:var(--row-hover);color:var(--panel-copy)}
+.menu-row.active{background:var(--row-active);color:var(--panel-copy)}
+.menu-row.active svg{color:var(--panel-copy)}
+.menu-sep{height:1px;margin:4px 8px;background:var(--panel-line)}
+.sb-user{display:flex;align-items:center;gap:10px;width:100%;padding:13px 16px;color:var(--panel-muted);text-align:left}
+.sb-user:hover{background:var(--row-hover)}
+.user-caret{margin-left:auto;flex:none;color:var(--panel-muted-2);transition:transform .15s}
+.sb-user[aria-expanded="true"] .user-caret{transform:rotate(180deg)}
+.user-badge{display:grid;place-items:center;width:28px;height:28px;border-radius:999px;background:var(--panel-line-2);color:var(--panel-muted);font-size:11.5px;flex:none}
+.user-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.user-name{color:var(--panel-copy);font-size:13.5px}
+.user-sub{font-size:11.5px;color:var(--panel-muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

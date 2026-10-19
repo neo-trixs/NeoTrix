@@ -1,0 +1,222 @@
+// S1 doctrine 落地：面板动作表（label + 等价机器调用 + 执行）。新增 UI 操作
+// 必须在此登记等价调用，说不出的不许上船（surface_ops 同律）。
+const ACTIONS = [
+  { label: "面板：电脑", cli: "UI 模式切换（无状态变更）", run: () => setPanel("computer", true) },
+  { label: "电脑：接管控制", cli: "UI 接管层；真接管 = 层内「打开本机终端」（写口 open_local_terminal）", run: () => openTakeover() },
+  { label: "例行：新建 routine", cli: "写口 routine_register（≥900s / ≤2000 字 / 同名拒）", run: () => { setPanel("routine", true); $("rt-name").focus(); } },
+  { label: "例行：刷新清单", cli: "读口 routines_list", run: () => { setPanel("computer", true); loadRoutines().catch(() => {}); } },
+  { label: "任务与审批：刷新", cli: "读口 tasks_recent + approvals_pending（2026-10-18 合并：待审批在任务面）", run: () => setPanel("tasks", true) },
+  { label: "会话：流式发送", cli: "写口 chat_send_stream（事件 chat-delta/chat-done）", run: () => $("chat-input").focus() },
+  { label: "会话：取消在飞", cli: "写口 chat_cancel", run: () => cancelFlight() },
+  { label: "会话：搜消息", cli: "读口 convo_search", run: () => { toggleSearch(true); $("chat-search").focus(); } },
+  { label: "会话：刷新列表", cli: "读口 convo_list（含 preview / last_at / task_count）", run: () => refreshConvoList().catch(() => {}) },
+  { label: "电脑：录屏", cli: "读口 screen_record_list；写口 screen_record_start/stop（2026-10-18 并入电脑面）", run: () => { setPanel("computer", true); loadScreenRecordings().catch(() => {}); } },
+  { label: "设置：通用 / 模型 / 插件", cli: "只读投影（读口 settings_snapshot）", run: () => setPanel("settings", true) },
+  { label: "面板：显示 / 隐藏", cli: "UI 切换（无状态变更）", run: () => togglePanel() },
+  { label: "连通性：ping", cli: "invoke ping（无 CLI 等价，纯链路探针）", run: async () => { $("ping-out").textContent = "pong: " + await invoke("ping"); } },
+];
+// 命令面板（含 IME 双锁：合成中 Enter 不执行，D-UI-02 铁律）。
+function initPalette() {
+  const bd = $("palette-backdrop"), input = $("palette-input"), list = $("palette-list");
+  let items = ACTIONS, active = 0;
+  const toggle = (open) => { bd.classList.toggle("open", open); if (open) { input.value = ""; render(""); input.focus(); } };
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); toggle(!bd.classList.contains("open")); }
+    if (e.key === "Escape" && bd.classList.contains("open")) toggle(false);
+  });
+  bd.addEventListener("click", (e) => { if (e.target === bd) toggle(false); });
+  function render(q) {
+    items = ACTIONS.filter((a) => (a.label + a.cli).toLowerCase().includes(q.toLowerCase()));
+    active = 0; list.replaceChildren();
+    for (const [i, a] of items.entries()) {
+      const d = document.createElement("div");
+      d.className = "palette-item" + (i === active ? " active" : "");
+      const t = document.createElement("div"); t.textContent = a.label; d.appendChild(t);
+      const c = document.createElement("span"); c.className = "cli"; c.textContent = a.cli; d.appendChild(c);
+      d.onclick = () => { toggle(false); a.run(); };
+      d.onmousemove = () => { active = i; refresh(); };
+      list.appendChild(d);
+    }
+    if (!items.length) list.appendChild(el("div", "无匹配动作"));
+  }
+  function refresh() {
+    [...list.children].forEach((d, i) => d.classList.toggle("active", i === active));
+  }
+  input.addEventListener("input", () => render(input.value));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(active + 1, items.length - 1); refresh(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(active - 1, 0); refresh(); }
+    // IME 双锁：合成中（isComposing）或 keyCode 229 的 Enter 一律不执行。
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
+      if (items[active]) { toggle(false); items[active].run(); }
+    }
+  });
+}
+async function boot() {
+  initStaticIcons();
+  const wire = (id, fn) => { const n = $(id); if (n) n.onclick = fn; };
+  wire("panel-toggle", () => toggleComputerPanel());
+  // 对标 demo：点左上代理名 = 进设置（demo `name-btn → openSettings`）。
+  wire("name-btn", () => setPanel("settings", true));
+  wire("tasks-refresh", () => { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); });
+  wire("settings-refresh", () => loadSettings().catch(() => {}));
+  // 对话框芯片（2026-10-18）：模型/权限状态就近展示，点开即切（菜单内容开前重建）。
+  wire("chip-model", () => toggleChipMenu("model"));
+  wire("chip-policy", () => toggleChipMenu("policy"));
+  wire("plugin-install", async () => {
+    try {
+      const r = await invoke("plugin_install");
+      if (r && r.cancelled) return;
+      toast("已安装插件：" + (r.installed || ""), "success");
+      renderSettingsPlugins().catch(() => {});
+    } catch (e) { toast("安装失败：" + e, "error"); }
+  });
+  // 分区激活统一入口（2026-10-18）：点选与键盘同路 —— 懒装载必须都走这里，
+  // 否则键盘切到插件分区时对面是空的（旧接线只有鼠标 onclick 装）。
+  // 2026-10-18 用户指令：记忆 / 运行两分区撤出设置（信息如需展示走对话流式面），
+  // 懒装载只剩插件一处。
+  const activateSettingsTab = (b) => {
+    setSettingsSection(b.dataset.sec);
+    // 插件面按需装载（2026-10-18）：曾随 loadSettings 急加载 ⇒ 开设置即发一次
+    // view|plugins 遥测；现在人真切到这个 tab 才拉（远归因见 08 loadSettings 注释）。
+    if (b.dataset.sec === "plugins") renderSettingsPlugins().catch(() => {});
+  };
+  for (const b of document.querySelectorAll(".settings-tab")) b.onclick = () => activateSettingsTab(b);
+  wire("pv-reset", () => resetProviderForm());
+  wire("sb-user", () => toggleUserMenu());
+  for (const b of document.querySelectorAll("#sb-menu .menu-row")) {
+    b.onclick = () => {
+      setPanel(b.dataset.mode, true);
+      setUserMenu(false);
+      if (isCompact()) toggleBots(false);
+    };
+  }
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (!t.closest("#sb-menu") && !t.closest("#sb-user")) setUserMenu(false);
+    // 芯片菜单同律：点外即收（含点另一枚芯片 —— toggleChipMenu 内先收后开）。
+    if (!t.closest("#chip-model") && !t.closest("#chip-model-menu") &&
+        !t.closest("#chip-policy") && !t.closest("#chip-policy-menu")) closeChipMenus();
+  });
+  // 用户菜单键盘可达：与 role=menu 匹配（Esc 回焦触发器，方向键/Home/End 移动）。
+  document.addEventListener("keydown", (e) => {
+    const menu = $("sb-menu");
+    if (!menu || menu.hidden) return;
+    const rows = Array.from(menu.querySelectorAll(".menu-row"));
+    if (!rows.length) return;
+    const i = rows.indexOf(document.activeElement);
+    if (e.key === "Escape") { setUserMenu(false); $("sb-user").focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const d = e.key === "ArrowDown" ? 1 : -1;
+      (rows[(i + d + rows.length) % rows.length] || rows[0]).focus();
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      (e.key === "Home" ? rows[0] : rows[rows.length - 1]).focus();
+    }
+  });
+  // 设置分区 tab 的键盘语义（role=tablist：←/→ 循环、Home/End 跳转并激活；
+  // 2026-10-18：激活统一走 activateSettingsTab —— 键盘切换同样触发懒装载）。
+  document.addEventListener("keydown", (e) => {
+    const tabs = Array.from(document.querySelectorAll(".settings-tab"));
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let n = -1;
+    if (e.key === "ArrowRight") n = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") n = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = tabs.length - 1;
+    if (n < 0) return;
+    e.preventDefault();
+    tabs[n].focus();
+    activateSettingsTab(tabs[n]);
+  });
+  wire("panel-settings", () => setPanel("settings", true));
+  for (const b of document.querySelectorAll(".panel-x")) b.onclick = () => togglePanel();
+  wire("bots-toggle", () => toggleBots());
+  wire("sb-close", () => toggleBots(false));
+  if ($("sb-scrim")) $("sb-scrim").onclick = () => toggleBots(false);
+  const isCompact = () => !!(window.matchMedia && window.matchMedia("(max-width:760px)").matches);
+  document.addEventListener("click", (e) => {
+    if (!isCompact()) return;
+    if (e.target && e.target.closest && e.target.closest("#convo-list .bot-row")) toggleBots(false);
+  });
+  window.addEventListener("resize", () => { if (!isCompact()) toggleBots(false); });
+  wire("take-control", () => openTakeover());
+  wire("screen-card", () => openTakeover());
+  wire("stage-close", () => closeTakeover());
+  wire("stage-release", () => { closeTakeover(); toast("已交还控制给 neobot", "info"); });
+  // 真接管：在 neobot 的工作目录拉起本机终端（演示里的远控画面是演示语义，
+  // 本地代理的「接管」落点 = 你自己在一个真 shell 里接手）
+  wire("stage-terminal", async () => {
+    try {
+      const r = await invoke("open_local_terminal", { cwd: null });
+      toast(r && r.cwd ? "已打开本机终端：" + r.cwd : "已打开本机终端", "success");
+    } catch (e) { toast("打开终端失败：" + e, "error"); }
+  });
+  wire("btn-new-convo", () => {
+    activeConvo = null;
+    renderThreadEmpty();
+    $("chat-status").textContent = "新对话：输入消息即建会话。";
+    $("chat-cost").textContent = "";
+    $("chat-flag").textContent = "";
+    syncTopbar();
+    renderConvoList($("sidebar-search")?.value || "");
+    if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
+    $("chat-input").focus();
+  });
+  wire("pv-save", async () => {
+    try {
+      await invoke("provider_save", {
+        name: $("pv-name").value, baseUrl: $("pv-url").value,
+        keyEnv: $("pv-key").value, model: $("pv-model").value, enabled: pvEditingEnabled,
+      });
+      toast("已保存端点：" + $("pv-name").value, "success");
+      resetProviderForm();
+      loadSettings();
+    } catch (e) { toast("保存失败：" + e, "error"); }
+  });
+  $("sidebar-search").addEventListener("input", (e) => renderConvoList(e.target.value));
+  // Esc 顺序：先收接管层，再收芯片菜单，再收搜索命中（都不关面板模式 —— 面板不是模态）。
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("takeover").hidden) { closeTakeover(); return; }
+    const cm = $("chip-model-menu"), cp = $("chip-policy-menu");
+    if ((cm && !cm.hidden) || (cp && !cp.hidden)) { closeChipMenus(); return; }
+    if (document.querySelector(".sidebar.open")) { toggleBots(false); if ($("bots-toggle")) $("bots-toggle").focus(); return; }
+    const hits = $("chat-hits");
+    if (hits.classList.contains("open")) { hits.classList.remove("open"); hits.replaceChildren(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); togglePanel(); }
+  });
+  initChat(); initPanelResizer(); initScreenRec(); initRoutines(); initPalette();
+  syncTopbar();
+  renderDesktop($("mini-desk"), false);
+  setPanel("computer", true);
+  // 面板在 ≤1000px 是覆盖层（fixed 340）：默认展开会盖住发送键 ⇒ 窄窗首帧/变窄时自动收起。
+  // ⛔ 必须排在上面的 setPanel(..., true) 之后（否则被重新打开）。只单向收起，不自动弹出。
+  syncPanelTier();
+  window.addEventListener("resize", syncPanelTier);
+  if (!invoke) {
+    $("ping-out").textContent = "非 Tauri 环境：静态预览 only";
+    renderThreadEmpty();
+    return;
+  }
+  // 每步独立消化失败：一个读口坏了不拖垮其它读口（boot 链不断）。
+  await refreshConvoList().catch(() => {});
+  await loadConvos().catch(() => {});
+  await refreshDesk().catch(() => {});
+  refreshRecState();
+  loadRoutines().catch(() => {});
+  await loadTasks().catch(() => {});
+  await loadSettings().catch(() => {});
+  await loadApprovals().catch(() => {});
+  await loadScreenRecordings().catch(() => {});
+  $("ping-out").textContent = "本地 shell 就绪";
+}
+boot();
+</script>
+</body>
+</html>

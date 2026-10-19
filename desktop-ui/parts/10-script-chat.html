@@ -1,0 +1,381 @@
+// ── 会话历史列表（演示 bot-row 语汇：有机头像 38 + 名/时 + 预览行）──
+let convoListCache = [];
+function renderConvoList(filter = "") {
+  const box = $("convo-list");
+  if (!box) return;
+  box.replaceChildren();
+  const q = (filter || "").toLowerCase();
+  const items = convoListCache.filter((c) => !q || (c.title || "").toLowerCase().includes(q));
+  if (!items.length) {
+    const empty = el("div", convoListCache.length ? "无匹配会话" : "暂无会话");
+    empty.className = "list-empty";
+    box.appendChild(empty);
+    return;
+  }
+  for (const c of items) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "bot-row" + (c.id === activeConvo ? " is-active" : "");
+    row.appendChild(organicAvatar(38, c.id, convoColor(c.id), false));
+    const copy = document.createElement("div"); copy.className = "bot-copy";
+    const meta = document.createElement("div"); meta.className = "bot-meta";
+    const name = document.createElement("span"); name.className = "bot-name";
+    name.textContent = (c.pinned ? "📌 " : "") + (c.title || "(未命名)") + (c.archived ? "（归档）" : "");
+    const time = document.createElement("span"); time.className = "bot-time";
+    time.textContent = relTime(c.last_at);
+    meta.appendChild(name); meta.appendChild(time);
+    const prev = document.createElement("span"); prev.className = "bot-preview";
+    prev.textContent = c.preview || (c.unread ? c.unread + " 条未读" : "（暂无消息）");
+    copy.appendChild(meta); copy.appendChild(prev);
+    row.appendChild(copy);
+    row.onclick = async () => {
+      activeConvo = c.id;
+      syncTopbar();
+      await loadMessages(c.id).catch(() => {});
+      renderConvoList($("sidebar-search")?.value || "");
+      // 对标 demo selectBot：切会话即收窄窗抽屉；routine 编辑态回电脑面板。
+      if (window.matchMedia && window.matchMedia("(max-width:760px)").matches) toggleBots(false);
+      if (panelMode === "routine") setPanel("computer", true);
+    };
+    box.appendChild(row);
+  }
+}
+async function refreshConvoList() {
+  if (!invoke) return;
+  try {
+    const res = await invoke("convo_list");
+    convoListCache = res.convos || [];
+    if (!activeConvo || !convoListCache.some((c) => c.id === activeConvo)) {
+      activeConvo = convoListCache.length ? convoListCache[0].id : null;
+    }
+    renderConvoList($("sidebar-search")?.value || "");
+  } catch (e) { /* 静默失败：列表保持旧值 */ }
+}
+// 旧 select 已删；保留 loadConvos 名字给旧调用点：刷新列表 + 载入当前会话。
+async function loadConvos() {
+  await refreshConvoList();
+  if (activeConvo) await loadMessages(activeConvo).catch(() => {});
+  else { renderThreadEmpty(); refreshAttachTray(); }
+  syncTopbar();
+}
+function syncTopbar() {
+  const who = activeConvo || "neobot";
+  const box = $("active-avatar");
+  if (box) box.replaceChildren(organicAvatar(28, who, convoColor(who), false));
+  const name = $("active-name");
+  const c = convoListCache.find((x) => x.id === activeConvo);
+  if (name) name.textContent = c ? (c.title || "(未命名)") : "neobot";
+  const input = $("chat-input");
+  if (input) input.placeholder = "给 " + (c ? (c.title || "neobot") : "neobot") + " 发消息…";
+  const t = $("panel-title");
+  if (t && panelMode === "computer") t.textContent = panelTitleText();
+  applyRecLabels();
+}
+// ── 附件托盘（作曲家 + 号）：本会话库存，与 CLI `neobot attach` 同源 ──
+function fmtSize(n) {
+  const b = Number(n) || 0;
+  if (b < 1024) return b + " B";
+  if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+  return (b / 1048576).toFixed(1) + " MB";
+}
+async function refreshAttachTray() {
+  const box = $("attach-tray");
+  if (!box) return;
+  if (!invoke || !activeConvo) { box.hidden = true; box.replaceChildren(); return; }
+  let rows = [];
+  try { rows = (await invoke("attachment_list", { convoId: activeConvo })).attachments || []; }
+  catch (e) { rows = []; }
+  box.replaceChildren();
+  box.hidden = !rows.length;
+  for (const a of rows) {
+    const chip = document.createElement("span"); chip.className = "attach-chip";
+    const nm = document.createElement("span"); nm.className = "chip-name"; nm.textContent = a.name;
+    nm.title = a.name;
+    const sz = document.createElement("span"); sz.className = "chip-size"; sz.textContent = fmtSize(a.size);
+    const x = document.createElement("button");
+    x.type = "button"; x.className = "chip-x"; x.title = "移除附件";
+    x.setAttribute("aria-label", "移除 " + a.name);
+    x.innerHTML = iconSVG("x", 12);
+    x.onclick = async () => {
+      try { await invoke("attachment_remove", { id: a.id }); await refreshAttachTray(); toast("已移除 " + a.name, "success"); }
+      catch (e) { toast("移除失败：" + e, "error"); }
+    };
+    chip.appendChild(nm); chip.appendChild(sz); chip.appendChild(x);
+    box.appendChild(chip);
+  }
+}
+// 单条消息行（rakazo MessageRow：user 右对齐奶油气泡 / bot 左对齐深底气泡）。
+function appendMessageRow(log, m) {
+  const role = m.role === "user" ? "user" : "bot";
+  const row = document.createElement("div");
+  row.className = "msg-row " + role;
+  const body = document.createElement("div"); body.className = "msg-body";
+  const bubble = document.createElement("div"); bubble.className = "bubble " + role;
+  // 助手回复渲染 markdown（流式期仍是纯文本，收尾重载即美颜）；用户消息恒纯文本。
+  if (role === "bot") bubble.innerHTML = renderMarkdown(m.text);
+  else bubble.textContent = m.text;
+  body.appendChild(bubble);
+  // 复制按钮：整条消息原文（模型回复常是代码/命令，复制是高频动作；悬停显形）。
+  const actions = document.createElement("div"); actions.className = "msg-actions";
+  const cp = document.createElement("button");
+  cp.className = "mini-btn"; cp.title = "复制消息全文"; cp.setAttribute("aria-label", "复制");
+  cp.innerHTML = iconSVG("copy", 14);
+  cp.onclick = () => {
+    const done = () => toast("已复制", "success");
+    if (navigator.clipboard) navigator.clipboard.writeText(m.text).then(done, () => toast("复制失败", "error"));
+    else toast("剪贴板不可用", "error");
+  };
+  actions.appendChild(cp);
+  body.appendChild(actions);
+  row.appendChild(body);
+  log.appendChild(row);
+  return row;
+}
+function renderThreadEmpty() {
+  const log = $("chat-log");
+  const box = document.createElement("div");
+  box.className = "empty-thread";
+  const strong = document.createElement("strong"); strong.textContent = "开始一段对话";
+  box.appendChild(strong);
+  const name = activeName();
+  box.appendChild(document.createTextNode("给 " + name + " 发消息，安排第一件事；它会建任务、跑工具、把结果交回这条线程。"));
+  log.replaceChildren(box);
+}
+async function loadMessages(cid) {
+  if (!cid) { renderThreadEmpty(); refreshAttachTray(); return; }
+  // 成本行与消息并取（失败不挡消息：成本是注记，转录是正文）。
+  try {
+    const c = await invoke("convo_cost", { convoId: cid });
+    const unk = c.unmeasured ? "（" + c.unmeasured + " 轮未知）" : "";
+    const marks = ((c.trims ? " · 修剪" + c.trims : "") + (c.degraded ? " · 降级" + c.degraded : ""));
+    $("chat-cost").textContent = "$" + Number(c.total_usd).toFixed(4) + " · " + c.turns + " 轮" + unk + marks;
+  } catch (e) { $("chat-cost").textContent = ""; }
+  const res = await invoke("convo_messages", { convoId: cid });
+  const log = $("chat-log"); log.replaceChildren();
+  let prevAt = null;
+  for (const m of res.messages || []) {
+    // rakazo time-separators：首条 / 跨天 / ≥15min 插居中分隔符。
+    const at = m.at || null;
+    if (at && needsTimeSep(at, prevAt)) {
+      const sep = document.createElement("div");
+      sep.className = "time-sep";
+      sep.textContent = fmtTimeSep(at);
+      log.appendChild(sep);
+    }
+    if (at) prevAt = at;
+    appendMessageRow(log, m);
+  }
+  if (!(res.messages || []).length) renderThreadEmpty();
+  if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+  refreshAttachTray();
+}
+// U2 会话流：图钉纪律：更新列表前记是否贴底（容差 40px），
+// 贴底才自动滚到底；在上翻阅历史绝不抢夺。composer 输入框同一 IME 双锁。
+let chatPinned = true;
+let scrollPinLockedUntil = 0;
+function toggleSearch(open) {
+  const row = $("chat-search-row");
+  const want = open === undefined ? !row.classList.contains("open") : open;
+  row.classList.toggle("open", want);
+  if (want) $("chat-search").focus();
+}
+function initChat() {
+  const log = $("chat-log");
+  const sb = $("scroll-bottom");
+  log.addEventListener("scroll", () => {
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    chatPinned = atBottom;
+    if (!atBottom) scrollPinLockedUntil = Date.now() + 150;
+    sb.classList.toggle("show", !atBottom);
+  });
+  sb.onclick = () => { log.scrollTop = log.scrollHeight; chatPinned = true; sb.classList.remove("show"); };
+  const input = $("chat-input");
+  const sendBtn = $("chat-send");
+  const stopBtn = $("chat-cancel");
+  let flightId = null;
+  let streamBuf = "";
+  const listen = window.__TAURI__?.event?.listen;
+  const syncSendBtn = () => { sendBtn.disabled = !input.value.trim() || !!flightId; };
+  const growInput = () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 132) + "px";
+  };
+  input.addEventListener("input", () => { growInput(); syncSendBtn(); });
+  syncSendBtn();
+  const ensureStream = async () => {
+    if (ensureStream.done || !listen) return;
+    // 合帧刷新：delta 可能逐 token 到达，逐条全量 innerHTML 重渲染是 O(n²)；
+    // 攒进 streamBuf 后每帧（≤60fps）只渲染一次。窗口隐藏时 rAF 会停，退回 16ms 定时器。
+    let streamFlushQueued = false;
+    const flushStream = () => {
+      streamFlushQueued = false;
+      const b = $("chat-stream");
+      if (!b) return;
+      // 流式实时 markdown（未闭合代码块按段落展示，闭合即刻成块；escHtml 先行保 XSS 安全）。
+      const bubble = b.querySelector(".bubble") || b;
+      bubble.classList.remove("typing");
+      bubble.innerHTML = renderMarkdown(streamBuf);
+      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+    };
+    const queueStreamFlush = () => {
+      if (streamFlushQueued) return;
+      streamFlushQueued = true;
+      const raf = (document.hidden || !window.requestAnimationFrame)
+        ? ((fn) => setTimeout(fn, 16))
+        : window.requestAnimationFrame.bind(window);
+      raf(flushStream);
+    };
+    await listen("chat-delta", (e) => {
+      const p = e.payload || {};
+      if (flightId && p.convo_id !== flightId) return;
+      streamBuf += (p.delta || "");
+      queueStreamFlush();
+    });
+    await listen("chat-done", async (e) => {
+      const p = e.payload || {};
+      if (flightId && p.convo_id !== flightId) return;
+      flightId = null;
+      stopBtn.hidden = true;
+      $("top-status").classList.remove("show");
+      syncSendBtn();
+      if (p.error) { $("chat-status").textContent = "失败：" + p.error; return; }
+      activeConvo = p.convo_id;
+      await refreshConvoList();
+      await loadMessages(p.convo_id).catch(() => {});
+      await refreshDesk().catch(() => {});
+      syncTopbar();
+      const STATUS_CN = { done: "完成", continue: "继续", needs_clarification: "需澄清", blocked: "被拦（安全策略）", waiting: "等待中" };
+      $("chat-status").textContent = (STATUS_CN[p.status] || ("status=" + (p.status || "?"))) + " · engine=" + (p.engine || "?");
+    });
+    // 两路注册全成后才置位：注册失败保持未 done ⇒ 下次发送可重试（曾因先置位⇒首败毒化，症状=静默丢消息）。
+    ensureStream.done = true;
+  };
+  const send = async () => {
+    const text = input.value;
+    if (!text.trim() || flightId) return;
+    // 事件通道注册失败不再静默：显式报错并保留输入（曾因 listen 被 ACL 拒而整条链路静默死）。
+    try { await ensureStream(); }
+    catch (e) { $("chat-status").textContent = "发送失败（事件通道注册）：" + (e?.message || e); return; }
+    input.value = "";
+    growInput(); syncSendBtn();
+    $("chat-status").textContent = "发送中…";
+    // 用户行即时上屏（rakazo 乐观投递：不等服务端回环）。
+    const optimistic = appendMessageRow(log, { role: "user", text });
+    if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+    try {
+      const cid = activeConvo || null;
+      const res = await invoke("chat_send_stream", { convoId: cid, text: text, title: null });
+      flightId = res.convo_id;
+      streamBuf = "";
+      activeConvo = res.convo_id;
+      // 流式行 = rakazo progress 行：气泡先三点，后真文（演示线程无逐条头像）。
+      const row = document.createElement("div");
+      row.className = "msg-row bot"; row.id = "chat-stream";
+      const body = document.createElement("div"); body.className = "msg-body";
+      const bubble = document.createElement("div"); bubble.className = "bubble bot typing";
+      bubble.appendChild(workingIndicator());
+      body.appendChild(bubble); row.appendChild(body);
+      log.appendChild(row);
+      if (chatPinned && Date.now() > scrollPinLockedUntil) log.scrollTop = log.scrollHeight;
+      stopBtn.hidden = false;
+      $("top-status").classList.add("show");
+      syncSendBtn();
+      stopBtn.disabled = false;
+      $("chat-status").textContent = "流式中…（可取消）";
+      syncTopbar();
+    } catch (e) {
+      optimistic.remove();  // 投递失败：乐观行撤回，不谎报已发出
+      $("chat-status").textContent = "发送失败：" + e;
+    }
+  };
+  window.cancelFlight = async () => {
+    if (!flightId) return;
+    try {
+      const r = await invoke("chat_cancel", { convoId: flightId });
+      $("chat-status").textContent = r.cancelled ? "已请求取消…" : "无在飞轮";
+    } catch (e) { $("chat-status").textContent = "取消失败：" + e; }
+  };
+  sendBtn.onclick = send;
+  stopBtn.onclick = () => window.cancelFlight();
+  input.addEventListener("keydown", (e) => {
+    // IME 双锁：合成中 Enter 不发；Shift+Enter 换行（rakazo multiline）。
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      send();
+    }
+  });
+  $("attach-btn").onclick = async () => {
+    if (!invoke) return toast("浏览器预览无桌面写口（附件走 Tauri 命令）", "info");
+    try {
+      const r = await invoke("attachment_add", { convoId: activeConvo || null });
+      if (r.cancelled) return;
+      if (r.convo_id && r.convo_id !== activeConvo) {
+        // 空库时后端按文件名建了会话：切过去并载入（空线程 + 新托盘）。
+        activeConvo = r.convo_id;
+        await refreshConvoList();
+        syncTopbar();
+        await loadMessages(activeConvo).catch(() => {});
+      }
+      await refreshAttachTray();
+      toast("已附加 " + r.name, "success");
+    } catch (e) { toast("附件失败：" + e, "error"); }
+  };
+  $("chat-search-toggle").onclick = () => toggleSearch();
+  const doSearch = async () => {
+    const q = $("chat-search").value;
+    if (!q.trim()) return;
+    let res;
+    try { res = await invoke("convo_search", { query: q, convoId: null, limit: 20 }); }
+    catch (e) { $("chat-hits").textContent = "搜索失败：" + e; return; }
+    const box = $("chat-hits"); box.replaceChildren();
+    box.classList.add("open");
+    for (const h of res.hits || []) {
+      const row = document.createElement("div"); row.className = "hit";
+      const t = document.createElement("div"); t.className = "hit-title";
+      t.textContent = h.convo_title + " · " + (h.role === "user" ? "我" : "neobot");
+      const s = document.createElement("div"); s.className = "hit-text";
+      s.textContent = h.snippet;
+      row.appendChild(t); row.appendChild(s);
+      row.title = "跳到该会话";
+      row.onclick = async () => {
+        activeConvo = h.convo_id;
+        syncTopbar();
+        await loadMessages(h.convo_id).catch(() => {});
+        renderConvoList($("sidebar-search")?.value || "");
+      };
+      box.appendChild(row);
+    }
+    if (!(res.hits || []).length) box.appendChild(el("div", "无命中"));
+  };
+  $("chat-search-go").onclick = doSearch;
+  $("chat-search").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.nativeEvent?.isComposing && e.keyCode !== 229) doSearch();
+  });
+  const flagOf = () => {
+    const c = convoListCache.find((x) => x.id === activeConvo);
+    return { pinned: !!(c && c.pinned), archived: !!(c && c.archived) };
+  };
+  $("chat-pin").onclick = async () => {
+    const id = activeConvo; if (!id) return;
+    const wasPinned = flagOf().pinned;
+    const r = await invoke("convo_pin", { id, pinned: !wasPinned }).catch((e) => ({ error: String(e) }));
+    const msg = r.error ? ("失败：" + r.error) : ("已" + (wasPinned ? "解钉" : "钉选"));
+    $("chat-flag").textContent = msg;
+    toast(msg, r.error ? "error" : "success");
+    await refreshConvoList();
+  };
+  $("chat-archive").onclick = async () => {
+    const id = activeConvo; if (!id) return;
+    const wasArchived = flagOf().archived;
+    const r = await invoke("convo_archive", { id, archived: !wasArchived }).catch((e) => ({ error: String(e) }));
+    const msg = r.error ? ("失败：" + r.error) : ("已" + (wasArchived ? "解归档" : "归档"));
+    $("chat-flag").textContent = msg;
+    toast(msg, r.error ? "error" : "success");
+    await refreshConvoList();
+  };
+}
+// 联网搜索/抓取（2026-10-18 整合撤除手操面）：web_search / web_fetch 是 agent 工具
+// （nt_agent 工具环 2452-2453 注册），对话内自动调用即「插件化自动调用」；
+// 原「搜索」面板（web-q / web-url / web-out）连同 initWeb 一并删除。
+// Tauri 命令本体保留（后端能力未动，只是不再有专属手操面板）。
+

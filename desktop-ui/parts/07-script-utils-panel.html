@@ -1,0 +1,249 @@
+// rakazo WorkingIndicator：三点脉冲药丸（1100ms 循环，星点 0/367/734ms）
+function workingIndicator() {
+  const w = document.createElement("span");
+  w.className = "working-dots";
+  w.setAttribute("aria-label", "正在处理");
+  for (let i = 0; i < 3; i++) {
+    const d = document.createElement("span");
+    d.className = "dot";
+    w.appendChild(d);
+  }
+  return w;
+}
+// ── 时间戳/分隔符（rakazo time-separators.ts 逐值移植：首条/跨天/≥15min 插分隔）──
+function dayNum(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; }
+function needsTimeSep(cur, prev) {
+  const d = new Date(cur);
+  if (isNaN(d.getTime())) return false;
+  if (prev === undefined || prev === null) return true;
+  const b = new Date(prev);
+  if (isNaN(b.getTime())) return false;
+  return dayNum(d) !== dayNum(b) || (d.getTime() - b.getTime()) >= 15 * 60000;
+}
+function fmtTimeSep(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  const daysAgo = dayNum(now) - dayNum(d);
+  if (daysAgo === 0) return "今天 " + hm;
+  if (daysAgo === 1) return "昨天 " + hm;
+  if (daysAgo > 1 && daysAgo < 7) return "周" + "日一二三四五六"[d.getDay()] + " " + hm;
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+}
+// 侧栏相对时间（后端 last_active 是 ISO 串）
+function relTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const min = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return min + " 分";
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + " 时";
+  const dy = Math.floor(hr / 24);
+  if (dy === 1) return "昨天";
+  if (dy < 7) return dy + " 天";
+  const now = new Date();
+  if (d.getFullYear() === now.getFullYear()) return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日";
+}
+// 区间时长（routine 间隔 → 人话）
+function intervalText(secs) {
+  const s = Number(secs) || 0;
+  if (s % 604800 === 0 && s >= 604800) return "每 " + (s / 604800) + " 周";
+  if (s % 86400 === 0 && s >= 86400) return "每 " + (s / 86400) + " 天";
+  if (s % 3600 === 0 && s >= 3600) return "每 " + (s / 3600) + " 小时";
+  if (s % 60 === 0 && s >= 60) return "每 " + (s / 60) + " 分钟";
+  return "每 " + s + " 秒";
+}
+// Toast 通知：操作反馈（成功/失败/信息），3s 自动消失。
+function toast(msg, type = "info") {
+  const c = $("toast-container");
+  if (!c) return;
+  const t = document.createElement("div");
+  t.className = "toast " + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; setTimeout(() => t.remove(), 300); }, 3000);
+}
+// ── 迷你 markdown 渲染（零依赖、CSP 安全）：先整体转义 HTML，再做块级/行内替换。
+// XSS 门：唯一 innerHTML 注入点 = 渲染产物（输入已 escHtml）。
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function mdInline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return "\u0001" + (codes.length - 1) + "\u0001"; });
+  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" rel="noopener">$1</a>');
+  s = s.replace(/\u0001(\d+)\u0001/g, (_, i) => "<code>" + codes[+i] + "</code>");
+  return s;
+}
+function renderMarkdown(text) {
+  const lines = escHtml(text || "").split("\n");
+  const out = []; let inCode = false, codeBuf = [], listBuf = [], listOrdered = false;
+  const flushList = () => {
+    if (listBuf.length) {
+      const tag = listOrdered ? "ol" : "ul";
+      out.push("<" + tag + ">" + listBuf.map((li) => "<li>" + mdInline(li) + "</li>").join("") + "</" + tag + ">\n");
+      listBuf = []; listOrdered = false;
+    }
+  };
+  for (const line of lines) {
+    if (inCode) {
+      if (/^\s*```/.test(line)) { out.push("<pre class='payload'><code>" + codeBuf.join("\n") + "</code></pre>\n"); codeBuf = []; inCode = false; }
+      else codeBuf.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) { flushList(); inCode = true; continue; }
+    const h = line.match(/^(#{1,4})\s+(.*)$/);
+    if (h) { flushList(); out.push("<strong>" + mdInline(h[2]) + "</strong>\n"); continue; }
+    const ol = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (ol) { if (listBuf.length && !listOrdered) flushList(); listOrdered = true; listBuf.push(ol[1]); continue; }
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    if (li) { if (listBuf.length && listOrdered) flushList(); listOrdered = false; listBuf.push(li[1]); continue; }
+    flushList();
+    out.push(mdInline(line) + "\n");
+  }
+  if (inCode && codeBuf.length) out.push("<pre class='payload'><code>" + codeBuf.join("\n") + "</code></pre>\n");
+  flushList();
+  return out.join("");
+}
+// 链接点击：Tauri opener 插件在位则外开；否则复制到剪贴板（不劫持 webview 导航）。
+document.addEventListener("click", (e) => {
+  const a = e.target.closest ? e.target.closest("a[href]") : null;
+  if (!a) return;
+  e.preventDefault();
+  const url = a.getAttribute("href") || "";
+  const opener = window.__TAURI__ && window.__TAURI__.opener && window.__TAURI__.opener.openUrl;
+  if (opener) { opener(url).catch(() => toast("打开失败：" + url, "error")); return; }
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(
+      () => toast("链接已复制：" + url, "info"),
+      () => toast(url, "info"));
+  } else { toast(url, "info"); }
+});
+function el(tag, text) { const e = document.createElement(tag); e.textContent = text; return e; }
+
+// ── 面板模式切换（旧的 view 切换 → 右栏模式；showView 保留为别名）────
+// 2026-10-18 整合后模式收口：computer / routine / tasks / settings（导航 3 行）。
+// approvals 并入 tasks；memory/diag 收进 settings 分区；web 撤除（能力在 agent 工具环）；
+// screenrec 并入 computer。分层器仍按 data-mode 找 .pmode，删掉的模式不会再被选中。
+const PANEL_TITLES = { computer: "电脑", routine: "routine", tasks: "任务",
+  settings: "设置" };
+let panelMode = "computer";
+// 面板内的名字都跟着当前会话走（演示里是「Inbox Manager’s computer」同款动态标题）
+function activeName() {
+  const c = convoListCache.find((x) => x.id === activeConvo);
+  return c ? (c.title || "neobot") : "neobot";
+}
+function panelTitleText() {
+  if (panelMode !== "computer") return PANEL_TITLES[panelMode] || "neobot";
+  return activeName() + " 的电脑";
+}
+let recordingActive = false;
+function applyRecLabels() {
+  const pill = $("rec-pill");
+  if (pill) pill.hidden = !recordingActive;
+  const label = $("screen-label");
+  if (label) label.textContent = activeName() + " 的屏幕" + (recordingActive ? " · 录制中" : "");
+}
+function setPanel(mode, open) {
+  if (mode) panelMode = mode;
+  const frame = $("app");
+  const wantOpen = open === undefined ? true : open;
+  frame.classList.toggle("panel-collapsed", !wantOpen);
+  // 显示器按钮是「电脑面板」专属开关（对标 demo toggleComputer），其它模式亮着时它不算按下。
+  $("panel-toggle").setAttribute("aria-pressed", String(wantOpen && panelMode === "computer"));
+  for (const s of document.querySelectorAll(".pmode")) s.classList.toggle("active", s.dataset.mode === panelMode);
+  for (const b of document.querySelectorAll("#sb-menu .menu-row")) b.classList.toggle("active", b.dataset.mode === panelMode && wantOpen);
+  const t = $("panel-title");
+  if (t) t.textContent = panelTitleText();
+  if (panelMode === "computer" && wantOpen) { loadRoutines().catch(() => {}); refreshRecState(); refreshDesk().catch(() => {}); applyRecLabels(); loadScreenRecordings().catch(() => {}); }
+  // 任务面 = 待审批 + 最近任务（2026-10-18 合并）：两口同刷，视图两个区块。
+  if (panelMode === "tasks" && wantOpen) { loadTasks().catch(() => {}); loadApprovals().catch(() => {}); }
+  if (panelMode === "settings" && wantOpen) loadSettings().catch(() => {});
+}
+function showView(name) { setPanel(name, true); }
+function togglePanel() {
+  const collapsed = $("app").classList.contains("panel-collapsed");
+  setPanel(panelMode, collapsed);
+}
+// 显示器按钮语义（对标 demo `toggleComputer`）：已在电脑面板 ⇒ 收起；否则切回电脑面板。
+function toggleComputerPanel() {
+  const collapsed = $("app").classList.contains("panel-collapsed");
+  if (!collapsed && panelMode === "computer") { setPanel("computer", false); return; }
+  setPanel("computer", true);
+}
+// ── 右栏拖拽调宽（2026-10-18 用户指令）：拖时即时改 CSS 变量 --panel-w，
+// 抬手落盘 desktop.json（set_panel_width，命令算账 + 重启由快照回灌）；
+// 双击复位缺省。宽度 = 视口右缘 - 指针 x（面板贴右）；钳制与后端同口径
+// 260..=1200。注入面只有一处（本文件），08 的 loadSettings 只做回灌。
+const PANEL_W_MIN = 260, PANEL_W_MAX = 1200, PANEL_W_DEFAULT = 340;
+function applyPanelWidth(w) {
+  if (typeof w !== "number" || !isFinite(w)) return;
+  const clamped = Math.min(PANEL_W_MAX, Math.max(PANEL_W_MIN, Math.round(w)));
+  document.documentElement.style.setProperty("--panel-w", clamped + "px");
+}
+function initPanelResizer() {
+  const h = $("panel-resizer");
+  if (!h) return;
+  let dragging = false;
+  const widthAt = (clientX) => window.innerWidth - clientX;
+  const persist = (w) => { if (invoke) invoke("set_panel_width", { width: w }).catch(() => {}); };
+  h.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    h.classList.add("dragging");
+    document.body.style.userSelect = "none";
+    e.preventDefault();
+  });
+  // 监听挂 window：指针离开 8px 抓手后拖动仍连续（不依赖 pointer capture）。
+  window.addEventListener("pointermove", (e) => { if (dragging) applyPanelWidth(widthAt(e.clientX)); });
+  const finish = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    h.classList.remove("dragging");
+    document.body.style.userSelect = "";
+    const w = Math.min(PANEL_W_MAX, Math.max(PANEL_W_MIN, Math.round(widthAt(e.clientX))));
+    applyPanelWidth(w);
+    persist(w);
+  };
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+  h.addEventListener("dblclick", () => { applyPanelWidth(PANEL_W_DEFAULT); persist(PANEL_W_DEFAULT); });
+}
+// ── 窄窗会话抽屉（对标 demo：汉堡开；遮罩 / 关闭钮 / Esc / 选中会话即收）──
+function toggleBots(open) {
+  const sb = document.querySelector(".sidebar"), btn = $("bots-toggle"), scrim = $("sb-scrim");
+  if (!sb || !btn || !scrim) return;
+  const want = open === undefined ? !sb.classList.contains("open") : !!open;
+  sb.classList.toggle("open", want);
+  btn.setAttribute("aria-expanded", String(want));
+  scrim.hidden = !want;
+  if (want) { const s = $("sidebar-search"); if (s) s.focus(); }
+}
+// ── 侧栏用户菜单（对标 rakazo：模式入口收进用户行 Popover，不再常驻标签墙）──
+function setUserMenu(open) {
+  const menu = $("sb-menu"), btn = $("sb-user");
+  if (!menu || !btn) return;
+  menu.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  if (open) {
+    const rows = Array.from(menu.querySelectorAll(".menu-row"));
+    const target = menu.querySelector(".menu-row.active") || rows[0];
+    if (target) target.focus();
+  }
+}
+function toggleUserMenu() {
+  const menu = $("sb-menu");
+  if (!menu) return;
+  setUserMenu(menu.hidden);
+}
+// 窄窗（≤1000px）面板退化为覆盖层：展开会盖住作曲家发送键，故首帧与变窄时自动收起。
+function syncPanelTier() {
+  if (!window.matchMedia || !window.matchMedia("(max-width:1000px)").matches) return;
+  if (!$("app").classList.contains("panel-collapsed")) setPanel(panelMode, false);
+}
