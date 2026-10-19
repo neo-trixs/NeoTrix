@@ -493,3 +493,38 @@
 - V-D 后 lib 全量复跑（12:01 完；他窗 WIP 同在编译面）：**14190 passed / 1 failed / 41 ignored**（66.2s；编译 2m37s）——唯一红 = 他窗**新增**测试 `l1_action::nt_tui_app::tests::test_slash_vim_keys_reach_machine_and_close_writes_back`（`:3857` 断言 `VIM:NORMAL`）。归因取证：① 11:05 批 V 链无此测；② `git show HEAD:` 版文件无此测；③ 该文件此刻仍 ` M`（WIP +86 行，自含 `status_line`×4）。⇒ 与 15-B 两文件零因果路径；本批 6 文件相关测试全过、他域零红。⚠️ 待他窗 WIP 落定后宜复跑收全绿基线。
 - **下批候选**：PG 第一步 B · MCP 默认配置 · 审计 UI 真浏览器实测 · §15.5 未覆盖边界抽查 · R9-P1–P4（冻结）。
 - **重章**：本节追加后 re-stamp（`verify` rc=0；新章 sha 见同名 `.attest`；§14 时代章 sha=`ce7ea831c252`）。
+
+## 16. 批 VI：PG 上机（第一步 B）+ MCP 默认配置真宿主（2026-10-19 12:1x–13:4x）
+
+### 16.0 提交台账（本地 `feat/multi-agent-absorb-2026-10-08`）
+
+- `19484ee4b` feat(trade): PG 上机生产侧——V10 DDL 双兼容修复 + trade_migration_ddl 存取器 + 003↔V4 parity 补钉（`nt_trade_store.rs` 1 文件 63+/18−）。
+- `5943cf2da` test(trade): PG 上机集成测 nt_trade_pg_e2e（`TRADE_PG_DSN` 门控·缺失即 skip）（+`Cargo.toml` [[test]] required-features=["postgres"] + `migrations/README.md` 解封；3 文件 245+/10−）。
+- `c9869d6c3` feat(neobot): trade 域 MCP stdio 服务器——P1-4 默认采购配置真宿主（4 文件 931+，含 e2e 门）。
+
+### 16.1 PG：第一步 B 闭环（DDL 上机 + DSN 门控集成测）
+
+- 探针四连（`psql` 直打本机 PG16）：A `AUTOINCREMENT` PG `syntax error`（**V10 真缺陷**）；B `INTEGER PRIMARY KEY` PG 可建但省略 id 违 NOT NULL；C SQLite 侧去 AUTOINCREMENT 仍自增（双兼容成立）；D 001/002/003 彩排全绿（7 表 + 30 索引）。
+- 生产修复（`19484ee4b`）：V10 → `id INTEGER PRIMARY KEY`（双兼容注）；`TRADE_SCHEMA_MIGRATIONS` 常量化（migrate() 同源）；`pub fn trade_migration_ddl() -> [&'static str; 11]` 存取器；7 处桩报文去陈旧。⚠️ 他处 `AUTOINCREMENT` 尚有 9 处（非本批范围、未声称双兼容）。
+- 集成测（`5943cf2da`）：`neotrix-core/tests/nt_trade_pg_e2e.rs` —— scratch schema `nt_trade_pgtest`（开场重置 + 收尾清理，可重跑）；断言 12 生产表 + 2 事件表 + 版本表 + 002 审计列 + 客户/审计 round-trip + 版本记账（真常量 `TRADE_SCHEMA_VERSION`）。
+- 验证链全绿：STEP1 `check --lib` rc=0 · STEP2 `--features postgres --test` rc=0 · T1 **门控证伪**：默认构建直呼该目标 cargo 报 `requires the features: postgres` rc=101 · T2 无 DSN skip rc=0 · T3 真跑绿（首跑单点红：`MAX(version)` i64/INT8 vs INT4 ⇒ `::bigint` 投影后绿；修复外无红）· T3b scratch 清零 · T4/T4b `--lib nt_trade` 185 passed（含新钉 `schema_pg_parity_v3`）· 幂等复跑绿。
+- 真跑命令：`TRADE_PG_DSN='postgresql://neo@127.0.0.1:5432/postgres' cargo test -p neotrix --features postgres --test nt_trade_pg_e2e`。
+
+### 16.2 MCP：默认采购配置结构性不可拉起 → 真宿主落位
+
+- 侦察（两条 stub 链）：客户端真 stdio（`McpStdioSession`）而 server 侧全空——`default_procurement_mcp_servers` 三条 `neobot trade … --stdio` 无对应子命令；`neotrix mcp-server`（`main.rs:165` → `entry/consciousness.rs::run_mcp_server`）亦为纯桩（`eprintln!("MCP server not yet implemented")`）。
+- 修复选择：修默认配置无门（仓内**无任何可用 stdio MCP server**）⇒ 落 `Trade` 子命令（§15.7 两路之「落 Trade 子命令」）。
+- 落地（`c9869d6c3`）：`nt_trade_mcp.rs` NDJSON JSON-RPC 2.0 服务端（initialize/tools/list/tools/call/ping）；三域 12 工具（4/7/1）透传 core `/v1/trade/*`，经 `execute_trade_call` 同 allowlist（`build_trade_call` 路径全部对账 `nt_trade_routes` 冻结表）；CLI 三命令与默认配置**逐字一致**；配置读取 best-effort（env 兜底）。
+- 边界（诚实）：未知方法 -32601 / 未知工具 -32602 / 参数缺失与后端失败 = `isError` 内容（**分家**，模型可纠正重试）；⛔ 未动 `neotrix mcp-server` 桩（下批候选）。
+- 门与证据：
+  - **先红后绿**：e2e 先跑 rc=101（客户端诊断捕获 `error: unrecognized subcommand 'trade'`）→ 实施后 `2 passed`；`nt_trade_mcp_e2e.rs` 用默认配置逐字驱动真二进制（`CARGO_BIN_EXE_neobot`），工具数 4/7/1 钉死。
+  - 单元 13 passed：目录计数/帧形状/通知不回/-32601/-32602/参数缺失/路径段拒越界/12 工具路由映射×allowlist 对账/query 编码/桩 core GET+POST 往返/后端拒连 isError。
+  - **两进程冒烟**（真 core + 真二进制）：A PR 建单落库（`PR-SMOKE1` Submitted/ProcurementManager）→ API 读回 total:1；B 询价域建单（`INQ-SMK2` Draft）→ 读回；C 库存域空态诚实 `{"items":[],"total":0}`；stderr 零噪音、双向 rc=0。
+- 回归：`cargo check -p neotrix-neobot --all-targets` rc=0（含 bin，无 unused 告警）；`cargo check -p neotrix --lib` rc=0（加法性）。
+
+### 16.3 环境与收工自查（2026-10-19 12:1x–13:4x）
+
+- 门记录：lock audit（两批 .rs 改动后各重跑）**0 可疑 rc=0**；mem gate OPEN（重构建前）；`nt_worktree_gate.sh check` = rc=0。
+- 他窗并发（**不碰**）：`desktop-ui/*` ×8、`nt_neocode.rs`、`gateway/execution.rs`/`mod.rs`、`nt_core_code_search.rs`、`consciousness_bridge.rs`、`capability_registry.json` 等 WIP；他窗提交频繁（HEAD 于本批期间由 `639c8ec93` 漂至含 `d6ebc22e9`/`648b0e48b`/`0b6f469e7`，本批三笔间插落于其上，提交后 `-S` 归属自查通过）。主 target 多链竞争常态（build/artifact/file lock 等待多次）。
+- 下批候选：**审计 UI 真浏览器实测**（camofox/cliclick 已装）· `neotrix mcp-server` 桩狙击（或并入 trade MCP 复用）· §15.5 未覆盖边界抽查 · R9-P1–P4（冻结）。
+- **重章**：本节追加后 re-stamp（新章 sha 见同名 `.attest`）。
