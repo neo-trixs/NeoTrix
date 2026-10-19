@@ -1898,7 +1898,7 @@ mod tests {
         .expect("edit pdf");
         let doc = lopdf::Document::load_mem(&out).expect("reload edited pdf");
         let page_id = *doc.get_pages().get(&1).expect("page 1");
-        let content_data = doc.get_page_content(page_id).expect("page content");
+        let content_data = doc.get_page_content(page_id);
         let content = lopdf::content::Content::decode(&content_data).expect("decode content");
         assert!(
             content.operations.iter().any(|op| op.operator == "re"),
