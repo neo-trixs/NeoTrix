@@ -1587,6 +1587,23 @@
       "read_only": true,
       "when_not": "只核**静态事实**（id 库存/动作表/invoke 键名/cmd 注册/引用对账），不跑渲染、不点 UI、不判视觉 —— 交互与渲染仍需真窗门 nt_neobot_realprobe.py；改了 parts 或 main.rs 后必须 --update 重生成 desktop-ui/ui-contract.json 再提交（否则漂移门红）",
       "spec": "docs/architecture/absorption/ABSORPTION-NSH-UI-2026-10-19.md（吸收 longbridge/nsh：模型可读契约 + 框架自带检查 + 拒绝信息教修法）"
+    },
+    {
+      "id": "nt-neobot-realprobe",
+      "query": [
+        "真窗回归",
+        "real window probe",
+        "neobot 桌面回归",
+        "启动横幅回归",
+        "发送链路回归",
+        "桌面壳真窗门",
+        "重试按钮"
+      ],
+      "tool": "python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest",
+      "kind": "gate",
+      "read_only": true,
+      "when_not": "不带 --selftest = 跑完整真窗门：会起隔离实例（NEOBOT_DATA_DIR 临时目录）、抢前台、注入真实点击/键盘 ⇒ 运行前确认无人正用机器；只覆盖 R1–R3 三环（boot 亮横幅/点重试隐/发送失败重亮），不覆盖录屏、任务详情、bundle 产物；纯静态自证（夹具 A–F，含 osacompile 语法校验）走 --selftest，CI 只接此形态",
+      "spec": "docs/architecture/neobot/NEOBOT-PRODUCT-READINESS-2026-10-19.md（§1 P0 发送链路静默死 + §5#5 启动期依赖提示面）"
     }
   ],
   "excluded": {

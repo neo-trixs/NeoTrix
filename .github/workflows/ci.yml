@@ -582,6 +582,11 @@ jobs:
       - name: UI contract gate — parts ↔ ui-contract.json (drift + 静态判据)
         run: python3 plugins/scripts/ops/nt_ui_contract.py --check --strict
 
+      # realprobe 真窗门只接 --selftest（纯夹具 A–F，无 GUI）：完整门要抢前台
+      #   启真实例，不进 CI；夹具含 osacompile 语法校验（5 个 AX 模板必须可编译）。
+      - name: realprobe gate selftest (fixtures A–F, no GUI)
+        run: python3 plugins/scripts/ops/nt_neobot_realprobe.py --selftest
+
       # 顺手把 `neotrix-neobot` 也拉进来：它是**叶子 crate**（无 `neotrix` 依赖）
       #   ⇒ 依赖子树已被上一条编好，几乎不额外花时间，却白拿 479 条测试
       #   —— 而这 479 条此前**从未**在任何 CI 路径上跑过
