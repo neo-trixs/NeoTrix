@@ -89,3 +89,16 @@
 - **LICENSES.md**：L326 已在册；本次无改动。
 - **KB**：1 条 `repository` 节点经 `neotrix-experience absorb-node` 写入（收据见交接记录）。
 - **本文档**：`docs/architecture/absorption/ABSORPTION-XERJ-2026-10-19.md`。
+
+---
+
+## §6 后续进展（2026-10-19 21:25 复核 · 状态更新，非原判更正）
+
+> 本档写于 10:37（`222880afd`）；下列进展均在其后 ⇒ **原判在写档时点成立，保留**；本节只登记状态变化。
+
+| # | 原判 | 进展（证据） | 现状态 |
+|---|---|---|---|
+| 6 | MCP 发布面漂移门 = 路线图 | ① `ba052fb84`（11:16）交付 `plugins/scripts/ops/nt_mcp_schema_gate.py`（`--dump/--check/--selftest`；头注明写「机制就绪·未接线」——当时确无 live 发布面）；② `ada36d5de`（14:32）**真 stdio MCP 宿主 + opencode 生产接线**（`neotrix mcp-server`）；③ `be46cb076`（21:00）工具面 2→5 ⇒「无 live 发布面」阻塞**已解除**；④ 本会话端到端实测：`--selftest` 活绿死红四类全过；`--dump/--check` 对真宿主 rc=0（快照 5 工具：consciousness_status/tick + web_act/fetch/search） | **待接线**（三步已文档化于脚本头；live 需一次性管道包装，实测形如 `bash -c 'printf <initialize+tools/list 帧> \| <bin> mcp-server'`） |
+| 11 | 仓根无 `llms.txt` = 路线图 | `464da8c69`（11:11）T7 立根 `llms.txt`（＋check-layout/DOCMAP 双侧同步） | ✅ **已完成** |
+
+**复核后 xerj 侧真余项 = 1**：AST 符号索引（`neotrix-core/src/l2_perception/nt_core_code_search.rs:500` `extract_symbols` 为正则逐行；仓内无 tree-sitter 依赖）。

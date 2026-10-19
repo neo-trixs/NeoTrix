@@ -204,3 +204,12 @@ divisions）；`convert.sh`+`install.sh`（上游仓 scripts 目录）一源转�
 - **KB（nodes）**：9 条 `repository` 节点已并入 2026-10-19 合并批写入
   （payload `/tmp/nodes_all_2026-10-19.json`；批收据 `smelt_node_1792376899_12`，written=12）。
 - **本文档**：`docs/architecture/absorption/ABSORPTION-USER-BATCH-9-2026-10-19.md`。
+
+---
+
+## §6 后续进展（2026-10-19 21:25 复核 · 状态更新，非原判更正）
+
+> 本档写于 10:37（`222880afd`）；下列进展在其后，原判保留。
+
+- **`llms.txt`（§矩阵 L116 行）→ ✅ 已完成**：`464da8c69`（11:11）T7 立根 `llms.txt`（写档后 34 分钟）。
+- ⇒ 本批「路线图 ×3」复核后 **3→2**：session 记忆隔离（`--session-id` 查询隔离候选，未排期）/ headless Ghidra 适配（REA 外部引擎候选，未接）。
