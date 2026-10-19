@@ -211,7 +211,7 @@ clap = { version = "4", features = ["derive"] }
 colored = "2"
 indicatif = "0.18"
 clap_complete = "4"
-wasmtime = { version = "42", optional = true }
+wasmtime = { version = "48.0.6", optional = true }
 aes-gcm = "0.10"
 keyring = { version = "3", optional = true }
 rkyv = { version = "0.8", features = ["std", "bytecheck"], optional = true }

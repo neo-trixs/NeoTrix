@@ -9,12 +9,12 @@
 
 ## 1. 结果摘要（before → after，均为 `--all-features`）
 
-| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | 第三轮后（§10） | **第四轮后（§11）** |
-|---|---|---|---|---|---|
-| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** |
-| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** | **48（39 vuln + 9 unmaintained + 0 wildcard）** |
-| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） | ok（同上） |
-| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） | 1（同上） |
+| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | 第三轮后（§10） | 第四轮后（§11） | **第五轮后（§12）** |
+|---|---|---|---|---|---|---|
+| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** |
+| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** | **48（39 vuln + 9 unmaintained + 0 wildcard）** | **40（31 vuln + 9 unmaintained + 0 wildcard）** |
+| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） | ok（同上） | ok（同上） |
+| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） | 1（同上） | 1（同上） |
 
 ⚠️ **口径差备忘**：默认 feature 跑（无 `--all-features`）下 sandbox/self-update 簇不可见
 （本轮实测 before=22 vuln + 9 unmaintained + 5 wildcard；all-features before=59+12+6）。
@@ -58,18 +58,18 @@
 | 测试（neotrix lib） | `cargo test -p neotrix --lib` | 首跑 rc=101：**他窗 WIP 中间态**（见 §6），重试结果见 handoff |
 | deny 前后 | §1 表（洁净基线 worktree 对照） | bans 6→0；advisories −8 |
 
-## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第四轮后 48**）
+## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第五轮后 40**）
 
 | 簇 | 块数 | 宿主链 | 裁决 |
 |---|---|---|---|
-| **agent-sandbox**（sandbox feature，可选） | **31** | wasmtime 41 ×17 + wasmtime-wasi 41 ×8 + im-rc/bitmaps/sized-chunks ×3 + hickory-proto 0.25.2 ×2（←hickory-resolver←agent-fetch）+ unsafe-libyaml ×1（←serde_yaml←wasm-compose）—— 全在 agent-sandbox 0.4.0 链上 | **上游卡死**：agent-sandbox 0.4.0 已是 crates.io 最新（2026-10-19 探）⇒ 仅监控，不立项 |
-| **我方 wasmtime 42.0.2 直引** | **8** | `neotrix-core` → wasmtime 42（`dep:wasmtime`，sandbox feature） | **侦察完成，条件 NO-GO**：8 块仅在 **48.0.6+ / ≥49.0.3** 全清；MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）。46.0.3/47.0.4 兼容钉版但只清 3/8；API 面 19 行全稳定（43→49 release notes 逐版核对） |
+| **agent-sandbox**（sandbox feature，可选） | **31** | wasmtime 41 ×17 + wasmtime-wasi 41 ×8 + im-rc/bitmaps/sized-chunks ×3 + hickory-proto 0.25.2 ×2（←hickory-resolver←agent-fetch）+ unsafe-libyaml ×1（←serde_yaml←wasm-compose）—— 全在 agent-sandbox 0.4.0 链上 | **上游卡死**：agent-sandbox 0.4.0 已是 crates.io 最新（2026-10-19 探）⇒ 仅监控，不立项；其中 6 个 advisory ID（0114/0222/0269/0316/0327/0363）与旧 wasmtime 42 双影响，仅随上游抬 41 可清（§12） |
+| **我方 wasmtime 直引** | ~~8~~ → **0** | ~~wasmtime 42（`dep:wasmtime`，sandbox feature）~~ → 42.0.2 离树、48.0.6 入树（`dep:wasmtime`，sandbox feature） | ✅ 已修（§12）：显式决策抬钉版 1.94.0→1.95.0（已获批）+ manifest 一行 + **代码 0 行**（`check -p neotrix --features sandbox` rc=0，15m11s 冷编译）；6 个旧 advisory ID 为 dual-affect wasmtime 41（见上行） |
 | **rustls 0.21 + webpki 0.101** | ~~5~~ → **0** | rustls 0.21.12 ×2 + webpki 0.101.7 ×3（←tokio-rustls 0.24）—— **全清**（sct 0.7.1 顺带离树） | ✅ 已修（§10）：rustls→0.23 + tokio-rustls→0.26，ring provider 显式化（与树内 hyper-rustls 统一，零新增依赖）+ `_NoCertVerifier` danger 4 方法 + 握手冒烟测试入库 |
 | **zip** | ~~9~~ → **3** | 1.1.4 与 2.4.2 **双离**（三宿主升 zip 9 + self_update 1.3.1→^9）；残 8.6.0←anydoc 0.2.4（最新，卡上游） | ✅ 已修（§8）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
 | **self_update 0.42** | ~~3~~ → **0** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 —— **全清** | ✅ 已修（§8）：0.42→1.3.1（default 集即原 `["rustls"]` 等价面）；API 零改动（check4 rc=0 实证）；归档路径行为建议随下次真实发布验证 |
-| **长尾上游** | ~~7~~ → **6** | ~~fxhash（←selectors 0.25←scraper 0.19.1）~~ ✅ 已清（§11）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash ✅ **已清（§11）**：scraper→0.27.0（**代码 0 行**，check rc=0 一次过）· selectors 0.38 以 rustc-hash 替代 ⇒ 0.2.1 离树。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
+| **长尾上游** | ~~7~~ → **6** | ~~fxhash（←selectors 0.25←scraper 0.19.1）~~ ✅ 已清（§11）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser 0.25.1（←lopdf **0.42**（0.44 已弃）+ neotrix-core 死声明 + neotrix-types pdf.rs 实调 6 处 + **pdf-inspector 1.19←anydoc 0.2.4**）· bincode 2.0.1（全系停维；←neotrix 本体直引） | fxhash ✅ **已清（§11）**。其余：zim / tun-rs 上游最新仍带（监控）；**bincode = 唯一可清项**（唯一依赖者 = neotrix 本体；代码面仅 `save.rs` 3 调用点 ⇒ 轮 6 候选：换格式 + legacy 兼容，见 §12.5）；**ttf-parser = 上游卡死（修正）**：lopdf 0.44 已弃 ttf-parser，但 **pdf-inspector（←anydoc）弧卡上游** ⇒ 我方三弧（死声明/升 0.44/迁 skrifa）全清亦不足以清块，见 §12.5 |
 
-块数核对（第四轮后）：31 + 8 + ~~5~~ + 3 + 0 + 6 = **48** ✓（净清 1 = fxhash；第三轮快照为 49）
+块数核对（第五轮后）：31 + ~~8~~ + ~~5~~ + 3 + 0 + 6 = **40** ✓（净清 8 = wasmtime 42 直引离树；第四轮快照为 48）
 
 ## 6. 并发注记（按纪律记录，不归因他人）
 
@@ -160,9 +160,9 @@ cargo deny --all-features check
 
 1. ~~rustls 0.21 → 0.23（清 5）~~ —— ✅ **已完成（§10）**。
 2. ~~**scraper → 0.27.0（清 1，fxhash）**~~ —— ✅ **已完成（§11）**：1 行 manifest + **代码 0 行**（check rc=0 一次过实证）；fxhash 0.2.1 离树。
-3. **wasmtime 42 → 48.0.6 / ≥49.0.3（清 8）** —— **侦察完成，条件 NO-GO**：8 块仅在 48.0.6+/≥49.0.3 全清，但 MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）；46.0.3/47.0.4 兼容钉版但只清 3/8。API 面（19 行调用）与 feature 面均无需改代码（43→49 release notes 逐版核对）。
+3. ~~**wasmtime 42 → 48.0.6（清 8）**~~ —— ✅ **已完成（§12）**：显式决策获批（2026-10-19 本会话）抬钉版 1.94.0→1.95.0 + manifest 一行；**代码 0 行**（check --features sandbox rc=0，15m11s）；全 8 块清，其中 6 个旧 ID 因 dual-affect wasmtime 41 保留（上游卡死链，见 §5）。
 4. anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
-5. 长尾 6 块：zim / tun-rs 上游卡死（最新版仍带）；bincode 全系停维（清账需**换库**，非升版）；ttf-parser 可迁 skrifa（择机）。
+5. 长尾 6 块：zim / tun-rs 上游卡死（最新版仍带，监控）；**bincode 2.0.1 = 唯一可清项**（唯一依赖者 = neotrix 本体；代码面仅 `save.rs` 3 调用点 ⇒ 轮 6：换格式 + legacy 兼容）；~~ttf-parser 可迁 skrifa~~ —— **修正：上游卡死**（lopdf 0.44 已弃 ttf-parser，但 pdf-inspector（←anydoc 2.0.4）弧仍在 ⇒ 仓内三弧全清不足以清块，见 §12.5；死声明/升 lopdf 卫生可另立小轮）。
 
 ## 11. 第四轮：scraper 0.19.1 → 0.27.0（2026-10-19 同会话续）
 
@@ -258,3 +258,73 @@ cargo deny --all-features check
 
 - **ring provider 选择依据**：树内 rustls 0.23.46 现有 feature 面 = `log,logging,ring,std,tls12`（经 hyper-rustls←reqwest）；我方声明 `default-features = false, features = ["ring","std","tls12","logging"]` 与树统一 ⇒ **零新增依赖**、无双 provider 歧义（`builder_with_provider` 显式注入，不依赖进程默认 provider）。
 - 同批离树节点：`rustls 0.21.12` · `rustls-webpki 0.101.7` · `sct 0.7.1` · `tokio-rustls 0.24.1`（净锁 −2 节点）；入锁：`tokio-rustls 0.26.5`。
+
+## 12. 第五轮：wasmtime 42.0.2 → 48.0.6 + 钉版 1.94.0 → 1.95.0（2026-10-19 同会话续）
+
+> 承接 §9 第 3 项。前置决策 = **显式工具链抬版**（`rust-toolchain.toml` 自带纪律：改 = 一次需全量 CI 绿的显式决策；用户已裁定 1.95.0，非 1.96/1.99）。
+> 净清 **8 块**（48→40）；bans / licenses / sources 维持绿；**代码 0 行**（侦察预判 = 实证）。
+> 本轮特殊：改工具链 ⇒ 验证采用**双轨** —— 主工作树（含他窗 WIP，仅记录用）+ **洁净 worktree（HEAD + 本轮构建文件，权威数字）**。
+
+### 12.1 已清（净 −8 块）
+
+| crate | advisory | 修法 |
+|---|---|---|
+| wasmtime 42.0.2 → **48.0.6** | RUSTSEC-2026-0114 / 0222 / 0269 / 0316 / 0327 / 0359 / 0362 / 0363（8 块，全 vulnerability） | ① `rust-toolchain.toml` 1.94.0→1.95.0（显式决策，已获批）；② `neotrix-core/Cargo.toml:214` wasmtime `"42"`→`"48.0.6"`（sandbox feature 可选依赖）；**代码 0 行**。0359/0362 彻底消失；其余 6 ID 为 dual-affect wasmtime 41（agent-sandbox 卡死链，见 §5），仅随上游抬 41 可清 |
+
+### 12.2 变更面（5 文件 + 2 文档）
+
+- `rust-toolchain.toml`：channel 1.94.0 → **1.95.0**（+ 决策注记）
+- `neotrix-core/Cargo.toml`：`wasmtime = { version = "48.0.6", optional = true }`（:214）
+- `Cargo.lock`：wasmtime 42 族离锁（`winch-codegen 42.0.2` / `wasmtime-internal-winch 42.0.2` 移除）；48.0.6 族入锁；`wit-component 0.254.2` 新增；`wit-parser 0.244.0→0.254.2`
+- `.cargo/audit.toml` / `deny.toml`：注记同步（wasmtime 48 / 1.95 口径）
+- 文档：本文件 §1/§5/§9/§12 · `TODO.yml`
+- **工具链双轨实录**：本机 PATH 默认 brew rust 1.94.0（`rust-toolchain.toml` 对 brew rust 不生效）；rustup 1.95.0 在 `~/.cargo/bin`（不在 PATH）⇒ 本轮命令一律 `export PATH="$HOME/.cargo/bin:$PATH"`。他窗继续用 brew 1.94 不受影响（产物按 metadata hash 并存）
+- **CI 口径实证**：`deny.yml` = EmbarkStudios/cargo-deny-action@v2；`security-audit.yml` = `cargo deny check all`（均未显式 `--all-features` ⇒ 本地 `--all-features` = 严格超集）；CI 工具链（`setup-rust-toolchain@v1` 读 `rust-toolchain.toml`）满足新 MSRV
+
+### 12.3 验证（双轨，2026-10-19）
+
+**洁净 worktree 轨（权威）**：`.worktrees/round5-verify` @ `d4634d5ab` + 本轮 3 构建文件（toolchain/manifest/lock，`diff -q` 核对 ✓）
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| 测试 | `cargo test -p neotrix --lib` | **14256 passed / 2 failed / 41 ignored**（146.82s）—— 2 失败 = `nt_policy::tests::{test_response_cache_all_pinned_at_capacity_keeps_capacity_bound, test_response_cache_key_covers_temperature_role_tool_calls}`，**HEAD 既有红态**（引入提交 `e520913ab`「P2 影子必要性闸门 + F1 语义缓存止血」，他窗 TDD 红 → 修复 WIP 在飞），与本轮零相关（0 行 .rs）；旧 api_proxy 4 例 **全 ok**（`71dc9712f` 转正生效） |
+| check1 | `cargo check -p neotrix --features sandbox` | **rc=0**（13m21s 冷编译）—— wasmtime 48.0.6 全 API 面编译通过 |
+| check2 | `cargo check --all-targets -p neotrix` | **rc=0** |
+| onnx | `cargo check -p neotrix --features onnx` | **rc=0**（11m36s）—— 闭合主树 fgates onnx 红的归因 |
+
+**主工作树轨（并行记录，含他窗 WIP 污染）**
+
+| 步骤 | 结果 |
+|---|---|
+| check1 `--features sandbox`（17:21） | rc=0（15m11s，706 编译单元，零 error/warning） |
+| fgates `--quick` | **FAIL: feature(s) broken: onnx sandbox** —— 5/7 绿（desktop / gateway-http / ios-bridge / simd-vsa / wecom-channel）；onnx/sandbox 红 = 他窗 `nt_policy.rs` WIP 中途态（E0308×9；mtime 18:05→18:22 迭代，其后 simd-vsa 转绿 ⇒ 编译面已修复）。洁净等价证据见上表 check1(sandbox) / onnx 双绿 |
+| deny `--all-features check` | **40 块**（31 vuln + 9 unmaintained + 0 wildcard）；wasmtime 42 残留 = **0**；bans/licenses/sources 绿 |
+| test / check2 | 主树队列中（他窗 cargo 争锁；补充轨，权威值以上表为准） |
+
+### 12.4 复跑（第五轮新增）
+
+```sh
+# 洁净 worktree（数字只信干净检出）
+git worktree add --detach .worktrees/round5-verify HEAD
+cp rust-toolchain.toml .worktrees/round5-verify/
+cp neotrix-core/Cargo.toml .worktrees/round5-verify/neotrix-core/
+cp Cargo.lock .worktrees/round5-verify/
+cd .worktrees/round5-verify && export PATH="$HOME/.cargo/bin:$PATH"
+cargo test -p neotrix --lib
+cargo check -p neotrix --features sandbox
+cargo check --all-targets -p neotrix
+cargo check -p neotrix --features onnx
+
+# 账目（主树即可，deny 只看 lock/manifest）
+cargo deny --all-features check   # 40 = 31 + 9 + 0
+```
+
+原始输出：`/tmp/wasmtime-round-*.log` · `/tmp/round5-clean-*.log`。
+
+### 12.5 顺带侦察（第六轮候选；两条旧判断已证伪）
+
+1. **bincode 2.0.1（1 块）= 唯一真实可清块**：唯一依赖者 = `neotrix` 本体（非传递）；代码面 = `neotrix-core/src/l5_cognition/nt_mind/nt_game/render/save.rs` 3 调用点（`:50`/`:61`/`:169`，`bincode::serde` + `config::legacy()`）；`SaveGame` 全平凡字段（无 enum/自引用），已有 `migrate()` 钩子。换格式（JSON / bincode1-legacy 手写解码嗅探）可清，**需兼容策略决策（接受断档 or 旧档迁移）** ⇒ 轮 6 唯一需用户决策项。
+2. **ttf-parser「可迁 skrifa」证伪 = 上游卡死**：依赖者全景 = ① `lopdf 0.42`（`neotrix-core/Cargo.toml`；0.44 已弃 ttf-parser，树内 0.44 是 pdf-inspector 拉的）；② `neotrix-core/Cargo.toml:237` `ttf-parser = "0.25"` **死声明**（零引用）；③ `crates/neotrix-types/src/core/file_parser/pdf.rs` 6 处实调；④ **`pdf-inspector 1.19`（←`anydoc 0.2.4`）仍带 ttf-parser**。⇒ 我方三弧（删死声明 / 升 lopdf 0.44 / 迁 skrifa）全清亦**不足以清块**（pdf-inspector 弧卡上游）。卫生项可另立小轮（删死声明 + lopdf 0.42→0.44，deny 计数不变）。
+3. **zim / tun-rs**：上游最新仍带（memmap + rustc-serialize ×2 / paste），仅监控。
+4. **agent-sandbox 0.4.0（←wasmtime 41）**：31 块卡上游；其中 6 个 advisory ID 与旧 wasmtime 42 dual-affect，仅随上游抬 41 可清。
+5. **zip 8.6.0（←anydoc）**：3 块，卡 anydoc 上游。

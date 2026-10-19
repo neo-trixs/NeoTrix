@@ -14,6 +14,10 @@
 #     cargo-nextest 0.9.146 (1.91)、cargo-llvm-cov 0.9.1 (1.87)，均 ≤ 1.94 ⇒ 不被钉版卡住。
 #
 # 纪律：改这个文件 = 一次需要全量 CI 绿的显式决策；⛔ 不要顺手改、不要在旁路 PR 里偷抬。
+# 2026-10-19 抬版（显式决策，本会话获批）：1.94.0 → 1.95.0 —— wasmtime 42→48.0.6 清
+#   8 块 RUSTSEC 的 MSRV 硬前置（wasmtime 48.0.6 需 rustc ≥1.95）；本地经 rustup
+#   （~/.cargo/bin，1.95.0 已装）验证；brew 1.94 仍是 PATH 默认 ⇒ 他窗短期不受影响。
+#   与 TODO.yml ci-clippy-1.99-lint-drift（1.95–1.99 漂移清账后向 1.99 抬版）方向一致。
 [toolchain]
-channel = "1.94.0"
+channel = "1.95.0"
 components = ["clippy", "rustfmt"]

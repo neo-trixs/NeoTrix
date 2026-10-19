@@ -5,14 +5,16 @@
 [advisories]
 ignore = [
     # wasmtime 41.0.4 — 经 agent-sandbox 0.4.0（最新版）传递，sandbox feature 启用时进入构建图。
-    #   agent-sandbox 上游未升级 wasmtime；直接声明的 wasmtime 42.0.2 已满足 RUSTSEC-2026-0091。
+    #   agent-sandbox 上游未升级 wasmtime；直接声明的 wasmtime 已于 2026-10-19 抬至 48.0.6
+    #   （原 42.0.2；48.0.6 亦满足 RUSTSEC-2026-0091）。
     "RUSTSEC-2026-0085", "RUSTSEC-2026-0086", "RUSTSEC-2026-0087", "RUSTSEC-2026-0088",
     "RUSTSEC-2026-0089", "RUSTSEC-2026-0092", "RUSTSEC-2026-0093", "RUSTSEC-2026-0094",
     "RUSTSEC-2026-0095", "RUSTSEC-2026-0096", "RUSTSEC-2026-0099", "RUSTSEC-2026-0114",
     "RUSTSEC-2026-0222",
     # wasmtime-wasi 41.0.4 — 与 wasmtime 41 同源（agent-sandbox 传递），上游无修复。
     "RUSTSEC-2026-0149", "RUSTSEC-2026-0182", "RUSTSEC-2026-0188",
-    # wasmtime 42.0.2 — RUSTSEC-2026-0091 solution 已含 >=42.0.2（audit 误报，实际已修复）。
+    # wasmtime 直引 @48.0.6（2026-10-19 自 42.0.2 抬版）— RUSTSEC-2026-0091 solution 含
+    # >=42.0.2（audit 误报，实际已修复）；保留豁免以覆盖 agent-sandbox 的 wasmtime 41 链。
     "RUSTSEC-2026-0091",
     # quick-xml 0.37.5 — 经 self_update 0.42 传递，self-update feature 启用时进入。DoS 类非 RCE。
     "RUSTSEC-2026-0118", "RUSTSEC-2026-0195",
