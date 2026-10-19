@@ -497,26 +497,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
-name = "bincode"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36eaf5d7b090263e8150820482d5d93cd964a81e4019913c972f4edcc6edb740"
-dependencies = [
- "bincode_derive",
- "serde",
- "unty",
-]
-
-[[package]]
-name = "bincode_derive"
-version = "2.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf95709a440f45e986983918d0e8a1f30a9b1df04918fc828670606804ac3c09"
-dependencies = [
- "virtue",
-]
-
-[[package]]
 name = "bit-set"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3727,15 +3707,15 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "lopdf"
-version = "0.42.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25aab26d99567469098e64a02f42679f8965c6401263eefa31d8f2dcc37a221c"
+checksum = "5e2ec995d822e05cabc3f06d196ee43650af3fe4fe38012cacb35e0c3d113b68"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.3",
  "bitflags 2.13.2",
- "cbc 0.1.2",
+ "cbc 0.2.1",
  "chrono",
- "ecb 0.1.2",
+ "ecb 0.2.1",
  "encoding_rs",
  "flate2",
  "getrandom 0.4.3",
@@ -3743,17 +3723,16 @@ dependencies = [
  "itoa",
  "jiff",
  "log",
- "md-5 0.10.6",
+ "md-5 0.11.0",
  "nom 8.0.0",
  "rand 0.10.3",
  "rangemap",
  "rayon",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "stringprep",
  "thiserror 2.0.21",
  "time",
- "ttf-parser",
- "weezl 0.1.12",
+ "weezl",
 ]
 
 [[package]]
@@ -3782,7 +3761,7 @@ dependencies = [
  "sha2 0.11.1",
  "stringprep",
  "thiserror 2.0.21",
- "weezl 0.2.1",
+ "weezl",
 ]
 
 [[package]]
@@ -4061,7 +4040,6 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.21.7",
- "bincode",
  "bitflags 2.13.2",
  "blake2",
  "bytes",
@@ -4097,7 +4075,7 @@ dependencies = [
  "keyring",
  "lazy_static",
  "log",
- "lopdf 0.42.0",
+ "lopdf 0.44.0",
  "lru",
  "lz4_flex",
  "md-5 0.10.6",
@@ -4113,6 +4091,7 @@ dependencies = [
  "notify",
  "noyalib",
  "nt-computer-cdp",
+ "nt-jailbreak-detect",
  "nt-neocode-rules",
  "nt-term-viz",
  "nt_core_capability_tree",
@@ -4156,7 +4135,6 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "tracing-subscriber",
- "ttf-parser",
  "tun-rs",
  "unicode-normalization",
  "url",
@@ -4245,9 +4223,10 @@ dependencies = [
  "ed25519-dalek",
  "hmac",
  "log",
- "lopdf 0.42.0",
+ "lopdf 0.44.0",
  "neotrix-gateway",
  "neotrix-types",
+ "nt-jailbreak-detect",
  "nt_core_capability_tree",
  "rand 0.8.8",
  "regex",
@@ -4300,7 +4279,7 @@ dependencies = [
  "hex",
  "hmac",
  "log",
- "lopdf 0.42.0",
+ "lopdf 0.44.0",
  "lru",
  "once_cell",
  "quick-xml 0.41.0",
@@ -4505,6 +4484,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "nt-jailbreak-detect"
+version = "0.23.0"
+dependencies = [
+ "base64 0.21.7",
+ "regex",
 ]
 
 [[package]]
@@ -8498,12 +8485,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
-name = "unty"
-version = "0.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
-
-[[package]]
 name = "ureq"
 version = "2.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8613,12 +8594,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "virtue"
-version = "0.0.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "051eb1abcf10076295e815102942cc58f9d5e3b4560e46e53c21e8ff6f3af7b1"
 
 [[package]]
 name = "vswhom"
@@ -8898,12 +8873,6 @@ dependencies = [
  "windows 0.62.2",
  "windows-core 0.62.2",
 ]
-
-[[package]]
-name = "weezl"
-version = "0.1.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "weezl"
