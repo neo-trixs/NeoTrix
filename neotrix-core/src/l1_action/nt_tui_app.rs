@@ -1284,8 +1284,25 @@ impl NtTuiApp {
                 // T2 回合镜像：新窗＝新轮起点（drive 每轮呈一窗；只镜像不篡，
                 // DESIGN-NEOCODE-T2-REWIND-2026-10-17 §T2-3）。
                 self.turn_starts.push(self.messages.len());
+                // F9 并行修复（2026-10-19）：围栏体是**数据**不是散文——入档折叠会把
+                // >FOLD_LIMIT 的行截断加 `… N chars folded` 标记，毁掉围栏源（模型
+                // 单行长 JSON ⇒ 必解析失败只能回退原文）。围栏态用与渲染侧同源的
+                // MdStream；围栏外行照旧折（replay 契约不变）。边界：跨窗未闭合围栏
+                // 按窗新起态（模型整轮成对输出是常态；渲染侧全量重扫兜底）。
+                // F9 并行修复（2026-10-19）：围栏体是**数据**不是散文——入档折叠会把
+                // >FOLD_LIMIT 的行截断加 `… N chars folded` 标记，毁掉围栏源（模型
+                // 单行长 JSON ⇒ 必解析失败只能回退原文）。围栏态用与渲染侧同源的
+                // MdStream；围栏外行照旧折（replay 契约不变）。边界：跨窗未闭合围栏
+                // 按窗新起态（模型整轮成对输出是常态；渲染侧全量重扫兜底）。
+                let mut md = MdStream::new();
                 for line in window.lines() {
-                    self.state.transcript.push(fold_long_line(line));
+                    let in_fence = md.in_fence();
+                    let _ = md.feed_line(line);
+                    if in_fence {
+                        self.state.transcript.push(line.to_string());
+                    } else {
+                        self.state.transcript.push(fold_long_line(line));
+                    }
                 }
                 self.state.demands = demands;
                 self.state.scroll = 0;
@@ -3422,16 +3439,20 @@ fn render_transcript_app(
     area: ratatui::layout::Rect,
     app: &NtTuiApp,
 ) {
+    let title = transcript_title(&app.state.goal, app.state.scroll, area.width);
+    let block = Block::default().borders(Borders::ALL).title(title);
+    // F9 并行修复（2026-10-19）：条目拿**内区宽**（扣边框，`block.inner` 仓内正典）
+    // ——此前直传 `area.width`，OpenUI 卡片按外宽渲染、右边框被内区裁掉 2 列。
+    let inner = block.inner(area);
     let items: Vec<ListItem> = transcript_lines(
         &app.state.transcript,
         app.state.scroll,
-        area.width as usize,
+        inner.width as usize,
     )
     .into_iter()
     .map(ListItem::new)
     .collect();
-    let title = transcript_title(&app.state.goal, app.state.scroll, area.width);
-    let list = List::new(items).block(Block::default().borders(Borders::ALL).title(title));
+    let list = List::new(items).block(block);
     f.render_widget(list, area);
 }
 
@@ -4718,6 +4739,126 @@ mod tests {
             narrow.lines().count() > wide.lines().count(),
             "窄帧多行：narrow={narrow:?} wide={wide:?}"
         );
+    }
+
+    /// ★ F9 冒烟（2026-10-19 真实模型输出批次）：多组件 pretty JSON 走生产摄入
+    /// （Demands 窗镜像）→ 生产渲染全链；组件上屏、源 JSON 与围栏线形状正确。
+    #[test]
+    fn test_openui_smoke_realistic_model_output_dashboard() {
+        let json = "{\n  \"type\": \"card\",\n  \"title\": \"交接状态面板\",\n  \"children\": [\n    {\"type\": \"text\", \"content\": \"F9 OpenUI 围栏已接线。\"},\n    {\"type\": \"row\", \"children\": [\n      {\"type\": \"text\", \"content\": \"测试全绿\"},\n      {\"type\": \"text\", \"content\": \"审计 0 可疑\"}\n    ]},\n    {\"type\": \"chart\", \"chart_type\": \"bar\", \"data\": [\n      {\"label\": \"openui\", \"value\": 16},\n      {\"label\": \"tui\", \"value\": 101}\n    ]}\n  ]\n}";
+        let window = format!("```openui\n{json}\n```");
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.on_event(UiEvent::Demands { window, demands: vec![] });
+        let text = flat_text(&transcript_lines(&app.state.transcript, 0, 72));
+        assert!(!text.contains("\"type\""), "源 JSON 不上屏：{text}");
+        assert!(text.contains("交接状态面板"), "{text}");
+        assert!(
+            text.contains("测试全绿") && text.contains("审计 0 可疑"),
+            "row 列上屏：{text}"
+        );
+        assert!(text.contains('█'), "chart 条上屏：{text}");
+    }
+
+    /// ★ F9 冒烟：模型输出截断/写坏（真实失败态）⇒ 原文回退，不吞行、不谎画。
+    /// 两种真实形态：坏 JSON 带收栏；未完 JSON 无收栏（转录截断 flush）。
+    #[test]
+    fn test_openui_smoke_truncated_model_output_falls_back_raw() {
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        // (a) 半截 JSON + 收栏：解析必败 ⇒ 原文逐行保留（不上假组件）。
+        let mut app = NtTuiApp::new("g".to_string(), Arc::clone(&pool), vec![], vec![]);
+        app.on_event(UiEvent::Demands {
+            window: "```openui\n{\"type\":\"card\",\"title\":\"半截输出\",\n```".to_string(),
+            demands: vec![],
+        });
+        let text = flat_text(&transcript_lines(&app.state.transcript, 0, 72));
+        assert!(text.contains("\"type\":\"card\""), "原文回退：{text}");
+        assert!(text.contains("```openui"), "开栏线保留：{text}");
+        // (b) 未完 JSON 无收栏（模型被截断）：flush 原文，不替换不吞行。
+        let mut app2 = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app2.on_event(UiEvent::Demands {
+            window: "```openui\n{\"type\":\"text\",\"content\":\"未完".to_string(),
+            demands: vec![],
+        });
+        let text2 = flat_text(&transcript_lines(&app2.state.transcript, 0, 72));
+        assert!(text2.contains("\"type\":\"text\""), "截断围栏原文保留：{text2}");
+        assert_eq!(app2.state.transcript.len(), 2, "不吞行：{text2}");
+    }
+
+    /// ★ F9 冒烟×入档交互证明（并行修复 2026-10-19）：模型单行长 JSON
+    /// （>FOLD_LIMIT）不得在入档折叠中毁掉——围栏内行原样入档，端到端仍渲染。
+    /// 变异：把 Demands 的围栏感知摘掉（恒 fold_long_line）即红（解析败→回退）。
+    #[test]
+    fn test_openui_smoke_long_single_line_survives_ingest_fold() {
+        use crate::l1_action::nt_openui::{ChartType, DataPoint, OpenUiComponent};
+        let data: Vec<DataPoint> = (0..42)
+            .map(|i| DataPoint {
+                label: format!("p{i:02}"),
+                value: (i + 1) as f64,
+            })
+            .collect();
+        let tree = OpenUiComponent::Card {
+            title: "大面板".to_string(),
+            children: vec![OpenUiComponent::Chart {
+                chart_type: ChartType::Bar,
+                data,
+            }],
+        };
+        let json = serde_json::to_string(&tree).expect("序列化");
+        assert!(
+            json.chars().count() > nt_neocode_rules::FOLD_LIMIT,
+            "夹具必须超过折叠阈值：{} chars",
+            json.chars().count()
+        );
+        let window = format!("```openui\n{json}\n```");
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.on_event(UiEvent::Demands { window, demands: vec![] });
+        assert!(
+            !app.state
+                .transcript
+                .iter()
+                .any(|l| l.contains("chars folded")),
+            "围栏内不得折叠"
+        );
+        let text = flat_text(&transcript_lines(&app.state.transcript, 0, 72));
+        assert!(
+            !text.contains("\"label\""),
+            "源 JSON 不上屏（折叠毁体即红）：{text}"
+        );
+        assert!(text.contains("大面板") && text.contains('█'), "{text}");
+    }
+
+    /// ★★ F9 端到端冒烟（帧级，TestBackend）：真实窗口文本（对话窗头 + 结论 +
+    /// openui 围栏 + 内需行）入档 → 帧渲染；卡片**右边框恰好贴内区末列**
+    /// （F9 内区宽修复证明：回退直传 `area.width` 即右边框被裁 2 列 ⇒ 红）。
+    #[test]
+    fn test_openui_smoke_transcript_frame_right_border_fits() {
+        use ratatui::backend::TestBackend;
+        use ratatui::Terminal;
+        let json = "{\"type\":\"card\",\"title\":\"Panel\",\"children\":[{\"type\":\"text\",\"content\":\"ok\"},{\"type\":\"chart\",\"chart_type\":\"bar\",\"data\":[{\"label\":\"a\",\"value\":2},{\"label\":\"b\",\"value\":1}]}]}";
+        let window = format!(
+            "══ 对话窗口 · 晶体任务闭环 ══\n目标：面板\n融合结论（置信 0.80）：见 panel。\n```openui\n{json}\n```\n内需：无，本轮可关闭。"
+        );
+        let pool = Arc::new(NtFreePoolAsk::new(vec![]));
+        let mut app = NtTuiApp::new("g".to_string(), pool, vec![], vec![]);
+        app.on_event(UiEvent::Demands { window, demands: vec![] });
+        let mut term = Terminal::new(TestBackend::new(44, 18)).expect("test backend");
+        term.draw(|f| render_transcript_app(f, f.area(), &app))
+            .expect("draw");
+        let buf = term.backend().buffer().clone();
+        let w = 44usize;
+        let cell = |x: usize, y: usize| buf.content()[y * w + x].symbol();
+        // 外区 44 ⇒ 内区 42（扣边框）：卡片顶框 ┌ 应在 x=1、右边框 ┐ 在 x=42。
+        let top_of_card = (0..18).find(|&y| cell(1, y) == "┌" && cell(42, y) == "┐");
+        assert!(
+            top_of_card.is_some(),
+            "卡片右边框必须可见（传外宽被裁 2 列即红）"
+        );
+        let text: String = buf.content().iter().map(|c| c.symbol()).collect();
+        assert!(text.contains("Panel"), "组件上屏：{text}");
+        assert!(!text.contains("type"), "源 JSON 不上屏：{text}");
+        assert!(text.contains("```openui"), "开栏线保留（dim）：{text}");
     }
 
     /// ★ replay 接线证明：长窗口行入档即折（删 Demands 处的 fold_long_line 即红）。
