@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 20
+  total_items: 19
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -46,7 +46,9 @@ meta:
     6a21fdcce + 7 仓熔炼裁决（记录 ABSORPTION-USER-BATCH-10-2026-10-19.md；3 仓检出前批痕迹：semantica 前批已深吸收 PROV-O /
     juliobsz=MISC8 前批 awwwards / ruflo 前批 mapper 收编；KB 四元组闭环 batch_1792382491_d7a69949653606b4）；他窗 run-67
     4 条同文件已入库（80cf03b8a）⇒ total_items 21。【2026-10-19 T5 落地（本窗）】experience session 作用域查询隔离（query --session-id，81c657737；bin
-    23✓；源 BATCH-9 §2.1）⇒ total_items 20。'
+    23✓；源 BATCH-9 §2.1）⇒ total_items 20。【2026-10-19 T2 余项落地（本窗）】extract_symbols 正则升级（限定符组合/泛型 impl/macro_rules/def
+    + 块注释嵌套剥离 + 名字净化；真/假阳性双夹具 9✓；无新增依赖，cdc3ad895）+ 同批修 consciousness_bridge 单例测试串行锁（全量 lib 14207✓，5fb8d8242）⇒
+    total_items 19。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计发现逐项评审（cargo-deny：22 vulnerability + 9 unmaintained + 5 wildcard bans）
@@ -157,20 +159,6 @@ items:
     148✓ / phase 56✓ / stealth 8✓）+ nt_lock_audit 0 可疑。【C 类】t4 database is locked 已修（KB open 补 5s busy_timeout，与
     field_* 同做法）；stealth 网络直连改 graceful skip（同 test_full_proxy_stack 约定）。余：healing_pipeline SIGSEGV（环境相关）·
     seal_drive D 待 run-67 落地后定策。
-- id: code-search-ast-extraction
-  title: 代码搜索 AST 面收敛：extract_symbols 正则升级（AstCodeSearcher 已于 2026-10-19 退役删除）
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: 'ABSORPTION-VALUE-TASKS-2026-10-19.md §2/D2+D2b + §4/T2；源：ABSORPTION-XERJ-2026-10-19.md §3
-    #2（两 Cargo.toml 无 tree-sitter 实核）。锚：l2_perception/nt_core_code_search.rs:495 extract_symbols（regex，现场重读）·
-    l1_action/nt_act/nt_act_code/ast_searcher.rs 存在但 grep -rln 消费者=1 文件（其自身 mod.rs 注册，无截断枚举）。验收：生产调用点≥1
-    接线证据或书面退役 + 符号夹具真/假阳性对比 + 依赖许可核。⚠️ 邻近：integration-surface-burndown 含 repo-map search_symbol 事项，动手前核状态防重复。【2026-10-19
-    侦察（无截断枚举）】接线证据=0：真实调用 0，唯二引用=自身 +nt_act_code/mod.rs:15,28；无 trait/facade/MCP/CLI 命中；neobot 市场清单无 search
-    条目 ⇒ 接线=净新增无需求证据。裁决块已落盘（ast_searcher.rs 头 + mod.rs 行注， a0bea1e2f）⇒ 建议退役。【2026-10-19 执行】维护者批复“按建议执行”
-    ⇒ ast_searcher.rs 已删除（1113 行）+ mod 注册/重导出移除（commit a7e1e818d；零消费者判据链见该提交）；security-wiring-baseline
-    零引用（无需同步）。 余项：extract_symbols 正则升级（未动）。'
 - id: mcp-tool-schema-drift-gate
   title: MCP 发布面漂移门（机制就绪·待接线）：nt_mcp_schema_gate 已双态自证（活绿/死红四类）；CI 接线待 live 发布面出现
   status: pending

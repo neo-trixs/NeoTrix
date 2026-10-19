@@ -283,3 +283,39 @@ gate rc=0
 ### 14.3 备注
 - fmt：experience 文件族（全部 `#[path]` 模块）属全仓 ci-fmt-drift（2080 文件）债内且决策未决；raw rustfmt 对该族**未触碰文件**（exp_absorb.rs）同样从首行判红（豁免状态实证）⇒ 本批遵循族内手排风格，不引入新格式化动作。
 - TODO：T5 条目 `--apply` 退场（21→20）；T6 条件未触发（留账）；T2 余项 `extract_symbols` 正则升级仍在账。
+
+---
+
+## §15 T2 余项落地：extract_symbols 正则升级 + consciousness_bridge 单例测试竞态修（2026-10-19，同会话续，收官）
+
+> 余项链第三节（承接 §14.3；完成 §13.7 挂账的 T2 余项）。
+
+### 15.1 提交面
+| # | commit | 内容 |
+|---|---|---|
+| K | `cdc3ad895` | `extract_symbols` 正则升级（单文件 +118/−14）：限定符组合/泛型 impl/macro_rules/def + 块注释嵌套剥离 + 属性前缀剥离 + 名字净化 + 真/假阳性双夹具 |
+| L | `5fb8d8242` | `consciousness_bridge` 测试构建内单例串行锁（单文件 +22）：消除 `test_bridge_value_check` 全量套件偶发红（外溢发现，先行取证后修） |
+
+### 15.2 升级覆盖与边界（升级前实测漏判 → 升级后夹具锁定）
+- 漏判修复：`pub(crate) async unsafe fn`（多限定符）、`extern "C" fn`、`impl<T: Clone> F`、`unsafe impl<T>`、`macro_rules!`、`static mut X`（旧名字取到 `mut`）、泛型名残渣（旧形态 `Tr<T:` ⇒ `by_name` 索引匹配不到）。
+- 假阳性削减：块注释（**可嵌套/跨行**，深度计数）内容剥离、同行 `#[..]` 属性前缀剥离后继续判（单行 `#[derive(..)] pub struct X` 不再整行漏）。
+- def 回补教训：重构 item_re 拆走 `impl` 时**连带丢了 `def`**，被既有夹具 `test_symbol_index_build_and_search` 当场拦红（8✓/1✗）——既有夹具回归价值实证。
+- 边界（正则路线既定，代码注释已录）：嵌套泛型 `impl<T: A<B>>`、字符串字面量内 `/*` 字样、Unicode 标识符不保证；tree-sitter 未引入（**无新增依赖**）。
+- 夹具：`test_extract_symbols_qualified_forms_found`（真阳性）+ `test_extract_symbols_false_positives_excluded`（假阳性 5 排除 + 边界 2 提取 + 计数=2）。
+
+### 15.3 竞态修取证链（先证伪「是我改坏的」再修）
+- 现象：全量 lib 14203✓/**1✗**（`l5_cognition/…/consciousness_bridge.rs::tests::test_bridge_value_check`，Error: "低权重应告警"）。
+- 证伪本窗相关：改动面=l2_perception 纯函数，零共享态；单测独跑绿、整模块跑绿（时序敏感 = 竞态特征）。
+- 机制（无截断枚举）：`bridge()`=进程级 `OnceLock` 单例；写入者全在本文件测试面 —— `self_tests::test_bridge_health`（{autonomy:0.95}）与 `ConsciousnessBridgeSelfTest::self_test`（{test:0.8}）可在 victim `sync→check` 窗口内覆盖 `value_weights` ⇒ 偶发 Allow 假阴性。
+- 修法：`#[cfg(test)] static BRIDGE_TEST_LOCK` + `bridge_test_guard()`；7 个单例触达点串行化；SelfTest 内用 `#[cfg(test)]` 语句级守卫 ⇒ **产线构建零存在**。
+
+### 15.4 门记录（终态复跑）
+- 全量 lib：`cargo test -p neotrix --lib` → **14207✓/0✗/41 ignored**（终态两次复跑一致）。
+- lock audit：`nt_lock_audit.py` → **0 可疑**（本批两 .rs 改后重跑）。
+- clippy：CI 同形 `cargo clippy --no-deps -p neotrix --lib` → **rc=0，本窗两文件 0 告警**；全量 clippy（无 --no-deps）在 `neotrix-types` 被 9 处既有 lint-as-error 拦停（非本窗 scope，未动）。
+- 归属：两提交 `--only` 单文件 + `git log -S`（`gen_macro`/`BRIDGE_TEST_LOCK`）各只命中本窗提交 ✓。
+
+### 15.5 收工自查
+- ① worktree gate `check` **rc=0**（0 worktree；主树未提交=他窗 WIP + 本窗待提的 TODO.yml，随本提交归位）；② 本窗无自开 worktree；
+- ③ 交接=本文件 §13→§15 连续；④ stamp 已重录；⑤ 本会话 8 提交未 push：`6a21fdcce`(andee) → `639c8ec93` → `cb0d07cd7` → `81c657737` → `4504179db` → `cdc3ad895` → `5fb8d8242` → 本提交（TODO 19 条 + §15）。
+- 余项链终局：**T5 ✅ · T2 余项 ✅ · T6 ⏸️（条件未触发，留账 `rea-headless-ghidra-adapter`）**。他窗 WIP 活跃（近 40 分钟 6 文件）⇒ 全量测试数 14245→14248 波动归因于此，非本窗。
