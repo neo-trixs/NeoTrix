@@ -1568,7 +1568,7 @@
       "kind": "ops",
       "read_only": true,
       "when_not": "只读 opencode 会话库（~/.local/share/opencode/opencode.db），不覆盖 NeoTrix 网关自身调用或非 opencode 客户端（Claude Code 等）数据；事后普查工具，不做实时门禁、不进 CI",
-      "spec": "docs/notes/opencode-context-discipline-2026-10-19.md"
+      "spec": "plugins/scripts/ops/OPENCODE-CONTEXT-DISCIPLINE.md"
     },
     {
       "id": "nt-ui-contract",

@@ -1007,6 +1007,11 @@ pub async fn create_gateway_async() -> GatewayV2 {
         log::info!("[gateway] response cache enabled (LRU, fingerprint-keyed)");
     }
 
+    // P0 接线 (egress telemetry, 2026-10-19): 逐调用出口账落 JSONL
+    // (~/.neotrix/llm_egress.jsonl; NEOTRIX_EGRESS_LOG=0 关闭 / =PATH 改路径) —
+    // 「必要性闸门 / 引擎分档」的取证来源，配套 nt_llm_census.py。
+    crate::l1_action::nt_io::nt_io_provider::gateway::install_egress_observer(&gateway);
+
     // ── 1. Local (主体): 自动探测本地推理端点 ──
     if probe_ollama().await {
         let ollama = create_provider_from_type(LlmProviderType::Ollama, None);

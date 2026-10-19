@@ -11,7 +11,7 @@ use neotrix::l3_embodiment::nt_shield::nt_shield_stealth_net::tor_crawler::TorCr
 use neotrix::l3_embodiment::nt_shield::nt_shield_stealth_net::self_iterating::FingerprintManager;
 use neotrix::l3_embodiment::nt_shield::nt_shield_stealth_net::proxy_control::{ProxyControl, DaemonMode};
 use neotrix::l3_embodiment::nt_shield::nt_shield_traffic::api_proxy::{ApiProxy, ApiProxyConfig};
-use neotrix::l1_action::nt_io::nt_io_provider::gateway::GatewayV2;
+use neotrix::l1_action::nt_io::nt_io_provider::factory::create_gateway_async;
 
 #[tokio::main]
 async fn main() {
@@ -93,7 +93,10 @@ async fn main() {
     });
 
     // --- L7 API Proxy (traffic capture + GatewayV2 routing) ---
-    let gateway = Arc::new(GatewayV2::new());
+    // P1 修复（2026-10-19）：此前 `GatewayV2::new()` 是**空网关**（零 provider、
+    // 响应缓存关闭）⇒ 代理对任何请求都无可用出口。改用主工厂：自动探测本地
+    // (ollama/llama.cpp + 自启动) + 注册免费/云 provider + 开响应缓存 + 装出口账。
+    let gateway = Arc::new(create_gateway_async().await);
     let api_proxy = Arc::new(ApiProxy::new(ApiProxyConfig::default(), gateway));
     let ap = api_proxy.clone();
     tokio::spawn(async move {

@@ -470,6 +470,78 @@ impl Default for ModularGateway {
     }
 }
 
+// ═══════════════════════════════════════════════════════════════════
+// Egress telemetry — LLM 出口逐调用账（P0，2026-10-19）
+// ═══════════════════════════════════════════════════════════════════
+//
+// 动机：`set_observer` 此前只有定义、无生产安装点（CallObserver 类型已备
+// 但零发射落点 ⇒「导出 ≠ 调用」）。出口逐调用账是「必要性闸门 / 引擎分档」
+// 的取证来源；配套普查工具 plugins/scripts/ops/nt_llm_census.py。
+// 已知盲区：流式路径事件按 fire 时点记账（tokens=0）—— 精确用量以
+// meter_stream_usage 的回填账为准（2026-10-19 P1），本账只做出口流量底色。
+
+use super::types::{AttemptPhase, CallEvent};
+
+/// 出口账路径：`NEOTRIX_EGRESS_LOG` = `0`/`off` 关闭；= 路径则用之；
+/// 未设 ⇒ `~/.neotrix/llm_egress.jsonl`。
+pub fn egress_log_path() -> Option<std::path::PathBuf> {
+    match std::env::var("NEOTRIX_EGRESS_LOG") {
+        Ok(v) if v == "0" || v.eq_ignore_ascii_case("off") => None,
+        Ok(v) if !v.trim().is_empty() => Some(std::path::PathBuf::from(v)),
+        _ => std::env::var_os("HOME")
+            .map(|h| std::path::PathBuf::from(h).join(".neotrix").join("llm_egress.jsonl")),
+    }
+}
+
+/// 单条事件 → JSONL 行（纯函数，供测试与对账）。
+pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
+    serde_json::json!({
+        "ts": ts_ms as u64,
+        "provider": ev.provider_name,
+        "model": ev.model,
+        "success": ev.success,
+        "latency_ms": ev.latency_ms,
+        "tokens": ev.tokens,
+        "phase": match ev.attempt_phase {
+            AttemptPhase::Normal => "normal",
+            AttemptPhase::AggressiveRetry => "aggressive_retry",
+        },
+    })
+    .to_string()
+}
+
+/// 追写一条出口账到指定路径；任何 IO 失败只降级为 debug 日志，绝不影响调用链。
+pub fn append_egress_event_to(path: &std::path::Path, ev: &CallEvent) {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let ts_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let line = egress_event_line(ev, ts_ms);
+    match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        Ok(mut f) => {
+            if let Err(e) = writeln!(f, "{}", line) {
+                log::debug!("[egress] write {} failed: {}", path.display(), e);
+            }
+        }
+        Err(e) => log::debug!("[egress] open {} failed: {}", path.display(), e),
+    }
+}
+
+fn append_egress_event(ev: CallEvent) {
+    if let Some(path) = egress_log_path() {
+        append_egress_event_to(&path, &ev);
+    }
+}
+
+/// 安装出口账 observer（`create_gateway_async` 与代理守护进程的网关走此口）。
+pub fn install_egress_observer(gateway: &super::GatewayV2) {
+    gateway.set_observer(std::sync::Arc::new(append_egress_event));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

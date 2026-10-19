@@ -228,6 +228,32 @@ mod tests {
         assert_eq!(selected, Some("free".to_string()));
     }
 
+    /// P0 证据 (2026-10-19)：egress observer 全链 —— 安装 → 成功调用发射 →
+    /// JSONL 落盘。observer 未发射或未落盘（任一环断）本测试即失败。
+    #[tokio::test]
+    async fn test_egress_observer_jsonl_roundtrip() {
+        let path = std::env::temp_dir()
+            .join(format!("nt_egress_test_{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        std::env::set_var("NEOTRIX_EGRESS_LOG", path.as_os_str());
+
+        let gw = GatewayV2::new();
+        gw.register_provider("mock-egress", Arc::new(MockProvider::new("hello")), false);
+        install_egress_observer(&gw);
+        let req = LlmRequest::new("mock-model", "hi");
+        let _ = gw.complete_with_selection(&req).await;
+
+        std::env::remove_var("NEOTRIX_EGRESS_LOG");
+        let body = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let lines: Vec<&str> = body.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(lines.len(), 1, "成功路径应恰好落 1 条出口账: {:?}", body);
+        let v: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(v["provider"], "mock-egress");
+        assert_eq!(v["success"], true);
+        assert_eq!(v["phase"], "normal");
+    }
+
     #[tokio::test]
     async fn test_llm_challenge_scoring() {
         let gw = GatewayV2::new();
