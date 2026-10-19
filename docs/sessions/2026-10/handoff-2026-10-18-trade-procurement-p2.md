@@ -764,3 +764,192 @@
 - 环境：serve（19362）已停（port free）· camofox tab 已关（tabs 空）· 证据卷 `/tmp/nt_batch10/`（wave2.log · serve2.log · check_frontend.py · seed_po.sh · audit_triage.md · b_t0/t3/t4/t7 截图 · myfiles_hashes.txt）。
 - 提交链：`ff8f60bd3` → `1395a9ac2` → 本笔（20-C）；提交后 `--stat`＋`-S` 双查通过。
 - 下批候选：P0 晶体 `web_act` 会话续存/动作数组 · P1 console 捕获 · P2 MCP 工具面（web_act/web_fetch）· P3 多标签 · §15.5 17 未定项。
+
+## 21. 批 XII：浏览器能力链 P0/P1/P2（`BROWSER-CHAIN-AUDIT-2026-10-19` 核心建议落地）
+
+### 21.1 P0 会话续存（提交 `e025fdf7a`）
+
+- 根因：`browser_runtime` 原为逐 op 新建 runtime ⇒ `block_on` 结束即 drop ⇒ chromiumoxide
+  连接任务全灭 ⇒ 每 op 静默重拉 Chrome + 全新空白页（「会话续存」名存实亡）。
+- 修复：进程级 `OnceLock<Runtime>`（multi_thread / 2 worker / `nt-web-act`）；`CdpHold`
+  （engine+session_id）常驻槽；`reset` 显式丢弃；dead-retry 仅对连接死亡类错误。
+- 证据：A2 四 op 同页（js 造 `#out` → js 改写 → `text #out` 读到 clicked:hi）；
+  B2 跨 HTTP 请求回读同值；C2 reset 后 `location.href` = about:blank。
+
+### 21.2 P1 CDP 事件计数（提交 `b9788be78`）
+
+- `CdpCounters{console_errors,failed_requests}` 会话级 AtomicU64（engine 持 map，两构造器同建）。
+- `cdp_page` 事件泵：显式 `Runtime.enable()` + `Network.enable()`（AddEventListener 不
+  自动开域，实测必需）+ `EventConsoleApiCalled` / `EventLoadingFailed` 双流计数。
+- 纯判据 `is_console_error`（仅 Error 类）/ `is_net_failure`（canceled=Some(true) 不计 ——
+  导航切换的连带取消不是失败）+ 2 单测。
+- `dispatch_cdp` 包 `attach_cdp_counts`：快照臂度量保留、无快照臂回读 `session.snapshot`；
+  GetContent/cdp_navigate 走 `ok_verified`；晶体回执追加 `[verify] console_errors=N
+  failed_requests=M`（仅 Some 时，Http 会话不虚报）。
+- e2e（真 Chrome）：`console.error` 同轮回执 0→1；img 127.0.0.1:1 后下一 op 0→1，此后
+  稳定 1/1；P0 全套 @P1 二进制全绿。
+- 勘误（实测）：example.com 2026 版**无 h1/div**（多语 p 直挂 body）——锚点须用 body
+  或 js 造元素；`text` 缺选择器时 chromiumoxide 抛 `Error -32000: Could not find node
+  with given id`（nodeId=0 → DescribeNode）——P3 打磨项。
+
+### 21.3 P2 MCP 工具面（web_act / web_fetch / web_search）
+
+- 架构：`entry/` 属主 bin 树、与 `bin/nt_crystal_serve.rs` 互不可调 ⇒ 抽 lib 单一源
+  `l1_action/nt_io/nt_web_tools.rs`（300 行）：`WebActHost` / `web_act_blocking` /
+  `web_fetch_text_blocking`；晶体 bin 删 5 段（−251 行）改 import，调用点零改动。
+- scheme 守卫下沉 lib（MCP 面同享）；MCP 帧语义对齐 neobot `nt_trade_mcp`：**工具级
+  失败 = `isError:true` 正常帧**，未知工具 -32602。
+- 工具面 2→5：catalog 冻结 + e2e 10 帧 / 9 响应 / 5 工具名断言；单测新增 reset 幂等、
+  坏 scheme、空查询（全离线确定性，不碰网络不拉 Chrome）。
+- 搜索复用 `l2_perception::nt_world::nt_world_search::WebSearchTool`（与晶体 bin 同源）。
+- 回归（新二进制，端口 19516/19517）：A2/B2/C2/D1/E2 五例全绿（判据与 P1 逐条一致；
+  D1 四次 op 计数稳定 0/0；E2 console 同轮 0→1、failed_requests 隔 op 0→1 后稳定 1/1）。
+
+### 21.4 证据矩阵
+
+| 门 | 结果 |
+|---|---|
+| 构建（`--bin nt-crystal-serve --bin neotrix`） | BUILD_RC=0（编译 7m33s；锁排队 30min） |
+| `cargo xl`（P1 提交前） | 14294 passed / 0 failed（含 p1_event_predicates 2 测试） |
+| lib `nt_web_tools` 4 单测 | 4/4 ok |
+| bin `neotrix` `nt_mcp_server` 9 单测 | 9/9 ok（T2_RC=0，20:56:46；含 5 工具冻结/`reset` 工具级真执行/坏 scheme/空查询） |
+| e2e `nt_mcp_server_e2e`（真二进制） | 1/1 ok（T3_RC=0，20:58:53；10 帧/9 响应/5 工具名） |
+| 晶体回归 5 例（A2/B2/C2/D1/E2） | 全绿 |
+| `nt_lock_audit.py` | 可疑 0（rc=0） |
+| `check-layer-deps.sh --strict` | PASS 0 violations |
+| feature 门控风险 | 新增模块无 cfg；`nt_world` 无门控（已核）；仅有 `desktop` 涉及 mod.rs（非本模块） |
+
+### 21.5 并发与归因（本轮实测）
+
+- T2/T3 首跑 RC=101 真因＝**他窗在途升级** `crates/neotrix-types` lopdf 0.42→0.44
+  （20:03 改 Cargo.toml、20:04 改 lock、call site 未跟上 ⇒ pdf.rs 4 处编译错），**非本窗
+  代码**；20:06:57 其修复落地，20:14:48 `cargo check -p neotrix-types --lib` 转绿 ⇒ 重跑。
+- 教训复用：并发下编译红先查 mtime（他窗 WIP 中间态，`LESSONS-2026-10-08` L3）；
+  「本地红 ≠ CI 红」须按文件归属判读。
+- 证据卷：`/private/tmp/nt_batch12/`（p2_build.log · p2_tests.log · p2_tests2.log ·
+  p2_r1_1..4.json · p2_r2_1.json · nt_web_tools_final.rs · p2_apply.py）。
+
+### 21.6 收工自查
+
+- 提交链：`e025fdf7a`（P0）→ `b9788be78`（P1）→ `be46cb076`（P2）；每笔 `--stat` +
+  `git log -S` 归属双查（P2 提交后 `git show --name-only` 复核 = 恰六文件，零夹带）。
+- 门：`nt_lock_audit.py` 0 疑似 · `check-layer-deps.sh --strict` PASS · 晶体回归 5 例
+  全绿 · 三组单测/e2e 见 21.4。
+- 未动他窗面：`Cargo.toml`/`Cargo.lock`/`crates/neotrix-types/*`（其 lopdf 迁移）、
+  `nt_tui_app.rs`/`exp_absorb.rs`（其 mutant 循环）均未触碰。
+- 遗留候选（P3）：**多标签持久化**（engine 层仅簿记；Cdp 仍单 Page/会话 ⇒ 待接真页）；
+  `text` 未命中选择器的迷惑错误映射 → 已由 §21.8 收口；SSRF 缺口（`::ffff:127.0.0.1`
+  字面量绕过）→ 已由 §21.8 收口（`lvh.me` 类在本沙箱假 DNS 下不可复现，正路径由 P3c 实证）。
+
+### 21.7 并行吸收（会同批完成，独立提交）
+
+`cloudflare/security-audit-skill`（URL-only 入参 ⇒ NTS-B10 熔炼）：新增 `plugins/skills/security-audit/`
+（SKILL.md 蒸馏 + upstream verbatim：schema/双校验器/65 测试/4 阶段契约/10 域 companion/PROVENANCE 逐文件 sha256）
++ 原生 `scripts/audit_gate.py`（双校验 + NT-1 证据路径接地 + NT-2 完成度 + `--selftest`）
++ `index.json` 注册（`skill_loader` 生产可发现）。判定=**新增**（仓内无安全审计能力，非平行模块）。
+
+- 提交：`c5d41f9f1`（skill+index+落账）· `f7ba02fc2`（manifest skills count 66→67 C5 同步）
+- 证据：selftest 5/5（good 绿；severity/ledger/NT-1/NT-2 四条各自实测见红）· 上游测试 34/34+31/31
+  · `check-skill-gate` 本条目零 FAIL 死链 0 · `check_plugin_manifest` PASS 0 finding
+  · `check-capability-manifests`/`check-agent-config` rc=0
+- 落账：`docs/architecture/absorption/ABSORPTION-CF-SECURITY-AUDIT-2026-10-19.md`
+- 缺口：skill_loader 的 cargo 级冒烟未跑（构建锁排队）；`run_status` 语义未进门（NT-2 用账本状态近似）
+
+### 21.8 P3（SSRF 加固 + 选择器迷惑错误映射）
+
+- 状态：**已应用并验证**（`p3_apply.py` 12/12 锚点命中；P2 提交 `be46cb076` 之后落盘，
+  编译面不混）。提交 **`9443fcb28`**（四文件，+203/−29；`--only` 提交后 name-only 复核专属）。
+- 验证链（`p3_verify.sh`，21:12:30 完成）：构建 `BIN_RC=0`（增量 1m34s）· 全 lib 套件
+  **14336 passed / 0 failed / 41 ignored**（P3 四测试实测在列：`test_ssrf_refused` 扩展 ·
+  `test_is_private_ip` · `p3_error_mapping::{selector_not_found_is_actionable,
+  other_errors_pass_through}`）。
+- e2e（真 Chrome；`p3_assert.py` **14/14 PASS**）：
+  · `[::ffff:127.0.0.1]` → `SsrfRefused("[::ffff:7f00:1]")`（**P3 前旧判据仅认点分四段**
+    ⇒ 此写法实为绕过面，见 policy.rs diff）；
+  · `2130706433` → `SsrfRefused("127.0.0.1")`（旧码经 url crate 归一亦拦；本项为健壮性补强）；
+  · **DNS 门正路径实证**＝`localhost.localdomain`（不被字符串规则拦截、解析为 ::1）
+    → `SsrfRefused("localhost.localdomain -> ::1")`；
+  · `text` 缺选择器 → `selector not found`（含选择器文本；不再泄露 `Could not find node`）。
+- 回归：A2/B2/C2/D1/E2 在**独立 serve 实例**复跑全绿（`p3_regress.sh` + 宽容版 `p2_assert_p3.py`）。
+- ⚠️ 三条实测勘误（诚实记录）：
+  1. 本机 DNS 是**沙箱假 DNS**——所有域名（含 example.com）解析到 `198.18.0.0/15`（RFC2544
+     透明代理段）⇒ `lvh.me` 类「公网域名→回环」在本机**不可复现**（改由 P3c 上式实证）。
+     ⛔ **不得**把 198.18.0.0/15 加进 denylist——那会在本环境把一切导航拒死。
+  2. 同实例串跑污染计数：P3a 的失败加载计入 `failed_requests` 且**跨请求会话续存**
+     （P0 语义）⇒ 回归必须独立 serve 实例（首轮曾据此误报 A2「回归」）。
+  3. E2「img 添加当轮 failed」原断言**过指定**：同二进制两样本 1/0 各见一态（事件到达 vs
+     `[verify]` 快照读取的竞态）；确定性判据=同轮 console 0→1 + failed 单调 + 终态稳定 1/1。
+- 内容：`policy.rs` 归一化（inet_aton 短写/整数/0x/`::ffff:` mapped v6）
+  + 咽喉点 `polite_wait` 有界 DNS（1500ms；解析失败/超时=放行不 fail-closed）
+  + `nt_cdp.rs` 4 处 `find_element` 错误映射 + 纯函数单测。
+- 已知残留（诚实）：DNS rebinding 首解析窗口仍在（彻底解法=连接级固定 IP，另立项）。
+- e2e 用例：`reqP3a/b/c.json`（SSRF 三连拒 / 选择器报错 / DNS 门正路径）。
+- 证据卷：`p3_verify.log` · `p3_assert.py` · `p3_regress/`（含 E2 双样本 s1）· `outP3_1..3.json`。
+
+### 21.9 P4 多标签真页（提交 `ef5dd1417`）
+
+- 内容：`BROWSER-CHAIN-AUDIT-2026-10-19` §4「多标签/常驻会话」遗留项落地（词表与簿记原已存在；缺=Cdp 后端 session→单 Page）：engine `session→页表`（下标=tab index，与簿记对齐）· `nt_cdp` 按 `current_tab` 取页 + `cdp_ensure_page`（缺页真开 + stealth + 事件泵，多页共享会话事件计数）/ `cdp_drop_page`（真关页）· `nt_session` new_tab/close_tab 真页钩子（cfg stealth-net；失败回滚；newtab 落 URL 走礼貌/SSRF 门）· `nt_web_tools` 咽喉点映射 `newtab/switchtab/closetab`（serve ops 与 MCP 同享；switchtab 下标放 text）。5 文件 +228/−55。
+- 证据：lib 14307✓（新增 switchtab 解析拒绝 / closetab 离线拒绝 / test_tab_bookkeeping）· e2e 真 Chrome（独立 serve 19524，双请求链）16/16 PASS（双 tab 独立文档互斥 / 跨请求 tab 持久 / 真关页+重排一致 / 末 tab 守卫）· `cargo check --lib/--bins` RC=0 · `nt_lock_audit` 0。卷 `/private/tmp/nt_batch12/p4/`。
+
+### 21.10 Lane B —— WebRTC 泄露防护移植（提交 `d6284bb7d`）
+
+- 裁决（源码逐处侦查）：原样复活 `_StealthBrowser` 零收益 —— 其指纹注入用 `Runtime.evaluate`（导航即失效）且与活 Cdp 后端（UA/stealth/proxy/事件计数）功能重复 ⇒ 结构体维持 **KEEP-DEAD**（头注立判据 + 复活前提），只移植泄露防护增量：`CDP_LAUNCH_ARGS` 常量化 + `--enforce-webrtc-ip-permission-check` + `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`；⛔ 不取 `--disable-webrtc`（RTCPeerConnection 缺席自身即检测面）。2 文件 +50/−13。
+- 证据：变异红 `launch_args_tests` FAILED（22:04，注释掉一项即红）→ 全量绿 **14315 passed / 0 failed / 41 ignored**（22:10，`p4b_test.log`）→ e2e 回归 16/16（19525 实例）→ `nt_lock_audit` 0。
+
+### 21.11 裁决批：蜕皮（提交 `f29b8cca6`，20→18）
+
+- qtest-prefix-drift 退场（他窗 `2c24a093f` 前缀修正 + 真仓路径用例×2；本窗 22:10 独立复跑含 6 qtest 用例全绿）· ci-fmt-drift 退场（决策点已由 fmt 棘轮显式裁决入 ci.yml，2098 文件基线豁免；全量清理归 `ci-fmt-drift-sweep`，须冻结窗口）。`nt_molt --check` rc=0。
+
+### 21.12 收口两笔（本窗直接接管）
+
+**（a）pdf 字体盲区修复（提交 `46b999e36`；蜕皮 `0d4edaa54`，15→14）**
+
+- `find_system_font_for_text`：候选表抽 `font_candidates()` + 补 4 条发行版 Noto CJK 路径（opentype/noto · noto-cjk · google-noto-cjk · truetype/noto）；目录回退改 `scan_font_files()` 递归深扫（MAX_DEPTH=6 防符号链接环；扩展名过滤 ttf/otf/ttc/otc 与既有语义一致；TTC 多 face/跳 .notdef 语义不变；父子目录重叠去重）。1 文件 +118/−21。
+- 证据：**变异探针 RED**（递归步 no-op ⇒ fixture 深目录用例 FAILED「实际得到 []」；同轮 candidates 用例 PASS）· **全量 GREEN** `cargo test -p neotrix-types --lib` = **431 passed / 0 failed** · 集成 lib 14321✓ / bin 61✓（§21.13 同批）。探针纪律：变异体仅存 `/tmp`（e39e5050…），工作树终态=原件（e82e6220…）；RED 证据 `pdf_red.log`。
+- 来源透明：本窗并行车道子代理会话（rate limit 中断）遗留 WIP；本窗接管审读、补齐变异/回归证据链后入库。
+
+**（b）MCP `web_act` 描述补多标签（提交 `f18d4fbe0`，同批快照重 dump）**
+
+- 咽喉点已支持（P4）；发布面缺失 ⇒ 4 处补齐（description / action 枚举 / text / url）。快照只由 `--dump` 重生成并随提交。2 文件 +10/−9。
+- 证据：**先红**（dump 前 `--check` rc=1，diff 恰为 4 处描述）→ **后绿**（`--dump` rc=0 → `--check` rc=0「✓ 快照与 live 一致」）· 回归 `cargo build --bin neotrix` rc=0 + lib 14321✓ + bin 61✓（含 `tools_list_matches_committed_snapshot` / `tools_list_has_five_frozen_tools`）· 门口径 `5bb54a910` 扩口（normalize 覆盖 title/outputSchema/annotations/_meta）下重 dump；server 无新字段 ⇒ 快照 3 字段形制不变。
+- 互引：他窗 `52c48329d` §16.4 对同一门红（本窗 WIP 描述 vs 旧快照）的现场定性与处置指令（「待该窗提交后同提交 dump」）已由本提交闭合。
+
+### 21.13 收口批全量回归（heavy_batch2，23:44:51–23:55:39）
+
+`cargo test -p neotrix-types --lib` = 431✓/0 · `cargo build -p neotrix --bin neotrix` rc=0（4m22s）· MCP 门先红后绿 · `cargo test -p neotrix --lib --bin neotrix` = lib **14321 passed / 0 failed / 41 ignored**（74.07s）+ bin **61 passed / 0 failed**（12.65s）· 终态三文件（快照+pdf+server）。
+**事故与恢复（诚实记录）**：首跑批（23:30 启）完成 PDF RED 后被平台重启杀死于 GREEN 步；trap 生效（探针自动还原，终态 md5=原件），RED 证据无损；23:44 续跑批（heavy_batch2）跳过 RED 从 GREEN 接续，全绿（批脚本前置自检 pdf.rs=原件防探针滞留）。
+
+### 21.14 决策溯源对照档入库（`762ae232e`）+ motion 勘误（`384da06f5`）
+
+- `DECISION-PROVENANCE-COMPARE-2026-10-19.md` 入库（196 行）：实现级对照（钉版 `ca6c9f19` raw 逐文件 + 本仓 file:line 全字段级 + §3 无截断粒度修正 + §5 四条裁决含重评条件与最小切片预案 + §7 复跑附录）。条目已由他窗 `ac66164a2` 退场；本档为主窗会审后保留的实现级伴生档（XREF 独立档已撤档，勘正入头注）。
+- motion 勘误：BATCH-10 §2.2 item14 触发条计数 13→**14**（源件 `skills/review-animations/SKILL.md`@`2d228630` 实列 14 + `design-core:71` 实测 14 双证）。
+
+### 21.15 未决裁决（本窗侧，逐条）
+
+| # | 未决项 | 裁决 | 依据 / 复核条件 |
+|---|---|---|---|
+| 1 | pdf 扫描盲区 | **闭合**（`46b999e36` + 蜕皮） | 变异 RED + 全量 GREEN 双证；Linux 真机面留 CI/下窗复核 |
+| 2 | MCP 发布面描述 | **闭合**（`f18d4fbe0`） | 门先红后绿；CI test job 双步下轮复核 |
+| 3 | motion 勘误 | **闭合**（`384da06f5`） | 源+本地双证 |
+| 4 | provenance 档 | **闭合**（`762ae232e`） | 主窗会审；不重复记账 |
+| 5 | `_StealthBrowser` | **KEEP-DEAD 维持** | 头注判据；复活前提=解决 `Runtime.evaluate` 导航失效面（§21.10） |
+| 6 | DNS rebinding 首解析窗口 | **另立项**（本批不做） | §21.8 已记；正解=连接级固定 IP |
+| 7 | WebRTC flag 端到端行为 | **观察项**（重评=真机 e2e 立项） | 本批仅单测钉 flag 存在；行为验证需真 Chrome WebRTC 探针 |
+| 8 | P4 e2e 入 CI | **观察项** | e2e 需真 Chrome + 独立 serve；入 CI 先设计无头 Chrome 步骤 |
+
+### 21.16 核心建议（给下一窗）
+
+1. **先看下轮 CI**（靶标=desktop 锁提交后）：pdf 面双修已闭合；CI ref gate 脚本已入库（`60b1c031c`）；MCP 门双步应回显快照一致。
+2. **MCP 面若发布新字段**（title/outputSchema/annotations/_meta 或 resources/list）：Python 门已扩（`5bb54a910`），**Rust 侧 `normalize_tools` 仍 3 字段**（`7f37c8b34` 注）⇒ 须同批扩 Rust 侧 + `--dump` 快照随提交（防「Python 门红而 Rust 绿」双侧口径不一）。
+3. **pdf 深扫真机验证**：fixture 测已平台无关；Linux 发行版真布局留 CI 或真机复核。
+4. **WebRTC 防护行为级验证**：如需，建真 Chrome WebRTC 探针（e2e 框架已有：独立 serve + CDP）。
+5. **动作面同步纪律**：P4 教训——实现先落地、MCP 发布面延迟到本批才补；以后新动作同批补 tools/list 描述 + `--dump`。
+6. **吸收/队列面**：队列已清零（`0acd32bef` + §9.22-B 三波普查）；新吸收一律 `neotrix-experience absorb` 直落（不投 pending-absorb.json 槽，§9.22 D-5）。
+
+### 21.17 收工自查（模板 §8）
+
+- 提交链（本窗本轮 8 笔）：`ef5dd1417` → `d6284bb7d` → `f29b8cca6` → `762ae232e` → `384da06f5` → `46b999e36` → `0d4edaa54` → `f18d4fbe0`；每笔 `--only` + `git log -S` 归属自查（各笔只见本笔）。
+- 门：`nt_molt.py --check` rc=0（14 条在账）· `nt_lock_audit.py` 0 可疑（neotrix-core/src + crates/neotrix-types/src + crates/neotrix-neobot/src 三面扫）· `check-mcp-schema.sh --check` rc=0（提交后终检）· worktree gate check rc=0（3 worktree 均他窗，未触碰；本窗无新开）。
+- 探针纪律：变异探针两次进出（首跑被杀即撤存 /tmp + 还原；续跑批前置自检 pdf.rs=原件）；工作树终态 `rg MUT-PROBE` 空。
+- 未动他窗面：`docs/architecture/absorption/` 他窗 untracked/modified · `.worktrees/ui-rel2` · p2a-symregex · desktop-ui/neobot 等 WIP 均未触碰；`TODO.yml` 仅退本窗条目。
+- 交接 stamp：本 append 后重 stamp（见 `.attest`）。
