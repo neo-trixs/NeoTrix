@@ -4,7 +4,7 @@
 
 - 窗口：usage-stream（本会话）
 - 分支：`feat/multi-agent-absorb-2026-10-08`（提交未 push）
-- 交接时间：2026-10-19 13:34 CST（`date` 现取；含 P1 追加）
+- 交接时间：2026-10-19 13:59 CST（`date` 现取；含 P1/P3 追加）
 
 ## 2. 目标（一句话）
 
@@ -57,6 +57,21 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
   - `cargo check --all-targets -p neotrix` 绿（bin/tests 目标含 GatewayV2 使用者）；
   - 锁审计重跑：**可疑 0 处**；归属自查 `git log -S meter_stream_usage` 唯一命中 `d144d5001`。
 
+### 3.2 P3 追加：anthropic 断流兜底（原 §5 第 3 项，同日完成）
+
+- **提交 `30b4c11d1`**（`1 file changed, +168/−0`，与提交前 numstat 预期一致）：
+  - 终块已发守卫 `usage_emitted`（message_delta 工具块 / message_stop 两分支置位）；
+  - 循环自然结束处兜底：`dead_stream_terminal_usage`（纯函数判据：未发终块 &&
+    `total_tokens>0`）+ `emit_dead_stream_terminal_usage`（异步发送助手，可单测发送侧）；
+  - 场景：流在 message_delta/message_stop **前**中断 ⇒ 此前已观测计量（input+cache_read）
+    漏账（下游按「末块携带 usage」消费）；现补发纯 usage 收尾块（finish_reason=Unknown，
+    防双份 + 防臆造两道守卫）。
+- **测试证据**：+3 测试（判据三态 / 发送侧 / **本地 TCP 断流端到端**——std TcpListener 假
+  服务器发 message_start 后断连，覆盖循环末尾接线行本身）；**变异探针实测**：拔掉接线行
+  ⇒ e2e 见红于预期断言（"断流后必须收到兜底 usage 块"），探针已还原
+  （`rg MUTATION-PROBE` = CLEAN），复跑 8/8 绿；
+  全量 `cargo test -p neotrix --lib` = **14210 passed / 0 failed / 41 ignored**；锁审计 0 处。
+
 ## 4. 正在改的文件
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
@@ -69,9 +84,12 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
 ## 5. 下一步（按优先级排序）
 
 1. ~~**gateway `execution.rs` 流式路径记账回填**~~ ⇒ **已完成，见 §3.1（`d144d5001`）**。
-2. **neobot `ChatUsage`/`TokenUsage` 加缓存字段**：当前无缓存读字段 ⇒ 缓存读在
-   neobot 台账不可见（3+ 消费方，需一并改）。
-3. **anthropic 断流边缘态**：仅 message_start 后断流（无 message_stop）时无终块携带。
+2. ~~**anthropic 断流边缘态**~~ ⇒ **已完成，见 §3.2（`30b4c11d1`）**。
+3. **neobot `ChatUsage`/`TokenUsage` 缓存字段 —— 侦察后降级为条件项**（2026-10-19 实测）：
+   `TokenUsage` 落 neobot ledger **DB 表**（`nt_store` 有 ledger_sums / ledger_sums_by_actor /
+   ledger_degraded_counts 聚合链 + `neobot ledger` CLI 显示）⇒ 加列 = schema 迁移 + 聚合 +
+   显示三处联动，且新列当前**无消费方**（`cost_usd` 恒 0.0 存根，无定价模型）。
+   ⇒ 触发条件：定价模型 / 成本对账落地时一并做（避免再造「声明无读者」的反模式）。
 4. **回访点（条件触发）**：任一 provider 对 `stream_options` 报 400（严格拒未知字段的
    小众服务器）⇒ 该 provider 回退 parse-only，一行改动。
 5. （外围）远程 push 未做（多窗共享分支，按需）。
@@ -116,14 +134,15 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
 |---|---|---|
 | §3 五文件 | 流式 usage 全链 | ☑ 已提交 `b8c4254fc` |
 | §3.1 两文件（gateway） | 流式记账回填泵 | ☑ 已提交 `d144d5001` |
+| §3.2 文件（anthropic） | 断流兜底补账 | ☑ 已提交 `30b4c11d1` |
 | §7 所列他窗文件 | 桌面 UI / trade / TUI vim 等 | 他窗在途，本会话未动（不属本窗去向义务） |
 
 ### 8.3 门状态
 
 - `nt_worktree_gate.sh check` exit code：**4**（警告级；本窗面已净，警告均为他窗在途件）。
-- 提交前是否跑过全量：☑ 是 —— `cargo test -p neotrix --lib`（14201/0 → P1 后 **14207/0**）、
-  `cargo test -p neotrix-neobot --lib`（1136/0）、定向 ×4、`cargo check --all-targets`（P1 后）、
-  锁审计 0 处（P1 后重跑）。
+- 提交前是否跑过全量：☑ 是 —— `cargo test -p neotrix --lib`（14201/0 → P1 后 **14207/0** →
+  P3 后 **14210/0**）、`cargo test -p neotrix-neobot --lib`（1136/0）、定向 ×6、
+  `cargo check --all-targets`（P1 后）、锁审计 0 处（P1/P3 后各重跑一次）。
 - 门红归因：**无本窗红**。补充实录：全量首跑（12:1x）有他窗 WIP 红 1 例
   （`nt_tui_app::test_slash_vim_keys_reach_machine_and_close_writes_back`，断言
   `VIM:NORMAL`，其文件当时脏且单跑复现）——其 `/vim` 落地后本提交后全量已转绿，
@@ -140,3 +159,6 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
 - ☑ **P1 追加硬验**（2026-10-19 13:34 现跑）：`git show --stat d144d5001` = 2 files
   +236/−10；提交前 numstat 预期（228/6、8/4）与提交后精确一致；`git log -S meter_stream_usage`
   唯一命中 `d144d5001`（无他窗夹带）；变异探针实测拔线 ⇒ 3/3 见红后已还原（CLEAN）。
+- ☑ **P3 追加硬验**（2026-10-19 13:59 现跑）：`git show --stat 30b4c11d1` = 1 file
+  +168/−0（numstat 预期一致）；`git log -S dead_stream_terminal_usage` 唯一命中；
+  变异探针（拔接线行 ⇒ e2e 红于预期断言）已还原 CLEAN；全量 14210/0 实跑。
