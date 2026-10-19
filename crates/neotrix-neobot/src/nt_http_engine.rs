@@ -282,6 +282,17 @@ impl HttpEngine {
             "temperature": 0.2,
             "stream": stream,
         });
+        // 标准 OpenAI 系流式：不开 include_usage 则流式不回 usage（流式解析见
+        // `stream_with_body`）。本地 OpenAI 兼容服务器同样受益；未知字段按
+        // OpenAI 兼容约定被忽略。
+        if stream {
+            if let Some(map) = body.as_object_mut() {
+                map.insert(
+                    "stream_options".to_owned(),
+                    serde_json::json!({"include_usage": true}),
+                );
+            }
+        }
         // 调用方自带 tools ⇒ **替换** nth 自带（非并集，见 `CallerShape` 契约）。
         let tools = match shape.tools.as_ref() {
             Some(caller_tools) => caller_tools.clone(),
@@ -1666,6 +1677,70 @@ mod tests {
             }
             remaining = remaining.saturating_sub(n);
         }
+    }
+
+    /// 抓请求体的变体：读完 HTTP 请求（头 + Content-Length 体）并返回 body 文本。
+    fn read_http_request_capturing_body(stream: &mut std::net::TcpStream) -> String {
+        use std::io::Read as _;
+        let mut buf = Vec::<u8>::new();
+        let mut chunk = [0u8; 4096];
+        let header_end: usize = loop {
+            let n = stream.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                return String::new();
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&buf[..header_end]).into_owned();
+        let mut len: usize = 0;
+        for line in head.lines() {
+            if let Some(rest) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                len = rest.trim().parse().unwrap_or(0);
+            }
+        }
+        while buf.len() < header_end + len {
+            let n = stream.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+        }
+        String::from_utf8_lossy(&buf[header_end..(header_end + len).min(buf.len())]).into_owned()
+    }
+
+    /// 流式请求体必须声明 `stream_options.include_usage`：标准 OpenAI 系流式
+    /// 不开此开关**不回 usage** ⇒ 契约预算门/用量显示永远拿不到真值。
+    /// 本地 OpenAI 兼容服务器与第三方同一请求体（同源 `chat_body`）。
+    #[test]
+    fn stream_body_declares_include_usage() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            use std::io::Write as _;
+            let (mut stream, _) = listener.accept().expect("accept");
+            let body = read_http_request_capturing_body(&mut stream);
+            let _ = tx.send(body);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+            );
+            let _ = stream.write_all(b"data: [DONE]\n\n");
+            let _ = stream.flush();
+        });
+        let engine = HttpEngine::new(test_config(&format!("http://{addr}")), String::new())
+            .expect("engine");
+        let mut on_delta = |_: &str| {};
+        let _ = engine.run_turn_stream("hi", &[], &mut on_delta);
+        let body = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("请求体应被捕获");
+        assert!(
+            body.contains("\"include_usage\":true"),
+            "★ 流式请求体必须带 stream_options.include_usage（body={body}）"
+        );
     }
 
     /// B2 测试桩共用：固定 chat.completion（`stop` 无工具调用，usage 均为 0）。

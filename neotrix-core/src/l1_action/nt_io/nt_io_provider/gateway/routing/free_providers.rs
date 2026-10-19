@@ -6,6 +6,31 @@ const GROQ_BASE: &str = "https://api.groq.com/openai/v1";
 const OPENROUTER_BASE: &str = "https://openrouter.ai/api/v1";
 const POLLINATIONS_BASE: &str = "https://text.pollinations.ai/openai";
 
+/// 解析 OpenAI 兼容 `usage` 为归一化 `Usage`（口径与 `nt_io_provider::openai` 一致）：
+/// total 缺失回退 prompt+completion；缓存读走别名链
+/// `prompt_tokens_details.cached_tokens` → `prompt_cache_hit_tokens`（DeepSeek 系）；
+/// `cache_write_tokens` 恒 0（OpenAI 兼容面无该字段）。
+fn parse_openai_usage(u: &serde_json::Value) -> Usage {
+    let prompt = u.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+    let completion = u.get("completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+    let cache_read = u["prompt_tokens_details"]["cached_tokens"]
+        .as_u64()
+        .filter(|v| *v > 0)
+        .or_else(|| u["prompt_cache_hit_tokens"].as_u64().filter(|v| *v > 0))
+        .unwrap_or(0);
+    let total = u
+        .get("total_tokens")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(prompt + completion);
+    Usage {
+        prompt_tokens: prompt as u32,
+        completion_tokens: completion as u32,
+        total_tokens: total as u32,
+        cache_read_tokens: cache_read as u32,
+        cache_write_tokens: 0,
+    }
+}
+
 pub struct GroqProvider {
     api_key: String,
     base_url: String,
@@ -151,6 +176,7 @@ impl LlmProvider for GroqProvider {
             }).collect::<Vec<_>>(),
             "max_tokens": request.max_tokens,
             "stream": true,
+            "stream_options": {"include_usage": true},
         });
 
         if let Some(temp) = request.temperature_clean() {
@@ -200,6 +226,9 @@ impl LlmProvider for GroqProvider {
                             return;
                         }
                     };
+                    // 流式 usage 捕获 + 末块回传（2026-10-19：免费 provider 流式此前
+                    // 把 usage 全丢弃 ⇒ 记账/预算门对免费池永远看不到真值）。
+                    let mut final_usage: Option<(Usage, String)> = None;
                     for line in full_text.lines() {
                         let line = line.trim();
                         if line.is_empty() || line == "data: [DONE]" {
@@ -219,8 +248,26 @@ impl LlmProvider for GroqProvider {
                                         }))
                                         .await;
                                 }
+                                if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                                    final_usage = Some((
+                                        parse_openai_usage(u),
+                                        v["model"].as_str().unwrap_or("").to_string(),
+                                    ));
+                                }
                             }
                         }
+                    }
+                    if let Some((usage, model)) = final_usage {
+                        let _ = tx
+                            .send(Ok(LlmResponse {
+                                content: String::new(),
+                                model,
+                                usage,
+                                finish_reason: FinishReason::Unknown,
+                                tool_calls: None,
+                                reasoning: None,
+                            }))
+                            .await;
                     }
                 }
                 Err(e) => {
@@ -366,6 +413,7 @@ impl LlmProvider for OpenRouterProvider {
             }).collect::<Vec<_>>(),
             "max_tokens": request.max_tokens,
             "stream": true,
+            "stream_options": {"include_usage": true},
         });
 
         if let Some(temp) = request.temperature_clean() {
@@ -413,6 +461,9 @@ impl LlmProvider for OpenRouterProvider {
                             return;
                         }
                     };
+                    // 流式 usage 捕获 + 末块回传（2026-10-19：免费 provider 流式此前
+                    // 把 usage 全丢弃 ⇒ 记账/预算门对免费池永远看不到真值）。
+                    let mut final_usage: Option<(Usage, String)> = None;
                     for line in full_text.lines() {
                         let line = line.trim();
                         if line.is_empty() || line == "data: [DONE]" {
@@ -432,8 +483,26 @@ impl LlmProvider for OpenRouterProvider {
                                         }))
                                         .await;
                                 }
+                                if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                                    final_usage = Some((
+                                        parse_openai_usage(u),
+                                        v["model"].as_str().unwrap_or("").to_string(),
+                                    ));
+                                }
                             }
                         }
+                    }
+                    if let Some((usage, model)) = final_usage {
+                        let _ = tx
+                            .send(Ok(LlmResponse {
+                                content: String::new(),
+                                model,
+                                usage,
+                                finish_reason: FinishReason::Unknown,
+                                tool_calls: None,
+                                reasoning: None,
+                            }))
+                            .await;
                     }
                 }
                 Err(e) => {
@@ -609,6 +678,9 @@ impl LlmProvider for PollinationsProvider {
             };
             // SSE 逐行解析 (pollinations 返回 OpenAI 兼容 data: {...} 流),
             // 对齐 openai.rs 的解析模式 — 此前整段 text 当单 chunk 发出含 data: 前缀。
+            // 流式 usage 捕获 + 末块回传（解析-only：该免费代理不入标准
+            // stream_options，见 2026-10-19 流水。）
+            let mut final_usage: Option<(Usage, String)> = None;
             for line in full_text.lines() {
                 let line = line.trim();
                 if line.is_empty() || line == "data: [DONE]" {
@@ -628,8 +700,26 @@ impl LlmProvider for PollinationsProvider {
                                 }))
                                 .await;
                         }
+                        if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                            final_usage = Some((
+                                parse_openai_usage(u),
+                                v["model"].as_str().unwrap_or("").to_string(),
+                            ));
+                        }
                     }
                 }
+            }
+            if let Some((usage, model)) = final_usage {
+                let _ = tx
+                    .send(Ok(LlmResponse {
+                        content: String::new(),
+                        model,
+                        usage,
+                        finish_reason: FinishReason::Unknown,
+                        tool_calls: None,
+                        reasoning: None,
+                    }))
+                    .await;
             }
         });
 
@@ -746,6 +836,7 @@ impl LlmProvider for CerebrasProvider {
             })).collect::<Vec<_>>(),
             "max_tokens": request.max_tokens,
             "stream": true,
+            "stream_options": {"include_usage": true},
         });
 
         if let Some(temp) = request.temperature_clean() {
@@ -793,6 +884,9 @@ impl LlmProvider for CerebrasProvider {
                             return;
                         }
                     };
+                    // 流式 usage 捕获 + 末块回传（2026-10-19：免费 provider 流式此前
+                    // 把 usage 全丢弃 ⇒ 记账/预算门对免费池永远看不到真值）。
+                    let mut final_usage: Option<(Usage, String)> = None;
                     for line in full_text.lines() {
                         let line = line.trim();
                         if line.is_empty() || line == "data: [DONE]" {
@@ -812,8 +906,26 @@ impl LlmProvider for CerebrasProvider {
                                         }))
                                         .await;
                                 }
+                                if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                                    final_usage = Some((
+                                        parse_openai_usage(u),
+                                        v["model"].as_str().unwrap_or("").to_string(),
+                                    ));
+                                }
                             }
                         }
+                    }
+                    if let Some((usage, model)) = final_usage {
+                        let _ = tx
+                            .send(Ok(LlmResponse {
+                                content: String::new(),
+                                model,
+                                usage,
+                                finish_reason: FinishReason::Unknown,
+                                tool_calls: None,
+                                reasoning: None,
+                            }))
+                            .await;
                     }
                 }
                 Err(e) => {
@@ -828,6 +940,38 @@ impl LlmProvider for CerebrasProvider {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// 2026-10-19 修复守卫：流式 usage 解析与 openai provider 层同口径
+    /// （total 缺失回退 prompt+completion；cached_tokens 别名链；缓存写恒 0）。
+    #[test]
+    fn parse_openai_usage_normalizes_like_provider_layer() {
+        let v = serde_json::json!({
+            "prompt_tokens": 1200,
+            "completion_tokens": 40,
+            "prompt_tokens_details": {"cached_tokens": 1024},
+        });
+        let u = parse_openai_usage(&v);
+        assert_eq!(u.prompt_tokens, 1200);
+        assert_eq!(u.completion_tokens, 40);
+        assert_eq!(u.total_tokens, 1240, "total 缺失应回退 prompt+completion");
+        assert_eq!(u.cache_read_tokens, 1024);
+        assert_eq!(u.cache_write_tokens, 0);
+    }
+
+    #[test]
+    fn parse_openai_usage_reads_deepseek_hit_alias_when_detail_absent() {
+        let v = serde_json::json!({
+            "prompt_tokens": 900,
+            "completion_tokens": 10,
+            "total_tokens": 910,
+            "prompt_cache_hit_tokens": 768,
+        });
+        let u = parse_openai_usage(&v);
+        assert_eq!(u.cache_read_tokens, 768);
+        assert!(u.cache_read_tokens <= u.prompt_tokens);
+    }
+
     // TODO: No real tests implemented. This module needs tests for:
     // - FreeProviderRegistry: registration, lookup, tier filtering
     // - Free model quota tracking and rotation

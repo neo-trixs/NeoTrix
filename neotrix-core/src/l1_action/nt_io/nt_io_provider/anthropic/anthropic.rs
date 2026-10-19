@@ -83,11 +83,18 @@ fn serialize_system(s: &str, cache: bool) -> serde_json::Value {
 /// saturating 到 0。归一化后两处同时转正：fresh 恰好还原为原生新鲜输入。
 /// 缺失键 => 0（老模型/代理不返回这些键时不炸）。
 fn parse_usage(resp: &serde_json::Value) -> Usage {
-    let input = resp["usage"]["input_tokens"].as_u64().unwrap_or(0);
-    let cache_read = resp["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
-    let cache_write = resp["usage"]["cache_creation_input_tokens"].as_u64().unwrap_or(0);
-    let output = resp["usage"]["output_tokens"].as_u64().unwrap_or(0);
-    // 归一化到「含缓存」口径：prompt = 全部输入（新鲜 + 缓存读 + 缓存写）。
+    let u = &resp["usage"];
+    usage_from_parts(
+        u["input_tokens"].as_u64().unwrap_or(0),
+        u["cache_read_input_tokens"].as_u64().unwrap_or(0),
+        u["cache_creation_input_tokens"].as_u64().unwrap_or(0),
+        u["output_tokens"].as_u64().unwrap_or(0),
+    )
+}
+
+/// 归一化公式唯一源（non-stream `parse_usage` 与 stream `StreamUsageAccum` 共用）：
+/// prompt = 全部输入（新鲜 + 缓存读 + 缓存写）；total = prompt + output。
+fn usage_from_parts(input: u64, cache_read: u64, cache_write: u64, output: u64) -> Usage {
     let prompt = input + cache_read + cache_write;
     Usage {
         prompt_tokens: prompt as u32,
@@ -95,6 +102,58 @@ fn parse_usage(resp: &serde_json::Value) -> Usage {
         total_tokens: (prompt + output) as u32,
         cache_read_tokens: cache_read as u32,
         cache_write_tokens: cache_write as u32,
+    }
+}
+
+/// 流式 usage 累积器（anthropic SSE：输入侧在 `message_start.message.usage`，
+/// 输出侧最终值在 `message_delta.usage`；content 事件为 no-op）。
+///
+/// 2026-10-19 补：此前流式每个 chunk 都发 `Usage::default()`（全 0）⇒
+/// 凡按「末块携带 usage」消费的下游（TUI tokens_used / ACP / 成本账本）
+/// 对流式调用零计量。本累积器让 message_delta / message_stop 的收尾块
+/// 携带与 non-stream 同公式的归一化 usage。
+#[derive(Debug, Default, Clone, Copy)]
+struct StreamUsageAccum {
+    input: u64,
+    cache_read: u64,
+    cache_write: u64,
+    output: u64,
+}
+
+impl StreamUsageAccum {
+    /// 观察一个 SSE 事件 JSON（非 usage 事件 no-op；缺失键 => 保持旧值/0）。
+    fn observe(&mut self, v: &serde_json::Value) {
+        match v["type"].as_str() {
+            Some("message_start") => {
+                let u = &v["message"]["usage"];
+                self.input = u["input_tokens"].as_u64().unwrap_or(0);
+                self.cache_read = u["cache_read_input_tokens"].as_u64().unwrap_or(0);
+                self.cache_write = u["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+                // output_tokens 起始值(1) 不采信；最终值以 message_delta 为准。
+            }
+            Some("message_delta") => {
+                let u = &v["usage"];
+                if let Some(out) = u["output_tokens"].as_u64() {
+                    self.output = out;
+                }
+                // 兼容：代理可能在 message_delta 重发输入侧计数（以最新为准）。
+                if let Some(i) = u["input_tokens"].as_u64() {
+                    self.input = i;
+                }
+                if let Some(c) = u["cache_read_input_tokens"].as_u64() {
+                    self.cache_read = c;
+                }
+                if let Some(c) = u["cache_creation_input_tokens"].as_u64() {
+                    self.cache_write = c;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// 收束为归一化 `Usage`（与 `parse_usage` 同公式同口径）。
+    fn finish(self) -> Usage {
+        usage_from_parts(self.input, self.cache_read, self.cache_write, self.output)
     }
 }
 
@@ -394,6 +453,8 @@ impl LlmProvider for AnthropicProvider {
                     let mut tool_calls: Vec<super::types::ToolCallInfo> = Vec::new();
                     let mut current_tool_input = String::new();
                     let mut in_tool_block = false;
+                    // 流式 usage 累积（末块携带，见 StreamUsageAccum 文档）。
+                    let mut usage_accum = StreamUsageAccum::default();
 
                     for line in full.lines() {
                         let line = line.trim();
@@ -401,6 +462,7 @@ impl LlmProvider for AnthropicProvider {
                         if let Some(data) = line.strip_prefix("data: ") {
                             match serde_json::from_str::<serde_json::Value>(data) {
                                 Ok(v) => {
+                                    usage_accum.observe(&v);
                                     match v["type"].as_str() {
                                         Some("content_block_start") => {
                                             if v["content_block"]["type"].as_str() == Some("tool_use") {
@@ -449,11 +511,13 @@ impl LlmProvider for AnthropicProvider {
                                         }
                                         Some("message_delta") => {
                                             // Final message — emit tool_calls if any
+                                            // （usage 已收齐：输入侧来自 message_start，
+                                            //   output 来自本事件 usage.output_tokens）
                                             if !tool_calls.is_empty() {
                                                 let _ = tx.send(Ok(LlmResponse {
                                                     content: String::new(),
                                                     model: model_name.clone(),
-                                                    usage: Usage::default(),
+                                                    usage: usage_accum.finish(),
                                                     finish_reason: FinishReason::Tool,
                                                     tool_calls: Some(tool_calls.clone()),
                                                     reasoning: None,
@@ -463,11 +527,12 @@ impl LlmProvider for AnthropicProvider {
                                         }
                                         Some("message_stop") => {
                                             // If there were tool calls not yet emitted (no message_delta), emit now
+                                            // （两条收尾分支都携带归一化 usage —— 末块契约）
                                             if !tool_calls.is_empty() {
                                                 let _ = tx.send(Ok(LlmResponse {
                                                     content: String::new(),
                                                     model: model_name.clone(),
-                                                    usage: Usage::default(),
+                                                    usage: usage_accum.finish(),
                                                     finish_reason: FinishReason::Tool,
                                                     tool_calls: Some(tool_calls.clone()),
                                                     reasoning: None,
@@ -476,7 +541,7 @@ impl LlmProvider for AnthropicProvider {
                                                 let _ = tx.send(Ok(LlmResponse {
                                                     content: String::new(),
                                                     model: model_name.clone(),
-                                                    usage: Usage::default(),
+                                                    usage: usage_accum.finish(),
                                                     finish_reason: FinishReason::Stop,
                                                     tool_calls: None,
                                                     reasoning: None,
@@ -568,5 +633,71 @@ mod tests {
         assert_eq!(u.prompt_tokens, 0);
         assert_eq!(u.completion_tokens, 0);
         assert_eq!(u.total_tokens, 0);
+    }
+
+    /// 流式累积器与 non-stream 同公式：message_start(输入侧) + message_delta(输出侧)。
+    /// 修复前红：流式末块全零 ⇒ prompt=0/total=0，缓存读取在流式路径整体消失。
+    #[test]
+    fn stream_usage_accum_normalizes_like_parse_usage() {
+        let mut acc = StreamUsageAccum::default();
+        acc.observe(&serde_json::json!({
+            "type": "message_start",
+            "message": {"usage": {
+                "input_tokens": 3,
+                "cache_read_input_tokens": 900,
+                "cache_creation_input_tokens": 100,
+                "output_tokens": 1
+            }}
+        }));
+        acc.observe(&serde_json::json!({
+            "type": "content_block_delta",
+            "delta": {"type": "text_delta", "text": "hi"}
+        }));
+        acc.observe(&serde_json::json!({
+            "type": "message_delta",
+            "delta": {"stop_reason": "end_turn"},
+            "usage": {"output_tokens": 50}
+        }));
+        let u = acc.finish();
+        assert_eq!(u.prompt_tokens, 1003, "prompt = input + cache_read + cache_write");
+        assert_eq!(u.completion_tokens, 50, "output 以 message_delta 最终值为准");
+        assert_eq!(u.total_tokens, 1053, "total 必须含缓存（与 non-stream 同口径）");
+        assert_eq!(u.cache_read_tokens, 900);
+        assert_eq!(u.cache_write_tokens, 100);
+        // 两态一致性：流式 finish() == non-stream parse_usage()（同夹具）
+        let non_stream = parse_usage(&serde_json::json!({
+            "usage": {
+                "input_tokens": 3,
+                "cache_read_input_tokens": 900,
+                "cache_creation_input_tokens": 100,
+                "output_tokens": 50
+            }
+        }));
+        assert_eq!(u.prompt_tokens, non_stream.prompt_tokens);
+        assert_eq!(u.total_tokens, non_stream.total_tokens);
+    }
+
+    /// 事件缺失/键缺失 => 零填充不炸；非 usage 事件为 no-op。
+    #[test]
+    fn stream_usage_accum_tolerates_missing_events() {
+        let mut acc = StreamUsageAccum::default();
+        acc.observe(&serde_json::json!({"type": "ping"}));
+        acc.observe(&serde_json::json!({"type": "message_start", "message": {}}));
+        acc.observe(&serde_json::json!({"type": "message_delta"}));
+        let u = acc.finish();
+        assert_eq!(u.total_tokens, 0);
+        // message_delta 重发输入侧计数时以最新为准（代理兼容）
+        let mut acc2 = StreamUsageAccum::default();
+        acc2.observe(&serde_json::json!({
+            "type": "message_start",
+            "message": {"usage": {"input_tokens": 1, "cache_read_input_tokens": 2, "cache_creation_input_tokens": 3}}
+        }));
+        acc2.observe(&serde_json::json!({
+            "type": "message_delta",
+            "usage": {"output_tokens": 7, "input_tokens": 10, "cache_read_input_tokens": 20}
+        }));
+        let u2 = acc2.finish();
+        assert_eq!(u2.prompt_tokens, 33, "10 + 20 + 3（cache_write 未重发 => 保留）");
+        assert_eq!(u2.total_tokens, 40);
     }
 }

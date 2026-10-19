@@ -2,6 +2,20 @@ use async_trait::async_trait;
 
 use crate::l1_action::nt_io::nt_io_provider::common::types::{FinishReason, LlmError, LlmProvider, LlmRequest, LlmResponse, Usage};
 
+/// ollama usage 口径唯一源（非流式 `complete_raw` 与流式 done 块共用）：
+/// `prompt_eval_count` = prompt、`eval_count` = completion；本地推理无 prompt cache。
+fn usage_from_ollama_json(v: &serde_json::Value) -> Usage {
+    let prompt_tokens = v.get("prompt_eval_count").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+    let completion_tokens = v.get("eval_count").and_then(|x| x.as_u64()).unwrap_or(0) as u32;
+    Usage {
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: prompt_tokens.saturating_add(completion_tokens),
+        cache_read_tokens: 0,
+        cache_write_tokens: 0,
+    }
+}
+
 pub struct OllamaProvider {
     base_url: String,
     client: reqwest::Client,
@@ -104,16 +118,7 @@ impl LlmProvider for OllamaProvider {
                         }
                     });
 
-                let prompt_tokens = resp.get("prompt_eval_count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                let completion_tokens = resp.get("eval_count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                let usage = Usage {
-                    prompt_tokens,
-                    completion_tokens,
-                    total_tokens: prompt_tokens + completion_tokens,
-                    // 2026-09-27: 本地推理无 prompt cache, 恒 0。
-                    cache_read_tokens: 0,
-                    cache_write_tokens: 0,
-                };
+                let usage = usage_from_ollama_json(&resp);
 
                 let finish_reason = if tool_calls.is_some() {
                     FinishReason::Tool
@@ -210,7 +215,9 @@ impl LlmProvider for OllamaProvider {
                                 let _ = tx.send(Ok(LlmResponse {
                                     content: String::new(),
                                     model: model.clone(),
-                                    usage: Usage::default(),
+                                    // 2026-10-19：此前恒 `Usage::default()` ⇒ 本地流式
+                                    // 记账/预算门全零；终块与非流式同源读取 eval 计数。
+                                    usage: usage_from_ollama_json(&v),
                                     finish_reason: FinishReason::Stop,
                                     tool_calls: None,
                                     reasoning: None,
@@ -226,5 +233,34 @@ impl LlmProvider for OllamaProvider {
         });
 
         Ok(rx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 2026-10-19 修复守卫：流式 done 块与非流式同源读取 eval 计数
+    /// （修复前恒零 ⇒ 本地推理记账/预算门全零）。
+    #[test]
+    fn usage_from_done_reads_eval_counts_and_zeroes_cache() {
+        let v = serde_json::json!({
+            "done": true,
+            "prompt_eval_count": 120,
+            "eval_count": 34,
+        });
+        let u = usage_from_ollama_json(&v);
+        assert_eq!(
+            (u.prompt_tokens, u.completion_tokens, u.total_tokens),
+            (120, 34, 154)
+        );
+        assert_eq!((u.cache_read_tokens, u.cache_write_tokens), (0, 0));
+    }
+
+    #[test]
+    fn usage_missing_counts_is_all_zero_not_guess() {
+        let v = serde_json::json!({"done": true});
+        let u = usage_from_ollama_json(&v);
+        assert_eq!((u.prompt_tokens, u.completion_tokens, u.total_tokens), (0, 0, 0));
     }
 }

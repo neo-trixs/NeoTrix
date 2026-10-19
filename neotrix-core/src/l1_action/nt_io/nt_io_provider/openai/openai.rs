@@ -42,6 +42,13 @@ impl OpenAiProvider {
             "stream": stream,
         });
 
+        // include_usage（OpenAI 流式规范）: 不开此开关，标准 OpenAI 系流式**不返回
+        // usage** ⇒ 末块 usage 契约无从谈起。本地 OpenAI 兼容服务器（llama.cpp 等）
+        // 同样受益；未知字段按 OpenAI 兼容约定被忽略（严格拒绝者属已知例外，见交接）。
+        if stream {
+            body["stream_options"] = serde_json::json!({"include_usage": true});
+        }
+
         if let Some(temp) = request.temperature_clean() {
             body["temperature"] = serde_json::json!(temp);
         }
@@ -147,15 +154,7 @@ impl LlmProvider for OpenAiProvider {
                 let resp: serde_json::Value = serde_json::from_str(&text)
                     .map_err(|e| LlmError::InvalidRequest(e.to_string()))?;
                 let content = resp["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string();
-                let usage = resp.get("usage").map(|u| Usage {
-                    prompt_tokens: u["prompt_tokens"].as_u64().unwrap_or(0) as u32,
-                    completion_tokens: u["completion_tokens"].as_u64().unwrap_or(0) as u32,
-                    total_tokens: u["total_tokens"].as_u64().unwrap_or(0) as u32,
-                    // 2026-09-27: OpenAI 自动前缀缓存的命中数 (新版 API 才返回)。
-                    // 缺失 => 0, 不炸。
-                    cache_read_tokens: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0) as u32,
-                    cache_write_tokens: 0,
-                }).unwrap_or_default();
+                let usage = resp.get("usage").map(parse_usage).unwrap_or_default();
                 let finish = match resp["choices"][0]["finish_reason"].as_str() {
                     Some("stop") => FinishReason::Stop,
                     Some("length") => FinishReason::Length,
@@ -192,6 +191,8 @@ impl LlmProvider for OpenAiProvider {
         let body = self.build_body(request, true);
         let api_key = self.api_key.clone();
         let zen_anon = self.zen_anonymous;
+        // 末块 usage 补发用（末块契约：流式 usage 只在收尾块携带）。
+        let model_name = request.model.clone();
         let (tx, rx) = tokio::sync::mpsc::channel(64);
 
         tokio::spawn(async move {
@@ -231,6 +232,9 @@ impl LlmProvider for OpenAiProvider {
                             return;
                         }
                     };
+                    // include_usage（build_body 已随流式请求开启）：末块 choices 为空、
+                    // 仅携带 usage ⇒ 出现即记录，流结束后补发一个纯 usage chunk（末块契约）。
+                    let mut final_usage: Option<Usage> = None;
                     for line in full.lines() {
                         let line = line.trim();
                         if line.is_empty() || line == "data: [DONE]" { continue; }
@@ -246,6 +250,9 @@ impl LlmProvider for OpenAiProvider {
                                         tool_calls: None,
                                          reasoning: None,})).await;
                                     }
+                                    if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+                                        final_usage = Some(parse_usage(u));
+                                    }
                                 }
                                 Err(e) => {
                                     log::warn!("[openai] failed to parse streaming SSE line: {} (data: {:.80})", e, data);
@@ -253,12 +260,47 @@ impl LlmProvider for OpenAiProvider {
                             }
                         }
                     }
+                    if let Some(usage) = final_usage {
+                        let _ = tx.send(Ok(LlmResponse {
+                            content: String::new(),
+                            model: model_name.clone(),
+                            usage,
+                            finish_reason: FinishReason::Unknown,
+                            tool_calls: None,
+                            reasoning: None,
+                        })).await;
+                    }
                 }
                 Err(e) => { let _ = tx.send(Err(LlmError::Network(format!("{}", e)))).await; }
             }
         });
 
         Ok(rx)
+    }
+}
+
+/// 解析 OpenAI 兼容 `usage` 为归一化 `Usage`（与 anthropic/gemini 同口径）。
+///
+/// `prompt_tokens` 在 OpenAI 语义中**已含**缓存命中（子集语义）⇒ 直接透传。
+/// cache_read 别名链：`prompt_tokens_details.cached_tokens`（OpenAI / OpenRouter /
+/// vLLM / llama.cpp 等）→ `prompt_cache_hit_tokens`（DeepSeek 原生），取首个 >0。
+/// `total_tokens` 缺失时按归一化契约回退 = prompt + completion（本地兼容服务器常见）。
+/// 2026-10-19: deepseek 别名 + total 回退（流式/非流式共用本函数）。
+fn parse_usage(u: &serde_json::Value) -> Usage {
+    let prompt = u["prompt_tokens"].as_u64().unwrap_or(0);
+    let completion = u["completion_tokens"].as_u64().unwrap_or(0);
+    let cache_read = u["prompt_tokens_details"]["cached_tokens"]
+        .as_u64()
+        .filter(|v| *v > 0)
+        .or_else(|| u["prompt_cache_hit_tokens"].as_u64().filter(|v| *v > 0))
+        .unwrap_or(0);
+    let total = u["total_tokens"].as_u64().unwrap_or(prompt + completion);
+    Usage {
+        prompt_tokens: prompt as u32,
+        completion_tokens: completion as u32,
+        total_tokens: total as u32,
+        cache_read_tokens: cache_read as u32,
+        cache_write_tokens: 0,
     }
 }
 
@@ -296,4 +338,58 @@ fn serialize_message(m: &Message) -> serde_json::Value {
         msg["tool_call_id"] = serde_json::json!(tool_call_id);
     }
     msg
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// OpenAI 明细字段：cached_tokens ⊆ prompt_tokens（子集语义直接透传）。
+    #[test]
+    fn parse_usage_reads_openai_cached_tokens_detail() {
+        let u = parse_usage(&serde_json::json!({
+            "prompt_tokens": 1003,
+            "completion_tokens": 50,
+            "total_tokens": 1053,
+            "prompt_tokens_details": {"cached_tokens": 1000}
+        }));
+        assert_eq!(u.prompt_tokens, 1003);
+        assert_eq!(u.completion_tokens, 50);
+        assert_eq!(u.total_tokens, 1053);
+        assert_eq!(u.cache_read_tokens, 1000);
+        assert_eq!(u.cache_write_tokens, 0);
+        // 不变量：cache ⊆ prompt ⊆ total
+        assert!(u.cache_read_tokens <= u.prompt_tokens);
+        assert_eq!(u.total_tokens, u.prompt_tokens + u.completion_tokens);
+    }
+
+    /// DeepSeek 原生别名：`prompt_cache_hit_tokens`（明细缺失时回退命中值）。
+    #[test]
+    fn parse_usage_reads_deepseek_hit_alias_when_detail_absent() {
+        let u = parse_usage(&serde_json::json!({
+            "prompt_tokens": 900,
+            "completion_tokens": 10,
+            "total_tokens": 910,
+            "prompt_cache_hit_tokens": 800
+        }));
+        assert_eq!(u.cache_read_tokens, 800, "DeepSeek 原生字段别名");
+    }
+
+    /// 本地兼容服务器可缺 `total_tokens` ⇒ 按归一化契约回退 prompt + completion。
+    #[test]
+    fn parse_usage_missing_total_falls_back_to_prompt_plus_completion() {
+        let u = parse_usage(&serde_json::json!({
+            "prompt_tokens": 120,
+            "completion_tokens": 30
+        }));
+        assert_eq!(u.total_tokens, 150);
+    }
+
+    /// 全缺 => 全零，不炸。
+    #[test]
+    fn parse_usage_missing_usage_is_all_zero() {
+        let u = parse_usage(&serde_json::json!({}));
+        assert_eq!(u.total_tokens, 0);
+        assert_eq!(u.cache_read_tokens, 0);
+    }
 }
