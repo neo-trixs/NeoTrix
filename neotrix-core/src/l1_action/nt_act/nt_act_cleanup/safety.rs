@@ -263,6 +263,8 @@ mod tests {
         assert!(v.is_ok(), "verdict={:?}", v);
     }
 
+    // 2026-10-19（run-67 windows 编译实证）：造 symlink 是 unix 专属形态。
+    #[cfg(unix)]
     #[test]
     fn test_symlink_component_detected() {
         let dir = TempDir::new().unwrap();

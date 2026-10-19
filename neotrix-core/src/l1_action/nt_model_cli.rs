@@ -957,6 +957,9 @@ mod tests {
     }
 }
 
+// 2026-10-19（run-67 windows 编译实证）：本模块两条测试都是 unix 专属
+//   （/bin/sh、管道缓冲语义）⇒ 非 unix 上模块空转、`use super::*` 变 unused。
+#[cfg(unix)]
 #[cfg(test)]
 mod run_capture_regression_tests {
     use super::*;

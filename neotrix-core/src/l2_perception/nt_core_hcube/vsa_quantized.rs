@@ -134,13 +134,13 @@ impl QuantizedVSA {
 
     pub fn random_vector() -> Vec<u8> {
         let mut rng = rand::thread_rng();
-        (0..VSA_DIM).map(|_| rng.gen()).collect()
+        (0..VSA_DIM).map(|_| rng.gen::<u8>()).collect()
     }
 
     pub fn seeded_random(seed: u64, dim: usize) -> Vec<u8> {
         use rand::SeedableRng;
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
-        (0..dim).map(|_| rng.gen()).collect()
+        (0..dim).map(|_| rng.gen::<u8>()).collect()
     }
 
     pub fn random_binary() -> Vec<u8> {

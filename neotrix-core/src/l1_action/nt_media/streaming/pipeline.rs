@@ -6,7 +6,11 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
 use super::types::{PipelineError, PipelineHandle, PipelineProgress, PipelineStatus, PlayerHandle, StreamingPipelineConfig};
-use super::alt::{stream_hls_download, stream_http_to_fifo, stream_magnet_download};
+use super::alt::{stream_hls_download, stream_magnet_download};
+// 2026-10-19（run-67 windows 编译实证）：FIFO 通路是 unix 专属
+//（调用点在外层 `#[cfg(unix)]` 块内）⇒ 非 unix 上该导入 unused。
+#[cfg(unix)]
+use super::alt::stream_http_to_fifo;
 use super::http::stream_http_download;
 use super::dl_fs::create_cancel_pair;
 use super::super::router::{self, TransportType};

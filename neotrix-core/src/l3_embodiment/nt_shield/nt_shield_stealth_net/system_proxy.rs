@@ -599,6 +599,12 @@ mod tests {
         assert_eq!(os, OsType::MacOS);
         #[cfg(target_os = "linux")]
         assert_eq!(os, OsType::Linux);
+        // 2026-10-19（run-67 windows 编译实证）：补 windows/其余平台臂 ——
+        // 否则 `os` 在对应平台上 unused（-D warnings ⇒ 编译失败）。
+        #[cfg(target_os = "windows")]
+        assert_eq!(os, OsType::Windows);
+        #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+        assert_eq!(os, OsType::Other);
     }
 
     #[test]

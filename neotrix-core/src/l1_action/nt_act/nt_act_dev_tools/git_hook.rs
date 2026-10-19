@@ -104,8 +104,14 @@ impl GitHook {
             fs::remove_file(&pre_commit)
                 .map_err(|e| format!("Failed to remove existing pre-commit: {}", e))?;
         }
+        // 2026-10-19（run-67 windows 编译实证）：unix symlink 在 windows 不存在。
+        #[cfg(unix)]
         std::os::unix::fs::symlink(&pre_commit_target, &pre_commit)
             .map_err(|e| format!("Failed to create pre-commit symlink: {}", e))?;
+        // windows 回退：复制 hook 文件（Git for Windows 依 shebang 用自带 sh 执行）。
+        #[cfg(windows)]
+        std::fs::copy(&pre_commit_target, &pre_commit)
+            .map_err(|e| format!("Failed to copy pre-commit hook: {}", e))?;
 
         let hook_script = self
             .root
@@ -118,8 +124,12 @@ impl GitHook {
             fs::remove_file(&pre_push)
                 .map_err(|e| format!("Failed to remove existing pre-push: {}", e))?;
         }
+        #[cfg(unix)]
         std::os::unix::fs::symlink(&hook_script, &pre_push)
             .map_err(|e| format!("Failed to create pre-push symlink: {}", e))?;
+        #[cfg(windows)]
+        std::fs::copy(&hook_script, &pre_push)
+            .map_err(|e| format!("Failed to copy pre-push hook: {}", e))?;
 
         Ok("Git hooks installed（pre-commit=命名+蜕皮门；pre-push=分支保护）".to_string())
     }

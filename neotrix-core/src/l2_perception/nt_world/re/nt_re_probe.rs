@@ -127,12 +127,24 @@ fn which(binary: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+#[cfg(unix)]
 fn is_executable(p: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     match std::fs::metadata(p) {
         Ok(m) => m.is_file() && m.permissions().mode() & 0o111 != 0,
         Err(_) => false,
     }
+}
+
+/// 非 unix（windows 等）无 mode 位：按扩展名白名单（安全侧取严，见上方
+/// 「恶意文件被当工具执行」的警戒）。
+#[cfg(not(unix))]
+fn is_executable(p: &std::path::Path) -> bool {
+    p.is_file()
+        && p.extension()
+            .and_then(|e| e.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "exe" | "cmd" | "bat" | "com"))
+            .unwrap_or(false)
 }
 
 /// 一键：探测注册表里**全部**工具，返回「某工具可用」的清单（CLI 友好）。

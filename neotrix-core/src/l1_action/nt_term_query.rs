@@ -30,12 +30,19 @@
 //! 全部认领完即**早退**（非支持终端等满 ~100ms 窗——对齐 `img show` 的
 //! OSC11 查询先例）。
 
+// 2026-10-19（run-67 windows 编译实证）：以下导入只服务 `probe_term_caps`
+//（/dev/tty fd-poll 通路，unix 专属）⇒ 随函数同门控，防非 unix unused。
+#[cfg(unix)]
 use std::io::Read as _;
+#[cfg(unix)]
 use std::io::Write as _;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyModifiers};
+#[cfg(unix)]
 use mio::unix::SourceFd;
+#[cfg(unix)]
 use mio::{Events, Interest, Poll, Token};
 use nt_neocode_rules::nt_neocode_img_probe::{
     da1_has_sixel, kitty_reply_ok, pixel_report_dims, term_query_bytes,
@@ -47,6 +54,7 @@ use nt_neocode_rules::nt_neocode_input::{FeedOutcome, InputReassembler, ReplyKin
 pub const QUERY_WINDOW_MS: u64 = 100;
 
 /// 读事件 token（只有一个注册源 ⇒ 任意可读事件都属于 tty）。
+#[cfg(unix)]
 const TTY_TOKEN: Token = Token(0);
 
 /// 查询窗结论：三样能力证据 + 未认领的剩余字节（按到达序）。
@@ -68,6 +76,7 @@ pub struct TermQueryOutcome {
 ///
 /// ⛔ 单测**不得**调用本函数（会写测试跑者的终端）；判定部分已抽为纯函数
 /// [`resolve`]，直接测它。
+#[cfg(unix)]
 pub fn probe_term_caps(window_ms: u64) -> Option<TermQueryOutcome> {
     let mut file = std::fs::File::options()
         .read(true)
@@ -184,6 +193,14 @@ pub fn probe_term_caps(window_ms: u64) -> Option<TermQueryOutcome> {
         cell_px,
         leftovers,
     })
+}
+
+/// 非 unix（windows 等）形态：无 `/dev/tty` fd-poll 通路 ⇒ 静默 `None`
+///（与「拿不到 tty」同语义；消费方 `nt_tui_app` 本就允许 None 跳过）。
+/// 纯判定 [`resolve`] 不受影响，仍可用于单测/别的数据源。
+#[cfg(not(unix))]
+pub fn probe_term_caps(_window_ms: u64) -> Option<TermQueryOutcome> {
+    None
 }
 
 /// 纯判定：认领记录 ⇒ 能力结论（可单测，无 I/O）。

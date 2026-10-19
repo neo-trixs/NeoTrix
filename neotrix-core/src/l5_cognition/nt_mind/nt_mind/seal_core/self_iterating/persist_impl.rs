@@ -29,6 +29,8 @@ impl ReasoningBrain {
 
         match base_dir {
             Some(dir) => {
+                // 2026-10-19（run-67 windows 编译实证）：权限位是 unix 专属。
+                #[cfg(unix)]
                 use std::os::unix::fs::PermissionsExt;
                 let brain_path = dir.join("brain.json");
                 let metadata_path = dir.join("brain_metadata.json");
@@ -37,8 +39,10 @@ impl ReasoningBrain {
                 }
                 // 原子写：crash 中途不截断原文件 (R-P16 对应代码侧)
                 neotrix_types::fs_util::atomic_write(&brain_path, brain_data.as_bytes())?;
+                #[cfg(unix)]
                 let _ = std::fs::set_permissions(&brain_path, std::fs::Permissions::from_mode(0o600));
                 neotrix_types::fs_util::atomic_write(&metadata_path, metadata_json.as_bytes())?;
+                #[cfg(unix)]
                 let _ = std::fs::set_permissions(&metadata_path, std::fs::Permissions::from_mode(0o600));
                 Ok(())
             }

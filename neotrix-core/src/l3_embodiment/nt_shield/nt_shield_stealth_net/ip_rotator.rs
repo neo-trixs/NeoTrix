@@ -96,11 +96,11 @@ impl OsIpRotator {
         { None }
     }
 
-    fn add_iface_alias(iface: &str, ip: &str, _prefix: &str) -> Result<(), String> {
+    fn add_iface_alias(_iface: &str, _ip: &str, _prefix: &str) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
             let output = std::process::Command::new("ifconfig")
-                .args([iface, "alias", ip, "netmask", "0xffffff00"])
+                .args([_iface, "alias", _ip, "netmask", "0xffffff00"])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
@@ -111,7 +111,7 @@ impl OsIpRotator {
         #[cfg(target_os = "linux")]
         {
             let output = std::process::Command::new("ip")
-                .args(["addr", "add", &format!("{}/{}", ip, _prefix), "dev", iface])
+                .args(["addr", "add", &format!("{}/{}", _ip, _prefix), "dev", _iface])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
@@ -123,11 +123,11 @@ impl OsIpRotator {
         { Ok(()) }
     }
 
-    fn remove_iface_alias(iface: &str, ip: &str, _prefix: &str) -> Result<(), String> {
+    fn remove_iface_alias(_iface: &str, _ip: &str, _prefix: &str) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
             let output = std::process::Command::new("ifconfig")
-                .args([iface, "-alias", ip])
+                .args([_iface, "-alias", _ip])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
@@ -137,7 +137,7 @@ impl OsIpRotator {
         #[cfg(target_os = "linux")]
         {
             let output = std::process::Command::new("ip")
-                .args(["addr", "del", &format!("{}/{}", ip, _prefix), "dev", iface])
+                .args(["addr", "del", &format!("{}/{}", _ip, _prefix), "dev", _iface])
                 .output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
@@ -148,17 +148,17 @@ impl OsIpRotator {
         { Ok(()) }
     }
 
-    fn change_default_gateway(gateway: &str) -> Result<(), String> {
+    fn change_default_gateway(_gateway: &str) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
             let _ = std::process::Command::new("route")
-                .args(["change", "default", gateway]).output();
+                .args(["change", "default", _gateway]).output();
             Ok(())
         }
         #[cfg(target_os = "linux")]
         {
             let output = std::process::Command::new("ip")
-                .args(["route", "replace", "default", "via", gateway]).output();
+                .args(["route", "replace", "default", "via", _gateway]).output();
             match output {
                 Ok(o) if o.status.success() => Ok(()),
                 Ok(o) => Err(format!("route: {}", String::from_utf8_lossy(&o.stderr))),
