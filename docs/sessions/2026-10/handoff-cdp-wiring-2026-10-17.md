@@ -364,3 +364,188 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 
 ### 提交
 - 代码：`a317a8b8a`（`desktop-ui/prototype/index.html` + `desktop-ui/src/main.rs`，`git commit --only`，提交后 `git log -S` 自查归属）。
+
+## 补充四（2026-10-18）：插件标签（设置第 4 tab）+ 真窗交互取证 + app 图标 v2
+
+### 真窗交互取证（方法固化：坐标点击 + 返回值验证）
+- AX（System Events）在本环境不可靠：`entire contents` 时而 116 个具名元素、时而 73 个无名；字符串拼接循环挂死（90s+）；`AXEnhancedUserInterface` 会毒化窗口树 —— **禁用**。
+- 固化配方（同一次 osascript 内完成，防焦点漂移）：
+  1. `set frontmost of process "nt-spike-shell" to true` → 校验 frontmost 返回值 == nt-spike-shell；
+  2. `click at {x,y}` —— **返回值命名被点中的元素**（如 `menu item 任务 of menu 工作面板 of …`）⇒ 点击自带断言，无需另取 AX 树；
+  3. 每步动作后写 ledger 遥测（engine='ui', actor='human', purpose='ui-telemetry', status='view', session_id=<mode>）。
+- ⛔ 风险实证：一次失焦点击 + 击键落到 Clash Verge ⇒ 凡击键方案必须 raise+verify+type 原子化，否则会 stovepipe 到别的 app。
+- 本轮实证命中（浅色真窗，2880×1710 px = 2× 窗口 pts，上条 ⛔ 的「不可截屏」长期结论已作废并就地纠正：TCC 已授权，同法可截）：
+  - 用户行 (150,847) → popover 展开（补充二的产物在真窗确认）；任务菜单项 (150,567) → 任务面板 + 真 DB 数据（[dogfood] S2 bootstrap 12 任务）；刷新任务 (1396,96)；设置菜单项 (150,789)；
+  - 设置 tab：模型 (1264,150) → 返回值 `radio button 模型 of tab group 设置分区`；运行 (1339,150) → 真值（聊天引擎 echo、最大步数 8、写预算 512KB/1.0MB/2.0MB、DSH API 未配置、providers neotrix/nvapi 密钥缺失 CRYSTAL_TOKEN/NVAPI_KEY —— 与渲染快照口径一致）。
+
+### 插件标签（设置第 4 tab，R-P79 同会话接生产）
+- Rust：`plugins_list` 命令 + `plugins_list_at` 纯函数 + 形状测试 `plugins_list_reflects_live_and_disabled`；复用 `nt_plugins::load_dir` + `list_disabled` + `is_safe_mode()`，零新语义；读后发 telemetry View。
+- 前端：第 4 个 tab「插件」（`settings-sec-plugins`）+ `renderSettingsPlugins()`：卡品复用 provider-card 词汇；**启用 = live、隔离 = disabled/ 目录（隔离徽标 + 恢复按钮）**；safe_mode 提示 + 空态；`loadSettings` await 全量载入。
+- harness mock 改为**有状态**（隔离↔恢复真实联动），断言全过：
+  - `tabs=["通用","模型","运行","插件"]`，section 可见性 / aria-controls / tab active 正确；
+  - 3 卡 = 2 live + 1 disabled，`firstMeta="契约代次 1 · 权威 controlled-replay"`；
+  - 点「隔离」→ `启用,启用,隔离` → `启用,隔离,隔离` + toast「已隔离插件：web-search」；点「恢复」还原。**渲染器消费的是活数据，非装饰**；
+  - 键盘：插件 tab ArrowLeft → 运行、ArrowRight → 插件、End → 插件（roving 自动纳入第 4 个）。
+- 回归：既有全部 evals（settings×4 / drawer×3 / tour×3 / attach / menu×2）重跑零失败、零 JS 错误。
+- **真引擎复核**（WEBKIT-RUN 真 WKWebView 档，PR 同源 harness）：深浅两组断言与 Chromium/CDP **逐字一致**、`ERRS=[]`（截图 `/tmp/plug-wk-{dark,light}.png`）—— 非仅 CDP 假引擎证据。
+- token 漂移门 PASS（92 色零漂移，新 CSS 全 `var()`/rgba）；`nt_lock_audit.py` 重跑 0 可疑（改 .rs 后）。
+- 交付：`desktop-ui/prototype/index.html`（md5 与组装件 `/tmp/neobot-new.html` 一致）+ `desktop-ui/src/main.rs`。
+
+### 插件标签 v2（同日打磨：契约缺口 / 确定性排序 / 计数行 / 安装接线）—— 含**双窗同题碰撞**收敛记录
+- ⚠️ **碰撞事实（如实记录）**：他窗（openhands）同日 16:28 提交 `2042b5bf7`「设置补齐插件标签（插件隔离/恢复联动）」= 同一功能的 **v1**（`settings_snapshot` 增 `plugins`/`disabled` 键 + index.html 行式 tab）。本窗 v2（更富：契约缺口/排序/计数/安装/telemetry）在其后落地并替换其前端 ⇒ 其两键成**无人读的孤儿载荷**。
+- 收敛（v2 定稿）：**移除 snapshot 的 `plugins`/`disabled` 键**（`data_dir` 参数随之回退；doc 注释写明三读面分工：设置·插件 → `plugins_list`（缺口 + View telemetry）、诊断面板 → `diagnostics`（`d.plugins`，另一命令勿混淆）、快照只装配置 + 端点）。判据：全仓 grep 两键消费者为空 + 交付仅单 html 副本。
+  - ⚠️ 核查坑：删键前要查 `v["plugins"]` 的测试引用 —— 2168 行属 `diagnostics` 测试（键仍在），勿误删诊断侧。
+- `plugins_list_at`：**按名排序**（`read_dir` 序不稳定；CLI `plugin list` 本就 `names.sort()`，同律）；每插件补 `complete`/`gaps[{code,detail,blocking}]`（`PluginContract::audit` 直出，「缺覆盖 = unknown 而非 absence」）。
+- 前端：计数行「已加载 N · 已隔离 M」；启用卡 meta 补「· 契约齐备」；有缺口时 `<details class="card-gaps">`「契约缺口 N（阻断 M）」+ 列表（blocking 红 `--danger`）；**「安装插件…」按钮**（原生选择器只收 .json → `plugin_install` → toast → 重渲染；与 CLI `neobot plugin install` 同源；重名/非 json 由 `nt_plugins::install_plugin` 一处收口，UI 不复制第二套判断）。
+- `plugin_disable/enable/install` 补 **Command telemetry**（与 View 成对；真窗验证可对账）。
+- 验证：CDP 全断言（`sumLine="已加载 2 · 已隔离 1"`、`order0="legacy-exporter,web-search,old-importer"`（排序生效）、`legSummary="契约缺口 4（阻断 2）"`、`legGapRows=4` / `legBlockingRows=2`、隔离↔恢复联动、`afterInstallNew=true`、`installToast="已安装插件：installed-probe-1"`、键盘左/右）+ WKWebView 深色逐字一致 `ERRS=[]`；回归 12 项全绿。交付 index.html md5 `6ece6d642bef33e2754f5e734e711aee`。
+- **陈旧门记录实例（教训实证）**：`2042b5bf7` 改了形状测试字面表却只跑 `cargo check`（不跑测试）⇒ 该测试**自 16:28 起恒红**；「全绿」是更早快照。本窗实测 + 定位 + 修复：断言两侧都排序（`want.sort_unstable()`），此后字面表可按逻辑分组书写。**改 `.rs` 必须重跑测试再加门记录。**
+
+### app 图标 v2（macOS 27 / Liquid Glass 世代，`neotrix-app`）
+- 摸底：`desktop-ui` 在用图标 = 米白底 + 极小灰 N（Dock 里不可读）；品牌 v1 `neobot-spiral`（10-13）细节偏杂。对标 rakazo 桌面图标（Icon Composer `.icon` 格式：**单一主体占满画布** + 明确光照）⇒ 重做（macOS 27.0 本机）。
+- 正典目录 `plugins/skills/assets/icons/neotrix-app/`（v1 目录/产物一律不动，跨窗隔离）：`draw_app_icon.py`（单一事实源 + `--selftest`）/ `master-1024.png`（唯一主稿）/ `make_iconset.sh`（10 件尺寸链校验）/ `app.iconset/` / `NeoTrix.icns`（833487 B，ic12）/ `README.md`（差异诚实清单）。
+- v2 设计（对比 v1）：全出血 1024（v1 PAD=64）、**不烘焙外投影**（深度由系统呈现，Big Sur 世代旧法弃用）、螺旋跨度 520→640、带宽 44→56、虚线圈 200/4→130/3、去四角祥云、顶光 58→72、边缘内亮线 + **底部内暗线**（玻璃厚度）。品牌延续：金→珊瑚→紫 stops、白螺旋 + 珊瑚 tape 刻度、superellipse n=4.8。
+- 派生：`desktop-ui/icons/`（icon.png / icon.iconset/ / NeoTrix.icns）全换 v2，⛔ 不另行绘制。
+- 验证：selftest（stops 真值表 + squircle 死/活态）PASS；icns `file` = ic12；256px 预览主体可辨。**Dock 实际呈现待 release 重编后取证**。
+
+### NEOBOT_THEME 外观覆盖（通用入口）
+- `main.rs` setup()：`NEOBOT_THEME=dark|light|system`（缺省 system）→ `win.set_theme(...)`；WKWebView `prefers-color-scheme` 随窗口 theme 走，前端 CSS 零分支。目的：真窗暗黑取证 + 自动化稳定外观；后续 UI 面板可接同一 setter。
+
+### 构建/验证（本轮）
+- 他窗 WIP（`nt_trade_store.rs` 等 25 误）修复并提交（138e730af 等批次）后：`desktop-ui cargo check` **exit=0**（含本轮 Rust 新码）。
+- `cargo test` + `cargo build --release`：`cargo test` **29 passed / 0 failed**（2026-10-18 深夜终态，含三处修复，见补充六）；`cargo build --release` **EXIT=0**（9m48s，产物 `desktop-ui/target/release/nt-spike-shell`，2026-10-18 23:18）。
+- `desktop-ui/Cargo.lock`：锁刷新（HEAD 已含 mio 依赖，旧锁过期）随本批提交。
+
+### 遗留（未做/未证，勿当已完成）
+- 真 app 编辑器往返未证：点击命中 text area 但击键未落入 composer；需原子 raise+verify+type 重试。
+- 真 app 面板 X（收起面板）未测。
+- 暗黑真窗取证待 release 重编（`NEOBOT_THEME=dark` 启动）。
+- Dock 图标呈现待重编重启取证。
+- 插件 tab v2 真窗取证（缺口展开 / 计数行 / 安装按钮）待 release 重编后随同批做；⚠️「安装」按钮弹**原生文件对话框**，自动化不可靠 ⇒ 真窗只验到对话框弹出即止，安装逻辑由单测 `plugin_install_file_copies_and_rejects` 覆盖（如实标注，勿报「安装已全链真窗验证」）。
+- 分支 `feat/multi-agent-absorb-2026-10-08`（11+ 提交）未推送。
+
+## 补充五（2026-10-18）：真窗操控方法论吸收 + 对话框芯片（模型/权限）+ 通用压缩 + 外观主题
+
+### 吸收（R-P79 同会话接生产）：`plugins/skills/dev-tools/real-window-probe/`
+- 落点 = 新技能目录（判据 + 可跑配方）：`SKILL.md`（判据：动作自证 / 焦点原子 / 截图与 z-order 无关 / 2×坐标纪律 / AX press≠真鼠标 / 三面对账 / 探针清理）+ `winlist.swift`（编译实测 `5026 nt-spike-shell neobot 36,33,1440,855`）+ `raise-click.sh`（4× raise-retry；返回值=命中元素名自证：`radio button 通用 …` / `radio button 插件 …` 双命中实测）+ `type-atomic.sh`。
+- 接线四处（指针守恒：方法论只住技能里，各面只放指针）：`plugins/skills/index.json` 双段（categories + skill_index；55→56；`plugins/scripts/check-skill-gate.sh`：0 index-path missing / 0 坏链；新条目补全三段式 `exclusions`/`output_contract`/`license` ⇒ three-part complete 1→2）；`plugins/skills/dev-tools/SKILL.md` 表行 + 快查块；`AGENTS.md` Key Locations「真窗操控/取证」行；`crates/neotrix-neobot/src/nt_computer.rs` 模块头指针（screenshot/click/type 是其 macOS 原生窗落地）。
+
+### 语义修正（两处「读面/发送面互相撒谎」，本轮统一）
+- `resolve_chat_engine` 曾用 `NeobotConfig::default()`（空 data_dir、恒 Enforce）≠ 读面 `load_config()`（from_env）⇒ 读面显示 `NEOBOT_POLICY`/`NEOBOT_DATA_DIR` 而发送面从不生效。现统一 `load_config()`。
+- 前端 `snap.computer_allow ? "是" : "否"`：数组恒真 ⇒ 空表（全拒）也显示「是」。现按长度判定（「是（N 项）/ 否（全拒）」）。
+
+### 新机制：`~/.neobot/desktop.json`（桌面首选，单写单读）
+- 三键：`theme` / `policy_mode` / `chat_target`（`{"kind":"echo"}`、`{"kind":"provider","name":…}`；缺省 = 跟随 env）。
+- 为什么不并进 `config.json`：它是 `neobot core pair`/`init` 按**整份 NeobotConfig** 覆写的，塞私键会被下次覆写丢弃；CLI 侧亦无读路径（死持久化已记档）。desktop.json 本壳单写单读；坏文件读 = warn+缺省（窗口照开）、写 = 拒绝覆盖（nt_neocode config.json 同律）；tmp+rename 原子写。
+- 优先级（三键同律）：**用户显式选择 > env > 内置缺省** —— env 是「没选过时的缺省」，不是「永远压过用户点击」。
+- Rust：进程级 `static Mutex<DesktopPrefs>`（流式发送在子线程跑 `chat_send_stream`，拿不到 Tauri State；锁 poison 取回内层值，不 panic）。
+- 命令（三枚，注册进 invoke_handler）：`set_theme`（`win.set_theme` 即时生效 + 落盘）、`set_policy_mode`（必须命中 `grade_list` 且 available —— UI 置灰不是唯一防线，后端同表再拦）、`set_chat_target`（provider 必须存在且启用，与 CLI `run --provider` 同源校验；停用端点永不被选）。
+- 发送链：`resolve_chat_engine` 覆盖优先 → `build_engine_by_name`（与 CLI 同源，记忆注入同口径）；`finish_turn_at` 注入 `cfg.policy_mode` 覆盖（坏值忽略 + warn，不杀发送 —— 「未知串不猜」同律）。
+- 快照新增三键：`theme` / `policy_override` / `chat_target`（形状门同步 16 键 + 覆盖语义断言）。
+
+### 前端（`desktop-ui/prototype/index.html`，md5 `338b69fc354adf49d53f109f64640057`）
+- composer 下新增 `.composer-chips`：模型芯片 + 权限芯片（状态就近展示 + 点开即切；菜单弹层复用 `.menu-row` 语汇、弹向上方；**开前重建**菜单防过期点选；Esc / 点外收）。
+- 设置·通用压缩：权限卡 = 当前行（标注来源：桌面选择 / 缺省·环境）+ 3 速选（Auto/Manual/DryRun）+ `<details>全部档位（6）`（D-UI-04：全画不撒谎，但不糊墙；完整清单与芯片菜单同表同源）。
+- 设置·通用新增「外观」卡：跟随系统 / 浅色 / 深色（走 `set_theme`）；「允许操作电脑」真值修正（见上）。
+- 插件面懒装载：`loadSettings` 不再急调 `renderSettingsPlugins`（原每次开设置都发一次 `view|plugins` 遥测 = 嘴上说没看却记了看）；改由插件 tab `onclick` 触发，另刷新时人本就在插件 tab 才拉。
+- 设置·运行新增「下次发送」行（覆盖优先的生效真值）；「模型」tab 提示语同步（端点 → 芯片/路由）。
+
+### 顺带修复：`updater_sign` trusted_comment accept-but-drop（它窗题）
+- 缺陷：桌面命令**接受** `trusted_comment` 参数、`execute_signing` 的 Sign 臂却写死 `"neotrix release"` —— 参数被整体丢弃（accept-but-drop，签名面撒谎；`cargo check` 以 `unused variable` 告警暴露）。
+- 修法（回落口径只住一处）：`CliInput` += `#[serde(default)] trusted_comment: Option<String>`（旧 JSON 入参向后兼容）；Sign 臂 trim 后非空即用、否则回落 `"neotrix release"`；桌面两构造点接线（keygen `None` / sign `Some(trusted_comment)`）。
+- 回归测试：`test_execute_signing_trusted_comment_passthrough`（给了原样进签名 / None·空·空白三种回落）—— crate 侧测试**不在 desktop-ui 的构建面内**，须根工作区跑且**必须带 `--features desktop`**（`nt_io_desktop` 在其后；不带则 0 条=真空绿）：`cargo test -p neotrix --lib --features desktop -- test_execute_signing` ⇒ **1 passed / 0 failed**（2026-10-18 深夜，`-j 4`）。
+
+### 验证（本轮）
+- Rust：`desktop-ui cargo check --all-targets` **exit=0**；`cargo test` **29 passed / 0 failed**（2026-10-18 深夜，`-j 4`；首跑 3 红 → 三处根因修复后重跑，见补充六）。
+- harness eval（CDP 无头 + 状态化 mock + 命令账本）：芯片初态标签（`opencode · opencode/space-…` / `Auto`）、模型菜单行（跟随环境·当前 / 本地回显 / openrouter / local-llama 已停用置灰）、选 openrouter 往返（标签更新 + toast + 菜单关）、权限菜单 6 档全画 + 当前标注、切 Plan（标签 + 重开来源标注「桌面选择」）、Esc 收、点外收、设置三卡（权限策略/外观/电脑访问）、速选 [Auto, Manual, DryRun]、`全部档位（6）`、主题切换（深色*→浅色*）、`否（全拒）` —— 全绿；命令账本顺序 `set_chat_target → settings_snapshot → set_policy_mode → settings_snapshot → set_theme → settings_snapshot`（每条命令后都有真重读）。
+- 插件 eval 改走真 tab 点击路径（懒装载后直接调 `setSettingsSection` 不再触发渲染 —— 已勘误）→ 全绿（隔离/恢复/安装/键盘导航无一回归）。
+- 令牌门 `check-token-drift.py`：PASS（92 色允许集，含新 prototype）。
+- 视觉取证：`/tmp/chips-dark.png`（深色芯片菜单）、`/tmp/settings-light.png` + `/tmp/settings-dark.png`（通用设置双态）。
+- 真窗全链（release 重编后）：**部分已验**（2026-10-19，见补充七验证节）：芯片往返（选 Manual→智能：账本 + `desktop.json` + 芯片即时变）、`desktop.json` 重启复位（「桌面选择」标注实测）、导航/设置入口（AX 按名可点）。**仍缺**：发送→下一轮引擎/权限真变、面板 X、composer 往返、Dock 图标、插件 v2 真窗（勿当已验）。
+
+### 遗留（未做/未证，勿当已完成）
+- 真 app 全链复核（芯片点击 → 发送 → 下一轮引擎/权限真变；`desktop.json` 重启复位）待 release 重编后做。
+- 补充四遗留项（面板 X / composer 往返 / Dock 图标 / 插件 v2 真窗）同批收口。
+
+---
+
+## 补充六（2026-10-18 深夜）：面板整合（8→3 导航）+ 权限卡深度压缩 + 引擎覆盖语义修复
+
+### 用户指令与落法（左面板标签整合：该整合整合、尽量智能化简约化）
+指令原文要点：「左面板标签（电脑/任务/审批/记忆/搜索/录屏/诊断/设置）该整合整合，融入对话界面或者插件化自动调用，或者融合到设置界面下」。同批重申：通用权限策略 = 完整 agent 智能选择、无需展示太多选择、状态在对话框附近。
+
+| 旧 tab | 去向 | 判据 |
+|---|---|---|
+| 任务 + 审批 | 合并为一个「任务」视图（待批在最上） | 同是「等你处置的事」；`approval-count` 徽标同时挂**导航行**（`nav-approval-count`，队列非空人不在任务页也看得见） |
+| 记忆 | 设置第 4 tab（通用/模型/运行/**记忆**/插件） | 主流（ChatGPT 等）记忆管理在设置层 |
+| 诊断 | 设置·运行分区末卡「系统状态」（`renderSettingsRuntime` 动态建卡，`diag-box`） | 运行分区即系统真值面；同页相邻 |
+| 搜索（web） | **撤除手操面**；能力保留为 agent 工具（`nt_agent.rs` 2452-2453 注册 `web_search`/`web_fetch`，对话内自动调用） | 用户明示「融入对话界面或者插件化自动调用」；主流 agent 产品无手动搜索 tab。⛔ Tauri 命令本体未动（后端能力保留，只是没有专属面板） |
+| 录屏 | 并入「电脑」面板（例行之下） | 录制本就是屏幕动作 |
+| 设置 | 保留（面板头 gear 与导航同源） | |
+
+- 导航 `#sb-menu`：**8 行 → 3 行**（电脑 / 任务 / 设置）；模式收口 `computer/routine/tasks/settings`（`PANEL_TITLES` 同步；`.pmode` 实存 4 段）。
+- `ACTIONS`（⌘K 面板动作表）逐行更新：搜索行删除；「任务与审批：刷新」合并行；记忆/诊断改指设置分区；录屏改指电脑面；`run` 全部走真入口（`setPanel`/`setSettingsSection`）。
+- **懒装载对齐遥测纪律**：记忆 tab 激活才拉 `memory_get`；运行分区激活才拉 `diagnostics`（读取即发 `view|diag` 遥测 ⇒ 不随 `loadSettings` 无条件拉）；键盘切换与鼠标切换统一走 `activateSettingsTab`（顺带修掉旧接线「键盘切到插件 tab 不装载」的既有缺口——本次 eval 实测证实并修）。
+- 通用权限卡二轮深度压缩（对应用户「无需展示太多选择」）：删 3 速选、删 `<details>` 六档列表，只留「当前」行（标注 桌面选择 / 缺省·环境）+ 指向对话框权限芯片的说明。**6 档仍全在芯片菜单里**（可用性不减，只是搬到更近处）。
+- 5 个设置 tab 一行放下：度量收紧（gap→2、padding 5/5、icon 13px；`overflow-x:auto` 仅窄窗兜底）。实测 `scrollWidth=299=clientWidth`，5 tab 全可见。
+- 死 CSS 清理：`.grade-row` / `.g-dot` / `.set-pill` / `.g-reason` / `.set-more`（唯一消费者=被删的六档折叠）。
+
+### 三个 Rust 测试红 → 根因三连（全修，29/29 绿）
+首跑 `desktop-ui cargo test`：26 passed / 3 failed，三例同一报错 `invalid: base_url must start with http(s)://, got 'bogus://unreachable'`。根因不是一处：
+1. **覆盖语义**：`resolve_chat_engine` 在查 prefs 覆盖**之前**先 `load_config()`；`NeobotConfig::from_env` 见 `NEOBOT_ENGINE=http` 即校验 `NEOBOT_BASE_URL` ⇒ env 里有坏 base_url 时，UI 显式选的 echo 被毒死（违背「显式选择 > env」）。修：新增 `NeobotConfig::from_env_without_engine()`（不解析引擎键；DATA_DIR/POLICY/UI 照常校验），覆盖存在时用它——crate 新 API 与消费方（desktop-ui resolve）同会话落地（R-P79）。
+2. **测试串扰（进程全局 env/PREFS × 并行线程）**：resolver 用例在窗口内塞坏 env，并行跑的 `chat_send_roundtrip`/`ui_emission`/`convo_cost` 恰在该窗口读 env ⇒ 假红。修：测试模块加 `nt_env_lock()`（进程级互斥），四个 env 敏感用例全取同锁。
+3. **真空绿实例（结构化不可能失败）**：过滤跑 `cargo test -p neotrix --lib -- test_execute_signing` 匹配 **0 条**——`nt_io_desktop` 在 `#[cfg(feature="desktop")]` 后，不带 feature 时测试根本没编进去（「0 passed」看似绿）。正确跑法必须 `--features desktop`。
+
+### 验证（本轮）
+- desktop-ui `cargo test -j 4`：**29 passed / 0 failed**（含 resolver 新语义断言；Rust 侧三处修复后重跑）。
+- neotrix-neobot `cargo test --lib -j 4`：**1133 passed / 0 failed / 1 ignored**（含 `nt_config` 改动面）。
+- 根 crate 过滤跑（`--features desktop -- test_execute_signing`）：**1 passed / 0 failed**（`test_execute_signing_trusted_comment_passthrough`；不带 feature 时 0 条=真空绿，见上 3）。
+- harness eval：新增 `ev-consolidation.js` **23/23 PASS**（导航 3 行/标签、pmode 收口、审批并入任务+双徽标、录屏并入电脑+点开始真发命令、5 tab、懒装载双证（boot 后无 `memory_get`·`diagnostics`）、记忆 tab 装载、诊断卡填充、web 面撤除、面板 X 收起/重开）；回归 `ev-chips`（`polQuick=[]`、`polDetailsCount=0`、`polGradeRowsInSettings=0`、`polHintMentionsChip=true`、三卡、Esc/点外收）、`ev-settings-plugins`（`tabCount=5`、键盘 ←→ 记忆/插件、`memoryLoadedByKbd=true`）、`ev-panelx` 全绿。
+- 令牌门 `check-token-drift.py`：PASS（92 色零漂移，新 CSS 全 `var()`）；副本 md5 一致（`desktop-ui/prototype/index.html` == 组装件 `9cae43cfaf73bed0e6c1fd3570045309`）。
+- 视检：`/tmp/shots-nav-dark.png`（3 行导航+徽标）、`/tmp/shots-tasks-dark.png`（待批+任务+步骤一屏）、`/tmp/shots-memory-dark.png`、`/tmp/shots-memory-light.png`（5 tab 一行）、`/tmp/shots-computer-dark.png`（录屏并入）。
+- 真窗全链（release 重编后）：**本条 5 tab / 记忆 tab / 运行分区形态已被补充七 ③ 取代**（用户指令撤出记忆/运行 ⇒ 3 tab）；真窗可验部分（导航 3 行与设置入口、任务/电脑面）见补充七验证节。
+
+### 勘误（就地纠正，不删原判）
+- 补充五写「设置·通用压缩：3 速选 + `<details>全部档位（6）`」⇒ 本条（用户二轮指令）再压缩为「当前行 + 指针」，速选与折叠已删；六档入口唯一处 = 对话框权限芯片菜单。
+
+## 补充七（2026-10-19 凌晨）：权限机制进化（Smart 缺省）+ 右栏拖拽调宽 + 记忆/运行 tab 撤出
+
+### 用户指令原文（三条一批）
+1. 「权限策略太多了，进行机制进化，后端智能选择」；
+2. 「右侧栏可以自由调整列宽」；
+3. 「记忆和运行标签不用展示，如有需要在对话流式界面中展示信息」。
+
+### ① 权限机制进化：`PolicyMode::Smart`（缺省）
+- **语义三元组**（`nt_config.rs`，唯一真源）：`executes = allowed`（规则已裁的照执行，不按可逆性二次分叉）；`blocks = !allowed && !asked`（**拒即停、问不停** —— Ask 转「挂批续行」，文案 `awaiting approval` + 审计行照留，不再把整轮冻在等批上）；`hold_reason = None`（allowed 即执行，无 hold 位）。
+- **行为差（诚实口径）**：vs Auto（旧 Enforce）唯一差 = Ask 分支不停轮；vs AcceptEdits = 不按可逆性分叉且问不停轮。缺省从 Enforce 移到 Smart（`#[default]` 移位；Enforce 旧值零迁移照常解析）。
+- **表不缩、菜单缩**：`grade_list()` 7 项（smart 首位）；芯片菜单只列 3 枚入口（智能 / Manual 全确认 / Bypass 全放行）。余档（accept_edits/plan/auto/dry_run/enforce）API/env 仍可达；**现档不在菜单内时菜单如实报「当前档位：X（API/env 设置，未列于此菜单）」**（不藏、不假装是别的档）。
+- `set_policy_mode` 命令零改动（校验走 grade_list，smart 自然过）；设置·通用权限卡文案同步为「后端逐动作判级 + 指向芯片」。
+- **shortcut 留痕**（`nt_config.rs blocks()` 注释内）：Smart 的 Ask 目前只留续行文案 + 审计行，**尚未落 finding 进审批收件箱**（完整「挂批→批→消费」环与 Plan 门消费同法，待接 finding 记录 + Ask→Allow 升级消费后回访）。
+
+### ② 右栏拖拽调宽（自由调整 + 持久化）
+- 前端：`.panel-resizer` 挂 `main.main` 右缘（`position:absolute; right:-4px`，跨列界 8px 命中区）；`.frame` 第三列改 `var(--panel-w,340px)`（≤1180 兜底 300，≤1000 覆盖层 340）。
+- 拖时即时改 CSS 变量（pointermove 挂 window，不依赖 pointer capture，拖出抓手不丢事件）；**抬手才落盘** `set_panel_width`；钳制 260..=1200（与后端同口径，两端实测钳住）；双击复位 340；面板收起时抓手随 `.panel-collapsed` 隐藏。
+- 后端：`DesktopPrefs.panel_width: Option<u32>`（null = 未拖过）；命令 `set_panel_width`（纯核 `set_panel_width_at` 供单测）；快照出 `panel_width`；`loadSettings` 回灌（`typeof === "number"` 才应用——null 不动 CSS 缺省）。
+
+### ③ 记忆/运行 tab 撤出（信息如需展示走对话流式面）
+- 删：2 tab、`settings-sec-memory`（含输入/记住/撤回/清空全套）、`settings-sec-runtime`（`renderSettingsRuntime` 动态卡）；`loadMemory`/`loadDiag`/`initMemory` 三函数全删；ACTIONS 两行删；`wire("memory-refresh")` 删；`activateSettingsTab` 两分支删。设置余 **3 tab：通用/模型/插件**。
+- **后果即真值（不装）**：后端命令 `memory_get/memory_set/undo/clear`、`diagnostics` **保留**（API/CLI 可达，TC 命令面未动）；记忆正文本就注入引擎上下文（对话流式面天然可见其效果）；诊断的手动面撤除——「对话内展示」的完整接线（agent 工具面）**明确留待下轮**，本轮不发明新 widget 冒充。
+
+### 验证（本轮）
+- harness 评测：**新增 `ev-resize.js` 16/16 PASS**（抓手在 main、拖中即时/抬手落盘、两端钳制、双击复位、快照回灌 555、null 不动、收起隐藏）；`ev-consolidation` 25 项全 PASS（3 tab + `tabsFit` + `memoryTabGone/runtimeTabGone/memoryNeverInvoked/diagNeverInvoked/memoryCodeGone` + resizer×3 + 原有导航/审批/录屏/web 面收口）；`ev-chips`（`policyRowsOnlyThree=true`、`policyCurrentMarked=智能`、菜单提示文案、Bypass 往返）；`ev-settings-plugins`（`tabCount=3`、键盘 ←→ 模型↔插件）；`ev-tabsfit`（`fits:true`）、`ev-settings-kbd`、`ev-settings-general` 全绿。
+- 令牌门 `check-token-drift.py`：PASS（92 色零漂移；新 CSS 全 `var()`/rgba）。
+- **三件一致**：parts → `/tmp/neobot-new.html` → `desktop-ui/prototype/index.html`，md5 全 = `d7c26007733c11c33d4b6bbfa36d5de8`（`cat $(ls | sort)` 复组比对同 hash）。
+- Rust：neotrix-neobot `--lib` **1134 passed / 0 failed / 1 ignored**（修 `grade_truth_table`：档表 6→7、smart 首位、as_str 往返加 smart；真窗修复后 +`default_local_policy_is_smart`）；desktop-ui `cargo test` **30 passed / 0 failed**（+`panel_width_persists_and_clamps`：钳制两端 + 区间内原样 + 落盘可回读；3 处既有测试字面量补 `panel_width` 字段）；根 crate 过滤 `--features desktop -- test_execute_signing` **1 passed**；根 crate `cargo check -p neotrix --lib` exit=0（3m54s）。
+- release 重编 + 真窗全链（2026-10-19 上午；release 08:58 复编 EXIT=0；窗口 5598→5618 @36,33,1440,855；TCC 截图仍阻断 ⇒ **AX 按名 + 账本（`ledger` 表 `engine='ui'`）+ `desktop.json` 三面对账**）：
+  - **🔴 真窗逮到单测与 harness 都测不出的真 bug（本轮最大收获）**：通用卡「当前」行显示 `Auto（缺省 / 环境）` —— 前端有 `enforce→auto` 旧名显示映射，故 `Auto` 实为 snapshot.policy_mode **"enforce"**；根因 = **`NeobotConfig::default_local()` 硬编码 `PolicyMode::Enforce`**（只移了 `#[default]` 没改**真装载基座**：`load_config = from_env → default_local`，CLI 与桌面壳同路）⇒ 真 app 里「缺省即智能」从未生效。修：`default_local` → `PolicyMode::default()` + 回归测试 `default_local_policy_is_smart`（钉真路；只盯类型缺省的测试看不见它 —— 这正是上轮 1133 全绿而真窗仍旧档的原因）。修复后同一前端 A/B（唯一变量 = 后端）：`Auto（缺省 / 环境）` → **`智能（缺省 / 环境）`**。
+  - 芯片全链（AX 直按自证）：芯片 `AXPopUpButton[智能] @ (557,821)`；按开 ⇒ **恰 3 行**菜单（`智能（后端按动作判级） 当前` / `Manual（逐叫确认）` / `Bypass（全放行，审计留痕）`，@564,684/718/752）；选 Manual ⇒ 芯片即时 `[Manual]`、`desktop.json` 建文件 `"policy_mode":"manual"`、账本 `settings|command|policy manual`；重开菜单「当前」标记随动到 Manual；选回智能 ⇒ `[智能]` / `"smart"` / `policy smart`。
+  - 调宽全链（真鼠标）：`dd/dm/du (1136,400)→(1076,400)` ⇒ 340→400 即时生效；面板内 `[权限策略]` x `1186→1126`（**-60 实测**）；`desktop.json "panel_width":400`；账本 `settings|command|panel_width 400`。
+  - 重启持久化（重启后不碰任何控件即读）：`[搜索消息]` x = **922**（400 生效；340 时应为 982）、芯片 `[智能]`；开设置 ⇒ `[权限策略]@1126`、当前行 **`智能（桌面选择）`**（override 来源如实标注 —— 补充六的「桌面选择 / 缺省·环境」标注真窗成立）。
+  - 观测记录（不加归因）：① 工作面板菜单的用户行 AX 直按报 `-25208`（无 press 动作）且真鼠标点 (184,857) 本轮一次成功一次未开 ⇒ 本轮入口改走面板头 `[打开设置]` AXButton（稳）；② WKWebView AX 树偶发整体空返回（同一 walk 数秒后即恢复）⇒ 取证脚本一律「先变量化 `entire contents` + 失败重试」（本轮踩过两次）。
+  - 遗留（未证不装）：发送 → 下一轮引擎/权限真变、面板 X、composer 往返、Dock 图标、插件 v2 真窗 —— 均未验，仍挂补充五/六遗留。
+
+### 勘误（就地纠正，不删原判）
+- 补充六表行「记忆 → 设置第 4 tab（通用/模型/运行/记忆/插件）」「诊断 → 设置·运行分区末卡（`renderSettingsRuntime`/`diag-box`）」**被本轮用户指令推翻**——两 tab 已整体撤出；补充六相应表述以本条 ③ 为准（懒装载接线连同删除）。
+- 补充六「5 个设置 tab 一行放下」→ 现 3 个；「6 档仍全在芯片菜单里」→ 菜单 3 枚入口（`grade_list` 全表 7 项在后端不缩，缩的是呈现面）。
+- 并发观察（不加归因）：首跑 desktop-ui 测试时撞 `neotrix-core/src/l1_action/nt_tui_app.rs:1135` 格式串编译错（4 占位 3 实参），数分钟后同 mtime 下 `cargo check -p neotrix` 转绿 ⇒ **他窗写文件进行中的中间态**，非缺陷（L3：并发下编译错可能是中间态）。该文件不在本窗改动列表，未碰。
+- 本补充 ① 初记「缺省从 Enforce 移到 Smart（`#[default]` 移位）」**只覆盖 `PolicyMode::default()`**：真装载基座 `NeobotConfig::default_local()` 仍硬编码 `Enforce`（类型缺省单测与 harness 都测不到）⇒ 真窗取证显示旧档；2026-10-19 已修复（`default_local` → `PolicyMode::default()`）+ 回归测试 `default_local_policy_is_smart`，修复详情与真窗 A/B 证据见「验证」节。
