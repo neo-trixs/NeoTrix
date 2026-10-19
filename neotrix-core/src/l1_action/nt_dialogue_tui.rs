@@ -398,6 +398,9 @@ impl NtTuiState {
                 nt_neocode_rules::nt_neocode_vim::VimMode::Insert => " · VIM:INSERT",
                 nt_neocode_rules::nt_neocode_vim::VimMode::Normal => " · VIM:NORMAL",
             });
+            if let Some(d) = v.search_draft() {
+                s.push_str(&format!(" · /{d}"));
+            }
         }
         s
     }
@@ -1162,9 +1165,9 @@ fn move_cursor_row(state: &mut NtTuiState, up: bool) -> bool {
 ///
 /// 翻译：Esc/Enter/Backspace 直通；`Ctrl+C` 直通；无修饰字符直通；
 /// 其余（Ctrl/Alt 组合、功能键、方向键）⇒ `None` 回落正常臂。
-/// 结果映射：`Continue`→回写输入；`NeedSearch`→回写＋忽略（搜索条待 UI，
-/// 文档级缺口）；`ClearDraft`→清稿（vim 保持开）；`Submit`→走既有
-/// `apply_enter_line`（与正常 Enter 同宿）。
+/// 结果映射：`Continue`→回写输入；`NeedSearch`→回写（`/` 搜索子态已在机内，
+/// 提示条由 `status_line` 尾缀渲染）；`ClearDraft`→清稿（vim 保持开）；
+/// `Submit`→走既有 `apply_enter_line`（与正常 Enter 同宿）。
 fn apply_key_vim(
     state: &mut NtTuiState,
     code: KeyCode,
@@ -2176,16 +2179,56 @@ mod tests {
     }
 
     #[test]
-    fn test_vim_slash_passthrough_adds_char() {
-        // ★ 诚实边界：`/` 报 NeedSearch，TUI 门不开搜索提示条（UI 的事），
-        // 该按键被 vim 门消费并同步，输入保持原样（不伪造搜索，不插入 '/'）。
+    fn test_vim_slash_opens_search_bar() {
+        // ★ v2.1：`/` 开搜索子态——提示条入 status_line 尾缀，搜索键不入正文
+        // （不改写输入）；Esc 取消。
         let mut s = state();
         type_text(&mut s, "/vim");
         apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
         type_text(&mut s, "abc");
         apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
         apply_key(&mut s, KeyCode::Char('/'), KeyModifiers::NONE);
-        assert_eq!(s.input, "abc", "NeedSearch 被消费，输入不变");
+        assert!(
+            s.status_line().contains(" · /"),
+            "提示条须现身：{}",
+            s.status_line()
+        );
+        type_text(&mut s, "bc");
+        assert!(
+            s.status_line().contains(" · /bc"),
+            "草稿实时渲染：{}",
+            s.status_line()
+        );
+        assert_eq!(s.input, "abc", "搜索键不入正文");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        assert!(
+            !s.status_line().contains(" · /"),
+            "Esc 取消：{}",
+            s.status_line()
+        );
+        assert_eq!(s.input, "abc", "取消不碰输入");
+    }
+
+    #[test]
+    fn test_vim_search_confirm_jumps_and_n_n_cycles() {
+        // ★ v2.1：Enter 确认跳首命中；n/N 环形巡靶；正文不被搜索改写。
+        let mut s = state();
+        type_text(&mut s, "/vim");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        type_text(&mut s, "abc xbc");
+        apply_key(&mut s, KeyCode::Esc, KeyModifiers::NONE);
+        apply_key(&mut s, KeyCode::Char('/'), KeyModifiers::NONE);
+        type_text(&mut s, "bc");
+        apply_key(&mut s, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(s.input, "abc xbc", "搜索不写正文");
+        assert_eq!(s.cursor, 1, "跳首命中（abc 的 bc）");
+        apply_key(&mut s, KeyCode::Char('n'), KeyModifiers::NONE);
+        assert_eq!(s.cursor, 5, "n 下一命中（xbc 的 bc）");
+        apply_key(&mut s, KeyCode::Char('n'), KeyModifiers::NONE);
+        assert_eq!(s.cursor, 1, "n 环形绕回");
+        apply_key(&mut s, KeyCode::Char('N'), KeyModifiers::NONE);
+        assert_eq!(s.cursor, 5, "N 反向");
+        assert_eq!(s.input, "abc xbc");
     }
 
 

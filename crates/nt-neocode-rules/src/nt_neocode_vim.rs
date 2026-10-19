@@ -12,7 +12,8 @@
 //! ## 诚实边界
 //!
 //! - 词＝空白分隔（`w`／`b`）；多字节 CJK 按 `char` 计（调用方保证字符下标）；
-//! - `/` 只报 [`VimOutcome::NeedSearch`]（搜索提示条是 UI 的事，本机不开提示条）；
+//! - `/` 开搜索子态（v2.1）：草稿存机内（[`VimBuffer::search_draft`]），Enter 确认进
+//!   [`VimBuffer::last_search`] 并跳首命中，`n`/`N` 环形巡靶；提示条渲染是 UI 的事；
 //! - `p` 粘贴未列入 L9 清单 ⇒ 不实现（不发明键）；
 //! - 撤销只记**变更前快照**（`x/X/dd` 系），光标移动不进栈。
 //!
@@ -70,6 +71,10 @@ pub struct VimBuffer {
     mode: VimMode,
     /// `d` 已按一半（等 motion；他键即散）。
     pending_d: bool,
+    /// `/` 搜索草稿（Some＝搜索子态：NORMAL 挂起，Enter 确认／Esc 取消）。
+    search_draft: Option<String>,
+    /// 最近确认的搜索串（`n`/`N` 巡靶；None＝从未搜过）。
+    last_search: Option<String>,
     undo: UndoStack<VimSnapshot>,
 }
 
@@ -88,6 +93,8 @@ impl VimBuffer {
             col: 0,
             mode: VimMode::Insert,
             pending_d: false,
+            search_draft: None,
+            last_search: None,
             undo: UndoStack::new(UNDO_CAP),
         }
     }
@@ -106,6 +113,8 @@ impl VimBuffer {
             col,
             mode: VimMode::Insert,
             pending_d: false,
+            search_draft: None,
+            last_search: None,
             undo: UndoStack::new(UNDO_CAP),
         }
     }
@@ -138,6 +147,16 @@ impl VimBuffer {
     /// 撤销深度（供 UI 徽／测试）。
     pub fn undo_depth(&self) -> usize {
         self.undo.len()
+    }
+
+    /// 搜索草稿（`/` 提示条渲染用；None＝不在搜索子态）。
+    pub fn search_draft(&self) -> Option<&str> {
+        self.search_draft.as_deref()
+    }
+
+    /// 最近确认的搜索串（供测试／调用方）。
+    pub fn last_search(&self) -> Option<&str> {
+        self.last_search.as_deref()
     }
 
     fn snapshot(&self) -> VimSnapshot {
@@ -228,6 +247,90 @@ impl VimBuffer {
             .unwrap_or(0)
     }
 
+    /// 行内从前字符下标起找 `pat`（返回匹配起点字符下标；CJK 安全；空 `pat`＝None）。
+    fn find_in_line(line: &str, pat: &str, from_char: usize) -> Option<usize> {
+        if pat.is_empty() {
+            return None;
+        }
+        let byte = line
+            .char_indices()
+            .nth(from_char)
+            .map(|(b, _)| b)
+            .unwrap_or(line.len());
+        let tail = line.get(byte..)?;
+        let off = tail.find(pat)?;
+        let skipped = tail.get(..off)?;
+        Some(from_char + skipped.chars().count())
+    }
+
+    /// 行内找**最末**匹配（匹配起点字符下标 `< before_char`；`N` 反向步进用）。
+    fn find_last_in_line(line: &str, pat: &str, before_char: usize) -> Option<usize> {
+        let mut best = None;
+        let mut from = 0usize;
+        while let Some(c) = Self::find_in_line(line, pat, from) {
+            if c >= before_char {
+                break;
+            }
+            best = Some(c);
+            from = c + 1;
+        }
+        best
+    }
+
+    /// 前向环形找：起点＝`(row, from_col)`；后续行从头；绕回起点行再从头查一次。
+    fn find_match_forward(&self, pat: &str, row: usize, from_col: usize) -> Option<(usize, usize)> {
+        let n = self.lines.len();
+        if n == 0 {
+            return None;
+        }
+        for k in 0..=n {
+            let r = (row + k) % n;
+            let from = if k == 0 { from_col } else { 0 };
+            if let Some(col) = Self::find_in_line(&self.lines[r], pat, from) {
+                return Some((r, col));
+            }
+        }
+        None
+    }
+
+    /// 后向环形找：起点行 `[0, before_col)`；此前行整行从尾向前；绕回起点行整行。
+    fn find_match_backward(
+        &self,
+        pat: &str,
+        row: usize,
+        before_col: usize,
+    ) -> Option<(usize, usize)> {
+        let n = self.lines.len();
+        if n == 0 {
+            return None;
+        }
+        for k in 0..=n {
+            let r = (row + n - k) % n;
+            let limit = if k == 0 { before_col } else { usize::MAX };
+            if let Some(col) = Self::find_last_in_line(&self.lines[r], pat, limit) {
+                return Some((r, col));
+            }
+        }
+        None
+    }
+
+    /// 巡靶：`forward`＝`n`（光标后环形），否则 `N`（光标前环形）；
+    /// 无 `last_search`／无命中＝光标不动（不发明跳转）。
+    fn search_jump(&mut self, forward: bool) {
+        let Some(pat) = self.last_search.as_deref() else {
+            return;
+        };
+        let hit = if forward {
+            self.find_match_forward(pat, self.row, self.col + 1)
+        } else {
+            self.find_match_backward(pat, self.row, self.col)
+        };
+        if let Some((r, c)) = hit {
+            self.row = r;
+            self.col = c;
+        }
+    }
+
     fn delete_line(&mut self) {
         self.checkpoint();
         if self.lines.len() <= 1 {
@@ -291,6 +394,31 @@ impl VimBuffer {
     }
 
     fn feed_normal(&mut self, key: VimKey) -> VimOutcome {
+        // `/` 搜索子态（打开后独占：Esc/Ctrl+C 取消，Enter 确认，其余入草稿）。
+        if self.search_draft.is_some() {
+            match key {
+                VimKey::Esc | VimKey::CtrlC => self.search_draft = None,
+                VimKey::Backspace => {
+                    if let Some(d) = self.search_draft.as_mut() {
+                        d.pop();
+                    }
+                }
+                VimKey::Enter => {
+                    if let Some(draft) = self.search_draft.take() {
+                        if !draft.is_empty() {
+                            self.last_search = Some(draft);
+                            self.search_jump(true);
+                        }
+                    }
+                }
+                VimKey::Char(c) => {
+                    if let Some(d) = self.search_draft.as_mut() {
+                        d.push(c);
+                    }
+                }
+            }
+            return VimOutcome::Continue;
+        }
         // `d` 序列：只认 dd/dw/db/d$/d0，其余键即散
         if self.pending_d {
             self.pending_d = false;
@@ -468,7 +596,18 @@ impl VimBuffer {
                 self.to_insert();
                 VimOutcome::Continue
             }
-            VimKey::Char('/') => VimOutcome::NeedSearch,
+            VimKey::Char('n') => {
+                self.search_jump(true);
+                VimOutcome::Continue
+            }
+            VimKey::Char('N') => {
+                self.search_jump(false);
+                VimOutcome::Continue
+            }
+            VimKey::Char('/') => {
+                self.search_draft = Some(String::new());
+                VimOutcome::NeedSearch
+            }
             VimKey::Char(_) => VimOutcome::Continue,
         }
     }
@@ -546,7 +685,56 @@ mod tests {
         assert_eq!(b.mode(), VimMode::Normal);
         // NORMAL Ctrl+C 报清稿（调用方清空；本机不动缓冲）
         assert_eq!(b.feed(VimKey::CtrlC), VimOutcome::ClearDraft);
-        // `/` 报需搜索
+        // `/` 报需搜索（v2.1：同时开搜索子态，草稿在机内）
         assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+    }
+
+    #[test]
+    fn search_state_machine_and_wrap() {
+        // ★ v2.1：`/` 开子态——草稿/取消/确认/巡靶（n/N 环形）；无搜索串 n/N 不动。
+        let mut b = buf("abc\nxbc");
+        // 从未搜过：n 不动
+        assert_eq!(b.feed(VimKey::Char('n')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 0));
+        // `/` 开条；字符入草稿
+        assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+        assert_eq!(b.search_draft(), Some(""));
+        for c in "bc".chars() {
+            assert_eq!(b.feed(VimKey::Char(c)), VimOutcome::Continue);
+        }
+        assert_eq!(b.search_draft(), Some("bc"));
+        // Esc 取消：草稿清、last 未立
+        assert_eq!(b.feed(VimKey::Esc), VimOutcome::Continue);
+        assert_eq!(b.search_draft(), None);
+        assert_eq!(b.last_search(), None);
+        // 再开＋确认：跳首命中（从光标后 1 起）
+        assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+        for c in "bc".chars() {
+            let _ = b.feed(VimKey::Char(c));
+        }
+        assert_eq!(b.feed(VimKey::Enter), VimOutcome::Continue);
+        assert_eq!(b.last_search(), Some("bc"));
+        assert_eq!(b.cursor(), (0, 1), "abc 的 bc 在列 1");
+        // n 前向：xbc(列 1) → 环形绕回 abc(列 1)
+        assert_eq!(b.feed(VimKey::Char('n')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (1, 1), "xbc 的 bc 在列 1");
+        assert_eq!(b.feed(VimKey::Char('n')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (0, 1), "环形绕回");
+        // N 反向：回到 xbc
+        assert_eq!(b.feed(VimKey::Char('N')), VimOutcome::Continue);
+        assert_eq!(b.cursor(), (1, 1));
+        // 空 Enter：取消且不动 last
+        assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+        assert_eq!(b.feed(VimKey::Enter), VimOutcome::Continue);
+        assert_eq!(b.search_draft(), None);
+        assert_eq!(b.last_search(), Some("bc"));
+        // 无命中：确认后光标不动（不发明跳转）
+        assert_eq!(b.feed(VimKey::Char('/')), VimOutcome::NeedSearch);
+        for c in "zz".chars() {
+            let _ = b.feed(VimKey::Char(c));
+        }
+        assert_eq!(b.feed(VimKey::Enter), VimOutcome::Continue);
+        assert_eq!(b.last_search(), Some("zz"));
+        assert_eq!(b.cursor(), (1, 1), "无命中不动");
     }
 }
