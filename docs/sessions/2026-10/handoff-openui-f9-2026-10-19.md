@@ -168,3 +168,12 @@
 - 生态教训：**「红观测」在共享工作树里会被他窗编译中间态反复打断**——三次红链（red1/red2/red3）+ 首链 [5] 皆证；稳态通道 = 干净 worktree（本会话最终落地）。
 - **构建锁超龄回收（双实例，2026-10-19）**：锁＝`mkdir ${TMPDIR}/nt-heavy-lock`（pid/since/cmd 三文件），约定 **>1800s 龄可被等锁者回收**。① planC wrapper（~18:28 入队）等 pid 81545 持锁 ~28min → 按规则回收 → 18:56:37 起跑；② 19:26:40 本会话锁被 hooks 窗（pid 48175 `nt_hook_exec` 测试）同规则回收——**脚本不依赖持锁**（release 侧有 pid 比对守卫，防误删他锁），照跑至完成。⇒ 教训：**持锁 ≠ 排他保障**；长构建的完成判定看自身日志与 cargo 退出码，不看锁状态。
 - **半提交插曲（承接 §10.4）**：B=`d64b1cad4` 后，他窗于 19:09 以 `da9d93834` 补齐 `experience.rs` callsite（message 明示「修复 d64b1cad4 半提交（bins 编译红）」）——**共享工作树里「他窗替你补活」是真实生态位**；归属记录以 `git log -S`/`git show --stat` 为准（本条已核）。
+
+## 11. 跟进轮（2026-10-19 晚：全量核账 + §8-1 B 落地 + 台账补录闭环）
+
+- **全量核账（对话内全部投喂 URL，两路独立子代理并行）**：batch-3/9/10/UI-GEN —— KB 40/40 ✓、零未填标记、批次收据键于 kv_store 实证（`smelt_node_1792376899_12` / `smelt_node_1792396620_10` / `smelt_node_1792382491_1`）；batch-11/12/13 —— 全 VERIFIED（10 目标节点各恰 1、27 行 absorb-2026-10-19 台账、PAPERS 两篇、LICENSES 第五/六/七批 L395/L407/L428、A–E + handoff + `da9d93834` 七个提交全解析、attest rc=0 且 hash 独立复算一致）。
+- **外审双发现及处置**：①batch-10 四源（andee/semantica/squadra/traceway）缺 repos.csv/LICENSES 行 ⇒ 先登记 TODO `b10-ledger-backfill`（阻塞：他窗 octomind WIP 在台账文件里，混提交禁令），待同窗落账（`c9e987b8e`）清除 WIP 后**同会话补录闭环**（commit `cdc1268f7`：四行 + LICENSES 补记段；TODO 退场 23→22）；②batch-12 未标 Octop 前迹（repos.csv L540）⇒ 已回填复访标记。
+- **§8-1 B 落地**：emil 数值表注入 `design-core/SKILL.md` Step 4（commit `bfbe6c6e4`，+13/−1）；注入安全判定 = design 目录近 30min 零改动 + `git status` 零 WIP；TODO `motion-taste-merge` 验收②达成（死/活态判据 = 即报即停触发器对目标代码可机检）。余项 = 15→9 全量映射表。
+- **本轮提交**：`bfbe6c6e4`（skill 注入）· `94528d073`（batch-12 回填 + TODO 双录）· `cdc1268f7`（台账补录）· 本档（§11 + re-stamp）。
+- **过程实证**：①molt 门当场抓真错——TODO 证据行内 ASCII「: 」在 YAML 平量标量非法（列 161 精确定位），修复后 22 条全过（门有效性的活例）；②他窗提交链变化（octomind 落账）后立即复评阻塞条件并闭环，未把「等以后」留给无人认领。
+- **收工自查（§8 增量）**：改动文件 = `design-core/SKILL.md` / batch-12 文档 / `TODO.yml` / `repos.csv` / `LICENSES.md` / 本档；全部 `--only` 提交 + `git log -S` 归属自查（四提交均指回自身）；未碰任何 .rs 与他窗 WIP；无新增 worktree；锁审计复跑 = 0 可疑；worktree 门 check rc=0（3 他窗物不碰）。
