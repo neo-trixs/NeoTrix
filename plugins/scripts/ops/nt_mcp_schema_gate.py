@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""nt_mcp_schema_gate.py — tools/list 快照漂移门【机制就绪 · ⛔ 未接线】（2026-10-19, T3）
+"""nt_mcp_schema_gate.py — tools/list 快照漂移门【已接线 2026-10-19】（来源：xerj 吸收）
 
 模式出处: xerj（schema 自 live tools/list 生成、永不手写、快照入仓、门比对）。
 
-⛔ 现状与接线条件（2026-10-19 侦察，无截断枚举）：
-   本仓**尚无 live MCP 发布面** ⇒ 本门**未注册** gate-registry / CI：
-   - `mcp_protocol::McpProtocol` —— 全仓零构造（仅自测；生产注册表为空）；
-   - `nt_io_neocodex/acp.rs` tools/list —— 硬编码 6 条且 `run_stdio` 无启动方；
-   - 唯一活工具面（neobot 能力市场）为内部能力面，已有 check-capability-* 族门。
-   任一发布面接线时按三步挂载：
-     ① `--dump --snapshot <repo.json> --live <cmd...>` 生成快照入仓；
-     ② 加 `check-*.sh` 壳（须含字面 `--strict`）+ `gate-registry.tsv` 登记行；
-     ③ CI 挂步（先例：check-tool-entrypoints.sh）。
-   在此之前本文件只有 `--selftest` 一个诚实用法 —— 证明机制**可失败**。
+接线状态（2026-10-19 夜）：本文件头原为「机制就绪 · ⛔ 未接线（2026-10-19, T3）」——
+该侦察在其写入时点（11:16 前）成立（当时 mcp_protocol 生产注册表为空 /
+acp.rs 的 run_stdio 无启动方 / 唯一活面是 neobot 内部能力面）；当天后续批次使
+条件齐备（`ada36d5de` 14:32 真 stdio MCP 宿主 + opencode 生产接线；`be46cb076`
+21:00 工具面 2→5）⇒ 本轮接线（原「三步挂载」已执行）：
+  - 快照入仓：config/mcp-tools-snapshot.json（只经 --dump 从 live 生成，永不手写）；
+  - 门壳：plugins/scripts/check-mcp-schema.sh（--check / --dump / --selftest）；
+  - 取样器：plugins/scripts/ops/nt_mcp_live_frames.sh（initialize+tools/list 帧，HOME 隔离）；
+  - 元门：gate-registry.tsv 行 = injectable · Q1b 探针（--selftest）。⛔ 门壳刻意不含
+    元门 Q2 探测关键字（二字连字符+strict 形式）：真判需已构建的 neotrix 二进制，而
+    Q2 语境（ci check job）无二进制 ⇒ 主循环口径会让 Q2 判「恒红」（同
+    check-merge-ready 的窗口错配 / cas-store 族 Q1b 形态）；
+  - CI：ci.yml test job 显式两步（selftest + --check，T2 后二进制在位，3 OS）
+    + lib 层单测 `tools_list_matches_committed_snapshot`（cargo xl 日循环 + CI 全量档）。
 
 用法（`--live` 必须最后给，REMAINDER 吞参数）:
   python3 nt_mcp_schema_gate.py --selftest

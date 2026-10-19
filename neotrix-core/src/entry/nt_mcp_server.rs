@@ -283,6 +283,69 @@ mod tests {
         }
     }
 
+    /// 发布面契约（xerj 吸收 · 2026-10-19 接线）：tools/list 归一化后必须与仓内快照一致
+    /// ——「发布的清单不能与服务中的清单漂移」。快照只由
+    /// `bash plugins/scripts/check-mcp-schema.sh --dump` 从 live 生成（永不手写）；
+    /// 真二进制 wire 层由同门的 CI 步 + 取样器 `nt_mcp_live_frames.sh` 另测。
+    #[test]
+    fn tools_list_matches_committed_snapshot() {
+        let resp = handle_frame(&frame(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#))
+            .expect("tools/list must answer");
+        let live = normalize_tools(&resp["result"]["tools"]);
+        assert!(
+            !live.as_array().map(Vec::is_empty).unwrap_or(true),
+            "tools/list 不得为空（防快照两侧同空的自证循环）"
+        );
+
+        let snap_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("config")
+            .join("mcp-tools-snapshot.json");
+        let raw = std::fs::read_to_string(&snap_path).unwrap_or_else(|e| {
+            panic!(
+                "快照缺失 {}：{e}（用 bash plugins/scripts/check-mcp-schema.sh --dump 生成）",
+                snap_path.display()
+            )
+        });
+        let snap_raw: Value = serde_json::from_str(&raw).expect("快照必须是 JSON");
+        let snap = normalize_tools(&snap_raw["tools"]);
+
+        assert_eq!(
+            live, snap,
+            "tools/list 与仓内快照漂移：改工具面必须 --dump 重新生成 config/mcp-tools-snapshot.json 并随提交"
+        );
+    }
+
+    /// 归一化 = 只留 name/description/input_schema（inputSchema 归一）+ 按 name 排序；
+    /// 与 plugins/scripts/ops/nt_mcp_schema_gate.py::normalize 同语义（快照生成器）。
+    fn normalize_tools(tools: &Value) -> Value {
+        let arr = tools.as_array().expect("tools 必须是数组");
+        let mut out: Vec<Value> = arr
+            .iter()
+            .map(|t| {
+                let mut m = serde_json::Map::new();
+                m.insert("name".into(), t["name"].clone());
+                m.insert(
+                    "description".into(),
+                    t.get("description")
+                        .cloned()
+                        .unwrap_or_else(|| Value::String(String::new())),
+                );
+                if let Some(s) = t.get("input_schema").or_else(|| t.get("inputSchema")) {
+                    m.insert("input_schema".into(), s.clone());
+                }
+                Value::Object(m)
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            a["name"]
+                .as_str()
+                .unwrap_or_default()
+                .cmp(b["name"].as_str().unwrap_or_default())
+        });
+        Value::Array(out)
+    }
+
     #[test]
     fn notification_gets_no_response() {
         assert!(handle_frame(&frame(

@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 //! `neotrix mcp-server` 真二进制 stdio 端到端（NDJSON JSON-RPC 2.0）。
 //!
-//! 覆盖（「桩狙击」批 + 批 XII P2）：initialize / tools/list（5 工具=冻结契约）/
+//! 覆盖（「桩狙击」批 + 批 XII P2 + 2026-10-19 快照接线）：initialize / tools/list
+//! （5 工具=冻结契约，且与仓内快照 `config/mcp-tools-snapshot.json` 逐字段比对）/
 //! consciousness_status（只读，真执行）/ consciousness_tick（真副作用，真执行）/
 //! web_act reset（工具级真执行，无 Chrome）/ web_fetch 坏 scheme（isError 帧）/
 //! web_search 空查询（isError 帧）/ 未知方法 -32601 / 未知工具 -32602；
@@ -16,10 +17,19 @@
 
 use assert_cmd::Command;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// 每次 `run_server` 独占临时 HOME 的序号（2026-10-19：本文件新增第二个测试后，
+/// 并发测试共享「pid 命名」的同一 HOME 会互相删目录 ⇒ 按序唯一化消竞态）。
+static E2E_HOME_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 /// 起真二进制灌帧 → 关 stdin（EOF）→ 全量收帧；断言 rc=0 收场。
 fn run_server(frames: &[Value]) -> Vec<Value> {
-    let home = std::env::temp_dir().join(format!("nt_mcp_e2e_home_{}", std::process::id()));
+    let home = std::env::temp_dir().join(format!(
+        "nt_mcp_e2e_home_{}_{}",
+        std::process::id(),
+        E2E_HOME_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::create_dir_all(&home).expect("临时 HOME 创建");
     let payload: String = frames.iter().map(|f| format!("{f}\n")).collect();
     let assert = Command::cargo_bin("neotrix")
@@ -133,4 +143,71 @@ fn mcp_server_full_handshake_and_calls() {
     assert_eq!(ws["result"]["isError"], true);
     let text = ws["result"]["content"][0]["text"].as_str().expect("web_search 文本");
     assert!(text.contains("needs query"), "text={text}");
+}
+
+/// 发布面契约（xerj 吸收 · 2026-10-19 接线）：tools/list 归一化后必须与仓内快照
+/// 逐字段一致 ——「发布的清单不能与服务中的清单漂移」。快照只由
+/// `bash plugins/scripts/check-mcp-schema.sh --dump` 从 live 生成（永不手写）；
+/// 本测试跑在 T2 集成档（真 stdio 握手，3 OS），同契约另有 bin 侧单测
+/// （`nt_mcp_server.rs::tools_list_matches_committed_snapshot`，本地快环）。
+#[test]
+fn tools_list_matches_committed_snapshot() {
+    let frames = vec![
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+    ];
+    let responses = run_server(&frames);
+    let live = normalize_tools(&find(&responses, 2)["result"]["tools"]);
+    assert!(
+        !live.as_array().map(Vec::is_empty).unwrap_or(true),
+        "tools/list 不得为空（防快照两侧同空的自证循环）"
+    );
+
+    let snap_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("config")
+        .join("mcp-tools-snapshot.json");
+    let raw = std::fs::read_to_string(&snap_path).unwrap_or_else(|e| {
+        panic!(
+            "快照缺失 {}：{e}（用 bash plugins/scripts/check-mcp-schema.sh --dump 生成）",
+            snap_path.display()
+        )
+    });
+    let snap_raw: Value = serde_json::from_str(&raw).expect("快照必须是 JSON");
+    let snap = normalize_tools(&snap_raw["tools"]);
+
+    assert_eq!(
+        live, snap,
+        "tools/list 与仓内快照漂移：改工具面必须 --dump 重新生成 config/mcp-tools-snapshot.json 并随提交"
+    );
+}
+
+/// 归一化 = 只留 name/description/input_schema（inputSchema 归一）+ 按 name 排序；
+/// 与 `plugins/scripts/ops/nt_mcp_schema_gate.py::normalize` 同语义（快照生成器）。
+fn normalize_tools(tools: &Value) -> Value {
+    let arr = tools.as_array().expect("tools 必须是数组");
+    let mut out: Vec<Value> = arr
+        .iter()
+        .map(|t| {
+            let mut m = serde_json::Map::new();
+            m.insert("name".into(), t["name"].clone());
+            m.insert(
+                "description".into(),
+                t.get("description")
+                    .cloned()
+                    .unwrap_or_else(|| Value::String(String::new())),
+            );
+            if let Some(s) = t.get("input_schema").or_else(|| t.get("inputSchema")) {
+                m.insert("input_schema".into(), s.clone());
+            }
+            Value::Object(m)
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a["name"]
+            .as_str()
+            .unwrap_or_default()
+            .cmp(b["name"].as_str().unwrap_or_default())
+    });
+    Value::Array(out)
 }

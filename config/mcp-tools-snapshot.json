@@ -1,0 +1,86 @@
+{
+  "tools": [
+    {
+      "description": "读取 NeoTrix 意识核心快照（phi/coherence/加权雾/MARS 双系统/治理合规/分支健康计数）。只读无副作用；返回 JSON 文本。",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "consciousness_status"
+    },
+    {
+      "description": "驱动意识核心生长周期（真实副作用：生长并写回 KB 快照；建议每次 ≤3 周期）。返回生长报告 JSON 文本。",
+      "input_schema": {
+        "properties": {
+          "cycles": {
+            "description": "生长周期数（默认 1；内核上限 10）",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "name": "consciousness_tick"
+    },
+    {
+      "description": "真机操控（headless Chrome CDP；会话续存——同进程 op 序列共享同一页面；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）。回执末尾附 [verify] console_errors/failed_requests。",
+      "input_schema": {
+        "properties": {
+          "action": {
+            "description": "navigate|click|type|text|shot|js|reset（缺省 text）",
+            "type": "string"
+          },
+          "selector": {
+            "description": "CSS 选择器（click/type/text 用）",
+            "type": "string"
+          },
+          "text": {
+            "description": "输入文本（type）或脚本（js）",
+            "type": "string"
+          },
+          "url": {
+            "description": "目标 URL（navigate 必填；其余 op 可省，留空复用当前页）",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "web_act"
+    },
+    {
+      "description": "抓取网页正文（Http 后端，匿名请求，无 Chrome）。只允许 http/https。",
+      "input_schema": {
+        "properties": {
+          "url": {
+            "description": "目标 URL（http/https）",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "name": "web_fetch"
+    },
+    {
+      "description": "网页搜索（统一后端 DDG→Wikipedia，免 key）。",
+      "input_schema": {
+        "properties": {
+          "max_results": {
+            "description": "返回条数（默认 5，上限 10）",
+            "type": "number"
+          },
+          "query": {
+            "description": "搜索词",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "web_search"
+    }
+  ]
+}
