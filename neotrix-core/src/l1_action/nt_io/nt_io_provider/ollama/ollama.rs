@@ -13,6 +13,8 @@ fn usage_from_ollama_json(v: &serde_json::Value) -> Usage {
         total_tokens: prompt_tokens.saturating_add(completion_tokens),
         cache_read_tokens: 0,
         cache_write_tokens: 0,
+        // 本地推理无成本字段；成本由牌价表按 0 计价（显式免费）。
+        provider_cost_usd: None,
     }
 }
 

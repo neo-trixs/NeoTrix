@@ -46,6 +46,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -217,13 +218,45 @@ def _window_dict(since_ms, until_ms):
     return w
 
 
-def analyze_file(path, since_ms=None, until_ms=None, by_model: bool = False) -> dict:
-    """流式读取账本并聚合；坏行不崩溃。文件缺失/非普通文件抛 OSError 子类。"""
+def collect_source_files(path):
+    """现役账本 + 同目录轮转兄弟（按轮转时间升序，现役最后）。
+
+    轮转名由 Rust `observability::rotate_telemetry_at` 产出：
+    `<stem>.<ms>.<pid>.<ext>`。影子账与出口账同文件（默认），故必须同样归集，
+    否则轮转后「可机械替换率」会静默少计。只认该形态，无关文件不吞。
+    """
     p = Path(path)
-    if not p.exists():
-        raise FileNotFoundError(f"账本不存在: {p}")
-    if not p.is_file():
+    parent = p.parent
+    stem = p.stem if p.suffix else p.name
+    if not stem or not parent.is_dir():
+        return [p] if p.is_file() else []
+    pat = re.compile(
+        r"^" + re.escape(stem) + r"\.(\d+)\.(\d+)" + re.escape(p.suffix) + r"$"
+    )
+    rotated = []
+    for cand in parent.iterdir():
+        m = pat.match(cand.name)
+        if m and cand.is_file():
+            rotated.append(((int(m.group(1)), int(m.group(2))), cand))
+    rotated.sort(key=lambda item: item[0])
+    files = [cand for _, cand in rotated]
+    if p.is_file():
+        files.append(p)
+    return files
+
+
+def analyze_file(path, since_ms=None, until_ms=None, by_model: bool = False) -> dict:
+    """流式读取账本并聚合；坏行不崩溃。文件缺失/非普通文件抛 OSError 子类。
+
+    2026-10-19：自动归集同目录轮转兄弟（见 `collect_source_files`）；
+    现役文件刚轮转未重建时仍可对历史出报表。
+    """
+    p = Path(path)
+    if p.exists() and not p.is_file():
         raise IsADirectoryError(f"不是普通文件: {p}")
+    files = collect_source_files(p)
+    if not files:
+        raise FileNotFoundError(f"账本不存在: {p}")
 
     total = _new_bucket()
     models = {}
@@ -231,30 +264,32 @@ def analyze_file(path, since_ms=None, until_ms=None, by_model: bool = False) -> 
     other = 0
     filtered = 0
 
-    with p.open("r", encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            kind, ev = classify_line(raw)
-            if kind == "bad":
-                bad += 1
-                continue
-            if kind == "other":
-                other += 1
-                continue
-            ts = ev["ts"]
-            if since_ms is not None and ts < since_ms:
-                filtered += 1
-                continue
-            if until_ms is not None and ts >= until_ms:
-                filtered += 1
-                continue
-            _add(total, ev)
-            if by_model:
-                key = (ev["provider"], ev["model"])
-                _add(models.setdefault(key, _new_bucket()), ev)
+    for fp in files:
+        with fp.open("r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                kind, ev = classify_line(raw)
+                if kind == "bad":
+                    bad += 1
+                    continue
+                if kind == "other":
+                    other += 1
+                    continue
+                ts = ev["ts"]
+                if since_ms is not None and ts < since_ms:
+                    filtered += 1
+                    continue
+                if until_ms is not None and ts >= until_ms:
+                    filtered += 1
+                    continue
+                _add(total, ev)
+                if by_model:
+                    key = (ev["provider"], ev["model"])
+                    _add(models.setdefault(key, _new_bucket()), ev)
 
     res = {
         "schema": "necessity-report.v1",
         "file": str(p),
+        "files": len(files),
         "event": EVENT,
         "window": _window_dict(since_ms, until_ms),
         **_finalize(total),
@@ -277,7 +312,9 @@ def analyze_file(path, since_ms=None, until_ms=None, by_model: bool = False) -> 
 
 
 def print_text(res: dict) -> None:
-    print(f"[necessity-report] file={res['file']}")
+    rotated = res.get("files", 1) - 1
+    note = f" (+{rotated} rotated)" if rotated > 0 else ""
+    print(f"[necessity-report] file={res['file']}{note}")
     w = res["window"]
     if w:
         print(
@@ -553,6 +590,32 @@ def selftest() -> int:
             print("[necessity-selftest] FAIL missing_file: 未抛 FileNotFoundError")
         except FileNotFoundError:
             pass
+
+    # —— 轮转归集：影子账与出口账同文件，轮转后不得少计 ——
+    with tempfile.TemporaryDirectory() as rot_tmp:
+        rot_dir = Path(rot_tmp)
+        rot_main = rot_dir / "egress.jsonl"
+        rot_a = rot_dir / "egress.1700000000000.111.jsonl"
+        rot_b = rot_dir / "egress.1700000000001.222.jsonl"
+        rot_main.write_text(ev(SINCE, "text") + "\n", encoding="utf-8")
+        rot_a.write_text(ev(SINCE, "tool_only") + "\n", encoding="utf-8")
+        rot_b.write_text(ev(SINCE, "tool_only") + "\n", encoding="utf-8")
+        (rot_dir / "egress_new.jsonl").write_text(
+            ev(SINCE, "text") + "\n", encoding="utf-8"
+        )
+        chk(
+            "rotated_files_collected",
+            [f.name for f in collect_source_files(rot_main)],
+            [rot_a.name, rot_b.name, rot_main.name],
+        )
+        rot_res = analyze_file(rot_main)
+        chk("rotated_files_count", rot_res["files"], 3)
+        chk("rotated_events", rot_res["events"], 3)
+        chk("rotated_tool_only", rot_res["kinds"]["tool_only"]["count"], 2)
+        # 现役文件刚被轮转、尚未重建：仍可对历史出报表
+        rot_main.unlink()
+        chk("rotated_only_files", len(collect_source_files(rot_main)), 2)
+        chk("rotated_only_events", analyze_file(rot_main)["events"], 2)
 
     print(f"[necessity-selftest] {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1

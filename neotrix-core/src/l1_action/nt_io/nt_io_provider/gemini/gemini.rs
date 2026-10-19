@@ -27,6 +27,8 @@ fn parse_usage(resp: &serde_json::Value) -> Usage {
         // 2026-09-27: Gemini 显式缓存内容的命中数（promptTokenCount 的子集）。缺失 => 0。
         cache_read_tokens: meta.get("cachedContentTokenCount").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
         cache_write_tokens: 0,
+        // Gemini 原生响应不含成本字段。
+        provider_cost_usd: None,
     }
 }
 

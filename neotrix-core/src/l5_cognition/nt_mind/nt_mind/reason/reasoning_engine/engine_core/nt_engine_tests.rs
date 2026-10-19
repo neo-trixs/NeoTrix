@@ -338,6 +338,7 @@ mod tests {
                         // 2026-09-27: 测试桩, 无真实缓存, 恒 0。
                         cache_read_tokens: 0,
                         cache_write_tokens: 0,
+                        provider_cost_usd: None,
                     },
                     finish_reason: FinishReason::Stop,
                     tool_calls: None,

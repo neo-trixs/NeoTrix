@@ -9,7 +9,8 @@ const POLLINATIONS_BASE: &str = "https://text.pollinations.ai/openai";
 /// 解析 OpenAI 兼容 `usage` 为归一化 `Usage`（口径与 `nt_io_provider::openai` 一致）：
 /// total 缺失回退 prompt+completion；缓存读走别名链
 /// `prompt_tokens_details.cached_tokens` → `prompt_cache_hit_tokens`（DeepSeek 系）；
-/// `cache_write_tokens` 恒 0（OpenAI 兼容面无该字段）。
+/// `cache_write_tokens` 恒 0（OpenAI 兼容面无该字段）；
+/// `cost`（OpenRouter 实报成本，USD）⇒ `provider_cost_usd`，缺失为 None。
 fn parse_openai_usage(u: &serde_json::Value) -> Usage {
     let prompt = u.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
     let completion = u.get("completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
@@ -22,12 +23,16 @@ fn parse_openai_usage(u: &serde_json::Value) -> Usage {
         .get("total_tokens")
         .and_then(|v| v.as_u64())
         .unwrap_or(prompt + completion);
+    // OpenRouter 在 `usage.cost`（USD）实报本次成本；Groq/Cerebras/Pollinations
+    // 等端点无此键 ⇒ None（**不得回退 0**：None=未实报，0.0=免费/本地显式信号）。
+    let provider_cost_usd = u.get("cost").and_then(|v| v.as_f64());
     Usage {
         prompt_tokens: prompt as u32,
         completion_tokens: completion as u32,
         total_tokens: total as u32,
         cache_read_tokens: cache_read as u32,
         cache_write_tokens: 0,
+        provider_cost_usd,
     }
 }
 
@@ -945,6 +950,40 @@ mod tests {
         let u = parse_openai_usage(&v);
         assert_eq!(u.cache_read_tokens, 768);
         assert!(u.cache_read_tokens <= u.prompt_tokens);
+    }
+
+    /// 2026-10-19 记账真值：OpenRouter 在 `usage.cost` 实报 USD 成本 ⇒ 原样入
+    /// `provider_cost_usd`；无 `cost` 键（Groq 等）⇒ None，**不得**回退 0。
+    #[test]
+    fn parse_openai_usage_carries_openrouter_reported_cost() {
+        let with_cost = serde_json::json!({
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+            "cost": 0.000_42,
+        });
+        let u = parse_openai_usage(&with_cost);
+        assert_eq!(u.provider_cost_usd, Some(0.000_42), "实报成本必须原样保留");
+
+        let without_cost = serde_json::json!({
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "total_tokens": 150,
+        });
+        let u = parse_openai_usage(&without_cost);
+        assert_eq!(
+            u.provider_cost_usd, None,
+            "缺失 cost 必须是 None（未实报 ≠ 免费 0.0）"
+        );
+
+        // 显式 0.0（免费路由）与 None 语义不同，解析层不得吞掉。
+        let free = serde_json::json!({
+            "prompt_tokens": 10,
+            "completion_tokens": 1,
+            "total_tokens": 11,
+            "cost": 0.0,
+        });
+        assert_eq!(parse_openai_usage(&free).provider_cost_usd, Some(0.0));
     }
 
     // TODO: No real tests implemented. This module needs tests for:

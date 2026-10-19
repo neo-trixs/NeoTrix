@@ -479,6 +479,12 @@ impl Default for ModularGateway {
 // 的取证来源；配套普查工具 plugins/scripts/ops/nt_llm_census.py。
 // 已知盲区：流式路径事件按 fire 时点记账（tokens=0）—— 精确用量以
 // meter_stream_usage 的回填账为准（2026-10-19 P1），本账只做出口流量底色。
+//
+// 2026-10-19 记账真值轮：schema 增 `usage_reported` / `cost_source` /
+// `estimated_cost_usd` / `provider_cost_usd`；`cost_usd` = 最优值
+// （provider 实报优先 > 牌价估算兜底 > null，绝不把未知记成 $0）。
+// 文件轮转：`NEOTRIX_EGRESS_MAX_BYTES`（默认 64 MiB，`0|off` 关），
+// 见 `append_line_to` / `rotate_telemetry_at`。
 
 use super::types::{AttemptPhase, CallEvent};
 use super::routing::pricing;
@@ -499,7 +505,8 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
     // ⛔ 「未上报 usage」与「真 0 token」必须区分：前者成本记 null，
     // 后者（免费档/本地档）才是 0。混为一谈会让对账把未知成本吞成 $0。
     let usage_reported = ev.usage_reported();
-    let cost_usd = if usage_reported {
+    // 牌价估算 = 兜底口径（未知模型 ⇒ null，不臆造）。
+    let estimated_cost_usd = if usage_reported {
         pricing::estimate_cost_usd_with_cache_write(
             &ev.model,
             u64::from(ev.usage.prompt_tokens),
@@ -510,6 +517,14 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         .map(|c| c.total_usd())
     } else {
         None
+    };
+    // provider 实报成本（今日 = OpenRouter `usage.cost`）；`None` = 未实报（≠ 免费）。
+    let provider_cost_usd = ev.usage.provider_cost_usd;
+    // 记账真值优先序：**实报 > 牌价估算 > 未知**（未知记 null，不记 $0）。
+    let (cost_usd, cost_source) = match (provider_cost_usd, estimated_cost_usd) {
+        (Some(actual), _) => (Some(actual), "provider_reported"),
+        (None, Some(estimate)) => (Some(estimate), "list_price_estimate"),
+        (None, None) => (None, "unknown"),
     };
     serde_json::json!({
         "ts": ts_ms as u64,
@@ -524,10 +539,15 @@ pub fn egress_event_line(ev: &CallEvent, ts_ms: u128) -> String {
         "cache_write_tokens": ev.usage.cache_write_tokens,
         // provider 是否实际上报 usage（false ⇒ cost_usd 必为 null）。
         "usage_reported": usage_reported,
-        // P4 记账真源：牌价估算（未知模型 ⇒ null，不臆造）。
-        // `prompt_tokens` 已归一为总输入，cache_read / cache_write 是其子集；
-        // 估算器先扣读再扣写，同一令牌不会被三项重复计价。
+        // P4 记账真值：`cost_usd` = 最优值（实报优先，估算兜底）；`cost_source`
+        // 判别口径（provider_reported / list_price_estimate / unknown）。
+        // 两个分项保留供审计对账 —— `estimated_cost_usd` 为牌价估算
+        // （`prompt_tokens` 已归一为总输入，cache_read / cache_write 是其子集，
+        // 估算器先扣读再扣写，同一令牌不会被三项重复计价）。
         "cost_usd": cost_usd,
+        "cost_source": cost_source,
+        "estimated_cost_usd": estimated_cost_usd,
+        "provider_cost_usd": provider_cost_usd,
         "phase": match ev.attempt_phase {
             AttemptPhase::Normal => "normal",
             AttemptPhase::AggressiveRetry => "aggressive_retry",
@@ -550,13 +570,66 @@ pub(crate) fn now_ms() -> u128 {
         .unwrap_or(0)
 }
 
+/// 遥测文件轮转阈值（字节）：默认 64 MiB；`NEOTRIX_EGRESS_MAX_BYTES=0|off`
+/// 关闭；畸形值回退默认。按单行 ~500B 估约 13 万条后轮转，单文件仍可秒读。
+const DEFAULT_TELEMETRY_ROTATE_BYTES: u64 = 64 * 1024 * 1024;
+
+fn telemetry_rotate_threshold_bytes() -> u64 {
+    match std::env::var("NEOTRIX_EGRESS_MAX_BYTES") {
+        Ok(v) if v == "0" || v.eq_ignore_ascii_case("off") => 0,
+        Ok(v) => v.trim().parse().unwrap_or(DEFAULT_TELEMETRY_ROTATE_BYTES),
+        Err(_) => DEFAULT_TELEMETRY_ROTATE_BYTES,
+    }
+}
+
+/// 现役遥测文件超阈值时改名轮转：`<stem>.<ms>.<pid>.<ext>`
+/// （毫秒时间戳 + PID ⇒ 多进程并发轮转互不覆盖；改名失败＝他进程抢转，忽略）。
+/// 返回轮转后的路径（供测试断言）；任何 IO 失败只降级 debug，不影响调用链。
+fn rotate_telemetry_if_needed(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    rotate_telemetry_at(path, telemetry_rotate_threshold_bytes())
+}
+
+/// 轮转核心（阈值显式入参 ⇒ 可单测，无需 amend 进程级 env）。
+fn rotate_telemetry_at(path: &std::path::Path, max: u64) -> Option<std::path::PathBuf> {
+    if max == 0 {
+        return None;
+    }
+    let len = std::fs::metadata(path).ok()?.len();
+    if len < max {
+        return None;
+    }
+    let file_name = path.file_name()?.to_str()?;
+    let (stem, ext) = match file_name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && !e.is_empty() => (s, Some(e)),
+        _ => (file_name, None),
+    };
+    let ts_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let rotated_name = match ext {
+        Some(e) => format!("{stem}.{ts_ms}.{}.{e}", std::process::id()),
+        None => format!("{file_name}.{ts_ms}.{}", std::process::id()),
+    };
+    let rotated = path.with_file_name(rotated_name);
+    match std::fs::rename(path, &rotated) {
+        Ok(()) => Some(rotated),
+        Err(e) => {
+            log::debug!("[telemetry] rotate {} skipped: {}", path.display(), e);
+            None
+        }
+    }
+}
+
 /// 追写一行 JSONL 到指定路径；任何 IO 失败只降级为 debug 日志，绝不影响调用链。
-/// （出口账 / 必要性影子账等所有遥测行共用此落盘纪律。）
+/// （出口账 / 必要性影子账等所有遥测行共用此落盘纪律；超 `NEOTRIX_EGRESS_MAX_BYTES`
+/// 时先轮转现役文件，避免无限增长 —— 轮转后本行写入新现役文件。）
 pub(crate) fn append_line_to(path: &std::path::Path, line: &str) {
     use std::io::Write;
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+    rotate_telemetry_if_needed(path);
     match std::fs::OpenOptions::new().create(true).append(true).open(path) {
         Ok(mut f) => {
             if let Err(e) = writeln!(f, "{}", line) {
@@ -720,6 +793,7 @@ mod tests {
                 total_tokens: 1_200_000,
                 cache_read_tokens: 400_000,
                 cache_write_tokens: 0,
+                provider_cost_usd: None,
             },
         };
         let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 42)).unwrap();
@@ -732,6 +806,14 @@ mod tests {
             "成本估算不符: {:?}",
             v["cost_usd"]
         );
+        // 2026-10-19 记账真值轮：未实报 ⇒ 估算兜底并显式标注口径。
+        assert_eq!(v["cost_source"], "list_price_estimate");
+        assert!(v["provider_cost_usd"].is_null());
+        assert!(
+            (v["estimated_cost_usd"].as_f64().unwrap() - 0.2112).abs() < 1e-9,
+            "估算分项应与 cost_usd 一致: {:?}",
+            v["estimated_cost_usd"]
+        );
 
         let unknown = CallEvent {
             model: "unknown-model-xyz".into(),
@@ -740,6 +822,8 @@ mod tests {
         let v2: serde_json::Value = serde_json::from_str(&egress_event_line(&unknown, 42)).unwrap();
         assert!(v2["cost_usd"].is_null(), "未知模型不得臆造成本");
         assert_eq!(v2["usage_reported"], true, "有 usage 时必须标记已上报");
+        assert_eq!(v2["cost_source"], "unknown", "无实报且无估算 ⇒ 口径 unknown");
+        assert!(v2["estimated_cost_usd"].is_null());
 
         // ⛔ 成功但 provider 没报 usage（全 0）⇒ usage_reported=false + cost=null。
         // 「0 token」与「未上报」不能混为一谈，否则出口账把未知成本记成 $0。
@@ -756,5 +840,98 @@ mod tests {
             "未上报 usage 不得记 0 成本: {:?}",
             v3["cost_usd"]
         );
+        assert_eq!(v3["cost_source"], "unknown");
+    }
+
+    /// 2026-10-19 记账真值轮：provider 实报成本（OpenRouter `usage.cost`）
+    /// **优先于**牌价估算 —— 即使模型不在牌价表内也必须记实报值。
+    #[test]
+    fn test_egress_event_line_prefers_provider_reported_cost() {
+        use crate::l1_action::nt_core_llm::Usage;
+
+        let ev = CallEvent {
+            provider_name: "openrouter".into(),
+            success: true,
+            latency_ms: 9.0,
+            tokens: 150,
+            model: "vendor/unpriced-model:free".into(),
+            attempt_phase: AttemptPhase::Normal,
+            usage: Usage {
+                prompt_tokens: 100,
+                completion_tokens: 50,
+                total_tokens: 150,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+                provider_cost_usd: Some(0.000_42),
+            },
+        };
+        let v: serde_json::Value = serde_json::from_str(&egress_event_line(&ev, 7)).unwrap();
+        assert_eq!(v["usage_reported"], true, "实报成本也算 usage 已上报");
+        assert_eq!(v["cost_source"], "provider_reported");
+        assert!(
+            (v["provider_cost_usd"].as_f64().unwrap() - 0.000_42).abs() < 1e-15,
+            "实报值必须原样落账: {:?}",
+            v["provider_cost_usd"]
+        );
+        assert!(
+            (v["cost_usd"].as_f64().unwrap() - 0.000_42).abs() < 1e-15,
+            "cost_usd 必须取实报优先: {:?}",
+            v["cost_usd"]
+        );
+        assert!(v["estimated_cost_usd"].is_null(), "未知模型无牌价估算");
+
+        // 免费实报 0.0：显式为 0（免费信号），不得与「未上报 null」混淆。
+        let free = CallEvent {
+            tokens: 20,
+            usage: Usage {
+                prompt_tokens: 20,
+                total_tokens: 20,
+                provider_cost_usd: Some(0.0),
+                ..Usage::default()
+            },
+            ..ev.clone()
+        };
+        let vf: serde_json::Value = serde_json::from_str(&egress_event_line(&free, 7)).unwrap();
+        assert_eq!(vf["cost_source"], "provider_reported");
+        assert_eq!(vf["cost_usd"].as_f64(), Some(0.0));
+    }
+
+    /// 遥测轮转：未超阈值不动；超阈值改名（带 ms 时间戳 + pid，仍以原扩展名结尾）；
+    /// 轮转后下一次 append 重建现役文件且行可达。
+    #[test]
+    fn test_telemetry_rotation_renames_when_over_threshold() {
+        let dir = std::env::temp_dir().join(format!(
+            "nt_rot_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("llm_egress.jsonl");
+        std::fs::write(&path, "0123456789").unwrap();
+
+        assert!(
+            rotate_telemetry_at(&path, 100).is_none(),
+            "未超阈值不得轮转"
+        );
+        assert!(path.exists());
+
+        let rotated = rotate_telemetry_at(&path, 5).expect("超阈值必须轮转");
+        assert!(!path.exists(), "现役文件应已被改名");
+        assert!(rotated.exists(), "轮转文件必须存在");
+        let name = rotated.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with("llm_egress."), "命名: {name}");
+        assert!(name.ends_with(".jsonl"), "保留扩展名便于归集: {name}");
+        assert!(
+            name.contains(&std::process::id().to_string()),
+            "须含 pid 防并发覆盖: {name}"
+        );
+
+        append_line_to(&path, "{\"a\":1}");
+        let body = std::fs::read_to_string(&path).unwrap();
+        assert!(body.contains("\"a\":1"), "轮转后 append 必须落新现役文件");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

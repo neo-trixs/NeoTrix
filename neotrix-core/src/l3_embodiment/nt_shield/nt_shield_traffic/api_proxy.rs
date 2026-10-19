@@ -524,6 +524,7 @@ mod tests {
                 // 2026-09-27: 测试桩, 无真实缓存, 恒 0。
                 cache_read_tokens: 0,
                 cache_write_tokens: 0,
+                provider_cost_usd: None,
             },
             model: "claude-sonnet-4-6".into(),
             tool_calls: None,
@@ -592,6 +593,7 @@ mod tests {
                 total_tokens: 1053,
                 cache_read_tokens: 900,
                 cache_write_tokens: 100,
+                provider_cost_usd: None,
             },
             model: "claude-unit".into(),
             tool_calls: None,
@@ -627,6 +629,7 @@ mod tests {
                 total_tokens: 49,
                 cache_read_tokens: 0,
                 cache_write_tokens: 0,
+                provider_cost_usd: None,
             },
             model: "m".into(),
             tool_calls: None,
@@ -646,6 +649,7 @@ mod tests {
                 total_tokens: 11,
                 cache_read_tokens: 8,
                 cache_write_tokens: 5,
+                provider_cost_usd: None,
             },
             ..no_cache
         };
@@ -689,6 +693,7 @@ mod tests {
             total_tokens: 1053,
             cache_read_tokens: 900,
             cache_write_tokens: 100,
+            provider_cost_usd: None,
         };
         tx_in
             .send(Ok(text_chunk("Hel", Usage::default())))

@@ -11,12 +11,22 @@
      "latency_ms":<int>,"tokens":<int>,"prompt_tokens":<int>,
      "completion_tokens":<int>,"cache_read_tokens":<int>,
      "cache_write_tokens":<int>,"usage_reported":<bool>,
-     "cost_usd":<number|null>,"phase":"normal|aggressive_retry"}
+     "cost_usd":<number|null>,"phase":"normal|aggressive_retry",
+     # 2026-10-19 新增键（旧行缺席；向后兼容，见下文两节）：
+     "estimated_cost_usd":<number|null>,  # 牌价估算（模型未知/未报用量 ⇒ null）
+     "provider_cost_usd":<number|null>,   # 供应商账单实值（当前 = OpenRouter usage.cost）
+     "cost_source":"provider_reported"|"list_price_estimate"|"unknown"}
 
 路径：`NEOTRIX_EGRESS_LOG`（`0`/`off` 关闭）优先，否则
 `~/.neotrix/llm_egress.jsonl`。同一文件还可能混有 `necessity.rs` 的
 `necessity_shadow` 事件（带 `event` 键）——本脚本按 `event` 过滤，只统计
 出口调用行，避免把影子账算成调用（`other_event_lines` 可对账）。
+
+2026-10-19 起 Rust 端按 `NEOTRIX_EGRESS_MAX_BYTES`（默认 64 MiB）轮转，
+轮转名 = `<stem>.<ms>.<pid>.<ext>`（例 `llm_egress.1760900000123.4242.jsonl`）。
+本脚本**自动归集同目录轮转兄弟**（只认该形态，`egress_new.jsonl` 之类的
+无关文件不会被吞进总量）；现役文件刚被轮转、尚未重建时，仍可对轮转历史
+出报表。输出 `files` 字段给出实际读取的文件数。
 
 ## 「unknown ≠ 0」口径（本脚本存在的理由）
 
@@ -25,11 +35,48 @@
 - 显式 `"usage_reported": false` ⇒ 用量未知，计入 `usage_missing_calls`。
 - 缺席 ⇒ 任一 `tokens` / `prompt_tokens` / `completion_tokens` > 0 视为
   true，否则视为**未知**（不是 0）。缓存字段不参与推断。
-`cost_usd: null` 表示「模型牌价未知」，计入 `cost_unknown_calls`，
-⛔ 不是免费；`cost_usd: 0.0` 且 `usage_reported=true` 才是 `free_calls`。
-`cost_usd_sum` 只累加非 null 值（全未知 ⇒ 0.0，须与计数器合读）。
-因此 `calls` 不一定等于 `free + paid`：还有「cost=0 但用量未知」与
-「cost=null」两类，分别落在 `usage_missing_calls` / `cost_unknown_calls`。
+`cost_usd: null` 表示计费值全无（provider 未报且牌价未知），计入
+`cost_unknown_calls`，⛔ 不是免费；`cost_usd: 0.0` 且 `usage_reported=true`
+才是 `free_calls`。`cost_usd_sum` 只累加非 null 值（全未知 ⇒ 0.0，须与
+计数器合读）。因此 `calls` 不一定等于 `free + paid`：还有「cost=0 但用量
+未知」与「cost=null」两类，分别落在 `usage_missing_calls` /
+`cost_unknown_calls`。
+
+## `cost_usd` 语义（2026-10-19 扩展；向后兼容）
+
+- **新行**（带新键）：`cost_usd` = **best billing value** =
+  `provider_cost_usd` 在场取之，否则 `estimated_cost_usd`，否则 null。
+- **旧行**（无新键）：`cost_usd` 仍是牌价估算（旧契约），语义不变；
+  拆分字段派生为 null（不臆造）。
+- 既有桶（`cost_usd_sum` / `cost_unknown_calls` / `usage_missing_calls` /
+  `free_calls` / `paid_calls`）只依赖 `cost_usd` 与 `usage_reported` ⇒ 对
+  旧行的输出与扩展前逐字节一致（向后兼容的判据）。
+
+## 成本拆分口径（新增聚合）
+
+- `provider_cost_sum` = Σ `provider_cost_usd`（键在场且为合法非负数的行）。
+- `estimated_cost_sum` = Σ **实际走估算通道的计费额**；两拆分互斥、无重叠，
+  合起来铺满 `cost_usd_sum`：
+  - 新行 provider 缺席 ⇒ 计 `estimated_cost_usd`；
+  - 旧行（无新键，**可辨识类**）⇒ 数字型 `cost_usd` 即牌价估算
+    （旧契约：非 null `cost_usd` 来自牌价，null 才是「牌价未知」）；
+  - provider 在场的行 ⇒ **不计**并存的 `estimated_cost_usd`
+    （它只是参考牌价，计了会与 `provider_cost_sum` 双重计数）；
+  - `cost_usd` 为 null 的新行 ⇒ 估算键在场也不计（未证明被计费）。
+- **恒等式** `cost_usd_sum == provider_cost_sum + estimated_cost_sum`：
+  对 producer 一致行精确成立；自相矛盾行（如 `cost_usd` 与拆分值不符、或
+  provider 有值而 `cost_usd` 为 null）留下残差 —— 表内 cost identity 行的
+  `delta` 如实显示，⛔ 不隐藏。
+- 来源计数器三源互斥、**全覆盖**：恒有
+  `calls == provider_reported_calls + list_price_calls + cost_source_unknown_calls`。
+- `cost_source` 裁决（**数字是证据、标签是声称**）：显式键仅在「不被数值
+  证据矛盾」时采信：
+  - 数值能定源 ⇒ 一律用数值：`provider_cost_usd` 在场 ⇒
+    `provider_reported`；否则 `estimated_cost_usd` 在场或 `cost_usd` 为
+    数字 ⇒ `list_price_estimate`；三者皆无 ⇒ `unknown`；
+  - 数值全空 ⇒ 采信合法显式键（金额贡献仍为 0），否则 `unknown`；
+  - 例：显式 `provider_reported` 但 provider 键缺席且存在估算数字 ⇒ 计
+    `list_price_estimate`（矛盾时数值胜）；非枚举值的显式键按缺席处理。
 
 ## 其它口径
 
@@ -60,6 +107,7 @@ import datetime
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -87,9 +135,12 @@ def _text_field(value):
     return value if isinstance(value, str) and value else UNKNOWN
 
 
-def _cost_field(ev):
-    """cost_usd → float | None；None 表示未知（null/缺失/非数字/负数）。"""
-    value = ev.get("cost_usd")
+COST_SOURCES = ("provider_reported", "list_price_estimate", "unknown")
+
+
+def _cost_field(ev, key="cost_usd"):
+    """ev[key] → float | None；None 表示未知（null/缺失/非数字/负数/NaN/Inf）。"""
+    value = ev.get(key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     if isinstance(value, float) and not math.isfinite(value):
@@ -97,6 +148,24 @@ def _cost_field(ev):
     if value < 0:
         return None
     return float(value)
+
+
+def _cost_source(ev, provider, estimate, best):
+    """成本来源裁决（三源互斥全覆盖）。
+
+    数字是证据、标签是声称：显式 cost_source 仅在「不被数值证据矛盾」时
+    采信（数值全空 ⇒ 无证据可矛盾；数值在场 ⇒ 一律用数值结论）。
+    """
+    if provider is not None:
+        derived = "provider_reported"
+    elif estimate is not None or best is not None:
+        derived = "list_price_estimate"
+    else:
+        derived = "unknown"
+    explicit = ev.get("cost_source")
+    if derived == "unknown" and explicit in COST_SOURCES:
+        return explicit
+    return derived
 
 
 def _usage_reported(ev, tokens, prompt_tokens, completion_tokens):
@@ -138,6 +207,11 @@ def _new_stats():
         "usage_missing_calls": 0,
         "free_calls": 0,
         "paid_calls": 0,
+        "provider_reported_calls": 0,
+        "provider_cost_sum": 0.0,
+        "estimated_cost_sum": 0.0,
+        "list_price_calls": 0,
+        "cost_source_unknown_calls": 0,
     }
 
 
@@ -164,6 +238,8 @@ def _add_event(stats, ev, ts):
     if not reported:
         stats["usage_missing_calls"] += 1
 
+    # —— 既有桶：只看 cost_usd（= best billing value）与 usage_reported，
+    #    对旧行输出与扩展前逐字节一致（见 docstring）——
     cost = _cost_field(ev)
     if cost is None:
         stats["cost_unknown_calls"] += 1
@@ -173,6 +249,22 @@ def _add_event(stats, ev, ts):
             stats["paid_calls"] += 1
         elif cost == 0.0 and reported:
             stats["free_calls"] += 1
+
+    # —— 新增拆分：provider / estimated 通道互斥，合起来铺满 cost_usd_sum ——
+    provider = _cost_field(ev, "provider_cost_usd")
+    estimate = _cost_field(ev, "estimated_cost_usd")
+    source = _cost_source(ev, provider, estimate, cost)
+    if source == "provider_reported":
+        stats["provider_reported_calls"] += 1
+    elif source == "list_price_estimate":
+        stats["list_price_calls"] += 1
+    else:
+        stats["cost_source_unknown_calls"] += 1
+    if provider is not None:
+        stats["provider_cost_sum"] += provider
+    elif cost is not None:
+        # 估算通道计费额：新行取 estimated_cost_usd；旧行数字 cost_usd 即估算
+        stats["estimated_cost_sum"] += estimate if estimate is not None else cost
 
 
 def _p95(latencies):
@@ -202,6 +294,11 @@ def _finalize(stats):
         "usage_missing_calls": stats["usage_missing_calls"],
         "free_calls": stats["free_calls"],
         "paid_calls": stats["paid_calls"],
+        "provider_reported_calls": stats["provider_reported_calls"],
+        "provider_cost_sum": round(stats["provider_cost_sum"], 6),
+        "estimated_cost_sum": round(stats["estimated_cost_sum"], 6),
+        "list_price_calls": stats["list_price_calls"],
+        "cost_source_unknown_calls": stats["cost_source_unknown_calls"],
     }
 
 
@@ -212,15 +309,48 @@ def sort_rows(rows):
     )
 
 
+def collect_source_files(path):
+    """现役账本 + 同目录轮转兄弟（按轮转时间升序，现役文件最后）。
+
+    轮转名由 Rust `observability::rotate_telemetry_at` 产出：
+    `<stem>.<ms>.<pid>.<ext>`（无扩展名时 `<name>.<ms>.<pid>`）。只认该形态
+    ⇒ `egress_new.jsonl` 等无关文件不会被吞进总量。返回**存在**的文件；
+    现役文件缺失（刚轮转、尚未重建）时只返回轮转兄弟。
+    """
+    p = Path(path).expanduser()
+    parent = p.parent
+    stem = p.stem if p.suffix else p.name
+    if not stem or not parent.is_dir():
+        return [p] if p.is_file() else []
+    pat = re.compile(
+        r"^" + re.escape(stem) + r"\.(\d+)\.(\d+)" + re.escape(p.suffix) + r"$"
+    )
+    rotated = []
+    for cand in parent.iterdir():
+        m = pat.match(cand.name)
+        if m and cand.is_file():
+            rotated.append(((int(m.group(1)), int(m.group(2))), cand))
+    rotated.sort(key=lambda item: item[0])
+    files = [cand for _, cand in rotated]
+    if p.is_file():
+        files.append(p)
+    return files
+
+
 def analyze_file(path, by="model", since=None, top=20):
-    """流式聚合账本；坏行/空行不崩溃。缺失文件抛 FileNotFoundError。"""
+    """流式聚合账本；坏行/空行不崩溃。缺失文件抛 FileNotFoundError。
+
+    2026-10-19：自动归集同目录轮转兄弟（见 `collect_source_files`）——
+    轮转后总量不丢；现役文件刚被轮转尚未重建时仍可出报表。
+    """
     if by not in GROUP_MODES:
         raise ValueError(f"未知分组维度: {by!r}")
     p = Path(path).expanduser()
-    if not p.exists():
-        raise FileNotFoundError(f"账本不存在: {p}")
-    if not p.is_file():
+    if p.exists() and not p.is_file():
         raise IsADirectoryError(f"不是普通文件: {p}")
+    files = collect_source_files(p)
+    if not files:
+        raise FileNotFoundError(f"账本不存在: {p}")
 
     counters = {
         "lines_total": 0,
@@ -232,37 +362,38 @@ def analyze_file(path, by="model", since=None, top=20):
     total = _new_stats()
     groups = {}
 
-    with p.open("r", encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            counters["lines_total"] += 1
-            line = raw.strip()
-            if not line:
-                counters["blank_lines"] += 1
-                continue
-            try:
-                ev = json.loads(line)
-            except (json.JSONDecodeError, ValueError):
-                counters["malformed_lines"] += 1
-                continue
-            if not isinstance(ev, dict):
-                counters["malformed_lines"] += 1
-                continue
+    for fp in files:
+        with fp.open("r", encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                counters["lines_total"] += 1
+                line = raw.strip()
+                if not line:
+                    counters["blank_lines"] += 1
+                    continue
+                try:
+                    ev = json.loads(line)
+                except (json.JSONDecodeError, ValueError):
+                    counters["malformed_lines"] += 1
+                    continue
+                if not isinstance(ev, dict):
+                    counters["malformed_lines"] += 1
+                    continue
 
-            # 同一文件混有 necessity_shadow 等事件 ⇒ 非 egress 行不计调用。
-            # 当前 egress_event_line 无 event 键；兼容将来显式 "egress"。
-            event = ev.get("event")
-            if isinstance(event, str) and event != "egress":
-                counters["other_event_lines"] += 1
-                continue
+                # 同一文件混有 necessity_shadow 等事件 ⇒ 非 egress 行不计调用。
+                # 当前 egress_event_line 无 event 键；兼容将来显式 "egress"。
+                event = ev.get("event")
+                if isinstance(event, str) and event != "egress":
+                    counters["other_event_lines"] += 1
+                    continue
 
-            ts = _int_field(ev.get("ts"))
-            if since is not None and local_day(ts) < since:
-                counters["filtered_out_of_window"] += 1
-                continue
+                ts = _int_field(ev.get("ts"))
+                if since is not None and local_day(ts) < since:
+                    counters["filtered_out_of_window"] += 1
+                    continue
 
-            _add_event(total, ev, ts)
-            group = _group_label(ev, ts, by)
-            _add_event(groups.setdefault(group, _new_stats()), ev, ts)
+                _add_event(total, ev, ts)
+                group = _group_label(ev, ts, by)
+                _add_event(groups.setdefault(group, _new_stats()), ev, ts)
 
     rows = [{"group": name, **_finalize(stats)} for name, stats in groups.items()]
     rows = sort_rows(rows)
@@ -271,6 +402,7 @@ def analyze_file(path, by="model", since=None, top=20):
     return {
         "schema": "egress-report.v1",
         "file": str(p),
+        "files": len(files),
         "by": by,
         "since": since,
         "top": top,
@@ -284,7 +416,9 @@ def analyze_file(path, by="model", since=None, top=20):
 
 
 def print_table(res):
-    print(f"[egress-report] file={res['file']}")
+    rotated = res.get("files", 1) - 1
+    note = f" (+{rotated} rotated)" if rotated > 0 else ""
+    print(f"[egress-report] file={res['file']}{note}")
     window = (
         f"since={res['since']} (本地日, 含当日)" if res["since"] else "since=all"
     )
@@ -313,6 +447,22 @@ def print_table(res):
         f" cache_read={t['cache_read_tokens']}"
         f" cache_write={t['cache_write_tokens']}"
     )
+    print(
+        f"  cost split: provider_reported={t['provider_reported_calls']}"
+        f" (provider_cost_sum={t['provider_cost_sum']:.6f})"
+        f" list_price={t['list_price_calls']}"
+        f" (estimated_cost_sum={t['estimated_cost_sum']:.6f})"
+        f" source_unknown={t['cost_source_unknown_calls']}"
+    )
+    split_delta = round(
+        t["cost_usd_sum"] - t["provider_cost_sum"] - t["estimated_cost_sum"], 6
+    )
+    print(
+        f"  cost identity: cost_usd_sum={t['cost_usd_sum']:.6f}"
+        f" = provider+estimate="
+        f"{t['provider_cost_sum'] + t['estimated_cost_sum']:.6f}"
+        f" (delta={split_delta:.6f})"
+    )
     if not res["groups"]:
         print("  (no calls)")
         return
@@ -323,11 +473,16 @@ def print_table(res):
         f" {'avg_ms':>9} {'p95_ms':>8} {'prompt':>9} {'compl':>9}"
         f" {'cache_r':>9} {'cache_w':>9} {'cost_usd':>12}"
         f" {'cost?':>6} {'usage?':>6} {'free':>5} {'paid':>5}"
+        f" {'src=p/l/u':>9}"
     )
     for row in res["groups"]:
         label = row["group"]
         if len(label) > 30:
             label = label[:27] + "..."
+        src = (
+            f"{row['provider_reported_calls']}/{row['list_price_calls']}"
+            f"/{row['cost_source_unknown_calls']}"
+        )
         print(
             f"  {label:<30} {row['calls']:>6} {row['successes']:>5}"
             f" {row['failures']:>5} {row['success_rate']:>6.1f}"
@@ -338,10 +493,13 @@ def print_table(res):
             f" {row['cost_unknown_calls']:>6}"
             f" {row['usage_missing_calls']:>6}"
             f" {row['free_calls']:>5} {row['paid_calls']:>5}"
+            f" {src:>9}"
         )
     print(
         "  (cost?=cost_unknown_calls  usage?=usage_missing_calls；"
-        "cost_usd 只含非 null 牌价)"
+        "src=p/l/u ⇒ provider_reported/list_price_estimate/source_unknown 调用数；"
+        "cost_usd 只含非 null 值；拆分金额与恒等式 delta 见上方两行；"
+        "分组拆分金额见 --json)"
     )
 
 
@@ -604,6 +762,42 @@ def selftest():
         chk("all_other_event", allr["other_event_lines"], 1)
         chk("all_valid_calls", allr["valid_calls"], 8)
         chk("all_lines_total", allr["lines_total"], 13)
+        # 旧账本（无新键）拆分：全部数字型 cost_usd 归估算通道，null 归 unknown
+        chk("all_provider_reported_calls", t["provider_reported_calls"], 0)
+        chk("all_list_price_calls", t["list_price_calls"], 7)
+        chk("all_source_unknown_calls", t["cost_source_unknown_calls"], 1)
+        chk("all_provider_cost_sum", t["provider_cost_sum"], 0.0)
+        chk("all_estimated_cost_sum", t["estimated_cost_sum"], 0.0325)
+        chk(
+            "all_cost_identity",
+            round(t["provider_cost_sum"] + t["estimated_cost_sum"], 6),
+            t["cost_usd_sum"],
+        )
+        chk(
+            "all_source_partition",
+            t["provider_reported_calls"]
+            + t["list_price_calls"]
+            + t["cost_source_unknown_calls"],
+            t["calls"],
+        )
+
+        # 表格路径冒烟：新增 cost split / identity 行与 src 列必须真的渲染
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            print_table(allr)
+        rendered = buf.getvalue()
+        chk(
+            "table_new_rows_rendered",
+            (
+                "cost split:" in rendered,
+                "cost identity:" in rendered,
+                "src=p/l/u" in rendered,
+            ),
+            (True, True, True),
+        )
 
         # —— --by model（默认）：beta/m-pro 成本更高排前 ——
         bym = analyze_file(path, by="model")
@@ -649,6 +843,28 @@ def selftest():
                 pro["paid_calls"],
             ),
             (3, 2, 1, 66.7, 3000.0, 5000, 5, 55, 0.03, 0, 1, 0, 2),
+        )
+        chk(
+            "model_fast_split",
+            (
+                fast["provider_reported_calls"],
+                fast["provider_cost_sum"],
+                fast["list_price_calls"],
+                fast["estimated_cost_sum"],
+                fast["cost_source_unknown_calls"],
+            ),
+            (0, 0.0, 4, 0.0025, 1),
+        )
+        chk(
+            "model_pro_split",
+            (
+                pro["provider_reported_calls"],
+                pro["provider_cost_sum"],
+                pro["list_price_calls"],
+                pro["estimated_cost_sum"],
+                pro["cost_source_unknown_calls"],
+            ),
+            (0, 0.0, 3, 0.03, 0),
         )
 
         # —— --by provider ——
@@ -722,6 +938,17 @@ def selftest():
         chk("since_free", w["free_calls"], 1)
         chk("since_paid", w["paid_calls"], 2)
         chk("since_filtered", win["filtered_out_of_window"], 1)
+        chk(
+            "since_split",
+            (
+                w["provider_reported_calls"],
+                w["list_price_calls"],
+                w["cost_source_unknown_calls"],
+                w["provider_cost_sum"],
+                w["estimated_cost_sum"],
+            ),
+            (0, 6, 1, 0.0, 0.0125),
+        )
 
         # —— since 之后：0 调用且不除零 ——
         future = (datetime.date.fromisoformat(d1) + datetime.timedelta(days=1)).isoformat()
@@ -752,6 +979,237 @@ def selftest():
                 top1["totals"]["calls"],
             ),
             (1, 2, 1, 7),
+        )
+
+        # —— 新 schema 夹具：provider / estimate-only / legacy / unknown / free ——
+        new_lines = [
+            # N1: provider_reported（并存牌价估算 0.0035，不得双重计数）
+            json.dumps(
+                {
+                    "ts": BASE,
+                    "provider": "gamma",
+                    "model": "m-prov",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 1000,
+                    "prompt_tokens": 800,
+                    "completion_tokens": 200,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": True,
+                    "cost_usd": 0.004,
+                    "estimated_cost_usd": 0.0035,
+                    "provider_cost_usd": 0.004,
+                    "cost_source": "provider_reported",
+                    "phase": "normal",
+                }
+            ),
+            # N2: 估算行（新键齐全；cost_usd == estimated_cost_usd）
+            json.dumps(
+                {
+                    "ts": BASE + 1_000,
+                    "provider": "gamma",
+                    "model": "m-est",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 500,
+                    "prompt_tokens": 400,
+                    "completion_tokens": 100,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": True,
+                    "cost_usd": 0.0015,
+                    "estimated_cost_usd": 0.0015,
+                    "provider_cost_usd": None,
+                    "cost_source": "list_price_estimate",
+                }
+            ),
+            # N3: 旧行（无新键）混入同一文件 ⇒ 仍按牌价估算计入 estimated 通道
+            json.dumps(
+                {
+                    "ts": BASE + 2_000,
+                    "provider": "gamma",
+                    "model": "m-legacy",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 300,
+                    "prompt_tokens": 250,
+                    "completion_tokens": 50,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "cost_usd": 0.002,
+                }
+            ),
+            # N4: 未知成本（显式 unknown，三键全 null）
+            json.dumps(
+                {
+                    "ts": BASE + 3_000,
+                    "provider": "gamma",
+                    "model": "m-unknown",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": False,
+                    "cost_usd": None,
+                    "estimated_cost_usd": None,
+                    "provider_cost_usd": None,
+                    "cost_source": "unknown",
+                }
+            ),
+            # N5: 免费 0 成本（新键；usage_reported=true ⇒ free_calls）
+            json.dumps(
+                {
+                    "ts": BASE + 4_000,
+                    "provider": "gamma",
+                    "model": "m-est",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 10,
+                    "prompt_tokens": 10,
+                    "completion_tokens": 0,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": True,
+                    "cost_usd": 0.0,
+                    "estimated_cost_usd": 0.0,
+                    "provider_cost_usd": None,
+                    "cost_source": "list_price_estimate",
+                }
+            ),
+            # N7: 显式标签与数值矛盾（provider_reported 但 provider 缺数）
+            # ⇒ 按数值派生为 list_price_estimate（数字是证据、标签是声称）
+            json.dumps(
+                {
+                    "ts": BASE + 5_000,
+                    "provider": "gamma",
+                    "model": "m-est",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 400,
+                    "prompt_tokens": 400,
+                    "completion_tokens": 0,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": True,
+                    "cost_usd": 0.001,
+                    "estimated_cost_usd": 0.001,
+                    "provider_cost_usd": None,
+                    "cost_source": "provider_reported",
+                }
+            ),
+            # N8: 数值全空 + 显式 provider_reported ⇒ 计入 provider 计数器，
+            # 但金额贡献为 0（无证据可矛盾 ⇒ 采信标签）
+            json.dumps(
+                {
+                    "ts": BASE + 6_000,
+                    "provider": "gamma",
+                    "model": "m-nullcost",
+                    "success": True,
+                    "latency_ms": 100,
+                    "tokens": 0,
+                    "prompt_tokens": 0,
+                    "completion_tokens": 0,
+                    "cache_read_tokens": 0,
+                    "cache_write_tokens": 0,
+                    "usage_reported": False,
+                    "cost_usd": None,
+                    "estimated_cost_usd": None,
+                    "provider_cost_usd": None,
+                    "cost_source": "provider_reported",
+                }
+            ),
+        ]
+        new_path = Path(tmp) / "egress_new.jsonl"
+        new_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+        nr = analyze_file(new_path)
+        nt = nr["totals"]
+        chk("new_calls", nt["calls"], 7)
+        chk("new_successes", nt["successes"], 7)
+        chk("new_cost_sum", nt["cost_usd_sum"], 0.0085)
+        chk("new_cost_unknown", nt["cost_unknown_calls"], 2)
+        chk("new_usage_missing", nt["usage_missing_calls"], 2)
+        chk("new_free", nt["free_calls"], 1)
+        chk("new_paid", nt["paid_calls"], 4)
+        chk("new_provider_reported_calls", nt["provider_reported_calls"], 2)
+        chk("new_provider_cost_sum", nt["provider_cost_sum"], 0.004)
+        chk("new_list_price_calls", nt["list_price_calls"], 4)
+        # N1 并存的 0.0035 若被计入会变成 0.008 ⇒ 该值同时证明「不双重计数」
+        chk("new_estimated_cost_sum", nt["estimated_cost_sum"], 0.0045)
+        chk("new_source_unknown", nt["cost_source_unknown_calls"], 1)
+        chk(
+            "new_cost_identity",
+            round(nt["provider_cost_sum"] + nt["estimated_cost_sum"], 6),
+            nt["cost_usd_sum"],
+        )
+        chk(
+            "new_source_partition",
+            nt["provider_reported_calls"]
+            + nt["list_price_calls"]
+            + nt["cost_source_unknown_calls"],
+            nt["calls"],
+        )
+
+        nbm = analyze_file(new_path, by="model")
+        chk(
+            "new_bym_order",
+            [r["group"] for r in nbm["groups"]],
+            ["m-prov", "m-est", "m-legacy", "m-nullcost", "m-unknown"],
+        )
+        n_prov, n_est, n_legacy, n_nullcost, n_unknown = nbm["groups"]
+        chk(
+            "new_group_prov",
+            (
+                n_prov["calls"],
+                n_prov["provider_reported_calls"],
+                n_prov["provider_cost_sum"],
+                n_prov["list_price_calls"],
+                n_prov["estimated_cost_sum"],
+                n_prov["cost_source_unknown_calls"],
+            ),
+            (1, 1, 0.004, 0, 0.0, 0),
+        )
+        chk(
+            "new_group_est",
+            (
+                n_est["calls"],
+                n_est["provider_reported_calls"],
+                n_est["list_price_calls"],
+                n_est["estimated_cost_sum"],
+            ),
+            (3, 0, 3, 0.0025),
+        )
+        chk(
+            "new_group_legacy",
+            (
+                n_legacy["calls"],
+                n_legacy["list_price_calls"],
+                n_legacy["estimated_cost_sum"],
+                n_legacy["provider_cost_sum"],
+            ),
+            (1, 1, 0.002, 0.0),
+        )
+        chk(
+            "new_group_nullcost_label",
+            (
+                n_nullcost["provider_reported_calls"],
+                n_nullcost["provider_cost_sum"],
+                n_nullcost["cost_unknown_calls"],
+            ),
+            (1, 0.0, 1),
+        )
+        chk(
+            "new_group_unknown",
+            (
+                n_unknown["cost_source_unknown_calls"],
+                n_unknown["list_price_calls"],
+                n_unknown["estimated_cost_sum"],
+            ),
+            (1, 0, 0.0),
         )
 
         # —— 排序：成本 desc → calls desc → 名称 asc ——
@@ -801,6 +1259,32 @@ def selftest():
             print("[egress-selftest] FAIL missing_file: 未抛 FileNotFoundError")
         except FileNotFoundError:
             pass
+
+    # —— 轮转归集（2026-10-19）：现役 + `<stem>.<ms>.<pid>.<ext>`；无关文件不吞 ——
+    with tempfile.TemporaryDirectory() as rot_tmp:
+        rot_dir = Path(rot_tmp)
+        rot_main = rot_dir / "egress.jsonl"
+        rot_a = rot_dir / "egress.1700000000000.111.jsonl"
+        rot_b = rot_dir / "egress.1700000000001.222.jsonl"
+        rot_main.write_text(_mk(BASE, cost_usd=0.01) + "\n", encoding="utf-8")
+        rot_a.write_text(_mk(BASE, cost_usd=0.02) + "\n", encoding="utf-8")
+        rot_b.write_text(_mk(BASE, cost_usd=0.03) + "\n", encoding="utf-8")
+        (rot_dir / "egress_new.jsonl").write_text(
+            _mk(BASE, cost_usd=99.0) + "\n", encoding="utf-8"
+        )
+        chk(
+            "rotated_files_collected",
+            [f.name for f in collect_source_files(rot_main)],
+            [rot_a.name, rot_b.name, rot_main.name],
+        )
+        rot_res = analyze_file(rot_main)
+        chk("rotated_files_count", rot_res["files"], 3)
+        chk("rotated_calls", rot_res["valid_calls"], 3)
+        chk("rotated_cost", round(rot_res["totals"]["cost_usd_sum"], 6), 0.06)
+        # 现役文件刚被轮转、尚未重建：仍可对历史出报表
+        rot_main.unlink()
+        chk("rotated_only_files", len(collect_source_files(rot_main)), 2)
+        chk("rotated_only_calls", analyze_file(rot_main)["valid_calls"], 2)
 
     # —— 路径解析：env off / env path / 显式 --path 优先 ——
     saved = os.environ.get("NEOTRIX_EGRESS_LOG")

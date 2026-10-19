@@ -301,6 +301,8 @@ fn parse_usage(u: &serde_json::Value) -> Usage {
         total_tokens: total as u32,
         cache_read_tokens: cache_read as u32,
         cache_write_tokens: 0,
+        // OpenAI 原生响应不含成本字段（成本只走账单侧）。
+        provider_cost_usd: None,
     }
 }
 

@@ -1643,6 +1643,7 @@ mod tests {
             total_tokens: p + c,
             cache_read_tokens: 0,
             cache_write_tokens: 0,
+            provider_cost_usd: None,
         }
     }
 

@@ -899,6 +899,10 @@ impl GatewayV2 {
                         // StreamUsageAccum 归一为含 cache 的完整值）。
                         if resp.usage.total_tokens > 0 {
                             last_usage = resp.usage;
+                        } else if resp.usage.provider_cost_usd.is_some() {
+                            // OpenRouter 可能在只报 `usage.cost` 的尾块里不带 token：
+                            // 合并成本但**不得**把已累计的 token 覆盖回 0。
+                            last_usage.provider_cost_usd = resp.usage.provider_cost_usd;
                         }
                         // P2 影子聚合（块级 O(chunk) 更新）。
                         if !resp.content.trim().is_empty() {
@@ -1658,6 +1662,7 @@ mod tests {
                 total_tokens,
                 cache_read_tokens: 0,
                 cache_write_tokens: 0,
+                provider_cost_usd: None,
             },
             finish_reason: FinishReason::Stop,
             tool_calls: None,

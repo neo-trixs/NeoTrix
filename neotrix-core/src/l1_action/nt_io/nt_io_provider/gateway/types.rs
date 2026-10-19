@@ -229,17 +229,21 @@ pub struct CallEvent {
 }
 
 impl CallEvent {
-    /// usage 是否**由 provider 实际上报**（任一字段 > 0）。
+    /// usage 是否**由 provider 实际上报**（任一 token 字段 > 0，或实报成本存在）。
     ///
     /// ⛔ 「0 token」≠「未上报 usage」：成功但网关拿不到 usage 的调用两者都是 0，
     /// 必须区分，否则出口账会把未知成本**记成 $0**（假真值）。失败事件
     /// （`Usage::default()`）与 provider 缺 usage 均为 `false`。
+    ///
+    /// 2026-10-19 补：`provider_cost_usd.is_some()` 也算上报 —— OpenRouter
+    /// 的 `usage.cost` 是 provider 侧真值，即使 token 计数缺失也应记账。
     pub fn usage_reported(&self) -> bool {
         self.usage.prompt_tokens > 0
             || self.usage.completion_tokens > 0
             || self.usage.total_tokens > 0
             || self.usage.cache_read_tokens > 0
             || self.usage.cache_write_tokens > 0
+            || self.usage.provider_cost_usd.is_some()
     }
 }
 

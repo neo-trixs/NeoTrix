@@ -102,6 +102,8 @@ fn usage_from_parts(input: u64, cache_read: u64, cache_write: u64, output: u64) 
         total_tokens: (prompt + output) as u32,
         cache_read_tokens: cache_read as u32,
         cache_write_tokens: cache_write as u32,
+        // Anthropic 响应不返回成本；成本只走 Admin/Billing API（不在此链路）。
+        provider_cost_usd: None,
     }
 }
 

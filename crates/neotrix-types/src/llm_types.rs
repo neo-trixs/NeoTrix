@@ -127,6 +127,13 @@ pub struct Usage {
     /// 重新写入 cache 的输入 token（Anthropic `cache_creation_input_tokens`）。
     #[serde(default)]
     pub cache_write_tokens: u32,
+    /// **provider 实报成本（USD）**，仅当端点自己在响应里给出成本时填充
+    /// （今日 = OpenRouter `usage.cost`）。`None` ⇒ 未实报，**≠ 免费**：
+    /// 0.0 才是免费/本地的显式信号（口径同出口账 `usage_reported`）。
+    /// 出口账优先用实报值（`cost_source=provider_reported`），无则退回牌价估算。
+    /// 加性 + `#[serde(default)]` + 缺省不序列化 ⇒ 旧数据/旧消费方零影响。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_cost_usd: Option<f64>,
 }
 
 /// 完成原因

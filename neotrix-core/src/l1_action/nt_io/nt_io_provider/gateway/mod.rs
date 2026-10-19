@@ -690,6 +690,7 @@ mod tests {
                             // 2026-09-27: 测试恢复桩, 无真实缓存, 恒 0。
                             cache_read_tokens: 0,
                             cache_write_tokens: 0,
+                            provider_cost_usd: None,
                         },
                         finish_reason: FinishReason::Stop,
                         tool_calls: None,
@@ -774,6 +775,7 @@ mod tests {
                                     // 2026-09-27: 测试(流式)恢复桩, 无真实缓存, 恒 0。
                                     cache_read_tokens: 0,
                                     cache_write_tokens: 0,
+                                    provider_cost_usd: None,
                                 },
                                 finish_reason: FinishReason::Stop,
                                 tool_calls: None,
@@ -1769,6 +1771,7 @@ mod provider_reliability_tests {
                 total_tokens: 1_200_000,
                 cache_read_tokens: 400_000,
                 cache_write_tokens: 0,
+                provider_cost_usd: None,
             };
             let _ = tx
                 .send(Ok(LlmResponse {
