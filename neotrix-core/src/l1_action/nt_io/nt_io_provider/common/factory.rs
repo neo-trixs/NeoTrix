@@ -1102,13 +1102,26 @@ pub async fn create_gateway_async() -> GatewayV2 {
 
     // ── 4. UnifiedModelPool: 统一本地 GGUF + 云端免费 API ──
     // 替代旧 FreeModelCatalog, 两套系统仅作为 ModelSource 插件。
-    let pool = crate::l1_action::nt_io::nt_io_provider::catalog::model_pool::UnifiedModelPool::default_pool();
-    let pool_clone = {
-        let models = pool.refresh();
-        log::info!("[gateway] UnifiedModelPool: {} models discovered (local GGUF + cloud free)", models.len());
-        pool
-    };
-    gateway.register_from_unified_pool(&pool_clone);
+    // ⚠️ refresh() 会经 LocalEndpointSource::probe_endpoint (model_pool.rs:347) 构建
+    // reqwest::blocking::Client —— reqwest 0.12 在 debug 构建里用临时 tokio Runtime 的
+    // enter guard 检测调用方是否处于 async 上下文 (blocking/wait.rs::enter)，在 entered
+    // 线程上该临时 Runtime 的 drop 必 panic: "Cannot drop a runtime in a context where
+    // blocking is not allowed" (tokio blocking/shutdown.rs:51)。2026-10-19 实测此为
+    // `neotrix serve` 启动崩溃根因 (daemon_common.rs:57 → server.rs:742 → factory.rs:1107
+    // → refresh → probe_endpoint:351)。故 refresh() 必须落 spawn_blocking 执行——阻塞池
+    // 线程不在任何 runtime 上下文内，reqwest 的上下文检测与阻塞 IO 均安全。
+    let pool = std::sync::Arc::new(
+        crate::l1_action::nt_io::nt_io_provider::catalog::model_pool::UnifiedModelPool::default_pool(),
+    );
+    let pool_for_scan = std::sync::Arc::clone(&pool);
+    let models = tokio::task::spawn_blocking(move || pool_for_scan.refresh())
+        .await
+        .unwrap_or_else(|e| {
+            log::warn!("[gateway] UnifiedModelPool refresh join error: {e}");
+            Vec::new()
+        });
+    log::info!("[gateway] UnifiedModelPool: {} models discovered (local GGUF + cloud free)", models.len());
+    gateway.register_from_unified_pool(&pool);
 
     // 始终注册 keyless 免费提供者
     // 代理注入: 本机常为 fake-ip 分流网络 (如 198.18.0.x + 系统代理), 直连会全部超时,

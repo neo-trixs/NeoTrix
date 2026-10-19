@@ -316,7 +316,11 @@ impl GatewayV2 {
     /// Consider: extracting common registration logic, and supporting provider hot-reload
     /// (re-register with updated config without restarting).
     pub fn register_from_unified_pool(&self, pool: &crate::l1_action::nt_io::nt_io_provider::catalog::model_pool::UnifiedModelPool) {
-        let models = pool.refresh();
+        // ⚠️ 读缓存 (list) 而非 pool.refresh()：refresh() 会经 LocalEndpointSource
+        // probe 构建 reqwest::blocking::Client —— 在 async 上下文内必 panic
+        // (reqwest debug 期上下文检测；实测根因见 factory.rs §4 注释与 2026-10-19 交接 §15)；
+        // 且唯一调用方 (factory.rs create_gateway_async) 刚刚已 refresh 过，重刷 = 双重探测。
+        let models = pool.list();
         let mut registered = 0;
         for entry in &models {
             let name = entry.id.clone();
