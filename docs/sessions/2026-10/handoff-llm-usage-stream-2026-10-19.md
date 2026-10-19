@@ -563,6 +563,10 @@ B 定价 / C census / E 缓存硬化）**首次全部死于 API 限流**（`Rate
   （新增：necessity 干跑 4 条、egress 实报优先级、轮转、parse cost；扩展旧 egress 用例）。
 - 全量 lib（cwd=`neotrix-core/`）：**14321 passed / 0 failed / 41 ignored**（69.72s；
   先前被他窗测试中间态阻塞，修复后重跑）。
+- `cargo check --all-targets -p neotrix`：**PASS**（Finished 1m19s，0 error/0 warning）。
+  首次跑出 `sccache: Compile terminated by signal 9` 且**无任何编译诊断**；取证
+  内存门 OPEN（free 76%）、sccache 统计 0/0 ⇒ 环境杀进程（服务器重启/构建风暴），
+  降并发重试即绿，**非代码缺陷**。
 - `nt_egress_report.py --selftest`：**SELFTEST PASS**（含轮转归集三条断言）；
   `py_compile` rc=0（pycache 重定向仓外）；`check-capability-scripts.sh <file>`：**PASS**。
 - `nt_lock_audit.py`：**0 处可疑**（改 `.rs` 后重跑）。
