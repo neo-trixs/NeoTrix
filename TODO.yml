@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 23
+  total_items: 22
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -305,11 +305,3 @@ items:
   created: '2026-10-19'
   updated: '2026-10-19'
   evidence: '来源=a98147c91 字体嵌入修复连带发现（pdf.rs:295-323 代码事实）：候选表无 Noto CJK 路径、 /usr/share/fonts 仅扫深度 1 ⇒ 发行版常见布局（truetype/noto、opentype/noto 等子目录）全不入列， Linux 上 CJK 嵌入可能恒 None。fix 方向=深扫（walkdir）或补候选目录；真覆盖过滤器语义不变。 验收=真实发行版布局用例或实测 + 本机回归绿。'
-
-- id: b10-ledger-backfill
-  title: 'batch-10 台账补录：andee/semantica/squadra/traceway 四源缺 repos.csv/LICENSES 行'
-  status: pending
-  priority: medium
-  created: '2026-10-19'
-  updated: '2026-10-19'
-  evidence: '独立复核（SA-1 子代理）2026-10-19：四源仅 KB 节点（batch_1792382491_*），repos.csv/LICENSES.md 双缺（pele/juliobsz/ruflo 仅有前批无标签行；emil 行 L1927/L411 系 batch-12 所落）；batch-10 §3 未声称台账行。阻塞：补录窗口 repos.csv/LICENSES.md 含他窗 octomind WIP（--only 取工作树内容 ⇒ ⛔ 混提交，禁现在改）。验收：四行在册（星数/描述/标签齐）+ LICENSES 补记段 + nt_molt.py --check 过。'

@@ -440,3 +440,15 @@ lightpanda 的「声明能力面」补到了**它没有的一层**：
 | `muvon/octomind` | **Apache-2.0**（raw `LICENSE` 全文直读 + API `spdx_id` 双证；Copyright 2025 Muvon Un Limited） | 可抄码面；本批**零抄码**仅设计参考 |
 
 判定明细见 [ABSORPTION-OCTOMIND-2026-10-19.md](../absorption/ABSORPTION-OCTOMIND-2026-10-19.md)。
+
+### 2026-10-19 追加（补录：batch-10 —— andee 深吸收 + 7 仓裁决台账后补）
+
+| 源 | SPDX/结果 | 处置 |
+|---|---|---|
+| `kuafuai/andee` | **Apache-2.0 + 附加条款**（GitHub 标 NOASSERTION；LICENSE 关键条款 Part A 四条件 + A.3 全文已读） | ⛔ 仅技法吸收（A.1(d) 禁「装入出售品」+ 商标不授权）；深吸收已闭环（commit `6a21fdcce`） |
+| `semantica-agi/semantica` | **MIT**（LICENSE 头 + README badge） | 可抄码面（前批已深吸收 + 本批增量提名） |
+| `dagoSte/squadra` | **MIT**（LICENSE 头 + README badge） | 可抄码面（登记 + 对照：独立读协议入 TODO） |
+| `tracewayapp/traceway` | **MIT**（LICENSE 头） | 可抄码面（登记 + 对照） |
+| `obsidianmd/pele`、`juliobsz/skills`、`ruvnet/ruflo` | **MIT ×3**（见批文档 §0） | 已有台账行（前批 census/user-list，无本批标签）；本批复访判定见批文档 §2 |
+
+判定明细见 [ABSORPTION-USER-BATCH-10-2026-10-19.md](../absorption/ABSORPTION-USER-BATCH-10-2026-10-19.md)。（补录：本批原仅落 KB + TODO；2026-10-19 晚外审补行。）
