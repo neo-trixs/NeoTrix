@@ -4,7 +4,7 @@
 # 修法：python3 plugins/scripts/ops/nt_molt.py --apply
 meta:
   updated_at: '2026-10-19'
-  total_items: 14
+  total_items: 13
   conflicts: 0
   context: '蜕皮制（DOCUMENTATION-MAP.md §四）运行中：2026-10-17 第二轮退场 5 条 （落库序列 a93670a1f/1f0e72dc1/e19740821/400836a4d/7ccacd37f/2b8a61d49，
     22:27–22:28 逐条闭环；本窗 22:26『仍未提交』注记已被取代）：truth-surface 五文件 · mcp-bridge-liveness · plugin-manifest-argv-drift
@@ -70,7 +70,9 @@ meta:
     疑团已由 b6c76efa1 定位（PyYAML pwsh scriptblock）、windows 编译错 10/11 已修（a11ff7a1d），余 proxy_control+bins 已在
     windows-leg-compile-2of2 ⇒ total_items 15。 【2026-10-19 批 XII 收口（browser 窗）】pdf-font-finder-linux-scan-gap
     退场（46b999e36：候选补 4 条 Noto CJK 发行版路径 + scan_font_files 递归深扫 MAX_DEPTH=6、TTC 多 face/扩展名过滤语义不变；变异 RED「深扫
-    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。'
+    fixture 用例 FAILED（实际得到 []）」+ 全量 GREEN 431✓ + lib 14321✓/bin 61✓ 双证）⇒ total_items 14。 【2026-10-19/20 收尾窗（benchfix 二轮）】unwrap-97-per-owner-triage 退场：Top-42 修毕（TradeStore 33→fn conn()
+    单一路径（含 3 处既有 map_err 归一）· api.rs 8→match+SERVICE_UNAVAILABLE · neobot screen counter 1→into_inner；基线 528→486；check+test
+    双绿 14321✓ + neobot 1180✓；--selftest 3/3）+ 余 57 分族保留（内部短锁/CLI/设计豁免，见基线头注与交接 §9）⇒ total_items 13。'
 items:
 - id: cargo-audit-findings-triage
   title: 依赖审计（cargo-deny）——六轮修复完成（63→39 块）；余量全上游卡死（agent-sandbox / zip-anydoc / zim / tun-rs / ttf-parser），仅监控
@@ -104,22 +106,13 @@ items:
     3 符号（nt_secrets.rs，sandbox feature）、find_secrets（redaction.rs:132，已被 find_secret_spans 取代）。留用：exec_via_platform
     / redact_preview（同文件生产调用，可去 pub 消噪）/ NtSecretSource。设计位：NtTriggerRule / nt_route_trigger / try_add_rule
     / nt_apply_path_mode。2 条可见性修复曾做后因共享 target 锁（Blocking waiting for file lock 14m+）回滚未提交；删除项须先 --features
-    sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。
-- id: unwrap-97-per-owner-triage
-  title: unwrap 门修复后新可见 97 位点 per-owner triage（基线 429→526 已记录并附族分类）
-  status: pending
-  priority: medium
-  created: '2026-10-18'
-  updated: '2026-10-19'
-  evidence: handoff §9.12；基线头注释（族：毒锁 / push 后 last() / 同式已判 Some / bin 自建 JSON / 启动期 bootstrap）；--strict
-    rc=0 + selftest 3/3；2026-10-18 本窗二次刷新：526→529（977e86933 毒锁族 +3）→528（1fe1c3ddc 漂移重签净 +1 + inquiry 真删
-    −2；--strict rc=0 + selftest 3/3；commit c683de962）；［2026-10-19 核销］原 ⚠️ 簇 nt_trade_inquiry.rs:200 partial_cmp(..).unwrap()（f64
-    NaN）已修复为 .unwrap_or(Ordering::Equal)（1fe1c3ddc；复核时点源文件 :205-209 含「NaN 安全」注释）⇒ triage 时勿再按该簇处理。［2026-10-19
-    深夜 triage（benchfix 窗）］HEAD 新可见 99（429→526(+97)→529(+3)→528(-1 net)）；族 = TradeStore 毒锁 33 + API handler
-    8 + crystal 短锁 32 + CDP 2 + bin/CLI 8 + API input-shape 5 + last-after-push 6 + startup 2 + 其他 3。最优先
-    42 条：TradeStore 33（nt_trade_store.rs:294 加 fn conn() -> Result<MutexGuard<'_, Connection>, String>
-    替换）+ API 8（api.rs:1500/1536/1570/1609/1657/1708/1828/1926 改 503）+ screen counter 1（crates/neotrix-neobot/src/nt_screen_record.rs:317）。未执行（贸易窗活跃
-    + 共享树锁竞争）；Top5 与避让清单见 handoff-2026-10-19-benchfix-absorbcleanup §3.4C。
+    sandbox 验证。详见 handoff-2026-10-19-benchfix-absorbcleanup §3.4A。［2026-10-19 二轮（收尾窗）］①
+    2 条可见性修复已落地并验证：exec_via_platform 去 pub（nt_shield_sandbox_entry.rs:79）+ redact_preview 去 pub（nt_shield_secret_collector.rs:42），基线删 2 行；验证
+    = cargo check -p neotrix --lib rc=0（两模块非 feature 门控，含于默认编译）+ cargo test -p neotrix --lib 14321 passed。② --strict
+    实况：基线 2153 / 当前 2170 / 新增 25 —— 逐条核为**他窗今日新代码**（nt-jailbreak-detect 6 · gateway/necessity.rs 11 ·
+    execution.rs 1 · nt_policy.rs 2 · observability.rs 2 · verifier.rs 1 · nt_pet.rs 1 · nt_screen_record.rs::default_output_dir_from
+    1），本窗两符号不在其中（rg 复核）；stale 8 条默认不判红。③ 删除项（ApprovalManager / NtSecrets / find_secrets）仍待 sandbox
+    编译窗口。
 - id: test-action-install-url
   title: 发布通道建立（GitHub releases + 安装脚本）：就绪后恢复 test-action 端到端（现为契约自检；安装步 404 已修）
   status: pending
