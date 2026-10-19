@@ -658,3 +658,40 @@ neobot 计算机能力（computer_act）真后端接线：DSh 桥已退役、本
 - [ ] 遗留（详见 `docs/architecture/neobot/NEOBOT-PRODUCT-READINESS-2026-10-19.md` §5）：
   routine 家族 env 语义裁决 / `-p` 是否随 env / 前端自动化真门（⛔ 不重建 mock harness）/
   CI 新步首跑验证 / 启动期依赖提示面。
+
+## 补充十一（2026-10-19 下午）：状态收口 + 构建清理 + routine/handoff 家族 --engine 对齐 run（R3 续篇）
+
+### 用户指令原文
+「提交更新状态，清理旧构建，然后继续完善neobot」
+
+### ① 状态收口与清理（本批）
+- 本窗三笔提交（`dbdb5bf76` / `3e6af5334` / `199f35e47`）已 push；归属自查清：
+  他窗提交 `d8b1ec196`（probes 修复）恰落在我 B/C 之间 —— 共享分支并发提交，
+  **未混入我的提交**（`git log --name-only` 逐笔核过，20/3/5 文件全属本窗）。
+- **清理旧构建**：`.worktrees/` 已被他窗清空（`ntprobe_f8` 经 gate `prune`，回收 2.6G）；
+  `desktop-ui` dev profile `cargo clean --profile dev` ⇒ **32482 文件 / 37.1GiB**，
+  target 32G→3.0G（**release 保命**：运行中 app 即 `desktop-ui/target/release/neobot`，
+  删后仍跑、PID 13519 健在）；磁盘 147G→**175G 可用**。主 `target/`（31G）属共享
+  工作集、他窗在用，**未动**；sccache 10GiB 是提速机制，按设计保留。
+- CI 触发实测：`on: push→main / PR→main / dispatch` ⇒ **推 feature 分支不触发 CI**
+  （首跑验证边界已更新进就绪调查 §3；本机无 gh CLI，dispatch 留待有凭据环境）。
+
+### ② routine/handoff 家族 --engine 对齐 run（修 + 单测 + 五例实证）
+- 缺陷：四入口（`routine fire/sweep/daemon`、`handoff fire`）clap 缺省 `"echo"`（恒非空）
+  ⇒ `resolve_engine` 直解 ⇒ **env 与灵魂链整条被绕过**。
+  修前实证（旧 bin 11:48）：`NEOBOT_ENGINE=http routine fire` ⇒ `status=done`（静默 echo）。
+- 修复：四入口 `--engine` → `Option<String>`；函数收 `Option<&str>`；未指定 ⇒ `""` 进
+  `resolve_run_engine`（与 `cmd_chat` 同范例）⇒ env 优先 + 灵魂链；显式 ⇒ 按名直解。
+  解析挪到 `open_store` 之后（resolver 需 store）。daemon 注释写明「解析是启动期一次」。
+- 实证（新 bin）：A env=http ⇒ `engine from NEOBOT_ENGINE: http` + task failed + rc=1；
+  B 无 env ⇒ done 不变；C 显式 `--engine echo` ⇒ 旗标赢 done；D `sweep`+env=http ⇒
+  `t2: blocked`（非 done）；E `sweep` 无 env ⇒ `t2: done`。
+- 单测：`cargo test -p neotrix-neobot --bin neobot` **15/15**（+1：四入口缺省=None
+  且显式仍携带）。门：`nt_lock_audit.py` 重跑 **0 处**；`check_tool_entrypoints.py` 绿
+  （routine/handoff 入口仍在册）。
+
+### ③ 收工自查
+- [x] 提交纪律：`--only <本窗文件>` 两笔（cli 修复 / 文档）+ 归属自查 + push。
+- [x] 交接 stamp：改后重 stamp（本补充正文落章）。
+- [x] 现场还原：实证走临时数据目录（$TMPDIR，非 `~/.neobot`）；人类设置未动
+  （provider neotrix / theme=system / panel_width=400）；desktop-ui release 二进制健在。

@@ -64,7 +64,10 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
   **删源耦合实测**：移走 `capabilities/default.json` → 重建 → 产物变 `{}`
   （⇒ 判红路径真实可达，非纸面推断）；
 - 结构门复验（编辑后）：`check-ci-refs.sh --strict` rc=0、`nt_ci_wiring.py` PASS、YAML 解析 23 步含新步；
-- ⚠️ **诚实边界**：新步在真实 GitHub runner 的**首跑未验证**（本地无 act）——推分支后看 Actions。
+- ⚠️ **诚实边界**：新步在真实 GitHub runner 的**首跑未验证**——本地无 act；且实测
+  `ci.yml` 触发面 = `push→main` / `pull_request→main` / `workflow_dispatch`
+  ⇒ **推 feature 分支不触发 CI**（2026-10-19 下午核 on 段；本机无 gh CLI，
+  dispatch 留待有凭据环境）。首跑验证要等 PR / 合并动作。
 
 ## 4. R1/R2 附记
 
@@ -78,9 +81,13 @@ D) `-p` 在 env=http 下仍 `neobot(echo): ping`。
 
 ## 5. 遗留清单（按优先级；未做 ≠ 没发现）
 
-1. **routine 家族 env 语义未裁决**：`routine fire/sweep/daemon`、`handoff fire` 的
-   `--engine` 缺省仍 `"echo"`（不随 env；`fire_routine` 路径未审）。
-   判据：与 `run` 对齐，或显式写明分道理由。
+1. ✅ **已解决（2026-10-19 下午，同批提交）**：`routine fire/sweep/daemon` + `handoff fire`
+   四入口的 `--engine` 已对齐 `run` —— 缺省 = `Option`/None ⇒ `""` 进
+   `resolve_run_engine` ⇒ env（`NEOBOT_ENGINE`）优先 + 灵魂链；显式给出 ⇒ 按名直解。
+   修前实证（旧 bin）：`NEOBOT_ENGINE=http routine fire` ⇒ `status=done`（静默 echo）；
+   修后五例：A env=http→`engine from NEOBOT_ENGINE: http`+任务 failed+rc=1；B 无 env→done 不变；
+   C 显式 `--engine echo` 旗标赢；D `sweep`+env=http→`t2: blocked`（非 done）；E `sweep` 无 env→done。
+   单测 +1（bin **15/15**）。⚠️ daemon 解析是**启动期一次**（起后 env 变化不生效，代码已注明）。
 2. **`-p` 是否跟随 env**：本窗裁决「不随」（协议叶子确定性）；如需跟随，先审
    `nt_engine::CliEngine` 读端再动。
 3. **桌面壳前端无自动化真门**：harness 是假绿根源（§1 证据）；正解 = real-window-probe
