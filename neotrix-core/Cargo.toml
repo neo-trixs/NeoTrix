@@ -161,7 +161,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 url = "2"
 urlencoding = "2.1"
 instant-distance = "0.6"
-scraper = "0.19"
+scraper = "0.27.0"
 rand = "0.8"
 async-trait = "0.1"
 rmcp = { version = "1.4", features = ["server", "macros"] }

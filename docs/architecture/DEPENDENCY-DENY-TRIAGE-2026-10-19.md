@@ -9,12 +9,12 @@
 
 ## 1. 结果摘要（before → after，均为 `--all-features`）
 
-| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | **第三轮后（§10）** |
-|---|---|---|---|---|
-| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** |
-| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** |
-| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） |
-| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） |
+| 面 | before（洁净基线） | 第一轮后 | 第二轮后（§8） | 第三轮后（§10） | **第四轮后（§11）** |
+|---|---|---|---|---|---|
+| **bans（wildcards）** | **FAILED — 6** | **ok — 0** | **ok — 0** | **ok — 0** | **ok — 0** |
+| advisories 块 | **71**（59 vuln + 12 unmaintained） | **63**（52 + 11） | **54**（44 + 10） | **49（39 vuln + 10 unmaintained + 0 wildcard）** | **48（39 vuln + 9 unmaintained + 0 wildcard）** |
+| licenses / sources | ok | ok | ok（+1 条 `no-license-field` 警告：fuchsia-cprng，跨平台目标依赖所致，非新增、非阻断） | ok（同上） | ok（同上） |
+| `rc` | 3 | 1 | 1（仅 advisories 非空） | 1（仅 advisories 非空；bans / licenses / sources 全 ok） | 1（同上） |
 
 ⚠️ **口径差备忘**：默认 feature 跑（无 `--all-features`）下 sandbox/self-update 簇不可见
 （本轮实测 before=22 vuln + 9 unmaintained + 5 wildcard；all-features before=59+12+6）。
@@ -58,7 +58,7 @@
 | 测试（neotrix lib） | `cargo test -p neotrix --lib` | 首跑 rc=101：**他窗 WIP 中间态**（见 §6），重试结果见 handoff |
 | deny 前后 | §1 表（洁净基线 worktree 对照） | bans 6→0；advisories −8 |
 
-## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第三轮后 49**）
+## 5. 残留分簇（首轮快照 63 块；逐轮更新，**第四轮后 48**）
 
 | 簇 | 块数 | 宿主链 | 裁决 |
 |---|---|---|---|
@@ -67,9 +67,9 @@
 | **rustls 0.21 + webpki 0.101** | ~~5~~ → **0** | rustls 0.21.12 ×2 + webpki 0.101.7 ×3（←tokio-rustls 0.24）—— **全清**（sct 0.7.1 顺带离树） | ✅ 已修（§10）：rustls→0.23 + tokio-rustls→0.26，ring provider 显式化（与树内 hyper-rustls 统一，零新增依赖）+ `_NoCertVerifier` danger 4 方法 + 握手冒烟测试入库 |
 | **zip** | ~~9~~ → **3** | 1.1.4 与 2.4.2 **双离**（三宿主升 zip 9 + self_update 1.3.1→^9）；残 8.6.0←anydoc 0.2.4（最新，卡上游） | ✅ 已修（§8）：我方 3 manifest 1/2→9 + office_oxide 0.1.15 + calamine 0.37。可达性低：全仓无 `.extract()` 调用（三 advisory 全在 extraction 路径） |
 | **self_update 0.42** | ~~3~~ → **0** | number_prefix ×1（←indicatif 0.17）+ quick-xml 0.37.5 ×2 —— **全清** | ✅ 已修（§8）：0.42→1.3.1（default 集即原 `["rustls"]` 等价面）；API 零改动（check4 rc=0 实证）；归档路径行为建议随下次真实发布验证 |
-| **长尾上游** | **7** | fxhash（←selectors 0.25←scraper 0.19.1）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash：**侦察完成，GO**（scraper 0.27 仅 1 行 manifest + 代码 0 行预期；selectors 0.38 以 rustc-hash（已在树）替代 fxhash ⇒ 清 1）⇒ 轮 4 执行。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
+| **长尾上游** | ~~7~~ → **6** | ~~fxhash（←selectors 0.25←scraper 0.19.1）~~ ✅ 已清（§11）· memmap + rustc-serialize ×2（←zim 0.5.0=最新）· paste（←netlink-packet-core←tun-rs 2.8.13=最新）· ttf-parser（←lopdf 0.42 + 我方直引 0.25；lopdf 0.45 仍带）· bincode 2.0.1（全系停维） | fxhash ✅ **已清（§11）**：scraper→0.27.0（**代码 0 行**，check rc=0 一次过）· selectors 0.38 以 rustc-hash 替代 ⇒ 0.2.1 离树。其余 **卡死/需换库**：zim/tun-rs 上游最新仍带；bincode 清账需换库（非升版）；ttf-parser 可选迁 skrifa |
 
-块数核对（第三轮后）：31 + 8 + ~~5~~ + 3 + 0 + 7 = **49** ✓（净清 5 = rustls0.21×2 + webpki×3；第二轮快照为 54）
+块数核对（第四轮后）：31 + 8 + ~~5~~ + 3 + 0 + 6 = **48** ✓（净清 1 = fxhash；第三轮快照为 49）
 
 ## 6. 并发注记（按纪律记录，不归因他人）
 
@@ -159,9 +159,57 @@ cargo deny --all-features check
 ## 9. 候选轮清单（滚动更新；证据 = 侦察报告 + 复跑命令）
 
 1. ~~rustls 0.21 → 0.23（清 5）~~ —— ✅ **已完成（§10）**。
-2. **scraper → 0.27.0（清 1，fxhash）** —— **侦察完成，GO**：仅 `neotrix-core/Cargo.toml:164` 一行（`"0.19"→"0.27.0"`）+ 代码 0 行预期（4 文件 65 处命中全在 0.27 保留 API：`Html::parse_document` / `Selector::parse` / `select` / `value().name()/attr()` / `text()` / `root_element()`）；selectors 0.25→0.38 以 rustc-hash（**已在树**）替代 fxhash ⇒ fxhash 0.2.1 离树（含 2 个宿主链节点）。
+2. ~~**scraper → 0.27.0（清 1，fxhash）**~~ —— ✅ **已完成（§11）**：1 行 manifest + **代码 0 行**（check rc=0 一次过实证）；fxhash 0.2.1 离树。
 3. **wasmtime 42 → 48.0.6 / ≥49.0.3（清 8）** —— **侦察完成，条件 NO-GO**：8 块仅在 48.0.6+/≥49.0.3 全清，但 MSRV 需 1.95/1.96 > 钉版 1.94.0 ⇒ 前置 = 抬 `rust-toolchain.toml` 显式决策（与 `ci-clippy-1.99-lint-drift` 耦合）；46.0.3/47.0.4 兼容钉版但只清 3/8。API 面（19 行调用）与 feature 面均无需改代码（43→49 release notes 逐版核对）。
 4. anydoc（zip 8.6.0 ×3）与 agent-sandbox 簇（31）：上游卡死，仅监控。
+5. 长尾 6 块：zim / tun-rs 上游卡死（最新版仍带）；bincode 全系停维（清账需**换库**，非升版）；ttf-parser 可迁 skrifa（择机）。
+
+## 11. 第四轮：scraper 0.19.1 → 0.27.0（2026-10-19 同会话续）
+
+> 承接 §9 第 2 项。净清 **1 块**（49→48），bans / licenses / sources 维持绿；**代码 0 行**（侦察预判 = 实证）。
+
+### 11.1 已清（净 −1 块）
+
+| crate | advisory | 修法 |
+|---|---|---|
+| fxhash 0.2.1 | RUSTSEC-2025-0057（unmaintained；advisory 自身标注 "No safe upgrade is available!"） | **换宿主**：scraper 0.27.0 → selectors 0.25→0.38（依赖改为 rustc-hash ^2.1.1，已在树）⇒ fxhash 离树 |
+
+### 11.2 迁移面（1 行 manifest，代码 0 行）
+
+- `neotrix-core/Cargo.toml:164`：`scraper = "0.19"` → `"0.27.0"`。
+- 代码改动 **0 行**（实证 `cargo check -p neotrix --tests` rc=0 一次过）：4 文件 65 处命中全在 0.27 保留 API（`Html::parse_document` / `root_element` / `Selector::parse`→Result / `select` / `value().name()/attr()` / `text()`）。
+- 链更新：scraper 0.19.1→0.27.0 · selectors 0.25→0.38.0 · servo_arc 0.3→0.4.3 · string_cache 0.8.9→0.9.0 · string_cache_codegen 0.5.4→0.6.1 · tendril 0.4.3→0.5.1 · +web_atoms 0.2.6；fxhash 0.2.1 离树。
+
+### 11.3 验证链（第四轮）
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| update | `cargo update -p scraper --precise 0.27.0` | ok（151 依赖无动） |
+| check1 | `cargo check -p neotrix --tests` | rc=0（一次过） |
+| check2 | `cargo check --all-targets -p neotrix` | rc=0 |
+| 定向域①（scraper 4 文件） | `cargo test -p neotrix --lib -- nt_io_browser_engine` | 45 passed / 0 failed |
+| 定向域②（轮 3 冒烟） | ca_cert::tests（全量日志内） | 5 passed / 0 failed（含 handshake_smoke） |
+| 全量 | `cargo test -p neotrix --lib` | 14256 passed / **4 failed（归因他窗 WIP，见 §11.4）** / 41 ignored |
+| deny | `cargo deny --all-features check` | **48 块**（39 vuln + 9 unmaintained + 0 wildcard）；fxhash 残留 = 0；新链节点（html5ever / cssparser / ego-tree / web_atoms / tendril / servo_arc / string_cache / phf / derive_more）命中 = 0 |
+
+### 11.4 并发实录：4 个 test 失败的完整归因（防下一窗误判）
+
+- 现象：全量 `--lib` 4 failed，全在 `nt_shield_traffic::api_proxy::tests`（usage/cache 断言 None≠Some(0/50/900)），定向复跑同 4 例（确定性，非 flaky）。
+- 归因证据链：① 我方提交与四轮改动均未触及 api_proxy.rs（`git show --stat e5bd80b78 -- api_proxy.rs` 空；`git diff -- api_proxy.rs` = 他窗在飞 WIP **+350/−60**）；② 4 个失败测试**正是该 WIP 新增**（diff 内 `+fn test_...`，且带「修复前红」注释 = TDD 红态）；③ mtime 时间线：16:04:27 轮 3 全量全绿 → 16:17:06 api_proxy.rs 被他窗改写 → 16:33:11 轮 4 全量出现该 4 失败；④ 语义无交集（usage JSON 序列化 ≠ rustls / scraper 依赖面）。
+- 处置：**不触碰、不代修、不提交**他窗文件；轮 4 判定以「定向域全绿 + 全量仅他窗域红」成立；推送的提交不含该 WIP ⇒ CI 不受影响。
+- ⚠️ 下一窗复跑若见这 4 失败：先查 api_proxy.rs mtime / WIP 态，勿归因依赖轮。
+
+### 11.5 复跑（第四轮新增）
+
+```sh
+cargo update -p scraper --precise 0.27.0
+cargo check -p neotrix --tests
+cargo check --all-targets -p neotrix
+cargo test -p neotrix --lib -- nt_io_browser_engine   # 定向域
+cargo deny --all-features check
+```
+
+原始输出：`/tmp/scraper-round-check1.log` · `/tmp/scraper-round-test.log` · `/tmp/scraper-round-check2.log` · `/tmp/scraper-round-deny.log` · `/tmp/scraper-round-bg.log`。
 
 ## 10. 第三轮：rustls 0.21 → 0.23 + tokio-rustls 0.24 → 0.26（2026-10-19 同会话续）
 
