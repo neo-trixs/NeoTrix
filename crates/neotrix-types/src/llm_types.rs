@@ -105,6 +105,17 @@ pub struct LlmResponse {
 /// **项目在享受 prompt 缓存却对命中/写入零计量**。按 AIBrix 结论，工具集身份是
 /// 缓存身份的一部分；本仓 120 skill + 28 plugin，skill 集变更即击穿前缀缓存。
 /// 两字段均为加性且 `#[serde(default)]`，旧数据照常解析。
+///
+/// **归一化口径（2026-10-19 补）**：上文「加性」指结构演进上不破坏旧数据解析；
+/// token 算术上 `cache_read_tokens`/`cache_write_tokens` 是 `prompt_tokens` 的
+/// **明细子集**（breakdown，非额外加项），且 `total_tokens = prompt_tokens +
+/// completion_tokens`（两者均含缓存）。provider 解析层负责归一化：Anthropic 原生
+/// `input_tokens` 不含缓存（官方 FAQ：`total = input_tokens + cache_read_input_tokens
+/// + cache_creation_input_tokens`），由 `anthropic.rs::parse_usage` 合并后落本结构；
+/// OpenAI/Gemini 原生即子集语义，直接透传。外部对照：LiteLLM 归一化（prompt_tokens
+/// 含命中+未命中）· langfuse#12306（cache 字段是 input 的明细而非加项）·
+/// opencode 会话账本（total 含 cache.read）。消费方按 `total_tokens` / `prompt_tokens`
+/// 记账即自动含缓存，不再漏计。
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
 pub struct Usage {
     pub prompt_tokens: u32,

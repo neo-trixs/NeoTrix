@@ -68,6 +68,36 @@ fn serialize_system(s: &str, cache: bool) -> serde_json::Value {
     }
 }
 
+/// 解析并**归一化** Anthropic `usage` 为 `Usage` —— 与 openai/gemini 逐字段同口径。
+///
+/// Anthropic 原生语义：`input_tokens` 只计「最后一个 cache 断点之后」的新鲜输入，
+/// **不含**缓存（官方 FAQ：`total_input_tokens = input_tokens + cache_read_input_tokens
+/// + cache_creation_input_tokens`）。本仓 `Usage` 契约（对齐 LiteLLM 归一化 /
+/// OTel `gen_ai.usage.input_tokens`）：`cache_read/write` 是 `prompt_tokens` 的
+/// **明细子集**（非加项），`total_tokens = prompt_tokens + completion_tokens`，两者均含缓存。
+///
+/// 2026-10-19 修复（cache-read 消耗漏计）：此前直接把原生 `input_tokens` 当
+/// `prompt_tokens` 且 `total_tokens` 漏加缓存 ⇒（a）凡 `total_tokens` 口径的消耗记账
+/// （free pool 预算 / 限速 / 遥测 / 成本账本）全链路**漏计缓存读取/写入**；
+/// （b）成本归因的 `fresh = prompt - cache_read - cache_write` 被二次扣减、
+/// saturating 到 0。归一化后两处同时转正：fresh 恰好还原为原生新鲜输入。
+/// 缺失键 => 0（老模型/代理不返回这些键时不炸）。
+fn parse_usage(resp: &serde_json::Value) -> Usage {
+    let input = resp["usage"]["input_tokens"].as_u64().unwrap_or(0);
+    let cache_read = resp["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0);
+    let cache_write = resp["usage"]["cache_creation_input_tokens"].as_u64().unwrap_or(0);
+    let output = resp["usage"]["output_tokens"].as_u64().unwrap_or(0);
+    // 归一化到「含缓存」口径：prompt = 全部输入（新鲜 + 缓存读 + 缓存写）。
+    let prompt = input + cache_read + cache_write;
+    Usage {
+        prompt_tokens: prompt as u32,
+        completion_tokens: output as u32,
+        total_tokens: (prompt + output) as u32,
+        cache_read_tokens: cache_read as u32,
+        cache_write_tokens: cache_write as u32,
+    }
+}
+
 #[async_trait]
 impl LlmProvider for AnthropicProvider {
     fn set_proxy(&mut self, proxy_url: &str) {
@@ -201,17 +231,8 @@ impl LlmProvider for AnthropicProvider {
                     FinishReason::Stop
                 };
 
-                let usage = Usage {
-                    prompt_tokens: resp["usage"]["input_tokens"].as_u64().unwrap_or(0) as u32,
-                    completion_tokens: resp["usage"]["output_tokens"].as_u64().unwrap_or(0) as u32,
-                    total_tokens: (resp["usage"]["input_tokens"].as_u64().unwrap_or(0) + resp["usage"]["output_tokens"].as_u64().unwrap_or(0)) as u32,
-                    // 2026-09-27 接线: provider 回传的缓存命中/写入计数。
-                    // 本模块 :92 正在打 cache_control 断点 (P0-4 prefix caching),
-                    // 此前 Usage 无此字段 => 对缓存命中/写入零计量, 此处补齐。
-                    // 缺失键 => 0 (老模型/代理不返回这些键时不炸)。
-                    cache_read_tokens: resp["usage"]["cache_read_input_tokens"].as_u64().unwrap_or(0) as u32,
-                    cache_write_tokens: resp["usage"]["cache_creation_input_tokens"].as_u64().unwrap_or(0) as u32,
-                };
+                // 归一化解析（Anthropic 原生语义 → 本仓 Usage 契约，见 parse_usage 文档与回归测试）。
+                let usage = parse_usage(&resp);
                 // 2026-09-27 成本归因接线 (3.1): 此处是「系统提示 + tool schema +
                 // 消息在内存组装完成、且从不写入 transcript」的唯一漏斗。
                 // 用刚解析出的 usage.cache_* 真实值跑全链路 (blocks -> cut -> price)。
@@ -244,6 +265,9 @@ impl LlmProvider for AnthropicProvider {
                         &est,
                     );
                     let pu = cost_attribution::ProviderUsage {
+                        // parse_usage 已归一化（prompt ⊇ cache_read/cache_write）⇒ 减法成立：
+                        // fresh 还原为原生「断点之后、未命中缓存」的新鲜输入；
+                        // 修复前此处被二次扣减，saturating 到 0。
                         fresh: usage
                             .prompt_tokens
                             .saturating_sub(usage.cache_read_tokens + usage.cache_write_tokens),
@@ -474,5 +498,75 @@ impl LlmProvider for AnthropicProvider {
         });
 
         Ok(rx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn resp_with_usage(
+        input: u64,
+        cache_read: u64,
+        cache_write: u64,
+        output: u64,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "id": "msg_unit",
+            "type": "message",
+            "role": "assistant",
+            "content": [{"type": "text", "text": "ok"}],
+            "model": "claude-unit",
+            "usage": {
+                "input_tokens": input,
+                "cache_read_input_tokens": cache_read,
+                "cache_creation_input_tokens": cache_write,
+                "output_tokens": output
+            }
+        })
+    }
+
+    /// 回归锁（2026-10-19 修 cache-read 消耗漏计）。
+    /// 修复前红：prompt=3 / total=53 —— 缓存读取/写入从 total 口径的消耗记账里消失。
+    #[test]
+    fn parse_usage_normalizes_cache_into_prompt_and_total() {
+        let resp = resp_with_usage(3, 900, 100, 50);
+        let u = parse_usage(&resp);
+        assert_eq!(u.prompt_tokens, 1003, "prompt = input + cache_read + cache_write");
+        assert_eq!(u.completion_tokens, 50);
+        assert_eq!(u.total_tokens, 1053, "total 必须含缓存（opencode/LiteLLM 口径）");
+        assert_eq!(u.cache_read_tokens, 900);
+        assert_eq!(u.cache_write_tokens, 100);
+        // 不变量：cache_* ⊆ prompt ⊆ total
+        assert!(u.cache_read_tokens + u.cache_write_tokens <= u.prompt_tokens);
+        assert_eq!(u.total_tokens, u.prompt_tokens + u.completion_tokens);
+        // 下游成本归因的 fresh（= prompt - cache_read - cache_write）还原为原生新鲜输入
+        assert_eq!(
+            u.prompt_tokens
+                .saturating_sub(u.cache_read_tokens + u.cache_write_tokens),
+            3
+        );
+    }
+
+    /// 老模型/代理不返回缓存键 => 零填充不炸，prompt 即原生 input。
+    #[test]
+    fn parse_usage_missing_cache_keys_fall_back_to_zero() {
+        let resp = serde_json::json!({"usage": {"input_tokens": 42, "output_tokens": 7}});
+        let u = parse_usage(&resp);
+        assert_eq!(u.prompt_tokens, 42);
+        assert_eq!(u.completion_tokens, 7);
+        assert_eq!(u.total_tokens, 49);
+        assert_eq!(u.cache_read_tokens, 0);
+        assert_eq!(u.cache_write_tokens, 0);
+    }
+
+    /// usage 块整体缺失 => 全零（与旧行为一致，不炸）。
+    #[test]
+    fn parse_usage_missing_usage_block_is_all_zero() {
+        let resp = serde_json::json!({"content": []});
+        let u = parse_usage(&resp);
+        assert_eq!(u.prompt_tokens, 0);
+        assert_eq!(u.completion_tokens, 0);
+        assert_eq!(u.total_tokens, 0);
     }
 }
