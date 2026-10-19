@@ -1,0 +1,23 @@
+# NeoTrix
+
+> NeoTrix —— 单仓多包 Rust 智能体框架（L0–L6 分层架构 + 意识核心 + 能力树/进化路由）。
+> 本文件是给 LLM/Agent 工具的极简入口（llms.txt 约定）；正文一律以所指文档为准，本文件不做第二真源。
+
+## 导览（先读）
+- [AGENTS.md](AGENTS.md): Agent 守则中枢 —— 判据 + 去哪读（指针守恒）
+- [README.md](README.md): 项目入口
+- [docs/architecture/misc/misc/README.md](docs/architecture/misc/misc/README.md): 架构阅读索引 —— 读什么 / 不读什么 / 什么已过时
+- [docs/architecture/misc/core/CODEBASE-WIKI-2026-09-21.md](docs/architecture/misc/core/CODEBASE-WIKI-2026-09-21.md): 代码面 wiki（模块定位）
+
+## 规范（写码 / 写文档前读）
+- [RUST-STANDARDS.md](RUST-STANDARDS.md): Rust 编码标准（含 §17 取证粒度纪律）
+- [DOCUMENTATION-MAP.md](DOCUMENTATION-MAP.md): 文档标准地图（根目录与放置规则）
+- [docs/standards/NEOTRIX-STD-1.0.md](docs/standards/NEOTRIX-STD-1.0.md): 规则正典（含外部吸收 NTS-B10）
+
+## 任务与协作
+- [TODO.yml](TODO.yml): 唯一任务数据源（蜕皮制：只存未完成项，完成即退场）
+- [docs/sessions/HANDOFF-TEMPLATE.md](docs/sessions/HANDOFF-TEMPLATE.md): 交接模板（收工义务）
+- [CONTRIBUTING.md](CONTRIBUTING.md): 贡献指南
+
+## Optional
+- [CHANGELOG.md](CHANGELOG.md): 版本变更（Keep a Changelog）

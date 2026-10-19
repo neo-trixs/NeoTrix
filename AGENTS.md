@@ -1,6 +1,6 @@
 # NeoTrix — Agent Guide
 
-> **指针守恒**：本文件只存「判据 + 去哪读」，不存快照正文。全量索引 `docs/architecture/README.md`；代码面 wiki `docs/architecture/CODEBASE-WIKI-2026-09-21.md`；查文件用 `glob`/`grep` 现查。
+> **指针守恒**：本文件只存「判据 + 去哪读」，不存快照正文。全量索引 `docs/architecture/misc/misc/README.md`；代码面 wiki `docs/architecture/misc/core/CODEBASE-WIKI-2026-09-21.md`（2026-10-19 勘误：旧指针 `docs/architecture/README.md` 与 `docs/architecture/CODEBASE-WIKI-2026-09-21.md` 实测不存在，缺 `misc/misc`、`misc/core` 前缀）；查文件用 `glob`/`grep` 现查。
 > **引用规则**：按**章节名**引用，⛔ 不用行号（`TODO.md` 曾写 `AGENTS.md:53` 指 R-P199，实际漂到 65 行）。
 
 ## Skill Routing
@@ -80,7 +80,7 @@
 
 ## Key Locations
 
-裸文件名默认指**根目录**；其余全部位于 `docs/architecture/`。**先读 `docs/architecture/README.md`。**
+裸文件名默认指**根目录**；其余全部位于 `docs/architecture/`。**先读 `docs/architecture/misc/misc/README.md`（架构阅读索引）。**
 
 | 主题 | 正典 |
 |---|---|

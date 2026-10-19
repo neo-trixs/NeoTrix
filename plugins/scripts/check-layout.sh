@@ -57,6 +57,8 @@ done
 # 格式：文件名|类别|理由（理由要指向真实消费者，否则就是待清理物）
 ALLOW_FILES="
 README.md|入口|项目入口，GitHub 展示面，DOCUMENTATION-MAP:14
+llms.txt|入口|LLM 可读根入口（llms.txt 约定，2026-10-19 T7 立）：供外部 agent 工具按约定名读取；与 DOCUMENTATION-MAP §1 双向交叉校验
+rust-toolchain.toml|构建|Rust 工具链钉版 1.94.0（C23 批 eab5fa55c 引入时漏登记，2026-10-19 本窗补）；消费者：rustup/cargo 工具链解析自动读取
 AGENTS.md|agent 守则|agent 守则中枢，.githooks/{pre-commit,prepare-commit-msg} + 94 处引用
 RUST-STANDARDS.md|规范|Rust 编码标准正典，cargo xl 风格命令出处
 CONTRIBUTING.md|流程|贡献指南

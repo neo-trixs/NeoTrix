@@ -37,6 +37,7 @@
 | `docs/sessions/HANDOFF-TEMPLATE.md` | 交接模板（**已入库**，`AGENTS.md` 引用） | 所有会话 |
 | ~~`FUSION-ARCHITECTURE.md`~~ | ✅ **已于 2026-09-29 删除**（未跟踪文件，其"下一步"含已被证伪的"解决预存编译错误"） | — |
 | `DOCUMENTATION-MAP.md` | 本文档 | Owner |
+| `llms.txt` | LLM 可读根入口（llms.txt 约定，llmstxt.org）：供外部 agent 工具按约定名读取的极简导航（导览/规范/任务的指针，正文在上列正典）。2026-10-19 T7 立——两吸收源同指缺项（xerj §3 #11 / nsh §2.6）；旧否决（JEV7 §2）对象为方法论包、非根实体，已书面调和 | Owner |
 
 **禁止**: 根目录放置临时文件、会话笔记、分析报告
 
