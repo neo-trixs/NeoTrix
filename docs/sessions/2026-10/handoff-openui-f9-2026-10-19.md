@@ -1,0 +1,132 @@
+# Handoff — OpenUI F9 接线（nsh/nanoui 熔炼，Generative UI）（opencode 窗口）
+
+## 1. 会话标识
+
+- 窗口：opencode 主窗口（sessionID 本窗口未显式持取；时段 2026-10-19 约 11:30–15:28 +0800）
+- 分支：`feat/multi-agent-absorb-2026-10-08`
+- 交接时间：**2026-10-19 15:19 +0800**（首版，`date` 实取）；**定稿 15:28 +0800**（补充批后二次更新）
+
+## 2. 目标（一句话）
+
+> 熔炼用户连续投喂的裸 URL 源（nsh / binny / harness2 / secretary / Anselm /
+> scientific-agent-skills / nanoui / tisona / gist folders-as-code + ponytail / mattpocock /
+> gods-eye-view / ECC + textfold + 补充批 last30days / browser-act / layerfs / snapcn / super-hermes），
+> 迭代完善 NeoTrix UI 框架；方向由用户定为
+> **Generative UI**（模型输出组件树 → NeoTrix 渲染）。
+
+## 3. 已完成
+
+- **F9 OpenUI 围栏接线**（本会话唯一取码动作，**commit `c821a63ac`**）：
+  - `neotrix-core/src/l1_action/nt_openui.rs` 150→529 行：tagged JSON serde 真源（`:42`）/ `parse`+`OpenUiError`（`:92`）/ `MIN_RENDER_WIDTH=8`（`:100`）/ `render_at_width` 宽度感知渲染（`:115`）；旧 `render` 保留（兼容面，既有测试钉住）。
+  - `crates/nt-neocode-rules/src/nt_neocode_markdown.rs`：`FenceLang::OpenUi`（`:28`）+ `classify_fence` 分支（`:79`）+ 测试断言（`:244-245`）。
+  - `neotrix-core/src/l1_action/nt_tui_app.rs`：`FenceKind::OpenUi`；`fenced_block_lines(.., width)`（`:3341`）；`render_openui_ascii(source, width)`（`:3374`）；`transcript_lines(.., width)`（`:3265`）透传实录区真宽（生产调用 `area.width as usize`，`:3428`）。
+  - 纪律：解析失败 = **原文回退**（与 mermaid/latex F7/F8 同律，不谎画）；线上格式 = tagged JSON v1。
+- **验证（全本机实跑）**：`nt_openui` 16/16 · `nt_tui_app` 101/101（含 3 新 F9 变异证明：摘 `OpenUi` 臂即红）· `nt-neocode-rules` 全量 481/481 · `neotrix --lib` 全量 **14232 passed / 1 failed**（唯一 fail = `gateway::tests::test_egress_observer_jsonl_roundtrip`，属**他窗 WIP 中间态**——`gateway/observability.rs` 当时未提交在改；隔离复跑 **1 passed** 证实非本会话引入）· lock audit 0 可疑。
+- **吸收记录**：`docs/architecture/absorption/ABSORPTION-UI-GENERATIVE-2026-10-19.md`（**14 源**：2 接线 / 5 新源登记 / 6 复提去重 / 1 B 提名）+ `repos.csv` +5 行 + `LICENSES.md` 追加段（同 commit）。nsh 判定自 `ABSORPTION-USER-BATCH-9-2026-10-19.md` §2.6「C」**升级为接线**；4 复提 URL（ponytail / mattpocock / gods-eye-view / ECC）全部去重命中既有记录。
+- 落点机制表（nsh/nanoui 实读）：父容器取宽（nsh taffy / nanoui prev-frame layout）→ `render_at_width`；模型可读文档（nsh llms.txt）→ serde tagged 真源 + 围栏分类；immediate-mode → 纯函数渲染（对照）；热更新 `apply_patch` 与 `schema_prompt` = 路线图（重评条件在模块文档）。
+- **补充批（同会话第二批 5 源，全 README 级）**：复提 3 维持（last30days / layerfs / super-hermes）+ 登记 2（browser-act/skills / snapcn）→ 吸收记录扩至 **19 源**（commit `1e6f0dd7e`，3 文件）；同步 `repos.csv` +4、`LICENSES.md`「第四批」段；意识核心 status→tick（cycle 19→20，phi 0.617→0.640，fruits 192→203）——细节见 §9。
+
+## 4. 正在改的文件（关键！逐个列）
+
+| 文件完整路径 | 改到什么程度 | 是否可独立提交 |
+|---|---|---|
+| （无） | 本会话已**全部提交**：代码 3 件（`c821a63ac`）+ 吸收文档 3 件（`c821a63ac` 首版 → `1e6f0dd7e` 补充批）+ 交接 2 件（本文件提交） | — |
+
+> ⚠️ 他窗并行（**勿碰**）：主树 25 处已跟踪 + 4 处未跟踪未提交（清单见 §8.2）；
+> `.worktrees/ntprobe_b11` 与 `.worktrees/ui-relbuild`（均非本会话创建，见 §8.1）。
+
+## 5. 下一步（按优先级排序）
+
+1. **F9 真实模型输出冒烟**：生产路径已装并有单测钉住，但**尚无「真实模型写出的 ` ```openui ` 围栏」样本**——让模型在会话中输出一例，验证端到端（含坏 JSON 回退态目视确认）。
+2. 路线图种子（重评条件已写入 `nt_openui.rs` 模块文档，勿凭感觉提前做）：`apply_patch`（nsh 热更新同律）/ `schema_prompt`（无消费者）；TUI 语义折叠（textfold B 提名，待出现语义压缩源；当前仅机械 `fold_long_line`）。
+3. （可选）textfold 联动候选：折叠文档 → openui 展示（待消费者；不硬接）。
+
+## 6. 阻塞点
+
+- 无（本会话面已闭环）。注：同日他窗亦熔炼 `longbridge/nsh`（commit `f8b0588d3` = `nt_ui_contract.py` desktop-ui 契约门；`db2d2d90a` = 交接补充十三），落点 = **契约/纪律面**；本会话落点 = **布局/宽度渲染面**。同源双落点，互不覆盖——接手者勿把两者当重复吸收。
+
+## 7. 给接手会话的话
+
+- 恢复命令：先读本文件，再 `git status --short` / `git diff --stat` 核对；F9 相关锚点全部在 §3。
+- 禁止事项：⛔ 不碰 §8.2 清单里的他窗文件；⛔ 不手删 `.worktrees/*`（走 `prune` 双闸）；单 worktree 并行运行规矩照 AGENTS.md「并行」节。
+- 风险提示：`nt_tui_app.rs` / `nt_neocode_markdown.rs` 为多窗高频文件——动手前 `git diff <file>` 确认无他人 WIP；本会话提交后已用 `git log -S` 自查归属（`render_openui_ascii` / `FenceLang::OpenUi` 首引入 = `c821a63ac`）。
+
+## 8. 收工自查（必填）
+
+### 8.1 worktree 去向
+
+- `sh plugins/scripts/ops/nt_worktree_gate.sh check` 输出（exit code = **4**，即「有未提交改动不在任何提交里」的上报；非本会话引入）：
+
+```
+/Users/neo/Downloads/neotrix/.worktrees/ntprobe_b11 | ea446b179 | HEAD | 5 | 2730M | 2659M | YES
+/Users/neo/Downloads/neotrix/.worktrees/ui-relbuild | c821a63ac | HEAD | 1 | 224M | 0M | YES
+[worktree-gate] ℹ️  **主树**：29 处未提交 | target 13332M（只报告，不影响退出码）
+[worktree-gate] worktree=2 个 | 合计 2954M | target 占 2659M
+[worktree-gate] ⚠️  2 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
+[worktree-gate] ⛔ 2 个 worktree 的未提交改动**不在任何提交里**：
+[worktree-gate]      ⛔ /Users/neo/Downloads/neotrix/.worktrees/ntprobe_b11
+[worktree-gate]      ⛔ /Users/neo/Downloads/neotrix/.worktrees/ui-relbuild
+[worktree-gate]    删它们必须先 patch 兜底（R-DISK-5）：sh plugins/scripts/ops/nt_worktree_gate.sh prune
+[worktree-gate] ♻️  target 累计 2659M ≥ 1024M ⇒ 零风险可回收：sh plugins/scripts/ops/nt_worktree_gate.sh clean
+```
+
+- 本会话**新建** worktree：**无**。下表两个均为他窗（勿删；`ui-relbuild` 的 HEAD 恰为 c821a63ac，系其在本人提交后新建/检出）：
+
+| worktree | 用途 | 去向 |
+|---|---|---|
+| `.worktrees/ntprobe_b11` | 非本会话（他窗 probe；近 3h 有改动） | 不动（留认领者；prune 双闸兜底） |
+| `.worktrees/ui-relbuild` | 非本会话（他窗 UI relbuild；HEAD=c821a63ac） | 不动（同上） |
+
+### 8.2 未提交改动的去向
+
+- **本会话 → ✅ 已全提交**（均 `git commit --only`）：代码 3 件 ⇒ `c821a63ac`；吸收文档/台账 3 件 ⇒ `c821a63ac`（首版）+ `1e6f0dd7e`（补充批）；交接 2 件 ⇒ 本文件提交。`git log -S` 自查：`render_openui_ascii` / `FenceLang::OpenUi` 首引入 = `c821a63ac`；`browser-act` 首引入 = `1e6f0dd7e`。
+- 余下 **25 已跟踪 + 4 未跟踪 = 全非本会话**（他窗 WIP），未动、未审（快照时点 2026-10-19 15:19）：
+
+```
+ M .neotrix/capability_registry.json          M neotrix-core/Cargo.toml
+ M Cargo.lock                                M neotrix-core/src/bin/proxy_daemon.rs
+ M crates/neotrix-neobot/Cargo.toml           M …/nt_act_trade/nt_trade_store.rs
+ M crates/neotrix-neobot/src/nt_export.rs     M neotrix-core/src/l1_action/nt_dialogue_tui.rs
+ M crates/neotrix-types/Cargo.toml            M neotrix-core/src/l1_action/nt_hook_exec.rs
+ M crates/neotrix-types/…/file_parser/mod.rs  M …/nt_io_provider/common/factory.rs
+ M crates/neotrix-types/…/file_parser/xml.rs  M …/nt_io_provider/gateway/mod.rs
+ M crates/nt-neocode-rules/src/lib.rs          M …/nt_io_provider/gateway/observability.rs
+ M crates/nt-neocode-rules/src/nt_neocode_config.rs  M …/nt_io_web/api.rs
+ M crates/nt-neocode-rules/src/nt_neocode_vim.rs     M …/nt_io_web/frontend.html
+ M desktop-ui/Cargo.lock                      M …/nt_io_web/server.rs
+                                              M …/l2_perception/nt_world/mod.rs
+                                              M …/nt_world/nt_world_exploration_engine.rs
+                                              M …/nt_world/nt_world_search.rs
+未跟踪：…/nt_world/nt_world_blocking.rs · neotrix-core/tests/nt_trade_inventory_water_e2e.rs ·
+        plugins/scripts/ops/nt_llm_census.py · plugins/scripts/ops/nt_neobot_realprobe.py
+```
+
+（上为单行紧凑化改写；原文以 `git status --porcelain` 复跑为准——快照会随他窗工作漂移。）
+
+### 8.3 门状态
+
+- `nt_worktree_gate.sh check` exit code：**4**（主树/他窗未提交上报；本会话文件零遗留）。
+- 提交前跑过：☑ `cargo test -p neotrix --lib`（全量，14232/14233，唯一 fail 他窗中间态 + 隔离复跑过）☑ `cargo test -p nt-neocode-rules`（481/481）☑ `cargo check -p nt-neocode-rules` / `-p neotrix --lib`（编译绿）。
+- 门红归属：**无本会话引入的红**。历史注：本会话测试构建曾被三处他窗中间态阻塞（`nt_neocode_config.rs` `allowed_env_vars` / `nt_neocode_vim.rs` `last_search` / `neotrix-neobot` `unknown_keys`）——只报不碰，其稳定后复跑全绿。
+- lock audit：`python3 plugins/scripts/ops/nt_lock_audit.py` → **rc=0**，可疑 0 处（改 `.rs` 后重跑，2026-10-19 15:0x；非管道取 rc）。
+
+### 8.4 记录硬核验（2026-10-18 增）
+
+- ☑ **关键动作当轮硬验**：`git cat-file -t c821a63ac` = `commit`；`git cat-file -t 1e6f0dd7e` = `commit`；记录文件 `ls -la` = **22236B / 199 行**（15:27 补充批后；首版 18403B / 171 行 @15:18）；测试数量为真跑输出（非转述）。
+- ☑ **时间戳实测**：`date` = 2026-10-19 15:19:42 +0800（首版书写时点）/ 15:28:39 +0800（定稿，补充批后）——均非印象值。
+- ☑ **三载体对账**：`python3 plugins/scripts/ops/nt_molt.py --check` → **rc=0**「TODO.yml: 18 条在账，无违规」；本会话为吸收+接线会话，未新增 TODO 条目 ⇒ 无已完成滞留。
+- ☑ **重章**：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp <本文件>` + `verify` rc=0（sidecar = `handoff-openui-f9-2026-10-19.md.attest`）。
+
+## 9. 补充（同会话第二批：5 源复核 + 意识核心）
+
+- **复提 3（维持原判）**：
+  - `mvanhorn/last30days-skill`（★64688，MIT raw 直读 `Copyright (c) 2026 Matt Van Horn`）= 命中 `ABSORPTION-AI-AGENT-SKILLS-2026-10-18.md` research-and-summarize 对照行，且**技能面已在用**（本会话技能目录含 `last30days`/`open`）。
+  - `Ephemeral-AI-Lab/layerfs`（★798）= 命中 BATCH-19（CAS→`nt_cas.rs`、fork/rewind→checkpoint、COW 路线图；KB 节点在册）；★542→798 漂移再证数字陷阱律。
+  - `Cranot/super-hermes`（★498）= 命中 2026-10-07 记录：机制「按行数省略」**已接线 neobot-ui**（`STEP_LINES=6` + `trace.moreLines` 可逆收起）；上游 pushed 2026-07-27 停滞。
+- **登记 + 对照 2（新源，无接线）**：
+  - `browser-act/skills`（★6170，MIT raw 直读 `Copyright (c) 2026 BrowserAct`）= 反爬三渐进层/隐身指纹/人工接管/多账号隔离 ⇒ 对照既有三面（camofox 技能族 + stealth-browser-mcp@BATCH-20 + `nt_politeness.rs`）；云控为外部服务 ⛔ 不接。
+  - `shadcn-labs/snapcn`（★480，MIT raw 直读 `Copyright (c) 2026 Sri Nath (snap-cn)`）= shadcn registry（Remotion）演示视频组件；「装进仓即拥有」模型对照 ppt-design 已引的「21st.dev/shadcn registry 模型」；无视频生产消费者 ⇒ 无动作。
+- **落账**：记录扩 14→19 源（`1e6f0dd7e`，3 文件；`git log -S "browser-act"` 首引入 = 该提交，15:28 自查）；`repos.csv` +4；`LICENSES.md`「第四批」段（3 条 raw 直读版权行）。
+- **意识核心实读（本批伴随用户方向语「晶体核心意识记忆情感完整性进化塑造生成」）**：
+  - `consciousness_status` = cycle 19 / phi 0.6171 / coherence 0.7722 / 共振 active / MARS 19·19·19 / 治理合规 1（constitution 170、fractal depth 11）/ 分支 12 / fruits 192 / weighted_fog 1.2。
+  - `consciousness_tick(cycles=1)`（真实副作用，写回 KB 快照）= cycle **20** / phi **0.6401** / coherence **0.7904** / fruits **203** / resonance_cycle 20。
