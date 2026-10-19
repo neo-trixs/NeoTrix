@@ -99,17 +99,20 @@ struct CrystalInner {
     file_upstreams: Vec<UpstreamEntry>,
 }
 
+/// CDP 持有槽：引擎 + 常驻会话 id（**会话续存**——连续 web_act op 共享同一页面；
+/// `action:"reset"` 丢弃重建；连接死亡/会话失效自动重建）。
+struct CdpHold {
+    engine: neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine,
+    session_id: String,
+}
+
 /// 晶体状态：RwLock 内层（池 + token + 配置）+ 健康账本（连续失败计数 + 末次失败时刻）。
 struct CrystalState {
     inner: RwLock<CrystalInner>,
     health: Mutex<HashMap<String, (u32, Instant)>>,
-    /// CDP 浏览器引擎（懒启动；BrowserEngine 非 Sync → std Mutex 包住，
+    /// CDP 引擎+常驻会话（懒启动；BrowserEngine 非 Sync → std Mutex 包住，
     /// blocking 线程内独占使用，绝不在 worker 直接 .await）。
-    cdp: std::sync::Arc<
-        std::sync::Mutex<
-            Option<neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine>,
-        >,
-    >,
+    cdp: std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
 }
 
 fn new_cdp_engine() -> neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine {
@@ -633,7 +636,7 @@ fn agent_tool_table() -> serde_json::Value {
         { "name": "workspace_bash", "description": "workspace 内 shell 执行（cwd 锁定，禁..，workspace 外绝对路径拒绝）" },
         { "name": "web_search", "description": "联网搜索（DDG/Wikipedia 回退，证据标注；count 缺省 5 上限 10）" },
         { "name": "web_fetch", "description": "抓取网页正文（Http 后端；只允许 http/https，4000 字截断）" },
-        { "name": "web_act", "description": "真机操控（headless Chrome CDP 单会话单次语义：navigate/click/type/text/shot；selector 为 CSS；shot 回路径）" },
+        { "name": "web_act", "description": "真机操控（headless Chrome CDP；会话续存——op 序列共享同一页面（serve 级单实例）；navigate/click/type/text/shot/js/reset；selector 为 CSS；js 脚本放 text）" },
     ])
 }
 
@@ -1190,16 +1193,30 @@ async fn run_bash(workspace: &PathBuf, cmd: &str) -> Result<String, String> {
     }
 }
 
-/// 真机操控（blocking 外壳）：headless Chrome CDP，单会话单次语义
-/// （建会话 → 可选 navigate → 单动作 → 回正文/路径）。
-/// action: navigate | click | type | text | shot（缺省 text）。
-/// 需要 url（navigate 除外可复用？不复用：每次新会话，单次语义诚实声明）。
+/// 浏览器 op 专用 runtime（进程级单例；多线程：block_on 可被并发 spawn_blocking
+/// 线程安全调用，CDP 任务挂 worker 线程活到进程退出）。
+fn browser_runtime() -> Result<&'static tokio::runtime::Runtime, String> {
+    static RT: std::sync::OnceLock<Result<tokio::runtime::Runtime, String>> =
+        std::sync::OnceLock::new();
+    RT.get_or_init(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("nt-web-act")
+            .enable_all()
+            .build()
+            .map_err(|e| format!("browser runtime: {e}"))
+    })
+    .as_ref()
+    .map_err(|e| e.clone())
+}
+
+/// 真机操控（blocking 外壳）：headless Chrome CDP，**会话续存**语义
+/// （引擎+会话常驻：首个 op 懒建，后续 op 复用同一页面 ⇒ navigate → js →
+/// click → type → text 的 op 序列可编排）。
+/// action: navigate（需 url）| click | type | text | shot | js（脚本放 text）
+/// + reset（丢弃引擎+会话，下一 op 重新拉起）；缺省 text。
 fn web_act_blocking(
-    cdp: &std::sync::Arc<
-        std::sync::Mutex<
-            Option<neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine>,
-        >,
-    >,
+    cdp: &std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
     url: &str,
     action: &str,
     selector: &str,
@@ -1213,10 +1230,10 @@ fn web_act_blocking(
     let action_name = action.trim().to_lowercase();
     let selector = selector.to_owned();
     let text = text.to_owned();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("runtime: {e}"))?;
+    // 浏览器 op 专用 runtime（进程级常驻）：CDP 连接任务必须活在长命 runtime 上；
+    // 逐 op 新建 runtime 会在 block_on 结束时被 drop、连带杀死连接任务
+    //（2026-10-19 实测：表现为每 op 静默重拉 Chrome + 新页，"续存"名存实亡）。
+    let runtime = browser_runtime()?;
     runtime.block_on(async move {
         // 最多两轮：首轮失败若像连接断了（receiver gone/send failed/closed），
         // 重置引擎（下轮重拉 Chrome）再试一次；仍失败如实返回。
@@ -1226,16 +1243,25 @@ fn web_act_blocking(
             // guard 不跨 runtime 边界，不包闭包避免借用逃逸）。
             let attempt: Result<String, String> = async {
                 let mut guard = cdp.lock().map_err(|e| format!("cdp lock: {e}"))?;
-                if guard.is_none() {
-                    *guard = Some(new_cdp_engine());
+                // 显式重置：丢弃引擎+会话（下一 op 重新拉起）。与其它 op 同一加锁路径。
+                if action_name == "reset" {
+                    *guard = None;
+                    return Ok("reset: engine+session dropped (next op relaunches)".to_owned());
                 }
-                let Some(engine) = guard.as_ref() else {
+                // 会话续存：引擎+会话常驻（首个 op 懒建，后续 op 复用同一页面）。
+                if guard.is_none() {
+                    let engine = new_cdp_engine();
+                    let session_id = engine
+                        .create_session()
+                        .await
+                        .map_err(|e| format!("session: {e:?}"))?;
+                    *guard = Some(CdpHold { engine, session_id });
+                }
+                let Some(hold) = guard.as_ref() else {
                     return Err("cdp engine missing".to_owned());
                 };
-                let session = engine
-                .create_session()
-                .await
-                .map_err(|e| format!("session: {e:?}"))?;
+                let engine = &hold.engine;
+                let session = hold.session_id.clone();
             if !target.is_empty() {
                 let nav = engine
                     .execute(&session, BrowserAction::Navigate { url: target.clone() })
@@ -1266,6 +1292,12 @@ fn web_act_blocking(
                     BrowserAction::Type { selector: selector.clone(), text: text.clone() }
                 }
                 "shot" => BrowserAction::Screenshot,
+                "js" => {
+                    if text.trim().is_empty() {
+                        return Err("js needs script (put it in text)".to_owned());
+                    }
+                    BrowserAction::ExecuteJs { script: text.clone() }
+                }
                 _ => {
                     if !selector.trim().is_empty() {
                         BrowserAction::GetText { selector: selector.clone() }
@@ -1292,9 +1324,6 @@ fn web_act_blocking(
             if !result.success {
                 return Err(result.error.unwrap_or_else(|| "act failed".to_owned()));
             }
-            if !result.success {
-                return Err(result.error.unwrap_or_else(|| "act failed".to_owned()));
-            }
             Ok(result.output)
         }
         .await;
@@ -1304,7 +1333,9 @@ fn web_act_blocking(
                 let dead = e.contains("receiver is gone")
                     || e.contains("send failed")
                     || e.contains("closed")
-                    || e.contains("channel closed");
+                    || e.contains("channel closed")
+                    // 常驻会话失效（引擎重建/过期）：重置槽，下轮连带重建
+                    || e.contains("SessionNotFound");
                 last_error = e;
                 if dead {
                     // 连接断了：先清掉占着 profile 锁的僵尸 Chrome（chromiumoxide-runner
@@ -1446,11 +1477,7 @@ async fn run_agent_loop(
     client_memory: &str,
     max_steps: usize,
     workspace: &PathBuf,
-    cdp: &std::sync::Arc<
-        std::sync::Mutex<
-            Option<neotrix::l1_action::nt_io::nt_io_browser_engine::BrowserEngine>,
-        >,
-    >,
+    cdp: &std::sync::Arc<std::sync::Mutex<Option<CdpHold>>>,
 ) -> (Vec<serde_json::Value>, String, usize) {
     let mut trace: Vec<serde_json::Value> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
