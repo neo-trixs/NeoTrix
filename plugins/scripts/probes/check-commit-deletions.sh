@@ -35,6 +35,16 @@ git worktree add --detach "$PROBE_WT" HEAD >/dev/null 2>&1 || {
 cd "$PROBE_WT" || exit 2
 git config core.hooksPath /dev/null   # 验门脚本本身，不走产品 hook
 
+# ⛔ CI ubuntu runner **没有 git 全局身份** ⇒ 下面首个 `git commit` 报
+#    `fatal: unable to auto-detect email address` ⇒ 文件从未入 HEAD ⇒
+#    `git rm` 失败 ⇒ idx_del=0 ⇒ PROBE-BROKEN rc=2。
+#    2026-10-19 run-67 check(ubuntu) Q1b=2 根因；本地无身份环境复现同签名
+#    （macOS runner/本机恰有全局身份 ⇒ 偶然绿 —— 行为依赖环境的探针不可信）。
+#    身份走**环境变量**而非 `git config --local`：worktree 的 local config
+#    写向主库共享 `.git/config`，会把探针身份污染进真实仓库。
+export GIT_AUTHOR_NAME="nt-probe" GIT_AUTHOR_EMAIL="nt-probe@localhost"
+export GIT_COMMITTER_NAME="nt-probe" GIT_COMMITTER_EMAIL="nt-probe@localhost"
+
 # 造一个文件并提交，然后删掉它但**不声明**
 #
 # ⚠️ 必须先 `git rm`（**进 index**）再调门：门判据是

@@ -34,11 +34,21 @@ pub struct NtProbeDeadFlag {
 EOF
 
 out=$(bash plugins/scripts/check-dead-config-flag.sh --strict --types bool 2>&1)
-if echo "$out" | grep -qF "$PROBE_REL"; then
-  echo "PASS: 门指名报出 $PROBE_REL"
-  exit 0
-fi
+
+# ⛔ 断言**不得**用 `echo "$out" | grep -qF`：
+#    本门输出 ~77KB > 管道容量 64KiB ⇒ echo 分数次写；grep 命中即退 ⇒
+#    echo 撞 SIGPIPE(141) ⇒ `set -o pipefail` 把管道 rc 记成 141 ⇒
+#    探针**假失败**（门其实指名报出了注入文件）。
+#    2026-10-19 run-67 实测：check(ubuntu) Q1=1（假红），check(macos)/本机
+#    同字节偶然绿 —— 与输出大小、平台读块时序相关的**竞态**，不是门缺陷。
+#    case 为 bash 内建匹配：无管道、无子进程、无竞态。
+case "$out" in
+  *"$PROBE_REL"*)
+    echo "PASS: 门指名报出 $PROBE_REL"
+    exit 0
+    ;;
+esac
 
 echo "FAIL: 门未报出注入的 $PROBE_REL" >&2
-echo "$out" | tail -5 >&2
+printf '%s\n' "$out" | tail -5 >&2
 exit 1
