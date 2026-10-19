@@ -27,7 +27,11 @@
 //! 首次使用时经 `swiftc -O` 编译到 `<cache_dir>/bin/nt_owner_auth`，
 //! 之后直接复用（一次编译，后续调用零编译开销）。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+// `PathBuf` 只出现在 `#[cfg(target_os = "macos")]` 的 `ensure_helper` 里；
+// 无条件导入会让 linux/windows 的 `-D warnings` 因 unused import 变红（2026-10-19 TODO 条）。
+#[cfg(target_os = "macos")]
+use std::path::PathBuf;
 
 /// Swift 辅助程序源码（macOS 编译为 `nt_owner_auth` 后执行，见 `ensure_helper`）。
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

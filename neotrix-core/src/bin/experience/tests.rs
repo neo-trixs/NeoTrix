@@ -433,6 +433,36 @@
     }
 
     #[test]
+    fn test_high_signal_words_cjk_shared_keywords() {
+        // 回归（2026-10-20）：中文条目曾因「整段短语=唯一 token」而词集交集恒为 0
+        // ⇒ cmd_distill 的 shared>=3 判据永远不成立（793 条蒸出 0 组）。
+        let a = high_signal_words("真窗探针必须先过锁屏前置门，否则点击会被吞掉");
+        let b = high_signal_words("锁屏前置门不通过时，真窗探针的点击会被系统吞掉");
+        let shared = a.iter().filter(|w| b.contains(w)).count();
+        assert!(
+            shared >= 3,
+            "中文条目须能共享 ≥3 关键词，实际 {shared}: {a:?} vs {b:?}"
+        );
+    }
+
+    #[test]
+    fn test_high_signal_words_cjk_bigrams_deterministic() {
+        let s = "吸收熔炼必须同会话接到生产可用";
+        assert_eq!(high_signal_words(s), high_signal_words(s));
+        // 超长中文段受上界约束，不会无限膨胀
+        let long = "经验".repeat(200);
+        assert!(high_signal_words(&long).len() <= CJK_GRAM_CAP + 1);
+    }
+
+    #[test]
+    fn test_high_signal_words_ascii_no_bigrams() {
+        // ASCII 段不展开 bigram（避免 ne/eu 类噪声）；≥3 字节门槛保持原样
+        let ws = high_signal_words("neural network training on GPU");
+        assert!(ws.contains(&"neural".to_string()));
+        assert!(!ws.iter().any(|w| w.is_ascii() && w.chars().count() == 2));
+    }
+
+    #[test]
     fn test_distill_pattern_aggregates() {
         let contents = vec![
             "neural network training failed on GPU memory".to_string(),

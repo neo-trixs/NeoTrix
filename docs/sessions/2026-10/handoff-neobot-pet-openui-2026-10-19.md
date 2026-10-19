@@ -122,9 +122,47 @@
     + 验收判据）；`nt_molt.py --check` → **14 条在账，无违规**（该门本轮还抓到 meta.total_items 与实数不符，
     已订正 —— 门在工作）。
 
+### 3.11 收尾轮新发现并已修：经验蒸馏对中文**结构上不可能触发**（CJK 分词缺陷）
+
+- **现象**（`experience absorb` 自动蒸馏回执）：`未蒸馏分支 870 条 ≥ 阈值 60，自动触发维度蒸馏… 无满足条件 (min_group=3) 的蒸馏组`
+  —— 870 条却一组都蒸不出，不是「数据不够」，是判据不可能成立。
+- **根因**：`exp_distill.rs::high_signal_words` 用 `content.split(|c| !c.is_alphanumeric())` 切词，而 **CJK 汉字的
+  `is_alphanumeric() == true`** ⇒ 中文只按标点切成**整段短语**做唯一 token；两条中文经验的词集交集**恒为 0**，
+  于是 `cmd_distill` 的合并判据 `shared >= 3` 永不成立。
+- **量化**（直读 `~/.neotrix/knowledge.db` 的 793 条未蒸馏分支，Python 复刻两种分词）：
+
+  | 分词 | 蒸馏组数 | 覆盖条目 | 最大组 |
+  |---|---|---|---|
+  | 现状（整段短语） | **0** | 0 | — |
+  | CJK 二元字 | 9 | 56 | 26 |
+
+- **修法**（最小、只「加」不「减」）：`high_signal_words` 内对 CJK 连续段追加二元字，展开实现**复用仓内唯一分词器**
+  `neotrix_types::nt_text_util::recall_tokens`（只对 CJK 连续段切 bigram、ASCII 段原样返回）；全停用字 bigram 用
+  既有 `cn_stop()` 丢弃；单条上界 `CJK_GRAM_CAP = 32`；整段短语照旧回填（精确信号）。原有 ASCII 词集逐条不变。
+- **验证**：`cargo test -p neotrix --bin neotrix-experience` → 27/27 绿（含既有 `test_high_signal_words` 无回归、新增 4 条 high_signal）；
+  **变异证据**：把二元字来源置空（`for g in Vec::<String>::new()`）⇒ `test_high_signal_words_cjk_shared_keywords`
+  **见红**，还原后 sha256 逐字节一致、探针零残留（R「新门必须先证明自己会失败」）。
+- **真 KB 复验（`release` 装到 `~/.local/bin` 后）**：
+  | 时点 | `distill --dry-run` 结果 | 说明 |
+  |---|---|---|
+  | 修后首测 | **10 组 / 59 条** | 与 Python 复刻预测 9 组 / 56 条同量级 ✓ |
+  | `dedup` 后复测 | **9 组 / 49 条** | 26 条组降到 19 条（重复项被清，见下） |
+  - **质量抽检**：最大两组逐条读内容——8 条组 = 全为「共享工作树并发」⇒ **真主题合并** ✓；19 条组 = 同一转录系列
+    （`【蜗牛有点田｜…】`，域 `unknown`），合并正确但主题价值低（不是假合并）。
+  - 顺带跑 `dedup --dry-run` → 真删 **42 条**（29 组；判据 = 内容归一化后完全相同，含概念图摘引用 + hub 刷新）⇒
+    `已删除 42 条重复分支, 概念图摘引用完成, hub 已刷新`。这是本轮唯一对全局 KB 的**删除**动作（零信息损失）。
+  - **蒸馏清扫未手工执行**（诚实边界）：`absorb` 的既有路径是「未蒸馏 ≥阈值 60 ⇒ 自动触发维度蒸馏」——修复后该自愈路径
+    重新可用，下次真实 `absorb` tick 即会扫（9 组 / 49 条）。手跑命令：`neotrix-experience distill`（先 `--dry-run` 看数）。
+    ⛔ 未在本窗手工落盘的理由：它会把 49 条原文标 `distilled` 降权（`query` 默认过滤），属**语义性**全局变更，交给既有自动路径更可回溯。
+
 ## 4. 正在改的文件（逐个列）
 
-> **本节所列全部已于 `173970e44` 提交**（35 件、+6433/−1233；归属自查：`nt_io_download`/`stealth_middleware`/`capability_registry`/`nt_mcp_schema_gate`/`benchfix-absorbcleanup` 五个他窗标志物在本次提交中**全 0 命中**，其 WIP 仍在工作树）。下表「未提交」字样读作「本会话改动」。
+> **收尾轮（2026-10-20 07:1x–08:0x）另有 3 个 `.rs` 改动**（与本轮吸收/质量线同批提交）：
+> `neotrix-core/src/bin/experience/exp_distill.rs`（CJK 二元字，+24）· `neotrix-core/src/bin/experience/tests.rs`（+4 测试，+30）·
+> `crates/neotrix-neobot/src/nt_owner_auth.rs`（`PathBuf` 改 macOS 门控导入，跨平台 unused-import 潜伏红）。
+> 同批还有本交接档。⛔ 不碰：`.neotrix/capability_registry.json`、`neotrix-core/tests/nt_trade_pg_e2e.rs`（他窗 WIP，后者 index 已脏 `MM`）。
+
+> **本节下表所列全部已于 `173970e44` 提交**（35 件、+6433/−1233；归属自查：`nt_io_download`/`stealth_middleware`/`capability_registry`/`nt_mcp_schema_gate`/`benchfix-absorbcleanup` 五个他窗标志物在本次提交中**全 0 命中**，其 WIP 仍在工作树）。下表「未提交」字样读作「本会话改动」。
 
 | 文件 | 状态 | 说明 |
 |---|---|---|
@@ -148,32 +186,46 @@
 
 ## 5. 下一步（按优先级排序）
 
-1. **⚠️ 唯一在途项：全量探针终验（被锁屏阻塞，非代码问题）** —— 解锁屏幕后跑：
+1. **⚠️ 唯一在途项：全量探针终验（不再受锁屏阻塞；改为受「GUI 是否空闲」约束）** —— 二进制已落稳（`.worktrees/ui-rel2` 已回收，见 §8.1）：
    ```sh
    python3 plugins/scripts/ops/nt_neobot_realprobe.py \
-     --app .worktrees/ui-rel2/desktop-ui/target/release/neobot \
-     --cli .worktrees/ui-rel2/target/debug/neobot \
+     --app ~/.cache/neotrix/neobot-probe-bin-20261020/neobot-app \
+     --cli ~/.cache/neotrix/neobot-probe-bin-20261020/neobot-cli \
      --evidence "$TMPDIR/opencode/rp-live-19"
    ```
    判读：R7 段期望 `红簇命中（±40pt）→ 首击只 arm（count 1）→ 次击核销（count 0）→ 列表消失`；
    `R6-尾 安装对话框` 若报「app 进程已死 + panic 行」= 已登记缺陷 `install-dialog-null-panel-crash` 复现（**不是回归**，别当红修）。
-2. 终验绿后：`bash plugins/scripts/ops/nt_worktree_gate.sh prune` 收 `.worktrees/ui-rel2`（3.8G；内容全是主树同步副本，无独有改动）。
+   **取证前提（2026-10-20 07:0x 实测）**：主机已解锁（`ioreg` 无 `CGSSessionScreenIsLocked` 键），但**他窗 agent 正在用同一台机器**
+   （前台终端 + 他窗重型 `cargo` 构建）⇒ 真窗探针会**抢焦点**（raise + 真鼠标 + ⌘\/粘贴），会打断他窗会话。
+   ⇒ 跑之前先判「GUI 空闲」：`pgrep -fl "cargo|rustc"` 空 **且** 前台不是别人的编辑器/终端；两条都满足再跑。不满足就等，
+   ⛔ 别为了「清完遗留」硬跑（单焦点不可并行，这是真窗纪律，不是保守）。
+2. ~~终验绿后 prune `.worktrees/ui-rel2`~~ —— **本轮已完成**（`prune-one ... --now` rc=0，3.8G 归还；裁前逐文件对账：
+   19 处与主树 HEAD 逐字节相同、1 处 `desktop-ui/Cargo.lock` 是他窗本地解析产物、2 处 MISSING = 已删文件/未跟踪目录 ⇒ 无独有改动）。
 3. 非阻塞后续：`install-dialog-null-panel-crash` 的产品侧裁决（见 TODO.yml 该条的两个方向 + 验收判据）；A4 双轴技能可用「已知缺陷合成 diff」做校准实测。
+4. 非阻塞后续：**经验蒸馏已恢复自愈**（§3.11）——`absorb` 的「未蒸馏 ≥60 ⇒ 自动蒸馏」路径重新可用，下次真实吸收 tick 自动扫（当前预测 9 组 / 49 条）；
+   也可手跑 `neotrix-experience distill --dry-run` 复核后去 `--dry-run` 落盘（会把命中条目标 `distilled` 降权 = **语义性**全局变更，故未在收尾轮手工执行）。
+5. 非阻塞后续：`neobot-ownerauth-nonmac-unused-pathbuf`（TODO 高优）本轮已修**代码面**（`PathBuf` 改 `#[cfg(target_os = "macos")]` 导入，
+   `cargo check -p neotrix-neobot --lib` + `cargo test -p neotrix-neobot --lib owner_auth` 2/2 绿）；验收仍需 **非 mac 门**（linux/windows check）复验，
+   本机未装交叉 target，未越俎代庖改 TODO 状态。
 
 ## 6. 阻塞点
 
-- **GUI 终验被锁屏阻塞**（环境，非产品）：2026-10-20 00:50 起 host 锁屏，锁屏 shield 会切显示模式并重建窗口
-  ⇒ 截图失效 + 点击被吞。**探针已加 R0 前置门**（`ioreg CGSSessionScreenIsLocked`）——锁屏下它干净报「测不了（退出 2）」，
-  不再产生三天前那种「连跑三遍三种假红」（rp-live-17 R2 三次点击无效果 / rp-live-18 R1 截图失败的真因）。
-- 构建环境：`.worktrees/ui-rel2/desktop-ui` release 已就绪（23:50 构建，**新于**最后 parts 改动 23:31）；若要重编，
-  注意 core → neobot 依赖方向需整核编译（~20–40min），**避免与他窗重型 cargo 并发**。
+- **GUI 终验：锁屏已解除，改为「GUI 忙」**（环境，非产品）。历史：2026-10-20 00:50 起 host 锁屏，锁屏 shield 会切显示模式并重建窗口
+  ⇒ 截图失效 + 点击被吞（**探针 R0 前置门** `ioreg CGSSessionScreenIsLocked` 已覆盖此态：干净报「测不了（退出 2）」，
+  不再产生三天前那种「连跑三遍三种假红」）。07:0x 复查：`ioreg` 无该键（= 已解锁）、分辨率回到 3024×1964@2x，
+  但**他窗 agent 正在同一台机器上跑**（前台终端 + 他窗重型 cargo）⇒ 真窗探针会抢焦点，故**未硬跑**，条件见 §5#1。
+- 构建环境：`.worktrees/ui-rel2` **已回收**；探针二进制已落稳 `~/.cache/neotrix/neobot-probe-bin-20261020/{neobot-app,neobot-cli}`
+  （逐个验证：复制件独立起窗成功、渲染完整——侧栏/对话流/右侧生成式面板俱全 ⇒ 资源已编进二进制，不依赖 ui-rel2）。
+  ⚠️ 若日后要**改 UI 再验**，需重建载体（core → neobot 依赖方向整核编译 ~20–40min，避开他窗重型 cargo）。
 
 ## 7. 给接手会话的话
 
 - **R7 不要当 flake**：`rp-live-7/8` 的失败是真缺陷（表单被裁 + 点窗外），修法在 §3.5；探针已有窗内预检，若再红先看 `r7-01-after-fills.bmp` + `r7-ax-after-fills.txt`。
 - **宠物坐标口径 = 包围盒左上角**（`size*9/16` 体高），不是中心；改动前端回放时勿混用（`pet_wander` 的 `cx` 才是中心）。
 - `nt_pet` 的多屏/互撞是**库级 + 测试**，应用内是单栏 `pet_throw_step`；别在文档里写成「生产已用多屏」。
-- `desktop-ui` 是**独立 workspace**（自己的 `Cargo.lock`）；探针载体 `.worktrees/ui-rel2` 需手工同步 parts/src/prototype/contract + 两个 crate 源文件，再 `cargo build --release`。
+- `desktop-ui` 是**独立 workspace**（自己的 `Cargo.lock`）。探针载体重建配方：建 worktree → 手工同步 parts/src/prototype/contract + 两个 crate 源文件 → `cargo build --release`。
+  **本轮载体已回收**（`.worktrees/ui-rel2`，见 §8.1）；探针二进制落稳在 `~/.cache/neotrix/neobot-probe-bin-20261020/`
+  （`neobot-app` = release GUI、`neobot-cli` = debug CLI；复制件独立起窗已验证渲染完整）。
 
 ## 8. 收工自查
 
@@ -184,23 +236,26 @@
 ------------------------------------------------------------
 路径 | HEAD | 分支 | 脏 | 体积 | target | 近3h活动
 --------------------------------------------------------------------------
-/Users/neo/.local/share/opencode/worktree/97488a/p1-hooksnap | feadabfee | p1-hooksnap | 0 | 5765M | 5693M | YES
-/Users/neo/.local/share/opencode/worktree/97488a/p2a-symregex | c4ef90c8e | p2a-symregex | 0 | 2531M | 2459M | YES
-/Users/neo/Downloads/neotrix/.worktrees/ui-rel2 | 8921176fc | HEAD | 22 | 3887M | 781M | YES
-[worktree-gate] ℹ️  主树：38 处未提交 | target 47180M（只报告，不影响退出码）
-[worktree-gate] ⚠️  3 个 worktree 近 3 小时仍有 .rs 改动 ⇒ 可能他窗在用，勿删
-[worktree-gate] ⛔ 1 个 worktree 的未提交改动不在任何提交里：
-[worktree-gate]      ⛔ /Users/neo/Downloads/neotrix/.worktrees/ui-rel2
+/private/tmp/nt_fix75 | 77caf8f20 | HEAD | 0 | 73M | 0M | YES
+[worktree-gate] ℹ️  **主树**：5 处未提交 | target 50901M（只报告，不影响退出码）
+[worktree-gate] worktree=1 个 | 合计 73M | target 占 0M
+[worktree-gate] 带未提交改动: 0 个 | 近3h有改动: 1 个
+[worktree-gate] 💾 兜底 patch 存量：18 个 / 26M（超7天未认领 15 个，认领后自行删除）
+⇒ gate-rc=0（2026-10-20 07:4x 实测）
 ```
+
+> 更早一轮（本轮开工时）gate-rc=4 的唯一来源是 `.worktrees/ui-rel2`（我的探针载体，22 处未提交 = 主树已提交件的
+> 同步副本 + 一处 `Cargo.lock` 本地解析产物）——已按 §8.1 表格回收，**回收后 rc=0**。
 
 | worktree | 用途 | 去向 |
 |---|---|---|
-| `.worktrees/ui-rel2` | 真窗探针构建载体（release neobot + debug CLI） | **暂留**（3.8G）：§5#1 的终验要用它的 release 二进制；跑完立刻 `bash plugins/scripts/ops/nt_worktree_gate.sh prune`（patch 兜底）。其内容全是主树文件的同步副本，**无独有改动** |
-| `p1-hooksnap` / `p2a-symregex` | 他窗 | **不动**（近 3h 有 .rs 改动） |
+| `.worktrees/ui-rel2` | 真窗探针构建载体（release neobot + debug CLI） | **☑ 已回收**（2026-10-20 07:2x，`nt_worktree_prune_one.sh .worktrees/ui-rel2 --now` rc=0，3.8G 归还）。裁前逐文件对账：19 处与主树 `HEAD` 逐字节相同 / 1 处 `desktop-ui/Cargo.lock`（他窗侧本地解析产物）/ 2 处 MISSING = 已删文件 + 未跟踪目录 ⇒ **无独有改动**。二进制已落稳 `~/.cache/neotrix/neobot-probe-bin-20261020/` |
+| `p1-hooksnap` / `p2a-symregex` | 他窗 | **不动**（开工时近 3h 有 .rs 改动；现已由他窗自行收掉） |
+| `/private/tmp/nt_fix75` | 他窗（07:4x 仍在，近 3h 有改动） | **不动** |
 
-⚠️ **`nt_worktree_gate.sh check` 现退出码 = 4 —— 读法（别当谜团）**：判据在脚本 144 行 `n_dirty > 0 ⇒ exit 4`，
-且**主树只报告不阻断**（90–105 行）。唯一命中的就是上表 `ui-rel2`（22 处未提交 = 主树已提交件的同步副本，
-主树侧对应改动已在 `173970e44` 入库 ⇒ **无丢失风险**）。⇒ 它会在 §5#1 终验跑完、`prune` 收掉后回到 0。
+⚠️ **`nt_worktree_gate.sh check` 退出码读法（别当谜团）**：判据在脚本 144 行 `n_dirty > 0 ⇒ exit 4`，
+且**主树只报告不阻断**（90–105 行）。⇒ 见到 4 先分辨「哪个 worktree 脏、是不是我的摊子」；
+本轮那笔是我的（ui-rel2），收掉后即回 0。
 
 ### 8.2 未提交改动的去向
 
@@ -218,9 +273,18 @@
 
 ### 8.3 门状态
 
-- `nt_worktree_gate.sh check` exit code：**0**
+- `nt_worktree_gate.sh check` exit code：**0**（2026-10-20 07:4x 实测；来源变更见 §8.1）
 - 提交（`173970e44`）前跑过：☑ `cargo test -p neotrix-neobot --lib nt_pet`（25）· ☑ `cargo test -p neotrix-neobot --release --bin neobot`（38）· ☑ `cargo test -p neotrix --lib openui`（29）
 - 提交（`173970e44`）前一轮复跑（2026-10-20 01:0x–01:1x）：☑ `nt_ui_contract.py --check` **PASS** · ☑ `nt_lock_audit.py` **0 可疑** · ☑ `nt_worktree_gate.sh check` **exit 0** · ☑ `nt_neobot_realprobe.py --selftest` **13/13** · ☑ `nt_molt.py --check` **14 条在账、无违规** · ☑ `check-skill-gate.sh` 三项零 · ☑ `nt_absorption_audit.py` PASS
+- **收尾轮（2026-10-20 07:1x–07:5x，改了 `.rs`）**：☑ `cargo test -p neotrix --bin neotrix-experience` **27 passed / 0 failed**（含新增 4 条 high_signal）
+  · ☑ **变异证据**：置空 CJK 二元字来源 ⇒ `test_high_signal_words_cjk_shared_keywords` 见红，还原 sha256 一致、探针零残留
+  · ☑ `nt_worktree_gate.sh check` **exit 0** · ☑ 定向回收 `ui-rel2` rc=0（3.8G）
+  · ☑ 经验吸收：`absorb` 写 9 条（`smelt_neobot-r7-lockgate-2026-10-20_1792451433`）+ `close` 0 快照 + `route` 6 条关键词 + `route-verify` **0 幽灵 / 141 路由**
+  · ☑ 证据目录清理：删 `rp-live-{4,5,8,9,11}`（**1.8G**，逐号核对全仓引用数=0），保留被文档引用的 1/2/3/6/7/10/12/13/14/16/17/18
+  · ☑ 蒸馏修复落地面：`cargo build --release -p neotrix --bin neotrix-experience` → **Finished 6m36s**；装 `~/.local/bin/neotrix-experience`（07:36, 3.26MB）
+  · ☑ 真 KB 复验：`distill --dry-run` **10 组/59 条**（dedup 后 **9 组/49 条**）；`dedup` 真删 **42 条**（29 组完全重复，概念图摘引用 + hub 刷新完成）
+  · ☑ owner-auth 跨平台修复面：`cargo check -p neotrix-neobot --lib` → Finished ✓；`cargo test -p neotrix-neobot --lib owner_auth` → **2 passed**
+  · ☑ `nt_molt.py --check` → **13 条在账，无违规（advisory 0）**（他窗本轮退场 1 条，故 13≠14；以门为准）
 - 提交后**未改任何 `.rs`**（只改本交接档）⇒ 按门记录纪律（改 `.rs` 才须重跑锁审计）无需复跑；提交后实跑：对象核 `git cat-file -t 173970e44` + 归属自查（5 个他窗标志物 0 命中）
 - 探针 R0 新门自证：真锁屏下实跑 → 「⛔ R0 前置 — 屏幕已锁定…」+ **退出码 2**（测不了，不报绿不报红）
 - 门红：**无**（J10 在仓库内 PASS；selftest 的 BLOCK 行是夹具 C/D 的预期红）
@@ -228,10 +292,27 @@
 ### 8.4 记录硬核验
 
 - ☑ 提交后 `git cat-file -t 173970e44` → `commit`
-- ☑ 时间戳用 `date` 现取：2026-10-20 01:18:54 CST
+- ☑ 时间戳用 `date` 现取：2026-10-20 01:18:54 CST（前一轮）；收尾轮见下
 - ☑ 三载体对账：TODO.yml 本次由本窗动过（+1 条 `install-dialog-null-panel-crash`、meta 订正 13→14）并**已随本提交入库**；session 工单 = 本件；吸收档状态表已在 §3.9/§3.10 更新
 - ☑ 归属自查：`git show --name-only HEAD` 对 5 个他窗标志物全 0 命中；他窗 WIP 仍在工作树（未吞）
 - ☑ 重章：`python3 plugins/scripts/ops/nt_handoff_attest.py stamp docs/sessions/2026-10/handoff-neobot-pet-openui-2026-10-19.md` + `verify` rc=0
+- **收尾轮（2026-10-20 07:1x–07:5x）逐项取证**：
+  - ☑ 屏幕态：`ioreg -n Root -d1 | rg CGSSessionScreenIsLocked` → **无该键**（已解锁，rc=1 为「无匹配」）；
+    `screencapture` 3024×1964 ⇒ logical 1512×982，主色 `(10,10,10)`（暗色桌面，非锁屏壁画）——两条互证
+  - ☑ 复制件独立渲染：`~/.cache/neotrix/neobot-probe-bin-20261020/neobot-app` 起窗 → AX 报 `neobot, 36, 33, 1440, 855`
+    + 截图见侧栏/对话流/右侧生成式面板 ⇒ 资源已内嵌，**不依赖 ui-rel2**
+  - ☑ 裁前对账（逐文件 sha1 vs `HEAD:<p>`）：19 SAME / 1 DIFF（`desktop-ui/Cargo.lock`）/ 2 MISSING（已删文件 + 未跟踪目录）
+  - ☑ `nt_worktree_prune_one.sh .worktrees/ui-rel2 --now` → `removed` rc=0；随后 `git worktree list` 已无该条目、`du -sh .worktrees` = 0B
+  - ☑ 经验吸收：`absorb` → `smelt_neobot-r7-lockgate-2026-10-20_1792451433 (written=9, conf=0.50)`；`list --cycle` 见 `branch_..._0..8` 九条；
+    `close` 0 快照；`route` 6 关键词；`route-verify` → `0 ghosts / 141 routes`
+  - ☑ 待吸收队列：`~/.neotrix/pending/` 2 项、`~/.neotrix/absorb/` 1 项**全部为 `.consumed-2026-10-19`**（已消费）；
+    `~/.neotrix/pending-absorb.json` **不存在** ⇒ **无待吸收积压**
+  - ⚠️ 吸收循环**常驻告警**（非本窗、非待办）：`[archive] skip: ARCH 不可达 (/Volumes/NeoTrixBrain/knowledge-archive-corpus-20260825.db) — 卷未挂载或路径缺失`；
+    同轮 `[total] nodes +11 edges +11` ⇒ 循环本身在工作，仅外部归档卷缺席。⛔ 不要为「消掉告警」去建一个假路径
+  - ☑ 证据目录：删 `rp-live-{4,5,8,9,11}` 前**逐号**统计全仓引用（`docs/`+`plugins/`）= 0；保留 1/2/3/6/7/10/12/13/14/16/17/18（均有引用）
+  - ☑ 锁审计（改 `.rs` 后重跑）：`[lock-audit] 扫描 neotrix-core/src — 可疑 0 处`
+  - ☑ fmt：本窗两件 `rustfmt --check` 报红，但**HEAD 版本同样 rc=1**（文件正文整体多一级缩进 = 既存漂移，属 `ci-fmt-drift-sweep` 待办）；
+    我新增块缩进与邻行一致（4/8 空格），⛔ 未顺手重排全文件（会把他窗文件变成整文件 diff）
 
 ### 8.5 非作者读
 

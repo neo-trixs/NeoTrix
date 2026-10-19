@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use super::{DAY, NS, REF_BUFFER_ACTIVATION, REF_TOKEN_BUDGET, SCHEMA_VERSION, VERIFY_DEFAULT_DAYS};
 use super::exp_concept::{co_bump_in_mem};
 use super::exp_store::{ensure_hub, field_solve, kv_stage, refresh_hub_metrics, save_hub, scan_values, sql_value_decode, value_encode};
-use super::exp_util::{VALUE_MAGIC, cycle_sort_key, en_stop, estimate_tokens, now_ts, truncate};
+use super::exp_util::{VALUE_MAGIC, cn_stop, cycle_sort_key, en_stop, estimate_tokens, now_ts, truncate};
 
 pub(crate) fn cmd_distill(conn: &mut Connection, domain: Option<&str>, min_group: usize, dry_run: bool) {
     let rows = scan_values(conn, "branch_");
@@ -377,6 +377,9 @@ pub(crate) fn distill_promote_to_capability(distilled: &[(String, String, Vec<St
 /// 提取高信号词: 非停用词、非纯数字、长度 ≥3 的 ASCII 词 (小写去重)。
 
 
+/// 单条经验最多展开多少枚 CJK 二元字（防超长条目淹没词频统计）。
+pub(crate) const CJK_GRAM_CAP: usize = 32;
+
 pub(crate) fn high_signal_words(content: &str) -> Vec<String> {
     let stop: HashSet<String> = en_stop().iter().map(|s| s.to_string()).collect();
     let mut seen: HashSet<String> = HashSet::new();
@@ -392,6 +395,25 @@ pub(crate) fn high_signal_words(content: &str) -> Vec<String> {
         }
         if stop.contains(&wl) {
             continue;
+        }
+        // CJK 无空格分词 ⇒ 整段短语作唯一 token 时，两条中文经验的词集交集**恒为 0**，
+        // 使 `cmd_distill` 的 `shared >= 3` 合并判据永远不成立（2026-10-20 实测：
+        // 793 条未蒸馏分支蒸出 **0** 组；改二元字后 9 组 / 覆盖 56 条）。
+        // 故先按 CJK 连续段展开二元字（唯一实现 `neotrix_types::nt_text_util::recall_tokens`，
+        // 该函数只对 CJK 连续段切 bigram、ASCII 段原样返回，故下方 `g == wl` 即跳过），
+        // 再回填整段短语作精确信号。纯「加」不「减」：原有 ASCII 词集逐条不变。
+        let mut grams = 0usize;
+        for g in neotrix_types::nt_text_util::recall_tokens(&wl, false) {
+            if g == wl || g.chars().all(|c| cn_stop().contains(&c)) {
+                continue;
+            }
+            if seen.insert(g.clone()) {
+                out.push(g);
+                grams += 1;
+            }
+            if grams >= CJK_GRAM_CAP {
+                break;
+            }
         }
         if seen.insert(wl.clone()) {
             out.push(wl);
