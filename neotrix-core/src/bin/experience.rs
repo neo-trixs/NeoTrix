@@ -25,7 +25,7 @@
 //!   cargo run -p neotrix --bin neotrix-experience absorb <session.json>
 //!   cat session.json | cargo run -p neotrix --bin neotrix-experience absorb -
 //!   cargo run -p neotrix --bin neotrix-experience close --cycle NNN
-//!   cargo run -p neotrix --bin neotrix-experience query --kw "关键词" [--type T] [--domain D] [--limit N] [--no-hebb] [--include-distilled]
+//!   cargo run -p neotrix --bin neotrix-experience query --kw "关键词" [--type T] [--domain D] [--limit N] [--no-hebb] [--include-distilled] [--session-id S]
 //!   cargo run -p neotrix --bin neotrix-experience list [--type T] [--domain D]
 //!   cargo run -p neotrix --bin neotrix-experience stale [--domain D]
 //!   cargo run -p neotrix --bin neotrix-experience hub
@@ -181,6 +181,10 @@ enum Cmd {
         /// 包含已蒸馏 (distilled) 的原始经验 — 默认过滤 (模式已升维, 原始条目仅作溯源)
         #[arg(long)]
         include_distilled: bool,
+        /// 会话作用域查询隔离: 只返回该 session 的条目 (cognee-rs `--session-id` 式瞬态视图;
+        /// 缺省 = 全库视图, 行为不变)
+        #[arg(long)]
+        session_id: Option<String>,
     },
     /// 列出条目
     List {
@@ -326,8 +330,8 @@ fn main() {
         Cmd::UpdateNodeMetadata { input, dry_run } => {
             exp_absorb::cmd_update_node_metadata(&conn, &input, dry_run)
         }
-        Cmd::Query { kw, r#type, domain, limit, no_hebb, json, semantic, include_distilled } => {
-            exp_query::cmd_query(&conn, &kw, r#type.as_deref(), domain.as_deref(), limit, no_hebb, json, semantic, include_distilled);
+        Cmd::Query { kw, r#type, domain, limit, no_hebb, json, semantic, include_distilled, session_id } => {
+            exp_query::cmd_query(&conn, &kw, r#type.as_deref(), domain.as_deref(), limit, no_hebb, json, semantic, include_distilled, session_id.as_deref());
         }
         Cmd::List { r#type, domain, cycle } => exp_query::cmd_list(&conn, r#type.as_deref(), domain.as_deref(), cycle.as_deref()),
         Cmd::Stale { domain } => exp_query::cmd_stale(&conn, domain.as_deref()),

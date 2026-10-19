@@ -173,7 +173,7 @@ pub(crate) struct QueryResult {
 #[allow(clippy::too_many_arguments)] // CLI 子命令参数面, 直白优于 struct
 
 
-pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool) -> usize {
+pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: Option<&str>, limit: usize, no_hebb: bool, json: bool, semantic: bool, include_distilled: bool, session: Option<&str>) -> usize {
     ensure_hub(conn);
     // 蒸馏降权: 默认过滤已蒸馏原始条目 (模式已升维), --include-distilled 保留溯源
     let allow_distilled = |v: &Value| include_distilled
@@ -185,7 +185,21 @@ pub(crate) fn cmd_query(conn: &Connection, kw: &str, ty: Option<&str>, domain: O
     let rows = scan_values(conn, "branch_");
     let mut cache: HashMap<String, Option<Value>> = HashMap::new();
     for (key, value) in rows {
-        cache.insert(key, serde_json::from_str(&value).ok());
+        let parsed: Option<Value> = serde_json::from_str(&value).ok();
+        // T5 (cognee-rs `--session-id` 式): 有 session 作用域时只收该 session_id 的分支 —
+        // synapse / 全扫 / 语义 三条路径均读此 cache, 故此处即唯一可见性闸门。
+        // 缺省 None = 全库视图 (与既有行为一致); absorb 直写语义不受影响。
+        if let Some(sid) = session {
+            let own = parsed
+                .as_ref()
+                .and_then(|v| v.get("session_id"))
+                .and_then(|s| s.as_str())
+                == Some(sid);
+            if !own {
+                continue;
+            }
+        }
+        cache.insert(key, parsed);
     }
     let mut results: Vec<QueryResult> = Vec::new();
     let synapse = neural_associative(conn, &kws, !no_hebb);

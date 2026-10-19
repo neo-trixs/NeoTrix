@@ -540,11 +540,48 @@
             .unwrap();
         }
         // 默认过滤 distilled → 2 条
-        let res = cmd_query(&conn, "neural", None, None, 10, false, false, false, false);
+        let res = cmd_query(&conn, "neural", None, None, 10, false, false, false, false, None);
         assert_eq!(res, 2, "默认应过滤 distilled 条目, 得到 {}", res);
         // include_distilled → 3 条
-        let res2 = cmd_query(&conn, "neural", None, None, 10, false, false, false, true);
+        let res2 = cmd_query(&conn, "neural", None, None, 10, false, false, false, true, None);
         assert_eq!(res2, 3, "include_distilled 应含原始条目");
+    }
+
+    #[test]
+    fn test_session_scope_query_isolation() {
+        // T5: 两 session 同键 (同 kw → 同概念神经元) 互不可见; 无 session 全库视图 (与今兼容)。
+        // 覆盖两条查询路径 (synapse / 全扫回退) — 二者读同一 cache 闸门。
+        let conn = Connection::open_in_memory().unwrap();
+        nt_memory_schema::initialize(&conn).unwrap();
+        let now = now_ts();
+        for (k, sid) in [
+            ("branch_t5_0_aaaaaa", "sess_A"),
+            ("branch_t5_1_bbbbbb", "sess_B"),
+        ] {
+            let v = json!({
+                "schema_version": 1, "type": "insight", "session_id": sid,
+                "cycle": "t5", "ts": now, "domain": "NT-TEST",
+                "content": "shared_token 共享键经验", "evidence": "f:t5",
+                "verify_by": now + VERIFY_DEFAULT_DAYS * DAY,
+            });
+            conn.execute(
+                "INSERT INTO kv_store (namespace, key, value, updated_at) VALUES (?1, ?2, ?3, ?4)",
+                params![NS, k, value_encode(&v.to_string()), now],
+            )
+            .unwrap();
+        }
+        // 路径① 全扫回退 (无概念神经元): 无 session 全库见 2; 有 session 各见 1。
+        let all = cmd_query(&conn, "shared_token", None, None, 10, false, false, false, false, None);
+        assert_eq!(all, 2, "无 session 应全库可见 (与今兼容), got {}", all);
+        let a = cmd_query(&conn, "shared_token", None, None, 10, false, false, false, false, Some("sess_A"));
+        assert_eq!(a, 1, "sess_A 作用域互不可见, got {}", a);
+        // 路径② synapse (播种同一概念键挂两分支): 隔离必须同样生效。
+        concept_from_branch(&conn, "shared_token", "branch_t5_0_aaaaaa", "NT-TEST");
+        concept_from_branch(&conn, "shared_token", "branch_t5_1_bbbbbb", "NT-TEST");
+        let all2 = cmd_query(&conn, "shared_token", None, None, 10, false, false, false, false, None);
+        assert_eq!(all2, 2, "synapse 路径无 session 仍全库, got {}", all2);
+        let b2 = cmd_query(&conn, "shared_token", None, None, 10, false, false, false, false, Some("sess_B"));
+        assert_eq!(b2, 1, "synapse 路径 sess_B 只见自身, got {}", b2);
     }
 
     #[test]
