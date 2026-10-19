@@ -4,7 +4,7 @@
 
 - 窗口：usage-stream（本会话）
 - 分支：`feat/multi-agent-absorb-2026-10-08`（提交未 push）
-- 交接时间：2026-10-19 12:44 CST（`date` 现取）
+- 交接时间：2026-10-19 13:34 CST（`date` 现取；含 P1 追加）
 
 ## 2. 目标（一句话）
 
@@ -38,19 +38,37 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
 - 主题归位：本修复是 **T4「token 记账诚实化」的流式面延伸**；`ABSORPTION-VALUE-TASKS-2026-10-19.md`
   归吸收窗口维护（近 3h 内其有改动，本窗未动）；T5/T6 未动。
 
+### 3.1 P1 追加：gateway 流式记账回填（原 §5 第 1 项，同日完成）
+
+- **提交 `d144d5001`**（`2 files changed, +236/−10`，与提交前 numstat 预期 228/6+8/4 精确一致）：
+  - `gateway/mod.rs`（+8/−4）：`GatewayV2.{states,cost_tracker}` Arc 化 —— 泵任务需跨
+    `tokio::spawn` 持有句柄；唯一构造器 `new()` 改 2 行，55 处访问点经 Deref 语义不变。
+  - `gateway/execution.rs`（+228/−6）：新增 `meter_stream_usage` 抄表泵 —— 原样透传
+    provider 流，流终了按非流式同口径补四账（ProviderState 健康/速率限流、免费池、
+    cost_tracker）；usage 取最后一个 `total_tokens>0` 块，无 usage 不臆造；流中途 Err 块
+    按 Err 口径记失败；消费者提前弃流仍补已观测用量。接线两个出口：
+    `stream_complete_with_selection` 主链 + `attempt_aggressive_retry_stream`。
+    observer 事件保持现状（受理时已 fire 一次；泵不重复 fire，防调用计数翻倍）。
+- **测试证据**：
+  - 新增 3 测试全绿（`gateway::execution::tests` 4/4）；
+  - **变异探针实测**：拔掉两处接线 ⇒ 3/3 见红（`left: 0, right: 1`），探针已还原
+    （`rg MUTATION-PROBE` = CLEAN）—— 非"结构上不可能失败"；
+  - 全量 `cargo test -p neotrix --lib` = **14207 passed / 0 failed / 41 ignored**（13:2x 实跑）；
+  - `cargo check --all-targets -p neotrix` 绿（bin/tests 目标含 GatewayV2 使用者）；
+  - 锁审计重跑：**可疑 0 处**；归属自查 `git log -S meter_stream_usage` 唯一命中 `d144d5001`。
+
 ## 4. 正在改的文件
 
 | 文件完整路径 | 改到什么程度 | 是否可独立提交 |
 |---|---|---|
 | （五个文件见 §3） | 全部完成并验证 | 已提交 `b8c4254fc` |
+| gateway `mod.rs` + `execution.rs`（§3.1） | 全部完成并验证 | 已提交 `d144d5001` |
 
 本会话无遗留未提交改动。
 
 ## 5. 下一步（按优先级排序）
 
-1. **gateway `execution.rs` 流式路径记账回填**：`stream_complete_with_selection`（~758 行）
-   不包 receiver ⇒ 流式经 gateway 的调用不喂 rate limiter / 免费池（原文件即带
-   "needs chunk-level telemetry" Note 存根）。provider 层已能吐真值，消费缺口在网关。
+1. ~~**gateway `execution.rs` 流式路径记账回填**~~ ⇒ **已完成，见 §3.1（`d144d5001`）**。
 2. **neobot `ChatUsage`/`TokenUsage` 加缓存字段**：当前无缓存读字段 ⇒ 缓存读在
    neobot 台账不可见（3+ 消费方，需一并改）。
 3. **anthropic 断流边缘态**：仅 message_start 后断流（无 message_stop）时无终块携带。
@@ -97,13 +115,15 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
 | 文件 | 改动内容 | 去向 |
 |---|---|---|
 | §3 五文件 | 流式 usage 全链 | ☑ 已提交 `b8c4254fc` |
+| §3.1 两文件（gateway） | 流式记账回填泵 | ☑ 已提交 `d144d5001` |
 | §7 所列他窗文件 | 桌面 UI / trade / TUI vim 等 | 他窗在途，本会话未动（不属本窗去向义务） |
 
 ### 8.3 门状态
 
 - `nt_worktree_gate.sh check` exit code：**4**（警告级；本窗面已净，警告均为他窗在途件）。
-- 提交前是否跑过全量：☑ 是 —— `cargo test -p neotrix --lib`（14201/0）、
-  `cargo test -p neotrix-neobot --lib`（1136/0）、定向 ×4、锁审计 0 处。
+- 提交前是否跑过全量：☑ 是 —— `cargo test -p neotrix --lib`（14201/0 → P1 后 **14207/0**）、
+  `cargo test -p neotrix-neobot --lib`（1136/0）、定向 ×4、`cargo check --all-targets`（P1 后）、
+  锁审计 0 处（P1 后重跑）。
 - 门红归因：**无本窗红**。补充实录：全量首跑（12:1x）有他窗 WIP 红 1 例
   （`nt_tui_app::test_slash_vim_keys_reach_machine_and_close_writes_back`，断言
   `VIM:NORMAL`，其文件当时脏且单跑复现）——其 `/vim` 落地后本提交后全量已转绿，
@@ -116,4 +136,7 @@ usage 此前恒为零**（每块 `Usage::default()` 占位或整段丢弃），�
   （`include_usage`×3 / `final_usage` 块×4 / 深浅循环锚 3+1）。
 - ☑ **时间戳实测**：`date` 现取 = 2026-10-19 12:44 CST（提交时间 12:43:48 +0800）。
 - ☑ **三载体对账**：TODO.yml 未动（他域，本窗无滞留）；session 工单=本文件 §4；
-  状态表「零已完成滞留」（本窗完成项全部入 `b8c4254fc`）。
+  状态表「零已完成滞留」（本窗完成项全部入 `b8c4254fc` + `d144d5001`）。
+- ☑ **P1 追加硬验**（2026-10-19 13:34 现跑）：`git show --stat d144d5001` = 2 files
+  +236/−10；提交前 numstat 预期（228/6、8/4）与提交后精确一致；`git log -S meter_stream_usage`
+  唯一命中 `d144d5001`（无他窗夹带）；变异探针实测拔线 ⇒ 3/3 见红后已还原（CLEAN）。
